@@ -51,7 +51,7 @@ Original soundtrack brief: late-90s trip-hop-inspired pulse, industrial percussi
 | Iron Radio 102.3 | industrial, alt-rock-inspired originals, labor talk | harbor culture and faction commentary |
 | Blue Hour 90.5 | late-night jazz/soul-inspired originals, callers | grief, intimacy, quieter drives |
 
-Proposed full target 20–30 original tracks across stations, 45–60 min unique talk/ads/news, expandable with budget; slice one station, 3 original or properly licensed demo tracks, 12–15 barks. Stations share emergency priority but not identical reporting. Dynamic news selects mission flags and district phase; each story airs once initially then enters cooldown. Station selection persists per player, not vehicle.
+Proposed full target 20–30 original tracks across stations, 45–60 min unique talk/ads/news, expandable with budget; slice one station, 3 original or properly licensed demo tracks, 12–15 barks. Stations share emergency priority but not identical reporting. Dynamic news selects mission flags and district phase; each story airs once initially then enters cooldown. Distinguish author knowledge, Mara's verified facts and public allegations: no disclosure of Lark's killer at M08 or sealed E5 in B/C; no Denny farewell/news that contradicts fate; branch-specific ratification and six-week aftermath. Station selection persists per player, not vehicle.
 
 Sample ad: "At Dial-A-Debt, we know yesterday happened. That's why we make tomorrow your problem." Sample civic bulletin after M18: "Authorities describe last night's waterfront fire as an isolated commercial incident." Dead Air response: "Isolated. That's a nice word for a business with two people in it."
 
@@ -69,7 +69,7 @@ Use game-engine authored scenes, not prerecorded video as baseline. Overhead sta
 | M30 | recorder light, hands motionless; voice close and dry; silence after admission; player walks out |
 | M32 | gala's geometric banquet tables, storm seen through glass; official speech collides with private threat |
 | M35 | familiar streets under changed lighting; ferry horn; quiet terminal; route choice |
-| E01 | same motif in three arrangements: memorial, office, distant shore; credits without triumphant verdict |
+| E01 | December 12, 1998; same motif in three arrangements: memorial, office, distant shore; A/C use no new Mara dialogue after finale, B ends on Mara's compromise; credits without triumphant verdict |
 
 ## Asset and writing pipeline
 
