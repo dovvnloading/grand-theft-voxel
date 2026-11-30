@@ -3,7 +3,7 @@
 
 ## Logline
 
-In October 1998, a broke repossession driver steals the wrong car in Vesper Bay and inherits evidence of a municipal conspiracy linked to the flood that killed her brother. To survive, she must become indispensable to the gangs, cops and financiers profiting from the city's ruin—then decide who gets to own the truth.
+In October 1998, a broke repossession driver steals the wrong car in Vesper Bay and inherits evidence of a municipal conspiracy linked to the flood that killed her brother. To survive, she must become indispensable to the gangs, cops and financiers profiting from the city's ruin—then decide whether to authenticate the truth publicly, sell her own silence or leave the city behind.
 
 **Player fantasy:** go from nobody with a pager and a tow-yard key to the person the mayor cannot afford to offend. The price is discovering what that power makes you.
 
@@ -41,7 +41,7 @@ The first hour should feel like a delicious bad decision. The first major betray
 
 | Phase | Status | Narrative engine | New player capability |
 | --- | --- | --- | --- |
-| P00 | Nobody | Wage work goes wrong | Basic movement, driving, phone |
+| P00 | Nobody | Wage work goes wrong | Basic movement, driving, pager |
 | Act I — Bad Debt | Runner | Stolen evidence makes Mara a target | Garage, low-heat contracts |
 | Act II — People Like Us | Earner | Gang deals compete; community feels cost | District contacts, favors, alternate job approaches |
 | Act III — High Water | Operator | City's historical lie becomes personal | Cross-city access, crew support, higher pursuit tiers |
