@@ -48,7 +48,7 @@ City art uses 160-metre spatial chunks, instance colors and four shared box mate
 - **PR #1 — Port Mercy creative bible:** superseded by LOW WATER/Vesper Bay on main. It uses a different protagonist, city, flood history, act structure and mission IDs, and GitHub reports conflicts. Close as superseded while preserving its history; it contains no playable implementation to merge.
 - **PR #2 — playable implementation:** the correct baseline. It descends from the current canon, contains the engine and P00–M03, and had passing CI before this expansion. This expansion extends it; review the complete implementation before merging.
 
-This work does not merge either PR. Main remains the design baseline until the implementation PR is accepted.
+PR #2 carries the playable implementation into the production branch. The existing GitHub Pages address must publish the compiled `dist/` game through GitHub Actions; publishing the design-only branch with Jekyll rendered the README instead of launching the game.
 
 ## Verification and limits
 

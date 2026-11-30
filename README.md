@@ -2,6 +2,10 @@
 
 ## LOW WATER
 
+### [PLAY LOW WATER IN YOUR BROWSER ↗](https://dovvnloading.github.io/grand-theft-voxel/)
+
+The website opens the playable game. Choose **Explore Vesper Bay** for the six-district city, or start the opening campaign. This repository contains the source and design documentation.
+
 > Everybody in this city owes somebody. The dead are no exception.
 
 **An original, single-player, top-down voxel crime game set in Vesper Bay, 1998.**
@@ -14,7 +18,9 @@ Grand Theft Voxel is the repository/project name. **LOW WATER** is the proposed 
 
 **City expansion v0.4.0 / campaign through M03 / narrative continuity v0.3.** Vesper Bay now spans **1,064 × 884 metres** (0.94 km², about **9.1×** the previous playable area), with all six districts open, 306 buildings, 20 named landmarks and 143 intersections. The four story jobs remain playable alongside courier runs, taxi fares, street circuits, salvage, discoveries, garages and clinics.
 
-**Play:** [LOW WATER — owner-private build](https://low-water-vesper-bay.lagging.chatgpt.site) · **Development:** [draft PR #2](https://github.com/dovvnloading/grand-theft-voxel/pull/2) on [`codex/low-water-first-playable`](https://github.com/dovvnloading/grand-theft-voxel/tree/codex/low-water-first-playable).
+**Play:** [LOW WATER on GitHub Pages](https://dovvnloading.github.io/grand-theft-voxel/) · **Implementation:** [PR #2](https://github.com/dovvnloading/grand-theft-voxel/pull/2).
+
+GitHub Pages publishes the compiled game from `dist/` after the tests and production build pass on `main`. It does not render this README as the website. Browser saves belong to the site origin; a save from a different hosted address stays with that address.
 
 ### Explore the expanded city
 
