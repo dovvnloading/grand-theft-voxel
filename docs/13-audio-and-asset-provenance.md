@@ -51,3 +51,11 @@ This is stereo presentation with approximate panning, not a measured 3D acoustic
 This audio/content pass imports no raster images, fonts, music, recordings, character likenesses, or franchise assets. The implementation does not change the repository's existing `LICENSE` file. Source dependencies retain their own licenses and must be included in a release dependency/notice review; this document does not assert that a code license clears the working title or future contributed art and music.
 
 The original project's full-game scope and proposed art/audio targets remain design targets. Runtime behavior and verified test results take precedence over an unimplemented target in the design bible.
+
+## README showcase
+
+The [harbor cover](showcase/rising-tides-syndicate.webp) is promotional artwork created with the built-in OpenAI image generator. The final edit used the following prompt.
+
+> Add the exact title “RISING TIDES: SYNDICATE” to this wide voxel harbor illustration for the game README. Set “RISING TIDES:” in large condensed ivory capitals and “SYNDICATE” below in amber, with a subtle worn print texture. Place the two lines over the dark water at upper left. Keep the car, cranes, rain, framing and wide aspect ratio. Add no other words or logos.
+
+The [street](showcase/street-traffic.jpg), [atlas](showcase/atlas.jpg) and [Mercer Diner](showcase/mercer-briefing.jpg) images are captures of v0.4.0 running in Chrome. The small [object icons](showcase/icons) and [district postcards](showcase/districts) are original pixel illustrations drawn for the README.
