@@ -123,7 +123,7 @@ Callback: M20 optional stop uses the original diner if protected; otherwise the 
 
 **Nia:** "I'm not quitting because I hate the work. I'm quitting because I want my name on the fucking door."
 
-Callback: a new poster at M25, a fresh radio track, and a different staff greeting; no romantic reward, no explicit imagery. If the arc is incomplete, Nia is still a working person with her own plans. Sel's main-story access remains available.
+Callback: a new poster and staff greeting at M25 if S09 is already complete, otherwise at the next eligible Blackglass visit before M31, plus a fresh radio track; no retroactive scene change, romantic reward or explicit imagery. If the arc is incomplete, Nia is still a working person with her own plans. Sel's main-story access remains available.
 
 ### S10–S12 — NIGHT SHIFT: "Someone always answers"
 **Unlock M11.** Theme: the cost of treating neighbors as disposable. Luis is tired of being the person who sees overdoses, injuries and empty shelves; he is also proud of the clinic.
@@ -162,7 +162,7 @@ Callback: M30 background includes new station segment cards if completed; A endi
 
 **Artie:** "Used to be a union card meant they couldn't fire you for having a mouth. Now they just don't fucking call."
 
-Callback: alternate backup if M28 cooperation is selected and arc completed; if excluded, workers may still speak for themselves in optional radio color. No mandatory faction trust threshold.
+Callback: alternate backup if M28 cooperation is selected and arc completed; if excluded, workers may still speak for themselves in optional radio color. No mandatory faction trust threshold. M28 cooperation is fixed there; S18 may add labor support until M31 but cannot retroactively change Inez's decision.
 
 ### S19–S21 — SILVER KEYS: "Nothing personal"
 **Unlock M13.** Theme: how the wealthy turn favors into silence. Beatrice Shaw sees every angry resident and every cheerful rendering.
