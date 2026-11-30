@@ -100,11 +100,11 @@ All 24 IDs, unlocks, rewards and required mission beats inherit [05](05-campaign
 Callback: if completed before M19, Walter's spare mug is visible in the temporary repair shop and Tess greets Mara with a familiar joke. Otherwise use baseline refuge dialogue. The customer is not endangered by declining the side job.
 
 ### S04–S06 — THE DINER: "Pay when you can"
-**Unlock M06.** Theme: loyalty is measured in whether someone keeps a chair for you. Mercer wants the diner to remain neutral and ordinary; Inez's protection undermines that neutrality.
+**Unlock M06.** Theme: loyalty is measured in whether someone keeps a chair for you. Vince Rallo, met briefly in M02 and dead before M06, is the absent regular. Mercer wants the diner to remain neutral and ordinary; Inez's protection undermines that neutrality.
 
 | Mission | Playable episode | Turn and finish |
 | --- | --- | --- |
-| S04 — Two Eggs, Burnt | Deliver groceries from a wholesaler, with an optional fragile cargo bonus. | Sonny complains that the coffee is a war crime. Mercer has kept the courier's usual chair empty. |
+| S04 — Two Eggs, Burnt | Deliver groceries from a wholesaler, with an optional fragile cargo bonus. | Sonny complains that the coffee is a war crime. Mercer has kept Vince's usual chair empty. |
 | S05 — The Lunch Rush | Bring a supplier through a bounded faction dispute. A combat route or a quieter alternate road leads to delivery. | Mercer refuses to put a gang's logo in the window. Mara realizes a neutral business is an act of defiance. |
 | S06 — The Same Table | Help reinforce/reopen the original diner if M06 protected the contact, or upgrade the temporary relocated counter into a permanent diner if not. | Stable meeting place and discount; same table, different view if relocated. |
 
@@ -183,8 +183,8 @@ Callback: Crown Hill staff recognize Mara's service or refusal at M31, without d
 | Mission | Playable episode | Turn and finish |
 | --- | --- | --- |
 | S22 — A Name in Paint | Deliver memorial materials, then walk the length of the wall at player pace. | A resident corrects a misspelled name. Mara recognizes Eli's name without making the event about herself. |
-| S23 — The Other Side of the Desk | Bring Baird to an arranged survivor meeting after M23; choose a comfortable or direct route. | She hears people who lost homes, and explains what she can verify. No invented fate for Eli. |
-| S24 — The Names We Keep | Support a remembrance gathering through a few transport/placement tasks and optional crowd assistance. | If complete before M29, Baird volunteers for the public appearance option at M29; memorial updates regardless of timing. |
+| S23 — The Other Side of the Desk | Bring Baird to an arranged survivor meeting after M23; choose a comfortable or direct route. If M29 is already complete, the meeting is at/near her protected lodging with consenting visitors, and she returns to safety. | She hears people who lost homes, and explains what she can verify. No invented fate for Eli. |
+| S24 — The Names We Keep | Support a remembrance gathering through a few transport/placement tasks and optional crowd assistance. Baird does not have to attend publicly or leave safe lodging. | If complete before M29, Baird volunteers for the public appearance option at M29; memorial updates regardless of timing. |
 
 **Baird:** "I was right. That doesn't make me brave. I went home."
 
