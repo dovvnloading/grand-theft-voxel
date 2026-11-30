@@ -10,7 +10,7 @@ The repository contains the P00 driving/repo/pursuit/return loop, checkpointed e
 
 ## Automated checks
 
-Run `npm ci`, `npm test`, and `npm run build`. The production build includes TypeScript checking, Vite compilation, a corresponding-source archive, the existing project license, and the Three.js license notice. The second-pass local suite passes **46 tests**. GitHub Actions runs the suite and build on the published branch and pull request; its current results are available on [PR #2](https://github.com/dovvnloading/grand-theft-voxel/pull/2).
+Run `npm ci`, `npm test`, and `npm run build`. The production build includes TypeScript checking, Vite compilation, a corresponding-source archive, the existing project license, and the Three.js license notice. The second-pass local suite passes **47 tests**. GitHub Actions runs the suite and build on the published branch and pull request; its current results are available on [PR #2](https://github.com/dovvnloading/grand-theft-voxel/pull/2).
 
 The regression suite covers:
 
@@ -18,6 +18,7 @@ The regression suite covers:
 - Distinct acceleration, braking before reverse, handbrake grip and finite physics.
 - Collision containment, bounded damage, normalized on-foot motion and interaction edges.
 - P00 state transitions, real AI arrest, search/clear behavior, and exactly-once payments.
+- Opening delivery requires the actual live, stopped Aster in the bay with Mara driving or beside it. Walking to the yard, substituting another car, or handing over a wreck cannot earn the payment.
 - A wrecked Crown sedan, recoverable satchel, evidence preservation and checkpoint retry.
 - Patrols outside an explicit camera envelope, deferred spawns when no lane is outside the view, and bounded population.
 - Witnessed repeated hard collisions producing tier 1/2 after P00, with minor, unwitnessed, obstructed and isolated impacts excluded.
@@ -37,7 +38,7 @@ Tests run in Node in the development container. These checks validate logic and 
 
 | Area | Change and reason |
 | --- | --- |
-| Mission recovery | Abandoned Crown and contract vehicles remain marked; Crown position/condition survives checkpoints; trapped wrecks offer additional safe exits and bounded recovery. The satchel recovery event now persists immediately. |
+| Mission recovery | Opening handover validates the actual Aster. Abandoned delivery, Crown and contract vehicles remain marked; Crown position/condition survives checkpoints; trapped wrecks offer additional safe exits and bounded recovery. The satchel recovery event now persists immediately. |
 | Save fallback | Rotation writes valid backups only. Two corrupt leading slots cannot replace the sole good fallback before a failing primary write. Unreadable originals remain preserved. |
 | Controls | Gamepads can operate title, pause, map and settings menus; X toggles radio, bumpers zoom, and touch braking becomes sprint on foot. Rebinding updates guide, HUD and objective prompts. |
 | Rendering | Rigid-joint walking and articulated wheels use the existing model batch budget. Lamps read simulation state; headlights/markers follow interpolated poses; camera matrices commit before visibility checks. |
@@ -46,11 +47,22 @@ Tests run in Node in the development container. These checks validate logic and 
 
 The public source is in `codex/low-water-first-playable`, proposed through the draft PR. The hosted build remains owner-private at [LOW WATER](https://low-water-vesper-bay.lagging.chatgpt.site).
 
-## Browser and performance verification boundary
+## Browser smoke test and performance boundary
 
-The managed preview CLI returned `preview relay unavailable: No such file or directory` from both start and status; a status check during the second pass confirmed the infrastructure remained unavailable. The private hosted deployment succeeded. The cloud browser reached the site's ChatGPT sign-in page, then the OpenAI sign-in form; no signed-in session was available to enter the game. The site remains private. Browser credentials were not requested merely to complete this engineering pass.
+The managed preview relay remained unavailable, and the earlier cloud-browser session stopped at sign-in. Later in this pass, the connected Chrome browser successfully opened the owner-private published build through its existing session. The following checks were then completed on the real rendered application:
 
-Consequently, this delivery does **not** claim a completed browser playthrough, screenshot-based visual approval, physical-controller/touch testing, or a measured 60 fps result. No substitute browser runtime or network-permission workaround was used. Those are explicit review gates for the owner-accessible build or a local checkout.
+- Loaded the v0.1.1 title and city with WebGL rendering; inspected the title and gameplay composition at the default 1614×910 viewport.
+- Started P00 and exercised keyboard throttle, braking, steering, vehicle exit and on-foot movement. The HUD reflected speed, damage, vehicle/on-foot state and interaction prompts.
+- Opened pause and settings, selected Performance graphics, and used Escape from the settings flow. Restored High graphics after testing.
+- Rebound interact from E to F and observed both the control label and objective instruction update, then restored the default bindings.
+- Opened the street atlas and expanded Recent Transmissions; all three opening lines remained readable.
+- Reloaded the page and continued the saved starting checkpoint; the starter vehicle, $250 cash and 100% vehicle condition were restored.
+- Inspected 390×844 title/gameplay layouts and a 1280×720 gameplay layout. Clicked the visible narrow-screen USE control, confirmed vehicle exit, and observed its brake control become SPRINT on foot. Reset the temporary viewport override afterward.
+- The captured browser console contained no errors or warnings during these checks.
+
+Actual, unretouched browser captures are checked in: [desktop title](screenshots/title-v0.1.1.jpg), [1280×720 gameplay](screenshots/gameplay-v0.1.1.jpg), and [390×844 title](screenshots/mobile-v0.1.1.jpg). These are captures of the implementation, not concept art.
+
+This was a **browser smoke test**, not a full browser P00 playthrough or a hardware performance benchmark. The complete mission route is covered by the simulation-level input test above. Physical gamepad testing, real-device multitouch, audio audition, sustained frame-time profiling, and the full hands-on route below remain open. In particular, no 60 fps or production performance claim is made. No substitute browser runtime, authentication bypass, or network-permission workaround was used.
 
 ## Hands-on acceptance route
 
@@ -66,6 +78,6 @@ Consequently, this delivery does **not** claim a completed browser playthrough, 
 
 ## Production gates still open
 
-Vehicle feel needs first-time player feedback; the art needs an actual rendered composition review; the sound needs an auditory mix pass. Traffic and pedestrians are intentionally simplified, P00 is compressed relative to the proposed 12–15 minute slice, and the current district is smaller than the full slice target. Combat, interiors, full campaign scripting, city streaming, cinematic performance/voice acting, robust authoring tools, native builds and target hardware remain future production work.
+Vehicle feel needs first-time player feedback; art direction needs continued review across the complete route; the sound needs an auditory mix pass. Traffic and pedestrians are intentionally simplified, P00 is compressed relative to the proposed 12–15 minute slice, and the current district is smaller than the full slice target. Combat, interiors, full campaign scripting, city streaming, cinematic performance/voice acting, robust authoring tools, native builds and target hardware remain future production work.
 
 Preserve the driving, camera, evidence invariants and original Vesper Bay identity before expanding the content footprint.

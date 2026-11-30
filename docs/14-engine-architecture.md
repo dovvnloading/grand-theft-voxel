@@ -80,6 +80,8 @@ The player can leave a sufficiently slow vehicle when an exit is clear, move or 
 
 The implemented mission stages are ordinary delivery, collecting the Crown sedan, escaping pursuit, returning to Rook & Venn, and discovering the satchel. The return commits the mission reward and evidence state. The initial delivery and final payout each use a unique ledger entry so repeated interactions or checkpoint recovery do not duplicate them.
 
+The opening delivery requires the original Aster Hatch alive and stopped in the bay, with Mara driving it or standing nearby. An abandoned delivery car becomes the marked objective; a disabled car explains checkpoint recovery. The job cannot be completed by arriving on foot without the car or substituting another vehicle.
+
 The wrong sedan starts an abstract fictional pursuit. The state machine moves through alert, pursuit, search, cooldown, and clear. Patrol sight checks account for building obstruction, and search can be interrupted by renewed contact. Low-speed capture and severe injury return the player to a checkpoint. Destroying the Crown sedan has a recoverable satchel path; essential evidence is not permanently tied to keeping the car intact.
 
 After P00, free roam remains available with a repeatable vehicle recovery contract. The player collects the marked vehicle and returns it to the yard. A bounded entity population prevents unlimited old contract vehicles from accumulating. The additional full campaign missions, branches, factions, economy, combat, radio stations, and city districts in the design bible are not implemented.

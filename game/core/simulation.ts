@@ -389,11 +389,16 @@ function ensureSideVehicle(s: GameState, w: WorldDefinition) {
   }
 }
 function canDeliver(s: GameState, w: WorldDefinition) { const car = activeVehicle(s); return near(activePosition(s), w.locations.yard, 10) && (!car || car.speed < 3.5); }
+function canFinishOpeningDelivery(s: GameState, w: WorldDefinition): boolean {
+  const starter = s.vehicles.find(car => car.id === 'starter');
+  return !!starter && starter.health > 0 && starter.speed < 1 && near(starter, w.locations.yard, 10)
+    && (s.player.vehicleId === starter.id || (!s.player.vehicleId && near(s.player, starter, 6)));
+}
 export function interactionPrompt(s: GameState, w: WorldDefinition): string | null {
   if (s.recoveryTimer > 0) return null;
   const car = activeVehicle(s), p = activePosition(s), crown = s.vehicles.find(v => v.id === 'crown');
+  if (s.mission.stage === 'delivery' && canFinishOpeningDelivery(s, w)) return 'Finish the delivery';
   if (canDeliver(s, w)) {
-    if (s.mission.stage === 'delivery') return 'Finish the delivery';
     if (s.mission.stage === 'return' && (car?.id === 'crown' || s.mission.satchelRecovered)) return s.wanted.phase === 'clear' ? 'Bring it inside' : 'Lose the tail before handover';
   }
   if (s.sideJob.active && car?.id === s.sideJob.carId && near(p, w.locations.yard, 10) && car.speed < 3.5) return s.wanted.phase === 'clear' ? 'Hand over the repo' : 'Lose the tail before handover';
@@ -409,11 +414,12 @@ export function interactionPrompt(s: GameState, w: WorldDefinition): string | nu
 export function interact(s: GameState, w: WorldDefinition) {
   if (s.recoveryTimer > 0) return;
   const car = activeVehicle(s), p = activePosition(s);
+  if (s.mission.stage === 'delivery' && canFinishOpeningDelivery(s, w)) {
+    const starter = s.vehicles.find(vehicle => vehicle.id === 'starter')!;
+    starter.vx = 0; starter.vz = 0; starter.speed = 0;
+    rewardOnce(s, 'delivery_pay', 80); s.mission.deliveryRewarded = true; setStage(s, 'collect'); captureCheckpoint(s, w); emit(s, 'mission', 'delivery_completed'); return;
+  }
   if (canDeliver(s, w)) {
-    if (s.mission.stage === 'delivery') {
-      if (car) { car.vx = 0; car.vz = 0; car.speed = 0; }
-      rewardOnce(s, 'delivery_pay', 80); s.mission.deliveryRewarded = true; setStage(s, 'collect'); captureCheckpoint(s, w); emit(s, 'mission', 'delivery_completed'); return;
-    }
     if (s.mission.stage === 'return' && (car?.id === 'crown' || s.mission.satchelRecovered)) {
       if (s.wanted.phase !== 'clear') { emit(s, 'vehicle', 'handover_blocked', { text: 'Lose the tail before bringing it inside.' }); return; }
       if (car) { car.vx = 0; car.vz = 0; car.speed = 0; }
@@ -445,7 +451,12 @@ export function objectiveFor(s: GameState, w: WorldDefinition): Objective {
   const crown = s.vehicles.find(car => car.id === 'crown');
   if (s.mission.stage !== 'delivery' && s.mission.targetWrecked && !s.mission.satchelRecovered && crown) return { title: 'Recover the satchel', detail: 'Leave the wreck. Press E beside the sedan, then find another ride.', target: copyPoint(crown), label: 'THE SATCHEL', progress: 0.55 };
   switch (s.mission.stage) {
-    case 'delivery': return { title: 'One last delivery', detail: 'Return to Rook & Venn. Stop in the yard and press E.', target: w.locations.yard, label: 'ROOK & VENN', progress: 0.05 };
+    case 'delivery': {
+      const starter = s.vehicles.find(car => car.id === 'starter');
+      if (!starter || starter.health <= 0) return { title: 'Delivery vehicle disabled', detail: 'Open the pause menu and recover your checkpoint to restart this delivery.', target: null, label: 'CHECKPOINT RECOVERY', progress: 0.05 };
+      if (s.player.vehicleId !== starter.id && !canFinishOpeningDelivery(s, w)) return { title: 'Retrieve the Aster', detail: 'The delivery is the Aster Hatch. Return to it, then drive it into the yard.', target: copyPoint(starter), label: 'ASTER HATCH', progress: 0.05 };
+      return { title: 'One last delivery', detail: s.player.vehicleId ? 'Return to Rook & Venn. Stop in the yard and press E.' : 'The Aster is in the yard. Press E beside it to hand over the repo.', target: w.locations.yard, label: 'ROOK & VENN', progress: 0.05 };
+    }
     case 'collect': return { title: 'The wrong car', detail: 'Find the Crown fleet sedan in Blackglass. Get out and press E beside it.', target: crown ? copyPoint(crown) : w.locations.target, label: 'CROWN FLEET SEDAN', progress: 0.25 };
     case 'escape': return { title: s.wanted.phase === 'search' || s.wanted.phase === 'cooldown' ? 'Stay out of sight' : 'Lose the tail', detail: s.wanted.phase === 'search' ? 'Keep moving. Break sightlines and wait for the search to end.' : 'Use the blocks and waterfront road. Keep the sedan in one piece.', target: null, label: 'BREAK LINE OF SIGHT', progress: 0.5 };
     case 'return':

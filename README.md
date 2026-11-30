@@ -14,6 +14,10 @@ Grand Theft Voxel is the repository/project name. **LOW WATER** is the proposed 
 
 **First playable engine pass v0.1.1 / narrative continuity v0.3.** The repository now contains a playable browser implementation of **P00 — The Wrong Car**: an authored voxel district, overhead driving, on-foot movement, traffic, pursuit, mission checkpoints, repair and optional recovery contracts. TypeScript owns the deterministic simulation; Three.js renders the city. This is an engine spike and the first playable slice, not the complete campaign or a claim that the production quality gates below have been met. Target hardware and the final native production engine remain open decisions. The existing repository license is unchanged.
 
+![LOW WATER v0.1.1 — actual browser title capture](docs/screenshots/title-v0.1.1.jpg)
+
+Actual build captures: [gameplay at 1280×720](docs/screenshots/gameplay-v0.1.1.jpg) · [narrow title at 390×844](docs/screenshots/mobile-v0.1.1.jpg).
+
 ### Run the first playable
 
 Requires Node.js 22 or newer and a browser with WebGL 2 enabled. Production builds also use `tar` to include the corresponding source archive (standard on Linux, macOS and current Windows).
@@ -61,7 +65,7 @@ Stop inside the marked bay and **press E** to finish a delivery. Breaking sight 
 
 The second pass adds articulated wheels, rigid-joint walking animation, controller-operated menus, remapped guidance, and a readable recent-dialogue archive. It fixes abandoned mission-car guidance and persistence, trapped-wreck recovery, through-wall interactions, visible patrol retirement, camera snaps, brake lamps, immediate audio pause, and an interrupted-save fallback defect. The suite includes a complete simulation-driven P00 route through real movement and interaction inputs, followed by save reload. See [the validation record](docs/15-first-playable-validation.md) for the evidence and outstanding hands-on gates.
 
-**Current boundaries:** one compact district, one prologue, abstract arcade pursuit and simplified traffic. No full campaign, combat system, interiors, native executable, console build, multiplayer, recorded voice acting or final hardware performance certification is claimed. The broader documents remain design targets. See [engine architecture](docs/14-engine-architecture.md), [asset/audio provenance](docs/13-audio-and-asset-provenance.md), and [validation and hands-on acceptance](docs/15-first-playable-validation.md). Browser playthrough and hardware frame-rate verification remain open because the managed preview relay was unavailable and the private hosted build required a fresh browser sign-in.
+**Current boundaries:** one compact district, one prologue, abstract arcade pursuit and simplified traffic. No full campaign, combat system, interiors, native executable, console build, multiplayer, recorded voice acting or final hardware performance certification is claimed. The broader documents remain design targets. See [engine architecture](docs/14-engine-architecture.md), [asset/audio provenance](docs/13-audio-and-asset-provenance.md), and [validation and hands-on acceptance](docs/15-first-playable-validation.md). The deployed build passed a connected-browser smoke test covering rendering, controls, settings, rebinding, atlas/transcripts, starting-checkpoint reload and desktop/narrow layouts. A full browser mission playthrough, physical-device input testing, audio audition and hardware frame-time profiling remain open.
 
 ## The game
 

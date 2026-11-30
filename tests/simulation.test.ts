@@ -83,6 +83,35 @@ test('P00 transitions through delivery, pursuit, return and one atomic reward', 
   resetCheckpoint(s, WORLD); assert.equal(s.player.cash, 780); assert.equal(s.mission.completed, true); assert.equal(s.mission.evidence, true);
 });
 
+test('the opening repo requires its actual live, stopped Aster with Mara beside it', () => {
+  const s = createGame(WORLD), starter = activeVehicle(s)!;
+  interact(s, WORLD); Object.assign(s.player, WORLD.locations.yard); interact(s, WORLD);
+  assert.equal(s.mission.stage, 'delivery'); assert.equal(s.player.cash, 250);
+  assert.deepEqual(objectiveFor(s, WORLD).target, { x: starter.x, z: starter.z });
+  const van = s.vehicles.find(car => car.id === 'parked-van')!;
+  Object.assign(s.player, { x: van.x + 3, z: van.z }); interact(s, WORLD); placeCar(s, WORLD.locations.yard); interact(s, WORLD);
+  assert.equal(s.mission.stage, 'delivery'); assert.equal(s.player.cash, 250, 'another car cannot satisfy the repo contract');
+  Object.assign(starter, { x: WORLD.locations.yard.x - 6, z: WORLD.locations.yard.z, speed: 0, vx: 0, vz: 0 });
+  Object.assign(s.player, { vehicleId: null, x: WORLD.locations.yard.x + 6, z: WORLD.locations.yard.z });
+  interact(s, WORLD); assert.equal(s.mission.stage, 'delivery', 'Mara must be beside the delivered car');
+  Object.assign(s.player, { x: starter.x - 3, z: starter.z }); starter.speed = 2;
+  interact(s, WORLD); assert.equal(s.mission.stage, 'delivery', 'the delivery car must be stopped');
+  starter.speed = 0; starter.driver = null;
+  Object.assign(s.player, { vehicleId: null, x: starter.x - 3, z: starter.z });
+  assert.equal(interactionPrompt(s, WORLD), 'Finish the delivery'); interact(s, WORLD);
+  assert.equal(s.mission.stage, 'collect'); assert.equal(s.player.cash, 330);
+  assert.equal(s.rewardLedger.filter(id => id === 'delivery_pay').length, 1);
+
+  const wreck = createGame(WORLD), disabled = activeVehicle(wreck)!;
+  placeCar(wreck, WORLD.locations.yard); disabled.health = 0; disabled.driver = null;
+  Object.assign(wreck.player, { vehicleId: null, x: disabled.x - 3, z: disabled.z });
+  interact(wreck, WORLD); assert.equal(wreck.mission.stage, 'delivery'); assert.equal(wreck.player.cash, 250);
+  assert.equal(objectiveFor(wreck, WORLD).title, 'Delivery vehicle disabled');
+  resetCheckpoint(wreck, WORLD);
+  assert.equal(activeVehicle(wreck)!.id, 'starter'); assert.equal(activeVehicle(wreck)!.health, 100);
+  assert.equal(wreck.mission.stage, 'delivery'); assert.equal(wreck.player.cash, 250);
+});
+
 test('wrecked mission car has an on-foot recovery path and preserves the satchel on retry', () => {
   const s = takeTarget(), crown = activeVehicle(s)!; crown.health = 0; s.mission.targetWrecked = true;
   advance(s, 1.5); assert.equal(s.player.vehicleId, null); assert.equal(interactionPrompt(s, WORLD), 'Recover the satchel');
