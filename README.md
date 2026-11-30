@@ -1,79 +1,116 @@
-# GRAND THEFT VOXEL
+# Rising Tides: Syndicate
 
-## LOW WATER
+[![Rising Tides: Syndicate. A lone hatchback crosses the rain-soaked docks of Vesper Bay.](docs/showcase/rising-tides-syndicate.webp)](https://dovvnloading.github.io/grand-theft-voxel/)
 
-### [PLAY LOW WATER IN YOUR BROWSER ↗](https://dovvnloading.github.io/grand-theft-voxel/)
+**[▶ Play in your browser](https://dovvnloading.github.io/grand-theft-voxel/)** · Single-player · Keyboard or controller · WebGL 2
 
-The website opens the playable game. Choose **Explore Vesper Bay** for the six-district city, or start the opening campaign. This repository contains the source and design documentation.
+**Vesper Bay, October 1998.** You're Mara Venn, a repo driver finishing the last pickup of the night. The Crown sedan is already moving when Denny pages you.
 
-> Everybody in this city owes somebody. The dead are no exception.
+> **NOT THAT FUCKING CAR.**
 
-**An original, single-player, top-down voxel crime game set in Vesper Bay, 1998.**
+Get the sedan back to the yard. Open the satchel. Somebody kept a record of who got paid after the flood that killed your brother. By morning, taking the car will be the least of your problems.
 
-A repo driver returns to the streets of a dying industrial port and becomes the most valuable criminal in the city when she discovers that a decades-long redevelopment scheme was built on the bodies of her own neighborhood. Every faction wants the same evidence. Every favor has an interest rate. Every victory changes the streets.
+<p>
+  <img src="docs/showcase/icons/pager.png" width="60" alt="Denny’s pager">
+  <img src="docs/showcase/icons/satchel.png" width="60" alt="The accountant’s satchel">
+  <img src="docs/showcase/icons/red-book.png" width="60" alt="The Red Book">
+  <img src="docs/showcase/icons/cassette.png" width="60" alt="A callback cassette">
+</p>
 
-Grand Theft Voxel is the repository/project name. **LOW WATER** is the proposed original game title; both are working names, subject to clearance. The project is an independent spiritual successor to the arcade freedom of 1990s overhead crime games, not an official Grand Theft Auto product, remake, or licensed adaptation.
+![In-game screenshot of Mara driving through Breakwater at night, headlights on and the street map tracking her route.](docs/showcase/street-traffic.jpg)
 
-## Project status
+## Pick up the keys
 
-**City expansion v0.4.0 / campaign through M03 / narrative continuity v0.3.** Vesper Bay now spans **1,064 × 884 metres** (0.94 km², about **9.1×** the previous playable area), with all six districts open, 306 buildings, 20 named landmarks and 143 intersections. The four story jobs remain playable alongside courier runs, taxi fares, street circuits, salvage, discoveries, garages and clinics.
+| On the title screen | Where you start |
+| --- | --- |
+| **Begin the Night** | The full opening shift. Work Denny’s repo list, shake a pursuit and bring the Crown sedan home. Four connected jobs take you from the recovery yard to a guarded extraction. |
+| **Explore Vesper Bay** | A car of your own and a pickup waiting at the ferry terminal. Open the atlas, take a fare or drive across town to see where the road goes. All six districts are open. |
+| **Play Everybody Eats** | Go straight to Inez’s briefing at Mercer Diner. Get Kian out of Crown’s service yard. He follows on foot and needs a stopped car to get aboard. |
 
-**Play:** [LOW WATER on GitHub Pages](https://dovvnloading.github.io/grand-theft-voxel/) · **Implementation:** [PR #2](https://github.com/dovvnloading/grand-theft-voxel/pull/2).
+Each start keeps its own browser checkpoints. The current playable build is **v0.4.0**, with the campaign playable through **Everybody Eats**.
 
-GitHub Pages publishes the compiled game from `dist/` after the tests and production build pass on `main`. It does not render this README as the website. Browser saves belong to the site origin; a save from a different hosted address stays with that address.
+## Around Vesper Bay
 
-### Explore the expanded city
+Follow the freight road out of Breakwater and the container stacks give way to flood-marked brick. Up on Crown Hill, the gardens have been clipped and the stone is clean. In Blackglass, the Grand Palace still has a few bulbs left.
 
-Choose **Explore Vesper Bay** on the title screen. You begin with a working car and a marked first pickup at the ferry terminal. Press **M** to open the atlas, choose a dispatch ticket, then drive to its contact and **press E** to accept it. The city shift has separate rotating save slots from the campaign and Everybody Eats chapter.
+<p>
+  <img src="docs/showcase/districts/breakwater.png" width="245" alt="Breakwater — East Quay and its container cranes">
+  <img src="docs/showcase/districts/low-ward.png" width="245" alt="Low Ward — Canal Street Market and brick tenements">
+  <img src="docs/showcase/districts/switchyard.png" width="245" alt="Switchyard — rail sidings and scrap stacks">
+  <img src="docs/showcase/districts/municipal-core.png" width="245" alt="Municipal Core — Civic Hall">
+  <img src="docs/showcase/districts/crown-hill.png" width="245" alt="Crown Hill — Highwater Gardens">
+  <img src="docs/showcase/districts/blackglass.png" width="245" alt="Blackglass — the Grand Palace theater">
+</p>
 
-- **12 repeatable contracts:** three courier runs, three taxi fares, three timed circuits and three salvage jobs. Routes cross districts; payments range from $220 to $800 plus a condition or time bonus.
-- **Physical handoffs:** courier and taxi jobs keep the car you accepted them in and require stopped deliveries. Circuits use ordered gates. Salvage requires leaving the vehicle for collection and return. Wrecks, expired timers and heavily damaged taxi fares allow another attempt.
-- **12 street finds:** recover records, lost objects and useful salvage on foot, each with a short local story and a one-time $60 reward.
-- **6 paid services:** three vehicle repair locations and three first-aid stops. Repairs preserve accumulated job damage.
-- **City life:** 54 moving traffic vehicles, 30 additional parked rides, nearby sidewalk crowds that react to fast cars and strikes, and visible contacts, service signs and record boxes.
-- **Neighborhood character:** docks and ferry slips; Low Ward tenements, market and memorial; Switchyard garages and scrap stacks; civic offices and radio mast; Crown Hill terraces and gardens; Blackglass theaters, hotels and night stalls.
+### Work the night shift
 
-The atlas shows all districts, contract pickups, services, discovered records and your route. Active tickets retain their timer, next stop, required vehicle, damage and payments across checkpoints. City work is also available between campaign jobs after the prologue.
+Press **M** to pull up the city atlas. Pick a dispatch ticket, drive to the contact and press **E** to take the job. There are **12 repeatable contracts**, three of each kind, with base fares from **$220 to $800**.
 
-This remains an early playable game. The campaign ends after **M03 — Everybody Eats**. M04 onward, firearms, general enterable interiors, property ownership and extensive systemic civilian interactions remain future work. Street crowds are ambient; M03 guards and its companion use physical encounter simulation. The license is unchanged.
+| Dispatch | The job |
+| --- | --- |
+| <img src="docs/showcase/icons/courier.png" width="56" alt=""> **Courier** | Carry a package across district lines. Pull the same car into the delivery bay and stop for the handoff. |
+| <img src="docs/showcase/icons/taxi.png" width="56" alt=""> **Taxi** | Bring the fare in with the bodywork intact. Damage can cost you the ride. |
+| <img src="docs/showcase/icons/circuit.png" width="56" alt=""> **Circuit** | Hit every gate in order. The clock keeps running through the turns. |
+| <img src="docs/showcase/icons/salvage.png" width="56" alt=""> **Salvage** | Park, get out and collect the salvage on foot. You still have to bring it back. |
 
-See [the city expansion and PR disposition](docs/17-city-expansion.md) for scope, architecture and verification.
+<p>
+  <img src="docs/showcase/icons/street-find.png" width="48" alt="Street finds">
+  <img src="docs/showcase/icons/garage.png" width="48" alt="Garages">
+  <img src="docs/showcase/icons/clinic.png" width="48" alt="Clinics">
+</p>
 
-### Four connected story jobs
+Walk the side streets for **12 finds**, each with a local story and a $60 payout. Three garages and three first-aid stops can get you through the next ticket.
 
-| Job | What you do | Committed result |
+[![In-game city atlas with the six districts, dispatch tickets, service locations and the player’s route.](docs/showcase/atlas.jpg)](docs/showcase/atlas.jpg)
+
+## Four jobs after dark
+
+| Job | Who needs you tonight |
+| --- | --- |
+| <img src="docs/showcase/icons/sedan.png" width="56" alt=""> **The Wrong Car** | Denny needs one last sedan brought in. The police seem to know which one. |
+| <img src="docs/showcase/icons/yard-key.png" width="56" alt=""> **Outstanding Balance** | Tess has a damaged hatchback sitting out on the docks. How you bring it back affects what you get paid. |
+| <img src="docs/showcase/icons/freight-van.png" width="56" alt=""> **Harbor Rate** | Vince wants the freight delivered. Lou needs a lift. The better-paying choice earns less trust on the waterfront. |
+| <img src="docs/showcase/icons/mercer.png" width="56" alt=""> **Everybody Eats** | Meet Inez at Mercer, then find Kian inside the service yard. Go quiet through the south gate or deal with the guards at the entrance. |
+
+[![In-game screenshot of Mara receiving Inez’s Everybody Eats briefing at Mercer Diner.](docs/showcase/mercer-briefing.jpg)](docs/showcase/mercer-briefing.jpg)
+
+**[Start your shift ↗](https://dovvnloading.github.io/grand-theft-voxel/)**
+
+## Player and developer reference
+
+<details>
+<summary><strong>Controls, checkpoints and accessibility</strong></summary>
+
+| Action | Keyboard / mouse | Standard gamepad |
 | --- | --- | --- |
-| **P00 — The Wrong Car** | Finish Denny’s ordinary repo, collect the Crown sedan, lose the pursuit and bring its satchel home. | $80 first delivery + $450 completion; the Red Book and cassette remain in Mara’s custody. M01 becomes available. |
-| **M01 — Outstanding Balance** | Meet Tess at Bell Auto, recover her customer’s damaged hatchback from the docks and return it to Rook & Venn. A stranger asks about the Crown sedan. | $220 base + $80 careful-delivery bonus if preserved; Bell Auto repairs and M02 open. |
-| **M02 — Harbor Rate** | Meet Vince and the Breakwater runner, take their freight van across the district, face a rival courier, and answer Lou’s call for help. | Keep the shipment for **$420 and +1 Breakwater trust**, or leave the bonus cargo, collect Lou and deliver at Mercer for **$300 and +3 trust**. Both routes establish the freight contact. |
-| **M03 — Everybody Eats** | Meet Inez at Mercer, reach Kian inside Crown’s service yard and escort him out through the guarded entrance or south service gate. Kian follows, waits, boards a stopped car and exits with Mara. | **$400 and +4 Breakwater trust** for either approach; provisional Rook & Venn protection reduces yard repairs to **up to $25**. |
+| Accelerate / brake / reverse | W / S | RT / LT |
+| Steer | A / D | Left stick |
+| Handbrake | Space | A |
+| Walk / sprint | WASD / Shift | Left stick / A |
+| Aim / strike | Mouse / left click or F | Right stick / RT |
+| Dodge / sneak | Space / hold C | B / hold LT |
+| Companion follow or wait | Q | X on foot |
+| Enter, exit, deliver or repair | E | Y |
+| Map / journal | M or Tab | View |
+| Pause | Escape | Menu |
+| Radio music toggle | R | X while driving |
+| Camera zoom | + / − or scroll | LB / RB |
 
-Open **Pause → Story & Contacts**, or use the link in the city atlas, to see completed jobs, the next contact, workshop access, freight standing and Breakwater trust. Jobs begin by visiting their contacts and using the interact control. M02 presents both consequences before the decision; selecting a route saves the choice, and you still finish its drive to earn the payment.
+The game rotates three checkpoints per mode in the current browser profile. **Pause → Story & Contacts** shows your next contact, workshop access and waterfront standing. Settings include remapping, subtitle size, volume, steering sensitivity, graphics quality and reduced effects.
 
-After M02, Inez’s M03 job becomes available at Mercer. The repeatable job loop also becomes **Breakwater freight work at $175 per delivery**, with newly issued contract vehicles using vans. Before that unlock, the loop offers recovery contracts. M03’s approach follows what happens in the world: a guard alarm or a strike records confrontation; getting Kian clear without either records a quiet extraction. Payment is the same for both.
+</details>
 
-### Play the new chapter directly
+<details>
+<summary><strong>Run the game locally</strong></summary>
 
-Choose **Play Everybody Eats** on the title screen to start at Inez’s briefing with a ready car and consistent prior-story history. This chapter has its own three rotating save slots; starting or restarting it does not replace your campaign. **Continue Your Shift** resumes the normal campaign.
-
-In the yard, cover blocks sight and suspicion builds before a guard commits. Aim with the mouse or right stick, strike when close, and dodge a visible windup. Hold sneak to reduce detection. Kian is a simulated person: he navigates around obstacles, can be asked to wait, and must reach a stopped car before boarding. A downed worker retries the committed encounter checkpoint.
-
-### Your existing shift continues
-
-Existing version 1 P00 and v0.2.0 campaign checkpoints remain readable. A completed Harbor Rate save resumes with M03 available. A completed prologue resumes with M01 available; an unfinished P00 resumes its prior story checkpoint. Campaign stages, mission vehicles, committed payments, the M02 decision, services and trust remain intact. M03 checkpoints also preserve Mara’s on-foot pose, guard/worker state and the car carrying Kian.
-
-Stop inside the marked bay and **press E** to finish a delivery. Story payments commit once. Wrecking an active campaign vehicle retries the last safe job checkpoint; the Crown sedan retains its separate satchel-recovery path. Three rotating browser slots preserve recent checkpoints and attempt an older valid save if the newest is unreadable. Checkpoints and preferences stay in that browser profile and origin and do not synchronize between devices.
-
-### Run the game locally
-
-Requires Node.js 22 or newer and a browser with WebGL 2 enabled. Production builds also use `tar` to include the corresponding source archive (standard on Linux, macOS and current Windows).
+Use Node.js 22 or newer and a WebGL 2 browser. Production packaging also uses `tar`.
 
 ```sh
 npm ci
 npm run dev
 ```
 
-Open the local URL printed by Vite. Build and validation commands:
+Open the URL Vite prints. The following commands test and preview a production build.
 
 ```sh
 npm test
@@ -81,108 +118,20 @@ npm run build
 npm run preview
 ```
 
-Game geometry, signs and audio are generated locally by the project. The local game has no required accounts, runtime asset CDNs, downloaded models, licensed soundtrack samples or external game backend. The hosted private preview may require ChatGPT sign-in.
+GitHub Pages serves the compiled game after the checks on `main` pass. Checkpoints belong to the origin where you play.
 
-### Driving and controls
+</details>
 
-Drive compact, sedan, coupe and van archetypes, each with its own acceleration, steering, grip and damage response. Patrol vehicles use the same vehicle model with pursuit AI. Walk, sprint, change cars, repair at the yard or Tess’s unlocked workshop, and use the city atlas, objective markers, subtitles and recent-transmission archive.
+<details>
+<summary><strong>Design bible and implementation notes</strong> (campaign spoilers)</summary>
 
-| Action | Keyboard | Standard gamepad |
-| --- | --- | --- |
-| Accelerate / brake / reverse | W / S | RT / LT |
-| Steer | A / D | Left stick |
-| Handbrake | Space | A |
-| Walk / sprint | WASD / Shift | Left stick / A |
-| Aim on foot | Mouse | Right stick |
-| Strike | Left click or F | RT on foot |
-| Dodge | Space on foot | B on foot |
-| Sneak | Hold C | Hold LT on foot |
-| Companion follow / wait | Q | X on foot |
-| Enter, exit, deliver, repair | E | Y |
-| Map / journal | M or Tab | View |
-| Pause | Escape | Menu |
-| Radio music toggle | R | X while driving |
-| Camera zoom | + / − or scroll | LB / RB |
+The playable story reaches M03. The design bible includes the proposed later acts and endings.
 
-Controller menus use the D-pad or left stick, **A** to select, **B** to return, and left/right to adjust settings. Touch braking becomes sprint on foot. Settings include remapping, volume, subtitle size, steering sensitivity, graphics quality and reduced effects.
+- [Creative vision](docs/01-creative-vision.md) · [Story](docs/02-story-bible.md) · [Characters](docs/03-characters.md) · [City and factions](docs/04-world-and-factions.md)
+- [Campaign and missions](docs/05-campaign-and-missions.md) · [Gameplay](docs/06-gameplay-systems.md) · [Art and audio](docs/07-art-audio-cinematics.md) · [Production roadmap](docs/08-production-roadmap.md)
+- [Cinematic treatment](docs/09-cinematic-campaign-treatment.md) · [Side stories](docs/10-rivalries-and-side-stories.md) · [Progression](docs/11-progression-and-narrative-state.md) · [Narrative QA](docs/12-narrative-qa.md)
+- [Asset provenance](docs/13-audio-and-asset-provenance.md) · [Engine architecture](docs/14-engine-architecture.md) · [Validation history](docs/15-first-playable-validation.md) · [Act I implementation](docs/16-act-i-campaign.md) · [City expansion](docs/17-city-expansion.md)
 
-**Current scope:** six open city districts, 12 repeatable city contracts, 12 street finds and six paid services; P00 through M03 and optional recovery/freight work; arcade pursuit and traffic; close combat, stealth and a physical companion; one accessible worker shelter. M04 onward, firearms, a general interior system, deeper civilian simulation, recorded performances and native/console builds remain future development. Implementation details are in [the city expansion](docs/17-city-expansion.md), [campaign record](docs/16-act-i-campaign.md), [engine architecture](docs/14-engine-architecture.md), [asset/audio provenance](docs/13-audio-and-asset-provenance.md) and [validation history](docs/15-first-playable-validation.md).
+</details>
 
-### Earlier build captures
-
-The images below are actual **v0.1.1 captures**, before M01/M02, the story journal and contacts were added. They show the established visual direction rather than the current campaign interface.
-
-![LOW WATER v0.1.1 — historical browser title capture](docs/screenshots/title-v0.1.1.jpg)
-
-[Historical gameplay at 1280×720](docs/screenshots/gameplay-v0.1.1.jpg) · [historical narrow title at 390×844](docs/screenshots/mobile-v0.1.1.jpg).
-
-## Full-game target
-
-| | Target |
-| --- | --- |
-| Setting | Vesper Bay, a fictional American Atlantic industrial port, October 1998 |
-| Protagonist | Mara Venn, 31, repossession driver and former municipal dispatch runner |
-| Genre | Open-world crime sandbox / neo-noir action thriller |
-| Perspective | True overhead orthographic gameplay, stylized 3D voxels; authored cinematic reframing |
-| Mode | Offline single-player; controller and keyboard/mouse |
-| Audience | Adults; intended M / 18+ content, not an assigned rating |
-| Campaign | Prologue, six acts, three mutually exclusive finales and one variable playable epilogue |
-| Content budget | 39 authored main-mission variants; 37 played on one route, plus epilogue; 24 authored side jobs proposed |
-| Runtime | 15–20 hours story; 25–35 hours completion target, unvalidated |
-| World | Six interconnected districts; compact, handcrafted, dense and reactive |
-| Commercial philosophy | Complete premium experience; no paid progression, live-service obligations or required online login |
-
-## Five promises
-
-1. **The car is the character's second body.** Immediate, weighty, expressive arcade driving; dramatic escapes, wrecks and stolen opportunities.
-2. **A city with a memory.** Factions, dispatch, traffic, local shops, streets and radio reflect what happened, not merely the current waypoint.
-3. **Crime has an economy.** Money, loyalty, favors, access and exposure buy different kinds of power.
-4. **Cinema from above.** Performance, composition, sound and playable set pieces—not a third-person movie interrupted by a top-down minigame.
-5. **No clean hands.** Violence, addiction, institutional abuse, exploitation, grief, sex work, corruption and vulgar satire belong to the world; their consequences are authored rather than moralized. All sexual situations involve adults; presentation is non-explicit.
-
-## Design bible
-
-Read in this order. Documents share stable mission IDs and world state conventions.
-
-| Document | Purpose |
-| --- | --- |
-| [01 — Creative vision](docs/01-creative-vision.md) | Pillars, identity, tone, scope, cinematic language |
-| [02 — Story bible](docs/02-story-bible.md) | Full plot, flood conspiracy, acts, endings and theme |
-| [03 — Characters](docs/03-characters.md) | Cast dossiers, relationships, voice and character arcs |
-| [04 — City, factions and lore](docs/04-world-and-factions.md) | Geography, history, criminal ecosystem, district changes |
-| [05 — Campaign and mission design](docs/05-campaign-and-missions.md) | Complete mission spine, choices, progression gates, side stories |
-| [06 — Gameplay systems](docs/06-gameplay-systems.md) | Driving, combat, wanted, economy, AI, progression, UI and save rules |
-| [07 — Art, sound and cinematic direction](docs/07-art-audio-cinematics.md) | Visual identity, voxels, camera, radio, scene grammar |
-| [08 — Production and vertical slice](docs/08-production-roadmap.md) | Technical hypotheses, milestone exit gates, QA and scope risks |
-| [09 — Cinematic campaign treatment](docs/09-cinematic-campaign-treatment.md) | Scene-by-scene story treatment, playable set pieces, original dialogue and three finales |
-| [10 — Rivalries and side stories](docs/10-rivalries-and-side-stories.md) | Interlocking faction conflicts, supporting cast and all 24 side-story episodes |
-| [11 — Player progression and narrative state](docs/11-progression-and-narrative-state.md) | Complete mission graph, progression, consequences, branch safeguards and QA cases |
-| [12 — Narrative QA register](docs/12-narrative-qa.md) | 20 resolved continuity defects, evidence ledger, branch invariants and outstanding runtime QA |
-
-### Implementation records
-
-| Document | Purpose |
-| --- | --- |
-| [13 — Asset and audio provenance](docs/13-audio-and-asset-provenance.md) | Original sources, dependencies and distribution notices |
-| [14 — Engine architecture](docs/14-engine-architecture.md) | Runtime modules, browser stack and implementation boundaries |
-| [15 — Validation history](docs/15-first-playable-validation.md) | Automated coverage and observed browser checks by version |
-| [16 — Act I campaign](docs/16-act-i-campaign.md) | Implemented M01–M03, physical extraction, services, persistence and remaining scope |
-| [17 — City expansion](docs/17-city-expansion.md) | Six-district world, city contracts, persistence, scaling and PR disposition |
-
-**Spoiler warning:** Documents 02–05 and 09–12 disclose the entire story.
-
-### Narrative expansion and continuity v0.3
-
-Documents 09–11 expand the existing canon rather than replace it: a playable cinematic treatment, eight optional crime novellas and a production-facing progression/continuity specification. The complete campaign retains 39 authored main mission variants (37 per route), plus E01 and 24 optional jobs. Story, characters and mission IDs are shared across the bible. The v0.3 continuity pass reconciles chronology, character motives, evidence custody, ending causality, mission dependencies and save/replay rules. See the narrative QA register for corrections and regression gates. These documents describe the intended campaign; the runtime currently implements P00 and the first three Act I jobs, M01 through M03, described above. Proposed dialogue and supporting characters remain subject to creative review and scope validation.
-
-## Development principles
-
-- Design documents are proposals until approved; code and tests, once present, are the source of truth for implementation.
-- Main story facts and IDs are canonical within this draft. Content edits affecting those facts should update all dependent documents together.
-- Prove driving, camera readability, police response and one emotionally consequential mission before building the city.
-- All fictional crimes and enforcement systems use abstract game rules, not real-world procedures.
-- Do not market the project as an official GTA entry or reuse protected content. Clear the title, art and audio rights before public release.
-
-## License
-
-See [LICENSE](LICENSE). Existing repository licensing is preserved; asset/music/title rights and contributor terms must be explicitly resolved before distribution.
+[License](LICENSE) · [Showcase art credits](docs/13-audio-and-asset-provenance.md#readme-showcase)

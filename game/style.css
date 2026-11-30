@@ -62,8 +62,8 @@ a { color: var(--gold); }
 .eyebrow, .modal-eyebrow { font-size: 9px; font-weight: 700; letter-spacing: .2em; color: var(--accent); line-height: 1.5; }
 .eyebrow { display: flex; align-items: center; gap: 13px; margin-bottom: 24px; }
 .short-line { display: inline-block; width: 27px; height: 1px; background: var(--accent); }
-.title-content h1 { position: relative; margin: 0; font-family: Impact, "Arial Narrow", "Franklin Gothic Medium", Arial, sans-serif; font-size: clamp(122px, 12.8vw, 212px); font-weight: 900; line-height: .825; letter-spacing: -.035em; text-shadow: 0 3px 30px rgba(0, 0, 0, .08); }
-.title-content h1 > span { position: relative; display: inline-block; padding-top: .055em; }
+.title-content h1 { position: relative; margin: 0; font-family: Impact, "Arial Narrow", "Franklin Gothic Medium", Arial, sans-serif; font-size: clamp(54px, 7.5vw, 106px); font-weight: 900; line-height: .825; letter-spacing: -.035em; text-shadow: 0 3px 30px rgba(0, 0, 0, .08); }
+.title-content h1 > span { position: relative; display: inline-block; padding-top: .09em; color: var(--gold); }
 .title-content h1 > span::after { content: ""; position: absolute; left: -1px; right: -14%; height: 2px; bottom: -.035em; background: var(--accent); }
 .title-deck { margin: 25px 0 0; color: #bec9bf; font-size: clamp(16px, 1.3vw, 20px); font-weight: 400; line-height: 1.48; letter-spacing: -.01em; }
 .chapter-label { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; margin: 29px 0 15px; font-size: 9px; letter-spacing: .12em; }
@@ -293,8 +293,8 @@ kbd { display: inline-flex; align-items: center; justify-content: center; min-wi
 @media (max-height: 790px) and (min-width: 901px) {
   .title-content { top: 103px; }
   .eyebrow { margin-bottom: 16px; }
-  .title-content h1 { font-size: clamp(112px, 10.2vw, 146px); }
-  .title-content:has(#continue-btn:not([hidden])) h1 { font-size: clamp(108px, 9.4vw, 135px); }
+  .title-content h1 { font-size: clamp(54px, 6.8vw, 94px); }
+  .title-content:has(#continue-btn:not([hidden])) h1 { font-size: clamp(52px, 6.4vw, 86px); }
   .title-deck { margin-top: 18px; font-size: 15px; }
   .chapter-label { margin-top: 18px; margin-bottom: 11px; }
   .primary-button { min-height: 58px; }
@@ -326,7 +326,7 @@ kbd { display: inline-flex; align-items: center; justify-content: center; min-wi
 @media (max-width: 900px) {
   .title-header { top: 25px; left: 30px; right: 30px; }
   .title-content { left: 30px; top: 135px; width: 58vw; }
-  .title-content h1 { font-size: clamp(100px, 15vw, 142px); }
+  .title-content h1 { font-size: clamp(52px, 7.8vw, 74px); }
   .title-screen { background: linear-gradient(90deg, rgba(9, 18, 21, .95), rgba(9, 18, 21, .81) 37%, rgba(9, 18, 21, .17) 100%), linear-gradient(0deg, rgba(7, 16, 19, .8), transparent 35%); }
   .title-deck { font-size: 17px; }
   .scene-caption { bottom: 120px; right: 26px; width: 185px; }
@@ -378,7 +378,7 @@ kbd { display: inline-flex; align-items: center; justify-content: center; min-wi
   .title-screen { background: linear-gradient(90deg, rgba(9, 18, 21, .93), rgba(9, 18, 21, .77) 53%, rgba(9, 18, 21, .28)), linear-gradient(0deg, rgba(7, 16, 19, .78), transparent 42%); }
   .title-content { position: relative; top: auto; left: auto; right: auto; width: auto; margin: clamp(122px, 17vh, 163px) 24px 26px; flex: 0 0 auto; }
   .eyebrow { font-size: 8px; margin-bottom: 24px; gap: 10px; }
-  .title-content h1 { font-size: clamp(102px, 26vw, 148px); line-height: .84; }
+  .title-content h1 { font-size: clamp(40px, 12.6vw, 76px); line-height: .84; }
   .title-content h1 > span::after { right: -5%; }
   .title-deck { font-size: 17px; margin-top: 23px; }
   .chapter-label { margin-top: 28px; margin-bottom: 14px; }
@@ -490,8 +490,8 @@ kbd { display: inline-flex; align-items: center; justify-content: center; min-wi
 @media (max-height: 700px) and (max-width: 600px) {
   .title-content { margin-top: 104px; }
   .eyebrow { margin-bottom: 19px; }
-  .title-content h1 { font-size: min(25vw, 105px); }
-  .title-content:has(#continue-btn:not([hidden])) h1 { font-size: min(23vw, 94px); }
+  .title-content h1 { font-size: min(12.6vw, 65px); }
+  .title-content:has(#continue-btn:not([hidden])) h1 { font-size: min(12vw, 60px); }
   .title-deck { font-size: 15px; margin-top: 17px; }
   .chapter-label { margin-top: 20px; margin-bottom: 12px; }
   .title-actions { margin-top: 2px; }
@@ -509,7 +509,7 @@ kbd { display: inline-flex; align-items: center; justify-content: center; min-wi
   .build-badge { min-height: 27px; font-size: 6px; }
   .title-content { position: relative; top: auto; left: auto; width: 340px; margin: 77px 25px 30px; flex: 0 0 auto; }
   .eyebrow { font-size: 6px; margin-bottom: 14px; }
-  .title-content h1 { font-size: 78px; line-height: .83; }
+  .title-content h1 { font-size: 53px; line-height: .83; }
   .title-deck { font-size: 13px; margin-top: 16px; line-height: 1.4; }
   .chapter-label { display: none; }
   .title-content .primary-button { margin-top: 16px; min-height: 47px; width: 280px; padding: 10px 16px; font-size: 9px; }
