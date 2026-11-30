@@ -12,7 +12,7 @@ Grand Theft Voxel is the repository/project name. **LOW WATER** is the proposed 
 
 ## Project status
 
-**Pre-production / creative foundation, v0.1.** This is a design proposal, not a playable build. Engine, renderer, target hardware, team, budget and release date are not yet selected. The existing repository license is unchanged. No third-party assets, code, brands, characters, music or maps are included in this design package.
+**Pre-production / creative foundation v0.1, narrative expansion v0.2.** This is a design proposal, not a playable build. Engine, renderer, target hardware, team, budget and release date are not yet selected. The existing repository license is unchanged. No third-party assets, code, brands, characters, music or maps are included in this design package.
 
 ## The game
 
@@ -52,8 +52,15 @@ Read in this order. Documents share stable mission IDs and world state conventio
 | [06 — Gameplay systems](docs/06-gameplay-systems.md) | Driving, combat, wanted, economy, AI, progression, UI and save rules |
 | [07 — Art, sound and cinematic direction](docs/07-art-audio-cinematics.md) | Visual identity, voxels, camera, radio, scene grammar |
 | [08 — Production and vertical slice](docs/08-production-roadmap.md) | Technical hypotheses, milestone exit gates, QA and scope risks |
+| [09 — Cinematic campaign treatment](docs/09-cinematic-campaign-treatment.md) | Scene-by-scene story treatment, playable set pieces, original dialogue and three finales |
+| [10 — Rivalries and side stories](docs/10-rivalries-and-side-stories.md) | Interlocking faction conflicts, supporting cast and all 24 side-story episodes |
+| [11 — Player progression and narrative state](docs/11-progression-and-narrative-state.md) | Complete mission graph, progression, consequences, branch safeguards and QA cases |
 
-**Spoiler warning:** Documents 02–05 disclose the entire story.
+**Spoiler warning:** Documents 02–05 and 09–11 disclose the entire story.
+
+### Narrative expansion v0.2
+
+Documents 09–11 expand the existing canon rather than replace it: a playable cinematic treatment, eight optional crime novellas and a production-facing progression/continuity specification. The complete campaign retains 39 authored main mission variants (37 per route), plus E01 and 24 optional jobs. Story, characters and mission IDs are shared across the bible. Proposed dialogue and supporting characters remain subject to creative review and scope validation.
 
 ## Development principles
 
