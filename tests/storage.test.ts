@@ -2,7 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createGame } from '../game/core/simulation';
 import { serializeSave } from '../game/core/save';
-import { loadCheckpoint, storeCheckpoint, SAVE_PREFIX, type SaveStorage } from '../game/storage';
+import { loadCheckpoint, storeCheckpoint, SAVE_PREFIX, CHAPTER_SAVE_PREFIX, type SaveStorage } from '../game/storage';
+import { createM03ChapterState } from '../game/core/chapter';
 import { WORLD } from '../game/world';
 
 class MemoryStorage implements SaveStorage {
@@ -31,6 +32,20 @@ test('unavailable storage is distinguished from a corrupt save', () => {
   const storage: SaveStorage = { getItem: () => { throw new Error('Denied'); }, setItem: () => {} };
   const loaded = loadCheckpoint(storage, WORLD);
   assert.equal(loaded.unavailable, true); assert.equal(loaded.corrupt, false); assert.equal(loaded.state, null);
+});
+
+test('chapter rotation and fallback never replace the player’s campaign slots', () => {
+  const storage = new MemoryStorage(), campaign = createGame(WORLD, 2801);
+  storeCheckpoint(storage, campaign, WORLD); storeCheckpoint(storage, campaign, WORLD);
+  const original = [0, 1, 2].map(slot => storage.getItem(SAVE_PREFIX + slot));
+  const chapter = createM03ChapterState(WORLD);
+  for (let i = 0; i < 4; i++) storeCheckpoint(storage, chapter, WORLD, CHAPTER_SAVE_PREFIX);
+  storage.setItem(CHAPTER_SAVE_PREFIX + '0', 'interrupted chapter write');
+  const resumed = loadCheckpoint(storage, WORLD, CHAPTER_SAVE_PREFIX);
+  assert.equal(resumed.recovered, true); assert.equal(resumed.state?.campaign.stage, 'm03_offer');
+  assert.equal(resumed.state?.player.vehicleId, null);
+  assert.deepEqual([0, 1, 2].map(slot => storage.getItem(SAVE_PREFIX + slot)), original);
+  assert.equal(loadCheckpoint(storage, WORLD).state?.seed, 2801);
 });
 
 test('a failed rotation retains the only valid fallback behind two corrupt slots', () => {

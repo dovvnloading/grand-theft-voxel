@@ -1,13 +1,16 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createCampaign } from '../game/core/campaign';
-import { createGame, interact, resetCheckpoint } from '../game/core/simulation';
+import { createM03ChapterState } from '../game/core/chapter';
+import { actorSnapshots } from '../game/core/actors';
+import { M03_ENCOUNTER } from '../game/m03-content';
+import { captureCheckpoint, createGame, EMPTY_INPUT, FIXED_STEP, interact, resetCheckpoint, stepGame } from '../game/core/simulation';
 import { restoreSave, serializeSave, SaveValidationError } from '../game/core/save';
 import type { CampaignState, VehicleSnapshot } from '../game/core/types';
 import { loadCheckpoint, storeCheckpoint, SAVE_PREFIX, type SaveStorage } from '../game/storage';
 import { WORLD } from '../game/world';
 
-const stages: CampaignState['stage'][] = ['m01_offer', 'm01_collect', 'm01_return', 'm02_offer', 'm02_collect', 'm02_drive', 'm02_choice', 'm02_assist', 'm02_deliver', 'complete'];
+const stages: CampaignState['stage'][] = ['m01_offer', 'm01_collect', 'm01_return', 'm02_offer', 'm02_collect', 'm02_drive', 'm02_choice', 'm02_assist', 'm02_deliver', 'm03_offer'];
 
 /** A pre-campaign v1 file: no new state or vehicle fields are present. */
 function legacySave(prologueComplete = false): string {
@@ -30,7 +33,7 @@ function campaignSave(stage: CampaignState['stage'], choice: 'cargo' | 'partner'
   const campaign = createCampaign();
   campaign.stage = stage;
   campaign.m01Complete = index >= 3;
-  campaign.m02Complete = stage === 'complete';
+  campaign.m02Complete = stage === 'm03_offer';
   campaign.workshopUnlocked = campaign.m01Complete;
   campaign.freightUnlocked = campaign.m02Complete;
   campaign.distance = index >= 6 ? 120 : index === 5 ? 40 : 0;
@@ -75,7 +78,7 @@ test('existing v1 checkpoints keep prologue progress and offer M01 without inven
 
 test('every committed campaign stage and both harbor outcomes survive save and reload', () => {
   const cases: [CampaignState['stage'], 'cargo' | 'partner'][] = stages.map(stage => [stage, 'cargo']);
-  cases.push(['m02_deliver', 'partner'], ['complete', 'partner']);
+  cases.push(['m02_deliver', 'partner'], ['m03_offer', 'partner']);
   for (const [stage, choice] of cases) {
     const raw = campaignSave(stage, choice), before = JSON.parse(raw);
     const restored = restoreSave(raw, WORLD);
@@ -115,7 +118,7 @@ test('abandoned campaign cars retain exact position and damage independently of 
 });
 
 test('committed campaign payments and choices cannot be repeated through reload or checkpoint recovery', () => {
-  for (const [stage, choice] of [['m02_offer', 'cargo'], ['complete', 'cargo'], ['complete', 'partner']] as const) {
+  for (const [stage, choice] of [['m02_offer', 'cargo'], ['m03_offer', 'cargo'], ['m03_offer', 'partner']] as const) {
     const state = restoreSave(campaignSave(stage, choice), WORLD);
     const cash = state.player.cash, ledger = [...state.rewardLedger], campaign = structuredClone(state.campaign);
     for (let retry = 0; retry < 3; retry++) {
@@ -153,9 +156,9 @@ test('a lost careful-delivery bonus stays lost after repair and the reduced paym
 });
 
 test('save validation rejects impossible campaign stages, rewards, choices, services and vehicle records', () => {
-  const valid = campaignSave('complete');
+  const valid = campaignSave('m03_offer');
   const mutations: [string, (data: any) => void][] = [
-    ['unknown stage', data => { data.checkpoint.campaign.stage = 'm03_offer'; }],
+    ['unknown stage', data => { data.checkpoint.campaign.stage = 'm04_offer'; }],
     ['unknown choice', data => { data.checkpoint.campaign.m02Choice = 'both'; }],
     ['unknown state', data => { data.checkpoint.campaign.skipCampaign = true; }],
     ['partial state', data => { delete data.checkpoint.campaign.partnerRescued; }],
@@ -204,7 +207,7 @@ test('corrupt campaign progress falls back to the old prologue save and preserve
     getItem: key => values.get(key) ?? null,
     setItem: (key, value) => { values.set(key, value); },
   };
-  const unreadable = altered(campaignSave('complete'), data => { data.checkpoint.campaign.m02Choice = 'unknown'; });
+  const unreadable = altered(campaignSave('m03_offer'), data => { data.checkpoint.campaign.m02Choice = 'unknown'; });
   values.set(SAVE_PREFIX + '0', unreadable);
   values.set(SAVE_PREFIX + '1', legacySave(true));
   const loaded = loadCheckpoint(storage, WORLD);
@@ -214,4 +217,135 @@ test('corrupt campaign progress falls back to the old prologue save and preserve
   storeCheckpoint(storage, loaded.state, WORLD);
   assert.ok([...values].some(([key, raw]) => key.startsWith('low-water:unreadable:') && raw === unreadable));
   assert.equal(loadCheckpoint(storage, WORLD).corrupt, false);
+});
+
+test('v0.2 harbor endings migrate to the M03 offer without changing either outcome', () => {
+  for (const choice of ['cargo', 'partner'] as const) {
+    const current = campaignSave('m03_offer', choice), expected = JSON.parse(current);
+    const legacy = altered(current, data => {
+      for (const key of ['m03Complete', 'workerRecruited', 'workerSafe', 'yardProtected', 'm03Approach']) delete data.checkpoint.campaign[key];
+      data.checkpoint.campaign.stage = 'complete';
+    });
+    const restored = restoreSave(legacy, WORLD);
+    assert.deepEqual(restored.campaign, expected.checkpoint.campaign);
+    assert.deepEqual(restored.rewardLedger, expected.checkpoint.rewardLedger);
+    assert.equal(restored.player.cash, expected.checkpoint.cash);
+    assert.deepEqual(restored.checkpoint.campaignVehicles, expected.checkpoint.campaignVehicles);
+  }
+  assert.throws(() => restoreSave(altered(campaignSave('m03_offer'), data => {
+    delete data.checkpoint.campaign.workerSafe;
+  }), WORLD), SaveValidationError, 'a partially missing new schema is not a legacy save');
+});
+
+function extractionFixture() {
+  const state = createM03ChapterState(WORLD);
+  interact(state, WORLD);
+  assert.equal(state.campaign.stage, 'm03_reach_worker');
+  assert.equal(state.peds.length, 3);
+  return state;
+}
+
+test('standalone chapter starts at the real briefing and on-foot encounter snapshots retain actors and the parked car', () => {
+  const chapter = restoreSave(serializeSave(createM03ChapterState(WORLD)), WORLD);
+  assert.equal(chapter.campaign.stage, 'm03_offer');
+  assert.equal(chapter.player.vehicleId, null);
+  assert.equal(chapter.player.cash, 1380);
+  assert.equal(chapter.campaign.m02Choice, 'partner');
+  assert.equal(chapter.campaign.m03Complete, false);
+  assert.equal(chapter.peds.length, 0);
+  assert.equal(chapter.rewardLedger.includes('m03_pay'), false);
+
+  const state = extractionFixture(), worker = state.peds.find(actor => actor.role === 'worker')!;
+  const guard = state.peds.find(actor => actor.role === 'guard')!, parked = state.vehicles.find(car => car.id === 'starter')!;
+  Object.assign(state.campaign, { stage: 'm03_escort', workerRecruited: true, m03Approach: 'confront' });
+  Object.assign(state.player, { x: 216, z: 38, heading: .7, vehicleId: null });
+  Object.assign(worker, { x: 218, z: 35, health: 72, mode: 'following' });
+  Object.assign(guard, { health: 38, mode: 'stunned', awareness: 1, stunTimer: .35, actionTimer: 0 });
+  Object.assign(parked, { x: 214.5, z: 76, health: 8, driver: null });
+  captureCheckpoint(state, WORLD);
+  const actors = actorSnapshots(state), pose = structuredClone(state.checkpoint.playerPose);
+  for (let retry = 0; retry < 2; retry++) {
+    const restored = restoreSave(serializeSave(state), WORLD);
+    assert.deepEqual(actorSnapshots(restored), actors);
+    assert.deepEqual(restored.checkpoint.playerPose, pose);
+    assert.equal(restored.player.vehicleId, null);
+    assert.equal(restored.player.x, 216);
+    assert.equal(restored.player.z, 38);
+    assert.equal(restored.vehicles.find(car => car.id === 'starter')!.health, 8);
+    assert.equal(restored.vehicles.find(car => car.id === 'starter')!.x, 214.5);
+    resetCheckpoint(state, WORLD);
+  }
+});
+
+test('a riding worker retains the actual damaged transport and unloading commits an on-foot checkpoint', () => {
+  const state = extractionFixture(), worker = state.peds.find(actor => actor.role === 'worker')!;
+  const car = state.vehicles.find(vehicle => vehicle.id === 'starter')!;
+  Object.assign(state.campaign, { stage: 'm03_return', workerRecruited: true, m03Approach: 'quiet' });
+  Object.assign(car, { x: 160, z: 80, health: 8, heading: Math.PI / 2, driver: 'player', speed: 0, vx: 0, vz: 0 });
+  Object.assign(state.player, { x: car.x, z: car.z, heading: car.heading, vehicleId: car.id });
+  Object.assign(worker, { x: car.x, z: car.z, heading: car.heading, mode: 'riding', vehicleId: car.id });
+  for (const guard of state.peds.filter(actor => actor.role === 'guard')) guard.mode = 'retreat';
+  captureCheckpoint(state, WORLD);
+  const raw = serializeSave(state), restored = restoreSave(raw, WORLD);
+  assert.equal(restored.peds.find(actor => actor.role === 'worker')!.vehicleId, 'starter');
+  assert.equal(restored.checkpoint.companionVehicle!.health, 8);
+  assert.equal(restored.vehicles.find(vehicle => vehicle.id === 'starter')!.health, 8);
+  for (const mutate of [
+    (data: any) => { delete data.checkpoint.companionVehicle; },
+    (data: any) => { data.checkpoint.companionVehicle.id = 'missing-car'; },
+    (data: any) => { data.checkpoint.companionVehicle.health = 100; },
+    (data: any) => { data.checkpoint.peds.find((actor: any) => actor.role === 'worker').vehicleId = 'another-car'; },
+    (data: any) => { data.checkpoint.playerPose.vehicleId = 'another-car'; },
+  ]) assert.throws(() => restoreSave(altered(raw, mutate), WORLD), SaveValidationError);
+
+  interact(restored, WORLD);
+  stepGame(restored, EMPTY_INPUT, FIXED_STEP, WORLD);
+  assert.equal(restored.player.vehicleId, null);
+  assert.equal(restored.peds.find(actor => actor.role === 'worker')!.mode, 'following');
+  assert.equal(restored.checkpoint.playerPose!.vehicleId, null);
+  assert.equal(restored.checkpoint.companionVehicle, undefined);
+  const walking = restoreSave(serializeSave(restored), WORLD);
+  assert.equal(walking.player.vehicleId, null);
+  assert.deepEqual(actorSnapshots(walking), restored.checkpoint.peds);
+  assert.equal(walking.vehicles.find(vehicle => vehicle.id === 'starter')!.health, 8);
+});
+
+test('physical Mercer handoff commits payment and protection once and rejects contradictory actor saves', () => {
+  const state = extractionFixture(), worker = state.peds.find(actor => actor.role === 'worker')!;
+  Object.assign(state.campaign, { stage: 'm03_return', workerRecruited: true, m03Approach: 'quiet' });
+  Object.assign(worker, { x: M03_ENCOUNTER.contact.x + 2, z: M03_ENCOUNTER.contact.z + 2, mode: 'following' });
+  for (const guard of state.peds.filter(actor => actor.role === 'guard')) guard.mode = 'retreat';
+  captureCheckpoint(state, WORLD);
+  const cash = state.player.cash, trust = state.campaign.breakwaterTrust;
+  interact(state, WORLD);
+  assert.equal(state.campaign.stage, 'complete');
+  assert.equal(state.player.cash, cash + 400);
+  assert.equal(state.campaign.breakwaterTrust, trust + 4);
+  assert.equal(state.campaign.yardProtected, true);
+  assert.equal(state.campaign.workerSafe, true);
+  assert.equal(worker.mode, 'safe');
+  assert.equal(state.campaign.m02Choice, 'partner');
+  assert.equal(state.mission.evidence, true);
+  const raw = serializeSave(state);
+  for (let retry = 0; retry < 3; retry++) {
+    const restored = restoreSave(raw, WORLD);
+    resetCheckpoint(restored, WORLD); interact(restored, WORLD);
+    assert.equal(restored.player.cash, cash + 400);
+    assert.equal(restored.campaign.breakwaterTrust, trust + 4);
+    assert.equal(restored.rewardLedger.filter(id => id === 'm03_pay').length, 1);
+  }
+  for (const mutate of [
+    (data: any) => { delete data.checkpoint.peds; },
+    (data: any) => { delete data.checkpoint.playerPose; },
+    (data: any) => { data.checkpoint.peds[0].role = 'worker'; },
+    (data: any) => { data.checkpoint.peds[0].mode = 'following'; },
+    (data: any) => { data.checkpoint.peds[0].awareness = 2; },
+    (data: any) => { data.checkpoint.peds[0].x = null; },
+    (data: any) => { data.checkpoint.peds[0].debug = true; },
+    (data: any) => { data.checkpoint.peds[1] = data.checkpoint.peds[0]; },
+    (data: any) => { data.checkpoint.campaign.yardProtected = false; },
+    (data: any) => { data.checkpoint.campaign.breakwaterTrust = trust; },
+    (data: any) => { data.checkpoint.rewardLedger.push('m03_pay'); },
+    (data: any) => { data.checkpoint.peds.find((actor: any) => actor.role === 'worker').x = M03_ENCOUNTER.worker.x; },
+  ]) assert.throws(() => restoreSave(altered(raw, mutate), WORLD), SaveValidationError);
 });

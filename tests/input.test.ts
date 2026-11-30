@@ -165,3 +165,42 @@ test('multitouch retains each held direction, cancels safely, and supports on-fo
     assert.equal(cleared.throttle, 0); assert.equal(cleared.steer, 0); assert.equal(cleared.sprint, false);
   } finally { env.close(); }
 });
+
+test('on-foot controller actions preserve directional aim and keep commands separate from the radio', () => {
+  const env = setup();
+  try {
+    let radio = 0;
+    env.input.enabled = true; env.input.inVehicle = false; env.input.onRadio = () => radio++;
+    env.pad.axes = [.4, -.7, .8, -.3];
+    env.pad.buttons[7].value = .8; env.pad.buttons[6].value = .6;
+    env.pad.buttons[1].pressed = true; env.pad.buttons[2].pressed = true;
+    const first = env.input.sample();
+    assert.equal(first.attack, true); assert.equal(first.sneak, true);
+    assert.equal(first.dodge, true); assert.equal(first.command, true);
+    assert.ok(first.aimX! > .5 && first.aimZ! < 0);
+    assert.ok(first.moveX > 0 && first.moveZ < 0);
+    const held = env.input.sample();
+    assert.equal(held.dodge, false); assert.equal(held.command, false);
+    assert.equal(radio, 0);
+    env.input.enabled = false;
+    const menu = env.input.sample();
+    assert.equal(menu.attack, false); assert.equal(menu.sneak, false); assert.equal(menu.aimX, 0);
+  } finally { env.close(); }
+});
+
+test('keyboard strike and sneak are held actions, while dodge and companion command are buffered pulses', () => {
+  const env = setup();
+  try {
+    env.disconnect(); env.input.enabled = true; env.input.inVehicle = false;
+    for (const key of ['KeyF', 'KeyC', 'Space', 'KeyQ']) env.key('keydown', key);
+    const first = env.input.sample();
+    assert.equal(first.attack, true); assert.equal(first.sneak, true);
+    assert.equal(first.dodge, true); assert.equal(first.command, true);
+    const held = env.input.sample();
+    assert.equal(held.attack, true); assert.equal(held.sneak, true);
+    assert.equal(held.dodge, false); assert.equal(held.command, false);
+    env.windowTarget.dispatchEvent(new Event('blur'));
+    const cleared = env.input.sample();
+    assert.equal(cleared.attack, false); assert.equal(cleared.sneak, false);
+  } finally { env.close(); }
+});

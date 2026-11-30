@@ -6,6 +6,8 @@ import { CHECKPOINT_LOG, type DialogueLine } from './content';
 import { streetRoute, routeDistance } from './navigation';
 import { DEFAULT_BINDINGS, keyLabel, type Bindings } from './input';
 import { drawMap } from './ui-map';
+import { updateEncounter } from './ui-encounter';
+import { findFootRoute } from './core/foot-navigation';
 import { updatePerformanceView, updatePerformanceHud } from './ui-performance';
 import type { PerformanceCapture, PerformanceProgress } from './performance';
 
@@ -35,7 +37,7 @@ export class GameUI {
   constructor(private root: HTMLElement, private settings: Settings, hasSave: boolean) {
     root.innerHTML = markup;
     root.querySelectorAll<HTMLElement>('[id]').forEach(el => this.refs[el.id] = el);
-    const actions = { accelerate: 'ACCELERATE / FORWARD', reverse: 'BRAKE / BACK', left: 'STEER / MOVE LEFT', right: 'STEER / MOVE RIGHT', handbrake: 'HANDBRAKE', interact: 'ENTER / INTERACT', sprint: 'SPRINT' };
+    const actions = { accelerate: 'ACCELERATE / FORWARD', reverse: 'BRAKE / BACK', left: 'STEER / MOVE LEFT', right: 'STEER / MOVE RIGHT', handbrake: 'HANDBRAKE / DODGE', interact: 'ENTER / INTERACT', sprint: 'SPRINT', attack: 'STRIKE (ALSO LEFT CLICK)', sneak: 'HOLD TO SNEAK', command: 'COMPANION FOLLOW / WAIT' };
     this.refs['binding-list'].innerHTML = Object.entries(actions).map(([action, name]) => `<div><span id="bind-label-${action}">${name}</span><button data-action="bind" data-value="${action}" id="bind-${action}" aria-labelledby="bind-label-${action} bind-${action}">${keyLabel(settings.bindings[action as keyof Bindings])}</button></div>`).join('');
     root.querySelectorAll<HTMLElement>('[id^="bind-"]').forEach(el => this.refs[el.id] = el);
     root.addEventListener('click', e => {
@@ -99,26 +101,29 @@ export class GameUI {
   back(): Screen { return !this.refs['error-screen'].hidden || this.screen === 'choice' ? this.screen : ['guide', 'settings', 'performance', 'campaign'].includes(this.screen) ? this.returnScreen : 'game'; }
   updatePerformance(snapshot: ReturnType<PerformanceCapture['snapshot']>): void { updatePerformanceView(this.root, snapshot); }
   updateCaptureProgress(progress: PerformanceProgress): void { updatePerformanceHud(this.root, progress); }
-  prepareCompletion(mission: 'P00' | 'M01' | 'M02', state: GameState): void {
+  prepareCompletion(mission: 'P00' | 'M01' | 'M02' | 'M03', state: GameState): void {
     const campaign = state.campaign;
     this.refs['complete-eyebrow'].textContent = `${mission} / JOB CLOSED`;
     this.refs['complete-evidence'].hidden = mission !== 'P00';
     this.refs['complete-reward-note'].hidden = mission === 'P00';
-    this.refs['complete-title'].textContent = mission === 'P00' ? 'The wrong car.' : mission === 'M01' ? 'Outstanding balance.' : 'Harbor rate.';
-    this.refs['complete-stamp'].textContent = mission === 'P00' ? 'EVIDENCE RECOVERED' : mission === 'M01' ? 'BELL AUTO UNLOCKED' : campaign.partnerRescued ? 'PARTNER HOME SAFE' : 'FREIGHT DELIVERED';
+    this.refs['complete-title'].textContent = mission === 'P00' ? 'The wrong car.' : mission === 'M01' ? 'Outstanding balance.' : mission === 'M02' ? 'Harbor rate.' : 'Everybody eats.';
+    this.refs['complete-stamp'].textContent = mission === 'P00' ? 'EVIDENCE RECOVERED' : mission === 'M01' ? 'BELL AUTO UNLOCKED' : mission === 'M03' ? 'KIAN HOME SAFE' : campaign.partnerRescued ? 'PARTNER HOME SAFE' : 'FREIGHT DELIVERED';
     this.refs['complete-lead'].textContent = mission === 'P00'
       ? 'Everybody in this city owes somebody. Tonight, you brought home more than a debt.'
       : mission === 'M01' ? 'The customer has their car. Tess has your number. The stranger at the yard knows more than he’s saying.'
+        : mission === 'M03' ? campaign.m03Approach === 'quiet' ? 'Out through the service gate. No one at Crown got to decide where Kian spent the night.' : 'You got Kian through the yard and back to Mercer. Inez keeps her promises. She remembers yours, too.'
         : campaign.partnerRescued ? 'The bonus stayed behind. Lou didn’t. People on this waterfront remember who comes back.' : 'The load arrived. You got the money. On the waterfront, the way you finish a job becomes part of your name.';
     this.refs['complete-reward-note'].textContent = mission === 'M01'
       ? `${money(campaign.lastPayout)} received${campaign.carefulDelivery ? ' · $80 careful delivery bonus included' : ' · Careful delivery bonus lost'}. Bell Auto repairs and the Harbor Rate story job are available.`
-      : `${money(campaign.lastPayout)} received · Breakwater trust +${campaign.partnerRescued ? 3 : 1}. Freight contacts unlocked. Your choice is saved.`;
-    this.refs['complete-next-title'].textContent = mission === 'P00' ? 'MEET TESS AT BELL AUTO' : mission === 'M01' ? 'HEAD TO THE FREIGHT YARD' : 'BACK TO VESPER BAY';
-    this.refs['complete-next-subtitle'].textContent = mission === 'P00' ? 'NEXT STORY JOB / OUTSTANDING BALANCE' : mission === 'M01' ? 'NEXT STORY JOB / HARBOR RATE' : 'CONTACTS, REPAIRS & OPTIONAL WORK';
+      : mission === 'M03' ? `${money(campaign.lastPayout)} received · Breakwater trust +4. Inez’s provisional protection is active: repairs at Rook & Venn now cost up to $25.`
+        : `${money(campaign.lastPayout)} received · Breakwater trust +${campaign.partnerRescued ? 3 : 1}. Freight contacts unlocked. Your choice is saved.`;
+    this.refs['complete-next-title'].textContent = mission === 'P00' ? 'MEET TESS AT BELL AUTO' : mission === 'M01' ? 'HEAD TO THE FREIGHT YARD' : mission === 'M02' ? 'MEET INEZ AT MERCER' : 'BACK TO VESPER BAY';
+    this.refs['complete-next-subtitle'].textContent = mission === 'P00' ? 'NEXT STORY JOB / OUTSTANDING BALANCE' : mission === 'M01' ? 'NEXT STORY JOB / HARBOR RATE' : mission === 'M02' ? 'NEXT STORY JOB / EVERYBODY EATS' : 'PROTECTED YARD · REPAIRS · FREIGHT WORK';
     this.refs['complete-next-copy'].textContent = mission === 'P00'
       ? 'Tess has a customer stranded at the docks. Follow the marker to Bell Auto to start Outstanding Balance.'
       : mission === 'M01' ? 'Inez’s runner has paid freight work. Follow the new marker to the northern loading yard. You can still take optional recovery jobs along the way.'
-        : 'You have completed the three story jobs in this build. Keep exploring, use Bell Auto, and take optional recovery work. The rest of Act I is still to come.';
+        : mission === 'M02' ? 'Inez is waiting outside Mercer Diner. A Crown worker needs a way out of the east quay service yard. Meet her to start Everybody Eats.'
+          : 'Kian is safe, and Breakwater has a presence at your yard. Explore the east quay or take optional work. The next campaign chapter is still in development.';
   }
   private menuControls(): HTMLElement[] {
     const menu = !this.refs['error-screen'].hidden ? this.refs['error-screen'] : this.screen === 'game' ? null : this.refs[this.screen + '-screen'];
@@ -187,9 +192,14 @@ export class GameUI {
   }
   waitingForBinding(action: string): void { this.refs['bind-' + action].textContent = 'PRESS KEY…'; }
   setRadio(enabled: boolean): void { this.refs['radio-toggle'].classList.toggle('muted', !enabled); this.refs['radio-toggle'].setAttribute('aria-pressed', String(enabled)); this.refs['radio-toggle'].setAttribute('aria-label', enabled ? 'Turn radio music off' : 'Turn radio music on'); }
-  setSaveStatus(message: string): void { this.refs['save-status'].textContent = message; this.refs['complete-save-status'].textContent = message === 'CHECKPOINT SAVED' ? 'SAVED' : 'SESSION ONLY'; }
+  setSaveStatus(message: string): void { this.refs['save-status'].textContent = message; this.refs['complete-save-status'].textContent = message === 'CHECKPOINT SAVED' || message === 'CHAPTER SAVED' ? 'SAVED' : 'SESSION ONLY'; }
   saveNotice(message: string): void { this.refs['save-notice'].textContent = message; this.refs['save-notice'].hidden = false; }
-  setHasSave(): void { this.refs['continue-btn'].hidden = false; this.refs['start-btn'].className = 'text-button new-shift'; this.refs['start-btn'].innerHTML = '<span>START A NEW SHIFT</span><span>↗</span>'; }
+  setHasSave(chapter = false): void {
+    if (chapter) { this.refs['chapter-button-label'].textContent = 'CONTINUE EVERYBODY EATS'; this.refs['chapter-restart'].hidden = false; this.refs['chapter-restart'].textContent = 'RESTART CHAPTER ↻'; return; }
+    this.refs['continue-btn'].hidden = false; this.refs['start-btn'].className = 'text-button new-shift'; this.refs['start-btn'].innerHTML = '<span>START A NEW SHIFT</span><span>↗</span>';
+  }
+  setChapterMode(chapter: boolean): void { this.root.classList.toggle('chapter-mode', chapter); }
+  confirmChapterRestart(): void { this.refs['chapter-restart'].textContent = 'RESTART CHAPTER? CLICK AGAIN'; }
   notify(text: string, label = 'PAGER', duration = 5): void { this.refs['notification-label'].textContent = label; this.refs['notification-text'].textContent = text; this.refs.notification.hidden = false; this.toastTime = duration; }
   queueDialogue(lines: readonly DialogueLine[], replace = false): void {
     if (replace) { this.dialogue = []; this.currentLine = null; }
@@ -241,16 +251,17 @@ export class GameUI {
     if (this.screen === 'title') return;
     const position = activePosition(state), vehicle = state.vehicles.find(v => v.id === state.player.vehicleId);
     this.updateControlPrompts(gamepad, !!vehicle);
+    updateEncounter(this.refs, state, this.settings.bindings, gamepad, project);
     const objective = objectiveFor(state, WORLD);
     const interactionKey = gamepad ? 'Y' : keyLabel(this.settings.bindings.interact);
-    const district = position.z < -6 ? 'BLACKGLASS' : position.z > 88 ? 'THE WATERFRONT' : 'BREAKWATER';
+    const district = position.x > 138 ? 'EAST QUAY' : position.z < -6 ? 'BLACKGLASS' : position.z > 88 ? 'THE WATERFRONT' : 'BREAKWATER';
     this.refs.district.textContent = district; this.refs['map-district'].textContent = district;
     this.refs.cash.textContent = money(state.player.cash);
     this.refs['objective-title'].textContent = objective.title; this.refs['objective-detail'].textContent = objective.detail.replace(/(\bpress\s+)E\b/gi, `$1${interactionKey}`);
     this.refs['objective-destination'].textContent = objective.label;
     const stageIndex = ['delivery', 'collect', 'escape', 'return', 'complete'].indexOf(state.mission.stage);
     const campaignActive = state.mission.completed && !state.sideJob.active && state.campaign.stage !== 'complete';
-    const nextMission = state.campaign.m01Complete ? 'M02 / HARBOR RATE' : 'M01 / OUTSTANDING BALANCE';
+    const nextMission = state.campaign.m02Complete ? 'M03 / EVERYBODY EATS' : state.campaign.m01Complete ? 'M02 / HARBOR RATE' : 'M01 / OUTSTANDING BALANCE';
     this.refs['objective-id'].textContent = !state.mission.completed ? 'P00 / THE WRONG CAR' : state.sideJob.active ? state.campaign.freightUnlocked ? 'BREAKWATER / FREIGHT' : 'ROOK & VENN / RECOVERY' : campaignActive ? nextMission : 'VESPER BAY / AFTER HOURS';
     this.refs['objective-count'].textContent = !state.mission.completed ? `0${stageIndex + 1} / 04` : campaignActive ? state.campaign.stage.endsWith('_offer') ? 'JOB AVAILABLE' : `${Math.round(objective.progress * 100)}%` : 'FREE ROAM';
     this.refs['mission-progress'].style.width = `${state.mission.completed ? objective.progress * 100 : (stageIndex + 1) * 25}%`;
@@ -265,7 +276,7 @@ export class GameUI {
     this.refs['condition-bar'].classList.toggle('damaged', condition < 35);
     this.refs['vehicle-status'].textContent = vehicle ? condition < 25 ? 'ENGINE DAMAGE'
       : vehicle.id === 'm02-freight' && !state.campaign.m02Complete ? state.campaign.partnerRescued ? 'LOU ABOARD' : state.campaign.m02Choice === 'partner' ? 'SEAT CLEARED FOR LOU' : 'FREIGHT / BONUS LOAD'
-        : 'WET ASPHALT' : state.player.sprinting ? 'ON FOOT / SPRINTING' : 'ON FOOT';
+        : state.peds.some(ped => ped.role === 'worker' && ped.vehicleId === vehicle.id && ped.mode === 'riding') ? 'KIAN ABOARD' : 'WET ASPHALT' : state.foot.sneaking ? 'MOVING QUIETLY' : state.foot.dodgeTimer > 0 ? 'DODGING' : state.player.sprinting ? 'ON FOOT / SPRINTING' : 'ON FOOT';
     const prompt = interactionPrompt(state, WORLD);
     this.refs.interaction.hidden = !prompt || this.screen !== 'game'; this.refs['interaction-text'].textContent = prompt;
     this.refs['interaction-key'].textContent = interactionKey;
@@ -282,14 +293,15 @@ export class GameUI {
     this.refs['destination-label'].hidden = !objective.target || this.screen !== 'game';
     if (objective.target) {
       const screenPoint = project(objective.target.x, objective.target.z, 1);
-      this.refs['destination-label'].hidden = !screenPoint.visible || this.screen !== 'game';
+      const nearActor = state.campaign.stage === 'm03_reach_worker' && !vehicle && Math.hypot(position.x - objective.target.x, position.z - objective.target.z) < 14;
+      this.refs['destination-label'].hidden = !screenPoint.visible || this.screen !== 'game' || nearActor;
       this.refs['destination-label'].style.transform = `translate(${screenPoint.x}px, ${screenPoint.y - 25}px) translate(-50%, -100%)`;
       this.refs['destination-text'].textContent = objective.label;
     }
     this.mapFrame += dt;
     if (this.mapFrame > .1) {
       this.mapFrame = 0;
-      const path = objective.target ? streetRoute(position, objective.target) : [];
+      const path = objective.target ? vehicle ? streetRoute(position, objective.target) : findFootRoute(position, objective.target, WORLD) : [];
       this.refs['objective-distance'].textContent = objective.target && path.length ? Math.max(0, Math.round(routeDistance(path))) + ' M' : '—';
       drawMap(this.refs.minimap as HTMLCanvasElement, state, path, false);
       if (this.screen === 'map') drawMap(this.refs['full-map'] as HTMLCanvasElement, state, path, true);
@@ -327,14 +339,16 @@ export class GameUI {
       { id: 'p00', done: state.mission.completed, open: true, offered: false },
       { id: 'm01', done: campaign.m01Complete, open: state.mission.completed, offered: campaign.stage === 'm01_offer' },
       { id: 'm02', done: campaign.m02Complete, open: campaign.m01Complete, offered: campaign.stage === 'm02_offer' },
+      { id: 'm03', done: campaign.m03Complete, open: campaign.m02Complete, offered: campaign.stage === 'm03_offer' },
     ];
     for (const ticket of tickets) {
       this.refs[`ticket-${ticket.id}`].className = `story-ticket ${ticket.done ? 'done' : ticket.open ? ticket.offered ? 'available' : 'current' : ''}`;
-      this.refs[`ticket-${ticket.id}-status`].textContent = ticket.done ? 'COMPLETED' : !ticket.open ? ticket.id === 'm01' ? 'AFTER P00' : 'AFTER M01' : ticket.offered ? 'AVAILABLE IN CITY' : 'IN PROGRESS';
+      this.refs[`ticket-${ticket.id}-status`].textContent = ticket.done ? 'COMPLETED' : !ticket.open ? ticket.id === 'm01' ? 'AFTER P00' : ticket.id === 'm02' ? 'AFTER M01' : 'AFTER M02' : ticket.offered ? 'AVAILABLE IN CITY' : 'IN PROGRESS';
     }
     this.refs['campaign-workshop'].textContent = campaign.workshopUnlocked ? 'REPAIRS AVAILABLE' : state.mission.completed ? 'JOB AVAILABLE' : 'MEET TESS AFTER P00';
     this.refs['campaign-freight'].textContent = campaign.freightUnlocked ? 'CONTACT ESTABLISHED' : campaign.m01Complete ? 'HARBOR RATE AVAILABLE' : 'AFTER M01';
-    this.refs['campaign-trust'].textContent = campaign.breakwaterTrust ? `+${campaign.breakwaterTrust} · ${campaign.partnerRescued ? 'YOU CAME BACK' : 'JOB DELIVERED'}` : 'NO STANDING YET';
+    this.refs['campaign-protection'].textContent = campaign.yardProtected ? 'ACTIVE · REPAIRS UP TO $25' : 'MEET INEZ AFTER HARBOR RATE';
+    this.refs['campaign-trust'].textContent = campaign.breakwaterTrust ? `+${campaign.breakwaterTrust} · ${campaign.m03Complete ? 'KIAN HOME SAFE' : campaign.partnerRescued ? 'YOU CAME BACK' : 'JOB DELIVERED'}` : 'NO STANDING YET';
     this.refs['campaign-next-title'].textContent = objective.title;
     this.refs['campaign-next-detail'].textContent = objective.detail.replace(/(\bpress\s+)E\b/gi, `$1${interactionKey}`);
     this.refs['campaign-evidence'].hidden = !state.mission.evidence;

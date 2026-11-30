@@ -1,10 +1,10 @@
 # 16 — Act I campaign implementation
 
-**LOW WATER | Playable campaign v0.2.0 | P00 → M01 → M02**
+**LOW WATER | Playable campaign v0.3.0 | P00 → M01 → M02 → M03**
 
-The prologue now continues into two Act I jobs in the existing Vesper Bay district. M01 makes Tess an active contact and opens her workshop. M02 introduces Vince and Breakwater freight, then asks the player to choose between bonus cargo and collecting a stranded partner. These jobs change cash, trust, services and the next objective; their committed state survives reloads.
+The prologue continues into three Act I jobs. M01 opens Tess’s workshop. M02 establishes Breakwater freight and records the cargo/partner decision. M03 expands the city eastward and introduces on-foot confrontation, guard perception, an accessible work shelter and a physical companion extraction. The jobs change cash, trust, services and the next objective; committed state survives reloads.
 
-This is an early campaign foundation. The full graph in [document 11](11-progression-and-narrative-state.md) remains the longer-term design. M03 and later story missions are not implemented in v0.2.0.
+This is an early campaign foundation. The full graph in [document 11](11-progression-and-narrative-state.md) remains the longer-term design. M04 and later story missions remain unimplemented.
 
 ## Finding the jobs
 
@@ -39,7 +39,7 @@ Mara meets Inez’s runner and **Vince Rallo** at the northern freight apron. Th
 | `m02_choice` | Commit the pressure checkpoint; after dialogue, present both outcomes in the choice panel. |
 | `m02_assist` | Partner route: stop the freight van beside Lou and interact to bring him aboard. |
 | `m02_deliver` | Complete the selected delivery at east receiving or Mercer. |
-| `complete` | Commit payment/trust, unlock freight work and return to free roam. |
+| `m03_offer` | Commit payment/trust, unlock freight work and offer Inez’s extraction job at Mercer. |
 
 ### Two outcomes
 
@@ -52,6 +52,32 @@ The choice panel shows cash and trust before selection. Selecting a route saves 
 
 **Freight consequence:** the existing repeatable $175 job loop becomes Breakwater freight work after M02. An uncollected contract is renamed, subsequent contract vehicles are vans, and freight-specific radio lines accompany the work. Deliveries still return to Rook & Venn. This reuses the existing bounded contract loop rather than adding a separate freight economy.
 
+## M03 — Everybody Eats
+
+Inez asks Mara to bring **Kian** out of Crown’s east quay service yard. The yard is an authored physical space beyond the old city edge: two new north/south streets, a guarded west entrance, a narrow south service gate, container cover, and an open-roof shelter with usable doors. Buildings, walls and containers share collision footprints with the actor sight and movement systems.
+
+| Stage | Required action |
+| --- | --- |
+| `m03_offer` | Meet Inez outside Mercer on foot. The briefing establishes the worker, guarded entrance and service gate. |
+| `m03_reach_worker` | Drive or walk to the Crown yard. Approach Kian physically; speak to him at close range with clear access and space from pursuing guards. |
+| `m03_escort` | Kian follows around obstacles. Command him to wait or follow, create space from guards and get him through an actual gate. |
+| `m03_return` | Kian must physically leave the perimeter. Walk him to Mercer or stop nearby and wait for him to reach the car and board. Park at Mercer, step out with him, and meet Inez together. |
+| `complete` | Kian is safe; pay $400 once, add four Breakwater trust, and enable provisional protection at the existing yard. |
+
+### Actions and perception
+
+Mara can aim independently of movement, strike at close range, dodge in her movement direction, sprint or sneak. Strikes and dodges have visible ready indicators. Guards patrol using pedestrian navigation, see within a directional range, build suspicion, investigate/chase, telegraph an attack, stagger when hit, and retreat when defeated. Walls and container cover block sight. This is an initial melee system; there are no firearms or weapon inventories in this build.
+
+There is no approach-selection menu. A guard alarm or confrontation records the confrontational approach. Getting Kian outside without it records the quiet approach. Both earn **$400 and +4 trust**. Quiet movement and waiting behind cover can avoid a fight; the west entrance supports a direct confrontation.
+
+Kian is an authoritative simulation actor with position, condition, navigation, follow/wait state and a vehicle attachment. He does not appear inside a distant car when a flag changes. He boards only after reaching a stopped player vehicle and leaves with Mara. A downed worker initiates encounter recovery. The HUD and map display that same actor state.
+
+### Consequence and chapter entry
+
+Provisional protection reduces Rook & Venn repairs from up to $60 to **up to $25**, capped by available cash. The existing yard gains a visible Breakwater presence. M06’s later ongoing-protection milestone and Vince’s later arc are unchanged.
+
+The title’s **Play Everybody Eats** entry begins at Inez with a ready car, completed P00/M01/M02 partner-history facts, $1,380 and no M03 progress. It uses `low-water:chapter-m03:` slots; normal campaign slots remain `low-water:checkpoint:`. Both namespaces have independent rotation and fallback. Restarting the chapter does not replace the campaign.
+
 ## Visible contacts
 
 Eight bounded story-contact models have distinct accessories and stage-dependent visibility: Tess, the customer, Vince, the runner, Lou, the receiver, the stranger and Lou’s safe destination appearance. Lou disappears when boarding and appears at Mercer after either outcome. The stranger is visible during M01’s return, lingers after handover and leaves through the west gate.
@@ -60,13 +86,15 @@ Contact idle movement freezes when paused and is suppressed by reduced motion. D
 
 ## Checkpoints and existing saves
 
-The format remains **version 1**, with additive optional `campaign` and `campaignVehicles` fields. Old saves receive initial campaign defaults: unfinished P00 continues its saved stage, while completed P00 makes M01 available. Existing cash, evidence and reward history remain intact.
+The format remains **version 1**, with additive `campaign`, `campaignVehicles`, `playerPose`, `peds` and `companionVehicle` fields. Old saves receive initial campaign defaults: unfinished P00 continues its saved stage, while completed P00 makes M01 available. A valid v0.2.0 terminal M02 checkpoint migrates to `m03_offer`. Existing cash, evidence and reward history remain intact.
 
 Campaign checkpoints preserve stage, completion flags, condition-bonus eligibility, M02 choice/rescue state, pressure progress, service unlocks, trust and last payout. Dedicated mission-car snapshots retain identity, type, position, heading and condition, including abandoned cars or wrecks. Both campaign cars are protected from contract eviction. Active campaign-car recovery does not receive the generic 35% health floor.
 
 Acceptance, collection, M02 pressure, choice, partner pickup, delivery and service use are committed milestones. The application persists those checkpoints through the existing rotating browser slots; it does not save every frame. A disabled active campaign vehicle retries the last safe job checkpoint after the recovery delay. P00 retains its separate Crown-satchel recovery path.
 
-The reward ledger uses `m01_pay`, optional `m01_bonus`, `m02_pay` and optional `m02_cargo_bonus`. Repeated handovers, reloads and recovery cannot duplicate a committed reward. Validation rejects unknown stages, contradictory completion/service/reward combinations, incompatible choices/rescue flags, incorrect trust/payouts and invalid mission vehicles. Three rotating slots preserve unreadable originals and attempt an older valid checkpoint.
+M03 adds committed checkpoints at acceptance, arrival outside the worksite, recruitment, extraction, boarding and completion. Player pose preserves on-foot mode instead of placing Mara in a fallback car. Actor snapshots retain guard condition, awareness and timers, Kian’s actual position/mode, and any car he is riding in. Validation rejects impossible role/mode, attachment and mission combinations.
+
+The reward ledger uses `m01_pay`, optional `m01_bonus`, `m02_pay`, optional `m02_cargo_bonus` and `m03_pay`. Repeated handovers, reloads and recovery cannot duplicate a committed reward. Validation rejects unknown stages, contradictory completion/service/reward combinations, incompatible choices/rescue flags, incorrect trust/payouts and invalid mission vehicles. Three rotating slots preserve unreadable originals and attempt an older valid checkpoint.
 
 ## Code ownership
 
@@ -76,6 +104,8 @@ The reward ledger uses `m01_pay`, optional `m01_bonus`, `m02_pay` and optional `
 | [core/types.ts](../game/core/types.ts), [core/campaign.ts](../game/core/campaign.ts) | Campaign contracts/defaults, active vehicle, objectives and destinations. |
 | [core/simulation.ts](../game/core/simulation.ts) | Acceptance, collection, handover, condition reward, interception, choice/rescue, services and payment. |
 | [core/save.ts](../game/core/save.ts), [storage.ts](../game/storage.ts) | Legacy compatibility, validation, vehicle snapshots and browser fallback. |
+| [core/actors.ts](../game/core/actors.ts), [core/foot-navigation.ts](../game/core/foot-navigation.ts) | Guard perception/combat, player melee/dodge, pedestrian routes and companion movement/boarding. |
+| [core/mission03.ts](../game/core/mission03.ts), [core/chapter.ts](../game/core/chapter.ts), [m03-content.ts](../game/m03-content.ts) | Physical extraction stages, chapter entry, authored locations and dialogue. |
 | [main.ts](../game/main.ts) | Event-driven captions, checkpoint persistence and choice/completion screens. |
 | [ui-campaign.ts](../game/ui-campaign.ts), [ui.ts](../game/ui.ts), [ui-map.ts](../game/ui-map.ts) | Journal, explicit consequences, service/trust readouts and map/objective presentation. |
 | [world.ts](../game/world.ts), [render/city.ts](../game/render/city.ts), [render/renderer.ts](../game/render/renderer.ts) | Footprints, signage and visible story contacts. |
@@ -83,8 +113,6 @@ The reward ledger uses `m01_pay`, optional `m01_bonus`, `m02_pay` and optional `
 
 The renderer and UI present state; the simulation commits outcomes. [Document 14](14-engine-architecture.md) describes the runtime, and [document 15](15-first-playable-validation.md) separates automated coverage from historical browser observations.
 
-## Next: M03 — Everybody Eats
+## Remaining production scope
 
-Bring Mara to Inez at Mercer. Build worker extraction with a direct route and alternate exit, checkpointed companion state, and Inez’s favor-and-obligation scene. Completion establishes **provisional protection of the existing Rook & Venn yard**; the later M06 milestone confirms ongoing protection in the full story.
-
-Either M02 route must enter M03 with its cash, trust and evidence intact, without requiring bonus money or high trust. The next pass should finish that playable extraction/protection milestone and point the journal toward M04. The larger city, combat, interiors and remaining campaign stay future scope.
+M04 and later authored campaign jobs, the broader reputation/economy design, firearms, general interiors, extensive ambient NPC behavior, cinematics and recorded performances remain future work. The on-foot system and worksite are the first connected implementation of these mechanics, not a completed open-world combat game. M02’s Lou handoff still uses its earlier scripted passenger representation; M03’s Kian extraction uses the new physical companion simulation.

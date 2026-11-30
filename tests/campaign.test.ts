@@ -78,7 +78,7 @@ test('Harbor Rate cargo route provides real rival pressure, its bonus and freigh
   assert.equal(chooseHarborOutcome(s, 'cargo', WORLD), true); assert.equal(chooseHarborOutcome(s, 'partner', WORLD), false);
   assert.equal(s.player.cash, 1080, 'choosing a route is not a payout');
   placeCar(s, LOC.cargoDropoff); interact(s, WORLD);
-  assert.equal(s.campaign.stage, 'complete'); assert.equal(s.campaign.m02Complete, true); assert.equal(s.campaign.lastPayout, 420);
+  assert.equal(s.campaign.stage, 'm03_offer'); assert.equal(s.campaign.m02Complete, true); assert.equal(s.campaign.lastPayout, 420);
   assert.equal(s.campaign.breakwaterTrust, 1); assert.equal(s.campaign.partnerRescued, false); assert.equal(s.player.cash, 1500);
   assert.equal(s.campaign.freightUnlocked, true); assert.equal(s.vehicles.find(car => car.id === s.sideJob.carId)!.name, 'Breakwater freight contract');
   const restored = restoreSave(serializeSave(s), WORLD); interact(restored, WORLD); resetCheckpoint(restored, WORLD);
@@ -96,7 +96,7 @@ test('Harbor Rate partner route survives a wreck and requires rescue before its 
   assert.equal(s.player.cash, 1080); assert.equal(restoreSave(serializeSave(s), WORLD).campaign.partnerRescued, true);
   placeCar(s, LOC.partnerDropoff); interact(s, WORLD);
   assert.equal(s.campaign.lastPayout, 300); assert.equal(s.player.cash, 1380); assert.equal(s.campaign.breakwaterTrust, 3);
-  assert.equal(s.rewardLedger.includes('m02_cargo_bonus'), false); assert.equal(s.campaign.stage, 'complete');
+  assert.equal(s.rewardLedger.includes('m02_cargo_bonus'), false); assert.equal(s.campaign.stage, 'm03_offer');
 });
 
 test('campaign jobs require P00 and the actual mission car at delivery', () => {

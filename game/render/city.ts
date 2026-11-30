@@ -3,7 +3,7 @@ import { WORLD, type Collider } from '../world';
 import { CAMPAIGN_LOCATIONS } from '../campaign-content';
 
 export interface CityView {
-  update(dt: number, time: number, reducedMotion: boolean): void;
+  update(dt: number, time: number, reducedMotion: boolean, yardProtected?: boolean): void;
   dispose(): void;
 }
 
@@ -75,6 +75,8 @@ function glowTexture(): THREE.CanvasTexture {
 export function createCity(scene: THREE.Scene): CityView {
   const root = new THREE.Group(); root.name = 'vesper-bay'; scene.add(root);
   const batch = new CityBatch(); const rand = seededRandom(19981016);
+  const { minX, maxX, minZ, maxZ } = WORLD.bounds;
+  const width = maxX - minX, depth = maxZ - minZ, centerX = (minX + maxX) / 2, centerZ = (minZ + maxZ) / 2;
   const surfaces: THREE.Material[] = []; const textures: THREE.Texture[] = [];
   const glow = glowTexture(); textures.push(glow);
   const glowGeometry = new THREE.PlaneGeometry(1, 1);
@@ -90,12 +92,12 @@ export function createCity(scene: THREE.Scene): CityView {
     const mesh = new THREE.Mesh(glowGeometry, material); mesh.rotation.x = -Math.PI / 2;
     mesh.position.set(x, 0.15, z); mesh.scale.set(size, size * stretch, 1); mesh.renderOrder = 1; root.add(mesh);
   }
-  function sign(text: string, x: number, y: number, z: number, w: number, h: number, color: string, background = '#17292b', flat = true, subtitle = ''): void {
+  function sign(text: string, x: number, y: number, z: number, w: number, h: number, color: string, background = '#17292b', flat = true, subtitle = ''): THREE.Mesh {
     const tex = signTexture(text, color, background, subtitle); textures.push(tex);
     const material = new THREE.MeshBasicMaterial({ map: tex, color: 0xffffff, toneMapped: false }); surfaces.push(material);
     const mesh = new THREE.Mesh(signGeometry, material); mesh.position.set(x, y, z); mesh.scale.set(w, h, 1);
     if (flat) mesh.rotation.x = -Math.PI / 2;
-    root.add(mesh);
+    root.add(mesh); return mesh;
   }
   function stripe(x: number, z: number, w: number, d: number, color = 0xa5a591): void {
     const onRoad = WORLD.roads.vertical.some(road => Math.abs(road - x) < 7.1) || WORLD.roads.horizontal.some(road => Math.abs(road - z) < 7.1);
@@ -103,42 +105,42 @@ export function createCity(scene: THREE.Scene): CityView {
   }
 
   // A raised piece of city ends at the seawall. Its geometry makes the harbor boundary readable.
-  b(0x213538, 0, -1.2, -10, 264, 2.2, 244);
-  b(0x3b4b48, 0, -0.22, -10, 264, 0.42, 244);
-  b(0x62685c, 0, -0.2, 112.4, 264, 1.2, 1.4);
-  b(0x414f4b, 0, -0.9, 113.3, 264, 2.6, 0.5);
-  b(0x746a54, 0, 0.08, 111.6, 264, 0.18, 0.7);
+  b(0x213538, centerX, -1.2, centerZ, width, 2.2, depth);
+  b(0x3b4b48, centerX, -0.22, centerZ, width, 0.42, depth);
+  b(0x62685c, centerX, -0.2, maxZ + .4, width, 1.2, 1.4);
+  b(0x414f4b, centerX, -0.9, maxZ + 1.3, width, 2.6, 0.5);
+  b(0x746a54, centerX, 0.08, maxZ - .4, width, 0.18, 0.7);
 
   // Authored paving inside the four central blocks and the quay.
   for (const x of [-40, 40]) for (const z of [-40, 40]) b(0x4c5751, x, 0.01, z, 64, 0.12, 64);
   b(0x3c4c48, -43, 0.085, 43, 58, 0.07, 53);
   b(0x303d42, 49, 0.09, -46, 45, 0.05, 23);
-  b(0x56615a, 0, -0.015, 99.5, 264, 0.08, 25);
+  b(0x56615a, centerX, -0.015, maxZ - 12.5, width, 0.08, 25);
 
   // Road slabs, kerbs, gutters, centerline dashes and repairs.
   for (const x of WORLD.roads.vertical) {
-    b(0x202f34, x, 0.015, -10, 14, 0.06, 244);
-    b(0x17282e, x - 6.6, 0.042, -10, 0.65, 0.03, 244);
-    b(0x17282e, x + 6.6, 0.042, -10, 0.65, 0.03, 244);
+    b(0x202f34, x, 0.015, centerZ, 14, 0.06, depth);
+    b(0x17282e, x - 6.6, 0.042, centerZ, 0.65, 0.03, depth);
+    b(0x17282e, x + 6.6, 0.042, centerZ, 0.65, 0.03, depth);
     for (const side of [-1, 1]) {
-      for (let z = -129; z < 110; z += 3) {
+      for (let z = minZ + 3; z < maxZ - 2; z += 3) {
         if (WORLD.roads.horizontal.some(r => Math.abs(z - r) < 9)) continue;
         b((Math.round(z / 3) & 1) ? 0x697168 : 0x5b655f, x + side * 7.3, 0.16, z, 0.5, 0.3, 2.9);
       }
-      for (let z = -123; z < 108; z += 7) {
+      for (let z = minZ + 9; z < maxZ - 4; z += 7) {
         if (WORLD.roads.horizontal.some(r => Math.abs(z - r) < 13)) continue;
         stripe(x + side * 0.13, z, 0.08, 3.4, 0x9d8b5f);
       }
     }
   }
   for (const z of WORLD.roads.horizontal) {
-    b(0x202f34, 0, 0.023, z, 264, 0.06, 14);
+    b(0x202f34, centerX, 0.023, z, width, 0.06, 14);
     for (const side of [-1, 1]) {
-      for (let x = -129; x < 132; x += 3) {
+      for (let x = minX + 3; x < maxX; x += 3) {
         if (WORLD.roads.vertical.some(r => Math.abs(x - r) < 9)) continue;
         b((Math.round(x / 3) & 1) ? 0x697168 : 0x5b655f, x, 0.16, z + side * 7.3, 2.9, 0.3, 0.5);
       }
-      for (let x = -126; x < 131; x += 7) {
+      for (let x = minX + 6; x < maxX - 1; x += 7) {
         if (WORLD.roads.vertical.some(r => Math.abs(x - r) < 13)) continue;
         stripe(x, z + side * 0.13, 3.4, 0.08, 0x9d8b5f);
       }
@@ -157,14 +159,15 @@ export function createCity(scene: THREE.Scene): CityView {
     for (let grate = -0.4; grate <= 0.4; grate += 0.2) b(0x52615c, x + 4.8 + grate, 0.08, z + 4.5, 0.035, 0.018, 0.8);
   }
   // Asphalt repairs and specular puddles use a bounded, reproducible placement budget.
-  for (let i = 0; i < 100; i++) {
-    const vertical = i % 2 === 0; const lane = [-80, 0, 80][i % 3];
-    const along = -125 + rand() * 230; const cross = (rand() - 0.5) * 10;
+  for (let i = 0; i < 150; i++) {
+    const vertical = i % 2 === 0, lanes = vertical ? WORLD.roads.vertical : WORLD.roads.horizontal;
+    const lane = lanes[i % lanes.length];
+    const along = (vertical ? minZ : minX) + 7 + rand() * ((vertical ? depth : width) - 14); const cross = (rand() - 0.5) * 10;
     const x = vertical ? lane + cross : along; const z = vertical ? along : lane + cross;
     b(i % 3 ? 0x293c40 : 0x1b2b30, x, 0.062, z, 1 + rand() * 3.6, 0.018, 0.7 + rand() * 3.8);
   }
-  for (let i = 0; i < 40; i++) {
-    const x = [-80, 0, 80][i % 3] + (rand() - 0.5) * 10; const z = -120 + rand() * 224;
+  for (let i = 0; i < 60; i++) {
+    const x = WORLD.roads.vertical[i % WORLD.roads.vertical.length] + (rand() - 0.5) * 10; const z = minZ + 12 + rand() * (depth - 20);
     b(0x3f5658, x, 0.071, z, 0.6 + rand() * 2, 0.012, 0.3 + rand() * 2.1);
   }
 
@@ -194,16 +197,31 @@ export function createCity(scene: THREE.Scene): CityView {
     sign('VB 98', o.x, o.height + 0.26, o.z, Math.min(6, o.width - 1), 2, '#d0c6a5', '#384a49');
   }
   function fence(o: Collider): void {
-    b(0x4b5a55, o.x, 0.6, o.z, o.width, 1.2, o.depth);
+    b(0x4b5a55, o.x, o.height * .35, o.z, o.width, o.height * .7, o.depth);
     const alongX = o.width > o.depth; const length = alongX ? o.width : o.depth;
     for (let i = -length / 2; i <= length / 2; i += 3) {
-      b(0x949b84, o.x + (alongX ? i : 0), 1.0, o.z + (alongX ? 0 : i), 0.14, 2, 0.14);
+      b(0x949b84, o.x + (alongX ? i : 0), o.height / 2, o.z + (alongX ? 0 : i), 0.14, o.height, 0.14);
     }
-    b(0x9b9e84, o.x, 1.7, o.z, alongX ? o.width : 0.08, 0.08, alongX ? 0.08 : o.depth);
+    b(0x9b9e84, o.x, o.height, o.z, alongX ? o.width : 0.08, 0.08, alongX ? 0.08 : o.depth);
   }
   function building(o: Collider): void {
     if (o.kind === 'container') { container(o); return; }
     if (o.kind === 'fence') { fence(o); return; }
+    if (o.kind === 'wall' || o.kind === 'cover') {
+      const color = o.color ?? 0x8c9586;
+      b(color, o.x, o.height / 2, o.z, o.width, o.height, o.depth);
+      b(tint(color, 1.13), o.x, o.height + .07, o.z, o.width + .05, .14, o.depth + .05);
+      if (o.kind === 'wall') {
+        b(0x687b76, o.x, .43, o.z, o.width + .03, .85, o.depth + .03);
+        b(0xbca177, o.x, 1.35, o.z, o.width + .04, .12, o.depth + .04);
+      } else if (o.id.includes('lockers')) {
+        for (let dz = -2; dz <= 2; dz += 1) {
+          b(0xa5b9a5, o.x - o.width / 2 - .03, 1.2, o.z + dz, .06, .22, .12);
+          b(0x344e4e, o.x - o.width / 2 - .04, .9, o.z + dz - .45, .05, 1.75, .04);
+        }
+      }
+      return;
+    }
     if (o.kind === 'utility') {
       for (let x = -2.1; x <= 2.1; x += 2.1) for (let z = -1.7; z <= 1.7; z += 1.7) {
         const height = 0.7 + rand() * 1.4;
@@ -298,6 +316,62 @@ export function createCity(scene: THREE.Scene): CityView {
   }
   for (const o of WORLD.obstacles) building(o);
 
+  // Crown's service yard is a physical encounter space, including the usable
+  // cutaway shelter. Low perimeter panels contrast with opaque cover stacks.
+  b(0x56615a, 201.5, .08, 40, 61, .1, 58);
+  for (let x = 174; x < 230; x += 7) for (let z = 14; z < 68; z += 9) {
+    b((x + z) % 3 ? 0x4e5b55 : 0x5c655a, x, .14, z, 6.8, .015, 8.8);
+  }
+  for (const z of [24, 38]) {
+    b(0x65746e, 170.6, 1.8, z, .8, 3.6, .8);
+    b(0xd8a16e, 170.6, 3.65, z, .95, .16, .95, .25);
+  }
+  b(0x59685f, 170.6, 3.85, 31, .8, .38, 15);
+  sign('CROWN SERVICE YARD', 187, .18, 35.4, 24, 3.2, '#e1d2ab', '#4a5650');
+  sign('STAFF ONLY', 176.5, .18, 30.5, 9, 2.5, '#d6bd95', '#4c5b54');
+  for (let z = 26; z <= 36; z += 2) stripe(169.5, z, 2.3, .5, 0xd1af72);
+  for (const x of [212.4, 216.6]) {
+    b(0x486e74, x, 1.15, 69.2, .35, 2.3, .35);
+    b(0x9cc8bd, x, 2.35, 69.2, .5, .14, .5, .6);
+  }
+  sign('SERVICE EXIT', 214.5, .18, 72, 9.5, 1.8, '#adcabd', '#3d5551');
+  // Worn maintenance marks lead behind the stack to the quieter east passage.
+  for (const [x, z, w, d] of [[214.5, 65, 3, .14], [222, 65, 4, .14], [230.5, 64, .14, 3], [230.5, 56, .14, 3], [230.5, 48, .14, 3], [224, 45, 4, .14]]) stripe(x, z, w, d, 0xa2b8a4);
+  for (const z of [47, 63]) {
+    b(0x92bfb3, 231.45, .9, z, .16, .16, .7, .65);
+    pool(230.3, z, 0x9ec7ba, 6, .14, 1.8);
+  }
+  b(0xc5c3a4, 217, .25, 42, 3.4, .1, 1.3);
+  b(0xb5d5bc, 215.5, 2.55, 42, .18, .13, .18, .65);
+  b(0xb5d5bc, 218.5, 2.55, 42, .18, .13, .18, .65);
+
+  b(0x626e66, 217, .145, 30, 23, .1, 23);
+  for (let x = 207; x < 228; x += 2.5) for (let z = 20; z < 41; z += 2.5) {
+    b(((x + z) * 2) % 5 ? 0x8c9585 : 0x7b887e, x, .205, z, 2.44, .02, 2.44);
+  }
+  // A shallow canopy leaves Kian, both doors and all movement paths visible.
+  b(0x3f5a5c, 217, 3.8, 19.3, 24.4, .3, 4.3);
+  for (const x of [206, 228]) b(0x728c82, x, 3.4, 20.7, .22, .75, .22);
+  sign('WORKER SHELTER', 217, 4.02, 19.4, 19, 2.8, '#d7d8b5', '#314d4e');
+  b(0xf2dab0, 217, 2.85, 18.6, 8, .12, .12, .8);
+  sign('CLOCKING OUT IS NOT A FAVOR', 211, .24, 24, 7.8, 2, '#c7cab1', '#596b62');
+  for (const x of [222, 224.3, 226]) {
+    b(0xd1c5a5, x, 1.11, 22, .33, .22, .33);
+    b(0x9b7858, x, 1.24, 22, .25, .03, .25);
+  }
+  b(0xb7b69b, 224, 1.09, 21.3, 1.6, .035, .65);
+  pool(217, 30, 0xe8d8a6, 22, .22, .85);
+  const shelterLight = new THREE.PointLight(0xffddaa, 24, 20, 2);
+  shelterLight.position.set(216, 3, 25); root.add(shelterLight);
+  // Roadside pickup bays let an escort reach a stopped car without standing in traffic.
+  b(0x465c56, 147.5, .08, 60, 9, .1, 17);
+  for (const x of [143.5, 151.5]) stripe(x, 60, .16, 16, 0xc2c5a2);
+  sign('PICK-UP', 147.5, .18, 68, 8, 2, '#c5cfb0', '#3c514c');
+  sign('EAST QUAY', 200, .15, 87.9, 33, 3.2, '#b0beb2', '#334d4e');
+  const protectionBanner = sign('BREAKWATER · ON CALL', -44, 2.8, 26.85, 13, 1.2, '#d7d6a7', '#36574f', false);
+  const protectionBay = sign('CREW REPAIRS · $25', -43, .18, 33, 22, 2.8, '#c3d8b4', '#3c4c48');
+  protectionBanner.visible = protectionBay.visible = false;
+
   // Parking paint makes the two mission spaces obvious even without the objective marker.
   for (let x = 34; x <= 65; x += 6) { stripe(x, -48, 0.12, 8, 0x8c9b92); stripe(x, -55, 0.12, 3, 0x8c9b92); }
   stripe(49, -44, 35, 0.13, 0x8c9b92);
@@ -358,7 +432,7 @@ export function createCity(scene: THREE.Scene): CityView {
     b(lightColor, x + side * 1.8, 6.77, z, 1.3, 0.1, 0.49, 1.9);
     pool(x + side * 2.4, z, lightColor, 18, 0.19, 1.2);
   }
-  for (const x of [-80, 0, 80]) {
+  for (const x of WORLD.roads.vertical) {
     for (const z of [-111, -53, -18, 22, 57, 101]) lamp(x + 8.5, z, -1, x >= 0 && z < 0);
     for (const z of [-95, -34, 40, 93]) lamp(x - 8.5, z, 1);
   }
@@ -389,7 +463,7 @@ export function createCity(scene: THREE.Scene): CityView {
   }
 
   // A hand-built working harbor: timber piers, mooring posts, rusting crane and cargo vessel.
-  for (const pierX of [-83, 5, 93]) {
+  for (const pierX of [-83, 5, 93, 238]) {
     b(0x4a5146, pierX, -0.1, 131, 15, 0.8, 38);
     for (let z = 114; z < 150; z += 1.2) b(z % 3 ? 0x746e54 : 0x69664f, pierX, 0.35, z, 14.5, 0.1, 0.9);
     for (const side of [-1, 1]) for (let z = 116; z <= 148; z += 7) {
@@ -454,19 +528,19 @@ export function createCity(scene: THREE.Scene): CityView {
   const water = new THREE.Mesh(waterGeo, waterMaterial); water.rotation.x = -Math.PI / 2; water.position.set(0, -1.25, 200); root.add(water);
 
   // Beyond the playable boundary, simple port silhouettes frame the miniature without false routes.
-  for (let x = -200; x <= 200; x += 28) {
-    if (Math.abs(x) < 140) continue;
-    b(0x283d3e, x, 4 + rand() * 5, -125 + rand() * 220, 22, 12 + rand() * 12, 30);
+  for (const sideX of [minX - 40, minX - 68, maxX + 40, maxX + 68]) {
+    b(0x283d3e, sideX, 4 + rand() * 5, minZ + 7 + rand() * (depth - 24), 22, 12 + rand() * 12, 30);
   }
-  for (let x = -160; x <= 160; x += 36) b(0x2a3f40, x, 6, -162, 29, 12 + rand() * 10, 35);
-  b(0x26413e, 0, -0.5, -170, 400, 0.8, 66);
+  for (let x = minX - 28; x <= maxX + 28; x += 36) b(0x2a3f40, x, 6, minZ - 30, 29, 12 + rand() * 10, 35);
+  b(0x26413e, centerX, -0.5, minZ - 38, width + 136, 0.8, 66);
 
   batch.build(root);
 
   return {
-    update(dt, time, reducedMotion) {
+    update(dt, time, reducedMotion, yardProtected = false) {
       waterMaterial.uniforms.uTime.value = reducedMotion ? 0 : time;
       ship.position.y = reducedMotion ? 0 : Math.sin(time * 0.35) * 0.08;
+      protectionBanner.visible = protectionBay.visible = yardProtected;
       for (const material of neonMaterials) material.opacity = reducedMotion ? 1 : 0.96 + Math.sin(time * 1.7) * 0.04;
     },
     dispose() {

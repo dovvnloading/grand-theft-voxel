@@ -28,10 +28,44 @@ export function poseCharacter(model: THREE.Group, phase: number, amount: number,
   if (!rig) return;
   const blend = THREE.MathUtils.clamp(amount, 0, 1);
   const stride = Math.sin(phase) * blend * (sprinting ? .75 : .52);
-  rig.leftLeg.rotation.x = stride; rig.rightLeg.rotation.x = -stride;
-  rig.leftArm.rotation.x = -stride * .72; rig.rightArm.rotation.x = stride * .72;
+  rig.leftLeg.rotation.set(stride, 0, 0); rig.rightLeg.rotation.set(-stride, 0, 0);
+  rig.leftArm.rotation.set(-stride * .72, 0, 0); rig.rightArm.rotation.set(stride * .72, 0, 0);
   rig.root.rotation.set(sprinting ? -.08 * blend : 0, 0, Math.sin(phase) * .025 * blend);
   rig.root.position.y = Math.abs(Math.sin(phase * 2)) * .035 * blend;
+}
+
+/** Action silhouettes on the same rigid rig; call after the base gait. */
+export function poseCharacterAction(model: THREE.Group, action: {
+  strike?: number; dodge?: number; sneaking?: boolean; windup?: number;
+  stunned?: boolean; downed?: boolean; retreating?: boolean;
+}): void {
+  const rig = model.userData.characterRig as CharacterRig | undefined;
+  if (!rig) return;
+  if (action.downed) {
+    rig.root.rotation.set(0, 0, Math.PI / 2); rig.root.position.y = .58;
+    rig.leftArm.rotation.set(.35, 0, -.4); rig.rightArm.rotation.set(-.2, 0, .3); return;
+  }
+  if (action.sneaking) {
+    rig.root.position.y -= .18; rig.root.rotation.x -= .16;
+    rig.leftArm.rotation.x += .28; rig.rightArm.rotation.x += .28;
+  }
+  if (action.stunned) {
+    rig.root.rotation.z = -.22; rig.root.rotation.x = .18;
+    rig.leftArm.rotation.set(.8, 0, -.2); rig.rightArm.rotation.set(.65, 0, .2);
+  } else if ((action.dodge ?? 0) > 0) {
+    rig.root.position.y -= .32; rig.root.rotation.x = -.65;
+    rig.leftArm.rotation.set(.8, -.25, -.2); rig.rightArm.rotation.set(.95, .25, .2);
+    rig.leftLeg.rotation.x += .5; rig.rightLeg.rotation.x -= .5;
+  } else if ((action.strike ?? 0) > 0) {
+    const reach = Math.min(1, (action.strike ?? 0) * 2.5);
+    rig.rightArm.rotation.set(1.65 * reach, -.24, -.18);
+    rig.leftArm.rotation.set(.7, .15, .12); rig.root.rotation.y = -.18 * reach;
+  } else if ((action.windup ?? 0) > 0) {
+    rig.rightArm.rotation.set(-.65, -.25, -.3);
+    rig.leftArm.rotation.set(.7, .1, .1); rig.root.rotation.y = .22;
+  } else if (action.retreating) {
+    rig.leftArm.rotation.x = 1.1; rig.rightArm.rotation.x = 1.1;
+  }
 }
 
 const cube = new THREE.BoxGeometry(1, 1, 1);
@@ -252,19 +286,20 @@ export function createVehicleMesh(kind: VehicleMeshKind, color?: number): THREE.
 }
 
 /** Mara's ochre jacket, dark hair and asymmetric shoulder bag remain legible from above. */
-export function createCharacterMesh(color = 0xbda16b): THREE.Group {
+export function createCharacterMesh(color = 0xbda16b, variant: 'mara' | 'guard' | 'worker' | 'civilian' = 'mara'): THREE.Group {
   const g = new THREE.Group(); g.name = 'character';
   const cloth = new THREE.MeshStandardMaterial({ color, roughness: 0.92 });
   const trousers = new THREE.MeshStandardMaterial({ color: 0x273b40, roughness: 0.9 });
   const skin = new THREE.MeshStandardMaterial({ color: 0xc59a7d, roughness: 0.94 });
   const hair = new THREE.MeshStandardMaterial({ color: 0x302b2a, roughness: 0.95 });
-  const bag = new THREE.MeshStandardMaterial({ color: 0x61483c, roughness: 0.9 });
   const pivots: THREE.Group[] = [];
   box(g, cloth, 0, 1.12, 0, 0.66, 0.7, 0.4, 'torso');
   box(g, skin, 0, 1.69, -0.025, 0.43, 0.44, 0.43);
   box(g, hair, 0, 1.89, 0.02, 0.47, 0.16, 0.46);
-  box(g, hair, 0, 1.68, 0.2, 0.44, 0.36, 0.12);
-  box(g, hair, 0, 1.48, 0.26, 0.22, 0.24, 0.17);
+  if (variant === 'mara') {
+    box(g, hair, 0, 1.68, 0.2, 0.44, 0.36, 0.12);
+    box(g, hair, 0, 1.48, 0.26, 0.22, 0.24, 0.17);
+  }
   box(g, skin, 0, 1.67, -0.26, 0.15, 0.12, 0.1);
   for (const side of [-1, 1]) {
     const arm = new THREE.Group(); arm.position.set(side * 0.42, 1.32, 0); arm.name = side < 0 ? 'left-arm' : 'right-arm';
@@ -276,8 +311,29 @@ export function createCharacterMesh(color = 0xbda16b): THREE.Group {
     box(leg, rubber, 0, -0.67, -0.075, 0.28, 0.16, 0.44); g.add(leg);
     pivots.push(leg);
   }
-  box(g, bag, 0.4, 0.88, 0.09, 0.26, 0.4, 0.42);
-  box(g, bag, 0.13, 1.18, -0.212, 0.08, 0.66, 0.045);
+  if (variant === 'mara') {
+    const bag = new THREE.MeshStandardMaterial({ color: 0x61483c, roughness: 0.9 });
+    box(g, bag, 0.4, 0.88, 0.09, 0.26, 0.4, 0.42);
+    box(g, bag, 0.13, 1.18, -0.212, 0.08, 0.66, 0.045);
+  } else if (variant === 'guard') {
+    const vest = new THREE.MeshStandardMaterial({ color: 0x253a45, roughness: .9 });
+    const badge = new THREE.MeshStandardMaterial({ color: 0xd8bd75, roughness: .65 });
+    box(g, vest, 0, 1.14, -.025, .7, .6, .47);
+    box(g, vest, 0, 2.01, -.04, .53, .17, .52);
+    box(g, vest, 0, 1.96, -.25, .55, .06, .24);
+    box(g, badge, -.19, 1.3, -.27, .13, .16, .035);
+    box(g, badge, 0, .84, -.235, .13, .09, .045);
+  } else if (variant === 'worker') {
+    const vest = new THREE.MeshStandardMaterial({ color: 0xcf9c44, roughness: .92 });
+    const reflector = new THREE.MeshStandardMaterial({ color: 0xd4e4c3, roughness: .55 });
+    box(g, vest, 0, 1.14, -.025, .7, .61, .48);
+    box(g, reflector, 0, 1.02, -.28, .69, .1, .025);
+    box(g, reflector, 0, 1.02, .225, .69, .1, .025);
+    box(g, reflector, -.2, 1.28, -.28, .09, .38, .025);
+    box(g, reflector, .2, 1.28, -.28, .09, .38, .025);
+    box(g, vest, 0, 2.01, -.03, .59, .1, .59);
+    box(g, vest, 0, 2.11, 0, .45, .2, .44);
+  }
   const [root, leftArm, leftLeg, rightArm, rightLeg] = bakeModel(g, new Set(), pivots);
   g.userData.characterRig = { root, leftArm, rightArm, leftLeg, rightLeg } satisfies CharacterRig;
   return g;

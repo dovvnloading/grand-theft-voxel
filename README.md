@@ -12,27 +12,34 @@ Grand Theft Voxel is the repository/project name. **LOW WATER** is the proposed 
 
 ## Project status
 
-**Playable campaign v0.2.0 / narrative continuity v0.3.** The browser game now continues from **P00 — The Wrong Car** into **M01 — Outstanding Balance** and **M02 — Harbor Rate**. Take Tess Bell’s customer-recovery job, unlock her workshop, meet Vince Rallo and Inez’s runner, then choose between a freight bonus and bringing a stranded partner home. The district now supports a short connected story, visible contacts, a story journal, saved choices and service progression.
+**Playable campaign v0.3.0 / narrative continuity v0.3.** The opening campaign now reaches **M03 — Everybody Eats**. Drive into the expanded east quay, enter Crown’s service yard on foot, work around directional guard patrols or confront them, and physically escort Kian back to Mercer. This pass introduces aimed melee, dodge, sneak, obstacle-aware guards and companions, an accessible worker shelter and persistent provisional yard protection.
 
 **Play:** [LOW WATER — owner-private preview](https://low-water-vesper-bay.lagging.chatgpt.site) · **Development:** [draft PR #2](https://github.com/dovvnloading/grand-theft-voxel/pull/2) on [`codex/low-water-first-playable`](https://github.com/dovvnloading/grand-theft-voxel/tree/codex/low-water-first-playable).
 
 This is an early campaign foundation in one compact district. TypeScript runs the simulation and Three.js renders the voxel city. The rest of the campaign remains a design target; shipping hardware, a final production-engine decision, team/budget and release date remain open. The existing repository license is unchanged.
 
-### Three connected story jobs
+### Four connected story jobs
 
 | Job | What you do | Committed result |
 | --- | --- | --- |
 | **P00 — The Wrong Car** | Finish Denny’s ordinary repo, collect the Crown sedan, lose the pursuit and bring its satchel home. | $80 first delivery + $450 completion; the Red Book and cassette remain in Mara’s custody. M01 becomes available. |
 | **M01 — Outstanding Balance** | Meet Tess at Bell Auto, recover her customer’s damaged hatchback from the docks and return it to Rook & Venn. A stranger asks about the Crown sedan. | $220 base + $80 careful-delivery bonus if preserved; Bell Auto repairs and M02 open. |
 | **M02 — Harbor Rate** | Meet Vince and the Breakwater runner, take their freight van across the district, face a rival courier, and answer Lou’s call for help. | Keep the shipment for **$420 and +1 Breakwater trust**, or leave the bonus cargo, collect Lou and deliver at Mercer for **$300 and +3 trust**. Both routes establish the freight contact. |
+| **M03 — Everybody Eats** | Meet Inez at Mercer, reach Kian inside Crown’s service yard and escort him out through the guarded entrance or south service gate. Kian follows, waits, boards a stopped car and exits with Mara. | **$400 and +4 Breakwater trust** for either approach; provisional Rook & Venn protection reduces yard repairs to **up to $25**. |
 
 Open **Pause → Story & Contacts**, or use the link in the city atlas, to see completed jobs, the next contact, workshop access, freight standing and Breakwater trust. Jobs begin by visiting their contacts and using the interact control. M02 presents both consequences before the decision; selecting a route saves the choice, and you still finish its drive to earn the payment.
 
-After M02, free roam continues and the repeatable job loop becomes **Breakwater freight work at $175 per delivery**, with newly issued contract vehicles using vans. Before that unlock, the same loop offers recovery contracts. The next authored campaign step is **M03 — Everybody Eats**: Inez’s introduction, a worker extraction with an alternate route, and provisional protection of the existing Rook & Venn yard.
+After M02, Inez’s M03 job becomes available at Mercer. The repeatable job loop also becomes **Breakwater freight work at $175 per delivery**, with newly issued contract vehicles using vans. Before that unlock, the loop offers recovery contracts. M03’s approach follows what happens in the world: a guard alarm or a strike records confrontation; getting Kian clear without either records a quiet extraction. Payment is the same for both.
+
+### Play the new chapter directly
+
+Choose **Play Everybody Eats** on the title screen to start at Inez’s briefing with a ready car and consistent prior-story history. This chapter has its own three rotating save slots; starting or restarting it does not replace your campaign. **Continue Your Shift** resumes the normal campaign.
+
+In the yard, cover blocks sight and suspicion builds before a guard commits. Aim with the mouse or right stick, strike when close, and dodge a visible windup. Hold sneak to reduce detection. Kian is a simulated person: he navigates around obstacles, can be asked to wait, and must reach a stopped car before boarding. A downed worker retries the committed encounter checkpoint.
 
 ### Your existing shift continues
 
-Existing version 1 P00 checkpoints remain readable. A completed prologue resumes with M01 available; an unfinished P00 resumes its prior story checkpoint. Campaign stages, mission-vehicle positions and damage, committed payments, the M02 decision, services and trust are saved without resetting the evidence or cash you already earned.
+Existing version 1 P00 and v0.2.0 campaign checkpoints remain readable. A completed Harbor Rate save resumes with M03 available. A completed prologue resumes with M01 available; an unfinished P00 resumes its prior story checkpoint. Campaign stages, mission vehicles, committed payments, the M02 decision, services and trust remain intact. M03 checkpoints also preserve Mara’s on-foot pose, guard/worker state and the car carrying Kian.
 
 Stop inside the marked bay and **press E** to finish a delivery. Story payments commit once. Wrecking an active campaign vehicle retries the last safe job checkpoint; the Crown sedan retains its separate satchel-recovery path. Three rotating browser slots preserve recent checkpoints and attempt an older valid save if the newest is unreadable. Checkpoints and preferences stay in that browser profile and origin and do not synchronize between devices.
 
@@ -65,15 +72,20 @@ Drive compact, sedan, coupe and van archetypes, each with its own acceleration, 
 | Steer | A / D | Left stick |
 | Handbrake | Space | A |
 | Walk / sprint | WASD / Shift | Left stick / A |
+| Aim on foot | Mouse | Right stick |
+| Strike | Left click or F | RT on foot |
+| Dodge | Space on foot | B on foot |
+| Sneak | Hold C | Hold LT on foot |
+| Companion follow / wait | Q | X on foot |
 | Enter, exit, deliver, repair | E | Y |
 | Map / journal | M or Tab | View |
 | Pause | Escape | Menu |
-| Radio music toggle | R | X |
+| Radio music toggle | R | X while driving |
 | Camera zoom | + / − or scroll | LB / RB |
 
 Controller menus use the D-pad or left stick, **A** to select, **B** to return, and left/right to adjust settings. Touch braking becomes sprint on foot. Settings include remapping, volume, subtitle size, steering sensitivity, graphics quality and reduced effects.
 
-**Current scope:** P00, M01 and M02 in one compact district, optional recovery work, abstract arcade pursuit and simplified traffic. Combat, interiors, M03 onward, the larger city, recorded performances and native/console builds remain future development. Implementation details are in [the campaign record](docs/16-act-i-campaign.md), [engine architecture](docs/14-engine-architecture.md), [asset/audio provenance](docs/13-audio-and-asset-provenance.md) and [validation history](docs/15-first-playable-validation.md).
+**Current scope:** P00 through M03 across Breakwater, Blackglass and the east quay extension; optional recovery/freight work; arcade pursuit and simplified traffic; a first close-combat/stealth encounter and physical companion; one accessible worker shelter. This remains an early game build. M04 onward, firearms, a general interior system, the full city, recorded performances and native/console builds remain future development. Implementation details are in [the campaign record](docs/16-act-i-campaign.md), [engine architecture](docs/14-engine-architecture.md), [asset/audio provenance](docs/13-audio-and-asset-provenance.md) and [validation history](docs/15-first-playable-validation.md).
 
 ### Earlier build captures
 
@@ -133,13 +145,13 @@ Read in this order. Documents share stable mission IDs and world state conventio
 | [13 — Asset and audio provenance](docs/13-audio-and-asset-provenance.md) | Original sources, dependencies and distribution notices |
 | [14 — Engine architecture](docs/14-engine-architecture.md) | Runtime modules, browser stack and implementation boundaries |
 | [15 — Validation history](docs/15-first-playable-validation.md) | Automated coverage and observed browser checks by version |
-| [16 — Act I campaign](docs/16-act-i-campaign.md) | Implemented M01/M02 flow, consequences, persistence and the next mission |
+| [16 — Act I campaign](docs/16-act-i-campaign.md) | Implemented M01–M03, physical extraction, services, persistence and remaining scope |
 
 **Spoiler warning:** Documents 02–05 and 09–12 disclose the entire story.
 
 ### Narrative expansion and continuity v0.3
 
-Documents 09–11 expand the existing canon rather than replace it: a playable cinematic treatment, eight optional crime novellas and a production-facing progression/continuity specification. The complete campaign retains 39 authored main mission variants (37 per route), plus E01 and 24 optional jobs. Story, characters and mission IDs are shared across the bible. The v0.3 continuity pass reconciles chronology, character motives, evidence custody, ending causality, mission dependencies and save/replay rules. See the narrative QA register for corrections and regression gates. These documents describe the intended campaign; the runtime currently implements P00 and the first two Act I jobs, M01 and M02, described above. Proposed dialogue and supporting characters remain subject to creative review and scope validation.
+Documents 09–11 expand the existing canon rather than replace it: a playable cinematic treatment, eight optional crime novellas and a production-facing progression/continuity specification. The complete campaign retains 39 authored main mission variants (37 per route), plus E01 and 24 optional jobs. Story, characters and mission IDs are shared across the bible. The v0.3 continuity pass reconciles chronology, character motives, evidence custody, ending causality, mission dependencies and save/replay rules. See the narrative QA register for corrections and regression gates. These documents describe the intended campaign; the runtime currently implements P00 and the first three Act I jobs, M01 through M03, described above. Proposed dialogue and supporting characters remain subject to creative review and scope validation.
 
 ## Development principles
 

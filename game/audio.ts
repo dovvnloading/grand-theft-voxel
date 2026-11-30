@@ -5,7 +5,7 @@
  */
 
 export type PursuitAudioState = 'clear' | 'alert' | 'pursuit' | 'searching' | 'cooldown';
-export type AudioCue = 'pager' | 'impact' | 'reward' | 'interact' | 'repair' | 'complete';
+export type AudioCue = 'pager' | 'impact' | 'reward' | 'interact' | 'repair' | 'complete' | 'swing' | 'hit' | 'dodge' | 'alert';
 
 export interface AudioFrame {
   speed: number;
@@ -14,6 +14,9 @@ export interface AudioFrame {
   inVehicle: boolean;
   pursuit: PursuitAudioState;
   paused: boolean;
+  walking?: boolean;
+  sprinting?: boolean;
+  sneaking?: boolean;
 }
 
 const STEP_SECONDS = 60 / 82 / 2;
@@ -51,6 +54,7 @@ export class AudioEngine {
   private nextHorn = 0;
   private lastCue = new Map<AudioCue, number>();
   private pursuit: PursuitAudioState = 'clear';
+  private nextFootstep = 0;
 
   /** Call from a click, keyboard press, or gamepad start gesture. */
   async start(): Promise<void> {
@@ -106,6 +110,10 @@ export class AudioEngine {
     const throttle = clamp(Math.abs(frame.throttle), 0, 1);
     this.setPaused(frame.paused);
     this.pursuit = frame.pursuit;
+    if (!frame.paused && !frame.inVehicle && frame.walking && this.effects && now >= this.nextFootstep) {
+      this.noiseHit(now, .065, frame.sneaking ? .018 : frame.sprinting ? .07 : .045, 650, 'lowpass', this.effects);
+      this.nextFootstep = now + (frame.sneaking ? .53 : frame.sprinting ? .24 : .36);
+    }
 
     if (this.vehicle) this.target(this.vehicle.gain, frame.inVehicle ? 1 : 0, 0.16);
     if (this.engineBody) this.target(this.engineBody.frequency, 39 + speed * 1.65 + throttle * 19, 0.1);
@@ -156,6 +164,20 @@ export class AudioEngine {
       case 'impact':
         this.noiseHit(now, 0.19, 0.23, 510, 'lowpass', this.effects);
         this.tone(63, now, 0.21, 0.15, 'sine', this.effects, 28);
+        break;
+      case 'swing':
+        this.noiseHit(now, .13, .075, 1450, 'bandpass', this.effects);
+        break;
+      case 'hit':
+        this.noiseHit(now, .095, .13, 790, 'lowpass', this.effects);
+        this.tone(102, now, .115, .09, 'sine', this.effects, 48);
+        break;
+      case 'dodge':
+        this.noiseHit(now, .22, .06, 1200, 'bandpass', this.effects);
+        break;
+      case 'alert':
+        this.tone(196, now, .55, .055, 'triangle', this.effects, 146.83);
+        this.tone(207.65, now + .08, .6, .03, 'sine', this.effects);
         break;
       case 'reward':
         [74, 77, 81].forEach((note, i) => this.tone(midi(note), now + i * 0.11, 0.42, 0.09, 'sine', this.effects!));

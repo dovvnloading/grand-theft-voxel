@@ -5,7 +5,7 @@ export interface Collider extends WorldPoint {
   width: number;
   depth: number;
   height: number;
-  kind?: 'warehouse' | 'rowhouse' | 'garage' | 'club' | 'diner' | 'office' | 'container' | 'fence' | 'utility';
+  kind?: 'warehouse' | 'rowhouse' | 'garage' | 'club' | 'diner' | 'office' | 'container' | 'fence' | 'utility' | 'wall' | 'cover';
   color?: number;
   accent?: number;
   sign?: string;
@@ -18,8 +18,8 @@ export interface WorldDefinition {
 }
 
 export const WORLD: WorldDefinition = {
-  bounds: { minX: -132, maxX: 132, minZ: -132, maxZ: 112 },
-  roads: { vertical: [-80, 0, 80], horizontal: [-80, 0, 80], width: 14 },
+  bounds: { minX: -132, maxX: 292, minZ: -132, maxZ: 112 },
+  roads: { vertical: [-80, 0, 80, 160, 240], horizontal: [-80, 0, 80], width: 14 },
   locations: {
     yard: { x: -43, z: 44 }, starter: { x: -80, z: 92 },
     target: { x: 47, z: -47 }, repair: { x: -43, z: 44 },
@@ -56,5 +56,32 @@ export const WORLD: WorldDefinition = {
     { id: 'dock-container-c', kind: 'container', x: 36, z: 103, width: 34, depth: 10, height: 5.3, color: 0x506b71 },
     { id: 'dock-container-d', kind: 'container', x: 66, z: 103, width: 15, depth: 9, height: 3, color: 0x7d7548 },
     { id: 'dock-container-e', kind: 'container', x: 118, z: 102, width: 16, depth: 10, height: 4, color: 0x78513f },
+    // East Quay: a distinct service district connected by all three existing cross streets.
+    { id: 'crown-administration', kind: 'office', x: 201, z: -44, width: 52, depth: 42, height: 14, color: 0x85908a, accent: 0xd7bbb0, sign: 'CROWN PROPERTY' },
+    { id: 'crown-depot', kind: 'warehouse', x: 200, z: -112, width: 54, depth: 24, height: 12, color: 0x5b6d72, accent: 0xd5aa74, sign: 'QUAY SERVICE DEPOT' },
+    { id: 'east-electric', kind: 'warehouse', x: 271, z: -42, width: 28, depth: 56, height: 10, color: 0x606c70, accent: 0xc8c2a2, sign: 'QUAY ELECTRIC' },
+    { id: 'east-warehousing', kind: 'warehouse', x: 271, z: 36, width: 28, depth: 52, height: 9, color: 0x6e6d5a, accent: 0xd4ab6e, sign: 'BRINE & SONS' },
+    { id: 'east-dormitory', kind: 'rowhouse', x: 271, z: -112, width: 28, depth: 24, height: 14, color: 0x687571, accent: 0xb7c6a4 },
+    { id: 'east-quay-container-a', kind: 'container', x: 190, z: 103, width: 36, depth: 10, height: 4.7, color: 0x57746e },
+    { id: 'east-quay-container-b', kind: 'container', x: 264, z: 103, width: 38, depth: 10, height: 5.2, color: 0x926347 },
+    // Low perimeter panels block movement but remain below the guard sight line.
+    { id: 'crown-yard-north', kind: 'fence', x: 201.5, z: 11, width: 61, depth: .65, height: 1.4 },
+    { id: 'crown-yard-east', kind: 'fence', x: 232, z: 40, width: .65, depth: 58, height: 1.4 },
+    { id: 'crown-yard-west-north', kind: 'fence', x: 171, z: 17.5, width: .65, depth: 13, height: 1.4 },
+    { id: 'crown-yard-west-south', kind: 'fence', x: 171, z: 53.5, width: .65, depth: 31, height: 1.4 },
+    { id: 'crown-yard-south-west', kind: 'fence', x: 192, z: 69, width: 42, depth: .65, height: 1.4 },
+    { id: 'crown-yard-south-east', kind: 'fence', x: 224, z: 69, width: 16, depth: .65, height: 1.4 },
+    // These three stacks create actual blocked sight lines and two walkable approaches.
+    { id: 'crown-cover-north', kind: 'container', x: 187, z: 23, width: 15, depth: 7, height: 3.2, color: 0x677d7b },
+    { id: 'crown-cover-middle', kind: 'container', x: 193, z: 48, width: 13, depth: 8, height: 3.2, color: 0x8a6e4f },
+    { id: 'crown-cover-south', kind: 'container', x: 219, z: 59, width: 17, depth: 6, height: 3.4, color: 0x596d7c },
+    // Open-roof worker shelter. West and south openings are physically usable.
+    { id: 'worker-shelter-north', kind: 'wall', x: 217, z: 18, width: 24, depth: 1, height: 3.3, color: 0xa4a795 },
+    { id: 'worker-shelter-east', kind: 'wall', x: 229, z: 30, width: 1, depth: 24, height: 3.3, color: 0xa4a795 },
+    { id: 'worker-shelter-west', kind: 'wall', x: 205, z: 26, width: 1, depth: 16, height: 3.3, color: 0xa4a795 },
+    { id: 'worker-shelter-south-west', kind: 'wall', x: 210, z: 42, width: 10, depth: 1, height: 3.3, color: 0xa4a795 },
+    { id: 'worker-shelter-south-east', kind: 'wall', x: 224, z: 42, width: 10, depth: 1, height: 3.3, color: 0xa4a795 },
+    { id: 'worker-shelter-bench', kind: 'cover', x: 224, z: 22, width: 6, depth: 2, height: 1.0, color: 0x7b6850 },
+    { id: 'worker-shelter-lockers', kind: 'cover', x: 227.5, z: 29, width: 1.1, depth: 5, height: 2.2, color: 0x607a72 },
   ],
 };

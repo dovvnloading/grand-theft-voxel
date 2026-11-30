@@ -5,10 +5,12 @@ import { InputController, DEFAULT_BINDINGS, type BindingAction } from './input';
 import { GameUI, DEFAULT_SETTINGS, type Settings, type Screen } from './ui';
 import { WORLD } from './world';
 import { createGame, stepGame, resetCheckpoint, activeVehicle, objectiveFor, chooseHarborOutcome, FIXED_STEP, EMPTY_INPUT } from './core/simulation';
-import { loadCheckpoint, storeCheckpoint, SAVE_PREFIX, type LoadedCheckpoint } from './storage';
+import { loadCheckpoint, storeCheckpoint, SAVE_PREFIX, CHAPTER_SAVE_PREFIX, type LoadedCheckpoint } from './storage';
+import { createM03ChapterState } from './core/chapter';
 import type { GameEvent, GameInput, GameState } from './core/types';
 import { MISSION_BEATS, EVENT_DIALOGUE, radioLines } from './content';
 import { CAMPAIGN_DIALOGUE } from './campaign-content';
+import { M03_DIALOGUE } from './m03-content';
 import { PerformanceCapture } from './performance';
 import { version } from '../package.json';
 
@@ -23,14 +25,18 @@ let restored = readCheckpoint();
 let state = restored.state ?? createGame(WORLD);
 let menuState = createGame(WORLD, 1998);
 const ui = new GameUI(root, settings, restored.state !== null);
+if (readCheckpoint(CHAPTER_SAVE_PREFIX).state) ui.setHasSave(true);
 let renderer: GameRenderer;
 let started = false, radioEnabled = true, disposed = false;
 let accumulator = 0, lastTime = performance.now(), elapsedRender = 0;
 let lastEventId = state.eventSerial, pendingInteract = false;
-let completionPending: 'P00' | 'M01' | 'M02' | null = null;
+let pendingAttack = false, pendingDodge = false, pendingCommand = false;
+let activeSavePrefix = SAVE_PREFIX;
+let completionPending: 'P00' | 'M01' | 'M02' | 'M03' | null = null;
 let radioClock = 0, radioLineIndex = 0, frames = 0, fps = 60;
 let frameHandle = 0;
 let confirmNewUntil = 0;
+let confirmChapterUntil = 0;
 let lastQuality: Settings['quality'] | null = null;
 let gameplayFrameAt: number | null = null;
 let performanceUiAt = 0;
@@ -76,22 +82,31 @@ function readSettings(): Settings {
     const bounded = (key: string, min: number, max: number) => typeof raw[key] === 'number' && Number.isFinite(raw[key]) ? Math.max(min, Math.min(max, raw[key])) : defaults[key as 'master'];
     const bindings = { ...DEFAULT_BINDINGS };
     if (raw.bindings && typeof raw.bindings === 'object') {
-      const values = Object.values(raw.bindings);
-      if (Object.keys(raw.bindings).every(key => key in DEFAULT_BINDINGS) && values.length === 7 && new Set(values).size === 7 && values.every(v => typeof v === 'string' && !['KeyM', 'KeyR'].includes(v) && /^(Key[A-Z]|Digit[0-9]|Space|ShiftLeft|ShiftRight|ControlLeft|ControlRight)$/.test(v))) Object.assign(bindings, raw.bindings);
+      const entries = Object.entries(raw.bindings), values = entries.map(([, value]) => value);
+      if (entries.every(([key]) => key in DEFAULT_BINDINGS) && new Set(values).size === values.length && values.every(v => typeof v === 'string' && !['KeyM', 'KeyR'].includes(v) && /^(Key[A-Z]|Digit[0-9]|Space|ShiftLeft|ShiftRight|ControlLeft|ControlRight)$/.test(v))) {
+        Object.assign(bindings, raw.bindings);
+        // Retain custom controls from older saves; assign free keys to new actions.
+        const used = new Set(values as string[]);
+        for (const action of Object.keys(DEFAULT_BINDINGS) as BindingAction[]) if (!(action in raw.bindings)) {
+          const available = [DEFAULT_BINDINGS[action], 'KeyF', 'KeyC', 'KeyQ', ...Array.from({ length: 26 }, (_, i) => 'Key' + String.fromCharCode(65 + i))];
+          const candidate = available.find(key => !used.has(key) && key !== 'KeyM' && key !== 'KeyR');
+          if (candidate) { bindings[action] = candidate; used.add(candidate); }
+        }
+      }
     }
     return { master: bounded('master', 0, 1), music: bounded('music', 0, 1), subtitleScale: bounded('subtitleScale', .85, 1.5), sensitivity: bounded('sensitivity', .5, 1.5), quality: raw.quality === 'low' ? 'low' : 'high', reducedMotion: raw.reducedMotion === true, reducedFlashes: raw.reducedFlashes === true, bindings };
   } catch { return defaults; }
 }
 
-function readCheckpoint(): LoadedCheckpoint {
-  try { return loadCheckpoint(localStorage, WORLD); }
+function readCheckpoint(prefix = SAVE_PREFIX): LoadedCheckpoint {
+  try { return loadCheckpoint(localStorage, WORLD, prefix); }
   catch { return { state: null, recovered: false, corrupt: false, unavailable: true }; }
 }
 
 function saveCheckpoint(): void {
   try {
-    storeCheckpoint(localStorage, state, WORLD);
-    ui.setSaveStatus('CHECKPOINT SAVED'); ui.setHasSave();
+    storeCheckpoint(localStorage, state, WORLD, activeSavePrefix);
+    ui.setSaveStatus(activeSavePrefix === SAVE_PREFIX ? 'CHECKPOINT SAVED' : 'CHAPTER SAVED'); ui.setHasSave(activeSavePrefix !== SAVE_PREFIX);
   } catch { ui.setSaveStatus('SAVE UNAVAILABLE'); ui.notify('Your browser could not store this checkpoint. Keep this tab open to retain the session.', 'SAVE NOTICE', 9); }
 }
 
@@ -110,7 +125,7 @@ function screen(next: Screen): void {
   if (ui.screen === 'game' && next !== 'game') performanceCapture.interrupt();
   gameplayFrameAt = null;
   if (next !== 'settings' && input.onBinding) { input.onBinding = null; ui.updateSettings(settings); }
-  input.clear(); accumulator = 0; pendingInteract = false; ui.setScreen(next); input.enabled = next === 'game';
+  input.clear(); accumulator = 0; pendingInteract = false; pendingAttack = false; pendingDodge = false; pendingCommand = false; ui.setScreen(next); input.enabled = next === 'game';
   audio.setPaused(next !== 'game');
   if (next === 'game') void audio.start();
   if (next === 'performance') refreshPerformance();
@@ -118,6 +133,7 @@ function screen(next: Screen): void {
 
 function begin(continuing: boolean): void {
   stopCapture('Shift changed');
+  activeSavePrefix = SAVE_PREFIX; ui.setChapterMode(false);
   if (continuing) {
     const loaded = readCheckpoint();
     if (!loaded.state) { ui.notify('The saved checkpoint could not be read. Start a new shift to play.', 'SAVE NOTICE', 8); return; }
@@ -128,6 +144,17 @@ function begin(continuing: boolean): void {
   ui.clearDialogue(); renderer.snapToPlayer(state); screen('game');
   if (!continuing) { ui.queueDialogue(MISSION_BEATS.delivery.dialogue); saveCheckpoint(); }
   else { ui.notify(objectiveFor(state, WORLD).title, 'SHIFT RESUMED', 5); }
+}
+
+function beginChapter(restart = false): void {
+  stopCapture('Chapter changed');
+  const loaded = restart ? null : readCheckpoint(CHAPTER_SAVE_PREFIX);
+  state = loaded?.state ?? createM03ChapterState(WORLD);
+  activeSavePrefix = CHAPTER_SAVE_PREFIX; started = true; completionPending = null;
+  confirmChapterUntil = 0; lastEventId = state.eventSerial; radioClock = 0;
+  ui.clearDialogue(); ui.setChapterMode(true); renderer.snapToPlayer(state); screen('game');
+  if (!loaded?.state) saveCheckpoint();
+  ui.notify(loaded?.state ? objectiveFor(state, WORLD).title : 'Meet Inez outside Mercer. She has a worker who needs a way out.', 'EVERYBODY EATS / CHAPTER', 7);
 }
 
 function toggleRadio(): void { radioEnabled = !radioEnabled; ui.setRadio(radioEnabled); audio.setMusicVolume(radioEnabled ? settings.music : 0); }
@@ -144,6 +171,14 @@ ui.onAction = (action, value) => {
     begin(false);
   }
   if (action === 'continue') begin(true);
+  if (action === 'chapter') beginChapter();
+  if (action === 'chapter-restart') {
+    if (performance.now() > confirmChapterUntil) {
+      confirmChapterUntil = performance.now() + 5000; ui.confirmChapterRestart();
+      setTimeout(() => ui.setHasSave(true), 5000); return;
+    }
+    beginChapter(true);
+  }
   if (action === 'resume' || action === 'free-roam') { completionPending = null; screen('game'); }
   if (action === 'pause') screen('pause');
   if (action === 'map') screen(ui.screen === 'map' ? 'game' : 'map');
@@ -222,12 +257,21 @@ function handleEvent(event: GameEvent): void {
   if (event.key === 'p00_completed') completionPending = 'P00';
   if (event.key === 'm01_completed') { completionPending = 'M01'; audio.play('complete'); }
   if (event.key === 'm02_completed') { completionPending = 'M02'; audio.play('complete'); }
-  if (event.key === 'm01_started' || event.key === 'm02_started') completionPending = null;
-  if (CAMPAIGN_DIALOGUE[event.key]) {
-    ui.queueDialogue(CAMPAIGN_DIALOGUE[event.key], event.key === 'm01_started' || event.key === 'm02_started' || event.key === 'm02_pressure');
+  if (event.key === 'm03_completed') { completionPending = 'M03'; audio.play('complete'); }
+  if (event.key === 'm01_started' || event.key === 'm02_started' || event.key === 'm03_started') completionPending = null;
+  const dialogue = CAMPAIGN_DIALOGUE[event.key] ?? M03_DIALOGUE[event.key];
+  if (dialogue) {
+    ui.queueDialogue(dialogue, event.key === 'm01_started' || event.key === 'm02_started' || event.key === 'm02_pressure' || event.key === 'm03_started');
     if (!event.key.includes('_completed')) audio.play('pager');
   }
   if (['m01_started', 'm01_collected', 'm01_completed', 'm02_started', 'm02_collected', 'm02_pressure', 'm02_choice_cargo', 'm02_choice_partner', 'm02_partner_rescued', 'm02_completed', 'workshop_repaired'].includes(event.key)) saveCheckpoint();
+  if (['m03_started', 'm03_arrived', 'm03_worker_recruited', 'm03_extracted', 'm03_worker_boarded', 'm03_worker_safe', 'm03_completed'].includes(event.key)) saveCheckpoint();
+  if (event.key === 'm03_arrived' || event.key === 'm03_extracted' || event.key === 'm03_blocked') ui.notify(event.text ?? '', 'EVERYBODY EATS', 6);
+  if (event.key === 'player_strike') audio.play('swing');
+  if (event.key === 'guard_hit' || event.key === 'guard_retreat' || event.key === 'player_hit' || event.key === 'worker_hit') audio.play('hit');
+  if (event.key === 'player_dodge') audio.play('dodge');
+  if (event.key === 'm03_alarm') audio.play('alert');
+  if (event.key === 'worker_waiting' || event.key === 'worker_following' || event.key === 'worker_boarded' || event.key === 'worker_down' || event.key === 'worker_too_far') ui.notify(event.text ?? 'Kian is aboard. You can drive.', event.key === 'worker_down' ? 'EXTRACTION INTERRUPTED' : 'KIAN', 5);
   if (event.key === 'm01_bonus_lost') ui.notify('The careful delivery bonus is lost. Bring the customer’s car back for the base payment.', 'TESS / OUTSTANDING BALANCE', 7);
   if (event.key === 'campaign_vehicle_wrecked') ui.notify(event.text ?? 'The job vehicle is disabled. Restore the checkpoint to retry without losing story progress.', 'JOB VEHICLE DISABLED', 8);
   if (event.key === 'workshop_repaired') { audio.play('repair'); ui.notify('Tess has you back on the road.', 'BELL AUTO', 5); }
@@ -252,7 +296,16 @@ function frame(now: number): void {
   const dt = Math.min(rawFrameMs / 1000, .1); lastTime = now;
   elapsedRender += rawFrameMs / 1000; frames++;
   if (elapsedRender >= 1) { fps = frames / elapsedRender; frames = 0; elapsedRender = 0; }
+  input.inVehicle = !!state.player.vehicleId;
   const sampled = input.sample(); pendingInteract ||= sampled.interact;
+  pendingAttack ||= !!sampled.attack; pendingDodge ||= !!sampled.dodge; pendingCommand ||= !!sampled.command;
+  if (!input.controllerActive && input.aimPointer && !input.inVehicle) {
+    const target = renderer.groundAtScreen(input.aimPointer.x, input.aimPointer.y);
+    if (target) {
+      const dx = target.x - state.player.x, dz = target.z - state.player.z, length = Math.hypot(dx, dz);
+      if (length > .2) { sampled.aimX = dx / length; sampled.aimZ = dz / length; }
+    }
+  }
   const paused = ui.screen !== 'game';
   const gameplayFrameMs = !paused && started && !document.hidden && gameplayFrameAt !== null ? now - gameplayFrameAt : null;
   gameplayFrameAt = !paused && started && !document.hidden ? now : null;
@@ -263,9 +316,9 @@ function frame(now: number): void {
     accumulator += dt;
     while (accumulator >= FIXED_STEP && steps < 6) {
       renderer.capturePrevious(current);
-      const controls: GameInput = started ? { ...sampled, interact: pendingInteract } : EMPTY_INPUT;
+      const controls: GameInput = started ? { ...sampled, interact: pendingInteract, attack: pendingAttack || sampled.attack, dodge: pendingDodge, command: pendingCommand } : EMPTY_INPUT;
       stepGame(current, controls, FIXED_STEP, WORLD, renderer.groundViewBounds());
-      pendingInteract = false; accumulator -= FIXED_STEP; steps++;
+      pendingInteract = false; pendingAttack = false; pendingDodge = false; pendingCommand = false; accumulator -= FIXED_STEP; steps++;
     }
     if (steps === 6) { droppedSimulationMs += Math.max(0, accumulator * 1000); accumulator = 0; }
   }
@@ -282,7 +335,7 @@ function frame(now: number): void {
       && state.vehicles.some(car => car.id === 'm02-freight' && car.health > 0) && !ui.dialogueBusy && ui.screen === 'game') screen('choice');
   }
   const vehicle = activeVehicle(current);
-  audio.update({ speed: vehicle?.speed ?? 0, throttle: sampled.throttle, handbrake: sampled.handbrake, inVehicle: !!vehicle && started, pursuit: current.wanted.phase === 'search' ? 'searching' : current.wanted.phase, paused: paused || !started });
+  audio.update({ speed: vehicle?.speed ?? 0, throttle: sampled.throttle, handbrake: sampled.handbrake, inVehicle: !!vehicle && started, pursuit: current.wanted.phase === 'search' ? 'searching' : current.wanted.phase, paused: paused || !started, walking: current.player.moving, sprinting: current.player.sprinting, sneaking: current.foot.sneaking });
   renderer.render(current, sampled, dt, paused && started ? 1 : accumulator / FIXED_STEP, !started, paused && started);
   ui.update(state, dt, (x, z, y) => renderer.project(x, z, y), input.controllerActive);
   if (performanceCapture.active) {
@@ -299,6 +352,7 @@ function frame(now: number): void {
 
 try {
   renderer = new GameRenderer(ui.viewport); applySettings(settings); ui.ready();
+  input.attachPointer(renderer.canvas);
   captureObserver = new ResizeObserver(validateCaptureConditions); captureObserver.observe(ui.viewport);
   renderer.canvas.addEventListener('webglcontextlost', event => { event.preventDefault(); screen('pause'); ui.fail('The graphics context was interrupted. Reload to resume from your latest checkpoint.'); });
   window.addEventListener('blur', () => { if (ui.screen === 'game') screen('pause'); }, { signal: lifecycle.signal });

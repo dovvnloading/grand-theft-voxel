@@ -167,7 +167,7 @@ test('short pursuit approaches respect low physical obstacles as well as sight b
 });
 
 test('police spawning respects a camera envelope and waits when every lane is visible', () => {
-  const s = takeTarget(), wholeMap = { minX: -200, maxX: 200, minZ: -200, maxZ: 200 };
+  const s = takeTarget(), wholeMap = { minX: WORLD.bounds.minX - 60, maxX: WORLD.bounds.maxX + 60, minZ: WORLD.bounds.minZ - 60, maxZ: WORLD.bounds.maxZ + 60 };
   for (let i = 0; i < 300; i++) stepGame(s, EMPTY_INPUT, FIXED_STEP, WORLD, wholeMap);
   assert.equal(s.vehicles.filter(car => car.role === 'police').length, 0);
   assert.equal(s.wanted.spawned, false); assert.equal(s.wanted.phase, 'alert');

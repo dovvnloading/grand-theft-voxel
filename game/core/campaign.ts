@@ -1,10 +1,12 @@
 import { CAMPAIGN_LOCATIONS } from '../campaign-content';
+import { M03_ENCOUNTER } from '../m03-content';
 import type { CampaignState, GameState, Objective, Vec2, WorldDefinition } from './types';
 
 export const CAMPAIGN_VEHICLE_IDS = ['m01-recovery', 'm02-freight'] as const;
 export function createCampaign(): CampaignState {
   return { stage: 'm01_offer', m01Complete: false, m02Complete: false, carefulDelivery: true, m01StartHealth: 62,
     m02Choice: null, partnerRescued: false, pressureTriggered: false, distance: 0,
+    m03Complete: false, workerRecruited: false, workerSafe: false, yardProtected: false, m03Approach: null,
     breakwaterTrust: 0, workshopUnlocked: false, freightUnlocked: false, lastPayout: 0 };
 }
 export function currentCampaignVehicle(s: GameState) {
@@ -33,6 +35,21 @@ export function campaignObjective(s: GameState, world: WorldDefinition): Objecti
     case 'm02_choice': return { title: 'Lou needs a ride', detail: 'Keep the cargo bonus, or leave it behind to make room for Lou. Choose the next route.', target: CAMPAIGN_LOCATIONS.partner, label: 'A DRIVER OR THE BONUS', progress: .5 };
     case 'm02_assist': return { title: 'Get Lou off the roadside', detail: 'Stop the freight van beside Lou’s disabled vehicle and press E. The base payment remains yours.', target: CAMPAIGN_LOCATIONS.partner, label: 'LOU · STRANDED DRIVER', progress: .6 };
     case 'm02_deliver': return { title: c.partnerRescued ? 'Bring Lou and the freight in' : 'Deliver the bonus cargo', detail: c.partnerRescued ? 'Lou is aboard. Drive to Mercer’s receiving bay, stop and press E.' : 'Vince will collect Lou. Deliver the freight at the east receiving yard and press E.', target: campaignDestination(s), label: c.partnerRescued ? 'MERCER RECEIVING' : 'EAST RECEIVING', progress: .8 };
+    case 'm03_offer': return { title: 'M03 · Everybody Eats', detail: 'Inez is waiting at Mercer. Park nearby, step out and meet her on foot.', target: M03_ENCOUNTER.contact, label: M03_ENCOUNTER.labels.contact, progress: 0 };
+    case 'm03_reach_worker': {
+      const worker = s.peds.find(actor => actor.id === 'm03-worker');
+      return { title: 'Find Kian in the Crown yard', detail: s.player.vehicleId ? 'Drive east beyond the old quay. Park outside the service yard and go in on foot.' : 'Kian is in the worker shelter. Face the guards or sneak through the south service gate. Speak to him up close.', target: s.player.vehicleId ? M03_ENCOUNTER.entry : worker ?? M03_ENCOUNTER.worker, label: s.player.vehicleId ? M03_ENCOUNTER.labels.entry : M03_ENCOUNTER.labels.worker, progress: .2 };
+    }
+    case 'm03_escort': {
+      const worker = s.peds.find(actor => actor.id === 'm03-worker');
+      const separated = worker && Math.hypot(worker.x - s.player.x, worker.z - s.player.z) > 12;
+      return { title: separated ? 'Stay with Kian' : 'Get Kian through the gate', detail: worker?.mode === 'waiting' ? 'Kian is waiting where you left him. Return and call him to follow.' : 'He follows your route. Keep him clear of guards; leave by the south gate or the front entrance.', target: separated ? worker : c.m03Approach === 'confront' ? M03_ENCOUNTER.entry : M03_ENCOUNTER.quietExit, label: separated ? 'KIAN · COMPANION' : 'LEAVE THE CROWN YARD', progress: .5 };
+    }
+    case 'm03_return': {
+      const worker = s.peds.find(actor => actor.id === 'm03-worker');
+      const separated = worker && worker.mode !== 'riding' && Math.hypot(worker.x - s.player.x, worker.z - s.player.z) > 18;
+      return { title: separated ? 'Bring Kian with you' : 'Bring Kian to Mercer', detail: separated ? 'Your passenger is still outside. Stop close by so he can reach the car, or return on foot.' : s.player.vehicleId ? 'Wait for Kian to board before driving away. At Mercer, park and step out with him to meet Inez.' : 'Kian must reach Mercer with you. Walk together or board a nearby stopped car, then speak to Inez.', target: separated ? worker : s.player.vehicleId ? M03_ENCOUNTER.delivery : M03_ENCOUNTER.contact, label: separated ? 'KIAN · COMPANION' : M03_ENCOUNTER.labels.delivery, progress: .8 };
+    }
     case 'complete': return null;
   }
 }

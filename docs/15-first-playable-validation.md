@@ -1,12 +1,16 @@
 # 15 — Playable build validation history
 
-**LOW WATER · Campaign v0.2.0 · November 30, 2026**
+**LOW WATER · Campaign v0.3.0 · November 30, 2026**
 
-The current content milestone is a connected **P00 → M01 → M02** campaign. This record separates its automated coverage from browser observations on earlier builds. The next development pass is M03, described in [the campaign record](16-act-i-campaign.md) and [roadmap](08-production-roadmap.md).
+The current content milestone is **P00 → M01 → M02 → M03**. Everybody Eats adds a physical guard/worker encounter in the east quay expansion. This record separates simulation checks from rendered browser observations. Current mechanics and remaining scope are in [the campaign record](16-act-i-campaign.md) and [roadmap](08-production-roadmap.md).
 
 ## Current campaign checks
 
-The final local regression run passed **73 of 73 tests**. M01 adds Tess’s damaged-car recovery, condition bonus, stranger scene and workshop. M02 adds the freight van, rival interception, explicit cargo-or-partner choice, different deliveries and trust outcomes, and repeatable freight work. Existing P00 saves continue without resetting cash or evidence.
+M03’s [actor checks](../tests/actors.test.ts) exercise a quiet extraction using movement and interaction inputs, physical companion boarding, the drive to Mercer and an on-foot handoff. They also exercise real guard engagement, aimed strikes, dodge, retreat, cover and worker-down recovery. The separate chapter factory supplies the authored starting history; the route does not relocate actors or set mission outcomes while playing.
+
+[Campaign-save checks](../tests/campaign-save.test.ts) cover legacy M02 completion migration, player pose, actor state, vehicle attachment, completion payments and protected-yard service. [Storage checks](../tests/storage.test.ts) verify that chapter rotation/fallback does not modify campaign slots. Input checks cover contextual controller actions and keyboard action edges.
+
+The production build compiles TypeScript and the static game. The full regression suite remains a compatibility gate for the earlier missions. None of these checks substitutes for judging the encounter in the rendered game.
 
 Run from the repository root with Node.js 22 or later:
 
@@ -21,11 +25,15 @@ The build checks TypeScript, compiles the static game and packages corresponding
 | Coverage | Repository evidence |
 | --- | --- |
 | M01/M02 gameplay | [campaign.test.ts](../tests/campaign.test.ts): progression, contract vehicles, condition reward, both Harbor outcomes, workshop service, recovery and freight work. |
-| Campaign persistence | [campaign-save.test.ts](../tests/campaign-save.test.ts): legacy P00 migration, committed stages and both outcomes, exact mission-vehicle damage/position, replay without duplicate payments, lost-bonus persistence, invalid-state rejection and older-slot fallback. |
+| Campaign persistence | [campaign-save.test.ts](../tests/campaign-save.test.ts): legacy P00/M02 migration, committed stages, exact mission vehicles, M03 actor/player/transport state, one-time payments, protected service, invalid-state rejection and older-slot fallback. |
 | Complete P00 route | [playthrough.test.ts](../tests/playthrough.test.ts): only driving, braking, walking and interaction inputs, with live traffic and a responding patrol; verifies delivery, escape, return, payments, evidence and reload without relocating actors or advancing mission flags. |
 | Shared systems | Deterministic physics, pursuit and Crown-satchel recovery; mission/service clearance and driveway routes; storage fallback; input and audio lifecycle; model/camera contracts; optional capture timing. |
 
-Tests run in Node. They establish simulation and data behavior, not a rendered browser campaign playthrough, physical-device ergonomics, an auditioned mix or target-hardware frame rates. The current campaign must be judged on its own build; historical screenshots do not establish that M01/M02 were played in the browser.
+Tests run in Node. They establish simulation and data behavior, not a rendered browser campaign playthrough, physical-device ergonomics, an auditioned mix or target-hardware frame rates. The current campaign must be judged on its own build; historical screenshots do not establish that the new encounter was played in the browser.
+
+## Historical v0.2.0 — first campaign continuation
+
+The v0.2.0 local regression run passed 73 tests and its GitHub Actions build passed. M01 added Tess’s recovery and workshop. M02 added freight, a rival courier, the explicit cargo-or-partner decision and saved service/trust consequences. The browser check observed the published title and Story & Contacts screen; it did not complete those missions through browser controls.
 
 ## Historical v0.1.2 — routing and capture
 
@@ -46,6 +54,4 @@ The [title](screenshots/title-v0.1.1.jpg), [1280×720 gameplay](screenshots/game
 
 ## Next development
 
-Build **M03 — Everybody Eats**: Inez’s Mercer introduction, worker extraction with an alternate route, checkpointed companion state and provisional protection of the existing Rook & Venn yard. Keep both M02 choices viable and carry forward their payments, trust and evidence.
-
-Full-route browser playback, controller/touch feedback, audio listening and device measurements continue alongside content development. The compact district and simplified traffic remain implementation boundaries. No 60 fps, complete campaign or release-readiness claim is made.
+The next authored job is **M04 — Siren Test**, Tess’s circuit and emergency detour. Full browser route playback, controller/touch feedback and sound audition remain useful alongside content development. M03 establishes the first physical companion/combat encounter; it does not establish the full campaign, a general interior system or release readiness.

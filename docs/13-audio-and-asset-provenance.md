@@ -32,6 +32,7 @@ All sound in `game/audio.ts` is generated locally with the browser's Web Audio A
 | Pursuit | Two smoothly modulated sine tones | Alert and pursuit are audible; searching becomes much quieter; clear/cooldown fade to silence |
 | Pager and interaction | Brief enveloped oscillator tones | Distinct, bounded feedback; repeated events are rate limited |
 | Collision and repair | Short noise bursts and low oscillator transients | Rate limits prevent pileups from producing uncontrolled peaks |
+| M03 foot actions | Filtered footstep/cloth noise, a short low impact transient and detuned alert tones | Walking, sprinting and sneak have different step cadence/level; swings, contact, dodges and guard alarms have separate cues |
 | Blue Hour music bed | Original generated four-part harmonic cycle, bass, synthesized kick, noise percussion, and sparse upper notes | Restrained 82 BPM pulse with a small additional layer during pursuit |
 | Rewards and completion | Original short note sequences and a sustained closing chord | Positive feedback without licensed stingers |
 
