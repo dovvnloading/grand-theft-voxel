@@ -80,6 +80,7 @@ Open the local URL printed by Vite. Build and validation commands:
 ```sh
 npm test
 npm run build
+npm run vehicles:qa -- --json dist/vehicle-qa-report.json
 npm run preview
 ```
 
@@ -96,6 +97,8 @@ Game geometry, signs and audio are generated locally by the project. The local g
 Reserved vehicles have generated models and driving/save support through the explicit placement API. Their scenario tags do not add new missions or events. Tank weapons, towing/lifting machinery, and autonomous fire/EMS dispatch remain future work.
 
 See the [complete 177-model roster](docs/vehicle-roster.md) and [vehicle architecture and placement guide](docs/18-vehicle-expansion.md). The [29-family contact sheet](docs/screenshots/vehicle-fleet.svg) is an offline orthographic geometry render, **not a gameplay capture**. Developers can inspect each model at `/tools/vehicle-showroom.html` after `npm run dev`; the showroom does not spawn vehicles into a saved game.
+
+The [vehicle QA and review repair record](docs/19-vehicle-qa.md) documents compatibility fixes, animated wheel checks, fleet-wide road tests, controlled impacts, boundary placements, and six seeded city soaks. `npm run vehicles:qa` repeats the behavioral audit; GitHub Actions includes its JSON results in the browser-build artifact.
 
 ### Driving and controls
 
@@ -183,6 +186,7 @@ Read in this order. Documents share stable mission IDs and world state conventio
 | [16 — Act I campaign](docs/16-act-i-campaign.md) | Implemented M01–M03, physical extraction, services, persistence and remaining scope |
 | [17 — City expansion](docs/17-city-expansion.md) | Six-district world, city contracts, persistence, scaling and PR disposition |
 | [18 — Vehicle fleet expansion](docs/18-vehicle-expansion.md) | 177 models, civilian and reserved placement, procedural bodies, physics and save compatibility |
+| [19 — Vehicle review repairs and QA](docs/19-vehicle-qa.md) | Review reproductions, legacy fixtures, repeatable-ticket persistence, animated geometry and reproducible fleet audits |
 | [Complete vehicle roster](docs/vehicle-roster.md) | Every model ID, category, body, speed, seats and mission/event/emergency permissions |
 
 **Spoiler warning:** Documents 02–05 and 09–12 disclose the entire story.

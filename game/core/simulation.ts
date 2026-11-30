@@ -7,7 +7,7 @@ import { interactMission03, mission03Interaction, updateMission03, type Mission0
 import { clearFootSegment } from './foot-navigation';
 import { createCityState, snapshotCity, cityInteractionPrompt, interactCity, stepCity, cityObjective, recordCityVehicleDamage, type CityHooks } from './city-life';
 import { districtAt } from '../city-content';
-import { canSpawnVehicle, defaultVehicleModel, resolveVehicleModel, selectVehicleModel, vehicleDefinition, vehicleSpec, type VehicleSpawnContext } from '../vehicle-catalog';
+import { canSpawnVehicle, defaultVehicleModel, resolveVehicleModel, selectVehicleModel, vehicleCandidates, vehicleDefinition, vehicleSpec, type VehicleSpawnContext } from '../vehicle-catalog';
 import { distanceToVehicle, pointVehicleContact, vehicleBounds, vehicleContact, vehicleExitPositions, vehicleObstacleContact, vehicleObstacleCorrections, type VehiclePose } from './vehicle-footprint';
 
 export const FIXED_STEP = 1 / 60;
@@ -86,18 +86,22 @@ function spawnTraffic(s: GameState, w: WorldDefinition) {
     car.vx = Math.sin(car.heading) * 8; car.vz = -Math.cos(car.heading) * 8; s.vehicles.push(car);
   }
   // Curbside cars outside the original mission cluster provide rides throughout the city.
+  // The inner edge leaves the widest civilian model room to settle onto its
+  // lane after a corner, without entering the AI's parked-vehicle stop envelope.
+  const parkingInnerEdge = 3 + Math.max(...vehicleCandidates({ source: 'traffic' }).map(model => model.spec.width / 2)) + 2;
   const spaces: Vec2[] = [];
   for (const x of xs) for (let z = 0; z < zs.length - 1; z++) {
-    const point = { x: x + 5.1, z: (zs[z] + zs[z + 1]) / 2 };
+    const point = { x: x + parkingInnerEdge, z: (zs[z] + zs[z + 1]) / 2 };
     if (point.x > -140 && point.x < 300 && point.z > -140) continue;
     if (clearIndexedRouteSegment(point, point, w, index, 2.7)
       && Object.values(w.locations).every(p => distance(p, point) > 14)) spaces.push(point);
   }
   for (let i = 0; i < targets.parked && spaces.length; i++) {
-    const point = spaces[Math.floor(i * spaces.length / targets.parked)];
-    if (s.vehicles.some(car => distance(car, point) < 8)) continue;
-    const model = selectVehicleModel({ source: 'parked', district: districtAt(point.x, point.z)?.id }, random(s));
+    const innerEdge = spaces[Math.floor(i * spaces.length / targets.parked)];
+    const model = selectVehicleModel({ source: 'parked', district: districtAt(innerEdge.x, innerEdge.z)?.id }, random(s));
     if (!model) continue;
+    const point = { x: innerEdge.x + model.spec.width / 2, z: innerEdge.z };
+    if (s.vehicles.some(car => distance(car, point) < 8) || !clearIndexedRouteSegment(point, point, w, index, 2.7)) continue;
     const car = vehicle(`city-parked-${i}`, model.kind, 'parked', point, i % 2 ? Math.PI : 0, model.id);
     if (model.visual.livery === 'none') car.color = paints[(i + 3) % paints.length];
     if (clearVehiclePlacement(car, s, w, index)) s.vehicles.push(car);
@@ -173,7 +177,7 @@ export function resetCheckpoint(s: GameState, w: WorldDefinition) {
   s.city = cp.city ? snapshotCity(cp.city) : createCityState();
   if (cp.sideJob) s.sideJob = { ...cp.sideJob };
   else s.sideJob.completed = cp.sideCompleted;
-  ensureCampaignVehicles(s);
+  ensureCampaignVehicles(s, w);
   for (const snapshot of cp.campaignVehicles ?? []) {
     const car = s.vehicles.find(v => v.id === snapshot.id);
     if (car) restoreVehicle(car, snapshot);
@@ -221,14 +225,34 @@ function cityHooks(s: GameState, w: WorldDefinition): CityHooks {
   } };
 }
 function setStage(s: GameState, stage: MissionStage) { s.mission.stage = stage; s.mission.stageTime = 0; }
-function ensureCampaignVehicles(s: GameState) {
+function ensureCampaignVehicles(s: GameState, w: WorldDefinition, stage = s.campaign.stage): boolean {
+  const requiredIds = stage === 'm01_offer' ? [] : ['m01-recovery'];
+  if (!['m01_offer', 'm01_collect', 'm01_return', 'm02_offer'].includes(stage)) {
+    requiredIds.push('m02-freight');
+    if (!s.campaign.m02Complete) requiredIds.push('m02-rival', 'm02-partner');
+  }
+  const missing = requiredIds.filter(id => !s.vehicles.some(car => car.id === id));
+  const requiredSlots = Math.max(0, s.vehicles.length + missing.length - vehiclePopulationLimit(w));
+  const protectedIds = new Set([s.player.vehicleId, s.checkpoint?.vehicle.id, s.sideJob.carId, s.city.active?.vehicleId,
+    ...s.peds.map(ped => ped.vehicleId)]);
+  // Only generated ambient cars can yield their slots. Authored/reserved units,
+  // story cars and attached transports remain intact, even with a parked role.
+  const disposable = requiredSlots ? s.vehicles.filter(car => /^(traffic|city-parked)-\d+$/.test(car.id)
+    && !builtInVehicleIds.has(car.id) && !protectedIds.has(car.id)
+    && (car.role === 'traffic' || car.role === 'parked') && (car.driver === null || car.driver === 'traffic')
+    && distance(car, activePosition(s)) > 70)
+    .sort((a, b) => distance(b, activePosition(s)) - distance(a, activePosition(s))).slice(0, requiredSlots) : [];
+  // Preflight the whole encounter before removing anything or creating its
+  // first vehicle; M02 needs its freight, rival and partner as one allocation.
+  if (disposable.length < requiredSlots) return false;
+  if (disposable.length) s.vehicles = s.vehicles.filter(car => !disposable.includes(car));
   const ensure = (id: string, kind: VehicleKind, point: Vec2, name: string, heading: number, health = 100, color = VEHICLE_SPECS[kind].color, modelId?: string) => {
     let car = s.vehicles.find(v => v.id === id);
     if (!car) { car = vehicle(id, kind, 'mission', point, heading, modelId); car.name = name; car.health = health; car.color = color; s.vehicles.push(car); }
     return car;
   };
-  if (s.campaign.stage !== 'm01_offer') ensure('m01-recovery', 'compact', CAMPAIGN_LOCATIONS.dockPickup, 'Tess’s customer car', -Math.PI / 2, 62, 0xcfb369, 'tess-hatch');
-  if (!['m01_offer', 'm01_collect', 'm01_return', 'm02_offer'].includes(s.campaign.stage)) {
+  if (stage !== 'm01_offer') ensure('m01-recovery', 'compact', CAMPAIGN_LOCATIONS.dockPickup, 'Tess’s customer car', -Math.PI / 2, 62, 0xcfb369, 'tess-hatch');
+  if (!['m01_offer', 'm01_collect', 'm01_return', 'm02_offer'].includes(stage)) {
     ensure('m02-freight', 'van', CAMPAIGN_LOCATIONS.freightPickup, 'Breakwater freight van', Math.PI / 2, 100, 0x557b78, 'breakwater-freight');
     if (!s.campaign.m02Complete) {
       const rival = ensure('m02-rival', 'coupe', CAMPAIGN_LOCATIONS.rivalStart, 'Rival courier', Math.PI, 100, 0x943d3a, 'rival-courier');
@@ -237,6 +261,7 @@ function ensureCampaignVehicles(s: GameState) {
       ensure('m02-partner', 'van', CAMPAIGN_LOCATIONS.partner, 'Lou’s disabled van', Math.PI, 0, 0xb98d4f, 'lou-panel');
     }
   }
+  return true;
 }
 function refreshCampaignCondition(s: GameState) {
   if (!['m01_collect', 'm01_return'].includes(s.campaign.stage) || !s.campaign.carefulDelivery) return;
@@ -281,10 +306,14 @@ function performCampaignInteraction(s: GameState, w: WorldDefinition): boolean {
   const interaction = campaignInteraction(s, w); if (!interaction) return false;
   const c = s.campaign, car = activeVehicle(s);
   if (interaction.action === 'blocked') { emit(s, 'vehicle', 'campaign_blocked', { text: interaction.prompt }); return true; }
+  const nextStage = interaction.action === 'm01_accept' ? 'm01_collect' : interaction.action === 'm02_accept' ? 'm02_collect' : undefined;
+  if (nextStage && !ensureCampaignVehicles(s, w, nextStage)) {
+    emit(s, 'vehicle', 'campaign_capacity_blocked', { text: 'No room for this job’s vehicles yet. Try again after traffic clears.' }); return true;
+  }
   if (car) { car.vx = 0; car.vz = 0; car.speed = 0; }
   switch (interaction.action) {
     case 'm01_accept':
-      c.stage = 'm01_collect'; ensureCampaignVehicles(s); captureCheckpoint(s, w); emit(s, 'mission', 'm01_started'); break;
+      c.stage = 'm01_collect'; captureCheckpoint(s, w); emit(s, 'mission', 'm01_started'); break;
     case 'm01_finish': {
       refreshCampaignCondition(s);
       const amount = CAMPAIGN_MISSIONS.M01.baseReward + (c.carefulDelivery ? CAMPAIGN_MISSIONS.M01.bonus : 0);
@@ -294,7 +323,7 @@ function performCampaignInteraction(s: GameState, w: WorldDefinition): boolean {
       captureCheckpoint(s, w); emit(s, 'mission', 'm01_stranger'); emit(s, 'mission', 'm01_completed', { value: amount }); break;
     }
     case 'm02_accept':
-      c.stage = 'm02_collect'; ensureCampaignVehicles(s); captureCheckpoint(s, w); emit(s, 'mission', 'm02_started'); break;
+      c.stage = 'm02_collect'; captureCheckpoint(s, w); emit(s, 'mission', 'm02_started'); break;
     case 'm02_help':
       if (c.stage === 'm02_choice') chooseHarborOutcome(s, 'partner', w);
       c.partnerRescued = true; c.stage = 'm02_deliver';
@@ -576,6 +605,10 @@ export function routeTo(start: Vec2, end: Vec2, w: WorldDefinition): Vec2[] {
   if (distance(start, end) < 28 && clearRouteSegment(start, end, w)) return [copyPoint(end)];
   return findStreetRoute(start, end, w).slice(1);
 }
+function canHoldForArrest(car: VehicleState, target: Vec2, targetSpeed: number, w: WorldDefinition): boolean {
+  return targetSpeed < 2.5 && distance(car, target) < 5.8 && hasLineOfSight(car, target, w)
+    && clearFootSegment(car, target, w);
+}
 function aiInput(s: GameState, car: VehicleState, dt: number, w: WorldDefinition): GameInput {
   const c = { ...EMPTY_INPUT }; if (car.health <= 0) return c; car.aiTimer -= dt;
   const rival = car.driver === 'rival', freight = s.vehicles.find(v => v.id === 'm02-freight');
@@ -585,6 +618,12 @@ function aiInput(s: GameState, car: VehicleState, dt: number, w: WorldDefinition
   }
   if (car.role === 'police') {
     if (s.wanted.phase === 'clear' || s.wanted.phase === 'cooldown') { car.siren = false; c.brake = 0.45; return c; }
+    const target = activeVehicle(s), targetSpeed = target?.speed ?? (s.player.moving ? 5 : 0);
+    if (s.wanted.phase === 'pursuit' && canHoldForArrest(car, target ?? s.player, targetSpeed, w)) {
+      // Containing a stopped target is deliberate. The ordinary 2.4-second
+      // unstuck reversal must not interrupt the 3.2-second arrest hold.
+      car.stuckTimer = 0; car.reverseTimer = 0; c.brake = 1; return c;
+    }
     if (car.aiTimer <= 0) { car.route = routeTo(car, s.wanted.lastKnown, w); car.routeIndex = 0; car.aiTimer = 1.25; }
   }
   if (!car.route.length) return c;
@@ -689,7 +728,7 @@ function updatePursuit(s: GameState, dt: number, w: WorldDefinition, viewBounds?
   if (wanted.phase === 'pursuit') {
     if (wanted.lostTimer > 4 && wanted.elapsed > 11) { wanted.phase = 'search'; wanted.timer = 11; emit(s, 'pursuit', 'pursuit_searching'); }
     const speed = activeVehicle(s)?.speed ?? (s.player.moving ? 5 : 0);
-    const held = speed < 2.5 && police.some(car => distance(car, p) < 5.8 && hasLineOfSight(car, p, w));
+    const held = police.some(car => canHoldForArrest(car, p, speed, w));
     wanted.captureTimer = held ? wanted.captureTimer + dt : Math.max(0, wanted.captureTimer - dt * 2);
     if (wanted.captureTimer >= 3.2 && s.recoveryTimer === 0) { s.recoveryTimer = 1.4; s.recoveryReason = 'arrested'; emit(s, 'recovery', 'arrested', { text: 'Busted. Returning to your last checkpoint.' }); }
   } else if (wanted.phase === 'search') {

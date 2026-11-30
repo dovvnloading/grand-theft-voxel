@@ -5,7 +5,7 @@ import { activeVehicle, captureCheckpoint, chooseHarborOutcome, createGame, EMPT
 import { restoreSave, SaveValidationError, serializeSave } from '../game/core/save';
 import type { GameInput, GameState, Vec2, WorldDefinition } from '../game/core/types';
 import { clearRouteSegment } from '../game/navigation';
-import { canSpawnVehicle, vehicleDefinition } from '../game/vehicle-catalog';
+import { canSpawnVehicle, vehicleCandidates, vehicleDefinition } from '../game/vehicle-catalog';
 import { vehicleBounds, vehicleObstacleContact } from '../game/core/vehicle-footprint';
 import { createCityExplorationState, createM03ChapterState } from '../game/core/chapter';
 import { CITY_CONTRACTS } from '../game/city-activities';
@@ -203,6 +203,46 @@ test('short pursuit approaches respect low physical obstacles as well as sight b
   const route = routeTo(start, target, world);
   assert.ok(route.length > 1);
   for (let i = 0; i < route.length; i++) assert.ok(clearRouteSegment(i ? route[i - 1] : start, route[i], world));
+});
+
+test('every routine patrol holds a stopped visible target instead of reversing before the arrest completes', () => {
+  const models = [...new Map([1, 2].flatMap(tier => vehicleCandidates({ source: 'emergency', service: 'police', tier }))
+    .map(model => [model.id, model])).values()];
+  for (const model of models) {
+    const world = openWorld(), state = createGame(world), target = activeVehicle(state)!;
+    Object.assign(target, { x: 0, z: 0, vx: 0, vz: 0, speed: 0 }); Object.assign(state.player, { x: 0, z: 0 });
+    const patrol = structuredClone(target), gap = (model.spec.length + vehicleDefinition(target.modelId)!.spec.length) / 2 + .35;
+    assert.ok(gap < 5.8, `${model.id}: its complete body fits inside ordinary arrest range`);
+    Object.assign(patrol, { id: 'containment-patrol', kind: model.kind, modelId: model.id, role: 'police', driver: 'police',
+      x: 0, z: gap, heading: 0, route: [{ x: 0, z: 0 }], routeIndex: 0, stuckTimer: 2.35, reverseTimer: 0 });
+    state.vehicles = [target, patrol];
+    Object.assign(state.wanted, { phase: 'pursuit', tier: 1, spawned: true, lastKnown: { x: 0, z: 0 } });
+    for (let tick = 0; tick < 210 && !state.events.some(event => event.key === 'arrested'); tick++) {
+      stepGame(state, EMPTY_INPUT, FIXED_STEP, world);
+      assert.equal(patrol.reverseTimer, 0, `${model.id}: containment is not a navigation stall`);
+      assert.ok(Math.hypot(patrol.x - target.x, patrol.z - target.z) < 5.8, `${model.id}: the patrol keeps its position`);
+    }
+    assert.ok(state.events.some(event => event.key === 'arrested'), model.id);
+    assert.ok(state.wanted.captureTimer >= 3.2, 'the ordinary uninterrupted arrest timer still applies');
+    assert.equal(target.health, 100, `${model.id}: containment does not repeatedly ram the stationary target`);
+  }
+});
+
+test('a nearby patrol separated by low or sight-blocking fences retains navigation recovery and cannot arrest through them', () => {
+  for (const height of [1, 4]) {
+    const world = openWorld(); world.obstacles = [{ id: 'containment-fence', x: 0, z: 2.55, width: 20, depth: .2, height }];
+    const state = createGame(world), target = activeVehicle(state)!;
+    Object.assign(target, { x: 0, z: 0, vx: 0, vz: 0, speed: 0 }); Object.assign(state.player, { x: 0, z: 0 });
+    const patrol = structuredClone(target), model = vehicleDefinition('vesper-patrol')!;
+    Object.assign(patrol, { id: 'blocked-patrol', kind: model.kind, modelId: model.id, role: 'police', driver: 'police',
+      x: 0, z: 5.2, heading: 0, route: [{ x: 0, z: 0 }], routeIndex: 0, aiTimer: 100, stuckTimer: 2.41 });
+    state.vehicles = [target, patrol];
+    Object.assign(state.wanted, { phase: 'pursuit', tier: 1, spawned: true, lastKnown: { x: 0, z: 0 } });
+    assert.equal(hasLineOfSight(patrol, target, world), height < 1.6);
+    stepGame(state, EMPTY_INPUT, FIXED_STEP, world);
+    assert.ok(patrol.reverseTimer > 0, 'a physically separated patrol still backs away to recover');
+    assert.equal(state.wanted.captureTimer, 0); assert.equal(state.events.some(event => event.key === 'arrested'), false);
+  }
 });
 
 test('police spawning respects a camera envelope and waits when every lane is visible', () => {
