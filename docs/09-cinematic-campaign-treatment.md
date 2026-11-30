@@ -173,7 +173,7 @@ DENNY: I thought I was fixing it.
 
 MARA: You keep saying that like it's a different thing.
 
-If spared, Denny sets his garage key down. Mara tells him to leave and doesn't watch him go. He remains absent until an optional M29 call; accepting his offer is required for the C farewell. If killed, the brief authored confrontation is non-graphic; his later story is gone. No extra loot, score, achievement for murder, or perk for mercy. The game should not secretly rank the choice. It should make the absence feel real.
+If spared, Denny sets his garage key down. Mara tells him to leave and doesn't watch him go. He remains absent until an optional M29 call; accepting his offer is required for the C farewell. If killed, the brief authored confrontation is non-graphic; his later story is gone. No loot, score, achievement or automatic stat bonus for either fate. Spared Denny's optional M29 help and C farewell are relationship consequences, not a morality reward. The game should not secretly rank the choice. It should make the absence feel real.
 
 ### M22–M24 — Someone who said no
 The landlord dispute and clinic show that the past never stopped happening. The rescue of Ruth Baird is a suspenseful driving mission in worsening weather. At its quiet conclusion Ruth describes how she objected to the priority directive. She is not a flawless whistleblower; she is somebody who lost her profession and knows what a second public fight would cost. E3 is secured: Baird's recorded master goes to Ada; her signed order copy goes with Mara's physical set. S23 is now feasible; S24 must be complete before M29 for a voluntary public appearance.
@@ -185,7 +185,7 @@ Inez offers sanctuary in exchange for sole custody of the original evidence. Mar
 **Want:** make every faction bid for the same thing. **Need:** choose what the evidence is for. **Visual rhythm:** velvet, chrome, office glass, clinic fluorescent light, studio darkness.
 
 ### M25–M27 — Guest list / Closing costs
-Sel's access scene has glamour and danger. A high-trust guest route feels like belonging; the baseline paid route feels transactional. The player can always reach the gala. Nia's optional story colors the room: an independent artist's poster if she completed her arc, or a neutral staff greeting otherwise.
+Sel's access scene has glamour and danger. A high-trust guest route feels like belonging; the baseline paid route feels transactional. The player can always reach the gala. M25 fixes the access route; later side work or trust changes cannot revoke that invitation/pass. Nia's optional story colors the room: an independent artist's poster if she completed her arc, or a neutral staff greeting otherwise.
 
 M26 cuts immediately from rich-party preparation to the clinic. The player has to drive people and supplies through a city increasingly distracted by the coming event. Optional extra help is useful later, not a moral score.
 
@@ -240,7 +240,7 @@ ADA: You still want me to cut your part?
 
 MARA: No. Leave it in.
 
-Six weeks later (December 12) Mara visits the memorial before a legal appointment. A caller on the radio says the redevelopment has been delayed; another says she should be in prison. A third says they finally heard somebody say the names. The city is still a mess. Mara does not speak again.
+Six weeks later (December 12) Mara visits the memorial before a legal appointment concerning campaign-era charges; her historical admission is separately investigated. A caller on the radio says the redevelopment has been delayed; another says she should be in prison. A third says they finally heard somebody say the names. The city is still a mess. Mara does not speak again.
 
 ### B — BUY THE CITY: "Tell her we'll call her back."
 The player escorts an adversarial deal through the same city whose street favors once mattered more than cash. At the handoff, Cross's bloc gets the primary physical set and Mara's refusal to authenticate or release E5 in the immediate public case. It gets time to restructure the deal, not control of Ada or other witnesses. The player has acquired a kind of power that no garage upgrade can represent. Reva refuses to treat it as a victory. Ada is still out there.
@@ -252,7 +252,7 @@ MARA: Tell her we'll call her back.
 The camera holds a beat too long. The city is a miniature under glass again.
 
 ### C — LEAVE BEFORE DAWN: "I don't know."
-The last mission is about getting people to departure points and surviving the drive to the ferry. Once the exit is secure Mara destroys her primary physical set in an authored symbolic beat, not an interactive tutorial. Ada retains working E1–E4 and E3/E5 masters; Mara does not authorize E5 or authenticate the immediate case. Denny's goodbye occurs only if spared and M29 help accepted. The clerk asks before she boards:
+The last mission is about getting people to departure points and surviving the drive to the ferry. Once the exit is secure Mara destroys her primary physical set in an authored symbolic beat, relinquishing her leverage, not guaranteeing immunity or permanent silence. It is not an interactive tutorial. Ada retains working E1–E4 and E3/E5 masters; Mara does not authorize E5 or authenticate the immediate case. Denny's goodbye occurs only if spared and M29 help accepted. The clerk asks before she boards:
 
 CLERK: Coming back?
 
