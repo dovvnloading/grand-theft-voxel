@@ -113,6 +113,7 @@ Test the no-side-job player who crashes often and spends impulsively; this playe
 ### Canon invariants
 
 - Mara knowingly signed a false receipt in 1989 for money. No present-day choice rewrites that past. Eli's death is established; precise counterfactual causation remains unknowable.
+- M11 requires a knowingly unauthorized taking of a disputed Crown freight vehicle on either approach; do not make A's charges depend on player-optional violence.
 - Lark dies before Mara meets him. M08 confirms it. Do not invent a late survival twist.
 - E1 primary acquired P00; E1 understood M10; E2 carbon transferred M15; E1/E2 working copies left with Ada M17; E3 recording master with Ada and physical order copy with Mara M23; E4 physical packet with Mara and E3/E4 working copies with Ada M27; E5 recording master with Ada M30. Mara's primary physical set is E1–E4 physical documents, not E3/E5 masters or every existing copy.
 - Inez accepted contracts after learning records were false; she did not originate Pike's priority directive.
@@ -130,7 +131,7 @@ Test the no-side-job player who crashes often and spends impulsively; this playe
 | M06 Mercer vs cash | Mercer and supplier need help; competing higher payout | Local favor or extra cash | Protected original diner or shuttered original and relocated counter immediately after M06; S06 upgrades correct site |
 | M07 passenger priority | Which ride has premium protection/bonus | Different passenger reaction and trust | Contact barks, no lost introduction |
 | M09 privacy vs bonus | The requested information is private; payout differs | Nia/Sel response | Last Call dialogue, no lost access |
-| M11 route / collateral | Routes differ in confrontation risk | Encounter/damage result | Local shutters and commentary; wider retaliation remains authored |
+| M11 route / collateral | Unauthorized taking required; routes differ in confrontation risk | Encounter/damage result | Local shutters and commentary; wider retaliation remains authored; no assumed optional crimes |
 | M16 response to Inez | Acknowledge or challenge her justification | Relationship change | M28 tone, not E2 validity |
 | M21 Denny | Confession and Baird lead complete; spare/send away or kill | Irreversible fate | M29 offer if spared; C farewell only if M29 help accepted |
 | M26 extra clinic trip | Core job done; optional shift support | Extra goodwill/favor | M34 additional help |
