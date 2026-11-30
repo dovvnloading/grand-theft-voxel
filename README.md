@@ -2,6 +2,10 @@
 
 ## LOW WATER
 
+### [PLAY LOW WATER IN YOUR BROWSER ↗](https://dovvnloading.github.io/grand-theft-voxel/)
+
+The website opens the playable game. Choose **Explore Vesper Bay** for the six-district city, or start the opening campaign. This repository contains the source and design documentation.
+
 > Everybody in this city owes somebody. The dead are no exception.
 
 **An original, single-player, top-down voxel crime game set in Vesper Bay, 1998.**
@@ -12,9 +16,107 @@ Grand Theft Voxel is the repository/project name. **LOW WATER** is the proposed 
 
 ## Project status
 
-**Pre-production / narrative continuity v0.3 (editorial QA completed).** This is a design proposal, not a playable build. Engine, renderer, target hardware, team, budget and release date are not yet selected. The existing repository license is unchanged. No third-party assets, code, brands, characters, music or maps are included in this design package.
+**City expansion v0.4.0 / campaign through M03 / narrative continuity v0.3.** Vesper Bay now spans **1,064 × 884 metres** (0.94 km², about **9.1×** the previous playable area), with all six districts open, 306 buildings, 20 named landmarks and 143 intersections. The four story jobs remain playable alongside courier runs, taxi fares, street circuits, salvage, discoveries, garages and clinics.
 
-## The game
+**Play:** [LOW WATER on GitHub Pages](https://dovvnloading.github.io/grand-theft-voxel/) · **Implementation:** [PR #2](https://github.com/dovvnloading/grand-theft-voxel/pull/2).
+
+GitHub Pages publishes the compiled game from `dist/` after the tests and production build pass on `main`. It does not render this README as the website. Browser saves belong to the site origin; a save from a different hosted address stays with that address.
+
+### Explore the expanded city
+
+Choose **Explore Vesper Bay** on the title screen. You begin with a working car and a marked first pickup at the ferry terminal. Press **M** to open the atlas, choose a dispatch ticket, then drive to its contact and **press E** to accept it. The city shift has separate rotating save slots from the campaign and Everybody Eats chapter.
+
+- **12 repeatable contracts:** three courier runs, three taxi fares, three timed circuits and three salvage jobs. Routes cross districts; payments range from $220 to $800 plus a condition or time bonus.
+- **Physical handoffs:** courier and taxi jobs keep the car you accepted them in and require stopped deliveries. Circuits use ordered gates. Salvage requires leaving the vehicle for collection and return. Wrecks, expired timers and heavily damaged taxi fares allow another attempt.
+- **12 street finds:** recover records, lost objects and useful salvage on foot, each with a short local story and a one-time $60 reward.
+- **6 paid services:** three vehicle repair locations and three first-aid stops. Repairs preserve accumulated job damage.
+- **City life:** 54 moving traffic vehicles, 30 additional parked rides, nearby sidewalk crowds that react to fast cars and strikes, and visible contacts, service signs and record boxes.
+- **Neighborhood character:** docks and ferry slips; Low Ward tenements, market and memorial; Switchyard garages and scrap stacks; civic offices and radio mast; Crown Hill terraces and gardens; Blackglass theaters, hotels and night stalls.
+
+The atlas shows all districts, contract pickups, services, discovered records and your route. Active tickets retain their timer, next stop, required vehicle, damage and payments across checkpoints. City work is also available between campaign jobs after the prologue.
+
+This remains an early playable game. The campaign ends after **M03 — Everybody Eats**. M04 onward, firearms, general enterable interiors, property ownership and extensive systemic civilian interactions remain future work. Street crowds are ambient; M03 guards and its companion use physical encounter simulation. The license is unchanged.
+
+See [the city expansion and PR disposition](docs/17-city-expansion.md) for scope, architecture and verification.
+
+### Four connected story jobs
+
+| Job | What you do | Committed result |
+| --- | --- | --- |
+| **P00 — The Wrong Car** | Finish Denny’s ordinary repo, collect the Crown sedan, lose the pursuit and bring its satchel home. | $80 first delivery + $450 completion; the Red Book and cassette remain in Mara’s custody. M01 becomes available. |
+| **M01 — Outstanding Balance** | Meet Tess at Bell Auto, recover her customer’s damaged hatchback from the docks and return it to Rook & Venn. A stranger asks about the Crown sedan. | $220 base + $80 careful-delivery bonus if preserved; Bell Auto repairs and M02 open. |
+| **M02 — Harbor Rate** | Meet Vince and the Breakwater runner, take their freight van across the district, face a rival courier, and answer Lou’s call for help. | Keep the shipment for **$420 and +1 Breakwater trust**, or leave the bonus cargo, collect Lou and deliver at Mercer for **$300 and +3 trust**. Both routes establish the freight contact. |
+| **M03 — Everybody Eats** | Meet Inez at Mercer, reach Kian inside Crown’s service yard and escort him out through the guarded entrance or south service gate. Kian follows, waits, boards a stopped car and exits with Mara. | **$400 and +4 Breakwater trust** for either approach; provisional Rook & Venn protection reduces yard repairs to **up to $25**. |
+
+Open **Pause → Story & Contacts**, or use the link in the city atlas, to see completed jobs, the next contact, workshop access, freight standing and Breakwater trust. Jobs begin by visiting their contacts and using the interact control. M02 presents both consequences before the decision; selecting a route saves the choice, and you still finish its drive to earn the payment.
+
+After M02, Inez’s M03 job becomes available at Mercer. The repeatable job loop also becomes **Breakwater freight work at $175 per delivery**, with newly issued contract vehicles using vans. Before that unlock, the loop offers recovery contracts. M03’s approach follows what happens in the world: a guard alarm or a strike records confrontation; getting Kian clear without either records a quiet extraction. Payment is the same for both.
+
+### Play the new chapter directly
+
+Choose **Play Everybody Eats** on the title screen to start at Inez’s briefing with a ready car and consistent prior-story history. This chapter has its own three rotating save slots; starting or restarting it does not replace your campaign. **Continue Your Shift** resumes the normal campaign.
+
+In the yard, cover blocks sight and suspicion builds before a guard commits. Aim with the mouse or right stick, strike when close, and dodge a visible windup. Hold sneak to reduce detection. Kian is a simulated person: he navigates around obstacles, can be asked to wait, and must reach a stopped car before boarding. A downed worker retries the committed encounter checkpoint.
+
+### Your existing shift continues
+
+Existing version 1 P00 and v0.2.0 campaign checkpoints remain readable. A completed Harbor Rate save resumes with M03 available. A completed prologue resumes with M01 available; an unfinished P00 resumes its prior story checkpoint. Campaign stages, mission vehicles, committed payments, the M02 decision, services and trust remain intact. M03 checkpoints also preserve Mara’s on-foot pose, guard/worker state and the car carrying Kian.
+
+Stop inside the marked bay and **press E** to finish a delivery. Story payments commit once. Wrecking an active campaign vehicle retries the last safe job checkpoint; the Crown sedan retains its separate satchel-recovery path. Three rotating browser slots preserve recent checkpoints and attempt an older valid save if the newest is unreadable. Checkpoints and preferences stay in that browser profile and origin and do not synchronize between devices.
+
+### Run the game locally
+
+Requires Node.js 22 or newer and a browser with WebGL 2 enabled. Production builds also use `tar` to include the corresponding source archive (standard on Linux, macOS and current Windows).
+
+```sh
+npm ci
+npm run dev
+```
+
+Open the local URL printed by Vite. Build and validation commands:
+
+```sh
+npm test
+npm run build
+npm run preview
+```
+
+Game geometry, signs and audio are generated locally by the project. The local game has no required accounts, runtime asset CDNs, downloaded models, licensed soundtrack samples or external game backend. The hosted private preview may require ChatGPT sign-in.
+
+### Driving and controls
+
+Drive compact, sedan, coupe and van archetypes, each with its own acceleration, steering, grip and damage response. Patrol vehicles use the same vehicle model with pursuit AI. Walk, sprint, change cars, repair at the yard or Tess’s unlocked workshop, and use the city atlas, objective markers, subtitles and recent-transmission archive.
+
+| Action | Keyboard | Standard gamepad |
+| --- | --- | --- |
+| Accelerate / brake / reverse | W / S | RT / LT |
+| Steer | A / D | Left stick |
+| Handbrake | Space | A |
+| Walk / sprint | WASD / Shift | Left stick / A |
+| Aim on foot | Mouse | Right stick |
+| Strike | Left click or F | RT on foot |
+| Dodge | Space on foot | B on foot |
+| Sneak | Hold C | Hold LT on foot |
+| Companion follow / wait | Q | X on foot |
+| Enter, exit, deliver, repair | E | Y |
+| Map / journal | M or Tab | View |
+| Pause | Escape | Menu |
+| Radio music toggle | R | X while driving |
+| Camera zoom | + / − or scroll | LB / RB |
+
+Controller menus use the D-pad or left stick, **A** to select, **B** to return, and left/right to adjust settings. Touch braking becomes sprint on foot. Settings include remapping, volume, subtitle size, steering sensitivity, graphics quality and reduced effects.
+
+**Current scope:** six open city districts, 12 repeatable city contracts, 12 street finds and six paid services; P00 through M03 and optional recovery/freight work; arcade pursuit and traffic; close combat, stealth and a physical companion; one accessible worker shelter. M04 onward, firearms, a general interior system, deeper civilian simulation, recorded performances and native/console builds remain future development. Implementation details are in [the city expansion](docs/17-city-expansion.md), [campaign record](docs/16-act-i-campaign.md), [engine architecture](docs/14-engine-architecture.md), [asset/audio provenance](docs/13-audio-and-asset-provenance.md) and [validation history](docs/15-first-playable-validation.md).
+
+### Earlier build captures
+
+The images below are actual **v0.1.1 captures**, before M01/M02, the story journal and contacts were added. They show the established visual direction rather than the current campaign interface.
+
+![LOW WATER v0.1.1 — historical browser title capture](docs/screenshots/title-v0.1.1.jpg)
+
+[Historical gameplay at 1280×720](docs/screenshots/gameplay-v0.1.1.jpg) · [historical narrow title at 390×844](docs/screenshots/mobile-v0.1.1.jpg).
+
+## Full-game target
 
 | | Target |
 | --- | --- |
@@ -57,11 +159,21 @@ Read in this order. Documents share stable mission IDs and world state conventio
 | [11 — Player progression and narrative state](docs/11-progression-and-narrative-state.md) | Complete mission graph, progression, consequences, branch safeguards and QA cases |
 | [12 — Narrative QA register](docs/12-narrative-qa.md) | 20 resolved continuity defects, evidence ledger, branch invariants and outstanding runtime QA |
 
+### Implementation records
+
+| Document | Purpose |
+| --- | --- |
+| [13 — Asset and audio provenance](docs/13-audio-and-asset-provenance.md) | Original sources, dependencies and distribution notices |
+| [14 — Engine architecture](docs/14-engine-architecture.md) | Runtime modules, browser stack and implementation boundaries |
+| [15 — Validation history](docs/15-first-playable-validation.md) | Automated coverage and observed browser checks by version |
+| [16 — Act I campaign](docs/16-act-i-campaign.md) | Implemented M01–M03, physical extraction, services, persistence and remaining scope |
+| [17 — City expansion](docs/17-city-expansion.md) | Six-district world, city contracts, persistence, scaling and PR disposition |
+
 **Spoiler warning:** Documents 02–05 and 09–12 disclose the entire story.
 
 ### Narrative expansion and continuity v0.3
 
-Documents 09–11 expand the existing canon rather than replace it: a playable cinematic treatment, eight optional crime novellas and a production-facing progression/continuity specification. The complete campaign retains 39 authored main mission variants (37 per route), plus E01 and 24 optional jobs. Story, characters and mission IDs are shared across the bible. The v0.3 continuity pass reconciles chronology, character motives, evidence custody, ending causality, mission dependencies and save/replay rules. See the narrative QA register for corrections and regression gates. Proposed dialogue and supporting characters remain subject to creative review and scope validation; no implemented gameplay or playtest result is claimed.
+Documents 09–11 expand the existing canon rather than replace it: a playable cinematic treatment, eight optional crime novellas and a production-facing progression/continuity specification. The complete campaign retains 39 authored main mission variants (37 per route), plus E01 and 24 optional jobs. Story, characters and mission IDs are shared across the bible. The v0.3 continuity pass reconciles chronology, character motives, evidence custody, ending causality, mission dependencies and save/replay rules. See the narrative QA register for corrections and regression gates. These documents describe the intended campaign; the runtime currently implements P00 and the first three Act I jobs, M01 through M03, described above. Proposed dialogue and supporting characters remain subject to creative review and scope validation.
 
 ## Development principles
 

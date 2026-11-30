@@ -1,0 +1,197 @@
+import type { GameInput } from './core/types';
+
+export type BindingAction = 'accelerate' | 'reverse' | 'left' | 'right' | 'handbrake' | 'interact' | 'sprint' | 'attack' | 'sneak' | 'command';
+export type Bindings = Record<BindingAction, string>;
+export type MenuDirection = 'up' | 'down' | 'left' | 'right';
+export const DEFAULT_BINDINGS: Bindings = {
+  accelerate: 'KeyW', reverse: 'KeyS', left: 'KeyA', right: 'KeyD',
+  handbrake: 'Space', interact: 'KeyE', sprint: 'ShiftLeft',
+  attack: 'KeyF', sneak: 'KeyC', command: 'KeyQ',
+};
+const blocked = new Set(['Tab', 'Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight']);
+const deadzone = (n: number, threshold = .16) => Math.abs(n) < threshold ? 0 : Math.sign(n) * (Math.abs(n) - threshold) / (1 - threshold);
+
+export function keyLabel(code: string): string {
+  return code.replace('Key', '').replace('Digit', '').replace('Arrow', '').replace('Left', '').replace('Right', '').replace('Space', 'SPACE').replace('Shift', 'SHIFT');
+}
+
+/** DOM is confined to the adapter; the fixed-step simulation receives plain values. */
+export class InputController {
+  bindings: Bindings = { ...DEFAULT_BINDINGS };
+  enabled = false;
+  controllerActive = false;
+  steeringSensitivity = 1;
+  inVehicle = true;
+  aimPointer: { x: number; y: number } | null = null;
+  onPause: () => void = () => {};
+  onMap: () => boolean = () => false;
+  onRadio: () => void = () => {};
+  onZoom: (delta: number) => void = () => {};
+  onNavigate: (direction: MenuDirection) => void = () => {};
+  onActivate: () => void = () => {};
+  onBack: () => void = () => {};
+  onBinding: ((code: string) => void) | null = null;
+  private keys = new Set<string>();
+  private pressed = new Set<string>();
+  private lastButtons: boolean[] = [];
+  private padIndex: number | null = null;
+  private menuDirection: MenuDirection | null = null;
+  private menuRepeatAt = 0;
+  private pointers = new Map<number, string>();
+  private mouseAttack = false;
+  private mouseAttackPressed = false;
+  private touchAttackPressed = false;
+  private touch = { throttle: 0, steer: 0, handbrake: false, interact: false, attack: false, dodge: false, sneak: false, command: false };
+  private abort = new AbortController();
+
+  constructor(private now: () => number = () => performance.now()) {
+    const opts = { signal: this.abort.signal };
+    window.addEventListener('keydown', e => {
+      const target = e.target as HTMLElement | null;
+      if (this.onBinding) {
+        e.preventDefault();
+        if (!e.repeat) this.onBinding(e.code);
+        return;
+      }
+      // Escape must still leave a menu while a range, checkbox or select has focus.
+      if (e.code === 'Escape') { if (!e.repeat) this.onPause(); return; }
+      if (target?.matches?.('input,select,textarea,[contenteditable="true"]')) return;
+      if (blocked.has(e.code) && this.enabled) e.preventDefault();
+      if (!e.repeat) {
+        this.pressed.add(e.code);
+        if ((e.code === 'Tab' || e.code === 'KeyM') && this.onMap()) e.preventDefault();
+        if (e.code === 'KeyR') this.onRadio();
+        if (e.code === 'Equal' || e.code === 'NumpadAdd') this.onZoom(-1);
+        if (e.code === 'Minus' || e.code === 'NumpadSubtract') this.onZoom(1);
+      }
+      this.keys.add(e.code);
+      this.controllerActive = false;
+    }, opts);
+    window.addEventListener('keyup', e => this.keys.delete(e.code), opts);
+    window.addEventListener('pointerup', e => { if (e.button === 0) this.mouseAttack = false; }, opts);
+    window.addEventListener('pointercancel', () => { this.mouseAttack = false; }, opts);
+    window.addEventListener('blur', () => this.clear(), opts);
+    window.addEventListener('wheel', e => { if (this.enabled) this.onZoom(Math.sign(e.deltaY)); }, { ...opts, passive: true });
+  }
+
+  /** Aim only on the playable canvas; clicking menus never throws a punch. */
+  attachPointer(surface: HTMLElement): void {
+    const opts = { signal: this.abort.signal };
+    surface.addEventListener('pointermove', e => {
+      if (e.pointerType === 'touch' || !this.enabled) return;
+      this.aimPointer = { x: e.clientX, y: e.clientY }; this.controllerActive = false;
+    }, opts);
+    surface.addEventListener('pointerdown', e => {
+      if (e.pointerType === 'touch' || e.button !== 0 || !this.enabled || this.inVehicle) return;
+      this.aimPointer = { x: e.clientX, y: e.clientY };
+      this.mouseAttack = true; this.mouseAttackPressed = true; this.controllerActive = false;
+    }, opts);
+  }
+
+  attachTouch(root: HTMLElement): void {
+    root.querySelectorAll<HTMLButtonElement>('[data-drive]').forEach(button => {
+      const action = button.dataset.drive!;
+      const release = (event: PointerEvent) => {
+        this.pointers.delete(event.pointerId); this.updateTouch();
+      };
+      button.addEventListener('pointerdown', e => {
+        e.preventDefault(); button.setPointerCapture(e.pointerId); this.controllerActive = false;
+        this.pointers.set(e.pointerId, action); this.updateTouch();
+        if (action === 'interact') this.touch.interact = true;
+        if (action === 'dodge') this.touch.dodge = true;
+        if (action === 'command') this.touch.command = true;
+        if (action === 'attack') this.touchAttackPressed = true;
+      }, { signal: this.abort.signal });
+      button.addEventListener('pointerup', release, { signal: this.abort.signal });
+      button.addEventListener('pointercancel', release, { signal: this.abort.signal });
+      button.addEventListener('lostpointercapture', release, { signal: this.abort.signal });
+    });
+  }
+
+  private updateTouch(): void {
+    const held = new Set(this.pointers.values());
+    this.touch.throttle = Number(held.has('forward')) - Number(held.has('reverse'));
+    this.touch.steer = Number(held.has('right')) - Number(held.has('left'));
+    this.touch.handbrake = held.has('brake');
+    this.touch.attack = held.has('attack');
+    this.touch.sneak = held.has('sneak');
+  }
+
+  sample(): GameInput {
+    const wasEnabled = this.enabled;
+    const k = (action: BindingAction) => this.keys.has(this.bindings[action]);
+    let throttle = Number(k('accelerate') || this.keys.has('ArrowUp')) - Number(k('reverse') || this.keys.has('ArrowDown'));
+    let steer = Number(k('right') || this.keys.has('ArrowRight')) - Number(k('left') || this.keys.has('ArrowLeft'));
+    let handbrake = k('handbrake');
+    let interact = this.pressed.has(this.bindings.interact) || this.touch.interact;
+    let sprint = k('sprint');
+    let attack = k('attack') || this.pressed.has(this.bindings.attack) || this.mouseAttack || this.mouseAttackPressed || this.touch.attack || this.touchAttackPressed;
+    let dodge = this.pressed.has(this.bindings.handbrake) || this.touch.dodge;
+    let sneak = k('sneak') || this.touch.sneak;
+    let command = this.pressed.has(this.bindings.command) || this.touch.command;
+    let aimX = 0, aimZ = 0;
+    let moveX = steer;
+    let moveZ = -throttle;
+    let brake = 0;
+    let pad: Gamepad | null | undefined;
+    // An embedding policy may deny the optional Gamepad API. Keep keyboard and
+    // touch play available instead of aborting the animation frame.
+    try { pad = navigator.getGamepads?.()?.find(p => p?.connected); } catch { pad = null; }
+    if (pad) {
+      if (this.padIndex !== pad.index) { this.padIndex = pad.index; this.lastButtons = []; this.menuDirection = null; }
+      const ax = deadzone(pad.axes[0] ?? 0);
+      const ay = deadzone(pad.axes[1] ?? 0);
+      const rx = deadzone(pad.axes[2] ?? 0), ry = deadzone(pad.axes[3] ?? 0);
+      const rt = pad.buttons[7]?.value ?? 0;
+      const lt = pad.buttons[6]?.value ?? 0;
+      const buttons = pad.buttons.map(b => b.pressed);
+      if (Math.abs(ax) + Math.abs(ay) + Math.abs(rx) + Math.abs(ry) + rt + lt > .05 || buttons.some(Boolean)) this.controllerActive = true;
+      if (this.controllerActive) {
+        steer = ax;
+        throttle = rt - lt;
+        moveX = ax;
+        moveZ = ay;
+        handbrake = !!buttons[0];
+        sprint = !!buttons[0] || !!buttons[10];
+        interact ||= !!buttons[3] && !this.lastButtons[3];
+        if (!this.inVehicle) {
+          attack = rt > .35;
+          dodge ||= !!buttons[1] && !this.lastButtons[1];
+          sneak = lt > .35;
+          command ||= !!buttons[2] && !this.lastButtons[2];
+          aimX = rx; aimZ = ry;
+        }
+      }
+      if (buttons[9] && !this.lastButtons[9]) this.onPause();
+      if (buttons[8] && !this.lastButtons[8]) this.onMap();
+      if (wasEnabled && this.enabled) {
+        if (this.inVehicle && buttons[2] && !this.lastButtons[2]) this.onRadio();
+        if (buttons[4] && !this.lastButtons[4]) this.onZoom(1);
+        if (buttons[5] && !this.lastButtons[5]) this.onZoom(-1);
+      }
+      if (!wasEnabled && !this.enabled) {
+        const direction: MenuDirection | null = buttons[12] ? 'up' : buttons[13] ? 'down' : buttons[14] ? 'left' : buttons[15] ? 'right' :
+          Math.abs(ay) > .55 ? ay < 0 ? 'up' : 'down' : Math.abs(ax) > .55 ? ax < 0 ? 'left' : 'right' : null;
+        const now = this.now();
+        if (direction && !this.onBinding && (direction !== this.menuDirection || now >= this.menuRepeatAt)) {
+          this.onNavigate(direction); this.menuRepeatAt = now + (direction !== this.menuDirection ? 360 : 140);
+        }
+        this.menuDirection = direction;
+        if (!this.onBinding && buttons[0] && !this.lastButtons[0]) this.onActivate();
+        if (buttons[1] && !this.lastButtons[1]) this.onBack();
+      } else this.menuDirection = null;
+      this.lastButtons = buttons;
+    } else { this.lastButtons = []; this.padIndex = null; this.menuDirection = null; this.controllerActive = false; }
+    if (this.touch.throttle) { throttle = this.touch.throttle; moveZ = -throttle; }
+    if (this.touch.steer) { steer = this.touch.steer; moveX = steer; }
+    handbrake ||= this.touch.handbrake;
+    sprint ||= this.touch.handbrake;
+    this.pressed.clear();
+    this.touch.interact = false; this.touch.dodge = false; this.touch.command = false; this.mouseAttackPressed = false; this.touchAttackPressed = false;
+    if (!wasEnabled || !this.enabled) return { throttle: 0, steer: 0, brake: 0, handbrake: false, moveX: 0, moveZ: 0, sprint: false, interact: false, attack: false, dodge: false, sneak: false, command: false, aimX: 0, aimZ: 0 };
+    return { throttle, steer: Math.max(-1, Math.min(1, steer * this.steeringSensitivity)), brake, handbrake, moveX, moveZ, sprint, interact, attack, dodge, sneak, command, aimX, aimZ };
+  }
+
+  clear(): void { this.keys.clear(); this.pressed.clear(); this.pointers.clear(); this.menuDirection = null; this.mouseAttack = false; this.mouseAttackPressed = false; this.touchAttackPressed = false; this.aimPointer = null; this.touch = { throttle: 0, steer: 0, handbrake: false, interact: false, attack: false, dodge: false, sneak: false, command: false }; }
+  dispose(): void { this.abort.abort(); this.clear(); }
+}

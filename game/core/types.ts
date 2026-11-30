@@ -1,0 +1,125 @@
+/** Renderer-independent contracts. Distances are metres; time is seconds. */
+export interface Vec2 { x: number; z: number }
+export interface ViewBounds { minX: number; maxX: number; minZ: number; maxZ: number }
+export interface Collider extends Vec2 { id: string; width: number; depth: number; height: number }
+export interface WorldDefinition {
+  bounds: { minX: number; maxX: number; minZ: number; maxZ: number };
+  roads: { vertical: number[]; horizontal: number[]; width: number };
+  obstacles: Collider[];
+  locations: { yard: Vec2; starter: Vec2; target: Vec2; repair: Vec2; sideJob: Vec2; sideDrop: Vec2 };
+}
+export type VehicleKind = 'compact' | 'sedan' | 'coupe' | 'van' | 'patrol';
+export type VehicleRole = 'parked' | 'traffic' | 'police' | 'mission';
+export interface VehicleSpec {
+  name: string; acceleration: number; topSpeed: number; reverseSpeed: number;
+  grip: number; turnRate: number; brakeForce: number; mass: number;
+  width: number; length: number; color: number;
+}
+export interface VehicleState extends Vec2 {
+  id: string; kind: VehicleKind; role: VehicleRole; name: string;
+  /** 0 faces north (-Z), positive angles turn clockwise. */
+  heading: number;
+  vx: number; vz: number; speed: number; health: number;
+  previous: { x: number; z: number; heading: number };
+  color: number; steering: number; wheelSpin: number;
+  brakeLight: boolean; siren: boolean; driver: 'player' | 'traffic' | 'police' | 'rival' | null;
+  route: Vec2[]; routeIndex: number; aiTimer: number; stuckTimer: number;
+  reverseTimer: number; damageCooldown: number; wreckTimer: number;
+}
+export interface PlayerState extends Vec2 {
+  heading: number; vehicleId: string | null; health: number; cash: number;
+  moving: boolean; sprinting: boolean; damageCooldown: number;
+}
+export type WantedPhase = 'clear' | 'alert' | 'pursuit' | 'search' | 'cooldown';
+export interface WantedState {
+  phase: WantedPhase; tier: number; timer: number;
+  elapsed: number; lostTimer: number; captureTimer: number; lastKnown: Vec2; spawned: boolean;
+}
+export type MissionStage = 'delivery' | 'collect' | 'escape' | 'return' | 'complete';
+export interface MissionState {
+  id: 'P00'; stage: MissionStage; completed: boolean; elapsed: number; stageTime: number;
+  deliveryRewarded: boolean; rewarded: boolean; evidence: boolean;
+  satchelRecovered: boolean; targetWrecked: boolean; failures: number;
+}
+export interface SideJobState { active: boolean; carId: string | null; completed: number; payout: number }
+export interface CityContractState {
+  contractId: string;
+  step: number;
+  elapsed: number;
+  vehicleId: string | null;
+  startHealth: number;
+  damageTaken: number;
+  lastHealth: number;
+}
+export interface CityState {
+  freeRoam: boolean;
+  active: CityContractState | null;
+  completed: Record<string, number>;
+  found: string[];
+  discovered: string[];
+  trackedContractId: string | null;
+  totalEarned: number;
+  lastResult: string | null;
+}
+export type CampaignStage = 'm01_offer' | 'm01_collect' | 'm01_return' | 'm02_offer' | 'm02_collect' | 'm02_drive' | 'm02_choice' | 'm02_assist' | 'm02_deliver' | 'm03_offer' | 'm03_reach_worker' | 'm03_escort' | 'm03_return' | 'complete';
+export interface CampaignState {
+  stage: CampaignStage; m01Complete: boolean; m02Complete: boolean;
+  carefulDelivery: boolean; m01StartHealth: number;
+  m02Choice: 'cargo' | 'partner' | null; partnerRescued: boolean; pressureTriggered: boolean;
+  distance: number; breakwaterTrust: number; workshopUnlocked: boolean; freightUnlocked: boolean; lastPayout: number;
+  m03Complete: boolean; workerRecruited: boolean; workerSafe: boolean; yardProtected: boolean;
+  m03Approach: 'quiet' | 'confront' | null;
+}
+export type NpcMode = 'patrol' | 'suspicious' | 'chase' | 'windup' | 'stunned' | 'retreat' | 'waiting' | 'following' | 'riding' | 'safe' | 'downed';
+export interface NpcSnapshot extends Vec2 {
+  id: string; role: 'guard' | 'worker'; heading: number; health: number; mode: NpcMode;
+  awareness: number; attackCooldown: number; actionTimer: number; stunTimer: number; searchTimer: number; damageCooldown: number;
+  patrolIndex: number; lastKnown: Vec2; vehicleId: string | null;
+}
+export interface NpcState extends NpcSnapshot {
+  previous: { x: number; z: number; heading: number }; moving: boolean;
+  path: Vec2[]; pathIndex: number; repathTimer: number;
+}
+export interface FootState {
+  aimX: number; aimZ: number; attackCooldown: number; attackTimer: number;
+  dodgeCooldown: number; dodgeTimer: number; dodgeX: number; dodgeZ: number;
+  attackHeld: boolean; commandHeld: boolean; sneaking: boolean;
+}
+export interface GameInput {
+  /** Forward/reverse in [-1, 1]. Negative throttle brakes before reversing. */
+  throttle: number; steer: number; brake: number; handbrake: boolean;
+  moveX: number; moveZ: number; sprint: boolean; interact: boolean;
+  attack?: boolean; dodge?: boolean; sneak?: boolean; command?: boolean; aimX?: number; aimZ?: number;
+}
+export type GameEventType = 'dialogue' | 'mission' | 'collision' | 'pursuit' | 'reward' | 'repair' | 'recovery' | 'vehicle' | 'combat' | 'companion';
+export interface GameEvent {
+  id: number; type: GameEventType; key: string;
+  text?: string; speaker?: string; value?: number; x?: number; z?: number;
+}
+export interface Objective { title: string; detail: string; target: Vec2 | null; label: string; progress: number }
+export interface VehicleSnapshot extends Vec2 { id: string; kind: VehicleKind; heading: number; health: number; color: number }
+export interface Checkpoint {
+  mission: MissionState; cash: number; health: number; vehicle: VehicleSnapshot;
+  /** Added to version 1 saves without breaking older checkpoints. Essential cargo stays where it was left. */
+  targetVehicle?: VehicleSnapshot;
+  /** Optional on legacy version 1 saves; the Act I continuation is additive. */
+  campaign?: CampaignState;
+  campaignVehicles?: VehicleSnapshot[];
+  playerPose?: Vec2 & { heading: number; vehicleId: string | null };
+  peds?: NpcSnapshot[];
+  companionVehicle?: VehicleSnapshot;
+  city?: CityState;
+  cityVehicle?: VehicleSnapshot;
+  rewardLedger: string[]; sideCompleted: number;
+}
+export interface GameStats { distance: number; collisions: number; topSpeed: number; pursuitsEscaped: number; completedJobs: number }
+export interface GameState {
+  time: number; tick: number; seed: number; rng: number;
+  vehicles: VehicleState[]; player: PlayerState; wanted: WantedState;
+  mission: MissionState; campaign: CampaignState; city: CityState; sideJob: SideJobState; events: GameEvent[]; eventSerial: number;
+  peds: NpcState[]; foot: FootState;
+  rewardLedger: string[]; checkpoint: Checkpoint; stats: GameStats;
+  interactHeld: boolean; recoveryTimer: number; recoveryReason: string | null;
+  /** Ephemeral witnessed driving incidents; rebuilt rather than persisted across checkpoints. */
+  disturbance: { incidents: number[]; lastIncidentAt: number };
+}

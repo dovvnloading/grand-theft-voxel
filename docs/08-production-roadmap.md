@@ -1,15 +1,35 @@
 # 08 — Production and vertical slice
-**LOW WATER | v0.1 | Proposed, subject to engineering validation**
+**LOW WATER | Production status updated November 30, 2026 | Full-game targets remain proposed**
 
 ## Reality of the project
 
-The repository began with a placeholder README and license. No engine, code, assets, staffing, funding, hardware target or release date are established. AAA ambition is a quality bar, not a claim about resources. The scope in this bible is a full-game target; do not start by producing six districts, forty sequences or a full cast. First prove the player fantasy at actual camera scale and frame rate.
+**v0.3.0 is an early campaign build:** P00 → M01 → M02 → M03 is playable in the browser. Everybody Eats adds an east quay worksite, directional guard perception, aimed melee/dodge/sneak, a physical worker escort, an accessible shelter and provisional yard protection. The preceding driving jobs, Harbor Rate decision, workshop and repeatable freight work remain. Active development is on `codex/low-water-first-playable` through draft [PR #2](https://github.com/dovvnloading/grand-theft-voxel/pull/2); the [owner-private game](https://low-water-vesper-bay.lagging.chatgpt.site) is the reviewable build.
+
+Read [the Act I campaign record](16-act-i-campaign.md) for current mission flow and consequences, [the architecture](14-engine-architecture.md) for runtime boundaries, and [the validation history](15-first-playable-validation.md) for observed checks. The larger proposal below describes the full-game destination. Staffing, funding, shipping hardware, final production-engine selection and a release date remain open.
+
+### Current baseline against production milestones
+
+| Phase | Evidence at v0.3.0 | Remaining work |
+| --- | --- | --- |
+| 0 — Pre-production | Original Vesper Bay bible, a runnable browser stack, architecture and asset-provenance records exist. | Confirm shipping scope, team/budget, reference hardware and the long-term production stack. |
+| 1 — Core prototype | Driving, aimed melee/dodge/sneak, five vehicle archetypes, traffic, guard perception, companion movement, pursuit and checkpoint recovery support actual jobs. | Continue vehicle-feel and device feedback as the playable campaign grows. |
+| 2 — Vertical slice | P00 has an end-to-end simulation input route, original voxel presentation and procedural audio. M01–M03 add contacts, choices, services and an authored physical extraction. | Improve scene presentation, pacing and encounter feel; the original cohort, duration and hardware targets below remain unvalidated. |
+| 3 — Production foundation, begun | Campaign state is separated from P00, content and contacts have their own data module, the job journal shows progression, and version 1 saves retain new missions without discarding old shifts. | Author M04’s circuit and emergency detour; expand content tools when repeated mission work establishes the requirements. |
+
+The game currently contains four authored story jobs across the original district and its east quay extension. Phase 4 below still means the much larger six-district P00–M18 target. The current build is not a release candidate, and no completed playtest cohort or certified frame-rate result is claimed.
+
+### Next development pass — M04: Siren Test
+
+M03 now provides the first physical guard/companion encounter and both approaches. The next authored job in the bible is Tess’s **Siren Test**: a tuned car on a closed industrial circuit, an emergency detour with Tess, and the flood-test siren beat while control stays with the player. Its persistent result should be handling options and circuit challenges.
+
+Build the actual circuit, timing/route feedback and emergency driving sequence before adding another settlement screen. Carry the existing saved choices, evidence and service state forward. Broader city, combat and mission systems should grow from concrete playable scenes.
 
 ## Technical decision gates
 
-Shortlist Godot, Unity, Unreal and a custom stack only if team experience justifies it. Evaluate against a real spike: orthographic voxel rendering, mesh/instance batching, streaming, vehicle feel, navigation/traffic, editable mission data, profiling, controller support, build/export, licensing and developer familiarity. Choose one after measuring; do not install every engine. License terms and platform requirements must be checked against current official sources when making the decision. No engine chosen in this proposal.
+TypeScript/Three.js is the implementation stack for the current browser spike, as recorded in [document 14](14-engine-architecture.md). This establishes a runnable reference, not a comparative engine benchmark or a final shipping-engine decision. Shortlist Godot, Unity, Unreal or a custom stack only if the intended platform and team experience justify further comparison. Evaluate orthographic voxel rendering, mesh/instance batching, streaming, vehicle feel, navigation/traffic, editable mission data, profiling, controller support, build/export, licensing and developer familiarity using measured evidence. Choose the production stack after measuring; do not install every engine. Check current official license terms and platform requirements when making that decision.
 
-Architecture hypotheses:
+The spike already separates fixed-step simulation from presentation, shares data-defined vehicle behavior, batches geometry, bounds actor/effect populations, and validates checkpoint serialization. The following remain full-production architecture targets; the city streaming, general mission authoring, faction and content-tool systems are not established by the current four-job implementation:
+
 - Single-player simulation separated from presentation; fixed physics step, render interpolation.
 - City chunk coordinates, road/lane graph, pedestrian nav, enterable floor metadata; chunk streaming and pooled entities.
 - Vehicle controller shared by player and simplified AI with data-defined archetypes.
@@ -18,29 +38,30 @@ Architecture hypotheses:
 - Content tools validate references/IDs, report invalid paths, preview scenes and replay mission flags.
 - Performance budgets measured with representative asset density; use LOD, mesh batching, occlusion, culling and capped effects. No voxel-per-entity architecture.
 
-Suggested repository after selection (not existing code):
-    
+Current implementation layout:
+
     game/
-    data/
-      missions/
-      factions/
-      vehicles/
-      dialogue/
-      districts/
-    assets/
-      art/
-      audio/
-    tools/
+      core/
+      render/
+      content.ts
+      campaign-content.ts
+      navigation.ts
+      world.ts
+    public/
+    scripts/
     tests/
     docs/
+    package.json
     README.md
     LICENSE
 
-Do not introduce binary assets into Git indiscriminately; establish storage/LFS policy after engine and asset format choice. CI builds/lints/tests when toolchain exists; smoke tests per merge; deterministic test seed for systemic bugs.
+Authored content and original asset generation currently live in TypeScript. Separate `data/`, binary `assets/` and authoring-tool pipelines remain future choices as content needs grow. Do not introduce binary assets into Git indiscriminately; establish storage/LFS policy after asset format choice. The existing CI runs the Node tests, TypeScript/Vite build, corresponding-source packaging and artifact upload. Continue browser smoke checks for changes and deterministic input tests for systemic regressions.
 
 ## Vertical slice — The Wrong Car
 
-Build one connected Breakwater/Blackglass border block cluster, about 0.15–0.25 square km graybox. 3–5 intersections, tow yard, diner exterior, one garage interior, waterfront alternate route, 5 vehicles, 8–12 civilian archetype variations, 2 pursuit units, one radio station. A 12–15 minute playable P00 and optional five-minute repossession loop. The full cast can be represented by temp lines, one finished Mara silhouette and one Denny performance beat.
+The original slice target is one connected Breakwater/Blackglass border block cluster, about 0.15–0.25 square km graybox: 3–5 intersections, tow yard, diner exterior, one garage interior, waterfront alternate route, 5 vehicles, 8–12 civilian archetype variations, 2 pursuit units and one radio station. It proposes a 12–15 minute playable P00 and optional five-minute repossession loop. The full cast can be represented by temp lines, one finished Mara silhouette and one Denny performance beat.
+
+The implemented district is approximately 0.103 square km on its meter-like scale, has no enterable garage interior, and compresses P00. Its scope and recorded checks are in [documents 14](14-engine-architecture.md) and [15](15-first-playable-validation.md). These differences require acceptance or revision of the target, not an assumption that the exit criteria have passed.
 
 Sequence:
 1. Player receives ordinary repo job, drives, parks, uses garage.
@@ -86,7 +107,9 @@ No calendar promises before team/velocity validation. Estimate each work package
 
 If cuts required: compress optional side arcs → reduce vehicle variants/interiors/radio quantity → reduce districts by merging adjacent geographic identities while preserving story locations → combine missions carefully. Protect the betrayal, dispatch reveal, confession, three endings and driving first. Any count/scope change requires updating README and bible together.
 
-## Initial implementation backlog
+## Full-game implementation backlog
+
+These IDs retain the original full-game acceptance scope. Related implementations now support P00 through M03, while broader authoring and production requirements remain. The current M04 plan above determines the next content pass; this table does not reset development to the original engineering backlog. Use the baseline table and [validation history](15-first-playable-validation.md) to distinguish implemented behavior from full-production acceptance.
 
 | ID | Priority | Task / acceptance |
 | --- | --- | --- |
@@ -133,6 +156,8 @@ If cuts required: compress optional side arcs → reduce vehicle variants/interi
 
 ## Approval and open decisions
 
-Owner review: title LOW WATER; protagonist Mara; fictional 1998 port; conspiracy story; adult tone; PC-first proposal; single-player; budget/content scale; engine; team; target hardware; voice acting/localization; license/asset policy. These choices are proposed by the design, not final commitments. No implementation or tests are claimed in this document.
+The playable spike uses LOW WATER, Mara and the fictional 1998 Vesper Bay setting. Owner review still governs the shipping identity/title, adult tone, PC-first proposal, single-player scope, budget/content scale, final production engine, team, target hardware, voice acting/localization and license/asset policy. The implemented slice and checks summarized above do not settle those full-production decisions.
 
-**Next actionable step:** choose engine after ENG-01 spike, then build P00 driving prototype—not the whole city. Record decisions in a short architecture decision record and keep this bible updated as measurements replace estimates.
+**Current campaign milestone:** M01’s recovery/condition reward and Bell Auto service, followed by M02’s freight run, partner-or-cargo choice, trust outcome and persistent progression, are implemented. The older routing and optional capture tools remain supporting systems.
+
+**Next actionable step:** build **M04 — Siren Test** as the next connected mission, with Tess’s closed circuit, emergency detour and usable handling options. Keep the campaign record and progression interfaces current as each mission becomes playable. Full-game staffing, engine/platform and release decisions remain separate production decisions.

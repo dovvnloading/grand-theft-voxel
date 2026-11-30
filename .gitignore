@@ -1,0 +1,10 @@
+node_modules/
+dist/
+.sites-runtime/
+.sites-preview/
+*.log
+.DS_Store
+artifacts/
+coverage/
+.env
+.env.*
