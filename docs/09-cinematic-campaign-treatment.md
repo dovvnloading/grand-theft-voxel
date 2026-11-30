@@ -64,7 +64,7 @@ MARA: I used to be twenty-two.
 When the deal collapses, the camera stays overhead and the player must escape an authored pursuit. No real police tactics; the dramatic purpose is the sudden change from conversation to movement. On a clear road, Marr's voice disappears from dispatch and ordinary traffic audio returns. He has power over the city, not the game camera.
 
 ### M06 — A Bad Investment
-At the diner a cook folds an untouched apron. The courier is dead. Mara can protect Mercer's contact or take a better-paying job. Neither is presented as a halo or devil icon. Show the actual trade: money now versus a person who may not be there later.
+At the diner a cook folds an untouched apron. Vince Rallo, the courier Mara met briefly in M02, is dead after a confrontation with Crown guards. This is the cost of the labor feud, not a second Lark mystery. Mara can protect Mercer's contact or take a better-paying job. Neither is presented as a halo or devil icon. Show the actual trade: money now versus a person who may not be there later.
 
 At the act close Inez pays for dinner. She leaves the tip in Mara's palm instead of on the table. Mara has become the middleman. This is the first small transfer of power.
 
@@ -81,7 +81,7 @@ SEL: Ignore her. She thinks dignity is a business expense.
 
 The player works both the Saints and Switchyard. Near the end of M07, venue staff recognize Lark's name from the satchel and mention his missed motel meeting. Sel offers cash, a clean car, and access to a city Mara has never been allowed inside. Reva offers a badly repaired car and a worker who needs a ride home. Neither is written as the obvious right answer. Prioritizing a passenger changes the next greeting and bonus; the two required introductions still occur.
 
-M08 removes Lark, the apparently convenient exposition character, before Mara can ask a question. Ada confirms Lark was killed before P00; Mara recognizes the cassette voice as Ada's. Ada had a tip but not the book, which makes Mara her necessary source. The room contains a cup nobody will drink from. Lark's absence should haunt the rest of the investigation rather than be replaced by an endlessly available informant.
+M08 removes Lark, the apparently convenient exposition character, before Mara can ask a question. Ada confirms Lark died before P00 (the killer is not established to Mara); Mara recognizes the cassette voice as Ada's. Ada had a tip but not the book, which makes Mara her necessary source. The room contains a cup nobody will drink from. Lark's absence should haunt the rest of the investigation rather than be replaced by an endlessly available informant.
 
 ### M10 — Double Entry
 Ada explains the first correspondence between payments and properties with a tactile, accessible symbol-matching game interaction. The first connection points at the site of Mara's old block, but not yet to her signature. Denny has been looking at rental units for a new garage. A private phone call interrupts the conversation; he says it was a supplier. This plants Marr's private pressure after M05 without spoiling the confession.
@@ -145,7 +145,7 @@ INEZ: You think the men upstairs were going to feed us?
 
 MARA: No. I think you got upstairs.
 
-In M17 Denny is absent. His garage sign sketch is left on the workbench. Ada receives working copies of E1/E2; Mara retains the primary physical set because it is leverage. Denny privately confirms the planned evidence meeting at the yard to Marr. The story has established evidence redundancy; no subsequent fire can conveniently erase the plot.
+In M17 Denny is absent. His garage sign sketch is left on the workbench. Ada receives working copies of E1/E2; Mara retains the primary physical set because it is leverage. Denny privately confirms the planned evidence meeting at the yard to Marr, who has been threatening to call in Denny's hidden payroll advance since M05. The story has established evidence redundancy; no subsequent fire can conveniently erase the plot.
 
 M18, EVERYTHING BURNS. A late-night arrival at the yard the player has visited dozens of times. What was a comfort space is now an encounter space. The objectives are physical and immediate: keep the satchel with the primary set (recoverable if its vehicle wrecks), rescue a pinned worker, find a usable exit, get away. The player cannot save the building and is not asked to fail an impossible salvage timer. Preserve owned vehicles and critical items in temporary storage; the emotional loss is home, not hours of purchased progress.
 
@@ -156,7 +156,7 @@ The title of the next chapter appears over a rain-black road with no garage wayp
 **Want:** find who gave Marr the yard. **Need:** decide whether trust can exist without ownership. **Visual rhythm:** shuttered shops, rail yards, cold mornings, empty parking spaces.
 
 ### M19–M20 — A loaner
-Tess hands Mara the keys to an ugly loaner with a cracked dash. She doesn't ask what Mara did. She asks whether Mara can drive. Reva gives refuge after hearing the truth. Not because Mara is innocent; because a witness is useful and a neighborhood needs protection.
+Tess hands Mara the keys to an ugly loaner with a cracked dash. She doesn't ask what Mara did. She asks whether Mara can drive. Mara tells Reva directly about her signature; Reva gives refuge after hearing the truth. Not because Mara is innocent; because a witness is useful and a neighborhood needs protection.
 
 REVA: I don't need you to be a decent person. I need you to show up.
 
@@ -234,7 +234,7 @@ At the ferry terminal, the city goes quiet. No active heat. No last-second surpr
 ### A — OPEN THE BOOKS: "Leave it in."
 The last mission makes the player responsible for getting the story and its people out, not accumulating kills. Mara delivers the primary set and explicitly authorizes E5. Ada's station broadcasts corroborated parts of the record and Mara's admission before ratification can resume; the primary set and authenticated copies reach independent counsel. The radio carries the words over playable movement. Earlier allies appear only when their conditions are met; baseline help always exists.
 
-Just before E01, off air:
+At the studio, before Mara's E5 admission airs, off air:
 
 ADA: You still want me to cut your part?
 
