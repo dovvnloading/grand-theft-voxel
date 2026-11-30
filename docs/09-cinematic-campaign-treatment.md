@@ -95,7 +95,7 @@ DENNY: We can afford the V this time.
 The dream matters. It must feel feasible enough for the player to want it.
 
 ### M11–M12 — The cost of a victory
-M11 is a satisfying crew job: choosing routes, driving a heavier car, using backup if earned, managing a brief action encounter. The next required drive passes shops closed because of the wider retaliation. Do not invent a particular civilian death based on the player's driving. The consequences arise from the authored conflict; optional collateral changes local damage and commentary.
+M11 is a satisfying crew job: Mara knowingly takes a disputed Crown freight vehicle without authorization on Inez's orders, with lower-conflict or combat routes, a heavier car and optional backup. The act of taking it is mandatory; collateral and violence are not. The next required drive passes shops closed because of the wider retaliation. Do not invent a particular civilian death based on the player's driving. The consequences arise from the authored conflict and Mara's participation; optional collateral changes local damage and commentary. This also establishes campaign-era culpability even for a nonviolent player.
 
 At the exhibition in M12, a clean miniature version of Low Ward sits under glass. A recording says, "A city worth saving." The player's actual overhead perspective matches the architecture model. The designer has removed every familiar cheap storefront. Mara points to where she used to live.
 
