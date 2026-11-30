@@ -216,6 +216,8 @@ export function createVehicleMesh(kind: VehicleMeshKind, color?: number, modelId
   const wheelPivots: THREE.Group[] = [];
   const wheelRadii: number[] = [];
   let riderPivot: THREE.Group | undefined;
+  let bikeHeadlightMount: THREE.Mesh | undefined;
+  let bikeBrakeMount: THREE.Mesh | undefined;
   const twoWheels = style === 'motorcycle' || style === 'scooter';
   const tracked = style === 'tank';
   const industrial = ['tank', 'tractor', 'forklift', 'loader'].includes(style);
@@ -237,14 +239,15 @@ export function createVehicleMesh(kind: VehicleMeshKind, color?: number, modelId
         for (let pillar = 1; pillar < windows; pillar++) part(paint, side * (width / 2 + .036), center + .035,
           z - length / 2 + length * pillar / windows, .045, height * .84, .085);
       }
+      roofY = top + .07; roofZ = z;
     } else {
-      part(paint, 0, top, z - length / 2, width, .075, .085);
+      const crossbar = part(paint, 0, top, z - length / 2, width, .075, .085);
       for (const side of [-1, 1]) {
         part(paint, side * width / 2, center, z - length / 2, .08, height, .08);
         part(accent, side * width * .25, deck + .18, z + length * .2, width * .35, .34, length * .3);
       }
+      roofY = top + crossbar.scale.y / 2; roofZ = crossbar.position.z;
     }
-    roofY = top + .07; roofZ = z;
   };
   const cargoBox = (z: number, length: number, top = h, material: THREE.Material = paint) => {
     const height = Math.max(.5, top - deck);
@@ -292,20 +295,20 @@ export function createVehicleMesh(kind: VehicleMeshKind, color?: number, modelId
     // Exposed engine, saddle, fork and handlebars give bikes a narrow silhouette.
     part(trim, 0, .57, 0, w * .22, .18, l * .57);
     part(paint, 0, .84, -l * .08, w * .55, .35, l * .31);
-    part(cabin, 0, .95, l * .17, w * .58, .15, l * .29);
+    bikeBrakeMount = part(cabin, 0, .95, l * .17, w * .58, .15, l * .29);
     part(darker, 0, .48, l * .06, w * .48, .35, l * .25);
     for (const side of [-1, 1]) {
       part(trim, side * .12, .68, -l * .32, .065, .72, .08);
       part(trim, side * w * .36, .39, l * .18, .09, .1, l * .4);
     }
     part(trim, 0, 1.15, -l * .27, w * .93, .07, .08);
-    part(accent, 0, 1.03, -l * .3, w * .45, .27, .16);
+    bikeHeadlightMount = part(accent, 0, 1.03, -l * .3, w * .45, .27, .16);
     if (style === 'scooter') {
       part(paint, 0, .74, -l * .24, w * .68, .62, l * .16);
       part(paint, 0, .48, l * .03, w * .7, .13, l * .58);
-      part(paint, 0, .73, l * .27, w * .76, .45, l * .29);
+      bikeBrakeMount = part(paint, 0, .73, l * .27, w * .76, .45, l * .29);
     } else if (variant % 3 === 0) {
-      part(paint, 0, .93, -l * .26, w * .73, .55, l * .29);
+      bikeHeadlightMount = part(paint, 0, .93, -l * .26, w * .73, .55, l * .29);
       part(glass, 0, h, -l * .22, w * .51, .28, .055);
     } else if (variant % 3 === 1) {
       for (const side of [-1, 1]) part(accent, side * w * .35, .83, l * .28, w * .25, .36, l * .26);
@@ -508,17 +511,20 @@ export function createVehicleMesh(kind: VehicleMeshKind, color?: number, modelId
         for (const side of [-1, 1]) part(paint, side * w * .4, 1.4, l * .28, w * .26, .12, l * .39);
         part(darker, -w * .2, h * .76, -l * .22, .08, h * .65, .08);
         break;
-      case 'forklift':
+      case 'forklift': {
         part(darker, 0, .41, -l * .245, w * .7, .21, l * .15);
         cab(l * .12, l * .32, h * .86, w * .67, true);
+        const mastX = w * .29, mastZ = -l * .28;
         for (const side of [-1, 1]) {
-          part(darker, side * w * .29, h * .52, -l * .28, .12, h, .13);
+          part(darker, side * mastX, h * .52, mastZ, .12, h, .13);
+          part(amber, side * (mastX + .08), deck - .13, mastZ, .06, .1, .13, 'side-marker');
           part(trim, side * w * .24, .2, -l * .38, .16, .13, l * .23);
         }
         part(accent, 0, h * .84, -l * .28, w * .68, .13, .15);
         part(accent, 0, .47, -l * .28, w * .66, .16, .16);
         part(paint, 0, .83, l * .35, w * .89, .57, l * .22);
         break;
+      }
       case 'loader':
         part(darker, 0, .47, -l * .24, w * .76, .26, l * .19);
         cab(l * .14, l * .31, h, w * .68);
@@ -599,15 +605,22 @@ export function createVehicleMesh(kind: VehicleMeshKind, color?: number, modelId
   // Lamps keep a fixed material budget, independent of fleet size or voxel count.
   const lampY = twoWheels ? 1.06 : style === 'tank' ? h * .58 : style === 'tractor' ? 1.3
     : style === 'forklift' ? h * .7 : style === 'loader' ? h * .65 : deck - .06;
-  const lampFront = l * (style === 'tank' ? .435 : style === 'tractor' ? .455 : style === 'forklift' ? .055 : style === 'loader' ? .035 : .5) - (industrial ? 0 : .025);
+  // Fit the bike lenses to their housing faces, with a small overlap at the mount.
+  const lampFront = bikeHeadlightMount
+    ? -bikeHeadlightMount.position.z + bikeHeadlightMount.scale.z / 2 + .02
+    : l * (style === 'tank' ? .435 : style === 'tractor' ? .455 : style === 'forklift' ? .055 : style === 'loader' ? .035 : .5) - (industrial ? 0 : .025);
+  const brakeY = bikeBrakeMount?.position.y ?? deck - .07;
+  const brakeZ = bikeBrakeMount
+    ? bikeBrakeMount.position.z + bikeBrakeMount.scale.z / 2 + .02
+    : l * (industrial ? .44 : .5) - .025;
   const lampWidth = industrial ? .16 : twoWheels ? w * .36 : w * .21;
   const lampSide = industrial ? w * .25 : w * .33;
   for (const side of (twoWheels ? [0] : [-1, 1])) {
     if (industrial) part(rubber, side * lampSide, lampY, -lampFront + .03, .25, .26, .13);
     part(headlight, side * lampSide, lampY, -lampFront - (industrial ? .045 : 0), lampWidth, industrial ? .14 : .19, .06, 'headlight');
-    part(brakeLamp, side * w * (industrial ? .27 : .34), twoWheels ? .83 : deck - .07,
-      l * (industrial ? .44 : .5) - .025, industrial ? .15 : lampWidth, .17, .055, 'brake-light');
-    part(amber, side * w * .45, twoWheels ? .95 : deck - .13, -l * (industrial ? .22 : .38), .06, .1, .13);
+    part(brakeLamp, side * w * (industrial ? .27 : .34), brakeY, brakeZ,
+      industrial ? .15 : lampWidth, .17, .055, 'brake-light');
+    if (style !== 'forklift') part(amber, side * w * .45, twoWheels ? .95 : deck - .13, -l * (industrial ? .22 : .38), .06, .1, .13);
   }
   if (!twoWheels && !industrial) part(white, 0, radius * 1.23, l / 2 + .025, Math.min(.5, w * .3), .15, .025);
   if (visual.lightbar !== 'none') {
@@ -616,9 +629,10 @@ export function createVehicleMesh(kind: VehicleMeshKind, color?: number, modelId
     const red = new THREE.MeshStandardMaterial({ color: redColor, emissive: redColor, emissiveIntensity: .5 });
     const blue = new THREE.MeshStandardMaterial({ color: blueColor, emissive: blueColor, emissiveIntensity: .5 });
     const barWidth = w * (twoWheels ? .7 : .63);
-    part(rubber, 0, roofY + .1, roofZ, barWidth, .1, .27);
-    const left = part(red, -barWidth * .32, roofY + .24, roofZ, barWidth * .34, .18, .25, 'siren-red');
-    const right = part(blue, barWidth * .32, roofY + .24, roofZ, barWidth * .34, .18, .25, 'siren-blue');
+    const barBaseY = roofY + (style === 'forklift' ? .045 : .1);
+    part(rubber, 0, barBaseY, roofZ, barWidth, .1, .27);
+    const left = part(red, -barWidth * .32, barBaseY + .14, roofZ, barWidth * .34, .18, .25, 'siren-red');
+    const right = part(blue, barWidth * .32, barBaseY + .14, roofZ, barWidth * .34, .18, .25, 'siren-blue');
     g.userData.sirenRed = left; g.userData.sirenBlue = right;
   }
   const beamGeometry = new THREE.BufferGeometry(), front = -lampFront - .06;

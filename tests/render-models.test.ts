@@ -41,6 +41,60 @@ function posedVertex(mesh: THREE.SkinnedMesh, index: number): THREE.Vector3 {
   return mesh.applyBoneTransform(index, new THREE.Vector3().fromBufferAttribute(mesh.geometry.attributes.position, index));
 }
 
+function fixedVehicleBoxes(mesh: THREE.Mesh): THREE.Box3[] {
+  const { position, skinIndex } = mesh.geometry.attributes;
+  const boxes: THREE.Box3[] = [];
+  const vertex = new THREE.Vector3();
+  // The merged body buffer keeps each box's six four-vertex faces together.
+  const verticesPerBox = 24;
+  for (let start = 0; start < position.count; start += verticesPerBox) {
+    if (skinIndex && skinIndex.getX(start) !== 0) continue;
+    const bounds = new THREE.Box3();
+    for (let index = start; index < start + verticesPerBox; index++) {
+      bounds.expandByPoint(vertex.fromBufferAttribute(position, index));
+    }
+    boxes.push(bounds);
+  }
+  return boxes;
+}
+
+function lampBounds(model: THREE.Group, name: string): THREE.Box3 {
+  const lamp = model.getObjectByName(name);
+  assert.ok(lamp instanceof THREE.Mesh, `missing ${name}`);
+  return new THREE.Box3().setFromObject(lamp).expandByScalar(1e-6);
+}
+
+test('motorcycle and scooter lights touch the fixed body', () => {
+  for (const definition of VEHICLE_CATALOG.filter(item => ['motorcycle', 'scooter'].includes(item.visual.body))) {
+    const model = createVehicleMesh(definition.kind, undefined, definition.id);
+    const boxes = fixedVehicleBoxes(body(model));
+    for (const name of ['headlight', 'brake-light']) {
+      const bounds = lampBounds(model, name);
+      assert.ok(boxes.some(box => box.intersectsBox(bounds)), `${definition.id}: floating ${name}`);
+    }
+    disposeModel(model);
+  }
+});
+
+test('the Quay Forklift beacon base and side markers touch their mounts', () => {
+  const model = createVehicleMesh('compact', undefined, 'quay-forklift');
+  const boxes = fixedVehicleBoxes(body(model));
+  for (const name of ['siren-red', 'siren-blue']) {
+    const bounds = lampBounds(model, name);
+    const base = boxes.find(box => box.intersectsBox(bounds));
+    assert.ok(base, `${name}: missing beacon base`);
+    assert.ok(boxes.some(box => box !== base && box.intersectsBox(base)), `${name}: floating beacon base`);
+  }
+  const markerMesh = model.getObjectByName('side-marker');
+  assert.ok(markerMesh instanceof THREE.Mesh);
+  const markers = fixedVehicleBoxes(markerMesh);
+  assert.equal(markers.length, 2);
+  for (const marker of markers) {
+    assert.ok(boxes.some(box => box.intersectsBox(marker)), 'floating side marker');
+  }
+  disposeModel(model);
+});
+
 test('the walking rig preserves the bind silhouette, moves real limbs, and remains one mesh', () => {
   const model = createCharacterMesh(); const mesh = body(model);
   let meshCount = 0; model.traverse(object => { if (object instanceof THREE.Mesh) meshCount++; });
