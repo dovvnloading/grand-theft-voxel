@@ -1,6 +1,7 @@
 import { CITY_CONTRACTS, CITY_FINDS, CITY_JOB_LIMIT, CITY_SERVICES, cityContract, type CityContract, type CityFind, type CityService } from '../city-activities';
 import { districtAt } from '../city-content';
 import { clearFootSegment } from './foot-navigation';
+import { resolveVehicleModel } from '../vehicle-catalog';
 import type { CityState, GameEvent, GameState, Objective, Vec2, VehicleState, WorldDefinition } from './types';
 
 export interface CityHooks {
@@ -78,6 +79,7 @@ function cityAction(s: GameState, w: WorldDefinition): CityAction | null {
   if (jobCount(s) >= CITY_JOB_LIMIT) return { kind: 'blocked', prompt: 'City contract record complete' };
   if (contract.kind === 'salvage' && car) return null;
   if (contract.kind !== 'salvage' && !car) return null;
+  if (contract.kind === 'taxi' && car && resolveVehicleModel(car).seats < 2) return { kind: 'blocked', prompt: 'Bring a vehicle with a passenger seat for this fare' };
   if (car && car.health < 25) return { kind: 'blocked', prompt: 'Repair this vehicle before accepting a contract' };
   return { kind: 'start', contract, prompt: `Accept ${contract.title} · $${contract.payout}` };
 }

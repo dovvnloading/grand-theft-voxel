@@ -4,6 +4,7 @@ import { M03_ENCOUNTER } from '../m03-content';
 import { CITY_CONTRACTS, CITY_FINDS, CITY_JOB_LIMIT, cityContract } from '../city-activities';
 import { CITY_DISTRICTS } from '../city-content';
 import { createCityState } from './city-life';
+import { defaultVehicleModel, vehicleDefinition } from '../vehicle-catalog';
 import type { CampaignState, Checkpoint, CityState, GameState, MissionState, NpcSnapshot, VehicleKind, VehicleSnapshot, WorldDefinition } from './types';
 
 export const SAVE_VERSION = 1;
@@ -15,11 +16,26 @@ const fail = (message: string): never => { throw new SaveValidationError(message
 const object = (v: unknown, label: string): Record<string, unknown> => v !== null && typeof v === 'object' && !Array.isArray(v) ? v as Record<string, unknown> : fail(`${label} is missing or invalid.`);
 const number = (v: unknown, label: string, lo = 0, hi = 1e9, integer = false): number => typeof v === 'number' && Number.isFinite(v) && v >= lo && v <= hi && (!integer || Number.isInteger(v)) ? v : fail(`${label} is out of range.`);
 const boolean = (v: unknown, label: string): boolean => typeof v === 'boolean' ? v : fail(`${label} is invalid.`);
+const authoredModels = new Map<string, readonly string[]>([
+  ['crown', ['crown-regent', 'crown-fleet']],
+  ['m01-recovery', ['aster-hatch', 'tess-hatch']],
+  ['m02-freight', ['union-panel', 'breakwater-freight']],
+  ['m02-rival', ['vandal-gt', 'rival-courier']],
+  ['m02-partner', ['union-panel', 'lou-panel']],
+]);
 function readVehicle(value: unknown, world: WorldDefinition, label: string, minimumHealth: number): VehicleSnapshot {
   const car = object(value, label), kinds: VehicleKind[] = ['compact', 'sedan', 'coupe', 'van', 'patrol'];
   if (!kinds.includes(car.kind as VehicleKind)) fail(`${label} type is unknown.`);
   if (typeof car.id !== 'string' || !/^[a-z0-9-]{1,40}$/.test(car.id)) fail(`${label} identity is invalid.`);
-  return { id: car.id as string, kind: car.kind as VehicleKind,
+  // Version 1 checkpoints predate model IDs. Normalize them before comparing
+  // shared snapshots so legacy omission cannot hide conflicting vehicle models.
+  const model = (car.modelId === undefined ? defaultVehicleModel(car.kind as VehicleKind)
+    : typeof car.modelId === 'string' ? vehicleDefinition(car.modelId) : undefined)
+    ?? fail(`${label} model is unknown.`);
+  if (model.kind !== car.kind) fail(`${label} model does not match its type.`);
+  const authored = authoredModels.get(car.id as string);
+  if (authored && !authored.includes(model.id)) fail(`${label} model does not match the authored vehicle.`);
+  return { id: car.id as string, kind: car.kind as VehicleKind, modelId: model.id,
     x: number(car.x, `${label} X`, world.bounds.minX, world.bounds.maxX), z: number(car.z, `${label} Z`, world.bounds.minZ, world.bounds.maxZ),
     heading: number(car.heading, `${label} heading`, -Math.PI * 2, Math.PI * 2), health: number(car.health, `${label} condition`, minimumHealth, 100), color: number(car.color, `${label} paint`, 0, 0xffffff, true) };
 }
@@ -147,7 +163,8 @@ function readActors(value: unknown, world: WorldDefinition, campaign: CampaignSt
   if (campaign.workerSafe && worker && Math.hypot(worker.x - M03_ENCOUNTER.delivery.x, worker.z - M03_ENCOUNTER.delivery.z) >= 14) fail('The safe worker has not reached Mercer.');
   return result;
 }
-const sameVehicle = (a: VehicleSnapshot, b: VehicleSnapshot) => Object.keys(a).every(key => a[key as keyof VehicleSnapshot] === b[key as keyof VehicleSnapshot]);
+const vehicleFields = ['id', 'kind', 'modelId', 'x', 'z', 'heading', 'health', 'color'] as const;
+const sameVehicle = (a: VehicleSnapshot, b: VehicleSnapshot) => vehicleFields.every(key => a[key] === b[key]);
 
 function readCity(value: unknown, paid: Set<string>): CityState {
   if (value === undefined) {
@@ -269,9 +286,17 @@ export function restoreSave(raw: string, world: WorldDefinition): GameState {
   const playerVehicle = readVehicle(cp.vehicle, world, 'Vehicle', 1);
   if (playerVehicle.id === 'm01-recovery' || playerVehicle.id === 'm02-freight') {
     const essential = campaignVehicles.find(car => car.id === playerVehicle.id);
-    if (!essential || Object.keys(essential).some(key => essential[key as keyof VehicleSnapshot] !== playerVehicle[key as keyof VehicleSnapshot])) fail('The active campaign vehicle snapshots disagree.');
+    if (!essential || !sameVehicle(essential, playerVehicle)) fail('The active campaign vehicle snapshots disagree.');
   }
   const playerPose = readPlayerPose(cp.playerPose, world);
+  // Legacy P00 saved an occupied Crown at its 35% recovery floor but retained
+  // the lower live condition separately. Restore already applied the occupied
+  // value last; normalize only that exact case before comparing duplicates.
+  if (!playerPose && targetVehicle?.id === playerVehicle.id && playerVehicle.id === 'crown'
+    && playerVehicle.health === 35 && targetVehicle.health > 0 && targetVehicle.health < 35
+    && vehicleFields.filter(key => key !== 'health').every(key => targetVehicle[key] === playerVehicle[key])) {
+    targetVehicle.health = playerVehicle.health;
+  }
   const peds = readActors(cp.peds, world, campaign);
   const companionVehicle = cp.companionVehicle === undefined ? undefined : readVehicle(cp.companionVehicle, world, 'Companion vehicle', 1);
   if (peds.length && !playerPose) fail('The extraction player position is missing.');
@@ -284,6 +309,7 @@ export function restoreSave(raw: string, world: WorldDefinition): GameState {
     if (!companionVehicle || worker.vehicleId !== companionVehicle.id
       || Math.hypot(worker.x - companionVehicle.x, worker.z - companionVehicle.z) > 1) fail('The worker transport is missing or inconsistent.');
     const transport = companionVehicle!;
+    if (vehicleDefinition(transport.modelId!)!.seats < 2) fail('The companion transport has no passenger seat.');
     if (transport.id === playerVehicle.id && !sameVehicle(transport, playerVehicle)) fail('The shared transport snapshots disagree.');
     const essential = campaignVehicles.find(car => car.id === transport.id);
     if (essential && !sameVehicle(transport, essential)) fail('The companion campaign vehicle snapshots disagree.');
@@ -292,6 +318,7 @@ export function restoreSave(raw: string, world: WorldDefinition): GameState {
   const cityVehicle = cp.cityVehicle === undefined ? undefined : readVehicle(cp.cityVehicle, world, 'City contract vehicle', 1);
   if (city.active?.vehicleId) {
     if (!cityVehicle || cityVehicle.id !== city.active.vehicleId || cityVehicle.health !== city.active.lastHealth) fail('The active city contract vehicle is missing or inconsistent.');
+    if (cityContract(city.active.contractId)?.kind === 'taxi' && vehicleDefinition(cityVehicle!.modelId!)!.seats < 2) fail('The taxi transport has no passenger seat.');
     if (cityVehicle!.id === playerVehicle.id && !sameVehicle(cityVehicle!, playerVehicle)) fail('The active city transport snapshots disagree.');
     if (companionVehicle?.id === cityVehicle!.id && !sameVehicle(companionVehicle, cityVehicle!)) fail('The companion city transport snapshots disagree.');
     const essential = campaignVehicles.find(car => car.id === cityVehicle!.id);
@@ -299,6 +326,15 @@ export function restoreSave(raw: string, world: WorldDefinition): GameState {
   } else if (cityVehicle) fail('A city vehicle was saved without an active driving contract.');
   if (city.active && !city.freeRoam && (!missionState.completed || !['m01_offer', 'm02_offer', 'm03_offer', 'complete'].includes(campaign.stage))) fail('The city contract overlaps an active story encounter.');
   if ((city.freeRoam || city.active || city.trackedContractId || city.found.length || Object.keys(city.completed).length) && !playerPose) fail('The city checkpoint player position is missing.');
+  // Any saved role can refer to the same physical vehicle, including the Crown
+  // used as a city/companion transport. Check the entire set symmetrically.
+  const identities = new Map<string, VehicleSnapshot>();
+  for (const car of [playerVehicle, targetVehicle, ...campaignVehicles, companionVehicle, cityVehicle]) {
+    if (!car) continue;
+    const existing = identities.get(car.id);
+    if (existing && !sameVehicle(existing, car)) fail('The shared vehicle snapshots disagree.');
+    identities.set(car.id, car);
+  }
   const checkpoint: Checkpoint = {
     mission: missionState, cash: number(cp.cash, 'Cash', 0, 10_000_000, true), health: number(cp.health, 'Health', 0, 100),
     vehicle: playerVehicle, targetVehicle,

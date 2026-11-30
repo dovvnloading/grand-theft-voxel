@@ -6,15 +6,18 @@ import { actorSnapshots, companionExitVehicle, createFootState, restoreActors, s
 import { interactMission03, mission03Interaction, updateMission03, type Mission03Hooks } from './mission03';
 import { clearFootSegment } from './foot-navigation';
 import { createCityState, snapshotCity, cityInteractionPrompt, interactCity, stepCity, cityObjective, recordCityVehicleDamage, type CityHooks } from './city-life';
+import { districtAt } from '../city-content';
+import { canSpawnVehicle, defaultVehicleModel, resolveVehicleModel, selectVehicleModel, vehicleDefinition, vehicleSpec, type VehicleSpawnContext } from '../vehicle-catalog';
+import { distanceToVehicle, pointVehicleContact, vehicleBounds, vehicleContact, vehicleExitPositions, vehicleObstacleContact } from './vehicle-footprint';
 
 export const FIXED_STEP = 1 / 60;
 export const EMPTY_INPUT: GameInput = { throttle: 0, steer: 0, brake: 0, handbrake: false, moveX: 0, moveZ: 0, sprint: false, interact: false, attack: false, dodge: false, sneak: false, command: false, aimX: 0, aimZ: 0 };
 export const VEHICLE_SPECS: Record<VehicleKind, VehicleSpec> = {
-  compact: { name: 'Aster Hatch', acceleration: 14.5, topSpeed: 29, reverseSpeed: 8, grip: 9.4, turnRate: 2.5, brakeForce: 26, mass: 1, width: 1.9, length: 3.8, color: 0xd6a348 },
-  sedan: { name: 'Crown Regent', acceleration: 13.5, topSpeed: 34, reverseSpeed: 8.5, grip: 8.2, turnRate: 2.02, brakeForce: 25, mass: 1.45, width: 2.1, length: 4.8, color: 0xd7d4c3 },
-  coupe: { name: 'Vandal GT', acceleration: 19, topSpeed: 40, reverseSpeed: 10, grip: 6.7, turnRate: 2.18, brakeForce: 27, mass: 1.18, width: 2, length: 4.25, color: 0x9a3f35 },
-  van: { name: 'Union Panel', acceleration: 10, topSpeed: 25, reverseSpeed: 7, grip: 8, turnRate: 1.62, brakeForce: 22, mass: 2.1, width: 2.3, length: 5.05, color: 0x61776b },
-  patrol: { name: 'Vesper Patrol', acceleration: 15, topSpeed: 32, reverseSpeed: 8, grip: 8.7, turnRate: 2.14, brakeForce: 28, mass: 1.6, width: 2.1, length: 4.8, color: 0x24383f },
+  compact: defaultVehicleModel('compact').spec,
+  sedan: defaultVehicleModel('sedan').spec,
+  coupe: defaultVehicleModel('coupe').spec,
+  van: defaultVehicleModel('van').spec,
+  patrol: defaultVehicleModel('patrol').spec,
 };
 const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v));
 const distance = (a: Vec2, b: Vec2) => Math.hypot(a.x - b.x, a.z - b.z);
@@ -22,17 +25,22 @@ const angleDelta = (a: number, b: number) => Math.atan2(Math.sin(a - b), Math.co
 const copyPoint = (p: Vec2): Vec2 => ({ x: p.x, z: p.z });
 const near = (a: Vec2, b: Vec2, r: number) => distance(a, b) < r;
 const outsideView = (p: Vec2, view: ViewBounds, margin = 8) => p.x < view.minX - margin || p.x > view.maxX + margin || p.z < view.minZ - margin || p.z > view.maxZ + margin;
-const snapshotVehicle = (car: VehicleState, minimumHealth = 0): VehicleSnapshot => ({ id: car.id, kind: car.kind, x: car.x, z: car.z, heading: car.heading, health: Math.max(minimumHealth, car.health), color: car.color });
+const snapshotVehicle = (car: VehicleState, minimumHealth = 0): VehicleSnapshot => ({ id: car.id, kind: car.kind, modelId: resolveVehicleModel(car).id, x: car.x, z: car.z, heading: car.heading, health: Math.max(minimumHealth, car.health), color: car.color });
 function random(s: GameState) { s.rng = (Math.imul(1664525, s.rng) + 1013904223) >>> 0; return s.rng / 4294967296; }
 function emit(s: GameState, type: GameEvent['type'], key: string, extra: Partial<GameEvent> = {}) {
   s.events.push({ ...extra, id: ++s.eventSerial, type, key });
   if (s.events.length > 80) s.events.splice(0, s.events.length - 80);
 }
-function vehicle(id: string, kind: VehicleKind, role: VehicleRole, p: Vec2, heading = 0): VehicleState {
-  return { id, kind, role, name: VEHICLE_SPECS[kind].name, ...copyPoint(p), heading, vx: 0, vz: 0, speed: 0, health: 100,
-    previous: { ...copyPoint(p), heading }, color: VEHICLE_SPECS[kind].color, steering: 0, wheelSpin: 0, brakeLight: false, siren: false,
+function vehicle(id: string, kind: VehicleKind, role: VehicleRole, p: Vec2, heading = 0, modelId?: string): VehicleState {
+  const model = resolveVehicleModel({ kind, modelId });
+  return { id, kind, modelId: model.id, role, name: model.name, ...copyPoint(p), heading, vx: 0, vz: 0, speed: 0, health: 100,
+    previous: { ...copyPoint(p), heading }, color: model.spec.color, steering: 0, wheelSpin: 0, brakeLight: false, siren: false,
     driver: role === 'traffic' ? 'traffic' : role === 'police' ? 'police' : null,
     route: [], routeIndex: 0, aiTimer: 0, stuckTimer: 0, reverseTimer: 0, damageCooldown: 0, wreckTimer: 0 };
+}
+function restoreVehicle(car: VehicleState, snapshot: VehicleSnapshot): void {
+  const model = resolveVehicleModel(snapshot);
+  Object.assign(car, snapshot, { modelId: model.id, name: model.name, previous: { x: snapshot.x, z: snapshot.z, heading: snapshot.heading } });
 }
 function clearWanted(p: Vec2): GameState['wanted'] { return { phase: 'clear', tier: 0, timer: 0, elapsed: 0, lostTimer: 0, captureTimer: 0, lastKnown: copyPoint(p), spawned: false }; }
 function makeLoop(x0: number, z0: number, x1: number, z1: number): Vec2[] {
@@ -50,8 +58,6 @@ export function vehiclePopulationLimit(w: WorldDefinition): number {
 function spawnTraffic(s: GameState, w: WorldDefinition) {
   const xs = [...w.roads.vertical].sort((a, b) => a - b), zs = [...w.roads.horizontal].sort((a, b) => a - b);
   const index = worldCollisionIndex(w), targets = populationTargets(w);
-  const kinds: VehicleKind[] = ['sedan', 'compact', 'van', 'coupe', 'sedan', 'compact', 'van', 'sedan'];
-  const paints = [0x5b7778, 0xa66b49, 0x60795f, 0xb2a99a, 0x384454, 0x8b535e, 0xc4a45e, 0x728084];
   const originalGrid = [-80, 0, 80].every(n => xs.includes(n) && zs.includes(n));
   const coreLoops = originalGrid ? [makeLoop(-80, -80, 0, 0), makeLoop(0, -80, 80, 0), makeLoop(-80, 0, 0, 80), makeLoop(0, 0, 80, 80)] : [];
   const outerLoops: Vec2[][] = [];
@@ -68,9 +74,13 @@ function spawnTraffic(s: GameState, w: WorldDefinition) {
     if (!route) continue;
     const leg = Math.floor(i / 2) % 4, a = route[leg], b = route[(leg + 1) % 4];
     const t = .23 + random(s) * .45;
-    const car = vehicle(`traffic-${i}`, kinds[i % kinds.length], 'traffic', { x: a.x + (b.x - a.x) * t, z: a.z + (b.z - a.z) * t }, Math.atan2(b.x - a.x, -(b.z - a.z)));
+    const position = { x: a.x + (b.x - a.x) * t, z: a.z + (b.z - a.z) * t };
+    const model = selectVehicleModel({ source: 'traffic', district: districtAt(position.x, position.z)?.id }, random(s));
+    if (!model || !route.every((p, j) => clearIndexedRouteSegment(p, route[(j + 1) % route.length], w, index, model.spec.width / 2 + .25))) continue;
+    const car = vehicle(`traffic-${i}`, model.kind, 'traffic', position, Math.atan2(b.x - a.x, -(b.z - a.z)), model.id);
     if (i >= coreCount && s.vehicles.some(other => distance(car, other) < 8)) continue;
-    car.route = route.map(copyPoint); car.routeIndex = (leg + 1) % route.length; car.color = paints[i % paints.length]; car.speed = 8;
+    if (!clearVehiclePlacement(car, s, w, index)) continue;
+    car.route = route.map(copyPoint); car.routeIndex = (leg + 1) % route.length; car.speed = 8;
     car.vx = Math.sin(car.heading) * 8; car.vz = -Math.cos(car.heading) * 8; s.vehicles.push(car);
   }
   // Curbside cars outside the original mission cluster provide rides throughout the city.
@@ -84,13 +94,15 @@ function spawnTraffic(s: GameState, w: WorldDefinition) {
   for (let i = 0; i < targets.parked && spaces.length; i++) {
     const point = spaces[Math.floor(i * spaces.length / targets.parked)];
     if (s.vehicles.some(car => distance(car, point) < 8)) continue;
-    const car = vehicle(`city-parked-${i}`, kinds[(i + 1) % kinds.length], 'parked', point, i % 2 ? Math.PI : 0);
-    car.color = paints[(i + 3) % paints.length]; s.vehicles.push(car);
+    const model = selectVehicleModel({ source: 'parked', district: districtAt(point.x, point.z)?.id }, random(s));
+    if (!model) continue;
+    const car = vehicle(`city-parked-${i}`, model.kind, 'parked', point, i % 2 ? Math.PI : 0, model.id);
+    if (clearVehiclePlacement(car, s, w, index)) s.vehicles.push(car);
   }
 }
 export function createGame(w: WorldDefinition, seed = 1998): GameState {
   const starter = vehicle('starter', 'compact', 'parked', w.locations.starter); starter.driver = 'player';
-  const target = vehicle('crown', 'sedan', 'mission', w.locations.target, Math.PI / 2); target.name = 'Crown fleet sedan';
+  const target = vehicle('crown', 'sedan', 'mission', w.locations.target, Math.PI / 2, 'crown-fleet'); target.name = 'Crown fleet sedan';
   const s: GameState = {
     time: 0, tick: 0, seed: seed >>> 0, rng: seed >>> 0,
     vehicles: [starter, target, vehicle('parked-coupe', 'coupe', 'parked', { x: -90, z: 34 }), vehicle('parked-van', 'van', 'parked', { x: 15, z: 91 }, Math.PI / 2)],
@@ -130,7 +142,9 @@ export function captureCheckpoint(s: GameState, w: WorldDefinition) {
   s.checkpoint = { mission: { ...s.mission }, cash: s.player.cash, health: s.player.health,
     vehicle: retainedCar && retainedCar.health > 0 ? snapshotVehicle(retainedCar, actorsPresent || cityPresent || campaignCar(retainedCar.id) ? 1 : 35)
       : { id: 'starter', kind: 'compact', ...copyPoint(w.locations.yard), heading: Math.PI / 2, health: 100, color: VEHICLE_SPECS.compact.color },
-    targetVehicle: crown ? snapshotVehicle(crown) : undefined,
+    // The active and unattended records represent one car, including the legacy
+    // minimum viable recovery condition used by the opening chase checkpoint.
+    targetVehicle: crown ? snapshotVehicle(crown, crown === retainedCar && crown.health > 0 ? actorsPresent || cityPresent ? 1 : 35 : 0) : undefined,
     campaign: { ...s.campaign },
     campaignVehicles: s.vehicles.filter(v => campaignCar(v.id)).map(v => snapshotVehicle(v, (v === retainedCar || v === companionCar) && v.health > 0 ? 1 : 0)),
     playerPose: actorsPresent || cityPresent ? { ...copyPoint(car ?? s.player), heading: car?.heading ?? s.player.heading, vehicleId: car && car.health <= 0 ? null : s.player.vehicleId } : undefined,
@@ -148,22 +162,22 @@ export function resetCheckpoint(s: GameState, w: WorldDefinition) {
   ensureCampaignVehicles(s);
   for (const snapshot of cp.campaignVehicles ?? []) {
     const car = s.vehicles.find(v => v.id === snapshot.id);
-    if (car) Object.assign(car, snapshot, { previous: { x: snapshot.x, z: snapshot.z, heading: snapshot.heading } });
+    if (car) restoreVehicle(car, snapshot);
   }
   for (const snapshot of [cp.companionVehicle, cp.cityVehicle].filter((v): v is VehicleSnapshot => !!v)) {
     let car = s.vehicles.find(v => v.id === snapshot.id);
-    if (!car) { car = vehicle(snapshot.id, snapshot.kind, 'parked', snapshot, snapshot.heading); s.vehicles.push(car); }
-    Object.assign(car, snapshot, { previous: { x: snapshot.x, z: snapshot.z, heading: snapshot.heading }, driver: null, vx: 0, vz: 0, speed: 0 });
+    if (!car) { car = vehicle(snapshot.id, snapshot.kind, 'parked', snapshot, snapshot.heading, snapshot.modelId); s.vehicles.push(car); }
+    restoreVehicle(car, snapshot); Object.assign(car, { driver: null, vx: 0, vz: 0, speed: 0 });
   }
   s.player.cash = cp.cash; s.player.health = Math.max(60, cp.health);
   if (cp.targetVehicle) {
     const crown = s.vehicles.find(car => car.id === 'crown')!;
-    Object.assign(crown, cp.targetVehicle, { previous: { x: cp.targetVehicle.x, z: cp.targetVehicle.z, heading: cp.targetVehicle.heading } });
+    restoreVehicle(crown, cp.targetVehicle);
   }
   let restored = s.vehicles.find(car => car.id === cp.vehicle.id);
-  if (!restored) { restored = vehicle(cp.vehicle.id, cp.vehicle.kind, 'parked', cp.vehicle, cp.vehicle.heading); s.vehicles.push(restored); }
+  if (!restored) { restored = vehicle(cp.vehicle.id, cp.vehicle.kind, 'parked', cp.vehicle, cp.vehicle.heading, cp.vehicle.modelId); s.vehicles.push(restored); }
   const v = cp.vehicle;
-  Object.assign(restored, v, { vx: 0, vz: 0, speed: 0, driver: 'player', previous: { x: v.x, z: v.z, heading: v.heading } });
+  restoreVehicle(restored, v); Object.assign(restored, { vx: 0, vz: 0, speed: 0, driver: 'player' });
   for (const car of s.vehicles) if (car !== restored && car.driver === 'player') car.driver = null;
   s.player.vehicleId = restored.id; s.player.x = restored.x; s.player.z = restored.z; s.player.heading = restored.heading;
   if (cp.playerPose) {
@@ -192,19 +206,19 @@ function cityHooks(s: GameState, w: WorldDefinition): CityHooks {
 }
 function setStage(s: GameState, stage: MissionStage) { s.mission.stage = stage; s.mission.stageTime = 0; }
 function ensureCampaignVehicles(s: GameState) {
-  const ensure = (id: string, kind: VehicleKind, point: Vec2, name: string, heading: number, health = 100, color = VEHICLE_SPECS[kind].color) => {
+  const ensure = (id: string, kind: VehicleKind, point: Vec2, name: string, heading: number, health = 100, color = VEHICLE_SPECS[kind].color, modelId?: string) => {
     let car = s.vehicles.find(v => v.id === id);
-    if (!car) { car = vehicle(id, kind, 'mission', point, heading); car.name = name; car.health = health; car.color = color; s.vehicles.push(car); }
+    if (!car) { car = vehicle(id, kind, 'mission', point, heading, modelId); car.name = name; car.health = health; car.color = color; s.vehicles.push(car); }
     return car;
   };
-  if (s.campaign.stage !== 'm01_offer') ensure('m01-recovery', 'compact', CAMPAIGN_LOCATIONS.dockPickup, 'Tess’s customer car', -Math.PI / 2, 62, 0xcfb369);
+  if (s.campaign.stage !== 'm01_offer') ensure('m01-recovery', 'compact', CAMPAIGN_LOCATIONS.dockPickup, 'Tess’s customer car', -Math.PI / 2, 62, 0xcfb369, 'tess-hatch');
   if (!['m01_offer', 'm01_collect', 'm01_return', 'm02_offer'].includes(s.campaign.stage)) {
-    ensure('m02-freight', 'van', CAMPAIGN_LOCATIONS.freightPickup, 'Breakwater freight van', Math.PI / 2, 100, 0x557b78);
+    ensure('m02-freight', 'van', CAMPAIGN_LOCATIONS.freightPickup, 'Breakwater freight van', Math.PI / 2, 100, 0x557b78, 'breakwater-freight');
     if (!s.campaign.m02Complete) {
-      const rival = ensure('m02-rival', 'coupe', CAMPAIGN_LOCATIONS.rivalStart, 'Rival courier', Math.PI, 100, 0x943d3a);
+      const rival = ensure('m02-rival', 'coupe', CAMPAIGN_LOCATIONS.rivalStart, 'Rival courier', Math.PI, 100, 0x943d3a, 'rival-courier');
       rival.route = CAMPAIGN_RIVAL_ROUTE.map(copyPoint);
       if (s.campaign.pressureTriggered && !s.campaign.partnerRescued && rival.driver !== 'player') rival.driver = 'rival';
-      ensure('m02-partner', 'van', CAMPAIGN_LOCATIONS.partner, 'Lou’s disabled van', Math.PI, 0, 0xb98d4f);
+      ensure('m02-partner', 'van', CAMPAIGN_LOCATIONS.partner, 'Lou’s disabled van', Math.PI, 0, 0xb98d4f, 'lou-panel');
     }
   }
 }
@@ -331,6 +345,40 @@ function blocked(p: Vec2, r: number, w: WorldDefinition, index = worldCollisionI
   const b = w.bounds;
   return p.x < b.minX + r || p.x > b.maxX - r || p.z < b.minZ + r || p.z > b.maxZ - r || index.query(p.x - r, p.z - r, p.x + r, p.z + r).some(box => circleBox(p, r, box) !== null);
 }
+function clearVehiclePlacement(car: VehicleState, s: GameState, w: WorldDefinition, index = worldCollisionIndex(w)): boolean {
+  const bounds = vehicleBounds(car, .15), world = w.bounds;
+  return bounds.minX >= world.minX && bounds.maxX <= world.maxX && bounds.minZ >= world.minZ && bounds.maxZ <= world.maxZ
+    && !index.query(bounds.minX, bounds.minZ, bounds.maxX, bounds.maxZ).some(box => vehicleObstacleContact(car, box, .15))
+    && s.vehicles.every(other => other === car || !vehicleContact(car, other, .4))
+    && (s.player.vehicleId !== null || !pointVehicleContact(s.player, .8, car))
+    && s.peds.every(ped => ped.mode === 'riding' || !pointVehicleContact(ped, .8, car));
+}
+
+export interface ReservedVehicleRequest {
+  id: string;
+  modelId: string;
+  context: Exclude<VehicleSpawnContext, { source: 'traffic' | 'parked' }>;
+  position: Vec2;
+  heading?: number;
+}
+const builtInVehicleIds = new Set(['starter', 'crown', 'parked-coupe', 'parked-van', 'm01-recovery', 'm02-freight', 'm02-rival', 'm02-partner']);
+/** Authored callers explicitly place a reserved unit. A rejected request changes nothing.
+ * These vehicles wait for mission/event logic; this API never starts a pursuit or
+ * invents an emergency. Routine dispatch uses the police response selector below. */
+export function spawnReservedVehicle(s: GameState, w: WorldDefinition, request: ReservedVehicleRequest): VehicleState | undefined {
+  if (!request || typeof request !== 'object') return undefined;
+  const { id, modelId, context, position } = request, heading = request.heading ?? 0;
+  if (typeof id !== 'string' || typeof modelId !== 'string' || !context || !position
+    || !/^[a-z0-9][a-z0-9-]{0,39}$/.test(id) || s.vehicles.some(car => car.id === id)
+    || builtInVehicleIds.has(id) || /^(traffic-|city-parked-|patrol-|side-)/.test(id)
+    || !['mission', 'event', 'emergency'].includes(context.source)
+    || ![position.x, position.z, heading].every(Number.isFinite)
+    || s.vehicles.length >= vehiclePopulationLimit(w) || !canSpawnVehicle(modelId, context)) return undefined;
+  const model = vehicleDefinition(modelId); if (!model) return undefined;
+  const car = vehicle(id, model.kind, 'mission', position, Math.atan2(Math.sin(heading), Math.cos(heading)), model.id);
+  if (!clearVehiclePlacement(car, s, w)) return undefined;
+  car.siren = context.source === 'emergency'; s.vehicles.push(car); return car;
+}
 function resolveFoot(p: Vec2, w: WorldDefinition, index = worldCollisionIndex(w)) {
   const b = w.bounds; p.x = clamp(p.x, b.minX + 0.6, b.maxX - 0.6); p.z = clamp(p.z, b.minZ + 0.6, b.maxZ - 0.6);
   for (let pass = 0; pass < 2; pass++) for (const box of index.query(p.x - .6, p.z - .6, p.x + .6, p.z + .6)) { const hit = circleBox(p, 0.6, box); if (hit) { p.x += hit.nx * hit.depth; p.z += hit.nz * hit.depth; } }
@@ -338,7 +386,7 @@ function resolveFoot(p: Vec2, w: WorldDefinition, index = worldCollisionIndex(w)
 
 function damageVehicle(s: GameState, car: VehicleState, impulse: number, x: number, z: number) {
   if (impulse < 4.5 || car.damageCooldown > 0 || car.health <= 0) return;
-  const damage = Math.min(36, (impulse - 4) * 1.65);
+  const damage = Math.min(36, (impulse - 4) * 1.65) / resolveVehicleModel(car).damageResistance;
   car.health = Math.max(0, car.health - damage); car.damageCooldown = 0.45;
   if (car.id === s.player.vehicleId) { s.stats.collisions++; s.player.health = Math.max(0, s.player.health - damage * 0.09); emit(s, 'collision', 'collision', { value: impulse, x, z }); }
   if (!s.city.freeRoam && car.health <= 0 && car.id === 'crown' && !s.mission.evidence) {
@@ -371,7 +419,7 @@ function recordWitnessedCollision(s: GameState, impulse: number, point: Vec2, w:
   }
 }
 function integrateCar(s: GameState, car: VehicleState, input: GameInput, dt: number, w: WorldDefinition, index: WorldCollisionIndex) {
-  const spec = VEHICLE_SPECS[car.kind];
+  const spec = vehicleSpec(car);
   car.previous.x = car.x; car.previous.z = car.z; car.previous.heading = car.heading; car.damageCooldown = Math.max(0, car.damageCooldown - dt);
   const throttle = car.health > 0 ? clamp(input.throttle, -1, 1) : 0, steering = clamp(input.steer, -1, 1);
   const fx = Math.sin(car.heading), fz = -Math.cos(car.heading), forward = car.vx * fx + car.vz * fz;
@@ -397,17 +445,17 @@ function integrateCar(s: GameState, car: VehicleState, input: GameInput, dt: num
   if (Math.abs(car.vx) + Math.abs(car.vz) < 0.025) { car.vx = 0; car.vz = 0; }
   car.x += car.vx * dt; car.z += car.vz * dt;
   let maxImpulse = 0;
-  const radius = spec.width * 0.48, separation = Math.max(0.7, (spec.length - spec.width) / 2);
-  for (let pass = 0; pass < 2; pass++) for (const offset of [-separation, separation]) {
-    const center = { x: car.x + nx * offset, z: car.z + nz * offset };
-    for (const box of index.query(center.x - radius, center.z - radius, center.x + radius, center.z + radius)) {
-      const hit = circleBox(center, radius, box); if (!hit) continue;
-      car.x += hit.nx * hit.depth; car.z += hit.nz * hit.depth; center.x += hit.nx * hit.depth; center.z += hit.nz * hit.depth;
+  for (let pass = 0; pass < 2; pass++) {
+    const bounds = vehicleBounds(car);
+    for (const box of index.query(bounds.minX, bounds.minZ, bounds.maxX, bounds.maxZ)) {
+      const hit = vehicleObstacleContact(car, box); if (!hit) continue;
+      car.x += hit.nx * hit.depth; car.z += hit.nz * hit.depth;
       const inward = car.vx * hit.nx + car.vz * hit.nz;
       if (inward < 0) { maxImpulse = Math.max(maxImpulse, -inward); car.vx -= hit.nx * inward * 1.12; car.vz -= hit.nz * inward * 1.12; car.vx *= 0.86; car.vz *= 0.86; }
     }
   }
-  const b = w.bounds, bx = clamp(car.x, b.minX + 2.5, b.maxX - 2.5), bz = clamp(car.z, b.minZ + 2.5, b.maxZ - 2.5);
+  const b = w.bounds, bounds = vehicleBounds(car), halfX = Math.max(2.5, (bounds.maxX - bounds.minX) / 2), halfZ = Math.max(2.5, (bounds.maxZ - bounds.minZ) / 2);
+  const bx = clamp(car.x, b.minX + halfX, b.maxX - halfX), bz = clamp(car.z, b.minZ + halfZ, b.maxZ - halfZ);
   if (bx !== car.x) { maxImpulse = Math.max(maxImpulse, Math.abs(car.vx)); car.x = bx; car.vx *= -0.15; }
   if (bz !== car.z) { maxImpulse = Math.max(maxImpulse, Math.abs(car.vz)); car.z = bz; car.vz *= -0.15; }
   damageVehicle(s, car, maxImpulse, car.x, car.z); car.speed = Math.hypot(car.vx, car.vz);
@@ -416,32 +464,31 @@ function integrateCar(s: GameState, car: VehicleState, input: GameInput, dt: num
 function resolveVehiclePairs(s: GameState, w: WorldDefinition) {
   const cells = new Map<string, number[]>(), size = 16;
   s.vehicles.forEach((car, i) => {
-    const key = `${Math.floor(car.x / size)}:${Math.floor(car.z / size)}`, cell = cells.get(key);
-    if (cell) cell.push(i); else cells.set(key, [i]);
+    const bounds = vehicleBounds(car);
+    for (let x = Math.floor(bounds.minX / size); x <= Math.floor(bounds.maxX / size); x++) for (let z = Math.floor(bounds.minZ / size); z <= Math.floor(bounds.maxZ / size); z++) {
+      const key = `${x}:${z}`, cell = cells.get(key);
+      if (cell) cell.push(i); else cells.set(key, [i]);
+    }
   });
   for (let i = 0; i < s.vehicles.length; i++) {
-    const car = s.vehicles[i], cx = Math.floor(car.x / size), cz = Math.floor(car.z / size), candidates: number[] = [];
-    for (let x = cx - 1; x <= cx + 1; x++) for (let z = cz - 1; z <= cz + 1; z++) {
-      for (const j of cells.get(`${x}:${z}`) ?? []) if (j > i) candidates.push(j);
+    const bounds = vehicleBounds(s.vehicles[i]), candidates = new Set<number>();
+    for (let x = Math.floor(bounds.minX / size); x <= Math.floor(bounds.maxX / size); x++) for (let z = Math.floor(bounds.minZ / size); z <= Math.floor(bounds.maxZ / size); z++) {
+      for (const j of cells.get(`${x}:${z}`) ?? []) if (j > i) candidates.add(j);
     }
-    for (const j of candidates.sort((a, b) => a - b)) {
-    const a = s.vehicles[i], b = s.vehicles[j]; if (distance(a, b) > 6) continue;
-    const as = VEHICLE_SPECS[a.kind], bs = VEHICLE_SPECS[b.kind];
-    let best: { nx: number; nz: number; depth: number } | null = null;
-    for (const ao of [-0.9, 0.9]) for (const bo of [-0.9, 0.9]) {
-      const dx = a.x + Math.sin(a.heading) * ao - b.x - Math.sin(b.heading) * bo, dz = a.z - Math.cos(a.heading) * ao - b.z + Math.cos(b.heading) * bo;
-      const length = Math.hypot(dx, dz), radius = (as.width + bs.width) * 0.49;
-      if (length < radius && (!best || radius - length > best.depth)) best = { nx: length > 0.001 ? dx / length : 1, nz: length > 0.001 ? dz / length : 0, depth: radius - length };
+    for (const j of [...candidates].sort((a, b) => a - b)) {
+      const a = s.vehicles[i], b = s.vehicles[j], as = vehicleSpec(a), bs = vehicleSpec(b);
+      const best = vehicleContact(a, b);
+      if (!best) continue;
+      const ia = 1 / as.mass, ib = 1 / bs.mass, total = ia + ib;
+      a.x += best.nx * best.depth * ia / total; a.z += best.nz * best.depth * ia / total; b.x -= best.nx * best.depth * ib / total; b.z -= best.nz * best.depth * ib / total;
+      const closing = (a.vx - b.vx) * best.nx + (a.vz - b.vz) * best.nz;
+      if (closing < 0) {
+        const impulse = -closing * 1.1 / total;
+        a.vx += best.nx * impulse * ia; a.vz += best.nz * impulse * ia; b.vx -= best.nx * impulse * ib; b.vz -= best.nz * impulse * ib;
+        if (a.id === s.player.vehicleId || b.id === s.player.vehicleId) recordWitnessedCollision(s, -closing, { x: (a.x + b.x) / 2, z: (a.z + b.z) / 2 }, w);
+        damageVehicle(s, a, -closing * 0.65, a.x, a.z); damageVehicle(s, b, -closing * 0.65, b.x, b.z);
+      }
     }
-    if (!best) continue;
-    const ia = 1 / as.mass, ib = 1 / bs.mass, total = ia + ib;
-    a.x += best.nx * best.depth * ia / total; a.z += best.nz * best.depth * ia / total; b.x -= best.nx * best.depth * ib / total; b.z -= best.nz * best.depth * ib / total;
-    const closing = (a.vx - b.vx) * best.nx + (a.vz - b.vz) * best.nz;
-    if (closing < 0) { const impulse = -closing * 1.1 / total;
-      a.vx += best.nx * impulse * ia; a.vz += best.nz * impulse * ia; b.vx -= best.nx * impulse * ib; b.vz -= best.nz * impulse * ib;
-      if (a.id === s.player.vehicleId || b.id === s.player.vehicleId) recordWitnessedCollision(s, -closing, { x: (a.x + b.x) / 2, z: (a.z + b.z) / 2 }, w);
-      damageVehicle(s, a, -closing * 0.65, a.x, a.z); damageVehicle(s, b, -closing * 0.65, b.x, b.z); }
-  }
   }
   // Contact impulses change velocity after integration. Publish that same speed to
   // capture checks, exit checks, damage effects and the HUD in this simulation tick.
@@ -475,13 +522,19 @@ function aiInput(s: GameState, car: VehicleState, dt: number, w: WorldDefinition
   let desiredSpeed = (rival ? 14 : car.role === 'police' ? 20 : 10.5) * clamp(1 - Math.abs(turn) * 0.45, 0.28, 1);
   if (car.role === 'police' && car.routeIndex === car.route.length - 1 && distance(car, target) < 5) desiredSpeed = 2;
   if (rival && freight && distance(car, freight) < 7) desiredSpeed = Math.min(8, freight.speed + 1);
-  const fx = Math.sin(car.heading), fz = -Math.cos(car.heading);
+  const fx = Math.sin(car.heading), fz = -Math.cos(car.heading), spec = vehicleSpec(car);
   for (const other of s.vehicles) {
     if (other === car || (car.role === 'police' && other.id === s.player.vehicleId) || (rival && other === freight)) continue;
     const dx = other.x - car.x, dz = other.z - car.z, ahead = dx * fx + dz * fz, across = Math.abs(dx * -fz + dz * fx);
-    if (ahead > 0 && ahead < 10 && across < 2.4) desiredSpeed = Math.min(desiredSpeed, Math.max(car.role === 'police' ? 4 : 0, ahead - 5) * 2);
+    const otherSpec = vehicleSpec(other), difference = other.heading - car.heading;
+    const otherLength = Math.abs(Math.cos(difference)) * otherSpec.length / 2 + Math.abs(Math.sin(difference)) * otherSpec.width / 2;
+    const otherWidth = Math.abs(Math.sin(difference)) * otherSpec.length / 2 + Math.abs(Math.cos(difference)) * otherSpec.width / 2;
+    const clearance = spec.length / 2 + otherLength;
+    if (ahead > 0 && ahead < clearance + 6 && across < spec.width / 2 + otherWidth + .35) {
+      desiredSpeed = Math.min(desiredSpeed, Math.max(car.role === 'police' ? 4 : 0, ahead - clearance - .75) * 2);
+    }
   }
-  if (!s.player.vehicleId && car.role === 'traffic' && distance(car, s.player) < 6) desiredSpeed = 0;
+  if (!s.player.vehicleId && car.role === 'traffic' && distanceToVehicle(s.player, car) < 4) desiredSpeed = 0;
   const forwardSpeed = car.vx * fx + car.vz * fz; c.throttle = forwardSpeed < desiredSpeed ? 0.75 : 0; c.brake = forwardSpeed > desiredSpeed + 2 ? 0.65 : 0;
   car.stuckTimer = car.speed < 1 ? car.stuckTimer + dt : 0;
   if (car.stuckTimer > 2.4) { car.reverseTimer = 1.15; car.stuckTimer = 0; }
@@ -517,14 +570,17 @@ function spawnPursuit(s: GameState, w: WorldDefinition, viewBounds?: ViewBounds)
   for (const { position, route } of available) {
     if (added >= desired - active) break;
     if (s.vehicles.some(car => distance(car, position) < 8)) continue;
+    const model = selectVehicleModel({ source: 'emergency', service: 'police', tier: Math.max(1, Math.min(2, s.wanted.tier)) }, random(s));
+    if (!model) break;
+    const id = `patrol-${s.tick}-${added}`;
+    const car = vehicle(id, model.kind, 'police', position, Math.atan2(p.x - position.x, -(p.z - position.z)), model.id);
+    if (!clearVehiclePlacement(car, s, w, index)) continue;
     if (s.vehicles.length >= vehiclePopulationLimit(w)) {
       const disposable = s.vehicles.findIndex(car => car.id !== s.player.vehicleId && car.id !== 'crown' && car.id !== s.sideJob.carId && car.id !== s.city.active?.vehicleId
-        && !CAMPAIGN_VEHICLE_IDS.some(id => id === car.id) && !car.id.startsWith('m02-') && car.role !== 'police' && offCamera(car));
+        && !CAMPAIGN_VEHICLE_IDS.some(id => id === car.id) && !car.id.startsWith('m02-') && (car.role === 'traffic' || car.role === 'parked') && offCamera(car));
       if (disposable < 0) break;
       s.vehicles.splice(disposable, 1);
     }
-    const id = `patrol-${s.tick}-${added}`;
-    const car = vehicle(id, 'patrol', 'police', position, Math.atan2(p.x - position.x, -(p.z - position.z)));
     car.siren = true; car.route = route; s.vehicles.push(car); added++;
   }
   // A wide or zoomed-out camera may expose every valid lane. Retry later instead
@@ -570,20 +626,20 @@ function updatePursuit(s: GameState, dt: number, w: WorldDefinition, viewBounds?
   }
 }
 function nearestEnterable(s: GameState, w: WorldDefinition) {
-  return s.vehicles.filter(car => car.health > 0 && car.speed < 5 && car.driver !== 'police' && distance(car, s.player) < 5 && clearFootSegment(s.player, car, w, .1)).sort((a, b) => distance(a, s.player) - distance(b, s.player))[0];
+  return s.vehicles.filter(car => car.health > 0 && car.speed < 5 && car.driver !== 'police' && distanceToVehicle(s.player, car) < 3.8 && clearFootSegment(s.player, car, w, .1))
+    .sort((a, b) => distanceToVehicle(s.player, a) - distanceToVehicle(s.player, b))[0];
 }
 function exitVehicle(s: GameState, w: WorldDefinition, quiet = false) {
   const car = activeVehicle(s); if (!car) return false;
   if (car.speed > 8) { if (!quiet) emit(s, 'vehicle', 'slow_to_exit', { text: 'Slow down before getting out.' }); return false; }
-  const rx = Math.cos(car.heading), rz = Math.sin(car.heading);
-  const candidates = [{ x: car.x - rx * 2.5, z: car.z - rz * 2.5 }, { x: car.x + rx * 2.5, z: car.z + rz * 2.5 },
-    { x: car.x - Math.sin(car.heading) * 3.8, z: car.z + Math.cos(car.heading) * 3.8 }, { x: car.x + Math.sin(car.heading) * 3.8, z: car.z - Math.cos(car.heading) * 3.8 }];
+  const candidates = vehicleExitPositions(car);
   // A disabled vehicle cannot maneuver away from a blocked door. Search a bounded
   // ring for a nearby exit, while retaining line of sight so walls are not crossed.
   if (car.health <= 0) for (const radius of [3.2, 4.8, 6]) for (let i = 0; i < 12; i++) {
     const angle = car.heading + i * Math.PI / 6; candidates.push({ x: car.x + Math.sin(angle) * radius, z: car.z - Math.cos(angle) * radius });
   }
-  const safe = candidates.find(p => !blocked(p, 0.65, w) && clearFootSegment(car, p, w, .1) && s.vehicles.every(other => other === car || distance(p, other) > 2.5));
+  const safe = candidates.find(p => !blocked(p, 0.65, w) && clearFootSegment(car, p, w, .1)
+    && s.vehicles.every(other => !pointVehicleContact(p, .65, other)));
   if (!safe) { if (!quiet) emit(s, 'vehicle', 'exit_blocked', { text: 'The door is blocked. Move into open space.' }); return false; }
   s.player.vehicleId = null; s.player.x = safe.x; s.player.z = safe.z; s.player.heading = car.heading; car.driver = null;
   if (!companionExitVehicle(s, car, w, (type, key, extra) => emit(s, type, key, extra))) {
@@ -607,8 +663,12 @@ function ensureSideVehicle(s: GameState, w: WorldDefinition) {
   const id = `side-${s.sideJob.completed}`; s.sideJob.carId = id;
   const existing = s.vehicles.find(car => car.id === id);
   if (existing) { if (s.campaign.freightUnlocked && !s.sideJob.active) existing.name = 'Breakwater freight contract'; return; }
-  const kind: VehicleKind = s.campaign.freightUnlocked ? 'van' : s.sideJob.completed % 2 ? 'coupe' : 'van';
-  const car = vehicle(id, kind, 'mission', w.locations.sideJob, Math.PI); car.name = s.campaign.freightUnlocked ? 'Breakwater freight contract' : s.sideJob.completed % 2 ? 'Repo contract · Vandal GT' : 'Repo contract · Union Panel'; s.vehicles.push(car);
+  // A separate ticket seed keeps an uncollected contract's model stable on reload.
+  const roll = ((Math.imul(s.seed ^ s.sideJob.completed, 1664525) + 1013904223) >>> 0) / 4294967296;
+  const model = selectVehicleModel({ source: 'mission', tag: s.campaign.freightUnlocked ? 'freight' : 'recovery' }, roll);
+  if (!model) return;
+  const car = vehicle(id, model.kind, 'mission', w.locations.sideJob, Math.PI, model.id);
+  car.name = `${s.campaign.freightUnlocked ? 'Breakwater freight' : 'Repo contract'} · ${model.name}`; s.vehicles.push(car);
   while (s.vehicles.length > vehiclePopulationLimit(w)) {
     let disposable = s.vehicles.findIndex(v => v.id !== s.player.vehicleId && v.id !== s.city.active?.vehicleId && v.id !== id && !CAMPAIGN_VEHICLE_IDS.some(key => key === v.id) && v.role === 'parked' && distance(v, activePosition(s)) > 70);
     if (disposable < 0) disposable = s.vehicles.findIndex(v => v.id !== s.player.vehicleId && v.id !== s.city.active?.vehicleId && v.id !== id && v.id.startsWith('side-'));
@@ -747,9 +807,9 @@ export function stepGame(s: GameState, input: GameInput, dt: number, w: WorldDef
     if (Math.hypot(input.aimX ?? 0, input.aimZ ?? 0) > .12 || s.foot.attackTimer > 0) s.player.heading = Math.atan2(s.foot.aimX, -s.foot.aimZ);
     else if (s.player.moving) s.player.heading = Math.atan2(mx, -mz);
     resolveFoot(s.player, w, collisionIndex); s.stats.distance += speed * magnitude * dt;
-    for (const car of s.vehicles) if (distance(car, s.player) < 1.65 && car.speed > 7 && s.player.damageCooldown === 0) {
+    for (const car of s.vehicles) if (pointVehicleContact(s.player, .5, car) && car.speed > 7 && s.player.damageCooldown === 0) {
       s.player.health = Math.max(0, s.player.health - Math.min(26, car.speed * 0.75)); s.player.damageCooldown = 1.2;
-      const dx = s.player.x - car.x, dz = s.player.z - car.z, d = Math.max(0.01, Math.hypot(dx, dz)); s.player.x += dx / d * 2; s.player.z += dz / d * 2; resolveFoot(s.player, w);
+      const hit = pointVehicleContact(s.player, .5, car)!; s.player.x += hit.nx * (hit.depth + .5); s.player.z += hit.nz * (hit.depth + .5); resolveFoot(s.player, w);
       emit(s, 'collision', 'collision', { value: car.speed, x: s.player.x, z: s.player.z });
     }
   }

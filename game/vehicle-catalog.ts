@@ -1,0 +1,61 @@
+import type { VehicleKind, VehicleSpec } from './core/types';
+import type { VehicleDefinition, VehicleSpawnContext } from './vehicle-types';
+import { VEHICLE_ROSTER } from './vehicle-roster';
+
+export type { VehicleAvailability, VehicleBody, VehicleCategory, VehicleDefinition, VehicleSpawnContext, VehicleVisual, EmergencyService } from './vehicle-types';
+
+/** Data only: no meshes, timers, spawned entities, or random calls at module load. */
+export const VEHICLE_CATALOG: readonly VehicleDefinition[] = Object.freeze(VEHICLE_ROSTER.map(model => {
+  Object.freeze(model.spec); Object.freeze(model.visual);
+  Object.freeze(model.availability.districts); Object.freeze(model.availability.missions); Object.freeze(model.availability.events);
+  if (model.availability.emergency) Object.freeze(model.availability.emergency);
+  Object.freeze(model.availability); return Object.freeze(model);
+}));
+const models = new Map(VEHICLE_CATALOG.map(model => [model.id, model]));
+if (models.size !== VEHICLE_CATALOG.length) throw new Error('Duplicate vehicle model identity.');
+const LEGACY_MODELS: Readonly<Record<VehicleKind, string>> = {
+  compact: 'aster-hatch', sedan: 'crown-regent', coupe: 'vandal-gt', van: 'union-panel', patrol: 'vesper-patrol',
+};
+export function vehicleDefinition(id: string): VehicleDefinition | undefined { return models.get(id); }
+export function defaultVehicleModel(kind: VehicleKind): VehicleDefinition { return models.get(LEGACY_MODELS[kind])!; }
+export function resolveVehicleModel(car: { kind: VehicleKind; modelId?: string }): VehicleDefinition {
+  const model = car.modelId ? models.get(car.modelId) : undefined;
+  // In-memory legacy callers may switch archetype directly. Save input is stricter.
+  return model?.kind === car.kind ? model : defaultVehicleModel(car.kind);
+}
+export function vehicleSpec(car: { kind: VehicleKind; modelId?: string }): VehicleSpec { return resolveVehicleModel(car).spec; }
+
+function weight(model: VehicleDefinition, context: VehicleSpawnContext): number {
+  const access = model.availability;
+  switch (context.source) {
+    case 'traffic': case 'parked': {
+      const base = context.source === 'traffic' ? access.trafficWeight : access.parkedWeight;
+      return base * (context.district ? access.districts[context.district] ?? 1 : 1);
+    }
+    case 'mission': return access.missions.includes(context.tag) ? 1 : 0;
+    case 'event': return access.events.includes(context.tag) ? 1 : 0;
+    case 'emergency': {
+      const response = access.emergency;
+      return response && response.service === context.service && Number.isInteger(context.tier)
+        && context.tier >= response.minTier && context.tier <= response.maxTier ? 1 : 0;
+    }
+    default: return 0;
+  }
+}
+/** Explicit contexts fail closed; there is never an unrestricted fallback pool. */
+export function canSpawnVehicle(modelId: string, context: VehicleSpawnContext): boolean {
+  const model = models.get(modelId); return !!model && weight(model, context) > 0;
+}
+export function vehicleCandidates(context: VehicleSpawnContext): readonly VehicleDefinition[] {
+  return VEHICLE_CATALOG.filter(model => weight(model, context) > 0);
+}
+/** The caller supplies seeded randomness. Selection consumes no hidden RNG state. */
+export function selectVehicleModel(context: VehicleSpawnContext, roll: number): VehicleDefinition | undefined {
+  if (!Number.isFinite(roll) || roll < 0 || roll > 1) return undefined;
+  const candidates = vehicleCandidates(context);
+  const total = candidates.reduce((sum, model) => sum + weight(model, context), 0);
+  if (!total) return undefined;
+  let cursor = Math.min(roll, 1 - Number.EPSILON) * total;
+  for (const model of candidates) { cursor -= weight(model, context); if (cursor < 0) return model; }
+  return candidates.at(-1);
+}

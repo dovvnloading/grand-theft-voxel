@@ -16,7 +16,7 @@ export interface VehicleSpec {
   width: number; length: number; color: number;
 }
 export interface VehicleState extends Vec2 {
-  id: string; kind: VehicleKind; role: VehicleRole; name: string;
+  id: string; kind: VehicleKind; modelId: string; role: VehicleRole; name: string;
   /** 0 faces north (-Z), positive angles turn clockwise. */
   heading: number;
   vx: number; vz: number; speed: number; health: number;
@@ -97,7 +97,12 @@ export interface GameEvent {
   text?: string; speaker?: string; value?: number; x?: number; z?: number;
 }
 export interface Objective { title: string; detail: string; target: Vec2 | null; label: string; progress: number }
-export interface VehicleSnapshot extends Vec2 { id: string; kind: VehicleKind; heading: number; health: number; color: number }
+export interface VehicleSnapshot extends Vec2 {
+  id: string; kind: VehicleKind;
+  /** Absent in older version 1 checkpoints; resolved to the legacy kind's model. */
+  modelId?: string;
+  heading: number; health: number; color: number;
+}
 export interface Checkpoint {
   mission: MissionState; cash: number; health: number; vehicle: VehicleSnapshot;
   /** Added to version 1 saves without breaking older checkpoints. Essential cargo stays where it was left. */

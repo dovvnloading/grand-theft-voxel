@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import { createVehicleMesh, createCharacterMesh, disposeModel, poseCharacter, poseVehicle } from '../game/render/models';
+import { VEHICLE_CATALOG, defaultVehicleModel } from '../game/vehicle-catalog';
 
 test('evicting actors releases owned GPU resources without invalidating surviving actors', () => {
   const actors = [createVehicleMesh('sedan'), createVehicleMesh('sedan'), createVehicleMesh('patrol'), createCharacterMesh()];
@@ -85,6 +86,146 @@ test('vehicle wheels deform visible geometry and lamps follow simulation braking
       poseVehicle(model, { steering: 0, wheelSpin: 0, brakeLight: false, siren: true }, .2, true);
       assert.equal(red.emissiveIntensity, 5); assert.equal(blue.emissiveIntensity, 5, 'reduced flashes keeps both active lamps steady');
     }
+    disposeModel(model);
+  }
+});
+
+
+test('the complete fleet renders finite geometry within its physical footprint and material budget', () => {
+  const styles = new Set<string>();
+  for (const definition of VEHICLE_CATALOG) {
+    const model = createVehicleMesh(definition.kind, definition.spec.color, definition.id);
+    const bounds = new THREE.Box3();
+    let meshes = 0, vertices = 0;
+    model.updateMatrixWorld(true);
+    model.traverse(object => {
+      if (!(object instanceof THREE.Mesh)) return;
+      meshes++;
+      const positions = object.geometry.attributes.position;
+      assert.ok(positions && positions.count > 0, `${definition.id}: empty geometry`);
+      for (const value of positions.array) assert.ok(Number.isFinite(value), `${definition.id}: nonfinite vertex`);
+      for (const value of object.geometry.attributes.normal?.array ?? []) assert.ok(Number.isFinite(value), `${definition.id}: nonfinite normal`);
+      vertices += positions.count;
+      if (object.name !== 'headlight-beams') {
+        object.geometry.computeBoundingBox();
+        bounds.union(object.geometry.boundingBox!.clone().applyMatrix4(object.matrixWorld));
+      }
+    });
+    assert.ok(meshes <= (definition.visual.lightbar === 'none' ? 6 : 8), `${definition.id}: ${meshes} material batches`);
+    assert.ok(vertices < 8000, `${definition.id}: unbounded voxel detail`);
+    const size = bounds.getSize(new THREE.Vector3());
+    assert.ok(size.x >= definition.spec.width * .7 && size.x <= definition.spec.width + .35,
+      `${definition.id}: visual width ${size.x} mismatches physical width ${definition.spec.width}`);
+    assert.ok(size.z >= definition.spec.length * .85 && size.z <= definition.spec.length + .3,
+      `${definition.id}: visual length ${size.z} mismatches physical length ${definition.spec.length}`);
+    assert.ok(bounds.min.y >= -.01 && size.y > .5 && size.y <= definition.visual.height + 1.1,
+      `${definition.id}: invalid ground contact or height ${bounds.min.y}, ${size.y}`);
+    assert.equal(model.userData.modelId, definition.id);
+    assert.equal(model.userData.width, definition.spec.width);
+    assert.equal(model.userData.length, definition.spec.length);
+    const rig = body(model);
+    const expectedWheels = definition.visual.body === 'tank' ? 12
+      : ['motorcycle', 'scooter'].includes(definition.visual.body) ? 2 : definition.visual.axles * 2;
+    assert.equal(rig.skeleton.bones.filter(bone => bone.name.startsWith('wheel-')).length, expectedWheels, `${definition.id}: incorrect running gear`);
+    styles.add(definition.visual.body);
+    disposeModel(model);
+  }
+  assert.equal(styles.size, 29, 'the fleet must exercise all authored body families');
+});
+
+test('two-wheel, multi-axle and tracked running gear moves visible geometry without steering rear wheels', () => {
+  for (const style of ['motorcycle', 'scooter', 'bus', 'fire-engine', 'tank', 'forklift', 'monster'] as const) {
+    const definition = VEHICLE_CATALOG.find(item => item.visual.body === style)!;
+    assert.ok(definition, `missing ${style} fixture`);
+    const model = createVehicleMesh(definition.kind, undefined, definition.id), mesh = body(model);
+    const joints = mesh.geometry.attributes.skinIndex;
+    const index = Array.from({ length: joints.count }, (_, i) => i).find(i => joints.getX(i) === 1)!;
+    const resting = posedVertex(mesh, index);
+    poseVehicle(model, { steering: .8, wheelSpin: .7, brakeLight: true, siren: false }, 1);
+    assert.ok(posedVertex(mesh, index).distanceTo(resting) > .03, `${style}: visible wheel must roll`);
+    for (const bone of mesh.skeleton.bones) {
+      if (bone.name === 'wheel-rear' || bone.name === 'wheel-track') assert.equal(bone.rotation.y, 0, `${style}: fixed axle steering`);
+    }
+    poseVehicle(model, { steering: 0, wheelSpin: 0, brakeLight: false, siren: false }, 1);
+    assert.ok(posedVertex(mesh, index).distanceTo(resting) < 1e-6, `${style}: neutral pose must restore bind geometry`);
+    disposeModel(model);
+  }
+});
+
+test('every response and service lightbar honors siren state and reduced flashes', () => {
+  for (const definition of VEHICLE_CATALOG.filter(item => item.visual.lightbar !== 'none')) {
+    const model = createVehicleMesh(definition.kind, undefined, definition.id);
+    const red = (model.getObjectByName('siren-red') as THREE.Mesh<THREE.BufferGeometry, THREE.MeshStandardMaterial>).material;
+    const blue = (model.getObjectByName('siren-blue') as THREE.Mesh<THREE.BufferGeometry, THREE.MeshStandardMaterial>).material;
+    assert.ok(red && blue, `${definition.id}: missing service lamps`);
+    poseVehicle(model, { steering: 0, wheelSpin: 0, brakeLight: false, siren: true }, .2, true);
+    assert.equal(red.emissiveIntensity, 5); assert.equal(blue.emissiveIntensity, 5);
+    poseVehicle(model, { steering: 0, wheelSpin: 0, brakeLight: false, siren: false }, .2);
+    assert.equal(red.emissiveIntensity, .5); assert.equal(blue.emissiveIntensity, .5);
+    if (definition.visual.lightbar === 'red-blue') assert.notEqual(red.color.getHex(), blue.color.getHex());
+    else assert.equal(red.color.getHex(), blue.color.getHex(), `${definition.id}: service color consistency`);
+    disposeModel(model);
+  }
+});
+
+test('model selection and geometry preserve legacy callers and distinguish every body family', () => {
+  for (const kind of ['compact', 'sedan', 'coupe', 'van', 'patrol'] as const) {
+    const model = createVehicleMesh(kind), unknown = createVehicleMesh(kind, undefined, 'future-model');
+    assert.equal(model.userData.modelId, defaultVehicleModel(kind).id);
+    assert.equal(unknown.userData.modelId, defaultVehicleModel(kind).id);
+    disposeModel(model); disposeModel(unknown);
+  }
+  const signatures = new Set<string>();
+  for (const style of new Set(VEHICLE_CATALOG.map(item => item.visual.body))) {
+    const definition = VEHICLE_CATALOG.find(item => item.visual.body === style)!;
+    const model = createVehicleMesh(definition.kind, undefined, definition.id);
+    const geometry = body(model).geometry;
+    // Compare actual position buffers; colors and labels cannot manufacture silhouette variety.
+    const signature = Array.from(geometry.attributes.position.array).map(value => value.toFixed(3)).join(',');
+    assert.ok(!signatures.has(signature), `${style}: duplicate body geometry`);
+    signatures.add(signature); disposeModel(model);
+  }
+});
+
+test('specialist models own disposable resources even when spawned from the same definition', () => {
+  for (const style of ['tank', 'motorcycle', 'ambulance', 'fire-engine'] as const) {
+    const definition = VEHICLE_CATALOG.find(item => item.visual.body === style)!;
+    const first = createVehicleMesh(definition.kind, undefined, definition.id);
+    const second = createVehicleMesh(definition.kind, undefined, definition.id);
+    const resources = (model: THREE.Group) => {
+      const owned = new Set<THREE.BufferGeometry | THREE.Material | THREE.Texture>();
+      model.traverse(object => {
+        if (!(object instanceof THREE.Mesh)) return;
+        owned.add(object.geometry);
+        for (const material of Array.isArray(object.material) ? object.material : [object.material]) owned.add(material);
+        if (object instanceof THREE.SkinnedMesh) {
+          object.skeleton.computeBoneTexture(); if (object.skeleton.boneTexture) owned.add(object.skeleton.boneTexture);
+        }
+      });
+      return owned;
+    };
+    const firstResources = resources(first), secondResources = resources(second);
+    assert.ok([...firstResources].every(resource => !secondResources.has(resource)), `${style}: shared owned resource`);
+    let released = 0, survivorReleased = 0;
+    for (const resource of firstResources) resource.addEventListener('dispose', () => released++);
+    for (const resource of secondResources) resource.addEventListener('dispose', () => survivorReleased++);
+    disposeModel(first); disposeModel(first);
+    assert.equal(released, firstResources.size); assert.equal(survivorReleased, 0);
+    disposeModel(second);
+  }
+});
+
+
+test('two-wheel riders share the body batch and appear only while the bike has a driver', () => {
+  for (const style of ['motorcycle', 'scooter']) {
+    const definition = VEHICLE_CATALOG.find(item => item.visual.body === style)!;
+    const model = createVehicleMesh(definition.kind, undefined, definition.id);
+    const rider = body(model).skeleton.getBoneByName('rider')!;
+    assert.ok(rider); assert.equal(rider.scale.x, 0);
+    poseVehicle(model, { steering: 0, wheelSpin: 0, brakeLight: false, siren: false, driver: 'player' }, 0);
+    assert.equal(rider.scale.x, 1);
+    poseVehicle(model, { steering: 0, wheelSpin: 0, brakeLight: false, siren: false, driver: null }, 0);
+    assert.equal(rider.scale.x, 0);
     disposeModel(model);
   }
 });
