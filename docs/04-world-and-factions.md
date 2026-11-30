@@ -24,7 +24,7 @@ Six districts: Breakwater, Low Ward, Switchyard, Municipal Core, Crown Hill, Bla
 
 | District | Texture and identity | Power / places | Progression and changes |
 | --- | --- | --- | --- |
-| Breakwater | Container cranes, sodium amber, rust, ocean wind, union hall | Inez; tow yard, Mercer Diner, ferry terminal, ship repair | P00 open; M18 tow yard gone, alternate repair shop remains |
+| Breakwater | Container cranes, sodium amber, rust, ocean wind, union hall | Inez; tow yard, Mercer Diner, ferry terminal, ship repair | P00 open; M03 provisional and M06 ongoing protection of same Rook & Venn yard; M18 yard gone, neutral/owned garages remain; Switchyard refuge is default |
 | Low Ward | Flood lines, red brick, laundromats, empty lots, blue tarps | Reva; memorial, clinic, Mara's apartment, Sutter residence | Act I access; M11 damage, M20 refuge, M26 clinic state, M34 shelter |
 | Switchyard | Rail grids, scrap piles, painted shutters, workshops | Switchyard; Tess's shop, freight depot, union garage | Act II contacts, Act IV primary services; variable labor presence |
 | Municipal Core | Court, brutalist offices, bus terminal, bronze plaques | MRA / Blue Room; dispatch archive, civic hall, radio tower | Act II edges, Act III full jobs; Act VI event barriers with bypass |
