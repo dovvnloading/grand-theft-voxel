@@ -204,3 +204,16 @@ test('keyboard strike and sneak are held actions, while dodge and companion comm
     assert.equal(cleared.attack, false); assert.equal(cleared.sneak, false);
   } finally { env.close(); }
 });
+
+test('a quick keyboard or touch strike survives release before the next sampled frame', () => {
+  const env = setup();
+  try {
+    env.disconnect(); env.input.enabled = true; env.input.inVehicle = false;
+    env.key('keydown', 'KeyF'); env.key('keyup', 'KeyF');
+    assert.equal(env.input.sample().attack, true); assert.equal(env.input.sample().attack, false);
+    const strike = new TouchButton('attack');
+    env.input.attachTouch({ querySelectorAll: () => [strike] } as unknown as HTMLElement);
+    strike.pointer('pointerdown', 1); strike.pointer('pointerup', 1);
+    assert.equal(env.input.sample().attack, true); assert.equal(env.input.sample().attack, false);
+  } finally { env.close(); }
+});
