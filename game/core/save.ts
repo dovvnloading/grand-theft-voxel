@@ -1,7 +1,10 @@
 import { createGame, resetCheckpoint } from './simulation';
 import { createCampaign } from './campaign';
 import { M03_ENCOUNTER } from '../m03-content';
-import type { CampaignState, Checkpoint, GameState, MissionState, NpcSnapshot, VehicleKind, VehicleSnapshot, WorldDefinition } from './types';
+import { CITY_CONTRACTS, CITY_FINDS, CITY_JOB_LIMIT, cityContract } from '../city-activities';
+import { CITY_DISTRICTS } from '../city-content';
+import { createCityState } from './city-life';
+import type { CampaignState, Checkpoint, CityState, GameState, MissionState, NpcSnapshot, VehicleKind, VehicleSnapshot, WorldDefinition } from './types';
 
 export const SAVE_VERSION = 1;
 export const SAVE_KEY = 'low-water.save.v1';
@@ -146,6 +149,76 @@ function readActors(value: unknown, world: WorldDefinition, campaign: CampaignSt
 }
 const sameVehicle = (a: VehicleSnapshot, b: VehicleSnapshot) => Object.keys(a).every(key => a[key as keyof VehicleSnapshot] === b[key as keyof VehicleSnapshot]);
 
+function readCity(value: unknown, paid: Set<string>): CityState {
+  if (value === undefined) {
+    if ([...paid].some(id => id.startsWith('city_'))) fail('City rewards have no city progress.');
+    return createCityState();
+  }
+  const data = object(value, 'City progress');
+  const fields = ['freeRoam', 'active', 'completed', 'found', 'discovered', 'trackedContractId', 'totalEarned', 'lastResult'];
+  if (Object.keys(data).some(key => !fields.includes(key)) || fields.some(key => !Object.hasOwn(data, key))) fail('City progress is incomplete or unknown.');
+  const completedData = object(data.completed, 'City contract record'), completed: Record<string, number> = {};
+  for (const [id, count] of Object.entries(completedData)) {
+    if (!cityContract(id)) fail('Unknown completed city contract.');
+    completed[id] = number(count, 'City contract completion count', 1, CITY_JOB_LIMIT, true);
+  }
+  const count = Object.values(completed).reduce((sum, value) => sum + value, 0);
+  if (count > CITY_JOB_LIMIT) fail('Too many city contract records.');
+  const ids = (value: unknown, known: readonly string[], label: string): string[] => {
+    if (!Array.isArray(value) || value.length > known.length || value.some(id => typeof id !== 'string' || !known.includes(id)) || new Set(value).size !== value.length) fail(`${label} is invalid.`);
+    return [...value as string[]];
+  };
+  const found = ids(data.found, CITY_FINDS.map(item => item.id), 'Street finds');
+  const discovered = ids(data.discovered, CITY_DISTRICTS.map(item => item.id), 'Discovered districts');
+  if (data.trackedContractId !== null && (typeof data.trackedContractId !== 'string' || !cityContract(data.trackedContractId))) fail('Unknown tracked city contract.');
+  if (data.lastResult !== null && (typeof data.lastResult !== 'string' || data.lastResult.length > 400)) fail('City result text is invalid.');
+  let active: CityState['active'] = null;
+  if (data.active !== null) {
+    const item = object(data.active, 'Active city contract');
+    const activeFields = ['contractId', 'step', 'elapsed', 'vehicleId', 'startHealth', 'damageTaken', 'lastHealth'];
+    if (Object.keys(item).some(key => !activeFields.includes(key)) || activeFields.some(key => !Object.hasOwn(item, key))) fail('The city contract state is incomplete or unknown.');
+    const contract = typeof item.contractId === 'string' ? cityContract(item.contractId) : undefined;
+    if (!contract || count >= CITY_JOB_LIMIT) fail('The active city contract is invalid.');
+    if (contract!.kind === 'salvage' ? item.vehicleId !== null : !validId(item.vehicleId)) fail('The city contract vehicle is invalid.');
+    active = {
+      contractId: contract!.id, step: number(item.step, 'City contract stop', 0, contract!.stops.length - 1, true),
+      elapsed: number(item.elapsed, 'City contract time', 0, contract!.timeLimit),
+      vehicleId: item.vehicleId as string | null, startHealth: number(item.startHealth, 'City contract starting condition', 25, 100),
+      damageTaken: number(item.damageTaken, 'City contract damage', 0, 1000), lastHealth: number(item.lastHealth, 'City contract last condition', 0, 100),
+    };
+    if (active.elapsed >= contract!.timeLimit || contract!.kind === 'taxi' && active.damageTaken >= 45) fail('A failed city contract cannot remain active.');
+    if (contract!.kind === 'salvage' && (active.startHealth !== 100 || active.lastHealth !== 100 || active.damageTaken !== 0)) fail('An on-foot contract has invalid vehicle damage.');
+    if (data.trackedContractId !== active.contractId) fail('The active city contract is not tracked.');
+  }
+  let earned = 0;
+  for (const contract of CITY_CONTRACTS) {
+    for (let index = 0; index < (completed[contract.id] ?? 0); index++) {
+      if (!paid.has(`city_job_${contract.id}_${index}`)) fail('A city contract payment is missing.');
+      earned += contract.payout;
+    }
+  }
+  for (const item of CITY_FINDS) {
+    if (paid.has(`city_find_${item.id}`) !== found.includes(item.id)) fail('Street find rewards disagree with the collection.');
+    if (found.includes(item.id)) earned += item.amount;
+  }
+  for (const id of paid) {
+    if (!id.startsWith('city_')) continue;
+    if (id.startsWith('city_find_')) {
+      if (!CITY_FINDS.some(item => id === `city_find_${item.id}`)) fail('Unknown street find reward.');
+      continue;
+    }
+    const match = /^city_(job|bonus)_([a-z0-9-]+)_(\d+)$/.exec(id);
+    const contract = match ? cityContract(match[2]) : undefined;
+    const index = match ? Number(match[3]) : -1;
+    if (!match || !contract || !Number.isInteger(index) || String(index) !== match[3] || index < 0 || index >= (completed[contract.id] ?? 0)) fail('A city reward has no matching completion.');
+    if (match![1] === 'bonus') earned += contract!.bonus;
+  }
+  const totalEarned = number(data.totalEarned, 'City earnings', 0, 10_000_000, true);
+  if (totalEarned !== earned) fail('City earnings disagree with the payment record.');
+  return { freeRoam: boolean(data.freeRoam, 'City exploration mode'), active, completed, found, discovered,
+    trackedContractId: data.trackedContractId as string | null, totalEarned, lastResult: data.lastResult as string | null };
+}
+
 /** Saves the last committed checkpoint, not a partially completed transaction. */
 export function serializeSave(state: GameState): string {
   return JSON.stringify({ version: SAVE_VERSION, seed: state.seed, checkpoint: structuredClone(state.checkpoint), stats: { ...state.stats }, time: state.time });
@@ -174,7 +247,7 @@ export function restoreSave(raw: string, world: WorldDefinition): GameState {
   if (missionState.evidence !== missionState.satchelRecovered || (missionState.completed && !missionState.evidence)) fail('Essential evidence is missing.');
   if (stage === 'delivery' && missionState.evidence) fail('The evidence checkpoint is inconsistent.');
   const ledger = cp.rewardLedger;
-  if (!Array.isArray(ledger) || ledger.length > 10_007 || !ledger.every(id => typeof id === 'string' && /^(delivery_pay|p00_pay|m01_pay|m01_bonus|m02_pay|m02_cargo_bonus|m03_pay|repo_pay_\d+)$/.test(id)) || new Set(ledger).size !== ledger.length) fail('The reward ledger is invalid.');
+  if (!Array.isArray(ledger) || ledger.length > 10_007 + CITY_JOB_LIMIT * 2 + CITY_FINDS.length || !ledger.every(id => typeof id === 'string' && /^(delivery_pay|p00_pay|m01_pay|m01_bonus|m02_pay|m02_cargo_bonus|m03_pay|repo_pay_\d+|city_(job|bonus)_[a-z0-9-]+_\d+|city_find_[a-z0-9-]+)$/.test(id)) || new Set(ledger).size !== ledger.length) fail('The reward ledger is invalid.');
   const rewards = ledger as string[], paid = new Set(rewards);
   if (paid.has('delivery_pay') !== missionState.deliveryRewarded || paid.has('p00_pay') !== missionState.rewarded) fail('Reward records do not match the checkpoint.');
   const sideCompleted = number(cp.sideCompleted, 'Repo count', 0, 10_000, true);
@@ -215,10 +288,21 @@ export function restoreSave(raw: string, world: WorldDefinition): GameState {
     const essential = campaignVehicles.find(car => car.id === transport.id);
     if (essential && !sameVehicle(transport, essential)) fail('The companion campaign vehicle snapshots disagree.');
   } else if (companionVehicle) fail('An unoccupied companion vehicle was attached to the checkpoint.');
+  const city = readCity(cp.city, paid);
+  const cityVehicle = cp.cityVehicle === undefined ? undefined : readVehicle(cp.cityVehicle, world, 'City contract vehicle', 1);
+  if (city.active?.vehicleId) {
+    if (!cityVehicle || cityVehicle.id !== city.active.vehicleId || cityVehicle.health !== city.active.lastHealth) fail('The active city contract vehicle is missing or inconsistent.');
+    if (cityVehicle!.id === playerVehicle.id && !sameVehicle(cityVehicle!, playerVehicle)) fail('The active city transport snapshots disagree.');
+    if (companionVehicle?.id === cityVehicle!.id && !sameVehicle(companionVehicle, cityVehicle!)) fail('The companion city transport snapshots disagree.');
+    const essential = campaignVehicles.find(car => car.id === cityVehicle!.id);
+    if (essential && !sameVehicle(essential, cityVehicle!)) fail('The city campaign transport snapshots disagree.');
+  } else if (cityVehicle) fail('A city vehicle was saved without an active driving contract.');
+  if (city.active && !city.freeRoam && (!missionState.completed || !['m01_offer', 'm02_offer', 'm03_offer', 'complete'].includes(campaign.stage))) fail('The city contract overlaps an active story encounter.');
+  if ((city.freeRoam || city.active || city.trackedContractId || city.found.length || Object.keys(city.completed).length) && !playerPose) fail('The city checkpoint player position is missing.');
   const checkpoint: Checkpoint = {
     mission: missionState, cash: number(cp.cash, 'Cash', 0, 10_000_000, true), health: number(cp.health, 'Health', 0, 100),
     vehicle: playerVehicle, targetVehicle,
-    rewardLedger: [...rewards], sideCompleted, campaign, campaignVehicles, playerPose, peds, companionVehicle,
+    rewardLedger: [...rewards], sideCompleted, campaign, campaignVehicles, playerPose, peds, companionVehicle, city, cityVehicle,
   };
   const st = object(data.stats, 'Statistics');
   const stats: GameState['stats'] = {

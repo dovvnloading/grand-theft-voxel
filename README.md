@@ -12,11 +12,26 @@ Grand Theft Voxel is the repository/project name. **LOW WATER** is the proposed 
 
 ## Project status
 
-**Playable campaign v0.3.0 / narrative continuity v0.3.** The opening campaign now reaches **M03 — Everybody Eats**. Drive into the expanded east quay, enter Crown’s service yard on foot, work around directional guard patrols or confront them, and physically escort Kian back to Mercer. This pass introduces aimed melee, dodge, sneak, obstacle-aware guards and companions, an accessible worker shelter and persistent provisional yard protection.
+**City expansion v0.4.0 / campaign through M03 / narrative continuity v0.3.** Vesper Bay now spans **1,064 × 884 metres** (0.94 km², about **9.1×** the previous playable area), with all six districts open, 306 buildings, 20 named landmarks and 143 intersections. The four story jobs remain playable alongside courier runs, taxi fares, street circuits, salvage, discoveries, garages and clinics.
 
-**Play:** [LOW WATER — owner-private preview](https://low-water-vesper-bay.lagging.chatgpt.site) · **Development:** [draft PR #2](https://github.com/dovvnloading/grand-theft-voxel/pull/2) on [`codex/low-water-first-playable`](https://github.com/dovvnloading/grand-theft-voxel/tree/codex/low-water-first-playable).
+**Play:** [LOW WATER — owner-private build](https://low-water-vesper-bay.lagging.chatgpt.site) · **Development:** [draft PR #2](https://github.com/dovvnloading/grand-theft-voxel/pull/2) on [`codex/low-water-first-playable`](https://github.com/dovvnloading/grand-theft-voxel/tree/codex/low-water-first-playable).
 
-This is an early campaign foundation in one compact district. TypeScript runs the simulation and Three.js renders the voxel city. The rest of the campaign remains a design target; shipping hardware, a final production-engine decision, team/budget and release date remain open. The existing repository license is unchanged.
+### Explore the expanded city
+
+Choose **Explore Vesper Bay** on the title screen. You begin with a working car and a marked first pickup at the ferry terminal. Press **M** to open the atlas, choose a dispatch ticket, then drive to its contact and **press E** to accept it. The city shift has separate rotating save slots from the campaign and Everybody Eats chapter.
+
+- **12 repeatable contracts:** three courier runs, three taxi fares, three timed circuits and three salvage jobs. Routes cross districts; payments range from $220 to $800 plus a condition or time bonus.
+- **Physical handoffs:** courier and taxi jobs keep the car you accepted them in and require stopped deliveries. Circuits use ordered gates. Salvage requires leaving the vehicle for collection and return. Wrecks, expired timers and heavily damaged taxi fares allow another attempt.
+- **12 street finds:** recover records, lost objects and useful salvage on foot, each with a short local story and a one-time $60 reward.
+- **6 paid services:** three vehicle repair locations and three first-aid stops. Repairs preserve accumulated job damage.
+- **City life:** 54 moving traffic vehicles, 30 additional parked rides, nearby sidewalk crowds that react to fast cars and strikes, and visible contacts, service signs and record boxes.
+- **Neighborhood character:** docks and ferry slips; Low Ward tenements, market and memorial; Switchyard garages and scrap stacks; civic offices and radio mast; Crown Hill terraces and gardens; Blackglass theaters, hotels and night stalls.
+
+The atlas shows all districts, contract pickups, services, discovered records and your route. Active tickets retain their timer, next stop, required vehicle, damage and payments across checkpoints. City work is also available between campaign jobs after the prologue.
+
+This remains an early playable game. The campaign ends after **M03 — Everybody Eats**. M04 onward, firearms, general enterable interiors, property ownership and extensive systemic civilian interactions remain future work. Street crowds are ambient; M03 guards and its companion use physical encounter simulation. The license is unchanged.
+
+See [the city expansion and PR disposition](docs/17-city-expansion.md) for scope, architecture and verification.
 
 ### Four connected story jobs
 
@@ -85,7 +100,7 @@ Drive compact, sedan, coupe and van archetypes, each with its own acceleration, 
 
 Controller menus use the D-pad or left stick, **A** to select, **B** to return, and left/right to adjust settings. Touch braking becomes sprint on foot. Settings include remapping, volume, subtitle size, steering sensitivity, graphics quality and reduced effects.
 
-**Current scope:** P00 through M03 across Breakwater, Blackglass and the east quay extension; optional recovery/freight work; arcade pursuit and simplified traffic; a first close-combat/stealth encounter and physical companion; one accessible worker shelter. This remains an early game build. M04 onward, firearms, a general interior system, the full city, recorded performances and native/console builds remain future development. Implementation details are in [the campaign record](docs/16-act-i-campaign.md), [engine architecture](docs/14-engine-architecture.md), [asset/audio provenance](docs/13-audio-and-asset-provenance.md) and [validation history](docs/15-first-playable-validation.md).
+**Current scope:** six open city districts, 12 repeatable city contracts, 12 street finds and six paid services; P00 through M03 and optional recovery/freight work; arcade pursuit and traffic; close combat, stealth and a physical companion; one accessible worker shelter. M04 onward, firearms, a general interior system, deeper civilian simulation, recorded performances and native/console builds remain future development. Implementation details are in [the city expansion](docs/17-city-expansion.md), [campaign record](docs/16-act-i-campaign.md), [engine architecture](docs/14-engine-architecture.md), [asset/audio provenance](docs/13-audio-and-asset-provenance.md) and [validation history](docs/15-first-playable-validation.md).
 
 ### Earlier build captures
 
@@ -146,6 +161,7 @@ Read in this order. Documents share stable mission IDs and world state conventio
 | [14 — Engine architecture](docs/14-engine-architecture.md) | Runtime modules, browser stack and implementation boundaries |
 | [15 — Validation history](docs/15-first-playable-validation.md) | Automated coverage and observed browser checks by version |
 | [16 — Act I campaign](docs/16-act-i-campaign.md) | Implemented M01–M03, physical extraction, services, persistence and remaining scope |
+| [17 — City expansion](docs/17-city-expansion.md) | Six-district world, city contracts, persistence, scaling and PR disposition |
 
 **Spoiler warning:** Documents 02–05 and 09–12 disclose the entire story.
 

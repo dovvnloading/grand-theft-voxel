@@ -1,7 +1,9 @@
 import { CAMPAIGN_LOCATIONS } from '../campaign-content';
 import { M03_ENCOUNTER } from '../m03-content';
 import { createCampaign } from './campaign';
-import { createGame, resetCheckpoint } from './simulation';
+import { createGame, resetCheckpoint, captureCheckpoint } from './simulation';
+import { createCityState } from './city-life';
+import { CITY_CONTRACTS } from '../city-activities';
 import type { GameState, VehicleSnapshot, WorldDefinition } from './types';
 
 /** A separate, authored chapter entry. The caller owns its separate save slot. */
@@ -34,5 +36,15 @@ export function createM03ChapterState(world: WorldDefinition): GameState {
   resetCheckpoint(state, world);
   state.mission.failures = 0; state.checkpoint.mission.failures = 0;
   state.events = []; state.eventSerial = 0;
+  return state;
+}
+
+/** Independent open-city shift. Campaign milestones stay unearned. */
+export function createCityExplorationState(world: WorldDefinition): GameState {
+  const state = createGame(world);
+  state.city = createCityState(true);
+  state.city.trackedContractId = CITY_CONTRACTS[0].id;
+  state.events = []; state.eventSerial = 0;
+  captureCheckpoint(state, world);
   return state;
 }

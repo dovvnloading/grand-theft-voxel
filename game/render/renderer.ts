@@ -5,6 +5,8 @@ import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js'
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { createCity } from './city';
+import { createStreetLife } from './street-life';
+import { createActivityMarkers } from './activity-markers';
 import { createVehicleMesh, createCharacterMesh, disposeModel, poseCharacter, poseCharacterAction, poseVehicle } from './models';
 import { frameCamera, groundViewBounds } from './camera';
 import { WORLD } from '../world';
@@ -95,7 +97,8 @@ export class GameRenderer {
   private particlePool: Particle[] = [];
   private particleMesh: THREE.InstancedMesh;
   private matrix = new THREE.Object3D();
-  private pedestrians: { mesh: THREE.Group; x: number; z: number; axis: 'x' | 'z'; start: number; end: number; speed: number; direction: number }[] = [];
+  private streetLife: ReturnType<typeof createStreetLife>;
+  private activityMarkers: ReturnType<typeof createActivityMarkers>;
   private storyContacts = new Map<keyof typeof CAMPAIGN_CONTACTS, THREE.Group>();
   private encounterActors = new Map<string, EncounterView>();
   private chapterContacts = new Map<'inez' | 'mercer' | 'yardCrew', THREE.Group>();
@@ -199,36 +202,13 @@ export class GameRenderer {
     this.particleMesh.count = 0;
     this.particleMesh.frustumCulled = false;
     this.scene.add(this.particleMesh);
-    this.createPedestrians();
+    this.streetLife = createStreetLife(this.scene);
+    this.activityMarkers = createActivityMarkers(this.scene);
     this.createStoryContacts();
     this.createChapterContacts();
     this.resizeObserver = new ResizeObserver(() => this.resize());
     this.resizeObserver.observe(container);
     this.resize();
-  }
-
-  private createPedestrians(): void {
-    const colors = [0xa49069, 0x56757c, 0x8b5a49, 0x9d8c7b, 0x4d5c65, 0x604d61];
-    for (let i = 0; i < 22; i++) {
-      const axis: 'x' | 'z' = i % 2 ? 'x' : 'z';
-      const road = [-80, 0, 80][i % 3] + (i % 4 < 2 ? 9.5 : -9.5);
-      const segment = i % 3 === 0 ? -65 : i % 3 === 1 ? 13 : -126;
-      const mesh = createCharacterMesh(colors[i % colors.length]);
-      const x = axis === 'z' ? road : segment + (i * 11) % 40;
-      const z = axis === 'x' ? road : segment + (i * 7) % 40;
-      mesh.position.set(x, 0, z);
-      this.scene.add(mesh);
-      this.pedestrians.push({ mesh, x, z, axis, start: segment, end: segment + 44, speed: .7 + (i % 4) * .13, direction: i % 2 ? 1 : -1 });
-    }
-    // Ordinary shift traffic stays on the public sidewalks, outside Crown's fences.
-    for (const [x, z, axis, start, end, color] of [
-      [150.5, 22, 'z', 15, 53, 0x8c7455], [169.5, -45, 'z', -66, -18, 0x6f8384],
-      [249.5, 25, 'z', 15, 65, 0x9a816a], [249.5, -44, 'z', -67, -16, 0x58766b],
-      [193, -9.5, 'x', 178, 225, 0xb49c6b], [269, -89.5, 'x', 256, 284, 0x796a7e],
-    ] as const) {
-      const mesh = createCharacterMesh(color, 'civilian'); mesh.position.set(x, 0, z); this.scene.add(mesh);
-      this.pedestrians.push({ mesh, x, z, axis, start, end, speed: .86, direction: x > 220 ? -1 : 1 });
-    }
   }
 
   private createStoryContacts(): void {
@@ -453,10 +433,14 @@ export class GameRenderer {
     const vehicle = state.vehicles.find(v => v.id === state.player.vehicleId);
     const pos = activePosition(state);
     const speed = vehicle ? Math.abs(vehicle.speed) : 0;
+    const view = this.groundViewBounds();
     const alive = new Set<string>();
     for (const entity of state.vehicles) {
       alive.add(entity.id);
       let mesh = this.actors.get(entity.id);
+      const visible = entity.id === state.player.vehicleId || entity.x >= view.minX - 32 && entity.x <= view.maxX + 32 && entity.z >= view.minZ - 32 && entity.z <= view.maxZ + 32;
+      if (mesh) mesh.visible = visible;
+      if (!visible) continue;
       if (mesh && (mesh.userData.kind !== entity.kind || mesh.userData.color !== entity.color)) {
         disposeModel(mesh); this.actors.delete(entity.id); mesh = undefined;
       }
@@ -533,15 +517,8 @@ export class GameRenderer {
       this.rain.geometry.attributes.position.needsUpdate = true;
     }
     this.rain.visible = !this.reducedMotion;
-    for (const pedestrian of this.pedestrians) {
-      if (!paused) {
-        pedestrian[pedestrian.axis] += pedestrian.direction * pedestrian.speed * dt;
-        if (pedestrian[pedestrian.axis] > pedestrian.end || pedestrian[pedestrian.axis] < pedestrian.start) pedestrian.direction *= -1;
-        pedestrian.mesh.position.set(pedestrian.x, 0, pedestrian.z);
-        pedestrian.mesh.rotation.y = pedestrian.axis === 'x' ? -pedestrian.direction * Math.PI / 2 : pedestrian.direction > 0 ? Math.PI : 0;
-        poseCharacter(pedestrian.mesh, time * pedestrian.speed * 8 + pedestrian.start, .7);
-      }
-    }
+    this.streetLife.update(state, dt, this.focus, view);
+    this.activityMarkers.update(state, this.camera, this.focus, titleMode);
     this.updateStoryContacts(state);
     this.updateEncounterActors(state, dt, alpha, titleMode);
     if (!this.reducedMotion && vehicle && speed > 8 && Math.random() < dt * 35) this.spawnParticle(pos.x - Math.sin(vehicle.heading) * 2, pos.z + Math.cos(vehicle.heading) * 2, .15, input.handbrake ? 0xb3c4bd : 0x567f7b, .45, .14, 1.5);
@@ -602,7 +579,7 @@ export class GameRenderer {
   dispose(): void {
     this.resizeObserver.disconnect(); this.city.dispose();
     this.actors.forEach(disposeModel); this.actors.clear();
-    this.pedestrians.forEach(pedestrian => disposeModel(pedestrian.mesh)); this.pedestrians.length = 0;
+    this.streetLife.dispose(); this.activityMarkers.dispose();
     this.storyContacts.forEach(disposeModel); this.storyContacts.clear();
     this.chapterContacts.forEach(disposeModel); this.chapterContacts.clear();
     this.encounterActors.forEach(view => { view.labelTexture.dispose(); disposeModel(view.group); }); this.encounterActors.clear();

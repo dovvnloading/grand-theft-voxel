@@ -1,14 +1,183 @@
-/** The authored Breakwater / Blackglass slice. Simulation and art share these footprints. */
+import { CITY_BOUNDS, CITY_LANDMARKS, districtAt, type CityDistrictId, type CityLandmark } from './city-content';
+
+/** The original mission blocks and the wider city share collision and art footprints. */
 export interface WorldPoint { x: number; z: number }
 export interface Collider extends WorldPoint {
   id: string;
   width: number;
   depth: number;
   height: number;
-  kind?: 'warehouse' | 'rowhouse' | 'garage' | 'club' | 'diner' | 'office' | 'container' | 'fence' | 'utility' | 'wall' | 'cover';
+  kind?: 'warehouse' | 'rowhouse' | 'garage' | 'club' | 'diner' | 'office' | 'container' | 'fence' | 'utility' | 'wall' | 'cover'
+    | 'dumpster' | 'barricade' | 'tree' | 'stall' | 'monument' | 'planter' | 'tank';
   color?: number;
   accent?: number;
   sign?: string;
+}
+
+export interface CityBlock extends WorldPoint {
+  id: string; width: number; depth: number; districtId: CityDistrictId; layout: number; landmarkId?: string;
+}
+
+const streets = (first: number, last: number) => Array.from({ length: (last - first) / 80 + 1 }, (_, i) => first + i * 80);
+const CITY_ROADS = { vertical: streets(-400, 560), horizontal: streets(-720, 80), width: 14 };
+
+/** No generated footprint enters the 0.3 campaign rectangle. In particular,
+ * expanding the map cannot silently close Kian's gates or move saved vehicles. */
+function originalSlice(x: number, z: number, width: number, depth: number): boolean {
+  return x + width / 2 > -132 && x - width / 2 < 292 && z + depth / 2 > -132 && z - depth / 2 < 112;
+}
+
+function blockPlan(): CityBlock[] {
+  const blocks: CityBlock[] = [];
+  const xs = [CITY_BOUNDS.minX, ...CITY_ROADS.vertical, CITY_BOUNDS.maxX];
+  const zs = [CITY_BOUNDS.minZ, ...CITY_ROADS.horizontal, CITY_BOUNDS.maxZ];
+  for (let ix = 0; ix < xs.length - 1; ix++) for (let iz = 0; iz < zs.length - 1; iz++) {
+    const left = xs[ix] + (ix === 0 ? 4 : 10.5), right = xs[ix + 1] - (ix === xs.length - 2 ? 4 : 10.5);
+    const top = zs[iz] + (iz === 0 ? 4 : 10.5), bottom = zs[iz + 1] - (iz === zs.length - 2 ? 4 : 10.5);
+    const x = (left + right) / 2, z = (top + bottom) / 2, width = right - left, depth = bottom - top;
+    if (originalSlice(x, z, width, depth)) continue;
+    const district = districtAt(x, z)!;
+    const landmark = CITY_LANDMARKS.find(site => site.site !== 'existing' && site.block.x === x && site.block.z === z);
+    blocks.push({ id: `block-${ix}-${iz}`, x, z, width, depth, districtId: district.id, layout: (ix * 17 + iz * 7) % 5, landmarkId: landmark?.id });
+  }
+  return blocks;
+}
+
+export const CITY_BLOCKS: readonly CityBlock[] = blockPlan();
+
+const PALETTES: Record<CityDistrictId, { walls: number[]; accent: number }> = {
+  breakwater: { walls: [0x62594a, 0x596d67, 0x745342, 0x53656b], accent: 0xd1ad72 },
+  'low-ward': { walls: [0x79544a, 0x6b594e, 0x816550, 0x5c6660], accent: 0xc6aa7c },
+  switchyard: { walls: [0x5b6e67, 0x71624c, 0x6c5146, 0x59676f], accent: 0xd6a465 },
+  'municipal-core': { walls: [0x83877a, 0x727e77, 0x8f8b7e, 0x697d7b], accent: 0xb8c8b4 },
+  'crown-hill': { walls: [0xaaa696, 0xb6ae99, 0x8e9789, 0xa39b88], accent: 0xe0cd9c },
+  blackglass: { walls: [0x554b5b, 0x66505a, 0x48565d, 0x60595e], accent: 0xca8eb4 },
+};
+
+/** Seeded block kits deliberately leave service courts and continuous back
+ * alleys. Landmarks replace complete blocks so they remain readable destinations. */
+function cityExpansion(): Collider[] {
+  const result: Collider[] = [];
+  let serial = 0;
+  for (const block of CITY_BLOCKS) {
+    const palette = PALETTES[block.districtId];
+    const add = (kind: Collider['kind'], dx: number, dz: number, width: number, depth: number, height: number, sign?: string, color?: number, id?: string) => {
+      result.push({ id: id ?? `city-${block.id}-${serial++}`, kind, x: block.x + dx, z: block.z + dz, width, depth, height,
+        color: color ?? palette.walls[serial % palette.walls.length], accent: palette.accent, sign });
+    };
+    const site = CITY_LANDMARKS.find(item => item.id === block.landmarkId);
+    if (site) {
+      buildLandmark(site, add);
+      continue;
+    }
+    if (block.width < 50 || block.depth < 50) {
+      const dock = block.z > 80;
+      add(dock ? 'container' : block.districtId === 'switchyard' ? 'warehouse' : 'rowhouse', 0, 0,
+        block.width - 2, block.depth - 2, dock ? 3.5 + block.layout : 9 + block.layout * 2);
+      continue;
+    }
+    if (block.districtId === 'breakwater' || block.districtId === 'switchyard') {
+      if (block.layout % 2 === 0) {
+        add('warehouse', -9, -9, 39, 38, 9 + block.layout * 1.5);
+        add('container', 23, -15, 10, 26, 3.8);
+        add('container', 22, 12, 12, 12, 3.1);
+        add('utility', -24, 23, 7, 6, 2.1);
+        add('dumpster', 24, 24, 4.5, 3, 2.1, undefined, 0x4d6b5d);
+      } else {
+        add('garage', 0, -20, 54, 17, 8);
+        add('warehouse', -21, 8, 16, 32, 10 + block.layout);
+        add('office', 22, 10, 14, 30, 8 + block.layout);
+        add('barricade', -13, 24, 5, 1.5, 1.1);
+      }
+    } else if (block.districtId === 'low-ward') {
+      if (block.layout % 2 === 0) {
+        for (const dx of [-19, 19]) for (const dz of [-20, 0, 20]) add('rowhouse', dx, dz, 18, 16, 11 + ((serial * 7) % 5) * 2);
+      } else {
+        add('rowhouse', 0, -21, 54, 16, 16 + block.layout);
+        add('rowhouse', -22, 6, 14, 34, 12 + block.layout);
+        add('rowhouse', 22, 6, 14, 34, 14 + block.layout);
+      }
+      add('dumpster', -7, -27, 3.5, 2.5, 1.8, undefined, 0x536959);
+    } else if (block.districtId === 'municipal-core') {
+      add('office', -10, -8, 36, 38, 17 + block.layout * 3);
+      add(block.layout === 2 ? 'garage' : 'office', 22, 4, 14, 43, 9 + block.layout * 2);
+      add('planter', -24, 25, 7, 4, .9, undefined, 0x798577);
+      add('tree', 22, 27, 2, 2, 5.8);
+    } else if (block.districtId === 'crown-hill') {
+      for (const dx of [-18, 18]) add('office', dx, -6, 21, 36, 10 + ((serial * 3) % 4) * 2);
+      for (const dx of [-22, 22]) add('planter', dx, 22, 11, 8, .8, undefined, 0x92947d);
+      add('tree', -25, -26, 2, 2, 6.4);
+      add('tree', 25, -26, 2, 2, 6.4);
+    } else {
+      if (block.layout === 0) {
+        add('club', -12, -6, 33, 42, 13, undefined, 0x554454);
+        add('rowhouse', 23, -16, 12, 24, 21);
+        add('stall', 24, 15, 8, 8, 3.2, undefined, 0xab6e90);
+      } else {
+        for (const dx of [-18, 18]) for (const dz of [-18, 18]) add(block.layout === 2 && dx < 0 ? 'club' : 'rowhouse', dx, dz, 23, 22, 12 + ((serial * 7) % 6) * 2);
+      }
+      add('dumpster', 0, -26, 4, 3, 2, undefined, 0x465d59);
+    }
+  }
+  return result;
+}
+
+type AddFootprint = (kind: Collider['kind'], dx: number, dz: number, width: number, depth: number, height: number, sign?: string, color?: number, id?: string) => void;
+
+function buildLandmark(site: CityLandmark, add: AddFootprint): void {
+  const title = site.name.toUpperCase();
+  const building = (kind: Collider['kind'], width: number, depth: number, height: number, z = -10, color?: number) => add(kind, 0, z, width, depth, height, title, color, `city-${site.id}`);
+  switch (site.site) {
+    case 'memorial':
+      add('monument', 0, -9, 9, 7, 5, undefined, 0x859087, `city-${site.id}`);
+      for (const dx of [-18, 18]) { add('wall', dx, -17, 17, 1.2, 2.2, undefined, 0x6f7971); add('tree', dx * 1.35, 9, 2, 2, 5); }
+      break;
+    case 'park':
+      add('monument', 0, -10, 12, 12, 2.2, undefined, 0xb2b39b, `city-${site.id}`);
+      for (const dx of [-23, 23]) for (const dz of [-22, 15]) add('tree', dx, dz, 2, 2, 7);
+      for (const dx of [-23, 23]) add('planter', dx, -3, 9, 8, .75);
+      break;
+    case 'market': case 'night-market':
+      building('rowhouse', 20, 12, 8, -23, site.site === 'market' ? 0x80634d : 0x70525f);
+      for (const dx of [-22, 22]) for (const dz of [-17, 1, 19]) add('stall', dx, dz, 10, 9, 3.4, undefined, site.site === 'market' ? 0xb39057 : 0xb776a1);
+      break;
+    case 'housing':
+      building('rowhouse', 28, 12, 18, -23);
+      for (const dx of [-22, 22]) add('rowhouse', dx, -2, 14, 44, 16);
+      add('dumpster', -23, 26, 4, 3, 1.8);
+      break;
+    case 'terminal':
+      building('office', 50, 24, 9, -14, 0x72847c);
+      add('office', -23, 14, 10, 10, 4.5, undefined, 0x9a9279);
+      add('planter', 24, 17, 7, 5, 1);
+      break;
+    case 'shipyard': case 'freight':
+      building('warehouse', 49, 26, 12, -15);
+      add('container', -24, 13, 9, 20, 3.6);
+      add('container', 24, 13, 9, 20, 4.8);
+      break;
+    case 'scrapyard':
+      building('warehouse', 34, 18, 8, -20);
+      for (const dx of [-23, 23]) for (const dz of [0, 20]) add('utility', dx, dz, 9, 8, 3);
+      add('tank', 22, -22, 9, 9, 10, undefined, 0x7c8173);
+      break;
+    case 'garage':
+      building('garage', 52, 28, 9, -14, 0x617d6a);
+      for (const dx of [-24, 24]) add('utility', dx, 18, 7, 6, 2);
+      break;
+    case 'clinic':
+      building('office', 44, 30, 13, -10, 0x8e9b89);
+      add('office', -25, 13, 8, 12, 5.5, undefined, 0x798e80);
+      add('planter', 25, 17, 6, 5, .8);
+      break;
+    case 'civic': building('office', 48, 36, 23, -8, 0x9a9b89); break;
+    case 'archive': building('office', 52, 33, 19, -10, 0x7c8c84); break;
+    case 'radio': building('office', 42, 28, 14, -13, 0x6f8279); add('garage', -24, 12, 9, 14, 5); break;
+    case 'headquarters': building('office', 42, 42, 32, -7, 0xb1ab94); break;
+    case 'title-office': building('office', 48, 32, 20, -11, 0xa5ad98); break;
+    case 'theater': building('club', 52, 38, 18, -7, 0x695367); break;
+    case 'arcade': building('club', 50, 29, 12, -13, 0x506474); for (const dx of [-24, 24]) add('stall', dx, 16, 8, 8, 3.3); break;
+  }
 }
 export interface WorldDefinition {
   bounds: { minX: number; maxX: number; minZ: number; maxZ: number };
@@ -18,8 +187,8 @@ export interface WorldDefinition {
 }
 
 export const WORLD: WorldDefinition = {
-  bounds: { minX: -132, maxX: 292, minZ: -132, maxZ: 112 },
-  roads: { vertical: [-80, 0, 80, 160, 240], horizontal: [-80, 0, 80], width: 14 },
+  bounds: { ...CITY_BOUNDS },
+  roads: CITY_ROADS,
   locations: {
     yard: { x: -43, z: 44 }, starter: { x: -80, z: 92 },
     target: { x: 47, z: -47 }, repair: { x: -43, z: 44 },
@@ -83,5 +252,18 @@ export const WORLD: WorldDefinition = {
     { id: 'worker-shelter-south-east', kind: 'wall', x: 224, z: 42, width: 10, depth: 1, height: 3.3, color: 0xa4a795 },
     { id: 'worker-shelter-bench', kind: 'cover', x: 224, z: 22, width: 6, depth: 2, height: 1.0, color: 0x7b6850 },
     { id: 'worker-shelter-lockers', kind: 'cover', x: 227.5, z: 29, width: 1.1, depth: 5, height: 2.2, color: 0x607a72 },
+    ...cityExpansion(),
   ],
 };
+
+// The shared spatial index can safely cache this authored world. Tests and
+// editor experiments that need mutations should use structuredClone(WORLD).
+for (const obstacle of WORLD.obstacles) Object.freeze(obstacle);
+Object.freeze(WORLD.obstacles);
+Object.freeze(WORLD.bounds);
+Object.freeze(WORLD.roads.vertical);
+Object.freeze(WORLD.roads.horizontal);
+Object.freeze(WORLD.roads);
+for (const location of Object.values(WORLD.locations)) Object.freeze(location);
+Object.freeze(WORLD.locations);
+Object.freeze(WORLD);

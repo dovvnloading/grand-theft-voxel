@@ -4,9 +4,10 @@ import { GameRenderer } from './render/renderer';
 import { InputController, DEFAULT_BINDINGS, type BindingAction } from './input';
 import { GameUI, DEFAULT_SETTINGS, type Settings, type Screen } from './ui';
 import { WORLD } from './world';
-import { createGame, stepGame, resetCheckpoint, activeVehicle, objectiveFor, chooseHarborOutcome, FIXED_STEP, EMPTY_INPUT } from './core/simulation';
-import { loadCheckpoint, storeCheckpoint, SAVE_PREFIX, CHAPTER_SAVE_PREFIX, type LoadedCheckpoint } from './storage';
-import { createM03ChapterState } from './core/chapter';
+import { createGame, stepGame, resetCheckpoint, captureCheckpoint, activeVehicle, objectiveFor, chooseHarborOutcome, FIXED_STEP, EMPTY_INPUT } from './core/simulation';
+import { loadCheckpoint, storeCheckpoint, SAVE_PREFIX, CHAPTER_SAVE_PREFIX, CITY_SAVE_PREFIX, type LoadedCheckpoint } from './storage';
+import { createM03ChapterState, createCityExplorationState } from './core/chapter';
+import { trackCityContract, cancelCityContract, cityCanStart, type CityHooks } from './core/city-life';
 import type { GameEvent, GameInput, GameState } from './core/types';
 import { MISSION_BEATS, EVENT_DIALOGUE, radioLines } from './content';
 import { CAMPAIGN_DIALOGUE } from './campaign-content';
@@ -26,6 +27,7 @@ let state = restored.state ?? createGame(WORLD);
 let menuState = createGame(WORLD, 1998);
 const ui = new GameUI(root, settings, restored.state !== null);
 if (readCheckpoint(CHAPTER_SAVE_PREFIX).state) ui.setHasSave(true);
+if (readCheckpoint(CITY_SAVE_PREFIX).state) ui.setCityHasSave();
 let renderer: GameRenderer;
 let started = false, radioEnabled = true, disposed = false;
 let accumulator = 0, lastTime = performance.now(), elapsedRender = 0;
@@ -106,7 +108,8 @@ function readCheckpoint(prefix = SAVE_PREFIX): LoadedCheckpoint {
 function saveCheckpoint(): void {
   try {
     storeCheckpoint(localStorage, state, WORLD, activeSavePrefix);
-    ui.setSaveStatus(activeSavePrefix === SAVE_PREFIX ? 'CHECKPOINT SAVED' : 'CHAPTER SAVED'); ui.setHasSave(activeSavePrefix !== SAVE_PREFIX);
+    ui.setSaveStatus(activeSavePrefix === SAVE_PREFIX ? 'CHECKPOINT SAVED' : activeSavePrefix === CITY_SAVE_PREFIX ? 'CITY SAVED' : 'CHAPTER SAVED');
+    if (activeSavePrefix === CITY_SAVE_PREFIX) ui.setCityHasSave(); else ui.setHasSave(activeSavePrefix === CHAPTER_SAVE_PREFIX);
   } catch { ui.setSaveStatus('SAVE UNAVAILABLE'); ui.notify('Your browser could not store this checkpoint. Keep this tab open to retain the session.', 'SAVE NOTICE', 9); }
 }
 
@@ -157,6 +160,21 @@ function beginChapter(restart = false): void {
   ui.notify(loaded?.state ? objectiveFor(state, WORLD).title : 'Meet Inez outside Mercer. She has a worker who needs a way out.', 'EVERYBODY EATS / CHAPTER', 7);
 }
 
+function beginCity(): void {
+  stopCapture('City shift changed');
+  const loaded = readCheckpoint(CITY_SAVE_PREFIX);
+  state = loaded.state ?? createCityExplorationState(WORLD);
+  activeSavePrefix = CITY_SAVE_PREFIX; started = true; completionPending = null;
+  lastEventId = state.eventSerial; radioClock = 0;
+  ui.clearDialogue(); ui.setChapterMode(false); renderer.snapToPlayer(state); screen('game');
+  if (!loaded.state) saveCheckpoint();
+  ui.notify(loaded.state ? 'Your city shift is ready. Open the atlas to pick your next ticket.' : 'Your car, six districts, twelve contracts. The ferry dispatcher has your first ticket. M opens the atlas.', 'VESPER BAY / AFTER HOURS', 8);
+}
+function cityMenuHooks(): CityHooks {
+  return { capture: () => { captureCheckpoint(state, WORLD); saveCheckpoint(); }, reward: () => false,
+    emit: (_type, _key, extra) => { if (extra?.text) ui.notify(extra.text, 'CITY DISPATCH', 6); } };
+}
+
 function toggleRadio(): void { radioEnabled = !radioEnabled; ui.setRadio(radioEnabled); audio.setMusicVolume(radioEnabled ? settings.music : 0); }
 
 ui.onAction = (action, value) => {
@@ -172,6 +190,18 @@ ui.onAction = (action, value) => {
   }
   if (action === 'continue') begin(true);
   if (action === 'chapter') beginChapter();
+  if (action === 'city') beginCity();
+  if (action === 'city-track' && value) {
+    if (state.city.active?.contractId === value) { screen('game'); ui.notify('Your current route is marked. The clock resumes with the city.', 'CITY DISPATCH', 4); return; }
+    if (!cityCanStart(state) && !state.city.active) ui.notify('Finish your current story job first. City contracts are available between story jobs and in Explore Vesper Bay.', 'CITY DISPATCH', 7);
+    else if (trackCityContract(state, value)) { captureCheckpoint(state, WORLD); saveCheckpoint(); screen('game'); ui.notify('Pickup marked. Meet the contact to accept the ticket.', 'CITY DISPATCH', 5); }
+  }
+  if (action === 'city-untrack' && trackCityContract(state, null)) {
+    if (cityCanStart(state) && state.recoveryTimer <= 0) captureCheckpoint(state, WORLD);
+    else if (state.checkpoint.city) state.checkpoint.city.trackedContractId = null;
+    saveCheckpoint(); screen('game');
+  }
+  if (action === 'city-cancel' && cancelCityContract(state, cityMenuHooks())) screen('game');
   if (action === 'chapter-restart') {
     if (performance.now() > confirmChapterUntil) {
       confirmChapterUntil = performance.now() + 5000; ui.confirmChapterRestart();
@@ -241,6 +271,13 @@ function hasStoredCheckpoint(): boolean {
 }
 
 function handleEvent(event: GameEvent): void {
+  if (event.key.startsWith('city_') && event.text && event.type !== 'reward') {
+    ui.notify(event.text, event.key === 'city_district' ? 'DISTRICT DISCOVERED' : event.key === 'city_find' ? 'CITY RECORD' : 'CITY DISPATCH', event.key === 'city_find' ? 9 : 6);
+    if (event.key === 'city_started' || event.key === 'city_stop') audio.play('pager');
+    if (event.key === 'city_service') audio.play('repair');
+    if (event.key === 'city_completed') audio.play('complete');
+    if (event.key !== 'city_blocked') saveCheckpoint();
+  }
   if (event.type === 'collision') { audio.play('impact'); renderer.impact(event.x ?? 0, event.z ?? 0, event.value ?? 5); }
   if (event.type === 'reward') { audio.play('reward'); ui.notify(`+$${event.value ?? 0}`, 'PAYMENT RECEIVED', 4); }
   if (event.type === 'vehicle') {

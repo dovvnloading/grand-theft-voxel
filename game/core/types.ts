@@ -42,6 +42,25 @@ export interface MissionState {
   satchelRecovered: boolean; targetWrecked: boolean; failures: number;
 }
 export interface SideJobState { active: boolean; carId: string | null; completed: number; payout: number }
+export interface CityContractState {
+  contractId: string;
+  step: number;
+  elapsed: number;
+  vehicleId: string | null;
+  startHealth: number;
+  damageTaken: number;
+  lastHealth: number;
+}
+export interface CityState {
+  freeRoam: boolean;
+  active: CityContractState | null;
+  completed: Record<string, number>;
+  found: string[];
+  discovered: string[];
+  trackedContractId: string | null;
+  totalEarned: number;
+  lastResult: string | null;
+}
 export type CampaignStage = 'm01_offer' | 'm01_collect' | 'm01_return' | 'm02_offer' | 'm02_collect' | 'm02_drive' | 'm02_choice' | 'm02_assist' | 'm02_deliver' | 'm03_offer' | 'm03_reach_worker' | 'm03_escort' | 'm03_return' | 'complete';
 export interface CampaignState {
   stage: CampaignStage; m01Complete: boolean; m02Complete: boolean;
@@ -89,13 +108,15 @@ export interface Checkpoint {
   playerPose?: Vec2 & { heading: number; vehicleId: string | null };
   peds?: NpcSnapshot[];
   companionVehicle?: VehicleSnapshot;
+  city?: CityState;
+  cityVehicle?: VehicleSnapshot;
   rewardLedger: string[]; sideCompleted: number;
 }
 export interface GameStats { distance: number; collisions: number; topSpeed: number; pursuitsEscaped: number; completedJobs: number }
 export interface GameState {
   time: number; tick: number; seed: number; rng: number;
   vehicles: VehicleState[]; player: PlayerState; wanted: WantedState;
-  mission: MissionState; campaign: CampaignState; sideJob: SideJobState; events: GameEvent[]; eventSerial: number;
+  mission: MissionState; campaign: CampaignState; city: CityState; sideJob: SideJobState; events: GameEvent[]; eventSerial: number;
   peds: NpcState[]; foot: FootState;
   rewardLedger: string[]; checkpoint: Checkpoint; stats: GameStats;
   interactHeld: boolean; recoveryTimer: number; recoveryReason: string | null;

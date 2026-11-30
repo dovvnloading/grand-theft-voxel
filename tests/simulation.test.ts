@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { WORLD } from '../game/world';
-import { activeVehicle, createGame, EMPTY_INPUT, FIXED_STEP, hasLineOfSight, interact, interactionPrompt, objectiveFor, resetCheckpoint, routeTo, stepGame, VEHICLE_SPECS } from '../game/core/simulation';
+import { activeVehicle, createGame, EMPTY_INPUT, FIXED_STEP, hasLineOfSight, interact, interactionPrompt, objectiveFor, resetCheckpoint, routeTo, stepGame, VEHICLE_SPECS, vehiclePopulationLimit } from '../game/core/simulation';
 import { restoreSave, SaveValidationError, serializeSave } from '../game/core/save';
 import type { GameInput, GameState, Vec2, WorldDefinition } from '../game/core/types';
 import { clearRouteSegment } from '../game/navigation';
@@ -36,7 +36,7 @@ test('a fixed input recording produces a deterministic simulation', () => {
     stepGame(a, input, FIXED_STEP, WORLD); stepGame(b, input, FIXED_STEP, WORLD);
   }
   assert.deepEqual(a, b); assert.notDeepEqual(createGame(WORLD, 41).vehicles[4], createGame(WORLD, 42).vehicles[4]);
-  assert.ok(a.events.length <= 80); assert.ok(a.vehicles.length <= 19);
+  assert.ok(a.events.length <= 80); assert.ok(a.vehicles.length <= vehiclePopulationLimit(WORLD));
 });
 
 test('vehicle classes accelerate distinctly; reverse first brakes forward motion', () => {
@@ -200,13 +200,13 @@ test('post-prologue hard witnessed impacts trigger tier one, then tier two withi
   stagedImpact(s, world, 24, 'driver'); assert.equal(s.wanted.phase, 'alert'); assert.equal(s.wanted.tier, 1);
   stagedImpact(s, world, 24, 'driver'); stagedImpact(s, world, 24, 'driver'); stagedImpact(s, world, 24, 'driver');
   assert.equal(s.wanted.tier, 2); assert.equal(s.wanted.spawned, false);
-  while (s.vehicles.length < 19) {
+  while (s.vehicles.length < vehiclePopulationLimit(world)) {
     const parked = structuredClone(s.vehicles[1]);
     Object.assign(parked, { id: `parked-extra-${s.vehicles.length}`, role: 'parked', driver: null, x: -400 + s.vehicles.length * 8, z: -400 }); s.vehicles.push(parked);
   }
   stepGame(s, EMPTY_INPUT, FIXED_STEP, world);
   assert.equal(s.vehicles.filter(car => car.role === 'police' && car.health > 0).length, 2);
-  assert.ok(s.vehicles.length <= 19);
+  assert.ok(s.vehicles.length <= vehiclePopulationLimit(WORLD));
   const restored = restoreSave(serializeSave(s), WORLD);
   assert.equal(restored.wanted.phase, 'clear'); assert.deepEqual(restored.disturbance.incidents, []);
 });
@@ -232,7 +232,7 @@ test('repeatable repos pay exactly once and keep a fixed entity budget', () => {
     interact(s, WORLD); const car = s.vehicles.find(v => v.id === s.sideJob.carId)!;
     Object.assign(s.player, { x: car.x + 3, z: car.z }); interact(s, WORLD); assert.equal(s.sideJob.active, true);
     placeCar(s, WORLD.locations.yard); interact(s, WORLD); assert.equal(s.sideJob.completed, i + 1); assert.equal(s.player.cash, 780 + 175 * (i + 1));
-    assert.ok(s.vehicles.length <= 19); assert.ok(s.events.length <= 80);
+    assert.ok(s.vehicles.length <= vehiclePopulationLimit(WORLD)); assert.ok(s.events.length <= 80);
   }
 });
 

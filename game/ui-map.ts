@@ -1,7 +1,8 @@
 import { WORLD, type WorldPoint } from './world';
 import { activePosition } from './core/simulation';
 import type { GameState } from './core/types';
-import { CAMPAIGN_LOCATIONS } from './campaign-content';
+import { CITY_DISTRICTS } from './city-content';
+import { CITY_CONTRACTS, CITY_SERVICES, CITY_FINDS } from './city-activities';
 import { M03_ENCOUNTER } from './m03-content';
 
 export function drawMap(canvas: HTMLCanvasElement, state: GameState, route: WorldPoint[], full: boolean): void {
@@ -15,6 +16,11 @@ export function drawMap(canvas: HTMLCanvasElement, state: GameState, route: Worl
   ctx.fillStyle = '#122124'; ctx.fillRect(0, 0, w, h);
   ctx.fillStyle = '#193335'; ctx.fillRect(0, z(bounds.maxZ + 1), w, h);
   ctx.fillStyle = '#213437'; ctx.fillRect(x(bounds.minX), z(bounds.minZ), worldWidth * scale, worldDepth * scale);
+  for (const district of CITY_DISTRICTS) {
+    const b = district.bounds;
+    ctx.fillStyle = '#' + district.color.toString(16).padStart(6, '0') + '17';
+    ctx.fillRect(x(b.minX), z(b.minZ), (b.maxX - b.minX) * scale, (b.maxZ - b.minZ) * scale);
+  }
   ctx.strokeStyle = '#17292d'; ctx.lineWidth = 1;
   for (let n = Math.floor(bounds.minX / 20) * 20; n <= bounds.maxX + 20; n += 20) { ctx.beginPath(); ctx.moveTo(x(n), 0); ctx.lineTo(x(n), h); ctx.stroke(); }
   for (let n = Math.floor(bounds.minZ / 20) * 20; n <= bounds.maxZ + 20; n += 20) { ctx.beginPath(); ctx.moveTo(0, z(n)); ctx.lineTo(w, z(n)); ctx.stroke(); }
@@ -63,12 +69,40 @@ export function drawMap(canvas: HTMLCanvasElement, state: GameState, route: Worl
       ctx.fillStyle = ped.mode === 'downed' ? '#f48d69' : '#9ed4b2'; ctx.fillRect(-4, -4, 8, 8); ctx.restore();
     }
   }
+  // Real pickup and service coordinates are shared with interaction and persistence.
+  for (let i = 0; i < CITY_CONTRACTS.length; i++) {
+    const job = CITY_CONTRACTS[i], selected = state.city?.trackedContractId === job.id || state.city?.active?.contractId === job.id;
+    if (!full && Math.hypot(job.start.x - p.x, job.start.z - p.z) > span) continue;
+    const r = full ? selected ? 10 : 8 : 5;
+    ctx.fillStyle = selected ? '#f0c180' : '#213c3c'; ctx.strokeStyle = '#e0b77c'; ctx.lineWidth = selected ? 2 : 1;
+    ctx.beginPath(); ctx.arc(x(job.start.x), z(job.start.z), r, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = selected ? '#19282b' : '#f0d7ad'; ctx.font = 'bold 9px monospace'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillText(full ? String(i + 1).padStart(2, '0') : '$', x(job.start.x), z(job.start.z));
+  }
+  for (const service of CITY_SERVICES) {
+    if (!full && Math.hypot(service.position.x - p.x, service.position.z - p.z) > span) continue;
+    const sx = x(service.position.x), sz = z(service.position.z);
+    ctx.fillStyle = '#9ed4b2'; ctx.strokeStyle = '#15282c'; ctx.lineWidth = 1;
+    ctx.fillRect(sx - 4, sz - 4, 8, 8); ctx.strokeRect(sx - 4, sz - 4, 8, 8);
+    if (!full) { ctx.fillStyle = '#15362c'; ctx.font = 'bold 9px monospace'; ctx.fillText(service.kind === 'repair' ? 'R' : '+', sx, sz); }
+  }
+  for (const find of CITY_FINDS) {
+    const found = state.city?.found.includes(find.id);
+    if (full ? !found : !found && Math.hypot(find.position.x - p.x, find.position.z - p.z) > 38) continue;
+    ctx.strokeStyle = found ? '#567f81' : '#a1e3e6'; ctx.lineWidth = 1.5;
+    ctx.save(); ctx.translate(x(find.position.x), z(find.position.z)); ctx.rotate(Math.PI / 4); ctx.strokeRect(-3, -3, 6, 6); ctx.restore();
+  }
   if (full) {
-    const landmarks = [{ x: -44, z: 43, label: '01' }, { x: 47, z: -47, label: '02' }, { x: 43, z: 27, label: '03' }, { x: -1, z: 94, label: '04' },
-      { ...CAMPAIGN_LOCATIONS.workshop, label: '05' }, { ...CAMPAIGN_LOCATIONS.freightPickup, label: '06' }, { x: 193, z: 19, label: '07' }];
-    ctx.font = 'bold 14px monospace'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-    for (const item of landmarks) { ctx.fillStyle = '#152729'; ctx.fillRect(x(item.x) - 15, z(item.z) - 13, 30, 26); ctx.strokeStyle = '#9aa493'; ctx.lineWidth = 1; ctx.strokeRect(x(item.x) - 15, z(item.z) - 13, 30, 26); ctx.fillStyle = '#e0dfcd'; ctx.fillText(item.label, x(item.x), z(item.z)); }
-    ctx.font = '12px monospace'; ctx.fillStyle = '#9db3aa'; ctx.fillText('BLACKGLASS', x(20), z(bounds.minZ - 13)); ctx.fillText('BREAKWATER', x(-48), z(bounds.maxZ + 15)); ctx.fillText('EAST QUAY', x(210), z(bounds.minZ - 13)); ctx.fillStyle = '#728e89'; ctx.fillText('VESPER BAY', x(165), z(bounds.maxZ + 25));
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    for (const district of CITY_DISTRICTS) {
+      const b = district.bounds, labelX = x((b.minX + b.maxX) / 2), labelZ = z(b.minZ + 24);
+      ctx.font = 'bold 12px monospace';
+      const text = district.name.toUpperCase(), width = ctx.measureText(text).width;
+      ctx.fillStyle = 'rgba(13, 30, 33, .86)'; ctx.fillRect(labelX - width / 2 - 7, labelZ - 9, width + 14, 18);
+      ctx.fillStyle = '#' + district.color.toString(16).padStart(6, '0'); ctx.fillText(text, labelX, labelZ);
+    }
+    ctx.font = '10px monospace'; ctx.fillStyle = '#94b4ac';
+    ctx.fillText('VESPER BAY / ATLANTIC WATERFRONT', x((bounds.minX + bounds.maxX) / 2), z(bounds.maxZ + 22));
   }
   ctx.save(); ctx.translate(x(p.x), z(p.z));
   const vehicle = state.vehicles.find(v => v.id === state.player.vehicleId);

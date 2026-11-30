@@ -4,6 +4,7 @@ import type { GameState, WorldDefinition } from './core/types';
 export interface SaveStorage { getItem(key: string): string | null; setItem(key: string, value: string): void }
 export const SAVE_PREFIX = 'low-water:checkpoint:';
 export const CHAPTER_SAVE_PREFIX = 'low-water:chapter-m03:';
+export const CITY_SAVE_PREFIX = 'low-water:city-shift:';
 export interface LoadedCheckpoint { state: GameState | null; recovered: boolean; corrupt: boolean; unavailable: boolean }
 
 export function loadCheckpoint(storage: SaveStorage, world: WorldDefinition, prefix = SAVE_PREFIX): LoadedCheckpoint {

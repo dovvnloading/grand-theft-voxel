@@ -712,3 +712,41 @@ kbd { display: inline-flex; align-items: center; justify-content: center; min-wi
  .harbor-option { padding: 20px; gap: 12px; }
  .harbor-option strong { font-size: 25px; }
 }
+
+/* Vesper Bay's larger city gets an atlas and dispatch desk, not a wall of menus. */
+.city-entry { width: 350px; bottom: 106px; }
+.city-entry h2 { font-size: 35px; margin: 18px 0 13px; }
+.city-entry .chapter-entry-rule { margin: 15px 0 7px; }
+.city-entry #chapter-btn { display: flex; justify-content: space-between; width: 100%; margin: 0; font-size: 9px; }
+.city-entry-stats { display: grid; grid-template-columns: repeat(3, 1fr); margin: 22px 0 4px; border-top: 1px solid var(--rule); padding-top: 15px; }
+.city-entry-stats span { font-size: 7px; letter-spacing: .08em; color: var(--muted); }
+.city-entry-stats b { display: block; font: 24px/1.2 Georgia, serif; color: var(--gold); margin-bottom: 6px; }
+.city-board-heading { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
+#city-job-count { color: var(--muted); font-size: 8px; }
+.full-map-layout aside p.city-board-hint { margin: 10px 0; font-size: 10px; }
+.city-progress { color: var(--gold); font-size: 8px; line-height: 1.9; padding-bottom: 12px; border-bottom: 1px solid var(--rule); }
+.city-contract-list { max-height: 330px; overflow-y: auto; scrollbar-width: thin; scrollbar-color: #6a7468 transparent; }
+.city-ticket { width: 100%; display: grid; grid-template-columns: 23px minmax(0,1fr) 25px; align-items: center; gap: 7px; padding: 12px 5px; text-align: left; border-bottom: 1px solid rgba(204,220,192,.12); }
+.city-ticket strong { display: block; font-size: 11px; font-weight: 500; letter-spacing: .01em; color: var(--paper); }
+.city-ticket small { display: block; font-size: 7px; line-height: 1.7; margin-top: 4px; letter-spacing: .02em; color: #a2b1a5; }
+.city-ticket-number, .city-ticket-status { font-size: 9px; color: var(--gold); }
+.city-ticket-status { text-align: right; font-size: 8px; }
+.city-ticket:hover, .city-ticket.selected { background: rgba(204,169,104,.12); }
+.city-ticket:disabled { opacity: .42; cursor: default; }
+.city-ticket:focus-visible { outline: 1px solid var(--gold); outline-offset: -1px; }
+.city-cancel { color: #e1a68a; }
+.city-services { margin-top: 17px; font-size: 8px; color: var(--accent); }
+.city-services summary { cursor: pointer; min-height: 28px; }
+.full-map-layout aside .city-services p { font-size: 10px; margin: 5px 0 10px; }
+#objective-count.urgent { color: #f09576; }
+@media (min-width: 701px) { .full-map-layout aside { max-height: calc(100dvh - 210px); overflow-y: auto; padding-right: 8px; scrollbar-width: thin; scrollbar-color: #6a7468 transparent; } }
+@media (max-width: 1100px) { .city-entry { width: 300px; padding: 21px; } .city-entry h2 { font-size: 30px; } }
+@media (max-width: 900px) { .city-entry { width: 263px; } .city-entry > p { font-size: 11px; } .city-entry-stats { margin-top: 15px; } }
+@media (max-width: 700px) { .city-entry { width: auto; margin: 0 24px 30px; bottom: auto; } .city-entry h2 { font-size: 31px; } .city-contract-list { max-height: none; } .city-ticket { min-height: 66px; } .city-ticket strong { font-size: 13px; } .city-ticket small { font-size: 9px; } }
+@media (max-height: 560px) and (min-width: 701px) { .city-entry { position: relative; width: 280px; align-self: flex-start; margin: 75px 24px 24px auto; right: auto; bottom: auto; } }
+@media (max-width: 700px) {
+  .title-screen { display: flex; flex-direction: column; overflow-y: auto; }
+  .title-content { position: relative; top: auto; left: auto; right: auto; width: auto; margin: 120px 24px 28px; flex: 0 0 auto; }
+  .city-entry { position: relative; right: auto; bottom: auto; width: auto; flex: 0 0 auto; }
+  .title-footer { position: relative; left: auto; right: auto; bottom: auto; margin: auto 24px 24px; flex: 0 0 auto; }
+}

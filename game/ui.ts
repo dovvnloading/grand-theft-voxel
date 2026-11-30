@@ -1,7 +1,10 @@
 import { markup } from './ui-markup';
 import { WORLD } from './world';
 import { activePosition, objectiveFor, interactionPrompt } from './core/simulation';
-import type { GameState } from './core/types';
+import type { GameState, Vec2 } from './core/types';
+import { CITY_DISTRICTS, districtAt } from './city-content';
+import { cityCanStart } from './core/city-life';
+import { CITY_CONTRACTS, CITY_SERVICES, CITY_FINDS, cityContract } from './city-activities';
 import { CHECKPOINT_LOG, type DialogueLine } from './content';
 import { streetRoute, routeDistance } from './navigation';
 import { DEFAULT_BINDINGS, keyLabel, type Bindings } from './input';
@@ -27,6 +30,11 @@ export class GameUI {
   private toastTime = 0;
   private stage = '';
   private mapFrame = 0;
+  private routeAge = 0;
+  private cachedRoute: Vec2[] = [];
+  private routeOrigin: Vec2 | null = null;
+  private routeDestination: Vec2 | null = null;
+  private routeVehicle = false;
   private returnScreen: Screen = 'title';
   private lastState: GameState | null = null;
   private log: DialogueLine[] = [];
@@ -63,6 +71,7 @@ export class GameUI {
         else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first?.focus(); }
       }
     }, { signal: this.abort.signal });
+    this.buildCityBoard();
     this.updateSettings(settings);
     if (hasSave) this.setHasSave();
   }
@@ -192,12 +201,13 @@ export class GameUI {
   }
   waitingForBinding(action: string): void { this.refs['bind-' + action].textContent = 'PRESS KEY…'; }
   setRadio(enabled: boolean): void { this.refs['radio-toggle'].classList.toggle('muted', !enabled); this.refs['radio-toggle'].setAttribute('aria-pressed', String(enabled)); this.refs['radio-toggle'].setAttribute('aria-label', enabled ? 'Turn radio music off' : 'Turn radio music on'); }
-  setSaveStatus(message: string): void { this.refs['save-status'].textContent = message; this.refs['complete-save-status'].textContent = message === 'CHECKPOINT SAVED' || message === 'CHAPTER SAVED' ? 'SAVED' : 'SESSION ONLY'; }
+  setSaveStatus(message: string): void { this.refs['save-status'].textContent = message; this.refs['complete-save-status'].textContent = message === 'CHECKPOINT SAVED' || message === 'CHAPTER SAVED' || message === 'CITY SAVED' ? 'SAVED' : 'SESSION ONLY'; }
   saveNotice(message: string): void { this.refs['save-notice'].textContent = message; this.refs['save-notice'].hidden = false; }
   setHasSave(chapter = false): void {
     if (chapter) { this.refs['chapter-button-label'].textContent = 'CONTINUE EVERYBODY EATS'; this.refs['chapter-restart'].hidden = false; this.refs['chapter-restart'].textContent = 'RESTART CHAPTER ↻'; return; }
     this.refs['continue-btn'].hidden = false; this.refs['start-btn'].className = 'text-button new-shift'; this.refs['start-btn'].innerHTML = '<span>START A NEW SHIFT</span><span>↗</span>';
   }
+  setCityHasSave(): void { this.refs['city-button-label'].textContent = 'CONTINUE CITY SHIFT'; }
   setChapterMode(chapter: boolean): void { this.root.classList.toggle('chapter-mode', chapter); }
   confirmChapterRestart(): void { this.refs['chapter-restart'].textContent = 'RESTART CHAPTER? CLICK AGAIN'; }
   notify(text: string, label = 'PAGER', duration = 5): void { this.refs['notification-label'].textContent = label; this.refs['notification-text'].textContent = text; this.refs.notification.hidden = false; this.toastTime = duration; }
@@ -254,7 +264,7 @@ export class GameUI {
     updateEncounter(this.refs, state, this.settings.bindings, gamepad, project);
     const objective = objectiveFor(state, WORLD);
     const interactionKey = gamepad ? 'Y' : keyLabel(this.settings.bindings.interact);
-    const district = position.x > 138 ? 'EAST QUAY' : position.z < -6 ? 'BLACKGLASS' : position.z > 88 ? 'THE WATERFRONT' : 'BREAKWATER';
+    const district = (districtAt(position.x, position.z)?.name ?? 'Vesper Bay').toUpperCase();
     this.refs.district.textContent = district; this.refs['map-district'].textContent = district;
     this.refs.cash.textContent = money(state.player.cash);
     this.refs['objective-title'].textContent = objective.title; this.refs['objective-detail'].textContent = objective.detail.replace(/(\bpress\s+)E\b/gi, `$1${interactionKey}`);
@@ -264,7 +274,18 @@ export class GameUI {
     const nextMission = state.campaign.m02Complete ? 'M03 / EVERYBODY EATS' : state.campaign.m01Complete ? 'M02 / HARBOR RATE' : 'M01 / OUTSTANDING BALANCE';
     this.refs['objective-id'].textContent = !state.mission.completed ? 'P00 / THE WRONG CAR' : state.sideJob.active ? state.campaign.freightUnlocked ? 'BREAKWATER / FREIGHT' : 'ROOK & VENN / RECOVERY' : campaignActive ? nextMission : 'VESPER BAY / AFTER HOURS';
     this.refs['objective-count'].textContent = !state.mission.completed ? `0${stageIndex + 1} / 04` : campaignActive ? state.campaign.stage.endsWith('_offer') ? 'JOB AVAILABLE' : `${Math.round(objective.progress * 100)}%` : 'FREE ROAM';
-    this.refs['mission-progress'].style.width = `${state.mission.completed ? objective.progress * 100 : (stageIndex + 1) * 25}%`;
+    const cityActive = state.city.active, cityJob = cityContract(cityActive?.contractId);
+    if (cityActive && cityJob) {
+      const seconds = Math.max(0, Math.ceil(cityJob.timeLimit - cityActive.elapsed));
+      this.refs['objective-id'].textContent = `CITY DISPATCH / ${cityJob.kind.toUpperCase()}`;
+      this.refs['objective-count'].textContent = `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')} LEFT`;
+      this.refs['objective-count'].classList.toggle('urgent', seconds < 30);
+    } else if (state.city.trackedContractId || state.city.freeRoam) {
+      this.refs['objective-id'].textContent = 'VESPER BAY / AFTER HOURS';
+      this.refs['objective-count'].textContent = state.city.trackedContractId ? 'PICKUP MARKED' : `${state.city.discovered.length} / 06 DISTRICTS`;
+      this.refs['objective-count'].classList.remove('urgent');
+    } else this.refs['objective-count'].classList.remove('urgent');
+    this.refs['mission-progress'].style.width = `${cityActive || state.city.trackedContractId || state.city.freeRoam || state.mission.completed ? objective.progress * 100 : (stageIndex + 1) * 25}%`;
     const speed = Math.round(Math.abs(vehicle?.speed ?? 0) * 3.6);
     this.refs.speed.textContent = String(speed).padStart(2, '0');
     const signedSpeed = vehicle ? vehicle.vx * Math.sin(vehicle.heading) - vehicle.vz * Math.cos(vehicle.heading) : 0;
@@ -281,7 +302,7 @@ export class GameUI {
     this.refs.interaction.hidden = !prompt || this.screen !== 'game'; this.refs['interaction-text'].textContent = prompt;
     this.refs['interaction-key'].textContent = interactionKey;
     this.refs['driving-hint'].hidden = state.time > 45 || !!this.currentLine;
-    const journalKey = `${state.mission.stage}:${state.campaign.stage}:${state.campaign.carefulDelivery}:${state.sideJob.active}:${state.sideJob.completed}`;
+    const journalKey = `${state.mission.stage}:${state.campaign.stage}:${state.campaign.carefulDelivery}:${state.sideJob.active}:${state.sideJob.completed}:${state.city.active?.contractId}:${state.city.active?.step}:${state.city.trackedContractId}:${state.city.found.length}:${state.city.discovered.length}:${state.city.totalEarned}:${state.city.lastResult}`;
     if (this.stage !== journalKey) { this.stage = journalKey; this.updateJournal(state); }
     const phase = state.wanted.phase;
     this.refs.wanted.classList.toggle('active', phase !== 'clear');
@@ -298,21 +319,61 @@ export class GameUI {
       this.refs['destination-label'].style.transform = `translate(${screenPoint.x}px, ${screenPoint.y - 25}px) translate(-50%, -100%)`;
       this.refs['destination-text'].textContent = objective.label;
     }
-    this.mapFrame += dt;
-    if (this.mapFrame > .1) {
+    this.mapFrame += dt; this.routeAge += dt;
+    if (this.mapFrame > .15) {
       this.mapFrame = 0;
-      const path = objective.target ? vehicle ? streetRoute(position, objective.target) : findFootRoute(position, objective.target, WORLD) : [];
+      const destinationChanged = !!objective.target !== !!this.routeDestination || !!objective.target && !!this.routeDestination && Math.hypot(objective.target.x - this.routeDestination.x, objective.target.z - this.routeDestination.z) > 2;
+      if (destinationChanged || !!vehicle !== this.routeVehicle || this.routeAge > 1.25 || !this.routeOrigin || Math.hypot(position.x - this.routeOrigin.x, position.z - this.routeOrigin.z) > 7) {
+        this.cachedRoute = objective.target ? vehicle ? streetRoute(position, objective.target) : findFootRoute(position, objective.target, WORLD) : [];
+        this.routeOrigin = { ...position }; this.routeDestination = objective.target ? { ...objective.target } : null;
+        this.routeVehicle = !!vehicle; this.routeAge = 0;
+      }
+      const path = this.cachedRoute;
       this.refs['objective-distance'].textContent = objective.target && path.length ? Math.max(0, Math.round(routeDistance(path))) + ' M' : '—';
       drawMap(this.refs.minimap as HTMLCanvasElement, state, path, false);
       if (this.screen === 'map') drawMap(this.refs['full-map'] as HTMLCanvasElement, state, path, true);
     }
   }
 
+  private buildCityBoard(): void {
+    this.refs['city-contract-list'].replaceChildren(...CITY_CONTRACTS.map((job, index) => {
+      const button = document.createElement('button');
+      button.className = 'city-ticket'; button.dataset.action = 'city-track'; button.dataset.value = job.id;
+      const number = document.createElement('span'); number.className = 'city-ticket-number'; number.textContent = String(index + 1).padStart(2, '0');
+      const body = document.createElement('span'), title = document.createElement('strong'), subtitle = document.createElement('small');
+      title.textContent = job.title;
+      subtitle.textContent = `${job.kind.toUpperCase()} · ${CITY_DISTRICTS.find(d => d.id === job.districtId)?.name} · $${job.payout} + BONUS`;
+      body.append(title, subtitle);
+      const status = document.createElement('span'); status.className = 'city-ticket-status'; status.textContent = '↗';
+      button.append(number, body, status); button.title = job.description; return button;
+    }));
+    this.refs['city-service-list'].replaceChildren(...CITY_SERVICES.map(service => {
+      const p = document.createElement('p'); p.textContent = `${service.kind === 'repair' ? 'R' : '+'} ${service.title} · $${service.price}`; return p;
+    }));
+  }
+  private updateCityBoard(state: GameState): void {
+    const city = state.city, total = Object.values(city.completed).reduce((sum, n) => sum + n, 0);
+    const eligible = cityCanStart(state) && state.recoveryTimer <= 0;
+    this.root.querySelector<HTMLElement>('.city-board-hint')!.textContent = eligible || city.active ? 'Choose a ticket to mark its pickup. Meet the contact to accept. Select a live ticket to resume.' : 'Finish the current story job before accepting city work, or choose Explore Vesper Bay from the title screen.';
+    this.refs['city-progress'].textContent = `${city.discovered.length}/6 DISTRICTS · ${city.found.length}/${CITY_FINDS.length} FINDS · ${total} JOBS · $${city.totalEarned.toLocaleString('en-US')} EARNED`;
+    this.refs['city-cancel'].hidden = !city.active;
+    this.refs['city-untrack'].hidden = !city.trackedContractId || !!city.active;
+    for (const button of this.refs['city-contract-list'].querySelectorAll<HTMLButtonElement>('button')) {
+      const id = button.dataset.value!;
+      button.classList.toggle('selected', city.trackedContractId === id || city.active?.contractId === id);
+      button.disabled = state.recoveryTimer > 0 || (city.active ? city.active.contractId !== id : !eligible);
+      const status = button.querySelector<HTMLElement>('.city-ticket-status')!;
+      status.textContent = city.active?.contractId === id ? 'LIVE' : city.completed[id] ? `✓ ${city.completed[id]}` : '↗';
+      button.setAttribute('aria-label', `${cityContract(id)?.title}. ${city.active?.contractId === id ? 'Current job' : 'Navigate to pickup'}`);
+    }
+  }
+
   private updateJournal(state: GameState): void {
+    this.updateCityBoard(state);
     const objective = objectiveFor(state, WORLD);
     this.refs['pause-objective'].textContent = objective.title;
     this.refs['journal-title'].textContent = objective.title;
-    const journal = state.mission.completed && !state.sideJob.active
+    const journal = state.city.active || state.city.trackedContractId || state.city.freeRoam ? objective.detail : state.mission.completed && !state.sideJob.active
       ? objective.detail + (state.campaign.stage === 'm01_return' ? state.campaign.carefulDelivery ? ' The $80 careful delivery bonus is still available.' : ' The careful delivery bonus is lost; the $220 base payment is still available.' : '')
       : state.mission.targetWrecked && !state.mission.satchelRecovered
       ? 'The Crown sedan is disabled. The satchel can still be recovered. ' + objective.detail
