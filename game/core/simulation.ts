@@ -142,17 +142,22 @@ export function captureCheckpoint(s: GameState, w: WorldDefinition) {
   const retainedCar = car ?? (actorsPresent || cityPresent ? s.vehicles.filter(v => v.health > 0 && v.driver === null)
     .sort((a, b) => distance(a, s.player) - distance(b, s.player))[0] : undefined);
   const passenger = s.peds.find(ped => ped.mode === 'riding'), companionCar = passenger ? s.vehicles.find(v => v.id === passenger.vehicleId) : undefined;
+  // A car can be both cargo and a city/companion transport. Apply one recovery
+  // floor to every copy, even when Mara is currently driving a different car.
+  const recoveryFloor = (vehicle: VehicleState): number => vehicle.health <= 0 ? 0
+    : vehicle === retainedCar ? actorsPresent || cityPresent || campaignCar(vehicle.id) ? 1 : 35
+      : vehicle === jobCar || vehicle === companionCar ? 1 : 0;
   s.checkpoint = { mission: { ...s.mission }, cash: s.player.cash, health: s.player.health,
-    vehicle: retainedCar && retainedCar.health > 0 ? snapshotVehicle(retainedCar, actorsPresent || cityPresent || campaignCar(retainedCar.id) ? 1 : 35)
+    vehicle: retainedCar && retainedCar.health > 0 ? snapshotVehicle(retainedCar, recoveryFloor(retainedCar))
       : { id: 'starter', kind: 'compact', modelId: defaultVehicleModel('compact').id, ...copyPoint(w.locations.yard), heading: Math.PI / 2, health: 100, color: VEHICLE_SPECS.compact.color },
     // The active and unattended records represent one car, including the legacy
     // minimum viable recovery condition used by the opening chase checkpoint.
-    targetVehicle: crown ? snapshotVehicle(crown, crown === retainedCar && crown.health > 0 ? actorsPresent || cityPresent ? 1 : 35 : 0) : undefined,
+    targetVehicle: crown ? snapshotVehicle(crown, recoveryFloor(crown)) : undefined,
     campaign: { ...s.campaign },
-    campaignVehicles: s.vehicles.filter(v => campaignCar(v.id)).map(v => snapshotVehicle(v, (v === retainedCar || v === companionCar) && v.health > 0 ? 1 : 0)),
+    campaignVehicles: s.vehicles.filter(v => campaignCar(v.id)).map(v => snapshotVehicle(v, recoveryFloor(v))),
     playerPose: actorsPresent || cityPresent ? { ...copyPoint(car ?? s.player), heading: car?.heading ?? s.player.heading, vehicleId: car && car.health <= 0 ? null : s.player.vehicleId } : undefined,
     peds: actorsPresent ? actorSnapshots(s) : undefined,
-    companionVehicle: companionCar ? snapshotVehicle(companionCar, companionCar.health > 0 ? 1 : 0) : undefined,
+    companionVehicle: companionCar ? snapshotVehicle(companionCar, recoveryFloor(companionCar)) : undefined,
     city: citySnapshot, cityVehicle,
     rewardLedger: [...s.rewardLedger], sideCompleted: s.sideJob.completed };
 }
@@ -421,6 +426,25 @@ function recordWitnessedCollision(s: GameState, impulse: number, point: Vec2, w:
     emit(s, 'pursuit', 'pursuit_escalated', { text: 'Second patrol dispatched.', value: 2 });
   }
 }
+/** Apply this after both integration and pair separation: contact corrections
+ * can move a stationary vehicle that did not run the integration step. */
+function constrainVehicleToWorld(car: VehicleState, w: WorldDefinition): number {
+  const b = w.bounds, bounds = vehicleBounds(car);
+  const halfX = Math.max(2.5, (bounds.maxX - bounds.minX) / 2), halfZ = Math.max(2.5, (bounds.maxZ - bounds.minZ) / 2);
+  const bx = clamp(car.x, b.minX + halfX, b.maxX - halfX), bz = clamp(car.z, b.minZ + halfZ, b.maxZ - halfZ);
+  let impulse = 0;
+  if (bx !== car.x) {
+    const outward = car.x < bx ? car.vx < 0 : car.vx > 0;
+    if (outward) { impulse = Math.max(impulse, Math.abs(car.vx)); car.vx *= -.15; }
+    car.x = bx;
+  }
+  if (bz !== car.z) {
+    const outward = car.z < bz ? car.vz < 0 : car.vz > 0;
+    if (outward) { impulse = Math.max(impulse, Math.abs(car.vz)); car.vz *= -.15; }
+    car.z = bz;
+  }
+  return impulse;
+}
 function integrateCar(s: GameState, car: VehicleState, input: GameInput, dt: number, w: WorldDefinition, index: WorldCollisionIndex) {
   const spec = vehicleSpec(car);
   car.previous.x = car.x; car.previous.z = car.z; car.previous.heading = car.heading; car.damageCooldown = Math.max(0, car.damageCooldown - dt);
@@ -457,10 +481,7 @@ function integrateCar(s: GameState, car: VehicleState, input: GameInput, dt: num
       if (inward < 0) { maxImpulse = Math.max(maxImpulse, -inward); car.vx -= hit.nx * inward * 1.12; car.vz -= hit.nz * inward * 1.12; car.vx *= 0.86; car.vz *= 0.86; }
     }
   }
-  const b = w.bounds, bounds = vehicleBounds(car), halfX = Math.max(2.5, (bounds.maxX - bounds.minX) / 2), halfZ = Math.max(2.5, (bounds.maxZ - bounds.minZ) / 2);
-  const bx = clamp(car.x, b.minX + halfX, b.maxX - halfX), bz = clamp(car.z, b.minZ + halfZ, b.maxZ - halfZ);
-  if (bx !== car.x) { maxImpulse = Math.max(maxImpulse, Math.abs(car.vx)); car.x = bx; car.vx *= -0.15; }
-  if (bz !== car.z) { maxImpulse = Math.max(maxImpulse, Math.abs(car.vz)); car.z = bz; car.vz *= -0.15; }
+  maxImpulse = Math.max(maxImpulse, constrainVehicleToWorld(car, w));
   damageVehicle(s, car, maxImpulse, car.x, car.z); car.speed = Math.hypot(car.vx, car.vz);
   car.wheelSpin += longitudinal * dt / 0.36; car.brakeLight = brake > 0.1 || throttle < -0.1 || input.handbrake;
 }
@@ -495,7 +516,11 @@ function resolveVehiclePairs(s: GameState, w: WorldDefinition) {
   }
   // Contact impulses change velocity after integration. Publish that same speed to
   // capture checks, exit checks, damage effects and the HUD in this simulation tick.
-  for (const car of s.vehicles) car.speed = Math.hypot(car.vx, car.vz);
+  for (const car of s.vehicles) {
+    const boundaryImpulse = constrainVehicleToWorld(car, w);
+    if (boundaryImpulse > 0) damageVehicle(s, car, boundaryImpulse, car.x, car.z);
+    car.speed = Math.hypot(car.vx, car.vz);
+  }
 }
 /** Pursuers share the atlas's clear streets and authored driveway entrances. */
 export function routeTo(start: Vec2, end: Vec2, w: WorldDefinition): Vec2[] {

@@ -46,6 +46,12 @@ Continuous oscillators and noise sources are allocated once. Music is scheduled 
 
 This is stereo presentation with approximate panning, not a measured 3D acoustic simulation. It has no recorded dialogue, dedicated room reverberation, interior occlusion, tire-surface material table, five-station library, or production radio scheduler. The main mix should be auditioned with headphones, speakers, and quiet playback before any release claim.
 
+## Vehicle fleet geometry
+
+The [vehicle expansion](18-vehicle-expansion.md) adds 172 models to the five original vehicles, for 177 fictional models across 29 procedural body families. Model names, specifications, paint, liveries, and availability rules are authored in `game/vehicle-roster.ts`; `game/render/models.ts` builds their geometry locally from voxel primitives. The fleet imports no vehicle meshes, image textures, manufacturer logos, franchise models, or external runtime assets. Its renderer uses the project's existing Three.js dependency.
+
+The [fleet contact sheet](screenshots/vehicle-fleet.svg) is a deterministic offline orthographic rendering of the generated geometry. It is review artwork derived from the production model code, not a captured gameplay frame or a new external asset source. The development showroom likewise constructs models through the production renderer. This expansion does not introduce new audio recordings, a per-model recorded engine library, or changes to the repository license.
+
 ## Asset and licensing boundaries
 
 This audio/content pass imports no raster images, fonts, music, recordings, character likenesses, or franchise assets. The implementation does not change the repository's existing `LICENSE` file. Source dependencies retain their own licenses and must be included in a release dependency/notice review; this document does not assert that a code license clears the working title or future contributed art and music.

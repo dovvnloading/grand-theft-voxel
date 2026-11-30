@@ -18,7 +18,7 @@ Grand Theft Voxel is the repository/project name. **LOW WATER** is the proposed 
 
 **City expansion v0.4.0 / campaign through M03 / narrative continuity v0.3.** Vesper Bay now spans **1,064 × 884 metres** (0.94 km², about **9.1×** the previous playable area), with all six districts open, 306 buildings, 20 named landmarks and 143 intersections. The four story jobs remain playable alongside courier runs, taxi fares, street circuits, salvage, discoveries, garages and clinics.
 
-**Play:** [LOW WATER on GitHub Pages](https://dovvnloading.github.io/grand-theft-voxel/) · **Implementation:** [PR #2](https://github.com/dovvnloading/grand-theft-voxel/pull/2).
+**Play:** [LOW WATER on GitHub Pages](https://dovvnloading.github.io/grand-theft-voxel/) · **City expansion:** [PR #2](https://github.com/dovvnloading/grand-theft-voxel/pull/2) · **Vehicle fleet:** [PR #3](https://github.com/dovvnloading/grand-theft-voxel/pull/3).
 
 GitHub Pages publishes the compiled game from `dist/` after the tests and production build pass on `main`. It does not render this README as the website. Browser saves belong to the site origin; a save from a different hosted address stays with that address.
 
@@ -30,7 +30,7 @@ Choose **Explore Vesper Bay** on the title screen. You begin with a working car 
 - **Physical handoffs:** courier and taxi jobs keep the car you accepted them in and require stopped deliveries. Circuits use ordered gates. Salvage requires leaving the vehicle for collection and return. Wrecks, expired timers and heavily damaged taxi fares allow another attempt.
 - **12 street finds:** recover records, lost objects and useful salvage on foot, each with a short local story and a one-time $60 reward.
 - **6 paid services:** three vehicle repair locations and three first-aid stops. Repairs preserve accumulated job damage.
-- **City life:** 54 moving traffic vehicles, 30 additional parked rides, nearby sidewalk crowds that react to fast cars and strikes, and visible contacts, service signs and record boxes.
+- **City life:** up to 54 moving traffic vehicles and 30 additional parked rides, selected from 105 civilian models with district weighting and placement checks; nearby sidewalk crowds react to fast cars and strikes, alongside visible contacts, service signs and record boxes.
 - **Neighborhood character:** docks and ferry slips; Low Ward tenements, market and memorial; Switchyard garages and scrap stacks; civic offices and radio mast; Crown Hill terraces and gardens; Blackglass theaters, hotels and night stalls.
 
 The atlas shows all districts, contract pickups, services, discovered records and your route. Active tickets retain their timer, next stop, required vehicle, damage and payments across checkpoints. City work is also available between campaign jobs after the prologue.
@@ -50,7 +50,7 @@ See [the city expansion and PR disposition](docs/17-city-expansion.md) for scope
 
 Open **Pause → Story & Contacts**, or use the link in the city atlas, to see completed jobs, the next contact, workshop access, freight standing and Breakwater trust. Jobs begin by visiting their contacts and using the interact control. M02 presents both consequences before the decision; selecting a route saves the choice, and you still finish its drive to earn the payment.
 
-After M02, Inez’s M03 job becomes available at Mercer. The repeatable job loop also becomes **Breakwater freight work at $175 per delivery**, with newly issued contract vehicles using vans. Before that unlock, the loop offers recovery contracts. M03’s approach follows what happens in the world: a guard alarm or a strike records confrontation; getting Kian clear without either records a quiet extraction. Payment is the same for both.
+After M02, Inez’s M03 job becomes available at Mercer. The repeatable job loop also becomes **Breakwater freight work at $175 per delivery**, with newly issued contracts selecting appropriate vehicles from the dedicated freight pool. Before that unlock, the loop selects from recovery vehicles. M03’s approach follows what happens in the world: a guard alarm or a strike records confrontation; getting Kian clear without either records a quiet extraction. Payment is the same for both.
 
 ### Play the new chapter directly
 
@@ -61,6 +61,8 @@ In the yard, cover blocks sight and suspicion builds before a guard commits. Aim
 ### Your existing shift continues
 
 Existing version 1 P00 and v0.2.0 campaign checkpoints remain readable. A completed Harbor Rate save resumes with M03 available. A completed prologue resumes with M01 available; an unfinished P00 resumes its prior story checkpoint. Campaign stages, mission vehicles, committed payments, the M02 decision, services and trust remain intact. M03 checkpoints also preserve Mara’s on-foot pose, guard/worker state and the car carrying Kian.
+
+New checkpoints preserve the exact vehicle model, including retained city-contract and companion transports. Older saves without a model ID resolve to their original archetype models. A restricted vehicle already obtained through an authored scenario remains saveable without becoming eligible for random traffic.
 
 Stop inside the marked bay and **press E** to finish a delivery. Story payments commit once. Wrecking an active campaign vehicle retries the last safe job checkpoint; the Crown sedan retains its separate satchel-recovery path. Three rotating browser slots preserve recent checkpoints and attempt an older valid save if the newest is unreadable. Checkpoints and preferences stay in that browser profile and origin and do not synchronize between devices.
 
@@ -83,9 +85,21 @@ npm run preview
 
 Game geometry, signs and audio are generated locally by the project. The local game has no required accounts, runtime asset CDNs, downloaded models, licensed soundtrack samples or external game backend. The hosted private preview may require ChatGPT sign-in.
 
+### The expanded fleet
+
+**177 original ground vehicles — 172 additions, 29 body families, 21 categories.** The roster spans small hatchbacks, family sedans, estates, muscle cars, sports cars, roadsters, SUVs, pickups, vans, bikes, scooters, taxis, trucks, buses, and specialist equipment.
+
+- **105 models can appear in civilian traffic**, with 101 also eligible for ordinary parking. District weighting gives the docks, industrial streets, residential neighborhoods, and affluent/nightlife districts different mixes. The active population stays bounded; the catalogue is not spawned into the city all at once.
+- **72 models remain reserved** for explicit missions, events, or emergency contexts: police variants, fire engines, ambulances, rescue units, SWAT carriers, riot vehicles, APCs, tanks, story vehicles, racing specials, monster trucks, and festival/exhibition vehicles. Routine pursuit selects only eligible police units at tiers 1–2.
+- **Individual driving and physical dimensions:** model-specific acceleration, speed, grip, steering, brakes, mass, damage resistance, and seats. Long vehicles use their full collision footprint; one-seat rides cannot carry Kian or taxi passengers. The original story vehicle identities and older saves remain compatible.
+
+Reserved vehicles have generated models and driving/save support through the explicit placement API. Their scenario tags do not add new missions or events. Tank weapons, towing/lifting machinery, and autonomous fire/EMS dispatch remain future work.
+
+See the [complete 177-model roster](docs/vehicle-roster.md) and [vehicle architecture and placement guide](docs/18-vehicle-expansion.md). The [29-family contact sheet](docs/screenshots/vehicle-fleet.svg) is an offline orthographic geometry render, **not a gameplay capture**. Developers can inspect each model at `/tools/vehicle-showroom.html` after `npm run dev`; the showroom does not spawn vehicles into a saved game.
+
 ### Driving and controls
 
-Drive compact, sedan, coupe and van archetypes, each with its own acceleration, steering, grip and damage response. Patrol vehicles use the same vehicle model with pursuit AI. Walk, sprint, change cars, repair at the yard or Tess’s unlocked workshop, and use the city atlas, objective markers, subtitles and recent-transmission archive.
+Drive, walk, sprint, change vehicles, and repair at the yard or Tess’s unlocked workshop. Each vehicle model has its own handling and condition response. Police use the shared vehicle simulation with pursuit AI. Navigate with the city atlas, objective markers, subtitles, and recent-transmission archive.
 
 | Action | Keyboard | Standard gamepad |
 | --- | --- | --- |
@@ -106,7 +120,7 @@ Drive compact, sedan, coupe and van archetypes, each with its own acceleration, 
 
 Controller menus use the D-pad or left stick, **A** to select, **B** to return, and left/right to adjust settings. Touch braking becomes sprint on foot. Settings include remapping, volume, subtitle size, steering sensitivity, graphics quality and reduced effects.
 
-**Current scope:** six open city districts, 12 repeatable city contracts, 12 street finds and six paid services; P00 through M03 and optional recovery/freight work; arcade pursuit and traffic; close combat, stealth and a physical companion; one accessible worker shelter. M04 onward, firearms, a general interior system, deeper civilian simulation, recorded performances and native/console builds remain future development. Implementation details are in [the city expansion](docs/17-city-expansion.md), [campaign record](docs/16-act-i-campaign.md), [engine architecture](docs/14-engine-architecture.md), [asset/audio provenance](docs/13-audio-and-asset-provenance.md) and [validation history](docs/15-first-playable-validation.md).
+**Current scope:** six open city districts, 12 repeatable city contracts, 12 street finds and six paid services; a 177-model vehicle catalogue with 105 ambient-eligible and 72 reserved models; P00 through M03 and optional recovery/freight work; arcade pursuit and traffic; close combat, stealth and a physical companion; one accessible worker shelter. M04 onward, firearms, vehicle weapons/machinery, a general interior system, deeper civilian simulation, recorded performances and native/console builds remain future development. Implementation details are in [the vehicle expansion](docs/18-vehicle-expansion.md), [city expansion](docs/17-city-expansion.md), [campaign record](docs/16-act-i-campaign.md), [engine architecture](docs/14-engine-architecture.md), [asset/audio provenance](docs/13-audio-and-asset-provenance.md) and [validation history](docs/15-first-playable-validation.md).
 
 ### Earlier build captures
 
@@ -168,6 +182,8 @@ Read in this order. Documents share stable mission IDs and world state conventio
 | [15 — Validation history](docs/15-first-playable-validation.md) | Automated coverage and observed browser checks by version |
 | [16 — Act I campaign](docs/16-act-i-campaign.md) | Implemented M01–M03, physical extraction, services, persistence and remaining scope |
 | [17 — City expansion](docs/17-city-expansion.md) | Six-district world, city contracts, persistence, scaling and PR disposition |
+| [18 — Vehicle fleet expansion](docs/18-vehicle-expansion.md) | 177 models, civilian and reserved placement, procedural bodies, physics and save compatibility |
+| [Complete vehicle roster](docs/vehicle-roster.md) | Every model ID, category, body, speed, seats and mission/event/emergency permissions |
 
 **Spoiler warning:** Documents 02–05 and 09–12 disclose the entire story.
 

@@ -505,8 +505,8 @@ export class GameRenderer {
         const heading = -playerVehicleMesh.rotation.y;
         const rightX = Math.cos(heading), rightZ = Math.sin(heading);
         const fX = Math.sin(heading), fZ = -Math.cos(heading);
-        const side = singleHeadlight ? 0 : (i === 0 ? -1 : 1) * playerVehicleMesh.userData.width * .33;
-        const front = playerVehicleMesh.userData.length / 2 - .025;
+        const side = singleHeadlight ? 0 : (i === 0 ? -1 : 1) * playerVehicleMesh.userData.headlightSide;
+        const front = playerVehicleMesh.userData.headlightFront;
         this.headlights[i].position.set(displayedPosition.x + rightX * side + fX * front,
           displayedPosition.y + playerVehicleMesh.userData.headlightY, displayedPosition.z + rightZ * side + fZ * front);
         this.lightTargets[i].position.set(displayedPosition.x + fX * (front + 20), 0, displayedPosition.z + fZ * (front + 20));

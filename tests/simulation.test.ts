@@ -1,10 +1,14 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { WORLD } from '../game/world';
-import { activeVehicle, createGame, EMPTY_INPUT, FIXED_STEP, hasLineOfSight, interact, interactionPrompt, objectiveFor, resetCheckpoint, routeTo, stepGame, VEHICLE_SPECS, vehiclePopulationLimit } from '../game/core/simulation';
+import { activeVehicle, captureCheckpoint, createGame, EMPTY_INPUT, FIXED_STEP, hasLineOfSight, interact, interactionPrompt, objectiveFor, resetCheckpoint, routeTo, stepGame, VEHICLE_SPECS, vehiclePopulationLimit } from '../game/core/simulation';
 import { restoreSave, SaveValidationError, serializeSave } from '../game/core/save';
 import type { GameInput, GameState, Vec2, WorldDefinition } from '../game/core/types';
 import { clearRouteSegment } from '../game/navigation';
+import { vehicleDefinition } from '../game/vehicle-catalog';
+import { vehicleBounds } from '../game/core/vehicle-footprint';
+import { createCityExplorationState } from '../game/core/chapter';
+import { CITY_CONTRACTS } from '../game/city-activities';
 
 function advance(s: GameState, seconds: number, input: Partial<GameInput> = {}, world: WorldDefinition = WORLD) {
   for (let i = 0; i < Math.round(seconds / FIXED_STEP); i++) stepGame(s, { ...EMPTY_INPUT, ...input }, FIXED_STEP, world);
@@ -62,6 +66,40 @@ test('car collision stops penetration and produces bounded damage', () => {
   const world = openWorld(); world.locations.starter = { x: 0, z: 15 }; world.obstacles = [{ id: 'wall', x: 0, z: 0, width: 30, depth: 1, height: 4 }];
   const s = createGame(world); s.vehicles = [activeVehicle(s)!]; advance(s, 2, { throttle: 1 }, world);
   const car = activeVehicle(s)!; assert.ok(car.z > 2); assert.ok(car.health < 100 && car.health > 0); assert.ok(s.stats.collisions > 0);
+});
+
+test('contact separation cannot push a stationary long vehicle beyond the world boundary', () => {
+  const world = openWorld(), s = createGame(world), attacker = activeVehicle(s)!;
+  const model = vehicleDefinition('intercity-coach')!, victim = structuredClone(attacker);
+  Object.assign(victim, { id: 'boundary-coach', kind: model.kind, modelId: model.id, role: 'parked', driver: null,
+    x: 0, z: world.bounds.minZ + model.spec.length / 2, heading: 0, vx: 0, vz: 0, speed: 0 });
+  Object.assign(attacker, { x: 0, z: victim.z + (model.spec.length + VEHICLE_SPECS.compact.length) / 2 - .2,
+    heading: 0, vx: 0, vz: -20, speed: 20 });
+  s.vehicles = [attacker, victim];
+  stepGame(s, EMPTY_INPUT, FIXED_STEP, world);
+  for (const car of s.vehicles) {
+    const bounds = vehicleBounds(car);
+    assert.ok(bounds.minX >= world.bounds.minX && bounds.maxX <= world.bounds.maxX);
+    assert.ok(bounds.minZ >= world.bounds.minZ && bounds.maxZ <= world.bounds.maxZ, car.id);
+  }
+  assert.ok(victim.vz >= 0, 'the world edge reflects only outward collision momentum');
+});
+
+test('an unattended critical-condition Crown shares one recovery floor across city snapshots', () => {
+  const state = createCityExplorationState(WORLD), starter = activeVehicle(state)!;
+  const crown = state.vehicles.find(car => car.id === 'crown')!, job = CITY_CONTRACTS.find(contract => contract.kind === 'courier')!;
+  starter.driver = null; crown.driver = 'player'; Object.assign(crown, job.start);
+  Object.assign(state.player, { ...job.start, vehicleId: crown.id }); state.city.trackedContractId = job.id;
+  interact(state, WORLD); assert.equal(state.city.active?.vehicleId, crown.id);
+  crown.health = .5; crown.driver = null; starter.driver = 'player';
+  Object.assign(state.player, { x: starter.x, z: starter.z, heading: starter.heading, vehicleId: starter.id });
+  captureCheckpoint(state, WORLD);
+  assert.equal(state.checkpoint.targetVehicle!.health, 1);
+  assert.equal(state.checkpoint.cityVehicle!.health, 1);
+  const restored = restoreSave(serializeSave(state), WORLD);
+  assert.equal(restored.city.active?.vehicleId, crown.id);
+  assert.equal(restored.vehicles.find(car => car.id === crown.id)!.health, 1);
+  assert.equal(restored.player.vehicleId, starter.id);
 });
 
 test('on-foot diagonal input is normalized and interacting is edge-triggered', () => {
