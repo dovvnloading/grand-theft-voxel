@@ -70,7 +70,7 @@ E01A/B/C are presentation variants of the existing E01 epilogue ID, not three ad
 | S19–21 Silver Keys | M13 | Sequential | Crown's employment offers |
 | S22–24 Names on the Wall | M20 | S23 additionally requires M23; S24 follows S23 | Baird located and safe first |
 
-S24 must be complete before M29 for Baird's voluntary public appearance. At M29, snapshot Baird willingness and Denny's optional help acceptance. If S24 completes after M29 but before M31, memorial and epilogue callbacks still update, never her appearance or the already-played relocation. All other eligible side support remains live through M30 free roam and locks when M31 starts; warn the player before that commitment. No side missions run during M31–E01. Deferred side jobs can be completed in the separate M35 sandbox copy after credits, without rewriting the immutable decision snapshot.
+S24 must be complete before M29 for Baird's voluntary public appearance. At M29, snapshot Baird willingness and Denny's optional help acceptance. If S24 completes after M29 but before M31, memorial and epilogue callbacks still update, never her appearance or the already-played relocation. All other eligible side support remains live through M30 free roam and locks when M31 starts; warn the player before that commitment. No side missions run during M31–E01. Deferred side jobs can be completed in the separate non-canon M35 sandbox copy after credits, with fracture-phase roads/services restored and ending selection disabled, without rewriting the immutable decision snapshot.
 
 ## 3. Pacing and skill mastery
 
@@ -127,7 +127,7 @@ Test the no-side-job player who crashes often and spends impulsively; this playe
 
 | Choice | Show before commit | Immediate response | Later payoffs / limit |
 | --- | --- | --- | --- |
-| M06 Mercer vs cash | A named contact needs help; competing higher payout | Local favor or extra cash | Protected original diner or shuttered original and relocated counter by M20; S06 upgrades correct site |
+| M06 Mercer vs cash | Mercer and supplier need help; competing higher payout | Local favor or extra cash | Protected original diner or shuttered original and relocated counter immediately after M06; S06 upgrades correct site |
 | M07 passenger priority | Which ride has premium protection/bonus | Different passenger reaction and trust | Contact barks, no lost introduction |
 | M09 privacy vs bonus | The requested information is private; payout differs | Nia/Sel response | Last Call dialogue, no lost access |
 | M11 route / collateral | Routes differ in confrontation risk | Encounter/damage result | Local shutters and commentary; wider retaliation remains authored |
@@ -214,9 +214,9 @@ Each finale uses a base mission setup that works at zero optional support. An ea
 | Support | A: Exposure | B: Dominion | C: Escape |
 | --- | --- | --- | --- |
 | Inez cooperation + labor availability | Optional escort and later testimony | Negotiating partner or reluctant support | A ride out of an unsafe district, no immunity |
-| Clinic extra help | Familiar medic in M34; shelter line | Same M34 benefit, Reva still rejects deal | Same M34 benefit, no forgiveness |
-| Denny spared + M29 help accepted | M29 shared departure assistance; no forced reunion | M29 shared assistance; no seat in business | Optional farewell at ferry |
-| Baird public willingness | Optional corroborating appearance | Witness protected, deal still suppresses release | Witness protected, no mandatory public statement |
+| M26 extra trip / S12 completed by M31 | Extra transport/supplies from M26; extra medic from S12 | Same M34 benefit, Reva still rejects deal | Same M34 benefit, no forgiveness |
+| Denny spared + M29 help accepted | M29 shared departure assistance; no forced reunion | M29 shared assistance; no seat in business | Farewell at ferry (if M29 help accepted) |
+| Baird public willingness | Optional corroborating appearance | Witness protected, Mara withholds E5 and immediate authentication | Witness protected, no mandatory public statement |
 | Nia independent / Sel trust | Alternate access at M31, recognition | Same pre-branch access, no ownership of Nia | Same pre-branch access, no lost exit |
 
 Exposure is not guaranteed legal victory. Dominion does not hand the player an infinite-money postgame; its power is depicted in the epilogue. Escape does not become a surprise clean ending because the player was kind. Preserve each route's irreducible cost.
@@ -256,6 +256,8 @@ Before full narrative production, automate traversal of mission prerequisites an
 | M28 excluded | No cooperation backup, neutral mission path works |
 | M30 skipped cutscene | E5 committed once, journal supplies admission summary |
 | M31 side mission in progress | Warn and require completion or explicit deferral before M31 lock; defer to separate postgame sandbox copy |
+| S23 first played after M29 | Protected lodging meeting and return; no public appearance or retroactive move |
+| P00 sedan wrecked, M17–18 | Evidence meeting depends on satchel, not original car; M18 recoverable satchel |
 | M35 zero support / zero cash | Heat cleared, three routes selectable |
 | M36B after all community side jobs | Reva still rejects suppression; no incoherent victory dialogue |
 | M36C with Denny dead | Departure scene has no farewell |
