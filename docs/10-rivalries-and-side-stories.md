@@ -1,5 +1,5 @@
 # 10 — Rivalries, the criminal ecosystem and side-story bible
-**LOW WATER | Narrative expansion v0.2 | Full spoilers | Proposed**
+**LOW WATER | v0.3 narrative continuity pass | Full spoilers | Proposed**
 
 Companion to [03 — Characters](03-characters.md), [04 — World and factions](04-world-and-factions.md) and [05 — Campaign](05-campaign-and-missions.md). This is a writer's room expansion of the established six factions and 24 side jobs; do not add a new mandatory quest chain or change canonical main-plot outcomes. New named supporting actors below are proposed recurring NPCs, not additional fully voiced principal cast commitments.
 
@@ -24,7 +24,7 @@ Do not write all six factions as gangs. The MRA is an institution, not a targeta
 
 Nine years ago Crane needed workers and Inez needed work. Their arrangement after the flood brought genuine wages to the waterfront and made Inez dependent on contracts obtained through a corrupted process. Crane considers the arrangement an expense that can be renegotiated; Inez considers it an alliance for life.
 
-- Act I: Inez makes Mara useful and supplies a garage. Crown looks remote.
+- Act I: Inez makes Mara useful and supplies provisional protection and service access at the existing Rook & Venn yard; M06 confirms ongoing protection. Crown looks remote.
 - Act II: Crown's muscle encroaches and Inez orders retaliation (M11). A strike banner and a redevelopment ad occupy the same frame.
 - Act III: Inez's financial history emerges in M16. Her senior workers argue over the admission. The player still has a baseline service provider.
 - Act IV: Inez wants the original book (M24) because it gives her leverage against Crane, not because she is suddenly more evil.
@@ -59,7 +59,7 @@ Marr believes his badge makes him senior to Saul Cress. Cress believes his compa
 
 ### An institution eats its own — Pike and Crane
 
-Pike gave the priority directive institutional legitimacy. Crane benefited from the aftermath and financed the public story. Pike believes they are partners in history; Crane believes he can survive by letting Pike take the blame. Evelyn Cross and the rival board members represent a third interest, which makes M36B plausible: money cares about preserving a deal, not saving any one man.
+Pike gave the priority directive institutional legitimacy. Crane benefited from the aftermath and financed the public story. Pike believes they are partners in history; Crane believes he can survive by letting Pike take the blame. Evelyn Cross and the rival board members represent a third interest: M13 introduces her financing disagreement, M27 is her limited records meeting, M32 establishes her alternative offer. M36B buys Mara's physical set and non-cooperation to buy time for a restructured deal, not Ada's silence. Money cares about preserving a deal, not saving any one man.
 
 **Line — Pike, M32:** "You think these people want the truth? They want the lights to stay on."
 
@@ -106,11 +106,11 @@ Callback: if completed before M19, Walter's spare mug is visible in the temporar
 | --- | --- | --- |
 | S04 — Two Eggs, Burnt | Deliver groceries from a wholesaler, with an optional fragile cargo bonus. | Sonny complains that the coffee is a war crime. Mercer has kept the courier's usual chair empty. |
 | S05 — The Lunch Rush | Bring a supplier through a bounded faction dispute. A combat route or a quieter alternate road leads to delivery. | Mercer refuses to put a gang's logo in the window. Mara realizes a neutral business is an act of defiance. |
-| S06 — The Same Table | Help reopen the original diner if M06 protected the contact, or move furnishings and inventory to a relocated location if not. | Stable meeting place and discount; same table, different view if relocated. |
+| S06 — The Same Table | Help reinforce/reopen the original diner if M06 protected the contact, or upgrade the temporary relocated counter into a permanent diner if not. | Stable meeting place and discount; same table, different view if relocated. |
 
 **Mercer:** "Everybody's hungry. That doesn't mean I have to ask them who they fucking vote for."
 
-Callback: M20 optional stop uses correct diner location. M34 may feature a food delivery mention. Do not erase S06 progress when the global district phase advances.
+Callback: M20 optional stop uses the original diner if protected; otherwise the relocated temporary counter or permanent S06 diner. M34 may feature a food delivery mention. Do not erase S06 progress when the global district phase advances.
 
 ### S07–S09 — LAST CALL: "The first night that belongs to her"
 **Unlock M09.** Theme: discretion, coercion, labor and ownership. Nia is an adult bartender and performer organizing an independent night; the arc is about control of her own work. Consensual sex work exists in Blackglass, distinct from exploitation. The player never earns money by sexually coercing or trafficking people.
@@ -136,7 +136,7 @@ Callback: a new poster at M25, a fresh radio track, and a different staff greeti
 
 **Luis:** "I don't ask what they were doing at two in the morning. I ask if they're breathing."
 
-Callback: extra medic and service line at M34 only if the side-chain payoff was earned. Core clinic remains open via M26. No real drug production, procurement, medical treatment or coercion mechanics.
+Callback: S12 completed before M31 adds a medic at M34. M26 extra trip is a separate support flag adding transport/supplies, not the same medic twice. Core clinic remains open via M26 regardless. No real drug production, procurement, medical treatment or coercion mechanics.
 
 ### S13–S15 — DEAD AIR: "A town that can hear itself"
 **Unlock M10.** Theme: gossip, local accountability and the difference between a story and a source. Static is a recovering alcoholic who wants to matter outside the studio. Ada values him but can be impatient with his vulnerability.
@@ -184,11 +184,11 @@ Callback: Crown Hill staff recognize Mara's service or refusal at M31, without d
 | --- | --- | --- |
 | S22 — A Name in Paint | Deliver memorial materials, then walk the length of the wall at player pace. | A resident corrects a misspelled name. Mara recognizes Eli's name without making the event about herself. |
 | S23 — The Other Side of the Desk | Bring Baird to an arranged survivor meeting after M23; choose a comfortable or direct route. | She hears people who lost homes, and explains what she can verify. No invented fate for Eli. |
-| S24 — The Names We Keep | Support a remembrance gathering through a few transport/placement tasks and optional crowd assistance. | Baird volunteers for public appearance if able; memorial updates. |
+| S24 — The Names We Keep | Support a remembrance gathering through a few transport/placement tasks and optional crowd assistance. | If complete before M29, Baird volunteers for the public appearance option at M29; memorial updates regardless of timing. |
 
 **Baird:** "I was right. That doesn't make me brave. I went home."
 
-Callback: if completed, M29 uses her voluntary appearance option, and E01A memorial includes the corrected names and a familiar resident. Baird's survival and E3 are guaranteed by M23, never dependent on completing side jobs.
+Callback: if completed before M29, her voluntary appearance option is snapshotted there. If completed after M29 but before M31, only memorial/service/epilogue callbacks update; no retroactive witness decision. E01A memorial includes corrected names and a familiar resident if S24 was complete before M31. Baird's survival and E3 are guaranteed by M23, never dependent on completing side jobs.
 
 ## 5. Rival encounters that tell a story without another cutscene
 
@@ -219,6 +219,6 @@ The adult edge is not a requirement to escalate every encounter into a more grap
 - Each faction has a recognizable internal dissent and a plausible reason to deal with Mara in spite of distrust.
 - A player who completes all 24 side jobs recognizes at least one changed service, one audible callback and one finale support change without any extra campaign gate.
 - A player who completes none can finish all three endings and still understands each principal.
-- S23 is correctly held until M23; M06 relocation persists; M21 death suppresses every Denny callback; S09 venue success never blocks M25.
+- S23 is correctly held until M23; S24 must precede M29 for witness appearance; M06 relocation persists; M21 death suppresses every Denny callback and spared-but-declined M29 suppresses C farewell; S09 venue success never blocks M25.
 - Optional cast cuts remove flavor, not evidence, witness safety, branch access or mandatory rewards.
 - No gang or job is a real-world ethnic stereotype or tutorial. All encounters use the abstract fictional gameplay systems in [06](06-gameplay-systems.md).
