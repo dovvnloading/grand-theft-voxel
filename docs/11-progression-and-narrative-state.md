@@ -1,5 +1,5 @@
 # 11 — Player progression, narrative state and consequence design
-**LOW WATER | Narrative expansion v0.2 | Full spoilers | Design and QA specification**
+**LOW WATER | v0.3 narrative continuity pass | Full spoilers | Design and QA specification**
 
 This is the production-facing bridge between [02 — Story](02-story-bible.md), [05 — Campaign](05-campaign-and-missions.md), [06 — Systems](06-gameplay-systems.md), [09 — Cinematic treatment](09-cinematic-campaign-treatment.md) and [10 — Side stories](10-rivalries-and-side-stories.md). No engine, implementation, measured balance or completed tests are implied. Numeric targets are hypotheses.
 
@@ -12,7 +12,7 @@ Mara does not gain experience points by accumulating bodies. She gains access, c
 | Stage | Required missions | Player fantasy | New systemic depth | Irreversible story turn | What the player loses or risks |
 | --- | --- | --- | --- | --- | --- |
 | Prologue | P00 | Steal a car and get away | Core driving, vehicle entry, pager, pursuit 1 | Red Book E1 in possession | Anonymity |
-| Runner / Act I | M01–M06 | Make a living in a dangerous city | Repair, recoveries, garage, pursuit 2, first choice, Breakwater | Inez protection and obligation | Independence |
+| Runner / Act I | M01–M06 | Make a living in a dangerous city | Repair, recoveries, garage, pursuit 2, first choice, Breakwater | Inez's provisional then ongoing protection of existing yard and obligation | Independence |
 | Earner / Act II | M07–M12 | Work the city like a professional | Competing contacts, cargo/passenger jobs, side chains, crew favors | Lark dead, Crown enters picture | Comfort in thinking crime is just work |
 | Operator / Act III | M13–M18 | Move between street and elite power | Better cars, pursuit 3, access-based routes, evidence journal | E2, complicity revealed; garage lost | Home, innocence, trust |
 | Marked / Act IV | M19–M24 | Survive without old protection | Refuge, independent services, alternate contacts, consequences | Denny's fate, E3 | Chosen family or possibility of reconciliation |
@@ -70,7 +70,7 @@ E01A/B/C are presentation variants of the existing E01 epilogue ID, not three ad
 | S19–21 Silver Keys | M13 | Sequential | Crown's employment offers |
 | S22–24 Names on the Wall | M20 | S23 additionally requires M23; S24 follows S23 | Baird located and safe first |
 
-S22–24 final payoff must be earned before the M29 support check for Baird's public appearance. If S24 is completed after M29 but before M31, memorial and epilogue callbacks still update; do not retroactively change the already-played M29 departure scene. Decide whether later Baird public appearance is feasible at a clearly signaled M30 final-prep refresh; default to using the M29 snapshot for appearance to minimize complexity. This is a proposed timing clarification.
+S24 must be complete before M29 for Baird's voluntary public appearance. At M29, snapshot Baird willingness and Denny's optional help acceptance. If S24 completes after M29 but before M31, memorial and epilogue callbacks still update, never her appearance or the already-played relocation. All other eligible side support remains live through M30 free roam and locks when M31 starts; warn the player before that commitment. No side missions run during M31–E01. Deferred side jobs can be completed in the separate M35 sandbox copy after credits, without rewriting the immutable decision snapshot.
 
 ## 3. Pacing and skill mastery
 
@@ -79,7 +79,7 @@ Do not mistake progression for an ever-increasing volume of enemies. The campaig
 | Chapter | Mechanics taught | Signature skill check | Decompression beat | Payoff |
 | --- | --- | --- | --- | --- |
 | P00 | Steering, stopping, entering cars, pager, basic chase | Escape in an unfamiliar sedan | Find the book at the yard | Title and first free roam |
-| I | Vehicle condition, delivery, routing, wanted, repair | M05 escape in learned road grid | M03 diner / M06 aftermath | Stable garage |
+| I | Vehicle condition, delivery, routing, wanted, repair | M05 escape in learned road grid | M03 diner / M06 aftermath | Stable protection of existing yard |
 | II | Passengers, multiple contracts, optional approach, crew | M11 action/crew response | M10 dream garage / M12 model | Competing economic opportunities |
 | III | Social access, higher-pressure pursuit, evidence interaction | M18 escape with rescue | M15 silence, no score | Recover from loss; understand the truth |
 | IV | Refuge, relocation, support, protect passenger | M23 witness crossing | M21 aftermath | Restored agency, E3 |
@@ -114,28 +114,28 @@ Test the no-side-job player who crashes often and spends impulsively; this playe
 
 - Mara knowingly signed a false receipt in 1989 for money. No present-day choice rewrites that past. Eli's death is established; precise counterfactual causation remains unknowable.
 - Lark dies before Mara meets him. M08 confirms it. Do not invent a late survival twist.
-- E1 original acquired P00; E1 understood M10; E2 acquired M15; working copies M17; E3 secured M23; E4 secured M27; E5 recorded M30.
+- E1 primary acquired P00; E1 understood M10; E2 carbon transferred M15; E1/E2 working copies left with Ada M17; E3 recording master with Ada and physical order copy with Mara M23; E4 physical packet with Mara and E3/E4 working copies with Ada M27; E5 recording master with Ada M30. Mara's primary physical set is E1–E4 physical documents, not E3/E5 masters or every existing copy.
 - Inez accepted contracts after learning records were false; she did not originate Pike's priority directive.
-- Denny confesses and supplies Baird's lead before M21 choice. Sparing or killing him changes his later presence, not E3 availability.
+- Denny confesses and supplies Baird's recent contact lead (corroborates June's reference) before M21 choice. Spared Denny is absent until an optional M29 call; accepting help is required for C farewell. Killing him changes later presence, not E3 availability.
 - M18 destroys the old garage as an active service, not purchased vehicles or essential inventory.
-- Baird survives mandatory M23. Her public participation is conditional and voluntary.
+- Baird survives mandatory M23. Her voluntary public appearance requires S24 completed before M29. M29 temporary relocation and M34 transfer are distinct, not duplicated rescue events.
 - M28 never grants immunity, kills Inez, or transfers away sole custody of the originals.
-- Ada retains a sealed backup before all endings. The Escape ending cannot erase all reporting or magically make the conspiracy untrue.
+- Ada retains working E1–E4, E3 testimony master, E5 master before all endings. A authorizes E5 and primary-set handoff; B transfers physical set to board and refuses immediate authentication/E5 release; C destroys primary set and withholds E5 release/authentication. B/C cannot bind Ada or other witnesses. The Oct 31 vote is interrupted and its eventual status differs by branch.
 - M35 clears heat and saves all three available choices. All routes remain achievable even with low money, low trust, no optional help and either Denny fate.
 
 ### Proposed choice presentation and outcome table
 
 | Choice | Show before commit | Immediate response | Later payoffs / limit |
 | --- | --- | --- | --- |
-| M06 Mercer vs cash | A named contact needs help; competing higher payout | Local favor or extra cash | Diner service location/price, S06 and M20 stop |
+| M06 Mercer vs cash | A named contact needs help; competing higher payout | Local favor or extra cash | Protected original diner or shuttered original and relocated counter by M20; S06 upgrades correct site |
 | M07 passenger priority | Which ride has premium protection/bonus | Different passenger reaction and trust | Contact barks, no lost introduction |
 | M09 privacy vs bonus | The requested information is private; payout differs | Nia/Sel response | Last Call dialogue, no lost access |
 | M11 route / collateral | Routes differ in confrontation risk | Encounter/damage result | Local shutters and commentary; wider retaliation remains authored |
 | M16 response to Inez | Acknowledge or challenge her justification | Relationship change | M28 tone, not E2 validity |
-| M21 Denny | Confession complete; spare/send away or kill | Irreversible fate | M29 support and C farewell conditional |
+| M21 Denny | Confession and Baird lead complete; spare/send away or kill | Irreversible fate | M29 offer if spared; C farewell only if M29 help accepted |
 | M26 extra clinic trip | Core job done; optional shift support | Extra goodwill/favor | M34 additional help |
 | M28 cooperation / exclusion | Public cooperation vs deny Inez a place | Trust/cooperation flag | M33/M35 optional labor assistance, A testimony or denial |
-| M29 support | Current witness and ally offers | Accepted help, safe relocation | Finale support snapshot |
+| M29 support | Current witness and ally offers | Accepted help, temporary safe lodging | Baird willingness and Denny acceptance snapshot; other support locks M31 |
 | M36 | Explicit public / private / departure commitments | Confirmed destination and branch | Unique finale and epilogue, no surprise hidden gate |
 
 Optional S09 alters Nia's status and venue, not whether Sel exists; S18 adds labor support, not whether Inez is a living character; S24 affects Baird's willingness subject to timing, not her survival. Low-trust contacts charge more or provide less support; main access uses baseline routes.
@@ -153,7 +153,8 @@ Keep branch state compact, enumerable and testable. Names below extend the exist
 | narrative.denny_fate : unresolved/spared/dead | unresolved | M21 choice boundary | M29, M36C, all Denny schedules |
 | narrative.inez_cooperation : unresolved/yes/no | unresolved | M28 | M33/M35 aid, E01A testimony |
 | narrative.baird_safe : boolean | false | M23 | S23, M29 |
-| narrative.final_support : typed snapshot | unset | M29/M30 according to payoff timing | M31–36 |
+| narrative.m29_support : typed snapshot | unset | M29 (Baird willingness, Denny accepted) | M34, M36A/C |
+| narrative.final_support : typed snapshot | unset | M31 start (remaining support, including late side jobs) | M31–36 |
 | narrative.ending : none/A/B/C | none | confirmed M36 commitment | finale and E01 only |
 | contacts.trust : faction-keyed numbers | neutral | approved choice and job rewards | prices, routes, barks |
 | community.goodwill : bounded number | initial tune | local help/collateral | service and flavor |
@@ -175,8 +176,12 @@ Never infer Denny is alive solely because M21 is incomplete: during M18–M21 he
       default: baseline refuge greeting
       effect: recognition only
 
+    DENNY_M36C_FAREWELL:
+      all: [ending_C_committed, denny_fate_is_spared, M29_help_accepted]
+      default: clerk-only departure exchange
+
     BAIRD_PUBLIC_APPEARANCE:
-      all: [M23_completed, Baird_safe, S24_completed_at_support_check]
+      all: [M23_completed, Baird_safe, S24_completed_before_M29]
       effect: voluntary appearance option
       default: relocated witness, no public appearance
 
@@ -210,7 +215,7 @@ Each finale uses a base mission setup that works at zero optional support. An ea
 | --- | --- | --- | --- |
 | Inez cooperation + labor availability | Optional escort and later testimony | Negotiating partner or reluctant support | A ride out of an unsafe district, no immunity |
 | Clinic extra help | Familiar medic in M34; shelter line | Same M34 benefit, Reva still rejects deal | Same M34 benefit, no forgiveness |
-| Denny alive + help accepted | M29 shared departure assistance; no forced reunion | M29 shared assistance; no seat in business | Optional farewell at ferry |
+| Denny spared + M29 help accepted | M29 shared departure assistance; no forced reunion | M29 shared assistance; no seat in business | Optional farewell at ferry |
 | Baird public willingness | Optional corroborating appearance | Witness protected, deal still suppresses release | Witness protected, no mandatory public statement |
 | Nia independent / Sel trust | Alternate access at M31, recognition | Same pre-branch access, no ownership of Nia | Same pre-branch access, no lost exit |
 
@@ -225,7 +230,7 @@ Protect Mercer, prioritize whichever passenger needs it, spare Denny, complete B
 Take the high payout, choose bonus routes, work Crown, kill Denny, skip most side work, exclude Inez, choose Dominion. All essential evidence and access remain available. The old garage is gone, Denny never appears again, community help is more limited, and Mara's new office is obtained at a moral cost. Do not frame the route as merely a bigger cash reward.
 
 ### The exhausted survivor
-Mix loyalties, spare Denny but decline later help, ignore corporate luxuries, help Baird and clinic where possible, choose Escape. Witnesses are safe, but the development proceeds. Mara may not get Denny's farewell if the relevant optional contact condition fails; she does not get to choose a secret fourth route where all the proof is published and she is exempt from consequence.
+Mix loyalties, spare Denny but decline later help, ignore corporate luxuries, help Baird and clinic where possible, choose Escape. Witnesses are safe, but the development proceeds. Mara does not get Denny's farewell because she declined M29 help; she does not get to choose a secret fourth route where all the proof is published and she is exempt from consequence.
 
 ### The chaotic sandbox driver
 Ignore every side arc, crash repeatedly, get arrested in free roam, carry little money, use the neutral fallback. Complete all mandatory jobs and replay the M35 snapshot for each ending. This is a required QA route, not a preferred way to play. The campaign remains playable and readable.
@@ -243,17 +248,19 @@ Before full narrative production, automate traversal of mission prerequisites an
 | M21 save immediately after choice | Correct fate loaded once; Baird lead guaranteed |
 | M21 killed, later chapters | No Denny actor, offer, dialogue, farewell or dead-character radio contradiction |
 | S22 completed before M23 | S23 locked until Baird safe; journal explains timing |
-| S24 late completion after M29 | Memorial reward updates; no retroactive M29 scene alteration |
+| S24 late completion after M29 | Memorial reward updates; no retroactive M29 scene alteration or Baird appearance |
+| M21 spared, M29 offer declined | Denny remains absent from M36C; clerk-only departure |
+| S12 after M30 before M31 | Medic support included at M31 snapshot; M26 trip remains separate |
 | M25 low Saints trust, no cash | Baseline access remains achievable |
 | M27 retry after acquiring E4 | Atomic evidence write; no duplicate pay |
 | M28 excluded | No cooperation backup, neutral mission path works |
 | M30 skipped cutscene | E5 committed once, journal supplies admission summary |
-| M31 side mission in progress | Clear deferral or checkpoint cancel policy; no essential conflict |
+| M31 side mission in progress | Warn and require completion or explicit deferral before M31 lock; defer to separate postgame sandbox copy |
 | M35 zero support / zero cash | Heat cleared, three routes selectable |
 | M36B after all community side jobs | Reva still rejects suppression; no incoherent victory dialogue |
 | M36C with Denny dead | Departure scene has no farewell |
 | E01 after finishing any branch | M35 snapshot preserved, meta ending recorded, replay reset explicit |
-| Replay a different ending | Restores precommit flags/inventory, original ending remains in meta marks |
+| Replay a different ending | Restores immutable precommit flags/inventory, original ending remains in meta marks; sandbox-copy side changes cannot alter decision snapshot |
 | Localized dialogue, subtitles, reduced intensity | Crucial evidence, choices and objectives remain readable |
 
 ### Design kill criteria
