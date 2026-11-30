@@ -3,25 +3,37 @@
 
 ## Reality of the project
 
-The repository now contains a browser engine spike and playable P00 slice: TypeScript/Three.js simulation and presentation, original voxel models and procedural audio, pursuit, repeatable recovery work, and validated checkpoints. The current baseline is **v0.1.2 / quality pass 03**, on `codex/low-water-first-playable` through draft [PR #2](https://github.com/dovvnloading/grand-theft-voxel/pull/2). Read the [implementation boundaries](14-engine-architecture.md) and [validation record](15-first-playable-validation.md) for what is implemented and what has actually been checked. The proposal below remains the full-game target; it is not a list of shipped features.
+**v0.2.0 is an early campaign foundation:** P00 → M01 → M02 is playable in the browser, with two different Harbor Rate outcomes, workshop access, repeatable freight work and Breakwater trust. The existing driving, pursuit, evidence, recovery work and voxel district now carry consecutive story jobs. Active development is on `codex/low-water-first-playable` through draft [PR #2](https://github.com/dovvnloading/grand-theft-voxel/pull/2); the [owner-private game](https://low-water-vesper-bay.lagging.chatgpt.site) is the reviewable build.
 
-Staffing, funding, shipping hardware, final production engine selection and a release date remain open. AAA ambition is a quality bar, not a claim about resources. Preserve the driving, camera and evidence loop while validating the existing slice before expanding districts, campaign sequences or cast.
+Read [the Act I campaign record](16-act-i-campaign.md) for current mission flow and consequences, [the architecture](14-engine-architecture.md) for runtime boundaries, and [the validation history](15-first-playable-validation.md) for observed checks. The larger proposal below describes the full-game destination. Staffing, funding, shipping hardware, final production-engine selection and a release date remain open.
 
-### Current baseline against production gates
+### Current baseline against production milestones
 
-| Phase | Evidence at v0.1.2 | Gate still open |
+| Phase | Evidence at v0.2.0 | Remaining work |
 | --- | --- | --- |
-| 0 — Pre-production | Original Vesper Bay bible, browser engine spike, architecture record and asset provenance record exist. | Agree shipping scope, team/budget and reference hardware; measure the spike before selecting the final production engine. |
-| 1 — Core prototype | Driving/on-foot movement, five vehicle archetypes, traffic, pursuit and checkpoint recovery are implemented. The documented suite has 61 passing automated tests, including a complete simulation-level P00 input route; GitHub Actions builds and tests the branch. | Complete the hands-on browser acceptance route and validate physical controller/touch behavior, camera readability and vehicle feel with players. |
-| 2 — Vertical slice | A compact P00 and optional repo loop are playable with original voxel visuals, captions and procedural audio; browser smoke checks are recorded. | Meet or explicitly revise the slice targets below. Full-route browser acceptance, audio audition, fresh-player feedback and sustained frame-time measurements remain open. |
+| 0 — Pre-production | Original Vesper Bay bible, a runnable browser stack, architecture and asset-provenance records exist. | Confirm shipping scope, team/budget, reference hardware and the long-term production stack. |
+| 1 — Core prototype | Driving and on-foot movement, five vehicle archetypes, traffic, pursuit, repair and checkpoint recovery support actual jobs. | Continue vehicle-feel and device feedback as the playable campaign grows. |
+| 2 — Vertical slice | P00 has an end-to-end simulation input route, original voxel presentation and procedural audio. M01/M02 extend its world with contacts, choices and service consequences. | Improve scene presentation, pacing and encounter feel; the original cohort, duration and hardware targets below remain unvalidated. |
+| 3 — Production foundation, begun | Campaign state is separated from P00, content and contacts have their own data module, the job journal shows progression, and version 1 saves retain new missions without discarding old shifts. | Generalize the worker/escort interaction and author M03; develop broader content tools when repeated mission work establishes the requirements. |
 
-The implementation's **“first playable”** label refers to this small P00 slice. It does not mean phase 4 below has been reached: six districts and P00–M18 progression are still full-game targets. No measured 60 fps, completed playtest cohort or production hardware certification is claimed.
+The game currently contains three authored story jobs in one district. Phase 4 below still means the much larger six-district P00–M18 target. The current build is not a release candidate, and no completed playtest cohort or certified frame-rate result is claimed.
+
+### Next development pass — M03: Everybody Eats
+
+Build the next playable story job after Harbor Rate. Mara meets Inez at Mercer, helps a worker leave an intimidating encounter, and earns provisional protection for the existing Rook & Venn yard. The next pass should deliver:
+
+1. A visible Inez/Mercer contact and briefing unlocked by either M02 outcome.
+2. A worker pickup/extraction sequence with a readable direct route and an alternate exit.
+3. A simple companion/escort state that survives checkpoint recovery and does not depend on surplus cash or high trust.
+4. Inez’s favor-and-obligation scene, the provisional yard-protection milestone, and a journal update pointing toward M04.
+
+Preserve Mara’s evidence, the M02 choice and earned payments while adding that mission. Address failures that obstruct the new playthrough during implementation. Device feedback, audio work and profiling continue alongside content production; the next content deliverable is M03.
 
 ## Technical decision gates
 
 TypeScript/Three.js is the implementation stack for the current browser spike, as recorded in [document 14](14-engine-architecture.md). This establishes a runnable reference, not a comparative engine benchmark or a final shipping-engine decision. Shortlist Godot, Unity, Unreal or a custom stack only if the intended platform and team experience justify further comparison. Evaluate orthographic voxel rendering, mesh/instance batching, streaming, vehicle feel, navigation/traffic, editable mission data, profiling, controller support, build/export, licensing and developer familiarity using measured evidence. Choose the production stack after measuring; do not install every engine. Check current official license terms and platform requirements when making that decision.
 
-The spike already separates fixed-step simulation from presentation, shares data-defined vehicle behavior, batches geometry, bounds actor/effect populations, and validates checkpoint serialization. The following remain full-production architecture targets; the city streaming, general mission authoring, faction and content-tool systems are not established by the current P00 implementation:
+The spike already separates fixed-step simulation from presentation, shares data-defined vehicle behavior, batches geometry, bounds actor/effect populations, and validates checkpoint serialization. The following remain full-production architecture targets; the city streaming, general mission authoring, faction and content-tool systems are not established by the current three-job implementation:
 
 - Single-player simulation separated from presentation; fixed physics step, render interpolation.
 - City chunk coordinates, road/lane graph, pedestrian nav, enterable floor metadata; chunk streaming and pooled entities.
@@ -37,6 +49,7 @@ Current implementation layout:
       core/
       render/
       content.ts
+      campaign-content.ts
       navigation.ts
       world.ts
     public/
@@ -101,7 +114,7 @@ If cuts required: compress optional side arcs → reduce vehicle variants/interi
 
 ## Full-game implementation backlog
 
-These IDs retain the original acceptance scope. Several now have working P00 implementations; none should be treated as complete solely because a related subsystem exists. Use the current baseline table and [validation record](15-first-playable-validation.md) to distinguish implemented behavior from remaining production acceptance.
+These IDs retain the original full-game acceptance scope. Related implementations now support P00, M01 and M02, while broader authoring and production requirements remain. The current M03 plan above determines the next content pass; this table does not reset development to the original engineering backlog. Use the baseline table and [validation history](15-first-playable-validation.md) to distinguish implemented behavior from full-production acceptance.
 
 | ID | Priority | Task / acceptance |
 | --- | --- | --- |
@@ -150,6 +163,6 @@ These IDs retain the original acceptance scope. Several now have working P00 imp
 
 The playable spike uses LOW WATER, Mara and the fictional 1998 Vesper Bay setting. Owner review still governs the shipping identity/title, adult tone, PC-first proposal, single-player scope, budget/content scale, final production engine, team, target hardware, voice acting/localization and license/asset policy. The implemented slice and checks summarized above do not settle those full-production decisions.
 
-**Quality pass 03:** shared, obstacle-aware driveway routing and optional frame-time/render-load capture are implemented, with regression coverage for the corrected routes and measurement rules.
+**Current campaign milestone:** M01’s recovery/condition reward and Bell Auto service, followed by M02’s freight run, partner-or-cargo choice, trust outcome and persistent progression, are implemented. The older routing and optional capture tools remain supporting systems.
 
-**Next actionable step — slice acceptance:** use the performance capture on named reference hardware, compare graphics modes on the same drive, and complete the remaining P00 hands-on and fresh-player checks. Preserve the driving, pursuit, camera, evidence and reward invariants while addressing observed failures. Continue the hands-on acceptance route in [document 15](15-first-playable-validation.md), recording unresolved browser, controller, touch and audio checks explicitly. Measurement tooling is preparation for profiling; it does not establish a frame-rate result. Update the architecture and validation records as evidence replaces estimates, before increasing the content footprint.
+**Next actionable step:** build **M03 — Everybody Eats** as the next connected mission, including worker extraction, an alternate route and Inez’s provisional protection of the existing yard. Keep the campaign record and progression interfaces current as each mission becomes playable. Full-game staffing, engine/platform and release decisions remain separate production decisions.

@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { WORLD, type Collider } from '../world';
+import { CAMPAIGN_LOCATIONS } from '../campaign-content';
 
 export interface CityView {
   update(dt: number, time: number, reducedMotion: boolean): void;
@@ -268,7 +269,7 @@ export function createCity(scene: THREE.Scene): CityView {
       const titleWidth = Math.min(w - 2, o.sign.length > 10 ? 25 : 18);
       const bg = o.kind === 'club' ? '#232b39' : '#273b37';
       const fg = `#${accent.toString(16).padStart(6, '0')}`;
-      const subtitle = o.id === 'rook-venn' ? 'RECOVERY · REPAIR · REPOSSESSION' : o.id === 'mercer' ? 'COFFEE · PIE · OPEN ALL NIGHT' : o.id === 'saint-electric' ? 'BLACKGLASS · EST. 1987' : '';
+      const subtitle = o.id === 'rook-venn' ? 'RECOVERY · REPAIR · REPOSSESSION' : o.id === 'mercer' ? 'COFFEE · PIE · OPEN ALL NIGHT' : o.id === 'saint-electric' ? 'BLACKGLASS · EST. 1987' : o.id === 'bell-auto' ? 'BREAKWATER BAY · TESS BELL' : o.id === 'north-depot' ? 'NIGHT FREIGHT · LOCAL RUNS' : '';
       b(0x16292b, x, h + 0.5, z + d * 0.22, titleWidth + 0.5, 0.35, 4.8);
       sign(o.sign, x, h + 0.7, z + d * 0.22, titleWidth, 4.25, fg, bg, true, subtitle);
       sign(o.sign, x, h - 1.0, z + d / 2 + 0.16, titleWidth, 2.5, fg, bg, false);
@@ -305,6 +306,47 @@ export function createCity(scene: THREE.Scene): CityView {
   for (const z of [37, 51]) { stripe(-43, z, 17, 0.14, 0xbdb58b); }
   for (const x of [-51.5, -34.5]) stripe(x, 44, 0.14, 14, 0xbdb58b);
   sign('KEEP CLEAR', -43, 0.14, 44, 12, 2.8, '#a49e72', '#3c4c48');
+
+  // Act I sites have their own painted bays and working identities. Raised props
+  // stay inside the shared workshop/depot/container collision footprints.
+  const sites = CAMPAIGN_LOCATIONS;
+  b(0x405b51, -110, 0.095, 64.5, 29, 0.09, 15);
+  for (const x of [-116, -104]) stripe(x, sites.workshop.z - 2, .16, 10, 0xd2c792);
+  stripe(sites.workshop.x, 71, 12, .16, 0xd2c792);
+  sign('SERVICE BAY', -110, .17, 60.5, 13, 2.2, '#ded4a6', '#405b51');
+  sign('BELL AUTO', -110, .18, 73, 17, 2.2, '#efd6a4', '#314b43');
+  pool(-110, 65, 0xf6c275, 27, .22, .65);
+  // Tess's tool bench and stacked tires sit against the closed workshop wall.
+  b(0x9d674a, -120, 1.1, 55.3, 4.8, 2.2, 1.2);
+  b(0xc0b295, -120, 2.26, 55.3, 5, .12, 1.4);
+  for (const x of [-124.3, -122.8]) for (const y of [.3, .9, 1.5]) b(0x263331, x, y, 54.9, 1.2, .55, 1.2);
+
+  b(0x514d3f, -43, .092, -94.3, 55, .075, 12.8);
+  for (const x of [-57, -49, -41, -33, -25]) stripe(x, -94, .14, 9, 0xcfb87a);
+  stripe(-42, -89.5, 34, .14, 0xcfb87a);
+  sign('LOCAL DESPATCH', -43, .16, -98.6, 21, 2.6, '#e2c797', '#514d3f');
+  for (const x of [-61, -43, -25]) {
+    b(0x263933, x, 2.1, -100.95, 10, 4.2, .14);
+    for (let y = .35; y < 4; y += .45) b(0x918a70, x, y, -100.84, 9.5, .12, .06);
+    b(0xf6c275, x, 4.65, -100.65, 5.6, .14, .35, .8);
+  }
+  pool(-43, -92, 0xf1b967, 35, .22, .43);
+
+  b(0x415959, sites.dockPickup.x + 1, .10, 92.2, 17, .08, 11);
+  for (const x of [91, 99]) stripe(x, 91, .15, 9, 0xbbb990);
+  stripe(95, 95.4, 8, .15, 0xbbb990);
+  sign('RECOVERY', 95, .17, 96.9, 10.5, 2, '#c9ccb5', '#344d4f');
+  pool(95, 91, 0x8fc4c2, 20, .2, .75);
+
+  b(0x4b5144, sites.cargoDropoff.x, .10, 64, 23, .08, 16);
+  for (const x of [108, 119]) stripe(x, 65, .16, 10, 0xd1b77e);
+  stripe(113.5, 70, 11, .16, 0xd1b77e);
+  sign('RECEIVING', 113, .18, 56.6, 17, 2.8, '#dfc38a', '#424d42');
+  pool(114, 66, 0xe7b46b, 27, .2, .7);
+  sign('EAST SLIP', 92, .17, 71, 10, 2.1, '#d8caa2', '#3c4b47');
+  // A small refuge beside Mercer reads as a passenger stop, not another garage.
+  for (const x of [37, 49]) stripe(x, sites.partnerDropoff.z, .14, 9, 0xaecab9);
+  sign('STAFF PICK-UP', 43, .17, 50.7, 15, 2, '#bbd2bc', '#41554b');
 
   // Lamps are geometric silhouettes and soft baked-style pools, with only three real point lights.
   function lamp(x: number, z: number, side: number, cool = false): void {

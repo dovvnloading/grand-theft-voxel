@@ -12,13 +12,31 @@ Grand Theft Voxel is the repository/project name. **LOW WATER** is the proposed 
 
 ## Project status
 
-**First playable engine pass v0.1.2 / narrative continuity v0.3.** The repository now contains a playable browser implementation of **P00 — The Wrong Car**: an authored voxel district, overhead driving, on-foot movement, traffic, pursuit, mission checkpoints, repair and optional recovery contracts. TypeScript owns the deterministic simulation; Three.js renders the city. This is an engine spike and the first playable slice, not the complete campaign or a claim that the production quality gates below have been met. Target hardware and the final native production engine remain open decisions. The existing repository license is unchanged.
+**Playable campaign v0.2.0 / narrative continuity v0.3.** The browser game now continues from **P00 — The Wrong Car** into **M01 — Outstanding Balance** and **M02 — Harbor Rate**. Take Tess Bell’s customer-recovery job, unlock her workshop, meet Vince Rallo and Inez’s runner, then choose between a freight bonus and bringing a stranded partner home. The district now supports a short connected story, visible contacts, a story journal, saved choices and service progression.
 
-![LOW WATER v0.1.1 — actual browser title capture](docs/screenshots/title-v0.1.1.jpg)
+**Play:** [LOW WATER — owner-private preview](https://low-water-vesper-bay.lagging.chatgpt.site) · **Development:** [draft PR #2](https://github.com/dovvnloading/grand-theft-voxel/pull/2) on [`codex/low-water-first-playable`](https://github.com/dovvnloading/grand-theft-voxel/tree/codex/low-water-first-playable).
 
-Earlier v0.1.1 build captures: [gameplay at 1280×720](docs/screenshots/gameplay-v0.1.1.jpg) · [narrow title at 390×844](docs/screenshots/mobile-v0.1.1.jpg).
+This is an early campaign foundation in one compact district. TypeScript runs the simulation and Three.js renders the voxel city. The rest of the campaign remains a design target; shipping hardware, a final production-engine decision, team/budget and release date remain open. The existing repository license is unchanged.
 
-### Run the first playable
+### Three connected story jobs
+
+| Job | What you do | Committed result |
+| --- | --- | --- |
+| **P00 — The Wrong Car** | Finish Denny’s ordinary repo, collect the Crown sedan, lose the pursuit and bring its satchel home. | $80 first delivery + $450 completion; the Red Book and cassette remain in Mara’s custody. M01 becomes available. |
+| **M01 — Outstanding Balance** | Meet Tess at Bell Auto, recover her customer’s damaged hatchback from the docks and return it to Rook & Venn. A stranger asks about the Crown sedan. | $220 base + $80 careful-delivery bonus if preserved; Bell Auto repairs and M02 open. |
+| **M02 — Harbor Rate** | Meet Vince and the Breakwater runner, take their freight van across the district, face a rival courier, and answer Lou’s call for help. | Keep the shipment for **$420 and +1 Breakwater trust**, or leave the bonus cargo, collect Lou and deliver at Mercer for **$300 and +3 trust**. Both routes establish the freight contact. |
+
+Open **Pause → Story & Contacts**, or use the link in the city atlas, to see completed jobs, the next contact, workshop access, freight standing and Breakwater trust. Jobs begin by visiting their contacts and using the interact control. M02 presents both consequences before the decision; selecting a route saves the choice, and you still finish its drive to earn the payment.
+
+After M02, free roam continues and the repeatable job loop becomes **Breakwater freight work at $175 per delivery**, with newly issued contract vehicles using vans. Before that unlock, the same loop offers recovery contracts. The next authored campaign step is **M03 — Everybody Eats**: Inez’s introduction, a worker extraction with an alternate route, and provisional protection of the existing Rook & Venn yard.
+
+### Your existing shift continues
+
+Existing version 1 P00 checkpoints remain readable. A completed prologue resumes with M01 available; an unfinished P00 resumes its prior story checkpoint. Campaign stages, mission-vehicle positions and damage, committed payments, the M02 decision, services and trust are saved without resetting the evidence or cash you already earned.
+
+Stop inside the marked bay and **press E** to finish a delivery. Story payments commit once. Wrecking an active campaign vehicle retries the last safe job checkpoint; the Crown sedan retains its separate satchel-recovery path. Three rotating browser slots preserve recent checkpoints and attempt an older valid save if the newest is unreadable. Checkpoints and preferences stay in that browser profile and origin and do not synchronize between devices.
+
+### Run the game locally
 
 Requires Node.js 22 or newer and a browser with WebGL 2 enabled. Production builds also use `tar` to include the corresponding source archive (standard on Linux, macOS and current Windows).
 
@@ -27,7 +45,7 @@ npm ci
 npm run dev
 ```
 
-Open the local URL printed by Vite. Production and validation commands:
+Open the local URL printed by Vite. Build and validation commands:
 
 ```sh
 npm test
@@ -35,15 +53,11 @@ npm run build
 npm run preview
 ```
 
-All game geometry, signs and audio are generated locally by the project. There are no required game accounts, runtime asset CDNs, downloaded models, licensed soundtrack samples or paid services in the local build. Once dependencies are installed, the local development and production builds run without an external game backend. Checkpoints and preferences are stored in the browser on that origin; they do not synchronize between devices.
+Game geometry, signs and audio are generated locally by the project. The local game has no required accounts, runtime asset CDNs, downloaded models, licensed soundtrack samples or external game backend. The hosted private preview may require ChatGPT sign-in.
 
-### What is playable
+### Driving and controls
 
-- Finish Mara's ordinary repossession delivery at Rook & Venn, collect the Crown sedan in Blackglass, break a pursuit, and bring it home for the Red Book/cassette reveal.
-- Drive five distinct vehicle archetypes in the simulation, with acceleration, reverse, tire grip, handbrake, collision response and damage. The accessible cars include compact, sedan, coupe and van; patrol vehicles are driven by the pursuit AI.
-- Walk, sprint, enter/exit vehicles, recover the story satchel from a wreck, repair at the yard, and restore a safe checkpoint.
-- Explore the district after P00 and take repeatable recovery work for $175 per delivery.
-- Read the city atlas, mission recap and subtitles; use keyboard, touch controls or a standard gamepad; change bindings, volume, subtitle size, steering sensitivity, graphics quality and reduced effects.
+Drive compact, sedan, coupe and van archetypes, each with its own acceleration, steering, grip and damage response. Patrol vehicles use the same vehicle model with pursuit AI. Walk, sprint, change cars, repair at the yard or Tess’s unlocked workshop, and use the city atlas, objective markers, subtitles and recent-transmission archive.
 
 | Action | Keyboard | Standard gamepad |
 | --- | --- | --- |
@@ -57,21 +71,19 @@ All game geometry, signs and audio are generated locally by the project. There a
 | Radio music toggle | R | X |
 | Camera zoom | + / − or scroll | LB / RB |
 
-Controller menus use the D-pad or left stick, **A** to select, **B** to return, and left/right to adjust settings. Touch braking also becomes sprint while on foot.
+Controller menus use the D-pad or left stick, **A** to select, **B** to return, and left/right to adjust settings. Touch braking becomes sprint on foot. Settings include remapping, volume, subtitle size, steering sensitivity, graphics quality and reduced effects.
 
-Stop inside the marked bay and **press E** to finish a delivery. Breaking sight and staying clear ends a pursuit. Story-critical payments commit once, and three rotating browser saves preserve the latest safe checkpoint. A reload during an uncommitted chase returns to the last safe story checkpoint. Unreadable saves are preserved and an older valid slot is attempted.
+**Current scope:** P00, M01 and M02 in one compact district, optional recovery work, abstract arcade pursuit and simplified traffic. Combat, interiors, M03 onward, the larger city, recorded performances and native/console builds remain future development. Implementation details are in [the campaign record](docs/16-act-i-campaign.md), [engine architecture](docs/14-engine-architecture.md), [asset/audio provenance](docs/13-audio-and-asset-provenance.md) and [validation history](docs/15-first-playable-validation.md).
 
-### Quality pass 03 — routes and performance capture
+### Earlier build captures
 
-Map guidance and patrols now share routes through the actual tow-yard and Crown-lot entrances. Moving inside the yard or leaving a mission car near a fence no longer draws a route through the fence or garage. Responding patrols can use the yard entrance; short approaches also respect low physical barriers.
+The images below are actual **v0.1.1 captures**, before M01/M02, the story journal and contacts were added. They show the established visual direction rather than the current campaign interface.
 
-Pause and choose **Performance check** to record a drive: three seconds of warm-up, then 60 seconds of active gameplay. The report includes median/p95/p99 frame times, average FPS, slow frames, simulation time dropped, and rendering resource/vehicle counts. Pauses are excluded; changing the viewport or graphics settings stops the capture so measurements do not mix conditions. Download the JSON report from that panel. Collection is optional and local to the tab; no report is sent automatically. Add the device and browser details when sharing measurements.
+![LOW WATER v0.1.1 — historical browser title capture](docs/screenshots/title-v0.1.1.jpg)
 
-The previous pass's animation, controller menus, remapping, dialogue archive, checkpoint recovery and save fallback protections remain in place. Regression tests include the complete input-driven P00 route, a patrol entering the yard, dynamic mission-car routes and measurement timing. See [the validation record](docs/15-first-playable-validation.md) for the evidence and remaining hands-on gates.
+[Historical gameplay at 1280×720](docs/screenshots/gameplay-v0.1.1.jpg) · [historical narrow title at 390×844](docs/screenshots/mobile-v0.1.1.jpg).
 
-**Current boundaries:** one compact district, one prologue, abstract arcade pursuit and simplified traffic. No full campaign, combat system, interiors, native executable, console build, multiplayer, recorded voice acting or final hardware performance certification is claimed. The broader documents remain design targets. See [engine architecture](docs/14-engine-architecture.md), [asset/audio provenance](docs/13-audio-and-asset-provenance.md), and [validation and hands-on acceptance](docs/15-first-playable-validation.md). The deployed build passed a connected-browser smoke test covering rendering, controls, settings, rebinding, atlas/transcripts, starting-checkpoint reload and desktop/narrow layouts. A full browser mission playthrough, physical-device input testing, audio audition and hardware frame-time profiling remain open.
-
-## The game
+## Full-game target
 
 | | Target |
 | --- | --- |
@@ -114,11 +126,20 @@ Read in this order. Documents share stable mission IDs and world state conventio
 | [11 — Player progression and narrative state](docs/11-progression-and-narrative-state.md) | Complete mission graph, progression, consequences, branch safeguards and QA cases |
 | [12 — Narrative QA register](docs/12-narrative-qa.md) | 20 resolved continuity defects, evidence ledger, branch invariants and outstanding runtime QA |
 
+### Implementation records
+
+| Document | Purpose |
+| --- | --- |
+| [13 — Asset and audio provenance](docs/13-audio-and-asset-provenance.md) | Original sources, dependencies and distribution notices |
+| [14 — Engine architecture](docs/14-engine-architecture.md) | Runtime modules, browser stack and implementation boundaries |
+| [15 — Validation history](docs/15-first-playable-validation.md) | Automated coverage and observed browser checks by version |
+| [16 — Act I campaign](docs/16-act-i-campaign.md) | Implemented M01/M02 flow, consequences, persistence and the next mission |
+
 **Spoiler warning:** Documents 02–05 and 09–12 disclose the entire story.
 
 ### Narrative expansion and continuity v0.3
 
-Documents 09–11 expand the existing canon rather than replace it: a playable cinematic treatment, eight optional crime novellas and a production-facing progression/continuity specification. The complete campaign retains 39 authored main mission variants (37 per route), plus E01 and 24 optional jobs. Story, characters and mission IDs are shared across the bible. The v0.3 continuity pass reconciles chronology, character motives, evidence custody, ending causality, mission dependencies and save/replay rules. See the narrative QA register for corrections and regression gates. These documents describe the intended campaign; the runtime currently implements only the P00 slice described above. Proposed dialogue and supporting characters remain subject to creative review and scope validation.
+Documents 09–11 expand the existing canon rather than replace it: a playable cinematic treatment, eight optional crime novellas and a production-facing progression/continuity specification. The complete campaign retains 39 authored main mission variants (37 per route), plus E01 and 24 optional jobs. Story, characters and mission IDs are shared across the bible. The v0.3 continuity pass reconciles chronology, character motives, evidence custody, ending causality, mission dependencies and save/replay rules. See the narrative QA register for corrections and regression gates. These documents describe the intended campaign; the runtime currently implements P00 and the first two Act I jobs, M01 and M02, described above. Proposed dialogue and supporting characters remain subject to creative review and scope validation.
 
 ## Development principles
 

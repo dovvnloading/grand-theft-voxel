@@ -22,7 +22,7 @@ export interface VehicleState extends Vec2 {
   vx: number; vz: number; speed: number; health: number;
   previous: { x: number; z: number; heading: number };
   color: number; steering: number; wheelSpin: number;
-  brakeLight: boolean; siren: boolean; driver: 'player' | 'traffic' | 'police' | null;
+  brakeLight: boolean; siren: boolean; driver: 'player' | 'traffic' | 'police' | 'rival' | null;
   route: Vec2[]; routeIndex: number; aiTimer: number; stuckTimer: number;
   reverseTimer: number; damageCooldown: number; wreckTimer: number;
 }
@@ -42,6 +42,13 @@ export interface MissionState {
   satchelRecovered: boolean; targetWrecked: boolean; failures: number;
 }
 export interface SideJobState { active: boolean; carId: string | null; completed: number; payout: number }
+export type CampaignStage = 'm01_offer' | 'm01_collect' | 'm01_return' | 'm02_offer' | 'm02_collect' | 'm02_drive' | 'm02_choice' | 'm02_assist' | 'm02_deliver' | 'complete';
+export interface CampaignState {
+  stage: CampaignStage; m01Complete: boolean; m02Complete: boolean;
+  carefulDelivery: boolean; m01StartHealth: number;
+  m02Choice: 'cargo' | 'partner' | null; partnerRescued: boolean; pressureTriggered: boolean;
+  distance: number; breakwaterTrust: number; workshopUnlocked: boolean; freightUnlocked: boolean; lastPayout: number;
+}
 export interface GameInput {
   /** Forward/reverse in [-1, 1]. Negative throttle brakes before reversing. */
   throttle: number; steer: number; brake: number; handbrake: boolean;
@@ -58,13 +65,16 @@ export interface Checkpoint {
   mission: MissionState; cash: number; health: number; vehicle: VehicleSnapshot;
   /** Added to version 1 saves without breaking older checkpoints. Essential cargo stays where it was left. */
   targetVehicle?: VehicleSnapshot;
+  /** Optional on legacy version 1 saves; the Act I continuation is additive. */
+  campaign?: CampaignState;
+  campaignVehicles?: VehicleSnapshot[];
   rewardLedger: string[]; sideCompleted: number;
 }
 export interface GameStats { distance: number; collisions: number; topSpeed: number; pursuitsEscaped: number; completedJobs: number }
 export interface GameState {
   time: number; tick: number; seed: number; rng: number;
   vehicles: VehicleState[]; player: PlayerState; wanted: WantedState;
-  mission: MissionState; sideJob: SideJobState; events: GameEvent[]; eventSerial: number;
+  mission: MissionState; campaign: CampaignState; sideJob: SideJobState; events: GameEvent[]; eventSerial: number;
   rewardLedger: string[]; checkpoint: Checkpoint; stats: GameStats;
   interactHeld: boolean; recoveryTimer: number; recoveryReason: string | null;
   /** Ephemeral witnessed driving incidents; rebuilt rather than persisted across checkpoints. */

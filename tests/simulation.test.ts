@@ -306,7 +306,7 @@ test('an active pursuit blocks repo handover without consuming the car or payout
   assert.equal(s.sideJob.completed, 1); assert.equal(s.player.cash, 955);
 });
 
-test('abandoned side repos stay marked and disabled uncollected repos explain recovery', () => {
+test('abandoned side repos stay marked without blocking the next campaign offer', () => {
   const s = finishP00(); interact(s, WORLD);
   const side = s.vehicles.find(car => car.id === s.sideJob.carId)!;
   Object.assign(s.player, { x: side.x + 3, z: side.z }); interact(s, WORLD); placeCar(s, { x: -80, z: -40 }); interact(s, WORLD);
@@ -314,7 +314,7 @@ test('abandoned side repos stay marked and disabled uncollected repos explain re
   assert.deepEqual(objectiveFor(s, WORLD).target, { x: side.x, z: side.z });
   resetCheckpoint(s, WORLD);
   s.vehicles.find(car => car.id === s.sideJob.carId)!.health = 0;
-  assert.equal(s.sideJob.active, false); assert.equal(objectiveFor(s, WORLD).title, 'Repo vehicle disabled');
+  assert.equal(s.sideJob.active, false); assert.equal(objectiveFor(s, WORLD).title, 'M01 · Outstanding Balance');
 });
 
 test('clearing a pursuit in a fresh wreck preserves the satchel recovery route after reload', () => {

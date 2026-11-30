@@ -1,8 +1,8 @@
-# 14 — Engine pass 03: architecture and implementation boundaries
+# 14 — Runtime architecture and implementation boundaries
 
-**LOW WATER | Browser engine spike v0.1.2 | Implementation record**
+**LOW WATER | Playable campaign v0.2.0 | Implementation record**
 
-This pass turns the design repository into a playable, original overhead driving game. It uses TypeScript and Three.js to prove the driving, camera, pursuit, and P00 mission loop in one compact authored environment. It is an engine spike and first playable slice, not a final production engine selection, a completed campaign, or a certification of AAA production quality. The full design bible remains the proposed destination; the source and tests describe what exists today.
+The TypeScript/Three.js runtime now carries a connected P00 → M01 → M02 campaign in one compact authored district. The driving, pursuit and evidence loop continues into a customer recovery, workshop service and a freight job with a saved partner-or-cargo decision. This is an early campaign foundation. The larger city, full story and final production-engine decision remain ahead; [document 16](16-act-i-campaign.md) records the missions that are actually implemented.
 
 ## Decision: a browser implementation for the first playable
 
@@ -20,7 +20,8 @@ Once loaded, the current gameplay does not require a server connection. There is
 | --- | --- | --- |
 | [main.ts](../game/main.ts) | Application lifecycle, fixed-step accumulator, settings, save slots, event dispatch, menu transitions | Owns the relationship between adapters; does not contain vehicle physics |
 | [core/types.ts](../game/core/types.ts) | Plain-data game, vehicle, input, wanted, mission, event, and checkpoint contracts | No rendering or DOM types |
-| [core/simulation.ts](../game/core/simulation.ts) | Vehicle integration, collisions, traffic, pursuit, entry/exit, P00, rewards, recovery | Mutates the supplied game state using explicit input and world data |
+| [core/simulation.ts](../game/core/simulation.ts) | Vehicle integration, collisions, traffic, pursuit, entry/exit, P00/M01/M02, services, rewards and recovery | Mutates the supplied game state using explicit input and world data |
+| [core/campaign.ts](../game/core/campaign.ts) | Initial Act I state, current mission vehicle and campaign objectives/destinations | Plain-data helpers; no DOM or renderer dependencies |
 | [core/save.ts](../game/core/save.ts) | Versioned checkpoint serialization and validation | Rejects malformed or inconsistent data before restoration |
 | [storage.ts](../game/storage.ts) | Rotating browser slots, fallback and preservation of unreadable originals | Protects existing data before replacing a slot |
 | [world.ts](../game/world.ts) | Authored footprints, road positions, bounds, mission locations, architectural metadata | Shared source for physical obstacles and their visual building placement |
@@ -33,6 +34,8 @@ Once loaded, the current gameplay does not require a server connection. There is
 | [input.ts](../game/input.ts) | Keyboard, standard gamepad, and touch input | Produces the same plain `GameInput` shape for every device |
 | [ui.ts](../game/ui.ts), [ui-map.ts](../game/ui-map.ts), and UI markup/dialog modules | HUD, menus, settings, map, captions, journal, contextual prompts | Presents the current state and routes user actions back to the application |
 | [content.ts](../game/content.ts) | P00 dialogue, checkpoint summaries, radio captions, reactive lines | Keeps authored narrative text outside the physics loop |
+| [campaign-content.ts](../game/campaign-content.ts) | M01/M02 definitions, rewards, dialogue, contact positions and mission locations | Shared campaign data for simulation, world, rendering and UI |
+| [ui-campaign.ts](../game/ui-campaign.ts) | Story & Contacts journal and the Harbor Rate choice panel | Presents consequences; simulation owns the committed decision and reward |
 | [audio.ts](../game/audio.ts) | Procedural engine, rain, tires, harbor, pursuit, music, UI feedback | Starts after a user gesture; supports cleanup and volume changes |
 
 ### Simulation clock and interpolation
@@ -53,7 +56,7 @@ Camera snaps and resizes update position, projection, and world matrices immedia
 
 ## The authored district
 
-The playable bounds are `x = -132…132`, `z = -132…112`: **264 × 244 world units**, approximately **0.064 square kilometers** if treated as meters. This is smaller than the larger vertical-slice footprint proposed in the design bible. The current implementation favors a dense engine test area and does not claim the proposal's 12–15 minute duration.
+The playable bounds are `x = -132…132`, `z = -132…112`: **264 × 244 world units**, approximately **0.064 square kilometers** if treated as meters. This is smaller than the larger vertical-slice footprint proposed in the design bible. The current implementation uses a dense shared campaign district and does not claim the proposal's 12–15 minute duration.
 
 The road grid has north/south streets at `x = -80, 0, 80`, east/west streets at `z = -80, 0, 80`, and a 14-unit road width. The southern edge is a clearly modeled seawall with decorative piers, cranes, and a freighter beyond the playable bounds. North and side extents are bounded by the simulation; open-world streaming is not implemented.
 
@@ -62,14 +65,19 @@ The road grid has north/south streets at `x = -80, 0, 80`, east/west streets at 
 | Rook & Venn yard / repair bay | `(-43, 44)` | West driveway from `x = -80` |
 | Starting compact | `(-80, 92)` | Southern waterfront approach |
 | Crown fleet sedan | `(47, -47)` | East driveway from `x = 80` |
-| Optional repo pickup | `(105, 76)` | East side of the waterfront road |
+| Optional recovery / unlocked freight pickup | `(105, 76)` | East side of the waterfront road |
+| Bell Auto | `(-110, 68)` | Western workshop apron; Tess’s M01 offer and unlocked repairs |
+| Customer recovery | `(95, 91)` | Southern docks; M01 damaged hatchback |
+| Freight contact / van | `(-32, -92)` / `(-43, -92)` | Separate north-apron interaction and parking pads |
+| East slip / receiving | `(90, 63)` / `(114, 67)` | Lou’s pickup and the cargo-branch delivery |
+| Mercer receiving | `(43, 45)` | Partner-branch delivery and safe Lou contact |
 | Reserved future drop location | `(-107, -77)` | Present in world data; not the active repeatable-job destination |
 
 Buildings, substantial yard fences, cargo containers, and the yard's pallet stack have shared collision footprints. Rooftop HVAC, water tanks, windows, flood marks, signs, curbs, light poles, street furniture, and trees are visual detail rather than a universal destructible or interactive prop system. Low curbs and decorative sidewalk props do not establish additional drivable barriers.
 
 The map and pursuit AI share a clearance-checked street graph with explicit west/east driveway entrances. Internal yard/lot segments account for dynamic player and abandoned-car positions. Low fences block an approach even when they do not obstruct sight. Wall-adjacent endpoints use a smaller attachment margin while the main street graph retains vehicle clearance. Unreachable positions return no fabricated route; the HUD then shows no route distance. Two physically clear escape circuits remain: a northern street loop and the southern waterfront loop. Patrol steering, traffic lane following and local avoidance remain simplified; the graph is not a general production navigation mesh.
 
-## Gameplay implemented in this pass
+## Implemented gameplay
 
 ### Driving and movement
 
@@ -85,19 +93,39 @@ The opening delivery requires the original Aster Hatch alive and stopped in the 
 
 The wrong sedan starts an abstract fictional pursuit. The state machine moves through alert, pursuit, search, cooldown, and clear. Patrol sight checks account for building obstruction, and search can be interrupted by renewed contact. Low-speed capture and severe injury return the player to a checkpoint. Destroying the Crown sedan has a recoverable satchel path; essential evidence is not permanently tied to keeping the car intact.
 
-After P00, free roam remains available with a repeatable vehicle recovery contract. The player collects the marked vehicle and returns it to the yard. A bounded entity population prevents unlimited old contract vehicles from accumulating. The additional full campaign missions, branches, factions, economy, combat, radio stations, and city districts in the design bible are not implemented.
+After P00, M01 becomes available at Bell Auto. Free roam and the repeatable recovery contract remain available between story jobs. Essential evidence stays with Mara while Act I advances.
+
+### M01 — Outstanding Balance
+
+Tess offers a customer-car recovery from the docks to Rook & Venn. The dedicated compact starts at 62% condition. A stopped handover of the actual car, with the pursuit clear, pays $220; keeping its condition at or above 57% preserves an $80 bonus. Once lost, that condition bonus cannot be restored by repairing the car. A stranger asks about the Crown sedan at the yard without resolving the evidence mystery.
+
+Completion opens M02 and Bell Auto repairs. Tess repairs a damaged vehicle for up to $35, capped by the player’s available cash, so a zero-cash player can continue. The existing yard service remains available and charges up to $60 after P00.
+
+### M02 — Harbor Rate
+
+The north freight apron introduces Vince and the Breakwater runner. Accepting the job creates its dedicated van; driving it begins the freight run. A pressure event starts a low-speed rival interception and commits the choice checkpoint. The rival uses the shared routing/collision system and stops pursuing after Lou is collected or the mission ends. This is a driving encounter; there is no combat system.
+
+An explicit choice panel shows the outcomes before selection. Keeping the bonus cargo directs the van to east receiving for $300 + $120 and one point of Breakwater trust. Making room for Lou requires stopping beside the stranded driver, then delivering Lou and the base shipment at Mercer for $300 and three trust. Both outcomes unlock freight work. On the cargo branch, Vince’s collection of Lou is established in dialogue; it is not a separately simulated escort.
+
+The existing $175 repeatable recovery loop becomes Breakwater freight work after M02. An uncollected contract is renamed, and subsequent contract vehicles are vans. This reuses the same bounded pickup-and-return system rather than introducing a separate freight economy. Completed campaign vehicles remain available without being evicted by later contracts.
+
+The [campaign implementation record](16-act-i-campaign.md) defines each stage, committed consequence and continuation boundary. M03 onward, the larger faction/economy systems and additional districts remain future content.
 
 ### Checkpoints and save recovery
 
-The save format has an explicit version and validates numeric bounds, mission stages, completion flags, essential evidence, vehicle identity, and reward-ledger consistency. Saves serialize a committed checkpoint rather than every partially completed interaction. Restoration recreates the ambient world around that checkpoint.
+The version 1 save format validates numeric bounds, mission stages, completion flags, essential evidence, vehicle identity and reward-ledger consistency. Saves serialize a committed checkpoint rather than every partially completed interaction. Restoration recreates the ambient world around that checkpoint. M01/M02 add optional campaign fields so existing P00 saves continue automatically: unfinished P00 resumes its saved stage, while a completed prologue resumes with M01 available.
 
 Checkpoints also retain an optional, separately validated snapshot of the Crown sedan, including its position, heading, and condition. Recovery therefore preserves an unattended mission car or wreck instead of moving essential cargo back to its original lot. The player's checkpoint vehicle remains a separate snapshot. Earlier version 1 saves without the optional Crown field remain readable and use the original authored mission-car spawn.
 
-The browser adapter keeps three rotating checkpoint slots. It tries older slots if the newest cannot be read and reports save failures rather than silently treating them as success. Browser storage can be unavailable or full; in that case the current tab remains playable, but persistence is not assured. There is no cross-device save, save export/import, encryption claim, or migration from a previous released version.
+Campaign checkpoints retain the current stage, condition-bonus eligibility, M02 choice and rescue state, completion flags, service unlocks, trust, last payout, and dedicated mission-vehicle snapshots. Those snapshots preserve position, heading and damage for abandoned cars and wrecks. The active campaign car is restored without the old 35% minimum repair. The loader rejects contradictory choices, stages, reward ledgers and service/trust combinations before restoration. Unique reward keys prevent a repeated delivery, reload or recovery from paying twice.
+
+The browser adapter keeps three rotating checkpoint slots. It tries older slots if the newest cannot be read and reports save failures rather than silently treating them as success. Browser storage can be unavailable or full; in that case the current tab remains playable, but persistence is not assured. There is no cross-device save or save export/import. Compatibility here is the additive version 1 checkpoint migration described above.
 
 ## Rendering and asset budget
 
 The city groups authored boxes into instanced meshes by shared material. Actor bodies merge box geometry and use vertex colors with rigid skin weights for moving parts. Mara and each ambient pedestrian have one skinned mesh, with opposing shoulder/hip movement, a blended gait, and sprint lean. Vehicle wheels rotate with simulated wheel travel, and front wheels steer within the same skinned body batch. The model tests cap ordinary vehicles at six meshes and patrols at eight, including independent lamp and beam materials. These are model batch counts before shadow and post-processing passes, not measured total frame draw calls.
+
+Eight bounded story-contact models have mission-state visibility and distinct accessories. Tess, Vince, the runner, the stranded customer, Lou, the receiver and the stranger make the new jobs visible in the world. Lou disappears when boarding and reappears safe at Mercer after either M02 outcome; the stranger lingers after handover before leaving through the west gate. Subtle contact idle motion respects pause and reduced motion. Bell Auto, freight and receiving areas have authored signs, markings and matching physical footprints.
 
 Geometry and palettes are generated in source; signs are original canvas textures. The intended visual language is wet asphalt, muted sea green, oxidized orange, sodium pools, warm diner windows, and a small cyan/violet nightlife edge. The character rig is procedural locomotion with rigid limbs; an authored animation-clip pipeline and a foot-placement solver remain future work.
 
@@ -109,11 +137,9 @@ High and low graphics settings change pixel ratio, shadows, and bloom. Their exi
 
 ### Optional performance capture
 
-The production pause menu includes **Performance check**. Starting a capture resumes play, excludes three active seconds of warm-up, then retains up to 60 active seconds of raw animation-frame intervals. The simulation still clamps its own delta and limits catch-up steps; the measurement uses the unclamped interval and records dropped simulation time separately. It excludes menus, hidden/focus-loss pauses, and the first frame after resuming. Viewport/render-setting changes, shift changes and checkpoint restoration stop the capture with a reason. Early stops retain partial reports.
+The existing pause-menu **Performance check** remains available for local measurements. It excludes three active seconds of warm-up, then captures up to 60 active seconds of raw frame intervals with median/p95/p99, FPS, slow-frame and dropped-simulation-time counts, plus start/end/peak rendering-resource and vehicle counts. Pauses are excluded, and viewport/settings changes or checkpoint restoration stop the report with a reason. Early reports are explicitly partial. Only cheap progress is read while driving; full statistics are computed when reviewing the report.
 
-The recorder reports exact nearest-rank median/p95/p99 intervals, frames divided by active duration for average FPS, counts over 1000/30 ms and 50 ms, and start/end/peak draw calls, triangles, geometries, textures and vehicles. Whole warm-up/final boundary frames are retained or excluded without inventing shortened intervals, so durations can slightly exceed the target. A 36,000-sample cap bounds memory and stops explicitly instead of silently discarding earlier samples. At least 30 measured seconds are requested before comparing results; that threshold does not certify performance.
-
-Only cheap progress is read during gameplay. Sorting and full report rendering occur when reviewing, stopping, completing or downloading a capture. Geometry/texture counts are allocated resources, not memory usage in bytes. This measures browser frame delivery rather than GPU execution time. The JSON export includes version, viewport, actual render pixel ratio and graphics settings; it contains no device identity, hardware fingerprint or automatic upload. Device/browser names must accompany a manually shared report. Reports are transient until explicitly downloaded.
+The capture is bounded and local, with an optional JSON download and no automatic upload or hardware fingerprint. Resource counts are not memory bytes, and frame delivery is not GPU execution time. A complete sample still needs device/browser context and does not certify a frame-rate target. This supporting tool is separate from the current campaign-content milestone.
 
 ## Controls
 
@@ -132,6 +158,8 @@ Only cheap progress is read during gameplay. Sorting and full report rendering o
 | Advance current caption | Enter or caption button | No dedicated binding |
 
 Controller menus use the D-pad or left stick to navigate, A to select, B to return, and left/right to adjust range or select controls. Focus is restored when returning to a menu. The seven main action keys can be remapped in settings. Reserved menu controls remain fixed. Touch controls provide directional movement/steering, throttle/reverse, handbrake, and interaction; the handbrake button becomes sprint on foot. The desktop keyboard/gamepad experience is the primary target. These mappings describe implemented input code, not a claim that every physical controller or mobile browser was tested.
+
+**Story & Contacts** is available from pause and the city atlas. It shows the three job tickets, next contact, Bell Auto access, freight availability, trust and evidence custody. The M02 decision uses a separate dialog with both payments and trust outcomes visible; selecting a button resumes the corresponding route. The choice and its final delivery are separate committed milestones.
 
 Settings also include master/music level, subtitle scale, steering sensitivity, reduced motion, reduced flashes, and graphics quality. Full assist modes, arbitrary controller remapping, localization, screen-reader gameplay, photosensitivity certification, and a complete accessibility audit remain future work.
 
@@ -164,10 +192,12 @@ npm run typecheck
 
 [playthrough.test.ts](../tests/playthrough.test.ts) completes P00 using only driving, braking, walking, and interaction inputs with live traffic and a responding patrol. It verifies escape, both payments, evidence, and save reload without relocating actors or directly setting mission flags. This is a simulation-level acceptance route, not a browser playthrough. Simulation and save tests also cover deterministic state transitions and recovery invariants. Browser QA remains necessary for startup, WebGL shader compilation, actual controls, camera/HUD readability, audio activation, menus, save reload, and complete mission playback. A passing TypeScript build or automated suite alone is not a full vertical-slice acceptance result.
 
+[campaign.test.ts](../tests/campaign.test.ts) exercises M01/M02 mechanics, decisions, services and campaign recovery. [campaign-save.test.ts](../tests/campaign-save.test.ts) covers legacy P00 migration, each committed stage and both outcomes, exact mission-vehicle persistence, repeated recovery without duplicate payments, lost-bonus persistence, malformed campaign rejection and fallback to an older valid slot. See [the validation record](15-first-playable-validation.md) for the distinction between current automated coverage and historical browser observations.
+
 [render-models.test.ts](../tests/render-models.test.ts) checks that rig binding preserves the authored silhouettes, visible limb and wheel vertices actually move, model batch limits remain bounded, lamps follow state, and disposing a model releases its own skeleton texture without touching surviving actors. [render-camera.test.ts](../tests/render-camera.test.ts) checks immediate camera snaps and ground footprints across wide, portrait, and collapsed-container dimensions. These tests exercise Three.js geometry and matrix math in Node; they do not compile GPU shaders, inspect rendered pixels, or establish target-hardware performance.
 
-## Production gates still open
+## Next campaign development
 
-The next work should be guided by playtest and profiling results: tune vehicle feel with fresh players, validate two satisfying pursuit routes, measure the wet scene on an agreed device, refine camera occlusion and pedestrian behavior, build editable mission graphs, and decide the long-term content/engine pipeline. Native distribution, additional districts, combat, authored interior transitions, production performances, deeper faction response, campaign branches, save migration, and broad device coverage require further engineering and content work.
+The next content pass is **M03 — Everybody Eats**: Inez at Mercer, a worker extraction with a direct and alternate route, a checkpointed companion state, and provisional protection of the existing Rook & Venn yard. Both Harbor Rate outcomes must continue into it while retaining their cash, trust and saved choice. The current architecture provides a small explicit state machine; a general mission-graph editor should follow concrete authoring needs as more jobs are built.
 
-The governing principle stays the same as the original design: prove one enjoyable, coherent crime-game loop before scaling the city or promising the entire campaign.
+Vehicle feel, camera readability, scene staging, audio and device feedback continue alongside that work. Native distribution, city streaming, authored interiors, combat, production voice performances, deeper faction response and the rest of the full campaign require further engineering and content. They are future scope, not features established by this three-job build.

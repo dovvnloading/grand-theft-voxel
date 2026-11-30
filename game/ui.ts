@@ -11,7 +11,7 @@ import type { PerformanceCapture, PerformanceProgress } from './performance';
 
 export interface Settings { master: number; music: number; reducedMotion: boolean; reducedFlashes: boolean; quality: 'high' | 'low'; subtitleScale: number; sensitivity: number; bindings: Bindings }
 export const DEFAULT_SETTINGS: Settings = { master: .6, music: .48, reducedMotion: false, reducedFlashes: false, quality: 'high', subtitleScale: 1, sensitivity: 1, bindings: { ...DEFAULT_BINDINGS } };
-export type Screen = 'title' | 'game' | 'pause' | 'map' | 'guide' | 'complete' | 'settings' | 'performance';
+export type Screen = 'title' | 'game' | 'pause' | 'map' | 'guide' | 'complete' | 'settings' | 'performance' | 'campaign' | 'choice';
 const money = (n: number) => '$' + Math.floor(n).toLocaleString('en-US');
 
 export class GameUI {
@@ -78,7 +78,7 @@ export class GameUI {
   setScreen(screen: Screen): void {
     const focused = document.activeElement;
     if (focused instanceof HTMLElement && this.root.contains(focused)) this.focusMemory.set(this.screen, focused);
-    if (['settings', 'guide', 'performance'].includes(screen) && this.screen !== screen) this.returnScreen = this.screen;
+    if (['settings', 'guide', 'performance', 'campaign'].includes(screen) && this.screen !== screen) this.returnScreen = this.screen;
     this.screen = screen;
     const modal = !['title', 'game'].includes(screen);
     this.refs['title-screen'].hidden = screen !== 'title';
@@ -87,7 +87,7 @@ export class GameUI {
     this.refs.hud.inert = modal;
     this.refs['title-screen'].inert = modal;
     this.refs['modal-backdrop'].hidden = !modal;
-    for (const name of ['pause', 'guide', 'settings', 'map', 'complete', 'performance']) this.refs[name + '-screen'].hidden = screen !== name;
+    for (const name of ['pause', 'guide', 'settings', 'map', 'complete', 'performance', 'campaign', 'choice']) this.refs[name + '-screen'].hidden = screen !== name;
     if (modal || screen === 'title') requestAnimationFrame(() => {
       if (this.screen !== screen) return;
       const controls = this.menuControls(), remembered = this.focusMemory.get(screen);
@@ -96,9 +96,30 @@ export class GameUI {
     else (document.activeElement as HTMLElement)?.blur();
     if (this.lastState) this.updateJournal(this.lastState);
   }
-  back(): Screen { return !this.refs['error-screen'].hidden ? this.screen : ['guide', 'settings', 'performance'].includes(this.screen) ? this.returnScreen : 'game'; }
+  back(): Screen { return !this.refs['error-screen'].hidden || this.screen === 'choice' ? this.screen : ['guide', 'settings', 'performance', 'campaign'].includes(this.screen) ? this.returnScreen : 'game'; }
   updatePerformance(snapshot: ReturnType<PerformanceCapture['snapshot']>): void { updatePerformanceView(this.root, snapshot); }
   updateCaptureProgress(progress: PerformanceProgress): void { updatePerformanceHud(this.root, progress); }
+  prepareCompletion(mission: 'P00' | 'M01' | 'M02', state: GameState): void {
+    const campaign = state.campaign;
+    this.refs['complete-eyebrow'].textContent = `${mission} / JOB CLOSED`;
+    this.refs['complete-evidence'].hidden = mission !== 'P00';
+    this.refs['complete-reward-note'].hidden = mission === 'P00';
+    this.refs['complete-title'].textContent = mission === 'P00' ? 'The wrong car.' : mission === 'M01' ? 'Outstanding balance.' : 'Harbor rate.';
+    this.refs['complete-stamp'].textContent = mission === 'P00' ? 'EVIDENCE RECOVERED' : mission === 'M01' ? 'BELL AUTO UNLOCKED' : campaign.partnerRescued ? 'PARTNER HOME SAFE' : 'FREIGHT DELIVERED';
+    this.refs['complete-lead'].textContent = mission === 'P00'
+      ? 'Everybody in this city owes somebody. Tonight, you brought home more than a debt.'
+      : mission === 'M01' ? 'The customer has their car. Tess has your number. The stranger at the yard knows more than he’s saying.'
+        : campaign.partnerRescued ? 'The bonus stayed behind. Lou didn’t. People on this waterfront remember who comes back.' : 'The load arrived. You got the money. On the waterfront, the way you finish a job becomes part of your name.';
+    this.refs['complete-reward-note'].textContent = mission === 'M01'
+      ? `${money(campaign.lastPayout)} received${campaign.carefulDelivery ? ' · $80 careful delivery bonus included' : ' · Careful delivery bonus lost'}. Bell Auto repairs and the Harbor Rate story job are available.`
+      : `${money(campaign.lastPayout)} received · Breakwater trust +${campaign.partnerRescued ? 3 : 1}. Freight contacts unlocked. Your choice is saved.`;
+    this.refs['complete-next-title'].textContent = mission === 'P00' ? 'MEET TESS AT BELL AUTO' : mission === 'M01' ? 'HEAD TO THE FREIGHT YARD' : 'BACK TO VESPER BAY';
+    this.refs['complete-next-subtitle'].textContent = mission === 'P00' ? 'NEXT STORY JOB / OUTSTANDING BALANCE' : mission === 'M01' ? 'NEXT STORY JOB / HARBOR RATE' : 'CONTACTS, REPAIRS & OPTIONAL WORK';
+    this.refs['complete-next-copy'].textContent = mission === 'P00'
+      ? 'Tess has a customer stranded at the docks. Follow the marker to Bell Auto to start Outstanding Balance.'
+      : mission === 'M01' ? 'Inez’s runner has paid freight work. Follow the new marker to the northern loading yard. You can still take optional recovery jobs along the way.'
+        : 'You have completed the three story jobs in this build. Keep exploring, use Bell Auto, and take optional recovery work. The rest of Act I is still to come.';
+  }
   private menuControls(): HTMLElement[] {
     const menu = !this.refs['error-screen'].hidden ? this.refs['error-screen'] : this.screen === 'game' ? null : this.refs[this.screen + '-screen'];
     return [...(menu?.querySelectorAll<HTMLElement>('button,input,select,a[href],summary,[data-scroll-panel]') ?? [])]
@@ -228,9 +249,11 @@ export class GameUI {
     this.refs['objective-title'].textContent = objective.title; this.refs['objective-detail'].textContent = objective.detail.replace(/(\bpress\s+)E\b/gi, `$1${interactionKey}`);
     this.refs['objective-destination'].textContent = objective.label;
     const stageIndex = ['delivery', 'collect', 'escape', 'return', 'complete'].indexOf(state.mission.stage);
-    this.refs['objective-id'].textContent = state.mission.completed ? state.sideJob.active ? 'ROOK & VENN / RECOVERY' : 'VESPER BAY / AFTER HOURS' : 'P00 / THE WRONG CAR';
-    this.refs['objective-count'].textContent = state.mission.completed ? 'FREE ROAM' : `0${stageIndex + 1} / 04`;
-    this.refs['mission-progress'].style.width = `${state.mission.completed ? 100 : (stageIndex + 1) * 25}%`;
+    const campaignActive = state.mission.completed && !state.sideJob.active && state.campaign.stage !== 'complete';
+    const nextMission = state.campaign.m01Complete ? 'M02 / HARBOR RATE' : 'M01 / OUTSTANDING BALANCE';
+    this.refs['objective-id'].textContent = !state.mission.completed ? 'P00 / THE WRONG CAR' : state.sideJob.active ? state.campaign.freightUnlocked ? 'BREAKWATER / FREIGHT' : 'ROOK & VENN / RECOVERY' : campaignActive ? nextMission : 'VESPER BAY / AFTER HOURS';
+    this.refs['objective-count'].textContent = !state.mission.completed ? `0${stageIndex + 1} / 04` : campaignActive ? state.campaign.stage.endsWith('_offer') ? 'JOB AVAILABLE' : `${Math.round(objective.progress * 100)}%` : 'FREE ROAM';
+    this.refs['mission-progress'].style.width = `${state.mission.completed ? objective.progress * 100 : (stageIndex + 1) * 25}%`;
     const speed = Math.round(Math.abs(vehicle?.speed ?? 0) * 3.6);
     this.refs.speed.textContent = String(speed).padStart(2, '0');
     const signedSpeed = vehicle ? vehicle.vx * Math.sin(vehicle.heading) - vehicle.vz * Math.cos(vehicle.heading) : 0;
@@ -240,12 +263,15 @@ export class GameUI {
     this.refs['condition-label'].textContent = vehicle ? 'VEHICLE CONDITION' : 'HEALTH';
     this.refs['condition-value'].textContent = condition + '%'; this.refs['condition-bar'].style.width = condition + '%';
     this.refs['condition-bar'].classList.toggle('damaged', condition < 35);
-    this.refs['vehicle-status'].textContent = vehicle ? condition < 25 ? 'ENGINE DAMAGE' : 'WET ASPHALT' : state.player.sprinting ? 'ON FOOT / SPRINTING' : 'ON FOOT';
+    this.refs['vehicle-status'].textContent = vehicle ? condition < 25 ? 'ENGINE DAMAGE'
+      : vehicle.id === 'm02-freight' && !state.campaign.m02Complete ? state.campaign.partnerRescued ? 'LOU ABOARD' : state.campaign.m02Choice === 'partner' ? 'SEAT CLEARED FOR LOU' : 'FREIGHT / BONUS LOAD'
+        : 'WET ASPHALT' : state.player.sprinting ? 'ON FOOT / SPRINTING' : 'ON FOOT';
     const prompt = interactionPrompt(state, WORLD);
     this.refs.interaction.hidden = !prompt || this.screen !== 'game'; this.refs['interaction-text'].textContent = prompt;
     this.refs['interaction-key'].textContent = interactionKey;
     this.refs['driving-hint'].hidden = state.time > 45 || !!this.currentLine;
-    if (this.stage !== state.mission.stage) { this.stage = state.mission.stage; this.updateJournal(state); }
+    const journalKey = `${state.mission.stage}:${state.campaign.stage}:${state.campaign.carefulDelivery}:${state.sideJob.active}:${state.sideJob.completed}`;
+    if (this.stage !== journalKey) { this.stage = journalKey; this.updateJournal(state); }
     const phase = state.wanted.phase;
     this.refs.wanted.classList.toggle('active', phase !== 'clear');
     this.refs.wanted.classList.toggle('searching', phase === 'search' || phase === 'cooldown');
@@ -274,12 +300,14 @@ export class GameUI {
     const objective = objectiveFor(state, WORLD);
     this.refs['pause-objective'].textContent = objective.title;
     this.refs['journal-title'].textContent = objective.title;
-    const journal = state.mission.targetWrecked && !state.mission.satchelRecovered
+    const journal = state.mission.completed && !state.sideJob.active
+      ? objective.detail + (state.campaign.stage === 'm01_return' ? state.campaign.carefulDelivery ? ' The $80 careful delivery bonus is still available.' : ' The careful delivery bonus is lost; the $220 base payment is still available.' : '')
+      : state.mission.targetWrecked && !state.mission.satchelRecovered
       ? 'The Crown sedan is disabled. The satchel can still be recovered. ' + objective.detail
       : state.mission.stage === 'return' && state.mission.satchelRecovered
         ? 'Mara has cleared the pursuit and secured the satchel. Bring it to Rook & Venn in any usable car or on foot.'
         : state.mission.completed && state.sideJob.active
-          ? 'Optional recovery contract. ' + objective.detail
+          ? (state.campaign.freightUnlocked ? 'Optional Breakwater freight contract. ' : 'Optional recovery contract. ') + objective.detail
           : CHECKPOINT_LOG[state.mission.stage];
     const interactionKey = this.promptMode.startsWith('true:') ? 'Y' : keyLabel(this.settings.bindings.interact);
     this.refs['journal-text'].textContent = journal.replace(/(\bpress\s+)E\b/gi, `$1${interactionKey}`);
@@ -294,6 +322,22 @@ export class GameUI {
     this.refs['transcript-log'].hidden = this.log.length === 0;
     this.refs['complete-cash'].textContent = money(Math.max(0, state.player.cash - 250));
     this.refs['complete-distance'].textContent = (state.stats.distance / 1000).toFixed(2) + ' KM';
+    const campaign = state.campaign;
+    const tickets = [
+      { id: 'p00', done: state.mission.completed, open: true, offered: false },
+      { id: 'm01', done: campaign.m01Complete, open: state.mission.completed, offered: campaign.stage === 'm01_offer' },
+      { id: 'm02', done: campaign.m02Complete, open: campaign.m01Complete, offered: campaign.stage === 'm02_offer' },
+    ];
+    for (const ticket of tickets) {
+      this.refs[`ticket-${ticket.id}`].className = `story-ticket ${ticket.done ? 'done' : ticket.open ? ticket.offered ? 'available' : 'current' : ''}`;
+      this.refs[`ticket-${ticket.id}-status`].textContent = ticket.done ? 'COMPLETED' : !ticket.open ? ticket.id === 'm01' ? 'AFTER P00' : 'AFTER M01' : ticket.offered ? 'AVAILABLE IN CITY' : 'IN PROGRESS';
+    }
+    this.refs['campaign-workshop'].textContent = campaign.workshopUnlocked ? 'REPAIRS AVAILABLE' : state.mission.completed ? 'JOB AVAILABLE' : 'MEET TESS AFTER P00';
+    this.refs['campaign-freight'].textContent = campaign.freightUnlocked ? 'CONTACT ESTABLISHED' : campaign.m01Complete ? 'HARBOR RATE AVAILABLE' : 'AFTER M01';
+    this.refs['campaign-trust'].textContent = campaign.breakwaterTrust ? `+${campaign.breakwaterTrust} · ${campaign.partnerRescued ? 'YOU CAME BACK' : 'JOB DELIVERED'}` : 'NO STANDING YET';
+    this.refs['campaign-next-title'].textContent = objective.title;
+    this.refs['campaign-next-detail'].textContent = objective.detail.replace(/(\bpress\s+)E\b/gi, `$1${interactionKey}`);
+    this.refs['campaign-evidence'].hidden = !state.mission.evidence;
   }
   dispose(): void { this.abort.abort(); }
 }

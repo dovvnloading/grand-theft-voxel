@@ -6,15 +6,15 @@ export const markup = `
 <div id="viewport" class="viewport"></div><div class="screen-texture" aria-hidden="true"></div>
 <div id="loading" class="loading"><span class="loading-logo">LW</span><span>BRINGING THE CITY TO LIFE<span class="loading-dot">.</span></span></div>
 <section id="title-screen" class="title-screen" aria-label="LOW WATER main menu">
- <header class="title-header"><div class="wordmark"><span class="monogram">LW<span></span></span><span>GRAND THEFT VOXEL<span class="wordmark-sub">AN ORIGINAL CRIME THRILLER</span></span></div><span class="build-badge"><i></i> FIRST PLAYABLE <b>03</b></span></header>
- <div class="title-content"><div class="eyebrow"><span class="short-line"></span> VESPER BAY, 1998</div><h1>LOW<br><span>WATER</span></h1><p class="title-deck">One wrong car.<br>A whole city in your rearview.</p><div class="chapter-label"><span>PROLOGUE</span><b>THE WRONG CAR</b></div>
+ <header class="title-header"><div class="wordmark"><span class="monogram">LW<span></span></span><span>GRAND THEFT VOXEL<span class="wordmark-sub">AN ORIGINAL CRIME THRILLER</span></span></div><span class="build-badge"><i></i> ACT I <b>BAD DEBT</b></span></header>
+ <div class="title-content"><div class="eyebrow"><span class="short-line"></span> VESPER BAY, 1998</div><h1>LOW<br><span>WATER</span></h1><p class="title-deck">One wrong car.<br>A whole city in your rearview.</p><div class="chapter-label"><span>THREE STORY JOBS</span><b>THE WRONG CAR → HARBOR RATE</b></div>
   <button id="continue-btn" class="primary-button" data-action="continue" hidden><span>CONTINUE YOUR SHIFT<small>RETURN TO THE LAST CHECKPOINT</small></span><span class="button-arrow">↗</span></button>
   <button id="start-btn" class="primary-button" data-action="start"><span>BEGIN THE NIGHT<small>STEP INTO MARA VENN’S SHOES</small></span><span class="button-arrow">↗</span></button>
   <div class="title-actions"><button data-action="guide">HOW TO PLAY <span>↗</span></button><button data-action="settings">SETTINGS <span>↗</span></button></div>
   <p id="save-notice" class="fine-print save-notice" role="status" hidden></p>
  </div>
  <div class="scene-caption"><div class="live-marker"><i></i> LIVE FROM BREAKWATER</div><p>Rain on the waterfront.<br>Someone else’s debt.</p><span>OCTOBER 16 / FRIDAY / 23:18</span></div>
- <footer class="title-footer"><span>SINGLE PLAYER &nbsp; / &nbsp; ORIGINAL VOXEL NOIR</span><span>KEYBOARD OR CONTROLLER <span class="footer-cross">+</span></span><span>ENGINE PASS ${version} &nbsp; / &nbsp; <a href="./low-water-source.tar.gz" download>SOURCE</a></span></footer>
+ <footer class="title-footer"><span>SINGLE PLAYER &nbsp; / &nbsp; ORIGINAL VOXEL NOIR</span><span>KEYBOARD OR CONTROLLER <span class="footer-cross">+</span></span><span>CAMPAIGN BUILD ${version} &nbsp; / &nbsp; <a href="./low-water-source.tar.gz" download>SOURCE</a></span></footer>
 </section>
 <section id="hud" class="hud" hidden aria-label="Game status">
  <div id="capture-hud" class="capture-hud" hidden></div>

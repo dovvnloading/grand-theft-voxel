@@ -1,5 +1,7 @@
 import type { Checkpoint, Collider, GameEvent, GameInput, GameState, MissionStage, Objective, Vec2, VehicleKind, VehicleRole, VehicleSnapshot, VehicleSpec, VehicleState, ViewBounds, WorldDefinition } from './types';
 import { clearRouteSegment, findStreetRoute, routeDistance } from '../navigation';
+import { campaignDestination, campaignObjective, CAMPAIGN_VEHICLE_IDS, createCampaign, currentCampaignVehicle } from './campaign';
+import { CAMPAIGN_LOCATIONS, CAMPAIGN_MISSIONS, CAMPAIGN_RIVAL_ROUTE } from '../campaign-content';
 
 export const FIXED_STEP = 1 / 60;
 export const EMPTY_INPUT: GameInput = { throttle: 0, steer: 0, brake: 0, handbrake: false, moveX: 0, moveZ: 0, sprint: false, interact: false };
@@ -54,6 +56,7 @@ export function createGame(w: WorldDefinition, seed = 1998): GameState {
     player: { ...copyPoint(starter), heading: 0, vehicleId: starter.id, health: 100, cash: 250, moving: false, sprinting: false, damageCooldown: 0 },
     wanted: clearWanted(starter),
     mission: { id: 'P00', stage: 'delivery', completed: false, elapsed: 0, stageTime: 0, deliveryRewarded: false, rewarded: false, evidence: false, satchelRecovered: false, targetWrecked: false, failures: 0 },
+    campaign: createCampaign(),
     sideJob: { active: false, carId: null, completed: 0, payout: 175 }, events: [], eventSerial: 0, rewardLedger: [], checkpoint: null as unknown as Checkpoint,
     stats: { distance: 0, collisions: 0, topSpeed: 0, pursuitsEscaped: 0, completedJobs: 0 }, interactHeld: false, recoveryTimer: 0, recoveryReason: null,
     disturbance: { incidents: [], lastIncidentAt: -10 },
@@ -64,16 +67,26 @@ export function activeVehicle(s: GameState): VehicleState | undefined { return s
 export function activePosition(s: GameState): Vec2 { return activeVehicle(s) ?? s.player; }
 export function captureCheckpoint(s: GameState, w: WorldDefinition) {
   const car = activeVehicle(s), crown = s.vehicles.find(v => v.id === 'crown');
+  refreshCampaignCondition(s);
+  const campaignCar = (id: string) => CAMPAIGN_VEHICLE_IDS.some(value => value === id);
   s.checkpoint = { mission: { ...s.mission }, cash: s.player.cash, health: s.player.health,
-    vehicle: car && car.health > 0 ? snapshotVehicle(car, 35)
+    vehicle: car && car.health > 0 ? snapshotVehicle(car, campaignCar(car.id) ? 1 : 35)
       : { id: 'starter', kind: 'compact', ...copyPoint(w.locations.yard), heading: Math.PI / 2, health: 100, color: VEHICLE_SPECS.compact.color },
     targetVehicle: crown ? snapshotVehicle(crown) : undefined,
+    campaign: { ...s.campaign },
+    campaignVehicles: s.vehicles.filter(v => campaignCar(v.id)).map(v => snapshotVehicle(v, v === car && v.health > 0 ? 1 : 0)),
     rewardLedger: [...s.rewardLedger], sideCompleted: s.sideJob.completed };
 }
 /** Transaction boundaries preserve cash and evidence across retries. */
 export function resetCheckpoint(s: GameState, w: WorldDefinition) {
   const cp = structuredClone(s.checkpoint), events = s.events, serial = s.eventSerial, time = s.time, tick = s.tick, stats = s.stats, failures = s.mission.failures + 1;
   Object.assign(s, createGame(w, s.seed)); s.mission = { ...cp.mission, failures }; s.rewardLedger = [...cp.rewardLedger];
+  s.campaign = cp.campaign ? { ...cp.campaign } : createCampaign();
+  ensureCampaignVehicles(s);
+  for (const snapshot of cp.campaignVehicles ?? []) {
+    const car = s.vehicles.find(v => v.id === snapshot.id);
+    if (car) Object.assign(car, snapshot, { previous: { x: snapshot.x, z: snapshot.z, heading: snapshot.heading } });
+  }
   s.player.cash = cp.cash; s.player.health = Math.max(60, cp.health);
   if (cp.targetVehicle) {
     const crown = s.vehicles.find(car => car.id === 'crown')!;
@@ -96,6 +109,119 @@ function rewardOnce(s: GameState, id: string, amount: number) {
   s.rewardLedger.push(id); s.player.cash += amount; emit(s, 'reward', id, { value: amount }); return true;
 }
 function setStage(s: GameState, stage: MissionStage) { s.mission.stage = stage; s.mission.stageTime = 0; }
+function ensureCampaignVehicles(s: GameState) {
+  const ensure = (id: string, kind: VehicleKind, point: Vec2, name: string, heading: number, health = 100, color = VEHICLE_SPECS[kind].color) => {
+    let car = s.vehicles.find(v => v.id === id);
+    if (!car) { car = vehicle(id, kind, 'mission', point, heading); car.name = name; car.health = health; car.color = color; s.vehicles.push(car); }
+    return car;
+  };
+  if (s.campaign.stage !== 'm01_offer') ensure('m01-recovery', 'compact', CAMPAIGN_LOCATIONS.dockPickup, 'Tess’s customer car', -Math.PI / 2, 62, 0xcfb369);
+  if (!['m01_offer', 'm01_collect', 'm01_return', 'm02_offer'].includes(s.campaign.stage)) {
+    ensure('m02-freight', 'van', CAMPAIGN_LOCATIONS.freightPickup, 'Breakwater freight van', Math.PI / 2, 100, 0x557b78);
+    if (!s.campaign.m02Complete) {
+      const rival = ensure('m02-rival', 'coupe', CAMPAIGN_LOCATIONS.rivalStart, 'Rival courier', Math.PI, 100, 0x943d3a);
+      rival.route = CAMPAIGN_RIVAL_ROUTE.map(copyPoint);
+      if (s.campaign.pressureTriggered && !s.campaign.partnerRescued && rival.driver !== 'player') rival.driver = 'rival';
+      ensure('m02-partner', 'van', CAMPAIGN_LOCATIONS.partner, 'Lou’s disabled van', Math.PI, 0, 0xb98d4f);
+    }
+  }
+}
+function refreshCampaignCondition(s: GameState) {
+  if (!['m01_collect', 'm01_return'].includes(s.campaign.stage) || !s.campaign.carefulDelivery) return;
+  const car = s.vehicles.find(v => v.id === 'm01-recovery');
+  if (car && car.health < s.campaign.m01StartHealth - 5) {
+    s.campaign.carefulDelivery = false;
+    emit(s, 'mission', 'm01_bonus_lost', { text: 'The condition bonus is gone. Tess’s base payment is still safe.' });
+  }
+}
+/** A visible route choice changes the next task, never moves actors or grants payment. */
+export function chooseHarborOutcome(s: GameState, choice: 'cargo' | 'partner', w: WorldDefinition): boolean {
+  if (s.campaign.stage !== 'm02_choice' || s.recoveryTimer > 0 || !['cargo', 'partner'].includes(choice)) return false;
+  const car = s.vehicles.find(v => v.id === 'm02-freight');
+  if (!car || car.health <= 0) return false;
+  s.campaign.m02Choice = choice; s.campaign.stage = choice === 'partner' ? 'm02_assist' : 'm02_deliver';
+  captureCheckpoint(s, w); emit(s, 'mission', choice === 'partner' ? 'm02_choice_partner' : 'm02_choice_cargo'); return true;
+}
+type CampaignAction = 'm01_accept' | 'm01_finish' | 'm02_accept' | 'm02_help' | 'm02_finish' | 'workshop' | 'blocked';
+function campaignInteraction(s: GameState, w: WorldDefinition): { action: CampaignAction; prompt: string } | null {
+  if (!s.mission.completed) return null;
+  const c = s.campaign, car = activeVehicle(s), p = activePosition(s), contract = currentCampaignVehicle(s);
+  if (contract && contract.health <= 0) return { action: 'blocked', prompt: 'Contract recovery in progress' };
+  if (car && car.speed >= 3.5) return null;
+  let action: CampaignAction | null = null, prompt = '';
+  if (c.stage === 'm01_offer' && near(p, CAMPAIGN_LOCATIONS.workshop, 10)) { action = 'm01_accept'; prompt = 'Accept Tess’s recovery job'; }
+  if (c.stage === 'm01_return' && car?.id === 'm01-recovery' && near(p, w.locations.yard, 10)) { action = 'm01_finish'; prompt = 'Hand over Tess’s customer car'; }
+  if (c.stage === 'm02_offer' && near(p, CAMPAIGN_LOCATIONS.freightContact, 6)) { action = 'm02_accept'; prompt = 'Meet Vince · accept the freight'; }
+  if ((c.stage === 'm02_choice' || c.stage === 'm02_assist') && car?.id === 'm02-freight' && near(p, CAMPAIGN_LOCATIONS.partner, 10)) { action = 'm02_help'; prompt = 'Leave bonus cargo · give Lou a ride'; }
+  if ((c.stage === 'm02_choice' || c.stage === 'm02_deliver') && car?.id === 'm02-freight'
+    && near(p, c.stage === 'm02_choice' ? CAMPAIGN_LOCATIONS.cargoDropoff : campaignDestination(s), 10)) {
+    action = 'm02_finish'; prompt = c.partnerRescued ? 'Drop off Lou and the freight' : 'Deliver freight · keep the cargo bonus';
+  }
+  if (!action && c.workshopUnlocked && car && car.health < 98 && near(p, CAMPAIGN_LOCATIONS.workshop, 10)) {
+    action = 'workshop'; prompt = `Tess’s repair · $${Math.min(35, s.player.cash)}`;
+  }
+  if (!action) return null;
+  if (s.sideJob.active) return { action: 'blocked', prompt: s.campaign.freightUnlocked ? 'Finish the current freight job first' : 'Finish the current repo first' };
+  if (s.wanted.phase !== 'clear') return { action: 'blocked', prompt: 'Lose the tail before meeting' };
+  return { action, prompt };
+}
+function performCampaignInteraction(s: GameState, w: WorldDefinition): boolean {
+  const interaction = campaignInteraction(s, w); if (!interaction) return false;
+  const c = s.campaign, car = activeVehicle(s);
+  if (interaction.action === 'blocked') { emit(s, 'vehicle', 'campaign_blocked', { text: interaction.prompt }); return true; }
+  if (car) { car.vx = 0; car.vz = 0; car.speed = 0; }
+  switch (interaction.action) {
+    case 'm01_accept':
+      c.stage = 'm01_collect'; ensureCampaignVehicles(s); captureCheckpoint(s, w); emit(s, 'mission', 'm01_started'); break;
+    case 'm01_finish': {
+      refreshCampaignCondition(s);
+      const amount = CAMPAIGN_MISSIONS.M01.baseReward + (c.carefulDelivery ? CAMPAIGN_MISSIONS.M01.bonus : 0);
+      rewardOnce(s, 'm01_pay', CAMPAIGN_MISSIONS.M01.baseReward);
+      if (c.carefulDelivery) rewardOnce(s, 'm01_bonus', CAMPAIGN_MISSIONS.M01.bonus);
+      c.m01Complete = true; c.workshopUnlocked = true; c.lastPayout = amount; c.stage = 'm02_offer'; s.stats.completedJobs++;
+      captureCheckpoint(s, w); emit(s, 'mission', 'm01_stranger'); emit(s, 'mission', 'm01_completed', { value: amount }); break;
+    }
+    case 'm02_accept':
+      c.stage = 'm02_collect'; ensureCampaignVehicles(s); captureCheckpoint(s, w); emit(s, 'mission', 'm02_started'); break;
+    case 'm02_help':
+      if (c.stage === 'm02_choice') chooseHarborOutcome(s, 'partner', w);
+      c.partnerRescued = true; c.stage = 'm02_deliver';
+      captureCheckpoint(s, w); emit(s, 'mission', 'm02_partner_rescued'); break;
+    case 'm02_finish': {
+      if (c.stage === 'm02_choice') chooseHarborOutcome(s, 'cargo', w);
+      const cargo = c.m02Choice === 'cargo';
+      const amount = CAMPAIGN_MISSIONS.M02.baseReward + (cargo ? CAMPAIGN_MISSIONS.M02.bonus : 0);
+      rewardOnce(s, 'm02_pay', CAMPAIGN_MISSIONS.M02.baseReward);
+      if (cargo) rewardOnce(s, 'm02_cargo_bonus', CAMPAIGN_MISSIONS.M02.bonus);
+      c.m02Complete = true; c.freightUnlocked = true; c.lastPayout = amount; c.stage = 'complete';
+      c.breakwaterTrust = cargo ? CAMPAIGN_MISSIONS.M02.cargoTrust : CAMPAIGN_MISSIONS.M02.partnerTrust;
+      s.stats.completedJobs++; ensureSideVehicle(s, w); captureCheckpoint(s, w);
+      emit(s, 'mission', cargo ? 'm02_completed_cargo' : 'm02_completed_help'); emit(s, 'mission', 'm02_completed', { value: amount }); break;
+    }
+    case 'workshop': {
+      const cost = Math.min(35, s.player.cash); s.player.cash -= cost; car!.health = 100; s.player.health = 100;
+      captureCheckpoint(s, w); emit(s, 'repair', 'workshop_repaired', { value: cost }); break;
+    }
+  }
+  return true;
+}
+function updateCampaign(s: GameState, dt: number, w: WorldDefinition) {
+  if (!s.mission.completed) return;
+  refreshCampaignCondition(s);
+  const car = currentCampaignVehicle(s);
+  if (car && car.health <= 0 && s.recoveryTimer === 0) {
+    s.recoveryTimer = 2; s.recoveryReason = 'contract_wrecked';
+    emit(s, 'recovery', 'campaign_vehicle_wrecked', { text: 'The contract vehicle is disabled. Retrying from the last safe job checkpoint.' }); return;
+  }
+  if (s.campaign.stage === 'm02_drive' && car?.id === s.player.vehicleId) {
+    s.campaign.distance += car.speed * dt;
+    if (s.campaign.distance >= 85 || near(car, CAMPAIGN_LOCATIONS.cargoDropoff, 45)) {
+      s.campaign.pressureTriggered = true; s.campaign.stage = 'm02_choice';
+      const rival = s.vehicles.find(v => v.id === 'm02-rival'); if (rival && rival.health > 0 && rival.driver !== 'player') rival.driver = 'rival';
+      captureCheckpoint(s, w); emit(s, 'mission', 'm02_pressure');
+    }
+  }
+}
 export function hasLineOfSight(a: Vec2, b: Vec2, w: WorldDefinition): boolean {
   const dx = b.x - a.x, dz = b.z - a.z;
   for (const box of w.obstacles) {
@@ -234,6 +360,11 @@ export function routeTo(start: Vec2, end: Vec2, w: WorldDefinition): Vec2[] {
 }
 function aiInput(s: GameState, car: VehicleState, dt: number, w: WorldDefinition): GameInput {
   const c = { ...EMPTY_INPUT }; if (car.health <= 0) return c; car.aiTimer -= dt;
+  const rival = car.driver === 'rival', freight = s.vehicles.find(v => v.id === 'm02-freight');
+  if (rival) {
+    if (!freight || s.campaign.m02Complete || s.campaign.partnerRescued) { c.brake = .8; return c; }
+    if (car.aiTimer <= 0) { car.route = routeTo(car, freight, w); car.routeIndex = 0; car.aiTimer = 1.25; }
+  }
   if (car.role === 'police') {
     if (s.wanted.phase === 'clear' || s.wanted.phase === 'cooldown') { car.siren = false; c.brake = 0.45; return c; }
     if (car.aiTimer <= 0) { car.route = routeTo(car, s.wanted.lastKnown, w); car.routeIndex = 0; car.aiTimer = 1.25; }
@@ -247,11 +378,12 @@ function aiInput(s: GameState, car: VehicleState, dt: number, w: WorldDefinition
     target = car.route[car.routeIndex];
   }
   const turn = angleDelta(Math.atan2(target.x - car.x, -(target.z - car.z)), car.heading); c.steer = clamp(turn * 1.65, -1, 1);
-  let desiredSpeed = (car.role === 'police' ? 20 : 10.5) * clamp(1 - Math.abs(turn) * 0.45, 0.28, 1);
+  let desiredSpeed = (rival ? 14 : car.role === 'police' ? 20 : 10.5) * clamp(1 - Math.abs(turn) * 0.45, 0.28, 1);
   if (car.role === 'police' && car.routeIndex === car.route.length - 1 && distance(car, target) < 5) desiredSpeed = 2;
+  if (rival && freight && distance(car, freight) < 7) desiredSpeed = Math.min(8, freight.speed + 1);
   const fx = Math.sin(car.heading), fz = -Math.cos(car.heading);
   for (const other of s.vehicles) {
-    if (other === car || (car.role === 'police' && other.id === s.player.vehicleId)) continue;
+    if (other === car || (car.role === 'police' && other.id === s.player.vehicleId) || (rival && other === freight)) continue;
     const dx = other.x - car.x, dz = other.z - car.z, ahead = dx * fx + dz * fz, across = Math.abs(dx * -fz + dz * fx);
     if (ahead > 0 && ahead < 10 && across < 2.4) desiredSpeed = Math.min(desiredSpeed, Math.max(car.role === 'police' ? 4 : 0, ahead - 5) * 2);
   }
@@ -285,7 +417,7 @@ function spawnPursuit(s: GameState, w: WorldDefinition, viewBounds?: ViewBounds)
     if (s.vehicles.some(car => distance(car, position) < 8)) continue;
     if (s.vehicles.length >= 19) {
       const disposable = s.vehicles.findIndex(car => car.id !== s.player.vehicleId && car.id !== 'crown' && car.id !== s.sideJob.carId
-        && car.role !== 'police' && offCamera(car));
+        && !CAMPAIGN_VEHICLE_IDS.some(id => id === car.id) && !car.id.startsWith('m02-') && car.role !== 'police' && offCamera(car));
       if (disposable < 0) break;
       s.vehicles.splice(disposable, 1);
     }
@@ -354,19 +486,23 @@ function exitVehicle(s: GameState, w: WorldDefinition, quiet = false) {
   s.player.vehicleId = null; s.player.x = safe.x; s.player.z = safe.z; s.player.heading = car.heading; car.driver = null;
   if (car.role === 'traffic') car.role = 'parked'; emit(s, 'vehicle', 'exit_vehicle'); return true;
 }
-function enterVehicle(s: GameState, car: VehicleState) {
+function enterVehicle(s: GameState, car: VehicleState, w: WorldDefinition) {
   if (car.id === 'crown' && s.mission.stage === 'delivery') { emit(s, 'vehicle', 'finish_delivery', { text: 'Finish Denny’s delivery first.' }); return; }
   s.player.vehicleId = car.id; car.driver = 'player'; s.player.x = car.x; s.player.z = car.z; s.player.heading = car.heading;
   if (car.role === 'traffic') car.role = 'parked'; emit(s, 'vehicle', 'enter_vehicle', { text: car.name });
   if (car.id === 'crown' && s.mission.stage === 'collect') { setStage(s, 'escape'); emit(s, 'mission', 'target_entered'); beginPursuit(s); }
   if (s.mission.completed && car.id === s.sideJob.carId && !s.sideJob.active) { s.sideJob.active = true; emit(s, 'mission', 'courier_started'); }
+  if (car.id === 'm01-recovery' && s.campaign.stage === 'm01_collect') { s.campaign.stage = 'm01_return'; captureCheckpoint(s, w); emit(s, 'mission', 'm01_collected'); }
+  if (car.id === 'm02-freight' && s.campaign.stage === 'm02_collect') { s.campaign.stage = 'm02_drive'; captureCheckpoint(s, w); emit(s, 'mission', 'm02_collected'); }
 }
 function ensureSideVehicle(s: GameState, w: WorldDefinition) {
-  const id = `side-${s.sideJob.completed}`; s.sideJob.carId = id; if (s.vehicles.some(car => car.id === id)) return;
-  const kind: VehicleKind = s.sideJob.completed % 2 ? 'coupe' : 'van';
-  const car = vehicle(id, kind, 'mission', w.locations.sideJob, Math.PI); car.name = s.sideJob.completed % 2 ? 'Repo contract · Vandal GT' : 'Repo contract · Union Panel'; s.vehicles.push(car);
+  const id = `side-${s.sideJob.completed}`; s.sideJob.carId = id;
+  const existing = s.vehicles.find(car => car.id === id);
+  if (existing) { if (s.campaign.freightUnlocked && !s.sideJob.active) existing.name = 'Breakwater freight contract'; return; }
+  const kind: VehicleKind = s.campaign.freightUnlocked ? 'van' : s.sideJob.completed % 2 ? 'coupe' : 'van';
+  const car = vehicle(id, kind, 'mission', w.locations.sideJob, Math.PI); car.name = s.campaign.freightUnlocked ? 'Breakwater freight contract' : s.sideJob.completed % 2 ? 'Repo contract · Vandal GT' : 'Repo contract · Union Panel'; s.vehicles.push(car);
   while (s.vehicles.length > 19) {
-    let disposable = s.vehicles.findIndex(v => v.id !== s.player.vehicleId && v.id !== id && v.role === 'parked' && distance(v, activePosition(s)) > 70);
+    let disposable = s.vehicles.findIndex(v => v.id !== s.player.vehicleId && v.id !== id && !CAMPAIGN_VEHICLE_IDS.some(key => key === v.id) && v.role === 'parked' && distance(v, activePosition(s)) > 70);
     if (disposable < 0) disposable = s.vehicles.findIndex(v => v.id !== s.player.vehicleId && v.id !== id && v.id.startsWith('side-'));
     if (disposable < 0) break; s.vehicles.splice(disposable, 1);
   }
@@ -379,12 +515,13 @@ function canFinishOpeningDelivery(s: GameState, w: WorldDefinition): boolean {
 }
 export function interactionPrompt(s: GameState, w: WorldDefinition): string | null {
   if (s.recoveryTimer > 0) return null;
+  const campaign = campaignInteraction(s, w); if (campaign) return campaign.prompt;
   const car = activeVehicle(s), p = activePosition(s), crown = s.vehicles.find(v => v.id === 'crown');
   if (s.mission.stage === 'delivery' && canFinishOpeningDelivery(s, w)) return 'Finish the delivery';
   if (canDeliver(s, w)) {
     if (s.mission.stage === 'return' && (car?.id === 'crown' || s.mission.satchelRecovered)) return s.wanted.phase === 'clear' ? 'Bring it inside' : 'Lose the tail before handover';
   }
-  if (s.sideJob.active && car?.id === s.sideJob.carId && near(p, w.locations.yard, 10) && car.speed < 3.5) return s.wanted.phase === 'clear' ? 'Hand over the repo' : 'Lose the tail before handover';
+  if (s.sideJob.active && car?.id === s.sideJob.carId && near(p, w.locations.yard, 10) && car.speed < 3.5) return s.wanted.phase === 'clear' ? s.campaign.freightUnlocked ? 'Hand over the freight' : 'Hand over the repo' : 'Lose the tail before handover';
   if (!car && crown && crown.health <= 0 && s.mission.stage !== 'delivery' && !s.mission.satchelRecovered && near(s.player, crown, 6) && hasLineOfSight(s.player, crown, w)) return 'Recover the satchel';
   if (car) {
     if (car.speed > 8) return 'Slow down to exit';
@@ -396,6 +533,7 @@ export function interactionPrompt(s: GameState, w: WorldDefinition): string | nu
 }
 export function interact(s: GameState, w: WorldDefinition) {
   if (s.recoveryTimer > 0) return;
+  if (performCampaignInteraction(s, w)) return;
   const car = activeVehicle(s), p = activePosition(s);
   if (s.mission.stage === 'delivery' && canFinishOpeningDelivery(s, w)) {
     const starter = s.vehicles.find(vehicle => vehicle.id === 'starter')!;
@@ -428,9 +566,10 @@ export function interact(s: GameState, w: WorldDefinition) {
     }
     exitVehicle(s, w); return;
   }
-  const nearest = nearestEnterable(s, w); if (nearest) enterVehicle(s, nearest);
+  const nearest = nearestEnterable(s, w); if (nearest) enterVehicle(s, nearest, w);
 }
 export function objectiveFor(s: GameState, w: WorldDefinition): Objective {
+  const continuation = campaignObjective(s, w); if (continuation) return continuation;
   const crown = s.vehicles.find(car => car.id === 'crown');
   if (s.mission.stage !== 'delivery' && s.mission.targetWrecked && !s.mission.satchelRecovered && crown) return { title: 'Recover the satchel', detail: 'Leave the wreck. Press E beside the sedan, then find another ride.', target: copyPoint(crown), label: 'THE SATCHEL', progress: 0.55 };
   switch (s.mission.stage) {
@@ -447,10 +586,10 @@ export function objectiveFor(s: GameState, w: WorldDefinition): Objective {
       return { title: 'Bring it home', detail: s.mission.satchelRecovered ? 'The satchel is safe. Return to the yard and press E.' : 'Bring the Crown sedan to Rook & Venn. Stop and press E.', target: w.locations.yard, label: 'ROOK & VENN', progress: 0.8 };
     case 'complete': {
       const side = s.vehicles.find(car => car.id === s.sideJob.carId);
-      if (side && side.health <= 0) return { title: 'Repo vehicle disabled', detail: 'Open the pause menu and recover your checkpoint to try this job again.', target: null, label: 'CHECKPOINT RECOVERY', progress: 0.5 };
-      if (s.sideJob.active && side && s.player.vehicleId !== side.id) return { title: 'Retrieve the repo', detail: 'Your contract vehicle is still marked. Bring it back to Rook & Venn.', target: copyPoint(side), label: 'REPO VEHICLE', progress: 0.5 };
-      return s.sideJob.active ? { title: 'Night work', detail: 'Deliver the repossessed vehicle to Rook & Venn. Stop and press E.', target: w.locations.yard, label: 'ROOK & VENN · $175', progress: 0.5 }
-        : { title: 'The city is yours', detail: 'Explore Vesper Bay, or collect the marked repo for another $175.', target: side ? copyPoint(side) : w.locations.sideJob, label: 'OPTIONAL REPO · $175', progress: 1 };
+      if (side && side.health <= 0) return { title: s.campaign.freightUnlocked ? 'Freight vehicle disabled' : 'Repo vehicle disabled', detail: 'Open the pause menu and recover your checkpoint to try this job again.', target: null, label: 'CHECKPOINT RECOVERY', progress: 0.5 };
+      if (s.sideJob.active && side && s.player.vehicleId !== side.id) return { title: s.campaign.freightUnlocked ? 'Retrieve the freight van' : 'Retrieve the repo', detail: 'Your contract vehicle is still marked. Bring it back to Rook & Venn.', target: copyPoint(side), label: s.campaign.freightUnlocked ? 'FREIGHT VEHICLE' : 'REPO VEHICLE', progress: 0.5 };
+      return s.sideJob.active ? { title: s.campaign.freightUnlocked ? 'Harbor work' : 'Night work', detail: s.campaign.freightUnlocked ? 'Bring the freight vehicle to Rook & Venn. Stop and press E.' : 'Deliver the repossessed vehicle to Rook & Venn. Stop and press E.', target: w.locations.yard, label: 'ROOK & VENN · $175', progress: 0.5 }
+        : { title: 'The city is yours', detail: s.campaign.freightUnlocked ? 'Take another harbor freight contract for $175, or visit Tess for workshop repairs.' : 'Explore Vesper Bay, or collect the marked repo for another $175.', target: side ? copyPoint(side) : w.locations.sideJob, label: s.campaign.freightUnlocked ? 'HARBOR FREIGHT · $175' : 'OPTIONAL REPO · $175', progress: 1 };
     }
   }
 }
@@ -463,7 +602,7 @@ export function stepGame(s: GameState, input: GameInput, dt: number, w: WorldDef
   if (s.recoveryTimer > 0) { s.recoveryTimer = Math.max(0, s.recoveryTimer - dt); if (s.recoveryTimer === 0) resetCheckpoint(s, w); return; }
   if (input.interact && !s.interactHeld) interact(s, w); s.interactHeld = input.interact;
   const controlled = activeVehicle(s);
-  for (const car of s.vehicles) integrateCar(s, car, car === controlled ? input : car.driver === 'traffic' || car.driver === 'police' ? aiInput(s, car, dt, w) : EMPTY_INPUT, dt, w);
+  for (const car of s.vehicles) integrateCar(s, car, car === controlled ? input : car.driver === 'traffic' || car.driver === 'police' || car.driver === 'rival' ? aiInput(s, car, dt, w) : EMPTY_INPUT, dt, w);
   resolveVehiclePairs(s, w);
   if (controlled) {
     s.player.x = controlled.x; s.player.z = controlled.z; s.player.heading = controlled.heading; s.player.moving = controlled.speed > 0.25; s.player.sprinting = false;
@@ -485,6 +624,7 @@ export function stepGame(s: GameState, input: GameInput, dt: number, w: WorldDef
     }
   }
   updatePursuit(s, dt, w, viewBounds);
+  updateCampaign(s, dt, w);
   if (s.player.health <= 0 && s.recoveryTimer === 0) { s.recoveryTimer = 1.4; s.recoveryReason = 'hurt'; emit(s, 'recovery', 'hurt', { text: 'Back to the checkpoint. Essential evidence is safe.' }); }
   if (s.wanted.phase === 'clear') s.vehicles = s.vehicles.filter(car => car.role !== 'police' || distance(car, activePosition(s)) < 100 || (viewBounds && !outsideView(car, viewBounds)));
 }

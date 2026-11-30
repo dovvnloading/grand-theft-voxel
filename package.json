@@ -1,9 +1,9 @@
 {
   "name": "low-water",
-  "version": "0.1.2",
+  "version": "0.2.0",
   "private": true,
   "type": "module",
-  "description": "LOW WATER — an original overhead voxel crime game. First playable engine spike.",
+  "description": "LOW WATER \u2014 an original overhead voxel crime game. Prologue and Act I campaign build.",
   "license": "AGPL-3.0-only",
   "engines": {
     "node": ">=22"

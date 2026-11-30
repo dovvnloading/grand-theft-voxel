@@ -113,6 +113,14 @@ export const EVENT_DIALOGUE: Readonly<Record<string, readonly DialogueLine[]>> =
     { speaker: 'DENNY', text: 'Money is on the bench. Minus the part we owe.' },
     { speaker: 'MARA', text: 'So, on the bench in spirit.' },
   ],
+  freight_started: [
+    { speaker: 'BREAKWATER RUNNER', text: 'Another local load. Rook & Venn’s taking this one. One-seventy-five when it gets there.' },
+    { speaker: 'MARA', text: 'A job with the rate up front. I could get used to that.' },
+  ],
+  freight_completed: [
+    { speaker: 'BREAKWATER RUNNER', text: 'Load received. Payment’s yours. We’ll keep your number on the board.' },
+    { speaker: 'MARA', text: 'Put it somewhere Denny can’t charge rent.' },
+  ],
 };
 
 /** Spoiler-safe journal recaps also describe what a restored save represents. */
@@ -129,5 +137,5 @@ export const REPEATABLE_CONTRACT = {
   eyebrow: 'ROOK & VENN / RECOVERY CONTRACT',
   title: 'Night work',
   description: 'Recover the marked vehicle and return it to the yard. The yard pays $175 for a completed recovery.',
-  hint: 'Recovery contracts are optional. The main story remains at the end of P00.',
+  hint: 'Recovery contracts are optional. Follow Tess’s story job after P00; freight work opens after Harbor Rate.',
 } as const;

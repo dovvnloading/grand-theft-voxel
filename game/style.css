@@ -600,3 +600,44 @@ kbd { display: inline-flex; align-items: center; justify-content: center; min-wi
  .performance-table, .performance-details { font-size: 10px; }
  .performance-actions .primary-button { width: 100%; }
 }
+
+/* Act I story tickets and persistent contact progression. */
+.campaign-panel { width: min(820px, 100%); }
+.story-tickets { list-style: none; padding: 0; margin: 26px 0; }
+.story-ticket { display: grid; grid-template-columns: 40px 1fr; gap: 17px; padding: 22px 0; border-top: 1px solid var(--rule); opacity: .55; }
+.story-ticket.available, .story-ticket.current, .story-ticket.done { opacity: 1; }
+.story-ticket.current { border-top-color: var(--gold); }
+.ticket-number { padding-top: 7px; color: var(--accent); font-size: 10px; letter-spacing: .12em; }
+.ticket-heading { display: flex; justify-content: space-between; align-items: center; gap: 15px; }
+.story-ticket h3 { margin: 0; color: var(--paper); font: 400 25px/1.15 Georgia, serif; letter-spacing: -.025em; }
+.ticket-status { flex-shrink: 0; color: var(--gold); font-size: 8px; letter-spacing: .08em; }
+.story-ticket.done .ticket-status { color: #9ec2aa; }
+.story-ticket p { max-width: 540px; color: #aab8aa; font-size: 12px; line-height: 1.7; margin: 11px 0; }
+.story-ticket small { color: #d0b892; font-size: 8px; letter-spacing: .09em; }
+.campaign-services { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 20px; padding: 19px 0; border-top: 1px solid var(--rule); border-bottom: 1px solid var(--rule); }
+.campaign-services span { display: block; color: var(--muted); font-size: 8px; letter-spacing: .08em; margin-bottom: 9px; }
+.campaign-services strong { display: block; color: var(--paper); font-size: 11px; font-weight: 500; line-height: 1.5; }
+.campaign-next { margin: 26px 0; }
+.campaign-next h3 { margin: 12px 0 8px; font: 400 22px/1.2 Georgia, serif; color: var(--paper); letter-spacing: -.025em; }
+.campaign-next p { color: #aab8aa; font-size: 12px; line-height: 1.7; }
+.story-map-link { display: block; margin: -5px 0 24px; color: var(--gold); }
+.completion-reward { color: var(--gold); font-size: 12px; line-height: 1.8; border-top: 1px solid var(--rule); border-bottom: 1px solid var(--rule); padding: 20px 0; }
+#complete-next-title { font-weight: inherit; }
+.harbor-choice { width: min(820px, 100%); }
+.harbor-options { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 17px; margin: 25px 0; }
+.harbor-option { display: flex; flex-direction: column; align-items: flex-start; gap: 17px; text-align: left; padding: 25px; background: rgba(237, 189, 120, .035); border: 1px solid rgba(237, 189, 120, .3); color: var(--paper); transition: border-color .15s, background .15s; }
+.harbor-option:hover, .harbor-option:focus-visible { border-color: var(--gold); background: rgba(237, 189, 120, .09); }
+.harbor-option strong { font: 400 28px/1.15 Georgia, serif; letter-spacing: -.035em; }
+.harbor-option > span:not(.ticket-status) { color: #aab8aa; font-size: 12px; line-height: 1.7; }
+.harbor-option small { margin-top: auto; color: var(--gold); font-size: 10px; line-height: 1.7; }
+@media (max-width: 620px) {
+ .story-ticket { grid-template-columns: 28px 1fr; gap: 10px; padding: 19px 0; }
+ .story-ticket h3 { font-size: 23px; }
+ .ticket-heading { align-items: flex-start; flex-direction: column; gap: 8px; }
+ .campaign-services { gap: 12px; }
+ .campaign-services span { font-size: 7px; }
+ .campaign-services strong { font-size: 10px; }
+ .harbor-options { grid-template-columns: 1fr; gap: 12px; }
+ .harbor-option { padding: 20px; gap: 12px; }
+ .harbor-option strong { font-size: 25px; }
+}

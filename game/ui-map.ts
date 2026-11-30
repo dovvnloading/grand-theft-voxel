@@ -1,6 +1,7 @@
 import { WORLD, type WorldPoint } from './world';
 import { activePosition } from './core/simulation';
 import type { GameState } from './core/types';
+import { CAMPAIGN_LOCATIONS } from './campaign-content';
 
 export function drawMap(canvas: HTMLCanvasElement, state: GameState, route: WorldPoint[], full: boolean): void {
   const ctx = canvas.getContext('2d'); if (!ctx) return;
@@ -39,7 +40,8 @@ export function drawMap(canvas: HTMLCanvasElement, state: GameState, route: Worl
     ctx.beginPath(); ctx.arc(x(vehicle.x), z(vehicle.z), full ? 4 : 5, 0, Math.PI * 2); ctx.fill();
   }
   if (full) {
-    const landmarks = [{ x: -44, z: 43, label: '01' }, { x: 47, z: -47, label: '02' }, { x: 43, z: 27, label: '03' }, { x: -1, z: 94, label: '04' }];
+    const landmarks = [{ x: -44, z: 43, label: '01' }, { x: 47, z: -47, label: '02' }, { x: 43, z: 27, label: '03' }, { x: -1, z: 94, label: '04' },
+      { ...CAMPAIGN_LOCATIONS.workshop, label: '05' }, { ...CAMPAIGN_LOCATIONS.freightPickup, label: '06' }];
     ctx.font = 'bold 14px monospace'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
     for (const item of landmarks) { ctx.fillStyle = '#152729'; ctx.fillRect(x(item.x) - 15, z(item.z) - 13, 30, 26); ctx.strokeStyle = '#9aa493'; ctx.lineWidth = 1; ctx.strokeRect(x(item.x) - 15, z(item.z) - 13, 30, 26); ctx.fillStyle = '#e0dfcd'; ctx.fillText(item.label, x(item.x), z(item.z)); }
     ctx.font = '12px monospace'; ctx.fillStyle = '#9db3aa'; ctx.fillText('BLACKGLASS', x(40), z(-139)); ctx.fillText('BREAKWATER', x(-50), z(118)); ctx.fillStyle = '#728e89'; ctx.fillText('VESPER BAY', x(60), z(142));

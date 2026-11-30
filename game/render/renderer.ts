@@ -8,6 +8,7 @@ import { createCity } from './city';
 import { createVehicleMesh, createCharacterMesh, disposeModel, poseCharacter, poseVehicle } from './models';
 import { frameCamera, groundViewBounds } from './camera';
 import { WORLD } from '../world';
+import { CAMPAIGN_CONTACTS } from '../campaign-content';
 import type { GameState, GameInput } from '../core/types';
 import { activePosition, objectiveFor } from '../core/simulation';
 
@@ -53,6 +54,9 @@ export class GameRenderer {
   private particleMesh: THREE.InstancedMesh;
   private matrix = new THREE.Object3D();
   private pedestrians: { mesh: THREE.Group; x: number; z: number; axis: 'x' | 'z'; start: number; end: number; speed: number; direction: number }[] = [];
+  private storyContacts = new Map<keyof typeof CAMPAIGN_CONTACTS, THREE.Group>();
+  private previousCampaignStage: string | null = null;
+  private strangerDepartureAt: number | null = null;
   private shake = 0;
   private time = 0;
   private resizeObserver: ResizeObserver;
@@ -146,6 +150,7 @@ export class GameRenderer {
     this.particleMesh.frustumCulled = false;
     this.scene.add(this.particleMesh);
     this.createPedestrians();
+    this.createStoryContacts();
     this.resizeObserver = new ResizeObserver(() => this.resize());
     this.resizeObserver.observe(container);
     this.resize();
@@ -163,6 +168,82 @@ export class GameRenderer {
       mesh.position.set(x, 0, z);
       this.scene.add(mesh);
       this.pedestrians.push({ mesh, x, z, axis, start: segment, end: segment + 44, speed: .7 + (i % 4) * .13, direction: i % 2 ? 1 : -1 });
+    }
+  }
+
+  private createStoryContacts(): void {
+    for (const id of Object.keys(CAMPAIGN_CONTACTS) as (keyof typeof CAMPAIGN_CONTACTS)[]) {
+      const contact = CAMPAIGN_CONTACTS[id], mesh = createCharacterMesh(contact.color);
+      mesh.name = `story-contact-${id}`;
+      mesh.position.set(contact.x, 0, contact.z); mesh.rotation.y = -contact.heading;
+      const detail = (color: number, x: number, y: number, z: number, w: number, h: number, d: number) => {
+        const part = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), new THREE.MeshStandardMaterial({ color, roughness: .9 }));
+        part.position.set(x, y, z); part.castShadow = true; part.receiveShadow = true; mesh.add(part);
+      };
+      if (id === 'tess') {
+        detail(0xc3b98b, -.36, 1.06, -.21, .24, .55, .08);
+        detail(0x657e79, .61, .66, .05, .38, .46, .5);
+      } else if (id === 'stranger') {
+        detail(0x263139, 0, .92, .03, .72, .95, .47);
+        detail(0x243039, 0, 2.02, -.03, .65, .1, .59);
+        detail(0x243039, 0, 2.13, .01, .45, .2, .43);
+        detail(0x4b3a2e, .62, .61, .03, .24, .46, .62);
+      } else if (id === 'lou' || id === 'louSafe') {
+        detail(0xe7b94e, 0, 2.01, -.02, .59, .12, .6);
+        detail(0xd2a540, 0, 2.12, 0, .45, .2, .43);
+        detail(0xd3d3a9, 0, 1.23, -.22, .67, .09, .06);
+      } else if (id === 'vince') {
+        detail(0x486f82, 0, 2.01, -.1, .49, .16, .62);
+        detail(0xd3c7a0, -.57, 1, -.2, .22, .27, .22);
+      } else if (id === 'runner') {
+        detail(0x705541, -.39, 1.13, -.34, .45, .58, .08);
+        detail(0xd0c5a3, -.39, 1.16, -.39, .37, .45, .025);
+      } else if (id === 'receiver') detail(0xd19a51, 0, 1.15, -.23, .69, .57, .06);
+      mesh.visible = false; this.scene.add(mesh); this.storyContacts.set(id, mesh);
+    }
+  }
+
+  private updateStoryContacts(state: GameState): void {
+    const campaign = state.campaign, stage = campaign.stage;
+    if (stage !== this.previousCampaignStage) {
+      if (stage === 'm02_offer' && this.previousCampaignStage === 'm01_return') this.strangerDepartureAt = this.time;
+      if (!state.mission.completed || stage === 'm01_offer' || stage === 'm01_collect' || stage === 'm01_return') this.strangerDepartureAt = null;
+      this.previousCampaignStage = stage;
+    }
+    const departureElapsed = this.strangerDepartureAt === null ? null : this.time - this.strangerDepartureAt;
+    const visible: Record<keyof typeof CAMPAIGN_CONTACTS, boolean> = {
+      tess: true,
+      customer: stage === 'm01_collect' || stage === 'm01_return',
+      runner: campaign.m01Complete,
+      vince: stage === 'm02_offer' || stage === 'm02_collect' || stage === 'm02_drive',
+      lou: campaign.pressureTriggered && !campaign.m02Complete && !campaign.partnerRescued,
+      stranger: stage === 'm01_return' || (departureElapsed !== null && departureElapsed < 140),
+      receiver: ['m02_drive', 'm02_choice', 'm02_assist', 'm02_deliver', 'complete'].includes(stage),
+      louSafe: campaign.m02Complete,
+    };
+    for (const [id, mesh] of this.storyContacts) {
+      const contact = CAMPAIGN_CONTACTS[id];
+      mesh.visible = state.mission.completed && visible[id];
+      if (!mesh.visible) continue;
+      mesh.position.set(contact.x, 0, contact.z); mesh.rotation.y = -contact.heading;
+      let walking = false;
+      // Hold the yard exchange, then walk through its actual west entrance.
+      // This is presentation only; the simulation owns every story outcome.
+      if (id === 'stranger' && departureElapsed !== null && departureElapsed > 24) {
+        const route = [{ x: -55, z: 33 }, { x: -64, z: 33 }, { x: -64, z: 44 }, { x: -89, z: 44 }, { x: -89, z: -82 }];
+        let remaining = (departureElapsed - 24) * 1.5;
+        for (let i = 1; i < route.length; i++) {
+          const from = route[i - 1], to = route[i], length = Math.hypot(to.x - from.x, to.z - from.z);
+          const progress = Math.min(1, remaining / length);
+          mesh.position.set(from.x + (to.x - from.x) * progress, 0, from.z + (to.z - from.z) * progress);
+          mesh.rotation.y = -Math.atan2(to.x - from.x, -(to.z - from.z));
+          if (remaining <= length) { walking = true; break; }
+          remaining -= length;
+        }
+      }
+      // The renderer's clock is frozen while paused, including this idle pose.
+      if (!walking && !this.reducedMotion) mesh.rotation.y += Math.sin(this.time * .6 + contact.x) * .035;
+      poseCharacter(mesh, this.time * 7, walking ? .65 : 0);
     }
   }
 
@@ -293,6 +374,7 @@ export class GameRenderer {
         poseCharacter(pedestrian.mesh, time * pedestrian.speed * 8 + pedestrian.start, .7);
       }
     }
+    this.updateStoryContacts(state);
     if (!this.reducedMotion && vehicle && speed > 8 && Math.random() < dt * 35) this.spawnParticle(pos.x - Math.sin(vehicle.heading) * 2, pos.z + Math.cos(vehicle.heading) * 2, .15, input.handbrake ? 0xb3c4bd : 0x567f7b, .45, .14, 1.5);
     if (this.reducedMotion) this.particlePool.length = 0;
     let particleIndex = 0;
@@ -342,6 +424,7 @@ export class GameRenderer {
     this.resizeObserver.disconnect(); this.city.dispose();
     this.actors.forEach(disposeModel); this.actors.clear();
     this.pedestrians.forEach(pedestrian => disposeModel(pedestrian.mesh)); this.pedestrians.length = 0;
+    this.storyContacts.forEach(disposeModel); this.storyContacts.clear();
     disposeModel(this.player);
     for (const pass of this.composer.passes) pass.dispose();
     this.composer.dispose(); this.sun.shadow.dispose();
