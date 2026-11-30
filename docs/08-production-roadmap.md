@@ -110,9 +110,9 @@ If cuts required: compress optional side arcs → reduce vehicle variants/interi
 ## Test matrix
 
 - Unit: trust bounds, heat transitions, reward idempotency, unlock conditions, inventory ownership, migration.
-- Integration: every mission prerequisite; M06 choices; M21 dead/spared; M18 garage transfer; M28 cooperation; M29 witnesses; every M36 path and E01 snapshot.
+- Integration: every mission prerequisite; M06 protected/relocated diner and S04/S06 location; M21 dead/spared; M18 garage and evidence transfer with P00 sedan destroyed; M28 cooperation; M29 temporary witness relocation and Denny acceptance/Baird appearance freeze; M31 late support lock; all M36/E01 paths, immutable replay versus separate sandbox copy.
 - Systemic: dense traffic, blocked road, spawn budgets, pursuit cooldown, vehicle destroyed, loss of contact, abandoned side activity.
-- Narrative: timeline/E1–E5 evidence chain; no post-death Denny speech; no implied legal immunity; Baird safe and optional appearance coherent; radio knows only valid world state.
+- Narrative: timeline/E1–E5 custody ledger, Mara's age 22 and Eli's age 20 at flood; Lark's death before P00 and killer not known at M08; Cross planted M13/M27/M32; Denny's debt and no post-death/declined-offer farewell; Baird's S24-before-M29 eligibility; A-only E5 release; no implied immunity or guaranteed suppression; radio knows only valid world state. See [narrative QA register](12-narrative-qa.md).
 - UX: all controls remappable, subtitles and scale, color-independent markers, reduced motion/flashes, difficulty does not lock ending.
 - Performance: rain/night at worst density, physics pileup, transition/chunk streaming, long free roam memory growth.
 - Platform/legal: clean builds, third-party license notices, original assets, no unauthorized franchise marketing, rating board content review before release.
