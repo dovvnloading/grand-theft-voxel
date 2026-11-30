@@ -4,6 +4,7 @@ import { WORLD } from '../game/world';
 import { activeVehicle, createGame, EMPTY_INPUT, FIXED_STEP, hasLineOfSight, interact, interactionPrompt, objectiveFor, resetCheckpoint, routeTo, stepGame, VEHICLE_SPECS } from '../game/core/simulation';
 import { restoreSave, SaveValidationError, serializeSave } from '../game/core/save';
 import type { GameInput, GameState, Vec2, WorldDefinition } from '../game/core/types';
+import { clearRouteSegment } from '../game/navigation';
 
 function advance(s: GameState, seconds: number, input: Partial<GameInput> = {}, world: WorldDefinition = WORLD) {
   for (let i = 0; i < Math.round(seconds / FIXED_STEP); i++) stepGame(s, { ...EMPTY_INPUT, ...input }, FIXED_STEP, world);
@@ -138,6 +139,31 @@ test('a real pursuit reaches and arrests a stationary target without teleporting
   assert.ok(s.events.some(event => event.key === 'arrested'));
   assert.equal(s.mission.stage, 'collect'); assert.equal(s.player.cash, 330);
   assert.equal(s.mission.failures, 1);
+});
+
+test('a responding patrol reaches the yard through the west gate instead of its southern fence', () => {
+  const route = routeTo({ x: -80, z: 80 }, WORLD.locations.yard, WORLD);
+  assert.deepEqual(route, [{ x: -80, z: 44 }, WORLD.locations.yard]);
+  for (let i = 0; i < route.length; i++) assert.ok(clearRouteSegment(i ? route[i - 1] : { x: -80, z: 80 }, route[i], WORLD));
+  const s = takeTarget(); placeCar(s, WORLD.locations.yard);
+  let enteredYard = false;
+  for (let tick = 0; tick < 1800 && s.mission.failures === 0; tick++) {
+    stepGame(s, EMPTY_INPUT, FIXED_STEP, WORLD);
+    enteredYard ||= s.vehicles.some(car => car.role === 'police' && car.x > -71 && car.x < -11 && car.z > 28 && car.z < 68);
+  }
+  assert.equal(enteredYard, true, 'the actual AI must drive into the yard');
+  assert.ok(s.events.some(event => event.key === 'arrested'), 'a stationary target cannot evade through the routing defect');
+  assert.equal(s.mission.failures, 1); assert.equal(s.mission.stage, 'collect'); assert.equal(s.player.cash, 330);
+});
+
+test('short pursuit approaches respect low physical obstacles as well as sight blockers', () => {
+  const world = openWorld();
+  world.obstacles = [{ id: 'low-barrier', x: 0, z: 20, width: 20, depth: 1, height: 1 }];
+  const start = { x: 0, z: 30 }, target = { x: 0, z: 10 };
+  assert.equal(hasLineOfSight(start, target, world), true);
+  const route = routeTo(start, target, world);
+  assert.ok(route.length > 1);
+  for (let i = 0; i < route.length; i++) assert.ok(clearRouteSegment(i ? route[i - 1] : start, route[i], world));
 });
 
 test('police spawning respects a camera envelope and waits when every lane is visible', () => {

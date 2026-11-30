@@ -8,12 +8,15 @@ import { createGame, stepGame, resetCheckpoint, activeVehicle, FIXED_STEP, EMPTY
 import { loadCheckpoint, storeCheckpoint, SAVE_PREFIX, type LoadedCheckpoint } from './storage';
 import type { GameEvent, GameInput, GameState } from './core/types';
 import { MISSION_BEATS, EVENT_DIALOGUE, radioLines } from './content';
+import { PerformanceCapture } from './performance';
+import { version } from '../package.json';
 
 const SETTINGS_KEY = 'low-water:settings:v1';
 const root = document.querySelector<HTMLElement>('#app')!;
 const input = new InputController();
 const audio = new AudioEngine();
 const lifecycle = new AbortController();
+const performanceCapture = new PerformanceCapture();
 let settings = readSettings();
 let restored = readCheckpoint();
 let state = restored.state ?? createGame(WORLD);
@@ -27,6 +30,41 @@ let radioClock = 0, radioLineIndex = 0, frames = 0, fps = 60;
 let frameHandle = 0;
 let confirmNewUntil = 0;
 let lastQuality: Settings['quality'] | null = null;
+let gameplayFrameAt: number | null = null;
+let performanceUiAt = 0;
+let captureConditions = '';
+let captureObserver: ResizeObserver | undefined;
+
+function performanceMetadata() {
+  return {
+    version, viewport: { width: ui.viewport.clientWidth, height: ui.viewport.clientHeight },
+    pixelRatio: renderer.renderer.getPixelRatio(), quality: settings.quality,
+    reducedMotion: settings.reducedMotion, reducedFlashes: settings.reducedFlashes,
+  };
+}
+
+function refreshPerformance(): void { ui.updatePerformance(performanceCapture.snapshot()); }
+
+function stopCapture(reason: string): void {
+  if (!performanceCapture.active) return;
+  performanceCapture.stop(reason); gameplayFrameAt = null; refreshPerformance();
+}
+
+function validateCaptureConditions(): void {
+  if (!performanceCapture.active || captureConditions === JSON.stringify(performanceMetadata())) return;
+  stopCapture('Viewport or graphics settings changed');
+  ui.notify('Capture stopped because the viewport or graphics settings changed. Start a new capture to compare the same conditions.', 'PERFORMANCE', 7);
+}
+
+function downloadPerformance(): void {
+  const report = performanceCapture.snapshot();
+  if (!report.sampleCount) return;
+  const url = URL.createObjectURL(new Blob([JSON.stringify(report, null, 2) + '\n'], { type: 'application/json' }));
+  const link = document.createElement('a');
+  link.href = url; link.download = `low-water-performance-${version}.json`;
+  document.body.append(link); link.click(); link.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
 
 function readSettings(): Settings {
   const defaults = structuredClone(DEFAULT_SETTINGS);
@@ -61,18 +99,23 @@ function applySettings(next: Settings): void {
   if (renderer) {
     renderer.reducedMotion = settings.reducedMotion; renderer.reducedFlashes = settings.reducedFlashes;
     if (lastQuality !== settings.quality) { renderer.setQuality(settings.quality); lastQuality = settings.quality; }
+    validateCaptureConditions();
   }
   try { localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings)); } catch { /* Settings remain usable for this session. */ }
 }
 
 function screen(next: Screen): void {
+  if (ui.screen === 'game' && next !== 'game') performanceCapture.interrupt();
+  gameplayFrameAt = null;
   if (next !== 'settings' && input.onBinding) { input.onBinding = null; ui.updateSettings(settings); }
   input.clear(); accumulator = 0; pendingInteract = false; ui.setScreen(next); input.enabled = next === 'game';
   audio.setPaused(next !== 'game');
   if (next === 'game') void audio.start();
+  if (next === 'performance') refreshPerformance();
 }
 
 function begin(continuing: boolean): void {
+  stopCapture('Shift changed');
   if (continuing) {
     const loaded = readCheckpoint();
     if (!loaded.state) { ui.notify('The saved checkpoint could not be read. Start a new shift to play.', 'SAVE NOTICE', 8); return; }
@@ -104,10 +147,20 @@ ui.onAction = (action, value) => {
   if (action === 'map') screen(ui.screen === 'map' ? 'game' : 'map');
   if (action === 'guide') screen('guide');
   if (action === 'settings') screen('settings');
+  if (action === 'performance') screen('performance');
+  if (action === 'capture-start') {
+    if (!performanceCapture.active) {
+      const metadata = performanceMetadata();
+      performanceCapture.start(metadata); captureConditions = JSON.stringify(metadata);
+    }
+    refreshPerformance(); screen('game');
+  }
+  if (action === 'capture-stop') stopCapture('Stopped by player');
+  if (action === 'capture-export') downloadPerformance();
   if (action === 'close') screen(ui.back());
-  if (action === 'quit') { started = false; ui.clearDialogue(); screen('title'); }
+  if (action === 'quit') { stopCapture('Returned to main menu'); started = false; ui.clearDialogue(); screen('title'); }
   if (action === 'radio') toggleRadio();
-  if (action === 'recover') { resetCheckpoint(state, WORLD); renderer.snapToPlayer(state); completionPending = false; ui.clearDialogue(); screen('game'); }
+  if (action === 'recover') { stopCapture('Checkpoint restored'); resetCheckpoint(state, WORLD); renderer.snapToPlayer(state); completionPending = false; ui.clearDialogue(); screen('game'); }
   if (action === 'skip-line') ui.skipLine();
   if (action === 'reload') location.reload();
   if (action === 'reset-bindings') { settings.bindings = { ...DEFAULT_BINDINGS }; ui.updateSettings(settings); applySettings(settings); }
@@ -165,7 +218,7 @@ function handleEvent(event: GameEvent): void {
   if (event.key === 'vehicle_repaired') { audio.play('repair'); saveCheckpoint(); }
   if (event.key === 'courier_completed') saveCheckpoint();
   if (event.key === 'evidence_recovered') saveCheckpoint();
-  if (event.key === 'checkpoint_recovered') renderer.snapToPlayer(state);
+  if (event.key === 'checkpoint_recovered') { stopCapture('Checkpoint restored'); renderer.snapToPlayer(state); }
   if (event.key === 'target_wrecked' || event.key === 'evidence_recovered' || event.key === 'arrested' || event.key === 'hurt' || event.key === 'vehicle_stranded') ui.notify(event.text ?? 'Return to the checkpoint.', 'NIGHT SHIFT', 7);
   if (event.key === 'pursuit_searching') ui.notify('Contact lost. Stay out of sight.', 'PURSUIT', 4);
   if (event.key === 'disturbance_reported' || event.key === 'pursuit_escalated') { audio.play('pager'); ui.notify(event.text ?? 'More patrols are responding.', 'CITY DISPATCH', 6); }
@@ -174,22 +227,26 @@ function handleEvent(event: GameEvent): void {
 function frame(now: number): void {
   if (disposed) return;
   frameHandle = requestAnimationFrame(frame);
-  const dt = Math.min((now - lastTime) / 1000, .1); lastTime = now;
-  elapsedRender += dt; frames++;
+  const rawFrameMs = Math.max(0, now - lastTime);
+  const dt = Math.min(rawFrameMs / 1000, .1); lastTime = now;
+  elapsedRender += rawFrameMs / 1000; frames++;
   if (elapsedRender >= 1) { fps = frames / elapsedRender; frames = 0; elapsedRender = 0; }
   const sampled = input.sample(); pendingInteract ||= sampled.interact;
   const paused = ui.screen !== 'game';
+  const gameplayFrameMs = !paused && started && !document.hidden && gameplayFrameAt !== null ? now - gameplayFrameAt : null;
+  gameplayFrameAt = !paused && started && !document.hidden ? now : null;
   const current = started ? state : menuState;
+  let steps = 0;
+  let droppedSimulationMs = Math.max(0, rawFrameMs - 100);
   if (!paused || !started) {
     accumulator += dt;
-    let steps = 0;
     while (accumulator >= FIXED_STEP && steps < 6) {
       renderer.capturePrevious(current);
       const controls: GameInput = started ? { ...sampled, interact: pendingInteract } : EMPTY_INPUT;
       stepGame(current, controls, FIXED_STEP, WORLD, renderer.groundViewBounds());
       pendingInteract = false; accumulator -= FIXED_STEP; steps++;
     }
-    if (steps === 6) accumulator = 0;
+    if (steps === 6) { droppedSimulationMs += Math.max(0, accumulator * 1000); accumulator = 0; }
   }
   if (started) {
     for (const event of state.events) if (event.id > lastEventId) { handleEvent(event); lastEventId = event.id; }
@@ -203,10 +260,21 @@ function frame(now: number): void {
   audio.update({ speed: vehicle?.speed ?? 0, throttle: sampled.throttle, handbrake: sampled.handbrake, inVehicle: !!vehicle && started, pursuit: current.wanted.phase === 'search' ? 'searching' : current.wanted.phase, paused: paused || !started });
   renderer.render(current, sampled, dt, paused && started ? 1 : accumulator / FIXED_STEP, !started, paused && started);
   ui.update(state, dt, (x, z, y) => renderer.project(x, z, y), input.controllerActive);
+  if (performanceCapture.active) {
+    if (gameplayFrameMs !== null && gameplayFrameAt !== null && ui.screen === 'game') {
+      performanceCapture.record({ frameMs: gameplayFrameMs, ...renderer.getStats(), entities: state.vehicles.length, simulationSteps: steps, droppedSimulationMs });
+      if (!performanceCapture.active) {
+        refreshPerformance();
+        ui.notify('Your capture is ready. Open Performance check in the pause menu to review or download it.', 'PERFORMANCE', 7);
+      }
+    }
+    if (now - performanceUiAt >= 500) { performanceUiAt = now; ui.updateCaptureProgress(performanceCapture.progress()); }
+  }
 }
 
 try {
   renderer = new GameRenderer(ui.viewport); applySettings(settings); ui.ready();
+  captureObserver = new ResizeObserver(validateCaptureConditions); captureObserver.observe(ui.viewport);
   renderer.canvas.addEventListener('webglcontextlost', event => { event.preventDefault(); screen('pause'); ui.fail('The graphics context was interrupted. Reload to resume from your latest checkpoint.'); });
   window.addEventListener('blur', () => { if (ui.screen === 'game') screen('pause'); }, { signal: lifecycle.signal });
   document.addEventListener('visibilitychange', () => { if (document.hidden && ui.screen === 'game') screen('pause'); }, { signal: lifecycle.signal });
@@ -222,7 +290,8 @@ try {
 if (import.meta.env.DEV) {
   Object.defineProperty(window, '__LOW_WATER__', { configurable: true, value: {
     snapshot: () => structuredClone(state),
-    diagnostics: () => ({ fps: Math.round(fps), screen: ui.screen, ...renderer?.getStats(), version: '0.1.1' }),
+    diagnostics: () => ({ fps: Math.round(fps), screen: ui.screen, ...renderer?.getStats(), version }),
+    performance: () => performanceCapture.snapshot(),
   } });
 }
-if (import.meta.hot) import.meta.hot.dispose(() => { disposed = true; lifecycle.abort(); cancelAnimationFrame(frameHandle); input.dispose(); audio.dispose(); ui.dispose(); renderer?.dispose(); });
+if (import.meta.hot) import.meta.hot.dispose(() => { disposed = true; lifecycle.abort(); captureObserver?.disconnect(); cancelAnimationFrame(frameHandle); input.dispose(); audio.dispose(); ui.dispose(); renderer?.dispose(); });

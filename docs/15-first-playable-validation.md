@@ -1,6 +1,6 @@
 # 15 — First playable validation and next gates
 
-**LOW WATER · Engine pass 0.1.1 / quality pass 02 · November 30, 2026**
+**LOW WATER · Engine pass 0.1.2 / quality pass 03 · November 30, 2026**
 
 This record distinguishes implemented behavior, automated observations, and checks that could not be completed in this workspace. It does not certify the full vertical-slice exit criteria in document 08.
 
@@ -10,7 +10,7 @@ The repository contains the P00 driving/repo/pursuit/return loop, checkpointed e
 
 ## Automated checks
 
-Run `npm ci`, `npm test`, and `npm run build`. The production build includes TypeScript checking, Vite compilation, a corresponding-source archive, the existing project license, and the Three.js license notice. The second-pass local suite passes **47 tests**. GitHub Actions runs the suite and build on the published branch and pull request; its current results are available on [PR #2](https://github.com/dovvnloading/grand-theft-voxel/pull/2).
+Run `npm ci`, `npm test`, and `npm run build`. The production build includes TypeScript checking, Vite compilation, a corresponding-source archive, the existing project license, and the Three.js license notice. The third-pass local suite passes **61 tests**. GitHub Actions runs the suite and build on the published branch and pull request; its current results are available on [PR #2](https://github.com/dovvnloading/grand-theft-voxel/pull/2).
 
 The regression suite covers:
 
@@ -34,6 +34,22 @@ The regression suite covers:
 
 Tests run in Node in the development container. These checks validate logic and resource contracts; they do not establish visual quality, controller ergonomics, an auditioned audio mix, or a frame-rate target.
 
+## Changes delivered in quality pass 03
+
+| Area | Change and reason |
+| --- | --- |
+| Dynamic route guidance | Yard and Crown-lot paths retain the actual entrance when Mara or a mission car moves away from the authored center. Clearance checks reject paths through the garage, fences and low barriers; wall-adjacent endpoints retain a safe escape attachment. No route is shown as a dash rather than a false zero-meter arrival. |
+| Pursuit routes | Responders share the map's driveway-aware graph. A simulation regression confirms a patrol enters the yard and arrests a stationary target instead of stopping against the southern fence. Spawn selection computes each candidate route once. |
+| Performance capture | Pause-menu capture records three active seconds of warm-up and 60 active seconds of raw frame intervals, with median/p95/p99, FPS, slow frames, dropped simulation time and start/end/peak resource counts. Cheap progress updates avoid computing report percentiles during driving. |
+| Capture boundaries | Menus, focus-loss/hidden time and the first resumed frame are excluded. Viewport/render-setting changes, checkpoint restoration or shift changes stop a capture. Early reports remain partial and can be downloaded locally as JSON. Reports contain no automatic device identification or upload. |
+| Production clarity | The roadmap now distinguishes the current P00 slice from the full-game phase-4 first playable, and maps implemented evidence to open milestone gates. |
+
+Additional automated regressions cover moved/abandoned targets, both driveway entrances, wall-adjacent endpoints, obstructed targets, low barriers, live patrol entry, raw stalled-frame percentiles, whole-frame warm-up boundaries, interruption/early-stop behavior, bounded samples, detached reports, invalid numeric input and cheap capture progress. The complete movement-input P00 route still passes with the improved patrol routing.
+
+### Third-pass browser verification
+
+The existing private v0.1.1 build was opened through the connected browser and its saved starting checkpoint, driving response, HUD and pause flow were inspected. The local preview service was unavailable (`preview relay unavailable`), so the new version's browser checks must use the owner-private hosted deployment. The third-pass report below will be updated only with checks actually observed on v0.1.2.
+
 ## Changes delivered in quality pass 02
 
 | Area | Change and reason |
@@ -47,7 +63,7 @@ Tests run in Node in the development container. These checks validate logic and 
 
 The public source is in `codex/low-water-first-playable`, proposed through the draft PR. The hosted build remains owner-private at [LOW WATER](https://low-water-vesper-bay.lagging.chatgpt.site).
 
-## Browser smoke test and performance boundary
+## Earlier v0.1.1 browser smoke test and performance boundary
 
 The managed preview relay remained unavailable, and the earlier cloud-browser session stopped at sign-in. Later in this pass, the connected Chrome browser successfully opened the owner-private published build through its existing session. The following checks were then completed on the real rendered application:
 
@@ -74,7 +90,7 @@ This was a **browser smoke test**, not a full browser P00 playthrough or a hardw
 6. Repeat with the Crown deliberately wrecked. Recover its satchel on foot, clear the pursuit and return with another vehicle. Retry from a checkpoint and verify evidence remains safe.
 7. Take an optional recovery ticket, deliver to the yard, repair a damaged vehicle, and test repeated witnessed crashes after P00. Check small bumps and unattended crashes do not invent a response.
 8. Exercise pause, focus loss, map, radio, rebinding, graphics mode, subtitle size and reduced effects. Navigate title and settings with the controller, including range/select adjustments and returning from a focused field. Check touch cancellation and sprint on foot. Verify keyboard focus remains within dialogs, interrupted captions remain in Recent Transmissions, and settings persist after reload.
-9. Profile a sustained drive on named reference hardware: resolution, quality, median/p95/p99 frame times, peak entities, draw calls and memory before/after repeated jobs. Do not use container logic-test timing as a gameplay benchmark.
+9. Open Pause → Performance check → Start capture & drive. After the three-second warm-up, drive the same route for 60 active seconds. Open the panel again, review the frame-time distribution and resource counts, then download the JSON. Repeat in the other graphics mode without mixing viewport/settings within one report. Record the actual device, browser, resolution, route and quality alongside the report. Geometry/texture counts are not memory bytes; use browser profiling tools for memory investigations. Do not use container logic-test timing as a gameplay benchmark.
 
 ## Production gates still open
 

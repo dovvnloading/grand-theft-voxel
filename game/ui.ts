@@ -6,10 +6,12 @@ import { CHECKPOINT_LOG, type DialogueLine } from './content';
 import { streetRoute, routeDistance } from './navigation';
 import { DEFAULT_BINDINGS, keyLabel, type Bindings } from './input';
 import { drawMap } from './ui-map';
+import { updatePerformanceView, updatePerformanceHud } from './ui-performance';
+import type { PerformanceCapture, PerformanceProgress } from './performance';
 
 export interface Settings { master: number; music: number; reducedMotion: boolean; reducedFlashes: boolean; quality: 'high' | 'low'; subtitleScale: number; sensitivity: number; bindings: Bindings }
 export const DEFAULT_SETTINGS: Settings = { master: .6, music: .48, reducedMotion: false, reducedFlashes: false, quality: 'high', subtitleScale: 1, sensitivity: 1, bindings: { ...DEFAULT_BINDINGS } };
-export type Screen = 'title' | 'game' | 'pause' | 'map' | 'guide' | 'complete' | 'settings';
+export type Screen = 'title' | 'game' | 'pause' | 'map' | 'guide' | 'complete' | 'settings' | 'performance';
 const money = (n: number) => '$' + Math.floor(n).toLocaleString('en-US');
 
 export class GameUI {
@@ -76,7 +78,7 @@ export class GameUI {
   setScreen(screen: Screen): void {
     const focused = document.activeElement;
     if (focused instanceof HTMLElement && this.root.contains(focused)) this.focusMemory.set(this.screen, focused);
-    if (['settings', 'guide'].includes(screen) && this.screen !== screen) this.returnScreen = this.screen;
+    if (['settings', 'guide', 'performance'].includes(screen) && this.screen !== screen) this.returnScreen = this.screen;
     this.screen = screen;
     const modal = !['title', 'game'].includes(screen);
     this.refs['title-screen'].hidden = screen !== 'title';
@@ -85,7 +87,7 @@ export class GameUI {
     this.refs.hud.inert = modal;
     this.refs['title-screen'].inert = modal;
     this.refs['modal-backdrop'].hidden = !modal;
-    for (const name of ['pause', 'guide', 'settings', 'map', 'complete']) this.refs[name + '-screen'].hidden = screen !== name;
+    for (const name of ['pause', 'guide', 'settings', 'map', 'complete', 'performance']) this.refs[name + '-screen'].hidden = screen !== name;
     if (modal || screen === 'title') requestAnimationFrame(() => {
       if (this.screen !== screen) return;
       const controls = this.menuControls(), remembered = this.focusMemory.get(screen);
@@ -94,7 +96,9 @@ export class GameUI {
     else (document.activeElement as HTMLElement)?.blur();
     if (this.lastState) this.updateJournal(this.lastState);
   }
-  back(): Screen { return !this.refs['error-screen'].hidden ? this.screen : ['guide', 'settings'].includes(this.screen) ? this.returnScreen : 'game'; }
+  back(): Screen { return !this.refs['error-screen'].hidden ? this.screen : ['guide', 'settings', 'performance'].includes(this.screen) ? this.returnScreen : 'game'; }
+  updatePerformance(snapshot: ReturnType<PerformanceCapture['snapshot']>): void { updatePerformanceView(this.root, snapshot); }
+  updateCaptureProgress(progress: PerformanceProgress): void { updatePerformanceHud(this.root, progress); }
   private menuControls(): HTMLElement[] {
     const menu = !this.refs['error-screen'].hidden ? this.refs['error-screen'] : this.screen === 'game' ? null : this.refs[this.screen + '-screen'];
     return [...(menu?.querySelectorAll<HTMLElement>('button,input,select,a[href],summary,[data-scroll-panel]') ?? [])]
@@ -260,7 +264,7 @@ export class GameUI {
     if (this.mapFrame > .1) {
       this.mapFrame = 0;
       const path = objective.target ? streetRoute(position, objective.target) : [];
-      this.refs['objective-distance'].textContent = objective.target ? Math.max(0, Math.round(routeDistance(path))) + ' M' : '—';
+      this.refs['objective-distance'].textContent = objective.target && path.length ? Math.max(0, Math.round(routeDistance(path))) + ' M' : '—';
       drawMap(this.refs.minimap as HTMLCanvasElement, state, path, false);
       if (this.screen === 'map') drawMap(this.refs['full-map'] as HTMLCanvasElement, state, path, true);
     }

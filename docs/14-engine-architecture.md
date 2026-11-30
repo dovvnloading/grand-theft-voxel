@@ -1,6 +1,6 @@
-# 14 — Engine pass 02: architecture and implementation boundaries
+# 14 — Engine pass 03: architecture and implementation boundaries
 
-**LOW WATER | Browser engine spike v0.1.1 | Implementation record**
+**LOW WATER | Browser engine spike v0.1.2 | Implementation record**
 
 This pass turns the design repository into a playable, original overhead driving game. It uses TypeScript and Three.js to prove the driving, camera, pursuit, and P00 mission loop in one compact authored environment. It is an engine spike and first playable slice, not a final production engine selection, a completed campaign, or a certification of AAA production quality. The full design bible remains the proposed destination; the source and tests describe what exists today.
 
@@ -24,7 +24,8 @@ Once loaded, the current gameplay does not require a server connection. There is
 | [core/save.ts](../game/core/save.ts) | Versioned checkpoint serialization and validation | Rejects malformed or inconsistent data before restoration |
 | [storage.ts](../game/storage.ts) | Rotating browser slots, fallback and preservation of unreadable originals | Protects existing data before replacing a slot |
 | [world.ts](../game/world.ts) | Authored footprints, road positions, bounds, mission locations, architectural metadata | Shared source for physical obstacles and their visual building placement |
-| [navigation.ts](../game/navigation.ts) | Dijkstra route for the player's map and distance display | Uses authored driveway rules for Rook & Venn and the Crown lot |
+| [navigation.ts](../game/navigation.ts) | Shared street/driveway routing for the map, distance display and pursuit AI | Checks physical obstacles, including low fences, and uses authored yard/lot entrances |
+| [performance.ts](../game/performance.ts), [ui-performance.ts](../game/ui-performance.ts) | Optional active-play frame capture and downloadable report | Local measurements, bounded samples, no telemetry or hardware fingerprinting |
 | [render/renderer.ts](../game/render/renderer.ts) | WebGL renderer, camera, actor interpolation, lighting, weather, effects, post-processing | Reads simulation state; does not decide mission outcomes |
 | [render/camera.ts](../game/render/camera.ts) | Orthographic camera matrices and the ground footprint of the viewport | Can be checked without a DOM or WebGL context; supplies the visible area used to exclude patrol spawns |
 | [render/city.ts](../game/render/city.ts) | Static city batches, original signage, harbor geometry, bounded water animation | Consumes the shared obstacle footprints |
@@ -66,7 +67,7 @@ The road grid has north/south streets at `x = -80, 0, 80`, east/west streets at 
 
 Buildings, substantial yard fences, cargo containers, and the yard's pallet stack have shared collision footprints. Rooftop HVAC, water tanks, windows, flood marks, signs, curbs, light poles, street furniture, and trees are visual detail rather than a universal destructible or interactive prop system. Low curbs and decorative sidewalk props do not establish additional drivable barriers.
 
-The street map uses explicit west/east driveway anchors instead of pointing through the yard fence or the club. Two physically clear escape circuits are available: a northern street loop and the southern waterfront loop. Patrol navigation is currently a simpler intersection-based route and steering system; it is not a production traffic or navigation solution.
+The map and pursuit AI share a clearance-checked street graph with explicit west/east driveway entrances. Internal yard/lot segments account for dynamic player and abandoned-car positions. Low fences block an approach even when they do not obstruct sight. Wall-adjacent endpoints use a smaller attachment margin while the main street graph retains vehicle clearance. Unreachable positions return no fabricated route; the HUD then shows no route distance. Two physically clear escape circuits remain: a northern street loop and the southern waterfront loop. Patrol steering, traffic lane following and local avoidance remain simplified; the graph is not a general production navigation mesh.
 
 ## Gameplay implemented in this pass
 
@@ -104,7 +105,15 @@ Returned actor models own their mesh geometry, materials, and skeleton textures,
 
 The renderer supplies orthographic framing, directional shadows, limited point/spot lights, bloom, subtle grading and grain, rain streaks, bounded particles, speed-sensitive camera behavior, and interpolated actor transforms. Headlights and the player marker follow those displayed transforms, keeping them attached between simulation ticks. Brake lamps follow the simulation's brake state for player and AI vehicles, and reduced flashes keeps active patrol lamps steady. Wet-road light pools and headlight beams are stylized approximations; there is no ray tracing, screen-space reflection system, global illumination solution, volumetric weather, dynamic flood, or structural destruction.
 
-High and low graphics settings change pixel ratio, shadows, and bloom. Their existence is not a measured 60 fps guarantee. The selected browser, hardware, resolution, quality mode, frame-time distribution, and warm-up period must accompany any future benchmark. A development-only `window.__LOW_WATER__` interface exposes a read-only state snapshot and diagnostic counters; it does not provide a production gameplay shortcut.
+High and low graphics settings change pixel ratio, shadows, and bloom. Their existence is not a measured 60 fps guarantee. The selected browser, hardware, resolution, quality mode, frame-time distribution, and warm-up period must accompany any future benchmark. A development-only `window.__LOW_WATER__` interface exposes read-only state, diagnostic counters and the current capture; it does not provide a production gameplay shortcut.
+
+### Optional performance capture
+
+The production pause menu includes **Performance check**. Starting a capture resumes play, excludes three active seconds of warm-up, then retains up to 60 active seconds of raw animation-frame intervals. The simulation still clamps its own delta and limits catch-up steps; the measurement uses the unclamped interval and records dropped simulation time separately. It excludes menus, hidden/focus-loss pauses, and the first frame after resuming. Viewport/render-setting changes, shift changes and checkpoint restoration stop the capture with a reason. Early stops retain partial reports.
+
+The recorder reports exact nearest-rank median/p95/p99 intervals, frames divided by active duration for average FPS, counts over 1000/30 ms and 50 ms, and start/end/peak draw calls, triangles, geometries, textures and vehicles. Whole warm-up/final boundary frames are retained or excluded without inventing shortened intervals, so durations can slightly exceed the target. A 36,000-sample cap bounds memory and stops explicitly instead of silently discarding earlier samples. At least 30 measured seconds are requested before comparing results; that threshold does not certify performance.
+
+Only cheap progress is read during gameplay. Sorting and full report rendering occur when reviewing, stopping, completing or downloading a capture. Geometry/texture counts are allocated resources, not memory usage in bytes. This measures browser frame delivery rather than GPU execution time. The JSON export includes version, viewport, actual render pixel ratio and graphics settings; it contains no device identity, hardware fingerprint or automatic upload. Device/browser names must accompany a manually shared report. Reports are transient until explicitly downloaded.
 
 ## Controls
 

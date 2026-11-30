@@ -1,4 +1,5 @@
 import type { Checkpoint, Collider, GameEvent, GameInput, GameState, MissionStage, Objective, Vec2, VehicleKind, VehicleRole, VehicleSnapshot, VehicleSpec, VehicleState, ViewBounds, WorldDefinition } from './types';
+import { clearRouteSegment, findStreetRoute, routeDistance } from '../navigation';
 
 export const FIXED_STEP = 1 / 60;
 export const EMPTY_INPUT: GameInput = { throttle: 0, steer: 0, brake: 0, handbrake: false, moveX: 0, moveZ: 0, sprint: false, interact: false };
@@ -226,30 +227,10 @@ function resolveVehiclePairs(s: GameState, w: WorldDefinition) {
   // capture checks, exit checks, damage effects and the HUD in this simulation tick.
   for (const car of s.vehicles) car.speed = Math.hypot(car.vx, car.vz);
 }
-function nearestRoad(p: Vec2, w: WorldDefinition): Vec2 {
-  let best = { x: w.roads.vertical[0], z: p.z }, score = Infinity;
-  for (const x of w.roads.vertical) { const v = { x, z: clamp(p.z, w.roads.horizontal[0], w.roads.horizontal.at(-1)!) }, d = distance(p, v); if (d < score) { score = d; best = v; } }
-  for (const z of w.roads.horizontal) { const v = { x: clamp(p.x, w.roads.vertical[0], w.roads.vertical.at(-1)!), z }, d = distance(p, v); if (d < score) { score = d; best = v; } }
-  return best;
-}
-function nearestIntersection(p: Vec2, w: WorldDefinition): Vec2 {
-  return { x: w.roads.vertical.reduce((a, b) => Math.abs(b - p.x) < Math.abs(a - p.x) ? b : a), z: w.roads.horizontal.reduce((a, b) => Math.abs(b - p.z) < Math.abs(a - p.z) ? b : a) };
-}
-/** Road intersections form a navigation graph; arbitrary goals attach to its nearest lane. */
+/** Pursuers share the atlas's clear streets and authored driveway entrances. */
 export function routeTo(start: Vec2, end: Vec2, w: WorldDefinition): Vec2[] {
-  if (distance(start, end) < 28 && hasLineOfSight(start, end, w)) return [copyPoint(end)];
-  const a = nearestRoad(start, w), b = nearestRoad(end, w), paths: Vec2[][] = [];
-  const av = w.roads.vertical.includes(a.x), bv = w.roads.vertical.includes(b.x);
-  const ah = w.roads.horizontal.includes(a.z), bh = w.roads.horizontal.includes(b.z);
-  if ((a.x === b.x && av) || (a.z === b.z && ah)) paths.push([a, b]);
-  if (av && bh) paths.push([a, { x: a.x, z: b.z }, b]);
-  if (ah && bv) paths.push([a, { x: b.x, z: a.z }, b]);
-  if (av && bv) for (const z of w.roads.horizontal) paths.push([a, { x: a.x, z }, { x: b.x, z }, b]);
-  if (ah && bh) for (const x of w.roads.vertical) paths.push([a, { x, z: a.z }, { x, z: b.z }, b]);
-  const length = (path: Vec2[]) => path.reduce((sum, p, i) => sum + distance(i ? path[i - 1] : start, p), 0);
-  paths.sort((left, right) => length(left) - length(right));
-  const points = [...(paths[0] ?? [a, b]), copyPoint(end)];
-  return points.filter((p, i) => distance(i === 0 ? start : points[i - 1], p) > 2);
+  if (distance(start, end) < 28 && clearRouteSegment(start, end, w)) return [copyPoint(end)];
+  return findStreetRoute(start, end, w).slice(1);
 }
 function aiInput(s: GameState, car: VehicleState, dt: number, w: WorldDefinition): GameInput {
   const c = { ...EMPTY_INPUT }; if (car.health <= 0) return c; car.aiTimer -= dt;
@@ -294,10 +275,12 @@ function spawnPursuit(s: GameState, w: WorldDefinition, viewBounds?: ViewBounds)
   for (const z of w.roads.horizontal) candidates.push({ x: w.bounds.minX + 10, z: z - 3 }, { x: w.bounds.maxX - 10, z: z + 3 });
   for (const x of w.roads.vertical) for (let z = w.bounds.minZ + 10; z < w.bounds.maxZ - 10; z += 16) candidates.push({ x: x + 3, z });
   for (const z of w.roads.horizontal) for (let x = w.bounds.minX + 10; x < w.bounds.maxX - 10; x += 16) candidates.push({ x, z: z + 3 });
-  const roadDistance = (v: Vec2) => { const route = routeTo(v, p, w); return route.reduce((sum, point, i) => sum + distance(i ? route[i - 1] : v, point), 0); };
-  const available = candidates.filter(v => offCamera(v) && !blocked(v, 2.5, w) && s.vehicles.every(car => distance(car, v) > 7)).sort((a, b) => roadDistance(a) - roadDistance(b));
+  const available = candidates.filter(v => offCamera(v) && !blocked(v, 2.5, w) && s.vehicles.every(car => distance(car, v) > 7))
+    .map(position => ({ position, route: routeTo(position, p, w) }))
+    .filter(candidate => candidate.route.length > 0)
+    .sort((a, b) => routeDistance([a.position, ...a.route]) - routeDistance([b.position, ...b.route]));
   let added = 0;
-  for (const position of available) {
+  for (const { position, route } of available) {
     if (added >= desired - active) break;
     if (s.vehicles.some(car => distance(car, position) < 8)) continue;
     if (s.vehicles.length >= 19) {
@@ -308,7 +291,7 @@ function spawnPursuit(s: GameState, w: WorldDefinition, viewBounds?: ViewBounds)
     }
     const id = `patrol-${s.tick}-${added}`;
     const car = vehicle(id, 'patrol', 'police', position, Math.atan2(p.x - position.x, -(p.z - position.z)));
-    car.siren = true; car.route = routeTo(position, p, w); s.vehicles.push(car); added++;
+    car.siren = true; car.route = route; s.vehicles.push(car); added++;
   }
   // A wide or zoomed-out camera may expose every valid lane. Retry later instead
   // of materializing a responder in view or claiming that a missing unit exists.

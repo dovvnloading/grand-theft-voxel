@@ -1,11 +1,12 @@
 import { dialogs } from './ui-dialogs';
+import { version } from '../package.json';
 const mapIcon = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4"><path d="m3 5 6-2 6 2 6-2v16l-6 2-6-2-6 2zM9 3v16M15 5v16"/></svg>';
 const soundIcon = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M4 9h4l5-4v14l-5-4H4zM17 8c2 2 2 6 0 8M20 5c4 4 4 10 0 14"/></svg>';
 export const markup = `
 <div id="viewport" class="viewport"></div><div class="screen-texture" aria-hidden="true"></div>
 <div id="loading" class="loading"><span class="loading-logo">LW</span><span>BRINGING THE CITY TO LIFE<span class="loading-dot">.</span></span></div>
 <section id="title-screen" class="title-screen" aria-label="LOW WATER main menu">
- <header class="title-header"><div class="wordmark"><span class="monogram">LW<span></span></span><span>GRAND THEFT VOXEL<span class="wordmark-sub">AN ORIGINAL CRIME THRILLER</span></span></div><span class="build-badge"><i></i> FIRST PLAYABLE <b>02</b></span></header>
+ <header class="title-header"><div class="wordmark"><span class="monogram">LW<span></span></span><span>GRAND THEFT VOXEL<span class="wordmark-sub">AN ORIGINAL CRIME THRILLER</span></span></div><span class="build-badge"><i></i> FIRST PLAYABLE <b>03</b></span></header>
  <div class="title-content"><div class="eyebrow"><span class="short-line"></span> VESPER BAY, 1998</div><h1>LOW<br><span>WATER</span></h1><p class="title-deck">One wrong car.<br>A whole city in your rearview.</p><div class="chapter-label"><span>PROLOGUE</span><b>THE WRONG CAR</b></div>
   <button id="continue-btn" class="primary-button" data-action="continue" hidden><span>CONTINUE YOUR SHIFT<small>RETURN TO THE LAST CHECKPOINT</small></span><span class="button-arrow">↗</span></button>
   <button id="start-btn" class="primary-button" data-action="start"><span>BEGIN THE NIGHT<small>STEP INTO MARA VENN’S SHOES</small></span><span class="button-arrow">↗</span></button>
@@ -13,9 +14,10 @@ export const markup = `
   <p id="save-notice" class="fine-print save-notice" role="status" hidden></p>
  </div>
  <div class="scene-caption"><div class="live-marker"><i></i> LIVE FROM BREAKWATER</div><p>Rain on the waterfront.<br>Someone else’s debt.</p><span>OCTOBER 16 / FRIDAY / 23:18</span></div>
- <footer class="title-footer"><span>SINGLE PLAYER &nbsp; / &nbsp; ORIGINAL VOXEL NOIR</span><span>KEYBOARD OR CONTROLLER <span class="footer-cross">+</span></span><span>ENGINE PASS 0.1.1 &nbsp; / &nbsp; <a href="./low-water-source.tar.gz" download>SOURCE</a></span></footer>
+ <footer class="title-footer"><span>SINGLE PLAYER &nbsp; / &nbsp; ORIGINAL VOXEL NOIR</span><span>KEYBOARD OR CONTROLLER <span class="footer-cross">+</span></span><span>ENGINE PASS ${version} &nbsp; / &nbsp; <a href="./low-water-source.tar.gz" download>SOURCE</a></span></footer>
 </section>
 <section id="hud" class="hud" hidden aria-label="Game status">
+ <div id="capture-hud" class="capture-hud" hidden></div>
  <header class="game-header"><div class="location-lockup"><span class="tiny-logo">LW</span><div><span>VESPER BAY</span><strong id="district">BREAKWATER</strong></div></div><div class="header-right"><span class="night-clock">23:18 <span>OCT 16, 1998</span></span><span id="cash" class="cash">$250</span><button class="icon-button" data-action="map" aria-label="Open city map" title="City map (M)">${mapIcon}</button><button class="icon-button" data-action="pause" aria-label="Pause game" title="Pause (Esc)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M9 5v14M15 5v14"/></svg></button></div></header>
  <aside class="objective-panel"><div class="objective-eyebrow"><span id="objective-id">P00 / THE WRONG CAR</span><span id="objective-count">01 / 04</span></div><h2 id="objective-title">One last delivery</h2><p id="objective-detail">Bring the repo car home.</p><div class="objective-footer"><span class="destination-dot"></span><span id="objective-destination">ROOK & VENN</span><span id="objective-distance">80 M</span></div><div class="mission-progress"><i id="mission-progress"></i></div></aside>
  <div id="wanted" class="wanted"><div><span id="wanted-status">NO ACTIVE PURSUIT</span><div class="heat-blocks"><i></i><i></i><i></i></div></div><span id="wanted-detail">KEEP THE NIGHT QUIET</span><div class="wanted-timer"><i id="wanted-progress"></i></div></div>

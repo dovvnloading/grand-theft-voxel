@@ -1,15 +1,28 @@
 # 08 — Production and vertical slice
-**LOW WATER | v0.1 | Proposed, subject to engineering validation**
+**LOW WATER | Production status updated November 30, 2026 | Full-game targets remain proposed**
 
 ## Reality of the project
 
-The repository began with a placeholder README and license. No engine, code, assets, staffing, funding, hardware target or release date are established. AAA ambition is a quality bar, not a claim about resources. The scope in this bible is a full-game target; do not start by producing six districts, forty sequences or a full cast. First prove the player fantasy at actual camera scale and frame rate.
+The repository now contains a browser engine spike and playable P00 slice: TypeScript/Three.js simulation and presentation, original voxel models and procedural audio, pursuit, repeatable recovery work, and validated checkpoints. The current baseline is **v0.1.2 / quality pass 03**, on `codex/low-water-first-playable` through draft [PR #2](https://github.com/dovvnloading/grand-theft-voxel/pull/2). Read the [implementation boundaries](14-engine-architecture.md) and [validation record](15-first-playable-validation.md) for what is implemented and what has actually been checked. The proposal below remains the full-game target; it is not a list of shipped features.
+
+Staffing, funding, shipping hardware, final production engine selection and a release date remain open. AAA ambition is a quality bar, not a claim about resources. Preserve the driving, camera and evidence loop while validating the existing slice before expanding districts, campaign sequences or cast.
+
+### Current baseline against production gates
+
+| Phase | Evidence at v0.1.2 | Gate still open |
+| --- | --- | --- |
+| 0 — Pre-production | Original Vesper Bay bible, browser engine spike, architecture record and asset provenance record exist. | Agree shipping scope, team/budget and reference hardware; measure the spike before selecting the final production engine. |
+| 1 — Core prototype | Driving/on-foot movement, five vehicle archetypes, traffic, pursuit and checkpoint recovery are implemented. The documented suite has 61 passing automated tests, including a complete simulation-level P00 input route; GitHub Actions builds and tests the branch. | Complete the hands-on browser acceptance route and validate physical controller/touch behavior, camera readability and vehicle feel with players. |
+| 2 — Vertical slice | A compact P00 and optional repo loop are playable with original voxel visuals, captions and procedural audio; browser smoke checks are recorded. | Meet or explicitly revise the slice targets below. Full-route browser acceptance, audio audition, fresh-player feedback and sustained frame-time measurements remain open. |
+
+The implementation's **“first playable”** label refers to this small P00 slice. It does not mean phase 4 below has been reached: six districts and P00–M18 progression are still full-game targets. No measured 60 fps, completed playtest cohort or production hardware certification is claimed.
 
 ## Technical decision gates
 
-Shortlist Godot, Unity, Unreal and a custom stack only if team experience justifies it. Evaluate against a real spike: orthographic voxel rendering, mesh/instance batching, streaming, vehicle feel, navigation/traffic, editable mission data, profiling, controller support, build/export, licensing and developer familiarity. Choose one after measuring; do not install every engine. License terms and platform requirements must be checked against current official sources when making the decision. No engine chosen in this proposal.
+TypeScript/Three.js is the implementation stack for the current browser spike, as recorded in [document 14](14-engine-architecture.md). This establishes a runnable reference, not a comparative engine benchmark or a final shipping-engine decision. Shortlist Godot, Unity, Unreal or a custom stack only if the intended platform and team experience justify further comparison. Evaluate orthographic voxel rendering, mesh/instance batching, streaming, vehicle feel, navigation/traffic, editable mission data, profiling, controller support, build/export, licensing and developer familiarity using measured evidence. Choose the production stack after measuring; do not install every engine. Check current official license terms and platform requirements when making that decision.
 
-Architecture hypotheses:
+The spike already separates fixed-step simulation from presentation, shares data-defined vehicle behavior, batches geometry, bounds actor/effect populations, and validates checkpoint serialization. The following remain full-production architecture targets; the city streaming, general mission authoring, faction and content-tool systems are not established by the current P00 implementation:
+
 - Single-player simulation separated from presentation; fixed physics step, render interpolation.
 - City chunk coordinates, road/lane graph, pedestrian nav, enterable floor metadata; chunk streaming and pooled entities.
 - Vehicle controller shared by player and simplified AI with data-defined archetypes.
@@ -18,29 +31,29 @@ Architecture hypotheses:
 - Content tools validate references/IDs, report invalid paths, preview scenes and replay mission flags.
 - Performance budgets measured with representative asset density; use LOD, mesh batching, occlusion, culling and capped effects. No voxel-per-entity architecture.
 
-Suggested repository after selection (not existing code):
-    
+Current implementation layout:
+
     game/
-    data/
-      missions/
-      factions/
-      vehicles/
-      dialogue/
-      districts/
-    assets/
-      art/
-      audio/
-    tools/
+      core/
+      render/
+      content.ts
+      navigation.ts
+      world.ts
+    public/
+    scripts/
     tests/
     docs/
+    package.json
     README.md
     LICENSE
 
-Do not introduce binary assets into Git indiscriminately; establish storage/LFS policy after engine and asset format choice. CI builds/lints/tests when toolchain exists; smoke tests per merge; deterministic test seed for systemic bugs.
+Authored content and original asset generation currently live in TypeScript. Separate `data/`, binary `assets/` and authoring-tool pipelines remain future choices as content needs grow. Do not introduce binary assets into Git indiscriminately; establish storage/LFS policy after asset format choice. The existing CI runs the Node tests, TypeScript/Vite build, corresponding-source packaging and artifact upload. Continue browser smoke checks for changes and deterministic input tests for systemic regressions.
 
 ## Vertical slice — The Wrong Car
 
-Build one connected Breakwater/Blackglass border block cluster, about 0.15–0.25 square km graybox. 3–5 intersections, tow yard, diner exterior, one garage interior, waterfront alternate route, 5 vehicles, 8–12 civilian archetype variations, 2 pursuit units, one radio station. A 12–15 minute playable P00 and optional five-minute repossession loop. The full cast can be represented by temp lines, one finished Mara silhouette and one Denny performance beat.
+The original slice target is one connected Breakwater/Blackglass border block cluster, about 0.15–0.25 square km graybox: 3–5 intersections, tow yard, diner exterior, one garage interior, waterfront alternate route, 5 vehicles, 8–12 civilian archetype variations, 2 pursuit units and one radio station. It proposes a 12–15 minute playable P00 and optional five-minute repossession loop. The full cast can be represented by temp lines, one finished Mara silhouette and one Denny performance beat.
+
+The implemented district is approximately 0.064 square km on its meter-like scale, has no enterable garage interior, and compresses P00. Its scope and recorded checks are in [documents 14](14-engine-architecture.md) and [15](15-first-playable-validation.md). These differences require acceptance or revision of the target, not an assumption that the exit criteria have passed.
 
 Sequence:
 1. Player receives ordinary repo job, drives, parks, uses garage.
@@ -86,7 +99,9 @@ No calendar promises before team/velocity validation. Estimate each work package
 
 If cuts required: compress optional side arcs → reduce vehicle variants/interiors/radio quantity → reduce districts by merging adjacent geographic identities while preserving story locations → combine missions carefully. Protect the betrayal, dispatch reveal, confession, three endings and driving first. Any count/scope change requires updating README and bible together.
 
-## Initial implementation backlog
+## Full-game implementation backlog
+
+These IDs retain the original acceptance scope. Several now have working P00 implementations; none should be treated as complete solely because a related subsystem exists. Use the current baseline table and [validation record](15-first-playable-validation.md) to distinguish implemented behavior from remaining production acceptance.
 
 | ID | Priority | Task / acceptance |
 | --- | --- | --- |
@@ -133,6 +148,8 @@ If cuts required: compress optional side arcs → reduce vehicle variants/interi
 
 ## Approval and open decisions
 
-Owner review: title LOW WATER; protagonist Mara; fictional 1998 port; conspiracy story; adult tone; PC-first proposal; single-player; budget/content scale; engine; team; target hardware; voice acting/localization; license/asset policy. These choices are proposed by the design, not final commitments. No implementation or tests are claimed in this document.
+The playable spike uses LOW WATER, Mara and the fictional 1998 Vesper Bay setting. Owner review still governs the shipping identity/title, adult tone, PC-first proposal, single-player scope, budget/content scale, final production engine, team, target hardware, voice acting/localization and license/asset policy. The implemented slice and checks summarized above do not settle those full-production decisions.
 
-**Next actionable step:** choose engine after ENG-01 spike, then build P00 driving prototype—not the whole city. Record decisions in a short architecture decision record and keep this bible updated as measurements replace estimates.
+**Quality pass 03:** shared, obstacle-aware driveway routing and optional frame-time/render-load capture are implemented, with regression coverage for the corrected routes and measurement rules.
+
+**Next actionable step — slice acceptance:** use the performance capture on named reference hardware, compare graphics modes on the same drive, and complete the remaining P00 hands-on and fresh-player checks. Preserve the driving, pursuit, camera, evidence and reward invariants while addressing observed failures. Continue the hands-on acceptance route in [document 15](15-first-playable-validation.md), recording unresolved browser, controller, touch and audio checks explicitly. Measurement tooling is preparation for profiling; it does not establish a frame-rate result. Update the architecture and validation records as evidence replaces estimates, before increasing the content footprint.

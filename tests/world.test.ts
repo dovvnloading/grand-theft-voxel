@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { WORLD, type Collider, type WorldPoint } from '../game/world';
-import { streetRoute, routeDistance } from '../game/navigation';
+import { streetRoute, routeDistance, NAVIGATION_CLEARANCE } from '../game/navigation';
 import { VEHICLE_SPECS } from '../game/core/simulation';
 
 /** Conservative swept clearance: the longest car can rotate inside this radius. */
@@ -26,18 +26,18 @@ function segmentTouchesExpandedBox(a: WorldPoint, b: WorldPoint, box: Collider, 
   return leave >= 0 && enter <= 1;
 }
 
-function assertDrivable(route: WorldPoint[], context: string): void {
+function assertDrivable(route: WorldPoint[], context: string, clearance = CAR_CLEARANCE): void {
   assert.ok(route.length >= 2, `${context}: route has both endpoints`);
   for (const point of route) {
     assert.ok(Number.isFinite(point.x) && Number.isFinite(point.z), `${context}: finite waypoint`);
-    assert.ok(point.x >= WORLD.bounds.minX + CAR_CLEARANCE && point.x <= WORLD.bounds.maxX - CAR_CLEARANCE, `${context}: X stays inside the quay boundary`);
-    assert.ok(point.z >= WORLD.bounds.minZ + CAR_CLEARANCE && point.z <= WORLD.bounds.maxZ - CAR_CLEARANCE, `${context}: Z stays inside the quay boundary`);
+    assert.ok(point.x >= WORLD.bounds.minX + clearance && point.x <= WORLD.bounds.maxX - clearance, `${context}: X stays inside the quay boundary`);
+    assert.ok(point.z >= WORLD.bounds.minZ + clearance && point.z <= WORLD.bounds.maxZ - clearance, `${context}: Z stays inside the quay boundary`);
   }
   for (let i = 1; i < route.length; i++) {
     const a = route[i - 1], b = route[i];
     assert.ok(Math.abs(a.x - b.x) < 1e-8 || Math.abs(a.z - b.z) < 1e-8, `${context}: segment ${i} follows an authored axis`);
     for (const box of WORLD.obstacles) {
-      assert.equal(segmentTouchesExpandedBox(a, b, box, CAR_CLEARANCE), false, `${context}: segment ${i} clears ${box.id} with full vehicle clearance`);
+      assert.equal(segmentTouchesExpandedBox(a, b, box, clearance), false, `${context}: segment ${i} clears ${box.id} with vehicle clearance`);
     }
   }
 }
@@ -93,4 +93,43 @@ test('optional recovery contract is reachable from the yard and has a clear retu
   assertDrivable(streetRoute(WORLD.locations.yard, WORLD.locations.sideJob), 'yard → optional repo');
   assertDrivable(streetRoute(WORLD.locations.sideJob, WORLD.locations.yard), 'optional repo → yard');
   assertDrivable(streetRoute(WORLD.locations.yard, WORLD.locations.sideDrop), 'yard → reserved future drop');
+});
+
+test('dynamic yard positions and abandoned mission cars route through the open west gate', () => {
+  const positions = [{ x: -43, z: 63 }, { x: -43, z: 29 }, { x: -66, z: 63 }, { x: -20, z: 50 }];
+  const gate = { x: -80, z: WORLD.locations.yard.z };
+  for (const position of positions) {
+    const departing = streetRoute(position, WORLD.locations.target);
+    const recovering = streetRoute(WORLD.locations.sideJob, position);
+    // The north position is reachable on foot or in a car aligned with the
+    // garage. Test lateral clearance there rather than requiring room to spin.
+    const clearance = position.z === 29 ? NAVIGATION_CLEARANCE : CAR_CLEARANCE;
+    assertDrivable(departing, `depart yard ${position.x},${position.z}`, clearance);
+    assertDrivable(recovering, `recover parked car ${position.x},${position.z}`, clearance);
+    assert.ok(departing.some(p => p.x === gate.x && p.z === gate.z));
+    assert.ok(recovering.some(p => p.x === gate.x && p.z === gate.z));
+    assert.deepEqual(departing[0], position); assert.deepEqual(recovering.at(-1), position);
+  }
+});
+
+test('moving around the Crown lot retains its clear east entrance', () => {
+  const gate = { x: 80, z: WORLD.locations.target.z };
+  for (const position of [{ x: 26, z: -55 }, { x: 40, z: -40 }, { x: 67, z: -52 }]) {
+    for (const route of [streetRoute(WORLD.locations.yard, position), streetRoute(position, WORLD.locations.yard)]) {
+      assertDrivable(route, `Crown lot ${position.x},${position.z}`, NAVIGATION_CLEARANCE);
+      assert.ok(route.some(p => p.x === gate.x && p.z === gate.z));
+    }
+  }
+});
+
+test('navigation does not invent a route to an obstructed mission position', () => {
+  assert.deepEqual(streetRoute(WORLD.locations.yard, { x: -44, z: 19 }), []);
+});
+
+test('a pedestrian beside the garage or either side of the fence can still reach the street', () => {
+  for (const position of [{ x: -43, z: 27.2 }, { x: -69.6, z: 63 }, { x: -72, z: 63 }]) {
+    const route = streetRoute(position, WORLD.locations.target);
+    assertDrivable(route, `walk away from wall ${position.x},${position.z}`, .55);
+    assert.deepEqual(route[0], position); assert.deepEqual(route.at(-1), WORLD.locations.target);
+  }
 });

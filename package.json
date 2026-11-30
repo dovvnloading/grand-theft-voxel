@@ -1,6 +1,6 @@
 {
   "name": "low-water",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "private": true,
   "type": "module",
   "description": "LOW WATER — an original overhead voxel crime game. First playable engine spike.",
