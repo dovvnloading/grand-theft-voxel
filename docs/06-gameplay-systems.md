@@ -106,7 +106,7 @@ Suggested namespaces:
 - world.district_state, services, disturbance, ambient_seed;
 - meta.endings_seen, settings, accessibility.
 
-Three rotating autosaves, manual saves at safehouses, autosave on mission completion/choice boundaries. No manual save mid-pursuit; checkpoint handles crash recovery. Keep M35 precommit snapshot separate from ordinary autosaves. E01 credits cannot overwrite it. On missing vehicle/contact, use relocation or neutral fallback. Save schema validates IDs and defaults before load; never silently delete a corrupted save.
+Three rotating autosaves, manual saves at safehouses, autosave on mission completion/choice boundaries. No manual save mid-pursuit; checkpoint handles crash recovery. Keep M35 precommit snapshot immutable and separate from ordinary autosaves. E01 credits and postgame sandbox copies cannot overwrite it. The non-canon sandbox copies M35 resources/side-job state, restores ordinary fracture-phase roads and services, re-enables deferred side jobs, and disables ending selection. M29 freezes Denny acceptance and Baird appearance; M31 freezes other eligible supports, after a clear warning. No side jobs execute during M31–E01. The primary E1–E4 physical set is distinct from Ada's working archive and E3/E5 masters; no crash, arrest or retry may lose it before explicit M36 resolution. E5 public release is A-only. On missing vehicle/contact, use relocation or neutral fallback. Save schema validates IDs and defaults before load; never silently delete a corrupted save.
 
 ## HUD and UX
 
