@@ -1,0 +1,213 @@
+import * as THREE from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+
+export type VehicleMeshKind = 'compact' | 'sedan' | 'coupe' | 'van' | 'patrol';
+
+const cube = new THREE.BoxGeometry(1, 1, 1);
+const rubber = new THREE.MeshStandardMaterial({ color: 0x111a20, roughness: 0.95 });
+const trim = new THREE.MeshStandardMaterial({ color: 0x8caaa6, metalness: 0.65, roughness: 0.36 });
+const glass = new THREE.MeshStandardMaterial({ color: 0x173842, emissive: 0x10262d, emissiveIntensity: 0.4, metalness: 0.55, roughness: 0.22 });
+const cabin = new THREE.MeshStandardMaterial({ color: 0x243337, roughness: 0.9 });
+const headlight = new THREE.MeshStandardMaterial({ color: 0xf4efbf, emissive: 0xffe7a2, emissiveIntensity: 2 });
+const taillight = new THREE.MeshStandardMaterial({ color: 0xda4c38, emissive: 0xcc3526, emissiveIntensity: 1.25 });
+const amber = new THREE.MeshStandardMaterial({ color: 0xf1b341, emissive: 0xff9d2e, emissiveIntensity: 1.4 });
+const white = new THREE.MeshStandardMaterial({ color: 0xc6cabc, roughness: 0.5 });
+// Construction palettes never escape into a returned model. Keep them reusable between spawns.
+const paletteMaterials = new Set<THREE.Material>([rubber, trim, glass, cabin, headlight, taillight, amber, white]);
+const disposedModels = new WeakSet<THREE.Group>();
+
+/** Bake boxes into a handful of material groups. Preserve lamps that animate independently. */
+function bakeModel(group: THREE.Group, preserve: Set<string> = new Set()): void {
+  group.updateMatrixWorld(true);
+  const neutral: THREE.BufferGeometry[] = [];
+  const others = new Map<THREE.Material, { geometry: THREE.BufferGeometry[]; name: string }>();
+  const remove: THREE.Mesh[] = [];
+  const sourceMaterials = new Set<THREE.Material>();
+  group.traverse(object => {
+    if (!(object instanceof THREE.Mesh) || object.geometry !== cube) return;
+    const material = object.material as THREE.MeshStandardMaterial;
+    sourceMaterials.add(material);
+    if (preserve.has(object.name)) {
+      // Independently animated lamps also own their geometry; despawning a patrol must not
+      // dispose the construction cube or any resource used by another live model.
+      object.geometry = cube.clone();
+      if (paletteMaterials.has(material)) object.material = material.clone();
+      return;
+    }
+    const geometry = cube.clone(); geometry.applyMatrix4(object.matrixWorld);
+    if (material.emissiveIntensity === 0 || material.emissive.getHex() === 0) {
+      const colors = new Float32Array(geometry.attributes.position.count * 3);
+      for (let i = 0; i < colors.length; i += 3) { colors[i] = material.color.r; colors[i + 1] = material.color.g; colors[i + 2] = material.color.b; }
+      geometry.setAttribute('color', new THREE.BufferAttribute(colors, 3)); neutral.push(geometry);
+    } else {
+      const entry = others.get(material) ?? { geometry: [], name: object.name };
+      entry.geometry.push(geometry); others.set(material, entry);
+    }
+    remove.push(object);
+  });
+  remove.forEach(mesh => mesh.removeFromParent());
+  if (neutral.length) {
+    const merged = mergeGeometries(neutral, false)!;
+    neutral.forEach(geometry => geometry.dispose());
+    const mesh = new THREE.Mesh(merged, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.65, metalness: 0.18 }));
+    mesh.name = 'voxel-body'; mesh.castShadow = true; mesh.receiveShadow = true; group.add(mesh);
+  }
+  for (const [material, entry] of others) {
+    const merged = mergeGeometries(entry.geometry, false)!; entry.geometry.forEach(geometry => geometry.dispose());
+    const mesh = new THREE.Mesh(merged, material.clone()); mesh.name = entry.name; mesh.castShadow = true; mesh.receiveShadow = true; group.add(mesh);
+  }
+  const retainedMaterials = new Set<THREE.Material>();
+  group.traverse(object => {
+    if (object instanceof THREE.Mesh) for (const material of Array.isArray(object.material) ? object.material : [object.material]) retainedMaterials.add(material);
+  });
+  for (const material of sourceMaterials) {
+    if (!paletteMaterials.has(material) && !retainedMaterials.has(material)) material.dispose();
+  }
+  // The geometry is baked. Remove empty construction pivots rather than expose animation
+  // handles which no longer control visible wheels or limbs.
+  const removeEmptyGroups = (parent: THREE.Object3D): void => {
+    for (const child of [...parent.children]) {
+      removeEmptyGroups(child);
+      if (child instanceof THREE.Group && child.children.length === 0) parent.remove(child);
+    }
+  };
+  removeEmptyGroups(group);
+}
+
+/** Terminal, idempotent cleanup. Returned models own every mesh geometry and material. */
+export function disposeModel(group: THREE.Group): void {
+  if (disposedModels.has(group)) return;
+  disposedModels.add(group);
+  group.removeFromParent();
+  const geometries = new Set<THREE.BufferGeometry>();
+  const materials = new Set<THREE.Material>();
+  group.traverse(object => {
+    if (!(object instanceof THREE.Mesh)) return;
+    geometries.add(object.geometry);
+    for (const material of Array.isArray(object.material) ? object.material : [object.material]) materials.add(material);
+  });
+  geometries.forEach(geometry => geometry.dispose());
+  materials.forEach(material => material.dispose());
+  group.clear();
+  group.userData = {};
+}
+
+function box(parent: THREE.Object3D, material: THREE.Material, x: number, y: number, z: number, w: number, h: number, d: number, name?: string): THREE.Mesh {
+  const mesh = new THREE.Mesh(cube, material);
+  mesh.position.set(x, y, z); mesh.scale.set(w, h, d);
+  mesh.castShadow = true; mesh.receiveShadow = true;
+  if (name) mesh.name = name;
+  parent.add(mesh);
+  return mesh;
+}
+
+/** Original period silhouettes. Local front is -Z; all models share the physics scale. */
+export function createVehicleMesh(kind: VehicleMeshKind, color?: number): THREE.Group {
+  const g = new THREE.Group();
+  g.name = `vehicle-${kind}`;
+  const dimensions = {
+    compact: { w: 2, l: 4, cabinL: 1.8, cabinZ: 0.1, h: 0.78, paint: 0x718f82 },
+    sedan: { w: 2.2, l: 4.9, cabinL: 2.2, cabinZ: 0.15, h: 0.81, paint: 0xbdb6a0 },
+    coupe: { w: 2.25, l: 4.5, cabinL: 1.85, cabinZ: 0.2, h: 0.68, paint: 0xa76249 },
+    van: { w: 2.5, l: 5.2, cabinL: 3.7, cabinZ: 0.25, h: 1.5, paint: 0x66766d },
+    patrol: { w: 2.25, l: 4.9, cabinL: 2.2, cabinZ: 0.15, h: 0.82, paint: 0x233039 },
+  }[kind];
+  const { w, l, cabinL, cabinZ, h } = dimensions;
+  const paint = new THREE.MeshStandardMaterial({ color: color ?? dimensions.paint, metalness: 0.32, roughness: 0.4 });
+  const darker = paint.clone(); darker.color.multiplyScalar(0.71); darker.roughness = 0.5;
+  const brakeLamp = taillight.clone();
+  box(g, rubber, 0, 0.3, 0, w - 0.2, 0.28, l - 0.2);
+  box(g, paint, 0, 0.65, 0, w, 0.55, l - 0.25, 'body');
+  box(g, paint, 0, 0.9, 0, w - 0.16, 0.15, l - 0.6);
+  box(g, darker, 0, 0.94, -l * 0.32, w - 0.3, 0.12, l * 0.25);
+  box(g, trim, 0, 0.48, -l / 2, w - 0.05, 0.15, 0.18);
+  box(g, trim, 0, 0.48, l / 2, w - 0.05, 0.15, 0.18);
+  box(g, rubber, 0, 0.72, -l / 2 + 0.04, w * 0.43, 0.23, 0.06);
+  for (let rib = -2; rib <= 2; rib++) box(g, trim, rib * 0.16, 0.72, -l / 2 + 0.005, 0.045, 0.17, 0.065);
+  box(g, cabin, 0, 0.9 + h / 2, cabinZ, w * 0.83, h, cabinL);
+  box(g, glass, 0, 0.95 + h / 2, cabinZ - cabinL / 2 - 0.035, w * 0.75, h * 0.64, 0.065);
+  box(g, glass, 0, 0.95 + h / 2, cabinZ + cabinL / 2 + 0.035, w * 0.75, h * 0.58, 0.065);
+  box(g, paint, 0, 0.97 + h, cabinZ + 0.04, w * 0.83, 0.11, cabinL * 0.83);
+  for (const side of [-1, 1]) {
+    const sideX = side * (w * 0.417 + 0.015);
+    box(g, glass, sideX, 0.95 + h / 2, cabinZ, 0.04, h * 0.59, cabinL * 0.88);
+    box(g, paint, sideX + side * 0.025, 0.95 + h / 2, cabinZ + 0.15, 0.06, h * 0.7, 0.1);
+    box(g, trim, side * (w / 2 + 0.01), 0.68, 0, 0.03, 0.055, l - 0.65);
+    box(g, darker, side * (w / 2 + 0.05), 1.04, -0.78, 0.28, 0.18, 0.26);
+    box(g, trim, side * (w / 2 + 0.025), 0.89, 0.5, 0.04, 0.06, 0.24);
+    const frontLamp = box(g, headlight, side * w * 0.34, 0.78, -l / 2 + 0.025, w * 0.23, 0.22, 0.08);
+    frontLamp.name = 'headlight';
+    box(g, brakeLamp, side * w * 0.35, 0.76, l / 2 - 0.005, w * 0.22, 0.19, 0.06, 'brake-light');
+    box(g, amber, side * (w / 2 + 0.012), 0.74, -l * 0.36, 0.03, 0.12, 0.19);
+    for (const axle of [-1, 1]) {
+      const wheel = new THREE.Group(); wheel.name = axle === -1 ? 'wheel-front' : 'wheel-rear';
+      wheel.position.set(side * (w / 2 - 0.07), 0.4, axle * l * 0.31);
+      box(wheel, rubber, 0, 0, 0, 0.3, 0.68, 0.7);
+      box(wheel, trim, side * 0.16, 0, 0, 0.025, 0.33, 0.34);
+      box(wheel, rubber, side * 0.18, 0, 0, 0.03, 0.12, 0.12);
+      g.add(wheel);
+    }
+  }
+  box(g, white, 0, 0.57, l / 2 + 0.1, 0.55, 0.18, 0.025);
+  if (kind === 'van') {
+    box(g, paint, 0, 1.65, 0.75, w - 0.2, 1.15, 2.75);
+    box(g, paint, 0, 2.28, 0.5, w - 0.25, 0.16, 3.2);
+    box(g, trim, 0, 1.5, l / 2 - 0.02, 0.06, 1.45, 0.055);
+    box(g, trim, 0.22, 1.3, l / 2 + 0.03, 0.09, 0.22, 0.05);
+    for (const side of [-1, 1]) box(g, darker, side * (w / 2 + 0.01), 1.6, 0.65, 0.03, 0.09, 2.45);
+  }
+  if (kind === 'coupe') {
+    box(g, darker, 0, 1.06, l * 0.39, w - 0.12, 0.13, 0.27);
+    box(g, trim, -0.7, 0.97, l * 0.39, 0.1, 0.18, 0.12);
+    box(g, trim, 0.7, 0.97, l * 0.39, 0.1, 0.18, 0.12);
+  }
+  if (kind === 'patrol') {
+    for (const side of [-1, 1]) box(g, white, side * (w / 2 + 0.025), 0.78, 0.12, 0.04, 0.29, 1.72);
+    box(g, rubber, 0, 1.94, 0.12, 1.55, 0.12, 0.34);
+    const red = new THREE.MeshStandardMaterial({ color: 0xee473e, emissive: 0xff4039, emissiveIntensity: 2 });
+    const blue = new THREE.MeshStandardMaterial({ color: 0x76bde2, emissive: 0x3caaff, emissiveIntensity: 2 });
+    const left = box(g, red, -0.51, 2.08, 0.12, 0.5, 0.2, 0.32, 'siren-red');
+    const right = box(g, blue, 0.51, 2.08, 0.12, 0.5, 0.2, 0.32, 'siren-blue');
+    g.userData.sirenRed = left; g.userData.sirenBlue = right;
+    box(g, rubber, 0.73, 1.75, 1.73, 0.035, 1.22, 0.035);
+  }
+  const beamGeometry = new THREE.BufferGeometry();
+  const front = -l / 2 - 0.08;
+  beamGeometry.setAttribute('position', new THREE.Float32BufferAttribute([
+    -0.8, 0.065, front, -3.8, 0.065, front - 13, -0.25, 0.065, front - 13,
+    0.8, 0.065, front, 0.25, 0.065, front - 13, 3.8, 0.065, front - 13,
+  ], 3));
+  const beams = new THREE.Mesh(beamGeometry, new THREE.MeshBasicMaterial({ color: 0xffe6a4, transparent: true, opacity: 0.065, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending }));
+  beams.name = 'headlight-beams'; beams.renderOrder = 2; g.add(beams);
+  g.userData.kind = kind; g.userData.length = l; g.userData.width = w;
+  bakeModel(g, new Set(['siren-red', 'siren-blue']));
+  return g;
+}
+
+/** Mara's ochre jacket, dark hair and asymmetric shoulder bag remain legible from above. */
+export function createCharacterMesh(color = 0xbda16b): THREE.Group {
+  const g = new THREE.Group(); g.name = 'character';
+  const cloth = new THREE.MeshStandardMaterial({ color, roughness: 0.92 });
+  const trousers = new THREE.MeshStandardMaterial({ color: 0x273b40, roughness: 0.9 });
+  const skin = new THREE.MeshStandardMaterial({ color: 0xc59a7d, roughness: 0.94 });
+  const hair = new THREE.MeshStandardMaterial({ color: 0x302b2a, roughness: 0.95 });
+  const bag = new THREE.MeshStandardMaterial({ color: 0x61483c, roughness: 0.9 });
+  box(g, cloth, 0, 1.12, 0, 0.66, 0.7, 0.4, 'torso');
+  box(g, skin, 0, 1.69, -0.025, 0.43, 0.44, 0.43);
+  box(g, hair, 0, 1.89, 0.02, 0.47, 0.16, 0.46);
+  box(g, hair, 0, 1.68, 0.2, 0.44, 0.36, 0.12);
+  box(g, hair, 0, 1.48, 0.26, 0.22, 0.24, 0.17);
+  box(g, skin, 0, 1.67, -0.26, 0.15, 0.12, 0.1);
+  for (const side of [-1, 1]) {
+    const arm = new THREE.Group(); arm.position.set(side * 0.42, 1.32, 0); arm.name = side < 0 ? 'left-arm' : 'right-arm';
+    box(arm, cloth, 0, -0.2, 0, 0.2, 0.53, 0.27);
+    box(arm, skin, 0, -0.5, -0.02, 0.19, 0.15, 0.2); g.add(arm);
+    const leg = new THREE.Group(); leg.position.set(side * 0.18, 0.78, 0); leg.name = side < 0 ? 'left-leg' : 'right-leg';
+    box(leg, trousers, 0, -0.32, 0, 0.25, 0.62, 0.3);
+    box(leg, rubber, 0, -0.67, -0.075, 0.28, 0.16, 0.44); g.add(leg);
+  }
+  box(g, bag, 0.4, 0.88, 0.09, 0.26, 0.4, 0.42);
+  box(g, bag, 0.13, 1.18, -0.212, 0.08, 0.66, 0.045);
+  bakeModel(g);
+  return g;
+}

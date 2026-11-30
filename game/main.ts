@@ -1,0 +1,215 @@
+import './style.css';
+import { AudioEngine } from './audio';
+import { GameRenderer } from './render/renderer';
+import { InputController, DEFAULT_BINDINGS, type BindingAction } from './input';
+import { GameUI, DEFAULT_SETTINGS, type Settings, type Screen } from './ui';
+import { WORLD } from './world';
+import { createGame, stepGame, resetCheckpoint, activeVehicle, FIXED_STEP, EMPTY_INPUT } from './core/simulation';
+import { loadCheckpoint, storeCheckpoint, SAVE_PREFIX, type LoadedCheckpoint } from './storage';
+import type { GameEvent, GameInput, GameState } from './core/types';
+import { MISSION_BEATS, EVENT_DIALOGUE, radioLines } from './content';
+
+const SETTINGS_KEY = 'low-water:settings:v1';
+const root = document.querySelector<HTMLElement>('#app')!;
+const input = new InputController();
+const audio = new AudioEngine();
+const lifecycle = new AbortController();
+let settings = readSettings();
+let restored = readCheckpoint();
+let state = restored.state ?? createGame(WORLD);
+let menuState = createGame(WORLD, 1998);
+const ui = new GameUI(root, settings, restored.state !== null);
+let renderer: GameRenderer;
+let started = false, radioEnabled = true, disposed = false;
+let accumulator = 0, lastTime = performance.now(), elapsedRender = 0;
+let lastEventId = state.eventSerial, pendingInteract = false, completionPending = false;
+let radioClock = 0, radioLineIndex = 0, frames = 0, fps = 60;
+let frameHandle = 0;
+let confirmNewUntil = 0;
+let lastQuality: Settings['quality'] | null = null;
+
+function readSettings(): Settings {
+  const defaults = structuredClone(DEFAULT_SETTINGS);
+  try {
+    const raw = JSON.parse(localStorage.getItem(SETTINGS_KEY) ?? 'null');
+    if (!raw || typeof raw !== 'object') return defaults;
+    const bounded = (key: string, min: number, max: number) => typeof raw[key] === 'number' && Number.isFinite(raw[key]) ? Math.max(min, Math.min(max, raw[key])) : defaults[key as 'master'];
+    const bindings = { ...DEFAULT_BINDINGS };
+    if (raw.bindings && typeof raw.bindings === 'object') {
+      const values = Object.values(raw.bindings);
+      if (Object.keys(raw.bindings).every(key => key in DEFAULT_BINDINGS) && values.length === 7 && new Set(values).size === 7 && values.every(v => typeof v === 'string' && !['KeyM', 'KeyR'].includes(v) && /^(Key[A-Z]|Digit[0-9]|Space|ShiftLeft|ShiftRight|ControlLeft|ControlRight)$/.test(v))) Object.assign(bindings, raw.bindings);
+    }
+    return { master: bounded('master', 0, 1), music: bounded('music', 0, 1), subtitleScale: bounded('subtitleScale', .85, 1.5), sensitivity: bounded('sensitivity', .5, 1.5), quality: raw.quality === 'low' ? 'low' : 'high', reducedMotion: raw.reducedMotion === true, reducedFlashes: raw.reducedFlashes === true, bindings };
+  } catch { return defaults; }
+}
+
+function readCheckpoint(): LoadedCheckpoint {
+  try { return loadCheckpoint(localStorage, WORLD); }
+  catch { return { state: null, recovered: false, corrupt: false, unavailable: true }; }
+}
+
+function saveCheckpoint(): void {
+  try {
+    storeCheckpoint(localStorage, state, WORLD);
+    ui.setSaveStatus('CHECKPOINT SAVED'); ui.setHasSave();
+  } catch { ui.setSaveStatus('SAVE UNAVAILABLE'); ui.notify('Your browser could not store this checkpoint. Keep this tab open to retain the session.', 'SAVE NOTICE', 9); }
+}
+
+function applySettings(next: Settings): void {
+  settings = next; input.bindings = { ...settings.bindings }; input.steeringSensitivity = settings.sensitivity;
+  audio.setVolume(settings.master); audio.setMusicVolume(radioEnabled ? settings.music : 0);
+  if (renderer) {
+    renderer.reducedMotion = settings.reducedMotion; renderer.reducedFlashes = settings.reducedFlashes;
+    if (lastQuality !== settings.quality) { renderer.setQuality(settings.quality); lastQuality = settings.quality; }
+  }
+  try { localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings)); } catch { /* Settings remain usable for this session. */ }
+}
+
+function screen(next: Screen): void {
+  input.clear(); accumulator = 0; pendingInteract = false; ui.setScreen(next); input.enabled = next === 'game';
+  if (next === 'game') void audio.start();
+}
+
+function begin(continuing: boolean): void {
+  if (continuing) {
+    const loaded = readCheckpoint();
+    if (!loaded.state) { ui.notify('The saved checkpoint could not be read. Start a new shift to play.', 'SAVE NOTICE', 8); return; }
+    state = loaded.state;
+    if (loaded.recovered) ui.notify('Recovered your previous checkpoint. The unreadable save is preserved.', 'SAVE RECOVERED', 7);
+  } else state = createGame(WORLD);
+  started = true; completionPending = false; lastEventId = state.eventSerial; radioClock = 0;
+  ui.clearDialogue(); renderer.snapToPlayer(state); screen('game');
+  if (!continuing) { ui.queueDialogue(MISSION_BEATS.delivery.dialogue); saveCheckpoint(); }
+  else { ui.notify(MISSION_BEATS[state.mission.stage].title, 'SHIFT RESUMED', 5); }
+}
+
+function toggleRadio(): void { radioEnabled = !radioEnabled; ui.setRadio(radioEnabled); audio.setMusicVolume(radioEnabled ? settings.music : 0); }
+
+ui.onAction = (action, value) => {
+  if (action === 'start') {
+    if (localStorageAvailable() && localStorage.getItem(SAVE_PREFIX + '0') && performance.now() > confirmNewUntil) {
+      confirmNewUntil = performance.now() + 5000;
+      const button = document.querySelector<HTMLElement>('#start-btn')!;
+      button.innerHTML = '<span>RESTART P00? CLICK AGAIN</span><span>↻</span>';
+      setTimeout(() => { if (ui.screen === 'title') ui.setHasSave(); }, 5000);
+      return;
+    }
+    begin(false);
+  }
+  if (action === 'continue') begin(true);
+  if (action === 'resume' || action === 'free-roam') { completionPending = false; screen('game'); }
+  if (action === 'pause') screen('pause');
+  if (action === 'map') screen(ui.screen === 'map' ? 'game' : 'map');
+  if (action === 'guide') screen('guide');
+  if (action === 'settings') screen('settings');
+  if (action === 'close') screen(ui.back());
+  if (action === 'quit') { started = false; ui.clearDialogue(); screen('title'); }
+  if (action === 'radio') toggleRadio();
+  if (action === 'recover') { resetCheckpoint(state, WORLD); renderer.snapToPlayer(state); completionPending = false; ui.clearDialogue(); screen('game'); }
+  if (action === 'skip-line') ui.skipLine();
+  if (action === 'reload') location.reload();
+  if (action === 'reset-bindings') { settings.bindings = { ...DEFAULT_BINDINGS }; ui.updateSettings(settings); applySettings(settings); }
+  if (action === 'bind' && value) {
+    const binding = value as BindingAction;
+    ui.waitingForBinding(binding);
+    input.onBinding = code => {
+      if (code === 'Escape') { input.onBinding = null; ui.updateSettings(settings); return; }
+      if (!/^(Key[A-Z]|Digit[0-9]|Space|ShiftLeft|ShiftRight|ControlLeft|ControlRight)$/.test(code) || ['KeyM', 'KeyR'].includes(code)) return;
+      const other = Object.entries(settings.bindings).find(([key, bound]) => key !== binding && bound === code);
+      if (other) settings.bindings[other[0] as BindingAction] = settings.bindings[binding];
+      settings.bindings[binding] = code; input.onBinding = null; ui.updateSettings(settings); applySettings(settings);
+    };
+  }
+};
+ui.onSettings = applySettings;
+input.onPause = () => {
+  if (ui.screen === 'title') return;
+  if (ui.screen === 'game') screen('pause');
+  else if (ui.screen === 'complete') { completionPending = false; screen('game'); }
+  else screen(ui.back());
+};
+input.onMap = () => { if (started && ['game', 'map'].includes(ui.screen)) { screen(ui.screen === 'map' ? 'game' : 'map'); return true; } return false; };
+input.onRadio = () => { if (started && ui.screen === 'game') toggleRadio(); };
+input.onZoom = delta => { if (renderer && ui.screen === 'game') renderer.zoom = Math.max(.72, Math.min(1.55, renderer.zoom + delta * .07)); };
+input.attachTouch(ui.touchRoot);
+
+function localStorageAvailable(): boolean { try { return !!localStorage; } catch { return false; } }
+
+function handleEvent(event: GameEvent): void {
+  if (event.type === 'collision') { audio.play('impact'); renderer.impact(event.x ?? 0, event.z ?? 0, event.value ?? 5); }
+  if (event.type === 'reward') { audio.play('reward'); ui.notify(`+$${event.value ?? 0}`, 'PAYMENT RECEIVED', 4); }
+  if (event.type === 'vehicle') {
+    if (event.key === 'enter_vehicle' || event.key === 'exit_vehicle') audio.play('interact');
+    else if (event.text) ui.notify(event.text, 'MARA', 4);
+  }
+  const stageMap: Record<string, keyof typeof MISSION_BEATS> = { delivery_completed: 'collect', target_entered: 'escape', pursuit_cleared: 'return', p00_completed: 'complete' };
+  if (stageMap[event.key]) {
+    ui.queueDialogue(MISSION_BEATS[stageMap[event.key]].dialogue, true);
+    audio.play(event.key === 'p00_completed' ? 'complete' : 'pager');
+    if (event.key !== 'target_entered') saveCheckpoint();
+  }
+  if (event.key === 'p00_completed') completionPending = true;
+  if (EVENT_DIALOGUE[event.key] && event.key !== 'pursuit_searching') ui.queueDialogue(EVENT_DIALOGUE[event.key]);
+  if (event.key === 'vehicle_repaired') { audio.play('repair'); saveCheckpoint(); }
+  if (event.key === 'courier_completed') saveCheckpoint();
+  if (event.key === 'checkpoint_recovered') renderer.snapToPlayer(state);
+  if (event.key === 'target_wrecked' || event.key === 'evidence_recovered' || event.key === 'arrested' || event.key === 'hurt') ui.notify(event.text ?? 'Return to the checkpoint.', 'NIGHT SHIFT', 7);
+  if (event.key === 'pursuit_searching') ui.notify('Contact lost. Stay out of sight.', 'PURSUIT', 4);
+  if (event.key === 'disturbance_reported' || event.key === 'pursuit_escalated') { audio.play('pager'); ui.notify(event.text ?? 'More patrols are responding.', 'CITY DISPATCH', 6); }
+}
+
+function frame(now: number): void {
+  if (disposed) return;
+  frameHandle = requestAnimationFrame(frame);
+  const dt = Math.min((now - lastTime) / 1000, .1); lastTime = now;
+  elapsedRender += dt; frames++;
+  if (elapsedRender >= 1) { fps = frames / elapsedRender; frames = 0; elapsedRender = 0; }
+  const sampled = input.sample(); pendingInteract ||= sampled.interact;
+  const paused = ui.screen !== 'game';
+  const current = started ? state : menuState;
+  if (!paused || !started) {
+    accumulator += dt;
+    let steps = 0;
+    while (accumulator >= FIXED_STEP && steps < 6) {
+      renderer.capturePrevious(current);
+      const controls: GameInput = started ? { ...sampled, interact: pendingInteract } : EMPTY_INPUT;
+      stepGame(current, controls, FIXED_STEP, WORLD, renderer.groundViewBounds());
+      pendingInteract = false; accumulator -= FIXED_STEP; steps++;
+    }
+    if (steps === 6) accumulator = 0;
+  }
+  if (started) {
+    for (const event of state.events) if (event.id > lastEventId) { handleEvent(event); lastEventId = event.id; }
+    if (!paused) {
+      radioClock += dt;
+      if (radioEnabled && radioClock > 48 && !ui.dialogueBusy && state.wanted.phase === 'clear') { ui.queueDialogue([radioLines[radioLineIndex++ % radioLines.length]]); radioClock = 0; }
+    }
+    if (completionPending && !ui.dialogueBusy && ui.screen === 'game') { completionPending = false; screen('complete'); }
+  }
+  const vehicle = activeVehicle(current);
+  audio.update({ speed: vehicle?.speed ?? 0, throttle: sampled.throttle, handbrake: sampled.handbrake, inVehicle: !!vehicle && started, pursuit: current.wanted.phase === 'search' ? 'searching' : current.wanted.phase, paused: paused || !started });
+  renderer.render(current, sampled, dt, paused && started ? 1 : accumulator / FIXED_STEP, !started, paused && started);
+  ui.update(state, dt, (x, z, y) => renderer.project(x, z, y), input.controllerActive);
+}
+
+try {
+  renderer = new GameRenderer(ui.viewport); applySettings(settings); ui.ready();
+  renderer.canvas.addEventListener('webglcontextlost', event => { event.preventDefault(); screen('pause'); ui.fail('The graphics context was interrupted. Reload to resume from your latest checkpoint.'); });
+  window.addEventListener('blur', () => { if (ui.screen === 'game') screen('pause'); }, { signal: lifecycle.signal });
+  document.addEventListener('visibilitychange', () => { if (document.hidden && ui.screen === 'game') screen('pause'); }, { signal: lifecycle.signal });
+  if (restored.corrupt) ui.saveNotice(restored.state ? 'An older valid checkpoint is ready to continue. The unreadable save has been preserved.' : 'Your saved checkpoint could not be read. Its original data is preserved. You can start a new shift.');
+  else if (restored.unavailable) ui.saveNotice('Browser storage is unavailable. You can play this session, but checkpoints will not persist after closing the tab.');
+  frameHandle = requestAnimationFrame(frame);
+} catch (error) {
+  console.error('LOW WATER engine initialization failed', error);
+  ui.fail('This build needs a browser with WebGL 2 graphics enabled. Check hardware acceleration, then reload. Your saved checkpoint is preserved.');
+}
+
+/** Read-only development diagnostics: no gameplay mutation or production shortcuts. */
+if (import.meta.env.DEV) {
+  Object.defineProperty(window, '__LOW_WATER__', { configurable: true, value: {
+    snapshot: () => structuredClone(state),
+    diagnostics: () => ({ fps: Math.round(fps), screen: ui.screen, ...renderer?.getStats(), version: '0.1.0' }),
+  } });
+}
+if (import.meta.hot) import.meta.hot.dispose(() => { disposed = true; lifecycle.abort(); cancelAnimationFrame(frameHandle); input.dispose(); audio.dispose(); ui.dispose(); renderer?.dispose(); });

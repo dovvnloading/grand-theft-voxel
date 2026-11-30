@@ -1,0 +1,70 @@
+/** Renderer-independent contracts. Distances are metres; time is seconds. */
+export interface Vec2 { x: number; z: number }
+export interface ViewBounds { minX: number; maxX: number; minZ: number; maxZ: number }
+export interface Collider extends Vec2 { id: string; width: number; depth: number; height: number }
+export interface WorldDefinition {
+  bounds: { minX: number; maxX: number; minZ: number; maxZ: number };
+  roads: { vertical: number[]; horizontal: number[]; width: number };
+  obstacles: Collider[];
+  locations: { yard: Vec2; starter: Vec2; target: Vec2; repair: Vec2; sideJob: Vec2; sideDrop: Vec2 };
+}
+export type VehicleKind = 'compact' | 'sedan' | 'coupe' | 'van' | 'patrol';
+export type VehicleRole = 'parked' | 'traffic' | 'police' | 'mission';
+export interface VehicleSpec {
+  name: string; acceleration: number; topSpeed: number; reverseSpeed: number;
+  grip: number; turnRate: number; brakeForce: number; mass: number;
+  width: number; length: number; color: number;
+}
+export interface VehicleState extends Vec2 {
+  id: string; kind: VehicleKind; role: VehicleRole; name: string;
+  /** 0 faces north (-Z), positive angles turn clockwise. */
+  heading: number;
+  vx: number; vz: number; speed: number; health: number;
+  previous: { x: number; z: number; heading: number };
+  color: number; steering: number; wheelSpin: number;
+  brakeLight: boolean; siren: boolean; driver: 'player' | 'traffic' | 'police' | null;
+  route: Vec2[]; routeIndex: number; aiTimer: number; stuckTimer: number;
+  reverseTimer: number; damageCooldown: number; wreckTimer: number;
+}
+export interface PlayerState extends Vec2 {
+  heading: number; vehicleId: string | null; health: number; cash: number;
+  moving: boolean; sprinting: boolean; damageCooldown: number;
+}
+export type WantedPhase = 'clear' | 'alert' | 'pursuit' | 'search' | 'cooldown';
+export interface WantedState {
+  phase: WantedPhase; tier: number; timer: number;
+  elapsed: number; lostTimer: number; captureTimer: number; lastKnown: Vec2; spawned: boolean;
+}
+export type MissionStage = 'delivery' | 'collect' | 'escape' | 'return' | 'complete';
+export interface MissionState {
+  id: 'P00'; stage: MissionStage; completed: boolean; elapsed: number; stageTime: number;
+  deliveryRewarded: boolean; rewarded: boolean; evidence: boolean;
+  satchelRecovered: boolean; targetWrecked: boolean; failures: number;
+}
+export interface SideJobState { active: boolean; carId: string | null; completed: number; payout: number }
+export interface GameInput {
+  /** Forward/reverse in [-1, 1]. Negative throttle brakes before reversing. */
+  throttle: number; steer: number; brake: number; handbrake: boolean;
+  moveX: number; moveZ: number; sprint: boolean; interact: boolean;
+}
+export type GameEventType = 'dialogue' | 'mission' | 'collision' | 'pursuit' | 'reward' | 'repair' | 'recovery' | 'vehicle';
+export interface GameEvent {
+  id: number; type: GameEventType; key: string;
+  text?: string; speaker?: string; value?: number; x?: number; z?: number;
+}
+export interface Objective { title: string; detail: string; target: Vec2 | null; label: string; progress: number }
+export interface VehicleSnapshot extends Vec2 { id: string; kind: VehicleKind; heading: number; health: number; color: number }
+export interface Checkpoint {
+  mission: MissionState; cash: number; health: number; vehicle: VehicleSnapshot;
+  rewardLedger: string[]; sideCompleted: number;
+}
+export interface GameStats { distance: number; collisions: number; topSpeed: number; pursuitsEscaped: number; completedJobs: number }
+export interface GameState {
+  time: number; tick: number; seed: number; rng: number;
+  vehicles: VehicleState[]; player: PlayerState; wanted: WantedState;
+  mission: MissionState; sideJob: SideJobState; events: GameEvent[]; eventSerial: number;
+  rewardLedger: string[]; checkpoint: Checkpoint; stats: GameStats;
+  interactHeld: boolean; recoveryTimer: number; recoveryReason: string | null;
+  /** Ephemeral witnessed driving incidents; rebuilt rather than persisted across checkpoints. */
+  disturbance: { incidents: number[]; lastIncidentAt: number };
+}

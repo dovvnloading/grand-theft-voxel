@@ -1,0 +1,34 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { createGame } from '../game/core/simulation';
+import { serializeSave } from '../game/core/save';
+import { loadCheckpoint, storeCheckpoint, SAVE_PREFIX, type SaveStorage } from '../game/storage';
+import { WORLD } from '../game/world';
+
+class MemoryStorage implements SaveStorage {
+  values = new Map<string, string>();
+  failWrites = false;
+  getItem(key: string) { return this.values.get(key) ?? null; }
+  setItem(key: string, value: string) { if (this.failWrites) throw new Error('Quota exceeded'); this.values.set(key, value); }
+}
+test('save fallback preserves corrupt bytes even after later rotations', () => {
+  const storage = new MemoryStorage(), state = createGame(WORLD);
+  storage.setItem(SAVE_PREFIX + '0', '{unreadable original');
+  storage.setItem(SAVE_PREFIX + '1', serializeSave(state));
+  const loaded = loadCheckpoint(storage, WORLD);
+  assert.ok(loaded.state); assert.equal(loaded.recovered, true); assert.equal(loaded.corrupt, true);
+  for (let i = 0; i < 6; i++) storeCheckpoint(storage, state, WORLD);
+  const preserved = [...storage.values.entries()].filter(([key]) => key.startsWith('low-water:unreadable:'));
+  assert.equal(preserved.length, 1); assert.equal(preserved[0][1], '{unreadable original');
+  assert.equal(loadCheckpoint(storage, WORLD).corrupt, false);
+});
+test('a failed quarantine write leaves the original checkpoint untouched', () => {
+  const storage = new MemoryStorage(); storage.setItem(SAVE_PREFIX + '0', 'bad bytes'); storage.failWrites = true;
+  assert.throws(() => storeCheckpoint(storage, createGame(WORLD), WORLD), /Quota/);
+  assert.equal(storage.getItem(SAVE_PREFIX + '0'), 'bad bytes');
+});
+test('unavailable storage is distinguished from a corrupt save', () => {
+  const storage: SaveStorage = { getItem: () => { throw new Error('Denied'); }, setItem: () => {} };
+  const loaded = loadCheckpoint(storage, WORLD);
+  assert.equal(loaded.unavailable, true); assert.equal(loaded.corrupt, false); assert.equal(loaded.state, null);
+});

@@ -12,7 +12,50 @@ Grand Theft Voxel is the repository/project name. **LOW WATER** is the proposed 
 
 ## Project status
 
-**Pre-production / narrative continuity v0.3 (editorial QA completed).** This is a design proposal, not a playable build. Engine, renderer, target hardware, team, budget and release date are not yet selected. The existing repository license is unchanged. No third-party assets, code, brands, characters, music or maps are included in this design package.
+**First playable engine pass v0.1 / narrative continuity v0.3.** The repository now contains a playable browser implementation of **P00 — The Wrong Car**: an authored voxel district, overhead driving, on-foot movement, traffic, pursuit, mission checkpoints, repair and optional recovery contracts. TypeScript owns the deterministic simulation; Three.js renders the city. This is an engine spike and the first playable slice, not the complete campaign or a claim that the production quality gates below have been met. Target hardware and the final native production engine remain open decisions. The existing repository license is unchanged.
+
+### Run the first playable
+
+Requires Node.js 22 or newer and a browser with WebGL 2 enabled. Production builds also use `tar` to include the corresponding source archive (standard on Linux, macOS and current Windows).
+
+```sh
+npm ci
+npm run dev
+```
+
+Open the local URL printed by Vite. Production and validation commands:
+
+```sh
+npm test
+npm run build
+npm run preview
+```
+
+All game geometry, signs and audio are generated locally by the project. There are no required game accounts, runtime asset CDNs, downloaded models, licensed soundtrack samples or paid services in the local build. Once dependencies are installed, the local development and production builds run without an external game backend. Checkpoints and preferences are stored in the browser on that origin; they do not synchronize between devices.
+
+### What is playable
+
+- Finish Mara's ordinary repossession delivery at Rook & Venn, collect the Crown sedan in Blackglass, break a pursuit, and bring it home for the Red Book/cassette reveal.
+- Drive five distinct vehicle archetypes in the simulation, with acceleration, reverse, tire grip, handbrake, collision response and damage. The accessible cars include compact, sedan, coupe and van; patrol vehicles are driven by the pursuit AI.
+- Walk, sprint, enter/exit vehicles, recover the story satchel from a wreck, repair at the yard, and restore a safe checkpoint.
+- Explore the district after P00 and take repeatable recovery work for $175 per delivery.
+- Read the city atlas, mission recap and subtitles; use keyboard, touch controls or a standard gamepad; change bindings, volume, subtitle size, steering sensitivity, graphics quality and reduced effects.
+
+| Action | Keyboard | Standard gamepad |
+| --- | --- | --- |
+| Accelerate / brake / reverse | W / S | RT / LT |
+| Steer | A / D | Left stick |
+| Handbrake | Space | A |
+| Walk / sprint | WASD / Shift | Left stick / A |
+| Enter, exit, deliver, repair | E | Y |
+| Map / journal | M or Tab | View |
+| Pause | Escape | Menu |
+| Radio music toggle | R | HUD button |
+| Camera zoom | + / − or scroll | Settings default |
+
+Stop inside the marked bay and **press E** to finish a delivery. Breaking sight and staying clear ends a pursuit. Story-critical payments commit once, and three rotating browser saves preserve the latest safe checkpoint. A reload during an uncommitted chase returns to the last safe story checkpoint. Unreadable saves are preserved and an older valid slot is attempted.
+
+**Current boundaries:** one compact district, one prologue, abstract arcade pursuit and simplified traffic. No full campaign, combat system, interiors, native executable, console build, multiplayer, recorded voice acting or final hardware performance certification is claimed. The broader documents remain design targets. See [engine architecture](docs/14-engine-architecture.md), [asset/audio provenance](docs/13-audio-and-asset-provenance.md), and [validation and hands-on acceptance](docs/15-first-playable-validation.md). Browser playthrough and hardware frame-rate verification remain open because the managed preview relay was unavailable and the private hosted build required a fresh browser sign-in.
 
 ## The game
 
@@ -61,7 +104,7 @@ Read in this order. Documents share stable mission IDs and world state conventio
 
 ### Narrative expansion and continuity v0.3
 
-Documents 09–11 expand the existing canon rather than replace it: a playable cinematic treatment, eight optional crime novellas and a production-facing progression/continuity specification. The complete campaign retains 39 authored main mission variants (37 per route), plus E01 and 24 optional jobs. Story, characters and mission IDs are shared across the bible. The v0.3 continuity pass reconciles chronology, character motives, evidence custody, ending causality, mission dependencies and save/replay rules. See the narrative QA register for corrections and regression gates. Proposed dialogue and supporting characters remain subject to creative review and scope validation; no implemented gameplay or playtest result is claimed.
+Documents 09–11 expand the existing canon rather than replace it: a playable cinematic treatment, eight optional crime novellas and a production-facing progression/continuity specification. The complete campaign retains 39 authored main mission variants (37 per route), plus E01 and 24 optional jobs. Story, characters and mission IDs are shared across the bible. The v0.3 continuity pass reconciles chronology, character motives, evidence custody, ending causality, mission dependencies and save/replay rules. See the narrative QA register for corrections and regression gates. These documents describe the intended campaign; the runtime currently implements only the P00 slice described above. Proposed dialogue and supporting characters remain subject to creative review and scope validation.
 
 ## Development principles
 

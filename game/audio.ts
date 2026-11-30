@@ -1,0 +1,415 @@
+/**
+ * Original procedural sound for LOW WATER. No samples, external assets, or
+ * autoplay. Continuous voices are allocated once; short musical/effect voices
+ * are bounded, scheduled ahead, and released after their envelopes finish.
+ */
+
+export type PursuitAudioState = 'clear' | 'alert' | 'pursuit' | 'searching' | 'cooldown';
+export type AudioCue = 'pager' | 'impact' | 'reward' | 'interact' | 'repair' | 'complete';
+
+export interface AudioFrame {
+  speed: number;
+  throttle: number;
+  handbrake: boolean;
+  inVehicle: boolean;
+  pursuit: PursuitAudioState;
+  paused: boolean;
+}
+
+const STEP_SECONDS = 60 / 82 / 2;
+const clamp = (n: number, a: number, b: number) => Math.max(a, Math.min(b, Number.isFinite(n) ? n : a));
+const midi = (note: number) => 440 * 2 ** ((note - 69) / 12);
+
+export class AudioEngine {
+  private context: AudioContext | null = null;
+  private master: GainNode | null = null;
+  private music: GainNode | null = null;
+  private ambience: GainNode | null = null;
+  private effects: GainNode | null = null;
+  private vehicle: GainNode | null = null;
+  private engineBody: OscillatorNode | null = null;
+  private engineHarmonic: OscillatorNode | null = null;
+  private engineFilter: BiquadFilterNode | null = null;
+  private engineGain: GainNode | null = null;
+  private roadGain: GainNode | null = null;
+  private tireGain: GainNode | null = null;
+  private siren: OscillatorNode | null = null;
+  private sirenHarmony: OscillatorNode | null = null;
+  private sirenGain: GainNode | null = null;
+  private sirenPan: StereoPannerNode | null = null;
+  private noiseBuffer: AudioBuffer | null = null;
+  private readonly continuous = new Set<AudioScheduledSourceNode>();
+  private readonly voices = new Set<AudioScheduledSourceNode>();
+  private readonly nodes = new Set<AudioNode>();
+  private enabled = true;
+  private volume = 0.6;
+  private musicVolume = 0.36;
+  private paused = false;
+  private disposed = false;
+  private nextStep = 0;
+  private step = 0;
+  private nextHorn = 0;
+  private lastCue = new Map<AudioCue, number>();
+  private pursuit: PursuitAudioState = 'clear';
+
+  /** Call from a click, keyboard press, or gamepad start gesture. */
+  async start(): Promise<void> {
+    if (this.disposed) return;
+    if (!this.context) {
+      const Constructor = globalThis.AudioContext;
+      if (!Constructor) return;
+      try {
+        this.context = new Constructor({ latencyHint: 'interactive' });
+        this.buildGraph(this.context);
+      } catch {
+        // Audio is an enhancement: unavailable devices must not block play.
+        this.dispose();
+        return;
+      }
+    }
+    if (this.context.state === 'suspended') {
+      await this.context.resume().catch(() => undefined);
+    }
+  }
+
+  setEnabled(enabled: boolean): void {
+    this.enabled = enabled;
+    this.refreshMaster();
+    if (enabled && this.context?.state === 'suspended') {
+      void this.context.resume().catch(() => undefined);
+    }
+  }
+
+  setVolume(volume: number): void {
+    this.volume = clamp(volume, 0, 1);
+    this.refreshMaster();
+  }
+
+  setMusicVolume(volume: number): void {
+    this.musicVolume = clamp(volume, 0, 1);
+    if (this.music && this.context) this.target(this.music.gain, this.musicVolume, 0.18);
+  }
+
+  update(frame: AudioFrame): void {
+    const context = this.context;
+    if (!context || context.state !== 'running' || this.disposed) return;
+    const now = context.currentTime;
+    const speed = clamp(Math.abs(frame.speed), 0, 90);
+    const throttle = clamp(Math.abs(frame.throttle), 0, 1);
+    if (this.paused !== frame.paused) {
+      this.paused = frame.paused;
+      this.refreshMaster();
+    }
+    this.pursuit = frame.pursuit;
+
+    if (this.vehicle) this.target(this.vehicle.gain, frame.inVehicle ? 1 : 0, 0.16);
+    if (this.engineBody) this.target(this.engineBody.frequency, 39 + speed * 1.65 + throttle * 19, 0.1);
+    if (this.engineHarmonic) this.target(this.engineHarmonic.frequency, 78 + speed * 3.3 + throttle * 38, 0.09);
+    if (this.engineFilter) this.target(this.engineFilter.frequency, 260 + speed * 15 + throttle * 320, 0.15);
+    if (this.engineGain) this.target(this.engineGain.gain, 0.08 + throttle * 0.046 + speed * 0.0007, 0.08);
+    if (this.roadGain) this.target(this.roadGain.gain, 0.002 + Math.min(speed, 45) * 0.0008, 0.15);
+    if (this.tireGain) this.target(this.tireGain.gain, frame.handbrake && speed > 5 ? Math.min(speed / 35, 1) * 0.075 : 0, 0.055);
+
+    // A restrained, breathing alert layer. Search is audibly quieter than chase.
+    const chaseLevel = frame.pursuit === 'pursuit' ? 0.019 : frame.pursuit === 'alert' ? 0.014 : frame.pursuit === 'searching' ? 0.0035 : 0;
+    const breathing = 0.65 + Math.sin(now * 0.7) * 0.35;
+    if (this.sirenGain) this.target(this.sirenGain.gain, chaseLevel * breathing, 0.32);
+    if (this.siren) this.target(this.siren.frequency, 650 + Math.sin(now * 3.7) * 190, 0.025);
+    if (this.sirenHarmony) this.target(this.sirenHarmony.frequency, 845 + Math.sin(now * 3.7 + 0.32) * 150, 0.025);
+    if (this.sirenPan) this.target(this.sirenPan.pan, Math.sin(now * 0.31) * 0.35, 0.2);
+
+    if (!this.enabled || this.paused) {
+      this.nextStep = now + 0.07;
+      return;
+    }
+    if (this.nextStep < now - 0.2) this.nextStep = now + 0.04;
+    // At most two lookahead steps in an ordinary frame; never catch up a backlog.
+    let scheduled = 0;
+    while (this.nextStep < now + 0.11 && scheduled < 2) {
+      this.scheduleMusicStep(this.nextStep, this.step++);
+      const swing = this.step % 2 ? 0.018 : -0.018;
+      this.nextStep += STEP_SECONDS + swing;
+      scheduled++;
+    }
+    if (now >= this.nextHorn && frame.pursuit === 'clear') {
+      this.harborHorn(now);
+      this.nextHorn = now + 48;
+    }
+  }
+
+  play(cue: AudioCue): void {
+    const context = this.context;
+    if (!context || context.state !== 'running' || !this.enabled || this.paused || !this.effects || this.disposed) return;
+    const now = context.currentTime;
+    const gap = cue === 'impact' ? 0.16 : cue === 'pager' ? 0.6 : 0.075;
+    if (now - (this.lastCue.get(cue) ?? -10) < gap) return;
+    this.lastCue.set(cue, now);
+    switch (cue) {
+      case 'pager':
+        for (let i = 0; i < 3; i++) this.tone(1244, now + i * 0.13, 0.075, 0.034, 'square', this.effects);
+        break;
+      case 'impact':
+        this.noiseHit(now, 0.19, 0.23, 510, 'lowpass', this.effects);
+        this.tone(63, now, 0.21, 0.15, 'sine', this.effects, 28);
+        break;
+      case 'reward':
+        [74, 77, 81].forEach((note, i) => this.tone(midi(note), now + i * 0.11, 0.42, 0.09, 'sine', this.effects!));
+        break;
+      case 'interact':
+        this.tone(510, now, 0.045, 0.055, 'triangle', this.effects, 290);
+        this.noiseHit(now, 0.055, 0.06, 1700, 'bandpass', this.effects);
+        break;
+      case 'repair':
+        for (let i = 0; i < 4; i++) this.noiseHit(now + i * 0.08, 0.055, 0.11, 1700 + i * 140, 'bandpass', this.effects);
+        this.tone(392, now + 0.32, 0.3, 0.06, 'sine', this.effects);
+        break;
+      case 'complete':
+        [50, 57, 60, 64, 69].forEach((note, i) => this.tone(midi(note), now + i * 0.065, 3.4, 0.095, 'sine', this.effects!));
+        break;
+    }
+  }
+
+  /** Terminal cleanup, including voices that were scheduled but not yet played. */
+  dispose(): void {
+    if (this.disposed) return;
+    this.disposed = true;
+    for (const source of [...this.continuous, ...this.voices]) {
+      try { source.stop(); } catch { /* Already stopped. */ }
+      source.disconnect();
+    }
+    for (const node of this.nodes) node.disconnect();
+    this.continuous.clear();
+    this.voices.clear();
+    this.nodes.clear();
+    this.lastCue.clear();
+    if (this.context) void this.context.close().catch(() => undefined);
+    this.context = null;
+  }
+
+  private keep<T extends AudioNode>(node: T): T {
+    this.nodes.add(node);
+    return node;
+  }
+
+  private buildGraph(context: AudioContext): void {
+    this.master = this.keep(context.createGain());
+    this.master.gain.value = 0;
+    const limiter = this.keep(context.createDynamicsCompressor());
+    limiter.threshold.value = -17;
+    limiter.knee.value = 18;
+    limiter.ratio.value = 4;
+    limiter.attack.value = 0.006;
+    limiter.release.value = 0.21;
+    limiter.connect(this.master);
+    this.master.connect(context.destination);
+
+    this.ambience = this.keep(context.createGain());
+    this.ambience.gain.value = 0.7;
+    this.ambience.connect(limiter);
+    this.vehicle = this.keep(context.createGain());
+    this.vehicle.gain.value = 0;
+    this.vehicle.connect(limiter);
+    this.effects = this.keep(context.createGain());
+    this.effects.gain.value = 0.7;
+    this.effects.connect(limiter);
+    this.music = this.keep(context.createGain());
+    this.music.gain.value = this.musicVolume;
+    const musicFilter = this.keep(context.createBiquadFilter());
+    musicFilter.type = 'lowpass';
+    musicFilter.frequency.value = 4800;
+    this.music.connect(musicFilter);
+    musicFilter.connect(limiter);
+
+    this.noiseBuffer = this.makeNoise(context);
+    this.loopNoise(this.ambience, 0.065, 3100, 'lowpass', 0.3, -0.25);
+    this.loopNoise(this.ambience, 0.014, 6500, 'highpass', 0.4, 0.4);
+
+    this.engineFilter = this.keep(context.createBiquadFilter());
+    this.engineFilter.type = 'lowpass';
+    this.engineFilter.frequency.value = 450;
+    this.engineFilter.Q.value = 0.7;
+    this.engineGain = this.keep(context.createGain());
+    this.engineGain.gain.value = 0.08;
+    this.engineFilter.connect(this.engineGain);
+    this.engineGain.connect(this.vehicle);
+    this.engineBody = this.loopTone('triangle', 39, this.engineFilter, 0.8);
+    this.engineHarmonic = this.loopTone('sawtooth', 78, this.engineFilter, 0.18);
+    this.loopNoise(this.vehicle, 0.015, 180, 'bandpass', 1.3);
+    this.roadGain = this.loopNoise(this.vehicle, 0, 1750, 'lowpass', 0.6);
+    this.tireGain = this.loopNoise(this.vehicle, 0, 2250, 'bandpass', 3.8);
+
+    this.sirenGain = this.keep(context.createGain());
+    this.sirenGain.gain.value = 0;
+    this.sirenPan = this.keep(context.createStereoPanner());
+    this.sirenGain.connect(this.sirenPan);
+    this.sirenPan.connect(limiter);
+    this.siren = this.loopTone('sine', 650, this.sirenGain, 0.7);
+    this.sirenHarmony = this.loopTone('sine', 845, this.sirenGain, 0.22);
+
+    this.nextStep = context.currentTime + 0.12;
+    this.nextHorn = context.currentTime + 18;
+    this.refreshMaster();
+  }
+
+  private makeNoise(context: AudioContext): AudioBuffer {
+    const length = Math.floor(context.sampleRate * 4);
+    const buffer = context.createBuffer(1, length, context.sampleRate);
+    const samples = buffer.getChannelData(0);
+    let seed = 0x51e7a11;
+    let smooth = 0;
+    for (let i = 0; i < length; i++) {
+      seed ^= seed << 13; seed ^= seed >>> 17; seed ^= seed << 5;
+      const white = (seed >>> 0) / 0x100000000 * 2 - 1;
+      smooth = smooth * 0.86 + white * 0.14;
+      samples[i] = white * 0.65 + smooth * 0.35;
+    }
+    // Crossfade the loop edge so rain never clicks once per buffer length.
+    const fade = Math.floor(context.sampleRate * 0.025);
+    for (let i = 0; i < fade; i++) {
+      const t = i / fade;
+      const a = samples[i];
+      const b = samples[length - fade + i];
+      samples[i] = a * t + b * (1 - t);
+    }
+    return buffer;
+  }
+
+  private loopTone(type: OscillatorType, frequency: number, destination: AudioNode, level: number): OscillatorNode {
+    const context = this.context!;
+    const oscillator = this.keep(context.createOscillator());
+    oscillator.type = type;
+    oscillator.frequency.value = frequency;
+    const gain = this.keep(context.createGain());
+    gain.gain.value = level;
+    oscillator.connect(gain);
+    gain.connect(destination);
+    oscillator.start();
+    this.continuous.add(oscillator);
+    return oscillator;
+  }
+
+  private loopNoise(destination: AudioNode, level: number, frequency: number, type: BiquadFilterType, q: number, pan = 0): GainNode {
+    const context = this.context!;
+    const source = this.keep(context.createBufferSource());
+    source.buffer = this.noiseBuffer;
+    source.loop = true;
+    const filter = this.keep(context.createBiquadFilter());
+    filter.type = type;
+    filter.frequency.value = frequency;
+    filter.Q.value = q;
+    const gain = this.keep(context.createGain());
+    gain.gain.value = level;
+    const panner = this.keep(context.createStereoPanner());
+    panner.pan.value = pan;
+    source.connect(filter);
+    filter.connect(gain);
+    gain.connect(panner);
+    panner.connect(destination);
+    source.start(0, (frequency % 13) * 0.2);
+    this.continuous.add(source);
+    return gain;
+  }
+
+  private refreshMaster(): void {
+    if (this.master && this.context) this.target(this.master.gain, this.enabled && !this.paused ? this.volume : 0, 0.12);
+  }
+
+  private target(param: AudioParam, value: number, timeConstant: number): void {
+    const now = this.context!.currentTime;
+    // Cancel queued smoothing targets before replacing them; no automation grows
+    // in proportion to the number of rendered frames.
+    param.cancelScheduledValues(now);
+    param.setTargetAtTime(value, now, timeConstant);
+  }
+
+  private tone(frequency: number, at: number, duration: number, level: number, type: OscillatorType, destination: AudioNode, endFrequency?: number): void {
+    const context = this.context!;
+    if (this.voices.size >= 72) return;
+    const oscillator = context.createOscillator();
+    const gain = context.createGain();
+    oscillator.type = type;
+    oscillator.frequency.setValueAtTime(frequency, at);
+    if (endFrequency !== undefined) oscillator.frequency.exponentialRampToValueAtTime(Math.max(1, endFrequency), at + duration * 0.85);
+    gain.gain.setValueAtTime(0, at);
+    gain.gain.linearRampToValueAtTime(level, at + Math.min(0.012, duration * 0.2));
+    gain.gain.exponentialRampToValueAtTime(0.0001, at + duration);
+    oscillator.connect(gain);
+    gain.connect(destination);
+    this.voices.add(oscillator);
+    oscillator.onended = () => {
+      oscillator.disconnect();
+      gain.disconnect();
+      this.voices.delete(oscillator);
+    };
+    oscillator.start(at);
+    oscillator.stop(at + duration + 0.025);
+  }
+
+  private noiseHit(at: number, duration: number, level: number, frequency: number, type: BiquadFilterType, destination: AudioNode): void {
+    const context = this.context!;
+    if (this.voices.size >= 72) return;
+    const source = context.createBufferSource();
+    source.buffer = this.noiseBuffer;
+    const filter = context.createBiquadFilter();
+    filter.type = type;
+    filter.frequency.value = frequency;
+    filter.Q.value = 0.8;
+    const gain = context.createGain();
+    gain.gain.setValueAtTime(0, at);
+    gain.gain.linearRampToValueAtTime(level, at + 0.004);
+    gain.gain.exponentialRampToValueAtTime(0.0001, at + duration);
+    source.connect(filter);
+    filter.connect(gain);
+    gain.connect(destination);
+    this.voices.add(source);
+    source.onended = () => {
+      source.disconnect();
+      filter.disconnect();
+      gain.disconnect();
+      this.voices.delete(source);
+    };
+    source.start(at, (this.step % 9) * 0.14);
+    source.stop(at + duration + 0.025);
+  }
+
+  private scheduleMusicStep(at: number, globalStep: number): void {
+    if (!this.music || this.musicVolume < 0.001) return;
+    const step = globalStep % 16;
+    const bar = Math.floor(globalStep / 16) % 4;
+    const chasing = this.pursuit === 'pursuit' || this.pursuit === 'alert';
+    const roots = [38, 34, 31, 33];
+    const chords = [
+      [50, 57, 60, 64],
+      [46, 53, 57, 60],
+      [43, 50, 53, 57],
+      [45, 52, 55, 62],
+    ];
+    if (step === 0) {
+      chords[bar].forEach((note, i) => this.tone(midi(note), at + i * 0.018, 2.7, 0.073, 'sine', this.music!));
+    }
+    if (step === 0 || step === 6 || step === 8 || (chasing && step === 14)) {
+      this.tone(118, at, 0.2, 0.28, 'sine', this.music, 43);
+    }
+    if (step === 4 || step === 12) {
+      this.noiseHit(at, 0.145, 0.15, 1450, 'bandpass', this.music);
+      this.tone(172, at, 0.075, 0.035, 'triangle', this.music, 105);
+    }
+    if (step % 2 === 0 || chasing) {
+      this.noiseHit(at, step === 10 ? 0.11 : 0.04, step % 4 === 0 ? 0.033 : 0.019, 6600, 'highpass', this.music);
+    }
+    if (step === 0 || step === 7 || step === 10) {
+      const note = roots[bar] + (step === 10 ? 7 : 0);
+      this.tone(midi(note), at + 0.015, step === 0 ? 0.9 : 0.55, 0.24, 'sine', this.music);
+    }
+    if (step === 3 || step === 11 || (chasing && step === 14)) {
+      const note = chords[bar][step === 3 ? 2 : 3] + 12;
+      this.tone(midi(note), at + 0.025, 0.9, chasing ? 0.052 : 0.034, 'triangle', this.music);
+    }
+  }
+
+  private harborHorn(at: number): void {
+    if (!this.ambience) return;
+    this.tone(110, at, 2.8, 0.028, 'sine', this.ambience);
+    this.tone(164.81, at + 0.06, 2.6, 0.013, 'sine', this.ambience);
+  }
+}
