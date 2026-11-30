@@ -29,8 +29,8 @@ function rectangleContact(a: Rectangle, b: Rectangle): VehicleContact | null {
 
 export function vehicleBounds(car: VehiclePose, padding = 0): ViewBounds {
   const spec = vehicleSpec(car), sin = Math.abs(Math.sin(car.heading)), cos = Math.abs(Math.cos(car.heading));
-  const x = cos * spec.width / 2 + sin * spec.length / 2 + padding;
-  const z = sin * spec.width / 2 + cos * spec.length / 2 + padding;
+  const x = cos * (spec.width / 2 + padding) + sin * (spec.length / 2 + padding);
+  const z = sin * (spec.width / 2 + padding) + cos * (spec.length / 2 + padding);
   return { minX: car.x - x, maxX: car.x + x, minZ: car.z - z, maxZ: car.z + z };
 }
 
@@ -43,6 +43,21 @@ export function vehicleContact(a: VehiclePose, b: VehiclePose, padding = 0): Veh
 export function vehicleObstacleContact(car: VehiclePose, box: Collider, padding = 0): VehicleContact | null {
   const shape = rectangle(car); shape.width += padding * 2; shape.length += padding * 2;
   return rectangleContact(shape, { ...box, length: box.depth, heading: 0 });
+}
+
+/** Alternative separating directions are needed beside a world edge: the
+ * shortest translation can point out of bounds while another side is clear. */
+export function vehicleObstacleCorrections(car: VehiclePose, box: Collider): VehicleContact[] {
+  const spec = vehicleSpec(car), rx = Math.cos(car.heading), rz = Math.sin(car.heading);
+  const dx = car.x - box.x, dz = car.z - box.z, contacts: VehicleContact[] = [];
+  for (const [nx, nz] of [[rx, rz], [-rz, rx], [1, 0], [0, 1]]) {
+    const radius = Math.abs(nx * rx + nz * rz) * spec.width / 2 + Math.abs(-nx * rz + nz * rx) * spec.length / 2
+      + Math.abs(nx) * box.width / 2 + Math.abs(nz) * box.depth / 2;
+    const projection = dx * nx + dz * nz;
+    if (Math.abs(projection) >= radius) return [];
+    contacts.push({ nx, nz, depth: radius - projection }, { nx: -nx, nz: -nz, depth: radius + projection });
+  }
+  return contacts.sort((a, b) => a.depth - b.depth);
 }
 
 /** Contact normal points from the vehicle toward the pedestrian or exit point. */

@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { WORLD } from '../game/world';
 import { districtAt } from '../game/city-content';
-import { VEHICLE_CATALOG, canSpawnVehicle, type VehicleDefinition } from '../game/vehicle-catalog';
+import { VEHICLE_CATALOG, canSpawnVehicle, vehicleDefinition, type VehicleDefinition } from '../game/vehicle-catalog';
 import { activeVehicle, createGame, EMPTY_INPUT, FIXED_STEP, interact, spawnReservedVehicle, stepGame, vehiclePopulationLimit, type ReservedVehicleRequest } from '../game/core/simulation';
 import { pointVehicleContact, vehicleBounds, vehicleContact, vehicleExitPositions, vehicleObstacleContact } from '../game/core/vehicle-footprint';
 import { createCityExplorationState } from '../game/core/chapter';
@@ -28,6 +28,74 @@ function requestFor(model: VehicleDefinition): ReservedVehicleRequest {
   return { id: 'authored-unit', modelId: model.id, context, position: { x: 20, z: 20 }, heading: .4 };
 }
 const reserved = () => VEHICLE_CATALOG.filter(model => model.availability.trafficWeight === 0 && model.availability.parkedWeight === 0);
+
+function assertWorldClear(car: VehicleState, world: WorldDefinition, message: string): void {
+  const bounds = vehicleBounds(car);
+  assert.ok([car.x, car.z, car.heading, car.vx, car.vz, car.speed, car.health].every(Number.isFinite), `${message}: finite state`);
+  assert.ok(bounds.minX >= world.bounds.minX - 1e-6 && bounds.maxX <= world.bounds.maxX + 1e-6
+    && bounds.minZ >= world.bounds.minZ - 1e-6 && bounds.maxZ <= world.bounds.maxZ + 1e-6, `${message}: complete body stays in bounds`);
+  for (const box of world.obstacles) assert.ok((vehicleObstacleContact(car, box)?.depth ?? 0) < 1e-6, `${message}: clear of ${box.id}`);
+}
+
+test('a small reserved vehicle accepted beside an edge wall keeps its clear pose on actual ticks', () => {
+  const world = emptyWorld(); world.bounds = { minX: 0, maxX: 80, minZ: 0, maxZ: 80 };
+  world.locations.starter = { x: 40, z: 40 };
+  world.obstacles = [{ id: 'edge-wall', x: 5.65, z: 20, width: 5, depth: 10, height: 4 }];
+  const state = emptyState(world), car = spawnReservedVehicle(state, world, {
+    id: 'edge-forklift', modelId: 'quay-forklift', context: { source: 'mission', tag: 'construction' }, position: { x: 1, z: 20 },
+  });
+  assert.ok(car); assertWorldClear(car, world, 'accepted forklift');
+  for (let frame = 0; frame < 120; frame++) {
+    stepGame(state, EMPTY_INPUT, FIXED_STEP, world); assertWorldClear(car, world, `forklift tick ${frame}`);
+    assert.equal(car.x, 1); assert.equal(car.z, 20);
+  }
+});
+
+test('every model stays clear through rotated edge and corner impacts, including after it stops', () => {
+  for (const model of VEHICLE_CATALOG) for (const heading of [0, Math.PI / 4, Math.PI / 2]) {
+    const world = emptyWorld(); world.bounds = { minX: -50, maxX: 50, minZ: -50, maxZ: 50 };
+    world.locations.starter = { x: 25, z: 25 };
+    const state = emptyState(world), car = activeVehicle(state)!; useModel(car, model); car.heading = heading;
+    const extents = vehicleBounds({ ...car, x: 0, z: 0 });
+    car.x = world.bounds.minX + extents.maxX + .2; car.z = world.bounds.minZ + extents.maxZ + .2;
+    world.obstacles.push(
+      { id: 'corner-east', x: world.bounds.minX + 2 * extents.maxX + 2.4, z: -25, width: 4, depth: 50, height: 4 },
+      { id: 'corner-south', x: -25, z: world.bounds.minZ + 2 * extents.maxZ + 2.4, width: 50, depth: 4, height: 4 },
+    );
+    Object.assign(car, { vx: 8, vz: 8, speed: Math.hypot(8, 8) });
+    assertWorldClear(car, world, `${model.id}/${heading}: initial pose`);
+    for (let frame = 0; frame < 60; frame++) {
+      stepGame(state, EMPTY_INPUT, FIXED_STEP, world);
+      assertWorldClear(car, world, `${model.id}/${heading}: tick ${frame}`);
+    }
+    Object.assign(car, { driver: null, vx: 0, vz: 0, speed: 0 });
+    stepGame(state, EMPTY_INPUT, FIXED_STEP, world); assertWorldClear(car, world, `${model.id}/${heading}: parked`);
+  }
+});
+
+test('a mixed-mass pileup cannot push parked vehicles into a wall during pair separation', () => {
+  const world = emptyWorld(); world.obstacles = [{ id: 'pileup-wall', x: 8, z: 0, width: 1, depth: 40, height: 5 }];
+  const state = emptyState(world), original = activeVehicle(state)!;
+  const models = ['quay-forklift', 'intercity-coach', 'bulwark-tank'].map(id => vehicleDefinition(id)!);
+  let front = 7.5;
+  const cars = models.map((model, index) => {
+    const car = structuredClone(original); useModel(car, model);
+    Object.assign(car, { id: `pileup-${index}`, x: front - model.spec.length / 2 - .05, z: 0, heading: Math.PI / 2,
+      driver: index === 2 ? 'player' : null, role: 'parked', vx: index === 2 ? 18 : 0, vz: 0, speed: index === 2 ? 18 : 0 });
+    front = car.x - model.spec.length / 2; return car;
+  });
+  state.vehicles = cars; state.player.vehicleId = cars[2].id;
+  let contactOccurred = false;
+  for (let frame = 0; frame < 180; frame++) {
+    stepGame(state, EMPTY_INPUT, FIXED_STEP, world);
+    contactOccurred ||= cars[0].vx !== 0 || cars[1].vx !== 0;
+    for (const car of cars) assertWorldClear(car, world, `${car.modelId}: pileup tick ${frame}`);
+  }
+  assert.ok(contactOccurred, 'the moving tank transfers momentum into the stopped queue');
+  for (let i = 0; i < cars.length; i++) for (let j = i + 1; j < cars.length; j++) {
+    assert.ok((vehicleContact(cars[i], cars[j])?.depth ?? 0) < .001, 'a released pileup settles without persistent body overlap');
+  }
+});
 
 test('every model has finite driving physics and exits outside its complete rotated footprint', () => {
   const world = emptyWorld();

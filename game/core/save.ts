@@ -5,7 +5,7 @@ import { CITY_CONTRACTS, CITY_FINDS, CITY_JOB_LIMIT, cityContract } from '../cit
 import { CITY_DISTRICTS } from '../city-content';
 import { createCityState } from './city-life';
 import { defaultVehicleModel, vehicleDefinition } from '../vehicle-catalog';
-import type { CampaignState, Checkpoint, CityState, GameState, MissionState, NpcSnapshot, VehicleKind, VehicleSnapshot, WorldDefinition } from './types';
+import type { CampaignState, Checkpoint, CityState, GameState, MissionState, NpcSnapshot, SideJobState, VehicleKind, VehicleSnapshot, WorldDefinition } from './types';
 
 export const SAVE_VERSION = 1;
 export const SAVE_KEY = 'low-water.save.v1';
@@ -289,14 +289,6 @@ export function restoreSave(raw: string, world: WorldDefinition): GameState {
     if (!essential || !sameVehicle(essential, playerVehicle)) fail('The active campaign vehicle snapshots disagree.');
   }
   const playerPose = readPlayerPose(cp.playerPose, world);
-  // Legacy P00 saved an occupied Crown at its 35% recovery floor but retained
-  // the lower live condition separately. Restore already applied the occupied
-  // value last; normalize only that exact case before comparing duplicates.
-  if (!playerPose && targetVehicle?.id === playerVehicle.id && playerVehicle.id === 'crown'
-    && playerVehicle.health === 35 && targetVehicle.health > 0 && targetVehicle.health < 35
-    && vehicleFields.filter(key => key !== 'health').every(key => targetVehicle[key] === playerVehicle[key])) {
-    targetVehicle.health = playerVehicle.health;
-  }
   const peds = readActors(cp.peds, world, campaign);
   const companionVehicle = cp.companionVehicle === undefined ? undefined : readVehicle(cp.companionVehicle, world, 'Companion vehicle', 1);
   if (peds.length && !playerPose) fail('The extraction player position is missing.');
@@ -326,19 +318,63 @@ export function restoreSave(raw: string, world: WorldDefinition): GameState {
   } else if (cityVehicle) fail('A city vehicle was saved without an active driving contract.');
   if (city.active && !city.freeRoam && (!missionState.completed || !['m01_offer', 'm02_offer', 'm03_offer', 'complete'].includes(campaign.stage))) fail('The city contract overlaps an active story encounter.');
   if ((city.freeRoam || city.active || city.trackedContractId || city.found.length || Object.keys(city.completed).length) && !playerPose) fail('The city checkpoint player position is missing.');
+  // Version 1 originally persisted only the completed ticket count. When the
+  // additive fields are present, restore the issued ticket rather than rolling
+  // a replacement from the current mission pool (which may have since changed).
+  let sideJob: SideJobState | undefined, sideVehicle: VehicleSnapshot | undefined;
+  if (cp.sideJob === undefined) {
+    if (cp.sideVehicle !== undefined) fail('A repo vehicle has no ticket state.');
+  } else {
+    const ticket = object(cp.sideJob, 'Repo ticket');
+    const fields = ['active', 'carId', 'completed', 'payout'];
+    if (Object.keys(ticket).some(key => !fields.includes(key)) || fields.some(key => !Object.hasOwn(ticket, key))) fail('The repo ticket state is incomplete or unknown.');
+    if (ticket.carId !== null && ticket.carId !== `side-${sideCompleted}`) fail('The repo ticket identity is invalid.');
+    sideJob = {
+      active: boolean(ticket.active, 'Repo collection'), carId: ticket.carId as string | null,
+      completed: number(ticket.completed, 'Repo ticket count', sideCompleted, sideCompleted, true),
+      payout: number(ticket.payout, 'Repo ticket payment', 175, 175, true),
+    };
+    if (sideJob.carId !== null && !missionState.completed) fail('The repo ticket cannot precede the prologue.');
+    if (sideJob.active && (!sideJob.carId || city.freeRoam || city.active || ['m03_reach_worker', 'm03_escort', 'm03_return'].includes(campaign.stage))) fail('The active repo ticket overlaps unavailable work.');
+    if (sideJob.active && !playerPose) fail('The active repo player position is missing.');
+    if (sideJob.carId !== null) {
+      sideVehicle = readVehicle(cp.sideVehicle, world, 'Repo vehicle', sideJob.active ? 1 : 0);
+      if (sideVehicle.id !== sideJob.carId) fail('The repo vehicle does not match the issued ticket.');
+    } else if (cp.sideVehicle !== undefined) fail('A repo vehicle was saved without an issued ticket.');
+  }
+  // The pre-model v1 writer saved the Crown's live condition separately from
+  // recovery copies: 35% for ordinary P00, 1% for a retained city/actor vehicle,
+  // and 1% for city/companion transport even when another vehicle was retained.
+  // Migrate only those historic floors with every other field identical. New
+  // model-aware snapshots must agree without this exception.
+  const crownRecoveryCopies = [
+    { car: playerVehicle, raw: cp.vehicle, floor: playerPose ? 1 : 35 },
+    { car: cityVehicle, raw: cp.cityVehicle, floor: 1 },
+    { car: companionVehicle, raw: cp.companionVehicle, floor: 1 },
+  ].filter(({ car }) => car?.id === 'crown');
+  if (targetVehicle && crownRecoveryCopies.length && !Object.hasOwn(cp.targetVehicle as object, 'modelId')) {
+    const floor = crownRecoveryCopies[0].floor;
+    if (targetVehicle.health > 0 && targetVehicle.health < floor
+      && crownRecoveryCopies.every(({ car, raw, floor: copyFloor }) => copyFloor === floor && car!.health === floor
+        && !Object.hasOwn(raw as object, 'modelId')
+        && vehicleFields.every(key => key === 'health' || targetVehicle[key] === car![key]))) {
+      targetVehicle.health = floor;
+    }
+  }
   // Any saved role can refer to the same physical vehicle, including the Crown
   // used as a city/companion transport. Check the entire set symmetrically.
   const identities = new Map<string, VehicleSnapshot>();
-  for (const car of [playerVehicle, targetVehicle, ...campaignVehicles, companionVehicle, cityVehicle]) {
+  for (const car of [playerVehicle, targetVehicle, ...campaignVehicles, companionVehicle, cityVehicle, sideVehicle]) {
     if (!car) continue;
     const existing = identities.get(car.id);
     if (existing && !sameVehicle(existing, car)) fail('The shared vehicle snapshots disagree.');
     identities.set(car.id, car);
   }
+  if (sideJob?.carId === null && identities.has(`side-${sideCompleted}`)) fail('An unissued repo ticket has a retained vehicle.');
   const checkpoint: Checkpoint = {
     mission: missionState, cash: number(cp.cash, 'Cash', 0, 10_000_000, true), health: number(cp.health, 'Health', 0, 100),
     vehicle: playerVehicle, targetVehicle,
-    rewardLedger: [...rewards], sideCompleted, campaign, campaignVehicles, playerPose, peds, companionVehicle, city, cityVehicle,
+    rewardLedger: [...rewards], sideCompleted, sideJob, sideVehicle, campaign, campaignVehicles, playerPose, peds, companionVehicle, city, cityVehicle,
   };
   const st = object(data.stats, 'Statistics');
   const stats: GameState['stats'] = {

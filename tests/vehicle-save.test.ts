@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { createCityExplorationState, createM03ChapterState } from '../game/core/chapter';
 import { activeVehicle, captureCheckpoint, createGame, interact } from '../game/core/simulation';
 import { restoreSave, serializeSave, SaveValidationError } from '../game/core/save';
@@ -7,6 +8,17 @@ import type { GameState, VehicleKind, VehicleState } from '../game/core/types';
 import { CITY_CONTRACTS } from '../game/city-activities';
 import { VEHICLE_CATALOG, defaultVehicleModel, vehicleDefinition, resolveVehicleModel, type VehicleDefinition } from '../game/vehicle-catalog';
 import { WORLD } from '../game/world';
+
+// Golden saves captured by the unmodified captureCheckpoint + serializeSave at
+// 8a5502f898bfe5019e1732af85206ed57cf62a1f. That commit's restoreSave accepts all
+// four; the three 1% cases were rejected by PR head 680813c before this repair.
+const legacyCrownFixtures = [
+  { file: 'crown-player-floor-1', floor: 1, vehicle: 'crown' },
+  { file: 'crown-courier-floor-1', floor: 1, vehicle: 'starter' },
+  { file: 'crown-companion-floor-1', floor: 1, vehicle: 'crown' },
+  { file: 'crown-player-floor-35', floor: 35, vehicle: 'crown' },
+] as const;
+const legacyCrownSave = (file: string): string => readFileSync(new URL(`./fixtures/vehicle-save-v1/${file}.json`, import.meta.url), 'utf8');
 
 function useModel(car: VehicleState, model: VehicleDefinition): void {
   Object.assign(car, { modelId: model.id, kind: model.kind, name: model.name, color: 0x92a4b6, health: 73, speed: 0, vx: 0, vz: 0 });
@@ -40,16 +52,19 @@ function companionState(model: VehicleDefinition): GameState {
 
 test('every model preserves identity, paint, condition, and derived name through a real checkpoint', () => {
   for (const model of VEHICLE_CATALOG) {
-    const state = createCityExplorationState(WORLD), car = activeVehicle(state)!;
-    useModel(car, model);
-    const restored = roundTrip(state), saved = activeVehicle(restored)!;
-    assert.equal(saved.modelId, model.id, model.id);
-    assert.equal(saved.kind, model.kind, model.id);
-    assert.equal(saved.name, model.name, model.id);
-    assert.equal(saved.health, 73, model.id);
-    assert.equal(saved.color, 0x92a4b6, model.id);
-    assert.equal(resolveVehicleModel(saved), model);
-    assert.equal(restored.checkpoint.vehicle.modelId, model.id);
+    for (const health of [.5, 73, 100]) {
+      const state = createCityExplorationState(WORLD), car = activeVehicle(state)!;
+      useModel(car, model); car.health = health;
+      const restored = roundTrip(state), saved = activeVehicle(restored)!;
+      assert.equal(saved.modelId, model.id, model.id);
+      assert.equal(saved.kind, model.kind, model.id);
+      assert.equal(saved.name, model.name, model.id);
+      assert.equal(saved.health, Math.max(1, health), model.id);
+      assert.equal(saved.color, 0x92a4b6, model.id);
+      assert.equal(resolveVehicleModel(saved), model);
+      assert.equal(restored.checkpoint.vehicle.modelId, model.id);
+      assert.equal(car.health, health, 'checkpoint recovery floors do not repair the live vehicle');
+    }
   }
 });
 
@@ -71,11 +86,34 @@ test('every model survives as an unattended city contract transport', () => {
 
 test('every passenger-capable model preserves the riding companion and shared vehicle identity', () => {
   for (const model of VEHICLE_CATALOG.filter(item => item.seats >= 2)) {
-    const state = companionState(model), restored = roundTrip(state);
-    assert.equal(restored.peds.find(actor => actor.role === 'worker')!.vehicleId, 'starter', model.id);
-    assert.equal(restored.checkpoint.companionVehicle!.modelId, model.id, model.id);
-    assert.equal(activeVehicle(restored)!.modelId, model.id, model.id);
-    assert.equal(activeVehicle(restored)!.health, 73, model.id);
+    for (const health of [.5, 73]) {
+      const state = companionState(model); activeVehicle(state)!.health = health;
+      const restored = roundTrip(state);
+      assert.equal(restored.peds.find(actor => actor.role === 'worker')!.vehicleId, 'starter', model.id);
+      assert.equal(restored.checkpoint.companionVehicle!.modelId, model.id, model.id);
+      assert.equal(activeVehicle(restored)!.modelId, model.id, model.id);
+      assert.equal(activeVehicle(restored)!.health, Math.max(1, health), model.id);
+    }
+  }
+});
+
+test('all critically damaged courier models survive repeated saves while another vehicle is retained', () => {
+  for (const model of VEHICLE_CATALOG) {
+    let state = courierState(model);
+    const cargo = activeVehicle(state)!, other = state.vehicles.find(car => car.id === 'parked-coupe')!;
+    cargo.health = .5; cargo.driver = null; other.driver = 'player';
+    Object.assign(state.player, { vehicleId: other.id, x: other.x, z: other.z, heading: other.heading });
+    const expectedDamage = state.city.active!.damageTaken + state.city.active!.lastHealth - cargo.health;
+    for (let retry = 0; retry < 3; retry++) {
+      state = roundTrip(state);
+      assert.equal(activeVehicle(state)!.id, other.id, model.id);
+      assert.equal(state.city.active!.vehicleId, cargo.id, model.id);
+      assert.equal(state.checkpoint.cityVehicle!.modelId, model.id, model.id);
+      assert.equal(state.vehicles.find(car => car.id === cargo.id)!.health, 1, model.id);
+      assert.equal(state.city.active!.lastHealth, 1, model.id);
+      assert.equal(state.city.active!.damageTaken, expectedDamage, `${model.id}: no repeated damage from recovery floors`);
+      assert.equal(state.city.totalEarned, 0);
+    }
   }
 });
 
@@ -164,4 +202,61 @@ test('legacy damaged Crown recovery preserves the old 35-percent occupied-vehicl
   assert.equal(activeVehicle(restored)!.modelId, 'crown-regent');
   assert.equal(activeVehicle(restored)!.health, 35); assert.equal(restored.checkpoint.targetVehicle!.health, 35);
   assert.doesNotThrow(() => restoreSave(serializeSave(restored), WORLD));
+});
+
+test('actual old-serializer Crown player, unattended courier, and companion saves retain their recovery floors', () => {
+  for (const fixture of legacyCrownFixtures) {
+    const raw = legacyCrownSave(fixture.file), before = JSON.parse(raw).checkpoint;
+    assert.ok(before.targetVehicle.health < fixture.floor, `${fixture.file}: genuine differing recovery copies`);
+    for (const car of [before.vehicle, before.targetVehicle, before.cityVehicle, before.companionVehicle]) {
+      if (car) assert.equal(Object.hasOwn(car, 'modelId'), false, `${fixture.file}: pre-model snapshot`);
+    }
+    let restored = restoreSave(raw, WORLD);
+    for (let retry = 0; retry < 3; retry++) {
+      assert.equal(activeVehicle(restored)!.id, fixture.vehicle, fixture.file);
+      const crown = restored.vehicles.find(car => car.id === 'crown')!;
+      assert.equal(crown.modelId, 'crown-regent', fixture.file);
+      assert.equal(crown.health, fixture.floor, fixture.file);
+      assert.equal(restored.checkpoint.targetVehicle!.health, fixture.floor);
+      for (const field of ['x', 'z', 'heading', 'color'] as const) assert.equal(crown[field], before.targetVehicle[field], `${fixture.file}: ${field}`);
+      assert.equal(restored.player.cash, before.cash);
+      assert.deepEqual(restored.rewardLedger, before.rewardLedger);
+      assert.deepEqual(restored.campaign, before.campaign);
+      if (before.cityVehicle) {
+        assert.equal(restored.city.active!.vehicleId, 'crown');
+        assert.equal(restored.city.active!.lastHealth, 1);
+        assert.equal(restored.city.active!.damageTaken, before.city.active.damageTaken);
+      }
+      if (before.companionVehicle) assert.equal(restored.peds.find(actor => actor.role === 'worker')!.vehicleId, 'crown');
+      captureCheckpoint(restored, WORLD);
+      restored = restoreSave(serializeSave(restored), WORLD);
+    }
+  }
+});
+
+test('legacy recovery migration rejects contradictory model, pose, paint, wreck and non-floor health records', () => {
+  for (const fixture of legacyCrownFixtures) {
+    const raw = legacyCrownSave(fixture.file);
+    const changes: [string, (cp: any) => void][] = [
+      ['X', cp => { cp.targetVehicle.x += .01; }],
+      ['Z', cp => { cp.targetVehicle.z += .01; }],
+      ['heading', cp => { cp.targetVehicle.heading += .01; }],
+      ['paint', cp => { cp.targetVehicle.color ^= 1; }],
+      ['model', cp => { cp.targetVehicle.modelId = 'crown-fleet'; }],
+      ['wreck', cp => { cp.targetVehicle.health = 0; }],
+      ['higher target condition', cp => { cp.targetVehicle.health = fixture.floor + 1; }],
+      ['non-floor recovery', cp => {
+        const condition = fixture.floor === 1 ? 2 : 34;
+        for (const car of [cp.vehicle, cp.cityVehicle, cp.companionVehicle]) if (car?.id === 'crown') car.health = condition;
+        if (cp.cityVehicle) cp.city.active.lastHealth = condition;
+      }],
+      ['current-schema damage mismatch', cp => {
+        for (const car of [cp.vehicle, cp.targetVehicle, cp.cityVehicle, cp.companionVehicle]) if (car?.id === 'crown') car.modelId = 'crown-regent';
+      }],
+    ];
+    for (const [label, mutate] of changes) {
+      const data = JSON.parse(raw); mutate(data.checkpoint);
+      assert.throws(() => restoreSave(JSON.stringify(data), WORLD), SaveValidationError, `${fixture.file}: ${label}`);
+    }
+  }
 });

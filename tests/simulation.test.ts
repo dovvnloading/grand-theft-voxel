@@ -1,14 +1,15 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { WORLD } from '../game/world';
-import { activeVehicle, captureCheckpoint, createGame, EMPTY_INPUT, FIXED_STEP, hasLineOfSight, interact, interactionPrompt, objectiveFor, resetCheckpoint, routeTo, stepGame, VEHICLE_SPECS, vehiclePopulationLimit } from '../game/core/simulation';
+import { activeVehicle, captureCheckpoint, chooseHarborOutcome, createGame, EMPTY_INPUT, FIXED_STEP, hasLineOfSight, interact, interactionPrompt, objectiveFor, resetCheckpoint, routeTo, stepGame, VEHICLE_SPECS, vehiclePopulationLimit } from '../game/core/simulation';
 import { restoreSave, SaveValidationError, serializeSave } from '../game/core/save';
 import type { GameInput, GameState, Vec2, WorldDefinition } from '../game/core/types';
 import { clearRouteSegment } from '../game/navigation';
-import { vehicleDefinition } from '../game/vehicle-catalog';
-import { vehicleBounds } from '../game/core/vehicle-footprint';
-import { createCityExplorationState } from '../game/core/chapter';
+import { canSpawnVehicle, vehicleDefinition } from '../game/vehicle-catalog';
+import { vehicleBounds, vehicleObstacleContact } from '../game/core/vehicle-footprint';
+import { createCityExplorationState, createM03ChapterState } from '../game/core/chapter';
 import { CITY_CONTRACTS } from '../game/city-activities';
+import { CAMPAIGN_LOCATIONS as LOC } from '../game/campaign-content';
 
 function advance(s: GameState, seconds: number, input: Partial<GameInput> = {}, world: WorldDefinition = WORLD) {
   for (let i = 0; i < Math.round(seconds / FIXED_STEP); i++) stepGame(s, { ...EMPTY_INPUT, ...input }, FIXED_STEP, world);
@@ -274,6 +275,85 @@ test('repeatable repos pay exactly once and keep a fixed entity budget', () => {
   }
 });
 
+test('M02 completion replaces an uncollected recovery offer with an eligible persistent freight vehicle', () => {
+  const s = finishP00(), recovery = s.vehicles.find(car => car.id === s.sideJob.carId)!;
+  assert.equal(canSpawnVehicle(recovery.modelId, { source: 'mission', tag: 'freight' }), false);
+  placeCar(s, LOC.workshop); interact(s, WORLD); interact(s, WORLD);
+  Object.assign(s.player, { x: LOC.dockPickup.x + 3, z: LOC.dockPickup.z }); interact(s, WORLD);
+  placeCar(s, WORLD.locations.yard); interact(s, WORLD);
+  placeCar(s, LOC.freightContact); interact(s, WORLD); interact(s, WORLD);
+  const freight = s.vehicles.find(car => car.id === 'm02-freight')!;
+  Object.assign(s.player, { x: freight.x + 3, z: freight.z }); interact(s, WORLD);
+  for (let frame = 0; frame < 1800 && s.campaign.stage === 'm02_drive'; frame++) stepGame(s, { ...EMPTY_INPUT, throttle: .8 }, FIXED_STEP, WORLD);
+  assert.equal(s.campaign.stage, 'm02_choice'); assert.equal(chooseHarborOutcome(s, 'cargo', WORLD), true);
+  placeCar(s, LOC.cargoDropoff); interact(s, WORLD);
+  assert.equal(s.campaign.freightUnlocked, true); assert.equal(s.player.cash, 1500);
+  const ticket = s.vehicles.find(car => car.id === s.sideJob.carId)!;
+  assert.notEqual(ticket, recovery); assert.equal(ticket.id, recovery.id);
+  assert.equal(canSpawnVehicle(ticket.modelId, { source: 'mission', tag: 'freight' }), true);
+  assert.equal(ticket.name, 'Breakwater freight contract');
+  for (const box of WORLD.obstacles) assert.equal(vehicleObstacleContact(ticket, box), null, `${ticket.modelId} fits its issued bay`);
+  const snapshot = structuredClone(s.checkpoint.sideVehicle);
+  const restored = restoreSave(serializeSave(s), WORLD), restoredTicket = restored.vehicles.find(car => car.id === ticket.id)!;
+  for (const key of ['modelId', 'kind', 'x', 'z', 'heading', 'health', 'color'] as const) assert.equal(restoredTicket[key], ticket[key], key);
+  assert.deepEqual(restored.checkpoint.sideVehicle, snapshot);
+  interact(restored, WORLD); resetCheckpoint(restored, WORLD);
+  assert.equal(restored.player.cash, 1500); assert.equal(restored.rewardLedger.filter(id => id === 'm02_pay').length, 1);
+});
+
+test('the first twelve recovery and freight tickets have deterministic model diversity without consuming traffic RNG', () => {
+  for (const [tag, state, minimum] of [['recovery', finishP00(), 6], ['freight', createM03ChapterState(WORLD), 4]] as const) {
+    const seen = new Set<string>(), initialCash = state.player.cash, rng = state.rng;
+    for (let completed = 0; completed < 12; completed++) {
+      const car = state.vehicles.find(vehicle => vehicle.id === state.sideJob.carId)!;
+      assert.equal(canSpawnVehicle(car.modelId, { source: 'mission', tag }), true);
+      seen.add(car.modelId); captureCheckpoint(state, WORLD);
+      const restored = restoreSave(serializeSave(state), WORLD);
+      assert.equal(restored.vehicles.find(vehicle => vehicle.id === restored.sideJob.carId)!.modelId, car.modelId);
+      const previous = activeVehicle(state); if (previous) previous.driver = null;
+      Object.assign(state.player, { vehicleId: null, x: car.x + 3, z: car.z }); interact(state, WORLD);
+      assert.equal(state.sideJob.active, true); assert.equal(state.player.vehicleId, car.id);
+      placeCar(state, WORLD.locations.yard); interact(state, WORLD);
+      assert.equal(state.sideJob.completed, completed + 1); assert.equal(state.player.cash, initialCash + 175 * (completed + 1));
+      assert.ok(state.vehicles.length <= vehiclePopulationLimit(WORLD)); assert.equal(state.rng, rng);
+    }
+    assert.ok(seen.size >= minimum, `${tag}: ${seen.size} different models in twelve actual tickets`);
+  }
+});
+
+test('a blocked next-ticket bay preserves the handover and retries safely after the obstruction clears', () => {
+  const s = finishP00(); interact(s, WORLD);
+  const car = s.vehicles.find(vehicle => vehicle.id === s.sideJob.carId)!;
+  Object.assign(s.player, { x: car.x + 3, z: car.z }); interact(s, WORLD); placeCar(s, WORLD.locations.yard);
+  const blockedWorld: WorldDefinition = { ...WORLD, obstacles: [...WORLD.obstacles,
+    { id: 'temporary-bay-closure', ...WORLD.locations.sideJob, width: 80, depth: 80, height: 4 }] };
+  interact(s, blockedWorld);
+  assert.equal(s.sideJob.completed, 1); assert.equal(s.sideJob.active, false); assert.equal(s.sideJob.carId, null);
+  assert.equal(s.player.cash, 955); assert.equal(s.checkpoint.sideVehicle, undefined);
+  const restored = restoreSave(serializeSave(s), blockedWorld);
+  assert.equal(restored.sideJob.carId, null); assert.equal(restored.sideJob.completed, 1);
+  advance(restored, 1.1, {}, WORLD);
+  const next = restored.vehicles.find(vehicle => vehicle.id === restored.sideJob.carId)!;
+  assert.ok(next); assert.equal(next.id, 'side-1'); assert.equal(restored.checkpoint.sideVehicle?.modelId, next.modelId);
+  assert.equal(restored.player.cash, 955); assert.equal(restored.rewardLedger.filter(id => id === 'repo_pay_0').length, 1);
+  assert.equal(canSpawnVehicle(next.modelId, { source: 'mission', tag: 'recovery' }), true);
+  for (const box of WORLD.obstacles) assert.ok((vehicleObstacleContact(next, box)?.depth ?? 0) < 1e-6);
+});
+
+test('legacy restoration keeps a recovery ticket currently driven by the player after freight unlock', () => {
+  const s = createM03ChapterState(WORLD), side = s.vehicles.find(car => car.id === s.sideJob.carId)!;
+  const model = vehicleDefinition('aster-hatch')!;
+  Object.assign(side, { modelId: model.id, kind: model.kind, health: 61, driver: 'player' });
+  const previous = activeVehicle(s); if (previous && previous !== side) previous.driver = null;
+  Object.assign(s.player, { vehicleId: side.id, x: side.x, z: side.z });
+  captureCheckpoint(s, WORLD);
+  delete s.checkpoint.sideJob; delete s.checkpoint.sideVehicle;
+  const restored = restoreSave(serializeSave(s), WORLD), retained = activeVehicle(restored)!;
+  assert.equal(retained.id, side.id); assert.equal(retained.modelId, model.id); assert.equal(retained.health, 61);
+  assert.equal(retained.x, side.x); assert.equal(retained.z, side.z); assert.equal(retained.heading, side.heading);
+  assert.equal(restored.sideJob.carId, side.id); assert.equal(retained.name, `Repo contract · ${model.name}`);
+});
+
 test('save round trip preserves committed rewards and checkpoint state, not transient pursuit', () => {
   const chase = takeTarget(), recovered = restoreSave(serializeSave(chase), WORLD);
   assert.equal(recovered.mission.stage, 'collect'); assert.equal(recovered.wanted.phase, 'clear'); assert.equal(recovered.player.cash, 330);
@@ -348,15 +428,20 @@ test('an active pursuit blocks repo handover without consuming the car or payout
   assert.equal(s.sideJob.completed, 1); assert.equal(s.player.cash, 955);
 });
 
-test('abandoned side repos stay marked without blocking the next campaign offer', () => {
+test('abandoned side repos retain their active ticket and marked recovery objective across checkpoint retries', () => {
   const s = finishP00(); interact(s, WORLD);
   const side = s.vehicles.find(car => car.id === s.sideJob.carId)!;
   Object.assign(s.player, { x: side.x + 3, z: side.z }); interact(s, WORLD); placeCar(s, { x: -80, z: -40 }); interact(s, WORLD);
   assert.equal(s.sideJob.active, true); assert.equal(s.player.vehicleId, null);
   assert.deepEqual(objectiveFor(s, WORLD).target, { x: side.x, z: side.z });
-  resetCheckpoint(s, WORLD);
+  captureCheckpoint(s, WORLD); resetCheckpoint(s, WORLD);
+  assert.equal(s.sideJob.active, true); assert.equal(s.player.vehicleId, null);
+  assert.deepEqual(objectiveFor(s, WORLD).target, { x: side.x, z: side.z });
   s.vehicles.find(car => car.id === s.sideJob.carId)!.health = 0;
-  assert.equal(s.sideJob.active, false); assert.equal(objectiveFor(s, WORLD).title, 'M01 · Outstanding Balance');
+  assert.equal(objectiveFor(s, WORLD).title, 'Repo vehicle disabled');
+  resetCheckpoint(s, WORLD);
+  assert.ok(s.vehicles.find(car => car.id === s.sideJob.carId)!.health > 0); assert.equal(s.sideJob.active, true);
+  assert.equal(s.player.cash, 780); assert.equal(s.sideJob.completed, 0);
 });
 
 test('clearing a pursuit in a fresh wreck preserves the satchel recovery route after reload', () => {

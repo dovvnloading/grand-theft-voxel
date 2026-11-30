@@ -115,6 +115,10 @@ export interface Checkpoint {
   companionVehicle?: VehicleSnapshot;
   city?: CityState;
   cityVehicle?: VehicleSnapshot;
+  /** Additive ticket state: absent together on older version 1 checkpoints. */
+  sideJob?: SideJobState;
+  /** Preserve the issued ticket even while Mara is using another vehicle. */
+  sideVehicle?: VehicleSnapshot;
   rewardLedger: string[]; sideCompleted: number;
 }
 export interface GameStats { distance: number; collisions: number; topSpeed: number; pursuitsEscaped: number; completedJobs: number }
