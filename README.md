@@ -12,7 +12,7 @@ Grand Theft Voxel is the repository/project name. **LOW WATER** is the proposed 
 
 ## Project status
 
-**Pre-production / creative foundation v0.1, narrative expansion v0.2.** This is a design proposal, not a playable build. Engine, renderer, target hardware, team, budget and release date are not yet selected. The existing repository license is unchanged. No third-party assets, code, brands, characters, music or maps are included in this design package.
+**Pre-production / narrative continuity v0.3 (editorial QA completed).** This is a design proposal, not a playable build. Engine, renderer, target hardware, team, budget and release date are not yet selected. The existing repository license is unchanged. No third-party assets, code, brands, characters, music or maps are included in this design package.
 
 ## The game
 
@@ -55,12 +55,13 @@ Read in this order. Documents share stable mission IDs and world state conventio
 | [09 — Cinematic campaign treatment](docs/09-cinematic-campaign-treatment.md) | Scene-by-scene story treatment, playable set pieces, original dialogue and three finales |
 | [10 — Rivalries and side stories](docs/10-rivalries-and-side-stories.md) | Interlocking faction conflicts, supporting cast and all 24 side-story episodes |
 | [11 — Player progression and narrative state](docs/11-progression-and-narrative-state.md) | Complete mission graph, progression, consequences, branch safeguards and QA cases |
+| [12 — Narrative QA register](docs/12-narrative-qa.md) | 20 resolved continuity defects, evidence ledger, branch invariants and outstanding runtime QA |
 
-**Spoiler warning:** Documents 02–05 and 09–11 disclose the entire story.
+**Spoiler warning:** Documents 02–05 and 09–12 disclose the entire story.
 
-### Narrative expansion v0.2
+### Narrative expansion and continuity v0.3
 
-Documents 09–11 expand the existing canon rather than replace it: a playable cinematic treatment, eight optional crime novellas and a production-facing progression/continuity specification. The complete campaign retains 39 authored main mission variants (37 per route), plus E01 and 24 optional jobs. Story, characters and mission IDs are shared across the bible. Proposed dialogue and supporting characters remain subject to creative review and scope validation.
+Documents 09–11 expand the existing canon rather than replace it: a playable cinematic treatment, eight optional crime novellas and a production-facing progression/continuity specification. The complete campaign retains 39 authored main mission variants (37 per route), plus E01 and 24 optional jobs. Story, characters and mission IDs are shared across the bible. The v0.3 continuity pass reconciles chronology, character motives, evidence custody, ending causality, mission dependencies and save/replay rules. See the narrative QA register for corrections and regression gates. Proposed dialogue and supporting characters remain subject to creative review and scope validation; no implemented gameplay or playtest result is claimed.
 
 ## Development principles
 
