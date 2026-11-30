@@ -58,6 +58,7 @@ export function vehiclePopulationLimit(w: WorldDefinition): number {
 function spawnTraffic(s: GameState, w: WorldDefinition) {
   const xs = [...w.roads.vertical].sort((a, b) => a - b), zs = [...w.roads.horizontal].sort((a, b) => a - b);
   const index = worldCollisionIndex(w), targets = populationTargets(w);
+  const paints = [0x5b7778, 0xa66b49, 0x60795f, 0xb2a99a, 0x384454, 0x8b535e, 0xc4a45e, 0x728084];
   const originalGrid = [-80, 0, 80].every(n => xs.includes(n) && zs.includes(n));
   const coreLoops = originalGrid ? [makeLoop(-80, -80, 0, 0), makeLoop(0, -80, 80, 0), makeLoop(-80, 0, 0, 80), makeLoop(0, 0, 80, 80)] : [];
   const outerLoops: Vec2[][] = [];
@@ -80,6 +81,7 @@ function spawnTraffic(s: GameState, w: WorldDefinition) {
     const car = vehicle(`traffic-${i}`, model.kind, 'traffic', position, Math.atan2(b.x - a.x, -(b.z - a.z)), model.id);
     if (i >= coreCount && s.vehicles.some(other => distance(car, other) < 8)) continue;
     if (!clearVehiclePlacement(car, s, w, index)) continue;
+    if (model.visual.livery === 'none') car.color = paints[i % paints.length];
     car.route = route.map(copyPoint); car.routeIndex = (leg + 1) % route.length; car.speed = 8;
     car.vx = Math.sin(car.heading) * 8; car.vz = -Math.cos(car.heading) * 8; s.vehicles.push(car);
   }
@@ -97,6 +99,7 @@ function spawnTraffic(s: GameState, w: WorldDefinition) {
     const model = selectVehicleModel({ source: 'parked', district: districtAt(point.x, point.z)?.id }, random(s));
     if (!model) continue;
     const car = vehicle(`city-parked-${i}`, model.kind, 'parked', point, i % 2 ? Math.PI : 0, model.id);
+    if (model.visual.livery === 'none') car.color = paints[(i + 3) % paints.length];
     if (clearVehiclePlacement(car, s, w, index)) s.vehicles.push(car);
   }
 }
@@ -141,7 +144,7 @@ export function captureCheckpoint(s: GameState, w: WorldDefinition) {
   const passenger = s.peds.find(ped => ped.mode === 'riding'), companionCar = passenger ? s.vehicles.find(v => v.id === passenger.vehicleId) : undefined;
   s.checkpoint = { mission: { ...s.mission }, cash: s.player.cash, health: s.player.health,
     vehicle: retainedCar && retainedCar.health > 0 ? snapshotVehicle(retainedCar, actorsPresent || cityPresent || campaignCar(retainedCar.id) ? 1 : 35)
-      : { id: 'starter', kind: 'compact', ...copyPoint(w.locations.yard), heading: Math.PI / 2, health: 100, color: VEHICLE_SPECS.compact.color },
+      : { id: 'starter', kind: 'compact', modelId: defaultVehicleModel('compact').id, ...copyPoint(w.locations.yard), heading: Math.PI / 2, health: 100, color: VEHICLE_SPECS.compact.color },
     // The active and unattended records represent one car, including the legacy
     // minimum viable recovery condition used by the opening chase checkpoint.
     targetVehicle: crown ? snapshotVehicle(crown, crown === retainedCar && crown.health > 0 ? actorsPresent || cityPresent ? 1 : 35 : 0) : undefined,

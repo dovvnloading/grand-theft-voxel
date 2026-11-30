@@ -260,10 +260,14 @@ test('an abandoned Crown stays discoverable and retains its checkpoint position'
   assert.equal(s.mission.stage, 'return');
   const crown = s.vehicles.find(car => car.id === 'crown')!;
   assert.deepEqual(objectiveFor(s, WORLD).target, { x: crown.x, z: crown.z });
+  // Ambient traffic can nudge an unattended car after the pursuit checkpoint.
+  // Reload restores its committed pose, while the live objective follows the car.
+  const committedCrown = structuredClone(s.checkpoint.targetVehicle!);
   const restored = restoreSave(serializeSave(s), WORLD), recoveredCrown = restored.vehicles.find(car => car.id === 'crown')!;
   assert.equal(restored.player.vehicleId, van.id);
-  assert.deepEqual({ x: recoveredCrown.x, z: recoveredCrown.z }, { x: crown.x, z: crown.z });
-  assert.equal(recoveredCrown.health, crown.health);
+  assert.deepEqual({ x: recoveredCrown.x, z: recoveredCrown.z }, { x: committedCrown.x, z: committedCrown.z });
+  assert.equal(recoveredCrown.health, committedCrown.health);
+  assert.deepEqual(s.checkpoint.targetVehicle, committedCrown, 'serialization leaves the committed target snapshot unchanged');
   const legacy = JSON.parse(serializeSave(s)); delete legacy.checkpoint.targetVehicle;
   const restoredLegacy = restoreSave(JSON.stringify(legacy), WORLD);
   assert.equal(restoredLegacy.mission.stage, 'return'); assert.equal(restoredLegacy.player.cash, 330);
