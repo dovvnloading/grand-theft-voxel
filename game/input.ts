@@ -2,6 +2,7 @@ import type { GameInput } from './core/types';
 
 export type BindingAction = 'accelerate' | 'reverse' | 'left' | 'right' | 'handbrake' | 'interact' | 'sprint';
 export type Bindings = Record<BindingAction, string>;
+export type MenuDirection = 'up' | 'down' | 'left' | 'right';
 export const DEFAULT_BINDINGS: Bindings = {
   accelerate: 'KeyW', reverse: 'KeyS', left: 'KeyA', right: 'KeyD',
   handbrake: 'Space', interact: 'KeyE', sprint: 'ShiftLeft',
@@ -23,27 +24,35 @@ export class InputController {
   onMap: () => boolean = () => false;
   onRadio: () => void = () => {};
   onZoom: (delta: number) => void = () => {};
+  onNavigate: (direction: MenuDirection) => void = () => {};
+  onActivate: () => void = () => {};
+  onBack: () => void = () => {};
   onBinding: ((code: string) => void) | null = null;
   private keys = new Set<string>();
   private pressed = new Set<string>();
   private lastButtons: boolean[] = [];
+  private padIndex: number | null = null;
+  private menuDirection: MenuDirection | null = null;
+  private menuRepeatAt = 0;
+  private pointers = new Map<number, string>();
   private touch = { throttle: 0, steer: 0, handbrake: false, interact: false };
   private abort = new AbortController();
 
-  constructor() {
+  constructor(private now: () => number = () => performance.now()) {
     const opts = { signal: this.abort.signal };
     window.addEventListener('keydown', e => {
-      const target = e.target as HTMLElement;
+      const target = e.target as HTMLElement | null;
       if (this.onBinding) {
         e.preventDefault();
         if (!e.repeat) this.onBinding(e.code);
         return;
       }
-      if (target.matches('input,select,textarea')) return;
+      // Escape must still leave a menu while a range, checkbox or select has focus.
+      if (e.code === 'Escape') { if (!e.repeat) this.onPause(); return; }
+      if (target?.matches?.('input,select,textarea,[contenteditable="true"]')) return;
       if (blocked.has(e.code) && this.enabled) e.preventDefault();
       if (!e.repeat) {
         this.pressed.add(e.code);
-        if (e.code === 'Escape') this.onPause();
         if ((e.code === 'Tab' || e.code === 'KeyM') && this.onMap()) e.preventDefault();
         if (e.code === 'KeyR') this.onRadio();
         if (e.code === 'Equal' || e.code === 'NumpadAdd') this.onZoom(-1);
@@ -59,23 +68,30 @@ export class InputController {
 
   attachTouch(root: HTMLElement): void {
     root.querySelectorAll<HTMLButtonElement>('[data-drive]').forEach(button => {
-      const action = button.dataset.drive;
-      const set = (down: boolean) => {
-        if (action === 'forward') this.touch.throttle = down ? 1 : 0;
-        if (action === 'reverse') this.touch.throttle = down ? -1 : 0;
-        if (action === 'left') this.touch.steer = down ? -1 : 0;
-        if (action === 'right') this.touch.steer = down ? 1 : 0;
-        if (action === 'brake') this.touch.handbrake = down;
-        if (action === 'interact' && down) this.touch.interact = true;
+      const action = button.dataset.drive!;
+      const release = (event: PointerEvent) => {
+        this.pointers.delete(event.pointerId); this.updateTouch();
       };
-      button.addEventListener('pointerdown', e => { e.preventDefault(); button.setPointerCapture(e.pointerId); set(true); }, { signal: this.abort.signal });
-      button.addEventListener('pointerup', () => set(false), { signal: this.abort.signal });
-      button.addEventListener('pointercancel', () => set(false), { signal: this.abort.signal });
-      button.addEventListener('lostpointercapture', () => set(false), { signal: this.abort.signal });
+      button.addEventListener('pointerdown', e => {
+        e.preventDefault(); button.setPointerCapture(e.pointerId); this.controllerActive = false;
+        this.pointers.set(e.pointerId, action); this.updateTouch();
+        if (action === 'interact') this.touch.interact = true;
+      }, { signal: this.abort.signal });
+      button.addEventListener('pointerup', release, { signal: this.abort.signal });
+      button.addEventListener('pointercancel', release, { signal: this.abort.signal });
+      button.addEventListener('lostpointercapture', release, { signal: this.abort.signal });
     });
   }
 
+  private updateTouch(): void {
+    const held = new Set(this.pointers.values());
+    this.touch.throttle = Number(held.has('forward')) - Number(held.has('reverse'));
+    this.touch.steer = Number(held.has('right')) - Number(held.has('left'));
+    this.touch.handbrake = held.has('brake');
+  }
+
   sample(): GameInput {
+    const wasEnabled = this.enabled;
     const k = (action: BindingAction) => this.keys.has(this.bindings[action]);
     let throttle = Number(k('accelerate') || this.keys.has('ArrowUp')) - Number(k('reverse') || this.keys.has('ArrowDown'));
     let steer = Number(k('right') || this.keys.has('ArrowRight')) - Number(k('left') || this.keys.has('ArrowLeft'));
@@ -85,8 +101,12 @@ export class InputController {
     let moveX = steer;
     let moveZ = -throttle;
     let brake = 0;
-    const pad = navigator.getGamepads?.()?.find(p => p?.connected);
+    let pad: Gamepad | null | undefined;
+    // An embedding policy may deny the optional Gamepad API. Keep keyboard and
+    // touch play available instead of aborting the animation frame.
+    try { pad = navigator.getGamepads?.()?.find(p => p?.connected); } catch { pad = null; }
     if (pad) {
+      if (this.padIndex !== pad.index) { this.padIndex = pad.index; this.lastButtons = []; this.menuDirection = null; }
       const ax = deadzone(pad.axes[0] ?? 0);
       const ay = deadzone(pad.axes[1] ?? 0);
       const rt = pad.buttons[7]?.value ?? 0;
@@ -104,17 +124,34 @@ export class InputController {
       }
       if (buttons[9] && !this.lastButtons[9]) this.onPause();
       if (buttons[8] && !this.lastButtons[8]) this.onMap();
+      if (wasEnabled && this.enabled) {
+        if (buttons[2] && !this.lastButtons[2]) this.onRadio();
+        if (buttons[4] && !this.lastButtons[4]) this.onZoom(1);
+        if (buttons[5] && !this.lastButtons[5]) this.onZoom(-1);
+      }
+      if (!wasEnabled && !this.enabled) {
+        const direction: MenuDirection | null = buttons[12] ? 'up' : buttons[13] ? 'down' : buttons[14] ? 'left' : buttons[15] ? 'right' :
+          Math.abs(ay) > .55 ? ay < 0 ? 'up' : 'down' : Math.abs(ax) > .55 ? ax < 0 ? 'left' : 'right' : null;
+        const now = this.now();
+        if (direction && !this.onBinding && (direction !== this.menuDirection || now >= this.menuRepeatAt)) {
+          this.onNavigate(direction); this.menuRepeatAt = now + (direction !== this.menuDirection ? 360 : 140);
+        }
+        this.menuDirection = direction;
+        if (!this.onBinding && buttons[0] && !this.lastButtons[0]) this.onActivate();
+        if (buttons[1] && !this.lastButtons[1]) this.onBack();
+      } else this.menuDirection = null;
       this.lastButtons = buttons;
-    } else { this.lastButtons = []; }
+    } else { this.lastButtons = []; this.padIndex = null; this.menuDirection = null; this.controllerActive = false; }
     if (this.touch.throttle) { throttle = this.touch.throttle; moveZ = -throttle; }
     if (this.touch.steer) { steer = this.touch.steer; moveX = steer; }
     handbrake ||= this.touch.handbrake;
+    sprint ||= this.touch.handbrake;
     this.pressed.clear();
     this.touch.interact = false;
-    if (!this.enabled) return { throttle: 0, steer: 0, brake: 0, handbrake: false, moveX: 0, moveZ: 0, sprint: false, interact: false };
+    if (!wasEnabled || !this.enabled) return { throttle: 0, steer: 0, brake: 0, handbrake: false, moveX: 0, moveZ: 0, sprint: false, interact: false };
     return { throttle, steer: Math.max(-1, Math.min(1, steer * this.steeringSensitivity)), brake, handbrake, moveX, moveZ, sprint, interact };
   }
 
-  clear(): void { this.keys.clear(); this.pressed.clear(); this.touch = { throttle: 0, steer: 0, handbrake: false, interact: false }; }
+  clear(): void { this.keys.clear(); this.pressed.clear(); this.pointers.clear(); this.menuDirection = null; this.touch = { throttle: 0, steer: 0, handbrake: false, interact: false }; }
   dispose(): void { this.abort.abort(); this.clear(); }
 }

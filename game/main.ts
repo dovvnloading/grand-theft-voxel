@@ -66,7 +66,9 @@ function applySettings(next: Settings): void {
 }
 
 function screen(next: Screen): void {
+  if (next !== 'settings' && input.onBinding) { input.onBinding = null; ui.updateSettings(settings); }
   input.clear(); accumulator = 0; pendingInteract = false; ui.setScreen(next); input.enabled = next === 'game';
+  audio.setPaused(next !== 'game');
   if (next === 'game') void audio.start();
 }
 
@@ -77,7 +79,7 @@ function begin(continuing: boolean): void {
     state = loaded.state;
     if (loaded.recovered) ui.notify('Recovered your previous checkpoint. The unreadable save is preserved.', 'SAVE RECOVERED', 7);
   } else state = createGame(WORLD);
-  started = true; completionPending = false; lastEventId = state.eventSerial; radioClock = 0;
+  started = true; completionPending = false; confirmNewUntil = 0; lastEventId = state.eventSerial; radioClock = 0;
   ui.clearDialogue(); renderer.snapToPlayer(state); screen('game');
   if (!continuing) { ui.queueDialogue(MISSION_BEATS.delivery.dialogue); saveCheckpoint(); }
   else { ui.notify(MISSION_BEATS[state.mission.stage].title, 'SHIFT RESUMED', 5); }
@@ -87,7 +89,7 @@ function toggleRadio(): void { radioEnabled = !radioEnabled; ui.setRadio(radioEn
 
 ui.onAction = (action, value) => {
   if (action === 'start') {
-    if (localStorageAvailable() && localStorage.getItem(SAVE_PREFIX + '0') && performance.now() > confirmNewUntil) {
+    if (hasStoredCheckpoint() && performance.now() > confirmNewUntil) {
       confirmNewUntil = performance.now() + 5000;
       const button = document.querySelector<HTMLElement>('#start-btn')!;
       button.innerHTML = '<span>RESTART P00? CLICK AGAIN</span><span>↻</span>';
@@ -131,9 +133,18 @@ input.onPause = () => {
 input.onMap = () => { if (started && ['game', 'map'].includes(ui.screen)) { screen(ui.screen === 'map' ? 'game' : 'map'); return true; } return false; };
 input.onRadio = () => { if (started && ui.screen === 'game') toggleRadio(); };
 input.onZoom = delta => { if (renderer && ui.screen === 'game') renderer.zoom = Math.max(.72, Math.min(1.55, renderer.zoom + delta * .07)); };
+input.onNavigate = direction => ui.navigateMenu(direction);
+input.onActivate = () => ui.activateMenuSelection();
+input.onBack = () => {
+  if (input.onBinding) { input.onBinding = null; ui.updateSettings(settings); return; }
+  input.onPause();
+};
 input.attachTouch(ui.touchRoot);
 
-function localStorageAvailable(): boolean { try { return !!localStorage; } catch { return false; } }
+function hasStoredCheckpoint(): boolean {
+  try { return [0, 1, 2].some(slot => localStorage.getItem(SAVE_PREFIX + slot) !== null); }
+  catch { return false; }
+}
 
 function handleEvent(event: GameEvent): void {
   if (event.type === 'collision') { audio.play('impact'); renderer.impact(event.x ?? 0, event.z ?? 0, event.value ?? 5); }
@@ -142,7 +153,8 @@ function handleEvent(event: GameEvent): void {
     if (event.key === 'enter_vehicle' || event.key === 'exit_vehicle') audio.play('interact');
     else if (event.text) ui.notify(event.text, 'MARA', 4);
   }
-  const stageMap: Record<string, keyof typeof MISSION_BEATS> = { delivery_completed: 'collect', target_entered: 'escape', pursuit_cleared: 'return', p00_completed: 'complete' };
+  const stageMap: Record<string, keyof typeof MISSION_BEATS> = { delivery_completed: 'collect', target_entered: 'escape', p00_completed: 'complete' };
+  if (event.key === 'pursuit_cleared' && state.mission.stage === 'return') stageMap.pursuit_cleared = 'return';
   if (stageMap[event.key]) {
     ui.queueDialogue(MISSION_BEATS[stageMap[event.key]].dialogue, true);
     audio.play(event.key === 'p00_completed' ? 'complete' : 'pager');
@@ -152,8 +164,9 @@ function handleEvent(event: GameEvent): void {
   if (EVENT_DIALOGUE[event.key] && event.key !== 'pursuit_searching') ui.queueDialogue(EVENT_DIALOGUE[event.key]);
   if (event.key === 'vehicle_repaired') { audio.play('repair'); saveCheckpoint(); }
   if (event.key === 'courier_completed') saveCheckpoint();
+  if (event.key === 'evidence_recovered') saveCheckpoint();
   if (event.key === 'checkpoint_recovered') renderer.snapToPlayer(state);
-  if (event.key === 'target_wrecked' || event.key === 'evidence_recovered' || event.key === 'arrested' || event.key === 'hurt') ui.notify(event.text ?? 'Return to the checkpoint.', 'NIGHT SHIFT', 7);
+  if (event.key === 'target_wrecked' || event.key === 'evidence_recovered' || event.key === 'arrested' || event.key === 'hurt' || event.key === 'vehicle_stranded') ui.notify(event.text ?? 'Return to the checkpoint.', 'NIGHT SHIFT', 7);
   if (event.key === 'pursuit_searching') ui.notify('Contact lost. Stay out of sight.', 'PURSUIT', 4);
   if (event.key === 'disturbance_reported' || event.key === 'pursuit_escalated') { audio.play('pager'); ui.notify(event.text ?? 'More patrols are responding.', 'CITY DISPATCH', 6); }
 }
@@ -209,7 +222,7 @@ try {
 if (import.meta.env.DEV) {
   Object.defineProperty(window, '__LOW_WATER__', { configurable: true, value: {
     snapshot: () => structuredClone(state),
-    diagnostics: () => ({ fps: Math.round(fps), screen: ui.screen, ...renderer?.getStats(), version: '0.1.0' }),
+    diagnostics: () => ({ fps: Math.round(fps), screen: ui.screen, ...renderer?.getStats(), version: '0.1.1' }),
   } });
 }
 if (import.meta.hot) import.meta.hot.dispose(() => { disposed = true; lifecycle.abort(); cancelAnimationFrame(frameHandle); input.dispose(); audio.dispose(); ui.dispose(); renderer?.dispose(); });

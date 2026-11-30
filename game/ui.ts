@@ -2,7 +2,7 @@ import { markup } from './ui-markup';
 import { WORLD } from './world';
 import { activePosition, objectiveFor, interactionPrompt } from './core/simulation';
 import type { GameState } from './core/types';
-import { MISSION_BEATS, CHECKPOINT_LOG, type DialogueLine } from './content';
+import { CHECKPOINT_LOG, type DialogueLine } from './content';
 import { streetRoute, routeDistance } from './navigation';
 import { DEFAULT_BINDINGS, keyLabel, type Bindings } from './input';
 import { drawMap } from './ui-map';
@@ -26,13 +26,15 @@ export class GameUI {
   private returnScreen: Screen = 'title';
   private lastState: GameState | null = null;
   private log: DialogueLine[] = [];
+  private focusMemory = new Map<Screen, HTMLElement>();
+  private promptMode = '';
   private abort = new AbortController();
 
   constructor(private root: HTMLElement, private settings: Settings, hasSave: boolean) {
     root.innerHTML = markup;
     root.querySelectorAll<HTMLElement>('[id]').forEach(el => this.refs[el.id] = el);
     const actions = { accelerate: 'ACCELERATE / FORWARD', reverse: 'BRAKE / BACK', left: 'STEER / MOVE LEFT', right: 'STEER / MOVE RIGHT', handbrake: 'HANDBRAKE', interact: 'ENTER / INTERACT', sprint: 'SPRINT' };
-    this.refs['binding-list'].innerHTML = Object.entries(actions).map(([action, name]) => `<div><span>${name}</span><button data-action="bind" data-value="${action}" id="bind-${action}">${keyLabel(settings.bindings[action as keyof Bindings])}</button></div>`).join('');
+    this.refs['binding-list'].innerHTML = Object.entries(actions).map(([action, name]) => `<div><span id="bind-label-${action}">${name}</span><button data-action="bind" data-value="${action}" id="bind-${action}" aria-labelledby="bind-label-${action} bind-${action}">${keyLabel(settings.bindings[action as keyof Bindings])}</button></div>`).join('');
     root.querySelectorAll<HTMLElement>('[id^="bind-"]').forEach(el => this.refs[el.id] = el);
     root.addEventListener('click', e => {
       const button = (e.target as HTMLElement).closest<HTMLElement>('[data-action]');
@@ -45,13 +47,15 @@ export class GameUI {
       (this.settings as unknown as Record<string, unknown>)[key] = input.type === 'checkbox' ? input.checked : input.tagName === 'SELECT' ? input.value : Number(input.value);
       this.updateSettings(this.settings); this.onSettings(this.settings);
     }, { signal: this.abort.signal });
+    root.addEventListener('pointerdown', () => root.classList.remove('menu-controller'), { signal: this.abort.signal });
     window.addEventListener('keydown', e => {
+      root.classList.remove('menu-controller');
       if (e.code === 'Enter' && this.screen === 'game' && this.currentLine) this.skipLine();
-      if (e.key === 'Tab' && !this.refs['modal-backdrop'].hidden) {
-        const active = this.root.querySelector<HTMLElement>('.modal:not([hidden])');
-        const focusable = [...(active?.querySelectorAll<HTMLElement>('button:not([hidden]),input,select') ?? [])];
+      if (e.key === 'Tab' && (!this.refs['modal-backdrop'].hidden || !this.refs['error-screen'].hidden)) {
+        const focusable = this.menuControls();
         const first = focusable[0], last = focusable[focusable.length - 1];
-        if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last?.focus(); }
+        if (!focusable.includes(document.activeElement as HTMLElement)) { e.preventDefault(); (e.shiftKey ? last : first)?.focus(); }
+        else if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last?.focus(); }
         else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first?.focus(); }
       }
     }, { signal: this.abort.signal });
@@ -62,8 +66,16 @@ export class GameUI {
   get viewport(): HTMLElement { return this.refs.viewport; }
   get touchRoot(): HTMLElement { return this.refs.hud; }
   ready(): void { this.refs.loading.classList.add('loaded'); setTimeout(() => this.refs.loading.hidden = true, 500); }
-  fail(message: string): void { this.refs.loading.hidden = true; this.refs['error-screen'].hidden = false; this.refs['error-message'].textContent = message; }
+  fail(message: string): void {
+    this.refs.loading.hidden = true;
+    this.refs['error-screen'].hidden = false;
+    this.refs['error-message'].textContent = message;
+    for (const id of ['hud', 'title-screen', 'modal-backdrop']) this.refs[id].inert = true;
+    requestAnimationFrame(() => this.menuControls()[0]?.focus());
+  }
   setScreen(screen: Screen): void {
+    const focused = document.activeElement;
+    if (focused instanceof HTMLElement && this.root.contains(focused)) this.focusMemory.set(this.screen, focused);
     if (['settings', 'guide'].includes(screen) && this.screen !== screen) this.returnScreen = this.screen;
     this.screen = screen;
     const modal = !['title', 'game'].includes(screen);
@@ -74,11 +86,62 @@ export class GameUI {
     this.refs['title-screen'].inert = modal;
     this.refs['modal-backdrop'].hidden = !modal;
     for (const name of ['pause', 'guide', 'settings', 'map', 'complete']) this.refs[name + '-screen'].hidden = screen !== name;
-    if (modal) requestAnimationFrame(() => this.refs[screen + '-screen'].querySelector<HTMLElement>('button,input,select')?.focus());
+    if (modal || screen === 'title') requestAnimationFrame(() => {
+      if (this.screen !== screen) return;
+      const controls = this.menuControls(), remembered = this.focusMemory.get(screen);
+      (remembered && controls.includes(remembered) ? remembered : controls[0])?.focus({ preventScroll: true });
+    });
     else (document.activeElement as HTMLElement)?.blur();
     if (this.lastState) this.updateJournal(this.lastState);
   }
-  back(): Screen { return ['guide', 'settings'].includes(this.screen) ? this.returnScreen : 'game'; }
+  back(): Screen { return !this.refs['error-screen'].hidden ? this.screen : ['guide', 'settings'].includes(this.screen) ? this.returnScreen : 'game'; }
+  private menuControls(): HTMLElement[] {
+    const menu = !this.refs['error-screen'].hidden ? this.refs['error-screen'] : this.screen === 'game' ? null : this.refs[this.screen + '-screen'];
+    return [...(menu?.querySelectorAll<HTMLElement>('button,input,select,a[href],summary,[data-scroll-panel]') ?? [])]
+      .filter(el => !el.matches(':disabled') && !el.closest('[hidden],[inert]') && el.getClientRects().length > 0);
+  }
+  /** D-pad/stick navigation shares the same focus order as keyboard navigation. */
+  navigateMenu(direction: 'up' | 'down' | 'left' | 'right'): void {
+    const controls = this.menuControls();
+    if (!controls.length) return;
+    this.root.classList.add('menu-controller');
+    const index = controls.indexOf(document.activeElement as HTMLElement);
+    const current = controls[index];
+    const delta = direction === 'up' || direction === 'left' ? -1 : 1;
+    if (current && (direction === 'left' || direction === 'right')) {
+      if (current instanceof HTMLInputElement && current.type === 'range') {
+        if (delta > 0) current.stepUp(); else current.stepDown();
+        current.dispatchEvent(new Event('input', { bubbles: true }));
+        return;
+      }
+      if (current instanceof HTMLSelectElement) {
+        current.selectedIndex = Math.max(0, Math.min(current.options.length - 1, current.selectedIndex + delta));
+        current.dispatchEvent(new Event('input', { bubbles: true }));
+        return;
+      }
+    }
+    if (current?.hasAttribute('data-scroll-panel') && (direction === 'up' || direction === 'down')) {
+      const maximum = current.scrollHeight - current.clientHeight;
+      if ((delta < 0 && current.scrollTop > 0) || (delta > 0 && current.scrollTop < maximum - 1)) {
+        current.scrollTop = Math.max(0, Math.min(maximum, current.scrollTop + delta * 90));
+        return;
+      }
+    }
+    const next = index < 0 ? delta < 0 ? controls.length - 1 : 0 : (index + delta + controls.length) % controls.length;
+    controls[next].focus({ preventScroll: true });
+    controls[next].scrollIntoView({ block: 'nearest', inline: 'nearest' });
+  }
+  activateMenuSelection(): void {
+    const controls = this.menuControls();
+    if (!controls.length) return;
+    this.root.classList.add('menu-controller');
+    const selected = controls.includes(document.activeElement as HTMLElement) ? document.activeElement as HTMLElement : controls[0];
+    selected.focus({ preventScroll: true });
+    if (selected instanceof HTMLSelectElement) {
+      selected.selectedIndex = (selected.selectedIndex + 1) % selected.options.length;
+      selected.dispatchEvent(new Event('input', { bubbles: true }));
+    } else if (!(selected instanceof HTMLInputElement && selected.type === 'range')) selected.click();
+  }
   updateSettings(settings: Settings): void {
     this.settings = settings;
     document.documentElement.style.setProperty('--subtitle-scale', String(settings.subtitleScale));
@@ -90,25 +153,35 @@ export class GameUI {
     (this.refs.quality as HTMLSelectElement).value = settings.quality;
     for (const key of ['reducedMotion', 'reducedFlashes'] as const) (this.refs[key] as HTMLInputElement).checked = settings[key];
     for (const [action, key] of Object.entries(settings.bindings)) this.refs['bind-' + action].textContent = keyLabel(key);
+    this.root.querySelectorAll<HTMLElement>('[data-binding]').forEach(el => {
+      const action = el.dataset.binding as keyof Bindings;
+      el.textContent = keyLabel(settings.bindings[action]);
+    });
+    this.promptMode = '';
     this.refs['interaction-key'].textContent = keyLabel(settings.bindings.interact);
   }
   waitingForBinding(action: string): void { this.refs['bind-' + action].textContent = 'PRESS KEY…'; }
-  setRadio(enabled: boolean): void { this.refs['radio-toggle'].classList.toggle('muted', !enabled); this.refs['radio-toggle'].setAttribute('aria-label', enabled ? 'Turn radio music off' : 'Turn radio music on'); }
-  setSaveStatus(message: string): void { this.refs['save-status'].textContent = message; }
+  setRadio(enabled: boolean): void { this.refs['radio-toggle'].classList.toggle('muted', !enabled); this.refs['radio-toggle'].setAttribute('aria-pressed', String(enabled)); this.refs['radio-toggle'].setAttribute('aria-label', enabled ? 'Turn radio music off' : 'Turn radio music on'); }
+  setSaveStatus(message: string): void { this.refs['save-status'].textContent = message; this.refs['complete-save-status'].textContent = message === 'CHECKPOINT SAVED' ? 'SAVED' : 'SESSION ONLY'; }
   saveNotice(message: string): void { this.refs['save-notice'].textContent = message; this.refs['save-notice'].hidden = false; }
   setHasSave(): void { this.refs['continue-btn'].hidden = false; this.refs['start-btn'].className = 'text-button new-shift'; this.refs['start-btn'].innerHTML = '<span>START A NEW SHIFT</span><span>↗</span>'; }
   notify(text: string, label = 'PAGER', duration = 5): void { this.refs['notification-label'].textContent = label; this.refs['notification-text'].textContent = text; this.refs.notification.hidden = false; this.toastTime = duration; }
   queueDialogue(lines: readonly DialogueLine[], replace = false): void {
     if (replace) { this.dialogue = []; this.currentLine = null; }
-    for (const line of lines) this.dialogue.push({ line, duration: Math.max(3, Math.min(6.5, 1.8 + line.text.length * .052)) });
+    for (const line of lines) {
+      this.dialogue.push({ line, duration: Math.max(3, Math.min(6.5, 1.8 + line.text.length * .052)) });
+      // Mission changes can interrupt captions; preserve every transmission so
+      // driving quickly never erases the story from the journal.
+      this.log.push(line);
+    }
+    if (this.log.length > 60) this.log.splice(0, this.log.length - 60);
   }
   skipLine(): void { this.currentLine = null; }
-  clearDialogue(): void { this.dialogue = []; this.currentLine = null; this.refs.subtitle.hidden = true; }
+  clearDialogue(): void { this.dialogue = []; this.currentLine = null; this.log = []; this.refs.subtitle.hidden = true; }
   private updateDialogue(dt: number): void {
     if (this.screen !== 'game') return;
     if (!this.currentLine && this.dialogue.length) {
       this.currentLine = this.dialogue.shift()!; this.dialogueTime = 0;
-      this.log.push(this.currentLine.line); if (this.log.length > 40) this.log.shift();
       this.refs['subtitle-speaker'].textContent = this.currentLine.line.speaker; this.refs['subtitle-text'].textContent = this.currentLine.line.text;
     }
     this.refs.subtitle.hidden = !this.currentLine;
@@ -119,24 +192,41 @@ export class GameUI {
     }
   }
   get dialogueBusy(): boolean { return !!this.currentLine || this.dialogue.length > 0; }
+  private updateControlPrompts(gamepad: boolean, inVehicle: boolean): void {
+    const mode = `${gamepad}:${inVehicle}`;
+    if (this.promptMode === mode) return;
+    this.promptMode = mode;
+    const keys = (id: string, labels: string[]) => this.refs[id].replaceChildren(...labels.map(label => {
+      const kbd = document.createElement('kbd'); kbd.textContent = label; return kbd;
+    }));
+    const binding = (action: keyof Bindings) => keyLabel(this.settings.bindings[action]);
+    keys('hint-drive-keys', gamepad ? inVehicle ? ['RT', 'LT'] : ['LS'] : [binding('accelerate'), binding('reverse')]);
+    keys('hint-steer-keys', gamepad ? ['LS'] : [binding('left'), binding('right')]);
+    this.refs['hint-drive-label'].textContent = inVehicle ? 'ACCELERATE / BRAKE' : gamepad ? 'MOVE' : 'MOVE UP / DOWN';
+    this.refs['hint-steer-label'].textContent = inVehicle ? 'STEER' : 'MOVE LEFT / RIGHT';
+    this.refs['hint-steer-keys'].parentElement!.hidden = gamepad && !inVehicle;
+    this.refs['hint-action-key'].textContent = gamepad ? 'A' : binding(inVehicle ? 'handbrake' : 'sprint');
+    this.refs['hint-action-label'].textContent = inVehicle ? 'HANDBRAKE' : 'SPRINT';
+    this.root.querySelector<HTMLElement>('[data-drive="brake"]')!.textContent = inVehicle ? 'H.BRAKE' : 'SPRINT';
+  }
 
   update(state: GameState, dt: number, project: (x: number, z: number, y?: number) => { x: number; y: number; visible: boolean }, gamepad = false): void {
     this.lastState = state; this.updateDialogue(dt);
     if (this.toastTime > 0 && this.screen === 'game') { this.toastTime -= dt; if (this.toastTime <= 0) this.refs.notification.hidden = true; }
     if (this.screen === 'title') return;
     const position = activePosition(state), vehicle = state.vehicles.find(v => v.id === state.player.vehicleId);
+    this.updateControlPrompts(gamepad, !!vehicle);
     const objective = objectiveFor(state, WORLD);
+    const interactionKey = gamepad ? 'Y' : keyLabel(this.settings.bindings.interact);
     const district = position.z < -6 ? 'BLACKGLASS' : position.z > 88 ? 'THE WATERFRONT' : 'BREAKWATER';
     this.refs.district.textContent = district; this.refs['map-district'].textContent = district;
     this.refs.cash.textContent = money(state.player.cash);
-    this.refs['objective-title'].textContent = objective.title; this.refs['objective-detail'].textContent = objective.detail;
+    this.refs['objective-title'].textContent = objective.title; this.refs['objective-detail'].textContent = objective.detail.replace(/(\bpress\s+)E\b/gi, `$1${interactionKey}`);
     this.refs['objective-destination'].textContent = objective.label;
     const stageIndex = ['delivery', 'collect', 'escape', 'return', 'complete'].indexOf(state.mission.stage);
     this.refs['objective-id'].textContent = state.mission.completed ? state.sideJob.active ? 'ROOK & VENN / RECOVERY' : 'VESPER BAY / AFTER HOURS' : 'P00 / THE WRONG CAR';
     this.refs['objective-count'].textContent = state.mission.completed ? 'FREE ROAM' : `0${stageIndex + 1} / 04`;
     this.refs['mission-progress'].style.width = `${state.mission.completed ? 100 : (stageIndex + 1) * 25}%`;
-    const path = objective.target ? streetRoute(position, objective.target) : [];
-    this.refs['objective-distance'].textContent = objective.target ? Math.max(0, Math.round(routeDistance(path))) + ' M' : '—';
     const speed = Math.round(Math.abs(vehicle?.speed ?? 0) * 3.6);
     this.refs.speed.textContent = String(speed).padStart(2, '0');
     const signedSpeed = vehicle ? vehicle.vx * Math.sin(vehicle.heading) - vehicle.vz * Math.cos(vehicle.heading) : 0;
@@ -149,7 +239,7 @@ export class GameUI {
     this.refs['vehicle-status'].textContent = vehicle ? condition < 25 ? 'ENGINE DAMAGE' : 'WET ASPHALT' : state.player.sprinting ? 'ON FOOT / SPRINTING' : 'ON FOOT';
     const prompt = interactionPrompt(state, WORLD);
     this.refs.interaction.hidden = !prompt || this.screen !== 'game'; this.refs['interaction-text'].textContent = prompt;
-    this.refs['interaction-key'].textContent = gamepad ? 'Y' : keyLabel(this.settings.bindings.interact);
+    this.refs['interaction-key'].textContent = interactionKey;
     this.refs['driving-hint'].hidden = state.time > 45 || !!this.currentLine;
     if (this.stage !== state.mission.stage) { this.stage = state.mission.stage; this.updateJournal(state); }
     const phase = state.wanted.phase;
@@ -168,17 +258,36 @@ export class GameUI {
     }
     this.mapFrame += dt;
     if (this.mapFrame > .1) {
-      this.mapFrame = 0; drawMap(this.refs.minimap as HTMLCanvasElement, state, path, false);
+      this.mapFrame = 0;
+      const path = objective.target ? streetRoute(position, objective.target) : [];
+      this.refs['objective-distance'].textContent = objective.target ? Math.max(0, Math.round(routeDistance(path))) + ' M' : '—';
+      drawMap(this.refs.minimap as HTMLCanvasElement, state, path, false);
       if (this.screen === 'map') drawMap(this.refs['full-map'] as HTMLCanvasElement, state, path, true);
     }
   }
 
   private updateJournal(state: GameState): void {
-    this.refs['pause-objective'].textContent = objectiveFor(state, WORLD).title;
-    this.refs['journal-title'].textContent = MISSION_BEATS[state.mission.stage].title;
-    this.refs['journal-text'].textContent = CHECKPOINT_LOG[state.mission.stage];
+    const objective = objectiveFor(state, WORLD);
+    this.refs['pause-objective'].textContent = objective.title;
+    this.refs['journal-title'].textContent = objective.title;
+    const journal = state.mission.targetWrecked && !state.mission.satchelRecovered
+      ? 'The Crown sedan is disabled. The satchel can still be recovered. ' + objective.detail
+      : state.mission.stage === 'return' && state.mission.satchelRecovered
+        ? 'Mara has cleared the pursuit and secured the satchel. Bring it to Rook & Venn in any usable car or on foot.'
+        : state.mission.completed && state.sideJob.active
+          ? 'Optional recovery contract. ' + objective.detail
+          : CHECKPOINT_LOG[state.mission.stage];
+    const interactionKey = this.promptMode.startsWith('true:') ? 'Y' : keyLabel(this.settings.bindings.interact);
+    this.refs['journal-text'].textContent = journal.replace(/(\bpress\s+)E\b/gi, `$1${interactionKey}`);
     const last = this.log.at(-1);
     this.refs['journal-dialogue'].textContent = last ? `${last.speaker} — “${last.text}”` : 'Another night in Vesper Bay.';
+    this.refs['transcript-count'].textContent = String(this.log.length);
+    this.refs['transcript-log'].replaceChildren(...[...this.log].reverse().map(line => {
+      const item = document.createElement('li'), speaker = document.createElement('strong'), text = document.createElement('p');
+      speaker.textContent = line.speaker; text.textContent = line.text;
+      item.append(speaker, text); return item;
+    }));
+    this.refs['transcript-log'].hidden = this.log.length === 0;
     this.refs['complete-cash'].textContent = money(Math.max(0, state.player.cash - 250));
     this.refs['complete-distance'].textContent = (state.stats.distance / 1000).toFixed(2) + ' KM';
   }

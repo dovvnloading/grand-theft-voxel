@@ -90,16 +90,21 @@ export class AudioEngine {
     if (this.music && this.context) this.target(this.music.gain, this.musicVolume, 0.18);
   }
 
+  /** Silence immediately when a tab loses focus, even if its render loop stops. */
+  setPaused(paused: boolean): void {
+    if (this.paused === paused) return;
+    this.paused = paused;
+    this.refreshMaster();
+    if (this.context) this.nextStep = this.context.currentTime + 0.07;
+  }
+
   update(frame: AudioFrame): void {
     const context = this.context;
     if (!context || context.state !== 'running' || this.disposed) return;
     const now = context.currentTime;
     const speed = clamp(Math.abs(frame.speed), 0, 90);
     const throttle = clamp(Math.abs(frame.throttle), 0, 1);
-    if (this.paused !== frame.paused) {
-      this.paused = frame.paused;
-      this.refreshMaster();
-    }
+    this.setPaused(frame.paused);
     this.pursuit = frame.pursuit;
 
     if (this.vehicle) this.target(this.vehicle.gain, frame.inVehicle ? 1 : 0, 0.16);

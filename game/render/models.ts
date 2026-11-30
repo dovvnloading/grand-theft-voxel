@@ -3,6 +3,37 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
 export type VehicleMeshKind = 'compact' | 'sedan' | 'coupe' | 'van' | 'patrol';
 
+interface VehicleRig {
+  wheels: THREE.Bone[];
+  brake: THREE.MeshStandardMaterial;
+  red?: THREE.MeshStandardMaterial;
+  blue?: THREE.MeshStandardMaterial;
+}
+interface CharacterRig { root: THREE.Bone; leftArm: THREE.Bone; rightArm: THREE.Bone; leftLeg: THREE.Bone; rightLeg: THREE.Bone }
+
+/** Rigid, voxel-preserving joints share one skinned draw call with the body. */
+export function poseVehicle(model: THREE.Group, state: { steering: number; wheelSpin: number; brakeLight: boolean; siren: boolean }, time: number, reducedFlashes = false): void {
+  const rig = model.userData.vehicleRig as VehicleRig | undefined;
+  if (!rig) return;
+  for (const wheel of rig.wheels) wheel.rotation.set(-(state.wheelSpin % (Math.PI * 2)), wheel.name === 'wheel-front' ? -state.steering * .48 : 0, 0, 'YXZ');
+  rig.brake.emissiveIntensity = state.brakeLight ? 5 : 1.3;
+  for (const [lamp, phase] of [[rig.red, 0], [rig.blue, Math.PI]] as const) {
+    if (lamp) lamp.emissiveIntensity = state.siren ? (reducedFlashes || Math.sin(time * 9 + phase) > 0 ? 5 : .4) : .5;
+  }
+}
+
+/** Opposing shoulders and hips keep the gait readable without deforming the voxel shapes. */
+export function poseCharacter(model: THREE.Group, phase: number, amount: number, sprinting = false): void {
+  const rig = model.userData.characterRig as CharacterRig | undefined;
+  if (!rig) return;
+  const blend = THREE.MathUtils.clamp(amount, 0, 1);
+  const stride = Math.sin(phase) * blend * (sprinting ? .75 : .52);
+  rig.leftLeg.rotation.x = stride; rig.rightLeg.rotation.x = -stride;
+  rig.leftArm.rotation.x = -stride * .72; rig.rightArm.rotation.x = stride * .72;
+  rig.root.rotation.set(sprinting ? -.08 * blend : 0, 0, Math.sin(phase) * .025 * blend);
+  rig.root.position.y = Math.abs(Math.sin(phase * 2)) * .035 * blend;
+}
+
 const cube = new THREE.BoxGeometry(1, 1, 1);
 const rubber = new THREE.MeshStandardMaterial({ color: 0x111a20, roughness: 0.95 });
 const trim = new THREE.MeshStandardMaterial({ color: 0x8caaa6, metalness: 0.65, roughness: 0.36 });
@@ -17,12 +48,13 @@ const paletteMaterials = new Set<THREE.Material>([rubber, trim, glass, cabin, he
 const disposedModels = new WeakSet<THREE.Group>();
 
 /** Bake boxes into a handful of material groups. Preserve lamps that animate independently. */
-function bakeModel(group: THREE.Group, preserve: Set<string> = new Set()): void {
+function bakeModel(group: THREE.Group, preserve: Set<string> = new Set(), pivots: THREE.Group[] = []): THREE.Bone[] {
   group.updateMatrixWorld(true);
   const neutral: THREE.BufferGeometry[] = [];
   const others = new Map<THREE.Material, { geometry: THREE.BufferGeometry[]; name: string }>();
   const remove: THREE.Mesh[] = [];
   const sourceMaterials = new Set<THREE.Material>();
+  const jointIndices = new Map<THREE.Object3D, number>(pivots.map((pivot, index) => [pivot, index + 1]));
   group.traverse(object => {
     if (!(object instanceof THREE.Mesh) || object.geometry !== cube) return;
     const material = object.material as THREE.MeshStandardMaterial;
@@ -39,6 +71,16 @@ function bakeModel(group: THREE.Group, preserve: Set<string> = new Set()): void 
       const colors = new Float32Array(geometry.attributes.position.count * 3);
       for (let i = 0; i < colors.length; i += 3) { colors[i] = material.color.r; colors[i + 1] = material.color.g; colors[i + 2] = material.color.b; }
       geometry.setAttribute('color', new THREE.BufferAttribute(colors, 3)); neutral.push(geometry);
+      if (pivots.length) {
+        let parent: THREE.Object3D | null = object.parent;
+        while (parent && !jointIndices.has(parent)) parent = parent.parent;
+        const joint = parent ? jointIndices.get(parent)! : 0;
+        const indices = new Uint16Array(geometry.attributes.position.count * 4);
+        const weights = new Float32Array(indices.length);
+        for (let i = 0; i < indices.length; i += 4) { indices[i] = joint; weights[i] = 1; }
+        geometry.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(indices, 4));
+        geometry.setAttribute('skinWeight', new THREE.Float32BufferAttribute(weights, 4));
+      }
     } else {
       const entry = others.get(material) ?? { geometry: [], name: object.name };
       entry.geometry.push(geometry); others.set(material, entry);
@@ -46,10 +88,27 @@ function bakeModel(group: THREE.Group, preserve: Set<string> = new Set()): void 
     remove.push(object);
   });
   remove.forEach(mesh => mesh.removeFromParent());
+  const bones: THREE.Bone[] = [];
   if (neutral.length) {
     const merged = mergeGeometries(neutral, false)!;
     neutral.forEach(geometry => geometry.dispose());
-    const mesh = new THREE.Mesh(merged, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.65, metalness: 0.18 }));
+    const material = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.65, metalness: 0.18 });
+    let mesh: THREE.Mesh;
+    if (pivots.length) {
+      const root = new THREE.Bone(); root.name = 'body-root'; bones.push(root);
+      for (const pivot of pivots) {
+        const bone = new THREE.Bone(); bone.name = pivot.name;
+        pivot.matrixWorld.decompose(bone.position, bone.quaternion, bone.scale);
+        root.add(bone); bones.push(bone);
+      }
+      const skinned = new THREE.SkinnedMesh(merged, material);
+      skinned.add(root); skinned.bind(new THREE.Skeleton(bones));
+      // Bounds must include the full animated stride/steering envelope, not only bind pose.
+      merged.computeBoundingSphere();
+      if (merged.boundingSphere) merged.boundingSphere.radius += .8;
+      if (merged.boundingSphere) skinned.boundingSphere = merged.boundingSphere.clone();
+      mesh = skinned;
+    } else mesh = new THREE.Mesh(merged, material);
     mesh.name = 'voxel-body'; mesh.castShadow = true; mesh.receiveShadow = true; group.add(mesh);
   }
   for (const [material, entry] of others) {
@@ -72,6 +131,7 @@ function bakeModel(group: THREE.Group, preserve: Set<string> = new Set()): void 
     }
   };
   removeEmptyGroups(group);
+  return bones;
 }
 
 /** Terminal, idempotent cleanup. Returned models own every mesh geometry and material. */
@@ -81,13 +141,16 @@ export function disposeModel(group: THREE.Group): void {
   group.removeFromParent();
   const geometries = new Set<THREE.BufferGeometry>();
   const materials = new Set<THREE.Material>();
+  const skeletons = new Set<THREE.Skeleton>();
   group.traverse(object => {
     if (!(object instanceof THREE.Mesh)) return;
+    if (object instanceof THREE.SkinnedMesh) skeletons.add(object.skeleton);
     geometries.add(object.geometry);
     for (const material of Array.isArray(object.material) ? object.material : [object.material]) materials.add(material);
   });
   geometries.forEach(geometry => geometry.dispose());
   materials.forEach(material => material.dispose());
+  skeletons.forEach(skeleton => skeleton.dispose());
   group.clear();
   group.userData = {};
 }
@@ -116,6 +179,7 @@ export function createVehicleMesh(kind: VehicleMeshKind, color?: number): THREE.
   const paint = new THREE.MeshStandardMaterial({ color: color ?? dimensions.paint, metalness: 0.32, roughness: 0.4 });
   const darker = paint.clone(); darker.color.multiplyScalar(0.71); darker.roughness = 0.5;
   const brakeLamp = taillight.clone();
+  const wheelPivots: THREE.Group[] = [];
   box(g, rubber, 0, 0.3, 0, w - 0.2, 0.28, l - 0.2);
   box(g, paint, 0, 0.65, 0, w, 0.55, l - 0.25, 'body');
   box(g, paint, 0, 0.9, 0, w - 0.16, 0.15, l - 0.6);
@@ -146,6 +210,7 @@ export function createVehicleMesh(kind: VehicleMeshKind, color?: number): THREE.
       box(wheel, trim, side * 0.16, 0, 0, 0.025, 0.33, 0.34);
       box(wheel, rubber, side * 0.18, 0, 0, 0.03, 0.12, 0.12);
       g.add(wheel);
+      wheelPivots.push(wheel);
     }
   }
   box(g, white, 0, 0.57, l / 2 + 0.1, 0.55, 0.18, 0.025);
@@ -179,8 +244,10 @@ export function createVehicleMesh(kind: VehicleMeshKind, color?: number): THREE.
   ], 3));
   const beams = new THREE.Mesh(beamGeometry, new THREE.MeshBasicMaterial({ color: 0xffe6a4, transparent: true, opacity: 0.065, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending }));
   beams.name = 'headlight-beams'; beams.renderOrder = 2; g.add(beams);
-  g.userData.kind = kind; g.userData.length = l; g.userData.width = w;
-  bakeModel(g, new Set(['siren-red', 'siren-blue']));
+  g.userData.kind = kind; g.userData.color = color ?? dimensions.paint; g.userData.length = l; g.userData.width = w;
+  const bones = bakeModel(g, new Set(['siren-red', 'siren-blue']), wheelPivots);
+  const lampMaterial = (name: string): THREE.MeshStandardMaterial | undefined => (g.getObjectByName(name) as THREE.Mesh<THREE.BufferGeometry, THREE.MeshStandardMaterial> | undefined)?.material;
+  g.userData.vehicleRig = { wheels: bones.slice(1), brake: lampMaterial('brake-light')!, red: lampMaterial('siren-red'), blue: lampMaterial('siren-blue') } satisfies VehicleRig;
   return g;
 }
 
@@ -192,6 +259,7 @@ export function createCharacterMesh(color = 0xbda16b): THREE.Group {
   const skin = new THREE.MeshStandardMaterial({ color: 0xc59a7d, roughness: 0.94 });
   const hair = new THREE.MeshStandardMaterial({ color: 0x302b2a, roughness: 0.95 });
   const bag = new THREE.MeshStandardMaterial({ color: 0x61483c, roughness: 0.9 });
+  const pivots: THREE.Group[] = [];
   box(g, cloth, 0, 1.12, 0, 0.66, 0.7, 0.4, 'torso');
   box(g, skin, 0, 1.69, -0.025, 0.43, 0.44, 0.43);
   box(g, hair, 0, 1.89, 0.02, 0.47, 0.16, 0.46);
@@ -202,12 +270,15 @@ export function createCharacterMesh(color = 0xbda16b): THREE.Group {
     const arm = new THREE.Group(); arm.position.set(side * 0.42, 1.32, 0); arm.name = side < 0 ? 'left-arm' : 'right-arm';
     box(arm, cloth, 0, -0.2, 0, 0.2, 0.53, 0.27);
     box(arm, skin, 0, -0.5, -0.02, 0.19, 0.15, 0.2); g.add(arm);
+    pivots.push(arm);
     const leg = new THREE.Group(); leg.position.set(side * 0.18, 0.78, 0); leg.name = side < 0 ? 'left-leg' : 'right-leg';
     box(leg, trousers, 0, -0.32, 0, 0.25, 0.62, 0.3);
     box(leg, rubber, 0, -0.67, -0.075, 0.28, 0.16, 0.44); g.add(leg);
+    pivots.push(leg);
   }
   box(g, bag, 0.4, 0.88, 0.09, 0.26, 0.4, 0.42);
   box(g, bag, 0.13, 1.18, -0.212, 0.08, 0.66, 0.045);
-  bakeModel(g);
+  const [root, leftArm, leftLeg, rightArm, rightLeg] = bakeModel(g, new Set(), pivots);
+  g.userData.characterRig = { root, leftArm, rightArm, leftLeg, rightLeg } satisfies CharacterRig;
   return g;
 }

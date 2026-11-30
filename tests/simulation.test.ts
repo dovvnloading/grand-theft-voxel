@@ -192,6 +192,109 @@ test('save round trip preserves committed rewards and checkpoint state, not tran
 test('save validation rejects damaged, future, contradictory and non-finite data', () => {
   const valid = serializeSave(finishP00());
   const altered = (mutate: (value: any) => void) => { const value = JSON.parse(valid); mutate(value); return JSON.stringify(value); };
-  const bad = ['{', '{}', altered(v => { v.version = 2; }), altered(v => { v.checkpoint.cash = -1; }), altered(v => { v.checkpoint.vehicle.x = null; }), altered(v => { v.checkpoint.mission.evidence = false; }), altered(v => { v.checkpoint.rewardLedger.push('p00_pay'); }), altered(v => { v.checkpoint.mission.stage = 'missing'; })];
+  const bad = ['{', '{}', altered(v => { v.version = 2; }), altered(v => { v.checkpoint.cash = -1; }), altered(v => { v.checkpoint.vehicle.x = null; }), altered(v => { v.checkpoint.mission.evidence = false; }), altered(v => { v.checkpoint.rewardLedger.push('p00_pay'); }), altered(v => { v.checkpoint.mission.stage = 'missing'; }), altered(v => { v.checkpoint.targetVehicle.id = 'starter'; }), altered(v => { v.checkpoint.targetVehicle.health = -1; }), altered(v => { v.checkpoint.targetVehicle = null; })];
   for (const raw of bad) assert.throws(() => restoreSave(raw, WORLD), SaveValidationError);
+});
+
+test('an abandoned Crown stays discoverable and retains its checkpoint position', () => {
+  const s = takeTarget(); placeCar(s, { x: -80, z: -40 }); interact(s, WORLD);
+  const van = s.vehicles.find(car => car.id === 'parked-van')!;
+  Object.assign(s.player, { x: van.x + 3, z: van.z }); interact(s, WORLD);
+  assert.equal(s.player.vehicleId, van.id);
+  advance(s, 0.1); s.vehicles = s.vehicles.filter(car => car.role !== 'police'); advance(s, 25);
+  assert.equal(s.mission.stage, 'return');
+  const crown = s.vehicles.find(car => car.id === 'crown')!;
+  assert.deepEqual(objectiveFor(s, WORLD).target, { x: crown.x, z: crown.z });
+  const restored = restoreSave(serializeSave(s), WORLD), recoveredCrown = restored.vehicles.find(car => car.id === 'crown')!;
+  assert.equal(restored.player.vehicleId, van.id);
+  assert.deepEqual({ x: recoveredCrown.x, z: recoveredCrown.z }, { x: crown.x, z: crown.z });
+  assert.equal(recoveredCrown.health, crown.health);
+  const legacy = JSON.parse(serializeSave(s)); delete legacy.checkpoint.targetVehicle;
+  const restoredLegacy = restoreSave(JSON.stringify(legacy), WORLD);
+  assert.equal(restoredLegacy.mission.stage, 'return'); assert.equal(restoredLegacy.player.cash, 330);
+  assert.deepEqual(objectiveFor(restoredLegacy, WORLD).target, WORLD.locations.target);
+});
+
+test('a Crown wreck before pickup does not replace the opening objective or invalidate its checkpoint', () => {
+  const s = createGame(WORLD), crown = s.vehicles.find(car => car.id === 'crown')!;
+  crown.health = 0; s.mission.targetWrecked = true;
+  assert.equal(objectiveFor(s, WORLD).title, 'One last delivery');
+  placeCar(s, WORLD.locations.yard); interact(s, WORLD);
+  assert.equal(objectiveFor(s, WORLD).title, 'Recover the satchel');
+  const restored = restoreSave(serializeSave(s), WORLD);
+  assert.equal(restored.mission.stage, 'collect'); assert.equal(restored.player.cash, 330);
+  assert.equal(restored.vehicles.find(car => car.id === 'crown')!.health, 0);
+});
+
+test('contextual boarding respects walls and repair prompts match the action and actual price', () => {
+  const world = openWorld(), s = createGame(world); s.vehicles = [activeVehicle(s)!];
+  Object.assign(activeVehicle(s)!, { x: 0, z: 0 }); Object.assign(s.player, { vehicleId: null, x: 4, z: 0 }); s.vehicles[0].driver = null;
+  world.obstacles = [{ id: 'boarding-wall', x: 2, z: 0, width: 0.5, depth: 10, height: 4 }];
+  assert.equal(interactionPrompt(s, world), null); interact(s, world); assert.equal(s.player.vehicleId, null);
+  const repaired = finishP00(); placeCar(repaired, WORLD.locations.repair);
+  activeVehicle(repaired)!.health = 50; activeVehicle(repaired)!.speed = 5;
+  assert.equal(interactionPrompt(repaired, WORLD), 'Exit vehicle');
+  activeVehicle(repaired)!.speed = 0; repaired.player.cash = 35;
+  assert.equal(interactionPrompt(repaired, WORLD), 'Repair vehicle · $35');
+  interact(repaired, WORLD); assert.equal(repaired.player.cash, 0); assert.equal(activeVehicle(repaired)!.health, 100);
+  assert.equal(repaired.events.at(-1)!.value, 35);
+});
+
+test('an active pursuit blocks repo handover without consuming the car or payout', () => {
+  const s = finishP00(); interact(s, WORLD);
+  const side = s.vehicles.find(car => car.id === s.sideJob.carId)!;
+  Object.assign(s.player, { x: side.x + 3, z: side.z }); interact(s, WORLD); placeCar(s, WORLD.locations.yard);
+  s.wanted.phase = 'pursuit'; s.wanted.tier = 1;
+  assert.equal(interactionPrompt(s, WORLD), 'Lose the tail before handover');
+  interact(s, WORLD); assert.equal(s.sideJob.active, true); assert.equal(s.sideJob.completed, 0); assert.equal(s.player.cash, 780); assert.equal(s.player.vehicleId, side.id);
+  s.wanted.phase = 'clear'; s.wanted.tier = 0; interact(s, WORLD);
+  assert.equal(s.sideJob.completed, 1); assert.equal(s.player.cash, 955);
+});
+
+test('abandoned side repos stay marked and disabled uncollected repos explain recovery', () => {
+  const s = finishP00(); interact(s, WORLD);
+  const side = s.vehicles.find(car => car.id === s.sideJob.carId)!;
+  Object.assign(s.player, { x: side.x + 3, z: side.z }); interact(s, WORLD); placeCar(s, { x: -80, z: -40 }); interact(s, WORLD);
+  assert.equal(s.sideJob.active, true); assert.equal(s.player.vehicleId, null);
+  assert.deepEqual(objectiveFor(s, WORLD).target, { x: side.x, z: side.z });
+  resetCheckpoint(s, WORLD);
+  s.vehicles.find(car => car.id === s.sideJob.carId)!.health = 0;
+  assert.equal(s.sideJob.active, false); assert.equal(objectiveFor(s, WORLD).title, 'Repo vehicle disabled');
+});
+
+test('clearing a pursuit in a fresh wreck preserves the satchel recovery route after reload', () => {
+  const s = takeTarget(), crown = activeVehicle(s)!;
+  crown.health = 0; s.mission.targetWrecked = true; s.wanted.phase = 'cooldown'; s.wanted.timer = FIXED_STEP / 2;
+  stepGame(s, EMPTY_INPUT, FIXED_STEP, WORLD);
+  assert.equal(s.mission.stage, 'return'); assert.equal(s.player.vehicleId, 'crown');
+  const restored = restoreSave(serializeSave(s), WORLD);
+  assert.notEqual(restored.player.vehicleId, 'crown'); assert.equal(restored.vehicles.find(car => car.id === 'crown')!.health, 0);
+  assert.equal(objectiveFor(restored, WORLD).title, 'Recover the satchel');
+});
+
+test('cleared responders remain while visible and retire only outside the camera', () => {
+  const s = finishP00(), patrol = structuredClone(activeVehicle(s)!);
+  Object.assign(patrol, { id: 'cleared-patrol', kind: 'patrol', role: 'police', driver: 'police', x: -80, z: -90 }); s.vehicles.push(patrol);
+  stepGame(s, EMPTY_INPUT, FIXED_STEP, WORLD, WORLD.bounds);
+  assert.ok(s.vehicles.some(car => car.id === patrol.id));
+  stepGame(s, EMPTY_INPUT, FIXED_STEP, WORLD, { minX: -65, maxX: -20, minZ: 25, maxZ: 60 });
+  assert.equal(s.vehicles.some(car => car.id === patrol.id), false);
+});
+
+test('a wreck offers a front escape and a fully trapped wreck recovers without event spam', () => {
+  const world = openWorld();
+  world.obstacles = [
+    { id: 'left', x: -2.5, z: 0, width: 1, depth: 5, height: 4 },
+    { id: 'right', x: 2.5, z: 0, width: 1, depth: 5, height: 4 },
+    { id: 'rear', x: 0, z: 3.8, width: 6, depth: 1, height: 4 },
+  ];
+  const s = createGame(world); s.vehicles = [activeVehicle(s)!]; placeCar(s, { x: 0, z: 0 }); activeVehicle(s)!.health = 0;
+  advance(s, 1.5, {}, world); assert.equal(s.player.vehicleId, null); assert.ok(s.player.z < -3);
+  const trappedWorld = { ...world, obstacles: [...world.obstacles, { id: 'front', x: 0, z: -3.8, width: 6, depth: 1, height: 4 }] };
+  const trapped = createGame(trappedWorld); trapped.vehicles = [activeVehicle(trapped)!]; placeCar(trapped, { x: 0, z: 0 }); activeVehicle(trapped)!.health = 0;
+  advance(trapped, 6, {}, trappedWorld);
+  assert.equal(trapped.mission.failures, 1); assert.ok(activeVehicle(trapped)!.health > 0);
+  assert.ok(Math.abs(activeVehicle(trapped)!.z - trappedWorld.locations.starter.z) < 0.1);
+  assert.equal(trapped.events.filter(event => event.key === 'vehicle_stranded').length, 1);
+  assert.equal(trapped.events.filter(event => event.key === 'exit_blocked').length, 0);
 });

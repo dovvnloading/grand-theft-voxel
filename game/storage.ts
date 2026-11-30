@@ -30,15 +30,21 @@ function preserveUnreadable(storage: SaveStorage, raw: string): void {
   throw new Error('Could not preserve an unreadable checkpoint.');
 }
 
-/** Protect bad input before rotating. A storage failure never erases the original slot. */
+/** Quarantine unreadable bytes, then rotate only valid checkpoints before the final write. */
 export function storeCheckpoint(storage: SaveStorage, state: GameState, world: WorldDefinition): void {
   const snapshot = serializeSave(state);
   restoreSave(snapshot, world);
   const previous = [0, 1, 2].map(slot => storage.getItem(SAVE_PREFIX + slot));
+  const valid: string[] = [];
   for (const raw of previous) {
     if (raw === null) continue;
-    try { restoreSave(raw, world); } catch { preserveUnreadable(storage, raw); }
+    try { restoreSave(raw, world); valid.push(raw); } catch { preserveUnreadable(storage, raw); }
   }
-  for (let slot = 2; slot > 0; slot--) if (previous[slot - 1] !== null) storage.setItem(SAVE_PREFIX + slot, previous[slot - 1]!);
+  // In particular, do not overwrite the only good fallback in slot 2 with a
+  // corrupt slot 1. A later quota failure must still leave a playable checkpoint.
+  if (valid.length) {
+    storage.setItem(SAVE_PREFIX + '2', valid[1] ?? valid[0]);
+    storage.setItem(SAVE_PREFIX + '1', valid[0]);
+  }
   storage.setItem(SAVE_PREFIX + '0', snapshot);
 }

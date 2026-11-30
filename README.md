@@ -12,7 +12,7 @@ Grand Theft Voxel is the repository/project name. **LOW WATER** is the proposed 
 
 ## Project status
 
-**First playable engine pass v0.1 / narrative continuity v0.3.** The repository now contains a playable browser implementation of **P00 — The Wrong Car**: an authored voxel district, overhead driving, on-foot movement, traffic, pursuit, mission checkpoints, repair and optional recovery contracts. TypeScript owns the deterministic simulation; Three.js renders the city. This is an engine spike and the first playable slice, not the complete campaign or a claim that the production quality gates below have been met. Target hardware and the final native production engine remain open decisions. The existing repository license is unchanged.
+**First playable engine pass v0.1.1 / narrative continuity v0.3.** The repository now contains a playable browser implementation of **P00 — The Wrong Car**: an authored voxel district, overhead driving, on-foot movement, traffic, pursuit, mission checkpoints, repair and optional recovery contracts. TypeScript owns the deterministic simulation; Three.js renders the city. This is an engine spike and the first playable slice, not the complete campaign or a claim that the production quality gates below have been met. Target hardware and the final native production engine remain open decisions. The existing repository license is unchanged.
 
 ### Run the first playable
 
@@ -50,10 +50,16 @@ All game geometry, signs and audio are generated locally by the project. There a
 | Enter, exit, deliver, repair | E | Y |
 | Map / journal | M or Tab | View |
 | Pause | Escape | Menu |
-| Radio music toggle | R | HUD button |
-| Camera zoom | + / − or scroll | Settings default |
+| Radio music toggle | R | X |
+| Camera zoom | + / − or scroll | LB / RB |
+
+Controller menus use the D-pad or left stick, **A** to select, **B** to return, and left/right to adjust settings. Touch braking also becomes sprint while on foot.
 
 Stop inside the marked bay and **press E** to finish a delivery. Breaking sight and staying clear ends a pursuit. Story-critical payments commit once, and three rotating browser saves preserve the latest safe checkpoint. A reload during an uncommitted chase returns to the last safe story checkpoint. Unreadable saves are preserved and an older valid slot is attempted.
+
+### Quality pass 02
+
+The second pass adds articulated wheels, rigid-joint walking animation, controller-operated menus, remapped guidance, and a readable recent-dialogue archive. It fixes abandoned mission-car guidance and persistence, trapped-wreck recovery, through-wall interactions, visible patrol retirement, camera snaps, brake lamps, immediate audio pause, and an interrupted-save fallback defect. The suite includes a complete simulation-driven P00 route through real movement and interaction inputs, followed by save reload. See [the validation record](docs/15-first-playable-validation.md) for the evidence and outstanding hands-on gates.
 
 **Current boundaries:** one compact district, one prologue, abstract arcade pursuit and simplified traffic. No full campaign, combat system, interiors, native executable, console build, multiplayer, recorded voice acting or final hardware performance certification is claimed. The broader documents remain design targets. See [engine architecture](docs/14-engine-architecture.md), [asset/audio provenance](docs/13-audio-and-asset-provenance.md), and [validation and hands-on acceptance](docs/15-first-playable-validation.md). Browser playthrough and hardware frame-rate verification remain open because the managed preview relay was unavailable and the private hosted build required a fresh browser sign-in.
 

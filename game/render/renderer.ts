@@ -5,7 +5,8 @@ import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js'
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { createCity } from './city';
-import { createVehicleMesh, createCharacterMesh, disposeModel } from './models';
+import { createVehicleMesh, createCharacterMesh, disposeModel, poseCharacter, poseVehicle } from './models';
+import { frameCamera, groundViewBounds } from './camera';
 import { WORLD } from '../world';
 import type { GameState, GameInput } from '../core/types';
 import { activePosition, objectiveFor } from '../core/simulation';
@@ -29,12 +30,11 @@ export class GameRenderer {
   private actors = new Map<string, THREE.Group>();
   private previous = new Map<string, Pose>();
   private player = createCharacterMesh();
+  private playerStride = 0;
+  private playerGait = 0;
   private focus = new THREE.Vector3(-8, 0, 20);
   private desiredFocus = new THREE.Vector3();
   private projected = new THREE.Vector3();
-  private viewRay = new THREE.Raycaster();
-  private viewPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
-  private viewIntersection = new THREE.Vector3();
   private cameraHeight = 145;
   private cameraDepth = 72;
   private viewHeight = 156;
@@ -55,7 +55,6 @@ export class GameRenderer {
   private pedestrians: { mesh: THREE.Group; x: number; z: number; axis: 'x' | 'z'; start: number; end: number; speed: number; direction: number }[] = [];
   private shake = 0;
   private time = 0;
-  private routeGlow: THREE.Line | null = null;
   private resizeObserver: ResizeObserver;
 
   constructor(private container: HTMLElement) {
@@ -180,6 +179,10 @@ export class GameRenderer {
     this.cameraHeight = 150;
     this.cameraDepth = 33;
     this.previous.clear();
+    this.shake = 0;
+    this.playerStride = 0; this.playerGait = 0;
+    poseCharacter(this.player, 0, 0);
+    this.updateCamera();
   }
 
   setQuality(quality: 'high' | 'low'): void {
@@ -192,6 +195,7 @@ export class GameRenderer {
   }
 
   impact(x: number, z: number, force: number): void {
+    if (this.reducedMotion) return;
     this.shake = Math.min(.9, force * .03);
     for (let i = 0; i < Math.min(22, 4 + force); i++) this.spawnParticle(x, z, .4, 0xe4af6a, .7, .12 + Math.random() * .15, 3.5);
   }
@@ -203,6 +207,7 @@ export class GameRenderer {
 
   render(state: GameState, input: GameInput, dt: number, alpha: number, titleMode: boolean, paused: boolean): void {
     this.renderer.info.reset();
+    if (paused) dt = 0;
     this.time += dt;
     const time = this.time;
     const vehicle = state.vehicles.find(v => v.id === state.player.vehicleId);
@@ -212,6 +217,9 @@ export class GameRenderer {
     for (const entity of state.vehicles) {
       alive.add(entity.id);
       let mesh = this.actors.get(entity.id);
+      if (mesh && (mesh.userData.kind !== entity.kind || mesh.userData.color !== entity.color)) {
+        disposeModel(mesh); this.actors.delete(entity.id); mesh = undefined;
+      }
       if (!mesh) { mesh = createVehicleMesh(entity.kind, entity.color); this.actors.set(entity.id, mesh); this.scene.add(mesh); }
       const previous = this.previous.get(entity.id) ?? entity;
       mesh.position.set(THREE.MathUtils.lerp(previous.x, entity.x, alpha), .035, THREE.MathUtils.lerp(previous.z, entity.z, alpha));
@@ -223,24 +231,20 @@ export class GameRenderer {
         mesh.rotation.z = damp(mesh.rotation.z, 0, 8, dt);
         mesh.rotation.x = damp(mesh.rotation.x, 0, 8, dt);
       }
-      mesh.traverse(child => {
-        if (child.name === 'brake-light' && child instanceof THREE.Mesh) (child.material as THREE.MeshStandardMaterial).emissiveIntensity = entity.id === state.player.vehicleId && (input.throttle < 0 || input.handbrake) ? 5 : 1.3;
-        if (child.name === 'siren-red' || child.name === 'siren-blue') {
-          const active = entity.siren;
-          const on = this.reducedFlashes || Math.sin(time * 9 + (child.name === 'siren-red' ? 0 : Math.PI)) > 0;
-          if (child instanceof THREE.Mesh) (child.material as THREE.MeshStandardMaterial).emissiveIntensity = active ? (on ? 5 : .4) : .5;
-        }
-      });
-      if (entity.health < 35 && !paused && Math.random() < dt * 9) this.spawnParticle(entity.x, entity.z, 1.5, 0x65706d, 1.6, .5, 1.2);
+      poseVehicle(mesh, entity, time, this.reducedFlashes);
+      if (entity.health < 35 && !this.reducedMotion && Math.random() < dt * 9) this.spawnParticle(entity.x, entity.z, 1.5, 0x65706d, 1.6, .5, 1.2);
     }
     for (const [id, mesh] of this.actors) if (!alive.has(id)) { this.scene.remove(mesh); disposeModel(mesh); this.actors.delete(id); }
     this.player.visible = !vehicle;
     const prevPlayer = this.previous.get('player') ?? state.player;
     this.player.position.set(THREE.MathUtils.lerp(prevPlayer.x, state.player.x, alpha), 0, THREE.MathUtils.lerp(prevPlayer.z, state.player.z, alpha));
     this.player.rotation.y = -angleLerp(prevPlayer.heading, state.player.heading, alpha);
-    if (!vehicle && !paused && (input.moveX || input.moveZ)) this.player.position.y = Math.abs(Math.sin(time * 13)) * .08;
+    this.playerGait = damp(this.playerGait, !vehicle && state.player.moving ? 1 : 0, 12, dt);
+    this.playerStride += dt * this.playerGait * (state.player.sprinting ? 16 : 10);
+    poseCharacter(this.player, this.playerStride, this.playerGait, state.player.sprinting);
+    const displayedPosition = vehicle ? this.actors.get(vehicle.id)!.position : this.player.position;
     this.playerRing.visible = !titleMode;
-    this.playerRing.position.set(pos.x, .18, pos.z);
+    this.playerRing.position.set(displayedPosition.x, .18, displayedPosition.z);
     this.playerRing.scale.setScalar(vehicle ? 1.75 : 1);
     (this.playerRing.material as THREE.MeshBasicMaterial).opacity = vehicle ? .16 : .65;
 
@@ -249,48 +253,48 @@ export class GameRenderer {
     if (objective.target) this.beacon.position.set(objective.target.x, 0, objective.target.z);
     this.beaconRing.scale.setScalar(this.reducedMotion ? 1 : 1 + Math.sin(time * 2.5) * .05);
     this.city.update(dt, time, this.reducedMotion || this.reducedFlashes);
-    if (titleMode) this.desiredFocus.set(11 + Math.sin(time * .035) * 3, 0, 5 + Math.cos(time * .04) * 2);
+    if (titleMode) this.desiredFocus.set(11 + (this.reducedMotion ? 0 : Math.sin(time * .035) * 3), 0, 5 + (this.reducedMotion ? 0 : Math.cos(time * .04) * 2));
     else this.desiredFocus.set(pos.x + (vehicle?.vx ?? 0) * .48, 0, pos.z + (vehicle?.vz ?? 0) * .48);
     this.focus.lerp(this.desiredFocus, 1 - Math.exp(-(titleMode ? .7 : this.reducedMotion ? 12 : 4.3) * dt));
     this.viewHeight = damp(this.viewHeight, (titleMode ? 180 : 94 + Math.min(speed, 32) * .9) * this.zoom, 2.6, dt);
     this.cameraDepth = damp(this.cameraDepth, titleMode ? 82 : 33, 2, dt);
     const shake = this.reducedMotion ? 0 : this.shake;
     this.shake = Math.max(0, this.shake - dt * 2);
-    this.camera.position.set(this.focus.x + Math.sin(time * 74) * shake, this.cameraHeight, this.focus.z + this.cameraDepth);
-    this.camera.lookAt(this.focus);
-    const aspect = this.container.clientWidth / Math.max(1, this.container.clientHeight);
-    this.camera.left = -this.viewHeight * aspect / 2; this.camera.right = this.viewHeight * aspect / 2;
-    this.camera.top = this.viewHeight / 2; this.camera.bottom = -this.viewHeight / 2;
-    this.camera.near = .5; this.camera.far = 600; this.camera.updateProjectionMatrix();
+    this.updateCamera(Math.sin(time * 74) * shake);
     this.sun.position.set(this.focus.x - 55, 105, this.focus.z + 30);
     this.sun.target.position.copy(this.focus);
     for (let i = 0; i < 2; i++) {
       this.headlights[i].visible = !!vehicle;
       if (vehicle) {
-        const rightX = Math.cos(vehicle.heading), rightZ = Math.sin(vehicle.heading);
-        const fX = Math.sin(vehicle.heading), fZ = -Math.cos(vehicle.heading);
+        const heading = -this.actors.get(vehicle.id)!.rotation.y;
+        const rightX = Math.cos(heading), rightZ = Math.sin(heading);
+        const fX = Math.sin(heading), fZ = -Math.cos(heading);
         const sign = i === 0 ? -.65 : .65;
-        this.headlights[i].position.set(pos.x + rightX * sign + fX * 1.7, 1.1, pos.z + rightZ * sign + fZ * 1.7);
-        this.lightTargets[i].position.set(pos.x + fX * 20, 0, pos.z + fZ * 20);
+        this.headlights[i].position.set(displayedPosition.x + rightX * sign + fX * 1.7, 1.1, displayedPosition.z + rightZ * sign + fZ * 1.7);
+        this.lightTargets[i].position.set(displayedPosition.x + fX * 20, 0, displayedPosition.z + fZ * 20);
       }
     }
     this.rain.position.set(this.focus.x, 0, this.focus.z);
-    for (let i = 0; i < this.rainCount; i++) {
-      const idx = i * 6;
-      this.rainData[idx + 1] -= dt * 31; this.rainData[idx + 4] -= dt * 31;
-      if (this.rainData[idx + 1] < 0) { this.rainData[idx + 1] += 70; this.rainData[idx + 4] += 70; }
+    if (!this.reducedMotion && dt > 0) {
+      for (let i = 0; i < this.rainCount; i++) {
+        const idx = i * 6;
+        this.rainData[idx + 1] -= dt * 31; this.rainData[idx + 4] -= dt * 31;
+        if (this.rainData[idx + 1] < 0) { this.rainData[idx + 1] += 70; this.rainData[idx + 4] += 70; }
+      }
+      this.rain.geometry.attributes.position.needsUpdate = true;
     }
-    this.rain.geometry.attributes.position.needsUpdate = true;
     this.rain.visible = !this.reducedMotion;
     for (const pedestrian of this.pedestrians) {
       if (!paused) {
         pedestrian[pedestrian.axis] += pedestrian.direction * pedestrian.speed * dt;
         if (pedestrian[pedestrian.axis] > pedestrian.end || pedestrian[pedestrian.axis] < pedestrian.start) pedestrian.direction *= -1;
-        pedestrian.mesh.position.set(pedestrian.x, Math.abs(Math.sin(time * 7 + pedestrian.start)) * .035, pedestrian.z);
+        pedestrian.mesh.position.set(pedestrian.x, 0, pedestrian.z);
         pedestrian.mesh.rotation.y = pedestrian.axis === 'x' ? -pedestrian.direction * Math.PI / 2 : pedestrian.direction > 0 ? Math.PI : 0;
+        poseCharacter(pedestrian.mesh, time * pedestrian.speed * 8 + pedestrian.start, .7);
       }
     }
-    if (!paused && vehicle && speed > 8 && Math.random() < dt * 35) this.spawnParticle(pos.x - Math.sin(vehicle.heading) * 2, pos.z + Math.cos(vehicle.heading) * 2, .15, input.handbrake ? 0xb3c4bd : 0x567f7b, .45, .14, 1.5);
+    if (!this.reducedMotion && vehicle && speed > 8 && Math.random() < dt * 35) this.spawnParticle(pos.x - Math.sin(vehicle.heading) * 2, pos.z + Math.cos(vehicle.heading) * 2, .15, input.handbrake ? 0xb3c4bd : 0x567f7b, .45, .14, 1.5);
+    if (this.reducedMotion) this.particlePool.length = 0;
     let particleIndex = 0;
     this.particlePool = this.particlePool.filter(p => {
       p.life -= dt;
@@ -316,21 +320,17 @@ export class GameRenderer {
   }
 
   groundViewBounds(): { minX: number; maxX: number; minZ: number; maxZ: number } {
-    const bounds = { minX: Infinity, maxX: -Infinity, minZ: Infinity, maxZ: -Infinity };
-    this.camera.updateMatrixWorld();
-    for (const [x, y] of [[-1, -1], [-1, 1], [1, -1], [1, 1]]) {
-      this.viewRay.setFromCamera(new THREE.Vector2(x, y), this.camera);
-      if (this.viewRay.ray.intersectPlane(this.viewPlane, this.viewIntersection)) {
-        bounds.minX = Math.min(bounds.minX, this.viewIntersection.x); bounds.maxX = Math.max(bounds.maxX, this.viewIntersection.x);
-        bounds.minZ = Math.min(bounds.minZ, this.viewIntersection.z); bounds.maxZ = Math.max(bounds.maxZ, this.viewIntersection.z);
-      }
-    }
-    return Number.isFinite(bounds.minX) ? bounds : { minX: -1e6, maxX: 1e6, minZ: -1e6, maxZ: 1e6 };
+    return groundViewBounds(this.camera);
+  }
+
+  private updateCamera(shakeX = 0): void {
+    frameCamera(this.camera, this.focus, this.container.clientWidth, this.container.clientHeight, this.viewHeight, this.cameraHeight, this.cameraDepth, shakeX);
   }
 
   private resize(): void {
-    const width = this.container.clientWidth, height = this.container.clientHeight;
+    const width = Math.max(1, this.container.clientWidth), height = Math.max(1, this.container.clientHeight);
     this.renderer.setSize(width, height); this.composer.setSize(width, height);
+    this.updateCamera();
   }
 
   getStats(): { calls: number; triangles: number; geometries: number; textures: number } {
@@ -340,6 +340,9 @@ export class GameRenderer {
 
   dispose(): void {
     this.resizeObserver.disconnect(); this.city.dispose();
+    this.actors.forEach(disposeModel); this.actors.clear();
+    this.pedestrians.forEach(pedestrian => disposeModel(pedestrian.mesh)); this.pedestrians.length = 0;
+    disposeModel(this.player);
     for (const pass of this.composer.passes) pass.dispose();
     this.composer.dispose(); this.sun.shadow.dispose();
     const geometries = new Set<THREE.BufferGeometry>(), materials = new Set<THREE.Material>();

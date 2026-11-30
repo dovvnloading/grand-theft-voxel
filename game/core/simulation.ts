@@ -1,4 +1,4 @@
-import type { Checkpoint, Collider, GameEvent, GameInput, GameState, MissionStage, Objective, Vec2, VehicleKind, VehicleRole, VehicleSpec, VehicleState, ViewBounds, WorldDefinition } from './types';
+import type { Checkpoint, Collider, GameEvent, GameInput, GameState, MissionStage, Objective, Vec2, VehicleKind, VehicleRole, VehicleSnapshot, VehicleSpec, VehicleState, ViewBounds, WorldDefinition } from './types';
 
 export const FIXED_STEP = 1 / 60;
 export const EMPTY_INPUT: GameInput = { throttle: 0, steer: 0, brake: 0, handbrake: false, moveX: 0, moveZ: 0, sprint: false, interact: false };
@@ -14,6 +14,8 @@ const distance = (a: Vec2, b: Vec2) => Math.hypot(a.x - b.x, a.z - b.z);
 const angleDelta = (a: number, b: number) => Math.atan2(Math.sin(a - b), Math.cos(a - b));
 const copyPoint = (p: Vec2): Vec2 => ({ x: p.x, z: p.z });
 const near = (a: Vec2, b: Vec2, r: number) => distance(a, b) < r;
+const outsideView = (p: Vec2, view: ViewBounds, margin = 8) => p.x < view.minX - margin || p.x > view.maxX + margin || p.z < view.minZ - margin || p.z > view.maxZ + margin;
+const snapshotVehicle = (car: VehicleState, minimumHealth = 0): VehicleSnapshot => ({ id: car.id, kind: car.kind, x: car.x, z: car.z, heading: car.heading, health: Math.max(minimumHealth, car.health), color: car.color });
 function random(s: GameState) { s.rng = (Math.imul(1664525, s.rng) + 1013904223) >>> 0; return s.rng / 4294967296; }
 function emit(s: GameState, type: GameEvent['type'], key: string, extra: Partial<GameEvent> = {}) {
   s.events.push({ ...extra, id: ++s.eventSerial, type, key });
@@ -60,11 +62,11 @@ export function createGame(w: WorldDefinition, seed = 1998): GameState {
 export function activeVehicle(s: GameState): VehicleState | undefined { return s.vehicles.find(car => car.id === s.player.vehicleId); }
 export function activePosition(s: GameState): Vec2 { return activeVehicle(s) ?? s.player; }
 export function captureCheckpoint(s: GameState, w: WorldDefinition) {
-  if (s.mission.targetWrecked && !s.mission.satchelRecovered) return;
-  const car = activeVehicle(s);
+  const car = activeVehicle(s), crown = s.vehicles.find(v => v.id === 'crown');
   s.checkpoint = { mission: { ...s.mission }, cash: s.player.cash, health: s.player.health,
-    vehicle: car ? { id: car.id, kind: car.kind, x: car.x, z: car.z, heading: car.heading, health: Math.max(35, car.health), color: car.color }
+    vehicle: car && car.health > 0 ? snapshotVehicle(car, 35)
       : { id: 'starter', kind: 'compact', ...copyPoint(w.locations.yard), heading: Math.PI / 2, health: 100, color: VEHICLE_SPECS.compact.color },
+    targetVehicle: crown ? snapshotVehicle(crown) : undefined,
     rewardLedger: [...s.rewardLedger], sideCompleted: s.sideJob.completed };
 }
 /** Transaction boundaries preserve cash and evidence across retries. */
@@ -72,6 +74,10 @@ export function resetCheckpoint(s: GameState, w: WorldDefinition) {
   const cp = structuredClone(s.checkpoint), events = s.events, serial = s.eventSerial, time = s.time, tick = s.tick, stats = s.stats, failures = s.mission.failures + 1;
   Object.assign(s, createGame(w, s.seed)); s.mission = { ...cp.mission, failures }; s.rewardLedger = [...cp.rewardLedger];
   s.player.cash = cp.cash; s.player.health = Math.max(60, cp.health);
+  if (cp.targetVehicle) {
+    const crown = s.vehicles.find(car => car.id === 'crown')!;
+    Object.assign(crown, cp.targetVehicle, { previous: { x: cp.targetVehicle.x, z: cp.targetVehicle.z, heading: cp.targetVehicle.heading } });
+  }
   let restored = s.vehicles.find(car => car.id === cp.vehicle.id);
   if (!restored) { restored = vehicle(cp.vehicle.id, cp.vehicle.kind, 'parked', cp.vehicle, cp.vehicle.heading); s.vehicles.push(restored); }
   const v = cp.vehicle;
@@ -126,7 +132,8 @@ function damageVehicle(s: GameState, car: VehicleState, impulse: number, x: numb
   car.health = Math.max(0, car.health - damage); car.damageCooldown = 0.45;
   if (car.id === s.player.vehicleId) { s.stats.collisions++; s.player.health = Math.max(0, s.player.health - damage * 0.09); emit(s, 'collision', 'collision', { value: impulse, x, z }); }
   if (car.health <= 0 && car.id === 'crown' && !s.mission.evidence) {
-    s.mission.targetWrecked = true; emit(s, 'mission', 'target_wrecked', { text: 'The sedan is finished. Get out and recover the satchel.' });
+    s.mission.targetWrecked = true;
+    if (s.mission.stage !== 'delivery') emit(s, 'mission', 'target_wrecked', { text: 'The sedan is finished. Get out and recover the satchel.' });
   }
   if (car.health <= 0 && car.role === 'police') { car.role = 'parked'; car.driver = null; car.siren = false; }
 }
@@ -215,6 +222,9 @@ function resolveVehiclePairs(s: GameState, w: WorldDefinition) {
       if (a.id === s.player.vehicleId || b.id === s.player.vehicleId) recordWitnessedCollision(s, -closing, { x: (a.x + b.x) / 2, z: (a.z + b.z) / 2 }, w);
       damageVehicle(s, a, -closing * 0.65, a.x, a.z); damageVehicle(s, b, -closing * 0.65, b.x, b.z); }
   }
+  // Contact impulses change velocity after integration. Publish that same speed to
+  // capture checks, exit checks, damage effects and the HUD in this simulation tick.
+  for (const car of s.vehicles) car.speed = Math.hypot(car.vx, car.vz);
 }
 function nearestRoad(p: Vec2, w: WorldDefinition): Vec2 {
   let best = { x: w.roads.vertical[0], z: p.z }, score = Infinity;
@@ -274,8 +284,8 @@ function aiInput(s: GameState, car: VehicleState, dt: number, w: WorldDefinition
 
 function spawnPursuit(s: GameState, w: WorldDefinition, viewBounds?: ViewBounds) {
   const p = activePosition(s), candidates: Vec2[] = [];
-  const outsideView = (point: Vec2) => viewBounds
-    ? point.x < viewBounds.minX - 8 || point.x > viewBounds.maxX + 8 || point.z < viewBounds.minZ - 8 || point.z > viewBounds.maxZ + 8
+  const offCamera = (point: Vec2) => viewBounds
+    ? outsideView(point, viewBounds)
     : distance(p, point) > 95;
   const desired = Math.min(2, s.wanted.tier);
   const active = s.vehicles.filter(car => car.role === 'police' && car.health > 0).length;
@@ -285,14 +295,14 @@ function spawnPursuit(s: GameState, w: WorldDefinition, viewBounds?: ViewBounds)
   for (const x of w.roads.vertical) for (let z = w.bounds.minZ + 10; z < w.bounds.maxZ - 10; z += 16) candidates.push({ x: x + 3, z });
   for (const z of w.roads.horizontal) for (let x = w.bounds.minX + 10; x < w.bounds.maxX - 10; x += 16) candidates.push({ x, z: z + 3 });
   const roadDistance = (v: Vec2) => { const route = routeTo(v, p, w); return route.reduce((sum, point, i) => sum + distance(i ? route[i - 1] : v, point), 0); };
-  const available = candidates.filter(v => outsideView(v) && !blocked(v, 2.5, w) && s.vehicles.every(car => distance(car, v) > 7)).sort((a, b) => roadDistance(a) - roadDistance(b));
+  const available = candidates.filter(v => offCamera(v) && !blocked(v, 2.5, w) && s.vehicles.every(car => distance(car, v) > 7)).sort((a, b) => roadDistance(a) - roadDistance(b));
   let added = 0;
   for (const position of available) {
     if (added >= desired - active) break;
     if (s.vehicles.some(car => distance(car, position) < 8)) continue;
     if (s.vehicles.length >= 19) {
       const disposable = s.vehicles.findIndex(car => car.id !== s.player.vehicleId && car.id !== 'crown' && car.id !== s.sideJob.carId
-        && car.role !== 'police' && outsideView(car));
+        && car.role !== 'police' && offCamera(car));
       if (disposable < 0) break;
       s.vehicles.splice(disposable, 1);
     }
@@ -342,16 +352,22 @@ function updatePursuit(s: GameState, dt: number, w: WorldDefinition, viewBounds?
     }
   }
 }
-function nearestEnterable(s: GameState) {
-  return s.vehicles.filter(car => car.health > 0 && car.speed < 5 && car.driver !== 'police' && distance(car, s.player) < 5).sort((a, b) => distance(a, s.player) - distance(b, s.player))[0];
+function nearestEnterable(s: GameState, w: WorldDefinition) {
+  return s.vehicles.filter(car => car.health > 0 && car.speed < 5 && car.driver !== 'police' && distance(car, s.player) < 5 && hasLineOfSight(s.player, car, w)).sort((a, b) => distance(a, s.player) - distance(b, s.player))[0];
 }
-function exitVehicle(s: GameState, w: WorldDefinition) {
+function exitVehicle(s: GameState, w: WorldDefinition, quiet = false) {
   const car = activeVehicle(s); if (!car) return false;
-  if (car.speed > 8) { emit(s, 'vehicle', 'slow_to_exit', { text: 'Slow down before getting out.' }); return false; }
+  if (car.speed > 8) { if (!quiet) emit(s, 'vehicle', 'slow_to_exit', { text: 'Slow down before getting out.' }); return false; }
   const rx = Math.cos(car.heading), rz = Math.sin(car.heading);
-  const candidates = [{ x: car.x - rx * 2.5, z: car.z - rz * 2.5 }, { x: car.x + rx * 2.5, z: car.z + rz * 2.5 }, { x: car.x - Math.sin(car.heading) * 3.8, z: car.z + Math.cos(car.heading) * 3.8 }];
-  const safe = candidates.find(p => !blocked(p, 0.65, w) && s.vehicles.every(other => other === car || distance(p, other) > 2.5));
-  if (!safe) { emit(s, 'vehicle', 'exit_blocked', { text: 'The door is blocked. Move into open space.' }); return false; }
+  const candidates = [{ x: car.x - rx * 2.5, z: car.z - rz * 2.5 }, { x: car.x + rx * 2.5, z: car.z + rz * 2.5 },
+    { x: car.x - Math.sin(car.heading) * 3.8, z: car.z + Math.cos(car.heading) * 3.8 }, { x: car.x + Math.sin(car.heading) * 3.8, z: car.z - Math.cos(car.heading) * 3.8 }];
+  // A disabled vehicle cannot maneuver away from a blocked door. Search a bounded
+  // ring for a nearby exit, while retaining line of sight so walls are not crossed.
+  if (car.health <= 0) for (const radius of [3.2, 4.8, 6]) for (let i = 0; i < 12; i++) {
+    const angle = car.heading + i * Math.PI / 6; candidates.push({ x: car.x + Math.sin(angle) * radius, z: car.z - Math.cos(angle) * radius });
+  }
+  const safe = candidates.find(p => !blocked(p, 0.65, w) && hasLineOfSight(car, p, w) && s.vehicles.every(other => other === car || distance(p, other) > 2.5));
+  if (!safe) { if (!quiet) emit(s, 'vehicle', 'exit_blocked', { text: 'The door is blocked. Move into open space.' }); return false; }
   s.player.vehicleId = null; s.player.x = safe.x; s.player.z = safe.z; s.player.heading = car.heading; car.driver = null;
   if (car.role === 'traffic') car.role = 'parked'; emit(s, 'vehicle', 'exit_vehicle'); return true;
 }
@@ -378,16 +394,16 @@ export function interactionPrompt(s: GameState, w: WorldDefinition): string | nu
   const car = activeVehicle(s), p = activePosition(s), crown = s.vehicles.find(v => v.id === 'crown');
   if (canDeliver(s, w)) {
     if (s.mission.stage === 'delivery') return 'Finish the delivery';
-    if (s.mission.stage === 'return' && (car?.id === 'crown' || s.mission.satchelRecovered)) return 'Bring it inside';
+    if (s.mission.stage === 'return' && (car?.id === 'crown' || s.mission.satchelRecovered)) return s.wanted.phase === 'clear' ? 'Bring it inside' : 'Lose the tail before handover';
   }
-  if (s.sideJob.active && car?.id === s.sideJob.carId && near(p, w.locations.yard, 10) && car.speed < 3.5) return 'Hand over the repo';
-  if (!car && crown && crown.health <= 0 && s.mission.stage !== 'delivery' && !s.mission.satchelRecovered && near(s.player, crown, 6)) return 'Recover the satchel';
+  if (s.sideJob.active && car?.id === s.sideJob.carId && near(p, w.locations.yard, 10) && car.speed < 3.5) return s.wanted.phase === 'clear' ? 'Hand over the repo' : 'Lose the tail before handover';
+  if (!car && crown && crown.health <= 0 && s.mission.stage !== 'delivery' && !s.mission.satchelRecovered && near(s.player, crown, 6) && hasLineOfSight(s.player, crown, w)) return 'Recover the satchel';
   if (car) {
     if (car.speed > 8) return 'Slow down to exit';
-    if (near(p, w.locations.repair, 10) && s.wanted.phase === 'clear' && car.health < 98) return s.mission.completed ? 'Repair vehicle · $60' : 'Repair vehicle · on the house';
+    if (near(p, w.locations.repair, 10) && car.speed < 3.5 && s.wanted.phase === 'clear' && car.health < 98) return s.mission.completed ? `Repair vehicle · $${Math.min(60, s.player.cash)}` : 'Repair vehicle · on the house';
     return 'Exit vehicle';
   }
-  const nearest = nearestEnterable(s);
+  const nearest = nearestEnterable(s, w);
   return nearest ? nearest.id === 'crown' && s.mission.stage === 'delivery' ? 'Finish Denny’s delivery first' : `Enter ${nearest.name}` : null;
 }
 export function interact(s: GameState, w: WorldDefinition) {
@@ -398,18 +414,20 @@ export function interact(s: GameState, w: WorldDefinition) {
       if (car) { car.vx = 0; car.vz = 0; car.speed = 0; }
       rewardOnce(s, 'delivery_pay', 80); s.mission.deliveryRewarded = true; setStage(s, 'collect'); captureCheckpoint(s, w); emit(s, 'mission', 'delivery_completed'); return;
     }
-    if (s.mission.stage === 'return' && s.wanted.phase === 'clear' && (car?.id === 'crown' || s.mission.satchelRecovered)) {
+    if (s.mission.stage === 'return' && (car?.id === 'crown' || s.mission.satchelRecovered)) {
+      if (s.wanted.phase !== 'clear') { emit(s, 'vehicle', 'handover_blocked', { text: 'Lose the tail before bringing it inside.' }); return; }
       if (car) { car.vx = 0; car.vz = 0; car.speed = 0; }
       s.mission.evidence = true; s.mission.satchelRecovered = true; rewardOnce(s, 'p00_pay', 450); s.mission.rewarded = true; s.mission.completed = true;
       setStage(s, 'complete'); s.stats.completedJobs++; ensureSideVehicle(s, w); captureCheckpoint(s, w); emit(s, 'mission', 'p00_completed'); return;
     }
   }
   if (s.sideJob.active && car?.id === s.sideJob.carId && near(p, w.locations.yard, 10) && car.speed < 3.5) {
+    if (s.wanted.phase !== 'clear') { emit(s, 'vehicle', 'handover_blocked', { text: 'Lose the tail before bringing it inside.' }); return; }
     rewardOnce(s, `repo_pay_${s.sideJob.completed}`, s.sideJob.payout); s.sideJob.active = false; s.sideJob.completed++; s.stats.completedJobs++;
     car.role = 'parked'; car.vx = 0; car.vz = 0; car.speed = 0; ensureSideVehicle(s, w); captureCheckpoint(s, w); emit(s, 'mission', 'courier_completed', { value: s.sideJob.payout }); return;
   }
   const crown = s.vehicles.find(v => v.id === 'crown');
-  if (!car && crown && crown.health <= 0 && s.mission.stage !== 'delivery' && !s.mission.satchelRecovered && near(s.player, crown, 6)) {
+  if (!car && crown && crown.health <= 0 && s.mission.stage !== 'delivery' && !s.mission.satchelRecovered && near(s.player, crown, 6) && hasLineOfSight(s.player, crown, w)) {
     s.mission.satchelRecovered = true; s.mission.evidence = true;
     if (s.mission.stage === 'collect') { setStage(s, 'escape'); beginPursuit(s); }
     captureCheckpoint(s, w); emit(s, 'mission', 'evidence_recovered', { text: 'Satchel secured. Find another car and get back to the yard.' }); return;
@@ -421,19 +439,22 @@ export function interact(s: GameState, w: WorldDefinition) {
     }
     exitVehicle(s, w); return;
   }
-  const nearest = nearestEnterable(s); if (nearest) enterVehicle(s, nearest);
+  const nearest = nearestEnterable(s, w); if (nearest) enterVehicle(s, nearest);
 }
 export function objectiveFor(s: GameState, w: WorldDefinition): Objective {
   const crown = s.vehicles.find(car => car.id === 'crown');
-  if (s.mission.targetWrecked && !s.mission.satchelRecovered && crown) return { title: 'Recover the satchel', detail: 'Leave the wreck. Press E beside the sedan, then find another ride.', target: copyPoint(crown), label: 'THE SATCHEL', progress: 0.55 };
+  if (s.mission.stage !== 'delivery' && s.mission.targetWrecked && !s.mission.satchelRecovered && crown) return { title: 'Recover the satchel', detail: 'Leave the wreck. Press E beside the sedan, then find another ride.', target: copyPoint(crown), label: 'THE SATCHEL', progress: 0.55 };
   switch (s.mission.stage) {
     case 'delivery': return { title: 'One last delivery', detail: 'Return to Rook & Venn. Stop in the yard and press E.', target: w.locations.yard, label: 'ROOK & VENN', progress: 0.05 };
     case 'collect': return { title: 'The wrong car', detail: 'Find the Crown fleet sedan in Blackglass. Get out and press E beside it.', target: crown ? copyPoint(crown) : w.locations.target, label: 'CROWN FLEET SEDAN', progress: 0.25 };
     case 'escape': return { title: s.wanted.phase === 'search' || s.wanted.phase === 'cooldown' ? 'Stay out of sight' : 'Lose the tail', detail: s.wanted.phase === 'search' ? 'Keep moving. Break sightlines and wait for the search to end.' : 'Use the blocks and waterfront road. Keep the sedan in one piece.', target: null, label: 'BREAK LINE OF SIGHT', progress: 0.5 };
-    case 'return': return { title: 'Bring it home', detail: s.mission.satchelRecovered ? 'The satchel is safe. Return to the yard and press E.' : 'Bring the Crown sedan to Rook & Venn. Stop and press E.', target: w.locations.yard, label: 'ROOK & VENN', progress: 0.8 };
+    case 'return':
+      if (!s.mission.satchelRecovered && s.player.vehicleId !== 'crown' && crown) return { title: 'Retrieve the Crown', detail: 'The sedan is still marked. Return to it and drive it to Rook & Venn.', target: copyPoint(crown), label: 'CROWN FLEET SEDAN', progress: 0.8 };
+      return { title: 'Bring it home', detail: s.mission.satchelRecovered ? 'The satchel is safe. Return to the yard and press E.' : 'Bring the Crown sedan to Rook & Venn. Stop and press E.', target: w.locations.yard, label: 'ROOK & VENN', progress: 0.8 };
     case 'complete': {
       const side = s.vehicles.find(car => car.id === s.sideJob.carId);
-      if (s.sideJob.active && side && side.health <= 0) return { title: 'Repo vehicle disabled', detail: 'Open the pause menu and recover your checkpoint to try this job again.', target: null, label: 'CHECKPOINT RECOVERY', progress: 0.5 };
+      if (side && side.health <= 0) return { title: 'Repo vehicle disabled', detail: 'Open the pause menu and recover your checkpoint to try this job again.', target: null, label: 'CHECKPOINT RECOVERY', progress: 0.5 };
+      if (s.sideJob.active && side && s.player.vehicleId !== side.id) return { title: 'Retrieve the repo', detail: 'Your contract vehicle is still marked. Bring it back to Rook & Venn.', target: copyPoint(side), label: 'REPO VEHICLE', progress: 0.5 };
       return s.sideJob.active ? { title: 'Night work', detail: 'Deliver the repossessed vehicle to Rook & Venn. Stop and press E.', target: w.locations.yard, label: 'ROOK & VENN · $175', progress: 0.5 }
         : { title: 'The city is yours', detail: 'Explore Vesper Bay, or collect the marked repo for another $175.', target: side ? copyPoint(side) : w.locations.sideJob, label: 'OPTIONAL REPO · $175', progress: 1 };
     }
@@ -453,7 +474,12 @@ export function stepGame(s: GameState, input: GameInput, dt: number, w: WorldDef
   if (controlled) {
     s.player.x = controlled.x; s.player.z = controlled.z; s.player.heading = controlled.heading; s.player.moving = controlled.speed > 0.25; s.player.sprinting = false;
     s.stats.distance += controlled.speed * dt; s.stats.topSpeed = Math.max(s.stats.topSpeed, controlled.speed);
-    if (controlled.health <= 0) { controlled.wreckTimer += dt; if (controlled.wreckTimer > 1.25 && controlled.speed < 8) exitVehicle(s, w); }
+    if (controlled.health <= 0) {
+      controlled.wreckTimer += dt;
+      if (controlled.wreckTimer > 1.25 && controlled.speed < 8 && !exitVehicle(s, w, true) && controlled.wreckTimer > 4) {
+        s.recoveryTimer = 1.4; s.recoveryReason = 'stranded'; emit(s, 'recovery', 'vehicle_stranded', { text: 'No safe exit. Returning to your last checkpoint.' });
+      }
+    }
   } else {
     const length = Math.hypot(input.moveX, input.moveZ), magnitude = Math.min(1, length), mx = length ? input.moveX / length : 0, mz = length ? input.moveZ / length : 0, speed = input.sprint ? 8 : 4.5;
     s.player.x += mx * speed * magnitude * dt; s.player.z += mz * speed * magnitude * dt; s.player.moving = magnitude > 0.05; s.player.sprinting = input.sprint && s.player.moving;
@@ -466,5 +492,5 @@ export function stepGame(s: GameState, input: GameInput, dt: number, w: WorldDef
   }
   updatePursuit(s, dt, w, viewBounds);
   if (s.player.health <= 0 && s.recoveryTimer === 0) { s.recoveryTimer = 1.4; s.recoveryReason = 'hurt'; emit(s, 'recovery', 'hurt', { text: 'Back to the checkpoint. Essential evidence is safe.' }); }
-  if (s.wanted.phase === 'clear') s.vehicles = s.vehicles.filter(car => car.role !== 'police' || distance(car, activePosition(s)) < 100);
+  if (s.wanted.phase === 'clear') s.vehicles = s.vehicles.filter(car => car.role !== 'police' || distance(car, activePosition(s)) < 100 || (viewBounds && !outsideView(car, viewBounds)));
 }

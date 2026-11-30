@@ -1,12 +1,12 @@
-# 14 — Engine pass 01: architecture and implementation boundaries
+# 14 — Engine pass 02: architecture and implementation boundaries
 
-**LOW WATER | Browser engine spike v0.1.0 | Implementation record**
+**LOW WATER | Browser engine spike v0.1.1 | Implementation record**
 
 This pass turns the design repository into a playable, original overhead driving game. It uses TypeScript and Three.js to prove the driving, camera, pursuit, and P00 mission loop in one compact authored environment. It is an engine spike and first playable slice, not a final production engine selection, a completed campaign, or a certification of AAA production quality. The full design bible remains the proposed destination; the source and tests describe what exists today.
 
 ## Decision: a browser implementation for the first playable
 
-The checked-in [package manifest](../package.json) pins Three.js `0.180.0`, TypeScript `5.9.3`, Vite `7.1.7`, and `tsx` `4.20.6`. The application runs directly in a browser with WebGL 2, uses Web Audio for original procedural sound, and builds into a static `dist/` directory. It has no game server, account requirement, external asset service, or database dependency.
+The checked-in [package manifest](../package.json) pins Three.js `0.180.0`, TypeScript `5.9.3`, Vite `7.1.7`, and `tsx` `4.20.6`. The application runs directly in a browser with WebGL 2, uses Web Audio for original procedural sound, and builds into a static `dist/` directory. The game code has no game server, account system, external asset service, or database dependency. The private hosted preview can require ChatGPT sign-in before serving the game.
 
 This stack was selected for this pass because it supports a directly reviewable game, a small source-based asset pipeline, and fast iteration on separated simulation and presentation. The physics and mission code can run under Node without a DOM or GPU. The authored voxel scene demonstrates the overhead art direction using original geometry and canvas-painted fictional signage, with no large binary asset dependency.
 
@@ -26,8 +26,9 @@ Once loaded, the current gameplay does not require a server connection. There is
 | [world.ts](../game/world.ts) | Authored footprints, road positions, bounds, mission locations, architectural metadata | Shared source for physical obstacles and their visual building placement |
 | [navigation.ts](../game/navigation.ts) | Dijkstra route for the player's map and distance display | Uses authored driveway rules for Rook & Venn and the Crown lot |
 | [render/renderer.ts](../game/render/renderer.ts) | WebGL renderer, camera, actor interpolation, lighting, weather, effects, post-processing | Reads simulation state; does not decide mission outcomes |
+| [render/camera.ts](../game/render/camera.ts) | Orthographic camera matrices and the ground footprint of the viewport | Can be checked without a DOM or WebGL context; supplies the visible area used to exclude patrol spawns |
 | [render/city.ts](../game/render/city.ts) | Static city batches, original signage, harbor geometry, bounded water animation | Consumes the shared obstacle footprints |
-| [render/models.ts](../game/render/models.ts) | Five original voxel vehicle silhouettes and the character model | Bakes geometric detail into a small number of material groups |
+| [render/models.ts](../game/render/models.ts) | Five original voxel vehicle silhouettes, rigid walking/wheel rigs, lamp states, owned-resource cleanup | Bakes geometric detail into material groups; moving parts share the body's skinned mesh |
 | [input.ts](../game/input.ts) | Keyboard, standard gamepad, and touch input | Produces the same plain `GameInput` shape for every device |
 | [ui.ts](../game/ui.ts), [ui-map.ts](../game/ui-map.ts), and UI markup/dialog modules | HUD, menus, settings, map, captions, journal, contextual prompts | Presents the current state and routes user actions back to the application |
 | [content.ts](../game/content.ts) | P00 dialogue, checkpoint summaries, radio captions, reactive lines | Keeps authored narrative text outside the physics loop |
@@ -39,13 +40,15 @@ Once loaded, the current gameplay does not require a server connection. There is
 
 The simulation receives explicit input and world data and uses a seeded pseudorandom state for traffic placement. Rendering effects can use independent non-deterministic randomness without changing reward, pursuit, or mission state. Deterministic simulation tests do not establish identical floating-point behavior on every browser or platform.
 
-Opening a gameplay menu pauses simulation. Loss of focus and document visibility also pause active gameplay. Menu presentation, weather, and other visual ambience may continue independently. Input is cleared at screen transitions to avoid a held key unexpectedly accelerating after a pause.
+Opening a gameplay menu pauses simulation. Loss of focus and document visibility also pause active gameplay. The renderer freezes its animation clock during that pause, including rain, harbor motion, particles, siren flashes, gait, and camera easing. The title scene has its own running ambience. Input is cleared at screen transitions to avoid a held key unexpectedly accelerating after a pause.
 
 ### Coordinate convention
 
 World distances use a consistent meter-like scale. `x` runs east/west and `z` runs south/north. North is negative Z. Vehicle heading zero faces north; positive heading turns clockwise. The Three.js model adapter applies `rotation.y = -heading`, and every vehicle model points toward local negative Z.
 
-The gameplay camera is orthographic and north-up, with a small tilt so building forms remain readable. It follows the player with velocity lookahead, expands with speed, and supports zoom. The animated title view uses a more oblique composition. There is no player camera orbit in this pass. Reduced motion suppresses camera shake and rain and reduces presentation movement.
+The gameplay camera is orthographic and north-up, with a small tilt so building forms remain readable. It follows the player with velocity lookahead, expands with speed, and supports zoom. The animated title view uses a more oblique composition. There is no player camera orbit in this pass. Reduced motion suppresses camera shake, rain, impact/spray particles, title-camera drift, and moving grain; character locomotion remains visible.
+
+Camera snaps and resizes update position, projection, and world matrices immediately. The ground viewport is measured by intersecting rays through all four orthographic corners with the ground plane, accounting for camera tilt, aspect ratio, and zoom. Simulation uses that footprint to keep new patrols outside the visible area and defers a spawn when no eligible location exists. This avoids using the old title framing or previous window dimensions before the next render. These mathematical bounds do not replace visual checks of camera composition or building occlusion.
 
 ## The authored district
 
@@ -85,15 +88,19 @@ After P00, free roam remains available with a repeatable vehicle recovery contra
 
 The save format has an explicit version and validates numeric bounds, mission stages, completion flags, essential evidence, vehicle identity, and reward-ledger consistency. Saves serialize a committed checkpoint rather than every partially completed interaction. Restoration recreates the ambient world around that checkpoint.
 
+Checkpoints also retain an optional, separately validated snapshot of the Crown sedan, including its position, heading, and condition. Recovery therefore preserves an unattended mission car or wreck instead of moving essential cargo back to its original lot. The player's checkpoint vehicle remains a separate snapshot. Earlier version 1 saves without the optional Crown field remain readable and use the original authored mission-car spawn.
+
 The browser adapter keeps three rotating checkpoint slots. It tries older slots if the newest cannot be read and reports save failures rather than silently treating them as success. Browser storage can be unavailable or full; in that case the current tab remains playable, but persistence is not assured. There is no cross-device save, save export/import, encryption claim, or migration from a previous released version.
 
 ## Rendering and asset budget
 
-The city groups authored boxes into instanced meshes by shared material. Vehicles merge static box geometry by material, and the character's colored geometry is combined into a single draw. Geometry and palettes are generated in source; signs are original canvas textures. The intended visual language is wet asphalt, muted sea green, oxidized orange, sodium pools, warm diner windows, and a small cyan/violet nightlife edge.
+The city groups authored boxes into instanced meshes by shared material. Actor bodies merge box geometry and use vertex colors with rigid skin weights for moving parts. Mara and each ambient pedestrian have one skinned mesh, with opposing shoulder/hip movement, a blended gait, and sprint lean. Vehicle wheels rotate with simulated wheel travel, and front wheels steer within the same skinned body batch. The model tests cap ordinary vehicles at six meshes and patrols at eight, including independent lamp and beam materials. These are model batch counts before shadow and post-processing passes, not measured total frame draw calls.
 
-Returned actor models own their mesh geometry and materials, including independently animated patrol lamps. The factory releases discarded construction materials after baking and keeps its shared construction palette private. `disposeModel()` supplies deduplicated, idempotent cleanup when an actor leaves the scene; releasing one model does not dispose resources belonging to another actor.
+Geometry and palettes are generated in source; signs are original canvas textures. The intended visual language is wet asphalt, muted sea green, oxidized orange, sodium pools, warm diner windows, and a small cyan/violet nightlife edge. The character rig is procedural locomotion with rigid limbs; an authored animation-clip pipeline and a foot-placement solver remain future work.
 
-The renderer supplies orthographic framing, directional shadows, limited point/spot lights, bloom, subtle grading and grain, rain streaks, pooled particles, speed-sensitive camera behavior, and interpolated actors. Wet-road light pools and headlight beams are stylized approximations; there is no ray tracing, screen-space reflection system, global illumination solution, volumetric weather, dynamic flood, or structural destruction.
+Returned actor models own their mesh geometry, materials, and skeleton textures, including independently animated patrol lamps. The factory releases discarded construction materials after baking and keeps its shared construction palette private. `disposeModel()` supplies deduplicated, idempotent cleanup when an actor leaves the scene; releasing one model does not dispose resources belonging to another actor. The renderer also releases all character and vehicle rigs during teardown and rebuilds a cached actor if its vehicle kind or color changes under the same identity.
+
+The renderer supplies orthographic framing, directional shadows, limited point/spot lights, bloom, subtle grading and grain, rain streaks, bounded particles, speed-sensitive camera behavior, and interpolated actor transforms. Headlights and the player marker follow those displayed transforms, keeping them attached between simulation ticks. Brake lamps follow the simulation's brake state for player and AI vehicles, and reduced flashes keeps active patrol lamps steady. Wet-road light pools and headlight beams are stylized approximations; there is no ray tracing, screen-space reflection system, global illumination solution, volumetric weather, dynamic flood, or structural destruction.
 
 High and low graphics settings change pixel ratio, shadows, and bloom. Their existence is not a measured 60 fps guarantee. The selected browser, hardware, resolution, quality mode, frame-time distribution, and warm-up period must accompany any future benchmark. A development-only `window.__LOW_WATER__` interface exposes a read-only state snapshot and diagnostic counters; it does not provide a production gameplay shortcut.
 
@@ -109,11 +116,11 @@ High and low graphics settings change pixel ratio, shadows, and bloom. Their exi
 | Sprint on foot | Shift | South face button or left-stick click |
 | Pause / resume | Escape | Start / Menu |
 | Street map | M or Tab | Back / View |
-| Radio music toggle | R or HUD button | No dedicated binding |
-| Zoom | Mouse wheel, + / − | No dedicated binding |
+| Radio music toggle | R or HUD button | West face button (X on Xbox-style layouts) |
+| Zoom | Mouse wheel, + / − | Left / right bumpers |
 | Advance current caption | Enter or caption button | No dedicated binding |
 
-The seven main action keys can be remapped in settings. Reserved menu controls remain fixed. Touch controls provide directional movement/steering, throttle/reverse, handbrake, and interaction; the desktop keyboard/gamepad experience is the primary target. These mappings describe implemented input code, not a claim that every physical controller or mobile browser was tested.
+Controller menus use the D-pad or left stick to navigate, A to select, B to return, and left/right to adjust range or select controls. Focus is restored when returning to a menu. The seven main action keys can be remapped in settings. Reserved menu controls remain fixed. Touch controls provide directional movement/steering, throttle/reverse, handbrake, and interaction; the handbrake button becomes sprint on foot. The desktop keyboard/gamepad experience is the primary target. These mappings describe implemented input code, not a claim that every physical controller or mobile browser was tested.
 
 Settings also include master/music level, subtitle scale, steering sensitivity, reduced motion, reduced flashes, and graphics quality. Full assist modes, arbitrary controller remapping, localization, screen-reader gameplay, photosensitivity certification, and a complete accessibility audit remain future work.
 
@@ -144,7 +151,9 @@ npm run typecheck
 
 [world.test.ts](../tests/world.test.ts) checks collision data, full-vehicle clearance at every mission/service location, map routes through the intended yard/Crown driveways, both escape circuits, and optional contract access. Its swept clearance uses a conservative radius large enough for the longest implemented vehicle to turn. These are geometry and route checks; they do not replace playing the route with traffic, measuring vehicle feel, or verifying rendering on target hardware.
 
-Simulation and save tests cover their own deterministic state transitions and recovery invariants. Browser QA remains necessary for startup, WebGL shader compilation, actual controls, camera/HUD readability, audio activation, menus, save reload, and complete mission playback. A passing TypeScript build or automated suite alone is not a full vertical-slice acceptance result.
+[playthrough.test.ts](../tests/playthrough.test.ts) completes P00 using only driving, braking, walking, and interaction inputs with live traffic and a responding patrol. It verifies escape, both payments, evidence, and save reload without relocating actors or directly setting mission flags. This is a simulation-level acceptance route, not a browser playthrough. Simulation and save tests also cover deterministic state transitions and recovery invariants. Browser QA remains necessary for startup, WebGL shader compilation, actual controls, camera/HUD readability, audio activation, menus, save reload, and complete mission playback. A passing TypeScript build or automated suite alone is not a full vertical-slice acceptance result.
+
+[render-models.test.ts](../tests/render-models.test.ts) checks that rig binding preserves the authored silhouettes, visible limb and wheel vertices actually move, model batch limits remain bounded, lamps follow state, and disposing a model releases its own skeleton texture without touching surviving actors. [render-camera.test.ts](../tests/render-camera.test.ts) checks immediate camera snaps and ground footprints across wide, portrait, and collapsed-container dimensions. These tests exercise Three.js geometry and matrix math in Node; they do not compile GPU shaders, inspect rendered pixels, or establish target-hardware performance.
 
 ## Production gates still open
 

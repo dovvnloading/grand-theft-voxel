@@ -75,7 +75,7 @@ export const MISSION_BEATS: Record<MissionBeatId, MissionBeat> = {
       { speaker: 'DENNY', text: 'So what is it?' },
       { speaker: 'MARA', text: "Something somebody can't afford to lose." },
     ],
-    hint: 'The city is yours to explore. Return to the yard for another recovery contract.',
+    hint: 'The city is yours to explore. Collect the marked recovery vehicle and bring it back to the yard.',
   },
 };
 
@@ -96,7 +96,8 @@ export const EVENT_DIALOGUE: Readonly<Record<string, readonly DialogueLine[]>> =
     { speaker: 'MARA', text: 'Working on it.' },
   ],
   target_wrecked: [
-    { speaker: 'DENNY', text: 'Leave the wreck. Get yourself clear.' },
+    { speaker: 'MARA', text: 'Satchel in the back. I’m taking it.' },
+    { speaker: 'DENNY', text: 'Then move. The car’s done.' },
   ],
   checkpoint_recovered: [
     { speaker: 'PAGER', text: 'Checkpoint restored. Your cash and story items are safe.' },
@@ -127,6 +128,6 @@ export const REPEATABLE_CONTRACT = {
   id: 'REPO-01',
   eyebrow: 'ROOK & VENN / RECOVERY CONTRACT',
   title: 'Night work',
-  description: 'Recover the marked vehicle and return it to the yard. A cleaner delivery earns a better condition bonus.',
+  description: 'Recover the marked vehicle and return it to the yard. The yard pays $175 for a completed recovery.',
   hint: 'Recovery contracts are optional. The main story remains at the end of P00.',
 } as const;

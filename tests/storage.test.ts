@@ -32,3 +32,22 @@ test('unavailable storage is distinguished from a corrupt save', () => {
   const loaded = loadCheckpoint(storage, WORLD);
   assert.equal(loaded.unavailable, true); assert.equal(loaded.corrupt, false); assert.equal(loaded.state, null);
 });
+
+test('a failed rotation retains the only valid fallback behind two corrupt slots', () => {
+  const storage = new MemoryStorage();
+  const original = serializeSave(createGame(WORLD, 1998));
+  storage.setItem(SAVE_PREFIX + '0', 'damaged primary');
+  storage.setItem(SAVE_PREFIX + '1', 'damaged first backup');
+  storage.setItem(SAVE_PREFIX + '2', original);
+  const setItem = storage.setItem.bind(storage);
+  storage.setItem = (key, value) => {
+    if (key === SAVE_PREFIX + '0') throw new Error('Quota at final write');
+    setItem(key, value);
+  };
+  assert.throws(() => storeCheckpoint(storage, createGame(WORLD, 2000), WORLD), /Quota at final write/);
+  const fallback = loadCheckpoint(storage, WORLD);
+  assert.ok(fallback.state); assert.equal(fallback.state.seed, 1998);
+  assert.equal(fallback.recovered, true);
+  assert.equal(storage.getItem(SAVE_PREFIX + '2'), original);
+  assert.equal([...storage.values.keys()].filter(key => key.startsWith('low-water:unreadable:')).length, 2);
+});

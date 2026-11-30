@@ -56,6 +56,8 @@ export interface Objective { title: string; detail: string; target: Vec2 | null;
 export interface VehicleSnapshot extends Vec2 { id: string; kind: VehicleKind; heading: number; health: number; color: number }
 export interface Checkpoint {
   mission: MissionState; cash: number; health: number; vehicle: VehicleSnapshot;
+  /** Added to version 1 saves without breaking older checkpoints. Essential cargo stays where it was left. */
+  targetVehicle?: VehicleSnapshot;
   rewardLedger: string[]; sideCompleted: number;
 }
 export interface GameStats { distance: number; collisions: number; topSpeed: number; pursuitsEscaped: number; completedJobs: number }

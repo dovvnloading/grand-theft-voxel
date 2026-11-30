@@ -1,11 +1,13 @@
 {
   "name": "low-water",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "private": true,
   "type": "module",
   "description": "LOW WATER — an original overhead voxel crime game. First playable engine spike.",
   "license": "AGPL-3.0-only",
-  "engines": { "node": ">=22" },
+  "engines": {
+    "node": ">=22"
+  },
   "scripts": {
     "dev": "vite --host 0.0.0.0",
     "build": "tsc --noEmit && vite build && node scripts/package-source.mjs",
@@ -13,7 +15,9 @@
     "test": "node --import tsx --test tests/*.test.ts",
     "preview": "vite preview --host 0.0.0.0"
   },
-  "dependencies": { "three": "0.180.0" },
+  "dependencies": {
+    "three": "0.180.0"
+  },
   "devDependencies": {
     "@types/node": "22.18.6",
     "@types/three": "0.180.0",
