@@ -151,6 +151,7 @@ Keep branch state compact, enumerable and testable. Names below extend the exist
 | narrative.evidence : per-item possession/knowledge | none | P00, M10, M15, M17, M23, M27, M30 | journal, finale, dialogue |
 | narrative.mercer_protected : unknown/yes/no | unknown | M06 | S06, M20, local service |
 | narrative.denny_fate : unresolved/spared/dead | unresolved | M21 choice boundary | M29, M36C, all Denny schedules |
+| narrative.gala_access : unset/invited/paid/venue_favor | unset | M25 | M31; later trust cannot revoke |
 | narrative.inez_cooperation : unresolved/yes/no | unresolved | M28 | M33/M35 aid, E01A testimony |
 | narrative.baird_safe : boolean | false | M23 | S23, M29 |
 | narrative.m29_support : typed snapshot | unset | M29 (Baird willingness, Denny accepted) | M34, M36A/C |
@@ -213,18 +214,18 @@ Each finale uses a base mission setup that works at zero optional support. An ea
 
 | Support | A: Exposure | B: Dominion | C: Escape |
 | --- | --- | --- | --- |
-| Inez cooperation + labor availability | Optional escort and later testimony | Negotiating partner or reluctant support | A ride out of an unsafe district, no immunity |
+| Inez cooperation (M28); extra labor assistance (S18 by M31) | Cooperation determines testimony; S18 adds labor escort if cooperating | Negotiating partner or rival; extra labor only if both | Limited aid if cooperating, S18 adds labor; no immunity |
 | M26 extra trip / S12 completed by M31 | Extra transport/supplies from M26; extra medic from S12 | Same M34 benefit, Reva still rejects deal | Same M34 benefit, no forgiveness |
 | Denny spared + M29 help accepted | M29 shared departure assistance; no forced reunion | M29 shared assistance; no seat in business | Farewell at ferry (if M29 help accepted) |
 | Baird public willingness | Optional corroborating appearance | Witness protected, Mara withholds E5 and immediate authentication | Witness protected, no mandatory public statement |
-| Nia independent / Sel trust | Alternate access at M31, recognition | Same pre-branch access, no ownership of Nia | Same pre-branch access, no lost exit |
+| Nia independent / Sel access | M25 fixes invite/paid/venue-favor route; S09 adds recognition only | Same fixed pre-branch access, no ownership of Nia | Same fixed pre-branch access, no lost exit |
 
-Exposure is not guaranteed legal victory. Dominion does not hand the player an infinite-money postgame; its power is depicted in the epilogue. Escape does not become a surprise clean ending because the player was kind. Preserve each route's irreducible cost.
+Exposure is not guaranteed legal victory. A's campaign-era charges do not assert that a 1989 offense is automatically prosecutable; no branch guarantees legal immunity. Dominion does not hand the player an infinite-money postgame; its power is depicted in the epilogue. Escape does not become a surprise clean ending because the player was kind. Preserve each route's irreducible cost.
 
 ## 9. Example complete playthroughs
 
 ### The loyal driver
-Protect Mercer, prioritize whichever passenger needs it, spare Denny, complete Bell Auto and Night Shift, cooperate with Inez, expose the record. This player sees familiar helpers and a fuller shelter. They still hear Mara's admission and face charges. The city is not automatically repaired. This route showcases relationships and empathy, not a hidden perfect ending.
+Protect Mercer, prioritize whichever passenger needs it, spare Denny, complete Bell Auto and Night Shift, cooperate with Inez, expose the record. This player sees familiar helpers and a fuller shelter. They still hear Mara's admission; Mara faces campaign-era charges and the 1989 admission is investigated separately. The city is not automatically repaired. This route showcases relationships and empathy, not a hidden perfect ending.
 
 ### The opportunist
 Take the high payout, choose bonus routes, work Crown, kill Denny, skip most side work, exclude Inez, choose Dominion. All essential evidence and access remain available. The old garage is gone, Denny never appears again, community help is more limited, and Mara's new office is obtained at a moral cost. Do not frame the route as merely a bigger cash reward.
@@ -252,6 +253,7 @@ Before full narrative production, automate traversal of mission prerequisites an
 | M21 spared, M29 offer declined | Denny remains absent from M36C; clerk-only departure |
 | S12 after M30 before M31 | Medic support included at M31 snapshot; M26 trip remains separate |
 | M25 low Saints trust, no cash | Baseline access remains achievable |
+| S09 completes or Saints trust drops after M25 | Fixed gala access retained; optional recognition only |
 | M27 retry after acquiring E4 | Atomic evidence write; no duplicate pay |
 | M28 excluded | No cooperation backup, neutral mission path works |
 | M30 skipped cutscene | E5 committed once, journal supplies admission summary |
