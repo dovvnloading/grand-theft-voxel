@@ -1,0 +1,127 @@
+# 02 — Story bible
+**LOW WATER | v0.1 | Full spoilers | Narrative canon for this draft**
+
+## Premise
+
+Vesper Bay is a fictional industrial American city where a flood nine years ago killed people, destroyed homes and made certain men extraordinarily rich. In 1998, public money and private capital are about to turn the wreckage into a shining waterfront. The official history calls the flood an unavoidable disaster. The truth is uglier: the storm was real; the city's choice of whom to protect was deliberate, and its rescue decisions and records were corrupted to protect a land deal.
+
+Mara Venn, 31, has spent nine years pretending she was too insignificant to be responsible. She drives a tow truck because it pays, keeps her hands busy and lets her leave before anyone asks questions. She was a municipal dispatch runner during the flood. Her signature certified a road as passable and rescue allocation as complete when she knew the report was false. She took money. Her younger adult brother Eli died in Low Ward. She has never been able to establish whether a different report would have saved him.
+
+The game is not about solving a puzzle to absolve Mara. It's about forcing her to live with what she learns—and deciding what she will do now that she has leverage.
+
+## Canon chronology: what really happened
+
+- **1973–1987:** shipyard automation and plant closures shrink the tax base. The Vesper Bay Municipal Recovery Authority (MRA) becomes a quasi-public development body. Wealthy Crown Hill stays protected; Low Ward repeatedly floods.
+- **September 1989 — the Long Night:** a severe storm threatens the bay. MRA operations director Harlan Pike approves a protection-priority directive that favors commercial properties and the future project footprint over Low Ward. A disputed emergency-response order redirects municipal resources. Road status and rescue completion records are falsified. Mara signs a dispatch receipt she knows is inaccurate for a small payment from supervisor Len Marr. She has no knowledge of the land deal. Eli dies after remaining in Low Ward to help neighbors. Official fatality totals remain disputed.
+- **1989–1992:** insurer disputes, emergency purchases and condemnation transfers strip residents of land. Private holding companies tied to developer Victor Crane acquire much of the affected waterfront at reduced prices. Breakwater leader Inez Calder accepts exclusive work and benefits financially from the reconstruction. She knew the city's records were wrong after the fact and stayed silent to keep jobs and influence.
+- **1993–1997:** Pike becomes MRA chairman. Marr becomes captain of an unofficial police patronage network known as the Blue Room. Crane's Crown Company builds protected enclaves and buys political support. The Glass Saints and Switchyard thrive in the resulting gaps. City accountant Edwin Lark quietly makes a duplicate of accounting schedules after identifying inconsistencies.
+- **October 1998:** Project HIGHWATER, a new waterfront development financed through a bond offering, is due for ratification at an October 31 Founders' Night gala. Lark has assembled a partial record of the old transactions and current payments. He tries to escape; the car carrying his papers enters Mara's repossession queue. Pike's people catch Lark before Mara sees him. His confirmed death in M08 destroys the fantasy that he can explain everything himself.
+
+### Evidence chain (not a magic ledger)
+
+| Piece | Origin | Reveals | Limitation / mission |
+| --- | --- | --- | --- |
+| E1 — Red Book | Lark's original duplicate account schedules in car | payments, parcel numbers, coded recipients, current Highwater links | No proof of rescue order; recovered P00, meaning M10 |
+| E2 — Dispatch carbon | retired dispatcher June Sutter's retained shift file | Mara's signature; Marr's approval; actual rescue discrepancy | No direct link to financial beneficiaries; M15 |
+| E3 — Recorded hearing | former emergency engineer Ruth Baird's recorded testimony and corroborating order copy | Pike approved the protection priority; she objected | Witness reliability contested; M23 |
+| E4 — Title & escrow file | publicly archived title exhibits and protected closing packet obtained within fictional mission | Crown companies benefited; current gala signing depends on the related entities | Financial link needs E1 and E3; M27 |
+| E5 — Public witness statement | Mara's own voice and admission, plus independent survivor accounts | human consequences, documents' provenance, complicity | Not exoneration; authored M30 |
+
+Physical originals and incomplete copies are tracked separately. M17 creates working copies of E1/E2; M27 adds E3/E4 to the archive; M30 records E5. Ada Kline holds a sealed backup before finale (not published), so destruction of the originals cannot erase every trace. For the Walk ending she withholds release without corroborating authentication and Mara's consent; later local reporting continues, but the Highwater vote goes through. For the Crown ending Mara suppresses public release by taking a deal; Ada refuses to erase her reporting and becomes a future threat. No ending promises evidence is legally conclusive or that all conspirators are convicted.
+
+## Plot: six acts and a prologue
+
+### P00 — The Wrong Car (October 16)
+
+Start on the last repo of a miserable shift. Mara's partner Denny Rook argues over the radio about a leaking tow-yard roof and unpaid wages. A sedan marked for repossession sits near the Blackglass district. The player takes it. A pager message from Denny: **NOT THAT FUCKING CAR.** The police pursue a car that should not matter this much. Mara returns to the garage, opens the car's contents, finds a red accounting book and a cheap cassette with only a voice asking Lark to call back. The tape is a human clue, not E3. A tow-yard calendar falls off the wall. Under it is an old flood memorial postcard with Eli's name.
+
+Title: LOW WATER. No narrated history lesson.
+
+### Act I — Bad Debt (October 16–19; M01–M06)
+
+Denny thinks selling the book will clear the business debt. Mara works for Inez Calder's Breakwater crews to get protection, runs jobs for local mechanic Tess Bell and learns that different factions already know the car was taken. Captain Marr offers an amnesty-shaped threat: return the item and forget it. A local courier is killed while Mara is out earning, and the gang's protection proves conditional. In M06 Mara can preserve a neighborhood contact or chase a higher payment; the book remains hers either way. Inez gives Mara the first stable garage and calls her family. Mara has a place in the ecosystem, not safety.
+
+**Act image:** a warm diner after an ugly pursuit. Inez pays for everyone but leaves the waitress's tip in Mara's hand. The city is bought in small transactions.
+
+### Act II — People Like Us (October 20–22; M07–M12)
+
+Nightclub operator Sel Danton buys Mara's discretion while Switchyard organizer Reva Quinn wants a neighborhood worker returned safely. Mara finds Lark dead in M08 and realizes that the people who want the book are killing each other over it. Ada Kline, a pirate-radio journalist, begins connecting Lark's numbers to properties. Denny sees the money and imagines a legitimate garage. Inez demands that Mara join a retaliation against Crown's private muscle; after a violent job, the player revisits boarded shops and a memorial in Low Ward. A promised clean payday dissolves. In M12 Mara watches a redevelopment advertisement in the very street scheduled for demolition. Crane invites her to dinner.
+
+**Reversal:** no employer is merely buying labor. All are buying access to Mara and to the book. The player now has leverage but the city feels less safe.
+
+### Act III — High Water (October 23–25; M13–M18)
+
+Crane presents himself as the man who got the lights back on after the flood. Marr's men harass Ada. Mara and Reva locate June Sutter; she does not trust Mara and produces the old dispatch carbon. Mara recognizes her own signature. She remembers taking money, but has spent years telling herself that the form was harmless. The playable M15 flashback is a short, bounded recollection: wait in a dispatch office, hear an emergency call, choose the paid shift, drive back through the old neighborhood. The historical choice is fixed, not a false interactive branch. Present-day Mara admits that she signed. Ada refuses to turn her into a hero.
+
+Inez admits she saw the falsified records later and accepted the rebuilding work. She offers a share of Breakwater and insists that feeding families excused her silence. Mara retains the evidence and prepares a duplicate archive with Ada (M17). Denny, indebted to Marr and exhausted by fear, secretly gives the Blue Room the garage location and vehicle identifier in exchange for a promise of arrest and debt cancellation, not murder. During M18 the tow yard is raided and burns. Denny survives, disappears, and the primary garage becomes unavailable. Mara loses a home she thought money could protect.
+
+**Midpoint confession:** Mara was never an innocent outsider to the original crime. She cannot buy Eli back.
+
+### Act IV — The Price of a Name (October 26–27; M19–M24)
+
+Mara wakes in a shuttered repair shop under Tess's care, injured, with the world assuming she ran. Ada has the working archive. Reva offers refuge despite knowing Mara's signature; she wants the truth for her neighborhood, not absolution for Mara. Street services shift with prior choices. Mara finds Denny in M21; he confesses he sold the garage information. The player chooses to spare him and send him away, or kill him in a brief non-graphic narrative confrontation. His confession and the location of a witness are secured before the choice. Sparing him permits optional later help; killing him permanently ends his thread. Neither path repairs the friendship.
+
+Ruth Baird, an emergency engineer, is located with help from June's records. M23 protects her through a stormbound crossing and secures a recorded account and corroborating order. She survives this mandatory mission; optional favors determine whether she will appear publicly later. Inez offers sanctuary for the originals, and Mara refuses to hand over sole custody. The original Red Book's value has changed: it is evidence, but it is also a ticket to power.
+
+**Act image:** Mara drives past the garage. No cinematic explains the loss; the player's former home simply no longer works.
+
+### Act V — All the King's Horses (October 28–30; M25–M30)
+
+Crane's gala approaches. Pike is a public official with a private war underway; Marr's Blue Room becomes less restrained. Sel offers shelter and contact with Crane's inner circle but demands a stake in whatever follows. Reva asks Mara to keep a neighborhood clinic open. Mara obtains the final financial records at M27, and Ada demonstrates the correspondence between payments, land and orders. No one document proves everything. The story no longer has a mystery; the question is what Mara will do with it.
+
+M28 resolves Inez's leverage. Mara can protect her from the fallout in return for public cooperation or deny her a seat in the new arrangement. Inez survives this act, but their bond changes. M29 secures safe passage for allies and witnesses, with different support depending on earlier choices. M30, in a tiny recording booth, Mara records her admission and then listens to the silence. Ada says: "That's the first time you've told me something I couldn't have found in a file."
+
+The final preparation makes all three endings feasible through baseline resources; optional choices change support and aftermath, not access to a secretly superior ending.
+
+### Act VI — Low Water (October 31; M31–M35 + M36A/B/C)
+
+Founders' Night. The streets carry a parade and a redevelopment celebration while a heavy storm approaches. Highwater is supposed to make the city's old wounds disappear. Mara uses faction deals to reach the waterfront event, meets Pike and Crane, and hears their respective justifications. Marr tries to close the case by taking custody of the record and Mara. Violence breaks out among factions in the fictional event district; the player extracts from the collapsing arrangement. In M34 Reva and Tess keep an evacuation shelter functioning while Mara brings witnesses to a safe meeting. M35 is a final playable escape with custody of the originals. At its conclusion Mara is briefly safe at the ferry terminal; the player selects one of three clearly labeled commitments through destinations on a decision map.
+
+The storm is not a repeat of 1989. The city is better protected now, selectively, and the past is exposed by the way officials react to the threat. The game never treats civilian disaster as a score challenge.
+
+## Endings
+
+The same pre-commit checkpoint precedes all three. Branch commitment is explicit and reversible until confirmed. Each has unique play, relationships and aftermath. No "correct" ending badge or hidden numerical morality requirement.
+
+### M36A — Open the Books (Exposure)
+
+Mara brings originals and her own recorded admission to Ada's independent broadcast studio. The last job is a defense and extraction through the city during a live public disclosure, with allies assisting according to prior choices. A portion of the record airs; authenticated copies are delivered to independent counsel. Pike loses his position and faces an investigation; Crane's bond arrangement stalls, not the entire redevelopment industry. Marr's patronage network fractures; he is arrested pending proceedings. Mara receives no immunity and later faces criminal charges, with final disposition unresolved. Inez's optional cooperation changes whether she publicly testifies or denies involvement. Reva gets a platform and time to organize, not automatic housing justice. Ada pays for the story with her station's future. Mara chooses to be named.
+
+**Last line:** Ada, off air: "You still want me to cut your part?" Mara: "No. Leave it in."
+
+### M36B — Buy the City (Dominion)
+
+Mara brings the archive to Crane's rival board representatives and forces a negotiated place in the new order. The final job is an adversarial convoy and handoff as competing crews vie for the deal. Pike is sacrificed politically, Marr is removed from power by the new coalition, and Crane retains a diminished position. Mara obtains legitimate-looking business assets and influence over a portion of the harbor economy. She trades non-release of the record for that power. Reva rejects her; Ada keeps investigating; Inez treats the player as a rival or uneasy partner. The city is not liberated. Mara has become the person who can make a call and change which streets get protected.
+
+**Last line:** an aide asks what to tell a resident who will not sell. Mara, after a long silence: "Tell her we'll call her back." Her first answer is the same bureaucratic evasion she once hated.
+
+### M36C — Leave Before Dawn (Escape)
+
+Mara refuses both the public deal and the private one. She destroys the originals in a symbolic non-interactive beat after securing her exit, takes witnesses to safe departure points, and reaches a ferry out of Vesper Bay. The playable finale focuses on protecting passengers and surviving pursuit, not destroying evidence as an objective. Ada retains incomplete/corroboration-limited working copies and her independent reporting; she does not publish Mara's sealed statement. Highwater proceeds and the system largely survives. Pike and Crane celebrate. Mara survives and can help people privately, but does not get to imagine survival is justice. Reva's relationship depends on whether Mara helped protect her people; she is furious at the abandonment either way. Mara's final conversation with Denny exists only if he lives.
+
+**Last line:** the ferry clerk asks if she's coming back. Mara: "I don't know." No swelling triumphant music.
+
+## E01 — The City After (playable epilogue)
+
+An epilogue card: six weeks later. Brief playable vignettes with distinct locations and aftermath broadcasts. A: Mara visits a memorial before a legal appointment. B: Mara visits an office overlooking the harbor and receives the first compromising request of her new role. C: Mara reaches the ferry's opposite shore and hears Vesper Bay news on a distant radio. Then credits. Optional postgame returns to a clearly labeled pre-finale sandbox snapshot (M35 terminal state), preserving vehicles, completed side jobs and ending completion marks without contradicting exile or charges. Alternate endings replay from the pre-commit snapshot; epilogues do not overwrite it.
+
+## Reversals and planting
+
+| Plant | Payoff |
+| --- | --- |
+| Denny complains about the roof in P00 | Garage loss M18; empty lot later |
+| Mara's flood postcard P00; aversion to a siren M04 | Signature M15, recording M30, memorial E01 |
+| Inez's promise that everyone eats M03 | Admission M16; conditional cooperation M28 |
+| Crown's "Nobody Left Behind" ads M07 | Low Ward redevelopment M12; gala M32; epilogue billboards |
+| Lark's partial cassette P00 | Death M08; Ada explains file provenance M10 |
+| June distrusts Mara M14 | She has a reason: signature M15 |
+| Reva's clinic M11 | Shelter M34 and epilogue neighborhood services |
+| Sel's private room M09 | Gala access M25; price of neutrality |
+| Marr's initial amnesty M05 | Denny's deal M21, final coercion M33 |
+| A ferry horn in P00 | Same sound at final terminal and exile ending |
+
+## Writer's rules
+
+A death must change a living character's behavior. A twist must reframe prior facts, not contradict them. Keep the flood's emotional stakes in faces, local businesses, missing names and interrupted routines. The conspirators are responsible for their actions; don't collapse the city's structural problems into the claim that one ledger solves everything. Mara is accountable for her signature and her choices during the campaign, not automatically responsible for every casualty of the disaster.
+
+See [cast](03-characters.md), [world](04-world-and-factions.md), and [mission breakdown](05-campaign-and-missions.md).
