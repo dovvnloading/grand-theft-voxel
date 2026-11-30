@@ -1,18 +1,18 @@
 # 03 — Character bible
-**LOW WATER | Full spoilers | v0.1**
+**LOW WATER | Full spoilers | v0.3 continuity pass**
 
 All major characters are adults. Cast members have jobs, bills, private lives and obligations that continue outside Mara's field of view. No character exists solely to deliver missions.
 
 ## Principal cast
 
 ### Mara Venn — 31 — protagonist
-Repo driver, former municipal dispatch runner. Charcoal mechanic's jacket, short practical hair, worn boots, red key fob. Knows the city by the sounds its cars make. Wants enough money that nobody can threaten her again; needs to accept that refusing responsibility is a decision. She knew the 1989 dispatch receipt was false when she signed it; did not know the larger land scheme. Her brother Eli died during the flood. She cannot know if her signature changed his fate. She is funny, competent, proud, and cruel when cornered. Converts emotions into transactions. Panics at the old flood siren despite being exceptionally calm on the road.
+Repo driver, former municipal dispatch runner; born spring 1967, age 22 during the 1989 flood. Charcoal mechanic's jacket, short practical hair, worn boots, red key fob. Knows the city by the sounds its cars make. Wants enough money that nobody can threaten her again; needs to accept that refusing responsibility is a decision. She knew the 1989 dispatch receipt was false when she signed it; did not know the larger land scheme. Her younger brother Eli died aged 20 during the flood. She cannot know if her signature changed his fate. She is funny, competent, proud, and cruel when cornered. Converts emotions into transactions. Panics at the old flood siren despite being exceptionally calm on the road.
 
 Arc: invisible wage worker (P00/I) → indispensable earner (II) → implicated witness (III) → betrayed fugitive (IV) → dealmaker (V) → author of her own consequences (VI). Her past and serious reactions are authored; the player shapes her conduct and outcome. Voice: short, exact, dry. Grief makes her practical.
 > "If it was a favor, you'd have asked before you did it."
 
 ### Daniel "Denny" Rook — 35 — partner
-Co-owns the tow yard; Mara's platonic chosen family. Keeps a jar of bad customer complaints for amusement. Dream: a respectable garage with his own name on the sign. Debt, fear and envy make him give Marr the garage location and car identifier, expecting arrest rather than arson. His betrayal is cowardice with a motive, not an excuse. P00 warm banter; M10 dreams of expansion; M17 unexplained absences; M18 yard destroyed; M21 confession. Player spares him and sends him away or kills him. If alive, optional help in M29 and farewell in M36C. Never resurrect him for convenience. Voice: jokes to avoid shame; becomes precise when frightened.
+Co-owns the tow yard; Mara's platonic chosen family. Keeps a jar of bad customer complaints for amusement. Dream: a respectable garage with his own name on the sign. Debt, fear and envy make him accept Marr's private offer after M05; he confirms the current evidence meeting at the yard and associated vehicle, expecting arrest rather than arson. He recognizes the canceled repo ticket in P00 but has no knowledge of Lark's papers until Mara returns. His betrayal is cowardice with a motive, not an excuse. P00 warm banter; M10 dreams of expansion; M17 unexplained absences; M18 yard destroyed; M21 confession. Player spares him and sends him away or kills him. If spared, he is absent until his optional M29 offer; accepting it enables his M36C farewell. In M21 he gives Baird's corroborating lead before the fate choice. Never resurrect him for convenience. Voice: jokes to avoid shame; becomes precise when frightened.
 > "I didn't sell you. I sold them a fucking address. I know how that sounds."
 
 ### Inez Calder — 54 — Breakwater matriarch
@@ -28,7 +28,7 @@ Former car thief, now union radical and mutual-aid garage organizer. Canvas tool
 > "Don't tell me you love this place. Tell me who's got somewhere to sleep tonight."
 
 ### Ada Kline — 43 — journalist
-Former local-news producer fired over a condemnation story. Runs Dead Air Radio from a cramped independent booth. Oversized headphones, old cardigan, ink-stained fingers. Estranged from her adult daughter after years of prioritizing stories. Lark approached her before he died. Sees Mara as source, witness and possible threat, never a savior. M10 decodes E1, M17 working copies, M27 connects record, M30 records Mara. Sealed backup remains hers in all endings. Exposure costs station stability; Dominion creates a lasting adversary; Escape withholds publication of sealed material without authentication/consent but keeps reporting. Voice: asks questions, rarely accepts the first answer.
+Former local-news producer fired over a condemnation story. Runs Dead Air Radio from a cramped independent booth. Oversized headphones, old cardigan, ink-stained fingers. Estranged from her adult daughter after years of prioritizing stories. Lark approached her before he died. Sees Mara as source, witness and possible threat, never a savior. M10 decodes E1, M17 working copies, M27 connects record, M30 records Mara. Ada holds working copies of E1–E4 plus E3/E5 recording masters in all endings. Exposure includes Mara's release and authentication; Dominion and Escape withhold Mara's cooperation and permission for E5, not Ada's right to investigate or other witnesses' agency. Exposure costs station stability; Dominion creates a lasting adversary; Escape leaves the public case incomplete. Voice: asks questions, rarely accepts the first answer.
 > "You keep saying they. Who was in the room?"
 
 ### Victor Crane — 58 — Crown Company chairman
@@ -40,7 +40,7 @@ Former emergency operations director. Approved the priority directive in 1989. H
 > "History doesn't record the options we didn't have."
 
 ### Leonard Marr — 49 — Blue Room captain
-Mara's former dispatch supervisor; promoted into police command. Raincoat over uniform, narrow profile, habit of calling everyone kid. Approved false records, now sells selective enforcement and patronage. He remembers Mara's signature and considers her an owned asset. M05 faux amnesty; M14 pressure; M18 raid; M21 betrayal revealed; M33 coercion. Exposure: arrested pending proceedings. Dominion: coalition removes him. Escape: largely retains his network. No random boss battle makes the criminal network disappear.
+Mara's former dispatch supervisor; promoted into police command. Raincoat over uniform, narrow profile, habit of calling everyone kid. Approved false records, now sells selective enforcement and patronage. He remembers Mara's signature and considers her an owned asset. M05 faux amnesty and private approach to Denny; M14 pressure; M18 raid after Denny confirms the evidence meeting; M21 betrayal revealed; M33 coercion. Exposure: arrested pending proceedings in the six-week aftermath. Dominion: patrons withdraw support; municipal leadership suspends him pending inquiry. Escape: largely retains his network. No random boss battle makes the criminal network disappear.
 > "There are two kinds of people in this town. The ones in the report, and the ones writing it."
 
 ## Supporting cast and side-story anchors
@@ -48,15 +48,15 @@ Mara's former dispatch supervisor; promoted into police command. Raincoat over u
 | Person | Role, desire, complication | Narrative use |
 | --- | --- | --- |
 | Tess Bell, 46 | Mechanic; fiercely independent; owes money to suppliers and supports her elderly father | Garage tutorial, refuge M19, M34 shelter; upgrades and tow contracts |
-| Edwin Lark, 51 | Accountant; wanted to leave town with proof of theft; died before Mara could meet him | P00 papers, M08 death confirmation; not resurrected or revealed as mastermind |
-| Eli Venn, 24 at death | Mara's brother; union apprentice and neighborhood volunteer; wanted to play bass | Memory, postcard, cassette fragments from family possessions, memorial |
+| Edwin Lark, 51 | Accountant; arranged to meet Ada, left a named satchel in his Crown fleet sedan, and was killed by Marr's network before P00 | P00 papers, M07 motel lead, M08 death confirmation and cassette voice ID; never resurrected |
+| Eli Venn, 20 at death | Mara's brother; union apprentice and neighborhood volunteer; wanted to play bass | Memory, postcard, cassette fragments from family possessions, memorial |
 | June Sutter, 67 | Retired dispatcher; kept the carbon because official history blamed her staff | M15 gives evidence; refuses premature forgiveness |
-| Ruth Baird, 56 | Former emergency engineer; professionally sidelined after objecting to Pike | M23 witness survives; optional public appearance |
+| Ruth Baird, 56 | Former emergency engineer; professionally sidelined after objecting to Pike | June's file names her M15; Denny corroborates her contact M21; M23 witness survives; optional public appearance requires S24 before M29 |
 | Kofi Mercer, 42 | Diner owner; owes Breakwater but feeds shift workers without asking affiliations | M06 choice and later district service |
 | Nia Vale, 29 | Glass Saints bartender; wants an independent venue and control over her own work | S07–S09; refuses a savior who ignores her wishes |
 | Luis Ortega, 38 | Switchyard medic; exhausted by overdose calls and street injuries | M26, S10–S12; clinic functionality and shelter |
 | Saul Cress, 44 | Crown private-security manager; ambitious subcontractor resented by Marr | Rival encounters; M27 and M33 pressure |
-| Evelyn Cross, 51 | Bond counsel; protecting her career; sees Crane's weakness as opportunity | M27 and M36B contact; deal not absolution |
+| Evelyn Cross, 51 | Bond counsel aligned with rival board members; protecting her career and the financing, not Crane personally | Introduce in M13; M27 arranged records meeting and M32 dissent establish credible authority; M36B negotiates for the primary set and Mara's non-cooperation, not guaranteed silence or immunity |
 | Frank "Static" Renn, 40 | Dead Air DJ, recovering alcoholic, absurdist radio personality | Radio side jobs and regional reactions |
 
 ## Relationships and continuity
