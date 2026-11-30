@@ -29,6 +29,8 @@ Get the sedan back to the yard. Open the satchel. Somebody kept a record of who 
 
 Each start keeps its own browser checkpoints. The current playable build is **v0.4.0**, with the campaign playable through **Everybody Eats**.
 
+In **Explore Vesper Bay**, tune five stations from the driving HUD, with **[ / ]** or with the D-pad. Blue Hour, Saint FM, Iron Radio, WVB Civic and Dead Air each have an original track and station ID. Local announcements mention places you can visit around the city. Press **R** or gamepad **X** to switch the radio on or off.
+
 ## Around Vesper Bay
 
 Follow the freight road out of Breakwater and the container stacks give way to flood-marked brick. Up on Crown Hill, the gardens have been clipped and the stone is clean. In Blackglass, the Grand Palace still has a few bulbs left.
@@ -119,6 +121,8 @@ npm run preview
 ```
 
 GitHub Pages serves the compiled game after the checks on `main` pass. Checkpoints belong to the origin where you play.
+
+The deployed radio and its credits are in [public/radio](public/radio/README.txt). Loopback builds use available local masters from `artifacts/audio/radio` first. Run `npm run radio:master` with current FFmpeg and ffprobe to rebuild the local masters. Set `LOW_WATER_FFMPEG` and `LOW_WATER_FFPROBE` to point to specific installations.
 
 </details>
 

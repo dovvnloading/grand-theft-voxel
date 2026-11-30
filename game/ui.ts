@@ -13,10 +13,13 @@ import { updateEncounter } from './ui-encounter';
 import { findFootRoute } from './core/foot-navigation';
 import { updatePerformanceView, updatePerformanceHud } from './ui-performance';
 import type { PerformanceCapture, PerformanceProgress } from './performance';
+import type { RadioStationId } from './radio-content';
+import type { RadioStatus } from './radio';
 
-export interface Settings { master: number; music: number; reducedMotion: boolean; reducedFlashes: boolean; quality: 'high' | 'low'; subtitleScale: number; sensitivity: number; bindings: Bindings }
-export const DEFAULT_SETTINGS: Settings = { master: .6, music: .48, reducedMotion: false, reducedFlashes: false, quality: 'high', subtitleScale: 1, sensitivity: 1, bindings: { ...DEFAULT_BINDINGS } };
-export type Screen = 'title' | 'game' | 'pause' | 'map' | 'guide' | 'complete' | 'settings' | 'performance' | 'campaign' | 'choice';
+export interface Settings { master: number; music: number; radioStation: RadioStationId; radioEnabled: boolean; reducedMotion: boolean; reducedFlashes: boolean; quality: 'high' | 'low'; subtitleScale: number; sensitivity: number; bindings: Bindings }
+export const DEFAULT_SETTINGS: Settings = { master: .6, music: .48, radioStation: 'blue-hour', radioEnabled: true, reducedMotion: false, reducedFlashes: false, quality: 'high', subtitleScale: 1, sensitivity: 1, bindings: { ...DEFAULT_BINDINGS } };
+export type Screen = 'title' | 'game' | 'pause' | 'map' | 'guide' | 'complete' | 'settings' | 'performance' | 'campaign' | 'choice' | 'radio';
+const childScreens = ['settings', 'guide', 'performance', 'campaign', 'radio'];
 const money = (n: number) => '$' + Math.floor(n).toLocaleString('en-US');
 
 export class GameUI {
@@ -40,6 +43,7 @@ export class GameUI {
   private log: DialogueLine[] = [];
   private focusMemory = new Map<Screen, HTMLElement>();
   private promptMode = '';
+  private radioDisplay = '';
   private abort = new AbortController();
 
   constructor(private root: HTMLElement, private settings: Settings, hasSave: boolean) {
@@ -89,7 +93,7 @@ export class GameUI {
   setScreen(screen: Screen): void {
     const focused = document.activeElement;
     if (focused instanceof HTMLElement && this.root.contains(focused)) this.focusMemory.set(this.screen, focused);
-    if (['settings', 'guide', 'performance', 'campaign'].includes(screen) && this.screen !== screen) this.returnScreen = this.screen;
+    if (childScreens.includes(screen) && this.screen !== screen) this.returnScreen = this.screen;
     this.screen = screen;
     const modal = !['title', 'game'].includes(screen);
     this.refs['title-screen'].hidden = screen !== 'title';
@@ -98,7 +102,7 @@ export class GameUI {
     this.refs.hud.inert = modal;
     this.refs['title-screen'].inert = modal;
     this.refs['modal-backdrop'].hidden = !modal;
-    for (const name of ['pause', 'guide', 'settings', 'map', 'complete', 'performance', 'campaign', 'choice']) this.refs[name + '-screen'].hidden = screen !== name;
+    for (const name of ['pause', 'guide', 'settings', 'map', 'complete', 'performance', 'campaign', 'choice', 'radio']) this.refs[name + '-screen'].hidden = screen !== name;
     if (modal || screen === 'title') requestAnimationFrame(() => {
       if (this.screen !== screen) return;
       const controls = this.menuControls(), remembered = this.focusMemory.get(screen);
@@ -107,7 +111,7 @@ export class GameUI {
     else (document.activeElement as HTMLElement)?.blur();
     if (this.lastState) this.updateJournal(this.lastState);
   }
-  back(): Screen { return !this.refs['error-screen'].hidden || this.screen === 'choice' ? this.screen : ['guide', 'settings', 'performance', 'campaign'].includes(this.screen) ? this.returnScreen : 'game'; }
+  back(): Screen { return !this.refs['error-screen'].hidden || this.screen === 'choice' ? this.screen : childScreens.includes(this.screen) ? this.returnScreen : 'game'; }
   updatePerformance(snapshot: ReturnType<PerformanceCapture['snapshot']>): void { updatePerformanceView(this.root, snapshot); }
   updateCaptureProgress(progress: PerformanceProgress): void { updatePerformanceHud(this.root, progress); }
   prepareCompletion(mission: 'P00' | 'M01' | 'M02' | 'M03', state: GameState): void {
@@ -200,7 +204,37 @@ export class GameUI {
     this.refs['interaction-key'].textContent = keyLabel(settings.bindings.interact);
   }
   waitingForBinding(action: string): void { this.refs['bind-' + action].textContent = 'PRESS KEY…'; }
-  setRadio(enabled: boolean): void { this.refs['radio-toggle'].classList.toggle('muted', !enabled); this.refs['radio-toggle'].setAttribute('aria-pressed', String(enabled)); this.refs['radio-toggle'].setAttribute('aria-label', enabled ? 'Turn radio music off' : 'Turn radio music on'); }
+  setRadio(status: RadioStatus, enabled: boolean, cityShift: boolean, inVehicle: boolean): void {
+    const { station, nowPlaying, caption } = status;
+    const display = `${station.id}/${nowPlaying}/${caption ?? ''}/${enabled}/${cityShift}/${inVehicle}`;
+    if (this.radioDisplay === display) return;
+    this.radioDisplay = display;
+    this.refs['radio-hud'].hidden = !inVehicle;
+    this.refs['radio-header'].hidden = !inVehicle;
+    this.refs['radio-hud'].style.setProperty('--station-color', station.color);
+    this.refs['radio-hud'].classList.toggle('muted', !enabled);
+    this.refs['radio-station-name'].textContent = station.name;
+    this.refs['radio-station-frequency'].textContent = `${station.frequency} ${station.band}`;
+    this.refs['radio-track'].textContent = nowPlaying;
+    this.refs['radio-dial-name'].textContent = `${station.frequency} ${station.band}  ·  ${station.name}`;
+    this.refs['radio-dial-track'].textContent = nowPlaying;
+    for (const id of ['radio-toggle', 'radio-dial-power']) {
+      const button = this.refs[id];
+      button.setAttribute('aria-pressed', String(enabled));
+      button.setAttribute('aria-label', enabled ? 'Turn radio off' : 'Turn radio on');
+    }
+    this.refs['radio-dial-power'].textContent = enabled ? 'Switch off' : 'Switch on';
+    this.refs['radio-caption'].hidden = !caption;
+    this.refs['radio-caption-station'].textContent = `${station.name} / ${station.frequency} ${station.band}`;
+    this.refs['radio-caption-text'].textContent = caption ?? '';
+    for (const button of this.refs['radio-screen'].querySelectorAll<HTMLButtonElement>('.radio-preset')) {
+      const active = button.dataset.value === station.id;
+      button.disabled = !cityShift && button.dataset.value === 'dead-air';
+      button.title = button.disabled ? 'Tune to Dead Air in Explore Vesper Bay' : '';
+      button.setAttribute('aria-pressed', String(active));
+      button.querySelector('[data-radio-label]')!.textContent = button.disabled ? 'CITY SHIFT' : active ? 'TUNED' : '↗';
+    }
+  }
   setSaveStatus(message: string): void { this.refs['save-status'].textContent = message; this.refs['complete-save-status'].textContent = message === 'CHECKPOINT SAVED' || message === 'CHAPTER SAVED' || message === 'CITY SAVED' ? 'SAVED' : 'SESSION ONLY'; }
   saveNotice(message: string): void { this.refs['save-notice'].textContent = message; this.refs['save-notice'].hidden = false; }
   setHasSave(chapter = false): void {

@@ -161,14 +161,20 @@ kbd { display: inline-flex; align-items: center; justify-content: center; min-wi
 .driving-hint kbd { min-width: 15px; min-height: 18px; padding: 2px 3px; font-size: 7px; background: rgba(12, 27, 30, .8); }
 .driving-hint > span > span:first-child { display: inline-flex; gap: 4px; }
 .vehicle-cluster { position: absolute; bottom: 29px; right: 28px; width: 215px; padding: 0 0 0 13px; border-left: 1px solid rgba(204, 216, 196, .2); text-shadow: 0 1px 9px #071c21; }
-.radio-strip { display: flex; align-items: center; gap: 7px; min-height: 31px; padding: 0 0 10px; border-bottom: 1px solid var(--rule); font-size: 7px; letter-spacing: .1em; color: #a3b3a2; }
-.radio-strip > i { width: 3px; height: 3px; background: var(--teal); box-shadow: 0 0 7px rgba(128, 190, 160, .5); }
-.radio-strip b { font-weight: 400; color: var(--paper); margin-left: 4px; }
-.radio-strip > button { display: grid; place-items: center; width: 25px; height: 25px; margin: -5px -2px -5px auto; color: #b1bba9; }
-.radio-strip svg { width: 15px; height: 15px; }
-.radio-strip.muted > i, .radio-strip:has(button[aria-pressed="false"]) > i { background: var(--dim); box-shadow: none; }
-.radio-strip:has(button.muted) > i { background: var(--dim); box-shadow: none; }
-.radio-strip button.muted { color: var(--dim); opacity: .65; }
+.radio-strip { display: flex; align-items: center; gap: 8px; min-height: 40px; padding: 0 0 9px; border-bottom: 1px solid var(--rule); }
+.radio-strip > i { flex: 0 0 4px; height: 4px; background: var(--station-color, var(--teal)); box-shadow: 0 0 8px var(--station-color, var(--teal)); }
+.radio-strip.muted > i { background: var(--dim); box-shadow: none; }
+.radio-readout { flex: 1; min-width: 0; text-align: left; font-size: 8px; line-height: 1.35; letter-spacing: .035em; }
+.radio-readout b { color: var(--station-color, var(--teal)); margin-left: 6px; font-weight: 500; white-space: nowrap; }
+.radio-readout small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); font-size: 8px; margin-top: 3px; }
+.radio-readout:hover small { color: var(--paper); }
+#radio-toggle { display: grid; place-items: center; flex: 0 0 26px; height: 30px; color: var(--paper); }
+#radio-toggle svg { width: 15px; height: 15px; }
+.radio-strip.muted #radio-toggle { color: var(--dim); }
+.radio-header { display: none; }
+.radio-header svg { width: 19px; height: 19px; }
+.radio-caption { border-left-color: var(--teal); }
+.radio-caption > span { color: var(--teal); font-size: 9px; font-weight: 600; letter-spacing: .085em; text-transform: uppercase; }
 .vehicle-name { margin: 12px 0 0; color: #d1d5be; font-size: 7px; letter-spacing: .13em; font-weight: 700; }
 .speed-row { display: flex; align-items: center; gap: 12px; }
 .speed-row > strong { font-family: Impact, "Arial Narrow", sans-serif; font-size: 61px; line-height: 1.08; font-weight: 400; letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
@@ -195,6 +201,23 @@ kbd { display: inline-flex; align-items: center; justify-content: center; min-wi
 .modal-intro { margin: 0 0 26px; color: #acbcae; font-size: 13px; line-height: 1.7; }
 .modal-top { display: flex; align-items: flex-start; justify-content: space-between; gap: 24px; }
 .modal-top > .modal-eyebrow { padding-top: 9px; }
+.radio-panel { width: min(660px, 100%); }
+.radio-display { display: flex; gap: 16px; align-items: center; justify-content: space-between; padding: 12px 14px; margin: 15px 0 9px; border: 1px solid var(--rule); background: #0d1d20; }
+.radio-display strong, .radio-display span { display: block; }
+.radio-display strong { color: var(--teal); font-size: 13px; }
+.radio-display span { margin-top: 3px; font-size: 11px; color: var(--muted); }
+.radio-display .text-button { white-space: nowrap; }
+.radio-presets { display: grid; gap: 6px; }
+.radio-preset { display: grid; grid-template-columns: 76px minmax(0, 1fr) auto; gap: 12px; align-items: center; padding: 10px 11px; text-align: left; background: #142529; border: 1px solid var(--rule); }
+.radio-preset:hover, .radio-preset[aria-pressed="true"] { border-color: var(--station-color); background: #1b3034; }
+.radio-preset:disabled { opacity: .5; cursor: default; }
+.radio-frequency { color: var(--station-color); font-variant-numeric: tabular-nums; font-size: 20px; white-space: nowrap; }
+.radio-frequency small { margin-left: 4px; font-size: 9px; }
+.radio-preset-copy { display: grid; gap: 3px; line-height: 1.25; }
+.radio-preset-copy strong { font-size: 13px; }
+.radio-preset-copy > span { font-size: 10px; color: var(--station-color); }
+.radio-preset-copy > small { font-size: 10px; color: var(--muted); }
+.radio-preset-state { font-size: 9px; color: var(--station-color); letter-spacing: .08em; }
 .close-button { width: 34px; height: 34px; display: grid; place-items: center; margin-top: -4px; margin-right: -6px; border: 1px solid var(--rule); color: #bec8b4; font-size: 24px; font-weight: 400; line-height: 1; }
 .close-button:hover { border-color: var(--accent); color: var(--accent); }
 .modal h3 { color: #d9dcc6; font-size: 9px; font-weight: 700; letter-spacing: .13em; line-height: 1.5; }
@@ -413,6 +436,9 @@ kbd { display: inline-flex; align-items: center; justify-content: center; min-wi
   .map-cluster { display: none; }
   .vehicle-cluster { bottom: 93px; right: 17px; width: 138px; padding-left: 11px; }
   .radio-strip { display: none; }
+  .radio-header { display: grid; }
+  .radio-preset { grid-template-columns: 60px minmax(0, 1fr) auto; gap: 8px; }
+  .radio-frequency { font-size: 16px; }
   .vehicle-name { font-size: 5px; margin-top: 0; letter-spacing: .08em; }
   .speed-row > strong { font-size: 37px; }
   .speed-row { gap: 8px; }
@@ -537,6 +563,7 @@ kbd { display: inline-flex; align-items: center; justify-content: center; min-wi
   .map-cluster { display: none; }
   .vehicle-cluster { right: 18px; bottom: 86px; width: 130px; padding-left: 10px; }
   .radio-strip { display: none; }
+  .radio-header { display: grid; }
   .vehicle-name { font-size: 5px; margin-top: 0; }
   .speed-row > strong { font-size: 33px; }
   .speed-row > div > span { font-size: 5px; }
