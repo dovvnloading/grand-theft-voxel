@@ -158,6 +158,10 @@ test('every response and service lightbar honors siren state and reduced flashes
     const red = (model.getObjectByName('siren-red') as THREE.Mesh<THREE.BufferGeometry, THREE.MeshStandardMaterial>).material;
     const blue = (model.getObjectByName('siren-blue') as THREE.Mesh<THREE.BufferGeometry, THREE.MeshStandardMaterial>).material;
     assert.ok(red && blue, `${definition.id}: missing service lamps`);
+    poseVehicle(model, { steering: 0, wheelSpin: 0, brakeLight: false, siren: true }, Math.PI / 18);
+    assert.equal(red.emissiveIntensity, 5); assert.equal(blue.emissiveIntensity, .4);
+    poseVehicle(model, { steering: 0, wheelSpin: 0, brakeLight: false, siren: true }, Math.PI / 6);
+    assert.equal(red.emissiveIntensity, .4); assert.equal(blue.emissiveIntensity, 5);
     poseVehicle(model, { steering: 0, wheelSpin: 0, brakeLight: false, siren: true }, .2, true);
     assert.equal(red.emissiveIntensity, 5); assert.equal(blue.emissiveIntensity, 5);
     poseVehicle(model, { steering: 0, wheelSpin: 0, brakeLight: false, siren: false }, .2);
@@ -187,9 +191,8 @@ test('model selection and geometry preserve legacy callers and distinguish every
   }
 });
 
-test('specialist models own disposable resources even when spawned from the same definition', () => {
-  for (const style of ['tank', 'motorcycle', 'ambulance', 'fire-engine'] as const) {
-    const definition = VEHICLE_CATALOG.find(item => item.visual.body === style)!;
+test('every fleet model owns disposable resources even when spawned from the same definition', () => {
+  for (const definition of VEHICLE_CATALOG) {
     const first = createVehicleMesh(definition.kind, undefined, definition.id);
     const second = createVehicleMesh(definition.kind, undefined, definition.id);
     const resources = (model: THREE.Group) => {
@@ -205,27 +208,52 @@ test('specialist models own disposable resources even when spawned from the same
       return owned;
     };
     const firstResources = resources(first), secondResources = resources(second);
-    assert.ok([...firstResources].every(resource => !secondResources.has(resource)), `${style}: shared owned resource`);
+    assert.ok([...firstResources].every(resource => !secondResources.has(resource)), `${definition.id}: shared owned resource`);
     let released = 0, survivorReleased = 0;
     for (const resource of firstResources) resource.addEventListener('dispose', () => released++);
     for (const resource of secondResources) resource.addEventListener('dispose', () => survivorReleased++);
     disposeModel(first); disposeModel(first);
     assert.equal(released, firstResources.size); assert.equal(survivorReleased, 0);
-    disposeModel(second);
+    disposeModel(second); assert.equal(survivorReleased, secondResources.size);
   }
 });
 
 
-test('two-wheel riders share the body batch and appear only while the bike has a driver', () => {
-  for (const style of ['motorcycle', 'scooter']) {
-    const definition = VEHICLE_CATALOG.find(item => item.visual.body === style)!;
-    const model = createVehicleMesh(definition.kind, undefined, definition.id);
-    const rider = body(model).skeleton.getBoneByName('rider')!;
+test('every open vehicle shows actual rider geometry only while it has a driver', () => {
+  for (const definition of VEHICLE_CATALOG.filter(model => ['motorcycle', 'scooter', 'convertible', 'buggy', 'forklift'].includes(model.visual.body))) {
+    const model = createVehicleMesh(definition.kind, undefined, definition.id), mesh = body(model);
+    const rider = mesh.skeleton.getBoneByName('rider')!;
     assert.ok(rider); assert.equal(rider.scale.x, 0);
-    poseVehicle(model, { steering: 0, wheelSpin: 0, brakeLight: false, siren: false, driver: 'player' }, 0);
-    assert.equal(rider.scale.x, 1);
+    const joint = mesh.skeleton.bones.indexOf(rider), indices = mesh.geometry.attributes.skinIndex;
+    const vertex = Array.from({ length: indices.count }, (_, i) => i).find(i => indices.getX(i) === joint)!;
+    assert.ok(posedVertex(mesh, vertex).length() < 1e-6, `${definition.id}: an unoccupied seat has no visible rider`);
+    for (const driver of ['player', 'traffic', 'police', 'rival']) {
+      poseVehicle(model, { steering: 0, wheelSpin: 0, brakeLight: false, siren: false, driver }, 0);
+      assert.equal(rider.scale.x, 1); assert.ok(posedVertex(mesh, vertex).y > .5, `${definition.id}: show the occupied seat`);
+    }
     poseVehicle(model, { steering: 0, wheelSpin: 0, brakeLight: false, siren: false, driver: null }, 0);
-    assert.equal(rider.scale.x, 0);
+    assert.equal(rider.scale.x, 0); assert.ok(posedVertex(mesh, vertex).length() < 1e-6);
+    disposeModel(model);
+  }
+});
+
+test('every articulated vehicle stays above the road and inside its collision and culling envelopes', () => {
+  const point = new THREE.Vector3();
+  for (const definition of VEHICLE_CATALOG) {
+    const model = createVehicleMesh(definition.kind, undefined, definition.id), mesh = body(model);
+    const positions = mesh.geometry.attributes.position;
+    for (const steering of [-1, 0, 1]) for (const wheelSpin of [0, .45, .9, 1.5, 2.1, 3.8]) {
+      poseVehicle(model, { steering, wheelSpin, brakeLight: false, siren: false, driver: 'player' }, .2);
+      model.updateMatrixWorld(true);
+      for (let index = 0; index < positions.count; index++) {
+        point.fromBufferAttribute(positions, index); mesh.applyBoneTransform(index, point);
+        assert.ok(Number.isFinite(point.x + point.y + point.z), `${definition.id}: finite articulated geometry`);
+        assert.ok(point.y >= -.005, `${definition.id}: a rotating wheel penetrates the road at ${point.y}m`);
+        assert.ok(Math.abs(point.x) <= definition.spec.width / 2 + .18, `${definition.id}: steering exceeds the collision width`);
+        assert.ok(Math.abs(point.z) <= definition.spec.length / 2 + .18, `${definition.id}: rolling exceeds the collision length`);
+        assert.ok(point.distanceTo(mesh.boundingSphere!.center) <= mesh.boundingSphere!.radius + 1e-5, `${definition.id}: animation escapes the cached culling sphere`);
+      }
+    }
     disposeModel(model);
   }
 });

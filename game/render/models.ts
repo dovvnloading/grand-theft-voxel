@@ -269,9 +269,19 @@ export function createVehicleMesh(kind: VehicleMeshKind, color?: number, modelId
   };
   const wheel = (x: number, z: number, r: number, front: boolean, track = false) => {
     const pivot = new THREE.Group(); pivot.name = track ? 'wheel-track' : front ? 'wheel-front' : 'wheel-rear';
-    pivot.position.set(x, r + .035, z);
     const width = twoWheels ? .2 : style === 'monster' ? .52 : track ? .21 : .28;
-    box(pivot, rubber, 0, 0, 0, width, r * 2, r * 2);
+    // A square spinning tire sweeps sqrt(2) times its declared radius through the
+    // road. Five stepped bands keep every tread corner inside the rolling circle.
+    // The steering pivot also reserves the full front-wheel yaw envelope.
+    const steerEnvelope = (width / 2 + .0425) * Math.cos(.48) + r * Math.sin(.48);
+    const wheelX = front && !twoWheels ? Math.sign(x) * Math.min(Math.abs(x), w / 2 + .08 - steerEnvelope) : x;
+    pivot.position.set(wheelX, r + .035, z);
+    for (let band = -2; band <= 2; band++) {
+      const bandZ = band * r * .36;
+      const outerZ = Math.abs(bandZ) + r * .18;
+      const halfHeight = Math.sqrt(r * r - outerZ * outerZ);
+      box(pivot, rubber, 0, 0, bandZ, width, halfHeight * 2, r * .36);
+    }
     for (const side of (twoWheels ? [-1, 1] : [Math.sign(x) || 1])) {
       box(pivot, trim, side * (width / 2 + .012), 0, 0, .025, r * 1.1, r * 1.1);
       box(pivot, darker, side * (width / 2 + .03), 0, 0, .025, r * .37, r * .37);
