@@ -132,18 +132,25 @@ export function createGame(w: WorldDefinition, seed = 1998): GameState {
 }
 export function activeVehicle(s: GameState): VehicleState | undefined { return s.vehicles.find(car => car.id === s.player.vehicleId); }
 export function activePosition(s: GameState): Vec2 { return activeVehicle(s) ?? s.player; }
-export function captureCheckpoint(s: GameState, w: WorldDefinition) {
-  if (s.recoveryTimer > 0) return;
-  const car = activeVehicle(s), crown = s.vehicles.find(v => v.id === 'crown');
-  const starter = s.vehicles.find(v => v.id === 'starter');
-  if (!s.city.freeRoam && s.mission.stage === 'delivery' && (!starter || starter.health <= 0)) return;
-  if (s.campaign.testGate >= 0 && s.campaign.testGate < TEST_DONE && !s.vehicles.some(v => v.id === TEST_CAR && v.health > 0)) return;
-  const jobCar = s.city.active?.vehicleId ? s.vehicles.find(v => v.id === s.city.active!.vehicleId) : undefined;
-  const sideCar = s.sideJob.carId ? s.vehicles.find(v => v.id === s.sideJob.carId) : undefined;
+/** Shared, side-effect-free gate for checkpoint-backed transactions. */
+function canCaptureCheckpoint(s: GameState): boolean {
+  if (s.recoveryTimer > 0) return false;
+  const usable = (id: string | null) => id !== null && s.vehicles.some(v => v.id === id && v.health > 0);
+  if (!s.city.freeRoam && s.mission.stage === 'delivery' && !usable('starter')) return false;
+  if (s.campaign.testGate >= 0 && s.campaign.testGate < TEST_DONE && !usable(TEST_CAR)) return false;
   // A paused map action can arrive before the next simulation tick reports a
   // wrecked contract. Keep the last valid recovery point until failure commits.
-  if (s.city.active?.vehicleId && (!jobCar || jobCar.health <= 0)) return;
-  if (s.sideJob.active && (!sideCar || sideCar.health <= 0)) return;
+  if (s.city.active?.vehicleId && !usable(s.city.active.vehicleId)) return false;
+  if (s.sideJob.active && !usable(s.sideJob.carId)) return false;
+  return true;
+}
+
+export function captureCheckpoint(s: GameState, w: WorldDefinition) {
+  if (!canCaptureCheckpoint(s)) return;
+  const car = activeVehicle(s), crown = s.vehicles.find(v => v.id === 'crown');
+  const starter = s.vehicles.find(v => v.id === 'starter');
+  const jobCar = s.city.active?.vehicleId ? s.vehicles.find(v => v.id === s.city.active!.vehicleId) : undefined;
+  const sideCar = s.sideJob.carId ? s.vehicles.find(v => v.id === s.sideJob.carId) : undefined;
   refreshCampaignCondition(s);
   const campaignCar = (id: string) => CAMPAIGN_VEHICLE_IDS.some(value => value === id);
   const actorsPresent = s.peds.length > 0;
@@ -508,8 +515,9 @@ function damageVehicleByWeapon(s: GameState, car: VehicleState, damage: number):
 function recordWitnessedViolence(s: GameState, p: Vec2, w: WorldDefinition, gunshot = false): void {
   // A minor collision can use the shared coalescing timer without raising heat.
   // It must never suppress the first witnessed assault or gunshot that follows.
+  const reacquiring = s.wanted.phase === 'search' || s.wanted.phase === 'cooldown';
   if ((!s.city.freeRoam && !s.mission.completed && s.mission.stage !== 'offer')
-    || s.wanted.phase !== 'clear' && s.time - s.disturbance.lastIncidentAt < 1.2) return;
+    || s.wanted.phase !== 'clear' && !reacquiring && s.time - s.disturbance.lastIncidentAt < 1.2) return;
   const witnessed = s.crowd.some(ped => ped.health > 0 && distance(ped, p) < (gunshot ? 52 : 32) && (gunshot || hasLineOfSight(ped, p, w)))
     || s.vehicles.some(car => car.health > 0 && (car.driver === 'traffic' || car.driver === 'police') && distance(car, p) < 42 && (gunshot || hasLineOfSight(car, p, w)));
   if (!witnessed) return;
@@ -517,9 +525,20 @@ function recordWitnessedViolence(s: GameState, p: Vec2, w: WorldDefinition, guns
   if (s.wanted.phase === 'clear') {
     beginPursuit(s, 1);
     emit(s, 'pursuit', 'disturbance_reported', { text: gunshot ? 'Gunfire reported. A patrol is responding.' : 'A violent incident was reported. A patrol is responding.' });
-  } else if (s.disturbance.incidents.length >= 3 && s.wanted.tier < 2) {
-    s.wanted.tier = 2; s.wanted.spawned = false; s.wanted.lastKnown = copyPoint(activePosition(s)); s.wanted.lostTimer = 0;
-    if (s.wanted.phase === 'search' || s.wanted.phase === 'cooldown') { s.wanted.phase = 'pursuit'; s.wanted.timer = 0; }
+    return;
+  }
+  // A fresh report updates the location even when no higher tier exists.
+  s.wanted.lastKnown = copyPoint(activePosition(s)); s.wanted.lostTimer = 0;
+  if (reacquiring) {
+    s.wanted.phase = 'pursuit'; s.wanted.timer = 0; s.wanted.captureTimer = 0;
+    s.wanted.spawned = false; // Recount surviving patrols after the cooldown.
+    for (const car of s.vehicles) if (car.role === 'police' && car.health > 0) {
+      car.siren = true; car.aiTimer = 0;
+    }
+    emit(s, 'pursuit', 'pursuit_reacquired');
+  }
+  if (s.disturbance.incidents.length >= 3 && s.wanted.tier < 2) {
+    s.wanted.tier = 2; s.wanted.spawned = false;
     emit(s, 'pursuit', 'pursuit_escalated', { text: 'Continued violence reported. A second patrol is responding.', value: 2 });
   }
 }
@@ -928,7 +947,10 @@ export function interactionPrompt(s: GameState, w: WorldDefinition): string | nu
     if (near(p, w.locations.repair, 10) && car.speed < 3.5 && s.wanted.phase === 'clear' && car.health < 98) return s.mission.completed || s.city.freeRoam ? `Repair vehicle · $${Math.min(s.campaign.yardProtected ? 25 : 60, s.player.cash)}` : 'Repair vehicle · on the house';
     return 'Exit vehicle';
   }
-  if (atAmmoLocker(s, w)) return s.player.cash >= 35 ? 'Restock ammunition at the yard · $35' : 'Ammunition restock · need $35';
+  if (atAmmoLocker(s, w)) {
+    if (!canCaptureCheckpoint(s)) return 'Ammunition restock unavailable · resolve active job';
+    return s.player.cash >= 35 ? 'Restock ammunition at the yard · $35' : 'Ammunition restock · need $35';
+  }
   const nearest = nearestEnterable(s, w);
   if (!nearest) return null;
   if (!s.city.freeRoam && nearest.id === 'crown' && awaitingTicket(s.mission.stage) && s.city.active?.vehicleId !== 'crown') return 'Get the signed ticket from Denny';
@@ -967,6 +989,10 @@ export function interact(s: GameState, w: WorldDefinition) {
     exitVehicle(s, w); return;
   }
   if (atAmmoLocker(s, w)) {
+    // Never debit cash or alter reload state when capture would keep the old save.
+    if (!canCaptureCheckpoint(s)) {
+      emit(s, 'combat', 'supply_empty', { text: 'Ammunition restock unavailable. Resolve the active job or restore the checkpoint first.' }); return;
+    }
     if (s.player.cash < 35) { emit(s, 'combat', 'supply_empty', { text: 'Ammunition restock costs $35.' }); return; }
     s.player.cash -= 35; refillCombat(s.combat); captureCheckpoint(s, w);
     emit(s, 'combat', 'supply_ammo', { text: 'Ammunition restocked · $35.' }); return;

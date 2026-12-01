@@ -21,7 +21,7 @@ New games and legacy saves start unarmed. All three firearms are available in th
 
 Reload and cycle are rebindable. Number shortcuts yield to existing user bindings. Driving retains RT acceleration and D-pad radio controls; R remains the radio key and Q the companion command. Touch adds Weapon and Reload buttons, with the attack label changing between Fire and Strike. Input edges survive render frames with no simulation tick and are cleared at menu transitions.
 
-On foot, within seven metres of the Rook & Venn repair point and with a clear path to it, a player with missing ammunition can restock for **$35**. Pursuit must be clear and the full price available. The purchase restores full magazines and starting reserves without removing surplus reserves, cancels an active reload, and commits inventory and cash together. The browser saves the resulting checkpoint. A full loadout cannot be charged twice. Story and city interactions take priority when they overlap the service.
+On foot, within seven metres of the Rook & Venn repair point and with a clear path to it, a player with missing ammunition can restock for **$35**. Pursuit must be clear and the full price available. The purchase restores full magazines and starting reserves without removing surplus reserves, cancels an active reload, and commits inventory and cash together. The browser saves the resulting checkpoint. A full loadout cannot be charged twice. If the active job has a missing or wrecked required vehicle and cannot commit a new checkpoint, the locker blocks the purchase before changing cash, ammo or reload state. Story and city interactions take priority when they overlap the service.
 
 ### Weapon tuning
 
@@ -113,3 +113,7 @@ Use `npm run dev` and open `/scripts/combat-showcase/`, or run `npm run combat:s
 4. Listen for clipped or excessive automatic-fire/impact volume, duplicated shotgun reports, and unchanged dialogue/radio behavior. Profile a sustained fight and busy traffic on representative desktop and mobile hardware.
 
 This PR implements player-controlled on-foot firearms, melee/collision injury, crowd reactions and blood presentation. NPC firearm AI, vehicle-mounted weapons, explosives, skeletal ragdolls and dismemberment remain outside this implementation. No browser performance or visual signoff is claimed by the simulation results above.
+
+### Merge-review regression coverage
+
+A fresh witnessed violent incident now refreshes the last-known position at either wanted tier and reactivates search/cooldown independently of escalation. Existing patrols resume with sirens on and stale capture timers are cleared. A shot's damage and noise still coalesce; unwitnessed shots do not restart pursuit. Yard restock and checkpoint capture share a side-effect-free eligibility gate, so wrecked or missing dispatch vehicles cannot produce a false successful purchase. Added regression tests cover both failures, including actual storage round-trips and a successful refill after recovery. The prior validation totals above refer to the pre-review commit; consult the latest PR checks for the new results.

@@ -9,7 +9,8 @@ import type { GameInput, GameState, NpcState, Vec2 } from '../game/core/types';
 import { WEAPONS } from '../game/weapon-catalog';
 import { vehicleSpec } from '../game/vehicle-catalog';
 import { WORLD } from '../game/world';
-import { beside } from './helpers/prologue';
+import { beside, takeDispatch } from './helpers/prologue';
+import { loadCheckpoint, storeCheckpoint } from '../game/storage';
 
 const step = (s: GameState, input: Partial<GameInput> = {}) => stepGame(s, { ...EMPTY_INPUT, ...input }, FIXED_STEP, WORLD);
 const advance = (s: GameState, seconds: number, input: Partial<GameInput> = {}) => {
@@ -330,4 +331,91 @@ test('a prior collision cannot suppress the first witnessed shot and its hit and
   assert.equal(s.events.some(event => event.key === 'pursuit_escalated'), false);
   assert.equal(s.disturbance.incidents.length, 2, 'retain the earlier collision plus exactly one report for this shot');
   assert.equal(s.disturbance.lastIncidentAt, s.time);
+});
+
+test('a wrecked or missing dispatch vehicle blocks restock before changing cash, ammunition or reload state', () => {
+  for (const failure of ['wrecked', 'missing'] as const) {
+    const s = createM03ChapterState(WORLD);
+    takeDispatch(s);
+    beside(s, WORLD.locations.repair);
+    s.combat.equipped = 'automatic';
+    s.combat.ammo.automatic = { magazine: 0, reserve: 3 };
+    captureCheckpoint(s, WORLD);
+    const saved = structuredClone(s.checkpoint);
+    const car = s.vehicles.find(v => v.id === s.sideJob.carId)!;
+    assert.ok(car && car.health > 0);
+    if (failure === 'wrecked') car.health = 0;
+    else s.vehicles = s.vehicles.filter(v => v !== car);
+    s.combat.reloadTimer = .5; s.combat.reloadWeapon = 'automatic';
+    const cash = s.player.cash, combat = structuredClone(s.combat);
+    s.events = [];
+    assert.match(interactionPrompt(s, WORLD) ?? '', /restock unavailable/i);
+    interact(s, WORLD);
+    assert.equal(s.player.cash, cash);
+    assert.deepEqual(s.combat, combat);
+    assert.deepEqual(s.checkpoint, saved);
+    assert.equal(s.events.some(e => e.key === 'supply_ammo'), false);
+    assert.equal(s.events.filter(e => e.key === 'supply_empty').length, 1);
+    const values = new Map<string, string>();
+    const storage = { getItem: (key: string) => values.get(key) ?? null, setItem: (key: string, value: string) => { values.set(key, value); } };
+    storeCheckpoint(storage, s, WORLD);
+    const loaded = loadCheckpoint(storage, WORLD).state!;
+    assert.ok(loaded);
+    assert.equal(loaded.player.cash, cash);
+    assert.deepEqual(snapshotCombat(loaded.combat), saved.combat);
+    assert.ok(loaded.vehicles.some(v => v.id === loaded.sideJob.carId && v.health > 0));
+    beside(loaded, WORLD.locations.repair);
+    assert.equal(interactionPrompt(loaded, WORLD), 'Restock ammunition at the yard · $35');
+    interact(loaded, WORLD);
+    assert.equal(loaded.player.cash, cash - 35);
+    assert.deepEqual(loaded.checkpoint.combat, snapshotCombat(loaded.combat));
+    storeCheckpoint(storage, loaded, WORLD);
+    const reloaded = loadCheckpoint(storage, WORLD).state!;
+    assert.equal(reloaded.player.cash, cash - 35);
+    assert.deepEqual(snapshotCombat(reloaded.combat), snapshotCombat(loaded.combat));
+  }
+});
+
+test('fresh witnessed shots reactivate search or cooldown at either tier without double-counting damage and noise', () => {
+  for (const phase of ['search', 'cooldown'] as const) for (const tier of [1, 2]) {
+    const s = createCityExplorationState(WORLD), [victim, witness] = s.crowd;
+    for (const [ped, x] of [[victim, 80], [witness, 85]] as const) {
+      Object.assign(ped, { x, z: -5, previous: { x, z: -5, heading: 0 }, heading: 0,
+        route: { a: { x, z: -20 }, b: { x, z: 20 }, length: 40 }, progress: 15,
+        mode: 'idle', idleTimer: 10, walkSpeed: 0, panicTimer: 0, damageCooldown: 0 });
+    }
+    s.vehicles = []; s.crowd = [victim, witness]; s.events = [];
+    beside(s, { x: 80, z: 0 }); s.combat.equipped = 'sidearm'; s.time = 30;
+    Object.assign(s.wanted, { phase, tier, timer: FIXED_STEP / 2, elapsed: 25,
+      lostTimer: 15, captureTimer: 1, lastKnown: { x: -80, z: 0 }, spawned: true });
+    // Even a recent collision must not suppress a report restarting a search.
+    s.disturbance.lastIncidentAt = s.time; s.disturbance.incidents = [s.time];
+    const escapes = s.stats.pursuitsEscaped;
+    fireAt(s, victim);
+    assert.ok(victim.health < 100);
+    assert.equal(s.wanted.phase, 'pursuit');
+    assert.equal(s.wanted.tier, tier);
+    assert.equal(s.wanted.timer, 0);
+    assert.deepEqual(s.wanted.lastKnown, { x: 80, z: 0 });
+    assert.ok(s.wanted.lostTimer <= FIXED_STEP);
+    assert.equal(s.wanted.captureTimer, 0);
+    assert.equal(s.stats.pursuitsEscaped, escapes);
+    assert.equal(s.events.filter(e => e.key === 'pursuit_reacquired').length, 1);
+    assert.equal(s.events.some(e => e.key === 'pursuit_cleared' || e.key === 'pursuit_escalated'), false);
+    assert.equal(s.disturbance.incidents.length, 2);
+  }
+});
+
+test('a shot with no witnesses does not restart a cooldown', () => {
+  const s = createCityExplorationState(WORLD);
+  s.vehicles = []; s.crowd = []; s.events = [];
+  beside(s, { x: 80, z: 0 }); s.combat.equipped = 'sidearm';
+  Object.assign(s.wanted, { phase: 'cooldown', tier: 2, timer: FIXED_STEP / 2, elapsed: 25,
+    lostTimer: 15, lastKnown: { x: -80, z: 0 }, spawned: true });
+  const escapes = s.stats.pursuitsEscaped;
+  step(s, { attack: true, aimX: 0, aimZ: -1 });
+  assert.ok(s.events.some(e => e.key === 'weapon_fired'));
+  assert.equal(s.wanted.phase, 'clear');
+  assert.equal(s.stats.pursuitsEscaped, escapes + 1);
+  assert.equal(s.events.some(e => e.key === 'pursuit_reacquired'), false);
 });
