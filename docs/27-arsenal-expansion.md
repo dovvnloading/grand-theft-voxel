@@ -94,15 +94,32 @@ Missing old combat data still restores an unarmed loadout. Unknown weapons, inco
 
 ## Critical review and acceptance
 
-Review corrected legacy-save rejection, duplicated held silhouettes, muzzle/geometry misalignment, inventory input leakage, rapid-fire versus same-tick injury gating, incomplete armor injury routes, visual-only smoke, statuses on protected actors, repair during reverse motion, and successful extinguisher feedback without direction. Additional regressions cover rapid knife strikes, consecutive flame hits, fresh fall animation after repeated flash stun, and stunned players attempting to move or dodge.
+The review addressed concrete defects rather than accepting catalog size as evidence of completion:
 
-Run `npm test`, `npm run build`, and `npm run vehicles:qa`. For browser evidence, install Chromium with `npx playwright install --with-deps chromium`, then run `npm run arsenal:qa`. The `/scripts/arsenal-qa/` bench imports real simulation/rendering modules and never reads or writes player saves. GitHub Actions preserves its report and screenshots as `arsenal-browser-evidence`.
+| Finding | Correction |
+| --- | --- |
+| Legacy three-gun inventories failed expanded-map validation | Explicit migration preserves original equipment and ammunition, with defaults for new entries; modern saves remain strict |
+| Rapid attacks collided with old injury immunity windows | Civilian firearms and knife strikes, plus authored NPC flame hits, respect the new weapon cadence while rejecting duplicate delivery |
+| Repeated flash stun could skip the fall animation | A fresh civilian stun resets fall progress; recovery and repeat use are covered by regression tests |
+| Stun still allowed misleading movement flags or dodge | Stunned players cannot initiate movement, unarmed attacks, or dodge |
+| Armor and utility behavior had incomplete routes | Armor covers all player injury routes; repair rejects moving and wrecked cars; successful extinguisher feedback retains its aiming direction |
+| Smoke and protected mission actors needed simulation checks | Smoke blocks relevant AI sight; safe/riding actors stay protected; sound and bullets keep their own rules |
+| Equipment could separate from a reacting body | Held geometry follows the character reaction frame without drift or changing neutral muzzle alignment |
+| Throwables/items overrode their reload arm poses | Reload takes priority over family action poses |
+| Item descriptions were hard to inspect before selecting | Named preview highlighting follows hover and keyboard/controller focus; every row shows its function, including on touch |
+| Mobile text and guidance were too small or device-inappropriate | Larger secondary text, 44-pixel category/close targets, and coarse-pointer tap instructions |
+| Fire resembled loose debris and spray resembled dashed rays | Grounded ember beds, smaller paired flames, irregular mist, and surface contact clouds within the existing rendering pools |
+| Screenshots missed short-lived action states | Acceptance captures immediate firing, projectile flight, and later impact separately |
 
-Browser acceptance is distinct from CPU geometry and simulation tests. Chromium evidence establishes the tested WebGL shader behavior, action responses, inventory access, pause and layout. It does not establish performance on every mobile GPU or replace subjective listening and campaign balance playtesting.
+The browser review also checks inventory descriptions, mobile text and tap targets, fire-field readability, and extinguisher spray shape. The arena imports the same geometry and effects modules as the game; it is not a set of presentation mockups.
+
+Run `npm test`, `npm run build`, and `npm run vehicles:qa`. For browser evidence, install Chromium with `npx playwright install --with-deps chromium`, then run `npm run arsenal:qa`. The `/scripts/arsenal-qa/` bench imports real simulation/rendering modules and never reads or writes player saves. GitHub Actions preserves its report and screenshots as `arsenal-browser-evidence`. The engine workflow calls browser acceptance in parallel with the simulation/build audit, and Pages deployment requires both jobs to succeed.
+
+Browser acceptance is distinct from CPU geometry and simulation tests. Chromium evidence establishes the tested WebGL shader behavior, action responses, inventory access, pause and layout. Authored mission NPC overlays and smoke-clipped guard cones do not have isolated browser fixtures; their AI behavior is covered by simulation tests and their rendering is reviewed in code. These checks do not establish performance on every mobile GPU or replace subjective listening and campaign balance playtesting.
 
 ### Verification results
 
-- `npm test`: 304 tests passed, zero failures or skips.
+- `npm test`: 306 tests passed, zero failures or skips.
 - `npm run build`: TypeScript, production build, and corresponding-source packaging passed.
 - `npm run vehicles:qa`: zero failures across 177 models, 531 wall impacts, 1,416 entry/exit pairs, 1,152 reserved-placement cases, and six seeded city simulations totaling 64,800 ticks.
 - Chromium rendering and inventory acceptance: pending the branch's browser workflow. The pull request checks provide current execution status.

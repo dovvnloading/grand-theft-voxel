@@ -1,9 +1,7 @@
 name: Arsenal browser acceptance
 
 on:
-  push:
-    branches: [main, 'codex/**']
-  pull_request:
+  workflow_call:
   workflow_dispatch:
 
 permissions:

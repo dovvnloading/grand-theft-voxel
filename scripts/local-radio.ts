@@ -19,6 +19,12 @@ function serveRadio(request: IncomingMessage, response: ServerResponse): void {
   const file = fileURLToPath(new URL(name, mediaDirectory));
   const stat = statSync(file, { throwIfNoEntry: false });
   if (!stat?.isFile() || !stat.size) {
+    // Local masters are optional. An empty capability probe lets the player
+    // use the shipped radio library without a spurious browser resource error.
+    if (name === 'manifest.json') {
+      response.writeHead(204, { 'Cache-Control': 'no-store' }).end();
+      return;
+    }
     response.writeHead(404).end();
     return;
   }

@@ -125,3 +125,59 @@ test('audio uses distinct reports for equipment families, no pellet duplication 
   const explosion: GameEvent = { id: serial++, type: 'combat', key: 'projectile_detonated', effect: { kind: 'explosion', weapon: 'grenade', radius: 5, duration: .3 } };
   audio.combatEvent(explosion); audio.combatEvent(explosion); assert.equal(audio.cues.filter(cue => cue === 'explosion').length, 1);
 });
+
+test('held equipment follows the body frame through stun, dodge and crouch without drift or neutral muzzle changes', () => {
+  const actor = createCharacterMesh();
+  const closeMatrix = (actual: THREE.Matrix4, expected: THREE.Matrix4, label: string) => actual.elements.forEach((value, i) => {
+    assert.ok(Math.abs(value - expected.elements[i]) < 1e-6, `${label}: transform component ${i}`);
+  });
+  try {
+    poseCharacter(actor, 0, 0); poseCharacterAction(actor, { armed: true, weaponMode: 'hitscan' });
+    poseCharacterWeapon(actor, 'sidearm'); actor.updateMatrixWorld(true);
+    const held = actor.getObjectByName('held-sidearm')!;
+    const root = actor.getObjectByName('body-root') as THREE.Bone;
+    assert.ok(root instanceof THREE.Bone);
+    closeMatrix(held.matrix, new THREE.Matrix4().makeTranslation(.27, 1.22, -.57), 'neutral grip');
+    const neutralBounds = new THREE.Box3().setFromObject(held);
+    assert.ok(Math.abs(-neutralBounds.min.z - WEAPONS.sidearm.muzzleOffset) < 1e-6, 'normal muzzle alignment must remain exact');
+    const gripFrame = root.matrixWorld.clone().invert().multiply(held.matrixWorld);
+    actor.position.set(8, .2, -5); actor.rotation.y = .72; actor.scale.setScalar(1.1);
+    for (const reaction of [{ stunned: true }, { dodge: .7 }, { sneaking: true }]) {
+      poseCharacter(actor, 0, 0); poseCharacterAction(actor, { armed: true, weaponMode: 'hitscan', ...reaction });
+      poseCharacterWeapon(actor, 'sidearm'); actor.updateMatrixWorld(true);
+      const frame = root.matrixWorld.clone().invert().multiply(held.matrixWorld);
+      closeMatrix(frame, gripFrame, JSON.stringify(reaction));
+      const stable = held.matrixWorld.clone();
+      for (let i = 0; i < 8; i++) {
+        poseCharacter(actor, 0, 0); poseCharacterAction(actor, { armed: true, weaponMode: 'hitscan', ...reaction });
+        poseCharacterWeapon(actor, 'sidearm'); actor.updateMatrixWorld(true);
+      }
+      closeMatrix(held.matrixWorld, stable, 'reaction must not accumulate');
+    }
+    poseCharacter(actor, 0, 0); poseCharacterAction(actor, { armed: true, weaponMode: 'hitscan' });
+    poseCharacterWeapon(actor, 'sidearm'); actor.updateMatrixWorld(true);
+    closeMatrix(held.matrix, new THREE.Matrix4().makeTranslation(.27, 1.22, -.57), 'restored neutral grip');
+  } finally { disposeModel(actor); }
+});
+
+test('throwables and field gear use the reload arm pose before their throw or use pose', () => {
+  const actor = createCharacterMesh();
+  const arms = () => ['left-arm', 'right-arm'].flatMap(name => {
+    const bone = actor.getObjectByName(name) as THREE.Bone;
+    assert.ok(bone instanceof THREE.Bone); return [bone.rotation.x, bone.rotation.y, bone.rotation.z];
+  });
+  try {
+    poseCharacter(actor, 0, 0); poseCharacterAction(actor, { armed: true, weaponMode: 'hitscan', reloading: true });
+    const reloading = arms();
+    for (const id of ['grenade', 'medkit', 'extinguisher'] as const) {
+      const mode = WEAPONS[id].mode;
+      poseCharacter(actor, 0, 0); poseCharacterAction(actor, { armed: true, weaponMode: mode, equipmentAction: .5 });
+      assert.notDeepEqual(arms(), reloading, `${id}: fixture must exercise a different family pose`);
+      poseCharacter(actor, 0, 0); poseCharacterAction(actor, { armed: true, weaponMode: mode, equipmentAction: .5, reloading: true });
+      poseCharacterWeapon(actor, id, 0, true, .5);
+      assert.deepEqual(arms(), reloading, `${id}: family action must not override reload`);
+      const held = actor.getObjectByName(`held-${id}`)!;
+      assert.equal(held.position.y, 1.05, `${id}: hands and equipment lower together for reload`);
+    }
+  } finally { disposeModel(actor); }
+});

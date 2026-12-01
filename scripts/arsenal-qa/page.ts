@@ -48,6 +48,26 @@ const galleryModels: THREE.Group[] = [], galleryLabels: THREE.Sprite[] = [];
 
 const weaponSelect = el<HTMLSelectElement>('weapon');
 for (const definition of WEAPON_CATALOG) { const option = document.createElement('option'); option.value = definition.id; option.textContent = definition.name; weaponSelect.append(option); }
+const motionLabel = document.createElement('label'), reducedMotion = document.createElement('input');
+reducedMotion.type = 'checkbox'; reducedMotion.id = 'reduced-motion'; motionLabel.htmlFor = reducedMotion.id;
+motionLabel.append(reducedMotion, ' Reduced motion'); el('status').before(motionLabel);
+
+function presentation() {
+  const low = el<HTMLSelectElement>('quality').value === 'low';
+  return { quality: low ? 'low' as const : 'high' as const, reducedFlashes: low, reducedMotion: reducedMotion.checked };
+}
+/** Keep the arena's pose inputs identical to GameRenderer.render. */
+function playerPose() {
+  const equipment = WEAPONS[state.combat.equipped as FirearmId], armed = !!equipment;
+  const actionDuration = equipment?.mode === 'melee' ? Math.max(.22, Math.min(.5, equipment.interval * .65))
+    : equipment?.mode === 'utility' ? .55 : .32;
+  const equipmentAction = reducedMotion.checked ? 0 : Math.min(1, state.combat.actionTimer / actionDuration);
+  const recoil = reducedMotion.checked ? 0 : state.combat.muzzleTimer / .09;
+  const stunned = state.combat.statuses.some(status => status.targetKind === 'player' && status.kind === 'stun');
+  return { stunned, strike: armed ? 0 : state.foot.attackTimer / .22, dodge: state.foot.dodgeTimer / .24,
+    sneaking: state.foot.sneaking, downed: state.player.health <= 0, armed, recoil,
+    reloading: state.combat.reloadTimer > 0, weaponMode: equipment?.mode, equipmentAction };
+}
 
 function reset(id: FirearmId = weapon, nextScenario: Scenario = scenario): void {
   if (!WEAPONS[id]) throw new Error(`Unknown weapon: ${id}`);
@@ -101,43 +121,50 @@ function gallery(): void {
   galleryScene.add(new THREE.HemisphereLight(0xe4f2e7, 0x3b474a, 2.4));
   const light = new THREE.DirectionalLight(0xffe4bd, 2.8); light.position.set(-12, 25, 15); galleryScene.add(light);
   WEAPON_CATALOG.forEach((definition, index) => {
-    const x = (index % 6 - 2.5) * 4.8, z = (Math.floor(index / 6) - 3.5) * 4.4;
-    const model = createCharacterWeapon(definition.id); model.scale.setScalar(2.5); model.position.set(x, .2, z); model.rotation.y = -.7;
+    const x = (index % 9 - 4) * 4.8, z = (Math.floor(index / 9) - 2) * 5.5;
+    const model = createCharacterWeapon(definition.id); model.scale.setScalar(2.5); model.rotation.y = -.7;
+    model.updateMatrixWorld(true);
+    const bounds = new THREE.Box3().setFromObject(model), center = bounds.getCenter(new THREE.Vector3());
+    model.position.set(x - center.x, .2 - bounds.min.y, z - center.z - .45);
     galleryScene!.add(model); galleryModels.push(model);
-    const canvas = document.createElement('canvas'); canvas.width = 384; canvas.height = 48;
-    const context = canvas.getContext('2d')!; context.font = '600 23px monospace'; context.fillStyle = '#dbe8df'; context.textAlign = 'center';
-    context.fillText(definition.shortName, 192, 31);
+    const canvas = document.createElement('canvas'); canvas.width = 384; canvas.height = 64;
+    const context = canvas.getContext('2d')!; context.font = '600 40px monospace'; context.fillStyle = '#dbe8df'; context.textAlign = 'center'; context.textBaseline = 'middle';
+    context.fillText(definition.shortName, 192, 32);
     const texture = new THREE.CanvasTexture(canvas), label = new THREE.Sprite(new THREE.SpriteMaterial({ map: texture, transparent: true, depthWrite: false }));
-    label.position.set(x, .2, z + 1.65); label.scale.set(4.3, .54, 1); galleryScene!.add(label); galleryLabels.push(label);
+    label.position.set(x, .2, z + 2); label.scale.set(4.4, .74, 1); galleryScene!.add(label); galleryLabels.push(label);
   });
   el('scene-title').textContent = `${WEAPON_CATALOG.length} modeled weapons and field items · real in-game meshes`;
   draw();
 }
 function snapshot() {
   return { weapon, scenario, steps, time: state.time, playerHealth: state.player.health, armor: state.combat.armor,
+    presentation: presentation(), pose: playerPose(), muzzleTimer: state.combat.muzzleTimer, actionTimer: state.combat.actionTimer,
     ammo: { ...state.combat.ammo[weapon] }, targets: state.crowd.map(ped => ({ id: ped.id, health: ped.health, mode: ped.mode, x: ped.x, z: ped.z })),
     cars: state.vehicles.map(car => ({ id: car.id, health: car.health, vx: car.vx, vz: car.vz })),
-    projectiles: state.combat.projectiles.length, hazards: state.combat.hazards.length, statuses: state.combat.statuses.map(status => ({ ...status })),
-    events: state.events.slice(-12).map(event => ({ key: event.key, effect: event.effect?.kind, impact: event.impact?.source })),
+    projectiles: state.combat.projectiles.length, projectileState: state.combat.projectiles.map(projectile => ({ ...projectile })),
+    hazards: state.combat.hazards.length, statuses: state.combat.statuses.map(status => ({ ...status })),
+    events: state.events.slice(-24).map(event => ({ key: event.key, effect: event.effect?.kind, impact: event.impact?.source,
+      targetKind: event.impact?.targetKind, targetId: event.impact?.targetId, damage: event.impact?.damage, shot: event.shot ? { ...event.shot } : undefined })),
     effects: effects.stats(), arsenalEffects: effects.arsenalStats(), shaderErrors: [...shaderErrors], programs: renderer.info.programs?.length ?? 0,
     drawCalls: renderer.info.render.calls, triangles: renderer.info.render.triangles };
 }
 function draw(): void {
   if (!state) return;
   if (galleryScene) {
-    const galleryCamera = new THREE.OrthographicCamera(-19, 19, 22, -22, .1, 120);
+    const aspect = host.clientWidth / host.clientHeight, halfHeight = Math.max(15, 22.4 / aspect);
+    const galleryCamera = new THREE.OrthographicCamera(-halfHeight * aspect, halfHeight * aspect, halfHeight, -halfHeight, .1, 120);
     galleryCamera.position.set(0, 40, 16); galleryCamera.lookAt(0, 0, 0);
-    const aspect = host.clientWidth / host.clientHeight; galleryCamera.left = -22 * aspect; galleryCamera.right = 22 * aspect; galleryCamera.updateProjectionMatrix();
+    galleryCamera.updateProjectionMatrix();
     renderer.render(galleryScene, galleryCamera); el('status').textContent = `WebGL active · ${WEAPON_CATALOG.length} models · ${renderer.info.render.calls} draws`;
     return;
   }
-  const low = el<HTMLSelectElement>('quality').value === 'low';
-  effects.configure({ bloodIntensity: 'full', quality: low ? 'low' : 'high', reducedMotion: false, reducedFlashes: low });
+  const settings = presentation(), low = settings.quality === 'low';
+  effects.configure({ bloodIntensity: 'full', ...settings });
   effects.update(state, 0);
   player.position.set(state.player.x, 0, state.player.z); player.rotation.y = -state.player.heading;
-  const recoil = state.combat.muzzleTimer / .065;
-  poseCharacter(player, 0, 0); poseCharacterAction(player, { armed: true, recoil });
-  poseCharacterWeapon(player, weapon, recoil, false, Math.min(1, state.combat.actionTimer / .38));
+  const pose = playerPose();
+  poseCharacter(player, 0, state.player.moving ? 1 : 0, state.player.sprinting); poseCharacterAction(player, pose);
+  poseCharacterWeapon(player, state.player.health <= 0 ? 'unarmed' : state.combat.equipped, pose.recoil, pose.reloading, pose.equipmentAction);
   const car = state.vehicles[0]; carModel.visible = !!car;
   if (car) { carModel.position.set(car.x, .035, car.z); carModel.rotation.y = -car.heading; poseVehicle(carModel, car, state.time, low); }
   street.update(state, 0, { x: 0, z: 0 }, { minX: -28, maxX: 28, minZ: -20, maxZ: 20 }, 1);
@@ -155,11 +182,11 @@ function resize(): void {
 weaponSelect.onchange = () => reset(weaponSelect.value as FirearmId);
 el<HTMLSelectElement>('scenario').onchange = () => reset(weapon, el<HTMLSelectElement>('scenario').value as Scenario);
 el('fire').onclick = fire; el('reset').onclick = () => reset(); el('step').onclick = () => advance(); el('advance').onclick = () => advance(60);
-el('quality').onchange = draw;
+el('quality').onchange = draw; reducedMotion.onchange = draw;
 const resizeObserver = new ResizeObserver(resize); resizeObserver.observe(host);
 reset(); resize();
 Object.defineProperty(window, '__ARSENAL_QA__', { value: Object.freeze({ reset, advance, snapshot, fire, gallery,
-  weapons: WEAPON_CATALOG.map(w => ({ id: w.id, name: w.name, range: w.range, mode: w.mode, category: w.category, effect: w.effect, automatic: w.automatic, fuse: w.fuse, burstCount: w.burstCount })) }) });
+  weapons: WEAPON_CATALOG.map(w => ({ id: w.id, name: w.name, description: w.description, range: w.range, mode: w.mode, category: w.category, effect: w.effect, automatic: w.automatic, fuse: w.fuse, burstCount: w.burstCount })) }) });
 window.addEventListener('pagehide', () => {
   resizeObserver.disconnect(); effects.dispose(); street.dispose(); disposeModel(player); disposeModel(carModel);
   for (const model of galleryModels) disposeModel(model);

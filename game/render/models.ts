@@ -70,7 +70,9 @@ export function poseCharacterAction(model: THREE.Group, action: {
     rig.leftArm.rotation.set(.7, .1, .1); rig.root.rotation.y = .22;
   } else if (action.armed) {
     const movement = Math.sin(THREE.MathUtils.clamp(action.equipmentAction ?? 0, 0, 1) * Math.PI);
-    if (action.weaponMode === 'melee') {
+    if (action.reloading) {
+      rig.rightArm.rotation.set(.9, -.2, -.2); rig.leftArm.rotation.set(.7, .6, -.15);
+    } else if (action.weaponMode === 'melee') {
       rig.rightArm.rotation.set(.8 + movement * .8, -.8 + movement * 1.5, -.15);
       rig.leftArm.rotation.set(.55, .15, .12); rig.root.rotation.y = -.16 + movement * .32;
     } else if (action.weaponMode === 'throwable') {
@@ -79,8 +81,6 @@ export function poseCharacterAction(model: THREE.Group, action: {
     } else if (action.weaponMode === 'utility') {
       rig.rightArm.rotation.set(.8 + movement * .15, -.2, -.22);
       rig.leftArm.rotation.set(.8, .35, .15);
-    } else if (action.reloading) {
-      rig.rightArm.rotation.set(.9, -.2, -.2); rig.leftArm.rotation.set(.7, .6, -.15);
     } else {
       const recoil = THREE.MathUtils.clamp(action.recoil ?? 0, 0, 1);
       rig.rightArm.rotation.set(1.5 + recoil * .16, .05, -.05);
@@ -220,6 +220,16 @@ export function poseCharacterWeapon(model: THREE.Group, equipped: CharacterWeapo
       melee ? -.38 - swing * .16 : utility ? -.4 - swing * .07 : -.57 + kick * .12);
     held.rotation.set(reloading ? -.45 : throwable ? -swing * .8 : utility ? -.2 : 0,
       reloading ? -.6 : melee ? -.9 + swing * 1.8 : 0, reloading ? -.25 : utility ? -.12 : 0);
+    // Apply the body's reaction frame after the authored grip pose. Resetting
+    // the grip above prevents accumulation and preserves the neutral muzzle.
+    // Sibling meshes retain their lazy ownership and independent disposal.
+    const rig = model.userData.characterRig as CharacterRig | undefined;
+    if (rig) {
+      rig.root.updateMatrix();
+      held.position.applyMatrix4(rig.root.matrix);
+      held.quaternion.premultiply(rig.root.quaternion);
+      held.scale.copy(rig.root.scale);
+    }
   }
 }
 

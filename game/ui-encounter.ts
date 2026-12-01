@@ -1,6 +1,6 @@
 import type { GameState } from './core/types';
 import { keyLabel, type Bindings } from './input';
-import { WEAPON_ORDER, WEAPON_CATEGORIES, weaponDefinition, weaponActionLabel, weaponsInCategory, type WeaponId, type WeaponCategory } from './weapon-catalog';
+import { WEAPON_ORDER, WEAPON_CATEGORIES, weaponDefinition, weaponActionLabel, weaponsInCategory, type WeaponId, type WeaponCategory, type WeaponDefinition } from './weapon-catalog';
 import type { MenuDirection } from './input';
 
 type Projection = (x: number, z: number, y?: number) => { x: number; y: number; visible: boolean };
@@ -74,12 +74,44 @@ export function updateEncounter(refs: Record<string, HTMLElement>, state: GameSt
   }
 }
 
+/** Short, visible mechanics matter on touch, where selecting a row equips immediately. */
+function equipmentSummary(weapon: WeaponDefinition | undefined): string {
+  if (!weapon) return 'Close strike · no ammunition';
+  if (weapon.mode === 'utility') {
+    if (weapon.effect === 'heal') return `Restore up to ${weapon.damage} health`;
+    if (weapon.effect === 'armor') return `Restore up to ${weapon.damage} armor`;
+    if (weapon.effect === 'repair') return `Stopped car · +${weapon.damage} condition`;
+    return 'Clear flames · hold to spray';
+  }
+  if (weapon.mode === 'melee') {
+    const strike = weapon.effect === 'stun' ? 'Stunning strike' : weapon.interval < .4 ? 'Quick strike' : weapon.damage >= 50 ? 'Heavy swing' : (weapon.meleeArc ?? 0) >= .75 ? 'Wide swing' : 'Close strike';
+    return `${strike} · ${weapon.range} m reach`;
+  }
+  if (weapon.mode === 'throwable') {
+    if (weapon.effect === 'burn') return `Fire on impact · ${weapon.effectDuration} s`;
+    if (weapon.effect === 'smoke') return `Smoke cover · ${weapon.effectDuration} s`;
+    if (weapon.effect === 'stun') return `Area stun · ${weapon.fuse ? `${weapon.fuse} s fuse` : 'on impact'}`;
+    return weapon.fuse ? `Timed blast · ${weapon.fuse} s fuse` : `Impact blast · ${weapon.blastRadius} m radius`;
+  }
+  if (weapon.effect === 'stun') return `Stun ${weapon.effectDuration} s · ${weapon.range} m reach`;
+  if (weapon.mode === 'projectile') return `Impact blast · ${weapon.blastRadius} m radius`;
+  if (weapon.mode === 'beam') return `Flame stream · ${weapon.range} m reach`;
+  if (weapon.burstCount) return `${weapon.burstCount}-round burst · ${weapon.range} m reach`;
+  if (weapon.pellets > 1) return `${weapon.automatic ? 'Automatic spread' : 'Spread shot'} · ${weapon.pellets} pellets`;
+  if (weapon.category === 'shotgun') return `Single slug · ${weapon.range} m reach`;
+  if (weapon.category === 'precision') return `Precision shot · ${weapon.range} m reach`;
+  if (weapon.noiseRadius < 40) return `Reduced noise · ${weapon.automatic ? 'automatic' : 'single shot'}`;
+  if (weapon.automatic) return `Automatic · ${weapon.magazineSize}-round magazine`;
+  return `Single shot · ${weapon.range} m reach`;
+}
+
 /** A paused, focus-contained inventory browser. The fixed-step core owns equipping. */
 export class ArsenalPicker {
   private panel: HTMLElement;
   private list: HTMLElement;
   private categories: HTMLElement;
   private detail: HTMLElement;
+  private detailName: HTMLElement;
   private currentCategory: WeaponCategory = 'handgun';
   private state: GameState | null = null;
   private previousFocus: HTMLElement | null = null;
@@ -89,9 +121,19 @@ export class ArsenalPicker {
     this.list = root.querySelector<HTMLElement>('#arsenal-list')!;
     this.categories = root.querySelector<HTMLElement>('#arsenal-categories')!;
     this.detail = root.querySelector<HTMLElement>('#arsenal-detail')!;
+    this.detailName = root.querySelector<HTMLElement>('#arsenal-detail-name')!;
     this.panel.addEventListener('focusin', event => {
       const button = (event.target as HTMLElement).closest<HTMLElement>('[data-action="arsenal-equip"]');
       if (button) this.describe(WEAPON_ORDER[Number(button.dataset.value)]);
+    }, { signal: this.abort.signal });
+    this.list.addEventListener('pointerover', event => {
+      if (event.pointerType === 'touch') return;
+      const button = (event.target as HTMLElement).closest<HTMLElement>('[data-action="arsenal-equip"]');
+      if (button) this.describe(WEAPON_ORDER[Number(button.dataset.value)]);
+    }, { signal: this.abort.signal });
+    this.list.addEventListener('pointerleave', () => {
+      const focused = document.activeElement as HTMLElement | null;
+      if (focused && this.list.contains(focused)) this.describe(WEAPON_ORDER[Number(focused.dataset.value)]);
     }, { signal: this.abort.signal });
     window.addEventListener('keydown', event => {
       if (!this.opened) return;
@@ -102,7 +144,7 @@ export class ArsenalPicker {
       }
       if (event.code === 'Tab') {
         const buttons = this.controls(), at = buttons.indexOf(document.activeElement as HTMLButtonElement);
-        event.preventDefault(); event.stopImmediatePropagation(); buttons[at < 0 ? event.shiftKey ? buttons.length - 1 : 0 : (at + (event.shiftKey ? -1 : 1) + buttons.length) % buttons.length]?.focus();
+        event.preventDefault(); event.stopImmediatePropagation(); this.focusControl(buttons[at < 0 ? event.shiftKey ? buttons.length - 1 : 0 : (at + (event.shiftKey ? -1 : 1) + buttons.length) % buttons.length]);
       }
     }, { capture: true, signal: this.abort.signal });
   }
@@ -110,7 +152,7 @@ export class ArsenalPicker {
   open(state: GameState): void {
     this.state = state; this.previousFocus = document.activeElement as HTMLElement | null;
     this.panel.hidden = false; this.category(weaponDefinition(state.combat.equipped)?.category ?? 'melee', false);
-    (this.list.querySelector<HTMLButtonElement>('[aria-pressed="true"]') ?? this.list.querySelector<HTMLButtonElement>('button'))?.focus();
+    this.focusControl(this.list.querySelector<HTMLButtonElement>('[aria-pressed="true"]') ?? this.list.querySelector<HTMLButtonElement>('button'));
   }
   close(): void {
     this.panel.hidden = true; this.state = null;
@@ -127,11 +169,10 @@ export class ArsenalPicker {
       const weapon = weaponDefinition(id), ammo = weapon ? this.state!.combat.ammo[weapon.id] : null;
       const selected = id === this.state!.combat.equipped;
       const rounds = !weapon || weapon.mode === 'melee' ? '∞' : `${ammo!.magazine} / ${ammo!.reserve}`;
-      const role = !weapon ? 'Close combat' : weapon.mode === 'utility' ? 'Field gear' : weapon.mode === 'melee' ? 'Close quarters' : weapon.burstCount ? `${weapon.burstCount}-round burst` : weapon.mode === 'throwable' ? 'Throwable' : weapon.mode === 'beam' ? 'Continuous stream' : weapon.automatic ? 'Automatic' : 'Single trigger';
-      return `<button class="arsenal-item${selected ? ' selected' : ''}" data-action="arsenal-equip" data-value="${WEAPON_ORDER.indexOf(id)}" aria-pressed="${selected}" style="--item-color:#${(weapon?.color ?? 0xc5b493).toString(16).padStart(6, '0')}"><span class="arsenal-item-mark" aria-hidden="true">${selected ? '◆' : '◇'}</span><span><strong>${weapon?.name ?? 'Unarmed'}</strong><small>${role}</small></span><b>${rounds}</b></button>`;
+      return `<button class="arsenal-item${selected ? ' selected' : ''}" data-action="arsenal-equip" data-value="${WEAPON_ORDER.indexOf(id)}" aria-pressed="${selected}" style="--item-color:#${(weapon?.color ?? 0xc5b493).toString(16).padStart(6, '0')}"><span class="arsenal-item-mark" aria-hidden="true">${selected ? '◆' : '◇'}</span><span class="arsenal-item-copy"><span class="arsenal-item-title"><strong>${weapon?.name ?? 'Unarmed'}</strong>${selected ? '<em class="arsenal-equipped">Equipped</em>' : ''}</span><small>${equipmentSummary(weapon)}</small></span><b>${rounds}</b></button>`;
     }).join('');
     this.describe(weaponsInCategory(this.currentCategory)[0]);
-    if (focus) this.list.querySelector<HTMLButtonElement>('button')?.focus();
+    if (focus) this.focusControl(this.list.querySelector<HTMLButtonElement>('button'));
   }
   equip(value: string | undefined): void {
     const slot = Number(value);
@@ -139,20 +180,26 @@ export class ArsenalPicker {
   }
   private describe(id: WeaponId): void {
     const weapon = weaponDefinition(id);
+    this.list.querySelectorAll<HTMLButtonElement>('button').forEach(button => button.classList.toggle('preview', WEAPON_ORDER[Number(button.dataset.value)] === id));
+    this.detailName.textContent = weapon?.name ?? 'Unarmed';
     this.detail.textContent = weapon?.description ?? 'Empty hands. Use the original close-range strike; defeated guards can retreat.';
+  }
+  private focusControl(button: HTMLButtonElement | null | undefined): void {
+    button?.focus();
+    if (button?.dataset.action === 'arsenal-equip') this.describe(WEAPON_ORDER[Number(button.dataset.value)]);
   }
   private controls(): HTMLButtonElement[] { return Array.from(this.panel.querySelectorAll<HTMLButtonElement>('button')); }
   navigate(direction: MenuDirection): void {
     const inCategories = this.categories.contains(document.activeElement);
-    if (direction === 'left') { this.categories.querySelector<HTMLButtonElement>(`[data-value="${this.currentCategory}"]`)?.focus(); return; }
+    if (direction === 'left') { this.focusControl(this.categories.querySelector<HTMLButtonElement>(`[data-value="${this.currentCategory}"]`)); return; }
     if (direction === 'right') {
       if (inCategories) this.category((document.activeElement as HTMLElement).dataset.value ?? this.currentCategory);
-      else this.list.querySelector<HTMLButtonElement>('button')?.focus();
+      else this.focusControl(this.list.querySelector<HTMLButtonElement>('button'));
       return;
     }
     const buttons = Array.from((inCategories ? this.categories : this.list).querySelectorAll<HTMLButtonElement>('button'));
     const current = buttons.indexOf(document.activeElement as HTMLButtonElement);
-    buttons[current < 0 ? direction === 'up' ? buttons.length - 1 : 0 : (current + (direction === 'up' ? -1 : 1) + buttons.length) % buttons.length]?.focus();
+    this.focusControl(buttons[current < 0 ? direction === 'up' ? buttons.length - 1 : 0 : (current + (direction === 'up' ? -1 : 1) + buttons.length) % buttons.length]);
   }
   activate(): void { if (this.panel.contains(document.activeElement)) (document.activeElement as HTMLButtonElement).click(); }
   dispose(): void { this.abort.abort(); }
