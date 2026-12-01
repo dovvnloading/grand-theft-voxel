@@ -1,3 +1,4 @@
+import { TEST_DONE } from '../siren-test';
 import { CITY_CONTRACTS, CITY_FINDS, CITY_JOB_LIMIT, CITY_SERVICES, cityContract, cityContactPoint, type CityContract, type CityFind, type CityService } from '../city-activities';
 import { districtAt } from '../city-content';
 import { clearFootSegment } from './foot-navigation';
@@ -22,7 +23,7 @@ const jobCount = (s: GameState): number => Object.values(s.city.completed).reduc
 
 /** City jobs can coexist with story offers; active story encounters keep their inputs. */
 export function cityCanStart(s: GameState): boolean {
-  return !s.sideJob.active && (s.city.freeRoam || s.mission.stage === 'offer' || s.mission.completed && ['m01_offer', 'm02_offer', 'm03_offer', 'complete'].includes(s.campaign.stage));
+  return !(s.campaign.testGate >= 0 && s.campaign.testGate < TEST_DONE) && !s.sideJob.active && (s.city.freeRoam || s.mission.stage === 'offer' || s.mission.completed && ['m01_offer', 'm02_offer', 'm03_offer', 'complete'].includes(s.campaign.stage));
 }
 export function cancelCityContract(s: GameState, hooks: CityHooks): boolean {
   if (!s.city.active) return false;

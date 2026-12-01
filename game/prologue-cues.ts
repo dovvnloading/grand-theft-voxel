@@ -31,6 +31,11 @@ export const SCENE_TIMES = {
   m03_worker_safe: [0, 4.22, 6.745, 9.718],
   m03_completed: [0, 6.745, 8.76, 12.785, 14.17, 15.875, 20.675, 22.589],
   m03_worker_downed: [0, 2.61, 5.068],
+  m04_started: [0, 5.545, 7.155, 11.076],
+  m04_line: [0, 2.94, 4.362],
+  m04_siren: [0, 2.8, 7.15, 10.14, 15.809],
+  m04_relay: [0, 3.485, 5.155, 7.236],
+  m04_completed: [0, 5.695, 7.875, 10.762],
 } as const;
 export type OpeningScene = keyof typeof SCENE_TIMES;
 
@@ -39,7 +44,8 @@ export function isCampaignScene(key: string): key is Extract<OpeningScene, `m0${
 }
 
 export function dialogueFile(scene: OpeningScene): string {
-  const mission = scene.startsWith('m03_') ? 'everybody-eats'
+  const mission = scene.startsWith('m04_') ? 'siren-test'
+    : scene.startsWith('m03_') ? 'everybody-eats'
     : scene.startsWith('m02_') ? 'harbor-rate'
     : scene.startsWith('m01_') ? 'outstanding-balance' : 'prologue';
   return `audio/${mission}/dialogue/${scene}.ogg`;

@@ -1,3 +1,4 @@
+import { SIREN_DIALOGUE } from '../game/siren-test';
 import { M03_DIALOGUE } from '../game/m03-content';
 import { CAMPAIGN_DIALOGUE } from '../game/campaign-content';
 import test from 'node:test';
@@ -8,10 +9,10 @@ import { EVENT_DIALOGUE, MISSION_BEATS } from '../game/content';
 import { OpeningVoicePlayer } from '../game/opening-voice';
 
 test('each spoken opening turn has a cue in the corresponding shipped Opus recording', () => {
-  for (const key of Object.keys(M03_DIALOGUE)) assert.ok(Object.hasOwn(SCENE_TIMES, key), key);
+  for (const key of Object.keys({...M03_DIALOGUE, ...SIREN_DIALOGUE})) assert.ok(Object.hasOwn(SCENE_TIMES, key), key);
   for (const [scene, times] of Object.entries(SCENE_TIMES)) {
     const lines = Object.hasOwn(MISSION_BEATS, scene)
-      ? MISSION_BEATS[scene as keyof typeof MISSION_BEATS].dialogue : CAMPAIGN_DIALOGUE[scene] ?? M03_DIALOGUE[scene] ?? EVENT_DIALOGUE[scene];
+      ? MISSION_BEATS[scene as keyof typeof MISSION_BEATS].dialogue : CAMPAIGN_DIALOGUE[scene] ?? M03_DIALOGUE[scene] ?? SIREN_DIALOGUE[scene] ?? EVENT_DIALOGUE[scene];
     assert.equal(times.length - 1, lines.filter(line => !line.speaker.startsWith('PAGER')).length, scene);
     assert.equal(times[0], 0);
     assert.ok(times.slice(1).every((end, i) => end > times[i]));

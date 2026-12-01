@@ -56,6 +56,14 @@ RESCUE = {
     "m03_completed": [(0, 'room'), (6.745, 'near'), (8.76, 'room'), (12.785, 'near'), (14.17, 'room'), (15.875, 'near')],
     "m03_worker_downed": [(0, 'near'), (2.61, 'near')],
 }
+SIREN_TEST = {
+    'm04_started': [(0, 'room'), (5.545, 'near'), (7.155, 'room')],
+    'm04_line': [(0, 'cab'), (2.94, 'cab')],
+    'm04_siren': [(0, 'cab'), (4.35, 'cab'), (7.34, 'cab')],
+    'm04_relay': [(0, 'yard'), (3.485, 'cab'), (5.155, 'yard')],
+    'm04_completed': [(0, 'room'), (5.695, 'near'), (7.875, 'room')],
+}
+
 PAGER_READ_SECONDS = 4.8
 
 
@@ -236,6 +244,35 @@ def rescue_foley(scene, audio):
 
 
 
+def siren_foley(scene, audio):
+    impact, friction = spot_effects(audio, 417)
+    switch = [(480, 45, 1), (1240, 69, .62), (2870, 104, .28)]
+    if scene == 'm04_siren':
+        # Two pitches from the same horn rotor. The distant wall return decays into Tess's first breath.
+        audio = np.concatenate((np.zeros(round(2.8 * RATE)), audio))
+        t = np.arange(round(3.1 * RATE)) / RATE
+        hz = np.interp(t, [0, .62, 1.13, 1.68, 2.23, 3.1], [178, 326, 331, 436, 432, 236])
+        phase = np.cumsum(hz / RATE * 2 * np.pi)
+        env = np.interp(t, [0, .45, .96, 1.24, 1.64, 2.28, 2.75, 3.1], [0, .85, .91, .48, 1, .89, .1, 0])
+        horn = .144 * env * (np.sin(phase) + .34*np.sin(2*phase+.3) + .21*np.sin(3*phase)) * (.92+.08*np.sin(2*np.pi*8*t))
+        for delay, gain in [(0, 1), (.084,.27), (.173,.12)]:
+            at = round(delay*RATE)
+            audio[at:at+len(t)] += gain*horn
+    elif scene == 'm04_started':
+        impact(.95, switch, .059)
+        friction(1.04, .23, 1200, 4100, .037)
+    elif scene == 'm04_line':
+        impact(.08, [(1240,32,1), (2480,50,.15)], .068)
+    elif scene == 'm04_relay':
+        friction(.93,.35,650,4700,.09)
+        impact(2.11,switch,.12)
+        impact(3.24,[(317,29,1),(798,62,.7),(1790,82,.3)],.135)
+    elif scene == 'm04_completed':
+        impact(3.44,switch,.057)
+        friction(5.49,.22,750,4500,.044)
+    return audio
+
+
 def render(scene, source, output, scratch, ffmpeg):
     audio, rate = sf.read(source / (scene + ".mp3"), always_2d=True)
     divisor = math.gcd(rate, RATE)
@@ -243,7 +280,7 @@ def render(scene, source, output, scratch, ffmpeg):
     if scene == 'm01_bonus_lost':
         # Excise the stray vocalization between Mara and Tess at silent boundaries.
         audio = np.concatenate((audio[:round(1.25 * RATE)], audio[round(2.21 * RATE):]))
-    turns = (SCENES | BALANCE | HARBOR | RESCUE)[scene]
+    turns = (SCENES | BALANCE | HARBOR | RESCUE | SIREN_TEST)[scene]
     ends = [round(t * RATE) for t, _ in turns[1:]] + [len(audio)]
     for (start, style), end in zip(turns, ends):
         first = round(start * RATE)
@@ -267,6 +304,8 @@ def render(scene, source, output, scratch, ffmpeg):
             split = round(turns[-1][0] * RATE)
             audio = np.concatenate((audio[:split], np.zeros(round(PAGER_READ_SECONDS * RATE)), audio[split:]))
         rescue_foley(scene, audio)
+    elif scene in SIREN_TEST:
+        audio = siren_foley(scene, audio)
     sf.write(scratch, audio, RATE, subtype="PCM_24")
     target = output / (scene + ".ogg")
     command = [ffmpeg, "-v", "error", "-y", "-i", str(scratch)]
@@ -290,9 +329,9 @@ if __name__ == "__main__":
     parser.add_argument("source", type=Path, help="Original MP3s named by scene key")
     parser.add_argument("output", type=Path, help="Destination for game-ready Opus files")
     parser.add_argument("--ffmpeg", default="ffmpeg")
-    parser.add_argument('--mission', choices=['P00', 'M01', 'M02', 'M03'], default='P00')
+    parser.add_argument('--mission', choices=['P00', 'M01', 'M02', 'M03', 'M04'], default='P00')
     args = parser.parse_args()
-    selection = {'P00': SCENES, 'M01': BALANCE, 'M02': HARBOR, 'M03': RESCUE}[args.mission]
+    selection = {'P00': SCENES, 'M01': BALANCE, 'M02': HARBOR, 'M03': RESCUE, 'M04': SIREN_TEST}[args.mission]
     for scene in selection:
         if not (args.source / (scene + ".mp3")).is_file():
             parser.error(f"Missing original export for {scene}")

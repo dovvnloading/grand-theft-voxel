@@ -1,3 +1,4 @@
+import { TEST_DONE, PUMP_STOP, SHOP_RETURN } from './siren-test';
 import { cityContract } from './city-activities';
 import { PROLOGUE_STAGES } from './content';
 import type { GameState } from './core/types';
@@ -10,7 +11,7 @@ export function missionJournal(s: GameState) {
   const entries: { text: string; status: string }[] = [];
   const c = s.campaign, stage = s.mission.stage;
   const work = cityContract(s.city.active?.contractId);
-  const lead = !work && !s.sideJob.active && (stage === 'offer' || s.mission.completed && (c.stage.endsWith('_offer') || c.stage === 'complete'));
+  const lead = !work && !s.sideJob.active && (stage === 'offer' || s.mission.completed && (c.stage.endsWith('_offer') || c.stage === 'complete' && (c.testGate < 0 || c.testGate === TEST_DONE)));
   let contact = 'Denny Rook · Rook & Venn';
   if (work) contact = work.contact + ' · ' + work.title;
   else if (stage === 'offer') contact = 'Harbor Master · Breakwater';
@@ -26,6 +27,12 @@ export function missionJournal(s: GameState) {
   if (c.m01Complete) entries.push({ text: 'Outstanding Balance · Bell Auto reopened', status: 'COMPLETE' });
   if (c.m02Complete) entries.push({ text: c.partnerRescued ? 'Harbor Rate · Brought Lou home' : 'Harbor Rate · Delivered the bonus load', status: 'COMPLETE' });
   if (c.m03Complete) entries.push({ text: 'Everybody Eats · Kian is safe at Mercer', status: 'COMPLETE' });
+  if (c.testBest > 0) entries.push({text:'Siren Test · Best lap '+c.testBest.toFixed(1)+' s',status:'COMPLETE'});
+  if (c.m03Complete && c.testGate < TEST_DONE && !work && !s.sideJob.active) {
+    contact = 'Tess Bell · Bell Auto';
+    entries.push({text: c.testGate < 0 ? 'Speak to Tess at Bell Auto' : c.testGate === SHOP_RETURN ? 'Drive Tess home' : c.testGate === PUMP_STOP ? 'Deliver the spare relay' : 'Run the weighbridge circuit', status:'CURRENT'});
+    return {label:c.testGate<0?'OFF DUTY / LOCAL LEAD':c.testBest > 0 ? 'BELL AUTO / TIMED LAP' : 'ACTIVE MISSION / SIREN TEST',contact,entries};
+  }
   if (s.mission.completed && !lead && !work && !s.sideJob.active) {
     const milestones = c.stage.startsWith('m01') ? ['Speak to Tess at Bell Auto', 'Collect the customer’s car', 'Deliver it to Rook & Venn']
       : c.stage.startsWith('m02') ? ['Meet Vince at the freight yard', 'Collect the freight van', 'Drive the load across town', 'Respond to Lou’s call', c.partnerRescued ? 'Bring Lou to Mercer' : 'Deliver the cargo']

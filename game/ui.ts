@@ -1,3 +1,4 @@
+import { TEST_DONE } from './siren-test';
 import { SCENE_TIMES, type OpeningScene } from './prologue-cues';
 import type { OpeningVoicePlayer } from './opening-voice';
 
@@ -343,8 +344,8 @@ export class GameUI {
     this.refs['objective-title'].textContent = objective.title; this.refs['objective-detail'].textContent = objective.detail.replace(/(\bpress\s+)E\b/gi, `$1${interactionKey}`);
     this.refs['objective-destination'].textContent = objective.label;
     const stageIndex = PROLOGUE_STAGES.indexOf(state.mission.stage);
-    const campaignActive = state.mission.completed && !state.sideJob.active && state.campaign.stage !== 'complete';
-    const nextMission = state.campaign.m02Complete ? 'M03 / EVERYBODY EATS' : state.campaign.m01Complete ? 'M02 / HARBOR RATE' : 'M01 / OUTSTANDING BALANCE';
+    const campaignActive = state.mission.completed && !state.sideJob.active && (state.campaign.stage !== 'complete' || state.campaign.m03Complete && state.campaign.testGate < TEST_DONE);
+    const nextMission = state.campaign.m03Complete ? 'M04 / SIREN TEST' : state.campaign.m02Complete ? 'M03 / EVERYBODY EATS' : state.campaign.m01Complete ? 'M02 / HARBOR RATE' : 'M01 / OUTSTANDING BALANCE';
     this.refs['objective-id'].textContent = !state.mission.completed ? state.mission.stage === 'offer' ? 'BREAKWATER / HARBOR MASTER' : 'THE WRONG CAR' : state.sideJob.active ? state.campaign.freightUnlocked ? 'BREAKWATER / FREIGHT' : 'ROOK & VENN / RECOVERY' : campaignActive ? nextMission : 'VESPER BAY / AFTER HOURS';
     this.refs['objective-count'].textContent = !state.mission.completed ? stageIndex === 0 ? 'OFF DUTY' : `0${stageIndex} / 06` : campaignActive ? state.campaign.stage.endsWith('_offer') ? 'LOCAL LEAD' : `${Math.round(objective.progress * 100)}%` : 'FREE ROAM';
     const cityActive = state.city.active, cityJob = cityContract(cityActive?.contractId);
@@ -375,7 +376,7 @@ export class GameUI {
     this.refs.interaction.hidden = !prompt || this.screen !== 'game'; this.refs['interaction-text'].textContent = prompt;
     this.refs['interaction-key'].textContent = interactionKey;
     this.refs['driving-hint'].hidden = state.time > 45 || !!this.currentLine;
-    const journalKey = `${state.mission.stage}:${state.campaign.stage}:${state.campaign.carefulDelivery}:${state.sideJob.active}:${state.sideJob.completed}:${state.city.active?.contractId}:${state.city.active?.step}:${state.city.trackedContractId}:${state.city.found.length}:${state.city.discovered.length}:${state.city.totalEarned}:${state.city.lastResult}`;
+    const journalKey = `${state.mission.stage}:${state.campaign.stage}:${state.campaign.testGate}:${state.campaign.carefulDelivery}:${state.sideJob.active}:${state.sideJob.completed}:${state.city.active?.contractId}:${state.city.active?.step}:${state.city.trackedContractId}:${state.city.found.length}:${state.city.discovered.length}:${state.city.totalEarned}:${state.city.lastResult}`;
     if (this.stage !== journalKey) { this.stage = journalKey; this.updateJournal(state); }
     const phase = state.wanted.phase;
     this.refs.wanted.classList.toggle('active', phase !== 'clear');

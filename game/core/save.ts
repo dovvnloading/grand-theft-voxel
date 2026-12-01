@@ -1,3 +1,4 @@
+import { TEST_DONE, TEST_CAR } from '../siren-test';
 import { createGame, resetCheckpoint } from './simulation';
 import { createCampaign } from './campaign';
 import { PROLOGUE_STAGES } from '../content';
@@ -43,6 +44,9 @@ function readCampaign(value: unknown, prologueComplete: boolean, paid: Set<strin
   if (data.m03Approach !== null && data.m03Approach !== 'quiet' && data.m03Approach !== 'confront') fail('Unknown extraction approach.');
   const campaign: CampaignState = {
     stage: data.stage as CampaignState['stage'],
+    testGate: number(data.testGate === undefined ? -1 : data.testGate, 'Test gate', -1, TEST_DONE, true),
+    testTime: number(data.testTime ?? 0, 'Lap clock', 0, 1e9), testBest: number(data.testBest ?? 0, 'Best lap', 0, 1e9),
+    testSport: boolean(data.testSport ?? false, 'Handling setup'),
     m01Complete: boolean(data.m01Complete, 'M01 completion'),
     m02Complete: boolean(data.m02Complete, 'M02 completion'),
     m03Complete: boolean(data.m03Complete, 'M03 completion'),
@@ -61,6 +65,7 @@ function readCampaign(value: unknown, prologueComplete: boolean, paid: Set<strin
     freightUnlocked: boolean(data.freightUnlocked, 'Freight access'),
     lastPayout: number(data.lastPayout, 'Last campaign payment', 0, 420, true),
   };
+  if ((campaign.testGate < 0 && (campaign.testBest > 0 || campaign.testTime > 0)) || (!campaign.m03Complete && campaign.testGate !== -1) || (campaign.testSport && !campaign.testBest) || (campaign.testGate === TEST_DONE && campaign.testBest <= 0)) fail('Invalid Siren Test progress.');
   const stageIndex = stages.indexOf(campaign.stage);
   if (campaign.m01Complete !== (stageIndex >= 3) || campaign.m02Complete !== (stageIndex >= 9) || campaign.m03Complete !== (campaign.stage === 'complete')) fail('Campaign milestones disagree with the active job.');
   if (campaign.workshopUnlocked !== campaign.m01Complete || campaign.freightUnlocked !== campaign.m02Complete || campaign.yardProtected !== campaign.m03Complete) fail('Campaign services disagree with completed jobs.');
@@ -90,11 +95,11 @@ function readCampaign(value: unknown, prologueComplete: boolean, paid: Set<strin
 
 function readCampaignVehicles(value: unknown, world: WorldDefinition): VehicleSnapshot[] {
   if (value === undefined) return [];
-  if (!Array.isArray(value) || value.length > 2) fail('Campaign vehicles are invalid.');
+  if (!Array.isArray(value) || value.length > 3) fail('Campaign vehicles are invalid.');
   const vehicles = (value as unknown[]).map((car, index) => readVehicle(car, world, `Campaign vehicle ${index + 1}`, 0));
   if (new Set(vehicles.map(car => car.id)).size !== vehicles.length) fail('A campaign vehicle is duplicated.');
   for (const car of vehicles) {
-    if ((car.id !== 'm01-recovery' || car.kind !== 'compact') && (car.id !== 'm02-freight' || car.kind !== 'van')) fail('Unknown campaign vehicle.');
+    if ((car.id !== 'm01-recovery' || car.kind !== 'compact') && (car.id !== 'm02-freight' || car.kind !== 'van') && (car.id !== TEST_CAR || car.kind !== 'coupe')) fail('Unknown campaign vehicle.');
   }
   return vehicles;
 }
@@ -263,6 +268,7 @@ export function restoreSave(raw: string, world: WorldDefinition): GameState {
   const campaign = readCampaign(cp.campaign, missionState.completed, paid);
   const campaignVehicles = readCampaignVehicles(cp.campaignVehicles, world);
   const recoveryCar = campaignVehicles.find(car => car.id === 'm01-recovery');
+  if (campaignVehicles.some(v => v.id === TEST_CAR) !== (campaign.testGate >= 0)) fail('Test coupe checkpoint disagrees with mission.');
   const freightVan = campaignVehicles.find(car => car.id === 'm02-freight');
   if (!!recoveryCar !== (campaign.stage !== 'm01_offer')) fail('The recovery vehicle checkpoint is missing or premature.');
   const needsFreightVan = !['m01_offer', 'm01_collect', 'm01_return', 'm02_offer'].includes(campaign.stage);
@@ -273,7 +279,7 @@ export function restoreSave(raw: string, world: WorldDefinition): GameState {
   if (deliveryVehicle && (deliveryVehicle.id !== 'starter' || deliveryVehicle.kind !== 'compact')) fail('The delivery car is invalid.');
   const sideVehicle = cp.sideVehicle === undefined ? undefined : readVehicle(cp.sideVehicle, world, 'Dispatch vehicle', 1);
   if (sideVehicle && (!missionState.completed || sideVehicle.id !== 'side-' + sideCompleted)) fail('The dispatch vehicle is invalid.');
-  if (playerVehicle.id === 'm01-recovery' || playerVehicle.id === 'm02-freight') {
+  if (playerVehicle.id === 'm01-recovery' || playerVehicle.id === 'm02-freight' || playerVehicle.id === TEST_CAR) {
     const essential = campaignVehicles.find(car => car.id === playerVehicle.id);
     if (!essential || Object.keys(essential).some(key => essential[key as keyof VehicleSnapshot] !== playerVehicle[key as keyof VehicleSnapshot])) fail('The active campaign vehicle snapshots disagree.');
   }
@@ -304,6 +310,7 @@ export function restoreSave(raw: string, world: WorldDefinition): GameState {
     if (essential && !sameVehicle(essential, cityVehicle!)) fail('The city campaign transport snapshots disagree.');
   } else if (cityVehicle) fail('A city vehicle was saved without an active driving contract.');
   if (city.active && !city.freeRoam && stage !== 'offer' && (!missionState.completed || !['m01_offer', 'm02_offer', 'm03_offer', 'complete'].includes(campaign.stage))) fail('The city contract overlaps an active story encounter.');
+  if ((city.active || sideVehicle) && campaign.testGate >= 0 && campaign.testGate < TEST_DONE) fail('A city job overlaps the circuit or detour.');
   if (city.active && sideVehicle) fail('Two city jobs are active.');
   if ((city.freeRoam || city.active || city.trackedContractId || city.found.length || Object.keys(city.completed).length) && !playerPose) fail('The city checkpoint player position is missing.');
   const checkpoint: Checkpoint = {

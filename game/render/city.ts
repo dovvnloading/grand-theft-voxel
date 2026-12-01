@@ -1,10 +1,11 @@
+import { buildWeighbridge } from './bell-weighbridge';
 import * as THREE from 'three';
 import { WORLD, CITY_BLOCKS, type Collider } from '../world';
 import { CAMPAIGN_LOCATIONS } from '../campaign-content';
 import { CITY_DISTRICTS, CITY_LANDMARKS, districtAt } from '../city-content';
 
 export interface CityView {
-  update(dt: number, time: number, reducedMotion: boolean, yardProtected?: boolean): void;
+  update(dt: number, time: number, reducedMotion: boolean, yardProtected?: boolean, relayReset?: boolean): void;
   dispose(): void;
 }
 
@@ -109,6 +110,8 @@ export function createCity(scene: THREE.Scene): CityView {
   const batch = new CityBatch(); const rand = seededRandom(19981016);
   const { minX, maxX, minZ, maxZ } = WORLD.bounds;
   const width = maxX - minX, depth = maxZ - minZ, centerX = (minX + maxX) / 2, centerZ = (minZ + maxZ) / 2;
+  const relayLamp = new THREE.Mesh(new THREE.BoxGeometry(.58,.21,.49), new THREE.MeshBasicMaterial({color:0xf3a343}));
+  relayLamp.position.set(252,2.54,-73.6); root.add(relayLamp);
   const surfaces: THREE.Material[] = []; const textures: THREE.Texture[] = [];
   const glow = glowTexture(); textures.push(glow);
   const glowGeometry = new THREE.PlaneGeometry(1, 1);
@@ -175,6 +178,15 @@ export function createCity(scene: THREE.Scene): CityView {
   // Distinct paving, alleys and service courts give the expansion usable
   // negative space. The enlarged districts never become an empty grass field.
   for (const block of CITY_BLOCKS) {
+    if (block.x === -200 && block.z === 40) {
+      textures.push(buildWeighbridge(root, b, pool));
+      // The service cabinet faces the road so the return lamp reads from the driver seat.
+      b(0x485d57,252,1.16,-73.5,2.1,2.25,.85);
+      b(0x89968a,252,2.36,-73.5,2.3,.18,1.05);
+      for (let slat = 0; slat < 5; slat++) b(0x293d3c,252,1.01+slat*.16,-73.96,1.25,.075,.09);
+      pool(252,-75,0xb9e3af,8,.26);
+      continue;
+    }
     const surface = block.districtId === 'crown-hill' ? 0x6c7361 : block.districtId === 'low-ward' ? 0x5a5d51
       : block.districtId === 'municipal-core' ? 0x697168 : block.districtId === 'blackglass' ? 0x41484f : 0x50574d;
     b(surface, block.x, .01, block.z, block.width + 3, .12, block.depth + 3);
@@ -333,6 +345,7 @@ export function createCity(scene: THREE.Scene): CityView {
     return true;
   }
   function building(o: Collider): void {
+    if (o.id === 'bell-infield') return;
     if (streetProp(o)) return;
     if (o.kind === 'container') { container(o); return; }
     if (o.kind === 'fence') { fence(o); return; }
@@ -763,7 +776,8 @@ export function createCity(scene: THREE.Scene): CityView {
   };
 
   return {
-    update(dt, time, reducedMotion, yardProtected = false) {
+    update(dt, time, reducedMotion, yardProtected = false, relayReset = false) {
+      relayLamp.material.color.setHex(relayReset ? 0x86fca5 : 0xf3a343);
       waterMaterial.uniforms.uTime.value = reducedMotion ? 0 : time;
       ship.position.y = reducedMotion ? 0 : Math.sin(time * 0.35) * 0.08;
       protectionBanner.visible = protectionBay.visible = yardProtected;

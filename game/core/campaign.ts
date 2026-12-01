@@ -1,11 +1,13 @@
+import { sirenObjective } from '../siren-test';
 import { CAMPAIGN_CONTACTS, CAMPAIGN_LOCATIONS } from '../campaign-content';
 import { M03_ENCOUNTER } from '../m03-content';
 import type { CampaignState, GameState, Objective, Vec2, WorldDefinition } from './types';
 
-export const CAMPAIGN_VEHICLE_IDS = ['m01-recovery', 'm02-freight'] as const;
+export const CAMPAIGN_VEHICLE_IDS = ['m01-recovery', 'm02-freight', 'm04-bell'] as const;
 export function createCampaign(): CampaignState {
   return { stage: 'm01_offer', m01Complete: false, m02Complete: false, carefulDelivery: true, m01StartHealth: 62,
     m02Choice: null, partnerRescued: false, pressureTriggered: false, distance: 0,
+    testGate: -1, testTime: 0, testBest: 0, testSport: false,
     m03Complete: false, workerRecruited: false, workerSafe: false, yardProtected: false, m03Approach: null,
     breakwaterTrust: 0, workshopUnlocked: false, freightUnlocked: false, lastPayout: 0 };
 }
@@ -50,6 +52,6 @@ export function campaignObjective(s: GameState, world: WorldDefinition): Objecti
       const separated = worker && worker.mode !== 'riding' && Math.hypot(worker.x - s.player.x, worker.z - s.player.z) > 18;
       return { title: separated ? 'Bring Kian with you' : 'Bring Kian to Mercer', detail: separated ? 'Your passenger is still outside. Stop close by so he can reach the car, or return on foot.' : s.player.vehicleId ? 'Wait for Kian to board before driving away. At Mercer, park and step out with him to meet Inez.' : 'Kian must reach Mercer with you. Walk together or board a nearby stopped car, then speak to Inez.', target: separated ? worker : s.player.vehicleId ? M03_ENCOUNTER.delivery : M03_ENCOUNTER.contact, label: separated ? 'KIAN · COMPANION' : M03_ENCOUNTER.labels.delivery, progress: .8 };
     }
-    case 'complete': return null;
+    case 'complete': return sirenObjective(s);
   }
 }

@@ -1,10 +1,10 @@
 # 16 — Act I campaign implementation
 
-**LOW WATER | Playable campaign v0.3.0 | P00 → M01 → M02 → M03**
+**LOW WATER | Playable campaign | P00 → M01 → M02 → M03 → M04**
 
-The prologue continues into three Act I jobs. M01 opens Tess’s workshop. M02 establishes Breakwater freight and records the cargo/partner decision. M03 expands the city eastward and introduces on-foot confrontation, guard perception, an accessible work shelter and a physical companion extraction. The jobs change cash, trust, services and the next objective; committed state survives reloads.
+The prologue continues into four Act I jobs. M01 opens Tess’s workshop. M02 establishes Breakwater freight and records the cargo/partner decision. M03 expands the city eastward and introduces on-foot confrontation, guard perception, an accessible work shelter and a physical companion extraction. The jobs change cash, trust, services and the next objective; committed state survives reloads.
 
-This is an early campaign foundation. The full graph in [document 11](11-progression-and-narrative-state.md) remains the longer-term design. M04 and later story missions remain unimplemented.
+This is an early campaign foundation. The full graph in [document 11](11-progression-and-narrative-state.md) remains the longer-term design. M05 and later story missions remain unimplemented.
 
 ## Finding the jobs
 
@@ -78,6 +78,10 @@ Provisional protection reduces Rook & Venn repairs from up to $60 to **up to $25
 
 The title’s **Play Everybody Eats** entry begins at Inez with a ready car, completed P00/M01/M02 partner-history facts, $1,380 and no M03 progress. It uses `low-water:chapter-m03:` slots; normal campaign slots remain `low-water:checkpoint:`. Both namespaces have independent rotation and fallback. Restarting the chapter does not replace the campaign.
 
+## M04 — Siren Test
+
+After Kian is safe, return to Tess in person at Bell Auto. Enter the blue Vandal GT and cross the stripe on the old weighbridge west of the shop. Each gate records a split. The two-note flood test breaks into the lap finish while Mara retains control. Take Tess and the spare relay to the East Electric service cabinet, stop, and interact. Its lamp turns green. Bring Tess back to the shop to keep the coupe. On the apron, interact to swap road and sport handling. At the stripe, interact to start another timed lap. Both setup and best time persist.
+
 ## Visible contacts
 
 Eight bounded story-contact models have distinct accessories and stage-dependent visibility: Tess, the customer, Vince, the runner, Lou, the receiver, the stranger and Lou’s safe destination appearance. Lou disappears when boarding and appears at Mercer after either outcome. The stranger is visible during M01’s return, lingers after handover and leaves through the west gate.
@@ -115,4 +119,4 @@ The renderer and UI present state; the simulation commits outcomes. [Document 14
 
 ## Remaining production scope
 
-M04 and later authored campaign jobs, the broader reputation/economy design, firearms, general interiors, extensive ambient NPC behavior and cinematics remain future work. The four playable campaign missions have recorded dialogue. See the [character voice cast](23-character-voice-cast.md) for performers and source takes. The on-foot system and worksite are the first connected implementation of these mechanics, not a completed open-world combat game. M02’s Lou handoff still uses its earlier scripted passenger representation; M03’s Kian extraction uses the new physical companion simulation.
+M05 and later authored campaign jobs, the broader reputation/economy design, firearms, general interiors, extensive ambient NPC behavior and cinematics remain future work. The five playable campaign missions have recorded dialogue. See the [character voice cast](23-character-voice-cast.md) for performers and source takes. The on-foot system and worksite are the first connected implementation of these mechanics, not a completed open-world combat game. M02’s Lou handoff still uses its earlier scripted passenger representation; M03’s Kian extraction uses the new physical companion simulation.

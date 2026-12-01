@@ -60,8 +60,14 @@ function cityExpansion(): Collider[] {
   const result: Collider[] = [];
   let serial = 0;
   for (const block of CITY_BLOCKS) {
+    const weighbridge = block.x === -200 && block.z === 40;
+    if (weighbridge) {
+      result.push({id:'bell-infield', x:-200,z:40,width:25,depth:22,height:1.1,kind:'cover',color:0x6b7067});
+    }
     const palette = PALETTES[block.districtId];
     const add = (kind: Collider['kind'], dx: number, dz: number, width: number, depth: number, height: number, sign?: string, color?: number, id?: string) => {
+      // Reserve the replaced lot's old address numbers so later buildings retain their IDs and designs.
+      if (weighbridge) { if (!id) serial++; return; }
       result.push({ id: id ?? `city-${block.id}-${serial++}`, kind, x: block.x + dx, z: block.z + dz, width, depth, height,
         color: color ?? palette.walls[serial % palette.walls.length], accent: palette.accent, sign });
     };

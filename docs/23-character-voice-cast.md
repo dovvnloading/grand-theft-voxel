@@ -103,3 +103,17 @@ Eight shipped native English Eleven v4 Dialogue takes, recorded in Chrome on Dec
 | Kian down | 17:19:55 | Boot and fabric against the ground. The exchange continues across automatic checkpoint recovery | −17.12 | −1.88 |
 
 The original 17:19:05 welcome was replaced after two transcription passes misheard “dry seat.” The eight 48 kHz mono Opus masters use measured turn boundaries. The victory cue follows Mara’s last reply. Rebuild with `scripts/master-opening-voices.py --mission M03 SOURCE OUTPUT`, using one named MP3 export per scene.
+
+## M04 — Siren Test
+
+Tess Bell returns with Camilla Montgomery (`IU69j3wyvZEJus9nCIiG`). Mara Venn returns with Emma - Wry, Gritty Hero (`dmWfLQZJq7wNPv9WmtiM`). Five native Eleven v4 multi-speaker exchanges cover fourteen spoken turns. The warning begins on its own subtitle cue, 2.8 seconds before Tess speaks. The horn's motor and wall reflections, timing beam, relay contacts and workshop handling sounds share the dialogue playback clock.
+
+| Scene | Export time (UTC, 2026-12-01) | LUFS-I | dBTP |
+| --- | --- | ---: | ---: |
+| m04_started | 17:46:33 | -17.76 | -1.09 |
+| m04_line | 17:49:23 | -17.02 | -1.89 |
+| m04_siren | 17:49:36 | -17.77 | -1.42 |
+| m04_relay | 17:49:56 | -17.04 | -1.72 |
+| m04_completed | 17:50:10 | -17.64 | -1.54 |
+
+Rebuild with `scripts/master-opening-voices.py --mission M04 SOURCE OUTPUT`.

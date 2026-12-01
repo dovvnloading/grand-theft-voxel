@@ -1,3 +1,4 @@
+import { SIREN_DIALOGUE } from './siren-test';
 import { isCampaignScene } from './prologue-cues';
 import './style.css';
 import { AudioEngine } from './audio';
@@ -37,7 +38,7 @@ let lastEventId = state.eventSerial, pendingInteract = false;
 let pendingAttack = false, pendingDodge = false, pendingCommand = false;
 let activeSavePrefix = restored.prefix;
 let searchExchangeHeard = false;
-let completionPending: 'P00' | 'M01' | 'M02' | 'M03' | null = null;
+let completionPending: 'P00' | 'M01' | 'M02' | 'M03' | 'M04' | null = null;
 let radioPriority = 0, frames = 0, fps = 60;
 let frameHandle = 0;
 let confirmNewUntil = 0;
@@ -298,9 +299,15 @@ function handleEvent(event: GameEvent): void {
     const contact = event.key === 'm01_started' ? ['TESS BELL', 'Outstanding Balance'] : event.key === 'm02_started' ? ['VINCE', 'Harbor Rate'] : ['INEZ CALDER', 'Everybody Eats'];
     ui.missionBanner(contact[0], contact[1]); completionPending = null;
   }
-  const dialogue = CAMPAIGN_DIALOGUE[event.key] ?? M03_DIALOGUE[event.key];
+  if (event.key.startsWith('m04_')) {
+    saveCheckpoint();
+    if(event.key==='m04_started') ui.missionBanner('TESS BELL','Siren Test');
+    if(event.key==='m04_split' || event.key==='m04_setup') ui.notify(event.text ?? '', 'BELL AUTO', 2);
+    if(event.key==='m04_completed') completionPending='M04';
+  }
+  const dialogue = SIREN_DIALOGUE[event.key] ?? CAMPAIGN_DIALOGUE[event.key] ?? M03_DIALOGUE[event.key];
   if (dialogue) {
-    ui.queueDialogue(dialogue, event.key === 'm01_started' || event.key === 'm02_started' || event.key === 'm03_started' || event.key === 'm03_worker_downed', isCampaignScene(event.key) ? event.key : undefined);
+    ui.queueDialogue(dialogue, event.key === 'm04_siren' || event.key === 'm04_started' || event.key === 'm01_started' || event.key === 'm02_started' || event.key === 'm03_started' || event.key === 'm03_worker_downed', isCampaignScene(event.key) ? event.key : undefined);
     if (!isCampaignScene(event.key) && !event.key.includes('_completed')) audio.play('pager');
   }
   if (['m01_started', 'm01_collected', 'm01_completed', 'm02_started', 'm02_collected', 'm02_pressure', 'm02_partner_rescued', 'm02_completed', 'workshop_repaired'].includes(event.key)) saveCheckpoint();
@@ -373,9 +380,9 @@ function frame(now: number): void {
   if (started) {
     for (const event of state.events) if (event.id > lastEventId) { handleEvent(event); lastEventId = event.id; }
     if (completionPending && !ui.dialogueBusy && ui.screen === 'game') {
-      const titles = { P00: 'The Wrong Car', M01: 'Outstanding Balance', M02: 'Harbor Rate', M03: 'Everybody Eats' };
+      const titles = { P00: 'The Wrong Car', M01: 'Outstanding Balance', M02: 'Harbor Rate', M03: 'Everybody Eats', M04: 'Siren Test' };
       audio.play('complete');
-      ui.missionBanner('MISSION PASSED', titles[completionPending], completionPending === 'P00' ? '$450  ·  Red Book and cassette recovered' : '$' + state.campaign.lastPayout);
+      ui.missionBanner('MISSION PASSED', titles[completionPending], completionPending === 'M04' ? 'Handling setups and timed laps unlocked' : completionPending === 'P00' ? '$450  ·  Red Book and cassette recovered' : '$' + state.campaign.lastPayout);
       completionPending = null;
     }
   }

@@ -67,6 +67,7 @@ export interface CampaignState {
   carefulDelivery: boolean; m01StartHealth: number;
   m02Choice: 'cargo' | 'partner' | null; partnerRescued: boolean; pressureTriggered: boolean;
   distance: number; breakwaterTrust: number; workshopUnlocked: boolean; freightUnlocked: boolean; lastPayout: number;
+  testGate: number; testTime: number; testBest: number; testSport: boolean;
   m03Complete: boolean; workerRecruited: boolean; workerSafe: boolean; yardProtected: boolean;
   m03Approach: 'quiet' | 'confront' | null;
 }

@@ -1,3 +1,4 @@
+import { TEST_CAR, TEST_DONE, SHOP_RETURN, RELAY } from '../siren-test';
 import * as THREE from 'three';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
@@ -254,7 +255,7 @@ export class GameRenderer {
     if (this.holdYardVisitor && this.strangerDepartureAt !== null) this.strangerDepartureAt = this.time;
     const departureElapsed = this.strangerDepartureAt === null ? null : this.time - this.strangerDepartureAt;
     const visible: Record<keyof typeof CAMPAIGN_CONTACTS, boolean> = {
-      tess: true,
+      tess: campaign.testGate < 0 || campaign.testBest > 0 || campaign.testGate === TEST_DONE || (campaign.testGate === SHOP_RETURN && Math.hypot(state.player.x - RELAY.x,state.player.z - RELAY.z) < 6) || (campaign.testGate === 0 && state.player.vehicleId !== TEST_CAR),
       customer: stage === 'm01_collect' || stage === 'm01_return',
       runner: campaign.m01Complete,
       vince: stage === 'm02_offer' || stage === 'm02_collect' || stage === 'm02_drive',
@@ -268,6 +269,9 @@ export class GameRenderer {
       mesh.visible = state.mission.completed && visible[id];
       if (!mesh.visible) continue;
       mesh.position.set(contact.x, 0, contact.z); mesh.rotation.y = -contact.heading;
+      if (id === 'tess' && campaign.testGate === SHOP_RETURN) {
+        mesh.position.set(251,0,-74.7); mesh.rotation.y = Math.PI;
+      }
       let walking = false;
       // Hold the yard exchange, then walk through its actual west entrance.
       // This is presentation only; the simulation owns every story outcome.
@@ -487,7 +491,7 @@ export class GameRenderer {
     this.beacon.visible = !titleMode && objective.target !== null;
     if (objective.target) this.beacon.position.set(objective.target.x, 0, objective.target.z);
     this.beaconRing.scale.setScalar(this.reducedMotion ? 1 : 1 + Math.sin(time * 2.5) * .05);
-    this.city.update(dt, time, this.reducedMotion || this.reducedFlashes, state.campaign.yardProtected);
+    this.city.update(dt, time, this.reducedMotion || this.reducedFlashes, state.campaign.yardProtected, state.campaign.testGate === SHOP_RETURN || state.campaign.testBest > 0);
     if (titleMode) this.desiredFocus.set(11 + (this.reducedMotion ? 0 : Math.sin(time * .035) * 3), 0, 5 + (this.reducedMotion ? 0 : Math.cos(time * .04) * 2));
     else this.desiredFocus.set(pos.x + (vehicle?.vx ?? 0) * .48, 0, pos.z + (vehicle?.vz ?? 0) * .48);
     this.focus.lerp(this.desiredFocus, 1 - Math.exp(-(titleMode ? .7 : this.reducedMotion ? 12 : 4.3) * dt));
