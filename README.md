@@ -16,9 +16,13 @@
 
 </div>
 
+<div align="center">
+
 [![An Aster hatchback accelerates through Breakwater and turns through a freight-road intersection in actual gameplay.](docs/showcase/gameplay/night-drive.gif)](https://dovvnloading.github.io/grand-theft-voxel/)
 
 <p align="center"><sub>Breakwater, after dark. Real gameplay, recorded from the game’s own simulation and renderer.</sub><br><sub><a href="docs/showcase/gameplay/README.md">Still-image gallery &amp; capture notes</a></sub></p>
+
+</div>
 
 ## Welcome to the night shift
 
@@ -36,9 +40,13 @@ Thread an Aster hatchback through traffic, carry a load in a Union Panel, or fee
 
 **A pursuit is about being seen.** Put a building between you and the patrol, break contact, then stay out of sight while the search runs. Reckless collisions can bring police attention even when you aren’t following a story lead.
 
+<div align="center">
+
 ![A Crown Regent turns through Blackglass with a police patrol in pursuit, then breaks contact around the next block.](docs/showcase/gameplay/after-hours.gif)
 
 <p align="center"><sub>Lose the line of sight. Then lose the tail.</sub></p>
+
+</div>
 
 ### Step out and handle it
 
@@ -46,9 +54,13 @@ Park, get out and meet people where they are. Answer the harbor phone. Walk up t
 
 When someone needs a way out, **getting to the car is part of the job**. Tell your companion to follow or wait, lead them through the yard, and hold the car until they’re aboard.
 
+<div align="center">
+
 ![Mara steps out of the Aster, answers the harbor payphone, returns to the car and pulls away.](docs/showcase/gameplay/street-life.gif)
 
 <p align="center"><sub>Every job starts somewhere. This one starts with a ringing phone.</sub></p>
+
+</div>
 
 ### Make the next repair bill
 
