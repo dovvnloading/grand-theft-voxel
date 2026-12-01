@@ -1,6 +1,6 @@
 # Complete vehicle roster
 
-**LOW WATER | Catalogue reference | [Architecture and placement API](18-vehicle-expansion.md)**
+**LOW WATER | Catalogue reference | [Architecture and placement API](24-vehicle-expansion.md)**
 
 This reference is generated from `game/vehicle-catalog.ts`, whose authored data lives in `game/vehicle-roster.ts`. The TypeScript catalogue is the source of truth; update this reference when the roster changes.
 
