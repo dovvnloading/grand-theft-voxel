@@ -1,8 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { CAMPAIGN_LOCATIONS as LOC } from '../game/campaign-content';
+import { CAMPAIGN_CONTACTS, CAMPAIGN_LOCATIONS as LOC } from '../game/campaign-content';
+import { afterP00, beside } from './helpers/prologue';
 import { WORLD } from '../game/world';
-import { activeVehicle, chooseHarborOutcome, createGame, EMPTY_INPUT, FIXED_STEP, interact, interactionPrompt, objectiveFor, resetCheckpoint, stepGame } from '../game/core/simulation';
+import { activeVehicle, createGame, EMPTY_INPUT, FIXED_STEP, interact, interactionPrompt, objectiveFor, resetCheckpoint, stepGame } from '../game/core/simulation';
 import { restoreSave, serializeSave } from '../game/core/save';
 import type { GameInput, GameState, Vec2 } from '../game/core/types';
 function advance(s: GameState, seconds: number, input: Partial<GameInput> = {}) {
@@ -11,17 +12,10 @@ function advance(s: GameState, seconds: number, input: Partial<GameInput> = {}) 
 function placeCar(s: GameState, point: Vec2) {
   Object.assign(activeVehicle(s)!, point, { vx: 0, vz: 0, speed: 0 }); Object.assign(s.player, point);
 }
-/** P00 has its own input-only playthrough; these fixtures start at its committed ending. */
-function afterP00(): GameState {
-  const s = createGame(WORLD); placeCar(s, WORLD.locations.yard); interact(s, WORLD); interact(s, WORLD);
-  Object.assign(s.player, { x: WORLD.locations.target.x + 3, z: WORLD.locations.target.z }); interact(s, WORLD);
-  advance(s, .1); s.vehicles = s.vehicles.filter(car => car.role !== 'police'); advance(s, 25);
-  placeCar(s, WORLD.locations.yard); interact(s, WORLD); assert.equal(s.mission.completed, true); return s;
-}
 function collectRecovery(): GameState {
-  const s = afterP00(); placeCar(s, LOC.workshop); interact(s, WORLD);
+  const s = afterP00(); beside(s, CAMPAIGN_CONTACTS.tess); interact(s, WORLD);
   assert.equal(s.campaign.stage, 'm01_collect'); assert.equal(restoreSave(serializeSave(s), WORLD).campaign.stage, 'm01_collect');
-  interact(s, WORLD); Object.assign(s.player, { x: LOC.dockPickup.x + 3, z: LOC.dockPickup.z }); interact(s, WORLD);
+  Object.assign(s.player, { x: LOC.dockPickup.x + 3, z: LOC.dockPickup.z }); interact(s, WORLD);
   assert.equal(s.campaign.stage, 'm01_return'); assert.equal(activeVehicle(s)!.health, 62); return s;
 }
 function finishRecovery(careful = true): GameState {
@@ -29,11 +23,11 @@ function finishRecovery(careful = true): GameState {
   placeCar(s, WORLD.locations.yard); interact(s, WORLD); return s;
 }
 function collectFreight(): GameState {
-  const s = finishRecovery(); placeCar(s, LOC.freightContact); interact(s, WORLD);
+  const s = finishRecovery(); beside(s, CAMPAIGN_CONTACTS.vince); interact(s, WORLD);
   assert.equal(s.campaign.stage, 'm02_collect');
   const van = s.vehicles.find(car => car.id === 'm02-freight')!;
   assert.ok(Math.hypot(van.x - s.player.x, van.z - s.player.z) > 8, 'van spawns away from player');
-  interact(s, WORLD); Object.assign(s.player, { x: van.x + 3, z: van.z }); interact(s, WORLD);
+  Object.assign(s.player, { x: van.x + 3, z: van.z }); interact(s, WORLD);
   assert.equal(s.campaign.stage, 'm02_drive'); return s;
 }
 function reachPressure(): GameState {
@@ -75,8 +69,7 @@ test('Harbor Rate cargo route provides real rival pressure, its bonus and freigh
   const s = reachPressure(), rival = s.vehicles.find(car => car.id === 'm02-rival')!;
   const start = { x: rival.x, z: rival.z }; advance(s, 2);
   assert.ok(Math.hypot(rival.x - start.x, rival.z - start.z) > 2, 'rival actually drives');
-  assert.equal(chooseHarborOutcome(s, 'cargo', WORLD), true); assert.equal(chooseHarborOutcome(s, 'partner', WORLD), false);
-  assert.equal(s.player.cash, 1080, 'choosing a route is not a payout');
+  assert.equal(s.campaign.m02Choice, null); assert.equal(s.player.cash, 1080);
   placeCar(s, LOC.cargoDropoff); interact(s, WORLD);
   assert.equal(s.campaign.stage, 'm03_offer'); assert.equal(s.campaign.m02Complete, true); assert.equal(s.campaign.lastPayout, 420);
   assert.equal(s.campaign.breakwaterTrust, 1); assert.equal(s.campaign.partnerRescued, false); assert.equal(s.player.cash, 1500);
@@ -86,13 +79,13 @@ test('Harbor Rate cargo route provides real rival pressure, its bonus and freigh
 });
 
 test('Harbor Rate partner route survives a wreck and requires rescue before its final delivery', () => {
-  const s = reachPressure(); assert.equal(chooseHarborOutcome(s, 'partner', WORLD), true);
+  const s = reachPressure();
   activeVehicle(s)!.health = 0; advance(s, 2.2);
-  assert.equal(s.campaign.stage, 'm02_assist'); assert.equal(s.campaign.m02Choice, 'partner'); assert.ok(activeVehicle(s)!.health > 0);
+  assert.equal(s.campaign.stage, 'm02_choice'); assert.equal(s.campaign.m02Choice, null); assert.ok(activeVehicle(s)!.health > 0);
   placeCar(s, LOC.partnerDropoff); interact(s, WORLD); assert.equal(s.campaign.m02Complete, false);
   if (!activeVehicle(s)) interact(s, WORLD);
   placeCar(s, { x: LOC.partner.x - 6, z: LOC.partner.z }); interact(s, WORLD);
-  assert.equal(s.campaign.partnerRescued, true); assert.equal(s.campaign.stage, 'm02_deliver');
+  assert.equal(s.campaign.m02Choice, 'partner'); assert.equal(s.campaign.partnerRescued, true); assert.equal(s.campaign.stage, 'm02_deliver');
   assert.equal(s.player.cash, 1080); assert.equal(restoreSave(serializeSave(s), WORLD).campaign.partnerRescued, true);
   placeCar(s, LOC.partnerDropoff); interact(s, WORLD);
   assert.equal(s.campaign.lastPayout, 300); assert.equal(s.player.cash, 1380); assert.equal(s.campaign.breakwaterTrust, 3);

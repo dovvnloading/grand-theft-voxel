@@ -7,6 +7,7 @@ import type { GameState, VehicleSnapshot, VehicleState } from '../game/core/type
 import { CITY_CONTRACTS } from '../game/city-activities';
 import { defaultVehicleModel, vehicleCandidates, vehicleDefinition, type VehicleDefinition } from '../game/vehicle-catalog';
 import { WORLD } from '../game/world';
+import { afterP00, takeDispatch } from './helpers/prologue';
 
 const snapshotFields = ['id', 'kind', 'modelId', 'x', 'z', 'heading', 'health', 'color'] as const;
 const snapshot = (car: VehicleSnapshot | VehicleState) => Object.fromEntries(snapshotFields.map(key => [key, car[key]]));
@@ -24,25 +25,16 @@ let committedPrologue: string | undefined;
 function ticketState(freight = false): GameState {
   if (freight) return createM03ChapterState(WORLD);
   if (!committedPrologue) {
-    const state = createGame(WORLD);
-    Object.assign(activeVehicle(state)!, WORLD.locations.yard); Object.assign(state.player, WORLD.locations.yard);
-    interact(state, WORLD); interact(state, WORLD);
-    Object.assign(state.player, { x: WORLD.locations.target.x + 3, z: WORLD.locations.target.z });
-    interact(state, WORLD);
-    for (let tick = 0; tick < 6; tick++) stepGame(state, EMPTY_INPUT, FIXED_STEP, WORLD);
-    state.vehicles = state.vehicles.filter(car => car.role !== 'police');
-    for (let tick = 0; tick < 1500; tick++) stepGame(state, EMPTY_INPUT, FIXED_STEP, WORLD);
-    assert.equal(state.mission.stage, 'return');
-    Object.assign(activeVehicle(state)!, WORLD.locations.yard, { vx: 0, vz: 0, speed: 0 }); Object.assign(state.player, WORLD.locations.yard);
-    interact(state, WORLD); assert.equal(state.mission.completed, true);
+    // The real voiced opening: phone, delivery, signed ticket, Crown, debrief.
+    const state = afterP00(); assert.equal(state.mission.completed, true);
     committedPrologue = serializeSave(state);
   }
   return restoreSave(committedPrologue, WORLD);
 }
 function enterTicket(state: GameState): VehicleState {
   const car = state.vehicles.find(item => item.id === state.sideJob.carId)!;
-  const previous = activeVehicle(state);
-  if (previous) previous.driver = null;
+  // Take Denny's dispatch slip on foot, then collect the marked vehicle.
+  takeDispatch(state);
   Object.assign(state.player, { vehicleId: null, x: car.x + 3, z: car.z });
   interact(state, WORLD);
   assert.equal(state.player.vehicleId, car.id);
@@ -59,8 +51,11 @@ test('ticket acceptance is committed and an unattended delivery pays only once a
     assert.equal(state.checkpoint.sideVehicle!.modelId, issued.modelId);
     state = restoreSave(serializeSave(state), WORLD);
     assert.equal(state.sideJob.active, true);
-    assert.equal(activeVehicle(state)!.id, issued.id);
-    const collected = activeVehicle(state)!;
+    // The slip is committed on foot at Denny's desk, before collection.
+    assert.equal(state.player.vehicleId, null);
+    const collected = state.vehicles.find(car => car.id === issued.id)!;
+    assert.deepEqual(snapshot(collected), snapshot(issued));
+    drive(state, collected);
     Object.assign(collected, { x: 160, z: -25, heading: .43, health: 57, color: 0x735b92, vx: 0, vz: 0, speed: 0 });
     drive(state, state.vehicles.find(car => car.id === 'starter')!);
     captureCheckpoint(state, WORLD);

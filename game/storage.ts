@@ -19,6 +19,32 @@ export function loadCheckpoint(storage: SaveStorage, world: WorldDefinition, pre
   return { state: null, recovered: false, corrupt, unavailable: false };
 }
 
+const LAST_SHIFT_KEY = 'low-water:last-shift';
+const shiftPrefixes = [SAVE_PREFIX, CITY_SAVE_PREFIX, CHAPTER_SAVE_PREFIX];
+/** A single Continue also resumes installations with only an older city or chapter save. */
+export function loadCurrentShift(storage: SaveStorage, world: WorldDefinition): LoadedCheckpoint & { prefix: string } {
+  let last: string | null;
+  try { last = storage.getItem(LAST_SHIFT_KEY); }
+  catch { return { prefix: SAVE_PREFIX, state: null, recovered: false, corrupt: false, unavailable: true }; }
+  const prefixes = last && shiftPrefixes.includes(last) ? [last, ...shiftPrefixes.filter(p => p !== last)] : shiftPrefixes;
+  let corrupt = false;
+  for (const prefix of prefixes) {
+    const loaded = loadCheckpoint(storage, world, prefix);
+    corrupt ||= loaded.corrupt;
+    if (loaded.state || loaded.unavailable) {
+      const s = loaded.state;
+      if (s?.city.freeRoam) {
+        s.city.freeRoam = false;
+        if (s.checkpoint.city) s.checkpoint.city.freeRoam = false;
+        s.mission.stage = s.checkpoint.mission.stage = 'offer';
+        s.mission.elapsed = s.checkpoint.mission.elapsed = s.mission.stageTime = s.checkpoint.mission.stageTime = 0;
+      }
+      return { ...loaded, corrupt, prefix };
+    }
+  }
+  return { prefix: SAVE_PREFIX, state: null, recovered: false, corrupt, unavailable: false };
+}
+
 function preserveUnreadable(storage: SaveStorage, raw: string): void {
   let hash = 2166136261;
   for (let i = 0; i < raw.length; i++) hash = Math.imul(hash ^ raw.charCodeAt(i), 16777619);
@@ -49,4 +75,5 @@ export function storeCheckpoint(storage: SaveStorage, state: GameState, world: W
     storage.setItem(prefix + '1', valid[0]);
   }
   storage.setItem(prefix + '0', snapshot);
+  storage.setItem(LAST_SHIFT_KEY, prefix);
 }

@@ -122,3 +122,8 @@ export const CITY_FINDS: readonly CityFind[] = [
 
 export const CITY_JOB_LIMIT = 1000;
 export const cityContract = (id: string | null | undefined): CityContract | undefined => CITY_CONTRACTS.find(contract => contract.id === id);
+
+/** The curbside position of the person who signs out the work. */
+export function cityContactPoint(job: CityContract): Vec2 {
+  return { x: job.start.x + 1.8, z: job.start.z - 1.8 };
+}

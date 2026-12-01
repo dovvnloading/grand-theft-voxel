@@ -15,7 +15,7 @@ This document records the source of the first playable's narrative and sound. It
 - P00 does not identify that woman as Ada, establish Lark's death to Mara, or explain the ledger's conspiracy. Those discoveries remain later campaign material.
 - The optional repeatable recovery contract is a sandbox activity after P00, not an implementation of M01 or a new canonical story branch.
 
-The cancellation pager message and callback-cassette line follow the repository's treatment. The other runtime banter, objective wording, checkpoint summaries, and Blue Hour station text were written for this implementation. There is no recorded or synthesized spoken performance: the lines are presented as text. Character performances remain future work.
+The cancellation pager message and callback-cassette line follow the repository's treatment. The other runtime banter, objective wording, checkpoint summaries, and Blue Hour station text were written for this implementation. P00 uses ten mastered ElevenLabs Dialogue recordings. The cancellation pager appears in writing. [Cast, stable voice IDs and recording details](23-character-voice-cast.md)
 
 The `CHECKPOINT_LOG` export gives the interface a spoiler-safe recap for each restored story stage. The `EVENT_DIALOGUE` export contains short optional reactive lines. The interface should avoid replaying the full opening conversation every time a checkpoint is restored.
 
@@ -57,3 +57,23 @@ The [fleet contact sheet](screenshots/vehicle-fleet.svg) is a deterministic offl
 This audio/content pass imports no raster images, fonts, music, recordings, character likenesses, or franchise assets. The implementation does not change the repository's existing `LICENSE` file. Source dependencies retain their own licenses and must be included in a release dependency/notice review; this document does not assert that a code license clears the working title or future contributed art and music.
 
 The original project's full-game scope and proposed art/audio targets remain design targets. Runtime behavior and verified test results take precedence over an unimplemented target in the design bible.
+
+## README showcase
+
+The [harbor cover](showcase/rising-tides-syndicate.webp) is promotional artwork created with the built-in OpenAI image generator. The final edit used the following prompt.
+
+> Add the exact title “RISING TIDES: SYNDICATE” to this wide voxel harbor illustration for the game README. Set “RISING TIDES:” in large condensed ivory capitals and “SYNDICATE” below in amber, with a subtle worn print texture. Place the two lines over the dark water at upper left. Keep the car, cranes, rain, framing and wide aspect ratio. Add no other words or logos.
+
+### Gameplay replays
+
+The current README uses three real gameplay clips: [driving through Breakwater](showcase/gameplay/night-drive.gif), [answering the harbor payphone](showcase/gameplay/street-life.gif) and [a police pursuit through Blackglass](showcase/gameplay/after-hours.gif). They are scripted input replays rendered by the game’s existing simulation, Three.js renderer and HUD modules, using source revision [`eb76f5a`](https://github.com/dovvnloading/grand-theft-voxel/commit/eb76f5a1fb5beb0886f9681c29a50f59e3065642).
+
+The capture harness advances normal inputs at 60 simulation steps per second and records actual rendered frames at 15 fps. Source frames are 1280 × 800; the GIFs sample that footage at 12 fps and 800 × 500, using light grain reduction, a 96-color palette and Gifsicle optimization. The driving clip lasts 10 seconds; the phone and pursuit clips last 9 seconds each. Playback follows simulation time and does not measure the capture machine’s performance. The driving and phone scenes idle for six simulation seconds before recording to let the initial district announcement finish.
+
+The pursuit is reached through approximately 95.33 seconds of input-driven opening play, including the first delivery, Denny’s desk and acquisition of the Crown sedan. It uses the police response created by the simulation, without relocating actors or setting mission-completion flags. The small development-only capture entry is separate from the production game entry point.
+
+The [still-image gallery and regeneration guide](showcase/gameplay/README.md) includes WebP frames, tool requirements and reproduction commands. Scene definitions are in [`scripts/showcase/scenes.ts`](../scripts/showcase/scenes.ts); [`scripts/capture-showcase.mjs`](../scripts/capture-showcase.mjs) produces the media. The existing harbor cover remains promotional artwork; the new GIFs and still frames show rendered gameplay.
+
+### Earlier showcase assets
+
+The [street](showcase/street-traffic.jpg), [atlas](showcase/atlas.jpg) and [Mercer Diner](showcase/mercer-briefing.jpg) JPEGs are earlier v0.4.0 Chrome captures retained as historical assets. The current README uses the newer gameplay clips instead. The small [object icons](showcase/icons) and [district postcards](showcase/districts) are original pixel illustrations drawn for the earlier README.

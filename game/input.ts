@@ -26,6 +26,7 @@ export class InputController {
   onPause: () => void = () => {};
   onMap: () => boolean = () => false;
   onRadio: () => void = () => {};
+  onTune: (direction: -1 | 1) => void = () => {};
   onZoom: (delta: number) => void = () => {};
   onNavigate: (direction: MenuDirection) => void = () => {};
   onActivate: () => void = () => {};
@@ -61,6 +62,9 @@ export class InputController {
         this.pressed.add(e.code);
         if ((e.code === 'Tab' || e.code === 'KeyM') && this.onMap()) e.preventDefault();
         if (e.code === 'KeyR') this.onRadio();
+        if (this.enabled && this.inVehicle && (e.code === 'BracketLeft' || e.code === 'BracketRight')) {
+          e.preventDefault(); this.onTune(e.code === 'BracketLeft' ? -1 : 1);
+        }
         if (e.code === 'Equal' || e.code === 'NumpadAdd') this.onZoom(-1);
         if (e.code === 'Minus' || e.code === 'NumpadSubtract') this.onZoom(1);
       }
@@ -166,6 +170,8 @@ export class InputController {
       if (buttons[8] && !this.lastButtons[8]) this.onMap();
       if (wasEnabled && this.enabled) {
         if (this.inVehicle && buttons[2] && !this.lastButtons[2]) this.onRadio();
+        if (this.inVehicle && buttons[14] && !this.lastButtons[14]) this.onTune(-1);
+        if (this.inVehicle && buttons[15] && !this.lastButtons[15]) this.onTune(1);
         if (buttons[4] && !this.lastButtons[4]) this.onZoom(1);
         if (buttons[5] && !this.lastButtons[5]) this.onZoom(-1);
       }

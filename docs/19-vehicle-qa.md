@@ -68,7 +68,7 @@ npm run vehicles:qa -- --json dist/vehicle-qa-report.json
 
 The city seeds are `1`, `42`, `1998`, `2026`, `2147483647`, and `4294967295`. The soak leaves the player stationary while the real civilian AI runs. It requires at least 40 traffic vehicles initially and retains at least 90% of that population. Among the final live traffic IDs, at least 90% must travel more than 20 m during the run, and at least 90% must travel more than 15 m and advance a route waypoint in the final minute. Travel is measured from observed position changes, not an integrated speed estimate; retired IDs cannot inflate the passing count. This allows local queues while detecting widespread inactivity or oscillation. It is not a per-district throughput guarantee. The report records those counts, model diversity, peak population and deterministic fingerprints.
 
-The regular suite also checks every model's player checkpoint at critical, damaged and full condition, unattended critical courier vehicles across repeated reloads, applicable passenger attachments, and each recovery/freight ticket model. Historical migration uses four JSON fixtures emitted by the original serializer, with provenance in [the fixture README](../tests/fixtures/vehicle-save-v1/README.md). Collision regressions cover every model at three edge/corner headings over 60 actual ticks and a mixed tank/coach/forklift pileup.
+The regular suite also checks every model's player checkpoint at critical, damaged and full condition, unattended critical courier vehicles across repeated reloads, applicable passenger attachments, and each recovery/freight ticket model. Historical migration uses four JSON fixtures emitted by the original serializer, with provenance in [the fixture README](../tests/fixtures/vehicle-save-v1/README.md), and five emitted by the later dispatch-desk serializer ([README](../tests/fixtures/dispatch-save-v1/README.md)). Collision regressions cover every model at three edge/corner headings over 60 actual ticks and a mixed tank/coach/forklift pileup.
 
 ### Recorded extended-audit result
 
@@ -87,8 +87,29 @@ The repaired implementation completed all 177 road cases, 531 wall impacts, 1,41
 
 All live civilian vehicles travelled more than 20 m over their primary run. The one locally queued vehicle in seed 42 remains visible in the report; the audit does not claim every street stays unobstructed at every moment.
 
+## Integration with the voiced campaign (`main` at `aa7dadb`)
+
+While this branch was in review, `main` shipped the voiced opening (phone, signed ticket, debrief), Denny's on-foot dispatch desk, on-foot contact acceptance for M01/M02 and city work, delivery-car persistence and Siren Test (M04). Both branches had independently added a `sideVehicle` checkpoint field with different meanings. The merge keeps both histories and reconciles them semantically:
+
+| Area | Resolution |
+| --- | --- |
+| Repeatable tickets | Keep `main`'s dispatch-desk acceptance; boarding no longer activates a ticket. Keep this branch's issued-ticket model, pose and `sideJob` persistence. Denny issues a slip only against a placed, drivable ticket vehicle. |
+| Dispatch-era saves | `main` wrote an accepted ticket as a model-less `sideVehicle` with no `sideJob`. Restoration migrates exactly that shape into an active ticket; a model-aware `sideVehicle` without ticket state still rejects. |
+| Exclusivity | Only an *accepted* ticket counts as a job for city-contract and Siren Test overlap checks. An issued, uncollected ticket may coexist with either. |
+| Recovery floors | One floor rule covers every copy of a vehicle, extended with `main`'s Aster delivery car, retained Crown and active ticket floors. The dispatch-era 1% pose-less Crown record migrates like the original 35% and 1% cases. |
+| Siren Test | Tess's coupe (`m04-bell`) is authored as `vandal-gt`, protected from ambient disposal and the reserved-placement API, validated on restore, and preflighted for capacity before acceptance, like M01 and M02. |
+| City work | Keep `main`'s on-foot selection of a nearby vehicle; a taxi fare is assigned to the nearest car that can actually seat the passenger. |
+
+Branch tests that drove the old flows (enter-to-accept tickets, car-based M01/M02 acceptance, `chooseHarborOutcome`) now perform `main`'s real interactions. No vehicle, pursuit, capacity or save assertion was removed. New regressions cover dispatch-era golden saves (both accepted-ticket shapes, the pose-less Crown floor, the pending signed ticket and an in-progress Siren Test), M04 atomic capacity and reserved-ID protection, on-foot taxi seating, and the dispatch desk's vehicle requirement. Each of those regressions was confirmed to fail when its fix is reverted.
+
+`main`'s input-driven P00 test used a point-chasing bot that cut diagonally along the kerb from the yard exit. On both `main` and this branch it lost time against traffic and the corner of the Union building (2,431 of 3,600 ticks on one leg on `main`; here a bump pinned it nose-first against the wall). The bot now follows each street segment. It completes P00 identically on unmodified `main` and on the integrated branch (125.7 s, no collisions, pursuit escaped), with all of the test's assertions unchanged.
+
+Validation on the integrated revision: clean `npm ci`; **205 of 205 tests**; TypeScript, Vite production build and source archive; and the extended audit with zero failures (177 road models, 531 impacts, 1,416 entry/exit pairs, 1,152 boundary placements, 64,800 city ticks and 183,960 pose samples, with a matching deterministic replay). The six-seed soak table above was reproduced exactly.
+
 ## Scope of the evidence
 
 These checks cover actual simulation, interactions, checkpoints, generated geometry, resource disposal and production packaging. The [offline contact sheet](screenshots/vehicle-fleet.svg) is regenerated from the repaired production meshes and inspected separately. It is not a browser screenshot.
 
-Interactive WebGL rendering, showroom interaction, a manual mission playthrough, and device frame rates remain unverified because browser access to the local game is unavailable in this environment. Node audit duration is a test-run measurement and must not be presented as browser frame-rate evidence. The final PR description records the completed local and GitHub checks on the repaired head.
+The integrated revision was also checked in a desktop Chromium WebGL 2 browser against the Vite dev server. A new game starts the voiced opening with the fleet visible in traffic. The showroom lists 177 of 177 models, renders the Bastion Tank in 5 material batches and the 29-family contact sheet live, and logs no resource errors. Dispatch-era Siren Test and active-ticket saves, injected into isolated local storage, resume with Tess's Vandal GT and the repo Union Panel at their saved pose, condition and cash. The coupe responds to keyboard input. The only console message is the dev server's optional local radio library returning 404 before falling back to the shipped stations.
+
+A complete manual campaign playthrough in the browser, mobile/touch devices and measured frame rates remain unverified. Node audit duration is a test-run measurement and must not be presented as browser frame-rate evidence.

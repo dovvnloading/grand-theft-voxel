@@ -3,6 +3,7 @@ import { activePosition } from './core/simulation';
 import type { GameState } from './core/types';
 import { CITY_DISTRICTS } from './city-content';
 import { CITY_CONTRACTS, CITY_SERVICES, CITY_FINDS } from './city-activities';
+import { CAMPAIGN_LOCATIONS } from './campaign-content';
 import { M03_ENCOUNTER } from './m03-content';
 
 export function drawMap(canvas: HTMLCanvasElement, state: GameState, route: WorldPoint[], full: boolean): void {
@@ -37,6 +38,13 @@ export function drawMap(canvas: HTMLCanvasElement, state: GameState, route: Worl
     ctx.strokeStyle = '#63716a'; ctx.lineWidth = .5;
     ctx.strokeRect(x(block.x - block.width / 2), z(block.z - block.depth / 2), block.width * scale, block.depth * scale);
   }
+  if (state.campaign.stage === 'm02_choice') {
+    const receiving = CAMPAIGN_LOCATIONS.cargoDropoff;
+    ctx.save(); ctx.translate(x(receiving.x), z(receiving.z));
+    ctx.fillStyle = '#a6d4bb'; ctx.fillRect(-4, -4, 8, 8);
+    if (full) { ctx.font = 'bold 10px monospace'; ctx.fillText('EAST RECEIVING', 7, -6); }
+    ctx.restore();
+  }
   // The perimeter uses actual collision segments, leaving its two real gaps visible.
   if (state.campaign.m02Complete) {
     for (const [point, color] of [[M03_ENCOUNTER.entry, '#e4a473'], [M03_ENCOUNTER.quietExit, '#96c8ae']] as const) {
@@ -70,14 +78,14 @@ export function drawMap(canvas: HTMLCanvasElement, state: GameState, route: Worl
     }
   }
   // Real pickup and service coordinates are shared with interaction and persistence.
-  for (let i = 0; i < CITY_CONTRACTS.length; i++) {
-    const job = CITY_CONTRACTS[i], selected = state.city?.trackedContractId === job.id || state.city?.active?.contractId === job.id;
+  for (const job of CITY_CONTRACTS) {
+    const selected = state.city?.active?.contractId === job.id;
     if (!full && Math.hypot(job.start.x - p.x, job.start.z - p.z) > span) continue;
     const r = full ? selected ? 10 : 8 : 5;
     ctx.fillStyle = selected ? '#f0c180' : '#213c3c'; ctx.strokeStyle = '#e0b77c'; ctx.lineWidth = selected ? 2 : 1;
     ctx.beginPath(); ctx.arc(x(job.start.x), z(job.start.z), r, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
     ctx.fillStyle = selected ? '#19282b' : '#f0d7ad'; ctx.font = 'bold 9px monospace'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-    ctx.fillText(full ? String(i + 1).padStart(2, '0') : '$', x(job.start.x), z(job.start.z));
+    ctx.fillText('$', x(job.start.x), z(job.start.z));
   }
   for (const service of CITY_SERVICES) {
     if (!full && Math.hypot(service.position.x - p.x, service.position.z - p.z) > span) continue;

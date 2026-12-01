@@ -95,8 +95,11 @@ Reserved units are stationary `mission` entities with no driver. An `emergency` 
 | `m02-freight` | `breakwater-freight` | The Harbor Rate shipment. |
 | `m02-rival` | `rival-courier` | The existing rival courier encounter. |
 | `m02-partner` | `lou-panel` | Lou's disabled van. |
+| `m04-bell` | `vandal-gt` | Tess's tuned Bell Vandal GT for Siren Test. Its road/sport setup adjusts the model's own handling. |
 
 Story entity IDs remain stable. Repeatable recovery selects from the `recovery` mission pool; unlocked freight selects from `freight`. Ticket selection uses a separate deterministic seed derived from the shift seed and completed ticket count, so an uncollected ticket keeps its model across reloads. These choices do not grant new story completions, payments, or unlocks.
+
+An issued ticket vehicle waits at the yard until Mara takes the dispatch slip from Denny on foot; the slip is only issued against a placed, drivable ticket vehicle (if none could be placed yet, the desk issues one on demand or asks her to try again). Accepting M01, M02 or Siren Test preflights every vehicle that job needs, including Tess's coupe, before any state changes.
 
 ## Dimensions, driving, and passengers
 
@@ -104,7 +107,7 @@ Each model specifies acceleration, top and reverse speed, grip, turn rate, brake
 
 Collision and placement use full oriented rectangular bodies, including the midpoint of long trucks. Pair contacts, world boundaries, pedestrian contact, entry distance, and exits use model dimensions. Traffic spacing and route checks account for dimensions too. Oversized vehicles need an authored location and suitable route; the catalogue does not make every narrow alley or mission yard appropriate for every body.
 
-Condition remains normalized to 0–100 for repairs, contract damage, the HUD, and saves. Damage resistance reduces condition lost in an impact without expanding the health scale. Seats include the driver. One-seat motorcycles and equipment cannot carry Kian or accept taxi fares. The companion waits for a vehicle with a passenger seat and gives a notice instead of boarding an impossible transport.
+Condition remains normalized to 0–100 for repairs, contract damage, the HUD, and saves. Damage resistance reduces condition lost in an impact without expanding the health scale. Seats include the driver. One-seat motorcycles and equipment cannot carry Kian or accept taxi fares. When Mara accepts a fare on foot, the contact assigns the nearest nearby vehicle that can seat the passenger; if only one-seat rides are close, the fare is refused with that reason. The companion waits for a vehicle with a passenger seat and gives a notice instead of boarding an impossible transport.
 
 ## Procedural rendering and resource budget
 
@@ -120,7 +123,9 @@ The [fleet contact sheet](screenshots/vehicle-fleet.svg) shows one representativ
 
 The save version remains one. New snapshots include `modelId`; old snapshots without it migrate to `aster-hatch`, `crown-regent`, `vandal-gt`, `union-panel`, or `vesper-patrol` according to archetype. Pose, paint, and condition remain attached to the saved identity, including when an old traffic entity ID would now receive a different seeded model.
 
-Player, story, city-contract, companion and issued repeatable-ticket snapshots preserve model identity. Unknown models, mismatched model/archetype pairs, invalid story substitutions, contradictory duplicates, and impossible passenger attachments reject. Historical model-ID-less Crown snapshots normalize their documented 35% P00 or 1% city/companion recovery floors only when all other fields match. New snapshots must agree without that migration exception.
+Player, story, city-contract, companion and issued repeatable-ticket snapshots preserve model identity. Unknown models, mismatched model/archetype pairs, invalid story substitutions, contradictory duplicates, and impossible passenger attachments reject. Historical model-ID-less Crown snapshots normalize their documented 35% P00 or 1% city/companion recovery floors only when all other fields match; the dispatch-desk writer's 1% floor for a retained Crown without a saved pose migrates the same way. New snapshots must agree without that migration exception.
+
+Dispatch-desk saves (written before vehicle models) recorded only an accepted ticket, as a model-less `sideVehicle` without ticket state. Restoration migrates exactly that shape into an active ticket for that vehicle; a model-aware `sideVehicle` without its ticket still rejects. Only an accepted ticket counts as a job for city-contract and Siren Test exclusivity: an issued, uncollected ticket may coexist with either. Golden saves from that writer are in [`tests/fixtures/dispatch-save-v1`](../tests/fixtures/dispatch-save-v1/README.md).
 
 A restricted model already obtained through a valid authored scenario may be saved and restored as the player's or retained contract vehicle. Restoring an owned vehicle is not an ambient spawn request, so traffic eligibility does not erase it. Saving it does not make that model eligible for later random traffic or parking.
 

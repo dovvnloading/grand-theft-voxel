@@ -35,7 +35,7 @@ export interface WantedState {
   phase: WantedPhase; tier: number; timer: number;
   elapsed: number; lostTimer: number; captureTimer: number; lastKnown: Vec2; spawned: boolean;
 }
-export type MissionStage = 'delivery' | 'collect' | 'escape' | 'return' | 'complete';
+export type MissionStage = 'offer' | 'delivery' | 'ticket' | 'collect' | 'escape' | 'return' | 'debrief' | 'complete';
 export interface MissionState {
   id: 'P00'; stage: MissionStage; completed: boolean; elapsed: number; stageTime: number;
   deliveryRewarded: boolean; rewarded: boolean; evidence: boolean;
@@ -67,6 +67,7 @@ export interface CampaignState {
   carefulDelivery: boolean; m01StartHealth: number;
   m02Choice: 'cargo' | 'partner' | null; partnerRescued: boolean; pressureTriggered: boolean;
   distance: number; breakwaterTrust: number; workshopUnlocked: boolean; freightUnlocked: boolean; lastPayout: number;
+  testGate: number; testTime: number; testBest: number; testSport: boolean;
   m03Complete: boolean; workerRecruited: boolean; workerSafe: boolean; yardProtected: boolean;
   m03Approach: 'quiet' | 'confront' | null;
 }
@@ -107,6 +108,8 @@ export interface Checkpoint {
   mission: MissionState; cash: number; health: number; vehicle: VehicleSnapshot;
   /** Added to version 1 saves without breaking older checkpoints. Essential cargo stays where it was left. */
   targetVehicle?: VehicleSnapshot;
+  /** The opening delivery car while Denny's signed ticket is pending. */
+  deliveryVehicle?: VehicleSnapshot;
   /** Optional on legacy version 1 saves; the Act I continuation is additive. */
   campaign?: CampaignState;
   campaignVehicles?: VehicleSnapshot[];
@@ -115,9 +118,10 @@ export interface Checkpoint {
   companionVehicle?: VehicleSnapshot;
   city?: CityState;
   cityVehicle?: VehicleSnapshot;
-  /** Additive ticket state: absent together on older version 1 checkpoints. */
+  /** Additive ticket state: absent on older version 1 checkpoints. */
   sideJob?: SideJobState;
-  /** Preserve the issued ticket even while Mara is using another vehicle. */
+  /** Preserve the issued ticket even while Mara is using another vehicle.
+   * Dispatch-desk saves wrote this alone (accepted tickets only); restoreSave migrates them. */
   sideVehicle?: VehicleSnapshot;
   rewardLedger: string[]; sideCompleted: number;
 }

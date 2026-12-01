@@ -3,7 +3,6 @@ import { M03_ENCOUNTER } from '../m03-content';
 import { createCampaign } from './campaign';
 import { createGame, resetCheckpoint, captureCheckpoint } from './simulation';
 import { createCityState } from './city-life';
-import { CITY_CONTRACTS } from '../city-activities';
 import { defaultVehicleModel, vehicleDefinition } from '../vehicle-catalog';
 import type { GameState, VehicleSnapshot, WorldDefinition } from './types';
 
@@ -49,7 +48,6 @@ export function createM03ChapterState(world: WorldDefinition): GameState {
 export function createCityExplorationState(world: WorldDefinition): GameState {
   const state = createGame(world);
   state.city = createCityState(true);
-  state.city.trackedContractId = CITY_CONTRACTS[0].id;
   state.events = []; state.eventSerial = 0;
   captureCheckpoint(state, world);
   return state;

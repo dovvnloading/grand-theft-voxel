@@ -1,4 +1,5 @@
-import { CITY_CONTRACTS, CITY_FINDS, CITY_JOB_LIMIT, CITY_SERVICES, cityContract, type CityContract, type CityFind, type CityService } from '../city-activities';
+import { TEST_DONE } from '../siren-test';
+import { CITY_CONTRACTS, CITY_FINDS, CITY_JOB_LIMIT, CITY_SERVICES, cityContract, cityContactPoint, type CityContract, type CityFind, type CityService } from '../city-activities';
 import { districtAt } from '../city-content';
 import { clearFootSegment } from './foot-navigation';
 import { resolveVehicleModel } from '../vehicle-catalog';
@@ -23,22 +24,17 @@ const jobCount = (s: GameState): number => Object.values(s.city.completed).reduc
 
 /** City jobs can coexist with story offers; active story encounters keep their inputs. */
 export function cityCanStart(s: GameState): boolean {
-  return !s.sideJob.active && (s.city.freeRoam || s.mission.completed && ['m01_offer', 'm02_offer', 'm03_offer', 'complete'].includes(s.campaign.stage));
-}
-export function trackCityContract(s: GameState, id: string | null): boolean {
-  if (id !== null && !cityContract(id)) return false;
-  if (s.city.active && id !== s.city.active.contractId) return false;
-  s.city.trackedContractId = id; return true;
+  return !(s.campaign.testGate >= 0 && s.campaign.testGate < TEST_DONE) && !s.sideJob.active && (s.city.freeRoam || s.mission.stage === 'offer' || s.mission.completed && ['m01_offer', 'm02_offer', 'm03_offer', 'complete'].includes(s.campaign.stage));
 }
 export function cancelCityContract(s: GameState, hooks: CityHooks): boolean {
   if (!s.city.active) return false;
   const title = cityContract(s.city.active.contractId)?.title ?? 'Contract';
-  s.city.active = null; s.city.lastResult = `${title} cancelled. Return to the contact to try again.`;
+  s.city.active = null; s.city.trackedContractId = null; s.city.lastResult = `${title} cancelled. Return to the contact to try again.`;
   hooks.capture(); hooks.emit('mission', 'city_cancelled', { text: s.city.lastResult }); return true;
 }
 
 type CityAction =
-  | { kind: 'start'; contract: CityContract; prompt: string }
+  | { kind: 'start'; contract: CityContract; vehicle?: VehicleState; prompt: string }
   | { kind: 'stop'; contract: CityContract; prompt: string }
   | { kind: 'find'; find: CityFind; prompt: string }
   | { kind: 'service'; service: CityService; prompt: string }
@@ -72,16 +68,21 @@ function cityAction(s: GameState, w: WorldDefinition): CityAction | null {
     return { kind: 'service', service, prompt: `${service.kind === 'repair' ? 'Repair vehicle' : 'First aid'} · $${service.price}` };
   }
   if (active) return null;
-  const nearby = CITY_CONTRACTS.filter(contract => reached(s, contract.start, w));
-  const contract = nearby.find(item => item.id === s.city.trackedContractId) ?? nearby[0];
+  const contract = CITY_CONTRACTS.find(item => reached(s, cityContactPoint(item), w, car ? 4.2 : 3.1));
   if (!contract || moving) return null;
   if (s.wanted.phase !== 'clear') return { kind: 'blocked', prompt: 'Lose the tail before taking a contract' };
   if (jobCount(s) >= CITY_JOB_LIMIT) return { kind: 'blocked', prompt: 'City contract record complete' };
   if (contract.kind === 'salvage' && car) return null;
-  if (contract.kind !== 'salvage' && !car) return null;
-  if (contract.kind === 'taxi' && car && resolveVehicleModel(car).seats < 2) return { kind: 'blocked', prompt: 'Bring a vehicle with a passenger seat for this fare' };
-  if (car && car.health < 25) return { kind: 'blocked', prompt: 'Repair this vehicle before accepting a contract' };
-  return { kind: 'start', contract, prompt: `Accept ${contract.title} · $${contract.payout}` };
+  const seated = (v: VehicleState) => resolveVehicleModel(v).seats >= 2;
+  const nearby = car || contract.kind === 'salvage' ? [] : s.vehicles.filter(v => v.driver === null && v.health >= 25 && v.speed < 1 &&
+    (v.id !== 'crown' || s.mission.completed) && v.id !== s.sideJob.carId &&
+    distance(v, s.player) < 12 && clearFootSegment(v, s.player, w, .15)).sort((a, b) => distance(s.player, a) - distance(s.player, b));
+  // A fare is accepted with the actual vehicle that will carry the passenger.
+  const vehicle = car ?? (contract.kind === 'taxi' ? nearby.find(seated) : nearby[0]);
+  if (contract.kind === 'taxi' && (car ? !seated(car) : !vehicle && nearby.length > 0)) return { kind: 'blocked', prompt: 'Bring a vehicle with a passenger seat for this fare' };
+  if (contract.kind !== 'salvage' && !vehicle) return { kind: 'blocked', prompt: 'Bring a working vehicle to the ' + contract.contact.toLowerCase() };
+  if (vehicle && vehicle.health < 25) return { kind: 'blocked', prompt: 'Repair this vehicle before accepting a contract' };
+  return { kind: 'start', contract, vehicle, prompt: `Talk to ${contract.contact} · ${contract.title} · $${contract.payout}` };
 }
 export function cityInteractionPrompt(s: GameState, w: WorldDefinition): string | null { return cityAction(s, w)?.prompt ?? null; }
 
@@ -118,7 +119,7 @@ export function interactCity(s: GameState, w: WorldDefinition, hooks: CityHooks)
   const action = cityAction(s, w); if (!action) return false;
   if (action.kind === 'blocked') { hooks.emit('vehicle', 'city_blocked', { text: action.prompt }); return true; }
   if (action.kind === 'start') {
-    const car = carFor(s), contract = action.contract;
+    const car = action.vehicle, contract = action.contract;
     s.city.active = { contractId: contract.id, step: 0, elapsed: 0, vehicleId: contract.kind === 'salvage' ? null : car!.id,
       startHealth: car?.health ?? 100, damageTaken: 0, lastHealth: car?.health ?? 100 };
     s.city.trackedContractId = contract.id; s.city.lastResult = null;
@@ -146,7 +147,7 @@ export function interactCity(s: GameState, w: WorldDefinition, hooks: CityHooks)
 }
 function failContract(s: GameState, reason: string, hooks: CityHooks): void {
   const contract = cityContract(s.city.active?.contractId); if (!contract) return;
-  s.city.active = null; s.city.trackedContractId = contract.id;
+  s.city.active = null; s.city.trackedContractId = null;
   s.city.lastResult = `${contract.title}: ${reason} Return to the contact to retry.`;
   hooks.capture(); hooks.emit('mission', 'city_failed', { text: s.city.lastResult });
 }
@@ -157,7 +158,8 @@ export function stepCity(s: GameState, dt: number, w: WorldDefinition, hooks: Ci
   if (district && !s.city.discovered.includes(district.id)) {
     s.city.discovered.push(district.id);
     // Do not replace a story encounter's authored recovery point on district entry.
-    if (cityCanStart(s) && s.wanted.phase === 'clear') hooks.capture();
+    const vehicle = carFor(s);
+    if (cityCanStart(s) && s.wanted.phase === 'clear' && (!vehicle || vehicle.health > 0)) hooks.capture();
     else {
       // Discoveries are journal metadata. Persist them without replacing a
       // campaign encounter or pursuit's authored recovery position.
@@ -190,21 +192,14 @@ export function cityObjective(s: GameState, _w: WorldDefinition): Objective | nu
     const car = active.vehicleId ? s.vehicles.find(item => item.id === active.vehicleId) : undefined;
     const wrongCar = !!active.vehicleId && s.player.vehicleId !== active.vehicleId;
     return { title: contract.title,
-      detail: wrongCar ? 'Return to the vehicle you accepted this contract in. The clock is still running.'
+      detail: wrongCar ? 'Get back in your contract vehicle. The clock is still running.'
         : contract.kind === 'circuit' ? `Pass gate ${active.step + 1}/${contract.stops.length} in order. ${clock(contract.timeLimit - active.elapsed)} remaining.`
           : `${stop.onFoot ? 'Get out and press E' : 'Stop and press E'} at ${stop.label}. ${clock(contract.timeLimit - active.elapsed)} remaining.`,
       target: wrongCar && car ? { x: car.x, z: car.z } : { ...stop.position },
       label: `${contract.kind.toUpperCase()} · ${active.step + 1}/${contract.stops.length} · ${clock(contract.timeLimit - active.elapsed)}`,
       progress: active.step / contract.stops.length };
   }
-  const tracked = cityContract(s.city.trackedContractId);
-  if (tracked && !cityCanStart(s)) return null;
-  if (tracked) return { title: tracked.title, detail: cityCanStart(s)
-    ? `${tracked.kind === 'salvage' ? 'Meet the contact on foot' : 'Bring a working vehicle'}. Press E at the marker to accept. ${tracked.description}`
-    : 'Finish the current story encounter before accepting this optional contract.',
-    target: { ...tracked.start }, label: `${tracked.kind.toUpperCase()} · $${tracked.payout} + $${tracked.bonus} BONUS`, progress: 0 };
   if (!s.city.freeRoam) return null;
-  const nearest = [...CITY_CONTRACTS].sort((a, b) => distance(a.start, position(s)) - distance(b.start, position(s)))[0];
-  return { title: 'Vesper Bay is open', detail: 'Open the atlas with M to choose a street contract. Explore six districts, recover street finds and use garages or clinics.',
-    target: nearest ? { ...nearest.start } : null, label: `${s.city.discovered.length}/6 DISTRICTS · ${s.city.found.length}/${CITY_FINDS.length} FINDS`, progress: 1 };
+  return { title: 'Vesper Bay is open', detail: 'Meet the people working the docks, transit stands and garages for jobs around the city.',
+    target: null, label: `${s.city.discovered.length}/6 DISTRICTS · ${s.city.found.length}/${CITY_FINDS.length} FINDS`, progress: 1 };
 }

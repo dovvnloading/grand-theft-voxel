@@ -8,6 +8,7 @@ import type { GameState, VehicleKind, VehicleState } from '../game/core/types';
 import { CITY_CONTRACTS } from '../game/city-activities';
 import { VEHICLE_CATALOG, defaultVehicleModel, vehicleDefinition, resolveVehicleModel, type VehicleDefinition } from '../game/vehicle-catalog';
 import { WORLD } from '../game/world';
+import { takeTarget } from './helpers/prologue';
 
 // Golden saves captured by the unmodified captureCheckpoint + serializeSave at
 // 8a5502f898bfe5019e1732af85206ed57cf62a1f. That commit's restoreSave accepts all
@@ -189,11 +190,9 @@ test('Crown duplicates agree and one-seat vehicles cannot be restored with passe
 });
 
 test('legacy damaged Crown recovery preserves the old 35-percent occupied-vehicle floor', () => {
-  const state = createGame(WORLD), starter = activeVehicle(state)!;
-  Object.assign(starter, WORLD.locations.yard); Object.assign(state.player, WORLD.locations.yard);
-  interact(state, WORLD); interact(state, WORLD);
-  Object.assign(state.player, { x: WORLD.locations.target.x + 3, z: WORLD.locations.target.z });
-  interact(state, WORLD); assert.equal(activeVehicle(state)!.id, 'crown');
+  // Reach the Crown through the real opening, then reproduce the 8a5502f writer's
+  // pose-less P00 record: player copy floored to 35%, target at live condition.
+  const state = takeTarget(); assert.equal(activeVehicle(state)!.id, 'crown');
   activeVehicle(state)!.health = 17; captureCheckpoint(state, WORLD);
   const data = JSON.parse(serializeSave(state));
   delete data.checkpoint.vehicle.modelId; delete data.checkpoint.targetVehicle.modelId; delete data.checkpoint.playerPose;
@@ -221,7 +220,8 @@ test('actual old-serializer Crown player, unattended courier, and companion save
       for (const field of ['x', 'z', 'heading', 'color'] as const) assert.equal(crown[field], before.targetVehicle[field], `${fixture.file}: ${field}`);
       assert.equal(restored.player.cash, before.cash);
       assert.deepEqual(restored.rewardLedger, before.rewardLedger);
-      assert.deepEqual(restored.campaign, before.campaign);
+      // Pre-Siren Test campaigns gain only that chapter's untouched defaults.
+      assert.deepEqual(restored.campaign, { ...before.campaign, testGate: -1, testTime: 0, testBest: 0, testSport: false });
       if (before.cityVehicle) {
         assert.equal(restored.city.active!.vehicleId, 'crown');
         assert.equal(restored.city.active!.lastHealth, 1);

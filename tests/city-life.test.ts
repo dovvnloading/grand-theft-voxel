@@ -1,8 +1,9 @@
 import test from 'node:test';
+import { acceptedOpening } from './helpers/prologue';
 import assert from 'node:assert/strict';
 import { CITY_CONTRACTS, CITY_FINDS, CITY_SERVICES, cityContract } from '../game/city-activities';
 import { CITY_DISTRICTS, districtAt } from '../game/city-content';
-import { cancelCityContract, cityObjective, createCityState, interactCity, snapshotCity, stepCity, trackCityContract, type CityHooks } from '../game/core/city-life';
+import { cancelCityContract, cityObjective, createCityState, interactCity, snapshotCity, stepCity, type CityHooks } from '../game/core/city-life';
 import { activeVehicle, captureCheckpoint, createGame, EMPTY_INPUT, FIXED_STEP, interact, objectiveFor, resetCheckpoint, stepGame, vehiclePopulationLimit } from '../game/core/simulation';
 import { restoreSave, SaveValidationError, serializeSave } from '../game/core/save';
 import { createCityExplorationState, createM03ChapterState } from '../game/core/chapter';
@@ -51,20 +52,15 @@ test('city jobs cover all districts with distinct loops and accessible physical 
   for (const item of CITY_FINDS) assert.ok(clearRouteSegment(item.position, item.position, WORLD, .65), item.id);
 });
 
-test('tracking chooses a pickup without accepting remotely and cannot redirect an active job', () => {
+test('street contacts offer work only in person and an active job keeps its route', () => {
   const s = fixture(), h = hooks(s, false);
-  assert.equal(trackCityContract(s, 'saltline-run'), true);
-  assert.equal(s.city.active, null);
-  assert.deepEqual(cityObjective(s, WORLD)!.target, cityContract('saltline-run')!.start);
-  assert.equal(trackCityContract(s, 'missing-contract'), false);
-  trackCityContract(s, 'dock-prescriptions');
-  assert.equal(interactCity(s, WORLD, h), true);
+  put(s, WORLD.locations.starter);
+  assert.equal(cityObjective(s, WORLD)!.target, null);
+  assert.equal(interactCity(s, WORLD, h), false); assert.equal(s.city.active, null);
+  put(s, cityContract('dock-prescriptions')!.start); assert.equal(interactCity(s, WORLD, h), true);
+  put(s, cityContract('saltline-run')!.start); interactCity(s, WORLD, h);
   assert.equal(s.city.active!.contractId, 'dock-prescriptions');
-  assert.equal(trackCityContract(s, 'saltline-run'), false);
-  assert.equal(trackCityContract(s, null), false);
-  assert.equal(cancelCityContract(s, h), true);
-  assert.equal(s.city.active, null);
-  assert.equal(s.player.cash, 250);
+  assert.equal(cancelCityContract(s, h), true); assert.equal(s.player.cash, 250);
 });
 
 test('delivery requires the original vehicle, a stopped handoff and clear pursuit; each repeat gets one payment', () => {
@@ -118,7 +114,7 @@ test('a damaged fare and expired contract fail cleanly, preserve cash and can be
   const s = fixture('last-orders'), h = hooks(s, false), contract = cityContract('last-orders')!;
   interactCity(s, WORLD, h); activeVehicle(s)!.health = 54; stepCity(s, 1, WORLD, h);
   assert.equal(s.city.active, null); assert.equal(s.player.cash, 250); assert.deepEqual(s.city.completed, {});
-  assert.equal(s.city.trackedContractId, contract.id);
+  assert.equal(s.city.trackedContractId, null);
   activeVehicle(s)!.health = 100; interactCity(s, WORLD, h);
   assert.ok(s.city.active);
   stepCity(s, contract.timeLimit, WORLD, h);
@@ -175,7 +171,7 @@ test('an actual courier run traverses the expanded streets through ordinary driv
   press();
   assert.equal(s.city.active, null); assert.equal(s.city.completed[contract.id], 1);
   assert.ok(s.stats.distance > 350, 'the player physically crossed the new city blocks');
-  assert.equal(s.mission.stage, 'delivery', 'Explore City has not fabricated campaign progress');
+  assert.equal(s.mission.stage, 'offer', 'Explore City has not fabricated campaign progress');
   assert.ok(s.player.cash >= 250 + contract.payout);
 });
 
@@ -247,10 +243,10 @@ test('Explore City saves remain independent of both the campaign and Everybody E
   assert.equal(loadCheckpoint(storage, WORLD, CHAPTER_SAVE_PREFIX).state!.campaign.stage, 'm03_offer');
 });
 
-test('tracking and district discovery preserve an on-foot player before the first paid city activity', () => {
+test('local discoveries preserve an on-foot player before the first paid city activity', () => {
   const tracked = createM03ChapterState(WORLD);
   Object.assign(tracked.player, { x: -360, z: -415, vehicleId: null });
-  trackCityContract(tracked, 'saltline-run'); captureCheckpoint(tracked, WORLD);
+  captureCheckpoint(tracked, WORLD);
   const continued = restoreSave(serializeSave(tracked), WORLD);
   assert.equal(continued.player.vehicleId, null); assert.equal(continued.player.x, -360); assert.equal(continued.player.z, -415);
   assert.equal(continued.campaign.stage, 'm03_offer');
@@ -260,7 +256,8 @@ test('tracking and district discovery preserve an on-foot player before the firs
   const discovered = restoreSave(serializeSave(exploring), WORLD);
   assert.equal(discovered.player.vehicleId, null); assert.equal(discovered.player.x, -360);
   assert.ok(discovered.city.discovered.includes('municipal-core'));
-  const story = createGame(WORLD), originalPosition = { x: story.checkpoint.vehicle.x, z: story.checkpoint.vehicle.z };
+  const story = acceptedOpening(); captureCheckpoint(story, WORLD);
+  const originalPosition = { x: story.checkpoint.vehicle.x, z: story.checkpoint.vehicle.z };
   put(story, { x: -320, z: -480 }); stepGame(story, EMPTY_INPUT, FIXED_STEP, WORLD);
   assert.deepEqual({ x: story.checkpoint.vehicle.x, z: story.checkpoint.vehicle.z }, originalPosition, 'discovery does not replace an active story checkpoint');
   assert.ok(restoreSave(serializeSave(story), WORLD).city.discovered.includes('municipal-core'));
@@ -282,13 +279,13 @@ test('saving a critical contract car does not repeatedly count the same damage',
 test('a paused map capture cannot replace a valid checkpoint with a wrecked active contract', () => {
   const s = fixture(); interactCity(s, WORLD, hooks(s));
   const safe = serializeSave(s); activeVehicle(s)!.health = 0;
-  trackCityContract(s, s.city.active!.contractId); captureCheckpoint(s, WORLD);
+  captureCheckpoint(s, WORLD);
   assert.equal(serializeSave(s), safe);
   stepCity(s, .1, WORLD, hooks(s));
   assert.equal(s.city.active, null);
   const restored = restoreSave(serializeSave(s), WORLD);
   assert.equal(restored.city.active, null); assert.equal(restored.player.vehicleId, null);
-  assert.equal(restored.city.trackedContractId, 'dock-prescriptions');
+  assert.equal(restored.city.trackedContractId, null);
 });
 
 test('the original yard repair preserves city damage and an active city job cannot start a second repo', () => {
@@ -305,7 +302,7 @@ test('the original yard repair preserves city damage and an active city job cann
   const repo = campaign.vehicles.find(car => car.id === campaign.sideJob.carId)!;
   campaign.player.vehicleId = null; Object.assign(campaign.player, { x: repo.x + 3, z: repo.z });
   interact(campaign, WORLD);
-  assert.equal(campaign.player.vehicleId, repo.id); assert.equal(campaign.sideJob.active, false);
+  assert.equal(campaign.player.vehicleId, null); assert.equal(campaign.sideJob.active, false);
   assert.equal(campaign.city.active!.vehicleId, 'starter');
 });
 
@@ -313,16 +310,16 @@ test('city progress does not block the next story briefing and free roam never s
   const story = createM03ChapterState(WORLD);
   story.player.vehicleId = null; put(story, CITY_FINDS[0].position); interact(story, WORLD);
   assert.equal(story.city.found.length, 1);
-  trackCityContract(story, 'all-city'); put(story, M03_ENCOUNTER.contact); interact(story, WORLD);
+  put(story, M03_ENCOUNTER.contact); interact(story, WORLD);
   assert.equal(story.campaign.stage, 'm03_reach_worker'); assert.equal(cityObjective(story, WORLD), null);
   assert.ok(story.peds.length > 0); assert.notEqual(objectiveFor(story, WORLD).title, 'All City, One Night');
   const free = createCityExplorationState(WORLD);
   free.vehicles = free.vehicles.filter(car => car.id === 'starter' || car.id === 'crown');
   put(free, WORLD.locations.yard); interact(free, WORLD);
-  assert.equal(free.player.vehicleId, null); assert.equal(free.mission.stage, 'delivery');
+  assert.equal(free.player.vehicleId, null); assert.equal(free.mission.stage, 'offer');
   const crown = free.vehicles.find(car => car.id === 'crown')!;
   Object.assign(free.player, { x: crown.x + 3, z: crown.z }); interact(free, WORLD);
-  assert.equal(free.player.vehicleId, 'crown'); assert.equal(free.mission.stage, 'delivery');
+  assert.equal(free.player.vehicleId, 'crown'); assert.equal(free.mission.stage, 'offer');
   assert.deepEqual(free.rewardLedger, []);
 });
 
@@ -337,7 +334,7 @@ test('Explore City responds to repeated witnessed collisions without requiring c
     stepGame(s, EMPTY_INPUT, FIXED_STEP, world, world.bounds);
   }
   assert.equal(s.wanted.phase, 'alert'); assert.equal(s.wanted.tier, 1);
-  assert.equal(s.mission.completed, false); assert.equal(s.mission.stage, 'delivery');
+  assert.equal(s.mission.completed, false); assert.equal(s.mission.stage, 'offer');
 });
 
 test('responding patrols never evict the parked vehicle required by an active city contract', () => {

@@ -3,7 +3,7 @@
 
 ## Reality of the project
 
-**v0.3.0 is an early campaign build:** P00 → M01 → M02 → M03 is playable in the browser. Everybody Eats adds an east quay worksite, directional guard perception, aimed melee/dodge/sneak, a physical worker escort, an accessible shelter and provisional yard protection. The preceding driving jobs, Harbor Rate decision, workshop and repeatable freight work remain. Active development is on `codex/low-water-first-playable` through draft [PR #2](https://github.com/dovvnloading/grand-theft-voxel/pull/2); the [owner-private game](https://low-water-vesper-bay.lagging.chatgpt.site) is the reviewable build.
+**v0.3.0 is an early campaign build:** P00 → M01 → M02 → M03 → M04 is playable in the browser. Everybody Eats adds an east quay worksite, directional guard perception, aimed melee/dodge/sneak, a physical worker escort, an accessible shelter and provisional yard protection. The preceding driving jobs, Harbor Rate decision, workshop and repeatable freight work remain. Active development is on `codex/low-water-first-playable` through draft [PR #2](https://github.com/dovvnloading/grand-theft-voxel/pull/2); the [owner-private game](https://low-water-vesper-bay.lagging.chatgpt.site) is the reviewable build.
 
 Read [the Act I campaign record](16-act-i-campaign.md) for current mission flow and consequences, [the architecture](14-engine-architecture.md) for runtime boundaries, and [the validation history](15-first-playable-validation.md) for observed checks. The larger proposal below describes the full-game destination. Staffing, funding, shipping hardware, final production-engine selection and a release date remain open.
 
@@ -14,21 +14,19 @@ Read [the Act I campaign record](16-act-i-campaign.md) for current mission flow 
 | 0 — Pre-production | Original Vesper Bay bible, a runnable browser stack, architecture and asset-provenance records exist. | Confirm shipping scope, team/budget, reference hardware and the long-term production stack. |
 | 1 — Core prototype | Driving, aimed melee/dodge/sneak, five vehicle archetypes, traffic, guard perception, companion movement, pursuit and checkpoint recovery support actual jobs. | Continue vehicle-feel and device feedback as the playable campaign grows. |
 | 2 — Vertical slice | P00 has an end-to-end simulation input route, original voxel presentation and procedural audio. M01–M03 add contacts, choices, services and an authored physical extraction. | Improve scene presentation, pacing and encounter feel; the original cohort, duration and hardware targets below remain unvalidated. |
-| 3 — Production foundation, begun | Campaign state is separated from P00, content and contacts have their own data module, the job journal shows progression, and version 1 saves retain new missions without discarding old shifts. | Author M04’s circuit and emergency detour; expand content tools when repeated mission work establishes the requirements. |
+| 3 — Production foundation, begun | Campaign state is separated from P00, content and contacts have their own data module, the job journal shows progression, and version 1 saves retain new missions without discarding old shifts. | Expand content tools when repeated mission work establishes the requirements. |
 
-The game currently contains four authored story jobs across the original district and its east quay extension. Phase 4 below still means the much larger six-district P00–M18 target. The current build is not a release candidate, and no completed playtest cohort or certified frame-rate result is claimed.
+The game currently contains five authored story jobs across the original district and its east quay extension. Phase 4 below still means the much larger six-district P00–M18 target. The current build is not a release candidate, and no completed playtest cohort or certified frame-rate result is claimed.
 
-### Next development pass — M04: Siren Test
+### M04 — Siren Test
 
-M03 now provides the first physical guard/companion encounter and both approaches. The next authored job in the bible is Tess’s **Siren Test**: a tuned car on a closed industrial circuit, an emergency detour with Tess, and the flood-test siren beat while control stays with the player. Its persistent result should be handling options and circuit challenges.
-
-Build the actual circuit, timing/route feedback and emergency driving sequence before adding another settlement screen. Carry the existing saved choices, evidence and service state forward. Broader city, combat and mission systems should grow from concrete playable scenes.
+Tess gives Mara the job at Bell Auto after Everybody Eats. The weighbridge circuit, flood warning, East Electric detour, workshop handling setups and repeatable timed laps are playable.
 
 ## Technical decision gates
 
 TypeScript/Three.js is the implementation stack for the current browser spike, as recorded in [document 14](14-engine-architecture.md). This establishes a runnable reference, not a comparative engine benchmark or a final shipping-engine decision. Shortlist Godot, Unity, Unreal or a custom stack only if the intended platform and team experience justify further comparison. Evaluate orthographic voxel rendering, mesh/instance batching, streaming, vehicle feel, navigation/traffic, editable mission data, profiling, controller support, build/export, licensing and developer familiarity using measured evidence. Choose the production stack after measuring; do not install every engine. Check current official license terms and platform requirements when making that decision.
 
-The spike already separates fixed-step simulation from presentation, shares data-defined vehicle behavior, batches geometry, bounds actor/effect populations, and validates checkpoint serialization. The following remain full-production architecture targets; the city streaming, general mission authoring, faction and content-tool systems are not established by the current four-job implementation:
+The spike already separates fixed-step simulation from presentation, shares data-defined vehicle behavior, batches geometry, bounds actor/effect populations, and validates checkpoint serialization. The following remain full-production architecture targets; the city streaming, general mission authoring, faction and content-tool systems are not established by the current five-job implementation:
 
 - Single-player simulation separated from presentation; fixed physics step, render interpolation.
 - City chunk coordinates, road/lane graph, pedestrian nav, enterable floor metadata; chunk streaming and pooled entities.
@@ -109,7 +107,7 @@ If cuts required: compress optional side arcs → reduce vehicle variants/interi
 
 ## Full-game implementation backlog
 
-These IDs retain the original full-game acceptance scope. Related implementations now support P00 through M03, while broader authoring and production requirements remain. The current M04 plan above determines the next content pass; this table does not reset development to the original engineering backlog. Use the baseline table and [validation history](15-first-playable-validation.md) to distinguish implemented behavior from full-production acceptance.
+These IDs retain the original full-game acceptance scope. Related implementations now support P00 through M04, while broader authoring and production requirements remain. this table does not reset development to the original engineering backlog. Use the baseline table and [validation history](15-first-playable-validation.md) to distinguish implemented behavior from full-production acceptance.
 
 | ID | Priority | Task / acceptance |
 | --- | --- | --- |
@@ -160,4 +158,4 @@ The playable spike uses LOW WATER, Mara and the fictional 1998 Vesper Bay settin
 
 **Current campaign milestone:** M01’s recovery/condition reward and Bell Auto service, followed by M02’s freight run, partner-or-cargo choice, trust outcome and persistent progression, are implemented. The older routing and optional capture tools remain supporting systems.
 
-**Next actionable step:** build **M04 — Siren Test** as the next connected mission, with Tess’s closed circuit, emergency detour and usable handling options. Keep the campaign record and progression interfaces current as each mission becomes playable. Full-game staffing, engine/platform and release decisions remain separate production decisions.
+**Latest playable mission** — M04 Siren Test completes Tess’s circuit and emergency detour. Keep the campaign record and progression interfaces current as each mission becomes playable. Full-game staffing, engine/platform and release decisions remain separate production decisions.

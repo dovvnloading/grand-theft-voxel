@@ -1,0 +1,67 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync, statSync } from 'node:fs';
+import { availableStations, RADIO_STATIONS } from '../game/radio-content';
+import { onAir, RadioSchedule, type RadioFrame } from '../game/radio';
+
+const blue = RADIO_STATIONS[0];
+const saint = RADIO_STATIONS[1];
+const library = { 'mus-bh-01': 45, 'mus-bh-02': 60, 'mus-sf-01': 140, 'vo-bh-01-2': 7, 'radio-tune': .24 };
+const frame: RadioFrame = { dt: 0, station: blue, volume: .5, enabled: true, paused: false, inVehicle: true, priority: false, district: 'breakwater' };
+
+test('all five presets are available for city driving and missing tracks stay out of the playback queue', () => {
+  assert.equal(availableStations(true).length, 5);
+  assert.equal(availableStations(false).some(station => station.id === 'dead-air'), false);
+  assert.deepEqual(onAir(blue, library, 38), { id: 'mus-bh-02', title: 'Your Change on the Counter', duration: 60, offset: 5 });
+  assert.equal(onAir(blue, library, 93)?.offset, 0);
+  assert.equal(onAir(blue, {}, 7), undefined);
+});
+
+test('a radio break waits for clear driving and stays out of mission dialogue', () => {
+  const radio = new RadioSchedule(2);
+  const duringPursuit = radio.update({ ...frame, dt: 15, priority: true }, library);
+  assert.equal(duringPursuit.caption, undefined);
+  assert.ok(duringPursuit.level < frame.volume);
+  const localBreak = radio.update({ ...frame, dt: .1 }, library);
+  assert.equal(localBreak.secondary?.id, 'vo-bh-01-2');
+  assert.match(localBreak.caption ?? '', /Mercer/);
+  assert.ok(localBreak.level < frame.volume);
+  const onFoot = radio.update({ ...frame, dt: 3, inVehicle: false }, library);
+  assert.equal(onFoot.level, 0);
+  assert.equal(onFoot.caption, undefined);
+  assert.equal(radio.update({ ...frame, dt: 250 }, library).caption, undefined);
+});
+
+test('the dial shares airtime across stations and freezes when paused', () => {
+  const radio = new RadioSchedule();
+  radio.update({ ...frame, dt: 8 }, library);
+  const paused = radio.update({ ...frame, dt: 100, paused: true }, library);
+  assert.equal(radio.clock, 8);
+  assert.equal(paused.level, 0);
+  const tuning = radio.update({ ...frame, station: saint, dt: .1 }, library);
+  assert.equal(tuning.secondary?.id, 'radio-tune');
+  assert.equal(tuning.level, 0);
+  const locked = radio.update({ ...frame, station: saint, dt: .2 }, library);
+  assert.equal(locked.track?.id, 'mus-sf-01');
+  assert.equal(locked.track?.offset.toFixed(1), '35.3');
+  assert.equal(locked.level, frame.volume);
+});
+
+test('the shipped radio library has a playable track and station ID for every preset', () => {
+  const release = new URL('../public/radio/', import.meta.url);
+  const shipped = JSON.parse(readFileSync(new URL('manifest.json', release), 'utf8'));
+  for (const station of RADIO_STATIONS) {
+    assert.ok(onAir(station, shipped, 0), station.name);
+    assert.ok(shipped[`id-${station.id}`] > 0, station.name);
+    if (station.id !== 'dead-air') {
+      assert.ok(shipped[`${station.spot.id}-1`] > 0, station.name);
+      assert.ok(shipped[`${station.spot.id}-2`] > 0, station.name);
+    }
+  }
+  assert.ok(shipped['radio-tune'] > 0);
+  for (const [id, duration] of Object.entries(shipped)) {
+    assert.match(id, /^[a-z0-9-]+$/);
+    assert.ok(typeof duration === 'number' && Number.isFinite(duration) && duration > 0, id);
+    assert.ok(statSync(new URL(`${id}.mp3`, release)).size > 0, id);
+  }
+});

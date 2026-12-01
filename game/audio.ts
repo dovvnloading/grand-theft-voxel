@@ -1,8 +1,13 @@
+import { OpeningVoicePlayer } from './opening-voice';
+import { HARBOR_PHONE } from './content';
+import type { Vec2, WorldDefinition } from './core/types';
+
 /**
- * Original procedural sound for LOW WATER. No samples, external assets, or
- * autoplay. Continuous voices are allocated once; short musical/effect voices
+ * Web Audio mixing and procedural sound for LOW WATER. Continuous voices are
+ * allocated once; short musical/effect voices
  * are bounded, scheduled ahead, and released after their envelopes finish.
  */
+import type { RadioStationId } from './radio-content';
 
 export type PursuitAudioState = 'clear' | 'alert' | 'pursuit' | 'searching' | 'cooldown';
 export type AudioCue = 'pager' | 'impact' | 'reward' | 'interact' | 'repair' | 'complete' | 'swing' | 'hit' | 'dodge' | 'alert';
@@ -19,14 +24,24 @@ export interface AudioFrame {
   sneaking?: boolean;
 }
 
-const STEP_SECONDS = 60 / 82 / 2;
 const clamp = (n: number, a: number, b: number) => Math.max(a, Math.min(b, Number.isFinite(n) ? n : a));
 const midi = (note: number) => 440 * 2 ** ((note - 69) / 12);
+const scores = {
+  'saint-fm': { bpm: 124, roots: [36, 44, 41, 46], chord: [0, 3, 7, 10], kick: [0, 4, 8, 12], snare: [4, 12], hat: [2, 6, 10, 14], bass: [0, 3, 6, 8, 11, 14], keys: [2, 7, 10, 14], drum: 1850, bassWave: 'triangle' },
+  'iron-radio': { bpm: 108, roots: [33, 33, 36, 31], chord: [0, 7, 12], kick: [0, 3, 8, 11, 14], snare: [4, 12], hat: [0, 2, 4, 6, 8, 10, 12, 14], bass: [0, 2, 3, 6, 8, 11, 14], keys: [0, 3, 8, 14], drum: 1090, bassWave: 'sawtooth' },
+  'wvb-civic': { bpm: 106, roots: [48, 45, 50, 43], chord: [0, 4, 7, 11, 14], kick: [0, 8], snare: [4, 12], hat: [2, 6, 10, 14], bass: [0, 4, 8, 12], keys: [0, 6, 10, 13], drum: 1260, bassWave: 'sine' },
+  'dead-air': { bpm: 93, roots: [35, 35, 38, 33], chord: [0, 3, 7, 10], kick: [0, 3, 7, 10], snare: [4, 12, 15], hat: [1, 3, 6, 9, 12, 14], bass: [0, 5, 8, 13], keys: [3, 11], drum: 1520, bassWave: 'triangle' },
+} satisfies Record<Exclude<RadioStationId, 'blue-hour'>, {
+  bpm: number; roots: number[]; chord: number[]; kick: number[]; snare: number[]; hat: number[];
+  bass: number[]; keys: number[]; drum: number; bassWave: OscillatorType;
+}>;
 
 export class AudioEngine {
+  opening?: OpeningVoicePlayer;
   private context: AudioContext | null = null;
   private master: GainNode | null = null;
   private music: GainNode | null = null;
+  private radioFilter: BiquadFilterNode | null = null;
   private ambience: GainNode | null = null;
   private effects: GainNode | null = null;
   private vehicle: GainNode | null = null;
@@ -46,7 +61,8 @@ export class AudioEngine {
   private readonly nodes = new Set<AudioNode>();
   private enabled = true;
   private volume = 0.6;
-  private musicVolume = 0.36;
+  private musicVolume = 0;
+  private radioStation: RadioStationId = 'blue-hour';
   private paused = false;
   private disposed = false;
   private nextStep = 0;
@@ -90,14 +106,45 @@ export class AudioEngine {
   }
 
   setMusicVolume(volume: number): void {
-    this.musicVolume = clamp(volume, 0, 1);
+    const next = clamp(volume, 0, 1);
+    if (this.musicVolume === next) return;
+    this.musicVolume = next;
     if (this.music && this.context) this.target(this.music.gain, this.musicVolume, 0.18);
+  }
+
+  setRadioBed(station: RadioStationId, fallbackVolume: number): void {
+    if (station !== this.radioStation) {
+      this.radioStation = station;
+      this.step = 0;
+      if (this.context && this.radioFilter) {
+        this.nextStep = this.context.currentTime + .06;
+        this.target(this.radioFilter.frequency, station === 'wvb-civic' ? 5100 : 11500, .1);
+      }
+    }
+    this.setMusicVolume(fallbackVolume);
+  }
+
+  connectRadio(element: HTMLAudioElement): ((volume: number) => void) | undefined {
+    const context = this.context;
+    if (this.disposed || !context || !this.radioFilter || !context.createMediaElementSource) return;
+    const source = this.keep(context.createMediaElementSource(element));
+    const trim = this.keep(context.createGain());
+    trim.gain.value = 0;
+    source.connect(trim);
+    trim.connect(this.radioFilter);
+    let last = 0;
+    return volume => {
+      if (this.context !== context || volume === last) return;
+      last = volume;
+      this.target(trim.gain, volume, .075);
+    };
   }
 
   /** Silence immediately when a tab loses focus, even if its render loop stops. */
   setPaused(paused: boolean): void {
     if (this.paused === paused) return;
     this.paused = paused;
+    this.opening?.setPaused(paused);
     this.refreshMaster();
     if (this.context) this.nextStep = this.context.currentTime + 0.07;
   }
@@ -115,7 +162,9 @@ export class AudioEngine {
       this.nextFootstep = now + (frame.sneaking ? .53 : frame.sprinting ? .24 : .36);
     }
 
-    if (this.vehicle) this.target(this.vehicle.gain, frame.inVehicle ? 1 : 0, 0.16);
+    const speaking = !!this.opening?.scene;
+    if (this.ambience) this.target(this.ambience.gain, speaking ? .40 : .70, .18);
+    if (this.vehicle) this.target(this.vehicle.gain, frame.inVehicle ? (speaking ? .50 : 1) : 0, .16);
     if (this.engineBody) this.target(this.engineBody.frequency, 39 + speed * 1.65 + throttle * 19, 0.1);
     if (this.engineHarmonic) this.target(this.engineHarmonic.frequency, 78 + speed * 3.3 + throttle * 38, 0.09);
     if (this.engineFilter) this.target(this.engineFilter.frequency, 260 + speed * 15 + throttle * 320, 0.15);
@@ -126,7 +175,7 @@ export class AudioEngine {
     // A restrained, breathing alert layer. Search is audibly quieter than chase.
     const chaseLevel = frame.pursuit === 'pursuit' ? 0.019 : frame.pursuit === 'alert' ? 0.014 : frame.pursuit === 'searching' ? 0.0035 : 0;
     const breathing = 0.65 + Math.sin(now * 0.7) * 0.35;
-    if (this.sirenGain) this.target(this.sirenGain.gain, chaseLevel * breathing, 0.32);
+    if (this.sirenGain) this.target(this.sirenGain.gain, chaseLevel * breathing * (speaking ? .65 : 1), 0.32);
     if (this.siren) this.target(this.siren.frequency, 650 + Math.sin(now * 3.7) * 190, 0.025);
     if (this.sirenHarmony) this.target(this.sirenHarmony.frequency, 845 + Math.sin(now * 3.7 + 0.32) * 150, 0.025);
     if (this.sirenPan) this.target(this.sirenPan.pan, Math.sin(now * 0.31) * 0.35, 0.2);
@@ -139,14 +188,28 @@ export class AudioEngine {
     // At most two lookahead steps in an ordinary frame; never catch up a backlog.
     let scheduled = 0;
     while (this.nextStep < now + 0.11 && scheduled < 2) {
-      this.scheduleMusicStep(this.nextStep, this.step++);
-      const swing = this.step % 2 ? 0.018 : -0.018;
-      this.nextStep += STEP_SECONDS + swing;
+      const score = this.radioStation === 'blue-hour' ? undefined : scores[this.radioStation];
+      if (this.musicVolume > 0) {
+        if (score) this.scheduleStationStep(this.nextStep, this.step, score);
+        else this.scheduleMusicStep(this.nextStep, this.step);
+      }
+      this.step++;
+      const swing = this.radioStation === 'blue-hour' || this.radioStation === 'dead-air' ? (this.step % 2 ? .014 : -.014) : 0;
+      this.nextStep += (score ? 60 / score.bpm / 4 : 60 / 82 / 2) + swing;
       scheduled++;
     }
     if (now >= this.nextHorn && frame.pursuit === 'clear') {
       this.harborHorn(now);
       this.nextHorn = now + 48;
+    }
+  }
+
+  playPhoneRing(listener: Vec2): void {
+    const ctx = this.context;
+    if (!ctx || ctx.state !== 'running' || !this.enabled || this.paused || !this.effects) return;
+    const level = .055 * Math.max(0, 1 - Math.hypot(listener.x - HARBOR_PHONE.x, listener.z - HARBOR_PHONE.z) / 32);
+    for (const offset of [0, .31]) {
+      for (const frequency of [440, 480]) this.tone(frequency, ctx.currentTime + offset, .22, level, 'triangle', this.effects);
     }
   }
 
@@ -200,6 +263,7 @@ export class AudioEngine {
   dispose(): void {
     if (this.disposed) return;
     this.disposed = true;
+    this.opening?.dispose();
     for (const source of [...this.continuous, ...this.voices]) {
       try { source.stop(); } catch { /* Already stopped. */ }
       source.disconnect();
@@ -228,6 +292,8 @@ export class AudioEngine {
     limiter.attack.value = 0.006;
     limiter.release.value = 0.21;
     limiter.connect(this.master);
+    this.opening = new OpeningVoicePlayer(context, limiter);
+    this.opening.setPaused(this.paused);
     this.master.connect(context.destination);
 
     this.ambience = this.keep(context.createGain());
@@ -241,11 +307,11 @@ export class AudioEngine {
     this.effects.connect(limiter);
     this.music = this.keep(context.createGain());
     this.music.gain.value = this.musicVolume;
-    const musicFilter = this.keep(context.createBiquadFilter());
-    musicFilter.type = 'lowpass';
-    musicFilter.frequency.value = 4800;
-    this.music.connect(musicFilter);
-    musicFilter.connect(limiter);
+    this.radioFilter = this.keep(context.createBiquadFilter());
+    this.radioFilter.type = 'lowpass';
+    this.radioFilter.frequency.value = this.radioStation === 'wvb-civic' ? 5100 : 11500;
+    this.music.connect(this.radioFilter);
+    this.radioFilter.connect(limiter);
 
     this.noiseBuffer = this.makeNoise(context);
     this.loopNoise(this.ambience, 0.065, 3100, 'lowpass', 0.3, -0.25);
@@ -431,6 +497,25 @@ export class AudioEngine {
     if (step === 3 || step === 11 || (chasing && step === 14)) {
       const note = chords[bar][step === 3 ? 2 : 3] + 12;
       this.tone(midi(note), at + 0.025, 0.9, chasing ? 0.052 : 0.034, 'triangle', this.music);
+    }
+  }
+
+  private scheduleStationStep(at: number, globalStep: number, score: (typeof scores)[keyof typeof scores]): void {
+    if (!this.music || this.musicVolume < .001) return;
+    const step = globalStep % 16;
+    const bar = Math.floor(globalStep / 16);
+    const root = score.roots[bar % score.roots.length];
+    const drumLevel = this.radioStation === 'wvb-civic' ? .48 : 1;
+    if (score.kick.includes(step)) this.tone(119, at, .16, .2 * drumLevel, 'sine', this.music, 42);
+    if (score.snare.includes(step)) this.noiseHit(at, .11, .115 * drumLevel, score.drum, 'bandpass', this.music);
+    if (score.hat.includes(step)) this.noiseHit(at, .045, .026 * drumLevel, 6250, 'highpass', this.music);
+    if (score.bass.includes(step)) {
+      const bass = root + (step >= 12 && bar % 2 ? 7 : step === 6 ? 12 : 0);
+      this.tone(midi(bass), at, step === 0 ? .35 : .15, score.bassWave === 'sawtooth' ? .062 : .13, score.bassWave, this.music);
+    }
+    if (score.keys.includes(step)) {
+      const voicing = score.chord.slice(bar % 4 === 3 ? 1 : 0);
+      voicing.forEach((note, index) => this.tone(midi(root + 24 + note), at + index * .009, this.radioStation === 'dead-air' ? .48 : .19, .043, 'triangle', this.music!));
     }
   }
 

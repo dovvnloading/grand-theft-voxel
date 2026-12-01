@@ -3,10 +3,10 @@ import assert from 'node:assert/strict';
 import { WORLD } from '../game/world';
 import { districtAt } from '../game/city-content';
 import { VEHICLE_CATALOG, canSpawnVehicle, vehicleDefinition, type VehicleDefinition } from '../game/vehicle-catalog';
-import { activeVehicle, createGame, EMPTY_INPUT, FIXED_STEP, interact, spawnReservedVehicle, stepGame, vehiclePopulationLimit, type ReservedVehicleRequest } from '../game/core/simulation';
+import { activeVehicle, createGame, EMPTY_INPUT, FIXED_STEP, interact, interactionPrompt, spawnReservedVehicle, stepGame, vehiclePopulationLimit, type ReservedVehicleRequest } from '../game/core/simulation';
 import { pointVehicleContact, vehicleBounds, vehicleContact, vehicleExitPositions, vehicleObstacleContact } from '../game/core/vehicle-footprint';
 import { createCityExplorationState } from '../game/core/chapter';
-import { CITY_CONTRACTS } from '../game/city-activities';
+import { CITY_CONTRACTS, cityContactPoint } from '../game/city-activities';
 import { companionExitVehicle, spawnM03Actors, stepActors } from '../game/core/actors';
 import type { GameState, VehicleState, WorldDefinition } from '../game/core/types';
 
@@ -154,6 +154,26 @@ test('single-seat vehicles cannot accept taxi fares while passenger-capable mode
   interact(state, WORLD);
   const active = (state as GameState).city.active;
   assert.equal(active?.contractId, fare.id); assert.equal(active?.vehicleId, car.id);
+});
+
+test('an on-foot taxi acceptance uses the nearby car that can actually seat the passenger', () => {
+  const fare = CITY_CONTRACTS.find(contract => contract.kind === 'taxi')!;
+  const state = createCityExplorationState(WORLD), contact = cityContactPoint(fare);
+  const [single, seated] = state.vehicles.filter(car => /^(traffic|city-parked)-\d+$/.test(car.id)).slice(0, 2);
+  state.vehicles = [single, seated];
+  for (const car of state.vehicles) Object.assign(car, { driver: null, role: 'parked', speed: 0, vx: 0, vz: 0, health: 100 });
+  useModel(single, VEHICLE_CATALOG.find(model => model.seats === 1)!);
+  useModel(seated, VEHICLE_CATALOG.find(model => model.seats >= 4 && model.category === 'taxi')!);
+  Object.assign(state.player, { ...contact, vehicleId: null });
+  // Only a one-seat ride is close: the fare is refused with the reason.
+  Object.assign(single, { x: contact.x + 4, z: contact.z }); Object.assign(seated, { x: contact.x + 400, z: contact.z });
+  assert.equal(interactionPrompt(state, WORLD), 'Bring a vehicle with a passenger seat for this fare');
+  interact(state, WORLD); assert.equal(state.city.active, null);
+  // A passenger-capable car within reach is chosen even though the bike is nearer.
+  Object.assign(seated, { x: contact.x + 8, z: contact.z });
+  interact(state, WORLD);
+  const active = (state as GameState).city.active;
+  assert.equal(active?.contractId, fare.id); assert.equal(active?.vehicleId, seated.id);
 });
 
 test('the physical companion waits for a passenger seat and can board and leave a large transport', () => {
