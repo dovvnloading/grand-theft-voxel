@@ -48,7 +48,7 @@ This is stereo presentation with approximate panning, not a measured 3D acoustic
 
 ## Vehicle fleet geometry
 
-The [vehicle expansion](18-vehicle-expansion.md) adds 172 models to the five original vehicles, for 177 fictional models across 29 procedural body families. Model names, specifications, paint, liveries, and availability rules are authored in `game/vehicle-roster.ts`; `game/render/models.ts` builds their geometry locally from voxel primitives. The fleet imports no vehicle meshes, image textures, manufacturer logos, franchise models, or external runtime assets. Its renderer uses the project's existing Three.js dependency.
+The [vehicle expansion](24-vehicle-expansion.md) adds 172 models to the five original vehicles, for 177 fictional models across 29 procedural body families. Model names, specifications, paint, liveries, and availability rules are authored in `game/vehicle-roster.ts`; `game/render/models.ts` builds their geometry locally from voxel primitives. The fleet imports no vehicle meshes, image textures, manufacturer logos, franchise models, or external runtime assets. Its renderer uses the project's existing Three.js dependency.
 
 The [fleet contact sheet](screenshots/vehicle-fleet.svg) is a deterministic offline orthographic rendering of the generated geometry. It is review artwork derived from the production model code, not a captured gameplay frame or a new external asset source. The development showroom likewise constructs models through the production renderer. This expansion does not introduce new audio recordings, a per-model recorded engine library, or changes to the repository license.
 

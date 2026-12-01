@@ -1,4 +1,4 @@
-# 18 — Vehicle fleet expansion
+# 24 — Vehicle fleet expansion
 
 **LOW WATER | 177 ground vehicles | Implementation record | [PR #3](https://github.com/dovvnloading/grand-theft-voxel/pull/3)**
 
@@ -133,7 +133,7 @@ A restricted model already obtained through a valid authored scenario may be sav
 
 Regression coverage includes catalogue integrity, weighted district pools, mission/event/service gates, explicit placement and atomic rejection, every model's simulation and exits, long-body collision, passengers, legacy migration, and player/city/companion checkpoints. Rendering tests exercise the full roster, running gear, lamps, bounds, mesh budgets, and disposal. Existing campaign, city, navigation, and storage tests remain compatibility gates.
 
-The initial implementation checkpoint passed 146 automated tests and the production build. A subsequent review found integration cases those checks did not cover. The [vehicle QA and repair record](19-vehicle-qa.md) documents the reproduced failures, repairs, expanded animated-geometry coverage, and the repeatable `npm run vehicles:qa` audit now run in CI. The PR records the final checks on the repaired head.
+The initial implementation checkpoint passed 146 automated tests and the production build. A subsequent review found integration cases those checks did not cover. The [vehicle QA and repair record](25-vehicle-qa.md) documents the reproduced failures, repairs, expanded animated-geometry coverage, and the repeatable `npm run vehicles:qa` audit now run in CI. The PR records the final checks on the repaired head.
 
 An interactive browser visual/playthrough check was **not performed** in this environment; browser access to the local game was unavailable. The offline contact sheet does not establish gameplay rendering, a completed browser mission, or target-device frame rates.
 
