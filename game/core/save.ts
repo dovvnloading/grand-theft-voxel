@@ -8,6 +8,8 @@ import { CITY_CONTRACTS, CITY_FINDS, CITY_JOB_LIMIT, cityContract } from '../cit
 import { CITY_DISTRICTS } from '../city-content';
 import { createCityState } from './city-life';
 import { defaultVehicleModel, vehicleDefinition } from '../vehicle-catalog';
+import { WEAPON_CATALOG, WEAPON_ORDER, type FirearmId, type WeaponId } from '../weapon-catalog';
+import type { CombatSnapshot, WeaponAmmo } from './combat';
 import type { CampaignState, Checkpoint, CityState, GameState, MissionState, NpcSnapshot, SideJobState, VehicleKind, VehicleSnapshot, WorldDefinition } from './types';
 
 export const SAVE_VERSION = 1;
@@ -19,6 +21,21 @@ const fail = (message: string): never => { throw new SaveValidationError(message
 const object = (v: unknown, label: string): Record<string, unknown> => v !== null && typeof v === 'object' && !Array.isArray(v) ? v as Record<string, unknown> : fail(`${label} is missing or invalid.`);
 const number = (v: unknown, label: string, lo = 0, hi = 1e9, integer = false): number => typeof v === 'number' && Number.isFinite(v) && v >= lo && v <= hi && (!integer || Number.isInteger(v)) ? v : fail(`${label} is out of range.`);
 const boolean = (v: unknown, label: string): boolean => typeof v === 'boolean' ? v : fail(`${label} is invalid.`);
+function readCombat(value: unknown): CombatSnapshot | undefined {
+  if (value === undefined) return undefined;
+  const data = object(value, 'Equipment');
+  if (Object.keys(data).some(key => !['equipped', 'ammo'].includes(key)) || !WEAPON_ORDER.includes(data.equipped as WeaponId)) fail('Unknown equipment state.');
+  const source = object(data.ammo, 'Ammunition');
+  if (Object.keys(source).length !== WEAPON_CATALOG.length || Object.keys(source).some(key => !WEAPON_CATALOG.some(weapon => weapon.id === key))) fail('Unknown or incomplete ammunition state.');
+  const ammo = {} as Record<FirearmId, WeaponAmmo>;
+  for (const weapon of WEAPON_CATALOG) {
+    const item = object(source[weapon.id], `${weapon.name} ammunition`);
+    if (Object.keys(item).some(key => !['magazine', 'reserve'].includes(key))) fail('Unknown ammunition fields.');
+    ammo[weapon.id] = { magazine: number(item.magazine, 'Magazine', 0, weapon.magazineSize, true),
+      reserve: number(item.reserve, 'Reserve ammunition', 0, weapon.maxReserve, true) };
+  }
+  return { equipped: data.equipped as WeaponId, ammo };
+}
 const authoredModels = new Map<string, readonly string[]>([
   ['crown', ['crown-regent', 'crown-fleet']],
   ['m01-recovery', ['aster-hatch', 'tess-hatch']],
@@ -142,7 +159,7 @@ function readActors(value: unknown, world: WorldDefinition, campaign: CampaignSt
     if (Object.keys(actor).some(key => !fields.includes(key)) || !actorIds.includes(String(actor.id))) fail('Unknown extraction actor.');
     const worker = actor.id === 'm03-worker';
     if (actor.role !== (worker ? 'worker' : 'guard')) fail('An extraction actor has the wrong role.');
-    const modes = worker ? ['waiting', 'following', 'riding', 'safe', 'downed'] : ['patrol', 'suspicious', 'chase', 'windup', 'stunned', 'retreat'];
+    const modes = worker ? ['waiting', 'following', 'riding', 'safe', 'downed'] : ['patrol', 'suspicious', 'chase', 'windup', 'stunned', 'retreat', 'downed'];
     if (!modes.includes(String(actor.mode))) fail('An extraction actor mode is invalid.');
     if (actor.vehicleId !== null && !validId(actor.vehicleId)) fail('An actor vehicle attachment is invalid.');
     if ((actor.mode === 'riding') !== (actor.vehicleId !== null)) fail('An actor has an inconsistent vehicle attachment.');
@@ -162,11 +179,12 @@ function readActors(value: unknown, world: WorldDefinition, campaign: CampaignSt
     };
     if (worker && (snapshot.mode === 'downed' || (!campaign.workerRecruited && snapshot.mode !== 'waiting')
       || (snapshot.mode === 'safe') !== campaign.workerSafe)) fail('The worker state disagrees with the safe checkpoint.');
+    if (!worker && (snapshot.mode === 'downed' && snapshot.health !== 0 || snapshot.health === 0 && !['retreat', 'downed'].includes(snapshot.mode))) fail('A downed guard has inconsistent health.');
     return snapshot;
   });
   if (new Set(result.map(actor => actor.id)).size !== result.length) fail('An extraction actor is duplicated.');
   if (['m03_reach_worker', 'm03_escort'].includes(campaign.stage) && campaign.m03Approach !== 'confront'
-    && result.some(actor => actor.role === 'guard' && (actor.awareness >= 1 || ['chase', 'windup', 'stunned', 'retreat'].includes(actor.mode)))) fail('The guard encounter contradicts the saved approach.');
+    && result.some(actor => actor.role === 'guard' && (actor.awareness >= 1 || ['chase', 'windup', 'stunned', 'retreat', 'downed'].includes(actor.mode)))) fail('The guard encounter contradicts the saved approach.');
   const worker = result.find(actor => actor.role === 'worker');
   if (campaign.workerSafe && worker && Math.hypot(worker.x - M03_ENCOUNTER.delivery.x, worker.z - M03_ENCOUNTER.delivery.z) >= 14) fail('The safe worker has not reached Mercer.');
   return result;
@@ -400,7 +418,7 @@ export function restoreSave(raw: string, world: WorldDefinition): GameState {
   const checkpoint: Checkpoint = {
     mission: missionState, cash: number(cp.cash, 'Cash', 0, 10_000_000, true), health: number(cp.health, 'Health', 0, 100),
     vehicle: playerVehicle, targetVehicle, deliveryVehicle,
-    rewardLedger: [...rewards], sideCompleted, sideJob, sideVehicle, campaign, campaignVehicles, playerPose, peds, companionVehicle, city, cityVehicle,
+    rewardLedger: [...rewards], sideCompleted, sideJob, sideVehicle, campaign, campaignVehicles, playerPose, peds, companionVehicle, city, cityVehicle, combat: readCombat(cp.combat),
   };
   const st = object(data.stats, 'Statistics');
   const stats: GameState['stats'] = {
