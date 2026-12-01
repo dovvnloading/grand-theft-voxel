@@ -23,15 +23,25 @@ export const SCENE_TIMES = {
   m02_partner_rescued: [0, 2.36, 6.25, 8.829],
   m02_completed_help: [0, 4.96, 9.27, 14.14, 16.274],
   m02_completed_cargo: [0, 4.62, 5.45, 9.63, 14.36, 16.431],
+  m03_started: [0, 5.185, 7.225, 13.755, 14.945, 21.035, 27.9, 31.315, 35.631],
+  m03_worker_recruited: [0, 1.675, 2.825, 7.585, 11.964],
+  m03_alarm: [0, 3.75, 4.833],
+  m03_quiet_exit: [0, 2.775, 4.911],
+  m03_worker_boarded: [0, 1.93, 3.788],
+  m03_worker_safe: [0, 4.22, 6.745, 9.718],
+  m03_completed: [0, 6.745, 8.76, 12.785, 14.17, 15.875, 20.675, 22.589],
+  m03_worker_downed: [0, 2.61, 5.068],
 } as const;
 export type OpeningScene = keyof typeof SCENE_TIMES;
 
-export function isCampaignScene(key: string): key is Extract<OpeningScene, `m01_${string}` | `m02_${string}`> {
-  return (key.startsWith('m01_') || key.startsWith('m02_')) && Object.hasOwn(SCENE_TIMES, key);
+export function isCampaignScene(key: string): key is Extract<OpeningScene, `m0${number}_${string}`> {
+  return key.startsWith('m0') && Object.hasOwn(SCENE_TIMES, key);
 }
 
 export function dialogueFile(scene: OpeningScene): string {
-  const mission = scene.startsWith('m02_') ? 'harbor-rate' : scene.startsWith('m01_') ? 'outstanding-balance' : 'prologue';
+  const mission = scene.startsWith('m03_') ? 'everybody-eats'
+    : scene.startsWith('m02_') ? 'harbor-rate'
+    : scene.startsWith('m01_') ? 'outstanding-balance' : 'prologue';
   return `audio/${mission}/dialogue/${scene}.ogg`;
 }
 

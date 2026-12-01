@@ -78,3 +78,28 @@ Eight native English conversations, 33 spoken turns. Each scene is one ElevenLab
 | East Receiving settlement | 16:45:17 | Pallet lands and a loose chain settles | −17.69 | −1.84 |
 
 The individual actors share the original scene clock. Turn boundaries fall in gaps measured against the source waveform and word timings. The delivery stinger follows the final exchange on either branch. To reproduce the mono 48 kHz Opus masters, name the source MP3s by event key and run `scripts/master-opening-voices.py --mission M02 SOURCE OUTPUT`.
+
+## M03 · Everybody Eats
+
+Eight shipped native English Eleven v4 Dialogue takes, recorded in Chrome on December 1, 2026. The 29 spoken turns use 50% stability and 75% similarity. Denny’s written page occupies a separate 4.8-second caption cue before Mara’s final reply.
+
+| Character | ElevenLabs performer | Stable voice ID | Direction |
+| --- | --- | --- | --- |
+| Mara Venn | Emma - Wry, Gritty Hero | `dmWfLQZJq7wNPv9WmtiM` | Returning lead. She answers the guard with two words. At Mercer her last reply is under her breath. |
+| Inez Calder | Beth - Bold and Smooth Narrator | `y3UNfL9XC5Bb5htg8B0q` | The library’s smoky, assertive register suits the former cargo clerk. She states the rescue fee plainly and lowers her voice when naming what Mara owes her. |
+| Kofi Mercer | Desmond - Persuasive and Reliable | `TQ1YahPcaDMsoIPw34oE` | Conversational storyteller. Give the directions as someone who knows the yard, then welcome Kian by name before talking about the food. |
+| Kian | Jesse - Animation Character, Friendly | `rLl4PSDTzX3VHL4wjSFI` | A clear, youthful voice. Suspicion in the shelter gives way to a breathless call from the car. He can finally say what he fears at Mercer. |
+| Crown guard | Rusty Malone | `507tTFX0IPtqFzGd1CAL` | A rough, weathered voice issuing a familiar order across the yard. Only the confrontation triggers this exchange. |
+
+| Scene | Original export time (UTC) | Mix | LUFS-I | dBTP |
+| --- | --- | --- | ---: | ---: |
+| Inez’s offer | 17:17:01 | Chair feet scrape as Inez offers Mara a seat | −17.09 | −1.52 |
+| Recruit Kian | 17:17:52 | Short shelter reflections and a clothing rustle | −17.00 | −1.75 |
+| Guard challenge | 17:18:13 | Heel on concrete and a short reflection off the yard steel | −17.00 | −1.75 |
+| Quiet exit | 17:18:28 | Gate catch and two footfalls on wet pavement | −17.59 | −1.80 |
+| Kian boards | 17:18:47 | Car door, belt latch and close cabin reflections | −17.04 | −1.60 |
+| Back at Mercer | 17:26:29 | A plate slides into place after Mercer offers Kian his usual booth | −17.41 | −1.63 |
+| Payment and page | 17:19:29 | Banknotes, two pager tones and time to read Denny’s message | −17.28 | −1.92 |
+| Kian down | 17:19:55 | Boot and fabric against the ground. The exchange continues across automatic checkpoint recovery | −17.12 | −1.88 |
+
+The original 17:19:05 welcome was replaced after two transcription passes misheard “dry seat.” The eight 48 kHz mono Opus masters use measured turn boundaries. The victory cue follows Mara’s last reply. Rebuild with `scripts/master-opening-voices.py --mission M03 SOURCE OUTPUT`, using one named MP3 export per scene.

@@ -269,7 +269,7 @@ function handleEvent(event: GameEvent): void {
   }
   if (event.type === 'collision') { audio.play('impact'); renderer.impact(event.x ?? 0, event.z ?? 0, event.value ?? 5); }
   if (event.type === 'reward') {
-    if (!['p00_pay', 'delivery_pay', 'm01_pay', 'm01_bonus', 'm02_pay', 'm02_cargo_bonus'].includes(event.key)) audio.play('reward');
+    if (!['p00_pay', 'delivery_pay', 'm01_pay', 'm01_bonus', 'm02_pay', 'm02_cargo_bonus', 'm03_pay'].includes(event.key)) audio.play('reward');
     ui.notify(`+$${event.value ?? 0}`, 'PAYMENT RECEIVED', 4);
   }
   if (event.type === 'vehicle') {
@@ -293,14 +293,14 @@ function handleEvent(event: GameEvent): void {
   if (event.key === 'p00_completed') completionPending = 'P00';
   if (event.key === 'm01_completed') completionPending = 'M01';
   if (event.key === 'm02_completed') completionPending = 'M02';
-  if (event.key === 'm03_completed') { completionPending = 'M03'; audio.play('complete'); }
+  if (event.key === 'm03_completed') completionPending = 'M03';
   if (event.key === 'm01_started' || event.key === 'm02_started' || event.key === 'm03_started') {
     const contact = event.key === 'm01_started' ? ['TESS BELL', 'Outstanding Balance'] : event.key === 'm02_started' ? ['VINCE', 'Harbor Rate'] : ['INEZ CALDER', 'Everybody Eats'];
     ui.missionBanner(contact[0], contact[1]); completionPending = null;
   }
   const dialogue = CAMPAIGN_DIALOGUE[event.key] ?? M03_DIALOGUE[event.key];
   if (dialogue) {
-    ui.queueDialogue(dialogue, event.key === 'm01_started' || event.key === 'm02_started' || event.key === 'm03_started', isCampaignScene(event.key) ? event.key : undefined);
+    ui.queueDialogue(dialogue, event.key === 'm01_started' || event.key === 'm02_started' || event.key === 'm03_started' || event.key === 'm03_worker_downed', isCampaignScene(event.key) ? event.key : undefined);
     if (!isCampaignScene(event.key) && !event.key.includes('_completed')) audio.play('pager');
   }
   if (['m01_started', 'm01_collected', 'm01_completed', 'm02_started', 'm02_collected', 'm02_pressure', 'm02_partner_rescued', 'm02_completed', 'workshop_repaired'].includes(event.key)) saveCheckpoint();
@@ -309,7 +309,6 @@ function handleEvent(event: GameEvent): void {
   if (event.key === 'player_strike') audio.play('swing');
   if (event.key === 'guard_hit' || event.key === 'guard_retreat' || event.key === 'player_hit' || event.key === 'worker_hit') audio.play('hit');
   if (event.key === 'player_dodge') audio.play('dodge');
-  if (event.key === 'm03_alarm') audio.play('alert');
   if (event.key === 'worker_waiting' || event.key === 'worker_following' || event.key === 'worker_boarded' || event.key === 'worker_down' || event.key === 'worker_too_far') ui.notify(event.text ?? 'Kian is aboard. You can drive.', event.key === 'worker_down' ? 'EXTRACTION INTERRUPTED' : 'KIAN', 5);
   if (event.key === 'm01_bonus_lost') ui.notify('The careful delivery bonus is lost. Bring the customer’s car back for the base payment.', 'TESS / OUTSTANDING BALANCE', 7);
   if (event.key === 'campaign_vehicle_wrecked') ui.notify(event.text ?? 'The job vehicle is disabled. Restore the checkpoint to retry without losing story progress.', 'JOB VEHICLE DISABLED', 8);
@@ -330,7 +329,8 @@ function handleEvent(event: GameEvent): void {
   if (event.key === 'checkpoint_recovered') {
     searchExchangeHeard = false;
     stopCapture('Checkpoint restored'); completionPending = null; renderer.snapToPlayer(state);
-    ui.queueDialogue([], true); ui.notify(objectiveFor(state, WORLD).title, 'CHECKPOINT RESTORED', 5);
+    if (!ui.workerRecoveryPlaying) ui.queueDialogue([], true);
+    ui.notify(objectiveFor(state, WORLD).title, 'CHECKPOINT RESTORED', 5);
   }
   if (event.key === 'target_wrecked' || event.key === 'evidence_recovered' || event.key === 'arrested' || event.key === 'hurt' || event.key === 'vehicle_stranded') ui.notify(event.text ?? 'Return to the checkpoint.', 'NIGHT SHIFT', 7);
   if (event.key === 'pursuit_searching') ui.notify('Contact lost. Stay out of sight.', 'PURSUIT', 4);
@@ -374,7 +374,7 @@ function frame(now: number): void {
     for (const event of state.events) if (event.id > lastEventId) { handleEvent(event); lastEventId = event.id; }
     if (completionPending && !ui.dialogueBusy && ui.screen === 'game') {
       const titles = { P00: 'The Wrong Car', M01: 'Outstanding Balance', M02: 'Harbor Rate', M03: 'Everybody Eats' };
-      if (completionPending === 'P00' || completionPending === 'M01' || completionPending === 'M02') audio.play('complete');
+      audio.play('complete');
       ui.missionBanner('MISSION PASSED', titles[completionPending], completionPending === 'P00' ? '$450  ·  Red Book and cassette recovered' : '$' + state.campaign.lastPayout);
       completionPending = null;
     }

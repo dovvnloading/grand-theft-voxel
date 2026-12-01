@@ -1,4 +1,4 @@
-"""Master the original P00, M01 or M02 dialogue exports. Requires numpy, scipy, soundfile and FFmpeg with loudnorm/libopus."""
+"""Master the original campaign dialogue exports. Requires numpy, scipy, soundfile and FFmpeg with loudnorm/libopus."""
 import argparse
 import json
 import math
@@ -46,6 +46,19 @@ HARBOR = {
 }
 
 
+RESCUE = {
+    "m03_started": [(0, 'room'), (5.185, 'near'), (7.225, 'room'), (13.755, 'near'), (14.945, 'room'), (21.035, 'room'), (27.9, 'room'), (31.315, 'room')],
+    "m03_worker_recruited": [(0, 'shelter'), (1.675, 'near'), (2.825, 'shelter'), (7.585, 'near')],
+    "m03_alarm": [(0, 'yard'), (3.75, 'near')],
+    "m03_quiet_exit": [(0, 'near'), (2.775, 'near')],
+    "m03_worker_boarded": [(0, 'cab'), (1.93, 'cab')],
+    "m03_worker_safe": [(0, 'room'), (4.22, 'room'), (6.745, 'room')],
+    "m03_completed": [(0, 'room'), (6.745, 'near'), (8.76, 'room'), (12.785, 'near'), (14.17, 'room'), (15.875, 'near')],
+    "m03_worker_downed": [(0, 'near'), (2.61, 'near')],
+}
+PAGER_READ_SECONDS = 4.8
+
+
 def band(signal, low, high):
     sections = butter(3, [low, high], btype="bandpass", fs=RATE, output="sos")
     return sosfilt(sections, signal)
@@ -68,8 +81,10 @@ def perspective(samples, style):
             samples = np.interp(index + drift, index, samples)
         return np.tanh(band(samples, *bands[style]) * 1.5)
     samples = band(samples, 65, 16400)
-    if style == "room":
-        for seconds, gain in [(.019, .042), (.034, .026)]:
+    reflections = {"room": [(.019, .042), (.034, .026)], "shelter": [(.016, .074), (.045, .038)],
+                   "cab": [(.007, .045), (.012, .023)], "yard": [(.061, .10), (.104, .047)]}
+    if style in reflections:
+        for seconds, gain in reflections[style]:
             delay = round(seconds * RATE)
             samples[delay:] += samples[:-delay] * gain
     return samples
@@ -119,8 +134,8 @@ def balance_foley(scene, audio):
         lay(6.90, .045 * static * np.hanning(len(t)))
 
 
-def harbor_foley(scene, audio):
-    rng = np.random.default_rng(812)
+def spot_effects(audio, seed):
+    rng = np.random.default_rng(seed)
     # Short spot effects sit in the actors' breaths. Continuous engine and weather
     # already come from the game and follow the player's position and throttle.
     def impact(at, modes, level, seconds=.33):
@@ -139,6 +154,11 @@ def harbor_foley(scene, audio):
         first = round(at * RATE)
         audio[first:first + len(t)] += level * grains * envelope
 
+    return impact, friction
+
+
+def harbor_foley(scene, audio):
+    impact, friction = spot_effects(audio, 812)
     buckle = [(720, 56, 1), (1760, 80, .58), (3610, 105, .27)]
     timber = [(91, 22, 1), (183, 37, .39), (404, 50, .19)]
     if scene == 'm02_started':
@@ -172,6 +192,50 @@ def harbor_foley(scene, audio):
 
 
 
+def rescue_foley(scene, audio):
+    impact, friction = spot_effects(audio, 1998)
+    boot = [(83, 24, 1), (177, 40, .36), (391, 65, .15)]
+    hinge = [(470, 22, 1), (1260, 42, .40), (2430, 57, .23)]
+    if scene == 'm03_started':
+        # Chair drawn back when Inez offers Mara a seat.
+        friction(1.53, .35, 180, 1700, .10, 23)
+        impact(1.89, boot, .033)
+    elif scene == 'm03_worker_recruited':
+        friction(1.56, .16, 700, 4900, .06)
+        impact(1.69, [(680, 58, 1), (2500, 88, .4)], .021)
+    elif scene == 'm03_alarm':
+        # Guard plants his heel on the yard apron. The command carries off the steel.
+        impact(.01, boot, .077)
+        friction(.45, .20, 280, 4100, .078)
+    elif scene == 'm03_quiet_exit':
+        impact(.01, hinge, .019)
+        for at, level in [(2.39, .075), (2.75, .047)]:
+            impact(at, boot, level)
+            friction(at + .02, .13, 500, 5200, .065)
+    elif scene == 'm03_worker_boarded':
+        friction(.015, .19, 180, 2200, .088)
+        impact(.20, [(76, 21, 1), (177, 31, .50), (495, 62, .26)], .10)
+        impact(1.68, [(1070, 67, 1), (2380, 94, .45)], .039)
+    elif scene == 'm03_worker_safe':
+        # Mercer sets a plate down in the pause after his welcome.
+        friction(3.93, .21, 360, 2240, .041)
+        impact(4.13, [(1240, 30, 1), (2680, 51, .37)], .033)
+    elif scene == 'm03_completed':
+        friction(.74, .26, 900, 4800, .074, 15)
+        at = RESCUE[scene][-1][0]
+        # An incoming written page interrupts the conversation before Mara answers.
+        t = np.arange(round(.125 * RATE)) / RATE
+        ring = .048 * (np.sin(2 * np.pi * 1850 * t) + .22 * np.sin(2 * np.pi * 3700 * t))
+        ring *= np.minimum(1, t * 280) * np.minimum(1, (t[-1] - t) * 160)
+        for delay in [.04, .235]:
+            start = round((at + delay) * RATE)
+            audio[start:start + len(ring)] += ring
+    elif scene == 'm03_worker_downed':
+        impact(.04, boot, .065)
+        friction(.08, .38, 280, 3150, .10)
+
+
+
 def render(scene, source, output, scratch, ffmpeg):
     audio, rate = sf.read(source / (scene + ".mp3"), always_2d=True)
     divisor = math.gcd(rate, RATE)
@@ -179,7 +243,7 @@ def render(scene, source, output, scratch, ffmpeg):
     if scene == 'm01_bonus_lost':
         # Excise the stray vocalization between Mara and Tess at silent boundaries.
         audio = np.concatenate((audio[:round(1.25 * RATE)], audio[round(2.21 * RATE):]))
-    turns = (SCENES | BALANCE | HARBOR)[scene]
+    turns = (SCENES | BALANCE | HARBOR | RESCUE)[scene]
     ends = [round(t * RATE) for t, _ in turns[1:]] + [len(audio)]
     for (start, style), end in zip(turns, ends):
         first = round(start * RATE)
@@ -198,6 +262,11 @@ def render(scene, source, output, scratch, ffmpeg):
         balance_foley(scene, audio)
     elif scene in HARBOR:
         harbor_foley(scene, audio)
+    elif scene in RESCUE:
+        if scene == 'm03_completed':
+            split = round(turns[-1][0] * RATE)
+            audio = np.concatenate((audio[:split], np.zeros(round(PAGER_READ_SECONDS * RATE)), audio[split:]))
+        rescue_foley(scene, audio)
     sf.write(scratch, audio, RATE, subtype="PCM_24")
     target = output / (scene + ".ogg")
     command = [ffmpeg, "-v", "error", "-y", "-i", str(scratch)]
@@ -221,9 +290,9 @@ if __name__ == "__main__":
     parser.add_argument("source", type=Path, help="Original MP3s named by scene key")
     parser.add_argument("output", type=Path, help="Destination for game-ready Opus files")
     parser.add_argument("--ffmpeg", default="ffmpeg")
-    parser.add_argument('--mission', choices=['P00', 'M01', 'M02'], default='P00')
+    parser.add_argument('--mission', choices=['P00', 'M01', 'M02', 'M03'], default='P00')
     args = parser.parse_args()
-    selection = {'P00': SCENES, 'M01': BALANCE, 'M02': HARBOR}[args.mission]
+    selection = {'P00': SCENES, 'M01': BALANCE, 'M02': HARBOR, 'M03': RESCUE}[args.mission]
     for scene in selection:
         if not (args.source / (scene + ".mp3")).is_file():
             parser.error(f"Missing original export for {scene}")

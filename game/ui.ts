@@ -303,6 +303,9 @@ export class GameUI {
     const isVisitor = (cue: Caption) => cue.scene === 'm01_stranger' && cue.line.speaker === 'STRANGER';
     return !!(this.currentLine && isVisitor(this.currentLine)) || this.dialogue.some(isVisitor);
   }
+  get workerRecoveryPlaying(): boolean {
+    return this.currentLine?.scene === 'm03_worker_downed' || this.dialogue[0]?.scene === 'm03_worker_downed';
+  }
   get dialogueBusy(): boolean { return !!this.currentLine || this.dialogue.length > 0; }
   private updateControlPrompts(gamepad: boolean, inVehicle: boolean): void {
     const mode = `${gamepad}:${inVehicle}`;
