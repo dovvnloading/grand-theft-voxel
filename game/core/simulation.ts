@@ -506,7 +506,10 @@ function damageVehicleByWeapon(s: GameState, car: VehicleState, damage: number):
 }
 
 function recordWitnessedViolence(s: GameState, p: Vec2, w: WorldDefinition, gunshot = false): void {
-  if ((!s.city.freeRoam && !s.mission.completed && s.mission.stage !== 'offer') || s.time - s.disturbance.lastIncidentAt < 1.2) return;
+  // A minor collision can use the shared coalescing timer without raising heat.
+  // It must never suppress the first witnessed assault or gunshot that follows.
+  if ((!s.city.freeRoam && !s.mission.completed && s.mission.stage !== 'offer')
+    || s.wanted.phase !== 'clear' && s.time - s.disturbance.lastIncidentAt < 1.2) return;
   const witnessed = s.crowd.some(ped => ped.health > 0 && distance(ped, p) < (gunshot ? 52 : 32) && (gunshot || hasLineOfSight(ped, p, w)))
     || s.vehicles.some(car => car.health > 0 && (car.driver === 'traffic' || car.driver === 'police') && distance(car, p) < 42 && (gunshot || hasLineOfSight(car, p, w)));
   if (!witnessed) return;
@@ -904,10 +907,6 @@ function atDispatchSlip(s: GameState, w: WorldDefinition): boolean {
 /** A dispatch slip is only issued against a placed, drivable ticket vehicle. */
 function dispatchVehicleReady(s: GameState): boolean {
   return !!s.sideJob.carId && s.vehicles.some(car => car.id === s.sideJob.carId && car.health > 0);
-}
-function supplyPickedUp(s: GameState, w: WorldDefinition, text: string, weapon: boolean): void {
-  if ((s.city.freeRoam || s.mission.stage === 'offer') && !s.city.active && s.wanted.phase === 'clear') captureCheckpoint(s, w);
-  emit(s, 'combat', weapon ? 'supply_weapon' : 'supply_ammo', { text });
 }
 function atAmmoLocker(s: GameState, w: WorldDefinition): boolean {
   return !s.player.vehicleId && s.wanted.phase === 'clear' && hasMissingAmmo(s.combat)

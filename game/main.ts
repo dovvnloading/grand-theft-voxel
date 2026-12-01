@@ -273,6 +273,7 @@ function handleEvent(event: GameEvent): void {
   if (event.key === 'weapon_empty') audio.play('empty');
   if (event.key === 'damage_impact' && audible && event.impact && ['civilian', 'npc', 'player'].includes(event.impact.targetKind)) audio.play(event.impact.source === 'melee' ? 'hit' : 'body-impact');
   if (event.key === 'supply_ammo' || event.key === 'supply_empty') ui.notify(event.text ?? '', 'EQUIPMENT', 4);
+  if (event.key === 'supply_ammo') saveCheckpoint();
   if (event.type === 'mission' || event.type === 'pursuit' || event.type === 'recovery' || event.type === 'reward' || event.key === 'm03_alarm') radioPriority = 1.4;
   if (event.key.startsWith('city_') && event.text && event.type !== 'reward') {
     ui.notify(event.text, event.key === 'city_district' ? 'DISTRICT DISCOVERED' : event.key === 'city_find' ? 'CITY RECORD' : 'CITY DISPATCH', event.key === 'city_find' ? 9 : 6);

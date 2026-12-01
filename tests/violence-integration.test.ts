@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { createCityExplorationState, createM03ChapterState } from '../game/core/chapter';
 import { createCombatState, snapshotCombat } from '../game/core/combat';
 import { clearFootSegment } from '../game/core/foot-navigation';
-import { captureCheckpoint, createGame, EMPTY_INPUT, FIXED_STEP, resetCheckpoint, stepGame } from '../game/core/simulation';
+import { captureCheckpoint, createGame, EMPTY_INPUT, FIXED_STEP, interact, interactionPrompt, resetCheckpoint, stepGame } from '../game/core/simulation';
 import { restoreSave, SaveValidationError, serializeSave } from '../game/core/save';
 import type { GameInput, GameState, NpcState, Vec2 } from '../game/core/types';
 import { WEAPONS } from '../game/weapon-catalog';
@@ -243,4 +243,91 @@ test('walking or sprinting into a parked car cannot injure the player', () => {
     assert.equal(s.player.health, 100);
     assert.equal(s.events.some(event => event.impact?.targetId === 'player'), false);
   }
+});
+
+test('on-foot yard ammunition restock costs $35 once and commits its cash and inventory together', () => {
+  const s = createCityExplorationState(WORLD);
+  beside(s, WORLD.locations.repair); s.combat.equipped = 'automatic';
+  for (const ammo of Object.values(s.combat.ammo)) { ammo.magazine = 0; ammo.reserve = 0; }
+  s.combat.reloadTimer = .5; s.combat.reloadWeapon = 'automatic';
+  const cash = s.player.cash;
+  assert.equal(interactionPrompt(s, WORLD), 'Restock ammunition at the yard · $35');
+  step(s, { interact: true }); step(s, { interact: true });
+  assert.equal(s.player.cash, cash - 35); assert.equal(s.checkpoint.cash, cash - 35);
+  for (const weapon of Object.values(WEAPONS)) assert.deepEqual(s.combat.ammo[weapon.id],
+    { magazine: weapon.magazineSize, reserve: weapon.startingReserve });
+  assert.deepEqual(s.checkpoint.combat, snapshotCombat(s.combat));
+  assert.equal(s.combat.reloadTimer, 0); assert.equal(s.combat.reloadWeapon, null);
+  assert.equal(s.events.filter(event => event.key === 'supply_ammo').length, 1);
+  const loaded = restoreSave(serializeSave(s), WORLD);
+  assert.equal(loaded.player.cash, cash - 35); assert.deepEqual(snapshotCombat(loaded.combat), snapshotCombat(s.combat));
+  step(s); step(s, { interact: true });
+  assert.equal(s.player.cash, cash - 35, 'a full loadout cannot be charged for another refill');
+});
+
+test('the yard cannot supply ammunition during pursuit or without the full restock price', () => {
+  for (const blocked of ['cash', 'wanted'] as const) {
+    const s = createCityExplorationState(WORLD);
+    beside(s, WORLD.locations.repair); s.combat.ammo.sidearm = { magazine: 0, reserve: 0 };
+    if (blocked === 'cash') s.player.cash = 34;
+    captureCheckpoint(s, WORLD);
+    if (blocked === 'wanted') { s.wanted.phase = 'pursuit'; s.wanted.tier = 1; }
+    const cash = s.player.cash, ammo = snapshotCombat(s.combat), checkpoint = structuredClone(s.checkpoint);
+    if (blocked === 'cash') assert.equal(interactionPrompt(s, WORLD), 'Ammunition restock · need $35');
+    else assert.doesNotMatch(interactionPrompt(s, WORLD) ?? '', /restock/i);
+    interact(s, WORLD);
+    assert.equal(s.player.cash, cash, blocked); assert.deepEqual(snapshotCombat(s.combat), ammo, blocked);
+    assert.deepEqual(s.checkpoint, checkpoint, 'a rejected purchase cannot create a partial transaction');
+    assert.equal(s.events.some(event => event.key === 'supply_ammo'), false);
+    if (blocked === 'cash') assert.ok(s.events.some(event => event.key === 'supply_empty'));
+  }
+});
+
+test('witnessed traffic injuries identify the actual driver and only player-driven strikes create player heat', () => {
+  for (const drivenByPlayer of [false, true]) {
+    const s = createCityExplorationState(WORLD), car = s.vehicles[0];
+    const [victim, witness] = s.crowd;
+    for (const [ped, x] of [[victim, 80], [witness, 85]] as const) {
+      Object.assign(ped, { x, z: -4, previous: { x, z: -4, heading: 0 }, heading: 0,
+        route: { a: { x, z: -20 }, b: { x, z: 20 }, length: 40 }, progress: 16,
+        mode: 'idle', idleTimer: 10, walkSpeed: 0, panicTimer: 0, damageCooldown: 0 });
+    }
+    Object.assign(car, { x: 80, z: 0, previous: { x: 80, z: 0, heading: 0 }, heading: 0,
+      speed: 12, vx: 0, vz: -12, health: 100, driver: drivenByPlayer ? 'player' : 'traffic', role: 'traffic',
+      route: [{ x: 80, z: -80 }, { x: 80, z: 0 }], routeIndex: 0 });
+    s.vehicles = [car]; s.crowd = [victim, witness]; s.events = [];
+    Object.assign(s.player, { x: drivenByPlayer ? 80 : 100, z: 0, vehicleId: drivenByPlayer ? car.id : null });
+    for (let i = 0; i < 40 && victim.health === 100; i++) step(s, drivenByPlayer ? { throttle: 1 } : {});
+    const injury = s.events.find(event => event.impact?.targetId === victim.id && event.impact.source === 'vehicle');
+    assert.ok(injury, `a real ${drivenByPlayer ? 'player' : 'traffic'} vehicle strikes the pedestrian`);
+    assert.equal(injury.impact!.instigatorId, car.id); assert.ok(victim.health < 100);
+    if (drivenByPlayer) {
+      assert.notEqual(s.wanted.phase, 'clear'); assert.equal(s.wanted.tier, 1);
+      assert.ok(s.events.some(event => event.key === 'disturbance_reported'));
+    } else {
+      assert.equal(s.wanted.phase, 'clear'); assert.equal(s.wanted.tier, 0);
+      assert.equal(s.disturbance.incidents.length, 0);
+      assert.equal(s.events.some(event => event.key === 'disturbance_reported'), false);
+    }
+  }
+});
+
+test('a prior collision cannot suppress the first witnessed shot and its hit and noise count as one violent report', () => {
+  const s = createCityExplorationState(WORLD), [victim, witness] = s.crowd;
+  for (const [ped, x] of [[victim, 80], [witness, 85]] as const) {
+    Object.assign(ped, { x, z: -5, previous: { x, z: -5, heading: 0 }, heading: 0,
+      route: { a: { x, z: -20 }, b: { x, z: 20 }, length: 40 }, progress: 15,
+      mode: 'idle', idleTimer: 10, walkSpeed: 0, panicTimer: 0, damageCooldown: 0 });
+  }
+  s.vehicles = []; s.crowd = [victim, witness]; s.events = [];
+  Object.assign(s.player, { x: 80, z: 0, vehicleId: null }); s.combat.equipped = 'sidearm';
+  s.time = 5; s.disturbance.lastIncidentAt = s.time; s.disturbance.incidents = [s.time];
+  assert.equal(s.wanted.phase, 'clear');
+  fireAt(s, victim);
+  assert.ok(victim.health < 100, 'the real shot must hit a living pedestrian');
+  assert.notEqual(s.wanted.phase, 'clear'); assert.equal(s.wanted.tier, 1);
+  assert.equal(s.events.filter(event => event.key === 'disturbance_reported').length, 1);
+  assert.equal(s.events.some(event => event.key === 'pursuit_escalated'), false);
+  assert.equal(s.disturbance.incidents.length, 2, 'retain the earlier collision plus exactly one report for this shot');
+  assert.equal(s.disturbance.lastIncidentAt, s.time);
 });

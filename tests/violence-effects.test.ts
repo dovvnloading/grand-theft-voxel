@@ -81,6 +81,18 @@ test('reduced blood, motion and flashes retain readable static hit feedback with
   } finally { full.dispose(); reduced.dispose(); }
 });
 
+test('lowering blood intensity reduces an existing paused scene without accumulating scale changes', () => {
+  const effects = new ViolenceEffects(new THREE.Scene(), world);
+  try {
+    effects.event(hit(1, true)); effects.update(state(), 0); const before = effects.stats();
+    effects.configure({ ...options, bloodIntensity: 'reduced' }); effects.update(state(), 0);
+    assert.ok(effects.stats().stains < before.stains); assert.ok(effects.stats().particles < before.particles);
+    const first = transforms(effects);
+    for (let i = 0; i < 10; i++) { effects.configure({ ...options, bloodIntensity: 'reduced' }); effects.update(state(), 0); }
+    assert.deepEqual(transforms(effects), first);
+  } finally { effects.dispose(); }
+});
+
 test('pause freezes particles, pools, casings and trails; old effects expire after resuming', () => {
   const effects = new ViolenceEffects(new THREE.Scene(), world), game = state();
   try {

@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import { CROWD_BODY_SECONDS, CROWD_LIMIT, CROWD_VISIBLE_LIMIT, createCrowd, damageCivilian, panicCrowd, stepCrowd } from '../game/core/crowd';
 import { sweptVehiclePedestrianContact } from '../game/core/pedestrian-impact';
+import { pointVehicleContact } from '../game/core/vehicle-footprint';
 import { clearFootSegment } from '../game/core/foot-navigation';
 import { createGame, FIXED_STEP, resetCheckpoint } from '../game/core/simulation';
 import type { GameEvent, GameState, VehicleState, WorldDefinition } from '../game/core/types';
@@ -117,6 +118,21 @@ test('parking-speed nudges separate pedestrians without damage or blood events',
   assert.equal(ped.mode, 'panic');
 });
 
+test('offscreen walkers avoid parked vehicles exactly like visible walkers', () => {
+  const { state, ped, world, emit } = fixture(), car = carFixture();
+  Object.assign(ped, { x: 0, z: 10, progress: 10, walkSpeed: 1, direction: 1, mode: 'walk', idleTimer: 0,
+    route: { a: { x: 0, z: 0 }, b: { x: 0, z: 50 }, length: 50 }, previous: { x: 0, z: 10, heading: Math.PI } });
+  Object.assign(car, { x: 0, z: 14, heading: 0, previous: { x: 0, z: 14, heading: 0 }, vx: 0, vz: 0, speed: 0, driver: null });
+  state.player.x = 400; state.player.z = 400; state.vehicles = [car];
+  const visible = structuredClone(state);
+  for (let tick = 0; tick < 180; tick++) {
+    stepCrowd(state, FIXED_STEP, world, emit);
+    stepCrowd(visible, FIXED_STEP, world, emit, { minX: -10, maxX: 10, minZ: 0, maxZ: 50 });
+  }
+  assert.deepEqual(state.crowd, visible.crowd);
+  assert.equal(pointVehicleContact(ped, .48, car), null);
+});
+
 test('nonfatal hits interrupt locomotion, recover into panic and respect firearm cadence', () => {
   const { state, ped, world, events, emit } = fixture();
   assert.equal(damageCivilian(state, ped, 18, 'firearm', 1, 0, .45, emit), true);
@@ -141,6 +157,20 @@ test('civilian panic flees visible danger, respects cover and returns physically
   assert.ok(clearFootSegment(ped, ped, world, .48));
   advance(state, 5, world, emit);
   assert.notEqual(ped.mode, 'panic'); assert.ok(Math.abs(ped.x) < .15, 'return uses continuous movement back to the clear sidewalk');
+});
+
+test('fatal vehicle knockback cannot carry a body through an obstacle or world edge', () => {
+  const world = openWorld(); world.obstacles = [{ id: 'wall', x: 2, z: 0, width: 1, depth: 30, height: 3 }];
+  const { state, ped, emit } = fixture(world);
+  damageCivilian(state, ped, 100, 'vehicle', 1, 0, 1, emit);
+  advance(state, 2, world, emit);
+  assert.equal(ped.mode, 'dead'); assert.ok(ped.x > 0 && ped.x < 1.03);
+  assert.ok(clearFootSegment(ped, ped, world, .48));
+  const edge = fixture(); edge.ped.x = edge.world.bounds.maxX - .6;
+  damageCivilian(edge.state, edge.ped, 100, 'vehicle', 1, 0, 1, edge.emit);
+  advance(edge.state, 2, edge.world, edge.emit);
+  assert.ok(edge.ped.x <= edge.world.bounds.maxX - .48);
+  assert.equal(edge.ped.mode, 'dead');
 });
 
 test('bodies remain in view indefinitely and are recycled only after time and distance gates', () => {
@@ -171,6 +201,8 @@ test('street-life rendering is read-only, uses bounded instancing and keeps fall
   view.update(state, .016, { x: 0, z: 0 }, { minX: -50, maxX: 50, minZ: -50, maxZ: 50 }, .5);
   assert.deepEqual(state.crowd, before);
   const mesh = scene.getObjectByName('vesper-sidewalk-crowd') as THREE.InstancedMesh;
+  let instanceBuffersReleased = false;
+  mesh.addEventListener('dispose', () => { instanceBuffersReleased = true; });
   assert.equal(mesh.count, CROWD_VISIBLE_LIMIT * 11); assert.equal(view.population, state.crowd.length);
   state.crowd = [ped]; ped.mode = 'dead'; ped.health = 0; ped.downTime = 1;
   view.update(state, .016, ped, { minX: -50, maxX: 50, minZ: -50, maxZ: 50 });
@@ -178,5 +210,5 @@ test('street-life rendering is read-only, uses bounded instancing and keeps fall
   const position = new THREE.Vector3().setFromMatrixPosition(matrix);
   assert.ok(position.y < .6, 'torso stays on the street');
   assert.ok(matrix.elements.every(Number.isFinite));
-  view.dispose(); assert.equal(scene.children.length, 0);
+  view.dispose(); assert.equal(scene.children.length, 0); assert.equal(instanceBuffersReleased, true);
 });

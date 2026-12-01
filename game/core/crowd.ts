@@ -126,10 +126,14 @@ function settle(ped: CrowdPedestrian, dt: number, world: WorldDefinition): void 
   moveClear(ped, ped.vx * dt, ped.vz * dt, world);
   const drag = Math.exp(-4.2 * dt); ped.vx *= drag; ped.vz *= drag;
 }
+function vehicleBlocks(point: Vec2, state: GameState): boolean {
+  return state.vehicles.some(car => Math.abs(car.x - point.x) < 9 && Math.abs(car.z - point.z) < 9
+    && pointVehicleContact(point, PEDESTRIAN_RADIUS, car));
+}
 function safeWalk(ped: CrowdPedestrian, dx: number, dz: number, state: GameState, world: WorldDefinition): boolean {
   const target = { x: ped.x + dx, z: ped.z + dz };
   if (!clearFootSegment(ped, target, world, PEDESTRIAN_RADIUS)
-    || state.vehicles.some(car => Math.abs(car.x - target.x) < 9 && Math.abs(car.z - target.z) < 9 && pointVehicleContact(target, PEDESTRIAN_RADIUS, car))) return false;
+    || vehicleBlocks(target, state)) return false;
   ped.x = target.x; ped.z = target.z;
   if (Math.hypot(dx, dz) > 1e-6) { ped.heading = Math.atan2(dx, -dz); ped.moving = true; }
   return true;
@@ -152,7 +156,12 @@ function walkRoute(ped: CrowdPedestrian, dt: number, state: GameState, world: Wo
   const next = clamp(ped.progress + ped.direction * ped.walkSpeed * dt, 0, route.length), target = routePosition(route, next);
   if (active) {
     if (!safeWalk(ped, target.x - ped.x, target.z - ped.z, state, world)) { ped.mode = 'idle'; ped.idleTimer = .35; return; }
-  } else { ped.x = target.x; ped.z = target.z; ped.heading = routeHeading(ped); ped.moving = true; }
+  } else {
+    // Authored routes already clear static cover, but parked cars are dynamic.
+    // Keep avoidance identical offscreen so the camera cannot change collisions.
+    if (vehicleBlocks(target, state)) { ped.mode = 'idle'; ped.idleTimer = .35; return; }
+    ped.x = target.x; ped.z = target.z; ped.heading = routeHeading(ped); ped.moving = true;
+  }
   ped.progress = next;
   if (next === 0 || next === route.length) {
     ped.direction = ped.direction === 1 ? -1 : 1; ped.mode = 'idle'; ped.idleTimer = .5 + ped.phase * .13; ped.moving = false;
@@ -215,7 +224,7 @@ export function stepCrowd(state: GameState, dt: number, world: WorldDefinition, 
           ped.panicFrom = { x: car.x, z: car.z }; ped.panicTimer = Math.max(ped.panicTimer, 2.4); ped.mode = 'panic';
         }
       }
-      if (active && ped.mode !== 'downed' && car.speed > 5 && distanceSq(ped, car) < 35 ** 2) {
+      if (ped.mode !== 'downed' && car.speed > 5 && distanceSq(ped, car) < 35 ** 2) {
         const tx = car.x + car.vx * .55, tz = car.z + car.vz * .55;
         const gap = Math.hypot(ped.x - tx, ped.z - tz);
         const approaching = (ped.x - car.x) * car.vx + (ped.z - car.z) * car.vz > 0;

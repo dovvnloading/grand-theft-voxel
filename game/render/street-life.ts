@@ -54,6 +54,6 @@ export function createStreetLife(scene: THREE.Scene) {
       mesh.count = count * PARTS; mesh.instanceMatrix.needsUpdate = true;
       if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
     },
-    dispose() { mesh.removeFromParent(); geometry.dispose(); material.dispose(); },
+    dispose() { mesh.removeFromParent(); mesh.dispose(); geometry.dispose(); material.dispose(); },
   };
 }

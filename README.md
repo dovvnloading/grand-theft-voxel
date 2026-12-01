@@ -32,7 +32,7 @@ Take the wheel. Follow the next call. Work a fare between jobs, cut through a di
 
 | Behind the wheel | Out on the street | Between the calls |
 | :--- | :--- | :--- |
-| Distinct cars, wet-road handling, handbrake turns and damage that matters. | Sneaking, melee, dodges and an extraction where your passenger has to reach the car. | Repeatable contracts, local discoveries, repairs and six districts to learn. |
+| Distinct cars, wet-road handling, handbrake turns and damage that matters. | Sneaking, melee, firearms, pedestrian collisions and an extraction where your passenger has to reach the car. | Repeatable contracts, local discoveries, repairs and six districts to learn. |
 
 ### Get away with the car
 
@@ -55,6 +55,10 @@ Thread an Aster hatchback through traffic, carry a load in a Union Panel, or fee
 Park, get out and meet people where they are. Answer the harbor phone. Walk up to a contact. Collect salvage yourself. Some jobs take you past a guarded gate: move behind cover, watch suspicion build, strike when there’s an opening and dodge the reply.
 
 When someone needs a way out, **getting to the car is part of the job**. Tell your companion to follow or wait, lead them through the yard, and hold the car until they’re aboard.
+
+**Violence has consequences.** Equip a sidearm, compact automatic or scattergun; aim around solid cover, manage ammunition and reload between bursts. Street pedestrians react to gunfire and moving cars with panic, knockdowns and fatal injuries. Hits leave directional voxel blood, surface splashes, trails and settling pools, and witnessed violence brings police attention. Restock ammunition on foot at the Rook & Venn repair bay for **$35** once the pursuit is clear.
+
+You start **unarmed**. Press **1–4** to select a weapon, **V** to cycle and **X** to reload. Blood intensity can be set to **Full, Reduced or Off** without changing damage or mission behavior.
 
 <div align="center">
 
@@ -132,14 +136,16 @@ The essentials: **WASD** to move or drive, **E** to interact, **Space** for the 
 | Steer | A / D | Left stick |
 | Handbrake | Space | A |
 | Walk / sprint | WASD / Shift | Left stick / A |
-| Aim / strike | Mouse / left click or F | Right stick / RT |
+| Aim / fire or strike | Mouse / left click or F | Right stick / RT |
+| Select weapon | 1 unarmed · 2 sidearm · 3 compact · 4 scattergun; or HUD slots | D-pad left for unarmed |
+| Next weapon / reload | V / X | D-pad right / down on foot |
 | Dodge / sneak | Space / hold C | B / hold LT |
 | Enter, exit or interact | E | Y |
 | Companion follow / wait | Q | X on foot |
 | City atlas | M or Tab | View |
 | Pause | Esc | Menu |
 | Radio on / off | R | X while driving |
-| Previous / next station | [ / ] | D-pad left / right |
+| Previous / next station | [ / ] | D-pad left / right while driving |
 | Camera zoom | + / − or mouse wheel | LB / RB |
 
 </details>
@@ -147,7 +153,9 @@ The essentials: **WASD** to move or drive, **E** to interact, **Space** for the 
 <details>
 <summary><strong>Settings, checkpoints and getting back on the road</strong></summary>
 
-**Make it comfortable.** Settings include control rebinding, steering sensitivity, subtitle size, master and radio volume, graphics quality, reduced motion and reduced flashes. Reduced motion removes rain streaks, grain and camera shake; reduced flashes steadies flashing effects.
+**Make it comfortable.** Settings include control rebinding, steering sensitivity, subtitle size, master and radio volume, graphics quality, blood intensity, reduced motion and reduced flashes. Reduced motion removes rain streaks, grain, camera shake, weapon recoil and airborne impact effects; reduced flashes steadies flashing effects and suppresses muzzle flashes. Blood settings apply immediately, including while paused.
+
+**Touch controls** include Fire/Strike, Weapon and Reload. Keyboard weapon shortcuts yield to keys you have reassigned to another action; the weapon HUD remains clickable.
 
 **Your shift saves automatically.** The game rotates three checkpoint slots and can recover an older valid save if the newest is unreadable. Use **Restore Checkpoint** in the pause menu when you need another attempt.
 
@@ -178,6 +186,7 @@ Open the local address printed by Vite.
 | `npm run preview` | Serve the production build locally. |
 | `npm run vehicles:qa` | Drive, board, crash and place every vehicle model, then soak six seeded city simulations. Add `-- --json <path>` for a report. |
 | `npm run vehicles:sheet` | Re-render the offline 29-family geometry sheet from the production vehicle meshes. |
+| `npm run combat:showcase` | Build the standalone combat visual bench at `artifacts/combat-showcase.html`. |
 
 <details>
 <summary><strong>Inside the repository</strong></summary>
@@ -186,7 +195,7 @@ The game uses **TypeScript, Three.js and Vite**, with browser audio and local ch
 
 | Path | What lives here |
 | :--- | :--- |
-| [`game/core/`](game/core) | Driving, pursuit, actors, story progression and save state. |
+| [`game/core/`](game/core) | Driving, pursuit, firearms, crowd impacts, actors, story progression and save state. |
 | [`game/render/`](game/render) | The voxel city, vehicles, characters, camera and effects. |
 | [`game/city-content.ts`](game/city-content.ts) · [`game/city-activities.ts`](game/city-activities.ts) | Districts, landmarks, contracts, discoveries and services. |
 | [`game/vehicle-roster.ts`](game/vehicle-roster.ts) · [`game/vehicle-catalog.ts`](game/vehicle-catalog.ts) | The 177-model fleet, handling specifications and restricted spawn pools. |
@@ -197,6 +206,8 @@ The game uses **TypeScript, Three.js and Vite**, with browser audio and local ch
 
 During `npm run dev`, the development showroom at `/tools/vehicle-showroom.html` inspects every vehicle model, its pool membership and specifications; it is excluded from the shipped game.
 
+The [combat visual bench](scripts/combat-showcase/README.md) at `/scripts/combat-showcase/` repeats six seeded firearm and vehicle impact scenes with pause, frame stepping and presentation settings. It is a separate development entry and does not access player saves. See the [combat implementation and validation record](docs/26-combat-and-impact-system.md) for tuning, effect budgets and remaining visual acceptance checks.
+
 GitHub Actions tests and builds the game, then runs the extended vehicle audit. Successful builds on `main` publish to GitHub Pages. The production build includes a source archive linked from the game’s title screen.
 
 The shipped radio assets and their credits are documented in [`public/radio/README.txt`](public/radio/README.txt). With the original recordings in `artifacts/audio/raw`, `npm run radio:master` rebuilds local masters using FFmpeg and ffprobe. See [audio provenance](docs/13-audio-and-asset-provenance.md) for production notes and the [showcase guide](docs/showcase/gameplay/README.md) to regenerate the gameplay GIFs.
@@ -205,7 +216,7 @@ The shipped radio assets and their credits are documented in [`public/radio/READ
 
 ## Where the game stands
 
-**This is an actively developed, playable campaign build.** It includes the voiced opening and recovery assignment, the connected story through *Everybody Eats*, the six-district city, driving and police pursuit, on-foot encounters, companion extraction, repeatable city work and exploration. Reserved vehicles are drivable and saveable wherever an authored scene places them, but they do not add missions of their own yet; vehicle weapons and machinery are future work. Later chapters and endings in the design bible describe the larger campaign in development.
+**This is an actively developed, playable campaign build.** It includes the voiced opening and recovery assignment, the connected story through *Everybody Eats*, the six-district city, driving and police pursuit, on-foot firearms and melee, damageable pedestrians, blood effects, companion extraction, repeatable city work and exploration. Reserved vehicles are drivable and saveable wherever an authored scene places them, but they do not add missions of their own yet; vehicle weapons and machinery are future work. Later chapters and endings in the design bible describe the larger campaign in development.
 
 <details>
 <summary><strong>Explore the design documents</strong> · story spoilers</summary>
@@ -214,6 +225,7 @@ The shipped radio assets and their credits are documented in [`public/radio/READ
 - **The play:** [Gameplay systems](docs/06-gameplay-systems.md), [campaign design](docs/05-campaign-and-missions.md), [implemented Act I](docs/16-act-i-campaign.md), [city expansion](docs/17-city-expansion.md).
 - **The craft:** [Art and audio](docs/07-art-audio-cinematics.md), [character voices](docs/23-character-voice-cast.md), [engine architecture](docs/14-engine-architecture.md), [validation history](docs/15-first-playable-validation.md).
 - **The fleet:** [Vehicle expansion and placement guide](docs/24-vehicle-expansion.md), [complete vehicle roster](docs/vehicle-roster.md), [vehicle QA record](docs/25-vehicle-qa.md), [offline geometry sheet](docs/screenshots/vehicle-fleet.svg) (not a gameplay capture).
+- **The impacts:** [Combat, blood and pedestrian systems](docs/26-combat-and-impact-system.md), [repeatable visual bench](scripts/combat-showcase/README.md).
 - **The next chapter:** [Production roadmap](docs/08-production-roadmap.md), [side stories](docs/10-rivalries-and-side-stories.md), [progression and narrative state](docs/11-progression-and-narrative-state.md).
 
 Implementation records and design plans describe different stages of the project. The current game and the scope above are the reference for what you can play now.

@@ -115,12 +115,22 @@ export class ViolenceEffects {
       mesh.name = name; mesh.count = 0; mesh.frustumCulled = false;
       mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage); mesh.geometry.setAttribute('instanceFade', fade); this.root.add(mesh);
     }
-    this.stainMesh.receiveShadow = true; this.stainMesh.renderOrder = 1; scene.add(this.root);
+    this.stainMesh.receiveShadow = true; this.stainMesh.renderOrder = 1;
+    this.particleMesh.renderOrder = 2; this.markMesh.renderOrder = 3; scene.add(this.root);
   }
 
   configure(options: ViolencePresentation): void {
     if (this.disposed) return;
     const bloodIntensity = ['full', 'reduced', 'off'].includes(options.bloodIntensity) ? options.bloodIntensity : 'full';
+    if (this.options.bloodIntensity === 'full' && bloodIntensity === 'reduced') {
+      // Apply the preference to the visible scene immediately, including paused play.
+      for (let i = 0; i < this.stains.length; i++) {
+        const stain = this.stains[i];
+        if (!stain.pool && i % 3 !== 0) stain.active = false;
+        else { stain.width *= stain.pool ? .55 : .7; stain.depth *= stain.pool ? .55 : .7; }
+      }
+      for (let i = 0; i < this.particles.length; i++) if (this.particles[i].blood && i % 4 !== 0) this.particles[i].active = false;
+    }
     this.options = { ...options, bloodIntensity };
     const limits = VIOLENCE_EFFECT_LIMITS[this.options.quality];
     for (let i = 0; i < this.particles.length; i++) if (i >= limits.particles || this.options.reducedMotion || this.particles[i].blood && bloodIntensity === 'off') this.particles[i].active = false;
@@ -263,8 +273,10 @@ export class ViolenceEffects {
         if (p.casing && Math.abs(p.vy) > 1) { p.vy *= -.22; p.vx *= .35; p.vz *= .35; }
         else { p.vy = 0; p.vx = 0; p.vz = 0; }
       }
+      // A casing that has settled must stop rotating while its fade finishes.
+      p.spin += dt * Math.min(8, Math.hypot(p.vx, p.vy, p.vz));
       if (!this.visible(p.x, p.z, view)) continue;
-      this.transform.position.set(p.x, p.y, p.z); this.transform.rotation.set(p.spin + p.life * 5, p.spin, p.life * 3);
+      this.transform.position.set(p.x, p.y, p.z); this.transform.rotation.set(p.spin, p.spin * .5, p.spin * .73);
       this.transform.scale.set(p.size, p.casing ? p.size * .5 : p.size * 1.3, p.casing ? p.size * 2.1 : p.size);
       this.transform.updateMatrix(); this.particleMesh.setMatrixAt(count, this.transform.matrix);
       this.particleMesh.setColorAt(count, this.color.setHex(p.color)); this.particleFade.setX(count++, Math.min(1, p.life / .25));
