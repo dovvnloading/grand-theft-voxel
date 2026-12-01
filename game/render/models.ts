@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { resolveVehicleModel } from '../vehicle-catalog';
+import { WEAPONS, type WeaponId } from '../weapon-catalog';
 
 export type VehicleMeshKind = 'compact' | 'sedan' | 'coupe' | 'van' | 'patrol';
 
@@ -41,7 +42,7 @@ export function poseCharacter(model: THREE.Group, phase: number, amount: number,
 /** Action silhouettes on the same rigid rig; call after the base gait. */
 export function poseCharacterAction(model: THREE.Group, action: {
   strike?: number; dodge?: number; sneaking?: boolean; windup?: number;
-  stunned?: boolean; downed?: boolean; retreating?: boolean; armed?: boolean; recoil?: number; reloading?: boolean;
+  stunned?: boolean; downed?: boolean; retreating?: boolean; armed?: boolean; recoil?: number; reloading?: boolean; weaponMode?: string; equipmentAction?: number;
 }): void {
   const rig = model.userData.characterRig as CharacterRig | undefined;
   if (!rig) return;
@@ -68,8 +69,18 @@ export function poseCharacterAction(model: THREE.Group, action: {
     rig.rightArm.rotation.set(-.65, -.25, -.3);
     rig.leftArm.rotation.set(.7, .1, .1); rig.root.rotation.y = .22;
   } else if (action.armed) {
+    const movement = Math.sin(THREE.MathUtils.clamp(action.equipmentAction ?? 0, 0, 1) * Math.PI);
     if (action.reloading) {
       rig.rightArm.rotation.set(.9, -.2, -.2); rig.leftArm.rotation.set(.7, .6, -.15);
+    } else if (action.weaponMode === 'melee') {
+      rig.rightArm.rotation.set(.8 + movement * .8, -.8 + movement * 1.5, -.15);
+      rig.leftArm.rotation.set(.55, .15, .12); rig.root.rotation.y = -.16 + movement * .32;
+    } else if (action.weaponMode === 'throwable') {
+      rig.rightArm.rotation.set(.55 + movement * 1.7, .05, -.12);
+      rig.leftArm.rotation.set(.65, .15, .1);
+    } else if (action.weaponMode === 'utility') {
+      rig.rightArm.rotation.set(.8 + movement * .15, -.2, -.22);
+      rig.leftArm.rotation.set(.8, .35, .15);
     } else {
       const recoil = THREE.MathUtils.clamp(action.recoil ?? 0, 0, 1);
       rig.rightArm.rotation.set(1.5 + recoil * .16, .05, -.05);
@@ -81,43 +92,144 @@ export function poseCharacterAction(model: THREE.Group, action: {
   }
 }
 
-type CharacterWeapon = 'unarmed' | 'sidearm' | 'automatic' | 'scattergun';
+type CharacterWeapon = WeaponId;
 
-/** Original fictional weapon silhouettes, each baked into one owned mesh. */
-function createCharacterWeapon(kind: Exclude<CharacterWeapon, 'unarmed'>): THREE.Group {
+/** Authored family geometry. Barrel, magazine and stock shapes follow the weapon's role. */
+export function createCharacterWeapon(kind: Exclude<CharacterWeapon, 'unarmed'>): THREE.Group {
+  const definition = WEAPONS[kind];
   const group = new THREE.Group(); group.name = `held-${kind}`;
+  group.userData.weaponId = kind; group.userData.silhouette = definition.silhouette;
   const steel = new THREE.MeshStandardMaterial({ color: 0x32464c, roughness: .5, metalness: .35 });
   const grip = new THREE.MeshStandardMaterial({ color: 0x705644, roughness: .85 });
-  const accent = new THREE.MeshStandardMaterial({ color: 0xb0b29b, roughness: .55 });
-  if (kind === 'sidearm') {
-    box(group, steel, 0, .045, -.08, .15, .16, .48);
-    box(group, grip, 0, -.13, .075, .13, .28, .17);
-    box(group, accent, 0, .14, -.19, .055, .04, .045);
+  const accent = new THREE.MeshStandardMaterial({ color: definition.color, roughness: .55 });
+  const edge = new THREE.MeshStandardMaterial({ color: 0xc1d2cf, roughness: .4, metalness: .6 });
+  const usedMaterials = new Set<THREE.Material>();
+  const b = (material: THREE.MeshStandardMaterial, x: number, y: number, z: number, w: number, h: number, l: number) => { usedMaterials.add(material); return box(group, material, x, y, z, w, h, l); };
+  const shape = definition.silhouette;
+  if (definition.mode === 'melee') {
+    b(grip, 0, 0, .04, .12, .12, .34);
+    if (shape === 'knife' || shape === 'machete') {
+      const length = shape === 'machete' ? .78 : .43;
+      b(edge, 0, .015, -.19 - length / 2, shape === 'machete' ? .19 : .11, .055, length);
+      b(edge, -.025, .015, -.22 - length, .06, .055, .14);
+      b(steel, 0, 0, -.16, .28, .1, .07);
+    } else if (shape === 'bat') {
+      b(grip, 0, 0, -.47, .17, .17, .78); b(grip, 0, 0, -.87, .22, .22, .18);
+      b(accent, 0, 0, .22, .19, .19, .07);
+    } else if (shape === 'crowbar') {
+      b(steel, 0, 0, -.46, .1, .1, .82); b(edge, 0, -.08, -.88, .11, .23, .1);
+      b(edge, 0, -.17, -.81, .14, .07, .2); b(accent, 0, 0, -.18, .12, .12, .2);
+    } else if (shape === 'baton') {
+      b(steel, 0, 0, -.44, .13, .13, .73); b(steel, .19, 0, -.14, .35, .13, .13);
+      b(accent, 0, 0, -.79, .15, .15, .055);
+    } else if (shape === 'hammer') {
+      b(grip, 0, 0, -.43, .12, .14, .8); b(steel, 0, 0, -.83, .63, .26, .26);
+      b(edge, -.33, 0, -.83, .09, .29, .29); b(edge, .33, 0, -.83, .09, .29, .29);
+    } else if (shape === 'hatchet') {
+      b(grip, 0, 0, -.38, .11, .12, .66); b(steel, .14, 0, -.69, .37, .16, .22);
+      b(edge, .35, 0, -.69, .13, .18, .38);
+    }
+  } else if (shape === 'pistol' || shape === 'revolver') {
+    const heavy = definition.damage >= 48, suppressed = definition.noiseRadius < 35;
+    const length = heavy ? .61 : .45;
+    b(steel, 0, .045, -.08, heavy ? .19 : .15, .16, length);
+    b(grip, 0, -.13, .075, .13, .28, .17); b(accent, 0, .14, -.19, .055, .04, .045);
+    if (shape === 'revolver') {
+      b(edge, 0, .025, .035, .27, .19, .19); b(steel, 0, -.14, -.09, .18, .05, .22);
+      b(steel, 0, .035, -.44, .12, .12, heavy ? .35 : .2);
+    } else if (definition.effect === 'stun') {
+      b(accent, -.055, .04, -.36, .045, .075, .16); b(accent, .055, .04, -.36, .045, .075, .16);
+      b(accent, 0, -.08, -.12, .2, .09, .13);
+    } else if (definition.burstCount) {
+      b(steel, 0, -.25, .025, .12, .16, .16); b(accent, .085, .04, -.05, .025, .07, .13);
+    }
+    if (suppressed && definition.effect !== 'stun') b(steel, 0, .045, -.54, .16, .16, .4);
+    if (definition.magazineSize > 16) b(grip, 0, -.29, .075, .14, .12, .18);
+    if (kind === 'machine-pistol') { b(steel, 0, .015, .36, .09, .09, .43); b(grip, 0, -.08, -.22, .11, .24, .12); }
+  } else if (shape === 'grenade' || shape === 'canister' || shape === 'bottle') {
+    const canister = shape === 'canister', bottle = shape === 'bottle';
+    b(canister ? steel : accent, 0, 0, -.05, bottle ? .18 : .25, bottle ? .18 : .26, canister ? .5 : .32);
+    b(steel, 0, .12, .06, .13, .07, .27);
+    if (bottle) { b(accent, 0, 0, -.31, .09, .09, .2); b(grip, 0, .035, -.43, .06, .12, .12); }
+    else { b(accent, 0, .005, -.06, .27, .28, .07); b(edge, .12, .1, .1, .13, .05, .12); }
+    if (kind === 'impact-grenade') { b(edge, 0, 0, -.25, .21, .21, .16); b(accent, 0, 0, .18, .3, .3, .055); }
+    if (kind === 'flashbang') for (const offset of [-.18, -.04, .1]) { b(edge, 0, 0, offset, .29, .29, .045); }
+    if (kind === 'shock-charge') { b(steel, 0, -.14, -.06, .38, .09, .43); b(accent, -.17, .1, -.06, .07, .14, .37); b(accent, .17, .1, -.06, .07, .14, .37); }
+  } else if (shape === 'medkit') {
+    b(accent, 0, 0, -.06, .47, .27, .37); b(grip, 0, .18, -.06, .22, .1, .09);
+    b(edge, 0, .15, -.09, .07, .025, .25); b(edge, 0, .15, -.09, .25, .025, .07);
+  } else if (shape === 'armor') {
+    b(steel, 0, 0, -.05, .47, .14, .62); b(accent, -.19, .01, -.39, .11, .1, .18); b(accent, .19, .01, -.39, .11, .1, .18);
+    for (let i = 0; i < 3; i++) b(accent, 0, .085, -.22 + i * .17, .36, .04, .08);
+  } else if (shape === 'toolkit') {
+    b(accent, 0, 0, -.05, .47, .31, .43); b(grip, 0, .2, -.05, .22, .1, .08);
+    b(edge, -.15, .04, .175, .06, .15, .04); b(edge, .15, .04, .175, .06, .15, .04);
+  } else if (shape === 'extinguisher') {
+    b(accent, 0, -.05, -.03, .3, .43, .34); b(steel, 0, .22, -.03, .16, .12, .16);
+    b(grip, 0, .28, -.16, .16, .07, .34); b(steel, .2, .05, -.2, .08, .12, .49);
+    b(edge, .2, .05, -.48, .14, .14, .12);
+  } else if (shape === 'launcher') {
+    const length = definition.range > 50 ? 1.24 : .82;
+    b(steel, 0, .08, -.2, .32, .32, length); b(accent, 0, .08, -.24 - length / 2, .41, .41, .13);
+    b(grip, 0, -.19, .07, .15, .33, .19); b(grip, 0, -.13, -.48, .16, .22, .17);
+    b(edge, -.21, .23, -.1, .06, .25, .08); b(steel, 0, .08, .46, .36, .36, .16);
+    if (definition.magazineSize > 1) b(accent, 0, -.18, -.12, .42, .33, .36);
+  } else if (shape === 'minigun') {
+    b(steel, 0, 0, .04, .43, .37, .4); b(grip, 0, .3, .1, .34, .11, .14);
+    for (const [x, y] of [[-.13, -.13], [.13, -.13], [-.13, .13], [.13, .13]]) b(edge, x, y, -.63, .095, .095, 1.05);
+    b(accent, 0, 0, -.93, .4, .4, .1); b(accent, .3, -.11, .05, .2, .38, .38);
+  } else if (shape === 'flamethrower') {
+    b(steel, 0, 0, -.22, .2, .2, .9); b(accent, 0, -.19, .12, .34, .3, .5);
+    b(grip, 0, -.16, -.24, .13, .25, .15); b(edge, 0, 0, -.77, .3, .29, .2); b(accent, 0, -.15, -.76, .07, .07, .27);
   } else {
-    const scattergun = kind === 'scattergun';
-    box(group, steel, 0, .02, -.15, scattergun ? .17 : .23, .19, scattergun ? .83 : .62);
-    box(group, steel, 0, .03, scattergun ? -.66 : -.54, .1, .1, scattergun ? .38 : .3);
-    box(group, grip, 0, -.025, .29, .16, .21, scattergun ? .38 : .25);
-    box(group, grip, 0, -.08, -.3, .19, .16, .25);
-    if (!scattergun) box(group, steel, 0, -.19, -.03, .13, .29, .16);
-    box(group, accent, 0, .145, -.22, .07, .045, .045);
+    const sniper = shape === 'sniper', shotgun = shape === 'shotgun', compact = shape === 'smg', lmg = shape === 'lmg';
+    const longRange = Math.max(0, Math.min(1, (definition.range - 35) / 65));
+    const barrel = compact ? .32 : shotgun ? .47 : .4 + longRange * .3;
+    const shortStock = definition.magazineSize <= 2 && shotgun;
+    b(steel, 0, .025, -.16, compact ? .23 : .19, lmg ? .26 : .19, compact ? .53 : .72);
+    b(edge, 0, .03, -.48 - barrel / 2, shotgun && definition.magazineSize <= 2 ? .22 : .105, .105, barrel);
+    b(grip, 0, -.015, .3, .16, .21, shortStock ? .17 : sniper ? .44 : .32);
+    b(grip, 0, -.12, .025, .13, .25, .16); b(grip, 0, -.035, -.36, shotgun ? .23 : .19, .16, shotgun ? .3 : .2);
+    const drum = definition.magazineSize >= 50 || lmg;
+    if (!shotgun || definition.automatic) b(drum ? accent : steel, 0, -.23, kind === 'bullpup' ? .18 : compact ? -.04 : -.21, drum ? .39 : .14, drum ? .31 : .25 + Math.min(.13, definition.magazineSize / 250), drum ? .31 : .19);
+    if (sniper || definition.burstCount || definition.range >= 70 || kind === 'slug-shotgun') {
+      b(steel, 0, .23, -.1, .13, .14, sniper ? .5 : .24); b(edge, 0, .23, sniper ? -.38 : -.25, sniper ? .19 : .15, sniper ? .19 : .15, .07); b(grip, 0, .15, -.1, .075, .12, .09);
+    } else b(accent, 0, .145, -.24, .07, .045, .07);
+    if (definition.noiseRadius < 40) b(steel, 0, .03, -.61 - barrel, .17, .17, .3);
+    if (lmg) { b(grip, -.17, -.28, -.58, .08, .42, .08); b(grip, .17, -.28, -.58, .08, .42, .08); }
+    if (definition.effect === 'stun') { b(accent, -.14, .07, -.52, .08, .18, .48); b(accent, .14, .07, -.52, .08, .18, .48); }
   }
-  bakeModel(group); return group;
+  bakeModel(group);
+  // Unused palette entries need cleanup too; baked meshes own replacement materials.
+  for (const material of [steel, grip, accent, edge]) if (!usedMaterials.has(material)) material.dispose();
+  return group;
 }
 
-/** Kept separate from character construction so unarmed NPCs retain one draw call. */
-export function poseCharacterWeapon(model: THREE.Group, equipped: CharacterWeapon, recoil = 0, reloading = false): void {
+/** Lazy ownership: NPCs do not pay for the player's arsenal and hidden equipment adds no draw calls. */
+export function poseCharacterWeapon(model: THREE.Group, equipped: CharacterWeapon, recoil = 0, reloading = false, action = 0): void {
   let weapons = model.userData.heldWeapons as Map<CharacterWeapon, THREE.Group> | undefined;
   if (!weapons && equipped === 'unarmed') return;
   if (!weapons) { weapons = new Map(); model.userData.heldWeapons = weapons; }
   let held = weapons.get(equipped);
-  if (!held && equipped !== 'unarmed') {
-    held = createCharacterWeapon(equipped); weapons.set(equipped, held); model.add(held);
-  }
+  if (!held && equipped !== 'unarmed') { held = createCharacterWeapon(equipped); weapons.set(equipped, held); model.add(held); }
   for (const [kind, mesh] of weapons) mesh.visible = kind === equipped;
-  if (held) {
-    held.position.set(.27, reloading ? 1.05 : 1.22, -.57 + THREE.MathUtils.clamp(recoil, 0, 1) * .12);
-    held.rotation.set(reloading ? -.45 : 0, reloading ? -.6 : 0, reloading ? -.25 : 0);
+  if (held && equipped !== 'unarmed') {
+    const weapon = WEAPONS[equipped], kick = THREE.MathUtils.clamp(recoil, 0, 1), swing = Math.sin(THREE.MathUtils.clamp(action, 0, 1) * Math.PI);
+    const melee = weapon.mode === 'melee', throwable = weapon.mode === 'throwable', utility = weapon.mode === 'utility';
+    held.position.set(melee ? .35 : utility ? .15 : .27, reloading ? 1.05 : throwable ? 1.1 + swing * .28 : 1.22,
+      melee ? -.38 - swing * .16 : utility ? -.4 - swing * .07 : -.57 + kick * .12);
+    held.rotation.set(reloading ? -.45 : throwable ? -swing * .8 : utility ? -.2 : 0,
+      reloading ? -.6 : melee ? -.9 + swing * 1.8 : 0, reloading ? -.25 : utility ? -.12 : 0);
+    // Apply the body's reaction frame after the authored grip pose. Resetting
+    // the grip above prevents accumulation and preserves the neutral muzzle.
+    // Sibling meshes retain their lazy ownership and independent disposal.
+    const rig = model.userData.characterRig as CharacterRig | undefined;
+    if (rig) {
+      rig.root.updateMatrix();
+      held.position.applyMatrix4(rig.root.matrix);
+      held.quaternion.premultiply(rig.root.quaternion);
+      held.scale.copy(rig.root.scale);
+    }
   }
 }
 

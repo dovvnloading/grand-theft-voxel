@@ -56,9 +56,9 @@ Park, get out and meet people where they are. Answer the harbor phone. Walk up t
 
 When someone needs a way out, **getting to the car is part of the job**. Tell your companion to follow or wait, lead them through the yard, and hold the car until they’re aboard.
 
-**Violence has consequences.** Equip a sidearm, compact automatic or scattergun; aim around solid cover, manage ammunition and reload between bursts. Street pedestrians react to gunfire and moving cars with panic, knockdowns and fatal injuries. Hits leave directional voxel blood, surface splashes, trails and settling pools, and witnessed violence brings police attention. Restock ammunition on foot at the Rook & Venn repair bay for **$35** once the pursuit is clear.
+**An arsenal with consequences.** Carry **45 weapons and field items**, plus unarmed combat: seven melee implements, seven handguns, five compact automatics, five rifles, four shotguns, three precision weapons, four heavy weapons, six throwables and four utility items. Burst weapons commit separate rounds, rockets travel and explode, grenades use contact or timed fuses, fire burns, smoke interrupts sightlines, and electricity stuns people and temporarily disables vehicles. Medkits, armor, repair kits and extinguishers perform real actions. Street pedestrians panic, stagger, fall and recover; impacts leave directional voxel feedback and witnessed violence brings police attention. Restock at the Rook & Venn repair bay for **$35** once pursuit is clear.
 
-You start **unarmed**. Press **1–4** to select a weapon, **V** to cycle and **X** to reload. Blood intensity can be set to **Full, Reduced or Off** without changing damage or mission behavior.
+You start **unarmed**, with the complete arsenal available. Press **B** or click **Arsenal** to browse nine equipment categories while the game is paused. **1–4** retain the original quick slots, **V** cycles and **X** reloads. Every item has a distinct voxel model, an action pose and feedback. Blood intensity can be set to **Full, Reduced or Off** without changing damage or mission behavior. See the [arsenal guide and acceptance record](docs/27-arsenal-expansion.md) for the complete roster and behavior.
 
 <div align="center">
 
@@ -138,6 +138,7 @@ The essentials: **WASD** to move or drive, **E** to interact, **Space** for the 
 | Walk / sprint | WASD / Shift | Left stick / A |
 | Aim / fire or strike | Mouse / left click or F | Right stick / RT |
 | Select weapon | 1 unarmed · 2 sidearm · 3 compact · 4 scattergun; or HUD slots | D-pad left for unarmed |
+| Browse the full arsenal | B or the Arsenal button; arrows / Tab and Enter | D-pad up; D-pad to browse, A to equip |
 | Next weapon / reload | V / X | D-pad right / down on foot |
 | Dodge / sneak | Space / hold C | B / hold LT |
 | Enter, exit or interact | E | Y |
@@ -155,7 +156,7 @@ The essentials: **WASD** to move or drive, **E** to interact, **Space** for the 
 
 **Make it comfortable.** Settings include control rebinding, steering sensitivity, subtitle size, master and radio volume, graphics quality, blood intensity, reduced motion and reduced flashes. Reduced motion removes rain streaks, grain, camera shake, weapon recoil and airborne impact effects; reduced flashes steadies flashing effects and suppresses muzzle flashes. Blood settings apply immediately, including while paused.
 
-**Touch controls** include Fire/Strike, Weapon and Reload. Keyboard weapon shortcuts yield to keys you have reassigned to another action; the weapon HUD remains clickable.
+**Touch controls** include Fire/Strike/Throw/Use, Weapon, Reload and the Arsenal browser. Keyboard weapon shortcuts yield to keys you have reassigned to another action; the weapon HUD remains clickable.
 
 **Your shift saves automatically.** The game rotates three checkpoint slots and can recover an older valid save if the newest is unreadable. Use **Restore Checkpoint** in the pause menu when you need another attempt.
 

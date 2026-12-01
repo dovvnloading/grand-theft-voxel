@@ -15,6 +15,7 @@ import { WORLD } from '../world';
 import { CAMPAIGN_CONTACTS } from '../campaign-content';
 import { M03_ENCOUNTER } from '../m03-content';
 import { resolveVehicleModel } from '../vehicle-catalog';
+import { WEAPONS, weaponDefinition } from '../weapon-catalog';
 import type { GameState, GameInput, GameEvent, NpcState, Vec2 } from '../core/types';
 import { activePosition, objectiveFor } from '../core/simulation';
 
@@ -35,7 +36,7 @@ const damp = (a: number, b: number, rate: number, dt: number) => THREE.MathUtils
 const angleLerp = (a: number, b: number, t: number) => a + Math.atan2(Math.sin(b - a), Math.cos(b - a)) * t;
 
 /** Match the simulation's opaque footprint rule so awareness never paints through cover. */
-function sightDistance(x: number, z: number, dx: number, dz: number, limit: number): number {
+function sightDistance(x: number, z: number, dx: number, dz: number, limit: number, state: GameState): number {
   let closest = limit;
   for (const obstacle of WORLD.obstacles) {
     if (obstacle.height < 1.6) continue;
@@ -54,6 +55,13 @@ function sightDistance(x: number, z: number, dx: number, dz: number, limit: numb
       near = Math.max(near, Math.min(a, b)); far = Math.min(far, Math.max(a, b));
     }
     if (near <= far && far >= 0) closest = Math.max(0, near - .08);
+  }
+  for (const hazard of state.combat.hazards) {
+    if (hazard.kind !== 'smoke' || hazard.remaining <= 0) continue;
+    const ox = hazard.x - x, oz = hazard.z - z, projection = ox * dx + oz * dz;
+    const discriminant = hazard.radius * hazard.radius - (ox * ox + oz * oz - projection * projection);
+    if (discriminant < 0 || projection + Math.sqrt(discriminant) < 0) continue;
+    closest = Math.min(closest, Math.max(0, projection - Math.sqrt(discriminant)));
   }
   return closest;
 }
@@ -375,7 +383,8 @@ export class GameRenderer {
       view.indicator.material.color.setHex(guard ? alert ? 0xf26a4b : 0xffd581 : actor.mode === 'waiting' ? 0xf3d28f : 0x8be5d6);
       view.indicator.rotation.z = !guard && actor.mode === 'waiting' ? Math.PI : 0;
       view.ring.visible = !riding && !downed;
-      view.ring.material.color.setHex(actor.damageCooldown > 0 ? 0xff8b6b : guard ? alert ? 0xf27853 : 0xe7b864 : 0x8be5d6);
+      const status = state.combat.statuses.find(effect => effect.targetKind === 'npc' && effect.targetId === actor.id);
+      view.ring.material.color.setHex(status?.kind === 'stun' ? 0x8ed7dc : status?.kind === 'burn' ? 0xdba34e : actor.damageCooldown > 0 ? 0xff8b6b : guard ? alert ? 0xf27853 : 0xe7b864 : 0x8be5d6);
       view.ring.rotation.z = actor.mode === 'stunned' && !this.reducedMotion ? this.time * 2.5 : guard ? 0 : Math.PI / 4;
       view.warning.visible = actor.mode === 'windup'; view.warning.rotation.z = -heading;
       view.warning.scale.setScalar(.75 + (1 - Math.min(1, actor.actionTimer / .6)) * .25);
@@ -386,7 +395,7 @@ export class GameRenderer {
         data.setXYZ(0, 0, 0, 0);
         for (let i = 0; i <= CONE_SEGMENTS; i++) {
           const angle = heading - M03_ENCOUNTER.guardHalfAngle + i / CONE_SEGMENTS * M03_ENCOUNTER.guardHalfAngle * 2;
-          const dx = Math.sin(angle), dz = -Math.cos(angle), length = sightDistance(x, z, dx, dz, M03_ENCOUNTER.guardSightRange);
+          const dx = Math.sin(angle), dz = -Math.cos(angle), length = sightDistance(x, z, dx, dz, M03_ENCOUNTER.guardSightRange, state);
           data.setXYZ(i + 1, dx * length, 0, dz * length);
         }
         data.needsUpdate = true;
@@ -440,7 +449,8 @@ export class GameRenderer {
       reducedMotion: this.reducedMotion, reducedFlashes: this.reducedFlashes });
     this.violenceEffects.event(event);
     if (this.reducedMotion) return;
-    if (event.key === 'weapon_fired') this.shake = Math.max(this.shake, event.shot?.weapon === 'scattergun' ? .12 : .045);
+    if (event.key === 'weapon_fired' && event.shot) this.shake = Math.max(this.shake, WEAPONS[event.shot.weapon].impactStrength * .14);
+    if (event.effect?.kind === 'explosion') this.shake = Math.max(this.shake, Math.min(.28, event.effect.radius * .025));
     if (event.impact?.targetKind === 'player') this.shake = Math.max(this.shake, Math.min(.32, event.impact.strength * .32));
   }
 
@@ -490,23 +500,29 @@ export class GameRenderer {
     this.playerGait = damp(this.playerGait, !vehicle && state.player.moving ? 1 : 0, 12, dt);
     this.playerStride += dt * this.playerGait * (state.player.sprinting ? 16 : 10);
     poseCharacter(this.player, this.playerStride, this.playerGait, state.player.sprinting);
-    const armed = state.combat.equipped !== 'unarmed', recoil = this.reducedMotion ? 0 : state.combat.muzzleTimer / .09;
-    poseCharacterAction(this.player, { strike: armed ? 0 : state.foot.attackTimer / .22, dodge: state.foot.dodgeTimer / .24,
-      sneaking: state.foot.sneaking, downed: state.player.health <= 0, armed, recoil, reloading: state.combat.reloadTimer > 0 });
-    poseCharacterWeapon(this.player, state.player.health <= 0 ? 'unarmed' : state.combat.equipped, recoil, state.combat.reloadTimer > 0);
+    const equipment = weaponDefinition(state.combat.equipped), armed = !!equipment;
+    const actionDuration = equipment?.mode === 'melee' ? Math.max(.22, Math.min(.5, equipment.interval * .65)) : equipment?.mode === 'utility' ? .55 : .32;
+    const equipmentAction = this.reducedMotion ? 0 : Math.min(1, state.combat.actionTimer / actionDuration);
+    const recoil = this.reducedMotion ? 0 : state.combat.muzzleTimer / .09;
+    const playerStunned = state.combat.statuses.some(status => status.targetKind === 'player' && status.kind === 'stun');
+    poseCharacterAction(this.player, { stunned: playerStunned, strike: armed ? 0 : state.foot.attackTimer / .22, dodge: state.foot.dodgeTimer / .24,
+      sneaking: state.foot.sneaking, downed: state.player.health <= 0, armed, recoil, reloading: state.combat.reloadTimer > 0, weaponMode: equipment?.mode, equipmentAction });
+    poseCharacterWeapon(this.player, state.player.health <= 0 ? 'unarmed' : state.combat.equipped, recoil, state.combat.reloadTimer > 0, equipmentAction);
     const displayedPosition = vehicle ? this.actors.get(vehicle.id)!.position : this.player.position;
     this.playerRing.visible = !titleMode;
     this.playerRing.position.set(displayedPosition.x, .27, displayedPosition.z);
     this.playerRing.scale.setScalar(vehicle ? 1.75 : 1);
     (this.playerRing.material as THREE.MeshBasicMaterial).opacity = vehicle ? .16 : .65;
+    (this.playerRing.material as THREE.MeshBasicMaterial).color.setHex(state.combat.armor > 0 ? 0x88bdd2 : 0x96cab8);
     const aimHeading = Math.atan2(state.foot.aimX, -state.foot.aimZ);
     this.aimArrow.visible = !vehicle && !titleMode;
     this.aimArrow.position.set(displayedPosition.x + state.foot.aimX * 1.85, .28, displayedPosition.z + state.foot.aimZ * 1.85);
     this.aimArrow.rotation.y = -aimHeading;
     this.aimArrow.material.color.setHex(state.combat.hitMarker > 0 ? 0xff8e7a : state.combat.reloadTimer > 0 ? 0x9ba8aa : state.foot.sneaking ? 0x8cdcc7 : 0xf4dc9a);
-    this.strikeArc.visible = !vehicle && !titleMode && !armed && state.foot.attackTimer > 0;
+    this.strikeArc.visible = !vehicle && !titleMode && ((!armed && state.foot.attackTimer > 0) || equipment?.mode === 'melee' && state.combat.actionTimer > 0);
+    this.strikeArc.scale.setScalar(equipment?.mode === 'melee' ? Math.min(1.35, equipment.range / 2.2) : 1);
     this.strikeArc.position.set(displayedPosition.x, .29, displayedPosition.z); this.strikeArc.rotation.z = -aimHeading;
-    this.strikeArc.material.opacity = this.reducedFlashes ? .45 : .35 + state.foot.attackTimer / .22 * .5;
+    this.strikeArc.material.opacity = this.reducedFlashes ? .4 : .35 + Math.min(1, Math.max(state.foot.attackTimer / .22, equipmentAction)) * .4;
 
     const objective = objectiveFor(state, WORLD);
     this.beacon.visible = !titleMode && objective.target !== null;

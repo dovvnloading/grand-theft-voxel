@@ -10,6 +10,10 @@ permissions:
   contents: read
 
 jobs:
+  arsenal-browser:
+    name: Validate arsenal rendering and controls
+    uses: ./.github/workflows/arsenal-browser.yml
+
   first-playable:
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -39,7 +43,7 @@ jobs:
   deploy-pages:
     name: Publish the game to GitHub Pages
     if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
-    needs: first-playable
+    needs: [first-playable, arsenal-browser]
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:

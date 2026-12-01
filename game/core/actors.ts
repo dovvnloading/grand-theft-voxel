@@ -4,6 +4,7 @@ import { resolveVehicleModel } from '../vehicle-catalog';
 import { pointVehicleContact, vehicleExitPositions } from './vehicle-footprint';
 import { damageCivilian, panicCrowd } from './crowd';
 import { sweptVehiclePedestrianContact } from './pedestrian-impact';
+import { applyPlayerDamage, hasCombatStatus, smokeBlocksSight } from './combat';
 import type { DamageSource, FootState, GameEvent, GameEventType, GameInput, GameState, NpcSnapshot, NpcState, Vec2, VehicleState, WorldDefinition } from './types';
 export type ActorEmit = (type: GameEventType, key: string, extra?: Partial<GameEvent>) => void;
 const distance = (a: Vec2, b: Vec2) => Math.hypot(a.x - b.x, a.z - b.z);
@@ -72,7 +73,7 @@ export function damageNpc(s: GameState, actor: NpcState, amount: number, source:
   const damage = Math.min(actor.health, amount), length = Math.hypot(dx, dz) || 1;
   dx /= length; dz /= length;
   actor.health = Math.max(0, actor.health - damage); actor.moving = false;
-  actor.damageCooldown = source === 'vehicle' ? .9 : source === 'firearm' ? .08 : .2;
+  actor.damageCooldown = source === 'vehicle' ? .9 : source === 'firearm' ? .08 : source === 'fire' ? .06 : .2;
   actor.actionTimer = 0; actor.path = []; actor.repathTimer = 0;
   const intensity = Math.max(0, Math.min(1, strength));
   const impulse = intensity * (source === 'vehicle' ? 18 : 6);
@@ -112,7 +113,7 @@ export function stepFootActions(s: GameState, input: GameInput, dt: number, worl
   if (aimLength > .12) { foot.aimX = input.aimX! / aimLength; foot.aimZ = input.aimZ! / aimLength; }
   else if (moveLength > .1) { foot.aimX = input.moveX / moveLength; foot.aimZ = input.moveZ / moveLength; }
   else { foot.aimX = Math.sin(s.player.heading); foot.aimZ = -Math.cos(s.player.heading); }
-  if (!s.player.vehicleId && input.dodge && foot.dodgeCooldown === 0) {
+  if (!s.player.vehicleId && !hasCombatStatus(s, 'player', 'stun') && input.dodge && foot.dodgeCooldown === 0) {
     foot.dodgeX = moveLength > .1 ? input.moveX / moveLength : foot.aimX;
     foot.dodgeZ = moveLength > .1 ? input.moveZ / moveLength : foot.aimZ;
     foot.dodgeTimer = .24; foot.dodgeCooldown = .95; s.player.damageCooldown = Math.max(s.player.damageCooldown, .24);
@@ -120,7 +121,7 @@ export function stepFootActions(s: GameState, input: GameInput, dt: number, worl
   }
   // Switching and firing share a frame; do not throw an unintended punch first.
   const changingWeapon = input.weaponCycle || input.weaponSlot !== undefined;
-  if (!s.player.vehicleId && s.combat.equipped === 'unarmed' && !changingWeapon && input.attack && foot.attackCooldown === 0 && foot.dodgeTimer === 0) {
+  if (!s.player.vehicleId && s.combat.equipped === 'unarmed' && !changingWeapon && !hasCombatStatus(s, 'player', 'stun') && input.attack && foot.attackCooldown === 0 && foot.dodgeTimer === 0) {
     foot.attackCooldown = .58; foot.attackTimer = .22; s.player.heading = Math.atan2(foot.aimX, -foot.aimZ);
     emit('combat', 'player_strike', { x: s.player.x, z: s.player.z });
     const target = s.peds.filter(ped => ped.health > 0 && !['safe', 'riding'].includes(ped.mode) && distance(s.player, ped) < 2.45
@@ -176,10 +177,10 @@ function markConfrontation(s: GameState, emit: ActorEmit): void {
 function inEncounterRange(p: Vec2): boolean {
   const b = M03_ENCOUNTER.bounds; return p.x > b.minX - 18 && p.x < b.maxX + 18 && p.z > b.minZ - 18 && p.z < b.maxZ + 18;
 }
-function visibleTo(guard: NpcState, target: Vec2, world: WorldDefinition): boolean {
+function visibleTo(guard: NpcState, target: Vec2, world: WorldDefinition, s: GameState): boolean {
   const range = distance(guard, target); if (range > M03_ENCOUNTER.guardSightRange) return false;
   const facing = ((target.x - guard.x) * Math.sin(guard.heading) - (target.z - guard.z) * Math.cos(guard.heading)) / Math.max(.1, range);
-  return (range < 2.5 || facing > Math.cos(M03_ENCOUNTER.guardHalfAngle)) && actorLineOfSight(guard, target, world);
+  return (range < 2.5 || facing > Math.cos(M03_ENCOUNTER.guardHalfAngle)) && actorLineOfSight(guard, target, world) && !smokeBlocksSight(s, guard, target);
 }
 function hurtWorker(s: GameState, worker: NpcState, amount: number, emit: ActorEmit): void {
   const guard = s.peds.find(ped => ped.role === 'guard' && ped.mode === 'windup');
@@ -197,7 +198,7 @@ function updateGuard(guard: NpcState, s: GameState, dt: number, world: WorldDefi
   const player = playerPosition(s), worker = workerFor(s);
   const candidates: Vec2[] = [player];
   if (s.campaign.workerRecruited && worker && worker.health > 0 && !['riding', 'safe'].includes(worker.mode)) candidates.push(worker);
-  const seen = candidates.filter(target => inEncounterRange(target) && visibleTo(guard, target, world)).sort((a, b) => distance(guard, a) - distance(guard, b))[0];
+  const seen = candidates.filter(target => inEncounterRange(target) && visibleTo(guard, target, world, s)).sort((a, b) => distance(guard, a) - distance(guard, b))[0];
   const heard = !s.player.vehicleId && s.player.sprinting && distance(guard, player) < 7;
   if (seen || heard) {
     guard.lastKnown = point(seen ?? player); guard.searchTimer = 3.5;
@@ -216,8 +217,7 @@ function updateGuard(guard: NpcState, s: GameState, dt: number, world: WorldDefi
       && ((target.x - guard.x) * Math.sin(guard.heading) - (target.z - guard.z) * Math.cos(guard.heading)) / Math.max(.1, distance(guard, target)) > .2)
       .sort((a, b) => distance(guard, a) - distance(guard, b))[0];
     if (attackable === player && !s.player.vehicleId && s.foot.dodgeTimer === 0 && s.player.damageCooldown === 0) {
-      const damage = Math.min(14, s.player.health);
-      s.player.health = Math.max(0, s.player.health - damage); s.player.damageCooldown = .75;
+      const damage = applyPlayerDamage(s, 14); s.player.damageCooldown = .75;
       const gap = Math.max(.1, distance(s.player, guard)); movePoint(s.player, (s.player.x - guard.x) / gap, (s.player.z - guard.z) / gap, world);
       emit('combat', 'player_hit', { value: 14, x: s.player.x, z: s.player.z });
       emit('combat', 'damage_impact', { x: s.player.x, z: s.player.z, impact: { source: 'melee', targetId: 'player', targetKind: 'player',
@@ -286,8 +286,10 @@ export function stepActors(s: GameState, dt: number, world: WorldDefinition, emi
       if (!hit || hit.closingSpeed <= 3) continue;
       damageNpc(s, actor, Math.min(120, (hit.closingSpeed - 2) * 5), 'vehicle', hit.nx, hit.nz, Math.min(1, hit.closingSpeed / 22), emit);
     }
-    if (actor.role === 'guard') updateGuard(actor, s, dt, world, emit);
-    else updateWorker(actor, s, dt, world, emit);
+    if (!hasCombatStatus(s, actor.id, 'stun')) {
+      if (actor.role === 'guard') updateGuard(actor, s, dt, world, emit);
+      else updateWorker(actor, s, dt, world, emit);
+    }
     if (!s.player.vehicleId && actor.mode !== 'riding' && actor.mode !== 'downed') {
       const gap = distance(s.player, actor);
       if (gap < 1.05) {

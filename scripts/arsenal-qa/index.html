@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>LOW WATER — Arsenal QA</title>
+  <style>
+    :root { color-scheme: dark; font: 14px/1.55 system-ui, sans-serif; background: #102025; color: #e3ece3; }
+    * { box-sizing: border-box; }
+    body { margin: 0; }
+    header { padding: 16px 24px; border-bottom: 1px solid #415357; display: flex; justify-content: space-between; align-items: center; }
+    h1 { margin: 0; font-size: 18px; letter-spacing: .08em; }
+    header p { margin: 3px 0 0; font-size: 12px; color: #a6bcb9; }
+    main { display: grid; grid-template-columns: minmax(0, 1fr) 290px; }
+    #view { height: calc(100vh - 85px); min-height: 480px; position: relative; }
+    canvas { display: block; }
+    aside { padding: 20px; border-left: 1px solid #415357; }
+    label { display: block; color: #b9cac5; margin-bottom: 8px; }
+    button, select { font: inherit; color: #e3ece3; background: #253b41; border: 1px solid #607471; border-radius: 4px; padding: 8px 10px; }
+    select { width: 100%; margin-bottom: 15px; }
+    button { cursor: pointer; }
+    button:hover, button:focus-visible { background: #3e585c; outline-color: #e8bb72; }
+    .buttons { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 15px 0 22px; }
+    .buttons button:first-child { background: #c3a06b; color: #112025; font-weight: 700; }
+    #stats, #events { white-space: pre-wrap; font: 11px/1.7 ui-monospace, monospace; color: #bfd0c7; overflow-wrap: anywhere; }
+    #status { color: #d7c492; font-size: 12px; margin-bottom: 16px; }
+    #scene-title { position: absolute; left: 24px; bottom: 24px; padding: 12px 16px; background: #102025dc; border-left: 3px solid #c3a06b; max-width: 80%; pointer-events: none; }
+    small { display: block; color: #9db2ae; font-size: 11px; }
+    @media(max-width: 760px) { main { grid-template-columns: 1fr; } #view { height: 58vh; min-height: 340px; } aside { border-left: 0; border-top: 1px solid #415357; } }
+  </style>
+</head>
+<body>
+  <header><div><h1>LOW WATER / ARSENAL QA</h1><p>Real combat, fixed-step simulation and rendering · seed 1998 · isolated test arena</p></div><small>Developer verification</small></header>
+  <main>
+    <div id="view"><div id="scene-title"></div></div>
+    <aside>
+      <label for="weapon">Weapon / item</label><select id="weapon"></select>
+      <label for="scenario">Interaction</label><select id="scenario"><option value="crowd">Living targets</option><option value="vehicle">Vehicle</option><option value="wall">Solid cover</option><option value="items">Usable items</option></select>
+      <div class="buttons"><button id="fire">Use / fire</button><button id="reset">Reset</button><button id="step">+1 frame</button><button id="advance">+1 second</button></div>
+      <label for="quality">Presentation</label><select id="quality"><option value="high">High</option><option value="low">Low + reduced flashes</option></select>
+      <div id="status" role="status">Initializing WebGL…</div><div id="stats"></div><h3>Recent events</h3><div id="events"></div>
+      <small>Each action advances the actual game simulation. The page stays paused between actions for reproducible visual inspection.</small>
+    </aside>
+  </main>
+  <script type="module" src="./page.ts"></script>
+</body>
+</html>

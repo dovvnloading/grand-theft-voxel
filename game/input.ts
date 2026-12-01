@@ -26,6 +26,7 @@ export class InputController {
   onPause: () => void = () => {};
   onMap: () => boolean = () => false;
   onRadio: () => void = () => {};
+  onArsenal: () => void = () => {};
   onTune: (direction: -1 | 1) => void = () => {};
   onZoom: (delta: number) => void = () => {};
   onNavigate: (direction: MenuDirection) => void = () => {};
@@ -62,6 +63,7 @@ export class InputController {
         this.pressed.add(e.code);
         if ((e.code === 'Tab' || e.code === 'KeyM') && this.onMap()) e.preventDefault();
         if (e.code === 'KeyR') this.onRadio();
+        if (e.code === 'KeyB' && !this.inVehicle && !Object.values(this.bindings).includes('KeyB')) { e.preventDefault(); this.onArsenal(); }
         if (this.enabled && this.inVehicle && (e.code === 'BracketLeft' || e.code === 'BracketRight')) {
           e.preventDefault(); this.onTune(e.code === 'BracketLeft' ? -1 : 1);
         }
@@ -75,7 +77,7 @@ export class InputController {
     window.addEventListener('pointerup', e => { if (e.button === 0) this.mouseAttack = false; }, opts);
     window.addEventListener('pointercancel', () => { this.mouseAttack = false; }, opts);
     window.addEventListener('blur', () => this.clear(), opts);
-    window.addEventListener('wheel', e => { if (this.enabled) this.onZoom(Math.sign(e.deltaY)); }, { ...opts, passive: true });
+    window.addEventListener('wheel', e => { if (this.enabled && !(e.target as HTMLElement | null)?.closest?.('.weapon-panel,.arsenal-backdrop')) this.onZoom(Math.sign(e.deltaY)); }, { ...opts, passive: true });
   }
 
   /** Aim only on the playable canvas; clicking menus never throws a punch. */
@@ -185,6 +187,7 @@ export class InputController {
         if (this.inVehicle && buttons[15] && !this.lastButtons[15]) this.onTune(1);
         if (buttons[4] && !this.lastButtons[4]) this.onZoom(1);
         if (buttons[5] && !this.lastButtons[5]) this.onZoom(-1);
+        if (!this.inVehicle && buttons[12] && !this.lastButtons[12]) { this.onArsenal(); this.menuDirection = 'up'; this.menuRepeatAt = this.now() + 360; }
       }
       if (!wasEnabled && !this.enabled) {
         const direction: MenuDirection | null = buttons[12] ? 'up' : buttons[13] ? 'down' : buttons[14] ? 'left' : buttons[15] ? 'right' :
@@ -196,7 +199,7 @@ export class InputController {
         this.menuDirection = direction;
         if (!this.onBinding && buttons[0] && !this.lastButtons[0]) this.onActivate();
         if (buttons[1] && !this.lastButtons[1]) this.onBack();
-      } else this.menuDirection = null;
+      } else if (this.enabled) this.menuDirection = null;
       this.lastButtons = buttons;
     } else { this.lastButtons = []; this.padIndex = null; this.menuDirection = null; this.controllerActive = false; }
     if (this.touch.throttle) { throttle = this.touch.throttle; moveZ = -throttle; }

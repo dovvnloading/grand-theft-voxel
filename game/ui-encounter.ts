@@ -1,13 +1,14 @@
 import type { GameState } from './core/types';
 import { keyLabel, type Bindings } from './input';
-import { WEAPON_ORDER, weaponDefinition } from './weapon-catalog';
+import { WEAPON_ORDER, WEAPON_CATEGORIES, weaponDefinition, weaponActionLabel, weaponsInCategory, type WeaponId, type WeaponCategory, type WeaponDefinition } from './weapon-catalog';
+import type { MenuDirection } from './input';
 
 type Projection = (x: number, z: number, y?: number) => { x: number; y: number; visible: boolean };
 
 /** Presentation reads the same actors that move, fight and ride in the simulation. */
 export function updateEncounter(refs: Record<string, HTMLElement>, state: GameState, bindings: Bindings, gamepad: boolean, project: Projection): void {
   const foot = !state.player.vehicleId;
-  const playing = !refs.hud.inert && !refs.hud.hidden;
+  const playing = !refs.hud.inert && !refs.hud.hidden && refs['arsenal-menu'].hidden;
   const active = state.campaign.workerRecruited || state.campaign.stage === 'm03_reach_worker';
   const guards = state.peds.filter(ped => ped.role === 'guard' && ped.health > 0 && ped.mode !== 'retreat');
   const worker = state.peds.find(ped => ped.role === 'worker');
@@ -40,32 +41,166 @@ export function updateEncounter(refs: Record<string, HTMLElement>, state: GameSt
   refs['touch-foot-actions'].hidden = !foot;
   refs['strike-key'].textContent = gamepad ? 'RT' : `${key('attack')} / CLICK`;
   const combat = state.combat, weapon = weaponDefinition(combat.equipped);
-  const ammo = weapon ? combat.ammo[weapon.id] : undefined;
+  const ammo = weapon && weapon.mode !== 'melee' ? combat.ammo[weapon.id] : undefined;
   refs['weapon-name'].textContent = weapon?.shortName ?? 'UNARMED';
-  refs['weapon-ammo'].textContent = ammo ? `${ammo.magazine.toString().padStart(2, '0')} / ${ammo.reserve}` : '—';
+  refs['weapon-ammo'].textContent = ammo ? `${ammo.magazine.toString().padStart(2, '0')} / ${ammo.reserve}` : weapon ? '∞' : '—';
+  refs['armor-value'].textContent = String(Math.ceil(combat.armor));
+  refs['armor-progress'].style.width = `${combat.armor}%`;
+  refs['arsenal-key'].textContent = gamepad ? 'D-PAD ↑' : Object.values(bindings).includes('KeyB') ? 'OPEN' : 'B';
   refs['weapon-ammo'].classList.toggle('empty', !!ammo && ammo.magazine === 0);
   refs['weapon-status'].textContent = combat.reloadTimer > 0 ? `RELOADING · ${combat.reloadTimer.toFixed(1)} S`
-    : ammo && ammo.magazine === 0 && ammo.reserve === 0 ? 'OUT OF AMMO · RESTOCK AT YARD'
-      : `${gamepad ? 'D-PAD →' : key('weaponCycle')} SWITCH${weapon ? ` · ${gamepad ? 'D-PAD ↓' : key('reload')} RELOAD` : ' · CLOSE QUARTERS'}`;
+    : ammo && ammo.magazine === 0 && ammo.reserve === 0 ? `${weapon?.mode === 'utility' ? 'OUT OF SUPPLIES' : 'OUT OF AMMO'} · RESTOCK AT YARD`
+      : `${gamepad ? 'D-PAD →' : key('weaponCycle')} NEXT${ammo ? ` · ${gamepad ? 'D-PAD ↓' : key('reload')} RELOAD` : ' · CLOSE QUARTERS'}`;
   refs['reload-progress'].style.width = weapon && combat.reloadTimer > 0 ? `${(1 - combat.reloadTimer / weapon.reloadTime) * 100}%` : '0%';
   refs['weapon-slots'].querySelectorAll<HTMLButtonElement>('button').forEach((button, index) => {
     const selected = WEAPON_ORDER[index] === combat.equipped;
     button.classList.toggle('selected', selected); button.setAttribute('aria-pressed', String(selected));
   });
-  refs['attack-label'].textContent = weapon ? 'FIRE' : 'STRIKE';
-  refs['touch-attack'].textContent = weapon ? 'FIRE' : 'STRIKE';
+  refs['attack-label'].textContent = weaponActionLabel(weapon);
+  refs['touch-attack'].textContent = weaponActionLabel(weapon);
   refs['dodge-key'].textContent = gamepad ? 'B' : key('handbrake');
   refs['strike-ready'].style.opacity = (weapon ? combat.cooldown > 0 || combat.reloadTimer > 0 || ammo?.magazine === 0 : state.foot.attackCooldown > 0) ? '.2' : '1';
   refs['dodge-ready'].style.opacity = state.foot.dodgeCooldown > 0 ? '.2' : '1';
   refs['foot-help'].textContent = gamepad ? 'RS aim · LT sneak · A sprint' : `Mouse aim · ${key('sneak')} sneak · ${key('sprint')} sprint`;
   refs['aim-reticle'].hidden = !playing || !foot || state.recoveryTimer > 0;
   if (foot) {
-    const reach = weapon ? Math.min(18, weapon.range * .4) : 2.8;
+    const reach = weapon ? Math.max(1.4, Math.min(18, weapon.range * .4)) : 2.8;
     const aim = project(state.player.x + state.foot.aimX * reach, state.player.z + state.foot.aimZ * reach, .25);
     refs['aim-reticle'].hidden ||= !aim.visible;
-    refs['aim-reticle'].classList.toggle('striking', state.foot.attackTimer > 0 || combat.muzzleTimer > 0);
+    refs['aim-reticle'].classList.toggle('striking', state.foot.attackTimer > 0 || combat.muzzleTimer > 0 || combat.actionTimer > 0);
     refs['aim-reticle'].classList.toggle('armed', !!weapon);
     refs['aim-reticle'].classList.toggle('hit-confirmed', combat.hitMarker > 0);
     refs['aim-reticle'].style.transform = `translate(${aim.x}px, ${aim.y}px) translate(-50%, -50%)`;
   }
+}
+
+/** Short, visible mechanics matter on touch, where selecting a row equips immediately. */
+function equipmentSummary(weapon: WeaponDefinition | undefined): string {
+  if (!weapon) return 'Close strike · no ammunition';
+  if (weapon.mode === 'utility') {
+    if (weapon.effect === 'heal') return `Restore up to ${weapon.damage} health`;
+    if (weapon.effect === 'armor') return `Restore up to ${weapon.damage} armor`;
+    if (weapon.effect === 'repair') return `Stopped car · +${weapon.damage} condition`;
+    return 'Clear flames · hold to spray';
+  }
+  if (weapon.mode === 'melee') {
+    const strike = weapon.effect === 'stun' ? 'Stunning strike' : weapon.interval < .4 ? 'Quick strike' : weapon.damage >= 50 ? 'Heavy swing' : (weapon.meleeArc ?? 0) >= .75 ? 'Wide swing' : 'Close strike';
+    return `${strike} · ${weapon.range} m reach`;
+  }
+  if (weapon.mode === 'throwable') {
+    if (weapon.effect === 'burn') return `Fire on impact · ${weapon.effectDuration} s`;
+    if (weapon.effect === 'smoke') return `Smoke cover · ${weapon.effectDuration} s`;
+    if (weapon.effect === 'stun') return `Area stun · ${weapon.fuse ? `${weapon.fuse} s fuse` : 'on impact'}`;
+    return weapon.fuse ? `Timed blast · ${weapon.fuse} s fuse` : `Impact blast · ${weapon.blastRadius} m radius`;
+  }
+  if (weapon.effect === 'stun') return `Stun ${weapon.effectDuration} s · ${weapon.range} m reach`;
+  if (weapon.mode === 'projectile') return `Impact blast · ${weapon.blastRadius} m radius`;
+  if (weapon.mode === 'beam') return `Flame stream · ${weapon.range} m reach`;
+  if (weapon.burstCount) return `${weapon.burstCount}-round burst · ${weapon.range} m reach`;
+  if (weapon.pellets > 1) return `${weapon.automatic ? 'Automatic spread' : 'Spread shot'} · ${weapon.pellets} pellets`;
+  if (weapon.category === 'shotgun') return `Single slug · ${weapon.range} m reach`;
+  if (weapon.category === 'precision') return `Precision shot · ${weapon.range} m reach`;
+  if (weapon.noiseRadius < 40) return `Reduced noise · ${weapon.automatic ? 'automatic' : 'single shot'}`;
+  if (weapon.automatic) return `Automatic · ${weapon.magazineSize}-round magazine`;
+  return `Single shot · ${weapon.range} m reach`;
+}
+
+/** A paused, focus-contained inventory browser. The fixed-step core owns equipping. */
+export class ArsenalPicker {
+  private panel: HTMLElement;
+  private list: HTMLElement;
+  private categories: HTMLElement;
+  private detail: HTMLElement;
+  private detailName: HTMLElement;
+  private currentCategory: WeaponCategory = 'handgun';
+  private state: GameState | null = null;
+  private previousFocus: HTMLElement | null = null;
+  private abort = new AbortController();
+  constructor(root: HTMLElement, private select: (slot: number) => void, private closeMenu: () => void) {
+    this.panel = root.querySelector<HTMLElement>('#arsenal-menu')!;
+    this.list = root.querySelector<HTMLElement>('#arsenal-list')!;
+    this.categories = root.querySelector<HTMLElement>('#arsenal-categories')!;
+    this.detail = root.querySelector<HTMLElement>('#arsenal-detail')!;
+    this.detailName = root.querySelector<HTMLElement>('#arsenal-detail-name')!;
+    this.panel.addEventListener('focusin', event => {
+      const button = (event.target as HTMLElement).closest<HTMLElement>('[data-action="arsenal-equip"]');
+      if (button) this.describe(WEAPON_ORDER[Number(button.dataset.value)]);
+    }, { signal: this.abort.signal });
+    this.list.addEventListener('pointerover', event => {
+      if (event.pointerType === 'touch') return;
+      const button = (event.target as HTMLElement).closest<HTMLElement>('[data-action="arsenal-equip"]');
+      if (button) this.describe(WEAPON_ORDER[Number(button.dataset.value)]);
+    }, { signal: this.abort.signal });
+    this.list.addEventListener('pointerleave', () => {
+      const focused = document.activeElement as HTMLElement | null;
+      if (focused && this.list.contains(focused)) this.describe(WEAPON_ORDER[Number(focused.dataset.value)]);
+    }, { signal: this.abort.signal });
+    window.addEventListener('keydown', event => {
+      if (!this.opened) return;
+      if (event.code === 'Escape') { event.preventDefault(); event.stopImmediatePropagation(); this.closeMenu(); return; }
+      if (event.code === 'Enter' || event.code === 'Space') { event.preventDefault(); event.stopImmediatePropagation(); if (!event.repeat) this.activate(); return; }
+      if (event.key.startsWith('Arrow')) {
+        event.preventDefault(); event.stopImmediatePropagation(); this.navigate(event.key.slice(5).toLowerCase() as MenuDirection); return;
+      }
+      if (event.code === 'Tab') {
+        const buttons = this.controls(), at = buttons.indexOf(document.activeElement as HTMLButtonElement);
+        event.preventDefault(); event.stopImmediatePropagation(); this.focusControl(buttons[at < 0 ? event.shiftKey ? buttons.length - 1 : 0 : (at + (event.shiftKey ? -1 : 1) + buttons.length) % buttons.length]);
+      }
+    }, { capture: true, signal: this.abort.signal });
+  }
+  get opened(): boolean { return !this.panel.hidden; }
+  open(state: GameState): void {
+    this.state = state; this.previousFocus = document.activeElement as HTMLElement | null;
+    this.panel.hidden = false; this.category(weaponDefinition(state.combat.equipped)?.category ?? 'melee', false);
+    this.focusControl(this.list.querySelector<HTMLButtonElement>('[aria-pressed="true"]') ?? this.list.querySelector<HTMLButtonElement>('button'));
+  }
+  close(): void {
+    this.panel.hidden = true; this.state = null;
+    if (this.previousFocus?.isConnected) this.previousFocus.focus();
+  }
+  category(category: string, focus = true): void {
+    if (!this.state || !WEAPON_CATEGORIES.some(item => item.id === category)) return;
+    this.currentCategory = category as WeaponCategory;
+    this.categories.querySelectorAll<HTMLButtonElement>('button').forEach(button => {
+      const selected = button.dataset.value === category;
+      button.setAttribute('aria-pressed', String(selected)); button.classList.toggle('selected', selected);
+    });
+    this.list.innerHTML = weaponsInCategory(this.currentCategory).map(id => {
+      const weapon = weaponDefinition(id), ammo = weapon ? this.state!.combat.ammo[weapon.id] : null;
+      const selected = id === this.state!.combat.equipped;
+      const rounds = !weapon || weapon.mode === 'melee' ? '∞' : `${ammo!.magazine} / ${ammo!.reserve}`;
+      return `<button class="arsenal-item${selected ? ' selected' : ''}" data-action="arsenal-equip" data-value="${WEAPON_ORDER.indexOf(id)}" aria-pressed="${selected}" style="--item-color:#${(weapon?.color ?? 0xc5b493).toString(16).padStart(6, '0')}"><span class="arsenal-item-mark" aria-hidden="true">${selected ? '◆' : '◇'}</span><span class="arsenal-item-copy"><span class="arsenal-item-title"><strong>${weapon?.name ?? 'Unarmed'}</strong>${selected ? '<em class="arsenal-equipped">Equipped</em>' : ''}</span><small>${equipmentSummary(weapon)}</small></span><b>${rounds}</b></button>`;
+    }).join('');
+    this.describe(weaponsInCategory(this.currentCategory)[0]);
+    if (focus) this.focusControl(this.list.querySelector<HTMLButtonElement>('button'));
+  }
+  equip(value: string | undefined): void {
+    const slot = Number(value);
+    if (this.opened && Number.isInteger(slot) && slot >= 0 && slot < WEAPON_ORDER.length) this.select(slot);
+  }
+  private describe(id: WeaponId): void {
+    const weapon = weaponDefinition(id);
+    this.list.querySelectorAll<HTMLButtonElement>('button').forEach(button => button.classList.toggle('preview', WEAPON_ORDER[Number(button.dataset.value)] === id));
+    this.detailName.textContent = weapon?.name ?? 'Unarmed';
+    this.detail.textContent = weapon?.description ?? 'Empty hands. Use the original close-range strike; defeated guards can retreat.';
+  }
+  private focusControl(button: HTMLButtonElement | null | undefined): void {
+    button?.focus();
+    if (button?.dataset.action === 'arsenal-equip') this.describe(WEAPON_ORDER[Number(button.dataset.value)]);
+  }
+  private controls(): HTMLButtonElement[] { return Array.from(this.panel.querySelectorAll<HTMLButtonElement>('button')); }
+  navigate(direction: MenuDirection): void {
+    const inCategories = this.categories.contains(document.activeElement);
+    if (direction === 'left') { this.focusControl(this.categories.querySelector<HTMLButtonElement>(`[data-value="${this.currentCategory}"]`)); return; }
+    if (direction === 'right') {
+      if (inCategories) this.category((document.activeElement as HTMLElement).dataset.value ?? this.currentCategory);
+      else this.focusControl(this.list.querySelector<HTMLButtonElement>('button'));
+      return;
+    }
+    const buttons = Array.from((inCategories ? this.categories : this.list).querySelectorAll<HTMLButtonElement>('button'));
+    const current = buttons.indexOf(document.activeElement as HTMLButtonElement);
+    this.focusControl(buttons[current < 0 ? direction === 'up' ? buttons.length - 1 : 0 : (current + (direction === 'up' ? -1 : 1) + buttons.length) % buttons.length]);
+  }
+  activate(): void { if (this.panel.contains(document.activeElement)) (document.activeElement as HTMLButtonElement).click(); }
+  dispose(): void { this.abort.abort(); }
 }

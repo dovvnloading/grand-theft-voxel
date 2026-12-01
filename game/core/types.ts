@@ -1,5 +1,6 @@
 import type { CombatState, CombatSnapshot } from './combat';
 import type { CrowdPedestrian } from './crowd';
+import type { FirearmId } from '../weapon-catalog';
 
 /** Renderer-independent contracts. Distances are metres; time is seconds. */
 export interface Vec2 { x: number; z: number }
@@ -98,7 +99,7 @@ export interface GameInput {
   attack?: boolean; dodge?: boolean; sneak?: boolean; command?: boolean; aimX?: number; aimZ?: number;
   reload?: boolean; weaponCycle?: boolean; weaponSlot?: number;
 }
-export type DamageSource = 'melee' | 'firearm' | 'vehicle' | 'explosion';
+export type DamageSource = 'melee' | 'firearm' | 'vehicle' | 'explosion' | 'fire' | 'electric';
 export interface DamageImpact {
   source: DamageSource;
   targetId: string;
@@ -110,7 +111,7 @@ export interface DamageImpact {
   normalX?: number; normalZ?: number;
 }
 export interface ShotTrace {
-  weapon: 'sidearm' | 'automatic' | 'scattergun';
+  weapon: FirearmId;
   fromX: number; fromZ: number; toX: number; toZ: number;
   hitKind: 'flesh' | 'metal' | 'concrete' | 'none';
 }
@@ -120,6 +121,11 @@ export interface GameEvent {
   text?: string; speaker?: string; value?: number; x?: number; z?: number;
   impact?: DamageImpact;
   shot?: ShotTrace;
+  /** A presentation receipt. The simulation has already applied the effect. */
+  effect?: {
+    kind: 'explosion' | 'fire' | 'smoke' | 'stun' | 'heal' | 'armor' | 'repair' | 'extinguish' | 'melee' | 'launch';
+    weapon: FirearmId; radius: number; duration: number; directionX?: number; directionZ?: number;
+  };
 }
 export interface Objective { title: string; detail: string; target: Vec2 | null; label: string; progress: number }
 export interface VehicleSnapshot extends Vec2 {

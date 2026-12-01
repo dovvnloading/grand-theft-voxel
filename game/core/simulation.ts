@@ -4,7 +4,7 @@ import { clearRouteSegment, clearIndexedRouteSegment, findStreetRoute, routeDist
 import { campaignDestination, campaignObjective, CAMPAIGN_VEHICLE_IDS, createCampaign, currentCampaignVehicle } from './campaign';
 import { CAMPAIGN_CONTACTS, CAMPAIGN_LOCATIONS, CAMPAIGN_MISSIONS, CAMPAIGN_RIVAL_ROUTE } from '../campaign-content';
 import { actorSnapshots, alertActorsToNoise, companionExitVehicle, createFootState, damageNpc, restoreActors, stepActors, stepFootActions } from './actors';
-import { createCombatState, hasMissingAmmo, refillCombat, restoreCombat, snapshotCombat, stepCombat } from './combat';
+import { applyPlayerDamage, createCombatState, hasCombatStatus, hasMissingAmmo, refillCombat, restoreCombat, smokeBlocksSight, snapshotCombat, stepCombat } from './combat';
 import { createCrowd, damageCivilian, panicCrowd, stepCrowd } from './crowd';
 import { sweptVehiclePedestrianContact } from './pedestrian-impact';
 import { interactMission03, mission03Interaction, updateMission03, type Mission03Hooks } from './mission03';
@@ -494,7 +494,7 @@ function damageVehicle(s: GameState, car: VehicleState, impulse: number, x: numb
   if (impulse < 4.5 || car.damageCooldown > 0 || car.health <= 0) return;
   const damage = Math.min(36, (impulse - 4) * 1.65) / resolveVehicleModel(car).damageResistance;
   car.health = Math.max(0, car.health - damage); car.damageCooldown = 0.45;
-  if (car.id === s.player.vehicleId) { s.stats.collisions++; s.player.health = Math.max(0, s.player.health - damage * 0.09); emit(s, 'collision', 'collision', { value: impulse, x, z }); }
+  if (car.id === s.player.vehicleId) { s.stats.collisions++; applyPlayerDamage(s, damage * .09); emit(s, 'collision', 'collision', { value: impulse, x, z }); }
   finishVehicleDamage(s, car);
 }
 function finishVehicleDamage(s: GameState, car: VehicleState): void {
@@ -512,14 +512,14 @@ function damageVehicleByWeapon(s: GameState, car: VehicleState, damage: number):
   finishVehicleDamage(s, car);
 }
 
-function recordWitnessedViolence(s: GameState, p: Vec2, w: WorldDefinition, gunshot = false): void {
+function recordWitnessedViolence(s: GameState, p: Vec2, w: WorldDefinition, gunshot = false, noiseRadius = 52): void {
   // A minor collision can use the shared coalescing timer without raising heat.
   // It must never suppress the first witnessed assault or gunshot that follows.
   const reacquiring = s.wanted.phase === 'search' || s.wanted.phase === 'cooldown';
   if ((!s.city.freeRoam && !s.mission.completed && s.mission.stage !== 'offer')
     || s.wanted.phase !== 'clear' && !reacquiring && s.time - s.disturbance.lastIncidentAt < 1.2) return;
-  const witnessed = s.crowd.some(ped => ped.health > 0 && distance(ped, p) < (gunshot ? 52 : 32) && (gunshot || hasLineOfSight(ped, p, w)))
-    || s.vehicles.some(car => car.health > 0 && (car.driver === 'traffic' || car.driver === 'police') && distance(car, p) < 42 && (gunshot || hasLineOfSight(car, p, w)));
+  const witnessed = s.crowd.some(ped => ped.health > 0 && distance(ped, p) < (gunshot ? noiseRadius : 32) && (gunshot || hasLineOfSight(ped, p, w) && !smokeBlocksSight(s, ped, p)))
+    || s.vehicles.some(car => car.health > 0 && (car.driver === 'traffic' || car.driver === 'police') && distance(car, p) < (gunshot ? Math.min(42, noiseRadius) : 42) && (gunshot || hasLineOfSight(car, p, w) && !smokeBlocksSight(s, car, p)));
   if (!witnessed) return;
   s.disturbance.lastIncidentAt = s.time; s.disturbance.incidents.push(s.time);
   if (s.wanted.phase === 'clear') {
@@ -701,9 +701,9 @@ export function routeTo(start: Vec2, end: Vec2, w: WorldDefinition): Vec2[] {
   if (distance(start, end) < 28 && clearRouteSegment(start, end, w)) return [copyPoint(end)];
   return findStreetRoute(start, end, w).slice(1);
 }
-function canHoldForArrest(car: VehicleState, target: Vec2, targetSpeed: number, w: WorldDefinition): boolean {
+function canHoldForArrest(car: VehicleState, target: Vec2, targetSpeed: number, w: WorldDefinition, s: GameState): boolean {
   return targetSpeed < 2.5 && distance(car, target) < 5.8 && hasLineOfSight(car, target, w)
-    && clearFootSegment(car, target, w);
+    && clearFootSegment(car, target, w) && !smokeBlocksSight(s, car, target) && !hasCombatStatus(s, car.id, 'stun');
 }
 function aiInput(s: GameState, car: VehicleState, dt: number, w: WorldDefinition): GameInput {
   const c = { ...EMPTY_INPUT }; if (car.health <= 0) return c; car.aiTimer -= dt;
@@ -715,7 +715,7 @@ function aiInput(s: GameState, car: VehicleState, dt: number, w: WorldDefinition
   if (car.role === 'police') {
     if (s.wanted.phase === 'clear' || s.wanted.phase === 'cooldown') { car.siren = false; c.brake = 0.45; return c; }
     const target = activeVehicle(s), targetSpeed = target?.speed ?? (s.player.moving ? 5 : 0);
-    if (s.wanted.phase === 'pursuit' && canHoldForArrest(car, target ?? s.player, targetSpeed, w)) {
+    if (s.wanted.phase === 'pursuit' && canHoldForArrest(car, target ?? s.player, targetSpeed, w, s)) {
       // Containing a stopped target is deliberate. The ordinary 2.4-second
       // unstuck reversal must not interrupt the 3.2-second arrest hold.
       car.stuckTimer = 0; car.reverseTimer = 0; c.brake = 1; return c;
@@ -816,7 +816,7 @@ function updatePursuit(s: GameState, dt: number, w: WorldDefinition, viewBounds?
     return;
   }
   const police = s.vehicles.filter(car => car.role === 'police' && car.health > 0);
-  const seen = police.some(car => distance(car, p) < 46 && hasLineOfSight(car, p, w));
+  const seen = police.some(car => distance(car, p) < 46 && hasLineOfSight(car, p, w) && !smokeBlocksSight(s, car, p) && !hasCombatStatus(s, car.id, 'stun'));
   if (seen && wanted.phase !== 'cooldown') {
     wanted.lastKnown = copyPoint(p); wanted.lostTimer = 0;
     if (wanted.phase === 'search') { wanted.phase = 'pursuit'; wanted.timer = 0; emit(s, 'pursuit', 'pursuit_reacquired'); }
@@ -824,7 +824,7 @@ function updatePursuit(s: GameState, dt: number, w: WorldDefinition, viewBounds?
   if (wanted.phase === 'pursuit') {
     if (wanted.lostTimer > 4 && wanted.elapsed > 11) { wanted.phase = 'search'; wanted.timer = 11; emit(s, 'pursuit', 'pursuit_searching'); }
     const speed = activeVehicle(s)?.speed ?? (s.player.moving ? 5 : 0);
-    const held = police.some(car => canHoldForArrest(car, p, speed, w));
+    const held = police.some(car => canHoldForArrest(car, p, speed, w, s));
     wanted.captureTimer = held ? wanted.captureTimer + dt : Math.max(0, wanted.captureTimer - dt * 2);
     if (wanted.captureTimer >= 3.2 && s.recoveryTimer === 0) { s.recoveryTimer = 1.4; s.recoveryReason = 'arrested'; emit(s, 'recovery', 'arrested', { text: 'Busted. Returning to your last checkpoint.' }); }
   } else if (wanted.phase === 'search') {
@@ -1026,16 +1026,16 @@ export function stepGame(s: GameState, input: GameInput, dt: number, w: WorldDef
   const combatEmit = (type: GameEvent['type'], key: string, extra?: Partial<GameEvent>) => {
     emit(s, type, key, extra);
     const hit = extra?.impact;
-    if (hit?.targetKind === 'civilian' && (hit.source === 'melee' || hit.source === 'firearm'
+    if (hit?.targetKind === 'civilian' && (hit.source === 'melee' || hit.source === 'firearm' || hit.source === 'fire' || hit.source === 'electric' || hit.source === 'explosion'
       || hit.source === 'vehicle' && hit.instigatorId === s.player.vehicleId))
       recordWitnessedViolence(s, { x: extra?.x ?? s.player.x, z: extra?.z ?? s.player.z }, w);
   };
   stepFootActions(s, input, dt, w, combatEmit);
   stepCombat(s, input, dt, w, combatEmit, {
-    damageNpc: (ped, damage, dx, dz, strength) => { damageNpc(s, ped, damage, 'firearm', dx, dz, strength, combatEmit); },
-    damageCivilian: (ped, damage, dx, dz, strength) => { damageCivilian(s, ped, damage, 'firearm', dx, dz, strength, combatEmit); },
+    damageNpc: (ped, damage, dx, dz, strength, source = 'firearm') => { damageNpc(s, ped, damage, source, dx, dz, strength, combatEmit); },
+    damageCivilian: (ped, damage, dx, dz, strength, source = 'firearm') => { damageCivilian(s, ped, damage, source, dx, dz, strength, combatEmit); },
     damageVehicle: (car, damage) => damageVehicleByWeapon(s, car, damage),
-    noise: (p, radius) => { panicCrowd(s, p, radius); alertActorsToNoise(s, p, radius, combatEmit); recordWitnessedViolence(s, p, w, true); },
+    noise: (p, radius) => { panicCrowd(s, p, radius); alertActorsToNoise(s, p, radius, combatEmit); recordWitnessedViolence(s, p, w, true, radius); },
   });
   const controlled = activeVehicle(s), collisionIndex = worldCollisionIndex(w);
   for (const car of s.vehicles) {
@@ -1043,7 +1043,8 @@ export function stepGame(s: GameState, input: GameInput, dt: number, w: WorldDef
       car.previous = { x: car.x, z: car.z, heading: car.heading }; car.speed = 0;
       car.damageCooldown = Math.max(0, car.damageCooldown - dt); continue;
     }
-    integrateCar(s, car, car === controlled ? input : car.driver === 'traffic' || car.driver === 'police' || car.driver === 'rival' ? aiInput(s, car, dt, w) : EMPTY_INPUT, dt, w, collisionIndex);
+    integrateCar(s, car, hasCombatStatus(s, car.id, 'stun') ? { ...EMPTY_INPUT, brake: 1, handbrake: true }
+      : car === controlled ? input : car.driver === 'traffic' || car.driver === 'police' || car.driver === 'rival' ? aiInput(s, car, dt, w) : EMPTY_INPUT, dt, w, collisionIndex);
   }
   resolveVehiclePairs(s, w);
   if (controlled) {
@@ -1058,8 +1059,9 @@ export function stepGame(s: GameState, input: GameInput, dt: number, w: WorldDef
   } else {
     const length = Math.hypot(input.moveX, input.moveZ), dodging = s.foot.dodgeTimer > 0;
     const magnitude = dodging ? 1 : Math.min(1, length), mx = dodging ? s.foot.dodgeX : length ? input.moveX / length : 0, mz = dodging ? s.foot.dodgeZ : length ? input.moveZ / length : 0;
-    const speed = dodging ? 13 : s.foot.sneaking ? 2.6 : input.sprint ? 8 : 4.5;
-    s.player.x += mx * speed * magnitude * dt; s.player.z += mz * speed * magnitude * dt; s.player.moving = magnitude > 0.05; s.player.sprinting = input.sprint && s.player.moving && !s.foot.sneaking;
+    const speed = hasCombatStatus(s, 'player', 'stun') ? 0 : dodging ? 13 : s.foot.sneaking ? 2.6 : input.sprint ? 8 : 4.5;
+    s.player.x += mx * speed * magnitude * dt; s.player.z += mz * speed * magnitude * dt;
+    s.player.moving = speed > 0 && magnitude > .05; s.player.sprinting = input.sprint && s.player.moving && !s.foot.sneaking;
     if (Math.hypot(input.aimX ?? 0, input.aimZ ?? 0) > .12 || s.foot.attackTimer > 0) s.player.heading = Math.atan2(s.foot.aimX, -s.foot.aimZ);
     else if (s.player.moving) s.player.heading = Math.atan2(mx, -mz);
     resolveFoot(s.player, w, collisionIndex); s.stats.distance += speed * magnitude * dt;
@@ -1067,8 +1069,7 @@ export function stepGame(s: GameState, input: GameInput, dt: number, w: WorldDef
       if (s.player.damageCooldown > 0) break;
       const hit = sweptVehiclePedestrianContact(s.player, .5, car, { x: mx * speed * magnitude, z: mz * speed * magnitude }, dt);
       if (!hit || hit.vehicleClosingSpeed <= 2.8 || hit.closingSpeed <= 4) continue;
-      const damage = Math.min(s.player.health, (hit.closingSpeed - 3) * 3.5);
-      s.player.health = Math.max(0, s.player.health - damage); s.player.damageCooldown = 1.2;
+      const damage = applyPlayerDamage(s, (hit.closingSpeed - 3) * 3.5); s.player.damageCooldown = 1.2;
       s.player.x += hit.nx * Math.min(3, hit.depth + .7); s.player.z += hit.nz * Math.min(3, hit.depth + .7); resolveFoot(s.player, w);
       combatEmit('combat', 'damage_impact', { x: s.player.x, z: s.player.z, value: damage,
         impact: { source: 'vehicle', targetId: 'player', targetKind: 'player', instigatorId: car.id, directionX: hit.nx, directionZ: hit.nz,
