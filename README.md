@@ -4,7 +4,7 @@
 
 **[▶ Play in your browser](https://dovvnloading.github.io/grand-theft-voxel/)** · Single-player · Keyboard or controller · WebGL 2
 
-**Vesper Bay, October 1998.** You're Mara Venn, a repo driver finishing the last pickup of the night. The Crown sedan is already moving when Denny pages you.
+**Vesper Bay, October 1998.** You're Mara Venn, a repo driver parked at Harbor Master. A payphone rings across the pull-off. Denny wants his Aster back before the yard closes.
 
 > **NOT THAT FUCKING CAR.**
 
@@ -21,26 +21,36 @@ Get the sedan back to the yard. Open the satchel. Somebody kept a record of who 
 
 ## Pick up the keys
 
-Choose **New Game** to start in Breakwater. Step out of the Aster, walk to the ringing harbor payphone, and answer it with **E** (controller **Y**). Denny’s call starts *The Wrong Car*. Follow the delivery to his desk and take the signed ticket in person. The pause menu’s **Missions & Objectives** tab keeps the current lead and dialogue history.
+**New Game** starts Mara in the yellow Aster at Harbor Master. Step out and answer the ringing payphone to take Denny’s job, or drive on and explore. After you deliver the Aster, find Denny at the garage workbench for the signed Grand Palace repo ticket.
 
-**Continue** resumes the latest saved shift. The campaign runs through **Everybody Eats**. While driving, tune five stations from the driving HUD, with **[ / ]** or with the D-pad. Blue Hour, Saint FM, Iron Radio, WVB Civic and Dead Air each have an original track and station ID. Local announcements mention places you can visit around the city. Press **R** or gamepad **X** to switch the radio on or off.
+**Continue** returns to the last saved shift. **Pause → Missions & Objectives** opens Mara’s notebook with her contact, current objective and completed work. Tess, Vince and Inez give the next three jobs in person.
+
+Tune five stations from the driving HUD, with **[ / ]** or with the D-pad. Blue Hour, Saint FM, Iron Radio, WVB Civic and Dead Air each have an original track and station ID. Local announcements mention places you can visit around the city. Press **R** or gamepad **X** to switch the radio on or off.
 
 ## Around Vesper Bay
 
 Follow the freight road out of Breakwater and the container stacks give way to flood-marked brick. Up on Crown Hill, the gardens have been clipped and the stone is clean. In Blackglass, the Grand Palace still has a few bulbs left.
 
+![Highwater Gardens in spring bloom, summer green, autumn rain and winter snow, captured in the game.](docs/showcase/vesper-seasons.webp)
+
+While exploring Vesper Bay, a weather front moves through every 90 seconds of play. Four fronts take you into the next season. The campaign opens on its rainy October night. Open **Settings → City Weather** to hold a season or choose clear skies, overcast, harbor fog, rain, a thunderstorm or snow. The district readout shows the current forecast.
+
+With **Settings → Graphics** on **High**, streetlamps cast moving shadows across passing cars. Watch the shadows open out across the snow at Highwater Gardens, or follow the Palace marquee's reflection across the wet paving. [Compare the in-game lighting](docs/showcase/vesper-lighting.webp)
+
 <p>
-  <img src="docs/showcase/districts/breakwater.png" width="245" alt="Breakwater — East Quay and its container cranes">
-  <img src="docs/showcase/districts/low-ward.png" width="245" alt="Low Ward — Canal Street Market and brick tenements">
-  <img src="docs/showcase/districts/switchyard.png" width="245" alt="Switchyard — rail sidings and scrap stacks">
-  <img src="docs/showcase/districts/municipal-core.png" width="245" alt="Municipal Core — Civic Hall">
-  <img src="docs/showcase/districts/crown-hill.png" width="245" alt="Crown Hill — Highwater Gardens">
-  <img src="docs/showcase/districts/blackglass.png" width="245" alt="Blackglass — the Grand Palace theater">
+  <a href="docs/showcase/streets/breakwater.webp"><img src="docs/showcase/streets/breakwater.webp" width="245" alt="Bell Auto’s ribbed barrel roof across the street from Rook &amp; Venn"></a>
+  <a href="docs/showcase/streets/low-ward.webp"><img src="docs/showcase/streets/low-ward.webp" width="245" alt="A parish hall, glazed market arcade and corner pub in Low Ward"></a>
+  <a href="docs/showcase/streets/municipal-core.webp"><img src="docs/showcase/streets/municipal-core.webp" width="245" alt="Municipal Core’s council chambers, records building and transit hall"></a>
+  <a href="docs/showcase/streets/crown-hill.webp"><img src="docs/showcase/streets/crown-hill.webp" width="245" alt="A courtyard manor and neighboring belvedere among Crown Hill gardens"></a>
+  <a href="docs/showcase/streets/blackglass.webp"><img src="docs/showcase/streets/blackglass.webp" width="245" alt="A roof pool, flatiron and record club along a Blackglass street"></a>
+  <a href="docs/showcase/streets/switchyard.webp"><img src="docs/showcase/streets/switchyard.webp" width="245" alt="Five roundhouse bays spread out opposite the Vesper Freight Exchange"></a>
 </p>
+
+Drive north from the repair yard and look for the market arcade in Low Ward, the roof lido in Blackglass and the fan of engine bays opposite the freight exchange. These six views come from one run at normal driving zoom. [Watch the drive](docs/showcase/neighborhood-drive.mp4) · [Compare the Blackglass and Crown Hill blocks before and after](docs/showcase/neighborhood-variety.webp) · [Drive through four seasons](docs/showcase/vesper-district-drive.mp4).
 
 ### Work the night shift
 
-Press **M** to pull up the city atlas. Pick a dispatch ticket, drive to the contact and press **E** to take the job. There are **12 repeatable contracts**, three of each kind, with base fares from **$220 to $800**.
+Pull up beside a dispatcher, passenger or salvage crew and press **E** to take their job. Driving jobs require a working vehicle. Press **M** to check the streets and your current route. There are **12 repeatable contracts**, three of each kind, with base fares from **$220 to $800**.
 
 | Dispatch | The job |
 | --- | --- |
@@ -57,7 +67,7 @@ Press **M** to pull up the city atlas. Pick a dispatch ticket, drive to the cont
 
 Walk the side streets for **12 finds**, each with a local story and a $60 payout. Three garages and three first-aid stops can get you through the next ticket.
 
-[![In-game city atlas with the six districts, dispatch tickets, service locations and the player’s route.](docs/showcase/atlas.jpg)](docs/showcase/atlas.jpg)
+[![In-game city atlas with the six districts, roadside contacts, service locations and the player’s route.](docs/showcase/atlas.jpg)](docs/showcase/atlas.jpg)
 
 ## Four jobs after dark
 
@@ -74,6 +84,18 @@ Walk the side streets for **12 finds**, each with a local story and a $60 payout
 
 ## Player and developer reference
 
+### Rook & Venn weapon locker
+
+Open the locker with **B** to inspect each model. Choose **Route to pickup** to mark an available weapon or **Route to ammo** to mark its nearest stocked source. The street atlas lets you clear the supply route and resume the current ticket. Slots **1–8** equip weapons you own. Press **0** to holster and return to melee.
+
+The Mercer P9 and Quay M12 fire from the driver’s seat. On foot, the Ward Double spreads shot across a lane, Third Rail arcs between targets, and the Millwright disc ricochets. The Marlowe R4 detonates on impact. Aim the Dock Charge or Undertow at the pavement to place a delayed explosive or a gravity well. Nearby traffic can report gunfire.
+
+New shifts start holstered with empty pockets. Walk up to the Mercer P9 at the Harbor Master tow pull-off in Breakwater or the Ward Double at Sutter Court. The Quay M12 and Millwright become available after the prologue or two different city contracts. Third Rail and Dock Charge require Outstanding Balance or four different contracts. Marlowe R4 requires Everybody Eats or six different contracts. Undertow requires Everybody Eats or nine different contracts, plus three city records on either route. Each weapon still has to be collected at its address.
+
+Walk over a loose case or ammunition tin on foot. Use **E** at an authorized heavy-weapon locker to claim the weapon or draw a single replacement round. The HUD shows loaded ammunition and reserve. The P9 and M12 share light rounds. A partly emptied tin keeps the rounds you couldn’t carry. Empty supplies replenish after active play and a trip away from the site. Ownership, spent ammunition and supply stock carry through retries and saves.
+
+[View the eight models](docs/showcase/vesper-arsenal.webp) · [Watch the gameplay reel with sound](docs/showcase/vesper-arsenal-in-action.mp4) · [Read the desktop QA notes](docs/21-arsenal-qa.md)
+
 <details>
 <summary><strong>Controls, checkpoints and accessibility</strong></summary>
 
@@ -83,16 +105,20 @@ Walk the side streets for **12 finds**, each with a local story and a $60 payout
 | Steer | A / D | Left stick |
 | Handbrake | Space | A |
 | Walk / sprint | WASD / Shift | Left stick / A |
-| Aim / strike | Mouse / left click or F | Right stick / RT |
+| Aim / fire or strike on foot | Mouse / left click or F | Right stick / RT |
+| Fire a sidearm while driving | Mouse / left click or F | Right stick / click right stick |
+| Weapon locker | B | D-pad up |
+| Equip slots 1–8 / holster | 1–8 / 0 | Select in locker |
+| Reload on foot | R | D-pad down |
 | Dodge / sneak | Space / hold C | B / hold LT |
 | Companion follow or wait | Q | X on foot |
 | Enter, exit, deliver or repair | E | Y |
-| Map / journal | M or Tab | View |
-| Pause | Escape | Menu |
-| Radio music toggle | R | X while driving |
+| City atlas | M or Tab | View |
+| Pause / Missions & Objectives | Escape | Menu |
+| Radio music toggle while driving | R | X |
 | Camera zoom | + / − or scroll | LB / RB |
 
-The game rotates three checkpoints per mode in the current browser profile. **Pause → Story & Contacts** shows your next contact, workshop access and waterfront standing. Settings include remapping, subtitle size, volume, steering sensitivity, graphics quality and reduced effects.
+The game rotates three checkpoints in the current browser profile. **Pause → Missions & Objectives** shows the current assignment, its contact and your job record. Settings include remapping, subtitle size, volume, steering sensitivity, graphics quality and reduced effects.
 
 </details>
 

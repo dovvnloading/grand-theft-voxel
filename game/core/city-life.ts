@@ -1,3 +1,4 @@
+import { TEST_DONE } from '../siren-test';
 import { CITY_CONTRACTS, CITY_FINDS, CITY_JOB_LIMIT, CITY_SERVICES, cityContract, cityContactPoint, type CityContract, type CityFind, type CityService } from '../city-activities';
 import { districtAt } from '../city-content';
 import { clearFootSegment } from './foot-navigation';
@@ -22,7 +23,7 @@ const jobCount = (s: GameState): number => Object.values(s.city.completed).reduc
 
 /** City jobs can coexist with story offers; active story encounters keep their inputs. */
 export function cityCanStart(s: GameState): boolean {
-  return !s.sideJob.active && (s.city.freeRoam || s.mission.stage === 'offer' || s.mission.completed && ['m01_offer', 'm02_offer', 'm03_offer', 'complete'].includes(s.campaign.stage));
+  return !(s.campaign.testGate >= 0 && s.campaign.testGate < TEST_DONE) && !s.sideJob.active && (s.city.freeRoam || s.mission.stage === 'offer' || s.mission.completed && ['m01_offer', 'm02_offer', 'm03_offer', 'complete'].includes(s.campaign.stage));
 }
 export function cancelCityContract(s: GameState, hooks: CityHooks): boolean {
   if (!s.city.active) return false;
@@ -101,13 +102,13 @@ function finishContract(s: GameState, contract: CityContract, hooks: CityHooks):
   }
   s.city.active = null; s.city.trackedContractId = null;
   s.city.lastResult = `${contract.title} complete · $${amount}${amount > contract.payout ? ' including bonus' : ''}.`;
-  hooks.capture(); hooks.emit('mission', 'city_completed', { text: s.city.lastResult, value: amount });
+  hooks.capture(); hooks.emit('mission', 'city_completed', { text: s.city.lastResult, value: amount, ref: contract.id });
 }
 function advanceStop(s: GameState, contract: CityContract, hooks: CityHooks): void {
   const active = s.city.active; if (!active) return;
   active.step++;
   if (active.step >= contract.stops.length) { finishContract(s, contract, hooks); return; }
-  hooks.capture(); hooks.emit('mission', 'city_stop', { text: `${contract.title}: next stop, ${contract.stops[active.step].label}.` });
+  hooks.capture(); hooks.emit('mission', 'city_stop', { text: `${contract.title}: next stop, ${contract.stops[active.step].label}.`, ref: contract.id });
 }
 export function interactCity(s: GameState, w: WorldDefinition, hooks: CityHooks): boolean {
   const action = cityAction(s, w); if (!action) return false;
@@ -126,7 +127,7 @@ export function interactCity(s: GameState, w: WorldDefinition, hooks: CityHooks)
     if (hooks.reward(`city_find_${item.id}`, item.amount)) {
       s.city.found.push(item.id); s.city.totalEarned += item.amount;
       s.city.lastResult = `${item.title}: ${item.description}`;
-      hooks.capture(); hooks.emit('mission', 'city_find', { text: `${item.title} · ${s.city.found.length}/${CITY_FINDS.length} street finds. ${item.description}`, value: item.amount });
+      hooks.capture(); hooks.emit('mission', 'city_find', { text: `${item.title} · ${s.city.found.length}/${CITY_FINDS.length} street finds. ${item.description}`, value: item.amount, ref: item.id });
     }
     return true;
   }
@@ -136,7 +137,7 @@ export function interactCity(s: GameState, w: WorldDefinition, hooks: CityHooks)
     const car = carFor(s)!; car.health = 100;
     if (s.city.active?.vehicleId === car.id) s.city.active.lastHealth = 100;
   } else s.player.health = 100;
-  hooks.capture(); hooks.emit('repair', 'city_service', { text: `${action.service.title}: ${action.service.kind === 'repair' ? 'vehicle repaired' : 'health restored'} · $${action.service.price}.`, value: action.service.price });
+  hooks.capture(); hooks.emit('repair', 'city_service', { text: `${action.service.title}: ${action.service.kind === 'repair' ? 'vehicle repaired' : 'health restored'} · $${action.service.price}.`, value: action.service.price, ref: action.service.kind });
   return true;
 }
 function failContract(s: GameState, reason: string, hooks: CityHooks): void {

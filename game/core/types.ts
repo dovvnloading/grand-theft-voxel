@@ -1,3 +1,4 @@
+import type { Equipment, Loadout, WeaponId } from '../arsenal';
 /** Renderer-independent contracts. Distances are metres; time is seconds. */
 export interface Vec2 { x: number; z: number }
 export interface ViewBounds { minX: number; maxX: number; minZ: number; maxZ: number }
@@ -67,6 +68,7 @@ export interface CampaignState {
   carefulDelivery: boolean; m01StartHealth: number;
   m02Choice: 'cargo' | 'partner' | null; partnerRescued: boolean; pressureTriggered: boolean;
   distance: number; breakwaterTrust: number; workshopUnlocked: boolean; freightUnlocked: boolean; lastPayout: number;
+  testGate: number; testTime: number; testBest: number; testSport: boolean;
   m03Complete: boolean; workerRecruited: boolean; workerSafe: boolean; yardProtected: boolean;
   m03Approach: 'quiet' | 'confront' | null;
 }
@@ -90,11 +92,28 @@ export interface GameInput {
   throttle: number; steer: number; brake: number; handbrake: boolean;
   moveX: number; moveZ: number; sprint: boolean; interact: boolean;
   attack?: boolean; dodge?: boolean; sneak?: boolean; command?: boolean; aimX?: number; aimZ?: number;
+  equip?: Equipment; reload?: boolean; aimDistance?: number;
 }
+export interface Flight extends Vec2 {
+  id: number; weapon: 'dead-letter' | 'roman-candle' | 'depth-charge' | 'eventide';
+  dx: number; dz: number; y: number; age: number; travel: number; limit: number; bounces: number;
+  phase: 'flying' | 'waiting' | 'well'; timer: number; lastHit?: string;
+}
+export interface ArsenalState extends Loadout {
+  inventoryRevision: number;
+  emptyTriggerHeld: boolean;
+  aiming: boolean; aimDistance: number; cooldown: number; reloadLeft: number; kick: number; shots: number; flights: Flight[];
+}
+export type ImpactSurface = 'stone' | 'metal' | 'actor';
+export interface ShotTrace { from: Vec2; to: Vec2; hit?: boolean; surface?: ImpactSurface; normal?: Vec2 }
+export interface WeaponEffect { weapon: WeaponId; kind: 'shot' | 'impact' | 'bounce' | 'well' | 'blast' | 'reload'; traces?: ShotTrace[]; heading?: number; surface?: ImpactSurface }
 export type GameEventType = 'dialogue' | 'mission' | 'collision' | 'pursuit' | 'reward' | 'repair' | 'recovery' | 'vehicle' | 'combat' | 'companion';
 export interface GameEvent {
   id: number; type: GameEventType; key: string;
   text?: string; speaker?: string; value?: number; x?: number; z?: number;
+  /** Contract, service kind or street find behind a city event. */
+  ref?: string;
+  effect?: WeaponEffect;
 }
 export interface Objective { title: string; detail: string; target: Vec2 | null; label: string; progress: number }
 export interface VehicleSnapshot extends Vec2 { id: string; kind: VehicleKind; heading: number; health: number; color: number }
@@ -112,6 +131,7 @@ export interface Checkpoint {
   companionVehicle?: VehicleSnapshot;
   city?: CityState;
   cityVehicle?: VehicleSnapshot;
+  loadout?: Loadout;
   rewardLedger: string[]; sideCompleted: number;
 }
 export interface GameStats { distance: number; collisions: number; topSpeed: number; pursuitsEscaped: number; completedJobs: number }
@@ -119,7 +139,7 @@ export interface GameState {
   time: number; tick: number; seed: number; rng: number;
   vehicles: VehicleState[]; player: PlayerState; wanted: WantedState;
   mission: MissionState; campaign: CampaignState; city: CityState; sideJob: SideJobState; events: GameEvent[]; eventSerial: number;
-  peds: NpcState[]; foot: FootState;
+  peds: NpcState[]; foot: FootState; arsenal: ArsenalState;
   rewardLedger: string[]; checkpoint: Checkpoint; stats: GameStats;
   interactHeld: boolean; recoveryTimer: number; recoveryReason: string | null;
   /** Ephemeral witnessed driving incidents; rebuilt rather than persisted across checkpoints. */

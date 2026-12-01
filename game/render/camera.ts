@@ -1,9 +1,22 @@
 import * as THREE from 'three';
+import { worldCollisionIndex } from '../navigation';
+import type { Vec2, WorldDefinition } from '../core/types';
 
 const ground = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
 const ray = new THREE.Raycaster();
 const corner = new THREE.Vector2();
 const intersection = new THREE.Vector3();
+
+/** A north-up view can show the façades until a south-side roof would hide the player. */
+export function streetCameraDepth(p: Vec2, world: WorldDefinition, elevation: number, preferred: number): number {
+  let depth = preferred;
+  for (const box of worldCollisionIndex(world).query(p.x - 1.2, p.z, p.x + 1.2, p.z + 32)) {
+    const gap = box.z - box.depth / 2 - p.z;
+    if (gap < 0 || box.height < 2.4) continue;
+    depth = Math.min(depth, elevation * Math.max(.15, gap - .9) / (box.height + 2.8));
+  }
+  return depth;
+}
 
 /** Commit a complete camera frame before simulation can ask where the player can see. */
 export function frameCamera(camera: THREE.OrthographicCamera, focus: THREE.Vector3, width: number, height: number, viewHeight: number, elevation: number, depth: number, shakeX = 0): void {

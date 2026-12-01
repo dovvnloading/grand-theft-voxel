@@ -1,12 +1,13 @@
 import type { GameInput } from './core/types';
+import { WEAPON_IDS, type Equipment } from './arsenal';
 
-export type BindingAction = 'accelerate' | 'reverse' | 'left' | 'right' | 'handbrake' | 'interact' | 'sprint' | 'attack' | 'sneak' | 'command';
+export type BindingAction = 'accelerate' | 'reverse' | 'left' | 'right' | 'handbrake' | 'interact' | 'sprint' | 'attack' | 'sneak' | 'command' | 'locker';
 export type Bindings = Record<BindingAction, string>;
 export type MenuDirection = 'up' | 'down' | 'left' | 'right';
 export const DEFAULT_BINDINGS: Bindings = {
   accelerate: 'KeyW', reverse: 'KeyS', left: 'KeyA', right: 'KeyD',
   handbrake: 'Space', interact: 'KeyE', sprint: 'ShiftLeft',
-  attack: 'KeyF', sneak: 'KeyC', command: 'KeyQ',
+  attack: 'KeyF', sneak: 'KeyC', command: 'KeyQ', locker:'KeyB',
 };
 const blocked = new Set(['Tab', 'Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight']);
 const deadzone = (n: number, threshold = .16) => Math.abs(n) < threshold ? 0 : Math.sign(n) * (Math.abs(n) - threshold) / (1 - threshold);
@@ -22,6 +23,8 @@ export class InputController {
   controllerActive = false;
   steeringSensitivity = 1;
   inVehicle = true;
+  driveBy = false;
+  onLocker: () => void = () => {};
   aimPointer: { x: number; y: number } | null = null;
   onPause: () => void = () => {};
   onMap: () => boolean = () => false;
@@ -61,7 +64,8 @@ export class InputController {
       if (!e.repeat) {
         this.pressed.add(e.code);
         if ((e.code === 'Tab' || e.code === 'KeyM') && this.onMap()) e.preventDefault();
-        if (e.code === 'KeyR') this.onRadio();
+        if (e.code === this.bindings.locker) this.onLocker();
+        if (e.code === 'KeyR' && this.inVehicle) this.onRadio();
         if (this.enabled && this.inVehicle && (e.code === 'BracketLeft' || e.code === 'BracketRight')) {
           e.preventDefault(); this.onTune(e.code === 'BracketLeft' ? -1 : 1);
         }
@@ -86,7 +90,7 @@ export class InputController {
       this.aimPointer = { x: e.clientX, y: e.clientY }; this.controllerActive = false;
     }, opts);
     surface.addEventListener('pointerdown', e => {
-      if (e.pointerType === 'touch' || e.button !== 0 || !this.enabled || this.inVehicle) return;
+      if (e.pointerType === 'touch' || e.button !== 0 || !this.enabled || this.inVehicle&&!this.driveBy) return;
       this.aimPointer = { x: e.clientX, y: e.clientY };
       this.mouseAttack = true; this.mouseAttackPressed = true; this.controllerActive = false;
     }, opts);
@@ -133,6 +137,11 @@ export class InputController {
     let dodge = this.pressed.has(this.bindings.handbrake) || this.touch.dodge;
     let sneak = k('sneak') || this.touch.sneak;
     let command = this.pressed.has(this.bindings.command) || this.touch.command;
+    let reload = !this.inVehicle && this.pressed.has('KeyR');
+    let equip:Equipment|undefined;
+    for(const code of this.pressed) if(/^Digit[0-8]$/.test(code) && !Object.values(this.bindings).includes(code)) {
+      equip=code==='Digit0'?'unarmed':WEAPON_IDS[Number(code.slice(-1))-1];
+    }
     let aimX = 0, aimZ = 0;
     let moveX = steer;
     let moveZ = -throttle;
@@ -165,10 +174,13 @@ export class InputController {
           command ||= !!buttons[2] && !this.lastButtons[2];
           aimX = rx; aimZ = ry;
         }
+        else if(this.driveBy){attack ||= !!buttons[11];aimX=rx;aimZ=ry;}
       }
       if (buttons[9] && !this.lastButtons[9]) this.onPause();
       if (buttons[8] && !this.lastButtons[8]) this.onMap();
       if (wasEnabled && this.enabled) {
+        if(buttons[12]&&!this.lastButtons[12])this.onLocker();
+        if(!this.inVehicle&&buttons[13]&&!this.lastButtons[13])reload=true;
         if (this.inVehicle && buttons[2] && !this.lastButtons[2]) this.onRadio();
         if (this.inVehicle && buttons[14] && !this.lastButtons[14]) this.onTune(-1);
         if (this.inVehicle && buttons[15] && !this.lastButtons[15]) this.onTune(1);
@@ -195,7 +207,7 @@ export class InputController {
     this.pressed.clear();
     this.touch.interact = false; this.touch.dodge = false; this.touch.command = false; this.mouseAttackPressed = false; this.touchAttackPressed = false;
     if (!wasEnabled || !this.enabled) return { throttle: 0, steer: 0, brake: 0, handbrake: false, moveX: 0, moveZ: 0, sprint: false, interact: false, attack: false, dodge: false, sneak: false, command: false, aimX: 0, aimZ: 0 };
-    return { throttle, steer: Math.max(-1, Math.min(1, steer * this.steeringSensitivity)), brake, handbrake, moveX, moveZ, sprint, interact, attack, dodge, sneak, command, aimX, aimZ };
+    return { throttle, steer: Math.max(-1, Math.min(1, steer * this.steeringSensitivity)), brake, handbrake, moveX, moveZ, sprint, interact, attack, dodge, sneak, command, aimX, aimZ, equip, reload };
   }
 
   clear(): void { this.keys.clear(); this.pressed.clear(); this.pointers.clear(); this.menuDirection = null; this.mouseAttack = false; this.mouseAttackPressed = false; this.touchAttackPressed = false; this.aimPointer = null; this.touch = { throttle: 0, steer: 0, handbrake: false, interact: false, attack: false, dodge: false, sneak: false, command: false }; }

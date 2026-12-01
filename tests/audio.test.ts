@@ -1,6 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { AudioEngine } from '../game/audio';
+import { WeaponSoundBank } from '../game/weapon-audio';
+import { readFile } from 'node:fs/promises';
 
 class Parameter {
   value = 0; target = 0;
@@ -18,9 +20,9 @@ class AudioNodeStub {
   disconnect() { this.disconnected = true; }
 }
 class SourceStub extends AudioNodeStub {
-  stopped = false;
+  stopped = false; buffer?: unknown; playbackRate = new Parameter(); scheduled = 0;
   onended: (() => void) | null = null;
-  start() {}
+  start(at = 0) { this.scheduled = at; }
   stop(at?: number) {
     if (at !== undefined) return;
     this.stopped = true; this.onended?.();
@@ -72,5 +74,41 @@ test('focus-loss audio pause silences without another render update and cleanup 
     audio.dispose();
     if (previous) Object.defineProperty(globalThis, 'AudioContext', previous);
     else Reflect.deleteProperty(globalThis, 'AudioContext');
+  }
+});
+
+test('local weapon samples rotate, attenuate at the hit, and stop on silence', async () => {
+  const ctx = new ContextStub(), bus = ctx.createGain(), panners: AudioNodeStub[] = [];
+  const banks = new Set<ArrayBuffer>();
+  Object.assign(ctx, {
+    decodeAudioData: async (bytes: ArrayBuffer) => { banks.add(bytes); return bytes; },
+    createStereoPanner: () => { const node = new AudioNodeStub(); panners.push(node); return node; },
+  });
+  const bank = new WeaponSoundBank(ctx as unknown as AudioContext, bus as unknown as GainNode);
+  const oldFetch = globalThis.fetch;
+  try {
+    globalThis.fetch = async input => {
+      const name = String(input).split('/').pop()!;
+      const bytes = await readFile(new URL('../public/audio/arsenal/' + name, import.meta.url));
+      assert.equal(bytes.subarray(0,4).toString('ascii'), 'OggS');
+      return new Response(new Uint8Array(bytes));
+    };
+    await bank.preload();
+    assert.equal(banks.size, 19);
+    const listener = { x: 0, z: 0 }, point = { x: 18, z: 4 };
+    const shot = { weapon: 'switchback', kind: 'shot', traces: [{ from: listener, to: point, surface: 'metal' }] } as const;
+    assert.ok(bank.play({ ...shot, traces: [...shot.traces] }, listener, listener));
+    const [report, impact] = ctx.sources;
+    assert.ok(banks.has(report.buffer as ArrayBuffer));
+    assert.ok(impact.scheduled > report.scheduled);
+    assert.equal(panners[0].pan.value, 0);
+    assert.ok(panners[1].pan.value > 0);
+    assert.ok(bank.play({ weapon: 'switchback', kind: 'shot' }, listener, listener));
+    assert.notEqual(ctx.sources[2].buffer, report.buffer);
+    bank.silence();
+    assert.ok(ctx.sources.every(source => source.stopped));
+  } finally {
+    globalThis.fetch = oldFetch;
+    bank.dispose();
   }
 });

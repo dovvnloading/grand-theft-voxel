@@ -54,3 +54,66 @@ Five native English Eleven v4 dialogue takes, 21 spoken turns. Recorded in Chrom
 | Payment and freight lead | 16_11_18 | Tess (radio), Denny, Mara | −17.15 | −1.30 |
 
 The shop ratchet, the hatchback’s struggling starter, a loose-panel rattle and the visitor’s departing steps are original synthesized foley. A short radio tail gives the payment call a clear sign-off. One stray vocalization between the damage-branch turns was removed at silent boundaries. The victory cue follows the last spoken line. Rebuild from the five named MP3 exports using `scripts/master-opening-voices.py --mission M01 SOURCE OUTPUT`.
+
+## M02 · Harbor Rate
+
+Eight native English conversations, 33 spoken turns. Each scene is one ElevenLabs Dialogue export recorded in Chrome on December 1, 2026 with Eleven v4, 50% stability and 75% similarity. Mara uses the same Emma performer and voice ID as P00 and M01.
+
+| Character | ElevenLabs performer | Stable voice ID | Performance and perspective |
+| --- | --- | --- | --- |
+| Mara Venn | Emma - Wry, Gritty Hero | `dmWfLQZJq7wNPv9WmtiM` | Close to the player. The quick “Lou?” at East Receiving checks that Vince followed through. |
+| Vince Rallo | Justin - Calm, Fun & Friendly | `q8LPG9jwtX7MRuAmvkLs` | Easygoing at the depot. His jokes get shorter when he hears Lou is stranded. In person for the introduction, then on dispatch. |
+| Lou | Tony - Tough, Confident and Cocky | `ICwKbPHDHAM3eal5tHEZ` | The Brooklyn character voice distinguishes him from Vince over the same radio. He uses humor to deflect embarrassment. On rescue his first question comes from the passenger seat. |
+| Breakwater Runner | Meaghan | `mrmaApeLxpgZi4RK7oGq` | Clear, even delivery through the two prices and the change of destination. At the loading apron for the offer, then on the van radio. |
+
+| Scene | Original export time (UTC) | Sound design | LUFS-I | dBTP |
+| --- | --- | --- | ---: | ---: |
+| Depot offer | 16:42:05 | Cargo strap winds tight and its buckle catches | −17.10 | −1.68 |
+| Van collected | 16:42:40 | Cab door closes, latch follows | −17.22 | −1.83 |
+| Lou’s call | 16:43:15 | Short squelch opens the distressed transmission | −16.77 | −1.45 |
+| Keep the load | 16:43:45 | Two uneven knocks from the loaded crate | −17.05 | −1.65 |
+| Make room | 16:44:05 | Buckle releases and webbing slips | −17.04 | −1.47 |
+| Lou boards | 16:44:26 | Sliding door, closure, seat-belt click. Lou moves off radio | −17.66 | −1.71 |
+| Mercer settlement | 16:44:54 | Cup touches a saucer under Lou’s coffee offer | −16.84 | −1.71 |
+| East Receiving settlement | 16:45:17 | Pallet lands and a loose chain settles | −17.69 | −1.84 |
+
+The individual actors share the original scene clock. Turn boundaries fall in gaps measured against the source waveform and word timings. The delivery stinger follows the final exchange on either branch. To reproduce the mono 48 kHz Opus masters, name the source MP3s by event key and run `scripts/master-opening-voices.py --mission M02 SOURCE OUTPUT`.
+
+## M03 · Everybody Eats
+
+Eight shipped native English Eleven v4 Dialogue takes, recorded in Chrome on December 1, 2026. The 29 spoken turns use 50% stability and 75% similarity. Denny’s written page occupies a separate 4.8-second caption cue before Mara’s final reply.
+
+| Character | ElevenLabs performer | Stable voice ID | Direction |
+| --- | --- | --- | --- |
+| Mara Venn | Emma - Wry, Gritty Hero | `dmWfLQZJq7wNPv9WmtiM` | Returning lead. She answers the guard with two words. At Mercer her last reply is under her breath. |
+| Inez Calder | Beth - Bold and Smooth Narrator | `y3UNfL9XC5Bb5htg8B0q` | The library’s smoky, assertive register suits the former cargo clerk. She states the rescue fee plainly and lowers her voice when naming what Mara owes her. |
+| Kofi Mercer | Desmond - Persuasive and Reliable | `TQ1YahPcaDMsoIPw34oE` | Conversational storyteller. Give the directions as someone who knows the yard, then welcome Kian by name before talking about the food. |
+| Kian | Jesse - Animation Character, Friendly | `rLl4PSDTzX3VHL4wjSFI` | A clear, youthful voice. Suspicion in the shelter gives way to a breathless call from the car. He can finally say what he fears at Mercer. |
+| Crown guard | Rusty Malone | `507tTFX0IPtqFzGd1CAL` | A rough, weathered voice issuing a familiar order across the yard. Only the confrontation triggers this exchange. |
+
+| Scene | Original export time (UTC) | Mix | LUFS-I | dBTP |
+| --- | --- | --- | ---: | ---: |
+| Inez’s offer | 17:17:01 | Chair feet scrape as Inez offers Mara a seat | −17.09 | −1.52 |
+| Recruit Kian | 17:17:52 | Short shelter reflections and a clothing rustle | −17.00 | −1.75 |
+| Guard challenge | 17:18:13 | Heel on concrete and a short reflection off the yard steel | −17.00 | −1.75 |
+| Quiet exit | 17:18:28 | Gate catch and two footfalls on wet pavement | −17.59 | −1.80 |
+| Kian boards | 17:18:47 | Car door, belt latch and close cabin reflections | −17.04 | −1.60 |
+| Back at Mercer | 17:26:29 | A plate slides into place after Mercer offers Kian his usual booth | −17.41 | −1.63 |
+| Payment and page | 17:19:29 | Banknotes, two pager tones and time to read Denny’s message | −17.28 | −1.92 |
+| Kian down | 17:19:55 | Boot and fabric against the ground. The exchange continues across automatic checkpoint recovery | −17.12 | −1.88 |
+
+The original 17:19:05 welcome was replaced after two transcription passes misheard “dry seat.” The eight 48 kHz mono Opus masters use measured turn boundaries. The victory cue follows Mara’s last reply. Rebuild with `scripts/master-opening-voices.py --mission M03 SOURCE OUTPUT`, using one named MP3 export per scene.
+
+## M04 — Siren Test
+
+Tess Bell returns with Camilla Montgomery (`IU69j3wyvZEJus9nCIiG`). Mara Venn returns with Emma - Wry, Gritty Hero (`dmWfLQZJq7wNPv9WmtiM`). Five native Eleven v4 multi-speaker exchanges cover fourteen spoken turns. The warning begins on its own subtitle cue, 2.8 seconds before Tess speaks. The horn's motor and wall reflections, timing beam, relay contacts and workshop handling sounds share the dialogue playback clock.
+
+| Scene | Export time (UTC, 2026-12-01) | LUFS-I | dBTP |
+| --- | --- | ---: | ---: |
+| m04_started | 17:46:33 | -17.76 | -1.09 |
+| m04_line | 17:49:23 | -17.02 | -1.89 |
+| m04_siren | 17:49:36 | -17.77 | -1.42 |
+| m04_relay | 17:49:56 | -17.04 | -1.72 |
+| m04_completed | 17:50:10 | -17.64 | -1.54 |
+
+Rebuild with `scripts/master-opening-voices.py --mission M04 SOURCE OUTPUT`.

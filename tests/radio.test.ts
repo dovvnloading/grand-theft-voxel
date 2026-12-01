@@ -47,11 +47,23 @@ test('the dial shares airtime across stations and freezes when paused', () => {
   assert.equal(locked.level, frame.volume);
 });
 
-test('the shipped radio library has a playable track and station ID for every preset', () => {
+test('every shipped preset rotates through at least five playable songs', () => {
   const release = new URL('../public/radio/', import.meta.url);
   const shipped = JSON.parse(readFileSync(new URL('manifest.json', release), 'utf8'));
   for (const station of RADIO_STATIONS) {
-    assert.ok(onAir(station, shipped, 0), station.name);
+    const playable = station.tracks.filter(([id]) => Number.isFinite(shipped[id]) && shipped[id] > 0);
+    assert.ok(playable.length >= 5, `${station.name} has ${playable.length} playable songs`);
+    assert.equal(new Set(playable.map(([id]) => id)).size, playable.length, station.name);
+    const first = onAir(station, shipped, 0);
+    assert.ok(first, station.name);
+    let elapsed = -first.offset;
+    for (const [id, title] of playable) {
+      const playing = onAir(station, shipped, elapsed + shipped[id] / 2);
+      assert.equal(playing?.id, id, station.name);
+      assert.equal(playing?.title, title, station.name);
+      elapsed += shipped[id];
+    }
+    assert.equal(onAir(station, shipped, elapsed + 0.1)?.id, first.id, station.name);
     assert.ok(shipped[`id-${station.id}`] > 0, station.name);
     if (station.id !== 'dead-air') {
       assert.ok(shipped[`${station.spot.id}-1`] > 0, station.name);

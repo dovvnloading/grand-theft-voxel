@@ -50,6 +50,7 @@ test('dense city geometry stays spatially cullable with a bounded material and t
   // This verifies GPU resource layout, not browser rendering or sign artwork.
   const previous = Object.getOwnPropertyDescriptor(globalThis, 'document');
   const context = {
+    beginPath() {}, moveTo() {}, lineTo() {}, closePath() {}, stroke() {}, bezierCurveTo() {}, fill() {}, rotate() {},
     fillRect() {}, strokeRect() {}, save() {}, restore() {}, translate() {}, scale() {}, fillText() {},
     measureText: (value: string) => ({ width: value.length * 50 }),
     createRadialGradient: () => ({ addColorStop() {} }),
@@ -63,6 +64,25 @@ test('dense city geometry stays spatially cullable with a bounded material and t
   assert.ok(stats.signTextures <= 96, `authored signs use ${stats.signTextures} textures`);
   assert.ok(stats.geometryBatches <= 240, `the whole city uses ${stats.geometryBatches} geometry batches`);
   assert.ok(stats.boxInstances > 35_000, 'density is real geometry rather than a larger empty floor');
+  const shadowMaterials = new Set<THREE.Material>();
+  let pitched = 0, clipped = 0;
+  for (const object of root.children) {
+    if (!(object instanceof THREE.InstancedMesh) || !object.name.startsWith('city-chunk:')) continue;
+    const profile = object.geometry.getAttribute('cityProfile'), plan = object.geometry.getAttribute('cityPlan');
+    assert.equal(profile.count, object.count);
+    assert.equal(profile.normalized, true);
+    for (let i = 0; i < object.count; i++) {
+      if (profile.getX(i) === 1 && profile.getY(i) === 1) continue;
+      if (plan.getX(i) !== 0) clipped++;
+      else pitched++;
+      if (object.castShadow) {
+        assert.ok(object.customDepthMaterial instanceof THREE.MeshDepthMaterial, object.name);
+        shadowMaterials.add(object.customDepthMaterial);
+      }
+    }
+  }
+  assert.ok(pitched > 400 && clipped > 150, 'ordinary city blocks reach the GPU with real roof and plan profiles');
+  assert.equal(shadowMaterials.size, 1, 'a shared depth shader casts all roof profiles into sun and streetlamp maps');
   const camera = new THREE.OrthographicCamera(), frustum = new THREE.Frustum(), matrix = new THREE.Matrix4();
   for (const site of CITY_LANDMARKS.filter(item => item.site !== 'existing')) {
     frameCamera(camera, new THREE.Vector3(site.position.x, 0, site.position.z), 1280, 720, 120, 150, 33);

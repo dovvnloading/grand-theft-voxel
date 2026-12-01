@@ -1,18 +1,28 @@
+import { TEST_CAR, TEST_DONE, SHOP_RETURN, RELAY } from '../siren-test';
 import * as THREE from 'three';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+import { FXAAShader } from 'three/addons/shaders/FXAAShader.js';
 import { createCity } from './city';
+import { cityUniforms } from './city-surfaces';
+import { Atmosphere } from './atmosphere';
+import { streetLighting } from './street-lighting';
+import { CityLighting, frameSun } from './city-lighting';
+import { HorizonOcclusionPass } from './horizon-occlusion';
+import { climateAt, climateLevel, type ClimateFrame } from '../climate';
 import { createStreetLife } from './street-life';
 import { createActivityMarkers } from './activity-markers';
+import { WeaponEffects } from './weapon-effects';
+import { WEAPONS } from '../arsenal';
 import { createVehicleMesh, createCharacterMesh, disposeModel, poseCharacter, poseCharacterAction, poseVehicle } from './models';
-import { frameCamera, groundViewBounds } from './camera';
+import { frameCamera, groundViewBounds, streetCameraDepth } from './camera';
 import { WORLD } from '../world';
 import { CAMPAIGN_CONTACTS } from '../campaign-content';
 import { M03_ENCOUNTER } from '../m03-content';
-import type { GameState, GameInput, NpcState, Vec2 } from '../core/types';
+import type { GameEvent, GameState, GameInput, NpcState, Vec2 } from '../core/types';
 import { activePosition, objectiveFor } from '../core/simulation';
 
 interface Pose { x: number; z: number; heading: number }
@@ -84,9 +94,13 @@ export class GameRenderer {
   private sun = new THREE.DirectionalLight(0xffdcb4, 2.4);
   private bloom: UnrealBloomPass;
   private grading: ShaderPass;
-  private rain: THREE.LineSegments;
-  private rainData: Float32Array;
-  private rainCount = 900;
+  private occlusion: HorizonOcclusionPass;
+  private lighting: CityLighting;
+  private streetLamp = new THREE.SpotLight(0xffd096, 0, 24, 1.17, .60, 2);
+  private antialias: ShaderPass;
+  private atmosphere: Atmosphere;
+  private readonly surfaceUniforms = cityUniforms();
+  private readonly reflectedRay = new THREE.Vector4();
   private beacon = new THREE.Group();
   private beaconRing: THREE.Mesh;
   private playerRing: THREE.Mesh;
@@ -98,6 +112,7 @@ export class GameRenderer {
   private particleMesh: THREE.InstancedMesh;
   private matrix = new THREE.Object3D();
   private streetLife: ReturnType<typeof createStreetLife>;
+  private weapons: WeaponEffects;
   private activityMarkers: ReturnType<typeof createActivityMarkers>;
   private storyContacts = new Map<keyof typeof CAMPAIGN_CONTACTS, THREE.Group>();
   private encounterActors = new Map<string, EncounterView>();
@@ -119,51 +134,45 @@ export class GameRenderer {
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 1.18;
+    this.renderer.toneMappingExposure = 1.16;
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.info.autoReset = false;
-    this.scene.background = new THREE.Color(0x102427);
-    this.scene.fog = new THREE.Fog(0x173033, 220, 510);
-    this.scene.add(new THREE.HemisphereLight(0xc4e2db, 0x29363a, 2.0));
     this.sun.position.set(-50, 100, 10);
     this.sun.castShadow = true;
-    this.sun.shadow.mapSize.set(2048, 2048);
-    Object.assign(this.sun.shadow.camera, { left: -120, right: 120, top: 120, bottom: -120, near: 1, far: 240 });
-    this.sun.shadow.bias = -.0005;
-    this.sun.shadow.normalBias = .3;
+    const mapSize = Math.min(3072, this.renderer.capabilities.maxTextureSize);
+    this.sun.shadow.mapSize.set(mapSize, mapSize);
+    this.sun.shadow.bias = -.00013;
+    this.sun.shadow.normalBias = .063;
     this.scene.add(this.sun, this.sun.target);
-    const cool = new THREE.DirectionalLight(0x79bac9, .7);
-    cool.position.set(90, 45, -70);
-    this.scene.add(cool);
-    this.city = createCity(this.scene);
+    this.streetLamp.castShadow = true;
+    this.streetLamp.shadow.autoUpdate = false;
+    this.streetLamp.shadow.mapSize.set(512, 512);
+    this.streetLamp.shadow.camera.near = .4;
+    this.streetLamp.shadow.bias = -.0004; this.streetLamp.shadow.normalBias = .035;
+    this.scene.add(this.streetLamp, this.streetLamp.target);
+    this.atmosphere = new Atmosphere(this.scene, this.sun, this.surfaceUniforms);
+    this.city = createCity(this.scene, this.surfaceUniforms);
+    this.lighting = new CityLighting(this.scene, this.renderer, this.surfaceUniforms);
     this.scene.add(this.player);
+    this.weapons = new WeaponEffects(this.scene, model => this.lighting.apply(model));
 
     this.composer = new EffectComposer(this.renderer);
-    this.composer.addPass(new RenderPass(this.scene, this.camera));
-    this.bloom = new UnrealBloomPass(new THREE.Vector2(innerWidth, innerHeight), .3, .5, 1.1);
-    this.composer.addPass(this.bloom);
-    this.grading = new ShaderPass({
-      uniforms: { tDiffuse: { value: null }, time: { value: 0 }, grain: { value: .018 } },
-      vertexShader: 'varying vec2 vUv; void main(){vUv=uv; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0);}',
-      fragmentShader: `uniform sampler2D tDiffuse; uniform float time; uniform float grain; varying vec2 vUv;
-        void main(){ vec4 col=texture2D(tDiffuse,vUv); vec2 p=vUv-.5;
-        float vignette=1.0-.36*dot(p*1.15,p*1.15);
-        float n=fract(sin(dot(vUv+fract(time),vec2(12.9898,78.233)))*43758.5453)-.5;
-        col.rgb*=vignette; col.rgb+=n*grain; gl_FragColor=col; }`,
-    });
-    this.composer.addPass(this.grading);
-    this.composer.addPass(new OutputPass());
-
-    this.rainData = new Float32Array(this.rainCount * 6);
-    for (let i = 0; i < this.rainCount; i++) {
-      const x = (Math.random() - .5) * 220, y = Math.random() * 70, z = (Math.random() - .5) * 220;
-      this.rainData.set([x, y, z, x - .5, y + 2.4, z + .25], i * 6);
+    for (const target of [this.composer.renderTarget1, this.composer.renderTarget2]) {
+      target.depthTexture = new THREE.DepthTexture(target.width, target.height, THREE.UnsignedIntType);
     }
-    const rainGeometry = new THREE.BufferGeometry();
-    rainGeometry.setAttribute('position', new THREE.BufferAttribute(this.rainData, 3));
-    this.rain = new THREE.LineSegments(rainGeometry, new THREE.LineBasicMaterial({ color: 0xb5d4cf, transparent: true, opacity: .16, depthWrite: false }));
-    this.rain.frustumCulled = false;
-    this.scene.add(this.rain);
+    this.composer.addPass(new RenderPass(this.scene, this.camera));
+    this.occlusion = new HorizonOcclusionPass(this.camera);
+    this.composer.addPass(this.occlusion);
+    this.grading = new ShaderPass(streetLighting);
+    this.grading.uniforms.tVisibility.value = this.occlusion.target.texture;
+    this.grading.uniforms.uDistrictLight.value = this.surfaceUniforms.uDistrictLight.value;
+    this.grading.uniforms.uDistrictBounds.value.copy(this.surfaceUniforms.uDistrictBounds.value);
+    this.composer.addPass(this.grading);
+    this.bloom = new UnrealBloomPass(new THREE.Vector2(innerWidth, innerHeight), .29, .48, .99);
+    this.composer.addPass(this.bloom);
+    this.composer.addPass(new OutputPass());
+    this.antialias = new ShaderPass(FXAAShader);
+    this.composer.addPass(this.antialias);
 
     this.beaconRing = new THREE.Mesh(new THREE.RingGeometry(3.35, 3.5, 48), new THREE.MeshBasicMaterial({ color: 0xf7c577, transparent: true, opacity: .9, side: THREE.DoubleSide, depthWrite: false }));
     this.beaconRing.rotation.x = -Math.PI / 2;
@@ -207,9 +216,11 @@ export class GameRenderer {
     this.activityMarkers = createActivityMarkers(this.scene);
     this.createStoryContacts();
     this.createChapterContacts();
+    this.lighting.apply(this.scene);
     this.resizeObserver = new ResizeObserver(() => this.resize());
     this.resizeObserver.observe(container);
     this.resize();
+    this.weapons.prepare(this.renderer, this.camera, this.scene, this.composer.readBuffer);
   }
 
   private createStoryContacts(): void {
@@ -254,7 +265,7 @@ export class GameRenderer {
     if (this.holdYardVisitor && this.strangerDepartureAt !== null) this.strangerDepartureAt = this.time;
     const departureElapsed = this.strangerDepartureAt === null ? null : this.time - this.strangerDepartureAt;
     const visible: Record<keyof typeof CAMPAIGN_CONTACTS, boolean> = {
-      tess: true,
+      tess: campaign.testGate < 0 || campaign.testBest > 0 || campaign.testGate === TEST_DONE || (campaign.testGate === SHOP_RETURN && Math.hypot(state.player.x - RELAY.x,state.player.z - RELAY.z) < 6) || (campaign.testGate === 0 && state.player.vehicleId !== TEST_CAR),
       customer: stage === 'm01_collect' || stage === 'm01_return',
       runner: campaign.m01Complete,
       vince: stage === 'm02_offer' || stage === 'm02_collect' || stage === 'm02_drive',
@@ -268,6 +279,9 @@ export class GameRenderer {
       mesh.visible = state.mission.completed && visible[id];
       if (!mesh.visible) continue;
       mesh.position.set(contact.x, 0, contact.z); mesh.rotation.y = -contact.heading;
+      if (id === 'tess' && campaign.testGate === SHOP_RETURN) {
+        mesh.position.set(RELAY.x + 2.6,0,RELAY.z - .8); mesh.rotation.y = Math.PI;
+      }
       let walking = false;
       // Hold the yard exchange, then walk through its actual west entrance.
       // This is presentation only; the simulation owns every story outcome.
@@ -332,7 +346,7 @@ export class GameRenderer {
     label.position.y = .44; label.renderOrder = 10;
     const indicatorGeometry = new THREE.BufferGeometry(); indicatorGeometry.setAttribute('position', new THREE.Float32BufferAttribute([0, .35, 0, -.29, -.22, 0, .29, -.22, 0], 3));
     const indicator = new THREE.Mesh(indicatorGeometry, overlay(color)); indicator.material.side = THREE.DoubleSide; indicator.position.y = 1.05; indicator.renderOrder = 10;
-    status.add(backdrop, health, awareness, label, indicator); this.scene.add(group);
+    status.add(backdrop, health, awareness, label, indicator); this.lighting.apply(body); this.scene.add(group);
     return { group, body, status, health, awareness, cone, ring, warning, indicator, labelTexture, gait: 0 };
   }
 
@@ -353,6 +367,7 @@ export class GameRenderer {
       view.gait += dt * (actor.moving ? actor.mode === 'chase' || actor.mode === 'following' ? 13 : 7 : 0);
       poseCharacter(view.body, view.gait, actor.moving ? 1 : 0, actor.mode === 'chase');
       poseCharacterAction(view.body, { windup: actor.mode === 'windup' ? actor.actionTimer / .6 : 0, stunned: actor.mode === 'stunned' || actor.stunTimer > 0, downed: actor.mode === 'downed', retreating: actor.mode === 'retreat', strike: actor.mode === 'chase' && actor.attackCooldown > .72 ? (actor.attackCooldown - .72) / .18 : 0 });
+      view.status.visible = !guard || actor.mode !== 'downed';
       view.status.quaternion.copy(this.camera.quaternion); view.status.position.y = riding ? 3.7 : 3.2;
       const health = THREE.MathUtils.clamp(actor.health / (guard ? 60 : 100), 0, 1);
       view.health.scale.x = Math.max(.001, health); view.health.position.x = -1.2 + health * 1.2;
@@ -360,15 +375,15 @@ export class GameRenderer {
       view.awareness.visible = guard && actor.mode !== 'retreat';
       view.awareness.scale.x = Math.max(.001, actor.awareness); view.awareness.position.x = -1.2 + actor.awareness * 1.2;
       const alert = actor.mode === 'chase' || actor.mode === 'windup';
-      view.indicator.visible = !guard || actor.awareness > .08;
+      view.indicator.visible = !guard || (actor.mode !== 'downed' && actor.awareness > .08);
       view.indicator.material.color.setHex(guard ? alert ? 0xf26a4b : 0xffd581 : actor.mode === 'waiting' ? 0xf3d28f : 0x8be5d6);
       view.indicator.rotation.z = !guard && actor.mode === 'waiting' ? Math.PI : 0;
-      view.ring.visible = !riding;
+      view.ring.visible = !riding && actor.mode !== 'downed';
       view.ring.material.color.setHex(actor.damageCooldown > 0 ? 0xff8b6b : guard ? alert ? 0xf27853 : 0xe7b864 : 0x8be5d6);
       view.ring.rotation.z = actor.mode === 'stunned' && !this.reducedMotion ? this.time * 2.5 : guard ? 0 : Math.PI / 4;
       view.warning.visible = actor.mode === 'windup'; view.warning.rotation.z = -heading;
       view.warning.scale.setScalar(.75 + (1 - Math.min(1, actor.actionTimer / .6)) * .25);
-      view.cone.visible = guard && !['stunned', 'retreat'].includes(actor.mode);
+      view.cone.visible = guard && !['stunned', 'retreat', 'downed'].includes(actor.mode);
       if (view.cone.visible) {
         view.cone.material.color.setHex(alert ? 0xf0855c : 0xf2d48b); view.cone.material.opacity = .07 + actor.awareness * .08;
         const data = view.cone.geometry.attributes.position as THREE.BufferAttribute;
@@ -395,11 +410,12 @@ export class GameRenderer {
   }
 
   snapToPlayer(state: GameState): void {
+    this.weapons.clear();
     const p = activePosition(state);
     this.focus.set(p.x, 0, p.z);
-    this.viewHeight = state.player.vehicleId ? 96 : 64;
+    this.viewHeight = this.streetViewHeight(!!state.player.vehicleId, 0);
     this.cameraHeight = 150;
-    this.cameraDepth = 33;
+    this.cameraDepth = streetCameraDepth(p, WORLD, this.cameraHeight, this.reducedMotion ? 48 : 78);
     this.previous.clear();
     this.shake = 0;
     this.playerStride = 0; this.playerGait = 0;
@@ -413,6 +429,9 @@ export class GameRenderer {
     this.composer.setPixelRatio(this.renderer.getPixelRatio());
     this.renderer.shadowMap.enabled = quality === 'high';
     this.bloom.enabled = quality === 'high';
+    this.occlusion.enabled = quality === 'high';
+    this.antialias.enabled = quality === 'high';
+    this.grading.uniforms.detailed.value = quality === 'high';
     this.resize();
   }
 
@@ -421,13 +440,20 @@ export class GameRenderer {
     this.shake = Math.min(.9, force * .03);
     for (let i = 0; i < Math.min(22, 4 + force); i++) this.spawnParticle(x, z, .4, 0xe4af6a, .7, .12 + Math.random() * .15, 3.5);
   }
+  weaponEvent(event:GameEvent,inVehicle:boolean):void {
+    this.weapons.event(event,inVehicle,this.reducedMotion,this.reducedFlashes);
+    if(event.effect?.kind==='blast' || event.effect?.kind==='shot'){
+      this.streetLife.disturb(event.x!,event.z!,event.effect.kind==='blast'?21:13);
+      if(event.effect.kind==='blast'&&!this.reducedMotion)this.shake=Math.max(this.shake,.26);
+    }
+  }
 
   private spawnParticle(x: number, z: number, y: number, color: number, life: number, size: number, speed: number): void {
     if (this.particlePool.length >= 180) return;
     this.particlePool.push({ position: new THREE.Vector3(x, y, z), velocity: new THREE.Vector3((Math.random() - .5) * speed, Math.random() * speed, (Math.random() - .5) * speed), life, maxLife: life, size, color: new THREE.Color(color) });
   }
 
-  render(state: GameState, input: GameInput, dt: number, alpha: number, titleMode: boolean, paused: boolean): void {
+  render(state: GameState, input: GameInput, dt: number, alpha: number, titleMode: boolean, paused: boolean, climate: ClimateFrame = climateAt(state.time, true)): void {
     this.renderer.info.reset();
     if (paused) dt = 0;
     this.time += dt;
@@ -446,7 +472,10 @@ export class GameRenderer {
       if (mesh && (mesh.userData.kind !== entity.kind || mesh.userData.color !== entity.color)) {
         disposeModel(mesh); this.actors.delete(entity.id); mesh = undefined;
       }
-      if (!mesh) { mesh = createVehicleMesh(entity.kind, entity.color); this.actors.set(entity.id, mesh); this.scene.add(mesh); }
+      if (!mesh) {
+        mesh = createVehicleMesh(entity.kind, entity.color);
+        this.lighting.apply(mesh); this.actors.set(entity.id, mesh); this.scene.add(mesh);
+      }
       const previous = this.previous.get(entity.id) ?? entity;
       mesh.position.set(THREE.MathUtils.lerp(previous.x, entity.x, alpha), .035, THREE.MathUtils.lerp(previous.z, entity.z, alpha));
       mesh.rotation.y = -angleLerp(previous.heading, entity.heading, alpha);
@@ -468,14 +497,17 @@ export class GameRenderer {
     this.playerGait = damp(this.playerGait, !vehicle && state.player.moving ? 1 : 0, 12, dt);
     this.playerStride += dt * this.playerGait * (state.player.sprinting ? 16 : 10);
     poseCharacter(this.player, this.playerStride, this.playerGait, state.player.sprinting);
-    poseCharacterAction(this.player, { strike: state.foot.attackTimer / .22, dodge: state.foot.dodgeTimer / .24, sneaking: state.foot.sneaking });
+    const weapon=state.arsenal.equipped;
+    poseCharacterAction(this.player, { strike: state.foot.attackTimer / .22, dodge: state.foot.dodgeTimer / .24, sneaking: state.foot.sneaking,
+      armed:weapon!=='unarmed', oneHanded:weapon!=='unarmed' && (WEAPONS[weapon].oneHanded || weapon==='depth-charge'), recoil:this.reducedMotion?0:state.arsenal.kick,reloading:state.arsenal.reloadLeft>0 });
     const displayedPosition = vehicle ? this.actors.get(vehicle.id)!.position : this.player.position;
+    this.weapons.update(state,displayedPosition,dt,titleMode,this.reducedMotion,this.reducedFlashes);
     this.playerRing.visible = !titleMode;
     this.playerRing.position.set(displayedPosition.x, .27, displayedPosition.z);
     this.playerRing.scale.setScalar(vehicle ? 1.75 : 1);
     (this.playerRing.material as THREE.MeshBasicMaterial).opacity = vehicle ? .16 : .65;
     const aimHeading = Math.atan2(state.foot.aimX, -state.foot.aimZ);
-    this.aimArrow.visible = !vehicle && !titleMode;
+    this.aimArrow.visible = !vehicle && !titleMode && weapon==='unarmed';
     this.aimArrow.position.set(displayedPosition.x + state.foot.aimX * 1.85, .28, displayedPosition.z + state.foot.aimZ * 1.85);
     this.aimArrow.rotation.y = -aimHeading;
     this.aimArrow.material.color.setHex(state.foot.sneaking ? 0x8cdcc7 : 0xf4dc9a);
@@ -484,22 +516,27 @@ export class GameRenderer {
     this.strikeArc.material.opacity = this.reducedFlashes ? .45 : .35 + state.foot.attackTimer / .22 * .5;
 
     const objective = objectiveFor(state, WORLD);
-    this.beacon.visible = !titleMode && objective.target !== null;
+    const nearbyProp = objective.target && ['offer', 'ticket', 'debrief'].includes(state.mission.stage) &&
+      Math.hypot(objective.target.x - state.player.x, objective.target.z - state.player.z) < 12;
+    this.beacon.visible = !titleMode && objective.target !== null && !nearbyProp;
     if (objective.target) this.beacon.position.set(objective.target.x, 0, objective.target.z);
     this.beaconRing.scale.setScalar(this.reducedMotion ? 1 : 1 + Math.sin(time * 2.5) * .05);
-    this.city.update(dt, time, this.reducedMotion || this.reducedFlashes, state.campaign.yardProtected);
+    this.city.update(dt, time, this.reducedMotion || this.reducedFlashes, state.campaign.yardProtected, state.campaign.testGate === SHOP_RETURN || state.campaign.testBest > 0);
     if (titleMode) this.desiredFocus.set(11 + (this.reducedMotion ? 0 : Math.sin(time * .035) * 3), 0, 5 + (this.reducedMotion ? 0 : Math.cos(time * .04) * 2));
     else this.desiredFocus.set(pos.x + (vehicle?.vx ?? 0) * .48, 0, pos.z + (vehicle?.vz ?? 0) * .48);
     this.focus.lerp(this.desiredFocus, 1 - Math.exp(-(titleMode ? .7 : this.reducedMotion ? 12 : 4.3) * dt));
-    this.viewHeight = damp(this.viewHeight, (titleMode ? 180 : vehicle ? 94 + Math.min(speed, 32) * .9 : 64) * this.zoom, 2.6, dt);
-    this.cameraDepth = damp(this.cameraDepth, titleMode ? 82 : 33, 2, dt);
+    this.viewHeight = damp(this.viewHeight, titleMode ? 180 : this.streetViewHeight(!!vehicle, speed), 2.6, dt);
+    const depth = titleMode ? 96 : streetCameraDepth(displayedPosition, WORLD, this.cameraHeight, this.reducedMotion ? 48 : 78);
+    this.cameraDepth = Math.min(depth, damp(this.cameraDepth, depth, 2.2, dt));
     const shake = this.reducedMotion ? 0 : this.shake;
     this.shake = Math.max(0, this.shake - dt * 2);
     this.updateCamera(Math.sin(time * 74) * shake);
-    this.sun.position.set(this.focus.x - 55, 105, this.focus.z + 30);
-    this.sun.target.position.copy(this.focus);
+    this.atmosphere.update(climate, state.time, this.focus, this.viewHeight, this.canvas.height, this.quality === 'low', this.reducedMotion, this.reducedFlashes);
+    frameSun(this.sun, this.camera, this.focus, this.surfaceUniforms);
+    this.lightNearestStreetLamp(displayedPosition);
     for (let i = 0; i < 2; i++) {
-      this.headlights[i].visible = !!vehicle;
+      // Keep the shader light count stable when Mara gets out or a car is wrecked.
+      this.headlights[i].intensity = vehicle && vehicle.health > 0 ? 28 : 0;
       if (vehicle) {
         const heading = -this.actors.get(vehicle.id)!.rotation.y;
         const rightX = Math.cos(heading), rightZ = Math.sin(heading);
@@ -509,21 +546,16 @@ export class GameRenderer {
         this.lightTargets[i].position.set(displayedPosition.x + fX * 20, 0, displayedPosition.z + fZ * 20);
       }
     }
-    this.rain.position.set(this.focus.x, 0, this.focus.z);
-    if (!this.reducedMotion && dt > 0) {
-      for (let i = 0; i < this.rainCount; i++) {
-        const idx = i * 6;
-        this.rainData[idx + 1] -= dt * 31; this.rainData[idx + 4] -= dt * 31;
-        if (this.rainData[idx + 1] < 0) { this.rainData[idx + 1] += 70; this.rainData[idx + 4] += 70; }
-      }
-      this.rain.geometry.attributes.position.needsUpdate = true;
-    }
-    this.rain.visible = !this.reducedMotion;
     this.streetLife.update(state, dt, this.focus, view);
     this.activityMarkers.update(state, this.camera, this.focus, titleMode);
     this.updateStoryContacts(state);
     this.updateEncounterActors(state, dt, alpha, titleMode);
-    if (!this.reducedMotion && vehicle && speed > 8 && Math.random() < dt * 35) this.spawnParticle(pos.x - Math.sin(vehicle.heading) * 2, pos.z + Math.cos(vehicle.heading) * 2, .15, input.handbrake ? 0xb3c4bd : 0x567f7b, .45, .14, 1.5);
+    if (!this.reducedMotion && vehicle && speed > 8) {
+      const snow = this.surfaceUniforms.uSnowCover.value, wet = this.surfaceUniforms.uWet.value;
+      const spray = input.handbrake ? 1 : Math.max(snow, wet);
+      if (Math.random() < dt * 31 * spray) this.spawnParticle(pos.x - Math.sin(vehicle.heading) * 2, pos.z + Math.cos(vehicle.heading) * 2, .15,
+        snow > .6 ? 0xc5d8e1 : wet > .45 ? 0x8ca9ba : 0x92908a, .42, .12 + snow * .1, 1.35);
+    }
     if (this.reducedMotion) this.particlePool.length = 0;
     let particleIndex = 0;
     this.particlePool = this.particlePool.filter(p => {
@@ -540,8 +572,40 @@ export class GameRenderer {
     this.particleMesh.count = particleIndex; this.particleMesh.instanceMatrix.needsUpdate = true;
     if (this.particleMesh.instanceColor) this.particleMesh.instanceColor.needsUpdate = true;
     this.grading.uniforms.time.value = this.reducedMotion ? 0 : time * .07;
-    this.grading.uniforms.grain.value = this.reducedMotion ? 0 : .012;
+    this.grading.uniforms.grain.value = this.reducedMotion ? 0 : .004;
+    if (this.quality === 'high') {
+      const u = this.grading.uniforms, c = this.camera, axis = c.matrixWorld.elements;
+      u.tDepth.value = this.composer.readBuffer.depthTexture;
+      u.wet.value = this.surfaceUniforms.uWet.value;
+      u.depthSpan.value = c.far - c.near;
+      u.viewSize.value.set(c.right - c.left, c.top - c.bottom);
+      u.toEye.value.set(axis[8], axis[9], axis[10]);
+      u.airDensity.value = .055 * climateLevel(climate, 'haze') + .013 * climateLevel(climate, 'rain');
+      u.clipToWorld.value.multiplyMatrices(c.matrixWorld, c.projectionMatrixInverse);
+      this.reflectedRay.set(-axis[8], axis[9], -axis[10], 0).applyMatrix4(c.matrixWorldInverse).applyMatrix4(c.projectionMatrix);
+      u.reflectedStep.value.set(this.reflectedRay.x * .5, this.reflectedRay.y * .5, this.reflectedRay.z * .5);
+    } else this.grading.uniforms.tDepth.value = null;
     this.composer.render(dt);
+  }
+
+  private lightNearestStreetLamp(position: Vec2): void {
+    let nearest = Infinity, second = Infinity, fixture;
+    const lamp = this.streetLamp;
+    lamp.intensity = 0;
+    if (this.quality !== 'high') return;
+    for (const source of this.city.streetLamps) {
+      const dist2 = (source.x - position.x) ** 2 + (source.z - position.z) ** 2;
+      if (dist2 < nearest) { second = nearest; nearest = dist2; fixture = source; }
+      else if (dist2 < second) second = dist2;
+    }
+    if (!fixture || nearest > 21 * 21) return;
+    const distance = Math.sqrt(nearest);
+    // The baked lights overlap. Fade the additional moving shadow to zero where two fixtures exchange priority.
+    const weight = (1 - THREE.MathUtils.smoothstep(distance, 12, 21)) * THREE.MathUtils.smoothstep(Math.sqrt(second) - distance, 0, 5);
+    lamp.position.set(fixture.x, fixture.height, fixture.z);
+    lamp.target.position.set(fixture.x, .05, fixture.z);
+    lamp.color.setHex(fixture.color); lamp.intensity = 112 * weight;
+    lamp.shadow.needsUpdate = weight > .004;
   }
 
   project(x: number, z: number, y = 0): { x: number; y: number; visible: boolean } {
@@ -567,9 +631,16 @@ export class GameRenderer {
     frameCamera(this.camera, this.focus, this.container.clientWidth, this.container.clientHeight, this.viewHeight, this.cameraHeight, this.cameraDepth, shakeX);
   }
 
+  private streetViewHeight(driving: boolean, speed: number): number {
+    return (driving ? 77 + Math.min(speed, 34) * 1.20 : 51) * this.zoom;
+  }
+
   private resize(): void {
     const width = Math.max(1, this.container.clientWidth), height = Math.max(1, this.container.clientHeight);
     this.renderer.setSize(width, height); this.composer.setSize(width, height);
+    this.antialias.uniforms.resolution.value.set(1 / this.canvas.width, 1 / this.canvas.height);
+    this.grading.uniforms.pixel.value.copy(this.antialias.uniforms.resolution.value);
+    this.atmosphere.resize(width / height);
     this.updateCamera();
   }
 
@@ -579,15 +650,15 @@ export class GameRenderer {
   }
 
   dispose(): void {
-    this.resizeObserver.disconnect(); this.city.dispose();
+    this.resizeObserver.disconnect(); this.city.dispose(); this.atmosphere.dispose();
     this.actors.forEach(disposeModel); this.actors.clear();
-    this.streetLife.dispose(); this.activityMarkers.dispose();
+    this.streetLife.dispose(); this.activityMarkers.dispose(); this.weapons.dispose();
     this.storyContacts.forEach(disposeModel); this.storyContacts.clear();
     this.chapterContacts.forEach(disposeModel); this.chapterContacts.clear();
     this.encounterActors.forEach(view => { view.labelTexture.dispose(); disposeModel(view.group); }); this.encounterActors.clear();
     disposeModel(this.player);
     for (const pass of this.composer.passes) pass.dispose();
-    this.composer.dispose(); this.sun.shadow.dispose();
+    this.composer.dispose(); this.sun.shadow.dispose(); this.streetLamp.shadow.dispose(); this.lighting.dispose();
     const geometries = new Set<THREE.BufferGeometry>(), materials = new Set<THREE.Material>();
     this.scene.traverse(obj => { if (obj instanceof THREE.Mesh || obj instanceof THREE.LineSegments) { geometries.add(obj.geometry); (Array.isArray(obj.material) ? obj.material : [obj.material]).forEach(m => materials.add(m)); } });
     geometries.forEach(geometry => geometry.dispose()); materials.forEach(material => material.dispose());

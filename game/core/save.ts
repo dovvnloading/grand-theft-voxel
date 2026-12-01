@@ -1,4 +1,7 @@
+import { TEST_DONE, TEST_CAR } from '../siren-test';
 import { createGame, resetCheckpoint } from './simulation';
+import { AMMO, freshLoadout, isWeapon, WEAPONS, WEAPON_IDS, type AmmoId, type Loadout } from '../arsenal';
+import { SUPPLY_SITES, weaponReleased } from '../supplies';
 import { createCampaign } from './campaign';
 import { PROLOGUE_STAGES } from '../content';
 import { awaitingTicket } from './prologue';
@@ -17,6 +20,45 @@ const fail = (message: string): never => { throw new SaveValidationError(message
 const object = (v: unknown, label: string): Record<string, unknown> => v !== null && typeof v === 'object' && !Array.isArray(v) ? v as Record<string, unknown> : fail(`${label} is missing or invalid.`);
 const number = (v: unknown, label: string, lo = 0, hi = 1e9, integer = false): number => typeof v === 'number' && Number.isFinite(v) && v >= lo && v <= hi && (!integer || Number.isInteger(v)) ? v : fail(`${label} is out of range.`);
 const boolean = (v: unknown, label: string): boolean => typeof v === 'boolean' ? v : fail(`${label} is invalid.`);
+function readLoadout(value: unknown, progress: Pick<GameState, 'city' | 'campaign' | 'mission'>, time: number): Loadout {
+  const base = freshLoadout();
+  if (value === undefined) return base;
+  const source = object(value, 'Equipment'), loaded = object(source.loaded, 'Loaded ammunition');
+  if (source.equipped !== 'unarmed' && !isWeapon(source.equipped)) return fail('Unknown equipped weapon.');
+  if (Object.keys(loaded).some(id => !isWeapon(id))) fail('Unknown magazine.');
+  for (const id of WEAPON_IDS) base.loaded[id] = number(loaded[id], WEAPONS[id].name, 0, WEAPONS[id].capacity, true);
+  if (!('owned' in source || 'reserve' in source || 'restockAt' in source || 'partialPacks' in source)) {
+    // Old saves initialized every magazine. Only the equipped slot records an actual player choice.
+    const legacy = freshLoadout(), id = source.equipped;
+    if (id !== 'unarmed' && weaponReleased(progress, id)) {
+      legacy.owned.push(id); legacy.equipped = id; legacy.loaded[id] = base.loaded[id];
+    }
+    return legacy;
+  }
+  if (!Array.isArray(source.owned) || !source.owned.every(isWeapon) ||
+    new Set(source.owned).size !== source.owned.length) return fail('Invalid weapon ownership.');
+  base.owned = [...source.owned];
+  base.equipped = source.equipped;
+  if (base.equipped !== 'unarmed' && !base.owned.includes(base.equipped) ||
+    WEAPON_IDS.some(id => base.loaded[id] > 0 && !base.owned.includes(id)) ||
+    base.owned.some(id => !weaponReleased(progress, id))) fail('The loadout disagrees with earned access.');
+  const reserve = object(source.reserve, 'Ammunition reserve');
+  if (Object.keys(reserve).some(id => !Object.hasOwn(AMMO, id))) fail('Unknown ammunition.');
+  for (const id of Object.keys(AMMO) as AmmoId[]) base.reserve[id] = number(reserve[id], AMMO[id].name, 0, AMMO[id].cap, true);
+  const restocks = object(source.restockAt, 'Supply replenishment');
+  for (const [id, due] of Object.entries(restocks)) {
+    const site = SUPPLY_SITES.find(site => site.id === id);
+    if (!site || site.kind === 'case' || site.kind === 'locker' && !base.owned.includes(site.weapon)) return fail('Invalid supply source.');
+    base.restockAt[id] = number(due, 'Supply replenishment time', 0, time + site.refill.interval + .001);
+  }
+  const partial = source.partialPacks === undefined ? {} : object(source.partialPacks, 'Open ammunition tins');
+  for (const [id, rounds] of Object.entries(partial)) {
+    const site = SUPPLY_SITES.find(site => site.id === id);
+    if (!site || site.kind !== 'ammo' || base.restockAt[id] !== undefined) return fail('Invalid open ammunition tin.');
+    base.partialPacks[id] = number(rounds, 'Rounds remaining in tin', 1, site.refill.amount - 1, true);
+  }
+  return base;
+}
 function readVehicle(value: unknown, world: WorldDefinition, label: string, minimumHealth: number): VehicleSnapshot {
   const car = object(value, label), kinds: VehicleKind[] = ['compact', 'sedan', 'coupe', 'van', 'patrol'];
   if (!kinds.includes(car.kind as VehicleKind)) fail(`${label} type is unknown.`);
@@ -43,6 +85,9 @@ function readCampaign(value: unknown, prologueComplete: boolean, paid: Set<strin
   if (data.m03Approach !== null && data.m03Approach !== 'quiet' && data.m03Approach !== 'confront') fail('Unknown extraction approach.');
   const campaign: CampaignState = {
     stage: data.stage as CampaignState['stage'],
+    testGate: number(data.testGate === undefined ? -1 : data.testGate, 'Test gate', -1, TEST_DONE, true),
+    testTime: number(data.testTime ?? 0, 'Lap clock', 0, 1e9), testBest: number(data.testBest ?? 0, 'Best lap', 0, 1e9),
+    testSport: boolean(data.testSport ?? false, 'Handling setup'),
     m01Complete: boolean(data.m01Complete, 'M01 completion'),
     m02Complete: boolean(data.m02Complete, 'M02 completion'),
     m03Complete: boolean(data.m03Complete, 'M03 completion'),
@@ -61,6 +106,7 @@ function readCampaign(value: unknown, prologueComplete: boolean, paid: Set<strin
     freightUnlocked: boolean(data.freightUnlocked, 'Freight access'),
     lastPayout: number(data.lastPayout, 'Last campaign payment', 0, 420, true),
   };
+  if ((campaign.testGate < 0 && (campaign.testBest > 0 || campaign.testTime > 0)) || (!campaign.m03Complete && campaign.testGate !== -1) || (campaign.testSport && !campaign.testBest) || (campaign.testGate === TEST_DONE && campaign.testBest <= 0)) fail('Invalid Siren Test progress.');
   const stageIndex = stages.indexOf(campaign.stage);
   if (campaign.m01Complete !== (stageIndex >= 3) || campaign.m02Complete !== (stageIndex >= 9) || campaign.m03Complete !== (campaign.stage === 'complete')) fail('Campaign milestones disagree with the active job.');
   if (campaign.workshopUnlocked !== campaign.m01Complete || campaign.freightUnlocked !== campaign.m02Complete || campaign.yardProtected !== campaign.m03Complete) fail('Campaign services disagree with completed jobs.');
@@ -90,11 +136,11 @@ function readCampaign(value: unknown, prologueComplete: boolean, paid: Set<strin
 
 function readCampaignVehicles(value: unknown, world: WorldDefinition): VehicleSnapshot[] {
   if (value === undefined) return [];
-  if (!Array.isArray(value) || value.length > 2) fail('Campaign vehicles are invalid.');
+  if (!Array.isArray(value) || value.length > 3) fail('Campaign vehicles are invalid.');
   const vehicles = (value as unknown[]).map((car, index) => readVehicle(car, world, `Campaign vehicle ${index + 1}`, 0));
   if (new Set(vehicles.map(car => car.id)).size !== vehicles.length) fail('A campaign vehicle is duplicated.');
   for (const car of vehicles) {
-    if ((car.id !== 'm01-recovery' || car.kind !== 'compact') && (car.id !== 'm02-freight' || car.kind !== 'van')) fail('Unknown campaign vehicle.');
+    if ((car.id !== 'm01-recovery' || car.kind !== 'compact') && (car.id !== 'm02-freight' || car.kind !== 'van') && (car.id !== TEST_CAR || car.kind !== 'coupe')) fail('Unknown campaign vehicle.');
   }
   return vehicles;
 }
@@ -120,7 +166,7 @@ function readActors(value: unknown, world: WorldDefinition, campaign: CampaignSt
     if (Object.keys(actor).some(key => !fields.includes(key)) || !actorIds.includes(String(actor.id))) fail('Unknown extraction actor.');
     const worker = actor.id === 'm03-worker';
     if (actor.role !== (worker ? 'worker' : 'guard')) fail('An extraction actor has the wrong role.');
-    const modes = worker ? ['waiting', 'following', 'riding', 'safe', 'downed'] : ['patrol', 'suspicious', 'chase', 'windup', 'stunned', 'retreat'];
+    const modes = worker ? ['waiting', 'following', 'riding', 'safe', 'downed'] : ['patrol', 'suspicious', 'chase', 'windup', 'stunned', 'retreat', 'downed'];
     if (!modes.includes(String(actor.mode))) fail('An extraction actor mode is invalid.');
     if (actor.vehicleId !== null && !validId(actor.vehicleId)) fail('An actor vehicle attachment is invalid.');
     if ((actor.mode === 'riding') !== (actor.vehicleId !== null)) fail('An actor has an inconsistent vehicle attachment.');
@@ -138,13 +184,14 @@ function readActors(value: unknown, world: WorldDefinition, campaign: CampaignSt
       lastKnown: { x: number(last.x, 'Actor last known X', world.bounds.minX, world.bounds.maxX), z: number(last.z, 'Actor last known Z', world.bounds.minZ, world.bounds.maxZ) },
       vehicleId: actor.vehicleId as string | null,
     };
+    if (!worker && snapshot.mode === 'downed' && snapshot.health !== 0) fail('A downed guard still has health.');
     if (worker && (snapshot.mode === 'downed' || (!campaign.workerRecruited && snapshot.mode !== 'waiting')
       || (snapshot.mode === 'safe') !== campaign.workerSafe)) fail('The worker state disagrees with the safe checkpoint.');
     return snapshot;
   });
   if (new Set(result.map(actor => actor.id)).size !== result.length) fail('An extraction actor is duplicated.');
   if (['m03_reach_worker', 'm03_escort'].includes(campaign.stage) && campaign.m03Approach !== 'confront'
-    && result.some(actor => actor.role === 'guard' && (actor.awareness >= 1 || ['chase', 'windup', 'stunned', 'retreat'].includes(actor.mode)))) fail('The guard encounter contradicts the saved approach.');
+    && result.some(actor => actor.role === 'guard' && (actor.awareness >= 1 || ['chase', 'windup', 'stunned', 'retreat', 'downed'].includes(actor.mode)))) fail('The guard encounter contradicts the saved approach.');
   const worker = result.find(actor => actor.role === 'worker');
   if (campaign.workerSafe && worker && Math.hypot(worker.x - M03_ENCOUNTER.delivery.x, worker.z - M03_ENCOUNTER.delivery.z) >= 14) fail('The safe worker has not reached Mercer.');
   return result;
@@ -233,6 +280,7 @@ export function restoreSave(raw: string, world: WorldDefinition): GameState {
   const data = object(parsed, 'Save');
   if (data.version !== SAVE_VERSION) fail('This save uses an unsupported version.');
   const seed = number(data.seed, 'World seed', 0, 0xffffffff, true);
+  const time = number(data.time, 'Play time', 0, 1e8);
   const cp = object(data.checkpoint, 'Checkpoint'), mission = object(cp.mission, 'Mission');
   const stage = mission.stage;
   if (!PROLOGUE_STAGES.includes(stage as MissionState['stage'])) fail('Unknown mission stage.');
@@ -263,6 +311,7 @@ export function restoreSave(raw: string, world: WorldDefinition): GameState {
   const campaign = readCampaign(cp.campaign, missionState.completed, paid);
   const campaignVehicles = readCampaignVehicles(cp.campaignVehicles, world);
   const recoveryCar = campaignVehicles.find(car => car.id === 'm01-recovery');
+  if (campaignVehicles.some(v => v.id === TEST_CAR) !== (campaign.testGate >= 0)) fail('Test coupe checkpoint disagrees with mission.');
   const freightVan = campaignVehicles.find(car => car.id === 'm02-freight');
   if (!!recoveryCar !== (campaign.stage !== 'm01_offer')) fail('The recovery vehicle checkpoint is missing or premature.');
   const needsFreightVan = !['m01_offer', 'm01_collect', 'm01_return', 'm02_offer'].includes(campaign.stage);
@@ -273,7 +322,7 @@ export function restoreSave(raw: string, world: WorldDefinition): GameState {
   if (deliveryVehicle && (deliveryVehicle.id !== 'starter' || deliveryVehicle.kind !== 'compact')) fail('The delivery car is invalid.');
   const sideVehicle = cp.sideVehicle === undefined ? undefined : readVehicle(cp.sideVehicle, world, 'Dispatch vehicle', 1);
   if (sideVehicle && (!missionState.completed || sideVehicle.id !== 'side-' + sideCompleted)) fail('The dispatch vehicle is invalid.');
-  if (playerVehicle.id === 'm01-recovery' || playerVehicle.id === 'm02-freight') {
+  if (playerVehicle.id === 'm01-recovery' || playerVehicle.id === 'm02-freight' || playerVehicle.id === TEST_CAR) {
     const essential = campaignVehicles.find(car => car.id === playerVehicle.id);
     if (!essential || Object.keys(essential).some(key => essential[key as keyof VehicleSnapshot] !== playerVehicle[key as keyof VehicleSnapshot])) fail('The active campaign vehicle snapshots disagree.');
   }
@@ -304,11 +353,12 @@ export function restoreSave(raw: string, world: WorldDefinition): GameState {
     if (essential && !sameVehicle(essential, cityVehicle!)) fail('The city campaign transport snapshots disagree.');
   } else if (cityVehicle) fail('A city vehicle was saved without an active driving contract.');
   if (city.active && !city.freeRoam && stage !== 'offer' && (!missionState.completed || !['m01_offer', 'm02_offer', 'm03_offer', 'complete'].includes(campaign.stage))) fail('The city contract overlaps an active story encounter.');
+  if ((city.active || sideVehicle) && campaign.testGate >= 0 && campaign.testGate < TEST_DONE) fail('A city job overlaps the circuit or detour.');
   if (city.active && sideVehicle) fail('Two city jobs are active.');
   if ((city.freeRoam || city.active || city.trackedContractId || city.found.length || Object.keys(city.completed).length) && !playerPose) fail('The city checkpoint player position is missing.');
   const checkpoint: Checkpoint = {
     mission: missionState, cash: number(cp.cash, 'Cash', 0, 10_000_000, true), health: number(cp.health, 'Health', 0, 100),
-    vehicle: playerVehicle, targetVehicle, deliveryVehicle, sideVehicle,
+    vehicle: playerVehicle, targetVehicle, deliveryVehicle, sideVehicle, loadout: readLoadout(cp.loadout, { city, campaign, mission: missionState }, time),
     rewardLedger: [...rewards], sideCompleted, campaign, campaignVehicles, playerPose, peds, companionVehicle, city, cityVehicle,
   };
   const st = object(data.stats, 'Statistics');
@@ -317,7 +367,7 @@ export function restoreSave(raw: string, world: WorldDefinition): GameState {
     pursuitsEscaped: number(st.pursuitsEscaped, 'Pursuits', 0, 1e8, true), completedJobs: number(st.completedJobs, 'Completed jobs', 0, 1e8, true),
   };
   const state = createGame(world, seed);
-  state.checkpoint = checkpoint; state.stats = stats; state.time = number(data.time, 'Play time', 0, 1e8); state.tick = Math.floor(state.time * 60);
+  state.checkpoint = checkpoint; state.stats = stats; state.time = time; state.tick = Math.floor(state.time * 60);
   resetCheckpoint(state, world);
   state.mission.failures = missionState.failures; state.checkpoint.mission.failures = missionState.failures;
   return state;

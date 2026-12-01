@@ -1,5 +1,7 @@
 import type { GameState } from './core/types';
 import { keyLabel, type Bindings } from './input';
+import { WEAPONS, WEAPON_AMMO, weaponColor } from './arsenal';
+import { weaponImage } from './ui-armory';
 
 type Projection = (x: number, z: number, y?: number) => { x: number; y: number; visible: boolean };
 
@@ -37,16 +39,39 @@ export function updateEncounter(refs: Record<string, HTMLElement>, state: GameSt
   refs['vehicle-cluster'].classList.toggle('on-foot', foot);
   refs['foot-controls'].hidden = !foot;
   refs['touch-foot-actions'].hidden = !foot;
+  const arsenal = state.arsenal, id = arsenal.equipped;
+  const weapon = id === 'unarmed' ? undefined : WEAPONS[id];
+  const usable = foot || !!weapon?.oneHanded;
+  const hud = refs['loadout-hud'], image = refs['loadout-image'] as HTMLImageElement;
+  if (hud.dataset.weapon !== id) {
+    hud.dataset.weapon = id;
+    hud.style.setProperty('--weapon-tint', id === 'unarmed' ? '#c1b89a' : weaponColor(id));
+    refs['aim-reticle'].style.setProperty('--weapon-tint', hud.style.getPropertyValue('--weapon-tint'));
+    refs['loadout-name'].textContent = weapon?.name ?? 'Holstered';
+    refs['attack-label'].textContent = weapon ? 'FIRE' : 'STRIKE';
+    image.hidden = !weapon;
+    if (id !== 'unarmed') image.src = weaponImage(id);
+  }
+  refs['locker-key'].textContent = gamepad ? 'D↑' : key('locker');
+  const loaded = id === 'unarmed' ? 0 : arsenal.loaded[id];
+  const reserve = id === 'unarmed' ? 0 : arsenal.reserve[WEAPON_AMMO[id]];
+  const count = !weapon ? '—' : !usable ? 'ON FOOT' : arsenal.reloadLeft > 0 ? 'RELOAD' : String(loaded).padStart(2, '0') + ' / ' + String(reserve).padStart(2, '0');
+  if (refs['loadout-count'].textContent !== count) refs['loadout-count'].textContent = count;
+  refs['loadout-count'].classList.toggle('status', !usable || arsenal.reloadLeft > 0);
+  hud.classList.toggle('out-of-ammo', !!weapon && !loaded && !reserve);
+  const progress = weapon && usable ? arsenal.reloadLeft > 0 ? 1 - arsenal.reloadLeft / weapon.refill : loaded / weapon.capacity : 0;
+  refs['loadout-progress'].style.transform = `scaleX(${progress})`;
   refs['strike-key'].textContent = gamepad ? 'RT' : `${key('attack')} / CLICK`;
   refs['dodge-key'].textContent = gamepad ? 'B' : key('handbrake');
-  refs['strike-ready'].style.opacity = state.foot.attackCooldown > 0 ? '.2' : '1';
+  refs['strike-ready'].style.opacity = (weapon ? arsenal.cooldown || arsenal.reloadLeft : state.foot.attackCooldown) > 0 ? '.2' : '1';
   refs['dodge-ready'].style.opacity = state.foot.dodgeCooldown > 0 ? '.2' : '1';
-  refs['foot-help'].textContent = gamepad ? 'RS aim · LT sneak · A sprint' : `Mouse aim · ${key('sneak')} sneak · ${key('sprint')} sprint`;
-  refs['aim-reticle'].hidden = !playing || !foot || state.recoveryTimer > 0;
-  if (foot) {
-    const aim = project(state.player.x + state.foot.aimX * 2.8, state.player.z + state.foot.aimZ * 2.8, .25);
+  refs['foot-help'].textContent = weapon ? gamepad ? 'RS aim · D↓ reload' : 'Mouse aim · R reload' : gamepad ? 'RS aim · LT sneak · A sprint' : `Mouse aim · ${key('sneak')} sneak · ${key('sprint')} sprint`;
+  refs['aim-reticle'].hidden = !playing || !usable || (!foot && !arsenal.aiming) || state.recoveryTimer > 0;
+  refs['aim-reticle'].classList.toggle('armed', !!weapon);
+  if (usable) {
+    const aim = project(state.player.x + state.foot.aimX * arsenal.aimDistance, state.player.z + state.foot.aimZ * arsenal.aimDistance, .12);
     refs['aim-reticle'].hidden ||= !aim.visible;
-    refs['aim-reticle'].classList.toggle('striking', state.foot.attackTimer > 0);
+    refs['aim-reticle'].classList.toggle('striking', weapon ? arsenal.kick > .5 : state.foot.attackTimer > 0);
     refs['aim-reticle'].style.transform = `translate(${aim.x}px, ${aim.y}px) translate(-50%, -50%)`;
   }
 }

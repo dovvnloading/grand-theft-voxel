@@ -6,7 +6,7 @@ import type { GameState, Vec2, ViewBounds } from '../core/types';
 
 interface Walk {
   x: number; z: number; axis: 'x' | 'z'; start: number; length: number;
-  speed: number; phase: number; color: number; skin: number; fear: number;
+  speed: number; phase: number; color: number; skin: number; fear: number; travel: number; direction: number;
 }
 const CLOTH = [0xa49069, 0x56757c, 0x8b5a49, 0x9d8c7b, 0x4d5c65, 0x604d61, 0x788063, 0xb78c59];
 const SKIN = [0xc59a7d, 0x966a51, 0xd6b494, 0x725247];
@@ -32,7 +32,7 @@ export function createStreetLife(scene: THREE.Scene) {
       walks.push({ ...a, axis, start: axis === 'z' ? a.z : a.x, length: to - from - 30,
         speed: .65 + (i % 5) * .14, phase: (i * 17.31 + n * 23) % 100,
         color: districtAt(a.x, a.z)?.id === 'switchyard' && n === 0 ? 0xb98a41 : CLOTH[i % CLOTH.length],
-        skin: SKIN[i % SKIN.length], fear: 0 });
+        skin: SKIN[i % SKIN.length], fear: 0, travel: 0, direction: 1 });
     }
   }
   for (const x of WORLD.roads.vertical) for (let j = 0; j < WORLD.roads.horizontal.length - 1; j++) {
@@ -60,26 +60,44 @@ export function createStreetLife(scene: THREE.Scene) {
     part(8, .43, 1.08, stride, .21, .61, .26, cloth, panic ? -.8 : stride);
     part(9, -.42, .77, -stride, .19, .16, .2, skin);
   }
+  let previousTime = -1;
+  const localAlong = (w: Walk) => w.travel <= w.length ? w.travel : 2*w.length-w.travel;
+  function frighten(w: Walk, source: number, duration: number): void {
+    const relative = localAlong(w);
+    const away = w.start + relative >= source ? 1 : -1;
+    w.direction = away * (w.travel <= w.length ? 1 : -1);
+    w.fear = Math.max(w.fear, duration);
+  }
   return {
     population: walks.length,
+    disturb(x:number,z:number,radius:number) {
+      for(const walk of walks){
+        const along=walk.start+localAlong(walk);
+        const px=walk.axis==='x'?along:walk.x, pz=walk.axis==='z'?along:walk.z;
+        if(Math.hypot(px-x,pz-z)<radius) frighten(walk,walk.axis==='x'?x:z,2.35);
+
+      }
+    },
     update(state: GameState, dt: number, focus: Vec2, view: ViewBounds) {
       const driving = state.vehicles.find(v => v.id === state.player.vehicleId);
       const visible: { walk: Walk; p: Vec2; heading: number; distance: number }[] = [];
+      const reset = previousTime < 0 || state.time < previousTime;
+      previousTime = state.time;
       for (const walk of walks) {
-        const travel = (state.time * walk.speed + walk.phase) % (walk.length * 2), forward = travel < walk.length;
+        const cycle = walk.length*2;
+        if (reset) { walk.travel=(state.time*walk.speed+walk.phase)%cycle; walk.fear=0; walk.direction=1; }
+        else walk.travel=(walk.travel+dt*walk.direction*(walk.fear>0 ? 3.9 : walk.speed)+cycle)%cycle;
+        walk.fear=Math.max(0,walk.fear-dt);
+        const travel = walk.travel, forward = travel < walk.length;
         const along = walk.start + (forward ? travel : walk.length * 2 - travel);
         const p = { x: walk.axis === 'x' ? along : walk.x, z: walk.axis === 'z' ? along : walk.z };
         const distance = Math.hypot(p.x - focus.x, p.z - focus.z);
         if (p.x < view.minX - 20 || p.x > view.maxX + 20 || p.z < view.minZ - 20 || p.z > view.maxZ + 20) continue;
         const danger = driving && driving.speed > 6 && Math.hypot(p.x - driving.x - driving.vx * .35, p.z - driving.z - driving.vz * .35) < 5.5;
         const strike = !driving && state.foot.attackTimer > 0 && Math.hypot(p.x - state.player.x, p.z - state.player.z) < 6;
-        walk.fear = danger || strike ? 1.2 : Math.max(0, walk.fear - dt);
-        if (walk.fear > 0) {
-          const dx = p.x - state.player.x, dz = p.z - state.player.z, length = Math.max(1, Math.hypot(dx, dz));
-          const step = { x: p.x + dx / length * .8, z: p.z + dz / length * .8 };
-          if (clearFootSegment(p, step, WORLD, .65)) Object.assign(p, step);
-        }
-        visible.push({ walk, p, heading: walk.axis === 'x' ? forward ? Math.PI / 2 : -Math.PI / 2 : forward ? Math.PI : 0, distance });
+        if (danger || strike) frighten(walk,walk.axis==='x' ? state.player.x : state.player.z,1.2);
+        const headingForward = forward === (walk.direction>0);
+        visible.push({ walk, p, heading: walk.axis === 'x' ? headingForward ? Math.PI / 2 : -Math.PI / 2 : headingForward ? Math.PI : 0, distance });
       }
       visible.sort((a, b) => a.distance - b.distance);
       const count = Math.min(MAX_VISIBLE, visible.length);

@@ -6,17 +6,46 @@ export type VehicleMeshKind = 'compact' | 'sedan' | 'coupe' | 'van' | 'patrol';
 interface VehicleRig {
   wheels: THREE.Bone[];
   brake: THREE.MeshStandardMaterial;
+  headlight: THREE.MeshStandardMaterial;
+  beams: THREE.Mesh;
+  body: THREE.BufferGeometry;
+  damageLevel: number;
+  original?: { positions: Float32Array; colors: Float32Array };
   red?: THREE.MeshStandardMaterial;
   blue?: THREE.MeshStandardMaterial;
 }
 interface CharacterRig { root: THREE.Bone; leftArm: THREE.Bone; rightArm: THREE.Bone; leftLeg: THREE.Bone; rightLeg: THREE.Bone }
 
 /** Rigid, voxel-preserving joints share one skinned draw call with the body. */
-export function poseVehicle(model: THREE.Group, state: { steering: number; wheelSpin: number; brakeLight: boolean; siren: boolean }, time: number, reducedFlashes = false): void {
+function poseDamage(rig: VehicleRig, level: number, length: number): void {
+  if (rig.damageLevel === level) return;
+  rig.damageLevel = level;
+  const positions = rig.body.getAttribute('position'), colors = rig.body.getAttribute('color');
+  rig.original ??= { positions: new Float32Array(positions.array), colors: new Float32Array(colors.array) };
+  const original = rig.original;
+  for (let i = 0; i < positions.count; i++) {
+    const j = i * 3, x = original.positions[j], y = original.positions[j + 1], z = original.positions[j + 2];
+    // The bent bonnet and soot read from the overhead camera. The intact arrays also restore a repaired car.
+    const front = THREE.MathUtils.clamp((-z / length - .08) * 2.7, 0, 1);
+    const upper = THREE.MathUtils.smoothstep(y, .50, 1.15);
+    const crease = front * upper * (.62 + .38 * Math.cos(x * 2.3 + z));
+    positions.setXYZ(i, x + level * crease * .047, y - level * crease * .14, z + level * front * upper * .09);
+    const soot = level / 3 * (.24 + .66 * front + .12 * upper);
+    const brightness = 1 - Math.min(.94, soot);
+    colors.setXYZ(i, original.colors[j] * brightness, original.colors[j + 1] * brightness, original.colors[j + 2] * brightness);
+  }
+  positions.needsUpdate = true; colors.needsUpdate = true;
+  rig.beams.visible = level < 3;
+  rig.headlight.emissiveIntensity = level === 3 ? 0 : level === 2 ? .75 : 2;
+}
+
+export function poseVehicle(model: THREE.Group, state: { steering: number; wheelSpin: number; brakeLight: boolean; siren: boolean; health?: number }, time: number, reducedFlashes = false): void {
   const rig = model.userData.vehicleRig as VehicleRig | undefined;
   if (!rig) return;
   for (const wheel of rig.wheels) wheel.rotation.set(-(state.wheelSpin % (Math.PI * 2)), wheel.name === 'wheel-front' ? -state.steering * .48 : 0, 0, 'YXZ');
-  rig.brake.emissiveIntensity = state.brakeLight ? 5 : 1.3;
+  const health = state.health ?? 100;
+  poseDamage(rig, health <= 0 ? 3 : health < 32 ? 2 : health < 68 ? 1 : 0, model.userData.length);
+  rig.brake.emissiveIntensity = health <= 0 ? 0 : state.brakeLight ? 5 : 1.3;
   for (const [lamp, phase] of [[rig.red, 0], [rig.blue, Math.PI]] as const) {
     if (lamp) lamp.emissiveIntensity = state.siren ? (reducedFlashes || Math.sin(time * 9 + phase) > 0 ? 5 : .4) : .5;
   }
@@ -38,6 +67,7 @@ export function poseCharacter(model: THREE.Group, phase: number, amount: number,
 export function poseCharacterAction(model: THREE.Group, action: {
   strike?: number; dodge?: number; sneaking?: boolean; windup?: number;
   stunned?: boolean; downed?: boolean; retreating?: boolean;
+  armed?: boolean; oneHanded?: boolean; recoil?: number; reloading?: boolean;
 }): void {
   const rig = model.userData.characterRig as CharacterRig | undefined;
   if (!rig) return;
@@ -56,6 +86,11 @@ export function poseCharacterAction(model: THREE.Group, action: {
     rig.root.position.y -= .32; rig.root.rotation.x = -.65;
     rig.leftArm.rotation.set(.8, -.25, -.2); rig.rightArm.rotation.set(.95, .25, .2);
     rig.leftLeg.rotation.x += .5; rig.rightLeg.rotation.x -= .5;
+  } else if (action.armed) {
+    const kick=action.recoil ?? 0;
+    rig.rightArm.rotation.set(action.reloading ? .67 : 1.20+kick*.20,-.10,-.07);
+    if (!action.oneHanded || action.reloading) rig.leftArm.rotation.set(.99,.48,-.51);
+    rig.root.rotation.y=-.055-kick*.07;
   } else if ((action.strike ?? 0) > 0) {
     const reach = Math.min(1, (action.strike ?? 0) * 2.5);
     rig.rightArm.rotation.set(1.65 * reach, -.24, -.18);
@@ -276,12 +311,21 @@ export function createVehicleMesh(kind: VehicleMeshKind, color?: number): THREE.
     -0.8, 0.065, front, -3.8, 0.065, front - 13, -0.25, 0.065, front - 13,
     0.8, 0.065, front, 0.25, 0.065, front - 13, 3.8, 0.065, front - 13,
   ], 3));
-  const beams = new THREE.Mesh(beamGeometry, new THREE.MeshBasicMaterial({ color: 0xffe6a4, transparent: true, opacity: 0.065, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending }));
+  beamGeometry.setAttribute('uv', new THREE.Float32BufferAttribute([.5, 0, 0, 1, 1, 1, .5, 0, 0, 1, 1, 1], 2));
+  const beams = new THREE.Mesh(beamGeometry, new THREE.ShaderMaterial({
+    transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending,
+    vertexShader: 'varying vec2 vUv; void main(){vUv=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
+    fragmentShader: `varying vec2 vUv; void main(){
+      float core=1.-smoothstep(.08,.51,abs(vUv.x-.5)/max(.02,vUv.y));
+      float falloff=(1.-vUv.y)*(1.-vUv.y);
+      gl_FragColor=vec4(1.,.81,.53,.31*core*falloff);}`,
+  }));
   beams.name = 'headlight-beams'; beams.renderOrder = 2; g.add(beams);
   g.userData.kind = kind; g.userData.color = color ?? dimensions.paint; g.userData.length = l; g.userData.width = w;
   const bones = bakeModel(g, new Set(['siren-red', 'siren-blue']), wheelPivots);
   const lampMaterial = (name: string): THREE.MeshStandardMaterial | undefined => (g.getObjectByName(name) as THREE.Mesh<THREE.BufferGeometry, THREE.MeshStandardMaterial> | undefined)?.material;
-  g.userData.vehicleRig = { wheels: bones.slice(1), brake: lampMaterial('brake-light')!, red: lampMaterial('siren-red'), blue: lampMaterial('siren-blue') } satisfies VehicleRig;
+  g.userData.vehicleRig = { wheels: bones.slice(1), brake: lampMaterial('brake-light')!, red: lampMaterial('siren-red'), blue: lampMaterial('siren-blue'),
+    headlight: lampMaterial('headlight')!, beams, body: (g.getObjectByName('voxel-body') as THREE.Mesh).geometry, damageLevel: 0 } satisfies VehicleRig;
   return g;
 }
 

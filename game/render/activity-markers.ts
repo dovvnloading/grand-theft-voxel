@@ -3,12 +3,12 @@ import { CITY_CONTRACTS, CITY_FINDS, CITY_SERVICES, cityContract, cityContactPoi
 import type { GameState, Vec2 } from '../core/types';
 import { createCharacterMesh, disposeModel, poseCharacter } from './models';
 import { createPrologueSet } from './prologue-set';
-
+import { createSupplyMarkers } from './supply-markers';
 
 /** The atlas and world share job starts, service bays and on-foot finds. */
 export function createActivityMarkers(scene: THREE.Scene) {
   const opening = createPrologueSet(scene);
-
+  const supplies = createSupplyMarkers(scene);
   const root = new THREE.Group(); root.name = 'city-activities'; scene.add(root);
   const textures: THREE.Texture[] = [];
   const markers: { id: string; kind: 'job' | 'service' | 'find'; group: THREE.Group; sign: THREE.Mesh; contact?: THREE.Group; position: Vec2 }[] = [];
@@ -40,7 +40,7 @@ export function createActivityMarkers(scene: THREE.Scene) {
   const passenger = createCharacterMesh(0xa48da3, 'civilian'); passenger.scale.setScalar(.72); root.add(passenger);
   return {
     update(state: GameState, camera: THREE.Camera, focus: Vec2, titleMode: boolean) {
-      opening.update(state, focus, titleMode);
+      supplies.update(state, focus, titleMode); opening.update(state, focus, titleMode);
       for (const item of markers) {
         item.group.visible = !titleMode && Math.hypot(item.position.x - focus.x, item.position.z - focus.z) < (item.kind === 'find' ? 32 : 150)
           && !(item.kind === 'find' && state.city.found.includes(item.id));
@@ -60,6 +60,6 @@ export function createActivityMarkers(scene: THREE.Scene) {
         passenger.rotation.y = -car.heading; poseCharacter(passenger, 0, 0);
       }
     },
-    dispose() { opening.dispose(); textures.forEach(t => t.dispose()); disposeModel(root); },
+    dispose() { supplies.dispose(); opening.dispose(); textures.forEach(t => t.dispose()); disposeModel(root); },
   };
 }

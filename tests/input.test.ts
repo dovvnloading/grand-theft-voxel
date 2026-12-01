@@ -32,6 +32,38 @@ function setup() {
   };
 }
 
+test('inventory hotkeys are edge-triggered and respect custom bindings and the in-car radio', () => {
+  const env = setup();
+  try {
+    env.input.enabled = true; env.input.inVehicle = false;
+    let locker = 0, radio = 0;
+    env.input.onLocker = () => locker++; env.input.onRadio = () => radio++;
+    env.key('keydown','KeyB'); assert.equal(locker,1);
+    env.key('keydown','Digit8'); assert.equal(env.input.sample().equip,'eventide');
+    assert.equal(env.input.sample().equip,undefined);
+    env.key('keydown','Digit0'); assert.equal(env.input.sample().equip,'unarmed');
+    env.key('keydown','KeyR'); assert.equal(env.input.sample().reload,true); assert.equal(radio,0);
+    env.input.clear(); env.input.inVehicle = true;
+    env.key('keydown','KeyR'); assert.equal(radio,1); assert.equal(env.input.sample().reload,false);
+    env.input.bindings = { ...env.input.bindings, attack:'Digit2' };
+    env.key('keydown','Digit2'); const sampled=env.input.sample();
+    assert.equal(sampled.attack,true); assert.equal(sampled.equip,undefined);
+  } finally { env.close(); }
+});
+
+test('a controller can drive and aim a sidearm independently and open the locker once per press', () => {
+  const env=setup();
+  try {
+    env.input.enabled=true;env.input.inVehicle=true;env.input.driveBy=true;
+    let locker=0;env.input.onLocker=()=>locker++;
+    env.pad.axes.push(1,0);env.pad.buttons[11].pressed=true;env.pad.buttons[7].value=.8;
+    env.pad.buttons[12].pressed=true;
+    const sample=env.input.sample();assert.equal(sample.attack,true);assert.ok(sample.aimX!>.8);assert.equal(sample.throttle,.8);
+    env.input.sample();assert.equal(locker,1);
+    env.input.driveBy=false;assert.equal(env.input.sample().attack,false);
+  } finally {env.close();}
+});
+
 test('controller menus repeat navigation deliberately and activate/back only on a press edge', () => {
   const env = setup();
   try {

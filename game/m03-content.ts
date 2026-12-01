@@ -63,7 +63,7 @@ export const M03_DIALOGUE: Readonly<Record<string, readonly DialogueLine[]>> = {
     { speaker: 'MARA', text: 'Mercer’s keeping the coffee on.' },
   ],
   m03_worker_safe: [
-    { speaker: 'MERCER', text: 'Kian. Take the dry seat. I saved you something.' },
+    { speaker: 'MERCER', text: 'Kian. Your usual booth’s dry. I saved you something.' },
     { speaker: 'KIAN', text: 'They said I wouldn’t work in this harbor again.' },
     { speaker: 'INEZ', text: 'They say a lot of things in somebody else’s name.' },
   ],

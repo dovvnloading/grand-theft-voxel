@@ -62,12 +62,15 @@ export function releaseWorker(s: GameState, world: WorldDefinition): boolean {
   }
   worker.mode = 'safe'; worker.vehicleId = null; worker.moving = false; worker.path = []; return true;
 }
-function damageGuard(s: GameState, guard: NpcState, amount: number, emit: ActorEmit): void {
-  if (guard.health <= 0 || guard.damageCooldown > 0) return;
+export function damageGuard(s: GameState, guard: NpcState, amount: number, emit: ActorEmit, ranged = false): void {
+  if (guard.health <= 0 || (!ranged && guard.damageCooldown > 0)) return;
   guard.health = Math.max(0, guard.health - amount); guard.damageCooldown = .2; guard.awareness = 1;
   guard.lastKnown = point(s.player); guard.actionTimer = 0; guard.path = []; guard.repathTimer = 0;
   markConfrontation(s, emit);
-  if (guard.health === 0) { guard.mode = 'retreat'; guard.stunTimer = .5; emit('combat', 'guard_retreat', { x: guard.x, z: guard.z }); }
+  if (guard.health === 0) {
+    guard.mode = ranged ? 'downed' : 'retreat'; guard.stunTimer = ranged ? 0 : .5; guard.moving = false;
+    emit('combat', ranged ? 'guard_downed' : 'guard_retreat', { x: guard.x, z: guard.z });
+  }
   else { guard.mode = 'stunned'; guard.stunTimer = .4; emit('combat', 'guard_hit', { value: amount, x: guard.x, z: guard.z }); }
 }
 export function stepFootActions(s: GameState, input: GameInput, dt: number, world: WorldDefinition, emit: ActorEmit): void {
@@ -76,7 +79,7 @@ export function stepFootActions(s: GameState, input: GameInput, dt: number, worl
   foot.sneaking = !s.player.vehicleId && !!input.sneak;
   const aimLength = Math.hypot(input.aimX ?? 0, input.aimZ ?? 0), moveLength = Math.hypot(input.moveX, input.moveZ);
   if (aimLength > .12) { foot.aimX = input.aimX! / aimLength; foot.aimZ = input.aimZ! / aimLength; }
-  else if (moveLength > .1) { foot.aimX = input.moveX / moveLength; foot.aimZ = input.moveZ / moveLength; }
+  else if (!s.player.vehicleId && moveLength > .1) { foot.aimX = input.moveX / moveLength; foot.aimZ = input.moveZ / moveLength; }
   else { foot.aimX = Math.sin(s.player.heading); foot.aimZ = -Math.cos(s.player.heading); }
   if (!s.player.vehicleId && input.dodge && foot.dodgeCooldown === 0) {
     foot.dodgeX = moveLength > .1 ? input.moveX / moveLength : foot.aimX;
@@ -84,7 +87,7 @@ export function stepFootActions(s: GameState, input: GameInput, dt: number, worl
     foot.dodgeTimer = .24; foot.dodgeCooldown = .95; s.player.damageCooldown = Math.max(s.player.damageCooldown, .24);
     emit('combat', 'player_dodge', { x: s.player.x, z: s.player.z });
   }
-  if (!s.player.vehicleId && input.attack && foot.attackCooldown === 0 && foot.dodgeTimer === 0) {
+  if (s.arsenal.equipped === 'unarmed' && !s.player.vehicleId && input.attack && foot.attackCooldown === 0 && foot.dodgeTimer === 0) {
     foot.attackCooldown = .58; foot.attackTimer = .22; s.player.heading = Math.atan2(foot.aimX, -foot.aimZ);
     emit('combat', 'player_strike', { x: s.player.x, z: s.player.z });
     const target = s.peds.filter(ped => ped.role === 'guard' && ped.health > 0 && distance(s.player, ped) < 2.45
@@ -140,13 +143,14 @@ function visibleTo(guard: NpcState, target: Vec2, world: WorldDefinition): boole
   const facing = ((target.x - guard.x) * Math.sin(guard.heading) - (target.z - guard.z) * Math.cos(guard.heading)) / Math.max(.1, range);
   return (range < 2.5 || facing > Math.cos(M03_ENCOUNTER.guardHalfAngle)) && actorLineOfSight(guard, target, world);
 }
-function hurtWorker(s: GameState, worker: NpcState, amount: number, emit: ActorEmit): void {
+export function hurtWorker(s: GameState, worker: NpcState, amount: number, emit: ActorEmit): void {
   if (worker.damageCooldown > 0 || worker.mode === 'safe' || worker.mode === 'riding' || worker.health <= 0) return;
   worker.health = Math.max(0, worker.health - amount); worker.damageCooldown = .9; worker.stunTimer = .45;
   emit('companion', 'worker_hit', { value: amount, x: worker.x, z: worker.z });
   if (worker.health === 0) worker.mode = 'downed';
 }
 function updateGuard(guard: NpcState, s: GameState, dt: number, world: WorldDefinition, emit: ActorEmit): void {
+  if (guard.mode === 'downed') { guard.moving = false; return; }
   if (s.campaign.stage === 'm03_return' || s.campaign.m03Complete) { guard.mode = 'retreat'; guard.actionTimer = 0; }
   if (guard.mode === 'retreat') {
     if (guard.stunTimer === 0) walkTo(guard, M03_ENCOUNTER.guardRetreat, 3.5, dt, s, world, 1.3);

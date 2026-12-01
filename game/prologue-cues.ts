@@ -15,15 +15,39 @@ export const SCENE_TIMES = {
   m01_bonus_lost: [0, 1.23, 5.466],
   m01_stranger: [0, 4.54, 7.01, 8.58, 11.15, 14.32, 16.8, 18.834],
   m01_completed: [0, 7.04, 11.12, 13.244],
+  m02_started: [0, 5.83, 7.29, 11.91, 16.57, 19.95, 21.629],
+  m02_collected: [0, 3.94, 5.88, 8.15, 12.826],
+  m02_pressure: [0, 6.6, 10.89, 14.34, 22.23, 24.111],
+  m02_choice_cargo: [0, 2.92, 7.01, 9.874],
+  m02_choice_partner: [0, 4.2, 7.33, 11.886],
+  m02_partner_rescued: [0, 2.36, 6.25, 8.829],
+  m02_completed_help: [0, 4.96, 9.27, 14.14, 16.274],
+  m02_completed_cargo: [0, 4.62, 5.45, 9.63, 14.36, 16.431],
+  m03_started: [0, 5.185, 7.225, 13.755, 14.945, 21.035, 27.9, 31.315, 35.631],
+  m03_worker_recruited: [0, 1.675, 2.825, 7.585, 11.964],
+  m03_alarm: [0, 3.75, 4.833],
+  m03_quiet_exit: [0, 2.775, 4.911],
+  m03_worker_boarded: [0, 1.93, 3.788],
+  m03_worker_safe: [0, 4.22, 6.745, 9.718],
+  m03_completed: [0, 6.745, 8.76, 12.785, 14.17, 15.875, 20.675, 22.589],
+  m03_worker_downed: [0, 2.61, 5.068],
+  m04_started: [0, 5.545, 7.155, 11.076],
+  m04_line: [0, 2.94, 4.362],
+  m04_siren: [0, 2.8, 7.15, 10.14, 15.809],
+  m04_relay: [0, 3.485, 5.155, 7.236],
+  m04_completed: [0, 5.695, 7.875, 10.762],
 } as const;
 export type OpeningScene = keyof typeof SCENE_TIMES;
 
-export function isBalanceScene(key: string): key is Extract<OpeningScene, `m01_${string}`> {
-  return key.startsWith('m01_') && Object.hasOwn(SCENE_TIMES, key);
+export function isCampaignScene(key: string): key is Extract<OpeningScene, `m0${number}_${string}`> {
+  return key.startsWith('m0') && Object.hasOwn(SCENE_TIMES, key);
 }
 
 export function dialogueFile(scene: OpeningScene): string {
-  const mission = isBalanceScene(scene) ? 'outstanding-balance' : 'prologue';
+  const mission = scene.startsWith('m04_') ? 'siren-test'
+    : scene.startsWith('m03_') ? 'everybody-eats'
+    : scene.startsWith('m02_') ? 'harbor-rate'
+    : scene.startsWith('m01_') ? 'outstanding-balance' : 'prologue';
   return `audio/${mission}/dialogue/${scene}.ogg`;
 }
 

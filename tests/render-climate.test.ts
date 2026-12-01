@@ -1,0 +1,30 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import * as THREE from 'three';
+import { climateAt } from '../game/climate';
+import { Atmosphere } from '../game/render/atmosphere';
+import { cityUniforms } from '../game/render/city-surfaces';
+
+test('ultrawide weather covers the driving view, respects the particle budget and preserves static winter cues', () => {
+  const scene = new THREE.Scene(), sun = new THREE.DirectionalLight(), surfaces = cityUniforms();
+  const atmosphere = new Atmosphere(scene, sun, surfaces);
+  const particles: (THREE.Points | THREE.LineSegments)[] = [];
+  scene.traverse(object => { if (object instanceof THREE.Points || object instanceof THREE.LineSegments) particles.push(object); });
+  const rain = particles.find(object => object instanceof THREE.LineSegments)!;
+  const material = rain.material as THREE.ShaderMaterial;
+  const focus = new THREE.Vector3(160, 0, -480);
+  const front = climateAt(0, true, 'summer', 'storm');
+  atmosphere.resize(32 / 9);
+  atmosphere.update(front, 13.4, focus, 182, 1440, false, false, false);
+  assert.ok(material.uniforms.span.value.x > 182 * 32 / 9);
+  const high = rain.geometry.drawRange.count, flash = sun.intensity;
+  assert.ok(rain.visible && high <= rain.geometry.attributes.position.count);
+  atmosphere.update(front, 13.4, focus, 182, 1440, true, false, true);
+  assert.ok(rain.visible && rain.geometry.drawRange.count < high && sun.intensity < flash);
+  atmosphere.update(climateAt(0, true, 'winter', 'snow'), 13.4, focus, 77, 1080, false, true, true);
+  assert.ok(particles.every(field => !field.visible));
+  assert.ok(surfaces.uBare.value === 1 && surfaces.uSnowCover.value > .7);
+  assert.equal(surfaces.uWeatherTime.value, 0);
+  atmosphere.dispose();
+  assert.equal(scene.children.length, 0);
+});
