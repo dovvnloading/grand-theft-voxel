@@ -1,135 +1,227 @@
+<div align="center">
+
 # Rising Tides: Syndicate
 
-[![Rising Tides: Syndicate. A lone hatchback crosses the rain-soaked docks of Vesper Bay.](docs/showcase/rising-tides-syndicate.webp)](https://dovvnloading.github.io/grand-theft-voxel/)
+**One wrong car. A whole city in your rearview.**
 
-**[▶ Play in your browser](https://dovvnloading.github.io/grand-theft-voxel/)** · Single-player · Keyboard or controller · WebGL 2
+[![Rising Tides: Syndicate — a lone hatchback beneath the lights of Vesper Bay’s rain-soaked docks.](docs/showcase/rising-tides-syndicate.webp)](https://dovvnloading.github.io/grand-theft-voxel/)
 
-**Vesper Bay, October 1998.** You're Mara Venn, a repo driver finishing the last pickup of the night. The Crown sedan is already moving when Denny pages you.
+<sub>Original promotional artwork.</sub>
 
-> **NOT THAT FUCKING CAR.**
+### [▶ PLAY IN YOUR BROWSER](https://dovvnloading.github.io/grand-theft-voxel/)
 
-Get the sedan back to the yard. Open the satchel. Somebody kept a record of who got paid after the flood that killed your brother. By morning, taking the car will be the least of your problems.
+**Single-player · Voxel crime thriller · Keyboard or controller · WebGL 2**
 
-<p>
-  <img src="docs/showcase/icons/pager.png" width="60" alt="Denny’s pager">
-  <img src="docs/showcase/icons/satchel.png" width="60" alt="The accountant’s satchel">
-  <img src="docs/showcase/icons/red-book.png" width="60" alt="The Red Book">
-  <img src="docs/showcase/icons/cassette.png" width="60" alt="A callback cassette">
-</p>
+[The game](#welcome-to-the-night-shift) · [Vesper Bay](#six-districts-one-connected-city) · [First steps](#pick-up-the-keys) · [Controls](#controls-and-comfort) · [Run locally](#build-your-own-copy)
 
-![In-game screenshot of Mara driving through Breakwater at night, headlights on and the street map tracking her route.](docs/showcase/street-traffic.jpg)
+</div>
+
+<div align="center">
+
+[![An Aster hatchback accelerates through Breakwater and turns through a freight-road intersection in actual gameplay.](docs/showcase/gameplay/night-drive.gif)](https://dovvnloading.github.io/grand-theft-voxel/)
+
+<p align="center"><sub>Breakwater, after dark. Real gameplay, recorded from the game’s own simulation and renderer.</sub><br><sub><a href="docs/showcase/gameplay/README.md">Still-image gallery &amp; capture notes</a></sub></p>
+
+</div>
+
+## Welcome to the night shift
+
+**Vesper Bay, October 1998.** Mara Venn repossesses cars for a living. One last pickup puts her on the wrong side of a city built on old debts. The next lead comes through a payphone, a pager, a conversation at someone’s desk. Getting there is your problem.
+
+Take the wheel. Follow the next call. Work a fare between jobs, cut through a district you haven’t seen, or find out how long you can keep a patrol out of sight. The docks keep working. The radio keeps talking. Your car still needs to make it home.
+
+| Behind the wheel | Out on the street | Between the calls |
+| :--- | :--- | :--- |
+| Distinct cars, wet-road handling, handbrake turns and damage that matters. | Sneaking, melee, dodges and an extraction where your passenger has to reach the car. | Repeatable contracts, local discoveries, repairs and six districts to learn. |
+
+### Get away with the car
+
+Thread an Aster hatchback through traffic, carry a load in a Union Panel, or feel the extra weight of a Crown Regent. Each vehicle has its own grip, acceleration and turning behavior. Bring it back straight and the job can pay better. Bring it back bent and you may be working for the repair bill.
+
+**A pursuit is about being seen.** Put a building between you and the patrol, break contact, then stay out of sight while the search runs. Reckless collisions can bring police attention even when you aren’t following a story lead.
+
+<div align="center">
+
+![A Crown Regent turns through Blackglass with a police patrol in pursuit, then breaks contact around the next block.](docs/showcase/gameplay/after-hours.gif)
+
+<p align="center"><sub>Lose the line of sight. Then lose the tail.</sub></p>
+
+</div>
+
+### Step out and handle it
+
+Park, get out and meet people where they are. Answer the harbor phone. Walk up to a contact. Collect salvage yourself. Some jobs take you past a guarded gate: move behind cover, watch suspicion build, strike when there’s an opening and dodge the reply.
+
+When someone needs a way out, **getting to the car is part of the job**. Tell your companion to follow or wait, lead them through the yard, and hold the car until they’re aboard.
+
+<div align="center">
+
+![Mara steps out of the Aster, answers the harbor payphone, returns to the car and pulls away.](docs/showcase/gameplay/street-life.gif)
+
+<p align="center"><sub>Every job starts somewhere. This one starts with a ringing phone.</sub></p>
+
+</div>
+
+### Make the next repair bill
+
+**Twelve repeatable city contracts** give you reasons to keep driving after the next conversation ends. Visit a contact and press **E** to take the work. City jobs are available before the opening assignment and between story jobs.
+
+| Dispatch | Earn it |
+| :--- | :--- |
+| **Courier** | Carry a package across district lines. Make the stops and bring the same car into the handoff bay. |
+| **Taxi** | Get the passenger there on time. Keep the bodywork intact if you want to keep the fare. |
+| **Circuit** | Take every gate in order. The clock doesn’t stop for a bad corner. |
+| **Salvage** | Leave the car, collect the salvage on foot, then get it back where it belongs. |
+
+There are **twelve street finds** tucked into the city, each with money and a piece of local history. Three public garages and three first-aid stops help you stay out longer. Story work can open workshop access, change repair prices and put extra pay at odds with waterfront trust.
+
+## Six districts. One connected city.
+
+Follow the freight road out of Breakwater and the container stacks give way to flood-marked brick. Further inland, the stone gets cleaner, the gardens get quieter, and the money sits higher above the water.
+
+| District | What’s waiting |
+| :--- | :--- |
+| **Breakwater** | Working docks, freight courts, salt-stained workshops and the lights of East Quay. |
+| **Low Ward** | Flood-marked tenements, market stalls, a neighborhood clinic and names people still remember. |
+| **Switchyard** | Rail sidings, scrap stacks, service yards and independent mechanics. |
+| **Municipal Core** | Civic stone, bus bays, public records and offices that close before the questions do. |
+| **Crown Hill** | Pale terraces, formal gardens and quiet money above the flood line. |
+| **Blackglass** | Theater marquees, neon hotels, late-night courts and rain-dark streets. |
+
+Use **M** or **Tab** to open the atlas: learn the streets, locate work and services, and check your current destination. The city record keeps track of districts, discoveries and completed work.
+
+[![The current in-game street atlas, showing all six districts, job contacts, services and the route back to Breakwater.](docs/showcase/gameplay/city-atlas.webp)](docs/showcase/gameplay/city-atlas.webp)
+
+## Find your frequency
+
+Five stations travel with you. Original music, station IDs and local announcements give the drive its own rhythm—and keep mentioning places you can actually visit.
+
+| On the dial | After midnight |
+| :--- | :--- |
+| **90.5 FM · Blue Hour** | Jazz, soul and trip-hop for the waterfront’s last shift. |
+| **96.6 FM · Saint FM** | House and two-step from under the Palace marquee. |
+| **102.3 FM · Iron Radio** | Industrial, post-punk and garage from the shop floor. |
+| **740 AM · WVB Civic** | Road notices, ferry reminders and civic instrumentals. |
+| **88.1 FM · Dead Air** | Basement dub and breakbeats on an independent frequency. |
+
+Tune with **[ / ]**, the controller’s **D-pad**, or the driving HUD. **R** switches the radio on or off.
+
+**The people on the other end have voices, too.** The opening and Tess’s recovery job play through recorded calls and in-person conversations, with timed captions. The next voice might be a friend at the workshop—or someone waiting at the yard.
 
 ## Pick up the keys
 
-Choose **New Game** to start in Breakwater. Step out of the Aster, walk to the ringing harbor payphone, and answer it with **E** (controller **Y**). Denny’s call starts *The Wrong Car*. Follow the delivery to his desk and take the signed ticket in person. The pause menu’s **Missions & Objectives** tab keeps the current lead and dialogue history.
+1. **[Launch the game](https://dovvnloading.github.io/grand-theft-voxel/)** in a browser with WebGL 2 enabled. A keyboard or standard gamepad is recommended.
+2. Choose **New Game**. You begin in the Aster on the Breakwater waterfront.
+3. Press **E** to step out, walk to the ringing harbor payphone, and press **E** to answer. On a controller, use **Y**.
+4. Follow the first delivery to Rook & Venn. Finish the handoff at Denny’s desk in person.
 
-**Continue** resumes the latest saved shift. The campaign runs through **Everybody Eats**. While driving, tune five stations from the driving HUD, with **[ / ]** or with the D-pad. Blue Hour, Saint FM, Iron Radio, WVB Civic and Dead Air each have an original track and station ID. Local announcements mention places you can visit around the city. Press **R** or gamepad **X** to switch the radio on or off.
+**Continue** resumes your latest saved shift. For the next lead, open **Pause → Missions & Objectives**. The atlas also keeps recent transmissions if you miss a line.
 
-## Around Vesper Bay
+## Controls and comfort
 
-Follow the freight road out of Breakwater and the container stacks give way to flood-marked brick. Up on Crown Hill, the gardens have been clipped and the stone is clean. In Blackglass, the Grand Palace still has a few bulbs left.
-
-<p>
-  <img src="docs/showcase/districts/breakwater.png" width="245" alt="Breakwater — East Quay and its container cranes">
-  <img src="docs/showcase/districts/low-ward.png" width="245" alt="Low Ward — Canal Street Market and brick tenements">
-  <img src="docs/showcase/districts/switchyard.png" width="245" alt="Switchyard — rail sidings and scrap stacks">
-  <img src="docs/showcase/districts/municipal-core.png" width="245" alt="Municipal Core — Civic Hall">
-  <img src="docs/showcase/districts/crown-hill.png" width="245" alt="Crown Hill — Highwater Gardens">
-  <img src="docs/showcase/districts/blackglass.png" width="245" alt="Blackglass — the Grand Palace theater">
-</p>
-
-### Work the night shift
-
-Press **M** to pull up the city atlas. Pick a dispatch ticket, drive to the contact and press **E** to take the job. There are **12 repeatable contracts**, three of each kind, with base fares from **$220 to $800**.
-
-| Dispatch | The job |
-| --- | --- |
-| <img src="docs/showcase/icons/courier.png" width="56" alt=""> **Courier** | Carry a package across district lines. Pull the same car into the delivery bay and stop for the handoff. |
-| <img src="docs/showcase/icons/taxi.png" width="56" alt=""> **Taxi** | Bring the fare in with the bodywork intact. Damage can cost you the ride. |
-| <img src="docs/showcase/icons/circuit.png" width="56" alt=""> **Circuit** | Hit every gate in order. The clock keeps running through the turns. |
-| <img src="docs/showcase/icons/salvage.png" width="56" alt=""> **Salvage** | Park, get out and collect the salvage on foot. You still have to bring it back. |
-
-<p>
-  <img src="docs/showcase/icons/street-find.png" width="48" alt="Street finds">
-  <img src="docs/showcase/icons/garage.png" width="48" alt="Garages">
-  <img src="docs/showcase/icons/clinic.png" width="48" alt="Clinics">
-</p>
-
-Walk the side streets for **12 finds**, each with a local story and a $60 payout. Three garages and three first-aid stops can get you through the next ticket.
-
-[![In-game city atlas with the six districts, dispatch tickets, service locations and the player’s route.](docs/showcase/atlas.jpg)](docs/showcase/atlas.jpg)
-
-## Four jobs after dark
-
-| Job | Who needs you tonight |
-| --- | --- |
-| <img src="docs/showcase/icons/sedan.png" width="56" alt=""> **The Wrong Car** | Denny needs one last sedan brought in. The police seem to know which one. |
-| <img src="docs/showcase/icons/yard-key.png" width="56" alt=""> **Outstanding Balance** | Tess has a damaged hatchback sitting out on the docks. How you bring it back affects what you get paid. |
-| <img src="docs/showcase/icons/freight-van.png" width="56" alt=""> **Harbor Rate** | Vince wants the freight delivered. Lou needs a lift. The better-paying choice earns less trust on the waterfront. |
-| <img src="docs/showcase/icons/mercer.png" width="56" alt=""> **Everybody Eats** | Meet Inez at Mercer, then find Kian inside the service yard. Go quiet through the south gate or deal with the guards at the entrance. |
-
-[![In-game screenshot of Mara receiving Inez’s Everybody Eats briefing at Mercer Diner.](docs/showcase/mercer-briefing.jpg)](docs/showcase/mercer-briefing.jpg)
-
-**[Start your shift ↗](https://dovvnloading.github.io/grand-theft-voxel/)**
-
-## Player and developer reference
+The essentials: **WASD** to move or drive, **E** to interact, **Space** for the handbrake or a dodge, **M** for the atlas, and **Esc** to pause.
 
 <details>
-<summary><strong>Controls, checkpoints and accessibility</strong></summary>
+<summary><strong>Full keyboard, mouse and controller controls</strong></summary>
 
 | Action | Keyboard / mouse | Standard gamepad |
-| --- | --- | --- |
+| :--- | :--- | :--- |
 | Accelerate / brake / reverse | W / S | RT / LT |
 | Steer | A / D | Left stick |
 | Handbrake | Space | A |
 | Walk / sprint | WASD / Shift | Left stick / A |
 | Aim / strike | Mouse / left click or F | Right stick / RT |
 | Dodge / sneak | Space / hold C | B / hold LT |
-| Companion follow or wait | Q | X on foot |
-| Enter, exit, deliver or repair | E | Y |
-| Map / journal | M or Tab | View |
-| Pause | Escape | Menu |
-| Radio music toggle | R | X while driving |
-| Camera zoom | + / − or scroll | LB / RB |
-
-The game rotates three checkpoints per mode in the current browser profile. **Pause → Story & Contacts** shows your next contact, workshop access and waterfront standing. Settings include remapping, subtitle size, volume, steering sensitivity, graphics quality and reduced effects.
+| Enter, exit or interact | E | Y |
+| Companion follow / wait | Q | X on foot |
+| City atlas | M or Tab | View |
+| Pause | Esc | Menu |
+| Radio on / off | R | X while driving |
+| Previous / next station | [ / ] | D-pad left / right |
+| Camera zoom | + / − or mouse wheel | LB / RB |
 
 </details>
 
 <details>
-<summary><strong>Run the game locally</strong></summary>
+<summary><strong>Settings, checkpoints and getting back on the road</strong></summary>
 
-Use Node.js 22 or newer and a WebGL 2 browser. Production packaging also uses `tar`.
+**Make it comfortable.** Settings include control rebinding, steering sensitivity, subtitle size, master and radio volume, graphics quality, reduced motion and reduced flashes. Reduced motion removes rain streaks, grain and camera shake; reduced flashes steadies flashing effects.
+
+**Your shift saves automatically.** The game rotates three checkpoint slots and can recover an older valid save if the newest is unreadable. Use **Restore Checkpoint** in the pause menu when you need another attempt.
+
+**Saves belong to this browser and this address.** Hosted and local copies keep separate progress. Clearing site storage removes those saves; private browsing or blocked storage can prevent progress from persisting after the tab closes. Watch for the in-game save notice.
+
+**If the city won’t start:** check that browser graphics acceleration and WebGL 2 are available, then reload. For a lighter render, select the performance graphics option in Settings. If the graphics context is interrupted, reload and continue from the latest checkpoint.
+
+</details>
+
+## Build your own copy
+
+You need **Node.js 22 or newer** and a **WebGL 2 browser**. Production packaging also requires `tar`.
 
 ```sh
+git clone https://github.com/dovvnloading/grand-theft-voxel.git
+cd grand-theft-voxel
 npm ci
 npm run dev
 ```
 
-Open the URL Vite prints. The following commands test and preview a production build.
+Open the local address printed by Vite.
 
-```sh
-npm test
-npm run build
-npm run preview
-```
-
-GitHub Pages serves the compiled game after the checks on `main` pass. Checkpoints belong to the origin where you play.
-
-The deployed radio and its credits are in [public/radio](public/radio/README.txt). Loopback builds use available local masters from `artifacts/audio/radio` first. Run `npm run radio:master` with current FFmpeg and ffprobe to rebuild the local masters. Set `LOW_WATER_FFMPEG` and `LOW_WATER_FFPROBE` to point to specific installations.
-
-</details>
+| Command | Purpose |
+| :--- | :--- |
+| `npm test` | Run the simulation, input, world, audio and save-system tests. |
+| `npm run typecheck` | Check TypeScript without producing a build. |
+| `npm run build` | Validate types, build the game and package its corresponding source. |
+| `npm run preview` | Serve the production build locally. |
 
 <details>
-<summary><strong>Design bible and implementation notes</strong> (campaign spoilers)</summary>
+<summary><strong>Inside the repository</strong></summary>
 
-The playable story reaches M03. The design bible includes the proposed later acts and endings.
+The game uses **TypeScript, Three.js and Vite**, with browser audio and local checkpoint storage.
 
-- [Creative vision](docs/01-creative-vision.md) · [Story](docs/02-story-bible.md) · [Characters](docs/03-characters.md) · [City and factions](docs/04-world-and-factions.md)
-- [Campaign and missions](docs/05-campaign-and-missions.md) · [Gameplay](docs/06-gameplay-systems.md) · [Art and audio](docs/07-art-audio-cinematics.md) · [Production roadmap](docs/08-production-roadmap.md)
-- [Cinematic treatment](docs/09-cinematic-campaign-treatment.md) · [Side stories](docs/10-rivalries-and-side-stories.md) · [Progression](docs/11-progression-and-narrative-state.md) · [Narrative QA](docs/12-narrative-qa.md)
-- [Asset provenance](docs/13-audio-and-asset-provenance.md) · [Engine architecture](docs/14-engine-architecture.md) · [Validation history](docs/15-first-playable-validation.md) · [Act I implementation](docs/16-act-i-campaign.md) · [City expansion](docs/17-city-expansion.md)
+| Path | What lives here |
+| :--- | :--- |
+| [`game/core/`](game/core) | Driving, pursuit, actors, story progression and save state. |
+| [`game/render/`](game/render) | The voxel city, vehicles, characters, camera and effects. |
+| [`game/city-content.ts`](game/city-content.ts) · [`game/city-activities.ts`](game/city-activities.ts) | Districts, landmarks, contracts, discoveries and services. |
+| [`game/input.ts`](game/input.ts) | Keyboard, mouse, touch and standard gamepad input. |
+| [`public/`](public) | Shipped audio and browser assets. |
+| [`tests/`](tests) | Simulation and persistence coverage, including an input-driven opening playthrough. |
+| [`docs/`](docs) | Creative direction, design documents and implementation records. |
+
+GitHub Actions tests and builds the game. Successful builds on `main` publish to GitHub Pages. The production build includes a source archive linked from the game’s title screen.
+
+The shipped radio assets and their credits are documented in [`public/radio/README.txt`](public/radio/README.txt). With the original recordings in `artifacts/audio/raw`, `npm run radio:master` rebuilds local masters using FFmpeg and ffprobe. See [audio provenance](docs/13-audio-and-asset-provenance.md) for production notes and the [showcase guide](docs/showcase/gameplay/README.md) to regenerate the gameplay GIFs.
 
 </details>
 
-[License](LICENSE) · [Showcase art credits](docs/13-audio-and-asset-provenance.md#readme-showcase)
+## Where the game stands
+
+**This is an actively developed, playable campaign build.** It includes the voiced opening and recovery assignment, the connected story through *Everybody Eats*, the six-district city, driving and police pursuit, on-foot encounters, companion extraction, repeatable city work and exploration. Later chapters and endings in the design bible describe the larger campaign in development.
+
+<details>
+<summary><strong>Explore the design documents</strong> · story spoilers</summary>
+
+- **The vision:** [Creative direction](docs/01-creative-vision.md), [story bible](docs/02-story-bible.md), [characters](docs/03-characters.md), [city and factions](docs/04-world-and-factions.md).
+- **The play:** [Gameplay systems](docs/06-gameplay-systems.md), [campaign design](docs/05-campaign-and-missions.md), [implemented Act I](docs/16-act-i-campaign.md), [city expansion](docs/17-city-expansion.md).
+- **The craft:** [Art and audio](docs/07-art-audio-cinematics.md), [character voices](docs/23-character-voice-cast.md), [engine architecture](docs/14-engine-architecture.md), [validation history](docs/15-first-playable-validation.md).
+- **The next chapter:** [Production roadmap](docs/08-production-roadmap.md), [side stories](docs/10-rivalries-and-side-stories.md), [progression and narrative state](docs/11-progression-and-narrative-state.md).
+
+Implementation records and design plans describe different stages of the project. The current game and the scope above are the reference for what you can play now.
+
+</details>
+
+Found a broken route, a bad checkpoint or a moment worth improving? **[Open an issue](https://github.com/dovvnloading/grand-theft-voxel/issues)** with what happened, how to reproduce it, your browser and a screenshot when useful. For code changes, run the tests and production build before opening a pull request.
+
+---
+
+<div align="center">
+
+**The phone is ringing.**
+
+### [Start your shift ↗](https://dovvnloading.github.io/grand-theft-voxel/)
+
+[Software license: AGPL-3.0-only](LICENSE) · [Audio credits and rights](public/radio/README.txt) · [Showcase credits](docs/13-audio-and-asset-provenance.md#readme-showcase)
+
+</div>
