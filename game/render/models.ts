@@ -341,7 +341,7 @@ export function poseCharacterWeapon(model: THREE.Group, equipped: CharacterWeapo
       const lower = pose?.reload ?? (reloading ? 1 : 0), draw = 1 - (pose?.equip ?? 1);
       const longGun = equipped !== 'sidearm', cycle = pose?.cycle ?? Math.max(0, kick);
       const rack = pose?.chamber ?? 0, magazine = pose?.magazine ?? 0;
-      held.position.set((pose?.swayX ?? 0) + lower * .065 + draw * .1,
+      held.position.set((pose ? pose.swayX : .27) + lower * .065 + draw * .1,
         1.22 + (pose?.swayY ?? 0) - lower * .18 - draw * .34,
         -.57 + kick * (longGun ? .07 : .055) + lower * .12 + draw * .20);
       held.rotation.set(kick * (equipped === 'scattergun' ? .17 : .10) - lower * .38 - draw * .72,
