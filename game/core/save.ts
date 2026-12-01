@@ -1,5 +1,7 @@
 import { createGame, resetCheckpoint } from './simulation';
 import { createCampaign } from './campaign';
+import { PROLOGUE_STAGES } from '../content';
+import { awaitingTicket } from './prologue';
 import { M03_ENCOUNTER } from '../m03-content';
 import { CITY_CONTRACTS, CITY_FINDS, CITY_JOB_LIMIT, cityContract } from '../city-activities';
 import { CITY_DISTRICTS } from '../city-content';
@@ -216,7 +218,7 @@ function readCity(value: unknown, paid: Set<string>): CityState {
   const totalEarned = number(data.totalEarned, 'City earnings', 0, 10_000_000, true);
   if (totalEarned !== earned) fail('City earnings disagree with the payment record.');
   return { freeRoam: boolean(data.freeRoam, 'City exploration mode'), active, completed, found, discovered,
-    trackedContractId: data.trackedContractId as string | null, totalEarned, lastResult: data.lastResult as string | null };
+    trackedContractId: active?.contractId ?? null, totalEarned, lastResult: data.lastResult as string | null };
 }
 
 /** Saves the last committed checkpoint, not a partially completed transaction. */
@@ -233,7 +235,7 @@ export function restoreSave(raw: string, world: WorldDefinition): GameState {
   const seed = number(data.seed, 'World seed', 0, 0xffffffff, true);
   const cp = object(data.checkpoint, 'Checkpoint'), mission = object(cp.mission, 'Mission');
   const stage = mission.stage;
-  if (!['delivery', 'collect', 'escape', 'return', 'complete'].includes(String(stage))) fail('Unknown mission stage.');
+  if (!PROLOGUE_STAGES.includes(stage as MissionState['stage'])) fail('Unknown mission stage.');
   if (mission.id !== 'P00') fail('Unknown mission.');
   const missionState: MissionState = {
     id: 'P00', stage: stage as MissionState['stage'], completed: boolean(mission.completed, 'Mission completion'),
@@ -243,9 +245,9 @@ export function restoreSave(raw: string, world: WorldDefinition): GameState {
     targetWrecked: boolean(mission.targetWrecked, 'Target condition'), failures: number(mission.failures, 'Retries', 0, 1e6, true),
   };
   if (missionState.completed !== (stage === 'complete') || missionState.rewarded !== missionState.completed) fail('Mission completion and reward disagree.');
-  if (missionState.deliveryRewarded !== (stage !== 'delivery')) fail('The delivery checkpoint is inconsistent.');
+  if (missionState.deliveryRewarded !== (stage !== 'offer' && stage !== 'delivery')) fail('The delivery checkpoint is inconsistent.');
   if (missionState.evidence !== missionState.satchelRecovered || (missionState.completed && !missionState.evidence)) fail('Essential evidence is missing.');
-  if (stage === 'delivery' && missionState.evidence) fail('The evidence checkpoint is inconsistent.');
+  if (awaitingTicket(missionState.stage) && missionState.evidence || stage === 'debrief' && !missionState.evidence) fail('The evidence checkpoint is inconsistent.');
   const ledger = cp.rewardLedger;
   if (!Array.isArray(ledger) || ledger.length > 10_007 + CITY_JOB_LIMIT * 2 + CITY_FINDS.length || !ledger.every(id => typeof id === 'string' && /^(delivery_pay|p00_pay|m01_pay|m01_bonus|m02_pay|m02_cargo_bonus|m03_pay|repo_pay_\d+|city_(job|bonus)_[a-z0-9-]+_\d+|city_find_[a-z0-9-]+)$/.test(id)) || new Set(ledger).size !== ledger.length) fail('The reward ledger is invalid.');
   const rewards = ledger as string[], paid = new Set(rewards);
@@ -267,6 +269,10 @@ export function restoreSave(raw: string, world: WorldDefinition): GameState {
   if (!!freightVan !== needsFreightVan) fail('The freight vehicle checkpoint is missing or premature.');
   if (recoveryCar && !campaign.m01Complete && recoveryCar.health < 57 && campaign.carefulDelivery) fail('The careful delivery record contradicts vehicle damage.');
   const playerVehicle = readVehicle(cp.vehicle, world, 'Vehicle', 1);
+  const deliveryVehicle = cp.deliveryVehicle === undefined ? undefined : readVehicle(cp.deliveryVehicle, world, 'Delivery car', 1);
+  if (deliveryVehicle && (deliveryVehicle.id !== 'starter' || deliveryVehicle.kind !== 'compact')) fail('The delivery car is invalid.');
+  const sideVehicle = cp.sideVehicle === undefined ? undefined : readVehicle(cp.sideVehicle, world, 'Dispatch vehicle', 1);
+  if (sideVehicle && (!missionState.completed || sideVehicle.id !== 'side-' + sideCompleted)) fail('The dispatch vehicle is invalid.');
   if (playerVehicle.id === 'm01-recovery' || playerVehicle.id === 'm02-freight') {
     const essential = campaignVehicles.find(car => car.id === playerVehicle.id);
     if (!essential || Object.keys(essential).some(key => essential[key as keyof VehicleSnapshot] !== playerVehicle[key as keyof VehicleSnapshot])) fail('The active campaign vehicle snapshots disagree.');
@@ -297,11 +303,12 @@ export function restoreSave(raw: string, world: WorldDefinition): GameState {
     const essential = campaignVehicles.find(car => car.id === cityVehicle!.id);
     if (essential && !sameVehicle(essential, cityVehicle!)) fail('The city campaign transport snapshots disagree.');
   } else if (cityVehicle) fail('A city vehicle was saved without an active driving contract.');
-  if (city.active && !city.freeRoam && (!missionState.completed || !['m01_offer', 'm02_offer', 'm03_offer', 'complete'].includes(campaign.stage))) fail('The city contract overlaps an active story encounter.');
+  if (city.active && !city.freeRoam && stage !== 'offer' && (!missionState.completed || !['m01_offer', 'm02_offer', 'm03_offer', 'complete'].includes(campaign.stage))) fail('The city contract overlaps an active story encounter.');
+  if (city.active && sideVehicle) fail('Two city jobs are active.');
   if ((city.freeRoam || city.active || city.trackedContractId || city.found.length || Object.keys(city.completed).length) && !playerPose) fail('The city checkpoint player position is missing.');
   const checkpoint: Checkpoint = {
     mission: missionState, cash: number(cp.cash, 'Cash', 0, 10_000_000, true), health: number(cp.health, 'Health', 0, 100),
-    vehicle: playerVehicle, targetVehicle,
+    vehicle: playerVehicle, targetVehicle, deliveryVehicle, sideVehicle,
     rewardLedger: [...rewards], sideCompleted, campaign, campaignVehicles, playerPose, peds, companionVehicle, city, cityVehicle,
   };
   const st = object(data.stats, 'Statistics');

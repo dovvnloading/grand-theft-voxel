@@ -4,7 +4,10 @@
  * v0.3 narrative bible; new lines are original implementation text.
  */
 
-export type MissionBeatId = 'delivery' | 'collect' | 'escape' | 'return' | 'complete';
+export const HARBOR_PHONE = { x: -70, z: 94 };
+export const DENNY_DESK = { x: -54, z: 31 };
+export const PROLOGUE_STAGES = ['offer', 'delivery', 'ticket', 'collect', 'escape', 'return', 'debrief', 'complete'] as const;
+export type MissionBeatId = typeof PROLOGUE_STAGES[number];
 
 export interface DialogueLine {
   speaker: string;
@@ -20,27 +23,44 @@ export interface MissionBeat {
 }
 
 export const MISSION_BEATS: Record<MissionBeatId, MissionBeat> = {
+  offer: {
+    eyebrow: 'BREAKWATER / HARBOR MASTER', title: 'The harbor phone is ringing',
+    description: 'A payphone rings across the pull-off. Step out and pick it up.',
+    dialogue: [], hint: 'Stop the car and use the handset on foot.',
+  },
   delivery: {
     eyebrow: 'P00 / THE WRONG CAR',
     title: 'One last delivery',
     description: 'Bring the ordinary repo car back to Rook & Venn. Park in the marked delivery bay.',
     dialogue: [
-      { speaker: 'DENNY', text: 'Last delivery. Bring the little car home before they cut our lights.' },
-      { speaker: 'MARA', text: 'You paying the bill or making an atmosphere?' },
-      { speaker: 'DENNY', text: 'Depends what they offer for the atmosphere.' },
+      { speaker: 'DENNY / PAYPHONE', text: 'Mara? You see that little yellow Aster across the street?' },
+      { speaker: 'MARA', text: 'I’m looking at it.' },
+      { speaker: 'DENNY', text: 'Bring it through the west gate. Eighty on the desk. I’d like to pay the light bill before I have to read it in the dark.' },
     ],
     hint: 'W / S accelerate and brake · A / D steer · SPACE handbrake',
+  },
+  ticket: {
+    eyebrow: 'ROOK & VENN / DISPATCH', title: 'See Denny at the desk',
+    description: 'The Aster is in. Denny has a second ticket at the garage workbench.',
+    dialogue: [{ speaker: 'DENNY', text: 'There’s your eighty. Come here. I want another set of eyes on this ticket.' }],
+    hint: 'Leave the car and take the carbon copy from Denny.',
   },
   collect: {
     eyebrow: 'P00 / FINAL REPO TICKET',
     title: 'Take the Crown sedan',
-    description: 'One more job. Find the Crown fleet sedan outside Saint Electric in Blackglass.',
+    description: 'Find the Crown fleet sedan at the Grand Palace loading court in Blackglass.',
     dialogue: [
-      { speaker: 'DENNY', text: 'Eighty dollars. Most of it even belongs to us.' },
-      { speaker: 'MARA', text: 'Put it against the electricity. I like seeing what I hit.' },
-      { speaker: 'DENNY', text: 'One more. Crown fleet sedan. Blackglass. Ticket is on your pager.' },
+      { speaker: 'DENNY', text: 'Crown Regent. Grand Palace loading court, Blackglass. Four-fifty on the carbon.' },
+      { speaker: 'MARA', text: 'Customer didn’t sign the carbon.' },
+      { speaker: 'DENNY', text: 'They never press hard enough. Take the Aster. I’ll keep the bay open.' },
     ],
     hint: 'Stop beside the marked sedan. E exits your car; E again enters the nearest vehicle.',
+  },
+  debrief: {
+    eyebrow: 'ROOK & VENN / GARAGE', title: 'Open the satchel with Denny',
+    description: 'The satchel is on the workbench. Open it with Denny.',
+    dialogue: [{ speaker: 'DENNY', text: 'Get the bag under the light. Look at the name on that clasp.' }],
+    hint: 'Approach the workbench on foot.',
   },
   escape: {
     eyebrow: 'P00 / TICKET CANCELED',
@@ -48,7 +68,7 @@ export const MISSION_BEATS: Record<MissionBeatId, MissionBeat> = {
     description: 'The ticket was canceled. So was your quiet night. Break contact and let the search clear.',
     dialogue: [
       { speaker: 'PAGER / DENNY', text: 'NOT THAT FUCKING CAR.' },
-      { speaker: 'DENNY', text: 'Mara. The ticket just got pulled. Get out of there.' },
+      { speaker: 'DENNY', text: 'Mara. The ticket just got pulled. Get out of there!' },
       { speaker: 'MARA', text: 'Bit late.' },
     ],
     hint: 'Make distance and break sight around buildings. The waterfront is a wider way home.',
@@ -68,14 +88,14 @@ export const MISSION_BEATS: Record<MissionBeatId, MissionBeat> = {
     title: 'The wrong car',
     description: 'A named satchel. A red ledger. A voice asking an empty line to answer. Vesper Bay owes somebody.',
     dialogue: [
-      { speaker: 'MARA', text: 'Satchel in the back. Edwin Lark.' },
+      { speaker: 'MARA', text: 'Edwin Lark. Stamped right into the leather.' },
       { speaker: 'DENNY', text: 'That on the ticket?' },
-      { speaker: 'MARA', text: 'Red book. Names. Figures. And a cassette.' },
+      { speaker: 'MARA', text: 'Red book. Names. Payouts dated the night the levee broke. There’s a tape in here.' },
       { speaker: 'CASSETTE / UNKNOWN WOMAN', text: 'Edwin, pick up. Please. Call me back.' },
       { speaker: 'DENNY', text: 'So what is it?' },
       { speaker: 'MARA', text: "Something somebody can't afford to lose." },
     ],
-    hint: 'The city is yours to explore. Collect the marked recovery vehicle and bring it back to the yard.',
+    hint: 'Tess is at Bell Auto. Denny keeps extra dispatch slips at the workbench.',
   },
 };
 
@@ -93,7 +113,7 @@ export const radioLines: readonly DialogueLine[] = [
 export const EVENT_DIALOGUE: Readonly<Record<string, readonly DialogueLine[]>> = {
   pursuit_searching: [
     { speaker: 'DENNY', text: "Don't bring that noise back here." },
-    { speaker: 'MARA', text: 'Working on it.' },
+    { speaker: 'MARA', text: 'I’m working on it.' },
   ],
   target_wrecked: [
     { speaker: 'MARA', text: 'Satchel in the back. I’m taking it.' },
@@ -121,15 +141,6 @@ export const EVENT_DIALOGUE: Readonly<Record<string, readonly DialogueLine[]>> =
     { speaker: 'BREAKWATER RUNNER', text: 'Load received. Payment’s yours. We’ll keep your number on the board.' },
     { speaker: 'MARA', text: 'Put it somewhere Denny can’t charge rent.' },
   ],
-};
-
-/** Spoiler-safe journal recaps also describe what a restored save represents. */
-export const CHECKPOINT_LOG: Record<MissionBeatId, string> = {
-  delivery: 'Mara Venn is finishing an ordinary repossession shift in Breakwater. Return the car to Rook & Venn.',
-  collect: 'The first car is delivered. Denny has sent one last ordinary repo ticket: a Crown fleet sedan in Blackglass.',
-  escape: 'The Crown ticket was canceled after Mara took the sedan. A low-tier pursuit is underway. Denny does not know why the car matters.',
-  return: 'Mara has cleared the pursuit. The next step is to bring the Crown sedan back to the garage.',
-  complete: 'P00 complete. Mara owns Edwin Lark’s satchel, the Red Book (E1), and a callback cassette from an unidentified woman. The ledger’s meaning, the woman’s identity, and Lark’s whereabouts are not yet known to Mara.',
 };
 
 export const REPEATABLE_CONTRACT = {

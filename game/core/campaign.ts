@@ -1,4 +1,4 @@
-import { CAMPAIGN_LOCATIONS } from '../campaign-content';
+import { CAMPAIGN_CONTACTS, CAMPAIGN_LOCATIONS } from '../campaign-content';
 import { M03_ENCOUNTER } from '../m03-content';
 import type { CampaignState, GameState, Objective, Vec2, WorldDefinition } from './types';
 
@@ -26,16 +26,16 @@ export function campaignObjective(s: GameState, world: WorldDefinition): Objecti
     detail: 'Your contract vehicle is still marked. Return to it to continue the job.', target: { x: car.x, z: car.z }, label: car.name, progress: .4,
   };
   switch (c.stage) {
-    case 'm01_offer': return { title: 'M01 · Outstanding Balance', detail: 'Tess Bell has a paying recovery job. Stop at Bell Auto and press E to hear her out.', target: CAMPAIGN_LOCATIONS.workshop, label: 'TESS · BELL AUTO', progress: 0 };
+    case 'm01_offer': return { title: 'Meet Tess at Bell Auto', detail: 'Tess Bell has a paying recovery job. Park and speak to her on foot.', target: CAMPAIGN_CONTACTS.tess, label: 'TESS · BELL AUTO', progress: 0 };
     case 'm01_collect': return { title: 'Recover the damaged car', detail: 'Find Tess’s stranded customer car at the docks. Enter it to begin the return trip.', target: car ?? CAMPAIGN_LOCATIONS.dockPickup, label: 'CUSTOMER RECOVERY', progress: .2 };
     case 'm01_return': return { title: 'Bring the customer car home', detail: c.carefulDelivery ? 'Return to Rook & Venn. Avoid further damage for an $80 bonus. Stop and press E.' : 'The condition bonus is gone; the $220 job payment is safe. Return to the yard and press E.', target: world.locations.yard, label: 'ROOK & VENN', progress: .6 };
-    case 'm02_offer': return { title: 'M02 · Harbor Rate', detail: 'Inez’s runner has a freight job. Meet Vince at the northern loading apron and press E.', target: CAMPAIGN_LOCATIONS.freightContact, label: 'VINCE · FREIGHT YARD', progress: 0 };
+    case 'm02_offer': return { title: 'Meet Vince at the freight yard', detail: 'Inez’s runner has a freight job. Meet Vince at the northern loading apron on foot.', target: CAMPAIGN_CONTACTS.vince, label: 'VINCE · FREIGHT YARD', progress: 0 };
     case 'm02_collect': return { title: 'Take the freight van', detail: 'Enter the marked Union Panel. The streets and waterfront both reach the receiving yard.', target: car ?? CAMPAIGN_LOCATIONS.freightPickup, label: 'BREAKWATER FREIGHT', progress: .2 };
     case 'm02_drive': return { title: 'Carry the harbor freight', detail: 'Drive to the east receiving yard. Take the fast streets or the wider waterfront route.', target: CAMPAIGN_LOCATIONS.cargoDropoff, label: 'FREIGHT RECEIVING', progress: .35 };
-    case 'm02_choice': return { title: 'Lou needs a ride', detail: 'Keep the cargo bonus, or leave it behind to make room for Lou. Choose the next route.', target: CAMPAIGN_LOCATIONS.partner, label: 'A DRIVER OR THE BONUS', progress: .5 };
+    case 'm02_choice': return { title: 'Lou needs a ride', detail: 'Stop beside Lou on the waterfront to take him aboard, or deliver the bonus cargo directly to East Receiving. Press E at your stop.', target: CAMPAIGN_LOCATIONS.partner, label: 'A DRIVER OR THE BONUS', progress: .5 };
     case 'm02_assist': return { title: 'Get Lou off the roadside', detail: 'Stop the freight van beside Lou’s disabled vehicle and press E. The base payment remains yours.', target: CAMPAIGN_LOCATIONS.partner, label: 'LOU · STRANDED DRIVER', progress: .6 };
     case 'm02_deliver': return { title: c.partnerRescued ? 'Bring Lou and the freight in' : 'Deliver the bonus cargo', detail: c.partnerRescued ? 'Lou is aboard. Drive to Mercer’s receiving bay, stop and press E.' : 'Vince will collect Lou. Deliver the freight at the east receiving yard and press E.', target: campaignDestination(s), label: c.partnerRescued ? 'MERCER RECEIVING' : 'EAST RECEIVING', progress: .8 };
-    case 'm03_offer': return { title: 'M03 · Everybody Eats', detail: 'Inez is waiting at Mercer. Park nearby, step out and meet her on foot.', target: M03_ENCOUNTER.contact, label: M03_ENCOUNTER.labels.contact, progress: 0 };
+    case 'm03_offer': return { title: 'Meet Inez at Mercer', detail: 'Inez is waiting at Mercer. Park nearby, step out and meet her on foot.', target: M03_ENCOUNTER.contact, label: M03_ENCOUNTER.labels.contact, progress: 0 };
     case 'm03_reach_worker': {
       const worker = s.peds.find(actor => actor.id === 'm03-worker');
       return { title: 'Find Kian in the Crown yard', detail: s.player.vehicleId ? 'Drive east beyond the old quay. Park outside the service yard and go in on foot.' : 'Kian is in the worker shelter. Face the guards or sneak through the south service gate. Speak to him up close.', target: s.player.vehicleId ? M03_ENCOUNTER.entry : worker ?? M03_ENCOUNTER.worker, label: s.player.vehicleId ? M03_ENCOUNTER.labels.entry : M03_ENCOUNTER.labels.worker, progress: .2 };

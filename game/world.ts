@@ -191,7 +191,7 @@ export const WORLD: WorldDefinition = {
   roads: CITY_ROADS,
   locations: {
     yard: { x: -43, z: 44 }, starter: { x: -80, z: 92 },
-    target: { x: 47, z: -47 }, repair: { x: -43, z: 44 },
+    target: { x: 265, z: -580 }, repair: { x: -43, z: 44 },
     sideJob: { x: 105, z: 76 }, sideDrop: { x: -107, z: -77 },
   },
   obstacles: [

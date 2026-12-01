@@ -777,3 +777,19 @@ kbd { display: inline-flex; align-items: center; justify-content: center; min-wi
   .city-entry { position: relative; right: auto; bottom: auto; width: auto; flex: 0 0 auto; }
   .title-footer { position: relative; left: auto; right: auto; bottom: auto; margin: auto 24px 24px; flex: 0 0 auto; }
 }
+
+.mission-banner { position: absolute; top: 17%; left: 50%; transform: translateX(-50%); display: grid; gap: 6px; width: max-content; max-width: 42vw; text-align: center; pointer-events: none; color: var(--paper); text-shadow: 0 2px 6px #081617, 0 2px 24px #081617; }
+.mission-banner span { font-size: 11px; font-weight: 750; letter-spacing: .23em; color: var(--gold); }
+.mission-banner strong { font: italic 500 clamp(33px, 3.5vw, 65px)/1 Georgia, serif; letter-spacing: -.045em; }
+.mission-banner small { font-size: 13px; }
+.campaign-next #mission-contact { display: block; margin-top: 14px; color: var(--gold); }
+.job-record { margin: 12px 0 24px; padding: 0; list-style: none; overflow-y: auto; max-height: 35vh; }
+.job-record li { display: flex; justify-content: space-between; gap: 15px; padding: 12px 0; border-top: 1px solid var(--rule); color: var(--paper); font-size: 14px; }
+.job-record small { color: var(--teal); font: 10px/1.5 monospace; white-space: nowrap; }
+.pause-links button[data-action="campaign"] { text-transform: uppercase; }
+.title-deck + .primary-button, .title-deck ~ #start-btn.primary-button { margin-top: 24px; }
+.pause-tabs { display: flex; gap: 24px; border-bottom: 1px solid var(--rule); margin: 18px 0 22px; }
+.pause-tabs [role=tab] { padding: 9px 0 11px; border-bottom: 2px solid transparent; font-size: 13px; color: var(--muted); }
+.pause-tabs [aria-selected=true] { color: var(--gold); border-bottom-color: var(--gold); }
+.pause-panel.show-journal { width: min(720px, 100%); }
+.pause-journal #campaign-title { font-size: clamp(28px, 2.8vw, 48px); }

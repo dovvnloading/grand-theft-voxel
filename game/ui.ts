@@ -1,11 +1,20 @@
+import { SCENE_TIMES, type OpeningScene } from './prologue-cues';
+import type { OpeningVoicePlayer } from './opening-voice';
+
+interface Caption {
+  line: DialogueLine;
+  duration: number;
+  scene?: OpeningScene;
+  start: number;
+}
 import { markup } from './ui-markup';
 import { WORLD } from './world';
 import { activePosition, objectiveFor, interactionPrompt } from './core/simulation';
 import type { GameState, Vec2 } from './core/types';
-import { CITY_DISTRICTS, districtAt } from './city-content';
-import { cityCanStart } from './core/city-life';
-import { CITY_CONTRACTS, CITY_SERVICES, CITY_FINDS, cityContract } from './city-activities';
-import { CHECKPOINT_LOG, type DialogueLine } from './content';
+import { districtAt } from './city-content';
+import { missionJournal } from './mission-journal';
+import { CITY_SERVICES, CITY_FINDS, cityContract } from './city-activities';
+import { PROLOGUE_STAGES, type DialogueLine } from './content';
 import { streetRoute, routeDistance } from './navigation';
 import { DEFAULT_BINDINGS, keyLabel, type Bindings } from './input';
 import { drawMap } from './ui-map';
@@ -18,7 +27,7 @@ import type { RadioStatus } from './radio';
 
 export interface Settings { master: number; music: number; radioStation: RadioStationId; radioEnabled: boolean; reducedMotion: boolean; reducedFlashes: boolean; quality: 'high' | 'low'; subtitleScale: number; sensitivity: number; bindings: Bindings }
 export const DEFAULT_SETTINGS: Settings = { master: .6, music: .48, radioStation: 'blue-hour', radioEnabled: true, reducedMotion: false, reducedFlashes: false, quality: 'high', subtitleScale: 1, sensitivity: 1, bindings: { ...DEFAULT_BINDINGS } };
-export type Screen = 'title' | 'game' | 'pause' | 'map' | 'guide' | 'complete' | 'settings' | 'performance' | 'campaign' | 'choice' | 'radio';
+export type Screen = 'title' | 'game' | 'pause' | 'map' | 'guide' | 'settings' | 'performance' | 'campaign' | 'radio';
 const childScreens = ['settings', 'guide', 'performance', 'campaign', 'radio'];
 const money = (n: number) => '$' + Math.floor(n).toLocaleString('en-US');
 
@@ -27,10 +36,11 @@ export class GameUI {
   onAction: (action: string, value?: string) => void = () => {};
   onSettings: (settings: Settings) => void = () => {};
   private refs: Record<string, HTMLElement> = {};
-  private dialogue: { line: DialogueLine; duration: number }[] = [];
-  private currentLine: { line: DialogueLine; duration: number } | null = null;
+  private dialogue: Caption[] = [];
+  private currentLine: Caption | null = null;
   private dialogueTime = 0;
   private toastTime = 0;
+  private bannerTime = 0;
   private stage = '';
   private mapFrame = 0;
   private routeAge = 0;
@@ -46,7 +56,7 @@ export class GameUI {
   private radioDisplay = '';
   private abort = new AbortController();
 
-  constructor(private root: HTMLElement, private settings: Settings, hasSave: boolean) {
+  constructor(private root: HTMLElement, private settings: Settings, hasSave: boolean, private voice: () => OpeningVoicePlayer | undefined = () => undefined) {
     root.innerHTML = markup;
     root.querySelectorAll<HTMLElement>('[id]').forEach(el => this.refs[el.id] = el);
     const actions = { accelerate: 'ACCELERATE / FORWARD', reverse: 'BRAKE / BACK', left: 'STEER / MOVE LEFT', right: 'STEER / MOVE RIGHT', handbrake: 'HANDBRAKE / DODGE', interact: 'ENTER / INTERACT', sprint: 'SPRINT', attack: 'STRIKE (ALSO LEFT CLICK)', sneak: 'HOLD TO SNEAK', command: 'COMPANION FOLLOW / WAIT' };
@@ -67,6 +77,11 @@ export class GameUI {
     window.addEventListener('keydown', e => {
       root.classList.remove('menu-controller');
       if (e.code === 'Enter' && this.screen === 'game' && this.currentLine) this.skipLine();
+      if ((e.target as HTMLElement)?.closest('.pause-tabs') && ['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(e.key)) {
+        e.preventDefault();
+        this.onAction(e.key === 'Home' ? 'pause' : e.key === 'End' ? 'campaign' : this.screen === 'campaign' ? 'pause' : 'campaign');
+        return;
+      }
       if (e.key === 'Tab' && (!this.refs['modal-backdrop'].hidden || !this.refs['error-screen'].hidden)) {
         const focusable = this.menuControls();
         const first = focusable[0], last = focusable[focusable.length - 1];
@@ -94,6 +109,7 @@ export class GameUI {
     const focused = document.activeElement;
     if (focused instanceof HTMLElement && this.root.contains(focused)) this.focusMemory.set(this.screen, focused);
     if (childScreens.includes(screen) && this.screen !== screen) this.returnScreen = this.screen;
+    const switchingTab = (screen === 'pause' && this.screen === 'campaign') || (screen === 'campaign' && this.screen === 'pause');
     this.screen = screen;
     const modal = !['title', 'game'].includes(screen);
     this.refs['title-screen'].hidden = screen !== 'title';
@@ -102,44 +118,41 @@ export class GameUI {
     this.refs.hud.inert = modal;
     this.refs['title-screen'].inert = modal;
     this.refs['modal-backdrop'].hidden = !modal;
-    for (const name of ['pause', 'guide', 'settings', 'map', 'complete', 'performance', 'campaign', 'choice', 'radio']) this.refs[name + '-screen'].hidden = screen !== name;
+    for (const name of ['pause', 'guide', 'settings', 'map', 'performance', 'campaign', 'radio']) this.refs[name + '-screen'].hidden = screen !== name;
+    const journal = screen === 'campaign';
+    this.refs['pause-screen'].hidden = screen !== 'pause' && !journal;
+    this.refs['pause-screen'].classList.toggle('show-journal', journal);
+    this.refs['pause-overview'].hidden = journal;
+    for (const [id, selected] of [['pause-overview-tab', !journal], ['pause-journal-tab', journal]] as const) {
+      this.refs[id].tabIndex = selected ? 0 : -1;
+      this.refs[id].setAttribute('aria-selected', String(selected));
+    }
     if (modal || screen === 'title') requestAnimationFrame(() => {
       if (this.screen !== screen) return;
       const controls = this.menuControls(), remembered = this.focusMemory.get(screen);
-      (remembered && controls.includes(remembered) ? remembered : controls[0])?.focus({ preventScroll: true });
+      (switchingTab ? this.refs[journal ? 'pause-journal-tab' : 'pause-overview-tab'] : remembered && controls.includes(remembered) ? remembered : controls[0])?.focus({ preventScroll: true });
     });
     else (document.activeElement as HTMLElement)?.blur();
-    if (this.lastState) this.updateJournal(this.lastState);
+    if (this.lastState) {
+      this.updateJournal(this.lastState);
+      if (screen === 'map') {
+        drawMap(this.refs['full-map'] as HTMLCanvasElement, this.lastState, this.cachedRoute, true);
+        this.mapFrame = 1;
+      }
+    }
   }
-  back(): Screen { return !this.refs['error-screen'].hidden || this.screen === 'choice' ? this.screen : childScreens.includes(this.screen) ? this.returnScreen : 'game'; }
+  back(): Screen { return !this.refs['error-screen'].hidden ? this.screen : childScreens.includes(this.screen) ? this.returnScreen : 'game'; }
   updatePerformance(snapshot: ReturnType<PerformanceCapture['snapshot']>): void { updatePerformanceView(this.root, snapshot); }
   updateCaptureProgress(progress: PerformanceProgress): void { updatePerformanceHud(this.root, progress); }
-  prepareCompletion(mission: 'P00' | 'M01' | 'M02' | 'M03', state: GameState): void {
-    const campaign = state.campaign;
-    this.refs['complete-eyebrow'].textContent = `${mission} / JOB CLOSED`;
-    this.refs['complete-evidence'].hidden = mission !== 'P00';
-    this.refs['complete-reward-note'].hidden = mission === 'P00';
-    this.refs['complete-title'].textContent = mission === 'P00' ? 'The wrong car.' : mission === 'M01' ? 'Outstanding balance.' : mission === 'M02' ? 'Harbor rate.' : 'Everybody eats.';
-    this.refs['complete-stamp'].textContent = mission === 'P00' ? 'EVIDENCE RECOVERED' : mission === 'M01' ? 'BELL AUTO UNLOCKED' : mission === 'M03' ? 'KIAN HOME SAFE' : campaign.partnerRescued ? 'PARTNER HOME SAFE' : 'FREIGHT DELIVERED';
-    this.refs['complete-lead'].textContent = mission === 'P00'
-      ? 'Everybody in this city owes somebody. Tonight, you brought home more than a debt.'
-      : mission === 'M01' ? 'The customer has their car. Tess has your number. The stranger at the yard knows more than he’s saying.'
-        : mission === 'M03' ? campaign.m03Approach === 'quiet' ? 'Out through the service gate. No one at Crown got to decide where Kian spent the night.' : 'You got Kian through the yard and back to Mercer. Inez keeps her promises. She remembers yours, too.'
-        : campaign.partnerRescued ? 'The bonus stayed behind. Lou didn’t. People on this waterfront remember who comes back.' : 'The load arrived. You got the money. On the waterfront, the way you finish a job becomes part of your name.';
-    this.refs['complete-reward-note'].textContent = mission === 'M01'
-      ? `${money(campaign.lastPayout)} received${campaign.carefulDelivery ? ' · $80 careful delivery bonus included' : ' · Careful delivery bonus lost'}. Bell Auto repairs and the Harbor Rate story job are available.`
-      : mission === 'M03' ? `${money(campaign.lastPayout)} received · Breakwater trust +4. Inez’s provisional protection is active: repairs at Rook & Venn now cost up to $25.`
-        : `${money(campaign.lastPayout)} received · Breakwater trust +${campaign.partnerRescued ? 3 : 1}. Freight contacts unlocked. Your choice is saved.`;
-    this.refs['complete-next-title'].textContent = mission === 'P00' ? 'MEET TESS AT BELL AUTO' : mission === 'M01' ? 'HEAD TO THE FREIGHT YARD' : mission === 'M02' ? 'MEET INEZ AT MERCER' : 'BACK TO VESPER BAY';
-    this.refs['complete-next-subtitle'].textContent = mission === 'P00' ? 'NEXT STORY JOB / OUTSTANDING BALANCE' : mission === 'M01' ? 'NEXT STORY JOB / HARBOR RATE' : mission === 'M02' ? 'NEXT STORY JOB / EVERYBODY EATS' : 'PROTECTED YARD · REPAIRS · FREIGHT WORK';
-    this.refs['complete-next-copy'].textContent = mission === 'P00'
-      ? 'Tess has a customer stranded at the docks. Follow the marker to Bell Auto to start Outstanding Balance.'
-      : mission === 'M01' ? 'Inez’s runner has paid freight work. Follow the new marker to the northern loading yard. You can still take optional recovery jobs along the way.'
-        : mission === 'M02' ? 'Inez is waiting outside Mercer Diner. A Crown worker needs a way out of the east quay service yard. Meet her to start Everybody Eats.'
-          : 'Kian is safe, and Breakwater has a presence at your yard. Explore the east quay or take optional work. The next campaign chapter is still in development.';
+  missionBanner(label: string, title: string, detail = ''): void {
+    this.refs['mission-banner-label'].textContent = label;
+    this.refs['mission-banner-title'].textContent = title;
+    this.refs['mission-banner-detail'].textContent = detail;
+    this.refs['mission-banner'].hidden = false;
+    this.bannerTime = 4.5;
   }
   private menuControls(): HTMLElement[] {
-    const menu = !this.refs['error-screen'].hidden ? this.refs['error-screen'] : this.screen === 'game' ? null : this.refs[this.screen + '-screen'];
+    const menu = !this.refs['error-screen'].hidden ? this.refs['error-screen'] : this.screen === 'game' ? null : this.refs[(this.screen === 'campaign' ? 'pause' : this.screen) + '-screen'];
     return [...(menu?.querySelectorAll<HTMLElement>('button,input,select,a[href],summary,[data-scroll-panel]') ?? [])]
       .filter(el => !el.matches(':disabled') && !el.closest('[hidden],[inert]') && el.getClientRects().length > 0);
   }
@@ -204,9 +217,9 @@ export class GameUI {
     this.refs['interaction-key'].textContent = keyLabel(settings.bindings.interact);
   }
   waitingForBinding(action: string): void { this.refs['bind-' + action].textContent = 'PRESS KEY…'; }
-  setRadio(status: RadioStatus, enabled: boolean, cityShift: boolean, inVehicle: boolean): void {
+  setRadio(status: RadioStatus, enabled: boolean, inVehicle: boolean): void {
     const { station, nowPlaying, caption } = status;
-    const display = `${station.id}/${nowPlaying}/${caption ?? ''}/${enabled}/${cityShift}/${inVehicle}`;
+    const display = `${station.id}/${nowPlaying}/${caption ?? ''}/${enabled}/${inVehicle}`;
     if (this.radioDisplay === display) return;
     this.radioDisplay = display;
     this.refs['radio-hud'].hidden = !inVehicle;
@@ -229,45 +242,61 @@ export class GameUI {
     this.refs['radio-caption-text'].textContent = caption ?? '';
     for (const button of this.refs['radio-screen'].querySelectorAll<HTMLButtonElement>('.radio-preset')) {
       const active = button.dataset.value === station.id;
-      button.disabled = !cityShift && button.dataset.value === 'dead-air';
-      button.title = button.disabled ? 'Tune to Dead Air in Explore Vesper Bay' : '';
       button.setAttribute('aria-pressed', String(active));
-      button.querySelector('[data-radio-label]')!.textContent = button.disabled ? 'CITY SHIFT' : active ? 'TUNED' : '↗';
+      button.querySelector('[data-radio-label]')!.textContent = active ? 'TUNED' : '↗';
     }
   }
-  setSaveStatus(message: string): void { this.refs['save-status'].textContent = message; this.refs['complete-save-status'].textContent = message === 'CHECKPOINT SAVED' || message === 'CHAPTER SAVED' || message === 'CITY SAVED' ? 'SAVED' : 'SESSION ONLY'; }
+  setSaveStatus(message: string): void { this.refs['save-status'].textContent = message; }
   saveNotice(message: string): void { this.refs['save-notice'].textContent = message; this.refs['save-notice'].hidden = false; }
-  setHasSave(chapter = false): void {
-    if (chapter) { this.refs['chapter-button-label'].textContent = 'CONTINUE EVERYBODY EATS'; this.refs['chapter-restart'].hidden = false; this.refs['chapter-restart'].textContent = 'RESTART CHAPTER ↻'; return; }
-    this.refs['continue-btn'].hidden = false; this.refs['start-btn'].className = 'text-button new-shift'; this.refs['start-btn'].innerHTML = '<span>START A NEW SHIFT</span><span>↗</span>';
+  setHasSave(): void {
+    this.refs['continue-btn'].hidden = false;
+    this.refs['start-btn'].className = 'text-button new-shift';
+    this.refs['start-btn'].innerHTML = '<span>NEW GAME</span><span>↗</span>';
   }
-  setCityHasSave(): void { this.refs['city-button-label'].textContent = 'CONTINUE CITY SHIFT'; }
-  setChapterMode(chapter: boolean): void { this.root.classList.toggle('chapter-mode', chapter); }
-  confirmChapterRestart(): void { this.refs['chapter-restart'].textContent = 'RESTART CHAPTER? CLICK AGAIN'; }
   notify(text: string, label = 'PAGER', duration = 5): void { this.refs['notification-label'].textContent = label; this.refs['notification-text'].textContent = text; this.refs.notification.hidden = false; this.toastTime = duration; }
-  queueDialogue(lines: readonly DialogueLine[], replace = false): void {
-    if (replace) { this.dialogue = []; this.currentLine = null; }
+  queueDialogue(lines: readonly DialogueLine[], replace = false, scene?: OpeningScene): void {
+    if (replace) { this.voice()?.stop(); this.dialogue = []; this.currentLine = null; }
+    let index = 0;
     for (const line of lines) {
-      this.dialogue.push({ line, duration: Math.max(3, Math.min(6.5, 1.8 + line.text.length * .052)) });
+      const voiced = scene && !line.speaker.startsWith('PAGER') ? scene : undefined;
+      const times = voiced && SCENE_TIMES[voiced];
+      const start = times ? times[index] : 0;
+      const duration = times ? times[++index] - start : Math.max(3, Math.min(6.5, 1.8 + line.text.length * .052));
+      this.dialogue.push({ line, duration, start, scene: voiced });
       // Mission changes can interrupt captions; preserve every transmission so
       // driving quickly never erases the story from the journal.
       this.log.push(line);
     }
     if (this.log.length > 60) this.log.splice(0, this.log.length - 60);
   }
-  skipLine(): void { this.currentLine = null; }
-  clearDialogue(): void { this.dialogue = []; this.currentLine = null; this.log = []; this.refs.subtitle.hidden = true; }
+  skipLine(): void {
+    if (this.currentLine?.scene) {
+      const next = this.dialogue[0];
+      if (next?.scene === this.currentLine.scene && next.start > 0) this.voice()?.play(next.scene, next.start);
+      else this.voice()?.stop();
+    }
+    this.currentLine = null;
+  }
+  clearDialogue(): void { this.voice()?.stop(); this.dialogue = []; this.currentLine = null; this.log = []; this.bannerTime = 0; this.refs['mission-banner'].hidden = true; this.refs.subtitle.hidden = true; }
   private updateDialogue(dt: number): void {
     if (this.screen !== 'game') return;
     if (!this.currentLine && this.dialogue.length) {
       this.currentLine = this.dialogue.shift()!; this.dialogueTime = 0;
+      const { scene, start } = this.currentLine;
+      if (scene && (start === 0 || this.voice()?.scene !== scene)) this.voice()?.play(scene, start);
       this.refs['subtitle-speaker'].textContent = this.currentLine.line.speaker; this.refs['subtitle-text'].textContent = this.currentLine.line.text;
     }
     this.refs.subtitle.hidden = !this.currentLine;
     if (this.currentLine) {
-      this.dialogueTime += dt;
+      const { scene, start } = this.currentLine;
+      const player = this.voice();
+      const clock = scene && player?.scene === scene ? player.time : undefined;
+      this.dialogueTime = clock === undefined ? this.dialogueTime + dt : clock - start;
       this.refs['subtitle-progress'].style.transform = `scaleX(${Math.max(0, 1 - this.dialogueTime / this.currentLine.duration)})`;
-      if (this.dialogueTime >= this.currentLine.duration) this.currentLine = null;
+      if (this.dialogueTime >= this.currentLine.duration) {
+        if (scene && (this.dialogue[0]?.scene !== scene || this.dialogue[0].start === 0)) player?.stop();
+        this.currentLine = null;
+      }
     }
   }
   get dialogueBusy(): boolean { return !!this.currentLine || this.dialogue.length > 0; }
@@ -291,35 +320,38 @@ export class GameUI {
 
   update(state: GameState, dt: number, project: (x: number, z: number, y?: number) => { x: number; y: number; visible: boolean }, gamepad = false): void {
     this.lastState = state; this.updateDialogue(dt);
+    if (this.bannerTime > 0 && this.screen === 'game') {
+      this.bannerTime -= dt; if (this.bannerTime <= 0) this.refs['mission-banner'].hidden = true;
+    }
     if (this.toastTime > 0 && this.screen === 'game') { this.toastTime -= dt; if (this.toastTime <= 0) this.refs.notification.hidden = true; }
     if (this.screen === 'title') return;
     const position = activePosition(state), vehicle = state.vehicles.find(v => v.id === state.player.vehicleId);
     this.updateControlPrompts(gamepad, !!vehicle);
     updateEncounter(this.refs, state, this.settings.bindings, gamepad, project);
-    const objective = objectiveFor(state, WORLD);
+    const objective = objectiveFor(state, WORLD), target = objective.target;
     const interactionKey = gamepad ? 'Y' : keyLabel(this.settings.bindings.interact);
     const district = (districtAt(position.x, position.z)?.name ?? 'Vesper Bay').toUpperCase();
     this.refs.district.textContent = district; this.refs['map-district'].textContent = district;
     this.refs.cash.textContent = money(state.player.cash);
     this.refs['objective-title'].textContent = objective.title; this.refs['objective-detail'].textContent = objective.detail.replace(/(\bpress\s+)E\b/gi, `$1${interactionKey}`);
     this.refs['objective-destination'].textContent = objective.label;
-    const stageIndex = ['delivery', 'collect', 'escape', 'return', 'complete'].indexOf(state.mission.stage);
+    const stageIndex = PROLOGUE_STAGES.indexOf(state.mission.stage);
     const campaignActive = state.mission.completed && !state.sideJob.active && state.campaign.stage !== 'complete';
     const nextMission = state.campaign.m02Complete ? 'M03 / EVERYBODY EATS' : state.campaign.m01Complete ? 'M02 / HARBOR RATE' : 'M01 / OUTSTANDING BALANCE';
-    this.refs['objective-id'].textContent = !state.mission.completed ? 'P00 / THE WRONG CAR' : state.sideJob.active ? state.campaign.freightUnlocked ? 'BREAKWATER / FREIGHT' : 'ROOK & VENN / RECOVERY' : campaignActive ? nextMission : 'VESPER BAY / AFTER HOURS';
-    this.refs['objective-count'].textContent = !state.mission.completed ? `0${stageIndex + 1} / 04` : campaignActive ? state.campaign.stage.endsWith('_offer') ? 'JOB AVAILABLE' : `${Math.round(objective.progress * 100)}%` : 'FREE ROAM';
+    this.refs['objective-id'].textContent = !state.mission.completed ? state.mission.stage === 'offer' ? 'BREAKWATER / HARBOR MASTER' : 'THE WRONG CAR' : state.sideJob.active ? state.campaign.freightUnlocked ? 'BREAKWATER / FREIGHT' : 'ROOK & VENN / RECOVERY' : campaignActive ? nextMission : 'VESPER BAY / AFTER HOURS';
+    this.refs['objective-count'].textContent = !state.mission.completed ? stageIndex === 0 ? 'OFF DUTY' : `0${stageIndex} / 06` : campaignActive ? state.campaign.stage.endsWith('_offer') ? 'LOCAL LEAD' : `${Math.round(objective.progress * 100)}%` : 'FREE ROAM';
     const cityActive = state.city.active, cityJob = cityContract(cityActive?.contractId);
     if (cityActive && cityJob) {
       const seconds = Math.max(0, Math.ceil(cityJob.timeLimit - cityActive.elapsed));
       this.refs['objective-id'].textContent = `CITY DISPATCH / ${cityJob.kind.toUpperCase()}`;
       this.refs['objective-count'].textContent = `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')} LEFT`;
       this.refs['objective-count'].classList.toggle('urgent', seconds < 30);
-    } else if (state.city.trackedContractId || state.city.freeRoam) {
+    } else if (state.city.freeRoam) {
       this.refs['objective-id'].textContent = 'VESPER BAY / AFTER HOURS';
-      this.refs['objective-count'].textContent = state.city.trackedContractId ? 'PICKUP MARKED' : `${state.city.discovered.length} / 06 DISTRICTS`;
+      this.refs['objective-count'].textContent = `${state.city.discovered.length} / 06 DISTRICTS`;
       this.refs['objective-count'].classList.remove('urgent');
     } else this.refs['objective-count'].classList.remove('urgent');
-    this.refs['mission-progress'].style.width = `${cityActive || state.city.trackedContractId || state.city.freeRoam || state.mission.completed ? objective.progress * 100 : (stageIndex + 1) * 25}%`;
+    this.refs['mission-progress'].style.width = `${objective.progress * 100}%`;
     const speed = Math.round(Math.abs(vehicle?.speed ?? 0) * 3.6);
     this.refs.speed.textContent = String(speed).padStart(2, '0');
     const signedSpeed = vehicle ? vehicle.vx * Math.sin(vehicle.heading) - vehicle.vz * Math.cos(vehicle.heading) : 0;
@@ -348,7 +380,7 @@ export class GameUI {
     this.refs['destination-label'].hidden = !objective.target || this.screen !== 'game';
     if (objective.target) {
       const screenPoint = project(objective.target.x, objective.target.z, 1);
-      const nearActor = state.campaign.stage === 'm03_reach_worker' && !vehicle && Math.hypot(position.x - objective.target.x, position.z - objective.target.z) < 14;
+      const nearActor = (['offer', 'ticket', 'debrief'].includes(state.mission.stage) || state.campaign.stage === 'm03_reach_worker' && !vehicle) && Math.hypot(position.x - objective.target.x, position.z - objective.target.z) < 12;
       this.refs['destination-label'].hidden = !screenPoint.visible || this.screen !== 'game' || nearActor;
       this.refs['destination-label'].style.transform = `translate(${screenPoint.x}px, ${screenPoint.y - 25}px) translate(-50%, -100%)`;
       this.refs['destination-text'].textContent = objective.label;
@@ -356,66 +388,37 @@ export class GameUI {
     this.mapFrame += dt; this.routeAge += dt;
     if (this.mapFrame > .15) {
       this.mapFrame = 0;
-      const destinationChanged = !!objective.target !== !!this.routeDestination || !!objective.target && !!this.routeDestination && Math.hypot(objective.target.x - this.routeDestination.x, objective.target.z - this.routeDestination.z) > 2;
+      const destinationChanged = !!target !== !!this.routeDestination || !!target && !!this.routeDestination && Math.hypot(target.x - this.routeDestination.x, target.z - this.routeDestination.z) > 2;
       if (destinationChanged || !!vehicle !== this.routeVehicle || this.routeAge > 1.25 || !this.routeOrigin || Math.hypot(position.x - this.routeOrigin.x, position.z - this.routeOrigin.z) > 7) {
-        this.cachedRoute = objective.target ? vehicle ? streetRoute(position, objective.target) : findFootRoute(position, objective.target, WORLD) : [];
-        this.routeOrigin = { ...position }; this.routeDestination = objective.target ? { ...objective.target } : null;
+        this.cachedRoute = target ? vehicle ? streetRoute(position, target) : findFootRoute(position, target, WORLD) : [];
+        this.routeOrigin = { ...position }; this.routeDestination = target ? { ...target } : null;
         this.routeVehicle = !!vehicle; this.routeAge = 0;
       }
       const path = this.cachedRoute;
-      this.refs['objective-distance'].textContent = objective.target && path.length ? Math.max(0, Math.round(routeDistance(path))) + ' M' : '—';
+      this.refs['objective-distance'].textContent = target && path.length ? Math.max(0, Math.round(routeDistance(path))) + ' M' : '—';
       drawMap(this.refs.minimap as HTMLCanvasElement, state, path, false);
       if (this.screen === 'map') drawMap(this.refs['full-map'] as HTMLCanvasElement, state, path, true);
     }
   }
 
   private buildCityBoard(): void {
-    this.refs['city-contract-list'].replaceChildren(...CITY_CONTRACTS.map((job, index) => {
-      const button = document.createElement('button');
-      button.className = 'city-ticket'; button.dataset.action = 'city-track'; button.dataset.value = job.id;
-      const number = document.createElement('span'); number.className = 'city-ticket-number'; number.textContent = String(index + 1).padStart(2, '0');
-      const body = document.createElement('span'), title = document.createElement('strong'), subtitle = document.createElement('small');
-      title.textContent = job.title;
-      subtitle.textContent = `${job.kind.toUpperCase()} · ${CITY_DISTRICTS.find(d => d.id === job.districtId)?.name} · $${job.payout} + BONUS`;
-      body.append(title, subtitle);
-      const status = document.createElement('span'); status.className = 'city-ticket-status'; status.textContent = '↗';
-      button.append(number, body, status); button.title = job.description; return button;
-    }));
     this.refs['city-service-list'].replaceChildren(...CITY_SERVICES.map(service => {
       const p = document.createElement('p'); p.textContent = `${service.kind === 'repair' ? 'R' : '+'} ${service.title} · $${service.price}`; return p;
     }));
   }
   private updateCityBoard(state: GameState): void {
     const city = state.city, total = Object.values(city.completed).reduce((sum, n) => sum + n, 0);
-    const eligible = cityCanStart(state) && state.recoveryTimer <= 0;
-    this.root.querySelector<HTMLElement>('.city-board-hint')!.textContent = eligible || city.active ? 'Choose a ticket to mark its pickup. Meet the contact to accept. Select a live ticket to resume.' : 'Finish the current story job before accepting city work, or choose Explore Vesper Bay from the title screen.';
     this.refs['city-progress'].textContent = `${city.discovered.length}/6 DISTRICTS · ${city.found.length}/${CITY_FINDS.length} FINDS · ${total} JOBS · $${city.totalEarned.toLocaleString('en-US')} EARNED`;
     this.refs['city-cancel'].hidden = !city.active;
-    this.refs['city-untrack'].hidden = !city.trackedContractId || !!city.active;
-    for (const button of this.refs['city-contract-list'].querySelectorAll<HTMLButtonElement>('button')) {
-      const id = button.dataset.value!;
-      button.classList.toggle('selected', city.trackedContractId === id || city.active?.contractId === id);
-      button.disabled = state.recoveryTimer > 0 || (city.active ? city.active.contractId !== id : !eligible);
-      const status = button.querySelector<HTMLElement>('.city-ticket-status')!;
-      status.textContent = city.active?.contractId === id ? 'LIVE' : city.completed[id] ? `✓ ${city.completed[id]}` : '↗';
-      button.setAttribute('aria-label', `${cityContract(id)?.title}. ${city.active?.contractId === id ? 'Current job' : 'Navigate to pickup'}`);
-    }
+
   }
 
   private updateJournal(state: GameState): void {
     this.updateCityBoard(state);
-    const objective = objectiveFor(state, WORLD);
+    const objective = objectiveFor(state, WORLD), target = objective.target;
     this.refs['pause-objective'].textContent = objective.title;
     this.refs['journal-title'].textContent = objective.title;
-    const journal = state.city.active || state.city.trackedContractId || state.city.freeRoam ? objective.detail : state.mission.completed && !state.sideJob.active
-      ? objective.detail + (state.campaign.stage === 'm01_return' ? state.campaign.carefulDelivery ? ' The $80 careful delivery bonus is still available.' : ' The careful delivery bonus is lost; the $220 base payment is still available.' : '')
-      : state.mission.targetWrecked && !state.mission.satchelRecovered
-      ? 'The Crown sedan is disabled. The satchel can still be recovered. ' + objective.detail
-      : state.mission.stage === 'return' && state.mission.satchelRecovered
-        ? 'Mara has cleared the pursuit and secured the satchel. Bring it to Rook & Venn in any usable car or on foot.'
-        : state.mission.completed && state.sideJob.active
-          ? (state.campaign.freightUnlocked ? 'Optional Breakwater freight contract. ' : 'Optional recovery contract. ') + objective.detail
-          : CHECKPOINT_LOG[state.mission.stage];
+    const journal = objective.detail;
     const interactionKey = this.promptMode.startsWith('true:') ? 'Y' : keyLabel(this.settings.bindings.interact);
     this.refs['journal-text'].textContent = journal.replace(/(\bpress\s+)E\b/gi, `$1${interactionKey}`);
     const last = this.log.at(-1);
@@ -427,26 +430,17 @@ export class GameUI {
       item.append(speaker, text); return item;
     }));
     this.refs['transcript-log'].hidden = this.log.length === 0;
-    this.refs['complete-cash'].textContent = money(Math.max(0, state.player.cash - 250));
-    this.refs['complete-distance'].textContent = (state.stats.distance / 1000).toFixed(2) + ' KM';
-    const campaign = state.campaign;
-    const tickets = [
-      { id: 'p00', done: state.mission.completed, open: true, offered: false },
-      { id: 'm01', done: campaign.m01Complete, open: state.mission.completed, offered: campaign.stage === 'm01_offer' },
-      { id: 'm02', done: campaign.m02Complete, open: campaign.m01Complete, offered: campaign.stage === 'm02_offer' },
-      { id: 'm03', done: campaign.m03Complete, open: campaign.m02Complete, offered: campaign.stage === 'm03_offer' },
-    ];
-    for (const ticket of tickets) {
-      this.refs[`ticket-${ticket.id}`].className = `story-ticket ${ticket.done ? 'done' : ticket.open ? ticket.offered ? 'available' : 'current' : ''}`;
-      this.refs[`ticket-${ticket.id}-status`].textContent = ticket.done ? 'COMPLETED' : !ticket.open ? ticket.id === 'm01' ? 'AFTER P00' : ticket.id === 'm02' ? 'AFTER M01' : 'AFTER M02' : ticket.offered ? 'AVAILABLE IN CITY' : 'IN PROGRESS';
-    }
-    this.refs['campaign-workshop'].textContent = campaign.workshopUnlocked ? 'REPAIRS AVAILABLE' : state.mission.completed ? 'JOB AVAILABLE' : 'MEET TESS AFTER P00';
-    this.refs['campaign-freight'].textContent = campaign.freightUnlocked ? 'CONTACT ESTABLISHED' : campaign.m01Complete ? 'HARBOR RATE AVAILABLE' : 'AFTER M01';
-    this.refs['campaign-protection'].textContent = campaign.yardProtected ? 'ACTIVE · REPAIRS UP TO $25' : 'MEET INEZ AFTER HARBOR RATE';
-    this.refs['campaign-trust'].textContent = campaign.breakwaterTrust ? `+${campaign.breakwaterTrust} · ${campaign.m03Complete ? 'KIAN HOME SAFE' : campaign.partnerRescued ? 'YOU CAME BACK' : 'JOB DELIVERED'}` : 'NO STANDING YET';
+    const record = missionJournal(state);
+    this.refs['mission-state'].textContent = record.label;
     this.refs['campaign-next-title'].textContent = objective.title;
-    this.refs['campaign-next-detail'].textContent = objective.detail.replace(/(\bpress\s+)E\b/gi, `$1${interactionKey}`);
-    this.refs['campaign-evidence'].hidden = !state.mission.evidence;
+    this.refs['campaign-next-detail'].textContent = this.refs['journal-text'].textContent;
+    this.refs['mission-contact'].textContent = record.contact;
+    this.refs['mission-log-section'].hidden = !record.entries.length;
+    this.refs['mission-log'].replaceChildren(...record.entries.map(entry => {
+      const li = document.createElement('li'), status = document.createElement('small');
+      status.textContent = entry.status;
+      li.append(document.createTextNode(entry.text), status); return li;
+    }));
   }
   dispose(): void { this.abort.abort(); }
 }

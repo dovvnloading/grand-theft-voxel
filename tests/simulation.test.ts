@@ -1,3 +1,6 @@
+import { satchelDrop } from '../game/core/prologue';
+import { DENNY_DESK } from '../game/content';
+import { acceptedOpening, beside, board, collectTicket, takeDispatch, takeTarget, openBag, afterP00 } from './helpers/prologue';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { WORLD } from '../game/world';
@@ -13,17 +16,8 @@ function placeCar(s: GameState, position: Vec2) {
   const car = activeVehicle(s)!;
   Object.assign(car, position, { vx: 0, vz: 0, speed: 0 }); Object.assign(s.player, position);
 }
-function delivered() {
-  const s = createGame(WORLD); placeCar(s, WORLD.locations.yard); interact(s, WORLD); return s;
-}
-function takeTarget() {
-  const s = delivered(); interact(s, WORLD);
-  Object.assign(s.player, { x: WORLD.locations.target.x + 3, z: WORLD.locations.target.z });
-  interact(s, WORLD); return s;
-}
 function finishP00() {
-  const s = takeTarget(); advance(s, 0.1); s.vehicles = s.vehicles.filter(car => car.role !== 'police');
-  advance(s, 25); assert.equal(s.mission.stage, 'return'); placeCar(s, WORLD.locations.yard); interact(s, WORLD); return s;
+  const s = afterP00(); board(s, 'starter'); return s;
 }
 function openWorld(): WorldDefinition {
   return { ...WORLD, bounds: { minX: -1000, maxX: 1000, minZ: -1000, maxZ: 1000 }, obstacles: [], locations: { ...WORLD.locations, starter: { x: 0, z: 500 } } };
@@ -78,14 +72,14 @@ test('P00 transitions through delivery, pursuit, return and one atomic reward', 
   assert.ok(Math.hypot(police[0].x - s.player.x, police[0].z - s.player.z) > 90);
   s.vehicles = s.vehicles.filter(car => car.role !== 'police'); advance(s, 14); assert.equal(s.wanted.phase, 'search');
   advance(s, 12); assert.equal(s.wanted.phase, 'clear'); assert.equal(s.mission.stage, 'return');
-  placeCar(s, WORLD.locations.yard); assert.equal(interactionPrompt(s, WORLD), 'Bring it inside'); interact(s, WORLD);
+  placeCar(s, WORLD.locations.yard); assert.equal(interactionPrompt(s, WORLD), 'Bring the satchel inside'); openBag(s);
   assert.equal(s.mission.completed, true); assert.equal(s.mission.evidence, true); assert.equal(s.player.cash, 780);
   interact(s, WORLD); interact(s, WORLD); assert.equal(s.player.cash, 780);
   resetCheckpoint(s, WORLD); assert.equal(s.player.cash, 780); assert.equal(s.mission.completed, true); assert.equal(s.mission.evidence, true);
 });
 
 test('the opening repo requires its actual live, stopped Aster with Mara beside it', () => {
-  const s = createGame(WORLD), starter = activeVehicle(s)!;
+  const s = acceptedOpening(), starter = activeVehicle(s)!;
   interact(s, WORLD); Object.assign(s.player, WORLD.locations.yard); interact(s, WORLD);
   assert.equal(s.mission.stage, 'delivery'); assert.equal(s.player.cash, 250);
   assert.deepEqual(objectiveFor(s, WORLD).target, { x: starter.x, z: starter.z });
@@ -100,25 +94,27 @@ test('the opening repo requires its actual live, stopped Aster with Mara beside 
   starter.speed = 0; starter.driver = null;
   Object.assign(s.player, { vehicleId: null, x: starter.x - 3, z: starter.z });
   assert.equal(interactionPrompt(s, WORLD), 'Finish the delivery'); interact(s, WORLD);
-  assert.equal(s.mission.stage, 'collect'); assert.equal(s.player.cash, 330);
+  assert.equal(s.mission.stage, 'ticket'); assert.equal(s.player.cash, 330);
   assert.equal(s.rewardLedger.filter(id => id === 'delivery_pay').length, 1);
 
-  const wreck = createGame(WORLD), disabled = activeVehicle(wreck)!;
+  const wreck = acceptedOpening(), disabled = activeVehicle(wreck)!;
   placeCar(wreck, WORLD.locations.yard); disabled.health = 0; disabled.driver = null;
   Object.assign(wreck.player, { vehicleId: null, x: disabled.x - 3, z: disabled.z });
   interact(wreck, WORLD); assert.equal(wreck.mission.stage, 'delivery'); assert.equal(wreck.player.cash, 250);
-  assert.equal(objectiveFor(wreck, WORLD).title, 'Delivery vehicle disabled');
+  assert.equal(objectiveFor(wreck, WORLD).title, 'The Aster is disabled');
   resetCheckpoint(wreck, WORLD);
-  assert.equal(activeVehicle(wreck)!.id, 'starter'); assert.equal(activeVehicle(wreck)!.health, 100);
+  assert.equal(wreck.player.vehicleId, null); assert.equal(wreck.vehicles.find(v => v.id === 'starter')!.health, 100);
   assert.equal(wreck.mission.stage, 'delivery'); assert.equal(wreck.player.cash, 250);
 });
 
 test('wrecked mission car has an on-foot recovery path and preserves the satchel on retry', () => {
   const s = takeTarget(), crown = activeVehicle(s)!; crown.health = 0; s.mission.targetWrecked = true;
-  advance(s, 1.5); assert.equal(s.player.vehicleId, null); assert.equal(interactionPrompt(s, WORLD), 'Recover the satchel');
+  advance(s, 1.5); assert.equal(s.player.vehicleId, null);
+  assert.deepEqual(objectiveFor(s, WORLD).target, satchelDrop(crown, WORLD));
+  beside(s, satchelDrop(crown, WORLD)); assert.equal(interactionPrompt(s, WORLD), 'Recover the satchel');
   interact(s, WORLD); assert.equal(s.mission.satchelRecovered, true); assert.equal(s.mission.evidence, true);
   resetCheckpoint(s, WORLD); assert.equal(s.mission.evidence, true); assert.equal(s.mission.stage, 'escape'); assert.equal(s.wanted.phase, 'alert');
-  advance(s, 0.1); s.vehicles = s.vehicles.filter(car => car.role !== 'police'); advance(s, 25); placeCar(s, WORLD.locations.yard); interact(s, WORLD);
+  advance(s, 0.1); s.vehicles = s.vehicles.filter(car => car.role !== 'police'); advance(s, 25); beside(s, DENNY_DESK); openBag(s);
   assert.equal(s.mission.completed, true); assert.equal(s.player.cash, 780);
 });
 
@@ -221,7 +217,7 @@ test('minor, unwitnessed, occluded and widely separated collisions never invent 
   }
   for (const state of [minor, unwitnessed, separated, hidden]) assert.equal(state.wanted.phase, 'clear');
   assert.deepEqual(minor.disturbance.incidents, []); assert.deepEqual(unwitnessed.disturbance.incidents, []); assert.deepEqual(hidden.disturbance.incidents, []);
-  const prologue = createGame(world);
+  const prologue = acceptedOpening();
   for (let i = 0; i < 4; i++) stagedImpact(prologue, world, 24, 'driver');
   assert.equal(prologue.wanted.phase, 'clear'); assert.equal(prologue.mission.stage, 'delivery');
 });
@@ -229,7 +225,7 @@ test('minor, unwitnessed, occluded and widely separated collisions never invent 
 test('repeatable repos pay exactly once and keep a fixed entity budget', () => {
   const s = finishP00();
   for (let i = 0; i < 24; i++) {
-    interact(s, WORLD); const car = s.vehicles.find(v => v.id === s.sideJob.carId)!;
+    takeDispatch(s); const car = s.vehicles.find(v => v.id === s.sideJob.carId)!;
     Object.assign(s.player, { x: car.x + 3, z: car.z }); interact(s, WORLD); assert.equal(s.sideJob.active, true);
     placeCar(s, WORLD.locations.yard); interact(s, WORLD); assert.equal(s.sideJob.completed, i + 1); assert.equal(s.player.cash, 780 + 175 * (i + 1));
     assert.ok(s.vehicles.length <= vehiclePopulationLimit(WORLD)); assert.ok(s.events.length <= 80);
@@ -271,10 +267,10 @@ test('an abandoned Crown stays discoverable and retains its checkpoint position'
 });
 
 test('a Crown wreck before pickup does not replace the opening objective or invalidate its checkpoint', () => {
-  const s = createGame(WORLD), crown = s.vehicles.find(car => car.id === 'crown')!;
+  const s = acceptedOpening(), crown = s.vehicles.find(car => car.id === 'crown')!;
   crown.health = 0; s.mission.targetWrecked = true;
   assert.equal(objectiveFor(s, WORLD).title, 'One last delivery');
-  placeCar(s, WORLD.locations.yard); interact(s, WORLD);
+  collectTicket(s);
   assert.equal(objectiveFor(s, WORLD).title, 'Recover the satchel');
   const restored = restoreSave(serializeSave(s), WORLD);
   assert.equal(restored.mission.stage, 'collect'); assert.equal(restored.player.cash, 330);
@@ -296,7 +292,7 @@ test('contextual boarding respects walls and repair prompts match the action and
 });
 
 test('an active pursuit blocks repo handover without consuming the car or payout', () => {
-  const s = finishP00(); interact(s, WORLD);
+  const s = finishP00(); takeDispatch(s);
   const side = s.vehicles.find(car => car.id === s.sideJob.carId)!;
   Object.assign(s.player, { x: side.x + 3, z: side.z }); interact(s, WORLD); placeCar(s, WORLD.locations.yard);
   s.wanted.phase = 'pursuit'; s.wanted.tier = 1;
@@ -306,15 +302,16 @@ test('an active pursuit blocks repo handover without consuming the car or payout
   assert.equal(s.sideJob.completed, 1); assert.equal(s.player.cash, 955);
 });
 
-test('abandoned side repos stay marked without blocking the next campaign offer', () => {
-  const s = finishP00(); interact(s, WORLD);
+test('accepted dispatch slips survive a retry and keep the assigned vehicle marked', () => {
+  const s = finishP00(); takeDispatch(s);
   const side = s.vehicles.find(car => car.id === s.sideJob.carId)!;
   Object.assign(s.player, { x: side.x + 3, z: side.z }); interact(s, WORLD); placeCar(s, { x: -80, z: -40 }); interact(s, WORLD);
   assert.equal(s.sideJob.active, true); assert.equal(s.player.vehicleId, null);
   assert.deepEqual(objectiveFor(s, WORLD).target, { x: side.x, z: side.z });
   resetCheckpoint(s, WORLD);
   s.vehicles.find(car => car.id === s.sideJob.carId)!.health = 0;
-  assert.equal(s.sideJob.active, false); assert.equal(objectiveFor(s, WORLD).title, 'M01 · Outstanding Balance');
+  assert.equal(s.sideJob.active, true); assert.equal(objectiveFor(s, WORLD).title, 'Repo vehicle disabled');
+  resetCheckpoint(s, WORLD); assert.equal(objectiveFor(s, WORLD).title, 'Retrieve the repo');
 });
 
 test('clearing a pursuit in a fresh wreck preserves the satchel recovery route after reload', () => {

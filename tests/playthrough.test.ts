@@ -3,6 +3,8 @@ import assert from 'node:assert/strict';
 import { activeVehicle, createGame, EMPTY_INPUT, FIXED_STEP, stepGame } from '../game/core/simulation';
 import { restoreSave, serializeSave } from '../game/core/save';
 import type { GameInput } from '../game/core/types';
+import { DENNY_DESK, HARBOR_PHONE } from '../game/content';
+import { streetRoute } from '../game/navigation';
 import { WORLD } from '../game/world';
 
 test('P00 is completable through driving, walking and interaction inputs without relocating actors', () => {
@@ -28,7 +30,7 @@ test('P00 is completable through driving, walking and interaction inputs without
           * (Math.abs(turn) > 1 ? .5 : Math.abs(turn) > .5 ? .7 : 1);
         step({ throttle: car.speed < desiredSpeed ? 1 : 0, brake: car.speed > desiredSpeed + 1 ? .5 : 0, steer: clamp(turn * 2) });
       }
-      assert.ok(arrived, `street waypoint ${x}, ${z} must be reachable`);
+      assert.ok(arrived, `street waypoint ${x}, ${z} from ${JSON.stringify([activeVehicle(state)?.x,activeVehicle(state)?.z,state.mission.stage,state.wanted.phase])} must be reachable`);
     }
     for (let tick = 0; tick < 240 && activeVehicle(state)!.speed > .08; tick++) step({ brake: 1 });
   }
@@ -45,27 +47,40 @@ test('P00 is completable through driving, walking and interaction inputs without
     }
   }
 
-  drive([[-80, 45], [-45, 44]], 12);
-  pressInteract();
-  assert.equal(state.mission.stage, 'collect'); assert.equal(state.player.cash, 330);
-  pressInteract();
-  assert.equal(state.player.vehicleId, null);
-  walk([[-80, 44], [-80, 0], [80, 0], [80, -47], [50, -47]]);
-  pressInteract();
-  assert.equal(state.player.vehicleId, 'crown'); assert.equal(state.mission.stage, 'escape');
+  const walkTo = (p: { x: number; z: number }) => walk([[p.x, p.z]]);
+  const board = (id: string) => {
+    const car = state.vehicles.find(v => v.id === id)!;
+    walkTo({ x: car.x + 2, z: car.z }); pressInteract(); assert.equal(state.player.vehicleId, id);
+  };
+  assert.equal(state.mission.stage, 'offer'); pressInteract(); walkTo(HARBOR_PHONE);
+  pressInteract(); assert.equal(state.mission.stage, 'delivery'); board('starter');
+  drive([[-80, 45], [-45, 44]], 12); pressInteract();
+  assert.equal(state.mission.stage, 'ticket'); assert.equal(state.player.cash, 330);
+  pressInteract(); walkTo(DENNY_DESK); pressInteract(); assert.equal(state.mission.stage, 'collect');
+  board('starter');
+  const park = { x: 254, z: -580 };
+  // Reverse out of the bay before turning onto the main road.
+  for (let i = 0; i < 174; i++) step({ throttle: -1 });
+  for (let i = 0; i < 120 && activeVehicle(state)!.speed > .08; i++) step({ brake: 1 });
+  const route = streetRoute(activeVehicle(state)!, park);
+  drive(route.slice(1).map(p => [p.x, p.z]), 17);
+  pressInteract(); board('crown'); assert.equal(state.mission.stage, 'escape');
   assert.ok(state.vehicles.some(car => car.role === 'police'), 'the route must face a real responding patrol');
 
-  drive([[80, -47], [80, 0], [0, 0], [0, -80], [-80, -80], [-80, 0], [0, 0], [0, 80], [-80, 80], [-80, 44], [-45, 44]], 30);
+  drive([[280, -580], [280, -560], [320, -560], [320, -320], [240, -320], [240, 0], [-80, 0], [-80, 44], [-43, 44]], 23);
   for (let tick = 0; tick < 2400 && state.wanted.phase !== 'clear'; tick++) step({ brake: 1 });
   assert.equal(state.wanted.phase, 'clear'); assert.equal(state.mission.stage, 'return');
   pressInteract();
+  assert.equal(state.mission.stage, 'debrief'); pressInteract();
+  if (activeVehicle(state)) pressInteract(); // A damaged car can use the adjacent service bay.
+  walkTo(DENNY_DESK); pressInteract();
   assert.equal(state.mission.stage, 'complete'); assert.equal(state.mission.evidence, true);
   assert.equal(state.mission.failures, 0); assert.equal(state.player.cash, 780);
   assert.ok(state.stats.pursuitsEscaped >= 1);
-  assert.ok(state.stats.distance > 800, 'the route actually traverses the district');
-  assert.ok(state.time < 180, 'a known route remains practical');
+  assert.ok(state.stats.distance > 1800, 'the route actually traverses the district');
+  assert.ok(state.time < 290, 'a known route remains practical');
   assert.equal(state.events.filter(event => event.key === 'p00_pay').length, 1);
-  assert.ok(activeVehicle(state)!.health > 0);
+  assert.equal(state.player.vehicleId, null);
 
   const continued = restoreSave(serializeSave(state), WORLD);
   assert.equal(continued.mission.stage, 'complete'); assert.equal(continued.player.cash, 780);

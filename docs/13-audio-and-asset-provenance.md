@@ -15,7 +15,7 @@ This document records the source of the first playable's narrative and sound. It
 - P00 does not identify that woman as Ada, establish Lark's death to Mara, or explain the ledger's conspiracy. Those discoveries remain later campaign material.
 - The optional repeatable recovery contract is a sandbox activity after P00, not an implementation of M01 or a new canonical story branch.
 
-The cancellation pager message and callback-cassette line follow the repository's treatment. The other runtime banter, objective wording, checkpoint summaries, and Blue Hour station text were written for this implementation. There is no recorded or synthesized spoken performance: the lines are presented as text. Character performances remain future work.
+The cancellation pager message and callback-cassette line follow the repository's treatment. The other runtime banter, objective wording, checkpoint summaries, and Blue Hour station text were written for this implementation. P00 uses ten mastered ElevenLabs Dialogue recordings. The cancellation pager appears in writing. [Cast, stable voice IDs and recording details](23-character-voice-cast.md)
 
 The `CHECKPOINT_LOG` export gives the interface a spoiler-safe recap for each restored story stage. The `EVENT_DIALOGUE` export contains short optional reactive lines. The interface should avoid replaying the full opening conversation every time a checkpoint is restored.
 

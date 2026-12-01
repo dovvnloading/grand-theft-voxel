@@ -21,15 +21,9 @@ Get the sedan back to the yard. Open the satchel. Somebody kept a record of who 
 
 ## Pick up the keys
 
-| On the title screen | Where you start |
-| --- | --- |
-| **Begin the Night** | The full opening shift. Work Denny’s repo list, shake a pursuit and bring the Crown sedan home. Four connected jobs take you from the recovery yard to a guarded extraction. |
-| **Explore Vesper Bay** | A car of your own and a pickup waiting at the ferry terminal. Open the atlas, take a fare or drive across town to see where the road goes. All six districts are open. |
-| **Play Everybody Eats** | Go straight to Inez’s briefing at Mercer Diner. Get Kian out of Crown’s service yard. He follows on foot and needs a stopped car to get aboard. |
+Choose **New Game** to start in Breakwater. Step out of the Aster, walk to the ringing harbor payphone, and answer it with **E** (controller **Y**). Denny’s call starts *The Wrong Car*. Follow the delivery to his desk and take the signed ticket in person. The pause menu’s **Missions & Objectives** tab keeps the current lead and dialogue history.
 
-Each start keeps its own browser checkpoints. The current playable build is **v0.4.0**, with the campaign playable through **Everybody Eats**.
-
-In **Explore Vesper Bay**, tune five stations from the driving HUD, with **[ / ]** or with the D-pad. Blue Hour, Saint FM, Iron Radio, WVB Civic and Dead Air each have an original track and station ID. Local announcements mention places you can visit around the city. Press **R** or gamepad **X** to switch the radio on or off.
+**Continue** resumes the latest saved shift. The campaign runs through **Everybody Eats**. While driving, tune five stations from the driving HUD, with **[ / ]** or with the D-pad. Blue Hour, Saint FM, Iron Radio, WVB Civic and Dead Air each have an original track and station ID. Local announcements mention places you can visit around the city. Press **R** or gamepad **X** to switch the radio on or off.
 
 ## Around Vesper Bay
 

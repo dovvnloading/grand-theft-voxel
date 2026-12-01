@@ -1,0 +1,47 @@
+import { cityContract } from './city-activities';
+import { PROLOGUE_STAGES } from './content';
+import type { GameState } from './core/types';
+
+const firstJob = [
+  'Answer the Harbor Master payphone', 'Bring the Aster to Rook & Venn', 'Take Denny’s signed repo ticket',
+  'Collect the Crown fleet sedan', 'Lose the tail', 'Bring the satchel back to the yard', 'Open the satchel with Denny',
+];
+export function missionJournal(s: GameState) {
+  const entries: { text: string; status: string }[] = [];
+  const c = s.campaign, stage = s.mission.stage;
+  const work = cityContract(s.city.active?.contractId);
+  const lead = !work && !s.sideJob.active && (stage === 'offer' || s.mission.completed && (c.stage.endsWith('_offer') || c.stage === 'complete'));
+  let contact = 'Denny Rook · Rook & Venn';
+  if (work) contact = work.contact + ' · ' + work.title;
+  else if (stage === 'offer') contact = 'Harbor Master · Breakwater';
+  else if (s.mission.completed && !s.sideJob.active) contact = c.stage.startsWith('m01') ? 'Tess Bell · Bell Auto' : c.stage.startsWith('m02') ? 'Vince · Freight Yard' : c.stage.startsWith('m03') ? 'Inez Calder · Mercer Diner' : 'Rook & Venn · Dispatch desk';
+  if (stage !== 'offer' && !s.mission.completed) {
+    const index = PROLOGUE_STAGES.indexOf(stage);
+    for (let i = 0; i <= index; i++) {
+      const text = i === 3 && s.mission.targetWrecked ? 'Recover Lark’s satchel from the wreck' : firstJob[i];
+      entries.push({ text, status: i < index ? 'DONE' : 'CURRENT' });
+    }
+  }
+  if (s.mission.completed) entries.push({ text: 'The Wrong Car · Red Book and callback cassette recovered', status: 'COMPLETE' });
+  if (c.m01Complete) entries.push({ text: 'Outstanding Balance · Bell Auto reopened', status: 'COMPLETE' });
+  if (c.m02Complete) entries.push({ text: c.partnerRescued ? 'Harbor Rate · Brought Lou home' : 'Harbor Rate · Delivered the bonus load', status: 'COMPLETE' });
+  if (c.m03Complete) entries.push({ text: 'Everybody Eats · Kian is safe at Mercer', status: 'COMPLETE' });
+  if (s.mission.completed && !lead && !work && !s.sideJob.active) {
+    const milestones = c.stage.startsWith('m01') ? ['Speak to Tess at Bell Auto', 'Collect the customer’s car', 'Deliver it to Rook & Venn']
+      : c.stage.startsWith('m02') ? ['Meet Vince at the freight yard', 'Collect the freight van', 'Drive the load across town', 'Respond to Lou’s call', c.partnerRescued ? 'Bring Lou to Mercer' : 'Deliver the cargo']
+      : ['Meet Inez at Mercer', 'Reach Kian at the east quay', 'Escort Kian out of the yard', 'Bring Kian home to Mercer'];
+    const steps: Record<string, number> = { m01_collect: 1, m01_return: 2, m02_collect: 1, m02_drive: 2, m02_choice: 3, m02_assist: 3, m02_deliver: 4, m03_reach_worker: 1, m03_escort: 2, m03_return: 3 };
+    const step = steps[c.stage] ?? 0;
+    for (let i = 0; i <= step; i++) entries.push({ text: milestones[i], status: i < step ? 'DONE' : 'CURRENT' });
+  }
+  if (work && s.city.active) {
+    for (let i = 0; i <= s.city.active.step; i++) entries.push({ text: work.stops[i].label, status: i === s.city.active.step ? 'CURRENT' : 'DONE' });
+  }
+  for (const [id, count] of Object.entries(s.city.completed)) {
+    const job = cityContract(id);
+    if (job && count) entries.push({ text: job.title, status: count > 1 ? 'COMPLETE ×' + count : 'COMPLETE' });
+  }
+  if (s.sideJob.completed) entries.push({ text: 'Rook & Venn · Dispatch runs', status: 'COMPLETE ×' + s.sideJob.completed });
+  const current = !s.mission.completed ? 'THE WRONG CAR' : c.stage.startsWith('m01') ? 'OUTSTANDING BALANCE' : c.stage.startsWith('m02') ? 'HARBOR RATE' : 'EVERYBODY EATS';
+  return { label: lead ? 'OFF DUTY / LOCAL LEAD' : work ? 'ACTIVE CITY JOB' : s.sideJob.active ? 'DISPATCH JOB' : 'ACTIVE MISSION / ' + current, contact, entries };
+}

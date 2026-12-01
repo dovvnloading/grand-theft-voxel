@@ -116,7 +116,7 @@ function drivewayAt(p: Vec2, world: WorldDefinition, index: WorldCollisionIndex)
   if (motel && club && blueHour && p.x > club.x - club.width / 2 && p.x < blueHour.x + blueHour.width / 2 + 2
     && p.z > motel.z + motel.depth / 2 && p.z < club.z - club.depth / 2) {
     const eastRoad = world.roads.vertical.filter(x => x > blueHour.x + blueHour.width / 2).sort((a, b) => a - b)[0];
-    if (eastRoad !== undefined) return { id: 'crown', gate: { x: eastRoad, z: world.locations.target.z } };
+    if (eastRoad !== undefined) return { id: 'saint-electric', gate: { x: eastRoad, z: -47 } };
   }
   return null;
 }

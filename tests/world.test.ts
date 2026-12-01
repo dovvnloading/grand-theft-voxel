@@ -63,7 +63,7 @@ test('every authored mission/service position has room for the largest vehicle',
   }
 });
 
-test('P00 navigation enters the yard from the west and the Crown lot from the east', () => {
+test('P00 navigation connects the west gate with the Grand Palace loading court in Blackglass', () => {
   const { starter, yard, target } = WORLD.locations;
   const delivery = streetRoute(starter, yard);
   const collection = streetRoute(yard, target);
@@ -72,7 +72,7 @@ test('P00 navigation enters the yard from the west and the Crown lot from the ea
   assertDrivable(collection, 'yard → Crown');
   assertDrivable(returnTrip, 'Crown → yard');
   assert.deepEqual(delivery.at(-2), { x: -80, z: yard.z });
-  assert.deepEqual(collection.at(-2), { x: 80, z: target.z });
+  assert.deepEqual(collection.at(-2), { x: 240, z: target.z });
   assert.deepEqual(returnTrip.at(-2), { x: -80, z: yard.z });
   for (const [route, a, b] of [[delivery, starter, yard], [collection, yard, target], [returnTrip, target, yard]] as const) {
     assert.deepEqual(route[0], a); assert.deepEqual(route.at(-1), b);
@@ -81,7 +81,7 @@ test('P00 navigation enters the yard from the west and the Crown lot from the ea
 });
 
 test('both the waterfront escape and northern escape remain physically open', () => {
-  const { target, yard } = WORLD.locations;
+  const { yard } = WORLD.locations, target = { x: 47, z: -47 };
   const waterfront = [target, { x: 80, z: target.z }, { x: 80, z: 80 }, { x: -80, z: 80 }, { x: -80, z: yard.z }, yard];
   const northern = [target, { x: 80, z: target.z }, { x: 80, z: -80 }, { x: -80, z: -80 }, { x: -80, z: yard.z }, yard];
   assertDrivable(waterfront, 'waterfront escape');
@@ -112,8 +112,8 @@ test('dynamic yard positions and abandoned mission cars route through the open w
   }
 });
 
-test('moving around the Crown lot retains its clear east entrance', () => {
-  const gate = { x: 80, z: WORLD.locations.target.z };
+test('moving around the original Saint Electric lot retains its clear east entrance', () => {
+  const gate = { x: 80, z: -47 };
   for (const position of [{ x: 26, z: -55 }, { x: 40, z: -40 }, { x: 67, z: -52 }]) {
     for (const route of [streetRoute(WORLD.locations.yard, position), streetRoute(position, WORLD.locations.yard)]) {
       assertDrivable(route, `Crown lot ${position.x},${position.z}`, NAVIGATION_CLEARANCE);

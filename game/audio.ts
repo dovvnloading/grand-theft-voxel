@@ -1,3 +1,7 @@
+import { OpeningVoicePlayer } from './opening-voice';
+import { HARBOR_PHONE } from './content';
+import type { Vec2, WorldDefinition } from './core/types';
+
 /**
  * Web Audio mixing and procedural sound for LOW WATER. Continuous voices are
  * allocated once; short musical/effect voices
@@ -33,6 +37,7 @@ const scores = {
 }>;
 
 export class AudioEngine {
+  opening?: OpeningVoicePlayer;
   private context: AudioContext | null = null;
   private master: GainNode | null = null;
   private music: GainNode | null = null;
@@ -139,6 +144,7 @@ export class AudioEngine {
   setPaused(paused: boolean): void {
     if (this.paused === paused) return;
     this.paused = paused;
+    this.opening?.setPaused(paused);
     this.refreshMaster();
     if (this.context) this.nextStep = this.context.currentTime + 0.07;
   }
@@ -156,7 +162,9 @@ export class AudioEngine {
       this.nextFootstep = now + (frame.sneaking ? .53 : frame.sprinting ? .24 : .36);
     }
 
-    if (this.vehicle) this.target(this.vehicle.gain, frame.inVehicle ? 1 : 0, 0.16);
+    const speaking = !!this.opening?.scene;
+    if (this.ambience) this.target(this.ambience.gain, speaking ? .40 : .70, .18);
+    if (this.vehicle) this.target(this.vehicle.gain, frame.inVehicle ? (speaking ? .50 : 1) : 0, .16);
     if (this.engineBody) this.target(this.engineBody.frequency, 39 + speed * 1.65 + throttle * 19, 0.1);
     if (this.engineHarmonic) this.target(this.engineHarmonic.frequency, 78 + speed * 3.3 + throttle * 38, 0.09);
     if (this.engineFilter) this.target(this.engineFilter.frequency, 260 + speed * 15 + throttle * 320, 0.15);
@@ -167,7 +175,7 @@ export class AudioEngine {
     // A restrained, breathing alert layer. Search is audibly quieter than chase.
     const chaseLevel = frame.pursuit === 'pursuit' ? 0.019 : frame.pursuit === 'alert' ? 0.014 : frame.pursuit === 'searching' ? 0.0035 : 0;
     const breathing = 0.65 + Math.sin(now * 0.7) * 0.35;
-    if (this.sirenGain) this.target(this.sirenGain.gain, chaseLevel * breathing, 0.32);
+    if (this.sirenGain) this.target(this.sirenGain.gain, chaseLevel * breathing * (speaking ? .65 : 1), 0.32);
     if (this.siren) this.target(this.siren.frequency, 650 + Math.sin(now * 3.7) * 190, 0.025);
     if (this.sirenHarmony) this.target(this.sirenHarmony.frequency, 845 + Math.sin(now * 3.7 + 0.32) * 150, 0.025);
     if (this.sirenPan) this.target(this.sirenPan.pan, Math.sin(now * 0.31) * 0.35, 0.2);
@@ -193,6 +201,15 @@ export class AudioEngine {
     if (now >= this.nextHorn && frame.pursuit === 'clear') {
       this.harborHorn(now);
       this.nextHorn = now + 48;
+    }
+  }
+
+  playPhoneRing(listener: Vec2): void {
+    const ctx = this.context;
+    if (!ctx || ctx.state !== 'running' || !this.enabled || this.paused || !this.effects) return;
+    const level = .055 * Math.max(0, 1 - Math.hypot(listener.x - HARBOR_PHONE.x, listener.z - HARBOR_PHONE.z) / 32);
+    for (const offset of [0, .31]) {
+      for (const frequency of [440, 480]) this.tone(frequency, ctx.currentTime + offset, .22, level, 'triangle', this.effects);
     }
   }
 
@@ -246,6 +263,7 @@ export class AudioEngine {
   dispose(): void {
     if (this.disposed) return;
     this.disposed = true;
+    this.opening?.dispose();
     for (const source of [...this.continuous, ...this.voices]) {
       try { source.stop(); } catch { /* Already stopped. */ }
       source.disconnect();
@@ -274,6 +292,8 @@ export class AudioEngine {
     limiter.attack.value = 0.006;
     limiter.release.value = 0.21;
     limiter.connect(this.master);
+    this.opening = new OpeningVoicePlayer(context, limiter);
+    this.opening.setPaused(this.paused);
     this.master.connect(context.destination);
 
     this.ambience = this.keep(context.createGain());
