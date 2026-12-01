@@ -73,7 +73,7 @@ export function damageNpc(s: GameState, actor: NpcState, amount: number, source:
   const damage = Math.min(actor.health, amount), length = Math.hypot(dx, dz) || 1;
   dx /= length; dz /= length;
   actor.health = Math.max(0, actor.health - damage); actor.moving = false;
-  actor.damageCooldown = source === 'vehicle' ? .9 : source === 'firearm' ? .08 : .2;
+  actor.damageCooldown = source === 'vehicle' ? .9 : source === 'firearm' ? .08 : source === 'fire' ? .06 : .2;
   actor.actionTimer = 0; actor.path = []; actor.repathTimer = 0;
   const intensity = Math.max(0, Math.min(1, strength));
   const impulse = intensity * (source === 'vehicle' ? 18 : 6);

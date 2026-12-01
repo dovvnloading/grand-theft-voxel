@@ -94,7 +94,7 @@ Missing old combat data still restores an unarmed loadout. Unknown weapons, inco
 
 ## Critical review and acceptance
 
-Review corrected legacy-save rejection, duplicated held silhouettes, muzzle/geometry misalignment, inventory input leakage, rapid-fire versus same-tick injury gating, incomplete armor injury routes, visual-only smoke, statuses on protected actors, repair during reverse motion, and successful extinguisher feedback without direction.
+Review corrected legacy-save rejection, duplicated held silhouettes, muzzle/geometry misalignment, inventory input leakage, rapid-fire versus same-tick injury gating, incomplete armor injury routes, visual-only smoke, statuses on protected actors, repair during reverse motion, and successful extinguisher feedback without direction. Additional regressions cover rapid knife strikes, consecutive flame hits, fresh fall animation after repeated flash stun, and stunned players attempting to move or dodge.
 
 Run `npm test`, `npm run build`, and `npm run vehicles:qa`. For browser evidence, install Chromium with `npx playwright install --with-deps chromium`, then run `npm run arsenal:qa`. The `/scripts/arsenal-qa/` bench imports real simulation/rendering modules and never reads or writes player saves. GitHub Actions preserves its report and screenshots as `arsenal-browser-evidence`.
 
@@ -102,4 +102,7 @@ Browser acceptance is distinct from CPU geometry and simulation tests. Chromium 
 
 ### Verification results
 
-Pending final branch validation and browser acceptance. The pull request checks provide current execution status.
+- `npm test`: 304 tests passed, zero failures or skips.
+- `npm run build`: TypeScript, production build, and corresponding-source packaging passed.
+- `npm run vehicles:qa`: zero failures across 177 models, 531 wall impacts, 1,416 entry/exit pairs, 1,152 reserved-placement cases, and six seeded city simulations totaling 64,800 ticks.
+- Chromium rendering and inventory acceptance: pending the branch's browser workflow. The pull request checks provide current execution status.

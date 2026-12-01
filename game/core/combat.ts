@@ -249,6 +249,7 @@ function reactToStatus(s: GameState, status: CombatStatus): void {
   } else if (status.targetKind === 'civilian') {
     const actor = s.crowd.find(p => p.id === status.targetId);
     if (!actor || actor.health <= 0) return;
+    if (actor.mode !== 'downed') actor.downTime = 0;
     actor.knockdownTimer = Math.max(actor.knockdownTimer, status.remaining); actor.mode = 'downed'; actor.moving = false;
   }
 }

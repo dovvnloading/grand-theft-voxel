@@ -97,7 +97,7 @@ export function damageCivilian(
   const nz = Number.isFinite(length) && length > 1e-6 ? dz / length : -Math.cos(ped.heading);
   ped.health = Math.max(0, ped.health - amount);
   // Reject duplicate same-tick delivery without swallowing the fastest authored cadence.
-  ped.damageCooldown = source === 'vehicle' ? .85 : source === 'melee' ? .4 : source === 'firearm' ? .025 : .06;
+  ped.damageCooldown = source === 'vehicle' ? .85 : source === 'melee' ? .18 : source === 'firearm' ? .025 : .06;
   const impulse = source === 'vehicle' ? 2.5 + intensity * 9 : source === 'explosion' ? 4 + intensity * 7 : 1.1 + intensity * 2.6;
   ped.vx = nx * impulse; ped.vz = nz * impulse; ped.heading = Math.atan2(nx, -nz);
   ped.knockdownTimer = source === 'vehicle' || source === 'explosion' || ped.health === 0 ? 1.3 + intensity * 1.5 : .34 + intensity * .5;

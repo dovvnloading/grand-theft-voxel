@@ -69,7 +69,7 @@ try {
   report.cases.push({ id: 'reduced-presentation', after: reduced }); await capture('arena-reduced-presentation'); await page.close();
   // Full game input, pause, modal and equip callback, not a mocked component.
   page = await browser.newPage({ viewport: { width: 1440, height: 960 }, deviceScaleFactor: 1 }); observe(page, 'game');
-  await page.addInitScript(() => localStorage.setItem('low-water:settings:v1', JSON.stringify({ quality: 'low', musicVolume: 0, effectsVolume: 0 })));
+  await page.addInitScript(() => localStorage.setItem('low-water:settings:v1', JSON.stringify({ quality: 'low', master: 0, music: 0 })));
   await page.goto(origin, { waitUntil: 'networkidle', timeout: 60000 });
   await page.waitForFunction(() => window.__LOW_WATER__?.diagnostics().screen === 'title', undefined, { timeout: 60000 });
   await page.locator('#start-btn').click(); await page.waitForFunction(() => window.__LOW_WATER__.diagnostics().screen === 'game');

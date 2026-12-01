@@ -70,6 +70,19 @@ test('weapon switching cancels a pending burst without bypassing shot recovery',
   assert.equal(s.combat.ammo['heavy-pistol'].magazine, WEAPONS['heavy-pistol'].magazineSize);
 });
 
+test('the fastest melee weapon can damage a civilian at its authored cadence', () => {
+  const { s, step, advance, equip } = arena(); equip('knife');
+  const victim = structuredClone(initial.crowd[0]);
+  Object.assign(victim, { x: 1.2, z: 0, health: 100, mode: 'idle', moving: false, damageCooldown: 0, idleTimer: 1000,
+    route: { a: { x: 1.2, z: -4 }, b: { x: 1.2, z: 4 }, length: 8 }, progress: 4,
+    previous: { x: 1.2, z: 0, heading: 0 }, vx: 0, vz: 0 });
+  s.crowd = [victim]; step({ attack: true }); const afterFirst = victim.health;
+  advance(WEAPONS.knife.interval + FIXED_STEP);
+  // Keep the target in reach to isolate damage immunity from knockback distance.
+  Object.assign(victim, { x: 1.2, z: 0, previous: { x: 1.2, z: 0, heading: 0 } });
+  step({ attack: true }); assert.ok(victim.health < afterFirst, 'immunity swallowed the next valid knife strike');
+});
+
 test('rockets travel physically and cover stops contact and subsequent blast damage', () => {
   const { s, world, step, advance, equip } = arena(); equip('rocket-launcher'); s.player.x = -10;
   const target = actor('behind-cover', 3, 0); s.peds.push(target);
@@ -182,6 +195,34 @@ test('fire persists, damages over time, and can be extinguished on ground and ac
   s.player.x = -3; equip('extinguisher'); step({ attack: true });
   assert.ok(!s.combat.hazards.some(h => h.kind === 'fire')); assert.ok(!hasCombatStatus(s, target.id, 'burn'));
   assert.ok(s.events.some(e => e.effect?.kind === 'extinguish'));
+});
+
+test('consecutive flame attacks damage an NPC at the authored stream cadence', () => {
+  const { s, step, advance, equip } = arena(); equip('flamethrower');
+  const target = actor('flame-cadence-target', 4, 0); s.peds.push(target);
+  step({ attack: true }); const afterFirst = target.health;
+  advance(WEAPONS.flamethrower.interval + FIXED_STEP, { attack: true });
+  assert.equal(s.combat.shotSerial, 2, 'the held stream must emit its second authored attack');
+  assert.equal(s.events.filter(event => event.impact?.targetId === target.id && event.impact.source === 'fire').length, 2,
+    'fire immunity swallowed a valid follow-up stream attack');
+  assert.ok(target.health < afterFirst);
+});
+
+test('a recovered civilian starts a fresh fall reaction when stunned again without injury', () => {
+  const { s, step, advance } = arena(); s.player.x = -20;
+  const target = structuredClone(initial.crowd[0]);
+  Object.assign(target, { x: 0, z: 0, health: 100, mode: 'idle', moving: false, idleTimer: 1000,
+    route: { a: { x: 0, z: -4 }, b: { x: 0, z: 4 }, length: 8 }, progress: 4,
+    previous: { x: 0, z: 0, heading: 0 }, vx: 0, vz: 0, downTime: 0, damageCooldown: 0 });
+  s.crowd = [target]; putDetonation(s, 'flashbang', target.x, target.z); step();
+  assert.equal(target.mode, 'downed'); assert.equal(target.health, 100);
+  advance(.3); assert.ok(target.downTime > .25, 'persistent stun must let the fall animation progress');
+  advance((WEAPONS.flashbang.effectDuration ?? 3) + .2);
+  assert.notEqual(target.mode, 'downed'); assert.ok(target.downTime > 1);
+  putDetonation(s, 'flashbang', target.x, target.z); step();
+  assert.equal(target.mode, 'downed'); assert.equal(target.health, 100);
+  assert.ok(target.downTime <= FIXED_STEP * 2, 'a new stun reused the previous fall animation time');
+  assert.ok(hasCombatStatus(s, target.id, 'stun'));
 });
 
 test('existing projectiles resolve after entering a vehicle while further attacks remain blocked', () => {
