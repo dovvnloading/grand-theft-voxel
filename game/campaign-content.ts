@@ -55,10 +55,10 @@ export const CAMPAIGN_CONTACTS = {
 /** Main consumes each event once. M02 completion dialogue uses its branch event. */
 export const CAMPAIGN_DIALOGUE: Readonly<Record<string, readonly DialogueLine[]>> = {
   m01_started: [
-    { speaker: 'TESS / PAGER', text: 'Customer’s stuck by the docks. Little hatchback, more rust than door. Bring it to Rook & Venn.' },
+    { speaker: 'TESS', text: 'Customer’s stuck by the docks. Little hatchback, more rust than door. Bring it to Rook & Venn.' },
     { speaker: 'MARA', text: 'How much of it?' },
     { speaker: 'TESS', text: 'The part that still runs. Two-twenty. Eighty extra if you don’t add to the damage.' },
-    { speaker: 'DENNY', text: 'We can put that against what we owe her.' },
+    { speaker: 'DENNY / RADIO', text: 'We can put that against what we owe her.' },
     { speaker: 'TESS', text: 'Tell Denny I take money. His optimism doesn’t fit in the register.' },
     { speaker: 'MARA', text: 'I’ll bring the car.' },
   ],
@@ -81,9 +81,9 @@ export const CAMPAIGN_DIALOGUE: Readonly<Record<string, readonly DialogueLine[]>
     { speaker: 'MARA', text: 'No. He didn’t.' },
   ],
   m01_completed: [
-    { speaker: 'TESS / RADIO', text: 'Car received. Payment’s with Denny. Bell Auto’s open to you now; bring anything that still has wheels.' },
+    { speaker: 'TESS / RADIO', text: 'Car received. Payment’s with Denny. Bell Auto’s open to you now. Bring anything that still has wheels.' },
     { speaker: 'DENNY', text: 'There’s freight work at the north depot. Ordinary money, for once.' },
-    { speaker: 'MARA', text: 'You said that about the sedan.' },
+    { speaker: 'MARA', text: 'We said that about the sedan.' },
   ],
   m02_started: [
     { speaker: 'BREAKWATER RUNNER', text: 'Inez needs a van across town. Three hundred for the run. Another one-twenty for the extra load.' },

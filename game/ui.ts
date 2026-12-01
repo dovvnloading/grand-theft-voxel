@@ -299,6 +299,10 @@ export class GameUI {
       }
     }
   }
+  get yardVisitorSpeaking(): boolean {
+    const isVisitor = (cue: Caption) => cue.scene === 'm01_stranger' && cue.line.speaker === 'STRANGER';
+    return !!(this.currentLine && isVisitor(this.currentLine)) || this.dialogue.some(isVisitor);
+  }
   get dialogueBusy(): boolean { return !!this.currentLine || this.dialogue.length > 0; }
   private updateControlPrompts(gamepad: boolean, inVehicle: boolean): void {
     const mode = `${gamepad}:${inVehicle}`;

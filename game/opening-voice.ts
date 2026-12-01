@@ -1,4 +1,4 @@
-import { SCENE_TIMES, type OpeningScene } from './prologue-cues';
+import { dialogueFile, SCENE_TIMES, type OpeningScene } from './prologue-cues';
 
 /** A scene keeps a single audio clock across all of its speaker turns. */
 export class OpeningVoicePlayer {
@@ -15,7 +15,7 @@ export class OpeningVoicePlayer {
     if (!context.decodeAudioData) return;
     const base = import.meta.env?.BASE_URL ?? './';
     for (const scene of Object.keys(SCENE_TIMES) as OpeningScene[]) {
-      void fetch(base + 'audio/prologue/dialogue/' + scene + '.ogg', { signal: this.abort.signal })
+      void fetch(base + dialogueFile(scene), { signal: this.abort.signal })
         .then(async response => {
           if (!response.ok) return;
           const buffer = await context.decodeAudioData(await response.arrayBuffer());

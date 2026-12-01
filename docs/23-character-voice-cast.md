@@ -35,3 +35,22 @@ Name the ten original MP3s by their scene keys, such as `delivery.mp3` and `comp
 
 The desktop Chrome playthrough covered the harbor phone, both vehicles, the pursuit, the garage, pause/resume during dialogue and checkpoint reload. A separate browser exercise drove the repair and wreck exchanges through the game mixer with full rain, throttle and an active siren. The cassette reveal captured at the default master setting measured −17.85 LUFS integrated and −5.96 dBTP. These checks used playback instrumentation, signal measurements and speech recognition.
 
+## M01 · Outstanding Balance
+
+Five native English Eleven v4 dialogue takes, 21 spoken turns. Recorded in Chrome on December 1, 2026, with 50% stability and 75% similarity. Mara and Denny return with the P00 voice IDs above.
+
+| Character | ElevenLabs performer | Stable voice ID | Direction |
+| --- | --- | --- | --- |
+| Tess Bell | Camilla Montgomery | `IU69j3wyvZEJus9nCIiG` | The 46-year-old mechanic gives the price plainly and lets the register joke land. Her library profile describes a husky alto with clear diction. She is physically present at Bell Auto and on dispatch during the pickup, damage response and settlement. |
+| Dock customer | Jason - Deep | `5twnJltlSSdyUY8dfVUR` | Relaxed American low-mid register. The line about the starter is a lived-in observation. |
+| Stranger | Silas - Weathered Villain | `WzVKtqQpTUUQ2JNx8YxI` | Unhurried and courteous. His interest in the back seat gives him away. He leaves the yard after his final response. |
+
+| Scene | Original export time | Speakers | LUFS-I | dBTP |
+| --- | --- | --- | ---: | ---: |
+| Shop briefing | 16_06_08 | Tess, Mara, Tess, Denny (radio), Tess, Mara | −17.92 | −1.45 |
+| Dock pickup | 16_08_08 | Customer, Mara, Tess (radio) | −17.03 | −1.35 |
+| Condition bonus lost | 16_09_50 | Mara, Tess (radio) | −17.72 | −1.11 |
+| Stranger at the yard | 16_10_18 | Stranger, Mara, Stranger, Mara, Stranger, Denny, Mara | −17.31 | −1.02 |
+| Payment and freight lead | 16_11_18 | Tess (radio), Denny, Mara | −17.15 | −1.30 |
+
+The shop ratchet, the hatchback’s struggling starter, a loose-panel rattle and the visitor’s departing steps are original synthesized foley. A short radio tail gives the payment call a clear sign-off. One stray vocalization between the damage-branch turns was removed at silent boundaries. The victory cue follows the last spoken line. Rebuild from the five named MP3 exports using `scripts/master-opening-voices.py --mission M01 SOURCE OUTPUT`.

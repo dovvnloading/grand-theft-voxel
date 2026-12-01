@@ -1,4 +1,4 @@
-"""Master the ten original P00 dialogue exports. Requires numpy, scipy, soundfile and FFmpeg with loudnorm/libopus."""
+"""Master the original P00 or M01 dialogue exports. Requires numpy, scipy, soundfile and FFmpeg with loudnorm/libopus."""
 import argparse
 import json
 import math
@@ -23,6 +23,14 @@ SCENES = {
     "target_wrecked": [(0, "near"), (2.20, "dispatch")],
     "vehicle_repaired": [(0, "room")],
     "pursuit_searching": [(0, "dispatch"), (2.18, "near")],
+}
+
+BALANCE = {
+    "m01_started": [(0, 'room'), (6.4, 'near'), (7.64, 'room'), (13.4, 'dispatch'), (15.32, 'room'), (19.88, 'near')],
+    "m01_collected": [(0, 'near'), (3.94, 'near'), (5.65, 'dispatch')],
+    "m01_bonus_lost": [(0, 'near'), (1.23, 'dispatch')],
+    "m01_stranger": [(0, 'room'), (4.54, 'room'), (7.01, 'room'), (8.58, 'room'), (11.15, 'room'), (14.32, 'room'), (16.8, 'room')],
+    "m01_completed": [(0, 'dispatch'), (7.04, 'room'), (11.12, 'near')],
 }
 
 
@@ -66,11 +74,47 @@ def add_transport(samples):
     samples[-len(release):] += release * .28 * np.hanning(len(release))
 
 
+def balance_foley(scene, audio):
+    # Sound sources share the scene clock so they pause and seek with dialogue.
+    def lay(at, samples):
+        first = round(at * RATE)
+        audio[first:first + len(samples)] += samples
+
+    def metal(at, partials, level):
+        t = np.arange(round(.36 * RATE)) / RATE
+        sound = sum(np.sin(2 * np.pi * hz * t) * np.exp(-decay * t) for hz, decay in partials)
+        lay(at, level * sound * np.minimum(1, t * 1400))
+
+    if scene == 'm01_started':
+        # A ratchet stops on the bench as Tess gives the job terms.
+        for at, level in [(1.79, .025), (1.85, .012), (1.91, .007)]:
+            metal(at, [(820, 38), (2230, 51), (3811, 83)], level)
+    elif scene == 'm01_collected':
+        # A tired starter winds up and catches under the customer's first pause.
+        t = np.arange(round(.48 * RATE)) / RATE
+        cycle = 2 * np.pi * (44 * t + 64 * t ** 2)
+        pulses = (.6 + .4 * np.sin(2 * np.pi * 11 * t)) ** 2
+        lay(1.12, .075 * (np.sin(cycle) + .29 * np.sin(3 * cycle)) * pulses * np.hanning(len(t)))
+    elif scene == 'm01_bonus_lost':
+        metal(.94, [(138, 14), (425, 28), (613, 39)], .046)
+    elif scene == 'm01_stranger':
+        # Two restrained heel strikes as the visitor turns to leave.
+        for at, level in [(14.12, .047), (14.55, .030)]:
+            metal(at, [(72, 22), (143, 50), (465, 95)], level)
+    elif scene == 'm01_completed':
+        t = np.arange(round(.09 * RATE)) / RATE
+        static = band(np.random.default_rng(217).normal(size=len(t)), 1100, 3900)
+        lay(6.90, .045 * static * np.hanning(len(t)))
+
+
 def render(scene, source, output, scratch, ffmpeg):
     audio, rate = sf.read(source / (scene + ".mp3"), always_2d=True)
     divisor = math.gcd(rate, RATE)
     audio = resample_poly(audio.mean(axis=1), RATE // divisor, rate // divisor)
-    turns = SCENES[scene]
+    if scene == 'm01_bonus_lost':
+        # Excise the stray vocalization between Mara and Tess at silent boundaries.
+        audio = np.concatenate((audio[:round(1.25 * RATE)], audio[round(2.21 * RATE):]))
+    turns = (BALANCE if scene in BALANCE else SCENES)[scene]
     ends = [round(t * RATE) for t, _ in turns[1:]] + [len(audio)]
     for (start, style), end in zip(turns, ends):
         first = round(start * RATE)
@@ -85,6 +129,8 @@ def render(scene, source, output, scratch, ffmpeg):
         samples[:144] *= np.linspace(0, 1, 144)
         samples[-240:] *= np.linspace(1, 0, 240)
         audio[first:end] = samples
+    if scene in BALANCE:
+        balance_foley(scene, audio)
     sf.write(scratch, audio, RATE, subtype="PCM_24")
     target = output / (scene + ".ogg")
     command = [ffmpeg, "-v", "error", "-y", "-i", str(scratch)]
@@ -108,12 +154,14 @@ if __name__ == "__main__":
     parser.add_argument("source", type=Path, help="Original MP3s named by scene key")
     parser.add_argument("output", type=Path, help="Destination for game-ready Opus files")
     parser.add_argument("--ffmpeg", default="ffmpeg")
+    parser.add_argument('--mission', choices=['P00', 'M01'], default='P00')
     args = parser.parse_args()
-    for scene in SCENES:
+    selection = BALANCE if args.mission == 'M01' else SCENES
+    for scene in selection:
         if not (args.source / (scene + ".mp3")).is_file():
             parser.error(f"Missing original export for {scene}")
     args.output.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory() as scratch:
         print(json.dumps({scene: render(scene, args.source, args.output, Path(scratch) / "meter.wav", args.ffmpeg)
-                          for scene in SCENES}, indent=2))
+                          for scene in selection}, indent=2))
 

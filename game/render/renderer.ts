@@ -103,6 +103,7 @@ export class GameRenderer {
   private encounterActors = new Map<string, EncounterView>();
   private chapterContacts = new Map<'inez' | 'mercer' | 'yardCrew', THREE.Group>();
   private previousCampaignStage: string | null = null;
+  holdYardVisitor = false;
   private strangerDepartureAt: number | null = null;
   private shake = 0;
   private time = 0;
@@ -250,6 +251,7 @@ export class GameRenderer {
       if (!state.mission.completed || stage === 'm01_offer' || stage === 'm01_collect' || stage === 'm01_return') this.strangerDepartureAt = null;
       this.previousCampaignStage = stage;
     }
+    if (this.holdYardVisitor && this.strangerDepartureAt !== null) this.strangerDepartureAt = this.time;
     const departureElapsed = this.strangerDepartureAt === null ? null : this.time - this.strangerDepartureAt;
     const visible: Record<keyof typeof CAMPAIGN_CONTACTS, boolean> = {
       tess: true,
@@ -269,9 +271,9 @@ export class GameRenderer {
       let walking = false;
       // Hold the yard exchange, then walk through its actual west entrance.
       // This is presentation only; the simulation owns every story outcome.
-      if (id === 'stranger' && departureElapsed !== null && departureElapsed > 24) {
+      if (id === 'stranger' && departureElapsed !== null && departureElapsed > .15) {
         const route = [{ x: -55, z: 33 }, { x: -64, z: 33 }, { x: -64, z: 44 }, { x: -89, z: 44 }, { x: -89, z: -82 }];
-        let remaining = (departureElapsed - 24) * 1.5;
+        let remaining = (departureElapsed - .15) * 1.5;
         for (let i = 1; i < route.length; i++) {
           const from = route[i - 1], to = route[i], length = Math.hypot(to.x - from.x, to.z - from.z);
           const progress = Math.min(1, remaining / length);

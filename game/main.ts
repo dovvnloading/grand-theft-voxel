@@ -1,3 +1,4 @@
+import { isBalanceScene } from './prologue-cues';
 import './style.css';
 import { AudioEngine } from './audio';
 import { GameRenderer } from './render/renderer';
@@ -268,7 +269,7 @@ function handleEvent(event: GameEvent): void {
   }
   if (event.type === 'collision') { audio.play('impact'); renderer.impact(event.x ?? 0, event.z ?? 0, event.value ?? 5); }
   if (event.type === 'reward') {
-    if (event.key !== 'p00_pay' && event.key !== 'delivery_pay') audio.play('reward');
+    if (!['p00_pay', 'delivery_pay', 'm01_pay', 'm01_bonus'].includes(event.key)) audio.play('reward');
     ui.notify(`+$${event.value ?? 0}`, 'PAYMENT RECEIVED', 4);
   }
   if (event.type === 'vehicle') {
@@ -290,7 +291,7 @@ function handleEvent(event: GameEvent): void {
   if (event.key === 'harbor_phone_ring') audio.playPhoneRing(state.player);
   if (event.key === 'p00_delivery_lost') ui.notify('The Aster is disabled. Returning to the last checkpoint.', 'DELIVERY LOST', 5);
   if (event.key === 'p00_completed') completionPending = 'P00';
-  if (event.key === 'm01_completed') { completionPending = 'M01'; audio.play('complete'); }
+  if (event.key === 'm01_completed') completionPending = 'M01';
   if (event.key === 'm02_completed') { completionPending = 'M02'; audio.play('complete'); }
   if (event.key === 'm03_completed') { completionPending = 'M03'; audio.play('complete'); }
   if (event.key === 'm01_started' || event.key === 'm02_started' || event.key === 'm03_started') {
@@ -299,8 +300,8 @@ function handleEvent(event: GameEvent): void {
   }
   const dialogue = CAMPAIGN_DIALOGUE[event.key] ?? M03_DIALOGUE[event.key];
   if (dialogue) {
-    ui.queueDialogue(dialogue, event.key === 'm01_started' || event.key === 'm02_started' || event.key === 'm02_pressure' || event.key === 'm03_started');
-    if (!event.key.includes('_completed')) audio.play('pager');
+    ui.queueDialogue(dialogue, event.key === 'm01_started' || event.key === 'm02_started' || event.key === 'm02_pressure' || event.key === 'm03_started', isBalanceScene(event.key) ? event.key : undefined);
+    if (!isBalanceScene(event.key) && !event.key.includes('_completed')) audio.play('pager');
   }
   if (['m01_started', 'm01_collected', 'm01_completed', 'm02_started', 'm02_collected', 'm02_pressure', 'm02_partner_rescued', 'm02_completed', 'workshop_repaired'].includes(event.key)) saveCheckpoint();
   if (['m03_started', 'm03_arrived', 'm03_worker_recruited', 'm03_extracted', 'm03_worker_boarded', 'm03_worker_safe', 'm03_completed'].includes(event.key)) saveCheckpoint();
@@ -373,7 +374,7 @@ function frame(now: number): void {
     for (const event of state.events) if (event.id > lastEventId) { handleEvent(event); lastEventId = event.id; }
     if (completionPending && !ui.dialogueBusy && ui.screen === 'game') {
       const titles = { P00: 'The Wrong Car', M01: 'Outstanding Balance', M02: 'Harbor Rate', M03: 'Everybody Eats' };
-      if (completionPending === 'P00') audio.play('complete');
+      if (completionPending === 'P00' || completionPending === 'M01') audio.play('complete');
       ui.missionBanner('MISSION PASSED', titles[completionPending], completionPending === 'P00' ? '$450  ·  Red Book and cassette recovered' : '$' + state.campaign.lastPayout);
       completionPending = null;
     }
@@ -389,6 +390,7 @@ function frame(now: number): void {
   });
   ui.setRadio(radioStatus, settings.radioEnabled, !!vehicle && started);
   audio.update({ speed: vehicle?.speed ?? 0, throttle: sampled.throttle, handbrake: sampled.handbrake, inVehicle: !!vehicle && started, pursuit: current.wanted.phase === 'search' ? 'searching' : current.wanted.phase, paused: audioPaused, walking: current.player.moving, sprinting: current.player.sprinting, sneaking: current.foot.sneaking });
+  renderer.holdYardVisitor = ui.yardVisitorSpeaking;
   renderer.render(current, sampled, dt, paused && started ? 1 : accumulator / FIXED_STEP, !started, paused && started);
   ui.update(state, dt, (x, z, y) => renderer.project(x, z, y), input.controllerActive);
   if (performanceCapture.active) {
