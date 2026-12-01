@@ -251,7 +251,7 @@ function campaignInteraction(s: GameState, w: WorldDefinition): { action: Campai
   if (c.m03Complete) {
     if (c.testGate === -1 && !car && near(p, CAMPAIGN_CONTACTS.tess, 3.2) && clearFootSegment(p, CAMPAIGN_CONTACTS.tess, w, .12)) { action = 'test_accept'; prompt = 'Talk to Tess · Siren Test'; }
     if (car?.id === TEST_CAR) {
-      if (c.testGate === PUMP_STOP && near(p, RELAY, 8)) { action = 'test_relay'; prompt = 'Let Tess replace the pump relay'; }
+      if (c.testGate === PUMP_STOP && near(p, RELAY, 4.5)) { action = 'test_relay'; prompt = 'Let Tess replace the pump relay'; }
       if (c.testGate === SHOP_RETURN && near(p, APRON, 8)) { action = 'test_finish'; prompt = 'Park at Bell Auto'; }
       if (c.testGate === TEST_DONE && near(p, APRON, 8)) { action = 'test_setup'; prompt = c.testSport ? 'Fit road setup' : 'Fit sport setup'; }
       if (c.testGate === TEST_DONE && near(p, CIRCUIT[0], 7)) { action = 'test_trial'; prompt = 'Start a timed lap · best ' + c.testBest.toFixed(1) + ' s'; }

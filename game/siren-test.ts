@@ -4,7 +4,7 @@ import type { GameState, Objective } from './core/types';
 
 export const TEST_CAR = 'm04-bell';
 export const APRON = { x: -114, z: 72 };
-export const RELAY = { x: 250, z: -79 };
+export const RELAY = { x: 252, z: -54 };
 export const CIRCUIT = [
   { x: -182, z: 61 }, { x: -208, z: 62 }, { x: -222, z: 54 }, { x: -222, z: 25 },
   { x: -214, z: 18 }, { x: -189, z: 18 }, { x: -178, z: 28 }, { x: -178, z: 48 }, { x: -182, z: 61 },

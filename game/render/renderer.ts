@@ -270,7 +270,7 @@ export class GameRenderer {
       if (!mesh.visible) continue;
       mesh.position.set(contact.x, 0, contact.z); mesh.rotation.y = -contact.heading;
       if (id === 'tess' && campaign.testGate === SHOP_RETURN) {
-        mesh.position.set(251,0,-74.7); mesh.rotation.y = Math.PI;
+        mesh.position.set(RELAY.x + 2.6,0,RELAY.z - .8); mesh.rotation.y = Math.PI;
       }
       let walking = false;
       // Hold the yard exchange, then walk through its actual west entrance.
