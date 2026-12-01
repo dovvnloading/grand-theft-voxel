@@ -3,7 +3,10 @@ import type { Checkpoint, Collider, GameEvent, GameInput, GameState, MissionStag
 import { clearRouteSegment, clearIndexedRouteSegment, findStreetRoute, routeDistance, worldCollisionIndex, type WorldCollisionIndex } from '../navigation';
 import { campaignDestination, campaignObjective, CAMPAIGN_VEHICLE_IDS, createCampaign, currentCampaignVehicle } from './campaign';
 import { CAMPAIGN_CONTACTS, CAMPAIGN_LOCATIONS, CAMPAIGN_MISSIONS, CAMPAIGN_RIVAL_ROUTE } from '../campaign-content';
-import { actorSnapshots, companionExitVehicle, createFootState, restoreActors, stepActors, stepFootActions } from './actors';
+import { actorSnapshots, alertActorsToNoise, companionExitVehicle, createFootState, damageNpc, restoreActors, stepActors, stepFootActions } from './actors';
+import { createCombatState, hasMissingAmmo, refillCombat, restoreCombat, snapshotCombat, stepCombat } from './combat';
+import { createCrowd, damageCivilian, panicCrowd, stepCrowd } from './crowd';
+import { sweptVehiclePedestrianContact } from './pedestrian-impact';
 import { interactMission03, mission03Interaction, updateMission03, type Mission03Hooks } from './mission03';
 import { DENNY_DESK, HARBOR_PHONE } from '../content';
 import { awaitingTicket, canRecoverBag, interactPrologue, prologueInteraction, prologueObjective } from './prologue';
@@ -120,7 +123,7 @@ export function createGame(w: WorldDefinition, seed = 1998): GameState {
     wanted: clearWanted(starter),
     mission: { id: 'P00', stage: 'offer', completed: false, elapsed: 0, stageTime: 0, deliveryRewarded: false, rewarded: false, evidence: false, satchelRecovered: false, targetWrecked: false, failures: 0 },
     campaign: createCampaign(), city: createCityState(),
-    peds: [], foot: createFootState(),
+    peds: [], foot: createFootState(), crowd: createCrowd(w, seed), combat: createCombatState(seed),
     sideJob: { active: false, carId: null, completed: 0, payout: 175 }, events: [], eventSerial: 0, rewardLedger: [], checkpoint: null as unknown as Checkpoint,
     stats: { distance: 0, collisions: 0, topSpeed: 0, pursuitsEscaped: 0, completedJobs: 0 }, interactHeld: false, recoveryTimer: 0, recoveryReason: null,
     disturbance: { incidents: [], lastIncidentAt: -10 },
@@ -129,18 +132,25 @@ export function createGame(w: WorldDefinition, seed = 1998): GameState {
 }
 export function activeVehicle(s: GameState): VehicleState | undefined { return s.vehicles.find(car => car.id === s.player.vehicleId); }
 export function activePosition(s: GameState): Vec2 { return activeVehicle(s) ?? s.player; }
-export function captureCheckpoint(s: GameState, w: WorldDefinition) {
-  if (s.recoveryTimer > 0) return;
-  const car = activeVehicle(s), crown = s.vehicles.find(v => v.id === 'crown');
-  const starter = s.vehicles.find(v => v.id === 'starter');
-  if (!s.city.freeRoam && s.mission.stage === 'delivery' && (!starter || starter.health <= 0)) return;
-  if (s.campaign.testGate >= 0 && s.campaign.testGate < TEST_DONE && !s.vehicles.some(v => v.id === TEST_CAR && v.health > 0)) return;
-  const jobCar = s.city.active?.vehicleId ? s.vehicles.find(v => v.id === s.city.active!.vehicleId) : undefined;
-  const sideCar = s.sideJob.carId ? s.vehicles.find(v => v.id === s.sideJob.carId) : undefined;
+/** Shared, side-effect-free gate for checkpoint-backed transactions. */
+function canCaptureCheckpoint(s: GameState): boolean {
+  if (s.recoveryTimer > 0) return false;
+  const usable = (id: string | null) => id !== null && s.vehicles.some(v => v.id === id && v.health > 0);
+  if (!s.city.freeRoam && s.mission.stage === 'delivery' && !usable('starter')) return false;
+  if (s.campaign.testGate >= 0 && s.campaign.testGate < TEST_DONE && !usable(TEST_CAR)) return false;
   // A paused map action can arrive before the next simulation tick reports a
   // wrecked contract. Keep the last valid recovery point until failure commits.
-  if (s.city.active?.vehicleId && (!jobCar || jobCar.health <= 0)) return;
-  if (s.sideJob.active && (!sideCar || sideCar.health <= 0)) return;
+  if (s.city.active?.vehicleId && !usable(s.city.active.vehicleId)) return false;
+  if (s.sideJob.active && !usable(s.sideJob.carId)) return false;
+  return true;
+}
+
+export function captureCheckpoint(s: GameState, w: WorldDefinition) {
+  if (!canCaptureCheckpoint(s)) return;
+  const car = activeVehicle(s), crown = s.vehicles.find(v => v.id === 'crown');
+  const starter = s.vehicles.find(v => v.id === 'starter');
+  const jobCar = s.city.active?.vehicleId ? s.vehicles.find(v => v.id === s.city.active!.vehicleId) : undefined;
+  const sideCar = s.sideJob.carId ? s.vehicles.find(v => v.id === s.sideJob.carId) : undefined;
   refreshCampaignCondition(s);
   const campaignCar = (id: string) => CAMPAIGN_VEHICLE_IDS.some(value => value === id);
   const actorsPresent = s.peds.length > 0;
@@ -177,7 +187,7 @@ export function captureCheckpoint(s: GameState, w: WorldDefinition) {
     playerPose: posePresent ? { ...copyPoint(car ?? s.player), heading: car?.heading ?? s.player.heading, vehicleId: car && car.health <= 0 ? null : s.player.vehicleId } : undefined,
     peds: actorsPresent ? actorSnapshots(s) : undefined,
     companionVehicle: companionCar ? snapshotVehicle(companionCar, recoveryFloor(companionCar)) : undefined,
-    city: citySnapshot, cityVehicle,
+    city: citySnapshot, cityVehicle, combat: snapshotCombat(s.combat),
     rewardLedger: [...s.rewardLedger], sideCompleted: s.sideJob.completed,
     sideJob: { ...s.sideJob, carId: sideCar?.id ?? null }, sideVehicle: sideCar ? snapshotVehicle(sideCar, recoveryFloor(sideCar)) : undefined };
 }
@@ -187,6 +197,7 @@ export function resetCheckpoint(s: GameState, w: WorldDefinition) {
   Object.assign(s, createGame(w, s.seed)); s.mission = { ...cp.mission, failures }; s.rewardLedger = [...cp.rewardLedger];
   s.campaign = cp.campaign ? { ...cp.campaign } : createCampaign();
   s.city = cp.city ? snapshotCity(cp.city) : createCityState();
+  s.combat = restoreCombat(cp.combat, s.seed);
   if (cp.sideJob) s.sideJob = { ...cp.sideJob };
   else s.sideJob.completed = cp.sideCompleted;
   ensureCampaignVehicles(s, w);
@@ -484,11 +495,52 @@ function damageVehicle(s: GameState, car: VehicleState, impulse: number, x: numb
   const damage = Math.min(36, (impulse - 4) * 1.65) / resolveVehicleModel(car).damageResistance;
   car.health = Math.max(0, car.health - damage); car.damageCooldown = 0.45;
   if (car.id === s.player.vehicleId) { s.stats.collisions++; s.player.health = Math.max(0, s.player.health - damage * 0.09); emit(s, 'collision', 'collision', { value: impulse, x, z }); }
+  finishVehicleDamage(s, car);
+}
+function finishVehicleDamage(s: GameState, car: VehicleState): void {
   if (!s.city.freeRoam && car.health <= 0 && car.id === 'crown' && !s.mission.evidence) {
     s.mission.targetWrecked = true;
     if (canRecoverBag(s.mission.stage)) emit(s, 'mission', 'target_wrecked', { text: 'The sedan is finished. Get out and recover the satchel.' });
   }
   if (car.health <= 0 && car.role === 'police') { car.role = 'parked'; car.driver = null; car.siren = false; }
+}
+
+function damageVehicleByWeapon(s: GameState, car: VehicleState, damage: number): void {
+  if (car.health <= 0 || !Number.isFinite(damage) || damage <= 0) return;
+  car.health = Math.max(0, car.health - damage / resolveVehicleModel(car).damageResistance);
+  // Ballistic cadence is independent of the chassis collision cooldown.
+  finishVehicleDamage(s, car);
+}
+
+function recordWitnessedViolence(s: GameState, p: Vec2, w: WorldDefinition, gunshot = false): void {
+  // A minor collision can use the shared coalescing timer without raising heat.
+  // It must never suppress the first witnessed assault or gunshot that follows.
+  const reacquiring = s.wanted.phase === 'search' || s.wanted.phase === 'cooldown';
+  if ((!s.city.freeRoam && !s.mission.completed && s.mission.stage !== 'offer')
+    || s.wanted.phase !== 'clear' && !reacquiring && s.time - s.disturbance.lastIncidentAt < 1.2) return;
+  const witnessed = s.crowd.some(ped => ped.health > 0 && distance(ped, p) < (gunshot ? 52 : 32) && (gunshot || hasLineOfSight(ped, p, w)))
+    || s.vehicles.some(car => car.health > 0 && (car.driver === 'traffic' || car.driver === 'police') && distance(car, p) < 42 && (gunshot || hasLineOfSight(car, p, w)));
+  if (!witnessed) return;
+  s.disturbance.lastIncidentAt = s.time; s.disturbance.incidents.push(s.time);
+  if (s.wanted.phase === 'clear') {
+    beginPursuit(s, 1);
+    emit(s, 'pursuit', 'disturbance_reported', { text: gunshot ? 'Gunfire reported. A patrol is responding.' : 'A violent incident was reported. A patrol is responding.' });
+    return;
+  }
+  // A fresh report updates the location even when no higher tier exists.
+  s.wanted.lastKnown = copyPoint(activePosition(s)); s.wanted.lostTimer = 0;
+  if (reacquiring) {
+    s.wanted.phase = 'pursuit'; s.wanted.timer = 0; s.wanted.captureTimer = 0;
+    s.wanted.spawned = false; // Recount surviving patrols after the cooldown.
+    for (const car of s.vehicles) if (car.role === 'police' && car.health > 0) {
+      car.siren = true; car.aiTimer = 0;
+    }
+    emit(s, 'pursuit', 'pursuit_reacquired');
+  }
+  if (s.disturbance.incidents.length >= 3 && s.wanted.tier < 2) {
+    s.wanted.tier = 2; s.wanted.spawned = false;
+    emit(s, 'pursuit', 'pursuit_escalated', { text: 'Continued violence reported. A second patrol is responding.', value: 2 });
+  }
 }
 
 function recordWitnessedCollision(s: GameState, impulse: number, point: Vec2, w: WorldDefinition) {
@@ -875,9 +927,9 @@ function atDispatchSlip(s: GameState, w: WorldDefinition): boolean {
 function dispatchVehicleReady(s: GameState): boolean {
   return !!s.sideJob.carId && s.vehicles.some(car => car.id === s.sideJob.carId && car.health > 0);
 }
-function supplyPickedUp(s: GameState, w: WorldDefinition, text: string, weapon: boolean): void {
-  if ((s.city.freeRoam || s.mission.stage === 'offer') && !s.city.active && s.wanted.phase === 'clear') captureCheckpoint(s, w);
-  emit(s, 'combat', weapon ? 'supply_weapon' : 'supply_ammo', { text });
+function atAmmoLocker(s: GameState, w: WorldDefinition): boolean {
+  return !s.player.vehicleId && s.wanted.phase === 'clear' && hasMissingAmmo(s.combat)
+    && near(s.player, w.locations.repair, 7) && clearFootSegment(s.player, w.locations.repair, w, .1);
 }
 export function interactionPrompt(s: GameState, w: WorldDefinition): string | null {
   if (s.recoveryTimer > 0) return null;
@@ -894,6 +946,10 @@ export function interactionPrompt(s: GameState, w: WorldDefinition): string | nu
     if (car.speed > 8) return 'Slow down to exit';
     if (near(p, w.locations.repair, 10) && car.speed < 3.5 && s.wanted.phase === 'clear' && car.health < 98) return s.mission.completed || s.city.freeRoam ? `Repair vehicle · $${Math.min(s.campaign.yardProtected ? 25 : 60, s.player.cash)}` : 'Repair vehicle · on the house';
     return 'Exit vehicle';
+  }
+  if (atAmmoLocker(s, w)) {
+    if (!canCaptureCheckpoint(s)) return 'Ammunition restock unavailable · resolve active job';
+    return s.player.cash >= 35 ? 'Restock ammunition at the yard · $35' : 'Ammunition restock · need $35';
   }
   const nearest = nearestEnterable(s, w);
   if (!nearest) return null;
@@ -932,6 +988,15 @@ export function interact(s: GameState, w: WorldDefinition) {
     }
     exitVehicle(s, w); return;
   }
+  if (atAmmoLocker(s, w)) {
+    // Never debit cash or alter reload state when capture would keep the old save.
+    if (!canCaptureCheckpoint(s)) {
+      emit(s, 'combat', 'supply_empty', { text: 'Ammunition restock unavailable. Resolve the active job or restore the checkpoint first.' }); return;
+    }
+    if (s.player.cash < 35) { emit(s, 'combat', 'supply_empty', { text: 'Ammunition restock costs $35.' }); return; }
+    s.player.cash -= 35; refillCombat(s.combat); captureCheckpoint(s, w);
+    emit(s, 'combat', 'supply_ammo', { text: 'Ammunition restocked · $35.' }); return;
+  }
   const nearest = nearestEnterable(s, w); if (nearest) enterVehicle(s, nearest, w);
 }
 export function objectiveFor(s: GameState, w: WorldDefinition): Objective {
@@ -958,7 +1023,20 @@ export function stepGame(s: GameState, input: GameInput, dt: number, w: WorldDef
     emit(s, 'recovery', 'p00_delivery_lost', { text: 'The Aster is disabled. Returning to the last checkpoint.' }); return;
   }
   if (input.interact && !s.interactHeld) interact(s, w); s.interactHeld = input.interact;
-  stepFootActions(s, input, dt, w, (type, key, extra) => emit(s, type, key, extra));
+  const combatEmit = (type: GameEvent['type'], key: string, extra?: Partial<GameEvent>) => {
+    emit(s, type, key, extra);
+    const hit = extra?.impact;
+    if (hit?.targetKind === 'civilian' && (hit.source === 'melee' || hit.source === 'firearm'
+      || hit.source === 'vehicle' && hit.instigatorId === s.player.vehicleId))
+      recordWitnessedViolence(s, { x: extra?.x ?? s.player.x, z: extra?.z ?? s.player.z }, w);
+  };
+  stepFootActions(s, input, dt, w, combatEmit);
+  stepCombat(s, input, dt, w, combatEmit, {
+    damageNpc: (ped, damage, dx, dz, strength) => { damageNpc(s, ped, damage, 'firearm', dx, dz, strength, combatEmit); },
+    damageCivilian: (ped, damage, dx, dz, strength) => { damageCivilian(s, ped, damage, 'firearm', dx, dz, strength, combatEmit); },
+    damageVehicle: (car, damage) => damageVehicleByWeapon(s, car, damage),
+    noise: (p, radius) => { panicCrowd(s, p, radius); alertActorsToNoise(s, p, radius, combatEmit); recordWitnessedViolence(s, p, w, true); },
+  });
   const controlled = activeVehicle(s), collisionIndex = worldCollisionIndex(w);
   for (const car of s.vehicles) {
     if (!car.driver && Math.abs(car.vx) + Math.abs(car.vz) < .025) {
@@ -985,15 +1063,22 @@ export function stepGame(s: GameState, input: GameInput, dt: number, w: WorldDef
     if (Math.hypot(input.aimX ?? 0, input.aimZ ?? 0) > .12 || s.foot.attackTimer > 0) s.player.heading = Math.atan2(s.foot.aimX, -s.foot.aimZ);
     else if (s.player.moving) s.player.heading = Math.atan2(mx, -mz);
     resolveFoot(s.player, w, collisionIndex); s.stats.distance += speed * magnitude * dt;
-    for (const car of s.vehicles) if (pointVehicleContact(s.player, .5, car) && car.speed > 7 && s.player.damageCooldown === 0) {
-      s.player.health = Math.max(0, s.player.health - Math.min(26, car.speed * 0.75)); s.player.damageCooldown = 1.2;
-      const hit = pointVehicleContact(s.player, .5, car)!; s.player.x += hit.nx * (hit.depth + .5); s.player.z += hit.nz * (hit.depth + .5); resolveFoot(s.player, w);
-      emit(s, 'collision', 'collision', { value: car.speed, x: s.player.x, z: s.player.z });
+    for (const car of s.vehicles) {
+      if (s.player.damageCooldown > 0) break;
+      const hit = sweptVehiclePedestrianContact(s.player, .5, car, { x: mx * speed * magnitude, z: mz * speed * magnitude }, dt);
+      if (!hit || hit.vehicleClosingSpeed <= 2.8 || hit.closingSpeed <= 4) continue;
+      const damage = Math.min(s.player.health, (hit.closingSpeed - 3) * 3.5);
+      s.player.health = Math.max(0, s.player.health - damage); s.player.damageCooldown = 1.2;
+      s.player.x += hit.nx * Math.min(3, hit.depth + .7); s.player.z += hit.nz * Math.min(3, hit.depth + .7); resolveFoot(s.player, w);
+      combatEmit('combat', 'damage_impact', { x: s.player.x, z: s.player.z, value: damage,
+        impact: { source: 'vehicle', targetId: 'player', targetKind: 'player', instigatorId: car.id, directionX: hit.nx, directionZ: hit.nz,
+          damage, fatal: s.player.health === 0, strength: Math.min(1, hit.closingSpeed / 22) } });
     }
   }
   updatePursuit(s, dt, w, viewBounds);
   if (!s.city.freeRoam && !s.city.active) updateCampaign(s, dt, w);
-  stepActors(s, dt, w, (type, key, extra) => emit(s, type, key, extra));
+  stepCrowd(s, dt, w, combatEmit, viewBounds);
+  stepActors(s, dt, w, combatEmit);
   if (!s.city.freeRoam && !s.city.active) updateMission03(s, dt, w, mission03Hooks(s, w));
   stepCity(s, dt, w, cityHooks(s, w));
   if (s.mission.completed && !s.sideJob.active && !s.sideJob.carId && s.tick % 60 === 0 && ensureSideVehicle(s, w)) captureCheckpoint(s, w);

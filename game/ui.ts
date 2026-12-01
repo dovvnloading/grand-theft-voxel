@@ -26,8 +26,8 @@ import type { PerformanceCapture, PerformanceProgress } from './performance';
 import type { RadioStationId } from './radio-content';
 import type { RadioStatus } from './radio';
 
-export interface Settings { master: number; music: number; radioStation: RadioStationId; radioEnabled: boolean; reducedMotion: boolean; reducedFlashes: boolean; quality: 'high' | 'low'; subtitleScale: number; sensitivity: number; bindings: Bindings }
-export const DEFAULT_SETTINGS: Settings = { master: .6, music: .48, radioStation: 'blue-hour', radioEnabled: true, reducedMotion: false, reducedFlashes: false, quality: 'high', subtitleScale: 1, sensitivity: 1, bindings: { ...DEFAULT_BINDINGS } };
+export interface Settings { master: number; music: number; radioStation: RadioStationId; radioEnabled: boolean; reducedMotion: boolean; reducedFlashes: boolean; bloodIntensity: 'full' | 'reduced' | 'off'; quality: 'high' | 'low'; subtitleScale: number; sensitivity: number; bindings: Bindings }
+export const DEFAULT_SETTINGS: Settings = { master: .6, music: .48, radioStation: 'blue-hour', radioEnabled: true, reducedMotion: false, reducedFlashes: false, bloodIntensity: 'full', quality: 'high', subtitleScale: 1, sensitivity: 1, bindings: { ...DEFAULT_BINDINGS } };
 export type Screen = 'title' | 'game' | 'pause' | 'map' | 'guide' | 'settings' | 'performance' | 'campaign' | 'radio';
 const childScreens = ['settings', 'guide', 'performance', 'campaign', 'radio'];
 const money = (n: number) => '$' + Math.floor(n).toLocaleString('en-US');
@@ -60,7 +60,7 @@ export class GameUI {
   constructor(private root: HTMLElement, private settings: Settings, hasSave: boolean, private voice: () => OpeningVoicePlayer | undefined = () => undefined) {
     root.innerHTML = markup;
     root.querySelectorAll<HTMLElement>('[id]').forEach(el => this.refs[el.id] = el);
-    const actions = { accelerate: 'ACCELERATE / FORWARD', reverse: 'BRAKE / BACK', left: 'STEER / MOVE LEFT', right: 'STEER / MOVE RIGHT', handbrake: 'HANDBRAKE / DODGE', interact: 'ENTER / INTERACT', sprint: 'SPRINT', attack: 'STRIKE (ALSO LEFT CLICK)', sneak: 'HOLD TO SNEAK', command: 'COMPANION FOLLOW / WAIT' };
+    const actions = { accelerate: 'ACCELERATE / FORWARD', reverse: 'BRAKE / BACK', left: 'STEER / MOVE LEFT', right: 'STEER / MOVE RIGHT', handbrake: 'HANDBRAKE / DODGE', interact: 'ENTER / INTERACT', sprint: 'SPRINT', attack: 'FIRE / STRIKE (ALSO LEFT CLICK)', sneak: 'HOLD TO SNEAK', command: 'COMPANION FOLLOW / WAIT', reload: 'RELOAD', weaponCycle: 'NEXT WEAPON' };
     this.refs['binding-list'].innerHTML = Object.entries(actions).map(([action, name]) => `<div><span id="bind-label-${action}">${name}</span><button data-action="bind" data-value="${action}" id="bind-${action}" aria-labelledby="bind-label-${action} bind-${action}">${keyLabel(settings.bindings[action as keyof Bindings])}</button></div>`).join('');
     root.querySelectorAll<HTMLElement>('[id^="bind-"]').forEach(el => this.refs[el.id] = el);
     root.addEventListener('click', e => {
@@ -203,11 +203,13 @@ export class GameUI {
     this.settings = settings;
     document.documentElement.style.setProperty('--subtitle-scale', String(settings.subtitleScale));
     document.documentElement.classList.toggle('reduced-motion', settings.reducedMotion);
+    document.documentElement.classList.toggle('reduced-flashes', settings.reducedFlashes);
     for (const key of ['master', 'music', 'subtitleScale', 'sensitivity'] as const) {
       this.refs[key + '-output'].textContent = Math.round(settings[key] * 100) + '%';
       (this.refs[key] as HTMLInputElement).value = String(settings[key]);
     }
     (this.refs.quality as HTMLSelectElement).value = settings.quality;
+    (this.refs.bloodIntensity as HTMLSelectElement).value = settings.bloodIntensity;
     for (const key of ['reducedMotion', 'reducedFlashes'] as const) (this.refs[key] as HTMLInputElement).checked = settings[key];
     for (const [action, key] of Object.entries(settings.bindings)) this.refs['bind-' + action].textContent = keyLabel(key);
     this.root.querySelectorAll<HTMLElement>('[data-binding]').forEach(el => {

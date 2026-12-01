@@ -36,6 +36,7 @@ let started = false, disposed = false;
 let accumulator = 0, lastTime = performance.now(), elapsedRender = 0;
 let lastEventId = state.eventSerial, pendingInteract = false;
 let pendingAttack = false, pendingDodge = false, pendingCommand = false;
+let pendingReload = false, pendingWeaponCycle = false, pendingWeaponSlot: number | undefined;
 let activeSavePrefix = restored.prefix;
 let searchExchangeHeard = false;
 let completionPending: 'P00' | 'M01' | 'M02' | 'M03' | 'M04' | null = null;
@@ -99,7 +100,7 @@ function readSettings(): Settings {
         }
       }
     }
-    return { master: bounded('master', 0, 1), music: bounded('music', 0, 1), subtitleScale: bounded('subtitleScale', .85, 1.5), sensitivity: bounded('sensitivity', .5, 1.5), quality: raw.quality === 'low' ? 'low' : 'high', reducedMotion: raw.reducedMotion === true, reducedFlashes: raw.reducedFlashes === true, bindings,
+    return { master: bounded('master', 0, 1), music: bounded('music', 0, 1), subtitleScale: bounded('subtitleScale', .85, 1.5), sensitivity: bounded('sensitivity', .5, 1.5), quality: raw.quality === 'low' ? 'low' : 'high', reducedMotion: raw.reducedMotion === true, reducedFlashes: raw.reducedFlashes === true, bloodIntensity: ['off', 'reduced', 'full'].includes(raw.bloodIntensity) ? raw.bloodIntensity : defaults.bloodIntensity, bindings,
       radioStation: stationById(raw.radioStation)?.id ?? defaults.radioStation, radioEnabled: raw.radioEnabled !== false };
   } catch { return defaults; }
 }
@@ -121,6 +122,7 @@ function applySettings(next: Settings): void {
   audio.setVolume(settings.master);
   if (renderer) {
     renderer.reducedMotion = settings.reducedMotion; renderer.reducedFlashes = settings.reducedFlashes;
+    renderer.bloodIntensity = settings.bloodIntensity;
     if (lastQuality !== settings.quality) { renderer.setQuality(settings.quality); lastQuality = settings.quality; }
     validateCaptureConditions();
   }
@@ -132,6 +134,7 @@ function screen(next: Screen): void {
   gameplayFrameAt = null;
   if (next !== 'settings' && input.onBinding) { input.onBinding = null; ui.updateSettings(settings); }
   input.clear(); accumulator = 0; pendingInteract = false; pendingAttack = false; pendingDodge = false; pendingCommand = false; ui.setScreen(next); input.enabled = next === 'game';
+  pendingReload = false; pendingWeaponCycle = false; pendingWeaponSlot = undefined;
   audio.setPaused(next !== 'game');
   if (next === 'game') { void audio.start(); carRadio.wake(); }
   else carRadio.pause();
@@ -179,6 +182,9 @@ function toggleRadio(): void {
 }
 
 ui.onAction = (action, value) => {
+  if (action === 'weapon-slot' && ui.screen === 'game' && !state.player.vehicleId) {
+    const slot = Number(value); if (Number.isInteger(slot) && slot >= 0 && slot < 4) pendingWeaponSlot = slot;
+  }
   if (action === 'start') {
     if (hasStoredCheckpoint() && performance.now() > confirmNewUntil) {
       confirmNewUntil = performance.now() + 5000;
@@ -260,6 +266,14 @@ function hasStoredCheckpoint(): boolean {
 }
 
 function handleEvent(event: GameEvent): void {
+  if (event.impact || event.shot) renderer.combatEvent(event);
+  const audible = Math.hypot((event.x ?? state.player.x) - state.player.x, (event.z ?? state.player.z) - state.player.z) < 70;
+  if (event.key === 'weapon_fired') audio.play(event.shot?.weapon === 'automatic' ? 'automatic' : event.shot?.weapon === 'scattergun' ? 'scattergun' : 'gunshot');
+  if (event.key === 'weapon_reload') audio.play('reload');
+  if (event.key === 'weapon_empty') audio.play('empty');
+  if (event.key === 'damage_impact' && audible && event.impact && ['civilian', 'npc', 'player'].includes(event.impact.targetKind)) audio.play(event.impact.source === 'melee' ? 'hit' : 'body-impact');
+  if (event.key === 'supply_ammo' || event.key === 'supply_empty') ui.notify(event.text ?? '', 'EQUIPMENT', 4);
+  if (event.key === 'supply_ammo') saveCheckpoint();
   if (event.type === 'mission' || event.type === 'pursuit' || event.type === 'recovery' || event.type === 'reward' || event.key === 'm03_alarm') radioPriority = 1.4;
   if (event.key.startsWith('city_') && event.text && event.type !== 'reward') {
     ui.notify(event.text, event.key === 'city_district' ? 'DISTRICT DISCOVERED' : event.key === 'city_find' ? 'CITY RECORD' : 'CITY DISPATCH', event.key === 'city_find' ? 9 : 6);
@@ -314,7 +328,6 @@ function handleEvent(event: GameEvent): void {
   if (['m03_started', 'm03_arrived', 'm03_worker_recruited', 'm03_extracted', 'm03_worker_boarded', 'm03_worker_safe', 'm03_completed'].includes(event.key)) saveCheckpoint();
   if (event.key === 'm03_arrived' || event.key === 'm03_extracted' || event.key === 'm03_blocked') ui.notify(event.text ?? '', 'EVERYBODY EATS', 6);
   if (event.key === 'player_strike') audio.play('swing');
-  if (event.key === 'guard_hit' || event.key === 'guard_retreat' || event.key === 'player_hit' || event.key === 'worker_hit') audio.play('hit');
   if (event.key === 'player_dodge') audio.play('dodge');
   if (event.key === 'worker_waiting' || event.key === 'worker_following' || event.key === 'worker_boarded' || event.key === 'worker_down' || event.key === 'worker_too_far') ui.notify(event.text ?? 'Kian is aboard. You can drive.', event.key === 'worker_down' ? 'EXTRACTION INTERRUPTED' : 'KIAN', 5);
   if (event.key === 'm01_bonus_lost') ui.notify('The careful delivery bonus is lost. Bring the customer’s car back for the base payment.', 'TESS / OUTSTANDING BALANCE', 7);
@@ -354,6 +367,8 @@ function frame(now: number): void {
   input.inVehicle = !!state.player.vehicleId;
   const sampled = input.sample(); pendingInteract ||= sampled.interact;
   pendingAttack ||= !!sampled.attack; pendingDodge ||= !!sampled.dodge; pendingCommand ||= !!sampled.command;
+  pendingReload ||= !!sampled.reload; pendingWeaponCycle ||= !!sampled.weaponCycle;
+  if (sampled.weaponSlot !== undefined) pendingWeaponSlot = sampled.weaponSlot;
   if (!input.controllerActive && input.aimPointer && !input.inVehicle) {
     const target = renderer.groundAtScreen(input.aimPointer.x, input.aimPointer.y);
     if (target) {
@@ -371,9 +386,11 @@ function frame(now: number): void {
     accumulator += dt;
     while (accumulator >= FIXED_STEP && steps < 6) {
       renderer.capturePrevious(current);
-      const controls: GameInput = started ? { ...sampled, interact: pendingInteract, attack: pendingAttack || sampled.attack, dodge: pendingDodge, command: pendingCommand } : EMPTY_INPUT;
+      const controls: GameInput = started ? { ...sampled, interact: pendingInteract, attack: pendingAttack || sampled.attack, dodge: pendingDodge, command: pendingCommand,
+        reload: pendingReload, weaponCycle: pendingWeaponCycle, weaponSlot: pendingWeaponSlot } : EMPTY_INPUT;
       stepGame(current, controls, FIXED_STEP, WORLD, renderer.groundViewBounds());
       pendingInteract = false; pendingAttack = false; pendingDodge = false; pendingCommand = false; accumulator -= FIXED_STEP; steps++;
+      pendingReload = false; pendingWeaponCycle = false; pendingWeaponSlot = undefined;
     }
     if (steps === 6) { droppedSimulationMs += Math.max(0, accumulator * 1000); accumulator = 0; }
   }

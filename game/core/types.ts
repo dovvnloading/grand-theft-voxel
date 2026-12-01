@@ -1,3 +1,6 @@
+import type { CombatState, CombatSnapshot } from './combat';
+import type { CrowdPedestrian } from './crowd';
+
 /** Renderer-independent contracts. Distances are metres; time is seconds. */
 export interface Vec2 { x: number; z: number }
 export interface ViewBounds { minX: number; maxX: number; minZ: number; maxZ: number }
@@ -80,6 +83,8 @@ export interface NpcSnapshot extends Vec2 {
 export interface NpcState extends NpcSnapshot {
   previous: { x: number; z: number; heading: number }; moving: boolean;
   path: Vec2[]; pathIndex: number; repathTimer: number;
+  /** Transient physical reaction, never written into mission actor snapshots. */
+  reaction?: { vx: number; vz: number; time: number };
 }
 export interface FootState {
   aimX: number; aimZ: number; attackCooldown: number; attackTimer: number;
@@ -91,11 +96,30 @@ export interface GameInput {
   throttle: number; steer: number; brake: number; handbrake: boolean;
   moveX: number; moveZ: number; sprint: boolean; interact: boolean;
   attack?: boolean; dodge?: boolean; sneak?: boolean; command?: boolean; aimX?: number; aimZ?: number;
+  reload?: boolean; weaponCycle?: boolean; weaponSlot?: number;
+}
+export type DamageSource = 'melee' | 'firearm' | 'vehicle' | 'explosion';
+export interface DamageImpact {
+  source: DamageSource;
+  targetId: string;
+  instigatorId?: string;
+  targetKind: 'player' | 'npc' | 'civilian' | 'vehicle' | 'world';
+  directionX: number; directionZ: number;
+  /** Strength is normalized to [0, 1]; damage remains health points. */
+  damage: number; fatal: boolean; strength: number;
+  normalX?: number; normalZ?: number;
+}
+export interface ShotTrace {
+  weapon: 'sidearm' | 'automatic' | 'scattergun';
+  fromX: number; fromZ: number; toX: number; toZ: number;
+  hitKind: 'flesh' | 'metal' | 'concrete' | 'none';
 }
 export type GameEventType = 'dialogue' | 'mission' | 'collision' | 'pursuit' | 'reward' | 'repair' | 'recovery' | 'vehicle' | 'combat' | 'companion';
 export interface GameEvent {
   id: number; type: GameEventType; key: string;
   text?: string; speaker?: string; value?: number; x?: number; z?: number;
+  impact?: DamageImpact;
+  shot?: ShotTrace;
 }
 export interface Objective { title: string; detail: string; target: Vec2 | null; label: string; progress: number }
 export interface VehicleSnapshot extends Vec2 {
@@ -123,6 +147,8 @@ export interface Checkpoint {
   /** Preserve the issued ticket even while Mara is using another vehicle.
    * Dispatch-desk saves wrote this alone (accepted tickets only); restoreSave migrates them. */
   sideVehicle?: VehicleSnapshot;
+  /** Optional in legacy version 1 saves. Transient firing/reload timers reset on restore. */
+  combat?: CombatSnapshot;
   rewardLedger: string[]; sideCompleted: number;
 }
 export interface GameStats { distance: number; collisions: number; topSpeed: number; pursuitsEscaped: number; completedJobs: number }
@@ -131,6 +157,7 @@ export interface GameState {
   vehicles: VehicleState[]; player: PlayerState; wanted: WantedState;
   mission: MissionState; campaign: CampaignState; city: CityState; sideJob: SideJobState; events: GameEvent[]; eventSerial: number;
   peds: NpcState[]; foot: FootState;
+  crowd: CrowdPedestrian[]; combat: CombatState;
   rewardLedger: string[]; checkpoint: Checkpoint; stats: GameStats;
   interactHeld: boolean; recoveryTimer: number; recoveryReason: string | null;
   /** Ephemeral witnessed driving incidents; rebuilt rather than persisted across checkpoints. */

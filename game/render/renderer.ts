@@ -8,13 +8,14 @@ import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { createCity } from './city';
 import { createStreetLife } from './street-life';
 import { createActivityMarkers } from './activity-markers';
-import { createVehicleMesh, createCharacterMesh, disposeModel, poseCharacter, poseCharacterAction, poseVehicle } from './models';
+import { createVehicleMesh, createCharacterMesh, disposeModel, poseCharacter, poseCharacterAction, poseCharacterWeapon, poseVehicle } from './models';
+import { ViolenceEffects, type BloodIntensity } from './violence-effects';
 import { frameCamera, groundViewBounds } from './camera';
 import { WORLD } from '../world';
 import { CAMPAIGN_CONTACTS } from '../campaign-content';
 import { M03_ENCOUNTER } from '../m03-content';
 import { resolveVehicleModel } from '../vehicle-catalog';
-import type { GameState, GameInput, NpcState, Vec2 } from '../core/types';
+import type { GameState, GameInput, GameEvent, NpcState, Vec2 } from '../core/types';
 import { activePosition, objectiveFor } from '../core/simulation';
 
 interface Pose { x: number; z: number; heading: number }
@@ -65,6 +66,7 @@ export class GameRenderer {
   readonly canvas: HTMLCanvasElement;
   reducedMotion = false;
   reducedFlashes = false;
+  bloodIntensity: BloodIntensity = 'full';
   quality: 'high' | 'low' = 'high';
   zoom = 1;
   private city: ReturnType<typeof createCity>;
@@ -98,6 +100,7 @@ export class GameRenderer {
   private lightTargets: THREE.Object3D[] = [];
   private particlePool: Particle[] = [];
   private particleMesh: THREE.InstancedMesh;
+  private violenceEffects: ViolenceEffects;
   private matrix = new THREE.Object3D();
   private streetLife: ReturnType<typeof createStreetLife>;
   private activityMarkers: ReturnType<typeof createActivityMarkers>;
@@ -138,6 +141,7 @@ export class GameRenderer {
     cool.position.set(90, 45, -70);
     this.scene.add(cool);
     this.city = createCity(this.scene);
+    this.violenceEffects = new ViolenceEffects(this.scene, WORLD);
     this.scene.add(this.player);
 
     this.composer = new EffectComposer(this.renderer);
@@ -362,18 +366,20 @@ export class GameRenderer {
       const health = THREE.MathUtils.clamp(actor.health / (guard ? 60 : 100), 0, 1);
       view.health.scale.x = Math.max(.001, health); view.health.position.x = -1.2 + health * 1.2;
       view.health.material.color.setHex(health < .3 ? 0xff7860 : guard ? 0xe8b077 : 0x8be5d6);
-      view.awareness.visible = guard && actor.mode !== 'retreat';
+      const downed = actor.mode === 'downed';
+      view.status.visible = !downed;
+      view.awareness.visible = guard && actor.mode !== 'retreat' && !downed;
       view.awareness.scale.x = Math.max(.001, actor.awareness); view.awareness.position.x = -1.2 + actor.awareness * 1.2;
       const alert = actor.mode === 'chase' || actor.mode === 'windup';
       view.indicator.visible = !guard || actor.awareness > .08;
       view.indicator.material.color.setHex(guard ? alert ? 0xf26a4b : 0xffd581 : actor.mode === 'waiting' ? 0xf3d28f : 0x8be5d6);
       view.indicator.rotation.z = !guard && actor.mode === 'waiting' ? Math.PI : 0;
-      view.ring.visible = !riding;
+      view.ring.visible = !riding && !downed;
       view.ring.material.color.setHex(actor.damageCooldown > 0 ? 0xff8b6b : guard ? alert ? 0xf27853 : 0xe7b864 : 0x8be5d6);
       view.ring.rotation.z = actor.mode === 'stunned' && !this.reducedMotion ? this.time * 2.5 : guard ? 0 : Math.PI / 4;
       view.warning.visible = actor.mode === 'windup'; view.warning.rotation.z = -heading;
       view.warning.scale.setScalar(.75 + (1 - Math.min(1, actor.actionTimer / .6)) * .25);
-      view.cone.visible = guard && !['stunned', 'retreat'].includes(actor.mode);
+      view.cone.visible = guard && !['stunned', 'retreat', 'downed'].includes(actor.mode);
       if (view.cone.visible) {
         view.cone.material.color.setHex(alert ? 0xf0855c : 0xf2d48b); view.cone.material.opacity = .07 + actor.awareness * .08;
         const data = view.cone.geometry.attributes.position as THREE.BufferAttribute;
@@ -407,6 +413,7 @@ export class GameRenderer {
     this.cameraDepth = 33;
     this.previous.clear();
     this.shake = 0;
+    this.violenceEffects.clear(); this.particlePool.length = 0;
     this.playerStride = 0; this.playerGait = 0;
     poseCharacter(this.player, 0, 0);
     this.updateCamera();
@@ -425,6 +432,16 @@ export class GameRenderer {
     if (this.reducedMotion) return;
     this.shake = Math.min(.9, force * .03);
     for (let i = 0; i < Math.min(22, 4 + force); i++) this.spawnParticle(x, z, .4, 0xe4af6a, .7, .12 + Math.random() * .15, 3.5);
+  }
+
+  /** Presentation consumes authoritative events once; it never applies damage. */
+  combatEvent(event: GameEvent): void {
+    this.violenceEffects.configure({ bloodIntensity: this.bloodIntensity, quality: this.quality,
+      reducedMotion: this.reducedMotion, reducedFlashes: this.reducedFlashes });
+    this.violenceEffects.event(event);
+    if (this.reducedMotion) return;
+    if (event.key === 'weapon_fired') this.shake = Math.max(this.shake, event.shot?.weapon === 'scattergun' ? .12 : .045);
+    if (event.impact?.targetKind === 'player') this.shake = Math.max(this.shake, Math.min(.32, event.impact.strength * .32));
   }
 
   private spawnParticle(x: number, z: number, y: number, color: number, life: number, size: number, speed: number): void {
@@ -473,7 +490,10 @@ export class GameRenderer {
     this.playerGait = damp(this.playerGait, !vehicle && state.player.moving ? 1 : 0, 12, dt);
     this.playerStride += dt * this.playerGait * (state.player.sprinting ? 16 : 10);
     poseCharacter(this.player, this.playerStride, this.playerGait, state.player.sprinting);
-    poseCharacterAction(this.player, { strike: state.foot.attackTimer / .22, dodge: state.foot.dodgeTimer / .24, sneaking: state.foot.sneaking });
+    const armed = state.combat.equipped !== 'unarmed', recoil = this.reducedMotion ? 0 : state.combat.muzzleTimer / .09;
+    poseCharacterAction(this.player, { strike: armed ? 0 : state.foot.attackTimer / .22, dodge: state.foot.dodgeTimer / .24,
+      sneaking: state.foot.sneaking, downed: state.player.health <= 0, armed, recoil, reloading: state.combat.reloadTimer > 0 });
+    poseCharacterWeapon(this.player, state.player.health <= 0 ? 'unarmed' : state.combat.equipped, recoil, state.combat.reloadTimer > 0);
     const displayedPosition = vehicle ? this.actors.get(vehicle.id)!.position : this.player.position;
     this.playerRing.visible = !titleMode;
     this.playerRing.position.set(displayedPosition.x, .27, displayedPosition.z);
@@ -483,8 +503,8 @@ export class GameRenderer {
     this.aimArrow.visible = !vehicle && !titleMode;
     this.aimArrow.position.set(displayedPosition.x + state.foot.aimX * 1.85, .28, displayedPosition.z + state.foot.aimZ * 1.85);
     this.aimArrow.rotation.y = -aimHeading;
-    this.aimArrow.material.color.setHex(state.foot.sneaking ? 0x8cdcc7 : 0xf4dc9a);
-    this.strikeArc.visible = !vehicle && !titleMode && state.foot.attackTimer > 0;
+    this.aimArrow.material.color.setHex(state.combat.hitMarker > 0 ? 0xff8e7a : state.combat.reloadTimer > 0 ? 0x9ba8aa : state.foot.sneaking ? 0x8cdcc7 : 0xf4dc9a);
+    this.strikeArc.visible = !vehicle && !titleMode && !armed && state.foot.attackTimer > 0;
     this.strikeArc.position.set(displayedPosition.x, .29, displayedPosition.z); this.strikeArc.rotation.z = -aimHeading;
     this.strikeArc.material.opacity = this.reducedFlashes ? .45 : .35 + state.foot.attackTimer / .22 * .5;
 
@@ -528,10 +548,14 @@ export class GameRenderer {
       this.rain.geometry.attributes.position.needsUpdate = true;
     }
     this.rain.visible = !this.reducedMotion;
-    this.streetLife.update(state, dt, this.focus, view);
+    this.streetLife.update(state, dt, this.focus, view, alpha);
     this.activityMarkers.update(state, this.camera, this.focus, titleMode);
     this.updateStoryContacts(state);
     this.updateEncounterActors(state, dt, alpha, titleMode);
+    this.violenceEffects.configure({ bloodIntensity: this.bloodIntensity, quality: this.quality,
+      reducedMotion: this.reducedMotion, reducedFlashes: this.reducedFlashes });
+    this.violenceEffects.root.visible = !titleMode;
+    this.violenceEffects.update(state, dt, view);
     if (!this.reducedMotion && vehicle && speed > 8 && Math.random() < dt * 35) this.spawnParticle(pos.x - Math.sin(vehicle.heading) * 2, pos.z + Math.cos(vehicle.heading) * 2, .15, input.handbrake ? 0xb3c4bd : 0x567f7b, .45, .14, 1.5);
     if (this.reducedMotion) this.particlePool.length = 0;
     let particleIndex = 0;
@@ -589,6 +613,7 @@ export class GameRenderer {
 
   dispose(): void {
     this.resizeObserver.disconnect(); this.city.dispose();
+    this.violenceEffects.dispose();
     this.actors.forEach(disposeModel); this.actors.clear();
     this.streetLife.dispose(); this.activityMarkers.dispose();
     this.storyContacts.forEach(disposeModel); this.storyContacts.clear();

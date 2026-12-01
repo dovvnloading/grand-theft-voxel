@@ -10,7 +10,8 @@ import type { Vec2, WorldDefinition } from './core/types';
 import type { RadioStationId } from './radio-content';
 
 export type PursuitAudioState = 'clear' | 'alert' | 'pursuit' | 'searching' | 'cooldown';
-export type AudioCue = 'pager' | 'impact' | 'reward' | 'interact' | 'repair' | 'complete' | 'swing' | 'hit' | 'dodge' | 'alert';
+export type AudioCue = 'pager' | 'impact' | 'reward' | 'interact' | 'repair' | 'complete' | 'swing' | 'hit' | 'dodge' | 'alert'
+  | 'gunshot' | 'automatic' | 'scattergun' | 'reload' | 'empty' | 'body-impact' | 'explosion';
 
 export interface AudioFrame {
   speed: number;
@@ -217,7 +218,7 @@ export class AudioEngine {
     const context = this.context;
     if (!context || context.state !== 'running' || !this.enabled || this.paused || !this.effects || this.disposed) return;
     const now = context.currentTime;
-    const gap = cue === 'impact' ? 0.16 : cue === 'pager' ? 0.6 : 0.075;
+    const gap = cue === 'impact' || cue === 'body-impact' ? .16 : cue === 'pager' ? .6 : cue === 'empty' ? .22 : cue === 'explosion' ? .3 : .075;
     if (now - (this.lastCue.get(cue) ?? -10) < gap) return;
     this.lastCue.set(cue, now);
     switch (cue) {
@@ -234,6 +235,39 @@ export class AudioEngine {
       case 'hit':
         this.noiseHit(now, .095, .13, 790, 'lowpass', this.effects);
         this.tone(102, now, .115, .09, 'sine', this.effects, 48);
+        break;
+      case 'gunshot':
+        this.noiseHit(now, .075, .18, 2600, 'highpass', this.effects);
+        this.noiseHit(now + .018, .19, .08, 950, 'lowpass', this.effects);
+        this.tone(142, now, .12, .11, 'triangle', this.effects, 51);
+        break;
+      case 'automatic':
+        this.noiseHit(now, .05, .145, 3100, 'highpass', this.effects);
+        this.tone(162, now, .085, .09, 'triangle', this.effects, 65);
+        this.noiseHit(now + .025, .085, .045, 680, 'lowpass', this.effects);
+        break;
+      case 'scattergun':
+        this.noiseHit(now, .09, .23, 1900, 'highpass', this.effects);
+        this.noiseHit(now + .025, .3, .14, 540, 'lowpass', this.effects);
+        this.tone(95, now, .26, .16, 'sine', this.effects, 30);
+        break;
+      case 'reload':
+        this.noiseHit(now, .055, .06, 2100, 'bandpass', this.effects);
+        this.tone(680, now + .12, .035, .035, 'triangle', this.effects, 390);
+        this.noiseHit(now + .2, .065, .07, 1400, 'bandpass', this.effects);
+        break;
+      case 'empty':
+        this.noiseHit(now, .025, .04, 2200, 'bandpass', this.effects);
+        this.tone(440, now, .035, .025, 'triangle', this.effects, 240);
+        break;
+      case 'body-impact':
+        this.noiseHit(now, .17, .15, 390, 'lowpass', this.effects);
+        this.tone(78, now, .19, .12, 'sine', this.effects, 32);
+        break;
+      case 'explosion':
+        this.noiseHit(now, .24, .22, 1500, 'lowpass', this.effects);
+        this.noiseHit(now + .04, .68, .13, 280, 'lowpass', this.effects);
+        this.tone(72, now, .65, .16, 'sine', this.effects, 24);
         break;
       case 'dodge':
         this.noiseHit(now, .22, .06, 1200, 'bandpass', this.effects);
