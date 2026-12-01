@@ -1,4 +1,4 @@
-"""Master the original P00 or M01 dialogue exports. Requires numpy, scipy, soundfile and FFmpeg with loudnorm/libopus."""
+"""Master the original P00, M01 or M02 dialogue exports. Requires numpy, scipy, soundfile and FFmpeg with loudnorm/libopus."""
 import argparse
 import json
 import math
@@ -31,6 +31,18 @@ BALANCE = {
     "m01_bonus_lost": [(0, 'near'), (1.23, 'dispatch')],
     "m01_stranger": [(0, 'room'), (4.54, 'room'), (7.01, 'room'), (8.58, 'room'), (11.15, 'room'), (14.32, 'room'), (16.8, 'room')],
     "m01_completed": [(0, 'dispatch'), (7.04, 'room'), (11.12, 'near')],
+}
+
+
+HARBOR = {
+    "m02_started": [(0, 'room'), (5.83, 'near'), (7.29, 'room'), (11.91, 'room'), (16.57, 'near'), (19.95, 'room')],
+    "m02_collected": [(0, 'dispatch'), (3.94, 'near'), (5.88, 'dispatch'), (8.15, 'dispatch')],
+    "m02_pressure": [(0, 'dispatch'), (6.6, 'dispatch'), (10.89, 'near'), (14.34, 'dispatch'), (22.23, 'dispatch')],
+    "m02_choice_cargo": [(0, 'near'), (2.92, 'dispatch'), (7.01, 'dispatch')],
+    "m02_choice_partner": [(0, 'near'), (4.2, 'dispatch'), (7.33, 'dispatch')],
+    "m02_partner_rescued": [(0, 'near'), (2.36, 'near'), (6.25, 'near')],
+    "m02_completed_help": [(0, 'dispatch'), (4.96, 'near'), (9.27, 'dispatch'), (14.14, 'near')],
+    "m02_completed_cargo": [(0, 'dispatch'), (4.62, 'near'), (5.45, 'dispatch'), (9.63, 'dispatch'), (14.36, 'near')],
 }
 
 
@@ -107,6 +119,59 @@ def balance_foley(scene, audio):
         lay(6.90, .045 * static * np.hanning(len(t)))
 
 
+def harbor_foley(scene, audio):
+    rng = np.random.default_rng(812)
+    # Short spot effects sit in the actors' breaths. Continuous engine and weather
+    # already come from the game and follow the player's position and throttle.
+    def impact(at, modes, level, seconds=.33):
+        t = np.arange(round(seconds * RATE)) / RATE
+        resonances = sum(weight * np.sin(2 * np.pi * freq * t) * np.exp(-decay * t)
+                         for freq, decay, weight in modes)
+        first = round(at * RATE)
+        audio[first:first + len(t)] += level * resonances * np.minimum(1, t * 1100)
+
+    def friction(at, seconds, low, high, level, pulses=0):
+        t = np.arange(round(seconds * RATE)) / RATE
+        grains = band(rng.normal(size=len(t)), low, high)
+        envelope = np.sin(np.pi * t / seconds) ** 2
+        if pulses:
+            envelope *= .25 + .75 * np.sin(np.pi * pulses * t) ** 6
+        first = round(at * RATE)
+        audio[first:first + len(t)] += level * grains * envelope
+
+    buckle = [(720, 56, 1), (1760, 80, .58), (3610, 105, .27)]
+    timber = [(91, 22, 1), (183, 37, .39), (404, 50, .19)]
+    if scene == 'm02_started':
+        friction(1.99, .27, 700, 4800, .08, 28)
+        impact(2.26, buckle, .036)
+    elif scene == 'm02_collected':
+        impact(.02, [(82, 17, 1), (229, 32, .42)], .08)
+        impact(.10, buckle, .035)
+    elif scene == 'm02_pressure':
+        friction(.005, .13, 1100, 5200, .095)
+        friction(6.51, .09, 1400, 4000, .055)
+    elif scene == 'm02_choice_cargo':
+        impact(1.37, timber, .058)
+        impact(1.48, timber, .023)
+    elif scene == 'm02_choice_partner':
+        impact(1.24, buckle, .047)
+        friction(1.29, .23, 350, 3400, .07)
+    elif scene == 'm02_partner_rescued':
+        friction(.01, .35, 200, 2400, .095, 19)
+        impact(.36, timber, .062)
+        impact(2.28, buckle, .041)
+    elif scene == 'm02_completed_help':
+        # Porcelain against a saucer, with a softer second contact.
+        cup = [(1480, 24, 1), (2970, 38, .33), (3980, 60, .21)]
+        impact(6.19, cup, .029)
+        impact(6.25, cup, .011)
+    elif scene == 'm02_completed_cargo':
+        impact(2.83, timber, .066)
+        for at, level in [(2.9, .026), (2.97, .017), (3.05, .01)]:
+            impact(at, [(565, 39, 1), (1290, 58, .65), (2810, 71, .23)], level)
+
+
+
 def render(scene, source, output, scratch, ffmpeg):
     audio, rate = sf.read(source / (scene + ".mp3"), always_2d=True)
     divisor = math.gcd(rate, RATE)
@@ -114,7 +179,7 @@ def render(scene, source, output, scratch, ffmpeg):
     if scene == 'm01_bonus_lost':
         # Excise the stray vocalization between Mara and Tess at silent boundaries.
         audio = np.concatenate((audio[:round(1.25 * RATE)], audio[round(2.21 * RATE):]))
-    turns = (BALANCE if scene in BALANCE else SCENES)[scene]
+    turns = (SCENES | BALANCE | HARBOR)[scene]
     ends = [round(t * RATE) for t, _ in turns[1:]] + [len(audio)]
     for (start, style), end in zip(turns, ends):
         first = round(start * RATE)
@@ -131,6 +196,8 @@ def render(scene, source, output, scratch, ffmpeg):
         audio[first:end] = samples
     if scene in BALANCE:
         balance_foley(scene, audio)
+    elif scene in HARBOR:
+        harbor_foley(scene, audio)
     sf.write(scratch, audio, RATE, subtype="PCM_24")
     target = output / (scene + ".ogg")
     command = [ffmpeg, "-v", "error", "-y", "-i", str(scratch)]
@@ -154,9 +221,9 @@ if __name__ == "__main__":
     parser.add_argument("source", type=Path, help="Original MP3s named by scene key")
     parser.add_argument("output", type=Path, help="Destination for game-ready Opus files")
     parser.add_argument("--ffmpeg", default="ffmpeg")
-    parser.add_argument('--mission', choices=['P00', 'M01'], default='P00')
+    parser.add_argument('--mission', choices=['P00', 'M01', 'M02'], default='P00')
     args = parser.parse_args()
-    selection = BALANCE if args.mission == 'M01' else SCENES
+    selection = {'P00': SCENES, 'M01': BALANCE, 'M02': HARBOR}[args.mission]
     for scene in selection:
         if not (args.source / (scene + ".mp3")).is_file():
             parser.error(f"Missing original export for {scene}")

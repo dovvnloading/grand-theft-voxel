@@ -97,13 +97,13 @@ export const CAMPAIGN_DIALOGUE: Readonly<Record<string, readonly DialogueLine[]>
     { speaker: 'VINCE / RADIO', text: 'Main streets get you there quicker. Waterfront’s wider if you need the room.' },
     { speaker: 'MARA', text: 'And if I need neither?' },
     { speaker: 'VINCE / RADIO', text: 'Then you’ve got a better job than me.' },
-    { speaker: 'BREAKWATER RUNNER', text: 'East-side receiving bay. Keep the marked van running and we’ll settle there.' },
+    { speaker: 'BREAKWATER RUNNER / RADIO', text: 'East-side receiving bay. Keep the marked van running and we’ll settle there.' },
   ],
   m02_pressure: [
     { speaker: 'LOU / RADIO', text: 'Anybody on? I’m by the east quay. Some idiot crowded me off the road. Van’s finished.' },
     { speaker: 'VINCE / RADIO', text: 'Lou, stay by the light. I can get there, but I’m across town.' },
     { speaker: 'MARA', text: 'I’m closer. Only spare seat’s full of the bonus load.' },
-    { speaker: 'BREAKWATER RUNNER', text: 'Leave the extra load for Lou’s seat and keep the three hundred. Or finish the full shipment for four-twenty; Vince will collect him.' },
+    { speaker: 'BREAKWATER RUNNER / RADIO', text: 'Leave the extra load for Lou’s seat and keep the three hundred. Or finish the full shipment for four-twenty. Vince will collect him.' },
     { speaker: 'LOU / RADIO', text: 'Just let me know who I’m waiting for.' },
   ],
   m02_choice_cargo: [
@@ -114,7 +114,7 @@ export const CAMPAIGN_DIALOGUE: Readonly<Record<string, readonly DialogueLine[]>
   m02_choice_partner: [
     { speaker: 'MARA', text: 'Forget the extra load. Lou, I’m making room. Stay under the light.' },
     { speaker: 'LOU / RADIO', text: 'Not going anywhere. Van made that decision for me.' },
-    { speaker: 'BREAKWATER RUNNER', text: 'Bring him to Mercer. We’ll take the base delivery there and pay the three hundred.' },
+    { speaker: 'BREAKWATER RUNNER / RADIO', text: 'Bring him to Mercer. We’ll take the base delivery there and pay the three hundred.' },
   ],
   m02_partner_rescued: [
     { speaker: 'LOU', text: 'You threw away the bonus for me?' },
@@ -122,16 +122,16 @@ export const CAMPAIGN_DIALOGUE: Readonly<Record<string, readonly DialogueLine[]>
     { speaker: 'LOU', text: 'Bad news. I’m telling it too.' },
   ],
   m02_completed_help: [
-    { speaker: 'BREAKWATER RUNNER', text: 'Three hundred, as promised. Base delivery’s here. So is Lou.' },
+    { speaker: 'BREAKWATER RUNNER / RADIO', text: 'Three hundred, as promised. Base delivery’s here. So is Lou.' },
     { speaker: 'LOU', text: 'Coffee’s on me. Not good coffee. I just lost a van.' },
     { speaker: 'VINCE / RADIO', text: 'Inez heard. Says the people who get everybody home tend to get called again.' },
     { speaker: 'MARA', text: 'Tell her to call after the coffee.' },
   ],
   m02_completed_cargo: [
-    { speaker: 'BREAKWATER RUNNER', text: 'Three hundred, plus the extra one-twenty. Full load delivered.' },
+    { speaker: 'BREAKWATER RUNNER / RADIO', text: 'Three hundred, plus the extra one-twenty. Full load delivered.' },
     { speaker: 'MARA', text: 'Lou?' },
     { speaker: 'VINCE / RADIO', text: 'At Mercer. Complaining about the coffee. He’s all right.' },
-    { speaker: 'BREAKWATER RUNNER', text: 'You kept the arrangement. Inez remembers people she can do business with.' },
+    { speaker: 'BREAKWATER RUNNER / RADIO', text: 'You kept the arrangement. Inez remembers people she can do business with.' },
     { speaker: 'MARA', text: 'Everybody remembers something.' },
   ],
 };

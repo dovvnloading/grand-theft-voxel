@@ -54,3 +54,27 @@ Five native English Eleven v4 dialogue takes, 21 spoken turns. Recorded in Chrom
 | Payment and freight lead | 16_11_18 | Tess (radio), Denny, Mara | −17.15 | −1.30 |
 
 The shop ratchet, the hatchback’s struggling starter, a loose-panel rattle and the visitor’s departing steps are original synthesized foley. A short radio tail gives the payment call a clear sign-off. One stray vocalization between the damage-branch turns was removed at silent boundaries. The victory cue follows the last spoken line. Rebuild from the five named MP3 exports using `scripts/master-opening-voices.py --mission M01 SOURCE OUTPUT`.
+
+## M02 · Harbor Rate
+
+Eight native English conversations, 33 spoken turns. Each scene is one ElevenLabs Dialogue export recorded in Chrome on December 1, 2026 with Eleven v4, 50% stability and 75% similarity. Mara uses the same Emma performer and voice ID as P00 and M01.
+
+| Character | ElevenLabs performer | Stable voice ID | Performance and perspective |
+| --- | --- | --- | --- |
+| Mara Venn | Emma - Wry, Gritty Hero | `dmWfLQZJq7wNPv9WmtiM` | Close to the player. The quick “Lou?” at East Receiving checks that Vince followed through. |
+| Vince Rallo | Justin - Calm, Fun & Friendly | `q8LPG9jwtX7MRuAmvkLs` | Easygoing at the depot. His jokes get shorter when he hears Lou is stranded. In person for the introduction, then on dispatch. |
+| Lou | Tony - Tough, Confident and Cocky | `ICwKbPHDHAM3eal5tHEZ` | The Brooklyn character voice distinguishes him from Vince over the same radio. He uses humor to deflect embarrassment. On rescue his first question comes from the passenger seat. |
+| Breakwater Runner | Meaghan | `mrmaApeLxpgZi4RK7oGq` | Clear, even delivery through the two prices and the change of destination. At the loading apron for the offer, then on the van radio. |
+
+| Scene | Original export time (UTC) | Sound design | LUFS-I | dBTP |
+| --- | --- | --- | ---: | ---: |
+| Depot offer | 16:42:05 | Cargo strap winds tight and its buckle catches | −17.10 | −1.68 |
+| Van collected | 16:42:40 | Cab door closes, latch follows | −17.22 | −1.83 |
+| Lou’s call | 16:43:15 | Short squelch opens the distressed transmission | −16.77 | −1.45 |
+| Keep the load | 16:43:45 | Two uneven knocks from the loaded crate | −17.05 | −1.65 |
+| Make room | 16:44:05 | Buckle releases and webbing slips | −17.04 | −1.47 |
+| Lou boards | 16:44:26 | Sliding door, closure, seat-belt click. Lou moves off radio | −17.66 | −1.71 |
+| Mercer settlement | 16:44:54 | Cup touches a saucer under Lou’s coffee offer | −16.84 | −1.71 |
+| East Receiving settlement | 16:45:17 | Pallet lands and a loose chain settles | −17.69 | −1.84 |
+
+The individual actors share the original scene clock. Turn boundaries fall in gaps measured against the source waveform and word timings. The delivery stinger follows the final exchange on either branch. To reproduce the mono 48 kHz Opus masters, name the source MP3s by event key and run `scripts/master-opening-voices.py --mission M02 SOURCE OUTPUT`.

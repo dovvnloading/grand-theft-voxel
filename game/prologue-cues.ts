@@ -15,15 +15,23 @@ export const SCENE_TIMES = {
   m01_bonus_lost: [0, 1.23, 5.466],
   m01_stranger: [0, 4.54, 7.01, 8.58, 11.15, 14.32, 16.8, 18.834],
   m01_completed: [0, 7.04, 11.12, 13.244],
+  m02_started: [0, 5.83, 7.29, 11.91, 16.57, 19.95, 21.629],
+  m02_collected: [0, 3.94, 5.88, 8.15, 12.826],
+  m02_pressure: [0, 6.6, 10.89, 14.34, 22.23, 24.111],
+  m02_choice_cargo: [0, 2.92, 7.01, 9.874],
+  m02_choice_partner: [0, 4.2, 7.33, 11.886],
+  m02_partner_rescued: [0, 2.36, 6.25, 8.829],
+  m02_completed_help: [0, 4.96, 9.27, 14.14, 16.274],
+  m02_completed_cargo: [0, 4.62, 5.45, 9.63, 14.36, 16.431],
 } as const;
 export type OpeningScene = keyof typeof SCENE_TIMES;
 
-export function isBalanceScene(key: string): key is Extract<OpeningScene, `m01_${string}`> {
-  return key.startsWith('m01_') && Object.hasOwn(SCENE_TIMES, key);
+export function isCampaignScene(key: string): key is Extract<OpeningScene, `m01_${string}` | `m02_${string}`> {
+  return (key.startsWith('m01_') || key.startsWith('m02_')) && Object.hasOwn(SCENE_TIMES, key);
 }
 
 export function dialogueFile(scene: OpeningScene): string {
-  const mission = isBalanceScene(scene) ? 'outstanding-balance' : 'prologue';
+  const mission = scene.startsWith('m02_') ? 'harbor-rate' : scene.startsWith('m01_') ? 'outstanding-balance' : 'prologue';
   return `audio/${mission}/dialogue/${scene}.ogg`;
 }
 
