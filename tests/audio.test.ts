@@ -1,14 +1,16 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { AudioEngine } from '../game/audio';
+import { AUDIO_TRANSIENT_LIMIT, AudioEngine, type AudioFrame } from '../game/audio';
+import { WEAPONS, type FirearmId } from '../game/weapon-catalog';
 
 class Parameter {
   value = 0; target = 0;
+  events: { kind: string; value: number; at: number }[] = [];
   cancelScheduledValues() {}
   setTargetAtTime(value: number) { this.target = value; }
-  setValueAtTime(value: number) { this.value = value; }
-  linearRampToValueAtTime() {}
-  exponentialRampToValueAtTime() {}
+  setValueAtTime(value: number, at: number) { this.value = value; this.events.push({ kind: 'set', value, at }); }
+  linearRampToValueAtTime(value: number, at: number) { this.events.push({ kind: 'linear', value, at }); }
+  exponentialRampToValueAtTime(value: number, at: number) { this.events.push({ kind: 'exponential', value, at }); }
 }
 class AudioNodeStub {
   gain = new Parameter(); frequency = new Parameter(); Q = new Parameter(); pan = new Parameter();
@@ -19,30 +21,146 @@ class AudioNodeStub {
 }
 class SourceStub extends AudioNodeStub {
   stopped = false;
+  startTime = 0; stopTime = Infinity; offset = 0;
+  kind: 'tone' | 'noise' = 'tone';
   onended: (() => void) | null = null;
-  start() {}
+  start(at = 0, offset = 0) { this.startTime = at; this.offset = offset; }
   stop(at?: number) {
-    if (at !== undefined) return;
-    this.stopped = true; this.onended?.();
+    if (at !== undefined) { this.stopTime = at; return; }
+    // Real Web Audio delivers ended asynchronously, so cleanup must not wait on it.
+    this.stopped = true;
   }
 }
 class ContextStub {
   static last: ContextStub;
   state = 'running'; currentTime = 0; sampleRate = 8000;
   destination = new AudioNodeStub();
-  gains: AudioNodeStub[] = []; sources: SourceStub[] = [];
+  gains: AudioNodeStub[] = []; sources: SourceStub[] = []; filters: AudioNodeStub[] = [];
   closed = 0;
   constructor() { ContextStub.last = this; }
   createGain() { const node = new AudioNodeStub(); this.gains.push(node); return node; }
   createDynamicsCompressor() { return new AudioNodeStub(); }
-  createBiquadFilter() { return new AudioNodeStub(); }
+  createBiquadFilter() { const node = new AudioNodeStub(); this.filters.push(node); return node; }
   createStereoPanner() { return new AudioNodeStub(); }
   createOscillator() { const source = new SourceStub(); this.sources.push(source); return source; }
-  createBufferSource() { return this.createOscillator(); }
+  createBufferSource() { const source = this.createOscillator(); source.kind = 'noise'; return source; }
   createBuffer(_channels: number, length: number) { return { getChannelData: () => new Float32Array(length) }; }
   async resume() { this.state = 'running'; }
   async close() { this.state = 'closed'; this.closed++; }
+  advance(now: number) {
+    this.currentTime = now;
+    for (const source of this.sources) if (!source.stopped && source.stopTime <= now) {
+      source.stopped = true; source.onended?.();
+    }
+  }
 }
+
+async function withAudio(run: (audio: AudioEngine, context: ContextStub) => void): Promise<void> {
+  const previous = Object.getOwnPropertyDescriptor(globalThis, 'AudioContext');
+  Object.defineProperty(globalThis, 'AudioContext', { configurable: true, value: ContextStub });
+  const audio = new AudioEngine();
+  try { await audio.start(); run(audio, ContextStub.last); }
+  finally {
+    audio.dispose();
+    if (previous) Object.defineProperty(globalThis, 'AudioContext', previous);
+    else Reflect.deleteProperty(globalThis, 'AudioContext');
+  }
+}
+
+const frame: AudioFrame = { speed: 0, throttle: 0, handbrake: false, inVehicle: false, pursuit: 'clear', paused: false };
+const reloadFrame = (weapon: FirearmId, progress: number): AudioFrame => ({ ...frame,
+  combat: { equipped: weapon, reloadWeapon: weapon, reloadTimer: WEAPONS[weapon].reloadTime * (1 - progress) } });
+
+test('weapon reports have distinct bodies and independent variations with bounded short tails', async () => {
+  await withAudio((audio, context) => {
+    const reports: SourceStub[][] = [];
+    for (const [index, cue] of (['gunshot', 'automatic', 'scattergun', 'gunshot'] as const).entries()) {
+      context.advance(index);
+      const first = context.sources.length;
+      audio.play(cue);
+      const report = context.sources.slice(first); reports.push(report);
+      assert.ok(report.length >= 6 && report.length <= 10);
+      assert.ok(report.every(source => source.startTime >= index && source.stopTime < index + .65));
+      assert.ok(report.some(source => source.startTime > index + .18), 'quiet casing texture follows the shot');
+    }
+    const body = (report: SourceStub[]) => report.find(source => source.kind === 'tone')!.frequency.value;
+    assert.ok(body(reports[1]) > body(reports[0]) && body(reports[0]) > body(reports[2]), 'each fictional weapon has its own body pitch');
+    assert.notEqual(body(reports[0]), body(reports[3]), 'repeat reports vary without consuming the gameplay random stream');
+    assert.notEqual(reports[0][0].offset, reports[3][0].offset, 'noise texture does not repeat the same buffer slice');
+    const count = context.sources.length;
+    audio.play('gunshot');
+    assert.equal(context.sources.length, count, 'duplicate cue delivery within a report is gated');
+  });
+});
+
+test('sustained rapid fire honors the shared voice budget and releases every temporary node', async () => {
+  await withAudio((audio, context) => {
+    const sourcesAtStart = context.sources.length, gainsAtStart = context.gains.length, filtersAtStart = context.filters.length;
+    for (let i = 0; i < 1000; i++) { context.currentTime += .096; audio.play('automatic'); }
+    assert.equal(context.sources.length - sourcesAtStart, AUDIO_TRANSIENT_LIMIT, 'even delayed ended delivery cannot grow transient voices');
+    context.advance(context.currentTime + 1);
+    assert.ok(context.sources.slice(sourcesAtStart).every(node => node.disconnected));
+    assert.ok(context.gains.slice(gainsAtStart).every(node => node.disconnected));
+    assert.ok(context.filters.slice(filtersAtStart).every(node => node.disconnected));
+    const count = context.sources.length;
+    audio.play('automatic');
+    assert.ok(context.sources.length > count, 'released capacity can be reused');
+    audio.setEnabled(false);
+    assert.ok(context.sources.slice(count).every(node => node.stopped && node.disconnected));
+  });
+});
+
+test('reload handling sounds cross simulation phases once and cancel on holster or vehicle entry', async () => {
+  await withAudio((audio, context) => {
+    audio.play('reload', { weapon: 'automatic' });
+    const start = context.sources.length;
+    context.advance(.15); audio.update(reloadFrame('automatic', .19));
+    assert.equal(context.sources.length, start, 'elapsed audio time alone must not advance a reload');
+    context.advance(.34); audio.update(reloadFrame('automatic', .21));
+    const extracted = context.sources.length;
+    assert.ok(extracted > start, 'magazine extraction aligns with the animation');
+    audio.update(reloadFrame('automatic', .21));
+    assert.equal(context.sources.length, extracted, 'the same paused simulation pose cannot replay a cue');
+    audio.update({ ...frame, combat: { equipped: 'unarmed', reloadTimer: 0, reloadWeapon: null } });
+    assert.ok(context.sources.slice(start).every(source => source.stopped && source.disconnected));
+    context.advance(1); audio.play('reload', { weapon: 'sidearm' });
+    const first = context.sources.length;
+    audio.update({ ...reloadFrame('sidearm', .21), inVehicle: true });
+    assert.equal(context.sources.length, first);
+    assert.ok(context.sources.filter(source => source.stopTime < Infinity).every(source => source.stopped));
+  });
+});
+
+test('pause cancels future combat tails and resume never catches up stale reload stages', async () => {
+  await withAudio((audio, context) => {
+    const first = context.sources.length, gainsAtStart = context.gains.length;
+    audio.play('scattergun'); audio.play('reload', { weapon: 'scattergun' });
+    audio.update(reloadFrame('scattergun', .10));
+    assert.ok(context.sources.slice(first).some(source => source.startTime > .2));
+    audio.setPaused(true);
+    assert.ok(context.sources.slice(first).every(source => source.stopped && source.disconnected));
+    assert.ok(context.gains.slice(gainsAtStart).every(node => node.disconnected), 'cancelled voices disconnect envelopes before ended dispatch');
+    const count = context.sources.length;
+    context.advance(.8); audio.setPaused(false); audio.update(reloadFrame('scattergun', .65));
+    assert.equal(context.sources.length, count, 'missed shell insertions must not burst after resume');
+    context.advance(.9); audio.update(reloadFrame('scattergun', .85));
+    assert.ok(context.sources.length > count, 'the next live stage remains audible');
+  });
+});
+
+test('metal, concrete and body contacts have separate feedback without adding extra weapon reports', async () => {
+  await withAudio((audio, context) => {
+    const lengths: number[] = [];
+    for (const [index, cue] of (['metal-impact', 'concrete-impact', 'body-impact'] as const).entries()) {
+      context.advance(index);
+      const start = context.sources.length;
+      audio.play(cue, { strength: .6 });
+      const sources = context.sources.slice(start); lengths.push(sources.length);
+      assert.ok(sources.every(source => source.stopTime < index + .2));
+    }
+    assert.deepEqual(lengths, [3, 2, 3]);
+  });
+});
 
 test('focus-loss audio pause silences without another render update and cleanup stops scheduled voices', async () => {
   const previous = Object.getOwnPropertyDescriptor(globalThis, 'AudioContext');

@@ -269,9 +269,16 @@ function handleEvent(event: GameEvent): void {
   if (event.impact || event.shot) renderer.combatEvent(event);
   const audible = Math.hypot((event.x ?? state.player.x) - state.player.x, (event.z ?? state.player.z) - state.player.z) < 70;
   if (event.key === 'weapon_fired') audio.play(event.shot?.weapon === 'automatic' ? 'automatic' : event.shot?.weapon === 'scattergun' ? 'scattergun' : 'gunshot');
-  if (event.key === 'weapon_reload') audio.play('reload');
+  if (event.key === 'weapon_reload') audio.play('reload', { weapon: state.combat.equipped });
+  if (event.key === 'weapon_reloaded') audio.play('weapon-ready', { weapon: state.combat.equipped });
+  if (event.key === 'weapon_changed') audio.play('weapon-equip', { weapon: state.combat.equipped });
+  if (event.key === 'weapon_fired' && audible && (event.shot?.hitKind === 'metal' || event.shot?.hitKind === 'concrete')) {
+    audio.play(event.shot.hitKind === 'metal' ? 'metal-impact' : 'concrete-impact');
+  }
   if (event.key === 'weapon_empty') audio.play('empty');
-  if (event.key === 'damage_impact' && audible && event.impact && ['civilian', 'npc', 'player'].includes(event.impact.targetKind)) audio.play(event.impact.source === 'melee' ? 'hit' : 'body-impact');
+  if (event.key === 'damage_impact' && audible && event.impact && ['civilian', 'npc', 'player'].includes(event.impact.targetKind)) {
+    audio.play(event.impact.source === 'melee' ? 'hit' : 'body-impact', { strength: event.impact.strength });
+  }
   if (event.key === 'supply_ammo' || event.key === 'supply_empty') ui.notify(event.text ?? '', 'EQUIPMENT', 4);
   if (event.key === 'supply_ammo') saveCheckpoint();
   if (event.type === 'mission' || event.type === 'pursuit' || event.type === 'recovery' || event.type === 'reward' || event.key === 'm03_alarm') radioPriority = 1.4;
@@ -413,7 +420,7 @@ function frame(now: number): void {
     district: vehicle ? districtAt(vehicle.x, vehicle.z)?.id : undefined,
   });
   ui.setRadio(radioStatus, settings.radioEnabled, !!vehicle && started);
-  audio.update({ speed: vehicle?.speed ?? 0, throttle: sampled.throttle, handbrake: sampled.handbrake, inVehicle: !!vehicle && started, pursuit: current.wanted.phase === 'search' ? 'searching' : current.wanted.phase, paused: audioPaused, walking: current.player.moving, sprinting: current.player.sprinting, sneaking: current.foot.sneaking });
+  audio.update({ speed: vehicle?.speed ?? 0, throttle: sampled.throttle, handbrake: sampled.handbrake, inVehicle: !!vehicle && started, pursuit: current.wanted.phase === 'search' ? 'searching' : current.wanted.phase, paused: audioPaused, walking: current.player.moving, sprinting: current.player.sprinting, sneaking: current.foot.sneaking, combat: current.combat });
   renderer.holdYardVisitor = ui.yardVisitorSpeaking;
   renderer.render(current, sampled, dt, paused && started ? 1 : accumulator / FIXED_STEP, !started, paused && started);
   ui.update(state, dt, (x, z, y) => renderer.project(x, z, y), input.controllerActive);

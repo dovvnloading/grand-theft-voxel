@@ -1,6 +1,7 @@
 import { OpeningVoicePlayer } from './opening-voice';
 import { HARBOR_PHONE } from './content';
 import type { Vec2, WorldDefinition } from './core/types';
+import { WEAPONS, type FirearmId, type WeaponId } from './weapon-catalog';
 
 /**
  * Web Audio mixing and procedural sound for LOW WATER. Continuous voices are
@@ -11,7 +12,20 @@ import type { RadioStationId } from './radio-content';
 
 export type PursuitAudioState = 'clear' | 'alert' | 'pursuit' | 'searching' | 'cooldown';
 export type AudioCue = 'pager' | 'impact' | 'reward' | 'interact' | 'repair' | 'complete' | 'swing' | 'hit' | 'dodge' | 'alert'
-  | 'gunshot' | 'automatic' | 'scattergun' | 'reload' | 'empty' | 'body-impact' | 'explosion';
+  | 'gunshot' | 'automatic' | 'scattergun' | 'reload' | 'weapon-ready' | 'weapon-equip' | 'empty'
+  | 'body-impact' | 'metal-impact' | 'concrete-impact' | 'explosion';
+
+export interface AudioCueOptions { weapon?: WeaponId; strength?: number }
+export const AUDIO_TRANSIENT_LIMIT = 72;
+const COMBAT_CUES = new Set<AudioCue>(['gunshot', 'automatic', 'scattergun', 'reload', 'weapon-ready', 'weapon-equip',
+  'empty', 'body-impact', 'metal-impact', 'concrete-impact']);
+const WEAPON_SOUND = {
+  sidearm: { crack: 2900, attack: .15, body: 155, end: 54, bass: .105, tail: 910, length: .18, tailLevel: .064, casing: .25 },
+  automatic: { crack: 3500, attack: .112, body: 179, end: 76, bass: .075, tail: 1260, length: .105, tailLevel: .037, casing: .20 },
+  scattergun: { crack: 2100, attack: .19, body: 112, end: 35, bass: .145, tail: 560, length: .29, tailLevel: .10, casing: .48 },
+} as const;
+const MAGAZINE_PHASES = [.20, .56, .84] as const;
+const SCATTERGUN_PHASES = [.22, .43, .64, .84] as const;
 
 export interface AudioFrame {
   speed: number;
@@ -23,6 +37,8 @@ export interface AudioFrame {
   walking?: boolean;
   sprinting?: boolean;
   sneaking?: boolean;
+  /** Presentation follows the simulation clock, so cancelled reloads stay silent. */
+  combat?: { equipped: WeaponId; reloadWeapon: FirearmId | null; reloadTimer: number };
 }
 
 const clamp = (n: number, a: number, b: number) => Math.max(a, Math.min(b, Number.isFinite(n) ? n : a));
@@ -59,7 +75,13 @@ export class AudioEngine {
   private noiseBuffer: AudioBuffer | null = null;
   private readonly continuous = new Set<AudioScheduledSourceNode>();
   private readonly voices = new Set<AudioScheduledSourceNode>();
+  private readonly combatVoices = new Set<AudioScheduledSourceNode>();
+  private readonly reloadVoices = new Set<AudioScheduledSourceNode>();
+  private readonly voiceCleanup = new Map<AudioScheduledSourceNode, () => void>();
   private readonly nodes = new Set<AudioNode>();
+  private voiceGroup: 'weapon' | 'reload' | null = null;
+  private reloadAudio: { weapon: FirearmId; progress: number } | null = null;
+  private transientSeed = 0x6a09e667;
   private enabled = true;
   private volume = 0.6;
   private musicVolume = 0;
@@ -95,6 +117,7 @@ export class AudioEngine {
 
   setEnabled(enabled: boolean): void {
     this.enabled = enabled;
+    if (!enabled) this.clearCombatAudio();
     this.refreshMaster();
     if (enabled && this.context?.state === 'suspended') {
       void this.context.resume().catch(() => undefined);
@@ -145,6 +168,7 @@ export class AudioEngine {
   setPaused(paused: boolean): void {
     if (this.paused === paused) return;
     this.paused = paused;
+    if (paused) this.clearCombatAudio();
     this.opening?.setPaused(paused);
     this.refreshMaster();
     if (this.context) this.nextStep = this.context.currentTime + 0.07;
@@ -158,6 +182,7 @@ export class AudioEngine {
     const throttle = clamp(Math.abs(frame.throttle), 0, 1);
     this.setPaused(frame.paused);
     this.pursuit = frame.pursuit;
+    this.updateWeaponAudio(frame, now);
     if (!frame.paused && !frame.inVehicle && frame.walking && this.effects && now >= this.nextFootstep) {
       this.noiseHit(now, .065, frame.sneaking ? .018 : frame.sprinting ? .07 : .045, 650, 'lowpass', this.effects);
       this.nextFootstep = now + (frame.sneaking ? .53 : frame.sprinting ? .24 : .36);
@@ -214,14 +239,15 @@ export class AudioEngine {
     }
   }
 
-  play(cue: AudioCue): void {
+  play(cue: AudioCue, options: AudioCueOptions = {}): void {
     const context = this.context;
     if (!context || context.state !== 'running' || !this.enabled || this.paused || !this.effects || this.disposed) return;
     const now = context.currentTime;
-    const gap = cue === 'impact' || cue === 'body-impact' ? .16 : cue === 'pager' ? .6 : cue === 'empty' ? .22 : cue === 'explosion' ? .3 : .075;
+    const gap = cue === 'impact' || cue === 'body-impact' ? .12 : cue === 'pager' ? .6 : cue === 'empty' ? .22 : cue === 'explosion' ? .3 : .075;
     if (now - (this.lastCue.get(cue) ?? -10) < gap) return;
     this.lastCue.set(cue, now);
-    switch (cue) {
+    this.voiceGroup = cue === 'reload' ? 'reload' : COMBAT_CUES.has(cue) ? 'weapon' : null;
+    try { switch (cue) {
       case 'pager':
         for (let i = 0; i < 3; i++) this.tone(1244, now + i * 0.13, 0.075, 0.034, 'square', this.effects);
         break;
@@ -237,32 +263,49 @@ export class AudioEngine {
         this.tone(102, now, .115, .09, 'sine', this.effects, 48);
         break;
       case 'gunshot':
-        this.noiseHit(now, .075, .18, 2600, 'highpass', this.effects);
-        this.noiseHit(now + .018, .19, .08, 950, 'lowpass', this.effects);
-        this.tone(142, now, .12, .11, 'triangle', this.effects, 51);
+        this.weaponReport('sidearm', now);
         break;
       case 'automatic':
-        this.noiseHit(now, .05, .145, 3100, 'highpass', this.effects);
-        this.tone(162, now, .085, .09, 'triangle', this.effects, 65);
-        this.noiseHit(now + .025, .085, .045, 680, 'lowpass', this.effects);
+        this.weaponReport('automatic', now);
         break;
       case 'scattergun':
-        this.noiseHit(now, .09, .23, 1900, 'highpass', this.effects);
-        this.noiseHit(now + .025, .3, .14, 540, 'lowpass', this.effects);
-        this.tone(95, now, .26, .16, 'sine', this.effects, 30);
+        this.weaponReport('scattergun', now);
         break;
-      case 'reload':
-        this.noiseHit(now, .055, .06, 2100, 'bandpass', this.effects);
-        this.tone(680, now + .12, .035, .035, 'triangle', this.effects, 390);
-        this.noiseHit(now + .2, .065, .07, 1400, 'bandpass', this.effects);
+      case 'reload': {
+        this.cancelReloadAudio();
+        const weapon = options.weapon && options.weapon !== 'unarmed' ? options.weapon : 'sidearm';
+        this.reloadAudio = { weapon, progress: 0 };
+        this.noiseHit(now, .09, .035, 1200, 'bandpass', this.effects);
+        this.mechanism(now + .018, weapon === 'scattergun' ? 410 : 720, .035);
+        break;
+      }
+      case 'weapon-ready':
+        this.cancelReloadAudio();
+        this.mechanism(now, options.weapon === 'scattergun' ? 340 : options.weapon === 'automatic' ? 570 : 760, .04);
+        break;
+      case 'weapon-equip':
+        this.cancelReloadAudio();
+        this.noiseHit(now, .075, .026, 1150, 'bandpass', this.effects);
+        if (options.weapon !== 'unarmed') this.mechanism(now + .04, 530, .024);
         break;
       case 'empty':
         this.noiseHit(now, .025, .04, 2200, 'bandpass', this.effects);
         this.tone(440, now, .035, .025, 'triangle', this.effects, 240);
         break;
       case 'body-impact':
-        this.noiseHit(now, .17, .15, 390, 'lowpass', this.effects);
-        this.tone(78, now, .19, .12, 'sine', this.effects, 32);
+        { const strength = .45 + clamp(options.strength ?? .8, 0, 1) * .55;
+          this.noiseHit(now, .045, .085 * strength, 1350, 'bandpass', this.effects);
+          this.noiseHit(now + .008, .14, .10 * strength, 480, 'lowpass', this.effects);
+          this.tone(92, now, .15, .095 * strength, 'sine', this.effects, 38); }
+        break;
+      case 'metal-impact':
+        this.noiseHit(now, .035, .085, 3600, 'highpass', this.effects);
+        this.tone(1640 + this.randomTransient() * 240, now + .006, .085, .027, 'triangle', this.effects, 960);
+        this.noiseHit(now + .012, .095, .032, 1120, 'bandpass', this.effects);
+        break;
+      case 'concrete-impact':
+        this.noiseHit(now, .045, .085, 2150, 'bandpass', this.effects);
+        this.noiseHit(now + .012, .12, .045, 720, 'lowpass', this.effects);
         break;
       case 'explosion':
         this.noiseHit(now, .24, .22, 1500, 'lowpass', this.effects);
@@ -290,7 +333,108 @@ export class AudioEngine {
       case 'complete':
         [50, 57, 60, 64, 69].forEach((note, i) => this.tone(midi(note), now + i * 0.065, 3.4, 0.095, 'sine', this.effects!));
         break;
+    } } finally { this.voiceGroup = null; }
+  }
+
+  /** Each report has a transient, body, outdoor tail and quiet mechanical detail. */
+  private weaponReport(weapon: FirearmId, at: number): void {
+    const destination = this.effects!, profile = WEAPON_SOUND[weapon];
+    const pitch = .955 + this.randomTransient() * .09;
+    const level = .975 + this.randomTransient() * .05;
+    this.noiseHit(at, weapon === 'scattergun' ? .052 : .035, profile.attack * level, profile.crack * pitch, 'highpass', destination, .0015);
+    this.tone(profile.body * pitch, at, weapon === 'scattergun' ? .20 : .105, profile.bass * level, 'sine', destination, profile.end);
+    this.noiseHit(at + .009, profile.length, profile.tailLevel, profile.tail * pitch, 'lowpass', destination);
+    // A single dark reflection gives space without a ringing, looping delay line.
+    this.noiseHit(at + .062, profile.length * .8, profile.tailLevel * .30, profile.tail * .78, 'bandpass', destination, .012);
+    if (weapon === 'scattergun') {
+      this.mechanism(at + .24, 420, .041);
+      this.mechanism(at + .45, 590, .048);
+    } else this.mechanism(at + (weapon === 'automatic' ? .078 : .108), weapon === 'automatic' ? 830 : 1050, .021);
+    // Casing accents are intentionally below the report: texture, not a chime on every shot.
+    const casingAt = at + profile.casing + this.randomTransient() * .035;
+    if (weapon === 'scattergun') {
+      this.noiseHit(casingAt, .045, .018, 1600, 'bandpass', destination);
+    } else {
+      this.tone(2200 + this.randomTransient() * 650, casingAt, .033, .009, 'sine', destination, 1750);
+      this.noiseHit(casingAt + .024, .025, .012, 2900, 'highpass', destination);
     }
+  }
+
+  private mechanism(at: number, frequency: number, level: number): void {
+    this.noiseHit(at, .038, level, frequency * 2.4, 'bandpass', this.effects!);
+    this.tone(frequency, at + .004, .035, level * .36, 'triangle', this.effects!, frequency * .58);
+  }
+
+  private updateWeaponAudio(frame: AudioFrame, now: number): void {
+    const combat = frame.combat;
+    if (!combat || frame.inVehicle || frame.paused || !this.enabled || !combat.reloadWeapon || combat.reloadTimer <= 0
+      || combat.reloadWeapon !== combat.equipped) {
+      this.cancelReloadAudio(); return;
+    }
+    const weapon = combat.reloadWeapon;
+    const progress = clamp(1 - combat.reloadTimer / WEAPONS[weapon].reloadTime, 0, 1);
+    const previous = this.reloadAudio?.weapon === weapon ? this.reloadAudio.progress : progress;
+    this.reloadAudio = { weapon, progress };
+    // Resuming, restoring or jumping a frame never catches up a queue of old handling sounds.
+    if (progress < previous || progress - previous > .3) return;
+    const phases = weapon === 'scattergun' ? SCATTERGUN_PHASES : MAGAZINE_PHASES;
+    let crossed = -1;
+    for (let index = 0; index < phases.length; index++) if (previous < phases[index] && progress >= phases[index]) crossed = index;
+    if (crossed < 0 || progress - phases[crossed] > .12) return;
+    this.voiceGroup = 'reload';
+    try {
+      if (weapon === 'scattergun' && crossed < 3) {
+        this.noiseHit(now, .07, .025, 950, 'bandpass', this.effects!);
+        this.mechanism(now + .018, 620 + crossed * 60, .04);
+      } else if (crossed === phases.length - 1) {
+        this.noiseHit(now, .07, .041, 1450, 'bandpass', this.effects!);
+        this.mechanism(now + .075, weapon === 'scattergun' ? 420 : 790, .06);
+      } else if (crossed === 0) {
+        this.mechanism(now, weapon === 'automatic' ? 510 : 810, .034);
+        this.noiseHit(now + .025, .08, .02, 1350, 'bandpass', this.effects!);
+      } else {
+        this.noiseHit(now, .045, .058, 1150, 'bandpass', this.effects!);
+        this.tone(weapon === 'automatic' ? 235 : 360, now, .055, .027, 'triangle', this.effects!, 150);
+      }
+    } finally { this.voiceGroup = null; }
+  }
+
+  private randomTransient(): number {
+    let value = this.transientSeed;
+    value ^= value << 13; value ^= value >>> 17; value ^= value << 5;
+    this.transientSeed = value >>> 0;
+    return this.transientSeed / 0x100000000;
+  }
+
+  private cancelReloadAudio(): void {
+    for (const source of this.reloadVoices) this.stopVoice(source);
+    this.reloadAudio = null;
+  }
+
+  private clearCombatAudio(): void {
+    for (const source of this.combatVoices) this.stopVoice(source);
+    this.reloadAudio = null;
+  }
+
+  private stopVoice(source: AudioScheduledSourceNode): void {
+    try { source.stop(); } catch { /* Already stopped or never started. */ }
+    this.voiceCleanup.get(source)?.();
+  }
+
+  private trackVoice(source: AudioScheduledSourceNode, dependencies: AudioNode[]): void {
+    this.voices.add(source);
+    if (this.voiceGroup) this.combatVoices.add(source);
+    if (this.voiceGroup === 'reload') this.reloadVoices.add(source);
+    const cleanup = () => {
+      if (!this.voices.delete(source)) return;
+      source.disconnect();
+      for (const node of dependencies) node.disconnect();
+      this.combatVoices.delete(source);
+      this.reloadVoices.delete(source);
+      this.voiceCleanup.delete(source);
+    };
+    this.voiceCleanup.set(source, cleanup);
+    source.onended = cleanup;
   }
 
   /** Terminal cleanup, including voices that were scheduled but not yet played. */
@@ -298,13 +442,17 @@ export class AudioEngine {
     if (this.disposed) return;
     this.disposed = true;
     this.opening?.dispose();
-    for (const source of [...this.continuous, ...this.voices]) {
+    for (const source of this.voices) this.stopVoice(source);
+    for (const source of this.continuous) {
       try { source.stop(); } catch { /* Already stopped. */ }
       source.disconnect();
     }
     for (const node of this.nodes) node.disconnect();
     this.continuous.clear();
     this.voices.clear();
+    this.combatVoices.clear();
+    this.reloadVoices.clear();
+    this.voiceCleanup.clear();
     this.nodes.clear();
     this.lastCue.clear();
     if (this.context) void this.context.close().catch(() => undefined);
@@ -338,7 +486,15 @@ export class AudioEngine {
     this.vehicle.connect(limiter);
     this.effects = this.keep(context.createGain());
     this.effects.gain.value = 0.7;
-    this.effects.connect(limiter);
+    // Control rapid-fire/impact overlap before it reaches the shared mix, preserving dialogue and radio headroom.
+    const effectsLimiter = this.keep(context.createDynamicsCompressor());
+    effectsLimiter.threshold.value = -12;
+    effectsLimiter.knee.value = 12;
+    effectsLimiter.ratio.value = 5;
+    effectsLimiter.attack.value = .002;
+    effectsLimiter.release.value = .12;
+    this.effects.connect(effectsLimiter);
+    effectsLimiter.connect(limiter);
     this.music = this.keep(context.createGain());
     this.music.gain.value = this.musicVolume;
     this.radioFilter = this.keep(context.createBiquadFilter());
@@ -451,7 +607,7 @@ export class AudioEngine {
 
   private tone(frequency: number, at: number, duration: number, level: number, type: OscillatorType, destination: AudioNode, endFrequency?: number): void {
     const context = this.context!;
-    if (this.voices.size >= 72) return;
+    if (this.voices.size >= AUDIO_TRANSIENT_LIMIT) return;
     const oscillator = context.createOscillator();
     const gain = context.createGain();
     oscillator.type = type;
@@ -462,19 +618,14 @@ export class AudioEngine {
     gain.gain.exponentialRampToValueAtTime(0.0001, at + duration);
     oscillator.connect(gain);
     gain.connect(destination);
-    this.voices.add(oscillator);
-    oscillator.onended = () => {
-      oscillator.disconnect();
-      gain.disconnect();
-      this.voices.delete(oscillator);
-    };
+    this.trackVoice(oscillator, [gain]);
     oscillator.start(at);
     oscillator.stop(at + duration + 0.025);
   }
 
-  private noiseHit(at: number, duration: number, level: number, frequency: number, type: BiquadFilterType, destination: AudioNode): void {
+  private noiseHit(at: number, duration: number, level: number, frequency: number, type: BiquadFilterType, destination: AudioNode, attack = .004): void {
     const context = this.context!;
-    if (this.voices.size >= 72) return;
+    if (this.voices.size >= AUDIO_TRANSIENT_LIMIT) return;
     const source = context.createBufferSource();
     source.buffer = this.noiseBuffer;
     const filter = context.createBiquadFilter();
@@ -483,19 +634,13 @@ export class AudioEngine {
     filter.Q.value = 0.8;
     const gain = context.createGain();
     gain.gain.setValueAtTime(0, at);
-    gain.gain.linearRampToValueAtTime(level, at + 0.004);
+    gain.gain.linearRampToValueAtTime(level, at + Math.min(attack, duration * .3));
     gain.gain.exponentialRampToValueAtTime(0.0001, at + duration);
     source.connect(filter);
     filter.connect(gain);
     gain.connect(destination);
-    this.voices.add(source);
-    source.onended = () => {
-      source.disconnect();
-      filter.disconnect();
-      gain.disconnect();
-      this.voices.delete(source);
-    };
-    source.start(at, (this.step % 9) * 0.14);
+    this.trackVoice(source, [filter, gain]);
+    source.start(at, this.randomTransient() * 2.8);
     source.stop(at + duration + 0.025);
   }
 

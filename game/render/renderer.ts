@@ -10,6 +10,8 @@ import { createStreetLife } from './street-life';
 import { createActivityMarkers } from './activity-markers';
 import { createVehicleMesh, createCharacterMesh, disposeModel, poseCharacter, poseCharacterAction, poseCharacterWeapon, poseVehicle } from './models';
 import { ViolenceEffects, type BloodIntensity } from './violence-effects';
+import { WeaponPresentation } from './weapon-presentation';
+import { weaponDefinition } from '../weapon-catalog';
 import { frameCamera, groundViewBounds } from './camera';
 import { WORLD } from '../world';
 import { CAMPAIGN_CONTACTS } from '../campaign-content';
@@ -75,6 +77,7 @@ export class GameRenderer {
   private player = createCharacterMesh();
   private playerStride = 0;
   private playerGait = 0;
+  private weaponPresentation = new WeaponPresentation();
   private focus = new THREE.Vector3(-8, 0, 20);
   private desiredFocus = new THREE.Vector3();
   private projected = new THREE.Vector3();
@@ -414,6 +417,7 @@ export class GameRenderer {
     this.previous.clear();
     this.shake = 0;
     this.violenceEffects.clear(); this.particlePool.length = 0;
+    this.weaponPresentation.reset();
     this.playerStride = 0; this.playerGait = 0;
     poseCharacter(this.player, 0, 0);
     this.updateCamera();
@@ -490,10 +494,18 @@ export class GameRenderer {
     this.playerGait = damp(this.playerGait, !vehicle && state.player.moving ? 1 : 0, 12, dt);
     this.playerStride += dt * this.playerGait * (state.player.sprinting ? 16 : 10);
     poseCharacter(this.player, this.playerStride, this.playerGait, state.player.sprinting);
-    const armed = state.combat.equipped !== 'unarmed', recoil = this.reducedMotion ? 0 : state.combat.muzzleTimer / .09;
+    const equipped = vehicle || state.player.health <= 0 ? 'unarmed' : state.combat.equipped;
+    const armed = equipped !== 'unarmed', definition = weaponDefinition(equipped);
+    const reloading = armed && state.combat.reloadTimer > 0;
+    const weaponPose = this.weaponPresentation.update({
+      equipped, shotSerial: state.combat.shotSerial,
+      reloadProgress: reloading && definition ? 1 - state.combat.reloadTimer / definition.reloadTime : null,
+      dt, time, movement: this.playerGait, gaitPhase: this.playerStride,
+      sprinting: state.player.sprinting, reducedMotion: this.reducedMotion,
+    });
     poseCharacterAction(this.player, { strike: armed ? 0 : state.foot.attackTimer / .22, dodge: state.foot.dodgeTimer / .24,
-      sneaking: state.foot.sneaking, downed: state.player.health <= 0, armed, recoil, reloading: state.combat.reloadTimer > 0 });
-    poseCharacterWeapon(this.player, state.player.health <= 0 ? 'unarmed' : state.combat.equipped, recoil, state.combat.reloadTimer > 0);
+      sneaking: state.foot.sneaking, downed: state.player.health <= 0, armed, recoil: weaponPose.recoil, reloading, weaponPose });
+    poseCharacterWeapon(this.player, equipped, weaponPose.recoil, reloading, weaponPose);
     const displayedPosition = vehicle ? this.actors.get(vehicle.id)!.position : this.player.position;
     this.playerRing.visible = !titleMode;
     this.playerRing.position.set(displayedPosition.x, .27, displayedPosition.z);

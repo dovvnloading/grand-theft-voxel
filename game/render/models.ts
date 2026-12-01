@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { resolveVehicleModel } from '../vehicle-catalog';
+import type { WeaponPose } from './weapon-presentation';
 
 export type VehicleMeshKind = 'compact' | 'sedan' | 'coupe' | 'van' | 'patrol';
 
@@ -42,6 +43,7 @@ export function poseCharacter(model: THREE.Group, phase: number, amount: number,
 export function poseCharacterAction(model: THREE.Group, action: {
   strike?: number; dodge?: number; sneaking?: boolean; windup?: number;
   stunned?: boolean; downed?: boolean; retreating?: boolean; armed?: boolean; recoil?: number; reloading?: boolean;
+  weaponPose?: WeaponPose;
 }): void {
   const rig = model.userData.characterRig as CharacterRig | undefined;
   if (!rig) return;
@@ -58,7 +60,11 @@ export function poseCharacterAction(model: THREE.Group, action: {
     rig.leftArm.rotation.set(.8, 0, -.2); rig.rightArm.rotation.set(.65, 0, .2);
   } else if ((action.dodge ?? 0) > 0) {
     rig.root.position.y -= .32; rig.root.rotation.x = -.65;
-    rig.leftArm.rotation.set(.8, -.25, -.2); rig.rightArm.rotation.set(.95, .25, .2);
+    if (action.armed) {
+      rig.leftArm.rotation.set(1.35, -.12, .62); rig.rightArm.rotation.set(1.05, 0, -.63);
+    } else {
+      rig.leftArm.rotation.set(.8, -.25, -.2); rig.rightArm.rotation.set(.95, .25, .2);
+    }
     rig.leftLeg.rotation.x += .5; rig.rightLeg.rotation.x -= .5;
   } else if ((action.strike ?? 0) > 0) {
     const reach = Math.min(1, (action.strike ?? 0) * 2.5);
@@ -68,7 +74,17 @@ export function poseCharacterAction(model: THREE.Group, action: {
     rig.rightArm.rotation.set(-.65, -.25, -.3);
     rig.leftArm.rotation.set(.7, .1, .1); rig.root.rotation.y = .22;
   } else if (action.armed) {
-    if (action.reloading) {
+    if (action.weaponPose) {
+      const pose = action.weaponPose, longGun = pose.weapon !== 'sidearm';
+      const lowered = pose.reload + (1 - pose.equip) * .7;
+      const pumping = pose.weapon === 'scattergun' ? Math.max(pose.cycle, pose.chamber) : 0;
+      rig.rightArm.rotation.set((longGun ? 1.05 : 1.23) - lowered * .55 + pose.recoil * .14,
+        lowered * -.2, -.63 + lowered * .25);
+      rig.leftArm.rotation.set((longGun ? 1.35 : 1.2) - lowered * .25 - pose.support * .7 - pumping * .2,
+        -.12 + pose.support * .48, .62 + lowered * .1 + pose.support * .24);
+      rig.root.rotation.x += pose.recoil * .025;
+      rig.root.rotation.y -= lowered * .045;
+    } else if (action.reloading) {
       rig.rightArm.rotation.set(.9, -.2, -.2); rig.leftArm.rotation.set(.7, .6, -.15);
     } else {
       const recoil = THREE.MathUtils.clamp(action.recoil ?? 0, 0, 1);
@@ -83,30 +99,107 @@ export function poseCharacterAction(model: THREE.Group, action: {
 
 type CharacterWeapon = 'unarmed' | 'sidearm' | 'automatic' | 'scattergun';
 
-/** Original fictional weapon silhouettes, each baked into one owned mesh. */
+interface WeaponRig {
+  mechanism: THREE.Bone;
+  magazine: THREE.Bone;
+  shell: THREE.Bone;
+  muzzleZ: number;
+}
+
+/** Original fictional mechanisms, rigidly articulated in one owned skinned draw call. */
 function createCharacterWeapon(kind: Exclude<CharacterWeapon, 'unarmed'>): THREE.Group {
   const group = new THREE.Group(); group.name = `held-${kind}`;
-  const steel = new THREE.MeshStandardMaterial({ color: 0x32464c, roughness: .5, metalness: .35 });
-  const grip = new THREE.MeshStandardMaterial({ color: 0x705644, roughness: .85 });
-  const accent = new THREE.MeshStandardMaterial({ color: 0xb0b29b, roughness: .55 });
+  const steel = new THREE.MeshStandardMaterial({ color: 0x364850 });
+  const edge = new THREE.MeshStandardMaterial({ color: 0x7b9194 });
+  const dark = new THREE.MeshStandardMaterial({ color: 0x142227 });
+  const grip = new THREE.MeshStandardMaterial({ color: kind === 'scattergun' ? 0x8c6143 : 0x3f4440 });
+  const warm = new THREE.MeshStandardMaterial({ color: 0xc59c61 });
+  const sight = new THREE.MeshStandardMaterial({ color: 0xcdd7bc });
+  const mechanism = new THREE.Group(); mechanism.name = kind === 'sidearm' ? 'weapon-slide' : kind === 'automatic' ? 'weapon-bolt' : 'weapon-pump';
+  const magazine = new THREE.Group(); magazine.name = 'weapon-magazine';
+  const shell = new THREE.Group(); shell.name = 'weapon-shell';
+  group.add(mechanism, magazine, shell);
+  const muzzleZ = kind === 'sidearm' ? -.325 : kind === 'automatic' ? -.54 : -.70;
   if (kind === 'sidearm') {
-    box(group, steel, 0, .045, -.08, .15, .16, .48);
-    box(group, grip, 0, -.13, .075, .13, .28, .17);
-    box(group, accent, 0, .14, -.19, .055, .04, .045);
+    box(group, dark, 0, -.025, -.055, .14, .09, .37);
+    box(group, grip, 0, -.16, .075, .125, .23, .17);
+    box(group, steel, 0, 0, -.16, .07, .065, .33);
+    box(group, dark, 0, 0, muzzleZ - .001, .042, .039, .008);
+    box(mechanism, steel, 0, .065, -.09, .153, .105, .44);
+    box(mechanism, edge, 0, .119, -.09, .115, .014, .43);
+    // Ejection recess, extractor, serrations and raised sight posts read from above.
+    box(mechanism, dark, .075, .088, -.055, .009, .045, .10);
+    box(mechanism, edge, .081, .06, -.02, .012, .017, .065);
+    for (const x of [-.054, .054]) box(mechanism, sight, x, .143, .094, .025, .037, .038);
+    box(mechanism, sight, 0, .146, -.255, .022, .042, .036);
+    for (let i = 0; i < 4; i++) for (const x of [-.078, .078]) box(mechanism, edge, x, .066, .026 + i * .021, .008, .075, .008);
+    for (const x of [-.065, .065]) {
+      for (let i = 0; i < 3; i++) box(group, dark, x, -.1 - i * .047, .075, .007, .014, .12);
+      box(group, steel, x, -.103, -.075, .025, .13, .028);
+    }
+    box(group, steel, 0, -.165, -.045, .145, .026, .135);
+    box(group, warm, .077, -.017, .068, .015, .026, .04);
+    box(magazine, dark, 0, -.185, .078, .095, .19, .13);
+    box(magazine, edge, 0, -.287, .078, .14, .025, .18);
+  } else if (kind === 'automatic') {
+    box(group, steel, 0, .015, -.10, .205, .18, .44);
+    box(group, dark, 0, .115, -.11, .145, .028, .45);
+    box(group, edge, 0, .136, -.10, .075, .018, .34);
+    box(group, steel, 0, .014, -.395, .092, .095, .29);
+    box(group, dark, 0, .014, muzzleZ + .011, .115, .11, .035);
+    box(group, edge, 0, .014, muzzleZ -.006, .07, .067, .009);
+    box(group, dark, 0, .014, muzzleZ -.012, .045, .043, .005);
+    box(group, grip, 0, -.075, -.295, .188, .10, .19);
+    box(group, grip, 0, -.19, .068, .125, .23, .14);
+    for (const x of [-.066, .066]) box(group, steel, x, .022, .173, .03, .055, .22);
+    box(group, dark, 0, .015, .284, .17, .18, .045);
+    box(group, sight, 0, .163, -.30, .024, .04, .03);
+    for (const x of [-.054, .054]) box(group, sight, x, .163, .075, .024, .04, .03);
+    for (let i = 0; i < 5; i++) {
+      box(group, dark, 0, .152, -.255 + i * .052, .12, .015, .02);
+      for (const x of [-.104, .104]) box(group, dark, x, .035, -.26 + i * .045, .006, .06, .022);
+    }
+    box(group, dark, .107, .033, -.07, .008, .06, .13);
+    box(mechanism, edge, .112, .035, -.068, .014, .049, .11);
+    box(mechanism, steel, .132, .07, -.016, .04, .035, .034);
+    box(magazine, dark, 0, -.23, -.10, .12, .32, .155);
+    box(magazine, steel, 0, -.397, -.10, .145, .025, .17);
+    for (let i = 0; i < 3; i++) for (const x of [-.062, .062]) box(magazine, edge, x, -.16 - i * .075, -.10, .006, .018, .10);
+    box(group, warm, -.108, -.02, .035, .01, .024, .055);
   } else {
-    const scattergun = kind === 'scattergun';
-    box(group, steel, 0, .02, -.15, scattergun ? .17 : .23, .19, scattergun ? .83 : .62);
-    box(group, steel, 0, .03, scattergun ? -.66 : -.54, .1, .1, scattergun ? .38 : .3);
-    box(group, grip, 0, -.025, .29, .16, .21, scattergun ? .38 : .25);
-    box(group, grip, 0, -.08, -.3, .19, .16, .25);
-    if (!scattergun) box(group, steel, 0, -.19, -.03, .13, .29, .16);
-    box(group, accent, 0, .145, -.22, .07, .045, .045);
+    box(group, steel, 0, .016, -.052, .18, .17, .32);
+    box(group, edge, 0, .107, -.055, .128, .014, .31);
+    box(group, steel, 0, .024, -.44, .085, .085, .52);
+    box(group, dark, 0, -.067, -.42, .072, .064, .43);
+    box(group, dark, 0, .024, muzzleZ -.003, .056, .056, .012);
+    box(group, sight, 0, .083, -.64, .035, .028, .035);
+    box(group, grip, 0, -.047, .175, .135, .13, .20);
+    box(group, grip, 0, -.06, .30, .16, .21, .19);
+    box(group, dark, 0, -.06, .402, .168, .22, .025);
+    box(group, steel, 0, -.15, -.014, .13, .026, .15);
+    for (const x of [-.057, .057]) box(group, steel, x, -.105, -.067, .022, .10, .026);
+    box(group, dark, .092, .018, -.054, .008, .075, .145);
+    box(group, edge, .099, .014, -.01, .014, .05, .045);
+    box(mechanism, grip, 0, -.068, -.365, .18, .13, .22);
+    for (let i = 0; i < 6; i++) box(mechanism, dark, 0, -.068, -.458 + i * .034, .186, .137, .012);
+    for (const x of [-.063, .063]) box(mechanism, edge, x, -.05, -.225, .017, .022, .17);
+    // A single reload shell travels into the loading port and stays hidden when idle.
+    box(shell, warm, -.025, -.15, -.04, .055, .055, .12);
+    box(shell, dark, -.025, -.15, .026, .059, .059, .016);
+    box(magazine, dark, 0, -.047, -.135, .018, .018, .02);
   }
-  bakeModel(group); return group;
+  const [, mechanismBone, magazineBone, shellBone] = bakeModel(group, new Set(), [mechanism, magazine, shell]);
+  const mesh = group.getObjectByName('voxel-body') as THREE.SkinnedMesh;
+  const material = mesh.material as THREE.MeshStandardMaterial;
+  material.roughness = .48; material.metalness = .38;
+  group.userData.weaponRig = { mechanism: mechanismBone, magazine: magazineBone, shell: shellBone, muzzleZ } satisfies WeaponRig;
+  group.userData.muzzle = new THREE.Vector3(0, 0, muzzleZ);
+  shellBone.scale.setScalar(0);
+  return group;
 }
 
 /** Kept separate from character construction so unarmed NPCs retain one draw call. */
-export function poseCharacterWeapon(model: THREE.Group, equipped: CharacterWeapon, recoil = 0, reloading = false): void {
+export function poseCharacterWeapon(model: THREE.Group, equipped: CharacterWeapon, recoil = 0, reloading = false, pose?: WeaponPose): void {
   let weapons = model.userData.heldWeapons as Map<CharacterWeapon, THREE.Group> | undefined;
   if (!weapons && equipped === 'unarmed') return;
   if (!weapons) { weapons = new Map(); model.userData.heldWeapons = weapons; }
@@ -116,8 +209,29 @@ export function poseCharacterWeapon(model: THREE.Group, equipped: CharacterWeapo
   }
   for (const [kind, mesh] of weapons) mesh.visible = kind === equipped;
   if (held) {
-    held.position.set(.27, reloading ? 1.05 : 1.22, -.57 + THREE.MathUtils.clamp(recoil, 0, 1) * .12);
-    held.rotation.set(reloading ? -.45 : 0, reloading ? -.6 : 0, reloading ? -.25 : 0);
+    const rig = held.userData.weaponRig as WeaponRig;
+    const kick = pose?.recoil ?? THREE.MathUtils.clamp(recoil, 0, 1);
+    const lower = pose?.reload ?? (reloading ? 1 : 0), draw = 1 - (pose?.equip ?? 1);
+    const longGun = equipped !== 'sidearm', cycle = pose?.cycle ?? Math.max(0, kick);
+    const rack = pose?.chamber ?? 0, magazine = pose?.magazine ?? 0;
+    held.position.set((pose?.swayX ?? 0) + lower * .065 + draw * .1,
+      1.22 + (pose?.swayY ?? 0) - lower * .18 - draw * .34,
+      -.65 - rig.muzzleZ + kick * (longGun ? .07 : .055) + lower * .12 + draw * .20);
+    held.rotation.set(kick * (equipped === 'scattergun' ? .17 : .10) - lower * .38 - draw * .72,
+      lower * -.4 + draw * -.28, (pose?.roll ?? 0) - lower * (longGun ? .48 : .28) - draw * .15);
+    const characterRig = model.userData.characterRig as CharacterRig | undefined;
+    if (characterRig) {
+      // Share the torso posture without joining the character's skin batch, so crouching,
+      // dodging and gait bob cannot pull the hands away from the weapon.
+      held.position.applyQuaternion(characterRig.root.quaternion).add(characterRig.root.position);
+      held.quaternion.premultiply(characterRig.root.quaternion);
+    }
+    rig.mechanism.position.set(0, 0, Math.max(cycle, rack) * (equipped === 'sidearm' ? .09 : equipped === 'automatic' ? .065 : .15));
+    rig.magazine.position.set(-magazine * .075, -magazine * .33, magazine * .10);
+    rig.magazine.rotation.set(magazine * -.18, 0, magazine * -.18);
+    rig.shell.scale.setScalar(pose?.shell && equipped === 'scattergun' ? 1 : 0);
+    rig.shell.position.set(-(1 - (pose?.shell ?? 0)) * .15, -(1 - (pose?.shell ?? 0)) * .13, 0);
+    rig.shell.rotation.set(0, 0, -(1 - (pose?.shell ?? 0)) * .35);
   }
 }
 

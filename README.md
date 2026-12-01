@@ -60,6 +60,8 @@ When someone needs a way out, **getting to the car is part of the job**. Tell yo
 
 You start **unarmed**. Press **1–4** to select a weapon, **V** to cycle and **X** to reload. Blood intensity can be set to **Full, Reduced or Off** without changing damage or mission behavior.
 
+Each firearm has its own weight and handling: cycling slides and bolts, a working scattergun pump, staged reloads and recoil that settles back into aim. Muzzle smoke, spent casings and distinct reports give every shot a clear response. Directional blood catches nearby surfaces, pools spread and dry, and metal and concrete return different impact effects. See the [presentation notes](docs/27-combat-presentation-polish.md) for the implementation and visual bench.
+
 <div align="center">
 
 ![Mara steps out of the Aster, answers the harbor payphone, returns to the car and pulls away.](docs/showcase/gameplay/street-life.gif)

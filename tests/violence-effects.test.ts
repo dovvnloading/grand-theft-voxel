@@ -156,6 +156,137 @@ test('tracers preserve clipped muzzle endpoints and remain visible when crossing
   } finally { effects.dispose(); }
 });
 
+test('blood uses varied masks, dries gradually and does not shrink again after preference round trips', () => {
+  const effects = new ViolenceEffects(new THREE.Scene(), world), game = state();
+  try {
+    effects.configure({ ...options, reducedMotion: true }); effects.event(hit(1, true)); effects.update(game, 0);
+    const stains = mesh(effects, 'blood-splats-and-pools');
+    const atlas = stains.geometry.getAttribute('instanceAtlas'), wetness = stains.geometry.getAttribute('instanceWetness');
+    const masks = new Set(Array.from({ length: stains.count }, (_, i) => `${atlas.getZ(i)},${atlas.getW(i)}`));
+    assert.ok(masks.size >= 3, 'a hit must not repeat the same stamp for the burst, drops and pool');
+    assert.equal(wetness.getX(stains.count - 1), 1);
+    for (let i = 0; i < 220; i++) effects.update(game, .1);
+    assert.ok(wetness.getX(stains.count - 1) < .06, 'a settled pool loses its fresh specular sheen');
+    effects.configure({ ...options, reducedMotion: true, bloodIntensity: 'reduced' }); effects.update(game, 0);
+    const reduced = transforms(effects);
+    effects.configure({ ...options, reducedMotion: true }); effects.update(game, 0);
+    effects.configure({ ...options, reducedMotion: true, bloodIntensity: 'reduced' }); effects.update(game, 0);
+    assert.deepEqual(transforms(effects), reduced, 'an existing reduced stain is never shrunk repeatedly');
+  } finally { effects.dispose(); }
+});
+
+test('airborne droplets stop at a thin facade and leave surface deposits instead of passing through', () => {
+  const effects = new ViolenceEffects(new THREE.Scene(), { ...world, obstacles: [
+    { id: 'thin-facade', x: 1, z: 0, width: .2, depth: 40, height: 5 },
+  ] });
+  const game = state(), matrix = new THREE.Matrix4(), position = new THREE.Vector3();
+  try {
+    effects.event(hit(1));
+    for (let frame = 0; frame < 15; frame++) {
+      effects.update(game, .1);
+      for (const name of ['impact-droplets-and-casings', 'blood-splats-and-pools']) {
+        const batch = mesh(effects, name);
+        for (let i = 0; i < batch.count; i++) {
+          batch.getMatrixAt(i, matrix); position.setFromMatrixPosition(matrix);
+          assert.ok(position.x < .901, `${name} passed through the near facade`);
+        }
+      }
+    }
+    const stains = mesh(effects, 'blood-splats-and-pools'); let wallDrops = 0;
+    for (let i = 0; i < stains.count; i++) {
+      stains.getMatrixAt(i, matrix); position.setFromMatrixPosition(matrix);
+      if (position.y > .3) wallDrops++;
+    }
+    assert.ok(wallDrops > 1, 'traveling droplets should contribute small wall deposits');
+  } finally { effects.dispose(); }
+});
+
+test('a waist-high nearby wall occludes a taller facade at the actual blood contact height', () => {
+  const effects = new ViolenceEffects(new THREE.Scene(), { ...world, obstacles: [
+    { id: 'low-cover', x: 1.5, z: 0, width: .2, depth: .6, height: 1.31 },
+    { id: 'far-facade', x: 3, z: 0, width: .2, depth: 8, height: 4 },
+  ] });
+  try {
+    effects.configure({ ...options, reducedMotion: true }); effects.event(hit(1)); effects.update(state(), 0);
+    const stains = mesh(effects, 'blood-splats-and-pools'), matrix = new THREE.Matrix4(), position = new THREE.Vector3();
+    let walls = 0;
+    for (let i = 0; i < stains.count; i++) {
+      stains.getMatrixAt(i, matrix); position.setFromMatrixPosition(matrix);
+      if (position.y <= .5) continue;
+      walls++; assert.ok(Math.abs(position.x - 1.382) < .001);
+      for (const x of [-.5, .5]) for (const y of [-.5, .5]) {
+        const corner = new THREE.Vector3(x, y, 0).applyMatrix4(matrix);
+        assert.ok(corner.y > .09 && corner.y < 1.31 && Math.abs(corner.z) < .3, 'the full rotated decal stays on the narrow low face');
+      }
+    }
+    assert.equal(walls, 1, 'the near low wall receives the splash instead of the far facade');
+    for (let frame = 0; frame < 15; frame++) effects.update(state(), .1);
+    for (let i = 0; i < stains.count; i++) {
+      stains.getMatrixAt(i, matrix); position.setFromMatrixPosition(matrix); if (position.y <= .5) continue;
+      for (const x of [-.5, .5]) for (const y of [-.5, .5]) {
+        const corner = new THREE.Vector3(x, y, 0).applyMatrix4(matrix);
+        assert.ok(corner.y > .09 && corner.y < 1.31 && Math.abs(corner.z) < .3, 'fully grown drips remain on the receiving face');
+      }
+    }
+  } finally { effects.dispose(); }
+});
+
+test('settling impacts share one pool but a recycled victim ID can leave a new pool elsewhere', () => {
+  const effects = new ViolenceEffects(new THREE.Scene(), world), game = state();
+  try {
+    effects.configure({ ...options, reducedMotion: true }); effects.event(hit(1, true)); effects.event(hit(2, true)); effects.update(game, 0);
+    const stains = mesh(effects, 'blood-splats-and-pools'), matrix = new THREE.Matrix4(), position = new THREE.Vector3();
+    const pools = () => {
+      const atlas = stains.geometry.getAttribute('instanceAtlas'), positions: THREE.Vector3[] = [];
+      for (let i = 0; i < stains.count; i++) {
+        if (atlas.getW(i) !== .5 || atlas.getZ(i) > .25) continue;
+        stains.getMatrixAt(i, matrix); position.setFromMatrixPosition(matrix); positions.push(position.clone());
+      }
+      return positions;
+    };
+    assert.equal(pools().length, 1, 'duplicate fatal impacts do not stack pools during the fall');
+    for (let i = 0; i < 560; i++) effects.update(game, .1);
+    game.player.x = 20; const replacement = hit(3, true); replacement.x = 20;
+    effects.event(replacement); effects.update(game, .1);
+    assert.deepEqual(pools().map(point => Math.round(point.x)).sort((a, b) => a - b), [0, 20], 'old dried pool stays while a new victim instance settles elsewhere');
+  } finally { effects.dispose(); }
+});
+
+test('layered muzzle flashes stay between the clipped muzzle and a point-blank obstruction', () => {
+  const effects = new ViolenceEffects(new THREE.Scene(), world), matrix = new THREE.Matrix4();
+  try {
+    for (const weapon of ['sidearm', 'automatic', 'scattergun'] as const) {
+      effects.clear(); const event = shot(1); event.shot!.weapon = weapon; event.shot!.toX = .05;
+      effects.event(event); effects.update(state(), 0);
+      const marks = mesh(effects, 'weapon-tracers-and-flashes'); assert.ok(marks.count >= 3);
+      for (let i = 0; i < marks.count; i++) {
+        marks.getMatrixAt(i, matrix);
+        for (const end of [-.5, .5]) {
+          const point = new THREE.Vector3(0, 0, end).applyMatrix4(matrix);
+          assert.ok(point.x >= -.0001 && point.x <= .0501, 'no flash extends behind or beyond the authoritative ray');
+        }
+      }
+    }
+  } finally { effects.dispose(); }
+});
+
+test('surface sparks respect paused accessibility changes and spent casings settle without spinning', () => {
+  const effects = new ViolenceEffects(new THREE.Scene(), world), game = state();
+  try {
+    const metal = shot(1); metal.shot!.hitKind = 'metal'; effects.event(metal); effects.update(game, 0);
+    assert.ok(effects.stats().marks > 3); assert.equal(effects.stats().stains, 0);
+    effects.configure({ ...options, reducedFlashes: true }); effects.update(game, 0);
+    assert.equal(effects.stats().marks, 1, 'the ordinary tracer remains after all flashes and sparks are suppressed');
+    effects.configure({ ...options, reducedMotion: true, reducedFlashes: true }); effects.update(game, 0);
+    assert.equal(effects.stats().particles, 0);
+    effects.clear(); effects.configure(options); effects.event(shot(1));
+    for (let i = 0; i < 18; i++) effects.update(game, .1);
+    assert.equal(effects.stats().particles, 1, 'smoke has dispersed, leaving only the spent casing');
+    const settled = transforms(effects)[0]; effects.update(game, .1);
+    assert.deepEqual(transforms(effects)[0], settled, 'a resting casing has no residual rotation or gravity jitter');
+  } finally { effects.dispose(); }
+});
+
 test('checkpoint clearing accepts a fresh event sequence and disposal releases every owned resource once', () => {
   const scene = new THREE.Scene(), effects = new ViolenceEffects(scene, world);
   const resources = new Set<THREE.BufferGeometry | THREE.Material | THREE.Texture>();
