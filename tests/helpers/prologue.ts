@@ -38,7 +38,9 @@ export function afterP00() {
   for (let i = 0; i < 6; i++) stepGame(s, EMPTY_INPUT, FIXED_STEP, WORLD);
   s.vehicles = s.vehicles.filter(v => v.role !== 'police');
   for (let i = 0; i < 25 / FIXED_STEP; i++) stepGame(s, EMPTY_INPUT, FIXED_STEP, WORLD);
-  assert.equal(s.mission.stage, 'return'); placeCar(s, WORLD.locations.yard); openBag(s);
+  // The delivered Aster already occupies the bay centre. Park the Crown in a
+  // clear part of the bay (still inside its 10 m radius) rather than on top of it.
+  assert.equal(s.mission.stage, 'return'); placeCar(s, { x: WORLD.locations.yard.x, z: WORLD.locations.yard.z - 6 }); openBag(s);
   return s;
 }
 export function takeDispatch(s: GameState) {

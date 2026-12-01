@@ -1,5 +1,7 @@
 import { M03_ENCOUNTER } from '../m03-content';
 import { actorLineOfSight, clearFootSegment, findFootRoute } from './foot-navigation';
+import { resolveVehicleModel } from '../vehicle-catalog';
+import { pointVehicleContact, vehicleExitPositions } from './vehicle-footprint';
 import type { FootState, GameEvent, GameEventType, GameInput, GameState, NpcSnapshot, NpcState, Vec2, VehicleState, WorldDefinition } from './types';
 export type ActorEmit = (type: GameEventType, key: string, extra?: Partial<GameEvent>) => void;
 const distance = (a: Vec2, b: Vec2) => Math.hypot(a.x - b.x, a.z - b.z);
@@ -41,15 +43,13 @@ function movePoint(p: Vec2, dx: number, dz: number, w: WorldDefinition): void {
   const z = { x: p.x, z: next.z }; if (clearFootSegment(p, z, w)) p.z = z.z;
 }
 function clearOfCars(p: Vec2, s: GameState, except?: VehicleState): boolean {
-  return s.vehicles.every(car => car === except || distance(p, car) > 2.4);
+  return s.vehicles.every(car => car === except || !pointVehicleContact(p, .6, car));
 }
 export function companionExitVehicle(s: GameState, car: VehicleState, world: WorldDefinition, emit?: ActorEmit): boolean {
   const worker = workerFor(s); if (!worker || worker.mode !== 'riding' || worker.vehicleId !== car.id) return true;
-  const rx = Math.cos(car.heading), rz = Math.sin(car.heading), fx = Math.sin(car.heading), fz = -Math.cos(car.heading);
-  const candidates = [
-    { x: car.x + rx * 2.8, z: car.z + rz * 2.8 }, { x: car.x - rx * 2.8, z: car.z - rz * 2.8 },
-    { x: car.x + fx * 4, z: car.z + fz * 4 }, { x: car.x - fx * 4, z: car.z - fz * 4 },
-  ];
+  const candidates = vehicleExitPositions(car, 2.8, 4);
+  // The companion prefers the passenger side, opposite Mara's first exit.
+  [candidates[0], candidates[1]] = [candidates[1], candidates[0]];
   const safe = candidates.find(p => clearFootSegment(car, p, world) && clearOfCars(p, s, car) && distance(p, s.player) > 1.2);
   if (!safe) return false;
   Object.assign(worker, safe, { heading: car.heading, mode: 'following', vehicleId: null, moving: false, path: [], repathTimer: 0 });
@@ -118,8 +118,8 @@ function walkTo(ped: NpcState, target: Vec2, speed: number, dt: number, s: GameS
   const amount = Math.min(speed * dt, length);
   if (length > .001) { ped.heading = Math.atan2(dx, -dz); movePoint(ped, dx / length * amount, dz / length * amount, world); }
   for (const car of s.vehicles) {
-    const dxCar = ped.x - car.x, dzCar = ped.z - car.z, gap = Math.hypot(dxCar, dzCar);
-    if (gap < 1.8) movePoint(ped, (gap > .01 ? dxCar / gap : Math.cos(car.heading)) * (1.8 - gap), (gap > .01 ? dzCar / gap : Math.sin(car.heading)) * (1.8 - gap), world);
+    const contact = pointVehicleContact(ped, .6, car);
+    if (contact) movePoint(ped, contact.nx * contact.depth, contact.nz * contact.depth, world);
   }
   for (const other of s.peds) if (other !== ped && other.mode !== 'riding') {
     const gap = distance(ped, other); if (gap > .01 && gap < .95) movePoint(ped, (ped.x - other.x) / gap * (.95 - gap), (ped.z - other.z) / gap * (.95 - gap), world);
@@ -193,6 +193,7 @@ function updateGuard(guard: NpcState, s: GameState, dt: number, world: WorldDefi
   if (distance(guard, route[guard.patrolIndex]) < .6) guard.patrolIndex = (guard.patrolIndex + 1) % route.length;
   walkTo(guard, route[guard.patrolIndex], 1.8, dt, s, world);
 }
+const passengerSeatWarnings = new WeakMap<NpcState, string>();
 function updateWorker(worker: NpcState, s: GameState, dt: number, world: WorldDefinition, emit: ActorEmit): void {
   if (worker.mode === 'riding') {
     const car = s.vehicles.find(vehicle => vehicle.id === worker.vehicleId);
@@ -204,9 +205,16 @@ function updateWorker(worker: NpcState, s: GameState, dt: number, world: WorldDe
   if (worker.mode !== 'following' || worker.stunTimer > 0) return;
   const car = s.vehicles.find(v => v.id === s.player.vehicleId);
   if (car) {
-    const side = { x: car.x + Math.cos(car.heading) * 2.8, z: car.z + Math.sin(car.heading) * 2.8 };
-    const otherSide = { x: car.x - Math.cos(car.heading) * 2.8, z: car.z - Math.sin(car.heading) * 2.8 };
-    const door = [side, otherSide].filter(p => clearFootSegment(p, p, world) && clearOfCars(p, s, car)).sort((a, b) => distance(worker, a) - distance(worker, b))[0];
+    if (resolveVehicleModel(car).seats < 2) {
+      if (passengerSeatWarnings.get(worker) !== car.id) {
+        passengerSeatWarnings.set(worker, car.id);
+        emit('companion', 'worker_needs_seat', { text: 'Kian needs a passenger seat. Bring a vehicle with room for both of you.' });
+      }
+      worker.moving = false; worker.path = []; return;
+    }
+    passengerSeatWarnings.delete(worker);
+    const door = vehicleExitPositions(car, 2.8, 4).slice(0, 2)
+      .filter(p => clearFootSegment(p, p, world) && clearOfCars(p, s, car)).sort((a, b) => distance(worker, a) - distance(worker, b))[0];
     if (!door) return;
     if (car.speed < 1.5 && car.health > 0 && distance(worker, door) < 1.4 && clearFootSegment(worker, car, world, .1)) {
       worker.mode = 'riding'; worker.vehicleId = car.id; worker.x = car.x; worker.z = car.z; worker.heading = car.heading; worker.path = [];
@@ -214,6 +222,7 @@ function updateWorker(worker: NpcState, s: GameState, dt: number, world: WorldDe
     }
     walkTo(worker, door, 5.6, dt, s, world, .6); return;
   }
+  passengerSeatWarnings.delete(worker);
   const gap = distance(worker, s.player);
   if (gap > 2.2) walkTo(worker, s.player, s.foot.sneaking ? 3 : gap > 9 ? 6 : 5, dt, s, world, 2);
 }
@@ -222,7 +231,7 @@ export function stepActors(s: GameState, dt: number, world: WorldDefinition, emi
     actor.previous = { x: actor.x, z: actor.z, heading: actor.heading }; actor.moving = false;
     for (const key of ['attackCooldown', 'actionTimer', 'stunTimer', 'searchTimer', 'damageCooldown', 'repathTimer'] as const) actor[key] = Math.max(0, actor[key] - dt);
     if (actor.mode !== 'riding' && actor.mode !== 'safe' && actor.health > 0) for (const car of s.vehicles) {
-      if (car.speed > 5 && distance(actor, car) < 1.8 && actor.damageCooldown === 0) {
+      if (car.speed > 5 && pointVehicleContact(actor, .5, car) && actor.damageCooldown === 0) {
         if (actor.role === 'guard') { damageGuard(s, actor, Math.min(50, car.speed * 2), emit); markConfrontation(s, emit); actor.damageCooldown = .9; }
         else hurtWorker(s, actor, Math.min(45, car.speed * 1.5), emit);
       }

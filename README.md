@@ -38,6 +38,8 @@ Take the wheel. Follow the next call. Work a fare between jobs, cut through a di
 
 Thread an Aster hatchback through traffic, carry a load in a Union Panel, or feel the extra weight of a Crown Regent. Each vehicle has its own grip, acceleration and turning behavior. Bring it back straight and the job can pay better. Bring it back bent and you may be working for the repair bill.
 
+**Vesper Bay runs on 177 original vehicles** across 29 body families: hatchbacks and estates, muscle and sports cars, SUVs and pickups, vans, bikes, scooters, taxis, trucks and buses. Each model has its own speed, grip, braking, mass, damage resistance and seating, and each district favors its own mix. Some rides only seat one—so a fare or a passenger needs a car with room. Police variants, fire engines, ambulances, armored and military vehicles, racing specials and festival rides are reserved for the scenes that call for them; they never appear in ordinary traffic.
+
 **A pursuit is about being seen.** Put a building between you and the patrol, break contact, then stay out of sight while the search runs. Reckless collisions can bring police attention even when you aren’t following a story lead.
 
 <div align="center">
@@ -174,6 +176,8 @@ Open the local address printed by Vite.
 | `npm run typecheck` | Check TypeScript without producing a build. |
 | `npm run build` | Validate types, build the game and package its corresponding source. |
 | `npm run preview` | Serve the production build locally. |
+| `npm run vehicles:qa` | Drive, board, crash and place every vehicle model, then soak six seeded city simulations. Add `-- --json <path>` for a report. |
+| `npm run vehicles:sheet` | Re-render the offline 29-family geometry sheet from the production vehicle meshes. |
 
 <details>
 <summary><strong>Inside the repository</strong></summary>
@@ -185,12 +189,15 @@ The game uses **TypeScript, Three.js and Vite**, with browser audio and local ch
 | [`game/core/`](game/core) | Driving, pursuit, actors, story progression and save state. |
 | [`game/render/`](game/render) | The voxel city, vehicles, characters, camera and effects. |
 | [`game/city-content.ts`](game/city-content.ts) · [`game/city-activities.ts`](game/city-activities.ts) | Districts, landmarks, contracts, discoveries and services. |
+| [`game/vehicle-roster.ts`](game/vehicle-roster.ts) · [`game/vehicle-catalog.ts`](game/vehicle-catalog.ts) | The 177-model fleet, handling specifications and restricted spawn pools. |
 | [`game/input.ts`](game/input.ts) | Keyboard, mouse, touch and standard gamepad input. |
 | [`public/`](public) | Shipped audio and browser assets. |
 | [`tests/`](tests) | Simulation and persistence coverage, including an input-driven opening playthrough. |
 | [`docs/`](docs) | Creative direction, design documents and implementation records. |
 
-GitHub Actions tests and builds the game. Successful builds on `main` publish to GitHub Pages. The production build includes a source archive linked from the game’s title screen.
+During `npm run dev`, the development showroom at `/tools/vehicle-showroom.html` inspects every vehicle model, its pool membership and specifications; it is excluded from the shipped game.
+
+GitHub Actions tests and builds the game, then runs the extended vehicle audit. Successful builds on `main` publish to GitHub Pages. The production build includes a source archive linked from the game’s title screen.
 
 The shipped radio assets and their credits are documented in [`public/radio/README.txt`](public/radio/README.txt). With the original recordings in `artifacts/audio/raw`, `npm run radio:master` rebuilds local masters using FFmpeg and ffprobe. See [audio provenance](docs/13-audio-and-asset-provenance.md) for production notes and the [showcase guide](docs/showcase/gameplay/README.md) to regenerate the gameplay GIFs.
 
@@ -198,7 +205,7 @@ The shipped radio assets and their credits are documented in [`public/radio/READ
 
 ## Where the game stands
 
-**This is an actively developed, playable campaign build.** It includes the voiced opening and recovery assignment, the connected story through *Everybody Eats*, the six-district city, driving and police pursuit, on-foot encounters, companion extraction, repeatable city work and exploration. Later chapters and endings in the design bible describe the larger campaign in development.
+**This is an actively developed, playable campaign build.** It includes the voiced opening and recovery assignment, the connected story through *Everybody Eats*, the six-district city, driving and police pursuit, on-foot encounters, companion extraction, repeatable city work and exploration. Reserved vehicles are drivable and saveable wherever an authored scene places them, but they do not add missions of their own yet; vehicle weapons and machinery are future work. Later chapters and endings in the design bible describe the larger campaign in development.
 
 <details>
 <summary><strong>Explore the design documents</strong> · story spoilers</summary>
@@ -206,6 +213,7 @@ The shipped radio assets and their credits are documented in [`public/radio/READ
 - **The vision:** [Creative direction](docs/01-creative-vision.md), [story bible](docs/02-story-bible.md), [characters](docs/03-characters.md), [city and factions](docs/04-world-and-factions.md).
 - **The play:** [Gameplay systems](docs/06-gameplay-systems.md), [campaign design](docs/05-campaign-and-missions.md), [implemented Act I](docs/16-act-i-campaign.md), [city expansion](docs/17-city-expansion.md).
 - **The craft:** [Art and audio](docs/07-art-audio-cinematics.md), [character voices](docs/23-character-voice-cast.md), [engine architecture](docs/14-engine-architecture.md), [validation history](docs/15-first-playable-validation.md).
+- **The fleet:** [Vehicle expansion and placement guide](docs/18-vehicle-expansion.md), [complete vehicle roster](docs/vehicle-roster.md), [vehicle QA record](docs/19-vehicle-qa.md), [offline geometry sheet](docs/screenshots/vehicle-fleet.svg) (not a gameplay capture).
 - **The next chapter:** [Production roadmap](docs/08-production-roadmap.md), [side stories](docs/10-rivalries-and-side-stories.md), [progression and narrative state](docs/11-progression-and-narrative-state.md).
 
 Implementation records and design plans describe different stages of the project. The current game and the scope above are the reference for what you can play now.

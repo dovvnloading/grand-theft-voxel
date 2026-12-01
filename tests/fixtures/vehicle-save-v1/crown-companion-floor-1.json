@@ -1,0 +1,185 @@
+{
+  "version": 1,
+  "seed": 1998,
+  "checkpoint": {
+    "mission": {
+      "id": "P00",
+      "stage": "complete",
+      "completed": true,
+      "elapsed": 0,
+      "stageTime": 0,
+      "deliveryRewarded": true,
+      "rewarded": true,
+      "evidence": true,
+      "satchelRecovered": true,
+      "targetWrecked": false,
+      "failures": 0
+    },
+    "cash": 1380,
+    "health": 100,
+    "vehicle": {
+      "id": "crown",
+      "kind": "sedan",
+      "x": 160,
+      "z": 80,
+      "heading": 1.5707963267948966,
+      "health": 1,
+      "color": 14144707
+    },
+    "targetVehicle": {
+      "id": "crown",
+      "kind": "sedan",
+      "x": 160,
+      "z": 80,
+      "heading": 1.5707963267948966,
+      "health": 0.5,
+      "color": 14144707
+    },
+    "campaign": {
+      "stage": "m03_return",
+      "m01Complete": true,
+      "m02Complete": true,
+      "carefulDelivery": true,
+      "m01StartHealth": 62,
+      "m02Choice": "partner",
+      "partnerRescued": true,
+      "pressureTriggered": true,
+      "distance": 120,
+      "m03Complete": false,
+      "workerRecruited": true,
+      "workerSafe": false,
+      "yardProtected": false,
+      "m03Approach": "quiet",
+      "breakwaterTrust": 3,
+      "workshopUnlocked": true,
+      "freightUnlocked": true,
+      "lastPayout": 300
+    },
+    "campaignVehicles": [
+      {
+        "id": "m01-recovery",
+        "kind": "compact",
+        "x": -43,
+        "z": 44,
+        "heading": 1.5707963267948966,
+        "health": 62,
+        "color": 13611881
+      },
+      {
+        "id": "m02-freight",
+        "kind": "van",
+        "x": 53,
+        "z": 45,
+        "heading": 1.5707963267948966,
+        "health": 100,
+        "color": 5602168
+      }
+    ],
+    "playerPose": {
+      "x": 160,
+      "z": 80,
+      "heading": 1.5707963267948966,
+      "vehicleId": "crown"
+    },
+    "peds": [
+      {
+        "id": "m03-guard-1",
+        "role": "guard",
+        "x": 177,
+        "z": 31,
+        "heading": 2.677945044588987,
+        "health": 60,
+        "mode": "retreat",
+        "awareness": 0,
+        "attackCooldown": 0,
+        "actionTimer": 0,
+        "stunTimer": 0,
+        "searchTimer": 0,
+        "damageCooldown": 0,
+        "patrolIndex": 0,
+        "lastKnown": {
+          "x": 177,
+          "z": 31
+        },
+        "vehicleId": null
+      },
+      {
+        "id": "m03-guard-2",
+        "role": "guard",
+        "x": 203,
+        "z": 27,
+        "heading": -2.961739153797315,
+        "health": 60,
+        "mode": "retreat",
+        "awareness": 0,
+        "attackCooldown": 0,
+        "actionTimer": 0,
+        "stunTimer": 0,
+        "searchTimer": 0,
+        "damageCooldown": 0,
+        "patrolIndex": 0,
+        "lastKnown": {
+          "x": 203,
+          "z": 27
+        },
+        "vehicleId": null
+      },
+      {
+        "id": "m03-worker",
+        "role": "worker",
+        "x": 160,
+        "z": 80,
+        "heading": 1.5707963267948966,
+        "health": 100,
+        "mode": "riding",
+        "awareness": 0,
+        "attackCooldown": 0,
+        "actionTimer": 0,
+        "stunTimer": 0,
+        "searchTimer": 0,
+        "damageCooldown": 0,
+        "patrolIndex": 0,
+        "lastKnown": {
+          "x": 218,
+          "z": 29
+        },
+        "vehicleId": "crown"
+      }
+    ],
+    "companionVehicle": {
+      "id": "crown",
+      "kind": "sedan",
+      "x": 160,
+      "z": 80,
+      "heading": 1.5707963267948966,
+      "health": 1,
+      "color": 14144707
+    },
+    "city": {
+      "freeRoam": false,
+      "active": null,
+      "completed": {},
+      "found": [],
+      "discovered": [],
+      "trackedContractId": null,
+      "totalEarned": 0,
+      "lastResult": null
+    },
+    "rewardLedger": [
+      "delivery_pay",
+      "p00_pay",
+      "m01_pay",
+      "m01_bonus",
+      "m02_pay"
+    ],
+    "sideCompleted": 0
+  },
+  "stats": {
+    "distance": 0,
+    "collisions": 0,
+    "topSpeed": 0,
+    "pursuitsEscaped": 0,
+    "completedJobs": 3
+  },
+  "time": 0
+}

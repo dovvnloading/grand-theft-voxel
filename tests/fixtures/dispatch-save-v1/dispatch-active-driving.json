@@ -1,0 +1,104 @@
+{
+  "version": 1,
+  "seed": 1998,
+  "checkpoint": {
+    "mission": {
+      "id": "P00",
+      "stage": "complete",
+      "completed": true,
+      "elapsed": 25.099999999999856,
+      "stageTime": 0,
+      "deliveryRewarded": true,
+      "rewarded": true,
+      "evidence": true,
+      "satchelRecovered": true,
+      "targetWrecked": false,
+      "failures": 0
+    },
+    "cash": 780,
+    "health": 100,
+    "vehicle": {
+      "id": "side-0",
+      "kind": "van",
+      "x": 160,
+      "z": -25,
+      "heading": 0.43,
+      "health": 57,
+      "color": 6387563
+    },
+    "targetVehicle": {
+      "id": "crown",
+      "kind": "sedan",
+      "x": -43,
+      "z": 44,
+      "heading": 1.5707963267948966,
+      "health": 100,
+      "color": 14144707
+    },
+    "sideVehicle": {
+      "id": "side-0",
+      "kind": "van",
+      "x": 160,
+      "z": -25,
+      "heading": 0.43,
+      "health": 57,
+      "color": 6387563
+    },
+    "campaign": {
+      "stage": "m01_offer",
+      "m01Complete": false,
+      "m02Complete": false,
+      "carefulDelivery": true,
+      "m01StartHealth": 62,
+      "m02Choice": null,
+      "partnerRescued": false,
+      "pressureTriggered": false,
+      "distance": 0,
+      "testGate": -1,
+      "testTime": 0,
+      "testBest": 0,
+      "testSport": false,
+      "m03Complete": false,
+      "workerRecruited": false,
+      "workerSafe": false,
+      "yardProtected": false,
+      "m03Approach": null,
+      "breakwaterTrust": 0,
+      "workshopUnlocked": false,
+      "freightUnlocked": false,
+      "lastPayout": 0
+    },
+    "campaignVehicles": [],
+    "playerPose": {
+      "x": 160,
+      "z": -25,
+      "heading": 0.43,
+      "vehicleId": "side-0"
+    },
+    "city": {
+      "freeRoam": false,
+      "active": null,
+      "completed": {},
+      "found": [],
+      "discovered": [
+        "blackglass"
+      ],
+      "trackedContractId": null,
+      "totalEarned": 0,
+      "lastResult": null
+    },
+    "rewardLedger": [
+      "delivery_pay",
+      "p00_pay"
+    ],
+    "sideCompleted": 0
+  },
+  "stats": {
+    "distance": 0,
+    "collisions": 0,
+    "topSpeed": 0,
+    "pursuitsEscaped": 1,
+    "completedJobs": 1
+  },
+  "time": 25.099999999999856
+}

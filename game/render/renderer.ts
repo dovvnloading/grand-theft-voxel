@@ -13,6 +13,7 @@ import { frameCamera, groundViewBounds } from './camera';
 import { WORLD } from '../world';
 import { CAMPAIGN_CONTACTS } from '../campaign-content';
 import { M03_ENCOUNTER } from '../m03-content';
+import { resolveVehicleModel } from '../vehicle-catalog';
 import type { GameState, GameInput, NpcState, Vec2 } from '../core/types';
 import { activePosition, objectiveFor } from '../core/simulation';
 
@@ -447,10 +448,10 @@ export class GameRenderer {
       const visible = entity.id === state.player.vehicleId || entity.x >= view.minX - 32 && entity.x <= view.maxX + 32 && entity.z >= view.minZ - 32 && entity.z <= view.maxZ + 32;
       if (mesh) mesh.visible = visible;
       if (!visible) continue;
-      if (mesh && (mesh.userData.kind !== entity.kind || mesh.userData.color !== entity.color)) {
+      if (mesh && (mesh.userData.kind !== entity.kind || mesh.userData.modelId !== resolveVehicleModel(entity).id || mesh.userData.color !== entity.color)) {
         disposeModel(mesh); this.actors.delete(entity.id); mesh = undefined;
       }
-      if (!mesh) { mesh = createVehicleMesh(entity.kind, entity.color); this.actors.set(entity.id, mesh); this.scene.add(mesh); }
+      if (!mesh) { mesh = createVehicleMesh(entity.kind, entity.color, entity.modelId); this.actors.set(entity.id, mesh); this.scene.add(mesh); }
       const previous = this.previous.get(entity.id) ?? entity;
       mesh.position.set(THREE.MathUtils.lerp(previous.x, entity.x, alpha), .035, THREE.MathUtils.lerp(previous.z, entity.z, alpha));
       mesh.rotation.y = -angleLerp(previous.heading, entity.heading, alpha);
@@ -502,15 +503,19 @@ export class GameRenderer {
     this.updateCamera(Math.sin(time * 74) * shake);
     this.sun.position.set(this.focus.x - 55, 105, this.focus.z + 30);
     this.sun.target.position.copy(this.focus);
+    const playerVehicleMesh = vehicle ? this.actors.get(vehicle.id) : undefined;
+    const singleHeadlight = playerVehicleMesh?.userData.visualBody === 'motorcycle' || playerVehicleMesh?.userData.visualBody === 'scooter';
     for (let i = 0; i < 2; i++) {
-      this.headlights[i].visible = !!vehicle;
-      if (vehicle) {
-        const heading = -this.actors.get(vehicle.id)!.rotation.y;
+      this.headlights[i].visible = !!playerVehicleMesh && !(singleHeadlight && i === 1);
+      if (playerVehicleMesh) {
+        const heading = -playerVehicleMesh.rotation.y;
         const rightX = Math.cos(heading), rightZ = Math.sin(heading);
         const fX = Math.sin(heading), fZ = -Math.cos(heading);
-        const sign = i === 0 ? -.65 : .65;
-        this.headlights[i].position.set(displayedPosition.x + rightX * sign + fX * 1.7, 1.1, displayedPosition.z + rightZ * sign + fZ * 1.7);
-        this.lightTargets[i].position.set(displayedPosition.x + fX * 20, 0, displayedPosition.z + fZ * 20);
+        const side = singleHeadlight ? 0 : (i === 0 ? -1 : 1) * playerVehicleMesh.userData.headlightSide;
+        const front = playerVehicleMesh.userData.headlightFront;
+        this.headlights[i].position.set(displayedPosition.x + rightX * side + fX * front,
+          displayedPosition.y + playerVehicleMesh.userData.headlightY, displayedPosition.z + rightZ * side + fZ * front);
+        this.lightTargets[i].position.set(displayedPosition.x + fX * (front + 20), 0, displayedPosition.z + fZ * (front + 20));
       }
     }
     this.rain.position.set(this.focus.x, 0, this.focus.z);

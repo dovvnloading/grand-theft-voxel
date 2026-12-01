@@ -16,20 +16,27 @@ test('P00 is completable through driving, walking and interaction inputs without
   // A feedback driver follows a real street circuit. It uses only the public
   // simulation input contract; actor positions and mission flags are never set.
   function drive(points: [number, number][], limit: number) {
+    let from: [number, number] = [activeVehicle(state)!.x, activeVehicle(state)!.z];
     for (const [index, [x, z]] of points.entries()) {
       let arrived = false;
+      // Follow the street segment itself (pure pursuit), not a diagonal to its
+      // end: an early arrival radius must not cut the car across a kerb line.
+      const sx = x - from[0], sz = z - from[1], length = Math.hypot(sx, sz) || 1;
       for (let tick = 0; tick < 3600; tick++) {
         const car = activeVehicle(state);
         assert.ok(car, 'the player must retain a driveable car');
         const dx = x - car.x, dz = z - car.z, distance = Math.hypot(dx, dz);
         const last = index === points.length - 1;
         if (distance < (last ? 6 : 12)) { arrived = true; break; }
-        const desiredHeading = Math.atan2(dx, -dz);
+        const along = Math.min(length, Math.max(0, ((car.x - from[0]) * sx + (car.z - from[1]) * sz) / length) + 10);
+        const aim = along >= length ? [x, z] : [from[0] + sx / length * along, from[1] + sz / length * along];
+        const desiredHeading = Math.atan2(aim[0] - car.x, -(aim[1] - car.z));
         const turn = Math.atan2(Math.sin(desiredHeading - car.heading), Math.cos(desiredHeading - car.heading));
         const desiredSpeed = (last ? Math.min(limit, Math.max(6, distance)) : limit)
           * (Math.abs(turn) > 1 ? .5 : Math.abs(turn) > .5 ? .7 : 1);
         step({ throttle: car.speed < desiredSpeed ? 1 : 0, brake: car.speed > desiredSpeed + 1 ? .5 : 0, steer: clamp(turn * 2) });
       }
+      from = [x, z];
       assert.ok(arrived, `street waypoint ${x}, ${z} from ${JSON.stringify([activeVehicle(state)?.x,activeVehicle(state)?.z,state.mission.stage,state.wanted.phase])} must be reachable`);
     }
     for (let tick = 0; tick < 240 && activeVehicle(state)!.speed > .08; tick++) step({ brake: 1 });
