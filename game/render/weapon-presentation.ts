@@ -1,4 +1,4 @@
-import type { FirearmId, WeaponId } from '../weapon-catalog';
+import type { WeaponId } from '../weapon-catalog';
 
 /** Presentation only: these curves never advance ammunition, damage or reload timers. */
 export interface WeaponPose {
@@ -37,7 +37,12 @@ const smooth = (start: number, end: number, value: number): number => {
 const envelope = (value: number, start: number, peak: number, end: number): number =>
   smooth(start, peak, value) * (1 - smooth(peak, end, value));
 
-const RESPONSE: Readonly<Record<FirearmId, { frequency: number; damping: number; impulse: number; cycle: number }>> = {
+export type DetailedWeaponId = 'sidearm' | 'automatic' | 'scattergun';
+export function isDetailedWeapon(weapon: WeaponId): weapon is DetailedWeaponId {
+  return weapon === 'sidearm' || weapon === 'automatic' || weapon === 'scattergun';
+}
+
+const RESPONSE: Readonly<Record<DetailedWeaponId, { frequency: number; damping: number; impulse: number; cycle: number }>> = {
   sidearm: { frequency: 29, damping: .68, impulse: 27, cycle: .115 },
   automatic: { frequency: 37, damping: .72, impulse: 22, cycle: .082 },
   scattergun: { frequency: 24, damping: .66, impulse: 35, cycle: .54 },
@@ -53,7 +58,7 @@ export function sampleWeaponPose(weapon: WeaponId, shotAge: number, recoil: numb
   const chamber = isReloading ? envelope(progress, .75, .84, .91) : 0;
   const shell = isReloading && scattergun
     ? Math.max(envelope(progress, .16, .22, .30), envelope(progress, .37, .43, .51), envelope(progress, .58, .64, .72)) : 0;
-  const cycle = weapon === 'unarmed' ? 0 : scattergun
+  const cycle = !isDetailedWeapon(weapon) ? 0 : scattergun
     ? envelope(shotAge, .13, .31, .54)
     : envelope(shotAge, 0, .026, RESPONSE[weapon].cycle);
   const moving = clamp(movement), walking = Math.sin(gaitPhase);
@@ -97,7 +102,7 @@ export class WeaponPresentation {
       this.equipAge = changed ? 0 : 10;
       this.serial = frame.shotSerial; this.equipped = frame.equipped; this.initialized = true;
     }
-    if (frame.reducedMotion || frame.equipped === 'unarmed') {
+    if (frame.reducedMotion || !isDetailedWeapon(frame.equipped)) {
       this.displacement = 0; this.velocity = 0; this.shotAge = 10;
       // Accessibility changes retire a draw in progress, even while paused. Turning
       // motion back on must not resurrect the lowered pose from before the toggle.
@@ -109,7 +114,7 @@ export class WeaponPresentation {
     }
     this.serial = frame.shotSerial;
     this.shotAge += dt; this.equipAge += dt;
-    if (frame.equipped !== 'unarmed' && !frame.reducedMotion && dt > 0) {
+    if (isDetailedWeapon(frame.equipped) && !frame.reducedMotion && dt > 0) {
       const { frequency, damping } = RESPONSE[frame.equipped];
       const decay = damping * frequency, oscillation = frequency * Math.sqrt(1 - damping * damping);
       const e = Math.exp(-decay * dt), c = Math.cos(oscillation * dt), s = Math.sin(oscillation * dt);

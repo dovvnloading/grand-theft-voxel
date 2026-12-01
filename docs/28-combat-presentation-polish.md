@@ -63,3 +63,8 @@ An input-driven smoke run against the actual `game/main.ts` entry passed **20 ch
 Offline Chromium Web Audio rendering at 48 kHz stereo/full volume produced zero clipped or nonfinite samples for sidearm reports, a six-shot automatic burst, scattergun reports, metal impacts and body impacts. Measured peaks ranged from -18.15 to -10.74 dBFS.
 
 Browser rendering uses Chromium/SwiftShader. It establishes shader execution, visible transforms and lifecycle correctness, but does not establish frame rate on representative player hardware. Offline audio verifies the graph and numerical headroom; headphone balance with dialogue and radio remains a separate listening check.
+
+
+## Integration with the expanded arsenal
+
+The detailed slide, bolt and pump animations apply to the three original firearms. All other equipment keeps the existing arsenal family models and action poses. Three bounded impact batches remain available; the fourth bounded batch is reserved for persistent arsenal entities. Existing muzzle offsets, equipment actions, saves and reduced-motion behavior remain authoritative. The main engine workflow now requires both browser acceptance suites before deployment.

@@ -7,4 +7,4 @@ These images were recorded from `scripts/combat-showcase/`, which imports the ga
 
 Rebuild the bench with `npm run combat:showcase`. Use its `window.__COMBAT_SHOWCASE__` API to `reset(scene)`, select `view('weapon')` or `view('action')`, and `advance(steps)` before taking screenshots. The captures hide the bench header/sidebar and retain its original scene caption; the game meshes and effects are unchanged. FFmpeg encodes the captured PNG frames into GIF/WebP. Optional Chromium automation setup is documented in the [bench guide](../../../scripts/combat-showcase/README.md).
 
-The [presentation implementation and validation record](../../27-combat-presentation-polish.md) separates software WebGL checks from representative hardware performance and listening checks.
+The [presentation implementation and validation record](../../28-combat-presentation-polish.md) separates software WebGL checks from representative hardware performance and listening checks.

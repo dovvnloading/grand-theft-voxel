@@ -170,7 +170,8 @@ test('combat checkpoints round-trip ammunition and equipment while discarding tr
     muzzleTimer: .06, hitMarker: .15, attackHeld: true, reloadHeld: true, cycleHeld: true });
   captureCheckpoint(s, WORLD);
   const expected = snapshotCombat(s.combat), raw = serializeSave(s), saved = JSON.parse(raw);
-  assert.deepEqual(Object.keys(saved.checkpoint.combat).sort(), ['ammo', 'equipped']);
+  assert.deepEqual(Object.keys(saved.checkpoint.combat).sort(), ['ammo', 'armor', 'equipped', 'version']);
+  assert.equal(saved.checkpoint.combat.version, 2);
   assert.equal('crowd' in saved.checkpoint, false);
   const loaded = restoreSave(raw, WORLD);
   assert.deepEqual(snapshotCombat(loaded.combat), expected);

@@ -10,6 +10,33 @@ permissions:
   contents: read
 
 jobs:
+  arsenal-browser:
+    name: Validate arsenal rendering and controls
+    uses: ./.github/workflows/arsenal-browser.yml
+
+  combat-browser:
+    name: Validate combat presentation
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Install Chromium
+        run: npx playwright install --with-deps chromium
+      - name: Validate combat scenes and accessibility settings
+        run: npm run combat:qa
+      - name: Preserve combat browser evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: combat-browser-evidence
+          path: artifacts/combat-qa/
+          retention-days: 14
+
   first-playable:
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -39,7 +66,7 @@ jobs:
   deploy-pages:
     name: Publish the game to GitHub Pages
     if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
-    needs: first-playable
+    needs: [first-playable, arsenal-browser, combat-browser]
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:

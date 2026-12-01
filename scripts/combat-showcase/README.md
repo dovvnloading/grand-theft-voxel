@@ -14,15 +14,15 @@ This uses the already installed esbuild dependency and writes `artifacts/combat-
 
 ## Repeatable browser QA
 
-`npm run combat:qa` builds that same standalone file, opens it in headless Chromium and writes `artifacts/combat-qa/report.json` plus screenshots. It runs the actual WebGL shaders and production simulation/render modules. Browser automation tools are optional development dependencies kept under the ignored `artifacts` directory, outside the game's dependency tree:
+`npm run combat:qa` builds that same standalone file, opens it in headless Chromium and writes `artifacts/combat-qa/report.json` plus screenshots. It runs the actual WebGL shaders and production simulation/render modules. Playwright is already a pinned repository development dependency. Install the project dependencies and Chromium:
 
 ```sh
-npm install --prefix artifacts/showcase-tools --no-save --package-lock=false playwright
-npx --prefix artifacts/showcase-tools playwright install chromium
+npm ci
+npx playwright install chromium
 npm run combat:qa
 ```
 
-An existing Chromium installation can be selected with `SHOWCASE_CHROMIUM=/absolute/path/to/chromium`. Set `SHOWCASE_TOOLS` to use another directory containing Playwright or Playwright Core. On a Linux host requiring a bundled serverless Chromium:
+An existing Chromium installation can be selected with `SHOWCASE_CHROMIUM=/absolute/path/to/chromium`. Set `SHOWCASE_TOOLS` to use another directory containing Playwright or Playwright Core. On a Linux host requiring a bundled serverless Chromium, explicitly set SHOWCASE_TOOLS=artifacts/showcase-tools:
 
 ```sh
 npm install --prefix artifacts/showcase-tools --no-save --package-lock=false playwright-core @sparticuz/chromium

@@ -1,6 +1,6 @@
 # Combat, blood and pedestrian impacts
 
-For the subsequent weapon animation, blood, sound and visual-bench improvements, see [Combat presentation polish](27-combat-presentation-polish.md). The delivery record below describes the original system implementation.
+For the subsequent weapon animation, blood, sound and visual-bench improvements, see [Combat presentation polish](28-combat-presentation-polish.md). The delivery record below describes the original system implementation.
 
 ## Delivery status
 

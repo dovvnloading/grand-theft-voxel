@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import { createCharacterMesh, disposeModel, poseCharacter, poseCharacterAction, poseCharacterWeapon } from '../game/render/models';
 import { sampleWeaponPose, WeaponPresentation, type WeaponPresentationFrame } from '../game/render/weapon-presentation';
-import type { FirearmId } from '../game/weapon-catalog';
+import { WEAPONS, WEAPON_ORDER, type FirearmId } from '../game/weapon-catalog';
 
 const frame = (extra: Partial<WeaponPresentationFrame> = {}): WeaponPresentationFrame => ({
   equipped: 'sidearm', shotSerial: 0, reloadProgress: null, dt: 1 / 60, time: 0, ...extra,
@@ -124,7 +124,7 @@ test('slide, bolt, pump and reload magazine animate actual vertices while each f
       assert.ok(vertexOnJoint(body, mechanism).distanceTo(resting) < 1e-8);
       actor.updateMatrixWorld(true);
       const muzzle = held.localToWorld((held.userData.muzzle as THREE.Vector3).clone());
-      assert.ok(muzzle.distanceTo(new THREE.Vector3(0, 1.22, -.65)) < 1e-8, `${weapon}: tracer attachment at rest`);
+      assert.ok(muzzle.distanceTo(new THREE.Vector3(0, 1.22, -WEAPONS[weapon].muzzleOffset)) < 1e-8, `${weapon}: tracer attachment at rest`);
       for (let i = 0; i <= 10; i++) {
         const reload = sampleWeaponPose(weapon, i / 20, .7, i / 10, i / 10, 0);
         poseCharacterWeapon(actor, weapon, reload.recoil, true, reload);
@@ -181,4 +181,16 @@ test('crouch and dodge carry the held weapon with the torso without cumulative t
     poseCharacterWeapon(actor, 'automatic', 0, false, pose);
     assert.ok(held.position.distanceTo(ready) < 1e-8);
   } finally { disposeModel(actor); }
+});
+
+
+test('every arsenal selection is safe for the legacy presentation controller', () => {
+  const presentation = new WeaponPresentation();
+  for (const equipped of WEAPON_ORDER) {
+    presentation.update(frame({ equipped, shotSerial: 0, dt: 0 }));
+    for (const reducedMotion of [false, true]) {
+      const pose = presentation.update(frame({ equipped, shotSerial: 1, reloadProgress: .5, reducedMotion }));
+      assert.ok(Object.values(pose).filter(value => typeof value === 'number').every(Number.isFinite), equipped);
+    }
+  }
 });

@@ -5,6 +5,8 @@ import { AudioEngine } from './audio';
 import { GameRenderer } from './render/renderer';
 import { InputController, DEFAULT_BINDINGS, type BindingAction } from './input';
 import { GameUI, DEFAULT_SETTINGS, type Settings, type Screen } from './ui';
+import { ArsenalPicker } from './ui-encounter';
+import { WEAPON_ORDER } from './weapon-catalog';
 import { WORLD } from './world';
 import { createGame, stepGame, resetCheckpoint, captureCheckpoint, activeVehicle, objectiveFor, FIXED_STEP, EMPTY_INPUT } from './core/simulation';
 import { loadCurrentShift, storeCheckpoint, SAVE_PREFIX } from './storage';
@@ -31,6 +33,7 @@ const restored = readCheckpoint();
 let state = restored.state ?? createGame(WORLD);
 let menuState = createGame(WORLD, 1998);
 const ui = new GameUI(root, settings, restored.state !== null, () => audio.opening);
+const arsenal = new ArsenalPicker(root, slot => { setArsenal(false); pendingWeaponSlot = slot; }, () => setArsenal(false));
 let renderer: GameRenderer;
 let started = false, disposed = false;
 let accumulator = 0, lastTime = performance.now(), elapsedRender = 0;
@@ -129,11 +132,22 @@ function applySettings(next: Settings): void {
   try { localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings)); } catch { /* Settings remain usable for this session. */ }
 }
 
+function setArsenal(open: boolean): void {
+  if (open && (!started || ui.screen !== 'game' || state.player.vehicleId || state.recoveryTimer > 0)) return;
+  input.clear(); accumulator = 0; pendingInteract = false; pendingAttack = false; pendingDodge = false; pendingCommand = false;
+  pendingReload = false; pendingWeaponCycle = false; pendingWeaponSlot = undefined;
+  if (open) { arsenal.open(state); performanceCapture.interrupt(); } else arsenal.close();
+  input.enabled = ui.screen === 'game' && !open; audio.setPaused(open || ui.screen !== 'game');
+  gameplayFrameAt = null;
+}
+
 function screen(next: Screen): void {
+  if (arsenal.opened) arsenal.close();
   if (ui.screen === 'game' && next !== 'game') performanceCapture.interrupt();
   gameplayFrameAt = null;
   if (next !== 'settings' && input.onBinding) { input.onBinding = null; ui.updateSettings(settings); }
   input.clear(); accumulator = 0; pendingInteract = false; pendingAttack = false; pendingDodge = false; pendingCommand = false; ui.setScreen(next); input.enabled = next === 'game';
+  input.inVehicle = !!state.player.vehicleId;
   pendingReload = false; pendingWeaponCycle = false; pendingWeaponSlot = undefined;
   audio.setPaused(next !== 'game');
   if (next === 'game') { void audio.start(); carRadio.wake(); }
@@ -182,8 +196,12 @@ function toggleRadio(): void {
 }
 
 ui.onAction = (action, value) => {
+  if (action === 'arsenal') { setArsenal(!arsenal.opened); return; }
+  if (action === 'arsenal-close') { setArsenal(false); return; }
+  if (action === 'arsenal-category') { arsenal.category(value ?? ''); return; }
+  if (action === 'arsenal-equip') { arsenal.equip(value); return; }
   if (action === 'weapon-slot' && ui.screen === 'game' && !state.player.vehicleId) {
-    const slot = Number(value); if (Number.isInteger(slot) && slot >= 0 && slot < 4) pendingWeaponSlot = slot;
+    const slot = Number(value); if (Number.isInteger(slot) && slot >= 0 && slot < WEAPON_ORDER.length) pendingWeaponSlot = slot;
   }
   if (action === 'start') {
     if (hasStoredCheckpoint() && performance.now() > confirmNewUntil) {
@@ -239,11 +257,13 @@ ui.onAction = (action, value) => {
 };
 ui.onSettings = applySettings;
 input.onPause = () => {
+  if (arsenal.opened) { setArsenal(false); return; }
   if (ui.screen === 'title') return;
   if (ui.screen === 'game') screen('pause');
   else screen(ui.back());
 };
 input.onMap = () => { if (started && ['game', 'map'].includes(ui.screen)) { screen(ui.screen === 'map' ? 'game' : 'map'); return true; } return false; };
+input.onArsenal = () => setArsenal(!arsenal.opened);
 input.onRadio = () => { if (started && ui.screen === 'game') toggleRadio(); };
 input.onTune = direction => {
   if (!started || ui.screen !== 'game' || !state.player.vehicleId) return;
@@ -252,8 +272,8 @@ input.onTune = direction => {
   tuneRadio(stations[(index + direction + stations.length) % stations.length].id);
 };
 input.onZoom = delta => { if (renderer && ui.screen === 'game') renderer.zoom = Math.max(.72, Math.min(1.55, renderer.zoom + delta * .07)); };
-input.onNavigate = direction => ui.navigateMenu(direction);
-input.onActivate = () => ui.activateMenuSelection();
+input.onNavigate = direction => arsenal.opened ? arsenal.navigate(direction) : ui.navigateMenu(direction);
+input.onActivate = () => arsenal.opened ? arsenal.activate() : ui.activateMenuSelection();
 input.onBack = () => {
   if (input.onBinding) { input.onBinding = null; ui.updateSettings(settings); return; }
   input.onPause();
@@ -266,20 +286,11 @@ function hasStoredCheckpoint(): boolean {
 }
 
 function handleEvent(event: GameEvent): void {
-  if (event.impact || event.shot) renderer.combatEvent(event);
-  const audible = Math.hypot((event.x ?? state.player.x) - state.player.x, (event.z ?? state.player.z) - state.player.z) < 70;
-  if (event.key === 'weapon_fired') audio.play(event.shot?.weapon === 'automatic' ? 'automatic' : event.shot?.weapon === 'scattergun' ? 'scattergun' : 'gunshot');
-  if (event.key === 'weapon_reload') audio.play('reload', { weapon: state.combat.equipped });
-  if (event.key === 'weapon_reloaded') audio.play('weapon-ready', { weapon: state.combat.equipped });
-  if (event.key === 'weapon_changed') audio.play('weapon-equip', { weapon: state.combat.equipped });
-  if (event.key === 'weapon_fired' && audible && (event.shot?.hitKind === 'metal' || event.shot?.hitKind === 'concrete')) {
-    audio.play(event.shot.hitKind === 'metal' ? 'metal-impact' : 'concrete-impact');
-  }
-  if (event.key === 'weapon_empty') audio.play('empty');
-  if (event.key === 'damage_impact' && audible && event.impact && ['civilian', 'npc', 'player'].includes(event.impact.targetKind)) {
-    audio.play(event.impact.source === 'melee' ? 'hit' : 'body-impact', { strength: event.impact.strength });
-  }
-  if (event.key === 'supply_ammo' || event.key === 'supply_empty') ui.notify(event.text ?? '', 'EQUIPMENT', 4);
+  if (event.impact || event.shot || event.effect) renderer.combatEvent(event);
+  // A player's long-range shot is heard at its muzzle, not at the distant hit point.
+  const audible = Math.hypot((event.shot?.fromX ?? event.x ?? state.player.x) - state.player.x, (event.shot?.fromZ ?? event.z ?? state.player.z) - state.player.z) < 70;
+  if (audible) audio.combatEvent(event, state.combat.equipped, Math.hypot((event.x ?? state.player.x) - state.player.x, (event.z ?? state.player.z) - state.player.z) < 70);
+  if (event.key === 'supply_ammo' || event.key === 'supply_empty' || event.key === 'item_unneeded') ui.notify(event.text ?? '', 'EQUIPMENT', 4);
   if (event.key === 'supply_ammo') saveCheckpoint();
   if (event.type === 'mission' || event.type === 'pursuit' || event.type === 'recovery' || event.type === 'reward' || event.key === 'm03_alarm') radioPriority = 1.4;
   if (event.key.startsWith('city_') && event.text && event.type !== 'reward') {
@@ -383,7 +394,7 @@ function frame(now: number): void {
       if (length > .2) { sampled.aimX = dx / length; sampled.aimZ = dz / length; }
     }
   }
-  const paused = ui.screen !== 'game';
+  const paused = ui.screen !== 'game' || arsenal.opened;
   const gameplayFrameMs = !paused && started && !document.hidden && gameplayFrameAt !== null ? now - gameplayFrameAt : null;
   gameplayFrameAt = !paused && started && !document.hidden ? now : null;
   const current = started ? state : menuState;
@@ -401,6 +412,9 @@ function frame(now: number): void {
     }
     if (steps === 6) { droppedSimulationMs += Math.max(0, accumulator * 1000); accumulator = 0; }
   }
+  // Key events between frames must see the completed boarding/exit transition.
+  // Otherwise an immediate arsenal press can be rejected using the old context.
+  input.inVehicle = !!state.player.vehicleId;
   if (started) {
     for (const event of state.events) if (event.id > lastEventId) { handleEvent(event); lastEventId = event.id; }
     if (completionPending && !ui.dialogueBusy && ui.screen === 'game') {
@@ -411,7 +425,7 @@ function frame(now: number): void {
     }
   }
   const vehicle = activeVehicle(current);
-  const audioPaused = ui.screen !== 'game' || !started || document.hidden;
+  const audioPaused = paused || !started || document.hidden;
   if (!audioPaused) radioPriority = Math.max(0, radioPriority - dt);
   const radioStatus = carRadio.update({
     dt, station: activeRadioStation(), volume: settings.music, enabled: settings.radioEnabled, paused: audioPaused,
@@ -423,7 +437,7 @@ function frame(now: number): void {
   audio.update({ speed: vehicle?.speed ?? 0, throttle: sampled.throttle, handbrake: sampled.handbrake, inVehicle: !!vehicle && started, pursuit: current.wanted.phase === 'search' ? 'searching' : current.wanted.phase, paused: audioPaused, walking: current.player.moving, sprinting: current.player.sprinting, sneaking: current.foot.sneaking, combat: current.combat });
   renderer.holdYardVisitor = ui.yardVisitorSpeaking;
   renderer.render(current, sampled, dt, paused && started ? 1 : accumulator / FIXED_STEP, !started, paused && started);
-  ui.update(state, dt, (x, z, y) => renderer.project(x, z, y), input.controllerActive);
+  ui.update(state, arsenal.opened ? 0 : dt, (x, z, y) => renderer.project(x, z, y), input.controllerActive);
   if (performanceCapture.active) {
     if (gameplayFrameMs !== null && gameplayFrameAt !== null && ui.screen === 'game') {
       performanceCapture.record({ frameMs: gameplayFrameMs, ...renderer.getStats(), entities: state.vehicles.length, simulationSteps: steps, droppedSimulationMs });
@@ -459,4 +473,4 @@ if (import.meta.env.DEV) {
     performance: () => performanceCapture.snapshot(),
   } });
 }
-if (import.meta.hot) import.meta.hot.dispose(() => { disposed = true; lifecycle.abort(); captureObserver?.disconnect(); cancelAnimationFrame(frameHandle); input.dispose(); carRadio.dispose(); audio.dispose(); ui.dispose(); renderer?.dispose(); });
+if (import.meta.hot) import.meta.hot.dispose(() => { disposed = true; lifecycle.abort(); captureObserver?.disconnect(); cancelAnimationFrame(frameHandle); input.dispose(); arsenal.dispose(); carRadio.dispose(); audio.dispose(); ui.dispose(); renderer?.dispose(); });

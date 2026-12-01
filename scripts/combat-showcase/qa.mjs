@@ -9,7 +9,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 const output = join(root, 'artifacts/combat-qa');
 const bench = join(root, 'artifacts/combat-showcase.html');
-const toolRoot = resolve(process.env.SHOWCASE_TOOLS ?? join(root, 'artifacts/showcase-tools'));
+const toolRoot = resolve(process.env.SHOWCASE_TOOLS ?? root);
 const requireTools = createRequire(join(toolRoot, 'package.json'));
 const scenes = ['sidearm', 'automatic', 'scattergun', 'fatal', 'vehicle', 'surface', 'concrete',
   'reload-sidearm', 'reload-automatic', 'reload-scattergun'];
@@ -72,7 +72,7 @@ try {
   try { ({ chromium } = requireTools('playwright')); }
   catch {
     try { ({ chromium } = requireTools('playwright-core')); }
-    catch { throw new Error('Optional browser tools are missing. Install playwright in artifacts/showcase-tools, or set SHOWCASE_TOOLS to a directory containing it. See scripts/combat-showcase/README.md.'); }
+    catch { throw new Error('Browser tools are missing. Run npm ci and npx playwright install chromium, or set SHOWCASE_TOOLS to a directory containing Playwright. See scripts/combat-showcase/README.md.'); }
   }
   let executablePath = process.env.SHOWCASE_CHROMIUM;
   let args = ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'];

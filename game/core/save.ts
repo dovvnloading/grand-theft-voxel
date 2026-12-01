@@ -9,7 +9,7 @@ import { CITY_DISTRICTS } from '../city-content';
 import { createCityState } from './city-life';
 import { defaultVehicleModel, vehicleDefinition } from '../vehicle-catalog';
 import { WEAPON_CATALOG, WEAPON_ORDER, type FirearmId, type WeaponId } from '../weapon-catalog';
-import type { CombatSnapshot, WeaponAmmo } from './combat';
+import { createCombatState, type CombatSnapshot, type WeaponAmmo } from './combat';
 import type { CampaignState, Checkpoint, CityState, GameState, MissionState, NpcSnapshot, SideJobState, VehicleKind, VehicleSnapshot, WorldDefinition } from './types';
 
 export const SAVE_VERSION = 1;
@@ -24,17 +24,23 @@ const boolean = (v: unknown, label: string): boolean => typeof v === 'boolean' ?
 function readCombat(value: unknown): CombatSnapshot | undefined {
   if (value === undefined) return undefined;
   const data = object(value, 'Equipment');
-  if (Object.keys(data).some(key => !['equipped', 'ammo'].includes(key)) || !WEAPON_ORDER.includes(data.equipped as WeaponId)) fail('Unknown equipment state.');
+  if (Object.keys(data).some(key => !['version', 'equipped', 'ammo', 'armor'].includes(key)) || !WEAPON_ORDER.includes(data.equipped as WeaponId)) fail('Unknown equipment state.');
   const source = object(data.ammo, 'Ammunition');
-  if (Object.keys(source).length !== WEAPON_CATALOG.length || Object.keys(source).some(key => !WEAPON_CATALOG.some(weapon => weapon.id === key))) fail('Unknown or incomplete ammunition state.');
-  const ammo = {} as Record<FirearmId, WeaponAmmo>;
+  const legacyIds = ['sidearm', 'automatic', 'scattergun'];
+  const legacy = data.version === undefined;
+  if (legacy ? data.armor !== undefined || !['unarmed', ...legacyIds].includes(data.equipped as string)
+    || Object.keys(source).length !== legacyIds.length || Object.keys(source).some(key => !legacyIds.includes(key))
+    : data.version !== 2 || Object.keys(source).length !== WEAPON_CATALOG.length
+      || Object.keys(source).some(key => !WEAPON_CATALOG.some(weapon => weapon.id === key))) fail('Unknown or incomplete ammunition state.');
+  const ammo = createCombatState().ammo as Record<FirearmId, WeaponAmmo>;
   for (const weapon of WEAPON_CATALOG) {
+    if (legacy && !legacyIds.includes(weapon.id)) continue;
     const item = object(source[weapon.id], `${weapon.name} ammunition`);
     if (Object.keys(item).some(key => !['magazine', 'reserve'].includes(key))) fail('Unknown ammunition fields.');
     ammo[weapon.id] = { magazine: number(item.magazine, 'Magazine', 0, weapon.magazineSize, true),
       reserve: number(item.reserve, 'Reserve ammunition', 0, weapon.maxReserve, true) };
   }
-  return { equipped: data.equipped as WeaponId, ammo };
+  return { version: 2, equipped: data.equipped as WeaponId, ammo, armor: legacy ? 0 : number(data.armor, 'Armor', 0, 100) };
 }
 const authoredModels = new Map<string, readonly string[]>([
   ['crown', ['crown-regent', 'crown-fleet']],
