@@ -147,6 +147,7 @@ function screen(next: Screen): void {
   gameplayFrameAt = null;
   if (next !== 'settings' && input.onBinding) { input.onBinding = null; ui.updateSettings(settings); }
   input.clear(); accumulator = 0; pendingInteract = false; pendingAttack = false; pendingDodge = false; pendingCommand = false; ui.setScreen(next); input.enabled = next === 'game';
+  input.inVehicle = !!state.player.vehicleId;
   pendingReload = false; pendingWeaponCycle = false; pendingWeaponSlot = undefined;
   audio.setPaused(next !== 'game');
   if (next === 'game') { void audio.start(); carRadio.wake(); }
@@ -411,6 +412,9 @@ function frame(now: number): void {
     }
     if (steps === 6) { droppedSimulationMs += Math.max(0, accumulator * 1000); accumulator = 0; }
   }
+  // Key events between frames must see the completed boarding/exit transition.
+  // Otherwise an immediate arsenal press can be rejected using the old context.
+  input.inVehicle = !!state.player.vehicleId;
   if (started) {
     for (const event of state.events) if (event.id > lastEventId) { handleEvent(event); lastEventId = event.id; }
     if (completionPending && !ui.dialogueBusy && ui.screen === 'game') {
