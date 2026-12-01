@@ -108,6 +108,7 @@ The review addressed concrete defects rather than accepting catalog size as evid
 | Throwables/items overrode their reload arm poses | Reload takes priority over family action poses |
 | Item descriptions were hard to inspect before selecting | Named preview highlighting follows hover and keyboard/controller focus; every row shows its function, including on touch |
 | Mobile text and guidance were too small or device-inappropriate | Larger secondary text, 44-pixel category/close targets, and coarse-pointer tap instructions |
+| Arsenal could reject a keypress immediately after exiting a car | Input mode now synchronizes after simulation transitions and screen changes; acceptance keeps the immediate keypress |
 | Fire resembled loose debris and spray resembled dashed rays | Grounded ember beds, smaller paired flames, irregular mist, and surface contact clouds within the existing rendering pools |
 | Screenshots missed short-lived action states | Acceptance captures immediate firing, projectile flight, and later impact separately |
 
@@ -122,4 +123,15 @@ Browser acceptance is distinct from CPU geometry and simulation tests. Chromium 
 - `npm test`: 306 tests passed, zero failures or skips.
 - `npm run build`: TypeScript, production build, and corresponding-source packaging passed.
 - `npm run vehicles:qa`: zero failures across 177 models, 531 wall impacts, 1,416 entry/exit pairs, 1,152 reserved-placement cases, and six seeded city simulations totaling 64,800 ticks.
-- Chromium rendering and inventory acceptance: pending the branch's browser workflow. The pull request checks provide current execution status.
+- Chromium 156 / software WebGL: **49 rendering cases passed**, plus full-game desktop hover/equip/fire and true-touch mobile equip/use. **Zero runtime, shader, console, or resource errors; 52 captured images.** The desktop LMG fired through its actual input binding and spent ammunition; the mobile armor kit applied 75 armor and spent its charge. [Passing implementation checks](https://github.com/dovvnloading/grand-theft-voxel/actions/runs/46758349114) · [Complete browser report and captures](https://github.com/dovvnloading/grand-theft-voxel/actions/runs/46758349114/artifacts/15545784867).
+
+### Captured examples
+
+The following captures show the actual game models and effect modules in the acceptance arena.
+
+![All 45 modeled weapons and field items](screenshots/arsenal/gallery.png)
+
+- [Grounded fire and affected civilians](screenshots/arsenal/fire.png)
+- [Extinguisher mist meeting the vehicle](screenshots/arsenal/extinguisher.png)
+- [Desktop item preview and functional summaries](screenshots/arsenal/desktop.png)
+- [Touch inventory with readable rows and tap guidance](screenshots/arsenal/mobile.png)
