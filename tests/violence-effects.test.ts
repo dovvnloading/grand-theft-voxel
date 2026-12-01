@@ -169,7 +169,7 @@ test('checkpoint clearing accepts a fresh event sequence and disposal releases e
   let disposed = 0; resources.forEach(resource => resource.addEventListener('dispose', () => disposed++));
   effects.event(hit(200)); effects.clear(); effects.event(hit(1)); effects.update(state(), 0);
   assert.ok(effects.stats().stains > 0); effects.dispose(); effects.dispose();
-  assert.equal(disposed, resources.size); assert.equal(batchesDisposed, 3); assert.equal(scene.children.length, 0);
+  assert.equal(disposed, resources.size); assert.equal(batchesDisposed, 4); assert.equal(scene.children.length, 0);
 });
 
 test('firearm poses use distinct finite silhouettes, holster cleanly and keep one visible weapon batch', () => {

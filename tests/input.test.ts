@@ -363,3 +363,58 @@ test('controller pause and resume frames cannot leak equipment edges into gamepl
     assert.equal(env.input.sample().weaponSlot, 0, 'a deliberate new press after resume still holsters');
   } finally { env.close(); }
 });
+
+test('arsenal keyboard shortcut yields to custom bindings, text input and vehicle controls', () => {
+  const env = setup();
+  try {
+    env.disconnect(); env.input.enabled = true;
+    let opened = 0; env.input.onArsenal = () => opened++;
+    env.key('keydown', 'KeyB'); env.key('keyup', 'KeyB');
+    assert.equal(opened, 0, 'a vehicle never opens on-foot equipment');
+    env.input.inVehicle = false;
+    env.key('keydown', 'KeyB'); env.key('keyup', 'KeyB');
+    assert.equal(opened, 1);
+    env.windowTarget.dispatchEvent(Object.assign(new Event('keydown'), { code: 'KeyB', repeat: true }));
+    assert.equal(opened, 1, 'autorepeat cannot rapidly open and close the menu');
+    env.key('keydown', 'KeyB', { matches: () => true });
+    assert.equal(opened, 1, 'typing in a form does not toggle equipment');
+    env.input.bindings = { ...DEFAULT_BINDINGS, attack: 'KeyB' };
+    env.key('keydown', 'KeyB'); env.key('keyup', 'KeyB');
+    assert.equal(opened, 1); assert.equal(env.input.sample().attack, true);
+  } finally { env.close(); }
+});
+
+test('controller arsenal opening and selection cannot leak a held attack into transition frames', () => {
+  const env = setup();
+  try {
+    env.input.enabled = true; env.input.inVehicle = false;
+    let openings = 0; const directions: string[] = [];
+    env.input.onArsenal = () => { openings++; env.input.enabled = false; env.input.clear(); };
+    env.input.onNavigate = direction => directions.push(direction);
+    env.input.onActivate = () => { env.input.enabled = true; env.input.clear(); };
+    env.pad.buttons[12].pressed = true; env.pad.buttons[7].value = 1;
+    const opening = env.input.sample();
+    assert.equal(openings, 1); assert.equal(opening.attack, false); assert.equal(opening.moveZ, 0);
+    env.input.sample(); assert.deepEqual(directions, [], 'the opening D-pad press does not also move the menu selection');
+    env.pad.buttons[12].pressed = false; env.input.sample();
+    env.pad.buttons[13].pressed = true; env.input.sample();
+    assert.deepEqual(directions, ['down']);
+    env.pad.buttons[13].pressed = false; env.input.sample(); env.pad.buttons[0].pressed = true;
+    const selection = env.input.sample();
+    assert.equal(env.input.enabled, true); assert.equal(selection.attack, false); assert.equal(selection.sprint, false);
+    assert.equal(selection.reload, undefined, 'menu D-pad navigation cannot become a reload');
+  } finally { env.close(); }
+});
+
+test('scrolling the arsenal or weapon HUD never changes camera zoom', () => {
+  const env = setup();
+  try {
+    env.input.enabled = true; const zoom: number[] = []; env.input.onZoom = direction => zoom.push(direction);
+    const wheel = (overEquipment: boolean) => {
+      const event = Object.assign(new Event('wheel'), { deltaY: 100 });
+      Object.defineProperty(event, 'target', { value: { closest: () => overEquipment ? {} : null } });
+      env.windowTarget.dispatchEvent(event);
+    };
+    wheel(true); assert.deepEqual(zoom, []); wheel(false); assert.deepEqual(zoom, [1]);
+  } finally { env.close(); }
+});

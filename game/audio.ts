@@ -1,6 +1,7 @@
 import { OpeningVoicePlayer } from './opening-voice';
 import { HARBOR_PHONE } from './content';
-import type { Vec2, WorldDefinition } from './core/types';
+import type { GameEvent, Vec2, WorldDefinition } from './core/types';
+import { WEAPONS } from './weapon-catalog';
 
 /**
  * Web Audio mixing and procedural sound for LOW WATER. Continuous voices are
@@ -11,7 +12,8 @@ import type { RadioStationId } from './radio-content';
 
 export type PursuitAudioState = 'clear' | 'alert' | 'pursuit' | 'searching' | 'cooldown';
 export type AudioCue = 'pager' | 'impact' | 'reward' | 'interact' | 'repair' | 'complete' | 'swing' | 'hit' | 'dodge' | 'alert'
-  | 'gunshot' | 'automatic' | 'scattergun' | 'reload' | 'empty' | 'body-impact' | 'explosion';
+  | 'gunshot' | 'automatic' | 'scattergun' | 'reload' | 'empty' | 'body-impact' | 'explosion'
+  | 'precision-shot' | 'heavy-shot' | 'suppressed-shot' | 'electric' | 'flame' | 'throw' | 'heal' | 'armor' | 'spray' | 'launch';
 
 export interface AudioFrame {
   speed: number;
@@ -72,6 +74,7 @@ export class AudioEngine {
   private lastCue = new Map<AudioCue, number>();
   private pursuit: PursuitAudioState = 'clear';
   private nextFootstep = 0;
+  private lastCombatEventId = -1;
 
   /** Call from a click, keyboard press, or gamepad start gesture. */
   async start(): Promise<void> {
@@ -214,11 +217,35 @@ export class AudioEngine {
     }
   }
 
+  /** One report per authoritative attack; scatter pellets never multiply the audio. */
+  combatEvent(event: GameEvent): void {
+    if (event.id === this.lastCombatEventId) return;
+    this.lastCombatEventId = event.id;
+    if (event.key === 'weapon_fired' && event.shot) {
+      const weapon = WEAPONS[event.shot.weapon];
+      this.play(weapon.effect === 'stun' ? 'electric' : weapon.mode === 'beam' ? 'flame'
+        : weapon.noiseRadius < 40 ? 'suppressed-shot' : weapon.category === 'shotgun' ? 'scattergun'
+        : weapon.category === 'precision' ? 'precision-shot' : weapon.category === 'heavy' ? 'heavy-shot'
+        : weapon.automatic || weapon.burstCount ? 'automatic' : weapon.damage >= 50 ? 'heavy-shot' : 'gunshot');
+    } else if (event.key === 'weapon_reload') this.play('reload');
+    else if (event.key === 'weapon_empty') this.play('empty');
+    else if (event.key === 'damage_impact' && event.impact && ['civilian', 'npc', 'player'].includes(event.impact.targetKind)) {
+      if (event.impact.source !== 'fire' && event.impact.source !== 'electric') this.play(event.impact.source === 'melee' ? 'hit' : 'body-impact');
+    }
+    if (event.effect) {
+      const kind = event.effect.kind;
+      this.play(kind === 'explosion' ? 'explosion' : kind === 'stun' ? 'electric' : kind === 'melee' ? 'swing'
+        : kind === 'heal' ? 'heal' : kind === 'armor' ? 'armor' : kind === 'repair' ? 'repair'
+        : kind === 'extinguish' || kind === 'smoke' ? 'spray' : kind === 'fire' ? 'flame'
+        : WEAPONS[event.effect.weapon].mode === 'throwable' ? 'throw' : 'launch');
+    }
+  }
+
   play(cue: AudioCue): void {
     const context = this.context;
     if (!context || context.state !== 'running' || !this.enabled || this.paused || !this.effects || this.disposed) return;
     const now = context.currentTime;
-    const gap = cue === 'impact' || cue === 'body-impact' ? .16 : cue === 'pager' ? .6 : cue === 'empty' ? .22 : cue === 'explosion' ? .3 : .075;
+    const gap = cue === 'impact' || cue === 'body-impact' ? .16 : cue === 'pager' ? .6 : cue === 'empty' ? .22 : cue === 'explosion' ? .3 : cue === 'flame' || cue === 'spray' ? .2 : cue === 'electric' ? .14 : .05;
     if (now - (this.lastCue.get(cue) ?? -10) < gap) return;
     this.lastCue.set(cue, now);
     switch (cue) {
@@ -250,6 +277,47 @@ export class AudioEngine {
         this.noiseHit(now, .09, .23, 1900, 'highpass', this.effects);
         this.noiseHit(now + .025, .3, .14, 540, 'lowpass', this.effects);
         this.tone(95, now, .26, .16, 'sine', this.effects, 30);
+        break;
+      case 'precision-shot':
+        this.noiseHit(now, .055, .2, 3600, 'highpass', this.effects);
+        this.tone(110, now, .24, .12, 'triangle', this.effects, 38);
+        this.noiseHit(now + .06, .28, .055, 720, 'lowpass', this.effects);
+        break;
+      case 'heavy-shot':
+        this.noiseHit(now, .065, .17, 1800, 'highpass', this.effects);
+        this.tone(100, now, .16, .12, 'triangle', this.effects, 34);
+        break;
+      case 'suppressed-shot':
+        this.noiseHit(now, .035, .075, 1500, 'bandpass', this.effects);
+        this.tone(240, now, .055, .045, 'triangle', this.effects, 120);
+        break;
+      case 'electric':
+        this.tone(720, now, .11, .05, 'sawtooth', this.effects, 210);
+        this.noiseHit(now, .075, .07, 2600, 'bandpass', this.effects);
+        break;
+      case 'flame':
+        this.noiseHit(now, .23, .08, 950, 'lowpass', this.effects);
+        this.tone(82, now, .18, .025, 'triangle', this.effects, 55);
+        break;
+      case 'throw':
+        this.noiseHit(now, .13, .055, 1150, 'bandpass', this.effects);
+        this.tone(410, now, .035, .025, 'triangle', this.effects, 240);
+        break;
+      case 'launch':
+        this.noiseHit(now, .24, .14, 1250, 'bandpass', this.effects);
+        this.tone(150, now, .26, .1, 'triangle', this.effects, 42);
+        break;
+      case 'heal':
+        this.noiseHit(now, .06, .025, 2000, 'bandpass', this.effects);
+        this.tone(440, now, .18, .04, 'sine', this.effects);
+        this.tone(660, now + .12, .24, .035, 'sine', this.effects);
+        break;
+      case 'armor':
+        this.noiseHit(now, .09, .065, 720, 'lowpass', this.effects);
+        this.tone(330, now + .06, .17, .045, 'triangle', this.effects, 494);
+        break;
+      case 'spray':
+        this.noiseHit(now, .28, .065, 3100, 'highpass', this.effects);
         break;
       case 'reload':
         this.noiseHit(now, .055, .06, 2100, 'bandpass', this.effects);
