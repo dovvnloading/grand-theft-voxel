@@ -1,12 +1,12 @@
 import type { GameInput } from './core/types';
 
-export type BindingAction = 'accelerate' | 'reverse' | 'left' | 'right' | 'handbrake' | 'interact' | 'sprint' | 'attack' | 'sneak' | 'command';
+export type BindingAction = 'accelerate' | 'reverse' | 'left' | 'right' | 'handbrake' | 'interact' | 'sprint' | 'attack' | 'sneak' | 'command' | 'reload' | 'weaponCycle';
 export type Bindings = Record<BindingAction, string>;
 export type MenuDirection = 'up' | 'down' | 'left' | 'right';
 export const DEFAULT_BINDINGS: Bindings = {
   accelerate: 'KeyW', reverse: 'KeyS', left: 'KeyA', right: 'KeyD',
   handbrake: 'Space', interact: 'KeyE', sprint: 'ShiftLeft',
-  attack: 'KeyF', sneak: 'KeyC', command: 'KeyQ',
+  attack: 'KeyF', sneak: 'KeyC', command: 'KeyQ', reload: 'KeyX', weaponCycle: 'KeyV',
 };
 const blocked = new Set(['Tab', 'Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight']);
 const deadzone = (n: number, threshold = .16) => Math.abs(n) < threshold ? 0 : Math.sign(n) * (Math.abs(n) - threshold) / (1 - threshold);
@@ -42,7 +42,7 @@ export class InputController {
   private mouseAttack = false;
   private mouseAttackPressed = false;
   private touchAttackPressed = false;
-  private touch = { throttle: 0, steer: 0, handbrake: false, interact: false, attack: false, dodge: false, sneak: false, command: false };
+  private touch = { throttle: 0, steer: 0, handbrake: false, interact: false, attack: false, dodge: false, sneak: false, command: false, reload: false, weaponCycle: false };
   private abort = new AbortController();
 
   constructor(private now: () => number = () => performance.now()) {
@@ -104,6 +104,8 @@ export class InputController {
         if (action === 'interact') this.touch.interact = true;
         if (action === 'dodge') this.touch.dodge = true;
         if (action === 'command') this.touch.command = true;
+        if (action === 'reload') this.touch.reload = true;
+        if (action === 'weapon') this.touch.weaponCycle = true;
         if (action === 'attack') this.touchAttackPressed = true;
       }, { signal: this.abort.signal });
       button.addEventListener('pointerup', release, { signal: this.abort.signal });
@@ -133,6 +135,12 @@ export class InputController {
     let dodge = this.pressed.has(this.bindings.handbrake) || this.touch.dodge;
     let sneak = k('sneak') || this.touch.sneak;
     let command = this.pressed.has(this.bindings.command) || this.touch.command;
+    let reload = this.pressed.has(this.bindings.reload) || this.touch.reload;
+    let weaponCycle = this.pressed.has(this.bindings.weaponCycle) || this.touch.weaponCycle;
+    // Existing custom number-key bindings retain priority over quick slots.
+    const bound = new Set(Object.values(this.bindings));
+    let weaponSlot = [1, 2, 3, 4].find(n => this.pressed.has(`Digit${n}`) && !bound.has(`Digit${n}`));
+    if (weaponSlot !== undefined) weaponSlot--;
     let aimX = 0, aimZ = 0;
     let moveX = steer;
     let moveZ = -throttle;
@@ -163,6 +171,9 @@ export class InputController {
           dodge ||= !!buttons[1] && !this.lastButtons[1];
           sneak = lt > .35;
           command ||= !!buttons[2] && !this.lastButtons[2];
+          reload ||= !!buttons[13] && !this.lastButtons[13];
+          weaponCycle ||= !!buttons[15] && !this.lastButtons[15];
+          if (buttons[14] && !this.lastButtons[14]) weaponSlot = 0;
           aimX = rx; aimZ = ry;
         }
       }
@@ -193,11 +204,11 @@ export class InputController {
     handbrake ||= this.touch.handbrake;
     sprint ||= this.touch.handbrake;
     this.pressed.clear();
-    this.touch.interact = false; this.touch.dodge = false; this.touch.command = false; this.mouseAttackPressed = false; this.touchAttackPressed = false;
+    this.touch.interact = false; this.touch.dodge = false; this.touch.command = false; this.touch.reload = false; this.touch.weaponCycle = false; this.mouseAttackPressed = false; this.touchAttackPressed = false;
     if (!wasEnabled || !this.enabled) return { throttle: 0, steer: 0, brake: 0, handbrake: false, moveX: 0, moveZ: 0, sprint: false, interact: false, attack: false, dodge: false, sneak: false, command: false, aimX: 0, aimZ: 0 };
-    return { throttle, steer: Math.max(-1, Math.min(1, steer * this.steeringSensitivity)), brake, handbrake, moveX, moveZ, sprint, interact, attack, dodge, sneak, command, aimX, aimZ };
+    return { throttle, steer: Math.max(-1, Math.min(1, steer * this.steeringSensitivity)), brake, handbrake, moveX, moveZ, sprint, interact, attack, dodge, sneak, command, aimX, aimZ, reload, weaponCycle, weaponSlot };
   }
 
-  clear(): void { this.keys.clear(); this.pressed.clear(); this.pointers.clear(); this.menuDirection = null; this.mouseAttack = false; this.mouseAttackPressed = false; this.touchAttackPressed = false; this.aimPointer = null; this.touch = { throttle: 0, steer: 0, handbrake: false, interact: false, attack: false, dodge: false, sneak: false, command: false }; }
+  clear(): void { this.keys.clear(); this.pressed.clear(); this.pointers.clear(); this.menuDirection = null; this.mouseAttack = false; this.mouseAttackPressed = false; this.touchAttackPressed = false; this.aimPointer = null; this.touch = { throttle: 0, steer: 0, handbrake: false, interact: false, attack: false, dodge: false, sneak: false, command: false, reload: false, weaponCycle: false }; }
   dispose(): void { this.abort.abort(); this.clear(); }
 }

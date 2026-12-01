@@ -1,0 +1,182 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import * as THREE from 'three';
+import { CROWD_BODY_SECONDS, CROWD_LIMIT, CROWD_VISIBLE_LIMIT, createCrowd, damageCivilian, panicCrowd, stepCrowd } from '../game/core/crowd';
+import { sweptVehiclePedestrianContact } from '../game/core/pedestrian-impact';
+import { clearFootSegment } from '../game/core/foot-navigation';
+import { createGame, FIXED_STEP, resetCheckpoint } from '../game/core/simulation';
+import type { GameEvent, GameState, VehicleState, WorldDefinition } from '../game/core/types';
+import { CITY_DISTRICTS, districtAt } from '../game/city-content';
+import { vehicleSpec, VEHICLE_CATALOG } from '../game/vehicle-catalog';
+import { createStreetLife } from '../game/render/street-life';
+import { WORLD } from '../game/world';
+
+function openWorld(): WorldDefinition {
+  return { bounds: { minX: -100, maxX: 100, minZ: -100, maxZ: 100 },
+    roads: { vertical: [-80, 0, 80], horizontal: [-80, 0, 80], width: 14 }, obstacles: [],
+    locations: { yard: { x: -25, z: 25 }, starter: { x: -20, z: 25 }, target: { x: 20, z: 25 },
+      repair: { x: -30, z: 30 }, sideJob: { x: -20, z: 30 }, sideDrop: { x: -30, z: 25 } } };
+}
+function fixture(world = openWorld()) {
+  const state = createGame(world, 42), ped = state.crowd[0];
+  state.crowd = [ped]; state.vehicles = []; state.peds = [];
+  Object.assign(state.player, { x: 0, z: 0, vehicleId: null });
+  Object.assign(ped, { x: 0, z: 0, heading: 0, previous: { x: 0, z: 0, heading: 0 },
+    route: { a: { x: 0, z: -20 }, b: { x: 0, z: 20 }, length: 40 }, progress: 20, mode: 'idle', idleTimer: 100 });
+  const events: GameEvent[] = [];
+  const emit = (type: GameEvent['type'], key: string, extra?: Partial<GameEvent>) => events.push({ id: events.length + 1, type, key, ...extra });
+  return { state, ped, world, events, emit };
+}
+function carFixture(): VehicleState { return createGame(openWorld(), 42).vehicles[0]; }
+function advance(state: GameState, seconds: number, world: WorldDefinition, emit: (type: GameEvent['type'], key: string, extra?: Partial<GameEvent>) => void) {
+  for (let tick = 0; tick < Math.ceil(seconds / FIXED_STEP); tick++) stepCrowd(state, FIXED_STEP, world, emit);
+}
+
+test('crowds are reproducible, bounded and distributed on clear sidewalks in every district', () => {
+  const first = createCrowd(WORLD, 123), second = createCrowd(WORLD, 123);
+  assert.deepEqual(first, second); assert.notDeepEqual(first, createCrowd(WORLD, 124));
+  assert.ok(first.length > 96 && first.length <= CROWD_LIMIT);
+  assert.equal(new Set(first.map(ped => ped.id)).size, first.length);
+  for (const district of CITY_DISTRICTS) assert.ok(first.some(ped => districtAt(ped.x, ped.z)?.id === district.id), district.id);
+  for (const ped of first) {
+    assert.ok(clearFootSegment(ped.route.a, ped.route.b, WORLD, .65), ped.id);
+    assert.ok(clearFootSegment(ped, ped, WORLD, .48), ped.id);
+    assert.ok(ped.health === 100 && ped.mode === 'walk');
+  }
+});
+
+test('swept oriented footprints catch forward, reverse and lateral high-speed crossings', () => {
+  const car = carFixture();
+  for (const [heading, from, to, normal] of [
+    [0, { x: 0, z: 6 }, { x: 0, z: -6 }, { x: 0, z: -1 }],
+    [0, { x: 0, z: -6 }, { x: 0, z: 6 }, { x: 0, z: 1 }],
+    [Math.PI / 2, { x: -6, z: 0 }, { x: 6, z: 0 }, { x: 1, z: 0 }],
+  ] as const) {
+    Object.assign(car, to, { heading, vx: (to.x - from.x) / FIXED_STEP, vz: (to.z - from.z) / FIXED_STEP,
+      previous: { ...from, heading } });
+    const hit = sweptVehiclePedestrianContact({ x: 0, z: 0 }, .5, car);
+    assert.ok(hit); assert.ok(hit.time > 0 && hit.time < 1);
+    assert.ok(hit.nx * normal.x + hit.nz * normal.z > .999);
+    assert.ok(hit.closingSpeed > 700);
+  }
+});
+
+test('a grazing corner is swept exactly and near misses outside the rounded footprint stay clear', () => {
+  const car = carFixture(), halfWidth = vehicleSpec(car).width / 2;
+  Object.assign(car, { x: 0, z: -6, heading: 0, vx: 0, vz: -30, previous: { x: 0, z: 6, heading: 0 } });
+  const graze = sweptVehiclePedestrianContact({ x: halfWidth + .49999, z: 0 }, .5, car);
+  assert.ok(graze, 'an almost-tangent rounded corner cannot fall between samples');
+  assert.ok(graze.nx > .99); assert.ok(graze.closingSpeed > 0 && graze.closingSpeed < 10);
+  assert.equal(sweptVehiclePedestrianContact({ x: halfWidth + .5001, z: 0 }, .5, car), null);
+});
+
+test('stationary and separating contacts have no injury speed; relative movement is respected', () => {
+  const car = carFixture(), halfLength = vehicleSpec(car).length / 2;
+  Object.assign(car, { x: 0, z: 0, heading: 0, vx: 0, vz: 0, previous: { x: 0, z: 0, heading: 0 } });
+  const point = { x: 0, z: -halfLength - .3 };
+  assert.equal(sweptVehiclePedestrianContact(point, .5, car)?.closingSpeed, 0);
+  const walking = sweptVehiclePedestrianContact(point, .5, car, { x: 0, z: 8 });
+  assert.ok(walking && walking.closingSpeed === 8);
+  assert.equal(walking.vehicleClosingSpeed, 0, 'running into parked body is not vehicle-inflicted damage');
+  car.vz = 12;
+  assert.equal(sweptVehiclePedestrianContact(point, .5, car)?.closingSpeed, 0, 'moving away must not damage');
+  assert.equal(sweptVehiclePedestrianContact(point, .5, car)?.vehicleClosingSpeed, -12);
+  car.vz = -12;
+  assert.equal(sweptVehiclePedestrianContact(point, .5, car, { x: 0, z: -12 })?.closingSpeed, 0, 'matching velocity is harmless');
+});
+
+test('rotating long vehicles use their actual body dimensions rather than a circular approximation', () => {
+  const car = carFixture(), long = [...VEHICLE_CATALOG].sort((a, b) => b.spec.length - a.spec.length)[0];
+  Object.assign(car, { modelId: long.id, kind: long.kind, x: 0, z: 0, heading: Math.PI / 2, vx: 0, vz: 0,
+    previous: { x: 0, z: 0, heading: 0 } });
+  const hit = sweptVehiclePedestrianContact({ x: long.spec.length / 2 - .25, z: 0 }, .5, car);
+  assert.ok(hit); assert.ok(hit.time > 0 && hit.time < 1); assert.ok(hit.closingSpeed > 0);
+  assert.equal(sweptVehiclePedestrianContact({ x: long.spec.length / 2 + 1, z: 0 }, .5, car), null);
+});
+
+test('vehicle impacts deal one closing-speed hit and persist a fatal body with attribution', () => {
+  const { state, ped, world, events, emit } = fixture(), car = carFixture();
+  Object.assign(car, { x: 0, z: -4, heading: 0, vx: 0, vz: -28, speed: 28,
+    previous: { x: 0, z: 4, heading: 0 } }); state.vehicles = [car];
+  stepCrowd(state, FIXED_STEP, world, emit);
+  assert.equal(ped.health, 0); assert.equal(ped.mode, 'dead'); assert.ok(ped.vz < 0);
+  assert.equal(events.length, 1); assert.equal(events[0].impact?.source, 'vehicle');
+  assert.equal(events[0].impact?.fatal, true); assert.equal(events[0].impact?.instigatorId, car.id);
+  car.previous = { x: car.x, z: car.z, heading: car.heading }; car.vz = 0; car.speed = 0;
+  advance(state, 3, world, emit);
+  assert.equal(events.length, 1); assert.equal(ped.health, 0); assert.equal(ped.mode, 'dead'); assert.ok(ped.bodyTimer > 2.9);
+});
+
+test('parking-speed nudges separate pedestrians without damage or blood events', () => {
+  const { state, ped, world, events, emit } = fixture(), car = carFixture();
+  const z = vehicleSpec(car).length / 2 + .2;
+  Object.assign(car, { x: 0, z, heading: 0, vx: 0, vz: -2, speed: 2,
+    previous: { x: 0, z: z + 2 * FIXED_STEP, heading: 0 } });
+  state.vehicles = [car]; stepCrowd(state, FIXED_STEP, world, emit);
+  assert.equal(ped.health, 100); assert.equal(events.length, 0); assert.ok(ped.z < -.25);
+  assert.equal(ped.mode, 'panic');
+});
+
+test('nonfatal hits interrupt locomotion, recover into panic and respect firearm cadence', () => {
+  const { state, ped, world, events, emit } = fixture();
+  assert.equal(damageCivilian(state, ped, 18, 'firearm', 1, 0, .45, emit), true);
+  assert.equal(ped.mode, 'downed'); assert.equal(ped.health, 82);
+  assert.equal(damageCivilian(state, ped, 18, 'firearm', 1, 0, .45, emit), false);
+  advance(state, .1, world, emit);
+  assert.equal(damageCivilian(state, ped, 18, 'firearm', 1, 0, .45, emit), true);
+  assert.equal(ped.health, 64); assert.equal(events.length, 2);
+  advance(state, 1.1, world, emit);
+  assert.equal(ped.mode, 'panic'); assert.ok(ped.x > 0); assert.equal(ped.health, 64);
+  assert.equal(damageCivilian(state, ped, NaN, 'firearm', 1, 0, .5, emit), false);
+});
+
+test('civilian panic flees visible danger, respects cover and returns physically to the route', () => {
+  const world = openWorld(); world.obstacles = [{ id: 'wall', x: 2, z: 0, width: 1, depth: 30, height: 3 }];
+  const { state, ped, emit } = fixture(world);
+  panicCrowd(state, { x: -3, z: 0 }, 20);
+  assert.equal(ped.mode, 'panic');
+  advance(state, 2, world, emit);
+  assert.ok(ped.x < 1.03, 'panic does not run through the wall');
+  assert.ok(Math.hypot(ped.x + 3, ped.z) > 3.5, 'panic makes actual progress away from danger');
+  assert.ok(clearFootSegment(ped, ped, world, .48));
+  advance(state, 5, world, emit);
+  assert.notEqual(ped.mode, 'panic'); assert.ok(Math.abs(ped.x) < .15, 'return uses continuous movement back to the clear sidewalk');
+});
+
+test('bodies remain in view indefinitely and are recycled only after time and distance gates', () => {
+  const { state, ped, world, emit } = fixture();
+  damageCivilian(state, ped, 100, 'firearm', 0, -1, .5, emit);
+  ped.vx = 0; ped.vz = 0; ped.bodyTimer = CROWD_BODY_SECONDS + 1;
+  state.player.x = 500; state.player.z = 500;
+  const view = { minX: -30, maxX: 30, minZ: -30, maxZ: 30 };
+  stepCrowd(state, FIXED_STEP, world, emit, view);
+  assert.equal(ped.mode, 'dead'); assert.equal(ped.generation, 0);
+  stepCrowd(state, FIXED_STEP, world, emit, { minX: 450, maxX: 550, minZ: 450, maxZ: 550 });
+  assert.equal(ped.mode, 'walk'); assert.equal(ped.health, 100); assert.equal(ped.generation, 1);
+});
+
+test('checkpoint recovery resets ephemeral injuries without changing population or mission actor saves', () => {
+  const state = createGame(WORLD, 42), expected = createCrowd(WORLD, 42);
+  damageCivilian(state, state.crowd[0], 100, 'vehicle', 1, 0, 1, () => {});
+  resetCheckpoint(state, WORLD);
+  assert.deepEqual(state.crowd, expected);
+  assert.equal(state.checkpoint.peds, undefined);
+  assert.equal('crowd' in state.checkpoint, false);
+});
+
+test('street-life rendering is read-only, uses bounded instancing and keeps fallen bodies prone', () => {
+  const { state, ped } = fixture(), scene = new THREE.Scene(), view = createStreetLife(scene);
+  state.crowd = Array.from({ length: CROWD_VISIBLE_LIMIT + 20 }, (_, index) => ({ ...structuredClone(ped), id: `render-${index}`, x: index * .01 }));
+  const before = structuredClone(state.crowd);
+  view.update(state, .016, { x: 0, z: 0 }, { minX: -50, maxX: 50, minZ: -50, maxZ: 50 }, .5);
+  assert.deepEqual(state.crowd, before);
+  const mesh = scene.getObjectByName('vesper-sidewalk-crowd') as THREE.InstancedMesh;
+  assert.equal(mesh.count, CROWD_VISIBLE_LIMIT * 11); assert.equal(view.population, state.crowd.length);
+  state.crowd = [ped]; ped.mode = 'dead'; ped.health = 0; ped.downTime = 1;
+  view.update(state, .016, ped, { minX: -50, maxX: 50, minZ: -50, maxZ: 50 });
+  const matrix = new THREE.Matrix4(); mesh.getMatrixAt(0, matrix);
+  const position = new THREE.Vector3().setFromMatrixPosition(matrix);
+  assert.ok(position.y < .6, 'torso stays on the street');
+  assert.ok(matrix.elements.every(Number.isFinite));
+  view.dispose(); assert.equal(scene.children.length, 0);
+});

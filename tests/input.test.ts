@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { InputController } from '../game/input';
+import { DEFAULT_BINDINGS, InputController } from '../game/input';
 
 function setup() {
   const previousWindow = Object.getOwnPropertyDescriptor(globalThis, 'window');
@@ -215,5 +215,151 @@ test('a quick keyboard or touch strike survives release before the next sampled 
     env.input.attachTouch({ querySelectorAll: () => [strike] } as unknown as HTMLElement);
     strike.pointer('pointerdown', 1); strike.pointer('pointerup', 1);
     assert.equal(env.input.sample().attack, true); assert.equal(env.input.sample().attack, false);
+  } finally { env.close(); }
+});
+
+test('quick reload, cycle and direct-slot key taps survive release before sampling and emit once', () => {
+  const env = setup();
+  try {
+    env.disconnect(); env.input.enabled = true; env.input.inVehicle = false;
+    for (const key of ['KeyX', 'KeyV']) { env.key('keydown', key); env.key('keyup', key); }
+    const first = env.input.sample();
+    assert.equal(first.reload, true); assert.equal(first.weaponCycle, true);
+    const consumed = env.input.sample();
+    assert.equal(consumed.reload, false); assert.equal(consumed.weaponCycle, false);
+    for (let slot = 0; slot < 4; slot++) {
+      const key = `Digit${slot + 1}`;
+      env.key('keydown', key); env.key('keyup', key);
+      assert.equal(env.input.sample().weaponSlot, slot);
+      assert.equal(env.input.sample().weaponSlot, undefined);
+    }
+  } finally { env.close(); }
+});
+
+test('held equipment keys and keyboard autorepeat never cycle or reload repeatedly', () => {
+  const env = setup();
+  try {
+    env.disconnect(); env.input.enabled = true; env.input.inVehicle = false;
+    for (const key of ['KeyX', 'KeyV', 'Digit3']) env.key('keydown', key);
+    const first = env.input.sample();
+    assert.equal(first.reload, true); assert.equal(first.weaponCycle, true); assert.equal(first.weaponSlot, 2);
+    for (let i = 0; i < 3; i++) {
+      for (const code of ['KeyX', 'KeyV', 'Digit3']) env.windowTarget.dispatchEvent(Object.assign(new Event('keydown'), { code, repeat: true }));
+      const held = env.input.sample();
+      assert.equal(held.reload, false); assert.equal(held.weaponCycle, false); assert.equal(held.weaponSlot, undefined);
+    }
+    env.key('keyup', 'KeyV'); env.key('keydown', 'KeyV');
+    assert.equal(env.input.sample().weaponCycle, true, 'a new press remains available');
+  } finally { env.close(); }
+});
+
+test('custom number-key bindings retain their actions and suppress conflicting equipment shortcuts', () => {
+  const env = setup();
+  try {
+    env.disconnect(); env.input.enabled = true; env.input.inVehicle = false;
+    env.input.bindings = { ...DEFAULT_BINDINGS, accelerate: 'Digit1', reload: 'Digit2', weaponCycle: 'Digit3', attack: 'Digit4' };
+    env.key('keydown', 'Digit1');
+    const move = env.input.sample(); assert.equal(move.throttle, 1); assert.equal(move.weaponSlot, undefined);
+    env.key('keyup', 'Digit1');
+    for (const [code, action] of [['Digit2', 'reload'], ['Digit3', 'weaponCycle'], ['Digit4', 'attack']] as const) {
+      env.key('keydown', code); env.key('keyup', code);
+      const input = env.input.sample(); assert.equal(input[action], true); assert.equal(input.weaponSlot, undefined);
+    }
+    env.input.bindings = { ...DEFAULT_BINDINGS, attack: 'Digit2' };
+    env.key('keydown', 'Digit3'); env.key('keyup', 'Digit3');
+    assert.equal(env.input.sample().weaponSlot, 2, 'unbound slots remain usable with a custom neighboring binding');
+  } finally { env.close(); }
+});
+
+test('on-foot controller D-pad equipment controls preserve radio, companion and shoulder-zoom mappings', () => {
+  const env = setup();
+  try {
+    env.input.enabled = true; env.input.inVehicle = false;
+    let radio = 0; const tunes: number[] = [], zoom: number[] = [];
+    env.input.onRadio = () => radio++; env.input.onTune = delta => tunes.push(delta); env.input.onZoom = delta => zoom.push(delta);
+    env.pad.buttons[15].pressed = true;
+    assert.equal(env.input.sample().weaponCycle, true); assert.equal(env.input.sample().weaponCycle, false);
+    env.pad.buttons[15].pressed = false; env.input.sample();
+    env.pad.buttons[13].pressed = true;
+    assert.equal(env.input.sample().reload, true); assert.equal(env.input.sample().reload, false);
+    env.pad.buttons[13].pressed = false; env.input.sample();
+    env.pad.buttons[14].pressed = true;
+    assert.equal(env.input.sample().weaponSlot, 0); assert.equal(env.input.sample().weaponSlot, undefined);
+    assert.equal(radio, 0); assert.deepEqual(tunes, []); assert.deepEqual(zoom, []);
+    env.pad.buttons[14].pressed = false; env.input.sample();
+    env.pad.buttons[2].pressed = true; env.pad.buttons[4].pressed = true; env.pad.buttons[5].pressed = true;
+    const companion = env.input.sample(); assert.equal(companion.command, true); assert.equal(companion.weaponCycle, false);
+    assert.equal(companion.reload, false); assert.equal(companion.weaponSlot, undefined);
+    assert.deepEqual(zoom, [1, -1]); assert.equal(radio, 0);
+
+    for (const button of env.pad.buttons) button.pressed = false;
+    env.input.sample(); env.input.inVehicle = true;
+    env.pad.buttons[14].pressed = true; env.pad.buttons[2].pressed = true;
+    const carLeft = env.input.sample(); assert.equal(carLeft.weaponSlot, undefined); assert.equal(radio, 1); assert.deepEqual(tunes, [-1]);
+    env.pad.buttons[14].pressed = false; env.pad.buttons[2].pressed = false; env.input.sample();
+    env.pad.buttons[15].pressed = true; env.pad.buttons[13].pressed = true;
+    const carRight = env.input.sample(); assert.equal(carRight.weaponCycle, false); assert.equal(carRight.reload, false);
+    assert.deepEqual(tunes, [-1, 1]); assert.deepEqual(zoom, [1, -1]);
+  } finally { env.close(); }
+});
+
+test('touch equipment taps are buffered once and do not interrupt a held movement finger', () => {
+  const env = setup();
+  try {
+    env.disconnect(); env.input.enabled = true; env.input.inVehicle = false;
+    const forward = new TouchButton('forward'), weapon = new TouchButton('weapon'), reload = new TouchButton('reload');
+    env.input.attachTouch({ querySelectorAll: () => [forward, weapon, reload] } as unknown as HTMLElement);
+    forward.pointer('pointerdown', 1);
+    weapon.pointer('pointerdown', 2); weapon.pointer('pointerup', 2);
+    reload.pointer('pointerdown', 3); reload.pointer('pointerup', 3);
+    const quick = env.input.sample();
+    assert.equal(quick.weaponCycle, true); assert.equal(quick.reload, true); assert.equal(quick.throttle, 1);
+    const consumed = env.input.sample();
+    assert.equal(consumed.weaponCycle, false); assert.equal(consumed.reload, false); assert.equal(consumed.throttle, 1);
+    weapon.pointer('pointerdown', 4); reload.pointer('pointerdown', 5);
+    const pressed = env.input.sample(); assert.equal(pressed.weaponCycle, true); assert.equal(pressed.reload, true);
+    const held = env.input.sample(); assert.equal(held.weaponCycle, false); assert.equal(held.reload, false);
+    weapon.pointer('pointercancel', 4); reload.pointer('lostpointercapture', 5);
+    assert.equal(env.input.sample().throttle, 1);
+  } finally { env.close(); }
+});
+
+test('blur and menu sampling discard queued equipment actions from keyboard and touch', () => {
+  const env = setup();
+  try {
+    env.disconnect(); env.input.enabled = true; env.input.inVehicle = false;
+    const weapon = new TouchButton('weapon'), reload = new TouchButton('reload');
+    env.input.attachTouch({ querySelectorAll: () => [weapon, reload] } as unknown as HTMLElement);
+    const queue = () => {
+      for (const code of ['KeyX', 'KeyV', 'Digit4']) { env.key('keydown', code); env.key('keyup', code); }
+      weapon.pointer('pointerdown', 1); reload.pointer('pointerdown', 2);
+    };
+    const inert = (input: ReturnType<InputController['sample']>) => {
+      assert.equal(!!input.reload, false); assert.equal(!!input.weaponCycle, false); assert.equal(input.weaponSlot, undefined);
+    };
+    queue(); env.windowTarget.dispatchEvent(new Event('blur')); inert(env.input.sample());
+    env.input.enabled = false; queue(); inert(env.input.sample());
+    env.input.enabled = true; inert(env.input.sample());
+    queue(); env.input.clear(); inert(env.input.sample());
+  } finally { env.close(); }
+});
+
+test('controller pause and resume frames cannot leak equipment edges into gameplay', () => {
+  const env = setup();
+  try {
+    env.input.enabled = true; env.input.inVehicle = false;
+    env.input.onPause = () => { env.input.enabled = false; env.input.clear(); };
+    env.input.onActivate = () => { env.input.enabled = true; env.input.clear(); };
+    env.pad.buttons[9].pressed = true; env.pad.buttons[15].pressed = true; env.pad.buttons[13].pressed = true;
+    const paused = env.input.sample();
+    assert.equal(env.input.enabled, false); assert.equal(!!paused.weaponCycle, false); assert.equal(!!paused.reload, false);
+    env.pad.buttons[9].pressed = false; env.pad.buttons[15].pressed = false; env.pad.buttons[13].pressed = false;
+    env.input.sample();
+    env.pad.buttons[0].pressed = true; env.pad.buttons[14].pressed = true;
+    const resumed = env.input.sample(); assert.equal(env.input.enabled, true); assert.equal(resumed.weaponSlot, undefined);
+    env.pad.buttons[0].pressed = false;
+    const held = env.input.sample(); assert.equal(held.weaponSlot, undefined); assert.equal(held.weaponCycle, false); assert.equal(held.reload, false);
+    env.pad.buttons[14].pressed = false; env.input.sample(); env.pad.buttons[14].pressed = true;
+    assert.equal(env.input.sample().weaponSlot, 0, 'a deliberate new press after resume still holsters');
   } finally { env.close(); }
 });

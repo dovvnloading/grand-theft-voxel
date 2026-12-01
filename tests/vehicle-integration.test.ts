@@ -179,6 +179,9 @@ test('an on-foot taxi acceptance uses the nearby car that can actually seat the 
 test('the physical companion waits for a passenger seat and can board and leave a large transport', () => {
   const world = emptyWorld(), state = emptyState(world), car = activeVehicle(state)!;
   Object.assign(car, { x: 0, z: 0 }); Object.assign(state.player, { x: 0, z: 0 });
+  // This fixture relocates directly, bypassing integrateCar's pose capture.
+  // A teleport is not a physical sweep through the companion.
+  car.previous = { x: car.x, z: car.z, heading: car.heading };
   useModel(car, VEHICLE_CATALOG.find(model => model.seats === 1)!);
   spawnM03Actors(state); state.peds = state.peds.filter(actor => actor.role === 'worker');
   const worker = state.peds[0]; Object.assign(worker, { ...vehicleExitPositions(car, 2.8, 4)[0], mode: 'following' });

@@ -1041,7 +1041,7 @@ export function stepGame(s: GameState, input: GameInput, dt: number, w: WorldDef
     for (const car of s.vehicles) {
       if (s.player.damageCooldown > 0) break;
       const hit = sweptVehiclePedestrianContact(s.player, .5, car, { x: mx * speed * magnitude, z: mz * speed * magnitude }, dt);
-      if (!hit || hit.closingSpeed <= 4) continue;
+      if (!hit || hit.vehicleClosingSpeed <= 2.8 || hit.closingSpeed <= 4) continue;
       const damage = Math.min(s.player.health, (hit.closingSpeed - 3) * 3.5);
       s.player.health = Math.max(0, s.player.health - damage); s.player.damageCooldown = 1.2;
       s.player.x += hit.nx * Math.min(3, hit.depth + .7); s.player.z += hit.nz * Math.min(3, hit.depth + .7); resolveFoot(s.player, w);

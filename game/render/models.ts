@@ -41,7 +41,7 @@ export function poseCharacter(model: THREE.Group, phase: number, amount: number,
 /** Action silhouettes on the same rigid rig; call after the base gait. */
 export function poseCharacterAction(model: THREE.Group, action: {
   strike?: number; dodge?: number; sneaking?: boolean; windup?: number;
-  stunned?: boolean; downed?: boolean; retreating?: boolean;
+  stunned?: boolean; downed?: boolean; retreating?: boolean; armed?: boolean; recoil?: number; reloading?: boolean;
 }): void {
   const rig = model.userData.characterRig as CharacterRig | undefined;
   if (!rig) return;
@@ -67,8 +67,57 @@ export function poseCharacterAction(model: THREE.Group, action: {
   } else if ((action.windup ?? 0) > 0) {
     rig.rightArm.rotation.set(-.65, -.25, -.3);
     rig.leftArm.rotation.set(.7, .1, .1); rig.root.rotation.y = .22;
+  } else if (action.armed) {
+    if (action.reloading) {
+      rig.rightArm.rotation.set(.9, -.2, -.2); rig.leftArm.rotation.set(.7, .6, -.15);
+    } else {
+      const recoil = THREE.MathUtils.clamp(action.recoil ?? 0, 0, 1);
+      rig.rightArm.rotation.set(1.5 + recoil * .16, .05, -.05);
+      rig.leftArm.rotation.set(1.25 + recoil * .08, -.38, .18);
+      rig.root.rotation.x += recoil * .035;
+    }
   } else if (action.retreating) {
     rig.leftArm.rotation.x = 1.1; rig.rightArm.rotation.x = 1.1;
+  }
+}
+
+type CharacterWeapon = 'unarmed' | 'sidearm' | 'automatic' | 'scattergun';
+
+/** Original fictional weapon silhouettes, each baked into one owned mesh. */
+function createCharacterWeapon(kind: Exclude<CharacterWeapon, 'unarmed'>): THREE.Group {
+  const group = new THREE.Group(); group.name = `held-${kind}`;
+  const steel = new THREE.MeshStandardMaterial({ color: 0x32464c, roughness: .5, metalness: .35 });
+  const grip = new THREE.MeshStandardMaterial({ color: 0x705644, roughness: .85 });
+  const accent = new THREE.MeshStandardMaterial({ color: 0xb0b29b, roughness: .55 });
+  if (kind === 'sidearm') {
+    box(group, steel, 0, .045, -.08, .15, .16, .48);
+    box(group, grip, 0, -.13, .075, .13, .28, .17);
+    box(group, accent, 0, .14, -.19, .055, .04, .045);
+  } else {
+    const scattergun = kind === 'scattergun';
+    box(group, steel, 0, .02, -.15, scattergun ? .17 : .23, .19, scattergun ? .83 : .62);
+    box(group, steel, 0, .03, scattergun ? -.66 : -.54, .1, .1, scattergun ? .38 : .3);
+    box(group, grip, 0, -.025, .29, .16, .21, scattergun ? .38 : .25);
+    box(group, grip, 0, -.08, -.3, .19, .16, .25);
+    if (!scattergun) box(group, steel, 0, -.19, -.03, .13, .29, .16);
+    box(group, accent, 0, .145, -.22, .07, .045, .045);
+  }
+  bakeModel(group); return group;
+}
+
+/** Kept separate from character construction so unarmed NPCs retain one draw call. */
+export function poseCharacterWeapon(model: THREE.Group, equipped: CharacterWeapon, recoil = 0, reloading = false): void {
+  let weapons = model.userData.heldWeapons as Map<CharacterWeapon, THREE.Group> | undefined;
+  if (!weapons && equipped === 'unarmed') return;
+  if (!weapons) { weapons = new Map(); model.userData.heldWeapons = weapons; }
+  let held = weapons.get(equipped);
+  if (!held && equipped !== 'unarmed') {
+    held = createCharacterWeapon(equipped); weapons.set(equipped, held); model.add(held);
+  }
+  for (const [kind, mesh] of weapons) mesh.visible = kind === equipped;
+  if (held) {
+    held.position.set(.27, reloading ? 1.05 : 1.22, -.57 + THREE.MathUtils.clamp(recoil, 0, 1) * .12);
+    held.rotation.set(reloading ? -.45 : 0, reloading ? -.6 : 0, reloading ? -.25 : 0);
   }
 }
 

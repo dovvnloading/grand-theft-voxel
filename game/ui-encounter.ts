@@ -1,5 +1,6 @@
 import type { GameState } from './core/types';
 import { keyLabel, type Bindings } from './input';
+import { WEAPON_ORDER, weaponDefinition } from './weapon-catalog';
 
 type Projection = (x: number, z: number, y?: number) => { x: number; y: number; visible: boolean };
 
@@ -38,15 +39,33 @@ export function updateEncounter(refs: Record<string, HTMLElement>, state: GameSt
   refs['foot-controls'].hidden = !foot;
   refs['touch-foot-actions'].hidden = !foot;
   refs['strike-key'].textContent = gamepad ? 'RT' : `${key('attack')} / CLICK`;
+  const combat = state.combat, weapon = weaponDefinition(combat.equipped);
+  const ammo = weapon ? combat.ammo[weapon.id] : undefined;
+  refs['weapon-name'].textContent = weapon?.shortName ?? 'UNARMED';
+  refs['weapon-ammo'].textContent = ammo ? `${ammo.magazine.toString().padStart(2, '0')} / ${ammo.reserve}` : '—';
+  refs['weapon-ammo'].classList.toggle('empty', !!ammo && ammo.magazine === 0);
+  refs['weapon-status'].textContent = combat.reloadTimer > 0 ? `RELOADING · ${combat.reloadTimer.toFixed(1)} S`
+    : ammo && ammo.magazine === 0 && ammo.reserve === 0 ? 'OUT OF AMMO · RESTOCK AT YARD'
+      : `${gamepad ? 'D-PAD →' : key('weaponCycle')} SWITCH${weapon ? ` · ${gamepad ? 'D-PAD ↓' : key('reload')} RELOAD` : ' · CLOSE QUARTERS'}`;
+  refs['reload-progress'].style.width = weapon && combat.reloadTimer > 0 ? `${(1 - combat.reloadTimer / weapon.reloadTime) * 100}%` : '0%';
+  refs['weapon-slots'].querySelectorAll<HTMLButtonElement>('button').forEach((button, index) => {
+    const selected = WEAPON_ORDER[index] === combat.equipped;
+    button.classList.toggle('selected', selected); button.setAttribute('aria-pressed', String(selected));
+  });
+  refs['attack-label'].textContent = weapon ? 'FIRE' : 'STRIKE';
+  refs['touch-attack'].textContent = weapon ? 'FIRE' : 'STRIKE';
   refs['dodge-key'].textContent = gamepad ? 'B' : key('handbrake');
-  refs['strike-ready'].style.opacity = state.foot.attackCooldown > 0 ? '.2' : '1';
+  refs['strike-ready'].style.opacity = (weapon ? combat.cooldown > 0 || combat.reloadTimer > 0 || ammo?.magazine === 0 : state.foot.attackCooldown > 0) ? '.2' : '1';
   refs['dodge-ready'].style.opacity = state.foot.dodgeCooldown > 0 ? '.2' : '1';
   refs['foot-help'].textContent = gamepad ? 'RS aim · LT sneak · A sprint' : `Mouse aim · ${key('sneak')} sneak · ${key('sprint')} sprint`;
   refs['aim-reticle'].hidden = !playing || !foot || state.recoveryTimer > 0;
   if (foot) {
-    const aim = project(state.player.x + state.foot.aimX * 2.8, state.player.z + state.foot.aimZ * 2.8, .25);
+    const reach = weapon ? Math.min(18, weapon.range * .4) : 2.8;
+    const aim = project(state.player.x + state.foot.aimX * reach, state.player.z + state.foot.aimZ * reach, .25);
     refs['aim-reticle'].hidden ||= !aim.visible;
-    refs['aim-reticle'].classList.toggle('striking', state.foot.attackTimer > 0);
+    refs['aim-reticle'].classList.toggle('striking', state.foot.attackTimer > 0 || combat.muzzleTimer > 0);
+    refs['aim-reticle'].classList.toggle('armed', !!weapon);
+    refs['aim-reticle'].classList.toggle('hit-confirmed', combat.hitMarker > 0);
     refs['aim-reticle'].style.transform = `translate(${aim.x}px, ${aim.y}px) translate(-50%, -50%)`;
   }
 }

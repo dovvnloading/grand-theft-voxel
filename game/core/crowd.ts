@@ -181,7 +181,8 @@ function respawn(ped: CrowdPedestrian, state: GameState, view?: ViewBounds): boo
 export function stepCrowd(state: GameState, dt: number, world: WorldDefinition, emit: CrowdEmit, view?: ViewBounds): void {
   if (!Number.isFinite(dt) || dt <= 0) return;
   const movingCars = state.vehicles.filter(car => Math.hypot(car.vx, car.vz) > .1
-    || Math.hypot(car.x - car.previous.x, car.z - car.previous.z) > .001).map(car => {
+    || Math.hypot(car.x - car.previous.x, car.z - car.previous.z) > .001
+    || Math.abs(Math.atan2(Math.sin(car.heading - car.previous.heading), Math.cos(car.heading - car.previous.heading))) > 1e-5).map(car => {
     const spec = vehicleSpec(car), reach = Math.hypot(spec.width / 2, spec.length / 2) + PEDESTRIAN_RADIUS;
     return { car, minX: Math.min(car.x, car.previous.x) - reach, maxX: Math.max(car.x, car.previous.x) + reach,
       minZ: Math.min(car.z, car.previous.z) - reach, maxZ: Math.max(car.z, car.previous.z) + reach };
@@ -204,6 +205,15 @@ export function stepCrowd(state: GameState, dt: number, world: WorldDefinition, 
         const damage = Math.min(100, (contact.closingSpeed - 2.4) * 6);
         damageCivilian(state, ped, damage, 'vehicle', contact.nx, contact.nz, contact.closingSpeed / 22, emit, car.id);
         break;
+      }
+      if (contact) {
+        // Gentle parking-speed nudges separate bodies without inventing blood
+        // or damage. A cooldown also must not leave a living body inside a car.
+        const overlap = pointVehicleContact(ped, PEDESTRIAN_RADIUS, car);
+        if (overlap) moveClear(ped, overlap.nx * (overlap.depth + .025), overlap.nz * (overlap.depth + .025), world);
+        if (contact.closingSpeed > .8 && ped.mode !== 'downed') {
+          ped.panicFrom = { x: car.x, z: car.z }; ped.panicTimer = Math.max(ped.panicTimer, 2.4); ped.mode = 'panic';
+        }
       }
       if (active && ped.mode !== 'downed' && car.speed > 5 && distanceSq(ped, car) < 35 ** 2) {
         const tx = car.x + car.vx * .55, tz = car.z + car.vz * .55;

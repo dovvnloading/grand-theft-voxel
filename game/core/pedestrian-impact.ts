@@ -6,6 +6,9 @@ export interface PedestrianVehicleImpact {
   nx: number; nz: number; depth: number;
   /** Metres per second toward the contact, including rotation and pedestrian movement. */
   closingSpeed: number;
+  /** Vehicle point velocity toward the pedestrian, before pedestrian-relative motion.
+   * Negative means the vehicle is separating; walking into a parked car is zero. */
+  vehicleClosingSpeed: number;
   /** Pedestrian position at the first contact; time is a fraction of this step. */
   x: number; z: number; time: number;
 }
@@ -85,9 +88,9 @@ export function sweptVehiclePedestrianContact(
       } else { localNX = 0; localNZ = localZ < 0 ? -1 : 1; depth = halfL - Math.abs(localZ) + radius; }
       const nx = localNX * c - localNZ * s, nz = localNX * s + localNZ * c;
       const angular = turn / dt;
-      const closingSpeed = Math.max(0, (vx - angular * relativeZ - pedestrianVelocity.x) * nx
-        + (vz + angular * relativeX - pedestrianVelocity.z) * nz);
-      return { nx, nz, depth, closingSpeed, x, z, time };
+      const vehicleClosingSpeed = (vx - angular * relativeZ) * nx + (vz + angular * relativeX) * nz;
+      const closingSpeed = Math.max(0, vehicleClosingSpeed - pedestrianVelocity.x * nx - pedestrianVelocity.z * nz);
+      return { nx, nz, depth, closingSpeed, vehicleClosingSpeed, x, z, time };
     }
     if (motion < 1e-9 || separation > motion * (1 - time)) return null;
     time += Math.max(1e-7, separation / motion);
