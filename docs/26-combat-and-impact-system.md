@@ -1,5 +1,7 @@
 # Combat, blood and pedestrian impacts
 
+For the subsequent weapon animation, blood, sound and visual-bench improvements, see [Combat presentation polish](29-combat-presentation-polish.md). The delivery record below describes the original system implementation.
+
 ## Delivery status
 
 Implemented on `codex/blood-and-impact-system` in [PR #7](https://github.com/dovvnloading/grand-theft-voxel/pull/7), starting from `91954c2`. The PR was opened before implementation and received separate simulation and presentation checkpoints. This record describes the implemented behavior and the remaining visual acceptance work.

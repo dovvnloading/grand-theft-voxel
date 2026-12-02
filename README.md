@@ -61,6 +61,8 @@ When someone needs a way out, **getting to the car is part of the job**. Tell yo
 
 You start **unarmed**, with the complete arsenal available. Press **B** or click **Arsenal** to browse nine equipment categories while the game is paused. **1–4** retain the original quick slots, **V** cycles and **X** reloads. Every item has a distinct voxel model, an action pose and feedback. Blood intensity can be set to **Full, Reduced or Off** without changing damage or mission behavior. See the [arsenal guide and acceptance record](docs/27-arsenal-expansion.md) for the complete roster and behavior.
 
+The three original firearms now have distinct mechanical handling, staged reloads and spring recoil. Richer bounded impact effects supplement the full arsenal, and a layered procedural stand-in covers any weapon recording that has not loaded. See the [presentation notes](docs/29-combat-presentation-polish.md) for details and the visual bench.
+
 <div align="center">
 
 ![Mara steps out of the Aster, answers the harbor payphone, returns to the car and pulls away.](docs/showcase/gameplay/street-life.gif)
@@ -262,6 +264,7 @@ Open the local address printed by Vite.
 | `npm run city:review -- --output artifacts/city-review` | Render nine deterministic city geometry views for inspecting crossings, entrances, roofs and the harbor without WebGL. This does not validate shaders or gameplay. |
 | `npm run arsenal:qa` | Run Chromium acceptance for arsenal controls and nine production city views, including railway crossings and the waterfront. Requires Playwright Chromium. Evidence goes to `artifacts/arsenal-qa/`. |
 | `npm run combat:showcase` | Build the standalone combat visual bench at `artifacts/combat-showcase.html`. |
+| `npm run combat:qa` | Run the Chromium combat presentation acceptance suite. |
 
 <details>
 <summary><strong>Inside the repository</strong></summary>
@@ -283,7 +286,7 @@ During `npm run dev`, the development showroom at `/tools/vehicle-showroom.html`
 
 The [city beauty review](docs/30-city-beauty-pass.md) at `/tools/city-review.html` compares repeatable district views through the production renderer. It includes clear, rain, fog and snow conditions, normal and driving camera framing, a detail view, and rendering statistics. Its isolated simulation does not access player saves.
 
-The [combat visual bench](scripts/combat-showcase/README.md) at `/scripts/combat-showcase/` repeats six seeded firearm and vehicle impact scenes with pause, frame stepping and presentation settings. It is a separate development entry and does not access player saves. See the [combat implementation and validation record](docs/26-combat-and-impact-system.md) for tuning, effect budgets and remaining visual acceptance checks.
+The [combat visual bench](scripts/combat-showcase/README.md) at `/scripts/combat-showcase/` repeats ten seeded firearm, reload and impact scenes with pause, frame stepping and presentation settings. It is a separate development entry and does not access player saves. See the [combat implementation and validation record](docs/26-combat-and-impact-system.md) for tuning, effect budgets and remaining visual acceptance checks.
 
 GitHub Actions tests and builds the game, then runs the extended vehicle audit. Successful builds on `main` publish to GitHub Pages. The production build includes a source archive linked from the game’s title screen.
 
