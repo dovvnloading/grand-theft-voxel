@@ -245,7 +245,7 @@ function reactToStatus(s: GameState, status: CombatStatus): void {
     const actor = s.peds.find(p => p.id === status.targetId);
     if (!actor || protectedActor(actor)) return;
     actor.stunTimer = Math.max(actor.stunTimer, status.remaining); actor.actionTimer = 0; actor.moving = false;
-    if (actor.role === 'guard') actor.mode = 'stunned';
+    if (actor.role === 'guard' || actor.role === 'officer' && actor.mode !== 'retreat') actor.mode = 'stunned';
   } else if (status.targetKind === 'civilian') {
     const actor = s.crowd.find(p => p.id === status.targetId);
     if (!actor || actor.health <= 0) return;

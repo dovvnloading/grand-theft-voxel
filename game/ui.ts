@@ -14,6 +14,7 @@ import { activePosition, objectiveFor, interactionPrompt } from './core/simulati
 import type { GameState, Vec2 } from './core/types';
 import { districtAt } from './city-content';
 import { missionJournal } from './mission-journal';
+import { courtesyDebrief, courtesyTalking } from './core/mission05';
 import { CITY_SERVICES, CITY_FINDS, cityContract } from './city-activities';
 import { PROLOGUE_STAGES, type DialogueLine } from './content';
 import { streetRoute, routeDistance } from './navigation';
@@ -375,10 +376,15 @@ export class GameUI {
     this.refs['objective-title'].textContent = objective.title; this.refs['objective-detail'].textContent = objective.detail.replace(/(\bpress\s+)E\b/gi, `$1${interactionKey}`);
     this.refs['objective-destination'].textContent = waypoint ? 'SUPPLY · ' + waypoint.place.toUpperCase() : objective.label;
     const stageIndex = PROLOGUE_STAGES.indexOf(state.mission.stage);
-    const campaignActive = state.mission.completed && !state.sideJob.active && (state.campaign.stage !== 'complete' || state.campaign.m03Complete && state.campaign.testGate < TEST_DONE);
-    const nextMission = state.campaign.m03Complete ? 'M04 / SIREN TEST' : state.campaign.m02Complete ? 'M03 / EVERYBODY EATS' : state.campaign.m01Complete ? 'M02 / HARBOR RATE' : 'M01 / OUTSTANDING BALANCE';
-    this.refs['objective-id'].textContent = !state.mission.completed ? state.mission.stage === 'offer' ? 'BREAKWATER / HARBOR MASTER' : 'THE WRONG CAR' : state.sideJob.active ? state.campaign.freightUnlocked ? 'BREAKWATER / FREIGHT' : 'ROOK & VENN / RECOVERY' : campaignActive ? nextMission : 'VESPER BAY / AFTER HOURS';
-    this.refs['objective-count'].textContent = !state.mission.completed ? stageIndex === 0 ? 'OFF DUTY' : `0${stageIndex} / 06` : campaignActive ? state.campaign.stage.endsWith('_offer') ? 'LOCAL LEAD' : `${Math.round(objective.progress * 100)}%` : 'FREE ROAM';
+    const sirenActive = state.campaign.m03Complete && state.campaign.testGate < TEST_DONE;
+    // Marr's seizure and chase outrank a dispatch run already in hand; his page alone does not.
+    const courtesy = state.campaign.courtesy, courtesyLive = courtesy === 'seized' || courtesy === 'escape';
+    const courtesyActive = state.campaign.stage === 'complete' && !sirenActive && courtesy !== 'locked' && (courtesy !== 'done' || courtesyDebrief(state));
+    const campaignActive = state.mission.completed && (courtesyLive || !state.sideJob.active && (state.campaign.stage !== 'complete' || sirenActive || courtesyActive));
+    const nextMission = courtesyActive || courtesyLive ? 'M05 / COURTESY CALL' : state.campaign.m03Complete ? 'M04 / SIREN TEST' : state.campaign.m02Complete ? 'M03 / EVERYBODY EATS' : state.campaign.m01Complete ? 'M02 / HARBOR RATE' : 'M01 / OUTSTANDING BALANCE';
+    const localLead = state.campaign.stage.endsWith('_offer') || courtesyActive && courtesy === 'paged' && !courtesyTalking(state);
+    this.refs['objective-id'].textContent = !state.mission.completed ? state.mission.stage === 'offer' ? 'BREAKWATER / HARBOR MASTER' : 'THE WRONG CAR' : courtesyLive ? nextMission : state.sideJob.active ? state.campaign.freightUnlocked ? 'BREAKWATER / FREIGHT' : 'ROOK & VENN / RECOVERY' : campaignActive ? nextMission : 'VESPER BAY / AFTER HOURS';
+    this.refs['objective-count'].textContent = !state.mission.completed ? stageIndex === 0 ? 'OFF DUTY' : `0${stageIndex} / 06` : campaignActive ? localLead ? 'LOCAL LEAD' : `${Math.round(objective.progress * 100)}%` : 'FREE ROAM';
     const cityActive = state.city.active, cityJob = cityContract(cityActive?.contractId);
     if (cityActive && cityJob) {
       const seconds = Math.max(0, Math.ceil(cityJob.timeLimit - cityActive.elapsed));

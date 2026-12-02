@@ -22,6 +22,8 @@ import type { GameEvent, GameInput, GameState } from './core/types';
 import { MISSION_BEATS, EVENT_DIALOGUE } from './content';
 import { CAMPAIGN_DIALOGUE } from './campaign-content';
 import { M03_DIALOGUE } from './m03-content';
+import { M05_DIALOGUE } from './m05-content';
+import { endCourtesyDebrief } from './core/mission05';
 import { PerformanceCapture } from './performance';
 import { CarRadio } from './radio';
 import { availableStations, stationById, type RadioStationId } from './radio-content';
@@ -53,7 +55,7 @@ let activeSavePrefix = restored.prefix;
 let storedInventoryRevision = 0, storedSupplyTime = 0, inventorySaveAt = 0;
 let availableWeapons: WeaponId[] = [];
 let searchExchangeHeard = false;
-let completionPending: 'P00' | 'M01' | 'M02' | 'M03' | 'M04' | null = null;
+let completionPending: 'P00' | 'M01' | 'M02' | 'M03' | 'M04' | 'M05' | null = null;
 let radioPriority = 0, frames = 0, fps = 60;
 let frameHandle = 0;
 let confirmNewUntil = 0;
@@ -492,6 +494,17 @@ function handleEvent(event: GameEvent): void {
     if(event.key==='m04_split' || event.key==='m04_setup') ui.notify(event.text ?? '', 'BELL AUTO', 2);
     if(event.key==='m04_completed') completionPending='M04';
   }
+  if (event.key.startsWith('m05_')) {
+    const lines = M05_DIALOGUE[event.key];
+    // Marr's page and his radio calls wait their turn; the meeting, the seizure and Denny's desk cut in.
+    if (lines) ui.queueDialogue(lines, event.key === 'm05_offer' || event.key === 'm05_seize' || event.key === 'm05_denny', isCampaignScene(event.key) ? event.key : undefined);
+    if (event.key === 'm05_paged') audio.play('pager');
+    if (event.key === 'm05_offer') ui.missionBanner('LEONARD MARR', 'Courtesy Call');
+    if (event.key === 'm05_grabbed') ui.notify(event.text ?? '', `GRABBED ${event.value ?? 1} / 3`, 4);
+    if (event.key === 'm05_taken') { audio.play('busted'); ui.notify(event.text ?? '', 'TAKEN', 7); }
+    if (event.key === 'm05_completed') completionPending = 'M05';
+    if (['m05_paged', 'm05_seize', 'm05_dispatch', 'm05_clear', 'm05_completed'].includes(event.key)) saveCheckpoint();
+  }
   const dialogue = SIREN_DIALOGUE[event.key] ?? CAMPAIGN_DIALOGUE[event.key] ?? M03_DIALOGUE[event.key];
   if (dialogue) {
     ui.queueDialogue(dialogue, event.key === 'm04_siren' || event.key === 'm04_started' || event.key === 'm01_started' || event.key === 'm02_started' || event.key === 'm03_started' || event.key === 'm03_worker_downed', isCampaignScene(event.key) ? event.key : undefined);
@@ -607,9 +620,11 @@ function frame(now: number): void {
     lastRide = rideBody(activeVehicle(state));
     if (state.arsenal.inventoryRevision !== storedInventoryRevision && now - inventorySaveAt >= 10000) saveCheckpoint();
     if (completionPending && !ui.dialogueBusy && ui.screen === 'game') {
-      const titles = { P00: 'The Wrong Car', M01: 'Outstanding Balance', M02: 'Harbor Rate', M03: 'Everybody Eats', M04: 'Siren Test' };
+      const titles = { P00: 'The Wrong Car', M01: 'Outstanding Balance', M02: 'Harbor Rate', M03: 'Everybody Eats', M04: 'Siren Test', M05: 'Courtesy Call' };
       audio.play('complete');
-      ui.missionBanner('MISSION PASSED', titles[completionPending], completionPending === 'M04' ? 'Handling setups and timed laps unlocked' : completionPending === 'P00' ? '$450  ·  Red Book and cassette recovered' : '$' + state.campaign.lastPayout);
+      ui.missionBanner('MISSION PASSED', titles[completionPending], completionPending === 'M04' ? 'Handling setups and timed laps unlocked' : completionPending === 'M05' ? 'Offer refused  ·  Rook Sidearm from Denny' : completionPending === 'P00' ? '$450  ·  Red Book and cassette recovered' : '$' + state.campaign.lastPayout);
+      // Denny's scene has played out on the audio clock, which can run ahead of a hitching simulation.
+      if (completionPending === 'M05') endCourtesyDebrief(state);
       completionPending = null;
     }
   }

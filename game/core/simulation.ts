@@ -8,6 +8,8 @@ import { applyPlayerDamage, createCombatState, hasCombatStatus, hasMissingAmmo, 
 import { createCrowd, damageCivilian, panicCrowd, stepCrowd } from './crowd';
 import { sweptVehiclePedestrianContact } from './pedestrian-impact';
 import { interactMission03, mission03Interaction, updateMission03, type Mission03Hooks } from './mission03';
+import { alarmCourtesy, courtesyBusy, courtesyInteraction, courtesyOwnsHeat, courtesyPursuitCleared, performCourtesy, resetCourtesyScene, updateCourtesy, type Mission05Hooks } from './mission05';
+import { COURTESY_RULES, M05_SITE, MARR_CAR, MARR_MODEL } from '../m05-content';
 import { DENNY_DESK, HARBOR_PHONE } from '../content';
 import { awaitingTicket, canRecoverBag, interactPrologue, prologueInteraction, prologueObjective } from './prologue';
 import { clearFootSegment } from './foot-navigation';
@@ -15,7 +17,7 @@ import { createArsenal, equipWeapon, stepArsenal } from './weapons';
 import { snapshotLoadout } from '../arsenal';
 import { supplyLead } from '../supplies';
 import { claimNearbyLocker, lockerPrompt, nearbyLocker, stepSupplies } from './supplies';
-import { createCityState, snapshotCity, cityInteractionPrompt, interactCity, stepCity, cityObjective, recordCityVehicleDamage, type CityHooks } from './city-life';
+import { cancelCityContract, createCityState, snapshotCity, cityInteractionPrompt, interactCity, stepCity, cityObjective, recordCityVehicleDamage, type CityHooks } from './city-life';
 import { districtAt } from '../city-content';
 import { canSpawnVehicle, defaultVehicleModel, resolveVehicleModel, selectVehicleModel, vehicleCandidates, vehicleDefinition, vehicleSpec, type VehicleSpawnContext } from '../vehicle-catalog';
 import { distanceToVehicle, pointVehicleContact, vehicleBounds, vehicleContact, vehicleExitPositions, vehicleObstacleContact, vehicleObstacleCorrections, type VehiclePose } from './vehicle-footprint';
@@ -236,6 +238,7 @@ export function resetCheckpoint(s: GameState, w: WorldDefinition) {
     if (cp.playerPose.vehicleId === null) restored.driver = null;
   }
   restoreActors(s, cp.peds ?? []);
+  resetCourtesyScene(s);
   // New saves retain the exact ticket; only older saves reconstruct its model.
   // restoreSave migrates the dispatch-era active `sideVehicle` into `sideJob`.
   if (!cp.sideJob && s.mission.completed) ensureSideVehicle(s, w);
@@ -243,6 +246,7 @@ export function resetCheckpoint(s: GameState, w: WorldDefinition) {
   s.checkpoint = cp; s.checkpoint.mission.failures = failures; s.events = events; s.eventSerial = serial;
   s.time = time; s.tick = tick; s.stats = stats; s.wanted = clearWanted(restored);
   if (s.mission.stage === 'escape') beginPursuit(s);
+  if (s.campaign.courtesy === 'escape') beginPursuit(s, COURTESY_RULES.unmarkedTier);
   emit(s, 'recovery', 'checkpoint_recovered', { text: 'Back on the road. Your progress is safe.' });
 }
 function rewardOnce(s: GameState, id: string, amount: number) {
@@ -252,6 +256,14 @@ function rewardOnce(s: GameState, id: string, amount: number) {
 function mission03Hooks(s: GameState, w: WorldDefinition): Mission03Hooks {
   return { checkpoint: () => captureCheckpoint(s, w), rewardOnce: (id, amount) => rewardOnce(s, id, amount), emit: (type, key, extra) => emit(s, type, key, extra) };
 }
+function courtesyHooks(s: GameState, w: WorldDefinition): Mission05Hooks {
+  return {
+    checkpoint: () => captureCheckpoint(s, w), emit: (type, key, extra) => emit(s, type, key, extra),
+    placeCar: () => ensureCampaignVehicles(s, w, s.campaign.stage, s.campaign.testGate, 'paged'),
+    route: (from, to) => routeTo(from, to, w), pursuit: tier => beginPursuit(s, tier),
+    cancelCity: () => { cancelCityContract(s, cityHooks(s, w)); },
+  };
+}
 function cityHooks(s: GameState, w: WorldDefinition): CityHooks {
   return { reward: (id, amount) => rewardOnce(s, id, amount), emit: (type, key, extra) => emit(s, type, key, extra), capture: () => {
     if (s.city.active?.vehicleId && !s.vehicles.some(v => v.id === s.city.active!.vehicleId && v.health > 0)) return;
@@ -259,8 +271,9 @@ function cityHooks(s: GameState, w: WorldDefinition): CityHooks {
   } };
 }
 function setStage(s: GameState, stage: MissionStage) { s.mission.stage = stage; s.mission.stageTime = 0; }
-function ensureCampaignVehicles(s: GameState, w: WorldDefinition, stage = s.campaign.stage, testGate = s.campaign.testGate): boolean {
+function ensureCampaignVehicles(s: GameState, w: WorldDefinition, stage = s.campaign.stage, testGate = s.campaign.testGate, courtesy = s.campaign.courtesy): boolean {
   const requiredIds: string[] = testGate >= 0 ? [TEST_CAR] : [];
+  if (courtesy === 'paged') requiredIds.push(MARR_CAR);
   if (stage !== 'm01_offer') requiredIds.push('m01-recovery');
   if (!['m01_offer', 'm01_collect', 'm01_return', 'm02_offer'].includes(stage)) {
     requiredIds.push('m02-freight');
@@ -287,6 +300,11 @@ function ensureCampaignVehicles(s: GameState, w: WorldDefinition, stage = s.camp
     return car;
   };
   if (testGate >= 0) ensure(TEST_CAR, 'coupe', APRON, 'Bell Vandal GT', -Math.PI / 2, 100, 0x387eac, 'vandal-gt');
+  if (courtesy === 'paged') {
+    // Marr's sedan idles with him in it: occupied, never enterable, never wrecked.
+    const marr = ensure(MARR_CAR, 'patrol', M05_SITE.car, 'Unmarked sedan', M05_SITE.carHeading, 100, vehicleDefinition(MARR_MODEL)!.spec.color, MARR_MODEL);
+    marr.driver = 'police'; marr.siren = false;
+  }
   if (stage !== 'm01_offer') ensure('m01-recovery', 'compact', CAMPAIGN_LOCATIONS.dockPickup, 'Tess’s customer car', -Math.PI / 2, 62, 0xcfb369, 'tess-hatch');
   if (!['m01_offer', 'm01_collect', 'm01_return', 'm02_offer'].includes(stage)) {
     ensure('m02-freight', 'van', CAMPAIGN_LOCATIONS.freightPickup, 'Breakwater freight van', Math.PI / 2, 100, 0x557b78, 'breakwater-freight');
@@ -307,7 +325,7 @@ function refreshCampaignCondition(s: GameState) {
     emit(s, 'mission', 'm01_bonus_lost', { text: 'The condition bonus is gone. Tess’s base payment is still safe.' });
   }
 }
-type CampaignAction = 'test_accept' | 'test_relay' | 'test_finish' | 'test_setup' | 'test_trial' | 'm01_accept' | 'm01_finish' | 'm02_accept' | 'm02_help' | 'm02_finish' | 'workshop' | 'blocked';
+type CampaignAction = 'test_accept' | 'test_relay' | 'test_finish' | 'test_setup' | 'test_trial' | 'm01_accept' | 'm01_finish' | 'm02_accept' | 'm02_help' | 'm02_finish' | 'm05_talk' | 'm05_denny' | 'workshop' | 'blocked';
 function campaignInteraction(s: GameState, w: WorldDefinition): { action: CampaignAction; prompt: string } | null {
   if (!s.mission.completed) return null;
   const c = s.campaign, car = activeVehicle(s), p = activePosition(s), contract = currentCampaignVehicle(s);
@@ -331,6 +349,8 @@ function campaignInteraction(s: GameState, w: WorldDefinition): { action: Campai
       if (c.testGate === TEST_DONE && near(p, CIRCUIT[0], 7)) { action = 'test_trial'; prompt = 'Start a timed lap · best ' + c.testBest.toFixed(1) + ' s'; }
     }
   }
+  const courtesy = courtesyInteraction(s, w);
+  if (courtesy) ({ action, prompt } = courtesy);
   if (!action && c.workshopUnlocked && car && car.health < 98 && near(p, CAMPAIGN_LOCATIONS.workshop, 10)) {
     action = 'workshop'; prompt = `Tess’s repair · $${Math.min(35, s.player.cash)}`;
   }
@@ -388,6 +408,8 @@ function performCampaignInteraction(s: GameState, w: WorldDefinition): boolean {
       s.stats.completedJobs++; ensureSideVehicle(s, w); captureCheckpoint(s, w);
       emit(s, 'mission', cargo ? 'm02_completed_cargo' : 'm02_completed_help'); emit(s, 'mission', 'm02_completed', { value: amount }); break;
     }
+    case 'm05_talk': case 'm05_denny':
+      performCourtesy(s, interaction.action, courtesyHooks(s, w)); break;
     case 'workshop': {
       recordCityVehicleDamage(s);
       const cost = Math.min(35, s.player.cash); s.player.cash -= cost; car!.health = 100; s.player.health = 100;
@@ -477,7 +499,7 @@ export interface ReservedVehicleRequest {
   position: Vec2;
   heading?: number;
 }
-const builtInVehicleIds = new Set(['starter', 'crown', 'parked-coupe', 'parked-van', 'm01-recovery', 'm02-freight', 'm02-rival', 'm02-partner', TEST_CAR]);
+const builtInVehicleIds = new Set(['starter', 'crown', 'parked-coupe', 'parked-van', 'm01-recovery', 'm02-freight', 'm02-rival', 'm02-partner', TEST_CAR, MARR_CAR]);
 /** Authored callers explicitly place a reserved unit. A rejected request changes nothing.
  * These vehicles wait for mission/event logic; this API never starts a pursuit or
  * invents an emergency. Routine dispatch uses the police response selector below. */
@@ -502,6 +524,7 @@ function resolveFoot(p: Vec2, w: WorldDefinition, index = worldCollisionIndex(w)
 
 function damageVehicle(s: GameState, car: VehicleState, impulse: number, x: number, z: number) {
   if (impulse < 4.5 || car.damageCooldown > 0 || car.health <= 0) return;
+  if (car.id === MARR_CAR) { alarmCourtesy(s); return; }
   const damage = Math.min(36, (impulse - 4) * 1.65) / resolveVehicleModel(car).damageResistance;
   const before = car.health;
   car.health = Math.max(0, car.health - damage); car.damageCooldown = 0.45;
@@ -520,6 +543,7 @@ function finishVehicleDamage(s: GameState, car: VehicleState, before: number): v
 
 function damageVehicleByWeapon(s: GameState, car: VehicleState, damage: number): void {
   if (car.health <= 0 || !Number.isFinite(damage) || damage <= 0) return;
+  if (car.id === MARR_CAR) { alarmCourtesy(s); return; }
   const before = car.health;
   car.health = Math.max(0, car.health - damage / resolveVehicleModel(car).damageResistance);
   // Ballistic cadence is independent of the chassis collision cooldown.
@@ -530,6 +554,8 @@ function recordWitnessedViolence(s: GameState, p: Vec2, w: WorldDefinition, guns
   // A minor collision can use the shared coalescing timer without raising heat.
   // It must never suppress the first witnessed assault or gunshot that follows.
   const reacquiring = s.wanted.phase === 'search' || s.wanted.phase === 'cooldown';
+  // Near Marr, a scene springs his trap rather than calling an ordinary patrol.
+  if (!s.city.freeRoam && courtesyOwnsHeat(s, p)) { alarmCourtesy(s); return; }
   if ((!s.city.freeRoam && !s.mission.completed && s.mission.stage !== 'offer')
     || s.wanted.phase !== 'clear' && !reacquiring && s.time - s.disturbance.lastIncidentAt < 1.2) return;
   const witnessed = s.crowd.some(ped => ped.health > 0 && distance(ped, p) < (gunshot ? noiseRadius : 32) && (gunshot || hasLineOfSight(ped, p, w) && !smokeBlocksSight(s, ped, p)))
@@ -561,6 +587,7 @@ function recordWitnessedCollision(s: GameState, impulse: number, point: Vec2, w:
   // P00 teaches driving without punishment for exploratory collisions. Sandbox heat
   // requires three separate, hard vehicle impacts, each observed by a living driver.
   if ((!s.city.freeRoam && !s.mission.completed && s.mission.stage !== 'offer') || impulse <= 9 || s.time - s.disturbance.lastIncidentAt < 1.2) return;
+  if (!s.city.freeRoam && courtesyOwnsHeat(s, point)) return;
   const witnessed = s.vehicles.some(car => car.id !== s.player.vehicleId && car.health > 0
     && (car.driver === 'traffic' || car.driver === 'police') && distance(car, point) < 42 && hasLineOfSight(car, point, w));
   if (!witnessed) return;
@@ -796,7 +823,11 @@ function spawnPursuit(s: GameState, w: WorldDefinition, viewBounds?: ViewBounds)
   for (const { position, route } of available) {
     if (added >= desired - active) break;
     if (s.vehicles.some(car => distance(car, position) < 8)) continue;
-    const model = selectVehicleModel({ source: 'emergency', service: 'police', tier: Math.max(1, Math.min(2, s.wanted.tier)) }, random(s));
+    const roll = random(s);
+    // Marr's chase is all unmarked sedans. Afterwards they work Municipal Core patrols too.
+    const blueRoom = !s.city.freeRoam && (s.campaign.courtesy === 'escape'
+      || s.campaign.courtesy === 'done' && districtAt(position.x, position.z)?.id === 'municipal-core' && roll < .5);
+    const model = blueRoom ? vehicleDefinition(MARR_MODEL) : selectVehicleModel({ source: 'emergency', service: 'police', tier: Math.max(1, Math.min(2, s.wanted.tier)) }, roll);
     if (!model) break;
     const id = `patrol-${s.tick}-${added}`;
     const car = vehicle(id, model.kind, 'police', position, Math.atan2(p.x - position.x, -(p.z - position.z)), model.id);
@@ -840,7 +871,11 @@ function updatePursuit(s: GameState, dt: number, w: WorldDefinition, viewBounds?
     const speed = activeVehicle(s)?.speed ?? (s.player.moving ? 5 : 0);
     const held = police.some(car => canHoldForArrest(car, p, speed, w, s));
     wanted.captureTimer = held ? wanted.captureTimer + dt : Math.max(0, wanted.captureTimer - dt * 2);
-    if (wanted.captureTimer >= 3.2 && s.recoveryTimer === 0) { s.recoveryTimer = 1.4; s.recoveryReason = 'arrested'; emit(s, 'recovery', 'arrested', { text: 'Busted. Returning to your last checkpoint.' }); }
+    if (wanted.captureTimer >= 3.2 && s.recoveryTimer === 0) {
+      const taken = s.campaign.courtesy === 'escape';
+      s.recoveryTimer = taken ? 1.6 : 1.4; s.recoveryReason = taken ? 'taken' : 'arrested';
+      emit(s, 'recovery', taken ? 'm05_taken' : 'arrested', { text: taken ? 'Taken. The unmarked cars boxed you in. Back to the last checkpoint.' : 'Busted. Returning to your last checkpoint.' });
+    }
   } else if (wanted.phase === 'search') {
     wanted.timer = Math.max(0, wanted.timer - dt); if (wanted.timer <= 0) { wanted.phase = 'cooldown'; wanted.timer = 2; }
   } else if (wanted.phase === 'cooldown') {
@@ -848,6 +883,7 @@ function updatePursuit(s: GameState, dt: number, w: WorldDefinition, viewBounds?
     if (wanted.timer <= 0) {
       s.wanted = clearWanted(p); s.stats.pursuitsEscaped++; for (const car of police) car.siren = false; emit(s, 'pursuit', 'pursuit_cleared');
       if (s.mission.stage === 'escape') { setStage(s, 'return'); captureCheckpoint(s, w); }
+      if (!s.city.freeRoam) courtesyPursuitCleared(s, { checkpoint: () => captureCheckpoint(s, w), emit: (type, key, extra) => emit(s, type, key, extra) });
     }
   }
 }
@@ -934,7 +970,7 @@ function ensureSideVehicle(s: GameState, w: WorldDefinition): boolean {
 }
 function atDispatchSlip(s: GameState, w: WorldDefinition): boolean {
   return s.mission.completed && !s.city.freeRoam && !s.city.active && !s.sideJob.active && !s.player.vehicleId &&
-    !(s.campaign.testGate >= 0 && s.campaign.testGate < TEST_DONE) && s.wanted.phase === 'clear' && ['m01_offer', 'm02_offer', 'm03_offer', 'complete'].includes(s.campaign.stage) &&
+    !(s.campaign.testGate >= 0 && s.campaign.testGate < TEST_DONE) && !courtesyBusy(s) && s.wanted.phase === 'clear' && ['m01_offer', 'm02_offer', 'm03_offer', 'complete'].includes(s.campaign.stage) &&
     near(s.player, DENNY_DESK, 3.1) && clearFootSegment(s.player, DENNY_DESK, w, .14);
 }
 /** A dispatch slip is only issued against a placed, drivable ticket vehicle. */
@@ -949,10 +985,13 @@ function supplyPickedUp(s: GameState, w: WorldDefinition, text: string, weapon: 
   if ((s.city.freeRoam || s.mission.stage === 'offer') && !s.city.active && s.wanted.phase === 'clear') captureCheckpoint(s, w);
   emit(s, 'combat', weapon ? 'supply_weapon' : 'supply_ammo', { text });
 }
+const courtesyFirst = (s: GameState, w: WorldDefinition) => !s.city.freeRoam && !s.city.active && !!courtesyInteraction(s, w);
 export function interactionPrompt(s: GameState, w: WorldDefinition): string | null {
   if (s.recoveryTimer > 0) return null;
   const opening = prologueInteraction(s, w); if (opening) return opening.prompt;
   if (atDispatchSlip(s, w)) return dispatchVehicleReady(s) || !s.sideJob.carId ? 'Take a dispatch slip from Denny' : 'Denny is lining up the next dispatch';
+  // Marr's meeting outranks the archive's street find beside his sedan.
+  const marr = courtesyFirst(s, w) ? campaignInteraction(s, w) : null; if (marr) return marr.prompt;
   const city = cityInteractionPrompt(s, w); if (city) return city;
   if (!s.city.freeRoam && !s.city.active) {
     const extraction = mission03Interaction(s, w); if (extraction) return extraction.prompt;
@@ -988,6 +1027,7 @@ export function interact(s: GameState, w: WorldDefinition) {
     if (!dispatchVehicleReady(s)) { emit(s, 'vehicle', 'dispatch_unavailable', { text: 'No dispatch vehicle is ready yet. Try again shortly.' }); return; }
     s.sideJob.active = true; captureCheckpoint(s, w); emit(s, 'mission', 'courier_started'); return;
   }
+  if (courtesyFirst(s, w) && performCampaignInteraction(s, w)) return;
   if (interactCity(s, w, cityHooks(s, w))) return;
   if (!s.city.freeRoam && !s.city.active) {
     if (interactMission03(s, w, mission03Hooks(s, w))) return;
@@ -1113,6 +1153,7 @@ export function stepGame(s: GameState, input: GameInput, dt: number, w: WorldDef
   stepCrowd(s, dt, w, combatEmit, viewBounds);
   stepActors(s, dt, w, combatEmit);
   if (!s.city.freeRoam && !s.city.active) updateMission03(s, dt, w, mission03Hooks(s, w));
+  if (!s.city.freeRoam) updateCourtesy(s, dt, w, courtesyHooks(s, w));
   stepCity(s, dt, w, cityHooks(s, w));
   if (s.mission.completed && !s.sideJob.active && !s.sideJob.carId && s.tick % 60 === 0 && ensureSideVehicle(s, w)) captureCheckpoint(s, w);
   if (s.player.health <= 0 && s.recoveryTimer === 0) { s.recoveryTimer = 1.4; s.recoveryReason = 'hurt'; emit(s, 'recovery', 'hurt', { text: 'Back to the checkpoint. Essential evidence is safe.' }); }

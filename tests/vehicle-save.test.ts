@@ -220,8 +220,8 @@ test('actual old-serializer Crown player, unattended courier, and companion save
       for (const field of ['x', 'z', 'heading', 'color'] as const) assert.equal(crown[field], before.targetVehicle[field], `${fixture.file}: ${field}`);
       assert.equal(restored.player.cash, before.cash);
       assert.deepEqual(restored.rewardLedger, before.rewardLedger);
-      // Pre-Siren Test campaigns gain only that chapter's untouched defaults.
-      assert.deepEqual(restored.campaign, { ...before.campaign, testGate: -1, testTime: 0, testBest: 0, testSport: false });
+      // Pre-Siren Test campaigns gain only the untouched defaults of the chapters after them.
+      assert.deepEqual(restored.campaign, { ...before.campaign, testGate: -1, testTime: 0, testBest: 0, testSport: false, courtesy: 'locked' });
       if (before.cityVehicle) {
         assert.equal(restored.city.active!.vehicleId, 'crown');
         assert.equal(restored.city.active!.lastHealth, 1);

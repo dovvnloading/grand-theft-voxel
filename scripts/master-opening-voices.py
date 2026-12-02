@@ -8,7 +8,8 @@ from pathlib import Path
 
 import numpy as np
 import soundfile as sf
-from scipy.signal import butter, resample_poly, sosfilt
+from scipy.ndimage import minimum_filter1d
+from scipy.signal import butter, resample_poly, sosfilt, sosfiltfilt
 
 RATE = 48000
 # Each turn begins in the gap between performers. Positions are on the original dialogue timeline.
@@ -63,6 +64,20 @@ SIREN_TEST = {
     'm04_relay': [(0, 'yard'), (3.485, 'cab'), (5.155, 'yard')],
     'm04_completed': [(0, 'room'), (5.695, 'near'), (7.875, 'room')],
 }
+# Marr speaks from the driver's seat with the door open; his officer shouts across the archive forecourt.
+COURTESY = {
+    'm05_paged': [(0, 'near')],
+    'm05_offer': [(0, 'cab'), (4.79, 'near'), (5.935, 'cab'), (15.02, 'near'), (16.045, 'cab'), (19.255, 'near'),
+                  (21.96, 'cab'), (23.72, 'near'), (25.49, 'cab')],
+    'm05_seize': [(0, 'cab'), (2.52, 'yard')],
+    'm05_dispatch': [(0, 'dispatch'), (5.5, 'dispatch')],
+    'm05_clear': [(0, 'dispatch'), (2.04, 'dispatch')],
+    'm05_denny': [(0, 'room'), (2.18, 'near'), (3.76, 'room'), (5.74, 'near'), (8.6, 'room'), (13.97, 'near'), (15.51, 'room')],
+}
+# Time added for actions without dialogue: Marr's knocks, Denny's handset, and the cash drawer before "Here."
+ROOF_KNOCK_SECONDS = .85
+HANG_UP_SECONDS = .5
+DRAWER_SECONDS = 1.25
 
 PAGER_READ_SECONDS = 4.8
 
@@ -70,6 +85,17 @@ PAGER_READ_SECONDS = 4.8
 def band(signal, low, high):
     sections = butter(3, [low, high], btype="bandpass", fs=RATE, output="sos")
     return sosfilt(sections, signal)
+
+
+def deess(samples, threshold=.08, ratio=3):
+    """Compress the band above 4.8 kHz when its 4 ms level passes the threshold. The split is zero-phase."""
+    sibilance = sosfiltfilt(butter(4, 4800, btype="highpass", fs=RATE, output="sos"), samples)
+    level = np.sqrt(np.convolve(sibilance ** 2, np.ones(192) / 192, "same"))
+    gain = np.minimum(1, (threshold / np.maximum(level, 1e-9)) ** (1 - 1 / ratio))
+    # Hold each reduction for 5 ms and smooth it so the band does not flutter inside a sibilant.
+    window = np.hanning(241)
+    gain = np.convolve(minimum_filter1d(gain, 240), window / window.sum(), "same")
+    return samples - (1 - gain) * sibilance
 
 
 def meter(ffmpeg, path):
@@ -273,6 +299,41 @@ def siren_foley(scene, audio):
     return audio
 
 
+def courtesy_foley(scene, audio):
+    if scene == 'm05_seize':
+        audio = np.concatenate((np.zeros(round(ROOF_KNOCK_SECONDS * RATE)), audio))
+    elif scene == 'm05_denny':
+        split = round(COURTESY[scene][4][0] * RATE)
+        audio = np.concatenate((np.zeros(round(HANG_UP_SECONDS * RATE)), audio[:split],
+                                np.zeros(round(DRAWER_SECONDS * RATE)), audio[split:]))
+    impact, friction = spot_effects(audio, 1105)
+    if scene == 'm05_seize':
+        # Two unhurried knocks on the sedan roof from the open driver's door. The signal comes before the order.
+        for at, level in [(.06, .13), (.37, .105)]:
+            impact(at, [(96, 26, 1), (213, 41, .55), (468, 63, .3), (1130, 97, .12)], level)
+            friction(at, .014, 1800, 5600, .06)
+    elif scene in ('m05_dispatch', 'm05_clear'):
+        # Each transmission ends with a squelch tail. Marr keys the handset again for his second line.
+        tails, key = {'m05_dispatch': ([5.29, 8.82], 5.66), 'm05_clear': ([1.78, 3.48], 2.24)}[scene]
+        for at in tails:
+            friction(at, .09, 1100, 3900, .045)
+        impact(key, [(1450, 160, 1), (3100, 210, .5)], .035, .06)
+    elif scene == 'm05_denny':
+        # Denny drops the handset into its cradle as Mara comes in, and the ringer answers faintly.
+        impact(.05, [(410, 48, 1), (1090, 74, .45), (2350, 118, .2)], .075)
+        impact(.07, [(3400, 260, 1)], .02, .05)
+        impact(.06, [(1320, 7, 1), (2640, 11, .35)], .006, .6)
+        # Before "Here.": the cash drawer runs out and stops, coins shift, and the wrapped pistol lands on the desk.
+        pause = HANG_UP_SECONDS + COURTESY[scene][4][0]
+        friction(pause + .12, .36, 260, 3100, .085, 9)
+        impact(pause + .47, [(300, 34, 1), (790, 58, .5), (1880, 90, .22)], .07)
+        for offset, level in [(.5, .012), (.54, .008), (.6, .006)]:
+            impact(pause + offset, [(4200, 70, 1), (6100, 95, .5)], level)
+        friction(pause + .72, .2, 400, 2600, .03)
+        impact(pause + 1.05, [(150, 31, 1), (430, 47, .48), (1650, 82, .22), (3300, 125, .1)], .11)
+    return audio
+
+
 def render(scene, source, output, scratch, ffmpeg):
     audio, rate = sf.read(source / (scene + ".mp3"), always_2d=True)
     divisor = math.gcd(rate, RATE)
@@ -280,7 +341,7 @@ def render(scene, source, output, scratch, ffmpeg):
     if scene == 'm01_bonus_lost':
         # Excise the stray vocalization between Mara and Tess at silent boundaries.
         audio = np.concatenate((audio[:round(1.25 * RATE)], audio[round(2.21 * RATE):]))
-    turns = (SCENES | BALANCE | HARBOR | RESCUE | SIREN_TEST)[scene]
+    turns = (SCENES | BALANCE | HARBOR | RESCUE | SIREN_TEST | COURTESY)[scene]
     ends = [round(t * RATE) for t, _ in turns[1:]] + [len(audio)]
     for (start, style), end in zip(turns, ends):
         first = round(start * RATE)
@@ -288,6 +349,8 @@ def render(scene, source, output, scratch, ffmpeg):
         sf.write(scratch, samples, RATE, subtype="FLOAT")
         loudness, _ = meter(ffmpeg, scratch)
         samples *= 10 ** (np.clip(-17 - loudness, -12, 12) / 20)
+        if scene in COURTESY:
+            samples = deess(samples)
         if style == "tape":
             add_transport(samples)
         magnitude = abs(samples)
@@ -306,6 +369,8 @@ def render(scene, source, output, scratch, ffmpeg):
         rescue_foley(scene, audio)
     elif scene in SIREN_TEST:
         audio = siren_foley(scene, audio)
+    elif scene in COURTESY:
+        audio = courtesy_foley(scene, audio)
     sf.write(scratch, audio, RATE, subtype="PCM_24")
     target = output / (scene + ".ogg")
     command = [ffmpeg, "-v", "error", "-y", "-i", str(scratch)]
@@ -316,6 +381,11 @@ def render(scene, source, output, scratch, ffmpeg):
         loudness, peak = meter(ffmpeg, staged)
         if loudness < -18:
             adjustment = f"volume={-17.5 - loudness}dB,alimiter=limit=0.78:level=false"
+            subprocess.run(command + ["-af", adjustment] + codec + [str(staged)], check=True)
+            loudness, peak = meter(ffmpeg, staged)
+        elif peak > -1:
+            # A consonant burst can overshoot after encoding. Lower the limiter ceiling without shifting the clock.
+            adjustment = f"alimiter=limit={.78 * 10 ** ((-1.5 - peak) / 20):.4f}:level=false:latency=true"
             subprocess.run(command + ["-af", adjustment] + codec + [str(staged)], check=True)
             loudness, peak = meter(ffmpeg, staged)
         if not (-19 <= loudness <= -15 and peak <= -1):
@@ -329,9 +399,9 @@ if __name__ == "__main__":
     parser.add_argument("source", type=Path, help="Original MP3s named by scene key")
     parser.add_argument("output", type=Path, help="Destination for game-ready Opus files")
     parser.add_argument("--ffmpeg", default="ffmpeg")
-    parser.add_argument('--mission', choices=['P00', 'M01', 'M02', 'M03', 'M04'], default='P00')
+    parser.add_argument('--mission', choices=['P00', 'M01', 'M02', 'M03', 'M04', 'M05'], default='P00')
     args = parser.parse_args()
-    selection = {'P00': SCENES, 'M01': BALANCE, 'M02': HARBOR, 'M03': RESCUE, 'M04': SIREN_TEST}[args.mission]
+    selection = {'P00': SCENES, 'M01': BALANCE, 'M02': HARBOR, 'M03': RESCUE, 'M04': SIREN_TEST, 'M05': COURTESY}[args.mission]
     for scene in selection:
         if not (args.source / (scene + ".mp3")).is_file():
             parser.error(f"Missing original export for {scene}")
