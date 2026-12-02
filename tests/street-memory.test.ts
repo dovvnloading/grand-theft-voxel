@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { WORLD } from '../game/world';
+import { districtAt } from '../game/city-content';
 import { createGame, EMPTY_INPUT, FIXED_STEP, interactionPrompt, resetCheckpoint, stepGame } from '../game/core/simulation';
 import { restoreSave, SaveValidationError, serializeSave } from '../game/core/save';
 import { createActor, damageNpc } from '../game/core/actors';
@@ -170,10 +171,16 @@ for (const site of [
 ] as const) {
   test('the director can cast a ' + site.kind + ' on real streets in ' + site.district, () => {
     const s=createGame(WORLD); s.vehicles[0].driver=null;
-    Object.assign(s.player,{x:site.x,z:site.z,vehicleId:null});
-    for(let roll=0;roll<16;roll++) {
-      s.street.history.rng=site.seed+roll; s.street.history.nextScene=0;
-      stepSamaritan(s,dt,WORLD,silent,(p,x,z)=>safeWalk(p,x,z,s,WORLD));
+    const streets = [{x:site.x,z:site.z}];
+    if (site.kind === 'carjacking') {
+      for (const car of s.vehicles) if (car.role==='parked' && districtAt(car.x,car.z)?.id==='breakwater')
+        streets.push({x:car.x+4,z:car.z+9});
+    }
+    const walk=(p:GameState['crowd'][number],x:number,z:number)=>safeWalk(p,x,z,s,WORLD);
+    for(const corner of streets) {
+      Object.assign(s.player,corner,{vehicleId:null});
+      s.street.history.rng=site.seed; s.street.history.nextScene=0;
+      stepSamaritan(s,dt,WORLD,silent,walk);
       if(s.street.scene?.kind===site.kind) break;
       s.street.scene=undefined;
     }
@@ -182,5 +189,9 @@ for (const site of [
     assert.ok(s.crowd.includes(scene.victim) && s.crowd.includes(scene.offender));
     assert.ok(gap(scene.victim,s.player)<45 && gap(scene.offender,s.player)<45);
     if(scene.kind==='carjacking') assert.ok(scene.car && s.vehicles.includes(scene.car) && scene.ownerPath?.length && scene.thiefPath?.length);
+    for(let i=0;i<1500 && scene.phase==='approach';i++) {
+      s.time+=dt; stepSamaritan(s,dt,WORLD,silent,walk);
+    }
+    assert.equal(scene.phase,'threat');
   });
 }

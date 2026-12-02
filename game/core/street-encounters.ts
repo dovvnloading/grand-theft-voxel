@@ -184,7 +184,7 @@ export function streetInteraction(
       face();
       m.until = now + 20;
       if (!m.covered) {
-        remember(s,p.id,'threatened');
+        remember(s,p.id,'threatened',p.generation);
         m.fighting = false;
         m.covered = true;
         m.shots = 0;
