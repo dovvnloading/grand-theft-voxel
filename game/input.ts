@@ -229,7 +229,7 @@ export class InputController {
     this.touch.interact = false; this.touch.dodge = false; this.touch.command = false; this.touch.reload = false; this.touch.weaponCycle = false; this.mouseAttackPressed = false; this.touchAttackPressed = false;
     this.horn = wasEnabled && this.enabled && horn;
     if (!wasEnabled || !this.enabled) return { throttle: 0, steer: 0, brake: 0, handbrake: false, moveX: 0, moveZ: 0, sprint: false, interact: false, attack: false, dodge: false, sneak: false, command: false, aimX: 0, aimZ: 0 };
-    return { throttle, steer: Math.max(-1, Math.min(1, steer * this.steeringSensitivity)), brake, handbrake, moveX, moveZ, sprint, interact, attack, dodge, sneak, command, aimX, aimZ, equip, reload, weaponCycle, weaponSlot };
+    return { throttle, steer: Math.max(-1, Math.min(1, steer * this.steeringSensitivity)), brake, handbrake, horn, moveX, moveZ, sprint, interact, attack, dodge, sneak, command, aimX, aimZ, equip, reload, weaponCycle, weaponSlot };
   }
 
   clear(): void { this.aimHeld=false; this.horn = false; this.keys.clear(); this.pressed.clear(); this.pointers.clear(); this.menuDirection = null; this.mouseAttack = false; this.mouseAttackPressed = false; this.touchAttackPressed = false; this.aimPointer = null; this.touch = { throttle: 0, steer: 0, handbrake: false, interact: false, attack: false, dodge: false, sneak: false, command: false, reload: false, weaponCycle: false }; }

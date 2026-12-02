@@ -36,31 +36,37 @@ export function createStreetLife(scene: THREE.Scene) {
     const beat = Math.sin(time * 1.8 + ped.phase), gesture = (.5 + .5 * beat) ** 3;
     const seated = ped.seated, sit = seated > .5, perform = activity === 'play';
     const pose = ped.engaged ? ped.encounter?.pose : undefined;
-    const handsBusy = pose && pose !== 'watch';
+    const social = !fallen && !panic && !ped.engaged
+      ? (ped.glance ? (ped.glance.wave ? 'beckon' : 'listen') : ped.activity?.pose) : undefined;
+    const brace = panic && !!ped.alarm && (ped.alarm.sheltered || ped.alarm.age < ped.alarm.startle);
+    const kneel = social === 'kneel', work = social === 'work';
+    const handsBusy = (pose && pose !== 'watch') || brace || kneel || work || social === 'beckon';
     const freeHand = outfit.carry !== 'parcel' && outfit.carry !== 'paper' && outfit.carry !== 'guitar';
-    const open = !panic && !fallen && !ped.engaged && !sit && freeHand && ped.features < 3
+    const open = !panic && !fallen && !ped.engaged && !sit && !handsBusy && social !== 'read' && freeHand && ped.features < 3
       && (!ped.post || activity === 'queue' || activity === 'pay' || activity === 'listen');
     const canopy = open ? THREE.MathUtils.smoothstep(rain, .09 + ped.phase * .045, .48 + ped.phase * .018) : 0;
     const turn = Math.floor(time / 2.8) % (ped.post?.groupSize ?? 1);
-    const talking = activity === 'talk' && turn === (ped.post?.groupSeat ?? 0);
+    const talking = social === 'talk' || (activity === 'talk' && turn === (ped.post?.groupSeat ?? 0));
     const pluck = Math.cos(2 * Math.PI * buskerPulse(time));
     const fall = fallen ? THREE.MathUtils.smoothstep(ped.downTime, 0, .18) : 0;
     const x = THREE.MathUtils.lerp(ped.previous.x, ped.x, alpha), z = THREE.MathUtils.lerp(ped.previous.z, ped.z, alpha);
     const heading = angleLerp(ped.previous.heading, ped.heading, alpha);
-    const sway = perform ? pluck * .026 : activity === 'listen' ? beat * .045 : talking ? gesture * .048 : stride * .027;
+    const sway = perform ? pluck * .026 : (activity === 'listen' || social === 'listen') ? beat * .045 : talking ? gesture * .048 : stride * .027;
     const seatOffset = seated * .99, seatHeading = ped.post?.heading ?? heading;
     root.position.set(x - seatOffset * Math.sin(seatHeading), .095 + fall * .28, z + seatOffset * Math.cos(seatHeading));
-    root.rotation.set(-fall * 1.53 - (panic ? .12 : 0), -heading, fallen ? Math.sin(ped.phase) * fall * .12 : sway, 'YXZ');
+    root.rotation.set(-fall * 1.53 - (kneel ? .19 : work ? .12 + beat * .045 : panic ? .12 : 0), -heading, fallen ? Math.sin(ped.phase) * fall * .12 : sway, 'YXZ');
     root.scale.set(ped.build, ped.stature, .94 + ped.build * .06); root.updateMatrix();
-    const waist = THREE.MathUtils.lerp(.84 + Math.abs(stride) * .05, .61 / ped.stature, seated);
+    const crouch = kneel ? .42 : brace ? .29 : work ? .09 : 0;
+    const waist = THREE.MathUtils.lerp(.84 + Math.abs(stride) * .05 - crouch, .61 / ped.stature, seated);
     part(0, waist + .30, 0, .66, .70, .42, ped.cloth);
     headwear(part, ped, outfit, waist + .82);
     outerwear(part, ped, outfit, waist);
 
     for (const side of [-1, 1]) {
       const dx = side * (.17 + fall * .065);
-      const hip = THREE.MathUtils.lerp(stride * side - fall * .09, 1.38, seated);
-      const shin = THREE.MathUtils.lerp(Math.min(0, side * stride) * 1.32 + Math.max(0, side * stride) * .55, .06, seated);
+      const bend = kneel ? (side < 0 ? 1.5 : .42) : brace ? .88 : 0;
+      const hip = THREE.MathUtils.lerp(stride * side - fall * .09 + bend, 1.38, seated);
+      const shin = THREE.MathUtils.lerp((kneel ? (side < 0 ? -.3 : -1.42) : -bend) + Math.min(0, side * stride) * 1.32 + Math.max(0, side * stride) * .55, .06, seated);
       const kneeY = waist - Math.cos(hip) * .37, kneeZ = -Math.sin(hip) * .37;
       part(dx, (waist + kneeY) / 2, kneeZ / 2, .245, .41, .29, ped.pants, hip);
       const bootY = kneeY - Math.cos(shin) * .37, bootZ = kneeZ - Math.sin(shin) * .37;
@@ -73,11 +79,16 @@ export function createStreetLife(scene: THREE.Scene) {
     let handX = 0, handY = 0, handZ = 0;
     for (const side of [-1, 1]) {
       let shoulder = -stride * side * .68, elbow = shoulder + .13;
-      if (panic) { shoulder = -.15 - stride * side * .74; elbow = shoulder + 1.05; }
+      if (brace) { shoulder = .83; elbow = 2.68; }
+      else if (panic) { shoulder = -.15 - stride * side * .74; elbow = shoulder + 1.05; }
       else if (pose === 'surrender') { shoulder = 2.5; elbow = 2.96; }
       else if (pose === 'draw' && side > 0) { shoulder = 1.49; elbow = 1.61; }
       else if (pose === 'swing' && side > 0) { shoulder = 1.2 + gesture * .5; elbow = 1.53; }
       else if (pose === 'guard' || pose === 'swing' || pose === 'draw') { shoulder = .56; elbow = 2.45; }
+      else if (social === 'beckon' && side > 0) { shoulder = 2.14; elbow = 2.55 + beat * .36; }
+      else if (kneel || work) { shoulder = .55 + side * beat * .16; elbow = 1.16 + side * beat * .22; }
+      else if (social === 'read') { shoulder = .48; elbow = 1.57; }
+      else if (social === 'rest') { shoulder = .22; elbow = 1.12; }
       else if (canopy > 0 && side < 0) { shoulder = .34; elbow = 2.36; }
       else if (perform) { shoulder = side > 0 ? .51 + pluck * .18 : .77; elbow = 1.20 + side * pluck * .12; }
       else if (holding) { shoulder = .39; elbow = 1.29; }

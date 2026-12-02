@@ -6,12 +6,14 @@ import { newCounty, countySnapshot, rememberParked, countyPrompt, countyInteract
 import { APRON, CIRCUIT, PUMP_STOP, RELAY, SHOP_RETURN, TEST_CAR, TEST_DONE } from '../siren-test';
 import type { Checkpoint, Collider, GameEvent, GameInput, GameState, MissionStage, Objective, Vec2, VehicleKind, VehicleRole, VehicleSnapshot, VehicleSpec, VehicleState, ViewBounds, WorldDefinition } from './types';
 import { clearRouteSegment, clearIndexedRouteSegment, findStreetRoute, routeDistance, worldCollisionIndex, type WorldCollisionIndex } from '../navigation';
+import { hearsAt, streetLineOfSight } from './street-senses';
+import { patrolDestination, recordPatrolSighting } from './patrol-search';
 import { campaignDestination, campaignObjective, CAMPAIGN_VEHICLE_IDS, createCampaign, currentCampaignVehicle } from './campaign';
 import { CAMPAIGN_CONTACTS, CAMPAIGN_LOCATIONS, CAMPAIGN_MISSIONS, CAMPAIGN_RIVAL_ROUTE } from '../campaign-content';
 import { actorSnapshots, alertActorsToNoise, companionExitVehicle, createFootState, damageNpc, restoreActors, stepActors, stepFootActions } from './actors';
 import { hasDrawnGun, stepPalace } from './palace-witness';
 import { streetWitness } from './street-encounters';
-import { applyPlayerDamage, createCombatState, hasCombatStatus, hasMissingAmmo, refillCombat, restoreCombat, smokeBlocksSight, snapshotCombat, stepCombat } from './combat';
+import { applyPlayerDamage, createCombatState, hasCombatStatus, hasMissingAmmo, refillCombat, restoreCombat, snapshotCombat, stepCombat } from './combat';
 import { createCrowd, damageCivilian, panicCrowd, safeWalk, stepCrowd } from './crowd';
 import { sweptVehiclePedestrianContact } from './pedestrian-impact';
 import { interactMission03, mission03Interaction, updateMission03, type Mission03Hooks } from './mission03';
@@ -586,17 +588,22 @@ function recordWitnessedViolence(s: GameState, p: Vec2, w: WorldDefinition, guns
   if (!s.city.freeRoam && courtesyOwnsHeat(s, p)) { alarmCourtesy(s); return; }
   if ((!s.city.freeRoam && !s.mission.completed && s.mission.stage !== 'offer')
     || s.wanted.phase !== 'clear' && !reacquiring && s.time - s.disturbance.lastIncidentAt < 1.2) return;
-  const witnessed = s.crowd.some(ped => ped.health > 0 && distance(ped, p) < (gunshot ? noiseRadius : 32) && (gunshot || hasLineOfSight(ped, p, w) && !smokeBlocksSight(s, ped, p)))
-    || s.vehicles.some(car => car.health > 0 && (car.driver === 'traffic' || car.driver === 'police') && distance(car, p) < (gunshot ? Math.min(42, noiseRadius) : 42) && (gunshot || hasLineOfSight(car, p, w) && !smokeBlocksSight(s, car, p)));
-  if (!witnessed) return;
+  const observers: Vec2[] = [];
+  for (const ped of s.crowd) if (ped.health > 0 && ped.mode !== 'downed' && distance(ped, p) < (gunshot ? noiseRadius : 32)) observers.push(ped);
+  for (const car of s.vehicles) if (car.health > 0 && (car.driver === 'traffic' || car.driver === 'police') &&
+    distance(car, p) < (gunshot ? Math.min(42, noiseRadius) : 42)) observers.push(car);
+  const witnesses = observers.filter(o => gunshot ? hearsAt(o, p, noiseRadius, w) : streetLineOfSight(s, o, p, w));
+  if (!witnesses.length) return;
+  const suspect = activePosition(s);
+  const report = witnesses.some(o => distance(o, suspect) < 42 && streetLineOfSight(s, o, suspect, w)) ? suspect : p;
   s.disturbance.lastIncidentAt = s.time; s.disturbance.incidents.push(s.time);
   if (s.wanted.phase === 'clear') {
-    beginPursuit(s, 1);
+    beginPursuit(s, 1, report);
     emit(s, 'pursuit', 'disturbance_reported', { text: gunshot ? 'Gunfire reported. A patrol is responding.' : 'A violent incident was reported. A patrol is responding.' });
     return;
   }
   // A fresh report updates the location even when no higher tier exists.
-  s.wanted.lastKnown = copyPoint(activePosition(s)); s.wanted.lostTimer = 0;
+  s.wanted.lastKnown = copyPoint(report); s.wanted.lostTimer = 0; s.wanted.sightedAt = undefined; s.wanted.travelHeading = undefined;
   if (reacquiring) {
     s.wanted.phase = 'pursuit'; s.wanted.timer = 0; s.wanted.captureTimer = 0;
     s.wanted.spawned = false; // Recount surviving patrols after the cooldown.
@@ -773,8 +780,8 @@ export function routeTo(start: Vec2, end: Vec2, w: WorldDefinition): Vec2[] {
   return findStreetRoute(start, end, w).slice(1);
 }
 function canHoldForArrest(car: VehicleState, target: Vec2, targetSpeed: number, w: WorldDefinition, s: GameState): boolean {
-  return targetSpeed < 2.5 && distance(car, target) < 5.8 && hasLineOfSight(car, target, w)
-    && clearFootSegment(car, target, w) && !smokeBlocksSight(s, car, target) && !hasCombatStatus(s, car.id, 'stun');
+  return targetSpeed < 2.5 && distance(car, target) < 5.8 && streetLineOfSight(s, car, target, w)
+    && clearFootSegment(car, target, w) && !hasCombatStatus(s, car.id, 'stun');
 }
 function aiInput(s: GameState, car: VehicleState, dt: number, w: WorldDefinition): GameInput {
   const c = { ...EMPTY_INPUT }; if (car.health <= 0) return c; car.aiTimer -= dt;
@@ -791,7 +798,7 @@ function aiInput(s: GameState, car: VehicleState, dt: number, w: WorldDefinition
       // unstuck reversal must not interrupt the 3.2-second arrest hold.
       car.stuckTimer = 0; car.reverseTimer = 0; c.brake = 1; return c;
     }
-    if (car.aiTimer <= 0) { car.route = routeTo(car, s.wanted.lastKnown, w); car.routeIndex = 0; car.aiTimer = 1.25; }
+    if (car.aiTimer <= 0) { car.route = routeTo(car, patrolDestination(s, car, w), w); car.routeIndex = 0; car.aiTimer = 1.25; }
   }
   if (!car.route.length) return c;
   let target = car.route[Math.min(car.routeIndex, car.route.length - 1)];
@@ -838,16 +845,16 @@ function spawnPursuit(s: GameState, w: WorldDefinition, viewBounds?: ViewBounds)
   for (const z of w.roads.horizontal) candidates.push({ x: w.bounds.minX + 10, z: z - 3 }, { x: w.bounds.maxX - 10, z: z + 3 });
   for (const x of w.roads.vertical) for (let z = w.bounds.minZ + 10; z < w.bounds.maxZ - 10; z += 16) candidates.push({ x: x + 3, z });
   for (const z of w.roads.horizontal) for (let x = w.bounds.minX + 10; x < w.bounds.maxX - 10; x += 16) candidates.push({ x, z: z + 3 });
-  if (p.x > COUNTY_EDGE && isCountyWorld(w)) for (const road of COUNTY_ROADS) candidates.push(...road.nodes);
+  if (s.wanted.lastKnown.x > COUNTY_EDGE && isCountyWorld(w)) for (const road of COUNTY_ROADS) candidates.push(...road.nodes);
   const possible = candidates.filter(v => (v.x <= COUNTY_EDGE || !isCountyWorld(w) || countySurface(v) !== 'field') && offCamera(v) && !blocked(v, 2.5, w, index) && s.vehicles.every(car => distance(car, v) > 7))
-    .sort((a, b) => distance(a, p) - distance(b, p));
+    .sort((a, b) => distance(a, s.wanted.lastKnown) - distance(b, s.wanted.lastKnown));
   let search = pursuitSearch.get(s);
   if (!search || search.wanted !== s.wanted) { search = { wanted: s.wanted, offset: 0 }; pursuitSearch.set(s, search); }
   if (search.offset >= possible.length) search.offset = 0;
   // A failed batch advances on the next tick, so an obstructed nearest road cannot
   // prevent a farther valid responder. Never build hundreds of routes in one frame.
   const batch = possible.slice(search.offset, search.offset + 24); search.offset += batch.length;
-  const available = batch.map(position => ({ position, route: routeTo(position, p, w) }))
+  const available = batch.map(position => ({ position, route: routeTo(position, s.wanted.lastKnown, w) }))
     .filter(candidate => candidate.route.length > 0)
     .sort((a, b) => routeDistance([a.position, ...a.route]) - routeDistance([b.position, ...b.route]));
   let added = 0;
@@ -861,7 +868,7 @@ function spawnPursuit(s: GameState, w: WorldDefinition, viewBounds?: ViewBounds)
     const model = blueRoom ? vehicleDefinition(MARR_MODEL) : selectVehicleModel({ source: 'emergency', service: 'police', tier: Math.max(1, Math.min(2, s.wanted.tier)) }, roll);
     if (!model) break;
     const id = `patrol-${s.tick}-${added}`;
-    const car = vehicle(id, model.kind, 'police', position, Math.atan2(p.x - position.x, -(p.z - position.z)), model.id);
+    const car = vehicle(id, model.kind, 'police', position, Math.atan2(s.wanted.lastKnown.x - position.x, position.z - s.wanted.lastKnown.z), model.id);
     if (!clearVehiclePlacement(car, s, w, index)) continue;
     if (s.vehicles.length >= vehiclePopulationLimit(w)) {
       const disposable = s.vehicles.findIndex(car => car.id !== s.player.vehicleId && car.id !== 'starter' && car.id !== 'crown' && car.id !== s.sideJob.carId && car.id !== s.city.active?.vehicleId
@@ -875,8 +882,8 @@ function spawnPursuit(s: GameState, w: WorldDefinition, viewBounds?: ViewBounds)
   // of materializing a responder in view or claiming that a missing unit exists.
   s.wanted.spawned = active + added >= desired;
 }
-function beginPursuit(s: GameState, tier = 1) {
-  s.wanted = { phase: 'alert', tier, timer: 3.25, elapsed: 0, lostTimer: 0, captureTimer: 0, lastKnown: copyPoint(activePosition(s)), spawned: false };
+function beginPursuit(s: GameState, tier = 1, reportedAt = activePosition(s)) {
+  s.wanted = { phase: 'alert', tier, timer: 3.25, elapsed: 0, lostTimer: 0, captureTimer: 0, lastKnown: copyPoint(reportedAt), spawned: false };
   emit(s, 'pursuit', 'pursuit_alert');
   for (const car of s.vehicles) if (car.role === 'police') car.siren = true;
 }
@@ -884,17 +891,18 @@ function updatePursuit(s: GameState, dt: number, w: WorldDefinition, viewBounds?
   const wanted = s.wanted; if (wanted.phase === 'clear') return;
   const p = activePosition(s);
   if (!wanted.spawned && wanted.phase !== 'cooldown') spawnPursuit(s, w, viewBounds);
-  if (wanted.phase === 'alert' && !wanted.spawned) { wanted.lastKnown = copyPoint(p); return; }
+  if (wanted.phase === 'alert' && !wanted.spawned) return;
+  const police = s.vehicles.filter(car => car.role === 'police' && car.health > 0);
+  const seen = police.some(car => distance(car, p) < 46 && streetLineOfSight(s, car, p, w) && !hasCombatStatus(s, car.id, 'stun'));
   wanted.elapsed += dt;
   if (wanted.phase === 'alert') {
-    wanted.lastKnown = copyPoint(p); wanted.timer = Math.max(0, wanted.timer - dt);
+    if (seen) recordPatrolSighting(wanted, p, s.time);
+    wanted.timer = Math.max(0, wanted.timer - dt);
     if (wanted.timer <= 0) { wanted.phase = 'pursuit'; wanted.timer = 0; emit(s, 'pursuit', 'pursuit_active'); }
     return;
   }
-  const police = s.vehicles.filter(car => car.role === 'police' && car.health > 0);
-  const seen = police.some(car => distance(car, p) < 46 && hasLineOfSight(car, p, w) && !smokeBlocksSight(s, car, p) && !hasCombatStatus(s, car.id, 'stun'));
   if (seen && wanted.phase !== 'cooldown') {
-    wanted.lastKnown = copyPoint(p); wanted.lostTimer = 0;
+    recordPatrolSighting(wanted, p, s.time); wanted.lostTimer = 0;
     if (wanted.phase === 'search') { wanted.phase = 'pursuit'; wanted.timer = 0; emit(s, 'pursuit', 'pursuit_reacquired'); }
   } else wanted.lostTimer += dt;
   if (wanted.phase === 'pursuit') {
@@ -1217,7 +1225,7 @@ export function stepGame(s: GameState, input: GameInput, dt: number, w: WorldDef
   };
   const wasArmed = hasDrawnGun(s);
   const beforeFoot = { x: s.player.x, z: s.player.z };
-  const gunfire = (p: Vec2, radius: number) => { streetWitness(s,p,w,combatEmit); panicCrowd(s, p, radius); alertActorsToNoise(s, p, radius, combatEmit); recordWitnessedViolence(s, p, w, true, radius); };
+  const gunfire = (p: Vec2, radius: number) => { streetWitness(s,p,w,combatEmit); panicCrowd(s, p, radius, w); alertActorsToNoise(s, p, radius, combatEmit, w); recordWitnessedViolence(s, p, w, true, radius); };
   // Marr's men are taking her alive and Mara has no gun yet: the seizure holsters anything in hand and refuses a draw.
   if (!s.city.freeRoam && courtesyUnarmed(s)) {
     if (input.equip && input.equip !== 'unarmed' || input.weaponCycle || input.weaponSlot !== undefined && input.weaponSlot !== 0) emit(s, 'mission', 'm05_no_gun', { text: NO_GUN_TEXT });
@@ -1234,8 +1242,8 @@ export function stepGame(s: GameState, input: GameInput, dt: number, w: WorldDef
     hitCar: (car, amount) => damageVehicleByWeapon(s, car, amount), report: () => gunfire(activePosition(s), 48) });
   const catalogBefore = s.combat.equipped;
   stepCombat(s, input, dt, w, combatEmit, {
-    damageNpc: (ped, damage, dx, dz, strength, source = 'firearm') => { damageNpc(s, ped, damage, source, dx, dz, strength, combatEmit); },
-    damageCivilian: (ped, damage, dx, dz, strength, source = 'firearm') => { damageCivilian(s, ped, damage, source, dx, dz, strength, combatEmit); },
+    damageNpc: (ped, damage, dx, dz, strength, source = 'firearm') => { damageNpc(s, ped, damage, source, dx, dz, strength, combatEmit, w); },
+    damageCivilian: (ped, damage, dx, dz, strength, source = 'firearm') => { damageCivilian(s, ped, damage, source, dx, dz, strength, combatEmit, 'player', w); },
     damageVehicle: (car, damage) => damageVehicleByWeapon(s, car, damage),
     noise: gunfire,
   });

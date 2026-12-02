@@ -82,7 +82,7 @@ export function poseCharacter(model: THREE.Group, phase: number, amount: number,
 /** Action silhouettes on the same rigid rig; call after the base gait. */
 export function poseCharacterAction(model: THREE.Group, action: {
   strike?: number; dodge?: number; sneaking?: boolean; windup?: number;
-  stunned?: boolean; downed?: boolean; retreating?: boolean;
+  stunned?: boolean; downed?: boolean; retreating?: boolean; searching?: boolean; circling?: boolean;
   armed?: boolean; oneHanded?: boolean; recoil?: number; reloading?: boolean; weaponMode?: string; equipmentAction?: number;
   weaponPose?: WeaponPose;
 }): void {
@@ -95,6 +95,13 @@ export function poseCharacterAction(model: THREE.Group, action: {
   if (action.sneaking) {
     rig.root.position.y -= .18; rig.root.rotation.x -= .16;
     rig.leftArm.rotation.x += .28; rig.rightArm.rotation.x += .28;
+  }
+  if (action.searching) {
+    rig.rightArm.rotation.set(2.35, .16, -.27);
+    rig.root.rotation.x -= .06;
+  } else if (action.circling) {
+    rig.leftArm.rotation.x += .9; rig.rightArm.rotation.x += 1.12;
+    rig.root.position.y -= .12;
   }
   if (action.stunned) {
     rig.root.rotation.z = -.22; rig.root.rotation.x = .18;

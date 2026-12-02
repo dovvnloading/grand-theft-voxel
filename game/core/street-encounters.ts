@@ -1,8 +1,10 @@
 import bank from '../pedestrian-encounters.json';
 import { WEAPONS } from '../weapon-catalog';
-import { applyPlayerDamage, rayVehicle, smokeBlocksSight } from './combat';
+import { applyPlayerDamage } from './combat';
 import type { CrowdPedestrian } from './crowd';
-import { actorLineOfSight } from './foot-navigation';
+import { streetLineOfSight } from './street-senses';
+import { alarmWitnesses } from './crowd-alarm';
+export { streetLineOfSight } from './street-senses';
 import type { GameEvent, GameInput, GameState, Vec2, WorldDefinition } from './types';
 
 interface Profile {
@@ -45,22 +47,6 @@ function say(p: CrowdPedestrian, m: StreetMemory, cue: string, emit: Emit) {
   if (!text || m.said.has(cue)) return;
   m.said.add(cue);
   emit('dialogue', 'street_reaction', { speaker: p.id, ref: cue, text, x: p.x, z: p.z });
-}
-export function streetLineOfSight(s: GameState, a: Vec2, b: Vec2, world: WorldDefinition) {
-  const dx = b.x - a.x,
-    dz = b.z - a.z,
-    d = Math.hypot(dx, dz);
-  return (
-    actorLineOfSight(a, b, world) &&
-    !smokeBlocksSight(s, a, b) &&
-    !s.vehicles.some(
-      (car) =>
-        Math.abs(car.x - a.x) < d + 9 &&
-        Math.abs(car.z - a.z) < d + 9 &&
-        d > 0.01 &&
-        rayVehicle(a, dx / d, dz / d, car, d),
-    )
-  );
 }
 export function aimedPedestrian(s: GameState, input: GameInput, w: WorldDefinition) {
   const weapon = s.combat.equipped;
@@ -145,7 +131,12 @@ export function streetInteraction(
     p.health <= 0 ||
     p.mode === 'downed'
   ) {
-    p.encounter = undefined;
+    // A short absence breaks physical contact. Recognition lasts until the same personal memory expires.
+    if (p.encounter && d > 25 && p.health > 0 && s.recoveryTimer <= 0 && s.player.health > 0 && p.mode !== 'downed' && s.time < p.encounter.until) {
+      const m = p.encounter;
+      if (m.touches) m.said.add('left');
+      m.pose = 'watch'; m.aim = 0; m.covered = false; m.fighting = false; m.touching = false;
+    } else p.encounter = undefined;
     return false;
   }
   if (!p.encounter && !aimed && d > 1.05) {
@@ -207,18 +198,7 @@ export function streetInteraction(
         });
         strike(s, p, 'firearm', 14, emit);
         streetWitness(s, p, w, emit, p);
-        for (const walker of s.crowd) {
-          if (
-            walker === p ||
-            walker.health <= 0 ||
-            walker.mode === 'downed' ||
-            Math.hypot(walker.x - p.x, walker.z - p.z) > 24
-          )
-            continue;
-          walker.panicFrom = { x: p.x, z: p.z };
-          walker.panicTimer = 4.5;
-          walker.mode = 'panic';
-        }
+        alarmWitnesses(s, p, 24, w);
         if (m.shots >= 2) {
           m.pose = 'watch';
           retreat(p, s);

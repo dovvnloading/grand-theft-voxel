@@ -413,7 +413,9 @@ export class GameRenderer {
       view.body.visible = !riding; view.body.rotation.y = -heading;
       view.gait += dt * (actor.moving ? actor.mode === 'chase' || actor.mode === 'following' ? 13 : 7 : 0);
       poseCharacter(view.body, view.gait, actor.moving ? 1 : 0, actor.mode === 'chase');
-      poseCharacterAction(view.body, { windup: actor.mode === 'windup' ? actor.actionTimer / .6 : 0, stunned: actor.mode === 'stunned' || actor.stunTimer > 0, downed: actor.mode === 'downed', retreating: actor.mode === 'retreat', strike: actor.mode === 'chase' && actor.attackCooldown > .72 ? (actor.attackCooldown - .72) / .18 : 0 });
+      const searching = actor.searchTimer > 0 && (actor.attention?.action === 'scan' || actor.attention?.action === 'investigate');
+      poseCharacterAction(view.body, { windup: actor.mode === 'windup' ? actor.actionTimer / .6 : 0, stunned: actor.mode === 'stunned' || actor.stunTimer > 0, downed: actor.mode === 'downed', retreating: actor.mode === 'retreat', strike: actor.mode === 'chase' && actor.attackCooldown > .72 ? (actor.attackCooldown - .72) / .18 : 0,
+        searching: searching && !actor.moving, circling: actor.mode === 'chase' && actor.attention?.action === 'circle' });
       view.status.quaternion.copy(this.camera.quaternion); view.status.position.y = riding ? 3.7 : 3.2;
       if (incidentHostile || actor.role==='incident-local') {
         const scale = nightNameScale(this.viewHeight / Math.max(1,this.container.clientHeight));
@@ -428,9 +430,9 @@ export class GameRenderer {
       view.status.visible = !downed && !lurking;
       view.awareness.visible = guard && actor.mode !== 'retreat' && !downed;
       view.awareness.scale.x = Math.max(.001, actor.awareness); view.awareness.position.x = -1.2 + actor.awareness * 1.2;
-      const alert = actor.mode === 'chase' || actor.mode === 'windup';
-      view.indicator.visible = officer || incidentHostile ? alert : !guard || (actor.mode !== 'downed' && actor.awareness > .08);
-      view.indicator.material.color.setHex(hostile ? alert ? 0xf26a4b : guard ? 0xffd581 : 0x8fb4e6 : actor.mode === 'waiting' ? 0xf3d28f : COMPANION_MARKER);
+      const alert = !searching && (actor.mode === 'chase' || actor.mode === 'windup');
+      view.indicator.visible = officer || incidentHostile ? alert || searching : !guard || (actor.mode !== 'downed' && (actor.awareness > .08 || searching));
+      view.indicator.material.color.setHex(hostile ? alert ? 0xf26a4b : guard || searching ? 0xffd581 : 0x8fb4e6 : actor.mode === 'waiting' ? 0xf3d28f : COMPANION_MARKER);
       view.indicator.rotation.z = !hostile && actor.mode === 'waiting' ? Math.PI : 0;
       view.ring.visible = !riding && !downed && !lurking;
       const status = state.combat.statuses.find(effect => effect.targetKind === 'npc' && effect.targetId === actor.id);

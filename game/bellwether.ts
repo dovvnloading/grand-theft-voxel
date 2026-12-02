@@ -56,7 +56,7 @@ const neighbors = new Map<string,Vec2[]>();
 for(const {a,b} of segments) for(const [from,to] of [[a,b],[b,a]]) {
   const list=neighbors.get(key(from))??[]; list.push(to); neighbors.set(key(from),list);
 }
-function attachment(p:Vec2) {
+export function nearestCountyLane(p:Vec2) {
   let best=Infinity, result={segment:segments[0],point:segments[0].a};
   for(const segment of segments) {
     const point=project(p,segment.a,segment.b), d=dist(p,point);
@@ -66,7 +66,7 @@ function attachment(p:Vec2) {
 }
 /** Join two arbitrary positions to the authored rural lanes, including mid-segment stops. */
 export function countyRoute(from:Vec2,to:Vec2):Vec2[] {
-  const a=attachment(from), b=attachment(to);
+  const a=nearestCountyLane(from), b=nearestCountyLane(to);
   if(a.segment===b.segment) return [from,a.point,b.point,to];
   const pending=[a.segment.a,a.segment.b], costs=new Map<string,number>(), previous=new Map<string,Vec2>();
   for(const node of pending) costs.set(key(node),dist(a.point,node));

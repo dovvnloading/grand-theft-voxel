@@ -9,6 +9,8 @@ import { vehicleSpec } from '../vehicle-catalog';
 import { clearFootSegment, findFootRoute } from './foot-navigation';
 import { pointVehicleContact } from './vehicle-footprint';
 import { sweptVehiclePedestrianContact } from './pedestrian-impact';
+import { alarmWitnesses, takeShelter, type CivilianAlarm } from './crowd-alarm';
+import { giveElbowRoom, placeNeighborhoodRegulars, pursueActivity, thinkNeighborhood, type SidewalkActivity } from './sidewalk-life';
 import type { DamageSource, GameEvent, GameInput, GameState, VehicleState, Vec2, ViewBounds, WorldDefinition } from './types';
 
 export const CROWD_LIMIT = 3200;
@@ -29,6 +31,9 @@ export interface CrowdPedestrian extends Vec2, Wardrobe {
   itinerary: WalkPlan; leg: number; post?: StreetPost; returnPath?: Vec2[];
   moving: boolean; generation: number; seated: number; encounter?: StreetMemory;
   stopIndex: number; dwell: number; leaving?: StreetMark; engaged: boolean;
+  friend?: string; activity?: SidewalkActivity; routineAfter?: number; checkedOn?: string; alarm?: CivilianAlarm;
+  missingFriend?: boolean;
+  glance?: {at: Vec2; until: number; wave: boolean};
 }
 
 const clamp = (n: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, n));
@@ -94,23 +99,17 @@ export function createCrowd(world: WorldDefinition, seed = 1998): CrowdPedestria
     const point = { x: post.x, z: post.z };
     add({ legs: [{ a: point, b: point, length: 0 }], slots: 1, closed: false }, 0, 0, 1.1, random, post);
   }
+  placeNeighborhoodRegulars(pedestrians, world);
   return pedestrians;
 }
 
 /** Gunshots, melee and impacts share the same persistent civilian reaction. */
-export function panicCrowd(state: GameState, position: Vec2, radius: number): void {
-  if (!Number.isFinite(radius) || radius <= 0) return;
-  for (const ped of state.crowd) if (ped.health > 0 && distanceSq(ped, position) < radius * radius) {
-    ped.returnPath = undefined; ped.idleTimer = 0;
-    ped.panicFrom = { x: position.x, z: position.z }; ped.panicTimer = Math.max(ped.panicTimer, 4.5);
-    if (ped.mode !== 'downed') ped.mode = 'panic';
-  }
-}
+export const panicCrowd = alarmWitnesses;
 
 /** Returns true only for an accepted hit, so consequences cannot double count. */
 export function damageCivilian(
   state: GameState, ped: CrowdPedestrian, damage: number, source: DamageSource,
-  dx: number, dz: number, strength: number, emit: CrowdEmit, instigatorId = 'player',
+  dx: number, dz: number, strength: number, emit: CrowdEmit, instigatorId = 'player', world?: WorldDefinition,
 ): boolean {
   if (ped.health <= 0 || ped.damageCooldown > 0 || !Number.isFinite(damage) || damage <= 0) return false;
   const amount = Math.min(ped.health, damage), intensity = clamp(Number.isFinite(strength) ? strength : .5, 0, 1);
@@ -124,12 +123,13 @@ export function damageCivilian(
   ped.knockdownTimer = source === 'vehicle' || source === 'explosion' || ped.health === 0 ? 1.3 + intensity * 1.5 : .34 + intensity * .5;
   ped.bodyTimer = 0; if (ped.mode !== 'downed') ped.downTime = 0;
   ped.moving = false; ped.mode = ped.health === 0 ? 'dead' : 'downed';
+  ped.activity = undefined; ped.alarm = undefined;
   ped.panicFrom = { x: ped.x - nx * 2, z: ped.z - nz * 2 }; ped.panicTimer = 6;
   emit('combat', 'damage_impact', { value: amount, x: ped.x, z: ped.z, impact: {
     source, targetId: ped.id, targetKind: 'civilian', directionX: nx, directionZ: nz,
     damage: amount, fatal: ped.health === 0, strength: intensity, instigatorId,
   } });
-  panicCrowd(state, ped, source === 'firearm' ? 36 : 20);
+  panicCrowd(state, ped, source === 'firearm' ? 36 : 20, world, 'impact');
   return true;
 }
 
@@ -205,7 +205,7 @@ function currentMark(ped: CrowdPedestrian): StreetPost | StreetMark | undefined 
 }
 export function streetActivity(ped: CrowdPedestrian) {
   const mark = currentMark(ped);
-  return mark && !ped.engaged && ped.mode === 'idle' && distanceSq(ped, mark) < .0001 ? mark.activity : undefined;
+  return mark && !ped.engaged && !ped.activity && !ped.glance && ped.mode === 'idle' && distanceSq(ped, mark) < .0001 ? mark.activity : undefined;
 }
 
 function followPath(ped: CrowdPedestrian, dt: number, traffic: LocalTraffic, world: WorldDefinition, player?: Vec2) {
@@ -398,7 +398,9 @@ function respawn(ped: CrowdPedestrian, state: GameState, view?: ViewBounds): boo
   const progress = ped.route.length * (.15 + random() * .7), target = currentMark(ped) ?? routePosition(ped.route, progress);
   if (insideView(target, view) || distanceSq(target, state.player) < ACTIVE_RADIUS ** 2
     || state.vehicles.some(car => pointVehicleContact(target, .7, car))) return false;
-  ped.generation++; ped.encounter = undefined; Object.assign(ped, { x: target.x, z: target.z, health: 100, mode: ped.post ? 'idle' : 'walk', progress, vx: 0, vz: 0,
+  ped.generation++; ped.encounter = undefined; ped.activity = undefined; ped.alarm = undefined; ped.routineAfter = undefined; ped.checkedOn = undefined;
+  ped.missingFriend = undefined; ped.glance = undefined;
+  Object.assign(ped, { x: target.x, z: target.z, health: 100, mode: ped.post ? 'idle' : 'walk', progress, vx: 0, vz: 0,
     damageCooldown: 0, knockdownTimer: 0, bodyTimer: 0, downTime: 0, panicTimer: 0, idleTimer: 0 });
   ped.engaged = false; ped.returnPath = undefined; ped.heading = currentMark(ped)?.heading ?? routeHeading(ped); ped.previous = { x: target.x, z: target.z, heading: ped.heading }; return true;
 }
@@ -406,6 +408,7 @@ function respawn(ped: CrowdPedestrian, state: GameState, view?: ViewBounds): boo
 /** Fixed-step crowd simulation; visibility never gates whether an impact occurs. */
 export function stepCrowd(state: GameState, dt: number, world: WorldDefinition, emit: CrowdEmit, view?: ViewBounds, input?: GameInput, motion: Vec2 = {x:0,z:0}): void {
   if (!Number.isFinite(dt) || dt <= 0) return;
+  const neighborhood = thinkNeighborhood(state, world, dt, !!input?.horn);
   const localTraffic = indexTraffic(state.vehicles), onFoot = state.player.vehicleId ? undefined : state.player;
   const target = input && aimedPedestrian(state, input, world);
   const occupied: Reservations = new Map();
@@ -432,7 +435,7 @@ export function stepCrowd(state: GameState, dt: number, world: WorldDefinition, 
         ? sweptVehiclePedestrianContact(ped, PEDESTRIAN_RADIUS, car, { x: 0, z: 0 }, dt) : null;
       if (contact && contact.closingSpeed > 2.8 && ped.damageCooldown === 0) {
         const damage = Math.min(100, (contact.closingSpeed - 2.4) * 6);
-        damageCivilian(state, ped, damage, 'vehicle', contact.nx, contact.nz, contact.closingSpeed / 22, emit, car.id);
+        damageCivilian(state, ped, damage, 'vehicle', contact.nx, contact.nz, contact.closingSpeed / 22, emit, car.id, world);
         break;
       }
       if (contact) {
@@ -441,6 +444,7 @@ export function stepCrowd(state: GameState, dt: number, world: WorldDefinition, 
         const overlap = pointVehicleContact(ped, PEDESTRIAN_RADIUS, car);
         if (overlap) moveClear(ped, overlap.nx * (overlap.depth + .025), overlap.nz * (overlap.depth + .025), world);
         if (contact.closingSpeed > .8 && ped.mode !== 'downed') {
+          ped.alarm = undefined;
           ped.panicFrom = { x: car.x, z: car.z }; ped.panicTimer = Math.max(ped.panicTimer, 2.4); ped.mode = 'panic';
         }
       }
@@ -448,7 +452,7 @@ export function stepCrowd(state: GameState, dt: number, world: WorldDefinition, 
         const tx = car.x + car.vx * .55, tz = car.z + car.vz * .55;
         const gap = Math.hypot(ped.x - tx, ped.z - tz);
         const approaching = (ped.x - car.x) * car.vx + (ped.z - car.z) * car.vz > 0;
-        if (approaching && gap < 5.2) { ped.panicFrom = { x: car.x, z: car.z }; ped.panicTimer = Math.max(ped.panicTimer, 2.4); ped.mode = 'panic'; }
+        if (approaching && gap < 5.2) { ped.alarm = undefined; ped.panicFrom = { x: car.x, z: car.z }; ped.panicTimer = Math.max(ped.panicTimer, 2.4); ped.mode = 'panic'; }
       }
     }
     if (ped.mode === 'downed' || ped.health <= 0) {
@@ -460,13 +464,33 @@ export function stepCrowd(state: GameState, dt: number, world: WorldDefinition, 
       continue;
     }
     if (ped.id === CLUBGOER && state.palace && state.palace.phase !== 'finished') { ped.mode = 'idle'; ped.idleTimer = .3; continue; }
+    const walk = (dx: number, dz: number) => walkClear(ped, dx, dz, traffic, world);
     if (ped.encounter || (onFoot && distanceSq(ped, onFoot) <= 25 * 25)) {
-      ped.engaged = streetInteraction(state, ped, target, motion, dt, world, emit, (dx, dz) => walkClear(ped, dx, dz, traffic, world));
-      if (ped.engaged) { ped.returnPath = undefined; continue; }
+      ped.engaged = streetInteraction(state, ped, target, motion, dt, world, emit, walk);
+      if (ped.engaged) {
+        ped.returnPath = undefined; ped.activity = undefined; ped.glance = undefined;
+        continue;
+      }
+    }
+    if (ped.glance) {
+      if (ped.mode !== 'panic' && neighborhood.time < ped.glance.until) {
+        ped.heading = Math.atan2(ped.glance.at.x - ped.x, ped.z - ped.glance.at.z);
+        ped.mode = 'idle'; ped.idleTimer = .12; continue;
+      }
+      ped.glance = undefined;
     }
     if (ped.mode === 'panic') {
-      if (ped.panicTimer > 0) { ped.returnPath = undefined; flee(ped, dt, traffic, world); }
-      else { ped.mode = 'walk'; ped.idleTimer = 0; ped.vx = 0; ped.vz = 0; walkRoute(ped, dt, traffic, world, neighbors, occupied, onFoot); }
-    } else walkRoute(ped, dt, traffic, world, neighbors, occupied, onFoot);
+      ped.activity = undefined; ped.returnPath = undefined;
+      if (ped.panicTimer > 0) {
+        if (!ped.alarm || !takeShelter(ped, state, world, dt, walk)) flee(ped, dt, traffic, world);
+        continue;
+      }
+      ped.mode = 'walk'; ped.alarm = undefined; ped.idleTimer = 0; ped.vx = 0; ped.vz = 0;
+    }
+    if (ped.activity && pursueActivity(ped, neighborhood, world, dt, walk)) {
+      ped.returnPath = undefined; continue;
+    }
+    walkRoute(ped, dt, traffic, world, neighbors, occupied, onFoot);
   }
+  giveElbowRoom(neighborhood, dt, (p, dx, dz) => walkClear(p, dx, dz, localTraffic(p), world));
 }
