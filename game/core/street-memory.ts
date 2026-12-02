@@ -60,14 +60,16 @@ export function identifiesMara(s: GameState, p: Vec2 & {heading:number}, w: Worl
     streetLineOfSight(s,p,s.player,w);
 }
 export const rescued = (m?: PersonalMemory) => m?.deed === 'mugging' || m?.deed === 'carjacking';
-export function remember(s: GameState, id: string, deed: Deed) {
+export function remember(s: GameState, id: string, deed: Deed, generation = 0) {
   const old = s.street.history.people[id];
   if (old?.deed === deed || deed === 'witnessed' && old || deed === 'threatened' && old?.deed === 'hurt') return;
   const rescue = deed === 'mugging' || deed === 'carjacking' ? deed : old?.rescue;
+  if (generation > 0) s.street.history.lives[id] = generation;
   s.street.history.people[id] = { deed, rescue, visit: 'together', after: s.time + 45, repaid: false };
   s.street.revision++;
 }
 export function retireResident(s: GameState, p: CrowdPedestrian) {
+  if (!s.street.history.people[p.id] && !s.street.history.lives[p.id]) return;
   delete s.street.history.people[p.id];
   s.street.history.lives[p.id] = p.generation + 1;
   s.street.revision++;

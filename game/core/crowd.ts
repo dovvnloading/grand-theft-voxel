@@ -125,13 +125,13 @@ export function damageCivilian(
   const resisting = state.street.scene?.offender === ped && state.street.scene.phase === 'threat';
   if (ped.health === 0) retireResident(state,ped);
   else if (world && byPlayer && !resisting && identifiesMara(state,ped,world,22))
-    remember(state,ped.id,'hurt');
+    remember(state,ped.id,'hurt',ped.generation);
   if (!resisting && world && byPlayer && source !== 'fire' && state.time >= state.street.witnessAfter) {
     state.street.witnessAfter = state.time + 1.5;
     const witness = state.crowd.find(other => other !== ped && other.health > 0 && other.mode !== 'downed' &&
       !state.street.history.people[other.id] && gap(other,ped) < 11 && gap(other,state.player) < 13 &&
       streetLineOfSight(state,other,ped,world) && identifiesMara(state,other,world,13));
-    if (witness) remember(state,witness.id,'witnessed');
+    if (witness) remember(state,witness.id,'witnessed',witness.generation);
   }
   // Reject duplicate same-tick delivery without swallowing the fastest authored cadence.
   ped.damageCooldown = source === 'vehicle' ? .85 : source === 'melee' ? .18 : source === 'firearm' ? .025 : .06;

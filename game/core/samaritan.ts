@@ -59,15 +59,26 @@ function doorPath(s: GameState, p: CrowdPedestrian, car: VehicleState, door: Vec
       return gap(from,to)<.1 ? [from,door] : [from,to,door];
   }
 }
-function carDoor(s: GameState, p: CrowdPedestrian, offender: CrowdPedestrian, w: WorldDefinition) {
+function availableOwner(s:GameState,p:CrowdPedestrian) {
+  const past = s.street.history.people[p.id];
+  return !past || !rescued(past) && past.deed !== 'foiled' && s.time >= past.after + 90;
+}
+function attemptedCarjacking(s:GameState, local:CrowdPedestrian[], w:WorldDefinition): SamaritanScene | undefined {
   for (const car of s.vehicles) {
-    if (!usableCar(car) || gap(car,p) > 21) continue;
-    const doors = vehicleExitPositions(car, 1.8).slice(0,2).sort((a,b)=>gap(a,p)-gap(b,p));
-    for (const door of doors) {
-      const ownerPath = doorPath(s,p,car,door,w);
-      if (!ownerPath) continue;
-      const thiefPath = doorPath(s,offender,car,door,w);
-      if (thiefPath) return { car, door, ownerPath, thiefPath };
+    if (!usableCar(car) || gap(car,s.player)>40) continue;
+    const near = local.filter(p=>gap(car,p)<32).sort((a,b)=>gap(a,car)-gap(b,car)).slice(0,10);
+    if (near.length<2) continue;
+    for (const door of vehicleExitPositions(car,1.8).slice(0,2).sort((a,b)=>gap(a,near[0])-gap(b,near[0]))) {
+      const reachable = near.flatMap(p=>{
+        const path=doorPath(s,p,car,door,w);
+        return path ? [{p,path}] : [];
+      });
+      for (const owner of reachable) {
+        if (gap(owner.p,s.player)<3 || gap(owner.p,door)>24 || !availableOwner(s,owner.p)) continue;
+        const thief = reachable.find(other=>other!==owner && other.p.friend!==owner.p.id && !s.street.history.people[other.p.id]);
+        if (thief) return {kind:'carjacking',phase:'approach',victim:owner.p,offender:thief.p,car,door,
+          ownerPath:owner.path,thiefPath:thief.path,until:s.time+25};
+      }
     }
   }
 }
@@ -76,21 +87,18 @@ function findScene(s: GameState, w: WorldDefinition): SamaritanScene | undefined
   const h = s.street.history, local = localResidents(s);
   if (local.length < 2) return;
   const start = Math.floor(streetRoll(h) * local.length), wantsCar = streetRoll(h) < .5 && !(s.county.east && s.player.x >= 500);
-  let mugging: SamaritanScene | undefined;
+  if (wantsCar) {
+    const carjacking = attemptedCarjacking(s,local,w);
+    if (carjacking) return carjacking;
+  }
   for (let i = 0; i < local.length; i++) {
     const victim = local[(start + i) % local.length];
-    const past = h.people[victim.id];
-    if (gap(victim,s.player) < 5 || past && (rescued(past) || past.deed === 'foiled' || s.time < past.after + 90)) continue;
+    if (gap(victim,s.player) < 5 || !availableOwner(s,victim)) continue;
     const offender = local.find(p => p !== victim && p.friend !== victim.id && !h.people[p.id] &&
-      gap(p,victim) > 1.1 && gap(p,victim) < 29 && clearFootSegment(p,victim,w) && streetLineOfSight(s,p,victim,w));
+      gap(p,victim) > 1.1 && gap(p,victim) < 29 && streetLineOfSight(s,p,victim,w) && passage(s,p,victim,w));
     if (!offender) continue;
-    const base: SamaritanScene = {kind:'mugging', phase:'approach', victim, offender, until:s.time+18};
-    if (!wantsCar) return base;
-    const vehicle = carDoor(s,victim,offender,w);
-    if (vehicle) return {...base,...vehicle,kind:'carjacking',until:s.time+25};
-    mugging ??= base;
+    return {kind:'mugging', phase:'approach', victim, offender, until:s.time+18};
   }
-  return mugging;
 }
 function closeScene(s: GameState) {
   const scene = s.street.scene;
@@ -138,7 +146,7 @@ function interrupted(s: GameState, w: WorldDefinition, emit: StreetEmit) {
   const scene = s.street.scene!;
   scene.drop = point(scene.offender); scene.phase = 'dropped'; scene.until = s.time+36;
   if (scene.offender.health > 0 && scene.offender.mode !== 'downed') shyAway(scene.offender, s.player);
-  if (scene.offender.health > 0 && identifiesMara(s,scene.offender,w,12)) remember(s,scene.offender.id,'foiled');
+  if (scene.offender.health > 0 && identifiesMara(s,scene.offender,w,12)) remember(s,scene.offender.id,'foiled',scene.offender.generation);
   streetNotice(emit,'neighbor_drop',scene.victim, 'The ' + item(scene) + ' fell on the pavement.');
 }
 /** Only intervening against the identified assailant opens a rescue. Striking the owner breaks it. */
@@ -174,7 +182,7 @@ export function interactSamaritan(s: GameState, w: WorldDefinition, emit: Street
     scene.phase = 'return'; scene.until = s.time + 40;
     streetNotice(emit,'neighbor_found',scene.victim, 'Found the ' + item(scene) + '. ' + residentName(scene.victim) + ' is waiting nearby.');
   } else {
-    remember(s,scene.victim.id,scene.kind);
+    remember(s,scene.victim.id,scene.kind,scene.victim.generation);
     scene.victim.glance = {at:point(s.player),until:s.time+2,wave:true};
     streetNotice(emit,'neighbor_rescued',scene.victim,residentName(scene.victim) +
       (scene.kind === 'carjacking' ? ' takes the keys back with both hands.' : ' counts the notes, then grips Mara’s hand.'));
