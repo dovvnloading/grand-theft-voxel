@@ -1,5 +1,6 @@
 import type { WeaponId } from './arsenal';
-import type { WeaponEffect, Vec2, WorldDefinition } from './core/types';
+import type { GameEvent, WeaponEffect, Vec2, WorldDefinition } from './core/types';
+import { WEAPONS as CATALOG } from './weapon-catalog';
 import { worldCollisionIndex } from './navigation';
 
 const reports: Record<WeaponId, string> = {
@@ -113,7 +114,33 @@ export class WeaponSoundBank {
     return sounded;
   }
 
-  private trigger(cue: string, at: Vec2, listener: Vec2, delay = 0, reflection = false): boolean {
+  /** Catalog weapons reuse the recorded takes where one fits: the report, launch, blast, stun arc,
+   * reload and the bullet's stone or metal contact. Returns false to keep the synthesized cue. */
+  playCatalog(event: GameEvent, listener: Vec2): boolean {
+    const shot = event.shot;
+    if (event.key === 'weapon_fired' && shot) {
+      const weapon = CATALOG[shot.weapon];
+      // Suppressed fire and the flame stream have no recorded equivalent.
+      if (weapon.mode === 'beam' || weapon.noiseRadius < 40 && weapon.effect !== 'stun') return false;
+      const heavy = weapon.category === 'precision' || weapon.category === 'heavy' || weapon.damage >= 50;
+      // Shotguns and slow heavy guns share the scattergun boom; precision rifles use a weighted pistol report.
+      const boom = weapon.category === 'shotgun' || weapon.category === 'heavy' && !weapon.automatic;
+      const cue = weapon.effect === 'stun' ? 'arc' : weapon.mode === 'projectile' ? 'launch' : boom ? 'shotgun'
+        : weapon.automatic || weapon.burstCount ? 'automatic' : 'pistol';
+      const muzzle = { x: shot.fromX, z: shot.fromZ };
+      const played = this.trigger(cue, muzzle, listener, 0, false, heavy && cue !== 'shotgun' ? .84 : 1);
+      if (played && shot.hitKind === 'metal') this.trigger('metal', { x: shot.toX, z: shot.toZ }, listener, .03);
+      else if (played && shot.hitKind === 'concrete') this.trigger('stone', { x: shot.toX, z: shot.toZ }, listener, .03);
+      return played;
+    }
+    const at = { x: event.x ?? listener.x, z: event.z ?? listener.z };
+    if (event.key === 'weapon_reload') return this.trigger('reload', at, listener);
+    if (event.effect?.kind === 'explosion') return this.trigger('blast', at, listener);
+    if (event.effect?.kind === 'stun') return this.trigger('arc', at, listener);
+    return false;
+  }
+
+  private trigger(cue: string, at: Vec2, listener: Vec2, delay = 0, reflection = false, rate = 1): boolean {
     const next = this.turns.get(cue) ?? 0;
     const turn = reflection ? Math.max(0, next - 1) : next;
     const group = takes[cue] ?? [cue];
@@ -128,7 +155,7 @@ export class WeaponSoundBank {
     const filter = this.context.createBiquadFilter(),
       pan = this.context.createStereoPanner();
     source.buffer = buffer;
-    source.playbackRate.value = [1, 0.979, 1.016, 0.989, 1.027][turn % 5];
+    source.playbackRate.value = [1, 0.979, 1.016, 0.989, 1.027][turn % 5] * rate;
     filter.type = 'lowpass';
     filter.Q.value = 0.58;
     filter.frequency.value = (reflection ? 2400 : 19000) / (1 + distance * 0.052);

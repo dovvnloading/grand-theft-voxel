@@ -358,7 +358,7 @@ function handleEvent(event: GameEvent): void {
   if (event.impact || event.shot || event.effect) renderer.combatEvent(event);
   // A player's long-range shot is heard at its muzzle, not at the distant hit point.
   const audible = Math.hypot((event.shot?.fromX ?? event.x ?? state.player.x) - state.player.x, (event.shot?.fromZ ?? event.z ?? state.player.z) - state.player.z) < 70;
-  if (audible) audio.combatEvent(event);
+  if (audible) audio.combatEvent(event, state.player);
   if (event.key === 'supply_empty' || event.key === 'item_unneeded') ui.notify(event.text ?? '', 'EQUIPMENT', 4);
   let newLeads = '';
   if (['city_completed', 'city_find', 'p00_completed', 'm01_completed', 'm03_completed'].includes(event.key)) {

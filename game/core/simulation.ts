@@ -206,6 +206,8 @@ export function resetCheckpoint(s: GameState, w: WorldDefinition) {
   s.arsenal = createArsenal(cp.loadout);
   s.arsenal.inventoryRevision = inventoryRevision;
   s.combat = restoreCombat(cp.combat, s.seed);
+  // A checkpoint can only ever restore one drawn weapon.
+  if (s.arsenal.equipped !== 'unarmed' && s.combat.equipped !== 'unarmed') s.combat.equipped = 'unarmed';
   if (cp.sideJob) s.sideJob = { ...cp.sideJob };
   else s.sideJob.completed = cp.sideCompleted;
   ensureCampaignVehicles(s, w);
@@ -1049,7 +1051,7 @@ export function stepGame(s: GameState, input: GameInput, dt: number, w: WorldDef
   // a single press can never fire a street-supply weapon and a catalog weapon together.
   if (input.equip && !equipWeapon(s, input.equip) && input.equip !== 'unarmed')
     emit(s, 'combat', 'weapon_unavailable', { text: supplyLead(s, input.equip).text });
-  else if (input.equip && input.equip !== 'unarmed') s.combat.equipped = 'unarmed';
+  else if (input.equip) s.combat.equipped = 'unarmed';
   stepFootActions(s, input, dt, w, combatEmit);
   stepArsenal(s, input, dt, w, { sizes: VEHICLE_SPECS, emit: combatEmit,
     hitCar: (car, amount) => damageVehicleByWeapon(s, car, amount), report: () => gunfire(activePosition(s), 48) });

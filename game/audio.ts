@@ -276,9 +276,12 @@ export class AudioEngine {
   }
 
   /** One report per authoritative attack; scatter pellets never multiply the audio. */
-  combatEvent(event: GameEvent): void {
+  combatEvent(event: GameEvent, listener?: Vec2): void {
     if (event.id === this.lastCombatEventId) return;
     this.lastCombatEventId = event.id;
+    // Recorded takes lead when decoded; a damage thump below still layers on body hits.
+    const recorded = !!listener && this.enabled && !this.paused && !!this.arsenal?.playCatalog(event, listener);
+    if (recorded && (event.key === 'weapon_fired' || event.key === 'weapon_reload')) return;
     if (event.key === 'weapon_fired' && event.shot) {
       const weapon = WEAPONS[event.shot.weapon];
       this.play(weapon.effect === 'stun' ? 'electric' : weapon.mode === 'beam' ? 'flame'
@@ -290,7 +293,7 @@ export class AudioEngine {
     else if (event.key === 'damage_impact' && event.impact && ['civilian', 'npc', 'player'].includes(event.impact.targetKind)) {
       if (event.impact.source !== 'fire' && event.impact.source !== 'electric') this.play(event.impact.source === 'melee' ? 'hit' : 'body-impact');
     }
-    if (event.effect) {
+    if (event.effect && !(recorded && (event.effect.kind === 'explosion' || event.effect.kind === 'stun'))) {
       const kind = event.effect.kind;
       this.play(kind === 'explosion' ? 'explosion' : kind === 'stun' ? 'electric' : kind === 'melee' ? 'swing'
         : kind === 'heal' ? 'heal' : kind === 'armor' ? 'armor' : kind === 'repair' ? 'repair'

@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { AudioEngine } from '../game/audio';
 import { WeaponSoundBank } from '../game/weapon-audio';
 import { readFile } from 'node:fs/promises';
+import type { GameEvent } from '../game/core/types';
 
 class Parameter {
   value = 0; target = 0;
@@ -107,6 +108,37 @@ test('local weapon samples rotate, attenuate at the hit, and stop on silence', a
     assert.notEqual(ctx.sources[2].buffer, report.buffer);
     bank.silence();
     assert.ok(ctx.sources.every(source => source.stopped));
+  } finally {
+    globalThis.fetch = oldFetch;
+    bank.dispose();
+  }
+});
+
+test('catalog weapons use the recorded weapon takes, with the synth kept for suppressed and flame fire', async () => {
+  const ctx = new ContextStub(), bus = ctx.createGain();
+  Object.assign(ctx, { decodeAudioData: async (bytes: ArrayBuffer) => ({ name: new TextDecoder().decode(bytes) }) });
+  const bank = new WeaponSoundBank(ctx as unknown as AudioContext, bus as unknown as GainNode);
+  const oldFetch = globalThis.fetch;
+  try {
+    globalThis.fetch = async input => new Response(String(input).split('/').pop()!.replace('.ogg', ''));
+    await bank.preload();
+    const listener = { x: 0, z: 0 };
+    let serial = 1;
+    const fire = (weapon: string, hitKind = 'none') => ({ id: serial++, type: 'combat', key: 'weapon_fired',
+      shot: { weapon, fromX: 0, fromZ: 0, toX: 9, toZ: 0, hitKind } }) as unknown as GameEvent;
+    const last = () => (ctx.sources.at(-1)!.buffer as { name: string }).name;
+    const cases: [string, RegExp][] = [['sidearm', /^pistol$/], ['automatic', /^automatic-\d$/], ['scattergun', /^shotgun-\d$/],
+      ['heavy-sniper', /^pistol$/], ['minigun', /^automatic-\d$/], ['stun-pistol', /^arc$/], ['rocket-launcher', /^launch$/]];
+    for (const [weapon, take] of cases) { assert.ok(bank.playCatalog(fire(weapon), listener), weapon); assert.match(last(), take, weapon); }
+    const before = ctx.sources.length;
+    assert.equal(bank.playCatalog(fire('suppressed-smg'), listener), false);
+    assert.equal(bank.playCatalog(fire('flamethrower'), listener), false);
+    assert.equal(ctx.sources.length, before, 'suppressed and flame fire stay synthesized');
+    assert.ok(bank.playCatalog(fire('sidearm', 'metal'), listener)); assert.equal(last(), 'metal');
+    assert.ok(bank.playCatalog({ id: serial++, type: 'combat', key: 'weapon_reload', x: 0, z: 0 } as GameEvent, listener)); assert.equal(last(), 'reload');
+    assert.ok(bank.playCatalog({ id: serial++, type: 'combat', key: 'projectile_detonated', x: 4, z: 0,
+      effect: { kind: 'explosion', weapon: 'grenade', radius: 5, duration: .3 } } as GameEvent, listener));
+    assert.match(last(), /^blast-\d$/);
   } finally {
     globalThis.fetch = oldFetch;
     bank.dispose();
