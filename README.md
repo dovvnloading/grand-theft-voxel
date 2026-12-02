@@ -73,6 +73,10 @@ The three original firearms now have distinct mechanical handling, staged reload
 
 ### Make the next repair bill
 
+**Night Work** adds ten chance encounters across all six districts. Watch for a street lead while driving between assignments. Find the diamond on the map, step out and press **E** or controller **Y** beside the contact. At Sutter Court, Mick runs a two-round fight with one house rule. At the freight exchange, Bo needs two people through a closing gate. In Crown Hill, a woman recognizes her own pawned pearls and the man holding them starts to run.
+
+The work pays once per story. Open **Missions & Objectives** to see who got paid, who got home and what you decided. [All ten street stories](docs/35-night-work.md)
+
 **Twelve repeatable city contracts** give you reasons to keep driving after the next conversation ends. Visit a contact and press **E** to take the work. City jobs are available before the opening assignment and between story jobs.
 
 | Dispatch | Earn it |

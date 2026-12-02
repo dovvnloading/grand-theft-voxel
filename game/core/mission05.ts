@@ -188,7 +188,7 @@ function stepOfficer(officer: NpcState, s: GameState, dt: number, w: WorldDefini
 function pageReady(s: GameState): boolean {
   const c = s.campaign, at = position(s);
   return c.courtesy === 'locked' && c.stage === 'complete' && c.testGate === TEST_DONE && c.testBest > 0
-    && !s.sideJob.active && !s.city.active && s.wanted.phase === 'clear'
+    && !s.sideJob.active && !s.city.active && !s.night.active && s.wanted.phase === 'clear'
     && distance(at, APRON) > R.pageFromBell && distance(at, M05_SITE.car) > R.pageFromSite;
 }
 

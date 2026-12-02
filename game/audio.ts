@@ -1,4 +1,6 @@
 import { OpeningVoicePlayer } from './opening-voice';
+import { STREET_JOB_TURNS, streetJobRecording } from './street-job-takes';
+import type { nightBroadcast } from './core/night-work';
 import { HARBOR_PHONE } from './content';
 import { WeaponSoundBank } from './weapon-audio';
 import { CitySoundBank, engineFor, surfaceAt, type CityFoley, type RideBody, type TrafficSample } from './city-audio';
@@ -44,6 +46,7 @@ const MAGAZINE_PHASES = [.20, .56, .84] as const;
 const SCATTERGUN_PHASES = [.22, .43, .64, .84] as const;
 
 export interface AudioFrame {
+  broadcast?: ReturnType<typeof nightBroadcast>;
   speed: number;
   throttle: number;
   handbrake: boolean;
@@ -91,10 +94,34 @@ const scores = {
 
 export class AudioEngine {
   opening?: OpeningVoicePlayer;
+  private testimony?: OpeningVoicePlayer;
   private arsenal?: WeaponSoundBank;
   private city?: CitySoundBank;
   streetReaction(ped: StreetSpeaker, cue: string, caption: (active:boolean)=>void): void {
     void this.city?.streetVoices.react(ped,cue,caption);
+  }
+  prepareNight(id: string): void {
+    if (STREET_JOB_TURNS[id]?.length) this.opening?.prepare('night-' + id, streetJobRecording(id,'vo'));
+    if (id === 'dead-air') this.prepareTestimony();
+    void this.city?.prepareNight(id);
+  }
+  nightFoley(id: string, at: Vec2): void {
+    if (this.enabled && !this.paused) void this.city?.nightFoley(id, at);
+  }
+  private prepareTestimony(): void {
+    this.testimony?.prepare('dead-air-testimony', 'audio/street-jobs/dead-air-testimony.ogg');
+  }
+  private syncTestimony(signal: AudioFrame['broadcast']): void {
+    const player = this.testimony;
+    if (!player) return;
+    if (!signal?.live || this.paused || !this.enabled) {
+      if (player.scene) player.stop();
+      return;
+    }
+    if (!player.scene || Math.abs((player.time ?? signal.time) - signal.time) > .28) {
+      this.prepareTestimony();
+      player.play('dead-air-testimony', signal.time, signal.at);
+    }
   }
   private lastUpdate = 0;
   private context: AudioContext | null = null;
@@ -172,7 +199,7 @@ export class AudioEngine {
 
   setEnabled(enabled: boolean): void {
     this.enabled = enabled;
-    if (!enabled) { this.clearCombatAudio(); this.arsenal?.silence(); this.city?.silence(); }
+    if (!enabled) { this.clearCombatAudio(); this.arsenal?.silence(); this.city?.silence(); this.testimony?.stop(); }
     this.refreshMaster();
     if (enabled && this.context?.state === 'suspended') {
       void this.context.resume().catch(() => undefined);
@@ -225,6 +252,7 @@ export class AudioEngine {
     this.paused = paused;
     if (paused) this.clearCombatAudio();
     this.opening?.setPaused(paused);
+    if (paused) this.testimony?.stop();
     if (paused) { this.arsenal?.silence(); this.city?.silence(); }
     this.refreshMaster();
     if (this.context) this.nextStep = this.context.currentTime + 0.07;
@@ -239,6 +267,11 @@ export class AudioEngine {
     this.setPaused(frame.paused);
     this.pursuit = frame.pursuit;
     const listener = frame.x !== undefined && frame.z !== undefined ? { x: frame.x, z: frame.z } : undefined;
+    if (listener) {
+      this.opening?.setListener(listener, frame.inVehicle);
+      this.testimony?.setListener(listener, frame.inVehicle);
+    }
+    this.syncTestimony(frame.broadcast);
     const dt = clamp(now - (this.lastUpdate || now), 0, .1);
     this.lastUpdate = now;
     const city = listener && this.enabled && !frame.paused ? this.city : undefined;
@@ -262,7 +295,7 @@ export class AudioEngine {
       this.nextFootstep = now + (frame.sneaking ? .53 : frame.sprinting ? .24 : .36);
     }
 
-    const speaking = !!this.opening?.scene;
+    const speaking = !!this.opening?.scene || !!this.testimony?.scene;
     city?.update({
       listener: listener!, inVehicle: frame.inVehicle, vehicleKind: frame.vehicleKind, vehicleBody: frame.vehicleBody, vehicleHealth: frame.vehicleHealth ?? 100,
       speed, throttle, handbrake: frame.handbrake, horn: frame.horn, rain: frame.rain ?? .62, wind: frame.wind ?? .46, wet: frame.wet ?? .9, snowCover: frame.snowCover,
@@ -694,6 +727,7 @@ export class AudioEngine {
     if (this.disposed) return;
     this.disposed = true;
     this.opening?.dispose();
+    this.testimony?.dispose();
     this.arsenal?.dispose();
     this.city?.dispose();
     for (const source of this.voices) this.stopVoice(source);
@@ -730,6 +764,10 @@ export class AudioEngine {
     limiter.connect(this.master);
     this.opening = new OpeningVoicePlayer(context, limiter);
     this.opening.setPaused(this.paused);
+    const microphone = this.keep(context.createGain());
+    microphone.gain.value = 1;
+    microphone.connect(limiter);
+    this.testimony = new OpeningVoicePlayer(context, microphone, false);
     this.master.connect(context.destination);
 
     this.ambience = this.keep(context.createGain());

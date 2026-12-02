@@ -20,6 +20,8 @@ import { snapshotLoadout } from '../arsenal';
 import { supplyLead } from '../supplies';
 import { claimNearbyLocker, lockerPrompt, nearbyLocker, stepSupplies } from './supplies';
 import { cancelCityContract, createCityState, snapshotCity, cityInteractionPrompt, interactCity, stepCity, cityObjective, recordCityVehicleDamage, type CityHooks } from './city-life';
+import { createNightState, interactNight, nightInteractionPrompt, snapshotNight, stepNightDirector } from './night-director';
+import { nightObjective } from './night-work';
 import { districtAt } from '../city-content';
 import { canSpawnVehicle, defaultVehicleModel, resolveVehicleModel, selectVehicleModel, vehicleCandidates, vehicleDefinition, vehicleSpec, type VehicleSpawnContext } from '../vehicle-catalog';
 import { distanceToVehicle, pointVehicleContact, vehicleBounds, vehicleContact, vehicleExitPositions, vehicleObstacleContact, vehicleObstacleCorrections, type VehiclePose } from './vehicle-footprint';
@@ -121,7 +123,7 @@ function spawnTraffic(s: GameState, w: WorldDefinition) {
     if (clearVehiclePlacement(car, s, w, index)) s.vehicles.push(car);
   }
 }
-export function createGame(w: WorldDefinition, seed = 1998): GameState {
+export function createGame(w: WorldDefinition, seed = 1998, nightSeed = seed): GameState {
   const starter = vehicle('starter', 'compact', 'parked', w.locations.starter); starter.driver = 'player';
   const target = vehicle('crown', 'sedan', 'mission', w.locations.target, Math.PI / 2, 'crown-fleet'); target.name = 'Crown fleet sedan';
   const s: GameState = {
@@ -130,7 +132,7 @@ export function createGame(w: WorldDefinition, seed = 1998): GameState {
     player: { ...copyPoint(starter), heading: 0, vehicleId: starter.id, health: 100, cash: 250, moving: false, sprinting: false, damageCooldown: 0 },
     wanted: clearWanted(starter),
     mission: { id: 'P00', stage: 'offer', completed: false, elapsed: 0, stageTime: 0, deliveryRewarded: false, rewarded: false, evidence: false, satchelRecovered: false, targetWrecked: false, failures: 0 },
-    campaign: createCampaign(), city: createCityState(),
+    campaign: createCampaign(), city: createCityState(), night: createNightState(nightSeed),
     peds: [], foot: createFootState(), arsenal: createArsenal(), crowd: createCrowd(w, seed), combat: createCombatState(seed),
     sideJob: { active: false, carId: null, completed: 0, payout: 175 }, events: [], eventSerial: 0, rewardLedger: [], checkpoint: null as unknown as Checkpoint,
     stats: { distance: 0, collisions: 0, topSpeed: 0, pursuitsEscaped: 0, completedJobs: 0 }, interactHeld: false, recoveryTimer: 0, recoveryReason: null,
@@ -142,7 +144,7 @@ export function activeVehicle(s: GameState): VehicleState | undefined { return s
 export function activePosition(s: GameState): Vec2 { return activeVehicle(s) ?? s.player; }
 /** Shared, side-effect-free gate for checkpoint-backed transactions. */
 function canCaptureCheckpoint(s: GameState): boolean {
-  if (s.recoveryTimer > 0) return false;
+  if (s.recoveryTimer > 0 || s.night.active) return false;
   const usable = (id: string | null) => id !== null && s.vehicles.some(v => v.id === id && v.health > 0);
   if (!s.city.freeRoam && s.mission.stage === 'delivery' && !usable('starter')) return false;
   if (s.campaign.testGate >= 0 && s.campaign.testGate < TEST_DONE && !usable(TEST_CAR)) return false;
@@ -196,7 +198,7 @@ export function captureCheckpoint(s: GameState, w: WorldDefinition) {
     playerPose: posePresent ? { ...copyPoint(car ?? s.player), heading: car?.heading ?? s.player.heading, vehicleId: car && car.health <= 0 ? null : s.player.vehicleId } : undefined,
     peds: actorsPresent ? actorSnapshots(s) : undefined,
     companionVehicle: companionCar ? snapshotVehicle(companionCar, recoveryFloor(companionCar)) : undefined,
-    city: citySnapshot, cityVehicle, combat: snapshotCombat(s.combat),
+    city: citySnapshot, cityVehicle, night: snapshotNight(s.night), combat: snapshotCombat(s.combat),
     rewardLedger: [...s.rewardLedger], sideCompleted: s.sideJob.completed,
     sideJob: { ...s.sideJob, carId: sideCar?.id ?? null }, sideVehicle: sideCar ? snapshotVehicle(sideCar, recoveryFloor(sideCar)) : undefined };
 }
@@ -207,6 +209,7 @@ export function resetCheckpoint(s: GameState, w: WorldDefinition) {
   Object.assign(s, createGame(w, s.seed)); s.palace = undefined; s.mission = { ...cp.mission, failures }; s.rewardLedger = [...cp.rewardLedger];
   s.campaign = cp.campaign ? { ...cp.campaign } : createCampaign();
   s.city = cp.city ? snapshotCity(cp.city) : createCityState();
+  if (cp.night) s.night = { ...snapshotNight(cp.night), active: null };
   s.arsenal = createArsenal(cp.loadout);
   s.arsenal.inventoryRevision = inventoryRevision;
   s.combat = restoreCombat(cp.combat, s.seed);
@@ -971,7 +974,7 @@ function ensureSideVehicle(s: GameState, w: WorldDefinition): boolean {
   s.vehicles.push(car); s.sideJob.carId = id; setSideVehicleName(s, car); return true;
 }
 function atDispatchSlip(s: GameState, w: WorldDefinition): boolean {
-  return s.mission.completed && !s.city.freeRoam && !s.city.active && !s.sideJob.active && !s.player.vehicleId &&
+  return s.mission.completed && !s.city.freeRoam && !s.city.active && !s.night.active && !s.sideJob.active && !s.player.vehicleId &&
     !(s.campaign.testGate >= 0 && s.campaign.testGate < TEST_DONE) && !courtesyBusy(s) && s.wanted.phase === 'clear' && ['m01_offer', 'm02_offer', 'm03_offer', 'complete'].includes(s.campaign.stage) &&
     near(s.player, DENNY_DESK, 3.1) && clearFootSegment(s.player, DENNY_DESK, w, .14);
 }
@@ -987,15 +990,16 @@ function supplyPickedUp(s: GameState, w: WorldDefinition, text: string, weapon: 
   if ((s.city.freeRoam || s.mission.stage === 'offer') && !s.city.active && s.wanted.phase === 'clear') captureCheckpoint(s, w);
   emit(s, 'combat', weapon ? 'supply_weapon' : 'supply_ammo', { text });
 }
-const courtesyFirst = (s: GameState, w: WorldDefinition) => !s.city.freeRoam && !s.city.active && !!courtesyInteraction(s, w);
+const courtesyFirst = (s: GameState, w: WorldDefinition) => !s.city.freeRoam && !s.city.active && !s.night.active && !!courtesyInteraction(s, w);
 export function interactionPrompt(s: GameState, w: WorldDefinition): string | null {
   if (s.recoveryTimer > 0) return null;
   const opening = prologueInteraction(s, w); if (opening) return opening.prompt;
   if (atDispatchSlip(s, w)) return dispatchVehicleReady(s) || !s.sideJob.carId ? 'Take a dispatch slip from Denny' : 'Denny is lining up the next dispatch';
   // Marr's meeting outranks the archive's street find beside his sedan.
   const marr = courtesyFirst(s, w) ? campaignInteraction(s, w) : null; if (marr) return marr.prompt;
+  const night = nightInteractionPrompt(s, w); if (night) return night;
   const city = cityInteractionPrompt(s, w); if (city) return city;
-  if (!s.city.freeRoam && !s.city.active) {
+  if (!s.city.freeRoam && !s.city.active && !s.night.active) {
     const extraction = mission03Interaction(s, w); if (extraction) return extraction.prompt;
     const campaign = campaignInteraction(s, w); if (campaign) return campaign.prompt;
   }
@@ -1030,8 +1034,9 @@ export function interact(s: GameState, w: WorldDefinition) {
     s.sideJob.active = true; captureCheckpoint(s, w); emit(s, 'mission', 'courier_started'); return;
   }
   if (courtesyFirst(s, w) && performCampaignInteraction(s, w)) return;
+  if (interactNight(s, w, cityHooks(s, w))) return;
   if (interactCity(s, w, cityHooks(s, w))) return;
-  if (!s.city.freeRoam && !s.city.active) {
+  if (!s.city.freeRoam && !s.city.active && !s.night.active) {
     if (interactMission03(s, w, mission03Hooks(s, w))) return;
     if (performCampaignInteraction(s, w)) return;
   }
@@ -1062,6 +1067,7 @@ export function interact(s: GameState, w: WorldDefinition) {
   const nearest = nearestEnterable(s, w); if (nearest) enterVehicle(s, nearest, w);
 }
 export function objectiveFor(s: GameState, w: WorldDefinition): Objective {
+  if (s.night.active) { const objective = nightObjective(s); if (objective) return objective; }
   const city = cityObjective(s, w); if (city) return city;
   const continuation = campaignObjective(s, w); if (continuation) return continuation;
   const opening = prologueObjective(s, w); if (opening) return opening;
@@ -1078,7 +1084,7 @@ export function stepGame(s: GameState, input: GameInput, dt: number, w: WorldDef
   s.disturbance.incidents = s.disturbance.incidents.filter(time => s.time - time <= 15);
   s.player.damageCooldown = Math.max(0, s.player.damageCooldown - dt);
   if (s.recoveryTimer > 0) { s.recoveryTimer = Math.max(0, s.recoveryTimer - dt); if (s.recoveryTimer === 0) resetCheckpoint(s, w); return; }
-  if (!s.city.freeRoam && !s.city.active && s.mission.stage === 'offer' && near(s.player, HARBOR_PHONE, 30) &&
+  if (!s.city.freeRoam && !s.city.active && !s.night.active && s.mission.stage === 'offer' && near(s.player, HARBOR_PHONE, 30) &&
     Math.floor((s.mission.stageTime + 3.7) / 4) !== Math.floor((s.mission.stageTime + 3.7 - dt) / 4)) emit(s, 'dialogue', 'harbor_phone_ring');
   if (!s.city.freeRoam && s.mission.stage === 'delivery' && s.vehicles.find(v => v.id === 'starter')?.health === 0) {
     s.recoveryTimer = 1.8; s.recoveryReason = 'delivery_lost';
@@ -1159,18 +1165,19 @@ export function stepGame(s: GameState, input: GameInput, dt: number, w: WorldDef
   }
   stepSupplies(s, w, (text, weapon) => supplyPickedUp(s, w, text, weapon));
   updatePursuit(s, dt, w, viewBounds);
-  if (!s.city.freeRoam && !s.city.active) updateCampaign(s, dt, w);
+  if (!s.city.freeRoam && !s.city.active && !s.night.active) updateCampaign(s, dt, w);
   stepCrowd(s, dt, w, combatEmit, viewBounds, input, {x:s.player.x-beforeFoot.x,z:s.player.z-beforeFoot.z});
-  stepPalace(s, dt, w, wasArmed, combatEmit, (ped,dx,dz)=>safeWalk(ped,dx,dz,s,w), suspect=>{
+  if (!s.night.active) stepPalace(s, dt, w, wasArmed, combatEmit, (ped,dx,dz)=>safeWalk(ped,dx,dz,s,w), suspect=>{
     if(suspect==='player' && s.wanted.phase==='clear' && (s.city.freeRoam || s.mission.completed || s.mission.stage==='offer')) beginPursuit(s,1);
     emit(s,'pursuit','palace_report',{ref:suspect,text:suspect==='player'
       ? 'Grand Palace bartender reports a woman drew on the doorman.'
       : 'Grand Palace bartender identifies the doorman as the armed suspect.'});
   });
   stepActors(s, dt, w, combatEmit);
-  if (!s.city.freeRoam && !s.city.active) updateMission03(s, dt, w, mission03Hooks(s, w));
+  if (!s.city.freeRoam && !s.city.active && !s.night.active) updateMission03(s, dt, w, mission03Hooks(s, w));
   if (!s.city.freeRoam) updateCourtesy(s, dt, w, courtesyHooks(s, w));
   stepCity(s, dt, w, cityHooks(s, w));
+  stepNightDirector(s, input, dt, w, cityHooks(s, w));
   if (s.mission.completed && !s.sideJob.active && !s.sideJob.carId && s.tick % 60 === 0 && ensureSideVehicle(s, w)) captureCheckpoint(s, w);
   if (s.player.health <= 0 && s.recoveryTimer === 0) { s.recoveryTimer = 1.4; s.recoveryReason = 'hurt'; emit(s, 'recovery', 'hurt', { text: 'Back to the checkpoint. Essential evidence is safe.' }); }
   if (s.wanted.phase === 'clear') s.vehicles = s.vehicles.filter(car => car.role !== 'police' || distance(car, activePosition(s)) < 100 || (viewBounds && !outsideView(car, viewBounds)));

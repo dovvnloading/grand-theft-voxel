@@ -5,6 +5,7 @@ import { pointVehicleContact, vehicleExitPositions } from './vehicle-footprint';
 import { damageCivilian, panicCrowd } from './crowd';
 import { sweptVehiclePedestrianContact } from './pedestrian-impact';
 import { applyPlayerDamage, hasCombatStatus, smokeBlocksSight } from './combat';
+import { blocksNightPunch, canCounterPunch } from './night-combat';
 import type { DamageSource, FootState, GameEvent, GameEventType, GameInput, GameState, NpcSnapshot, NpcState, Vec2, VehicleState, WorldDefinition } from './types';
 export type ActorEmit = (type: GameEventType, key: string, extra?: Partial<GameEvent>) => void;
 const distance = (a: Vec2, b: Vec2) => Math.hypot(a.x - b.x, a.z - b.z);
@@ -31,7 +32,7 @@ export function spawnM03Actors(s: GameState): void {
 export function actorSnapshots(s: GameState): NpcSnapshot[] {
   // Marr's men belong to a checkpoint only while the trap is set or sprung.
   const officers = s.campaign.courtesy === 'paged' || s.campaign.courtesy === 'seized';
-  return s.peds.filter(actor => actor.role !== 'officer' || officers).map(({ previous, moving, path, pathIndex, repathTimer, reaction, ...snapshot }) => ({ ...snapshot, lastKnown: point(snapshot.lastKnown) }));
+  return s.peds.filter(actor => !actor.role.startsWith('incident-') && (actor.role !== 'officer' || officers)).map(({ previous, moving, path, pathIndex, repathTimer, reaction, ...snapshot }) => ({ ...snapshot, lastKnown: point(snapshot.lastKnown) }));
 }
 export function restoreActors(s: GameState, snapshots: readonly NpcSnapshot[]): void {
   s.peds = snapshots.map(snapshot => ({ ...structuredClone(snapshot), previous: { x: snapshot.x, z: snapshot.z, heading: snapshot.heading },
@@ -72,6 +73,11 @@ export function damageNpc(s: GameState, actor: NpcState, amount: number, source:
   dx: number, dz: number, strength: number, emit: ActorEmit): boolean {
   if (!Number.isFinite(amount) || amount <= 0 || actor.health <= 0 || actor.mode === 'safe' || actor.mode === 'riding'
     || source !== 'firearm' && actor.damageCooldown > 0) return false;
+  if (actor.role === 'incident-hostile' && source === 'melee' && blocksNightPunch(s, actor, dx, dz)) {
+    emit('combat', 'night_guard', {x: actor.x, z: actor.z, ref: actor.id});
+    return false;
+  }
+  const counter = actor.role === 'incident-hostile' && source === 'melee' && canCounterPunch(s, actor, dx, dz);
   const damage = Math.min(actor.health, amount), length = Math.hypot(dx, dz) || 1;
   dx /= length; dz /= length;
   actor.health = Math.max(0, actor.health - damage); actor.moving = false;
@@ -94,6 +100,15 @@ export function damageNpc(s: GameState, actor: NpcState, amount: number, source:
       actor.mode = fatal ? 'downed' : 'retreat'; actor.stunTimer = .5;
       emit('combat', fatal ? 'officer_downed' : 'officer_retreat', { x: actor.x, z: actor.z });
     } else { actor.mode = 'stunned'; actor.stunTimer = source === 'vehicle' ? .9 : .45; emit('combat', 'officer_hit', { value: damage, x: actor.x, z: actor.z }); }
+  } else if (actor.role === 'incident-hostile' || actor.role === 'incident-local') {
+    if (counter && actor.health > 0) {
+      // The first punch lands, but a rested bruiser plants his feet to answer it.
+      actor.reaction = undefined; actor.stunTimer = 0; actor.mode = 'windup';
+      actor.heading = Math.atan2(-dx, dz); actor.actionTimer = .48;
+    } else {
+      actor.stunTimer = source === 'vehicle' ? .9 : .42;
+      actor.mode = actor.health > 0 ? 'stunned' : 'downed';
+    }
   } else {
     actor.stunTimer = .45;
     if (actor.health === 0) actor.mode = 'downed';

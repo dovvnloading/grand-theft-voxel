@@ -10,6 +10,8 @@ import { AudioEngine, type InterfaceCue } from './audio';
 import type { RideBody, TrafficSample } from './city-audio';
 import { resolveVehicleModel } from './vehicle-catalog';
 import { CITY_CONTRACTS } from './city-activities';
+import { NIGHT_JOBS } from './night-work';
+import { nightBroadcast } from './core/night-work';
 import { GameRenderer } from './render/renderer';
 import { InputController, DEFAULT_BINDINGS, type BindingAction } from './input';
 import { GameUI, DEFAULT_SETTINGS, type Settings, type Screen } from './ui';
@@ -222,7 +224,7 @@ function begin(continuing: boolean): void {
     if (!loaded.state) { ui.notify('The saved checkpoint could not be read. Start a new shift to play.', 'SAVE NOTICE', 8); return; }
     state = loaded.state; activeSavePrefix = loaded.prefix;
     if (loaded.recovered) ui.notify('Recovered your previous checkpoint. The unreadable save is preserved.', 'SAVE RECOVERED', 7);
-  } else state = createGame(WORLD);
+  } else state = createGame(WORLD, 1998, crypto.getRandomValues(new Uint32Array(1))[0]);
   resumeInventory(); syncHeldWeapon();
   started = true; searchExchangeHeard = false; completionPending = null; confirmNewUntil = 0; lastEventId = state.eventSerial; radioPriority = 0;
   carRadio.newShift();
@@ -397,6 +399,45 @@ function hasStoredCheckpoint(): boolean {
 }
 
 function handleEvent(event: GameEvent): void {
+  if (event.key === 'night_guard') {
+    audio.play('hit', 0, {x:event.x ?? state.player.x,z:event.z ?? state.player.z}, {strength:.25});
+    return;
+  }
+  if (event.key === 'night_offer' || event.key === 'night_accepted' || event.key === 'night_settled' || event.key === 'night_failed') saveCheckpoint();
+  if (event.key.startsWith('night_') && event.ref) {
+    const job = NIGHT_JOBS.find(candidate => candidate.id === event.ref);
+    if (!job) return;
+    switch (event.key) {
+      case 'night_offer':
+        audio.prepareNight(job.id);
+        ui.notify(event.text ?? job.title,'STREET LEAD · ◇ ON MAP',5);
+        break;
+      case 'night_accepted':
+        audio.prepareNight(job.id);
+        ui.missionBanner('NIGHT WORK',job.title);
+        break;
+      case 'night_voice':
+        if (event.text && event.speaker) ui.queueNightDialogue(job.id,{speaker:event.speaker,text:event.text},{x:event.x ?? state.player.x,z:event.z ?? state.player.z});
+        break;
+      case 'night_foley':
+        audio.nightFoley(job.id,{x:event.x ?? state.player.x,z:event.z ?? state.player.z});
+        break;
+      case 'night_beat':
+        if (event.text) ui.notify(event.text,job.title.toUpperCase(),3.2);
+        break;
+      case 'night_settled': {
+        const result = state.night.completed[job.id];
+        audio.play('complete');
+        ui.missionBanner('NIGHT WORK COMPLETE',job.title,result ? result.outcome + ' · $' + result.payout : event.text);
+        break;
+      }
+      case 'night_failed':
+        audio.play('fail');
+        ui.missionBanner('NIGHT WORK LOST',job.title,event.text);
+        break;
+    }
+    return;
+  }
   if (event.key === 'weapon_unavailable' || event.key === 'weapon_empty') {
     // Both arsenals report a dry trigger as weapon_empty: the street locker with a resupply lead,
     // the catalog with none. Either way the trigger clicks.
@@ -655,16 +696,18 @@ function frame(now: number): void {
     ? { ...forecast, previousSeason: forecast.season, previousWeather: forecast.weather, weather: 'rain' as const, blend: storyRain * storyRain * (3 - 2 * storyRain) }
     : forecast;
   const audioPaused = paused || !started || document.hidden;
+  const broadcast = started ? nightBroadcast(current) : undefined;
   if (!audioPaused) radioPriority = Math.max(0, radioPriority - dt);
   const radioStatus = carRadio.update({
     dt, station: activeRadioStation(), volume: settings.music, enabled: settings.radioEnabled, paused: audioPaused,
     inVehicle: !!vehicle && current.recoveryTimer <= 0,
-    priority: ui.dialogueBusy || radioPriority > 0 || current.wanted.phase !== 'clear' || current.campaign.stage === 'm03_escort' || current.campaign.stage === 'm03_return',
+    priority: !!broadcast?.live || ui.dialogueBusy || radioPriority > 0 || current.wanted.phase !== 'clear' || current.campaign.stage === 'm03_escort' || current.campaign.stage === 'm03_return',
     district: vehicle ? districtAt(vehicle.x, vehicle.z)?.id : undefined,
   });
   ui.setRadio(radioStatus, settings.radioEnabled, !!vehicle && started);
   const listener = vehicle ?? current.player;
   audio.update({
+    broadcast,
     speed: vehicle?.speed ?? 0, throttle: sampled.throttle, handbrake: sampled.handbrake, inVehicle: !!vehicle && started, pursuit: current.wanted.phase === 'search' ? 'searching' : current.wanted.phase, paused: audioPaused, walking: current.player.moving, sprinting: current.player.sprinting, sneaking: current.foot.sneaking,
     rain: climateLevel(climate, 'rain'), wind: windAt(climate, current.time), wet: surfaceLevel(climate, current.time, 'wet'),
     snowCover: surfaceLevel(climate, current.time, 'snow'), thunder: stormPulse(climate, current.time, 1.8),
@@ -675,7 +718,7 @@ function frame(now: number): void {
   });
   renderer.holdYardVisitor = ui.yardVisitorSpeaking;
   renderer.render(current, sampled, dt, paused && started ? 1 : accumulator / FIXED_STEP, !started, paused && started, climate);
-  ui.update(state, arsenal.opened ? 0 : dt, (x, z, y) => renderer.project(x, z, y), input.controllerActive, climate);
+  ui.update(state, arsenal.opened ? 0 : dt, (x, z, y) => renderer.project(x, z, y), input.controllerActive, climate, broadcast);
   if (performanceCapture.active) {
     if (gameplayFrameMs !== null && gameplayFrameAt !== null && ui.screen === 'game') {
       performanceCapture.record({ frameMs: gameplayFrameMs, ...renderer.getStats(), entities: state.vehicles.length, simulationSteps: steps, droppedSimulationMs });

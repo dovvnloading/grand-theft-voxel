@@ -997,11 +997,12 @@ export function createVehicleMesh(kind: VehicleMeshKind, color?: number, modelId
 }
 
 /** Mara's ochre jacket, dark hair and asymmetric shoulder bag remain legible from above. */
-export function createCharacterMesh(color = 0xbda16b, variant: 'mara' | 'guard' | 'officer' | 'worker' | 'civilian' = 'mara'): THREE.Group {
+export type StreetWardrobe = 'slicker' | 'clinic' | 'fighter' | 'headphones' | 'coat' | 'overalls' | 'apron';
+export function createCharacterMesh(color = 0xbda16b, variant: 'mara' | 'guard' | 'officer' | 'worker' | 'civilian' = 'mara', wardrobe?: StreetWardrobe, skinTone = 0xc59a7d): THREE.Group {
   const g = new THREE.Group(); g.name = 'character';
   const cloth = new THREE.MeshStandardMaterial({ color, roughness: 0.92 });
   const trousers = new THREE.MeshStandardMaterial({ color: 0x273b40, roughness: 0.9 });
-  const skin = new THREE.MeshStandardMaterial({ color: 0xc59a7d, roughness: 0.94 });
+  const skin = new THREE.MeshStandardMaterial({ color: skinTone, roughness: 0.94 });
   const hair = new THREE.MeshStandardMaterial({ color: 0x302b2a, roughness: 0.95 });
   const pivots: THREE.Group[] = [];
   box(g, cloth, 0, 1.12, 0, 0.66, 0.7, 0.4, 'torso');
@@ -1016,6 +1017,11 @@ export function createCharacterMesh(color = 0xbda16b, variant: 'mara' | 'guard' 
     const arm = new THREE.Group(); arm.position.set(side * 0.42, 1.32, 0); arm.name = side < 0 ? 'left-arm' : 'right-arm';
     box(arm, cloth, 0, -0.2, 0, 0.2, 0.53, 0.27);
     box(arm, skin, 0, -0.5, -0.02, 0.19, 0.15, 0.2); g.add(arm);
+    if (wardrobe === 'fighter') {
+      const wrap = new THREE.MeshStandardMaterial({color:0xdbcba9,roughness:.95});
+      box(arm,wrap,0,-.44,-.02,.218,.17,.22);
+      box(arm,skin,0,-.265,-.002,.205,.19,.27);
+    }
     pivots.push(arm);
     const leg = new THREE.Group(); leg.position.set(side * 0.18, 0.78, 0); leg.name = side < 0 ? 'left-leg' : 'right-leg';
     box(leg, trousers, 0, -0.32, 0, 0.25, 0.62, 0.3);
@@ -1054,6 +1060,29 @@ export function createCharacterMesh(color = 0xbda16b, variant: 'mara' | 'guard' 
     box(g, reflector, .2, 1.28, -.28, .09, .38, .025);
     box(g, vest, 0, 2.01, -.03, .59, .1, .59);
     box(g, vest, 0, 2.11, 0, .45, .2, .44);
+  }
+  if (wardrobe) {
+    const trim = new THREE.MeshStandardMaterial({color:0xd9cfad,roughness:.84});
+    if (wardrobe === 'slicker' || wardrobe === 'overalls') {
+      box(g,cloth,0,2.005,0,.54,.17,.50); box(g,cloth,0,1.952,-.20,.55,.069,.34);
+      const bands = wardrobe === 'slicker' ? trim : trousers;
+      for (const x of [-.20,.20]) box(g,bands,x,1.28,-.212,.08,.37,.043);
+      box(g,bands,0,.99,-.214,.63,.12,.05);
+    } else if (wardrobe === 'clinic') {
+      box(g,trim,0,1.10,-.211,.62,.60,.05); box(g,trousers,.18,1.25,-.246,.13,.14,.026);
+      box(g,cloth,0,1.95,0,.49,.13,.47);
+    } else if (wardrobe === 'headphones') {
+      for(const x of [-.246,.246]) { box(g,trousers,x,1.72,0,.12,.25,.23); box(g,trim,x,1.74,0,.132,.08,.17); }
+      box(g,trousers,0,1.994,0,.49,.067,.095);
+    } else if (wardrobe === 'coat') {
+      box(g,cloth,0,.86,.015,.71,.31,.46);
+      for(const x of [-.18,.18]) box(g,trim,x,1.40,-.215,.19,.11,.07);
+      box(g,trim,.24,1.17,-.213,.135,.03,.033);
+    } else if (wardrobe === 'apron') {
+      box(g,trim,0,1.01,-.218,.56,.73,.052); box(g,cloth,0,.94,-.25,.33,.14,.024);
+    } else {
+      box(g,trim,0,.86,0,.68,.115,.41); box(g,cloth,-.18,.83,-.225,.095,.14,.04);
+    }
   }
   const [root, leftArm, leftLeg, rightArm, rightLeg] = bakeModel(g, new Set(), pivots);
   g.userData.characterRig = { root, leftArm, rightArm, leftLeg, rightLeg } satisfies CharacterRig;

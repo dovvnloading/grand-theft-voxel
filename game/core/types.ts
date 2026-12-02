@@ -47,6 +47,15 @@ export interface MissionState {
   satchelRecovered: boolean; targetWrecked: boolean; failures: number;
 }
 export interface SideJobState { active: boolean; carId: string | null; completed: number; payout: number }
+export interface NightProgress {
+  rng: number;
+  cooldown: number;
+  offer: { id: string } | null;
+  completed: Record<string, { outcome: string; payout: number }>;
+}
+export interface NightState extends NightProgress {
+  active: import('./night-work').NightRun | null;
+}
 export interface CityContractState {
   contractId: string;
   step: number;
@@ -81,7 +90,7 @@ export interface CampaignState {
 }
 export type NpcMode = 'patrol' | 'suspicious' | 'chase' | 'windup' | 'stunned' | 'retreat' | 'waiting' | 'following' | 'riding' | 'safe' | 'downed';
 export interface NpcSnapshot extends Vec2 {
-  id: string; role: 'guard' | 'worker' | 'officer'; heading: number; health: number; mode: NpcMode;
+  id: string; role: 'guard' | 'worker' | 'officer' | 'incident-hostile' | 'incident-local'; heading: number; health: number; mode: NpcMode;
   awareness: number; attackCooldown: number; actionTimer: number; stunTimer: number; searchTimer: number; damageCooldown: number;
   patrolIndex: number; lastKnown: Vec2; vehicleId: string | null;
 }
@@ -168,6 +177,8 @@ export interface Checkpoint {
   peds?: NpcSnapshot[];
   companionVehicle?: VehicleSnapshot;
   city?: CityState;
+  /** Re-enter a street scene from its contact after recovery. */
+  night?: NightProgress;
   cityVehicle?: VehicleSnapshot;
   loadout?: Loadout;
   /** Additive ticket state: absent on older version 1 checkpoints. */
@@ -183,7 +194,7 @@ export interface GameStats { distance: number; collisions: number; topSpeed: num
 export interface GameState {
   time: number; tick: number; seed: number; rng: number;
   vehicles: VehicleState[]; player: PlayerState; wanted: WantedState;
-  mission: MissionState; campaign: CampaignState; city: CityState; sideJob: SideJobState; events: GameEvent[]; eventSerial: number;
+  mission: MissionState; campaign: CampaignState; city: CityState; night: NightState; sideJob: SideJobState; events: GameEvent[]; eventSerial: number;
   peds: NpcState[]; foot: FootState; arsenal: ArsenalState;
   palace?: import('./palace-witness').PalaceIncident;
   crowd: CrowdPedestrian[]; combat: CombatState;

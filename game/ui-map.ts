@@ -6,6 +6,8 @@ import { CITY_CONTRACTS, CITY_SERVICES, CITY_FINDS } from './city-activities';
 import { CAMPAIGN_LOCATIONS } from './campaign-content';
 import { M03_ENCOUNTER } from './m03-content';
 import { SUPPLY_SITES, siteOffer } from './supplies';
+import { nightView } from './core/night-work';
+import { nightAvailable } from './core/night-director';
 
 export function drawMap(canvas: HTMLCanvasElement, state: GameState, route: WorldPoint[], full: boolean): void {
   const ctx = canvas.getContext('2d'); if (!ctx) return;
@@ -61,7 +63,12 @@ export function drawMap(canvas: HTMLCanvasElement, state: GameState, route: Worl
   }
   for (const ped of state.peds) {
     if (ped.mode === 'riding') continue;
-    if (ped.role === 'guard') {
+    if (ped.role === 'incident-hostile' || ped.role === 'incident-local') {
+      if (ped.health <= 0 || full || Math.hypot(ped.x-p.x,ped.z-p.z)>48) continue;
+      ctx.fillStyle = ped.role === 'incident-hostile' ? '#f58c73' : '#bce6d1';
+      ctx.strokeStyle = '#252525'; ctx.lineWidth = 1;
+      ctx.beginPath(); ctx.arc(x(ped.x),z(ped.z),3.4,0,2*Math.PI); ctx.fill(); ctx.stroke();
+    } else if (ped.role === 'guard') {
       if (full || ped.mode === 'retreat' || ped.health <= 0 || Math.hypot(ped.x - p.x, ped.z - p.z) > 40) continue;
       ctx.save(); ctx.translate(x(ped.x), z(ped.z)); ctx.rotate(ped.heading);
       ctx.fillStyle = ped.awareness > .5 ? 'rgba(235, 136, 101, .16)' : 'rgba(210, 179, 125, .1)';
@@ -113,6 +120,27 @@ export function drawMap(canvas: HTMLCanvasElement, state: GameState, route: Worl
     if (offer === 'weapon') { ctx.moveTo(sx - 2, sz - 3); ctx.lineTo(sx - 2, sz - 5); ctx.lineTo(sx + 2, sz - 5); ctx.lineTo(sx + 2, sz - 3); }
     else { ctx.moveTo(sx - 2, sz); ctx.lineTo(sx + 2, sz); }
     ctx.stroke();
+  }
+  const night = state.night.active || nightAvailable(state) ? nightView(state) : null;
+  if (night) {
+    ctx.save();
+    for (const prop of night.props) {
+      if (prop.status !== 'target' && prop.status !== 'choice') continue;
+      const offer = prop.kind === 'contact', radius = offer ? 8 : 5;
+      let sx = x(prop.x), sz = z(prop.z);
+      if (offer && !full) {
+        const dx=sx-w/2, dz=sz-h/2;
+        const edge=Math.max(1,Math.abs(dx)/(w/2-14),Math.abs(dz)/(h/2-14));
+        sx=w/2+dx/edge; sz=h/2+dz/edge;
+      }
+      ctx.fillStyle = '#182927'; ctx.strokeStyle = '#9cdfc5'; ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.moveTo(sx,sz-radius); ctx.lineTo(sx+radius,sz);
+      ctx.lineTo(sx,sz+radius); ctx.lineTo(sx-radius,sz); ctx.closePath(); ctx.fill(); ctx.stroke();
+      if (offer) {
+        ctx.fillStyle = '#f2f1df'; ctx.font='bold 11px Arial'; ctx.textAlign='center'; ctx.textBaseline='middle'; ctx.fillText('!',sx,sz+.5);
+      }
+    }
+    ctx.restore();
   }
   if (full) {
     ctx.textAlign = 'center'; ctx.textBaseline = 'middle';

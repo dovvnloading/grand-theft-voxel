@@ -4,6 +4,7 @@ import { WORLD } from './world';
 import { RAILWAYS } from './rail-network';
 import { STREET_DRAINS } from './street-plan';
 import { PedestrianVoices, type StreetSpeaker } from './pedestrian-voices';
+import { STREET_JOB_FOLEY, streetJobRecording } from './street-job-takes';
 import type { Vec2, VehicleKind } from './core/types';
 import type { RadioStationId } from './radio-content';
 
@@ -168,6 +169,8 @@ export class CitySoundBank {
   private readonly nextEmit = new Map<number, number>();
   private readonly passed = new Map<string, number>();
   private readonly loads = new AbortController();
+  private readonly nightBuffers = new Map<string, Promise<AudioBuffer | undefined>>();
+  private silenceSerial = 0;
   private readonly exterior: GainNode;
   private readonly exteriorFilter: BiquadFilterNode;
   readonly streetVoices: PedestrianVoices;
@@ -206,6 +209,28 @@ export class CitySoundBank {
 
   preload(): Promise<void> {
     return Promise.all(CORE.map(id => this.want(id))).then(() => undefined);
+  }
+
+  prepareNight(id: string): Promise<AudioBuffer | undefined> | undefined {
+    if (!STREET_JOB_FOLEY.has(id) || !this.context.decodeAudioData || this.disposed) return;
+    let pending = this.nightBuffers.get(id);
+    if (!pending) {
+      const path = (import.meta.env?.BASE_URL ?? './') + streetJobRecording(id, 'sfx');
+      pending = fetch(path, { signal: this.loads.signal }).then(async response =>
+        response.ok ? this.context.decodeAudioData(await response.arrayBuffer()) : undefined
+      ).catch(() => undefined);
+      this.nightBuffers.set(id, pending);
+    }
+    return pending;
+  }
+
+  async nightFoley(id: string, at: Vec2): Promise<void> {
+    const serial = this.silenceSerial;
+    const buffer = await this.prepareNight(id);
+    const listener = this.frame?.listener;
+    if (!buffer || !listener || this.disposed || serial !== this.silenceSerial) return;
+    const distance = Math.hypot(at.x-listener.x, at.z-listener.z);
+    this.playBuffer(buffer, this.buses.effects, .90 * falloff(distance, 42), {pan:panFor(at,listener)});
   }
 
   /** Recorded foley for gameplay feedback. Returns false to keep the synth fallback.
@@ -333,6 +358,7 @@ export class CitySoundBank {
   }
 
   silence(): void {
+    this.silenceSerial++;
     this.streetVoices.silence();
     for (const source of this.shots) {
       try { source.stop(); } catch { /* Already stopped. */ }
@@ -433,6 +459,11 @@ export class CitySoundBank {
     if (level <= .002 || this.shots.size >= 24) return false;
     const buffer = this.pick(id);
     if (!buffer) return false;
+    return this.playBuffer(buffer,destination,level,options);
+  }
+
+  private playBuffer(buffer: AudioBuffer, destination: AudioNode, level: number, options: { pan?: number; rate?: number; delay?: number; ui?: boolean }): boolean {
+    if (level <= .002 || this.shots.size >= 24) return false;
     const context = this.context, at = context.currentTime + (options.delay ?? 0);
     const source = context.createBufferSource();
     source.buffer = buffer;

@@ -9,11 +9,12 @@ import { M03_ENCOUNTER } from '../m03-content';
 import { COURTESY_RULES, OFFICER_IDS } from '../m05-content';
 import { CITY_CONTRACTS, CITY_FINDS, CITY_JOB_LIMIT, cityContract } from '../city-activities';
 import { CITY_DISTRICTS } from '../city-content';
+import { NIGHT_JOBS } from '../night-work';
 import { createCityState } from './city-life';
 import { defaultVehicleModel, vehicleDefinition } from '../vehicle-catalog';
 import { WEAPON_CATALOG, WEAPON_ORDER, type FirearmId, type WeaponId } from '../weapon-catalog';
 import { createCombatState, type CombatSnapshot, type WeaponAmmo } from './combat';
-import type { CampaignState, Checkpoint, CityState, CourtesyStage, GameState, MissionState, NpcSnapshot, SideJobState, VehicleKind, VehicleSnapshot, WorldDefinition } from './types';
+import type { CampaignState, Checkpoint, CityState, CourtesyStage, GameState, MissionState, NightProgress, NpcSnapshot, SideJobState, VehicleKind, VehicleSnapshot, WorldDefinition } from './types';
 
 export const SAVE_VERSION = 1;
 export const SAVE_KEY = 'low-water.save.v1';
@@ -252,6 +253,35 @@ function readActors(value: unknown, world: WorldDefinition, campaign: CampaignSt
 const vehicleFields = ['id', 'kind', 'modelId', 'x', 'z', 'heading', 'health', 'color'] as const;
 const sameVehicle = (a: VehicleSnapshot, b: VehicleSnapshot) => vehicleFields.every(key => a[key] === b[key]);
 
+function readNight(value: unknown, paid: Set<string>): NightProgress | undefined {
+  const receipts = [...paid].filter(id => id.startsWith('night_pay_'));
+  if (value === undefined) {
+    if (receipts.length) fail('Night work payments have no city record.');
+    return;
+  }
+  const data = object(value, 'Night work');
+  const known = new Map(NIGHT_JOBS.map(job => [job.id, job]));
+  const completed: NightProgress['completed'] = {};
+  for (const [id, value] of Object.entries(object(data.completed, 'Night work results'))) {
+    const job = known.get(id);
+    if (!job || !paid.has(`night_pay_${id}`)) return fail('A night work result has no matching payment.');
+    const result = object(value, 'Night work result');
+    const endings = [job.pay, ...job.stages.flatMap(stage => Object.values(stage.choices ?? {}))];
+    const ending = endings.find(end => end.outcome === result.outcome && end.payout === result.payout);
+    if (!ending) return fail('Unknown night work outcome or payment.');
+    completed[id] = { ...ending };
+  }
+  if (Object.keys(completed).length !== receipts.length) fail('A night work payment has no matching result.');
+  let offer: NightProgress['offer'] = null;
+  if (data.offer !== null) {
+    const id = object(data.offer, 'Street contact').id;
+    if (typeof id !== 'string' || !known.has(id) || Object.hasOwn(completed, id)) fail('The street contact is unavailable.');
+    offer = { id: id as string };
+  }
+  return { offer, completed, rng: number(data.rng, 'Night work seed', 0, 0xffffffff, true),
+    cooldown: number(data.cooldown, 'Street contact delay', 0, 60) };
+}
+
 function readCity(value: unknown, paid: Set<string>): CityState {
   if (value === undefined) {
     if ([...paid].some(id => id.startsWith('city_'))) fail('City rewards have no city progress.');
@@ -351,7 +381,7 @@ export function restoreSave(raw: string, world: WorldDefinition): GameState {
   if (missionState.evidence !== missionState.satchelRecovered || (missionState.completed && !missionState.evidence)) fail('Essential evidence is missing.');
   if (awaitingTicket(missionState.stage) && missionState.evidence || stage === 'debrief' && !missionState.evidence) fail('The evidence checkpoint is inconsistent.');
   const ledger = cp.rewardLedger;
-  if (!Array.isArray(ledger) || ledger.length > 10_007 + CITY_JOB_LIMIT * 2 + CITY_FINDS.length || !ledger.every(id => typeof id === 'string' && /^(delivery_pay|p00_pay|m01_pay|m01_bonus|m02_pay|m02_cargo_bonus|m03_pay|repo_pay_\d+|city_(job|bonus)_[a-z0-9-]+_\d+|city_find_[a-z0-9-]+)$/.test(id)) || new Set(ledger).size !== ledger.length) fail('The reward ledger is invalid.');
+  if (!Array.isArray(ledger) || ledger.length > 10_007 + CITY_JOB_LIMIT * 2 + CITY_FINDS.length + NIGHT_JOBS.length || !ledger.every(id => typeof id === 'string' && /^(delivery_pay|p00_pay|m01_pay|m01_bonus|m02_pay|m02_cargo_bonus|m03_pay|repo_pay_\d+|city_(job|bonus)_[a-z0-9-]+_\d+|city_find_[a-z0-9-]+|night_pay_[a-z0-9-]+)$/.test(id)) || new Set(ledger).size !== ledger.length) fail('The reward ledger is invalid.');
   const rewards = ledger as string[], paid = new Set(rewards);
   if (paid.has('delivery_pay') !== missionState.deliveryRewarded || paid.has('p00_pay') !== missionState.rewarded) fail('Reward records do not match the checkpoint.');
   const sideCompleted = number(cp.sideCompleted, 'Repo count', 0, 10_000, true);
@@ -480,7 +510,7 @@ export function restoreSave(raw: string, world: WorldDefinition): GameState {
   const checkpoint: Checkpoint = {
     mission: missionState, cash: number(cp.cash, 'Cash', 0, 10_000_000, true), health: number(cp.health, 'Health', 0, 100),
     vehicle: playerVehicle, targetVehicle, deliveryVehicle, loadout: readLoadout(cp.loadout, { city, campaign, mission: missionState }, time),
-    rewardLedger: [...rewards], sideCompleted, sideJob, sideVehicle, campaign, campaignVehicles, playerPose, peds, companionVehicle, city, cityVehicle, combat: readCombat(cp.combat),
+    rewardLedger: [...rewards], sideCompleted, sideJob, sideVehicle, campaign, campaignVehicles, playerPose, peds, companionVehicle, city, cityVehicle, night: readNight(cp.night, paid), combat: readCombat(cp.combat),
   };
   const st = object(data.stats, 'Statistics');
   const stats: GameState['stats'] = {

@@ -1,0 +1,347 @@
+import * as THREE from 'three';
+import type { GameState, Vec2 } from '../core/types';
+import { nightView } from '../core/night-work';
+import { nightAvailable } from '../core/night-director';
+import { NIGHT_JOBS, type NightPropKind } from '../night-work';
+import { createCharacterMesh, disposeModel, type StreetWardrobe } from './models';
+
+const uniforms: Record<string, StreetWardrobe> = {
+  'last-boat': 'slicker', 'red-tag': 'clinic', 'house-rule': 'fighter', 'carbon-copy': 'coat', 'dead-air': 'headphones',
+  'night-audit': 'coat', 'short-count': 'apron', 'last-shift': 'overalls', 'white-glove': 'coat', 'cold-type': 'apron',
+};
+const complexion = [0xc59a7d, 0x9f6e52, 0xc28b6a, 0x895d48, 0xd6a984];
+export function nightAppearance(job: string, name: string, local: boolean) {
+  const seed = Array.from(name).reduce((value, char) => ((value * 31 + char.charCodeAt(0)) >>> 0), 0);
+  const wardrobe = local || job === 'house-rule' ? uniforms[job] : job === 'last-shift' || job === 'cold-type' ? 'overalls' : 'coat';
+  return { wardrobe, skin: complexion[seed % complexion.length] };
+}
+export const nightNameScale = (metresPerPixel:number) => Math.max(1,metresPerPixel * 19 / .58);
+
+type Block = [x: number, y: number, z: number, width: number, height: number, depth: number, color: number, angle?: number];
+const iron = 0x354044, steel = 0x909999, rubber = 0x26292b, paper = 0xd2c7ae;
+const brass = 0xb68a4a, walnut = 0x806149, red = 0xaf4a43, ink = 0x34454a;
+
+/** Keep the working parts on their real hinge, ram or switch pivot. */
+function assemblies(kind: NightPropKind, enamel: number) {
+  const base: Block[] = [], moving: Block[] = [];
+  const pivot = new THREE.Vector3();
+  switch (kind) {
+    case 'shutter':
+      for (const x of [-1.52, 1.52]) base.push([x, 1.4, 0, .19, 2.8, .32, iron], [x, .14, 0, .43, .25, .58, steel]);
+      base.push([0, 2.79, 0, 3.35, .42, .62, enamel], [.98, 2.79, .32, .5, .11, .03, paper]);
+      pivot.y = 2.56;
+      for (let i = 0; i < 9; i++) moving.push([0, -.17 - i * .25, 0, 2.88, .24, i % 2 ? .20 : .24, i % 2 ? 0x788080 : 0x657074]);
+      moving.push([0, -2.38, .02, 2.95, .15, .3, iron], [0, -2.13, .13, .59, .09, .08, rubber]);
+      break;
+    case 'cashbox':
+      base.push([0, .16, 0, 1.52, .26, .99, walnut], [0, .41, 0, 1.24, .36, .79, enamel], [0, .42, .42, .42, .10, .06, brass]);
+      pivot.set(0, .56, -.39);
+      moving.push([0, .045, .41, 1.32, .12, .88, iron], [0, .15, .39, .37, .09, .10, brass]);
+      for (const x of [-.29, .24]) base.push([x, .6, -.04, .42, .09, .52, 0xaeb198], [x, .655, -.04, .105, .025, .53, paper]);
+      break;
+    case 'stretcher':
+      for (const x of [-.47, .47]) for (const z of [-.88, .88]) base.push([x, .17, z, .21, .29, .21, rubber], [x, .47, z, .1, .45, .1, steel]);
+      for (const x of [-.54, .54]) base.push([x, .89, 0, .085, .09, 2.55, steel], [x, .72, 0, .075, .08, 1.95, iron]);
+      base.push([0, .82, 0, 1.1, .15, 2.34, 0xc8a05b], [0, .99, 0, .99, .19, 1.97, 0x73918a], [0, 1.12, -.71, .77, .12, .43, paper]);
+      moving.push([0, 1.15, .12, .81, .16, 1.1, enamel], [0, 1.24, -.36, .46, .23, .42, 0xb99579]);
+      for (const z of [-.18, .48]) moving.push([0, 1.244, z, .85, .05, .12, ink]);
+      break;
+    case 'crate':
+      for (const x of [-.67, 0, .67]) base.push([x, .13, 0, .26, .23, 1.58, walnut]);
+      base.push([0, .64, 0, 1.73, .83, 1.36, 0x8a765c], [.25, .66, .696, .52, .32, .034, paper]);
+      for (const x of [-.68, .68]) base.push([x, .67, 0, .105, .88, 1.43, iron]);
+      pivot.set(0, 1.08, -.68);
+      for (let i = 0; i < 4; i++) moving.push([-.67 + i * .445, .03, .68, .42, .14, 1.43, i % 2 ? 0x9d8769 : 0x937b59]);
+      for (const x of [-.68, .68]) moving.push([x, .13, .68, .11, .06, 1.45, enamel]);
+      break;
+    case 'bell':
+      base.push([0, .13, 0, 1.2, .2, .93, iron], [0, .74, 0, .2, 1.15, .2, enamel], [0, 1.33, 0, .92, .13, .79, walnut],
+        [0, 1.50, -.06, .44, .28, .41, brass], [0, 1.39, -.06, .59, .11, .55, brass], [0, 1.69, -.06, .13, .12, .13, steel]);
+      pivot.set(.27, 1.39, .23); moving.push([0, .25, 0, .075, .54, .075, iron], [0, .54, 0, .15, .14, .15, walnut]);
+      break;
+    case 'console':
+      base.push([0, .12, 0, 1.48, .19, .92, iron], [0, .65, 0, 1.26, .95, .71, enamel],
+        [0, 1.19, -.06, 1.38, .45, .64, iron], [-.22, 1.29, .28, .69, .25, .045, 0x80b6a5],
+        [.42, 1.29, .27, .26, .23, .045, rubber], [0, .65, .369, .82, .45, .024, steel], [0, 1.005, .40, 1.4, .12, .4, steel]);
+      for (let i = 0; i < 4; i++) base.push([-.38 + i * .18, 1.09, .41, .12, .05, .12, i === 3 ? red : paper]);
+      pivot.set(.43, 1.06, .42); moving.push([0, .13, 0, .065, .28, .065, iron], [0, .29, 0, .14, .09, .14, red]);
+      break;
+    case 'tape':
+      base.push([0, .18, 0, 1.4, .27, 1.06, walnut], [0, .67, -.05, 1.26, .82, .39, ink], [0, .68, .16, 1.14, .67, .05, steel],
+        [0, .46, .22, .46, .16, .07, rubber], [-.35, .91, .24, .44, .45, .11, rubber], [-.35, .91, .302, .14, .15, .025, paper], [0, .35, .33, 1.06, .16, .48, iron]);
+      for (let i = 0; i < 5; i++) base.push([-.39 + i * .19, .46, .35, .14, .052, .18, i === 0 ? red : paper]);
+      pivot.set(.31, .91, .24);
+      moving.push([0, 0, 0, .47, .47, .12, iron], [0, 0, .073, .09, .42, .025, paper], [0, 0, .075, .42, .09, .025, paper], [0, 0, .093, .13, .13, .02, brass]);
+      break;
+    case 'press':
+      base.push([0, .19, 0, 2.0, .32, 1.29, iron], [0, .65, 0, 1.88, .66, 1.19, enamel], [0, 1.05, .07, 2.13, .16, 1.4, steel],
+        [-.77, 1.69, -.32, .3, 1.25, .36, iron], [.77, 1.69, -.32, .3, 1.25, .36, iron], [0, 2.31, -.21, 1.96, .36, .68, enamel],
+        [.69, 1.24, .49, .24, .24, .21, red], [-.29, 1.16, .29, .68, .08, .62, paper]);
+      pivot.y = 1.7; moving.push([0, .24, 0, .33, .78, .33, steel], [0, -.13, .04, 1.26, .2, .78, iron]);
+      break;
+    case 'locker':
+      base.push([0, .18, 0, 1.38, .23, .85, iron], [0, 1.15, -.12, 1.26, 1.79, .56, iron]);
+      pivot.set(-.59, 1.18, .2);
+      moving.push([.59, 0, 0, 1.15, 1.72, .1, enamel], [.94, .03, .09, .09, .26, .09, brass], [.31, .55, .06, .36, .17, .024, paper]);
+      for (let i = 0; i < 3; i++) moving.push([.53, -.46 - i * .09, .07, .61, .041, .025, iron]);
+      break;
+    case 'gate':
+      base.push([-1.60, .19, 0, .68, .31, .72, iron], [-1.60, .72, 0, .43, 1.12, .43, enamel],
+        [-1.6, 1.32, 0, .57, .28, .53, iron], [1.67, .52, 0, .15, 1.01, .21, steel]);
+      pivot.set(-1.57, 1.33, 0); moving.push([1.57, 0, 0, 3.44, .22, .23, paper]);
+      for (let i = 0; i < 5; i++) moving.push([.20 + i * .61, 0, 0, .28, .23, .25, red, .2]);
+      break;
+    case 'phone':
+      base.push([0, .13, 0, 1.06, .19, .77, iron], [0, .70, 0, .23, 1.13, .25, steel], [0, 1.66, -.06, .93, 1.16, .46, enamel],
+        [0, 2.31, 0, 1.16, .15, .85, steel], [0, 1.72, .184, .7, .76, .06, iron], [.18, 1.86, .225, .33, .14, .022, paper]);
+      for (let i = 0; i < 3; i++) for (let j = 0; j < 3; j++) base.push([.04 + i * .1, 1.68 - j * .1, .243, .061, .051, .036, steel]);
+      pivot.set(-.24, 1.66, .28); moving.push([0, 0, 0, .12, .48, .12, rubber], [0, .24, 0, .20, .13, .19, rubber], [0, -.23, 0, .20, .13, .19, rubber]);
+      break;
+    case 'lamp':
+      for (const angle of [-.7, .7]) base.push([.38 * Math.sin(angle), .32, .22, .10, .74, .13, iron, angle]);
+      base.push([0, .27, -.28, .13, .49, .67, iron], [0, 1.15, 0, .12, 1.63, .12, steel], [0, 2.0, 0, 1.21, .11, .18, enamel]);
+      for (const x of [-.39, .39]) { base.push([x, 2.25, 0, .68, .52, .38, iron]); moving.push([x, 2.25, .20, .53, .38, .03, 0xffd28a]); }
+      break;
+  }
+  return { base, moving, pivot };
+}
+
+function advanceProp(kind: NightPropKind, part: THREE.Group, spent: number, seconds: number, reduced: boolean, restHeight: number) {
+  switch (kind) {
+    case 'shutter': part.scale.y = 1 - .90 * spent; break;
+    case 'cashbox': case 'crate': part.rotation.x = -1.40 * spent; break;
+    case 'locker': part.rotation.y = -1.4 * spent; break;
+    case 'gate': part.rotation.z = 1.37 * spent; break;
+    case 'tape': part.rotation.z = reduced ? 0 : -seconds * 2.4 * (1 - spent); break;
+    case 'bell': part.rotation.z = -.95 * spent; break;
+    case 'console': part.rotation.x = .5 - spent; break;
+    case 'press': part.position.y = restHeight - (restHeight > 1.4 ? .45 : .05) * spent; break;
+    case 'lamp': case 'stretcher': part.visible = spent < .6; break;
+    case 'phone': part.rotation.z = .4 * spent; break;
+  }
+}
+
+function caption(text: string, color: number) {
+  const canvas = document.createElement('canvas'), ctx = canvas.getContext('2d')!;
+  const name = text.toUpperCase(), font = 'bold 32px Arial';
+  ctx.font = font; canvas.width = Math.ceil(ctx.measureText(name).width) + 32; canvas.height = 53;
+  ctx.fillStyle = 'rgba(18,20,21,.93)'; ctx.fillRect(0, 0, canvas.width, canvas.height);
+  ctx.fillStyle = '#' + color.toString(16).padStart(6, '0'); ctx.fillRect(0, 0, 5, canvas.height);
+  ctx.fillStyle = '#fff2db'; ctx.font = font; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(name, canvas.width / 2 + 2, 28);
+  const map = new THREE.CanvasTexture(canvas); map.colorSpace = THREE.SRGBColorSpace;
+  return new THREE.SpriteMaterial({ map, transparent: true, depthWrite: false, toneMapped: false });
+}
+
+export function createNightProps(scene: THREE.Scene) {
+  const unit = new THREE.BoxGeometry(), painted = new THREE.MeshStandardMaterial({ roughness: .72, metalness: .20 });
+  const colors = new THREE.Color(), transform = new THREE.Object3D();
+  const labels = new Map<string, THREE.SpriteMaterial>();
+  const root = new THREE.Group(); root.name = 'night-work'; scene.add(root);
+  function blocks(pieces: Block[], owner: THREE.Group) {
+    if (!pieces.length) return;
+    const mesh = new THREE.InstancedMesh(unit, painted, pieces.length);
+    pieces.forEach(([x, y, z, w, h, d, color, angle = 0], i) => {
+      transform.position.set(x, y, z); transform.scale.set(w, h, d); transform.rotation.set(0, 0, angle); transform.updateMatrix();
+      mesh.setMatrixAt(i, transform.matrix); mesh.setColorAt(i, colors.setHex(color));
+    });
+    mesh.castShadow = mesh.receiveShadow = true; owner.add(mesh);
+  }
+  const blank = new THREE.SpriteMaterial();
+  function build(kind: NightPropKind, accent: number, id: string, label: string, job: string) {
+    const group = new THREE.Group(), moving = new THREE.Group(), model = assemblies(kind, accent);
+    if (job === 'dead-air' && id === 'mic') {
+      model.base = [[0, .15, 0, .94, .16, .69, iron], [0, .97, 0, .087, 1.55, .087, steel], [.21, 1.76, 0, .59, .078, .085, steel, .23],
+      [.52, 1.84, 0, .34, .22, .23, iron, .2], [.69, 1.88, 0, .12, .23, .25, steel, .2], [0, .25, .41, .08, .22, .10, rubber],
+      [.31, .074, .57, .67, .05, .065, rubber], [.58, .075, .35, .065, .05, .46, rubber], [.86, .075, .15, .56, .05, .067, rubber]];
+      model.pivot.set(0, 0, 0); model.moving = [[.45, 1.96, .08, .08, .04, .04, red]];
+    }
+    if (job === 'last-shift' && id === 'clock') {
+      model.base = [[0, .16, 0, .94, .23, .75, iron], [0, .76, 0, .24, 1.09, .26, steel], [0, 1.52, 0, .85, .69, .53, ink],
+      [0, 1.62, .275, .58, .32, .03, paper], [0, 1.40, .28, .42, .04, .025, rubber], [.58, 1.35, -.02, .24, .4, .32, walnut]];
+      for (let i = 0; i < 3; i++) model.base.push([.58, 1.49 + i * .048, -.10 + i * .067, .18, .16, .04, paper]);
+      model.pivot.set(0, 1.62, .31); model.moving = [[.072, .045, 0, .19, .031, .02, iron, .5]];
+    }
+    if (job === 'carbon-copy' && id === 'deposit') {
+      model.base = [[0, .18, 0, 1.37, .23, .96, steel], [0, 1.04, 0, 1.17, 1.55, .78, ink], [0, 1.85, .01, 1.35, .19, .89, steel],
+      [0, 1.5, .4, .75, .17, .04, rubber], [0, 1.34, .43, .89, .13, .19, steel], [0, .84, .41, .91, .57, .06, iron], [.32, .86, .49, .07, .17, .09, brass]];
+      model.moving = []; model.pivot.set(0, 0, 0);
+    }
+    if (kind === 'press' && (job === 'carbon-copy' || job === 'short-count')) {
+      // Portable claim desks carry an ink pad, carbon pad and hand stamp.
+      model.base = [[0,.89,0,1.79,.16,1.04,walnut],[0,.65,-.42,1.56,.34,.085,iron],
+        [-.36,1.01,.02,.71,.08,.77,paper],[-.36,1.065,-.20,.49,.018,.074,ink],
+        [-.43,1.065,-.04,.36,.018,.036,ink],[.47,1.025,-.12,.44,.10,.31,iron],[.47,1.08,-.12,.34,.025,.23,0x4e3654]];
+      for(const x of [-.70,.70]) for(const z of [-.37,.37]) model.base.push([x,.44,z,.105,.83,.105,steel]);
+      if (id==='forty') model.base.push([-.35,1.06,.25,.69,.031,.16,0xba6b70]);
+      model.pivot.set(.24,1.03,.22);
+      model.moving = [[0,.035,0,.39,.071,.23,iron],[0,.16,0,.13,.20,.13,brass],[0,.29,0,.23,.10,.18,walnut]];
+    }
+    if (job === 'house-rule' && id === 'bell') {
+      // Scuffed chalk on the pavement leaves a clear, walkable fighting square.
+      for (const z of [-1.8,4.2]) {
+        model.base.push([6,.083,z,13,.019,.083,0xb1aaa0]);
+        for (const x of [-.49,12.5]) model.base.push([x,.083,z>0?3.48:-1.09,.086,.019,1.45,0xcfc4aa]);
+      }
+      for (const x of [1.8,10.1]) model.base.push([x,.085,-1.53,.9,.02,.14,x<4?red:0x5e849d]);
+      for (const x of [-.91, -.42]) for (const z of [-.15, .36]) model.base.push([x, .33, z, .08, .63, .08, steel]);
+      model.base.push([-.66, .68, .09, .78, .11, .68, 0x655146], [-.72, .76, .17, .53, .08, .34, paper], [-.91, .63, .15, .10, .22, .35, paper]);
+    }
+    if (job === 'red-tag' && kind === 'crate') {
+      const ink = id === 'blue' ? 0x528bd0 : 0xc73f36;
+      model.moving.push([.3, .17, .84, .28, .035, .59, ink], [.3, .173, .57, .10, .046, .12, paper]);
+    }
+    if (job === 'red-tag' && kind === 'stretcher') {
+      model.moving = [[0, 1.17, .04, .8, .2, .68, 0xb0c0b7], [0, 1.28, .03, .20, .025, .67, red]];
+    }
+    if (job === 'white-glove' && id === 'case') {
+      model.base.push([0, .89, .17, .93, .64, .10, 0x532d43]);
+      for (let i = 0; i < 8; i++) model.base.push([-.27 + i * .079, .71 + .08 * Math.abs(i - 3.5), .248, .082, .083, .068, 0xe8dfbc]);
+    }
+    if (job === 'short-count' && kind === 'cashbox') {
+      for (const piece of model.base) piece[1] += .70;
+      model.pivot.y += .70;
+      model.base.push([0,.71,0,2.2,.13,1.19,walnut],[0,.26,-.51,1.91,.075,.09,steel]);
+      for(const x of [-.89,.89]) for(const z of [-.43,.43]) model.base.push([x,.34,z,.11,.68,.11,iron]);
+      model.base.push([-.88,.82,.06,.32,.05,.44,paper]);
+      model.moving.push([-.24, .121, .46, .37, .03, .48, paper], [-.24, .142, .43, .22, .014, .03, ink]);
+      for (let i = 0; i < 4; i++) model.base.push([.27 + (i % 2) * .16, 1.34, -.21 + Math.floor(i / 2) * .14, .13, .055, .13, brass]);
+    }
+    if (job==='red-tag' && id==='cart') {
+      for(const x of [-1.93,-.86]) for(const z of [-.52,.52]) model.base.push([x,.41,z,.1,.82,.1,steel]);
+      model.base.push([-1.39,.87,0,1.39,.12,1.37,steel],[-1.6,1.0,.03,.68,.16,.68,paper],
+        [-1.05,1.12,-.19,.23,.42,.23,0xa5b8a2],[-1.05,1.37,-.19,.18,.10,.18,paper],
+        [-1.59,1.11,.04,.40,.04,.11,red],[-1.59,1.12,.04,.11,.04,.40,red]);
+    }
+    if (job === 'cold-type' && id === 'rack') {
+      model.moving = [];
+      for (let i = 0; i < 4; i++) model.base.push([-.29 + (i % 2) * .6, 1.16 + Math.floor(i / 2) * .09, .02, .57, .10, .77, paper]);
+      model.base.push([.31, 1.315, -.15, .43, .018, .11, ink], [-.29, 1.315, .10, .34, .018, .25, ink]);
+    }
+    if (job === 'cold-type' && id === 'platen') {
+      model.base.push([0, 1.18, .36, .75, .035, .81, paper], [-.15, 1.205, .21, .27, .018, .15, ink]);
+      moving.name = 'platen';
+    }
+    group.name = kind; moving.position.copy(model.pivot); group.add(moving);
+    blocks(model.base, group); blocks(model.moving, moving);
+    const costume = nightAppearance(job, label, true);
+    const person = kind === 'contact' ? createCharacterMesh(accent, 'civilian', costume.wardrobe, costume.skin) : undefined;
+    if (person) group.add(person);
+    const halo = new THREE.Mesh(new THREE.RingGeometry(1.2, 1.33, 4), new THREE.MeshBasicMaterial({ color: accent, transparent: true, opacity: .92, depthWrite: false, toneMapped: false, side: THREE.DoubleSide }));
+    halo.rotation.x = -Math.PI / 2; halo.position.y = .12; group.add(halo);
+    const circles: THREE.Mesh<THREE.RingGeometry, THREE.MeshBasicMaterial>[] = [];
+    if (job === 'dead-air' && id === 'mic') {
+      for (const [radius, color] of [[4.4, 0xe98665], [8, 0x98ccb9]]) {
+        const ring = new THREE.Mesh(new THREE.RingGeometry(radius - .08, radius, 60), new THREE.MeshBasicMaterial({ color, transparent: true, opacity: .54, depthWrite: false, toneMapped: false, side: THREE.DoubleSide }));
+        ring.rotation.x = -Math.PI / 2; ring.position.y = .10; group.add(ring); circles.push(ring);
+      }
+    }
+    const sign = new THREE.Sprite(blank); sign.center.set(.5, 0); sign.position.set(0, kind === 'shutter' ? 3.1 : kind === 'lamp' || kind === 'press' ? 2.65 : 2.35, 0);
+    group.add(sign); root.add(group);
+    return { group, moving, person, halo, sign, kind, circles, restHeight:model.pivot.y, amount: 0, labelKey: '' };
+  }
+  const live = new Map<string, ReturnType<typeof build>>();
+  const cameraSpace = new THREE.Vector3();
+  const captionRects: { left:number; right:number; top:number; bottom:number }[] = [];
+  let sceneId: string | undefined, aftermath = 0;
+  function remove(key: string) {
+    const prop = live.get(key)!; if (prop.person) disposeModel(prop.person);
+    prop.group.traverse(child => { if (child instanceof THREE.InstancedMesh) child.dispose(); });
+    for (const ring of [prop.halo, ...prop.circles]) { ring.geometry.dispose(); ring.material.dispose(); }
+    prop.group.removeFromParent(); live.delete(key);
+  }
+  function clear() {
+    for (const key of live.keys()) remove(key);
+    if (painted.transparent) painted.needsUpdate = true;
+    painted.opacity = 1; painted.transparent = false; painted.depthWrite = true;
+    sceneId = undefined; aftermath = 0;
+  }
+  return {
+    clear,
+    update(state: GameState, focus: Vec2, title: boolean, reduced: boolean, dt: number, metresPerPixel: number, camera: THREE.Camera) {
+      const encounter = title || !state.night.active && !nightAvailable(state) ? null : nightView(state);
+      if (!encounter) {
+        if (!title && sceneId && state.night.completed[sceneId] && live.size && aftermath < 1.85) {
+          aftermath += dt;
+          for (const prop of live.values()) {
+            prop.sign.visible = prop.halo.visible = false;
+            for (const ring of prop.circles) ring.visible = false;
+          }
+          const opacity = 1 - THREE.MathUtils.smoothstep(aftermath,.65,1.85);
+          if (opacity < 1) {
+            if (!painted.transparent) painted.needsUpdate = true;
+            painted.transparent = true; painted.depthWrite = false; painted.opacity = opacity;
+          }
+        } else if (sceneId) clear();
+        return;
+      }
+      if (sceneId !== encounter.id || aftermath > 0) clear();
+      sceneId = encounter.id;
+      const visible = new Set<string>();
+      captionRects.length = 0;
+      const plateScale = nightNameScale(metresPerPixel);
+      for (const actor of state.peds) {
+        if (!actor.role.startsWith('incident-') || actor.health <= 0 || actor.mode === 'downed') continue;
+        cameraSpace.set(actor.x,3.2,actor.z).applyMatrix4(camera.matrixWorldInverse);
+        const halfWidth=1.55*plateScale;
+        captionRects.push({left:cameraSpace.x-halfWidth,right:cameraSpace.x+halfWidth,bottom:cameraSpace.y-.24,top:cameraSpace.y+.89+.58*plateScale});
+      }
+      const run = state.night.active;
+      const stage = run && NIGHT_JOBS.find(job => job.id === run.id)?.stages[run.stage];
+      for (const item of encounter.props) {
+        const distance = Math.hypot(item.x - focus.x, item.z - focus.z);
+        if (distance > 85) continue;
+        const key = encounter.id + '/' + item.id; visible.add(key);
+        let prop = live.get(key);
+        if (!prop) { prop = build(item.kind, encounter.accent, item.id, item.label, encounter.id); live.set(key, prop); }
+        const caseInHand = stage?.cargo === item.id && run?.carrying;
+        prop.group.position.set(item.x, caseInHand ? .69 : .13, item.z);
+        if (stage?.cargo === item.id) {
+          prop.group.scale.setScalar(.60);
+          prop.group.rotation.y = caseInHand ? -state.player.heading : 0;
+        }
+        if (prop.person) prop.person.rotation.y = Math.atan2(item.x - focus.x, item.z - focus.z);
+        let spent = item.status === 'spent' ? 1 : 0;
+        for (const ring of prop.circles) ring.visible = stage?.action === 'broadcast';
+        if (run && item.status === 'target') {
+          if (item.kind === 'gate' && stage?.action === 'gate') spent = run.work;
+          if (item.kind === 'shutter' && stage?.strokes) spent = run.work / stage.strokes;
+          if (item.kind === 'press' && stage?.action === 'pulse' && run.strokeAt >= 0) {
+            spent = Math.max(0, 1 - (run.stageTime - run.strokeAt) * 2.1);
+          }
+        }
+        prop.amount = reduced ? spent : THREE.MathUtils.damp(prop.amount, spent, 9, dt);
+        advanceProp(prop.kind, prop.moving, prop.amount, state.time, reduced,prop.restHeight);
+        const action = item.status === 'target' || item.status === 'choice';
+        prop.halo.visible = action; prop.halo.scale.setScalar(item.status === 'choice' ? 1.23 : 1);
+        prop.sign.visible = action && distance < 17;
+        const labelKey = encounter.id + '/' + item.label;
+        if (prop.sign.visible && prop.labelKey !== labelKey) {
+          let mat = labels.get(labelKey); if (!mat) { mat = caption(item.label, encounter.accent); labels.set(labelKey, mat); }
+          prop.sign.material = mat; prop.labelKey = labelKey;
+        }
+        if (prop.sign.visible) {
+          const image = prop.sign.material.map!.image;
+          const height = Math.max(.95, metresPerPixel * 23);
+          const width = image.width / image.height * height;
+          prop.sign.scale.set(width, height, 1);
+          cameraSpace.set(item.x, prop.group.position.y + prop.sign.position.y, item.z).applyMatrix4(camera.matrixWorldInverse);
+          const rect = {left:cameraSpace.x-width/2, right:cameraSpace.x+width/2, bottom:cameraSpace.y, top:cameraSpace.y+height};
+          captionRects.sort((a,b)=>a.bottom-b.bottom);
+          for (const occupied of captionRects) {
+            if (rect.left >= occupied.right || rect.right <= occupied.left || rect.bottom >= occupied.top || rect.top <= occupied.bottom) continue;
+            rect.bottom = occupied.top + metresPerPixel * 2;
+            rect.top = rect.bottom + height;
+          }
+          prop.sign.center.y = (cameraSpace.y - rect.bottom) / height;
+          captionRects.push(rect);
+        }
+      }
+      for (const key of live.keys()) if (!visible.has(key)) remove(key);
+    },
+    dispose() {
+      for (const key of live.keys()) remove(key);
+      for (const material of labels.values()) { material.map?.dispose(); material.dispose(); }
+      blank.dispose(); unit.dispose(); painted.dispose(); root.removeFromParent();
+    },
+  };
+}

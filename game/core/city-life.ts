@@ -25,7 +25,7 @@ const jobCount = (s: GameState): number => Object.values(s.city.completed).reduc
 /** City jobs can coexist with story offers; active story encounters keep their inputs. */
 export function cityCanStart(s: GameState): boolean {
   // Marr's seizure, chase and the drive back to Denny are one encounter.
-  return !(s.campaign.testGate >= 0 && s.campaign.testGate < TEST_DONE) && !['seized', 'escape', 'return'].includes(s.campaign.courtesy) && !s.sideJob.active && (s.city.freeRoam || s.mission.stage === 'offer' || s.mission.completed && ['m01_offer', 'm02_offer', 'm03_offer', 'complete'].includes(s.campaign.stage));
+  return !s.night.active && !(s.campaign.testGate >= 0 && s.campaign.testGate < TEST_DONE) && !['seized', 'escape', 'return'].includes(s.campaign.courtesy) && !s.sideJob.active && (s.city.freeRoam || s.mission.stage === 'offer' || s.mission.completed && ['m01_offer', 'm02_offer', 'm03_offer', 'complete'].includes(s.campaign.stage));
 }
 export function cancelCityContract(s: GameState, hooks: CityHooks): boolean {
   if (!s.city.active) return false;

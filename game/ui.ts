@@ -1,11 +1,15 @@
 import { TEST_DONE } from './siren-test';
 import { SCENE_TIMES, type OpeningScene } from './prologue-cues';
 import type { OpeningVoicePlayer } from './opening-voice';
+import { STREET_JOB_TURNS, STREET_TESTIMONY_TURNS, streetJobRecording, type StreetJobTurn } from './street-job-takes';
+import { nightView, type nightBroadcast } from './core/night-work';
+import { NIGHT_JOBS } from './night-work';
 
 interface Caption {
   line: DialogueLine;
   duration: number;
-  scene?: OpeningScene;
+  scene?: string;
+  at?: Vec2;
   start: number;
 }
 import { markup } from './ui-markup';
@@ -290,23 +294,42 @@ export class GameUI {
     }
     if (this.log.length > 60) this.log.splice(0, this.log.length - 60);
   }
+  queueNightDialogue(id: string, fallback: DialogueLine, at: Vec2): void {
+    const turns = STREET_JOB_TURNS[id];
+    if (!turns?.length) { this.queueDialogue([fallback]); return; }
+    const scene = 'night-' + id;
+    this.voice()?.prepare(scene, streetJobRecording(id,'vo'));
+    for (const {speaker,text,start,end} of turns) {
+      const line = {speaker,text};
+      this.dialogue.push({line,scene,start,duration:end-start,at});
+      this.log.push(line);
+    }
+    if (this.log.length > 60) this.log.splice(0, this.log.length - 60);
+  }
   skipLine(): void {
     if (this.currentLine?.scene) {
       const next = this.dialogue[0];
-      if (next?.scene === this.currentLine.scene && next.start > 0) this.voice()?.play(next.scene, next.start);
+      if (next?.scene === this.currentLine.scene && next.start > 0) this.voice()?.play(next.scene, next.start, next.at);
       else this.voice()?.stop();
     }
     this.currentLine = null;
   }
-  clearDialogue(): void { this.voice()?.stop(); this.dialogue = []; this.currentLine = null; this.log = []; this.bannerTime = 0; this.refs['mission-banner'].hidden = true; this.refs.subtitle.hidden = true; }
+  clearDialogue(): void { this.voice()?.stop(); this.dialogue = []; this.currentLine = null; this.lastTestimonyTurn = undefined; this.testimonyLive = false; this.log = []; this.bannerTime = 0; this.refs['mission-banner'].hidden = true; this.refs.subtitle.hidden = true; }
   private streetText?: string;
+  private lastTestimonyTurn?: StreetJobTurn;
+  private testimonyLive = false;
   streetCaption(text?: string): void { this.streetText=text; }
-  private updateDialogue(dt: number): void {
+  private updateDialogue(dt: number, broadcast: ReturnType<typeof nightBroadcast>): void {
     if (this.screen !== 'game') return;
+    const restoreCaption = this.testimonyLive;
+    this.testimonyLive = !!broadcast?.live;
+    if (!broadcast) this.lastTestimonyTurn = undefined;
     if (!this.currentLine && this.dialogue.length) {
       this.currentLine = this.dialogue.shift()!; this.dialogueTime = 0;
       const { scene, start } = this.currentLine;
-      if (scene && (start === 0 || this.voice()?.scene !== scene)) this.voice()?.play(scene, start);
+      if (scene && (start === 0 || this.voice()?.scene !== scene)) this.voice()?.play(scene, start, this.currentLine.at);
+      this.refs['subtitle-speaker'].textContent = this.currentLine.line.speaker; this.refs['subtitle-text'].textContent = this.currentLine.line.text;
+    } else if (this.currentLine && restoreCaption && !this.testimonyLive) {
       this.refs['subtitle-speaker'].textContent = this.currentLine.line.speaker; this.refs['subtitle-text'].textContent = this.currentLine.line.text;
     }
     if(!this.currentLine && this.streetText) {
@@ -326,6 +349,20 @@ export class GameUI {
         this.currentLine = null;
       }
     }
+    if (broadcast?.live) {
+      const turn = STREET_TESTIMONY_TURNS.find(turn => broadcast.time >= turn.start && broadcast.time < turn.end);
+      if (turn) {
+        this.refs['subtitle-speaker'].textContent = turn.speaker;
+        this.refs['subtitle-text'].textContent = turn.text;
+        this.refs['subtitle-progress'].style.transform = 'scaleX(' + (turn.end-broadcast.time)/(turn.end-turn.start) + ')';
+        this.refs.subtitle.hidden = false;
+        if (this.lastTestimonyTurn !== turn) {
+          this.log.push({speaker:turn.speaker,text:turn.text});
+          if (this.log.length > 60) this.log.shift();
+          this.lastTestimonyTurn = turn;
+        }
+      }
+    }
   }
   get yardVisitorSpeaking(): boolean {
     const isVisitor = (cue: Caption) => cue.scene === 'm01_stranger' && cue.line.speaker === 'STRANGER';
@@ -334,7 +371,7 @@ export class GameUI {
   get workerRecoveryPlaying(): boolean {
     return this.currentLine?.scene === 'm03_worker_downed' || this.dialogue[0]?.scene === 'm03_worker_downed';
   }
-  get dialogueBusy(): boolean { return !!this.currentLine || this.dialogue.length > 0; }
+  get dialogueBusy(): boolean { return this.testimonyLive || !!this.currentLine || this.dialogue.length > 0; }
   private updateControlPrompts(gamepad: boolean, inVehicle: boolean): void {
     const mode = `${gamepad}:${inVehicle}`;
     if (this.promptMode === mode) return;
@@ -353,9 +390,14 @@ export class GameUI {
     this.root.querySelector<HTMLElement>('[data-drive="brake"]')!.textContent = inVehicle ? 'H.BRAKE' : 'SPRINT';
   }
 
-  update(state: GameState, dt: number, project: (x: number, z: number, y?: number) => { x: number; y: number; visible: boolean }, gamepad: boolean, climate: ClimateFrame): void {
-    if (this.lastState !== state) this.locker.waypoint = undefined;
-    this.lastState = state; this.updateDialogue(dt);
+  update(state: GameState, dt: number, project: (x: number, z: number, y?: number) => { x: number; y: number; visible: boolean }, gamepad: boolean, climate: ClimateFrame, broadcast?: ReturnType<typeof nightBroadcast>): void {
+    if (this.lastState !== state) {
+      this.locker.waypoint = undefined;
+      this.routeOrigin = this.routeDestination = null;
+      this.cachedRoute = [];
+      this.mapFrame = 1;
+    }
+    this.lastState = state; this.updateDialogue(dt,broadcast);
     if (this.bannerTime > 0 && this.screen === 'game') {
       this.bannerTime -= dt; if (this.bannerTime <= 0) this.refs['mission-banner'].hidden = true;
     }
@@ -365,6 +407,7 @@ export class GameUI {
     this.updateControlPrompts(gamepad, !!vehicle);
     updateEncounter(this.refs, state, this.settings.bindings, gamepad, project);
     const objective = objectiveFor(state, WORLD);
+    const night = nightView(state);
     const pin = this.locker.waypoint;
     if (pin) {
       const offer = siteOffer(state, pin), ammo = supplyAmmo(pin);
@@ -393,7 +436,14 @@ export class GameUI {
     this.refs['objective-id'].textContent = !state.mission.completed ? state.mission.stage === 'offer' ? 'BREAKWATER / HARBOR MASTER' : 'THE WRONG CAR' : courtesyLive ? nextMission : state.sideJob.active ? state.campaign.freightUnlocked ? 'BREAKWATER / FREIGHT' : 'ROOK & VENN / RECOVERY' : campaignActive ? nextMission : 'VESPER BAY / AFTER HOURS';
     this.refs['objective-count'].textContent = !state.mission.completed ? stageIndex === 0 ? 'OFF DUTY' : `0${stageIndex} / 06` : campaignActive ? localLead ? 'LOCAL LEAD' : `${Math.round(objective.progress * 100)}%` : 'FREE ROAM';
     const cityActive = state.city.active, cityJob = cityContract(cityActive?.contractId);
-    if (cityActive && cityJob) {
+    this.refs['objective-count'].classList.toggle('stroke-ready', !!state.night.active && night?.pressure?.startsWith('READY') === true);
+    if (night && state.night.active) {
+      this.refs['objective-id'].textContent = 'NIGHT WORK / ' + night.title.toUpperCase();
+      this.refs['objective-count'].textContent = night.pressure ?? 'IN PROGRESS';
+      const pressure = night.pressure ?? '';
+      const coldTime = /^(\d+)s · Cold stock$/.exec(pressure);
+      this.refs['objective-count'].classList.toggle('urgent', pressure.startsWith('Off air') || !!coldTime && Number(coldTime[1]) < 15);
+    } else if (cityActive && cityJob) {
       const seconds = Math.max(0, Math.ceil(cityJob.timeLimit - cityActive.elapsed));
       this.refs['objective-id'].textContent = `CITY DISPATCH / ${cityJob.kind.toUpperCase()}`;
       this.refs['objective-count'].textContent = `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')} LEFT`;
@@ -421,7 +471,8 @@ export class GameUI {
     this.refs['interaction-key'].textContent = interactionKey;
     this.refs['driving-hint'].hidden = state.time > 45 || !!this.currentLine;
     const journalKey = `${state.mission.stage}:${state.campaign.stage}:${state.campaign.testGate}:${state.campaign.carefulDelivery}:${state.sideJob.active}:${state.sideJob.completed}:${state.city.active?.contractId}:${state.city.active?.step}:${state.city.trackedContractId}:${state.city.found.length}:${state.city.discovered.length}:${state.city.totalEarned}:${state.city.lastResult}`;
-    if (this.stage !== journalKey) { this.stage = journalKey; this.updateJournal(state); }
+    const recordKey = journalKey + '/' + (night?.id ?? '') + '/' + (night?.phase ?? '') + '/' + Object.keys(state.night.completed).length;
+    if (this.stage !== recordKey) { this.stage = recordKey; this.updateJournal(state); }
     const phase = state.wanted.phase;
     this.refs.wanted.classList.toggle('active', phase !== 'clear');
     this.refs.wanted.classList.toggle('searching', phase === 'search' || phase === 'cooldown');
@@ -429,14 +480,16 @@ export class GameUI {
     this.refs['wanted-detail'].textContent = phase === 'clear' ? 'KEEP THE NIGHT QUIET' : phase === 'pursuit' ? 'BREAK THEIR LINE OF SIGHT' : phase === 'alert' ? 'GET MOVING' : `${Math.max(0, Math.ceil(state.wanted.timer))} SEC / STAY OUT OF SIGHT`;
     this.refs['wanted-progress'].style.width = phase === 'clear' ? '0' : phase === 'pursuit' ? '100%' : `${Math.max(5, Math.min(100, state.wanted.timer / (phase === 'search' ? 12 : 5) * 100))}%`;
     this.refs.wanted.querySelectorAll('.heat-blocks i').forEach((el, i) => el.classList.toggle('on', i < state.wanted.tier));
-    this.refs['destination-label'].hidden = !objective.target || !!waypoint || this.screen !== 'game';
-    if (objective.target && !waypoint) {
+    this.refs['destination-label'].hidden = !objective.target || !!waypoint || !!state.night.active || this.screen !== 'game';
+    if (objective.target && !waypoint && !state.night.active) {
       const screenPoint = project(objective.target.x, objective.target.z, 1);
       const nearActor = (['offer', 'ticket', 'debrief'].includes(state.mission.stage) || state.campaign.stage === 'm03_reach_worker' && !vehicle) && Math.hypot(position.x - objective.target.x, position.z - objective.target.z) < 12;
       this.refs['destination-label'].hidden = !screenPoint.visible || this.screen !== 'game' || nearActor;
       this.refs['destination-label'].style.transform = `translate(${screenPoint.x}px, ${screenPoint.y - 25}px) translate(-50%, -100%)`;
       this.refs['destination-text'].textContent = objective.label;
     }
+    const footEncounter = !!state.night.active && !vehicle && !waypoint;
+    if (footEncounter) this.refs['objective-distance'].textContent = target ? Math.round(Math.hypot(position.x-target.x,position.z-target.z)) + ' M' : '—';
     this.mapFrame += dt; this.routeAge += dt;
     if (this.mapFrame > .15) {
       this.mapFrame = 0;
@@ -447,7 +500,7 @@ export class GameUI {
         this.routeVehicle = !!vehicle; this.routeAge = 0;
       }
       const path = this.cachedRoute;
-      this.refs['objective-distance'].textContent = target && path.length ? Math.max(0, Math.round(routeDistance(path))) + ' M' : '—';
+      if (!footEncounter) this.refs['objective-distance'].textContent = target && path.length ? Math.max(0, Math.round(routeDistance(path))) + ' M' : '—';
       drawMap(this.refs.minimap as HTMLCanvasElement, state, path, false);
       if (this.screen === 'map') drawMap(this.refs['full-map'] as HTMLCanvasElement, state, path, true);
     }
@@ -487,6 +540,20 @@ export class GameUI {
     this.refs['campaign-next-title'].textContent = objective.title;
     this.refs['campaign-next-detail'].textContent = this.refs['journal-text'].textContent;
     this.refs['mission-contact'].textContent = record.contact;
+    const activeJob = state.night.active && NIGHT_JOBS.find(job => job.id === state.night.active?.id);
+    if (activeJob) {
+      this.refs['mission-state'].textContent = 'NIGHT WORK / ' + activeJob.title.toUpperCase();
+      this.refs['mission-contact'].textContent = activeJob.contact;
+    }
+    const finished = NIGHT_JOBS.filter(job => state.night.completed[job.id]);
+    this.refs['night-record-section'].hidden = !finished.length;
+    this.refs['night-record-count'].textContent = finished.length + ' / ' + NIGHT_JOBS.length;
+    this.refs['night-record'].replaceChildren(...finished.map(job => {
+      const li = document.createElement('li'), result = document.createElement('small');
+      const {outcome,payout} = state.night.completed[job.id];
+      result.textContent = outcome + ' · ' + money(payout);
+      li.append(document.createTextNode(job.title),result); return li;
+    }));
     this.refs['mission-log-section'].hidden = !record.entries.length;
     this.refs['mission-log'].replaceChildren(...record.entries.map(entry => {
       const li = document.createElement('li'), status = document.createElement('small');
