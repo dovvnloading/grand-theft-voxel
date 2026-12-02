@@ -1,6 +1,7 @@
 import { TEST_DONE, PUMP_STOP, SHOP_RETURN } from './siren-test';
 import { cityContract } from './city-activities';
 import { PROLOGUE_STAGES } from './content';
+import { courtesyDebrief, courtesyTalking } from './core/mission05';
 import type { GameState } from './core/types';
 
 const firstJob = [
@@ -24,14 +25,26 @@ export function missionJournal(s: GameState) {
     }
   }
   if (s.mission.completed) entries.push({ text: 'The Wrong Car · Red Book and callback cassette recovered', status: 'COMPLETE' });
+  if (s.safehouse.stage !== 'waiting') entries.push({ text: s.safehouse.stage === 'keys' ? 'Tess’s keys · coffee tin behind Bell Auto' : 'West Tenements · Flat 4 and private garage', status: s.safehouse.stage === 'keys' ? 'PERSONAL LEAD' : 'KEYS HELD' });
   if (c.m01Complete) entries.push({ text: 'Outstanding Balance · Bell Auto reopened', status: 'COMPLETE' });
   if (c.m02Complete) entries.push({ text: c.partnerRescued ? 'Harbor Rate · Brought Lou home' : 'Harbor Rate · Delivered the bonus load', status: 'COMPLETE' });
   if (c.m03Complete) entries.push({ text: 'Everybody Eats · Kian is safe at Mercer', status: 'COMPLETE' });
   if (c.testBest > 0) entries.push({text:'Siren Test · Best lap '+c.testBest.toFixed(1)+' s',status:'COMPLETE'});
+  const debrief = courtesyDebrief(s);
+  if (c.courtesy === 'done' && !debrief) entries.push({ text: 'Courtesy Call · Refused Marr. Denny’s pistol', status: 'COMPLETE' });
   if (c.m03Complete && c.testGate < TEST_DONE && !work && !s.sideJob.active) {
     contact = 'Tess Bell · Bell Auto';
     entries.push({text: c.testGate < 0 ? 'Speak to Tess at Bell Auto' : c.testGate === SHOP_RETURN ? 'Drive Tess home' : c.testGate === PUMP_STOP ? 'Deliver the spare relay' : 'Run the weighbridge circuit', status:'CURRENT'});
     return {label:c.testGate<0?'OFF DUTY / LOCAL LEAD':c.testBest > 0 ? 'BELL AUTO / TIMED LAP' : 'ACTIVE MISSION / SIREN TEST',contact,entries};
+  }
+  // Marr's seizure and chase outrank other work; his page waits like any other lead.
+  const live = c.courtesy === 'seized' || c.courtesy === 'escape';
+  if (s.mission.completed && c.courtesy !== 'locked' && (c.courtesy !== 'done' || debrief) && (live || !work && !s.sideJob.active)) {
+    const step = debrief ? 5 : c.courtesy === 'paged' ? courtesyTalking(s) ? 1 : 0 : c.courtesy === 'seized' ? 2 : c.courtesy === 'escape' ? 3 : 4;
+    const milestones = ['Meet Marr at the Dispatch Archive', 'Hear Marr out', 'Break free from Marr’s men', 'Lose the unmarked cars', 'Get back to Denny at Rook & Venn', 'Hear Denny out'];
+    for (let i = 0; i <= step; i++) entries.push({ text: milestones[i], status: i < step ? 'DONE' : 'CURRENT' });
+    contact = step >= 4 ? 'Denny Rook · Rook & Venn' : 'Leonard Marr · Blue Room';
+    return { label: step === 0 ? 'OFF DUTY / LOCAL LEAD' : 'ACTIVE MISSION / COURTESY CALL', contact, entries };
   }
   if (s.mission.completed && !lead && !work && !s.sideJob.active) {
     const milestones = c.stage.startsWith('m01') ? ['Speak to Tess at Bell Auto', 'Collect the customer’s car', 'Deliver it to Rook & Venn']

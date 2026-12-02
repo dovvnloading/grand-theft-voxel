@@ -1,3 +1,4 @@
+import { SafehouseFrontage, SafehouseInterior } from './safehouse';
 import { TEST_CAR, TEST_DONE, SHOP_RETURN, RELAY } from '../siren-test';
 import * as THREE from 'three';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
@@ -12,13 +13,17 @@ import { Atmosphere } from './atmosphere';
 import { streetLighting } from './street-lighting';
 import { CityLighting, frameSun } from './city-lighting';
 import { HorizonOcclusionPass } from './horizon-occlusion';
-import { climateAt, climateLevel, type ClimateFrame } from '../climate';
+import { climateAt, climateLevel, surfaceLevel, type ClimateFrame } from '../climate';
+import { WeatherTracks } from './weather-tracks';
 import { createStreetLife } from './street-life';
 import { createActivityMarkers } from './activity-markers';
+import { createNightProps, nightAppearance, nightNameScale } from './night-props';
+import { nightActor } from '../core/night-work';
 import { WeaponEffects } from './weapon-effects';
 import { WEAPONS as ARSENAL_WEAPONS } from '../arsenal';
 import { createVehicleMesh, createCharacterMesh, disposeModel, poseCharacter, poseCharacterAction, poseCharacterWeapon, poseVehicle } from './models';
 import { ViolenceEffects, type BloodIntensity } from './violence-effects';
+import { ArchiveOverpassDeck } from './archive-overpass';
 import { frameCamera, groundViewBounds, streetCameraDepth } from './camera';
 import { WORLD } from '../world';
 import { CAMPAIGN_CONTACTS } from '../campaign-content';
@@ -26,7 +31,8 @@ import { M03_ENCOUNTER } from '../m03-content';
 import { resolveVehicleModel } from '../vehicle-catalog';
 import { WEAPONS, weaponDefinition } from '../weapon-catalog';
 import { isDetailedWeapon, WeaponPresentation } from './weapon-presentation';
-import type { GameEvent, GameState, GameInput, NpcState, Vec2 } from '../core/types';
+import type { GameEvent, GameState, GameInput, NpcState, Vec2, VehicleState } from '../core/types';
+import { MARR_CAR } from '../m05-content';
 import { activePosition, objectiveFor } from '../core/simulation';
 
 interface Pose { x: number; z: number; heading: number }
@@ -39,9 +45,12 @@ interface EncounterView {
   ring: THREE.Mesh<THREE.RingGeometry, THREE.MeshBasicMaterial>;
   warning: THREE.Mesh<THREE.RingGeometry, THREE.MeshBasicMaterial>;
   indicator: THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>;
-  labelTexture: THREE.CanvasTexture; gait: number;
+  labelTexture: THREE.CanvasTexture; label: THREE.Mesh; gait: number; maxHealth: number;
+  nightId?: string;
+  aftermath?: {elapsed: number; materials: THREE.Material[]};
 }
 const CONE_SEGMENTS = 26;
+const COMPANION_MARKER = 0xeee6d6;
 const damp = (a: number, b: number, rate: number, dt: number) => THREE.MathUtils.lerp(a, b, 1 - Math.exp(-rate * dt));
 const angleLerp = (a: number, b: number, t: number) => a + Math.atan2(Math.sin(b - a), Math.cos(b - a)) * t;
 
@@ -88,6 +97,9 @@ export class GameRenderer {
   quality: 'high' | 'low' = 'high';
   zoom = 1;
   private city: ReturnType<typeof createCity>;
+  private overpass = new ArchiveOverpassDeck();
+  private homeFrontage: SafehouseFrontage;
+  private homeInterior?: SafehouseInterior;
   private actors = new Map<string, THREE.Group>();
   private previous = new Map<string, Pose>();
   private player = createCharacterMesh();
@@ -113,6 +125,7 @@ export class GameRenderer {
   private antialias: ShaderPass;
   private atmosphere: Atmosphere;
   private readonly surfaceUniforms = cityUniforms();
+  private readonly tracks = new WeatherTracks(this.surfaceUniforms);
   private readonly reflectedRay = new THREE.Vector4();
   private beacon = new THREE.Group();
   private beaconRing: THREE.Mesh;
@@ -128,6 +141,7 @@ export class GameRenderer {
   private streetLife: ReturnType<typeof createStreetLife>;
   private weapons: WeaponEffects;
   private activityMarkers: ReturnType<typeof createActivityMarkers>;
+  private nightProps = createNightProps(this.scene);
   private storyContacts = new Map<keyof typeof CAMPAIGN_CONTACTS, THREE.Group>();
   private encounterActors = new Map<string, EncounterView>();
   private chapterContacts = new Map<'inez' | 'mercer' | 'yardCrew', THREE.Group>();
@@ -164,8 +178,11 @@ export class GameRenderer {
     this.streetLamp.shadow.camera.near = .4;
     this.streetLamp.shadow.bias = -.0004; this.streetLamp.shadow.normalBias = .035;
     this.scene.add(this.streetLamp, this.streetLamp.target);
-    this.atmosphere = new Atmosphere(this.scene, this.sun, this.surfaceUniforms);
     this.city = createCity(this.scene, this.surfaceUniforms);
+    this.atmosphere = new Atmosphere(this.scene, this.sun, this.surfaceUniforms, this.city.trees);
+    this.scene.add(this.tracks.mesh);
+    this.scene.add(this.overpass.root);
+    this.homeFrontage = new SafehouseFrontage(this.scene);
     this.lighting = new CityLighting(this.scene, this.renderer, this.surfaceUniforms);
     this.violenceEffects = new ViolenceEffects(this.scene, WORLD);
     this.scene.add(this.player);
@@ -179,6 +196,8 @@ export class GameRenderer {
     this.occlusion = new HorizonOcclusionPass(this.camera);
     this.composer.addPass(this.occlusion);
     this.grading = new ShaderPass(streetLighting);
+    for (const key of ['uCloudNoise', 'uCloudOffset', 'uHarborSky', 'uWeatherMap', 'uWeatherBounds', 'uRain'] as const)
+      this.grading.uniforms[key] = this.surfaceUniforms[key];
     this.grading.uniforms.tVisibility.value = this.occlusion.target.texture;
     this.grading.uniforms.uDistrictLight.value = this.surfaceUniforms.uDistrictLight.value;
     this.grading.uniforms.uDistrictBounds.value.copy(this.surfaceUniforms.uDistrictBounds.value);
@@ -206,7 +225,7 @@ export class GameRenderer {
     beam.position.y = 6;
     this.beacon.add(beam);
     this.scene.add(this.beacon);
-    this.playerRing = new THREE.Mesh(new THREE.RingGeometry(1.25, 1.36, 32), new THREE.MeshBasicMaterial({ color: 0xe4ebd7, transparent: true, opacity: .8, side: THREE.DoubleSide, depthWrite: false }));
+    this.playerRing = new THREE.Mesh(new THREE.RingGeometry(1.25, 1.36, 32), new THREE.MeshBasicMaterial({ color: 0xf2e8d6, transparent: true, opacity: .8, side: THREE.DoubleSide, depthWrite: false }));
     this.playerRing.rotation.x = -Math.PI / 2;
     this.scene.add(this.playerRing);
     const arrowGeometry = new THREE.BufferGeometry();
@@ -332,11 +351,15 @@ export class GameRenderer {
     }
   }
 
-  private createEncounterActor(actor: NpcState): EncounterView {
+  private createEncounterActor(actor: NpcState, state: GameState): EncounterView {
     const group = new THREE.Group(); group.name = actor.id;
-    const body = createCharacterMesh(actor.role === 'guard' ? 0x506270 : 0x70887e, actor.role);
+    const incident = actor.role === 'incident-hostile' || actor.role === 'incident-local';
+    const cast = incident ? nightActor(state, actor.id) : undefined;
+    const outfit = actor.role === 'guard' || actor.role === 'officer' || actor.role === 'worker' ? actor.role : 'civilian';
+    const costume = cast && nightAppearance(state.night.active?.id ?? '',cast.name,actor.role==='incident-local');
+    const body = createCharacterMesh(cast?.color ?? (actor.role === 'guard' ? 0x506270 : actor.role === 'officer' ? 0x2b3440 : 0x70887e), outfit, costume?.wardrobe, costume?.skin);
     group.add(body);
-    const color = actor.role === 'guard' ? 0xe7b864 : 0x8be5d6;
+    const color = actor.role === 'guard' ? 0xe7b864 : actor.role === 'officer' ? 0x8fb4e6 : COMPANION_MARKER;
     const groundMaterial = (opacity: number) => new THREE.MeshBasicMaterial({ color, transparent: true, opacity, side: THREE.DoubleSide, depthWrite: false });
     const ring = new THREE.Mesh(new THREE.RingGeometry(1.03, 1.18, actor.role === 'worker' ? 4 : 32), groundMaterial(.8));
     ring.rotation.x = -Math.PI / 2; ring.position.y = .27; group.add(ring);
@@ -350,19 +373,22 @@ export class GameRenderer {
     const cone = new THREE.Mesh(geometry, groundMaterial(.08)); cone.position.y = .25; group.add(cone);
     const status = new THREE.Group(); status.position.y = 3.2; group.add(status);
     const overlay = (color: number) => new THREE.MeshBasicMaterial({ color, transparent: true, opacity: .95, depthTest: false, depthWrite: false });
-    const backdrop = new THREE.Mesh(new THREE.PlaneGeometry(2.5, .22), overlay(0x182e33)); backdrop.renderOrder = 9;
-    const health = new THREE.Mesh(new THREE.PlaneGeometry(2.4, .13), overlay(actor.role === 'guard' ? 0xe8b077 : 0x8be5d6)); health.renderOrder = 10; health.position.z = .01;
+    const backdrop = new THREE.Mesh(new THREE.PlaneGeometry(2.5, .22), overlay(0x211f1e)); backdrop.renderOrder = 9;
+    const health = new THREE.Mesh(new THREE.PlaneGeometry(2.4, .13), overlay(actor.role === 'guard' ? 0xe8b077 : actor.role === 'officer' ? 0x9fc0ef : COMPANION_MARKER)); health.renderOrder = 10; health.position.z = .01;
     const awareness = new THREE.Mesh(new THREE.PlaneGeometry(2.4, .09), overlay(0xffd781)); awareness.position.set(0, -.22, .01); awareness.renderOrder = 10;
     const labelCanvas = document.createElement('canvas'); labelCanvas.width = 256; labelCanvas.height = 48;
-    const ctx = labelCanvas.getContext('2d')!; ctx.font = 'bold 28px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillStyle = actor.role === 'guard' ? '#f1cc91' : '#b9fff0';
-    ctx.fillText(actor.role === 'guard' ? 'CROWN' : 'KIAN', 128, 24);
+    const ctx = labelCanvas.getContext('2d')!; ctx.font = 'bold 28px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillStyle = actor.role === 'guard' ? '#f1cc91' : actor.role === 'officer' ? '#c4d8f6' : '#f3eadb';
+    const name = cast?.name ?? (incident ? actor.role === 'incident-hostile' ? 'HEAVY' : 'LOCAL' : actor.role === 'guard' ? 'CROWN' : actor.role === 'officer' ? 'BLUE ROOM' : 'KIAN');
+    if (incident) { ctx.lineWidth = 4; ctx.strokeStyle = '#211e20'; ctx.strokeText(name.toUpperCase(), 128, 24, 248); }
+    ctx.fillText(name.toUpperCase(), 128, 24, 248);
     const labelTexture = new THREE.CanvasTexture(labelCanvas); labelTexture.colorSpace = THREE.SRGBColorSpace;
     const label = new THREE.Mesh(new THREE.PlaneGeometry(3.1, .58), new THREE.MeshBasicMaterial({ map: labelTexture, transparent: true, depthTest: false, depthWrite: false }));
     label.position.y = .44; label.renderOrder = 10;
     const indicatorGeometry = new THREE.BufferGeometry(); indicatorGeometry.setAttribute('position', new THREE.Float32BufferAttribute([0, .35, 0, -.29, -.22, 0, .29, -.22, 0], 3));
     const indicator = new THREE.Mesh(indicatorGeometry, overlay(color)); indicator.material.side = THREE.DoubleSide; indicator.position.y = 1.05; indicator.renderOrder = 10;
     status.add(backdrop, health, awareness, label, indicator); this.lighting.apply(body); this.scene.add(group);
-    return { group, body, status, health, awareness, cone, ring, warning, indicator, labelTexture, gait: 0 };
+    return { group, body, status, health, awareness, cone, ring, warning, indicator, labelTexture, label, gait: 0,
+      nightId: incident ? state.night.active?.id : undefined, maxHealth: cast?.hp ?? (actor.role==='worker' ? 100 : 60) };
   }
 
   private updateEncounterActors(state: GameState, dt: number, alpha: number, titleMode: boolean): void {
@@ -370,8 +396,11 @@ export class GameRenderer {
     for (const actor of state.peds) {
       ids.add(actor.id);
       let view = this.encounterActors.get(actor.id);
-      if (!view) { view = this.createEncounterActor(actor); this.encounterActors.set(actor.id, view); }
-      const riding = actor.mode === 'riding', guard = actor.role === 'guard';
+      if (!view) { view = this.createEncounterActor(actor,state); this.encounterActors.set(actor.id, view); }
+      const incidentHostile = actor.role === 'incident-hostile';
+      const riding = actor.mode === 'riding', guard = actor.role === 'guard', officer = actor.role === 'officer', hostile = guard || officer || incidentHostile;
+      // Marr's men read as two figures under the frontage until the trap springs.
+      const lurking = officer && actor.mode === 'waiting';
       const vehicle = riding ? this.actors.get(actor.vehicleId ?? '') : undefined;
       const previous = actor.previous;
       const x = vehicle?.position.x ?? THREE.MathUtils.lerp(previous.x, actor.x, alpha);
@@ -382,25 +411,32 @@ export class GameRenderer {
       view.gait += dt * (actor.moving ? actor.mode === 'chase' || actor.mode === 'following' ? 13 : 7 : 0);
       poseCharacter(view.body, view.gait, actor.moving ? 1 : 0, actor.mode === 'chase');
       poseCharacterAction(view.body, { windup: actor.mode === 'windup' ? actor.actionTimer / .6 : 0, stunned: actor.mode === 'stunned' || actor.stunTimer > 0, downed: actor.mode === 'downed', retreating: actor.mode === 'retreat', strike: actor.mode === 'chase' && actor.attackCooldown > .72 ? (actor.attackCooldown - .72) / .18 : 0 });
-      view.status.visible = !guard || actor.mode !== 'downed';
       view.status.quaternion.copy(this.camera.quaternion); view.status.position.y = riding ? 3.7 : 3.2;
-      const health = THREE.MathUtils.clamp(actor.health / (guard ? 60 : 100), 0, 1);
+      if (incidentHostile || actor.role==='incident-local') {
+        const scale = nightNameScale(this.viewHeight / Math.max(1,this.container.clientHeight));
+        view.label.scale.set(scale,scale,1);
+        view.label.position.y=.22+scale*.29;
+        view.indicator.position.y=.56+scale*.58;
+      }
+      const health = THREE.MathUtils.clamp(actor.health / view.maxHealth, 0, 1);
       view.health.scale.x = Math.max(.001, health); view.health.position.x = -1.2 + health * 1.2;
-      view.health.material.color.setHex(health < .3 ? 0xff7860 : guard ? 0xe8b077 : 0x8be5d6);
+      view.health.material.color.setHex(health < .3 || incidentHostile ? 0xff7860 : guard ? 0xe8b077 : officer ? 0x9fc0ef : COMPANION_MARKER);
       const downed = actor.mode === 'downed';
-      view.status.visible = !downed;
+      view.status.visible = !downed && !lurking;
       view.awareness.visible = guard && actor.mode !== 'retreat' && !downed;
       view.awareness.scale.x = Math.max(.001, actor.awareness); view.awareness.position.x = -1.2 + actor.awareness * 1.2;
       const alert = actor.mode === 'chase' || actor.mode === 'windup';
-      view.indicator.visible = !guard || (actor.mode !== 'downed' && actor.awareness > .08);
-      view.indicator.material.color.setHex(guard ? alert ? 0xf26a4b : 0xffd581 : actor.mode === 'waiting' ? 0xf3d28f : 0x8be5d6);
-      view.indicator.rotation.z = !guard && actor.mode === 'waiting' ? Math.PI : 0;
-      view.ring.visible = !riding && !downed;
+      view.indicator.visible = officer || incidentHostile ? alert : !guard || (actor.mode !== 'downed' && actor.awareness > .08);
+      view.indicator.material.color.setHex(hostile ? alert ? 0xf26a4b : guard ? 0xffd581 : 0x8fb4e6 : actor.mode === 'waiting' ? 0xf3d28f : COMPANION_MARKER);
+      view.indicator.rotation.z = !hostile && actor.mode === 'waiting' ? Math.PI : 0;
+      view.ring.visible = !riding && !downed && !lurking;
       const status = state.combat.statuses.find(effect => effect.targetKind === 'npc' && effect.targetId === actor.id);
-      view.ring.material.color.setHex(status?.kind === 'stun' ? 0x8ed7dc : status?.kind === 'burn' ? 0xdba34e : actor.damageCooldown > 0 ? 0xff8b6b : guard ? alert ? 0xf27853 : 0xe7b864 : 0x8be5d6);
-      view.ring.rotation.z = actor.mode === 'stunned' && !this.reducedMotion ? this.time * 2.5 : guard ? 0 : Math.PI / 4;
+      view.ring.material.color.setHex(status?.kind === 'stun' ? 0xc8bbd5 : status?.kind === 'burn' ? 0xdba34e : actor.damageCooldown > 0 ? 0xff8b6b : hostile ? alert ? 0xf27853 : guard ? 0xe7b864 : 0x8fb4e6 : COMPANION_MARKER);
+      view.ring.rotation.z = actor.mode === 'stunned' && !this.reducedMotion ? this.time * 2.5 : hostile ? 0 : Math.PI / 4;
       view.warning.visible = actor.mode === 'windup'; view.warning.rotation.z = -heading;
-      view.warning.scale.setScalar(.75 + (1 - Math.min(1, actor.actionTimer / .6)) * .25);
+      const committed = incidentHostile && actor.mode === 'windup' && actor.actionTimer <= .32 && nightActor(state,actor.id)?.behavior === 'bruiser';
+      view.warning.material.color.setHex(committed ? 0xffbe61 : 0xf06b50);
+      view.warning.scale.setScalar(committed ? 1.08 : .75 + (1 - Math.min(1, actor.actionTimer / .6)) * .25);
       view.cone.visible = guard && !['stunned', 'retreat', 'downed'].includes(actor.mode);
       if (view.cone.visible) {
         view.cone.material.color.setHex(alert ? 0xf0855c : 0xf2d48b); view.cone.material.opacity = .07 + actor.awareness * .08;
@@ -414,7 +450,33 @@ export class GameRenderer {
         data.needsUpdate = true;
       }
     }
-    for (const [id, view] of this.encounterActors) if (!ids.has(id)) { view.labelTexture.dispose(); disposeModel(view.group); this.encounterActors.delete(id); }
+    for (const [id, view] of this.encounterActors) {
+      if (ids.has(id)) continue;
+      if (!titleMode && view.nightId && state.night.completed[view.nightId] &&
+          Math.hypot(view.group.position.x-state.player.x,view.group.position.z-state.player.z)<82) {
+        if (!view.aftermath) {
+          view.status.visible = view.ring.visible = view.cone.visible = view.warning.visible = false;
+          const materials = new Set<THREE.Material>();
+          view.body.traverse(object => {
+            if (object instanceof THREE.Mesh) {
+              for (const material of Array.isArray(object.material) ? object.material : [object.material]) materials.add(material);
+            }
+          });
+          view.aftermath = {elapsed: 0, materials: [...materials]};
+        }
+        view.aftermath.elapsed += dt;
+        if (view.aftermath.elapsed < 1.85) {
+          // Leave downed bodies and survivors in their final poses while the result lands.
+          const opacity = 1 - THREE.MathUtils.smoothstep(view.aftermath.elapsed,.65,1.85);
+          if (opacity < 1) for (const material of view.aftermath.materials) {
+            if (!material.transparent) material.needsUpdate = true;
+            material.transparent = true; material.depthWrite = false; material.opacity = opacity;
+          }
+          continue;
+        }
+      }
+      view.labelTexture.dispose(); disposeModel(view.group); this.encounterActors.delete(id);
+    }
     for (const [id, mesh] of this.chapterContacts) {
       mesh.visible = id === 'yardCrew' ? state.campaign.yardProtected : state.campaign.m02Complete;
       poseCharacter(mesh, 0, 0);
@@ -428,7 +490,12 @@ export class GameRenderer {
   }
 
   snapToPlayer(state: GameState): void {
+    this.nightProps.clear();
+    for (const [id,view] of this.encounterActors) {
+      if (view.nightId) { view.labelTexture.dispose(); disposeModel(view.group); this.encounterActors.delete(id); }
+    }
     this.weapons.clear();
+    this.tracks.clear();
     const p = activePosition(state);
     this.focus.set(p.x, 0, p.z);
     this.viewHeight = this.streetViewHeight(!!state.player.vehicleId, 0);
@@ -482,6 +549,30 @@ export class GameRenderer {
     if (event.impact?.targetKind === 'player') this.shake = Math.max(this.shake, Math.min(.32, event.impact.strength * .32));
   }
 
+  /** Marr waits with the heater running and the driver's door open. Both end when he pulls away. */
+  private dressMarrCar(mesh: THREE.Object3D, car: VehicleState, waiting: boolean, dt: number): void {
+    let door = mesh.getObjectByName('m05-open-door');
+    if (!door) {
+      const { length, width, color } = mesh.userData as { length: number; width: number; color: number };
+      const hinge = new THREE.Group(); hinge.name = 'm05-open-door';
+      // The driver's side is the mesh's local -x; the hinge sits on the door's front edge.
+      hinge.position.set(-width / 2 - .03, .7, -length * .19);
+      const panel = new THREE.Mesh(new THREE.BoxGeometry(.08, .74, length * .24), new THREE.MeshStandardMaterial({ color, roughness: .45 }));
+      panel.position.z = length * .12;
+      const glass = new THREE.Mesh(new THREE.BoxGeometry(.06, .32, length * .19), new THREE.MeshStandardMaterial({ color: 0x1d2a30, roughness: .12, metalness: .2 }));
+      glass.position.set(0, .53, length * .115);
+      const light = new THREE.Mesh(new THREE.BoxGeometry(.04, .05, .3), new THREE.MeshBasicMaterial({ color: 0xffd9a0 }));
+      light.position.set(.05, -.3, length * .2);
+      hinge.add(panel, glass, light); hinge.rotation.y = -1;
+      this.lighting.apply(hinge); mesh.add(hinge); door = hinge;
+    }
+    door.visible = waiting;
+    if (waiting && !this.reducedMotion && Math.random() < dt * 5) {
+      const back = (mesh.userData.length as number) / 2 + .25;
+      this.spawnParticle(car.x - Math.sin(car.heading) * back, car.z + Math.cos(car.heading) * back, .4, 0xd5dcdd, 2.4, .42, .45);
+    }
+  }
+
   private spawnParticle(x: number, z: number, y: number, color: number, life: number, size: number, speed: number): void {
     if (this.particlePool.length >= 180) return;
     this.particlePool.push({ position: new THREE.Vector3(x, y, z), velocity: new THREE.Vector3((Math.random() - .5) * speed, Math.random() * speed, (Math.random() - .5) * speed), life, maxLife: life, size, color: new THREE.Color(color) });
@@ -490,11 +581,19 @@ export class GameRenderer {
   render(state: GameState, input: GameInput, dt: number, alpha: number, titleMode: boolean, paused: boolean, climate: ClimateFrame = climateAt(state.time, true)): void {
     this.renderer.info.reset();
     if (paused) dt = 0;
+    if (!titleMode && state.safehouse.inside) {
+      this.homeInterior ??= new SafehouseInterior();
+      this.homeInterior.draw(this.renderer, state, this.container.clientWidth, this.container.clientHeight, this.zoom);
+      return;
+    }
+    this.homeFrontage.update(state, this.focus, dt, titleMode);
     this.time += dt;
     const time = this.time;
     const vehicle = state.vehicles.find(v => v.id === state.player.vehicleId);
     const pos = activePosition(state);
     const speed = vehicle ? Math.abs(vehicle.speed) : 0;
+    const wetSurface = surfaceLevel(climate, state.time, 'wet'), snowSurface = surfaceLevel(climate, state.time, 'snow');
+    this.tracks.begin(state.time, wetSurface, snowSurface);
     const view = this.groundViewBounds();
     const alive = new Set<string>();
     for (const entity of state.vehicles) {
@@ -513,6 +612,25 @@ export class GameRenderer {
       const previous = this.previous.get(entity.id) ?? entity;
       mesh.position.set(THREE.MathUtils.lerp(previous.x, entity.x, alpha), .035, THREE.MathUtils.lerp(previous.z, entity.z, alpha));
       mesh.rotation.y = -angleLerp(previous.heading, entity.heading, alpha);
+      if (dt > 0 && !titleMode && Math.abs(entity.speed) > .2 && Math.abs(entity.x-pos.x) < 50 && Math.abs(entity.z-pos.z) < 50
+          && (wetSurface > .52 || snowSurface > .08)) {
+        const heading = -mesh.rotation.y, rightX = Math.cos(heading), rightZ = Math.sin(heading);
+        const width = mesh.userData.width as number, rear = (mesh.userData.length as number) * .32;
+        const single = mesh.userData.visualBody === 'motorcycle' || mesh.userData.visualBody === 'scooter';
+        const axle = single ? 0 : Math.max(.24, width / 2 - .15);
+        const x = mesh.position.x - rightZ * rear, z = mesh.position.z + rightX * rear;
+        this.tracks.contact(entity.id, x, z, heading, axle);
+        const velocity = Math.abs(entity.speed), spray = Math.max(wetSurface * wetSurface, snowSurface);
+        if (!this.reducedMotion && velocity > 6 && Math.random() < dt * Math.min(21, velocity * .7) * spray
+            * (entity === vehicle ? 1 : .34) * (this.quality === 'low' ? .4 : 1)) {
+          const side = Math.random() < .5 ? -1 : 1, kick = side * (1.4 + velocity * .09);
+          if (this.particlePool.length < 180) this.particlePool.push({
+            position: new THREE.Vector3(x + rightX * axle * side, .21, z + rightZ * axle * side),
+            velocity: new THREE.Vector3(rightX * kick + entity.vx * .15, 1.1 + Math.random() * 1.2, rightZ * kick + entity.vz * .15),
+            color: new THREE.Color(snowSurface > .4 ? 0xccd8dd : 0x849eaa), size: .060 + Math.random() * .085,
+            life: .48, maxLife: .48 });
+        }
+      }
       if (entity.id === state.player.vehicleId && !this.reducedMotion) {
         mesh.rotation.z = damp(mesh.rotation.z, -input.steer * Math.min(speed / 26, 1) * .035, 8, dt);
         mesh.rotation.x = damp(mesh.rotation.x, -input.throttle * .013, 6, dt);
@@ -521,6 +639,7 @@ export class GameRenderer {
         mesh.rotation.x = damp(mesh.rotation.x, 0, 8, dt);
       }
       poseVehicle(mesh, entity, time, this.reducedFlashes);
+      if (entity.id === MARR_CAR) this.dressMarrCar(mesh, entity, state.campaign.courtesy === 'paged', dt);
       if (entity.health < 35 && !this.reducedMotion && Math.random() < dt * 9) this.spawnParticle(entity.x, entity.z, 1.5, 0x65706d, 1.6, .5, 1.2);
     }
     for (const [id, mesh] of this.actors) if (!alive.has(id)) { this.scene.remove(mesh); disposeModel(mesh); this.actors.delete(id); }
@@ -528,6 +647,8 @@ export class GameRenderer {
     const prevPlayer = this.previous.get('player') ?? state.player;
     this.player.position.set(THREE.MathUtils.lerp(prevPlayer.x, state.player.x, alpha), 0, THREE.MathUtils.lerp(prevPlayer.z, state.player.z, alpha));
     this.player.rotation.y = -angleLerp(prevPlayer.heading, state.player.heading, alpha);
+    if (!vehicle && dt > 0 && state.player.moving && !titleMode)
+      this.tracks.contact('player-on-foot', this.player.position.x, this.player.position.z, -this.player.rotation.y, 0, true);
     this.playerGait = damp(this.playerGait, !vehicle && state.player.moving ? 1 : 0, 12, dt);
     this.playerStride += dt * this.playerGait * (state.player.sprinting ? 16 : 10);
     poseCharacter(this.player, this.playerStride, this.playerGait, state.player.sprinting);
@@ -565,12 +686,12 @@ export class GameRenderer {
     this.playerRing.position.set(displayedPosition.x, .27, displayedPosition.z);
     this.playerRing.scale.setScalar(vehicle ? 1.75 : 1);
     (this.playerRing.material as THREE.MeshBasicMaterial).opacity = vehicle ? .16 : .65;
-    (this.playerRing.material as THREE.MeshBasicMaterial).color.setHex(state.combat.armor > 0 ? 0x88bdd2 : 0x96cab8);
+    (this.playerRing.material as THREE.MeshBasicMaterial).color.setHex(state.combat.armor > 0 ? 0xeac588 : 0xf2e8d6);
     const aimHeading = Math.atan2(state.foot.aimX, -state.foot.aimZ);
     this.aimArrow.visible = !vehicle && !titleMode && arsenalWeapon === 'unarmed';
     this.aimArrow.position.set(displayedPosition.x + state.foot.aimX * 1.85, .28, displayedPosition.z + state.foot.aimZ * 1.85);
     this.aimArrow.rotation.y = -aimHeading;
-    this.aimArrow.material.color.setHex(state.combat.hitMarker > 0 ? 0xff8e7a : state.combat.reloadTimer > 0 ? 0x9ba8aa : state.foot.sneaking ? 0x8cdcc7 : 0xf4dc9a);
+    this.aimArrow.material.color.setHex(state.combat.hitMarker > 0 ? 0xff8e7a : state.combat.reloadTimer > 0 ? 0xaaa29a : state.foot.sneaking ? 0xd8c8b4 : 0xf4dc9a);
     this.strikeArc.visible = !vehicle && !titleMode && ((!armed && state.foot.attackTimer > 0) || equipment?.mode === 'melee' && state.combat.actionTimer > 0);
     this.strikeArc.scale.setScalar(equipment?.mode === 'melee' ? Math.min(1.35, equipment.range / 2.2) : 1);
     this.strikeArc.position.set(displayedPosition.x, .29, displayedPosition.z); this.strikeArc.rotation.z = -aimHeading;
@@ -611,20 +732,18 @@ export class GameRenderer {
         this.lightTargets[i].position.set(displayedPosition.x + fX * (front + 20), 0, displayedPosition.z + fZ * (front + 20));
       }
     }
-    this.streetLife.update(state, dt, this.focus, view, alpha);
+    this.streetLife.update(state, dt, this.focus, view, alpha, climateLevel(climate, 'rain'));
     this.activityMarkers.update(state, this.camera, this.focus, titleMode);
+    this.nightProps.update(state, this.focus, titleMode, this.reducedMotion, dt, this.viewHeight/Math.max(1,this.container.clientHeight), this.camera);
     this.updateStoryContacts(state);
     this.updateEncounterActors(state, dt, alpha, titleMode);
+    this.overpass.update(displayedPosition, dt);
     this.violenceEffects.configure({ bloodIntensity: this.bloodIntensity, quality: this.quality,
       reducedMotion: this.reducedMotion, reducedFlashes: this.reducedFlashes });
     this.violenceEffects.root.visible = !titleMode;
     this.violenceEffects.update(state, dt, view);
-    if (!this.reducedMotion && vehicle && speed > 8) {
-      const snow = this.surfaceUniforms.uSnowCover.value, wet = this.surfaceUniforms.uWet.value;
-      const spray = input.handbrake ? 1 : Math.max(snow, wet);
-      if (Math.random() < dt * 31 * spray) this.spawnParticle(pos.x - Math.sin(vehicle.heading) * 2, pos.z + Math.cos(vehicle.heading) * 2, .15,
-        snow > .6 ? 0xc5d8e1 : wet > .45 ? 0x8ca9ba : 0x92908a, .42, .12 + snow * .1, 1.35);
-    }
+    if (!this.reducedMotion && vehicle && speed > 8 && input.handbrake && wetSurface < .4 && snowSurface < .1 && Math.random() < dt * 23)
+      this.spawnParticle(pos.x - Math.sin(vehicle.heading) * 2, pos.z + Math.cos(vehicle.heading) * 2, .15, 0x92908a, .42, .12, 1.35);
     if (this.reducedMotion) this.particlePool.length = 0;
     let particleIndex = 0;
     this.particlePool = this.particlePool.filter(p => {
@@ -642,18 +761,18 @@ export class GameRenderer {
     if (this.particleMesh.instanceColor) this.particleMesh.instanceColor.needsUpdate = true;
     this.grading.uniforms.time.value = this.reducedMotion ? 0 : time * .07;
     this.grading.uniforms.grain.value = this.reducedMotion ? 0 : .004;
+    const u = this.grading.uniforms, c = this.camera, axis = c.matrixWorld.elements;
+    u.tDepth.value = this.composer.readBuffer.depthTexture;
+    u.airDensity.value = this.atmosphere.mist;
+    u.toEye.value.set(axis[8], axis[9], axis[10]);
+    u.clipToWorld.value.multiplyMatrices(c.matrixWorld, c.projectionMatrixInverse);
     if (this.quality === 'high') {
-      const u = this.grading.uniforms, c = this.camera, axis = c.matrixWorld.elements;
-      u.tDepth.value = this.composer.readBuffer.depthTexture;
       u.wet.value = this.surfaceUniforms.uWet.value;
       u.depthSpan.value = c.far - c.near;
       u.viewSize.value.set(c.right - c.left, c.top - c.bottom);
-      u.toEye.value.set(axis[8], axis[9], axis[10]);
-      u.airDensity.value = .055 * climateLevel(climate, 'haze') + .013 * climateLevel(climate, 'rain');
-      u.clipToWorld.value.multiplyMatrices(c.matrixWorld, c.projectionMatrixInverse);
       this.reflectedRay.set(-axis[8], axis[9], -axis[10], 0).applyMatrix4(c.matrixWorldInverse).applyMatrix4(c.projectionMatrix);
       u.reflectedStep.value.set(this.reflectedRay.x * .5, this.reflectedRay.y * .5, this.reflectedRay.z * .5);
-    } else this.grading.uniforms.tDepth.value = null;
+    }
     this.composer.render(dt);
   }
 
@@ -719,10 +838,12 @@ export class GameRenderer {
   }
 
   dispose(): void {
-    this.resizeObserver.disconnect(); this.city.dispose(); this.atmosphere.dispose();
+    this.homeInterior?.dispose(); this.homeFrontage.dispose();
+    this.resizeObserver.disconnect(); this.city.dispose(); this.atmosphere.dispose(); this.overpass.dispose();
+    this.scene.remove(this.tracks.mesh); this.tracks.dispose();
     this.violenceEffects.dispose();
     this.actors.forEach(disposeModel); this.actors.clear();
-    this.streetLife.dispose(); this.activityMarkers.dispose(); this.weapons.dispose();
+    this.streetLife.dispose(); this.activityMarkers.dispose(); this.nightProps.dispose(); this.weapons.dispose();
     this.storyContacts.forEach(disposeModel); this.storyContacts.clear();
     this.chapterContacts.forEach(disposeModel); this.chapterContacts.clear();
     this.encounterActors.forEach(view => { view.labelTexture.dispose(); disposeModel(view.group); }); this.encounterActors.clear();

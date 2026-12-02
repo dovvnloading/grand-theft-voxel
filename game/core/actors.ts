@@ -5,6 +5,7 @@ import { pointVehicleContact, vehicleExitPositions } from './vehicle-footprint';
 import { damageCivilian, panicCrowd } from './crowd';
 import { sweptVehiclePedestrianContact } from './pedestrian-impact';
 import { applyPlayerDamage, hasCombatStatus, smokeBlocksSight } from './combat';
+import { blocksNightPunch, canCounterPunch } from './night-combat';
 import type { DamageSource, FootState, GameEvent, GameEventType, GameInput, GameState, NpcSnapshot, NpcState, Vec2, VehicleState, WorldDefinition } from './types';
 export type ActorEmit = (type: GameEventType, key: string, extra?: Partial<GameEvent>) => void;
 const distance = (a: Vec2, b: Vec2) => Math.hypot(a.x - b.x, a.z - b.z);
@@ -15,8 +16,8 @@ export function createFootState(): FootState {
   return { aimX: 0, aimZ: -1, attackCooldown: 0, attackTimer: 0, dodgeCooldown: 0, dodgeTimer: 0,
     dodgeX: 0, dodgeZ: -1, attackHeld: false, commandHeld: false, sneaking: false };
 }
-function createActor(id: string, role: NpcState['role'], p: Vec2, heading: number): NpcState {
-  return { id, role, ...point(p), heading, health: role === 'guard' ? 60 : 100,
+export function createActor(id: string, role: NpcState['role'], p: Vec2, heading: number): NpcState {
+  return { id, role, ...point(p), heading, health: role === 'worker' ? 100 : 60,
     mode: role === 'guard' ? 'patrol' : 'waiting', awareness: 0, attackCooldown: 0, actionTimer: 0,
     stunTimer: 0, searchTimer: 0, damageCooldown: 0, patrolIndex: 0, lastKnown: point(p), vehicleId: null,
     previous: { ...point(p), heading }, moving: false, path: [], pathIndex: 0, repathTimer: 0 };
@@ -29,7 +30,9 @@ export function spawnM03Actors(s: GameState): void {
   if (!workerFor(s)) s.peds.push(createActor('m03-worker', 'worker', M03_ENCOUNTER.worker, Math.PI));
 }
 export function actorSnapshots(s: GameState): NpcSnapshot[] {
-  return s.peds.map(({ previous, moving, path, pathIndex, repathTimer, reaction, ...snapshot }) => ({ ...snapshot, lastKnown: point(snapshot.lastKnown) }));
+  // Marr's men belong to a checkpoint only while the trap is set or sprung.
+  const officers = s.campaign.courtesy === 'paged' || s.campaign.courtesy === 'seized';
+  return s.peds.filter(actor => !actor.role.startsWith('incident-') && (actor.role !== 'officer' || officers)).map(({ previous, moving, path, pathIndex, repathTimer, reaction, ...snapshot }) => ({ ...snapshot, lastKnown: point(snapshot.lastKnown) }));
 }
 export function restoreActors(s: GameState, snapshots: readonly NpcSnapshot[]): void {
   s.peds = snapshots.map(snapshot => ({ ...structuredClone(snapshot), previous: { x: snapshot.x, z: snapshot.z, heading: snapshot.heading },
@@ -70,6 +73,11 @@ export function damageNpc(s: GameState, actor: NpcState, amount: number, source:
   dx: number, dz: number, strength: number, emit: ActorEmit): boolean {
   if (!Number.isFinite(amount) || amount <= 0 || actor.health <= 0 || actor.mode === 'safe' || actor.mode === 'riding'
     || source !== 'firearm' && actor.damageCooldown > 0) return false;
+  if (actor.role === 'incident-hostile' && source === 'melee' && blocksNightPunch(s, actor, dx, dz)) {
+    emit('combat', 'night_guard', {x: actor.x, z: actor.z, ref: actor.id});
+    return false;
+  }
+  const counter = actor.role === 'incident-hostile' && source === 'melee' && canCounterPunch(s, actor, dx, dz);
   const damage = Math.min(actor.health, amount), length = Math.hypot(dx, dz) || 1;
   dx /= length; dz /= length;
   actor.health = Math.max(0, actor.health - damage); actor.moving = false;
@@ -85,6 +93,22 @@ export function damageNpc(s: GameState, actor: NpcState, amount: number, source:
       actor.mode = fatal ? 'downed' : 'retreat'; actor.stunTimer = .5;
       emit('combat', fatal ? 'guard_downed' : 'guard_retreat', { x: actor.x, z: actor.z });
     } else { actor.mode = 'stunned'; actor.stunTimer = source === 'vehicle' ? .9 : .4; emit('combat', 'guard_hit', { value: damage, x: actor.x, z: actor.z }); }
+  } else if (actor.role === 'officer') {
+    // Marr's men fall back when beaten, like Crown's guards; only lethal force puts one down.
+    actor.awareness = 1; actor.lastKnown = point(s.player);
+    if (actor.health === 0) {
+      actor.mode = fatal ? 'downed' : 'retreat'; actor.stunTimer = .5;
+      emit('combat', fatal ? 'officer_downed' : 'officer_retreat', { x: actor.x, z: actor.z });
+    } else { actor.mode = 'stunned'; actor.stunTimer = source === 'vehicle' ? .9 : .45; emit('combat', 'officer_hit', { value: damage, x: actor.x, z: actor.z }); }
+  } else if (actor.role === 'incident-hostile' || actor.role === 'incident-local') {
+    if (counter && actor.health > 0) {
+      // The first punch lands, but a rested bruiser plants his feet to answer it.
+      actor.reaction = undefined; actor.stunTimer = 0; actor.mode = 'windup';
+      actor.heading = Math.atan2(-dx, dz); actor.actionTimer = .48;
+    } else {
+      actor.stunTimer = source === 'vehicle' ? .9 : .42;
+      actor.mode = actor.health > 0 ? 'stunned' : 'downed';
+    }
   } else {
     actor.stunTimer = .45;
     if (actor.health === 0) actor.mode = 'downed';
@@ -103,6 +127,8 @@ export function damageGuard(s: GameState, guard: NpcState, amount: number, emit:
 
 export function alertActorsToNoise(s: GameState, position: Vec2, radius: number, emit: ActorEmit): void {
   let heard = false;
+  // A shot near Marr's waiting men springs his trap; the encounter turns awareness into a seizure.
+  for (const officer of s.peds) if (officer.role === 'officer' && officer.mode === 'waiting' && distance(officer, position) < radius) officer.awareness = 1;
   for (const guard of s.peds) if (guard.role === 'guard' && guard.health > 0 && guard.mode !== 'retreat' && distance(guard, position) < radius) {
     guard.awareness = 1; guard.lastKnown = point(position); guard.searchTimer = 5;
     if (guard.mode !== 'stunned' && guard.mode !== 'windup') guard.mode = 'chase';
@@ -152,7 +178,7 @@ export function stepFootActions(s: GameState, input: GameInput, dt: number, worl
   foot.attackHeld = !!input.attack; foot.commandHeld = !!input.command;
 }
 
-function walkTo(ped: NpcState, target: Vec2, speed: number, dt: number, s: GameState, world: WorldDefinition, stop = .35): void {
+export function walkTo(ped: NpcState, target: Vec2, speed: number, dt: number, s: GameState, world: WorldDefinition, stop = .35): void {
   if (distance(ped, target) <= stop) { ped.moving = false; return; }
   if (clearFootSegment(ped, target, world)) { ped.path = [point(target)]; ped.pathIndex = 0; }
   else if (ped.repathTimer <= 0 || !ped.path.length || distance(ped.path.at(-1)!, target) > 3) {
@@ -292,8 +318,9 @@ export function stepActors(s: GameState, dt: number, world: WorldDefinition, emi
       damageNpc(s, actor, Math.min(120, (hit.closingSpeed - 2) * 5), 'vehicle', hit.nx, hit.nz, Math.min(1, hit.closingSpeed / 22), emit);
     }
     if (!hasCombatStatus(s, actor.id, 'stun')) {
+      // Officers act in core/mission05.ts, which runs after this shared step.
       if (actor.role === 'guard') updateGuard(actor, s, dt, world, emit);
-      else updateWorker(actor, s, dt, world, emit);
+      else if (actor.role === 'worker') updateWorker(actor, s, dt, world, emit);
     }
     if (!s.player.vehicleId && actor.mode !== 'riding' && actor.mode !== 'downed') {
       const gap = distance(s.player, actor);

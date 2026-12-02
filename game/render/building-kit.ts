@@ -1,6 +1,7 @@
 import type { CityDistrictId } from '../city-content';
-import { glazedEntrance, type Lot } from './building-parts';
+import { accessGallery, glazedEntrance, type Lot } from './building-parts';
 import { Finish, type FinishId, type RoofProfile } from './city-surfaces';
+import { facetedCap, octagonalBand, sawtoothRoof } from './roof-sections';
 
 export type Surface = readonly [number, FinishId];
 export const gable: RoofProfile = [0, 1, 0, 0], cross: RoofProfile = [1, 0, 0, 0];
@@ -39,7 +40,7 @@ export class BuildingKit {
   private readonly splitX: number;
   private readonly splitZ: number;
 
-  constructor(readonly lot: Pick<Lot, 'seed' | 'w' | 'd' | 'h' | 'side' | 'part' | 'light' | 'letter'>, district: CityDistrictId) {
+  constructor(readonly lot: Pick<Lot, 'seed' | 'w' | 'd' | 'h' | 'side' | 'part' | 'north' | 'light' | 'letter'>, district: CityDistrictId) {
     const { seed, w, d, h, part } = lot;
     this.splitX = ((seed >>> 5 & 255) / 255 - .5) * .42;
     this.splitZ = ((seed >>> 17 & 255) / 255 - .5) * .40;
@@ -55,40 +56,78 @@ export class BuildingKit {
     part(0, 0, w - .14, d - .14, h * this.base, h * this.base + .06, 0x78756e, Finish.terrace);
   }
 
+  footprint(x: number, z: number, w: number, d: number) {
+    const left = bayPosition(x - w / 2, this.splitX), right = bayPosition(x + w / 2, this.splitX);
+    const back = bayPosition(z - d / 2, this.splitZ), front = bayPosition(z + d / 2, this.splitZ);
+    return {
+      x: (left + right) * this.lot.w * this.lot.side / 2, z: (back + front) * this.lot.d / 2,
+      width: (right - left) * this.lot.w, depth: (front - back) * this.lot.d,
+    };
+  }
+
   solid(x: number, z: number, w: number, d: number, bottom: number, top: number,
     material: Surface = this.wall, profile?: RoofProfile, yaw = 0, glow = 0): void {
-    const { lot, splitX, splitZ } = this;
-    const left = bayPosition(x - w / 2, splitX), right = bayPosition(x + w / 2, splitX);
-    const back = bayPosition(z - d / 2, splitZ), front = bayPosition(z + d / 2, splitZ);
-    // Reflect both the shell and an asymmetric profile; a reversed saw must meet its glazing.
-    const shape: RoofProfile | undefined = profile && lot.side < 0 && profile[2] !== 0
+    const r = this.footprint(x, z, w, d);
+    const shape: RoofProfile | undefined = profile && this.lot.side < 0 && profile[2] !== 0
       ? [profile[0], profile[1], -profile[2], profile[3], profile[4]] : profile;
-    lot.part((left + right) * lot.w * lot.side / 2, (back + front) * lot.d / 2,
-      (right - left) * lot.w, (front - back) * lot.d, bottom * lot.h, top * lot.h,
-      material[0], material[1], shape, glow, yaw * lot.side);
+    this.lot.part(r.x, r.z, r.width, r.depth, bottom * this.lot.h, top * this.lot.h,
+      material[0], material[1], shape, glow, yaw * this.lot.side);
   }
 
   hall(x: number, z: number, w: number, d: number, eave: number, ridge: number,
     profile: RoofProfile = gable, roofing = this.roof, wall = this.wall, start = this.base): void {
-    this.solid(x, z, w, d, start, eave, wall);
-    this.solid(x, z, w + .008, d + .008, eave - .027, eave, ivory);
-    this.solid(x, z, w + .014, d + .014, eave, ridge, roofing, profile);
-    // Gutters and their downpipe meet the actual eave, even on a raised wing.
-    // Their section stays in metres as a hall changes scale and orientation.
-    const gx = .16 / this.lot.w, gz = .16 / this.lot.d, gy = .13 / this.lot.h;
-    const across = profile[0] === 1 && profile[1] < 1;
-    if (w * this.lot.w > 3.8 && d * this.lot.d > 3.8) {
-      for (const side of [-1, 1]) {
-        if (across) this.solid(x, z + side * (d / 2 + .005), w + .016, gz, eave - gy, eave + gy * .20, iron);
-        else this.solid(x + side * (w / 2 + .005), z, gx, d + .016, eave - gy, eave + gy * .20, iron);
-      }
-      if ((eave - start) * this.lot.h > 1.5) {
-        const px = across ? x + w * .41 : x + w / 2 + .005;
-        const pz = across ? z - d / 2 - .005 : z - d * .41;
-        this.solid(px, pz, gx * .72, gz * .72, start + .06 / this.lot.h, eave, iron);
-        this.solid(px, pz, gx * 1.12, gz * 1.12, eave - gy * 1.8, eave - gy * .8, zinc);
+    const r = this.footprint(x, z, w, d), h = this.lot.h;
+    const width = r.width + .30, depth = r.depth + .30;
+    const shape: RoofProfile = [profile[0], profile[1], profile[2] * this.lot.side, profile[3]];
+    // Set pitch after the lot has its final width. A narrow wing can gain wall
+    // height to keep its intended ridge without growing a spike in the skyline.
+    const runs = [(1-shape[0])/2-shape[2], (1-shape[0])/2+shape[2],
+      (1-shape[1])/2-shape[3], (1-shape[1])/2+shape[3]]
+      .map((fraction, i) => fraction > .018 ? fraction * (i < 2 ? width : depth) : Infinity);
+    const maxPitch = Math.max(shape[0],shape[1]) === 1 && Math.min(shape[0],shape[1]) > .2 ? 1.55
+      : roofing[1] === Finish.zinc || roofing[1] === Finish.skylight ? .68 : 1.02;
+    const peak = ridge*h, edge = Math.max(eave*h, peak-Math.min(...runs)*maxPitch);
+    const part = this.lot.part;
+    part(r.x,r.z,r.width,r.depth,start*h,edge,...wall);
+    part(r.x,r.z,width-.08,depth-.08,edge-.17,edge,...(roofing[1]===Finish.zinc ? iron : ivory));
+    part(r.x,r.z,width,depth,edge,peak,...roofing,shape);
+
+    // Cap only actual ridge lines. Hips terminate short of the gable ends.
+    const cx = r.x+width*shape[2], cz = r.z+depth*shape[3];
+    if (shape[0] < .08 && shape[1]*depth > 1) {
+      part(cx,cz,.23,shape[1]*depth,peak-.09,peak+.065,...roofing);
+    } else if (shape[1] < .08 && shape[0]*width > 1) {
+      part(cx,cz,shape[0]*width,.23,peak-.09,peak+.065,...roofing);
+    }
+
+    if (Math.min(r.width,r.depth) < 3.8) return;
+    const across = shape[0] === 1 && shape[1] < 1;
+    const offset = across ? shape[3] : shape[2];
+    const lowSide = offset > 0 ? -1 : 1;
+    for (const side of [-1,1]) {
+      if (Math.abs(offset) > .42 && side !== lowSide) continue;
+      const gx = r.x + (across ? 0 : side*width/2), gz = r.z + (across ? side*depth/2 : 0);
+      part(gx,gz,across?width:.17,across?.17:depth,edge-.14,edge+.02,...iron);
+      if (side === lowSide && edge-start*h>1.5) {
+        const px = gx+(across?r.width*.37:0), pz = gz+(across?0:-r.depth*.37);
+        part(px,pz,.13,.13,start*h,edge,...iron);
+        for (const y of [start*h+.26,edge-.28]) part(px,pz,.22,.22,y,y+.10,...zinc);
       }
     }
+  }
+
+  northlightHall(x: number, z: number, w: number, d: number, eave: number, peak: number, wall = this.wall): void {
+    const r = this.footprint(x, z, w, d), edge = this.lot.h * eave;
+    this.lot.part(r.x, r.z, r.width, r.depth, this.base * this.lot.h, edge, ...wall);
+    this.lot.part(r.x, r.z, r.width + .16, r.depth + .16, edge - .16, edge, ...iron);
+    sawtoothRoof(this.lot.part, r.x, r.z, r.width + .22, r.depth + .22, edge, (peak - eave) * this.lot.h,
+      this.lot.north ?? 'back', zinc);
+  }
+
+  sideGallery(edge: number, z: number, length: number, side: number, wallTop: number, timber = false): void {
+    const r = this.footprint(edge, z, 0, length), { h, part } = this.lot;
+    accessGallery(part, r.x, r.z, side * this.lot.side * Math.PI / 2, Math.min(r.depth - .26, 8.8),
+      h * this.base + .06, h * this.base, h * wallTop, timber);
   }
 
   deck(x: number, z: number, w: number, d: number, top: number, wall = this.wall, covering = tar, start = this.base): void {
@@ -106,29 +145,41 @@ export class BuildingKit {
   }
 
   drum(x: number, z: number, w: number, d: number, bottom: number, top: number, surface: Surface): void {
-    this.solid(x, z, w, d * .46, bottom, top, surface);
-    for (const s of [-1, 1]) this.solid(x, z + s * d * .365, w, d * .27, bottom, top, surface,
-      [.46, 1, 0, 0, s > 0 ? 'front' : 'back']);
+    const r = this.footprint(x,z,w,d);
+    octagonalBand(this.lot.part,r.x,r.z,r.width,bottom*this.lot.h,top*this.lot.h,surface,r.depth);
   }
 
   lantern(x: number, z: number, w: number, d: number, bottom: number, top: number, finish = copper): void {
-    const rise = top - bottom;
-    this.drum(x, z, w, d, bottom, bottom + rise * .41, glass);
-    for (let i = 0; i < 4; i++) {
-      const span = [1.05, .94, .70, .36][i], y = bottom + rise * (.41 + i * .14);
-      this.drum(x, z, w * span, d * span, y, y + rise * .147, finish);
+    const r = this.footprint(x, z, w, d), { part, h } = this.lot;
+    const diameter = Math.min(r.width, r.depth), low = bottom * h, peak = top * h;
+    const eave = low + (peak - low) * .41, rim = Math.min(.17, (eave - low) * .18);
+    octagonalBand(part, r.x, r.z, diameter, low, eave, glass);
+    octagonalBand(part, r.x, r.z, diameter + .13, low, low + rim, iron);
+    // Mullions meet the eight corners of the glazed drum.
+    const radius = diameter / 2, halfEdge = radius * (Math.SQRT2 - 1);
+    for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
+      part(r.x + sx * radius, r.z + sz * halfEdge, .10, .10, low, eave, ...iron);
+      part(r.x + sx * halfEdge, r.z + sz * radius, .10, .10, low, eave, ...iron);
     }
-    this.solid(x, z, w * .09, d * .09, top - rise * .04, top + rise * .12, gold);
+    octagonalBand(part, r.x, r.z, diameter + .19, eave - rim, eave, iron);
+    facetedCap(part, r.x, r.z, diameter + .23, eave, peak, finish, true);
+    const capWidth = (diameter + .23) * .21;
+    octagonalBand(part, r.x, r.z, capWidth, peak, peak + rim, finish);
+    part(r.x, r.z, Math.min(.31, capWidth * .60), Math.min(.31, capWidth * .60),
+      peak + rim, peak + rim + Math.min(.74, diameter * .15), ...gold);
   }
 
   vault(x: number, z: number, w: number, d: number, eave: number, ridge: number, skin = this.roof, start = this.base): void {
     this.solid(x, z, w, d, start, eave);
+    // Fit the spring line once. Warping every tier independently shifts the
+    // crown off the lower courses when the vault crosses the parcel split.
+    const { x: cx, z: cz, width: span, depth: run } = this.footprint(x, z, w, d);
     const widths = [1, .92, .68, .37, .025], levels = [0, .43, .77, .94, 1];
     for (let i = 0; i < 4; i++) {
-      const low = eave + (ridge - eave) * levels[i], high = eave + (ridge - eave) * levels[i + 1];
-      const shape: RoofProfile = [widths[i + 1] / widths[i], 1, 0, 0];
-      this.solid(x, z, w * widths[i], d, low, high, skin, shape);
-      for (const at of [-.36, 0, .36]) this.solid(x, z + at * d, w * widths[i] + .004, .011, low + .008, high + .008, iron, shape);
+      const low = (eave + (ridge-eave)*levels[i])*this.lot.h, high = (eave + (ridge-eave)*levels[i+1])*this.lot.h;
+      const shape: RoofProfile = [widths[i+1]/widths[i],1,0,0];
+      this.lot.part(cx,cz,span*widths[i],run,low,high,...skin,shape);
+      for (const at of [-.36,0,.36]) this.lot.part(cx,cz+at*run,(span+.12)*widths[i],.14,low+.035,high+.035,...iron,shape);
     }
   }
 
@@ -172,7 +223,8 @@ export class BuildingKit {
       const cx = px + side * (span / 2 + available / 2 + .12);
       if (kind === 'shop') {
         lot.part(cx, front + .08, available * .89, .14, .63, y - .32, 0x37525a);
-        lot.part(cx, front + .16, .16, .08, .63, y - .32, ivory[0]);
+        const panes = Math.ceil(available*.89 / 1.75);
+        for (let i=1; i<panes; i++) lot.part(cx+(i/panes-.5)*available*.89, front+.16, .10, .09, .63, y-.32, ivory[0]);
         lot.part(cx, front + .20, available * .94, .42, .48, .66, wood[0]);
       } else if (kind === 'stage') {
         const poster = Math.min(available * .80, 2.2);

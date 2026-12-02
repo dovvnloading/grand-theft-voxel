@@ -1,6 +1,7 @@
 import { freshLoadout, snapshotLoadout, WEAPON_AMMO, WEAPONS, type Equipment, type Loadout, type WeaponId } from '../arsenal';
 import { supplyLead } from '../supplies';
 import { worldCollisionIndex } from '../navigation';
+import { damageCivilian, type CrowdPedestrian } from './crowd';
 import { damageGuard, damageNpc, type ActorEmit } from './actors';
 import type {
   ArsenalState,
@@ -36,7 +37,7 @@ export function commitInventory(s: GameState): void {
   s.arsenal.inventoryRevision++;
 }
 export function equipWeapon(s: GameState, id: Equipment): boolean {
-  if (id !== 'unarmed' && !s.arsenal.owned.includes(id)) return false;
+  if (id !== 'unarmed' && (!s.arsenal.owned.includes(id) || s.safehouse.stowed.includes(id))) return false;
   if (id === s.arsenal.equipped) return true;
   s.arsenal.equipped = id;
   s.arsenal.reloadLeft = 0;
@@ -52,7 +53,7 @@ interface Hooks {
   report: () => void;
   emit: ActorEmit;
 }
-type Target = VehicleState | NpcState;
+type Target = VehicleState | NpcState | CrowdPedestrian;
 type Hit = Vec2 & { length: number; nx: number; nz: number; solid: boolean; target?: Target };
 const surfaceOf = (target?: Target): NonNullable<ArsenalTrace['surface']> => target ? ('kind' in target ? 'metal' : 'actor') : 'stone';
 const position = (p: Vec2): Vec2 => ({ x: p.x, z: p.z });
@@ -63,7 +64,8 @@ function effect(h: Hooks, at: Vec2, weapon: WeaponId, kind: WeaponEffect['kind']
 function damage(s: GameState, h: Hooks, target: Target, amount: number): void {
   if ('kind' in target) { h.hitCar(target, amount); return; }
   const before = target.health;
-  if (target.role === 'guard') damageGuard(s, target, amount, h.emit, true);
+  if ('route' in target) damageCivilian(s, target, amount, 'firearm', target.x-s.player.x, target.z-s.player.z, .5, h.emit);
+  else if (target.role === 'guard') damageGuard(s, target, amount, h.emit, true);
   else damageNpc(s, target, amount, 'firearm', target.x - s.player.x, target.z - s.player.z, .5, h.emit);
   if (target.health < before) h.emit('combat', 'weapon_wound', { ...position(target), value: target.health === 0 ? 1 : 0 });
 }
@@ -125,6 +127,7 @@ function wallHit(world: WorldDefinition, from: Vec2, dx: number, dz: number, lim
 function targets(s: GameState): Target[] {
   return [
     ...s.vehicles.filter((v) => v.id !== s.player.vehicleId),
+    ...s.crowd.filter(p=>p.health>0),
     ...s.peds.filter((p) => p.health > 0 && !['riding', 'safe', 'retreat'].includes(p.mode)),
   ];
 }

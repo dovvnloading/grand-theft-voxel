@@ -1,5 +1,8 @@
 /** Speaker boundaries in seconds, including the end of each mastered scene. */
 export const SCENE_TIMES = {
+  home_call: [0, 1.55, 8.86, 13.12, 19.41, 23.02, 25.881],
+  palace_player: [0,5.72,11.389],
+  palace_bouncer: [0,5.60,11.389],
   delivery: [0, 3.51, 5.04, 11.154],
   ticket: [0, 3.971],
   collect: [0, 5.58, 7.82, 12.356],
@@ -36,6 +39,12 @@ export const SCENE_TIMES = {
   m04_siren: [0, 2.8, 7.15, 10.14, 15.809],
   m04_relay: [0, 3.485, 5.155, 7.236],
   m04_completed: [0, 5.695, 7.875, 10.762],
+  m05_paged: [0, 3.631],
+  m05_offer: [0, 4.79, 5.935, 15.02, 16.045, 19.255, 21.96, 23.72, 25.49, 26.749],
+  m05_seize: [0, 3.37, 5.134],
+  m05_dispatch: [0, 5.5, 8.986],
+  m05_clear: [0, 2.04, 3.788],
+  m05_denny: [0, 2.68, 4.26, 6.24, 10.35, 15.72, 17.26, 20.819],
 } as const;
 export type OpeningScene = keyof typeof SCENE_TIMES;
 
@@ -44,7 +53,8 @@ export function isCampaignScene(key: string): key is Extract<OpeningScene, `m0${
 }
 
 export function dialogueFile(scene: OpeningScene): string {
-  const mission = scene.startsWith('m04_') ? 'siren-test'
+  const mission = scene === 'home_call' ? 'safehouse' : scene.startsWith('palace_') ? 'blackglass' : scene.startsWith('m05_') ? 'courtesy-call'
+    : scene.startsWith('m04_') ? 'siren-test'
     : scene.startsWith('m03_') ? 'everybody-eats'
     : scene.startsWith('m02_') ? 'harbor-rate'
     : scene.startsWith('m01_') ? 'outstanding-balance' : 'prologue';

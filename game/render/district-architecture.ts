@@ -1,6 +1,10 @@
 import type { Collider } from '../world';
 import type { CityDistrictId } from '../city-content';
-import { Finish, type FinishId, type RoofProfile } from './city-surfaces';
+import { facadeBays, Finish, type FinishId, type RoofProfile } from './city-surfaces';
+import type { Part } from './building-parts';
+import { facetedCap, octagonalBand, sawtoothRoof } from './roof-sections';
+import { broadcastRoof, palaceRoof } from './broadcast-and-stage';
+import { freightDoors } from './freight-platform';
 
 export type CityBox = (color: number, x: number, y: number, z: number, w: number, h: number, d: number, glow?: number, yaw?: number, finish?: FinishId, profile?: RoofProfile) => void;
 
@@ -8,6 +12,8 @@ export type CityBox = (color: number, x: number, y: number, z: number, w: number
 export function dressBuilding(box: CityBox, o: Collider, district: CityDistrictId, variant: number): void {
   const { width: w, depth: d, height: h } = o;
   const b: CityBox = (c, x, y, z, bw, bh, bd, e, r, f, profile) => box(c, o.x + x, y, o.z + z, bw, bh, bd, e, r, f, profile);
+  const part: Part = (x, z, w, d, low, high, c, f, shape, glow, yaw) =>
+    b(c, x, (low + high) / 2, z, w, high - low, d, glow, yaw, f, shape);
   const slate = [0x48586a, 0x664841, 0x495e64, 0x5c5a59][variant % 4];
   const copper = 0x568880, stone = 0xc1b59c, iron = 0x344653, glass = 0x73a7ad;
 
@@ -22,26 +28,29 @@ export function dressBuilding(box: CityBox, o: Collider, district: CityDistrictI
     b(iron, x + .14, y - .25, z + .38, .15, .79, .08);
   }
 
+  if (o.id === 'city-vesper-radio') {
+    broadcastRoof(part,w,d,h);
+    return;
+  }
   if (o.id === 'city-civic-hall') {
     const cz = -d * .14;
     b(0x687a78, 0, h + .96, cz, w * .62, 1.52, d * .57);
     b(stone, 0, h + 2.65, cz, 13.8, 3.0, 13.8);
-    // Stepped octagonal copper dome, drum, lantern and gilded finial.
-    for (let tier = 0; tier < 6; tier++) {
-      const radius = 7.7 - tier * .93, y = h + 4.68 + tier * .91;
-      const metal = tier % 2 ? 0x61998d : copper;
-      b(metal, 0, y, cz, radius * 2, .98, radius, 0, 0, Finish.copper);
-      for (const side of [-1, 1]) b(metal, 0, y, cz + side * radius * .75, radius * 2, .98, radius * .5,
-        0, 0, Finish.copper, [.5, 1, 0, 0, side > 0 ? 'front' : 'back']);
-    }
-    b(stone, 0, h + 10.6, cz, 2.5, 2.8, 2.5); b(0xe2bd74, 0, h + 13.2, cz, .38, 2.5, .38);
+    octagonalBand(part, 0, cz, 14.5, h + 3.94, h + 4.31, [stone, Finish.paint]);
+    facetedCap(part, 0, cz, 14.8, h + 4.31, h + 10.40, [copper, Finish.copper], true);
+    octagonalBand(part, 0, cz, 3.05, h + 10.40, h + 10.65, [iron, Finish.paint]);
+    octagonalBand(part, 0, cz, 2.45, h + 10.65, h + 12.04, [glass, Finish.skylight]);
+    facetedCap(part, 0, cz, 2.74, h + 12.04, h + 12.99, [copper, Finish.copper]);
+    b(0xe2bd74, 0, h + 13.48, cz, .21, .99, .21);
     const front = d / 2 + .52;
     for (const s of [-1, 1]) for (let i = 0; i < 3; i++) {
-      const x = s * (4 + i * 4.4);
+      const x = s * (1 + i * 2) * facadeBays(w,Finish.limestone).pitch;
       b(0xa7aa98, x, 4.7, front, 1.15, 9.3, 1.2);
       b(stone, x, 9.25, front, 1.8, .6, 1.7);
     }
-    for (let i = 0; i < 4; i++) b(stone, 0, 10 + i * .65, front, w * .70 - i * 5, .7, 2.6);
+    b(stone, 0, 9.95, front, w * .71, .82, 2.72);
+    b(stone, 0, 11.78, front, w * .72, 2.8, 2.68, 0, 0, Finish.paint, [0, 1, 0, 0]);
+    b(0xb9ac94, 0, 11.42, front + 1.33, w * .57, 1.57, .13, 0, 0, Finish.paint, [0, 1, 0, 0]);
     clock(0, h + 2.55, cz + 7, 3.25);
     return;
   }
@@ -55,7 +64,17 @@ export function dressBuilding(box: CityBox, o: Collider, district: CityDistrictI
       b(tier % 2 ? 0x699b9b : 0x4d8086, 0, y, z, length, rise, depth, .10, 0, Finish.skylight, profile);
       for (let x = -length / 2 + .7; x < length / 2; x += 4.1) b(0x2e5059, x, y + .07, z, .22, rise, depth + .18, 0, 0, Finish.paint, profile);
     }
-    for (const s of [-1, 1]) b(stone, s * (length / 2 + .25), h + 1.55, z, 1.15, 3.25, d * .64);
+    for (const s of [-1, 1]) {
+      const end=s*(length/2+.12);
+      for(let i=0;i<4;i++) {
+        const low=h+.20+rises[i], high=h+.20+rises[i+1];
+        b(0x526e70,end,(low+high)/2,z,.28,high-low,d*spans[i],0,0,Finish.skylight,[1,spans[i+1]/spans[i],0,0]);
+      }
+      for(let i=-2;i<=2;i++) {
+        const limit=h+.20+rises[Math.abs(i)===2?1:Math.abs(i)===1?2:4];
+        b(iron,end+s*.16,(h+.20+limit)/2,z+i*d*.12,.12,limit-h-.20,.14);
+      }
+    }
     b(0x366769, 0, 4.55, d / 2 + .8, w * .84, .62, 2.7);
     b(0xe9bb74, 0, 4.32, d / 2 + 2.12, w * .79, .13, .13, .8);
     clock(w * .32, h + 2.25, d * .26, 3.35);
@@ -79,13 +98,8 @@ export function dressBuilding(box: CityBox, o: Collider, district: CityDistrictI
   if (o.kind === 'warehouse' || o.kind === 'garage') {
     const z = -d * .16, cover = Math.min(d * .62, d - 10), base = h + .22;
     if (district === 'switchyard') {
-      const count = Math.max(2, Math.round(w / 9)), pitch = w * .89 / count, rise = Math.min(pitch * .51, 4);
-      for (let i = 0; i < count; i++) {
-        const x = (i + .5 - count / 2) * pitch;
-        b(i % 2 ? 0x798e93 : slate, x, base + rise / 2, z, pitch, rise, cover, 0, 0, Finish.zinc, [0, 1, .49, 0]);
-        b(glass, x + pitch * .49, base + rise / 2, z, .15, rise - .28, cover - .36, .1, 0, Finish.skylight);
-        b(iron, x + pitch * .49, base + rise, z, .30, .17, cover + .16);
-      }
+      sawtoothRoof(part, 0, z, w * .89, cover, base, 3.6, 'back', [slate, Finish.zinc]);
+      if (o.id === 'city-freight-exchange') freightDoors(part,w,d);
     } else {
       // Boat loft and lower lean-to leave a clear strip for the original roof sign.
       const width = w * .54, x = -w * .16, rise = Math.min(4.8, width * .26);
@@ -99,7 +113,7 @@ export function dressBuilding(box: CityBox, o: Collider, district: CityDistrictI
       b(0x54483f, x, h + 2.4, z, 1.45, 4.5, 1.45);
       b(0xac794d, x, h + 5.2, z, 1.22, 2.1, 1.22);
       b(0x383e40, x, h + 6.3, z, 1.5, .4, 1.5);
-      for (let i = 0; i < 4; i++) b(0xecae53, -w * .37 + i * .68, 3.8, d / 2 + .24, .39, 1.5, .12);
+      for (let i = 0; i < 4; i++) b(0xecae53, -w * .37 + i * .68, 3.8, d / 2 + .045, .39, 1.5, .12);
     }
   } else if (o.kind === 'club') {
     const flagship = o.id === 'city-blackglass-palace', neon = flagship ? 0xff668b : 0x70c4db;
@@ -115,15 +129,7 @@ export function dressBuilding(box: CityBox, o: Collider, district: CityDistrictI
       b(0x495161, bladeX + step * 1.18, h + rise / 2, bladeZ, 1.2, rise, 2.2);
       b(step === 1 ? 0xffc172 : neon, bladeX + step * 1.18, h + rise / 2, bladeZ + 1.12, .28, rise - .25, .13, 1.7);
     }
-    if (flagship) for (let step = 0; step < 4; step++) {
-      const width = w * .63 - step * 5;
-      b(0x6f4f65, 0, h + .7 + step * 1.22, -d * .18, width, 1.35, d * .51 - step * 2.7);
-      const depth = d * .51 - step * 2.7;
-      for (const s of [-1, 1]) {
-        b(step % 2 ? 0xd5a076 : neon, 0, h + 1.3 + step * 1.22, -d * .18 + s * depth / 2, width + .15, .15, .18, step % 2 ? .1 : .9);
-        b(step % 2 ? 0xd5a076 : neon, s * width / 2, h + 1.3 + step * 1.22, -d * .18, .18, .15, depth, step % 2 ? .1 : .9);
-      }
-    }
+    if (flagship) palaceRoof(part,w,d,h);
   } else if (o.kind === 'diner') {
     for (const s of [-1, 1]) {
       b(0x6e999d, s * (w / 2 - .65), h + .46, 0, .98, .68, d - .5);
@@ -143,8 +149,16 @@ export function dressBuilding(box: CityBox, o: Collider, district: CityDistrictI
       b(copper, s * w * .27, h + 2.69, center + length * .40, 3.25, .89, 2.25, 0, 0, Finish.copper, [0, 1, 0, 0]);
     }
     if (o.id === 'city-crown-headquarters') {
-      for (let i = 0; i < 3; i++) b(i === 2 ? copper : stone, 0, h + 3.7 + i * 1.15, -d * .16, 14 - i * 3.6, 1.35, 13 - i * 3.2);
-      b(0xddbc7a, 0, h + 9, -d * .16, .22, 4.6, .22);
+      const cz=-d*.16, diameter=Math.min(8.5,d*.32), seat=h+4.65, eave=seat+2.15;
+      octagonalBand(part,0,cz,diameter+.52,h+3.0,seat,[stone,Finish.paint]);
+      octagonalBand(part,0,cz,diameter,seat,eave,[0x83a6a2,Finish.skylight]);
+      for(const sx of [-1,1]) for(const sz of [-1,1]) {
+        b(stone,sx*diameter/2,(seat+eave)/2,cz+sz*diameter*.205,.26,eave-seat,.26);
+        b(stone,sx*diameter*.205,(seat+eave)/2,cz+sz*diameter/2,.26,eave-seat,.26);
+      }
+      octagonalBand(part,0,cz,diameter+.44,eave,eave+.27,[stone,Finish.paint]);
+      facetedCap(part,0,cz,diameter+.56,eave+.27,eave+2.65,[copper,Finish.copper],true);
+      b(0xddbc7a,0,eave+3.03,cz,.28,.80,.28);
     }
   } else if (o.kind === 'rowhouse') {
     const x = (variant % 2 ? 1 : -1) * w * .17, z = -d * .21;

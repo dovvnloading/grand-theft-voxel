@@ -2,10 +2,12 @@ import type { CityDistrictId } from '../city-content';
 import type { Collider } from '../world';
 import type { CityBox } from './district-architecture';
 import { Finish, type FinishId, type RoofProfile } from './city-surfaces';
+import { facetedCap, sawtoothRoof } from './roof-sections';
 import { addressSeed, districtBuildings, type BuildingForm } from '../urban-plan';
 import { glazedEntrance, type Part, type Lot, type EntranceLight, type FrontageLettering } from './building-parts';
 import { BuildingKit } from './building-kit';
 import { buildingDesigns } from './building-designs';
+import { buildNarrowRange, hasNarrowSection } from './narrow-buildings';
 import { buildArrangement } from './building-arrangements';
 import { dressBuildingLife, type BuildingSolid } from './building-life';
 
@@ -14,7 +16,6 @@ const crossGable: RoofProfile = [1, 0, 0, 0];
 const hip: RoofProfile = [.05, .62, 0, 0];
 const pyramid: RoofProfile = [.025, .025, 0, 0];
 const mansard: RoofProfile = [.65, .72, 0, 0];
-const northlight: RoofProfile = [0, 1, .48, 0];
 const frontCut: RoofProfile = [.46, 1, 0, 0, 'front'];
 const backCut: RoofProfile = [.46, 1, 0, 0, 'back'];
 
@@ -108,13 +109,6 @@ function walkups(lot: Lot): void {
     glazedEntrance(part, x - pitch * .11, d / 2, Math.min(2.2, pitch * .37), 2.72, 0x876b54);
     if (i === 0 && seed % 3 === 0) lot.light?.(x - pitch * .11, d / 2 + 1.65, 0xd69f70, 9, .11, 2.72);
     for (let strip = 0; strip < 5; strip++) part(x + (strip - 2) * awningW / 5, d / 2 + .28, awningW / 5, 1.08, 2.85, 3.22, strip % 2 ? 0xd3c4a3 : cloth);
-    if ((i + seed) % 3 === 0 && rearD > 3) {
-      for (let y = 3.25; y < rearTop - .8; y += 3.2) {
-        part(rx, -d / 2 - .26, rearW * .64, .79, y, y + .14, iron);
-        part(rx, -d / 2 - .59, rearW * .64, .10, y + .70, y + .84, iron);
-      }
-      part(rx + rearW * .23, -d / 2 - .54, .14, .14, 1.9, rearTop - .2, iron);
-    }
   }
 }
 
@@ -125,15 +119,9 @@ function works(lot: Lot): void {
   part(0, 0, w, d, 0, plinth, wall, Finish.steel);
   part(0, 0, w - .16, d - .16, plinth, plinth + .07, 0x5d6363, Finish.roof);
   part(x, -d * .025, mainW, d * .95, plinth, eave, wall, Finish.steel);
-  const count = Math.max(2, Math.min(5, Math.round(mainW / 7)));
   if (family !== 2) {
-    const pitch = mainW / count;
-    for (let i = 0; i < count; i++) {
-      const px = x - mainW / 2 + (i + .5) * pitch, rise = Math.min(roofTop - eave, pitch * .78);
-      part(px, -d * .025, pitch, d * .95 + .12, eave, eave + rise, zinc[((seed >>> 6) + i % 2) % 4], Finish.zinc, northlight);
-      part(px + pitch * .48, -d * .025, .13, d * .95 - .35, eave + .3, eave + rise - .15, 0x70a8ae, Finish.skylight, undefined, .1);
-      part(px + pitch * .48, -d * .025, .26, d * .95 + .15, eave + rise - .1, eave + rise + .11, iron);
-    }
+    sawtoothRoof(part, x, -d * .025, mainW + .15, d * .95 + .18, eave, roofTop - eave,
+      lot.north ?? 'back', [zinc[(seed >>> 6) % 4], Finish.zinc]);
   } else {
     part(x, -d * .025, mainW + .25, d * .95 + .18, eave, eave + (roofTop - eave) * .72, 0x758385, Finish.zinc, [.65, 1, 0, 0]);
     part(x, -d * .025, mainW * .65 + .15, d * .95 + .18, eave + (roofTop - eave) * .72, roofTop, 0x91a4a4, Finish.zinc, [.30, 1, 0, 0]);
@@ -204,31 +192,50 @@ function villas(lot: Lot): void {
   const { w, d, h, seed, side, part } = lot, family = seed % 3;
   const stone = [0xc6baa4, 0xb4b7ab, 0xcbb799, 0xb8aaa6][(seed >>> 6) % 4], slate = slates[(seed >>> 3) % 4];
   const base = h * .33, bw = w * .66, bx = -side * w * .15, bd = d * .77, bz = -d * .09;
-  const eave = h * .73, top = h + 1.4;
+  const rw = bw + .45, rd = bd + .45, profile = family === 0 ? mansard : hip;
+  const runX = rw * (1 - profile[0]) / 2, runZ = rd * (1 - profile[1]) / 2;
+  const top = h + 1.4, upperRise = family === 0 ? Math.min(1.35, rw * .10, rd * .09) : 0;
+  const breakY = top - upperRise, eave = Math.max(h * .73, breakY - Math.min(runX, runZ) * (family === 0 ? 1.78 : 1.03));
   part(0, 0, w, d, 0, base, stone, Finish.sash);
   part(0, 0, w - .18, d - .18, base, base + .09, 0xaaa18e, Finish.terrace);
   part(bx, bz, bw, bd, base, eave, stone, Finish.sash);
   part(bx, bz, bw + .35, bd + .35, eave - .36, eave, 0xe3d3b2);
-  part(bx, bz, bw + .45, bd + .45, eave, top, slate, Finish.slate, family === 0 ? mansard : hip);
-  if (family === 0) part(bx, bz, (bw + .45) * .65, (bd + .45) * .72, top, top + .28, slate, Finish.slate);
-  const wx = side * w * .29, wz = d * .18, ww = w * .39, wd = d * .50, low = h * .55;
+  part(bx, bz, rw, rd, eave, breakY, slate, Finish.slate, profile);
+  if (family === 0) part(bx, bz, rw * profile[0], rd * profile[1], breakY, top, slate, Finish.slate, [.04, .60, 0, 0]);
+  const ridgeLength = family === 0 ? rd * profile[1] * .60 : rd * profile[1];
+  part(bx, bz, .19, ridgeLength, top - .07, top + .07, lead);
+  const wx = side * w * .29, wz = d * .18, ww = w * .39, wd = d * .50;
+  const low = Math.max(h * .55, h * .81 - (wd + .28) * .46);
   part(wx, wz, ww, wd, base, low, family === 2 ? 0x849b91 : stone, family === 2 ? Finish.skylight : Finish.sash);
   part(wx, wz, ww + .28, wd + .28, low, h * .81, family === 2 ? 0x83a5a2 : slate, family === 2 ? Finish.skylight : Finish.slate, crossGable);
   const front = bz + bd * .5, doorX = bx - side * bw * .12;
   part(doorX, front + .57, bw * .39, 1.93, base - .18, eave - .95, stone, Finish.sash, frontCut);
   part(doorX, front + .62, bw * .42, 2.11, eave - .95, eave + .72, slate, Finish.slate, pyramid);
-  // Dormers sit in the pitched roof and have their own tiny gable, cheek walls and sash.
-  const count = bw > 17 ? 3 : 2;
-  for (let i = 0; i < count; i++) {
-    const x = bx + ((i + .5) / count - .5) * bw * .76, dw = Math.min(bw / count * .48, 2.65), z = front - bd * .105;
-    part(x, z, dw, bd * .17, eave + .15, eave + (top - eave) * .52, stone, Finish.sash);
-    part(x, z + .04, dw + .34, bd * .18, eave + (top - eave) * .52, eave + (top - eave) * .52 + 1.05, slate, Finish.slate, gable);
+  // A dormer's front sash clears the slate, and its ridge dies into the main
+  // pitch. Reserve the whole cheek width before selecting the number of bays.
+  const setback = Math.min(.48, runZ * .17), face = bz + rd / 2 - setback;
+  const lowerRise = breakY - eave, sill = eave + lowerRise * setback / runZ + .12;
+  const head = sill + 1.23, dormerPeak = head + .71;
+  const dw = Math.min(2.12, rw * .32);
+  const clearance = rw / 2 - runX * (dormerPeak - eave) / lowerRise - (dw + .30) / 2;
+  if (dormerPeak < breakY - .08 && clearance > .05) {
+    const count = Math.min(3, 1 + Math.floor(clearance * 2 / (dw + 1.35)));
+    const deep = runZ * (dormerPeak - eave) / lowerRise - setback + .18;
+    for (let i = 0; i < count; i++) {
+      const x = bx + (count === 1 ? 0 : (2 * i / (count - 1) - 1) * clearance * .84);
+      part(x, face - deep / 2, dw, deep, eave, head, stone, Finish.paint);
+      part(x, face - deep / 2 + .065, dw + .28, deep + .13, head, dormerPeak, slate, Finish.slate, gable);
+      part(x, face + .043, dw * .67, .12, sill, head - .12, 0x546f77, Finish.glass);
+      part(x, face + .10, .085, .09, sill, head - .12, 0xd9ccae);
+      part(x, face + .11, dw * .73, .10, sill + .50, sill + .58, 0xd9ccae);
+      part(x, face + .08, dw * .85, .32, sill - .10, sill + .03, sandstone);
+    }
   }
   if (family === 1) {
     const tx = bx - side * bw * .31, tz = bz - bd * .31, tw = Math.min(bw * .46, 6.6);
     octagon(part, tx, tz, tw, tw, eave - .55, top + .27, stone, Finish.sash);
     octagon(part, tx, tz, tw + .25, tw + .25, top + .27, top + .54, bronze, Finish.paint);
-    part(tx, tz, tw * .78, tw * .78, top + .54, top + 2.1, 0x66877d, Finish.copper, pyramid, 0, Math.PI / 4);
+    facetedCap(part, tx, tz, tw + .32, top + .54, top + 2.1, [0x66877d, Finish.copper]);
   } else chimney(part, bx - side * bw * .25, bz - bd * .24, eave - .1, top + 1.05, 1.03, 0x90705f);
   const portW = Math.min(w * .45, 8.3), porch = h * .34;
   glazedEntrance(part, doorX, d / 2, Math.min(2.8, portW * .60), Math.min(3.35, porch - .30), 0x8e806c);
@@ -252,6 +259,7 @@ function nightDistrict(lot: Lot): void {
     octagon(part, tx, tz, tw + .31, td + .31, h * .82, h * .82 + .31, band, Finish.paint);
     octagon(part, tx, tz, tw * .74, td * .67, h * .82 + .31, h + .25, wall, Finish.deco);
     octagon(part, tx, tz, tw * .77, td * .70, h + .25, h + .55, band, Finish.paint);
+    octagon(part, tx, tz, tw * .73, td * .66, h + .55, h + .60, 0x57565d, Finish.roof);
     part(tx, tz, tw * .43, td * .43, h + .55, h + 2.65, 0x729099, Finish.skylight, pyramid, 0, Math.PI / 4);
     part(tx, tz, .30, .30, h + 2.53, h + 3.25, bronze);
   } else if (family === 2) {
@@ -327,9 +335,13 @@ export function buildNeighborhoodBuilding(box: CityBox, building: Collider, dist
   const form = building.buildingForm ?? districtBuildings[district][seed % districtBuildings[district].length];
   const letter: FrontageLettering | undefined = lettering && ((x, z, width, depth, y, yaw) =>
     lettering(building.x + cs * x + sn * z, building.z - sn * x + cs * z, width, depth, y, angle + yaw));
-  const lot: Lot = { form, w, d, h: building.height, wall: building.color ?? 0x716f62, seed, side: (seed & 8) ? 1 : -1, part, light, letter, kind: building.kind };
+  const north = (['back', 'right', 'front', 'left'] as const)[turn];
+  const lot: Lot = { form, w, d, h: building.height, wall: building.color ?? 0x716f62, seed, side: (seed & 8) ? 1 : -1, north, part, light, letter, kind: building.kind };
   const program = programs[form];
-  buildArrangement(lot, district, building.buildingLayout ?? 'street-house',
+  const layout = building.buildingLayout ?? 'street-house';
+  if (Math.min(w, d) < 14 && Math.max(w, d) > Math.min(w, d) * 1.8 && hasNarrowSection(form)) {
+    buildNarrowRange(lot, form, district, layout);
+  } else buildArrangement(lot, district, layout,
     program ? inner => program(new BuildingKit(inner, district)) : builders[form]!);
   dressBuildingLife(lot, district, solids);
 }

@@ -27,6 +27,7 @@ export class InputController {
   /** Held while driving; read by the audio layer, not the simulation. */
   horn = false;
   onLocker: () => void = () => {};
+  aimHeld = false;
   aimPointer: { x: number; y: number } | null = null;
   onPause: () => void = () => {};
   onMap: () => boolean = () => false;
@@ -80,8 +81,8 @@ export class InputController {
       this.controllerActive = false;
     }, opts);
     window.addEventListener('keyup', e => this.keys.delete(e.code), opts);
-    window.addEventListener('pointerup', e => { if (e.button === 0) this.mouseAttack = false; }, opts);
-    window.addEventListener('pointercancel', () => { this.mouseAttack = false; }, opts);
+    window.addEventListener('pointerup', e => { if (e.button === 0) this.mouseAttack = false; if(e.button===2 || e.pointerType==='touch') this.aimHeld=false; }, opts);
+    window.addEventListener('pointercancel', () => { this.mouseAttack = false; this.aimHeld=false; }, opts);
     window.addEventListener('blur', () => this.clear(), opts);
     window.addEventListener('wheel', e => { if (this.enabled && !(e.target as HTMLElement | null)?.closest?.('.weapon-panel,.arsenal-backdrop')) this.onZoom(Math.sign(e.deltaY)); }, { ...opts, passive: true });
   }
@@ -89,12 +90,14 @@ export class InputController {
   /** Aim only on the playable canvas; clicking menus never throws a punch. */
   attachPointer(surface: HTMLElement): void {
     const opts = { signal: this.abort.signal };
+    surface.addEventListener('contextmenu', e=>e.preventDefault(), opts);
     surface.addEventListener('pointermove', e => {
-      if (e.pointerType === 'touch' || !this.enabled) return;
+      if ((e.pointerType === 'touch' && !this.aimHeld) || !this.enabled) return;
       this.aimPointer = { x: e.clientX, y: e.clientY }; this.controllerActive = false;
     }, opts);
     surface.addEventListener('pointerdown', e => {
-      if (e.pointerType === 'touch' || e.button !== 0 || !this.enabled || this.inVehicle&&!this.driveBy) return;
+      if(this.enabled && (e.button===2 || e.pointerType==='touch')){ this.aimHeld=true;this.aimPointer={x:e.clientX,y:e.clientY};this.controllerActive=false;return; }
+      if (e.button !== 0 || !this.enabled || this.inVehicle&&!this.driveBy) return;
       this.aimPointer = { x: e.clientX, y: e.clientY };
       this.mouseAttack = true; this.mouseAttackPressed = true; this.controllerActive = false;
     }, opts);
@@ -229,6 +232,6 @@ export class InputController {
     return { throttle, steer: Math.max(-1, Math.min(1, steer * this.steeringSensitivity)), brake, handbrake, moveX, moveZ, sprint, interact, attack, dodge, sneak, command, aimX, aimZ, equip, reload, weaponCycle, weaponSlot };
   }
 
-  clear(): void { this.horn = false; this.keys.clear(); this.pressed.clear(); this.pointers.clear(); this.menuDirection = null; this.mouseAttack = false; this.mouseAttackPressed = false; this.touchAttackPressed = false; this.aimPointer = null; this.touch = { throttle: 0, steer: 0, handbrake: false, interact: false, attack: false, dodge: false, sneak: false, command: false, reload: false, weaponCycle: false }; }
+  clear(): void { this.aimHeld=false; this.horn = false; this.keys.clear(); this.pressed.clear(); this.pointers.clear(); this.menuDirection = null; this.mouseAttack = false; this.mouseAttackPressed = false; this.touchAttackPressed = false; this.aimPointer = null; this.touch = { throttle: 0, steer: 0, handbrake: false, interact: false, attack: false, dodge: false, sneak: false, command: false, reload: false, weaponCycle: false }; }
   dispose(): void { this.abort.abort(); this.clear(); }
 }

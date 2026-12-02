@@ -6,13 +6,39 @@ import { createCampaign } from './campaign';
 import { PROLOGUE_STAGES } from '../content';
 import { awaitingTicket } from './prologue';
 import { M03_ENCOUNTER } from '../m03-content';
+import { COURTESY_RULES, OFFICER_IDS } from '../m05-content';
 import { CITY_CONTRACTS, CITY_FINDS, CITY_JOB_LIMIT, cityContract } from '../city-activities';
 import { CITY_DISTRICTS } from '../city-content';
+import { NIGHT_JOBS } from '../night-work';
 import { createCityState } from './city-life';
 import { defaultVehicleModel, vehicleDefinition } from '../vehicle-catalog';
 import { WEAPON_CATALOG, WEAPON_ORDER, type FirearmId, type WeaponId } from '../weapon-catalog';
 import { createCombatState, type CombatSnapshot, type WeaponAmmo } from './combat';
-import type { CampaignState, Checkpoint, CityState, GameState, MissionState, NpcSnapshot, SideJobState, VehicleKind, VehicleSnapshot, WorldDefinition } from './types';
+import type { CampaignState, Checkpoint, CityState, CourtesyStage, GameState, MissionState, NightProgress, NpcSnapshot, SideJobState, VehicleKind, VehicleSnapshot, WorldDefinition } from './types';
+
+import { freshSafehouse, ROOM_BOUNDS, hasHomeKeys, atOpenHomeBay, type SafehouseState, type CabinetItem } from '../safehouse';
+
+function readSafehouse(value: unknown, world: WorldDefinition, complete: boolean, loadout: Loadout, combat?: CombatSnapshot): SafehouseState {
+  const h = freshSafehouse();
+  if (value === undefined) return h;
+  const src = object(value, 'Safehouse');
+  if (src.stage !== 'waiting' && src.stage !== 'keys' && src.stage !== 'directions' && src.stage !== 'home') return fail('Unknown safehouse progress.');
+  h.stage = src.stage;
+  if (!complete && h.stage !== 'waiting') fail('The keys cannot precede the first mission.');
+  if (src.inside !== null) {
+    const p = object(src.inside, 'Interior position'), room = p.room;
+    if (room !== 'flat' && room !== 'garage') return fail('Unknown safehouse floor.');
+    const b = ROOM_BOUNDS[room];
+    h.inside = { room, x: number(p.x, 'Interior X', -b.x, b.x), z: number(p.z, 'Interior Z', -b.z, b.z) };
+  }
+  h.garage = src.garage === null ? null : readVehicle(src.garage, world, 'Garaged vehicle', Number.MIN_VALUE);
+  if (!Array.isArray(src.stowed) || !src.stowed.every(id => isWeapon(id) ? loadout.owned.includes(id) :
+    typeof id === 'string' && WEAPON_CATALOG.some(w => w.id === id)) || new Set(src.stowed).size !== src.stowed.length) return fail('Unknown or duplicate cabinet item.');
+  h.stowed = [...src.stowed] as CabinetItem[];
+  if (h.stowed.some(id => id === loadout.equipped || id === combat?.equipped)) fail('A stowed weapon cannot be equipped.');
+  if ((!hasHomeKeys(h) && (h.garage || h.stowed.length)) || (h.inside && h.stage !== 'home')) fail('Safehouse contents require the keys.');
+  return h;
+}
 
 export const SAVE_VERSION = 1;
 export const SAVE_KEY = 'low-water.save.v1';
@@ -123,6 +149,8 @@ function readCampaign(value: unknown, prologueComplete: boolean, paid: Set<strin
   if (!stages.includes(data.stage as CampaignState['stage'])) fail('Unknown campaign stage.');
   if (data.m02Choice !== null && data.m02Choice !== 'cargo' && data.m02Choice !== 'partner') fail('Unknown harbor choice.');
   if (data.m03Approach !== null && data.m03Approach !== 'quiet' && data.m03Approach !== 'confront') fail('Unknown extraction approach.');
+  const courtesyStages: CourtesyStage[] = ['locked', 'paged', 'seized', 'escape', 'return', 'done'];
+  if (data.courtesy !== undefined && !courtesyStages.includes(data.courtesy as CourtesyStage)) fail('Unknown Courtesy Call progress.');
   const campaign: CampaignState = {
     stage: data.stage as CampaignState['stage'],
     testGate: number(data.testGate === undefined ? -1 : data.testGate, 'Test gate', -1, TEST_DONE, true),
@@ -135,6 +163,7 @@ function readCampaign(value: unknown, prologueComplete: boolean, paid: Set<strin
     workerSafe: boolean(data.workerSafe, 'Worker safety'),
     yardProtected: boolean(data.yardProtected, 'Yard protection'),
     m03Approach: data.m03Approach as CampaignState['m03Approach'],
+    courtesy: (data.courtesy ?? 'locked') as CourtesyStage,
     carefulDelivery: boolean(data.carefulDelivery, 'Careful delivery'),
     m01StartHealth: number(data.m01StartHealth, 'Recovery starting condition', 62, 62),
     m02Choice: data.m02Choice as CampaignState['m02Choice'],
@@ -147,6 +176,8 @@ function readCampaign(value: unknown, prologueComplete: boolean, paid: Set<strin
     lastPayout: number(data.lastPayout, 'Last campaign payment', 0, 420, true),
   };
   if ((campaign.testGate < 0 && (campaign.testBest > 0 || campaign.testTime > 0)) || (!campaign.m03Complete && campaign.testGate !== -1) || (campaign.testSport && !campaign.testBest) || (campaign.testGate === TEST_DONE && campaign.testBest <= 0)) fail('Invalid Siren Test progress.');
+  // Marr only pages after the Siren Test has been passed once.
+  if (campaign.courtesy !== 'locked' && (campaign.stage !== 'complete' || campaign.testBest <= 0)) fail('Courtesy Call cannot precede the Siren Test.');
   const stageIndex = stages.indexOf(campaign.stage);
   if (campaign.m01Complete !== (stageIndex >= 3) || campaign.m02Complete !== (stageIndex >= 9) || campaign.m03Complete !== (campaign.stage === 'complete')) fail('Campaign milestones disagree with the active job.');
   if (campaign.workshopUnlocked !== campaign.m01Complete || campaign.freightUnlocked !== campaign.m02Complete || campaign.yardProtected !== campaign.m03Complete) fail('Campaign services disagree with completed jobs.');
@@ -197,24 +228,28 @@ function readPlayerPose(value: unknown, world: WorldDefinition): Checkpoint['pla
 }
 function readActors(value: unknown, world: WorldDefinition, campaign: CampaignState): NpcSnapshot[] {
   const encounter = ['m03_reach_worker', 'm03_escort', 'm03_return', 'complete'].includes(campaign.stage);
+  // Marr's two men are saved only while his trap is set or sprung.
+  const courtesy = campaign.courtesy === 'paged' || campaign.courtesy === 'seized';
   if (value === undefined) { if (encounter) fail('The extraction actors are missing.'); return []; }
-  if (!Array.isArray(value) || value.length !== (encounter ? 3 : 0)) fail('The extraction actor count is invalid.');
-  const actorIds = ['m03-guard-1', 'm03-guard-2', 'm03-worker'];
+  const actorIds = [...(encounter ? ['m03-guard-1', 'm03-guard-2', 'm03-worker'] : []), ...(courtesy ? OFFICER_IDS : [])];
+  if (!Array.isArray(value) || value.length !== actorIds.length) fail('The extraction actor count is invalid.');
   const fields = ['id', 'role', 'x', 'z', 'heading', 'health', 'mode', 'awareness', 'attackCooldown', 'actionTimer', 'stunTimer', 'searchTimer', 'damageCooldown', 'patrolIndex', 'lastKnown', 'vehicleId'];
   const result = (value as unknown[]).map((raw, index): NpcSnapshot => {
     const actor = object(raw, `Actor ${index + 1}`);
     if (Object.keys(actor).some(key => !fields.includes(key)) || !actorIds.includes(String(actor.id))) fail('Unknown extraction actor.');
-    const worker = actor.id === 'm03-worker';
-    if (actor.role !== (worker ? 'worker' : 'guard')) fail('An extraction actor has the wrong role.');
-    const modes = worker ? ['waiting', 'following', 'riding', 'safe', 'downed'] : ['patrol', 'suspicious', 'chase', 'windup', 'stunned', 'retreat', 'downed'];
+    const worker = actor.id === 'm03-worker', officer = OFFICER_IDS.some(id => id === actor.id);
+    if (actor.role !== (worker ? 'worker' : officer ? 'officer' : 'guard')) fail('An extraction actor has the wrong role.');
+    const modes = worker ? ['waiting', 'following', 'riding', 'safe', 'downed']
+      : officer ? campaign.courtesy === 'paged' ? ['waiting'] : ['chase', 'windup', 'stunned', 'retreat', 'downed']
+        : ['patrol', 'suspicious', 'chase', 'windup', 'stunned', 'retreat', 'downed'];
     if (!modes.includes(String(actor.mode))) fail('An extraction actor mode is invalid.');
     if (actor.vehicleId !== null && !validId(actor.vehicleId)) fail('An actor vehicle attachment is invalid.');
     if ((actor.mode === 'riding') !== (actor.vehicleId !== null)) fail('An actor has an inconsistent vehicle attachment.');
     const last = object(actor.lastKnown, 'Actor last known position');
     if (Object.keys(last).some(key => key !== 'x' && key !== 'z')) fail('Unknown actor position state.');
-    const patrolLimit = worker ? 0 : M03_ENCOUNTER.guardPatrols[actor.id === 'm03-guard-1' ? 0 : 1].length - 1;
+    const patrolLimit = worker || officer ? 0 : M03_ENCOUNTER.guardPatrols[actor.id === 'm03-guard-1' ? 0 : 1].length - 1;
     const snapshot: NpcSnapshot = {
-      id: actor.id as string, role: worker ? 'worker' : 'guard', mode: actor.mode as NpcSnapshot['mode'],
+      id: actor.id as string, role: worker ? 'worker' : officer ? 'officer' : 'guard', mode: actor.mode as NpcSnapshot['mode'],
       x: number(actor.x, 'Actor X', world.bounds.minX, world.bounds.maxX), z: number(actor.z, 'Actor Z', world.bounds.minZ, world.bounds.maxZ),
       heading: number(actor.heading, 'Actor heading', -Math.PI * 2, Math.PI * 2), health: number(actor.health, 'Actor health', worker ? 1 : 0, 100),
       awareness: number(actor.awareness, 'Actor awareness', 0, 1), attackCooldown: number(actor.attackCooldown, 'Actor attack timer', 0, 60),
@@ -225,6 +260,8 @@ function readActors(value: unknown, world: WorldDefinition, campaign: CampaignSt
       vehicleId: actor.vehicleId as string | null,
     };
     if (!worker && snapshot.mode === 'downed' && snapshot.health !== 0) fail('A downed guard still has health.');
+    if (officer && (snapshot.health > COURTESY_RULES.officerHealth || snapshot.vehicleId !== null
+      || campaign.courtesy === 'paged' && (snapshot.health !== COURTESY_RULES.officerHealth || snapshot.awareness !== 0 || snapshot.stunTimer !== 0))) fail('An officer contradicts the Courtesy Call checkpoint.');
     if (worker && (snapshot.mode === 'downed' || (!campaign.workerRecruited && snapshot.mode !== 'waiting')
       || (snapshot.mode === 'safe') !== campaign.workerSafe)) fail('The worker state disagrees with the safe checkpoint.');
     if (!worker && (snapshot.mode === 'downed' && snapshot.health !== 0 || snapshot.health === 0 && !['retreat', 'downed'].includes(snapshot.mode))) fail('A downed guard has inconsistent health.');
@@ -239,6 +276,35 @@ function readActors(value: unknown, world: WorldDefinition, campaign: CampaignSt
 }
 const vehicleFields = ['id', 'kind', 'modelId', 'x', 'z', 'heading', 'health', 'color'] as const;
 const sameVehicle = (a: VehicleSnapshot, b: VehicleSnapshot) => vehicleFields.every(key => a[key] === b[key]);
+
+function readNight(value: unknown, paid: Set<string>): NightProgress | undefined {
+  const receipts = [...paid].filter(id => id.startsWith('night_pay_'));
+  if (value === undefined) {
+    if (receipts.length) fail('Night work payments have no city record.');
+    return;
+  }
+  const data = object(value, 'Night work');
+  const known = new Map(NIGHT_JOBS.map(job => [job.id, job]));
+  const completed: NightProgress['completed'] = {};
+  for (const [id, value] of Object.entries(object(data.completed, 'Night work results'))) {
+    const job = known.get(id);
+    if (!job || !paid.has(`night_pay_${id}`)) return fail('A night work result has no matching payment.');
+    const result = object(value, 'Night work result');
+    const endings = [job.pay, ...job.stages.flatMap(stage => Object.values(stage.choices ?? {}))];
+    const ending = endings.find(end => end.outcome === result.outcome && end.payout === result.payout);
+    if (!ending) return fail('Unknown night work outcome or payment.');
+    completed[id] = { ...ending };
+  }
+  if (Object.keys(completed).length !== receipts.length) fail('A night work payment has no matching result.');
+  let offer: NightProgress['offer'] = null;
+  if (data.offer !== null) {
+    const id = object(data.offer, 'Street contact').id;
+    if (typeof id !== 'string' || !known.has(id) || Object.hasOwn(completed, id)) fail('The street contact is unavailable.');
+    offer = { id: id as string };
+  }
+  return { offer, completed, rng: number(data.rng, 'Night work seed', 0, 0xffffffff, true),
+    cooldown: number(data.cooldown, 'Street contact delay', 0, 60) };
+}
 
 function readCity(value: unknown, paid: Set<string>): CityState {
   if (value === undefined) {
@@ -339,7 +405,7 @@ export function restoreSave(raw: string, world: WorldDefinition): GameState {
   if (missionState.evidence !== missionState.satchelRecovered || (missionState.completed && !missionState.evidence)) fail('Essential evidence is missing.');
   if (awaitingTicket(missionState.stage) && missionState.evidence || stage === 'debrief' && !missionState.evidence) fail('The evidence checkpoint is inconsistent.');
   const ledger = cp.rewardLedger;
-  if (!Array.isArray(ledger) || ledger.length > 10_007 + CITY_JOB_LIMIT * 2 + CITY_FINDS.length || !ledger.every(id => typeof id === 'string' && /^(delivery_pay|p00_pay|m01_pay|m01_bonus|m02_pay|m02_cargo_bonus|m03_pay|repo_pay_\d+|city_(job|bonus)_[a-z0-9-]+_\d+|city_find_[a-z0-9-]+)$/.test(id)) || new Set(ledger).size !== ledger.length) fail('The reward ledger is invalid.');
+  if (!Array.isArray(ledger) || ledger.length > 10_007 + CITY_JOB_LIMIT * 2 + CITY_FINDS.length + NIGHT_JOBS.length || !ledger.every(id => typeof id === 'string' && /^(delivery_pay|p00_pay|m01_pay|m01_bonus|m02_pay|m02_cargo_bonus|m03_pay|repo_pay_\d+|city_(job|bonus)_[a-z0-9-]+_\d+|city_find_[a-z0-9-]+|night_pay_[a-z0-9-]+)$/.test(id)) || new Set(ledger).size !== ledger.length) fail('The reward ledger is invalid.');
   const rewards = ledger as string[], paid = new Set(rewards);
   if (paid.has('delivery_pay') !== missionState.deliveryRewarded || paid.has('p00_pay') !== missionState.rewarded) fail('Reward records do not match the checkpoint.');
   const sideCompleted = number(cp.sideCompleted, 'Repo count', 0, 10_000, true);
@@ -359,7 +425,7 @@ export function restoreSave(raw: string, world: WorldDefinition): GameState {
   const needsFreightVan = !['m01_offer', 'm01_collect', 'm01_return', 'm02_offer'].includes(campaign.stage);
   if (!!freightVan !== needsFreightVan) fail('The freight vehicle checkpoint is missing or premature.');
   if (recoveryCar && !campaign.m01Complete && recoveryCar.health < 57 && campaign.carefulDelivery) fail('The careful delivery record contradicts vehicle damage.');
-  const playerVehicle = readVehicle(cp.vehicle, world, 'Vehicle', 1);
+  const playerVehicle = readVehicle(cp.vehicle, world, 'Vehicle', Number.MIN_VALUE);
   const deliveryVehicle = cp.deliveryVehicle === undefined ? undefined : readVehicle(cp.deliveryVehicle, world, 'Delivery car', 1);
   if (deliveryVehicle && (deliveryVehicle.id !== 'starter' || deliveryVehicle.kind !== 'compact')) fail('The delivery car is invalid.');
   if (playerVehicle.id === 'm01-recovery' || playerVehicle.id === 'm02-freight' || playerVehicle.id === TEST_CAR) {
@@ -397,6 +463,7 @@ export function restoreSave(raw: string, world: WorldDefinition): GameState {
   if (city.active && !city.freeRoam && stage !== 'offer' && (!missionState.completed || !['m01_offer', 'm02_offer', 'm03_offer', 'complete'].includes(campaign.stage))) fail('The city contract overlaps an active story encounter.');
   const sirenTestActive = campaign.testGate >= 0 && campaign.testGate < TEST_DONE;
   if (city.active && sirenTestActive) fail('A city job overlaps the circuit or detour.');
+  if (city.active && ['seized', 'escape', 'return'].includes(campaign.courtesy)) fail('A city job overlaps Marr’s seizure.');
   if ((city.freeRoam || city.active || city.trackedContractId || city.found.length || Object.keys(city.completed).length) && !playerPose) fail('The city checkpoint player position is missing.');
   // Version 1 originally persisted only the completed ticket count. When the
   // additive fields are present, restore the issued ticket rather than rolling
@@ -464,10 +531,15 @@ export function restoreSave(raw: string, world: WorldDefinition): GameState {
     identities.set(car.id, car);
   }
   if (sideJob?.carId === null && identities.has(`side-${sideCompleted}`)) fail('An unissued repo ticket has a retained vehicle.');
+  const loadout = readLoadout(cp.loadout, { city, campaign, mission: missionState }, time), combat = readCombat(cp.combat);
+  const safehouse = readSafehouse(cp.safehouse, world, missionState.completed, loadout, combat);
+  if (playerVehicle.health < 1 && !atOpenHomeBay(safehouse, playerVehicle)) fail('Vehicle condition is out of range.');
+  if (safehouse.inside && (!playerPose || playerPose.vehicleId !== null)) fail('An interior save requires an on-foot player.');
+  if (safehouse.garage && identities.has(safehouse.garage.id)) fail('A garaged car also appears on the street.');
   const checkpoint: Checkpoint = {
     mission: missionState, cash: number(cp.cash, 'Cash', 0, 10_000_000, true), health: number(cp.health, 'Health', 0, 100),
-    vehicle: playerVehicle, targetVehicle, deliveryVehicle, loadout: readLoadout(cp.loadout, { city, campaign, mission: missionState }, time),
-    rewardLedger: [...rewards], sideCompleted, sideJob, sideVehicle, campaign, campaignVehicles, playerPose, peds, companionVehicle, city, cityVehicle, combat: readCombat(cp.combat),
+    vehicle: playerVehicle, targetVehicle, deliveryVehicle, loadout, safehouse,
+    rewardLedger: [...rewards], sideCompleted, sideJob, sideVehicle, campaign, campaignVehicles, playerPose, peds, companionVehicle, city, cityVehicle, night: readNight(cp.night, paid), combat,
   };
   const st = object(data.stats, 'Statistics');
   const stats: GameState['stats'] = {

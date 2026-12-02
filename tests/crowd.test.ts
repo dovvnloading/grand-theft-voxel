@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
-import { CROWD_BODY_SECONDS, CROWD_LIMIT, CROWD_VISIBLE_LIMIT, createCrowd, damageCivilian, panicCrowd, stepCrowd } from '../game/core/crowd';
+import { CROWD_BODY_SECONDS, CROWD_LIMIT, CROWD_VISIBLE_LIMIT, createCrowd, damageCivilian, panicCrowd, stepCrowd, streetActivity } from '../game/core/crowd';
 import { sweptVehiclePedestrianContact } from '../game/core/pedestrian-impact';
 import { pointVehicleContact } from '../game/core/vehicle-footprint';
 import { clearFootSegment } from '../game/core/foot-navigation';
@@ -49,7 +49,8 @@ test('crowds are reproducible, bounded and distributed on clear sidewalks in eve
   for (const leg of seen) assert.ok(clearFootSegment(leg.a, leg.b, WORLD, .65));
   for (const market of [{ x: -40, z: -200 }, { x: 520, z: -680 }]) {
     const stalls = first.filter(p => Math.abs(p.x - market.x) < 17 && Math.abs(p.z - market.z) < 24);
-    assert.equal(stalls.filter(p => p.post?.activity === 'browse').length, 18);
+    assert.equal(stalls.filter(p => p.post?.activity === 'sell').length, 6);
+    assert.equal(stalls.filter(p => p.post?.activity === 'browse' && p.post.circuit).length, 12);
     assert.ok(stalls.filter(p => p.moving).length >= 24, 'shoppers circulate on both aisles');
   }
   for (const ped of first) {
@@ -174,6 +175,60 @@ test('civilian panic flees visible danger, respects cover and returns physically
   assert.notEqual(ped.mode, 'panic'); assert.ok(Math.abs(ped.x) < .15, 'return uses continuous movement back to the clear sidewalk');
 });
 
+test('a displaced walker takes a clear path around cover and physically rejoins the original leg', () => {
+  const world = openWorld();
+  world.obstacles.push({ id: 'kiosk', x: 3.5, z: 0, width: 3, depth: 5, height: 3 });
+  const { ped, state, emit } = fixture(world);
+  Object.assign(ped, { x: 7, z: 0, mode: 'panic', panicTimer: 0, walkSpeed: 1.4, idleTimer: 0 });
+  state.player.z = -45;
+  assert.equal(clearFootSegment(ped, { x: 0, z: 0 }, world, .48), false);
+  const original = ped.route;
+  let detour = 0;
+  for (let tick = 0; tick < 720; tick++) {
+    const previous = { x: ped.x, z: ped.z };
+    stepCrowd(state, FIXED_STEP, world, emit);
+    assert.ok(clearFootSegment(previous, ped, world, .48));
+    assert.ok(Math.hypot(ped.x - previous.x, ped.z - previous.z) <= ped.walkSpeed * FIXED_STEP + .001);
+    if (Math.abs(ped.x - 3.5) < 1) detour = Math.max(detour, Math.abs(ped.z));
+  }
+  assert.equal(ped.route, original);
+  assert.ok(detour >= 2.98 && Math.abs(ped.x) < .02 && ped.z > 2);
+});
+
+test('the ferry serves passengers in order and the queue advances into vacated places', () => {
+  const state = createGame(WORLD), lead = state.crowd.find(p => p.id === 'civilian-227')!;
+  const circuit = lead.post!.circuit!;
+  state.crowd = state.crowd.filter(p => p.post?.circuit === circuit);
+  state.vehicles = [];
+  const served: string[] = [];
+  for (let tick = 0; tick < 60 * 34; tick++) {
+    const atWindow = state.crowd.filter(p => streetActivity(p) === 'pay');
+    assert.ok(atWindow.length <= 1);
+    if (atWindow[0] && !served.includes(atWindow[0].id)) served.push(atWindow[0].id);
+    stepCrowd(state, FIXED_STEP, WORLD, () => {});
+    for (const p of state.crowd) assert.ok(Math.hypot(p.x - p.previous.x, p.z - p.previous.z) <= p.walkSpeed * FIXED_STEP + .001);
+  }
+  assert.deepEqual(served.slice(0, 3), state.crowd.slice(0, 3).map(p => p.id));
+});
+
+test('each market shopper pauses at two different counters while the six sellers hold their positions', () => {
+  for (const [x, z] of [[-40, -200], [520, -680]]) {
+    const state = createGame(WORLD);
+    state.crowd = state.crowd.filter(p => p.post && Math.abs(p.x - x) < 17 && Math.abs(p.z - z) < 24);
+    state.vehicles = [];
+    const shoppers = state.crowd.filter(p => p.post?.circuit), visited = new Set<string>();
+    assert.equal(shoppers.length, 12);
+    for (let tick = 0; tick < 60 * 59; tick++) {
+      stepCrowd(state, FIXED_STEP, WORLD, () => {});
+      for (const p of shoppers) {
+        if (streetActivity(p) === 'browse' && Math.abs(p.z - p.post!.z) > 15) visited.add(p.id);
+      }
+    }
+    assert.equal(visited.size, shoppers.length);
+    assert.equal(state.crowd.filter(p => streetActivity(p) === 'sell').length, 6);
+  }
+});
+
 test('fatal vehicle knockback cannot carry a body through an obstacle or world edge', () => {
   const world = openWorld(); world.obstacles = [{ id: 'wall', x: 2, z: 0, width: 1, depth: 30, height: 3 }];
   const { state, ped, emit } = fixture(world);
@@ -272,6 +327,27 @@ test('the cast fits the batch in all body shapes and resumes the clear sidewalk 
     view.update(state, FIXED_STEP, resident, WORLD.bounds);
     assert.ok(mesh.count <= MAX_CIVILIAN_PARTS && mesh.count >= 18, role);
   }
+  view.dispose();
+});
+
+test('rain cover and encounter poses use the same limb rig and stay inside the instance budget', () => {
+  const { state, ped } = fixture(), scene = new THREE.Scene(), view = createStreetLife(scene);
+  const mesh = scene.getObjectByName('vesper-sidewalk-crowd') as THREE.InstancedMesh;
+  Object.assign(ped, { role: 'shopper', features: 1, post: undefined, mode: 'walk' });
+  const draw = (rain: number) => {
+    view.update(state, FIXED_STEP, ped, { minX: -10, maxX: 10, minZ: -10, maxZ: 10 }, 1, rain);
+    assert.ok(mesh.count <= MAX_CIVILIAN_PARTS);
+    return mesh.count;
+  };
+  const dry = draw(0);
+  assert.ok(draw(.62) > dry);
+  ped.mode = 'panic'; assert.equal(draw(.62), dry);
+  ped.mode = 'idle'; ped.engaged = true;
+  ped.encounter = { pose: 'surrender', touches: 0, touching: false, until: 20, covered: true, aim: 1,
+    nextHit: 0, fighting: false, shots: 0, said: new Set() };
+  const surrender = draw(.62);
+  assert.ok(surrender < dry, 'an open hand releases the shopping bag');
+  ped.encounter.pose = 'draw'; assert.equal(draw(.62), surrender + 1);
   view.dispose();
 });
 

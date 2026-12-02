@@ -78,14 +78,15 @@ export function restoreCombat(snapshot: CombatSnapshot | undefined, seed: number
   return combat;
 }
 
-export function hasMissingAmmo(combat: CombatState): boolean {
-  return WEAPON_CATALOG.some(weapon => combat.ammo[weapon.id].magazine < weapon.magazineSize
-    || combat.ammo[weapon.id].reserve < weapon.startingReserve);
+export function hasMissingAmmo(combat: CombatState, stowed: readonly string[] = []): boolean {
+  return WEAPON_CATALOG.some(weapon => !stowed.includes(weapon.id) && (combat.ammo[weapon.id].magazine < weapon.magazineSize
+    || combat.ammo[weapon.id].reserve < weapon.startingReserve));
 }
 
 /** Services restore the authored loadout without removing earned surplus ammo. */
-export function refillCombat(combat: CombatState): void {
+export function refillCombat(combat: CombatState, stowed: readonly string[] = []): void {
   for (const weapon of WEAPON_CATALOG) {
+    if (stowed.includes(weapon.id)) continue;
     const ammo = combat.ammo[weapon.id];
     ammo.magazine = weapon.magazineSize;
     ammo.reserve = Math.min(weapon.maxReserve, Math.max(ammo.reserve, weapon.startingReserve));
@@ -120,7 +121,7 @@ function rayBox(origin: Vec2, dx: number, dz: number, x: number, z: number, half
   return far < 0 || near > range ? null : { distance: near, normalX, normalZ };
 }
 
-function rayVehicle(origin: Vec2, dx: number, dz: number, car: VehicleState, range: number): RayHit | null {
+export function rayVehicle(origin: Vec2, dx: number, dz: number, car: VehicleState, range: number): RayHit | null {
   const rightX = Math.cos(car.heading), rightZ = Math.sin(car.heading);
   const ox = origin.x - car.x, oz = origin.z - car.z;
   const spec = vehicleSpec(car);
@@ -245,7 +246,7 @@ function reactToStatus(s: GameState, status: CombatStatus): void {
     const actor = s.peds.find(p => p.id === status.targetId);
     if (!actor || protectedActor(actor)) return;
     actor.stunTimer = Math.max(actor.stunTimer, status.remaining); actor.actionTimer = 0; actor.moving = false;
-    if (actor.role === 'guard') actor.mode = 'stunned';
+    if (actor.role === 'guard' || actor.role === 'officer' && actor.mode !== 'retreat') actor.mode = 'stunned';
   } else if (status.targetKind === 'civilian') {
     const actor = s.crowd.find(p => p.id === status.targetId);
     if (!actor || actor.health <= 0) return;
@@ -596,9 +597,13 @@ export function stepCombat(s: GameState, input: GameInput, dt: number, world: Wo
     combat.cooldown = Math.max(0, combat.cooldown); return;
   }
   const slot = input.weaponSlot;
+  const carried = cyclePressed && s.safehouse.stowed.length
+    ? WEAPON_ORDER.filter(id => id === 'unarmed' || !s.safehouse.stowed.includes(id)) : WEAPON_ORDER;
   const next = Number.isInteger(slot) && slot! >= 0 && slot! < WEAPON_ORDER.length ? WEAPON_ORDER[slot!]
-    : cyclePressed ? WEAPON_ORDER[(WEAPON_ORDER.indexOf(combat.equipped) + 1) % WEAPON_ORDER.length] : combat.equipped;
-  const changed = next !== combat.equipped;
+    : cyclePressed ? carried[(carried.indexOf(combat.equipped) + 1) % carried.length] : combat.equipped;
+  const stored = next !== 'unarmed' && s.safehouse.stowed.includes(next);
+  if (stored) emit('combat', 'weapon_unavailable', { text: 'Stored in the steel cabinet at Flat 4.' });
+  const changed = !stored && next !== combat.equipped;
   if (changed) equip(s, next, emit);
 
   if (combat.reloadTimer > 0) {

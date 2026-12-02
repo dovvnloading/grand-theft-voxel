@@ -1,7 +1,11 @@
+import { HomeFoley, type HomeFoleyCue } from './home-foley';
 import { OpeningVoicePlayer } from './opening-voice';
+import { STREET_JOB_TURNS, streetJobRecording } from './street-job-takes';
+import type { nightBroadcast } from './core/night-work';
 import { HARBOR_PHONE } from './content';
 import { WeaponSoundBank } from './weapon-audio';
-import { CitySoundBank, engineFor, type CityFoley, type RideBody, type TrafficSample } from './city-audio';
+import { CitySoundBank, engineFor, surfaceAt, type CityFoley, type RideBody, type TrafficSample } from './city-audio';
+import type { StreetSpeaker } from './pedestrian-voices';
 import type { GameEvent, Vec2, VehicleKind, WorldDefinition } from './core/types';
 import type { WeaponEffect } from './core/types';
 import { WEAPONS, type FirearmId, type WeaponId } from './weapon-catalog';
@@ -43,18 +47,21 @@ const MAGAZINE_PHASES = [.20, .56, .84] as const;
 const SCATTERGUN_PHASES = [.22, .43, .64, .84] as const;
 
 export interface AudioFrame {
+  broadcast?: ReturnType<typeof nightBroadcast>;
   speed: number;
   throttle: number;
   handbrake: boolean;
   inVehicle: boolean;
   pursuit: PursuitAudioState;
   paused: boolean;
+  indoors?: boolean;
   walking?: boolean;
   sprinting?: boolean;
   sneaking?: boolean;
   rain?: number;
   wind?: number;
   wet?: number;
+  snowCover?: number;
   thunder?: number;
   /** Listener and city context for the recorded street layers. */
   x?: number;
@@ -63,9 +70,11 @@ export interface AudioFrame {
   vehicleBody?: RideBody;
   vehicleHealth?: number;
   horn?: boolean;
+  crowd?: readonly StreetSpeaker[];
+  dialogueBusy?: boolean;
   /** Panicking pedestrians near the listener. */
   panic?: Vec2 & { count: number };
-  musician?: Vec2;
+  musician?: Vec2 & { pulse: number };
   patrol?: Vec2;
   traffic?: readonly TrafficSample[];
   station?: RadioStationId;
@@ -88,8 +97,37 @@ const scores = {
 
 export class AudioEngine {
   opening?: OpeningVoicePlayer;
+  private testimony?: OpeningVoicePlayer;
+  private homeFoley?: HomeFoley;
+  home(cue: HomeFoleyCue): void { if (this.enabled && (!this.paused || cue === 'cabinet')) this.homeFoley?.play(cue); }
   private arsenal?: WeaponSoundBank;
   private city?: CitySoundBank;
+  streetReaction(ped: StreetSpeaker, cue: string, caption: (active:boolean)=>void): void {
+    void this.city?.streetVoices.react(ped,cue,caption);
+  }
+  prepareNight(id: string): void {
+    if (STREET_JOB_TURNS[id]?.length) this.opening?.prepare('night-' + id, streetJobRecording(id,'vo'));
+    if (id === 'dead-air') this.prepareTestimony();
+    void this.city?.prepareNight(id);
+  }
+  nightFoley(id: string, at: Vec2): void {
+    if (this.enabled && !this.paused) void this.city?.nightFoley(id, at);
+  }
+  private prepareTestimony(): void {
+    this.testimony?.prepare('dead-air-testimony', 'audio/street-jobs/dead-air-testimony.ogg');
+  }
+  private syncTestimony(signal: AudioFrame['broadcast']): void {
+    const player = this.testimony;
+    if (!player) return;
+    if (!signal?.live || this.paused || !this.enabled) {
+      if (player.scene) player.stop();
+      return;
+    }
+    if (!player.scene || Math.abs((player.time ?? signal.time) - signal.time) > .28) {
+      this.prepareTestimony();
+      player.play('dead-air-testimony', signal.time, signal.at);
+    }
+  }
   private lastUpdate = 0;
   private context: AudioContext | null = null;
   private master: GainNode | null = null;
@@ -151,6 +189,7 @@ export class AudioEngine {
         this.buildGraph(this.context);
         this.arsenal = new WeaponSoundBank(this.context, this.effects!);
         void this.arsenal.preload();
+        this.homeFoley = new HomeFoley(this.context, this.effects!, this.interface!);
         this.city = new CitySoundBank(this.context, { ambience: this.ambience!, vehicle: this.vehicle!, effects: this.effects!, interface: this.interface! });
         void this.city.preload();
       } catch {
@@ -166,7 +205,7 @@ export class AudioEngine {
 
   setEnabled(enabled: boolean): void {
     this.enabled = enabled;
-    if (!enabled) { this.clearCombatAudio(); this.arsenal?.silence(); this.city?.silence(); }
+    if (!enabled) { this.clearCombatAudio(); this.arsenal?.silence(); this.city?.silence(); this.testimony?.stop(); }
     this.refreshMaster();
     if (enabled && this.context?.state === 'suspended') {
       void this.context.resume().catch(() => undefined);
@@ -219,7 +258,8 @@ export class AudioEngine {
     this.paused = paused;
     if (paused) this.clearCombatAudio();
     this.opening?.setPaused(paused);
-    if (paused) { this.arsenal?.silence(); this.city?.silence(); }
+    if (paused) this.testimony?.stop();
+    if (paused) { this.arsenal?.silence(); this.city?.silence(); this.homeFoley?.silence(); }
     this.refreshMaster();
     if (this.context) this.nextStep = this.context.currentTime + 0.07;
   }
@@ -233,6 +273,11 @@ export class AudioEngine {
     this.setPaused(frame.paused);
     this.pursuit = frame.pursuit;
     const listener = frame.x !== undefined && frame.z !== undefined ? { x: frame.x, z: frame.z } : undefined;
+    if (listener) {
+      this.opening?.setListener(listener, frame.inVehicle);
+      this.testimony?.setListener(listener, frame.inVehicle);
+    }
+    this.syncTestimony(frame.broadcast);
     const dt = clamp(now - (this.lastUpdate || now), 0, .1);
     this.lastUpdate = now;
     const city = listener && this.enabled && !frame.paused ? this.city : undefined;
@@ -247,23 +292,32 @@ export class AudioEngine {
     this.updateWeaponAudio(frame, now);
     if (!frame.paused && !frame.inVehicle && frame.walking && this.effects && now >= this.nextFootstep) {
       const gait = frame.sneaking ? 'sneak' : frame.sprinting ? 'sprint' : 'walk';
-      if (!city?.footstep(listener!, gait)) this.noiseHit(now, .065, frame.sneaking ? .018 : frame.sprinting ? .07 : .045, 650, 'lowpass', this.effects);
+      const snow = frame.snowCover ?? 0;
+      if (frame.indoors) {
+        this.noiseHit(now, .087, frame.sprinting ? .077 : .05, 540, 'lowpass', this.effects, .009);
+        this.noiseHit(now+.032, .048, .023, 1120, 'bandpass', this.effects);
+      } else if (snow > .22 && listener && surfaceAt(listener) !== 'metal') {
+        const weight = (frame.sneaking ? .12 : frame.sprinting ? .28 : .21) * snow;
+        this.noiseHit(now, .12, weight, 980, 'bandpass', this.effects, .012);
+        this.noiseHit(now + .050, .105, weight * .52, 2600, 'lowpass', this.effects, .019);
+      } else if (!city?.footstep(listener!, gait)) this.noiseHit(now, .065, frame.sneaking ? .018 : frame.sprinting ? .07 : .045, 650, 'lowpass', this.effects);
       this.nextFootstep = now + (frame.sneaking ? .53 : frame.sprinting ? .24 : .36);
     }
 
-    const speaking = !!this.opening?.scene;
+    const speaking = !!this.opening?.scene || !!this.testimony?.scene;
     city?.update({
       listener: listener!, inVehicle: frame.inVehicle, vehicleKind: frame.vehicleKind, vehicleBody: frame.vehicleBody, vehicleHealth: frame.vehicleHealth ?? 100,
-      speed, throttle, handbrake: frame.handbrake, horn: frame.horn, rain: frame.rain ?? .62, wind: frame.wind ?? .46, wet: frame.wet ?? .9,
+      speed, throttle, handbrake: frame.handbrake, horn: frame.horn, rain: frame.rain ?? .62, wind: frame.wind ?? .46, wet: frame.wet ?? .9, snowCover: frame.snowCover,
       pursuit: frame.pursuit, patrol: frame.patrol, traffic: frame.traffic ?? [], station: frame.station, radioOn: !!frame.radioOn, speaking,
       flame: this.flame, spray: this.spray, panic: frame.panic, musician: frame.musician,
+      crowd: frame.crowd, dialogueBusy: frame.dialogueBusy,
     }, dt);
     // A decoded recording replaces its procedural stand-in; the stand-in stays if a file never arrives.
     const recordedEngine = !!city?.ready(engineFor(frame.vehicleKind, frame.vehicleBody));
     const recordedRoad = !!city?.ready('car-wet-roll');
     const recordedRain = !!city?.ready('wx-street-rain');
     const recordedSiren = !!city?.ready('car-patrol-siren') && !!frame.patrol;
-    if (this.ambience) this.target(this.ambience.gain, speaking ? .40 : .70, .18);
+    if (this.ambience) this.target(this.ambience.gain, frame.indoors ? .085 : speaking ? .40 : .70, .18);
     if (this.vehicle) this.target(this.vehicle.gain, frame.inVehicle ? (speaking ? .50 : 1) : 0, .16);
     if (this.engineBody) this.target(this.engineBody.frequency, 39 + speed * 1.65 + throttle * 19, 0.1);
     if (this.engineHarmonic) this.target(this.engineHarmonic.frequency, 78 + speed * 3.3 + throttle * 38, 0.09);
@@ -682,6 +736,8 @@ export class AudioEngine {
     if (this.disposed) return;
     this.disposed = true;
     this.opening?.dispose();
+    this.testimony?.dispose();
+    this.homeFoley?.dispose();
     this.arsenal?.dispose();
     this.city?.dispose();
     for (const source of this.voices) this.stopVoice(source);
@@ -718,6 +774,10 @@ export class AudioEngine {
     limiter.connect(this.master);
     this.opening = new OpeningVoicePlayer(context, limiter);
     this.opening.setPaused(this.paused);
+    const microphone = this.keep(context.createGain());
+    microphone.gain.value = 1;
+    microphone.connect(limiter);
+    this.testimony = new OpeningVoicePlayer(context, microphone, false);
     this.master.connect(context.destination);
 
     this.ambience = this.keep(context.createGain());

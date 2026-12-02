@@ -1,6 +1,6 @@
 import type { GameState } from './core/types';
 import { keyLabel, type Bindings } from './input';
-import { WEAPONS, WEAPON_AMMO, weaponColor } from './arsenal';
+import { WEAPONS, WEAPON_AMMO } from './arsenal';
 import { weaponImage } from './ui-armory';
 import { WEAPON_ORDER, WEAPON_CATEGORIES, weaponDefinition, weaponActionLabel, weaponsInCategory, type WeaponId, type WeaponCategory, type WeaponDefinition } from './weapon-catalog';
 import type { MenuDirection } from './input';
@@ -49,8 +49,6 @@ export function updateEncounter(refs: Record<string, HTMLElement>, state: GameSt
   const hud = refs['loadout-hud'], image = refs['loadout-image'] as HTMLImageElement;
   if (hud.dataset.weapon !== streetId) {
     hud.dataset.weapon = streetId;
-    hud.style.setProperty('--weapon-tint', streetId === 'unarmed' ? '#c1b89a' : weaponColor(streetId));
-    refs['aim-reticle'].style.setProperty('--weapon-tint', hud.style.getPropertyValue('--weapon-tint'));
     refs['loadout-name'].textContent = street?.name ?? 'Street locker';
     image.hidden = !street;
     if (streetId !== 'unarmed') image.src = weaponImage(streetId);
@@ -79,7 +77,9 @@ export function updateEncounter(refs: Record<string, HTMLElement>, state: GameSt
         : `${gamepad ? 'D-PAD →' : key('weaponCycle')} NEXT${ammo ? ` · ${gamepad ? 'D-PAD ↓' : key('reload')} RELOAD` : ' · CLOSE QUARTERS'}`;
   refs['reload-progress'].style.width = !street && weapon && combat.reloadTimer > 0 ? `${(1 - combat.reloadTimer / weapon.reloadTime) * 100}%` : '0%';
   refs['weapon-slots'].querySelectorAll<HTMLButtonElement>('button').forEach((button, index) => {
-    const selected = !street && WEAPON_ORDER[index] === combat.equipped;
+    const slot = WEAPON_ORDER[index];
+    button.disabled = slot !== 'unarmed' && state.safehouse.stowed.includes(slot);
+    const selected = !street && slot === combat.equipped;
     button.classList.toggle('selected', selected); button.setAttribute('aria-pressed', String(selected));
   });
   const actionLabel = street ? 'FIRE' : weaponActionLabel(weapon);
@@ -90,8 +90,8 @@ export function updateEncounter(refs: Record<string, HTMLElement>, state: GameSt
     : weapon ? combat.cooldown > 0 || combat.reloadTimer > 0 || ammo?.magazine === 0 : state.foot.attackCooldown > 0;
   refs['strike-ready'].style.opacity = busy ? '.2' : '1';
   refs['dodge-ready'].style.opacity = state.foot.dodgeCooldown > 0 ? '.2' : '1';
-  refs['foot-help'].textContent = street ? gamepad ? 'RS aim · D↓ reload' : `Mouse aim · ${key('reload')} reload`
-    : gamepad ? 'RS aim · LT sneak · A sprint' : `Mouse aim · ${key('sneak')} sneak · ${key('sprint')} sprint`;
+  refs['foot-help'].textContent = street ? gamepad ? 'RS aim · D↓ reload' : `Hold RMB to threaten · ${key('reload')} reload`
+    : gamepad ? 'RS aim · LT sneak · A sprint' : `Hold RMB to threaten · ${key('sneak')} sneak · ${key('sprint')} sprint`;
   refs['aim-reticle'].hidden = !playing || state.recoveryTimer > 0 || (street ? !streetUsable || (!foot && !arsenal.aiming) : !foot);
   refs['aim-reticle'].classList.toggle('armed', !!street || !!weapon);
   if (street ? streetUsable : foot) {
@@ -198,11 +198,12 @@ export class ArsenalPicker {
     this.list.innerHTML = weaponsInCategory(this.currentCategory).map(id => {
       const weapon = weaponDefinition(id), ammo = weapon ? this.state!.combat.ammo[weapon.id] : null;
       const selected = id === this.state!.combat.equipped;
-      const rounds = !weapon || weapon.mode === 'melee' ? '∞' : `${ammo!.magazine} / ${ammo!.reserve}`;
-      return `<button class="arsenal-item${selected ? ' selected' : ''}" data-action="arsenal-equip" data-value="${WEAPON_ORDER.indexOf(id)}" aria-pressed="${selected}" style="--item-color:#${(weapon?.color ?? 0xc5b493).toString(16).padStart(6, '0')}"><span class="arsenal-item-mark" aria-hidden="true">${selected ? '◆' : '◇'}</span><span class="arsenal-item-copy"><span class="arsenal-item-title"><strong>${weapon?.name ?? 'Unarmed'}</strong>${selected ? '<em class="arsenal-equipped">Equipped</em>' : ''}</span><small>${equipmentSummary(weapon)}</small></span><b>${rounds}</b></button>`;
+      const stored = weapon && this.state!.safehouse.stowed.includes(weapon.id);
+      const rounds = stored ? 'At Flat 4' : !weapon || weapon.mode === 'melee' ? '∞' : `${ammo!.magazine} / ${ammo!.reserve}`;
+      return `<button ${stored ? 'disabled' : ''} class="arsenal-item${selected ? ' selected' : ''}" data-action="arsenal-equip" data-value="${WEAPON_ORDER.indexOf(id)}" aria-pressed="${selected}"><span class="arsenal-item-mark" aria-hidden="true">${selected ? '◆' : '◇'}</span><span class="arsenal-item-copy"><span class="arsenal-item-title"><strong>${weapon?.name ?? 'Unarmed'}</strong>${selected ? '<em class="arsenal-equipped">Equipped</em>' : ''}</span><small>${equipmentSummary(weapon)}</small></span><b>${rounds}</b></button>`;
     }).join('');
     this.describe(weaponsInCategory(this.currentCategory)[0]);
-    if (focus) this.focusControl(this.list.querySelector<HTMLButtonElement>('button'));
+    if (focus) this.focusControl(this.list.querySelector<HTMLButtonElement>('button:enabled') ?? this.categories.querySelector<HTMLButtonElement>('[aria-pressed="true"]'));
   }
   equip(value: string | undefined): void {
     const slot = Number(value);
@@ -218,16 +219,16 @@ export class ArsenalPicker {
     button?.focus();
     if (button?.dataset.action === 'arsenal-equip') this.describe(WEAPON_ORDER[Number(button.dataset.value)]);
   }
-  private controls(): HTMLButtonElement[] { return Array.from(this.panel.querySelectorAll<HTMLButtonElement>('button')); }
+  private controls(): HTMLButtonElement[] { return Array.from(this.panel.querySelectorAll<HTMLButtonElement>('button:enabled')); }
   navigate(direction: MenuDirection): void {
     const inCategories = this.categories.contains(document.activeElement);
     if (direction === 'left') { this.focusControl(this.categories.querySelector<HTMLButtonElement>(`[data-value="${this.currentCategory}"]`)); return; }
     if (direction === 'right') {
       if (inCategories) this.category((document.activeElement as HTMLElement).dataset.value ?? this.currentCategory);
-      else this.focusControl(this.list.querySelector<HTMLButtonElement>('button'));
+      else this.focusControl(this.list.querySelector<HTMLButtonElement>('button:enabled'));
       return;
     }
-    const buttons = Array.from((inCategories ? this.categories : this.list).querySelectorAll<HTMLButtonElement>('button'));
+    const buttons = Array.from((inCategories ? this.categories : this.list).querySelectorAll<HTMLButtonElement>('button:enabled'));
     const current = buttons.indexOf(document.activeElement as HTMLButtonElement);
     this.focusControl(buttons[current < 0 ? direction === 'up' ? buttons.length - 1 : 0 : (current + (direction === 'up' ? -1 : 1) + buttons.length) % buttons.length]);
   }

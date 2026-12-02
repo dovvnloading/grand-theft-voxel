@@ -47,6 +47,15 @@ export interface MissionState {
   satchelRecovered: boolean; targetWrecked: boolean; failures: number;
 }
 export interface SideJobState { active: boolean; carId: string | null; completed: number; payout: number }
+export interface NightProgress {
+  rng: number;
+  cooldown: number;
+  offer: { id: string } | null;
+  completed: Record<string, { outcome: string; payout: number }>;
+}
+export interface NightState extends NightProgress {
+  active: import('./night-work').NightRun | null;
+}
 export interface CityContractState {
   contractId: string;
   step: number;
@@ -67,6 +76,8 @@ export interface CityState {
   lastResult: string | null;
 }
 export type CampaignStage = 'm01_offer' | 'm01_collect' | 'm01_return' | 'm02_offer' | 'm02_collect' | 'm02_drive' | 'm02_choice' | 'm02_assist' | 'm02_deliver' | 'm03_offer' | 'm03_reach_worker' | 'm03_escort' | 'm03_return' | 'complete';
+/** M05 runs on its own track after the Siren Test, like M04's lap gate. */
+export type CourtesyStage = 'locked' | 'paged' | 'seized' | 'escape' | 'return' | 'done';
 export interface CampaignState {
   stage: CampaignStage; m01Complete: boolean; m02Complete: boolean;
   carefulDelivery: boolean; m01StartHealth: number;
@@ -75,10 +86,11 @@ export interface CampaignState {
   testGate: number; testTime: number; testBest: number; testSport: boolean;
   m03Complete: boolean; workerRecruited: boolean; workerSafe: boolean; yardProtected: boolean;
   m03Approach: 'quiet' | 'confront' | null;
+  courtesy: CourtesyStage;
 }
 export type NpcMode = 'patrol' | 'suspicious' | 'chase' | 'windup' | 'stunned' | 'retreat' | 'waiting' | 'following' | 'riding' | 'safe' | 'downed';
 export interface NpcSnapshot extends Vec2 {
-  id: string; role: 'guard' | 'worker'; heading: number; health: number; mode: NpcMode;
+  id: string; role: 'guard' | 'worker' | 'officer' | 'incident-hostile' | 'incident-local'; heading: number; health: number; mode: NpcMode;
   awareness: number; attackCooldown: number; actionTimer: number; stunTimer: number; searchTimer: number; damageCooldown: number;
   patrolIndex: number; lastKnown: Vec2; vehicleId: string | null;
 }
@@ -98,7 +110,7 @@ export interface GameInput {
   throttle: number; steer: number; brake: number; handbrake: boolean;
   moveX: number; moveZ: number; sprint: boolean; interact: boolean;
   attack?: boolean; dodge?: boolean; sneak?: boolean; command?: boolean; aimX?: number; aimZ?: number;
-  equip?: Equipment; reload?: boolean; aimDistance?: number; weaponCycle?: boolean; weaponSlot?: number;
+  equip?: Equipment; reload?: boolean; deliberateAim?: boolean; aimDistance?: number; weaponCycle?: boolean; weaponSlot?: number;
 }
 export type DamageSource = 'melee' | 'firearm' | 'vehicle' | 'explosion' | 'fire' | 'electric';
 export interface DamageImpact {
@@ -165,7 +177,10 @@ export interface Checkpoint {
   peds?: NpcSnapshot[];
   companionVehicle?: VehicleSnapshot;
   city?: CityState;
+  /** Re-enter a street scene from its contact after recovery. */
+  night?: NightProgress;
   cityVehicle?: VehicleSnapshot;
+  safehouse?: import('../safehouse').SafehouseState;
   loadout?: Loadout;
   /** Additive ticket state: absent on older version 1 checkpoints. */
   sideJob?: SideJobState;
@@ -180,8 +195,11 @@ export interface GameStats { distance: number; collisions: number; topSpeed: num
 export interface GameState {
   time: number; tick: number; seed: number; rng: number;
   vehicles: VehicleState[]; player: PlayerState; wanted: WantedState;
-  mission: MissionState; campaign: CampaignState; city: CityState; sideJob: SideJobState; events: GameEvent[]; eventSerial: number;
+  safehouse: import('../safehouse').SafehouseState;
+  trackHome?: boolean;
+  mission: MissionState; campaign: CampaignState; city: CityState; night: NightState; sideJob: SideJobState; events: GameEvent[]; eventSerial: number;
   peds: NpcState[]; foot: FootState; arsenal: ArsenalState;
+  palace?: import('./palace-witness').PalaceIncident;
   crowd: CrowdPedestrian[]; combat: CombatState;
   rewardLedger: string[]; checkpoint: Checkpoint; stats: GameStats;
   interactHeld: boolean; recoveryTimer: number; recoveryReason: string | null;

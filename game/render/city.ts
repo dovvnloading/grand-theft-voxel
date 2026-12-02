@@ -2,31 +2,46 @@ import { buildWeighbridge } from './bell-weighbridge';
 import * as THREE from 'three';
 import { WORLD, CITY_BLOCKS, CITY_DRESSING, type Collider } from '../world';
 import { CAMPAIGN_LOCATIONS } from '../campaign-content';
-import { CITY_DISTRICTS, CITY_LANDMARKS, HARBOR_STREET_FURNITURE, HARBOR_STREET_TREES, districtAt } from '../city-content';
+import { CITY_DISTRICTS, CITY_LANDMARKS, HARBOR_STREET_FURNITURE, HARBOR_STREET_TREES, districtAt, type CityDistrictId } from '../city-content';
 import { addressSeed, blockLanes, namedFrontages } from '../urban-plan';
-import { cityUniforms, finishMaterial, Finish, shapeCityVertex, type CityUniforms, type FinishId, type RoofProfile } from './city-surfaces';
-import { dressBuilding } from './district-architecture';
+import { cityUniforms, facadeBays, finishMaterial, Finish, shapeCityVertex, type CityUniforms, type FinishId, type RoofProfile } from './city-surfaces';
+import { dressBuilding, type CityBox } from './district-architecture';
 import { buildNeighborhoodBuilding } from './neighborhood-buildings';
-import { buildLandmarkShell } from './landmark-buildings';
-import { dressNamedEntrance, garageDoorOffsets } from './named-frontages';
+import { accessGallery } from './building-parts';
+import { buildLandmarkShell, streetWingFinish } from './landmark-buildings';
+import { dressNamedEntrance, garageDoorOffsets, namedDoorway } from './named-frontages';
 import { dressCourt, gardenFeature } from './street-courts';
 import { bakeDistrictIrradiance, type CityLamp, type LightBlocker } from './district-irradiance';
 import { railwayAt } from '../rail-network';
 import { buildRailway } from './railway';
+import { buildOverpassFootings } from './archive-overpass';
+import { OVERPASS_PILLAR_PREFIX } from '../archive-overpass';
 import { buildWaterfrontDetails, dressFreighter } from './waterfront-details';
 import { drivewayAt } from '../street-plan';
 import { buildStreetNetwork } from './street-network';
+import { buildRefuseSkip, dressGutters, serviceBayWear } from './street-wear';
+import { buildYardFreight } from './yard-freight';
 import { buildStreetDetails } from './street-details';
 import { dressCityStreets } from './city-dressing';
 import { dressLandmarkLife } from './landmark-life';
+import { marketLights, marketStall } from './market-stalls';
+import { basketballCourt, gardenFountain, parterre, surveyRose } from './public-squares';
+import { partsAt } from './structural-members';
+import { plantStreetTree, type TreeSite } from './seasonal-trees';
+import { bakeWeatherMap } from './weather-map';
+import { serviceTank } from './industrial-towers';
+import { addressSignStyle, drawAddressSign, type SignStyle } from './address-signs';
+import { freightApron } from './freight-platform';
 
 export interface CityView {
   streetLamps: readonly CityLamp[];
+  trees: readonly TreeSite[];
   update(dt: number, time: number, reducedMotion: boolean, yardProtected?: boolean, relayReset?: boolean): void;
   dispose(): void;
 }
 
-type BoxSpec = [number, number, number, number, number, number, number, number, FinishId, RoofProfile?];
+type BoxSpec = [number, number, number, number, number, number, number, number, FinishId, RoofProfile?, boolean?];
+const planCodes = { front: 1, back: -1, sector: 2, rafter: 3, strut: -3 } as const;
 const LIGHT_POOL_CHUNK_SIZE = 160;
 
 /** Spatial batches cull distant neighborhoods. Instance colors keep hundreds
@@ -35,7 +50,7 @@ class CityBatch {
   readonly batches = new Map<string, { material: THREE.MeshStandardMaterial; castsShadow: boolean; boxes: BoxSpec[] }>();
   readonly materials = new Map<number, THREE.MeshStandardMaterial>();
   constructor(private uniforms: CityUniforms) { }
-  box(color: number, x: number, y: number, z: number, w: number, h: number, d: number, emissive = 0, rotation = 0, finish: FinishId = Finish.paint, profile?: RoofProfile): void {
+  box(color: number, x: number, y: number, z: number, w: number, h: number, d: number, emissive = 0, rotation = 0, finish: FinishId = Finish.paint, profile?: RoofProfile, facade = false): void {
     const glow = emissive === 0 ? 0 : emissive < .2 ? .1 : emissive < .7 ? .45 : 2.65;
     const castsShadow = glow <= .1 && y + h * .5 > .19;
     // A lamp shadow needs one street block's solids. Ground paint and sparse luminous trim can share larger batches.
@@ -47,7 +62,7 @@ class CityBatch {
         for (let cz = Math.floor((z - d / 2) / chunkSize); cz <= Math.floor((z + d / 2 - .001) / chunkSize); cz++) {
           const x0 = Math.max(x - w / 2, cx * chunkSize), x1 = Math.min(x + w / 2, (cx + 1) * chunkSize);
           const z0 = Math.max(z - d / 2, cz * chunkSize), z1 = Math.min(z + d / 2, (cz + 1) * chunkSize);
-          this.box(color, (x0 + x1) / 2, y, (z0 + z1) / 2, x1 - x0, h, z1 - z0, emissive, 0, finish);
+          this.box(color, (x0 + x1) / 2, y, (z0 + z1) / 2, x1 - x0, h, z1 - z0, emissive, 0, finish, undefined, facade);
         }
       }
       return;
@@ -64,16 +79,17 @@ class CityBatch {
       batch = { material, castsShadow, boxes: [] };
       this.batches.set(key, batch);
     }
-    batch.boxes.push([x, y, z, w, h, d, rotation, color, finish, profile]);
+    batch.boxes.push([x, y, z, w, h, d, rotation, color, finish, profile, facade]);
   }
   build(parent: THREE.Group): void {
     const matrix = new THREE.Matrix4(); const position = new THREE.Vector3();
     const rotation = new THREE.Quaternion(); const scale = new THREE.Vector3(); const axis = new THREE.Vector3(0, 1, 0); const color = new THREE.Color();
-    const bare = this.uniforms.uBare;
+    const canopy = this.uniforms;
     let shapedDepth: THREE.MeshDepthMaterial | undefined;
     for (const [key, batch] of this.batches) {
       const geometry = new THREE.BoxGeometry(1, 1, 1);
       geometry.setAttribute('cityFinish', new THREE.InstancedBufferAttribute(Uint8Array.from(batch.boxes, b => b[8]), 1));
+      geometry.setAttribute('cityRooms', new THREE.InstancedBufferAttribute(Uint8Array.from(batch.boxes, b => Number(!!b[10])), 1));
       const profiles = new Int8Array(batch.boxes.length * 4);
       const planAxes = new Int8Array(batch.boxes.length);
       geometry.setAttribute('cityProfile', new THREE.InstancedBufferAttribute(profiles, 4, true));
@@ -86,19 +102,19 @@ class CityBatch {
         profiles[i*4+1] = profile ? Math.round(profile[1]*127) : 127;
         if (profile) {
           profiles[i*4+2] = Math.round(profile[2]*254); profiles[i*4+3] = Math.round(profile[3]*254);
-          planAxes[i] = profile[4] === 'front' ? 1 : profile[4] === 'back' ? -1 : 0;
+          if (profile[4]) planAxes[i] = planCodes[profile[4]];
         }
         position.set(b[0], b[1], b[2]); scale.set(b[3], b[4], b[5]); rotation.setFromAxisAngle(axis, b[6]);
         matrix.compose(position, rotation, scale); mesh.setMatrixAt(i, matrix);
         mesh.setColorAt(i, color.setHex(b[7]));
       });
       mesh.castShadow = batch.castsShadow; mesh.receiveShadow = true;
-      if (mesh.castShadow && batch.boxes.some(b => b[9] || b[8] === Finish.foliage)) {
+      if (mesh.castShadow && batch.boxes.some(b => b[9] || b[8] === Finish.foliage || b[8] === Finish.blossom || b[8] === Finish.needles)) {
         if (!shapedDepth) {
           shapedDepth = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking });
           shapedDepth.onBeforeCompile = shader => {
-            shader.uniforms.uBare = bare;
-            shader.vertexShader = 'attribute float cityFinish, cityPlan; attribute vec4 cityProfile; uniform float uBare;\n' + shader.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n' + shapeCityVertex);
+            Object.assign(shader.uniforms, canopy);
+            shader.vertexShader = 'attribute float cityFinish, cityPlan; attribute vec4 cityProfile; uniform float uBare,uWind,uWeatherTime,uSnowCover; uniform vec4 uSeason;\n' + shader.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n' + shapeCityVertex);
           };
         }
         mesh.customDepthMaterial = shapedDepth;
@@ -117,9 +133,7 @@ function tint(hex: number, factor: number): number {
   return new THREE.Color(hex).multiplyScalar(factor).getHex();
 }
 
-function signTexture(text: string, color: string, background: string, subtitle = ''): THREE.CanvasTexture {
-  const canvas = document.createElement('canvas'); canvas.width = 1024; canvas.height = 256;
-  const ctx = canvas.getContext('2d')!;
+function drawStreetSign(ctx: CanvasRenderingContext2D, text: string, color: string, background: string, subtitle: string): void {
   ctx.fillStyle = background; ctx.fillRect(0, 0, 1024, 256);
   ctx.strokeStyle = color; ctx.lineWidth = 5; ctx.strokeRect(14, 14, 996, 228);
   const theater = /PALACE|SAINT ELECTRIC|BLUE HOUR/.test(text);
@@ -137,6 +151,13 @@ function signTexture(text: string, color: string, background: string, subtitle =
   const factor = Math.min(1, (transit ? 810 : 925) / ctx.measureText(text).width);
   ctx.save(); ctx.translate(512, subtitle ? 105 : 130); ctx.scale(factor, 1); ctx.fillText(text, 0, 0); ctx.restore();
   if (subtitle) { ctx.font = '25px monospace'; ctx.fillText(subtitle, 512, 197); }
+}
+
+function signTexture(text: string, color: string, background: string, subtitle = '', style?: SignStyle): THREE.CanvasTexture {
+  const canvas = document.createElement('canvas'); canvas.width = 1024; canvas.height = 256;
+  const ctx = canvas.getContext('2d')!;
+  if (style) drawAddressSign(ctx, text, subtitle, style);
+  else drawStreetSign(ctx, text, color, background, subtitle);
   const texture = new THREE.CanvasTexture(canvas); texture.colorSpace = THREE.SRGBColorSpace;
   texture.anisotropy = 4;
   return texture;
@@ -152,7 +173,113 @@ function glowTexture(): THREE.CanvasTexture {
   return new THREE.CanvasTexture(canvas);
 }
 
-/** The art pass is all original procedural geometry and paint, authored around shared collision. */
+/** Shared production geometry for a signed address, including its street fixtures. */
+export function buildNamedExterior(o: Collider, district: CityDistrictId, b: CityBox, structure: CityBox,
+  sign: (title: string, x: number, y: number, z: number, w: number, h: number, fg: string, bg: string, flat: boolean, sub?: string, style?: SignStyle) => void,
+  pool: (x: number, z: number, color: number, size: number, strength: number, stretch?: number) => void): void {
+  if (!o.sign) return;
+  const { x, z, width: w, depth: d, height: h } = o;
+  const c = o.color ?? 0x56665e; const accent = o.accent ?? 0xbbab7e;
+  const variant = Math.abs(Math.round(x * 17 + z * 31 + h * 7));
+  const finish = o.kind === 'rowhouse' ? Finish.brick : o.kind === 'warehouse' || o.kind === 'garage' ? Finish.steel
+    : o.kind === 'club' || o.kind === 'diner' ? Finish.glass : Finish.limestone;
+  const roofing = district === 'low-ward' ? [0x68514c, 0x625958, 0x4c575b] : district === 'crown-hill' ? [0x526973, 0x6a7778, 0x657b79]
+    : district === 'blackglass' ? [0x46394b, 0x54455b, 0x424856] : [0x42545b, 0x4c595b, 0x596360];
+  // A shallow foundation meets the paving. The former 44 cm plinth buried
+  // the bottoms of garage doors and presented a step across their thresholds.
+  b(0x273b3e, x, 0.08, z, w + 0.36, 0.16, d + 0.36);
+  const individual = buildLandmarkShell(structure, o, district);
+  if (!individual) {
+    structure(c, x, h / 2, z, w, h, d, 0, 0, finish);
+    b(tint(c, 1.18), x, h - 0.25, z, w + 0.24, 0.5, d + 0.24);
+    b(roofing[variant % 3], x, h + 0.05, z, w - 0.65, 0.3, d - 0.65, 0, 0, Finish.roof);
+    for (const side of [-1, 1]) {
+      b(tint(c, 0.94), x + side * (w / 2 - 0.17), h + 0.4, z, 0.35, 0.8, d);
+      b(tint(c, 0.94), x, h + 0.4, z + side * (d / 2 - 0.17), w, 0.8, 0.35);
+    }
+    dressBuilding((color, px, py, pz, bw, bh, bd, ...finish) => {
+      // The diner's low checker trim must stop at the new central doorway.
+      if (o.kind === 'diner' && pz - bd / 2 > z + d / 2 && py + bh / 2 < 3.5 && Math.abs(px - x) - bw / 2 < 2.1) return;
+      structure(color, px, py, pz, bw, bh, bd, ...finish);
+    }, o, district, variant);
+  }
+  b(tint(c, 0.78), x, 0.9, z, w + 0.06, 1.7, d + 0.06);
+  // The old flood line survives on every port building.
+  b(0x837c60, x, 1.55, z, w + 0.12, 0.12, d + 0.12);
+  const { count, pitch } = facadeBays(w, individual ? streetWingFinish(o) : finish);
+  const entrance = namedDoorway(o), bays = o.kind === 'garage' ? garageDoorOffsets(o) : [];
+  for (let i = 0; i <= count; i += count > 9 ? 2 : 1) {
+    const px = (i - count / 2) * pitch;
+    const overBay = bays.some(door => Math.abs(door-px) < Math.min(4.3,w*.325)+.35);
+    const low = overBay ? 5.68 : Math.abs(px-entrance.offset)<entrance.opening/2+.38 ? 3.55 : .45;
+    if (h-.45>low) b(tint(c,.84),x+px,(low+h-.45)/2,z+d/2+.02,.28,h-.45-low,.12);
+    if (!individual) b(tint(c, .84), x + px, h / 2, z - d / 2 - .02, .28, h - .9, .12);
+  }
+  if (o.kind === 'rowhouse' && o.id.startsWith('city-')) {
+    // The end wall of the street wing leaves the shop entrance and its sign clear.
+    const wing = Math.max(5.4, Math.min(d * .26, 8.2));
+    accessGallery((px, pz, bw, bd, low, high, color, finish, shape, glow, yaw) =>
+      b(color, px, (low + high) / 2, pz, bw, high - low, bd, glow, yaw, finish, shape),
+      x + w / 2, z + d / 2 - wing / 2, Math.PI / 2, 3.25, 0, 0, h);
+  }
+  if (o.id === 'city-crown-headquarters') {
+    for(let i=0;i<=count;i+=2) {
+      const dx=(i-count/2)*pitch;
+      if (Math.abs(dx-entrance.offset)<entrance.opening/2+.78) continue;
+      b(0xc0b99d,x+dx,3.6,z+d/2+.29,.94,7.2,1.26);
+    }
+    b(0xcac2a4, x, 7.3, z + d / 2 - .4, w, .65, 2.4);
+  }
+  // Drains, service pipes and paint wear follow the building, never the drivable footprint.
+  b(0x89917c, x - w / 2 - .055, h * .50, z + d / 2 - 2.1, .20, h, .20);
+  const titleWidth = Math.min(w - 2, o.sign.length > 10 ? 25 : 18);
+  const bg = o.kind === 'club' ? '#232b39' : '#273b37';
+  const fg = `#${accent.toString(16).padStart(6, '0')}`;
+  const subtitle = o.id === 'rook-venn' ? 'RECOVERY · REPAIR · REPOSSESSION' : o.id === 'mercer' ? 'COFFEE · PIE · OPEN ALL NIGHT' : o.id === 'saint-electric' ? 'BLACKGLASS · EST. 1987' : o.id === 'bell-auto' ? 'BREAKWATER BAY · TESS BELL' : o.id === 'north-depot' ? 'NIGHT FREIGHT · LOCAL RUNS' : '';
+  const signZ = z + d / 2 - 2.65;
+  // Two sleepers hold the sign tray above the roof membrane.
+  for (const dx of [-titleWidth*.36,titleWidth*.36]) b(0x4c5353,x+dx,h+.39,signZ,.26,.57,3.55);
+  b(0x24333b, x, h + .85, signZ, titleWidth + .54, .38, 4.55);
+  const style=addressSignStyle(o,district);
+  sign(o.sign, x, h + 1.06, signZ, titleWidth, 4.25, fg, bg, true, subtitle,style);
+  sign(o.sign, x, h - 1.0, z + d / 2 + 0.16, titleWidth, 2.5, fg, bg, false,'',style);
+  if (o.kind === 'club') {
+    if (!individual) {
+      b(accent, x, h + 0.9, z - d / 2 + 0.25, w, 0.08, 0.13, 1.6);
+      for (const side of [-1, 1]) b(accent, x + side * (w / 2 - 0.25), h + 0.9, z, 0.13, 0.08, d, 1.4);
+    } else b(accent, x, h + .18, z + d / 2, w, .11, .13, 1.4);
+    b(accent, x, 3.8, z + d / 2 + 0.7, w - 3, 0.15, 1.5, 0.5);
+    pool(x, z + d / 2 + 3, accent, w + 10, 0.22, 0.55);
+  }
+  if (o.kind === 'garage') {
+    const doors = garageDoorOffsets(o);
+    for (const dx of doors) {
+      const doorWidth = Math.min(8.6, w * .65);
+      b(0x21332f, x + dx, 2.5, z + d / 2 + 0.09, doorWidth, 5, 0.12);
+      for (let y = 0.3; y < 4.8; y += 0.4) b(0x7d806b, x + dx, y, z + d / 2 + 0.17, doorWidth - .6, 0.16, 0.05);
+      b(0x425048, x+dx, 5.48, z+d/2+.19, Math.min(5.9,doorWidth), .26,.44);
+      b(0xf6c475, x + dx, 5.4, z + d / 2 + 0.5, Math.min(5.7, doorWidth), 0.16, 0.3, 0.9);
+      pool(x + dx, z + d / 2 + 4, 0xffb85d, 16, 0.26);
+    }
+  }
+  if (o.kind === 'diner') {
+    const opening = 4.2, sillWidth = (w + 1 - opening) / 2, glassWidth = (w - 2 - opening) / 2;
+    for (const side of [-1, 1]) {
+      b(0x485c54, x + side * (opening + sillWidth) / 2, 1.2, z + d / 2 + 0.3, sillWidth, 0.35, 1);
+      b(0xdaaa69, x + side * (opening + glassWidth) / 2, 3.3, z + d / 2 + 0.2, glassWidth, 2.1, 0.15, 0.36);
+    }
+    const panes = Math.ceil(glassWidth / 2.1);
+    for (const side of [-1,1]) for (let i=0; i<=panes; i++) {
+      const dx = side*(opening/2 + i*glassWidth/panes);
+      b(0xc0c1a6, x+dx,3.3,z+d/2+.28,.13,2.23,.12);
+    }
+    for (let dx = -w / 2; dx < w / 2; dx += 2) b(Math.floor(dx) % 4 ? 0x9e5e47 : 0xc6bca0, x + dx + 1, 4.9, z + d / 2 + 1.2, 1.95, 0.25, 2.8);
+    pool(x, z + d / 2 + 5, 0xffc17e, 30, 0.3, 0.55);
+  }
+  dressNamedEntrance(b, o);
+  dressLandmarkLife(b, o);
+}
+
 export function createCity(scene: THREE.Scene, uniforms = cityUniforms()): CityView {
   const root = new THREE.Group(); root.name = 'vesper-bay'; scene.add(root);
   const batch = new CityBatch(uniforms); const rand = seededRandom(19981016);
@@ -167,6 +294,7 @@ export function createCity(scene: THREE.Scene, uniforms = cityUniforms()): CityV
   const signMaterials = new Map<string, THREE.MeshBasicMaterial>();
   const pools: (CityLamp & { stretch: number })[] = [];
   const streetLamps: CityLamp[] = [];
+  const trees: TreeSite[] = [];
   const buildingLots = new Set<Collider>(), buildingMasses: LightBlocker[] = [];
   const shopfronts = namedFrontages(WORLD.obstacles);
 
@@ -174,7 +302,8 @@ export function createCity(scene: THREE.Scene, uniforms = cityUniforms()): CityV
     batch.box(c, x, y, z, w, h, d, e, r, finish, profile);
   }
   function structure(c: number, x: number, y: number, z: number, w: number, h: number, d: number, e = 0, r = 0, finish: FinishId = Finish.paint, profile?: RoofProfile): void {
-    b(c, x, y, z, w, h, d, e, r, finish, profile);
+    const wall = !profile || profile[4] === 'front' || profile[4] === 'back';
+    batch.box(c, x, y, z, w, h, d, e, r, finish, profile, wall && w >= 2.4 && d >= 2.4 && h >= 2.65);
     // The 2.5 m sky-light grid resolves roof volumes. Individual mullions and trim use live shadows.
     if (w >= 1 && d >= 1 && h >= .35) buildingMasses.push({ x, z, width: w, depth: d, height: h, base: y - h / 2, rotation: r, profile });
   }
@@ -185,10 +314,13 @@ export function createCity(scene: THREE.Scene, uniforms = cityUniforms()): CityV
     const material = new THREE.MeshBasicMaterial({ map: glow, color: 0xffffff, transparent: true, opacity: .23, depthWrite: false, blending: THREE.AdditiveBlending });
     material.onBeforeCompile = shader => {
       shader.uniforms.uWet = uniforms.uWet;
-      shader.fragmentShader = 'uniform float uWet;\n' + shader.fragmentShader.replace('#include <map_fragment>', `#include <map_fragment>
+      shader.uniforms.uWeatherTime = uniforms.uWeatherTime;
+      shader.uniforms.uRain = uniforms.uRain;
+      shader.fragmentShader = 'uniform float uWet,uWeatherTime,uRain;\n' + shader.fragmentShader.replace('#include <map_fragment>', `#include <map_fragment>
         vec2 q=vMapUv-.5;
-        float ripple=.63+.22*sin(q.y*191.+sin(q.x*37.+q.y*23.)*3.2)+.15*sin(q.y*71.-q.x*53.);
-        float reflection=exp(-abs(q.x)*39.)*exp(-abs(q.y+.07)*5.3)*ripple;
+        float phase=uWeatherTime*uRain;
+        float ripple=.56+.27*sin(q.y*191.+sin(q.x*37.+q.y*23.-phase*.65)*3.2+phase*1.7)+.17*sin(q.y*71.-q.x*53.+phase);
+        float reflection=exp(-abs(q.x+.012*sin(q.y*39.+phase))*33.)*exp(-abs(q.y+.07)*5.3)*ripple;
         diffuseColor.a *= .54+uWet*.34;
         diffuseColor.rgb *= 1. + uWet*reflection*2.65;`);
     };
@@ -209,11 +341,11 @@ export function createCity(scene: THREE.Scene, uniforms = cityUniforms()): CityV
       mesh.renderOrder = 1; mesh.computeBoundingSphere(); root.add(mesh);
     }
   }
-  function sign(text: string, x: number, y: number, z: number, w: number, h: number, color: string, background = '#17292b', flat = true, subtitle = ''): THREE.Mesh {
-    const key = `${text}:${color}:${background}:${subtitle}`;
+  function sign(text: string, x: number, y: number, z: number, w: number, h: number, color: string, background = '#17292b', flat = true, subtitle = '', style?: SignStyle): THREE.Mesh {
+    const key = `${text}:${color}:${background}:${subtitle}:${style??''}`;
     let material = signMaterials.get(key);
     if (!material) {
-      const tex = signTexture(text, color, background, subtitle); textures.push(tex);
+      const tex = signTexture(text, color, background, subtitle,style); textures.push(tex);
       material = new THREE.MeshBasicMaterial({ map: tex, color: 0xffffff, toneMapped: false });
       signMaterials.set(key, material); surfaces.push(material);
     }
@@ -224,7 +356,7 @@ export function createCity(scene: THREE.Scene, uniforms = cityUniforms()): CityV
   function stripe(x: number, z: number, w: number, d: number, color = 0xa5a591): void {
     const onRoad = WORLD.roads.vertical.some(road => Math.abs(road - x) < 7.1) || WORLD.roads.horizontal.some(road => Math.abs(road - z) < 7.1);
     if (onRoad && railwayAt(x, z, Math.max(w, d) / 2)) return;
-    b(color, x, onRoad ? 0.074 : 0.138, z, w, 0.012, d);
+    b(color, x, onRoad ? 0.074 : 0.138, z, w, 0.012, d, 0, 0, Finish.roadPaint);
   }
 
   // A raised piece of city ends at the seawall. Its geometry makes the harbor boundary readable.
@@ -336,20 +468,7 @@ export function createCity(scene: THREE.Scene, uniforms = cityUniforms()): CityV
     b(0x9b9e84, o.x, o.height, o.z, alongX ? o.width : 0.08, 0.08, alongX ? 0.08 : o.depth);
   }
   function tree(x: number, z: number, h: number): void {
-    const twist = Math.sin(x * 7 + z) * .65;
-    b(0x424a44, x, .135, z, 3.4, .19, 3.4);
-    b(0x795d4c, x, h * .31, z, .58, h * .62, .6);
-    for (let i = 0; i < 5; i++) {
-      const angle = i * 2.40 + twist, reach = h * (i === 4 ? .13 : .28);
-      const dx = Math.cos(angle) * reach, dz = Math.sin(angle) * reach;
-      for (let step = 1; step <= 3; step++) {
-        const t = step / 3;
-        b(0x71594c, x + dx * t, h * (.39 + .28 * t) + i * .08, z + dz * t, .62 - t * .17, h * .16, .62 - t * .17);
-      }
-      const y = h * (i === 4 ? .99 : .76) + .18 * (i % 2);
-      b(i % 2 ? 0xb1bb85 : 0x8f9e6b, x + dx, y, z + dz, h * .47, h * .34, h * .45, 0, twist * .35, Finish.foliage);
-      b(0xbbba8e, x + dx * .84, y + h * .17, z + dz * .86, h * .34, h * .18, h * .32, 0, twist * .35, Finish.foliage);
-    }
+    trees.push(plantStreetTree(b, x, z, h));
   }
   function streetProp(o: Collider): boolean {
     const { x, z, width: w, depth: d, height: h } = o;
@@ -357,12 +476,7 @@ export function createCity(scene: THREE.Scene, uniforms = cityUniforms()): CityV
     if (o.kind === 'tree') {
       tree(x, z, h);
     } else if (o.kind === 'dumpster') {
-      b(0x243a37, x, .17, z, w - .2, .34, d - .2);
-      b(c, x, h / 2, z, w, h - .25, d);
-      b(0x263e3a, x, h + .05, z, w + .15, .2, d + .1);
-      for (const dx of [-w * .38, w * .38]) b(0x9b9271, x + dx, h * .55, z + d / 2 + .03, .18, h * .6, .08);
-      b(0xd0c29c, x - w * .16, h + .18, z + .1, .65, .04, .5, 0, .2);
-      for (const dx of [-w * .3, w * .3]) b(0x1d3432, x + dx, .11, z + d * .36, .45, .25, .45);
+      buildRefuseSkip(b, o);
     } else if (o.kind === 'barricade') {
       for (const dx of [-w * .37, w * .37]) {
         b(0x646956, x + dx, h * .42, z, .25, h * .84, d);
@@ -373,18 +487,7 @@ export function createCity(scene: THREE.Scene, uniforms = cityUniforms()): CityV
     } else if (o.kind === 'planter') {
       gardenFeature(b, o);
     } else if (o.kind === 'stall') {
-      const awning = [c, 0xb47659, 0x587e79, 0x8e6175][Math.abs(Math.round(x + z * .5)) % 4];
-      for (const dx of [-w * .44, w * .44]) for (const dz of [-d * .42, d * .42]) b(0x7e795f, x + dx, h / 2, z + dz, .15, h, .15);
-      for (let dx = -w / 2; dx < w / 2; dx += 1.25) {
-        const fabric = Math.round(dx * 4) % 2 ? awning : 0xd5c6a7;
-        b(fabric, x + dx + .6, h, z, 1.2, .2, d + .6);
-        b(fabric, x + dx + .6, h - .20, z + d * .5 + .29, 1.2, .45, .12);
-      }
-      b(0x66523d, x, .75, z + d * .2, w - 1, 1.5, d * .36);
-      for (let dx = -w * .33; dx <= w * .33; dx += 1.4) {
-        b(0x9d8052, x + dx, 1.6, z + d * .2, 1.2, .35, d * .31);
-        b(dx > 0 ? 0xa4a060 : 0x9e654b, x + dx, 1.85, z + d * .2, .95, .24, d * .23);
-      }
+      marketStall(b,o);
     } else if (o.kind === 'monument') {
       if (o.id.includes('memorial')) {
         b(0x4f6059, x, .25, z, w, .5, d);
@@ -392,30 +495,10 @@ export function createCity(scene: THREE.Scene, uniforms = cityUniforms()): CityV
         for (let y = 1.3; y < h - .4; y += .4) b(0x3a504c, x, y, z + d * .26, w * .28, .05, .03);
         b(0xb7ae83, x, h + .1, z, w * .4, .2, d * .55);
       } else {
-        b(c, x, .4, z, w, .8, d);
-        b(0x427979, x, .82, z, w - 1.5, .08, d - 1.5, .1);
-        b(0xa6ae94, x, h / 2, z, 2, h, 2);
-        b(0xa99d83, x, h + .1, z, 4.8, .45, 3.4);
-        b(0xb7c3a7, x, h + .12, z, 3.4, .46, 4.8);
-        b(0x588780, x, h + .4, z, 2.7, .2, 2.7);
-        b(0xc3bda2, x, h + .94, z, .72, 1.15, .72);
-        for (const side of [-1, 1]) {
-          b(0xc3b9a0, x + side * (w / 2 - .32), .89, z, .56, .25, d);
-          b(0xc3b9a0, x, .89, z + side * (d / 2 - .32), w, .25, .56);
-          for (let j = 0; j < 7; j++) {
-            const t = j / 6, reach = 1.95 + 2.14 * t, y = h + .36 + .68 * Math.sin(t * Math.PI) - 1.64 * t * t;
-            b(0x92bbc0, x + side * reach, y, z, .45, .22, .22, .10);
-            b(0x92bbc0, x, y, z + side * reach, .22, .22, .45, .10);
-          }
-        }
+        gardenFountain(partsAt(b,x,z),Math.min(w,d));
       }
     } else if (o.kind === 'tank') {
-      b(0x394b43, x, .3, z, w + .3, .6, d + .3);
-      b(c, x, h / 2, z, w, h, d);
-      for (const y of [1, h * .5, h - .5]) b(0x4f6256, x, y, z, w + .15, .18, d + .15);
-      b(0x9aa28a, x, h + .1, z, w - .8, .2, d - .8);
-      for (let y = .5; y < h; y += .6) b(0x434e3d, x + w / 2 + .1, y, z, .2, .12, 1.3);
-      b(0xcbb270, x, h * .5, z + d / 2 + .03, 2.4, 1.8, .05);
+      serviceTank(partsAt(b,x,z),w,d,h,c);
     } else return false;
     return true;
   }
@@ -423,6 +506,7 @@ export function createCity(scene: THREE.Scene, uniforms = cityUniforms()): CityV
     if (o.kind === 'street-detail') return;
     if (o.id === 'bell-infield') return;
     if (o.id.startsWith('railway-buffer-')) return;
+    if (o.id.startsWith(OVERPASS_PILLAR_PREFIX)) return;
     if (streetProp(o)) return;
     if (o.kind === 'container') { container(o); return; }
     if (o.kind === 'fence') { fence(o); return; }
@@ -442,12 +526,7 @@ export function createCity(scene: THREE.Scene, uniforms = cityUniforms()): CityV
       return;
     }
     if (o.kind === 'utility') {
-      for (let x = -2.1; x <= 2.1; x += 2.1) for (let z = -1.7; z <= 1.7; z += 1.7) {
-        const height = 0.7 + rand() * 1.4;
-        b(0x796850, o.x + x, height / 2, o.z + z, 1.8, height, 1.45);
-        b(0x9a825c, o.x + x, height + 0.04, o.z + z, 1.85, 0.08, 1.5);
-        b(0x4a4e40, o.x + x, height / 2, o.z + z + 0.75, 0.12, height, 0.05);
-      }
+      buildYardFreight(b, o, rand);
       return;
     }
     const { x, z, width: w, depth: d, height: h } = o;
@@ -464,98 +543,7 @@ export function createCity(scene: THREE.Scene, uniforms = cityUniforms()): CityV
         } : undefined);
       return;
     }
-    const c = o.color ?? 0x56665e; const accent = o.accent ?? 0xbbab7e;
-    const variant = Math.abs(Math.round(x * 17 + z * 31 + h * 7));
-    const finish = o.kind === 'rowhouse' ? Finish.brick : o.kind === 'warehouse' || o.kind === 'garage' ? Finish.steel
-      : o.kind === 'club' || o.kind === 'diner' ? Finish.glass : Finish.limestone;
-    const roofing = district === 'low-ward' ? [0x68514c, 0x625958, 0x4c575b] : district === 'crown-hill' ? [0x526973, 0x6a7778, 0x657b79]
-      : district === 'blackglass' ? [0x46394b, 0x54455b, 0x424856] : [0x42545b, 0x4c595b, 0x596360];
-    // A shallow foundation meets the paving. The former 44 cm plinth buried
-    // the bottoms of garage doors and presented a step across their thresholds.
-    b(0x273b3e, x, 0.08, z, w + 0.36, 0.16, d + 0.36);
-    const individual = buildLandmarkShell(structure, o, district);
-    if (!individual) {
-      structure(c, x, h / 2, z, w, h, d, 0, 0, finish);
-      b(tint(c, 1.18), x, h - 0.25, z, w + 0.24, 0.5, d + 0.24);
-      b(roofing[variant % 3], x, h + 0.05, z, w - 0.65, 0.3, d - 0.65, 0, 0, Finish.roof);
-      for (const side of [-1, 1]) {
-        b(tint(c, 0.94), x + side * (w / 2 - 0.17), h + 0.4, z, 0.35, 0.8, d);
-        b(tint(c, 0.94), x, h + 0.4, z + side * (d / 2 - 0.17), w, 0.8, 0.35);
-      }
-      dressBuilding((color, px, py, pz, bw, bh, bd, ...finish) => {
-        // The diner's low checker trim must stop at the new central doorway.
-        if (o.kind === 'diner' && pz - bd / 2 > z + d / 2 && py + bh / 2 < 3.5 && Math.abs(px - x) - bw / 2 < 2.1) return;
-        structure(color, px, py, pz, bw, bh, bd, ...finish);
-      }, o, district, variant);
-    }
-    b(tint(c, 0.78), x, 0.9, z, w + 0.06, 1.7, d + 0.06);
-    // The old flood line survives on every port building.
-    b(0x837c60, x, 1.55, z, w + 0.12, 0.12, d + 0.12);
-    for (let px = -w / 2 + 1.5; px < w / 2; px += 5.5) {
-      b(tint(c, 0.84), x + px, h / 2, z + d / 2 + .02, .28, h - .9, .12);
-      if (!individual) b(tint(c, .84), x + px, h / 2, z - d / 2 - .02, .28, h - .9, .12);
-    }
-    if (o.kind === 'rowhouse' && o.id.startsWith('city-')) {
-      // Fire-escape landings and striped shop awnings break up tenement walls.
-      // All landings are above head height and leave the ground alley open.
-      for (let y = 3.2; y < h - 1; y += 3.2) {
-        b(0x334947, x - w * .16, y, z + d / 2 + .45, 3.2, .13, .85);
-        b(0x5f7266, x - w * .16, y + .65, z + d / 2 + .87, 3.2, .09, .09);
-        for (const dx of [-1.3, 1.3]) b(0x4b6258, x - w * .16 + dx, y + .35, z + d / 2 + .85, .08, .7, .08);
-      }
-    }
-    if (o.id === 'city-vesper-radio') {
-      for (const side of [-1, 1]) b(0x8f7466, x + side * 1.4, h + 7, z, .28, 14, .28);
-      for (let y = h + 1; y < h + 14; y += 2) b(0xa69a7d, x, y, z, 3.2, .15, .15);
-      b(0xd18b6c, x, h + 14.5, z, .45, .4, .45, 1.5);
-    }
-    if (o.id === 'city-crown-headquarters') {
-      for (let dx = -w * .4; dx <= w * .4; dx += 6) b(0xc0b99d, x + dx, 3.6, z + d / 2 - .4, 1.5, 7.2, 1.5);
-      b(0xcac2a4, x, 7.3, z + d / 2 - .4, w, .65, 2.4);
-    }
-    // Drains, service pipes and paint wear follow the building, never the drivable footprint.
-    b(0x89917c, x - w / 2 - 0.1, h * 0.48, z + d / 2 - 2.1, 0.17, h * 0.94, 0.17);
-    const titleWidth = Math.min(w - 2, o.sign.length > 10 ? 25 : 18);
-    const bg = o.kind === 'club' ? '#232b39' : '#273b37';
-    const fg = `#${accent.toString(16).padStart(6, '0')}`;
-    const subtitle = o.id === 'rook-venn' ? 'RECOVERY · REPAIR · REPOSSESSION' : o.id === 'mercer' ? 'COFFEE · PIE · OPEN ALL NIGHT' : o.id === 'saint-electric' ? 'BLACKGLASS · EST. 1987' : o.id === 'bell-auto' ? 'BREAKWATER BAY · TESS BELL' : o.id === 'north-depot' ? 'NIGHT FREIGHT · LOCAL RUNS' : '';
-    const signZ = z + d / 2 - 2.65;
-    b(0x24333b, x, h + .85, signZ, titleWidth + .54, .38, 4.55);
-    sign(o.sign, x, h + 1.06, signZ, titleWidth, 4.25, fg, bg, true, subtitle);
-    sign(o.sign, x, h - 1.0, z + d / 2 + 0.16, titleWidth, 2.5, fg, bg, false);
-    if (o.kind === 'club') {
-      if (!individual) {
-        b(accent, x, h + 0.9, z - d / 2 + 0.25, w, 0.08, 0.13, 1.6);
-        for (const side of [-1, 1]) b(accent, x + side * (w / 2 - 0.25), h + 0.9, z, 0.13, 0.08, d, 1.4);
-      } else b(accent, x, h + .18, z + d / 2, w, .11, .13, 1.4);
-      b(accent, x, 3.8, z + d / 2 + 0.7, w - 3, 0.15, 1.5, 0.5);
-      pool(x, z + d / 2 + 3, accent, w + 10, 0.22, 0.55);
-    }
-    if (o.kind === 'garage') {
-      const doors = garageDoorOffsets(o);
-      for (const dx of doors) {
-        const doorWidth = Math.min(8.6, w * .65);
-        b(0x21332f, x + dx, 2.5, z + d / 2 + 0.09, doorWidth, 5, 0.12);
-        for (let y = 0.3; y < 4.8; y += 0.4) b(0x7d806b, x + dx, y, z + d / 2 + 0.17, doorWidth - .6, 0.16, 0.05);
-        b(0xf6c475, x + dx, 5.4, z + d / 2 + 0.5, Math.min(5.7, doorWidth), 0.16, 0.3, 0.9);
-        pool(x + dx, z + d / 2 + 4, 0xffb85d, 16, 0.26);
-      }
-    }
-    if (o.kind === 'diner') {
-      const opening = 4.2, sillWidth = (w + 1 - opening) / 2, glassWidth = (w - 2 - opening) / 2;
-      for (const side of [-1, 1]) {
-        b(0x485c54, x + side * (opening + sillWidth) / 2, 1.2, z + d / 2 + 0.3, sillWidth, 0.35, 1);
-        b(0xdaaa69, x + side * (opening + glassWidth) / 2, 3.3, z + d / 2 + 0.2, glassWidth, 2.1, 0.15, 0.36);
-      }
-      for (let dx = -w / 2 + 2; dx < w / 2; dx += 3.7) {
-        if (Math.abs(dx) < opening / 2 + .15) continue;
-        b(0xc0c1a6, x + dx, 3.3, z + d / 2 + 0.3, 0.15, 2.3, 0.1);
-      }
-      for (let dx = -w / 2; dx < w / 2; dx += 2) b(Math.floor(dx) % 4 ? 0x9e5e47 : 0xc6bca0, x + dx + 1, 4.9, z + d / 2 + 1.2, 1.95, 0.25, 2.8);
-      pool(x, z + d / 2 + 5, 0xffc17e, 30, 0.3, 0.55);
-    }
-    dressNamedEntrance(b, o);
-    dressLandmarkLife(b, o);
+    buildNamedExterior(o, district, b, structure, sign, pool);
   }
   for (const o of WORLD.obstacles) building(o);
 
@@ -586,44 +574,47 @@ export function createCity(scene: THREE.Scene, uniforms = cityUniforms()): CityV
       b(0xb8aa8f, x, .15, z - 10, 8, .04, 50, 0, 0, Finish.paving);
       b(0xb8aa8f, x, .16, z - 10, 51, .04, 6, 0, 0, Finish.paving);
       for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
-        const bx = x + sx * 13, bz = z - 10 + sz * 11;
-        b(0x9d9781, bx, .18, bz, 13, .14, 8, 0, 0, Finish.paving);
-        b(0x3e5746, bx, .34, bz, 11.8, .28, 6.8, 0, 0, Finish.lawn);
-        for (const edge of [-1, 1]) {
-          b(0x516951, bx, .53, bz + edge * 2.45, 10.4, .48, .75, 0, 0, Finish.lawn);
-          b(0x516951, bx + edge * 4.95, .53, bz, .7, .48, 4.8, 0, 0, Finish.lawn);
-        }
-        for (let i = -3; i <= 3; i++) b(0xd3b585, bx + i, .54, bz + (i % 2) * .48, .7, .42, .75, 0, 0, Finish.flower);
+        parterre(partsAt(b,x,z),sx,sz);
       }
       sign('HIGHWATER GARDENS', x, .19, z + 11, 28, 3, '#d3d1ad', '#5f705a');
     } else if (site.site === 'housing') {
-      b(0x756047, x, .15, z + 1, 25, .05, 29);
-      for (const dx of [-11, 11]) stripe(x + dx, z + 1, .14, 27, 0xaead88);
-      for (const dz of [-12, 14]) stripe(x, z + dz, 22, .14, 0xaead88);
-      stripe(x, z + 1, 22, .14, 0xaead88);
-      b(0x7c8c80, x, 2.4, z - 12, .2, 4.8, .2);
-      b(0xb8b699, x, 4.3, z - 11.4, 3, 1.7, .18);
-      b(0xaf7b54, x, 3.6, z - 10.9, 1.1, .1, .7);
-      for (const dx of [-9, 9]) b(0x586b5f, x + dx, 7, z - 3, .1, .1, 28);
-      for (const dz of [-12, -6, 0, 6]) b(dz % 4 ? 0x9b8c75 : 0x7d8d8c, x - 9, 6.5, z + dz, .12, 1, 1.6);
+      basketballCourt(partsAt(b,x,z));
+    } else if (site.site === 'civic') {
+      surveyRose(partsAt(b,x,z));
+    } else if (site.site === 'shipyard') {
+      const p=partsAt(b,x,z);
+      // The wash-down channel runs beside the laydown area. Its grille is flush with the yard.
+      p(5.4,9,1.06,24,.119,.153,0x3c4b4d,Finish.paint);
+      for(const u of [4.91,5.89]) p(u,9,.10,24,.152,.177,0x9c9584,Finish.paint);
+      for(let i=0;i<43;i++) p(5.4,-2.75+i*.55,.91,.14,.152,.17,0x7b8075,Finish.paint);
+      for(const t of [-1,1]) {
+        p(-5.1+t*4.18,6,.15,14.2,.139,.161,0xb69c70,Finish.roadPaint);
+        p(-5.1,6+t*7.1,8.5,.16,.139,.161,0xb69c70,Finish.roadPaint);
+      }
+      serviceBayWear(b,x-5.1,z+5.0,.138,7.45);
     } else if (site.site === 'terminal') {
-      for (const dx of [-12, 12]) for (let dz = 10; dz < 24; dz += 4) stripe(x + dx, z + dz, 7, .12, 0xb8b992);
-      sign('LAST FERRY · 23:10', x, .18, z + 11, 24, 3, '#cad1b5', '#435d55');
+      const terminal=WORLD.obstacles.find(o=>o.id==='city-ferry-terminal');
+      if(terminal) {
+        const u=terminal.x-terminal.width*.29,v=terminal.z+terminal.depth/2+.80, p=partsAt(b,u,v);
+        for(const dx of [-3.4,3.4]) p(dx,0,.23,1.70,4.83,5.19,0x475853,Finish.paint);
+        p(0,0,10.98,2.29,5.18,5.43,0x414f4d,Finish.paint);
+        sign('LAST FERRY · 23:10',u,5.446,v,10.80,2.14,'#e6d3a4','#364d4d');
+      }
+      const p=partsAt(b,x,z);
+      for(const sx of [-1,1]) {
+        p(sx*6.3,9,.18,22,.145,.164,0xc0b89b,Finish.roadPaint);
+        for(let i=0;i<6;i++) p(sx*9.1,1+i*3.4,4.8,.18,.145,.164,0xbeaf89,Finish.roadPaint);
+      }
+    } else if (site.site==='freight') {
+      const exchange=WORLD.obstacles.find(o=>o.id==='city-freight-exchange');
+      if(exchange) freightApron(partsAt(b,exchange.x,exchange.z+exchange.depth/2),exchange.width);
     } else if (site.site === 'market' || site.site === 'night-market') {
       for (const dx of [-22, 22]) for (const dz of [-17, 1, 19]) pool(x + dx, z + dz, site.site === 'market' ? 0xeac282 : 0xd49fc7, 14, .15);
-      b(0x485e52, x, 4.1, z - 2, 48, .1, .1);
-      for (let dx = -20; dx <= 20; dx += 4) b(0xf1c98e, x + dx, 4, z - 2, .22, .26, .22, 1.5);
-      for (const row of [-13, 13]) {
-        for (let i = 0; i < 12; i++) {
-          const sag = Math.sin(i / 11 * Math.PI), px = x - 21 + i * 3.8, py = 4.65 - sag * 1.1;
-          b(0x474b4c, px, py, z + row, 3.85, .09, .09);
-          b(i % 3 === 0 ? 0xed916c : 0xffda96, px, py - .21, z + row, .27, .42, .27, 1.3);
-          if (i % 2 === 0) b(i % 4 ? 0x668b86 : 0xb67b62, px + 1, py - .34, z + row, 1.05, .68, .12);
-        }
-      }
+      marketLights(partsAt(b,x,z),site.site==='night-market');
     }
   }
   buildRailway(b);
+  buildOverpassFootings(b, pool);
 
   // Crown's service yard is a physical encounter space, including the usable
   // cutaway shelter. Low perimeter panels contrast with opaque cover stacks.
@@ -699,6 +690,10 @@ export function createCity(scene: THREE.Scene, uniforms = cityUniforms()): CityV
   sign('SERVICE BAY', -110, .17, 60.5, 13, 2.2, '#ded4a6', '#405b51');
   sign('BELL AUTO', -110, .18, 73, 17, 2.2, '#efd6a4', '#314b43');
   pool(-110, 65, 0xf6c275, 27, .22, .65);
+  serviceBayWear(b,-116,60.2,.123,5.8);
+  serviceBayWear(b,-104,59.9,.123,6.7);
+  serviceBayWear(b,-53,30.8,.121,6.4);
+  serviceBayWear(b,-35,30.1,.121,4.8);
   // Tess's tool bench and stacked tires sit against the closed workshop wall.
   b(0x9d674a, -120, 1.1, 55.3, 4.8, 2.2, 1.2);
   b(0xc0b295, -120, 2.26, 55.3, 5, .12, 1.4);
@@ -861,23 +856,37 @@ export function createCity(scene: THREE.Scene, uniforms = cityUniforms()): CityV
         gl_Position=projectionMatrix*mvPosition;
         #include <fog_vertex>
       }`,
-    fragmentShader: `varying vec3 vPosition; uniform float uWeatherTime,uWind; uniform float uPiers[9]; uniform vec3 uHarborSky;
+    fragmentShader: `varying vec3 vPosition; uniform float uWeatherTime,uWind,uRain; uniform float uPiers[9]; uniform vec3 uHarborSky;
       #include <fog_pars_fragment>
       float hash(vec2 p){vec3 q=fract(vec3(p.xyx)*.1031);q+=dot(q,q.yzx+33.33);return fract((q.x+q.y)*q.z);}
       float noise(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(hash(i),hash(i+vec2(1,0)),f.x),mix(hash(i+vec2(0,1)),hash(i+1.),f.x),f.y);}
       void main(){
-        vec2 p=vPosition.xz; float t=uWeatherTime*(.38+uWind*.65);
-        float swell=noise(p*vec2(.12,.39)+vec2(t*.14,-t*.26));
-        float chop=noise(p*vec2(.73,2.85)+vec2(swell,t*.64));
+        vec2 p=vPosition.xz; float t=uWeatherTime;
+        float swell=noise(p*vec2(.12,.39)+vec2(t*.11,-t*.19));
+        float chop=noise(p*vec2(.73,2.85)+vec2(swell,t*.57));
+        float phase=dot(p,vec2(.43,.82))-t*1.56+4.2*swell;
+        float wave=.5+.5*sin(phase);
+        float crest=smoothstep(.83,.995,wave)*smoothstep(.38,.81,chop+.18*swell);
         float glint=smoothstep(.55,.86,chop*.64+swell*.36);
-        vec3 col=mix(vec3(.010,.031,.047),uHarborSky*.29,.17+.52*swell)+vec3(.015,.032,.044)*glint;
+        vec3 col=mix(vec3(.010,.033,.048),uHarborSky*.45,.14+.50*swell)+vec3(.017,.031,.038)*glint;
+        col+=uWind*wave*vec3(.008,.017,.022);
+        col+=smoothstep(.43,1.05,uWind)*crest*vec3(.34,.43,.44);
         float dx=2000.; for(int i=0;i<9;i++){float v=p.x-uPiers[i];if(abs(v)<abs(dx))dx=v;}
         float wake=exp(-abs(abs(dx)-8.1)*1.35)*(1.-smoothstep(147.,152.,p.y))*step(112.,p.y);
         float foam=exp(-abs(p.y-113.)*.85)+wake;
-        col+=vec3(.21,.30,.31)*foam*(.35+.65*glint);
-        float offset=abs(dx)-6.6+(chop-.5)*(.8+.046*abs(p.y-148.));
+        col+=vec3(.21,.30,.31)*foam*(.33+uWind*.45+.66*glint);
+        float swash=exp(-abs(p.y-(113.9+wave*(.28+uWind*1.28)))*2.1);
+        col+=vec3(.19,.27,.26)*swash*(.27+uWind)*(.28+.72*chop);
+        float offset=abs(dx)-6.6+(chop-.5)*(.52+.88*uWind+.046*abs(p.y-148.));
         float streak=exp(-abs(offset)*.57)*exp(-abs(p.y-148.)*.048)*(.09+glint*1.7);
         col+=mix(vec3(.34,.68,.81),vec3(1.0,.52,.16),step(0.,dx))*streak;
+        if(uRain>.02) {
+          vec2 grid=p*.93, id=floor(grid);
+          float seed=hash(id), age=fract(t*(.76+seed*.32)+seed*21.);
+          float radius=length(fract(grid)-vec2(.35+.3*seed,.5));
+          float ring=1.-smoothstep(.009,.023+min(.05,fwidth(radius)),abs(radius-.32*sqrt(age)));
+          col+=vec3(.035,.052,.064)*ring*(1.-age)*uRain;
+        }
         gl_FragColor=vec4(col,1.0);
         #include <fog_fragment>
       }`,
@@ -892,6 +901,7 @@ export function createCity(scene: THREE.Scene, uniforms = cityUniforms()): CityV
   for (let x = minX - 28; x <= maxX + 28; x += 36) b(0x2a3f40, x, 6, minZ - 30, 29, 12 + rand() * 10, 35);
   b(0x26413e, centerX, -0.5, minZ - 38, width + 136, 0.8, 66);
 
+  dressGutters(b);
   buildStreetDetails(b, sign, (x, z, margin) => railwayAt(x, z, margin) || drivewayAt(x, z, margin));
   textures.push(dressCityStreets(root, b, CITY_DRESSING));
   batch.build(root);
@@ -899,7 +909,9 @@ export function createCity(scene: THREE.Scene, uniforms = cityUniforms()): CityV
   const lightField = bakeDistrictIrradiance(WORLD.bounds, [...WORLD.obstacles.filter(o => !buildingLots.has(o)), ...buildingMasses], pools);
   uniforms.uDistrictLight.value = lightField.texture;
   uniforms.uDistrictBounds.value.copy(lightField.bounds);
-  textures.push(lightField.texture);
+  const weatherMap = bakeWeatherMap(lightField.heights, lightField.texture.image.width, lightField.bounds, trees);
+  uniforms.uWeatherMap.value = weatherMap;
+  textures.push(lightField.texture, weatherMap);
   root.userData.cityStats = {
     blocks: CITY_BLOCKS.length, landmarks: CITY_LANDMARKS.length, collisionFootprints: WORLD.obstacles.length,
     geometryBatches: batch.batches.size, sharedBoxMaterials: batch.materials.size,
@@ -909,10 +921,11 @@ export function createCity(scene: THREE.Scene, uniforms = cityUniforms()): CityV
   };
 
   return {
-    streetLamps,
+    streetLamps, trees,
     update(dt, time, reducedMotion, yardProtected = false, relayReset = false) {
       relayLamp.material.color.setHex(relayReset ? 0x86fca5 : 0xf3a343);
-      ship.position.y = reducedMotion ? 0 : Math.sin(time * 0.35) * 0.08;
+      ship.position.y = reducedMotion ? 0 : Math.sin(time * .35) * (.035 + .15 * uniforms.uWind.value);
+      ship.rotation.z = reducedMotion ? 0 : Math.sin(time * .31 + .6) * .008 * uniforms.uWind.value;
       protectionBanner.visible = protectionBay.visible = yardProtected;
     },
     dispose() {

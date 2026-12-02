@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { AUDIO_TRANSIENT_LIMIT, AudioEngine, type AudioFrame } from '../game/audio';
 import { WEAPONS, type FirearmId } from '../game/weapon-catalog';
 import { WeaponSoundBank } from '../game/weapon-audio';
+import { OpeningVoicePlayer } from '../game/opening-voice';
 import { readFile } from 'node:fs/promises';
 import type { GameEvent } from '../game/core/types';
 
@@ -71,6 +72,36 @@ async function withAudio(run: (audio: AudioEngine, context: ContextStub) => void
 }
 
 const frame: AudioFrame = { speed: 0, throttle: 0, handbrake: false, inVehicle: false, pursuit: 'clear', paused: false };
+
+test("June's street mic follows earned airtime through interference, menus, and leaving the scene", async t => {
+  const starts = t.mock.method(OpeningVoicePlayer.prototype,'play');
+  const prepares = t.mock.method(OpeningVoicePlayer.prototype,'prepare');
+  await withAudio((audio, context) => {
+    audio.prepareNight('house-rule');
+    assert.ok(!prepares.mock.calls.some(call=>call.arguments[0]==='dead-air-testimony'));
+    audio.prepareNight('dead-air');
+    const mic = prepares.mock.calls.find(call=>call.arguments[0]==='dead-air-testimony')!.this;
+    assert.ok(mic instanceof OpeningVoicePlayer);
+    assert.notEqual(mic,audio.opening);
+    assert.deepEqual(prepares.mock.calls.filter(call=>call.this===mic).map(call=>call.arguments[1]),['audio/street-jobs/dead-air-testimony.ogg']);
+    const at={x:9,z:5};
+    const tick = (time:number,live:boolean,paused=false) => audio.update({...frame,paused,broadcast:{time,live,at}});
+    const heard = () => starts.mock.calls.filter(call=>call.this===mic).map(call=>call.arguments[1]);
+    tick(.05,true);
+    context.advance(.10); tick(.15,true);
+    assert.deepEqual(heard(),[.05]);
+    tick(.16,false); assert.equal(mic.scene,undefined);
+    context.advance(2.1); tick(.16,false); assert.deepEqual(heard(),[.05]);
+    tick(.16,true); assert.deepEqual(heard(),[.05,.16]);
+    audio.setPaused(true); assert.equal(mic.scene,undefined);
+    context.advance(5); tick(.20,true,true); assert.equal(mic.scene,undefined);
+    tick(.20,true); assert.deepEqual(heard(),[.05,.16,.20]);
+    context.advance(6); tick(.25,true); assert.deepEqual(heard(),[.05,.16,.20,.25]);
+    assert.deepEqual(starts.mock.calls.at(-1)?.arguments[2],at);
+    audio.update(frame); assert.equal(mic.scene,undefined);
+    assert.equal(audio.opening?.scene,undefined);
+  });
+});
 const reloadFrame = (weapon: FirearmId, progress: number): AudioFrame => ({ ...frame,
   combat: { equipped: weapon, reloadWeapon: weapon, reloadTimer: WEAPONS[weapon].reloadTime * (1 - progress) } });
 

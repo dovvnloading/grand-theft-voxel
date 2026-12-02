@@ -1,13 +1,9 @@
 import { CITY_LANDMARKS, HARBOR_STREET_FURNITURE, HARBOR_STREET_TREES, districtAt, type CityDistrictId } from '../city-content';
 import { CAMPAIGN_LOCATIONS } from '../campaign-content';
-import type { CivilianRole } from '../civilian-cast';
-import type { StreetDetail } from '../city-dressing';
 import { clearFootSegment } from './foot-navigation';
 import type { Vec2, WorldDefinition } from './types';
 
-export interface CrowdRoute { a: Vec2; b: Vec2; length: number }
-export type StreetActivity = 'talk' | 'queue' | 'browse' | 'play' | 'listen' | 'sit';
-export interface StreetPost extends Vec2 { activity: StreetActivity; heading: number; role?: CivilianRole }
+export interface CrowdRoute { a: Vec2; b: Vec2; length: number; heading?: number }
 export interface WalkPlan { legs: CrowdRoute[]; slots: number; closed: boolean }
 
 const spacing: Record<CityDistrictId, number> = {
@@ -15,7 +11,7 @@ const spacing: Record<CityDistrictId, number> = {
 };
 
 function segment(a: Vec2, b: Vec2): CrowdRoute {
-  return { a, b, length: Math.hypot(b.x - a.x, b.z - a.z) };
+  return { a, b, length: Math.hypot(b.x - a.x, b.z - a.z), heading: Math.atan2(b.x - a.x, a.z - b.z) };
 }
 
 /** Opposing streams have their own lanes. A blocked frontage breaks a circuit
@@ -113,83 +109,4 @@ export function sidewalkPlans(world: WorldDefinition): WalkPlan[] {
     }
   }
   return plans;
-}
-
-type Gathering = 'break' | 'line' | 'audience' | 'stalls';
-type GatheringScript = readonly [Gathering, number, number, readonly CivilianRole[]];
-/** Local offsets from public landmark forecourts leave their central mission approach open. */
-const gatherings: Record<string, GatheringScript> = {
-  'rook-venn': ['break', -9, -10, ['mechanic', 'rigger', 'courier', 'stevedore']],
-  'mercer-diner': ['break', 12, -3, ['server', 'regular', 'stevedore', 'cook', 'postie', 'shopper']],
-  'ferry-terminal': ['line', -10, -5, ['ferryman', 'clerk', 'student', 'courier', 'regular', 'shopper', 'nurse', 'stevedore']],
-  'ship-repair': ['break', -8, -4, ['welder', 'rigger', 'mechanic', 'stevedore', 'courier', 'welder']],
-  'low-ward-clinic': ['line', -9, -9, ['nurse', 'pensioner', 'clerk', 'regular', 'shopper']],
-  'long-night-memorial': ['stalls', -9, -11, ['regular', 'pensioner', 'reporter', 'shopper']],
-  'canal-market': ['stalls', -13, -8, ['fishmonger', 'shopper', 'regular', 'cook', 'courier', 'server', 'pensioner', 'shopper',
-    'nurse', 'student', 'courier', 'cook', 'postie', 'gardener', 'shopper', 'regular', 'student', 'fishmonger']],
-  'sutter-court': ['break', -8, -7, ['student', 'postie', 'regular', 'pensioner', 'shopper', 'runner']],
-  'union-garage': ['break', 10, -5, ['mechanic', 'welder', 'rigger', 'mechanic', 'courier', 'postie']],
-  'freight-exchange': ['line', -9, -4, ['clerk', 'courier', 'stevedore', 'rigger', 'postie', 'courier']],
-  scrapworks: ['break', -9, -4, ['welder', 'mechanic', 'rigger', 'courier']],
-  'civic-hall': ['line', 10, -8, ['clerk', 'attorney', 'reporter', 'postie', 'clerk', 'regular', 'shopper']],
-  'dispatch-archive': ['line', -10, -8, ['clerk', 'courier', 'reporter', 'postie', 'attorney']],
-  'vesper-radio': ['break', 9, -5, ['reporter', 'musician', 'stagehand', 'collector']],
-  'crown-headquarters': ['break', 10, -6, ['attorney', 'clerk', 'courier', 'reporter']],
-  'highwater-gardens': ['break', 9, -8, ['gardener', 'pensioner', 'runner', 'regular', 'shopper']],
-  'title-office': ['line', -10, -7, ['attorney', 'clerk', 'reporter', 'courier', 'regular']],
-  'blackglass-palace': ['line', 11, -9, ['stagehand', 'dancer', 'collector', 'musician', 'dancer', 'student', 'reporter', 'regular', 'dancer']],
-  'blue-hour-arcade': ['audience', 10, -6, ['musician', 'collector', 'student', 'dancer', 'stagehand', 'regular', 'musician']],
-  'lantern-court': ['stalls', 12, -8, ['cook', 'server', 'shopper', 'dancer', 'collector', 'student', 'regular', 'shopper',
-    'musician', 'dancer', 'collector', 'regular', 'courier', 'server', 'stagehand', 'clerk', 'shopper', 'student']],
-};
-
-export function streetPosts(world: WorldDefinition): StreetPost[] {
-  const posts: StreetPost[] = [];
-  const cast = (x: number, z: number, heading: number, activity: StreetActivity, role?: CivilianRole) => {
-    const post = { x, z, heading, activity, role };
-    if (clearFootSegment(post, post, world, .66)) posts.push(post);
-  };
-  for (const site of CITY_LANDMARKS) {
-    // Custom/test worlds can share city coordinates without sharing a venue.
-    const buildingId = site.id === 'mercer-diner' ? 'mercer' : site.site === 'existing' ? site.id : 'city-' + site.id;
-    if (!world.obstacles.some(o => o.id === buildingId)) continue;
-    const script = gatherings[site.id];
-    if (!script) continue;
-    const [scene, dx, dz, roles] = script, x = site.position.x + dx, z = site.position.z + dz;
-    roles.forEach((role, i) => {
-      if (scene === 'line') {
-        cast(x + .28 * Math.sin(i * 4.1), z + i * 1.5, i === 0 ? Math.PI : .13 * Math.sin(i), 'queue', role);
-      } else if (scene === 'break') {
-        // Triangles of co-workers, turned toward their own conversation.
-        const angle = (i % 3) * Math.PI * 2 / 3 + .35;
-        cast(x + Math.floor(i / 3) * 4.3 + Math.sin(angle) * 1.15, z - Math.cos(angle) * 1.15, angle + Math.PI, 'talk', role);
-      } else if (scene === 'audience') {
-        if (!i) cast(x, z, Math.PI, 'play', role);
-        else {
-          const angle = (i / roles.length - .5) * 2.5, radius = 3.4 + (i % 2) * .8;
-          cast(x + Math.sin(angle) * radius, z + Math.cos(angle) * radius, -angle, 'listen', role);
-        }
-      } else if (site.site === 'market' || site.site === 'night-market') {
-        // Stalls face the centre aisle on both sides. A seller and two customers
-        // share an awning, then the next cluster picks up at a different stall.
-        const aisle = i % 2 ? 1 : -1, row = Math.floor(i / 2) % 3;
-        const position = Math.floor(i / 6), along = [-2.7, .4, 2.8][position];
-        cast(site.block.x + aisle * (15.7 - .42 * position), site.block.z - 17 + row * 18 + along + Math.sin(i * 2.7) * .4,
-          aisle * (1.4 + .22 * Math.cos(i)), 'browse', role);
-      } else {
-        const angle = (i - (roles.length - 1) / 2) * .26;
-        cast(x + Math.sin(angle) * 6, z + Math.cos(angle) * 6, -.15 + angle, 'browse', role);
-      }
-    });
-  }
-  for (const box of world.obstacles) {
-    const item = box as Partial<StreetDetail>;
-    if (item.detailKind !== 'bench' || item.yaw === undefined || item.seed === undefined || item.seed % 3 === 0) continue;
-    const yaw = item.yaw, along = item.seed % 2 ? .62 : -.62;
-    // Simulation feet are at the clear front of the bench. The sitting pose
-    // extends back onto its slats and stands here immediately on disturbance.
-    cast(box.x + Math.cos(yaw) * along + Math.sin(yaw) * 1.12,
-      box.z - Math.sin(yaw) * along + Math.cos(yaw) * 1.12, Math.PI - yaw, 'sit');
-  }
-  return posts;
 }

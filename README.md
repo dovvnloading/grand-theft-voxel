@@ -73,6 +73,10 @@ The three original firearms now have distinct mechanical handling, staged reload
 
 ### Make the next repair bill
 
+**Night Work** adds ten chance encounters across all six districts. Watch for a street lead while driving between assignments. Find the diamond on the map, step out and press **E** or controller **Y** beside the contact. At Sutter Court, Mick runs a two-round fight with one house rule. At the freight exchange, Bo needs two people through a closing gate. In Crown Hill, a woman recognizes her own pawned pearls and the man holding them starts to run.
+
+The work pays once per story. Open **Missions & Objectives** to see who got paid, who got home and what you decided. [All ten street stories](docs/35-night-work.md)
+
 **Twelve repeatable city contracts** give you reasons to keep driving after the next conversation ends. Visit a contact and press **E** to take the work. City jobs are available before the opening assignment and between story jobs.
 
 | Dispatch | Earn it |
@@ -205,6 +209,7 @@ Walk over a loose case or ammunition tin on foot. Use **E** at an authorized hea
 | Steer | A / D | Left stick |
 | Handbrake | Space | A |
 | Walk / sprint | WASD / Shift | Left stick / A |
+| Hold a firearm on a pedestrian | Hold right mouse | Hold right stick toward them |
 | Aim / fire or strike | Mouse / left click or F | Right stick / RT |
 | Select weapon | 1 unarmed · 2 sidearm · 3 compact · 4 scattergun; or HUD slots | D-pad left for unarmed |
 | Browse the full arsenal | B or the Arsenal button; arrows / Tab and Enter | D-pad up; D-pad to browse, A to equip |

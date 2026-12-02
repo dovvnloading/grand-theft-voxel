@@ -110,7 +110,9 @@ export const radioLines: readonly DialogueLine[] = [
 ];
 
 /** Short reactive lines. Trigger once or behind an appropriate cooldown. */
+import { HOME_CALL } from './safehouse';
 export const EVENT_DIALOGUE: Readonly<Record<string, readonly DialogueLine[]>> = {
+  home_call: HOME_CALL,
   pursuit_searching: [
     { speaker: 'DENNY', text: "Don't bring that noise back here." },
     { speaker: 'MARA', text: 'I’m working on it.' },

@@ -65,8 +65,8 @@ function localGraph(from: Vec2, to: Vec2, world: WorldDefinition, index: WorldCo
   if (cache.regions.size >= 48) cache.regions.delete(cache.regions.keys().next().value!);
   cache.regions.set(key, graph); return graph;
 }
-function localRoute(from: Vec2, to: Vec2, world: WorldDefinition, index: WorldCollisionIndex, margin = 24): Vec2[] {
-  const clear = (a: Vec2, b: Vec2) => clearIndexedRouteSegment(a, b, world, index, FOOT_RADIUS - .02);
+function localRoute(from: Vec2, to: Vec2, world: WorldDefinition, index: WorldCollisionIndex, margin = 24, radius = FOOT_RADIUS - .02): Vec2[] {
+  const clear = (a: Vec2, b: Vec2) => clearIndexedRouteSegment(a, b, world, index, radius);
   if (clear(from, to)) return [{ ...from }, { ...to }];
   const graph = localGraph(from, to, world, index, margin), nodes = [...graph.nodes, { ...from }, { ...to }];
   const start = nodes.length - 2, finish = nodes.length - 1;
@@ -95,15 +95,15 @@ function localRoute(from: Vec2, to: Vec2, world: WorldDefinition, index: WorldCo
   return [];
 }
 /** Nearby feet use cover corners; long trips join the shared city street network. */
-export function findFootRoute(from: Vec2, to: Vec2, world: WorldDefinition): Vec2[] {
+export function findFootRoute(from: Vec2, to: Vec2, world: WorldDefinition, radius = FOOT_RADIUS - .02): Vec2[] {
   const index = worldCollisionIndex(world);
-  const clear = (a: Vec2, b: Vec2) => clearIndexedRouteSegment(a, b, world, index, FOOT_RADIUS - .02);
+  const clear = (a: Vec2, b: Vec2) => clearIndexedRouteSegment(a, b, world, index, radius);
   if (!clear(from, from) || !clear(to, to)) return [];
   if (clear(from, to)) return [{ ...from }, { ...to }];
   if (distance(from, to) <= 200) {
-    const local = localRoute(from, to, world, index);
+    const local = localRoute(from, to, world, index, 24, radius);
     if (local.length) return local;
-    const wider = localRoute(from, to, world, index, 80);
+    const wider = localRoute(from, to, world, index, 80, radius);
     if (wider.length) return wider;
   }
   const street = findStreetRoute(from, to, world);
@@ -113,7 +113,7 @@ export function findFootRoute(from: Vec2, to: Vec2, world: WorldDefinition): Vec
       .filter(point => distance(p, point) <= 160 && clear(point, point)).sort((a, b) => distance(p, a) - distance(p, b));
     const paths: Vec2[][] = [];
     for (const anchor of candidates.slice(0, 8)) {
-      const path = localRoute(p, anchor, world, index);
+      const path = localRoute(p, anchor, world, index, 24, radius);
       if (path.length) paths.push(path);
       if (paths.length === 3) break;
     }

@@ -1,0 +1,19 @@
+.hud.at-home .wanted,.hud.at-home .map-cluster,.hud.at-home .vehicle-cluster,.hud.at-home .objective-panel,.hud.at-home #destination-label,.hud.at-home #encounter-panel,.hud.at-home .touch-foot-actions,.hud.at-home #driving-hint,.hud.at-home #forecast{display:none}
+.hud.at-home .location-lockup .tiny-logo{color:#bed1bd}
+.hud.at-home .bottom-center{left:50%;width:min(440px,82vw);max-width:none;transform:translateX(-50%)}
+.cabinet-panel{width:min(790px,92vw);max-height:88dvh;display:flex;flex-direction:column}
+.cabinet-panel[hidden]{display:none}
+.cabinet-tools{display:flex;align-items:center;gap:1rem;margin:.75rem 0 1rem}
+.cabinet-tools label,.cabinet-columns h3{font-size:.8rem;letter-spacing:.08em;text-transform:uppercase}
+.cabinet-tools select{font:inherit;background:#272825;color:#eee6d6;border:1px solid #655e50;padding:.35rem .6rem}
+.cabinet-columns{display:grid;grid-template-columns:1fr 1fr;gap:1rem;min-height:0}
+.cabinet-columns section{display:flex;flex-direction:column;min-height:0}
+.cabinet-columns h3{margin:0 0 .5rem;color:#bfbdad}
+.cabinet-columns h3 small{color:#e0ae72;margin-left:.4rem}
+.cabinet-items{overflow-y:auto;max-height:44dvh;min-height:9rem;border-block:1px solid #514a40;scrollbar-width:thin}
+.cabinet-items button{width:100%;display:flex;align-items:center;justify-content:space-between;gap:.5rem;text-align:left;background:transparent;color:#f2eadc;border:0;border-bottom:1px solid #474239;padding:.72rem .45rem;font:inherit;cursor:pointer}
+.cabinet-items button:hover,.cabinet-items button:focus-visible{background:#39372e}
+.cabinet-items button span{display:grid;gap:.16rem}.cabinet-items small,.cabinet-items p{font-size:.74rem;color:#c1b7a8}
+.cabinet-items b{font-size:.7rem;letter-spacing:.05em;color:#e5b783}.cabinet-items p{padding:0 .45rem}
+.map-home{margin-block:.7rem 1rem;border-left:2px solid #91b8aa;padding-left:.65rem}.map-home .text-button{margin-right:.8rem}
+@media(max-width:560px){.cabinet-columns{gap:.45rem}.cabinet-items button{align-items:flex-start;flex-direction:column}.cabinet-panel{padding:1rem}}

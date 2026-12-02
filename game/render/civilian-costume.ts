@@ -149,3 +149,20 @@ export function belongings(part: VoxelPart, outfit: Outfit, waist: number, x: nu
       part(x + .01, y + .182, z - .105, .18, .045, .18, paper); break;
   }
 }
+
+const canopyColors = [[0x87485a, 0xae6976], [0x527c7b, 0x78a29a], [0xb38a53, 0xd7b47d],
+  [0x63728d, 0x8a9db1], [0xbfaa83, 0xe1cda1]];
+
+/** A stepped, eight-sided canopy reads from the overhead camera. The shaft meets the left hand. */
+export function umbrella(part: VoxelPart, ped: CrowdPedestrian, x: number, y: number, z: number, openness: number) {
+  const [paint, crownPaint] = canopyColors[ped.haircut + (ped.features % 2)], width = .24 + openness * 1.16;
+  const crown = y + .94, mid = x + .12, front = z + .12;
+  part(x, y + .42, z, .055, .91, .055, 0x594c42);
+  for (let row = -2; row <= 2; row++) {
+    const edge = Math.abs(row);
+    part(mid, crown - edge * .068, front + row * width * .193, width * (1 - edge * edge * .084),
+      .09 + (2 - edge) * .03, width * .215, paint);
+  }
+  part(mid, crown + .085, front, .48 * width, .085, .45 * width, crownPaint);
+  part(mid, crown + .153, front, .072, .09, .072, 0xb9a585);
+}

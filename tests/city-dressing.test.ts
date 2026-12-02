@@ -22,7 +22,7 @@ test('street scenes keep stable addresses when world data is reordered or alread
   assert.equal(new Set(CITY_DRESSING.map(piece => piece.id)).size, CITY_DRESSING.length);
   assert.ok(CITY_DRESSING.length > 400 && CITY_DRESSING.length < 550, 'composed scenes fill safe courts with a bounded prop budget');
   assert.equal(new Set(CITY_DRESSING.map(piece => piece.districtId)).size, 6);
-  assert.equal(new Set(CITY_DRESSING.map(piece => piece.detailKind)).size, 10);
+  assert.equal(new Set(CITY_DRESSING.map(piece => piece.detailKind)).size, Object.keys(STREET_DETAIL_DIMENSIONS).length);
 });
 
 test('furniture keeps the roads, sidewalks, central cross lanes and side courts clear', () => {

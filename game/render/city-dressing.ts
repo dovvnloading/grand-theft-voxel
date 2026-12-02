@@ -233,6 +233,31 @@ export function dressCityStreets(root: THREE.Group, box: CityBox, details: reado
       p(-.62, 1.14, .06, 1.32, .21, .88, accent, Finish.paint, [.93, .82, .02, 0]);
       p(1.06, 1.14, .19, .42, .32, .44, iron); p(1.06, 1.33, .19, .62, .09, .35, 0x9eaaa0);
       p(.39, 1.065, -.39, .48, .045, .30, cream);
+    } else if (item.detailKind === 'refuse-pickup') {
+      // Shop sweepings put out for collection. The cartons are tied flat so
+      // they stay put in the coastal wind. Two uneven sacks lean against them.
+      const sacks = [[-.72,.24,.82,.65],[-.22,-.24,.77,.79]];
+      for (const [dx,dz,size,rise] of sacks) {
+        const bag = dx<-.5 ? 0x414846 : 0x393e46;
+        p(dx,.10+rise*.24,dz,size,rise*.48,size*.84,bag,Finish.paint,[.91,.97,.03,0]);
+        p(dx+.03,.10+rise*.65,dz,size*.91,rise*.34,size*.81,bag,Finish.paint,[.17,.21,.13,-.08]);
+        p(dx+.09,.10+rise*.87,dz-.04,.17,rise*.11,.17,0x65665b);
+      }
+      const card = districtId==='blackglass'?0x918061:0xaa8c64;
+      for (let n=0; n<4; n++) {
+        p(.61,.15+n*.074,.10,.92-n*.025,.074,.88, n%2?card:0x876c51,Finish.paint,undefined,0,n%2?.06:-.05);
+      }
+      for (const dx of [.32,.89]) p(dx,.416,.10,.038,.021,.86,0xd0c6a2);
+      p(.66,.417,.24,.26,.016,.18,cream);
+      p(.67,.427,.24,.18,.008,.04,0x65695f);
+      if (districtId==='blackglass') {
+        // Returnable glass left in the cut-down drinks crate.
+        p(.55,.26,-.49,.82,.31,.38,0x725d4c);
+        for (const dx of [.31,.56,.78]) {
+          p(dx,.48,-.49,.15,.25,.15,0x506c59);
+          p(dx,.64,-.49,.069,.095,.069,0x74816b);
+        }
+      }
     } else {
       p(0, .51, 0, .86, .89, .75, accent, Finish.paint, [.92, .94, 0, 0]);
       for (const s of [-1, 1]) p(s * .34, .12, -.28, .17, .22, .19, iron);

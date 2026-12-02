@@ -1,5 +1,7 @@
 import * as THREE from 'three';
 import { sampleDistrictIrradiance } from './district-irradiance';
+import { sampleWeatherMap } from './weather-map';
+import { roadWater, weatherNoise } from './weather-surfaces';
 
 /** Depth and color both come from the opaque city render. Postprocessing never renders a second city. */
 export const streetLighting = {
@@ -9,6 +11,8 @@ export const streetLighting = {
     tVisibility: { value: null }, viewSize: { value: new THREE.Vector2() }, occlusionStrength: { value: .85 },
     uDistrictLight: { value: null }, uDistrictBounds: { value: new THREE.Vector4() },
     toEye: { value: new THREE.Vector3() }, airDensity: { value: 0 },
+    uCloudNoise: { value: null }, uCloudOffset: { value: new THREE.Vector2() }, uHarborSky: { value: new THREE.Color() },
+    uWeatherMap: { value: null }, uWeatherBounds: { value: new THREE.Vector4() }, uRain: { value: 0 },
     reflectedStep: { value: new THREE.Vector3() }, depthSpan: { value: 600 },
     wet: { value: 0 }, time: { value: 0 }, grain: { value: .004 },
   },
@@ -17,7 +21,11 @@ export const streetLighting = {
     uniform mat4 clipToWorld; uniform vec3 reflectedStep; uniform vec2 pixel,viewSize; uniform float occlusionStrength;
     uniform float depthSpan,wet,time,grain; uniform bool detailed;
     uniform vec3 toEye; uniform float airDensity;
+    uniform sampler2D uCloudNoise; uniform vec2 uCloudOffset; uniform vec3 uHarborSky; uniform float uRain;
     ${sampleDistrictIrradiance}
+    ${sampleWeatherMap}
+    ${weatherNoise}
+    ${roadWater}
 
     float visibility(float z,vec2 slope){
       vec2 size=vec2(textureSize(tVisibility,0)), lattice=vUv*size-.5, f=fract(lattice);
@@ -44,8 +52,8 @@ export const streetLighting = {
     vec3 reflection(vec3 start,vec2 ground,float finish){
       // March in UV/depth space. An orthographic projection has a constant step per world metre.
       float lo=.25; vec3 stepRay=reflectedStep;
-      vec2 ripple=vec2(filmGrain(ground*vec2(1.2,3.5)),filmGrain(ground*.73+27.5))-.5;
-      stepRay.xy+=ripple*pixel*(.18+.42*finish);
+      vec2 ripple=vec2(filmGrain(ground*vec2(1.2,3.5)+time*.31),filmGrain(ground*.73+27.5-time*.67))-.5;
+      stepRay.xy+=ripple*pixel*(.14+.46*finish+uRain*.75);
       for(int i=0;i<11;i++){
         float hi=lo+1.+float(i)*.43; vec3 ray=start+stepRay*hi;
         if(any(lessThan(ray.xy,vec2(.002))) || any(greaterThan(ray.xy,vec2(.998)))) break;
@@ -68,26 +76,37 @@ export const streetLighting = {
     }
     void main(){
       vec4 col=texture2D(tDiffuse,vUv); vec2 p=vUv-.5;
+      float depth=texture2D(tDepth,vUv).x;
+      vec3 world=(clipToWorld*vec4(vUv*2.-1.,depth*2.-1.,1.)).xyz;
       if(detailed){
-        float depth=texture2D(tDepth,vUv).x;
         vec2 slope=vec2(dFdx(depth),dFdy(depth))*depthSpan;
         float ao=visibility(depth*depthSpan,slope), luma=dot(col.rgb,vec3(.2126,.7152,.0722));
         float shade=(1.-pow(ao,1.45))*occlusionStrength*(1.-.80*smoothstep(.35,1.6,luma));
         col.rgb*=1.-shade*vec3(1.,.95,.84);
-        vec4 world=clipToWorld*vec4(vUv*2.-1.,depth*2.-1.,1.);
-        if(airDensity>.003 && world.y<18. && depth<.999){
-          // Integrate lamp-lit mist along the visible ray. An opaque roof terminates the ray above street level.
-          vec3 mist=districtIrradiance(world.xyz+toEye*2.,vec3(0.)).rgb*.39
-            +districtIrradiance(world.xyz+toEye*6.,vec3(0.)).rgb*.39
-            +districtIrradiance(world.xyz+toEye*11.8,vec3(0.)).rgb*.22;
-          col.rgb+=mist*airDensity;
-        }
         if(wet>.02 && world.y>-.09 && world.y<.22 && abs(reflectedStep.y)>.0008){
-          vec2 road=abs(mod(world.xz+40.,80.)-40.);
+          vec2 road=streetAxes(world.xz);
           float roadFilm=1.-smoothstep(6.7,9.6,min(road.x,road.y));
-          float finish=filmGrain(world.xz*vec2(.28,.56))*.72+filmGrain(world.xz*2.)*.28;
-          col.rgb+=reflection(vec3(vUv,depth),world.xz,finish)*wet*wet*(.085+.23*roadFilm)*(.38+.62*finish);
+          vec4 site=weatherSite(world.xz);
+          float pool=standingWater(world.xz,wet,site.a)*smoothstep(-2.5,.15,world.y-roofHeight(site));
+          col.rgb+=reflection(vec3(vUv,depth),world.xz,1.-pool)*wet*(.055+.09*roadFilm+.62*pool);
         }
+      }
+      if(airDensity>.015 && world.y<40. && depth<.999){
+        // Integrate two advecting layers up to the opaque surface. High roofs emerge first;
+        // along the quay the lowest bank reaches farther inland before breaking up.
+        vec2 flow=uCloudOffset;
+        vec2 nearBank=texture2D(uCloudNoise,world.xz*vec2(.0051,.0082)+flow*.70).rg;
+        vec2 highBank=texture2D(uCloudNoise,(world.xz+toEye.xz*11.)*vec2(.0032,.0068)+flow*.37+vec2(.32,.71)).gb;
+        float billow=smoothstep(.25,.78,nearBank.x*.65+highBank.x*.35);
+        float shore=smoothstep(40.,132.,world.z);
+        float ceiling=5.+billow*19.+shore*5.;
+        float low=1.-smoothstep(-1.,ceiling,max(-1.,world.y));
+        float column=low*(.05+billow*.55+.16*nearBank.y)+(.05+.12*highBank.y)*(1.-smoothstep(8.,36.,world.y));
+        float fog=1.-exp(-column*airDensity*(.78+shore*.15));
+        vec3 inscatter=uHarborSky*(.61+.27*highBank.x);
+        vec3 lamps=districtIrradiance(world+toEye*3.4,vec3(0.)).rgb;
+        if(detailed) lamps=lamps*.62+districtIrradiance(world+toEye*8.2,vec3(0.)).rgb*.38;
+        col.rgb=mix(col.rgb,inscatter+min(lamps,vec3(1.65))*.41,fog);
       }
       float n=fract(sin(dot(vUv+fract(time),vec2(12.9898,78.233)))*43758.5453)-.5;
       col.rgb*=1.-.24*dot(p*1.15,p*1.15);

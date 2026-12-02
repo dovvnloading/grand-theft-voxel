@@ -10,14 +10,20 @@ export function garageDoorOffsets(site: Collider): readonly number[] {
 
 /** Named places need the same legible, grounded entrances as ordinary shops.
  * The geometry is shallow facade detail, not a new inaccessible vestibule. */
-export function dressNamedEntrance(box: CityBox, site: Collider): void {
-  const { x, z, width: w, depth: d, height: h } = site, front = z + d / 2;
+export function namedDoorway(site: Collider) {
+  const w = site.width;
   const industrial = site.kind === 'warehouse' || site.kind === 'garage';
   // Crown's existing columns are six metres apart; use the middle of a bay.
   const offset = site.id === 'city-crown-headquarters' ? -1.8
     : site.kind === 'garage' ? site.id.startsWith('city-') ? 0 : w * .37
     : site.kind === 'warehouse' ? w * .32 : 0;
   const opening = industrial ? 1.22 : site.kind === 'club' ? 4.2 : site.kind === 'rowhouse' ? 3 : 3.4;
+  return { industrial, offset, opening };
+}
+
+export function dressNamedEntrance(box: CityBox, site: Collider): void {
+  const { x, z, width: w, depth: d, height: h } = site, front = z + d / 2;
+  const { industrial, offset, opening } = namedDoorway(site);
   const part: Part = (px, pz, width, depth, bottom, top, color, finish, profile, glow, yaw) =>
     box(color, px, (bottom + top) / 2, pz, width, top - bottom, depth, glow, yaw, finish, profile);
   glazedEntrance(part, x + offset, front, Math.min(opening, w - 1), Math.min(3.15, h - .85),

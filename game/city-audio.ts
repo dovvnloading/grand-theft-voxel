@@ -3,6 +3,8 @@ import { CITY_LANDMARKS, districtAt, type CityDistrictId } from './city-content'
 import { WORLD } from './world';
 import { RAILWAYS } from './rail-network';
 import { STREET_DRAINS } from './street-plan';
+import { PedestrianVoices, type StreetSpeaker } from './pedestrian-voices';
+import { STREET_JOB_FOLEY, streetJobRecording } from './street-job-takes';
 import type { Vec2, VehicleKind } from './core/types';
 import type { RadioStationId } from './radio-content';
 
@@ -25,14 +27,17 @@ export interface CityAudioFrame {
   listener: Vec2; inVehicle: boolean; vehicleKind?: VehicleKind; vehicleBody?: RideBody; vehicleHealth: number;
   speed: number; throttle: number; handbrake: boolean; horn?: boolean;
   rain: number; wind: number; wet: number;
+  snowCover?: number;
   pursuit: 'clear' | 'alert' | 'pursuit' | 'searching' | 'cooldown';
   patrol?: Vec2; traffic: readonly TrafficSample[];
   station?: RadioStationId; radioOn: boolean; speaking: boolean;
+  crowd?: readonly StreetSpeaker[];
+  dialogueBusy?: boolean;
   /** Where a flame or extinguisher stream is running this frame. */
   flame?: Vec2; spray?: Vec2;
   /** Panicking pedestrians near the listener and where they are. */
   panic?: Vec2 & { count: number };
-  musician?: Vec2;
+  musician?: Vec2 & { pulse: number };
 }
 
 /** Interface cues skip the pause mute; street sounds outside sit behind the car body. */
@@ -168,8 +173,11 @@ export class CitySoundBank {
   private readonly nextEmit = new Map<number, number>();
   private readonly passed = new Map<string, number>();
   private readonly loads = new AbortController();
+  private readonly nightBuffers = new Map<string, Promise<AudioBuffer | undefined>>();
+  private silenceSerial = 0;
   private readonly exterior: GainNode;
   private readonly exteriorFilter: BiquadFilterNode;
+  readonly streetVoices: PedestrianVoices;
   private readonly nodes: AudioNode[] = [];
   private bed?: CityDistrictId;
   private bedCandidate?: CityDistrictId;
@@ -181,8 +189,7 @@ export class CitySoundBank {
   private nextTrafficPass = 0;
   private nextHorn = 0;
   private nextPanic = 0;
-  private nextPluck = 0;
-  private buskerBeat = 0;
+  private lastPluck = -1;
   private guitar?: PeriodicWave;
   private guitarPan?: StereoPannerNode;
   private panicCount = 0;
@@ -199,6 +206,7 @@ export class CitySoundBank {
     this.exterior = this.keep(context.createGain());
     this.exterior.connect(this.exteriorFilter);
     this.exteriorFilter.connect(buses.ambience);
+    this.streetVoices = new PedestrianVoices(context, this.exterior);
   }
 
   /** True once at least one take of this sound is decoded. */
@@ -208,6 +216,28 @@ export class CitySoundBank {
 
   preload(): Promise<void> {
     return Promise.all(CORE.map(id => this.want(id))).then(() => undefined);
+  }
+
+  prepareNight(id: string): Promise<AudioBuffer | undefined> | undefined {
+    if (!STREET_JOB_FOLEY.has(id) || !this.context.decodeAudioData || this.disposed) return;
+    let pending = this.nightBuffers.get(id);
+    if (!pending) {
+      const path = (import.meta.env?.BASE_URL ?? './') + streetJobRecording(id, 'sfx');
+      pending = fetch(path, { signal: this.loads.signal }).then(async response =>
+        response.ok ? this.context.decodeAudioData(await response.arrayBuffer()) : undefined
+      ).catch(() => undefined);
+      this.nightBuffers.set(id, pending);
+    }
+    return pending;
+  }
+
+  async nightFoley(id: string, at: Vec2): Promise<void> {
+    const serial = this.silenceSerial;
+    const buffer = await this.prepareNight(id);
+    const listener = this.frame?.listener;
+    if (!buffer || !listener || this.disposed || serial !== this.silenceSerial) return;
+    const distance = Math.hypot(at.x-listener.x, at.z-listener.z);
+    this.playBuffer(buffer, this.buses.effects, .90 * falloff(distance, 42), {pan:panFor(at,listener)});
   }
 
   /** Recorded foley for gameplay feedback. Returns false to keep the synth fallback.
@@ -265,12 +295,14 @@ export class CitySoundBank {
     this.frame = frame;
     const now = this.context.currentTime, p = frame.listener;
     const inside = frame.inVehicle;
-    this.target(this.exteriorFilter.frequency, inside ? 1300 : 18000, .18);
+    this.streetVoices.update(frame.crowd, p, frame.speaking || !!frame.dialogueBusy || (inside && Math.abs(frame.speed) > 8), frame.pursuit !== 'clear' || !!frame.panic);
+    const snow = frame.snowCover ?? 0;
+    this.target(this.exteriorFilter.frequency, inside ? 1300 - snow * 210 : 18000 - snow * 9900, .24);
     this.target(this.exterior.gain, (inside ? .6 : 1) * (frame.speaking ? .55 : 1), .2);
 
     this.updateBed(p, dt);
     this.updateEmitters(frame, now);
-    this.playBusker(frame.musician, p, now);
+    this.playBusker(frame.dialogueBusy || frame.speaking ? undefined : frame.musician, p, now);
 
     const rain = clamp(frame.rain, 0, 1), wind = clamp(frame.wind, 0, 1);
     this.loop('street-rain', 'wx-street-rain', this.exterior, rain > .04 ? rain * .62 : 0);
@@ -290,7 +322,7 @@ export class CitySoundBank {
     // Small engines rev higher through the same speed range.
     const rate = twoWheels ? clamp(.78 + speed / 40 + throttle * .2, .75, 2.2) : clamp(.72 + speed / 48 + throttle * .16, .7, 2);
     for (const id of ENGINES) this.loop('engine:' + id, id, this.buses.vehicle, inside && id === engine ? .3 + throttle * .3 + speed * .003 : 0, rate);
-    this.loop('wet-roll', 'car-wet-roll', this.buses.vehicle, inside ? (Math.min(speed, 30) / 30) ** 1.2 * (.3 + .55 * clamp(frame.wet, 0, 1)) * (twoWheels ? .55 : 1) : 0, .85 + Math.min(speed, 60) / 110);
+    this.loop('wet-roll', 'car-wet-roll', this.buses.vehicle, inside ? (Math.min(speed, 30) / 30) ** 1.2 * (.20 + .65 * clamp(frame.wet, 0, 1)) * (twoWheels ? .55 : 1) * (1 - snow * .48) : 0, .85 + Math.min(speed, 60) / 110 - snow * .16);
     this.loop('horn', 'car-horn-player', this.buses.vehicle, inside && frame.horn ? .55 : 0, 1, 0, .025);
     this.loop('rattle', 'car-damage-rattle', this.buses.vehicle, inside && frame.vehicleHealth < 65 && speed > 2.5 ? (65 - frame.vehicleHealth) / 65 * Math.min(speed / 18, 1) * .45 : 0);
     this.loop('am-hiss', 'radio-am-hiss', this.buses.vehicle, inside && frame.radioOn && frame.station === 'wvb-civic' ? .09 : 0);
@@ -334,6 +366,8 @@ export class CitySoundBank {
   }
 
   silence(): void {
+    this.silenceSerial++;
+    this.streetVoices.silence();
     for (const source of this.shots) {
       try { source.stop(); } catch { /* Already stopped. */ }
     }
@@ -433,6 +467,11 @@ export class CitySoundBank {
     if (level <= .002 || this.shots.size >= 24) return false;
     const buffer = this.pick(id);
     if (!buffer) return false;
+    return this.playBuffer(buffer,destination,level,options);
+  }
+
+  private playBuffer(buffer: AudioBuffer, destination: AudioNode, level: number, options: { pan?: number; rate?: number; delay?: number; ui?: boolean }): boolean {
+    if (level <= .002 || this.shots.size >= 24) return false;
     const context = this.context, at = context.currentTime + (options.delay ?? 0);
     const source = context.createBufferSource();
     source.buffer = buffer;
@@ -456,13 +495,13 @@ export class CitySoundBank {
    * and releasing the decoded bed or emitter after a long silence. */
   /** A fingerpicked street waltz on the exterior bus. Only the performer at
    * their post plays. A dropped frame skips time instead of queuing missed notes. */
-  private playBusker(at: Vec2 | undefined, listener: Vec2, now: number): void {
-    if (!at || now < this.nextPluck) return;
+  private playBusker(at: CityAudioFrame['musician'], listener: Vec2, now: number): void {
+    if (!at || at.pulse === this.lastPluck) return;
     const level = falloff(Math.hypot(at.x - listener.x, at.z - listener.z), 24);
     if (level <= .01) return;
-    const step = this.buskerBeat % 6, chord = BUSKER_CHORDS[Math.floor(this.buskerBeat / 6) % BUSKER_CHORDS.length];
-    this.buskerBeat++; this.nextPluck = now + (step % 2 ? .283 : .302);
-    if (step === 5 && this.buskerBeat % 12 === 0) return;
+    this.lastPluck = at.pulse;
+    const step = at.pulse % 6, chord = BUSKER_CHORDS[Math.floor(at.pulse / 6) % BUSKER_CHORDS.length];
+    if (at.pulse % 12 === 11) return;
     if (!this.guitarPan) {
       this.guitarPan = this.keep(this.context.createStereoPanner()); this.guitarPan.connect(this.exterior);
       this.guitar = this.context.createPeriodicWave(new Float32Array(7), new Float32Array([0, 1, .45, .20, .14, .06, .04]));
