@@ -204,6 +204,7 @@ test('the ferry serves passengers in order and the queue advances into vacated p
   assert.ok(circuit.every(mark => Math.hypot(mark.x - shutter.x, mark.z - shutter.z) > 7), 'the ticket line clears the rescue');
   state.crowd = state.crowd.filter(p => p.post?.circuit === circuit);
   state.vehicles = [];
+  Object.assign(state.player, { x: lead.x + 6, z: lead.z + 2, vehicleId: null });
   const served: string[] = [];
   for (let tick = 0; tick < 60 * 34; tick++) {
     const atWindow = state.crowd.filter(p => streetActivity(p) === 'pay');
@@ -220,6 +221,7 @@ test('each market shopper pauses at two different counters while the six sellers
     const state = createGame(WORLD);
     state.crowd = state.crowd.filter(p => p.post && Math.abs(p.x - x) < 17 && Math.abs(p.z - z) < 24);
     state.vehicles = [];
+    Object.assign(state.player, { x, z: z - 26, vehicleId: null });
     const shoppers = state.crowd.filter(p => p.post?.circuit), visited = new Set<string>();
     assert.equal(shoppers.length, 12);
     for (let tick = 0; tick < 60 * 59; tick++) {
