@@ -28,17 +28,6 @@ export function hasDrawnGun(s: GameState) {
   const id=s.combat.equipped;
   return s.arsenal.equipped!=='unarmed' || id!=='unarmed' && ['hitscan','beam','projectile'].includes(WEAPONS[id].mode);
 }
-// Give the cast short marks on the walkable Palace frontage, using ordinary crowd navigation.
-export function placePalaceCast(crowd: CrowdPedestrian[]) {
-  const regular=crowd.find(p=>p.id===CLUBGOER);
-  if(!regular || Math.hypot(regular.route.a.x-entrance.x,regular.route.a.z-entrance.z)>1) return;
-  for(const [id,x] of [[DOORMAN,294],[CLUBGOER,299]] as const) {
-    const p=crowd.find(p=>p.id===id);
-    if(!p)continue;
-    p.route={a:{x:x-.65,z:entrance.z},b:{x:x+.65,z:entrance.z},length:1.3};
-    Object.assign(p,{x,z:entrance.z,progress:.65,previous:{x,z:entrance.z,heading:p.heading}});
-  }
-}
 export function stepPalace(s: GameState,dt:number,w:WorldDefinition,wasArmed:boolean,emit:Emit,
   move:(p:CrowdPedestrian,dx:number,dz:number)=>boolean,report:(suspect:Suspect)=>void) {
   let scene=s.palace;

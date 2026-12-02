@@ -6,6 +6,7 @@ import test from 'node:test';
 import lines from '../game/pedestrian-dialogue.json' with { type: 'json' };
 import { createCrowd } from '../game/core/crowd.ts';
 import { districtAt } from '../game/city-content.ts';
+import { CLUBGOER, DOORMAN } from '../game/core/palace-witness.ts';
 import { WORLD } from '../game/world.ts';
 
 test('each recorded extra has one original line, one distinct voice and one playable Opus file', () => {
@@ -22,6 +23,16 @@ test('each recorded extra has one original line, one distinct voice and one play
     assert.equal(take.subarray(0, 4).toString(), 'OggS');
     assert.ok(take.subarray(0, 256).includes(Buffer.from('OpusHead')), row.key);
   }
+});
+
+test('recorded roles retain their workplace and wardrobe role across city seeds', () => {
+  const places = (seed: number) => createCrowd(WORLD, seed).filter(p => encounterCast.has(p.id))
+    .map(({ id, x, z, role }) => ({ id, x, z, role }));
+  const cast = places(1998);
+  assert.equal(cast.length, lines.length);
+  assert.deepEqual(places(47), cast);
+  assert.deepEqual(cast.find(p => p.id === DOORMAN), { id: DOORMAN, x: 294, z: -575, role: 'stagehand' });
+  assert.deepEqual(cast.find(p => p.id === CLUBGOER), { id: CLUBGOER, x: 299, z: -575, role: 'dancer' });
 });
 
 test('the encounter cast has four independently recorded Opus clips per returning voice', () => {

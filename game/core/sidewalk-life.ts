@@ -1,4 +1,4 @@
-import { districtAt } from '../city-content';
+import { districtAt, type CityDistrictId } from '../city-content';
 import type { StreetDetail } from '../city-dressing';
 import { HARBOR_PHONE } from '../content';
 import { worldCollisionIndex } from '../navigation';
@@ -41,10 +41,11 @@ const belongsToPalace = (p: CrowdPedestrian) => p.id === CLUBGOER || p.id === DO
 export function placeNeighborhoodRegulars(crowd: CrowdPedestrian[], w: WorldDefinition) {
   if (!worldCollisionIndex(w).byId.has('rook-venn')) return;
   const district = new Map(crowd.map(p => [p, districtAt(p.x, p.z)?.id]));
-  const singles = crowd.filter(p => !encounterCast.has(p.id) && !belongsToPalace(p));
+  const singles = crowd.filter(p => !p.post);
   const move = (p: CrowdPedestrian, route: CrowdPedestrian['route'], along: number, direction: 1 | -1) => {
     const t = along / route.length;
     p.x = route.a.x + (route.b.x - route.a.x) * t; p.z = route.a.z + (route.b.z - route.a.z) * t;
+    p.itinerary = { legs: [route], slots: 1, closed: false }; p.leg = 0;
     p.route = route; p.progress = along; p.direction = direction;
     p.heading = Math.atan2((route.b.x - route.a.x) * direction, (route.a.z - route.b.z) * direction);
     p.previous = { x: p.x, z: p.z, heading: p.heading }; p.panicFrom = { x: p.x, z: p.z };
@@ -64,14 +65,32 @@ export function placeNeighborhoodRegulars(crowd: CrowdPedestrian[], w: WorldDefi
     const adjacent = parallelWalk(route);
     if (adjacent) { move(harbor[0], route, 2, 1); move(harbor[1], adjacent, 5.2, -1); pair(harbor[0], harbor[1]); }
   }
-  for (const host of crowd) {
-    if (!encounterCast.has(host.id) || belongsToPalace(host) || host.friend) continue;
-    const guest = singles.filter(p => !p.friend && district.get(p) === district.get(host) && gap(host, p) < 110)
-      .sort((a, b) => gap(host, a) - gap(host, b))[0];
+  // Give the recorded regulars ties to people already working or waiting at their venue.
+  const stationed = crowd.filter(p => p.post && !belongsToPalace(p));
+  for (const host of stationed) {
+    if (!encounterCast.has(host.id) || host.friend) continue;
+    let nearest: CrowdPedestrian | undefined, best = 8;
+    for (const other of stationed) {
+      if (other === host || other.friend) continue;
+      const distance = gap(host, other);
+      if (distance < best) { nearest = other; best = distance; }
+    }
+    if (nearest) pair(host, nearest);
+  }
+  // A walking pair shares a clear strip in each district. Work shifts and the original
+  // harbor conversation keep their own marks, even when the city seed changes.
+  const pairedDistricts = new Set<CityDistrictId>();
+  if (harbor[0]?.friend) pairedDistricts.add('breakwater');
+  for (const host of singles) {
+    const home = district.get(host);
+    if (!home || pairedDistricts.has(home) || host.friend || host.route.length < 16) continue;
+    const adjacent = parallelWalk(host.route);
+    if (!adjacent) continue;
+    const guest = singles.find(p => p !== host && !p.friend && district.get(p) === home && gap(host, p) < 18);
     if (!guest) continue;
     const along = host.progress < host.route.length / 2 ? host.progress + 3.4 : host.progress - 3.4;
-    const adjacent = parallelWalk(host.route);
-    if (adjacent) { move(guest, adjacent, along, along > host.progress ? -1 : 1); pair(host, guest); }
+    move(guest, adjacent, along, along > host.progress ? -1 : 1);
+    pair(host, guest); pairedDistricts.add(home);
   }
 }
 
@@ -159,15 +178,43 @@ export function thinkNeighborhood(s: GameState, w: WorldDefinition, dt: number, 
   if (block.time < block.next) return block;
   const now = block.time;
   block.next = now + .48;
-  const local = s.crowd.filter(p => Math.abs(p.x - s.player.x) < 92 && Math.abs(p.z - s.player.z) < 92);
+  const radius = 92, cellSize = 13, width = Math.ceil(radius * 2 / cellSize) + 2;
+  const local = s.crowd.filter(p => Math.abs(p.x - s.player.x) < radius && Math.abs(p.z - s.player.z) < radius);
+  const cell = (p: CrowdPedestrian) => Math.floor((p.x - s.player.x + radius) / cellSize)
+    + width * Math.floor((p.z - s.player.z + radius) / cellSize);
+  const cells = new Map<number, CrowdPedestrian[]>();
+  for (const p of local) {
+    const key = cell(p), list = cells.get(key);
+    if (list) list.push(p); else cells.set(key, [p]);
+  }
   block.neighbors.length = 0;
   for (const p of local) {
-    const neighbors = local.filter(other => other !== p && gap(other, p) < 13);
-    for (const other of neighbors) if (other.id > p.id && gap(other, p) < 6) block.neighbors.push([p, other]);
+    const neighbors: CrowdPedestrian[] = [], key = cell(p);
+    for (let row = -1; row <= 1; row++) for (let col = -1; col <= 1; col++) {
+      const bucket = cells.get(key + row * width + col);
+      if (!bucket) continue;
+      for (const other of bucket) {
+        if (other === p) continue;
+        const distance = (other.x - p.x) ** 2 + (other.z - p.z) ** 2;
+        if (distance < cellSize ** 2) neighbors.push(other);
+        if (distance < 36 && other.id > p.id) block.neighbors.push([p, other]);
+      }
+    }
     if (!stillStanding(p) || occupied(p) || belongsToPalace(p)) continue;
     const witness = neighbors.find(other => other.mode === 'panic' && other.alarm?.evidence !== 'neighbor' && other.alarm && other.alarm.age > .45 && other.alarm.age < 2.8);
     if (witness) noticeFleeingNeighbor(p, witness, s, w);
     if (p.mode === 'panic') continue;
+    // Venue staff and customers keep their place. They can still witness danger and react to Mara.
+    if (p.post) {
+      const friend = p.friend && block.people.get(p.friend);
+      if (p.missingFriend && p.mode === 'idle' && friend && friend.post && friend.mode === 'idle'
+        && gap(p, friend) < 9 && !occupied(friend) && streetLineOfSight(s, p, friend, w)) {
+        p.glance = { at: {x: friend.x, z: friend.z}, until: now + 1.6, wave: true };
+        friend.glance = { at: {x: p.x, z: p.z}, until: now + 1.6, wave: false };
+        p.missingFriend = friend.missingFriend = false;
+      }
+      continue;
+    }
     const patient = neighbors.find(other => (other.mode === 'dead' || other.mode === 'downed' || other.health < 65 && other.mode !== 'panic') &&
       other.id + '/' + other.generation !== p.checkedOn && streetLineOfSight(s, p, other, w));
     if (patient && p.activity?.kind !== 'attend' && !local.some(other => other.activity?.kind === 'attend' && other.activity.subject === patient.id)) {
@@ -181,12 +228,12 @@ export function thinkNeighborhood(s: GameState, w: WorldDefinition, dt: number, 
       }
     }
     const friend = p.friend && block.people.get(p.friend);
-    if (p.missingFriend && !p.activity && friend && !friend.activity && stillStanding(friend) && !occupied(friend) &&
+    if (p.missingFriend && !p.activity && friend && !friend.post && !friend.activity && stillStanding(friend) && !occupied(friend) &&
       gap(p, friend) < 14 && !crossesRoad(p, friend, w) && clearFootSegment(p, friend, w) && streetLineOfSight(s, p, friend, w)) {
       startCompany(p, friend, now, true); continue;
     }
     if (p.activity || now < (p.routineAfter ?? 0)) continue;
-    const company = neighbors.filter(other => !belongsToPalace(other) && stillStanding(other) && !occupied(other) &&
+    const company = neighbors.filter(other => !other.post && (!other.friend || other.friend === p.id) && (!p.friend || p.friend === other.id) && stillStanding(other) && !occupied(other) &&
       !other.activity && now >= (other.routineAfter ?? 0) && gap(p, other) < (other.id === p.friend ? 8 : 3.8) &&
       !crossesRoad(p, other, w) && clearFootSegment(p, other, w) && streetLineOfSight(s, p, other, w))
       .sort((a, b) => Number(b.id === p.friend) - Number(a.id === p.friend) || gap(p, a) - gap(p, b))[0];
@@ -200,11 +247,12 @@ export function thinkNeighborhood(s: GameState, w: WorldDefinition, dt: number, 
 export function giveElbowRoom(block: Neighborhood, dt: number, move: (p: CrowdPedestrian, dx: number, dz: number) => boolean) {
   for (const [a, b] of block.neighbors) {
     const d = gap(a, b);
-    if (d >= .94 || !stillStanding(a) || !stillStanding(b) || belongsToPalace(a) || belongsToPalace(b)) continue;
-    const step = Math.min((.94 - d) / 2, dt * 2.4);
+    if (d >= .94 || (a.post && b.post) || !stillStanding(a) || !stillStanding(b) || belongsToPalace(a) || belongsToPalace(b)) continue;
+    const step = Math.min((.94 - d) / (a.post || b.post ? 1 : 2), dt * 2.4);
     const dx = d > .001 ? (a.x - b.x) / d : Math.cos(a.heading), dz = d > .001 ? (a.z - b.z) / d : Math.sin(a.heading);
     const yawA = a.heading, yawB = b.heading;
-    move(a, dx * step, dz * step); move(b, -dx * step, -dz * step);
+    if (!a.post) move(a, dx * step, dz * step);
+    if (!b.post) move(b, -dx * step, -dz * step);
     a.heading = yawA; b.heading = yawB;
   }
 }

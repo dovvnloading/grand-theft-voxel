@@ -74,6 +74,7 @@ export interface AudioFrame {
   dialogueBusy?: boolean;
   /** Panicking pedestrians near the listener. */
   panic?: Vec2 & { count: number };
+  musician?: Vec2 & { pulse: number };
   patrol?: Vec2;
   traffic?: readonly TrafficSample[];
   station?: RadioStationId;
@@ -308,7 +309,7 @@ export class AudioEngine {
       listener: listener!, inVehicle: frame.inVehicle, vehicleKind: frame.vehicleKind, vehicleBody: frame.vehicleBody, vehicleHealth: frame.vehicleHealth ?? 100,
       speed, throttle, handbrake: frame.handbrake, horn: frame.horn, rain: frame.rain ?? .62, wind: frame.wind ?? .46, wet: frame.wet ?? .9, snowCover: frame.snowCover,
       pursuit: frame.pursuit, patrol: frame.patrol, traffic: frame.traffic ?? [], station: frame.station, radioOn: !!frame.radioOn, speaking,
-      flame: this.flame, spray: this.spray, panic: frame.panic,
+      flame: this.flame, spray: this.spray, panic: frame.panic, musician: frame.musician,
       crowd: frame.crowd, dialogueBusy: frame.dialogueBusy,
     }, dt);
     // A decoded recording replaces its procedural stand-in; the stand-in stays if a file never arrives.

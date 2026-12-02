@@ -40,6 +40,7 @@ export interface CityAudioFrame {
   flame?: Vec2; spray?: Vec2;
   /** Panicking pedestrians near the listener and where they are. */
   panic?: Vec2 & { count: number };
+  musician?: Vec2 & { pulse: number };
 }
 
 /** Interface cues skip the pause mute; street sounds outside sit behind the car body. */
@@ -163,6 +164,9 @@ function crossesSegment(p: Vec2, q: Vec2, a: Vec2, b: Vec2): boolean {
   return side(p, q, a) !== side(p, q, b) && side(a, b, p) !== side(a, b, q);
 }
 
+const BUSKER_CHORDS = [[50, 57, 60, 65], [43, 55, 59, 64], [48, 55, 59, 64], [45, 55, 60, 64],
+  [50, 57, 60, 65], [43, 53, 59, 62], [48, 55, 59, 62], [48, 55, 59, 64]] as const;
+
 interface LoopVoice { gain: GainNode; pan?: StereoPannerNode; source?: AudioBufferSourceNode; idle: number; id?: CitySfxId }
 
 export class CitySoundBank {
@@ -171,7 +175,7 @@ export class CitySoundBank {
   private readonly loading = new Set<string>();
   private readonly failed = new Set<string>();
   private readonly loops = new Map<string, LoopVoice>();
-  private readonly shots = new Set<AudioBufferSourceNode>();
+  private readonly shots = new Set<AudioScheduledSourceNode>();
   private readonly lastVariant = new Map<CitySfxId, number>();
   private readonly nextEmit = new Map<number, number>();
   private readonly passed = new Map<string, number>();
@@ -192,6 +196,9 @@ export class CitySoundBank {
   private nextTrafficPass = 0;
   private nextHorn = 0;
   private nextPanic = 0;
+  private lastPluck = -1;
+  private guitar?: PeriodicWave;
+  private guitarPan?: StereoPannerNode;
   private panicCount = 0;
   private lastGrate = '';
   private lastPosition?: Vec2;
@@ -302,6 +309,7 @@ export class CitySoundBank {
 
     this.updateBed(p, dt);
     this.updateEmitters(frame, now);
+    this.playBusker(frame.dialogueBusy || frame.speaking ? undefined : frame.musician, p, now);
 
     const rain = clamp(frame.rain, 0, 1), wind = clamp(frame.wind, 0, 1);
     this.loop('street-rain', 'wx-street-rain', this.exterior, rain > .04 ? rain * .62 : 0);
@@ -494,6 +502,29 @@ export class CitySoundBank {
 
   /** Keeps a looping voice at a target level, starting it only when audible
    * and releasing the decoded bed or emitter after a long silence. */
+  /** A fingerpicked street waltz on the exterior bus. Only the performer at
+   * their post plays. A dropped frame skips time instead of queuing missed notes. */
+  private playBusker(at: CityAudioFrame['musician'], listener: Vec2, now: number): void {
+    if (!at || at.pulse === this.lastPluck) return;
+    const level = falloff(Math.hypot(at.x - listener.x, at.z - listener.z), 24);
+    if (level <= .01) return;
+    this.lastPluck = at.pulse;
+    const step = at.pulse % 6, chord = BUSKER_CHORDS[Math.floor(at.pulse / 6) % BUSKER_CHORDS.length];
+    if (at.pulse % 12 === 11) return;
+    if (!this.guitarPan) {
+      this.guitarPan = this.keep(this.context.createStereoPanner()); this.guitarPan.connect(this.exterior);
+      this.guitar = this.context.createPeriodicWave(new Float32Array(7), new Float32Array([0, 1, .45, .20, .14, .06, .04]));
+    }
+    this.target(this.guitarPan.pan, panFor(at, listener), .09);
+    const string = this.context.createOscillator(), env = this.context.createGain();
+    const note = chord[[0, 2, 1, 3, 2, 1][step]];
+    string.setPeriodicWave(this.guitar!); string.frequency.value = 440 * 2 ** ((note - 69) / 12);
+    env.gain.setValueAtTime(.0001, now); env.gain.exponentialRampToValueAtTime(level * (step ? .115 : .15), now + .007);
+    env.gain.exponentialRampToValueAtTime(.0001, now + .91);
+    string.connect(env); env.connect(this.guitarPan); this.shots.add(string); string.start(now); string.stop(now + .93);
+    string.onended = () => { this.shots.delete(string); string.disconnect(); env.disconnect(); };
+  }
+
   private loop(key: string, id: CitySfxId, destination: AudioNode, level: number, rate = 1, pan = 0, smoothing = .25): void {
     let voice = this.loops.get(key);
     const audible = level > .003;

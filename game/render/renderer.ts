@@ -13,7 +13,7 @@ import { Atmosphere } from './atmosphere';
 import { streetLighting } from './street-lighting';
 import { CityLighting, frameSun } from './city-lighting';
 import { HorizonOcclusionPass } from './horizon-occlusion';
-import { climateAt, surfaceLevel, type ClimateFrame } from '../climate';
+import { climateAt, climateLevel, surfaceLevel, type ClimateFrame } from '../climate';
 import { WeatherTracks } from './weather-tracks';
 import { createStreetLife } from './street-life';
 import { createActivityMarkers } from './activity-markers';
@@ -739,7 +739,7 @@ export class GameRenderer {
         this.lightTargets[i].position.set(displayedPosition.x + fX * (front + 20), 0, displayedPosition.z + fZ * (front + 20));
       }
     }
-    this.streetLife.update(state, dt, this.focus, view, alpha);
+    this.streetLife.update(state, dt, this.focus, view, alpha, climateLevel(climate, 'rain'));
     this.activityMarkers.update(state, this.camera, this.focus, titleMode);
     this.nightProps.update(state, this.focus, titleMode, this.reducedMotion, dt, this.viewHeight/Math.max(1,this.container.clientHeight), this.camera);
     this.updateStoryContacts(state);

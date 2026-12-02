@@ -54,3 +54,14 @@ export const CITY_LANDMARKS: readonly CityLandmark[] = [
   { id: 'blue-hour-arcade', name: 'Blue Hour Arcade', position: { x: 440, z: -495 }, districtId: 'blackglass', site: 'arcade', block: { x: 440, z: -520 }, description: 'Records, pinball and a side door that closes late.' },
   { id: 'lantern-court', name: 'Lantern Court', position: { x: 520, z: -655 }, districtId: 'blackglass', site: 'night-market', block: { x: 520, z: -680 }, description: 'Food stalls and violet awnings behind the clubs.' },
 ];
+
+/** Street furniture modeled directly on the original mission blocks. */
+export const HARBOR_STREET_FURNITURE = [[18, 10], [-59, 10], [18, -10], [-93, -12]] as const;
+export const HARBOR_STREET_TREES = [[11, 47], [13, 63], [-91, 56], [-91, 22], [91, 60], [90, -65], [-62, -11]] as const;
+
+export function ferryBoardingWindow(terminal: { x: number; z: number; width: number; depth: number }) {
+  return { x: terminal.x - terminal.width * .29, z: terminal.z + terminal.depth / 2 + .8 };
+}
+
+/** Block-local position at the open end of the Blue Hour record court. */
+export const BLUE_HOUR_BUSKER = { x: 10, z: 19 } as const;

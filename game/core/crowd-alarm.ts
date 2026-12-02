@@ -27,7 +27,7 @@ function alarm(p: CrowdPedestrian, at: Vec2, evidence: CivilianAlarm['evidence']
   } else if (evidence === 'saw') old.evidence = 'saw';
   p.panicFrom = { x: at.x, z: at.z }; p.panicTimer = Math.max(p.panicTimer, duration);
   if (p.friend) p.missingFriend = true;
-  p.activity = undefined;
+  p.activity = undefined; p.returnPath = undefined; p.idleTimer = 0;
   if (p.mode !== 'downed') p.mode = 'panic';
 }
 
@@ -67,7 +67,13 @@ function chooseShelter(p: CrowdPedestrian, s: GameState, w: WorldDefinition, cue
   const origin = p.panicFrom;
   cue.shelter = undefined; cue.via = undefined; cue.sheltered = false;
   if (gap(origin, p) > 2.5 && !streetLineOfSight(s, origin, p, w)) { cue.shelter = { x: p.x, z: p.z }; return; }
+  // Only nearby shelter claims can compete with a reachable corner. Collect them once per decision.
   let best = 16;
+  const claimed: Vec2[] = [];
+  for (const other of s.crowd) {
+    const spot = other.alarm?.shelter;
+    if (other !== p && spot && gap(p, spot) < best + 1.1) claimed.push(spot);
+  }
   for (const box of nearbyScreens(p, s, w)) {
     const l = box.minX - .85, r = box.maxX + .85, t = box.minZ - .85, b = box.maxZ + .85;
     const x = clamp(p.x, l + .4, r - .4), z = clamp(p.z, t + .4, b - .4);
@@ -92,7 +98,7 @@ function chooseShelter(p: CrowdPedestrian, s: GameState, w: WorldDefinition, cue
         if (!via) continue;
         length = gap(p, via) + gap(via, to);
       }
-      if (s.crowd.some(other => other !== p && other.alarm?.shelter && gap(other.alarm.shelter, to) < 1.1)) length += 3;
+      if (claimed.some(spot => gap(spot, to) < 1.1)) length += 3;
       if (length < best) { best = length; cue.shelter = to; cue.via = via; }
     }
   }

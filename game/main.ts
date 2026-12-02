@@ -1,3 +1,5 @@
+import { buskerPulse } from './busker';
+import { streetActivity } from './core/crowd';
 import { palaceLines } from './core/palace-witness';
 import { SIREN_DIALOGUE } from './siren-test';
 import { isCampaignScene } from './prologue-cues';
@@ -656,14 +658,18 @@ function cityAudioContext(current: GameState, listener: { x: number; z: number }
     if (car.siren && distance < patrolDistance) { patrol = car; patrolDistance = distance; }
   }
   let count = 0, px = 0, pz = 0;
+  let musician: { x: number; z: number; pulse: number } | undefined;
   for (const ped of current.crowd) {
+    if (ped.post?.activity === 'play' && streetActivity(ped) === 'play') {
+      musician = { x: ped.x, z: ped.z, pulse: Math.floor(buskerPulse(current.time)) };
+    }
     if (ped.mode !== 'panic' || (ped.x - listener.x) ** 2 + (ped.z - listener.z) ** 2 > 1600) continue;
     count++; px += ped.x; pz += ped.z;
   }
   return {
     x: listener.x, z: listener.z, vehicleKind: vehicle?.kind, vehicleBody: rideBody(vehicle), vehicleHealth: vehicle?.health ?? 100,
     patrol, traffic, station: activeRadioStation().id, radioOn: settings.radioEnabled,
-    crowd: current.crowd, dialogueBusy: ui.dialogueBusy || current.recoveryTimer > 0,
+    musician, crowd: current.crowd, dialogueBusy: ui.dialogueBusy || current.recoveryTimer > 0,
     panic: count ? { count, x: px / count, z: pz / count } : undefined,
   };
 }

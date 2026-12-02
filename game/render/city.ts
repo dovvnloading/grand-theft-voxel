@@ -2,7 +2,7 @@ import { buildWeighbridge } from './bell-weighbridge';
 import * as THREE from 'three';
 import { WORLD, CITY_BLOCKS, CITY_DRESSING, type Collider } from '../world';
 import { CAMPAIGN_LOCATIONS } from '../campaign-content';
-import { CITY_DISTRICTS, CITY_LANDMARKS, districtAt, type CityDistrictId } from '../city-content';
+import { CITY_DISTRICTS, CITY_LANDMARKS, HARBOR_STREET_FURNITURE, HARBOR_STREET_TREES, districtAt, ferryBoardingWindow, type CityDistrictId } from '../city-content';
 import { addressSeed, blockLanes, namedFrontages } from '../urban-plan';
 import { cityUniforms, facadeBays, finishMaterial, Finish, shapeCityVertex, type CityUniforms, type FinishId, type RoofProfile } from './city-surfaces';
 import { dressBuilding, type CityBox } from './district-architecture';
@@ -507,6 +507,25 @@ export function createCity(scene: THREE.Scene, uniforms = cityUniforms()): CityV
     if (o.id === 'bell-infield') return;
     if (o.id.startsWith('railway-buffer-')) return;
     if (o.id.startsWith(OVERPASS_PILLAR_PREFIX)) return;
+    if (o.id === 'busker-amp' || o.id === 'busker-case') {
+      const p = partsAt(b, o.x, o.z);
+      if (o.id === 'busker-amp') {
+        p(0,0,1.08,.70,.12,.95,0x343735,Finish.paint);
+        p(0,.348,.92,.035,.22,.80,0x969383,Finish.zinc);
+        for (let row = 0; row < 4; row++) p(0,.37,.90,.026,.29+row*.13,.32+row*.13,0x5e5f56,Finish.steel);
+        p(0,0,.39,.10,.95,1.035,0xaa9274,Finish.paint);
+        for (const knob of [-.29,-.12,.05]) p(knob,.22,.07,.07,.95,1.0,0xc6bda3,Finish.paint);
+      } else {
+        p(0,0,1.75,.78,.12,.25,0x544039,Finish.paint);
+        p(0,.04,1.61,.61,.25,.27,0x986570,Finish.paint);
+        p(0,-.31,1.68,.13,.25,.48,0x503f40,Finish.paint);
+        p(0,-.23,1.54,.04,.27,.44,0x986570,Finish.paint);
+        for (const latch of [-.61,.61]) p(latch,.38,.12,.065,.17,.28,0xd2b583,Finish.zinc);
+        p(.30,.06,.29,.14,.27,.29,0x98a889,Finish.paint);
+        p(-.20,.12,.09,.09,.27,.30,0xd3b57a,Finish.zinc);
+      }
+      return;
+    }
     if (streetProp(o)) return;
     if (o.kind === 'container') { container(o); return; }
     if (o.kind === 'fence') { fence(o); return; }
@@ -595,7 +614,12 @@ export function createCity(scene: THREE.Scene, uniforms = cityUniforms()): CityV
     } else if (site.site === 'terminal') {
       const terminal=WORLD.obstacles.find(o=>o.id==='city-ferry-terminal');
       if(terminal) {
-        const u=terminal.x-terminal.width*.29,v=terminal.z+terminal.depth/2+.80, p=partsAt(b,u,v);
+        const { x: u, z: v } = ferryBoardingWindow(terminal), p = partsAt(b, u, v);
+        // A pair of open shutters and a worn ticket sill under the last-sailing board.
+        p(0,-.68,2.65,.14,.95,2.25,0x374945,Finish.paint);
+        for (const side of [-1,1]) p(side*1.05,-.49,.46,.22,1.02,2.23,0x8e9d88,Finish.weatherboard);
+        p(0,-.40,2.85,.65,.93,1.04,0xaa926c,Finish.zinc);
+        p(.62,-.38,.37,.31,1.04,1.28,0x61736d,Finish.paint);
         for(const dx of [-3.4,3.4]) p(dx,0,.23,1.70,4.83,5.19,0x475853,Finish.paint);
         p(0,0,10.98,2.29,5.18,5.43,0x414f4d,Finish.paint);
         sign('LAST FERRY · 23:10',u,5.446,v,10.80,2.14,'#e6d3a4','#364d4d');
@@ -784,9 +808,9 @@ export function createCity(scene: THREE.Scene, uniforms = cityUniforms()): CityV
     b(0xae7449, x - 3.1, 0.55, z + 0.1, 0.36, 1.1, 0.36);
     b(0x77583c, x - 3.1, 0.65, z + 0.1, 0.85, 0.18, 0.25);
   }
-  streetFurniture(18, 10); streetFurniture(-59, 10); streetFurniture(18, -10); streetFurniture(-93, -12);
+  for (const [x, z] of HARBOR_STREET_FURNITURE) streetFurniture(x, z);
   // Street trees stay on sidewalk strips; chunky silhouettes and tiny ground shadows.
-  for (const [x, z] of [[11, 47], [13, 63], [-91, 56], [-91, 22], [91, 60], [90, -65], [-62, -11]] as const) {
+  for (const [x, z] of HARBOR_STREET_TREES) {
     tree(x, z, 5.6);
   }
 
