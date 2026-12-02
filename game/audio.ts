@@ -92,6 +92,9 @@ export class AudioEngine {
   opening?: OpeningVoicePlayer;
   private arsenal?: WeaponSoundBank;
   private city?: CitySoundBank;
+  streetReaction(ped: StreetSpeaker, cue: string, caption: (active:boolean)=>void): void {
+    void this.city?.streetVoices.react(ped,cue,caption);
+  }
   private lastUpdate = 0;
   private context: AudioContext | null = null;
   private master: GainNode | null = null;

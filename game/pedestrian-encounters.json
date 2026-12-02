@@ -1,0 +1,506 @@
+{
+  "civilian-195": {
+    "key": "urn",
+    "temperament": "evade",
+    "lines": {
+      "bump": "That was my good ear.",
+      "warning": "Keith, stay on the phone. This prick's back.",
+      "aim": "Keith? Tell Ma I love her.",
+      "escape": "Keith? Fuck, I hung up."
+    }
+  },
+  "civilian-525": {
+    "key": "coleslaw",
+    "temperament": "evade",
+    "lines": {
+      "bump": "Cold dressing down my neck. Thanks.",
+      "warning": "Lady, I'm moving. Let me MOVE.",
+      "aim": "Okay. Bag's on the ground.",
+      "release": "I'm leaving the bag."
+    }
+  },
+  "civilian-547": {
+    "key": "quarter",
+    "temperament": "evade",
+    "lines": {
+      "bump": "Excuse you. I had dial tone.",
+      "warning": "Will someone come stand by me, please?",
+      "aim": "Both hands? Okay. There's two.",
+      "witness": "Dispatch, outside the phone booths!"
+    }
+  },
+  "civilian-559": {
+    "key": "pet-sitter",
+    "temperament": "armed",
+    "lines": {
+      "bump": "Mind the carrier.",
+      "warning": "One more shove and I'll put you on your ass.",
+      "aim": "Put yours away. I'll put mine away.",
+      "release": "Easy. We're both walking."
+    },
+    "warningSeconds": 2.85,
+    "drawSeconds": 2.85
+  },
+  "civilian-572": {
+    "key": "bracelet",
+    "temperament": "evade",
+    "lines": {
+      "bump": "Whoa! Almost swallowed the damn toothpick.",
+      "warning": "Man, I let the first one slide. Go.",
+      "aim": "Shit. Is this about the wristband?",
+      "escape": "Get inside, man! Door sticks!"
+    }
+  },
+  "civilian-536": {
+    "key": "keys",
+    "temperament": "evade",
+    "lines": {
+      "bump": "Ow. Did I drop something?",
+      "warning": "Could you go past me? Either side works.",
+      "aim": "My keys are in my hand. They're keys.",
+      "release": "I think I'm gonna sit down."
+    }
+  },
+  "civilian-504": {
+    "key": "seagull",
+    "temperament": "brawler",
+    "lines": {
+      "bump": "Stepped on my last smoke.",
+      "warning": "Do it again. I'll flatten your damn hat.",
+      "aim": "Oh, hell. Keep the smokes.",
+      "backoff": "That's right. Other side of the pier."
+    },
+    "warningSeconds": 3.01
+  },
+  "civilian-291": {
+    "key": "rent",
+    "temperament": "evade",
+    "lines": {
+      "bump": "Hey! Pocket's inside out now.",
+      "warning": "Quit grabbing at my coat!",
+      "aim": "Take the envelope. Just let go of me.",
+      "recognize": "You already got everything I had!"
+    }
+  },
+  "civilian-286": {
+    "key": "court",
+    "temperament": "armed",
+    "lines": {
+      "bump": "Watch the suit. It's borrowed.",
+      "warning": "One more and we're settling this outside court.",
+      "aim": "Slow down. You see what's in my hand?",
+      "release": "Good. Save us both the paperwork."
+    },
+    "warningSeconds": 3.17,
+    "drawSeconds": 3.17
+  },
+  "civilian-279": {
+    "key": "sommelier",
+    "temperament": "evade",
+    "lines": {
+      "bump": "That went right down my sleeve.",
+      "warning": "Darling, take the hint and fuck off.",
+      "aim": "Yes. Absolutely. Whatever you say.",
+      "escape": "Oh God, I can still taste the cork."
+    }
+  },
+  "civilian-488": {
+    "key": "cover",
+    "temperament": "brawler",
+    "lines": {
+      "bump": "Easy. Everybody gets in eventually.",
+      "warning": "Touch me again and you're on the pavement.",
+      "aim": "Door's yours. I'm stepping aside.",
+      "witness": "Everybody inside! Now!"
+    },
+    "warningSeconds": 2.51
+  },
+  "civilian-493": {
+    "key": "starter",
+    "temperament": "brawler",
+    "lines": {
+      "bump": "Easy on that shoulder.",
+      "warning": "That arm works fine for swinging, pal.",
+      "aim": "All right. Wrench is down.",
+      "backoff": "Lucky for you I'm on the clock."
+    },
+    "warningSeconds": 2.93
+  },
+  "civilian-29": {
+    "key": "bet",
+    "temperament": "evade",
+    "lines": {
+      "bump": "Hey, where'd my dollar go?",
+      "warning": "Buddy, pick on the guy who won.",
+      "aim": "Can I sit? My legs just went funny.",
+      "witness": "Hey! Leave that guy alone!"
+    }
+  },
+  "civilian-531": {
+    "key": "groceries",
+    "temperament": "evade",
+    "lines": {
+      "bump": "Peaches bruise, genius.",
+      "warning": "Walk around, you cheap prick.",
+      "aim": "It's fruit. You want the bag?",
+      "release": "Leave 'em. They're all bruised."
+    }
+  },
+  "civilian-13": {
+    "key": "bus",
+    "temperament": "brawler",
+    "lines": {
+      "bump": "Ow! Those are my toes, sweetheart.",
+      "warning": "Another one and I'll introduce you to my elbow.",
+      "aim": "Okay, honey. No sudden moves.",
+      "witness": "Driver! Keep that door open!"
+    },
+    "warningSeconds": 3.17
+  },
+  "civilian-4": {
+    "key": "portrait",
+    "temperament": "evade",
+    "lines": {
+      "bump": "Careful! Wet paint.",
+      "warning": "Jesus, take your hands off my frame.",
+      "aim": "Please don't make me drop this.",
+      "escape": "Yeah, fuck the painting. Keep going!"
+    }
+  },
+  "civilian-475": {
+    "key": "vampire",
+    "temperament": "armed",
+    "lines": {
+      "bump": "Keep your teeth to yourself.",
+      "warning": "Try it again, sweetheart. See who goes down.",
+      "aim": "You really want two guns out here?",
+      "release": "Leave yours there. I'm going."
+    },
+    "warningSeconds": 3.32,
+    "drawSeconds": 2.7
+  },
+  "civilian-543": {
+    "key": "dog",
+    "temperament": "evade",
+    "lines": {
+      "bump": "Easy. You'll spook him.",
+      "warning": "You follow us again, I'm yelling for help.",
+      "aim": "It's a dog lead. Look.",
+      "witness": "Get the dog inside!"
+    }
+  },
+  "civilian-343": {
+    "key": "thermos",
+    "temperament": "brawler",
+    "lines": {
+      "bump": "Watch it! That's hot.",
+      "warning": "Ram me again and I'll sit you down myself.",
+      "aim": "All right, tough guy. Hands are up.",
+      "recognize": "You again? Pick another dock."
+    },
+    "warningSeconds": 3.01
+  },
+  "civilian-138": {
+    "key": "dentist",
+    "temperament": "evade",
+    "lines": {
+      "bump": "Ow! Bit my fucking cheek.",
+      "warning": "That's twice. What is your problem?",
+      "aim": "I have cash. Can I reach for it?",
+      "escape": "I can taste blood. Look at my lip."
+    }
+  },
+  "civilian-204": {
+    "key": "witness",
+    "temperament": "evade",
+    "lines": {
+      "bump": "Oh! I thought you were somebody else.",
+      "warning": "Keep your hands where I can see them, please.",
+      "aim": "Can't hear you. My ears are ringing.",
+      "witness": "Hey, the one with the gun! Over here!"
+    }
+  },
+  "civilian-197": {
+    "key": "sprinkler",
+    "temperament": "brawler",
+    "lines": {
+      "bump": "Off my heel, sunshine.",
+      "warning": "Keep shoving. I'll plant you right here.",
+      "aim": "Garden shears. See? Dropping them.",
+      "backoff": "Go on. Shoes off the grass."
+    },
+    "warningSeconds": 3.01
+  },
+  "civilian-406": {
+    "key": "band",
+    "temperament": "evade",
+    "lines": {
+      "bump": "Hey! That's my good jacket.",
+      "warning": "Hands off the merchandise, asshole.",
+      "aim": "Easy, easy! Gig money's in the lining.",
+      "escape": "Fuck the gig. We're going home."
+    }
+  },
+  "civilian-411": {
+    "key": "battery",
+    "temperament": "armed",
+    "lines": {
+      "bump": "Careful. Got acid on this sleeve.",
+      "warning": "You want a busted lip to match that attitude?",
+      "aim": "I carry too. Walk away while you can.",
+      "release": "Good enough. I'm going back to work."
+    },
+    "warningSeconds": 2.93,
+    "drawSeconds": 3.17
+  },
+  "civilian-431": {
+    "key": "boots",
+    "temperament": "armed",
+    "lines": {
+      "bump": "There's room on this whole goddamn pier.",
+      "warning": "Shoulder me again and we'll have a problem.",
+      "aim": "Son, you see my pistol? Let this end here.",
+      "release": "All right. Keep on walking."
+    },
+    "warningSeconds": 2.44,
+    "drawSeconds": 3.64
+  },
+  "civilian-263": {
+    "key": "bingo",
+    "temperament": "brawler",
+    "lines": {
+      "bump": "Oof! Right in the damn hip.",
+      "warning": "Try me again. I got one good fist.",
+      "aim": "Jesus, kid. Over a shove?",
+      "recognize": "Oh look. It's the human shopping cart."
+    },
+    "warningSeconds": 2.93
+  },
+  "civilian-9": {
+    "key": "ticket",
+    "temperament": "evade",
+    "lines": {
+      "bump": "Hell, I just found a pen that works.",
+      "warning": "What, you want the ticket too? Take it!",
+      "aim": "Officer! Oh, shit. You're not a cop.",
+      "escape": "Where's a cop when you WANT one?"
+    }
+  },
+  "civilian-47": {
+    "key": "will",
+    "temperament": "evade",
+    "lines": {
+      "bump": "Pardon me. My sister's on the line.",
+      "warning": "I'm putting you on speaker. Say that again.",
+      "aim": "Bev, call somebody. Right now.",
+      "witness": "Bev, listen. There's a person with a gun."
+    }
+  },
+  "civilian-288": {
+    "key": "wallet",
+    "temperament": "evade",
+    "lines": {
+      "bump": "Hey! Check your pockets for my glasses?",
+      "warning": "Okay, I got it! I'll cross the street!",
+      "aim": "All I've got left is this stupid condom.",
+      "release": "Could really use those glasses now."
+    }
+  },
+  "civilian-293": {
+    "key": "carpet",
+    "temperament": "brawler",
+    "lines": {
+      "bump": "Watch that elbow, hotshot.",
+      "warning": "One more. See how far your ass bounces.",
+      "aim": "Yeah. A gun changes the conversation.",
+      "backoff": "Attaboy. Plenty of sidewalk."
+    },
+    "warningSeconds": 3.4
+  },
+  "civilian-516": {
+    "key": "sandwich",
+    "temperament": "evade",
+    "lines": {
+      "bump": "Now there's mustard on both of us.",
+      "warning": "You can KEEP the fucking sandwich!",
+      "aim": "Take it. Take whatever.",
+      "witness": "Hey! Behind the ice machine, quick!"
+    }
+  },
+  "civilian-215": {
+    "key": "laundry",
+    "temperament": "armed",
+    "lines": {
+      "bump": "Careful. Just pressed that.",
+      "warning": "Next shove's gonna cost you a tooth.",
+      "aim": "Lower that thing. I've got one too.",
+      "release": "Fine. I'll get my laundry."
+    },
+    "warningSeconds": 2.59,
+    "drawSeconds": 2.78
+  },
+  "civilian-172": {
+    "key": "fax",
+    "temperament": "evade",
+    "lines": {
+      "bump": "My pages! Oh, for Christ's sake.",
+      "warning": "Will you please let me pick these up?",
+      "aim": "All right! Flat on the ground, yes?",
+      "recognize": "Don't you go near my papers again."
+    }
+  },
+  "civilian-238": {
+    "key": "cake",
+    "temperament": "evade",
+    "lines": {
+      "bump": "Oh! I got frosting on you.",
+      "warning": "That's twice. Are you the groom's cousin?",
+      "aim": "I came here for a wedding. Please.",
+      "escape": "Call my ride. I don't care whose reception it is."
+    }
+  },
+  "civilian-277": {
+    "key": "toilet",
+    "temperament": "evade",
+    "lines": {
+      "bump": "Christ. There's a whole sidewalk.",
+      "warning": "I'm serious. Leave me the fuck alone.",
+      "aim": "Okay, okay. Looking at the ground.",
+      "witness": "Get out of the doorway! Let her through!"
+    }
+  },
+  "civilian-418": {
+    "key": "muffler",
+    "temperament": "evade",
+    "lines": {
+      "bump": "Ow, watch the ribs.",
+      "warning": "Back off! I'll yell the whole shop down.",
+      "aim": "I'm putting it down. It's just a socket.",
+      "escape": "Boss? Can you come outside?"
+    }
+  },
+  "civilian-227": {
+    "key": "ferry",
+    "temperament": "evade",
+    "lines": {
+      "bump": "Nearly knocked me in the drink!",
+      "warning": "Keep away from me on these damn boards.",
+      "aim": "There's kids on that boat, asshole!",
+      "witness": "Captain! Hold the gate for this guy!"
+    }
+  },
+  "civilian-527": {
+    "key": "eggs",
+    "temperament": "evade",
+    "lines": {
+      "bump": "Shit. Hear that crack?",
+      "warning": "Again? You can buy me the whole damn dozen.",
+      "aim": "Please. Let me set this down.",
+      "release": "Hands won't stop. Can somebody take these?"
+    }
+  },
+  "civilian-54": {
+    "key": "mayor",
+    "temperament": "evade",
+    "lines": {
+      "bump": "Hey! You're wrinkling the sash.",
+      "warning": "I'll holler. I don't care who's watching.",
+      "aim": "This sash doesn't mean I have money!",
+      "witness": "Inside city hall! Move!"
+    }
+  },
+  "civilian-165": {
+    "key": "affair",
+    "temperament": "evade",
+    "lines": {
+      "bump": "Watch the coffee.",
+      "warning": "Touch me again and the whole block hears it.",
+      "aim": "Fine. I'm backing up. Look at my feet.",
+      "recognize": "You. Stay on that curb."
+    }
+  },
+  "civilian-395": {
+    "key": "earring",
+    "temperament": "brawler",
+    "lines": {
+      "bump": "That's attached, asshole!",
+      "warning": "Pull me again and I'll swing. Swear to God.",
+      "aim": "I got nothing worth shooting over.",
+      "witness": "Everybody away from the glass!"
+    },
+    "warningSeconds": 3.32
+  },
+  "civilian-456": {
+    "key": "magnet",
+    "temperament": "evade",
+    "lines": {
+      "bump": "Oi! Mind my fingers.",
+      "warning": "Go round! You got eyes, don't you?",
+      "aim": "Okay, boss. Open hands.",
+      "release": "Holy shit. I can breathe again."
+    }
+  },
+  "civilian-111": {
+    "key": "knuckles",
+    "temperament": "brawler",
+    "lines": {
+      "bump": "Ha! That's one way to say hello.",
+      "warning": "Third time's a fight, kid. Your call.",
+      "aim": "Easy there. Old man knows when to fold.",
+      "backoff": "Good. I like my nose this shape."
+    },
+    "warningSeconds": 2.78
+  },
+  "civilian-59": {
+    "key": "melons",
+    "temperament": "brawler",
+    "lines": {
+      "bump": "Hey! Watch the stand.",
+      "warning": "One more shove and I'll bloody your lip.",
+      "aim": "Okay. Cash tin's right there.",
+      "witness": "Down behind the stand, sweetheart!"
+    },
+    "warningSeconds": 2.59
+  },
+  "civilian-245": {
+    "key": "elevator",
+    "temperament": "evade",
+    "lines": {
+      "bump": "Ow! These stairs are narrow enough.",
+      "warning": "Stop following me up here!",
+      "aim": "Please let me get off the stairs.",
+      "release": "I'm taking the long way home."
+    }
+  },
+  "civilian-43": {
+    "key": "poodle",
+    "temperament": "evade",
+    "lines": {
+      "bump": "Careful! There's paws down here!",
+      "warning": "Come near my dog again and I'll scream.",
+      "aim": "Muffin, stay. Please, baby, stay.",
+      "escape": "Pick him up! Somebody pick him up!"
+    }
+  },
+  "civilian-443": {
+    "key": "cab",
+    "temperament": "evade",
+    "lines": {
+      "bump": "Hey! Half this suit is pins.",
+      "warning": "Give me some fucking room, darling.",
+      "aim": "Please. I have a kid asleep at home.",
+      "witness": "Kill the music! Somebody needs help!"
+    }
+  },
+  "civilian-375": {
+    "key": "sock",
+    "temperament": "brawler",
+    "lines": {
+      "bump": "Hey! My lunch!",
+      "warning": "Step on that again and I'll put you down.",
+      "aim": "All right. My hands smell funny, but they're empty.",
+      "recognize": "Oh, it's you. My foot remembers."
+    },
+    "warningSeconds": 2.7
+  }
+}

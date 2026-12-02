@@ -1,3 +1,5 @@
+import { createHash } from 'node:crypto';
+import { encounterCast } from '../game/core/street-encounters.ts';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
@@ -20,4 +22,20 @@ test('each recorded extra has one original line, one distinct voice and one play
     assert.equal(take.subarray(0, 4).toString(), 'OggS');
     assert.ok(take.subarray(0, 256).includes(Buffer.from('OpusHead')), row.key);
   }
+});
+
+test('the encounter cast has four independently recorded Opus clips per returning voice', () => {
+  const digests = new Set<string>();
+  assert.equal(encounterCast.size, 48);
+  for (const [id, profile] of encounterCast) {
+    assert.ok(lines.some(line => line.pedestrian === id && line.key === profile.key));
+    assert.equal(Object.keys(profile.lines).length, 4);
+    for (const cue of Object.keys(profile.lines)) {
+      const file = readFileSync(new URL('../public/audio/pedestrians/reactions/' + profile.key + '/' + cue + '.ogg', import.meta.url));
+      assert.equal(file.subarray(0, 4).toString(), 'OggS');
+      assert.ok(file.subarray(0, 256).includes(Buffer.from('OpusHead')));
+      digests.add(createHash('sha256').update(file).digest('hex'));
+    }
+  }
+  assert.equal(digests.size, 192);
 });

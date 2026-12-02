@@ -120,7 +120,7 @@ function rayBox(origin: Vec2, dx: number, dz: number, x: number, z: number, half
   return far < 0 || near > range ? null : { distance: near, normalX, normalZ };
 }
 
-function rayVehicle(origin: Vec2, dx: number, dz: number, car: VehicleState, range: number): RayHit | null {
+export function rayVehicle(origin: Vec2, dx: number, dz: number, car: VehicleState, range: number): RayHit | null {
   const rightX = Math.cos(car.heading), rightZ = Math.sin(car.heading);
   const ox = origin.x - car.x, oz = origin.z - car.z;
   const spec = vehicleSpec(car);

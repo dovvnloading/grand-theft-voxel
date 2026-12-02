@@ -1,3 +1,5 @@
+import { aimedPedestrian, streetInteraction, type StreetMemory } from './street-encounters';
+import type { GameInput } from './types';
 import { CITY_LANDMARKS, districtAt } from '../city-content';
 import { vehicleSpec } from '../vehicle-catalog';
 import { clearFootSegment } from './foot-navigation';
@@ -22,7 +24,7 @@ export interface CrowdPedestrian extends Vec2 {
   route: CrowdRoute; progress: number; direction: 1 | -1; walkSpeed: number;
   panicTimer: number; panicFrom: Vec2; idleTimer: number;
   damageCooldown: number; cloth: number; skin: number; phase: number;
-  moving: boolean; generation: number;
+  moving: boolean; generation: number; encounter?: StreetMemory;
 }
 
 const clamp = (n: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, n));
@@ -182,14 +184,15 @@ function respawn(ped: CrowdPedestrian, state: GameState, view?: ViewBounds): boo
   const progress = ped.route.length * (.15 + random() * .7), target = routePosition(ped.route, progress);
   if (insideView(target, view) || distanceSq(target, state.player) < ACTIVE_RADIUS ** 2
     || state.vehicles.some(car => pointVehicleContact(target, .7, car))) return false;
-  ped.generation++; Object.assign(ped, target, { health: 100, mode: 'walk', progress, vx: 0, vz: 0,
+  ped.generation++; ped.encounter = undefined; Object.assign(ped, target, { health: 100, mode: 'walk', progress, vx: 0, vz: 0,
     damageCooldown: 0, knockdownTimer: 0, bodyTimer: 0, downTime: 0, panicTimer: 0, idleTimer: 0 });
   ped.heading = routeHeading(ped); ped.previous = { ...target, heading: ped.heading }; return true;
 }
 
 /** Fixed-step crowd simulation; visibility never gates whether an impact occurs. */
-export function stepCrowd(state: GameState, dt: number, world: WorldDefinition, emit: CrowdEmit, view?: ViewBounds): void {
+export function stepCrowd(state: GameState, dt: number, world: WorldDefinition, emit: CrowdEmit, view?: ViewBounds, input?: GameInput, motion: Vec2 = {x:0,z:0}): void {
   if (!Number.isFinite(dt) || dt <= 0) return;
+  const target = input && aimedPedestrian(state,input,world);
   const movingCars = state.vehicles.filter(car => Math.hypot(car.vx, car.vz) > .1
     || Math.hypot(car.x - car.previous.x, car.z - car.previous.z) > .001
     || Math.abs(Math.atan2(Math.sin(car.heading - car.previous.heading), Math.cos(car.heading - car.previous.heading))) > 1e-5).map(car => {
@@ -233,12 +236,14 @@ export function stepCrowd(state: GameState, dt: number, world: WorldDefinition, 
       }
     }
     if (ped.mode === 'downed' || ped.health <= 0) {
+      ped.encounter = undefined;
       ped.downTime += dt;
       settle(ped, dt, world);
       if (ped.health <= 0) ped.mode = 'dead';
       else if (ped.knockdownTimer === 0) { ped.mode = 'panic'; ped.panicTimer = Math.max(2.5, ped.panicTimer); }
       continue;
     }
+    if (streetInteraction(state,ped,target,motion,dt,world,emit,(dx,dz)=>safeWalk(ped,dx,dz,state,world))) continue;
     if (ped.mode === 'panic') {
       if (ped.panicTimer > 0) flee(ped, dt, state, world);
       else { ped.mode = 'walk'; ped.vx = 0; ped.vz = 0; walkRoute(ped, dt, state, world, active); }

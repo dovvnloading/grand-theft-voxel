@@ -412,6 +412,12 @@ function handleEvent(event: GameEvent): void {
     audio.play('bullet-hit', 0, { x: event.x ?? state.player.x, z: event.z ?? state.player.z });
     return;
   }
+  if(event.key==='street_reaction'){
+    const ped=state.crowd.find(candidate=>candidate.id===event.speaker);
+    if(ped && event.ref && event.text && !ui.dialogueBusy && !state.recoveryTimer)
+      audio.streetReaction(ped,event.ref,active=>ui.streetCaption(active ? event.text : undefined));
+    return;
+  }
   if (event.weaponFx) {
     renderer.weaponEvent(event, !!state.player.vehicleId);
     audio.playWeapon(event.weaponFx, { x: event.x ?? state.player.x, z: event.z ?? state.player.z }, state.player, WORLD);
@@ -594,6 +600,7 @@ function frame(now: number): void {
       if (length > .2) { sampled.aimX = dx / length; sampled.aimZ = dz / length; sampled.aimDistance = length; }
     }
   }
+  sampled.deliberateAim = input.controllerActive || input.aimHeld;
   const paused = ui.screen !== 'game' || arsenal.opened;
   const gameplayFrameMs = !paused && started && !document.hidden && gameplayFrameAt !== null ? now - gameplayFrameAt : null;
   gameplayFrameAt = !paused && started && !document.hidden ? now : null;

@@ -101,7 +101,7 @@ export interface GameInput {
   throttle: number; steer: number; brake: number; handbrake: boolean;
   moveX: number; moveZ: number; sprint: boolean; interact: boolean;
   attack?: boolean; dodge?: boolean; sneak?: boolean; command?: boolean; aimX?: number; aimZ?: number;
-  equip?: Equipment; reload?: boolean; aimDistance?: number; weaponCycle?: boolean; weaponSlot?: number;
+  equip?: Equipment; reload?: boolean; deliberateAim?: boolean; aimDistance?: number; weaponCycle?: boolean; weaponSlot?: number;
 }
 export type DamageSource = 'melee' | 'firearm' | 'vehicle' | 'explosion' | 'fire' | 'electric';
 export interface DamageImpact {

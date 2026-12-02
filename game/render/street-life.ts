@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { CROWD_VISIBLE_LIMIT, type CrowdPedestrian } from '../core/crowd';
 import type { GameState, Vec2, ViewBounds } from '../core/types';
 
-const PARTS = 11;
+const PARTS = 12;
 const angleLerp = (a: number, b: number, t: number) => a + Math.atan2(Math.sin(b - a), Math.cos(b - a)) * t;
 
 /** One shared voxel batch renders the same physical crowd that gameplay hits. */
@@ -36,11 +36,16 @@ export function createStreetLife(scene: THREE.Scene) {
     part(4, .18 + fall * .08, .45, -stride, .25, .67, .3, 0x28383e, -stride, -fall * .12);
     part(5, -.18 - fall * .11, .1, stride - .06, .28, .17, .42, 0x182427);
     part(6, .18 + fall * .11, .1, -stride - .06, .28, .17, .42, 0x182427);
+    const pose = !fallen && !panic ? ped.encounter?.pose : undefined;
+    const raised = pose==='surrender', guard=pose==='guard' || pose==='swing', draw=pose==='draw';
+    const lift=raised?.84:guard?.46:draw?.52:0;
+    const reach=draw || pose==='swing'?.54:guard?.26:0;
     const arm = fallen ? -.14 : panic ? -.8 : 0;
-    part(7, -.43 - fall * .1, 1.08, -stride, .21, .61, .26, ped.cloth, arm - stride, -fall * .38);
-    part(8, .43 + fall * .1, 1.08, stride, .21, .61, .26, ped.cloth, arm + stride, fall * .38);
-    part(9, -.43 - fall * .2, .77, -stride, .19, .16, .2, ped.skin);
-    part(10, .43 + fall * .2, .77, stride, .19, .16, .2, ped.skin);
+    part(7, -.43 - fall * .1, 1.08 + lift*.55, -stride-reach*.35, .21, .61, .26, ped.cloth, arm - stride - lift*2, -fall * .38);
+    part(8, .43 + fall * .1, 1.08 + lift*.55, stride-reach*.6, .21, .61, .26, ped.cloth, arm + stride - lift*2, fall * .38);
+    part(9, -.43 - fall * .2, .77+lift*1.32, -stride-reach*.6, .19, .16, .2, ped.skin);
+    part(10, .43 + fall * .2, .77+lift*1.32, stride-reach, .19, .16, .2, ped.skin);
+    part(11,.43,1.50,-.74,draw?.14:0,draw?.17:0,draw?.43:0,0x33373b);
   }
   return {
     get population() { return population; },

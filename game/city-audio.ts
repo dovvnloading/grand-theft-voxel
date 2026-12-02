@@ -169,7 +169,7 @@ export class CitySoundBank {
   private readonly loads = new AbortController();
   private readonly exterior: GainNode;
   private readonly exteriorFilter: BiquadFilterNode;
-  private readonly streetVoices: PedestrianVoices;
+  readonly streetVoices: PedestrianVoices;
   private readonly nodes: AudioNode[] = [];
   private bed?: CityDistrictId;
   private bedCandidate?: CityDistrictId;
@@ -262,7 +262,7 @@ export class CitySoundBank {
     this.frame = frame;
     const now = this.context.currentTime, p = frame.listener;
     const inside = frame.inVehicle;
-    this.streetVoices.update(frame.crowd, p, frame.speaking || !!frame.dialogueBusy || frame.pursuit !== 'clear' || !!frame.panic || (inside && Math.abs(frame.speed) > 8));
+    this.streetVoices.update(frame.crowd, p, frame.speaking || !!frame.dialogueBusy || (inside && Math.abs(frame.speed) > 8), frame.pursuit !== 'clear' || !!frame.panic);
     this.target(this.exteriorFilter.frequency, inside ? 1300 : 18000, .18);
     this.target(this.exterior.gain, (inside ? .6 : 1) * (frame.speaking ? .55 : 1), .2);
 
