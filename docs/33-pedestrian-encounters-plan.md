@@ -53,9 +53,9 @@ A person's temperament, equipment and remembered player are stable for the encou
 | ticket | E | Hell, I just found a pen that works. | What, you want the ticket too? Take it! | Officer! Oh, shit. You're not a cop. | After escape | Where's a cop when you WANT one? |
 | will | E | Pardon me. My sister's on the line. | I'm putting you on speaker. Say that again. | Bev, call somebody. Right now. | As witness | Bev, listen. There's a person with a gun. |
 | wallet | E | Hey! Check your pockets for my glasses? | Okay, I got it! I'll cross the street! | All I've got left is this stupid condom. | On release | Could really use those glasses now. |
-| carpet | B | Watch that elbow, hotshot. | One more. See how far your ass bounces. | Yeah. A gun changes the conversation. | On backing off | Attaboy. Plenty of sidewalk. |
+| carpet | B | Hey! Elbow off the ribs, hotshot. | One more. See how far your ass bounces. | Yeah. A gun changes the conversation. | On backing off | Attaboy. Plenty of sidewalk. |
 | sandwich | E | Now there's mustard on both of us. | You can KEEP the fucking sandwich! | Take it. Take whatever. | As witness | Hey! Behind the ice machine, quick! |
-| laundry | A | Careful. Just pressed that. | Next shove's gonna cost you a tooth. | Lower that thing. I've got one too. | On release | Fine. I'll get my laundry. |
+| laundry | A | Careful! I ironed that shirt. | Next shove's gonna cost you a tooth. | Lower that thing. I've got one too. | On release | Fine. I'll get my laundry. |
 | fax | E | My pages! Oh, for Christ's sake. | Will you please let me pick these up? | All right! Flat on the ground, yes? | When recognized | Don't you go near my papers again. |
 | cake | E | Oh! I got frosting on you. | That's twice. Are you the groom's cousin? | I came here for a wedding. Please. | After escape | Call my ride. I don't care whose reception it is. |
 | toilet | E | Christ. There's a whole sidewalk. | I'm serious. Leave me the fuck alone. | Okay, okay. Looking at the ground. | As witness | Get out of the doorway! Let her through! |

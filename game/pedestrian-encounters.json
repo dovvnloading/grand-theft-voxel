@@ -310,7 +310,7 @@
     "key": "carpet",
     "temperament": "brawler",
     "lines": {
-      "bump": "Watch that elbow, hotshot.",
+      "bump": "Hey! Elbow off the ribs, hotshot.",
       "warning": "One more. See how far your ass bounces.",
       "aim": "Yeah. A gun changes the conversation.",
       "backoff": "Attaboy. Plenty of sidewalk."
@@ -331,7 +331,7 @@
     "key": "laundry",
     "temperament": "armed",
     "lines": {
-      "bump": "Careful. Just pressed that.",
+      "bump": "Careful! I ironed that shirt.",
       "warning": "Next shove's gonna cost you a tooth.",
       "aim": "Lower that thing. I've got one too.",
       "release": "Fine. I'll get my laundry."
