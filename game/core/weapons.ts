@@ -61,12 +61,12 @@ const distance = (a: Vec2, b: Vec2) => Math.hypot(a.x - b.x, a.z - b.z);
 function effect(h: Hooks, at: Vec2, weapon: WeaponId, kind: WeaponEffect['kind'], traces?: ArsenalTrace[], heading?: number, surface?: ArsenalTrace['surface']): void {
   h.emit('combat', 'weapon_' + kind, { ...position(at), weaponFx: { weapon, kind, traces, heading, surface } });
 }
-function damage(s: GameState, h: Hooks, target: Target, amount: number): void {
+function damage(s: GameState, w: WorldDefinition, h: Hooks, target: Target, amount: number): void {
   if ('kind' in target) { h.hitCar(target, amount); return; }
   const before = target.health;
-  if ('route' in target) damageCivilian(s, target, amount, 'firearm', target.x-s.player.x, target.z-s.player.z, .5, h.emit);
-  else if (target.role === 'guard') damageGuard(s, target, amount, h.emit, true);
-  else damageNpc(s, target, amount, 'firearm', target.x - s.player.x, target.z - s.player.z, .5, h.emit);
+  if ('route' in target) damageCivilian(s, target, amount, 'firearm', target.x-s.player.x, target.z-s.player.z, .5, h.emit, 'player', w);
+  else if (target.role === 'guard') damageGuard(s, target, amount, h.emit, true, w);
+  else damageNpc(s, target, amount, 'firearm', target.x - s.player.x, target.z - s.player.z, .5, h.emit, w);
   if (target.health < before) h.emit('combat', 'weapon_wound', { ...position(target), value: target.health === 0 ? 1 : 0 });
 }
 
@@ -177,7 +177,7 @@ function burst(s: GameState, w: WorldDefinition, h: Hooks, f: Flight): void {
     const r = distance(f, t);
     if (r >= radius || !exposed(w, f, t)) continue;
     const strength = 1 - r / radius;
-    damage(s, h, t, WEAPONS[f.weapon].damage * (0.24 + 0.76 * strength));
+    damage(s, w, h, t, WEAPONS[f.weapon].damage * (0.24 + 0.76 * strength));
     if ('kind' in t) {
       t.vx += ((t.x - f.x) / Math.max(0.6, r)) * strength * 10;
       t.vz += ((t.z - f.z) / Math.max(0.6, r)) * strength * 10;
@@ -224,7 +224,7 @@ function advance(s: GameState, w: WorldDefinition, h: Hooks, f: Flight, dt: numb
   f.z += f.dz * traveled;
   f.travel += hit.length;
   if (disc && hit.solid) {
-    if (hit.target) damage(s, h, hit.target, WEAPONS[f.weapon].damage);
+    if (hit.target) damage(s, w, h, hit.target, WEAPONS[f.weapon].damage);
     effect(h, f, f.weapon, 'bounce', undefined, undefined, surfaceOf(hit.target));
     if (++f.bounces > 2 || (hit.nx === 0 && hit.nz === 0)) return false;
     const dot = f.dx * hit.nx + f.dz * hit.nz;
@@ -245,7 +245,7 @@ function advance(s: GameState, w: WorldDefinition, h: Hooks, f: Flight, dt: numb
       effect(h, f, f.weapon, well ? 'well' : 'bounce');
       return true;
     }
-    if (hit.target) damage(s, h, hit.target, 22);
+    if (hit.target) damage(s, w, h, hit.target, 22);
     burst(s, w, h, f);
     return false;
   }
@@ -302,7 +302,7 @@ function discharge(s: GameState, w: WorldDefinition, h: Hooks, id: WeaponId): vo
         }
       }
     }
-    for (const [target, amount] of hits) damage(s, h, target, amount);
+    for (const [target, amount] of hits) damage(s, w, h, target, amount);
   }
   effect(h, from, id, 'shot', traces, angle);
   h.report();

@@ -71,6 +71,12 @@ The three original firearms now have distinct mechanical handling, staged reload
 
 </div>
 
+### On the sidewalk
+
+At Harbor Master, listen to the phone and watch the two locals a few steps down the sidewalk. Tap the horn while parked and one will turn and wave. Leave them to it and they take turns gesturing, then walk on together. Elsewhere, people linger at noticeboards and work piles. A scare can split up friends. Once it goes quiet they look for each other, and a passerby may kneel beside someone who went down.
+
+Crown guards can pass a sighting to someone within earshot. Break their view and you can watch them reach the spot where they last saw you, stop and look around. In street fights, the second collector gives the first room to swing, then steps in while their partner recovers.
+
 ### Make the next repair bill
 
 **Bellwether County** opens after all six opening missions and all ten distinct Night Work stories in the same shift. In Switchyard, drive east over the County 8 bridge or board the free coach near Vesper Freight Exchange. At Latchford, meet Nell Sayer on foot outside the weigh office to sign *Short Weight*. The coach runs both ways. The mission journal tracks your county pass.

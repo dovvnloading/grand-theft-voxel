@@ -1,0 +1,39 @@
+import { clearFootSegment } from './foot-navigation';
+import { COUNTY_EDGE, isCountyWorld, nearestCountyLane } from '../bellwether';
+import type { GameState, Vec2, VehicleState, WantedState, WorldDefinition } from './types';
+
+export function recordPatrolSighting(wanted: WantedState, target: Vec2, time: number) {
+  const dx = target.x - wanted.lastKnown.x, dz = target.z - wanted.lastKnown.z;
+  if (wanted.sightedAt !== undefined && time - wanted.sightedAt < .5 && Math.hypot(dx, dz) > .015)
+    wanted.travelHeading = Math.atan2(dx, -dz);
+  wanted.lastKnown = { x: target.x, z: target.z }; wanted.sightedAt = time;
+}
+
+export function patrolDestination(s: GameState, car: VehicleState, w: WorldDefinition): Vec2 {
+  const evidence = s.wanted, at = evidence.lastKnown;
+  if (evidence.phase !== 'search') return at;
+  const patrols = s.vehicles.filter(v => v.role === 'police' && v.health > 0);
+  const slot = patrols.indexOf(car);
+  if (slot <= 0 && evidence.timer > 7 && Math.hypot(car.x - at.x, car.z - at.z) > 15) return at;
+  const yaw = evidence.travelHeading ?? Math.atan2(at.x - car.x, car.z - at.z);
+  const late = evidence.timer < 4.5, reach = late ? 29 : 18;
+  const direction = slot > 0 ? -1 : 1;
+  if (at.x > COUNTY_EDGE && isCountyWorld(w)) {
+    const {segment, point} = nearestCountyLane(at);
+    const dx = segment.b.x - segment.a.x, dz = segment.b.z - segment.a.z;
+    const sign = dx * Math.sin(yaw) - dz * Math.cos(yaw) >= 0 ? 1 : -1;
+    const step = direction * sign * reach / Math.hypot(dx, dz);
+    return nearestCountyLane({x:point.x + dx * step, z:point.z + dz * step}).point;
+  }
+  const roadX = w.roads.vertical.reduce((a, x) => Math.abs(x - at.x) < Math.abs(a - at.x) ? x : a, Infinity);
+  const roadZ = w.roads.horizontal.reduce((a, z) => Math.abs(z - at.z) < Math.abs(a - at.z) ? z : a, Infinity);
+  const east = Math.sin(yaw) >= 0 ? 1 : -1, south = -Math.cos(yaw) >= 0 ? 1 : -1;
+  const alongX = { x: at.x + east * direction * reach, z: roadZ + east * direction * 2.8 };
+  const alongZ = { x: roadX - south * direction * 2.8, z: at.z + south * direction * reach };
+  // Near a junction, cover different streets. Mid-block, send the units in opposite directions.
+  const junction = Math.abs(roadZ - at.z) < 16 && Math.abs(roadX - at.x) < 16;
+  const preferX = junction ? (Math.abs(Math.sin(yaw)) > .7) !== (slot > 0) : Math.abs(roadZ - at.z) < Math.abs(roadX - at.x);
+  for (const p of preferX ? [alongX, alongZ] : [alongZ, alongX])
+    if (Number.isFinite(p.x) && Number.isFinite(p.z) && clearFootSegment(p, p, w, 1.6)) return p;
+  return at;
+}

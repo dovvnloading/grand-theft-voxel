@@ -7,6 +7,8 @@ import { createActor, walkTo } from './actors';
 import { applyPlayerDamage, hasCombatStatus } from './combat';
 import { equipWeapon } from './weapons';
 import { distanceToVehicle } from './vehicle-footprint';
+import { partnerPosition, searchWaypoint, seeOpponent, seesOpponent } from './enemy-attention';
+import { streetLineOfSight } from './street-senses';
 import type { CourtesyStage, GameEvent, GameState, NpcState, Objective, Vec2, WorldDefinition } from './types';
 
 /** Simulation services M05 borrows. The mission owns its actors and its transitions. */
@@ -164,7 +166,7 @@ function stepOfficer(officer: NpcState, s: GameState, dt: number, w: WorldDefini
     // They watch her, not the street. That is the tell. While Marr talks they drift in behind her.
     if (courtesyTalking(s)) walkTo(officer, flank(s, index), R.driftSpeed, dt, s, w, .6);
     else officer.moving = false;
-    if (!officer.moving && distance(officer, s.player) < 30) officer.heading = headingTo(officer, s.player);
+    if (!officer.moving && distance(officer, s.player) < 30 && streetLineOfSight(s, officer, s.player, w)) officer.heading = headingTo(officer, s.player);
     return;
   }
   if (!officersExpected(s.campaign.courtesy) && officer.mode !== 'retreat') officer.mode = 'retreat';
@@ -175,10 +177,20 @@ function stepOfficer(officer: NpcState, s: GameState, dt: number, w: WorldDefini
     const gap = distance(officer, s.player);
     const facing = ((s.player.x - officer.x) * Math.sin(officer.heading) - (s.player.z - officer.z) * Math.cos(officer.heading)) / Math.max(.1, gap);
     if (!s.player.vehicleId && gap < R.reach && facing > .2 && s.foot.dodgeTimer === 0 && s.player.damageCooldown === 0
-      && clearFootSegment(officer, s.player, w, 0)) grab(s, officer, hooks);
+      && clearFootSegment(officer, s.player, w, 0) && streetLineOfSight(s, officer, s.player, w)) grab(s, officer, hooks);
     officer.mode = 'chase'; officer.attackCooldown = R.grabCooldown; return;
   }
-  officer.lastKnown = point(s.player);
+  if (!seesOpponent(officer, s.player, s, w, 38, Math.PI)) {
+    const goal = officer.searchTimer > 0 ? searchWaypoint(officer, s, w, dt) : home;
+    if (goal) walkTo(officer, goal, 3.2, dt, s, w, .5);
+    return;
+  }
+  seeOpponent(officer, s.player, 'player', s, w, true);
+  const spacing = partnerPosition(officer, s.player, 'player', s, w);
+  if (spacing) {
+    walkTo(officer, spacing, R.officerSpeed, dt, s, w);
+    officer.heading = headingTo(officer, s.player); return;
+  }
   if (!s.player.vehicleId && distance(officer, s.player) < R.reachStart && officer.attackCooldown === 0 && clearFootSegment(officer, s.player, w, 0)) {
     officer.mode = 'windup'; officer.actionTimer = R.windup; officer.heading = headingTo(officer, s.player);
     hooks.emit('combat', 'officer_reach', { x: officer.x, z: officer.z }); return;

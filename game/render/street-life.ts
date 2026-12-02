@@ -17,6 +17,12 @@ export function createStreetLife(scene: THREE.Scene) {
   let population = 0;
   function body(index: number, ped: CrowdPedestrian, time: number, alpha: number) {
     const panic = ped.mode === 'panic', fallen = ped.mode === 'downed' || ped.mode === 'dead';
+    const activity = !panic && !fallen ? ped.glance ? ped.glance.wave ? 'beckon' : 'listen' : ped.activity?.pose : undefined;
+    const brace = panic && !!ped.alarm && (ped.alarm.sheltered || ped.alarm.age < ped.alarm.startle);
+    const kneel = activity === 'kneel', work = activity === 'work', talk = activity === 'talk';
+    const beat = Math.sin(time * 3.7 + ped.phase);
+    const drop = kneel ? .54 : brace ? .42 : work ? .16 : 0;
+    const lean = kneel ? .19 : brace ? .14 : work ? .12 + beat * .045 : 0;
     const stride = !fallen && ped.moving ? Math.sin(time * ped.walkSpeed * (panic ? 12 : 8) + ped.phase) * (panic ? .31 : .18) : 0;
     const fall = fallen ? THREE.MathUtils.smoothstep(ped.downTime, 0, .18) : 0;
     const x = THREE.MathUtils.lerp(ped.previous.x, ped.x, alpha), z = THREE.MathUtils.lerp(ped.previous.z, ped.z, alpha);
@@ -29,23 +35,34 @@ export function createStreetLife(scene: THREE.Scene) {
       partTransform.scale.set(w, h, d); partTransform.updateMatrix(); matrix.multiplyMatrices(root.matrix, partTransform.matrix);
       mesh.setMatrixAt(index * PARTS + n, matrix); mesh.setColorAt(index * PARTS + n, color.setHex(paint));
     };
-    part(0, 0, 1.12, 0, .66, .7, .42, ped.cloth);
-    part(1, 0, 1.69, -.025, .43, .44, .43, ped.skin);
-    part(2, 0, 1.92, .015, .47, .15, .47, 0x302b2a);
-    part(3, -.18 - fall * .08, .45, stride, .25, .67, .3, 0x28383e, stride, fall * .12);
-    part(4, .18 + fall * .08, .45, -stride, .25, .67, .3, 0x28383e, -stride, -fall * .12);
+    const nod = activity === 'listen' ? .035 * Math.max(0, beat) : 0;
+    part(0, 0, 1.12 - drop, -lean, .66, .7, .42, ped.cloth, -lean * 1.5);
+    part(1, 0, 1.69 - drop - nod, -.025 - lean * 1.8, .43, .44, .43, ped.skin, -lean - nod * 2);
+    part(2, 0, 1.92 - drop - nod, .015 - lean * 2, .47, .15, .47, 0x302b2a, -lean - nod * 2);
+    part(3, -.18 - fall * .08, .45 - drop * .4, stride - drop * .23, .25, .67 - drop * .48, .3, 0x28383e, stride - drop, fall * .12);
+    part(4, .18 + fall * .08, .45 - drop * .4, -stride + drop * .3, .25, .67 - drop * .48, .3, 0x28383e, -stride + drop, -fall * .12);
     part(5, -.18 - fall * .11, .1, stride - .06, .28, .17, .42, 0x182427);
     part(6, .18 + fall * .11, .1, -stride - .06, .28, .17, .42, 0x182427);
     const pose = !fallen && !panic ? ped.encounter?.pose : undefined;
     const raised = pose==='surrender', guard=pose==='guard' || pose==='swing', draw=pose==='draw';
-    const lift=raised?.84:guard?.46:draw?.52:0;
-    const reach=draw || pose==='swing'?.54:guard?.26:0;
-    const arm = fallen ? -.14 : panic ? -.8 : 0;
-    part(7, -.43 - fall * .1, 1.08 + lift*.55, -stride-reach*.35, .21, .61, .26, ped.cloth, arm - stride - lift*2, -fall * .38);
-    part(8, .43 + fall * .1, 1.08 + lift*.55, stride-reach*.6, .21, .61, .26, ped.cloth, arm + stride - lift*2, fall * .38);
-    part(9, -.43 - fall * .2, .77+lift*1.32, -stride-reach*.6, .19, .16, .2, ped.skin);
-    part(10, .43 + fall * .2, .77+lift*1.32, stride-reach, .19, .16, .2, ped.skin);
-    part(11,.43,1.50,-.74,draw?.14:0,draw?.17:0,draw?.43:0,0x33373b);
+    for (const side of [-1, 1] as const) {
+      const right = side === 1;
+      let pitch = stride * side * 2, spread = side * .09;
+      if (fallen) { pitch = -.14; spread = side * .48; }
+      else if (raised || brace) { pitch = raised ? 2.7 : 2.45; spread = side * (brace ? .4 : .6); }
+      else if (draw || guard) pitch = right && (draw || pose === 'swing') ? 1.74 : 1.08;
+      else if (panic) pitch = .68 + stride * side * 2.2;
+      else if (talk) { pitch = right ? 1.25 + beat * .42 : .5; spread = side * (.3 + .19 * beat); }
+      else if (activity === 'beckon' && right) { pitch = 2.8; spread = .55 + beat * .42; }
+      else if (kneel || work) pitch = (right ? 1 : .82) + (work ? beat * .25 : 0);
+      else if (activity === 'read' && right) pitch = 1.34;
+      else if (activity === 'rest') { pitch = .62; spread = -side * .58; }
+      const sx = side * .43, sy = 1.38 - drop, sz = -.07 - lean;
+      const ax = Math.sin(spread), ay = -Math.cos(pitch) * Math.cos(spread), az = -Math.sin(pitch) * Math.cos(spread);
+      part(right ? 8 : 7, sx + ax * .27, sy + ay * .27, sz + az * .27, .21, .58, .26, ped.cloth, pitch, spread);
+      part(right ? 10 : 9, sx + ax * .59, sy + ay * .59, sz + az * .59, .19, .16, .2, ped.skin);
+    }
+    part(11,.47,1.50,-.77,draw?.14:0,draw?.17:0,draw?.43:0,0x33373b);
   }
   return {
     get population() { return population; },

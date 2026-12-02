@@ -1,6 +1,8 @@
 import { damageNpc, walkTo, type ActorEmit } from './actors';
 import { applyPlayerDamage, hasCombatStatus } from './combat';
 import { clearFootSegment } from './foot-navigation';
+import { hearOpponent, partnerPosition, searchWaypoint, seeOpponent, seesOpponent } from './enemy-attention';
+import { hearsAt } from './street-senses';
 import { pointVehicleContact } from './vehicle-footprint';
 import type { NightCast } from '../night-work';
 import type { GameState, NpcState, Vec2, WorldDefinition } from './types';
@@ -38,11 +40,11 @@ export function canCounterPunch(s: GameState, actor: NpcState, dx: number, dz: n
     !s.player.vehicleId && distance(s.player, actor) < 2.6 && !frozen(s, actor) && facesPunch(actor, dx, dz);
 }
 
-function strike(s: GameState, enemy: NpcState, target: GameState['player'] | NpcState, heavy: boolean, emit: ActorEmit) {
+function strike(s: GameState, enemy: NpcState, target: GameState['player'] | NpcState, heavy: boolean, emit: ActorEmit, w: WorldDefinition) {
   const length = Math.max(.01, distance(enemy, target));
   const dx = (target.x - enemy.x) / length, dz = (target.z - enemy.z) / length;
   if ('role' in target) {
-    damageNpc(s, target, heavy ? 10 : 6, 'melee', dx, dz, .32, emit);
+    damageNpc(s, target, heavy ? 10 : 6, 'melee', dx, dz, .32, emit, w);
     return;
   }
   if (s.player.vehicleId || s.foot.dodgeTimer > 0 || s.player.damageCooldown > 0) return;
@@ -83,17 +85,43 @@ export function fight(s: GameState, enemy: NpcState, escorts: NpcState[], dt: nu
   if (!fighter) return;
   if (frozen(s, enemy)) { fighter.step = null; return; }
   const heavy = fighter.style === 'bruiser';
-  const ally = escorts.filter(p => p.health > 0 && p.mode !== 'safe')
+  const sees = (p: Vec2) => seesOpponent(enemy, p, s, w, 33, enemy.mode === 'suspicious' ? 1.8 : 2.35);
+  const ally = escorts.filter(p => p.health > 0 && p.mode !== 'safe' && sees(p))
     .sort((a, b) => distance(enemy, a) - distance(enemy, b))[0];
-  const target = ally && (s.player.vehicleId || distance(enemy, ally) + 1.8 < distance(enemy, s.player)) ? ally : s.player;
-  const range = distance(enemy, target);
+  const visiblePlayer = sees(s.player);
+  const target = ally && (!visiblePlayer || s.player.vehicleId || distance(enemy, ally) + 1.8 < distance(enemy, s.player)) ? ally : visiblePlayer ? s.player : undefined;
   if (enemy.mode === 'windup') {
     if (enemy.actionTimer > 0) return;
-    const facing = ((target.x - enemy.x) * Math.sin(enemy.heading) - (target.z - enemy.z) * Math.cos(enemy.heading)) / Math.max(.05, range);
-    if (range < 2.45 && facing > .15 && clearFootSegment(enemy, target, w, .05)) strike(s, enemy, target, heavy, emit);
+    const original = enemy.attention?.subject;
+    const committed = original === 'player' ? visiblePlayer && s.player : original ? escorts.find(p => p.id === original && p.health > 0 && p.mode !== 'safe' && sees(p)) : target;
+    if (committed) {
+      const range = distance(enemy, committed);
+      const facing = ((committed.x - enemy.x) * Math.sin(enemy.heading) - (committed.z - enemy.z) * Math.cos(enemy.heading)) / Math.max(.05, range);
+      if (range < 2.45 && facing > .15 && clearFootSegment(enemy, committed, w, .05)) strike(s, enemy, committed, heavy, emit, w);
+    }
     enemy.mode = 'chase'; enemy.attackCooldown = heavy ? 1.35 : .86;
     return;
   }
+  if (!target) {
+    fighter.step = null;
+    if (s.player.sprinting && hearsAt(enemy, s.player, 8, w)) hearOpponent(enemy, s.player, s.time, 'sound');
+    enemy.mode = 'suspicious';
+    if (enemy.searchTimer > 0) {
+      const goal = searchWaypoint(enemy, s, w, dt);
+      if (goal) walkTo(enemy, goal, 2.9, dt, s, w, .45);
+    } else { enemy.attention = undefined; enemy.heading += dt * .64; }
+    return;
+  }
+  const subject = 'id' in target ? target.id : 'player';
+  seeOpponent(enemy, target, subject, s, w, true);
+  const spacing = partnerPosition(enemy, target, subject, s, w);
+  if (spacing) {
+    fighter.step = null; enemy.mode = 'chase';
+    walkTo(enemy, spacing, heavy ? 2.95 : 4.6, dt, s, w);
+    enemy.heading = Math.atan2(target.x - enemy.x, enemy.z - target.z);
+    return;
+  }
+  const range = distance(enemy, target);
   if (!heavy && target === s.player && !s.player.vehicleId && stepAside(s, enemy, fighter, dt, w)) return;
   if (range < 1.95 && enemy.attackCooldown === 0 && clearFootSegment(enemy, target, w, .05)) {
     enemy.heading = Math.atan2(target.x - enemy.x, -(target.z - enemy.z));
