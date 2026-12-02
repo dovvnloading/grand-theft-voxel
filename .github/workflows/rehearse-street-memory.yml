@@ -1,0 +1,28 @@
+name: Street memory rehearsal
+on:
+  push:
+    branches: [qa/street-memory-ffc5]
+permissions:
+  contents: read
+jobs:
+  street:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run typecheck
+      - run: node --import tsx --test tests/street-memory.test.ts
+        if: always()
+      - run: npx playwright install chromium
+      - run: node scripts/city-qa/check-street-memory.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: street-frames
+          path: artifacts/street-memory/
+          retention-days: 2
