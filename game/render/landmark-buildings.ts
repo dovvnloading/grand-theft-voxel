@@ -23,18 +23,18 @@ const workshops: Record<string, (k: BuildingKit) => void> = {
       k.drum(x, -.10, .12, .39, 1.01, 1.035, zinc);
       k.solid(x, -.10, .11, .09, 1.034, 1.055, iron, undefined, -.3);
     }
-    k.solid(.02, .26, .73, .042, .87, .91, copper);
+    k.solid(.02, .26, .73, .042, .839, .87, copper);
   },
   union(k) {
     k.hall(-.19, .04, .51, .83, .79, 1.19, gable, tile, brick);
     k.hall(.27, .17, .31, .55, .65, .94, cross, zinc, brick);
     k.deck(.24, -.30, .26, .24, 1.08, brick);
-    k.solid(.24, -.30, .28, .26, 1.08, 1.18, copper, pyramid);
+    k.solid(.24, -.30, .28, .26, 1.106, 1.18, copper, pyramid);
   },
   'north-depot'(k) {
-    for (let i = 0; i < 4; i++) k.hall(-.34 + i * .195, -.09, .19, .64, .72 + i * .045, 1.03 + i * .04, shed, i % 2 ? slate : zinc, brick);
+    k.northlightHall(-.048, -.09, .78, .64, .85, 1.10, brick);
     k.deck(.35, .19, .19, .45, .73, glass);
-    k.solid(-.07, .29, .76, .12, .56, .61, gold);
+    k.deck(-.07, .29, .76, .12, .58, brick, tar);
   },
   'east-fishmarket'(k) {
     k.vault(0, -.19, .81, .49, .57, 1.02, glass);
@@ -50,6 +50,7 @@ const workshops: Record<string, (k: BuildingKit) => void> = {
     k.hall(-.28, -.045, .31, .80, .83, 1.10, gable, zinc, brick);
     for (const x of [.06, .30]) for (const z of [-.29, 0, .29]) {
       k.solid(x, z, .18, .18, k.base, .49, concrete);
+      k.solid(x, z, .026, .026, .49, .78, copper);
       for (let i = 0; i < 3; i++) k.drum(x, z, .105 - i * .012, .075, .49 + i * .095, .56 + i * .095, glass);
     }
     for (const x of [.06, .30]) k.solid(x, 0, .018, .65, .77, .80, copper);
@@ -62,9 +63,9 @@ const workshops: Record<string, (k: BuildingKit) => void> = {
   },
   'city-ship-repair'(k) {
     k.hall(-.29, 0, .27, .85, .72, 1.02, gable, tile, brick);
-    k.solid(.11, .01, .35, .76, k.base + .01, .34, iron, frontCut);
+    k.solid(.11, .01, .35, .76, k.base, .34, iron, frontCut);
     for (const z of [-.24, .22]) {
-      for (const x of [-.09, .34]) k.solid(x, z, .045, .065, .30, 1.05, gold);
+      for (const x of [-.09, .34]) k.solid(x, z, .045, .065, k.base, 1.05, gold);
       k.solid(.125, z, .52, .105, 1.05, 1.15, gold);
     }
     k.solid(.15, 0, .036, .55, 1.07, 1.13, midnight);
@@ -82,7 +83,7 @@ const workshops: Record<string, (k: BuildingKit) => void> = {
   'blackglass-motel'(k) {
     for (const x of [-.34, .34]) k.deck(x, .03, .23, .79, .84, midnight, tar);
     k.deck(0, -.28, .52, .20, .65, midnight);
-    k.drum(-.03, .12, .28, .40, k.base + .01, k.base + .05, water);
+    k.drum(-.03, .12, .28, .40, k.base, k.base + .05, water);
     k.solid(.34, .27, .12, .13, .84, 1.22, [0xba8e90, Finish.paint], frontCut);
   },
   'blue-hour'(k) {
@@ -96,7 +97,7 @@ const workshops: Record<string, (k: BuildingKit) => void> = {
     k.deck(-.18, -.05, .49, .74, .81, brick);
     k.hall(-.18, -.10, .39, .53, .92, 1.11, [.56, .64, 0, 0], slate, k.wall, .82);
     k.deck(.25, .08, .28, .47, .57, k.wall);
-    k.drum(.25, .06, .17, .25, .61, .86, wood);
+    k.drum(.25, .06, .17, .25, .595, .86, wood);
     k.solid(.25, .06, .17, .24, .86, .93, iron, pyramid);
   },
   'saint-electric'(k) {
@@ -138,8 +139,8 @@ const workshops: Record<string, (k: BuildingKit) => void> = {
     k.deck(0, -.06, .30, .77, .88, k.wall, whiteTile);
     k.deck(0, -.05, .82, .28, .64, brick, whiteTile);
     k.solid(0, -.10, .22, .24, .905, 1.03, glass, [.62, .62, 0, 0]);
-    k.solid(.26, -.05, .12, .028, .67, .68, copper);
-    k.solid(.26, -.05, .027, .12, .67, .68, copper);
+    k.solid(.26, -.05, .12, .028, .665, .68, copper);
+    k.solid(.26, -.05, .027, .12, .665, .68, copper);
   },
   'crown-administration'(k) {
     for (let i = 0; i < 3; i++) k.deck(-.19 + i * .145, -.16 + i * .095, .43, .51, .68 + i * .15, i % 2 ? glass : k.wall, whiteTile);
@@ -169,7 +170,7 @@ export function buildLandmarkShell(box: CityBox, o: Collider, district: CityDist
   box(0x69716e, x, h * .27 + .055, z, w - .12, .11, d - .12, 0, 0, Finish.roof);
   // The front wing carries both original signs. The rear volumes and courts can rise or fall independently.
   const street = z + rear / 2;
-  box(skin, x, h / 2, street, w, h, fore, 0, 0, finish);
+  box(skin, x, h * .635, street, w, h * .73, fore, 0, 0, finish);
   box(0x9c9c88, x, h - .14, street, w + .15, .30, fore + .13);
   box(0x576871, x, h + .06, street, w - .18, .14, fore - .12, 0, 0, Finish.zinc);
   const kit = new BuildingKit({ w: w - .30, d: rear - .15, h: h + 1.75, side: 1, seed: addressSeed(o.id),

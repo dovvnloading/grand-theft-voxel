@@ -1,6 +1,8 @@
 import type { Collider } from '../world';
 import type { CityDistrictId } from '../city-content';
 import { Finish, type FinishId, type RoofProfile } from './city-surfaces';
+import type { Part } from './building-parts';
+import { facetedCap, octagonalBand, sawtoothRoof } from './roof-sections';
 
 export type CityBox = (color: number, x: number, y: number, z: number, w: number, h: number, d: number, glow?: number, yaw?: number, finish?: FinishId, profile?: RoofProfile) => void;
 
@@ -8,6 +10,8 @@ export type CityBox = (color: number, x: number, y: number, z: number, w: number
 export function dressBuilding(box: CityBox, o: Collider, district: CityDistrictId, variant: number): void {
   const { width: w, depth: d, height: h } = o;
   const b: CityBox = (c, x, y, z, bw, bh, bd, e, r, f, profile) => box(c, o.x + x, y, o.z + z, bw, bh, bd, e, r, f, profile);
+  const part: Part = (x, z, w, d, low, high, c, f, shape, glow, yaw) =>
+    b(c, x, (low + high) / 2, z, w, high - low, d, glow, yaw, f, shape);
   const slate = [0x48586a, 0x664841, 0x495e64, 0x5c5a59][variant % 4];
   const copper = 0x568880, stone = 0xc1b59c, iron = 0x344653, glass = 0x73a7ad;
 
@@ -26,22 +30,22 @@ export function dressBuilding(box: CityBox, o: Collider, district: CityDistrictI
     const cz = -d * .14;
     b(0x687a78, 0, h + .96, cz, w * .62, 1.52, d * .57);
     b(stone, 0, h + 2.65, cz, 13.8, 3.0, 13.8);
-    // Stepped octagonal copper dome, drum, lantern and gilded finial.
-    for (let tier = 0; tier < 6; tier++) {
-      const radius = 7.7 - tier * .93, y = h + 4.68 + tier * .91;
-      const metal = tier % 2 ? 0x61998d : copper;
-      b(metal, 0, y, cz, radius * 2, .98, radius, 0, 0, Finish.copper);
-      for (const side of [-1, 1]) b(metal, 0, y, cz + side * radius * .75, radius * 2, .98, radius * .5,
-        0, 0, Finish.copper, [.5, 1, 0, 0, side > 0 ? 'front' : 'back']);
-    }
-    b(stone, 0, h + 10.6, cz, 2.5, 2.8, 2.5); b(0xe2bd74, 0, h + 13.2, cz, .38, 2.5, .38);
+    octagonalBand(part, 0, cz, 14.5, h + 3.94, h + 4.31, [stone, Finish.paint]);
+    facetedCap(part, 0, cz, 14.8, h + 4.31, h + 10.40, [copper, Finish.copper], true);
+    octagonalBand(part, 0, cz, 3.05, h + 10.40, h + 10.65, [iron, Finish.paint]);
+    octagonalBand(part, 0, cz, 2.45, h + 10.65, h + 12.04, [glass, Finish.skylight]);
+    facetedCap(part, 0, cz, 2.74, h + 12.04, h + 12.99, [copper, Finish.copper]);
+    b(0xe2bd74, 0, h + 13.48, cz, .21, .99, .21);
     const front = d / 2 + .52;
     for (const s of [-1, 1]) for (let i = 0; i < 3; i++) {
       const x = s * (4 + i * 4.4);
       b(0xa7aa98, x, 4.7, front, 1.15, 9.3, 1.2);
       b(stone, x, 9.25, front, 1.8, .6, 1.7);
     }
-    for (let i = 0; i < 4; i++) b(stone, 0, 10 + i * .65, front, w * .70 - i * 5, .7, 2.6);
+    b(stone, 0, 9.95, front, w * .71, .82, 2.72);
+    b(0xaa9f89, 0, 11.53, front, w * .69, 2.35, 2.40, 0, 0, Finish.paint, [0, 1, 0, 0]);
+    b(stone, 0, 11.78, front, w * .72, 2.8, 2.68, 0, 0, Finish.paint, [0, 1, 0, 0]);
+    b(0xb9ac94, 0, 11.42, front + 1.33, w * .57, 1.57, .13, 0, 0, Finish.paint, [0, 1, 0, 0]);
     clock(0, h + 2.55, cz + 7, 3.25);
     return;
   }
@@ -79,13 +83,7 @@ export function dressBuilding(box: CityBox, o: Collider, district: CityDistrictI
   if (o.kind === 'warehouse' || o.kind === 'garage') {
     const z = -d * .16, cover = Math.min(d * .62, d - 10), base = h + .22;
     if (district === 'switchyard') {
-      const count = Math.max(2, Math.round(w / 9)), pitch = w * .89 / count, rise = Math.min(pitch * .51, 4);
-      for (let i = 0; i < count; i++) {
-        const x = (i + .5 - count / 2) * pitch;
-        b(i % 2 ? 0x798e93 : slate, x, base + rise / 2, z, pitch, rise, cover, 0, 0, Finish.zinc, [0, 1, .49, 0]);
-        b(glass, x + pitch * .49, base + rise / 2, z, .15, rise - .28, cover - .36, .1, 0, Finish.skylight);
-        b(iron, x + pitch * .49, base + rise, z, .30, .17, cover + .16);
-      }
+      sawtoothRoof(part, 0, z, w * .89, cover, base, 3.6, 'back', [slate, Finish.zinc]);
     } else {
       // Boat loft and lower lean-to leave a clear strip for the original roof sign.
       const width = w * .54, x = -w * .16, rise = Math.min(4.8, width * .26);
@@ -99,7 +97,7 @@ export function dressBuilding(box: CityBox, o: Collider, district: CityDistrictI
       b(0x54483f, x, h + 2.4, z, 1.45, 4.5, 1.45);
       b(0xac794d, x, h + 5.2, z, 1.22, 2.1, 1.22);
       b(0x383e40, x, h + 6.3, z, 1.5, .4, 1.5);
-      for (let i = 0; i < 4; i++) b(0xecae53, -w * .37 + i * .68, 3.8, d / 2 + .24, .39, 1.5, .12);
+      for (let i = 0; i < 4; i++) b(0xecae53, -w * .37 + i * .68, 3.8, d / 2 + .045, .39, 1.5, .12);
     }
   } else if (o.kind === 'club') {
     const flagship = o.id === 'city-blackglass-palace', neon = flagship ? 0xff668b : 0x70c4db;

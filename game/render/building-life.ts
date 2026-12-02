@@ -1,12 +1,12 @@
 import type { CityDistrictId } from '../city-content';
-import type { Lot, Part } from './building-parts';
+import { accessGallery, type Lot, type Part } from './building-parts';
 import { Finish, type FinishId } from './city-surfaces';
 
 export type BuildingSolid = Parameters<Part>;
 
 type Bounds = { x: number; z: number; width: number; depth: number };
 type Roof = Bounds & { y: number };
-type Wall = { x: number; z: number; y: number; angle: number; width: number };
+type Wall = { x: number; z: number; y: number; angle: number; width: number; bottom: number; top: number };
 const iron = 0x384951, cream = 0xd4c5a5, wornMetal = 0x849390, wood = 0x917256;
 const masonry = new Set<FinishId>([Finish.brick, Finish.limestone, Finish.steel, Finish.weatherboard,
   Finish.civicStone, Finish.sash, Finish.deco]);
@@ -50,26 +50,35 @@ function roofSite(solids: readonly BuildingSolid[], lot: Lot, terrace: boolean):
 
 /** An exposed wall is a support, not an inferred rectangle at the parcel boundary.
  * The outward volume must be clear, and all projecting fixtures start above head height. */
-function wallSite(solids: readonly BuildingSolid[], lot: Lot): Wall | undefined {
+function wallSite(solids: readonly BuildingSolid[], lot: Lot, escape = false): Wall | undefined {
   const sites: (Wall & { score: number })[] = [];
   for (const solid of solids) {
     if (solid[8] || solid[10] || !masonry.has(solid[7] ?? Finish.paint)
       || solid[5] - solid[4] < 2.8 || solid[5] < 5.35 || Math.min(solid[2], solid[3]) < 2.4) continue;
-    const y = Math.max(2.75, solid[5] - 2.85, solid[4] + .30);
-    if (y + 2.45 > solid[5] - .12) continue;
+    const steel = solid[7] === Finish.steel, stone = solid[7] === Finish.civicStone || solid[7] === Finish.limestone;
+    const storey = steel ? 4.15 : stone ? 3.85 : 3.2;
+    const y = Math.floor((solid[5] - 2.70) / storey) * storey;
+    if (y < 2.7 || y < solid[4] + .02) continue;
     for (const turn of [0, 1, 3, 2]) {
+      if (escape && turn === 0) continue;
       const angle = turn * Math.PI / 2, sn = Math.sin(angle), cs = Math.cos(angle);
       const span = turn % 2 ? solid[3] : solid[2], depth = turn % 2 ? solid[2] : solid[3];
       if (span < 3.5) continue;
       const width = Math.min(3.9, span - .65);
-      for (const side of [-1, 1]) {
-        const along = side * Math.min(span * .25, (span - width) / 2 - .14);
+      const bays = Math.max(1, Math.floor((span - .80) / (steel ? 4.8 : stone ? 3.35 : 3.1)));
+      const pitch = (span - .80) / bays;
+      for (let i = 0; i < bays; i++) {
+        const along = (i + .5 - bays / 2) * pitch;
+        if (Math.abs(along) + width / 2 > span / 2 - .15) continue;
         const x = solid[0] + cs * along + sn * depth / 2, z = solid[1] - sn * along + cs * depth / 2;
+        if (escape && (turn % 2 ? Math.abs(x) < lot.w / 2 - .15 : Math.abs(z) < lot.d / 2 - .15)) continue;
         const clear = { x: x + sn * .66, z: z + cs * .66,
           width: Math.abs(cs) * width + Math.abs(sn) * 1.2, depth: Math.abs(sn) * width + Math.abs(cs) * 1.2 };
-        if (solids.some(other => other !== solid && other[5] > y + .08 && other[4] < y + 2.45 && overlaps(clear, footprint(other), .025))) continue;
+        if (solids.some(other => other !== solid && other[5] > (escape ? 2 : y + .08) && other[4] < y + 2.60 && overlaps(clear, footprint(other), .025))) continue;
         const favorite = (lot.seed & 3) === 0 ? 1 : 0;
-        sites.push({ x, z, y, width, angle, score: (turn === favorite ? 8 : turn === 3 ? 4 : turn === 0 ? 6 : 0) + y * .1 });
+        const score = escape ? (turn === 2 ? 3 : 0) + y - solid[4] :
+          (turn === favorite ? 8 : turn === 3 ? 4 : turn === 0 ? 6 : 0) + y * .1;
+        sites.push({ x, z, y, width, angle, bottom: solid[4], top: solid[5], score });
       }
     }
   }
@@ -82,6 +91,10 @@ function wallSite(solids: readonly BuildingSolid[], lot: Lot): Wall | undefined 
 export function dressBuildingLife(lot: Lot, district: CityDistrictId, generated: readonly BuildingSolid[]): void {
   const industrial = district === 'breakwater' || district === 'switchyard';
   const domestic = district === 'low-ward' || district === 'crown-hill';
+  if (lot.form === 'walk-ups') {
+    const site = wallSite(generated, lot, true);
+    if (site) accessGallery(lot.part, site.x, site.z, site.angle, site.width, 0, site.bottom, site.top);
+  }
   const solids = generated.slice(), roof = roofSite(solids, lot, domestic && lot.seed % 4 !== 0), wall = wallSite(solids, lot);
   const refined = district === 'crown-hill' || district === 'municipal-core';
   const accent = refined ? 0x668477 : district === 'blackglass' ? 0xb3828e : 0xa67755;
@@ -94,16 +107,18 @@ export function dressBuildingLife(lot: Lot, district: CityDistrictId, generated:
         width, depth, y + low, y + high, color, finish, undefined, glow, wall.angle);
 
     if (domestic) {
-      // One inhabited window, with mismatched curtains and a balcony flower box.
-      // The dark recess masks the procedural wall glazing behind this individual bay.
+      // Occupy one complete bay. French doors meet the balcony floor;
+      // shuttered windows keep their masonry sill.
       const span = Math.min(2.25, wall.width * .60), shutter = district === 'crown-hill';
-      p(0, .065, span + .24, .17, .54, 2.27, iron);
-      p(0, .16, span, .08, .66, 2.16, 0x9eac9f, Finish.paint, .10);
+      const sill = shutter ? .66 : .28;
+      p(0, .065, span + .24, .17, sill - .10, 2.57, iron);
+      p(0, .16, span, .08, sill, 2.46, 0x9eac9f, Finish.paint, .10);
       p(-span * .31, .22, span * .27, .05, .68, 2.15, (lot.seed & 8) ? 0xc3ab8c : 0x8e9694);
       p(span * .36, .22, span * .18, .05, .68, 2.15, cream);
-      p(0, .235, .09, .05, .63, 2.19, cream);
+      p(0, .235, .09, .05, sill, 2.46, cream);
       p(0, .235, span + .10, .05, 1.48, 1.57, cream);
-      p(0, .21, span + .40, .43, .49, .64, refined ? cream : wood);
+      if (shutter) p(0, .21, span + .40, .43, .49, .64, cream);
+      else p(.13, .24, .11, .10, 1.09, 1.25, 0xa18b62);
       if (shutter) {
         for (const side of [-1, 1]) {
           p(side * (span / 2 + .33), .13, .49, .12, .66, 2.18, accent, Finish.weatherboard);
@@ -132,7 +147,7 @@ export function dressBuildingLife(lot: Lot, district: CityDistrictId, generated:
       p(.31, .20, 1.45, .16, 2.21, 2.35, wornMetal);
       p(1.04, .17, .60, .20, .55, 1.16, iron);
       p(1.04, .285, .40, .04, .78, 1.05, 0xc8ab65);
-      for (const level of [.26, 1.94]) p(.96, .24, .32, .20, level, level + .09, iron);
+      for (const level of [.26, 1.94]) p(.96, .13, .32, .30, level, level + .09, iron);
     } else if (district === 'blackglass') {
       // Layered cinema/club billboards sit below a little rain hood, with tired warm lamps.
       for (const side of [-1, 1]) {
@@ -150,7 +165,7 @@ export function dressBuildingLife(lot: Lot, district: CityDistrictId, generated:
       for (const side of [-1, 1]) {
         const x = side * .94, cloth = side > 0 && (lot.seed & 8) ? 0x9b8360 : 0x587e7c;
         p(x, .15, 1.02, .11, .30, 2.27, cloth);
-        p(x, .24, 1.17, .15, 2.18, 2.29, 0xb59c6c);
+        p(x, .15, 1.17, .32, 2.18, 2.29, 0xb59c6c);
         p(x, .22, .74, .04, .39, .46, cream);
         p(x, .22, .43, .05, 1.12, 1.63, cream);
         p(x, .255, .21, .04, 1.22, 1.52, cloth);

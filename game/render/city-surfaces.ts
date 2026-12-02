@@ -1,13 +1,17 @@
 import * as THREE from 'three';
 
 /** One per-instance finish lets a whole neighborhood share the same draw calls. */
-export const Finish = { paint: 0, asphalt: 1, paving: 2, roof: 3, brick: 4, limestone: 5, steel: 6, glass: 7, foliage: 8, lawn: 9, flower: 10, sidewalk: 11, copper: 12, skylight: 13, setts: 14, slate: 15, tile: 16, zinc: 17, weatherboard: 18, civicStone: 19, sash: 20, deco: 21, terrace: 22 } as const;
+export const Finish = { paint: 0, asphalt: 1, paving: 2, roof: 3, brick: 4, limestone: 5, steel: 6, glass: 7, foliage: 8, lawn: 9, flower: 10, sidewalk: 11, copper: 12, skylight: 13, setts: 14, slate: 15, tile: 16, zinc: 17, weatherboard: 18, civicStone: 19, sash: 20, deco: 21, terrace: 22, roadPaint: 23, tarPatch: 24, grime: 25 } as const;
 export type FinishId = typeof Finish[keyof typeof Finish];
 
-/** Width and depth of the top face, then its offset as fractions of the full footprint. */
-export type RoofProfile = readonly [number, number, number, number, ('front' | 'back')?];
+/** Top size and offset in footprint fractions. A sector narrows to a point
+ * at its back edge in plan, then shrinks towards that point with height. */
+export type RoofProfile = readonly [number, number, number, number, ('front' | 'back' | 'sector')?];
 export const shapeCityVertex = `
-  if(cityPlan!=0.) transformed.x=mix(position.x,position.x*cityProfile.x+cityProfile.z*.5,position.z*cityPlan+.5);
+  if(cityPlan==2.) {
+    transformed.x*=position.z+.5;
+    transformed.xz=mix(transformed.xz,transformed.xz*cityProfile.xy+cityProfile.zw*.5,position.y+.5);
+  } else if(cityPlan!=0.) transformed.x=mix(position.x,position.x*cityProfile.x+cityProfile.z*.5,position.z*cityPlan+.5);
   else transformed.xz=mix(position.xz,position.xz*cityProfile.xy+cityProfile.zw*.5,position.y+.5);
   if(cityFinish==8.) transformed*=1.-.86*uBare;`;
 
@@ -41,27 +45,48 @@ float cityJoint(float p, float width) {
 /** World-scale courses and glazing retain their size on narrow garages and forty-metre offices alike. */
 export function finishMaterial(material: THREE.MeshStandardMaterial, uniforms: CityUniforms): void {
   const bevelFrame = 'varying vec3 vBoxLocal, vBoxHalf; varying vec2 vBoxAxis;';
+  // A finish selects a shader branch. Interpolation can move even a constant
+  // integer slightly off its value and switch materials within one triangle.
+  const faceVaryings = 'varying vec3 vCityWorld, vCityFace; varying vec2 vFacade; varying vec4 vWall; flat varying float vGable, vFinish;';
   material.onBeforeCompile = shader => {
     Object.assign(shader.uniforms, uniforms);
     shader.vertexShader = shader.vertexShader.replace('#include <common>', `#include <common>
-      attribute float cityFinish, cityPlan; attribute vec4 cityProfile;
+      attribute float cityFinish, cityPlan, cityRooms; attribute vec4 cityProfile;
       uniform float uBare;
       ${bevelFrame}
-      varying vec3 vCityWorld; varying vec2 vFacade; varying vec3 vCityFace; varying float vFinish;
+      ${faceVaryings}
     `).replace('#include <beginnormal_vertex>', `#include <beginnormal_vertex>
       // Transform the four side planes of the roof frustum before Three applies the instance normal matrix.
-      if(cityPlan!=0.) objectNormal.z+=abs(normal.x)*(.5*(1.-cityProfile.x)-normal.x*cityProfile.z*.5)*cityPlan;
+      if(cityPlan==2.) {
+        objectNormal.z-=abs(normal.x)*.5;
+        objectNormal.y+=max(0.,normal.z)*(1.-cityProfile.y);
+      } else if(cityPlan!=0.) objectNormal.z+=abs(normal.x)*(.5*(1.-cityProfile.x)-normal.x*cityProfile.z*.5)*cityPlan;
       else objectNormal.y+=dot(abs(normal.xz),.5*(1.-cityProfile.xy)-normal.xz*cityProfile.zw*.5);
     `).replace('#include <begin_vertex>', `#include <begin_vertex>
       ${shapeCityVertex}
       vec3 extent = vec3(length(instanceMatrix[0].xyz), length(instanceMatrix[1].xyz), length(instanceMatrix[2].xyz));
+      // A vertical gable end is an infilled wall. Only the pitched planes are roof covering.
+      vGable=float(cityPlan==0. && abs(normal.y)<.01 && abs(objectNormal.y)<.001 && (cityProfile.x<.99 || cityProfile.y<.99));
       vFinish=cityFinish; vCityFace=normalize(objectNormal/extent);
       vBoxHalf = extent*.5; vBoxLocal=transformed*extent; vBoxAxis=instanceMatrix[0].xz/extent.x;
-      vFacade = vec2(abs(normal.x) > .5 ? position.z * extent.z : position.x * extent.x, (position.y + .5) * extent.y);
+      bool sideWall = abs(normal.x) > .5;
+      float faceWidth=sideWall ? extent.z : extent.x;
+      // Measure each vertical edge of a clipped plan along its actual chord.
+      // The diagonal wall of a flatiron and the narrow face at its tip have
+      // different room counts. A roof frustum never receives occupied bays.
+      if(abs(cityPlan)==1.) {
+        float shift=(position.x*(cityProfile.x-1.)+cityProfile.z*.5)*extent.x;
+        faceWidth=sideWall ? length(vec2(extent.z,shift))
+          : extent.x*mix(1.,cityProfile.x,position.z*cityPlan+.5);
+      }
+      vFacade=vec2((sideWall ? position.z : position.x)*faceWidth,vBoxLocal.y+extent.y*.5);
+      vWall=vec4(faceWidth,instanceMatrix[3].y-extent.y*.5,cityRooms,dot(instanceMatrix[3].xz,vec2(.37,.61)));
+      // The ground floor of the public face has separately modeled doors and display bays.
+      if(normal.z>.99 && vWall.y<.25) vWall.z*=2.;
       vCityWorld = (modelMatrix * instanceMatrix * vec4(transformed,1.)).xyz;
     `);
     shader.fragmentShader = shader.fragmentShader.replace('#include <common>', `#include <common>
-      varying vec3 vCityWorld; varying vec2 vFacade; varying vec3 vCityFace; varying float vFinish;
+      ${faceVaryings}
       uniform float uWet, uRain, uLitter, uWeatherTime, uSnowCover;
       uniform vec3 uLeafDark, uLeafLight, uFlower;
       ${bevelFrame}
@@ -99,6 +124,18 @@ export function finishMaterial(material: THREE.MeshStandardMaterial, uniforms: C
         float seam = max(cityJoint(slab.x,.009),cityJoint(slab.y,.012));
         float pavingWear = cityNoise(ground*.19);
         diffuseColor.rgb *= (.91+.12*cityHash(floor(slab)))*(1.-.14*seam)*(.94+.10*pavingWear);
+        // Settled slabs chip first at their corners. A repaired course has a
+        // different aggregate and a hairline that branches out of the joint.
+        vec2 cell=floor(slab), local=fract(slab);
+        float age=cityHash(cell+18.41), repaired=smoothstep(.60,.80,pavingWear);
+        float aggregate=cityNoise(ground*4.);
+        diffuseColor.rgb*=1.+repaired*(.09+.14*cityHash(cell)-.16*aggregate);
+        float chipped=1.-smoothstep(.035,.14,length((local-vec2(1.,0.))*vec2(1.4,1.)));
+        diffuseColor.rgb*=1.-.33*chipped*smoothstep(.69,.92,age);
+        float line=local.x-(.18+.51*local.y+.09*sin(local.y*9.+age*5.));
+        float aa=clamp(fwidth(line),.008,.07);
+        float crack=(1.-smoothstep(.005,.007+aa,abs(line)))*(1.-smoothstep(.56,.84,local.y));
+        diffuseColor.rgb*=1.-.47*crack*smoothstep(.83,.95,age);
         float stoneGrain=cityNoise(ground*2.24);
         relief=.016*stoneGrain-.024*seam;
         diffuseColor.rgb*=.93+.15*stoneGrain;
@@ -127,6 +164,25 @@ export function finishMaterial(material: THREE.MeshStandardMaterial, uniforms: C
         float joint=max(cityJoint(course.x,.014),cityJoint(course.y,.019)), grain=cityNoise(ground*3.1);
         diffuseColor.rgb*=(.86+.17*cityHash(floor(course))+.075*grain)*(1.-.27*joint);
         relief=.016*grain-.024*joint; wetFilm=uWet*(.40+.19*joint);
+      } else if (vFinish == 23. && top>.5) {
+        float chip=cityNoise(ground*4.6)*.50+cityNoise(ground*.76)*.50;
+        vec2 street=abs(mod(ground+40.,80.)-40.);
+        float across=min(street.x,street.y);
+        float tyres=1.-smoothstep(.36,1.08,min(abs(across-2.),abs(across-4.)));
+        float wear=.16+.11*cityNoise(ground*.095)+.14*tyres;
+        if(chip<wear) discard;
+        diffuseColor.rgb*=.61+.39*smoothstep(wear,.70,chip);
+        wetFilm=.39*uWet;
+      } else if(vFinish==25. && top>.5){
+        vec2 uv=vBoxLocal.xz/max(vBoxHalf.xz,vec2(.01));
+        float stain=1.-dot(uv,uv)+.63*(cityNoise(ground*1.8)-.5);
+        if(stain<.15) discard;
+        diffuseColor.rgb*=.86+.22*cityNoise(ground*2.1);
+        wetFilm=.78*uWet; relief=-.014*stain;
+      } else if(vGable>.5 && (vFinish==13. || (vFinish>=15. && vFinish<=17.))) {
+        float boards=cityJoint(vFacade.y/.26,.031);
+        diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.20,.18,.15),.53)*(.89-.19*boards+.10*cityNoise(vFacade*.85));
+        relief=-.018*boards;
       } else if (vFinish>=15. && vFinish<=17.) {
         vec2 p=vBoxLocal.xz;
         // Lay courses across the fall of a pitched plane. Curved zinc caps carry seams over the ridge.
@@ -138,7 +194,9 @@ export function finishMaterial(material: THREE.MeshStandardMaterial, uniforms: C
         float wear=cityHash(floor(course));
         if(vFinish==17.){
           float seam=cityJoint(p.x*.97,.032);
-          diffuseColor.rgb*=.89+.14*cityNoise(p*.31)+.16*seam;
+          float sheet=cityHash(vec2(floor(p.x*.97),floor(vWall.w)));
+          float runoff=smoothstep(.54,.84,cityNoise(vec2(p.x*2.,p.y*.18)+vWall.w));
+          diffuseColor.rgb*=(.83+.18*sheet+.11*cityNoise(p*.31)+.15*seam)*(1.-.18*runoff);
           relief=.025*seam; wetFilm=.70*uWet;
         } else {
           float roll=vFinish==16.?.5+.5*cos(course.x*6.283):0.;
@@ -146,49 +204,58 @@ export function finishMaterial(material: THREE.MeshStandardMaterial, uniforms: C
           relief=.045*roll-.027*lap-.019*joint;
           wetFilm=uWet*(vFinish==16.?.47:.36);
         }
-      } else if(vFinish>=18. && vFinish<=21. && top<.5) {
-        bool timber=vFinish==18., civic=vFinish==19., sash=vFinish==20.;
-        vec2 bay=vec2(vFacade.x/(timber?3.3:civic?3.05:sash?3.05:3.8),(vFacade.y-.5)/(civic?3.85:3.12));
-        vec2 pane=abs(fract(bay)-.5), dims=vec2(timber?.29:civic?.32:sash?.265:.44,civic?.37:.34);
-        vec2 border=smoothstep(dims,dims+max(fwidth(bay),vec2(.002)),pane);
-        float opening=(1.-max(border.x,border.y))*step(.95,vFacade.y);
-        float trim=timber?cityJoint(vFacade.y/.31,.046):civic?cityJoint(vFacade.y/.96,.023):sash?cityJoint(vFacade.y/.59,.021):cityJoint(bay.x,.031);
-        float sill=smoothstep(.29,.32,pane.y)*(1.-smoothstep(.38,.405,pane.y))*(1.-smoothstep(dims.x+.023,dims.x+.06,pane.x));
-        diffuseColor.rgb*=1.-.22*trim+.21*sill;
-        float room=cityHash(floor(bay)+floor(vCityWorld.xz*.016)*9.);
-        vec3 lamp=vFinish==21.?mix(vec3(.96,.52,.24),vec3(.53,.72,.91),smoothstep(.65,.93,room)):mix(vec3(.98,.62,.32),vec3(.58,.76,.77),smoothstep(.64,.94,room));
-        float bars=civic?max(cityJoint(bay.x+.5,.027),cityJoint(bay.y+.29,.022)):sash?max(cityJoint(bay.y+.5,.025),cityJoint(bay.x+.5,.019)):vFinish==21.?cityJoint(bay.x*3.,.025):cityJoint(bay.x+.5,.028);
-        float shade=1.-.57*step(.67,room)*smoothstep(.53,.60,fract(bay.y));
-        float occupied=smoothstep(.37,.67,room)*(1.-.86*bars)*shade;
-        diffuseColor.rgb=mix(diffuseColor.rgb,mix(vec3(.025,.048,.062),lamp*.34,occupied),opening);
-        cityEmission=lamp*occupied*opening*.52; glassPane=opening; relief=-.10*opening-.021*trim+.027*sill;
-      } else if (vFinish == 3. && top > .5) {
-        float seam = cityJoint(ground.x*.52,.022);
+      } else if ((vFinish == 3. || vFinish==24.) && top > .5) {
+        // Overlapping felt rolls, staggered end laps and old bitumen repairs.
+        vec2 roll=vBoxLocal.xz/vec2(1.18,6.8);
+        roll.y+=.37*floor(roll.x);
+        float seam=max(cityJoint(roll.x,.025),cityJoint(roll.y,.008));
+        float lap=cityHash(floor(roll)+floor(vWall.w));
+        diffuseColor.rgb*=.91+.16*lap;
+        if(vFinish==24.) diffuseColor.rgb*=.75+.21*cityNoise(ground*2.1);
         float coating=cityNoise(ground*.44);
         diffuseColor.rgb *= .78+.24*coating+.14*seam+.095*cityNoise(ground*2.2);
         relief=.027*coating+.045*seam;
         wetFilm = .57*uWet;
-      } else if (vFinish >= 4. && vFinish <= 7. && top < .5) {
-        bool brick = vFinish == 4., metal = vFinish == 6., glass = vFinish == 7.;
-        vec2 course = vFacade / (brick ? vec2(1.18,.45) : vec2(3.1,1.45));
-        course.x += .5*mod(floor(course.y),2.);
-        float mortar = max(cityJoint(course.x,.016),cityJoint(course.y,.028));
-        diffuseColor.rgb *= metal ? .88+.12*cos(vFacade.x*9.2) : (.91+.15*cityHash(floor(course)))*(1.-.25*mortar);
-        vec2 bay = vec2(vFacade.x/(glass ? 3.35 : metal ? 5.4 : 4.05), (vFacade.y-1.25)/3.25);
-        vec2 pane = fract(bay) - .5;
-        vec2 bounds = glass ? vec2(.455,.40) : metal ? vec2(.36,.22) : vec2(.30,.29);
-        vec2 edge = smoothstep(bounds,bounds+max(fwidth(bay)*.8,vec2(.002)),abs(pane));
-        float windowMask = (1.-max(edge.x,edge.y))*step(1.45,vFacade.y);
-        relief=-.034*mortar-.13*windowMask;
-        float room = cityHash(floor(bay) + floor(vCityWorld.xz*.013)*17.);
-        vec3 light = mix(vec3(.97,.49,.18),vec3(.56,.86,.91),smoothstep(.63,.96,room));
-        float blinds = 1.-.43*step(.57,room)*step(.09,pane.y);
-        float mullion = 1.-.63*cityJoint(bay.x+.5,.018);
-        float occupied = smoothstep(.44,.52,room)*blinds*mullion;
-        glassPane=windowMask;
-        diffuseColor.rgb = mix(diffuseColor.rgb,mix(vec3(.028,.062,.081),light*.48,occupied),windowMask);
-        cityEmission = light * (.43+.32*room) * occupied * windowMask;
-        diffuseColor.rgb *= .77+.23*smoothstep(0.,3.1,vFacade.y);
+      } else if (((vFinish>=4. && vFinish<=7.) || (vFinish>=18. && vFinish<=21.)) && top<.5) {
+        bool brick=vFinish==4., steel=vFinish==6., curtainWall=vFinish==7., timber=vFinish==18.;
+        bool civic=vFinish==19. || vFinish==5., sash=vFinish==20., deco=vFinish==21.;
+        float elevation = vFacade.y + vWall.y;
+        vec2 course=vec2(vFacade.x,elevation)/(brick?vec2(.58,.235):vec2(2.35,.86));
+        course.x+=.5*mod(floor(course.y),2.);
+        float joint=timber?cityJoint(elevation/.25,.037):sash?cityJoint(elevation/.54,.023):
+          max(cityJoint(course.x,.018),cityJoint(course.y,.024));
+        float grain=cityNoise(vec2(vFacade.x*.64+vWall.w,elevation*.35));
+        diffuseColor.rgb*=steel?.90+.08*cos(vFacade.x*9.2):(.90+.10*grain+.08*cityHash(floor(course)))*(1.-.22*joint);
+        relief=steel?.015*cos(vFacade.x*9.2):-.022*joint;
+        // Whole bays fit between corner piers. Every wing uses the same floor datum.
+        // Leave small structural pieces, partial floors and the entrance level solid.
+        float floorH=civic?3.85:steel?4.15:3.2, row=floor(elevation/floorH);
+        float sill=row*floorH+(steel?1.75:.85), head=sill+(steel?1.35:civic?2.10:1.62);
+        float count=max(1.,floor((vWall.x-.80)/(steel?4.8:civic?3.35:3.1)));
+        float pitch=(vWall.x-.80)/count, along=(vFacade.x+vWall.x*.5-.40)/max(.1,pitch);
+        float halfPane=min(pitch*.34,steel?1.58:curtainWall?1.5:civic?1.08:sash?.71:.86);
+        bool complete=vWall.z>.5 && vWall.x>2.8 && sill>=vWall.y+.22 && head<=vWall.y+2.*vBoxHalf.y-.28
+          && along>=0. && along<count && (row>0. || vWall.z<1.5);
+        if(complete){
+          vec2 p=vec2((fract(along)-.5)*pitch,elevation-(head+sill)*.5);
+          vec2 edge=abs(p)-vec2(halfPane,(head-sill)*.5), aa=max(fwidth(p)*.60,vec2(.016));
+          float frame=1.-max(smoothstep(-aa,aa,edge).x,smoothstep(-aa,aa,edge).y);
+          vec2 inner=smoothstep(-aa,aa,edge+vec2(.10,.105));
+          float pane=1.-max(inner.x,inner.y);
+          float room=cityHash(vec2(floor(along)+vWall.w,row+vWall.w*.61));
+          float mullion=1.-smoothstep(.025,.07+aa.x,abs(p.x));
+          float rail=1.-smoothstep(.025,.06+aa.y,abs(p.y-(sash?.06:.37)));
+          float glass=pane*(1.-.88*max(mullion,rail));
+          float blind=step(.65,room)*smoothstep(.18,.25+aa.y,p.y);
+          vec3 light=mix(vec3(.78,.49,.23),vec3(.54,.70,.72),smoothstep(.77,.99,room));
+          float lit=smoothstep(.53,.86,room)*(1.-blind*.72);
+          diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.095,.104,.096),frame*.87);
+          diffuseColor.rgb=mix(diffuseColor.rgb,mix(vec3(.035,.064,.077),light*.33,lit)+blind*.07,glass);
+          cityEmission=glass*lit*light*.33; glassPane=glass; relief-=frame*.064;
+        }
+        float damp=(1.-smoothstep(.18,1.75+.64*grain,elevation))*(.12+.18*grain);
+        float run=cityNoise(vec2(vFacade.x*1.4+vWall.w,elevation*.10));
+        diffuseColor.rgb*=1.-damp-.11*smoothstep(.58,.90,run);
       } else if(vFinish==12. || vFinish==13.) {
         float patina=cityNoise(ground*.48)+.4*cityNoise(ground*1.4);
         diffuseColor.rgb *= vFinish==12. ? .72+.39*patina : .87+.11*patina;
@@ -239,7 +306,7 @@ export function finishMaterial(material: THREE.MeshStandardMaterial, uniforms: C
         float strength=vFinish==8. ? .56 : .84;
         vec3 n=vCityFace+bend*strength;
         if(vFinish==3. && top>.5) {
-          float seam=fract(ground.x*.52+.5)-.5;
+          float seam=fract(vBoxLocal.x/1.18+.5)-.5;
           n.x+=sign(seam)*(1.-smoothstep(.008,.065,abs(seam)))*.24;
         }
         if(vFinish==13. && top>.5) {
@@ -258,5 +325,5 @@ export function finishMaterial(material: THREE.MeshStandardMaterial, uniforms: C
       totalEmissiveRadiance = totalEmissiveRadiance*vColor.rgb + cityEmission;
     `);
   };
-  material.customProgramCacheKey = () => 'vesper-city-finishes-v4';
+  material.customProgramCacheKey = () => 'vesper-city-finishes-v6';
 }

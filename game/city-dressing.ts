@@ -4,7 +4,7 @@ import { addressSeed, blockLanes } from './urban-plan';
 import { railwayAt } from './rail-network';
 
 export type StreetDetailKind = 'cafe-table' | 'parasol-table' | 'bench' | 'planter' | 'bicycle' | 'noticeboard'
-  | 'market-crates' | 'cable-spool' | 'work-stock' | 'service-bin';
+  | 'market-crates' | 'cable-spool' | 'work-stock' | 'service-bin' | 'refuse-pickup';
 
 /** The footprint is the complete furniture group, including the chairs around a table.
  * Canopies may project beyond it only above pedestrian head height. */
@@ -28,6 +28,7 @@ export const STREET_DETAIL_DIMENSIONS: Readonly<Record<StreetDetailKind, readonl
   'cable-spool': [1.65, 1.65, 1.1],
   'work-stock': [3.6, 1.65, 1.4],
   'service-bin': [1.0, .9, 1.15],
+  'refuse-pickup': [2.45, 1.50, 1.02],
 };
 
 type Footprint = Pick<Collider, 'x' | 'z' | 'width' | 'depth'>;
@@ -41,18 +42,19 @@ const CLUSTERS: Readonly<Record<CityDistrictId, readonly Cluster[]>> = {
   breakwater: [
     [['work-stock', 0, 0], ['cable-spool', 0, 3.25]],
     [['market-crates', 0, 0], ['service-bin', 3.1, 0], ['cable-spool', 0, 3.2]],
-    [['bench', 0, 0], ['service-bin', 3.1, 0]],
+    [['refuse-pickup', 0, 0], ['service-bin', 2.65, 0]],
     [['work-stock', 0, 0], ['cable-spool', 0, 3.3], ['cable-spool', 3.0, 3.3]],
   ],
   'low-ward': [
     [['cafe-table', 0, 0], ['cafe-table', 0, 3.8], ['bicycle', 3.1, 0]],
     [['bench', 0, 0], ['planter', 0, 2.35], ['service-bin', 3.1, 0]],
     [['noticeboard', 0, 0], ['market-crates', 0, 2.5]],
+    [['service-bin', 0, 0], ['refuse-pickup', 2.4, 0], ['market-crates', 2.4, 2.65]],
     [['bench', 0, 0], ['planter', 0, 2.35], ['bench', 3.8, 0], ['planter', 3.8, 2.35]],
   ],
   switchyard: [
     [['work-stock', 0, 0], ['cable-spool', 0, 3.3], ['service-bin', 3.25, 0]],
-    [['cable-spool', 0, 0], ['market-crates', 0, 3.25]],
+    [['cable-spool', 0, 0], ['refuse-pickup', 0, 3.25]],
     [['bench', 0, 0], ['bicycle', 0, 2.5]],
     [['work-stock', 0, 0], ['cable-spool', 0, 3.3], ['cable-spool', 3.0, 3.3]],
   ],
@@ -71,7 +73,7 @@ const CLUSTERS: Readonly<Record<CityDistrictId, readonly Cluster[]>> = {
   blackglass: [
     [['cafe-table', 0, 0], ['cafe-table', 0, 3.8]],
     [['parasol-table', 0, 0], ['noticeboard', 0, 3.1]],
-    [['bench', 0, 0], ['bicycle', 0, 2.4], ['service-bin', 3.1, 0]],
+    [['refuse-pickup', 0, 0], ['service-bin', 2.55, 0], ['bicycle', 0, 2.65]],
     [['cafe-table', 0, 0], ['cafe-table', 0, 3.8], ['planter', 0, 7.1]],
   ],
 };

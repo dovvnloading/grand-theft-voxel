@@ -10,12 +10,91 @@ import { dressLandmarkLife } from '../game/render/landmark-life';
 import { dressBuildingLife, type BuildingSolid } from '../game/render/building-life';
 import type { Lot } from '../game/render/building-parts';
 import { assignBuildingForms, assignBuildingLayouts, districtBuildings, isNeighborhoodBuilding, namedFrontages } from '../game/urban-plan';
+import { unconnectedParts } from './helpers/building-contact';
+import { buildNamedExterior } from '../game/render/city';
 import { roofDifference, sampleRoof } from './helpers/roof-survey';
-import { glazedEntrance, type Part as BuildingPart } from '../game/render/building-parts';
+import { accessGallery, glazedEntrance, type Part as BuildingPart } from '../game/render/building-parts';
+import { facetedCap, sawtoothRoof } from '../game/render/roof-sections';
+import { buildYardFreight } from '../game/render/yard-freight';
 
 const ordinary = WORLD.obstacles.filter(isNeighborhoodBuilding);
 const frontages = namedFrontages(WORLD.obstacles);
 type Part = Parameters<CityBox>;
+
+test('northlight glass is exposed above the valley at every workshop orientation', () => {
+  for (const side of ['front', 'right', 'back', 'left'] as const) {
+    for (const [w, d] of [[3.4, 6.3], [24, 8.7], [12, 37]]) {
+      const parts: BuildingSolid[] = [];
+      sawtoothRoof((...p) => parts.push(p), 0, 0, w, d, 8, 4.5, side, [0x758681, Finish.zinc]);
+      const roofs = parts.filter(p => p[8]), windows = parts.filter(p => p[7] === Finish.skylight);
+      const axis = side === 'right' || side === 'left' ? 0 : 1, sign = side === 'right' || side === 'front' ? 1 : -1;
+      assert.equal(roofs.length, windows.length);
+      const extent = axis === 0 ? 2 : 3, pitch = roofs[0][extent];
+      assert.ok(Math.abs(pitch * roofs.length - (axis ? d : w)) < .001);
+      for (const [i, r] of roofs.entries()) {
+        const face = r[axis] + sign * pitch / 2, pane = windows[i];
+        const outer = sign * (pane[axis] - face) + pane[extent] / 2;
+        assert.ok(outer > .06 && outer < .15, 'the opaque sheet cannot hide the glass');
+        assert.equal(r[8]![extent], sign * .5);
+        assert.ok(pane[4] > r[4] && pane[5] < r[5] && pane[5] - pane[4] > .75);
+        assert.ok((r[5] - r[4]) / pitch <= .521);
+      }
+    }
+  }
+});
+
+test('a dome has a continuous octagonal section between the foot and crown of every course', () => {
+  const parts: BuildingSolid[] = [];
+  facetedCap((...p) => parts.push(p), 0, 0, 12, 4, 10, [0x628c80, Finish.copper], true);
+  for (const bottom of new Set(parts.map(p => p[4]))) {
+    const course = parts.filter(p => p[4] === bottom), first = course[0];
+    const sample = (x: number, z: number, t: number) => course.some(p => {
+      const yaw = p[10]!, ratio = 1 + (p[8]![0] - 1) * t;
+      const dx = x - p[0], dz = z - p[1];
+      const u = (Math.cos(yaw) * dx - Math.sin(yaw) * dz) / p[2], v = (Math.sin(yaw) * dx + Math.cos(yaw) * dz) / p[3] + .5;
+      return v >= 0 && v <= ratio && Math.abs(u) <= v / 2 + 1e-10;
+    });
+    for (const t of [.05, .5, .95]) for (let i = 0; i < 96; i++) {
+      const angle = i * Math.PI / 48, face = Math.round(angle / (Math.PI / 4)) * Math.PI / 4;
+      const radius = first[3] * (1 + t * (first[8]![0] - 1)) / Math.cos(angle - face);
+      for (const [factor, solid] of [[.997, true], [1.003, false]] as const) {
+        assert.equal(sample(Math.cos(angle) * radius * factor, Math.sin(angle) * radius * factor, t), solid);
+      }
+    }
+    const next = parts.find(p => Math.abs(p[4] - first[5]) < .001);
+    if (next) assert.ok(Math.abs(first[3] * first[8]![0] - next[3]) < .001, 'next course sits flush on the shoulder');
+  }
+});
+
+test('every fire-escape landing has a door, an open guard bay and reachable ladder rungs', () => {
+  const parts: BuildingSolid[] = [];
+  accessGallery((...p) => parts.push(p), 0, 0, 0, 4, 0, 0, 15.5);
+  const decks = parts.filter(p => p[3] === 1.08);
+  const rungs = parts.filter(p => p[2] === .65).sort((a, b) => a[4] - b[4]);
+  assert.equal(decks.length, 4);
+  assert.ok(rungs[0][4] > 2 && rungs.at(-1)![5] > decks.at(-1)![5] + .65);
+  for (let i = 1; i < rungs.length; i++) assert.ok(rungs[i][4] - rungs[i - 1][4] < .33);
+  for (const deck of decks) {
+    assert.ok(parts.some(p => p[2] === 1.15 && Math.abs(p[4] - deck[5]) < .04));
+    const guard = parts.find(p => p[3] === .083 && Math.abs(p[4] - deck[5] - .94) < .001)!;
+    assert.ok(guard[0] + guard[2] / 2 < rungs[0][0] - rungs[0][2] / 2);
+  }
+});
+
+test('shipped yard loads rest on their skids and fill their own collision envelope', () => {
+  const loads = WORLD.obstacles.filter(o => o.kind === 'utility');
+  assert.ok(loads.length > 20);
+  for (const o of loads) {
+    const parts: Part[] = [];
+    buildYardFreight((...p) => parts.push(p), o, () => .65);
+    assert.deepEqual(unconnectedParts(parts), [], o.id);
+    for (const [, x, y, z, w, h, d] of parts) {
+      assert.ok(Math.abs(x - o.x) + w / 2 <= o.width / 2 && Math.abs(z - o.z) + d / 2 <= o.depth / 2, o.id);
+      assert.ok(y - h / 2 >= 0 && y + h / 2 <= o.height && Math.min(w, h, d) > 0, o.id);
+    }
+    assert.ok(Math.max(...parts.map(p => p[2] + p[5] / 2)) >= o.height - .12);
+  }
+});
 
 test('wide storefronts retain human-scale doors and divided glazing above flush thresholds', () => {
   for (const width of [1.08, 2.2, 3.4, 7.2, 10.8]) {
@@ -62,6 +141,25 @@ test('every ordinary building has a solid street footprint and valid, contained 
       }
     }
   }
+});
+
+test('every modeled building component connects to its structure in the shipped city', () => {
+  for (const o of WORLD.obstacles) {
+    let parts: Part[] = [];
+    if (isNeighborhoodBuilding(o)) parts = partsFor(o);
+    else if (o.sign) {
+      const emit: CityBox = (...part) => { parts.push(part); };
+      buildNamedExterior(o, districtAt(o.x,o.z)!.id, emit, emit, () => {}, () => {});
+    } else continue;
+    assert.deepEqual(unconnectedParts(parts), [], o.id + ' has detached geometry');
+  }
+});
+
+test('a pitched roof cannot support an object in the air beside its ridge', () => {
+  const roof: Part = [0,0,2,0,8,4,10,0,0,Finish.slate,[0,1,0,0]];
+  const flue: Part = [0,0,4.35,0,.6,.8,.6];
+  const floating: Part = [0,3.5,3,0,.6,.8,.6];
+  assert.deepEqual(unconnectedParts([roof,flue,floating]), [2]);
 });
 
 test('each district varies the masses on repeated lots and uses its own combination of finishes', () => {

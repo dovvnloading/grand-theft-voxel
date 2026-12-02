@@ -92,7 +92,7 @@ scene.traverse(object => {
     if (object.isInstancedMesh && object.instanceColor) { object.getColorAt(i, instanceColor); color.multiply(instanceColor); }
     const shape = profile ? [profile.getX(i), profile.getY(i), profile.getZ(i), profile.getW(i)] : null;
     const planAxis = plan?.getX(i) ?? 0;
-    if (shape && (shape[0] !== 1 || shape[1] !== 1)) { if (planAxis) clippedProfiles++; else roofProfiles++; }
+    if (shape && (shape[0] !== 1 || shape[1] !== 1)) { if (Math.abs(planAxis) === 1) clippedProfiles++; else roofProfiles++; }
     records.push({
       id: records.length, geometry, elements, color: [color.r, color.g, color.b], emissive: material.emissiveIntensity ?? 0,
       castShadow: object.castShadow, shape, planAxis, bare: finish?.getX(i) === 8 ? uniforms.uBare.value : 0,
@@ -109,11 +109,12 @@ function vertex(record, index) {
   let x = positions.getX(index), y = positions.getY(index), z = positions.getZ(index);
   if (record.shape) {
     const [sx, sz, ox, oz] = record.shape;
-    if (record.planAxis) {
+    if (Math.abs(record.planAxis) === 1) {
       const t = z * record.planAxis + .5;
       x += (x * sx + ox * .5 - x) * t;
     } else {
       const t = y + .5;
+      if (record.planAxis === 2) x *= z + .5;
       x += (x * sx + ox * .5 - x) * t;
       z += (z * sz + oz * .5 - z) * t;
     }

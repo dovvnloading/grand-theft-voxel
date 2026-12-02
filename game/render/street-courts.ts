@@ -55,6 +55,29 @@ export function dressCourt(box: CityBox, site: Collider, district: CityDistrictI
       for (let i = 0; i < 4; i++) inlay(long * .28 - i * .92, 0, .35, length, .165, 0xb49d6d, Finish.paint, -.44);
     }
   }
+  // Street-side courts have a sheltered edge. Put material left over from
+  // deliveries and repairs there, keeping the working centre of the court open.
+  const edge = short*.34, along = ((seed>>>10)%2 ? .22 : -.22)*long;
+  if (district === 'crown-hill') {
+    if ((seed&3)===0) inlay(along,edge,1.64,.75,.173,0x8a8b76,Finish.terrace);
+  } else if (district === 'switchyard' || district === 'breakwater') {
+    inlay(along,edge,3.15,Math.min(1.65,short*.32),.176,0x4b4b43,Finish.grime,-.065);
+    inlay(along-.55,edge-.16,1.45,.48,.186,0x555449,Finish.grime,.19);
+    // Abraded pallet runners, unequal lengths from dragging a loaded skid.
+    for (const side of [-1,1]) inlay(along+1.7,edge+side*.31,side>0?2.3:1.72,.09,.186,0x9a8a71,Finish.roadPaint,-.09);
+  } else if (district === 'low-ward' || district === 'blackglass') {
+    inlay(along,edge,2.32,Math.min(1.15,short*.28),.171,0x665e53,Finish.grime,-.17);
+    const card = district==='low-ward';
+    inlay(along-.33,edge,.95,.66,.19,card?0xa88b64:0x8e8688,Finish.paint,.16);
+    inlay(along-.33,edge,.13,.62,.205,card?0xc2ae87:0xb5a3a0,Finish.paint,.16);
+    inlay(along+.34,edge+.07,.51,.35,.19,0xb1ab99,Finish.paint,-.36);
+    inlay(along+.34,edge+.07,.34,.07,.201,0x677472,Finish.paint,-.36);
+    if (seed&8) inlay(along+1.22,edge-.25,.22,.32,.185,0x918060,Finish.paint,.62);
+  } else {
+    // One cut and reinstated section of civic paving, with a saw-cut joint.
+    inlay(along,edge,2.35,.76,.176,0x747e76,Finish.terrace);
+    inlay(along+1.11,edge,.075,.76,.187,0x666d66,Finish.paint);
+  }
 }
 
 export function gardenFeature(box: CityBox, o: Collider): void {
