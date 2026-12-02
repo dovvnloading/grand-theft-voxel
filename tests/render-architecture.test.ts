@@ -8,10 +8,31 @@ import { buildNeighborhoodBuilding } from '../game/render/neighborhood-buildings
 import { buildLandmarkShell } from '../game/render/landmark-buildings';
 import { assignBuildingForms, assignBuildingLayouts, districtBuildings, isNeighborhoodBuilding, namedFrontages } from '../game/urban-plan';
 import { roofDifference, sampleRoof } from './helpers/roof-survey';
+import { glazedEntrance, type Part as BuildingPart } from '../game/render/building-parts';
 
 const ordinary = WORLD.obstacles.filter(isNeighborhoodBuilding);
 const frontages = namedFrontages(WORLD.obstacles);
 type Part = Parameters<CityBox>;
+
+test('wide storefronts retain human-scale doors and divided glazing above flush thresholds', () => {
+  for (const width of [1.08, 2.2, 3.4, 7.2, 10.8]) {
+    const parts: Parameters<BuildingPart>[] = [];
+    glazedEntrance((...part) => parts.push(part), 3, 9, width, 3.35, 0xa9a090);
+    for (const part of parts) {
+      assert.ok(part.slice(0, 6).every(Number.isFinite));
+      assert.ok(part[2] > 0 && part[3] > 0 && part[5] > part[4]);
+    }
+    const glass = parts.filter(part => part[7] === Finish.skylight);
+    assert.ok(glass.length >= 2, 'a distinct door and transom are visible');
+    assert.ok(glass.every(part => part[2] <= 1.7), 'broad frontages are divided into credible panes');
+    const doors = glass.filter(part => part[4] < .3);
+    assert.ok(doors.length >= 1 && doors.length <= 2);
+    assert.ok(doors.every(part => part[2] <= 1.15 && part[5] <= 2.45));
+    const threshold = parts.find(part => part[7] === Finish.terrace)!;
+    assert.ok(threshold && threshold[5] <= .19, 'the entrance sill cannot become a visual step across the sidewalk');
+    assert.ok(threshold[2] >= width && threshold[1] - threshold[3] / 2 <= 9);
+  }
+});
 
 function partsFor(building: Collider, roads = WORLD.roads): Part[] {
   const parts: Part[] = [];

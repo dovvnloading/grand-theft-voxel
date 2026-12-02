@@ -1,6 +1,8 @@
 import { CITY_SFX, type CitySfxId } from './city-sfx-manifest';
 import { CITY_LANDMARKS, districtAt, type CityDistrictId } from './city-content';
-import { CITY_BLOCKS, WORLD } from './world';
+import { WORLD } from './world';
+import { RAILWAYS } from './rail-network';
+import { STREET_DRAINS } from './street-plan';
 import type { Vec2, VehicleKind } from './core/types';
 import type { RadioStationId } from './radio-content';
 
@@ -137,12 +139,17 @@ export function surfaceAt(p: Vec2): Surface {
   const road = WORLD.roads.vertical.some(x => Math.abs(p.x - x) <= HALF_ROAD) || WORLD.roads.horizontal.some(z => Math.abs(p.z - z) <= HALF_ROAD);
   return road ? 'asphalt' : 'concrete';
 }
-/** Junction drains are drawn at the same offset at every intersection. */
-export const DRAIN_GRATES: readonly Vec2[] = WORLD.roads.vertical.flatMap(x => WORLD.roads.horizontal.map(z => ({ x: x + 4.8, z: z + 4.5 })));
-/** Disused Switchyard rails cross the large service courts. */
-export const RAIL_LINES = CITY_BLOCKS
-  .filter(block => block.districtId === 'switchyard' && block.width > 50 && block.depth > 50)
-  .map(block => ({ z: block.z + 23.8, minX: block.x - 27, maxX: block.x + 27 }));
+/** The gutter drains the city draws, so a tyre clunk always has a grate under it. */
+export const DRAIN_GRATES: readonly Vec2[] = STREET_DRAINS;
+/** Every straight piece of the Switchyard railway, curves included, so road crossings clunk too. */
+export const RAIL_LINES: readonly { a: Vec2; b: Vec2 }[] = RAILWAYS.flatMap(path =>
+  path.points.slice(1).map((point, index) => ({ a: path.points[index], b: point })));
+/** Whether the movement from `p` to `q` crosses the segment `a`-`b`. Sides are
+ * half-open, so a frame that lands exactly on a rail still counts once. */
+function crossesSegment(p: Vec2, q: Vec2, a: Vec2, b: Vec2): boolean {
+  const side = (o: Vec2, u: Vec2, v: Vec2) => (u.x - o.x) * (v.z - o.z) - (u.z - o.z) * (v.x - o.x) < 0;
+  return side(p, q, a) !== side(p, q, b) && side(a, b, p) !== side(a, b, q);
+}
 
 interface LoopVoice { gain: GainNode; pan?: StereoPannerNode; source?: AudioBufferSourceNode; idle: number; id?: CitySfxId }
 
@@ -378,7 +385,7 @@ export class CitySoundBank {
     for (const grate of DRAIN_GRATES) if (near(p, grate, 1.7)) { hit = `g${grate.x},${grate.z}`; break; }
     const last = this.lastPosition;
     if (!hit && last) for (const rail of RAIL_LINES) {
-      if (p.x >= rail.minX && p.x <= rail.maxX && (last.z - rail.z) * (p.z - rail.z) < 0) { hit = `r${rail.z},${Math.round(p.x)}`; break; }
+      if (crossesSegment(last, p, rail.a, rail.b)) { hit = `r${rail.a.x},${rail.a.z},${Math.round(p.x)},${Math.round(p.z)}`; break; }
     }
     if (hit && hit !== this.lastGrate && this.want('car-tire-grate')) this.shot('car-tire-grate', this.buses.vehicle, .4);
     if (hit) this.lastGrate = hit;

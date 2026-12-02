@@ -8,8 +8,15 @@ import { cityUniforms, finishMaterial, Finish, shapeCityVertex, type CityUniform
 import { dressBuilding } from './district-architecture';
 import { buildNeighborhoodBuilding } from './neighborhood-buildings';
 import { buildLandmarkShell } from './landmark-buildings';
+import { dressNamedEntrance, garageDoorOffsets } from './named-frontages';
 import { dressCourt, gardenFeature } from './street-courts';
 import { bakeDistrictIrradiance, type CityLamp, type LightBlocker } from './district-irradiance';
+import { railwayAt } from '../rail-network';
+import { buildRailway } from './railway';
+import { buildWaterfrontDetails, dressFreighter } from './waterfront-details';
+import { drivewayAt } from '../street-plan';
+import { buildStreetNetwork } from './street-network';
+import { buildStreetDetails } from './street-details';
 
 export interface CityView {
   streetLamps: readonly CityLamp[];
@@ -214,6 +221,7 @@ export function createCity(scene: THREE.Scene, uniforms = cityUniforms()): CityV
   }
   function stripe(x: number, z: number, w: number, d: number, color = 0xa5a591): void {
     const onRoad = WORLD.roads.vertical.some(road => Math.abs(road - x) < 7.1) || WORLD.roads.horizontal.some(road => Math.abs(road - z) < 7.1);
+    if (onRoad && railwayAt(x, z, Math.max(w, d) / 2)) return;
     b(color, x, onRoad ? 0.074 : 0.138, z, w, 0.012, d);
   }
 
@@ -270,16 +278,11 @@ export function createCity(scene: THREE.Scene, uniforms = cityUniforms()): CityV
     }
   }
 
-  // Road slabs, kerbs, gutters, centerline dashes and repairs.
+  // A shared street plan gives asphalt, kerbs and paving the same openings.
+  buildStreetNetwork(b, railwayAt);
+  // Centerline paint stops at junctions and the connected railway corridor.
   for (const x of WORLD.roads.vertical) {
-    b(0x33424c, x, 0.015, centerZ, 14, 0.06, depth, 0, 0, Finish.asphalt);
-    b(0x17282e, x - 6.6, 0.042, centerZ, 0.65, 0.03, depth);
-    b(0x17282e, x + 6.6, 0.042, centerZ, 0.65, 0.03, depth);
     for (const side of [-1, 1]) {
-      for (let z = minZ + 3; z < maxZ - 2; z += 3) {
-        if (WORLD.roads.horizontal.some(r => Math.abs(z - r) < 9)) continue;
-        b((Math.round(z / 3) & 1) ? 0x697168 : 0x5b655f, x + side * 7.3, 0.16, z, 0.5, 0.3, 2.9);
-      }
       for (let z = minZ + 9; z < maxZ - 4; z += 7) {
         if (WORLD.roads.horizontal.some(r => Math.abs(z - r) < 13)) continue;
         stripe(x + side * 0.13, z, 0.08, 3.4, 0x9d8b5f);
@@ -287,24 +290,11 @@ export function createCity(scene: THREE.Scene, uniforms = cityUniforms()): CityV
     }
   }
   for (const z of WORLD.roads.horizontal) {
-    b(0x33424c, centerX, 0.023, z, width, 0.06, 14, 0, 0, Finish.asphalt);
     for (const side of [-1, 1]) {
-      for (let x = minX + 3; x < maxX; x += 3) {
-        if (WORLD.roads.vertical.some(r => Math.abs(x - r) < 9)) continue;
-        b((Math.round(x / 3) & 1) ? 0x697168 : 0x5b655f, x, 0.16, z + side * 7.3, 2.9, 0.3, 0.5);
-      }
       for (let x = minX + 6; x < maxX - 1; x += 7) {
         if (WORLD.roads.vertical.some(r => Math.abs(x - r) < 13)) continue;
         stripe(x, z + side * 0.13, 3.4, 0.08, 0x9d8b5f);
       }
-    }
-  }
-  for (const side of [-1, 1]) {
-    for (const x of WORLD.roads.vertical) for (const z of WORLD.roads.horizontal.slice(1)) {
-      b(0x798586, x + side * 8.7, .067, z - 40, 2.35, .11, 62, 0, 0, Finish.sidewalk);
-    }
-    for (const z of WORLD.roads.horizontal) for (const x of WORLD.roads.vertical.slice(1)) {
-      b(0x798586, x - 40, .067, z + side * 8.7, 62, .11, 2.35, 0, 0, Finish.sidewalk);
     }
   }
   for (const x of WORLD.roads.vertical) for (const z of WORLD.roads.horizontal) {
@@ -316,8 +306,6 @@ export function createCity(scene: THREE.Scene, uniforms = cityUniforms()): CityV
       }
     }
     for (const s of [-1, 1]) { stripe(x + 3.5 * s, z + s * 14, 5.5, 0.17); stripe(x + s * 14, z - 3.5 * s, 0.17, 5.5); }
-    b(0x15282c, x + 4.8, 0.064, z + 4.5, 1.1, 0.022, 1.1);
-    for (let grate = -0.4; grate <= 0.4; grate += 0.2) b(0x52615c, x + 4.8 + grate, 0.08, z + 4.5, 0.035, 0.018, 0.8);
   }
   // Sparse resurfacing seams. Standing water is continuous with the asphalt finish.
   for (let i = 0; i < 300; i++) {
@@ -325,7 +313,9 @@ export function createCity(scene: THREE.Scene, uniforms = cityUniforms()): CityV
     const lane = lanes[i % lanes.length];
     const along = (vertical ? minZ : minX) + 7 + rand() * ((vertical ? depth : width) - 14); const cross = (rand() - 0.5) * 10;
     const x = vertical ? lane + cross : along; const z = vertical ? along : lane + cross;
-    b(0x35444b, x, .057, z, vertical ? .18 : 1.8, .012, vertical ? 2.4 : .18, 0, rand() * .35, Finish.asphalt);
+    const angle = rand() * .35;
+    if (railwayAt(x, z, 1.3)) continue;
+    b(0x35444b, x, .057, z, vertical ? .18 : 1.8, .012, vertical ? 2.4 : .18, 0, angle, Finish.asphalt);
   }
 
   function container(o: Collider): void {
@@ -433,6 +423,7 @@ export function createCity(scene: THREE.Scene, uniforms = cityUniforms()): CityV
   }
   function building(o: Collider): void {
     if (o.id === 'bell-infield') return;
+    if (o.id.startsWith('railway-buffer-')) return;
     if (streetProp(o)) return;
     if (o.kind === 'container') { container(o); return; }
     if (o.kind === 'fence') { fence(o); return; }
@@ -480,7 +471,9 @@ export function createCity(scene: THREE.Scene, uniforms = cityUniforms()): CityV
       : o.kind === 'club' || o.kind === 'diner' ? Finish.glass : Finish.limestone;
     const roofing = district === 'low-ward' ? [0x68514c, 0x625958, 0x4c575b] : district === 'crown-hill' ? [0x526973, 0x6a7778, 0x657b79]
       : district === 'blackglass' ? [0x46394b, 0x54455b, 0x424856] : [0x42545b, 0x4c595b, 0x596360];
-    b(0x273b3e, x, 0.22, z, w + 0.8, 0.44, d + 0.8);
+    // A shallow foundation meets the paving. The former 44 cm plinth buried
+    // the bottoms of garage doors and presented a step across their thresholds.
+    b(0x273b3e, x, 0.08, z, w + 0.36, 0.16, d + 0.36);
     const individual = buildLandmarkShell(structure, o, district);
     if (!individual) {
       structure(c, x, h / 2, z, w, h, d, 0, 0, finish);
@@ -490,7 +483,11 @@ export function createCity(scene: THREE.Scene, uniforms = cityUniforms()): CityV
         b(tint(c, 0.94), x + side * (w / 2 - 0.17), h + 0.4, z, 0.35, 0.8, d);
         b(tint(c, 0.94), x, h + 0.4, z + side * (d / 2 - 0.17), w, 0.8, 0.35);
       }
-      dressBuilding(structure, o, district, variant);
+      dressBuilding((color, px, py, pz, bw, bh, bd, ...finish) => {
+        // The diner's low checker trim must stop at the new central doorway.
+        if (o.kind === 'diner' && pz - bd / 2 > z + d / 2 && py + bh / 2 < 3.5 && Math.abs(px - x) - bw / 2 < 2.1) return;
+        structure(color, px, py, pz, bw, bh, bd, ...finish);
+      }, o, district, variant);
     }
     b(tint(c, 0.78), x, 0.9, z, w + 0.06, 1.7, d + 0.06);
     // The old flood line survives on every port building.
@@ -507,8 +504,6 @@ export function createCity(scene: THREE.Scene, uniforms = cityUniforms()): CityV
         b(0x5f7266, x - w * .16, y + .65, z + d / 2 + .87, 3.2, .09, .09);
         for (const dx of [-1.3, 1.3]) b(0x4b6258, x - w * .16 + dx, y + .35, z + d / 2 + .85, .08, .7, .08);
       }
-      b(0x233d3c, x, 1.35, z + d / 2 + .08, Math.min(6.8, w - 3), 2.4, .08);
-      b(0x6c8a78, x, 1.6, z + d / 2 + .14, Math.min(5.8, w - 4), 1.1, .04, .12);
     }
     if (o.id === 'city-vesper-radio') {
       for (const side of [-1, 1]) b(0x8f7466, x + side * 1.4, h + 7, z, .28, 14, .28);
@@ -534,11 +529,11 @@ export function createCity(scene: THREE.Scene, uniforms = cityUniforms()): CityV
         b(accent, x, h + 0.9, z - d / 2 + 0.25, w, 0.08, 0.13, 1.6);
         for (const side of [-1, 1]) b(accent, x + side * (w / 2 - 0.25), h + 0.9, z, 0.13, 0.08, d, 1.4);
       } else b(accent, x, h + .18, z + d / 2, w, .11, .13, 1.4);
-      b(accent, x, 2.2, z + d / 2 + 0.7, w - 3, 0.15, 1.5, 0.5);
+      b(accent, x, 3.8, z + d / 2 + 0.7, w - 3, 0.15, 1.5, 0.5);
       pool(x, z + d / 2 + 3, accent, w + 10, 0.22, 0.55);
     }
     if (o.kind === 'garage') {
-      const doors = o.id.startsWith('city-') ? w < 24 ? [0] : [-w * .25, w * .25] : [-10, 2];
+      const doors = garageDoorOffsets(o);
       for (const dx of doors) {
         const doorWidth = Math.min(8.6, w * .65);
         b(0x21332f, x + dx, 2.5, z + d / 2 + 0.09, doorWidth, 5, 0.12);
@@ -548,12 +543,19 @@ export function createCity(scene: THREE.Scene, uniforms = cityUniforms()): CityV
       }
     }
     if (o.kind === 'diner') {
-      b(0x485c54, x, 1.2, z + d / 2 + 0.3, w + 1, 0.35, 1);
-      b(0xdaaa69, x, 3.3, z + d / 2 + 0.2, w - 2, 2.1, 0.15, 0.36);
-      for (let dx = -w / 2 + 2; dx < w / 2; dx += 3.7) b(0xc0c1a6, x + dx, 3.3, z + d / 2 + 0.3, 0.15, 2.3, 0.1);
+      const opening = 4.2, sillWidth = (w + 1 - opening) / 2, glassWidth = (w - 2 - opening) / 2;
+      for (const side of [-1, 1]) {
+        b(0x485c54, x + side * (opening + sillWidth) / 2, 1.2, z + d / 2 + 0.3, sillWidth, 0.35, 1);
+        b(0xdaaa69, x + side * (opening + glassWidth) / 2, 3.3, z + d / 2 + 0.2, glassWidth, 2.1, 0.15, 0.36);
+      }
+      for (let dx = -w / 2 + 2; dx < w / 2; dx += 3.7) {
+        if (Math.abs(dx) < opening / 2 + .15) continue;
+        b(0xc0c1a6, x + dx, 3.3, z + d / 2 + 0.3, 0.15, 2.3, 0.1);
+      }
       for (let dx = -w / 2; dx < w / 2; dx += 2) b(Math.floor(dx) % 4 ? 0x9e5e47 : 0xc6bca0, x + dx + 1, 4.9, z + d / 2 + 1.2, 1.95, 0.25, 2.8);
       pool(x, z + d / 2 + 5, 0xffc17e, 30, 0.3, 0.55);
     }
+    dressNamedEntrance(b, o);
   }
   for (const o of WORLD.obstacles) building(o);
 
@@ -621,11 +623,7 @@ export function createCity(scene: THREE.Scene, uniforms = cityUniforms()): CityV
       }
     }
   }
-  // Disused rails are flush with the service courts, not invisible roadblocks.
-  for (const block of CITY_BLOCKS.filter(item => item.districtId === 'switchyard' && item.width > 50 && item.depth > 50)) {
-    for (const dz of [22.5, 25.1]) b(0x8e9480, block.x, .14, block.z + dz, 54, .06, .14);
-    for (let dx = -26; dx <= 26; dx += 2.5) b(0x625a43, block.x + dx, .12, block.z + 23.8, .45, .05, 4.3);
-  }
+  buildRailway(b);
 
   // Crown's service yard is a physical encounter space, including the usable
   // cutaway shelter. Low perimeter panels contrast with opaque cover stacks.
@@ -735,6 +733,15 @@ export function createCity(scene: THREE.Scene, uniforms = cityUniforms()): CityV
 
   // Lamps are geometric silhouettes and soft baked-style pools, with only three real point lights.
   function lamp(x: number, z: number, side: number, cool = false): void {
+    // Keep an existing light on its sidewalk, but move its base off a newly
+    // opened driveway. The affected columns retain their light pools.
+    const available = (along: number) => !drivewayAt(x, along, .65) && !railwayAt(x, along, .65);
+    if (!available(z)) {
+      const moved = Array.from({ length: 32 }, (_, i) => z + (Math.floor(i / 2) + 1) * (i % 2 ? -1 : 1))
+        .find(along => available(along) && WORLD.roads.horizontal.every(road => Math.abs(road - along) > 14));
+      if (moved === undefined) return;
+      z = moved;
+    }
     const lightColor = cool ? 0x8fcbcf : 0xe9b46a;
     b(0x283c3c, x, 0.3, z, 0.9, 0.6, 0.9);
     b(0x68756a, x, 3.6, z, 0.2, 7.2, 0.2);
@@ -752,10 +759,14 @@ export function createCity(scene: THREE.Scene, uniforms = cityUniforms()): CityV
       lamp(x + 8.6, z - 17, -1, cool);
       lamp(x - 8.6, z + 17, 1, cool);
       // Narrow sidewalk props leave the rest of the pavement clear for crowds.
-      b(0x5c756a, x + 9.1, .7, z + 7, .7, 1.4, .7);
-      b(0x2b443e, x + 9.1, 1.43, z + 7, .78, .1, .78);
-      b(0xac8255, x - 9.1, .55, z - 8, .4, 1.1, .4);
-      if ((Math.abs(x + z) / 80) % 3 === 0) {
+      if (!drivewayAt(x + 9.1, z + 7, .4) && !railwayAt(x + 9.1, z + 7, .4)) {
+        b(0x5c756a, x + 9.1, .7, z + 7, .7, 1.4, .7);
+        b(0x2b443e, x + 9.1, 1.43, z + 7, .78, .1, .78);
+      }
+      if (!drivewayAt(x - 9.1, z - 8, .2) && !railwayAt(x - 9.1, z - 8, .2)) {
+        b(0xac8255, x - 9.1, .55, z - 8, .4, 1.1, .4);
+      }
+      if ((Math.abs(x + z) / 80) % 3 === 0 && !drivewayAt(x - 9.1, z + 10, .4) && !railwayAt(x - 9.1, z + 10, .4)) {
         b(0x607b73, x - 9.1, 1.4, z + 10, .75, 2.8, .75);
         b(0x203e43, x - 9.1, 2, z + 10.38, .55, .8, .04);
         b(0xb0c5ac, x - 9.1, 2.1, z + 10.42, .28, .38, .02, .1);
@@ -799,6 +810,7 @@ export function createCity(scene: THREE.Scene, uniforms = cityUniforms()): CityV
       b(0x394b50, pierX + s * 6.6, 4.49, 148, .84, .16, .83);
     }
   }
+  buildWaterfrontDetails(b, piers, WORLD.bounds);
   function crane(x: number, z: number): void {
     b(0x44544a, x, 0.7, z, 12, 1.4, 12);
     for (const side of [-1, 1]) {
@@ -829,11 +841,12 @@ export function createCity(scene: THREE.Scene, uniforms = cityUniforms()): CityV
   const containerColors = [0x986843, 0x537a76, 0x8c895a, 0x6b5349];
   for (let x = -22; x <= 13; x += 11) for (const z of [-3.6, 3.6]) {
     const c = containerColors[Math.floor(rand() * containerColors.length)];
-    shipBatch.box(c, x, 3.3, z, 10, 3.2, 6.3);
-    for (let dx = -4; dx <= 4; dx += 1) shipBatch.box(tint(c, 1.15), x + dx, 4.95, z, 0.15, 0.1, 6.1);
+    shipBatch.box(c, x, 3.25, z, 10, 3.2, 6.3);
+    for (let dx = -4; dx <= 4; dx += 1) shipBatch.box(tint(c, 1.15), x + dx, 4.9, z, 0.15, 0.1, 6.1);
   }
   shipBatch.box(0x694a36, 27, 10, 0, 2.4, 5, 3);
   shipBatch.box(0x1e363c, 27, 12.7, 0, 2.8, 0.6, 3.4);
+  dressFreighter((...part) => shipBatch.box(...part));
   shipBatch.build(ship); ship.position.set(-35, 0, 169);
 
   // Mooring lights break into narrow, moving reflections at their actual positions along the quay.
@@ -879,6 +892,7 @@ export function createCity(scene: THREE.Scene, uniforms = cityUniforms()): CityV
   for (let x = minX - 28; x <= maxX + 28; x += 36) b(0x2a3f40, x, 6, minZ - 30, 29, 12 + rand() * 10, 35);
   b(0x26413e, centerX, -0.5, minZ - 38, width + 136, 0.8, 66);
 
+  buildStreetDetails(b, sign, (x, z, margin) => railwayAt(x, z, margin) || drivewayAt(x, z, margin));
   batch.build(root);
   buildPools();
   const lightField = bakeDistrictIrradiance(WORLD.bounds, [...WORLD.obstacles.filter(o => !buildingLots.has(o)), ...buildingMasses], pools);

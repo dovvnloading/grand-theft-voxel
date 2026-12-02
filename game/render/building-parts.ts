@@ -13,9 +13,41 @@ export interface Lot {
 }
 
 export function glazedEntrance(part: Part, x: number, streetEdge: number, width: number, height: number, frame: number): void {
-  part(x, streetEdge + .06, width + .38, .17, .06, height + .25, frame);
-  part(x, streetEdge + .16, width, .12, .10, height, 0x284551);
-  part(x, streetEdge + .24, .12, .09, .10, height, frame);
-  part(x, streetEdge + .24, width, .09, height * .71, height * .78, frame);
-  part(x, streetEdge + .22, width * .91, .10, height * .81, height - .09, 0xd0ac78, Finish.paint, undefined, .10);
+  // A shop's frontage is not a pair of seven-metre doors. Keep the opening at
+  // human scale, with separate display bays and a transom above the door head.
+  const doorWidth = Math.min(width, width < 2.5 ? 1.08 : 2.22);
+  const leaves = doorWidth > 1.4 ? 2 : 1, leafWidth = doorWidth / leaves;
+  const head = Math.min(2.42, height - .30), glass = 0x38555d, recess = 0x20343b;
+  part(x, streetEdge + .06, width + .38, .20, .10, height + .22, frame);
+  part(x, streetEdge + .17, width + .06, .12, .17, height + .04, recess);
+  // The sill meets the paving; it is a shallow surface, never a new obstacle.
+  part(x, streetEdge + .27, width + .34, .56, .135, .185, 0x9b9c8b, Finish.terrace);
+  for (let i = 0; i < leaves; i++) {
+    const cx = x - doorWidth / 2 + (i + .5) * leafWidth;
+    part(cx, streetEdge + .25, leafWidth - .10, .09, .22, head, glass, Finish.skylight);
+    part(cx, streetEdge + .31, leafWidth - .12, .055, .22, .46, frame);
+    const handle = leaves === 2 ? x + (i ? .12 : -.12) : cx + leafWidth * .31;
+    part(handle, streetEdge + .34, .065, .09, .99, 1.48, 0xc4ad80);
+  }
+  for (let i = 0; i <= leaves; i++) {
+    part(x - doorWidth / 2 + i * leafWidth, streetEdge + .31, .10, .08, .19, head + .07, frame);
+  }
+  part(x, streetEdge + .31, doorWidth + .10, .08, head, head + .10, frame);
+  const sideWidth = (width - doorWidth) / 2;
+  if (sideWidth > .16) for (const side of [-1, 1]) {
+    const count = Math.max(1, Math.ceil(sideWidth / 1.7)), pitch = sideWidth / count;
+    for (let i = 0; i < count; i++) {
+      const cx = x + side * (doorWidth / 2 + (i + .5) * pitch);
+      part(cx, streetEdge + .25, pitch - .085, .09, .60, head, glass, Finish.skylight);
+      part(cx, streetEdge + .31, pitch, .11, .49, .61, frame);
+      if (i > 0) part(x + side * (doorWidth / 2 + i * pitch), streetEdge + .31, .085, .08, .59, head + .08, frame);
+    }
+  }
+  const transoms = Math.max(1, Math.ceil(width / 1.7)), pitch = width / transoms;
+  for (let i = 0; i < transoms; i++) {
+    const cx = x - width / 2 + (i + .5) * pitch;
+    part(cx, streetEdge + .25, pitch - .09, .085, head + .13, height - .015, 0xc4b28d, Finish.skylight, undefined, .10);
+    if (i > 0) part(x - width / 2 + i * pitch, streetEdge + .31, .09, .08, head + .09, height + .04, frame);
+  }
+  part(x, streetEdge + .31, width, .08, head, head + .10, frame);
 }

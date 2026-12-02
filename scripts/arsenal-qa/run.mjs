@@ -5,6 +5,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { spawn } from 'node:child_process';
 import { chromium } from 'playwright';
+import { captureCityReview } from '../city-qa/capture.mjs';
 const root = fileURLToPath(new URL('../../', import.meta.url)), output = path.join(root, 'artifacts/arsenal-qa');
 await mkdir(output, { recursive: true });
 const origin = process.env.ARSENAL_QA_URL ?? 'http://127.0.0.1:4175';
@@ -12,8 +13,11 @@ const report = { startedAt: new Date().toISOString(), origin, browser: '', cases
   limitations: ['The isolated arena exercises civilian reactions. Authored mission NPC overlays and smoke-clipped guard cones are private to the full GameRenderer and are not isolated visual fixtures.'] };
 let server, browser, page;
 const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
+// A full-page capture of the live game waits for a SwiftShader WebGL frame. That takes
+// about 5 s on a fast desktop and approaches Playwright's 30 s default on shared CI
+// runners, so captures get the same 90 s budget as the city review.
 const capture = async name => {
-  await page.screenshot({ path: path.join(output, `${name}.png`), fullPage: true }); report.screenshots.push(`${name}.png`);
+  await page.screenshot({ path: path.join(output, `${name}.png`), fullPage: true, timeout: 90_000 }); report.screenshots.push(`${name}.png`);
 };
 function observe(p, label) {
   p.on('pageerror', error => report.errors.push({ page: label, kind: 'pageerror', message: String(error) }));
@@ -198,6 +202,10 @@ try {
   assert.equal(mobileItem.magazine, 0, 'Touch item use did not consume a charge'); await capture('arsenal-mobile-item-use');
   report.ui.push({ touch, mobileBounds: bounds, closeBounds, overflow, mobilePausedTick, mobileItem });
   assert.equal(report.errors.length, 0, `Browser errors: ${JSON.stringify(report.errors)}`);
+  // Use the same CI browser for the production city's street, railway and
+  // waterfront shaders. Evidence is retained in the existing acceptance artifact.
+  await page.close();
+  report.city = await captureCityReview(browser, origin, path.join(output, 'city'));
   report.status = 'passed';
 } catch (error) {
   report.status = 'failed'; report.failure = error.stack ?? String(error);
@@ -205,6 +213,7 @@ try {
   process.exitCode = 1;
 } finally {
   report.finishedAt = new Date().toISOString(); await writeFile(path.join(output, 'report.json'), JSON.stringify(report, null, 2));
-  console.log(JSON.stringify({ status: report.status, browser: report.browser, cases: report.cases.length, screenshots: report.screenshots.length, errors: report.errors, failure: report.failure }, null, 2));
+  console.log(JSON.stringify({ status: report.status, browser: report.browser, cases: report.cases.length, screenshots: report.screenshots.length,
+    cityViews: report.city?.views?.length, errors: report.errors, failure: report.failure }, null, 2));
   await browser?.close(); server?.kill('SIGTERM');
 }
