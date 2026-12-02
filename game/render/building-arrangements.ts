@@ -4,7 +4,8 @@ import type { Lot, Part } from './building-parts';
 import { brick, concrete, copper, cross, frontCut, gable, glass, grass, hip, iron, ivory, shed, slate, tar, tile,
   whiteTile, wood, zinc, type Surface } from './building-kit';
 import { Finish, type RoofProfile } from './city-surfaces';
-import { facetedCap } from './roof-sections';
+import { facetedCap, octagonalBand } from './roof-sections';
+import { roofTerrace } from './roof-terraces';
 
 type Extension = Exclude<BuildingLayout, 'street-house'>;
 // Fraction of the street frontage and depth occupied by the original building.
@@ -84,8 +85,7 @@ export function buildArrangement(lot: Lot, district: CityDistrictId, layout: Bui
     solid(x, z, width + .012, depth + .012, eave, eave + rise/lot.h, skin, profile);
   }
   function rotunda(x: number, z: number, width: number, depth: number, low: number, high: number, skin: Surface): void {
-    solid(x, z, width, depth * .46, low, high, skin);
-    for (const s of [-1, 1]) solid(x, z + s * depth * .365, width, depth * .27, low, high, skin, [.47, 1, 0, 0, s > 0 ? 'front' : 'back']);
+    octagonalBand(lot.part,x*lot.w*lot.side,z*lot.d,width*lot.w,low*lot.h,high*lot.h,skin,depth*lot.d);
   }
   switch (layout) {
     case 'side-hall': {
@@ -146,10 +146,10 @@ export function buildArrangement(lot: Lot, district: CityDistrictId, layout: Bui
     }
     case 'roof-garden': {
       solid(-.10, backZ, .72, rear * .83, podium, .41, wall);
-      solid(-.10, backZ, .73, rear * .85, .41, .438, whiteTile);
-      solid(-.23, backZ, .39, rear * .69, .438, .53, industrial ? concrete : grass);
-      wing(.23, backZ - rear * .10, .32, rear * .53, .57, .72, shed, civic || night ? glass : roofing);
-      for (const x of [-.35, -.22, -.09]) solid(x, backZ, .045, rear * .53, .52, .565, industrial ? zinc : whiteTile);
+      const x=-.10*lot.w*lot.side,z=backZ*lot.d, cap=.41*lot.h+.16;
+      const width=lot.w*.72, depth=lot.d*rear*.83;
+      lot.part(x,z,width+.10,depth+.10,cap-.16,cap,...whiteTile);
+      roofTerrace((u,v,...rest)=>lot.part(x+u,z+v,...rest),district,width,depth,cap,lot.seed);
       break;
     }
     case 'twin-gables': {

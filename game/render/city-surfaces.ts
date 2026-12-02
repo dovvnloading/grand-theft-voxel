@@ -4,11 +4,20 @@ import * as THREE from 'three';
 export const Finish = { paint: 0, asphalt: 1, paving: 2, roof: 3, brick: 4, limestone: 5, steel: 6, glass: 7, foliage: 8, lawn: 9, flower: 10, sidewalk: 11, copper: 12, skylight: 13, setts: 14, slate: 15, tile: 16, zinc: 17, weatherboard: 18, civicStone: 19, sash: 20, deco: 21, terrace: 22, roadPaint: 23, tarPatch: 24, grime: 25 } as const;
 export type FinishId = typeof Finish[keyof typeof Finish];
 
+/** Full bays between the two 40 cm corner returns, using the facade shader's pitch. */
+export function facadeBays(span: number, finish?: FinishId) {
+  const nominal = finish === Finish.steel ? 4.8 : finish === Finish.civicStone || finish === Finish.limestone ? 3.35 : 3.1;
+  const count = Math.max(1, Math.floor((span - .80) / nominal));
+  return { count, pitch: (span - .80) / count };
+}
+
 /** Top size and offset in footprint fractions. A sector narrows to a point
  * at its back edge in plan, then shrinks towards that point with height. */
-export type RoofProfile = readonly [number, number, number, number, ('front' | 'back' | 'sector')?];
+export type RoofProfile = readonly [number, number, number, number, ('front' | 'back' | 'sector' | 'rafter' | 'strut')?];
 export const shapeCityVertex = `
-  if(cityPlan==2.) {
+  if(cityPlan==3.) transformed.y=position.y*cityProfile.y+position.z*cityProfile.w;
+  else if(cityPlan==-3.) transformed.z=position.z*cityProfile.y+position.y*cityProfile.w;
+  else if(cityPlan==2.) {
     transformed.x*=position.z+.5;
     transformed.xz=mix(transformed.xz,transformed.xz*cityProfile.xy+cityProfile.zw*.5,position.y+.5);
   } else if(cityPlan!=0.) transformed.x=mix(position.x,position.x*cityProfile.x+cityProfile.z*.5,position.z*cityPlan+.5);
@@ -57,7 +66,9 @@ export function finishMaterial(material: THREE.MeshStandardMaterial, uniforms: C
       ${faceVaryings}
     `).replace('#include <beginnormal_vertex>', `#include <beginnormal_vertex>
       // Transform the four side planes of the roof frustum before Three applies the instance normal matrix.
-      if(cityPlan==2.) {
+      if(cityPlan==3.) objectNormal.z-=normal.y*cityProfile.w;
+      else if(cityPlan==-3.) objectNormal.y-=normal.z*cityProfile.w;
+      else if(cityPlan==2.) {
         objectNormal.z-=abs(normal.x)*.5;
         objectNormal.y+=max(0.,normal.z)*(1.-cityProfile.y);
       } else if(cityPlan!=0.) objectNormal.z+=abs(normal.x)*(.5*(1.-cityProfile.x)-normal.x*cityProfile.z*.5)*cityPlan;
@@ -325,5 +336,5 @@ export function finishMaterial(material: THREE.MeshStandardMaterial, uniforms: C
       totalEmissiveRadiance = totalEmissiveRadiance*vColor.rgb + cityEmission;
     `);
   };
-  material.customProgramCacheKey = () => 'vesper-city-finishes-v6';
+  material.customProgramCacheKey = () => 'vesper-city-finishes-v7';
 }

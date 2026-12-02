@@ -1,8 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { CITY_DISTRICTS, districtAt } from '../game/city-content';
+import { CITY_DISTRICTS, CITY_LANDMARKS, districtAt } from '../game/city-content';
 import { WORLD, type Collider } from '../game/world';
-import { Finish } from '../game/render/city-surfaces';
+import { facadeBays, Finish } from '../game/render/city-surfaces';
+import { marketLights, marketStall } from '../game/render/market-stalls';
+import { basketballCourt } from '../game/render/public-squares';
+import { member, partsAt } from '../game/render/structural-members';
 import type { CityBox } from '../game/render/district-architecture';
 import { buildNeighborhoodBuilding } from '../game/render/neighborhood-buildings';
 import { buildLandmarkShell } from '../game/render/landmark-buildings';
@@ -20,6 +23,58 @@ import { buildYardFreight } from '../game/render/yard-freight';
 const ordinary = WORLD.obstacles.filter(isNeighborhoodBuilding);
 const frontages = namedFrontages(WORLD.obstacles);
 type Part = Parameters<CityBox>;
+
+test('shallow and steep members seat on either end after the instance transform', () => {
+  for(const [run,rise] of [[6,2],[2,6],[6,-2],[2,-6]]) {
+    const parts: Part[]=[],p=partsAt((...v)=>parts.push(v),0,0);
+    const start=rise<0?1-rise:1,end=start+rise;
+    p(0,0,.55,.55,0,start,0x404040);
+    member(p,[0,start,0],[run*.6,end,run*.8],.16,.17,[0x707070,Finish.paint]);
+    p(run*.6,run*.8,.31,.31,end-.08,end+.14,0x909090);
+    assert.deepEqual(unconnectedParts(parts),[],String([run,rise]));
+  }
+});
+
+test('the Sutter court lines clear the base coat and both painted keys', () => {
+  const court: BuildingSolid[]=[];
+  basketballCourt((...v)=>court.push(v));
+  const floors=court.filter(p=>p[7]===Finish.asphalt);
+  const lines=court.filter(p=>p[7]===Finish.roadPaint);
+  assert.equal(floors.length,3);
+  assert.ok(lines.length>60);
+  assert.ok(lines.every(p=>p[4]>Math.max(...floors.map(s=>s[5]))));
+  assert.equal(court.filter(p=>p[6]===0xc18057).length,24);
+});
+
+test('the hanging market lights reach their own stall posts and clear the entire aisle', () => {
+  for(const site of CITY_LANDMARKS.filter(o=>o.site==='market'||o.site==='night-market')) {
+    const parts: Part[]=[],emit:CityBox=(...p)=>parts.push(p);
+    const {x,z}=site.block;
+    const stalls=WORLD.obstacles.filter(o=>o.kind==='stall'&&Math.abs(o.x-x)<30&&Math.abs(o.z-z)<29);
+    assert.equal(stalls.length,6);
+    for(const stall of stalls) marketStall(emit,stall);
+    const start=parts.length;
+    marketLights(partsAt(emit,x,z),site.site==='night-market');
+    assert.ok(parts.slice(start).every(p=>p[2]-p[5]/2>3.45));
+    assert.deepEqual(unconnectedParts(parts),[],site.id);
+  }
+});
+
+test('the clinic street wing keeps full storeys and its pilasters land on bay boundaries', () => {
+  const o=WORLD.obstacles.find(s=>s.id==='city-low-ward-clinic')!;
+  const detail:Part[]=[],structure:Part[]=[];
+  buildNamedExterior(o,'low-ward',(...p)=>detail.push(p),(...p)=>structure.push(p),()=>{},()=>{});
+  const facade=structure.find(p=>p[4]===o.width&&p[9]===Finish.civicStone&&Math.abs(p[3]+p[6]/2-o.z-o.depth/2)<.001)!;
+  assert.equal(facade[5],o.height);
+  assert.equal(facade[2]-facade[5]/2,0);
+  const {pitch,count}=facadeBays(o.width,Finish.civicStone);
+  const piers=detail.filter(p=>p[4]===.28&&p[6]===.12&&Math.abs(p[3]-o.z-o.depth/2-.02)<.001);
+  assert.ok(piers.length>=4);
+  for(const pier of piers) {
+    const bay=(pier[1]-o.x)/pitch+count/2;
+    assert.ok(Math.abs(Math.round(bay)-bay)<.00001);
+  }
+});
 
 test('northlight glass is exposed above the valley at every workshop orientation', () => {
   for (const side of ['front', 'right', 'back', 'left'] as const) {

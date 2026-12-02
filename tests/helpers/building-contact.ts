@@ -16,8 +16,9 @@ function hull([, x, y, z, w, h, d, , yaw = 0, , profile]: Part) {
     const t = clipped ? .5 + (cut === 'front' ? v : -v) : level;
     const uBase = cut === 'sector' ? u * (v + .5) : u;
     const px = w * (uBase * (1 + t * (sx - 1)) + t * ox);
-    const pz = d * (clipped ? v : v * (1 + t * (sz - 1)) + t * oz);
-    points.push(new Vector3(x + Math.cos(yaw) * px + Math.sin(yaw) * pz, y + (level - .5) * h,
+    const py = h * (cut === 'rafter' ? (level - .5) * sz + v * 2 * oz : level - .5);
+    const pz = d * (cut === 'strut' ? v * sz + (level - .5) * 2 * oz : clipped || cut === 'rafter' ? v : v * (1 + t * (sz - 1)) + t * oz);
+    points.push(new Vector3(x + Math.cos(yaw) * px + Math.sin(yaw) * pz, y + py,
       z - Math.sin(yaw) * px + Math.cos(yaw) * pz));
   }
   const edges: Vector3[] = [], normals: Vector3[] = [];

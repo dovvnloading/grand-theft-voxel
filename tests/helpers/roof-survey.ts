@@ -15,7 +15,11 @@ export function sampleRoof(o: Collider, parts: Parameters<CityBox>[]): number[][
       let fraction = 1;
       if (shape) {
         const [sx, sz, ox, oz, cut] = shape;
-        if (cut === 'sector') {
+        if (cut === 'rafter') {
+          fraction = .5 + sz / 2 + 2 * oz * v;
+        } else if (cut === 'strut') {
+          fraction = oz ? Math.min(1, .5 + (v + Math.sign(oz) * sz / 2) / (2 * oz)) : 1;
+        } else if (cut === 'sector') {
           if (Math.abs(u) > (v + .5) / 2) continue;
           fraction = Math.min(1, (.5 - v) / (1 - sz));
         } else if (cut) {

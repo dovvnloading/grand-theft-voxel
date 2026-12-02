@@ -56,7 +56,7 @@ export class BuildingKit {
     part(0, 0, w - .14, d - .14, h * this.base, h * this.base + .06, 0x78756e, Finish.terrace);
   }
 
-  private footprint(x: number, z: number, w: number, d: number) {
+  footprint(x: number, z: number, w: number, d: number) {
     const left = bayPosition(x - w / 2, this.splitX), right = bayPosition(x + w / 2, this.splitX);
     const back = bayPosition(z - d / 2, this.splitZ), front = bayPosition(z + d / 2, this.splitZ);
     return {
@@ -145,9 +145,8 @@ export class BuildingKit {
   }
 
   drum(x: number, z: number, w: number, d: number, bottom: number, top: number, surface: Surface): void {
-    this.solid(x, z, w, d * .46, bottom, top, surface);
-    for (const s of [-1, 1]) this.solid(x, z + s * d * .365, w, d * .27, bottom, top, surface,
-      [.46, 1, 0, 0, s > 0 ? 'front' : 'back']);
+    const r = this.footprint(x,z,w,d);
+    octagonalBand(this.lot.part,r.x,r.z,r.width,bottom*this.lot.h,top*this.lot.h,surface,r.depth);
   }
 
   lantern(x: number, z: number, w: number, d: number, bottom: number, top: number, finish = copper): void {

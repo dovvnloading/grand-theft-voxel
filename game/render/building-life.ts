@@ -1,6 +1,6 @@
 import type { CityDistrictId } from '../city-content';
 import { accessGallery, type Lot, type Part } from './building-parts';
-import { Finish, type FinishId } from './city-surfaces';
+import { facadeBays, Finish, type FinishId } from './city-surfaces';
 
 export type BuildingSolid = Parameters<Part>;
 
@@ -65,8 +65,7 @@ function wallSite(solids: readonly BuildingSolid[], lot: Lot, escape = false): W
       const span = turn % 2 ? solid[3] : solid[2], depth = turn % 2 ? solid[2] : solid[3];
       if (span < 3.5) continue;
       const width = Math.min(3.9, span - .65);
-      const bays = Math.max(1, Math.floor((span - .80) / (steel ? 4.8 : stone ? 3.35 : 3.1)));
-      const pitch = (span - .80) / bays;
+      const { count: bays, pitch } = facadeBays(span,solid[7]);
       for (let i = 0; i < bays; i++) {
         const along = (i + .5 - bays / 2) * pitch;
         if (Math.abs(along) + width / 2 > span / 2 - .15) continue;

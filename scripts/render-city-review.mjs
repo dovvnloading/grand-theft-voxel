@@ -109,7 +109,9 @@ function vertex(record, index) {
   let x = positions.getX(index), y = positions.getY(index), z = positions.getZ(index);
   if (record.shape) {
     const [sx, sz, ox, oz] = record.shape;
-    if (Math.abs(record.planAxis) === 1) {
+    if (record.planAxis === 3) y = y * sz + z * oz;
+    else if (record.planAxis === -3) z = z * sz + y * oz;
+    else if (Math.abs(record.planAxis) === 1) {
       const t = z * record.planAxis + .5;
       x += (x * sx + ox * .5 - x) * t;
     } else {

@@ -37,11 +37,11 @@ export function sawtoothRoof(part: Part, x: number, z: number, width: number, de
 
 const corner = Math.SQRT2 - 1;
 
-export function octagonalBand(part: Part, x: number, z: number, diameter: number, low: number, high: number, skin: Surface): void {
-  const end = diameter * (1 - corner) / 2;
-  part(x, z, diameter, diameter * corner, low, high, ...skin);
+export function octagonalBand(part: Part, x: number, z: number, width: number, low: number, high: number, skin: Surface, depth = width): void {
+  const end = depth * (1 - corner) / 2;
+  part(x, z, width, depth * corner, low, high, ...skin);
   for (const side of [-1, 1]) {
-    part(x, z + side * (diameter - end) / 2, diameter, end, low, high, ...skin,
+    part(x, z + side * (depth - end) / 2, width, end, low, high, ...skin,
       [corner, 1, 0, 0, side > 0 ? 'front' : 'back']);
   }
 }

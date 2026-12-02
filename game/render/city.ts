@@ -4,12 +4,12 @@ import { WORLD, CITY_BLOCKS, CITY_DRESSING, type Collider } from '../world';
 import { CAMPAIGN_LOCATIONS } from '../campaign-content';
 import { CITY_DISTRICTS, CITY_LANDMARKS, districtAt, type CityDistrictId } from '../city-content';
 import { addressSeed, blockLanes, namedFrontages } from '../urban-plan';
-import { cityUniforms, finishMaterial, Finish, shapeCityVertex, type CityUniforms, type FinishId, type RoofProfile } from './city-surfaces';
+import { cityUniforms, facadeBays, finishMaterial, Finish, shapeCityVertex, type CityUniforms, type FinishId, type RoofProfile } from './city-surfaces';
 import { dressBuilding, type CityBox } from './district-architecture';
 import { buildNeighborhoodBuilding } from './neighborhood-buildings';
 import { accessGallery } from './building-parts';
-import { buildLandmarkShell } from './landmark-buildings';
-import { dressNamedEntrance, garageDoorOffsets } from './named-frontages';
+import { buildLandmarkShell, streetWingFinish } from './landmark-buildings';
+import { dressNamedEntrance, garageDoorOffsets, namedDoorway } from './named-frontages';
 import { dressCourt, gardenFeature } from './street-courts';
 import { bakeDistrictIrradiance, type CityLamp, type LightBlocker } from './district-irradiance';
 import { railwayAt } from '../rail-network';
@@ -24,6 +24,12 @@ import { buildYardFreight } from './yard-freight';
 import { buildStreetDetails } from './street-details';
 import { dressCityStreets } from './city-dressing';
 import { dressLandmarkLife } from './landmark-life';
+import { marketLights, marketStall } from './market-stalls';
+import { basketballCourt, gardenFountain, parterre, surveyRose } from './public-squares';
+import { partsAt } from './structural-members';
+import { serviceTank } from './industrial-towers';
+import { addressSignStyle, drawAddressSign, type SignStyle } from './address-signs';
+import { freightApron } from './freight-platform';
 
 export interface CityView {
   streetLamps: readonly CityLamp[];
@@ -32,6 +38,7 @@ export interface CityView {
 }
 
 type BoxSpec = [number, number, number, number, number, number, number, number, FinishId, RoofProfile?, boolean?];
+const planCodes = { front: 1, back: -1, sector: 2, rafter: 3, strut: -3 } as const;
 const LIGHT_POOL_CHUNK_SIZE = 160;
 
 /** Spatial batches cull distant neighborhoods. Instance colors keep hundreds
@@ -92,7 +99,7 @@ class CityBatch {
         profiles[i*4+1] = profile ? Math.round(profile[1]*127) : 127;
         if (profile) {
           profiles[i*4+2] = Math.round(profile[2]*254); profiles[i*4+3] = Math.round(profile[3]*254);
-          planAxes[i] = profile[4] === 'sector' ? 2 : profile[4] === 'front' ? 1 : profile[4] === 'back' ? -1 : 0;
+          if (profile[4]) planAxes[i] = planCodes[profile[4]];
         }
         position.set(b[0], b[1], b[2]); scale.set(b[3], b[4], b[5]); rotation.setFromAxisAngle(axis, b[6]);
         matrix.compose(position, rotation, scale); mesh.setMatrixAt(i, matrix);
@@ -123,9 +130,7 @@ function tint(hex: number, factor: number): number {
   return new THREE.Color(hex).multiplyScalar(factor).getHex();
 }
 
-function signTexture(text: string, color: string, background: string, subtitle = ''): THREE.CanvasTexture {
-  const canvas = document.createElement('canvas'); canvas.width = 1024; canvas.height = 256;
-  const ctx = canvas.getContext('2d')!;
+function drawStreetSign(ctx: CanvasRenderingContext2D, text: string, color: string, background: string, subtitle: string): void {
   ctx.fillStyle = background; ctx.fillRect(0, 0, 1024, 256);
   ctx.strokeStyle = color; ctx.lineWidth = 5; ctx.strokeRect(14, 14, 996, 228);
   const theater = /PALACE|SAINT ELECTRIC|BLUE HOUR/.test(text);
@@ -143,6 +148,13 @@ function signTexture(text: string, color: string, background: string, subtitle =
   const factor = Math.min(1, (transit ? 810 : 925) / ctx.measureText(text).width);
   ctx.save(); ctx.translate(512, subtitle ? 105 : 130); ctx.scale(factor, 1); ctx.fillText(text, 0, 0); ctx.restore();
   if (subtitle) { ctx.font = '25px monospace'; ctx.fillText(subtitle, 512, 197); }
+}
+
+function signTexture(text: string, color: string, background: string, subtitle = '', style?: SignStyle): THREE.CanvasTexture {
+  const canvas = document.createElement('canvas'); canvas.width = 1024; canvas.height = 256;
+  const ctx = canvas.getContext('2d')!;
+  if (style) drawAddressSign(ctx, text, subtitle, style);
+  else drawStreetSign(ctx, text, color, background, subtitle);
   const texture = new THREE.CanvasTexture(canvas); texture.colorSpace = THREE.SRGBColorSpace;
   texture.anisotropy = 4;
   return texture;
@@ -160,7 +172,7 @@ function glowTexture(): THREE.CanvasTexture {
 
 /** Shared production geometry for a signed address, including its street fixtures. */
 export function buildNamedExterior(o: Collider, district: CityDistrictId, b: CityBox, structure: CityBox,
-  sign: (title: string, x: number, y: number, z: number, w: number, h: number, fg: string, bg: string, flat: boolean, sub?: string) => void,
+  sign: (title: string, x: number, y: number, z: number, w: number, h: number, fg: string, bg: string, flat: boolean, sub?: string, style?: SignStyle) => void,
   pool: (x: number, z: number, color: number, size: number, strength: number, stretch?: number) => void): void {
   if (!o.sign) return;
   const { x, z, width: w, depth: d, height: h } = o;
@@ -191,8 +203,13 @@ export function buildNamedExterior(o: Collider, district: CityDistrictId, b: Cit
   b(tint(c, 0.78), x, 0.9, z, w + 0.06, 1.7, d + 0.06);
   // The old flood line survives on every port building.
   b(0x837c60, x, 1.55, z, w + 0.12, 0.12, d + 0.12);
-  for (let px = -w / 2 + 1.5; px < w / 2; px += 5.5) {
-    b(tint(c, 0.84), x + px, h / 2, z + d / 2 + .02, .28, h - .9, .12);
+  const { count, pitch } = facadeBays(w, individual ? streetWingFinish(o) : finish);
+  const entrance = namedDoorway(o), bays = o.kind === 'garage' ? garageDoorOffsets(o) : [];
+  for (let i = 0; i <= count; i += count > 9 ? 2 : 1) {
+    const px = (i - count / 2) * pitch;
+    const overBay = bays.some(door => Math.abs(door-px) < Math.min(4.3,w*.325)+.35);
+    const low = overBay ? 5.68 : Math.abs(px-entrance.offset)<entrance.opening/2+.38 ? 3.55 : .45;
+    if (h-.45>low) b(tint(c,.84),x+px,(low+h-.45)/2,z+d/2+.02,.28,h-.45-low,.12);
     if (!individual) b(tint(c, .84), x + px, h / 2, z - d / 2 - .02, .28, h - .9, .12);
   }
   if (o.kind === 'rowhouse' && o.id.startsWith('city-')) {
@@ -202,15 +219,12 @@ export function buildNamedExterior(o: Collider, district: CityDistrictId, b: Cit
       b(color, px, (low + high) / 2, pz, bw, high - low, bd, glow, yaw, finish, shape),
       x + w / 2, z + d / 2 - wing / 2, Math.PI / 2, 3.25, 0, 0, h);
   }
-  if (o.id === 'city-vesper-radio') {
-    for (const side of [-1, 1]) b(0x8f7466, x + side * 1.4, h + 7, z, .28, 14, .28);
-    for (let y = h + 1; y < h + 14; y += 2) b(0xa69a7d, x, y, z, 3.2, .15, .15);
-    b(0x6c6960,x,h+14,z,3.08,.20,.33);
-    b(0x4d5554,x,h+14.2,z,.52,.32,.49);
-    b(0xd18b6c, x, h + 14.5, z, .45, .4, .45, 1.5);
-  }
   if (o.id === 'city-crown-headquarters') {
-    for (let dx = -w * .4; dx <= w * .4; dx += 6) b(0xc0b99d, x + dx, 3.6, z + d / 2 - .4, 1.5, 7.2, 1.5);
+    for(let i=0;i<=count;i+=2) {
+      const dx=(i-count/2)*pitch;
+      if (Math.abs(dx-entrance.offset)<entrance.opening/2+.78) continue;
+      b(0xc0b99d,x+dx,3.6,z+d/2+.29,.94,7.2,1.26);
+    }
     b(0xcac2a4, x, 7.3, z + d / 2 - .4, w, .65, 2.4);
   }
   // Drains, service pipes and paint wear follow the building, never the drivable footprint.
@@ -223,8 +237,9 @@ export function buildNamedExterior(o: Collider, district: CityDistrictId, b: Cit
   // Two sleepers hold the sign tray above the roof membrane.
   for (const dx of [-titleWidth*.36,titleWidth*.36]) b(0x4c5353,x+dx,h+.39,signZ,.26,.57,3.55);
   b(0x24333b, x, h + .85, signZ, titleWidth + .54, .38, 4.55);
-  sign(o.sign, x, h + 1.06, signZ, titleWidth, 4.25, fg, bg, true, subtitle);
-  sign(o.sign, x, h - 1.0, z + d / 2 + 0.16, titleWidth, 2.5, fg, bg, false);
+  const style=addressSignStyle(o,district);
+  sign(o.sign, x, h + 1.06, signZ, titleWidth, 4.25, fg, bg, true, subtitle,style);
+  sign(o.sign, x, h - 1.0, z + d / 2 + 0.16, titleWidth, 2.5, fg, bg, false,'',style);
   if (o.kind === 'club') {
     if (!individual) {
       b(accent, x, h + 0.9, z - d / 2 + 0.25, w, 0.08, 0.13, 1.6);
@@ -319,11 +334,11 @@ export function createCity(scene: THREE.Scene, uniforms = cityUniforms()): CityV
       mesh.renderOrder = 1; mesh.computeBoundingSphere(); root.add(mesh);
     }
   }
-  function sign(text: string, x: number, y: number, z: number, w: number, h: number, color: string, background = '#17292b', flat = true, subtitle = ''): THREE.Mesh {
-    const key = `${text}:${color}:${background}:${subtitle}`;
+  function sign(text: string, x: number, y: number, z: number, w: number, h: number, color: string, background = '#17292b', flat = true, subtitle = '', style?: SignStyle): THREE.Mesh {
+    const key = `${text}:${color}:${background}:${subtitle}:${style??''}`;
     let material = signMaterials.get(key);
     if (!material) {
-      const tex = signTexture(text, color, background, subtitle); textures.push(tex);
+      const tex = signTexture(text, color, background, subtitle,style); textures.push(tex);
       material = new THREE.MeshBasicMaterial({ map: tex, color: 0xffffff, toneMapped: false });
       signMaterials.set(key, material); surfaces.push(material);
     }
@@ -478,18 +493,7 @@ export function createCity(scene: THREE.Scene, uniforms = cityUniforms()): CityV
     } else if (o.kind === 'planter') {
       gardenFeature(b, o);
     } else if (o.kind === 'stall') {
-      const awning = [c, 0xb47659, 0x587e79, 0x8e6175][Math.abs(Math.round(x + z * .5)) % 4];
-      for (const dx of [-w * .44, w * .44]) for (const dz of [-d * .42, d * .42]) b(0x7e795f, x + dx, h / 2, z + dz, .15, h, .15);
-      for (let dx = -w / 2; dx < w / 2; dx += 1.25) {
-        const fabric = Math.round(dx * 4) % 2 ? awning : 0xd5c6a7;
-        b(fabric, x + dx + .6, h, z, 1.2, .2, d + .6);
-        b(fabric, x + dx + .6, h - .20, z + d * .5 + .29, 1.2, .45, .12);
-      }
-      b(0x66523d, x, .75, z + d * .2, w - 1, 1.5, d * .36);
-      for (let dx = -w * .33; dx <= w * .33; dx += 1.4) {
-        b(0x9d8052, x + dx, 1.6, z + d * .2, 1.2, .35, d * .31);
-        b(dx > 0 ? 0xa4a060 : 0x9e654b, x + dx, 1.85, z + d * .2, .95, .24, d * .23);
-      }
+      marketStall(b,o);
     } else if (o.kind === 'monument') {
       if (o.id.includes('memorial')) {
         b(0x4f6059, x, .25, z, w, .5, d);
@@ -497,30 +501,10 @@ export function createCity(scene: THREE.Scene, uniforms = cityUniforms()): CityV
         for (let y = 1.3; y < h - .4; y += .4) b(0x3a504c, x, y, z + d * .26, w * .28, .05, .03);
         b(0xb7ae83, x, h + .1, z, w * .4, .2, d * .55);
       } else {
-        b(c, x, .4, z, w, .8, d);
-        b(0x427979, x, .82, z, w - 1.5, .08, d - 1.5, .1);
-        b(0xa6ae94, x, h / 2, z, 2, h, 2);
-        b(0xa99d83, x, h + .1, z, 4.8, .45, 3.4);
-        b(0xb7c3a7, x, h + .12, z, 3.4, .46, 4.8);
-        b(0x588780, x, h + .4, z, 2.7, .2, 2.7);
-        b(0xc3bda2, x, h + .94, z, .72, 1.15, .72);
-        for (const side of [-1, 1]) {
-          b(0xc3b9a0, x + side * (w / 2 - .32), .89, z, .56, .25, d);
-          b(0xc3b9a0, x, .89, z + side * (d / 2 - .32), w, .25, .56);
-          for (let j = 0; j < 7; j++) {
-            const t = j / 6, reach = 1.95 + 2.14 * t, y = h + .36 + .68 * Math.sin(t * Math.PI) - 1.64 * t * t;
-            b(0x92bbc0, x + side * reach, y, z, .45, .22, .22, .10);
-            b(0x92bbc0, x, y, z + side * reach, .22, .22, .45, .10);
-          }
-        }
+        gardenFountain(partsAt(b,x,z),Math.min(w,d));
       }
     } else if (o.kind === 'tank') {
-      b(0x394b43, x, .3, z, w + .3, .6, d + .3);
-      b(c, x, h / 2, z, w, h, d);
-      for (const y of [1, h * .5, h - .5]) b(0x4f6256, x, y, z, w + .15, .18, d + .15);
-      b(0x9aa28a, x, h + .1, z, w - .8, .2, d - .8);
-      for (let y = .5; y < h; y += .6) b(0x434e3d, x + w / 2 + .1, y, z, .2, .12, 1.3);
-      b(0xcbb270, x, h * .5, z + d / 2 + .03, 2.4, 1.8, .05);
+      serviceTank(partsAt(b,x,z),w,d,h,c);
     } else return false;
     return true;
   }
@@ -596,41 +580,43 @@ export function createCity(scene: THREE.Scene, uniforms = cityUniforms()): CityV
       b(0xb8aa8f, x, .15, z - 10, 8, .04, 50, 0, 0, Finish.paving);
       b(0xb8aa8f, x, .16, z - 10, 51, .04, 6, 0, 0, Finish.paving);
       for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
-        const bx = x + sx * 13, bz = z - 10 + sz * 11;
-        b(0x9d9781, bx, .18, bz, 13, .14, 8, 0, 0, Finish.paving);
-        b(0x3e5746, bx, .34, bz, 11.8, .28, 6.8, 0, 0, Finish.lawn);
-        for (const edge of [-1, 1]) {
-          b(0x516951, bx, .53, bz + edge * 2.45, 10.4, .48, .75, 0, 0, Finish.lawn);
-          b(0x516951, bx + edge * 4.95, .53, bz, .7, .48, 4.8, 0, 0, Finish.lawn);
-        }
-        for (let i = -3; i <= 3; i++) b(0xd3b585, bx + i, .54, bz + (i % 2) * .48, .7, .42, .75, 0, 0, Finish.flower);
+        parterre(partsAt(b,x,z),sx,sz);
       }
       sign('HIGHWATER GARDENS', x, .19, z + 11, 28, 3, '#d3d1ad', '#5f705a');
     } else if (site.site === 'housing') {
-      b(0x756047, x, .15, z + 1, 25, .05, 29);
-      for (const dx of [-11, 11]) stripe(x + dx, z + 1, .14, 27, 0xaead88);
-      for (const dz of [-12, 14]) stripe(x, z + dz, 22, .14, 0xaead88);
-      stripe(x, z + 1, 22, .14, 0xaead88);
-      b(0x7c8c80, x, 2.4, z - 12, .2, 4.8, .2);
-      b(0xb8b699, x, 4.3, z - 11.4, 3, 1.7, .18);
-      b(0xaf7b54, x, 3.6, z - 10.9, 1.1, .1, .7);
-      for (const dx of [-9, 9]) b(0x586b5f, x + dx, 7, z - 3, .1, .1, 28);
-      for (const dz of [-12, -6, 0, 6]) b(dz % 4 ? 0x9b8c75 : 0x7d8d8c, x - 9, 6.5, z + dz, .12, 1, 1.6);
+      basketballCourt(partsAt(b,x,z));
+    } else if (site.site === 'civic') {
+      surveyRose(partsAt(b,x,z));
+    } else if (site.site === 'shipyard') {
+      const p=partsAt(b,x,z);
+      // The wash-down channel runs beside the laydown area. Its grille is flush with the yard.
+      p(5.4,9,1.06,24,.119,.153,0x3c4b4d,Finish.paint);
+      for(const u of [4.91,5.89]) p(u,9,.10,24,.152,.177,0x9c9584,Finish.paint);
+      for(let i=0;i<43;i++) p(5.4,-2.75+i*.55,.91,.14,.152,.17,0x7b8075,Finish.paint);
+      for(const t of [-1,1]) {
+        p(-5.1+t*4.18,6,.15,14.2,.139,.161,0xb69c70,Finish.roadPaint);
+        p(-5.1,6+t*7.1,8.5,.16,.139,.161,0xb69c70,Finish.roadPaint);
+      }
+      serviceBayWear(b,x-5.1,z+5.0,.138,7.45);
     } else if (site.site === 'terminal') {
-      for (const dx of [-12, 12]) for (let dz = 10; dz < 24; dz += 4) stripe(x + dx, z + dz, 7, .12, 0xb8b992);
-      sign('LAST FERRY · 23:10', x, .18, z + 11, 24, 3, '#cad1b5', '#435d55');
+      const terminal=WORLD.obstacles.find(o=>o.id==='city-ferry-terminal');
+      if(terminal) {
+        const u=terminal.x-terminal.width*.29,v=terminal.z+terminal.depth/2+.80, p=partsAt(b,u,v);
+        for(const dx of [-3.4,3.4]) p(dx,0,.23,1.70,4.83,5.19,0x475853,Finish.paint);
+        p(0,0,10.98,2.29,5.18,5.43,0x414f4d,Finish.paint);
+        sign('LAST FERRY · 23:10',u,5.446,v,10.80,2.14,'#e6d3a4','#364d4d');
+      }
+      const p=partsAt(b,x,z);
+      for(const sx of [-1,1]) {
+        p(sx*6.3,9,.18,22,.145,.164,0xc0b89b,Finish.roadPaint);
+        for(let i=0;i<6;i++) p(sx*9.1,1+i*3.4,4.8,.18,.145,.164,0xbeaf89,Finish.roadPaint);
+      }
+    } else if (site.site==='freight') {
+      const exchange=WORLD.obstacles.find(o=>o.id==='city-freight-exchange');
+      if(exchange) freightApron(partsAt(b,exchange.x,exchange.z+exchange.depth/2),exchange.width);
     } else if (site.site === 'market' || site.site === 'night-market') {
       for (const dx of [-22, 22]) for (const dz of [-17, 1, 19]) pool(x + dx, z + dz, site.site === 'market' ? 0xeac282 : 0xd49fc7, 14, .15);
-      b(0x485e52, x, 4.1, z - 2, 48, .1, .1);
-      for (let dx = -20; dx <= 20; dx += 4) b(0xf1c98e, x + dx, 4, z - 2, .22, .26, .22, 1.5);
-      for (const row of [-13, 13]) {
-        for (let i = 0; i < 12; i++) {
-          const sag = Math.sin(i / 11 * Math.PI), px = x - 21 + i * 3.8, py = 4.65 - sag * 1.1;
-          b(0x474b4c, px, py, z + row, 3.85, .09, .09);
-          b(i % 3 === 0 ? 0xed916c : 0xffda96, px, py - .21, z + row, .27, .42, .27, 1.3);
-          if (i % 2 === 0) b(i % 4 ? 0x668b86 : 0xb67b62, px + 1, py - .34, z + row, 1.05, .68, .12);
-        }
-      }
+      marketLights(partsAt(b,x,z),site.site==='night-market');
     }
   }
   buildRailway(b);

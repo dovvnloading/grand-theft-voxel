@@ -1,5 +1,7 @@
 import type { BuildingForm } from '../urban-plan';
 import { Finish } from './city-surfaces';
+import { elevatedTank, siloBank } from './industrial-towers';
+import { octagonalBand } from './roof-sections';
 import { BuildingKit, brick, concrete, copper, cross, frontCut, gable, glass, gold, grass, hip, iron, ivory,
   midnight, pyramid, shed, slate, tar, tile, water, whiteTile, wood, zinc } from './building-kit';
 
@@ -14,25 +16,17 @@ export const buildingDesigns = {
     k.entry(-.16, .52, 'shop', copper);
   },
   'grain-elevator'(k) {
-    const count = k.lot.w > 26 ? 3 : 2, step = .63 / count, diameter = Math.min(step * .98, .38 * k.lot.d / k.lot.w);
-    const deep = diameter * k.lot.w / k.lot.d;
-    for (let i = 0; i < count; i++) for (const z of [-.24, .12]) {
-      const x = -.45 + (i + .5) * step, top = .78 + (i + (z > 0 ? 1 : 0)) % 2 * .10;
-      k.drum(x, z, diameter, deep, k.base, top, concrete);
-      k.drum(x, z, diameter * 1.04, deep * 1.04, top - .045, top + .015, gold);
-      k.solid(x, z, diameter * .86, deep * .86, top, top + .14, zinc, pyramid, Math.PI / 4);
-    }
+    siloBank(k);
     k.deck(.31, -.06, .25, .72, 1.13, brick);
-    k.solid(.01, -.12, .72, .075, 1.00, 1.045, iron);
     k.hall(.30, .36, .28, .20, .48, .65, cross, zinc);
     k.entry(.27, .30, 'loading');
   },
   'pilot-house'(k) {
     k.hall(-.04, .19, .83, .39, .53, .77, cross, k.roof);
-    k.drum(.20, -.20, .42, .40, k.base, .89, ivory);
-    k.drum(.20, -.20, .48, .45, .86, .91, copper);
-    k.drum(.20, -.20, .41, .39, .91, 1.08, glass);
-    k.solid(.20, -.20, .37, .35, 1.08, 1.26, copper, pyramid, Math.PI / 4);
+    const r = k.footprint(.20,-.20,.42,.40), diameter = Math.min(r.width,r.depth);
+    octagonalBand(k.lot.part,r.x,r.z,diameter,k.base*k.lot.h,.89*k.lot.h,ivory);
+    octagonalBand(k.lot.part,r.x,r.z,diameter+.30,.89*k.lot.h,.91*k.lot.h,copper);
+    k.lantern(.20,-.20,.42,.40,.91,1.24,copper);
     k.solid(-.27, -.19, .022, .024, k.base, .99, wood);
     for (let i = 0; i < 3; i++) k.solid(-.22, -.19, .10, .014, .88 - i * .09, .95 - i * .09, i === 1 ? gold : ivory);
     k.entry(-.15, .36, 'porch');
@@ -81,12 +75,7 @@ export const buildingDesigns = {
   },
   'water-tower'(k) {
     k.hall(-.12, .22, .66, .40, .53, .74, cross, tile, brick);
-    const x = .13, z = -.19, w = Math.min(.55, .54 * k.lot.d / k.lot.w), d = w * k.lot.w / k.lot.d;
-    for (const sx of [-1, 1]) for (const sz of [-1, 1]) k.solid(x + sx * w * .27, z + sz * d * .27, .044, .046, k.base, .82, iron);
-    k.drum(x, z, w * .72, d * .72, .67, .81, k.roof);
-    k.drum(x, z, w, d, .81, 1.11, k.roof);
-    for (const y of [.84, 1.06]) k.drum(x, z, w * 1.03, d * 1.03, y, y + .024, ivory);
-    k.solid(x, z, w * .80, d * .80, 1.11, 1.24, zinc, pyramid, Math.PI / 4);
+    elevatedTank(k);
     k.entry(-.17, .42, 'loading', tile);
   },
   foundry(k) {
@@ -190,7 +179,10 @@ export const buildingDesigns = {
   },
   'boarding-house'(k) {
     k.hall(.15, -.03, .53, .83, .68, .86, [.54, 1, 0, 0], tile);
-    k.solid(.15, -.03, .288, .844, .86, 1.01, tile, gable);
+    const r=k.footprint(.15,-.03,.53,.83), span=(r.width+.30)*Math.round(.54*127)/127;
+    const spring=.86*k.lot.h, ridge=spring+Math.min(.15*k.lot.h,span*.25);
+    k.lot.part(r.x,r.z,span,r.depth+.30,spring,ridge,...tile,gable);
+    k.lot.part(r.x,r.z,.19,r.depth+.32,ridge-.045,ridge+.075,...tile);
     k.hall(-.29, .15, .29, .46, .51, .75, cross, slate);
     k.sideGallery(-.115, -.264, .32, -1, .68, true);
     k.stack(.31, -.27, .057, .67, 1.07);

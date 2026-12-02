@@ -3,6 +3,8 @@ import { addressSeed } from '../urban-plan';
 import type { Collider } from '../world';
 import type { CityBox } from './district-architecture';
 import { Finish } from './city-surfaces';
+import { repairBerth } from './ship-repair';
+import { octagonalBand, facetedCap } from './roof-sections';
 import { BuildingKit, brick, concrete, copper, cross, frontCut, gable, glass, gold, grass, iron,
   ivory, midnight, pyramid, shed, slate, tar, tile, water, whiteTile, wood, zinc } from './building-kit';
 
@@ -63,12 +65,7 @@ const workshops: Record<string, (k: BuildingKit) => void> = {
   },
   'city-ship-repair'(k) {
     k.hall(-.29, 0, .27, .85, .72, 1.02, gable, tile, brick);
-    k.solid(.11, .01, .35, .76, k.base, .34, iron, frontCut);
-    for (const z of [-.24, .22]) {
-      for (const x of [-.09, .34]) k.solid(x, z, .045, .065, k.base, 1.05, gold);
-      k.solid(.125, z, .52, .105, 1.05, 1.15, gold);
-    }
-    k.solid(.15, 0, .036, .55, 1.07, 1.13, midnight);
+    repairBerth(k);
   },
   'city-union-garage'(k) {
     for (const [x, width, ridge] of [[-.27, .31, .96], [.06, .30, 1.13]]) k.vault(x, 0, width, .85, .62, ridge, x < 0 ? tar : zinc);
@@ -97,8 +94,10 @@ const workshops: Record<string, (k: BuildingKit) => void> = {
     k.deck(-.18, -.05, .49, .74, .81, brick);
     k.hall(-.18, -.10, .39, .53, .92, 1.11, [.56, .64, 0, 0], slate, k.wall, .82);
     k.deck(.25, .08, .28, .47, .57, k.wall);
-    k.drum(.25, .06, .17, .25, .595, .86, wood);
-    k.solid(.25, .06, .17, .24, .86, .93, iron, pyramid);
+    const r=k.footprint(.25,.06,.17,.25), tank=Math.min(r.width,r.depth), h=k.lot.h;
+    octagonalBand(k.lot.part,r.x,r.z,tank,.595*h,.86*h,wood);
+    octagonalBand(k.lot.part,r.x,r.z,tank+.08,.83*h,.86*h,iron);
+    facetedCap(k.lot.part,r.x,r.z,tank+.18,.86*h,.86*h+tank*.24,zinc);
   },
   'saint-electric'(k) {
     k.solid(-.09, -.04, .66, .76, k.base, .86, midnight, frontCut);
@@ -160,17 +159,19 @@ const workshops: Record<string, (k: BuildingKit) => void> = {
   },
 };
 
+export function streetWingFinish(o: Collider) {
+  return o.kind === 'rowhouse' ? Finish.brick : o.kind === 'club' ? Finish.deco : o.kind === 'office' ? Finish.civicStone : Finish.steel;
+}
+
 export function buildLandmarkShell(box: CityBox, o: Collider, district: CityDistrictId): boolean {
   const build = workshops[o.id];
   if (!build) return false;
   const { x, z, width: w, depth: d, height: h } = o;
   const fore = Math.max(5.4, Math.min(d * .26, 8.2)), rear = d - fore, skin = o.color ?? 0x68756f;
-  const finish = o.kind === 'rowhouse' ? Finish.brick : o.kind === 'club' ? Finish.deco : o.kind === 'office' ? Finish.civicStone : Finish.steel;
-  box(skin, x, h * .135, z, w, h * .27, d, 0, 0, finish);
-  box(0x69716e, x, h * .27 + .055, z, w - .12, .11, d - .12, 0, 0, Finish.roof);
-  // The front wing carries both original signs. The rear volumes and courts can rise or fall independently.
+  const finish = streetWingFinish(o);
+  // A single facade carries its windows from sill to lintel. BuildingKit supplies the rear podium.
   const street = z + rear / 2;
-  box(skin, x, h * .635, street, w, h * .73, fore, 0, 0, finish);
+  box(skin, x, h / 2, street, w, h, fore, 0, 0, finish);
   box(0x9c9c88, x, h - .14, street, w + .15, .30, fore + .13);
   box(0x576871, x, h + .06, street, w - .18, .14, fore - .12, 0, 0, Finish.zinc);
   const kit = new BuildingKit({ w: w - .30, d: rear - .15, h: h + 1.75, side: 1, seed: addressSeed(o.id),

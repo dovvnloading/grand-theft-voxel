@@ -15,6 +15,8 @@ const padding = 30;
 /** Intersect a vertical ray with a roof in its local unit footprint. The top can be off-center. */
 function localRoofHeight(x: number, z: number, profile: RoofProfile): number {
   const [width, depth, offsetX, offsetZ, cut] = profile;
+  if (cut === 'rafter') return .5 + depth / 2 + z * 2 * offsetZ;
+  if (cut === 'strut') return offsetZ ? Math.min(1, .5 + (z + Math.sign(offsetZ) * depth / 2) / (2 * offsetZ)) : 1;
   if (cut === 'sector') {
     if (Math.abs(x) > (z + .5) / 2) return 0;
     return depth < 1 ? Math.min(1, (.5 - z) / (1 - depth)) : 1;
