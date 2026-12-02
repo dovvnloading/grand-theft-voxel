@@ -180,7 +180,11 @@ test('a responding patrol reaches the yard through the west gate instead of its 
   const route = routeTo({ x: -80, z: 80 }, WORLD.locations.yard, WORLD);
   assert.deepEqual(route, [{ x: -80, z: 44 }, WORLD.locations.yard]);
   for (let i = 0; i < route.length; i++) assert.ok(clearRouteSegment(i ? route[i - 1] : { x: -80, z: 80 }, route[i], WORLD));
-  const s = takeTarget(); placeCar(s, WORLD.locations.yard);
+  const s = acceptedOpening(); collectTicket(s);
+  const bay = { x: WORLD.locations.yard.x, z: WORLD.locations.yard.z - 6 };
+  Object.assign(s.vehicles.find(car => car.id === 'crown')!, bay);
+  board(s, 'crown');
+  assert.deepEqual(s.wanted.lastKnown, bay);
   let enteredYard = false;
   for (let tick = 0; tick < 1800 && s.mission.failures === 0; tick++) {
     stepGame(s, EMPTY_INPUT, FIXED_STEP, WORLD);
@@ -189,6 +193,17 @@ test('a responding patrol reaches the yard through the west gate instead of its 
   assert.equal(enteredYard, true, 'the actual AI must drive into the yard');
   assert.ok(s.events.some(event => event.key === 'arrested'), 'a stationary target cannot evade through the routing defect');
   assert.equal(s.mission.failures, 1); assert.equal(s.mission.stage, 'collect'); assert.equal(s.player.cash, 330);
+});
+
+test('a patrol dispatched to the docks keeps the original report when the car relocates unseen', () => {
+  const s = takeTarget(), report = { ...s.wanted.lastKnown };
+  assert.deepEqual(report, WORLD.locations.target);
+  placeCar(s, WORLD.locations.yard);
+  advance(s, 3.5);
+  assert.equal(s.wanted.phase, 'pursuit');
+  assert.deepEqual(s.wanted.lastKnown, report);
+  const patrol = s.vehicles.find(car => car.role === 'police')!;
+  assert.deepEqual(patrol.route.at(-1), report);
 });
 
 test('short pursuit approaches respect low physical obstacles as well as sight blockers', () => {
