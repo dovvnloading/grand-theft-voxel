@@ -59,9 +59,11 @@ async function advance(count) {
   }
   return snapshot();
 }
+// A capture waits for a SwiftShader WebGL frame; shared CI runners can take close to
+// Playwright's 30 s default, so this matches the 90 s budget of the arsenal and city captures.
 async function capture(name, fullPage = false) {
   const path = join(output, `${name}.png`);
-  await page.screenshot({ path, fullPage });
+  await page.screenshot({ path, fullPage, timeout: 90_000 });
   report.screenshots.push(relative(root, path));
 }
 
