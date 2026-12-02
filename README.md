@@ -75,6 +75,8 @@ The three original firearms now have distinct mechanical handling, staged reload
 
 At Harbor Master, listen to the phone and watch the two locals a few steps down the sidewalk. Tap the horn while parked and one will turn and wave. Leave them to it and they take turns gesturing, then walk on together. Elsewhere, people linger at noticeboards and work piles. A scare can split up friends. Once it goes quiet they look for each other, and a passerby may kneel beside someone who went down.
 
+Between jobs you might walk into a hold-up or catch someone pulling a driver away from a parked car. Approach on foot, step in, and get the pay envelope or keys back to their owner. You can also keep walking. If you meet that resident again, they recognize you. On a rare later encounter they may dress a wound or draw an attacker’s attention long enough for you to get clear. A person you threatened, an eyewitness, and an enemy you fought also remember your face. These memories stay with the shift when you save and return.
+
 Crown guards can pass a sighting to someone within earshot. Break their view and you can watch them reach the spot where they last saw you, stop and look around. In street fights, the second collector gives the first room to swing, then steps in while their partner recovers.
 
 ### Make the next repair bill

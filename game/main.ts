@@ -62,7 +62,7 @@ let pendingReload = false, pendingWeaponCycle = false, pendingWeaponSlot: number
 /** 0â€“1: how far the M05 rain front has rolled in. */
 let storyRain = 0;
 let activeSavePrefix = restored.prefix;
-let storedInventoryRevision = 0, storedSupplyTime = 0, inventorySaveAt = 0;
+let storedInventoryRevision = 0, storedStreetRevision = 0, storedSupplyTime = 0, inventorySaveAt = 0;
 let availableWeapons: WeaponId[] = [];
 let searchExchangeHeard = false;
 let homeQuietTime = 0;
@@ -169,11 +169,12 @@ const QUIET_ACTIONS = new Set(['radio', 'skip-line', 'weapon-slot', 'reload', 'c
 
 function resumeInventory(): void {
   storedInventoryRevision = state.arsenal.inventoryRevision;
+  storedStreetRevision = state.street.revision;
   storedSupplyTime = state.time;
   availableWeapons = WEAPON_IDS.filter(id => weaponReleased(state, id));
 }
 function inventoryNeedsSave(): boolean {
-  return state.arsenal.inventoryRevision !== storedInventoryRevision ||
+  return state.arsenal.inventoryRevision !== storedInventoryRevision || state.street.revision !== storedStreetRevision ||
     state.time - storedSupplyTime > 1 && Object.keys(state.arsenal.restockAt).length > 0;
 }
 function saveCheckpoint(): void {
@@ -181,6 +182,7 @@ function saveCheckpoint(): void {
   try {
     storeCheckpoint(localStorage, state, WORLD, activeSavePrefix);
     storedInventoryRevision = state.arsenal.inventoryRevision;
+    storedStreetRevision = state.street.revision;
     storedSupplyTime = state.time;
     ui.setSaveStatus('CHECKPOINT SAVED'); ui.setHasSave();
   } catch { ui.setSaveStatus('SAVE UNAVAILABLE'); ui.notify('Your browser could not store this checkpoint. Keep this tab open to retain the session.', 'SAVE NOTICE', 9); }
@@ -418,6 +420,10 @@ function hasStoredCheckpoint(): boolean {
 }
 
 function handleEvent(event: GameEvent): void {
+  if (event.key.startsWith('neighbor_')) {
+    if (event.text) ui.notify(event.text, event.speaker ?? 'ON THE STREET', 5);
+    return;
+  }
   if (event.key.startsWith('county_')) {
     if (event.key!=='county_notice' && event.key!=='county_reading') saveCheckpoint();
     if (event.key==='county_open') { audio.play('complete'); ui.missionBanner('NEW REGION','Bellwether County','County 8 and the Latchford coach are open'); }
@@ -727,7 +733,8 @@ function frame(now: number): void {
     if (streetReloading && !reloading && hand === state.arsenal.equipped) audio.play('ready');
     heldWeapon = hand; streetReloading = reloading;
     lastRide = rideBody(activeVehicle(state));
-    if (state.arsenal.inventoryRevision !== storedInventoryRevision && now - inventorySaveAt >= 10000) saveCheckpoint();
+    if ((state.arsenal.inventoryRevision !== storedInventoryRevision && now - inventorySaveAt >= 10000) ||
+      (state.street.revision !== storedStreetRevision && now - inventorySaveAt >= 30000)) saveCheckpoint();
     if (!paused && !completionPending && !ui.dialogueBusy && canReceiveHomeCall(state)) {
       homeQuietTime += dt;
       if (homeQuietTime >= 2.5) deliverHomeCall(state, WORLD);

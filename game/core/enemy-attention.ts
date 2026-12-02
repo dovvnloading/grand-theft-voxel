@@ -2,6 +2,7 @@ import { clearFootSegment } from './foot-navigation';
 import { hearsAt, streetLineOfSight } from './street-senses';
 import { pointVehicleContact } from './vehicle-footprint';
 import { hasCombatStatus } from './combat';
+import { recognizedOpponent } from './street-memory';
 import type { GameState, NpcState, Vec2, WorldDefinition } from './types';
 
 export interface EnemyAttention {
@@ -43,13 +44,14 @@ export function hearOpponent(actor: NpcState, at: Vec2, now: number, cue: 'sound
 
 export function seeOpponent(actor: NpcState, target: Vec2, subject: string, s: GameState, w: WorldDefinition, canCall: boolean) {
   const mind = attention(actor);
+  const familiar = subject === 'player' && recognizedOpponent(s,actor);
   if (mind.subject === subject && mind.cue === 'sight' && gap(actor.lastKnown, target) > .012)
     mind.bearing = bearing(actor.lastKnown, target);
   else if (mind.subject !== subject) mind.bearing = bearing(actor, target);
   mind.cue = 'sight'; mind.subject = subject; mind.observedAt = s.time; mind.action = 'track';
   mind.stop = 0; mind.dwell = 0; mind.waypoint = undefined;
-  actor.lastKnown = point(target); actor.searchTimer = 9;
-  if (!canCall || s.time - mind.calledAt < 2.8) return;
+  actor.lastKnown = point(target); actor.searchTimer = familiar ? 14 : 9;
+  if ((!canCall && !familiar) || s.time - mind.calledAt < 2.8) return;
   mind.calledAt = s.time;
   for (const ally of s.peds) {
     if (ally === actor || ally.role !== actor.role || ally.health <= 0 ||

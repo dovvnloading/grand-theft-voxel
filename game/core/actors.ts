@@ -7,6 +7,7 @@ import { sweptVehiclePedestrianContact } from './pedestrian-impact';
 import { applyPlayerDamage, hasCombatStatus } from './combat';
 import { hearOpponent, partnerPosition, searchWaypoint, seeOpponent, seesOpponent } from './enemy-attention';
 import { hearsAt, streetLineOfSight } from './street-senses';
+import { remember, recognizedOpponent, identifiesMara } from './street-memory';
 import { blocksNightPunch, canCounterPunch } from './night-combat';
 import type { DamageSource, FootState, GameEvent, GameEventType, GameInput, GameState, NpcSnapshot, NpcState, Vec2, VehicleState, WorldDefinition } from './types';
 export type ActorEmit = (type: GameEventType, key: string, extra?: Partial<GameEvent>) => void;
@@ -72,7 +73,7 @@ export function releaseWorker(s: GameState, world: WorldDefinition): boolean {
 }
 /** All authored actor injuries share one event; presentation never applies damage. */
 export function damageNpc(s: GameState, actor: NpcState, amount: number, source: DamageSource,
-  dx: number, dz: number, strength: number, emit: ActorEmit, world?: WorldDefinition): boolean {
+  dx: number, dz: number, strength: number, emit: ActorEmit, world?: WorldDefinition, instigator = 'player'): boolean {
   if (!Number.isFinite(amount) || amount <= 0 || actor.health <= 0 || actor.mode === 'safe' || actor.mode === 'riding'
     || source !== 'firearm' && actor.damageCooldown > 0) return false;
   if (actor.role === 'incident-hostile' && source === 'melee' && blocksNightPunch(s, actor, dx, dz)) {
@@ -83,6 +84,8 @@ export function damageNpc(s: GameState, actor: NpcState, amount: number, source:
   const damage = Math.min(actor.health, amount), length = Math.hypot(dx, dz) || 1;
   dx /= length; dz /= length;
   actor.health = Math.max(0, actor.health - damage); actor.moving = false;
+  if (world && actor.role !== 'worker' && actor.role !== 'incident-local' && actor.health > 0 &&
+    (instigator === 'player' || instigator === s.player.vehicleId) && identifiesMara(s,actor,world,21)) remember(s,actor.id,'hurt');
   actor.damageCooldown = source === 'vehicle' ? .9 : source === 'firearm' ? .08 : source === 'fire' ? .06 : .2;
   actor.actionTimer = 0; actor.path = []; actor.repathTimer = 0;
   const intensity = Math.max(0, Math.min(1, strength));
@@ -121,7 +124,7 @@ export function damageNpc(s: GameState, actor: NpcState, amount: number, source:
     emit('companion', 'worker_hit', { value: damage, x: actor.x, z: actor.z });
   }
   emit('combat', 'damage_impact', { x: actor.x, z: actor.z, value: damage,
-    impact: { source, targetId: actor.id, targetKind: 'npc', directionX: dx, directionZ: dz, damage, fatal, strength: intensity } });
+    impact: { source, targetId: actor.id, targetKind: 'npc', instigatorId:instigator, directionX: dx, directionZ: dz, damage, fatal, strength: intensity } });
   panicCrowd(s, actor, source === 'firearm' ? 38 : 18, world, 'impact');
   return true;
 }
@@ -219,7 +222,7 @@ function inEncounterRange(p: Vec2): boolean {
   const b = M03_ENCOUNTER.bounds; return p.x > b.minX - 18 && p.x < b.maxX + 18 && p.z > b.minZ - 18 && p.z < b.maxZ + 18;
 }
 function hurtWorker(s: GameState, worker: NpcState, guard: NpcState, amount: number, emit: ActorEmit, world: WorldDefinition): void {
-  damageNpc(s, worker, amount, 'melee', worker.x - guard.x, worker.z - guard.z, .25, emit, world);
+  damageNpc(s, worker, amount, 'melee', worker.x - guard.x, worker.z - guard.z, .25, emit, world, guard.id);
   worker.damageCooldown = Math.max(worker.damageCooldown, .9);
 }
 function updateGuard(guard: NpcState, s: GameState, dt: number, world: WorldDefinition, emit: ActorEmit): void {
@@ -244,7 +247,8 @@ function updateGuard(guard: NpcState, s: GameState, dt: number, world: WorldDefi
     else hearOpponent(guard, player, s.time, 'sound');
     const sneakingTarget = s.foot.sneaking && (seen === player || seen === worker && worker?.mode === 'following');
     // A cautious pair gets over two seconds to react to the visible suspicion meter.
-    guard.awareness = Math.min(1, guard.awareness + dt * (heard ? 1.5 : sneakingTarget ? .45 : 1.25));
+    const recognized = seen === player && recognizedOpponent(s,guard);
+    guard.awareness = Math.min(1, guard.awareness + dt * (recognized ? 3.2 : heard ? 1.5 : sneakingTarget ? .45 : 1.25));
     if (guard.awareness >= 1 && !['chase', 'windup'].includes(guard.mode)) { guard.mode = 'chase'; markConfrontation(s, emit); emit('combat', 'guard_alert', { x: guard.x, z: guard.z }); }
     else if (guard.mode === 'patrol' && guard.awareness > .08) guard.mode = 'suspicious';
   } else {
@@ -336,7 +340,7 @@ export function stepActors(s: GameState, dt: number, world: WorldDefinition, emi
       if (actor.damageCooldown > 0) break;
       const hit = sweptVehiclePedestrianContact(actor, .5, car, { x: 0, z: 0 }, dt);
       if (!hit || hit.closingSpeed <= 3) continue;
-      damageNpc(s, actor, Math.min(120, (hit.closingSpeed - 2) * 5), 'vehicle', hit.nx, hit.nz, Math.min(1, hit.closingSpeed / 22), emit, world);
+      damageNpc(s, actor, Math.min(120, (hit.closingSpeed - 2) * 5), 'vehicle', hit.nx, hit.nz, Math.min(1, hit.closingSpeed / 22), emit, world,car.id);
     }
     if (!hasCombatStatus(s, actor.id, 'stun')) {
       // Officers act in core/mission05.ts, which runs after this shared step.

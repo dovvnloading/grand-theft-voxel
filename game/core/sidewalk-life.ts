@@ -7,6 +7,7 @@ import { noticeFleeingNeighbor } from './crowd-alarm';
 import { clearFootSegment } from './foot-navigation';
 import { CLUBGOER, DOORMAN } from './palace-witness';
 import { encounterCast } from './street-encounters';
+import { sceneHolds } from './samaritan';
 import { hearsAt, streetLineOfSight } from './street-senses';
 import type { CrowdPedestrian } from './crowd';
 import type { GameState, Vec2, WorldDefinition } from './types';
@@ -201,7 +202,7 @@ export function thinkNeighborhood(s: GameState, w: WorldDefinition, dt: number, 
         if (distance < 36 && other.id > p.id) block.neighbors.push([p, other]);
       }
     }
-    if (!stillStanding(p) || occupied(p) || belongsToPalace(p)) continue;
+    if (!stillStanding(p) || occupied(p) || belongsToPalace(p) || sceneHolds(s,p)) continue;
     const witness = neighbors.find(other => other.mode === 'panic' && other.alarm?.evidence !== 'neighbor' && other.alarm && other.alarm.age > .45 && other.alarm.age < 2.8);
     if (witness) noticeFleeingNeighbor(p, witness, s, w);
     if (p.mode === 'panic') continue;
@@ -235,7 +236,7 @@ export function thinkNeighborhood(s: GameState, w: WorldDefinition, dt: number, 
     }
     if (p.activity || now < (p.routineAfter ?? 0)) continue;
     if (p.id.startsWith('county-') && countyDuty(p, s, w, now)) continue;
-    const company = neighbors.filter(other => !other.post && (!other.friend || other.friend === p.id) && (!p.friend || p.friend === other.id) && stillStanding(other) && !occupied(other) &&
+    const company = neighbors.filter(other => !other.post && !sceneHolds(s,other) && (!other.friend || other.friend === p.id) && (!p.friend || p.friend === other.id) && stillStanding(other) && !occupied(other) &&
       !other.activity && now >= (other.routineAfter ?? 0) && gap(p, other) < (other.id === p.friend ? 8 : 3.8) &&
       !crossesRoad(p, other, w) && clearFootSegment(p, other, w) && streetLineOfSight(s, p, other, w))
       .sort((a, b) => Number(b.id === p.friend) - Number(a.id === p.friend) || gap(p, a) - gap(p, b))[0];

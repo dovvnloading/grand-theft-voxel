@@ -209,6 +209,7 @@ export interface GameState {
   county: import('./bellwether').CountyState;
   palace?: import('./palace-witness').PalaceIncident;
   crowd: CrowdPedestrian[]; combat: CombatState;
+  street: import('./street-memory').StreetState;
   rewardLedger: string[]; checkpoint: Checkpoint; stats: GameStats;
   interactHeld: boolean; recoveryTimer: number; recoveryReason: string | null;
   /** Ephemeral witnessed driving incidents; rebuilt rather than persisted across checkpoints. */

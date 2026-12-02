@@ -16,6 +16,13 @@ export function createStreetLife(scene: THREE.Scene) {
   mesh.name = 'vesper-sidewalk-crowd'; mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
   mesh.frustumCulled = false; mesh.castShadow = true; mesh.receiveShadow = true; mesh.count = 0;
   scene.add(mesh);
+  const property = new THREE.InstancedMesh(geometry, material, 5);
+  property.name = 'lost-pay-envelope-or-keys'; property.visible = false; property.frustumCulled = false;
+  scene.add(property);
+  type Piece = [number,number,number,number,number,number,number];
+  const envelope: Piece[] = [[0,0,0,.88,.10,.56,0xcfa777],[0,.061,.08,.67,.035,.16,0xe4c799],[-.19,.08,-.08,.19,.025,.14,0x87534b]];
+  const keys: Piece[] = [[-.16,0,0,.46,.12,.29,0x47968b],[.14,0,0,.32,.08,.12,0xc8cbd0],
+    [.36,0,.08,.27,.085,.09,0xe6ce91],[.41,0,.15,.12,.085,.12,0xe6ce91],[.16,0,-.16,.09,.085,.25,0xc8cbd0]];
   const root = new THREE.Object3D(), shape = new THREE.Object3D(), matrix = new THREE.Matrix4();
   const palette = new Map<number, THREE.Color>();
   const visible: CrowdPedestrian[] = [];
@@ -35,9 +42,10 @@ export function createStreetLife(scene: THREE.Scene) {
     const stride = ped.moving && !fallen ? Math.sin(gait) * (panic ? .92 : .51) : 0;
     const beat = Math.sin(time * 1.8 + ped.phase), gesture = (.5 + .5 * beat) ** 3;
     const seated = ped.seated, sit = seated > .5, perform = activity === 'play';
-    const pose = ped.engaged ? ped.encounter?.pose : undefined;
+    const pose = !panic && !fallen ? ped.streetPose ?? (ped.engaged ? ped.encounter?.pose : undefined) : undefined;
+    const keepsake = !fallen && !panic && ped.glance?.keepsake;
     const social = !fallen && !panic && !ped.engaged
-      ? (ped.glance ? (ped.glance.wave ? 'beckon' : 'listen') : ped.activity?.pose) : undefined;
+      ? ped.streetPose ?? (ped.glance ? (ped.glance.wave ? 'beckon' : 'listen') : ped.activity?.pose) : undefined;
     const brace = panic && !!ped.alarm && (ped.alarm.sheltered || ped.alarm.age < ped.alarm.startle);
     const kneel = social === 'kneel', work = social === 'work';
     const handsBusy = (pose && pose !== 'watch') || brace || kneel || work || social === 'beckon';
@@ -85,6 +93,7 @@ export function createStreetLife(scene: THREE.Scene) {
       else if (pose === 'draw' && side > 0) { shoulder = 1.49; elbow = 1.61; }
       else if (pose === 'swing' && side > 0) { shoulder = 1.2 + gesture * .5; elbow = 1.53; }
       else if (pose === 'guard' || pose === 'swing' || pose === 'draw') { shoulder = .56; elbow = 2.45; }
+      else if (keepsake === 'mugging' && side > 0) { shoulder = .38; elbow = 2.58 + gesture * .22; }
       else if (social === 'beckon' && side > 0) { shoulder = 2.14; elbow = 2.55 + beat * .36; }
       else if (kneel || work) { shoulder = .55 + side * beat * .16; elbow = 1.16 + side * beat * .22; }
       else if (social === 'read') { shoulder = .48; elbow = 1.57; }
@@ -108,6 +117,7 @@ export function createStreetLife(scene: THREE.Scene) {
       part(dx, handY, handZ, .174, .16, .19, ped.skin, elbow);
       if (side < 0 && canopy > 0) umbrella(part, ped, dx, handY, handZ, canopy);
       if (side > 0 && pose === 'draw') part(dx, handY + .06, handZ - .16, .13, .16, .43, 0x3d4348);
+      else if (side > 0 && keepsake === 'carjacking') part(dx,handY-.11,handZ,.10,.22,.09,0xe7bd6a);
     }
     const worn = outfit.carry === 'satchel' || outfit.carry === 'camera' || outfit.carry === 'guitar';
     if (!handsBusy || worn) belongings(part, outfit, waist, handX, handY, handZ, perform);
@@ -115,6 +125,20 @@ export function createStreetLife(scene: THREE.Scene) {
   return {
     get population() { return population; },
     update(state: GameState, _dt: number, focus: Vec2, view: ViewBounds, alpha = 1, rain = 0) {
+      const incident = state.street.scene;
+      property.visible = incident?.phase === 'dropped' && !!incident.drop;
+      if (property.visible && incident?.drop) {
+        property.position.set(incident.drop.x,.11,incident.drop.z); property.rotation.y = .38;
+        if (property.userData.kind !== incident.kind) {
+          const pieces = incident.kind === 'mugging' ? envelope : keys;
+          for (const [i,[x,y,z,w,h,d,paint]] of pieces.entries()) {
+            matrix.makeScale(w,h,d).setPosition(x,y,z); property.setMatrixAt(i,matrix);
+            property.setColorAt(i,new THREE.Color(paint));
+          }
+          property.count = pieces.length; property.instanceMatrix.needsUpdate = true; property.instanceColor!.needsUpdate = true;
+          property.userData.kind = incident.kind;
+        }
+      }
       population = state.crowd.length; visible.length = 0; written = 0;
       for (const ped of state.crowd) if (ped.x >= view.minX - 4 && ped.x <= view.maxX + 4
         && ped.z >= view.minZ - 4 && ped.z <= view.maxZ + 4) visible.push(ped);
@@ -129,6 +153,6 @@ export function createStreetLife(scene: THREE.Scene) {
         mesh.instanceMatrix.needsUpdate = true; mesh.instanceColor.needsUpdate = true;
       }
     },
-    dispose() { mesh.removeFromParent(); mesh.dispose(); geometry.dispose(); material.dispose(); },
+    dispose() { mesh.removeFromParent(); property.removeFromParent(); mesh.dispose(); property.dispose(); geometry.dispose(); material.dispose(); },
   };
 }

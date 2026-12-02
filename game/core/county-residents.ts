@@ -49,6 +49,7 @@ export function streamCountyResidents(s:GameState) {
   if(x<565 && (!cast || s.crowd===cast.city))return;
   if(!cast){
     cast={city:s.crowd,bridge:[],rural:[],locals:COUNTY_REGULARS.map((job,i)=>spawnLocal(job,i,s.time))};
+    for (const p of cast.locals) p.generation=s.street.history.lives[p.id] ?? 0;
     casts.set(s.county,cast);
   }
   const inland=x>(s.crowd===cast.rural?790:815);

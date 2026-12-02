@@ -44,7 +44,7 @@ function strike(s: GameState, enemy: NpcState, target: GameState['player'] | Npc
   const length = Math.max(.01, distance(enemy, target));
   const dx = (target.x - enemy.x) / length, dz = (target.z - enemy.z) / length;
   if ('role' in target) {
-    damageNpc(s, target, heavy ? 10 : 6, 'melee', dx, dz, .32, emit, w);
+    damageNpc(s, target, heavy ? 10 : 6, 'melee', dx, dz, .32, emit, w,enemy.id);
     return;
   }
   if (s.player.vehicleId || s.foot.dodgeTimer > 0 || s.player.damageCooldown > 0) return;

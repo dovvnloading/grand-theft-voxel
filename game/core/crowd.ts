@@ -8,6 +8,9 @@ import { CLUBGOER } from './palace-witness';
 import { vehicleSpec } from '../vehicle-catalog';
 import { clearFootSegment, findFootRoute } from './foot-navigation';
 import { pointVehicleContact } from './vehicle-footprint';
+import { remember, retireResident, gap, identifiesMara } from './street-memory';
+import { sceneHolds } from './samaritan';
+import { streetLineOfSight } from './street-senses';
 import { sweptVehiclePedestrianContact } from './pedestrian-impact';
 import { alarmWitnesses, takeShelter, type CivilianAlarm } from './crowd-alarm';
 import { giveElbowRoom, placeNeighborhoodRegulars, pursueActivity, thinkNeighborhood, type SidewalkActivity } from './sidewalk-life';
@@ -34,7 +37,8 @@ export interface CrowdPedestrian extends Vec2, Wardrobe {
   dutyStop?: 0 | 1;
   friend?: string; activity?: SidewalkActivity; routineAfter?: number; checkedOn?: string; alarm?: CivilianAlarm;
   missingFriend?: boolean;
-  glance?: {at: Vec2; until: number; wave: boolean};
+  glance?: {at: Vec2; until: number; wave: boolean; keepsake?: 'mugging' | 'carjacking'};
+  streetPose?: 'work' | 'guard' | 'surrender' | 'kneel' | 'beckon';
 }
 
 const clamp = (n: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, n));
@@ -117,6 +121,18 @@ export function damageCivilian(
   const length = Math.hypot(dx, dz), nx = Number.isFinite(length) && length > 1e-6 ? dx / length : Math.sin(ped.heading);
   const nz = Number.isFinite(length) && length > 1e-6 ? dz / length : -Math.cos(ped.heading);
   ped.health = Math.max(0, ped.health - amount);
+  const byPlayer = instigatorId === 'player' || instigatorId === state.player.vehicleId;
+  const resisting = state.street.scene?.offender === ped && state.street.scene.phase === 'threat';
+  if (ped.health === 0) retireResident(state,ped);
+  else if (world && byPlayer && !resisting && identifiesMara(state,ped,world,22))
+    remember(state,ped.id,'hurt');
+  if (!resisting && world && byPlayer && source !== 'fire' && state.time >= state.street.witnessAfter) {
+    state.street.witnessAfter = state.time + 1.5;
+    const witness = state.crowd.find(other => other !== ped && other.health > 0 && other.mode !== 'downed' &&
+      !state.street.history.people[other.id] && gap(other,ped) < 11 && gap(other,state.player) < 13 &&
+      streetLineOfSight(state,other,ped,world) && identifiesMara(state,other,world,13));
+    if (witness) remember(state,witness.id,'witnessed');
+  }
   // Reject duplicate same-tick delivery without swallowing the fastest authored cadence.
   ped.damageCooldown = source === 'vehicle' ? .85 : source === 'melee' ? .18 : source === 'firearm' ? .025 : .06;
   const impulse = source === 'vehicle' ? 2.5 + intensity * 9 : source === 'explosion' ? 4 + intensity * 7 : 1.1 + intensity * 2.6;
@@ -400,7 +416,7 @@ function respawn(ped: CrowdPedestrian, state: GameState, view?: ViewBounds): boo
   if (insideView(target, view) || distanceSq(target, state.player) < ACTIVE_RADIUS ** 2
     || state.vehicles.some(car => pointVehicleContact(target, .7, car))) return false;
   ped.generation++; ped.encounter = undefined; ped.activity = undefined; ped.alarm = undefined; ped.routineAfter = undefined; ped.checkedOn = undefined;
-  ped.missingFriend = undefined; ped.glance = undefined;
+  ped.missingFriend = undefined; ped.glance = undefined; ped.streetPose = undefined;
   Object.assign(ped, { x: target.x, z: target.z, health: 100, mode: ped.post ? 'idle' : 'walk', progress, vx: 0, vz: 0,
     damageCooldown: 0, knockdownTimer: 0, bodyTimer: 0, downTime: 0, panicTimer: 0, idleTimer: 0 });
   ped.engaged = false; ped.returnPath = undefined; ped.heading = currentMark(ped)?.heading ?? routeHeading(ped); ped.previous = { x: target.x, z: target.z, heading: ped.heading }; return true;
@@ -465,6 +481,7 @@ export function stepCrowd(state: GameState, dt: number, world: WorldDefinition, 
       continue;
     }
     if (ped.id === CLUBGOER && state.palace && state.palace.phase !== 'finished') { ped.mode = 'idle'; ped.idleTimer = .3; continue; }
+    if ((state.street.scene || state.street.aid) && sceneHolds(state,ped) && target !== ped) continue;
     if (ped.encounter || (onFoot && distanceSq(ped, onFoot) <= 25 * 25)) {
       ped.engaged = streetInteraction(state, ped, target, motion, dt, world, emit,
         (dx, dz) => walkClear(ped, dx, dz, traffic, world));

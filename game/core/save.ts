@@ -13,6 +13,7 @@ import { COURTESY_RULES, OFFICER_IDS } from '../m05-content';
 import { CITY_CONTRACTS, CITY_FINDS, CITY_JOB_LIMIT, cityContract } from '../city-activities';
 import { CITY_DISTRICTS } from '../city-content';
 import { NIGHT_JOBS } from '../night-work';
+import { DEEDS, VISITS, newStreet, type PersonalMemory, type StreetHistory } from './street-memory';
 import { createCityState } from './city-life';
 import { defaultVehicleModel, vehicleDefinition } from '../vehicle-catalog';
 import { WEAPON_CATALOG, WEAPON_ORDER, type FirearmId, type WeaponId } from '../weapon-catalog';
@@ -401,13 +402,40 @@ function readCity(value: unknown, paid: Set<string>): CityState {
     trackedContractId: active?.contractId ?? null, totalEarned, lastResult: data.lastResult as string | null };
 }
 
-/** Saves the last committed checkpoint, not a partially completed transaction. */
+function readStreet(value: unknown, seed: number): StreetHistory {
+  const h = newStreet(seed).history;
+  if (value === undefined) return h;
+  const src = object(value,'Street history');
+  h.rng = number(src.rng,'Street seed',0,0xffffffff,true);
+  h.nextScene = number(src.nextScene,'Street clock',0,1e8+300);
+  const lives = Object.entries(object(src.lives,'Residents'));
+  const people = Object.entries(object(src.people,'Personal memories'));
+  if (lives.length > 3300 || people.length > 3450) fail('Too many people in street history.');
+  for (const [id,life] of lives) {
+    if (!/^(?:civilian-\d{1,5}|resident-\d{1,5}|county-[a-z][a-z-]{0,38})$/.test(id)) fail('Unknown resident identity.');
+    h.lives[id] = number(life,'Resident generation',1,1e7,true);
+  }
+  for (const [id,entry] of people) {
+    if (!/^(civilian-\d{1,5}|resident-\d{1,5}|county-[a-z][a-z-]{0,38}|m03-guard-[12]|m05-officer-[12]|incident-[a-z0-9-]{1,64})$/.test(id)) fail('Unknown personal memory.');
+    const r = object(entry,'Personal memory');
+    const deed = DEEDS.find(v => v === r.deed), visit = VISITS.find(v => v === r.visit);
+    if (!deed || !visit) return fail('Unknown remembered encounter.');
+    const memory: PersonalMemory = {deed, visit, after:number(r.after,'Next reunion',0,1e8+300),repaid:boolean(r.repaid,'Returned favor')};
+    if (r.rescue !== undefined && r.rescue !== 'mugging' && r.rescue !== 'carjacking') fail('Unknown remembered rescue.');
+    if (r.rescue === 'mugging' || r.rescue === 'carjacking') memory.rescue = r.rescue;
+    if (deed === 'mugging' || deed === 'carjacking') memory.rescue = deed;
+    if (memory.repaid && deed !== 'mugging' && deed !== 'carjacking') fail('A returned favor needs a rescue.');
+    h.people[id] = memory;
+  }
+  return h;
+}
+/** Street memories travel with play time while mission progress stays at the last committed checkpoint. */
 export function serializeSave(state: GameState): string {
-  return JSON.stringify({ version: SAVE_VERSION, seed: state.seed, checkpoint: structuredClone(state.checkpoint), stats: { ...state.stats }, time: state.time });
+  return JSON.stringify({ version: SAVE_VERSION, seed: state.seed, checkpoint: structuredClone(state.checkpoint), stats: { ...state.stats }, time: state.time, street:state.street.history });
 }
 /** Never deletes or replaces bad input. Callers can preserve it and offer another slot. */
 export function restoreSave(raw: string, world: WorldDefinition): GameState {
-  if (typeof raw !== 'string' || raw.length === 0 || raw.length > 128_000) fail('The save is empty or too large.');
+  if (typeof raw !== 'string' || raw.length === 0 || raw.length > 768_000) fail('The save is empty or too large.');
   let parsed: unknown;
   try { parsed = JSON.parse(raw); } catch { fail('The save could not be read.'); }
   const data = object(parsed, 'Save');
@@ -579,6 +607,7 @@ export function restoreSave(raw: string, world: WorldDefinition): GameState {
     pursuitsEscaped: number(st.pursuitsEscaped, 'Pursuits', 0, 1e8, true), completedJobs: number(st.completedJobs, 'Completed jobs', 0, 1e8, true),
   };
   const state = createGame(baseWorld, seed);
+  state.street = newStreet(seed, readStreet(data.street,seed));
   state.checkpoint = checkpoint; state.stats = stats; state.time = time; state.tick = Math.floor(state.time * 60);
   resetCheckpoint(state, baseWorld);
   state.mission.failures = missionState.failures; state.checkpoint.mission.failures = missionState.failures;

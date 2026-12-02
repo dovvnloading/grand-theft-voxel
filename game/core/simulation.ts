@@ -29,6 +29,8 @@ import { supplyLead } from '../supplies';
 import { claimNearbyLocker, lockerPrompt, nearbyLocker, stepSupplies } from './supplies';
 import { cancelCityContract, createCityState, snapshotCity, cityInteractionPrompt, interactCity, stepCity, cityObjective, recordCityVehicleDamage, type CityHooks } from './city-life';
 import { createNightState, interactNight, nightInteractionPrompt, snapshotNight, stepNightDirector } from './night-director';
+import { newStreet, rememberNeighbors, restoreResidents, stepFavor } from './street-memory';
+import { interactSamaritan, samaritanHit, samaritanPrompt, stepSamaritan } from './samaritan';
 import { nightObjective } from './night-work';
 import { districtAt } from '../city-content';
 import { canSpawnVehicle, defaultVehicleModel, resolveVehicleModel, selectVehicleModel, vehicleCandidates, vehicleDefinition, vehicleSpec, type VehicleSpawnContext } from '../vehicle-catalog';
@@ -138,7 +140,7 @@ export function createGame(w: WorldDefinition, seed = 1998, nightSeed = seed): G
     time: 0, tick: 0, seed: seed >>> 0, rng: seed >>> 0,
     vehicles: [starter, target, vehicle('parked-coupe', 'coupe', 'parked', { x: -90, z: 34 }), vehicle('parked-van', 'van', 'parked', { x: 15, z: 91 }, Math.PI / 2)],
     player: { ...copyPoint(starter), heading: 0, vehicleId: starter.id, health: 100, cash: 250, moving: false, sprinting: false, damageCooldown: 0 },
-    wanted: clearWanted(starter),
+    wanted: clearWanted(starter), street: newStreet(nightSeed),
     mission: { id: 'P00', stage: 'offer', completed: false, elapsed: 0, stageTime: 0, deliveryRewarded: false, rewarded: false, evidence: false, satchelRecovered: false, targetWrecked: false, failures: 0 },
     campaign: createCampaign(), city: createCityState(), night: createNightState(nightSeed), safehouse: freshSafehouse(), county: newCounty(),
     peds: [], foot: createFootState(), arsenal: createArsenal(), crowd: createCrowd(w, seed), combat: createCombatState(seed),
@@ -214,8 +216,10 @@ export function captureCheckpoint(s: GameState, w: WorldDefinition) {
 /** Transaction boundaries preserve cash and evidence across retries. */
 export function resetCheckpoint(s: GameState, w: WorldDefinition) {
   const inventoryRevision = s.arsenal.inventoryRevision;
+  const street = newStreet(s.seed, s.street.history); street.revision = s.street.revision;
   const cp = structuredClone(s.checkpoint), events = s.events, serial = s.eventSerial, time = s.time, tick = s.tick, stats = s.stats, failures = s.mission.failures + 1;
   Object.assign(s, createGame(w, s.seed)); s.palace = undefined; s.mission = { ...cp.mission, failures }; s.rewardLedger = [...cp.rewardLedger];
+  s.street = street; restoreResidents(s);
   s.campaign = cp.campaign ? { ...cp.campaign } : createCampaign();
   s.city = cp.city ? snapshotCity(cp.city) : createCityState();
   if (cp.night) s.night = { ...snapshotNight(cp.night), active: null };
@@ -1103,6 +1107,7 @@ export function interactionPrompt(s: GameState, w: WorldDefinition): string | nu
   if (atDispatchSlip(s, w)) return dispatchVehicleReady(s) || !s.sideJob.carId ? 'Take a dispatch slip from Denny' : 'Denny is lining up the next dispatch';
   // Marr's meeting outranks the archive's street find beside his sedan.
   const marr = courtesyFirst(s, w) ? campaignInteraction(s, w) : null; if (marr) return marr.prompt;
+  const passerby = samaritanPrompt(s,w); if (passerby) return passerby;
   const night = nightInteractionPrompt(s, w); if (night) return night;
   const city = cityInteractionPrompt(s, w); if (city) return city;
   if (!s.city.freeRoam && !s.city.active && !s.night.active) {
@@ -1143,6 +1148,7 @@ export function interact(s: GameState, w: WorldDefinition) {
     s.sideJob.active = true; captureCheckpoint(s, w); emit(s, 'mission', 'courier_started'); return;
   }
   if (courtesyFirst(s, w) && performCampaignInteraction(s, w)) return;
+  if (interactSamaritan(s,w,(type,key,extra) => emit(s,type,key,extra))) return;
   if (interactNight(s, w, cityHooks(s, w))) return;
   if (interactCity(s, w, cityHooks(s, w))) return;
   if (!s.city.freeRoam && !s.city.active && !s.night.active) {
@@ -1223,7 +1229,9 @@ export function stepGame(s: GameState, input: GameInput, dt: number, w: WorldDef
   const combatEmit = (type: GameEvent['type'], key: string, extra?: Partial<GameEvent>) => {
     emit(s, type, key, extra);
     const hit = extra?.impact;
-    if (hit?.targetKind === 'civilian' && (hit.source === 'melee' || hit.source === 'firearm' || hit.source === 'fire' || hit.source === 'electric' || hit.source === 'explosion'
+    const intervention = hit?.targetKind === 'civilian' && samaritanHit(s,hit.targetId,
+      hit.instigatorId === 'player' || hit.instigatorId === s.player.vehicleId,w,(t,k,e) => emit(s,t,k,e));
+    if (!intervention && hit?.targetKind === 'civilian' && (hit.source === 'melee' || hit.source === 'firearm' || hit.source === 'fire' || hit.source === 'electric' || hit.source === 'explosion'
       || hit.source === 'vehicle' && hit.instigatorId === s.player.vehicleId))
       recordWitnessedViolence(s, { x: extra?.x ?? s.player.x, z: extra?.z ?? s.player.z }, w);
   };
@@ -1297,6 +1305,10 @@ export function stepGame(s: GameState, input: GameInput, dt: number, w: WorldDef
   updatePursuit(s, dt, w, viewBounds);
   if (!s.city.freeRoam && !s.city.active && !s.night.active) updateCampaign(s, dt, w);
   stepCrowd(s, dt, w, combatEmit, viewBounds, input, {x:s.player.x-beforeFoot.x,z:s.player.z-beforeFoot.z});
+  const crowdWalk = (p: GameState['crowd'][number], dx:number, dz:number) => safeWalk(p,dx,dz,s,w);
+  rememberNeighbors(s,w,combatEmit);
+  stepSamaritan(s,dt,w,combatEmit,crowdWalk,viewBounds);
+  stepFavor(s,dt,w,combatEmit,crowdWalk);
   if (!s.night.active) stepPalace(s, dt, w, wasArmed, combatEmit, (ped,dx,dz)=>safeWalk(ped,dx,dz,s,w), suspect=>{
     if(suspect==='player' && s.wanted.phase==='clear' && (s.city.freeRoam || s.mission.completed || s.mission.stage==='offer')) beginPursuit(s,1);
     emit(s,'pursuit','palace_report',{ref:suspect,text:suspect==='player'

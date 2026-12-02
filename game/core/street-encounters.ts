@@ -4,6 +4,7 @@ import { applyPlayerDamage } from './combat';
 import type { CrowdPedestrian } from './crowd';
 import { streetLineOfSight } from './street-senses';
 import { alarmWitnesses } from './crowd-alarm';
+import { remember } from './street-memory';
 export { streetLineOfSight } from './street-senses';
 import type { GameEvent, GameInput, GameState, Vec2, WorldDefinition } from './types';
 
@@ -183,6 +184,7 @@ export function streetInteraction(
       face();
       m.until = now + 20;
       if (!m.covered) {
+        remember(s,p.id,'threatened');
         m.fighting = false;
         m.covered = true;
         m.shots = 0;

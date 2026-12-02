@@ -1,4 +1,5 @@
 import type { GameState } from './core/types';
+import { streetMark } from './core/samaritan';
 import { keyLabel, type Bindings } from './input';
 import { WEAPONS, WEAPON_AMMO } from './arsenal';
 import { weaponImage } from './ui-armory';
@@ -11,6 +12,15 @@ type Projection = (x: number, z: number, y?: number) => { x: number; y: number; 
 export function updateEncounter(refs: Record<string, HTMLElement>, state: GameState, bindings: Bindings, gamepad: boolean, project: Projection): void {
   const foot = !state.player.vehicleId;
   const playing = !refs.hud.inert && !refs.hud.hidden && refs['arsenal-menu'].hidden;
+  const marker = refs['neighbor-mark'], marked = playing && !state.safehouse.inside && streetMark(state);
+  marker.hidden = true;
+  if (marked && Math.hypot(marked.at.x-state.player.x, marked.at.z-state.player.z) < 28) {
+    const p = project(marked.at.x,marked.at.z,2);
+    if (p.visible) {
+      marker.hidden = false; marker.textContent = marked.text;
+      marker.style.transform = 'translate(' + p.x + 'px,' + (p.y-12) + 'px) translate(-50%,-100%)';
+    }
+  }
   const active = state.campaign.workerRecruited || state.campaign.stage === 'm03_reach_worker';
   const guards = state.peds.filter(ped => ped.role === 'guard' && ped.health > 0 && ped.mode !== 'retreat');
   const worker = state.peds.find(ped => ped.role === 'worker');
