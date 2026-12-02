@@ -1,6 +1,6 @@
 import { buildWeighbridge } from './bell-weighbridge';
 import * as THREE from 'three';
-import { WORLD, CITY_BLOCKS, type Collider } from '../world';
+import { WORLD, CITY_BLOCKS, CITY_DRESSING, type Collider } from '../world';
 import { CAMPAIGN_LOCATIONS } from '../campaign-content';
 import { CITY_DISTRICTS, CITY_LANDMARKS, districtAt } from '../city-content';
 import { addressSeed, namedFrontages } from '../urban-plan';
@@ -10,6 +10,8 @@ import { buildNeighborhoodBuilding } from './neighborhood-buildings';
 import { buildLandmarkShell } from './landmark-buildings';
 import { dressCourt, gardenFeature } from './street-courts';
 import { bakeDistrictIrradiance, type CityLamp, type LightBlocker } from './district-irradiance';
+import { dressCityStreets } from './city-dressing';
+import { dressLandmarkLife } from './landmark-life';
 
 export interface CityView {
   streetLamps: readonly CityLamp[];
@@ -432,6 +434,7 @@ export function createCity(scene: THREE.Scene, uniforms = cityUniforms()): CityV
     return true;
   }
   function building(o: Collider): void {
+    if (o.kind === 'street-detail') return;
     if (o.id === 'bell-infield') return;
     if (streetProp(o)) return;
     if (o.kind === 'container') { container(o); return; }
@@ -554,6 +557,7 @@ export function createCity(scene: THREE.Scene, uniforms = cityUniforms()): CityV
       for (let dx = -w / 2; dx < w / 2; dx += 2) b(Math.floor(dx) % 4 ? 0x9e5e47 : 0xc6bca0, x + dx + 1, 4.9, z + d / 2 + 1.2, 1.95, 0.25, 2.8);
       pool(x, z + d / 2 + 5, 0xffc17e, 30, 0.3, 0.55);
     }
+    dressLandmarkLife(b, o);
   }
   for (const o of WORLD.obstacles) building(o);
 
@@ -879,6 +883,7 @@ export function createCity(scene: THREE.Scene, uniforms = cityUniforms()): CityV
   for (let x = minX - 28; x <= maxX + 28; x += 36) b(0x2a3f40, x, 6, minZ - 30, 29, 12 + rand() * 10, 35);
   b(0x26413e, centerX, -0.5, minZ - 38, width + 136, 0.8, 66);
 
+  textures.push(dressCityStreets(root, b, CITY_DRESSING));
   batch.build(root);
   buildPools();
   const lightField = bakeDistrictIrradiance(WORLD.bounds, [...WORLD.obstacles.filter(o => !buildingLots.has(o)), ...buildingMasses], pools);
@@ -890,6 +895,7 @@ export function createCity(scene: THREE.Scene, uniforms = cityUniforms()): CityV
     geometryBatches: batch.batches.size, sharedBoxMaterials: batch.materials.size,
     boxInstances: [...batch.batches.values()].reduce((count, item) => count + item.boxes.length, 0),
     signTextures: signMaterials.size, lightPools: pools.length,
+    streetDetails: CITY_DRESSING.length, streetPrintAtlases: 1,
   };
 
   return {

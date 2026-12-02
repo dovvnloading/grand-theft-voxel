@@ -1,5 +1,6 @@
 import { CITY_BOUNDS, CITY_LANDMARKS, districtAt, type CityDistrictId, type CityLandmark } from './city-content';
 import { assignBuildingForms, assignBuildingLayouts, cutBuildingLot, isNeighborhoodBuilding, type BuildingForm, type BuildingLayout } from './urban-plan';
+import { createCityDressing } from './city-dressing';
 
 /** The original mission blocks and the wider city share collision and art footprints. */
 export interface WorldPoint { x: number; z: number }
@@ -9,7 +10,7 @@ export interface Collider extends WorldPoint {
   depth: number;
   height: number;
   kind?: 'warehouse' | 'rowhouse' | 'garage' | 'club' | 'diner' | 'office' | 'container' | 'fence' | 'utility' | 'wall' | 'cover'
-    | 'dumpster' | 'barricade' | 'tree' | 'stall' | 'monument' | 'planter' | 'tank';
+    | 'dumpster' | 'barricade' | 'tree' | 'stall' | 'monument' | 'planter' | 'tank' | 'street-detail';
   color?: number;
   accent?: number;
   sign?: string;
@@ -270,6 +271,9 @@ export const WORLD: WorldDefinition = {
 
 // The shared spatial index can safely cache this authored world. Tests and
 // editor experiments that need mutations should use structuredClone(WORLD).
+export const CITY_DRESSING = createCityDressing(CITY_BLOCKS, WORLD.obstacles, WORLD.roads);
+WORLD.obstacles.push(...CITY_DRESSING);
+Object.freeze(CITY_DRESSING);
 const buildingForms = assignBuildingForms(WORLD.obstacles);
 const buildingLayouts = assignBuildingLayouts(WORLD.obstacles, buildingForms);
 for (const obstacle of WORLD.obstacles) {

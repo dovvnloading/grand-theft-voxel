@@ -279,6 +279,8 @@ The game uses **TypeScript, Three.js and Vite**, with browser audio and local ch
 
 During `npm run dev`, the development showroom at `/tools/vehicle-showroom.html` inspects every vehicle model, its pool membership and specifications; it is excluded from the shipped game.
 
+The [city beauty review](docs/28-city-beauty-pass.md) at `/tools/city-review.html` compares repeatable district views through the production renderer. It includes clear, rain, fog and snow conditions, normal and driving camera framing, a detail view, and rendering statistics. Its isolated simulation does not access player saves.
+
 The [combat visual bench](scripts/combat-showcase/README.md) at `/scripts/combat-showcase/` repeats six seeded firearm and vehicle impact scenes with pause, frame stepping and presentation settings. It is a separate development entry and does not access player saves. See the [combat implementation and validation record](docs/26-combat-and-impact-system.md) for tuning, effect budgets and remaining visual acceptance checks.
 
 GitHub Actions tests and builds the game, then runs the extended vehicle audit. Successful builds on `main` publish to GitHub Pages. The production build includes a source archive linked from the game’s title screen.

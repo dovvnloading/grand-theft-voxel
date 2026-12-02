@@ -1,0 +1,21 @@
+:root { color-scheme: dark; font: 12px/1.45 system-ui, sans-serif; color: #e9e4d7; background: #142124; }
+* { box-sizing: border-box; }
+body { margin: 0; overflow: hidden; }
+#city-review, #city-viewport { position: fixed; inset: 0; }
+#city-viewport canvas { display: block; width: 100%; height: 100%; }
+.review-controls { position: fixed; z-index: 2; top: 12px; left: 12px; display: flex; gap: 11px; align-items: end; flex-wrap: wrap; max-width: calc(100vw - 24px); padding: 10px 12px; border: 1px solid #75817c55; background: #152126ee; box-shadow: 0 4px 24px #0005; border-radius: 6px; }
+.review-controls label { display: grid; gap: 4px; color: #c6cec7; font-size: 10px; text-transform: uppercase; letter-spacing: .06em; }
+select, input, button, a { font: inherit; }
+select, input, button { color: #eee9d9; background: #253638; border: 1px solid #75817c77; border-radius: 3px; padding: 6px 8px; min-height: 30px; }
+button { cursor: pointer; }
+button:hover, button:focus-visible { background: #41534e; outline: 1px solid #ceb788; }
+input[type=number] { width: 76px; }
+.review-controls .checks { display: flex; align-items: center; gap: 5px; text-transform: none; letter-spacing: 0; font-size: 11px; height: 30px; }
+.review-controls input[type=checkbox] { margin: 0; min-height: auto; }
+.review-controls .pan { display: flex; gap: 3px; }
+.review-stats { position: fixed; z-index: 2; bottom: 12px; left: 12px; padding: 9px 12px; background: #142126e8; border: 1px solid #75817c55; border-radius: 5px; font: 10px/1.6 ui-monospace, monospace; color: #d4d8c9; max-width: calc(100vw - 24px); }
+.review-stats strong { color: #efcb8e; font: 600 12px/1.5 system-ui, sans-serif; }
+#review-reveal { position: fixed; z-index: 3; right: 12px; bottom: 12px; opacity: .75; }
+.review-error { position: fixed; z-index: 4; inset: 25%; padding: 24px; background: #362a28; border: 1px solid #d3a18c; }
+[hidden] { display: none !important; }
+@media (max-width: 700px) { .review-controls { gap: 6px; } .review-controls label { font-size: 9px; } .review-controls .pan { display: none; } .review-stats { max-width: calc(100vw - 120px); } }

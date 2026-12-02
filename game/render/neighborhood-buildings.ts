@@ -7,6 +7,7 @@ import { glazedEntrance, type Part, type Lot, type EntranceLight, type FrontageL
 import { BuildingKit } from './building-kit';
 import { buildingDesigns } from './building-designs';
 import { buildArrangement } from './building-arrangements';
+import { dressBuildingLife, type BuildingSolid } from './building-life';
 
 const gable: RoofProfile = [0, 1, 0, 0];
 const crossGable: RoofProfile = [1, 0, 0, 0];
@@ -315,7 +316,9 @@ export function buildNeighborhoodBuilding(box: CityBox, building: Collider, dist
   const turn = eastWest ? (dx > 0 ? 1 : 3) : (dz > 0 ? 0 : 2);
   const cs = [1, 0, -1, 0][turn], sn = [0, 1, 0, -1][turn], angle = turn * Math.PI / 2;
   const w = eastWest ? building.depth : building.width, d = eastWest ? building.width : building.depth;
+  const solids: BuildingSolid[] = [];
   const part: Part = (x, z, width, depth, bottom, top, color, finish = Finish.paint, profile, glow = 0, yaw = 0) => {
+    solids.push([x, z, width, depth, bottom, top, color, finish, profile, glow, yaw]);
     box(color, building.x + cs * x + sn * z, (bottom + top) / 2, building.z - sn * x + cs * z, width, top - bottom, depth, glow, angle + yaw, finish, profile);
   };
   const light: EntranceLight | undefined = illuminate && ((x, z, color, size, strength, height) =>
@@ -327,4 +330,5 @@ export function buildNeighborhoodBuilding(box: CityBox, building: Collider, dist
   const program = programs[form];
   buildArrangement(lot, district, building.buildingLayout ?? 'street-house',
     program ? inner => program(new BuildingKit(inner, district)) : builders[form]!);
+  dressBuildingLife(lot, district, solids);
 }

@@ -50,7 +50,7 @@ test('dense city geometry stays spatially cullable with a bounded material and t
   // This verifies GPU resource layout, not browser rendering or sign artwork.
   const previous = Object.getOwnPropertyDescriptor(globalThis, 'document');
   const context = {
-    beginPath() {}, moveTo() {}, lineTo() {}, closePath() {}, stroke() {}, bezierCurveTo() {}, fill() {}, rotate() {},
+    beginPath() {}, moveTo() {}, lineTo() {}, closePath() {}, stroke() {}, bezierCurveTo() {}, arc() {}, ellipse() {}, fill() {}, rotate() {},
     fillRect() {}, strokeRect() {}, save() {}, restore() {}, translate() {}, scale() {}, fillText() {},
     measureText: (value: string) => ({ width: value.length * 50 }),
     createRadialGradient: () => ({ addColorStop() {} }),

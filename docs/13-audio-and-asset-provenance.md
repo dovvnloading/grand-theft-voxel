@@ -75,6 +75,8 @@ The [fleet contact sheet](screenshots/vehicle-fleet.svg) is a deterministic offl
 
 ## Asset and licensing boundaries
 
+The [city beauty pass](28-city-beauty-pass.md) adds original furniture, facade and rooftop details constructed from the existing voxel primitives, plus eight original fictional neighborhood poster designs drawn into one local canvas atlas. The artwork and lettering are generated locally from code, use system fonts, and import no images, meshes, logos or fonts. The six bespoke opening-address details follow the existing world fiction. Review screenshots are captures of the production renderer, with a fixed seed, camera and weather; they are not concept art.
+
 This audio/content pass imports no raster images, fonts, music, recordings, character likenesses, or franchise assets. The implementation does not change the repository's existing `LICENSE` file. Source dependencies retain their own licenses and must be included in a release dependency/notice review; this document does not assert that a code license clears the working title or future contributed art and music.
 
 The original project's full-game scope and proposed art/audio targets remain design targets. Runtime behavior and verified test results take precedence over an unimplemented target in the design bible.

@@ -6,6 +6,9 @@ import { Finish } from '../game/render/city-surfaces';
 import type { CityBox } from '../game/render/district-architecture';
 import { buildNeighborhoodBuilding } from '../game/render/neighborhood-buildings';
 import { buildLandmarkShell } from '../game/render/landmark-buildings';
+import { dressLandmarkLife } from '../game/render/landmark-life';
+import { dressBuildingLife, type BuildingSolid } from '../game/render/building-life';
+import type { Lot } from '../game/render/building-parts';
 import { assignBuildingForms, assignBuildingLayouts, districtBuildings, isNeighborhoodBuilding, namedFrontages } from '../game/urban-plan';
 import { roofDifference, sampleRoof } from './helpers/roof-survey';
 
@@ -157,6 +160,7 @@ test('individually modeled signed addresses have distinct structures and support
   for (const o of WORLD.obstacles.filter(o => o.sign)) {
     const parts: Part[] = [];
     if (!buildLandmarkShell((...part) => parts.push(part), o, districtAt(o.x, o.z)!.id)) continue;
+    dressLandmarkLife((...part) => parts.push(part), o);
     const signZ = o.z + o.depth / 2 - 2.65;
     assert.ok(parts.some(([, x, y, z, w, h, d]) => x === o.x && w >= o.width && Math.abs(z - signZ) < d / 2 && y + h / 2 >= o.height));
     const field = sampleRoof(o, parts);
@@ -165,4 +169,57 @@ test('individually modeled signed addresses have distinct structures and support
   }
   assert.ok(addresses.size >= 24);
   assert.ok(addresses.has('bell-auto'));
+});
+
+test('opening-address details preserve both signs and add no ground obstruction', () => {
+  const ids = ['rook-venn', 'bell-auto', 'mercer', 'dock-office', 'saint-electric', 'north-hotel'];
+  for (const id of ids) {
+    const o = WORLD.obstacles.find(site => site.id === id)!;
+    const details: Part[] = [], repeat: Part[] = [];
+    dressLandmarkLife((...part) => details.push(part), o);
+    dressLandmarkLife((...part) => repeat.push(part), o);
+    assert.deepEqual(details, repeat, id);
+    assert.ok(details.length >= 8 && details.length <= 20, id);
+    const titleWidth = Math.min(o.width - 2, o.sign!.length > 10 ? 25 : 18);
+    const roofSignZ = o.z + o.depth / 2 - 2.65, faceSignZ = o.z + o.depth / 2 + .16;
+    for (const [, x, y, z, width, height, depth] of details) {
+      assert.ok([x, y, z, width, height, depth].every(Number.isFinite), id);
+      assert.ok(width > 0 && height > 0 && depth > 0, id);
+      const bottom = y - height / 2, top = y + height / 2;
+      const inside = Math.abs(x - o.x) + width / 2 <= o.width / 2
+        && Math.abs(z - o.z) + depth / 2 <= o.depth / 2;
+      assert.ok(inside || bottom >= 2.75, `${id}: outside footprint below head height`);
+      const overRoofSign = Math.abs(x - o.x) < (width + titleWidth + .54) / 2
+        && Math.abs(z - roofSignZ) < (depth + 4.55) / 2 && top > o.height + .66;
+      assert.equal(overRoofSign, false, `${id}: equipment covers roof lettering`);
+      const overFaceSign = Math.abs(x - o.x) < (width + titleWidth) / 2
+        && Math.abs(z - faceSignZ) < depth / 2 && bottom < o.height + .25 && top > o.height - 2.25;
+      assert.equal(overFaceSign, false, `${id}: fixture covers facade lettering`);
+    }
+  }
+});
+
+test('occupied roof decks fit an exposed slab and reject covered or pitched supports', () => {
+  const slab: BuildingSolid = [0, 0, 12, 9, 7.88, 8, 0x56626a, Finish.roof];
+  const blocker: BuildingSolid = [-3, 0, 4, 8, 8, 15, 0x749ca0, Finish.skylight];
+  const details: BuildingSolid[] = [];
+  const lot: Lot = { w: 14, d: 11, h: 12, wall: 0x95654d, seed: 17, side: 1,
+    form: 'walk-ups', kind: 'rowhouse', part: (...part) => details.push(part) };
+  dressBuildingLife(lot, 'low-ward', [slab, blocker]);
+  const boards = details.filter(p => p[6] === 0x88735e || p[6] === 0x9c8367);
+  assert.equal(boards.length, 5, 'a usable corner becomes one readable timber terrace');
+  for (const [x, z, width, depth, low] of details) {
+    assert.ok(low >= 8, 'every addition is supported above the original slab');
+    assert.ok(Math.abs(x) + width / 2 <= 6 - .19 && Math.abs(z) + depth / 2 <= 4.5 - .19);
+    assert.ok(x - width / 2 >= -1 + .13, 'occupation stays clear of the taller neighboring volume');
+  }
+  const pitched: BuildingSolid = [...slab]; pitched[8] = [0, 1, 0, 0];
+  for (const generated of [
+    [pitched],
+    [slab, [0, 0, 12, 9, 8, 15, 0x749ca0, Finish.skylight] as BuildingSolid],
+  ]) {
+    details.length = 0;
+    dressBuildingLife(lot, 'low-ward', generated);
+    assert.equal(details.length, 0, 'no unsupported terrace appears on a pitched or occupied roof');
+  }
 });
