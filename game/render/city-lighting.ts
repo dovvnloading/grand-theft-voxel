@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import type { CityUniforms } from './city-surfaces';
 import { sampleDistrictIrradiance } from './district-irradiance';
+import { cloudNoiseSampler } from './weather-map';
 
 // The same disk in light space every frame keeps penumbrae quiet as the car moves.
 function shadowDisk(count: number): string {
@@ -114,7 +115,8 @@ export class CityLighting {
             vLightWorld=(modelMatrix*lightWorld).xyz;`);
           shader.fragmentShader = shader.fragmentShader.replace('#include <common>', `#include <common>
             varying vec3 vLightWorld;
-            uniform sampler2D uCloudNoise; uniform float uCloudShadow; uniform vec2 uCloudOffset; uniform vec3 uKeyDirection;
+            ${cloudNoiseSampler}
+            uniform float uCloudShadow; uniform vec2 uCloudOffset; uniform vec3 uKeyDirection;
             ${sampleDistrictIrradiance}`)
             .replace('#include <shadowmap_pars_fragment>', '#include <shadowmap_pars_fragment>\n' + sunShadow)
             .replace('#include <lights_fragment_begin>', directionalLighting)

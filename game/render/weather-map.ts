@@ -30,6 +30,13 @@ export function bakeWeatherMap(heights: Float32Array, width: number, bounds: THR
   return map;
 }
 
+export const cloudNoiseSampler = `
+  #ifndef VESPER_CLOUD_NOISE
+  #define VESPER_CLOUD_NOISE
+  uniform sampler2D uCloudNoise;
+  #endif
+`;
+
 export const sampleWeatherMap = `
   uniform sampler2D uWeatherMap;
   uniform vec4 uWeatherBounds;

@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { sampleWeatherMap } from './weather-map';
+import { cloudNoiseSampler, sampleWeatherMap } from './weather-map';
 import { dropWaves, roadSnow, roadWater, weatherNoise } from './weather-surfaces';
 
 /** One per-instance finish lets a whole neighborhood share the same draw calls. */
@@ -112,6 +112,7 @@ export function finishMaterial(material: THREE.MeshStandardMaterial, uniforms: C
       uniform vec3 uLeafDark, uLeafLight, uFlower, uHarborSky; uniform vec4 uSeason;
       ${bevelFrame}
       ${hashAndNoise}
+      ${cloudNoiseSampler}
       ${sampleWeatherMap}
       ${roadWater}
       ${roadSnow}
@@ -322,7 +323,11 @@ export function finishMaterial(material: THREE.MeshStandardMaterial, uniforms: C
         diffuseColor.rgb=mix(vec3(.20,.23,.23),vec3(.67,.74,.76),.20+.80*salt)*(.86+.19*grit);
         settledSnow=.92;
       } else if (uSnowCover>.001 && skyFace>.01) {
-        float drift=cityNoise(ground*vec2(.18,.49)+vCityWorld.y*.07);
+        // Crosswinds bend around blocks. Sample in a warped wind frame so powder
+        // forms pockets and hooked tongues across the paving.
+        vec2 downwind=mat2(.94,-.34,.34,.94)*ground;
+        vec2 bend=texture2D(uCloudNoise,ground*.014+vec2(.17,.43)).rg-.5;
+        float drift=cityNoise(downwind*vec2(.12,.21)+2.8*bend+vCityWorld.y*.07);
         float grain=cityNoise(ground*1.4);
         float crystals=cityNoise(ground*5.2);
         vec2 streets=streetAxes(ground);
@@ -345,7 +350,9 @@ export function finishMaterial(material: THREE.MeshStandardMaterial, uniforms: C
           }
           vec2 inset=max(vec2(0.),vBoxHalf.xz-abs(vBoxLocal.xz));
           float lip=(1.-smoothstep(.15,1.55,min(inset.x,inset.y)))*.14*smoothstep(.32,1.3,vCityWorld.y);
-          float deposit=.44+.34*drift+.13*grain+lip-swept;
+          float upwindHeight=roofHeight(weatherSite(ground-vec2(4.2,1.5)));
+          float shelter=smoothstep(.7,4.5,upwindHeight-vCityWorld.y);
+          float deposit=.40+.40*drift+.13*grain+.14*shelter+lip-swept;
           deposit+=.095*cityNoise(ground*vec2(2.3,4.1));
           if(vFinish==13. || vFinish==7.) deposit-=.22;
           if(vCityWorld.y>1.) {
