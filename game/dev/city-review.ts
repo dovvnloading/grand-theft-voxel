@@ -1,6 +1,6 @@
 /** A repeatable production-renderer survey. This development entry never reads or writes a player save. */
 import { createGame, activeVehicle, EMPTY_INPUT, FIXED_STEP, stepGame } from '../core/simulation';
-import { climateAt, type Season, type Weather } from '../climate';
+import { climateAt, SEASONS, WEATHER, seasonNames, weatherNames, type Season, type Weather } from '../climate';
 import { GameRenderer } from '../render/renderer';
 import { WORLD } from '../world';
 import './city-review.css';
@@ -28,7 +28,8 @@ function startReview(): void {
   app.innerHTML = `<main id="city-viewport" aria-label="Production city rendering"></main>
     <form class="review-controls" id="review-controls" aria-label="City review controls">
       <label>Viewpoint<select id="review-scene" aria-label="Viewpoint"></select></label>
-      <label>Weather<select id="review-weather" aria-label="Weather"><option value="clear">Autumn · clear</option><option value="rain">Autumn · rain</option><option value="snow">Winter · snow</option><option value="fog">Autumn · harbor fog</option></select></label>
+      <label>Season<select id="review-season" aria-label="Season"></select></label>
+      <label>Weather<select id="review-weather" aria-label="Weather"></select></label>
       <label>Quality<select id="review-quality" aria-label="Quality"><option value="high">High</option><option value="low">Performance</option></select></label>
       <label>Camera<select id="review-camera" aria-label="Camera"><option value="parked">Parked · normal zoom</option><option value="driving">Driving · 60 km/h framing</option><option value="detail">Detail · 0.62 zoom</option><option value="wide">Survey · 1.65 zoom</option></select></label>
       <label>X<input id="review-x" aria-label="World X" type="number" step="1" min="-440" max="600" /></label>
@@ -43,15 +44,19 @@ function startReview(): void {
     <button type="button" id="review-reveal" aria-pressed="false">Hide controls</button>`;
   const el = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
   const sceneSelect = el<HTMLSelectElement>('review-scene'), weather = el<HTMLSelectElement>('review-weather');
+  const season = el<HTMLSelectElement>('review-season');
   const quality = el<HTMLSelectElement>('review-quality'), camera = el<HTMLSelectElement>('review-camera');
   const inputX = el<HTMLInputElement>('review-x'), inputZ = el<HTMLInputElement>('review-z');
   const effects = el<HTMLInputElement>('review-effects'), liveButton = el<HTMLButtonElement>('review-live');
   const controls = el<HTMLFormElement>('review-controls'), stats = el<HTMLOutputElement>('review-stats');
   const reveal = el<HTMLButtonElement>('review-reveal');
   for (const scene of scenes) sceneSelect.add(new Option(scene.name, scene.id));
+  for (const key of SEASONS) season.add(new Option(seasonNames[key], key));
+  for (const key of WEATHER) weather.add(new Option(weatherNames[key], key));
   const query = new URL(location.href).searchParams;
   sceneSelect.value = scenes.some(scene => scene.id === query.get('scene')) ? query.get('scene')! : 'low-ward';
-  if (['clear', 'rain', 'snow', 'fog'].includes(query.get('weather') ?? '')) weather.value = query.get('weather')!;
+  weather.value = WEATHER.find(w => w === query.get('weather')) ?? 'clear';
+  season.value = SEASONS.find(s => s === query.get('season')) ?? (weather.value === 'snow' ? 'winter' : 'autumn');
   if (query.get('quality') === 'low') quality.value = 'low';
   if (['parked', 'driving', 'detail', 'wide'].includes(query.get('camera') ?? '')) camera.value = query.get('camera')!;
   effects.checked = query.get('effects') === 'reduced';
@@ -73,6 +78,7 @@ function startReview(): void {
   function remember(): void {
     const url = new URL(location.href);
     url.searchParams.set('scene', sceneSelect.value); url.searchParams.set('weather', weather.value);
+    url.searchParams.set('season', season.value);
     url.searchParams.set('quality', quality.value); url.searchParams.set('camera', camera.value);
     url.searchParams.set('x', inputX.value); url.searchParams.set('z', inputZ.value);
     if (effects.checked) url.searchParams.set('effects', 'reduced'); else url.searchParams.delete('effects');
@@ -85,6 +91,7 @@ function startReview(): void {
   }
   function invalidate(): void {
     dirty = true; el('city-viewport').setAttribute('aria-busy', 'true');
+    if (!frameId) frameId = requestAnimationFrame(frame);
   }
   function relocate(x: number, z: number): void {
     const car = activeVehicle(state)!;
@@ -110,9 +117,9 @@ function startReview(): void {
     setCamera(); accumulator = 0;
   }
   function draw(dt: number): void {
-    const season: Season = weather.value === 'snow' ? 'winter' : 'autumn';
-    renderer.render(state, EMPTY_INPUT, dt, 1, false, !live, climateAt(state.time, true, season, weather.value as Weather));
+    renderer.render(state, EMPTY_INPUT, dt, 1, false, !live, climateAt(state.time, true, season.value as Season, weather.value as Weather));
     el('city-viewport').setAttribute('aria-busy', 'false');
+    stats.dataset.renderedSeason = season.value;
     stats.dataset.renderedView = `${sceneSelect.value}/${inputX.value}/${inputZ.value}/${camera.value}/${weather.value}/${quality.value}/${effects.checked ? 'reduced' : 'full'}`;
   }
   function updateStats(now: number): void {
@@ -129,6 +136,7 @@ function startReview(): void {
   sceneSelect.addEventListener('change', () => resetScene());
   camera.addEventListener('change', setCamera);
   weather.addEventListener('change', () => { invalidate(); remember(); });
+  season.addEventListener('change', () => { invalidate(); remember(); });
   quality.addEventListener('change', () => { renderer.setQuality(quality.value as 'high' | 'low'); invalidate(); remember(); });
   effects.addEventListener('change', () => { renderer.reducedMotion = effects.checked; renderer.reducedFlashes = true; renderer.snapToPlayer(state); invalidate(); remember(); });
   for (const button of controls.querySelectorAll<HTMLButtonElement>('[data-pan]')) button.addEventListener('click', () => {
@@ -142,6 +150,7 @@ function startReview(): void {
   const resizeObserver = new ResizeObserver(invalidate); resizeObserver.observe(el('city-viewport'));
   resetScene(true);
   function frame(now: number): void {
+    frameId = 0;
     const dt = Math.min(.1, Math.max(0, (now - last) / 1000)); last = now;
     if (live) {
       accumulator += dt;
@@ -150,14 +159,13 @@ function startReview(): void {
     if (live || dirty) { const changed = dirty; draw(dt); dirty = false; frameCount++; if (changed) updateStats(now); }
     if (now - intervalStart > 1000) { fps = frameCount * 1000 / (now - intervalStart); frameCount = 0; intervalStart = now; }
     if (now - lastStats > 500 || lastStats === 0) updateStats(now);
-    frameId = requestAnimationFrame(frame);
+    if (live) frameId = requestAnimationFrame(frame);
   }
-  frameId = requestAnimationFrame(frame);
   // A browser may retain the page when following the comparison link. Keep its
   // WebGL context usable on Back, and dispose only when it is actually leaving.
   window.addEventListener('pagehide', event => {
     if (event.persisted) return;
-    cancelAnimationFrame(frameId); resizeObserver.disconnect(); renderer.dispose();
+    cancelAnimationFrame(frameId); frameId = 0; resizeObserver.disconnect(); renderer.dispose();
   });
   window.addEventListener('pageshow', event => { if (event.persisted) { last = performance.now(); accumulator = 0; invalidate(); } });
 }

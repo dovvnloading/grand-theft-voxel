@@ -1,0 +1,63 @@
+/** The color pass and reflection pass sample the same depressions in world metres. */
+export const weatherNoise = `
+float cityHash(vec2 p) {
+  vec3 q=fract(vec3(p.xyx)*.1031);
+  q+=dot(q,q.yzx+33.33);
+  return fract((q.x+q.y)*q.z);
+}
+float cityNoise(vec2 p) {
+  vec2 i=floor(p), f=fract(p); f=f*f*(3.-2.*f);
+  return mix(mix(cityHash(i),cityHash(i+vec2(1,0)),f.x),mix(cityHash(i+vec2(0,1)),cityHash(i+1.),f.x),f.y);
+}`;
+
+export const roadWater = `
+vec2 streetAxes(vec2 p) { return abs(mod(p+40.,80.)-40.); }
+float standingWater(vec2 p,float wet,float inlet) {
+  vec2 street=streetAxes(p);
+  float edge=min(street.x,street.y);
+  vec2 course=street.x<street.y ? p : p.yx;
+  float basin=.54*cityNoise(course*vec2(.52,.14))+.30*cityNoise(p*.16)+.16*cityNoise(p*1.23);
+  float gutter=smoothstep(4.9,6.7,edge)*(1.-smoothstep(7.,7.8,edge));
+  basin+=gutter*(.12+.18*inlet)+.08*inlet;
+  return smoothstep(.96-.50*wet,1.04-.49*wet,basin)*wet;
+}`;
+
+export const roadSnow = `
+float wheelRut(float across,float along,float noise) {
+  float bend=.29*sin(along*.087)+.15*sin(along*.19+2.)+.20*(noise-.5);
+  float axle=abs(abs(across+bend)-3.35);
+  return 1.-smoothstep(.14,.69,abs(axle-.90));
+}
+float streetPowder(vec2 p,float cover,float grain) {
+  vec2 street=mod(p+40.,80.)-40.;
+  float edge=min(abs(street.x),abs(street.y));
+  float verge=smoothstep(4.8,6.6,edge+(grain-.5)*1.4);
+  float salt=cityNoise(p*vec2(.31,.39));
+  float tracks=max(wheelRut(street.x,p.y,grain),wheelRut(street.y,p.x,grain));
+  float median=(1.-smoothstep(.45,1.8,edge))*(.33+.67*salt);
+  float junction=1.-smoothstep(5.,12.,max(abs(street.x),abs(street.y)));
+  float depth=.095+.59*verge+.24*median+.32*salt+.19*grain;
+  depth-=tracks*(.20+.16*salt);
+  depth=mix(depth,.09+.19*salt+.08*grain,.94*junction);
+  // The base is packed grey snow. Ploughed snow keeps its brighter, ragged edge.
+  return cover*clamp(.69*depth+.31*smoothstep(.30,.91,depth),.025,1.);
+}`;
+
+/** A drop makes a short crown and two expanding, fading wavefronts. Random centers stay inside each cell. */
+export const dropWaves = `
+float rainContact(vec2 p,float clock,float intensity) {
+  // Rotate and stagger the emitter lattice. Disks die inside their cell, so neighboring
+  // impacts can have independent timing without a seam across a mirror-like puddle.
+  vec2 grid=mat2(.919,-.395,.395,.919)*p*.91;
+  grid.x+=.47*mod(floor(grid.y),2.);
+  vec2 id=floor(grid);
+  float seed=cityHash(id+7.3);
+  vec2 center=.25+.5*vec2(cityHash(id+23.8),cityHash(id+61.));
+  float r=length(fract(grid)-center);
+  float age=fract(clock*(.72+.76*seed)+seed*17.);
+  float aa=clamp(fwidth(r),.012,.07);
+  float radius=(.17+.075*seed)*sqrt(age);
+  vec2 line=1.-smoothstep(vec2(.009),vec2(.012+aa),abs(r-vec2(radius,radius*.70)));
+  float crown=(1.-smoothstep(.012,.025+aa,r))*(1.-smoothstep(.035,.13,age));
+  return (line.x+.32*line.y+.8*crown)*(1.-age)*smoothstep(.80-.40*intensity,.93-.40*intensity,seed);
+}`;

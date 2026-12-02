@@ -67,6 +67,13 @@ export function dressGutters(box: CityBox): void {
       box(color, px, bottom + height / 2, pz, w, height, d, 0, yaw + angle, finish, profile);
     };
     const bed = ROAD_TOP + .003, s = direction;
+    // Two overlapping plough deposits catch against the kerb, clear of the iron inlet.
+    const verge = Math.sign(sideways ? z - Math.round(z / 80) * 80 : x - Math.round(x / 80) * 80) * (sideways ? -1 : 1);
+    const length = 3.2 + (seed % 29) * .11;
+    p(verge * .47, s * (1.5 + length * .5), .91, length, bed, .22 + (seed % 5) * .06,
+      0xb7c1c0, s * .016, Finish.snowbank, [.31, .64, verge * .23, -.06]);
+    p(verge * .53, s * (1.5 + length), .69, length * .70, bed, .26,
+      0xc3ccca, -s * .027, Finish.snowbank, [.25, .49, verge * .21, .08]);
     p(0, s * 1.23, .63, 3.62, bed, .010, 0x414441, 0, Finish.grime);
     // A damp newspaper caught against the grate, a folded corner and its ink.
     if (!tidy && seed % 4 !== 0) {

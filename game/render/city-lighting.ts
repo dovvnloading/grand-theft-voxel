@@ -53,7 +53,14 @@ const sunShadow = `
   }
   #endif`;
 
-const directionalLighting = THREE.ShaderChunk.lights_fragment_begin.replace('getShadow( directionalShadowMap[ i ]', 'citySunShadow( directionalShadowMap[ i ]');
+const directionalLighting = THREE.ShaderChunk.lights_fragment_begin
+  .replace('getShadow( directionalShadowMap[ i ]', 'citySunShadow( directionalShadowMap[ i ]')
+  .replace('getDirectionalLightInfo( directionalLight, directLight );', `getDirectionalLightInfo( directionalLight, directLight );
+    #if UNROLLED_LOOP_INDEX == 0
+      // Orthographic sun projection keeps a cloud continuous from an eave to the pavement below.
+      directLight.color *= 1. - uCloudShadow * smoothstep(.25,.76,texture2D(uCloudNoise,
+        (vLightWorld.xz-vLightWorld.y*uKeyDirection.xz/max(.25,uKeyDirection.y))*.0029+uCloudOffset).r);
+    #endif`);
 
 /** Add the same district lighting to static buildings, skinned people and moving vehicles. */
 export class CityLighting {
@@ -95,7 +102,7 @@ export class CityLighting {
         if (!(material instanceof THREE.MeshStandardMaterial) || this.applied.has(material)) continue;
         this.applied.add(material);
         const original = material.onBeforeCompile, key = material.customProgramCacheKey();
-        material.customProgramCacheKey = () => key + '/district-light-v1';
+        material.customProgramCacheKey = () => key + '/district-light-v2';
         material.onBeforeCompile = (shader, renderer) => {
           original.call(material, shader, renderer);
           Object.assign(shader.uniforms, this.uniforms);
@@ -107,6 +114,7 @@ export class CityLighting {
             vLightWorld=(modelMatrix*lightWorld).xyz;`);
           shader.fragmentShader = shader.fragmentShader.replace('#include <common>', `#include <common>
             varying vec3 vLightWorld;
+            uniform sampler2D uCloudNoise; uniform float uCloudShadow; uniform vec2 uCloudOffset; uniform vec3 uKeyDirection;
             ${sampleDistrictIrradiance}`)
             .replace('#include <shadowmap_pars_fragment>', '#include <shadowmap_pars_fragment>\n' + sunShadow)
             .replace('#include <lights_fragment_begin>', directionalLighting)

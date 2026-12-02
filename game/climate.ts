@@ -51,8 +51,39 @@ export function climateLevel(frame: ClimateFrame, key: 'wet' | 'rain' | 'snow' |
   return from + (to - from) * frame.blend;
 }
 
-/** A broad distant flash followed by one low roll. Both cues use the same paused shift clock. */
+export function seasonWeight(frame: ClimateFrame, season: Season): number {
+  return Number(frame.previousSeason === season) * (1 - frame.blend) + Number(frame.season === season) * frame.blend;
+}
+
+/** Pavement dries and snow melts on the saved shift clock, slower than precipitation stops. */
+export function surfaceLevel(frame: ClimateFrame, seconds: number, key: 'wet' | 'snow'): number {
+  const seasonal = (season: Season, weather: Weather) => key === 'snow'
+    ? Math.max(season === 'winter' ? .46 : 0, conditions[weather].snow) : conditions[weather].wet;
+  const from = seasonal(frame.previousSeason, frame.previousWeather), to = seasonal(frame.season, frame.weather);
+  let t = frame.blend;
+  if (to < from) {
+    const age = Math.max(0, seconds) % FRONT_SECONDS;
+    const drying = Math.min(1, age / (key === 'wet' ? 52 : 67));
+    t = Math.min(t, drying * drying * (3 - 2 * drying));
+  }
+  return from + (to - from) * t;
+}
+
+/** Deterministic swells shared by the harbor, precipitation and exterior mix. */
+export function windAt(frame: ClimateFrame, seconds: number): number {
+  const wind = climateLevel(frame, 'wind');
+  const gust = .5 + .31 * Math.sin(seconds * .41 - .7) + .19 * Math.sin(seconds * .93 + 1.3);
+  return wind * (.72 + .42 * gust);
+}
+
+/** One cloud discharge and a delayed roll. A cell varies its timing and brightness on each pass. */
 export function stormPulse(frame: ClimateFrame, seconds: number, delay = 0): number {
   const strength = Number(frame.previousWeather === 'storm') * (1 - frame.blend) + Number(frame.weather === 'storm') * frame.blend;
-  return strength * Math.max(0, 1 - Math.abs(seconds % 19.7 - 13.4 - delay) / .48);
+  const t = seconds - delay;
+  if (t < 0 || strength <= 0) return 0;
+  const cell = Math.floor(t / 23);
+  const strike = 13.4 + Math.sin(cell * 15.73) * 6.4;
+  const age = t % 23 - strike;
+  const envelope = age < 0 ? Math.max(0, 1 + age / .18) : Math.max(0, 1 - age / .88) ** 2;
+  return strength * envelope * (.82 + .18 * Math.cos(cell * 7.31));
 }

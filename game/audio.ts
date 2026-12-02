@@ -1,7 +1,7 @@
 import { OpeningVoicePlayer } from './opening-voice';
 import { HARBOR_PHONE } from './content';
 import { WeaponSoundBank } from './weapon-audio';
-import { CitySoundBank, engineFor, type CityFoley, type RideBody, type TrafficSample } from './city-audio';
+import { CitySoundBank, engineFor, surfaceAt, type CityFoley, type RideBody, type TrafficSample } from './city-audio';
 import type { StreetSpeaker } from './pedestrian-voices';
 import type { GameEvent, Vec2, VehicleKind, WorldDefinition } from './core/types';
 import type { WeaponEffect } from './core/types';
@@ -56,6 +56,7 @@ export interface AudioFrame {
   rain?: number;
   wind?: number;
   wet?: number;
+  snowCover?: number;
   thunder?: number;
   /** Listener and city context for the recorded street layers. */
   x?: number;
@@ -252,14 +253,19 @@ export class AudioEngine {
     this.updateWeaponAudio(frame, now);
     if (!frame.paused && !frame.inVehicle && frame.walking && this.effects && now >= this.nextFootstep) {
       const gait = frame.sneaking ? 'sneak' : frame.sprinting ? 'sprint' : 'walk';
-      if (!city?.footstep(listener!, gait)) this.noiseHit(now, .065, frame.sneaking ? .018 : frame.sprinting ? .07 : .045, 650, 'lowpass', this.effects);
+      const snow = frame.snowCover ?? 0;
+      if (snow > .22 && listener && surfaceAt(listener) !== 'metal') {
+        const weight = (frame.sneaking ? .12 : frame.sprinting ? .28 : .21) * snow;
+        this.noiseHit(now, .12, weight, 980, 'bandpass', this.effects, .012);
+        this.noiseHit(now + .050, .105, weight * .52, 2600, 'lowpass', this.effects, .019);
+      } else if (!city?.footstep(listener!, gait)) this.noiseHit(now, .065, frame.sneaking ? .018 : frame.sprinting ? .07 : .045, 650, 'lowpass', this.effects);
       this.nextFootstep = now + (frame.sneaking ? .53 : frame.sprinting ? .24 : .36);
     }
 
     const speaking = !!this.opening?.scene;
     city?.update({
       listener: listener!, inVehicle: frame.inVehicle, vehicleKind: frame.vehicleKind, vehicleBody: frame.vehicleBody, vehicleHealth: frame.vehicleHealth ?? 100,
-      speed, throttle, handbrake: frame.handbrake, horn: frame.horn, rain: frame.rain ?? .62, wind: frame.wind ?? .46, wet: frame.wet ?? .9,
+      speed, throttle, handbrake: frame.handbrake, horn: frame.horn, rain: frame.rain ?? .62, wind: frame.wind ?? .46, wet: frame.wet ?? .9, snowCover: frame.snowCover,
       pursuit: frame.pursuit, patrol: frame.patrol, traffic: frame.traffic ?? [], station: frame.station, radioOn: !!frame.radioOn, speaking,
       flame: this.flame, spray: this.spray, panic: frame.panic,
       crowd: frame.crowd, dialogueBusy: frame.dialogueBusy,

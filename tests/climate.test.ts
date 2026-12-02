@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { climateAt, climateLevel, conditions, FRONT_BLEND_SECONDS, FRONT_SECONDS, SEASONS, stormPulse, WEATHER } from '../game/climate';
+import { climateAt, climateLevel, conditions, FRONT_BLEND_SECONDS, FRONT_SECONDS, SEASONS, stormPulse, surfaceLevel, WEATHER, windAt } from '../game/climate';
 import { createCityExplorationState } from '../game/core/chapter';
 import { restoreSave, serializeSave } from '../game/core/save';
 import { WORLD } from '../game/world';
@@ -45,4 +45,22 @@ test('season and weather holds work independently and resume the shift forecast 
   const storm = climateAt(0, true, 'summer', 'storm'), clear = climateAt(0, true, 'summer', 'clear');
   assert.ok(stormPulse(storm, 13.4) > .99 && stormPulse(storm, 15.2, 1.8) > .99);
   assert.equal(stormPulse(clear, 13.4), 0); assert.equal(stormPulse(storm, 0), 0);
+});
+
+test('water recedes and snow melts after a front, continuously across the next saved boundary', () => {
+  const wet = (t: number) => surfaceLevel(climateAt(t, true), t, 'wet');
+  const snow = (t: number) => surfaceLevel(climateAt(t, true), t, 'snow');
+  assert.equal(climateLevel(climateAt(105, true), 'rain'), 0);
+  assert.ok(wet(105) > .4 && wet(124) < wet(105));
+  assert.equal(wet(145), 0);
+  const thaw = FRONT_SECONDS * 8;
+  assert.equal(snow(thaw), 1);
+  assert.ok(snow(thaw + 30) > .4 && snow(thaw + 30) < .9);
+  for (let n = 1; n <= 16; n++) {
+    const at = n * FRONT_SECONDS;
+    assert.ok(Math.abs(wet(at - .0001) - wet(at)) < .0001);
+    assert.ok(Math.abs(snow(at - .0001) - snow(at)) < .0001);
+    const frame = climateAt(at, true);
+    assert.equal(windAt(frame, at), windAt({ ...frame }, at));
+  }
 });

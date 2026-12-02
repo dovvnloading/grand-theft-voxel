@@ -27,12 +27,15 @@ import { dressLandmarkLife } from './landmark-life';
 import { marketLights, marketStall } from './market-stalls';
 import { basketballCourt, gardenFountain, parterre, surveyRose } from './public-squares';
 import { partsAt } from './structural-members';
+import { plantStreetTree, type TreeSite } from './seasonal-trees';
+import { bakeWeatherMap } from './weather-map';
 import { serviceTank } from './industrial-towers';
 import { addressSignStyle, drawAddressSign, type SignStyle } from './address-signs';
 import { freightApron } from './freight-platform';
 
 export interface CityView {
   streetLamps: readonly CityLamp[];
+  trees: readonly TreeSite[];
   update(dt: number, time: number, reducedMotion: boolean, yardProtected?: boolean, relayReset?: boolean): void;
   dispose(): void;
 }
@@ -81,7 +84,7 @@ class CityBatch {
   build(parent: THREE.Group): void {
     const matrix = new THREE.Matrix4(); const position = new THREE.Vector3();
     const rotation = new THREE.Quaternion(); const scale = new THREE.Vector3(); const axis = new THREE.Vector3(0, 1, 0); const color = new THREE.Color();
-    const bare = this.uniforms.uBare;
+    const canopy = this.uniforms;
     let shapedDepth: THREE.MeshDepthMaterial | undefined;
     for (const [key, batch] of this.batches) {
       const geometry = new THREE.BoxGeometry(1, 1, 1);
@@ -106,12 +109,12 @@ class CityBatch {
         mesh.setColorAt(i, color.setHex(b[7]));
       });
       mesh.castShadow = batch.castsShadow; mesh.receiveShadow = true;
-      if (mesh.castShadow && batch.boxes.some(b => b[9] || b[8] === Finish.foliage)) {
+      if (mesh.castShadow && batch.boxes.some(b => b[9] || b[8] === Finish.foliage || b[8] === Finish.blossom || b[8] === Finish.needles)) {
         if (!shapedDepth) {
           shapedDepth = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking });
           shapedDepth.onBeforeCompile = shader => {
-            shader.uniforms.uBare = bare;
-            shader.vertexShader = 'attribute float cityFinish, cityPlan; attribute vec4 cityProfile; uniform float uBare;\n' + shader.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n' + shapeCityVertex);
+            Object.assign(shader.uniforms, canopy);
+            shader.vertexShader = 'attribute float cityFinish, cityPlan; attribute vec4 cityProfile; uniform float uBare,uWind,uWeatherTime,uSnowCover; uniform vec4 uSeason;\n' + shader.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n' + shapeCityVertex);
           };
         }
         mesh.customDepthMaterial = shapedDepth;
@@ -291,6 +294,7 @@ export function createCity(scene: THREE.Scene, uniforms = cityUniforms()): CityV
   const signMaterials = new Map<string, THREE.MeshBasicMaterial>();
   const pools: (CityLamp & { stretch: number })[] = [];
   const streetLamps: CityLamp[] = [];
+  const trees: TreeSite[] = [];
   const buildingLots = new Set<Collider>(), buildingMasses: LightBlocker[] = [];
   const shopfronts = namedFrontages(WORLD.obstacles);
 
@@ -310,10 +314,13 @@ export function createCity(scene: THREE.Scene, uniforms = cityUniforms()): CityV
     const material = new THREE.MeshBasicMaterial({ map: glow, color: 0xffffff, transparent: true, opacity: .23, depthWrite: false, blending: THREE.AdditiveBlending });
     material.onBeforeCompile = shader => {
       shader.uniforms.uWet = uniforms.uWet;
-      shader.fragmentShader = 'uniform float uWet;\n' + shader.fragmentShader.replace('#include <map_fragment>', `#include <map_fragment>
+      shader.uniforms.uWeatherTime = uniforms.uWeatherTime;
+      shader.uniforms.uRain = uniforms.uRain;
+      shader.fragmentShader = 'uniform float uWet,uWeatherTime,uRain;\n' + shader.fragmentShader.replace('#include <map_fragment>', `#include <map_fragment>
         vec2 q=vMapUv-.5;
-        float ripple=.63+.22*sin(q.y*191.+sin(q.x*37.+q.y*23.)*3.2)+.15*sin(q.y*71.-q.x*53.);
-        float reflection=exp(-abs(q.x)*39.)*exp(-abs(q.y+.07)*5.3)*ripple;
+        float phase=uWeatherTime*uRain;
+        float ripple=.56+.27*sin(q.y*191.+sin(q.x*37.+q.y*23.-phase*.65)*3.2+phase*1.7)+.17*sin(q.y*71.-q.x*53.+phase);
+        float reflection=exp(-abs(q.x+.012*sin(q.y*39.+phase))*33.)*exp(-abs(q.y+.07)*5.3)*ripple;
         diffuseColor.a *= .54+uWet*.34;
         diffuseColor.rgb *= 1. + uWet*reflection*2.65;`);
     };
@@ -461,20 +468,7 @@ export function createCity(scene: THREE.Scene, uniforms = cityUniforms()): CityV
     b(0x9b9e84, o.x, o.height, o.z, alongX ? o.width : 0.08, 0.08, alongX ? 0.08 : o.depth);
   }
   function tree(x: number, z: number, h: number): void {
-    const twist = Math.sin(x * 7 + z) * .65;
-    b(0x424a44, x, .135, z, 3.4, .19, 3.4);
-    b(0x795d4c, x, h * .31, z, .58, h * .62, .6);
-    for (let i = 0; i < 5; i++) {
-      const angle = i * 2.40 + twist, reach = h * (i === 4 ? .13 : .28);
-      const dx = Math.cos(angle) * reach, dz = Math.sin(angle) * reach;
-      for (let step = 1; step <= 3; step++) {
-        const t = step / 3;
-        b(0x71594c, x + dx * t, h * (.39 + .28 * t) + i * .08, z + dz * t, .62 - t * .17, h * .16, .62 - t * .17);
-      }
-      const y = h * (i === 4 ? .99 : .76) + .18 * (i % 2);
-      b(i % 2 ? 0xb1bb85 : 0x8f9e6b, x + dx, y, z + dz, h * .47, h * .34, h * .45, 0, twist * .35, Finish.foliage);
-      b(0xbbba8e, x + dx * .84, y + h * .17, z + dz * .86, h * .34, h * .18, h * .32, 0, twist * .35, Finish.foliage);
-    }
+    trees.push(plantStreetTree(b, x, z, h));
   }
   function streetProp(o: Collider): boolean {
     const { x, z, width: w, depth: d, height: h } = o;
@@ -862,23 +856,37 @@ export function createCity(scene: THREE.Scene, uniforms = cityUniforms()): CityV
         gl_Position=projectionMatrix*mvPosition;
         #include <fog_vertex>
       }`,
-    fragmentShader: `varying vec3 vPosition; uniform float uWeatherTime,uWind; uniform float uPiers[9]; uniform vec3 uHarborSky;
+    fragmentShader: `varying vec3 vPosition; uniform float uWeatherTime,uWind,uRain; uniform float uPiers[9]; uniform vec3 uHarborSky;
       #include <fog_pars_fragment>
       float hash(vec2 p){vec3 q=fract(vec3(p.xyx)*.1031);q+=dot(q,q.yzx+33.33);return fract((q.x+q.y)*q.z);}
       float noise(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(hash(i),hash(i+vec2(1,0)),f.x),mix(hash(i+vec2(0,1)),hash(i+1.),f.x),f.y);}
       void main(){
-        vec2 p=vPosition.xz; float t=uWeatherTime*(.38+uWind*.65);
-        float swell=noise(p*vec2(.12,.39)+vec2(t*.14,-t*.26));
-        float chop=noise(p*vec2(.73,2.85)+vec2(swell,t*.64));
+        vec2 p=vPosition.xz; float t=uWeatherTime;
+        float swell=noise(p*vec2(.12,.39)+vec2(t*.11,-t*.19));
+        float chop=noise(p*vec2(.73,2.85)+vec2(swell,t*.57));
+        float phase=dot(p,vec2(.43,.82))-t*1.56+4.2*swell;
+        float wave=.5+.5*sin(phase);
+        float crest=smoothstep(.83,.995,wave)*smoothstep(.38,.81,chop+.18*swell);
         float glint=smoothstep(.55,.86,chop*.64+swell*.36);
-        vec3 col=mix(vec3(.010,.031,.047),uHarborSky*.29,.17+.52*swell)+vec3(.015,.032,.044)*glint;
+        vec3 col=mix(vec3(.010,.033,.048),uHarborSky*.45,.14+.50*swell)+vec3(.017,.031,.038)*glint;
+        col+=uWind*wave*vec3(.008,.017,.022);
+        col+=smoothstep(.43,1.05,uWind)*crest*vec3(.34,.43,.44);
         float dx=2000.; for(int i=0;i<9;i++){float v=p.x-uPiers[i];if(abs(v)<abs(dx))dx=v;}
         float wake=exp(-abs(abs(dx)-8.1)*1.35)*(1.-smoothstep(147.,152.,p.y))*step(112.,p.y);
         float foam=exp(-abs(p.y-113.)*.85)+wake;
-        col+=vec3(.21,.30,.31)*foam*(.35+.65*glint);
-        float offset=abs(dx)-6.6+(chop-.5)*(.8+.046*abs(p.y-148.));
+        col+=vec3(.21,.30,.31)*foam*(.33+uWind*.45+.66*glint);
+        float swash=exp(-abs(p.y-(113.9+wave*(.28+uWind*1.28)))*2.1);
+        col+=vec3(.19,.27,.26)*swash*(.27+uWind)*(.28+.72*chop);
+        float offset=abs(dx)-6.6+(chop-.5)*(.52+.88*uWind+.046*abs(p.y-148.));
         float streak=exp(-abs(offset)*.57)*exp(-abs(p.y-148.)*.048)*(.09+glint*1.7);
         col+=mix(vec3(.34,.68,.81),vec3(1.0,.52,.16),step(0.,dx))*streak;
+        if(uRain>.02) {
+          vec2 grid=p*.93, id=floor(grid);
+          float seed=hash(id), age=fract(t*(.76+seed*.32)+seed*21.);
+          float radius=length(fract(grid)-vec2(.35+.3*seed,.5));
+          float ring=1.-smoothstep(.009,.023+min(.05,fwidth(radius)),abs(radius-.32*sqrt(age)));
+          col+=vec3(.035,.052,.064)*ring*(1.-age)*uRain;
+        }
         gl_FragColor=vec4(col,1.0);
         #include <fog_fragment>
       }`,
@@ -901,7 +909,9 @@ export function createCity(scene: THREE.Scene, uniforms = cityUniforms()): CityV
   const lightField = bakeDistrictIrradiance(WORLD.bounds, [...WORLD.obstacles.filter(o => !buildingLots.has(o)), ...buildingMasses], pools);
   uniforms.uDistrictLight.value = lightField.texture;
   uniforms.uDistrictBounds.value.copy(lightField.bounds);
-  textures.push(lightField.texture);
+  const weatherMap = bakeWeatherMap(lightField.heights, lightField.texture.image.width, lightField.bounds, trees);
+  uniforms.uWeatherMap.value = weatherMap;
+  textures.push(lightField.texture, weatherMap);
   root.userData.cityStats = {
     blocks: CITY_BLOCKS.length, landmarks: CITY_LANDMARKS.length, collisionFootprints: WORLD.obstacles.length,
     geometryBatches: batch.batches.size, sharedBoxMaterials: batch.materials.size,
@@ -911,10 +921,11 @@ export function createCity(scene: THREE.Scene, uniforms = cityUniforms()): CityV
   };
 
   return {
-    streetLamps,
+    streetLamps, trees,
     update(dt, time, reducedMotion, yardProtected = false, relayReset = false) {
       relayLamp.material.color.setHex(relayReset ? 0x86fca5 : 0xf3a343);
-      ship.position.y = reducedMotion ? 0 : Math.sin(time * 0.35) * 0.08;
+      ship.position.y = reducedMotion ? 0 : Math.sin(time * .35) * (.035 + .15 * uniforms.uWind.value);
+      ship.rotation.z = reducedMotion ? 0 : Math.sin(time * .31 + .6) * .008 * uniforms.uWind.value;
       protectionBanner.visible = protectionBay.visible = yardProtected;
     },
     dispose() {

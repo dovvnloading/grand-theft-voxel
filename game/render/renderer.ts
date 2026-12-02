@@ -12,7 +12,8 @@ import { Atmosphere } from './atmosphere';
 import { streetLighting } from './street-lighting';
 import { CityLighting, frameSun } from './city-lighting';
 import { HorizonOcclusionPass } from './horizon-occlusion';
-import { climateAt, climateLevel, type ClimateFrame } from '../climate';
+import { climateAt, surfaceLevel, type ClimateFrame } from '../climate';
+import { WeatherTracks } from './weather-tracks';
 import { createStreetLife } from './street-life';
 import { createActivityMarkers } from './activity-markers';
 import { WeaponEffects } from './weapon-effects';
@@ -116,6 +117,7 @@ export class GameRenderer {
   private antialias: ShaderPass;
   private atmosphere: Atmosphere;
   private readonly surfaceUniforms = cityUniforms();
+  private readonly tracks = new WeatherTracks(this.surfaceUniforms);
   private readonly reflectedRay = new THREE.Vector4();
   private beacon = new THREE.Group();
   private beaconRing: THREE.Mesh;
@@ -167,8 +169,9 @@ export class GameRenderer {
     this.streetLamp.shadow.camera.near = .4;
     this.streetLamp.shadow.bias = -.0004; this.streetLamp.shadow.normalBias = .035;
     this.scene.add(this.streetLamp, this.streetLamp.target);
-    this.atmosphere = new Atmosphere(this.scene, this.sun, this.surfaceUniforms);
     this.city = createCity(this.scene, this.surfaceUniforms);
+    this.atmosphere = new Atmosphere(this.scene, this.sun, this.surfaceUniforms, this.city.trees);
+    this.scene.add(this.tracks.mesh);
     this.scene.add(this.overpass.root);
     this.lighting = new CityLighting(this.scene, this.renderer, this.surfaceUniforms);
     this.violenceEffects = new ViolenceEffects(this.scene, WORLD);
@@ -183,6 +186,8 @@ export class GameRenderer {
     this.occlusion = new HorizonOcclusionPass(this.camera);
     this.composer.addPass(this.occlusion);
     this.grading = new ShaderPass(streetLighting);
+    for (const key of ['uCloudNoise', 'uCloudOffset', 'uHarborSky', 'uWeatherMap', 'uWeatherBounds', 'uRain'] as const)
+      this.grading.uniforms[key] = this.surfaceUniforms[key];
     this.grading.uniforms.tVisibility.value = this.occlusion.target.texture;
     this.grading.uniforms.uDistrictLight.value = this.surfaceUniforms.uDistrictLight.value;
     this.grading.uniforms.uDistrictBounds.value.copy(this.surfaceUniforms.uDistrictBounds.value);
@@ -210,7 +215,7 @@ export class GameRenderer {
     beam.position.y = 6;
     this.beacon.add(beam);
     this.scene.add(this.beacon);
-    this.playerRing = new THREE.Mesh(new THREE.RingGeometry(1.25, 1.36, 32), new THREE.MeshBasicMaterial({ color: 0xe4ebd7, transparent: true, opacity: .8, side: THREE.DoubleSide, depthWrite: false }));
+    this.playerRing = new THREE.Mesh(new THREE.RingGeometry(1.25, 1.36, 32), new THREE.MeshBasicMaterial({ color: 0xf2e8d6, transparent: true, opacity: .8, side: THREE.DoubleSide, depthWrite: false }));
     this.playerRing.rotation.x = -Math.PI / 2;
     this.scene.add(this.playerRing);
     const arrowGeometry = new THREE.BufferGeometry();
@@ -434,6 +439,7 @@ export class GameRenderer {
 
   snapToPlayer(state: GameState): void {
     this.weapons.clear();
+    this.tracks.clear();
     const p = activePosition(state);
     this.focus.set(p.x, 0, p.z);
     this.viewHeight = this.streetViewHeight(!!state.player.vehicleId, 0);
@@ -524,6 +530,8 @@ export class GameRenderer {
     const vehicle = state.vehicles.find(v => v.id === state.player.vehicleId);
     const pos = activePosition(state);
     const speed = vehicle ? Math.abs(vehicle.speed) : 0;
+    const wetSurface = surfaceLevel(climate, state.time, 'wet'), snowSurface = surfaceLevel(climate, state.time, 'snow');
+    this.tracks.begin(state.time, wetSurface, snowSurface);
     const view = this.groundViewBounds();
     const alive = new Set<string>();
     for (const entity of state.vehicles) {
@@ -542,6 +550,25 @@ export class GameRenderer {
       const previous = this.previous.get(entity.id) ?? entity;
       mesh.position.set(THREE.MathUtils.lerp(previous.x, entity.x, alpha), .035, THREE.MathUtils.lerp(previous.z, entity.z, alpha));
       mesh.rotation.y = -angleLerp(previous.heading, entity.heading, alpha);
+      if (dt > 0 && !titleMode && Math.abs(entity.speed) > .2 && Math.abs(entity.x-pos.x) < 50 && Math.abs(entity.z-pos.z) < 50
+          && (wetSurface > .52 || snowSurface > .08)) {
+        const heading = -mesh.rotation.y, rightX = Math.cos(heading), rightZ = Math.sin(heading);
+        const width = mesh.userData.width as number, rear = (mesh.userData.length as number) * .32;
+        const single = mesh.userData.visualBody === 'motorcycle' || mesh.userData.visualBody === 'scooter';
+        const axle = single ? 0 : Math.max(.24, width / 2 - .15);
+        const x = mesh.position.x - rightZ * rear, z = mesh.position.z + rightX * rear;
+        this.tracks.contact(entity.id, x, z, heading, axle);
+        const velocity = Math.abs(entity.speed), spray = Math.max(wetSurface * wetSurface, snowSurface);
+        if (!this.reducedMotion && velocity > 6 && Math.random() < dt * Math.min(21, velocity * .7) * spray
+            * (entity === vehicle ? 1 : .34) * (this.quality === 'low' ? .4 : 1)) {
+          const side = Math.random() < .5 ? -1 : 1, kick = side * (1.4 + velocity * .09);
+          if (this.particlePool.length < 180) this.particlePool.push({
+            position: new THREE.Vector3(x + rightX * axle * side, .21, z + rightZ * axle * side),
+            velocity: new THREE.Vector3(rightX * kick + entity.vx * .15, 1.1 + Math.random() * 1.2, rightZ * kick + entity.vz * .15),
+            color: new THREE.Color(snowSurface > .4 ? 0xccd8dd : 0x849eaa), size: .060 + Math.random() * .085,
+            life: .48, maxLife: .48 });
+        }
+      }
       if (entity.id === state.player.vehicleId && !this.reducedMotion) {
         mesh.rotation.z = damp(mesh.rotation.z, -input.steer * Math.min(speed / 26, 1) * .035, 8, dt);
         mesh.rotation.x = damp(mesh.rotation.x, -input.throttle * .013, 6, dt);
@@ -558,6 +585,8 @@ export class GameRenderer {
     const prevPlayer = this.previous.get('player') ?? state.player;
     this.player.position.set(THREE.MathUtils.lerp(prevPlayer.x, state.player.x, alpha), 0, THREE.MathUtils.lerp(prevPlayer.z, state.player.z, alpha));
     this.player.rotation.y = -angleLerp(prevPlayer.heading, state.player.heading, alpha);
+    if (!vehicle && dt > 0 && state.player.moving && !titleMode)
+      this.tracks.contact('player-on-foot', this.player.position.x, this.player.position.z, -this.player.rotation.y, 0, true);
     this.playerGait = damp(this.playerGait, !vehicle && state.player.moving ? 1 : 0, 12, dt);
     this.playerStride += dt * this.playerGait * (state.player.sprinting ? 16 : 10);
     poseCharacter(this.player, this.playerStride, this.playerGait, state.player.sprinting);
@@ -595,7 +624,7 @@ export class GameRenderer {
     this.playerRing.position.set(displayedPosition.x, .27, displayedPosition.z);
     this.playerRing.scale.setScalar(vehicle ? 1.75 : 1);
     (this.playerRing.material as THREE.MeshBasicMaterial).opacity = vehicle ? .16 : .65;
-    (this.playerRing.material as THREE.MeshBasicMaterial).color.setHex(state.combat.armor > 0 ? 0x88bdd2 : 0x96cab8);
+    (this.playerRing.material as THREE.MeshBasicMaterial).color.setHex(state.combat.armor > 0 ? 0xeac588 : 0xf2e8d6);
     const aimHeading = Math.atan2(state.foot.aimX, -state.foot.aimZ);
     this.aimArrow.visible = !vehicle && !titleMode && arsenalWeapon === 'unarmed';
     this.aimArrow.position.set(displayedPosition.x + state.foot.aimX * 1.85, .28, displayedPosition.z + state.foot.aimZ * 1.85);
@@ -650,12 +679,8 @@ export class GameRenderer {
       reducedMotion: this.reducedMotion, reducedFlashes: this.reducedFlashes });
     this.violenceEffects.root.visible = !titleMode;
     this.violenceEffects.update(state, dt, view);
-    if (!this.reducedMotion && vehicle && speed > 8) {
-      const snow = this.surfaceUniforms.uSnowCover.value, wet = this.surfaceUniforms.uWet.value;
-      const spray = input.handbrake ? 1 : Math.max(snow, wet);
-      if (Math.random() < dt * 31 * spray) this.spawnParticle(pos.x - Math.sin(vehicle.heading) * 2, pos.z + Math.cos(vehicle.heading) * 2, .15,
-        snow > .6 ? 0xc5d8e1 : wet > .45 ? 0x8ca9ba : 0x92908a, .42, .12 + snow * .1, 1.35);
-    }
+    if (!this.reducedMotion && vehicle && speed > 8 && input.handbrake && wetSurface < .4 && snowSurface < .1 && Math.random() < dt * 23)
+      this.spawnParticle(pos.x - Math.sin(vehicle.heading) * 2, pos.z + Math.cos(vehicle.heading) * 2, .15, 0x92908a, .42, .12, 1.35);
     if (this.reducedMotion) this.particlePool.length = 0;
     let particleIndex = 0;
     this.particlePool = this.particlePool.filter(p => {
@@ -673,18 +698,18 @@ export class GameRenderer {
     if (this.particleMesh.instanceColor) this.particleMesh.instanceColor.needsUpdate = true;
     this.grading.uniforms.time.value = this.reducedMotion ? 0 : time * .07;
     this.grading.uniforms.grain.value = this.reducedMotion ? 0 : .004;
+    const u = this.grading.uniforms, c = this.camera, axis = c.matrixWorld.elements;
+    u.tDepth.value = this.composer.readBuffer.depthTexture;
+    u.airDensity.value = this.atmosphere.mist;
+    u.toEye.value.set(axis[8], axis[9], axis[10]);
+    u.clipToWorld.value.multiplyMatrices(c.matrixWorld, c.projectionMatrixInverse);
     if (this.quality === 'high') {
-      const u = this.grading.uniforms, c = this.camera, axis = c.matrixWorld.elements;
-      u.tDepth.value = this.composer.readBuffer.depthTexture;
       u.wet.value = this.surfaceUniforms.uWet.value;
       u.depthSpan.value = c.far - c.near;
       u.viewSize.value.set(c.right - c.left, c.top - c.bottom);
-      u.toEye.value.set(axis[8], axis[9], axis[10]);
-      u.airDensity.value = .055 * climateLevel(climate, 'haze') + .013 * climateLevel(climate, 'rain');
-      u.clipToWorld.value.multiplyMatrices(c.matrixWorld, c.projectionMatrixInverse);
       this.reflectedRay.set(-axis[8], axis[9], -axis[10], 0).applyMatrix4(c.matrixWorldInverse).applyMatrix4(c.projectionMatrix);
       u.reflectedStep.value.set(this.reflectedRay.x * .5, this.reflectedRay.y * .5, this.reflectedRay.z * .5);
-    } else this.grading.uniforms.tDepth.value = null;
+    }
     this.composer.render(dt);
   }
 
@@ -751,6 +776,7 @@ export class GameRenderer {
 
   dispose(): void {
     this.resizeObserver.disconnect(); this.city.dispose(); this.atmosphere.dispose(); this.overpass.dispose();
+    this.scene.remove(this.tracks.mesh); this.tracks.dispose();
     this.violenceEffects.dispose();
     this.actors.forEach(disposeModel); this.actors.clear();
     this.streetLife.dispose(); this.activityMarkers.dispose(); this.weapons.dispose();

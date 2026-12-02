@@ -28,7 +28,7 @@ import { PerformanceCapture } from './performance';
 import { CarRadio } from './radio';
 import { availableStations, stationById, type RadioStationId } from './radio-content';
 import { districtAt } from './city-content';
-import { climateAt, climateLevel, SEASONS, stormPulse, WEATHER } from './climate';
+import { climateAt, climateLevel, SEASONS, stormPulse, surfaceLevel, WEATHER, windAt } from './climate';
 import { version } from '../package.json';
 
 const SETTINGS_KEY = 'low-water:settings:v1';
@@ -660,7 +660,8 @@ function frame(now: number): void {
   const listener = vehicle ?? current.player;
   audio.update({
     speed: vehicle?.speed ?? 0, throttle: sampled.throttle, handbrake: sampled.handbrake, inVehicle: !!vehicle && started, pursuit: current.wanted.phase === 'search' ? 'searching' : current.wanted.phase, paused: audioPaused, walking: current.player.moving, sprinting: current.player.sprinting, sneaking: current.foot.sneaking,
-    rain: climateLevel(climate, 'rain'), wind: climateLevel(climate, 'wind'), wet: climateLevel(climate, 'wet'), thunder: stormPulse(climate, current.time, 1.8),
+    rain: climateLevel(climate, 'rain'), wind: windAt(climate, current.time), wet: surfaceLevel(climate, current.time, 'wet'),
+    snowCover: surfaceLevel(climate, current.time, 'snow'), thunder: stormPulse(climate, current.time, 1.8),
     horn: !!vehicle && started && input.horn,
     // Reload handling follows the simulation clock, so a cancelled reload stays silent.
     combat: current.combat,

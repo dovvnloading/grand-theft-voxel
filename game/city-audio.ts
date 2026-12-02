@@ -26,6 +26,7 @@ export interface CityAudioFrame {
   listener: Vec2; inVehicle: boolean; vehicleKind?: VehicleKind; vehicleBody?: RideBody; vehicleHealth: number;
   speed: number; throttle: number; handbrake: boolean; horn?: boolean;
   rain: number; wind: number; wet: number;
+  snowCover?: number;
   pursuit: 'clear' | 'alert' | 'pursuit' | 'searching' | 'cooldown';
   patrol?: Vec2; traffic: readonly TrafficSample[];
   station?: RadioStationId; radioOn: boolean; speaking: boolean;
@@ -263,7 +264,8 @@ export class CitySoundBank {
     const now = this.context.currentTime, p = frame.listener;
     const inside = frame.inVehicle;
     this.streetVoices.update(frame.crowd, p, frame.speaking || !!frame.dialogueBusy || (inside && Math.abs(frame.speed) > 8), frame.pursuit !== 'clear' || !!frame.panic);
-    this.target(this.exteriorFilter.frequency, inside ? 1300 : 18000, .18);
+    const snow = frame.snowCover ?? 0;
+    this.target(this.exteriorFilter.frequency, inside ? 1300 - snow * 210 : 18000 - snow * 9900, .24);
     this.target(this.exterior.gain, (inside ? .6 : 1) * (frame.speaking ? .55 : 1), .2);
 
     this.updateBed(p, dt);
@@ -287,7 +289,7 @@ export class CitySoundBank {
     // Small engines rev higher through the same speed range.
     const rate = twoWheels ? clamp(.78 + speed / 40 + throttle * .2, .75, 2.2) : clamp(.72 + speed / 48 + throttle * .16, .7, 2);
     for (const id of ENGINES) this.loop('engine:' + id, id, this.buses.vehicle, inside && id === engine ? .3 + throttle * .3 + speed * .003 : 0, rate);
-    this.loop('wet-roll', 'car-wet-roll', this.buses.vehicle, inside ? (Math.min(speed, 30) / 30) ** 1.2 * (.3 + .55 * clamp(frame.wet, 0, 1)) * (twoWheels ? .55 : 1) : 0, .85 + Math.min(speed, 60) / 110);
+    this.loop('wet-roll', 'car-wet-roll', this.buses.vehicle, inside ? (Math.min(speed, 30) / 30) ** 1.2 * (.20 + .65 * clamp(frame.wet, 0, 1)) * (twoWheels ? .55 : 1) * (1 - snow * .48) : 0, .85 + Math.min(speed, 60) / 110 - snow * .16);
     this.loop('horn', 'car-horn-player', this.buses.vehicle, inside && frame.horn ? .55 : 0, 1, 0, .025);
     this.loop('rattle', 'car-damage-rattle', this.buses.vehicle, inside && frame.vehicleHealth < 65 && speed > 2.5 ? (65 - frame.vehicleHealth) / 65 * Math.min(speed / 18, 1) * .45 : 0);
     this.loop('am-hiss', 'radio-am-hiss', this.buses.vehicle, inside && frame.radioOn && frame.station === 'wvb-civic' ? .09 : 0);

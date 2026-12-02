@@ -119,7 +119,7 @@ export function bakeDistrictIrradiance(bounds: CityBounds, obstacles: readonly L
   texture.name = 'Vesper sky visibility and lamp irradiance';
   texture.magFilter = texture.minFilter = THREE.LinearFilter;
   texture.needsUpdate = true;
-  return { texture, bounds: new THREE.Vector4(x0, z0, width * cell, depth * cell) };
+  return { texture, heights, bounds: new THREE.Vector4(x0, z0, width * cell, depth * cell) };
 }
 
 export const sampleDistrictIrradiance = `

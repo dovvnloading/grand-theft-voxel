@@ -1,7 +1,9 @@
 import * as THREE from 'three';
+import { sampleWeatherMap } from './weather-map';
+import { dropWaves, roadSnow, roadWater, weatherNoise } from './weather-surfaces';
 
 /** One per-instance finish lets a whole neighborhood share the same draw calls. */
-export const Finish = { paint: 0, asphalt: 1, paving: 2, roof: 3, brick: 4, limestone: 5, steel: 6, glass: 7, foliage: 8, lawn: 9, flower: 10, sidewalk: 11, copper: 12, skylight: 13, setts: 14, slate: 15, tile: 16, zinc: 17, weatherboard: 18, civicStone: 19, sash: 20, deco: 21, terrace: 22, roadPaint: 23, tarPatch: 24, grime: 25 } as const;
+export const Finish = { paint: 0, asphalt: 1, paving: 2, roof: 3, brick: 4, limestone: 5, steel: 6, glass: 7, foliage: 8, lawn: 9, flower: 10, sidewalk: 11, copper: 12, skylight: 13, setts: 14, slate: 15, tile: 16, zinc: 17, weatherboard: 18, civicStone: 19, sash: 20, deco: 21, terrace: 22, roadPaint: 23, tarPatch: 24, grime: 25, blossom: 26, needles: 27, snowbank: 28 } as const;
 export type FinishId = typeof Finish[keyof typeof Finish];
 
 /** Full bays between the two 40 cm corner returns, using the facade shader's pitch. */
@@ -22,31 +24,39 @@ export const shapeCityVertex = `
     transformed.xz=mix(transformed.xz,transformed.xz*cityProfile.xy+cityProfile.zw*.5,position.y+.5);
   } else if(cityPlan!=0.) transformed.x=mix(position.x,position.x*cityProfile.x+cityProfile.z*.5,position.z*cityPlan+.5);
   else transformed.xz=mix(position.xz,position.xz*cityProfile.xy+cityProfile.zw*.5,position.y+.5);
-  if(cityFinish==8.) transformed*=1.-.86*uBare;`;
+  if(cityFinish==28.) {
+    float pack=smoothstep(.13,.94,uSnowCover);
+    transformed.xz*=pack;
+    transformed.y=-.5+(transformed.y+.5)*pack;
+  }
+  if(cityFinish==8. || cityFinish==26. || cityFinish==27.) {
+    bool deciduous=cityFinish!=27.;
+    if(deciduous) transformed*=1.-.993*uBare-.12*uSeason.x-.08*uSeason.z;
+    vec2 center=instanceMatrix[3].xz;
+    float gust=sin(dot(center,vec2(.14,.09))-uWeatherTime*1.6)+.35*sin(center.y*.57-uWeatherTime*3.3);
+    vec2 breeze=vec2(1.,.29)*gust*uWind*(deciduous?.062:.026)*(position.y+.65);
+    transformed.x+=dot(breeze,instanceMatrix[0].xz)/dot(instanceMatrix[0].xz,instanceMatrix[0].xz);
+    transformed.z+=dot(breeze,instanceMatrix[2].xz)/dot(instanceMatrix[2].xz,instanceMatrix[2].xz);
+  }`;
 
 export function cityUniforms() {
+  const bounds = { value: new THREE.Vector4(0, 0, 1, 1) };
   return {
     uWet: { value: .9 }, uRain: { value: .62 }, uLitter: { value: .75 }, uSnowCover: { value: 0 }, uBare: { value: 0 },
     uLeafDark: { value: new THREE.Color(0x994827) }, uLeafLight: { value: new THREE.Color(0xd69b45) },
     uFlower: { value: new THREE.Color(0xd79150) }, uWeatherTime: { value: 0 }, uWind: { value: .46 },
     uHarborSky: { value: new THREE.Color(0x657f95) },
-    uDistrictLight: { value: null as THREE.Texture | null }, uDistrictBounds: { value: new THREE.Vector4() },
+    uDistrictLight: { value: null as THREE.Texture | null }, uDistrictBounds: bounds,
+    uWeatherMap: { value: null as THREE.Texture | null }, uWeatherBounds: bounds,
+    uCloudNoise: { value: null as THREE.Texture | null }, uCloudOffset: { value: new THREE.Vector2() },
+    uSeason: { value: new THREE.Vector4(1, 0, 0, 0) }, uCloudShadow: { value: 0 },
     uShadowScale: { value: new THREE.Vector2(1/240, 260) }, uSunSpread: { value: .14 },
     uKeyDirection: { value: new THREE.Vector3(-.94, .96, .52).normalize() },
   };
 }
 export type CityUniforms = ReturnType<typeof cityUniforms>;
 
-const hashAndNoise = `
-float cityHash(vec2 p) {
-  vec3 q = fract(vec3(p.xyx) * .1031);
-  q += dot(q, q.yzx + 33.33);
-  return fract((q.x + q.y) * q.z);
-}
-float cityNoise(vec2 p) {
-  vec2 i = floor(p), f = fract(p); f = f*f*(3.-2.*f);
-  return mix(mix(cityHash(i),cityHash(i+vec2(1,0)),f.x),mix(cityHash(i+vec2(0,1)),cityHash(i+1.),f.x),f.y);
-}
+const hashAndNoise = weatherNoise + `
 float cityJoint(float p, float width) {
   return 1. - smoothstep(width, width + max(.001,fwidth(p)), abs(fract(p+.5)-.5));
 }`;
@@ -61,7 +71,7 @@ export function finishMaterial(material: THREE.MeshStandardMaterial, uniforms: C
     Object.assign(shader.uniforms, uniforms);
     shader.vertexShader = shader.vertexShader.replace('#include <common>', `#include <common>
       attribute float cityFinish, cityPlan, cityRooms; attribute vec4 cityProfile;
-      uniform float uBare;
+      uniform float uBare,uWind,uWeatherTime,uSnowCover; uniform vec4 uSeason;
       ${bevelFrame}
       ${faceVaryings}
     `).replace('#include <beginnormal_vertex>', `#include <beginnormal_vertex>
@@ -99,34 +109,31 @@ export function finishMaterial(material: THREE.MeshStandardMaterial, uniforms: C
     shader.fragmentShader = shader.fragmentShader.replace('#include <common>', `#include <common>
       ${faceVaryings}
       uniform float uWet, uRain, uLitter, uWeatherTime, uSnowCover;
-      uniform vec3 uLeafDark, uLeafLight, uFlower;
+      uniform vec3 uLeafDark, uLeafLight, uFlower, uHarborSky; uniform vec4 uSeason;
       ${bevelFrame}
       ${hashAndNoise}
+      ${sampleWeatherMap}
+      ${roadWater}
+      ${roadSnow}
+      ${dropWaves}
     `).replace('#include <color_fragment>', `#include <color_fragment>
       vec2 ground = vCityWorld.xz;
       float top = step(.65,vCityFace.y), wetFilm = 0., glassPane=0., relief=0.;
       vec3 cityEmission = vec3(0.);
+      float standing=0., settledSnow=0.;
+      vec4 site=weatherSite(ground);
+      // Small roof details are finer than the 2.5 m exposure grid. Give eaves a soft edge.
+      float openSky=smoothstep(-2.5,.15,vCityWorld.y-roofHeight(site));
       if (vFinish == 1. && top > .5) {
         float aggregate = cityNoise(ground*.78);
-        float pool = smoothstep(.33,.78,cityNoise(ground*vec2(.14,.36))*.68 + aggregate*.32);
-        wetFilm = uWet*(.36+.64*pool);
+        standing=standingWater(ground,uWet,site.a)*openSky;
+        wetFilm = uWet*(.23+.24*aggregate)+standing*.52;
         float grit=cityNoise(ground*3.9);
         relief=(.056*aggregate+.031*grit)*(1.-.88*wetFilm);
         diffuseColor.rgb*=.91+.16*grit;
         diffuseColor.rgb *= (.79+.34*aggregate)*(1.-.46*wetFilm);
-        diffuseColor.rgb += vec3(.013,.026,.039)*wetFilm*wetFilm;
-        if (uRain>.05 && wetFilm>.51) {
-          vec2 cell=ground*.95;
-          float seed=cityHash(floor(cell));
-          float age=fract(uWeatherTime*(.68+seed*.48)+seed*9.);
-          float radius=length((fract(cell)-.5)*vec2(1.,1.28));
-          float ring=1.-smoothstep(.012,.055,abs(radius-age*.43));
-          diffuseColor.rgb+=vec3(.045,.072,.086)*ring*(1.-age)*pool*uRain*smoothstep(.54,.83,seed);
-        }
-        // Ploughed carriageways keep their wheel lanes and paint readable.
-        float lane = min(abs(mod(ground.x+40.,80.)-40.),abs(mod(ground.y+40.,80.)-40.));
-        float slush = smoothstep(4.6,6.9,lane) + .16*smoothstep(1.5,2.9,abs(lane-3.4));
-        diffuseColor.rgb = mix(diffuseColor.rgb,vec3(.46,.56,.63),clamp(slush*uSnowCover*(.46+.54*aggregate),0.,.87));
+        float riffle=cityNoise(ground*vec2(.62,2.6)+vec2(0.,uWeatherTime*.32));
+        diffuseColor.rgb=mix(diffuseColor.rgb,uHarborSky*(.19+.085*riffle),standing*.68);
       } else if ((vFinish == 2. || vFinish == 11.) && top > .5) {
         // Human-scale paving, laid in staggered courses. Broad low-contrast
         // repairs sit beneath the joints rather than turning a yard into a grid.
@@ -151,14 +158,6 @@ export function finishMaterial(material: THREE.MeshStandardMaterial, uniforms: C
         relief=.016*stoneGrain-.024*seam;
         diffuseColor.rgb*=.93+.15*stoneGrain;
         wetFilm = .42*uWet;
-        if(vFinish==11. && uLitter>.01) {
-          vec2 drift=ground*1.15, cell=floor(drift);
-          float seed=cityHash(cell+17.8);
-          vec2 bit=fract(drift)-vec2(.24+.5*seed,.27+.43*cityHash(cell.yx));
-          bit.y+=bit.x*(seed-.5)*1.2;
-          float leaf=1.-smoothstep(.08,.20,length(bit*vec2(.95,2.4)));
-          diffuseColor.rgb=mix(diffuseColor.rgb,uFlower,leaf*uLitter*smoothstep(.55,.86,seed)*.88);
-        }
       } else if (vFinish == 14. && top > .5) {
         vec2 pitch=vec2(.94,.53), course=ground/pitch;
         course.x+=.5*mod(floor(course.y),2.);
@@ -267,6 +266,8 @@ export function finishMaterial(material: THREE.MeshStandardMaterial, uniforms: C
         float damp=(1.-smoothstep(.18,1.75+.64*grain,elevation))*(.12+.18*grain);
         float run=cityNoise(vec2(vFacade.x*1.4+vWall.w,elevation*.10));
         diffuseColor.rgb*=1.-damp-.11*smoothstep(.58,.90,run);
+        wetFilm=uWet*(.10+.34*smoothstep(.56,.84,run))*(1.-glassPane);
+        diffuseColor.rgb*=1.-wetFilm*.28;
       } else if(vFinish==12. || vFinish==13.) {
         float patina=cityNoise(ground*.48)+.4*cityNoise(ground*1.4);
         diffuseColor.rgb *= vFinish==12. ? .72+.39*patina : .87+.11*patina;
@@ -278,19 +279,86 @@ export function finishMaterial(material: THREE.MeshStandardMaterial, uniforms: C
           diffuseColor.rgb*=.89+.14*cityHash(floor(panel))-.33*gasket;
           relief-=.025*gasket;
         }
-      } else if (vFinish == 8. || vFinish == 10.) {
-        float cluster = cityHash(floor(vCityWorld.xz*.52));
-        vec3 leaf = mix(uLeafDark,uLeafLight,clamp(.22+cluster*.5+vCityFace.y*.22,0.,1.));
-        diffuseColor.rgb = (vFinish == 10. ? uFlower : leaf) * (.78+.22*vColor.g);
+      } else if (vFinish == 8. || vFinish == 10. || vFinish==26. || vFinish==27.) {
+        float cluster=cityNoise(ground*1.35+vCityWorld.y*.65);
+        float sunward=.14*vCityFace.y+.08*vCityFace.z;
+        float hue=clamp((vColor.r-.20)*1.25+.32*cluster+sunward,0.,1.);
+        vec3 leaf=mix(uLeafDark,uLeafLight,hue)*(.79+.32*cluster);
+        if(vFinish==26.) {
+          vec3 petals=mix(vec3(.59,.22,.28),vec3(1.,.82,.77),smoothstep(.23,.79,cluster)+.04*vCityFace.y);
+          leaf=mix(leaf,petals,uSeason.z*smoothstep(.18,.58,cluster+sunward));
+        }
+        if(vFinish==27.) leaf=mix(vec3(.027,.069,.054),vec3(.105,.21,.16),cluster+sunward);
+        diffuseColor.rgb=vFinish==10. ? uFlower*(.75+.30*cluster) : leaf;
       } else if (vFinish == 9. && top > .5) {
-        diffuseColor.rgb = mix(diffuseColor.rgb,uLeafDark,.22)*(.88+.18*cityNoise(ground*1.1));
+        vec3 grass=uSeason.x*vec3(.25,.21,.087)+uSeason.y*vec3(.19,.16,.12)
+          +uSeason.z*vec3(.15,.30,.088)+uSeason.w*vec3(.10,.21,.065);
+        diffuseColor.rgb=mix(diffuseColor.rgb,grass,.65)*(.74+.38*cityNoise(ground*.61));
+      }
+      if(top>.5 && vCityWorld.y<.42 && uLitter>.005) {
+        vec2 street=streetAxes(ground);
+        float kerb=smoothstep(5.2,6.75,min(street.x,street.y))*(1.-smoothstep(7.3,8.7,min(street.x,street.y)));
+        float source=site.g*uSeason.x+site.b*uSeason.z;
+        float drift=source*(.63+.37*cityNoise(ground*.57))+kerb*(.20+.42*site.a)*uSeason.x;
+        if(drift>.08) {
+          vec2 tile=ground*2.2, cell=floor(tile);
+          float seed=cityHash(cell), turn=seed*6.283;
+          vec2 bit=fract(tile)-(.32+.36*vec2(seed,cityHash(cell+11.)));
+          bit=mat2(cos(turn),-sin(turn),sin(turn),cos(turn))*bit;
+          float leaf=1.-smoothstep(.13,.24+min(.09,fwidth(bit.x)),abs(bit.x)*.81+abs(bit.y)*1.92);
+          vec3 litter=mix(uLeafDark,uFlower,.22+.75*seed);
+          diffuseColor.rgb=mix(diffuseColor.rgb,litter,leaf*smoothstep(.97-drift,.99-drift*.77,seed)*uLitter*.91);
+        }
+      }
+      if(uRain>.015 && top>.5 && openSky>.01 && wetFilm>.15) {
+        float waves=rainContact(ground,uWeatherTime,uRain)*uRain*openSky*(.16+.84*max(standing,wetFilm*.47));
+        diffuseColor.rgb+=vec3(.057,.081,.096)*waves;
+        relief+=waves*.045;
       }
       float skyFace=smoothstep(.12,.78,vCityFace.y);
-      if (uSnowCover > .001 && skyFace > .01 && vFinish != 1.) {
-        float exposed = clamp((vCityWorld.y+.05)*.56,.20,1.);
-        if (vFinish == 9. || vFinish == 11.) exposed = .86;
-        float drift = cityNoise(ground*.38)*.38 + .62;
-        diffuseColor.rgb = mix(diffuseColor.rgb,vec3(.66,.77,.82),uSnowCover*exposed*drift*skyFace);
+      if(vFinish==28.) {
+        float grit=cityNoise(ground*2.3)+.35*cityNoise(ground*.64);
+        float salt=smoothstep(-.36,.32,vBoxLocal.y/max(.02,vBoxHalf.y)+.56*(grit-.6));
+        diffuseColor.rgb=mix(vec3(.20,.23,.23),vec3(.67,.74,.76),.20+.80*salt)*(.86+.19*grit);
+        settledSnow=.92;
+      } else if (uSnowCover>.001 && skyFace>.01) {
+        float drift=cityNoise(ground*vec2(.18,.49)+vCityWorld.y*.07);
+        float grain=cityNoise(ground*1.4);
+        float crystals=cityNoise(ground*5.2);
+        vec2 streets=streetAxes(ground);
+        float edge=min(streets.x,streets.y);
+        if((vFinish==1. || vFinish==23. || vFinish==25.) && edge<7.3 && vCityWorld.y<.30) {
+          float pack=streetPowder(ground,1.,grain);
+          vec2 course=streets.x<streets.y ? ground : ground.yx;
+          // Brine leaves a dark sheen along the tyre paths. The slush between them
+          // breaks into narrow churned ridges, with salt and grains at the boundary.
+          float churn=cityNoise(course*vec2(3.25,.77)+vec2(.9*grain,0.));
+          float crust=smoothstep(.36,.52,pack+(crystals-.5)*.28+(churn-.5)*.33);
+          settledSnow=uSnowCover*(.035+.24*pack+crust*(.43+.24*churn));
+          wetFilm=max(wetFilm,uSnowCover*(1.-crust)*(.29+.28*churn));
+          relief+=uSnowCover*.034*churn;
+        } else {
+          float swept=0.;
+          if(vCityWorld.y<.35 && vFinish!=9.) {
+            swept=.46+.15*(1.-smoothstep(.55,1.65,abs(edge-8.85)));
+            if(vFinish==14. || vFinish==22.) swept+=.085;
+          }
+          vec2 inset=max(vec2(0.),vBoxHalf.xz-abs(vBoxLocal.xz));
+          float lip=(1.-smoothstep(.15,1.55,min(inset.x,inset.y)))*.14*smoothstep(.32,1.3,vCityWorld.y);
+          float deposit=.44+.34*drift+.13*grain+lip-swept;
+          deposit+=.095*cityNoise(ground*vec2(2.3,4.1));
+          if(vFinish==13. || vFinish==7.) deposit-=.22;
+          if(vCityWorld.y>1.) {
+            // Exposed ridges scour first. The lee slope and the foot of the parapet hold powder.
+            deposit-=.27*max(0.,dot(vCityFace.xz,vec2(-.94,-.34)))+.10*(1.-drift);
+          }
+          float crust=smoothstep(.63-.32*uSnowCover,.74-.32*uSnowCover,deposit+(crystals-.5)*.21);
+          settledSnow=(.12+.85*crust)*min(1.,uSnowCover*1.45);
+        }
+        settledSnow*=skyFace*openSky;
+        vec3 powder=mix(vec3(.44,.53,.60),vec3(.85,.89,.90),.11+.46*drift+.24*grain+.17*crystals);
+        diffuseColor.rgb=mix(diffuseColor.rgb,powder,settledSnow*.96);
+        relief=mix(relief,.044*drift+.023*grain,settledSnow);
       }
     `).replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
       if(vFinish==3.) roughnessFactor=.59;
@@ -300,12 +368,12 @@ export function finishMaterial(material: THREE.MeshStandardMaterial, uniforms: C
       if(vFinish==13.) roughnessFactor=.16;
       roughnessFactor=mix(roughnessFactor,.21,glassPane);
       roughnessFactor = mix(roughnessFactor,.18,wetFilm);
-      roughnessFactor=mix(roughnessFactor,.86,uSnowCover*top*.87);
+      roughnessFactor=mix(roughnessFactor,.93,settledSnow);
     `).replace('#include <metalnessmap_fragment>', `#include <metalnessmap_fragment>
       if(vFinish==12.) metalnessFactor=.59;
       if(vFinish==6. || vFinish==3. || vFinish==17.) metalnessFactor=.28;
       if(vFinish==13.) metalnessFactor=.26;
-      metalnessFactor*=1.-uSnowCover*top;
+      metalnessFactor*=1.-settledSnow;
     `).replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
       // Light rolls over a narrow, world-sized chamfer. The silhouette and voxel topology stay square.
       float bevel = min(.25,min(vBoxHalf.x,min(vBoxHalf.y,vBoxHalf.z))*.72);
@@ -336,5 +404,5 @@ export function finishMaterial(material: THREE.MeshStandardMaterial, uniforms: C
       totalEmissiveRadiance = totalEmissiveRadiance*vColor.rgb + cityEmission;
     `);
   };
-  material.customProgramCacheKey = () => 'vesper-city-finishes-v7';
+  material.customProgramCacheKey = () => 'vesper-city-finishes-v8';
 }
