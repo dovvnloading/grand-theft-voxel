@@ -51,16 +51,25 @@ RATE = 48000
 STEREO = {
     'sfx-amb-breakwater', 'sfx-amb-low-ward', 'sfx-amb-switchyard', 'sfx-amb-municipal',
     'sfx-amb-crown-hill', 'sfx-amb-blackglass', 'sfx-wx-street-rain', 'sfx-wx-windshield-rain',
+    'sfx-wx-thunder',
 }
-# Frequent one-shots get several accepted variants; rare ones keep two.
+# Frequent one-shots get several accepted variants; rare ones keep two. Stings and
+# interface clicks keep one, so the same event always sounds the same.
 VARIANTS = {
     'sfx-foot-wet-asphalt': 4, 'sfx-foot-concrete': 4, 'sfx-foot-metal': 4, 'sfx-foot-gravel': 4,
     'sfx-foot-swing': 3, 'sfx-foot-contact': 3, 'sfx-foot-cloth': 3,
     'sfx-car-impact-light': 3, 'sfx-car-impact-heavy': 3, 'sfx-car-wet-skid': 3, 'sfx-car-traffic-pass': 3,
     'sfx-car-door': 3, 'sfx-fdbk-pager': 1, 'sfx-foot-guard-alert': 1,
+    'sfx-wpn-suppressed': 3, 'sfx-wpn-bullet-body': 3, 'sfx-wx-thunder': 3,
+    'sfx-fdbk-heal': 1, 'sfx-fdbk-armor': 1, 'sfx-fdbk-busted': 1, 'sfx-fdbk-down': 1, 'sfx-fdbk-fail': 1,
+    'sfx-fdbk-cash': 1, 'sfx-loc-payphone-ring': 1, 'sfx-ui-move': 1, 'sfx-ui-select': 1, 'sfx-ui-back': 1,
 }
 # Loops share a loudness reference; foreground vehicle and pursuit loops sit higher.
-LOOP_RMS = {'sfx-car-patrol-siren': -18, 'sfx-car-engine-petrol': -20, 'sfx-car-engine-diesel': -20, 'sfx-car-wet-roll': -22, 'sfx-car-damage-rattle': -22}
+LOOP_RMS = {
+    'sfx-car-patrol-siren': -18, 'sfx-car-horn-player': -18,
+    'sfx-car-engine-petrol': -20, 'sfx-car-engine-diesel': -20, 'sfx-car-bike-engine': -20, 'sfx-car-scooter-engine': -20,
+    'sfx-wpn-flame': -20, 'sfx-car-wet-roll': -22, 'sfx-car-damage-rattle': -22, 'sfx-wpn-spray': -22,
+}
 
 
 def briefs():
@@ -73,8 +82,9 @@ def briefs():
 
 
 def prefix(prompt):
-    # ElevenLabs names a download after the first 20 prompt characters.
-    return re.sub(r"[^A-Za-z0-9'\-]", '_', prompt[:20])
+    # ElevenLabs drops punctuation other than hyphens and apostrophes, keeps the first
+    # 20 characters, then joins words with underscores.
+    return re.sub(r"[^A-Za-z0-9'\-]", '_', re.sub(r"[^A-Za-z0-9 '\-]", '', prompt)[:20])
 
 
 def sha256(path):
