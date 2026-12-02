@@ -73,6 +73,8 @@ The three original firearms now have distinct mechanical handling, staged reload
 
 ### Make the next repair bill
 
+**Bellwether County** opens after all six opening missions and all ten distinct Night Work stories in the same shift. In Switchyard, drive east over the County 8 bridge or board the free coach near Vesper Freight Exchange. At Latchford, meet Nell Sayer on foot outside the weigh office to sign *Short Weight*. The coach runs both ways. The mission journal tracks your county pass.
+
 **Night Work** adds ten chance encounters across all six districts. Watch for a street lead while driving between assignments. Find the diamond on the map, step out and press **E** or controller **Y** beside the contact. At Sutter Court, Mick runs a two-round fight with one house rule. At the freight exchange, Bo needs two people through a closing gate. In Crown Hill, a woman recognizes her own pawned pearls and the man holding them starts to run.
 
 The work pays once per story. Open **Missions & Objectives** to see who got paid, who got home and what you decided. [All ten street stories](docs/35-night-work.md)

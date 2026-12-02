@@ -1,3 +1,4 @@
+import { COUNTY, COUNTY_EDGE, COUNTY_END, COUNTY_ROADS, COUNTY_BUILDINGS, EAST_BANK, countyOpen } from './bellwether';
 import { WORLD, type WorldPoint } from './world';
 import { activePosition } from './core/simulation';
 import type { GameState } from './core/types';
@@ -16,8 +17,9 @@ export function drawMap(canvas: HTMLCanvasElement, state: GameState, route: Worl
   const { width: w, height: h } = canvas;
   const bounds = WORLD.bounds, worldWidth = bounds.maxX - bounds.minX, worldDepth = bounds.maxZ - bounds.minZ;
   const p = activePosition(state), span = state.player.vehicleId ? 160 : 76;
-  const scale = full ? Math.min(w / (worldWidth + 50), h / (worldDepth + 70)) : Math.min(w, h) / span;
-  const cx = full ? (bounds.minX + bounds.maxX) / 2 : p.x, cz = full ? (bounds.minZ + bounds.maxZ) / 2 : p.z;
+  const pass=countyOpen(state), east=pass?COUNTY_END:bounds.maxX;
+  const scale = full ? Math.min(w / (east-bounds.minX + 50), h / (worldDepth + 70)) : Math.min(w, h) / span;
+  const cx = full ? (bounds.minX + east) / 2 : p.x, cz = full ? (bounds.minZ + bounds.maxZ) / 2 : p.z;
   const x = (v: number) => w / 2 + (v - cx) * scale, z = (v: number) => h / 2 + (v - cz) * scale;
   ctx.fillStyle = '#161517'; ctx.fillRect(0, 0, w, h);
   ctx.fillStyle = '#222123'; ctx.fillRect(0, z(bounds.maxZ + 1), w, h);
@@ -37,6 +39,25 @@ export function drawMap(canvas: HTMLCanvasElement, state: GameState, route: Worl
     ctx.fillRect(x(block.x - block.width / 2), z(block.z - block.depth / 2), block.width * scale, block.depth * scale);
     ctx.strokeStyle = '#625c54'; ctx.lineWidth = .5;
     ctx.strokeRect(x(block.x - block.width / 2), z(block.z - block.depth / 2), block.width * scale, block.depth * scale);
+  }
+  if(pass && (full || p.x>COUNTY_EDGE-165)) {
+    ctx.fillStyle='#34413a';ctx.fillRect(x(EAST_BANK),z(bounds.minZ),(COUNTY_END-EAST_BANK)*scale,worldDepth*scale);
+    ctx.fillStyle='#34464c';ctx.fillRect(x(COUNTY_EDGE),z(bounds.minZ),(EAST_BANK-COUNTY_EDGE)*scale,worldDepth*scale);
+    for(const road of COUNTY_ROADS) {
+      ctx.lineWidth=Math.max(full?1.8:2,road.width*scale);ctx.strokeStyle=road.surface==='gravel'?'#a99370':road.name==='County 8'?'#d6af75':'#9ca48f';
+      ctx.beginPath();road.nodes.forEach((v,i)=>i?ctx.lineTo(x(v.x),z(v.z)):ctx.moveTo(x(v.x),z(v.z)));ctx.stroke();
+    }
+    ctx.fillStyle='#b5aa92';for(const b of COUNTY_BUILDINGS)ctx.fillRect(x(b.x-b.width/2),z(b.z-b.depth/2),b.width*scale,b.depth*scale);
+    if(full){ctx.textAlign='center';ctx.font='bold 12px monospace';ctx.fillStyle='#f6eacb';
+      for(const [name,at] of [['HERON ACRES',{x:807,z:-280}],['THREE ELMS',COUNTY.farm],['NORTH DRAIN',COUNTY.publicScale],['LATCHFORD',COUNTY.square]] as const)ctx.fillText(name,x(at.x),z(at.z)+14);
+    }
+  }
+  for(const at of [COUNTY.switchyard,COUNTY.municipal,...(pass?[COUNTY.latchford]:[])]) {
+    ctx.fillStyle=pass?'#bce0c4':'#aaa294';ctx.font='bold 12px monospace';ctx.textAlign='center';ctx.fillText('B',x(at.x),z(at.z));
+  }
+  if(pass && state.county.parked && state.county.parked.id!==state.player.vehicleId){
+    const car=state.vehicles.find(v=>v.id===state.county.parked?.id);
+    if(car){ctx.fillStyle='#c0ddd8';ctx.fillText('P',x(car.x),z(car.z));}
   }
   if (state.campaign.stage === 'm02_choice') {
     const receiving = CAMPAIGN_LOCATIONS.cargoDropoff;

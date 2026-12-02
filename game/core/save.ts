@@ -1,3 +1,5 @@
+import { countyOpen, FARM_STAGES, openCountyWorld, TRUCK_ID, WAGON_ID, COACH_ID, type FarmStage } from '../bellwether';
+import type { CountyRecord } from './bellwether';
 import { TEST_DONE, TEST_CAR } from '../siren-test';
 import { createGame, resetCheckpoint } from './simulation';
 import { AMMO, freshLoadout, isWeapon, WEAPONS, WEAPON_IDS, type AmmoId, type Loadout } from '../arsenal';
@@ -110,6 +112,7 @@ function readCombat(value: unknown): CombatSnapshot | undefined {
   return { version: 2, equipped: data.equipped as WeaponId, ammo, armor: legacy ? 0 : number(data.armor, 'Armor', 0, 100) };
 }
 const authoredModels = new Map<string, readonly string[]>([
+  [TRUCK_ID,['harbor-flatbed']], [WAGON_ID,['alder-country']], ['growers-pickup',['workhorse']],
   ['crown', ['crown-regent', 'crown-fleet']],
   ['m01-recovery', ['aster-hatch', 'tess-hatch']],
   ['m02-freight', ['union-panel', 'breakwater-freight']],
@@ -306,6 +309,25 @@ function readNight(value: unknown, paid: Set<string>): NightProgress | undefined
     cooldown: number(data.cooldown, 'Street contact delay', 0, 60) };
 }
 
+function readCounty(value:unknown,world:WorldDefinition,open:boolean,paid:Set<string>):CountyRecord|undefined {
+  const reward=paid.has('county_short_weight');
+  if(value===undefined) { if(reward) fail('The farm payment has no waybill.'); return; }
+  if(!open) return fail('The county pass is locked.');
+  const data=object(value,'County checkpoint'), stage=data.stage as FarmStage;
+  if(!FARM_STAGES.includes(stage) || (data.home!=='municipal' && data.home!=='switchyard')) return fail('Unknown county waybill or coach stop.');
+  const finished=stage==='growers'||stage==='buyer';
+  if(finished!==reward) fail('The farm payment disagrees with the tickets.');
+  const visited=boolean(data.visited,'County discovery'), east=boolean(data.east,'County bank');
+  if((east || stage!=='available')&&!visited) fail('The county visit is missing.');
+  const get=(field:string)=>data[field]===undefined?undefined:readVehicle(data[field],world,'County '+field,0);
+  const truck=get('truck'),wagon=get('wagon'),parked=get('parked');
+  if((stage!=='available')!==!!truck || (stage!=='available')!==!!wagon || truck && truck.id!==TRUCK_ID || wagon && wagon.id!==WAGON_ID) fail('The farm vehicles disagree with the waybill.');
+  if(parked && [TRUCK_ID,WAGON_ID,COACH_ID].includes(parked.id)) fail('Invalid parked coach passenger vehicle.');
+  const cleanLoad=boolean(data.cleanLoad??false,'Delivered grain condition');
+  if(cleanLoad && !['ticket','growers','buyer'].includes(stage)) fail('A clean-load receipt requires delivery.');
+  return {stage,home:data.home,cleanLoad,announced:boolean(data.announced,'County introduction'),visited,east,truck,wagon,parked};
+}
+
 function readCity(value: unknown, paid: Set<string>): CityState {
   if (value === undefined) {
     if ([...paid].some(id => id.startsWith('city_'))) fail('City rewards have no city progress.');
@@ -405,7 +427,7 @@ export function restoreSave(raw: string, world: WorldDefinition): GameState {
   if (missionState.evidence !== missionState.satchelRecovered || (missionState.completed && !missionState.evidence)) fail('Essential evidence is missing.');
   if (awaitingTicket(missionState.stage) && missionState.evidence || stage === 'debrief' && !missionState.evidence) fail('The evidence checkpoint is inconsistent.');
   const ledger = cp.rewardLedger;
-  if (!Array.isArray(ledger) || ledger.length > 10_007 + CITY_JOB_LIMIT * 2 + CITY_FINDS.length + NIGHT_JOBS.length || !ledger.every(id => typeof id === 'string' && /^(delivery_pay|p00_pay|m01_pay|m01_bonus|m02_pay|m02_cargo_bonus|m03_pay|repo_pay_\d+|city_(job|bonus)_[a-z0-9-]+_\d+|city_find_[a-z0-9-]+|night_pay_[a-z0-9-]+)$/.test(id)) || new Set(ledger).size !== ledger.length) fail('The reward ledger is invalid.');
+  if (!Array.isArray(ledger) || ledger.length > 10_008 + CITY_JOB_LIMIT * 2 + CITY_FINDS.length + NIGHT_JOBS.length || !ledger.every(id => typeof id === 'string' && /^(delivery_pay|p00_pay|m01_pay|m01_bonus|m02_pay|m02_cargo_bonus|m03_pay|repo_pay_\d+|city_(job|bonus)_[a-z0-9-]+_\d+|city_find_[a-z0-9-]+|night_pay_[a-z0-9-]+|county_short_weight)$/.test(id)) || new Set(ledger).size !== ledger.length) fail('The reward ledger is invalid.');
   const rewards = ledger as string[], paid = new Set(rewards);
   if (paid.has('delivery_pay') !== missionState.deliveryRewarded || paid.has('p00_pay') !== missionState.rewarded) fail('Reward records do not match the checkpoint.');
   const sideCompleted = number(cp.sideCompleted, 'Repo count', 0, 10_000, true);
@@ -414,9 +436,14 @@ export function restoreSave(raw: string, world: WorldDefinition): GameState {
   for (let i = 0; i < sideCompleted; i++) if (!paid.has(`repo_pay_${i}`)) fail('A repo reward is missing.');
   // Older version 1 checkpoints did not record the unattended mission vehicle.
   // Retain their original authored spawn while validating new snapshots strictly.
+  const campaign = readCampaign(cp.campaign, missionState.completed, paid);
+  const night = readNight(cp.night,paid);
+  const open=countyOpen({mission:missionState,campaign,night:night??{completed:{}}});
+  const baseWorld=world;
+  if(open) world=openCountyWorld(world);
+  const county=readCounty(cp.county,world,open,paid);
   const targetVehicle = cp.targetVehicle === undefined ? undefined : readVehicle(cp.targetVehicle, world, 'Crown', 0);
   if (targetVehicle && (targetVehicle.id !== 'crown' || targetVehicle.kind !== 'sedan')) fail('The mission vehicle is invalid.');
-  const campaign = readCampaign(cp.campaign, missionState.completed, paid);
   const campaignVehicles = readCampaignVehicles(cp.campaignVehicles, world);
   const recoveryCar = campaignVehicles.find(car => car.id === 'm01-recovery');
   if (campaignVehicles.some(v => v.id === TEST_CAR) !== (campaign.testGate >= 0)) fail('Test coupe checkpoint disagrees with mission.');
@@ -524,12 +551,14 @@ export function restoreSave(raw: string, world: WorldDefinition): GameState {
   // Any saved role can refer to the same physical vehicle, including the Crown
   // used as a city/companion transport. Check the entire set symmetrically.
   const identities = new Map<string, VehicleSnapshot>();
-  for (const car of [playerVehicle, targetVehicle, deliveryVehicle, ...campaignVehicles, companionVehicle, cityVehicle, sideVehicle]) {
+  for (const car of [playerVehicle, targetVehicle, deliveryVehicle, ...campaignVehicles, companionVehicle, cityVehicle, sideVehicle, county?.truck, county?.wagon, county?.parked]) {
     if (!car) continue;
     const existing = identities.get(car.id);
     if (existing && !sameVehicle(existing, car)) fail('The shared vehicle snapshots disagree.');
     identities.set(car.id, car);
   }
+  if(identities.has(COACH_ID)) fail('A coach ride resumes at a passenger stop.');
+  if(!open && (identities.has(TRUCK_ID)||identities.has(WAGON_ID)||identities.has('growers-pickup'))) fail('County vehicles require a county pass.');
   if (sideJob?.carId === null && identities.has(`side-${sideCompleted}`)) fail('An unissued repo ticket has a retained vehicle.');
   const loadout = readLoadout(cp.loadout, { city, campaign, mission: missionState }, time), combat = readCombat(cp.combat);
   const safehouse = readSafehouse(cp.safehouse, world, missionState.completed, loadout, combat);
@@ -539,16 +568,16 @@ export function restoreSave(raw: string, world: WorldDefinition): GameState {
   const checkpoint: Checkpoint = {
     mission: missionState, cash: number(cp.cash, 'Cash', 0, 10_000_000, true), health: number(cp.health, 'Health', 0, 100),
     vehicle: playerVehicle, targetVehicle, deliveryVehicle, loadout, safehouse,
-    rewardLedger: [...rewards], sideCompleted, sideJob, sideVehicle, campaign, campaignVehicles, playerPose, peds, companionVehicle, city, cityVehicle, night: readNight(cp.night, paid), combat,
+    rewardLedger: [...rewards], sideCompleted, sideJob, sideVehicle, campaign, campaignVehicles, playerPose, peds, companionVehicle, city, cityVehicle, night, county, combat,
   };
   const st = object(data.stats, 'Statistics');
   const stats: GameState['stats'] = {
     distance: number(st.distance, 'Distance', 0, 1e9), collisions: number(st.collisions, 'Collisions', 0, 1e8, true), topSpeed: number(st.topSpeed, 'Top speed', 0, 300),
     pursuitsEscaped: number(st.pursuitsEscaped, 'Pursuits', 0, 1e8, true), completedJobs: number(st.completedJobs, 'Completed jobs', 0, 1e8, true),
   };
-  const state = createGame(world, seed);
+  const state = createGame(baseWorld, seed);
   state.checkpoint = checkpoint; state.stats = stats; state.time = time; state.tick = Math.floor(state.time * 60);
-  resetCheckpoint(state, world);
+  resetCheckpoint(state, baseWorld);
   state.mission.failures = missionState.failures; state.checkpoint.mission.failures = missionState.failures;
   return state;
 }

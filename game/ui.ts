@@ -1,4 +1,5 @@
 import { homeRecord, renderCabinet } from './ui-safehouse';
+import { farmWorking } from './core/bellwether';
 import { homeObjective, betweenJobs } from './core/safehouse';
 import { TEST_DONE } from './siren-test';
 import { SCENE_TIMES, type OpeningScene } from './prologue-cues';
@@ -15,6 +16,7 @@ interface Caption {
   start: number;
 }
 import { markup } from './ui-markup';
+import { COUNTY, COUNTY_EDGE, EAST_BANK, countyPlace, countyOpen, countySurface, openCountyWorld } from './bellwether';
 import { WORLD } from './world';
 import { activePosition, objectiveFor, interactionPrompt } from './core/simulation';
 import type { GameState, Vec2 } from './core/types';
@@ -23,7 +25,7 @@ import { missionJournal } from './mission-journal';
 import { courtesyDebrief, courtesyTalking } from './core/mission05';
 import { CITY_SERVICES, CITY_FINDS, cityContract } from './city-activities';
 import { PROLOGUE_STAGES, type DialogueLine } from './content';
-import { streetRoute, routeDistance } from './navigation';
+import { findStreetRoute, routeDistance } from './navigation';
 import { DEFAULT_BINDINGS, keyLabel, type Bindings } from './input';
 import { drawMap } from './ui-map';
 import { LockerView } from './ui-armory';
@@ -423,7 +425,9 @@ export class GameUI {
     const interactionKey = gamepad ? 'Y' : keyLabel(this.settings.bindings.interact);
     const inside = state.safehouse.inside;
     this.refs.hud.classList.toggle('at-home', !!inside);
-    const district = inside ? (inside.room === 'flat' ? 'FLAT 4' : 'PRIVATE GARAGE') : (districtAt(position.x, position.z)?.name ?? 'Vesper Bay').toUpperCase();
+    const ruralBank = !inside && position.x >= EAST_BANK;
+    this.refs['region-name'].textContent = ruralBank ? 'BELLWETHER COUNTY' : 'VESPER BAY';
+    const district = inside ? (inside.room === 'flat' ? 'FLAT 4' : 'PRIVATE GARAGE') : (position.x > COUNTY_EDGE ? countyPlace(position) : districtAt(position.x, position.z)?.name ?? 'Vesper Bay').toUpperCase();
     this.refs.district.textContent = district; this.refs['map-district'].textContent = district;
     const forecast = seasonNames[climate.season] + ' · ' + weatherNames[climate.weather];
     if (this.refs.forecast.textContent !== forecast) this.refs.forecast.textContent = forecast;
@@ -459,7 +463,10 @@ export class GameUI {
       this.refs['objective-count'].textContent = `${state.city.discovered.length} / 06 DISTRICTS`;
       this.refs['objective-count'].classList.remove('urgent');
     } else this.refs['objective-count'].classList.remove('urgent');
-    if (homeObjective(state)) {
+    if (!inside && !cityActive && !night && (farmWorking(state) || state.county.ride || ruralBank)) {
+      this.refs['objective-id'].textContent = farmWorking(state) ? 'LATCHFORD CO-OP / SHORT WEIGHT' : 'BELLWETHER COUNTY / COUNTY 8';
+      this.refs['objective-count'].textContent = state.county.ride ? 'PASSENGER' : farmWorking(state) ? Math.round(objective.progress*100)+'%' : 'COUNTY PASS';
+    } else if (homeObjective(state)) {
       this.refs['objective-id'].textContent = inside ? 'WEST TENEMENTS' : 'TESS BELL / FLAT 4';
       this.refs['objective-count'].textContent = inside || state.safehouse.stage === 'home' ? 'SAFEHOUSE' : 'PERSONAL';
     }
@@ -469,13 +476,19 @@ export class GameUI {
     const signedSpeed = vehicle ? vehicle.vx * Math.sin(vehicle.heading) - vehicle.vz * Math.cos(vehicle.heading) : 0;
     this.refs.gear.textContent = !vehicle ? '—' : signedSpeed < -.8 ? 'R' : signedSpeed > .8 ? 'D' : 'N';
     this.refs['vehicle-name'].textContent = vehicle?.name ?? 'MARA VENN';
+    let roadCondition:string=conditions[climate.weather].road;
+    if(vehicle && ruralBank){
+      const surface=countySurface(position), wet=conditions[climate.weather].wet>.35;
+      if([COUNTY.publicScale,COUNTY.privateScale].some(p=>Math.hypot(p.x-position.x,p.z-position.z)<5.2))roadCondition='WEIGHBRIDGE DECK';
+      else if(conditions[climate.weather].snow<.35 && surface!=='paved')roadCondition=surface==='gravel'?(wet?'WET GRAVEL':'PACKED GRAVEL'):(wet?'SOFT GROUND':'FIELD TRACK');
+    }
     const condition = Math.round(vehicle?.health ?? state.player.health);
     this.refs['condition-label'].textContent = vehicle ? 'VEHICLE CONDITION' : 'HEALTH';
     this.refs['condition-value'].textContent = condition + '%'; this.refs['condition-bar'].style.width = condition + '%';
     this.refs['condition-bar'].classList.toggle('damaged', condition < 35);
     this.refs['vehicle-status'].textContent = vehicle ? condition < 25 ? 'ENGINE DAMAGE'
       : vehicle.id === 'm02-freight' && !state.campaign.m02Complete ? state.campaign.partnerRescued ? 'LOU ABOARD' : state.campaign.m02Choice === 'partner' ? 'SEAT CLEARED FOR LOU' : 'FREIGHT / BONUS LOAD'
-        : state.peds.some(ped => ped.role === 'worker' && ped.vehicleId === vehicle.id && ped.mode === 'riding') ? 'KIAN ABOARD' : conditions[climate.weather].road : state.foot.sneaking ? 'MOVING QUIETLY' : state.foot.dodgeTimer > 0 ? 'DODGING' : state.player.sprinting ? 'ON FOOT / SPRINTING' : 'ON FOOT';
+        : state.peds.some(ped => ped.role === 'worker' && ped.vehicleId === vehicle.id && ped.mode === 'riding') ? 'KIAN ABOARD' : roadCondition : state.foot.sneaking ? 'MOVING QUIETLY' : state.foot.dodgeTimer > 0 ? 'DODGING' : state.player.sprinting ? 'ON FOOT / SPRINTING' : 'ON FOOT';
     const prompt = interactionPrompt(state, WORLD);
     this.refs.interaction.hidden = !prompt || this.screen !== 'game'; this.refs['interaction-text'].textContent = prompt;
     this.refs['interaction-key'].textContent = interactionKey;
@@ -505,7 +518,8 @@ export class GameUI {
       this.mapFrame = 0;
       const destinationChanged = !!target !== !!this.routeDestination || !!target && !!this.routeDestination && Math.hypot(target.x - this.routeDestination.x, target.z - this.routeDestination.z) > 2;
       if (destinationChanged || !!vehicle !== this.routeVehicle || this.routeAge > 1.25 || !this.routeOrigin || Math.hypot(position.x - this.routeOrigin.x, position.z - this.routeOrigin.z) > 7) {
-        this.cachedRoute = target ? vehicle ? streetRoute(position, target) : findFootRoute(position, target, WORLD) : [];
+        const world=countyOpen(state)?openCountyWorld(WORLD):WORLD;
+        this.cachedRoute = target ? vehicle || position.x>COUNTY_EDGE || target.x>COUNTY_EDGE ? findStreetRoute(position, target, world) : findFootRoute(position, target, world) : [];
         this.routeOrigin = { ...position }; this.routeDestination = target ? { ...target } : null;
         this.routeVehicle = !!vehicle; this.routeAge = 0;
       }
