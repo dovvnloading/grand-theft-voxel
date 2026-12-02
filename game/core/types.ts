@@ -1,4 +1,8 @@
 import type { Equipment, Loadout, WeaponId } from '../arsenal';
+import type { CombatState, CombatSnapshot } from './combat';
+import type { CrowdPedestrian } from './crowd';
+import type { FirearmId } from '../weapon-catalog';
+
 /** Renderer-independent contracts. Distances are metres; time is seconds. */
 export interface Vec2 { x: number; z: number }
 export interface ViewBounds { minX: number; maxX: number; minZ: number; maxZ: number }
@@ -17,7 +21,7 @@ export interface VehicleSpec {
   width: number; length: number; color: number;
 }
 export interface VehicleState extends Vec2 {
-  id: string; kind: VehicleKind; role: VehicleRole; name: string;
+  id: string; kind: VehicleKind; modelId: string; role: VehicleRole; name: string;
   /** 0 faces north (-Z), positive angles turn clockwise. */
   heading: number;
   vx: number; vz: number; speed: number; health: number;
@@ -81,6 +85,8 @@ export interface NpcSnapshot extends Vec2 {
 export interface NpcState extends NpcSnapshot {
   previous: { x: number; z: number; heading: number }; moving: boolean;
   path: Vec2[]; pathIndex: number; repathTimer: number;
+  /** Transient physical reaction, never written into mission actor snapshots. */
+  reaction?: { vx: number; vz: number; time: number };
 }
 export interface FootState {
   aimX: number; aimZ: number; attackCooldown: number; attackTimer: number;
@@ -92,7 +98,23 @@ export interface GameInput {
   throttle: number; steer: number; brake: number; handbrake: boolean;
   moveX: number; moveZ: number; sprint: boolean; interact: boolean;
   attack?: boolean; dodge?: boolean; sneak?: boolean; command?: boolean; aimX?: number; aimZ?: number;
-  equip?: Equipment; reload?: boolean; aimDistance?: number;
+  equip?: Equipment; reload?: boolean; aimDistance?: number; weaponCycle?: boolean; weaponSlot?: number;
+}
+export type DamageSource = 'melee' | 'firearm' | 'vehicle' | 'explosion' | 'fire' | 'electric';
+export interface DamageImpact {
+  source: DamageSource;
+  targetId: string;
+  instigatorId?: string;
+  targetKind: 'player' | 'npc' | 'civilian' | 'vehicle' | 'world';
+  directionX: number; directionZ: number;
+  /** Strength is normalized to [0, 1]; damage remains health points. */
+  damage: number; fatal: boolean; strength: number;
+  normalX?: number; normalZ?: number;
+}
+export interface ShotTrace {
+  weapon: FirearmId;
+  fromX: number; fromZ: number; toX: number; toZ: number;
+  hitKind: 'flesh' | 'metal' | 'concrete' | 'none';
 }
 export interface Flight extends Vec2 {
   id: number; weapon: 'dead-letter' | 'roman-candle' | 'depth-charge' | 'eventide';
@@ -105,24 +127,37 @@ export interface ArsenalState extends Loadout {
   aiming: boolean; aimDistance: number; cooldown: number; reloadLeft: number; kick: number; shots: number; flights: Flight[];
 }
 export type ImpactSurface = 'stone' | 'metal' | 'actor';
-export interface ShotTrace { from: Vec2; to: Vec2; hit?: boolean; surface?: ImpactSurface; normal?: Vec2 }
-export interface WeaponEffect { weapon: WeaponId; kind: 'shot' | 'impact' | 'bounce' | 'well' | 'blast' | 'reload'; traces?: ShotTrace[]; heading?: number; surface?: ImpactSurface }
+export interface ArsenalTrace { from: Vec2; to: Vec2; hit?: boolean; surface?: ImpactSurface; normal?: Vec2 }
+export interface WeaponEffect { weapon: WeaponId; kind: 'shot' | 'impact' | 'bounce' | 'well' | 'blast' | 'reload'; traces?: ArsenalTrace[]; heading?: number; surface?: ImpactSurface }
 export type GameEventType = 'dialogue' | 'mission' | 'collision' | 'pursuit' | 'reward' | 'repair' | 'recovery' | 'vehicle' | 'combat' | 'companion';
 export interface GameEvent {
   id: number; type: GameEventType; key: string;
   text?: string; speaker?: string; value?: number; x?: number; z?: number;
   /** Contract, service kind or street find behind a city event. */
   ref?: string;
-  effect?: WeaponEffect;
+  /** Local arsenal presentation receipt (see game/core/weapons.ts). */
+  weaponFx?: WeaponEffect;
+  impact?: DamageImpact;
+  shot?: ShotTrace;
+  /** A presentation receipt. The simulation has already applied the effect. */
+  effect?: {
+    kind: 'explosion' | 'fire' | 'smoke' | 'stun' | 'heal' | 'armor' | 'repair' | 'extinguish' | 'melee' | 'launch';
+    weapon: FirearmId; radius: number; duration: number; directionX?: number; directionZ?: number;
+  };
 }
 export interface Objective { title: string; detail: string; target: Vec2 | null; label: string; progress: number }
-export interface VehicleSnapshot extends Vec2 { id: string; kind: VehicleKind; heading: number; health: number; color: number }
+export interface VehicleSnapshot extends Vec2 {
+  id: string; kind: VehicleKind;
+  /** Absent in older version 1 checkpoints; resolved to the legacy kind's model. */
+  modelId?: string;
+  heading: number; health: number; color: number;
+}
 export interface Checkpoint {
   mission: MissionState; cash: number; health: number; vehicle: VehicleSnapshot;
   /** Added to version 1 saves without breaking older checkpoints. Essential cargo stays where it was left. */
   targetVehicle?: VehicleSnapshot;
+  /** The opening delivery car while Denny's signed ticket is pending. */
   deliveryVehicle?: VehicleSnapshot;
-  sideVehicle?: VehicleSnapshot;
   /** Optional on legacy version 1 saves; the Act I continuation is additive. */
   campaign?: CampaignState;
   campaignVehicles?: VehicleSnapshot[];
@@ -132,6 +167,13 @@ export interface Checkpoint {
   city?: CityState;
   cityVehicle?: VehicleSnapshot;
   loadout?: Loadout;
+  /** Additive ticket state: absent on older version 1 checkpoints. */
+  sideJob?: SideJobState;
+  /** Preserve the issued ticket even while Mara is using another vehicle.
+   * Dispatch-desk saves wrote this alone (accepted tickets only); restoreSave migrates them. */
+  sideVehicle?: VehicleSnapshot;
+  /** Optional in legacy version 1 saves. Transient firing/reload timers reset on restore. */
+  combat?: CombatSnapshot;
   rewardLedger: string[]; sideCompleted: number;
 }
 export interface GameStats { distance: number; collisions: number; topSpeed: number; pursuitsEscaped: number; completedJobs: number }
@@ -140,6 +182,7 @@ export interface GameState {
   vehicles: VehicleState[]; player: PlayerState; wanted: WantedState;
   mission: MissionState; campaign: CampaignState; city: CityState; sideJob: SideJobState; events: GameEvent[]; eventSerial: number;
   peds: NpcState[]; foot: FootState; arsenal: ArsenalState;
+  crowd: CrowdPedestrian[]; combat: CombatState;
   rewardLedger: string[]; checkpoint: Checkpoint; stats: GameStats;
   interactHeld: boolean; recoveryTimer: number; recoveryReason: string | null;
   /** Ephemeral witnessed driving incidents; rebuilt rather than persisted across checkpoints. */

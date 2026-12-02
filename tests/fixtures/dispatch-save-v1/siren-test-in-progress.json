@@ -1,0 +1,192 @@
+{
+  "version": 1,
+  "seed": 1998,
+  "checkpoint": {
+    "mission": {
+      "id": "P00",
+      "stage": "complete",
+      "completed": true,
+      "elapsed": 0,
+      "stageTime": 0.49999999999999994,
+      "deliveryRewarded": true,
+      "rewarded": true,
+      "evidence": true,
+      "satchelRecovered": true,
+      "targetWrecked": false,
+      "failures": 0
+    },
+    "cash": 1780,
+    "health": 100,
+    "vehicle": {
+      "id": "m04-bell",
+      "kind": "coupe",
+      "x": -114,
+      "z": 72,
+      "heading": -1.5707963267948966,
+      "health": 100,
+      "color": 3702444
+    },
+    "targetVehicle": {
+      "id": "crown",
+      "kind": "sedan",
+      "x": -60,
+      "z": 44,
+      "heading": 1.5707963267948966,
+      "health": 100,
+      "color": 14144707
+    },
+    "campaign": {
+      "stage": "complete",
+      "m01Complete": true,
+      "m02Complete": true,
+      "carefulDelivery": true,
+      "m01StartHealth": 62,
+      "m02Choice": "partner",
+      "partnerRescued": true,
+      "pressureTriggered": true,
+      "distance": 120,
+      "testGate": 0,
+      "testTime": 0,
+      "testBest": 0,
+      "testSport": false,
+      "m03Complete": true,
+      "workerRecruited": true,
+      "workerSafe": true,
+      "yardProtected": true,
+      "m03Approach": "quiet",
+      "breakwaterTrust": 7,
+      "workshopUnlocked": true,
+      "freightUnlocked": true,
+      "lastPayout": 400
+    },
+    "campaignVehicles": [
+      {
+        "id": "m01-recovery",
+        "kind": "compact",
+        "x": -43,
+        "z": 44,
+        "heading": 1.5707963267948966,
+        "health": 62,
+        "color": 13611881
+      },
+      {
+        "id": "m02-freight",
+        "kind": "van",
+        "x": 53,
+        "z": 45,
+        "heading": 1.5707963267948966,
+        "health": 100,
+        "color": 5602168
+      },
+      {
+        "id": "m04-bell",
+        "kind": "coupe",
+        "x": -114,
+        "z": 72,
+        "heading": -1.5707963267948966,
+        "health": 100,
+        "color": 3702444
+      }
+    ],
+    "playerPose": {
+      "x": -114,
+      "z": 72,
+      "heading": -1.5707963267948966,
+      "vehicleId": "m04-bell"
+    },
+    "peds": [
+      {
+        "id": "m03-guard-1",
+        "role": "guard",
+        "x": 175.25301984694391,
+        "z": 30.897236461584917,
+        "heading": -1.5120405040791751,
+        "health": 60,
+        "mode": "retreat",
+        "awareness": 0,
+        "attackCooldown": 0,
+        "actionTimer": 0,
+        "stunTimer": 0,
+        "searchTimer": 0,
+        "damageCooldown": 0,
+        "patrolIndex": 0,
+        "lastKnown": {
+          "x": 177,
+          "z": 31
+        },
+        "vehicleId": null
+      },
+      {
+        "id": "m03-guard-2",
+        "role": "guard",
+        "x": 201.25424357353683,
+        "z": 27.121796959985865,
+        "heading": -1.6404509005234635,
+        "health": 60,
+        "mode": "retreat",
+        "awareness": 0,
+        "attackCooldown": 0,
+        "actionTimer": 0,
+        "stunTimer": 0,
+        "searchTimer": 0,
+        "damageCooldown": 0,
+        "patrolIndex": 0,
+        "lastKnown": {
+          "x": 203,
+          "z": 27
+        },
+        "vehicleId": null
+      },
+      {
+        "id": "m03-worker",
+        "role": "worker",
+        "x": 35,
+        "z": 45,
+        "heading": 3.141592653589793,
+        "health": 100,
+        "mode": "safe",
+        "awareness": 0,
+        "attackCooldown": 0,
+        "actionTimer": 0,
+        "stunTimer": 0,
+        "searchTimer": 0,
+        "damageCooldown": 0,
+        "patrolIndex": 0,
+        "lastKnown": {
+          "x": 218,
+          "z": 29
+        },
+        "vehicleId": null
+      }
+    ],
+    "city": {
+      "freeRoam": false,
+      "active": null,
+      "completed": {},
+      "found": [],
+      "discovered": [
+        "breakwater"
+      ],
+      "trackedContractId": null,
+      "totalEarned": 0,
+      "lastResult": null
+    },
+    "rewardLedger": [
+      "delivery_pay",
+      "p00_pay",
+      "m01_pay",
+      "m01_bonus",
+      "m02_pay",
+      "m03_pay"
+    ],
+    "sideCompleted": 0
+  },
+  "stats": {
+    "distance": 0,
+    "collisions": 0,
+    "topSpeed": 0,
+    "pursuitsEscaped": 0,
+    "completedJobs": 4
+  },
+  "time": 0.49999999999999994
+}

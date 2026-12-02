@@ -88,6 +88,10 @@ Continue can resume an existing chapter checkpoint at Mercer. Fresh games reach 
 
 After Kian is safe, return to Tess in person at Bell Auto. Enter the blue Vandal GT and cross the stripe on the old weighbridge west of the shop. Each gate records a split. The two-note flood test breaks into the lap finish while Mara retains control. Take Tess and the spare relay to the East Electric service cabinet, stop, and interact. Its lamp turns green. Bring Tess back to the shop to keep the coupe. On the apron, interact to swap road and sport handling. At the stripe, interact to start another timed lap. Both setup and best time persist.
 
+## M04 — Siren Test
+
+After Kian is safe, return to Tess in person at Bell Auto. Enter the blue Vandal GT and cross the stripe on the old weighbridge west of the shop. Each gate records a split. The two-note flood test breaks into the lap finish while Mara retains control. Take Tess and the spare relay to the East Electric service cabinet, stop, and interact. Its lamp turns green. Bring Tess back to the shop to keep the coupe. On the apron, interact to swap road and sport handling. At the stripe, interact to start another timed lap. Both setup and best time persist.
+
 ## Visible contacts
 
 Eight bounded story-contact models have distinct accessories and stage-dependent visibility: Tess, the customer, Vince, the runner, Lou, the receiver, the stranger and Lou’s safe destination appearance. Lou disappears when boarding and appears at Mercer after either outcome. The stranger is visible during M01’s return, lingers after handover and leaves through the west gate.

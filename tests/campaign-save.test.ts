@@ -9,6 +9,7 @@ import { restoreSave, serializeSave, SaveValidationError } from '../game/core/sa
 import type { CampaignState, VehicleSnapshot } from '../game/core/types';
 import { loadCheckpoint, storeCheckpoint, SAVE_PREFIX, type SaveStorage } from '../game/storage';
 import { WORLD } from '../game/world';
+import { defaultVehicleModel } from '../game/vehicle-catalog';
 
 const stages: CampaignState['stage'][] = ['m01_offer', 'm01_collect', 'm01_return', 'm02_offer', 'm02_collect', 'm02_drive', 'm02_choice', 'm02_assist', 'm02_deliver', 'm03_offer'];
 
@@ -83,7 +84,8 @@ test('every committed campaign stage and both harbor outcomes survive save and r
     const raw = campaignSave(stage, choice), before = JSON.parse(raw);
     const restored = restoreSave(raw, WORLD);
     assert.deepEqual(restored.campaign, before.checkpoint.campaign, `${stage}/${choice} state`);
-    assert.deepEqual(restored.checkpoint.campaignVehicles, before.checkpoint.campaignVehicles, `${stage}/${choice} cars`);
+    const expectedCars = before.checkpoint.campaignVehicles.map((car: VehicleSnapshot) => ({ ...car, modelId: defaultVehicleModel(car.kind).id }));
+    assert.deepEqual(restored.checkpoint.campaignVehicles, expectedCars, `${stage}/${choice} cars`);
     assert.equal(restored.player.cash, before.checkpoint.cash);
     assert.deepEqual(restored.rewardLedger, before.checkpoint.rewardLedger);
     const again = restoreSave(serializeSave(restored), WORLD);
@@ -230,7 +232,8 @@ test('v0.2 harbor endings migrate to the M03 offer without changing either outco
     assert.deepEqual(restored.campaign, expected.checkpoint.campaign);
     assert.deepEqual(restored.rewardLedger, expected.checkpoint.rewardLedger);
     assert.equal(restored.player.cash, expected.checkpoint.cash);
-    assert.deepEqual(restored.checkpoint.campaignVehicles, expected.checkpoint.campaignVehicles);
+    const expectedCars = expected.checkpoint.campaignVehicles.map((car: VehicleSnapshot) => ({ ...car, modelId: defaultVehicleModel(car.kind).id }));
+    assert.deepEqual(restored.checkpoint.campaignVehicles, expectedCars);
   }
   assert.throws(() => restoreSave(altered(campaignSave('m03_offer'), data => {
     delete data.checkpoint.campaign.workerSafe;

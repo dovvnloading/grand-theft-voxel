@@ -30,8 +30,8 @@ import type { RadioStationId } from './radio-content';
 import type { RadioStatus } from './radio';
 import { conditions, seasonMonths, seasonNames, weatherNames, type ClimateFrame, type SeasonSetting, type WeatherSetting } from './climate';
 
-export interface Settings { master: number; music: number; radioStation: RadioStationId; radioEnabled: boolean; reducedMotion: boolean; reducedFlashes: boolean; quality: 'high' | 'low'; season: SeasonSetting; weather: WeatherSetting; subtitleScale: number; sensitivity: number; bindings: Bindings }
-export const DEFAULT_SETTINGS: Settings = { master: .6, music: .48, radioStation: 'blue-hour', radioEnabled: true, reducedMotion: false, reducedFlashes: false, quality: 'high', season: 'auto', weather: 'auto', subtitleScale: 1, sensitivity: 1, bindings: { ...DEFAULT_BINDINGS } };
+export interface Settings { master: number; music: number; radioStation: RadioStationId; radioEnabled: boolean; reducedMotion: boolean; reducedFlashes: boolean; bloodIntensity: 'full' | 'reduced' | 'off'; quality: 'high' | 'low'; season: SeasonSetting; weather: WeatherSetting; subtitleScale: number; sensitivity: number; bindings: Bindings }
+export const DEFAULT_SETTINGS: Settings = { master: .6, music: .48, radioStation: 'blue-hour', radioEnabled: true, reducedMotion: false, reducedFlashes: false, bloodIntensity: 'full', quality: 'high', season: 'auto', weather: 'auto', subtitleScale: 1, sensitivity: 1, bindings: { ...DEFAULT_BINDINGS } };
 export type Screen = 'title' | 'game' | 'pause' | 'map' | 'guide' | 'settings' | 'performance' | 'campaign' | 'radio' | 'armory';
 const childScreens = ['settings', 'guide', 'performance', 'campaign', 'radio', 'armory'];
 const money = (n: number) => '$' + Math.floor(n).toLocaleString('en-US');
@@ -66,7 +66,7 @@ export class GameUI {
     root.innerHTML = markup;
     root.querySelectorAll<HTMLElement>('[id]').forEach(el => this.refs[el.id] = el);
     this.locker = new LockerView(this.refs);
-    const actions = { accelerate: 'ACCELERATE / FORWARD', reverse: 'BRAKE / BACK', left: 'STEER / MOVE LEFT', right: 'STEER / MOVE RIGHT', handbrake: 'HANDBRAKE / DODGE', interact: 'ENTER / INTERACT', sprint: 'SPRINT', attack: 'FIRE / STRIKE (ALSO LEFT CLICK)', locker: 'WEAPON LOCKER', sneak: 'HOLD TO SNEAK', command: 'COMPANION FOLLOW / WAIT' };
+    const actions = { accelerate: 'ACCELERATE / FORWARD', reverse: 'BRAKE / BACK', left: 'STEER / MOVE LEFT', right: 'STEER / MOVE RIGHT', handbrake: 'HANDBRAKE / DODGE', interact: 'ENTER / INTERACT', sprint: 'SPRINT', attack: 'FIRE / STRIKE (ALSO LEFT CLICK)', sneak: 'HOLD TO SNEAK', command: 'COMPANION FOLLOW / WAIT', reload: 'RELOAD', weaponCycle: 'NEXT WEAPON', locker: 'STREET WEAPON LOCKER' };
     this.refs['binding-list'].innerHTML = Object.entries(actions).map(([action, name]) => `<div><span id="bind-label-${action}">${name}</span><button data-action="bind" data-value="${action}" id="bind-${action}" aria-labelledby="bind-label-${action} bind-${action}">${keyLabel(settings.bindings[action as keyof Bindings])}</button></div>`).join('');
     root.querySelectorAll<HTMLElement>('[id^="bind-"]').forEach(el => this.refs[el.id] = el);
     root.addEventListener('click', e => {
@@ -220,11 +220,13 @@ export class GameUI {
     this.settings = settings;
     document.documentElement.style.setProperty('--subtitle-scale', String(settings.subtitleScale));
     document.documentElement.classList.toggle('reduced-motion', settings.reducedMotion);
+    document.documentElement.classList.toggle('reduced-flashes', settings.reducedFlashes);
     for (const key of ['master', 'music', 'subtitleScale', 'sensitivity'] as const) {
       this.refs[key + '-output'].textContent = Math.round(settings[key] * 100) + '%';
       (this.refs[key] as HTMLInputElement).value = String(settings[key]);
     }
     for (const key of ['quality', 'season', 'weather'] as const) (this.refs[key] as HTMLSelectElement).value = settings[key];
+    (this.refs.bloodIntensity as HTMLSelectElement).value = settings.bloodIntensity;
     for (const key of ['reducedMotion', 'reducedFlashes'] as const) (this.refs[key] as HTMLInputElement).checked = settings[key];
     for (const [action, key] of Object.entries(settings.bindings)) this.refs['bind-' + action].textContent = keyLabel(key);
     this.root.querySelectorAll<HTMLElement>('[data-binding]').forEach(el => {

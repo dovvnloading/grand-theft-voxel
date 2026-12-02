@@ -1,0 +1,103 @@
+{
+  "version": 1,
+  "seed": 1998,
+  "checkpoint": {
+    "mission": {
+      "id": "P00",
+      "stage": "delivery",
+      "completed": false,
+      "elapsed": 0,
+      "stageTime": 0,
+      "deliveryRewarded": false,
+      "rewarded": false,
+      "evidence": false,
+      "satchelRecovered": false,
+      "targetWrecked": false,
+      "failures": 0
+    },
+    "cash": 250,
+    "health": 100,
+    "vehicle": {
+      "id": "starter",
+      "kind": "compact",
+      "x": -80,
+      "z": 92,
+      "heading": 0,
+      "health": 100,
+      "color": 14066504
+    },
+    "targetVehicle": {
+      "id": "crown",
+      "kind": "sedan",
+      "x": -360,
+      "z": 65,
+      "heading": 1.5707963267948966,
+      "health": 0.5,
+      "color": 14144707
+    },
+    "campaign": {
+      "stage": "m01_offer",
+      "m01Complete": false,
+      "m02Complete": false,
+      "carefulDelivery": true,
+      "m01StartHealth": 62,
+      "m02Choice": null,
+      "partnerRescued": false,
+      "pressureTriggered": false,
+      "distance": 0,
+      "m03Complete": false,
+      "workerRecruited": false,
+      "workerSafe": false,
+      "yardProtected": false,
+      "m03Approach": null,
+      "breakwaterTrust": 0,
+      "workshopUnlocked": false,
+      "freightUnlocked": false,
+      "lastPayout": 0
+    },
+    "campaignVehicles": [],
+    "playerPose": {
+      "x": -80,
+      "z": 92,
+      "heading": 0,
+      "vehicleId": "starter"
+    },
+    "city": {
+      "freeRoam": true,
+      "active": {
+        "contractId": "dock-prescriptions",
+        "step": 0,
+        "elapsed": 0,
+        "vehicleId": "crown",
+        "startHealth": 100,
+        "damageTaken": 99.5,
+        "lastHealth": 1
+      },
+      "completed": {},
+      "found": [],
+      "discovered": [],
+      "trackedContractId": "dock-prescriptions",
+      "totalEarned": 0,
+      "lastResult": null
+    },
+    "cityVehicle": {
+      "id": "crown",
+      "kind": "sedan",
+      "x": -360,
+      "z": 65,
+      "heading": 1.5707963267948966,
+      "health": 1,
+      "color": 14144707
+    },
+    "rewardLedger": [],
+    "sideCompleted": 0
+  },
+  "stats": {
+    "distance": 0,
+    "collisions": 0,
+    "topSpeed": 0,
+    "pursuitsEscaped": 0,
+    "completedJobs": 0
+  },
+  "time": 0
+}

@@ -16,5 +16,5 @@
     "noUnusedParameters": false,
     "types": ["vite/client", "node"]
   },
-  "include": ["game", "tests", "vite.config.ts"]
+  "include": ["game", "tests", "scripts/combat-showcase/**/*.ts", "scripts/arsenal-qa/**/*.ts", "vite.config.ts"]
 }

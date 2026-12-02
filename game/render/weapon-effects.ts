@@ -343,7 +343,7 @@ export class WeaponEffects {
     this.trimParticles();
   }
   event(e: GameEvent, drive: boolean, reducedMotion: boolean, reducedFlashes: boolean): void {
-    const fx = e.effect;
+    const fx = e.weaponFx;
     if (e.x === undefined || e.z === undefined) return;
     if (e.key === 'weapon_wound') {
       this.stain({ x: e.x, z: e.z }, e.value ? 1.05 : 0.49, true);

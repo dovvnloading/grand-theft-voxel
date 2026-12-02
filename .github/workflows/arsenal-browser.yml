@@ -1,0 +1,31 @@
+name: Arsenal browser acceptance
+
+on:
+  workflow_call:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  chromium:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Install the Chromium test browser
+        run: npx playwright install --with-deps chromium
+      - name: Exercise the arsenal in WebGL and inspect desktop and touch controls
+        run: npm run arsenal:qa
+      - name: Keep rendering evidence and the acceptance report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: arsenal-browser-evidence
+          path: artifacts/arsenal-qa/
+          retention-days: 14

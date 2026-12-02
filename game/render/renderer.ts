@@ -16,12 +16,15 @@ import { climateAt, climateLevel, type ClimateFrame } from '../climate';
 import { createStreetLife } from './street-life';
 import { createActivityMarkers } from './activity-markers';
 import { WeaponEffects } from './weapon-effects';
-import { WEAPONS } from '../arsenal';
-import { createVehicleMesh, createCharacterMesh, disposeModel, poseCharacter, poseCharacterAction, poseVehicle } from './models';
+import { WEAPONS as ARSENAL_WEAPONS } from '../arsenal';
+import { createVehicleMesh, createCharacterMesh, disposeModel, poseCharacter, poseCharacterAction, poseCharacterWeapon, poseVehicle } from './models';
+import { ViolenceEffects, type BloodIntensity } from './violence-effects';
 import { frameCamera, groundViewBounds, streetCameraDepth } from './camera';
 import { WORLD } from '../world';
 import { CAMPAIGN_CONTACTS } from '../campaign-content';
 import { M03_ENCOUNTER } from '../m03-content';
+import { resolveVehicleModel } from '../vehicle-catalog';
+import { WEAPONS, weaponDefinition } from '../weapon-catalog';
 import type { GameEvent, GameState, GameInput, NpcState, Vec2 } from '../core/types';
 import { activePosition, objectiveFor } from '../core/simulation';
 
@@ -42,7 +45,7 @@ const damp = (a: number, b: number, rate: number, dt: number) => THREE.MathUtils
 const angleLerp = (a: number, b: number, t: number) => a + Math.atan2(Math.sin(b - a), Math.cos(b - a)) * t;
 
 /** Match the simulation's opaque footprint rule so awareness never paints through cover. */
-function sightDistance(x: number, z: number, dx: number, dz: number, limit: number): number {
+function sightDistance(x: number, z: number, dx: number, dz: number, limit: number, state: GameState): number {
   let closest = limit;
   for (const obstacle of WORLD.obstacles) {
     if (obstacle.height < 1.6) continue;
@@ -62,6 +65,13 @@ function sightDistance(x: number, z: number, dx: number, dz: number, limit: numb
     }
     if (near <= far && far >= 0) closest = Math.max(0, near - .08);
   }
+  for (const hazard of state.combat.hazards) {
+    if (hazard.kind !== 'smoke' || hazard.remaining <= 0) continue;
+    const ox = hazard.x - x, oz = hazard.z - z, projection = ox * dx + oz * dz;
+    const discriminant = hazard.radius * hazard.radius - (ox * ox + oz * oz - projection * projection);
+    if (discriminant < 0 || projection + Math.sqrt(discriminant) < 0) continue;
+    closest = Math.min(closest, Math.max(0, projection - Math.sqrt(discriminant)));
+  }
   return closest;
 }
 
@@ -73,6 +83,7 @@ export class GameRenderer {
   readonly canvas: HTMLCanvasElement;
   reducedMotion = false;
   reducedFlashes = false;
+  bloodIntensity: BloodIntensity = 'full';
   quality: 'high' | 'low' = 'high';
   zoom = 1;
   private city: ReturnType<typeof createCity>;
@@ -110,6 +121,7 @@ export class GameRenderer {
   private lightTargets: THREE.Object3D[] = [];
   private particlePool: Particle[] = [];
   private particleMesh: THREE.InstancedMesh;
+  private violenceEffects: ViolenceEffects;
   private matrix = new THREE.Object3D();
   private streetLife: ReturnType<typeof createStreetLife>;
   private weapons: WeaponEffects;
@@ -153,6 +165,7 @@ export class GameRenderer {
     this.atmosphere = new Atmosphere(this.scene, this.sun, this.surfaceUniforms);
     this.city = createCity(this.scene, this.surfaceUniforms);
     this.lighting = new CityLighting(this.scene, this.renderer, this.surfaceUniforms);
+    this.violenceEffects = new ViolenceEffects(this.scene, WORLD);
     this.scene.add(this.player);
     this.weapons = new WeaponEffects(this.scene, model => this.lighting.apply(model));
 
@@ -372,14 +385,17 @@ export class GameRenderer {
       const health = THREE.MathUtils.clamp(actor.health / (guard ? 60 : 100), 0, 1);
       view.health.scale.x = Math.max(.001, health); view.health.position.x = -1.2 + health * 1.2;
       view.health.material.color.setHex(health < .3 ? 0xff7860 : guard ? 0xe8b077 : 0x8be5d6);
-      view.awareness.visible = guard && actor.mode !== 'retreat';
+      const downed = actor.mode === 'downed';
+      view.status.visible = !downed;
+      view.awareness.visible = guard && actor.mode !== 'retreat' && !downed;
       view.awareness.scale.x = Math.max(.001, actor.awareness); view.awareness.position.x = -1.2 + actor.awareness * 1.2;
       const alert = actor.mode === 'chase' || actor.mode === 'windup';
       view.indicator.visible = !guard || (actor.mode !== 'downed' && actor.awareness > .08);
       view.indicator.material.color.setHex(guard ? alert ? 0xf26a4b : 0xffd581 : actor.mode === 'waiting' ? 0xf3d28f : 0x8be5d6);
       view.indicator.rotation.z = !guard && actor.mode === 'waiting' ? Math.PI : 0;
-      view.ring.visible = !riding && actor.mode !== 'downed';
-      view.ring.material.color.setHex(actor.damageCooldown > 0 ? 0xff8b6b : guard ? alert ? 0xf27853 : 0xe7b864 : 0x8be5d6);
+      view.ring.visible = !riding && !downed;
+      const status = state.combat.statuses.find(effect => effect.targetKind === 'npc' && effect.targetId === actor.id);
+      view.ring.material.color.setHex(status?.kind === 'stun' ? 0x8ed7dc : status?.kind === 'burn' ? 0xdba34e : actor.damageCooldown > 0 ? 0xff8b6b : guard ? alert ? 0xf27853 : 0xe7b864 : 0x8be5d6);
       view.ring.rotation.z = actor.mode === 'stunned' && !this.reducedMotion ? this.time * 2.5 : guard ? 0 : Math.PI / 4;
       view.warning.visible = actor.mode === 'windup'; view.warning.rotation.z = -heading;
       view.warning.scale.setScalar(.75 + (1 - Math.min(1, actor.actionTimer / .6)) * .25);
@@ -390,7 +406,7 @@ export class GameRenderer {
         data.setXYZ(0, 0, 0, 0);
         for (let i = 0; i <= CONE_SEGMENTS; i++) {
           const angle = heading - M03_ENCOUNTER.guardHalfAngle + i / CONE_SEGMENTS * M03_ENCOUNTER.guardHalfAngle * 2;
-          const dx = Math.sin(angle), dz = -Math.cos(angle), length = sightDistance(x, z, dx, dz, M03_ENCOUNTER.guardSightRange);
+          const dx = Math.sin(angle), dz = -Math.cos(angle), length = sightDistance(x, z, dx, dz, M03_ENCOUNTER.guardSightRange, state);
           data.setXYZ(i + 1, dx * length, 0, dz * length);
         }
         data.needsUpdate = true;
@@ -418,6 +434,7 @@ export class GameRenderer {
     this.cameraDepth = streetCameraDepth(p, WORLD, this.cameraHeight, this.reducedMotion ? 48 : 78);
     this.previous.clear();
     this.shake = 0;
+    this.violenceEffects.clear(); this.particlePool.length = 0;
     this.playerStride = 0; this.playerGait = 0;
     poseCharacter(this.player, 0, 0);
     this.updateCamera();
@@ -442,10 +459,19 @@ export class GameRenderer {
   }
   weaponEvent(event:GameEvent,inVehicle:boolean):void {
     this.weapons.event(event,inVehicle,this.reducedMotion,this.reducedFlashes);
-    if(event.effect?.kind==='blast' || event.effect?.kind==='shot'){
-      this.streetLife.disturb(event.x!,event.z!,event.effect.kind==='blast'?21:13);
-      if(event.effect.kind==='blast'&&!this.reducedMotion)this.shake=Math.max(this.shake,.26);
-    }
+    // Crowd panic comes from the simulation's gunfire report; this is camera feedback only.
+    if (event.weaponFx?.kind === 'blast' && !this.reducedMotion) this.shake = Math.max(this.shake, .26);
+  }
+
+  /** Presentation consumes authoritative events once; it never applies damage. */
+  combatEvent(event: GameEvent): void {
+    this.violenceEffects.configure({ bloodIntensity: this.bloodIntensity, quality: this.quality,
+      reducedMotion: this.reducedMotion, reducedFlashes: this.reducedFlashes });
+    this.violenceEffects.event(event);
+    if (this.reducedMotion) return;
+    if (event.key === 'weapon_fired' && event.shot) this.shake = Math.max(this.shake, WEAPONS[event.shot.weapon].impactStrength * .14);
+    if (event.effect?.kind === 'explosion') this.shake = Math.max(this.shake, Math.min(.28, event.effect.radius * .025));
+    if (event.impact?.targetKind === 'player') this.shake = Math.max(this.shake, Math.min(.32, event.impact.strength * .32));
   }
 
   private spawnParticle(x: number, z: number, y: number, color: number, life: number, size: number, speed: number): void {
@@ -469,11 +495,11 @@ export class GameRenderer {
       const visible = entity.id === state.player.vehicleId || entity.x >= view.minX - 32 && entity.x <= view.maxX + 32 && entity.z >= view.minZ - 32 && entity.z <= view.maxZ + 32;
       if (mesh) mesh.visible = visible;
       if (!visible) continue;
-      if (mesh && (mesh.userData.kind !== entity.kind || mesh.userData.color !== entity.color)) {
+      if (mesh && (mesh.userData.kind !== entity.kind || mesh.userData.modelId !== resolveVehicleModel(entity).id || mesh.userData.color !== entity.color)) {
         disposeModel(mesh); this.actors.delete(entity.id); mesh = undefined;
       }
       if (!mesh) {
-        mesh = createVehicleMesh(entity.kind, entity.color);
+        mesh = createVehicleMesh(entity.kind, entity.color, entity.modelId);
         this.lighting.apply(mesh); this.actors.set(entity.id, mesh); this.scene.add(mesh);
       }
       const previous = this.previous.get(entity.id) ?? entity;
@@ -497,23 +523,39 @@ export class GameRenderer {
     this.playerGait = damp(this.playerGait, !vehicle && state.player.moving ? 1 : 0, 12, dt);
     this.playerStride += dt * this.playerGait * (state.player.sprinting ? 16 : 10);
     poseCharacter(this.player, this.playerStride, this.playerGait, state.player.sprinting);
-    const weapon=state.arsenal.equipped;
-    poseCharacterAction(this.player, { strike: state.foot.attackTimer / .22, dodge: state.foot.dodgeTimer / .24, sneaking: state.foot.sneaking,
-      armed:weapon!=='unarmed', oneHanded:weapon!=='unarmed' && (WEAPONS[weapon].oneHanded || weapon==='depth-charge'), recoil:this.reducedMotion?0:state.arsenal.kick,reloading:state.arsenal.reloadLeft>0 });
+    // Exactly one arsenal is drawn at a time; each poses its own weapon.
+    const arsenalWeapon = state.arsenal.equipped;
+    const equipment = arsenalWeapon !== 'unarmed' ? undefined : weaponDefinition(state.combat.equipped);
+    const armed = arsenalWeapon !== 'unarmed' || !!equipment;
+    const actionDuration = equipment?.mode === 'melee' ? Math.max(.22, Math.min(.5, equipment.interval * .65)) : equipment?.mode === 'utility' ? .55 : .32;
+    const equipmentAction = this.reducedMotion || !equipment ? 0 : Math.min(1, state.combat.actionTimer / actionDuration);
+    if (arsenalWeapon !== 'unarmed') {
+      poseCharacterAction(this.player, { strike: state.foot.attackTimer / .22, dodge: state.foot.dodgeTimer / .24, sneaking: state.foot.sneaking, downed: state.player.health <= 0,
+        armed: true, oneHanded: ARSENAL_WEAPONS[arsenalWeapon].oneHanded || arsenalWeapon === 'depth-charge', recoil: this.reducedMotion ? 0 : state.arsenal.kick, reloading: state.arsenal.reloadLeft > 0 });
+      poseCharacterWeapon(this.player, 'unarmed', 0, false, 0);
+    } else {
+      const recoil = this.reducedMotion ? 0 : state.combat.muzzleTimer / .09;
+      const playerStunned = state.combat.statuses.some(status => status.targetKind === 'player' && status.kind === 'stun');
+      poseCharacterAction(this.player, { stunned: playerStunned, strike: armed ? 0 : state.foot.attackTimer / .22, dodge: state.foot.dodgeTimer / .24,
+        sneaking: state.foot.sneaking, downed: state.player.health <= 0, armed, recoil, reloading: state.combat.reloadTimer > 0, weaponMode: equipment?.mode, equipmentAction });
+      poseCharacterWeapon(this.player, state.player.health <= 0 ? 'unarmed' : state.combat.equipped, recoil, state.combat.reloadTimer > 0, equipmentAction);
+    }
     const displayedPosition = vehicle ? this.actors.get(vehicle.id)!.position : this.player.position;
     this.weapons.update(state,displayedPosition,dt,titleMode,this.reducedMotion,this.reducedFlashes);
     this.playerRing.visible = !titleMode;
     this.playerRing.position.set(displayedPosition.x, .27, displayedPosition.z);
     this.playerRing.scale.setScalar(vehicle ? 1.75 : 1);
     (this.playerRing.material as THREE.MeshBasicMaterial).opacity = vehicle ? .16 : .65;
+    (this.playerRing.material as THREE.MeshBasicMaterial).color.setHex(state.combat.armor > 0 ? 0x88bdd2 : 0x96cab8);
     const aimHeading = Math.atan2(state.foot.aimX, -state.foot.aimZ);
-    this.aimArrow.visible = !vehicle && !titleMode && weapon==='unarmed';
+    this.aimArrow.visible = !vehicle && !titleMode && arsenalWeapon === 'unarmed';
     this.aimArrow.position.set(displayedPosition.x + state.foot.aimX * 1.85, .28, displayedPosition.z + state.foot.aimZ * 1.85);
     this.aimArrow.rotation.y = -aimHeading;
-    this.aimArrow.material.color.setHex(state.foot.sneaking ? 0x8cdcc7 : 0xf4dc9a);
-    this.strikeArc.visible = !vehicle && !titleMode && state.foot.attackTimer > 0;
+    this.aimArrow.material.color.setHex(state.combat.hitMarker > 0 ? 0xff8e7a : state.combat.reloadTimer > 0 ? 0x9ba8aa : state.foot.sneaking ? 0x8cdcc7 : 0xf4dc9a);
+    this.strikeArc.visible = !vehicle && !titleMode && ((!armed && state.foot.attackTimer > 0) || equipment?.mode === 'melee' && state.combat.actionTimer > 0);
+    this.strikeArc.scale.setScalar(equipment?.mode === 'melee' ? Math.min(1.35, equipment.range / 2.2) : 1);
     this.strikeArc.position.set(displayedPosition.x, .29, displayedPosition.z); this.strikeArc.rotation.z = -aimHeading;
-    this.strikeArc.material.opacity = this.reducedFlashes ? .45 : .35 + state.foot.attackTimer / .22 * .5;
+    this.strikeArc.material.opacity = this.reducedFlashes ? .4 : .35 + Math.min(1, Math.max(state.foot.attackTimer / .22, equipmentAction)) * .4;
 
     const objective = objectiveFor(state, WORLD);
     const nearbyProp = objective.target && ['offer', 'ticket', 'debrief'].includes(state.mission.stage) &&
@@ -534,22 +576,30 @@ export class GameRenderer {
     this.atmosphere.update(climate, state.time, this.focus, this.viewHeight, this.canvas.height, this.quality === 'low', this.reducedMotion, this.reducedFlashes);
     frameSun(this.sun, this.camera, this.focus, this.surfaceUniforms);
     this.lightNearestStreetLamp(displayedPosition);
+    const playerVehicleMesh = vehicle ? this.actors.get(vehicle.id) : undefined;
+    const singleHeadlight = playerVehicleMesh?.userData.visualBody === 'motorcycle' || playerVehicleMesh?.userData.visualBody === 'scooter';
     for (let i = 0; i < 2; i++) {
       // Keep the shader light count stable when Mara gets out or a car is wrecked.
-      this.headlights[i].intensity = vehicle && vehicle.health > 0 ? 28 : 0;
-      if (vehicle) {
-        const heading = -this.actors.get(vehicle.id)!.rotation.y;
+      this.headlights[i].intensity = vehicle && vehicle.health > 0 && !(singleHeadlight && i === 1) ? 28 : 0;
+      if (playerVehicleMesh) {
+        const heading = -playerVehicleMesh.rotation.y;
         const rightX = Math.cos(heading), rightZ = Math.sin(heading);
         const fX = Math.sin(heading), fZ = -Math.cos(heading);
-        const sign = i === 0 ? -.65 : .65;
-        this.headlights[i].position.set(displayedPosition.x + rightX * sign + fX * 1.7, 1.1, displayedPosition.z + rightZ * sign + fZ * 1.7);
-        this.lightTargets[i].position.set(displayedPosition.x + fX * 20, 0, displayedPosition.z + fZ * 20);
+        const side = singleHeadlight ? 0 : (i === 0 ? -1 : 1) * playerVehicleMesh.userData.headlightSide;
+        const front = playerVehicleMesh.userData.headlightFront;
+        this.headlights[i].position.set(displayedPosition.x + rightX * side + fX * front,
+          displayedPosition.y + playerVehicleMesh.userData.headlightY, displayedPosition.z + rightZ * side + fZ * front);
+        this.lightTargets[i].position.set(displayedPosition.x + fX * (front + 20), 0, displayedPosition.z + fZ * (front + 20));
       }
     }
-    this.streetLife.update(state, dt, this.focus, view);
+    this.streetLife.update(state, dt, this.focus, view, alpha);
     this.activityMarkers.update(state, this.camera, this.focus, titleMode);
     this.updateStoryContacts(state);
     this.updateEncounterActors(state, dt, alpha, titleMode);
+    this.violenceEffects.configure({ bloodIntensity: this.bloodIntensity, quality: this.quality,
+      reducedMotion: this.reducedMotion, reducedFlashes: this.reducedFlashes });
+    this.violenceEffects.root.visible = !titleMode;
+    this.violenceEffects.update(state, dt, view);
     if (!this.reducedMotion && vehicle && speed > 8) {
       const snow = this.surfaceUniforms.uSnowCover.value, wet = this.surfaceUniforms.uWet.value;
       const spray = input.handbrake ? 1 : Math.max(snow, wet);
@@ -651,6 +701,7 @@ export class GameRenderer {
 
   dispose(): void {
     this.resizeObserver.disconnect(); this.city.dispose(); this.atmosphere.dispose();
+    this.violenceEffects.dispose();
     this.actors.forEach(disposeModel); this.actors.clear();
     this.streetLife.dispose(); this.activityMarkers.dispose(); this.weapons.dispose();
     this.storyContacts.forEach(disposeModel); this.storyContacts.clear();

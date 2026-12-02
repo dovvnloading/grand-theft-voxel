@@ -10,6 +10,10 @@ permissions:
   contents: read
 
 jobs:
+  arsenal-browser:
+    name: Validate arsenal rendering and controls
+    uses: ./.github/workflows/arsenal-browser.yml
+
   first-playable:
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -22,7 +26,10 @@ jobs:
       - run: npm ci
       - run: npm test
       - run: npm run build
+      - name: Audit vehicle handling, placement and seeded city traffic
+        run: npm run vehicles:qa -- --json dist/vehicle-qa-report.json
       - uses: actions/upload-artifact@v4
+        if: always()
         with:
           name: low-water-browser-build
           path: dist/
@@ -36,7 +43,7 @@ jobs:
   deploy-pages:
     name: Publish the game to GitHub Pages
     if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
-    needs: first-playable
+    needs: [first-playable, arsenal-browser]
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:

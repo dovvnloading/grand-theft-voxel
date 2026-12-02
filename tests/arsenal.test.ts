@@ -62,7 +62,7 @@ function lot(obstacles: Collider[] = []) {
   return { state, world, park, run, fire };
 }
 const wall: Collider = { id: 'wall', x: 11, z: 0, width: 1, depth: 20, height: 8 };
-const lastShot = (s: GameState) => s.events.filter((e) => e.effect?.kind === 'shot').at(-1)!.effect!;
+const lastShot = (s: GameState) => s.events.filter((e) => e.weaponFx?.kind === 'shot').at(-1)!.weaponFx!;
 
 test('all eight slots fire once through normal gameplay input and can be holstered', () => {
   for (const id of WEAPON_IDS) {
@@ -175,7 +175,7 @@ test('Dock Charge lands at cursor range, waits, then damages the area once', () 
   assert.equal(car.health, 100);
   a.run(60);
   assert.ok(car.health < 100);
-  assert.equal(a.state.events.filter((e) => e.effect?.kind === 'blast').length, 1);
+  assert.equal(a.state.events.filter((e) => e.weaponFx?.kind === 'blast').length, 1);
 });
 
 test('Undertow attracts visible cars before the final pulse and ignores a nonfinite cursor range', () => {

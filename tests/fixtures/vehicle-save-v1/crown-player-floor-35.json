@@ -1,0 +1,82 @@
+{
+  "version": 1,
+  "seed": 1998,
+  "checkpoint": {
+    "mission": {
+      "id": "P00",
+      "stage": "escape",
+      "completed": false,
+      "elapsed": 0,
+      "stageTime": 0,
+      "deliveryRewarded": true,
+      "rewarded": false,
+      "evidence": false,
+      "satchelRecovered": false,
+      "targetWrecked": false,
+      "failures": 0
+    },
+    "cash": 330,
+    "health": 100,
+    "vehicle": {
+      "id": "crown",
+      "kind": "sedan",
+      "x": 47,
+      "z": -47,
+      "heading": 1.5707963267948966,
+      "health": 35,
+      "color": 14144707
+    },
+    "targetVehicle": {
+      "id": "crown",
+      "kind": "sedan",
+      "x": 47,
+      "z": -47,
+      "heading": 1.5707963267948966,
+      "health": 17,
+      "color": 14144707
+    },
+    "campaign": {
+      "stage": "m01_offer",
+      "m01Complete": false,
+      "m02Complete": false,
+      "carefulDelivery": true,
+      "m01StartHealth": 62,
+      "m02Choice": null,
+      "partnerRescued": false,
+      "pressureTriggered": false,
+      "distance": 0,
+      "m03Complete": false,
+      "workerRecruited": false,
+      "workerSafe": false,
+      "yardProtected": false,
+      "m03Approach": null,
+      "breakwaterTrust": 0,
+      "workshopUnlocked": false,
+      "freightUnlocked": false,
+      "lastPayout": 0
+    },
+    "campaignVehicles": [],
+    "city": {
+      "freeRoam": false,
+      "active": null,
+      "completed": {},
+      "found": [],
+      "discovered": [],
+      "trackedContractId": null,
+      "totalEarned": 0,
+      "lastResult": null
+    },
+    "rewardLedger": [
+      "delivery_pay"
+    ],
+    "sideCompleted": 0
+  },
+  "stats": {
+    "distance": 0,
+    "collisions": 0,
+    "topSpeed": 0,
+    "pursuitsEscaped": 0,
+    "completedJobs": 0
+  },
+  "time": 0
+}

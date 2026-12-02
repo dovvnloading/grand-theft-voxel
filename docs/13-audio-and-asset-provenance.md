@@ -67,6 +67,12 @@ The local Opus files in `public/audio/sfx` cover all 58 ElevenLabs Sound Effects
 
 Every recorded layer keeps its procedural stand-in for a missing or failed file. Creative listening, loop-seam approval in play and the release review in the [audio plan](18-radio-and-city-audio-plan.md#downloads-provenance-and-release-boundaries) remain open.
 
+## Vehicle fleet geometry
+
+The [vehicle expansion](24-vehicle-expansion.md) adds 172 models to the five original vehicles, for 177 fictional models across 29 procedural body families. Model names, specifications, paint, liveries, and availability rules are authored in `game/vehicle-roster.ts`; `game/render/models.ts` builds their geometry locally from voxel primitives. The fleet imports no vehicle meshes, image textures, manufacturer logos, franchise models, or external runtime assets. Its renderer uses the project's existing Three.js dependency.
+
+The [fleet contact sheet](screenshots/vehicle-fleet.svg) is a deterministic offline orthographic rendering of the generated geometry. It is review artwork derived from the production model code, not a captured gameplay frame or a new external asset source. The development showroom likewise constructs models through the production renderer. This expansion does not introduce new audio recordings, a per-model recorded engine library, or changes to the repository license.
+
 ## Asset and licensing boundaries
 
 This audio/content pass imports no raster images, fonts, music, recordings, character likenesses, or franchise assets. The implementation does not change the repository's existing `LICENSE` file. Source dependencies retain their own licenses and must be included in a release dependency/notice review; this document does not assert that a code license clears the working title or future contributed art and music.
@@ -79,4 +85,16 @@ The [harbor cover](showcase/rising-tides-syndicate.webp) is promotional artwork 
 
 > Add the exact title “RISING TIDES: SYNDICATE” to this wide voxel harbor illustration for the game README. Set “RISING TIDES:” in large condensed ivory capitals and “SYNDICATE” below in amber, with a subtle worn print texture. Place the two lines over the dark water at upper left. Keep the car, cranes, rain, framing and wide aspect ratio. Add no other words or logos.
 
-The [street](showcase/street-traffic.jpg), [atlas](showcase/atlas.jpg) and [Mercer Diner](showcase/mercer-briefing.jpg) images are captures of v0.4.0 running in Chrome. The small [object icons](showcase/icons) and [district postcards](showcase/districts) are original pixel illustrations drawn for the README.
+### Gameplay replays
+
+The current README uses three real gameplay clips: [driving through Breakwater](showcase/gameplay/night-drive.gif), [answering the harbor payphone](showcase/gameplay/street-life.gif) and [a police pursuit through Blackglass](showcase/gameplay/after-hours.gif). They are scripted input replays rendered by the game’s existing simulation, Three.js renderer and HUD modules, using source revision [`eb76f5a`](https://github.com/dovvnloading/grand-theft-voxel/commit/eb76f5a1fb5beb0886f9681c29a50f59e3065642).
+
+The capture harness advances normal inputs at 60 simulation steps per second and records actual rendered frames at 15 fps. Source frames are 1280 × 800; the GIFs sample that footage at 12 fps and 800 × 500, using light grain reduction, a 96-color palette and Gifsicle optimization. The driving clip lasts 10 seconds; the phone and pursuit clips last 9 seconds each. Playback follows simulation time and does not measure the capture machine’s performance. The driving and phone scenes idle for six simulation seconds before recording to let the initial district announcement finish.
+
+The pursuit is reached through approximately 95.33 seconds of input-driven opening play, including the first delivery, Denny’s desk and acquisition of the Crown sedan. It uses the police response created by the simulation, without relocating actors or setting mission-completion flags. The small development-only capture entry is separate from the production game entry point.
+
+The [still-image gallery and regeneration guide](showcase/gameplay/README.md) includes WebP frames, tool requirements and reproduction commands. Scene definitions are in [`scripts/showcase/scenes.ts`](../scripts/showcase/scenes.ts); [`scripts/capture-showcase.mjs`](../scripts/capture-showcase.mjs) produces the media. The existing harbor cover remains promotional artwork; the new GIFs and still frames show rendered gameplay.
+
+### Earlier showcase assets
+
+The [street](showcase/street-traffic.jpg), [atlas](showcase/atlas.jpg) and [Mercer Diner](showcase/mercer-briefing.jpg) JPEGs are earlier v0.4.0 Chrome captures retained as historical assets. The current README uses the newer gameplay clips instead. The small [object icons](showcase/icons) and [district postcards](showcase/districts) are original pixel illustrations drawn for the earlier README.

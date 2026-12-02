@@ -1,10 +1,14 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { resolveVehicleModel } from '../vehicle-catalog';
+import { WEAPONS, type WeaponId } from '../weapon-catalog';
 
 export type VehicleMeshKind = 'compact' | 'sedan' | 'coupe' | 'van' | 'patrol';
 
 interface VehicleRig {
   wheels: THREE.Bone[];
+  wheelRadii: number[];
+  rider?: THREE.Bone;
   brake: THREE.MeshStandardMaterial;
   headlight: THREE.MeshStandardMaterial;
   beams: THREE.Mesh;
@@ -39,10 +43,11 @@ function poseDamage(rig: VehicleRig, level: number, length: number): void {
   rig.headlight.emissiveIntensity = level === 3 ? 0 : level === 2 ? .75 : 2;
 }
 
-export function poseVehicle(model: THREE.Group, state: { steering: number; wheelSpin: number; brakeLight: boolean; siren: boolean; health?: number }, time: number, reducedFlashes = false): void {
+export function poseVehicle(model: THREE.Group, state: { steering: number; wheelSpin: number; brakeLight: boolean; siren: boolean; health?: number; driver?: string | null }, time: number, reducedFlashes = false): void {
   const rig = model.userData.vehicleRig as VehicleRig | undefined;
   if (!rig) return;
-  for (const wheel of rig.wheels) wheel.rotation.set(-(state.wheelSpin % (Math.PI * 2)), wheel.name === 'wheel-front' ? -state.steering * .48 : 0, 0, 'YXZ');
+  for (const [index, wheel] of rig.wheels.entries()) wheel.rotation.set(-((state.wheelSpin * .36 / rig.wheelRadii[index]) % (Math.PI * 2)), wheel.name === 'wheel-front' ? -state.steering * .48 : 0, 0, 'YXZ');
+  if (rig.rider) rig.rider.scale.setScalar(state.driver ? 1 : 0);
   const health = state.health ?? 100;
   poseDamage(rig, health <= 0 ? 3 : health < 32 ? 2 : health < 68 ? 1 : 0, model.userData.length);
   rig.brake.emissiveIntensity = health <= 0 ? 0 : state.brakeLight ? 5 : 1.3;
@@ -67,7 +72,7 @@ export function poseCharacter(model: THREE.Group, phase: number, amount: number,
 export function poseCharacterAction(model: THREE.Group, action: {
   strike?: number; dodge?: number; sneaking?: boolean; windup?: number;
   stunned?: boolean; downed?: boolean; retreating?: boolean;
-  armed?: boolean; oneHanded?: boolean; recoil?: number; reloading?: boolean;
+  armed?: boolean; oneHanded?: boolean; recoil?: number; reloading?: boolean; weaponMode?: string; equipmentAction?: number;
 }): void {
   const rig = model.userData.characterRig as CharacterRig | undefined;
   if (!rig) return;
@@ -86,7 +91,8 @@ export function poseCharacterAction(model: THREE.Group, action: {
     rig.root.position.y -= .32; rig.root.rotation.x = -.65;
     rig.leftArm.rotation.set(.8, -.25, -.2); rig.rightArm.rotation.set(.95, .25, .2);
     rig.leftLeg.rotation.x += .5; rig.rightLeg.rotation.x -= .5;
-  } else if (action.armed) {
+  } else if (action.armed && action.weaponMode === undefined) {
+    // Street-supply arsenal pose; catalog weapons always pass a weaponMode and use the branch below.
     const kick=action.recoil ?? 0;
     rig.rightArm.rotation.set(action.reloading ? .67 : 1.20+kick*.20,-.10,-.07);
     if (!action.oneHanded || action.reloading) rig.leftArm.rotation.set(.99,.48,-.51);
@@ -98,8 +104,168 @@ export function poseCharacterAction(model: THREE.Group, action: {
   } else if ((action.windup ?? 0) > 0) {
     rig.rightArm.rotation.set(-.65, -.25, -.3);
     rig.leftArm.rotation.set(.7, .1, .1); rig.root.rotation.y = .22;
+  } else if (action.armed) {
+    const movement = Math.sin(THREE.MathUtils.clamp(action.equipmentAction ?? 0, 0, 1) * Math.PI);
+    if (action.reloading) {
+      rig.rightArm.rotation.set(.9, -.2, -.2); rig.leftArm.rotation.set(.7, .6, -.15);
+    } else if (action.weaponMode === 'melee') {
+      rig.rightArm.rotation.set(.8 + movement * .8, -.8 + movement * 1.5, -.15);
+      rig.leftArm.rotation.set(.55, .15, .12); rig.root.rotation.y = -.16 + movement * .32;
+    } else if (action.weaponMode === 'throwable') {
+      rig.rightArm.rotation.set(.55 + movement * 1.7, .05, -.12);
+      rig.leftArm.rotation.set(.65, .15, .1);
+    } else if (action.weaponMode === 'utility') {
+      rig.rightArm.rotation.set(.8 + movement * .15, -.2, -.22);
+      rig.leftArm.rotation.set(.8, .35, .15);
+    } else {
+      const recoil = THREE.MathUtils.clamp(action.recoil ?? 0, 0, 1);
+      rig.rightArm.rotation.set(1.5 + recoil * .16, .05, -.05);
+      rig.leftArm.rotation.set(1.25 + recoil * .08, -.38, .18);
+      rig.root.rotation.x += recoil * .035;
+    }
   } else if (action.retreating) {
     rig.leftArm.rotation.x = 1.1; rig.rightArm.rotation.x = 1.1;
+  }
+}
+
+type CharacterWeapon = WeaponId;
+
+/** Authored family geometry. Barrel, magazine and stock shapes follow the weapon's role. */
+export function createCharacterWeapon(kind: Exclude<CharacterWeapon, 'unarmed'>): THREE.Group {
+  const definition = WEAPONS[kind];
+  const group = new THREE.Group(); group.name = `held-${kind}`;
+  group.userData.weaponId = kind; group.userData.silhouette = definition.silhouette;
+  const steel = new THREE.MeshStandardMaterial({ color: 0x32464c, roughness: .5, metalness: .35 });
+  const grip = new THREE.MeshStandardMaterial({ color: 0x705644, roughness: .85 });
+  const accent = new THREE.MeshStandardMaterial({ color: definition.color, roughness: .55 });
+  const edge = new THREE.MeshStandardMaterial({ color: 0xc1d2cf, roughness: .4, metalness: .6 });
+  const usedMaterials = new Set<THREE.Material>();
+  const b = (material: THREE.MeshStandardMaterial, x: number, y: number, z: number, w: number, h: number, l: number) => { usedMaterials.add(material); return box(group, material, x, y, z, w, h, l); };
+  const shape = definition.silhouette;
+  if (definition.mode === 'melee') {
+    b(grip, 0, 0, .04, .12, .12, .34);
+    if (shape === 'knife' || shape === 'machete') {
+      const length = shape === 'machete' ? .78 : .43;
+      b(edge, 0, .015, -.19 - length / 2, shape === 'machete' ? .19 : .11, .055, length);
+      b(edge, -.025, .015, -.22 - length, .06, .055, .14);
+      b(steel, 0, 0, -.16, .28, .1, .07);
+    } else if (shape === 'bat') {
+      b(grip, 0, 0, -.47, .17, .17, .78); b(grip, 0, 0, -.87, .22, .22, .18);
+      b(accent, 0, 0, .22, .19, .19, .07);
+    } else if (shape === 'crowbar') {
+      b(steel, 0, 0, -.46, .1, .1, .82); b(edge, 0, -.08, -.88, .11, .23, .1);
+      b(edge, 0, -.17, -.81, .14, .07, .2); b(accent, 0, 0, -.18, .12, .12, .2);
+    } else if (shape === 'baton') {
+      b(steel, 0, 0, -.44, .13, .13, .73); b(steel, .19, 0, -.14, .35, .13, .13);
+      b(accent, 0, 0, -.79, .15, .15, .055);
+    } else if (shape === 'hammer') {
+      b(grip, 0, 0, -.43, .12, .14, .8); b(steel, 0, 0, -.83, .63, .26, .26);
+      b(edge, -.33, 0, -.83, .09, .29, .29); b(edge, .33, 0, -.83, .09, .29, .29);
+    } else if (shape === 'hatchet') {
+      b(grip, 0, 0, -.38, .11, .12, .66); b(steel, .14, 0, -.69, .37, .16, .22);
+      b(edge, .35, 0, -.69, .13, .18, .38);
+    }
+  } else if (shape === 'pistol' || shape === 'revolver') {
+    const heavy = definition.damage >= 48, suppressed = definition.noiseRadius < 35;
+    const length = heavy ? .61 : .45;
+    b(steel, 0, .045, -.08, heavy ? .19 : .15, .16, length);
+    b(grip, 0, -.13, .075, .13, .28, .17); b(accent, 0, .14, -.19, .055, .04, .045);
+    if (shape === 'revolver') {
+      b(edge, 0, .025, .035, .27, .19, .19); b(steel, 0, -.14, -.09, .18, .05, .22);
+      b(steel, 0, .035, -.44, .12, .12, heavy ? .35 : .2);
+    } else if (definition.effect === 'stun') {
+      b(accent, -.055, .04, -.36, .045, .075, .16); b(accent, .055, .04, -.36, .045, .075, .16);
+      b(accent, 0, -.08, -.12, .2, .09, .13);
+    } else if (definition.burstCount) {
+      b(steel, 0, -.25, .025, .12, .16, .16); b(accent, .085, .04, -.05, .025, .07, .13);
+    }
+    if (suppressed && definition.effect !== 'stun') b(steel, 0, .045, -.54, .16, .16, .4);
+    if (definition.magazineSize > 16) b(grip, 0, -.29, .075, .14, .12, .18);
+    if (kind === 'machine-pistol') { b(steel, 0, .015, .36, .09, .09, .43); b(grip, 0, -.08, -.22, .11, .24, .12); }
+  } else if (shape === 'grenade' || shape === 'canister' || shape === 'bottle') {
+    const canister = shape === 'canister', bottle = shape === 'bottle';
+    b(canister ? steel : accent, 0, 0, -.05, bottle ? .18 : .25, bottle ? .18 : .26, canister ? .5 : .32);
+    b(steel, 0, .12, .06, .13, .07, .27);
+    if (bottle) { b(accent, 0, 0, -.31, .09, .09, .2); b(grip, 0, .035, -.43, .06, .12, .12); }
+    else { b(accent, 0, .005, -.06, .27, .28, .07); b(edge, .12, .1, .1, .13, .05, .12); }
+    if (kind === 'impact-grenade') { b(edge, 0, 0, -.25, .21, .21, .16); b(accent, 0, 0, .18, .3, .3, .055); }
+    if (kind === 'flashbang') for (const offset of [-.18, -.04, .1]) { b(edge, 0, 0, offset, .29, .29, .045); }
+    if (kind === 'shock-charge') { b(steel, 0, -.14, -.06, .38, .09, .43); b(accent, -.17, .1, -.06, .07, .14, .37); b(accent, .17, .1, -.06, .07, .14, .37); }
+  } else if (shape === 'medkit') {
+    b(accent, 0, 0, -.06, .47, .27, .37); b(grip, 0, .18, -.06, .22, .1, .09);
+    b(edge, 0, .15, -.09, .07, .025, .25); b(edge, 0, .15, -.09, .25, .025, .07);
+  } else if (shape === 'armor') {
+    b(steel, 0, 0, -.05, .47, .14, .62); b(accent, -.19, .01, -.39, .11, .1, .18); b(accent, .19, .01, -.39, .11, .1, .18);
+    for (let i = 0; i < 3; i++) b(accent, 0, .085, -.22 + i * .17, .36, .04, .08);
+  } else if (shape === 'toolkit') {
+    b(accent, 0, 0, -.05, .47, .31, .43); b(grip, 0, .2, -.05, .22, .1, .08);
+    b(edge, -.15, .04, .175, .06, .15, .04); b(edge, .15, .04, .175, .06, .15, .04);
+  } else if (shape === 'extinguisher') {
+    b(accent, 0, -.05, -.03, .3, .43, .34); b(steel, 0, .22, -.03, .16, .12, .16);
+    b(grip, 0, .28, -.16, .16, .07, .34); b(steel, .2, .05, -.2, .08, .12, .49);
+    b(edge, .2, .05, -.48, .14, .14, .12);
+  } else if (shape === 'launcher') {
+    const length = definition.range > 50 ? 1.24 : .82;
+    b(steel, 0, .08, -.2, .32, .32, length); b(accent, 0, .08, -.24 - length / 2, .41, .41, .13);
+    b(grip, 0, -.19, .07, .15, .33, .19); b(grip, 0, -.13, -.48, .16, .22, .17);
+    b(edge, -.21, .23, -.1, .06, .25, .08); b(steel, 0, .08, .46, .36, .36, .16);
+    if (definition.magazineSize > 1) b(accent, 0, -.18, -.12, .42, .33, .36);
+  } else if (shape === 'minigun') {
+    b(steel, 0, 0, .04, .43, .37, .4); b(grip, 0, .3, .1, .34, .11, .14);
+    for (const [x, y] of [[-.13, -.13], [.13, -.13], [-.13, .13], [.13, .13]]) b(edge, x, y, -.63, .095, .095, 1.05);
+    b(accent, 0, 0, -.93, .4, .4, .1); b(accent, .3, -.11, .05, .2, .38, .38);
+  } else if (shape === 'flamethrower') {
+    b(steel, 0, 0, -.22, .2, .2, .9); b(accent, 0, -.19, .12, .34, .3, .5);
+    b(grip, 0, -.16, -.24, .13, .25, .15); b(edge, 0, 0, -.77, .3, .29, .2); b(accent, 0, -.15, -.76, .07, .07, .27);
+  } else {
+    const sniper = shape === 'sniper', shotgun = shape === 'shotgun', compact = shape === 'smg', lmg = shape === 'lmg';
+    const longRange = Math.max(0, Math.min(1, (definition.range - 35) / 65));
+    const barrel = compact ? .32 : shotgun ? .47 : .4 + longRange * .3;
+    const shortStock = definition.magazineSize <= 2 && shotgun;
+    b(steel, 0, .025, -.16, compact ? .23 : .19, lmg ? .26 : .19, compact ? .53 : .72);
+    b(edge, 0, .03, -.48 - barrel / 2, shotgun && definition.magazineSize <= 2 ? .22 : .105, .105, barrel);
+    b(grip, 0, -.015, .3, .16, .21, shortStock ? .17 : sniper ? .44 : .32);
+    b(grip, 0, -.12, .025, .13, .25, .16); b(grip, 0, -.035, -.36, shotgun ? .23 : .19, .16, shotgun ? .3 : .2);
+    const drum = definition.magazineSize >= 50 || lmg;
+    if (!shotgun || definition.automatic) b(drum ? accent : steel, 0, -.23, kind === 'bullpup' ? .18 : compact ? -.04 : -.21, drum ? .39 : .14, drum ? .31 : .25 + Math.min(.13, definition.magazineSize / 250), drum ? .31 : .19);
+    if (sniper || definition.burstCount || definition.range >= 70 || kind === 'slug-shotgun') {
+      b(steel, 0, .23, -.1, .13, .14, sniper ? .5 : .24); b(edge, 0, .23, sniper ? -.38 : -.25, sniper ? .19 : .15, sniper ? .19 : .15, .07); b(grip, 0, .15, -.1, .075, .12, .09);
+    } else b(accent, 0, .145, -.24, .07, .045, .07);
+    if (definition.noiseRadius < 40) b(steel, 0, .03, -.61 - barrel, .17, .17, .3);
+    if (lmg) { b(grip, -.17, -.28, -.58, .08, .42, .08); b(grip, .17, -.28, -.58, .08, .42, .08); }
+    if (definition.effect === 'stun') { b(accent, -.14, .07, -.52, .08, .18, .48); b(accent, .14, .07, -.52, .08, .18, .48); }
+  }
+  bakeModel(group);
+  // Unused palette entries need cleanup too; baked meshes own replacement materials.
+  for (const material of [steel, grip, accent, edge]) if (!usedMaterials.has(material)) material.dispose();
+  return group;
+}
+
+/** Lazy ownership: NPCs do not pay for the player's arsenal and hidden equipment adds no draw calls. */
+export function poseCharacterWeapon(model: THREE.Group, equipped: CharacterWeapon, recoil = 0, reloading = false, action = 0): void {
+  let weapons = model.userData.heldWeapons as Map<CharacterWeapon, THREE.Group> | undefined;
+  if (!weapons && equipped === 'unarmed') return;
+  if (!weapons) { weapons = new Map(); model.userData.heldWeapons = weapons; }
+  let held = weapons.get(equipped);
+  if (!held && equipped !== 'unarmed') { held = createCharacterWeapon(equipped); weapons.set(equipped, held); model.add(held); }
+  for (const [kind, mesh] of weapons) mesh.visible = kind === equipped;
+  if (held && equipped !== 'unarmed') {
+    const weapon = WEAPONS[equipped], kick = THREE.MathUtils.clamp(recoil, 0, 1), swing = Math.sin(THREE.MathUtils.clamp(action, 0, 1) * Math.PI);
+    const melee = weapon.mode === 'melee', throwable = weapon.mode === 'throwable', utility = weapon.mode === 'utility';
+    held.position.set(melee ? .35 : utility ? .15 : .27, reloading ? 1.05 : throwable ? 1.1 + swing * .28 : 1.22,
+      melee ? -.38 - swing * .16 : utility ? -.4 - swing * .07 : -.57 + kick * .12);
+    held.rotation.set(reloading ? -.45 : throwable ? -swing * .8 : utility ? -.2 : 0,
+      reloading ? -.6 : melee ? -.9 + swing * 1.8 : 0, reloading ? -.25 : utility ? -.12 : 0);
+    // Apply the body's reaction frame after the authored grip pose. Resetting
+    // the grip above prevents accumulation and preserves the neutral muzzle.
+    // Sibling meshes retain their lazy ownership and independent disposal.
+    const rig = model.userData.characterRig as CharacterRig | undefined;
+    if (rig) {
+      rig.root.updateMatrix();
+      held.position.applyMatrix4(rig.root.matrix);
+      held.quaternion.premultiply(rig.root.quaternion);
+      held.scale.copy(rig.root.scale);
+    }
   }
 }
 
@@ -233,83 +399,444 @@ function box(parent: THREE.Object3D, material: THREE.Material, x: number, y: num
   return mesh;
 }
 
-/** Original period silhouettes. Local front is -Z; all models share the physics scale. */
-export function createVehicleMesh(kind: VehicleMeshKind, color?: number): THREE.Group {
-  const g = new THREE.Group();
-  g.name = `vehicle-${kind}`;
-  const dimensions = {
-    compact: { w: 2, l: 4, cabinL: 1.8, cabinZ: 0.1, h: 0.78, paint: 0x718f82 },
-    sedan: { w: 2.2, l: 4.9, cabinL: 2.2, cabinZ: 0.15, h: 0.81, paint: 0xbdb6a0 },
-    coupe: { w: 2.25, l: 4.5, cabinL: 1.85, cabinZ: 0.2, h: 0.68, paint: 0xa76249 },
-    van: { w: 2.5, l: 5.2, cabinL: 3.7, cabinZ: 0.25, h: 1.5, paint: 0x66766d },
-    patrol: { w: 2.25, l: 4.9, cabinL: 2.2, cabinZ: 0.15, h: 0.82, paint: 0x233039 },
-  }[kind];
-  const { w, l, cabinL, cabinZ, h } = dimensions;
-  const paint = new THREE.MeshStandardMaterial({ color: color ?? dimensions.paint, metalness: 0.32, roughness: 0.4 });
-  const darker = paint.clone(); darker.color.multiplyScalar(0.71); darker.roughness = 0.5;
+/** Original, texture-free fleet; physical dimensions come directly from the catalogue. */
+export function createVehicleMesh(kind: VehicleMeshKind, color?: number, modelId?: string): THREE.Group {
+  const definition = resolveVehicleModel({ kind, modelId });
+  const { spec, visual } = definition;
+  const w = spec.width, l = spec.length, h = visual.height;
+  const style = visual.body, variant = visual.variant;
+  const g = new THREE.Group(); g.name = `vehicle-${definition.id}`;
+  const paint = new THREE.MeshStandardMaterial({ color: color ?? spec.color, metalness: .32, roughness: .4 });
+  const darker = paint.clone(); darker.color.multiplyScalar(.68); darker.roughness = .55;
+  const accent = new THREE.MeshStandardMaterial({ color: visual.accent, metalness: .2, roughness: .6 });
   const brakeLamp = taillight.clone();
   const wheelPivots: THREE.Group[] = [];
-  box(g, rubber, 0, 0.3, 0, w - 0.2, 0.28, l - 0.2);
-  box(g, paint, 0, 0.65, 0, w, 0.55, l - 0.25, 'body');
-  box(g, paint, 0, 0.9, 0, w - 0.16, 0.15, l - 0.6);
-  box(g, darker, 0, 0.94, -l * 0.32, w - 0.3, 0.12, l * 0.25);
-  box(g, trim, 0, 0.48, -l / 2, w - 0.05, 0.15, 0.18);
-  box(g, trim, 0, 0.48, l / 2, w - 0.05, 0.15, 0.18);
-  box(g, rubber, 0, 0.72, -l / 2 + 0.04, w * 0.43, 0.23, 0.06);
-  for (let rib = -2; rib <= 2; rib++) box(g, trim, rib * 0.16, 0.72, -l / 2 + 0.005, 0.045, 0.17, 0.065);
-  box(g, cabin, 0, 0.9 + h / 2, cabinZ, w * 0.83, h, cabinL);
-  box(g, glass, 0, 0.95 + h / 2, cabinZ - cabinL / 2 - 0.035, w * 0.75, h * 0.64, 0.065);
-  box(g, glass, 0, 0.95 + h / 2, cabinZ + cabinL / 2 + 0.035, w * 0.75, h * 0.58, 0.065);
-  box(g, paint, 0, 0.97 + h, cabinZ + 0.04, w * 0.83, 0.11, cabinL * 0.83);
-  for (const side of [-1, 1]) {
-    const sideX = side * (w * 0.417 + 0.015);
-    box(g, glass, sideX, 0.95 + h / 2, cabinZ, 0.04, h * 0.59, cabinL * 0.88);
-    box(g, paint, sideX + side * 0.025, 0.95 + h / 2, cabinZ + 0.15, 0.06, h * 0.7, 0.1);
-    box(g, trim, side * (w / 2 + 0.01), 0.68, 0, 0.03, 0.055, l - 0.65);
-    box(g, darker, side * (w / 2 + 0.05), 1.04, -0.78, 0.28, 0.18, 0.26);
-    box(g, trim, side * (w / 2 + 0.025), 0.89, 0.5, 0.04, 0.06, 0.24);
-    const frontLamp = box(g, headlight, side * w * 0.34, 0.78, -l / 2 + 0.025, w * 0.23, 0.22, 0.08);
-    frontLamp.name = 'headlight';
-    box(g, brakeLamp, side * w * 0.35, 0.76, l / 2 - 0.005, w * 0.22, 0.19, 0.06, 'brake-light');
-    box(g, amber, side * (w / 2 + 0.012), 0.74, -l * 0.36, 0.03, 0.12, 0.19);
-    for (const axle of [-1, 1]) {
-      const wheel = new THREE.Group(); wheel.name = axle === -1 ? 'wheel-front' : 'wheel-rear';
-      wheel.position.set(side * (w / 2 - 0.07), 0.4, axle * l * 0.31);
-      box(wheel, rubber, 0, 0, 0, 0.3, 0.68, 0.7);
-      box(wheel, trim, side * 0.16, 0, 0, 0.025, 0.33, 0.34);
-      box(wheel, rubber, side * 0.18, 0, 0, 0.03, 0.12, 0.12);
-      g.add(wheel);
-      wheelPivots.push(wheel);
+  const wheelRadii: number[] = [];
+  let riderPivot: THREE.Group | undefined;
+  let bikeHeadlightMount: THREE.Mesh | undefined;
+  let bikeBrakeMount: THREE.Mesh | undefined;
+  const twoWheels = style === 'motorcycle' || style === 'scooter';
+  const tracked = style === 'tank';
+  const industrial = ['tank', 'tractor', 'forklift', 'loader'].includes(style);
+  const heavy = ['box-truck', 'flatbed', 'tanker', 'bus', 'tow-truck', 'garbage-truck', 'fire-engine', 'ambulance', 'armored', 'apc', 'loader'].includes(style);
+  const radius = style === 'monster' ? .74 : style === 'tractor' ? .58 : style === 'forklift' ? .28 : twoWheels ? .33 : heavy ? .44 : .34;
+  const deck = twoWheels ? .68 : style === 'monster' ? 1.46 : style === 'tractor' ? 1.02 : heavy ? 1.04 : .86;
+  let roofY = h, roofZ = 0;
+  const part = (material: THREE.Material, x: number, y: number, z: number, width: number, height: number, depth: number, name?: string) =>
+    box(g, material, x, y, z, width, height, depth, name);
+  const cab = (z: number, length: number, top = h, width = w * .83, open = false, windows = 2) => {
+    const height = Math.max(.32, top - deck), center = deck + height / 2;
+    part(cabin, 0, open ? deck : center, z, width, open ? .12 : height, length);
+    part(glass, 0, center + .035, z - length / 2 - .018, width * .91, height * .68, .04);
+    if (!open) {
+      part(glass, 0, center + .035, z + length / 2 + .018, width * .91, height * .6, .04);
+      part(paint, 0, top, z, width + .045, .12, length * .94);
+      for (const side of [-1, 1]) {
+        part(glass, side * (width / 2 + .012), center + .035, z, .035, height * .65, length * .86);
+        for (let pillar = 1; pillar < windows; pillar++) part(paint, side * (width / 2 + .036), center + .035,
+          z - length / 2 + length * pillar / windows, .045, height * .84, .085);
+      }
+      roofY = top + .07; roofZ = z;
+    } else {
+      const crossbar = part(paint, 0, top, z - length / 2, width, .075, .085);
+      for (const side of [-1, 1]) {
+        part(paint, side * width / 2, center, z - length / 2, .08, height, .08);
+        part(accent, side * width * .25, deck + .18, z + length * .2, width * .35, .34, length * .3);
+      }
+      roofY = top + crossbar.scale.y / 2; roofZ = crossbar.position.z;
+    }
+  };
+  const cargoBox = (z: number, length: number, top = h, material: THREE.Material = paint) => {
+    const height = Math.max(.5, top - deck);
+    part(material, 0, deck + height / 2, z, w * .95, height, length);
+    part(darker, 0, top + .04, z, w * .97, .1, length + .04);
+    for (const side of [-1, 1]) part(accent, side * w * .479, deck + height * .45, z, .035, .13, length * .93);
+    const back = z + length / 2 + .025;
+    part(trim, 0, deck + height / 2, back, .05, height * .9, .035);
+    for (const side of [-1, 1]) part(trim, side * w * .24, deck + height * .4, back, .05, height * .65, .045);
+  };
+  const ladder = (y: number, z: number, length: number, width = w * .48) => {
+    z = THREE.MathUtils.clamp(z, -l * .47 + length / 2, l * .47 - length / 2);
+    for (const side of [-1, 1]) part(trim, side * width / 2, y, z, .09, .12, length);
+    const rungs = Math.max(3, Math.ceil(length / .38));
+    for (let i = 0; i <= rungs; i++) part(trim, 0, y, z - length / 2 + length * i / rungs, width, .085, .065);
+  };
+  const medicalCross = (y: number, z: number, size: number) => {
+    for (const side of [-1, 1]) {
+      part(accent, side * (w * .48 + .012), y, z, .04, size, size * .3);
+      part(accent, side * (w * .48 + .016), y, z, .04, size * .3, size);
+    }
+  };
+  const wheel = (x: number, z: number, r: number, front: boolean, track = false) => {
+    const pivot = new THREE.Group(); pivot.name = track ? 'wheel-track' : front ? 'wheel-front' : 'wheel-rear';
+    const width = twoWheels ? .2 : style === 'monster' ? .52 : track ? .21 : .28;
+    // A square spinning tire sweeps sqrt(2) times its declared radius through the
+    // road. Five stepped bands keep every tread corner inside the rolling circle.
+    // The steering pivot also reserves the full front-wheel yaw envelope.
+    const steerEnvelope = (width / 2 + .0425) * Math.cos(.48) + r * Math.sin(.48);
+    const wheelX = front && !twoWheels ? Math.sign(x) * Math.min(Math.abs(x), w / 2 + .08 - steerEnvelope) : x;
+    pivot.position.set(wheelX, r + .035, z);
+    for (let band = -2; band <= 2; band++) {
+      const bandZ = band * r * .36;
+      const outerZ = Math.abs(bandZ) + r * .18;
+      const halfHeight = Math.sqrt(r * r - outerZ * outerZ);
+      box(pivot, rubber, 0, 0, bandZ, width, halfHeight * 2, r * .36);
+    }
+    for (const side of (twoWheels ? [-1, 1] : [Math.sign(x) || 1])) {
+      box(pivot, trim, side * (width / 2 + .012), 0, 0, .025, r * 1.1, r * 1.1);
+      box(pivot, darker, side * (width / 2 + .03), 0, 0, .025, r * .37, r * .37);
+    }
+    g.add(pivot); wheelPivots.push(pivot); wheelRadii.push(r);
+  };
+  if (twoWheels) {
+    // Exposed engine, saddle, fork and handlebars give bikes a narrow silhouette.
+    part(trim, 0, .57, 0, w * .22, .18, l * .57);
+    part(paint, 0, .84, -l * .08, w * .55, .35, l * .31);
+    bikeBrakeMount = part(cabin, 0, .95, l * .17, w * .58, .15, l * .29);
+    part(darker, 0, .48, l * .06, w * .48, .35, l * .25);
+    for (const side of [-1, 1]) {
+      part(trim, side * .12, .68, -l * .32, .065, .72, .08);
+      part(trim, side * w * .36, .39, l * .18, .09, .1, l * .4);
+    }
+    part(trim, 0, 1.15, -l * .27, w * .93, .07, .08);
+    bikeHeadlightMount = part(accent, 0, 1.03, -l * .3, w * .45, .27, .16);
+    if (style === 'scooter') {
+      part(paint, 0, .74, -l * .24, w * .68, .62, l * .16);
+      part(paint, 0, .48, l * .03, w * .7, .13, l * .58);
+      bikeBrakeMount = part(paint, 0, .73, l * .27, w * .76, .45, l * .29);
+    } else if (variant % 3 === 0) {
+      bikeHeadlightMount = part(paint, 0, .93, -l * .26, w * .73, .55, l * .29);
+      part(glass, 0, h, -l * .22, w * .51, .28, .055);
+    } else if (variant % 3 === 1) {
+      for (const side of [-1, 1]) part(accent, side * w * .35, .83, l * .28, w * .25, .36, l * .26);
+    }
+    wheel(0, -l * .35, radius, true); wheel(0, l * .35, radius, false);
+    // One rigid rider bone shares the opaque body batch, and vanishes on empty bikes.
+    riderPivot = new THREE.Group(); riderPivot.name = 'rider';
+    box(riderPivot, cabin, 0, 1.28, l * .08, w * .48, .55, .34);
+    box(riderPivot, accent, 0, 1.72, l * .015, w * .43, .35, .34);
+    box(riderPivot, rubber, 0, 1.7, l * .015 - .18, w * .39, .13, .035);
+    for (const side of [-1, 1]) {
+      box(riderPivot, cabin, side * w * .34, .79, l * .1, .16, .45, .28);
+      box(riderPivot, cabin, side * w * .3, 1.27, -l * .13, .14, .14, l * .25);
+      box(riderPivot, rubber, side * w * .34, .57, .05, .19, .12, .33);
+    }
+    g.add(riderPivot);
+    roofY = h; roofZ = l * .22;
+  } else {
+    const bodyWidth = style === 'tank' ? w * .76 : style === 'tractor' ? w * .62
+      : style === 'forklift' ? w * .8 : style === 'loader' || style === 'buggy' ? w * .72 : w * .94;
+    // Equipment has an actual short chassis, leaving forks, bucket and track ends exposed.
+    const chassisLength = l * (style === 'forklift' ? .64 : style === 'loader' ? .58 : style === 'tractor' ? .74 : industrial ? .84 : .94);
+    const chassisZ = l * (style === 'forklift' ? .12 : style === 'loader' ? .17 : style === 'tractor' ? .02 : 0);
+    part(rubber, 0, radius * .72, chassisZ, bodyWidth * .9, .25, chassisLength);
+    part(paint, 0, deck - .23, chassisZ, bodyWidth, .48, chassisLength, 'body');
+    if (!industrial) {
+      part(darker, 0, deck + .02, -l * .32, bodyWidth * .91, .1, l * (.22 + variant % 3 * .025));
+      for (const side of [-1, 1]) {
+        part(trim, side * bodyWidth / 2, deck - .17, 0, .035, .055, l * .83);
+        part(accent, side * bodyWidth / 2, deck - .08, l * .12, .045, .1, l * (.16 + variant % 4 * .04));
+      }
+      part(trim, 0, radius * 1.25, -l / 2 + .035, w * .91, .15, .13);
+      part(trim, 0, radius * 1.25, l / 2 - .035, w * .91, .15, .13);
+      part(rubber, 0, deck - .16, -l / 2 + .04, w * .42, .2, .055);
+      for (let rib = 0; rib < 3 + variant % 4; rib++) part(trim, (rib - (2 + variant % 4) / 2) * w * .07,
+        deck - .16, -l / 2 + .005, .035, .16, .04);
+    }
+    switch (style) {
+      case 'hatchback': cab(l * .07, l * (.56 + variant % 3 * .025)); break;
+      case 'sedan': cab(l * .025, l * (.46 + variant % 3 * .025)); break;
+      case 'wagon': cab(l * .095, l * .68, h, w * .85, false, 3); break;
+      case 'coupe': cab(l * .04, l * (.39 + variant % 3 * .025), h, w * .8); break;
+      case 'fastback':
+        cab(-l * .055, l * .43, h, w * .82);
+        for (let step = 0; step < 4; step++) part(step < 3 ? glass : paint, 0, h - .13 - step * .115,
+          l * (.19 + step * .055), w * (.8 - step * .025), .16, l * .065);
+        break;
+      case 'convertible':
+        // A real open passenger well remains visible from the overhead camera.
+        part(cabin, 0, deck, l * .03, w * .8, .12, l * .48);
+        part(glass, 0, (deck + h) / 2, -l * .21, w * .76, h - deck, .05);
+        for (const side of [-1, 1]) {
+          part(paint, side * w * .4, (deck + h) / 2, -l * .21, .08, h - deck, .08);
+          part(accent, side * w * .2, deck + .17, l * .08, w * .31, .33, l * .16);
+        }
+        part(trim, 0, h, -l * .21, w * .83, .07, .09);
+        part(darker, 0, deck + .09, l * .31, w * .81, .15, l * .15);
+        roofY = h; roofZ = -l * .21;
+        break;
+      case 'limousine': cab(l * .015, l * .71, h, w * .84, false, 4); break;
+      case 'suv':
+        cab(l * .08, l * .67, h, w * .88, false, 3);
+        for (const side of [-1, 1]) part(rubber, side * w * .47, radius + .15, 0, .085, .12, l * .67);
+        break;
+      case 'pickup': case 'monster': {
+        cab(-l * .17, l * (variant % 2 ? .4 : .32), h, w * .84);
+        part(cabin, 0, deck + .04, l * .25, w * .8, .1, l * .37);
+        for (const side of [-1, 1]) part(paint, side * w * .435, deck + .22, l * .25, w * .09, .42, l * .39);
+        part(paint, 0, deck + .22, l * .44, w * .9, .42, .13);
+        if (style === 'monster') {
+          for (const side of [-1, 1]) part(accent, side * w * .29, .9, 0, .1, 1.08, l * .46);
+          part(trim, 0, 1.1, 0, w * .84, .12, .15);
+        }
+        break;
+      }
+      case 'van':
+        cab(-l * .29, l * .27, h, w * .88);
+        cargoBox(l * .12, l * .65);
+        if (variant % 3 === 1) for (const side of [-1, 1]) part(glass, side * w * .478, h * .73, l * .1, .04, h * .22, l * .47);
+        roofY = h + .09; roofZ = l * .1;
+        break;
+      case 'bus': case 'minibus': {
+        const base = Math.max(deck, h * .45);
+        part(paint, 0, (base + h) / 2, 0, w * .93, h - base, l * .93);
+        part(glass, 0, h * .74, -l * .473, w * .82, h * .29, .055);
+        part(glass, 0, h * .73, l * .473, w * .8, h * .26, .055);
+        const windows = style === 'bus' ? 7 : 4;
+        for (const side of [-1, 1]) for (let i = 0; i < windows; i++) {
+          const z = -l * .39 + i * l * .78 / (windows - 1);
+          part(glass, side * w * .47, h * .74, z, .045, h * .27, l * .68 / windows);
+        }
+        part(accent, 0, h * .93, -l * .475, w * .62, h * .1, .05);
+        part(darker, 0, h + .04, 0, w * .92, .1, l * .91);
+        for (let vent = -1; vent <= 1; vent++) part(accent, 0, h + .12, vent * l * .23, w * .48, .12, l * .1);
+        roofY = h + .2;
+        break;
+      }
+      case 'box-truck': case 'ambulance':
+        cab(-l * .31, l * .28, h * .76, w * .85);
+        cargoBox(l * .14, l * .62);
+        if (style === 'ambulance') medicalCross(h * .66, l * .12, .7);
+        roofY = h + .1; roofZ = l * .16;
+        break;
+      case 'flatbed': case 'tow-truck':
+        cab(-l * .3, l * .3, h, w * .87);
+        part(darker, 0, deck + .08, l * .14, w * .97, .15, l * .62);
+        for (let rib = -3; rib <= 3; rib++) part(trim, 0, deck + .17, l * .14 + rib * l * .082, w * .92, .035, .045);
+        if (style === 'tow-truck') {
+          for (const side of [-1, 1]) part(accent, side * w * .22, deck + .51, l * .14, .17, 1.1, .22);
+          part(accent, 0, deck + 1.01, l * .28, .25, .19, l * .37);
+          part(trim, 0, deck + .65, l * .44, .07, .75, .07);
+          part(rubber, 0, deck + .23, l * .44, w * .55, .11, .12);
+        } else if (variant % 3 === 0) {
+          for (const side of [-1, 1]) part(accent, side * w * .44, deck + .35, l * .14, .07, .48, l * .6);
+        }
+        break;
+      case 'tanker':
+        cab(-l * .32, l * .28, h * .88, w * .85);
+        // Stepped octagonal voxel tank, bounded by the driving footprint.
+        part(accent, 0, h * .64, l * .14, w * .87, h * .39, l * .61);
+        part(accent, 0, h * .88, l * .14, w * .67, h * .13, l * .58);
+        part(darker, 0, h * .41, l * .14, w * .68, h * .13, l * .58);
+        for (const z of [-.05, .3]) part(trim, 0, h * .68, l * z, w * .9, h * .43, .07);
+        part(darker, 0, h, l * .05, w * .26, .13, .34);
+        ladder(h * .98, l * .22, l * .31, w * .25);
+        if (visual.livery === 'police') {
+          // Cosmetic water-monitor equipment; it has no firing or crowd-control simulation.
+          part(darker, 0, h + .12, -l * .02, w * .29, .22, l * .12);
+          part(paint, 0, h + .34, -l * .02, .24, .34, .24);
+          part(accent, 0, h + .48, -l * .14, .15, .16, l * .28);
+          part(rubber, 0, h + .48, -l * .285, .22, .22, .15);
+        }
+        break;
+      case 'garbage-truck':
+        cab(-l * .33, l * .27, h * .8, w * .87);
+        cargoBox(l * .08, l * .5, h, accent);
+        part(darker, 0, h * .65, l * .36, w * .87, h * .47, l * .18);
+        part(rubber, 0, h * .55, l * .455, w * .68, h * .24, .08);
+        part(trim, 0, deck * .72, l * .46, w * .94, .15, l * .09);
+        for (const side of [-1, 1]) part(trim, side * w * .38, h * .66, l * .31, .08, h * .5, .1);
+        break;
+      case 'fire-engine':
+        cab(-l * .28, l * .37, h * .83, w * .87, false, 2);
+        cargoBox(l * .19, l * .52, h * .74);
+        for (const side of [-1, 1]) {
+          for (let shutter = 0; shutter < 3; shutter++) part(trim, side * w * .48, h * .52, l * (.01 + shutter * .16), .04, h * .28, l * .12);
+          for (let hose = 0; hose < 3; hose++) part(rubber, side * w * .3, h * .81, l * (.05 + hose * .1), w * .18, .14, l * .08);
+        }
+        ladder(h * .96, l * .06, l * .8);
+        roofY = h; roofZ = -l * .28;
+        break;
+      case 'armored': case 'apc':
+        part(paint, 0, h * .6, 0, w * .91, h * .57, l * .83);
+        part(darker, 0, h * .91, l * .03, w * .74, h * .12, l * .66);
+        part(glass, 0, h * .76, -l * .422, w * .62, h * .12, .05);
+        for (const side of [-1, 1]) {
+          part(accent, side * w * .462, h * .53, 0, .045, .15, l * .68);
+          for (let slit = 0; slit < 3; slit++) part(glass, side * w * .462, h * .78, l * (-.24 + slit * .22), .04, .13, l * .12);
+          part(trim, side * w * .28, h * .57, l * .42, .07, h * .4, .06);
+        }
+        part(accent, 0, h, l * .08, w * .42, .17, l * .2);
+        if (style === 'apc') {
+          part(paint, 0, h + .14, -l * .1, w * .45, .26, l * .23);
+          part(darker, 0, h + .2, -l * .3, .1, .1, l * .27);
+        }
+        roofY = h + (style === 'apc' ? .3 : .13);
+        break;
+      case 'tank':
+        part(paint, 0, h * .43, 0, w * .76, h * .36, l * .83);
+        part(darker, 0, h * .65, 0, w * .71, .2, l * .72);
+        part(paint, 0, h * .81, l * .025, w * .57, h * .27, l * .35);
+        part(accent, 0, h * .98, l * .06, w * .25, .12, l * .15);
+        part(darker, 0, h * .85, -l * .29, .19, .2, l * .41);
+        part(accent, 0, h * .85, -l * .485, .27, .26, .14);
+        for (const side of [-1, 1]) {
+          const x = side * w * .407;
+          part(rubber, x, .49, 0, w * .18, .82, l * .87);
+          part(paint, x, .98, 0, w * .21, .14, l * .88);
+          for (let tread = 0; tread < 14; tread++) part(trim, x, .91, -l * .4 + tread * l * .8 / 13, w * .19, .065, .08);
+          for (let axle = 0; axle < 6; axle++) wheel(x + side * w * .087, -l * .33 + axle * l * .66 / 5, .28, false, true);
+        }
+        break;
+      case 'buggy':
+        part(cabin, 0, deck + .02, 0, w * .65, .12, l * .6);
+        for (const side of [-1, 1]) {
+          part(accent, side * w * .22, deck + .21, l * .08, w * .22, .4, l * .19);
+          part(trim, side * w * .35, (deck + h) / 2, -l * .16, .075, h - deck, .08);
+          part(trim, side * w * .35, (deck + h) / 2, l * .22, .075, h - deck, .08);
+          part(trim, side * w * .35, h, l * .03, .075, .08, l * .41);
+        }
+        part(trim, 0, h, -l * .16, w * .72, .08, .08);
+        part(trim, 0, h, l * .22, w * .72, .08, .08);
+        part(darker, 0, deck + .23, l * .33, w * .6, .3, l * .2);
+        break;
+      case 'tractor':
+        part(paint, 0, 1.14, -l * .2, w * .5, .7, l * .48);
+        part(rubber, 0, 1.14, -l * .445, w * .4, .5, .06);
+        for (let vent = -2; vent <= 2; vent++) part(darker, vent * w * .065, 1.13, -l * .454, .035, .42, .035);
+        cab(l * .21, l * .3, h, w * .64);
+        for (const side of [-1, 1]) part(paint, side * w * .4, 1.4, l * .28, w * .26, .12, l * .39);
+        part(darker, -w * .2, h * .76, -l * .22, .08, h * .65, .08);
+        break;
+      case 'forklift': {
+        part(darker, 0, .41, -l * .245, w * .7, .21, l * .15);
+        cab(l * .12, l * .32, h * .86, w * .67, true);
+        const mastX = w * .29, mastZ = -l * .28;
+        for (const side of [-1, 1]) {
+          part(darker, side * mastX, h * .52, mastZ, .12, h, .13);
+          part(amber, side * (mastX + .08), deck - .13, mastZ, .06, .1, .13, 'side-marker');
+          part(trim, side * w * .24, .2, -l * .38, .16, .13, l * .23);
+        }
+        part(accent, 0, h * .84, -l * .28, w * .68, .13, .15);
+        part(accent, 0, .47, -l * .28, w * .66, .16, .16);
+        part(paint, 0, .83, l * .35, w * .89, .57, l * .22);
+        break;
+      }
+      case 'loader':
+        part(darker, 0, .47, -l * .24, w * .76, .26, l * .19);
+        cab(l * .14, l * .31, h, w * .68);
+        part(darker, 0, deck + .24, l * .33, w * .7, .43, l * .22);
+        for (const side of [-1, 1]) part(accent, side * w * .31, .91, -l * .17, .19, .3, l * .48);
+        // Open bucket: back wall, cheeks, floor and cutting edge stay readable from the front.
+        part(accent, 0, .26, -l * .4, w * .98, .12, l * .19);
+        part(accent, 0, .58, -l * .31, w * .96, .65, .12);
+        for (const side of [-1, 1]) part(accent, side * w * .45, .53, -l * .4, w * .09, .59, l * .19);
+        part(darker, 0, .34, -l * .4, w * .78, .035, l * .14);
+        part(trim, 0, .25, -l * .49, w, .09, .12);
+        break;
+    }
+    if (!tracked) {
+      const axles = visual.axles === 3 ? [-.34, .15, .35] : [-.32, .32];
+      for (const side of [-1, 1]) for (const axle of axles) {
+        const r = style === 'tractor' ? axle < 0 ? .37 : .66 : radius;
+        wheel(side * (w / 2 - (style === 'monster' ? .27 : .14)), l * axle, r, axle < 0);
+      }
+    }
+    if (!industrial) for (const side of [-1, 1]) {
+      part(darker, side * w * .48, deck + .22, -l * .21, .12, .14, .18);
+      part(trim, side * w * .48, deck + .04, l * .03, .035, .055, .22);
     }
   }
-  box(g, white, 0, 0.57, l / 2 + 0.1, 0.55, 0.18, 0.025);
-  if (kind === 'van') {
-    box(g, paint, 0, 1.65, 0.75, w - 0.2, 1.15, 2.75);
-    box(g, paint, 0, 2.28, 0.5, w - 0.25, 0.16, 3.2);
-    box(g, trim, 0, 1.5, l / 2 - 0.02, 0.06, 1.45, 0.055);
-    box(g, trim, 0.22, 1.3, l / 2 + 0.03, 0.09, 0.22, 0.05);
-    for (const side of [-1, 1]) box(g, darker, side * (w / 2 + 0.01), 1.6, 0.65, 0.03, 0.09, 2.45);
+  if (!riderPivot && ['convertible', 'buggy', 'forklift'].includes(style)) {
+    riderPivot = new THREE.Group(); riderPivot.name = 'rider';
+    const seatX = style === 'forklift' ? 0 : -w * .19;
+    const seatZ = style === 'forklift' ? l * .13 : l * .06;
+    box(riderPivot, cabin, seatX, deck + .36, seatZ, .35, .4, .3);
+    box(riderPivot, accent, seatX, deck + .69, seatZ - .045, .27, .27, .27);
+    for (const side of [-1, 1]) box(riderPivot, cabin, seatX + side * .21, deck + .38, seatZ - .15, .12, .12, .3);
+    g.add(riderPivot);
   }
-  if (kind === 'coupe') {
-    box(g, darker, 0, 1.06, l * 0.39, w - 0.12, 0.13, 0.27);
-    box(g, trim, -0.7, 0.97, l * 0.39, 0.1, 0.18, 0.12);
-    box(g, trim, 0.7, 0.97, l * 0.39, 0.1, 0.18, 0.12);
+  // Fleet marks use colored geometry, keeping every model offline and texture-free.
+  if (!twoWheels && visual.livery !== 'none') {
+    if (!industrial) for (const side of [-1, 1]) {
+      const x = side * w * .478;
+      const y = visual.body === 'bus' ? h * .44 : deck - .03;
+      part(accent, x, y, 0, .04, .17, l * .79);
+      if (['police', 'sheriff', 'security'].includes(visual.livery)) {
+        part(white, x + side * .015, deck - .01, 0, .035, .38, l * .34);
+        part(accent, x + side * .037, deck + .03, 0, .035, .24, .23);
+      }
+      if (visual.livery === 'taxi') for (let check = 0; check < 7; check++) part(check % 2 ? white : rubber,
+        x + side * .025, deck + .04, -l * .2 + check * l * .065, .035, .12, l * .064);
+      if (visual.livery === 'racing') part(white, x + side * .025, deck - .01, 0, .04, .37, .55);
+    }
+    if (visual.livery === 'racing') for (const side of [-1, 1]) {
+      part(accent, side * w * .13, deck + .085, -l * .34, w * .11, .035, l * .24);
+      part(accent, side * w * .13, roofY + .008, roofZ, w * .11, .035, l * .25);
+    }
+    if (visual.livery === 'medical' && style !== 'ambulance') medicalCross(deck + .17, l * .14, .45);
+    if (visual.livery === 'news') {
+      part(trim, 0, roofY + .19, roofZ, .09, .36, .09);
+      part(accent, 0, roofY + .39, roofZ, w * .51, .1, w * .45);
+      part(trim, 0, roofY + .48, roofZ, w * .35, .08, w * .31);
+    }
+    if (visual.livery === 'military') for (let patch = 0; patch < 3; patch++) {
+      part(accent, (patch % 2 ? -1 : 1) * w * .2, roofY + .015, roofZ + (patch - 1) * l * .1, w * .21, .035, l * .11);
+    }
   }
-  if (kind === 'patrol') {
-    for (const side of [-1, 1]) box(g, white, side * (w / 2 + 0.025), 0.78, 0.12, 0.04, 0.29, 1.72);
-    box(g, rubber, 0, 1.94, 0.12, 1.55, 0.12, 0.34);
-    const red = new THREE.MeshStandardMaterial({ color: 0xee473e, emissive: 0xff4039, emissiveIntensity: 2 });
-    const blue = new THREE.MeshStandardMaterial({ color: 0x76bde2, emissive: 0x3caaff, emissiveIntensity: 2 });
-    const left = box(g, red, -0.51, 2.08, 0.12, 0.5, 0.2, 0.32, 'siren-red');
-    const right = box(g, blue, 0.51, 2.08, 0.12, 0.5, 0.2, 0.32, 'siren-blue');
+  if (['coupe', 'fastback'].includes(style) || visual.livery === 'racing' && !twoWheels) {
+    for (const side of [-1, 1]) part(trim, side * w * .3, deck + .16, l * .39, .07, .25, .12);
+    part(darker, 0, deck + .3, l * .39, w * .91, .11, l * .07);
+  }
+  if (visual.roof === 'rack') {
+    for (const side of [-1, 1]) part(trim, side * w * .3, roofY + .08, roofZ, .065, .12, l * .34);
+    for (const z of [-1, 1]) part(trim, 0, roofY + .14, roofZ + z * l * .13, w * .66, .07, .08);
+  } else if (visual.roof === 'taxi') {
+    part(rubber, 0, roofY + .06, roofZ, w * .45, .08, .35);
+    part(accent, 0, roofY + .19, roofZ, w * .38, .2, .26);
+  } else if (visual.roof === 'ladder' && style !== 'fire-engine') ladder(roofY + .13, roofZ, l * .61);
+  else if (visual.roof === 'spare') {
+    part(rubber, 0, roofY + .16, roofZ + l * .12, w * .4, .24, w * .4);
+    part(trim, 0, roofY + .29, roofZ + l * .12, w * .22, .035, w * .22);
+  }
+  // Lamps keep a fixed material budget, independent of fleet size or voxel count.
+  const lampY = twoWheels ? 1.06 : style === 'tank' ? h * .58 : style === 'tractor' ? 1.3
+    : style === 'forklift' ? h * .7 : style === 'loader' ? h * .65 : deck - .06;
+  // Fit the bike lenses to their housing faces, with a small overlap at the mount.
+  const lampFront = bikeHeadlightMount
+    ? -bikeHeadlightMount.position.z + bikeHeadlightMount.scale.z / 2 + .02
+    : l * (style === 'tank' ? .435 : style === 'tractor' ? .455 : style === 'forklift' ? .055 : style === 'loader' ? .035 : .5) - (industrial ? 0 : .025);
+  const brakeY = bikeBrakeMount?.position.y ?? deck - .07;
+  const brakeZ = bikeBrakeMount
+    ? bikeBrakeMount.position.z + bikeBrakeMount.scale.z / 2 + .02
+    : l * (industrial ? .44 : .5) - .025;
+  const lampWidth = industrial ? .16 : twoWheels ? w * .36 : w * .21;
+  const lampSide = industrial ? w * .25 : w * .33;
+  for (const side of (twoWheels ? [0] : [-1, 1])) {
+    if (industrial) part(rubber, side * lampSide, lampY, -lampFront + .03, .25, .26, .13);
+    part(headlight, side * lampSide, lampY, -lampFront - (industrial ? .045 : 0), lampWidth, industrial ? .14 : .19, .06, 'headlight');
+    part(brakeLamp, side * w * (industrial ? .27 : .34), brakeY, brakeZ,
+      industrial ? .15 : lampWidth, .17, .055, 'brake-light');
+    if (style !== 'forklift') part(amber, side * w * .45, twoWheels ? .95 : deck - .13, -l * (industrial ? .22 : .38), .06, .1, .13);
+  }
+  if (!twoWheels && !industrial) part(white, 0, radius * 1.23, l / 2 + .025, Math.min(.5, w * .3), .15, .025);
+  if (visual.lightbar !== 'none') {
+    const redColor = visual.lightbar === 'amber' ? 0xffad35 : 0xff4039;
+    const blueColor = visual.lightbar === 'red-blue' ? 0x3caaff : redColor;
+    const red = new THREE.MeshStandardMaterial({ color: redColor, emissive: redColor, emissiveIntensity: .5 });
+    const blue = new THREE.MeshStandardMaterial({ color: blueColor, emissive: blueColor, emissiveIntensity: .5 });
+    const barWidth = w * (twoWheels ? .7 : .63);
+    const barBaseY = roofY + (style === 'forklift' ? .045 : .1);
+    part(rubber, 0, barBaseY, roofZ, barWidth, .1, .27);
+    const left = part(red, -barWidth * .32, barBaseY + .14, roofZ, barWidth * .34, .18, .25, 'siren-red');
+    const right = part(blue, barWidth * .32, barBaseY + .14, roofZ, barWidth * .34, .18, .25, 'siren-blue');
     g.userData.sirenRed = left; g.userData.sirenBlue = right;
-    box(g, rubber, 0.73, 1.75, 1.73, 0.035, 1.22, 0.035);
   }
-  const beamGeometry = new THREE.BufferGeometry();
-  const front = -l / 2 - 0.08;
+  const beamGeometry = new THREE.BufferGeometry(), front = -lampFront - .06;
+  const lateral = twoWheels ? .12 : w * .33, spread = twoWheels ? 2.2 : 3.8;
   beamGeometry.setAttribute('position', new THREE.Float32BufferAttribute([
-    -0.8, 0.065, front, -3.8, 0.065, front - 13, -0.25, 0.065, front - 13,
-    0.8, 0.065, front, 0.25, 0.065, front - 13, 3.8, 0.065, front - 13,
+    -lateral, .065, front, -spread, .065, front - 13, -.2, .065, front - 13,
+    lateral, .065, front, .2, .065, front - 13, spread, .065, front - 13,
   ], 3));
   beamGeometry.setAttribute('uv', new THREE.Float32BufferAttribute([.5, 0, 0, 1, 1, 1, .5, 0, 0, 1, 1, 1], 2));
   const beams = new THREE.Mesh(beamGeometry, new THREE.ShaderMaterial({
@@ -321,10 +848,12 @@ export function createVehicleMesh(kind: VehicleMeshKind, color?: number): THREE.
       gl_FragColor=vec4(1.,.81,.53,.31*core*falloff);}`,
   }));
   beams.name = 'headlight-beams'; beams.renderOrder = 2; g.add(beams);
-  g.userData.kind = kind; g.userData.color = color ?? dimensions.paint; g.userData.length = l; g.userData.width = w;
-  const bones = bakeModel(g, new Set(['siren-red', 'siren-blue']), wheelPivots);
+  Object.assign(g.userData, { kind, modelId: definition.id, color: color ?? spec.color, length: l, width: w, visualBody: style, lightbar: visual.lightbar, headlightY: lampY, headlightFront: lampFront, headlightSide: lampSide });
+  const bones = bakeModel(g, new Set(['siren-red', 'siren-blue']), riderPivot ? [...wheelPivots, riderPivot] : wheelPivots);
   const lampMaterial = (name: string): THREE.MeshStandardMaterial | undefined => (g.getObjectByName(name) as THREE.Mesh<THREE.BufferGeometry, THREE.MeshStandardMaterial> | undefined)?.material;
-  g.userData.vehicleRig = { wheels: bones.slice(1), brake: lampMaterial('brake-light')!, red: lampMaterial('siren-red'), blue: lampMaterial('siren-blue'),
+  const rider = riderPivot ? bones.at(-1) : undefined;
+  if (rider) rider.scale.setScalar(0);
+  g.userData.vehicleRig = { wheels: bones.slice(1, 1 + wheelPivots.length), wheelRadii, rider, brake: lampMaterial('brake-light')!, red: lampMaterial('siren-red'), blue: lampMaterial('siren-blue'),
     headlight: lampMaterial('headlight')!, beams, body: (g.getObjectByName('voxel-body') as THREE.Mesh).geometry, damageLevel: 0 } satisfies VehicleRig;
   return g;
 }

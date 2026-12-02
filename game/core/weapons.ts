@@ -1,14 +1,14 @@
 import { freshLoadout, snapshotLoadout, WEAPON_AMMO, WEAPONS, type Equipment, type Loadout, type WeaponId } from '../arsenal';
 import { supplyLead } from '../supplies';
 import { worldCollisionIndex } from '../navigation';
-import { damageGuard, hurtWorker, type ActorEmit } from './actors';
+import { damageGuard, damageNpc, type ActorEmit } from './actors';
 import type {
   ArsenalState,
   Flight,
   GameInput,
   GameState,
   NpcState,
-  ShotTrace,
+  ArsenalTrace,
   Vec2,
   VehicleKind,
   VehicleState,
@@ -54,17 +54,17 @@ interface Hooks {
 }
 type Target = VehicleState | NpcState;
 type Hit = Vec2 & { length: number; nx: number; nz: number; solid: boolean; target?: Target };
-const surfaceOf = (target?: Target): NonNullable<ShotTrace['surface']> => target ? ('kind' in target ? 'metal' : 'actor') : 'stone';
+const surfaceOf = (target?: Target): NonNullable<ArsenalTrace['surface']> => target ? ('kind' in target ? 'metal' : 'actor') : 'stone';
 const position = (p: Vec2): Vec2 => ({ x: p.x, z: p.z });
 const distance = (a: Vec2, b: Vec2) => Math.hypot(a.x - b.x, a.z - b.z);
-function effect(h: Hooks, at: Vec2, weapon: WeaponId, kind: WeaponEffect['kind'], traces?: ShotTrace[], heading?: number, surface?: ShotTrace['surface']): void {
-  h.emit('combat', 'weapon_' + kind, { ...position(at), effect: { weapon, kind, traces, heading, surface } });
+function effect(h: Hooks, at: Vec2, weapon: WeaponId, kind: WeaponEffect['kind'], traces?: ArsenalTrace[], heading?: number, surface?: ArsenalTrace['surface']): void {
+  h.emit('combat', 'weapon_' + kind, { ...position(at), weaponFx: { weapon, kind, traces, heading, surface } });
 }
 function damage(s: GameState, h: Hooks, target: Target, amount: number): void {
   if ('kind' in target) { h.hitCar(target, amount); return; }
   const before = target.health;
   if (target.role === 'guard') damageGuard(s, target, amount, h.emit, true);
-  else hurtWorker(s, target, amount, h.emit);
+  else damageNpc(s, target, amount, 'firearm', target.x - s.player.x, target.z - s.player.z, .5, h.emit);
   if (target.health < before) h.emit('combat', 'weapon_wound', { ...position(target), value: target.health === 0 ? 1 : 0 });
 }
 
@@ -253,7 +253,7 @@ function discharge(s: GameState, w: WorldDefinition, h: Hooks, id: WeaponId): vo
     spec = WEAPONS[id],
     from = position(s.player);
   const angle = Math.atan2(s.foot.aimX, -s.foot.aimZ),
-    traces: ShotTrace[] = [];
+    traces: ArsenalTrace[] = [];
   a.loaded[id]--;
   a.shots++;
   commitInventory(s);

@@ -2,6 +2,7 @@ import { TEST_DONE } from '../siren-test';
 import { CITY_CONTRACTS, CITY_FINDS, CITY_JOB_LIMIT, CITY_SERVICES, cityContract, cityContactPoint, type CityContract, type CityFind, type CityService } from '../city-activities';
 import { districtAt } from '../city-content';
 import { clearFootSegment } from './foot-navigation';
+import { resolveVehicleModel } from '../vehicle-catalog';
 import type { CityState, GameEvent, GameState, Objective, Vec2, VehicleState, WorldDefinition } from './types';
 
 export interface CityHooks {
@@ -72,9 +73,13 @@ function cityAction(s: GameState, w: WorldDefinition): CityAction | null {
   if (s.wanted.phase !== 'clear') return { kind: 'blocked', prompt: 'Lose the tail before taking a contract' };
   if (jobCount(s) >= CITY_JOB_LIMIT) return { kind: 'blocked', prompt: 'City contract record complete' };
   if (contract.kind === 'salvage' && car) return null;
-  const vehicle = car ?? (contract.kind === 'salvage' ? undefined : s.vehicles.filter(v => v.driver === null && v.health >= 25 && v.speed < 1 &&
+  const seated = (v: VehicleState) => resolveVehicleModel(v).seats >= 2;
+  const nearby = car || contract.kind === 'salvage' ? [] : s.vehicles.filter(v => v.driver === null && v.health >= 25 && v.speed < 1 &&
     (v.id !== 'crown' || s.mission.completed) && v.id !== s.sideJob.carId &&
-    distance(v, s.player) < 12 && clearFootSegment(v, s.player, w, .15)).sort((a, b) => distance(s.player, a) - distance(s.player, b))[0]);
+    distance(v, s.player) < 12 && clearFootSegment(v, s.player, w, .15)).sort((a, b) => distance(s.player, a) - distance(s.player, b));
+  // A fare is accepted with the actual vehicle that will carry the passenger.
+  const vehicle = car ?? (contract.kind === 'taxi' ? nearby.find(seated) : nearby[0]);
+  if (contract.kind === 'taxi' && (car ? !seated(car) : !vehicle && nearby.length > 0)) return { kind: 'blocked', prompt: 'Bring a vehicle with a passenger seat for this fare' };
   if (contract.kind !== 'salvage' && !vehicle) return { kind: 'blocked', prompt: 'Bring a working vehicle to the ' + contract.contact.toLowerCase() };
   if (vehicle && vehicle.health < 25) return { kind: 'blocked', prompt: 'Repair this vehicle before accepting a contract' };
   return { kind: 'start', contract, vehicle, prompt: `Talk to ${contract.contact} · ${contract.title} · $${contract.payout}` };
