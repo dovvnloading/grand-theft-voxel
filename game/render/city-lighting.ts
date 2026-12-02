@@ -122,6 +122,9 @@ export class CityLighting {
     });
   }
 
+  /** Roughness-filtered sky reflections cost a cube lookup on every lit pixel; performance mode skips them. */
+  setReflections(enabled: boolean): void { this.scene.environment = enabled ? this.environment.texture : null; }
+
   dispose(): void { this.scene.environment = null; this.environment.dispose(); }
 }
 

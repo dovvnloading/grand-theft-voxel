@@ -96,6 +96,7 @@ export class Atmosphere {
   }
 
   update(frame: ClimateFrame, time: number, focus: THREE.Vector3, viewHeight: number, pixelHeight: number, low: boolean, still: boolean, steady: boolean): void {
+    this.rim.visible = !low;
     const a = palettes[frame.previousSeason], b = palettes[frame.season], blend = frame.blend;
     const wet = climateLevel(frame, 'wet'), rain = climateLevel(frame, 'rain'), snow = climateLevel(frame, 'snow');
     const haze = climateLevel(frame, 'haze'), cloud = climateLevel(frame, 'cloud'), wind = climateLevel(frame, 'wind');

@@ -442,7 +442,12 @@ export class GameRenderer {
 
   setQuality(quality: 'high' | 'low'): void {
     this.quality = quality;
-    this.renderer.setPixelRatio(Math.min(devicePixelRatio, quality === 'high' ? 1.75 : 1));
+    const high = quality === 'high';
+    // Performance mode renders the scene at three-quarter scale (the HUD stays crisp) and drops the
+    // per-pixel extras: sky reflections, the rim light and the moving street-lamp spot.
+    this.renderer.setPixelRatio(high ? Math.min(devicePixelRatio, 1.75) : Math.min(devicePixelRatio, 1) * .75);
+    this.lighting.setReflections(high);
+    this.streetLamp.visible = high;
     this.composer.setPixelRatio(this.renderer.getPixelRatio());
     this.renderer.shadowMap.enabled = quality === 'high';
     this.bloom.enabled = quality === 'high';
