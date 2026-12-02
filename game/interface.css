@@ -1,0 +1,259 @@
+/* Hand-printed harbor signage. One alpha atlas serves both the HUD and the map. */
+.ui-sign {
+  display: inline-block;
+  width: 1.25rem;
+  height: 1.25rem;
+  flex: none;
+  background-color: currentColor;
+  mask: url('/interface/signs.webp') var(--sign-x) var(--sign-y) / 400% 1200% no-repeat;
+  vertical-align: middle;
+  pointer-events: none;
+}
+.loading { background: var(--ink); }
+.loading-mark { width: 70px; height: 70px; color: var(--accent); }
+
+.title-screen {
+  display: flex;
+  flex-direction: column;
+  overflow-y: auto;
+  background: linear-gradient(90deg, #091413ef, #0c1714a8 28%, transparent 66%),
+    linear-gradient(0deg, #091412e6, transparent 22%, transparent 84%, #0b171970),
+    url('/interface/breakwater.webp') 65% center / cover no-repeat #142222;
+}
+.title-header, .title-content, .title-footer {
+  position: relative;
+  inset: auto;
+  margin-inline: clamp(24px, 5vw, 100px);
+}
+.title-header { padding-top: clamp(18px, 4vh, 50px); }
+.wordmark { gap: 10px; font-size: 12px; color: var(--paper); }
+.city-seal { width: 39px; height: 39px; color: var(--gold); }
+.wordmark-sub { color: #e7dfc9; }
+.build-badge { color: var(--gold); background: #121d1bb8; }
+.title-content {
+  width: min(43vw, 670px);
+  flex: 0 0 auto;
+  margin-block: auto;
+  padding-block: 28px;
+}
+.title-content .eyebrow {
+  color: var(--gold);
+  font: bold 11px/1.3 var(--typewriter);
+  letter-spacing: .22em;
+  margin-bottom: 14px;
+}
+.title-content h1 { line-height: 0; }
+.title-content h1 img { display: block; width: 100%; height: auto; filter: drop-shadow(0 2px 1px #07141399); }
+.title-deck { color: var(--paper); font: italic clamp(17px, 1.55vw, 25px)/1.27 Georgia, serif; margin-top: 20px; }
+.title-content .primary-button, #continue-btn:not([hidden]) + #start-btn { width: min(100%, 330px); }
+.primary-button { color: #17221d; background: #f6d69c; border-color: #f6d69c; }
+.primary-button:hover, .primary-button:focus-visible { background: var(--paper); border-color: var(--paper); }
+.title-content .primary-button { display: flex; min-height: 53px; border-left: 5px solid #ec663a; }
+#continue-btn:not([hidden]) + #start-btn { position: static; color: var(--paper); font-size: 10px; background: #101c1ce6; }
+.title-actions { position: static; flex-direction: row; gap: 22px; }
+.title-actions button { display: inline-flex; align-items: center; gap: 7px; font-size: 11px; color: var(--paper); letter-spacing: .03em; }
+.title-actions .ui-sign { width: 17px; height: 17px; color: var(--gold); }
+.title-footer { flex: none; color: #e4dfcd; margin-block: 0 20px; font-size: 9px; letter-spacing: .11em; }
+.title-footer a { color: var(--paper); }
+
+.district-seal { width: 36px; height: 36px; color: var(--gold); }
+.location-lockup { gap: 9px; text-shadow: 0 1px 4px #121916; }
+.location-lockup strong { font: bold 15px/1.05 var(--typewriter); letter-spacing: .02em; }
+.header-right { gap: 9px; }
+.cash { color: var(--gold); font-family: var(--typewriter); }
+.icon-button { background: #101b1cdb; }
+.objective-panel { border-left: 0; border-top: 3px solid var(--accent); box-shadow: 0 4px 16px #07131236; }
+.objective-eyebrow, .objective-footer, .minimap-top, .minimap-bottom, .condition-label, .vehicle-subline, .vehicle-name,
+#wanted-status, #subtitle-speaker, .notification .pager-heading {
+  font-family: var(--typewriter);
+}
+.objective-panel h2 { font-family: Georgia, serif; font-weight: bold; }
+.objective-pin, .minimap-top .ui-sign, .minimap-bottom .ui-sign { width: 13px; height: 13px; color: var(--gold); margin: 0; }
+.minimap-bottom span:first-child .ui-sign { color: var(--paper); }
+.destination-diamond { width: 27px; height: 27px; filter: drop-shadow(0 1px 2px #14201d); }
+.heat-blocks > .ui-sign { width: 17px; height: 17px; transform: none; border: none; background: #7e8580; }
+.heat-blocks > .ui-sign.on { background: var(--alert); }
+.wanted:not(.active) .wanted-timer, .wanted:not(.active) #wanted-detail { display: none; }
+.wanted:not(.active) { width: auto; }
+.notification .pager-heading { display: flex; align-items: center; gap: 7px; font-size: 10px; }
+.pager-heading .ui-sign { width: 17px; height: 17px; }
+.map-cluster, .vehicle-cluster { border-top: 2px solid #b2bba2; }
+.minimap-top { background: #203735; }
+.mission-banner strong { font: italic bold clamp(28px, 3.7vw, 64px)/1.05 Georgia, serif; color: var(--gold); }
+.speed-row > strong { font-style: italic; color: var(--paper); }
+.subtitle { border-left: 3px solid var(--accent); }
+.subtitle button .ui-sign { width: 14px; height: 14px; }
+#radio-toggle .ui-sign { width: 16px; height: 16px; }
+.touch-controls [data-drive="forward"] .ui-sign { transform: rotate(-90deg); }
+.touch-controls [data-drive="reverse"] .ui-sign { transform: rotate(90deg); }
+#aim-reticle { border: 0; border-radius: 0; background: none; box-shadow: none; color: var(--gold); filter: drop-shadow(0 1px 1px #0b1111); }
+#aim-reticle .ui-sign { display: none; inset: 0; width: 100%; height: 100%; border-radius: 0; background: currentColor; }
+#aim-reticle:not(.armed):not(.hit-confirmed) .aim-sign,
+#aim-reticle.armed:not(.hit-confirmed) .aim-armed-sign,
+#aim-reticle.hit-confirmed .hit-sign { display: block; }
+#aim-reticle.striking { color: var(--alert); }
+#aim-reticle.hit-confirmed { color: var(--paper); }
+.reduced-flashes #aim-reticle.striking { color: var(--gold); }
+
+.modal, .arsenal-dialog { border-top: 3px solid var(--accent); }
+.modal h2, .arsenal-dialog h2 { font-family: var(--display); font-weight: 500; text-transform: uppercase; letter-spacing: .005em; }
+.modal-eyebrow, .arsenal-eyebrow, .modal h3:not([id]) { font-family: var(--typewriter); }
+.modal .close-button, .locker-close, .arsenal-close { color: var(--paper); border-radius: 0; }
+.close-button .ui-sign, .locker-close .ui-sign, .arsenal-close .ui-sign { width: 16px; height: 16px; }
+.modal.pause-panel {
+  display: grid;
+  grid-template-columns: minmax(160px, .72fr) minmax(320px, 1.28fr);
+  width: min(840px, 100%);
+  max-width: none;
+  padding: 0;
+}
+.pause-print { background: url('/interface/payphone.webp') center / cover no-repeat; }
+.show-journal .pause-print { background-image: url('/interface/ledger.webp'); }
+.pause-page { min-width: 0; padding: clamp(22px, 3.5vw, 44px); }
+.pause-page .modal-eyebrow { color: var(--gold); }
+.pause-page h2 { margin: 14px 0; }
+.pause-objective { background: #14201f; border-left-color: var(--gold); margin-bottom: 16px; }
+.pause-links { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); column-gap: 12px; margin: 17px 0; }
+.pause-links button { justify-content: flex-start; gap: 8px; min-height: 48px; font-size: 10px; letter-spacing: .025em; }
+.pause-links button > .ui-sign:first-child { color: var(--gold); width: 17px; height: 17px; }
+.pause-links .link-end, .pause-links button > span:last-child { margin-left: auto; }
+.pause-links .link-end { width: 11px; height: 11px; opacity: .55; }
+.pause-tabs { margin: 13px 0; gap: 16px; }
+.radio-display {
+  min-height: 100px; padding: 18px;
+  background: linear-gradient(90deg,#101a18f7 15%,#111a19ca 57%,#101a1870), url('/interface/receiver.webp') center 69% / cover;
+  border-left: 3px solid var(--gold);
+}
+.radio-display strong { font: bold 16px/1.3 var(--typewriter); color: var(--gold); }
+.radio-display .text-button { background: var(--ink); padding: 9px; }
+.radio-preset-state .ui-sign, .text-button .ui-sign { width: 14px; height: 14px; }
+.map-panel .modal-top { align-items: center; }
+.map-panel h2 { margin: 3px 0 16px; }
+.full-map-frame { border-color: #849183; }
+.journal-rule { border-color: var(--rule); }
+.settings-grid h3, .guide-grid h3, .cabinet-columns h3 { color: var(--gold); }
+.arsenal-dialog { border-top-color: var(--accent); }
+#arsenal-categories button .ui-sign { width: 21px; height: 21px; }
+#arsenal-categories button span { flex: 1; }
+.arsenal-item-mark .ui-sign { width: 23px; height: 23px; }
+.locker-header { border-top: 2px solid var(--accent); }
+.locker-turn .ui-sign { width: 15px; height: 15px; }
+@media (min-width: 901px) {
+  .objective-eyebrow, .objective-footer, .minimap-top, .minimap-bottom, .driving-hint { font-size: 9px; }
+  .objective-panel p { font-size: 12px; }
+  .night-clock span, .vehicle-subline { font-size: 8px; }
+}
+@media (max-width: 700px) {
+  .title-screen { background-position: center, center, 74% center; background-image: linear-gradient(0deg,#0c1718 4%,#0c1718e8 28%,#0c1718b8 47%,transparent 78%), linear-gradient(180deg,#0713117a,transparent 16%), url('/interface/breakwater.webp'); }
+  .title-content { width: auto; margin-top: auto; margin-bottom: 0; padding-block: clamp(100px, 25vh, 310px) 16px; }
+  .title-content h1 { width: min(440px, 100%); }
+  .title-header { padding-top: max(18px, env(safe-area-inset-top)); }
+  .title-deck { margin-top: 12px; }
+  .title-footer { margin-bottom: max(14px, env(safe-area-inset-bottom)); font-size: 7px; }
+  .title-footer > span:last-child { font-size: inherit; }
+  .modal.pause-panel { display: block; }
+  .pause-print { height: 72px; background-position: center 42%; }
+  .pause-page { padding: 20px; }
+  .district-seal { width: 28px; height: 28px; }
+  .location-lockup strong { font-size: 11px; }
+  .heat-blocks > .ui-sign { width: 14px; height: 14px; }
+  .wanted:not(.active) { max-width: 115px; }
+  #arsenal-categories button .ui-sign { width: 16px; height: 16px; }
+}
+@media (max-height: 530px) and (min-width: 701px) {
+  .title-content { padding-block: 14px; }
+  .title-content h1 { max-width: 280px; }
+  .title-actions { position: static; }
+  .title-deck { font-size: 15px; margin-top: 8px; }
+  .title-content .eyebrow { margin-bottom: 8px; }
+  .title-content .primary-button { margin-top: 12px; }
+  .title-footer { margin-bottom: 10px; padding-top: 8px; }
+}
+.field-console { display: contents; }
+.atlas-key {
+  display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px;
+  padding-bottom: 17px; margin-bottom: 18px; border-bottom: 1px solid var(--rule);
+  font: bold 11px/1.2 var(--typewriter); color: var(--silver);
+}
+.atlas-key span { display: flex; align-items: center; gap: 6px; }
+.atlas-key .ui-sign { width: 16px; height: 16px; color: var(--gold); }
+.locker-sign { display: none; }
+.loadout-hud[data-weapon="unarmed"] { grid-template-columns: 23px minmax(0, 1fr) auto; }
+.loadout-hud[data-weapon="unarmed"] .locker-sign { display: block; grid-area: 1/1/3/2; color: var(--gold); }
+@media (min-width: 901px) {
+  .vehicle-name, .condition-label, #wanted-status, #subtitle-speaker { font-size: 10px; }
+  .vehicle-subline, .radio-readout, .radio-readout small { font-size: 9px; }
+  .location-lockup > div > span { font-size: 9px; }
+  .pause-links button { font-size: 11px; }
+}
+@media (max-width: 600px) {
+  .field-console {
+    position: absolute; inset: auto 12px max(12px, env(safe-area-inset-bottom));
+    display: grid; gap: 6px; align-items: end;
+  }
+  .field-console .bottom-center, .field-console .vehicle-cluster, .field-console .touch-controls {
+    position: static; inset: auto; width: 100%; max-width: none; transform: none;
+  }
+  .field-console .subtitle, .field-console .interaction { margin-bottom: 4px; }
+  .field-console .bottom-center { gap: 2px; }
+  .field-console .vehicle-cluster {
+    display: grid; grid-template-columns: minmax(90px,1fr) minmax(60px,.9fr) auto;
+    grid-template-areas: "locker name speed" "locker condition speed" "locker track speed";
+    align-items: center; gap: 3px 11px; padding: 7px 10px;
+  }
+  .field-console .loadout-hud { grid-area: locker; min-height: 44px; margin: 0; padding: 4px; gap: 2px; }
+  .field-console .loadout-hud img { width: 28px; height: 24px; }
+  .field-console .loadout-hud:not([data-weapon="unarmed"]) { grid-template-columns: 28px minmax(0,1fr) auto; }
+  .field-console .loadout-readout b { font-size: 10px; white-space: normal; }
+  .field-console .loadout-count { font-size: 8px; }
+  .field-console .vehicle-name { grid-area: name; margin: 0; font-size: 9px; }
+  .field-console .speed-row { grid-area: speed; gap: 5px; }
+  .field-console .condition-label { grid-area: condition; margin: 0; font-size: 8px; }
+  .field-console .condition-track { grid-area: track; }
+  .field-console .vehicle-subline, .field-console .foot-controls > div,
+  .field-console .foot-controls > p, .field-console #weapon-slots { display: none; }
+  .field-console .vehicle-cluster.on-foot {
+    grid-template-columns: minmax(96px,.9fr) minmax(56px,.6fr) minmax(95px,1fr);
+    grid-template-areas: "locker name weapon" "locker condition weapon" "locker track weapon";
+  }
+  .field-console .foot-controls { grid-area: weapon; margin: 0; }
+  .field-console .weapon-panel { padding: 0; margin: 0; border: 0; }
+  .field-console .weapon-heading { flex-wrap: nowrap; margin: 0; }
+  .field-console .weapon-heading > span, .field-console .weapon-heading > strong { font-size: 9px; }
+  .field-console .armor-line { margin: 2px 0; }
+  .field-console .arsenal-open { min-height: 44px; margin: 2px 0; }
+  .field-console #weapon-status { display: block; font-size: 7px; }
+  .field-console .touch-controls {
+    display: grid; grid-template-columns: repeat(6, minmax(0,1fr)); gap: 5px;
+  }
+  .field-console .touch-controls > div { display: contents; }
+  .field-console .touch-controls .touch-foot-actions {
+    position: static; display: grid; grid-template-columns: repeat(6,minmax(0,1fr)); gap: 5px;
+    grid-row: 1; grid-column: 1/-1; max-width: none;
+  }
+  .field-console .touch-controls button { width: 100%; min-width: 0; min-height: 44px; height: 46px; padding: 2px; }
+  .field-console .touch-controls [data-drive="interact"] { font: bold 13px var(--typewriter); }
+  .atlas-key { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .pause-links button { font-size: 10px; }
+}
+
+.station-print, .radio-strip > .station-print {
+  width: 46px; height: 46px; background: url('/interface/presets.webp') 0 0 / 300% 200% no-repeat;
+}
+.radio-strip > .station-print { width: 30px; height: 30px; flex: none; box-shadow: none; }
+.station-print[data-station="saint-fm"] { background-position: 50% 0; }
+.station-print[data-station="iron-radio"] { background-position: 100% 0; }
+.station-print[data-station="wvb-civic"] { background-position: 0 100%; }
+.station-print[data-station="dead-air"] { background-position: 50% 100%; }
+.radio-strip.muted .station-print { filter: grayscale(1); opacity: .65; }
+.radio-preset { grid-template-columns: 46px 68px minmax(0,1fr) auto; gap: 10px; }
+@media (max-width: 600px) {
+  .radio-preset {
+    grid-template-columns: 36px minmax(0,1fr) auto; grid-template-rows: auto auto;
+    grid-template-areas: "sleeve frequency state" "sleeve copy copy"; gap: 3px 9px;
+  }
+  .radio-preset .station-print { width: 36px; height: 36px; grid-area: sleeve; }
+  .radio-frequency { grid-area: frequency; }
+  .radio-preset-copy { grid-area: copy; }
+  .radio-preset-state { grid-area: state; }
+}

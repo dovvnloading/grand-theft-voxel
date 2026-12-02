@@ -1,3 +1,4 @@
+import { sign } from './ui-art';
 import { AMMO, WEAPONS, WEAPON_AMMO, WEAPON_IDS, type WeaponId } from './arsenal';
 import { supplyLead, weaponReleased, type SupplySite } from './supplies';
 import type { GameState } from './core/types';
@@ -5,11 +6,11 @@ import { WeaponStudio } from './render/weapon-studio';
 
 export const weaponImage = (id: WeaponId) => (import.meta.env?.BASE_URL ?? './') + 'armory/' + id + '.webp';
 export const lockerHud = `<button class="loadout-hud" id="loadout-hud" data-action="armory" aria-label="Open weapon locker">
-  <img id="loadout-image" alt="" hidden><span class="loadout-readout"><small><kbd id="locker-key">B</kbd> LOCKER</small><b id="loadout-name">Holstered</b></span>
+  ${sign('case', 'locker-sign')}<img id="loadout-image" alt="" hidden><span class="loadout-readout"><small><kbd id="locker-key">B</kbd> LOCKER</small><b id="loadout-name">Holstered</b></span>
   <span class="loadout-count" id="loadout-count" title="Loaded / reserve ammunition"></span><i id="loadout-progress"></i></button>`;
 export const armoryDialog = `<section id="armory-screen" class="modal armory-panel" role="dialog" aria-modal="true" aria-labelledby="armory-title" hidden>
   <header class="locker-header"><div><p>ROOK &amp; VENN &nbsp;/&nbsp; BREAKWATER</p><h2 id="armory-title">Weapon locker</h2></div>
-    <button class="locker-close" data-action="close" aria-label="Close weapon locker">×</button></header>
+    <button class="locker-close" data-action="close" aria-label="Close weapon locker">${sign('close')}</button></header>
   <div class="locker-layout"><nav class="locker-rack" aria-label="Select a weapon to inspect">
   ${WEAPON_IDS.map(
     (id, i) => `<button class="locker-row" data-action="inspect-weapon" data-value="${id}" aria-pressed="false">
@@ -18,7 +19,7 @@ export const armoryDialog = `<section id="armory-screen" class="modal armory-pan
   </nav><article class="locker-inspection"><div class="locker-display">
     <div class="locker-object-title"><p id="locker-imprint"></p><h3 id="locker-name"></h3></div>
     <div class="locker-stage" id="locker-stage"></div>
-    <div class="locker-turn"><button data-action="turn-left" aria-label="Rotate model left">↶</button><span>DRAG TO ROTATE</span><button data-action="turn-right" aria-label="Rotate model right">↷</button></div>
+    <div class="locker-turn"><button data-action="turn-left" aria-label="Rotate model left">${sign('left')}</button><span>DRAG TO ROTATE</span><button data-action="turn-right" aria-label="Rotate model right">${sign('right')}</button></div>
   </div><div class="locker-details"><div class="locker-metadata"><div><small>FINISH</small><b id="locker-finish"></b></div><div><small>MAGAZINE</small><b id="locker-capacity"></b></div><div><small id="locker-ammo-type">RESERVE</small><b id="locker-reserve"></b></div></div>
     <p id="locker-copy"></p><p id="locker-lead"></p><div class="locker-actions"><button class="locker-equip" data-action="equip-weapon" id="locker-equip"></button><button id="locker-route" class="locker-holster" data-action="supply-route">Mark on map</button><button class="locker-holster" data-action="holster">Holster</button></div>
   </div></article></div></section>`;
@@ -52,7 +53,7 @@ export class LockerView {
     r['locker-route'].hidden = !lead.site;
     r['locker-route'].textContent = lead.site && lead.site === this.waypoint ? 'Clear supply route' : owned ? 'Route to ammo' : 'Route to pickup';
     (r['locker-equip'] as HTMLButtonElement).disabled = !owned || state.safehouse.stowed.includes(id);
-    r['locker-equip'].textContent = state.safehouse.stowed.includes(id) ? 'Stored at Flat 4' : !owned ? released ? 'Awaiting pickup' : 'Access locked' : id === a.equipped ? 'Back to the streets  ↗' : 'Equip ' + w.name + '  ↗';
+    r['locker-equip'].textContent = state.safehouse.stowed.includes(id) ? 'Stored at Flat 4' : !owned ? released ? 'Awaiting pickup' : 'Access locked' : id === a.equipped ? 'Back to the streets' : 'Equip ' + w.name + '';
     this.studio ??= new WeaponStudio(r['locker-stage']);
     this.studio.show(id);
   }

@@ -1,3 +1,4 @@
+import { sign } from './ui-art';
 import { buskerPulse } from './busker';
 import { streetActivity } from './core/crowd';
 import { palaceLines } from './core/palace-witness';
@@ -8,6 +9,7 @@ import './safehouse.css';
 import { HOME_CALL } from './safehouse';
 import { canReceiveHomeCall, transferCabinetItem } from './core/safehouse';
 import './armory.css';
+import './interface.css';
 import { isWeapon, WEAPONS, WEAPON_IDS, type Equipment, type WeaponId } from './arsenal';
 import { equipWeapon } from './core/weapons';
 import { supplyLead, weaponReleased } from './supplies';
@@ -323,7 +325,7 @@ function handleAction(action: string, value?: string): void {
     if (hasStoredCheckpoint() && performance.now() > confirmNewUntil) {
       confirmNewUntil = performance.now() + 5000;
       const button = document.querySelector<HTMLElement>('#start-btn')!;
-      button.innerHTML = '<span>START A NEW GAME? CLICK AGAIN</span><span>â†»</span>';
+      button.innerHTML = `<span>START A NEW GAME? CLICK AGAIN</span>${sign('reset')}`;
       setTimeout(() => { if (ui.screen === 'title') ui.setHasSave(); }, 5000);
       return;
     }

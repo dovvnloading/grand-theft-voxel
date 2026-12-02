@@ -1,3 +1,4 @@
+import { sign } from './ui-art';
 import { homeRecord, renderCabinet } from './ui-safehouse';
 import { homeObjective, betweenJobs } from './core/safehouse';
 import { TEST_DONE } from './siren-test';
@@ -256,6 +257,7 @@ export class GameUI {
     this.refs['radio-header'].hidden = !inVehicle;
     this.refs['radio-hud'].style.setProperty('--station-color', station.color);
     this.refs['radio-hud'].classList.toggle('muted', !enabled);
+    this.refs['tuned-art'].dataset.station = station.id;
     this.refs['radio-station-name'].textContent = station.name;
     this.refs['radio-station-frequency'].textContent = `${station.frequency} ${station.band}`;
     this.refs['radio-track'].textContent = nowPlaying;
@@ -273,7 +275,7 @@ export class GameUI {
     for (const button of this.refs['radio-screen'].querySelectorAll<HTMLButtonElement>('.radio-preset')) {
       const active = button.dataset.value === station.id;
       button.setAttribute('aria-pressed', String(active));
-      button.querySelector('[data-radio-label]')!.textContent = active ? 'TUNED' : '↗';
+      button.querySelector('[data-radio-label]')!.innerHTML = active ? 'TUNED' : sign('right');
     }
   }
   setSaveStatus(message: string): void { this.refs['save-status'].textContent = message; }
@@ -281,7 +283,7 @@ export class GameUI {
   setHasSave(): void {
     this.refs['continue-btn'].hidden = false;
     this.refs['start-btn'].className = 'text-button new-shift';
-    this.refs['start-btn'].innerHTML = '<span>NEW GAME</span><span>↗</span>';
+    this.refs['start-btn'].innerHTML = `<span>NEW GAME</span>${sign('right')}`;
   }
   notify(text: string, label = 'PAGER', duration = 5): void { this.refs['notification-label'].textContent = label; this.refs['notification-text'].textContent = text; this.refs.notification.hidden = false; this.toastTime = duration; }
   queueDialogue(lines: readonly DialogueLine[], replace = false, scene?: OpeningScene): void {

@@ -1,19 +1,21 @@
 :root {
-  --ink-rgb: 17 17 18;
-  --surface-rgb: 31 30 30;
-  --raised-rgb: 46 44 43;
-  --line-rgb: 217 207 193;
-  --amber-rgb: 234 166 80;
+  --ink-rgb: 13 23 23;
+  --surface-rgb: 25 37 36;
+  --raised-rgb: 40 55 51;
+  --line-rgb: 226 214 181;
+  --amber-rgb: 255 155 90;
   --ink: rgb(var(--ink-rgb));
   --surface: rgb(var(--surface-rgb));
   --raised: rgb(var(--raised-rgb));
-  --paper: #f4efe7;
-  --muted: #c5bdb3;
-  --dim: #a19990;
-  --silver: #d3cabe;
+  --paper: #fff2d9;
+  --muted: #d0cbb9;
+  --dim: #b1b3a7;
+  --silver: #e2e3ce;
   --accent: rgb(var(--amber-rgb));
-  --gold: #f3ca83;
-  --alert: #ef806a;
-  --rule: rgb(var(--line-rgb) / .20);
+  --gold: #ffd38a;
+  --alert: #ff8567;
+  --rule: rgb(var(--line-rgb) / .24);
   --panel: rgb(var(--ink-rgb) / .94);
+  --display: Impact, Haettenschweiler, "Arial Narrow", sans-serif;
+  --typewriter: "Courier New", monospace;
 }

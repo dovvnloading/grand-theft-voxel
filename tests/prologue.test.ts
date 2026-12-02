@@ -91,7 +91,7 @@ test('the title opens the city and the pause notebook exposes only navigation', 
   assert.deepEqual(actions(section('title-screen')), ['continue', 'start', 'guide', 'settings']);
   assert.match(markup, /role="tab" id="pause-journal-tab"[^>]+aria-controls="campaign-screen"/);
   assert.match(markup, /id="campaign-screen"[^>]+role="tabpanel"/);
-  const journal = markup.slice(markup.indexOf('id="campaign-screen"'), markup.indexOf('← BACK TO PAUSE') + 15);
+  const journal = markup.slice(markup.indexOf('id="campaign-screen"'), markup.indexOf('</button>', markup.indexOf('id="night-record"')));
   assert.deepEqual(actions(journal), ['close']);
   assert.ok(!actions(section('map-screen')).some(a => /mission|chapter|city-track/.test(a)));
 });

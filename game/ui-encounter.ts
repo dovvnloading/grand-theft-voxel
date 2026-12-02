@@ -1,3 +1,4 @@
+import { sign } from './ui-art';
 import type { GameState } from './core/types';
 import { streetMark } from './core/samaritan';
 import { keyLabel, type Bindings } from './input';
@@ -209,7 +210,7 @@ export class ArsenalPicker {
       const selected = id === this.state!.combat.equipped;
       const stored = weapon && this.state!.safehouse.stowed.includes(weapon.id);
       const rounds = stored ? 'At Flat 4' : !weapon || weapon.mode === 'melee' ? '∞' : `${ammo!.magazine} / ${ammo!.reserve}`;
-      return `<button ${stored ? 'disabled' : ''} class="arsenal-item${selected ? ' selected' : ''}" data-action="arsenal-equip" data-value="${WEAPON_ORDER.indexOf(id)}" aria-pressed="${selected}"><span class="arsenal-item-mark" aria-hidden="true">${selected ? '◆' : '◇'}</span><span class="arsenal-item-copy"><span class="arsenal-item-title"><strong>${weapon?.name ?? 'Unarmed'}</strong>${selected ? '<em class="arsenal-equipped">Equipped</em>' : ''}</span><small>${equipmentSummary(weapon)}</small></span><b>${rounds}</b></button>`;
+      return `<button ${stored ? 'disabled' : ''} class="arsenal-item${selected ? ' selected' : ''}" data-action="arsenal-equip" data-value="${WEAPON_ORDER.indexOf(id)}" aria-pressed="${selected}"><span class="arsenal-item-mark" aria-hidden="true">${sign(weapon?.category ?? 'melee')}</span><span class="arsenal-item-copy"><span class="arsenal-item-title"><strong>${weapon?.name ?? 'Unarmed'}</strong>${selected ? '<em class="arsenal-equipped">Equipped</em>' : ''}</span><small>${equipmentSummary(weapon)}</small></span><b>${rounds}</b></button>`;
     }).join('');
     this.describe(weaponsInCategory(this.currentCategory)[0]);
     if (focus) this.focusControl(this.list.querySelector<HTMLButtonElement>('button:enabled') ?? this.categories.querySelector<HTMLButtonElement>('[aria-pressed="true"]'));
