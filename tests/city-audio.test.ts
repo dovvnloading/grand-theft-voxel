@@ -2,15 +2,18 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
 import { CITY_SFX, type CitySfxId } from '../game/city-sfx-manifest';
-import { CITY_EMITTERS, CitySoundBank, DRAIN_GRATES, RAIL_LINES, surfaceAt, type CityAudioFrame } from '../game/city-audio';
+import { CITY_EMITTERS, CitySoundBank, DRAIN_GRATES, RAIL_LINES, engineFor, surfaceAt, type CityAudioFrame } from '../game/city-audio';
 import { CITY_LANDMARKS } from '../game/city-content';
 import { WORLD } from '../game/world';
+import { RAILWAYS, railwayAt, railwayCrossings } from '../game/rail-network';
+import { drivewayAt } from '../game/street-plan';
+import { streetDetailPlan } from '../game/render/street-details';
 
 const briefs = [...readFileSync(new URL('../docs/18-audio-asset-list.md', import.meta.url), 'utf8')
   .matchAll(/^\| `sfx-([a-z0-9-]+)` \| \w+ \| [\d.]+ s (Loop|One-shot) \|/gm)].map(m => ({ id: m[1], loop: m[2] === 'Loop' }));
 
 test('every ElevenLabs brief ships as an encoded game asset with its loop shape', () => {
-  assert.equal(briefs.length, 58);
+  assert.equal(briefs.length, 83);
   for (const brief of briefs) {
     const asset = CITY_SFX[brief.id as CitySfxId];
     assert.ok(asset, `${brief.id} is missing from the manifest`);
@@ -28,7 +31,10 @@ test('footstep surfaces and crossings come from mapped places', () => {
   const yard = CITY_LANDMARKS.find(item => item.id === 'ship-repair')!.position;
   assert.equal(surfaceAt(garden), 'gravel');
   assert.equal(surfaceAt(yard), 'metal');
-  assert.equal(DRAIN_GRATES.length, WORLD.roads.vertical.length * WORLD.roads.horizontal.length);
+  // Tyre clunks come from the drains the city draws, not a separate list.
+  const drawn = streetDetailPlan(WORLD, (x, z, margin) => railwayAt(x, z, margin) || drivewayAt(x, z, margin)).drains;
+  assert.ok(drawn.length > 0);
+  assert.deepEqual(DRAIN_GRATES.map(({ x, z }) => [x, z]), drawn.map(({ x, z }) => [x, z]));
   assert.ok(RAIL_LINES.length > 0);
   for (const emitter of CITY_EMITTERS) assert.ok(CITY_SFX[emitter.id], emitter.id);
 });
@@ -118,6 +124,94 @@ test('the city bank streams district beds, plays foley and frees loops on dispos
 
     bank.dispose();
     assert.ok(bed!.stopped);
+  } finally {
+    bank.dispose();
+    globalThis.fetch = previous;
+  }
+});
+
+test('two-wheelers, the horn, held weapon streams and a panicking crowd each drive their own recording', async () => {
+  assert.equal(engineFor('compact', 'motorcycle'), 'car-bike-engine');
+  assert.equal(engineFor('compact', 'scooter'), 'car-scooter-engine');
+  assert.equal(engineFor('van'), 'car-engine-diesel');
+  assert.equal(engineFor('sedan'), 'car-engine-petrol');
+  const previous = globalThis.fetch;
+  globalThis.fetch = (async (url: string) => ({ ok: true, arrayBuffer: async () => ({ url }) })) as unknown as typeof fetch;
+  const context = new Context();
+  const bank = new CitySoundBank(context as unknown as AudioContext, { ambience: new Node() as unknown as AudioNode, vehicle: new Node() as unknown as AudioNode, effects: new Node() as unknown as AudioNode });
+  const looping = (pattern: RegExp) => context.sources.filter(source => source.loop && pattern.test(source.buffer!.url) && !source.stopped);
+  try {
+    await bank.preload(); await settle(); await settle();
+    const riding = frame({ inVehicle: true, vehicleKind: 'compact', vehicleBody: 'scooter', speed: 12, throttle: .6, horn: true, rain: 0,
+      flame: { x: -198, z: -300 }, panic: { x: -190, z: -300, count: 4 } });
+    bank.update(riding, 1 / 60);
+    assert.equal(looping(/car-scooter-engine/).length, 1, 'the scooter runs its own engine');
+    assert.equal(looping(/car-engine-petrol/).length, 0, 'the car engine stays silent on a scooter');
+    assert.equal(looping(/car-horn-player/).length, 1, 'the horn loops while held');
+    assert.equal(looping(/wpn-flame/).length, 1, 'the flame stream loops while it runs');
+    const voices = () => context.sources.filter(source => !source.loop && /crowd-panic/.test(source.buffer?.url ?? '')).length;
+    assert.equal(voices(), 1, 'a crowd breaking into a run is heard once');
+    for (let i = 0; i < 30; i++) bank.update(riding, 1 / 60);
+    assert.equal(voices(), 1, 'the same frightened crowd does not repeat every frame');
+  } finally {
+    bank.dispose();
+    globalThis.fetch = previous;
+  }
+});
+
+test('positioned cues fade with distance, and interface clicks outlive the pause silence', async () => {
+  const previous = globalThis.fetch;
+  globalThis.fetch = (async (url: string) => ({ ok: true, arrayBuffer: async () => ({ url }) })) as unknown as typeof fetch;
+  const context = new Context();
+  const menu = new Node();
+  const bank = new CitySoundBank(context as unknown as AudioContext, { ambience: new Node() as unknown as AudioNode, vehicle: new Node() as unknown as AudioNode, effects: new Node() as unknown as AudioNode, interface: menu as unknown as AudioNode });
+  try {
+    await bank.preload(); await settle(); await settle();
+    bank.update(frame({ listener: { x: 0, z: 0 }, rain: 0 }), 1 / 60);
+    const before = context.sources.length;
+    assert.equal(bank.play('wreck', 0, { x: 500, z: 0 }, 90), true, 'a wreck out of earshot is handled, not replaced by its stand-in');
+    assert.equal(context.sources.length, before, 'and makes no sound');
+    assert.equal(bank.play('wreck', 0, { x: 20, z: 0 }, 90), true);
+    assert.match(context.sources.at(-1)!.buffer!.url, /car-wreck/);
+    assert.equal(bank.play('ui-select'), true);
+    const click = context.sources.at(-1)!;
+    assert.match(click.buffer!.url, /ui-select/);
+    bank.silence();
+    assert.equal(click.stopped, false, 'the pause silence leaves the menu click playing');
+  } finally {
+    bank.dispose();
+    globalThis.fetch = previous;
+  }
+});
+
+test('a car clunks over the railway where it crosses a road, on the spine and at drawn drains only', async () => {
+  const previous = globalThis.fetch;
+  globalThis.fetch = (async (url: string) => ({ ok: true, arrayBuffer: async () => ({ url }) })) as unknown as typeof fetch;
+  const context = new Context();
+  const bank = new CitySoundBank(context as unknown as AudioContext, { ambience: new Node() as unknown as AudioNode, vehicle: new Node() as unknown as AudioNode, effects: new Node() as unknown as AudioNode });
+  const clunks = () => context.sources.filter(source => /car-tire-grate/.test(source.buffer?.url ?? '')).length;
+  const drive = (from: { x: number; z: number }, to: { x: number; z: number }) => {
+    // Step out first, so the jump between test drives is not heard as a crossing.
+    bank.update(frame({ listener: from, rain: 0 }), 1 / 60);
+    for (let i = 0; i <= 10; i++) {
+      const listener = { x: from.x + (to.x - from.x) * i / 10, z: from.z + (to.z - from.z) * i / 10 };
+      bank.update(frame({ listener, inVehicle: true, speed: 14, throttle: .4, rain: 0 }), 1 / 60);
+    }
+  };
+  try {
+    await bank.preload(); await settle(); await settle();
+    const crossings = railwayCrossings(WORLD.roads);
+    const siding = crossings.find(crossing => crossing.axis === 'x')!, spine = crossings.find(crossing => crossing.axis === 'z')!;
+    assert.ok(siding && spine, 'the network crosses both street directions');
+    drive({ x: siding.x, z: siding.z - 8 }, { x: siding.x, z: siding.z + 8 });
+    assert.equal(clunks(), 1, 'driving over a siding crossing clunks once');
+    drive({ x: spine.x - 8, z: spine.z }, { x: spine.x + 8, z: spine.z });
+    assert.equal(clunks(), 2, 'the connecting spine clunks too');
+    const road = WORLD.roads.vertical[3], z = (WORLD.roads.horizontal[2] + WORLD.roads.horizontal[3]) / 2;
+    assert.ok(RAILWAYS.every(path => path.points.every(point => Math.abs(point.x - road) > 20 || Math.abs(point.z - z) > 20)));
+    assert.ok(DRAIN_GRATES.every(grate => Math.hypot(grate.x - road, grate.z - z) > 8));
+    drive({ x: road, z: z - 6 }, { x: road, z: z + 6 });
+    assert.equal(clunks(), 2, 'open asphalt with no drain or rail is silent');
   } finally {
     bank.dispose();
     globalThis.fetch = previous;

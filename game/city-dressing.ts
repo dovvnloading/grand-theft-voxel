@@ -1,6 +1,7 @@
 import type { CityDistrictId } from './city-content';
 import type { CityBlock, Collider } from './world';
-import { addressSeed } from './urban-plan';
+import { addressSeed, blockLanes } from './urban-plan';
+import { railwayAt } from './rail-network';
 
 export type StreetDetailKind = 'cafe-table' | 'parasol-table' | 'bench' | 'planter' | 'bicycle' | 'noticeboard'
   | 'market-crates' | 'cable-spool' | 'work-stock' | 'service-bin';
@@ -98,10 +99,8 @@ export function createCityDressing(blocks: readonly CityBlock[], obstacles: read
     if (reservedBlock(block)) continue;
     const nearby = authored.filter(obstacle => overlaps(block, obstacle, 8));
     const courts = nearby.flatMap(obstacle => obstacle.court ? [obstacle.court] : []);
-    // The disused rail bed is visible ground geometry rather than a collider.
-    // Keep its full sleeper width clear so a waiting place never straddles it.
-    const railBed: Footprint | undefined = block.districtId === 'switchyard'
-      ? { x: block.x, z: block.z + 23.8, width: 54, depth: 4.3 } : undefined;
+    // Paved service lanes are kerb openings that vehicles use; furniture stays off them.
+    const lanes = blockLanes(block);
     const seed = addressSeed(block.id + ':street-life');
     const vocabulary = CLUSTERS[block.districtId];
     const candidates: { pieces: StreetDetail[]; score: number; type: number }[] = [];
@@ -115,7 +114,10 @@ export function createCityDressing(blocks: readonly CityBlock[], obstacles: read
       if (roads.vertical.some(x => Math.abs(piece.x - x) - piece.width / 2 < 11)
         || roads.horizontal.some(z => Math.abs(piece.z - z) - piece.depth / 2 < 11)) return false;
       if (nearby.some(obstacle => overlaps(piece, obstacle, 2))) return false;
-      if (railBed && overlaps(piece, railBed, .9)) return false;
+      if (lanes.some(lane => overlaps(piece, lane, .9))) return false;
+      // The railway is visible ground geometry rather than a collider. Keep the
+      // whole piece and a 0.9 m margin outside its right of way.
+      if (railwayAt(piece.x, piece.z, Math.hypot(piece.width, piece.depth) / 2 + .9)) return false;
       return !courts.some(court => overlaps(piece, court, .9));
     };
 

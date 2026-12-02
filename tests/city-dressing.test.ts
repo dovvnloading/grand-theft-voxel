@@ -2,6 +2,9 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { CITY_BLOCKS, CITY_DRESSING, WORLD, type Collider } from '../game/world';
 import { createCityDressing, STREET_DETAIL_DIMENSIONS } from '../game/city-dressing';
+import { blockLanes } from '../game/urban-plan';
+import { RAIL_CLEARANCE_HALF, railwayDistance } from '../game/rail-network';
+import { STREET_ENTRANCES } from '../game/street-plan';
 import { CITY_CONTRACTS, CITY_FINDS, CITY_SERVICES } from '../game/city-activities';
 import { SUPPLY_SITES } from '../game/supplies';
 import { createGame } from '../game/core/simulation';
@@ -29,10 +32,9 @@ test('furniture keeps the roads, sidewalks, central cross lanes and side courts 
     assert.ok(WORLD.roads.horizontal.every(z => Math.abs(piece.z - z) - piece.depth / 2 >= 11), piece.id);
     assert.ok(Math.abs(piece.x - block.x) - piece.width / 2 >= 3, piece.id + ' north/south path');
     assert.ok(Math.abs(piece.z - block.z) - piece.depth / 2 >= 3, piece.id + ' east/west path');
-    if (block.districtId === 'switchyard') {
-      assert.equal(overlaps(piece, { x: block.x, z: block.z + 23.8, width: 54, depth: 4.3 }, .9),
-        false, piece.id + ' occupies the rail bed');
-    }
+    assert.ok(railwayDistance(piece.x, piece.z) > RAIL_CLEARANCE_HALF + Math.hypot(piece.width, piece.depth) / 2,
+      piece.id + ' occupies the railway');
+    for (const lane of blockLanes(block)) assert.equal(overlaps(piece, lane, .9), false, piece.id + ' blocks a service lane');
     for (const obstacle of original) {
       assert.equal(overlaps(piece, obstacle, 2), false, piece.id + ' beside ' + obstacle.id);
       if (obstacle.court) assert.equal(overlaps(piece, obstacle.court, .9), false, piece.id + ' blocks court ' + obstacle.id);
@@ -86,5 +88,27 @@ test('default traffic and parked cars keep their saved spawn positions', () => {
     for (const car of before) for (const piece of CITY_DRESSING) {
       assert.equal(vehicleObstacleContact(car, piece, .4), null, car.id + ' beside ' + piece.id);
     }
+  }
+});
+
+test('every kerb opening leads into a paved lane, and no street scene stands in one', () => {
+  // Openings from the neighborhood plan must match the lanes createCity paves, so
+  // the kerb gap, the paving and the furniture clearance cannot drift apart.
+  for (const entrance of STREET_ENTRANCES.filter(item => /-(lane|court|spur)-/.test(item.id))) {
+    const block = CITY_BLOCKS.find(item => entrance.id.startsWith(item.id + '-'))!;
+    assert.ok(block, entrance.id);
+    const along = entrance.along;
+    assert.ok(blockLanes(block).some(lane => entrance.axis === 'x'
+      ? Math.abs(lane.x - along) < 1e-6 && Math.abs(lane.width - entrance.width) < 1e-6
+      : Math.abs(lane.z - along) < 1e-6 && Math.abs(lane.depth - entrance.width) < 1e-6), entrance.id + ' has no paved lane');
+  }
+  for (const entrance of STREET_ENTRANCES) {
+    // The apron and the first four metres inside the lot stay open.
+    const inner = 14.5, outer = WORLD.roads.width / 2;
+    const across = entrance.road + entrance.side * (inner + outer) / 2;
+    const zone = entrance.axis === 'z'
+      ? { x: across, z: entrance.along, width: inner - outer, depth: entrance.width }
+      : { x: entrance.along, z: across, width: entrance.width, depth: inner - outer };
+    for (const piece of CITY_DRESSING) assert.equal(overlaps(piece, zone), false, `${piece.id} blocks ${entrance.id}`);
   }
 });

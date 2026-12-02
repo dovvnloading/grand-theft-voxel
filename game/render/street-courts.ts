@@ -47,7 +47,9 @@ export function dressCourt(box: CityBox, site: Collider, district: CityDistrictI
   } else {
     inlay(0, 0, long, short, .138, seed & 8 ? 0x706d61 : 0x66716b, Finish.setts);
     if (district === 'switchyard') {
-      for (const s of [-1, 1]) inlay(0, s * Math.min(.72, short * .24), long, .12, .165, 0x92938c, Finish.zinc);
+      // Courtyard drainage is a single slotted channel. Paired shiny strips looked like disconnected railways.
+      inlay(0, offset, long, .32, .160, 0x354842, Finish.paint);
+      for (let x = -long / 2 + .18; x < long / 2; x += .8) inlay(x, offset, .075, .27, .170, 0x7a8778, Finish.paint);
     } else {
       const length = Math.min(2.5, short * .61);
       for (let i = 0; i < 4; i++) inlay(long * .28 - i * .92, 0, .35, length, .165, 0xb49d6d, Finish.paint, -.44);

@@ -40,6 +40,7 @@ function chimney(part: Part, x: number, z: number, base: number, top: number, wi
   part(x, z, width, width * 1.22, base, top, color);
   part(x, z, width * 1.25, width * 1.46, top - .28, top + .09, sandstone);
   part(x, z, width * .72, width * .87, top + .09, top + .44, 0x675148);
+  part(x, z, width * .45, width * .58, top + .44, top + .455, 0x203034);
 }
 
 function wharf(lot: Lot): void {

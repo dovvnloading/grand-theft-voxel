@@ -1,13 +1,13 @@
 import type { GameInput } from './core/types';
 import { WEAPON_IDS, type Equipment } from './arsenal';
 
-export type BindingAction = 'accelerate' | 'reverse' | 'left' | 'right' | 'handbrake' | 'interact' | 'sprint' | 'attack' | 'sneak' | 'command' | 'reload' | 'weaponCycle' | 'locker';
+export type BindingAction = 'accelerate' | 'reverse' | 'left' | 'right' | 'handbrake' | 'interact' | 'sprint' | 'attack' | 'sneak' | 'command' | 'reload' | 'weaponCycle' | 'locker' | 'horn';
 export type Bindings = Record<BindingAction, string>;
 export type MenuDirection = 'up' | 'down' | 'left' | 'right';
 export const DEFAULT_BINDINGS: Bindings = {
   accelerate: 'KeyW', reverse: 'KeyS', left: 'KeyA', right: 'KeyD',
   handbrake: 'Space', interact: 'KeyE', sprint: 'ShiftLeft',
-  attack: 'KeyF', sneak: 'KeyC', command: 'KeyQ', reload: 'KeyX', weaponCycle: 'KeyV', locker: 'KeyL',
+  attack: 'KeyF', sneak: 'KeyC', command: 'KeyQ', reload: 'KeyX', weaponCycle: 'KeyV', locker: 'KeyL', horn: 'KeyH',
 };
 const blocked = new Set(['Tab', 'Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight']);
 const deadzone = (n: number, threshold = .16) => Math.abs(n) < threshold ? 0 : Math.sign(n) * (Math.abs(n) - threshold) / (1 - threshold);
@@ -24,6 +24,8 @@ export class InputController {
   steeringSensitivity = 1;
   inVehicle = true;
   driveBy = false;
+  /** Held while driving; read by the audio layer, not the simulation. */
+  horn = false;
   onLocker: () => void = () => {};
   aimPointer: { x: number; y: number } | null = null;
   onPause: () => void = () => {};
@@ -143,6 +145,7 @@ export class InputController {
     let command = this.pressed.has(this.bindings.command) || this.touch.command;
     let reload = this.pressed.has(this.bindings.reload) || this.touch.reload;
     let weaponCycle = this.pressed.has(this.bindings.weaponCycle) || this.touch.weaponCycle;
+    let horn = this.inVehicle && k('horn');
     // Existing custom number-key bindings retain priority over quick slots.
     const bound = new Set(Object.values(this.bindings));
     // 1-4 select catalog slots; Shift+1-8 draws a street-supply weapon; 0 holsters everything.
@@ -189,6 +192,7 @@ export class InputController {
           aimX = rx; aimZ = ry;
         }
         else if(this.driveBy){attack ||= !!buttons[11];aimX=rx;aimZ=ry;}
+        if (this.inVehicle) horn ||= !!buttons[10];
       }
       if (buttons[9] && !this.lastButtons[9]) this.onPause();
       if (buttons[8] && !this.lastButtons[8]) this.onMap();
@@ -220,10 +224,11 @@ export class InputController {
     sprint ||= this.touch.handbrake;
     this.pressed.clear();
     this.touch.interact = false; this.touch.dodge = false; this.touch.command = false; this.touch.reload = false; this.touch.weaponCycle = false; this.mouseAttackPressed = false; this.touchAttackPressed = false;
+    this.horn = wasEnabled && this.enabled && horn;
     if (!wasEnabled || !this.enabled) return { throttle: 0, steer: 0, brake: 0, handbrake: false, moveX: 0, moveZ: 0, sprint: false, interact: false, attack: false, dodge: false, sneak: false, command: false, aimX: 0, aimZ: 0 };
     return { throttle, steer: Math.max(-1, Math.min(1, steer * this.steeringSensitivity)), brake, handbrake, moveX, moveZ, sprint, interact, attack, dodge, sneak, command, aimX, aimZ, equip, reload, weaponCycle, weaponSlot };
   }
 
-  clear(): void { this.keys.clear(); this.pressed.clear(); this.pointers.clear(); this.menuDirection = null; this.mouseAttack = false; this.mouseAttackPressed = false; this.touchAttackPressed = false; this.aimPointer = null; this.touch = { throttle: 0, steer: 0, handbrake: false, interact: false, attack: false, dodge: false, sneak: false, command: false, reload: false, weaponCycle: false }; }
+  clear(): void { this.horn = false; this.keys.clear(); this.pressed.clear(); this.pointers.clear(); this.menuDirection = null; this.mouseAttack = false; this.mouseAttackPressed = false; this.touchAttackPressed = false; this.aimPointer = null; this.touch = { throttle: 0, steer: 0, handbrake: false, interact: false, attack: false, dodge: false, sneak: false, command: false, reload: false, weaponCycle: false }; }
   dispose(): void { this.abort.abort(); this.clear(); }
 }

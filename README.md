@@ -259,6 +259,8 @@ Open the local address printed by Vite.
 | `npm run preview` | Serve the production build locally. |
 | `npm run vehicles:qa` | Drive, board, crash and place every vehicle model, then soak six seeded city simulations. Add `-- --json <path>` for a report. |
 | `npm run vehicles:sheet` | Re-render the offline 29-family geometry sheet from the production vehicle meshes. |
+| `npm run city:review -- --output artifacts/city-review` | Render nine deterministic city geometry views for inspecting crossings, entrances, roofs and the harbor without WebGL. This does not validate shaders or gameplay. |
+| `npm run arsenal:qa` | Run Chromium acceptance for arsenal controls and nine production city views, including railway crossings and the waterfront. Requires Playwright Chromium. Evidence goes to `artifacts/arsenal-qa/`. |
 | `npm run combat:showcase` | Build the standalone combat visual bench at `artifacts/combat-showcase.html`. |
 
 <details>
@@ -279,7 +281,7 @@ The game uses **TypeScript, Three.js and Vite**, with browser audio and local ch
 
 During `npm run dev`, the development showroom at `/tools/vehicle-showroom.html` inspects every vehicle model, its pool membership and specifications; it is excluded from the shipped game.
 
-The [city beauty review](docs/28-city-beauty-pass.md) at `/tools/city-review.html` compares repeatable district views through the production renderer. It includes clear, rain, fog and snow conditions, normal and driving camera framing, a detail view, and rendering statistics. Its isolated simulation does not access player saves.
+The [city beauty review](docs/30-city-beauty-pass.md) at `/tools/city-review.html` compares repeatable district views through the production renderer. It includes clear, rain, fog and snow conditions, normal and driving camera framing, a detail view, and rendering statistics. Its isolated simulation does not access player saves.
 
 The [combat visual bench](scripts/combat-showcase/README.md) at `/scripts/combat-showcase/` repeats six seeded firearm and vehicle impact scenes with pause, frame stepping and presentation settings. It is a separate development entry and does not access player saves. See the [combat implementation and validation record](docs/26-combat-and-impact-system.md) for tuning, effect budgets and remaining visual acceptance checks.
 

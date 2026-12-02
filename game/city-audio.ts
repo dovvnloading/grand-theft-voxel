@@ -1,6 +1,8 @@
 import { CITY_SFX, type CitySfxId } from './city-sfx-manifest';
 import { CITY_LANDMARKS, districtAt, type CityDistrictId } from './city-content';
-import { CITY_BLOCKS, WORLD } from './world';
+import { WORLD } from './world';
+import { RAILWAYS } from './rail-network';
+import { STREET_DRAINS } from './street-plan';
 import type { Vec2, VehicleKind } from './core/types';
 import type { RadioStationId } from './radio-content';
 
@@ -11,19 +13,30 @@ import type { RadioStationId } from './radio-content';
  */
 export type CityFoley =
   | 'pager' | 'swing' | 'hit' | 'dodge' | 'alert' | 'repair' | 'door' | 'ignition'
-  | 'handoff' | 'pickup' | 'first-aid' | 'reel' | 'forms' | 'radio-toggle';
+  | 'handoff' | 'pickup' | 'first-aid' | 'reel' | 'forms' | 'radio-toggle'
+  | 'bike-mount' | 'wreck' | 'draw' | 'holster' | 'ready' | 'suppressed' | 'throw' | 'bullet-body'
+  | 'heal' | 'armor' | 'busted' | 'down' | 'fail' | 'cash' | 'payphone'
+  | 'ui-move' | 'ui-select' | 'ui-back';
+/** Two-wheelers carry their own engine loop and mount sound. */
+export type RideBody = 'motorcycle' | 'scooter';
 export type Surface = 'asphalt' | 'concrete' | 'metal' | 'gravel';
 export interface TrafficSample extends Vec2 { id: string; speed: number }
 export interface CityAudioFrame {
-  listener: Vec2; inVehicle: boolean; vehicleKind?: VehicleKind; vehicleHealth: number;
-  speed: number; throttle: number; handbrake: boolean;
+  listener: Vec2; inVehicle: boolean; vehicleKind?: VehicleKind; vehicleBody?: RideBody; vehicleHealth: number;
+  speed: number; throttle: number; handbrake: boolean; horn?: boolean;
   rain: number; wind: number; wet: number;
   pursuit: 'clear' | 'alert' | 'pursuit' | 'searching' | 'cooldown';
   patrol?: Vec2; traffic: readonly TrafficSample[];
   station?: RadioStationId; radioOn: boolean; speaking: boolean;
+  /** Where a flame or extinguisher stream is running this frame. */
+  flame?: Vec2; spray?: Vec2;
+  /** Panicking pedestrians near the listener and where they are. */
+  panic?: Vec2 & { count: number };
 }
 
-const FOLEY: Record<CityFoley, { id: CitySfxId; level: number }> = {
+/** Interface cues skip the pause mute; street sounds outside sit behind the car body. */
+type FoleyBus = 'effects' | 'exterior' | 'interface';
+const FOLEY: Record<CityFoley, { id: CitySfxId; level: number; bus?: FoleyBus; fixed?: boolean }> = {
   pager: { id: 'fdbk-pager', level: .42 },
   swing: { id: 'foot-swing', level: .42 },
   hit: { id: 'foot-contact', level: .55 },
@@ -38,7 +51,30 @@ const FOLEY: Record<CityFoley, { id: CitySfxId; level: number }> = {
   reel: { id: 'loc-radio-reel', level: .6 },
   forms: { id: 'loc-title-forms', level: .6 },
   'radio-toggle': { id: 'radio-toggle', level: .4 },
+  'bike-mount': { id: 'car-bike-mount', level: .5 },
+  wreck: { id: 'car-wreck', level: .8 },
+  draw: { id: 'wpn-draw', level: .42 },
+  holster: { id: 'wpn-holster', level: .4 },
+  ready: { id: 'wpn-ready', level: .45 },
+  suppressed: { id: 'wpn-suppressed', level: .55 },
+  throw: { id: 'wpn-throw', level: .42 },
+  'bullet-body': { id: 'wpn-bullet-body', level: .52 },
+  heal: { id: 'fdbk-heal', level: .5 },
+  armor: { id: 'fdbk-armor', level: .5 },
+  busted: { id: 'fdbk-busted', level: .6, fixed: true },
+  down: { id: 'fdbk-down', level: .62, fixed: true },
+  fail: { id: 'fdbk-fail', level: .55, fixed: true },
+  cash: { id: 'fdbk-cash', level: .5 },
+  payphone: { id: 'loc-payphone-ring', level: .6, bus: 'exterior', fixed: true },
+  'ui-move': { id: 'ui-move', level: .2, bus: 'interface', fixed: true },
+  'ui-select': { id: 'ui-select', level: .28, bus: 'interface', fixed: true },
+  'ui-back': { id: 'ui-back', level: .26, bus: 'interface', fixed: true },
 };
+const ENGINES: readonly CitySfxId[] = ['car-engine-petrol', 'car-engine-diesel', 'car-bike-engine', 'car-scooter-engine'];
+/** The recorded engine loop for a vehicle: vans and trucks run diesel, two-wheelers their own. */
+export function engineFor(kind?: VehicleKind, body?: RideBody): CitySfxId {
+  return body === 'scooter' ? 'car-scooter-engine' : body === 'motorcycle' ? 'car-bike-engine' : kind === 'van' ? 'car-engine-diesel' : 'car-engine-petrol';
+}
 const BEDS: Record<CityDistrictId, { id: CitySfxId; level: number }> = {
   breakwater: { id: 'amb-breakwater', level: .5 },
   'low-ward': { id: 'amb-low-ward', level: .48 },
@@ -51,8 +87,8 @@ const BEDS: Record<CityDistrictId, { id: CitySfxId; level: number }> = {
  * never plays its stand-in first. Beds, emitters and weather stream in by need. */
 const CORE: readonly CitySfxId[] = [...new Set<CitySfxId>([
   ...Object.values(FOLEY).map(entry => entry.id),
-  'car-engine-petrol', 'car-engine-diesel', 'car-wet-roll', 'car-wet-skid', 'car-impact-light', 'car-impact-heavy',
-  'car-patrol-siren', 'car-traffic-pass', 'car-horn', 'car-tire-grate', 'car-wiper-pass',
+  ...ENGINES, 'car-wet-roll', 'car-wet-skid', 'car-impact-light', 'car-impact-heavy', 'car-horn-player',
+  'car-patrol-siren', 'car-traffic-pass', 'car-horn', 'car-tire-grate', 'car-wiper-pass', 'wpn-flame', 'wpn-spray', 'crowd-panic',
   'foot-wet-asphalt', 'foot-concrete', 'foot-metal', 'foot-gravel',
 ])];
 
@@ -103,12 +139,17 @@ export function surfaceAt(p: Vec2): Surface {
   const road = WORLD.roads.vertical.some(x => Math.abs(p.x - x) <= HALF_ROAD) || WORLD.roads.horizontal.some(z => Math.abs(p.z - z) <= HALF_ROAD);
   return road ? 'asphalt' : 'concrete';
 }
-/** Junction drains are drawn at the same offset at every intersection. */
-export const DRAIN_GRATES: readonly Vec2[] = WORLD.roads.vertical.flatMap(x => WORLD.roads.horizontal.map(z => ({ x: x + 4.8, z: z + 4.5 })));
-/** Disused Switchyard rails cross the large service courts. */
-export const RAIL_LINES = CITY_BLOCKS
-  .filter(block => block.districtId === 'switchyard' && block.width > 50 && block.depth > 50)
-  .map(block => ({ z: block.z + 23.8, minX: block.x - 27, maxX: block.x + 27 }));
+/** The gutter drains the city draws, so a tyre clunk always has a grate under it. */
+export const DRAIN_GRATES: readonly Vec2[] = STREET_DRAINS;
+/** Every straight piece of the Switchyard railway, curves included, so road crossings clunk too. */
+export const RAIL_LINES: readonly { a: Vec2; b: Vec2 }[] = RAILWAYS.flatMap(path =>
+  path.points.slice(1).map((point, index) => ({ a: path.points[index], b: point })));
+/** Whether the movement from `p` to `q` crosses the segment `a`-`b`. Sides are
+ * half-open, so a frame that lands exactly on a rail still counts once. */
+function crossesSegment(p: Vec2, q: Vec2, a: Vec2, b: Vec2): boolean {
+  const side = (o: Vec2, u: Vec2, v: Vec2) => (u.x - o.x) * (v.z - o.z) - (u.z - o.z) * (v.x - o.x) < 0;
+  return side(p, q, a) !== side(p, q, b) && side(a, b, p) !== side(a, b, q);
+}
 
 interface LoopVoice { gain: GainNode; pan?: StereoPannerNode; source?: AudioBufferSourceNode; idle: number; id?: CitySfxId }
 
@@ -135,13 +176,15 @@ export class CitySoundBank {
   private nextEmitterShot = 0;
   private nextTrafficPass = 0;
   private nextHorn = 0;
+  private nextPanic = 0;
+  private panicCount = 0;
   private lastGrate = '';
   private lastPosition?: Vec2;
   private frame?: CityAudioFrame;
   private seed = 0x2f6e2b1;
   private disposed = false;
 
-  constructor(private context: AudioContext, private buses: { ambience: AudioNode; vehicle: AudioNode; effects: AudioNode }) {
+  constructor(private context: AudioContext, private buses: { ambience: AudioNode; vehicle: AudioNode; effects: AudioNode; interface?: AudioNode }) {
     this.exteriorFilter = this.keep(context.createBiquadFilter());
     this.exteriorFilter.type = 'lowpass';
     this.exteriorFilter.frequency.value = 18000;
@@ -159,12 +202,26 @@ export class CitySoundBank {
     return Promise.all(CORE.map(id => this.want(id))).then(() => undefined);
   }
 
-  /** Recorded foley for gameplay feedback. Returns false to keep the synth fallback. */
-  play(cue: CityFoley, delay = 0): boolean {
+  /** Recorded foley for gameplay feedback. Returns false to keep the synth fallback.
+   * A sound given a position pans and fades with distance from the last listener;
+   * one too far away is still handled, so its stand-in does not play instead. */
+  play(cue: CityFoley, delay = 0, at?: Vec2, reach = 60): boolean {
     const entry = FOLEY[cue];
     if (!this.want(entry.id)) return false;
-    const rate = cue === 'door' || cue === 'ignition' ? 1 : .97 + this.random() * .06;
-    return this.shot(entry.id, this.buses.effects, entry.level, { rate, delay });
+    const listener = this.frame?.listener;
+    const level = entry.level * (at && listener ? falloff(Math.hypot(at.x - listener.x, at.z - listener.z), reach) : 1);
+    if (level <= .002) return true;
+    const rate = entry.fixed || cue === 'door' || cue === 'ignition' ? 1 : .97 + this.random() * .06;
+    const ui = entry.bus === 'interface';
+    const bus = ui ? this.buses.interface ?? this.buses.effects : entry.bus === 'exterior' ? this.exterior : this.buses.effects;
+    return this.shot(entry.id, bus, level, { rate, delay, pan: at && listener ? panFor(at, listener) : 0, ui });
+  }
+
+  /** One recorded thunder roll, heard outside and muffled in the car. */
+  thunder(level: number): boolean {
+    if (!this.want('wx-thunder')) return false;
+    this.shot('wx-thunder', this.exterior, clamp(level, 0, 1) * .7, { rate: .94 + this.random() * .1 });
+    return true;
   }
 
   footstep(at: Vec2, gait: 'sneak' | 'walk' | 'sprint'): boolean {
@@ -220,12 +277,12 @@ export class CitySoundBank {
 
     // Vehicle layers sit on the vehicle bus, which AudioEngine mutes on foot.
     const speed = clamp(Math.abs(frame.speed), 0, 90), throttle = clamp(Math.abs(frame.throttle), 0, 1);
-    const engine: CitySfxId = frame.vehicleKind === 'van' ? 'car-engine-diesel' : 'car-engine-petrol';
-    const other: CitySfxId = engine === 'car-engine-diesel' ? 'car-engine-petrol' : 'car-engine-diesel';
-    const rate = clamp(.72 + speed / 48 + throttle * .16, .7, 2);
-    this.loop('engine:' + engine, engine, this.buses.vehicle, inside ? .3 + throttle * .3 + speed * .003 : 0, rate);
-    this.loop('engine:' + other, other, this.buses.vehicle, 0);
-    this.loop('wet-roll', 'car-wet-roll', this.buses.vehicle, inside ? (Math.min(speed, 30) / 30) ** 1.2 * (.3 + .55 * clamp(frame.wet, 0, 1)) : 0, .85 + Math.min(speed, 60) / 110);
+    const engine = engineFor(frame.vehicleKind, frame.vehicleBody), twoWheels = !!frame.vehicleBody;
+    // Small engines rev higher through the same speed range.
+    const rate = twoWheels ? clamp(.78 + speed / 40 + throttle * .2, .75, 2.2) : clamp(.72 + speed / 48 + throttle * .16, .7, 2);
+    for (const id of ENGINES) this.loop('engine:' + id, id, this.buses.vehicle, inside && id === engine ? .3 + throttle * .3 + speed * .003 : 0, rate);
+    this.loop('wet-roll', 'car-wet-roll', this.buses.vehicle, inside ? (Math.min(speed, 30) / 30) ** 1.2 * (.3 + .55 * clamp(frame.wet, 0, 1)) * (twoWheels ? .55 : 1) : 0, .85 + Math.min(speed, 60) / 110);
+    this.loop('horn', 'car-horn-player', this.buses.vehicle, inside && frame.horn ? .55 : 0, 1, 0, .025);
     this.loop('rattle', 'car-damage-rattle', this.buses.vehicle, inside && frame.vehicleHealth < 65 && speed > 2.5 ? (65 - frame.vehicleHealth) / 65 * Math.min(speed / 18, 1) * .45 : 0);
     this.loop('am-hiss', 'radio-am-hiss', this.buses.vehicle, inside && frame.radioOn && frame.station === 'wvb-civic' ? .09 : 0);
     const skidding = inside && frame.handbrake && speed > 11;
@@ -239,6 +296,20 @@ export class CitySoundBank {
     const patrol = frame.patrol;
     const sirenLevel = patrol ? chase * (.35 + .65 * falloff(Math.hypot(patrol.x - p.x, patrol.z - p.z), 170)) : 0;
     this.loop('siren', 'car-patrol-siren', this.exterior, sirenLevel * (frame.speaking ? .65 : 1), 1, patrol ? panFor(patrol, p) : 0);
+
+    // Held weapon streams loop while they run and stop with a short release.
+    const stream = (at?: Vec2) => at ? falloff(Math.hypot(at.x - p.x, at.z - p.z), 50) : 0;
+    this.loop('flame', 'wpn-flame', this.buses.effects, .5 * stream(frame.flame), 1, frame.flame ? panFor(frame.flame, p) : 0, .06);
+    this.loop('spray', 'wpn-spray', this.buses.effects, .42 * stream(frame.spray), 1, frame.spray ? panFor(frame.spray, p) : 0, .06);
+    if (rain > .5) this.want('wx-thunder');
+
+    // A crowd breaking into a run gets one burst of voices, not one per frightened person.
+    const panic = frame.panic, count = panic?.count ?? 0;
+    if (panic && count >= 2 && (this.panicCount < 2 || count >= this.panicCount + 3) && now >= this.nextPanic && this.want('crowd-panic')) {
+      this.shot('crowd-panic', this.exterior, clamp(.3 + count * .04, .3, .6) * falloff(Math.hypot(panic.x - p.x, panic.z - p.z), 45), { pan: panFor(panic, p), rate: .96 + this.random() * .08 });
+      this.nextPanic = now + 7;
+    }
+    this.panicCount = count;
 
     if (now >= this.nextTrafficPass) {
       for (const car of frame.traffic) {
@@ -314,7 +385,7 @@ export class CitySoundBank {
     for (const grate of DRAIN_GRATES) if (near(p, grate, 1.7)) { hit = `g${grate.x},${grate.z}`; break; }
     const last = this.lastPosition;
     if (!hit && last) for (const rail of RAIL_LINES) {
-      if (p.x >= rail.minX && p.x <= rail.maxX && (last.z - rail.z) * (p.z - rail.z) < 0) { hit = `r${rail.z},${Math.round(p.x)}`; break; }
+      if (crossesSegment(last, p, rail.a, rail.b)) { hit = `r${rail.a.x},${rail.a.z},${Math.round(p.x)},${Math.round(p.z)}`; break; }
     }
     if (hit && hit !== this.lastGrate && this.want('car-tire-grate')) this.shot('car-tire-grate', this.buses.vehicle, .4);
     if (hit) this.lastGrate = hit;
@@ -349,7 +420,7 @@ export class CitySoundBank {
     return this.buffers.get(files[index]);
   }
 
-  private shot(id: CitySfxId, destination: AudioNode, level: number, options: { pan?: number; rate?: number; delay?: number } = {}): boolean {
+  private shot(id: CitySfxId, destination: AudioNode, level: number, options: { pan?: number; rate?: number; delay?: number; ui?: boolean } = {}): boolean {
     if (level <= .002 || this.shots.size >= 24) return false;
     const buffer = this.pick(id);
     if (!buffer) return false;
@@ -362,7 +433,8 @@ export class CitySoundBank {
     const pan = options.pan ? context.createStereoPanner() : undefined;
     source.connect(gain);
     if (pan) { pan.pan.value = options.pan!; gain.connect(pan); pan.connect(destination); } else gain.connect(destination);
-    this.shots.add(source);
+    // Interface clicks outlive the pause silence: they play on the menus it opens.
+    if (!options.ui) this.shots.add(source);
     source.onended = () => {
       source.disconnect(); gain.disconnect(); pan?.disconnect();
       this.shots.delete(source);

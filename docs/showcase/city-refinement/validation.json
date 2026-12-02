@@ -1,0 +1,33 @@
+{
+  "baselineCommit": "ba1e3110549bf4c992ad4cf2f238baa079fc70b1",
+  "sourceSha256": "6d6e88fca7193131b5e3510750d19c5d0e6ab641bcc583c225c8700b38c8811c",
+  "nodeTests": {
+    "passed": 371,
+    "failed": 0,
+    "skipped": 0
+  },
+  "productionBuild": "passed",
+  "vehicleQa": {
+    "status": "passed",
+    "summary": {
+      "roadModels": 177,
+      "wallImpacts": 531,
+      "entryExitPairs": 1416,
+      "reservedBoundaryCases": 1152,
+      "citySeeds": 6,
+      "cityTicks": 64800,
+      "cityBodySamples": 183960,
+      "failures": 0
+    },
+    "deterministicReplay": {
+      "seed": 1998,
+      "simulatedSeconds": 180,
+      "fingerprint": "276b40bd97829ae052d94c656901583075f27254bc9e1fc5f380ed352bbfbb19",
+      "matches": true
+    }
+  },
+  "offlineViews": 9,
+  "matchedImageCount": 18,
+  "localWebGl": "Unavailable: cloud browser context creation disabled, managed preview relay unavailable",
+  "githubAcceptance": "Run by the PR engine workflow; see its current result and artifact, not this local report."
+}

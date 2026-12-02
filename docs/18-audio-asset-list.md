@@ -185,6 +185,38 @@ Foley only. Musical station IDs come from the Studio cuts above.
 | `sfx-radio-toggle` | Core | 0.6 s One-shot | One close mechanical click of an older car radio power knob, dry and small with a gentle plastic spring return. | Radio power toggle. |
 | `sfx-radio-am-hiss` | Depth | 8 s Loop | Very low soft analog AM receiver noise, evenly band-limited and steady, faint texture at the floor of the signal. | WVB Civic only, well beneath the programming. |
 
+### Coverage pass
+
+This pass gives every remaining gameplay moment a recorded sound: bikes, weapon handling, catalog weapons that still used synthesized cues, setbacks, wrecks, crowd panic, menus and the player's horn. It follows the same one-batch, four-take workflow. Rows marked **Loop** use Looping.
+
+| ID | Pass | Length / shape | Prompt | Placement or trigger |
+| --- | --- | --- | --- | --- |
+| `sfx-car-bike-engine` | Gap | 6 s Loop | Small single-cylinder motorcycle engine running at a steady mid speed, punchy exhaust pulses and light mechanical tick, close perspective, even and loopable. | Motorcycles, pitched by speed and throttle. |
+| `sfx-car-scooter-engine` | Gap | 6 s Loop | Small two-stroke scooter engine at a steady cruising speed, buzzy thin exhaust and light rattle, close perspective, even and loopable. | Scooters, pitched by speed and throttle. |
+| `sfx-car-bike-mount` | Gap | 1.2 s One-shot | A rider swings onto a small motorcycle, kickstand flips up with a metal clack and the suspension settles, close and dry. | Getting on or off a bike or scooter instead of a car door. |
+| `sfx-car-wreck` | Gap | 2.5 s One-shot | A car is wrecked: one heavy metal crunch, a burst of breaking safety glass and a short hiss of escaping steam, close and controlled. | A vehicle's condition reaches zero. |
+| `sfx-car-horn-player` | Gap | 2 s Loop | One sustained small late-90s car horn held down, steady single tone with natural brassy edge, loopable without a start or stop. | Player horn while held. |
+| `sfx-wpn-draw` | Gap | 0.8 s One-shot | A handgun drawn quickly from a leather holster, short leather slide and a crisp metal click, close and dry. | Drawing any weapon from either arsenal. |
+| `sfx-wpn-holster` | Gap | 0.8 s One-shot | A handgun pushed back into a leather holster, soft leather rub and a muted snap, close and dry. | Holstering to unarmed. |
+| `sfx-wpn-ready` | Gap | 0.6 s One-shot | A pistol magazine seats firmly and the slide releases forward, two tight metallic clicks, close and dry. | A reload finishes. |
+| `sfx-wpn-suppressed` | Gap | 0.8 s One-shot | One suppressed pistol shot outdoors at night, a sharp muffled pop with the slide cycling, short tail, no loud crack. | Reduced-noise weapons. |
+| `sfx-wpn-flame` | Gap | 4 s Loop | A flamethrower stream roaring steadily, rushing gas and flame with a low turbulent rumble, close, loopable. | Flame stream while firing. |
+| `sfx-wpn-throw` | Gap | 0.7 s One-shot | One quick overhand throw, a short arm and jacket swish with a light grunt-free whoosh, close and dry. | Throwables leaving the hand. |
+| `sfx-wpn-bullet-body` | Gap | 0.5 s One-shot | A bullet strikes a person through heavy clothing, a short dull thud with fabric snap, clean stylized game impact, no gore detail. | Firearm hits on people. |
+| `sfx-fdbk-heal` | Gap | 1.2 s One-shot | A first aid pouch unzipped and a bandage pulled tight, quick zipper and soft fabric tug, close and clean. | Using a medkit. |
+| `sfx-fdbk-armor` | Gap | 1 s One-shot | A body armor vest fastened, two quick velcro straps pressed shut, close and dry. | Applying armor. |
+| `sfx-wpn-spray` | Gap | 2 s Loop | A fire extinguisher spraying steadily, pressurized hiss with soft powder rush, close, loopable. | Extinguisher spray while held. |
+| `sfx-fdbk-busted` | Gap | 2 s One-shot | Handcuffs ratchet closed on a wrist, two metal clicks, then a brief police radio squelch with no words, close. | Arrested. |
+| `sfx-fdbk-down` | Gap | 2.5 s One-shot | A heavy muffled body fall onto wet pavement followed by a slow dull low heartbeat thump fading out, close and dark, no voice. | The player goes down. |
+| `sfx-fdbk-fail` | Gap | 1.8 s One-shot | A single low resonant metal hit with a slow falling tone and short decay, somber and restrained, no melody. | A job or delivery fails or a job vehicle is wrecked. |
+| `sfx-fdbk-cash` | Gap | 1 s One-shot | A small stack of paper bills counted quickly by hand, crisp paper flicks, close and dry. | A payment is received. |
+| `sfx-crowd-panic` | Gap | 3 s One-shot | A few people on a city street gasp and two short distant screams ring out as they scatter, hurried footsteps, wordless, outdoor night. | Nearby pedestrians panic. |
+| `sfx-wx-thunder` | Gap | 6 s One-shot | Distant thunder rolling across a harbor city at night, a deep crack softened by distance and a long rumbling tail. | Storm flashes. |
+| `sfx-loc-payphone-ring` | Gap | 3 s One-shot | An old metal street payphone ringing twice with a mechanical bell, slightly tinny, outdoors at night. | The harbor payphone. |
+| `sfx-ui-move` | Gap | 0.5 s One-shot | A very short soft plastic tick of a menu cursor moving, clean and quiet. | Menu navigation. |
+| `sfx-ui-select` | Gap | 0.5 s One-shot | A short tactile button press with a firm click, clean and satisfying, no tone or chime. | Menu confirm. |
+| `sfx-ui-back` | Gap | 0.5 s One-shot | A short soft reverse click of a menu closing, gentle and quiet. | Menu back or close. |
+
 ## Radio scripts for the later voice pass
 
 Four short lines, about 33 seconds total. Use one dry take per script for the mix and retain the outputs supplied by the UI. Each host is a distinct fictional role. Keep the voices low-key and use stock voices licensed for game use. Start with the first eligible track break. Each spot needs a clear in-car window on its station and plays at most once per shift. Favor its district when it comes up naturally. Retain the text as caption copy.

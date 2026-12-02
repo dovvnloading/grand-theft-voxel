@@ -6,6 +6,8 @@ import { CITY_BOUNDS, CITY_DISTRICTS, CITY_LANDMARKS, districtAt } from '../game
 import { clearRouteSegment, streetRoute } from '../game/navigation';
 import { createCity } from '../game/render/city';
 import { frameCamera } from '../game/render/camera';
+import { drivewayAt } from '../game/street-plan';
+import { railwayAt } from '../game/rail-network';
 
 test('six districts cover the expanded city and landmarks belong to their advertised districts', () => {
   assert.equal(CITY_DISTRICTS.length, 6);
@@ -65,6 +67,8 @@ test('dense city geometry stays spatially cullable with a bounded material and t
   assert.ok(stats.geometryBatches <= 240, `the whole city uses ${stats.geometryBatches} geometry batches`);
   assert.ok(stats.boxInstances > 35_000, 'density is real geometry rather than a larger empty floor');
   const shadowMaterials = new Set<THREE.Material>();
+  const streetPartMatrix = new THREE.Matrix4(), streetPartColor = new THREE.Color();
+  let checkedStreetFurniture = 0;
   let pitched = 0, clipped = 0;
   for (const object of root.children) {
     if (!(object instanceof THREE.InstancedMesh) || !object.name.startsWith('city-chunk:')) continue;
@@ -72,6 +76,21 @@ test('dense city geometry stays spatially cullable with a bounded material and t
     assert.equal(profile.count, object.count);
     assert.equal(profile.normalized, true);
     for (let i = 0; i < object.count; i++) {
+      object.getMatrixAt(i, streetPartMatrix);
+      const e = streetPartMatrix.elements;
+      const lampBase = Math.abs(e[0] - .9) < .0001 && Math.abs(e[5] - .6) < .0001 && Math.abs(e[10] - .9) < .0001;
+      const bollard = Math.abs(e[0] - .4) < .0001 && Math.abs(e[5] - 1.1) < .0001 && Math.abs(e[10] - .4) < .0001;
+      const bin = Math.abs(e[0] - .7) < .0001 && Math.abs(e[5] - 1.4) < .0001 && Math.abs(e[10] - .7) < .0001;
+      if (lampBase || bollard || bin) {
+        object.getColorAt(i, streetPartColor);
+        const color = streetPartColor.getHex();
+        if (color === 0x283c3c || color === 0xac8255 || color === 0x5c756a) {
+          const margin = lampBase ? .45 : bin ? .35 : .2;
+          assert.ok(!drivewayAt(e[12], e[14], margin) && !railwayAt(e[12], e[14], margin),
+            `street furniture obstructs an open approach at ${e[12]},${e[14]}`);
+          checkedStreetFurniture++;
+        }
+      }
       if (profile.getX(i) === 1 && profile.getY(i) === 1) continue;
       if (plan.getX(i) !== 0) clipped++;
       else pitched++;
@@ -81,6 +100,7 @@ test('dense city geometry stays spatially cullable with a bounded material and t
       }
     }
   }
+  assert.ok(checkedStreetFurniture > 400, 'the production city checks actual lamp bases, bins and bollards');
   assert.ok(pitched > 400 && clipped > 150, 'ordinary city blocks reach the GPU with real roof and plan profiles');
   assert.equal(shadowMaterials.size, 1, 'a shared depth shader casts all roof profiles into sun and streetlamp maps');
   const camera = new THREE.OrthographicCamera(), frustum = new THREE.Frustum(), matrix = new THREE.Matrix4();

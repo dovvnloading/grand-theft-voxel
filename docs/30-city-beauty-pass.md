@@ -4,7 +4,7 @@ This pass makes Vesper Bay feel occupied at the existing overhead game scale. It
 
 ## What changed
 
-**494 furnishings across 71 ordinary blocks** form complete, district-specific groups. Low Ward has shared seating, noticeboards, market crates and cafe tables; Crown Hill has planted seating and parasols; the working districts have timber racks, cable spools and service bins; Blackglass has cafe pockets. Models include cups, folded papers, slatted seats, bicycle rims and baskets, crate contents and workbench vises. A block cannot repeat the same cluster composition.
+**479 furnishings across 71 ordinary blocks** form complete, district-specific groups. Low Ward has shared seating, noticeboards, market crates and cafe tables; Crown Hill has planted seating and parasols; the working districts have timber racks, cable spools and service bins; Blackglass has cafe pockets. Models include cups, folded papers, slatted seats, bicycle rims and baskets, crate contents and workbench vises. A block cannot repeat the same cluster composition.
 
 | District | Furnishings |
 | --- | ---: |
@@ -94,3 +94,16 @@ Useful close views are the Low Ward court above, the Blackglass cafe at (450, �
 The final changes pass TypeScript, all **365 automated tests**, and the production build. Added checks cover placement stability and clearance, unchanged default vehicle spawns, furniture footprint agreement, atlas/material budgets, landmark signs and roof support. The existing input-driven campaign, vehicle, navigation, persistence and city geometry-budget tests remain part of the suite. Vite still reports its large-chunk advisory; the build succeeds and packages the corresponding source archive.
 
 The result is a substantial environmental detail pass within the project's voxel language. The final critique still identifies large clean paved expanses, regular furniture alignment and a lack of people actively using the new seating. Broader AAA production goals—richer ambient activity, bespoke prop interactions and certification on representative devices—remain further work. This pass adds the environmental art and the tools to judge it repeatably.
+
+## Integration with the city refinement
+
+This pass was written against the city before the [city refinement](28-city-refinement-qa.md), which connected the Switchyard railway across 17 road crossings and opened the kerb at every paved service lane. As first placed, 24 of the 494 furnishings stood inside a paved lane (lanes are offset from the block centre by up to 8 m, so the centre-path rule did not cover them) and 4 sat on the connected railway.
+
+Furniture placement now uses the shared geometry instead of its own copy:
+
+- `blockLanes` in `game/urban-plan.ts` is the single list of service lanes. `createCity` paves it, the kerb openings in `game/street-plan.ts` match it (a test checks every opening against it), and furnishings keep 0.9 m clear of it.
+- The railway clearance uses `railwayAt` from `game/rail-network.ts`, the same right of way the track, kerbs and lamps use, rather than the former rectangle around the disused rail bed.
+- Kerb openings ignore street furniture, so furniture can never decide whether a lane opens.
+
+The result is **479 furnishings across all 71 blocks**, none in a lane, lane mouth or the rail corridor. Screenshots above predate this adjustment; the composition is otherwise unchanged.
+

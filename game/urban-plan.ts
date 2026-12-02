@@ -1,5 +1,5 @@
 import { CITY_DISTRICTS, districtAt, type CityDistrictId } from './city-content';
-import type { Collider } from './world';
+import type { CityBlock, Collider } from './world';
 
 export const districtBuildings = {
   breakwater: ['boat-loft', 'fish-hall', 'grain-elevator', 'pilot-house', 'ice-plant', 'ropewalk', 'marine-works'],
@@ -42,6 +42,27 @@ export function addressSeed(id: string): number {
   for (let i = 0; i < id.length; i++) hash = Math.imul(hash ^ id.charCodeAt(i), 16777619);
   hash = Math.imul(hash ^ (hash >>> 16), 0x85ebca6b);
   return (hash ^ (hash >>> 13)) >>> 0;
+}
+
+/** A paved service lane drawn through a block, as an axis-aligned footprint. */
+export interface BlockLane { x: number; z: number; width: number; depth: number }
+
+/** The service lanes createCity paves through a block. Kerb openings and street
+ * furniture follow the same list, so a lane is never blocked or kerbed shut. */
+export function blockLanes(block: Pick<CityBlock, 'id' | 'x' | 'z' | 'width' | 'depth' | 'districtId' | 'landmarkId'>): BlockLane[] {
+  if (block.width < 50 || block.depth < 50) return [];
+  if (block.landmarkId) return [
+    { x: block.x, z: block.z, width: 8, depth: block.depth },
+    { x: block.x, z: block.z, width: block.width, depth: 7 },
+  ];
+  const seed = addressSeed(block.id);
+  const park = block.districtId === 'crown-hill' && seed % 4 !== 0;
+  const at = ((seed >>> 4) % 17) - 8, turn = seed % 4;
+  const lanes: BlockLane[] = [];
+  if (turn !== 2) lanes.push({ x: block.x + at, z: block.z, width: park ? 2.4 : 4.8, depth: block.depth });
+  if (turn === 1 || turn === 2) lanes.push({ x: block.x, z: block.z - at, width: block.width, depth: park ? 2.2 : 4.8 });
+  if (turn === 3) lanes.push({ x: block.x + (at + block.width / 2) / 2, z: block.z - 8, width: block.width / 2 - at, depth: 3.2 });
+  return lanes;
 }
 
 /** Take whole construction bays out of an existing parcel. Its formerly open ground stays accessible. */
