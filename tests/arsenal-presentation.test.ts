@@ -35,7 +35,7 @@ test('all equipment has finite, individually distinct voxel geometry within a on
         signaturesForModel.push(Array.from(object.geometry.attributes.position.array).map(value => Number(value).toFixed(4)).join(','));
       });
       assert.equal(meshes, 1, `${weapon.id}: extra batches`);
-      assert.ok(vertices >= 72 && vertices < 1000, `${weapon.id}: empty or excessive geometry`);
+      assert.ok(vertices >= 72 && vertices < (['sidearm', 'automatic', 'scattergun'].includes(weapon.id) ? 1500 : 1000), `${weapon.id}: empty or excessive geometry`);
       const bounds = new THREE.Box3().setFromObject(model), size = bounds.getSize(new THREE.Vector3());
       assert.ok(size.x <= .9 && size.y <= .9 && size.z <= 2, `${weapon.id}: held silhouette outside player scale`);
       if (['hitscan', 'beam', 'projectile'].includes(weapon.mode)) assert.ok(Math.abs(.57 - bounds.min.z - weapon.muzzleOffset) < .001, `${weapon.id}: muzzle feedback disagrees with the rendered barrel`);

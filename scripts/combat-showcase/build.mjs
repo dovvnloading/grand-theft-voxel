@@ -6,7 +6,8 @@ import { fileURLToPath } from 'node:url';
 const root = fileURLToPath(new URL('../../', import.meta.url));
 const destination = path.resolve(root, process.argv[2] ?? 'artifacts/combat-showcase.html');
 const result = await build({ absWorkingDir: root, entryPoints: ['scripts/combat-showcase/page.ts'], bundle: true,
-  write: false, format: 'iife', target: 'es2022', minify: true, legalComments: 'inline' });
+  write: false, format: 'iife', target: 'es2022', minify: true, legalComments: 'inline',
+  define: { 'import.meta.env': JSON.stringify({ BASE_URL: './' }) } });
 const template = await readFile(new URL('./index.html', import.meta.url), 'utf8');
 const javascript = result.outputFiles[0].text.replace(/<\/script/gi, '<\\/script');
 const html = template.replace('<script type="module" src="./page.ts"></script>', () => `<script>${javascript}</script>`);

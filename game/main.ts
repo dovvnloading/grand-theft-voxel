@@ -416,7 +416,9 @@ function handleEvent(event: GameEvent): void {
   if (event.impact || event.shot || event.effect) renderer.combatEvent(event);
   // A player's long-range shot is heard at its muzzle, not at the distant hit point.
   const audible = Math.hypot((event.shot?.fromX ?? event.x ?? state.player.x) - state.player.x, (event.shot?.fromZ ?? event.z ?? state.player.z) - state.player.z) < 70;
-  if (audible) audio.combatEvent(event, state.player);
+  // The procedural stand-in adds a surface hit only when the hit point itself is in earshot.
+  const impactAudible = !event.shot || Math.hypot(event.shot.toX - state.player.x, event.shot.toZ - state.player.z) < 70;
+  if (audible) audio.combatEvent(event, state.player, state.combat.equipped, impactAudible);
   if (event.key === 'supply_empty' || event.key === 'item_unneeded') ui.notify(event.text ?? '', 'EQUIPMENT', 4);
   let newLeads = '';
   if (['city_completed', 'city_find', 'p00_completed', 'm01_completed', 'm03_completed'].includes(event.key)) {
@@ -627,6 +629,8 @@ function frame(now: number): void {
     speed: vehicle?.speed ?? 0, throttle: sampled.throttle, handbrake: sampled.handbrake, inVehicle: !!vehicle && started, pursuit: current.wanted.phase === 'search' ? 'searching' : current.wanted.phase, paused: audioPaused, walking: current.player.moving, sprinting: current.player.sprinting, sneaking: current.foot.sneaking,
     rain: climateLevel(climate, 'rain'), wind: climateLevel(climate, 'wind'), wet: climateLevel(climate, 'wet'), thunder: stormPulse(climate, current.time, 1.8),
     horn: !!vehicle && started && input.horn,
+    // Reload handling follows the simulation clock, so a cancelled reload stays silent.
+    combat: current.combat,
     ...(started ? cityAudioContext(current, listener, vehicle) : {}),
   });
   renderer.holdYardVisitor = ui.yardVisitorSpeaking;

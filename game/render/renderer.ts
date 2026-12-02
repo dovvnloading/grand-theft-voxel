@@ -25,6 +25,7 @@ import { CAMPAIGN_CONTACTS } from '../campaign-content';
 import { M03_ENCOUNTER } from '../m03-content';
 import { resolveVehicleModel } from '../vehicle-catalog';
 import { WEAPONS, weaponDefinition } from '../weapon-catalog';
+import { isDetailedWeapon, WeaponPresentation } from './weapon-presentation';
 import type { GameEvent, GameState, GameInput, NpcState, Vec2 } from '../core/types';
 import { activePosition, objectiveFor } from '../core/simulation';
 
@@ -92,6 +93,7 @@ export class GameRenderer {
   private player = createCharacterMesh();
   private playerStride = 0;
   private playerGait = 0;
+  private weaponPresentation = new WeaponPresentation();
   private focus = new THREE.Vector3(-8, 0, 20);
   private desiredFocus = new THREE.Vector3();
   private projected = new THREE.Vector3();
@@ -435,6 +437,7 @@ export class GameRenderer {
     this.previous.clear();
     this.shake = 0;
     this.violenceEffects.clear(); this.particlePool.length = 0;
+    this.weaponPresentation.reset();
     this.playerStride = 0; this.playerGait = 0;
     poseCharacter(this.player, 0, 0);
     this.updateCamera();
@@ -538,12 +541,23 @@ export class GameRenderer {
       poseCharacterAction(this.player, { strike: state.foot.attackTimer / .22, dodge: state.foot.dodgeTimer / .24, sneaking: state.foot.sneaking, downed: state.player.health <= 0,
         armed: true, oneHanded: ARSENAL_WEAPONS[arsenalWeapon].oneHanded || arsenalWeapon === 'depth-charge', recoil: this.reducedMotion ? 0 : state.arsenal.kick, reloading: state.arsenal.reloadLeft > 0 });
       poseCharacterWeapon(this.player, 'unarmed', 0, false, 0);
+      // The catalog hand is empty while a street weapon is out; drawing it again plays its equip.
+      this.weaponPresentation.update({ equipped: 'unarmed', shotSerial: state.combat.shotSerial, reloadProgress: null, dt, time, reducedMotion: this.reducedMotion });
     } else {
-      const recoil = this.reducedMotion ? 0 : state.combat.muzzleTimer / .09;
+      const equipped = vehicle || state.player.health <= 0 ? 'unarmed' : state.combat.equipped;
+      const detailed = isDetailedWeapon(equipped);
+      const reloading = equipped !== 'unarmed' && state.combat.reloadTimer > 0;
+      const pose = this.weaponPresentation.update({
+        equipped, shotSerial: state.combat.shotSerial,
+        reloadProgress: reloading && equipment && equipment.reloadTime > 0 ? 1 - state.combat.reloadTimer / equipment.reloadTime : null,
+        dt, time, movement: this.playerGait, gaitPhase: this.playerStride,
+        sprinting: state.player.sprinting, reducedMotion: this.reducedMotion,
+      });
+      const recoil = detailed ? pose.recoil : this.reducedMotion ? 0 : state.combat.muzzleTimer / .09;
       const playerStunned = state.combat.statuses.some(status => status.targetKind === 'player' && status.kind === 'stun');
       poseCharacterAction(this.player, { stunned: playerStunned, strike: armed ? 0 : state.foot.attackTimer / .22, dodge: state.foot.dodgeTimer / .24,
-        sneaking: state.foot.sneaking, downed: state.player.health <= 0, armed, recoil, reloading: state.combat.reloadTimer > 0, weaponMode: equipment?.mode, equipmentAction });
-      poseCharacterWeapon(this.player, state.player.health <= 0 ? 'unarmed' : state.combat.equipped, recoil, state.combat.reloadTimer > 0, equipmentAction);
+        sneaking: state.foot.sneaking, downed: state.player.health <= 0, armed, recoil, reloading, weaponMode: equipment?.mode, equipmentAction, weaponPose: detailed ? pose : undefined });
+      poseCharacterWeapon(this.player, equipped, recoil, reloading, detailed ? pose : equipmentAction);
     }
     const displayedPosition = vehicle ? this.actors.get(vehicle.id)!.position : this.player.position;
     this.weapons.update(state,displayedPosition,dt,titleMode,this.reducedMotion,this.reducedFlashes);
