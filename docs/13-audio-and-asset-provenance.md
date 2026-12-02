@@ -21,7 +21,7 @@ The `CHECKPOINT_LOG` export gives the interface a spoiler-safe recap for each re
 
 ## Procedural sound sources
 
-The engine, road noise, weather, harbor horn and interface cues use local Web Audio synthesis. The game also plays packaged radio recordings and a separate bank of weapon samples.
+The layers below are local Web Audio synthesis. Each one now stands in for a packaged recording and plays only while that file is missing or still loading; the music bed and mission chord have no recording. The game also plays packaged radio recordings and a separate bank of weapon samples.
 
 | Layer | How it is made | Runtime behavior |
 | --- | --- | --- |
@@ -52,18 +52,22 @@ The 19 local Opus files in `public/audio/arsenal` come from 48 kHz WAV takes gen
 
 ## City sound sources
 
-The local Opus files in `public/audio/sfx` cover all 58 ElevenLabs Sound Effects briefs in the [audio asset list](18-audio-asset-list.md). Each brief was generated once in Chrome with Sound Effects v3 at the default 30% prompt influence, with Looping set on the rows marked Loop. All four takes of every batch are kept under the ignored `artifacts/audio/raw/elevenlabs/<asset-id>/` tree: 232 files in total. 125 are the 48 kHz WAV export. The other 107 are the 48 kHz MP3 export, used because the page's in-browser WAV conversion kept stalling. A WAV/MP3 pair of the same take correlates at 0.9995, with its difference about 30 dB below the signal. `scripts/master-city-sfx.py` copies each download there with its hash. It then scores every take and keeps the best one per loop, plus one to four variants per one-shot. Loop scoring looks at seam level, seam jump and level swing; one-shot scoring looks at onset, noise floor and clipping. The script trims and fades the one-shots and closes each loop with an equal-power crossfade. Beds and textures are levelled to a shared loudness reference, and the files are encoded to Opus. Stereo is kept only for the six district beds and the two rain beds. The selection report is `artifacts/audio/city-sfx-master.json`, and the game reads the generated `game/city-sfx-manifest.ts`.
+The 147 local Opus files in `public/audio/sfx` cover all 83 ElevenLabs Sound Effects briefs in the [audio asset list](18-audio-asset-list.md): the 58 city briefs and a 25-brief coverage pass for two-wheelers, weapon handling, feedback stings, crowd, thunder, the payphone and menus. Each brief was generated once in Chrome with Sound Effects v3 at the default 30% prompt influence, with Looping set on the rows marked Loop. All four takes of every batch are kept under the ignored `artifacts/audio/raw/elevenlabs/<asset-id>/` tree: 332 files in total. 125 are the 48 kHz WAV export. The other 207 are the 48 kHz MP3 export, used because the page's in-browser WAV conversion kept stalling; the whole coverage pass is MP3. A WAV/MP3 pair of the same take correlates at 0.9995, with its difference about 30 dB below the signal. `scripts/master-city-sfx.py` copies each download there with its hash. It then scores every take and keeps the best one per loop, plus one to four variants per one-shot. Loop scoring looks at seam level, seam jump and level swing; one-shot scoring looks at onset, noise floor and clipping. The script trims and fades the one-shots and closes each loop with an equal-power crossfade. Beds and textures are levelled to a shared loudness reference, and the files are encoded to Opus. Stereo is kept only for the six district beds, the two rain beds and the thunder rolls. Feedback stings and menu clicks keep a single take, so the same event always sounds the same. The selection report is `artifacts/audio/city-sfx-master.json`, and the game reads the generated `game/city-sfx-manifest.ts`.
 
 `game/city-audio.ts` plays them:
 
 - **District beds** crossfade at district edges after a short dwell.
 - **Landmark emitters** play from their forecourts. One-shots are spaced, and the loudest due source wins.
 - **Weather layers** follow the rain and wind, with a muffled exterior and a windshield bed inside the car.
-- **Engine, tyre and rattle loops** follow speed, throttle and damage.
+- **Engine, tyre and rattle loops** follow speed, throttle and damage. Motorcycles and scooters run their own engine loops and use a mount sound in place of the door. The player's horn loops while H or L3 is held, and a disabled car makes its wreck sound where it happens.
 - **The patrol siren** sits on the nearest sounding patrol.
 - **Traffic passes, a rare horn reaction and drain-grate and rail crossings** come from mapped positions.
 - **Footsteps** follow road, kerb, the metal yards and the garden gravel.
 - **Gameplay foley** covers doors, handoffs, repairs, first aid, finds, the radio toggle, the M03 alarm and impacts scaled by collision impulse.
+- **Weapon handling** covers drawing, holstering and the end of a reload for both arsenals, suppressed shots, throws, bullet hits on people, medkits and armour. The flamethrower and extinguisher streams loop while the trigger is held.
+- **Stings** mark an arrest, going down, a failed job and every payment.
+- **Street life** adds a burst of crowd panic when pedestrians scatter, recorded thunder in storms and the harbor payphone ring.
+- **Menus** click on focus moves, selections and backing out. These clicks bypass the pause mute, so they are heard on the pause screen.
 
 Every recorded layer keeps its procedural stand-in for a missing or failed file. Creative listening, loop-seam approval in play and the release review in the [audio plan](18-radio-and-city-audio-plan.md#downloads-provenance-and-release-boundaries) remain open.
 

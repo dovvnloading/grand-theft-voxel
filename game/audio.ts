@@ -1,7 +1,7 @@
 import { OpeningVoicePlayer } from './opening-voice';
 import { HARBOR_PHONE } from './content';
 import { WeaponSoundBank } from './weapon-audio';
-import { CitySoundBank, type CityFoley, type TrafficSample } from './city-audio';
+import { CitySoundBank, engineFor, type CityFoley, type RideBody, type TrafficSample } from './city-audio';
 import type { GameEvent, Vec2, VehicleKind, WorldDefinition } from './core/types';
 import type { WeaponEffect } from './core/types';
 import { WEAPONS } from './weapon-catalog';
@@ -17,11 +17,18 @@ export type PursuitAudioState = 'clear' | 'alert' | 'pursuit' | 'searching' | 'c
 export type AudioCue = 'pager' | 'impact' | 'reward' | 'interact' | 'repair' | 'complete' | 'swing' | 'hit' | 'dodge' | 'alert'
   | 'door' | 'ignition' | 'handoff' | 'pickup' | 'first-aid' | 'reel' | 'forms' | 'radio-toggle'
   | 'gunshot' | 'automatic' | 'scattergun' | 'reload' | 'empty' | 'body-impact' | 'explosion'
-  | 'precision-shot' | 'heavy-shot' | 'suppressed-shot' | 'electric' | 'flame' | 'throw' | 'heal' | 'armor' | 'spray' | 'launch';
+  | 'precision-shot' | 'heavy-shot' | 'suppressed-shot' | 'electric' | 'flame' | 'throw' | 'heal' | 'armor' | 'spray' | 'launch'
+  | 'bullet-hit' | 'bike-mount' | 'wreck' | 'draw' | 'holster' | 'ready' | 'busted' | 'down' | 'fail' | 'cash';
+export type InterfaceCue = 'ui-move' | 'ui-select' | 'ui-back';
 const RECORDED: Partial<Record<AudioCue, CityFoley>> = {
   pager: 'pager', swing: 'swing', hit: 'hit', dodge: 'dodge', alert: 'alert', repair: 'repair', door: 'door', ignition: 'ignition',
   handoff: 'handoff', pickup: 'pickup', 'first-aid': 'first-aid', reel: 'reel', forms: 'forms', 'radio-toggle': 'radio-toggle',
+  'suppressed-shot': 'suppressed', throw: 'throw', heal: 'heal', armor: 'armor', 'bullet-hit': 'bullet-body',
+  'bike-mount': 'bike-mount', wreck: 'wreck', draw: 'draw', holster: 'holster', ready: 'ready',
+  busted: 'busted', down: 'down', fail: 'fail', cash: 'cash',
 };
+/** How far a positioned recording carries, in metres. */
+const REACH: Partial<Record<AudioCue, number>> = { wreck: 90, 'suppressed-shot': 35, 'bullet-hit': 40 };
 
 export interface AudioFrame {
   speed: number;
@@ -41,7 +48,11 @@ export interface AudioFrame {
   x?: number;
   z?: number;
   vehicleKind?: VehicleKind;
+  vehicleBody?: RideBody;
   vehicleHealth?: number;
+  horn?: boolean;
+  /** Panicking pedestrians near the listener. */
+  panic?: Vec2 & { count: number };
   patrol?: Vec2;
   traffic?: readonly TrafficSample[];
   station?: RadioStationId;
@@ -72,6 +83,8 @@ export class AudioEngine {
   private ambience: GainNode | null = null;
   private effects: GainNode | null = null;
   private vehicle: GainNode | null = null;
+  /** Menu clicks bypass the pause mute, so they are heard on the menus themselves. */
+  private interface: GainNode | null = null;
   private engineBody: OscillatorNode | null = null;
   private engineHarmonic: OscillatorNode | null = null;
   private engineFilter: BiquadFilterNode | null = null;
@@ -102,6 +115,8 @@ export class AudioEngine {
   private nextFootstep = 0;
   private thunderActive = false;
   private lastCombatEventId = -1;
+  private flame?: Vec2 & { until: number };
+  private spray?: Vec2 & { until: number };
 
   /** Call from a click, keyboard press, or gamepad start gesture. */
   async start(): Promise<void> {
@@ -114,7 +129,7 @@ export class AudioEngine {
         this.buildGraph(this.context);
         this.arsenal = new WeaponSoundBank(this.context, this.effects!);
         void this.arsenal.preload();
-        this.city = new CitySoundBank(this.context, { ambience: this.ambience!, vehicle: this.vehicle!, effects: this.effects! });
+        this.city = new CitySoundBank(this.context, { ambience: this.ambience!, vehicle: this.vehicle!, effects: this.effects!, interface: this.interface! });
         void this.city.preload();
       } catch {
         // Audio is an enhancement: unavailable devices must not block play.
@@ -193,17 +208,19 @@ export class AudioEngine {
     const speed = clamp(Math.abs(frame.speed), 0, 90);
     const throttle = clamp(Math.abs(frame.throttle), 0, 1);
     this.setPaused(frame.paused);
-    const thunder = (frame.thunder ?? 0) > .12;
-    if (thunder && !this.thunderActive && this.enabled && !frame.paused && this.ambience) {
-      this.noiseHit(now, 1.9, .25, 150, 'lowpass', this.ambience);
-      this.noiseHit(now + .46, 2.3, .16, 88, 'lowpass', this.ambience);
-    }
-    this.thunderActive = thunder;
     this.pursuit = frame.pursuit;
     const listener = frame.x !== undefined && frame.z !== undefined ? { x: frame.x, z: frame.z } : undefined;
     const dt = clamp(now - (this.lastUpdate || now), 0, .1);
     this.lastUpdate = now;
     const city = listener && this.enabled && !frame.paused ? this.city : undefined;
+    const thunder = (frame.thunder ?? 0) > .12;
+    if (thunder && !this.thunderActive && this.enabled && !frame.paused && this.ambience && !city?.thunder(.6 + (frame.rain ?? .6) * .4)) {
+      this.noiseHit(now, 1.9, .25, 150, 'lowpass', this.ambience);
+      this.noiseHit(now + .46, 2.3, .16, 88, 'lowpass', this.ambience);
+    }
+    this.thunderActive = thunder;
+    if (this.flame && now > this.flame.until) this.flame = undefined;
+    if (this.spray && now > this.spray.until) this.spray = undefined;
     if (!frame.paused && !frame.inVehicle && frame.walking && this.effects && now >= this.nextFootstep) {
       const gait = frame.sneaking ? 'sneak' : frame.sprinting ? 'sprint' : 'walk';
       if (!city?.footstep(listener!, gait)) this.noiseHit(now, .065, frame.sneaking ? .018 : frame.sprinting ? .07 : .045, 650, 'lowpass', this.effects);
@@ -212,12 +229,13 @@ export class AudioEngine {
 
     const speaking = !!this.opening?.scene;
     city?.update({
-      listener: listener!, inVehicle: frame.inVehicle, vehicleKind: frame.vehicleKind, vehicleHealth: frame.vehicleHealth ?? 100,
-      speed, throttle, handbrake: frame.handbrake, rain: frame.rain ?? .62, wind: frame.wind ?? .46, wet: frame.wet ?? .9,
+      listener: listener!, inVehicle: frame.inVehicle, vehicleKind: frame.vehicleKind, vehicleBody: frame.vehicleBody, vehicleHealth: frame.vehicleHealth ?? 100,
+      speed, throttle, handbrake: frame.handbrake, horn: frame.horn, rain: frame.rain ?? .62, wind: frame.wind ?? .46, wet: frame.wet ?? .9,
       pursuit: frame.pursuit, patrol: frame.patrol, traffic: frame.traffic ?? [], station: frame.station, radioOn: !!frame.radioOn, speaking,
+      flame: this.flame, spray: this.spray, panic: frame.panic,
     }, dt);
     // A decoded recording replaces its procedural stand-in; the stand-in stays if a file never arrives.
-    const recordedEngine = !!city?.ready(frame.vehicleKind === 'van' ? 'car-engine-diesel' : 'car-engine-petrol');
+    const recordedEngine = !!city?.ready(engineFor(frame.vehicleKind, frame.vehicleBody));
     const recordedRoad = !!city?.ready('car-wet-roll');
     const recordedRain = !!city?.ready('wx-street-rain');
     const recordedSiren = !!city?.ready('car-patrol-siren') && !!frame.patrol;
@@ -269,6 +287,7 @@ export class AudioEngine {
   playPhoneRing(listener: Vec2): void {
     const ctx = this.context;
     if (!ctx || ctx.state !== 'running' || !this.enabled || this.paused || !this.effects) return;
+    if (this.city?.play('payphone', 0, HARBOR_PHONE, 32)) return;
     const level = .055 * Math.max(0, 1 - Math.hypot(listener.x - HARBOR_PHONE.x, listener.z - HARBOR_PHONE.z) / 32);
     for (const offset of [0, .31]) {
       for (const frequency of [440, 480]) this.tone(frequency, ctx.currentTime + offset, .22, level, 'triangle', this.effects);
@@ -282,17 +301,30 @@ export class AudioEngine {
     // Recorded takes lead when decoded; a damage thump below still layers on body hits.
     const recorded = !!listener && this.enabled && !this.paused && !!this.arsenal?.playCatalog(event, listener);
     if (recorded && (event.key === 'weapon_fired' || event.key === 'weapon_reload')) return;
+    const at = event.x !== undefined && event.z !== undefined ? { x: event.x, z: event.z } : undefined;
+    const now = this.context?.currentTime ?? 0;
     if (event.key === 'weapon_fired' && event.shot) {
-      const weapon = WEAPONS[event.shot.weapon];
+      const weapon = WEAPONS[event.shot.weapon], muzzle = { x: event.shot.fromX, z: event.shot.fromZ };
+      // The flame stream is one held loop, refreshed by each tick of fire.
+      if (weapon.mode === 'beam') this.flame = { ...muzzle, until: now + .3 };
+      if (weapon.mode === 'beam' && this.city?.ready('wpn-flame')) return;
       this.play(weapon.effect === 'stun' ? 'electric' : weapon.mode === 'beam' ? 'flame'
         : weapon.noiseRadius < 40 ? 'suppressed-shot' : weapon.category === 'shotgun' ? 'scattergun'
         : weapon.category === 'precision' ? 'precision-shot' : weapon.category === 'heavy' ? 'heavy-shot'
-        : weapon.automatic || weapon.burstCount ? 'automatic' : weapon.damage >= 50 ? 'heavy-shot' : 'gunshot');
+        : weapon.automatic || weapon.burstCount ? 'automatic' : weapon.damage >= 50 ? 'heavy-shot' : 'gunshot', 0, muzzle);
     } else if (event.key === 'weapon_reload') this.play('reload');
+    else if (event.key === 'weapon_reloaded') this.play('ready');
     else if (event.key === 'weapon_empty') this.play('empty');
     else if (event.key === 'damage_impact' && event.impact && ['civilian', 'npc', 'player'].includes(event.impact.targetKind)) {
-      if (event.impact.source !== 'fire' && event.impact.source !== 'electric') this.play(event.impact.source === 'melee' ? 'hit' : 'body-impact');
+      const source = event.impact.source;
+      if (source !== 'fire' && source !== 'electric') this.play(source === 'melee' ? 'hit' : source === 'firearm' ? 'bullet-hit' : 'body-impact', 0, at);
     }
+    if (event.effect && (event.effect.kind === 'extinguish' || event.effect.kind === 'smoke') && at) {
+      // A smoke canister hisses for a moment; the extinguisher holds while the trigger does.
+      this.spray = { ...at, until: now + (event.effect.kind === 'smoke' ? 1.6 : .3) };
+      if (this.city?.ready('wpn-spray')) return;
+    }
+    if (event.effect?.kind === 'fire' && at) this.flame = { ...at, until: now + .9 };
     if (event.effect && !(recorded && (event.effect.kind === 'explosion' || event.effect.kind === 'stun'))) {
       const kind = event.effect.kind;
       this.play(kind === 'explosion' ? 'explosion' : kind === 'stun' ? 'electric' : kind === 'melee' ? 'swing'
@@ -302,15 +334,17 @@ export class AudioEngine {
     }
   }
 
-  play(cue: AudioCue, delay = 0): void {
+  /** A gameplay cue. A position makes a recorded take pan and fade from the listener. */
+  play(cue: AudioCue, delay = 0, at?: Vec2): void {
     const context = this.context;
     if (!context || context.state !== 'running' || !this.enabled || this.paused || !this.effects || this.disposed) return;
     const now = context.currentTime + delay;
-    const gap = cue === 'impact' || cue === 'body-impact' ? .16 : cue === 'pager' ? .6 : cue === 'empty' ? .22 : cue === 'explosion' ? .3 : cue === 'flame' || cue === 'spray' ? .2 : cue === 'electric' ? .14 : .05;
+    const gap = cue === 'impact' || cue === 'body-impact' || cue === 'bullet-hit' ? .16 : cue === 'pager' ? .6 : cue === 'empty' ? .22 : cue === 'explosion' ? .3
+      : cue === 'flame' || cue === 'spray' ? .2 : cue === 'electric' ? .14 : cue === 'busted' || cue === 'down' || cue === 'fail' ? 1.5 : .05;
     if (now - (this.lastCue.get(cue) ?? -10) < gap) return;
     this.lastCue.set(cue, now);
     const recorded = RECORDED[cue];
-    if (recorded && this.city?.play(recorded, delay)) return;
+    if (recorded && this.city?.play(recorded, delay, at, REACH[cue])) return;
     switch (cue) {
       case 'pager':
         for (let i = 0; i < 3; i++) this.tone(1244, now + i * 0.13, 0.075, 0.034, 'square', this.effects);
@@ -408,7 +442,34 @@ export class AudioEngine {
         this.tone(207.65, now + .08, .6, .03, 'sine', this.effects);
         break;
       case 'reward':
+      case 'cash':
         [74, 77, 81].forEach((note, i) => this.tone(midi(note), now + i * 0.11, 0.42, 0.09, 'sine', this.effects!));
+        break;
+      case 'bullet-hit':
+        this.noiseHit(now, .17, .15, 390, 'lowpass', this.effects);
+        this.tone(78, now, .19, .12, 'sine', this.effects, 32);
+        break;
+      case 'bike-mount':
+        this.noiseHit(now, .09, .09, 900, 'bandpass', this.effects);
+        break;
+      case 'wreck':
+        this.noiseHit(now, .5, .26, 700, 'lowpass', this.effects);
+        this.tone(55, now, .6, .16, 'sine', this.effects, 30);
+        break;
+      case 'draw':
+      case 'holster':
+      case 'ready':
+        this.noiseHit(now, .05, .05, cue === 'holster' ? 1300 : 2100, 'bandpass', this.effects);
+        this.tone(cue === 'ready' ? 720 : 520, now + .04, .03, .03, 'triangle', this.effects, 380);
+        break;
+      case 'busted':
+        [62, 58].forEach((note, i) => this.tone(midi(note), now + i * .22, .5, .08, 'triangle', this.effects!));
+        break;
+      case 'down':
+        this.tone(midi(45), now, 1.6, .09, 'sine', this.effects, midi(38));
+        break;
+      case 'fail':
+        [57, 56].forEach((note, i) => this.tone(midi(note), now + i * .3, .7, .07, 'sine', this.effects!));
         break;
       case 'door':
         this.noiseHit(now, .12, .14, 420, 'lowpass', this.effects);
@@ -435,6 +496,18 @@ export class AudioEngine {
         [50, 57, 60, 64, 69].forEach((note, i) => this.tone(midi(note), now + i * 0.065, 3.4, 0.095, 'sine', this.effects!));
         break;
     }
+  }
+
+  /** Menu navigation. Plays on the interface bus, so it is heard while the game is paused. */
+  ui(cue: InterfaceCue): void {
+    const context = this.context, bus = this.interface;
+    if (!context || context.state !== 'running' || !this.enabled || !bus || this.disposed) return;
+    const now = context.currentTime;
+    if (now - (this.lastCue.get(cue as AudioCue) ?? -10) < .05) return;
+    this.lastCue.set(cue as AudioCue, now);
+    if (this.city?.play(cue)) return;
+    const frequency = cue === 'ui-move' ? 1180 : cue === 'ui-select' ? 880 : 560;
+    this.tone(frequency, now, .04, cue === 'ui-move' ? .02 : .035, 'triangle', bus, cue === 'ui-back' ? 420 : undefined);
   }
 
   /** Collision feedback scaled by the simulation impulse (4.5 and up). */
@@ -504,6 +577,9 @@ export class AudioEngine {
     this.effects = this.keep(context.createGain());
     this.effects.gain.value = 0.7;
     this.effects.connect(limiter);
+    this.interface = this.keep(context.createGain());
+    this.interface.gain.value = 0;
+    this.interface.connect(context.destination);
     this.music = this.keep(context.createGain());
     this.music.gain.value = this.musicVolume;
     this.radioFilter = this.keep(context.createBiquadFilter());
@@ -604,6 +680,7 @@ export class AudioEngine {
 
   private refreshMaster(): void {
     if (this.master && this.context) this.target(this.master.gain, this.enabled && !this.paused ? this.volume : 0, 0.12);
+    if (this.interface && this.context) this.target(this.interface.gain, this.enabled ? this.volume : 0, 0.05);
   }
 
   private target(param: AudioParam, value: number, timeConstant: number): void {
