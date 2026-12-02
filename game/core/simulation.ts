@@ -1,7 +1,7 @@
 import { WEAPON_ORDER } from '../weapon-catalog';
 import { HOME, atOpenHomeBay, freshSafehouse, type HomeRoom } from '../safehouse';
 import { betweenJobs, canReceiveHomeCall, homeInteraction, homeObjective, moveIndoors } from './safehouse';
-import { COUNTY_EDGE, COUNTY_ROADS, countyOpen, countySurface, openCountyWorld } from '../bellwether';
+import { COUNTY_EDGE, COUNTY_ROADS, countyOpen, countySurface, openCountyWorld, isCountyWorld } from '../bellwether';
 import { newCounty, countySnapshot, rememberParked, countyPrompt, countyInteract, countyObjective, farmWorking, stepCounty, stepCoach, populateCounty } from './bellwether';
 import { APRON, CIRCUIT, PUMP_STOP, RELAY, SHOP_RETURN, TEST_CAR, TEST_DONE } from '../siren-test';
 import type { Checkpoint, Collider, GameEvent, GameInput, GameState, MissionStage, Objective, Vec2, VehicleKind, VehicleRole, VehicleSnapshot, VehicleSpec, VehicleState, ViewBounds, WorldDefinition } from './types';
@@ -74,7 +74,7 @@ function populationTargets(w: WorldDefinition) {
 }
 /** Ambient cars plus reserved room for contracts, player cars and two responders. */
 export function vehiclePopulationLimit(w: WorldDefinition): number {
-  const targets = populationTargets(w); return Math.max(19, targets.traffic + targets.parked + 16 + (w.bounds.maxX>COUNTY_EDGE ? 6 : 0));
+  const targets = populationTargets(w); return Math.max(19, targets.traffic + targets.parked + 16 + (isCountyWorld(w) ? 6 : 0));
 }
 function spawnTraffic(s: GameState, w: WorldDefinition) {
   const xs = [...w.roads.vertical].sort((a, b) => a - b), zs = [...w.roads.horizontal].sort((a, b) => a - b);
@@ -708,7 +708,7 @@ function integrateCar(s: GameState, car: VehicleState, input: GameInput, dt: num
   const nx = Math.sin(car.heading), nz = -Math.cos(car.heading), rx = -nz, rz = nx;
   let longitudinal = car.vx * nx + car.vz * nz, lateral = car.vx * rx + car.vz * rz;
   const onWeighbridge = Math.abs(car.x + 200) <= 32 && Math.abs(car.z - 40) <= 32;
-  const rural = car.x > COUNTY_EDGE ? countySurface(car) : null;
+  const rural = car.x > COUNTY_EDGE && isCountyWorld(w) ? countySurface(car) : null;
   const offroad = rural ? rural !== 'paved' : !onWeighbridge && !w.roads.vertical.some(x => Math.abs(car.x - x) < w.roads.width / 2) && !w.roads.horizontal.some(z => Math.abs(car.z - z) < w.roads.width / 2);
   lateral *= Math.exp(-(input.handbrake ? 1.45 : spec.grip * (car.id === TEST_CAR ? (s.campaign.testSport ? 1.05 : 1.25) : 1)) * (offroad ? 0.83 : 1) * dt);
   longitudinal = clamp(longitudinal, -spec.reverseSpeed, spec.topSpeed * (car.health < 20 ? 0.7 : 1));
@@ -838,8 +838,8 @@ function spawnPursuit(s: GameState, w: WorldDefinition, viewBounds?: ViewBounds)
   for (const z of w.roads.horizontal) candidates.push({ x: w.bounds.minX + 10, z: z - 3 }, { x: w.bounds.maxX - 10, z: z + 3 });
   for (const x of w.roads.vertical) for (let z = w.bounds.minZ + 10; z < w.bounds.maxZ - 10; z += 16) candidates.push({ x: x + 3, z });
   for (const z of w.roads.horizontal) for (let x = w.bounds.minX + 10; x < w.bounds.maxX - 10; x += 16) candidates.push({ x, z: z + 3 });
-  if (p.x > COUNTY_EDGE) for (const road of COUNTY_ROADS) candidates.push(...road.nodes);
-  const possible = candidates.filter(v => (v.x <= COUNTY_EDGE || countySurface(v) !== 'field') && offCamera(v) && !blocked(v, 2.5, w, index) && s.vehicles.every(car => distance(car, v) > 7))
+  if (p.x > COUNTY_EDGE && isCountyWorld(w)) for (const road of COUNTY_ROADS) candidates.push(...road.nodes);
+  const possible = candidates.filter(v => (v.x <= COUNTY_EDGE || !isCountyWorld(w) || countySurface(v) !== 'field') && offCamera(v) && !blocked(v, 2.5, w, index) && s.vehicles.every(car => distance(car, v) > 7))
     .sort((a, b) => distance(a, p) - distance(b, p));
   let search = pursuitSearch.get(s);
   if (!search || search.wanted !== s.wanted) { search = { wanted: s.wanted, offset: 0 }; pursuitSearch.set(s, search); }

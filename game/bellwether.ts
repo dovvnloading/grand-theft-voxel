@@ -108,12 +108,14 @@ const barriers=[obstacle('channel-north',668,-551.25,112,441.5,1),obstacle('chan
 export const COUNTY_OBSTACLES:Collider[]=[...barriers,...COUNTY_BUILDINGS];
 COUNTY_OBSTACLES.forEach(Object.freeze);
 const worlds=new WeakMap<WorldDefinition,WorldDefinition>();
+const expanded=new WeakSet<WorldDefinition>();
+export const isCountyWorld=(world:WorldDefinition)=>expanded.has(world);
 export function openCountyWorld(w:WorldDefinition):WorldDefinition {
   if(w.bounds.maxX!==COUNTY_EDGE || w.bounds.minZ!==-772) return w;
   let result=worlds.get(w);
   if(!result) {
     result=Object.freeze({...w,bounds:Object.freeze({...w.bounds,maxX:COUNTY_END}),obstacles:Object.freeze([...w.obstacles,...COUNTY_OBSTACLES]) as Collider[]});
-    worlds.set(w,result);
+    worlds.set(w,result); expanded.add(result);
   }
   return result;
 }
