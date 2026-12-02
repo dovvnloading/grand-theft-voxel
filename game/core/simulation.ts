@@ -29,8 +29,8 @@ import { supplyLead } from '../supplies';
 import { claimNearbyLocker, lockerPrompt, nearbyLocker, stepSupplies } from './supplies';
 import { cancelCityContract, createCityState, snapshotCity, cityInteractionPrompt, interactCity, stepCity, cityObjective, recordCityVehicleDamage, type CityHooks } from './city-life';
 import { createNightState, interactNight, nightInteractionPrompt, snapshotNight, stepNightDirector } from './night-director';
-import { newStreet, rememberNeighbors, restoreResidents, stepFavor } from './street-memory';
-import { interactSamaritan, samaritanHit, samaritanPrompt, stepSamaritan } from './samaritan';
+import { newStreet, restoreResidents } from './street-memory';
+import { interactSamaritan, samaritanHit, samaritanPrompt } from './samaritan';
 import { nightObjective } from './night-work';
 import { districtAt } from '../city-content';
 import { canSpawnVehicle, defaultVehicleModel, resolveVehicleModel, selectVehicleModel, vehicleCandidates, vehicleDefinition, vehicleSpec, type VehicleSpawnContext } from '../vehicle-catalog';
@@ -1304,11 +1304,7 @@ export function stepGame(s: GameState, input: GameInput, dt: number, w: WorldDef
   stepSupplies(s, w, (text, weapon) => supplyPickedUp(s, w, text, weapon));
   updatePursuit(s, dt, w, viewBounds);
   if (!s.city.freeRoam && !s.city.active && !s.night.active) updateCampaign(s, dt, w);
-  stepCrowd(s, dt, w, combatEmit, viewBounds, input, {x:s.player.x-beforeFoot.x,z:s.player.z-beforeFoot.z});
-  const crowdWalk = (p: GameState['crowd'][number], dx:number, dz:number) => safeWalk(p,dx,dz,s,w);
-  rememberNeighbors(s,w,combatEmit);
-  stepSamaritan(s,dt,w,combatEmit,crowdWalk,viewBounds);
-  stepFavor(s,dt,w,combatEmit,crowdWalk);
+  stepCrowd(s, dt, w, combatEmit, viewBounds, input, {x:s.player.x-beforeFoot.x,z:s.player.z-beforeFoot.z}, true);
   if (!s.night.active) stepPalace(s, dt, w, wasArmed, combatEmit, (ped,dx,dz)=>safeWalk(ped,dx,dz,s,w), suspect=>{
     if(suspect==='player' && s.wanted.phase==='clear' && (s.city.freeRoam || s.mission.completed || s.mission.stage==='offer')) beginPursuit(s,1);
     emit(s,'pursuit','palace_report',{ref:suspect,text:suspect==='player'

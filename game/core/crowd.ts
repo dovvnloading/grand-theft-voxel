@@ -8,8 +8,8 @@ import { CLUBGOER } from './palace-witness';
 import { vehicleSpec } from '../vehicle-catalog';
 import { clearFootSegment, findFootRoute } from './foot-navigation';
 import { pointVehicleContact } from './vehicle-footprint';
-import { remember, retireResident, gap, identifiesMara } from './street-memory';
-import { sceneHolds } from './samaritan';
+import { remember, retireResident, gap, identifiesMara, rememberNeighbors, stepFavor } from './street-memory';
+import { sceneHolds, stepSamaritan } from './samaritan';
 import { streetLineOfSight } from './street-senses';
 import { sweptVehiclePedestrianContact } from './pedestrian-impact';
 import { alarmWitnesses, takeShelter, type CivilianAlarm } from './crowd-alarm';
@@ -423,7 +423,7 @@ function respawn(ped: CrowdPedestrian, state: GameState, view?: ViewBounds): boo
 }
 
 /** Fixed-step crowd simulation; visibility never gates whether an impact occurs. */
-export function stepCrowd(state: GameState, dt: number, world: WorldDefinition, emit: CrowdEmit, view?: ViewBounds, input?: GameInput, motion: Vec2 = {x:0,z:0}): void {
+export function stepCrowd(state: GameState, dt: number, world: WorldDefinition, emit: CrowdEmit, view?: ViewBounds, input?: GameInput, motion: Vec2 = {x:0,z:0}, withStreetEvents = false): void {
   if (!Number.isFinite(dt) || dt <= 0) return;
   const neighborhood = thinkNeighborhood(state, world, dt, !!input?.horn);
   const localTraffic = indexTraffic(state.vehicles), onFoot = state.player.vehicleId ? undefined : state.player;
@@ -511,5 +511,11 @@ export function stepCrowd(state: GameState, dt: number, world: WorldDefinition, 
     }
     walkRoute(ped, dt, traffic, world, neighbors, occupied, onFoot);
   }
-  giveElbowRoom(neighborhood, dt, (p, dx, dz) => walkClear(p, dx, dz, localTraffic(p), world));
+  const walk = (p: CrowdPedestrian, dx: number, dz: number) => walkClear(p,dx,dz,localTraffic(p),world);
+  giveElbowRoom(neighborhood, dt, walk);
+  if (withStreetEvents) {
+    rememberNeighbors(state,world,emit);
+    stepSamaritan(state,dt,world,emit,walk,view);
+    stepFavor(state,dt,world,emit,walk);
+  }
 }

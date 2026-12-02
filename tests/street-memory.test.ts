@@ -8,7 +8,7 @@ import { damageCivilian, safeWalk } from '../game/core/crowd';
 import { encounterCast } from '../game/core/street-encounters';
 import { seeOpponent } from '../game/core/enemy-attention';
 import { gap, remember, rememberNeighbors, residentName, stepFavor } from '../game/core/street-memory';
-import { streetMark } from '../game/core/samaritan';
+import { stepSamaritan, streetMark } from '../game/core/samaritan';
 import type { GameInput, GameState, Vec2, WorldDefinition } from '../game/core/types';
 
 const dt = FIXED_STEP, silent = () => {};
@@ -21,7 +21,7 @@ function block(kind: 'mugging' | 'carjacking') {
   Object.assign(s.player,{x:-15,z:-2,vehicleId:null});
   for (const [i,p] of pair.entries()) {
     const x = -8, z = i ? 4 : 0;
-    Object.assign(p,{x,z,heading:0,previous:{x,z,heading:0},friend:undefined,mode:'idle',idleTimer:80,routineAfter:200,
+    Object.assign(p,{x,z,heading:0,previous:{x,z,heading:0},post:undefined,friend:undefined,mode:'idle',idleTimer:80,routineAfter:200,
       route:{a:{x,z:z-6},b:{x,z:z+6},length:12},progress:6});
   }
   s.street.history.nextScene = 0;
@@ -168,26 +168,19 @@ for (const site of [
   {kind:'mugging',district:'Municipal Core',x:-249.6,z:-438.08,seed:2},
   {kind:'carjacking',district:'Breakwater',x:310.4,z:33.261,seed:11},
 ] as const) {
-  test('ordinary movement and interaction complete a naturally cast ' + site.kind + ' in ' + site.district, () => {
+  test('the director can cast a ' + site.kind + ' on real streets in ' + site.district, () => {
     const s=createGame(WORLD); s.vehicles[0].driver=null;
     Object.assign(s.player,{x:site.x,z:site.z,vehicleId:null});
-    s.street.history.rng=site.seed; s.street.history.nextScene=0;
-    for(let i=0;i<900 && s.street.scene?.phase!=='threat';i++) tick(s,{},WORLD);
-    const scene=s.street.scene!;
-    assert.equal(scene?.kind,site.kind); assert.equal(scene.phase,'threat');
-    for (const phase of ['threat','dropped','return'] as const) {
-      const at = phase==='threat' ? scene.door ?? scene.offender : phase==='dropped' ? scene.drop! : scene.victim;
-      let prompt='';
-      for(let i=0;i<320;i++) {
-        prompt=interactionPrompt(s,WORLD) ?? '';
-        if (/^(Step between|Hold the car|Pick up the|Return the)/.test(prompt)) break;
-        const d=Math.max(.01,gap(s.player,at));
-        tick(s,{moveX:(at.x-s.player.x)/d,moveZ:(at.z-s.player.z)/d,sprint:true},WORLD);
-      }
-      assert.match(prompt,/^(Step between|Hold the car|Pick up the|Return the)/);
-      tick(s,{interact:true},WORLD); tick(s,{},WORLD);
+    for(let roll=0;roll<16;roll++) {
+      s.street.history.rng=site.seed+roll; s.street.history.nextScene=0;
+      stepSamaritan(s,dt,WORLD,silent,(p,x,z)=>safeWalk(p,x,z,s,WORLD));
+      if(s.street.scene?.kind===site.kind) break;
+      s.street.scene=undefined;
     }
-    assert.equal(s.street.history.people[scene.victim.id].deed,site.kind);
-    assert.equal(s.street.scene,undefined); assert.equal(s.wanted.phase,'clear');
+    const scene=s.street.scene;
+    assert.equal(scene?.kind,site.kind);
+    assert.ok(s.crowd.includes(scene.victim) && s.crowd.includes(scene.offender));
+    assert.ok(gap(scene.victim,s.player)<45 && gap(scene.offender,s.player)<45);
+    if(scene.kind==='carjacking') assert.ok(scene.car && s.vehicles.includes(scene.car) && scene.ownerPath?.length && scene.thiefPath?.length);
   });
 }

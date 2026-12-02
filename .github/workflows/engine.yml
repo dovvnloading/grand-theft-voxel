@@ -29,6 +29,15 @@ jobs:
         run: npx playwright install --with-deps chromium
       - name: Validate combat scenes and accessibility settings
         run: npm run combat:qa
+      - name: Play a street rescue and a later reunion at gameplay zoom
+        run: node scripts/city-qa/check-street-memory.mjs
+      - name: Preserve street rescue and reunion frames
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: street-memory-gameplay
+          path: artifacts/street-memory/
+          retention-days: 7
       - name: Preserve combat browser evidence
         if: always()
         uses: actions/upload-artifact@v4

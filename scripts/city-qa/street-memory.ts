@@ -1,0 +1,63 @@
+import '../../game/style.css';
+import { GameRenderer } from '../../game/render/renderer';
+import { GameUI, DEFAULT_SETTINGS } from '../../game/ui';
+import { WORLD } from '../../game/world';
+import { createGame, EMPTY_INPUT, FIXED_STEP, interactionPrompt, stepGame } from '../../game/core/simulation';
+import { restoreSave, serializeSave } from '../../game/core/save';
+import { residentName } from '../../game/core/street-memory';
+import { vehicleExitPositions } from '../../game/core/vehicle-footprint';
+import { climateAt } from '../../game/climate';
+import type { GameInput } from '../../game/core/types';
+
+// CI stages a close encounter and a later health emergency. Every interaction, favor and frame uses the game.
+const root = document.querySelector<HTMLElement>('#app')!;
+const ui = new GameUI(root,structuredClone(DEFAULT_SETTINGS),false);
+const renderer = new GameRenderer(ui.viewport);
+renderer.setQuality('high'); ui.ready(); ui.setScreen('game');
+let s = createGame(WORLD);
+const car = s.vehicles.find(v=>v.id==='city-parked-22')!;
+const door = vehicleExitPositions(car,1.8).slice(0,2).sort((a,b)=>b.x-a.x)[0];
+const locals = s.crowd.filter(p=>!p.post && p.id.startsWith('resident-'))
+  .sort((a,b)=>Math.hypot(a.x-door.x,a.z-door.z)-Math.hypot(b.x-door.x,b.z-door.z));
+const [owner,thief] = locals;
+const ownerMark={x:door.x+1.0,z:door.z+1.5}, maraMark={x:door.x+1.6,z:door.z-.8};
+Object.assign(owner,ownerMark,{mode:'idle',activity:undefined,heading:0});
+Object.assign(thief,{x:door.x+.4,z:door.z-1.4,mode:'idle',activity:undefined,heading:Math.PI});
+s.vehicles[0].driver=null; Object.assign(s.player,maraMark,{vehicleId:null});
+s.street.history.nextScene=1000;
+s.street.scene={kind:'carjacking',phase:'threat',victim:owner,offender:thief,car,door,until:90};
+let last=0;
+function tick(input:Partial<GameInput>={}) {stepGame(s,{...EMPTY_INPUT,...input},FIXED_STEP,WORLD);}
+function draw() {
+  renderer.snapToPlayer(s); renderer.capturePrevious(s);
+  const weather=climateAt(s.time,true);
+  renderer.render(s,EMPTY_INPUT,FIXED_STEP,1,false,false,weather);
+  for(const e of s.events) if(e.id>last && e.key.startsWith('neighbor_') && e.text) ui.notify(e.text,e.speaker,5);
+  last=s.eventSerial;
+  ui.update(s,FIXED_STEP,(x,z,y)=>renderer.project(x,z,y),false,weather);
+  const memory=s.street.history.people[owner.id];
+  root.dataset.stage=s.street.aid ? s.street.aid.settled>0 ? 'kneeling' : 'approaching' :
+    s.street.scene?.phase ?? (memory?.repaid ? 'repaid' : memory?.deed === 'carjacking' ? 'rescued' : 'idle');
+  root.dataset.health=String(s.player.health); root.dataset.person=residentName(owner);
+  root.dataset.prompt=interactionPrompt(s,WORLD) ?? '';
+}
+function meetAgain() {
+  s=restoreSave(serializeSave(s),WORLD); last=s.eventSerial;
+  const same=s.crowd.find(p=>p.id===owner.id)!;
+  if(residentName(same)!==residentName(owner)) throw Error('The owner changed after loading the shift.');
+  Object.assign(same,ownerMark,{mode:'idle',activity:undefined,routineAfter:1000,heading:Math.PI/2});
+  s.vehicles[0].driver=null; Object.assign(s.player,{x:door.x+45,z:door.z,vehicleId:null,health:40});
+  s.time+=90; s.street.history.rng=1972; tick();
+  Object.assign(s.player,{x:ownerMark.x+4,z:ownerMark.z,vehicleId:null});
+  s.time+=1;
+  for(let i=0;i<140 && !(s.street.aid && s.street.aid.settled>0);i++) tick();
+}
+addEventListener('keydown',e=>{
+  if (e.repeat) return;
+  if(e.key==='e') {tick({interact:true});tick();}
+  if(e.key==='r') meetAgain();
+  if(e.key==='f') for(let i=0;i<62;i++) tick();
+  draw();
+});
+addEventListener('pagehide',()=>renderer.dispose(),{once:true});
+tick(); draw();
