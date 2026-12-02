@@ -343,7 +343,11 @@ function hasStoredCheckpoint(): boolean {
 
 function handleEvent(event: GameEvent): void {
   if (event.key === 'weapon_unavailable' || event.key === 'weapon_empty') {
-    ui.notify(event.text!, event.key === 'weapon_empty' ? 'OUT OF AMMO' : 'WEAPON LOCKER', 5); return;
+    // Both arsenals report a dry trigger as weapon_empty: the street locker with a resupply lead,
+    // the catalog with none. Either way the trigger clicks.
+    if (event.key === 'weapon_empty') audio.play('empty');
+    if (event.text) ui.notify(event.text, event.key === 'weapon_empty' ? 'OUT OF AMMO' : 'WEAPON LOCKER', 5);
+    return;
   }
   if (event.key === 'supply_weapon' || event.key === 'supply_ammo') {
     audio.play('pickup'); ui.notify(event.text!, event.key === 'supply_weapon' ? 'WEAPON ACQUIRED' : 'AMMUNITION', 5);
