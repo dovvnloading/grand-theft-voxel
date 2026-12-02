@@ -203,7 +203,7 @@ test('street-life rendering is read-only, uses bounded instancing and keeps fall
   const mesh = scene.getObjectByName('vesper-sidewalk-crowd') as THREE.InstancedMesh;
   let instanceBuffersReleased = false;
   mesh.addEventListener('dispose', () => { instanceBuffersReleased = true; });
-  assert.equal(mesh.count, CROWD_VISIBLE_LIMIT * 11); assert.equal(view.population, state.crowd.length);
+  assert.equal(mesh.count, CROWD_VISIBLE_LIMIT * 12); assert.equal(view.population, state.crowd.length);
   state.crowd = [ped]; ped.mode = 'dead'; ped.health = 0; ped.downTime = 1;
   view.update(state, .016, ped, { minX: -50, maxX: 50, minZ: -50, maxZ: 50 });
   const matrix = new THREE.Matrix4(); mesh.getMatrixAt(0, matrix);

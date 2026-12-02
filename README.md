@@ -205,6 +205,7 @@ Walk over a loose case or ammunition tin on foot. Use **E** at an authorized hea
 | Steer | A / D | Left stick |
 | Handbrake | Space | A |
 | Walk / sprint | WASD / Shift | Left stick / A |
+| Hold a firearm on a pedestrian | Hold right mouse | Hold right stick toward them |
 | Aim / fire or strike | Mouse / left click or F | Right stick / RT |
 | Select weapon | 1 unarmed · 2 sidearm · 3 compact · 4 scattergun; or HUD slots | D-pad left for unarmed |
 | Browse the full arsenal | B or the Arsenal button; arrows / Tab and Enter | D-pad up; D-pad to browse, A to equip |

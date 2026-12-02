@@ -4,6 +4,7 @@ import { clearRouteSegment, clearIndexedRouteSegment, findStreetRoute, routeDist
 import { campaignDestination, campaignObjective, CAMPAIGN_VEHICLE_IDS, createCampaign, currentCampaignVehicle } from './campaign';
 import { CAMPAIGN_CONTACTS, CAMPAIGN_LOCATIONS, CAMPAIGN_MISSIONS, CAMPAIGN_RIVAL_ROUTE } from '../campaign-content';
 import { actorSnapshots, alertActorsToNoise, companionExitVehicle, createFootState, damageNpc, restoreActors, stepActors, stepFootActions } from './actors';
+import { streetWitness } from './street-encounters';
 import { applyPlayerDamage, createCombatState, hasCombatStatus, hasMissingAmmo, refillCombat, restoreCombat, smokeBlocksSight, snapshotCombat, stepCombat } from './combat';
 import { createCrowd, damageCivilian, panicCrowd, stepCrowd } from './crowd';
 import { sweptVehiclePedestrianContact } from './pedestrian-impact';
@@ -1090,7 +1091,8 @@ export function stepGame(s: GameState, input: GameInput, dt: number, w: WorldDef
       || hit.source === 'vehicle' && hit.instigatorId === s.player.vehicleId))
       recordWitnessedViolence(s, { x: extra?.x ?? s.player.x, z: extra?.z ?? s.player.z }, w);
   };
-  const gunfire = (p: Vec2, radius: number) => { panicCrowd(s, p, radius); alertActorsToNoise(s, p, radius, combatEmit); recordWitnessedViolence(s, p, w, true, radius); };
+  const beforeFoot = { x: s.player.x, z: s.player.z };
+  const gunfire = (p: Vec2, radius: number) => { streetWitness(s,p,w,combatEmit); panicCrowd(s, p, radius); alertActorsToNoise(s, p, radius, combatEmit); recordWitnessedViolence(s, p, w, true, radius); };
   // Marr's men are taking her alive and Mara has no gun yet: the seizure holsters anything in hand and refuses a draw.
   if (!s.city.freeRoam && courtesyUnarmed(s)) {
     if (input.equip && input.equip !== 'unarmed' || input.weaponCycle || input.weaponSlot !== undefined && input.weaponSlot !== 0) emit(s, 'mission', 'm05_no_gun', { text: NO_GUN_TEXT });
@@ -1156,7 +1158,7 @@ export function stepGame(s: GameState, input: GameInput, dt: number, w: WorldDef
   stepSupplies(s, w, (text, weapon) => supplyPickedUp(s, w, text, weapon));
   updatePursuit(s, dt, w, viewBounds);
   if (!s.city.freeRoam && !s.city.active) updateCampaign(s, dt, w);
-  stepCrowd(s, dt, w, combatEmit, viewBounds);
+  stepCrowd(s, dt, w, combatEmit, viewBounds, input, {x:s.player.x-beforeFoot.x,z:s.player.z-beforeFoot.z});
   stepActors(s, dt, w, combatEmit);
   if (!s.city.freeRoam && !s.city.active) updateMission03(s, dt, w, mission03Hooks(s, w));
   if (!s.city.freeRoam) updateCourtesy(s, dt, w, courtesyHooks(s, w));

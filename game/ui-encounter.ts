@@ -90,8 +90,8 @@ export function updateEncounter(refs: Record<string, HTMLElement>, state: GameSt
     : weapon ? combat.cooldown > 0 || combat.reloadTimer > 0 || ammo?.magazine === 0 : state.foot.attackCooldown > 0;
   refs['strike-ready'].style.opacity = busy ? '.2' : '1';
   refs['dodge-ready'].style.opacity = state.foot.dodgeCooldown > 0 ? '.2' : '1';
-  refs['foot-help'].textContent = street ? gamepad ? 'RS aim · D↓ reload' : `Mouse aim · ${key('reload')} reload`
-    : gamepad ? 'RS aim · LT sneak · A sprint' : `Mouse aim · ${key('sneak')} sneak · ${key('sprint')} sprint`;
+  refs['foot-help'].textContent = street ? gamepad ? 'RS aim · D↓ reload' : `Hold RMB to threaten · ${key('reload')} reload`
+    : gamepad ? 'RS aim · LT sneak · A sprint' : `Hold RMB to threaten · ${key('sneak')} sneak · ${key('sprint')} sprint`;
   refs['aim-reticle'].hidden = !playing || state.recoveryTimer > 0 || (street ? !streetUsable || (!foot && !arsenal.aiming) : !foot);
   refs['aim-reticle'].classList.toggle('armed', !!street || !!weapon);
   if (street ? streetUsable : foot) {
