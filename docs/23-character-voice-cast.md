@@ -117,3 +117,25 @@ Tess Bell returns with Camilla Montgomery (`IU69j3wyvZEJus9nCIiG`). Mara Venn re
 | m04_completed | 17:50:10 | -17.64 | -1.54 |
 
 Rebuild with `scripts/master-opening-voices.py --mission M04 SOURCE OUTPUT`.
+
+## M05 · Courtesy Call
+
+Six native English Eleven v4 Dialogue exports, recorded in Chrome on December 2, 2026 with 50% stability and 75% similarity, cover 23 spoken turns. Marr’s written page is an unvoiced caption before Mara’s line.
+
+| Character | ElevenLabs performer | Stable voice ID | Direction |
+| --- | --- | --- | --- |
+| Mara Venn | Emma - Wry, Gritty Hero | `dmWfLQZJq7wNPv9WmtiM` | Returning lead. Flat, short answers to Marr. Under her breath when the page arrives. |
+| Leonard Marr | Frank - Wise, Deep and Motivational | `V2bPluzT7MuirpucVAKH` | A warm mentor’s voice that never rises. The threat is how reasonable he sounds, at the car and on dispatch. |
+| Denny Rook | Boom Mike - Gentle, Chill | `2UyW0L6yjNuo3ZH3XnoV` | Same performer as P00. Quiet after a call he does not mention. The pistol speech is plain, not sentimental. |
+| Marr’s officer | Min Diesel | `q3pCVYOxlOb5G3l2O13o` | One shouted order across the forecourt. |
+
+| Scene | Export time (UTC) | Mix | LUFS-I | dBTP |
+| --- | --- | --- | ---: | ---: |
+| m05_paged | 13:01:19 | Close and dry | −17.62 | −2.04 |
+| m05_offer | 13:03:52 | Marr through the open driver’s door, Mara close | −17.78 | −1.91 |
+| m05_seize | 13:04:44 | Two knocks on the roof 0.85 s before Marr speaks. The officer’s shout carries off the archive frontage | −17.70 | −2.02 |
+| m05_dispatch | 13:05:06 | Radio band, squelch tails, and a key-up before the second line | −16.92 | −1.87 |
+| m05_clear | 13:05:28 | The same radio treatment | −17.77 | −1.42 |
+| m05_denny | 13:05:49 | Handset into its cradle. A 1.25 s pause before “Here.” holds the cash drawer and the pistol set on the desk | −17.49 | −1.67 |
+
+The first seizure take was replaced because both transcription passes heard “Hit on the car.” All M05 turns go through a split-band de-esser above 4.8 kHz, because Marr’s sibilants run two to three times hotter than Mara’s. One consonant burst in the offer still overshot after encoding. The script now lowers the limiter ceiling only for a scene that would otherwise fail the −1 dBTP gate. Marr’s knocks replace the two-tone alert at the seizure. Rebuild with `scripts/master-opening-voices.py --mission M05 SOURCE OUTPUT`. Pass `--ffmpeg` if the FFmpeg on PATH has no loudnorm filter.

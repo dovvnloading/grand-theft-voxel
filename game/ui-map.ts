@@ -73,6 +73,11 @@ export function drawMap(canvas: HTMLCanvasElement, state: GameState, route: Worl
       ctx.beginPath(); ctx.moveTo(0, 0); ctx.arc(0, 0, M03_ENCOUNTER.guardSightRange * scale, -Math.PI / 2 - M03_ENCOUNTER.guardHalfAngle, -Math.PI / 2 + M03_ENCOUNTER.guardHalfAngle); ctx.closePath(); ctx.fill();
       ctx.fillStyle = ped.mode === 'chase' || ped.mode === 'windup' ? '#f48d69' : '#c3a47b';
       ctx.fillRect(-3, -3, 6, 6); ctx.restore();
+    } else if (ped.role === 'officer') {
+      // Marr's men appear on the map only once they move on Mara.
+      if (ped.mode === 'waiting' || ped.mode === 'retreat' || ped.health <= 0 || !full && Math.hypot(ped.x - p.x, ped.z - p.z) > 60) continue;
+      ctx.save(); ctx.translate(x(ped.x), z(ped.z)); ctx.rotate(Math.PI / 4);
+      ctx.fillStyle = ped.mode === 'chase' || ped.mode === 'windup' ? '#f48d69' : '#8fb4e6'; ctx.fillRect(-3, -3, 6, 6); ctx.restore();
     } else if (state.campaign.workerRecruited || state.campaign.stage === 'm03_reach_worker') {
       ctx.save(); ctx.translate(x(ped.x), z(ped.z)); ctx.rotate(Math.PI / 4);
       ctx.fillStyle = ped.mode === 'downed' ? '#f48d69' : '#9ed4b2'; ctx.fillRect(-4, -4, 8, 8); ctx.restore();

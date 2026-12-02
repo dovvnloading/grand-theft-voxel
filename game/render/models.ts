@@ -997,7 +997,7 @@ export function createVehicleMesh(kind: VehicleMeshKind, color?: number, modelId
 }
 
 /** Mara's ochre jacket, dark hair and asymmetric shoulder bag remain legible from above. */
-export function createCharacterMesh(color = 0xbda16b, variant: 'mara' | 'guard' | 'worker' | 'civilian' = 'mara'): THREE.Group {
+export function createCharacterMesh(color = 0xbda16b, variant: 'mara' | 'guard' | 'officer' | 'worker' | 'civilian' = 'mara'): THREE.Group {
   const g = new THREE.Group(); g.name = 'character';
   const cloth = new THREE.MeshStandardMaterial({ color, roughness: 0.92 });
   const trousers = new THREE.MeshStandardMaterial({ color: 0x273b40, roughness: 0.9 });
@@ -1034,6 +1034,16 @@ export function createCharacterMesh(color = 0xbda16b, variant: 'mara' | 'guard' 
     box(g, vest, 0, 1.96, -.25, .55, .06, .24);
     box(g, badge, -.19, 1.3, -.27, .13, .16, .035);
     box(g, badge, 0, .84, -.235, .13, .09, .045);
+  } else if (variant === 'officer') {
+    // Blue Room plain clothes: a rain coat over a municipal-blue shirt, the badge on the belt.
+    const coat = new THREE.MeshStandardMaterial({ color, roughness: .86 });
+    const shirt = new THREE.MeshStandardMaterial({ color: 0x8fa9c4, roughness: .8 });
+    const badge = new THREE.MeshStandardMaterial({ color: 0xc9d1d6, roughness: .45, metalness: .6 });
+    box(g, coat, 0, 1.1, .005, .72, .74, .47);
+    box(g, coat, -.2, 1.42, -.2, .2, .12, .1);
+    box(g, coat, .2, 1.42, -.2, .2, .12, .1);
+    box(g, shirt, 0, 1.4, -.235, .17, .16, .035);
+    box(g, badge, .17, .84, -.245, .1, .09, .03);
   } else if (variant === 'worker') {
     const vest = new THREE.MeshStandardMaterial({ color: 0xcf9c44, roughness: .92 });
     const reflector = new THREE.MeshStandardMaterial({ color: 0xd4e4c3, roughness: .55 });
