@@ -27,7 +27,7 @@ export const RADIO_STATIONS = [
     spot: { id: 'vo-ir-01', district: 'switchyard', text: 'To whoever borrowed Union Garage’s ten-millimeter again. You know where it goes. Iron Radio, one-oh-two point three.' },
   },
   {
-    id: 'wvb-civic', frequency: '740', band: 'AM', name: 'WVB Civic', format: 'Civic bulletins & acid jazz', color: '#97bdae',
+    id: 'wvb-civic', frequency: '740', band: 'AM', name: 'WVB Civic', format: 'Civic bulletins & acid jazz', color: '#d8cbb8',
     description: 'Road notices, ferry reminders and compact instrumentals from the civic desk.',
     tracks: [
       ['mus-wc-01', 'Ferry Desk'], ['mus-wc-02', 'Under Glass'],
@@ -36,7 +36,7 @@ export const RADIO_STATIONS = [
     spot: { id: 'vo-wc-01', district: 'municipal-core', text: 'WVB Civic, seven-forty AM. South Ferry schedules are posted under glass. Please leave the turn lane clear.' },
   },
   {
-    id: 'dead-air', frequency: '88.1', band: 'FM', name: 'Dead Air', format: 'Jungle & dubplates', color: '#b0b397',
+    id: 'dead-air', frequency: '88.1', band: 'FM', name: 'Dead Air', format: 'Jungle & dubplates', color: '#c7b5cf',
     description: 'A low-power independent frequency with locally pressed instrumentals and room for callers.',
     tracks: [
       ['mus-da-01', 'Third Rail Dubplate'], ['mus-da-02', 'Return Receipt'], ['mus-da-03', 'Payphone B-Side'],

@@ -1,0 +1,19 @@
+:root {
+  --ink-rgb: 17 17 18;
+  --surface-rgb: 31 30 30;
+  --raised-rgb: 46 44 43;
+  --line-rgb: 217 207 193;
+  --amber-rgb: 234 166 80;
+  --ink: rgb(var(--ink-rgb));
+  --surface: rgb(var(--surface-rgb));
+  --raised: rgb(var(--raised-rgb));
+  --paper: #f4efe7;
+  --muted: #c5bdb3;
+  --dim: #a19990;
+  --silver: #d3cabe;
+  --accent: rgb(var(--amber-rgb));
+  --gold: #f3ca83;
+  --alert: #ef806a;
+  --rule: rgb(var(--line-rgb) / .20);
+  --panel: rgb(var(--ink-rgb) / .94);
+}

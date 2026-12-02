@@ -1,11 +1,11 @@
 .modal.armory-panel {
   width: min(1136px, 94vw);
   padding: 0;
-  border: 1px solid #76847d64;
+  border: 1px solid rgb(135 131 125 / 0.392);
   border-top: 2px solid #aaa28c;
-  background: #1c2021;
+  background: var(--surface);
   color: #e9e5d9;
-  box-shadow: 0 32px 120px #020d10a6;
+  box-shadow: 0 32px 120px rgb(var(--ink-rgb) / 0.651);
   font-family: Arial, Helvetica, sans-serif;
 }
 .locker-header,
@@ -22,8 +22,8 @@
   align-items: center;
   gap: 18px;
   padding: 20px 27px;
-  border-bottom: 1px solid #83958a49;
-  background: linear-gradient(110deg, #303435, #212425 65%);
+  border-bottom: 1px solid rgb(150 146 140 / 0.286);
+  background: linear-gradient(110deg, var(--raised), var(--surface) 65%);
 }
 .locker-header p,
 .locker-object-title p {
@@ -44,9 +44,9 @@
 .locker-close {
   margin-left: auto;
   background: transparent;
-  border: 1px solid #aab6a94d;
+  border: 1px solid rgb(var(--line-rgb) / 0.302);
   border-radius: 50%;
-  color: #d0d9cf;
+  color: var(--silver);
   width: 34px;
   height: 34px;
   font:
@@ -60,8 +60,8 @@
 }
 .locker-rack {
   padding: 9px 0;
-  background: #1d2223;
-  border-right: 1px solid #8a988b40;
+  background: var(--surface);
+  border-right: 1px solid rgb(161 153 144 / 0.251);
   display: flex;
   flex-direction: column;
 }
@@ -76,8 +76,8 @@
   text-align: left;
   padding: 8px 13px 8px 18px;
   border: 0;
-  border-bottom: 1px solid #7d918521;
-  color: #dfdfd4;
+  border-bottom: 1px solid rgb(146 142 136 / 0.129);
+  color: var(--silver);
   background: transparent;
   cursor: pointer;
   min-height: 52px;
@@ -87,22 +87,22 @@
 }
 .locker-row:hover,
 .locker-row:focus-visible {
-  background: #343a3c;
+  background: var(--raised);
 }
 .locker-row[aria-pressed='true'] {
-  background: linear-gradient(100deg, #454643, #343938);
+  background: linear-gradient(100deg, #494643, var(--raised));
   box-shadow: inset 3px 0 var(--weapon-tint);
 }
 .locker-row img {
   width: 100%;
   height: 38px;
   object-fit: contain;
-  filter: drop-shadow(0 2px 2px #081314aa);
+  filter: drop-shadow(0 2px 2px rgb(var(--ink-rgb) / 0.667));
 }
 .locker-row kbd {
   background: transparent;
   border: 0;
-  color: #aeb8a6;
+  color: #bcb6af;
   font-size: 10px;
   padding: 0;
   box-shadow: none;
@@ -120,7 +120,7 @@
 .locker-row small {
   display: block;
   margin-top: 5px;
-  color: #a9b8ae;
+  color: #bbb5ae;
   font-size: 11px;
 }
 .locker-inspection {
@@ -133,10 +133,10 @@
   isolation: isolate;
   overflow: hidden;
   min-height: clamp(270px, 36vh, 410px);
-  background-color: #383d3d;
+  background-color: #3f3c39;
   background-image:
     linear-gradient(90deg, #d2cdc909 1px, transparent 1px), linear-gradient(#d2cdc909 1px, transparent 1px),
-    radial-gradient(ellipse at 47% 43%, #646968 0%, #494e4f 50%, #2c3032 100%);
+    radial-gradient(ellipse at 47% 43%, #6e6a64 0%, #504d4a 50%, var(--raised) 100%);
   background-size:
     32px 32px,
     32px 32px,
@@ -149,7 +149,7 @@
   pointer-events: none;
   width: 20px;
   height: 20px;
-  border-color: #bdc6ad66;
+  border-color: rgb(var(--line-rgb) / 0.4);
   border-style: solid;
   z-index: 2;
 }
@@ -180,7 +180,7 @@
   color: #f3efe1;
   letter-spacing: -0.052em;
   margin: 4px 0 0;
-  text-shadow: 0 1px 10px #21242536;
+  text-shadow: 0 1px 10px rgb(var(--surface-rgb) / 0.212);
 }
 .locker-stage {
   position: absolute;
@@ -206,12 +206,12 @@
   gap: 8px;
   font-size: 8px;
   letter-spacing: 0.13em;
-  color: #d9dacc;
+  color: var(--silver);
 }
 .locker-turn button {
-  color: #dde1d4;
-  background: #27372e80;
-  border: 1px solid #afbdab4a;
+  color: var(--silver);
+  background: rgb(var(--raised-rgb) / 0.502);
+  border: 1px solid rgb(var(--line-rgb) / 0.29);
   border-radius: 2px;
   width: 25px;
   height: 22px;
@@ -220,8 +220,8 @@
 }
 .locker-details {
   padding: 19px 25px 22px;
-  background: #282b2b;
-  border-top: 1px solid #8d9b8a59;
+  background: var(--raised);
+  border-top: 1px solid rgb(161 153 144 / 0.349);
 }
 .locker-metadata {
   display: flex;
@@ -230,7 +230,7 @@
 }
 .locker-details small {
   display: block;
-  color: #aab8a5;
+  color: #bbb5ae;
   font-size: 9px;
   letter-spacing: 0.15em;
 }
@@ -245,7 +245,7 @@
   margin: 13px 0 16px;
   font-size: 13px;
   line-height: 1.5;
-  color: #c4cec5;
+  color: var(--silver);
   max-width: 65ch;
 }
 .locker-actions {
@@ -264,7 +264,7 @@
   border: 1px solid #dbd1be;
   border-radius: 2px;
   background: #ccc6b4;
-  color: #202a26;
+  color: var(--raised);
   text-align: left;
   padding: 11px 17px;
 }
@@ -272,10 +272,10 @@
   background: #e2ddd0;
 }
 .locker-holster {
-  color: #c6d0c5;
+  color: var(--silver);
   background: transparent;
   border: 0;
-  border-bottom: 1px solid #71847b;
+  border-bottom: 1px solid #85817b;
   padding: 4px 0;
 }
 .loadout-hud {
@@ -287,9 +287,9 @@
   gap: 1px 7px;
   width: 100%;
   text-align: left;
-  background: linear-gradient(90deg, #12201fdf, #182824b8);
+  background: linear-gradient(90deg, rgb(var(--surface-rgb) / 0.875), rgb(var(--surface-rgb) / 0.722));
   color: #e6e4d5;
-  border: 1px solid #a3b1a04d;
+  border: 1px solid rgb(var(--line-rgb) / 0.302);
   border-left: 2px solid var(--weapon-tint, #baaa86);
   padding: 6px 9px 7px;
   margin: 0 0 12px;
@@ -320,7 +320,7 @@
   display: flex;
   align-items: center;
   gap: 4px;
-  color: #b7c3b6;
+  color: var(--muted);
   font-size: 8px;
   letter-spacing: 0.1em;
 }
@@ -354,7 +354,7 @@
   border-radius: 50%;
   border: 1px solid var(--weapon-tint, #e6d5b5);
   background: radial-gradient(circle, #fff3d7 0 1px, transparent 1.5px);
-  box-shadow: 0 0 0 1px #1023278c;
+  box-shadow: 0 0 0 1px rgb(var(--surface-rgb) / 0.549);
 }
 .loadout-hud[data-weapon='unarmed'] {
   grid-template-columns: 0 minmax(0, 1fr) auto;
@@ -371,9 +371,9 @@
   color: #e4d2b1;
 }
 .locker-actions .locker-equip:disabled {
-  background: #383e3d;
-  color: #b4bcb3;
-  border-color: #59635f;
+  background: #403d3a;
+  color: var(--muted);
+  border-color: #67635d;
   cursor: default;
 }
 @media (max-height: 760px) {
