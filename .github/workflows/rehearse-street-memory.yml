@@ -19,7 +19,12 @@ jobs:
       - run: node --import tsx --test tests/street-memory.test.ts
         if: always()
       - run: npx playwright install chromium
+        if: ${{ !cancelled() }}
       - run: node scripts/city-qa/check-street-memory.mjs
+        if: ${{ !cancelled() }}
+      - name: Check recovery of an unrelated pedestrian
+        run: node --import tsx --test --test-name-pattern="checkpoint recovery resets ephemeral" tests/crowd.test.ts
+        if: ${{ !cancelled() }}
       - uses: actions/upload-artifact@v4
         if: always()
         with:
