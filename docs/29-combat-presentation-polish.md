@@ -44,6 +44,8 @@ The batch count describes these effects, not the complete scene or shadow/postpr
 
 ## Sound and accessibility
 
+Recorded weapon takes from the [arsenal sound bank](27-arsenal-expansion.md) lead whenever they are decoded, including their own surface hits; everything below is the procedural layer that plays when a recording is missing or still loading, and for cues with no recording. A recorded reload carries its own handling, so the progress-synchronized reload clicks stay silent under it. Draw, holster and reload-ready sounds come from the shared hand in `game/main.ts`, which covers both arsenals.
+
 Procedural firearm reports combine an initial crack, low body, tail and mechanical detail. The three weapons have separate envelopes, with small seeded variation. Surface and body impacts use their own cues. Reload clicks follow the same simulation progress as the visible loading phases; cancellation, pause and weapon changes clear obsolete reload audio. Short-lived sound sources share a **72-voice limit** and release their nodes after playback.
 
 Full, Reduced and Off blood settings apply to existing effects as well as new events, including while paused. Reduced motion suppresses airborne effects, recoil, cycling and sway while retaining a readable reload silhouette. Reduced flashes removes muzzle flashes and sparks and dims tracers. Pause freezes presentation time; checkpoint recovery clears transient effects and resets weapon animation. Preference round trips, replay cleanup and resource disposal have regression coverage.

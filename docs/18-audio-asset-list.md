@@ -1,0 +1,229 @@
+# 18 — Vesper Bay audio asset list
+
+**LOW WATER | Proposed production queue**
+
+[Production order, world direction and listening checks](18-radio-and-city-audio-plan.md)
+
+## Suno Studio music
+
+Use these as original instrumental briefs. For each, add this shared direction in Studio. “Fictional Atlantic port radio in 1998. Period drums and keys, original melody and harmony, clean stereo mix, instrumental throughout. Establish the main sound in the first eight bars and leave a clean introduction and ending for station edits.” The durations and BPM are arrangement targets. Use the first track of each current station for the pilot. The four current schedules hold 19 tracks and about 55 minutes at these lengths. Dead Air adds five tracks and about 15 minutes 50 seconds when M10 is in scope.
+
+### Blue Hour 90.5
+
+Piano, bass and space around the beat. Leave the bottom end clear enough to hear the engine and rain through the speakers.
+
+| ID | Track | Target | Studio brief |
+| --- | --- | --- | --- |
+| `mus-bh-01` | Last Cup at Mercer's | 3:05 / 82 BPM | Brushed snare, upright bass, warm electric piano and a short four-note motif. A measured trip-hop pulse under a diner jazz trio. Let the drumless opening settle into eight bars of the full groove for an ID and a storefront edit. |
+| `mus-bh-02` | Your Change on the Counter | 2:55 / 94 BPM | Soft pocket soul. Palm-muted electric guitar, hand-played kick, rounded bass and Wurlitzer chords. A brighter second section feels like knowing the cashier by name. |
+| `mus-bh-03` | Lights in the Slip | 3:15 / 72 BPM | Small noir jazz ensemble. Muted trumpet in brief phrases, brushes and upright bass, with long rests between the notes. Fade the horn naturally and give it a clean piano answer. |
+| `mus-bh-04` | Sutter Court, Last Light | 2:55 / 88 BPM | Laid-back analog drum machine, electric piano through light tape saturation and a small answer on clean guitar. A warm lead figure returns over darker chords. |
+| `mus-bh-05` | Low Tide on the Meter | 3:10 / 78 BPM | Late-night soul-jazz instrumental with vibraphone, soft rim clicks and a sustained electric bass line. End on a held chord after a brief brushed-drum pickup. |
+
+### Saint FM 96.6
+
+The dance station carries across traffic with a strong kick and spare midrange. Build period club arrangements with drum machines, keys and original hooks.
+
+| ID | Track | Target | Studio brief |
+| --- | --- | --- | --- |
+| `mus-sf-01` | Marquee Rain | 3:15 / 124 BPM | A late-90s piano house record. Tight four-on-the-floor kick, dry claps, springy mono bass and a bright, short piano figure. Include eight uninterrupted bars of the groove for the Lantern Court spill. |
+| `mus-sf-02` | Violet Awning | 3:05 / 122 BPM | Deep garage house with shuffled hats, a low organ hook and chords that arrive slightly behind the beat. Gradually reveal a warmer bass line under the second phrase. |
+| `mus-sf-03` | One More at the Coat Check | 2:55 / 126 BPM | Filtered disco house using original played bass, rhythm-guitar chanks and short string chords. A sudden two-bar break makes the return of the kick feel physical. |
+| `mus-sf-04` | After the Last Picture | 3:25 / 128 BPM | Late-90s progressive house with a small detuned analog arpeggio, low pulsing pads and gradually opening hi-hats. Give the record a steady dance-floor shape and one restrained breakdown. |
+| `mus-sf-05` | Meter Running | 3:05 / 132 BPM | Two-step garage. Syncopated kick, hard rim, elastic bass and a short organ stab. A single synth-chord figure anchors the swing. |
+
+### Iron Radio 102.3
+
+Dry, nearby drums and audible bass give the station forward motion at driving speed. Leave space around hard accents for real collision cues.
+
+| ID | Track | Target | Studio brief |
+| --- | --- | --- | --- |
+| `mus-ir-01` | Shift Whistle | 2:55 / 108 BPM | Tight industrial rock with low distorted bass, dry acoustic snare and a blunt three-note guitar riff. Build in a short exposed riff for the station ID. Metallic percussion is sparse and off the main beat. |
+| `mus-ir-02` | Weighbridge | 3:10 / 94 BPM | Heavy post-punk bass with a roomy floor tom and dry, chiming baritone guitar. Let a second guitar pick out a short counterline in the last minute. |
+| `mus-ir-03` | Not on the Timecard | 3:00 / 132 BPM | Ragged garage punk played by a compact instrumental trio. Power chords with dead stops, a pop at the snare and a moving picked bass. Keep the take human and close. |
+| `mus-ir-04` | East Quay Backlash | 3:15 / 114 BPM | Machine percussion and palm-muted guitar over a steady live bass. Original sheet-metal taps on the offbeat and a narrow analog synth line in the center. |
+| `mus-ir-05` | Cold Roll | 3:10 / 86 BPM | Down-tempo alternative rock, heavy kick, picked bass and a wiry octave guitar motif. Open out into a wider second half, then end with one damped factory-floor chord. |
+
+### WVB Civic 740 AM
+
+Compact library-style pieces give the civic channel a usable all-music rotation. Apply the narrow AM color in the receiver mix and keep the source masters full bandwidth.
+
+| ID | Track | Target | Studio brief |
+| --- | --- | --- | --- |
+| `mus-wc-01` | Roads and Bridges | 2:05 / 106 BPM | Orderly public-information library music. Soft brass, snare brushes, staccato bass and light mallets. Put a short brass resolution on its own for the program ID. |
+| `mus-wc-02` | Under Glass | 2:10 / 98 BPM | Unassuming civic waiting-room music. Clarinet, clean piano, tight brushed snare and a short, repeated answering phrase. Cheerfulness kept in check by the arrangement. |
+| `mus-wc-03` | Carbon Copy | 1:55 / 112 BPM | Bright electric organ, restrained trumpet and boxy drums. A short cue that opens like an information bulletin and resolves into an instrumental verse. |
+| `mus-wc-04` | Public Stairwell | 2:15 / 88 BPM | Gentle public-access library instrumental with upright piano, light strings and a bass woodwind. Formal and slightly worn, with a clean stop. |
+
+### Dead Air 88.1 — M10 reserve
+
+Underground instrumental selections for the later pirate broadcast. Leave room between phrases for Ada and Static when that chapter is built. This station has a heavier sampler-and-dub rhythm than Blue Hour's live jazz feel. Build all drum and melodic parts from original material.
+
+| ID | Track | Target | Studio brief |
+| --- | --- | --- | --- |
+| `mus-da-01` | Test Press at Sutter | 3:00 / 93 BPM | A homemade instrumental hip-hop test pressing. Hand-played kick and snare, rubbery bass and a new chopped electric-key figure. Expose a bare four-note phrase for the station ID. |
+| `mus-da-02` | Return Receipt | 3:10 / 76 BPM | Sparse basement dub. Deep bass, rim clicks and tape echoes drawn from the instrumental itself. Let the echo trail away across several deliberately empty bars. |
+| `mus-da-03` | Payphone B-Side | 3:05 / 98 BPM | Sample-free turntable-era beat arrangement. A clipped keyboard phrase, crooked drums and scratch-like foley created as part of the composition. Keep the hook brief and slightly off balance. |
+| `mus-da-04` | Secondhand Transmitter | 3:15 / 104 BPM | Industrial breakbeat with original detuned synth bleeps and a dry, syncopated snare. The B section brings a hollow bass note and half-time drums. |
+| `mus-da-05` | All Lines Engaged | 3:20 / 86 BPM | A slower underground beat with muted bass, prepared piano and an uneven live hi-hat. Finish with a few bare pulses and room for a voice to come in later. |
+
+### Studio cuts from approved tracks
+
+Use selected time ranges from the source projects. Keep the ID musical and dry. Play the spill loops quietly from shopfront emitters with cabin and storefront filtering set in the game.
+
+| ID | Source | Edit and placement |
+| --- | --- | --- |
+| `rad-id-blue-hour` | `mus-bh-01` | 1.5 s electric keys and brush tail. Play at a Blue Hour track break. |
+| `rad-id-saint` | `mus-sf-01` | 1.2 s chord and clap. Play at a Saint FM track break. |
+| `rad-id-iron` | `mus-ir-01` | 1.3 s bass/guitar hit with a dry stop. Play at an Iron Radio track break. |
+| `rad-id-wvb` | `mus-wc-01` | 1.7 s brass turnaround. Play before a Civic service card or track. |
+| `rad-id-dead-air` | `mus-da-01` | 1.4 s broken drum pickup and one original key note. Reserve for M10. |
+| `rad-spill-blue-hour` | `mus-bh-01` | Four bars, about 12 s, cut on the beat with a checked loop seam. Emit from the Blue Hour Arcade frontage. |
+| `rad-spill-saint` | `mus-sf-01` | Eight bars, about 15.5 s, from a stable groove. Emit behind the Lantern Court awnings. |
+
+## ElevenLabs Sound Effects
+
+One row is one four-take batch. **Pilot** is eight batches. **Core** adds 27. **Depth** adds 23. Treat each duration as a target for the Chrome UI and trim locally when needed. Set Looping for rows marked **Loop** and audition the join. Start with the default prompt influence and use a generally available model with loop support. Download **every take** from the batch's History entry as a 48 kHz WAV and label it `_t01` through `_t04`. These 58 briefs account for 232 raw files before any retries. [ElevenLabs Sound Effects guide](https://elevenlabs.io/docs/eleven-creative/playground/sound-effects)
+
+### District beds
+
+Wide street textures, paced to survive multiple laps. Landmark events are listed separately so their timing and distance can change.
+
+| ID | Pass | Length / shape | Prompt | Placement |
+| --- | --- | --- | --- | --- |
+| `sfx-amb-breakwater` | Pilot | 24 s Loop | Damp working harbor at night, small waves under timber piles, faint steady industrial air in the distance, gentle unmetered movement, low steady level, wide stereo. | Breakwater and East Quay, from the roads to the pier edges. |
+| `sfx-amb-low-ward` | Core | 24 s Loop | Soft wind held between wet brick tenements, a low diffuse city wash at either end of the court, close sheltered perspective, steady wordless night air. | Low Ward blocks, with the memorial volume tapered down. |
+| `sfx-amb-switchyard` | Core | 24 s Loop | Distant warehouse vent wash and a restrained low metallic resonance from old sidings, open service-yard acoustics, constant unobtrusive floor. | Switchyard, layered under the garage and freight emitters. |
+| `sfx-amb-municipal` | Core | 24 s Loop | Broad mostly empty stone plaza at night, distant road hush reflected off civic facades, very soft ventilation far behind the listener, open even texture. | Municipal streets and civic square. |
+| `sfx-amb-crown-hill` | Core | 24 s Loop | A quiet terrace above a distant city, soft breeze passing through clipped trees with only a trace of far-off roads, sparse even movement. | Crown Hill terraces. Start this bed lower than the other districts. |
+| `sfx-amb-blackglass` | Core | 24 s Loop | Warm low ventilation and a wash of distant street activity between narrow wet theater facades, gently reflected city air, wordless and unscored. | Blackglass streets. Keep the foreground for neon and storefronts. |
+
+### Landmark sounds
+
+These are positioned at existing sites or tied to a successful job interaction. The ambient one-shots play on a loose schedule. Interaction sounds play from their event.
+
+| ID | Pass | Length / shape | Prompt | Placement or trigger |
+| --- | --- | --- | --- | --- |
+| `sfx-loc-ferry-horn` | Pilot | 7 s One-shot | One low ferry horn across water on a damp night, a rounded onset and soft harbor reflection falling to quiet, distant perspective. | South Ferry Terminal. Sporadic and audible across the west slips. |
+| `sfx-loc-shipyard-chain` | Depth | 3 s One-shot | Heavy wet chain pulled once across concrete then dropped gently, weighty links settling with short outdoor reflections. | Brine Ship Repair from the street. |
+| `sfx-loc-mercer-dishes` | Depth | 2 s One-shot | A thick diner mug put on a ceramic saucer and a spoon set beside it, a little muffled through a closed window, intimate and isolated. | Outside Mercer Diner, close to the window. |
+| `sfx-loc-market-tarp` | Core | 10 s Loop | Rainwater ticking on a shallow canvas market awning, occasional gentle tarp tension, low level and near perspective, evenly spaced texture. | Canal Street Market, localized under the stalls. |
+| `sfx-loc-sutter-ball` | Depth | 3 s One-shot | A worn basketball takes a few irregular bounces on wet courtyard asphalt, soft bellies on the hits, short brick reflections, off to one side. | Sutter Court's existing hoop area, with a long gap between shots. |
+| `sfx-loc-memorial-runoff` | Depth | 12 s Loop | Fine water trickling down a concrete lip and into a shallow seam, quiet close perspective, natural small variations. | Long Night Memorial, with sidewalk-scale reach. |
+| `sfx-loc-garage-tools` | Core | 2 s One-shot | Two short turns of a worn hand ratchet on a car part in an open workshop, small wrench release at the end, dry and close. | Union Garage exterior while passing the workshop. |
+| `sfx-loc-freight-pallet` | Depth | 4 s One-shot | Loaded pallet jack rolling over one seam and briefly settling, wood creak and heavy rubber wheels in a roofed loading bay. | Vesper Freight Exchange, close to the loading side. |
+| `sfx-loc-scrapworks-settle` | Depth | 3 s One-shot | Several thick scrap-metal pieces shift against one another and come to rest, controlled low clatter with a short outdoor tail. | Quinn Scrapworks near the weighbridge. |
+| `sfx-loc-archive-vent` | Core | 12 s Loop | Old rectangular air vent behind a stone public building, steady fan air and a faint bearing hum, low and stable with light wall reflections. | Municipal Dispatch Archive facade. |
+| `sfx-loc-bus-brakes` | Depth | 3 s One-shot | Brief distant air-brake relief from a late-90s city bus at a stop, compressed hiss with a low thud and short open-street tail. | Civic Hall bus lane, sparse offscreen street activity. |
+| `sfx-loc-radio-reel` | Depth | 1.5 s One-shot | A small metal tape reel shifts once inside its thin cardboard carton and comes to rest, close dry object foley. | Vesper Community Radio's **Local Voices** street find, at collection. |
+| `sfx-loc-garden-fountain` | Core | 14 s Loop | Water in a small formal stone fountain, narrow streams falling into a shallow basin, soft even running texture from a few steps away. | Highwater Gardens forecourt. |
+| `sfx-loc-terrace-leaves` | Depth | 4 s One-shot | A gust pulls wet leaves across a stone terrace and dies down, soft midrange rustle, natural outdoor space. | Crown Hill terrace streets near garden plantings. |
+| `sfx-loc-title-forms` | Depth | 1.8 s One-shot | Small cardboard box of heavy paper set down and one rubber date stamp on a wooden counter, dry close Foley with a short paper settling tail. | Crown Title Office's **Carbon Copies** return. |
+| `sfx-loc-palace-neon` | Core | 12 s Loop | Old neon sign transformer hum above a theater curb, soft mains buzz with slight electrical grain, steady and close. | The Grand Palace frontage. |
+| `sfx-loc-blue-hour-pinball` | Depth | 2.5 s One-shot | One mechanical pinball flipper click and a steel ball hitting a metal rail, heard softly through an arcade door, short and wordless. | Blue Hour Arcade entrance. |
+| `sfx-loc-lantern-griddle` | Depth | 11 s Loop | Low steady grill sizzle from one night-market griddle under an awning, a few tiny changes in the fat, intimate and unscored. | Lantern Court stall frontage. |
+
+### Rain and cabin texture
+
+Use one weather perspective at a time at full level. Keep broad rain quiet enough for pavement and movement to read.
+
+| ID | Pass | Length / shape | Prompt | Placement or trigger |
+| --- | --- | --- | --- | --- |
+| `sfx-wx-street-rain` | Pilot | 24 s Loop | Light sustained rain on asphalt and shallow street puddles, soft drops with clear detail, stable wide outdoor stereo and an even floor. | Exterior listener weather. |
+| `sfx-wx-windshield-rain` | Core | 18 s Loop | Steady rain from inside a parked late-90s car, drops ticking against laminated glass and the thin roof, damped exterior and low even level. | In-car weather, blended in on entry. |
+| `sfx-wx-awning-drip` | Depth | 12 s Loop | Water dripping from an awning edge into a small puddle at uneven intervals, close and sheltered, quiet body and soft transients. | One exterior shelter with a visible drip edge, outside the market-tarp emitter. |
+| `sfx-wx-dock-gust` | Depth | 6 s One-shot | Brief wind gust bending through a gap between dock warehouses, a faint flap of damp fabric followed by a quick fall back to quiet. | Exposed Breakwater corners, on a long cooldown. |
+| `sfx-car-wiper-pass` | Depth | 1.1 s One-shot | One slow outward and return pass of a rubber wiper on wet glass, with a small late-90s motor change of direction, from inside the cabin. | Low-level cadence when the player is in a car in the rain. Let the cue recede around prompts. |
+
+### Cars, tires and pursuit
+
+Keep pitch and throttle response in the existing synthesis during the pilot. Add supporting real textures where they improve vehicle identity in the mix.
+
+| ID | Pass | Length / shape | Prompt | Placement or trigger |
+| --- | --- | --- | --- | --- |
+| `sfx-car-door` | Pilot | 1.2 s One-shot | Worn late-90s compact sedan door closing once, small latch click against a firm damped sheet-metal thump, close exterior foley. | Successful `enter_vehicle` or `exit_vehicle`. Give each perspective its own filter. |
+| `sfx-car-ignition` | Core | 2 s One-shot | Short keyed starter motor engages then catches promptly, compact petrol car, quick mechanical onset and low tail. | Take control of a parked car that was not running. |
+| `sfx-car-engine-petrol` | Core | 8 s Loop | Stable loaded small petrol engine running at an even low speed, natural vibration and subtle exhaust grain, close engine-bay texture. | Compact, sedan or coupe from supported runtime pitch and gain. |
+| `sfx-car-engine-diesel` | Core | 8 s Loop | Used diesel delivery van running at a steady low speed, rounded mechanical clatter and solid low-mid grain, even engine-bay loop. | Freight and delivery vans, with live speed and throttle driving the mix. |
+| `sfx-car-wet-roll` | Core | 10 s Loop | Two rubber tires rolling steadily on damp coarse asphalt, even fine road hiss and small soft splashes, close wheel-well perspective. | Driven vehicle, scaled by speed. |
+| `sfx-car-wet-skid` | Core | 1.4 s One-shot | Brief rubber slip on wet asphalt as a car changes direction, low squeal with road spray and a fast release to silence. | Start of a meaningful slide at speed. |
+| `sfx-car-impact-light` | Core | 0.9 s One-shot | One low-speed bumper contact, a small dull knock and plastic trim flex with a short tail, controlled peak. | Low-impulse player collision, rate-limited. |
+| `sfx-car-impact-heavy` | Core | 1.6 s One-shot | One heavy vehicle impact with a low metal body hit and a short panel shudder, clear but controlled attack and quick decay. | High-impulse collision or wreck feedback. |
+| `sfx-car-damage-rattle` | Depth | 8 s Loop | Loose interior trim in a moving older car, irregular low plastic clicks against damped metal, subtle steady texture. | Damaged moving player vehicle. |
+| `sfx-car-horn` | Depth | 0.8 s One-shot | One impatient short toot from a small late-90s car horn, quick natural decay in open street air. | Rare nearby traffic reaction, when a suitable vehicle is present. |
+| `sfx-car-traffic-pass` | Core | 3.5 s One-shot | One ordinary compact car passing slowly on a wet road, rising tire wash and soft engine tone with a short natural receding tail. | Nearby moving traffic. Pan once using the passing vehicle position. |
+| `sfx-car-patrol-siren` | Pilot | 8 s Loop | Fictional older arcade patrol siren through damp night air, one recognizable smooth low-mid sweep cycle with a controlled hi-mid range, steady clean join. | Active nearest patrol. Fade and filter it through alert, pursuit, search and clear. |
+| `sfx-car-tire-grate` | Depth | 0.8 s One-shot | A rubber tire crosses a cast-iron roadway grate once, short hollow double clunk with a wet road tail, close perspective. | A verified mapped grate or rail crossing. |
+
+### Footsteps, encounter and work feedback
+
+Dry, close one-shots. Keep the rhythm in the game, which knows when Mara walks, sprints, sneaks, swings or receives a result.
+
+| ID | Pass | Length / shape | Prompt | Placement or trigger |
+| --- | --- | --- | --- | --- |
+| `sfx-foot-wet-asphalt` | Pilot | 0.7 s One-shot | One scuffed work boot step on rain-dark asphalt, a short heel then toe with a trace of water, isolated close-mic foley. | Default street step. Scale gain and cadence with gait. |
+| `sfx-foot-concrete` | Core | 0.7 s One-shot | One shoe plant on a damp concrete walkway, crisp heel contact and short sole release, close isolated recording. | Sidewalk pads and worker shelter. |
+| `sfx-foot-metal` | Depth | 0.8 s One-shot | One light work boot step on a wet industrial steel grate, brief hollow knock and a tiny controlled ring. | Verified metal surfaces at docks or yards. |
+| `sfx-foot-gravel` | Depth | 0.8 s One-shot | One work shoe step on damp fine gravel, close irregular grit crunch and a light sole lift. | Verified gravel at service edges or garden paths. |
+| `sfx-foot-cloth` | Core | 0.8 s One-shot | One quick twist of a damp canvas jacket and trouser leg, soft then decisive, close rustle with a very short tail. | Dodge and occasional sneak movement. Keep the guard cue clear. |
+| `sfx-foot-swing` | Core | 0.6 s One-shot | One fast sleeve swish moving through still air, short dry midrange accent, low and grounded. | `player_strike` windup/contact attempt. |
+| `sfx-foot-contact` | Core | 0.7 s One-shot | One restrained padded body-impact thud against heavy clothing, short low transient and soft fabric texture, clean stylized game foley. | Confirmed guard or player contact. |
+| `sfx-foot-guard-alert` | Core | 0.9 s One-shot | One tight metal knock followed by a short dry electrical cue, compact, distinct onset with a swift release. | `m03_alarm` only. |
+| `sfx-fdbk-pager` | Pilot | 0.8 s One-shot | Late-1990s belt pager with a short modest electronic buzz and a tiny case vibration, immediate isolated foley. | High-priority pager or dispatch text. Keep the visual notification in sync. |
+| `sfx-fdbk-handoff` | Core | 1.2 s One-shot | Small paper-wrapped parcel or flat document envelope set on a surface, gentle edge tap and paper flex, close and understated. | Successful courier or salvage handoff. Use the vehicle door cue for appropriate taxi stops. |
+| `sfx-fdbk-repair` | Core | 1.4 s One-shot | One mechanic's final wrench click on a used metal fitting, tool lowered gently and a firm shop-floor finish, short and tactile. | Accepted vehicle repair at a service or story workshop. |
+| `sfx-fdbk-pickup` | Depth | 0.9 s One-shot | Small found object lifted from a scuffed surface, light tap and slight fabric rustle, dry neutral material. | Generic street finds. Use the radio reel's own cue when available. |
+| `sfx-fdbk-first-aid` | Depth | 1.2 s One-shot | First-aid bag clasp and a folded paper wrapper gently opened, modest close sound, two soft transients and a clean finish. | Accepted treatment at a clinic service. |
+
+### Car receiver
+
+Foley only. Musical station IDs come from the Studio cuts above.
+
+| ID | Pass | Length / shape | Prompt | Placement or trigger |
+| --- | --- | --- | --- | --- |
+| `sfx-radio-tune` | Pilot | 0.7 s One-shot | Worn late-90s dashboard radio tuning from one frequency to another, one quick muted hiss with a small detent click, narrow bandwidth and smooth finish. | Station change in the cabin. Shorten to suit a responsive selector. |
+| `sfx-radio-toggle` | Core | 0.6 s One-shot | One close mechanical click of an older car radio power knob, dry and small with a gentle plastic spring return. | Radio power toggle. |
+| `sfx-radio-am-hiss` | Depth | 8 s Loop | Very low soft analog AM receiver noise, evenly band-limited and steady, faint texture at the floor of the signal. | WVB Civic only, well beneath the programming. |
+
+### Coverage pass
+
+This pass gives every remaining gameplay moment a recorded sound: bikes, weapon handling, catalog weapons that still used synthesized cues, setbacks, wrecks, crowd panic, menus and the player's horn. It follows the same one-batch, four-take workflow. Rows marked **Loop** use Looping.
+
+| ID | Pass | Length / shape | Prompt | Placement or trigger |
+| --- | --- | --- | --- | --- |
+| `sfx-car-bike-engine` | Gap | 6 s Loop | Small single-cylinder motorcycle engine running at a steady mid speed, punchy exhaust pulses and light mechanical tick, close perspective, even and loopable. | Motorcycles, pitched by speed and throttle. |
+| `sfx-car-scooter-engine` | Gap | 6 s Loop | Small two-stroke scooter engine at a steady cruising speed, buzzy thin exhaust and light rattle, close perspective, even and loopable. | Scooters, pitched by speed and throttle. |
+| `sfx-car-bike-mount` | Gap | 1.2 s One-shot | A rider swings onto a small motorcycle, kickstand flips up with a metal clack and the suspension settles, close and dry. | Getting on or off a bike or scooter instead of a car door. |
+| `sfx-car-wreck` | Gap | 2.5 s One-shot | A car is wrecked: one heavy metal crunch, a burst of breaking safety glass and a short hiss of escaping steam, close and controlled. | A vehicle's condition reaches zero. |
+| `sfx-car-horn-player` | Gap | 2 s Loop | One sustained small late-90s car horn held down, steady single tone with natural brassy edge, loopable without a start or stop. | Player horn while held. |
+| `sfx-wpn-draw` | Gap | 0.8 s One-shot | A handgun drawn quickly from a leather holster, short leather slide and a crisp metal click, close and dry. | Drawing any weapon from either arsenal. |
+| `sfx-wpn-holster` | Gap | 0.8 s One-shot | A handgun pushed back into a leather holster, soft leather rub and a muted snap, close and dry. | Holstering to unarmed. |
+| `sfx-wpn-ready` | Gap | 0.6 s One-shot | A pistol magazine seats firmly and the slide releases forward, two tight metallic clicks, close and dry. | A reload finishes. |
+| `sfx-wpn-suppressed` | Gap | 0.8 s One-shot | One suppressed pistol shot outdoors at night, a sharp muffled pop with the slide cycling, short tail, no loud crack. | Reduced-noise weapons. |
+| `sfx-wpn-flame` | Gap | 4 s Loop | A flamethrower stream roaring steadily, rushing gas and flame with a low turbulent rumble, close, loopable. | Flame stream while firing. |
+| `sfx-wpn-throw` | Gap | 0.7 s One-shot | One quick overhand throw, a short arm and jacket swish with a light grunt-free whoosh, close and dry. | Throwables leaving the hand. |
+| `sfx-wpn-bullet-body` | Gap | 0.5 s One-shot | A bullet strikes a person through heavy clothing, a short dull thud with fabric snap, clean stylized game impact, no gore detail. | Firearm hits on people. |
+| `sfx-fdbk-heal` | Gap | 1.2 s One-shot | A first aid pouch unzipped and a bandage pulled tight, quick zipper and soft fabric tug, close and clean. | Using a medkit. |
+| `sfx-fdbk-armor` | Gap | 1 s One-shot | A body armor vest fastened, two quick velcro straps pressed shut, close and dry. | Applying armor. |
+| `sfx-wpn-spray` | Gap | 2 s Loop | A fire extinguisher spraying steadily, pressurized hiss with soft powder rush, close, loopable. | Extinguisher spray while held. |
+| `sfx-fdbk-busted` | Gap | 2 s One-shot | Handcuffs ratchet closed on a wrist, two metal clicks, then a brief police radio squelch with no words, close. | Arrested. |
+| `sfx-fdbk-down` | Gap | 2.5 s One-shot | A heavy muffled body fall onto wet pavement followed by a slow dull low heartbeat thump fading out, close and dark, no voice. | The player goes down. |
+| `sfx-fdbk-fail` | Gap | 1.8 s One-shot | A single low resonant metal hit with a slow falling tone and short decay, somber and restrained, no melody. | A job or delivery fails or a job vehicle is wrecked. |
+| `sfx-fdbk-cash` | Gap | 1 s One-shot | A small stack of paper bills counted quickly by hand, crisp paper flicks, close and dry. | A payment is received. |
+| `sfx-crowd-panic` | Gap | 3 s One-shot | A few people on a city street gasp and two short distant screams ring out as they scatter, hurried footsteps, wordless, outdoor night. | Nearby pedestrians panic. |
+| `sfx-wx-thunder` | Gap | 6 s One-shot | Distant thunder rolling across a harbor city at night, a deep crack softened by distance and a long rumbling tail. | Storm flashes. |
+| `sfx-loc-payphone-ring` | Gap | 3 s One-shot | An old metal street payphone ringing twice with a mechanical bell, slightly tinny, outdoors at night. | The harbor payphone. |
+| `sfx-ui-move` | Gap | 0.5 s One-shot | A very short soft plastic tick of a menu cursor moving, clean and quiet. | Menu navigation. |
+| `sfx-ui-select` | Gap | 0.5 s One-shot | A short tactile button press with a firm click, clean and satisfying, no tone or chime. | Menu confirm. |
+| `sfx-ui-back` | Gap | 0.5 s One-shot | A short soft reverse click of a menu closing, gentle and quiet. | Menu back or close. |
+
+## Radio scripts for the later voice pass
+
+Four short lines, about 33 seconds total. Use one dry take per script for the mix and retain the outputs supplied by the UI. Each host is a distinct fictional role. Keep the voices low-key and use stock voices licensed for game use. Start with the first eligible track break. Each spot needs a clear in-car window on its station and plays at most once per shift. Favor its district when it comes up naturally. Retain the text as caption copy.
+
+| ID | Station and delivery | Script | Target and context |
+| --- | --- | --- | --- |
+| `vo-bh-01` | Blue Hour. Warm, close, a late-night host with a small smile. | “If Mercer’s coffee pot has your name on it, this one’s for you. Blue Hour, ninety point five.” | 8 s. Natural around Breakwater and Mercer after a handoff has cleared. |
+| `vo-sf-01` | Saint FM. Bright club-remote DJ who sounds like they've stood outside in the rain. | “Mind the puddle under the Palace marquee. It’s got better lighting than the dance floor. Saint FM, ninety-six point six.” | 9 s. Good as Mara approaches or leaves the Blackglass theater streets. |
+| `vo-ir-01` | Iron Radio. Dry low-register host, amused by a long-running local grievance. | “To whoever borrowed Union Garage’s ten-millimeter again. You know where it goes. Iron Radio, one-oh-two point three.” | 8 s. Good near Switchyard or on a freight drive between job prompts. |
+| `vo-wc-01` | WVB Civic. Steady, precise service announcer. Read the initials separately. | “W-V-B Civic, seven-forty A-M. South Ferry schedules are posted under glass. Please leave the turn lane clear.” | 8 s. Air on a clear approach to the terminal or on civic streets. |

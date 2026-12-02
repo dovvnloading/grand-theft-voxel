@@ -11,6 +11,10 @@ import { interactMission03, mission03Interaction, updateMission03, type Mission0
 import { DENNY_DESK, HARBOR_PHONE } from '../content';
 import { awaitingTicket, canRecoverBag, interactPrologue, prologueInteraction, prologueObjective } from './prologue';
 import { clearFootSegment } from './foot-navigation';
+import { createArsenal, equipWeapon, stepArsenal } from './weapons';
+import { snapshotLoadout } from '../arsenal';
+import { supplyLead } from '../supplies';
+import { claimNearbyLocker, lockerPrompt, nearbyLocker, stepSupplies } from './supplies';
 import { createCityState, snapshotCity, cityInteractionPrompt, interactCity, stepCity, cityObjective, recordCityVehicleDamage, type CityHooks } from './city-life';
 import { districtAt } from '../city-content';
 import { canSpawnVehicle, defaultVehicleModel, resolveVehicleModel, selectVehicleModel, vehicleCandidates, vehicleDefinition, vehicleSpec, type VehicleSpawnContext } from '../vehicle-catalog';
@@ -123,7 +127,7 @@ export function createGame(w: WorldDefinition, seed = 1998): GameState {
     wanted: clearWanted(starter),
     mission: { id: 'P00', stage: 'offer', completed: false, elapsed: 0, stageTime: 0, deliveryRewarded: false, rewarded: false, evidence: false, satchelRecovered: false, targetWrecked: false, failures: 0 },
     campaign: createCampaign(), city: createCityState(),
-    peds: [], foot: createFootState(), crowd: createCrowd(w, seed), combat: createCombatState(seed),
+    peds: [], foot: createFootState(), arsenal: createArsenal(), crowd: createCrowd(w, seed), combat: createCombatState(seed),
     sideJob: { active: false, carId: null, completed: 0, payout: 175 }, events: [], eventSerial: 0, rewardLedger: [], checkpoint: null as unknown as Checkpoint,
     stats: { distance: 0, collisions: 0, topSpeed: 0, pursuitsEscaped: 0, completedJobs: 0 }, interactHeld: false, recoveryTimer: 0, recoveryReason: null,
     disturbance: { incidents: [], lastIncidentAt: -10 },
@@ -182,6 +186,7 @@ export function captureCheckpoint(s: GameState, w: WorldDefinition) {
     // minimum viable recovery condition used by the opening chase checkpoint.
     targetVehicle: crown ? snapshotVehicle(crown, recoveryFloor(crown)) : undefined,
     deliveryVehicle: deliveryCar ? snapshotVehicle(deliveryCar, recoveryFloor(deliveryCar)) : undefined,
+    loadout: snapshotLoadout(s.arsenal),
     campaign: { ...s.campaign },
     campaignVehicles: s.vehicles.filter(v => campaignCar(v.id)).map(v => snapshotVehicle(v, recoveryFloor(v))),
     playerPose: posePresent ? { ...copyPoint(car ?? s.player), heading: car?.heading ?? s.player.heading, vehicleId: car && car.health <= 0 ? null : s.player.vehicleId } : undefined,
@@ -193,11 +198,16 @@ export function captureCheckpoint(s: GameState, w: WorldDefinition) {
 }
 /** Transaction boundaries preserve cash and evidence across retries. */
 export function resetCheckpoint(s: GameState, w: WorldDefinition) {
+  const inventoryRevision = s.arsenal.inventoryRevision;
   const cp = structuredClone(s.checkpoint), events = s.events, serial = s.eventSerial, time = s.time, tick = s.tick, stats = s.stats, failures = s.mission.failures + 1;
   Object.assign(s, createGame(w, s.seed)); s.mission = { ...cp.mission, failures }; s.rewardLedger = [...cp.rewardLedger];
   s.campaign = cp.campaign ? { ...cp.campaign } : createCampaign();
   s.city = cp.city ? snapshotCity(cp.city) : createCityState();
+  s.arsenal = createArsenal(cp.loadout);
+  s.arsenal.inventoryRevision = inventoryRevision;
   s.combat = restoreCombat(cp.combat, s.seed);
+  // A checkpoint can only ever restore one drawn weapon.
+  if (s.arsenal.equipped !== 'unarmed' && s.combat.equipped !== 'unarmed') s.combat.equipped = 'unarmed';
   if (cp.sideJob) s.sideJob = { ...cp.sideJob };
   else s.sideJob.completed = cp.sideCompleted;
   ensureCampaignVehicles(s, w);
@@ -493,11 +503,14 @@ function resolveFoot(p: Vec2, w: WorldDefinition, index = worldCollisionIndex(w)
 function damageVehicle(s: GameState, car: VehicleState, impulse: number, x: number, z: number) {
   if (impulse < 4.5 || car.damageCooldown > 0 || car.health <= 0) return;
   const damage = Math.min(36, (impulse - 4) * 1.65) / resolveVehicleModel(car).damageResistance;
+  const before = car.health;
   car.health = Math.max(0, car.health - damage); car.damageCooldown = 0.45;
   if (car.id === s.player.vehicleId) { s.stats.collisions++; applyPlayerDamage(s, damage * .09); emit(s, 'collision', 'collision', { value: impulse, x, z }); }
-  finishVehicleDamage(s, car);
+  finishVehicleDamage(s, car, before);
 }
-function finishVehicleDamage(s: GameState, car: VehicleState): void {
+function finishVehicleDamage(s: GameState, car: VehicleState, before: number): void {
+  // The moment a car is disabled is heard where it happens; it is presentation only.
+  if (before > 0 && car.health <= 0) emit(s, 'vehicle', 'vehicle_wrecked', { x: car.x, z: car.z, ref: car.id });
   if (!s.city.freeRoam && car.health <= 0 && car.id === 'crown' && !s.mission.evidence) {
     s.mission.targetWrecked = true;
     if (canRecoverBag(s.mission.stage)) emit(s, 'mission', 'target_wrecked', { text: 'The sedan is finished. Get out and recover the satchel.' });
@@ -507,9 +520,10 @@ function finishVehicleDamage(s: GameState, car: VehicleState): void {
 
 function damageVehicleByWeapon(s: GameState, car: VehicleState, damage: number): void {
   if (car.health <= 0 || !Number.isFinite(damage) || damage <= 0) return;
+  const before = car.health;
   car.health = Math.max(0, car.health - damage / resolveVehicleModel(car).damageResistance);
   // Ballistic cadence is independent of the chassis collision cooldown.
-  finishVehicleDamage(s, car);
+  finishVehicleDamage(s, car, before);
 }
 
 function recordWitnessedViolence(s: GameState, p: Vec2, w: WorldDefinition, gunshot = false, noiseRadius = 52): void {
@@ -931,6 +945,10 @@ function atAmmoLocker(s: GameState, w: WorldDefinition): boolean {
   return !s.player.vehicleId && s.wanted.phase === 'clear' && hasMissingAmmo(s.combat)
     && near(s.player, w.locations.repair, 7) && clearFootSegment(s.player, w.locations.repair, w, .1);
 }
+function supplyPickedUp(s: GameState, w: WorldDefinition, text: string, weapon: boolean): void {
+  if ((s.city.freeRoam || s.mission.stage === 'offer') && !s.city.active && s.wanted.phase === 'clear') captureCheckpoint(s, w);
+  emit(s, 'combat', weapon ? 'supply_weapon' : 'supply_ammo', { text });
+}
 export function interactionPrompt(s: GameState, w: WorldDefinition): string | null {
   if (s.recoveryTimer > 0) return null;
   const opening = prologueInteraction(s, w); if (opening) return opening.prompt;
@@ -940,6 +958,7 @@ export function interactionPrompt(s: GameState, w: WorldDefinition): string | nu
     const extraction = mission03Interaction(s, w); if (extraction) return extraction.prompt;
     const campaign = campaignInteraction(s, w); if (campaign) return campaign.prompt;
   }
+  const locker = nearbyLocker(s, w); if (locker) return lockerPrompt(s, locker);
   const car = activeVehicle(s), p = activePosition(s);
   if (s.sideJob.active && car?.id === s.sideJob.carId && near(p, w.locations.yard, 10) && car.speed < 3.5) return s.wanted.phase === 'clear' ? sideJobIsFreight(s) ? 'Hand over the freight' : 'Hand over the repo' : 'Lose the tail before handover';
   if (car) {
@@ -974,6 +993,7 @@ export function interact(s: GameState, w: WorldDefinition) {
     if (interactMission03(s, w, mission03Hooks(s, w))) return;
     if (performCampaignInteraction(s, w)) return;
   }
+  if (claimNearbyLocker(s, w, (text, weapon) => supplyPickedUp(s, w, text, weapon))) return;
   const car = activeVehicle(s), p = activePosition(s);
   if (s.sideJob.active && car?.id === s.sideJob.carId && near(p, w.locations.yard, 10) && car.speed < 3.5) {
     if (s.wanted.phase !== 'clear') { emit(s, 'vehicle', 'handover_blocked', { text: 'Lose the tail before bringing it inside.' }); return; }
@@ -1030,13 +1050,24 @@ export function stepGame(s: GameState, input: GameInput, dt: number, w: WorldDef
       || hit.source === 'vehicle' && hit.instigatorId === s.player.vehicleId))
       recordWitnessedViolence(s, { x: extra?.x ?? s.player.x, z: extra?.z ?? s.player.z }, w);
   };
+  const gunfire = (p: Vec2, radius: number) => { panicCrowd(s, p, radius); alertActorsToNoise(s, p, radius, combatEmit); recordWitnessedViolence(s, p, w, true, radius); };
+  // Two arsenals share one trigger. Drawing from either holsters the other, so
+  // a single press can never fire a street-supply weapon and a catalog weapon together.
+  if (input.equip && !equipWeapon(s, input.equip) && input.equip !== 'unarmed')
+    emit(s, 'combat', 'weapon_unavailable', { text: supplyLead(s, input.equip).text });
+  else if (input.equip) s.combat.equipped = 'unarmed';
   stepFootActions(s, input, dt, w, combatEmit);
+  stepArsenal(s, input, dt, w, { sizes: VEHICLE_SPECS, emit: combatEmit,
+    hitCar: (car, amount) => damageVehicleByWeapon(s, car, amount), report: () => gunfire(activePosition(s), 48) });
+  const catalogBefore = s.combat.equipped;
   stepCombat(s, input, dt, w, combatEmit, {
     damageNpc: (ped, damage, dx, dz, strength, source = 'firearm') => { damageNpc(s, ped, damage, source, dx, dz, strength, combatEmit); },
     damageCivilian: (ped, damage, dx, dz, strength, source = 'firearm') => { damageCivilian(s, ped, damage, source, dx, dz, strength, combatEmit); },
     damageVehicle: (car, damage) => damageVehicleByWeapon(s, car, damage),
-    noise: (p, radius) => { panicCrowd(s, p, radius); alertActorsToNoise(s, p, radius, combatEmit); recordWitnessedViolence(s, p, w, true, radius); },
+    noise: gunfire,
   });
+  // Any catalog selection, including its unarmed slot, puts a street weapon away.
+  if (s.arsenal.equipped !== 'unarmed' && (input.weaponSlot !== undefined || s.combat.equipped !== catalogBefore)) equipWeapon(s, 'unarmed');
   const controlled = activeVehicle(s), collisionIndex = worldCollisionIndex(w);
   for (const car of s.vehicles) {
     if (!car.driver && Math.abs(car.vx) + Math.abs(car.vz) < .025) {
@@ -1076,6 +1107,7 @@ export function stepGame(s: GameState, input: GameInput, dt: number, w: WorldDef
           damage, fatal: s.player.health === 0, strength: Math.min(1, hit.closingSpeed / 22) } });
     }
   }
+  stepSupplies(s, w, (text, weapon) => supplyPickedUp(s, w, text, weapon));
   updatePursuit(s, dt, w, viewBounds);
   if (!s.city.freeRoam && !s.city.active) updateCampaign(s, dt, w);
   stepCrowd(s, dt, w, combatEmit, viewBounds);

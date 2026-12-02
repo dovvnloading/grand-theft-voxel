@@ -1,5 +1,7 @@
 import type { GameState } from './core/types';
 import { keyLabel, type Bindings } from './input';
+import { WEAPONS, WEAPON_AMMO, weaponColor } from './arsenal';
+import { weaponImage } from './ui-armory';
 import { WEAPON_ORDER, WEAPON_CATEGORIES, weaponDefinition, weaponActionLabel, weaponsInCategory, type WeaponId, type WeaponCategory, type WeaponDefinition } from './weapon-catalog';
 import type { MenuDirection } from './input';
 
@@ -39,37 +41,65 @@ export function updateEncounter(refs: Record<string, HTMLElement>, state: GameSt
   refs['vehicle-cluster'].classList.toggle('on-foot', foot);
   refs['foot-controls'].hidden = !foot;
   refs['touch-foot-actions'].hidden = !foot;
+  // Street-supply weapon card (the locker's eight) and the catalog panel (45 items) share the on-foot HUD.
+  // Only one is ever drawn; the drawn one owns the trigger label, readiness and reticle.
+  const arsenal = state.arsenal, streetId = arsenal.equipped;
+  const street = streetId === 'unarmed' ? undefined : WEAPONS[streetId];
+  const streetUsable = foot || !!street?.oneHanded;
+  const hud = refs['loadout-hud'], image = refs['loadout-image'] as HTMLImageElement;
+  if (hud.dataset.weapon !== streetId) {
+    hud.dataset.weapon = streetId;
+    hud.style.setProperty('--weapon-tint', streetId === 'unarmed' ? '#c1b89a' : weaponColor(streetId));
+    refs['aim-reticle'].style.setProperty('--weapon-tint', hud.style.getPropertyValue('--weapon-tint'));
+    refs['loadout-name'].textContent = street?.name ?? 'Street locker';
+    image.hidden = !street;
+    if (streetId !== 'unarmed') image.src = weaponImage(streetId);
+  }
+  refs['locker-key'].textContent = gamepad ? 'R3' : key('locker');
+  const loaded = streetId === 'unarmed' ? 0 : arsenal.loaded[streetId];
+  const reserve = streetId === 'unarmed' ? 0 : arsenal.reserve[WEAPON_AMMO[streetId]];
+  const count = !street ? '—' : !streetUsable ? 'ON FOOT' : arsenal.reloadLeft > 0 ? 'RELOAD' : String(loaded).padStart(2, '0') + ' / ' + String(reserve).padStart(2, '0');
+  if (refs['loadout-count'].textContent !== count) refs['loadout-count'].textContent = count;
+  refs['loadout-count'].classList.toggle('status', !streetUsable || arsenal.reloadLeft > 0);
+  hud.classList.toggle('out-of-ammo', !!street && !loaded && !reserve);
+  const progress = street && streetUsable ? arsenal.reloadLeft > 0 ? 1 - arsenal.reloadLeft / street.refill : loaded / street.capacity : 0;
+  refs['loadout-progress'].style.transform = `scaleX(${progress})`;
   refs['strike-key'].textContent = gamepad ? 'RT' : `${key('attack')} / CLICK`;
   const combat = state.combat, weapon = weaponDefinition(combat.equipped);
   const ammo = weapon && weapon.mode !== 'melee' ? combat.ammo[weapon.id] : undefined;
-  refs['weapon-name'].textContent = weapon?.shortName ?? 'UNARMED';
-  refs['weapon-ammo'].textContent = ammo ? `${ammo.magazine.toString().padStart(2, '0')} / ${ammo.reserve}` : weapon ? '∞' : '—';
+  refs['weapon-name'].textContent = street ? 'STREET WEAPON DRAWN' : weapon?.shortName ?? 'UNARMED';
+  refs['weapon-ammo'].textContent = street ? '—' : ammo ? `${ammo.magazine.toString().padStart(2, '0')} / ${ammo.reserve}` : weapon ? '∞' : '—';
   refs['armor-value'].textContent = String(Math.ceil(combat.armor));
   refs['armor-progress'].style.width = `${combat.armor}%`;
   refs['arsenal-key'].textContent = gamepad ? 'D-PAD ↑' : Object.values(bindings).includes('KeyB') ? 'OPEN' : 'B';
-  refs['weapon-ammo'].classList.toggle('empty', !!ammo && ammo.magazine === 0);
-  refs['weapon-status'].textContent = combat.reloadTimer > 0 ? `RELOADING · ${combat.reloadTimer.toFixed(1)} S`
-    : ammo && ammo.magazine === 0 && ammo.reserve === 0 ? `${weapon?.mode === 'utility' ? 'OUT OF SUPPLIES' : 'OUT OF AMMO'} · RESTOCK AT YARD`
-      : `${gamepad ? 'D-PAD →' : key('weaponCycle')} NEXT${ammo ? ` · ${gamepad ? 'D-PAD ↓' : key('reload')} RELOAD` : ' · CLOSE QUARTERS'}`;
-  refs['reload-progress'].style.width = weapon && combat.reloadTimer > 0 ? `${(1 - combat.reloadTimer / weapon.reloadTime) * 100}%` : '0%';
+  refs['weapon-ammo'].classList.toggle('empty', !street && !!ammo && ammo.magazine === 0);
+  refs['weapon-status'].textContent = street ? `${gamepad ? 'D-PAD →' : key('weaponCycle')} SWITCH TO CATALOG · ${gamepad ? 'D-PAD ←' : '0'} HOLSTERS`
+    : combat.reloadTimer > 0 ? `RELOADING · ${combat.reloadTimer.toFixed(1)} S`
+      : ammo && ammo.magazine === 0 && ammo.reserve === 0 ? `${weapon?.mode === 'utility' ? 'OUT OF SUPPLIES' : 'OUT OF AMMO'} · RESTOCK AT YARD`
+        : `${gamepad ? 'D-PAD →' : key('weaponCycle')} NEXT${ammo ? ` · ${gamepad ? 'D-PAD ↓' : key('reload')} RELOAD` : ' · CLOSE QUARTERS'}`;
+  refs['reload-progress'].style.width = !street && weapon && combat.reloadTimer > 0 ? `${(1 - combat.reloadTimer / weapon.reloadTime) * 100}%` : '0%';
   refs['weapon-slots'].querySelectorAll<HTMLButtonElement>('button').forEach((button, index) => {
-    const selected = WEAPON_ORDER[index] === combat.equipped;
+    const selected = !street && WEAPON_ORDER[index] === combat.equipped;
     button.classList.toggle('selected', selected); button.setAttribute('aria-pressed', String(selected));
   });
-  refs['attack-label'].textContent = weaponActionLabel(weapon);
-  refs['touch-attack'].textContent = weaponActionLabel(weapon);
+  const actionLabel = street ? 'FIRE' : weaponActionLabel(weapon);
+  refs['attack-label'].textContent = actionLabel;
+  refs['touch-attack'].textContent = actionLabel;
   refs['dodge-key'].textContent = gamepad ? 'B' : key('handbrake');
-  refs['strike-ready'].style.opacity = (weapon ? combat.cooldown > 0 || combat.reloadTimer > 0 || ammo?.magazine === 0 : state.foot.attackCooldown > 0) ? '.2' : '1';
+  const busy = street ? arsenal.cooldown > 0 || arsenal.reloadLeft > 0
+    : weapon ? combat.cooldown > 0 || combat.reloadTimer > 0 || ammo?.magazine === 0 : state.foot.attackCooldown > 0;
+  refs['strike-ready'].style.opacity = busy ? '.2' : '1';
   refs['dodge-ready'].style.opacity = state.foot.dodgeCooldown > 0 ? '.2' : '1';
-  refs['foot-help'].textContent = gamepad ? 'RS aim · LT sneak · A sprint' : `Mouse aim · ${key('sneak')} sneak · ${key('sprint')} sprint`;
-  refs['aim-reticle'].hidden = !playing || !foot || state.recoveryTimer > 0;
-  if (foot) {
-    const reach = weapon ? Math.max(1.4, Math.min(18, weapon.range * .4)) : 2.8;
-    const aim = project(state.player.x + state.foot.aimX * reach, state.player.z + state.foot.aimZ * reach, .25);
+  refs['foot-help'].textContent = street ? gamepad ? 'RS aim · D↓ reload' : `Mouse aim · ${key('reload')} reload`
+    : gamepad ? 'RS aim · LT sneak · A sprint' : `Mouse aim · ${key('sneak')} sneak · ${key('sprint')} sprint`;
+  refs['aim-reticle'].hidden = !playing || state.recoveryTimer > 0 || (street ? !streetUsable || (!foot && !arsenal.aiming) : !foot);
+  refs['aim-reticle'].classList.toggle('armed', !!street || !!weapon);
+  if (street ? streetUsable : foot) {
+    const reach = street ? arsenal.aimDistance : weapon ? Math.max(1.4, Math.min(18, weapon.range * .4)) : 2.8;
+    const aim = project(state.player.x + state.foot.aimX * reach, state.player.z + state.foot.aimZ * reach, street ? .12 : .25);
     refs['aim-reticle'].hidden ||= !aim.visible;
-    refs['aim-reticle'].classList.toggle('striking', state.foot.attackTimer > 0 || combat.muzzleTimer > 0 || combat.actionTimer > 0);
-    refs['aim-reticle'].classList.toggle('armed', !!weapon);
-    refs['aim-reticle'].classList.toggle('hit-confirmed', combat.hitMarker > 0);
+    refs['aim-reticle'].classList.toggle('striking', street ? arsenal.kick > .5 : state.foot.attackTimer > 0 || combat.muzzleTimer > 0 || combat.actionTimer > 0);
+    refs['aim-reticle'].classList.toggle('hit-confirmed', !street && combat.hitMarker > 0);
     refs['aim-reticle'].style.transform = `translate(${aim.x}px, ${aim.y}px) translate(-50%, -50%)`;
   }
 }

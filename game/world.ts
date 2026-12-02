@@ -1,4 +1,5 @@
 import { CITY_BOUNDS, CITY_LANDMARKS, districtAt, type CityDistrictId, type CityLandmark } from './city-content';
+import { assignBuildingForms, assignBuildingLayouts, cutBuildingLot, isNeighborhoodBuilding, type BuildingForm, type BuildingLayout } from './urban-plan';
 
 /** The original mission blocks and the wider city share collision and art footprints. */
 export interface WorldPoint { x: number; z: number }
@@ -12,6 +13,9 @@ export interface Collider extends WorldPoint {
   color?: number;
   accent?: number;
   sign?: string;
+  buildingForm?: BuildingForm;
+  buildingLayout?: BuildingLayout;
+  court?: Readonly<WorldPoint & { width: number; depth: number }>;
 }
 
 export interface CityBlock extends WorldPoint {
@@ -68,8 +72,10 @@ function cityExpansion(): Collider[] {
     const add = (kind: Collider['kind'], dx: number, dz: number, width: number, depth: number, height: number, sign?: string, color?: number, id?: string) => {
       // Reserve the replaced lot's old address numbers so later buildings retain their IDs and designs.
       if (weighbridge) { if (!id) serial++; return; }
-      result.push({ id: id ?? `city-${block.id}-${serial++}`, kind, x: block.x + dx, z: block.z + dz, width, depth, height,
-        color: color ?? palette.walls[serial % palette.walls.length], accent: palette.accent, sign });
+      const obstacle: Collider = { id: id ?? `city-${block.id}-${serial++}`, kind, x: block.x + dx, z: block.z + dz, width, depth, height,
+        color: color ?? palette.walls[serial % palette.walls.length], accent: palette.accent, sign };
+      if (!block.landmarkId && isNeighborhoodBuilding(obstacle)) cutBuildingLot(obstacle, block.districtId);
+      result.push(obstacle);
     };
     const site = CITY_LANDMARKS.find(item => item.id === block.landmarkId);
     if (site) {
@@ -264,7 +270,16 @@ export const WORLD: WorldDefinition = {
 
 // The shared spatial index can safely cache this authored world. Tests and
 // editor experiments that need mutations should use structuredClone(WORLD).
-for (const obstacle of WORLD.obstacles) Object.freeze(obstacle);
+const buildingForms = assignBuildingForms(WORLD.obstacles);
+const buildingLayouts = assignBuildingLayouts(WORLD.obstacles, buildingForms);
+for (const obstacle of WORLD.obstacles) {
+  const form = buildingForms.get(obstacle.id);
+  if (form) {
+    obstacle.buildingForm = form;
+    obstacle.buildingLayout = buildingLayouts.get(obstacle.id);
+  }
+  Object.freeze(obstacle);
+}
 Object.freeze(WORLD.obstacles);
 Object.freeze(WORLD.bounds);
 Object.freeze(WORLD.roads.vertical);

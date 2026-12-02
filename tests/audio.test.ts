@@ -2,6 +2,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { AUDIO_TRANSIENT_LIMIT, AudioEngine, type AudioFrame } from '../game/audio';
 import { WEAPONS, type FirearmId } from '../game/weapon-catalog';
+import { WeaponSoundBank } from '../game/weapon-audio';
+import { readFile } from 'node:fs/promises';
+import type { GameEvent } from '../game/core/types';
 
 class Parameter {
   value = 0; target = 0;
@@ -20,11 +23,11 @@ class AudioNodeStub {
   disconnect() { this.disconnected = true; }
 }
 class SourceStub extends AudioNodeStub {
-  stopped = false;
+  stopped = false; buffer?: unknown; playbackRate = new Parameter(); scheduled = 0;
   startTime = 0; stopTime = Infinity; offset = 0;
   kind: 'tone' | 'noise' = 'tone';
   onended: (() => void) | null = null;
-  start(at = 0, offset = 0) { this.startTime = at; this.offset = offset; }
+  start(at = 0, offset = 0) { this.startTime = at; this.scheduled = at; this.offset = offset; }
   stop(at?: number) {
     if (at !== undefined) { this.stopTime = at; return; }
     // Real Web Audio delivers ended asynchronously, so cleanup must not wait on it.
@@ -112,7 +115,7 @@ test('sustained rapid fire honors the shared voice budget and releases every tem
 
 test('reload handling sounds cross simulation phases once and cancel on holster or vehicle entry', async () => {
   await withAudio((audio, context) => {
-    audio.play('reload', { weapon: 'automatic' });
+    audio.play('reload', 0, undefined, { weapon: 'automatic' });
     const start = context.sources.length;
     context.advance(.15); audio.update(reloadFrame('automatic', .19));
     assert.equal(context.sources.length, start, 'elapsed audio time alone must not advance a reload');
@@ -123,7 +126,7 @@ test('reload handling sounds cross simulation phases once and cancel on holster 
     assert.equal(context.sources.length, extracted, 'the same paused simulation pose cannot replay a cue');
     audio.update({ ...frame, combat: { equipped: 'unarmed', reloadTimer: 0, reloadWeapon: null } });
     assert.ok(context.sources.slice(start).every(source => source.stopped && source.disconnected));
-    context.advance(1); audio.play('reload', { weapon: 'sidearm' });
+    context.advance(1); audio.play('reload', 0, undefined, { weapon: 'sidearm' });
     const first = context.sources.length;
     audio.update({ ...reloadFrame('sidearm', .21), inVehicle: true });
     assert.equal(context.sources.length, first);
@@ -134,7 +137,7 @@ test('reload handling sounds cross simulation phases once and cancel on holster 
 test('pause cancels future combat tails and resume never catches up stale reload stages', async () => {
   await withAudio((audio, context) => {
     const first = context.sources.length, gainsAtStart = context.gains.length;
-    audio.play('scattergun'); audio.play('reload', { weapon: 'scattergun' });
+    audio.play('scattergun'); audio.play('reload', 0, undefined, { weapon: 'scattergun' });
     audio.update(reloadFrame('scattergun', .10));
     assert.ok(context.sources.slice(first).some(source => source.startTime > .2));
     audio.setPaused(true);
@@ -154,7 +157,7 @@ test('metal, concrete and body contacts have separate feedback without adding ex
     for (const [index, cue] of (['metal-impact', 'concrete-impact', 'body-impact'] as const).entries()) {
       context.advance(index);
       const start = context.sources.length;
-      audio.play(cue, { strength: .6 });
+      audio.play(cue, 0, undefined, { strength: .6 });
       const sources = context.sources.slice(start); lengths.push(sources.length);
       assert.ok(sources.every(source => source.stopTime < index + .2));
     }
@@ -190,5 +193,72 @@ test('focus-loss audio pause silences without another render update and cleanup 
     audio.dispose();
     if (previous) Object.defineProperty(globalThis, 'AudioContext', previous);
     else Reflect.deleteProperty(globalThis, 'AudioContext');
+  }
+});
+
+test('local weapon samples rotate, attenuate at the hit, and stop on silence', async () => {
+  const ctx = new ContextStub(), bus = ctx.createGain(), panners: AudioNodeStub[] = [];
+  const banks = new Set<ArrayBuffer>();
+  Object.assign(ctx, {
+    decodeAudioData: async (bytes: ArrayBuffer) => { banks.add(bytes); return bytes; },
+    createStereoPanner: () => { const node = new AudioNodeStub(); panners.push(node); return node; },
+  });
+  const bank = new WeaponSoundBank(ctx as unknown as AudioContext, bus as unknown as GainNode);
+  const oldFetch = globalThis.fetch;
+  try {
+    globalThis.fetch = async input => {
+      const name = String(input).split('/').pop()!;
+      const bytes = await readFile(new URL('../public/audio/arsenal/' + name, import.meta.url));
+      assert.equal(bytes.subarray(0,4).toString('ascii'), 'OggS');
+      return new Response(new Uint8Array(bytes));
+    };
+    await bank.preload();
+    assert.equal(banks.size, 19);
+    const listener = { x: 0, z: 0 }, point = { x: 18, z: 4 };
+    const shot = { weapon: 'switchback', kind: 'shot', traces: [{ from: listener, to: point, surface: 'metal' }] } as const;
+    assert.ok(bank.play({ ...shot, traces: [...shot.traces] }, listener, listener));
+    const [report, impact] = ctx.sources;
+    assert.ok(banks.has(report.buffer as ArrayBuffer));
+    assert.ok(impact.scheduled > report.scheduled);
+    assert.equal(panners[0].pan.value, 0);
+    assert.ok(panners[1].pan.value > 0);
+    assert.ok(bank.play({ weapon: 'switchback', kind: 'shot' }, listener, listener));
+    assert.notEqual(ctx.sources[2].buffer, report.buffer);
+    bank.silence();
+    assert.ok(ctx.sources.every(source => source.stopped));
+  } finally {
+    globalThis.fetch = oldFetch;
+    bank.dispose();
+  }
+});
+
+test('catalog weapons use the recorded weapon takes, with the synth kept for suppressed and flame fire', async () => {
+  const ctx = new ContextStub(), bus = ctx.createGain();
+  Object.assign(ctx, { decodeAudioData: async (bytes: ArrayBuffer) => ({ name: new TextDecoder().decode(bytes) }) });
+  const bank = new WeaponSoundBank(ctx as unknown as AudioContext, bus as unknown as GainNode);
+  const oldFetch = globalThis.fetch;
+  try {
+    globalThis.fetch = async input => new Response(String(input).split('/').pop()!.replace('.ogg', ''));
+    await bank.preload();
+    const listener = { x: 0, z: 0 };
+    let serial = 1;
+    const fire = (weapon: string, hitKind = 'none') => ({ id: serial++, type: 'combat', key: 'weapon_fired',
+      shot: { weapon, fromX: 0, fromZ: 0, toX: 9, toZ: 0, hitKind } }) as unknown as GameEvent;
+    const last = () => (ctx.sources.at(-1)!.buffer as { name: string }).name;
+    const cases: [string, RegExp][] = [['sidearm', /^pistol$/], ['automatic', /^automatic-\d$/], ['scattergun', /^shotgun-\d$/],
+      ['heavy-sniper', /^pistol$/], ['minigun', /^automatic-\d$/], ['stun-pistol', /^arc$/], ['rocket-launcher', /^launch$/]];
+    for (const [weapon, take] of cases) { assert.ok(bank.playCatalog(fire(weapon), listener), weapon); assert.match(last(), take, weapon); }
+    const before = ctx.sources.length;
+    assert.equal(bank.playCatalog(fire('suppressed-smg'), listener), false);
+    assert.equal(bank.playCatalog(fire('flamethrower'), listener), false);
+    assert.equal(ctx.sources.length, before, 'suppressed and flame fire stay synthesized');
+    assert.ok(bank.playCatalog(fire('sidearm', 'metal'), listener)); assert.equal(last(), 'metal');
+    assert.ok(bank.playCatalog({ id: serial++, type: 'combat', key: 'weapon_reload', x: 0, z: 0 } as GameEvent, listener)); assert.equal(last(), 'reload');
+    assert.ok(bank.playCatalog({ id: serial++, type: 'combat', key: 'projectile_detonated', x: 4, z: 0,
+      effect: { kind: 'explosion', weapon: 'grenade', radius: 5, duration: .3 } } as GameEvent, listener));
+    assert.match(last(), /^blast-\d$/);
+  } finally {
+    globalThis.fetch = oldFetch;
+    bank.dispose();
   }
 });

@@ -12,6 +12,18 @@ Open **Arsenal** with **B**, the on-foot HUD button, or **D-pad Up**. Gameplay, 
 
 All equipment is supplied in the existing sandbox loadout. The yard locker retains its existing $35 restock, clear-pursuit requirement, checkpoint transaction and mission-vehicle eligibility rules. It replenishes consumed ammunition and field items. This change does not introduce an unlock economy or claim campaign-wide balance playtesting.
 
+## Street-supply arsenal alongside the catalog
+
+The game also keeps the eight-weapon street-supply arsenal: Mercer P9, Quay M12, Wesl Double, Third Rail, Millwright, Marlowe R4, Dock Charge and Undertow. Players earn these through story progress and city pickups, and the **Street weapon locker** (**L**, pause menu, or right-stick click on foot) shows their access and resupply routes. The two systems share one trigger hand:
+
+- **Shift+1–8** draws a street weapon you own. **1–4**, **V** and the Arsenal picker select catalog equipment, and **0** holsters everything.
+- Drawing from either system holsters the other, and selecting a catalog slot (unarmed included) puts a street weapon away. One press can never fire both, and a restored checkpoint always has at most one weapon drawn.
+- Street weapons report through the catalog's injury path (`damageNpc`), so they produce the same hit reactions, blood and impact events. Their gunfire also feeds the same crowd panic, guard alarm and witness reporting.
+- The street arsenal sends its presentation as `weaponFx`, which leaves the catalog's `effect` receipts unambiguous for both renderers and both audio paths.
+- Catalog reports, launches, blasts, stun arcs, reloads and stone or metal bullet contacts play the recorded ElevenLabs weapon takes in `public/audio/arsenal`. Suppressed fire and the flame stream keep their synthesized cues, and every recorded cue falls back to the synth if a file is unavailable.
+
+`tests/dual-arsenal.test.ts` covers the hand-off, the shared reaction path and checkpoint restore. `tests/input.test.ts` covers both hotkey sets.
+
 ## Complete roster
 
 Values are fictional arcade tuning. Shotgun damage is per pellet; melee does not consume ammo. The item damage field means restoration amount for health, armor and repairs.

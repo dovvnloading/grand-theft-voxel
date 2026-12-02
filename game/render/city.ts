@@ -3,68 +3,97 @@ import * as THREE from 'three';
 import { WORLD, CITY_BLOCKS, type Collider } from '../world';
 import { CAMPAIGN_LOCATIONS } from '../campaign-content';
 import { CITY_DISTRICTS, CITY_LANDMARKS, districtAt } from '../city-content';
+import { addressSeed, namedFrontages } from '../urban-plan';
+import { cityUniforms, finishMaterial, Finish, shapeCityVertex, type CityUniforms, type FinishId, type RoofProfile } from './city-surfaces';
+import { dressBuilding } from './district-architecture';
+import { buildNeighborhoodBuilding } from './neighborhood-buildings';
+import { buildLandmarkShell } from './landmark-buildings';
+import { dressCourt, gardenFeature } from './street-courts';
+import { bakeDistrictIrradiance, type CityLamp, type LightBlocker } from './district-irradiance';
 
 export interface CityView {
+  streetLamps: readonly CityLamp[];
   update(dt: number, time: number, reducedMotion: boolean, yardProtected?: boolean, relayReset?: boolean): void;
   dispose(): void;
 }
 
-type BoxSpec = [number, number, number, number, number, number, number, number];
-const CITY_CHUNK_SIZE = 160;
+type BoxSpec = [number, number, number, number, number, number, number, number, FinishId, RoofProfile?];
+const LIGHT_POOL_CHUNK_SIZE = 160;
 
 /** Spatial batches cull distant neighborhoods. Instance colors keep hundreds
  * of distinct brick/paint colors on just four shared materials. */
 class CityBatch {
-  readonly geometry = new THREE.BoxGeometry(1, 1, 1);
-  readonly batches = new Map<string, { material: THREE.MeshStandardMaterial; boxes: BoxSpec[] }>();
+  readonly batches = new Map<string, { material: THREE.MeshStandardMaterial; castsShadow: boolean; boxes: BoxSpec[] }>();
   readonly materials = new Map<number, THREE.MeshStandardMaterial>();
-  box(color: number, x: number, y: number, z: number, w: number, h: number, d: number, emissive = 0, rotation = 0): void {
+  constructor(private uniforms: CityUniforms) { }
+  box(color: number, x: number, y: number, z: number, w: number, h: number, d: number, emissive = 0, rotation = 0, finish: FinishId = Finish.paint, profile?: RoofProfile): void {
+    const glow = emissive === 0 ? 0 : emissive < .2 ? .1 : emissive < .7 ? .45 : 2.65;
+    const castsShadow = glow <= .1 && y + h * .5 > .19;
+    // A lamp shadow needs one street block's solids. Ground paint and sparse luminous trim can share larger batches.
+    const chunkSize = castsShadow && glow === 0 ? 80 : glow >= .45 ? 400 : 320;
     // Split the ground and long roads too; an oversized slab must not prevent
     // every building that shares its chunk from being frustum-culled.
-    if (!rotation && (w > CITY_CHUNK_SIZE || d > CITY_CHUNK_SIZE)) {
-      for (let cx = Math.floor((x - w / 2) / CITY_CHUNK_SIZE); cx <= Math.floor((x + w / 2 - .001) / CITY_CHUNK_SIZE); cx++) {
-        for (let cz = Math.floor((z - d / 2) / CITY_CHUNK_SIZE); cz <= Math.floor((z + d / 2 - .001) / CITY_CHUNK_SIZE); cz++) {
-          const x0 = Math.max(x - w / 2, cx * CITY_CHUNK_SIZE), x1 = Math.min(x + w / 2, (cx + 1) * CITY_CHUNK_SIZE);
-          const z0 = Math.max(z - d / 2, cz * CITY_CHUNK_SIZE), z1 = Math.min(z + d / 2, (cz + 1) * CITY_CHUNK_SIZE);
-          this.box(color, (x0 + x1) / 2, y, (z0 + z1) / 2, x1 - x0, h, z1 - z0, emissive);
+    if (!rotation && !profile && (w > chunkSize || d > chunkSize)) {
+      for (let cx = Math.floor((x - w / 2) / chunkSize); cx <= Math.floor((x + w / 2 - .001) / chunkSize); cx++) {
+        for (let cz = Math.floor((z - d / 2) / chunkSize); cz <= Math.floor((z + d / 2 - .001) / chunkSize); cz++) {
+          const x0 = Math.max(x - w / 2, cx * chunkSize), x1 = Math.min(x + w / 2, (cx + 1) * chunkSize);
+          const z0 = Math.max(z - d / 2, cz * chunkSize), z1 = Math.min(z + d / 2, (cz + 1) * chunkSize);
+          this.box(color, (x0 + x1) / 2, y, (z0 + z1) / 2, x1 - x0, h, z1 - z0, emissive, 0, finish);
         }
       }
       return;
     }
-    const glow = emissive === 0 ? 0 : emissive < .2 ? .1 : emissive < .7 ? .35 : 1.5;
-    const key = `${Math.floor(x / CITY_CHUNK_SIZE)}:${Math.floor(z / CITY_CHUNK_SIZE)}:${glow}`;
+    const key = `${Math.floor(x / chunkSize)}:${Math.floor(z / chunkSize)}:${glow}:${Number(castsShadow)}`;
     let batch = this.batches.get(key);
     if (!batch) {
       let material = this.materials.get(glow);
       if (!material) {
         material = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: glow ? .5 : .82, metalness: .05, emissive: 0xffffff, emissiveIntensity: glow });
-        if (glow) {
-          // Standard instanceColor tints diffuse only. Windows and neon also
-          // need their per-instance color in the emitted component.
-          material.onBeforeCompile = shader => {
-            shader.fragmentShader = shader.fragmentShader.replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n#ifdef USE_COLOR\n totalEmissiveRadiance *= vColor.rgb;\n#endif');
-          };
-          material.customProgramCacheKey = () => 'city-instance-emission-v1';
-        }
+        finishMaterial(material, this.uniforms);
         this.materials.set(glow, material);
       }
-      batch = { material, boxes: [] };
+      batch = { material, castsShadow, boxes: [] };
       this.batches.set(key, batch);
     }
-    batch.boxes.push([x, y, z, w, h, d, rotation, color]);
+    batch.boxes.push([x, y, z, w, h, d, rotation, color, finish, profile]);
   }
   build(parent: THREE.Group): void {
     const matrix = new THREE.Matrix4(); const position = new THREE.Vector3();
     const rotation = new THREE.Quaternion(); const scale = new THREE.Vector3(); const axis = new THREE.Vector3(0, 1, 0); const color = new THREE.Color();
+    const bare = this.uniforms.uBare;
+    let shapedDepth: THREE.MeshDepthMaterial | undefined;
     for (const [key, batch] of this.batches) {
-      const mesh = new THREE.InstancedMesh(this.geometry, batch.material, batch.boxes.length);
+      const geometry = new THREE.BoxGeometry(1, 1, 1);
+      geometry.setAttribute('cityFinish', new THREE.InstancedBufferAttribute(Uint8Array.from(batch.boxes, b => b[8]), 1));
+      const profiles = new Int8Array(batch.boxes.length * 4);
+      const planAxes = new Int8Array(batch.boxes.length);
+      geometry.setAttribute('cityProfile', new THREE.InstancedBufferAttribute(profiles, 4, true));
+      geometry.setAttribute('cityPlan', new THREE.InstancedBufferAttribute(planAxes, 1));
+      const mesh = new THREE.InstancedMesh(geometry, batch.material, batch.boxes.length);
       mesh.name = `city-chunk:${key}`;
       batch.boxes.forEach((b, i) => {
+        const profile = b[9];
+        profiles[i*4] = profile ? Math.round(profile[0]*127) : 127;
+        profiles[i*4+1] = profile ? Math.round(profile[1]*127) : 127;
+        if (profile) {
+          profiles[i*4+2] = Math.round(profile[2]*254); profiles[i*4+3] = Math.round(profile[3]*254);
+          planAxes[i] = profile[4] === 'front' ? 1 : profile[4] === 'back' ? -1 : 0;
+        }
         position.set(b[0], b[1], b[2]); scale.set(b[3], b[4], b[5]); rotation.setFromAxisAngle(axis, b[6]);
         matrix.compose(position, rotation, scale); mesh.setMatrixAt(i, matrix);
         mesh.setColorAt(i, color.setHex(b[7]));
       });
-      mesh.castShadow = batch.material.emissiveIntensity === 0; mesh.receiveShadow = true;
+      mesh.castShadow = batch.castsShadow; mesh.receiveShadow = true;
+      if (mesh.castShadow && batch.boxes.some(b => b[9] || b[8] === Finish.foliage)) {
+        if (!shapedDepth) {
+          shapedDepth = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking });
+          shapedDepth.onBeforeCompile = shader => {
+            shader.uniforms.uBare = bare;
+            shader.vertexShader = 'attribute float cityFinish, cityPlan; attribute vec4 cityProfile; uniform float uBare;\n' + shader.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n' + shapeCityVertex);
+          };
+        }
+        mesh.customDepthMaterial = shapedDepth;
+      }
       mesh.computeBoundingBox(); mesh.computeBoundingSphere(); parent.add(mesh);
     }
   }
@@ -84,9 +113,19 @@ function signTexture(text: string, color: string, background: string, subtitle =
   const ctx = canvas.getContext('2d')!;
   ctx.fillStyle = background; ctx.fillRect(0, 0, 1024, 256);
   ctx.strokeStyle = color; ctx.lineWidth = 5; ctx.strokeRect(14, 14, 996, 228);
+  const theater = /PALACE|SAINT ELECTRIC|BLUE HOUR/.test(text);
+  const transit = /FERRY TERMINAL|FREIGHT EXCHANGE/.test(text);
+  if (theater) {
+    ctx.lineWidth = 2; ctx.strokeRect(25, 25, 974, 206);
+    ctx.fillStyle = color;
+    for (let i = 0; i < 32; i++) { ctx.fillRect(39 + i * 30, 30, 7, 6); ctx.fillRect(39 + i * 30, 220, 7, 6); }
+  } else if (transit) {
+    ctx.fillStyle = color;
+    for (let i = 0; i < 3; i++) { ctx.fillRect(35, 68 + i * 38, 38 + i * 9, 9); ctx.fillRect(945 - i * 9, 68 + i * 38, 38 + i * 9, 9); }
+  }
   ctx.fillStyle = color; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-  ctx.font = '700 88px "Arial Narrow", "Helvetica Neue", sans-serif';
-  const factor = Math.min(1, 940 / ctx.measureText(text).width);
+  ctx.font = theater ? 'bold 94px Georgia, serif' : '700 88px "Arial Narrow", "Helvetica Neue", sans-serif';
+  const factor = Math.min(1, (transit ? 810 : 925) / ctx.measureText(text).width);
   ctx.save(); ctx.translate(512, subtitle ? 105 : 130); ctx.scale(factor, 1); ctx.fillText(text, 0, 0); ctx.restore();
   if (subtitle) { ctx.font = '25px monospace'; ctx.fillText(subtitle, 512, 197); }
   const texture = new THREE.CanvasTexture(canvas); texture.colorSpace = THREE.SRGBColorSpace;
@@ -105,9 +144,9 @@ function glowTexture(): THREE.CanvasTexture {
 }
 
 /** The art pass is all original procedural geometry and paint, authored around shared collision. */
-export function createCity(scene: THREE.Scene): CityView {
+export function createCity(scene: THREE.Scene, uniforms = cityUniforms()): CityView {
   const root = new THREE.Group(); root.name = 'vesper-bay'; scene.add(root);
-  const batch = new CityBatch(); const rand = seededRandom(19981016);
+  const batch = new CityBatch(uniforms); const rand = seededRandom(19981016);
   const { minX, maxX, minZ, maxZ } = WORLD.bounds;
   const width = maxX - minX, depth = maxZ - minZ, centerX = (minX + maxX) / 2, centerZ = (minZ + maxZ) / 2;
   const relayLamp = new THREE.Mesh(new THREE.BoxGeometry(.58,.21,.49), new THREE.MeshBasicMaterial({color:0xf3a343}));
@@ -116,21 +155,37 @@ export function createCity(scene: THREE.Scene): CityView {
   const glow = glowTexture(); textures.push(glow);
   const glowGeometry = new THREE.PlaneGeometry(1, 1);
   const signGeometry = new THREE.PlaneGeometry(1, 1);
-  const neonMaterials: THREE.MeshBasicMaterial[] = [];
   const signMaterials = new Map<string, THREE.MeshBasicMaterial>();
-  const pools: { x: number; z: number; color: number; size: number; strength: number; stretch: number }[] = [];
+  const pools: (CityLamp & { stretch: number })[] = [];
+  const streetLamps: CityLamp[] = [];
+  const buildingLots = new Set<Collider>(), buildingMasses: LightBlocker[] = [];
+  const shopfronts = namedFrontages(WORLD.obstacles);
 
-  function b(c: number, x: number, y: number, z: number, w: number, h: number, d: number, e = 0, r = 0): void {
-    batch.box(c, x, y, z, w, h, d, e, r);
+  function b(c: number, x: number, y: number, z: number, w: number, h: number, d: number, e = 0, r = 0, finish: FinishId = Finish.paint, profile?: RoofProfile): void {
+    batch.box(c, x, y, z, w, h, d, e, r, finish, profile);
   }
-  function pool(x: number, z: number, color: number, size = 15, strength = 0.3, stretch = 1): void {
-    pools.push({ x, z, color, size, strength, stretch });
+  function structure(c: number, x: number, y: number, z: number, w: number, h: number, d: number, e = 0, r = 0, finish: FinishId = Finish.paint, profile?: RoofProfile): void {
+    b(c, x, y, z, w, h, d, e, r, finish, profile);
+    // The 2.5 m sky-light grid resolves roof volumes. Individual mullions and trim use live shadows.
+    if (w >= 1 && d >= 1 && h >= .35) buildingMasses.push({ x, z, width: w, depth: d, height: h, base: y - h / 2, rotation: r, profile });
+  }
+  function pool(x: number, z: number, color: number, size = 15, strength = 0.3, stretch = 1, height = 4.5): void {
+    pools.push({ x, z, color, size, strength, stretch, height });
   }
   function buildPools(): void {
     const material = new THREE.MeshBasicMaterial({ map: glow, color: 0xffffff, transparent: true, opacity: .23, depthWrite: false, blending: THREE.AdditiveBlending });
+    material.onBeforeCompile = shader => {
+      shader.uniforms.uWet = uniforms.uWet;
+      shader.fragmentShader = 'uniform float uWet;\n' + shader.fragmentShader.replace('#include <map_fragment>', `#include <map_fragment>
+        vec2 q=vMapUv-.5;
+        float ripple=.63+.22*sin(q.y*191.+sin(q.x*37.+q.y*23.)*3.2)+.15*sin(q.y*71.-q.x*53.);
+        float reflection=exp(-abs(q.x)*39.)*exp(-abs(q.y+.07)*5.3)*ripple;
+        diffuseColor.a *= .54+uWet*.34;
+        diffuseColor.rgb *= 1. + uWet*reflection*2.65;`);
+    };
     const groups = new Map<string, typeof pools>();
     for (const item of pools) {
-      const key = `${Math.floor(item.x / CITY_CHUNK_SIZE)}:${Math.floor(item.z / CITY_CHUNK_SIZE)}`;
+      const key = `${Math.floor(item.x / LIGHT_POOL_CHUNK_SIZE)}:${Math.floor(item.z / LIGHT_POOL_CHUNK_SIZE)}`;
       if (!groups.has(key)) groups.set(key, []);
       groups.get(key)!.push(item);
     }
@@ -164,15 +219,15 @@ export function createCity(scene: THREE.Scene): CityView {
 
   // A raised piece of city ends at the seawall. Its geometry makes the harbor boundary readable.
   b(0x213538, centerX, -1.2, centerZ, width, 2.2, depth);
-  b(0x3b4b48, centerX, -0.22, centerZ, width, 0.42, depth);
+  b(0x566064, centerX, -0.22, centerZ, width, 0.42, depth, 0, 0, Finish.paving);
   b(0x62685c, centerX, -0.2, maxZ + .4, width, 1.2, 1.4);
   b(0x414f4b, centerX, -0.9, maxZ + 1.3, width, 2.6, 0.5);
   b(0x746a54, centerX, 0.08, maxZ - .4, width, 0.18, 0.7);
 
   // Authored paving inside the four central blocks and the quay.
-  for (const x of [-40, 40]) for (const z of [-40, 40]) b(0x4c5751, x, 0.01, z, 64, 0.12, 64);
-  b(0x3c4c48, -43, 0.085, 43, 58, 0.07, 53);
-  b(0x303d42, 49, 0.09, -46, 45, 0.05, 23);
+  for (const x of [-40, 40]) for (const z of [-40, 40]) b(0x586365, x, 0.01, z, 64, 0.12, 64, 0, 0, Finish.paving);
+  b(0x4c5b5b, -43, 0.085, 43, 58, 0.07, 53, 0, 0, Finish.paving);
+  b(0x303d42, 49, 0.09, -46, 45, 0.05, 23, 0, 0, Finish.asphalt);
   b(0x56615a, centerX, -0.015, maxZ - 12.5, width, 0.08, 25);
 
   // Distinct paving, alleys and service courts give the expansion usable
@@ -192,21 +247,32 @@ export function createCity(scene: THREE.Scene): CityView {
       pool(254,-54.5,0xb9e3af,10,.34);
       continue;
     }
-    const surface = block.districtId === 'crown-hill' ? 0x6c7361 : block.districtId === 'low-ward' ? 0x5a5d51
-      : block.districtId === 'municipal-core' ? 0x697168 : block.districtId === 'blackglass' ? 0x41484f : 0x50574d;
-    b(surface, block.x, .01, block.z, block.width + 3, .12, block.depth + 3);
+    const surface = block.districtId === 'crown-hill' ? 0x7a826e : block.districtId === 'low-ward' ? 0x786960
+      : block.districtId === 'municipal-core' ? 0x7a8584 : block.districtId === 'blackglass' ? 0x4a4856 : 0x626763;
+    const seed = addressSeed(block.id);
+    const park = block.districtId === 'crown-hill' && !block.landmarkId && (seed % 4 !== 0);
+    b(park ? 0x758063 : surface, block.x, .01, block.z, block.width + 3, .12, block.depth + 3, 0, 0, park ? Finish.lawn : Finish.paving);
     if (block.width < 50 || block.depth < 50) continue;
-    b(0x344540, block.x, .078, block.z, 8, .035, block.depth);
-    b(0x344540, block.x, .08, block.z, block.width, .035, 7);
+    const lane = tint(surface, .73);
+    if (block.landmarkId) {
+      b(lane, block.x, .078, block.z, 8, .035, block.depth, 0, 0, Finish.setts);
+      b(lane, block.x, .08, block.z, block.width, .035, 7, 0, 0, Finish.setts);
+    } else {
+      const at = ((seed >>> 4) % 17) - 8, turn = seed % 4;
+      const paving = park ? 0x9d957e : lane;
+      if (turn !== 2) b(paving, block.x + at, .078, block.z, park ? 2.4 : 4.8, .035, block.depth, 0, 0, Finish.setts);
+      if (turn === 1 || turn === 2) b(paving, block.x, .084, block.z - at, block.width, .035, park ? 2.2 : 4.8, 0, 0, Finish.setts);
+      if (turn === 3) b(paving, block.x + (at + block.width / 2) / 2, .084, block.z - 8, block.width / 2 - at, .035, 3.2, 0, 0, Finish.setts);
+    }
     for (let i = 0; i < 7; i++) {
       const dx = (rand() - .5) * (block.width - 5), dz = (rand() - .5) * (block.depth - 5);
-      b(i % 3 ? 0x6c6c56 : 0x364c48, block.x + dx, .09, block.z + dz, .35 + rand() * 2, .02, .3 + rand() * 1.2);
+      b(tint(surface, i % 3 ? .85 : .69), block.x + dx, .09, block.z + dz, .35 + rand() * 2, .02, .3 + rand() * 1.2, 0, 0, Finish.paving);
     }
   }
 
   // Road slabs, kerbs, gutters, centerline dashes and repairs.
   for (const x of WORLD.roads.vertical) {
-    b(0x202f34, x, 0.015, centerZ, 14, 0.06, depth);
+    b(0x33424c, x, 0.015, centerZ, 14, 0.06, depth, 0, 0, Finish.asphalt);
     b(0x17282e, x - 6.6, 0.042, centerZ, 0.65, 0.03, depth);
     b(0x17282e, x + 6.6, 0.042, centerZ, 0.65, 0.03, depth);
     for (const side of [-1, 1]) {
@@ -221,7 +287,7 @@ export function createCity(scene: THREE.Scene): CityView {
     }
   }
   for (const z of WORLD.roads.horizontal) {
-    b(0x202f34, centerX, 0.023, z, width, 0.06, 14);
+    b(0x33424c, centerX, 0.023, z, width, 0.06, 14, 0, 0, Finish.asphalt);
     for (const side of [-1, 1]) {
       for (let x = minX + 3; x < maxX; x += 3) {
         if (WORLD.roads.vertical.some(r => Math.abs(x - r) < 9)) continue;
@@ -231,6 +297,14 @@ export function createCity(scene: THREE.Scene): CityView {
         if (WORLD.roads.vertical.some(r => Math.abs(x - r) < 13)) continue;
         stripe(x, z + side * 0.13, 3.4, 0.08, 0x9d8b5f);
       }
+    }
+  }
+  for (const side of [-1, 1]) {
+    for (const x of WORLD.roads.vertical) for (const z of WORLD.roads.horizontal.slice(1)) {
+      b(0x798586, x + side * 8.7, .067, z - 40, 2.35, .11, 62, 0, 0, Finish.sidewalk);
+    }
+    for (const z of WORLD.roads.horizontal) for (const x of WORLD.roads.vertical.slice(1)) {
+      b(0x798586, x - 40, .067, z + side * 8.7, 62, .11, 2.35, 0, 0, Finish.sidewalk);
     }
   }
   for (const x of WORLD.roads.vertical) for (const z of WORLD.roads.horizontal) {
@@ -245,33 +319,15 @@ export function createCity(scene: THREE.Scene): CityView {
     b(0x15282c, x + 4.8, 0.064, z + 4.5, 1.1, 0.022, 1.1);
     for (let grate = -0.4; grate <= 0.4; grate += 0.2) b(0x52615c, x + 4.8 + grate, 0.08, z + 4.5, 0.035, 0.018, 0.8);
   }
-  // Asphalt repairs and specular puddles use a bounded, reproducible placement budget.
-  for (let i = 0; i < 850; i++) {
+  // Sparse resurfacing seams. Standing water is continuous with the asphalt finish.
+  for (let i = 0; i < 300; i++) {
     const vertical = i % 2 === 0, lanes = vertical ? WORLD.roads.vertical : WORLD.roads.horizontal;
     const lane = lanes[i % lanes.length];
     const along = (vertical ? minZ : minX) + 7 + rand() * ((vertical ? depth : width) - 14); const cross = (rand() - 0.5) * 10;
     const x = vertical ? lane + cross : along; const z = vertical ? along : lane + cross;
-    b(i % 3 ? 0x293c40 : 0x1b2b30, x, 0.062, z, 1 + rand() * 3.6, 0.018, 0.7 + rand() * 3.8);
-  }
-  for (let i = 0; i < 260; i++) {
-    const x = WORLD.roads.vertical[i % WORLD.roads.vertical.length] + (rand() - 0.5) * 10; const z = minZ + 12 + rand() * (depth - 20);
-    b(0x3f5658, x, 0.071, z, 0.6 + rand() * 2, 0.012, 0.3 + rand() * 2.1);
+    b(0x35444b, x, .057, z, vertical ? .18 : 1.8, .012, vertical ? 2.4 : .18, 0, rand() * .35, Finish.asphalt);
   }
 
-  function roofUnit(x: number, y: number, z: number, size = 3): void {
-    b(0x283b3e, x, y + 0.12, z, size + 0.5, 0.25, size + 0.4);
-    b(0x77817a, x, y + 0.75, z, size, 1.4, size * 0.8);
-    b(0x455857, x, y + 1.48, z, size * 0.68, 0.05, size * 0.59);
-    for (let i = -2; i <= 2; i++) b(0x9aa397, x + i * size * 0.115, y + 1.52, z, 0.12, 0.05, size * 0.63);
-    b(0x5a6661, x + size / 2 + 1, y + 0.35, z, 2, 0.5, 0.7);
-  }
-  function waterTank(x: number, y: number, z: number): void {
-    for (const dx of [-1.4, 1.4]) for (const dz of [-1.4, 1.4]) b(0x314143, x + dx, y + 1.2, z + dz, 0.25, 2.4, 0.25);
-    b(0x756e57, x, y + 3.4, z, 3.7, 3.3, 3.7);
-    b(0x535e58, x, y + 5.12, z, 4.1, 0.23, 4.1);
-    for (const dy of [2.4, 4.3]) { b(0x394a49, x, y + dy, z, 3.85, 0.13, 3.85); }
-    b(0x94947e, x, y + 5.35, z, 0.8, 0.24, 0.8);
-  }
   function container(o: Collider): void {
     const c = o.color ?? 0x7c674d;
     b(tint(c, 0.75), o.x, o.height / 2 + 0.1, o.z, o.width, o.height, o.depth);
@@ -291,16 +347,27 @@ export function createCity(scene: THREE.Scene): CityView {
     }
     b(0x9b9e84, o.x, o.height, o.z, alongX ? o.width : 0.08, 0.08, alongX ? 0.08 : o.depth);
   }
+  function tree(x: number, z: number, h: number): void {
+    const twist = Math.sin(x * 7 + z) * .65;
+    b(0x424a44, x, .135, z, 3.4, .19, 3.4);
+    b(0x795d4c, x, h * .31, z, .58, h * .62, .6);
+    for (let i = 0; i < 5; i++) {
+      const angle = i * 2.40 + twist, reach = h * (i === 4 ? .13 : .28);
+      const dx = Math.cos(angle) * reach, dz = Math.sin(angle) * reach;
+      for (let step = 1; step <= 3; step++) {
+        const t = step / 3;
+        b(0x71594c, x + dx * t, h * (.39 + .28 * t) + i * .08, z + dz * t, .62 - t * .17, h * .16, .62 - t * .17);
+      }
+      const y = h * (i === 4 ? .99 : .76) + .18 * (i % 2);
+      b(i % 2 ? 0xb1bb85 : 0x8f9e6b, x + dx, y, z + dz, h * .47, h * .34, h * .45, 0, twist * .35, Finish.foliage);
+      b(0xbbba8e, x + dx * .84, y + h * .17, z + dz * .86, h * .34, h * .18, h * .32, 0, twist * .35, Finish.foliage);
+    }
+  }
   function streetProp(o: Collider): boolean {
     const { x, z, width: w, depth: d, height: h } = o;
     const c = o.color ?? 0x617666;
     if (o.kind === 'tree') {
-      const manicured = districtAt(x, z)?.id === 'crown-hill';
-      b(0x625440, x, h * .3, z, .55, h * .6, .55);
-      b(0x2d4339, x, .12, z, 3.5, .15, 3.5);
-      b(manicured ? 0x5d7750 : 0x687044, x, h * .75, z, 4.1, h * .55, 4.1);
-      b(manicured ? 0x6b8456 : 0x8b7d4e, x - .65, h * .95, z + .15, 3.1, h * .32, 3.2);
-      b(0x536748, x + 1.1, h * .8, z - .6, 2.4, h * .34, 2.5);
+      tree(x, z, h);
     } else if (o.kind === 'dumpster') {
       b(0x243a37, x, .17, z, w - .2, .34, d - .2);
       b(c, x, h / 2, z, w, h - .25, d);
@@ -316,12 +383,15 @@ export function createCity(scene: THREE.Scene): CityView {
       b(0xd3b87a, x, h * .8, z, w, .38, .3);
       for (let dx = -w / 2 + .3; dx < w / 2; dx += .8) b(0x6b5740, x + dx, h * .8, z + .17, .35, .38, .02);
     } else if (o.kind === 'planter') {
-      b(c, x, h / 2, z, w, h, d);
-      b(0x384b38, x, h + .08, z, w - .5, .2, d - .5);
-      for (let dx = -w / 2 + 1.2; dx < w / 2 - .5; dx += 2) b(0x5a714b, x + dx, h + .45, z, 1.8, .8, Math.max(1, d - 1));
+      gardenFeature(b, o);
     } else if (o.kind === 'stall') {
+      const awning = [c, 0xb47659, 0x587e79, 0x8e6175][Math.abs(Math.round(x + z * .5)) % 4];
       for (const dx of [-w * .44, w * .44]) for (const dz of [-d * .42, d * .42]) b(0x7e795f, x + dx, h / 2, z + dz, .15, h, .15);
-      for (let dx = -w / 2; dx < w / 2; dx += 1.25) b(Math.round(dx * 4) % 2 ? c : 0xd1c19c, x + dx + .6, h, z, 1.2, .2, d + .6);
+      for (let dx = -w / 2; dx < w / 2; dx += 1.25) {
+        const fabric = Math.round(dx * 4) % 2 ? awning : 0xd5c6a7;
+        b(fabric, x + dx + .6, h, z, 1.2, .2, d + .6);
+        b(fabric, x + dx + .6, h - .20, z + d * .5 + .29, 1.2, .45, .12);
+      }
       b(0x66523d, x, .75, z + d * .2, w - 1, 1.5, d * .36);
       for (let dx = -w * .33; dx <= w * .33; dx += 1.4) {
         b(0x9d8052, x + dx, 1.6, z + d * .2, 1.2, .35, d * .31);
@@ -335,9 +405,21 @@ export function createCity(scene: THREE.Scene): CityView {
         b(0xb7ae83, x, h + .1, z, w * .4, .2, d * .55);
       } else {
         b(c, x, .4, z, w, .8, d);
-        b(0x57807b, x, .82, z, w - 1.5, .08, d - 1.5, .1);
+        b(0x427979, x, .82, z, w - 1.5, .08, d - 1.5, .1);
         b(0xa6ae94, x, h / 2, z, 2, h, 2);
-        b(0xb7c3a7, x, h + .1, z, 5, .4, 5);
+        b(0xa99d83, x, h + .1, z, 4.8, .45, 3.4);
+        b(0xb7c3a7, x, h + .12, z, 3.4, .46, 4.8);
+        b(0x588780, x, h + .4, z, 2.7, .2, 2.7);
+        b(0xc3bda2, x, h + .94, z, .72, 1.15, .72);
+        for (const side of [-1, 1]) {
+          b(0xc3b9a0, x + side * (w / 2 - .32), .89, z, .56, .25, d);
+          b(0xc3b9a0, x, .89, z + side * (d / 2 - .32), w, .25, .56);
+          for (let j = 0; j < 7; j++) {
+            const t = j / 6, reach = 1.95 + 2.14 * t, y = h + .36 + .68 * Math.sin(t * Math.PI) - 1.64 * t * t;
+            b(0x92bbc0, x + side * reach, y, z, .45, .22, .22, .10);
+            b(0x92bbc0, x, y, z + side * reach, .22, .22, .45, .10);
+          }
+        }
       }
     } else if (o.kind === 'tank') {
       b(0x394b43, x, .3, z, w + .3, .6, d + .3);
@@ -379,49 +461,44 @@ export function createCity(scene: THREE.Scene): CityView {
       return;
     }
     const { x, z, width: w, depth: d, height: h } = o;
+    const district = districtAt(x, z)?.id ?? 'breakwater';
+    buildingLots.add(o);
+    if (!o.sign) {
+      dressCourt(b, o, district);
+      const title = shopfronts.get(o.id);
+      buildNeighborhoodBuilding(structure, o, district, WORLD.roads,
+        (px, pz, color, size, strength, height) => pool(px, pz, color, size, strength, 1, height),
+        title ? (px, pz, width, depth, y, angle) => {
+          const mesh = sign(title, px, y, pz, width, depth, '#ebd8ad', district === 'blackglass' ? '#463449' : '#304444');
+          mesh.rotateZ(angle);
+        } : undefined);
+      return;
+    }
     const c = o.color ?? 0x56665e; const accent = o.accent ?? 0xbbab7e;
+    const variant = Math.abs(Math.round(x * 17 + z * 31 + h * 7));
+    const finish = o.kind === 'rowhouse' ? Finish.brick : o.kind === 'warehouse' || o.kind === 'garage' ? Finish.steel
+      : o.kind === 'club' || o.kind === 'diner' ? Finish.glass : Finish.limestone;
+    const roofing = district === 'low-ward' ? [0x68514c, 0x625958, 0x4c575b] : district === 'crown-hill' ? [0x526973, 0x6a7778, 0x657b79]
+      : district === 'blackglass' ? [0x46394b, 0x54455b, 0x424856] : [0x42545b, 0x4c595b, 0x596360];
     b(0x273b3e, x, 0.22, z, w + 0.8, 0.44, d + 0.8);
-    b(c, x, h / 2, z, w, h, d);
+    const individual = buildLandmarkShell(structure, o, district);
+    if (!individual) {
+      structure(c, x, h / 2, z, w, h, d, 0, 0, finish);
+      b(tint(c, 1.18), x, h - 0.25, z, w + 0.24, 0.5, d + 0.24);
+      b(roofing[variant % 3], x, h + 0.05, z, w - 0.65, 0.3, d - 0.65, 0, 0, Finish.roof);
+      for (const side of [-1, 1]) {
+        b(tint(c, 0.94), x + side * (w / 2 - 0.17), h + 0.4, z, 0.35, 0.8, d);
+        b(tint(c, 0.94), x, h + 0.4, z + side * (d / 2 - 0.17), w, 0.8, 0.35);
+      }
+      dressBuilding(structure, o, district, variant);
+    }
     b(tint(c, 0.78), x, 0.9, z, w + 0.06, 1.7, d + 0.06);
     // The old flood line survives on every port building.
     b(0x837c60, x, 1.55, z, w + 0.12, 0.12, d + 0.12);
-    b(tint(c, 1.18), x, h - 0.25, z, w + 0.24, 0.5, d + 0.24);
-    b(0x26383b, x, h + 0.05, z, w - 0.65, 0.3, d - 0.65);
-    for (const side of [-1, 1]) {
-      b(tint(c, 0.94), x + side * (w / 2 - 0.17), h + 0.4, z, 0.35, 0.8, d);
-      b(tint(c, 0.94), x, h + 0.4, z + side * (d / 2 - 0.17), w, 0.8, 0.35);
-    }
     for (let px = -w / 2 + 1.5; px < w / 2; px += 5.5) {
-      for (const side of [-1, 1]) b(tint(c, 0.84), x + px, h / 2, z + side * (d / 2 + 0.02), 0.28, h - 0.9, 0.12);
+      b(tint(c, 0.84), x + px, h / 2, z + d / 2 + .02, .28, h - .9, .12);
+      if (!individual) b(tint(c, .84), x + px, h / 2, z - d / 2 - .02, .28, h - .9, .12);
     }
-    // Rooftop rhythm is the main readable architectural detail from the gameplay camera.
-    if (o.kind === 'warehouse' || o.kind === 'garage') {
-      for (let p = -w / 2 + 1; p < w / 2 - 0.5; p += 1.1) b(0x445651, x + p, h + 0.25, z, 0.13, 0.11, d - 1.4);
-      for (let p = -w / 2 + 5; p < w / 2 - 3; p += 11) {
-        b(0x152f35, x + p, h + 0.38, z - d * 0.1, 3.3, 0.25, Math.min(10, d * 0.45));
-        b(0x698b86, x + p, h + 0.54, z - d * 0.1, 2.9, 0.05, Math.min(9.5, d * 0.42), 0.09);
-      }
-    }
-    for (let floor = 3; floor < h - 1; floor += 3.2) {
-      for (let px = -w / 2 + 2.7; px < w / 2 - 1.5; px += 4.8) {
-        for (const side of [-1, 1]) {
-          const lit = rand() > 0.34;
-          b(0x183035, x + px, floor, z + side * (d / 2 + 0.05), 1.9, 1.55, 0.1);
-          b(lit ? accent : 0x34545a, x + px, floor, z + side * (d / 2 + 0.12), 1.6, 1.25, 0.045, lit ? 0.35 : 0.03);
-          b(tint(c, 1.15), x + px, floor - 0.9, z + side * (d / 2 + 0.16), 2.15, 0.16, 0.3);
-        }
-      }
-      for (let pz = -d / 2 + 3; pz < d / 2 - 2; pz += 5.5) {
-        for (const side of [-1, 1]) {
-          const lit = rand() > 0.4;
-          b(0x193237, x + side * (w / 2 + 0.05), floor, z + pz, 0.1, 1.55, 1.8);
-          b(lit ? accent : 0x2d4d52, x + side * (w / 2 + 0.11), floor, z + pz, 0.04, 1.2, 1.5, lit ? 0.3 : 0.02);
-        }
-      }
-    }
-    roofUnit(x - w * 0.27, h + 0.2, z - d * 0.23, Math.min(3.8, w * 0.18));
-    if (w > 25 && d > 20) roofUnit(x + w * 0.25, h + 0.2, z - d * 0.24, 3);
-    if (o.kind === 'rowhouse') waterTank(x + w * 0.25, h + 0.2, z + d * 0.22);
     if (o.kind === 'rowhouse' && o.id.startsWith('city-')) {
       // Fire-escape landings and striped shop awnings break up tenement walls.
       // All landings are above head height and leave the ground alley open.
@@ -430,7 +507,6 @@ export function createCity(scene: THREE.Scene): CityView {
         b(0x5f7266, x - w * .16, y + .65, z + d / 2 + .87, 3.2, .09, .09);
         for (const dx of [-1.3, 1.3]) b(0x4b6258, x - w * .16 + dx, y + .35, z + d / 2 + .85, .08, .7, .08);
       }
-      b(accent, x, 2.9, z + d / 2 + .9, Math.min(8, w - 2), .18, 1.8);
       b(0x233d3c, x, 1.35, z + d / 2 + .08, Math.min(6.8, w - 3), 2.4, .08);
       b(0x6c8a78, x, 1.6, z + d / 2 + .14, Math.min(5.8, w - 4), 1.1, .04, .12);
     }
@@ -439,31 +515,25 @@ export function createCity(scene: THREE.Scene): CityView {
       for (let y = h + 1; y < h + 14; y += 2) b(0xa69a7d, x, y, z, 3.2, .15, .15);
       b(0xd18b6c, x, h + 14.5, z, .45, .4, .45, 1.5);
     }
-    if (o.id === 'city-civic-hall' || o.id === 'city-crown-headquarters') {
+    if (o.id === 'city-crown-headquarters') {
       for (let dx = -w * .4; dx <= w * .4; dx += 6) b(0xc0b99d, x + dx, 3.6, z + d / 2 - .4, 1.5, 7.2, 1.5);
       b(0xcac2a4, x, 7.3, z + d / 2 - .4, w, .65, 2.4);
-      b(0x5d6f68, x, h + 1.2, z, w * .56, 2, d * .55);
     }
-    b(0x4a5650, x + w * 0.27, h + 1.4, z - d * 0.28, 1.9, 2.6, 1.9);
-    b(0x868b77, x + w * 0.27, h + 2.8, z - d * 0.28, 2.4, 0.2, 2.4);
     // Drains, service pipes and paint wear follow the building, never the drivable footprint.
-    b(0x89917c, x - w / 2 - 0.1, h * 0.48, z + d * 0.33, 0.17, h * 0.94, 0.17);
-    for (let i = 0; i < 8; i++) {
-      const px = x + (rand() - 0.5) * (w - 3); const pz = z + (rand() - 0.5) * (d - 3);
-      b(i % 2 ? 0x324642 : 0x3b4d46, px, h + 0.24, pz, 0.4 + rand() * 1.7, 0.035, 0.3 + rand() * 1.9);
-    }
-    if (o.sign) {
-      const titleWidth = Math.min(w - 2, o.sign.length > 10 ? 25 : 18);
-      const bg = o.kind === 'club' ? '#232b39' : '#273b37';
-      const fg = `#${accent.toString(16).padStart(6, '0')}`;
-      const subtitle = o.id === 'rook-venn' ? 'RECOVERY · REPAIR · REPOSSESSION' : o.id === 'mercer' ? 'COFFEE · PIE · OPEN ALL NIGHT' : o.id === 'saint-electric' ? 'BLACKGLASS · EST. 1987' : o.id === 'bell-auto' ? 'BREAKWATER BAY · TESS BELL' : o.id === 'north-depot' ? 'NIGHT FREIGHT · LOCAL RUNS' : '';
-      b(0x16292b, x, h + 0.5, z + d * 0.22, titleWidth + 0.5, 0.35, 4.8);
-      sign(o.sign, x, h + 0.7, z + d * 0.22, titleWidth, 4.25, fg, bg, true, subtitle);
-      sign(o.sign, x, h - 1.0, z + d / 2 + 0.16, titleWidth, 2.5, fg, bg, false);
-    }
+    b(0x89917c, x - w / 2 - 0.1, h * 0.48, z + d / 2 - 2.1, 0.17, h * 0.94, 0.17);
+    const titleWidth = Math.min(w - 2, o.sign.length > 10 ? 25 : 18);
+    const bg = o.kind === 'club' ? '#232b39' : '#273b37';
+    const fg = `#${accent.toString(16).padStart(6, '0')}`;
+    const subtitle = o.id === 'rook-venn' ? 'RECOVERY · REPAIR · REPOSSESSION' : o.id === 'mercer' ? 'COFFEE · PIE · OPEN ALL NIGHT' : o.id === 'saint-electric' ? 'BLACKGLASS · EST. 1987' : o.id === 'bell-auto' ? 'BREAKWATER BAY · TESS BELL' : o.id === 'north-depot' ? 'NIGHT FREIGHT · LOCAL RUNS' : '';
+    const signZ = z + d / 2 - 2.65;
+    b(0x24333b, x, h + .85, signZ, titleWidth + .54, .38, 4.55);
+    sign(o.sign, x, h + 1.06, signZ, titleWidth, 4.25, fg, bg, true, subtitle);
+    sign(o.sign, x, h - 1.0, z + d / 2 + 0.16, titleWidth, 2.5, fg, bg, false);
     if (o.kind === 'club') {
-      b(accent, x, h + 0.9, z - d / 2 + 0.25, w, 0.08, 0.13, 1.6);
-      for (const side of [-1, 1]) b(accent, x + side * (w / 2 - 0.25), h + 0.9, z, 0.13, 0.08, d, 1.4);
+      if (!individual) {
+        b(accent, x, h + 0.9, z - d / 2 + 0.25, w, 0.08, 0.13, 1.6);
+        for (const side of [-1, 1]) b(accent, x + side * (w / 2 - 0.25), h + 0.9, z, 0.13, 0.08, d, 1.4);
+      } else b(accent, x, h + .18, z + d / 2, w, .11, .13, 1.4);
       b(accent, x, 2.2, z + d / 2 + 0.7, w - 3, 0.15, 1.5, 0.5);
       pool(x, z + d / 2 + 3, accent, w + 10, 0.22, 0.55);
     }
@@ -495,7 +565,7 @@ export function createCity(scene: THREE.Scene): CityView {
     const { x, z } = site.block;
     const district = CITY_DISTRICTS.find(item => item.id === site.districtId)!;
     const fg = `#${district.color.toString(16).padStart(6, '0')}`;
-    b(site.site === 'park' ? 0x69785b : 0x586760, x, .09, z + 23, 39, .07, 13);
+    b(site.site === 'park' ? 0x788263 : 0x687277, x, .09, z + 23, 39, .07, 13, 0, 0, Finish.paving);
     for (const dx of [-6, 6]) stripe(x + dx, z + 29, .14, 13, 0xa8ae8e);
     if (!districtSigns.has(site.districtId)) {
       sign(district.name.toUpperCase(), x, .17, z + 34, 30, 2.9, fg, '#364c48');
@@ -510,9 +580,19 @@ export function createCity(scene: THREE.Scene): CityView {
       }
       for (let dx = -5; dx <= 5; dx++) b(dx % 2 ? 0xd7bd7f : 0xb98c62, x + dx, .2, z - 2.5, .15, .3, .15, .35);
     } else if (site.site === 'park') {
-      b(0x627653, x, .1, z - 10, 47, .08, 43);
-      b(0x899581, x, .15, z - 10, 8, .04, 50);
-      b(0x899581, x, .16, z - 10, 51, .04, 6);
+      b(0x687e57, x, .1, z - 10, 47, .08, 43, 0, 0, Finish.lawn);
+      b(0xb8aa8f, x, .15, z - 10, 8, .04, 50, 0, 0, Finish.paving);
+      b(0xb8aa8f, x, .16, z - 10, 51, .04, 6, 0, 0, Finish.paving);
+      for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
+        const bx = x + sx * 13, bz = z - 10 + sz * 11;
+        b(0x9d9781, bx, .18, bz, 13, .14, 8, 0, 0, Finish.paving);
+        b(0x3e5746, bx, .34, bz, 11.8, .28, 6.8, 0, 0, Finish.lawn);
+        for (const edge of [-1, 1]) {
+          b(0x516951, bx, .53, bz + edge * 2.45, 10.4, .48, .75, 0, 0, Finish.lawn);
+          b(0x516951, bx + edge * 4.95, .53, bz, .7, .48, 4.8, 0, 0, Finish.lawn);
+        }
+        for (let i = -3; i <= 3; i++) b(0xd3b585, bx + i, .54, bz + (i % 2) * .48, .7, .42, .75, 0, 0, Finish.flower);
+      }
       sign('HIGHWATER GARDENS', x, .19, z + 11, 28, 3, '#d3d1ad', '#5f705a');
     } else if (site.site === 'housing') {
       b(0x756047, x, .15, z + 1, 25, .05, 29);
@@ -531,6 +611,14 @@ export function createCity(scene: THREE.Scene): CityView {
       for (const dx of [-22, 22]) for (const dz of [-17, 1, 19]) pool(x + dx, z + dz, site.site === 'market' ? 0xeac282 : 0xd49fc7, 14, .15);
       b(0x485e52, x, 4.1, z - 2, 48, .1, .1);
       for (let dx = -20; dx <= 20; dx += 4) b(0xf1c98e, x + dx, 4, z - 2, .22, .26, .22, 1.5);
+      for (const row of [-13, 13]) {
+        for (let i = 0; i < 12; i++) {
+          const sag = Math.sin(i / 11 * Math.PI), px = x - 21 + i * 3.8, py = 4.65 - sag * 1.1;
+          b(0x474b4c, px, py, z + row, 3.85, .09, .09);
+          b(i % 3 === 0 ? 0xed916c : 0xffda96, px, py - .21, z + row, .27, .42, .27, 1.3);
+          if (i % 2 === 0) b(i % 4 ? 0x668b86 : 0xb67b62, px + 1, py - .34, z + row, 1.05, .68, .12);
+        }
+      }
     }
   }
   // Disused rails are flush with the service courts, not invisible roadblocks.
@@ -653,7 +741,8 @@ export function createCity(scene: THREE.Scene): CityView {
     b(0x68756a, x + side * 1.0, 7.1, z, 2.1, 0.16, 0.16);
     b(0x233639, x + side * 1.8, 6.95, z, 1.6, 0.3, 0.65);
     b(lightColor, x + side * 1.8, 6.77, z, 1.3, 0.1, 0.49, 1.9);
-    pool(x + side * 2.4, z, lightColor, 18, 0.19, 1.2);
+    pool(x + side * 1.8, z, lightColor, 18, 0.19, 1.2, 6.7);
+    streetLamps.push(pools[pools.length - 1]);
   }
   for (const x of WORLD.roads.vertical) {
     for (const z of [-111, -53, -18, 22, 57, 101]) lamp(x + 8.5, z, -1, x >= 0 && z < 0);
@@ -692,20 +781,22 @@ export function createCity(scene: THREE.Scene): CityView {
   streetFurniture(18, 10); streetFurniture(-59, 10); streetFurniture(18, -10); streetFurniture(-93, -12);
   // Street trees stay on sidewalk strips; chunky silhouettes and tiny ground shadows.
   for (const [x, z] of [[11, 47], [13, 63], [-91, 56], [-91, 22], [91, 60], [90, -65], [-62, -11]] as const) {
-    b(0x4f4938, x, 1.9, z, 0.55, 3.8, 0.55);
-    b(0x394f41, x, 4.4, z, 3.4, 2.2, 3.4);
-    b(0x4a6045, x - 0.5, 5.5, z + 0.1, 2.8, 1.6, 2.7);
-    b(0x61704b, x + 0.7, 5.6, z - 0.5, 1.8, 1.3, 2);
-    b(0x283e38, x, 0.15, z, 3.8, 0.18, 3.8);
+    tree(x, z, 5.6);
   }
 
   // A hand-built working harbor: timber piers, mooring posts, rusting crane and cargo vessel.
-  for (const pierX of [-360, -280, -83, 5, 93, 238, 360, 440, 540]) {
+  const piers = [-360, -280, -83, 5, 93, 238, 360, 440, 540];
+  for (const pierX of piers) {
     b(0x4a5146, pierX, -0.1, 131, 15, 0.8, 38);
     for (let z = 114; z < 150; z += 1.2) b(z % 3 ? 0x746e54 : 0x69664f, pierX, 0.35, z, 14.5, 0.1, 0.9);
     for (const side of [-1, 1]) for (let z = 116; z <= 148; z += 7) {
       b(0x343f39, pierX + side * 7, -0.8, z, 1, 3.5, 1);
       b(0x676950, pierX + side * 7, 1.1, z, 1.3, 0.5, 1.3);
+    }
+    for (const s of [-1, 1]) {
+      b(0x425861, pierX + s * 6.6, 2.1, 148, .35, 3.6, .35);
+      b(s === 1 ? 0xffbc68 : 0x8ac8d3, pierX + s * 6.6, 4.1, 148, .62, .6, .65, 1.7);
+      b(0x394b50, pierX + s * 6.6, 4.49, 148, .84, .16, .83);
     }
   }
   function crane(x: number, z: number): void {
@@ -725,7 +816,7 @@ export function createCity(scene: THREE.Scene): CityView {
   }
   crane(-123, 121); crane(123, 126); crane(407, 121); crane(551, 126);
   const ship = new THREE.Group(); ship.name = 'harbor-freighter'; root.add(ship);
-  const shipBatch = new CityBatch();
+  const shipBatch = new CityBatch(uniforms);
   shipBatch.box(0x243d42, 0, -0.4, 0, 58, 3.5, 16);
   shipBatch.box(0x555e54, 0, 1.4, 0, 54, 0.5, 15);
   shipBatch.box(0x253c3d, -29.5, -0.4, 0, 6, 3.5, 11);
@@ -745,20 +836,37 @@ export function createCity(scene: THREE.Scene): CityView {
   shipBatch.box(0x1e363c, 27, 12.7, 0, 2.8, 0.6, 3.4);
   shipBatch.build(ship); ship.position.set(-35, 0, 169);
 
-  // Water is a single shader surface with subtle moving bands and a quiet amber shore reflection.
+  // Mooring lights break into narrow, moving reflections at their actual positions along the quay.
   const waterMaterial = new THREE.ShaderMaterial({
-    uniforms: { uTime: { value: 0 } },
-    vertexShader: 'varying vec3 vPosition; void main(){vPosition=(modelMatrix*vec4(position,1.0)).xyz; gl_Position=projectionMatrix*viewMatrix*vec4(vPosition,1.0);}',
-    fragmentShader: `varying vec3 vPosition; uniform float uTime;
+    fog: true,
+    uniforms: { ...THREE.UniformsUtils.clone(THREE.UniformsLib.fog), ...uniforms, uPiers: { value: piers } },
+    vertexShader: `varying vec3 vPosition;
+      #include <fog_pars_vertex>
       void main(){
-        float waves=sin(vPosition.z*1.5+sin(vPosition.x*.13+uTime*.22)*1.8+uTime*.38);
-        float fine=step(.93,sin(vPosition.z*4.7+vPosition.x*.17+uTime*.36));
-        float tide=.5+.5*sin(vPosition.x*.17-vPosition.z*.12+uTime*.17);
-        vec3 col=mix(vec3(.055,.135,.153),vec3(.095,.205,.209),tide*.45+waves*.1);
-        col+=vec3(.08,.13,.12)*fine*.19;
-        float reflection=exp(-abs(vPosition.x+80.)*.035)*exp(-max(0.,vPosition.z-114.)*.033);
-        col+=vec3(.25,.15,.05)*reflection*(.25+.3*max(0.,waves));
+        vPosition=(modelMatrix*vec4(position,1.)).xyz;
+        vec4 mvPosition=viewMatrix*vec4(vPosition,1.);
+        gl_Position=projectionMatrix*mvPosition;
+        #include <fog_vertex>
+      }`,
+    fragmentShader: `varying vec3 vPosition; uniform float uWeatherTime,uWind; uniform float uPiers[9]; uniform vec3 uHarborSky;
+      #include <fog_pars_fragment>
+      float hash(vec2 p){vec3 q=fract(vec3(p.xyx)*.1031);q+=dot(q,q.yzx+33.33);return fract((q.x+q.y)*q.z);}
+      float noise(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(hash(i),hash(i+vec2(1,0)),f.x),mix(hash(i+vec2(0,1)),hash(i+1.),f.x),f.y);}
+      void main(){
+        vec2 p=vPosition.xz; float t=uWeatherTime*(.38+uWind*.65);
+        float swell=noise(p*vec2(.12,.39)+vec2(t*.14,-t*.26));
+        float chop=noise(p*vec2(.73,2.85)+vec2(swell,t*.64));
+        float glint=smoothstep(.55,.86,chop*.64+swell*.36);
+        vec3 col=mix(vec3(.010,.031,.047),uHarborSky*.29,.17+.52*swell)+vec3(.015,.032,.044)*glint;
+        float dx=2000.; for(int i=0;i<9;i++){float v=p.x-uPiers[i];if(abs(v)<abs(dx))dx=v;}
+        float wake=exp(-abs(abs(dx)-8.1)*1.35)*(1.-smoothstep(147.,152.,p.y))*step(112.,p.y);
+        float foam=exp(-abs(p.y-113.)*.85)+wake;
+        col+=vec3(.21,.30,.31)*foam*(.35+.65*glint);
+        float offset=abs(dx)-6.6+(chop-.5)*(.8+.046*abs(p.y-148.));
+        float streak=exp(-abs(offset)*.57)*exp(-abs(p.y-148.)*.048)*(.09+glint*1.7);
+        col+=mix(vec3(.34,.68,.81),vec3(1.0,.52,.16),step(0.,dx))*streak;
         gl_FragColor=vec4(col,1.0);
+        #include <fog_fragment>
       }`,
   }); surfaces.push(waterMaterial);
   const waterGeo = new THREE.PlaneGeometry(width + 800, depth + 1000);
@@ -773,6 +881,10 @@ export function createCity(scene: THREE.Scene): CityView {
 
   batch.build(root);
   buildPools();
+  const lightField = bakeDistrictIrradiance(WORLD.bounds, [...WORLD.obstacles.filter(o => !buildingLots.has(o)), ...buildingMasses], pools);
+  uniforms.uDistrictLight.value = lightField.texture;
+  uniforms.uDistrictBounds.value.copy(lightField.bounds);
+  textures.push(lightField.texture);
   root.userData.cityStats = {
     blocks: CITY_BLOCKS.length, landmarks: CITY_LANDMARKS.length, collisionFootprints: WORLD.obstacles.length,
     geometryBatches: batch.batches.size, sharedBoxMaterials: batch.materials.size,
@@ -781,12 +893,11 @@ export function createCity(scene: THREE.Scene): CityView {
   };
 
   return {
+    streetLamps,
     update(dt, time, reducedMotion, yardProtected = false, relayReset = false) {
       relayLamp.material.color.setHex(relayReset ? 0x86fca5 : 0xf3a343);
-      waterMaterial.uniforms.uTime.value = reducedMotion ? 0 : time;
       ship.position.y = reducedMotion ? 0 : Math.sin(time * 0.35) * 0.08;
       protectionBanner.visible = protectionBay.visible = yardProtected;
-      for (const material of neonMaterials) material.opacity = reducedMotion ? 1 : 0.96 + Math.sin(time * 1.7) * 0.04;
     },
     dispose() {
       scene.remove(root);
@@ -795,6 +906,8 @@ export function createCity(scene: THREE.Scene): CityView {
         if (object instanceof THREE.Mesh || object instanceof THREE.LineSegments) {
           geometries.add(object.geometry);
           for (const material of Array.isArray(object.material) ? object.material : [object.material]) materials.add(material);
+          if (object.customDepthMaterial) materials.add(object.customDepthMaterial);
+          if (object instanceof THREE.InstancedMesh) object.dispose();
         }
       });
       surfaces.forEach(material => materials.add(material));

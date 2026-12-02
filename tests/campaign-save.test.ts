@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createCampaign } from '../game/core/campaign';
 import { createM03ChapterState } from '../game/core/chapter';
-import { actorSnapshots } from '../game/core/actors';
+import { actorSnapshots, damageGuard } from '../game/core/actors';
 import { M03_ENCOUNTER } from '../game/m03-content';
 import { captureCheckpoint, createGame, EMPTY_INPUT, FIXED_STEP, interact, resetCheckpoint, stepGame } from '../game/core/simulation';
 import { restoreSave, serializeSave, SaveValidationError } from '../game/core/save';
@@ -247,6 +247,20 @@ function extractionFixture() {
   assert.equal(state.peds.length, 3);
   return state;
 }
+
+test('a guard downed by gunfire stays on the pavement through checkpoint restore', () => {
+  const state = extractionFixture(), guard = state.peds.find(actor => actor.role === 'guard')!;
+  damageGuard(state, guard, guard.health, () => {}, true);
+  assert.equal(guard.mode, 'downed');
+  captureCheckpoint(state, WORLD);
+  const restored = restoreSave(serializeSave(state), WORLD);
+  const actor = restored.peds.find(npc => npc.id === guard.id)!;
+  const position = [actor.x, actor.z];
+  for (let i=0; i<120; i++) stepGame(restored, EMPTY_INPUT, FIXED_STEP, WORLD);
+  assert.equal(actor.mode, 'downed');
+  assert.equal(actor.health, 0);
+  assert.deepEqual([actor.x, actor.z], position);
+});
 
 test('standalone chapter starts at the real briefing and on-foot encounter snapshots retain actors and the parked car', () => {
   const chapter = restoreSave(serializeSave(createM03ChapterState(WORLD)), WORLD);

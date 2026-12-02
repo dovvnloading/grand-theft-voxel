@@ -1,6 +1,9 @@
 import { OpeningVoicePlayer } from './opening-voice';
 import { HARBOR_PHONE } from './content';
-import type { GameEvent, Vec2, WorldDefinition } from './core/types';
+import { WeaponSoundBank } from './weapon-audio';
+import { CitySoundBank, engineFor, type CityFoley, type RideBody, type TrafficSample } from './city-audio';
+import type { GameEvent, Vec2, VehicleKind, WorldDefinition } from './core/types';
+import type { WeaponEffect } from './core/types';
 import { WEAPONS, type FirearmId, type WeaponId } from './weapon-catalog';
 
 /**
@@ -12,14 +15,25 @@ import type { RadioStationId } from './radio-content';
 
 export type PursuitAudioState = 'clear' | 'alert' | 'pursuit' | 'searching' | 'cooldown';
 export type AudioCue = 'pager' | 'impact' | 'reward' | 'interact' | 'repair' | 'complete' | 'swing' | 'hit' | 'dodge' | 'alert'
-  | 'gunshot' | 'automatic' | 'scattergun' | 'reload' | 'weapon-ready' | 'weapon-equip' | 'empty'
-  | 'body-impact' | 'metal-impact' | 'concrete-impact' | 'explosion'
-  | 'precision-shot' | 'heavy-shot' | 'suppressed-shot' | 'electric' | 'flame' | 'throw' | 'heal' | 'armor' | 'spray' | 'launch';
+  | 'door' | 'ignition' | 'handoff' | 'pickup' | 'first-aid' | 'reel' | 'forms' | 'radio-toggle'
+  | 'gunshot' | 'automatic' | 'scattergun' | 'reload' | 'empty' | 'body-impact' | 'metal-impact' | 'concrete-impact' | 'explosion'
+  | 'precision-shot' | 'heavy-shot' | 'suppressed-shot' | 'electric' | 'flame' | 'throw' | 'heal' | 'armor' | 'spray' | 'launch'
+  | 'bullet-hit' | 'bike-mount' | 'wreck' | 'draw' | 'holster' | 'ready' | 'busted' | 'down' | 'fail' | 'cash';
+export type InterfaceCue = 'ui-move' | 'ui-select' | 'ui-back';
+const RECORDED: Partial<Record<AudioCue, CityFoley>> = {
+  pager: 'pager', swing: 'swing', hit: 'hit', dodge: 'dodge', alert: 'alert', repair: 'repair', door: 'door', ignition: 'ignition',
+  handoff: 'handoff', pickup: 'pickup', 'first-aid': 'first-aid', reel: 'reel', forms: 'forms', 'radio-toggle': 'radio-toggle',
+  'suppressed-shot': 'suppressed', throw: 'throw', heal: 'heal', armor: 'armor', 'bullet-hit': 'bullet-body',
+  'bike-mount': 'bike-mount', wreck: 'wreck', draw: 'draw', holster: 'holster', ready: 'ready',
+  busted: 'busted', down: 'down', fail: 'fail', cash: 'cash',
+};
+/** How far a positioned recording carries, in metres. */
+const REACH: Partial<Record<AudioCue, number>> = { wreck: 90, 'suppressed-shot': 35, 'bullet-hit': 40 };
 
 export interface AudioCueOptions { weapon?: WeaponId; strength?: number }
 export const AUDIO_TRANSIENT_LIMIT = 72;
-const COMBAT_CUES = new Set<AudioCue>(['gunshot', 'automatic', 'scattergun', 'reload', 'weapon-ready', 'weapon-equip',
-  'empty', 'body-impact', 'metal-impact', 'concrete-impact', 'precision-shot', 'heavy-shot', 'suppressed-shot', 'electric', 'flame', 'throw', 'heal', 'armor', 'spray', 'launch', 'explosion', 'swing', 'hit']);
+const COMBAT_CUES = new Set<AudioCue>(['gunshot', 'automatic', 'scattergun', 'reload', 'ready', 'draw', 'holster',
+  'empty', 'body-impact', 'bullet-hit', 'metal-impact', 'concrete-impact', 'precision-shot', 'heavy-shot', 'suppressed-shot', 'electric', 'flame', 'throw', 'heal', 'armor', 'spray', 'launch', 'explosion', 'swing', 'hit']);
 const WEAPON_SOUND = {
   sidearm: { crack: 2900, attack: .15, body: 155, end: 54, bass: .105, tail: 910, length: .18, tailLevel: .064, casing: .25 },
   automatic: { crack: 3500, attack: .112, body: 179, end: 76, bass: .075, tail: 1260, length: .105, tailLevel: .037, casing: .20 },
@@ -38,6 +52,23 @@ export interface AudioFrame {
   walking?: boolean;
   sprinting?: boolean;
   sneaking?: boolean;
+  rain?: number;
+  wind?: number;
+  wet?: number;
+  thunder?: number;
+  /** Listener and city context for the recorded street layers. */
+  x?: number;
+  z?: number;
+  vehicleKind?: VehicleKind;
+  vehicleBody?: RideBody;
+  vehicleHealth?: number;
+  horn?: boolean;
+  /** Panicking pedestrians near the listener. */
+  panic?: Vec2 & { count: number };
+  patrol?: Vec2;
+  traffic?: readonly TrafficSample[];
+  station?: RadioStationId;
+  radioOn?: boolean;
   /** Presentation follows the simulation clock, so cancelled reloads stay silent. */
   combat?: { equipped: WeaponId; reloadWeapon: FirearmId | null; reloadTimer: number };
 }
@@ -56,6 +87,9 @@ const scores = {
 
 export class AudioEngine {
   opening?: OpeningVoicePlayer;
+  private arsenal?: WeaponSoundBank;
+  private city?: CitySoundBank;
+  private lastUpdate = 0;
   private context: AudioContext | null = null;
   private master: GainNode | null = null;
   private music: GainNode | null = null;
@@ -63,11 +97,15 @@ export class AudioEngine {
   private ambience: GainNode | null = null;
   private effects: GainNode | null = null;
   private vehicle: GainNode | null = null;
+  /** Menu clicks bypass the pause mute, so they are heard on the menus themselves. */
+  private interface: GainNode | null = null;
   private engineBody: OscillatorNode | null = null;
   private engineHarmonic: OscillatorNode | null = null;
   private engineFilter: BiquadFilterNode | null = null;
   private engineGain: GainNode | null = null;
   private roadGain: GainNode | null = null;
+  private rainGain: GainNode | null = null;
+  private windGain: GainNode | null = null;
   private tireGain: GainNode | null = null;
   private siren: OscillatorNode | null = null;
   private sirenHarmony: OscillatorNode | null = null;
@@ -82,7 +120,8 @@ export class AudioEngine {
   private readonly nodes = new Set<AudioNode>();
   private voiceGroup: 'weapon' | 'reload' | null = null;
   private lastCombatEventId = -1;
-  private reloadAudio: { weapon: FirearmId; progress: number } | null = null;
+  /** A recorded reload take carries its own handling, so the phase clicks stay quiet under it. */
+  private reloadAudio: { weapon: FirearmId; progress: number; recorded?: boolean } | null = null;
   private transientSeed = 0x6a09e667;
   private enabled = true;
   private volume = 0.6;
@@ -96,6 +135,9 @@ export class AudioEngine {
   private lastCue = new Map<AudioCue, number>();
   private pursuit: PursuitAudioState = 'clear';
   private nextFootstep = 0;
+  private thunderActive = false;
+  private flame?: Vec2 & { until: number };
+  private spray?: Vec2 & { until: number };
 
   /** Call from a click, keyboard press, or gamepad start gesture. */
   async start(): Promise<void> {
@@ -106,6 +148,10 @@ export class AudioEngine {
       try {
         this.context = new Constructor({ latencyHint: 'interactive' });
         this.buildGraph(this.context);
+        this.arsenal = new WeaponSoundBank(this.context, this.effects!);
+        void this.arsenal.preload();
+        this.city = new CitySoundBank(this.context, { ambience: this.ambience!, vehicle: this.vehicle!, effects: this.effects!, interface: this.interface! });
+        void this.city.preload();
       } catch {
         // Audio is an enhancement: unavailable devices must not block play.
         this.dispose();
@@ -119,7 +165,7 @@ export class AudioEngine {
 
   setEnabled(enabled: boolean): void {
     this.enabled = enabled;
-    if (!enabled) this.clearCombatAudio();
+    if (!enabled) { this.clearCombatAudio(); this.arsenal?.silence(); this.city?.silence(); }
     this.refreshMaster();
     if (enabled && this.context?.state === 'suspended') {
       void this.context.resume().catch(() => undefined);
@@ -172,6 +218,7 @@ export class AudioEngine {
     this.paused = paused;
     if (paused) this.clearCombatAudio();
     this.opening?.setPaused(paused);
+    if (paused) { this.arsenal?.silence(); this.city?.silence(); }
     this.refreshMaster();
     if (this.context) this.nextStep = this.context.currentTime + 0.07;
   }
@@ -184,26 +231,52 @@ export class AudioEngine {
     const throttle = clamp(Math.abs(frame.throttle), 0, 1);
     this.setPaused(frame.paused);
     this.pursuit = frame.pursuit;
+    const listener = frame.x !== undefined && frame.z !== undefined ? { x: frame.x, z: frame.z } : undefined;
+    const dt = clamp(now - (this.lastUpdate || now), 0, .1);
+    this.lastUpdate = now;
+    const city = listener && this.enabled && !frame.paused ? this.city : undefined;
+    const thunder = (frame.thunder ?? 0) > .12;
+    if (thunder && !this.thunderActive && this.enabled && !frame.paused && this.ambience && !city?.thunder(.6 + (frame.rain ?? .6) * .4)) {
+      this.noiseHit(now, 1.9, .25, 150, 'lowpass', this.ambience);
+      this.noiseHit(now + .46, 2.3, .16, 88, 'lowpass', this.ambience);
+    }
+    this.thunderActive = thunder;
+    if (this.flame && now > this.flame.until) this.flame = undefined;
+    if (this.spray && now > this.spray.until) this.spray = undefined;
     this.updateWeaponAudio(frame, now);
     if (!frame.paused && !frame.inVehicle && frame.walking && this.effects && now >= this.nextFootstep) {
-      this.noiseHit(now, .065, frame.sneaking ? .018 : frame.sprinting ? .07 : .045, 650, 'lowpass', this.effects);
+      const gait = frame.sneaking ? 'sneak' : frame.sprinting ? 'sprint' : 'walk';
+      if (!city?.footstep(listener!, gait)) this.noiseHit(now, .065, frame.sneaking ? .018 : frame.sprinting ? .07 : .045, 650, 'lowpass', this.effects);
       this.nextFootstep = now + (frame.sneaking ? .53 : frame.sprinting ? .24 : .36);
     }
 
     const speaking = !!this.opening?.scene;
+    city?.update({
+      listener: listener!, inVehicle: frame.inVehicle, vehicleKind: frame.vehicleKind, vehicleBody: frame.vehicleBody, vehicleHealth: frame.vehicleHealth ?? 100,
+      speed, throttle, handbrake: frame.handbrake, horn: frame.horn, rain: frame.rain ?? .62, wind: frame.wind ?? .46, wet: frame.wet ?? .9,
+      pursuit: frame.pursuit, patrol: frame.patrol, traffic: frame.traffic ?? [], station: frame.station, radioOn: !!frame.radioOn, speaking,
+      flame: this.flame, spray: this.spray, panic: frame.panic,
+    }, dt);
+    // A decoded recording replaces its procedural stand-in; the stand-in stays if a file never arrives.
+    const recordedEngine = !!city?.ready(engineFor(frame.vehicleKind, frame.vehicleBody));
+    const recordedRoad = !!city?.ready('car-wet-roll');
+    const recordedRain = !!city?.ready('wx-street-rain');
+    const recordedSiren = !!city?.ready('car-patrol-siren') && !!frame.patrol;
     if (this.ambience) this.target(this.ambience.gain, speaking ? .40 : .70, .18);
     if (this.vehicle) this.target(this.vehicle.gain, frame.inVehicle ? (speaking ? .50 : 1) : 0, .16);
     if (this.engineBody) this.target(this.engineBody.frequency, 39 + speed * 1.65 + throttle * 19, 0.1);
     if (this.engineHarmonic) this.target(this.engineHarmonic.frequency, 78 + speed * 3.3 + throttle * 38, 0.09);
     if (this.engineFilter) this.target(this.engineFilter.frequency, 260 + speed * 15 + throttle * 320, 0.15);
-    if (this.engineGain) this.target(this.engineGain.gain, 0.08 + throttle * 0.046 + speed * 0.0007, 0.08);
-    if (this.roadGain) this.target(this.roadGain.gain, 0.002 + Math.min(speed, 45) * 0.0008, 0.15);
+    if (this.engineGain) this.target(this.engineGain.gain, recordedEngine ? 0 : 0.08 + throttle * 0.046 + speed * 0.0007, 0.08);
+    if (this.roadGain) this.target(this.roadGain.gain, recordedRoad ? 0 : .002 + Math.min(speed, 45) * (.00043 + .00042 * (frame.wet ?? .9)), .15);
+    if (this.rainGain) this.target(this.rainGain.gain, recordedRain ? 0 : (frame.rain ?? .62) * .088, .65);
+    if (this.windGain) this.target(this.windGain.gain, .010 + (frame.wind ?? .46) * .053, .9);
     if (this.tireGain) this.target(this.tireGain.gain, frame.handbrake && speed > 5 ? Math.min(speed / 35, 1) * 0.075 : 0, 0.055);
 
     // A restrained, breathing alert layer. Search is audibly quieter than chase.
     const chaseLevel = frame.pursuit === 'pursuit' ? 0.019 : frame.pursuit === 'alert' ? 0.014 : frame.pursuit === 'searching' ? 0.0035 : 0;
     const breathing = 0.65 + Math.sin(now * 0.7) * 0.35;
-    if (this.sirenGain) this.target(this.sirenGain.gain, chaseLevel * breathing * (speaking ? .65 : 1), 0.32);
+    if (this.sirenGain) this.target(this.sirenGain.gain, recordedSiren ? 0 : chaseLevel * breathing * (speaking ? .65 : 1), 0.32);
     if (this.siren) this.target(this.siren.frequency, 650 + Math.sin(now * 3.7) * 190, 0.025);
     if (this.sirenHarmony) this.target(this.sirenHarmony.frequency, 845 + Math.sin(now * 3.7 + 0.32) * 150, 0.025);
     if (this.sirenPan) this.target(this.sirenPan.pan, Math.sin(now * 0.31) * 0.35, 0.2);
@@ -226,8 +299,10 @@ export class AudioEngine {
       this.nextStep += (score ? 60 / score.bpm / 4 : 60 / 82 / 2) + swing;
       scheduled++;
     }
+    // The recorded ferry horn is a positioned emitter at South Ferry Terminal.
+    const ferryFar = listener ? Math.hypot(listener.x + 360, listener.z - 107) > 480 : false;
     if (now >= this.nextHorn && frame.pursuit === 'clear') {
-      this.harborHorn(now);
+      if (!city?.ready('loc-ferry-horn') && !ferryFar) this.harborHorn(now);
       this.nextHorn = now + 48;
     }
   }
@@ -235,6 +310,7 @@ export class AudioEngine {
   playPhoneRing(listener: Vec2): void {
     const ctx = this.context;
     if (!ctx || ctx.state !== 'running' || !this.enabled || this.paused || !this.effects) return;
+    if (this.city?.play('payphone', 0, HARBOR_PHONE, 32)) return;
     const level = .055 * Math.max(0, 1 - Math.hypot(listener.x - HARBOR_PHONE.x, listener.z - HARBOR_PHONE.z) / 32);
     for (const offset of [0, .31]) {
       for (const frequency of [440, 480]) this.tone(frequency, ctx.currentTime + offset, .22, level, 'triangle', this.effects);
@@ -242,26 +318,47 @@ export class AudioEngine {
   }
 
   /** One report per authoritative attack; scatter pellets never multiply the audio. */
-  combatEvent(event: GameEvent, equipped?: WeaponId, impactAudible = true): void {
+  combatEvent(event: GameEvent, listener?: Vec2, equipped?: WeaponId, impactAudible = true): void {
     if (event.id === this.lastCombatEventId) return;
     this.lastCombatEventId = event.id;
+    // Recorded takes lead when decoded; a damage thump below still layers on body hits.
+    const recorded = !!listener && this.enabled && !this.paused && !!this.arsenal?.playCatalog(event, listener);
+    if (recorded && event.key === 'weapon_reload') {
+      this.cancelReloadAudio();
+      if (equipped && equipped !== 'unarmed') this.reloadAudio = { weapon: equipped, progress: 0, recorded: true };
+      return;
+    }
+    if (recorded && event.key === 'weapon_fired') return;
+    const at = event.x !== undefined && event.z !== undefined ? { x: event.x, z: event.z } : undefined;
+    const now = this.context?.currentTime ?? 0;
     if (event.key === 'weapon_fired' && event.shot) {
-      const weapon = WEAPONS[event.shot.weapon];
+      const weapon = WEAPONS[event.shot.weapon], muzzle = { x: event.shot.fromX, z: event.shot.fromZ };
+      // The flame stream is one held loop, refreshed by each tick of fire.
+      if (weapon.mode === 'beam') this.flame = { ...muzzle, until: now + .3 };
+      if (weapon.mode === 'beam' && this.city?.ready('wpn-flame')) return;
       this.play(weapon.effect === 'stun' ? 'electric' : weapon.mode === 'beam' ? 'flame'
         : weapon.noiseRadius < 40 ? 'suppressed-shot' : weapon.category === 'shotgun' ? 'scattergun'
         : weapon.category === 'precision' ? 'precision-shot' : weapon.category === 'heavy' ? 'heavy-shot'
-        : weapon.automatic || weapon.burstCount ? 'automatic' : weapon.damage >= 50 ? 'heavy-shot' : 'gunshot');
+        : weapon.automatic || weapon.burstCount ? 'automatic' : weapon.damage >= 50 ? 'heavy-shot' : 'gunshot', 0, muzzle);
+      // Recorded shots carry their own surface hits; the procedural stand-in adds them here.
       if (impactAudible && (event.shot.hitKind === 'metal' || event.shot.hitKind === 'concrete') && weapon.effect !== 'burn' && weapon.effect !== 'stun') {
-        this.play(event.shot.hitKind === 'metal' ? 'metal-impact' : 'concrete-impact');
+        this.play(event.shot.hitKind === 'metal' ? 'metal-impact' : 'concrete-impact', 0, { x: event.shot.toX, z: event.shot.toZ });
       }
-    } else if (event.key === 'weapon_reload') this.play('reload', { weapon: equipped });
-    else if (event.key === 'weapon_reloaded') this.play('weapon-ready', { weapon: equipped });
-    else if (event.key === 'weapon_changed') this.play('weapon-equip', { weapon: equipped });
+    } else if (event.key === 'weapon_reload') this.play('reload', 0, undefined, { weapon: equipped });
+    // Draw and holster are heard from the hand in main.ts, which covers both arsenals.
+    else if (event.key === 'weapon_reloaded') this.play('ready', 0, undefined, { weapon: equipped });
     else if (event.key === 'weapon_empty') this.play('empty');
     else if (event.key === 'damage_impact' && event.impact && ['civilian', 'npc', 'player'].includes(event.impact.targetKind)) {
-      if (event.impact.source !== 'fire' && event.impact.source !== 'electric') this.play(event.impact.source === 'melee' ? 'hit' : 'body-impact', { strength: event.impact.strength });
+      const source = event.impact.source;
+      if (source !== 'fire' && source !== 'electric') this.play(source === 'melee' ? 'hit' : source === 'firearm' ? 'bullet-hit' : 'body-impact', 0, at, { strength: event.impact.strength });
     }
-    if (event.effect) {
+    if (event.effect && (event.effect.kind === 'extinguish' || event.effect.kind === 'smoke') && at) {
+      // A smoke canister hisses for a moment; the extinguisher holds while the trigger does.
+      this.spray = { ...at, until: now + (event.effect.kind === 'smoke' ? 1.6 : .3) };
+      if (this.city?.ready('wpn-spray')) return;
+    }
+    if (event.effect?.kind === 'fire' && at) this.flame = { ...at, until: now + .9 };
+    if (event.effect && !(recorded && (event.effect.kind === 'explosion' || event.effect.kind === 'stun'))) {
       const kind = event.effect.kind;
       this.play(kind === 'explosion' ? 'explosion' : kind === 'stun' ? 'electric' : kind === 'melee' ? 'swing'
         : kind === 'heal' ? 'heal' : kind === 'armor' ? 'armor' : kind === 'repair' ? 'repair'
@@ -270,13 +367,17 @@ export class AudioEngine {
     }
   }
 
-  play(cue: AudioCue, options: AudioCueOptions = {}): void {
+  /** A gameplay cue. A position makes a recorded take pan and fade from the listener. */
+  play(cue: AudioCue, delay = 0, at?: Vec2, options: AudioCueOptions = {}): void {
     const context = this.context;
     if (!context || context.state !== 'running' || !this.enabled || this.paused || !this.effects || this.disposed) return;
-    const now = context.currentTime;
-    const gap = cue === 'impact' || cue === 'body-impact' ? .12 : cue === 'pager' ? .6 : cue === 'empty' ? .22 : cue === 'explosion' ? .3 : cue === 'flame' || cue === 'spray' ? .2 : cue === 'electric' ? .14 : .05;
+    const now = context.currentTime + delay;
+    const gap = cue === 'impact' || cue === 'body-impact' || cue === 'bullet-hit' ? .12 : cue === 'pager' ? .6 : cue === 'empty' ? .22 : cue === 'explosion' ? .3
+      : cue === 'flame' || cue === 'spray' ? .2 : cue === 'electric' ? .14 : cue === 'busted' || cue === 'down' || cue === 'fail' ? 1.5 : .05;
     if (now - (this.lastCue.get(cue) ?? -10) < gap) return;
     this.lastCue.set(cue, now);
+    const recorded = RECORDED[cue];
+    if (recorded && this.city?.play(recorded, delay, at, REACH[cue])) return;
     this.voiceGroup = cue === 'reload' ? 'reload' : COMBAT_CUES.has(cue) ? 'weapon' : null;
     try { switch (cue) {
       case 'pager':
@@ -351,20 +452,22 @@ export class AudioEngine {
         this.mechanism(now + .018, weapon === 'scattergun' ? 410 : 720, .035);
         break;
       }
-      case 'weapon-ready':
+      case 'ready':
         this.cancelReloadAudio();
         this.mechanism(now, options.weapon === 'scattergun' ? 340 : options.weapon === 'automatic' ? 570 : 760, .04);
         break;
-      case 'weapon-equip':
+      case 'draw':
+      case 'holster':
         this.cancelReloadAudio();
         this.noiseHit(now, .075, .026, 1150, 'bandpass', this.effects);
-        if (options.weapon !== 'unarmed') this.mechanism(now + .04, 530, .024);
+        if (cue === 'draw') this.mechanism(now + .04, 530, .024);
         break;
       case 'empty':
         this.noiseHit(now, .025, .04, 2200, 'bandpass', this.effects);
         this.tone(440, now, .035, .025, 'triangle', this.effects, 240);
         break;
       case 'body-impact':
+      case 'bullet-hit':
         { const strength = .45 + clamp(options.strength ?? .8, 0, 1) * .55;
           this.noiseHit(now, .045, .085 * strength, 1350, 'bandpass', this.effects);
           this.noiseHit(now + .008, .14, .10 * strength, 480, 'lowpass', this.effects);
@@ -392,9 +495,39 @@ export class AudioEngine {
         this.tone(207.65, now + .08, .6, .03, 'sine', this.effects);
         break;
       case 'reward':
+      case 'cash':
         [74, 77, 81].forEach((note, i) => this.tone(midi(note), now + i * 0.11, 0.42, 0.09, 'sine', this.effects!));
         break;
+      case 'bike-mount':
+        this.noiseHit(now, .09, .09, 900, 'bandpass', this.effects);
+        break;
+      case 'wreck':
+        this.noiseHit(now, .5, .26, 700, 'lowpass', this.effects);
+        this.tone(55, now, .6, .16, 'sine', this.effects, 30);
+        break;
+      case 'busted':
+        [62, 58].forEach((note, i) => this.tone(midi(note), now + i * .22, .5, .08, 'triangle', this.effects!));
+        break;
+      case 'down':
+        this.tone(midi(45), now, 1.6, .09, 'sine', this.effects, midi(38));
+        break;
+      case 'fail':
+        [57, 56].forEach((note, i) => this.tone(midi(note), now + i * .3, .7, .07, 'sine', this.effects!));
+        break;
+      case 'door':
+        this.noiseHit(now, .12, .14, 420, 'lowpass', this.effects);
+        this.tone(88, now, .14, .08, 'sine', this.effects, 52);
+        break;
+      case 'ignition':
+      case 'radio-toggle':
+        this.noiseHit(now, .035, .04, 2400, 'bandpass', this.effects);
+        break;
       case 'interact':
+      case 'handoff':
+      case 'pickup':
+      case 'first-aid':
+      case 'reel':
+      case 'forms':
         this.tone(510, now, 0.045, 0.055, 'triangle', this.effects, 290);
         this.noiseHit(now, 0.055, 0.06, 1700, 'bandpass', this.effects);
         break;
@@ -445,8 +578,10 @@ export class AudioEngine {
     }
     const weapon = combat.reloadWeapon;
     const progress = clamp(1 - combat.reloadTimer / WEAPONS[weapon].reloadTime, 0, 1);
-    const previous = this.reloadAudio?.weapon === weapon ? this.reloadAudio.progress : progress;
-    this.reloadAudio = { weapon, progress };
+    const same = this.reloadAudio?.weapon === weapon;
+    const previous = same ? this.reloadAudio!.progress : progress, recorded = same && !!this.reloadAudio!.recorded;
+    this.reloadAudio = { weapon, progress, recorded };
+    if (recorded) return;
     // Resuming, restoring or jumping a frame never catches up a queue of old handling sounds.
     if (progress < previous || progress - previous > .3) return;
     const phases = weapon === 'scattergun' ? SCATTERGUN_PHASES : MAGAZINE_PHASES;
@@ -510,11 +645,44 @@ export class AudioEngine {
     source.onended = cleanup;
   }
 
+  /** Menu navigation. Plays on the interface bus, so it is heard while the game is paused. */
+  ui(cue: InterfaceCue): void {
+    const context = this.context, bus = this.interface;
+    if (!context || context.state !== 'running' || !this.enabled || !bus || this.disposed) return;
+    const now = context.currentTime;
+    if (now - (this.lastCue.get(cue as AudioCue) ?? -10) < .05) return;
+    this.lastCue.set(cue as AudioCue, now);
+    if (this.city?.play(cue)) return;
+    const frequency = cue === 'ui-move' ? 1180 : cue === 'ui-select' ? 880 : 560;
+    this.tone(frequency, now, .04, cue === 'ui-move' ? .02 : .035, 'triangle', bus, cue === 'ui-back' ? 420 : undefined);
+  }
+
+  /** Collision feedback scaled by the simulation impulse (4.5 and up). */
+  collision(impulse: number, at: Vec2): void {
+    const context = this.context;
+    if (!context || context.state !== 'running' || !this.enabled || this.paused || this.disposed) return;
+    const now = context.currentTime;
+    if (now - (this.lastCue.get('impact') ?? -10) < .16) return;
+    if (this.city?.collision(impulse, at)) { this.lastCue.set('impact', now); return; }
+    this.play('impact');
+  }
+
+  playWeapon(fx: WeaponEffect, origin: Vec2, listener: Vec2, world?: WorldDefinition): void {
+    const context = this.context, bus = this.effects;
+    if (context?.state !== 'running' || !bus || !this.enabled || this.paused || this.disposed) return;
+    if (this.arsenal?.play(fx, origin, listener, world)) return;
+    const blast = fx.kind === 'blast';
+    const level = fx.kind === 'shot' ? .27 : blast ? .42 : .075;
+    this.noiseHit(context.currentTime, blast ? .27 : .06, level, blast ? 480 : 1800, 'lowpass', bus);
+  }
+
   /** Terminal cleanup, including voices that were scheduled but not yet played. */
   dispose(): void {
     if (this.disposed) return;
     this.disposed = true;
     this.opening?.dispose();
+    this.arsenal?.dispose();
+    this.city?.dispose();
     for (const source of this.voices) this.stopVoice(source);
     for (const source of this.continuous) {
       try { source.stop(); } catch { /* Already stopped. */ }
@@ -568,6 +736,9 @@ export class AudioEngine {
     effectsLimiter.release.value = .12;
     this.effects.connect(effectsLimiter);
     effectsLimiter.connect(limiter);
+    this.interface = this.keep(context.createGain());
+    this.interface.gain.value = 0;
+    this.interface.connect(context.destination);
     this.music = this.keep(context.createGain());
     this.music.gain.value = this.musicVolume;
     this.radioFilter = this.keep(context.createBiquadFilter());
@@ -577,8 +748,8 @@ export class AudioEngine {
     this.radioFilter.connect(limiter);
 
     this.noiseBuffer = this.makeNoise(context);
-    this.loopNoise(this.ambience, 0.065, 3100, 'lowpass', 0.3, -0.25);
-    this.loopNoise(this.ambience, 0.014, 6500, 'highpass', 0.4, 0.4);
+    this.windGain = this.loopNoise(this.ambience, .025, 560, 'lowpass', .54, -.25);
+    this.rainGain = this.loopNoise(this.ambience, .045, 3400, 'highpass', .4, .35);
 
     this.engineFilter = this.keep(context.createBiquadFilter());
     this.engineFilter.type = 'lowpass';
@@ -668,6 +839,7 @@ export class AudioEngine {
 
   private refreshMaster(): void {
     if (this.master && this.context) this.target(this.master.gain, this.enabled && !this.paused ? this.volume : 0, 0.12);
+    if (this.interface && this.context) this.target(this.interface.gain, this.enabled ? this.volume : 0, 0.05);
   }
 
   private target(param: AudioParam, value: number, timeConstant: number): void {

@@ -89,9 +89,9 @@ function emit(type: GameEvent['type'], key: string, extra: Partial<GameEvent> = 
     audio.play(event.shot?.weapon === 'automatic' ? 'automatic' : event.shot?.weapon === 'scattergun' ? 'scattergun' : 'gunshot');
     if (event.shot?.hitKind === 'metal' || event.shot?.hitKind === 'concrete') audio.play(event.shot.hitKind === 'metal' ? 'metal-impact' : 'concrete-impact');
   }
-  if (key === 'weapon_reload') audio.play('reload', { weapon: state.combat.equipped });
-  if (key === 'weapon_reloaded') audio.play('weapon-ready', { weapon: state.combat.equipped });
-  if (key === 'damage_impact' && event.impact) audio.play('body-impact', { strength: event.impact.strength });
+  if (key === 'weapon_reload') audio.play('reload', 0, undefined, { weapon: state.combat.equipped });
+  if (key === 'weapon_reloaded') audio.play('ready', 0, undefined, { weapon: state.combat.equipped });
+  if (key === 'damage_impact' && event.impact) audio.play('body-impact', 0, undefined, { strength: event.impact.strength });
 }
 function reset(name: Case): void {
   currentCase = name; state = structuredClone(initial); elapsed = 0; steps = 0; eventSerial = 0; accumulator = 0; recent = [];

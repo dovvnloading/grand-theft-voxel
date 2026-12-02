@@ -32,6 +32,45 @@ function setup() {
   };
 }
 
+test('both arsenals have edge-triggered hotkeys that respect custom bindings and the radio key', () => {
+  const env = setup();
+  try {
+    env.input.enabled = true; env.input.inVehicle = false;
+    let locker = 0, radio = 0, arsenal = 0;
+    env.input.onLocker = () => locker++; env.input.onRadio = () => radio++; env.input.onArsenal = () => arsenal++;
+    env.key('keydown', 'KeyL'); assert.equal(locker, 1);
+    env.key('keydown', 'KeyB'); assert.equal(arsenal, 1, 'B still opens the catalog arsenal');
+    // Shift+1-8 draws a street-supply weapon; plain 1-4 select catalog slots.
+    env.key('keydown', 'ShiftLeft'); env.key('keydown', 'Digit8');
+    let sampled = env.input.sample(); assert.equal(sampled.equip, 'eventide'); assert.equal(sampled.weaponSlot, undefined);
+    assert.equal(env.input.sample().equip, undefined, 'edge-triggered');
+    env.key('keyup', 'ShiftLeft');
+    env.key('keydown', 'Digit2'); sampled = env.input.sample(); assert.equal(sampled.weaponSlot, 1); assert.equal(sampled.equip, undefined);
+    env.key('keydown', 'Digit0'); assert.equal(env.input.sample().equip, 'unarmed');
+    env.key('keydown', 'KeyX'); assert.equal(env.input.sample().reload, true);
+    env.key('keydown', 'KeyR'); assert.equal(radio, 1); assert.equal(env.input.sample().reload, false);
+    env.input.bindings = { ...env.input.bindings, attack: 'Digit2' };
+    env.key('keydown', 'Digit2'); sampled = env.input.sample();
+    assert.equal(sampled.attack, true); assert.equal(sampled.equip, undefined); assert.equal(sampled.weaponSlot, undefined);
+  } finally { env.close(); }
+});
+
+test('a controller can drive and aim a sidearm independently and open each arsenal once per press', () => {
+  const env = setup();
+  try {
+    env.input.enabled = true; env.input.inVehicle = true; env.input.driveBy = true;
+    let locker = 0, arsenal = 0; env.input.onLocker = () => locker++; env.input.onArsenal = () => arsenal++;
+    env.pad.axes.push(1, 0); env.pad.buttons[11].pressed = true; env.pad.buttons[7].value = .8;
+    const sample = env.input.sample(); assert.equal(sample.attack, true); assert.ok(sample.aimX! > .8); assert.equal(sample.throttle, .8);
+    assert.equal(locker, 0, 'R3 fires from the car rather than opening the locker');
+    env.input.driveBy = false; assert.equal(env.input.sample().attack, false);
+    env.pad.buttons[11].pressed = false; env.pad.buttons[7].value = 0; env.input.sample();
+    env.input.inVehicle = false;
+    env.pad.buttons[11].pressed = true; env.input.sample(); env.input.sample(); assert.equal(locker, 1);
+    env.pad.buttons[12].pressed = true; env.input.sample(); env.input.sample(); assert.equal(arsenal, 1);
+  } finally { env.close(); }
+});
+
 test('controller menus repeat navigation deliberately and activate/back only on a press edge', () => {
   const env = setup();
   try {

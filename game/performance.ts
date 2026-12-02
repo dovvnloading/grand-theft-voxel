@@ -3,6 +3,8 @@
  * The caller excludes menus, hidden tabs and the first interval after resuming.
  * Nothing in this module reads device identity, persists data or sends telemetry.
  */
+import type { SeasonSetting, WeatherSetting } from './climate';
+
 export interface PerformanceMetadata {
   version: string;
   viewport: { width: number; height: number };
@@ -10,6 +12,8 @@ export interface PerformanceMetadata {
   quality: 'high' | 'low';
   reducedMotion: boolean;
   reducedFlashes: boolean;
+  season?: SeasonSetting;
+  weather?: WeatherSetting;
 }
 
 export interface RenderCounters {
@@ -93,6 +97,8 @@ const copyMetadata = (metadata: PerformanceMetadata): PerformanceMetadata => ({
   quality: metadata.quality,
   reducedMotion: metadata.reducedMotion,
   reducedFlashes: metadata.reducedFlashes,
+  ...(metadata.season && { season: metadata.season }),
+  ...(metadata.weather && { weather: metadata.weather }),
 });
 
 export class PerformanceCapture {
