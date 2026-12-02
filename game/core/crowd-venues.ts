@@ -1,4 +1,4 @@
-import { CITY_LANDMARKS } from '../city-content';
+import { BLUE_HOUR_BUSKER, CITY_LANDMARKS, ferryBoardingWindow } from '../city-content';
 import type { CivilianRole } from '../civilian-cast';
 import type { StreetDetail } from '../city-dressing';
 import dialogue from '../pedestrian-dialogue.json';
@@ -21,7 +21,7 @@ const voices = new Map(dialogue.map(line => [line.key, line.pedestrian]));
 const gatherings: Record<string, GatheringScript> = {
   'rook-venn': ['break', -9, -10, ['mechanic', 'rigger', 'courier', ['stevedore', 'knuckles']]],
   'mercer-diner': ['break', 12, -3, ['server', 'regular', ['stevedore', 'sandwich'], 'cook', 'postie', 'shopper']],
-  'ferry-terminal': ['line', -10, -5, ['ferryman', ['clerk', 'ferry'], 'student', 'courier', ['regular', 'bet'], 'shopper', 'nurse', 'stevedore']],
+  'ferry-terminal': ['line', 0, 0, ['ferryman', ['clerk', 'ferry'], 'student', 'courier', ['regular', 'bet'], 'shopper', 'nurse', 'stevedore']],
   'ship-repair': ['break', -8, -4, [['welder', 'boots'], 'rigger', 'mechanic', 'stevedore', 'courier', 'welder']],
   'low-ward-clinic': ['line', -9, -9, ['nurse', ['pensioner', 'dentist'], 'clerk', ['regular', 'bingo'], 'shopper']],
   'long-night-memorial': ['stalls', -9, -11, ['regular', 'pensioner', 'reporter', 'shopper']],
@@ -39,7 +39,7 @@ const gatherings: Record<string, GatheringScript> = {
   'highwater-gardens': ['break', 9, -8, [['gardener', 'sprinkler'], ['pensioner', 'poodle'], 'runner', ['regular', 'affair'], ['shopper', 'pet-sitter']]],
   'title-office': ['line', -10, -7, ['attorney', ['clerk', 'will'], 'reporter', 'courier', ['regular', 'cake']]],
   'blackglass-palace': ['line', 4, -9, ['stagehand', 'dancer', ['collector', 'vampire'], 'musician', 'dancer', 'student', 'reporter', ['regular', 'cab']]],
-  'blue-hour-arcade': ['audience', 10, -6, ['musician', 'collector', 'student', 'dancer', ['stagehand', 'band'], 'regular', 'musician']],
+  'blue-hour-arcade': ['audience', 0, 0, ['musician', 'collector', 'student', 'dancer', ['stagehand', 'band'], 'regular', 'musician']],
   'lantern-court': ['stalls', 0, 0, ['cook', 'server', 'cook', 'server', 'cook', 'server',
     'shopper', ['dancer', 'earring'], 'collector', 'student', ['regular', 'wallet'], 'shopper',
     'musician', 'dancer', 'collector', ['regular', 'toilet'], 'courier', 'student']],
@@ -87,10 +87,18 @@ export function streetPosts(world: WorldDefinition): StreetPost[] {
   };
   for (const site of CITY_LANDMARKS) {
     const id = site.id === 'mercer-diner' ? 'mercer' : site.site === 'existing' ? site.id : 'city-' + site.id;
-    if (!world.obstacles.some(o => o.id === id)) continue;
+    const building = world.obstacles.find(o => o.id === id);
+    if (!building) continue;
     const script = gatherings[site.id];
     if (!script) continue;
-    const [scene, dx, dz, slots] = script, x = site.position.x + dx, z = site.position.z + dz;
+    const [scene, dx, dz, slots] = script;
+    let x = site.position.x + dx, z = site.position.z + dz;
+    if (site.site === 'terminal') {
+      const sill = ferryBoardingWindow(building);
+      x = sill.x; z = sill.z + 1.42;
+    } else if (scene === 'audience') {
+      x = site.block.x + BLUE_HOUR_BUSKER.x; z = site.block.z + BLUE_HOUR_BUSKER.z;
+    }
     const line = scene === 'line' ? serviceLine(x, z, slots.length - 1, world) : undefined;
     slots.forEach((slot, i) => {
       if (scene === 'line') {

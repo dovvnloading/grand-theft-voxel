@@ -1,4 +1,4 @@
-import { CITY_BOUNDS, CITY_LANDMARKS, districtAt, type CityDistrictId, type CityLandmark } from './city-content';
+import { BLUE_HOUR_BUSKER, CITY_BOUNDS, CITY_LANDMARKS, districtAt, type CityDistrictId, type CityLandmark } from './city-content';
 import { assignBuildingForms, assignBuildingLayouts, cutBuildingLot, isNeighborhoodBuilding, type BuildingForm, type BuildingLayout } from './urban-plan';
 import { RAILWAY_TERMINALS, railwayLotLimits } from './rail-network';
 import { createCityDressing } from './city-dressing';
@@ -214,7 +214,12 @@ function buildLandmark(site: CityLandmark, add: AddFootprint): void {
     case 'headquarters': building('office', 42, 42, 32, -7, 0xb1ab94); break;
     case 'title-office': building('office', 48, 32, 20, -11, 0xa5ad98); break;
     case 'theater': building('club', 52, 38, 18, -7, 0x695367); break;
-    case 'arcade': building('club', 50, 29, 12, -13, 0x506474); for (const dx of [-24, 24]) add('stall', dx, 16, 8, 8, 3.3); break;
+    case 'arcade':
+      building('club', 50, 29, 12, -13, 0x506474);
+      for (const dx of [-24, 24]) add('stall', dx, 16, 8, 8, 3.3);
+      add('cover', BLUE_HOUR_BUSKER.x - 1.25, BLUE_HOUR_BUSKER.z - .75, 1.08, .70, .94, undefined, undefined, 'busker-amp');
+      add('cover', BLUE_HOUR_BUSKER.x + .85, BLUE_HOUR_BUSKER.z + 1.65, 1.75, .78, .42, undefined, undefined, 'busker-case');
+      break;
   }
 }
 export interface WorldDefinition {

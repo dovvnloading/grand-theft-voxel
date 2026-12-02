@@ -12,6 +12,7 @@ import { vehicleSpec, VEHICLE_CATALOG } from '../game/vehicle-catalog';
 import { createStreetLife, MAX_CIVILIAN_PARTS } from '../game/render/street-life';
 import { CIVILIAN_CAST } from '../game/civilian-cast';
 import { WORLD } from '../game/world';
+import { NIGHT_JOBS, nightPoint } from '../game/night-work';
 
 function openWorld(): WorldDefinition {
   return { bounds: { minX: -100, maxX: 100, minZ: -100, maxZ: 100 },
@@ -198,6 +199,9 @@ test('a displaced walker takes a clear path around cover and physically rejoins 
 test('the ferry serves passengers in order and the queue advances into vacated places', () => {
   const state = createGame(WORLD), lead = state.crowd.find(p => p.id === 'civilian-227')!;
   const circuit = lead.post!.circuit!;
+  const job = NIGHT_JOBS.find(row => row.id === 'last-boat')!;
+  const shutter = nightPoint(job, job.props.find(prop => prop.id === 'shutter')!);
+  assert.ok(circuit.every(mark => Math.hypot(mark.x - shutter.x, mark.z - shutter.z) > 7), 'the ticket line clears the rescue');
   state.crowd = state.crowd.filter(p => p.post?.circuit === circuit);
   state.vehicles = [];
   const served: string[] = [];
