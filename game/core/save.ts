@@ -1,5 +1,7 @@
 import { TEST_DONE, TEST_CAR } from '../siren-test';
 import { createGame, resetCheckpoint } from './simulation';
+import { AMMO, freshLoadout, isWeapon, WEAPONS, WEAPON_IDS, type AmmoId, type Loadout } from '../arsenal';
+import { SUPPLY_SITES, weaponReleased } from '../supplies';
 import { createCampaign } from './campaign';
 import { PROLOGUE_STAGES } from '../content';
 import { awaitingTicket } from './prologue';
@@ -21,6 +23,45 @@ const fail = (message: string): never => { throw new SaveValidationError(message
 const object = (v: unknown, label: string): Record<string, unknown> => v !== null && typeof v === 'object' && !Array.isArray(v) ? v as Record<string, unknown> : fail(`${label} is missing or invalid.`);
 const number = (v: unknown, label: string, lo = 0, hi = 1e9, integer = false): number => typeof v === 'number' && Number.isFinite(v) && v >= lo && v <= hi && (!integer || Number.isInteger(v)) ? v : fail(`${label} is out of range.`);
 const boolean = (v: unknown, label: string): boolean => typeof v === 'boolean' ? v : fail(`${label} is invalid.`);
+function readLoadout(value: unknown, progress: Pick<GameState, 'city' | 'campaign' | 'mission'>, time: number): Loadout {
+  const base = freshLoadout();
+  if (value === undefined) return base;
+  const source = object(value, 'Equipment'), loaded = object(source.loaded, 'Loaded ammunition');
+  if (source.equipped !== 'unarmed' && !isWeapon(source.equipped)) return fail('Unknown equipped weapon.');
+  if (Object.keys(loaded).some(id => !isWeapon(id))) fail('Unknown magazine.');
+  for (const id of WEAPON_IDS) base.loaded[id] = number(loaded[id], WEAPONS[id].name, 0, WEAPONS[id].capacity, true);
+  if (!('owned' in source || 'reserve' in source || 'restockAt' in source || 'partialPacks' in source)) {
+    // Old saves initialized every magazine. Only the equipped slot records an actual player choice.
+    const legacy = freshLoadout(), id = source.equipped;
+    if (id !== 'unarmed' && weaponReleased(progress, id)) {
+      legacy.owned.push(id); legacy.equipped = id; legacy.loaded[id] = base.loaded[id];
+    }
+    return legacy;
+  }
+  if (!Array.isArray(source.owned) || !source.owned.every(isWeapon) ||
+    new Set(source.owned).size !== source.owned.length) return fail('Invalid weapon ownership.');
+  base.owned = [...source.owned];
+  base.equipped = source.equipped;
+  if (base.equipped !== 'unarmed' && !base.owned.includes(base.equipped) ||
+    WEAPON_IDS.some(id => base.loaded[id] > 0 && !base.owned.includes(id)) ||
+    base.owned.some(id => !weaponReleased(progress, id))) fail('The loadout disagrees with earned access.');
+  const reserve = object(source.reserve, 'Ammunition reserve');
+  if (Object.keys(reserve).some(id => !Object.hasOwn(AMMO, id))) fail('Unknown ammunition.');
+  for (const id of Object.keys(AMMO) as AmmoId[]) base.reserve[id] = number(reserve[id], AMMO[id].name, 0, AMMO[id].cap, true);
+  const restocks = object(source.restockAt, 'Supply replenishment');
+  for (const [id, due] of Object.entries(restocks)) {
+    const site = SUPPLY_SITES.find(site => site.id === id);
+    if (!site || site.kind === 'case' || site.kind === 'locker' && !base.owned.includes(site.weapon)) return fail('Invalid supply source.');
+    base.restockAt[id] = number(due, 'Supply replenishment time', 0, time + site.refill.interval + .001);
+  }
+  const partial = source.partialPacks === undefined ? {} : object(source.partialPacks, 'Open ammunition tins');
+  for (const [id, rounds] of Object.entries(partial)) {
+    const site = SUPPLY_SITES.find(site => site.id === id);
+    if (!site || site.kind !== 'ammo' || base.restockAt[id] !== undefined) return fail('Invalid open ammunition tin.');
+    base.partialPacks[id] = number(rounds, 'Rounds remaining in tin', 1, site.refill.amount - 1, true);
+  }
+  return base;
+}
 function readCombat(value: unknown): CombatSnapshot | undefined {
   if (value === undefined) return undefined;
   const data = object(value, 'Equipment');
@@ -183,6 +224,7 @@ function readActors(value: unknown, world: WorldDefinition, campaign: CampaignSt
       lastKnown: { x: number(last.x, 'Actor last known X', world.bounds.minX, world.bounds.maxX), z: number(last.z, 'Actor last known Z', world.bounds.minZ, world.bounds.maxZ) },
       vehicleId: actor.vehicleId as string | null,
     };
+    if (!worker && snapshot.mode === 'downed' && snapshot.health !== 0) fail('A downed guard still has health.');
     if (worker && (snapshot.mode === 'downed' || (!campaign.workerRecruited && snapshot.mode !== 'waiting')
       || (snapshot.mode === 'safe') !== campaign.workerSafe)) fail('The worker state disagrees with the safe checkpoint.');
     if (!worker && (snapshot.mode === 'downed' && snapshot.health !== 0 || snapshot.health === 0 && !['retreat', 'downed'].includes(snapshot.mode))) fail('A downed guard has inconsistent health.');
@@ -280,6 +322,7 @@ export function restoreSave(raw: string, world: WorldDefinition): GameState {
   const data = object(parsed, 'Save');
   if (data.version !== SAVE_VERSION) fail('This save uses an unsupported version.');
   const seed = number(data.seed, 'World seed', 0, 0xffffffff, true);
+  const time = number(data.time, 'Play time', 0, 1e8);
   const cp = object(data.checkpoint, 'Checkpoint'), mission = object(cp.mission, 'Mission');
   const stage = mission.stage;
   if (!PROLOGUE_STAGES.includes(stage as MissionState['stage'])) fail('Unknown mission stage.');
@@ -423,7 +466,7 @@ export function restoreSave(raw: string, world: WorldDefinition): GameState {
   if (sideJob?.carId === null && identities.has(`side-${sideCompleted}`)) fail('An unissued repo ticket has a retained vehicle.');
   const checkpoint: Checkpoint = {
     mission: missionState, cash: number(cp.cash, 'Cash', 0, 10_000_000, true), health: number(cp.health, 'Health', 0, 100),
-    vehicle: playerVehicle, targetVehicle, deliveryVehicle,
+    vehicle: playerVehicle, targetVehicle, deliveryVehicle, loadout: readLoadout(cp.loadout, { city, campaign, mission: missionState }, time),
     rewardLedger: [...rewards], sideCompleted, sideJob, sideVehicle, campaign, campaignVehicles, playerPose, peds, companionVehicle, city, cityVehicle, combat: readCombat(cp.combat),
   };
   const st = object(data.stats, 'Statistics');
@@ -432,7 +475,7 @@ export function restoreSave(raw: string, world: WorldDefinition): GameState {
     pursuitsEscaped: number(st.pursuitsEscaped, 'Pursuits', 0, 1e8, true), completedJobs: number(st.completedJobs, 'Completed jobs', 0, 1e8, true),
   };
   const state = createGame(world, seed);
-  state.checkpoint = checkpoint; state.stats = stats; state.time = number(data.time, 'Play time', 0, 1e8); state.tick = Math.floor(state.time * 60);
+  state.checkpoint = checkpoint; state.stats = stats; state.time = time; state.tick = Math.floor(state.time * 60);
   resetCheckpoint(state, world);
   state.mission.failures = missionState.failures; state.checkpoint.mission.failures = missionState.failures;
   return state;

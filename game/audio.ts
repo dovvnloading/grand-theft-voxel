@@ -1,6 +1,9 @@
 import { OpeningVoicePlayer } from './opening-voice';
 import { HARBOR_PHONE } from './content';
-import type { GameEvent, Vec2, WorldDefinition } from './core/types';
+import { WeaponSoundBank } from './weapon-audio';
+import { CitySoundBank, type CityFoley, type TrafficSample } from './city-audio';
+import type { GameEvent, Vec2, VehicleKind, WorldDefinition } from './core/types';
+import type { WeaponEffect } from './core/types';
 import { WEAPONS } from './weapon-catalog';
 
 /**
@@ -12,8 +15,13 @@ import type { RadioStationId } from './radio-content';
 
 export type PursuitAudioState = 'clear' | 'alert' | 'pursuit' | 'searching' | 'cooldown';
 export type AudioCue = 'pager' | 'impact' | 'reward' | 'interact' | 'repair' | 'complete' | 'swing' | 'hit' | 'dodge' | 'alert'
+  | 'door' | 'ignition' | 'handoff' | 'pickup' | 'first-aid' | 'reel' | 'forms' | 'radio-toggle'
   | 'gunshot' | 'automatic' | 'scattergun' | 'reload' | 'empty' | 'body-impact' | 'explosion'
   | 'precision-shot' | 'heavy-shot' | 'suppressed-shot' | 'electric' | 'flame' | 'throw' | 'heal' | 'armor' | 'spray' | 'launch';
+const RECORDED: Partial<Record<AudioCue, CityFoley>> = {
+  pager: 'pager', swing: 'swing', hit: 'hit', dodge: 'dodge', alert: 'alert', repair: 'repair', door: 'door', ignition: 'ignition',
+  handoff: 'handoff', pickup: 'pickup', 'first-aid': 'first-aid', reel: 'reel', forms: 'forms', 'radio-toggle': 'radio-toggle',
+};
 
 export interface AudioFrame {
   speed: number;
@@ -25,6 +33,19 @@ export interface AudioFrame {
   walking?: boolean;
   sprinting?: boolean;
   sneaking?: boolean;
+  rain?: number;
+  wind?: number;
+  wet?: number;
+  thunder?: number;
+  /** Listener and city context for the recorded street layers. */
+  x?: number;
+  z?: number;
+  vehicleKind?: VehicleKind;
+  vehicleHealth?: number;
+  patrol?: Vec2;
+  traffic?: readonly TrafficSample[];
+  station?: RadioStationId;
+  radioOn?: boolean;
 }
 
 const clamp = (n: number, a: number, b: number) => Math.max(a, Math.min(b, Number.isFinite(n) ? n : a));
@@ -41,6 +62,9 @@ const scores = {
 
 export class AudioEngine {
   opening?: OpeningVoicePlayer;
+  private arsenal?: WeaponSoundBank;
+  private city?: CitySoundBank;
+  private lastUpdate = 0;
   private context: AudioContext | null = null;
   private master: GainNode | null = null;
   private music: GainNode | null = null;
@@ -53,6 +77,8 @@ export class AudioEngine {
   private engineFilter: BiquadFilterNode | null = null;
   private engineGain: GainNode | null = null;
   private roadGain: GainNode | null = null;
+  private rainGain: GainNode | null = null;
+  private windGain: GainNode | null = null;
   private tireGain: GainNode | null = null;
   private siren: OscillatorNode | null = null;
   private sirenHarmony: OscillatorNode | null = null;
@@ -74,6 +100,7 @@ export class AudioEngine {
   private lastCue = new Map<AudioCue, number>();
   private pursuit: PursuitAudioState = 'clear';
   private nextFootstep = 0;
+  private thunderActive = false;
   private lastCombatEventId = -1;
 
   /** Call from a click, keyboard press, or gamepad start gesture. */
@@ -85,6 +112,10 @@ export class AudioEngine {
       try {
         this.context = new Constructor({ latencyHint: 'interactive' });
         this.buildGraph(this.context);
+        this.arsenal = new WeaponSoundBank(this.context, this.effects!);
+        void this.arsenal.preload();
+        this.city = new CitySoundBank(this.context, { ambience: this.ambience!, vehicle: this.vehicle!, effects: this.effects! });
+        void this.city.preload();
       } catch {
         // Audio is an enhancement: unavailable devices must not block play.
         this.dispose();
@@ -98,6 +129,7 @@ export class AudioEngine {
 
   setEnabled(enabled: boolean): void {
     this.enabled = enabled;
+    if (!enabled) { this.arsenal?.silence(); this.city?.silence(); }
     this.refreshMaster();
     if (enabled && this.context?.state === 'suspended') {
       void this.context.resume().catch(() => undefined);
@@ -149,6 +181,7 @@ export class AudioEngine {
     if (this.paused === paused) return;
     this.paused = paused;
     this.opening?.setPaused(paused);
+    if (paused) { this.arsenal?.silence(); this.city?.silence(); }
     this.refreshMaster();
     if (this.context) this.nextStep = this.context.currentTime + 0.07;
   }
@@ -160,26 +193,49 @@ export class AudioEngine {
     const speed = clamp(Math.abs(frame.speed), 0, 90);
     const throttle = clamp(Math.abs(frame.throttle), 0, 1);
     this.setPaused(frame.paused);
+    const thunder = (frame.thunder ?? 0) > .12;
+    if (thunder && !this.thunderActive && this.enabled && !frame.paused && this.ambience) {
+      this.noiseHit(now, 1.9, .25, 150, 'lowpass', this.ambience);
+      this.noiseHit(now + .46, 2.3, .16, 88, 'lowpass', this.ambience);
+    }
+    this.thunderActive = thunder;
     this.pursuit = frame.pursuit;
+    const listener = frame.x !== undefined && frame.z !== undefined ? { x: frame.x, z: frame.z } : undefined;
+    const dt = clamp(now - (this.lastUpdate || now), 0, .1);
+    this.lastUpdate = now;
+    const city = listener && this.enabled && !frame.paused ? this.city : undefined;
     if (!frame.paused && !frame.inVehicle && frame.walking && this.effects && now >= this.nextFootstep) {
-      this.noiseHit(now, .065, frame.sneaking ? .018 : frame.sprinting ? .07 : .045, 650, 'lowpass', this.effects);
+      const gait = frame.sneaking ? 'sneak' : frame.sprinting ? 'sprint' : 'walk';
+      if (!city?.footstep(listener!, gait)) this.noiseHit(now, .065, frame.sneaking ? .018 : frame.sprinting ? .07 : .045, 650, 'lowpass', this.effects);
       this.nextFootstep = now + (frame.sneaking ? .53 : frame.sprinting ? .24 : .36);
     }
 
     const speaking = !!this.opening?.scene;
+    city?.update({
+      listener: listener!, inVehicle: frame.inVehicle, vehicleKind: frame.vehicleKind, vehicleHealth: frame.vehicleHealth ?? 100,
+      speed, throttle, handbrake: frame.handbrake, rain: frame.rain ?? .62, wind: frame.wind ?? .46, wet: frame.wet ?? .9,
+      pursuit: frame.pursuit, patrol: frame.patrol, traffic: frame.traffic ?? [], station: frame.station, radioOn: !!frame.radioOn, speaking,
+    }, dt);
+    // A decoded recording replaces its procedural stand-in; the stand-in stays if a file never arrives.
+    const recordedEngine = !!city?.ready(frame.vehicleKind === 'van' ? 'car-engine-diesel' : 'car-engine-petrol');
+    const recordedRoad = !!city?.ready('car-wet-roll');
+    const recordedRain = !!city?.ready('wx-street-rain');
+    const recordedSiren = !!city?.ready('car-patrol-siren') && !!frame.patrol;
     if (this.ambience) this.target(this.ambience.gain, speaking ? .40 : .70, .18);
     if (this.vehicle) this.target(this.vehicle.gain, frame.inVehicle ? (speaking ? .50 : 1) : 0, .16);
     if (this.engineBody) this.target(this.engineBody.frequency, 39 + speed * 1.65 + throttle * 19, 0.1);
     if (this.engineHarmonic) this.target(this.engineHarmonic.frequency, 78 + speed * 3.3 + throttle * 38, 0.09);
     if (this.engineFilter) this.target(this.engineFilter.frequency, 260 + speed * 15 + throttle * 320, 0.15);
-    if (this.engineGain) this.target(this.engineGain.gain, 0.08 + throttle * 0.046 + speed * 0.0007, 0.08);
-    if (this.roadGain) this.target(this.roadGain.gain, 0.002 + Math.min(speed, 45) * 0.0008, 0.15);
+    if (this.engineGain) this.target(this.engineGain.gain, recordedEngine ? 0 : 0.08 + throttle * 0.046 + speed * 0.0007, 0.08);
+    if (this.roadGain) this.target(this.roadGain.gain, recordedRoad ? 0 : .002 + Math.min(speed, 45) * (.00043 + .00042 * (frame.wet ?? .9)), .15);
+    if (this.rainGain) this.target(this.rainGain.gain, recordedRain ? 0 : (frame.rain ?? .62) * .088, .65);
+    if (this.windGain) this.target(this.windGain.gain, .010 + (frame.wind ?? .46) * .053, .9);
     if (this.tireGain) this.target(this.tireGain.gain, frame.handbrake && speed > 5 ? Math.min(speed / 35, 1) * 0.075 : 0, 0.055);
 
     // A restrained, breathing alert layer. Search is audibly quieter than chase.
     const chaseLevel = frame.pursuit === 'pursuit' ? 0.019 : frame.pursuit === 'alert' ? 0.014 : frame.pursuit === 'searching' ? 0.0035 : 0;
     const breathing = 0.65 + Math.sin(now * 0.7) * 0.35;
-    if (this.sirenGain) this.target(this.sirenGain.gain, chaseLevel * breathing * (speaking ? .65 : 1), 0.32);
+    if (this.sirenGain) this.target(this.sirenGain.gain, recordedSiren ? 0 : chaseLevel * breathing * (speaking ? .65 : 1), 0.32);
     if (this.siren) this.target(this.siren.frequency, 650 + Math.sin(now * 3.7) * 190, 0.025);
     if (this.sirenHarmony) this.target(this.sirenHarmony.frequency, 845 + Math.sin(now * 3.7 + 0.32) * 150, 0.025);
     if (this.sirenPan) this.target(this.sirenPan.pan, Math.sin(now * 0.31) * 0.35, 0.2);
@@ -202,8 +258,10 @@ export class AudioEngine {
       this.nextStep += (score ? 60 / score.bpm / 4 : 60 / 82 / 2) + swing;
       scheduled++;
     }
+    // The recorded ferry horn is a positioned emitter at South Ferry Terminal.
+    const ferryFar = listener ? Math.hypot(listener.x + 360, listener.z - 107) > 480 : false;
     if (now >= this.nextHorn && frame.pursuit === 'clear') {
-      this.harborHorn(now);
+      if (!city?.ready('loc-ferry-horn') && !ferryFar) this.harborHorn(now);
       this.nextHorn = now + 48;
     }
   }
@@ -218,9 +276,12 @@ export class AudioEngine {
   }
 
   /** One report per authoritative attack; scatter pellets never multiply the audio. */
-  combatEvent(event: GameEvent): void {
+  combatEvent(event: GameEvent, listener?: Vec2): void {
     if (event.id === this.lastCombatEventId) return;
     this.lastCombatEventId = event.id;
+    // Recorded takes lead when decoded; a damage thump below still layers on body hits.
+    const recorded = !!listener && this.enabled && !this.paused && !!this.arsenal?.playCatalog(event, listener);
+    if (recorded && (event.key === 'weapon_fired' || event.key === 'weapon_reload')) return;
     if (event.key === 'weapon_fired' && event.shot) {
       const weapon = WEAPONS[event.shot.weapon];
       this.play(weapon.effect === 'stun' ? 'electric' : weapon.mode === 'beam' ? 'flame'
@@ -232,7 +293,7 @@ export class AudioEngine {
     else if (event.key === 'damage_impact' && event.impact && ['civilian', 'npc', 'player'].includes(event.impact.targetKind)) {
       if (event.impact.source !== 'fire' && event.impact.source !== 'electric') this.play(event.impact.source === 'melee' ? 'hit' : 'body-impact');
     }
-    if (event.effect) {
+    if (event.effect && !(recorded && (event.effect.kind === 'explosion' || event.effect.kind === 'stun'))) {
       const kind = event.effect.kind;
       this.play(kind === 'explosion' ? 'explosion' : kind === 'stun' ? 'electric' : kind === 'melee' ? 'swing'
         : kind === 'heal' ? 'heal' : kind === 'armor' ? 'armor' : kind === 'repair' ? 'repair'
@@ -241,13 +302,15 @@ export class AudioEngine {
     }
   }
 
-  play(cue: AudioCue): void {
+  play(cue: AudioCue, delay = 0): void {
     const context = this.context;
     if (!context || context.state !== 'running' || !this.enabled || this.paused || !this.effects || this.disposed) return;
-    const now = context.currentTime;
+    const now = context.currentTime + delay;
     const gap = cue === 'impact' || cue === 'body-impact' ? .16 : cue === 'pager' ? .6 : cue === 'empty' ? .22 : cue === 'explosion' ? .3 : cue === 'flame' || cue === 'spray' ? .2 : cue === 'electric' ? .14 : .05;
     if (now - (this.lastCue.get(cue) ?? -10) < gap) return;
     this.lastCue.set(cue, now);
+    const recorded = RECORDED[cue];
+    if (recorded && this.city?.play(recorded, delay)) return;
     switch (cue) {
       case 'pager':
         for (let i = 0; i < 3; i++) this.tone(1244, now + i * 0.13, 0.075, 0.034, 'square', this.effects);
@@ -347,7 +410,20 @@ export class AudioEngine {
       case 'reward':
         [74, 77, 81].forEach((note, i) => this.tone(midi(note), now + i * 0.11, 0.42, 0.09, 'sine', this.effects!));
         break;
+      case 'door':
+        this.noiseHit(now, .12, .14, 420, 'lowpass', this.effects);
+        this.tone(88, now, .14, .08, 'sine', this.effects, 52);
+        break;
+      case 'ignition':
+      case 'radio-toggle':
+        this.noiseHit(now, .035, .04, 2400, 'bandpass', this.effects);
+        break;
       case 'interact':
+      case 'handoff':
+      case 'pickup':
+      case 'first-aid':
+      case 'reel':
+      case 'forms':
         this.tone(510, now, 0.045, 0.055, 'triangle', this.effects, 290);
         this.noiseHit(now, 0.055, 0.06, 1700, 'bandpass', this.effects);
         break;
@@ -361,11 +437,32 @@ export class AudioEngine {
     }
   }
 
+  /** Collision feedback scaled by the simulation impulse (4.5 and up). */
+  collision(impulse: number, at: Vec2): void {
+    const context = this.context;
+    if (!context || context.state !== 'running' || !this.enabled || this.paused || this.disposed) return;
+    const now = context.currentTime;
+    if (now - (this.lastCue.get('impact') ?? -10) < .16) return;
+    if (this.city?.collision(impulse, at)) { this.lastCue.set('impact', now); return; }
+    this.play('impact');
+  }
+
+  playWeapon(fx: WeaponEffect, origin: Vec2, listener: Vec2, world?: WorldDefinition): void {
+    const context = this.context, bus = this.effects;
+    if (context?.state !== 'running' || !bus || !this.enabled || this.paused || this.disposed) return;
+    if (this.arsenal?.play(fx, origin, listener, world)) return;
+    const blast = fx.kind === 'blast';
+    const level = fx.kind === 'shot' ? .27 : blast ? .42 : .075;
+    this.noiseHit(context.currentTime, blast ? .27 : .06, level, blast ? 480 : 1800, 'lowpass', bus);
+  }
+
   /** Terminal cleanup, including voices that were scheduled but not yet played. */
   dispose(): void {
     if (this.disposed) return;
     this.disposed = true;
     this.opening?.dispose();
+    this.arsenal?.dispose();
+    this.city?.dispose();
     for (const source of [...this.continuous, ...this.voices]) {
       try { source.stop(); } catch { /* Already stopped. */ }
       source.disconnect();
@@ -416,8 +513,8 @@ export class AudioEngine {
     this.radioFilter.connect(limiter);
 
     this.noiseBuffer = this.makeNoise(context);
-    this.loopNoise(this.ambience, 0.065, 3100, 'lowpass', 0.3, -0.25);
-    this.loopNoise(this.ambience, 0.014, 6500, 'highpass', 0.4, 0.4);
+    this.windGain = this.loopNoise(this.ambience, .025, 560, 'lowpass', .54, -.25);
+    this.rainGain = this.loopNoise(this.ambience, .045, 3400, 'highpass', .4, .35);
 
     this.engineFilter = this.keep(context.createBiquadFilter());
     this.engineFilter.type = 'lowpass';

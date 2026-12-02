@@ -15,13 +15,13 @@ This document records the source of the first playable's narrative and sound. It
 - P00 does not identify that woman as Ada, establish Lark's death to Mara, or explain the ledger's conspiracy. Those discoveries remain later campaign material.
 - The optional repeatable recovery contract is a sandbox activity after P00, not an implementation of M01 or a new canonical story branch.
 
-The cancellation pager message and callback-cassette line follow the repository's treatment. The other runtime banter, objective wording, checkpoint summaries, and Blue Hour station text were written for this implementation. P00 uses ten mastered ElevenLabs Dialogue recordings. The cancellation pager appears in writing. [Cast, stable voice IDs and recording details](23-character-voice-cast.md)
+The cancellation pager message and callback-cassette line follow the repository's treatment. The other runtime banter, objective wording, checkpoint summaries, and Blue Hour station text were written for this implementation. P00 plays ten locally mastered ElevenLabs Dialogue recordings across the main route and three reactive scenes. The cancellation pager is written. [Opening cast and recording provenance](23-character-voice-cast.md)
 
 The `CHECKPOINT_LOG` export gives the interface a spoiler-safe recap for each restored story stage. The `EVENT_DIALOGUE` export contains short optional reactive lines. The interface should avoid replaying the full opening conversation every time a checkpoint is restored.
 
-## Procedural sound source
+## Procedural sound sources
 
-All sound in `game/audio.ts` is generated locally with the browser's Web Audio API. The implementation contains no downloaded audio, sampled recordings, external media URLs, commercial music, voice clones, or third-party sound library.
+The engine, road noise, weather, harbor horn and interface cues use local Web Audio synthesis. The game also plays packaged radio recordings and a separate bank of weapon samples.
 
 | Layer | How it is made | Runtime behavior |
 | --- | --- | --- |
@@ -44,7 +44,28 @@ Sound starts only after the interface calls `AudioEngine.start()` from a user ge
 
 Continuous oscillators and noise sources are allocated once. Music is scheduled with a short lookahead from the game update; a stalled frame does not create a backlog of overdue notes. Short voices are capped, their envelopes finish before disconnection, and `dispose()` stops both current and scheduled sources. Parameters use smooth gain and frequency changes. The output passes through a dynamics compressor, although this is not a substitute for device-specific loudness and accessibility review.
 
-This is stereo presentation with approximate panning, not a measured 3D acoustic simulation. It has no recorded dialogue, dedicated room reverberation, interior occlusion, tire-surface material table, five-station library, or production radio scheduler. The main mix should be auditioned with headphones, speakers, and quiet playback before any release claim.
+The mix uses stereo panning. Weapon impacts play from the contact point. A nearby building can return one filtered reflection of the firing sound. The five driving stations have their own audio chain and controls.
+
+## Weapon sound sources
+
+The 19 local Opus files in `public/audio/arsenal` come from 48 kHz WAV takes generated with ElevenLabs Sound Effects v3 in Chrome. These cover eight weapons, handling, impacts, detonations and the gravity field. Local mastering trimmed silence and applied short fades, and the automatic and shotgun slots alternate takes. The game decodes the files from its own distribution. [Weapon locker QA](21-arsenal-qa.md)
+
+## City sound sources
+
+The local Opus files in `public/audio/sfx` cover all 58 ElevenLabs Sound Effects briefs in the [audio asset list](18-audio-asset-list.md). Each brief was generated once in Chrome with Sound Effects v3 at the default 30% prompt influence, with Looping set on the rows marked Loop. All four takes of every batch are kept under the ignored `artifacts/audio/raw/elevenlabs/<asset-id>/` tree: 232 files in total. 125 are the 48 kHz WAV export. The other 107 are the 48 kHz MP3 export, used because the page's in-browser WAV conversion kept stalling. A WAV/MP3 pair of the same take correlates at 0.9995, with its difference about 30 dB below the signal. `scripts/master-city-sfx.py` copies each download there with its hash. It then scores every take and keeps the best one per loop, plus one to four variants per one-shot. Loop scoring looks at seam level, seam jump and level swing; one-shot scoring looks at onset, noise floor and clipping. The script trims and fades the one-shots and closes each loop with an equal-power crossfade. Beds and textures are levelled to a shared loudness reference, and the files are encoded to Opus. Stereo is kept only for the six district beds and the two rain beds. The selection report is `artifacts/audio/city-sfx-master.json`, and the game reads the generated `game/city-sfx-manifest.ts`.
+
+`game/city-audio.ts` plays them:
+
+- **District beds** crossfade at district edges after a short dwell.
+- **Landmark emitters** play from their forecourts. One-shots are spaced, and the loudest due source wins.
+- **Weather layers** follow the rain and wind, with a muffled exterior and a windshield bed inside the car.
+- **Engine, tyre and rattle loops** follow speed, throttle and damage.
+- **The patrol siren** sits on the nearest sounding patrol.
+- **Traffic passes, a rare horn reaction and drain-grate and rail crossings** come from mapped positions.
+- **Footsteps** follow road, kerb, the metal yards and the garden gravel.
+- **Gameplay foley** covers doors, handoffs, repairs, first aid, finds, the radio toggle, the M03 alarm and impacts scaled by collision impulse.
+
+Every recorded layer keeps its procedural stand-in for a missing or failed file. Creative listening, loop-seam approval in play and the release review in the [audio plan](18-radio-and-city-audio-plan.md#downloads-provenance-and-release-boundaries) remain open.
 
 ## Vehicle fleet geometry
 

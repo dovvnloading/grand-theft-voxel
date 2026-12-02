@@ -1,7 +1,13 @@
 import { SIREN_DIALOGUE } from './siren-test';
 import { isCampaignScene } from './prologue-cues';
 import './style.css';
+import './armory.css';
+import { isWeapon, WEAPONS, WEAPON_IDS, type Equipment, type WeaponId } from './arsenal';
+import { equipWeapon } from './core/weapons';
+import { supplyLead, weaponReleased } from './supplies';
 import { AudioEngine } from './audio';
+import type { TrafficSample } from './city-audio';
+import { CITY_CONTRACTS } from './city-activities';
 import { GameRenderer } from './render/renderer';
 import { InputController, DEFAULT_BINDINGS, type BindingAction } from './input';
 import { GameUI, DEFAULT_SETTINGS, type Settings, type Screen } from './ui';
@@ -19,6 +25,7 @@ import { PerformanceCapture } from './performance';
 import { CarRadio } from './radio';
 import { availableStations, stationById, type RadioStationId } from './radio-content';
 import { districtAt } from './city-content';
+import { climateAt, climateLevel, SEASONS, stormPulse, WEATHER } from './climate';
 import { version } from '../package.json';
 
 const SETTINGS_KEY = 'low-water:settings:v1';
@@ -38,9 +45,12 @@ let renderer: GameRenderer;
 let started = false, disposed = false;
 let accumulator = 0, lastTime = performance.now(), elapsedRender = 0;
 let lastEventId = state.eventSerial, pendingInteract = false;
+let pendingEquip: Equipment | undefined;
 let pendingAttack = false, pendingDodge = false, pendingCommand = false;
 let pendingReload = false, pendingWeaponCycle = false, pendingWeaponSlot: number | undefined;
 let activeSavePrefix = restored.prefix;
+let storedInventoryRevision = 0, storedSupplyTime = 0, inventorySaveAt = 0;
+let availableWeapons: WeaponId[] = [];
 let searchExchangeHeard = false;
 let completionPending: 'P00' | 'M01' | 'M02' | 'M03' | 'M04' | null = null;
 let radioPriority = 0, frames = 0, fps = 60;
@@ -56,6 +66,7 @@ function performanceMetadata() {
   return {
     version, viewport: { width: ui.viewport.clientWidth, height: ui.viewport.clientHeight },
     pixelRatio: renderer.renderer.getPixelRatio(), quality: settings.quality,
+    season: settings.season, weather: settings.weather,
     reducedMotion: settings.reducedMotion, reducedFlashes: settings.reducedFlashes,
   };
 }
@@ -104,6 +115,7 @@ function readSettings(): Settings {
       }
     }
     return { master: bounded('master', 0, 1), music: bounded('music', 0, 1), subtitleScale: bounded('subtitleScale', .85, 1.5), sensitivity: bounded('sensitivity', .5, 1.5), quality: raw.quality === 'low' ? 'low' : 'high', reducedMotion: raw.reducedMotion === true, reducedFlashes: raw.reducedFlashes === true, bloodIntensity: ['off', 'reduced', 'full'].includes(raw.bloodIntensity) ? raw.bloodIntensity : defaults.bloodIntensity, bindings,
+      season: SEASONS.find(season => season === raw.season) ?? 'auto', weather: WEATHER.find(weather => weather === raw.weather) ?? 'auto',
       radioStation: stationById(raw.radioStation)?.id ?? defaults.radioStation, radioEnabled: raw.radioEnabled !== false };
   } catch { return defaults; }
 }
@@ -113,9 +125,21 @@ function readCheckpoint(): ReturnType<typeof loadCurrentShift> {
   catch { return { prefix: SAVE_PREFIX, state: null, recovered: false, corrupt: false, unavailable: true }; }
 }
 
+function resumeInventory(): void {
+  storedInventoryRevision = state.arsenal.inventoryRevision;
+  storedSupplyTime = state.time;
+  availableWeapons = WEAPON_IDS.filter(id => weaponReleased(state, id));
+}
+function inventoryNeedsSave(): boolean {
+  return state.arsenal.inventoryRevision !== storedInventoryRevision ||
+    state.time - storedSupplyTime > 1 && Object.keys(state.arsenal.restockAt).length > 0;
+}
 function saveCheckpoint(): void {
+  inventorySaveAt = performance.now();
   try {
     storeCheckpoint(localStorage, state, WORLD, activeSavePrefix);
+    storedInventoryRevision = state.arsenal.inventoryRevision;
+    storedSupplyTime = state.time;
     ui.setSaveStatus('CHECKPOINT SAVED'); ui.setHasSave();
   } catch { ui.setSaveStatus('SAVE UNAVAILABLE'); ui.notify('Your browser could not store this checkpoint. Keep this tab open to retain the session.', 'SAVE NOTICE', 9); }
 }
@@ -142,11 +166,12 @@ function setArsenal(open: boolean): void {
 }
 
 function screen(next: Screen): void {
+  if (started && ui.screen === 'game' && next !== 'game' && inventoryNeedsSave()) saveCheckpoint();
   if (arsenal.opened) arsenal.close();
   if (ui.screen === 'game' && next !== 'game') performanceCapture.interrupt();
   gameplayFrameAt = null;
   if (next !== 'settings' && input.onBinding) { input.onBinding = null; ui.updateSettings(settings); }
-  input.clear(); accumulator = 0; pendingInteract = false; pendingAttack = false; pendingDodge = false; pendingCommand = false; ui.setScreen(next); input.enabled = next === 'game';
+  input.clear(); accumulator = 0; pendingInteract = false; pendingAttack = false; pendingDodge = false; pendingCommand = false; pendingEquip = undefined; ui.setScreen(next); input.enabled = next === 'game';
   input.inVehicle = !!state.player.vehicleId;
   pendingReload = false; pendingWeaponCycle = false; pendingWeaponSlot = undefined;
   audio.setPaused(next !== 'game');
@@ -164,6 +189,7 @@ function begin(continuing: boolean): void {
     state = loaded.state; activeSavePrefix = loaded.prefix;
     if (loaded.recovered) ui.notify('Recovered your previous checkpoint. The unreadable save is preserved.', 'SAVE RECOVERED', 7);
   } else state = createGame(WORLD);
+  resumeInventory();
   started = true; searchExchangeHeard = false; completionPending = null; confirmNewUntil = 0; lastEventId = state.eventSerial; radioPriority = 0;
   carRadio.newShift();
   ui.clearDialogue(); renderer.snapToPlayer(state); screen('game');
@@ -190,12 +216,40 @@ function tuneRadio(id: RadioStationId): void {
 
 function toggleRadio(): void {
   settings.radioEnabled = !settings.radioEnabled;
+  audio.play('radio-toggle');
   if (settings.radioEnabled) carRadio.wake();
   else { carRadio.pause(); audio.setMusicVolume(0); }
   applySettings(settings);
 }
 
+function openLocker(): void {
+  if (!started) return;
+  if (ui.screen === 'armory') { screen(ui.back()); return; }
+  if (ui.screen !== 'game' && ui.screen !== 'pause') return;
+  screen('armory');
+  const equipped = state.arsenal.equipped;
+  ui.locker.inspect(equipped === 'unarmed' ? ui.locker.selected : equipped, state);
+}
+
 ui.onAction = (action, value) => {
+  if (action === 'armory') openLocker();
+  if (ui.screen === 'armory') {
+    if (action === 'supply-route') {
+      const lead = supplyLead(state, ui.locker.selected);
+      if (!lead.site) return;
+      ui.locker.waypoint = ui.locker.waypoint === lead.site ? undefined : lead.site;
+      screen('game'); return;
+    }
+    if (action === 'inspect-weapon' && isWeapon(value)) ui.locker.inspect(value, state);
+    if (action === 'turn-left' || action === 'turn-right') ui.locker.rotate(action === 'turn-left' ? -.34 : .34);
+    if (action === 'equip-weapon' || action === 'holster') {
+      if (!equipWeapon(state, action === 'holster' ? 'unarmed' : ui.locker.selected)) return;
+      // The street-supply locker and the catalog share one trigger hand.
+      state.combat.equipped = 'unarmed';
+      if (state.arsenal.inventoryRevision !== storedInventoryRevision) saveCheckpoint();
+      screen('game');
+    }
+  }
   if (action === 'arsenal') { setArsenal(!arsenal.opened); return; }
   if (action === 'arsenal-close') { setArsenal(false); return; }
   if (action === 'arsenal-category') { arsenal.category(value ?? ''); return; }
@@ -214,6 +268,7 @@ ui.onAction = (action, value) => {
     begin(false);
   }
   if (action === 'continue') begin(true);
+  if (action === 'clear-supply') { ui.locker.waypoint = undefined; screen('game'); }
   if (action === 'city-cancel' && cancelCityContract(state, cityMenuHooks())) screen('game');
   if (action === 'resume') screen('game');
   if (action === 'pause') screen('pause');
@@ -263,6 +318,7 @@ input.onPause = () => {
   else screen(ui.back());
 };
 input.onMap = () => { if (started && ['game', 'map'].includes(ui.screen)) { screen(ui.screen === 'map' ? 'game' : 'map'); return true; } return false; };
+input.onLocker = openLocker;
 input.onArsenal = () => setArsenal(!arsenal.opened);
 input.onRadio = () => { if (started && ui.screen === 'game') toggleRadio(); };
 input.onTune = direction => {
@@ -286,27 +342,58 @@ function hasStoredCheckpoint(): boolean {
 }
 
 function handleEvent(event: GameEvent): void {
+  if (event.key === 'weapon_unavailable' || event.key === 'weapon_empty') {
+    ui.notify(event.text!, event.key === 'weapon_empty' ? 'OUT OF AMMO' : 'WEAPON LOCKER', 5); return;
+  }
+  if (event.key === 'supply_weapon' || event.key === 'supply_ammo') {
+    audio.play('pickup'); ui.notify(event.text!, event.key === 'supply_weapon' ? 'WEAPON ACQUIRED' : 'AMMUNITION', 5);
+    saveCheckpoint(); return;
+  }
+  if (event.key === 'weapon_wound') { renderer.weaponEvent(event, false); return; }
+  if (event.weaponFx) {
+    renderer.weaponEvent(event, !!state.player.vehicleId);
+    audio.playWeapon(event.weaponFx, { x: event.x ?? state.player.x, z: event.z ?? state.player.z }, state.player, WORLD);
+    return;
+  }
   if (event.impact || event.shot || event.effect) renderer.combatEvent(event);
   // A player's long-range shot is heard at its muzzle, not at the distant hit point.
   const audible = Math.hypot((event.shot?.fromX ?? event.x ?? state.player.x) - state.player.x, (event.shot?.fromZ ?? event.z ?? state.player.z) - state.player.z) < 70;
-  if (audible) audio.combatEvent(event);
-  if (event.key === 'supply_ammo' || event.key === 'supply_empty' || event.key === 'item_unneeded') ui.notify(event.text ?? '', 'EQUIPMENT', 4);
-  if (event.key === 'supply_ammo') saveCheckpoint();
+  if (audible) audio.combatEvent(event, state.player);
+  if (event.key === 'supply_empty' || event.key === 'item_unneeded') ui.notify(event.text ?? '', 'EQUIPMENT', 4);
+  let newLeads = '';
+  if (['city_completed', 'city_find', 'p00_completed', 'm01_completed', 'm03_completed'].includes(event.key)) {
+    const available = WEAPON_IDS.filter(id => weaponReleased(state, id));
+    const names = available.filter(id => !availableWeapons.includes(id)).map(id => WEAPONS[id].name);
+    availableWeapons = available;
+    if (names.length) {
+      newLeads = 'New pickup leads in your locker for ' + names.join(' and ') + '.';
+      if (!event.key.startsWith('city_')) ui.notify(newLeads, 'WEAPON LOCKER', 7);
+    }
+  }
   if (event.type === 'mission' || event.type === 'pursuit' || event.type === 'recovery' || event.type === 'reward' || event.key === 'm03_alarm') radioPriority = 1.4;
   if (event.key.startsWith('city_') && event.text && event.type !== 'reward') {
-    ui.notify(event.text, event.key === 'city_district' ? 'DISTRICT DISCOVERED' : event.key === 'city_find' ? 'CITY RECORD' : 'CITY DISPATCH', event.key === 'city_find' ? 9 : 6);
-    if (event.key === 'city_started' || event.key === 'city_stop') audio.play('pager');
-    if (event.key === 'city_service') audio.play('repair');
-    if (event.key === 'city_completed') audio.play('complete');
+    ui.notify(newLeads ? event.text + ' ' + newLeads : event.text, event.key === 'city_district' ? 'DISTRICT DISCOVERED' : event.key === 'city_find' ? 'CITY RECORD' : 'CITY DISPATCH', event.key === 'city_find' || newLeads ? 9 : 6);
+    const contract = CITY_CONTRACTS.find(item => item.id === event.ref);
+    if (event.key === 'city_started') audio.play('pager');
+    // Taxi stops get the car door, deliveries and salvage a physical handoff.
+    if (event.key === 'city_stop') audio.play(contract?.kind === 'taxi' ? 'door' : contract?.kind === 'circuit' ? 'pager' : 'handoff');
+    if (event.key === 'city_service') audio.play(event.ref === 'clinic' ? 'first-aid' : 'repair');
+    if (event.key === 'city_find') audio.play(event.ref === 'radio-reel' ? 'reel' : 'pickup');
+    if (event.key === 'city_completed') {
+      if (contract?.id === 'paper-trail') audio.play('forms');
+      else if (contract && contract.kind !== 'circuit') audio.play(contract.kind === 'taxi' ? 'door' : 'handoff');
+      audio.play('complete', contract && contract.kind !== 'circuit' ? .35 : 0);
+    }
     if (event.key !== 'city_blocked') saveCheckpoint();
   }
-  if (event.type === 'collision') { audio.play('impact'); renderer.impact(event.x ?? 0, event.z ?? 0, event.value ?? 5); }
+  if (event.type === 'collision') { audio.collision(event.value ?? 5, { x: event.x ?? state.player.x, z: event.z ?? state.player.z }); renderer.impact(event.x ?? 0, event.z ?? 0, event.value ?? 5); }
   if (event.type === 'reward') {
     if (!['p00_pay', 'delivery_pay', 'm01_pay', 'm01_bonus', 'm02_pay', 'm02_cargo_bonus', 'm03_pay'].includes(event.key)) audio.play('reward');
     ui.notify(`+$${event.value ?? 0}`, 'PAYMENT RECEIVED', 4);
   }
   if (event.type === 'vehicle') {
-    if (event.key === 'enter_vehicle' || event.key === 'exit_vehicle') audio.play('interact');
+    if (event.key === 'enter_vehicle') { audio.play('door'); audio.play('ignition', .42); }
+    else if (event.key === 'exit_vehicle') audio.play('door');
     else if (event.text) ui.notify(event.text, 'MARA', 4);
   }
   const stageMap: Record<string, Exclude<keyof typeof MISSION_BEATS, 'offer'>> = { p00_accepted: 'delivery', delivery_completed: 'ticket', p00_ticket_taken: 'collect', target_entered: 'escape', p00_bag_delivered: 'debrief', p00_completed: 'complete' };
@@ -347,6 +434,8 @@ function handleEvent(event: GameEvent): void {
   if (event.key === 'm03_arrived' || event.key === 'm03_extracted' || event.key === 'm03_blocked') ui.notify(event.text ?? '', 'EVERYBODY EATS', 6);
   if (event.key === 'player_strike') audio.play('swing');
   if (event.key === 'player_dodge') audio.play('dodge');
+  if (event.key === 'm03_alarm') audio.play('alert');
+  if (event.key === 'delivery_completed' || event.key === 'p00_bag_delivered' || event.key === 'courier_completed') audio.play('handoff');
   if (event.key === 'worker_waiting' || event.key === 'worker_following' || event.key === 'worker_boarded' || event.key === 'worker_down' || event.key === 'worker_too_far') ui.notify(event.text ?? 'Kian is aboard. You can drive.', event.key === 'worker_down' ? 'EXTRACTION INTERRUPTED' : 'KIAN', 5);
   if (event.key === 'm01_bonus_lost') ui.notify('The careful delivery bonus is lost. Bring the customer’s car back for the base payment.', 'TESS / OUTSTANDING BALANCE', 7);
   if (event.key === 'campaign_vehicle_wrecked') ui.notify(event.text ?? 'The job vehicle is disabled. Restore the checkpoint to retry without losing story progress.', 'JOB VEHICLE DISABLED', 8);
@@ -375,6 +464,22 @@ function handleEvent(event: GameEvent): void {
   if (event.key === 'disturbance_reported' || event.key === 'pursuit_escalated') { audio.play('pager'); ui.notify(event.text ?? 'More patrols are responding.', 'CITY DISPATCH', 6); }
 }
 
+/** Listener, nearby traffic and the nearest sounding patrol for the recorded street layers. */
+function cityAudioContext(current: GameState, listener: { x: number; z: number }, vehicle: ReturnType<typeof activeVehicle>) {
+  const traffic: TrafficSample[] = [];
+  let patrol: { x: number; z: number } | undefined, patrolDistance = Infinity;
+  for (const car of current.vehicles) {
+    if (car === vehicle) continue;
+    const dx = car.x - listener.x, dz = car.z - listener.z, distance = dx * dx + dz * dz;
+    if (car.role === 'traffic' && distance < 196) traffic.push({ id: car.id, x: car.x, z: car.z, speed: Math.abs(car.speed) });
+    if (car.siren && distance < patrolDistance) { patrol = car; patrolDistance = distance; }
+  }
+  return {
+    x: listener.x, z: listener.z, vehicleKind: vehicle?.kind, vehicleHealth: vehicle?.health ?? 100,
+    patrol, traffic, station: activeRadioStation().id, radioOn: settings.radioEnabled,
+  };
+}
+
 function frame(now: number): void {
   if (disposed) return;
   frameHandle = requestAnimationFrame(frame);
@@ -383,15 +488,18 @@ function frame(now: number): void {
   elapsedRender += rawFrameMs / 1000; frames++;
   if (elapsedRender >= 1) { fps = frames / elapsedRender; frames = 0; elapsedRender = 0; }
   input.inVehicle = !!state.player.vehicleId;
+  const equipped = state.arsenal.equipped;
+  input.driveBy = equipped !== 'unarmed' && !!WEAPONS[equipped].oneHanded;
   const sampled = input.sample(); pendingInteract ||= sampled.interact;
+  pendingEquip = sampled.equip ?? pendingEquip;
   pendingAttack ||= !!sampled.attack; pendingDodge ||= !!sampled.dodge; pendingCommand ||= !!sampled.command;
   pendingReload ||= !!sampled.reload; pendingWeaponCycle ||= !!sampled.weaponCycle;
   if (sampled.weaponSlot !== undefined) pendingWeaponSlot = sampled.weaponSlot;
-  if (!input.controllerActive && input.aimPointer && !input.inVehicle) {
+  if (!input.controllerActive && input.aimPointer && (!input.inVehicle || input.driveBy)) {
     const target = renderer.groundAtScreen(input.aimPointer.x, input.aimPointer.y);
     if (target) {
       const dx = target.x - state.player.x, dz = target.z - state.player.z, length = Math.hypot(dx, dz);
-      if (length > .2) { sampled.aimX = dx / length; sampled.aimZ = dz / length; }
+      if (length > .2) { sampled.aimX = dx / length; sampled.aimZ = dz / length; sampled.aimDistance = length; }
     }
   }
   const paused = ui.screen !== 'game' || arsenal.opened;
@@ -405,9 +513,9 @@ function frame(now: number): void {
     while (accumulator >= FIXED_STEP && steps < 6) {
       renderer.capturePrevious(current);
       const controls: GameInput = started ? { ...sampled, interact: pendingInteract, attack: pendingAttack || sampled.attack, dodge: pendingDodge, command: pendingCommand,
-        reload: pendingReload, weaponCycle: pendingWeaponCycle, weaponSlot: pendingWeaponSlot } : EMPTY_INPUT;
+        equip: pendingEquip, reload: pendingReload, weaponCycle: pendingWeaponCycle, weaponSlot: pendingWeaponSlot } : EMPTY_INPUT;
       stepGame(current, controls, FIXED_STEP, WORLD, renderer.groundViewBounds());
-      pendingInteract = false; pendingAttack = false; pendingDodge = false; pendingCommand = false; accumulator -= FIXED_STEP; steps++;
+      pendingInteract = false; pendingAttack = false; pendingDodge = false; pendingCommand = false; pendingEquip = undefined; accumulator -= FIXED_STEP; steps++;
       pendingReload = false; pendingWeaponCycle = false; pendingWeaponSlot = undefined;
     }
     if (steps === 6) { droppedSimulationMs += Math.max(0, accumulator * 1000); accumulator = 0; }
@@ -417,6 +525,7 @@ function frame(now: number): void {
   input.inVehicle = !!state.player.vehicleId;
   if (started) {
     for (const event of state.events) if (event.id > lastEventId) { handleEvent(event); lastEventId = event.id; }
+    if (state.arsenal.inventoryRevision !== storedInventoryRevision && now - inventorySaveAt >= 10000) saveCheckpoint();
     if (completionPending && !ui.dialogueBusy && ui.screen === 'game') {
       const titles = { P00: 'The Wrong Car', M01: 'Outstanding Balance', M02: 'Harbor Rate', M03: 'Everybody Eats', M04: 'Siren Test' };
       audio.play('complete');
@@ -425,6 +534,7 @@ function frame(now: number): void {
     }
   }
   const vehicle = activeVehicle(current);
+  const climate = climateAt(current.time, true, settings.season, settings.weather);
   const audioPaused = paused || !started || document.hidden;
   if (!audioPaused) radioPriority = Math.max(0, radioPriority - dt);
   const radioStatus = carRadio.update({
@@ -434,10 +544,15 @@ function frame(now: number): void {
     district: vehicle ? districtAt(vehicle.x, vehicle.z)?.id : undefined,
   });
   ui.setRadio(radioStatus, settings.radioEnabled, !!vehicle && started);
-  audio.update({ speed: vehicle?.speed ?? 0, throttle: sampled.throttle, handbrake: sampled.handbrake, inVehicle: !!vehicle && started, pursuit: current.wanted.phase === 'search' ? 'searching' : current.wanted.phase, paused: audioPaused, walking: current.player.moving, sprinting: current.player.sprinting, sneaking: current.foot.sneaking });
+  const listener = vehicle ?? current.player;
+  audio.update({
+    speed: vehicle?.speed ?? 0, throttle: sampled.throttle, handbrake: sampled.handbrake, inVehicle: !!vehicle && started, pursuit: current.wanted.phase === 'search' ? 'searching' : current.wanted.phase, paused: audioPaused, walking: current.player.moving, sprinting: current.player.sprinting, sneaking: current.foot.sneaking,
+    rain: climateLevel(climate, 'rain'), wind: climateLevel(climate, 'wind'), wet: climateLevel(climate, 'wet'), thunder: stormPulse(climate, current.time, 1.8),
+    ...(started ? cityAudioContext(current, listener, vehicle) : {}),
+  });
   renderer.holdYardVisitor = ui.yardVisitorSpeaking;
-  renderer.render(current, sampled, dt, paused && started ? 1 : accumulator / FIXED_STEP, !started, paused && started);
-  ui.update(state, arsenal.opened ? 0 : dt, (x, z, y) => renderer.project(x, z, y), input.controllerActive);
+  renderer.render(current, sampled, dt, paused && started ? 1 : accumulator / FIXED_STEP, !started, paused && started, climate);
+  ui.update(state, arsenal.opened ? 0 : dt, (x, z, y) => renderer.project(x, z, y), input.controllerActive, climate);
   if (performanceCapture.active) {
     if (gameplayFrameMs !== null && gameplayFrameAt !== null && ui.screen === 'game') {
       performanceCapture.record({ frameMs: gameplayFrameMs, ...renderer.getStats(), entities: state.vehicles.length, simulationSteps: steps, droppedSimulationMs });
@@ -456,6 +571,7 @@ try {
   captureObserver = new ResizeObserver(validateCaptureConditions); captureObserver.observe(ui.viewport);
   renderer.canvas.addEventListener('webglcontextlost', event => { event.preventDefault(); screen('pause'); ui.fail('The graphics context was interrupted. Reload to resume from your latest checkpoint.'); });
   window.addEventListener('blur', () => { if (ui.screen === 'game') screen('pause'); }, { signal: lifecycle.signal });
+  window.addEventListener('pagehide', () => { if (started && inventoryNeedsSave()) saveCheckpoint(); }, { signal: lifecycle.signal });
   document.addEventListener('visibilitychange', () => { if (document.hidden && ui.screen === 'game') screen('pause'); }, { signal: lifecycle.signal });
   if (restored.corrupt) ui.saveNotice(restored.state ? 'An older valid checkpoint is ready to continue. The unreadable save has been preserved.' : 'Your saved checkpoint could not be read. Its original data is preserved. You can start a new shift.');
   else if (restored.unavailable) ui.saveNotice('Browser storage is unavailable. You can play this session, but checkpoints will not persist after closing the tab.');

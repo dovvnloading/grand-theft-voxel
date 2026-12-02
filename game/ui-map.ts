@@ -5,6 +5,7 @@ import { CITY_DISTRICTS } from './city-content';
 import { CITY_CONTRACTS, CITY_SERVICES, CITY_FINDS } from './city-activities';
 import { CAMPAIGN_LOCATIONS } from './campaign-content';
 import { M03_ENCOUNTER } from './m03-content';
+import { SUPPLY_SITES, siteOffer } from './supplies';
 
 export function drawMap(canvas: HTMLCanvasElement, state: GameState, route: WorldPoint[], full: boolean): void {
   const ctx = canvas.getContext('2d'); if (!ctx) return;
@@ -99,6 +100,19 @@ export function drawMap(canvas: HTMLCanvasElement, state: GameState, route: Worl
     if (full ? !found : !found && Math.hypot(find.position.x - p.x, find.position.z - p.z) > 38) continue;
     ctx.strokeStyle = found ? '#567f81' : '#a1e3e6'; ctx.lineWidth = 1.5;
     ctx.save(); ctx.translate(x(find.position.x), z(find.position.z)); ctx.rotate(Math.PI / 4); ctx.strokeRect(-3, -3, 6, 6); ctx.restore();
+  }
+  for (const site of SUPPLY_SITES) {
+    const distance = Math.hypot(site.x - p.x, site.z - p.z);
+    if (distance > (full ? 75 : 38)) continue;
+    const offer = siteOffer(state, site);
+    if (!offer) continue;
+    const sx = Math.round(x(site.x)), sz = Math.round(z(site.z));
+    ctx.fillStyle = '#242724'; ctx.strokeStyle = offer === 'weapon' ? '#f1e1b9' : '#d4a96c'; ctx.lineWidth = 1.4;
+    ctx.fillRect(sx - 5, sz - 3, 10, 7); ctx.strokeRect(sx - 5, sz - 3, 10, 7);
+    ctx.beginPath();
+    if (offer === 'weapon') { ctx.moveTo(sx - 2, sz - 3); ctx.lineTo(sx - 2, sz - 5); ctx.lineTo(sx + 2, sz - 5); ctx.lineTo(sx + 2, sz - 3); }
+    else { ctx.moveTo(sx - 2, sz); ctx.lineTo(sx + 2, sz); }
+    ctx.stroke();
   }
   if (full) {
     ctx.textAlign = 'center'; ctx.textBaseline = 'middle';

@@ -96,6 +96,11 @@ export function damageNpc(s: GameState, actor: NpcState, amount: number, source:
   return true;
 }
 
+/** Arsenal hits use the same injury path as firearms: reactions, crowd panic and impact events. */
+export function damageGuard(s: GameState, guard: NpcState, amount: number, emit: ActorEmit, ranged = false): void {
+  damageNpc(s, guard, amount, ranged ? 'firearm' : 'melee', guard.x - s.player.x, guard.z - s.player.z, ranged ? .6 : .3, emit);
+}
+
 export function alertActorsToNoise(s: GameState, position: Vec2, radius: number, emit: ActorEmit): void {
   let heard = false;
   for (const guard of s.peds) if (guard.role === 'guard' && guard.health > 0 && guard.mode !== 'retreat' && distance(guard, position) < radius) {
@@ -111,7 +116,7 @@ export function stepFootActions(s: GameState, input: GameInput, dt: number, worl
   foot.sneaking = !s.player.vehicleId && !!input.sneak;
   const aimLength = Math.hypot(input.aimX ?? 0, input.aimZ ?? 0), moveLength = Math.hypot(input.moveX, input.moveZ);
   if (aimLength > .12) { foot.aimX = input.aimX! / aimLength; foot.aimZ = input.aimZ! / aimLength; }
-  else if (moveLength > .1) { foot.aimX = input.moveX / moveLength; foot.aimZ = input.moveZ / moveLength; }
+  else if (!s.player.vehicleId && moveLength > .1) { foot.aimX = input.moveX / moveLength; foot.aimZ = input.moveZ / moveLength; }
   else { foot.aimX = Math.sin(s.player.heading); foot.aimZ = -Math.cos(s.player.heading); }
   if (!s.player.vehicleId && !hasCombatStatus(s, 'player', 'stun') && input.dodge && foot.dodgeCooldown === 0) {
     foot.dodgeX = moveLength > .1 ? input.moveX / moveLength : foot.aimX;
@@ -121,7 +126,7 @@ export function stepFootActions(s: GameState, input: GameInput, dt: number, worl
   }
   // Switching and firing share a frame; do not throw an unintended punch first.
   const changingWeapon = input.weaponCycle || input.weaponSlot !== undefined;
-  if (!s.player.vehicleId && s.combat.equipped === 'unarmed' && !changingWeapon && !hasCombatStatus(s, 'player', 'stun') && input.attack && foot.attackCooldown === 0 && foot.dodgeTimer === 0) {
+  if (!s.player.vehicleId && s.combat.equipped === 'unarmed' && s.arsenal.equipped === 'unarmed' && !changingWeapon && !hasCombatStatus(s, 'player', 'stun') && input.attack && foot.attackCooldown === 0 && foot.dodgeTimer === 0) {
     foot.attackCooldown = .58; foot.attackTimer = .22; s.player.heading = Math.atan2(foot.aimX, -foot.aimZ);
     emit('combat', 'player_strike', { x: s.player.x, z: s.player.z });
     const target = s.peds.filter(ped => ped.health > 0 && !['safe', 'riding'].includes(ped.mode) && distance(s.player, ped) < 2.45

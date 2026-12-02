@@ -1,3 +1,4 @@
+import type { Equipment, Loadout, WeaponId } from '../arsenal';
 import type { CombatState, CombatSnapshot } from './combat';
 import type { CrowdPedestrian } from './crowd';
 import type { FirearmId } from '../weapon-catalog';
@@ -97,7 +98,7 @@ export interface GameInput {
   throttle: number; steer: number; brake: number; handbrake: boolean;
   moveX: number; moveZ: number; sprint: boolean; interact: boolean;
   attack?: boolean; dodge?: boolean; sneak?: boolean; command?: boolean; aimX?: number; aimZ?: number;
-  reload?: boolean; weaponCycle?: boolean; weaponSlot?: number;
+  equip?: Equipment; reload?: boolean; aimDistance?: number; weaponCycle?: boolean; weaponSlot?: number;
 }
 export type DamageSource = 'melee' | 'firearm' | 'vehicle' | 'explosion' | 'fire' | 'electric';
 export interface DamageImpact {
@@ -115,10 +116,27 @@ export interface ShotTrace {
   fromX: number; fromZ: number; toX: number; toZ: number;
   hitKind: 'flesh' | 'metal' | 'concrete' | 'none';
 }
+export interface Flight extends Vec2 {
+  id: number; weapon: 'dead-letter' | 'roman-candle' | 'depth-charge' | 'eventide';
+  dx: number; dz: number; y: number; age: number; travel: number; limit: number; bounces: number;
+  phase: 'flying' | 'waiting' | 'well'; timer: number; lastHit?: string;
+}
+export interface ArsenalState extends Loadout {
+  inventoryRevision: number;
+  emptyTriggerHeld: boolean;
+  aiming: boolean; aimDistance: number; cooldown: number; reloadLeft: number; kick: number; shots: number; flights: Flight[];
+}
+export type ImpactSurface = 'stone' | 'metal' | 'actor';
+export interface ArsenalTrace { from: Vec2; to: Vec2; hit?: boolean; surface?: ImpactSurface; normal?: Vec2 }
+export interface WeaponEffect { weapon: WeaponId; kind: 'shot' | 'impact' | 'bounce' | 'well' | 'blast' | 'reload'; traces?: ArsenalTrace[]; heading?: number; surface?: ImpactSurface }
 export type GameEventType = 'dialogue' | 'mission' | 'collision' | 'pursuit' | 'reward' | 'repair' | 'recovery' | 'vehicle' | 'combat' | 'companion';
 export interface GameEvent {
   id: number; type: GameEventType; key: string;
   text?: string; speaker?: string; value?: number; x?: number; z?: number;
+  /** Contract, service kind or street find behind a city event. */
+  ref?: string;
+  /** Local arsenal presentation receipt (see game/core/weapons.ts). */
+  weaponFx?: WeaponEffect;
   impact?: DamageImpact;
   shot?: ShotTrace;
   /** A presentation receipt. The simulation has already applied the effect. */
@@ -148,6 +166,7 @@ export interface Checkpoint {
   companionVehicle?: VehicleSnapshot;
   city?: CityState;
   cityVehicle?: VehicleSnapshot;
+  loadout?: Loadout;
   /** Additive ticket state: absent on older version 1 checkpoints. */
   sideJob?: SideJobState;
   /** Preserve the issued ticket even while Mara is using another vehicle.
@@ -162,7 +181,7 @@ export interface GameState {
   time: number; tick: number; seed: number; rng: number;
   vehicles: VehicleState[]; player: PlayerState; wanted: WantedState;
   mission: MissionState; campaign: CampaignState; city: CityState; sideJob: SideJobState; events: GameEvent[]; eventSerial: number;
-  peds: NpcState[]; foot: FootState;
+  peds: NpcState[]; foot: FootState; arsenal: ArsenalState;
   crowd: CrowdPedestrian[]; combat: CombatState;
   rewardLedger: string[]; checkpoint: Checkpoint; stats: GameStats;
   interactHeld: boolean; recoveryTimer: number; recoveryReason: string | null;
