@@ -67,6 +67,8 @@ export interface CityState {
   lastResult: string | null;
 }
 export type CampaignStage = 'm01_offer' | 'm01_collect' | 'm01_return' | 'm02_offer' | 'm02_collect' | 'm02_drive' | 'm02_choice' | 'm02_assist' | 'm02_deliver' | 'm03_offer' | 'm03_reach_worker' | 'm03_escort' | 'm03_return' | 'complete';
+/** M05 runs on its own track after the Siren Test, like M04's lap gate. */
+export type CourtesyStage = 'locked' | 'paged' | 'seized' | 'escape' | 'return' | 'done';
 export interface CampaignState {
   stage: CampaignStage; m01Complete: boolean; m02Complete: boolean;
   carefulDelivery: boolean; m01StartHealth: number;
@@ -75,10 +77,11 @@ export interface CampaignState {
   testGate: number; testTime: number; testBest: number; testSport: boolean;
   m03Complete: boolean; workerRecruited: boolean; workerSafe: boolean; yardProtected: boolean;
   m03Approach: 'quiet' | 'confront' | null;
+  courtesy: CourtesyStage;
 }
 export type NpcMode = 'patrol' | 'suspicious' | 'chase' | 'windup' | 'stunned' | 'retreat' | 'waiting' | 'following' | 'riding' | 'safe' | 'downed';
 export interface NpcSnapshot extends Vec2 {
-  id: string; role: 'guard' | 'worker'; heading: number; health: number; mode: NpcMode;
+  id: string; role: 'guard' | 'worker' | 'officer'; heading: number; health: number; mode: NpcMode;
   awareness: number; attackCooldown: number; actionTimer: number; stunTimer: number; searchTimer: number; damageCooldown: number;
   patrolIndex: number; lastKnown: Vec2; vehicleId: string | null;
 }

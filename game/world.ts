@@ -2,6 +2,7 @@ import { CITY_BOUNDS, CITY_LANDMARKS, districtAt, type CityDistrictId, type City
 import { assignBuildingForms, assignBuildingLayouts, cutBuildingLot, isNeighborhoodBuilding, type BuildingForm, type BuildingLayout } from './urban-plan';
 import { RAILWAY_TERMINALS, railwayLotLimits } from './rail-network';
 import { createCityDressing } from './city-dressing';
+import { ARCHIVE_OVERPASS, OVERPASS_PILLAR_PREFIX } from './archive-overpass';
 
 /** The original mission blocks and the wider city share collision and art footprints. */
 export interface WorldPoint { x: number; z: number }
@@ -203,7 +204,12 @@ function buildLandmark(site: CityLandmark, add: AddFootprint): void {
       add('planter', 25, 17, 6, 5, .8);
       break;
     case 'civic': building('office', 48, 36, 23, -8, 0x9a9b89); break;
-    case 'archive': building('office', 52, 33, 19, -10, 0x7c8c84); break;
+    case 'archive':
+      building('office', 52, 33, 19, -10, 0x7c8c84);
+      // M05: the unfinished flyover crosses the front lot. Only its pillars reach the ground.
+      ARCHIVE_OVERPASS.pillars.forEach((x, i) => add('cover', x - site.block.x, ARCHIVE_OVERPASS.z - site.block.z,
+        ARCHIVE_OVERPASS.pillarSize, ARCHIVE_OVERPASS.pillarSize, ARCHIVE_OVERPASS.clearance, undefined, 0x7b8079, OVERPASS_PILLAR_PREFIX + i));
+      break;
     case 'radio': building('office', 42, 28, 14, -13, 0x6f8279); add('garage', -24, 12, 9, 14, 5); break;
     case 'headquarters': building('office', 42, 42, 32, -7, 0xb1ab94); break;
     case 'title-office': building('office', 48, 32, 20, -11, 0xa5ad98); break;
