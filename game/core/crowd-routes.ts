@@ -1,4 +1,5 @@
-import { CITY_LANDMARKS, districtAt, type CityDistrictId } from '../city-content';
+import { CITY_LANDMARKS, HARBOR_STREET_FURNITURE, HARBOR_STREET_TREES, districtAt, type CityDistrictId } from '../city-content';
+import { CAMPAIGN_LOCATIONS } from '../campaign-content';
 import type { CivilianRole } from '../civilian-cast';
 import type { StreetDetail } from '../city-dressing';
 import { clearFootSegment } from './foot-navigation';
@@ -10,7 +11,7 @@ export interface StreetPost extends Vec2 { activity: StreetActivity; heading: nu
 export interface WalkPlan { legs: CrowdRoute[]; slots: number; closed: boolean }
 
 const spacing: Record<CityDistrictId, number> = {
-  breakwater: 24, 'low-ward': 17, switchyard: 28, 'municipal-core': 20, 'crown-hill': 34, blackglass: 16,
+  breakwater: 19, 'low-ward': 13, switchyard: 24, 'municipal-core': 16, 'crown-hill': 31, blackglass: 12,
 };
 
 function segment(a: Vec2, b: Vec2): CrowdRoute {
@@ -22,6 +23,20 @@ function segment(a: Vec2, b: Vec2): CrowdRoute {
 export function sidewalkPlans(world: WorldDefinition): WalkPlan[] {
   const { vertical: xs, horizontal: zs, width } = world.roads;
   const plans: WalkPlan[] = [];
+  const harbor = world.obstacles.some(o => o.id === 'north-depot');
+  const pickup = CAMPAIGN_LOCATIONS.freightPickup;
+  const exclusions = harbor ? [
+    // Leave the freight van's marked eastbound rollout and its loading apron clear.
+    { left: pickup.x - 6, right: CAMPAIGN_LOCATIONS.partner.x, top: pickup.z - 3, bottom: pickup.z + 3 },
+    // The Mercer staff pickup is also the M03 departure from the diner court.
+    { left: CAMPAIGN_LOCATIONS.partnerDropoff.x, right: 83,
+      top: CAMPAIGN_LOCATIONS.partnerDropoff.z - 5, bottom: CAMPAIGN_LOCATIONS.partnerDropoff.z + 5 },
+    ...HARBOR_STREET_FURNITURE.map(([x, z]) => ({ left: x - 4.2, right: x + 2.2, top: z - 1.1, bottom: z + 1.1 })),
+    ...HARBOR_STREET_TREES.map(([x, z]) => ({ left: x - 1, right: x + 1, top: z - 1, bottom: z + 1 })),
+  ] : [];
+  const walkable = ({ a, b }: CrowdRoute) => !exclusions.some(r => Math.max(a.x, b.x) >= r.left
+    && Math.min(a.x, b.x) <= r.right && Math.max(a.z, b.z) >= r.top && Math.min(a.z, b.z) <= r.bottom)
+    && clearFootSegment(a, b, world, .65);
   function add(legs: CrowdRoute[], closed: boolean, interval: number) {
     const length = legs.reduce((total, leg) => total + leg.length, 0);
     if (length >= 6) plans.push({ legs, slots: Math.max(1, Math.round(length / interval)), closed });
@@ -36,13 +51,24 @@ export function sidewalkPlans(world: WorldDefinition): WalkPlan[] {
       if (right - left < 6 || bottom - top < 6) continue;
       const corners = [{ x: left, z: top }, { x: right, z: top }, { x: right, z: bottom }, { x: left, z: bottom }];
       if (inner) corners.reverse();
-      const legs = corners.map((a, i) => segment(a, corners[(i + 1) % 4]));
-      const passable = legs.map(leg => clearFootSegment(leg.a, leg.b, world, .65));
+      const legs: CrowdRoute[] = [];
+      for (const [i, a] of corners.entries()) {
+        const b = corners[(i + 1) % 4], leg = segment(a, b);
+        if (walkable(leg)) { legs.push(leg); continue; }
+        // Preserve both sides of a blocked entrance. One tree cannot empty a whole street.
+        const pieces = Math.ceil(leg.length / 8);
+        let from = a;
+        for (let j = 1; j <= pieces; j++) {
+          const to = { x: a.x + (b.x - a.x) * j / pieces, z: a.z + (b.z - a.z) * j / pieces };
+          legs.push(segment(from, to)); from = to;
+        }
+      }
+      const passable = legs.map(walkable);
       const breakAt = passable.indexOf(false);
       if (breakAt < 0) { add(legs, true, interval); continue; }
       let run: CrowdRoute[] = [];
-      for (let offset = 1; offset <= 4; offset++) {
-        const i = (breakAt + offset) % 4;
+      for (let offset = 1; offset <= legs.length; offset++) {
+        const i = (breakAt + offset) % legs.length;
         if (passable[i]) run.push(legs[i]);
         else { add(run, false, interval); run = []; }
       }
@@ -56,11 +82,36 @@ export function sidewalkPlans(world: WorldDefinition): WalkPlan[] {
       const point = (along: number) => horizontal ? { x: along, z: across } : { x: across, z: along };
       for (let i = 1; i < cross.length; i++) {
         const a = point(cross[i - 1] + 13), b = point(cross[i] - 13);
-        if (cross[i] - cross[i - 1] >= 32 && clearFootSegment(a, b, world, .65)) add([segment(a, b)], false, 16);
+        if (cross[i] - cross[i - 1] >= 32 && walkable(segment(a, b))) add([segment(a, b)], false, 14);
       }
     }
   }
   outer(zs, xs, true); outer(xs, zs, false);
+  // Foot traffic also cuts through public destinations. Market aisles allow
+  // people to browse a stall while others pass between the two rows.
+  for (const site of CITY_LANDMARKS) {
+    if (!world.obstacles.some(o => o.id === 'city-' + site.id)) continue;
+    const circuit = (offsets: number[][], interval: number) => {
+      const points = offsets.map(([x, z]) => ({ x: site.block.x + x, z: site.block.z + z }));
+      const legs = points.map((a, i) => segment(a, points[(i + 1) % points.length]));
+      if (legs.every(walkable)) add(legs, true, interval);
+    };
+    switch (site.site) {
+      case 'market': case 'night-market':
+        circuit([[-12, -14], [-5, -13], [-3, 4], [-8, 22], [-13, 19]], 5.2);
+        circuit([[13, 20], [11, -14], [5, -12], [3, 9], [6, 21]], 5.9);
+        break;
+      case 'arcade':
+        circuit([[-16, 10], [-9, 4], [9, 4], [17, 11], [8, 16], [-14, 15]], 8);
+        break;
+      case 'theater':
+        circuit([[-18, 20], [-5, 16], [3, 19], [6, 25], [-16, 25]], 8);
+        break;
+      case 'terminal':
+        circuit([[1, 6], [14, 7], [17, 23], [4, 24]], 9);
+        break;
+    }
+  }
   return plans;
 }
 
@@ -74,7 +125,8 @@ const gatherings: Record<string, GatheringScript> = {
   'ship-repair': ['break', -8, -4, ['welder', 'rigger', 'mechanic', 'stevedore', 'courier', 'welder']],
   'low-ward-clinic': ['line', -9, -9, ['nurse', 'pensioner', 'clerk', 'regular', 'shopper']],
   'long-night-memorial': ['stalls', -9, -11, ['regular', 'pensioner', 'reporter', 'shopper']],
-  'canal-market': ['stalls', -13, -8, ['fishmonger', 'shopper', 'regular', 'cook', 'courier', 'server', 'pensioner', 'shopper']],
+  'canal-market': ['stalls', -13, -8, ['fishmonger', 'shopper', 'regular', 'cook', 'courier', 'server', 'pensioner', 'shopper',
+    'nurse', 'student', 'courier', 'cook', 'postie', 'gardener', 'shopper', 'regular', 'student', 'fishmonger']],
   'sutter-court': ['break', -8, -7, ['student', 'postie', 'regular', 'pensioner', 'shopper', 'runner']],
   'union-garage': ['break', 10, -5, ['mechanic', 'welder', 'rigger', 'mechanic', 'courier', 'postie']],
   'freight-exchange': ['line', -9, -4, ['clerk', 'courier', 'stevedore', 'rigger', 'postie', 'courier']],
@@ -87,7 +139,8 @@ const gatherings: Record<string, GatheringScript> = {
   'title-office': ['line', -10, -7, ['attorney', 'clerk', 'reporter', 'courier', 'regular']],
   'blackglass-palace': ['line', 11, -9, ['stagehand', 'dancer', 'collector', 'musician', 'dancer', 'student', 'reporter', 'regular', 'dancer']],
   'blue-hour-arcade': ['audience', 10, -6, ['musician', 'collector', 'student', 'dancer', 'stagehand', 'regular', 'musician']],
-  'lantern-court': ['stalls', 12, -8, ['cook', 'server', 'shopper', 'dancer', 'collector', 'student', 'regular', 'shopper']],
+  'lantern-court': ['stalls', 12, -8, ['cook', 'server', 'shopper', 'dancer', 'collector', 'student', 'regular', 'shopper',
+    'musician', 'dancer', 'collector', 'regular', 'courier', 'server', 'stagehand', 'clerk', 'shopper', 'student']],
 };
 
 export function streetPosts(world: WorldDefinition): StreetPost[] {
@@ -116,8 +169,16 @@ export function streetPosts(world: WorldDefinition): StreetPost[] {
           const angle = (i / roles.length - .5) * 2.5, radius = 3.4 + (i % 2) * .8;
           cast(x + Math.sin(angle) * radius, z + Math.cos(angle) * radius, -angle, 'listen', role);
         }
+      } else if (site.site === 'market' || site.site === 'night-market') {
+        // Stalls face the centre aisle on both sides. A seller and two customers
+        // share an awning, then the next cluster picks up at a different stall.
+        const aisle = i % 2 ? 1 : -1, row = Math.floor(i / 2) % 3;
+        const position = Math.floor(i / 6), along = [-2.7, .4, 2.8][position];
+        cast(site.block.x + aisle * (15.7 - .42 * position), site.block.z - 17 + row * 18 + along + Math.sin(i * 2.7) * .4,
+          aisle * (1.4 + .22 * Math.cos(i)), 'browse', role);
       } else {
-        cast(x + (i % 2) * 1.75, z + Math.floor(i / 2) * 2.35, dx < 0 ? -1.4 : 1.4, 'browse', role);
+        const angle = (i - (roles.length - 1) / 2) * .26;
+        cast(x + Math.sin(angle) * 6, z + Math.cos(angle) * 6, -.15 + angle, 'browse', role);
       }
     });
   }

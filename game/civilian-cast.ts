@@ -54,5 +54,6 @@ export function dressCivilian(random: () => number, district?: CityDistrictId, c
   const pick = <T>(list: readonly T[]) => list[Math.floor(random() * list.length)];
   const role = casting ?? pick(district && random() < .76 ? neighborhoods[district] : commuters);
   return { role, cloth: pick(CIVILIAN_CAST[role].colors), skin: pick(skin), hair: pick(hair), pants: pick(pants),
-    haircut: Math.floor(random() * 4), stature: .88 + random() * .22, build: .85 + random() * .36 };
+    haircut: Math.floor(random() * 4), stature: .88 + random() * .22, build: .85 + random() * .36,
+    features: Math.floor(random() * 8) };
 }

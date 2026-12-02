@@ -9,7 +9,8 @@ import { createGame, FIXED_STEP, resetCheckpoint } from '../game/core/simulation
 import type { GameEvent, GameState, VehicleState, WorldDefinition } from '../game/core/types';
 import { CITY_DISTRICTS, districtAt } from '../game/city-content';
 import { vehicleSpec, VEHICLE_CATALOG } from '../game/vehicle-catalog';
-import { createStreetLife } from '../game/render/street-life';
+import { createStreetLife, MAX_CIVILIAN_PARTS } from '../game/render/street-life';
+import { CIVILIAN_CAST } from '../game/civilian-cast';
 import { WORLD } from '../game/world';
 
 function openWorld(): WorldDefinition {
@@ -36,13 +37,26 @@ function advance(state: GameState, seconds: number, world: WorldDefinition, emit
 test('crowds are reproducible, bounded and distributed on clear sidewalks in every district', () => {
   const first = createCrowd(WORLD, 123), second = createCrowd(WORLD, 123);
   assert.deepEqual(first, second); assert.notDeepEqual(first, createCrowd(WORLD, 124));
-  assert.ok(first.length > 96 && first.length <= CROWD_LIMIT);
+  assert.ok(first.length >= 2800 && first.length <= CROWD_LIMIT);
+  assert.equal(new Set(first.map(ped => ped.role)).size, Object.keys(CIVILIAN_CAST).length);
   assert.equal(new Set(first.map(ped => ped.id)).size, first.length);
-  for (const district of CITY_DISTRICTS) assert.ok(first.some(ped => districtAt(ped.x, ped.z)?.id === district.id), district.id);
+  for (const district of CITY_DISTRICTS) {
+    const local = first.filter(ped => districtAt(ped.x, ped.z)?.id === district.id);
+    assert.ok(local.length >= 180, district.id);
+    assert.ok(new Set(local.map(ped => ped.role)).size >= 10, district.id);
+  }
+  const seen = new Set(first.flatMap(p => p.itinerary.legs));
+  for (const leg of seen) assert.ok(clearFootSegment(leg.a, leg.b, WORLD, .65));
+  for (const market of [{ x: -40, z: -200 }, { x: 520, z: -680 }]) {
+    const stalls = first.filter(p => Math.abs(p.x - market.x) < 17 && Math.abs(p.z - market.z) < 24);
+    assert.equal(stalls.filter(p => p.post?.activity === 'browse').length, 18);
+    assert.ok(stalls.filter(p => p.moving).length >= 24, 'shoppers circulate on both aisles');
+  }
   for (const ped of first) {
     assert.ok(clearFootSegment(ped.route.a, ped.route.b, WORLD, .65), ped.id);
     assert.ok(clearFootSegment(ped, ped, WORLD, .48), ped.id);
-    assert.ok(ped.health === 100 && ped.mode === 'walk');
+    assert.equal(ped.health, 100);
+    assert.equal(ped.mode, ped.post ? 'idle' : 'walk');
   }
 });
 
@@ -149,6 +163,7 @@ test('nonfatal hits interrupt locomotion, recover into panic and respect firearm
 test('civilian panic flees visible danger, respects cover and returns physically to the route', () => {
   const world = openWorld(); world.obstacles = [{ id: 'wall', x: 2, z: 0, width: 1, depth: 30, height: 3 }];
   const { state, ped, emit } = fixture(world);
+  state.player.z = -30; // The route is clear during the return from cover.
   panicCrowd(state, { x: -3, z: 0 }, 20);
   assert.equal(ped.mode, 'panic');
   advance(state, 2, world, emit);
@@ -194,6 +209,72 @@ test('checkpoint recovery resets ephemeral injuries without changing population 
   assert.equal('crowd' in state.checkpoint, false);
 });
 
+test('a walker passes the player on foot and rejoins the same pavement', () => {
+  const { state, ped, world, emit } = fixture();
+  Object.assign(ped, { z: -3, progress: 17, direction: 1, walkSpeed: 1.2, mode: 'walk', idleTimer: 0 });
+  let closest = Infinity;
+  for (let tick = 0; tick < 540; tick++) {
+    stepCrowd(state, FIXED_STEP, world, emit);
+    closest = Math.min(closest, Math.hypot(ped.x, ped.z));
+  }
+  assert.ok(closest > 1.1 && ped.z > 2 && Math.abs(ped.x) < .05);
+});
+
+test('a seated resident leaves the bench during panic and returns to the same seat', () => {
+  const { state, ped, world, emit } = fixture();
+  Object.assign(ped, { post: { x: 0, z: 0, heading: Math.PI, activity: 'sit' }, seated: 1, idleTimer: 0 });
+  state.player.x = 50;
+  panicCrowd(state, { x: 0, z: -3 }, 8);
+  advance(state, 1, world, emit);
+  assert.equal(ped.seated, 0); assert.equal(ped.mode, 'panic'); assert.ok(ped.z > 3);
+  advance(state, 40, world, emit);
+  assert.equal(ped.mode, 'idle'); assert.equal(ped.seated, 1); assert.equal(ped.heading, Math.PI);
+  assert.ok(Math.hypot(ped.x, ped.z) < .02);
+});
+
+test('a fright on a busy pavement sends residents along the kerb', () => {
+  const { state, ped, world, emit } = fixture();
+  Object.assign(ped, { x: 40, z: 11 });
+  panicCrowd(state, { x: 40, z: 16 }, 20);
+  for (let tick = 0; tick < 180; tick++) {
+    stepCrowd(state, FIXED_STEP, world, emit);
+    assert.ok(ped.z >= world.roads.width / 2 + .65);
+  }
+  assert.ok(Math.abs(ped.x - 40) > 2, 'the resident continues to flee along the clear pavement');
+});
+
+test('opposing walkers make space on a shared frontage without stopping permanently', () => {
+  const { state, ped, world, emit } = fixture();
+  state.player.x = 10;
+  Object.assign(ped, { z: -4, direction: 1, heading: Math.PI, walkSpeed: 1.3, mode: 'walk', idleTimer: 0 });
+  const opposite = { ...structuredClone(ped), id: 'other-walker', z: 4, direction: -1 as const, heading: 0 };
+  state.crowd.push(opposite);
+  let closest = Infinity;
+  for (let tick = 0; tick < 650; tick++) {
+    stepCrowd(state, FIXED_STEP, world, emit);
+    closest = Math.min(closest, Math.hypot(opposite.x - ped.x, opposite.z - ped.z));
+  }
+  assert.ok(closest > .85, String(closest));
+  assert.ok(ped.z > 3 && opposite.z < -3);
+});
+
+test('the cast fits the batch in all body shapes and resumes the clear sidewalk around a corner', () => {
+  const state = createGame(WORLD), scene = new THREE.Scene(), view = createStreetLife(scene);
+  const mesh = scene.getObjectByName('vesper-sidewalk-crowd') as THREE.InstancedMesh;
+  const resident = state.crowd.find(p => p.itinerary.closed)!;
+  const first = resident.route;
+  Object.assign(resident, first.b, { progress: first.length, direction: 1 });
+  state.vehicles = []; state.crowd = [resident];
+  stepCrowd(state, FIXED_STEP, WORLD, () => {});
+  assert.notEqual(resident.route, first); assert.deepEqual(resident.route.a, first.b);
+  for (const role of Object.keys(CIVILIAN_CAST) as (keyof typeof CIVILIAN_CAST)[]) {
+    resident.role = role; resident.haircut = 2; resident.features = 4;
+    view.update(state, FIXED_STEP, resident, WORLD.bounds);
+    assert.ok(mesh.count <= MAX_CIVILIAN_PARTS && mesh.count >= 18, role);
+  }
+  view.dispose();
+});
+
 test('street-life rendering is read-only, uses bounded instancing and keeps fallen bodies prone', () => {
   const { state, ped } = fixture(), scene = new THREE.Scene(), view = createStreetLife(scene);
   state.crowd = Array.from({ length: CROWD_VISIBLE_LIMIT + 20 }, (_, index) => ({ ...structuredClone(ped), id: `render-${index}`, x: index * .01 }));
@@ -203,7 +284,12 @@ test('street-life rendering is read-only, uses bounded instancing and keeps fall
   const mesh = scene.getObjectByName('vesper-sidewalk-crowd') as THREE.InstancedMesh;
   let instanceBuffersReleased = false;
   mesh.addEventListener('dispose', () => { instanceBuffersReleased = true; });
-  assert.equal(mesh.count, CROWD_VISIBLE_LIMIT * 11); assert.equal(view.population, state.crowd.length);
+  const batchParts = mesh.count;
+  assert.equal(view.population, state.crowd.length);
+  assert.ok(batchParts <= CROWD_VISIBLE_LIMIT * MAX_CIVILIAN_PARTS);
+  state.crowd = [ped]; view.update(state, .016, ped, { minX: -50, maxX: 50, minZ: -50, maxZ: 50 });
+  assert.ok(mesh.count >= 18);
+  assert.equal(batchParts, CROWD_VISIBLE_LIMIT * mesh.count);
   state.crowd = [ped]; ped.mode = 'dead'; ped.health = 0; ped.downTime = 1;
   view.update(state, .016, ped, { minX: -50, maxX: 50, minZ: -50, maxZ: 50 });
   const matrix = new THREE.Matrix4(); mesh.getMatrixAt(0, matrix);

@@ -543,14 +543,16 @@ function cityAudioContext(current: GameState, listener: { x: number; z: number }
     if (car.siren && distance < patrolDistance) { patrol = car; patrolDistance = distance; }
   }
   let count = 0, px = 0, pz = 0;
+  let musician: { x: number; z: number } | undefined;
   for (const ped of current.crowd) {
+    if (ped.post?.activity === 'play' && ped.mode === 'idle') musician = ped;
     if (ped.mode !== 'panic' || (ped.x - listener.x) ** 2 + (ped.z - listener.z) ** 2 > 1600) continue;
     count++; px += ped.x; pz += ped.z;
   }
   return {
     x: listener.x, z: listener.z, vehicleKind: vehicle?.kind, vehicleBody: rideBody(vehicle), vehicleHealth: vehicle?.health ?? 100,
     patrol, traffic, station: activeRadioStation().id, radioOn: settings.radioEnabled,
-    panic: count ? { count, x: px / count, z: pz / count } : undefined,
+    musician, panic: count ? { count, x: px / count, z: pz / count } : undefined,
   };
 }
 

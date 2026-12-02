@@ -2,7 +2,7 @@ import { buildWeighbridge } from './bell-weighbridge';
 import * as THREE from 'three';
 import { WORLD, CITY_BLOCKS, CITY_DRESSING, type Collider } from '../world';
 import { CAMPAIGN_LOCATIONS } from '../campaign-content';
-import { CITY_DISTRICTS, CITY_LANDMARKS, districtAt } from '../city-content';
+import { CITY_DISTRICTS, CITY_LANDMARKS, HARBOR_STREET_FURNITURE, HARBOR_STREET_TREES, districtAt } from '../city-content';
 import { addressSeed, blockLanes, namedFrontages } from '../urban-plan';
 import { cityUniforms, finishMaterial, Finish, shapeCityVertex, type CityUniforms, type FinishId, type RoofProfile } from './city-surfaces';
 import { dressBuilding } from './district-architecture';
@@ -789,9 +789,9 @@ export function createCity(scene: THREE.Scene, uniforms = cityUniforms()): CityV
     b(0xae7449, x - 3.1, 0.55, z + 0.1, 0.36, 1.1, 0.36);
     b(0x77583c, x - 3.1, 0.65, z + 0.1, 0.85, 0.18, 0.25);
   }
-  streetFurniture(18, 10); streetFurniture(-59, 10); streetFurniture(18, -10); streetFurniture(-93, -12);
+  for (const [x, z] of HARBOR_STREET_FURNITURE) streetFurniture(x, z);
   // Street trees stay on sidewalk strips; chunky silhouettes and tiny ground shadows.
-  for (const [x, z] of [[11, 47], [13, 63], [-91, 56], [-91, 22], [91, 60], [90, -65], [-62, -11]] as const) {
+  for (const [x, z] of HARBOR_STREET_TREES) {
     tree(x, z, 5.6);
   }
 
