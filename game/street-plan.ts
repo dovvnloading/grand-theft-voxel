@@ -56,7 +56,8 @@ function entranceClear(entrance: StreetEntrance): boolean {
   const z = entrance.axis === 'x' ? across : entrance.along;
   const w = entrance.axis === 'z' ? inner - outer : entrance.width + .3;
   const d = entrance.axis === 'x' ? inner - outer : entrance.width + .3;
-  return !WORLD.obstacles.some(o => Math.abs(o.x - x) < (o.width + w) / 2
+  // Street furniture is placed around the lanes, so it never decides whether one opens.
+  return !WORLD.obstacles.some(o => o.kind !== 'street-detail' && Math.abs(o.x - x) < (o.width + w) / 2
     && Math.abs(o.z - z) < (o.depth + d) / 2);
 }
 

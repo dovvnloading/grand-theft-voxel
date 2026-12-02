@@ -92,11 +92,15 @@ export function finishMaterial(material: THREE.MeshStandardMaterial, uniforms: C
         float slush = smoothstep(4.6,6.9,lane) + .16*smoothstep(1.5,2.9,abs(lane-3.4));
         diffuseColor.rgb = mix(diffuseColor.rgb,vec3(.46,.56,.63),clamp(slush*uSnowCover*(.46+.54*aggregate),0.,.87));
       } else if ((vFinish == 2. || vFinish == 11.) && top > .5) {
-        vec2 slab = ground / (vFinish == 11. ? vec2(2.15) : vec2(5.8,4.2));
-        float seam = max(cityJoint(slab.x,.008),cityJoint(slab.y,.008));
-        diffuseColor.rgb *= (.91+.15*cityHash(floor(slab)))*(1.-.24*seam);
+        // Human-scale paving, laid in staggered courses. Broad low-contrast
+        // repairs sit beneath the joints rather than turning a yard into a grid.
+        vec2 slab = ground / (vFinish == 11. ? vec2(.92,1.36) : vec2(1.64,1.12));
+        slab.x += .5*mod(floor(slab.y),2.);
+        float seam = max(cityJoint(slab.x,.009),cityJoint(slab.y,.012));
+        float pavingWear = cityNoise(ground*.19);
+        diffuseColor.rgb *= (.91+.12*cityHash(floor(slab)))*(1.-.14*seam)*(.94+.10*pavingWear);
         float stoneGrain=cityNoise(ground*2.24);
-        relief=.020*stoneGrain-.043*seam;
+        relief=.016*stoneGrain-.024*seam;
         diffuseColor.rgb*=.93+.15*stoneGrain;
         wetFilm = .42*uWet;
         if(vFinish==11. && uLitter>.01) {
@@ -254,5 +258,5 @@ export function finishMaterial(material: THREE.MeshStandardMaterial, uniforms: C
       totalEmissiveRadiance = totalEmissiveRadiance*vColor.rgb + cityEmission;
     `);
   };
-  material.customProgramCacheKey = () => 'vesper-city-finishes-v3';
+  material.customProgramCacheKey = () => 'vesper-city-finishes-v4';
 }

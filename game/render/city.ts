@@ -1,9 +1,9 @@
 import { buildWeighbridge } from './bell-weighbridge';
 import * as THREE from 'three';
-import { WORLD, CITY_BLOCKS, type Collider } from '../world';
+import { WORLD, CITY_BLOCKS, CITY_DRESSING, type Collider } from '../world';
 import { CAMPAIGN_LOCATIONS } from '../campaign-content';
 import { CITY_DISTRICTS, CITY_LANDMARKS, districtAt } from '../city-content';
-import { addressSeed, namedFrontages } from '../urban-plan';
+import { addressSeed, blockLanes, namedFrontages } from '../urban-plan';
 import { cityUniforms, finishMaterial, Finish, shapeCityVertex, type CityUniforms, type FinishId, type RoofProfile } from './city-surfaces';
 import { dressBuilding } from './district-architecture';
 import { buildNeighborhoodBuilding } from './neighborhood-buildings';
@@ -17,6 +17,8 @@ import { buildWaterfrontDetails, dressFreighter } from './waterfront-details';
 import { drivewayAt } from '../street-plan';
 import { buildStreetNetwork } from './street-network';
 import { buildStreetDetails } from './street-details';
+import { dressCityStreets } from './city-dressing';
+import { dressLandmarkLife } from './landmark-life';
 
 export interface CityView {
   streetLamps: readonly CityLamp[];
@@ -261,16 +263,12 @@ export function createCity(scene: THREE.Scene, uniforms = cityUniforms()): CityV
     const park = block.districtId === 'crown-hill' && !block.landmarkId && (seed % 4 !== 0);
     b(park ? 0x758063 : surface, block.x, .01, block.z, block.width + 3, .12, block.depth + 3, 0, 0, park ? Finish.lawn : Finish.paving);
     if (block.width < 50 || block.depth < 50) continue;
-    const lane = tint(surface, .73);
-    if (block.landmarkId) {
-      b(lane, block.x, .078, block.z, 8, .035, block.depth, 0, 0, Finish.setts);
-      b(lane, block.x, .08, block.z, block.width, .035, 7, 0, 0, Finish.setts);
-    } else {
-      const at = ((seed >>> 4) % 17) - 8, turn = seed % 4;
-      const paving = park ? 0x9d957e : lane;
-      if (turn !== 2) b(paving, block.x + at, .078, block.z, park ? 2.4 : 4.8, .035, block.depth, 0, 0, Finish.setts);
-      if (turn === 1 || turn === 2) b(paving, block.x, .084, block.z - at, block.width, .035, park ? 2.2 : 4.8, 0, 0, Finish.setts);
-      if (turn === 3) b(paving, block.x + (at + block.width / 2) / 2, .084, block.z - 8, block.width / 2 - at, .035, 3.2, 0, 0, Finish.setts);
+    const lane = tint(surface, .73), paving = block.landmarkId || !park ? lane : 0x9d957e;
+    // Lanes come from the shared block plan that kerb openings and street furniture also use.
+    // Lanes along the block's depth sit lowest; crossing lanes step up a few millimetres to avoid z-fighting.
+    for (const item of blockLanes(block)) {
+      const y = item.depth === block.depth ? .078 : block.landmarkId ? .08 : .084;
+      b(paving, item.x, y, item.z, item.width, .035, item.depth, 0, 0, Finish.setts);
     }
     for (let i = 0; i < 7; i++) {
       const dx = (rand() - .5) * (block.width - 5), dz = (rand() - .5) * (block.depth - 5);
@@ -422,6 +420,7 @@ export function createCity(scene: THREE.Scene, uniforms = cityUniforms()): CityV
     return true;
   }
   function building(o: Collider): void {
+    if (o.kind === 'street-detail') return;
     if (o.id === 'bell-infield') return;
     if (o.id.startsWith('railway-buffer-')) return;
     if (streetProp(o)) return;
@@ -556,6 +555,7 @@ export function createCity(scene: THREE.Scene, uniforms = cityUniforms()): CityV
       pool(x, z + d / 2 + 5, 0xffc17e, 30, 0.3, 0.55);
     }
     dressNamedEntrance(b, o);
+    dressLandmarkLife(b, o);
   }
   for (const o of WORLD.obstacles) building(o);
 
@@ -893,6 +893,7 @@ export function createCity(scene: THREE.Scene, uniforms = cityUniforms()): CityV
   b(0x26413e, centerX, -0.5, minZ - 38, width + 136, 0.8, 66);
 
   buildStreetDetails(b, sign, (x, z, margin) => railwayAt(x, z, margin) || drivewayAt(x, z, margin));
+  textures.push(dressCityStreets(root, b, CITY_DRESSING));
   batch.build(root);
   buildPools();
   const lightField = bakeDistrictIrradiance(WORLD.bounds, [...WORLD.obstacles.filter(o => !buildingLots.has(o)), ...buildingMasses], pools);
@@ -904,6 +905,7 @@ export function createCity(scene: THREE.Scene, uniforms = cityUniforms()): CityV
     geometryBatches: batch.batches.size, sharedBoxMaterials: batch.materials.size,
     boxInstances: [...batch.batches.values()].reduce((count, item) => count + item.boxes.length, 0),
     signTextures: signMaterials.size, lightPools: pools.length,
+    streetDetails: CITY_DRESSING.length, streetPrintAtlases: 1,
   };
 
   return {

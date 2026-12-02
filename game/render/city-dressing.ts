@@ -1,0 +1,292 @@
+import * as THREE from 'three';
+import { STREET_DETAIL_DIMENSIONS, type StreetDetail } from '../city-dressing';
+import type { CityDistrictId } from '../city-content';
+import { CITY_BLOCKS, WORLD } from '../world';
+import { addressSeed } from '../urban-plan';
+import type { CityBox } from './district-architecture';
+import { Finish, type FinishId, type RoofProfile } from './city-surfaces';
+
+const iron = 0x35464b, timber = 0x997455, cream = 0xd8c6a2, soil = 0x4d5140;
+const colors: Record<CityDistrictId, number[]> = {
+  breakwater: [0x66877c, 0xba8454, 0x7e9898],
+  'low-ward': [0xa26953, 0x577e79, 0xb79b69],
+  switchyard: [0xa17c4e, 0x6d8581, 0x967264],
+  'municipal-core': [0x628883, 0x84988d, 0xb39e71],
+  'crown-hill': [0x71886a, 0xc2b48f, 0x7c9390],
+  blackglass: [0x9b647c, 0x588c8f, 0xc19968],
+};
+
+type Print = { x: number; y: number; z: number; width: number; height: number; yaw: number; tile: number; flat?: boolean };
+
+/** Eight original pieces of the city's 1998 print culture share one texture.
+ * The atlas has generous gutters so small posters stay clean at driving zoom. */
+function printAtlas(): THREE.CanvasTexture {
+  const canvas = document.createElement('canvas'); canvas.width = 1024; canvas.height = 1024;
+  const ctx = canvas.getContext('2d')!;
+  const palettes = [
+    ['#d7c7a4', '#384b48', '#a74c3b'], ['#254c5b', '#e5d6b5', '#b88364'],
+    ['#b99768', '#353f3d', '#6b7d66'], ['#6b4055', '#edd7af', '#93b4a6'],
+    ['#d3c6aa', '#4c7069', '#a56c47'], ['#315653', '#e9d8ac', '#bfa06b'],
+    ['#435363', '#e4c99e', '#b46758'], ['#b7a080', '#3d514a', '#846651'],
+  ];
+  const titles = ['THE WARD', 'BLUE HOUR', 'NIGHT SHIFT', 'AFTER HOURS', 'SOUTH FERRY', 'HIGHWATER', 'DEAD AIR', 'FRESH TODAY'];
+  const subtitles = ['NEIGHBOURS / NOT NUMBERS', 'RECORDS • COFFEE • LATE', 'KEEP THE QUAY WORKING', 'SAINT ELECTRIC / FRI 16', 'EAST QUAY TO OLD TOWN', 'GARDEN SOCIETY / EST. 1924', 'LOCAL VOICES / 88.1', 'CANAL STREET MARKET'];
+  for (let i = 0; i < 8; i++) {
+    const x = i % 4 * 256, y = Math.floor(i / 4) * 512;
+    const [paper, ink, accent] = palettes[i];
+    ctx.save(); ctx.translate(x, y); ctx.fillStyle = paper; ctx.fillRect(0, 0, 256, 512);
+    ctx.strokeStyle = ink; ctx.lineWidth = 3; ctx.strokeRect(15, 15, 226, 482);
+    ctx.fillStyle = ink; ctx.font = 'bold 12px monospace'; ctx.textAlign = 'center';
+    ctx.fillText('VESPER BAY · OCTOBER 1998', 128, 40);
+    ctx.font = '900 29px sans-serif';
+    const words = titles[i].split(' ');
+    words.forEach((word, j) => ctx.fillText(word, 128, 86 + j * 33, 215));
+    ctx.fillStyle = accent;
+    if (i === 1 || i === 3 || i === 6) {
+      ctx.beginPath(); ctx.arc(128, 244, 79, 0, Math.PI * 2); ctx.fill();
+      ctx.strokeStyle = paper; ctx.lineWidth = 3;
+      for (let r = 24; r < 75; r += 13) { ctx.beginPath(); ctx.arc(128, 244, r, .2, Math.PI * 1.8); ctx.stroke(); }
+      ctx.fillStyle = paper; ctx.fillRect(123, 229, 10, 30); ctx.fillRect(113, 239, 30, 10);
+    } else if (i === 4) {
+      ctx.fillRect(44, 237, 168, 13); ctx.beginPath(); ctx.moveTo(52, 252); ctx.lineTo(206, 252); ctx.lineTo(176, 282); ctx.lineTo(75, 282); ctx.fill();
+      for (let j = 0; j < 3; j++) { ctx.fillRect(80 + j * 32, 205, 22, 26); ctx.fillRect(41, 298 + j * 12, 175, 3); }
+    } else if (i === 5 || i === 7) {
+      for (let j = 0; j < 5; j++) {
+        ctx.save(); ctx.translate(128, 257); ctx.rotate(j * Math.PI * .4);
+        ctx.beginPath(); ctx.ellipse(0, -34, 18, 47, 0, 0, Math.PI * 2); ctx.fill(); ctx.restore();
+      }
+      ctx.fillStyle = paper; ctx.beginPath(); ctx.arc(128, 257, 16, 0, Math.PI * 2); ctx.fill();
+    } else {
+      for (let j = 0; j < 4; j++) ctx.fillRect(43 + j * 43, 267 - j % 2 * 46, 31, 73 + j % 2 * 46);
+      ctx.fillStyle = ink; ctx.fillRect(37, 346, 182, 8);
+      for (let j = 0; j < 4; j++) { ctx.fillStyle = paper; ctx.fillRect(52 + j * 43, 279 - j % 2 * 46, 8, 20); }
+    }
+    ctx.fillStyle = ink; ctx.font = 'bold 12px monospace'; ctx.fillText(subtitles[i], 128, 388, 214);
+    ctx.font = '15px Georgia, serif';
+    const line = ['Saturday, 10 am. Bring a neighbour.', 'Good records. No closing time.', 'Ask at the union office.', 'Doors 22:00 · Tickets on the door.', 'Last sailing 23:10 / Every evening.', 'Please keep to the garden paths.', 'Independent radio. All night long.', 'Fruit · Flowers · Bread · Cash only.'][i];
+    ctx.fillText(line, 128, 419, 213);
+    ctx.fillRect(42, 444, 172, 2); ctx.font = '11px monospace'; ctx.fillText('PINNED HERE BY SOMEONE LOCAL', 128, 474, 200);
+    // Printed grain, pin holes, and a repaired corner stay on the paper itself.
+    for (let n = 0; n < 110; n++) {
+      const rx = ((n * 127 + i * 41) % 239) + 8, ry = ((n * 173 + i * 29) % 493) + 8;
+      ctx.fillStyle = n % 2 ? 'rgba(30,38,35,.07)' : 'rgba(255,245,215,.10)'; ctx.fillRect(rx, ry, 1 + n % 3, 2);
+    }
+    ctx.fillStyle = '#7c7766'; ctx.fillRect(24, 23, 4, 4); ctx.fillRect(229, 23, 4, 4);
+    ctx.fillStyle = 'rgba(230,214,174,.6)'; ctx.translate(228, 479); ctx.rotate(-.31); ctx.fillRect(-24, -5, 43, 11);
+    ctx.restore();
+  }
+  const texture = new THREE.CanvasTexture(canvas); texture.colorSpace = THREE.SRGBColorSpace;
+  texture.anisotropy = 4;
+  return texture;
+}
+
+function makePrints(root: THREE.Group, prints: Print[]): THREE.Texture {
+  const texture = printAtlas();
+  const material = new THREE.MeshStandardMaterial({ map: texture, roughness: .94, metalness: 0, side: THREE.DoubleSide });
+  material.onBeforeCompile = shader => {
+    shader.vertexShader = 'attribute vec2 printCell;\n' + shader.vertexShader.replace('#include <uv_vertex>', `#include <uv_vertex>
+      vMapUv = (vec2(.018)+vMapUv*.964+printCell)/vec2(4.,2.);`);
+  };
+  material.customProgramCacheKey = () => 'vesper-street-print-atlas-v1';
+  const chunks = new Map<string, Print[]>();
+  for (const p of prints) {
+    const key = `${Math.floor(p.x / 160)}:${Math.floor(p.z / 160)}`;
+    if (!chunks.has(key)) chunks.set(key, []);
+    chunks.get(key)!.push(p);
+  }
+  for (const [key, group] of chunks) {
+    const geometry = new THREE.PlaneGeometry(1, 1);
+    geometry.setAttribute('printCell', new THREE.InstancedBufferAttribute(Float32Array.from(group.flatMap(p => [p.tile % 4, 1 - Math.floor(p.tile / 4)])), 2));
+    const mesh = new THREE.InstancedMesh(geometry, material, group.length), dummy = new THREE.Object3D();
+    mesh.name = `street-print:${key}`; mesh.receiveShadow = true;
+    group.forEach((p, i) => {
+      dummy.position.set(p.x, p.y, p.z); dummy.rotation.set(p.flat ? -Math.PI / 2 : 0, p.flat ? 0 : p.yaw, p.flat ? p.yaw : 0);
+      dummy.scale.set(p.width, p.height, 1); dummy.updateMatrix(); mesh.setMatrixAt(i, dummy.matrix);
+    });
+    mesh.computeBoundingSphere(); root.add(mesh);
+  }
+  return texture;
+}
+
+/** Furniture is built on the same footprints used by driving and foot navigation. */
+export function dressCityStreets(root: THREE.Group, box: CityBox, details: readonly StreetDetail[]): THREE.Texture {
+  const prints: Print[] = [];
+  for (const item of details) {
+    const { x, z, yaw, seed, districtId } = item;
+    const [w, d] = STREET_DETAIL_DIMENSIONS[item.detailKind], cs = Math.cos(yaw), sn = Math.sin(yaw);
+    const palette = colors[districtId], accent = palette[seed % 3];
+    const p = (dx: number, y: number, dz: number, width: number, height: number, depth: number,
+      color: number, finish: FinishId = Finish.paint, profile?: RoofProfile, glow = 0, angle = 0) =>
+      box(color, x + cs * dx + sn * dz, y, z - sn * dx + cs * dz, width, height, depth, glow, yaw + angle, finish, profile);
+    const print = (dx: number, y: number, dz: number, width: number, height: number, tile: number, flat = false) =>
+      prints.push({ x: x + cs * dx + sn * dz, y, z: z - sn * dx + cs * dz, width, height, yaw, tile, flat });
+    const darkWood = districtId === 'crown-hill' ? 0x76806c : timber;
+    const octagon = (dx: number, y: number, dz: number, width: number, height: number, depth: number, c: number, finish: FinishId = Finish.paint) => {
+      p(dx, y, dz, width, height, depth * .48, c, finish);
+      for (const s of [-1, 1]) p(dx, y, dz + s * depth * .37, width, height, depth * .26, c, finish, [.48, 1, 0, 0, s > 0 ? 'front' : 'back']);
+    };
+
+    if (item.detailKind === 'cafe-table' || item.detailKind === 'parasol-table') {
+      const umbrella = item.detailKind === 'parasol-table';
+      p(0, .39, 0, .18, .64, .18, iron); p(0, .13, 0, .82, .12, .70, iron);
+      octagon(0, .78, 0, 1.20, .14, 1.13, districtId === 'crown-hill' ? cream : darkWood);
+      for (const s of [-1, 1]) {
+        const seatX = s * .91;
+        for (const dz of [-.24, .24]) p(seatX, .24, dz, .52, .42, .055, iron);
+        p(seatX, .49, 0, .55, .11, .60, accent);
+        p(s * 1.14, .73, 0, .08, .53, .59, accent);
+        p(s * 1.14, .76, 0, .10, .09, .64, cream);
+      }
+      p(-.21, .872, .16, .24, .025, .24, cream);
+      p(-.21, .954, .16, .14, .14, .14, 0xe0d0ae); p(-.21, 1.028, .16, .10, .008, .10, 0x4c3930);
+      p(.25, .88, -.12, .31, .025, .43, 0xc9c2ab, Finish.paint, undefined, 0, .12);
+      p(.25, .896, -.11, .23, .01, .04, iron, Finish.paint, undefined, 0, .12);
+      if (umbrella) {
+        p(0, 1.79, 0, .07, 2.08, .07, cream);
+        p(0, 2.67, 0, 3.35, .58, 3.35, accent, Finish.paint, [.045, .045, 0, 0]);
+        for (const s of [-1, 1]) {
+          p(s * 1.63, 2.38, 0, .12, .15, 3.32, cream);
+          p(0, 2.38, s * 1.63, 3.32, .15, .12, cream);
+        }
+        p(0, 2.99, 0, .13, .16, .13, cream);
+      }
+    } else if (item.detailKind === 'bench') {
+      for (const dx of [-1.02, 1.02]) {
+        p(dx, .29, 0, .13, .48, .68, iron);
+        p(dx, .79, -.30, .12, .53, .13, iron);
+        p(dx, .75, .02, .12, .09, .69, iron);
+      }
+      for (let i = 0; i < 4; i++) p(0, .53, -.27 + i * .17, 2.91, .10, .13, i === 1 ? 0xac8a63 : darkWood);
+      for (let i = 0; i < 3; i++) p(0, .72 + i * .15, -.33, 2.94, .11, .09, i === 2 ? accent : darkWood);
+      if (seed % 3 === 0) { p(.72, .59, .02, .45, .035, .35, cream); p(.72, .614, .02, .30, .012, .035, iron); }
+    } else if (item.detailKind === 'planter') {
+      const polished = districtId === 'crown-hill' || districtId === 'municipal-core';
+      p(0, .35, 0, w, .58, d, polished ? 0xa7a58d : 0x936c53, polished ? Finish.limestone : Finish.paint, [.91, .86, 0, 0]);
+      p(0, .67, 0, w, .13, d, polished ? cream : 0xb38d65);
+      p(0, .75, 0, w - .22, .06, d - .22, soil);
+      for (let i = 0; i < 5; i++) {
+        const px = (i - 2) * .52, py = .89 + ((seed >>> i) & 1) * .05;
+        p(px, py, -.05 + i % 2 * .12, .55, .30, .58, 0x71855e, Finish.foliage, [.65, .73, 0, 0]);
+        if (i % 2 === seed % 2) p(px + .08, 1.10, .05, .27, .12, .28, accent, Finish.flower);
+      }
+    } else if (item.detailKind === 'bicycle') {
+      // Voxel rims, open wheel centers, a triangular stepped frame and a front basket.
+      for (const dx of [-.63, .63]) {
+        p(dx, .15, 0, .44, .10, .10, 0x273338); p(dx, .71, 0, .44, .10, .10, 0x273338);
+        for (const s of [-1, 1]) {
+          p(dx + s * .28, .43, 0, .10, .42, .10, 0x273338);
+          p(dx + s * .22, .20, 0, .13, .12, .10, 0x273338);
+          p(dx + s * .22, .66, 0, .13, .12, .10, 0x273338);
+        }
+        p(dx, .43, 0, .55, .025, .05, 0xa0aaa0); p(dx, .43, 0, .025, .55, .05, 0xa0aaa0);
+        p(dx, .43, 0, .10, .10, .15, iron);
+      }
+      p(-.18, .74, 0, 1.08, .07, .08, accent); p(-.34, .81, 0, .06, .37, .07, accent);
+      for (let j = 0; j < 5; j++) {
+        p(-.61 + j * .14, .45 + j * .055, 0, .17, .07, .08, accent);
+        p(.04 + j * .12, .45 + j * .081, 0, .15, .07, .08, accent);
+      }
+      p(.61, .74, 0, .07, .62, .08, cream); p(.61, 1.06, 0, .08, .07, .56, iron);
+      p(-.34, 1.00, 0, .36, .09, .27, 0x3b3732);
+      p(.77, .92, 0, .38, .27, .43, 0x9c8b67, Finish.paint, [.86, .88, 0, 0]);
+      p(.77, 1.065, 0, .30, .025, .34, 0x484d42);
+      p(-.06, .30, .22, .065, .50, .045, iron);
+    } else if (item.detailKind === 'noticeboard') {
+      for (const s of [-1, 1]) p(s * .82, 1.11, 0, .11, 2.16, .16, iron);
+      p(0, 1.40, 0, 1.94, 1.30, .18, darkWood);
+      p(0, 1.40, .105, 1.78, 1.14, .055, soil);
+      p(0, 2.10, 0, 2, .15, .40, accent);
+      const tile = districtId === 'low-ward' ? 0 : districtId === 'blackglass' ? 3 : districtId === 'municipal-core' ? 6 : 2;
+      print(-.43, 1.43, .145, .67, .97, tile);
+      print(.40, 1.47, .151, .62, .88, (tile + 4) % 8);
+      p(.30, .92, .17, .39, .12, .03, cream);
+      for (const dx of [-.6, .6]) p(dx, 1.99, .15, .10, .07, .12, 0xd7b57b, Finish.paint, undefined, .1);
+    } else if (item.detailKind === 'market-crates') {
+      for (let n = 0; n < 3; n++) {
+        const dx = -.84 + n * .82, dz = n === 1 ? -.29 : .28, stack = n === 1 ? 2 : 1;
+        for (let level = 0; level < stack; level++) {
+          const bottom = .10 + level * .42;
+          p(dx, bottom, dz, .74, .09, .63, timber);
+          for (const s of [-1, 1]) {
+            p(dx + s * .34, bottom + .19, dz, .07, .37, .65, accent);
+            for (let slat = 0; slat < 2; slat++) p(dx, bottom + .10 + slat * .16, dz + s * .29, .72, .11, .07, timber);
+          }
+          p(dx, bottom + .18, dz, .59, .22, .49, soil);
+          for (const s of [-1, 1]) for (const v of [-1, 1]) p(dx + s * .14, bottom + .35, dz + v * .12, .22, .17, .21,
+            [0xb97846, 0x9eaa62, 0xc2a764][(n + seed) % 3]);
+        }
+      }
+      p(1.12, .32, -.40, .45, .51, .61, 0xb79b73);
+      p(1.12, .59, -.40, .48, .06, .63, cream);
+    } else if (item.detailKind === 'cable-spool') {
+      octagon(0, .17, 0, 1.59, .17, 1.59, 0xb39465);
+      octagon(0, .58, 0, 1.18, .66, 1.18, 0x4d605c);
+      for (let j = 0; j < 6; j++) octagon(0, .34 + j * .085, 0, 1.23, .034, 1.23, iron);
+      octagon(0, 1.00, 0, 1.59, .17, 1.59, timber);
+      p(0, 1.092, 0, .25, .025, .25, iron);
+      p(0, 1.095, .32, 1.10, .025, .065, 0xbfaa7b);
+      for (const s of [-1, 1]) p(s * .44, 1.096, -.26, .10, .026, .10, 0x6c6653);
+    } else if (item.detailKind === 'work-stock') {
+      for (const dx of [-1.52, 1.52]) for (const dz of [-.59, .59]) p(dx, .61, dz, .12, 1.11, .12, iron);
+      p(0, .30, 0, 3.38, .13, 1.40, 0x786b58); p(0, .95, 0, 3.52, .18, 1.53, timber);
+      for (let i = 0; i < 4; i++) p(-.32, .54, -.41 + i * .27, 2.55 - i * .17, .21, .21, i % 2 ? 0x8e7155 : 0x78908b);
+      p(-.62, 1.14, .06, 1.32, .21, .88, accent, Finish.paint, [.93, .82, .02, 0]);
+      p(1.06, 1.14, .19, .42, .32, .44, iron); p(1.06, 1.33, .19, .62, .09, .35, 0x9eaaa0);
+      p(.39, 1.065, -.39, .48, .045, .30, cream);
+    } else {
+      p(0, .51, 0, .86, .89, .75, accent, Finish.paint, [.92, .94, 0, 0]);
+      for (const s of [-1, 1]) p(s * .34, .12, -.28, .17, .22, .19, iron);
+      p(0, 1.02, -.02, .98, .13, .87, iron);
+      p(0, 1.105, .06, .44, .05, .12, accent);
+      p(0, .70, .383, .43, .27, .025, cream);
+      for (const dx of [-.25, .25]) p(dx, .51, .40, .07, .63, .045, accent);
+    }
+    // A handful of small traces have a cause: a receipt near a table, a wood
+    // offcut by a working rack. Avoid covering every empty patch with debris.
+    if (seed % 4 === 0 && districtId !== 'crown-hill') {
+      p(w * .30, .169, d * .26, .24, .018, .37, 0xc0b899, Finish.paint, undefined, 0, .31);
+      p(w * .30, .180, d * .26, .18, .008, .04, 0x65716a, Finish.paint, undefined, 0, .31);
+    }
+  }
+
+  // Ground details give the quiet portions of a block a human scale without
+  // consuming any of their drivable or walkable space.
+  for (const block of CITY_BLOCKS) {
+    if (block.width < 50 || block.depth < 50 || block.landmarkId || block.x === -200 && block.z === 40) continue;
+    const seed = addressSeed(block.id + ':ground'), industrial = block.districtId === 'breakwater' || block.districtId === 'switchyard';
+    const x = block.x, z = block.z, c = block.districtId === 'crown-hill' ? 0x8c9277 : 0x717b73;
+    // Flush service channels at the cross-lane edges, with sparse inspection lids.
+    for (const side of [-1, 1]) {
+      box(industrial ? 0x4d5752 : c, x + side * 3.2, .132, z, .18, .018, 40, 0, 0, Finish.setts);
+    }
+    box(0x4e5b56, x, .139, z + 9, 1.20, .025, 1.65);
+    box(0x7f8979, x, .155, z + 9, 1.04, .012, 1.49);
+    for (let i = 0; i < 4; i++) box(0x43534f, x, .164, z + 8.48 + i * .34, .84, .009, .055);
+    if (industrial) {
+      for (const side of [-1, 1]) {
+        box(0xa18b60, x + side * 5.2, .143, z + 17, .11, .02, 8);
+        box(0xa18b60, x + side * 7.2, .143, z + 21, 4, .02, .11);
+      }
+      for (let j = 0; j < 5; j++) box(0xb59c67, x - 1.8 + j * .9, .146, z - 15, .29, .02, 2.15, 0, -.4);
+    } else if (block.districtId === 'low-ward' && seed % 3 === 0) {
+      // Worn chalk hopscotch in a shared court, drawn as thin paint, never a prop.
+      for (let j = 0; j < 6; j++) {
+        const center = x + (j % 3 === 1 ? -.46 : j % 3 === 2 ? .46 : 0), cz = z - 13 + j * .95;
+        for (const s of [-1, 1]) {
+          box(0xb4b3a0, center + s * .43, .145, cz, .04, .014, .85);
+          box(0xb4b3a0, center, .145, cz + s * .43, .85, .014, .04);
+        }
+      }
+    }
+  }
+
+  // Hand-pinned notices on authored mission walls enrich the opening without
+  // adding a single obstruction to a delivery bay, contact, or saved vehicle.
+  for (const o of WORLD.obstacles.filter(o => ['rook-venn', 'bell-auto', 'dock-office', 'mercer', 'saint-electric'].includes(o.id))) {
+    const x = o.x + o.width * .37, z = o.z + o.depth / 2 + .19;
+    box(iron, x, 2.05, z, 2.05, 2.0, .13);
+    prints.push({ x: x - .48, y: 2.11, z: z + .08, width: .79, height: 1.68, yaw: 0, tile: o.id === 'saint-electric' ? 3 : o.id === 'dock-office' ? 4 : 2 });
+    prints.push({ x: x + .43, y: 2.12, z: z + .083, width: .66, height: 1.45, yaw: 0, tile: o.id === 'mercer' ? 1 : 0 });
+  }
+  return makePrints(root, prints);
+}
