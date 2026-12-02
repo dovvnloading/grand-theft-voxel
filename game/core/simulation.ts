@@ -1,3 +1,6 @@
+import { WEAPON_ORDER } from '../weapon-catalog';
+import { HOME, atOpenHomeBay, freshSafehouse, type HomeRoom } from '../safehouse';
+import { betweenJobs, canReceiveHomeCall, homeInteraction, homeObjective, moveIndoors } from './safehouse';
 import { APRON, CIRCUIT, PUMP_STOP, RELAY, SHOP_RETURN, TEST_CAR, TEST_DONE } from '../siren-test';
 import type { Checkpoint, Collider, GameEvent, GameInput, GameState, MissionStage, Objective, Vec2, VehicleKind, VehicleRole, VehicleSnapshot, VehicleSpec, VehicleState, ViewBounds, WorldDefinition } from './types';
 import { clearRouteSegment, clearIndexedRouteSegment, findStreetRoute, routeDistance, worldCollisionIndex, type WorldCollisionIndex } from '../navigation';
@@ -132,7 +135,7 @@ export function createGame(w: WorldDefinition, seed = 1998, nightSeed = seed): G
     player: { ...copyPoint(starter), heading: 0, vehicleId: starter.id, health: 100, cash: 250, moving: false, sprinting: false, damageCooldown: 0 },
     wanted: clearWanted(starter),
     mission: { id: 'P00', stage: 'offer', completed: false, elapsed: 0, stageTime: 0, deliveryRewarded: false, rewarded: false, evidence: false, satchelRecovered: false, targetWrecked: false, failures: 0 },
-    campaign: createCampaign(), city: createCityState(), night: createNightState(nightSeed),
+    campaign: createCampaign(), city: createCityState(), night: createNightState(nightSeed), safehouse: freshSafehouse(),
     peds: [], foot: createFootState(), arsenal: createArsenal(), crowd: createCrowd(w, seed), combat: createCombatState(seed),
     sideJob: { active: false, carId: null, completed: 0, payout: 175 }, events: [], eventSerial: 0, rewardLedger: [], checkpoint: null as unknown as Checkpoint,
     stats: { distance: 0, collisions: 0, topSpeed: 0, pursuitsEscaped: 0, completedJobs: 0 }, interactHeld: false, recoveryTimer: 0, recoveryReason: null,
@@ -182,17 +185,18 @@ export function captureCheckpoint(s: GameState, w: WorldDefinition) {
   const passenger = s.peds.find(ped => ped.mode === 'riding'), companionCar = passenger ? s.vehicles.find(v => v.id === passenger.vehicleId) : undefined;
   // A car can be both cargo and a city/companion transport. Apply one recovery
   // floor to every copy, even when Mara is currently driving a different car.
-  const recoveryFloor = (vehicle: VehicleState): number => vehicle.health <= 0 ? 0
+  const bayDeparture = car && betweenJobs(s) && !passenger && atOpenHomeBay(s.safehouse, car) ? car : undefined;
+  const recoveryFloor = (vehicle: VehicleState): number => vehicle.health <= 0 || vehicle === bayDeparture ? 0
     : vehicle === retainedCar ? persistentPose || vehicle === starter || vehicle === crown || vehicle === sideCar && s.sideJob.active || campaignCar(vehicle.id) ? 1 : 35
       : vehicle === jobCar || vehicle === companionCar || vehicle === deliveryCar || vehicle === sideCar && s.sideJob.active ? 1 : 0;
   s.checkpoint = { mission: { ...s.mission }, cash: s.player.cash, health: s.player.health,
     vehicle: retainedCar && retainedCar.health > 0 ? snapshotVehicle(retainedCar, recoveryFloor(retainedCar))
-      : { id: 'starter', kind: 'compact', modelId: defaultVehicleModel('compact').id, ...copyPoint(w.locations.yard), heading: Math.PI / 2, health: 100, color: VEHICLE_SPECS.compact.color },
+      : { id: s.safehouse.garage?.id === 'starter' ? 'yard-spare' : 'starter', kind: 'compact', modelId: defaultVehicleModel('compact').id, ...copyPoint(w.locations.yard), heading: Math.PI / 2, health: 100, color: VEHICLE_SPECS.compact.color },
     // The active and unattended records represent one car, including the legacy
     // minimum viable recovery condition used by the opening chase checkpoint.
     targetVehicle: crown ? snapshotVehicle(crown, recoveryFloor(crown)) : undefined,
     deliveryVehicle: deliveryCar ? snapshotVehicle(deliveryCar, recoveryFloor(deliveryCar)) : undefined,
-    loadout: snapshotLoadout(s.arsenal),
+    loadout: snapshotLoadout(s.arsenal), safehouse: structuredClone(s.safehouse),
     campaign: { ...s.campaign },
     campaignVehicles: s.vehicles.filter(v => campaignCar(v.id)).map(v => snapshotVehicle(v, recoveryFloor(v))),
     playerPose: posePresent ? { ...copyPoint(car ?? s.player), heading: car?.heading ?? s.player.heading, vehicleId: car && car.health <= 0 ? null : s.player.vehicleId } : undefined,
@@ -210,6 +214,7 @@ export function resetCheckpoint(s: GameState, w: WorldDefinition) {
   s.campaign = cp.campaign ? { ...cp.campaign } : createCampaign();
   s.city = cp.city ? snapshotCity(cp.city) : createCityState();
   if (cp.night) s.night = { ...snapshotNight(cp.night), active: null };
+  s.safehouse = cp.safehouse ? structuredClone(cp.safehouse) : freshSafehouse(); s.trackHome = false;
   s.arsenal = createArsenal(cp.loadout);
   s.arsenal.inventoryRevision = inventoryRevision;
   s.combat = restoreCombat(cp.combat, s.seed);
@@ -242,6 +247,7 @@ export function resetCheckpoint(s: GameState, w: WorldDefinition) {
     Object.assign(s.player, cp.playerPose);
     if (cp.playerPose.vehicleId === null) restored.driver = null;
   }
+  if (s.safehouse.garage) s.vehicles = s.vehicles.filter(car => car.id !== s.safehouse.garage!.id);
   restoreActors(s, cp.peds ?? []);
   resetCourtesyScene(s);
   // New saves retain the exact ticket; only older saves reconstruct its model.
@@ -512,7 +518,7 @@ export function spawnReservedVehicle(s: GameState, w: WorldDefinition, request: 
   if (!request || typeof request !== 'object') return undefined;
   const { id, modelId, context, position } = request, heading = request.heading ?? 0;
   if (typeof id !== 'string' || typeof modelId !== 'string' || !context || !position
-    || !/^[a-z0-9][a-z0-9-]{0,39}$/.test(id) || s.vehicles.some(car => car.id === id)
+    || !/^[a-z0-9][a-z0-9-]{0,39}$/.test(id) || s.vehicles.some(car => car.id === id) || s.safehouse.garage?.id === id
     || builtInVehicleIds.has(id) || /^(traffic-|city-parked-|patrol-|side-)/.test(id)
     || !['mission', 'event', 'emergency'].includes(context.source)
     || ![position.x, position.z, heading].every(Number.isFinite)
@@ -983,7 +989,7 @@ function dispatchVehicleReady(s: GameState): boolean {
   return !!s.sideJob.carId && s.vehicles.some(car => car.id === s.sideJob.carId && car.health > 0);
 }
 function atAmmoLocker(s: GameState, w: WorldDefinition): boolean {
-  return !s.player.vehicleId && s.wanted.phase === 'clear' && hasMissingAmmo(s.combat)
+  return !s.player.vehicleId && s.wanted.phase === 'clear' && hasMissingAmmo(s.combat, s.safehouse.stowed)
     && near(s.player, w.locations.repair, 7) && clearFootSegment(s.player, w.locations.repair, w, .1);
 }
 function supplyPickedUp(s: GameState, w: WorldDefinition, text: string, weapon: boolean): void {
@@ -991,8 +997,75 @@ function supplyPickedUp(s: GameState, w: WorldDefinition, text: string, weapon: 
   emit(s, 'combat', weapon ? 'supply_weapon' : 'supply_ammo', { text });
 }
 const courtesyFirst = (s: GameState, w: WorldDefinition) => !s.city.freeRoam && !s.city.active && !s.night.active && !!courtesyInteraction(s, w);
+/** Start the call once the mission debrief has finished on the dialogue clock. */
+export function deliverHomeCall(s: GameState, w: WorldDefinition): boolean {
+  if (!canReceiveHomeCall(s) || !canCaptureCheckpoint(s)) return false;
+  s.safehouse.stage = 'keys'; captureCheckpoint(s, w); emit(s, 'mission', 'home_call');
+  return true;
+}
+
+function visitRoom(s: GameState, room: HomeRoom, spawn: Vec2): void {
+  s.safehouse.inside = { room, ...spawn };
+  s.safehouse.stage = 'home'; s.trackHome = false;
+  s.player.vehicleId = null;
+  Object.assign(s.player, HOME.door, { heading: 0, moving: false, sprinting: false });
+  Object.assign(s.foot, { attackTimer: 0, dodgeTimer: 0, sneaking: false });
+}
+function interactHome(s: GameState, w: WorldDefinition): boolean {
+  const use = homeInteraction(s, w);
+  if (!use) return false;
+  const h = s.safehouse;
+  if (use.action === 'blocked' || !canCaptureCheckpoint(s)) {
+    emit(s, 'vehicle', 'home_blocked', { text: use.prompt }); return true;
+  }
+  let text: string | undefined;
+  switch (use.action) {
+    case 'exit': exitVehicle(s, w); return true;
+    case 'keys':
+      h.stage = 'directions'; text = 'Two keys on a brass ring. West Tenements, Flat 4.'; break;
+    case 'flat': visitRoom(s, 'flat', { x: HOME.flatDoor.x, z: 3.65 }); break;
+    case 'garage': visitRoom(s, 'garage', { x: 2.75, z: 3.5 }); break;
+    case 'stairs':
+      if (h.inside?.room === 'flat') visitRoom(s, 'garage', { x: 3.85, z: -2.6 });
+      else visitRoom(s, 'flat', { x: 6.85, z: 1.85 });
+      break;
+    case 'street':
+      Object.assign(s.player, h.inside?.room === 'flat' ? HOME.door : HOME.bay, { heading: Math.PI, moving: false, sprinting: false });
+      h.inside = null; break;
+    case 'cabinet': emit(s, 'vehicle', 'home_cabinet'); return true;
+    case 'rest': s.player.health = 100; text = 'Rested. Health restored.'; break;
+    case 'park': {
+      const car = activeVehicle(s)!;
+      h.garage = snapshotVehicle(car);
+      s.vehicles.splice(s.vehicles.indexOf(car), 1);
+      visitRoom(s, 'garage', { x: -2.65, z: .65 });
+      text = car.name + ' stored · ' + Math.round(car.health) + '% condition'; break;
+    }
+    case 'drive': {
+      const saved = h.garage!;
+      const car = vehicle(saved.id, saved.kind, 'parked', HOME.bay, Math.PI, saved.modelId);
+      Object.assign(car, { color: saved.color, health: saved.health });
+      const apron = Math.max(HOME.bay.z, -11.5 + vehicleSpec(car).length / 2 + .75);
+      const exits = [apron, apron + 2.8, apron + 5.6];
+      if (s.vehicles.length >= vehiclePopulationLimit(w) || !exits.some(z => {
+        car.z = z; return clearVehiclePlacement(car, s, w);
+      })) {
+        emit(s, 'vehicle', 'home_blocked', { text: 'The exit is obstructed. Your car is still in the bay.' }); return true;
+      }
+      car.previous = { ...copyPoint(car), heading: car.heading }; car.driver = 'player';
+      s.vehicles.push(car);
+      Object.assign(s.player, copyPoint(car), { vehicleId: car.id, heading: car.heading, moving: false, sprinting: false });
+      h.garage = null; h.inside = null;
+      text = car.name + ' released from the garage'; break;
+    }
+  }
+  captureCheckpoint(s, w); emit(s, 'vehicle', 'home_' + use.action, { text });
+  return true;
+}
 export function interactionPrompt(s: GameState, w: WorldDefinition): string | null {
   if (s.recoveryTimer > 0) return null;
+  const home = homeInteraction(s, w);
+  if (home || s.safehouse.inside) return home?.prompt ?? null;
   const opening = prologueInteraction(s, w); if (opening) return opening.prompt;
   if (atDispatchSlip(s, w)) return dispatchVehicleReady(s) || !s.sideJob.carId ? 'Take a dispatch slip from Denny' : 'Denny is lining up the next dispatch';
   // Marr's meeting outranks the archive's street find beside his sedan.
@@ -1023,6 +1096,7 @@ export function interactionPrompt(s: GameState, w: WorldDefinition): string | nu
 }
 export function interact(s: GameState, w: WorldDefinition) {
   if (s.recoveryTimer > 0) return;
+  if (interactHome(s, w) || s.safehouse.inside) return;
   if (interactPrologue(s, w, {
     checkpoint: () => captureCheckpoint(s, w), reward: (id, amount) => rewardOnce(s, id, amount), pursuit: () => beginPursuit(s),
     finish: () => ensureSideVehicle(s, w), emit: (type, key, extra) => emit(s, type, key, extra),
@@ -1061,13 +1135,14 @@ export function interact(s: GameState, w: WorldDefinition) {
       emit(s, 'combat', 'supply_empty', { text: 'Ammunition restock unavailable. Resolve the active job or restore the checkpoint first.' }); return;
     }
     if (s.player.cash < 35) { emit(s, 'combat', 'supply_empty', { text: 'Ammunition restock costs $35.' }); return; }
-    s.player.cash -= 35; refillCombat(s.combat); captureCheckpoint(s, w);
+    s.player.cash -= 35; refillCombat(s.combat, s.safehouse.stowed); captureCheckpoint(s, w);
     emit(s, 'combat', 'supply_ammo', { text: 'Ammunition restocked · $35.' }); return;
   }
   const nearest = nearestEnterable(s, w); if (nearest) enterVehicle(s, nearest, w);
 }
 export function objectiveFor(s: GameState, w: WorldDefinition): Objective {
   if (s.night.active) { const objective = nightObjective(s); if (objective) return objective; }
+  const home = homeObjective(s); if (home) return home;
   const city = cityObjective(s, w); if (city) return city;
   const continuation = campaignObjective(s, w); if (continuation) return continuation;
   const opening = prologueObjective(s, w); if (opening) return opening;
@@ -1090,7 +1165,10 @@ export function stepGame(s: GameState, input: GameInput, dt: number, w: WorldDef
     s.recoveryTimer = 1.8; s.recoveryReason = 'delivery_lost';
     emit(s, 'recovery', 'p00_delivery_lost', { text: 'The Aster is disabled. Returning to the last checkpoint.' }); return;
   }
+  const wasInside = !!s.safehouse.inside;
   if (input.interact && !s.interactHeld) interact(s, w); s.interactHeld = input.interact;
+  if (s.safehouse.inside) { moveIndoors(s, input, dt); return; }
+  if (wasInside) return;
   const combatEmit = (type: GameEvent['type'], key: string, extra?: Partial<GameEvent>) => {
     emit(s, type, key, extra);
     const hit = extra?.impact;
@@ -1110,7 +1188,7 @@ export function stepGame(s: GameState, input: GameInput, dt: number, w: WorldDef
   // Two arsenals share one trigger. Drawing from either holsters the other, so
   // a single press can never fire a street-supply weapon and a catalog weapon together.
   if (input.equip && !equipWeapon(s, input.equip) && input.equip !== 'unarmed')
-    emit(s, 'combat', 'weapon_unavailable', { text: supplyLead(s, input.equip).text });
+    emit(s, 'combat', 'weapon_unavailable', { text: s.safehouse.stowed.includes(input.equip) ? 'Stored in the steel cabinet at Flat 4.' : supplyLead(s, input.equip).text });
   else if (input.equip) s.combat.equipped = 'unarmed';
   stepFootActions(s, input, dt, w, combatEmit);
   stepArsenal(s, input, dt, w, { sizes: VEHICLE_SPECS, emit: combatEmit,
@@ -1122,8 +1200,9 @@ export function stepGame(s: GameState, input: GameInput, dt: number, w: WorldDef
     damageVehicle: (car, damage) => damageVehicleByWeapon(s, car, damage),
     noise: gunfire,
   });
-  // Any catalog selection, including its unarmed slot, puts a street weapon away.
-  if (s.arsenal.equipped !== 'unarmed' && (input.weaponSlot !== undefined || s.combat.equipped !== catalogBefore)) equipWeapon(s, 'unarmed');
+  const selected = input.weaponSlot === undefined ? undefined : WEAPON_ORDER[input.weaponSlot];
+  const carriedSlot = selected && (selected === 'unarmed' || !s.safehouse.stowed.includes(selected));
+  if (s.arsenal.equipped !== 'unarmed' && (carriedSlot || s.combat.equipped !== catalogBefore)) equipWeapon(s, 'unarmed');
   const controlled = activeVehicle(s), collisionIndex = worldCollisionIndex(w);
   for (const car of s.vehicles) {
     if (!car.driver && Math.abs(car.vx) + Math.abs(car.vz) < .025) {

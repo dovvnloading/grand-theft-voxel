@@ -2,6 +2,9 @@ import { palaceLines } from './core/palace-witness';
 import { SIREN_DIALOGUE } from './siren-test';
 import { isCampaignScene } from './prologue-cues';
 import './style.css';
+import './safehouse.css';
+import { HOME_CALL } from './safehouse';
+import { canReceiveHomeCall, transferCabinetItem } from './core/safehouse';
 import './armory.css';
 import { isWeapon, WEAPONS, WEAPON_IDS, type Equipment, type WeaponId } from './arsenal';
 import { equipWeapon } from './core/weapons';
@@ -18,7 +21,7 @@ import { GameUI, DEFAULT_SETTINGS, type Settings, type Screen } from './ui';
 import { ArsenalPicker } from './ui-encounter';
 import { WEAPON_ORDER } from './weapon-catalog';
 import { WORLD } from './world';
-import { createGame, stepGame, resetCheckpoint, captureCheckpoint, activeVehicle, objectiveFor, FIXED_STEP, EMPTY_INPUT } from './core/simulation';
+import { createGame, stepGame, deliverHomeCall, resetCheckpoint, captureCheckpoint, activeVehicle, objectiveFor, FIXED_STEP, EMPTY_INPUT } from './core/simulation';
 import { loadCurrentShift, storeCheckpoint, SAVE_PREFIX } from './storage';
 import { cancelCityContract, type CityHooks } from './core/city-life';
 import type { GameEvent, GameInput, GameState } from './core/types';
@@ -60,6 +63,7 @@ let activeSavePrefix = restored.prefix;
 let storedInventoryRevision = 0, storedSupplyTime = 0, inventorySaveAt = 0;
 let availableWeapons: WeaponId[] = [];
 let searchExchangeHeard = false;
+let homeQuietTime = 0;
 let completionPending: 'P00' | 'M01' | 'M02' | 'M03' | 'M04' | 'M05' | null = null;
 let radioPriority = 0, frames = 0, fps = 60;
 let frameHandle = 0;
@@ -159,7 +163,7 @@ function menuSound(cue: InterfaceCue): void {
 }
 const BACK_ACTIONS = new Set(['close', 'resume', 'arsenal-close', 'clear-supply', 'quit']);
 // In-game buttons with their own sound, or none.
-const QUIET_ACTIONS = new Set(['radio', 'skip-line', 'weapon-slot', 'reload']);
+const QUIET_ACTIONS = new Set(['radio', 'skip-line', 'weapon-slot', 'reload', 'cabinet-store', 'cabinet-take']);
 
 function resumeInventory(): void {
   storedInventoryRevision = state.arsenal.inventoryRevision;
@@ -193,7 +197,7 @@ function applySettings(next: Settings): void {
 }
 
 function setArsenal(open: boolean): void {
-  if (open && (!started || ui.screen !== 'game' || state.player.vehicleId || state.recoveryTimer > 0)) return;
+  if (open && (!started || ui.screen !== 'game' || state.player.vehicleId || state.safehouse.inside || state.recoveryTimer > 0)) return;
   input.clear(); accumulator = 0; pendingInteract = false; pendingAttack = false; pendingDodge = false; pendingCommand = false;
   pendingReload = false; pendingWeaponCycle = false; pendingWeaponSlot = undefined;
   if (open) { arsenal.open(state); performanceCapture.interrupt(); } else arsenal.close();
@@ -226,7 +230,7 @@ function begin(continuing: boolean): void {
     if (loaded.recovered) ui.notify('Recovered your previous checkpoint. The unreadable save is preserved.', 'SAVE RECOVERED', 7);
   } else state = createGame(WORLD, 1998, crypto.getRandomValues(new Uint32Array(1))[0]);
   resumeInventory(); syncHeldWeapon();
-  started = true; searchExchangeHeard = false; completionPending = null; confirmNewUntil = 0; lastEventId = state.eventSerial; radioPriority = 0;
+  started = true; searchExchangeHeard = false; homeQuietTime = 0; completionPending = null; confirmNewUntil = 0; lastEventId = state.eventSerial; radioPriority = 0;
   carRadio.newShift();
   ui.clearDialogue(); renderer.snapToPlayer(state); screen('game');
   if (!continuing) saveCheckpoint();
@@ -260,6 +264,7 @@ function toggleRadio(): void {
 
 function openLocker(): void {
   if (!started) return;
+  if (state.safehouse.inside) return;
   if (ui.screen === 'armory') { screen(ui.back()); return; }
   if (ui.screen !== 'game' && ui.screen !== 'pause') return;
   screen('armory');
@@ -273,6 +278,18 @@ ui.onAction = (action, value) => {
   if (!QUIET_ACTIONS.has(action)) menuSound(BACK_ACTIONS.has(action) ? 'ui-back' : 'ui-select');
 };
 function handleAction(action: string, value?: string): void {
+  if (ui.screen === 'cabinet' && (action === 'cabinet-store' || action === 'cabinet-take')) {
+    if (value && transferCabinetItem(state, value, action === 'cabinet-store')) {
+      captureCheckpoint(state, WORLD); saveCheckpoint(); ui.showCabinet(state, value); audio.home('cabinet');
+    }
+    return;
+  }
+  if (ui.screen === 'map' && action === 'home-route') {
+    state.trackHome = !state.trackHome; ui.locker.waypoint = undefined; screen('game'); return;
+  }
+  if (ui.screen === 'map' && action === 'home-replay' && state.safehouse.stage !== 'waiting') {
+    screen('game'); ui.queueDialogue(HOME_CALL, false, 'home_call'); return;
+  }
   if (action === 'armory') openLocker();
   if (ui.screen === 'armory') {
     if (action === 'supply-route') {
@@ -437,6 +454,23 @@ function handleEvent(event: GameEvent): void {
         break;
     }
     return;
+  }
+  if (event.key.startsWith('home_')) {
+    if (event.key === 'home_call') {
+      ui.queueDialogue(HOME_CALL, false, 'home_call'); radioPriority = 4;
+    } else if (event.key === 'home_cabinet') {
+      ui.showCabinet(state); screen('cabinet'); audio.home('cabinet'); return;
+    } else if (event.key === 'home_blocked') {
+      if (event.text) ui.notify(event.text, 'FLAT 4', 4); return;
+    } else {
+      if (event.key === 'home_keys') audio.home('keys');
+      else if (['home_park','home_drive','home_garage'].includes(event.key)) audio.home('shutter');
+      else if (event.key !== 'home_rest') audio.home('latch');
+      if (event.key === 'home_keys') ui.missionBanner('KEYS RECEIVED', 'West Tenements', 'Flat 4 · Private garage');
+      if (event.key === 'home_drive' || event.key === 'home_street') renderer.snapToPlayer(state);
+      if (event.text) ui.notify(event.text, 'FLAT 4', 4);
+    }
+    saveCheckpoint(); return;
   }
   if (event.key === 'weapon_unavailable' || event.key === 'weapon_empty') {
     // Both arsenals report a dry trigger as weapon_empty: the street locker with a resupply lead,
@@ -640,7 +674,7 @@ function frame(now: number): void {
   pendingAttack ||= !!sampled.attack; pendingDodge ||= !!sampled.dodge; pendingCommand ||= !!sampled.command;
   pendingReload ||= !!sampled.reload; pendingWeaponCycle ||= !!sampled.weaponCycle;
   if (sampled.weaponSlot !== undefined) pendingWeaponSlot = sampled.weaponSlot;
-  if (!input.controllerActive && input.aimPointer && (!input.inVehicle || input.driveBy)) {
+  if (!state.safehouse.inside && !input.controllerActive && input.aimPointer && (!input.inVehicle || input.driveBy)) {
     const target = renderer.groundAtScreen(input.aimPointer.x, input.aimPointer.y);
     if (target) {
       const dx = target.x - state.player.x, dz = target.z - state.player.z, length = Math.hypot(dx, dz);
@@ -678,6 +712,10 @@ function frame(now: number): void {
     heldWeapon = hand; streetReloading = reloading;
     lastRide = rideBody(activeVehicle(state));
     if (state.arsenal.inventoryRevision !== storedInventoryRevision && now - inventorySaveAt >= 10000) saveCheckpoint();
+    if (!paused && !completionPending && !ui.dialogueBusy && canReceiveHomeCall(state)) {
+      homeQuietTime += dt;
+      if (homeQuietTime >= 2.5) deliverHomeCall(state, WORLD);
+    } else homeQuietTime = 0;
     if (completionPending && !ui.dialogueBusy && ui.screen === 'game') {
       const titles = { P00: 'The Wrong Car', M01: 'Outstanding Balance', M02: 'Harbor Rate', M03: 'Everybody Eats', M04: 'Siren Test', M05: 'Courtesy Call' };
       audio.play('complete');
@@ -713,8 +751,9 @@ function frame(now: number): void {
     snowCover: surfaceLevel(climate, current.time, 'snow'), thunder: stormPulse(climate, current.time, 1.8),
     horn: !!vehicle && started && input.horn,
     // Reload handling follows the simulation clock, so a cancelled reload stays silent.
-    combat: current.combat,
+    combat: current.combat, indoors: !!current.safehouse.inside,
     ...(started ? cityAudioContext(current, listener, vehicle) : {}),
+    ...(current.safehouse.inside ? { crowd: [], traffic: [], patrol: undefined, panic: undefined, thunder: 0, snowCover: 0, rain: 0, wind: 0 } : {}),
   });
   renderer.holdYardVisitor = ui.yardVisitorSpeaking;
   renderer.render(current, sampled, dt, paused && started ? 1 : accumulator / FIXED_STEP, !started, paused && started, climate);

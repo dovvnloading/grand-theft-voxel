@@ -139,3 +139,11 @@ Six native English Eleven v4 Dialogue exports, recorded in Chrome on December 2,
 | m05_denny | 13:05:49 | Handset into its cradle. A 1.25 s pause before “Here.” holds the cash drawer and the pistol set on the desk | −17.49 | −1.67 |
 
 The first seizure take was replaced because both transcription passes heard “Hit on the car.” All M05 turns go through a split-band de-esser above 4.8 kHz, because Marr’s sibilants run two to three times hotter than Mara’s. One consonant burst in the offer still overshot after encoding. The script now lowers the limiter ceiling only for a scene that would otherwise fail the −1 dBTP gate. Marr’s knocks replace the two-tone alert at the seizure. Rebuild with `scripts/master-opening-voices.py --mission M05 SOURCE OUTPUT`. Pass `--ffmpeg` if the FFmpeg on PATH has no loudnorm filter.
+
+## Flat 4 · the call after The Wrong Car
+
+Tess Bell returns as Camilla Montgomery, voice ID `IU69j3wyvZEJus9nCIiG`. Recorded in Chrome on December 2, 2026 at 20:43 UTC with native Eleven v4, English, 50% stability and 75% similarity. The second of two readings gives the flat number room to register. Tess lowers her voice for the warning and softens when she mentions the clean sheets. Mara listens throughout.
+
+The 25.881-second mono scene includes a double ring, pickup, handset gain control, a 305–3470 Hz voice band and a release click. The encoded call measures −17.73 LUFS-I and −2.00 dBTP. A capture from the game’s output at default settings in Breakwater rain measured −18.18 LUFS-I and −6.05 dBTP. Transcription of that capture recovered Bell Auto, both keys, number four, the garage, the cabinet and Tess’s sign-off.
+
+The key ring and roller shutter use original ElevenLabs Sound Effects v3 recordings. The Foley reel builds separate key, latch, shutter and steel-cabinet cues and measures −23.77 LUFS-I and −1.74 dBTP. Rebuild with `python scripts/master-safehouse.py VOICE KEYS SHUTTER public/audio/safehouse --ffmpeg FFMPEG`.

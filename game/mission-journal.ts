@@ -25,6 +25,7 @@ export function missionJournal(s: GameState) {
     }
   }
   if (s.mission.completed) entries.push({ text: 'The Wrong Car · Red Book and callback cassette recovered', status: 'COMPLETE' });
+  if (s.safehouse.stage !== 'waiting') entries.push({ text: s.safehouse.stage === 'keys' ? 'Tess’s keys · coffee tin behind Bell Auto' : 'West Tenements · Flat 4 and private garage', status: s.safehouse.stage === 'keys' ? 'PERSONAL LEAD' : 'KEYS HELD' });
   if (c.m01Complete) entries.push({ text: 'Outstanding Balance · Bell Auto reopened', status: 'COMPLETE' });
   if (c.m02Complete) entries.push({ text: c.partnerRescued ? 'Harbor Rate · Brought Lou home' : 'Harbor Rate · Delivered the bonus load', status: 'COMPLETE' });
   if (c.m03Complete) entries.push({ text: 'Everybody Eats · Kian is safe at Mercer', status: 'COMPLETE' });

@@ -1,3 +1,5 @@
+import { homeRecord, renderCabinet } from './ui-safehouse';
+import { homeObjective, betweenJobs } from './core/safehouse';
 import { TEST_DONE } from './siren-test';
 import { SCENE_TIMES, type OpeningScene } from './prologue-cues';
 import type { OpeningVoicePlayer } from './opening-voice';
@@ -37,7 +39,7 @@ import { conditions, seasonMonths, seasonNames, weatherNames, type ClimateFrame,
 
 export interface Settings { master: number; music: number; radioStation: RadioStationId; radioEnabled: boolean; reducedMotion: boolean; reducedFlashes: boolean; bloodIntensity: 'full' | 'reduced' | 'off'; quality: 'high' | 'low'; season: SeasonSetting; weather: WeatherSetting; subtitleScale: number; sensitivity: number; bindings: Bindings }
 export const DEFAULT_SETTINGS: Settings = { master: .6, music: .48, radioStation: 'blue-hour', radioEnabled: true, reducedMotion: false, reducedFlashes: false, bloodIntensity: 'full', quality: 'high', season: 'auto', weather: 'auto', subtitleScale: 1, sensitivity: 1, bindings: { ...DEFAULT_BINDINGS } };
-export type Screen = 'title' | 'game' | 'pause' | 'map' | 'guide' | 'settings' | 'performance' | 'campaign' | 'radio' | 'armory';
+export type Screen = 'title' | 'game' | 'pause' | 'map' | 'guide' | 'settings' | 'performance' | 'campaign' | 'radio' | 'armory' | 'cabinet';
 const childScreens = ['settings', 'guide', 'performance', 'campaign', 'radio', 'armory'];
 const money = (n: number) => '$' + Math.floor(n).toLocaleString('en-US');
 
@@ -71,6 +73,7 @@ export class GameUI {
     root.innerHTML = markup;
     root.querySelectorAll<HTMLElement>('[id]').forEach(el => this.refs[el.id] = el);
     this.locker = new LockerView(this.refs);
+    this.refs['cabinet-filter'].addEventListener('change', () => { if (this.lastState) this.showCabinet(this.lastState); }, { signal: this.abort.signal });
     const actions = { accelerate: 'ACCELERATE / FORWARD', reverse: 'BRAKE / BACK', left: 'STEER / MOVE LEFT', right: 'STEER / MOVE RIGHT', handbrake: 'HANDBRAKE / DODGE', interact: 'ENTER / INTERACT', sprint: 'SPRINT', attack: 'FIRE / STRIKE (ALSO LEFT CLICK)', sneak: 'HOLD TO SNEAK', command: 'COMPANION FOLLOW / WAIT', reload: 'RELOAD', weaponCycle: 'NEXT WEAPON', locker: 'STREET WEAPON LOCKER', horn: 'HORN' };
     this.refs['binding-list'].innerHTML = Object.entries(actions).map(([action, name]) => `<div><span id="bind-label-${action}">${name}</span><button data-action="bind" data-value="${action}" id="bind-${action}" aria-labelledby="bind-label-${action} bind-${action}">${keyLabel(settings.bindings[action as keyof Bindings])}</button></div>`).join('');
     root.querySelectorAll<HTMLElement>('[id^="bind-"]').forEach(el => this.refs[el.id] = el);
@@ -118,6 +121,7 @@ export class GameUI {
     if (hasSave) this.setHasSave();
   }
 
+  showCabinet(s: GameState, moved?: string): void { renderCabinet(this.root, s, moved); }
   get viewport(): HTMLElement { return this.refs.viewport; }
   get touchRoot(): HTMLElement { return this.refs.hud; }
   ready(): void { this.refs.loading.classList.add('loaded'); setTimeout(() => this.refs.loading.hidden = true, 500); }
@@ -141,7 +145,7 @@ export class GameUI {
     this.refs.hud.inert = modal;
     this.refs['title-screen'].inert = modal;
     this.refs['modal-backdrop'].hidden = !modal;
-    for (const name of ['pause', 'guide', 'settings', 'map', 'performance', 'campaign', 'radio', 'armory']) this.refs[name + '-screen'].hidden = screen !== name;
+    for (const name of ['pause', 'guide', 'settings', 'map', 'performance', 'campaign', 'radio', 'armory', 'cabinet']) this.refs[name + '-screen'].hidden = screen !== name;
     const journal = screen === 'campaign';
     this.refs['pause-screen'].hidden = screen !== 'pause' && !journal;
     this.refs['pause-screen'].classList.toggle('show-journal', journal);
@@ -417,7 +421,9 @@ export class GameUI {
     this.refs['map-clear-supply'].hidden = !waypoint;
     if (waypoint) this.refs['map-clear-supply'].textContent = 'Clear route to ' + waypoint.place;
     const interactionKey = gamepad ? 'Y' : keyLabel(this.settings.bindings.interact);
-    const district = (districtAt(position.x, position.z)?.name ?? 'Vesper Bay').toUpperCase();
+    const inside = state.safehouse.inside;
+    this.refs.hud.classList.toggle('at-home', !!inside);
+    const district = inside ? (inside.room === 'flat' ? 'FLAT 4' : 'PRIVATE GARAGE') : (districtAt(position.x, position.z)?.name ?? 'Vesper Bay').toUpperCase();
     this.refs.district.textContent = district; this.refs['map-district'].textContent = district;
     const forecast = seasonNames[climate.season] + ' · ' + weatherNames[climate.weather];
     if (this.refs.forecast.textContent !== forecast) this.refs.forecast.textContent = forecast;
@@ -453,6 +459,10 @@ export class GameUI {
       this.refs['objective-count'].textContent = `${state.city.discovered.length} / 06 DISTRICTS`;
       this.refs['objective-count'].classList.remove('urgent');
     } else this.refs['objective-count'].classList.remove('urgent');
+    if (homeObjective(state)) {
+      this.refs['objective-id'].textContent = inside ? 'WEST TENEMENTS' : 'TESS BELL / FLAT 4';
+      this.refs['objective-count'].textContent = inside || state.safehouse.stage === 'home' ? 'SAFEHOUSE' : 'PERSONAL';
+    }
     this.refs['mission-progress'].style.width = `${objective.progress * 100}%`;
     const speed = Math.round(Math.abs(vehicle?.speed ?? 0) * 3.6);
     this.refs.speed.textContent = String(speed).padStart(2, '0');
@@ -470,7 +480,7 @@ export class GameUI {
     this.refs.interaction.hidden = !prompt || this.screen !== 'game'; this.refs['interaction-text'].textContent = prompt;
     this.refs['interaction-key'].textContent = interactionKey;
     this.refs['driving-hint'].hidden = state.time > 45 || !!this.currentLine;
-    const journalKey = `${state.mission.stage}:${state.campaign.stage}:${state.campaign.testGate}:${state.campaign.carefulDelivery}:${state.sideJob.active}:${state.sideJob.completed}:${state.city.active?.contractId}:${state.city.active?.step}:${state.city.trackedContractId}:${state.city.found.length}:${state.city.discovered.length}:${state.city.totalEarned}:${state.city.lastResult}`;
+    const journalKey = `${state.safehouse.stage}:${state.safehouse.inside?.room}:${state.safehouse.stowed.length}:${state.safehouse.garage?.id}:${state.trackHome}:${state.mission.stage}:${state.campaign.stage}:${state.campaign.testGate}:${state.campaign.carefulDelivery}:${state.sideJob.active}:${state.sideJob.completed}:${state.city.active?.contractId}:${state.city.active?.step}:${state.city.trackedContractId}:${state.city.found.length}:${state.city.discovered.length}:${state.city.totalEarned}:${state.city.lastResult}`;
     const recordKey = journalKey + '/' + (night?.id ?? '') + '/' + (night?.phase ?? '') + '/' + Object.keys(state.night.completed).length;
     if (this.stage !== recordKey) { this.stage = recordKey; this.updateJournal(state); }
     const phase = state.wanted.phase;
@@ -520,6 +530,10 @@ export class GameUI {
 
   private updateJournal(state: GameState): void {
     this.updateCityBoard(state);
+    this.refs['map-home'].hidden = state.safehouse.stage === 'waiting';
+    this.refs['home-record'].textContent = homeRecord(state);
+    this.refs['home-route'].hidden = state.safehouse.stage !== 'home' || !!state.safehouse.inside || !betweenJobs(state);
+    this.refs['home-route'].textContent = state.trackHome ? 'Clear route home' : 'Route home';
     const objective = objectiveFor(state, WORLD);
     this.refs['pause-objective'].textContent = objective.title;
     this.refs['journal-title'].textContent = objective.title;

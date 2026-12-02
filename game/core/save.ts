@@ -16,6 +16,30 @@ import { WEAPON_CATALOG, WEAPON_ORDER, type FirearmId, type WeaponId } from '../
 import { createCombatState, type CombatSnapshot, type WeaponAmmo } from './combat';
 import type { CampaignState, Checkpoint, CityState, CourtesyStage, GameState, MissionState, NightProgress, NpcSnapshot, SideJobState, VehicleKind, VehicleSnapshot, WorldDefinition } from './types';
 
+import { freshSafehouse, ROOM_BOUNDS, hasHomeKeys, atOpenHomeBay, type SafehouseState, type CabinetItem } from '../safehouse';
+
+function readSafehouse(value: unknown, world: WorldDefinition, complete: boolean, loadout: Loadout, combat?: CombatSnapshot): SafehouseState {
+  const h = freshSafehouse();
+  if (value === undefined) return h;
+  const src = object(value, 'Safehouse');
+  if (src.stage !== 'waiting' && src.stage !== 'keys' && src.stage !== 'directions' && src.stage !== 'home') return fail('Unknown safehouse progress.');
+  h.stage = src.stage;
+  if (!complete && h.stage !== 'waiting') fail('The keys cannot precede the first mission.');
+  if (src.inside !== null) {
+    const p = object(src.inside, 'Interior position'), room = p.room;
+    if (room !== 'flat' && room !== 'garage') return fail('Unknown safehouse floor.');
+    const b = ROOM_BOUNDS[room];
+    h.inside = { room, x: number(p.x, 'Interior X', -b.x, b.x), z: number(p.z, 'Interior Z', -b.z, b.z) };
+  }
+  h.garage = src.garage === null ? null : readVehicle(src.garage, world, 'Garaged vehicle', Number.MIN_VALUE);
+  if (!Array.isArray(src.stowed) || !src.stowed.every(id => isWeapon(id) ? loadout.owned.includes(id) :
+    typeof id === 'string' && WEAPON_CATALOG.some(w => w.id === id)) || new Set(src.stowed).size !== src.stowed.length) return fail('Unknown or duplicate cabinet item.');
+  h.stowed = [...src.stowed] as CabinetItem[];
+  if (h.stowed.some(id => id === loadout.equipped || id === combat?.equipped)) fail('A stowed weapon cannot be equipped.');
+  if ((!hasHomeKeys(h) && (h.garage || h.stowed.length)) || (h.inside && h.stage !== 'home')) fail('Safehouse contents require the keys.');
+  return h;
+}
+
 export const SAVE_VERSION = 1;
 export const SAVE_KEY = 'low-water.save.v1';
 export class SaveValidationError extends Error {
@@ -401,7 +425,7 @@ export function restoreSave(raw: string, world: WorldDefinition): GameState {
   const needsFreightVan = !['m01_offer', 'm01_collect', 'm01_return', 'm02_offer'].includes(campaign.stage);
   if (!!freightVan !== needsFreightVan) fail('The freight vehicle checkpoint is missing or premature.');
   if (recoveryCar && !campaign.m01Complete && recoveryCar.health < 57 && campaign.carefulDelivery) fail('The careful delivery record contradicts vehicle damage.');
-  const playerVehicle = readVehicle(cp.vehicle, world, 'Vehicle', 1);
+  const playerVehicle = readVehicle(cp.vehicle, world, 'Vehicle', Number.MIN_VALUE);
   const deliveryVehicle = cp.deliveryVehicle === undefined ? undefined : readVehicle(cp.deliveryVehicle, world, 'Delivery car', 1);
   if (deliveryVehicle && (deliveryVehicle.id !== 'starter' || deliveryVehicle.kind !== 'compact')) fail('The delivery car is invalid.');
   if (playerVehicle.id === 'm01-recovery' || playerVehicle.id === 'm02-freight' || playerVehicle.id === TEST_CAR) {
@@ -507,10 +531,15 @@ export function restoreSave(raw: string, world: WorldDefinition): GameState {
     identities.set(car.id, car);
   }
   if (sideJob?.carId === null && identities.has(`side-${sideCompleted}`)) fail('An unissued repo ticket has a retained vehicle.');
+  const loadout = readLoadout(cp.loadout, { city, campaign, mission: missionState }, time), combat = readCombat(cp.combat);
+  const safehouse = readSafehouse(cp.safehouse, world, missionState.completed, loadout, combat);
+  if (playerVehicle.health < 1 && !atOpenHomeBay(safehouse, playerVehicle)) fail('Vehicle condition is out of range.');
+  if (safehouse.inside && (!playerPose || playerPose.vehicleId !== null)) fail('An interior save requires an on-foot player.');
+  if (safehouse.garage && identities.has(safehouse.garage.id)) fail('A garaged car also appears on the street.');
   const checkpoint: Checkpoint = {
     mission: missionState, cash: number(cp.cash, 'Cash', 0, 10_000_000, true), health: number(cp.health, 'Health', 0, 100),
-    vehicle: playerVehicle, targetVehicle, deliveryVehicle, loadout: readLoadout(cp.loadout, { city, campaign, mission: missionState }, time),
-    rewardLedger: [...rewards], sideCompleted, sideJob, sideVehicle, campaign, campaignVehicles, playerPose, peds, companionVehicle, city, cityVehicle, night: readNight(cp.night, paid), combat: readCombat(cp.combat),
+    vehicle: playerVehicle, targetVehicle, deliveryVehicle, loadout, safehouse,
+    rewardLedger: [...rewards], sideCompleted, sideJob, sideVehicle, campaign, campaignVehicles, playerPose, peds, companionVehicle, city, cityVehicle, night: readNight(cp.night, paid), combat,
   };
   const st = object(data.stats, 'Statistics');
   const stats: GameState['stats'] = {

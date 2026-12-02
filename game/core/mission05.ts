@@ -53,6 +53,7 @@ export const courtesyUnarmed = (s: GameState) => s.campaign.courtesy === 'seized
 
 /** Denny's father's pistol is the catalog Rook Sidearm: a full magazine and at least a starting box behind it. */
 function loadRookSidearm(s: GameState): void {
+  s.safehouse.stowed = s.safehouse.stowed.filter(id => id !== 'sidearm');
   const pistol = WEAPONS.sidearm, ammo = s.combat.ammo.sidearm;
   ammo.magazine = pistol.magazineSize; ammo.reserve = Math.max(ammo.reserve, pistol.startingReserve);
 }

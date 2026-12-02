@@ -1,3 +1,4 @@
+import { SafehouseFrontage, SafehouseInterior } from './safehouse';
 import { TEST_CAR, TEST_DONE, SHOP_RETURN, RELAY } from '../siren-test';
 import * as THREE from 'three';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
@@ -97,6 +98,8 @@ export class GameRenderer {
   zoom = 1;
   private city: ReturnType<typeof createCity>;
   private overpass = new ArchiveOverpassDeck();
+  private homeFrontage: SafehouseFrontage;
+  private homeInterior?: SafehouseInterior;
   private actors = new Map<string, THREE.Group>();
   private previous = new Map<string, Pose>();
   private player = createCharacterMesh();
@@ -179,6 +182,7 @@ export class GameRenderer {
     this.atmosphere = new Atmosphere(this.scene, this.sun, this.surfaceUniforms, this.city.trees);
     this.scene.add(this.tracks.mesh);
     this.scene.add(this.overpass.root);
+    this.homeFrontage = new SafehouseFrontage(this.scene);
     this.lighting = new CityLighting(this.scene, this.renderer, this.surfaceUniforms);
     this.violenceEffects = new ViolenceEffects(this.scene, WORLD);
     this.scene.add(this.player);
@@ -577,6 +581,12 @@ export class GameRenderer {
   render(state: GameState, input: GameInput, dt: number, alpha: number, titleMode: boolean, paused: boolean, climate: ClimateFrame = climateAt(state.time, true)): void {
     this.renderer.info.reset();
     if (paused) dt = 0;
+    if (!titleMode && state.safehouse.inside) {
+      this.homeInterior ??= new SafehouseInterior();
+      this.homeInterior.draw(this.renderer, state, this.container.clientWidth, this.container.clientHeight, this.zoom);
+      return;
+    }
+    this.homeFrontage.update(state, this.focus, dt, titleMode);
     this.time += dt;
     const time = this.time;
     const vehicle = state.vehicles.find(v => v.id === state.player.vehicleId);
@@ -828,6 +838,7 @@ export class GameRenderer {
   }
 
   dispose(): void {
+    this.homeInterior?.dispose(); this.homeFrontage.dispose();
     this.resizeObserver.disconnect(); this.city.dispose(); this.atmosphere.dispose(); this.overpass.dispose();
     this.scene.remove(this.tracks.mesh); this.tracks.dispose();
     this.violenceEffects.dispose();

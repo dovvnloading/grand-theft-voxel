@@ -37,7 +37,7 @@ export function commitInventory(s: GameState): void {
   s.arsenal.inventoryRevision++;
 }
 export function equipWeapon(s: GameState, id: Equipment): boolean {
-  if (id !== 'unarmed' && !s.arsenal.owned.includes(id)) return false;
+  if (id !== 'unarmed' && (!s.arsenal.owned.includes(id) || s.safehouse.stowed.includes(id))) return false;
   if (id === s.arsenal.equipped) return true;
   s.arsenal.equipped = id;
   s.arsenal.reloadLeft = 0;

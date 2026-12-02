@@ -57,6 +57,16 @@ export function poseVehicle(model: THREE.Group, state: { steering: number; wheel
   }
 }
 
+/** A parked display keeps the road damage while its ignition and lamps are off. */
+export function poseGaragedVehicle(model: THREE.Group, health: number): void {
+  poseVehicle(model, { steering: 0, wheelSpin: 0, brakeLight: false, siren: false, health }, 0);
+  const rig = model.userData.vehicleRig as VehicleRig;
+  rig.beams.visible = false;
+  for (const lamp of [rig.headlight, rig.brake, rig.red, rig.blue]) {
+    if (lamp) lamp.emissiveIntensity = 0;
+  }
+}
+
 /** Opposing shoulders and hips keep the gait readable without deforming the voxel shapes. */
 export function poseCharacter(model: THREE.Group, phase: number, amount: number, sprinting = false): void {
   const rig = model.userData.characterRig as CharacterRig | undefined;

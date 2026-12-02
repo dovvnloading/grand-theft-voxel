@@ -180,6 +180,7 @@ export interface Checkpoint {
   /** Re-enter a street scene from its contact after recovery. */
   night?: NightProgress;
   cityVehicle?: VehicleSnapshot;
+  safehouse?: import('../safehouse').SafehouseState;
   loadout?: Loadout;
   /** Additive ticket state: absent on older version 1 checkpoints. */
   sideJob?: SideJobState;
@@ -194,6 +195,8 @@ export interface GameStats { distance: number; collisions: number; topSpeed: num
 export interface GameState {
   time: number; tick: number; seed: number; rng: number;
   vehicles: VehicleState[]; player: PlayerState; wanted: WantedState;
+  safehouse: import('../safehouse').SafehouseState;
+  trackHome?: boolean;
   mission: MissionState; campaign: CampaignState; city: CityState; night: NightState; sideJob: SideJobState; events: GameEvent[]; eventSerial: number;
   peds: NpcState[]; foot: FootState; arsenal: ArsenalState;
   palace?: import('./palace-witness').PalaceIncident;

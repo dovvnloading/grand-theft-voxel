@@ -36,7 +36,7 @@ export class LockerView {
     const ammo = WEAPON_AMMO[id], lead = supplyLead(state, id);
     for (const row of r['armory-screen'].querySelectorAll<HTMLElement>('[data-action="inspect-weapon"]')) {
       const slot = row.dataset.value as WeaponId;
-      const status = a.owned.includes(slot) ? 'Owned' : weaponReleased(state, slot) ? 'Available' : 'Locked';
+      const status = state.safehouse.stowed.includes(slot) ? 'At Flat 4' : a.owned.includes(slot) ? 'Owned' : weaponReleased(state, slot) ? 'Available' : 'Locked';
       row.dataset.status = status;
       row.querySelector('small')!.textContent = WEAPONS[slot].category + ' · ' + status;
       row.setAttribute('aria-pressed', String(row.dataset.value === id));
@@ -51,8 +51,8 @@ export class LockerView {
     r['locker-lead'].textContent = lead.text;
     r['locker-route'].hidden = !lead.site;
     r['locker-route'].textContent = lead.site && lead.site === this.waypoint ? 'Clear supply route' : owned ? 'Route to ammo' : 'Route to pickup';
-    (r['locker-equip'] as HTMLButtonElement).disabled = !owned;
-    r['locker-equip'].textContent = !owned ? released ? 'Awaiting pickup' : 'Access locked' : id === a.equipped ? 'Back to the streets  ↗' : 'Equip ' + w.name + '  ↗';
+    (r['locker-equip'] as HTMLButtonElement).disabled = !owned || state.safehouse.stowed.includes(id);
+    r['locker-equip'].textContent = state.safehouse.stowed.includes(id) ? 'Stored at Flat 4' : !owned ? released ? 'Awaiting pickup' : 'Access locked' : id === a.equipped ? 'Back to the streets  ↗' : 'Equip ' + w.name + '  ↗';
     this.studio ??= new WeaponStudio(r['locker-stage']);
     this.studio.show(id);
   }

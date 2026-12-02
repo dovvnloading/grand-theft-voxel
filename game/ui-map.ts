@@ -9,6 +9,8 @@ import { SUPPLY_SITES, siteOffer } from './supplies';
 import { nightView } from './core/night-work';
 import { nightAvailable } from './core/night-director';
 
+import { HOME, hasHomeKeys } from './safehouse';
+
 export function drawMap(canvas: HTMLCanvasElement, state: GameState, route: WorldPoint[], full: boolean): void {
   const ctx = canvas.getContext('2d'); if (!ctx) return;
   const { width: w, height: h } = canvas;
@@ -140,6 +142,14 @@ export function drawMap(canvas: HTMLCanvasElement, state: GameState, route: Worl
         ctx.fillStyle = '#f2f1df'; ctx.font='bold 11px Arial'; ctx.textAlign='center'; ctx.textBaseline='middle'; ctx.fillText('!',sx,sz+.5);
       }
     }
+    ctx.restore();
+  }
+  if (hasHomeKeys(state.safehouse)) {
+    const sx = x(HOME.door.x), sz = z(HOME.door.z);
+    ctx.save(); ctx.translate(sx,sz); ctx.fillStyle='#91b8aa'; ctx.strokeStyle='#202724'; ctx.lineWidth=2;
+    ctx.beginPath(); ctx.moveTo(-8,-1); ctx.lineTo(0,-8); ctx.lineTo(8,-1); ctx.lineTo(6,0); ctx.lineTo(6,7); ctx.lineTo(-6,7); ctx.lineTo(-6,0); ctx.closePath(); ctx.fill(); ctx.stroke();
+    ctx.fillStyle='#263a34'; ctx.fillRect(-1,2,3,5);
+    if(full){ctx.font='bold 10px monospace'; ctx.textAlign='left'; ctx.fillStyle='#eae8d7';ctx.fillText('FLAT 4',9,4);}
     ctx.restore();
   }
   if (full) {
