@@ -187,8 +187,8 @@ export function stepCounty(s:GameState,dt:number,h:Hooks) {
 export function countyObjective(s:GameState):Objective|null {
   if(!countyOpen(s) || busy(s)) return null;
   const c=s.county;
-  const objective=(title:string,detail:string,target:Vec2|null,label:string,progress:number):Objective=>({title,detail,target,label,progress});
-  if(c.ride) return objective('County shift coach','Ride through the fields or interact to skip.',c.ride.outbound?COUNTY.latchford:COUNTY[c.home],'COUNTY 8',.5);
+  const objective=(title:string,detail:string,target:Vec2|null,label:string,progress:number,county:Objective['county']='pass'):Objective=>({title,detail,target,label,progress,county});
+  if(c.ride) return objective('County shift coach','Ride through the fields or interact to skip.',c.ride.outbound?COUNTY.latchford:COUNTY[c.home],'COUNTY 8',.5,'coach');
   const survey=surveyObjective(c.survey);
   if(survey && !farmWorking(s))return survey;
   if(c.stage==='available') return c.east || s.player.x>COUNTY_EDGE ?
@@ -204,7 +204,7 @@ export function countyObjective(s:GameState):Objective|null {
   const next=targets[c.stage];
   if(next) {
     const truck=carBy(s,TRUCK_ID),needsTruck=['private','public','unload'].includes(c.stage)&&s.player.vehicleId!==TRUCK_ID;
-    return objective('Short Weight',needsTruck?'Retrieve the sealed farm truck to continue.':next[0],needsTruck&&truck?truck:next[1],needsTruck?'SEALED FARM TRUCK':next[2],next[3]);
+    return objective('Short Weight',needsTruck?'Retrieve the sealed farm truck to continue.':next[0],needsTruck&&truck?truck:next[1],needsTruck?'SEALED FARM TRUCK':next[2],next[3],'waybill');
   }
   if(c.east) return objective('Latchford · shift complete','Explore the county. County 8 and the free coach both lead back to Vesper Bay.',COUNTY.latchford,'RETURN COACH',1);
   return null;

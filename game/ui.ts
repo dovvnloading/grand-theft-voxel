@@ -1,6 +1,4 @@
 import { homeRecord, renderCabinet } from './ui-safehouse';
-import { surveyActive } from './county-places';
-import { farmWorking } from './core/bellwether';
 import { homeObjective, betweenJobs } from './core/safehouse';
 import { TEST_DONE } from './siren-test';
 import { SCENE_TIMES, type OpeningScene } from './prologue-cues';
@@ -464,9 +462,9 @@ export class GameUI {
       this.refs['objective-count'].textContent = `${state.city.discovered.length} / 06 DISTRICTS`;
       this.refs['objective-count'].classList.remove('urgent');
     } else this.refs['objective-count'].classList.remove('urgent');
-    if (!inside && !cityActive && !night && (farmWorking(state) || state.county.ride || ruralBank || surveyActive(state.county.survey))) {
-      this.refs['objective-id'].textContent = farmWorking(state) ? 'LATCHFORD CO-OP / SHORT WEIGHT' : surveyActive(state.county.survey) ? 'LATCHFORD GRANGE / THE OLD LINE' : 'BELLWETHER COUNTY / COUNTY 8';
-      this.refs['objective-count'].textContent = state.county.ride ? 'PASSENGER' : farmWorking(state) || surveyActive(state.county.survey) ? Math.round(objective.progress*100)+'%' : 'COUNTY PASS';
+    if (objective.county) {
+      this.refs['objective-id'].textContent = objective.county === 'waybill' ? 'LATCHFORD CO-OP / SHORT WEIGHT' : objective.county === 'survey' ? 'LATCHFORD GRANGE / THE OLD LINE' : 'BELLWETHER COUNTY / COUNTY 8';
+      this.refs['objective-count'].textContent = objective.county === 'coach' ? 'PASSENGER' : objective.county === 'pass' ? 'COUNTY PASS' : Math.round(objective.progress*100)+'%';
     } else if (homeObjective(state)) {
       this.refs['objective-id'].textContent = inside ? 'WEST TENEMENTS' : 'TESS BELL / FLAT 4';
       this.refs['objective-count'].textContent = inside || state.safehouse.stage === 'home' ? 'SAFEHOUSE' : 'PERSONAL';

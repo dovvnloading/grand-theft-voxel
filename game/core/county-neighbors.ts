@@ -47,7 +47,7 @@ export function useNeighborAction(s:GameState,action:NeighborAction):{key:string
 export function surveyObjective(stage:SurveyStage):Objective|null {
   if(!surveyActive(stage))return null;
   const matched=stage==='matched',needCulvert=stage==='stone';
-  return {title:'The Old Line',detail:matched?'Carry both rubbings to the notice case on the Grange porch, north of Latchford Square.':
+  return {title:'The Old Line',county:'survey',detail:matched?'Carry both rubbings to the notice case on the Grange porch, north of Latchford Square.':
     stage==='sketch'?'Go behind the Heron porches. Rub the split gatepost and the brass culvert gauge in either order.':
     needCulvert?'Follow the rear hedge east to the brass flood gauge on the culvert.':'Follow the rear hedge west to the split boundary stone.',
     target:matched?COUNTY_SITES.minutes:needCulvert?COUNTY_SITES.culvert:COUNTY_SITES.stone,
