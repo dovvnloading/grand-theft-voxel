@@ -286,7 +286,7 @@ test('a seated resident leaves the bench during panic and returns to the same se
   Object.assign(ped, { post: { x: 0, z: 0, heading: Math.PI, activity: 'sit' }, seated: 1, idleTimer: 0 });
   state.player.x = 50;
   panicCrowd(state, { x: 0, z: -3 }, 8);
-  advance(state, 1, world, emit);
+  advance(state, ped.alarm!.startle + 1, world, emit);
   assert.equal(ped.seated, 0); assert.equal(ped.mode, 'panic'); assert.ok(ped.z > 3);
   advance(state, 40, world, emit);
   assert.equal(ped.mode, 'idle'); assert.equal(ped.seated, 1); assert.equal(ped.heading, Math.PI);

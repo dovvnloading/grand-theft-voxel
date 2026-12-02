@@ -464,9 +464,9 @@ export function stepCrowd(state: GameState, dt: number, world: WorldDefinition, 
       continue;
     }
     if (ped.id === CLUBGOER && state.palace && state.palace.phase !== 'finished') { ped.mode = 'idle'; ped.idleTimer = .3; continue; }
-    const walk = (dx: number, dz: number) => walkClear(ped, dx, dz, traffic, world);
     if (ped.encounter || (onFoot && distanceSq(ped, onFoot) <= 25 * 25)) {
-      ped.engaged = streetInteraction(state, ped, target, motion, dt, world, emit, walk);
+      ped.engaged = streetInteraction(state, ped, target, motion, dt, world, emit,
+        (dx, dz) => walkClear(ped, dx, dz, traffic, world));
       if (ped.engaged) {
         ped.returnPath = undefined; ped.activity = undefined; ped.glance = undefined;
         continue;
@@ -482,12 +482,13 @@ export function stepCrowd(state: GameState, dt: number, world: WorldDefinition, 
     if (ped.mode === 'panic') {
       ped.activity = undefined; ped.returnPath = undefined;
       if (ped.panicTimer > 0) {
-        if (!ped.alarm || !takeShelter(ped, state, world, dt, walk)) flee(ped, dt, traffic, world);
+        const sheltered = ped.alarm && takeShelter(ped, state, world, dt, (dx, dz) => walkClear(ped, dx, dz, traffic, world));
+        if (!sheltered) flee(ped, dt, traffic, world);
         continue;
       }
       ped.mode = 'walk'; ped.alarm = undefined; ped.idleTimer = 0; ped.vx = 0; ped.vz = 0;
     }
-    if (ped.activity && pursueActivity(ped, neighborhood, world, dt, walk)) {
+    if (ped.activity && pursueActivity(ped, neighborhood, world, dt, (dx, dz) => walkClear(ped, dx, dz, traffic, world))) {
       ped.returnPath = undefined; continue;
     }
     walkRoute(ped, dt, traffic, world, neighbors, occupied, onFoot);

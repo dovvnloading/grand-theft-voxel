@@ -27,8 +27,9 @@ function lot() {
 function residents(s: GameState, positions: Vec2[]) {
   s.crowd = positions.map(({x, z}, i) => {
     const p = s.crowd[i];
+    const route = {a:{x,z:z-10}, b:{x,z:z+10}, length:20};
     Object.assign(p, {id:'resident-' + i, x, z, friend:undefined, mode:'idle', idleTimer:30, heading:-Math.PI/2,
-      previous:{x,z,heading:-Math.PI/2}, route:{a:{x,z:z-10}, b:{x,z:z+10}, length:20}, progress:10});
+      previous:{x,z,heading:-Math.PI/2}, route, itinerary:{legs:[route],slots:1,closed:false}, leg:0, progress:10});
     return p;
   });
   return s.crowd;
