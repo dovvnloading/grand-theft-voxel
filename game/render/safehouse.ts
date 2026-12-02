@@ -1,8 +1,11 @@
 import * as THREE from 'three';
-import { HOME, FURNITURE as F } from '../safehouse';
+import { HOME, FURNITURE as F, garageParkingX } from '../safehouse';
 import type { GameState, Vec2, VehicleSnapshot } from '../core/types';
 import { createVehicleMesh, createCharacterMesh, disposeModel, poseCharacter, poseGaragedVehicle } from './models';
+import { vehicleSpec } from '../vehicle-catalog';
 import { frameCamera } from './camera';
+import { HomeArtLibrary } from './safehouse-art';
+import { dressFlat, dressFrontage, dressGarage } from './safehouse-dressing';
 
 const wood = 0x79513d, trim = 0x47382e, enamel = 0xd3cbb5, iron = 0x414b47, brass = 0xb49057;
 type Block = [number, number, number, number, number, number, number, number];
@@ -37,8 +40,8 @@ function plate(root: THREE.Group, words: string, x: number,y: number,z: number,w
   mesh.position.set(x,y,z); if (flat) mesh.rotation.x = -Math.PI/2; root.add(mesh);
 }
 function glazedWindow(b: Box, x: number, width: number) {
-  b(x,2,-4.96,width+.27,1.98,.18,trim); b(x,2,-4.83,width,1.76,.11,0x687f83,0,true);
-  for (let i=0;i<6;i++) b(x,1.32+i*.245,-4.72,width,.072,.13,i===3?0xa99d7e:0x928977);
+  b(x,2,-4.96,width+.27,1.98,.18,trim); b(x,2,-4.83,width,1.76,.11,0x3c5053);
+  for (let i=0;i<3;i++) b(x+(i===0?.06:0),2.53+i*.115,-4.72,width-(i===0?.20:0),.042,.11,0x8e8976,i===0?.023:0);
   b(x+width*.39,1.68,-4.63,.021,1.24,.022,0xb2ad95);
   b(x+width*.39,1.08,-4.63,.054,.105,.051,0x735641);
   b(x,2,-4.68,.085,1.8,.12,trim); b(x,1.07,-4.62,width+.37,.11,.42,wood);
@@ -55,10 +58,12 @@ function shell(b: Box, half: number, wall: number) {
   b(0,.12,-4.95,half*2,.24,.10,trim); b(0,3.28,-5.12,half*2+.36,.15,.31,trim);
 }
 function rug(b: Box, x: number,z: number,w: number,d: number) {
-  b(x,.041,z,w,.05,d,0x875746); b(x,.071,z,w-.18,.016,d-.18,0xb79b72);
-  b(x,.082,z,w-.36,.008,d-.36,0x5d5047); b(x,.089,z,w-.53,.006,d-.55,0x916b53);
-  for (let row=-1;row<=1;row++) for(let col=-2;col<=2;col++) b(x+col*.61,.095,z+row*.63,.32,.009,.32,(row+col)%2===0?0xb1996e:0x69584b,Math.PI/4);
-  for(let i=0;i<22;i++) for(const end of [-1,1]) b(x-w/2+.1+i*(w-.2)/21,.041,z+end*(d/2+.06),.026,.021,.14,0xc2ae8d);
+  const angle=-.038;
+  b(x,.049,z,w,.059,d,0x60483b,angle);
+  for(let i=0;i<29;i++) for(const end of [-1,1]) {
+    const dx=-w/2+.09+i*(w-.18)/28, dz=end*(d/2+.035);
+    b(x+dx*Math.cos(angle)+dz*Math.sin(angle),.051,z-dx*Math.sin(angle)+dz*Math.cos(angle),.027,.018,.10+(i%3)*.018,0x9d896b,angle);
+  }
 }
 function legs(b: Box,x: number,z: number,w: number,d: number,h: number,c: number) {
   for(const sx of [-1,1]) for(const sz of [-1,1]) b(x+sx*w/2,h/2,z+sz*d/2,.095,h,.095,c);
@@ -78,30 +83,25 @@ function buildFlat(root: THREE.Group) {
   // Dado paneling, picture rail and a worn strip of wallpaper.
   b(0,.64,-4.985,15.98,1.22,.09,0x798678); b(0,1.28,-4.91,15.99,.095,.18,wood);
   for(let i=0;i<31;i++) b(-7.78+i*.52,.64,-4.91,.034,1.13,.035,0x697469);
-  for(let i=0;i<47;i++) b(-7.9+i*.34,2.27,-4.993,.016,1.84,.036,0xb8a68d);
+
   glazedWindow(b,-5.82,2.9); glazedWindow(b,1.45,2.7);
   const bed=F.bed;
   b(bed.x,.28,bed.z,bed.w,.44,bed.d,wood); b(bed.x,.95,-4.68,2.76,1.63,.19,0x795a42);
   b(bed.x,.59,bed.z,2.55,.28,3.64,0xe0d5b8);
-  b(bed.x,.77,bed.z+.41,2.63,.15,2.82,0x687e78); b(bed.x,.865,bed.z-.71,2.65,.06,.52,0xe5ddc9);
-  for(let i=0;i<9;i++) b(bed.x-1.19+i*.30,.858,bed.z+.58,.035,.015,2.42,0x8b9b8a);
-  for(const off of [-.62,.60]) b(bed.x+off,.84,-4.11,1.02,.25,.64,0xf0e6d2,off*.05);
+  b(bed.x,.737,bed.z-.77,2.55,.022,.48,0xe5ddc9);
   const side=F.bedside; b(side.x,.43,side.z,.84,.84,.82,wood);
   b(side.x,.90,side.z,.49,.065,.39,brass); b(side.x,1.15,side.z,.07,.48,.07,brass);
-  b(side.x,1.50,side.z,.52,.40,.48,0xffdc92,0,true); b(side.x,1.73,side.z,.39,.055,.36,brass);
+  b(side.x,1.39,side.z,.21,.18,.17,0xffcd8a,0,true);
   // Half partition leaves a wide passage beside the bed.
   b(F.partition.x,1.05,F.partition.z,.15,2.12,2.8,0xa4a48b); b(F.partition.x,2.13,F.partition.z,.22,.08,2.83,wood);
   rug(b,-4.23,.85,4.8,3.05);
   const sofa=F.sofa;
-  b(sofa.x,.39,sofa.z,3.7,.54,1.35,0x4e5d54); b(sofa.x,.91,sofa.z+.57,3.72,1.03,.28,0x586c63);
-  for(const s of [-1,1]) b(sofa.x+s*1.78,.73,sofa.z,.27,.64,1.45,0x52675d);
-  for(let i=-1;i<=1;i++) b(sofa.x+i*1.05,.685,sofa.z-.11,.985,.21,.85,0x768779);
-  b(sofa.x-1.1,.93,sofa.z+.15,.67,.40,.25,0xbb8c57,-.18);
+  b(sofa.x,.39,sofa.z,3.7,.54,1.35,0x543e30); b(sofa.x,.80,sofa.z+.57,3.72,.80,.28,0x77533e);
+  for(const s of [-1,1]) b(sofa.x+s*1.78,.73,sofa.z,.27,.64,1.45,0x674a35);
   const t=F.table; legs(b,t.x,t.z,1.44,.47,.52,trim); b(t.x,.57,t.z,t.w,.13,t.d,wood);
-  b(t.x-.32,.65,t.z,.53,.038,.36,0xc6bda6,-.16); b(t.x-.27,.679,t.z-.075,.35,.015,.07,0x384d4e,-.16);
-  b(t.x+.52,.74,t.z,.16,.22,.16,enamel);
+
   // Kitchen tile, enameled sink, coil stove, icebox and a folding table.
-  for(let i=0;i<8;i++) for(let j=0;j<3;j++) b(-1.19+i*.72,.038,-4.56+j*.72,.715,.055,.715,(i+j)%2?0xc8c0a9:0x829589);
+  for(let i=0;i<8;i++) for(let j=0;j<3;j++) b(-1.19+i*.72,.038,-4.56+j*.72,.715,.055,.715,(i+j)%2?0xaba38a:0x778478);
   const k=F.counter; b(k.x,.61,k.z,k.w,1.13,k.d,0x677f71); b(k.x,1.21,k.z,k.w+.09,.13,1.05,enamel);
   for(let i=0;i<5;i++){const x=-.51+i*.91; b(x,.61,-3.997,.80,.92,.05,0x819587); b(x+.23,.92,-3.95,.14,.06,.055,brass);}
   b(1.64,1.284,-4.43,1.01,.03,.65,0x7e8d86); b(1.64,1.304,-4.43,.79,.021,.48,0x435451);
@@ -119,20 +119,15 @@ function buildFlat(root: THREE.Group) {
   b(table.x,.85,table.z,1.82,.12,1.06,0x79583e);
   b(table.x,.923,table.z,.56,.024,1.045,0x727b6a);
   for(const end of [-1,1]) {
-    const z=table.z+end*.84;
-    legs(b,table.x,z,.52,.46,.41,trim);
-    b(table.x,.46,z,.71,.10,.62,wood);
-    for(const side of [-1,1]) b(table.x+side*.27,.76,z+end*.26,.07,.66,.075,trim);
-    b(table.x,.99,z+end*.26,.65,.22,.075,wood);
+    const x=table.x+(end===1?.24:-.08), z=table.z+end*(end===1?.96:.80);
+    legs(b,x,z,.52,.46,.41,trim);
+    b(x,.46,z,.71,.10,.62,wood);
+    for(const side of [-1,1]) b(x+side*.27,.76,z+end*.26,.07,.66,.075,trim);
+    b(x,.99,z+end*.26,.65,.22,.075,wood);
   }
-  b(table.x-.52,.936,table.z+.09,.48,.018,.34,0xd9d2b6,-.15);
-  b(table.x-.52,.951,table.z+.02,.35,.012,.037,0x934a3e,-.15);
   b(table.x+.52,.993,table.z-.11,.41,.15,.35,0x463833);
   b(table.x+.52,1.09,table.z-.19,.44,.09,.11,0x773f36);
   for(const sx of [-1,0,1]) for(const sz of [0,1]) b(table.x+.52+sx*.052,1.078,table.z-.09+sz*.051,.035,.012,.030,0xbbb2a1);
-  b(table.x+.03,1.014,table.z+.21,.18,.17,.18,enamel);
-  b(table.x+.03,1.108,table.z+.21,.14,.012,.14,0x49372b);
-  b(table.x+.14,1.02,table.z+.21,.07,.10,.055,enamel);
   // The kettle sits beside a rinsed plate, a drying rack and the last cup.
   b(-.30,1.45,-4.46,.36,.26,.36,0x606a65); b(-.30,1.60,-4.46,.30,.04,.30,iron);
   for(const side of [-1,1]) b(-.30+side*.12,1.67,-4.46,.036,.16,.048,trim);
@@ -175,17 +170,16 @@ function buildFlat(root: THREE.Group) {
 function buildGarage(root: THREE.Group) {
   const kit=joinery(root), b=kit.box; shell(b,5.5,0x858981);
   for(let i=0;i<4;i++) for(let j=0;j<4;j++) b(-4.05+i*2.7,.001,-3.78+j*2.53,2.685,.075,2.51,(i+j)%3===1?0x84877d:0x7e8179);
-  // Tire rubs run through the shutter threshold, and the concrete darkens along its seams.
-  for(const sx of [-1,1]) for(let i=0;i<5;i++)
-    b(sx*(.79+i*.026),.043,1.65+i*.32,.09,.006,3.6-i*.36,i%2?0x73766d:0x787b70);
   b(0,.80,-4.96,10.94,1.58,.12,0x577166); b(0,1.62,-4.87,10.94,.12,.12,0xc5aa78);
-  for(const x of [-1.85,1.85]) b(x,.048,.22,.092,.015,6.78,0xcfb174);
-  b(0,.055,3.57,3.78,.02,.10,0xc7aa70);
+  for(const side of [-1,1]) for(let i=0;i<9;i++) {
+    const z=-2.79+i*.76, length=[.63,.735,.51,.70][(i+(side===1?2:0))%4];
+    b(side*1.85,.047,z,.054,.006,length,i%3?0x9f8e67:0x877956);
+  }
+  for(const [x,w] of [[-1.55,.59],[-.87,.63],[-.16,.54],[.52,.67],[1.41,.86]]) b(x,.047,3.57,w,.006,.061,0xab9970);
   for(let i=0;i<20;i++) b(-1.72+i*.18,.054,-3.77,.09,.018,.34,iron);
   b(-2.5,1.08,-4.5,4.35,.2,1.1,wood); legs(b,-2.5,-4.5,3.97,.82,1.02,iron);
   b(-2.5,2.05,-4.90,4.18,1.52,.12,0x8c7253);
-  for(let i=0;i<9;i++){const x=-4.17+i*.38; b(x,2.18-i%3*.1,-4.77,.083,.5,.08,0x738482); b(x,1.93-i%3*.1,-4.76,.12,.19,.11,i%3?trim:0xa45d45);}
-  b(-2.12,2.98,-4.55,3.63,.13,.44,iron); b(-2.12,2.89,-4.54,3.27,.033,.25,0xe0f5e7,0,true);
+  b(-2.47,2.98,-4.55,3.37,.13,.42,iron); b(-2.47,2.89,-4.54,3.11,.033,.25,0xe0f5e7,0,true);
   b(-1.33,1.37,-4.56,1.38,.38,.64,0x8c493b); b(-1.33,1.45,-4.21,1.2,.05,.04,brass);
   for(const z of [-1.22,1.43]) for(const x of [-5.05,-4.35]) b(x,1.15,z,.08,2.3,.08,iron);
   for(let i=0;i<4;i++) { b(-4.72,.22+i*.66,.10,.87,.085,2.88,iron); if(i<3) for(let j=0;j<3;j++) b(-4.7,.48+i*.66,-.77+j*.76,.58,.43,.62,j%2?0x967a55:0x768476); }
@@ -225,16 +219,18 @@ export class SafehouseInterior {
   private parked?: THREE.Group;
   private lastCar?: string;
   private focus = new THREE.Vector3();
-  constructor() {
-    this.scene.background=new THREE.Color(0x242825);
-    this.scene.add(this.flat,this.garage,this.actor,new THREE.HemisphereLight(0xcbd9dc,0x77776a,1.13));
-    buildFlat(this.flat); buildGarage(this.garage);
-    roomLight(this.flat,0xffb171,14,-4.14,1.86,-3.96,8);
-    roomLight(this.flat,0xffdfb0,24,2.2,3.35,-1,10);
-    roomLight(this.flat,0x9ac8e3,12,-5.9,2.9,-4,7);
-    roomLight(this.flat,0x9fc8db,9,1.45,2.65,-4.3,6);
-    roomLight(this.garage,0xc5e8ed,57,-2,3.5,-2.75,12);
-    const key = new THREE.DirectionalLight(0xf8e4ce,1.35); key.position.set(-6,12,6);
+  constructor(art:HomeArtLibrary) {
+    this.scene.background=new THREE.Color(0x191d1c);
+    this.scene.add(this.flat,this.garage,this.actor,new THREE.HemisphereLight(0xc3d0d3,0x786957,.97));
+    buildFlat(this.flat); dressFlat(this.flat,art); buildGarage(this.garage); dressGarage(this.garage,art);
+    roomLight(this.flat,0xffae6a,23,-4.14,1.87,-3.97,8);
+    roomLight(this.flat,0xffd6a1,20,2.1,3.29,-1.75,10);
+    roomLight(this.flat,0x91b5cd,10,-5.9,2.6,-4.02,7);
+    roomLight(this.flat,0x9fbdd0,8,1.45,2.65,-4.25,7);
+    roomLight(this.flat,0xabc3cb,8,-5.3,2.65,2.9,7);
+    roomLight(this.garage,0xc5e3db,49,-2.15,3.28,-2.98,12);
+    roomLight(this.garage,0xf9b072,19,4.12,2.95,3.58,10);
+    const key = new THREE.DirectionalLight(0xebe0cb,.97); key.position.set(-5,11,5);
     key.castShadow=true; key.shadow.mapSize.set(1024,1024);
     Object.assign(key.shadow.camera,{left:-12,right:12,top:9,bottom:-9,near:.5,far:32}); key.shadow.bias=-.0007;
     key.shadow.normalBias=.015; this.scene.add(key,key.target); this.key=key;
@@ -247,7 +243,7 @@ export class SafehouseInterior {
     this.lastCar=identity;
     if(saved) {
       this.parked=createVehicleMesh(saved.kind,saved.color,saved.modelId); this.garage.add(this.parked);
-      this.parked.position.y=.055;
+      this.parked.position.set(garageParkingX(vehicleSpec(saved)),.055,0);
       poseGaragedVehicle(this.parked,saved.health);
     }
   }
@@ -257,9 +253,12 @@ export class SafehouseInterior {
     this.actor.position.set(p.x,.09,p.z); this.actor.rotation.y=-s.player.heading;
     poseCharacter(this.actor,s.time*(s.player.sprinting?11:8),s.player.moving?1:0,s.player.sprinting);
     const aspect=Math.max(.25,width/Math.max(1,height));
-    const span=Math.max(13.7, (p.room==='flat'?19.2:15)/aspect);
-    this.focus.set(0,0,-.35);
-    frameCamera(this.camera,this.focus,width,height,span*zoom,19,15);
+    const extent=p.room==='flat'?17.9:13.1;
+    // On narrow displays, follow horizontally so paper, the player and interactions retain a readable scale.
+    const span=Math.max(13.05,extent/Math.max(aspect,1.05))*zoom;
+    const travel=Math.max(0,(extent-span*aspect)/2);
+    this.focus.set(THREE.MathUtils.clamp(p.x,-travel,travel),.42,-.62);
+    frameCamera(this.camera,this.focus,width,height,span,16.5,17.4,1.95);
     renderer.setRenderTarget(null); renderer.render(this.scene,this.camera);
   }
   dispose() {
@@ -269,14 +268,15 @@ export class SafehouseInterior {
   }
 }
 function disposePlates(group: THREE.Group) {
-  group.traverse(obj=>{ if(obj instanceof THREE.Mesh && obj.material instanceof THREE.MeshStandardMaterial) obj.material.map?.dispose(); });
+  group.traverse(obj=>{ if(obj instanceof THREE.Mesh && obj.material instanceof THREE.MeshStandardMaterial && obj.material.map instanceof THREE.CanvasTexture) obj.material.map.dispose(); });
 }
 
 /** The porch and threshold meet the actual south face of West Tenements. */
 export class SafehouseFrontage {
   private house=new THREE.Group(); private pickup=new THREE.Group(); private keys=new THREE.Group();
   private shutter=new THREE.Group(); private opening=0;
-  constructor(scene: THREE.Scene) {
+  private dressed=false;
+  constructor(scene: THREE.Scene, private art:HomeArtLibrary) {
     this.house.position.set(-110,0,-11.42); scene.add(this.house);
     const kit=joinery(this.house), b=kit.box;
     // Recess the shutter behind a masonry surround with a shallow copper awning.
@@ -306,7 +306,9 @@ export class SafehouseFrontage {
     metal.finish(); shelf.finish(); kit.finish();
   }
   update(s:GameState, focus:Vec2,dt:number,title:boolean) {
-    this.house.visible=!title && Math.hypot(focus.x+110,focus.z+11)<145;
+    const distance=Math.hypot(focus.x+110,focus.z+11);
+    this.house.visible=!title && distance<145;
+    if(!title && distance<65 && !this.dressed) { dressFrontage(this.house,this.shutter,this.pickup,this.art); this.dressed=true; }
     this.pickup.visible=!title && Math.hypot(focus.x-HOME.keys.x,focus.z-HOME.keys.z)<100;
     this.keys.visible=s.safehouse.stage==='keys';
     const close=Math.hypot(s.player.x-HOME.bay.x,s.player.z-HOME.bay.z);

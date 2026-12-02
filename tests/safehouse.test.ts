@@ -1,9 +1,10 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { WORLD } from '../game/world';
-import { HOME } from '../game/safehouse';
+import { FURNITURE, HOME, ROOM_SOLIDS, garageParkingX } from '../game/safehouse';
+import { VEHICLE_CATALOG } from '../game/vehicle-catalog';
 import { activeVehicle, captureCheckpoint, createGame, deliverHomeCall, EMPTY_INPUT, FIXED_STEP, interact, interactionPrompt, objectiveFor, stepGame } from '../game/core/simulation';
-import { canReceiveHomeCall, transferCabinetItem } from '../game/core/safehouse';
+import { canReceiveHomeCall, moveIndoors, transferCabinetItem } from '../game/core/safehouse';
 import { equipWeapon } from '../game/core/weapons';
 import { hasMissingAmmo, refillCombat } from '../game/core/combat';
 import { restoreSave, serializeSave } from '../game/core/save';
@@ -72,6 +73,58 @@ test('cabinet moves catalog and earned street items, keeps their ammunition and 
   assert.ok(transferCabinetItem(loaded,'sidearm',false)); assert.ok(transferCabinetItem(loaded,'kingfisher',false));
   assert.equal(loaded.arsenal.loaded.kingfisher,3); assert.equal(loaded.arsenal.reserve.light,9);
 });
+test('every fleet footprint clears the dressed garage, including the longest vehicles in existing saves', () => {
+  for(const car of VEHICLE_CATALOG) {
+    const {width,length}=car.spec,x=garageParkingX(car.spec);
+    assert.ok(Math.abs(x)+width/2<5.39 && length/2<5.01,car.name);
+    for(const fixture of ROOM_SOLIDS.garage) {
+      assert.ok(Math.abs(x-fixture.x)>=(width+fixture.w)/2 || Math.abs(fixture.z)>=(length+fixture.d)/2,car.name);
+    }
+  }
+});
+
+test('walk from the front door to the bed, cabinet, both landings and street around the household clutter', () => {
+  const s=keys(); beside(s,HOME.door); use(s);
+  const walk=(x:number,z:number)=>{
+    const p=s.safehouse.inside!;
+    for(let i=0;i<360;i++){
+      const dx=x-p.x,dz=z-p.z,len=Math.hypot(dx,dz);
+      if(len<.06) return;
+      moveIndoors(s,{...EMPTY_INPUT,moveX:dx/len,moveZ:dz/len},FIXED_STEP);
+    }
+    assert.fail('Blocked on the way to '+x+', '+z);
+  };
+  walk(-1.85,3.65); walk(-1.85,-1.73); walk(-4.25,-1.73);
+  assert.equal(interactionPrompt(s,WORLD),'Rest and save');
+  walk(-1.85,-1.73); walk(4.65,-1.73); walk(4.65,-3.28);
+  assert.equal(interactionPrompt(s,WORLD),'Open the steel cabinet');
+  walk(4.65,-2.0); walk(6.88,-2.0); walk(6.88,1.85); use(s);
+  assert.equal(s.safehouse.inside!.room,'garage');
+  walk(2.62,-2.60); walk(0,-2.60); walk(0,4.35);
+  assert.equal(interactionPrompt(s,WORLD),'Leave the garage on foot'); use(s);
+  assert.equal(s.safehouse.inside,null);
+});
+
+test('older interior checkpoints beside new furnishings resume on the nearest clear floor', () => {
+  const s=keys(); beside(s,HOME.door); use(s);
+  for (const [room,piece] of [['flat',FURNITURE.television],['flat',FURNITURE.belongings],['garage',FURNITURE.trolley],['garage',FURNITURE.jack]] as const) {
+    s.safehouse.inside={room,x:piece.x,z:piece.z}; captureCheckpoint(s,WORLD);
+    const loaded=reload(s), p=loaded.safehouse.inside!;
+    assert.equal(p.room,room);
+    assert.ok(Math.abs(p.x-piece.x)>=piece.w/2+.28 || Math.abs(p.z-piece.z)>=piece.d/2+.28);
+    assert.ok(Math.hypot(p.x-piece.x,p.z-piece.z)<1.5);
+    assert.deepEqual(loaded.checkpoint.safehouse?.inside,p);
+    const origin={...p};
+    for (const [moveX,moveZ] of [[1,0],[0,1],[-1,0],[0,-1]]) {
+      moveIndoors(loaded,{...EMPTY_INPUT,moveX,moveZ},FIXED_STEP);
+      if(loaded.player.moving) break;
+    }
+    assert.notDeepEqual(p,origin);
+  }
+  s.safehouse.inside={room:'flat',x:1,z:2}; captureCheckpoint(s,WORLD);
+  assert.deepEqual(reload(s).safehouse.inside,s.safehouse.inside);
+});
+
 test('the flat connects to the garage on foot and keeps the player inside its walls', () => {
   const s=keys(); beside(s,HOME.door); use(s);
   for(let i=0;i<200;i++)tick(s,{...EMPTY_INPUT,moveZ:1,sprint:true,attack:true});

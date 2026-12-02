@@ -1,3 +1,4 @@
+import { HomeArtLibrary } from './safehouse-art';
 import { SafehouseFrontage, SafehouseInterior } from './safehouse';
 import { TEST_CAR, TEST_DONE, SHOP_RETURN, RELAY } from '../siren-test';
 import * as THREE from 'three';
@@ -101,6 +102,7 @@ export class GameRenderer {
   private city: ReturnType<typeof createCity>;
   private county?: ReturnType<typeof createBellwether>;
   private overpass = new ArchiveOverpassDeck();
+  private homeArt = new HomeArtLibrary();
   private homeFrontage: SafehouseFrontage;
   private homeInterior?: SafehouseInterior;
   private actors = new Map<string, THREE.Group>();
@@ -185,7 +187,7 @@ export class GameRenderer {
     this.atmosphere = new Atmosphere(this.scene, this.sun, this.surfaceUniforms, this.city.trees);
     this.scene.add(this.tracks.mesh);
     this.scene.add(this.overpass.root);
-    this.homeFrontage = new SafehouseFrontage(this.scene);
+    this.homeFrontage = new SafehouseFrontage(this.scene,this.homeArt);
     this.lighting = new CityLighting(this.scene, this.renderer, this.surfaceUniforms);
     this.violenceEffects = new ViolenceEffects(this.scene, WORLD);
     this.scene.add(this.player);
@@ -587,7 +589,7 @@ export class GameRenderer {
     this.renderer.info.reset();
     if (paused) dt = 0;
     if (!titleMode && state.safehouse.inside) {
-      this.homeInterior ??= new SafehouseInterior();
+      this.homeInterior ??= new SafehouseInterior(this.homeArt);
       this.homeInterior.draw(this.renderer, state, this.container.clientWidth, this.container.clientHeight, this.zoom);
       return;
     }
@@ -845,7 +847,7 @@ export class GameRenderer {
   }
 
   dispose(): void {
-    this.homeInterior?.dispose(); this.homeFrontage.dispose();
+    this.homeInterior?.dispose(); this.homeFrontage.dispose(); this.homeArt.dispose();
     this.resizeObserver.disconnect(); this.county?.dispose(); this.city.dispose(); this.atmosphere.dispose(); this.overpass.dispose();
     this.scene.remove(this.tracks.mesh); this.tracks.dispose();
     this.violenceEffects.dispose();

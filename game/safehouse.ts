@@ -1,4 +1,4 @@
-import type { Vec2, VehicleSnapshot } from './core/types';
+import type { Vec2, VehicleSnapshot, VehicleSpec } from './core/types';
 import type { WeaponId as StreetWeapon } from './arsenal';
 import type { FirearmId } from './weapon-catalog';
 
@@ -46,11 +46,21 @@ export const FURNITURE = {
   partition: { x: -2.8, z: -3.66, w: .18, d: 2.8 },
   dining: { x: 2.70, z: .2, w: 1.82, d: 2.12 },
   radio: { x: 5.96, z: -3.9, w: 1.12, d: .65 },
+  belongings: { x: 5.06, z: 4.49, w: 2.23, d: .88 },
+  television: { x: -7.10, z: .08, w: 1.40, d: 1.15 },
+  trolley: { x: 4.44, z: .40, w: 1.56, d: .90 },
+  jack: { x: 3.78, z: 2.26, w: .65, d: 1.32 },
   tires: { x: -4.18, z: 2.85, w: 1.16, d: 1.18 },
   bench: { x: -2.5, z: -4.55, w: 4.35, d: 1.12 },
   shelves: { x: -4.75, z: .1, w: .8, d: 2.9 },
 } satisfies Record<string, Furniture>;
+/** Long wheelbases clear the back bench on its right. The paint marks center ordinary cars. */
+export function garageParkingX(spec: Pick<VehicleSpec,'width'|'length'>): number {
+  const bench=FURNITURE.bench;
+  if (-spec.length/2 > bench.z+bench.d/2+.08) return 0;
+  return bench.x+bench.w/2+.11+spec.width/2;
+}
 export const ROOM_SOLIDS: Record<HomeRoom, Furniture[]> = {
-  flat: [FURNITURE.bed, FURNITURE.bedside, FURNITURE.sofa, FURNITURE.table, FURNITURE.counter, FURNITURE.fridge, FURNITURE.cabinet, FURNITURE.partition, FURNITURE.dining, FURNITURE.radio],
-  garage: [FURNITURE.bench, FURNITURE.shelves, FURNITURE.tires],
+  flat: [FURNITURE.bed, FURNITURE.bedside, FURNITURE.sofa, FURNITURE.table, FURNITURE.counter, FURNITURE.fridge, FURNITURE.cabinet, FURNITURE.partition, FURNITURE.dining, FURNITURE.radio, FURNITURE.television, FURNITURE.belongings],
+  garage: [FURNITURE.bench, FURNITURE.shelves, FURNITURE.tires, FURNITURE.trolley, FURNITURE.jack],
 };

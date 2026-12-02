@@ -4,7 +4,7 @@ import { resolveVehicleModel } from '../vehicle-catalog';
 import { TEST_DONE } from '../siren-test';
 import { farmWorking } from './bellwether';
 import { TRUCK_ID, WAGON_ID } from '../bellwether';
-import { HOME, ROOM_BOUNDS, ROOM_SOLIDS, hasHomeKeys, type CabinetItem } from '../safehouse';
+import { HOME, ROOM_BOUNDS, ROOM_SOLIDS, garageParkingX, hasHomeKeys, type SafehouseState, type HomeRoom, type CabinetItem } from '../safehouse';
 import { clearFootSegment } from './foot-navigation';
 import type { GameInput, GameState, Objective, Vec2, VehicleState, WorldDefinition } from './types';
 
@@ -65,16 +65,35 @@ export function canStoreCar(s: GameState, car: VehicleState): boolean {
     && !/^(m0[1-9]-|side-|siren-|marr-)/.test(car.id) && s.sideJob.carId !== car.id
     && !s.peds.some(ped => ped.vehicleId === car.id);
 }
+function canStand(home: SafehouseState, room: HomeRoom, x: number, z: number): boolean {
+  const bounds = ROOM_BOUNDS[room];
+  if (Math.abs(x)>bounds.x || Math.abs(z)>bounds.z) return false;
+  if (ROOM_SOLIDS[room].some(b => Math.abs(x-b.x)<b.w/2+.28 && Math.abs(z-b.z)<b.d/2+.28)) return false;
+  if (room==='flat' || !home.garage) return true;
+  const spec=resolveVehicleModel(home.garage).spec;
+  return Math.abs(x-garageParkingX(spec))>=spec.width/2+.26 || Math.abs(z)>=spec.length/2+.26;
+}
+
+/** An older checkpoint can occupy floor space now taken up by the TV or trolley. */
+export function restoreIndoorFooting(home: SafehouseState): void {
+  const p=home.inside;
+  if (!p || canStand(home,p.room,p.x,p.z)) return;
+  for (let radius=.20;radius<=4;radius+=.20) {
+    for (let direction=0;direction<16;direction++) {
+      const angle=direction*Math.PI/8;
+      const x=p.x+radius*Math.cos(angle), z=p.z+radius*Math.sin(angle);
+      if (canStand(home,p.room,x,z)) { p.x=x; p.z=z; return; }
+    }
+  }
+  Object.assign(p,p.room==='flat'?HOME.flatDoor:HOME.garageStairs);
+}
+
 export function moveIndoors(s: GameState, input: GameInput, dt: number): void {
   const p = s.safehouse.inside!;
   const length = Math.hypot(input.moveX, input.moveZ), scale = Math.min(1, length) / (length || 1) * dt * (input.sprint ? 4.6 : 3.1);
-  const bounds = ROOM_BOUNDS[p.room], solids = ROOM_SOLIDS[p.room], car = p.room === 'garage' && s.safehouse.garage;
-  const fits = (x: number, z: number) => Math.abs(x) <= bounds.x && Math.abs(z) <= bounds.z
-    && !solids.some(b => Math.abs(x - b.x) < b.w / 2 + .28 && Math.abs(z - b.z) < b.d / 2 + .28)
-    && !(car && Math.abs(x) < resolveVehicleModel(car).spec.width / 2 + .26 && Math.abs(z) < resolveVehicleModel(car).spec.length / 2 + .26);
   const beforeX = p.x, beforeZ = p.z;
-  if (fits(p.x + input.moveX * scale, p.z)) p.x += input.moveX * scale;
-  if (fits(p.x, p.z + input.moveZ * scale)) p.z += input.moveZ * scale;
+  if (canStand(s.safehouse,p.room,p.x + input.moveX * scale,p.z)) p.x += input.moveX * scale;
+  if (canStand(s.safehouse,p.room,p.x,p.z + input.moveZ * scale)) p.z += input.moveZ * scale;
   s.player.moving = p.x !== beforeX || p.z !== beforeZ;
   s.player.sprinting = s.player.moving && input.sprint;
   if (length > .1) s.player.heading = Math.atan2(input.moveX, -input.moveZ);
