@@ -1,27 +1,28 @@
-import { CITY_LANDMARKS, districtAt } from '../city-content';
+import { districtAt } from '../city-content';
+import { dressCivilian } from '../civilian-cast';
+import { sidewalkPlans, streetPosts, type CrowdRoute, type StreetPost, type WalkPlan } from './crowd-routes';
 import { vehicleSpec } from '../vehicle-catalog';
-import { clearFootSegment } from './foot-navigation';
+import { clearFootSegment, findFootRoute } from './foot-navigation';
 import { pointVehicleContact } from './vehicle-footprint';
 import { sweptVehiclePedestrianContact } from './pedestrian-impact';
-import type { DamageSource, GameEvent, GameState, Vec2, ViewBounds, WorldDefinition } from './types';
+import type { DamageSource, GameEvent, GameState, VehicleState, Vec2, ViewBounds, WorldDefinition } from './types';
 
-export const CROWD_LIMIT = 256;
-export const CROWD_VISIBLE_LIMIT = 96;
+export const CROWD_LIMIT = 3200;
+export const CROWD_VISIBLE_LIMIT = 192;
 export const CROWD_BODY_SECONDS = 55;
 const ACTIVE_RADIUS = 165, PEDESTRIAN_RADIUS = .48;
-const CLOTH = [0xa49069, 0x56757c, 0x8b5a49, 0x9d8c7b, 0x4d5c65, 0x604d61, 0x788063, 0xb78c59];
-const SKIN = [0xc59a7d, 0x966a51, 0xd6b494, 0x725247];
 type CrowdEmit = (type: GameEvent['type'], key: string, extra?: Partial<GameEvent>) => void;
-interface CrowdRoute { a: Vec2; b: Vec2; length: number }
+type Wardrobe = ReturnType<typeof dressCivilian>;
 
-export interface CrowdPedestrian extends Vec2 {
+export interface CrowdPedestrian extends Vec2, Wardrobe {
   id: string; heading: number; health: number;
   mode: 'walk' | 'idle' | 'panic' | 'downed' | 'dead';
   previous: Vec2 & { heading: number };
   vx: number; vz: number; knockdownTimer: number; bodyTimer: number; downTime: number;
   route: CrowdRoute; progress: number; direction: 1 | -1; walkSpeed: number;
   panicTimer: number; panicFrom: Vec2; idleTimer: number;
-  damageCooldown: number; cloth: number; skin: number; phase: number;
+  damageCooldown: number; phase: number;
+  itinerary: WalkPlan; leg: number; post?: StreetPost; returnPath?: Vec2[];
   moving: boolean; generation: number;
 }
 
@@ -44,35 +45,38 @@ function routeHeading(ped: CrowdPedestrian): number {
 
 /** Separate seeded state leaves traffic RNG, mission actors and old saves intact. */
 export function createCrowd(world: WorldDefinition, seed = 1998): CrowdPedestrian[] {
-  const routes: CrowdRoute[] = [];
-  const sidewalk = world.roads.width / 2 + 2.6;
-  const add = (a: Vec2, b: Vec2) => {
-    const length = Math.hypot(b.x - a.x, b.z - a.z), bounds = world.bounds;
-    if (length < 5 || [a, b].some(p => p.x < bounds.minX + 1 || p.x > bounds.maxX - 1 || p.z < bounds.minZ + 1 || p.z > bounds.maxZ - 1)
-      || !clearFootSegment(a, b, world, .65)) return;
-    routes.push({ a, b, length });
-  };
-  for (const x of world.roads.vertical) for (let j = 0; j < world.roads.horizontal.length - 1; j++) {
-    for (const side of [-1, 1]) add({ x: x + side * sidewalk, z: world.roads.horizontal[j] + 15 },
-      { x: x + side * sidewalk, z: world.roads.horizontal[j + 1] - 15 });
-  }
-  for (const site of CITY_LANDMARKS) if (site.site !== 'existing') {
-    for (const side of [-1, 1]) add({ x: site.position.x + side * 18 - 7, z: site.position.z },
-      { x: site.position.x + side * 18 + 7, z: site.position.z });
-  }
-  const count = Math.min(CROWD_LIMIT, routes.length * 2), pedestrians: CrowdPedestrian[] = [];
-  for (let i = 0; i < count; i++) {
-    // Even sampling covers the entire city when authored density exceeds the cap.
-    const candidate = Math.floor(i * routes.length * 2 / count), route = routes[Math.floor(candidate / 2)];
-    const random = seeded((seed ^ Math.imul(candidate + 1, 0x9e3779b1)) >>> 0);
-    const progress = route.length * (.08 + random() * .84), position = routePosition(route, progress);
-    const direction: 1 | -1 = random() < .5 ? 1 : -1;
-    const heading = Math.atan2((route.b.x - route.a.x) * direction, -(route.b.z - route.a.z) * direction);
-    pedestrians.push({ id: `civilian-${candidate}`, ...position, heading, health: 100, mode: 'walk',
+  const plans = sidewalkPlans(world), posts = streetPosts(world);
+  const pedestrians: CrowdPedestrian[] = [];
+  const add = (plan: WalkPlan, leg: number, progress: number, pace: number, random: () => number, post?: StreetPost) => {
+    const route = plan.legs[leg], position = post ? { x: post.x, z: post.z } : routePosition(route, progress);
+    const wardrobe = dressCivilian(random, districtAt(position.x, position.z)?.id, post?.role);
+    const heading = post?.heading ?? Math.atan2(route.b.x - route.a.x, -(route.b.z - route.a.z));
+    pedestrians.push({ id: `civilian-${pedestrians.length}`, ...position, ...wardrobe, heading, health: 100, mode: post ? 'idle' : 'walk',
       previous: { ...position, heading }, vx: 0, vz: 0, knockdownTimer: 0, bodyTimer: 0, downTime: 0,
-      route, progress, direction, walkSpeed: .7 + random() * .65, panicTimer: 0, panicFrom: { ...position }, idleTimer: 0,
-      damageCooldown: 0, cloth: districtAt(position.x, position.z)?.id === 'switchyard' && i % 2 === 0 ? 0xb98a41 : CLOTH[candidate % CLOTH.length],
-      skin: SKIN[candidate % SKIN.length], phase: random() * Math.PI * 2, moving: true, generation: 0 });
+      route, itinerary: plan, leg, post, progress, direction: 1, walkSpeed: pace,
+      panicTimer: 0, panicFrom: { ...position }, idleTimer: 0, damageCooldown: 0,
+      phase: random() * Math.PI * 2, moving: !post, generation: 0 });
+  };
+  const totalSlots = plans.reduce((n, p) => n + p.slots, 0);
+  const budget = Math.max(0, Math.min(totalSlots, CROWD_LIMIT - posts.length));
+  let slots = 0;
+  plans.forEach((plan, index) => {
+    const count = Math.floor((slots + plan.slots) * budget / totalSlots) - Math.floor(slots * budget / totalSlots);
+    slots += plan.slots;
+    const random = seeded(seed ^ Math.imul(index + 1, 0x9e3779b1));
+    const length = plan.legs.reduce((sum, leg) => sum + leg.length, 0);
+    // Each lane keeps a common pace, preserving headway and natural clusters across corners.
+    const pace = .92 + random() * .60;
+    for (let i = 0; i < count; i++) {
+      let progress = (i + .14 + random() * .72) * length / count, leg = 0;
+      while (leg < plan.legs.length - 1 && progress >= plan.legs[leg].length) progress -= plan.legs[leg++].length;
+      add(plan, leg, progress, pace, random);
+    }
+  });
+  for (const post of posts.slice(0, CROWD_LIMIT - pedestrians.length)) {
+    const random = seeded(seed ^ Math.imul(pedestrians.length + 1, 0x85ebca6b));
+    const point = { x: post.x, z: post.z };
+    add({ legs: [{ a: point, b: point, length: 0 }], slots: 1, closed: false }, 0, 0, 1.1, random, post);
   }
   return pedestrians;
 }
@@ -81,6 +85,7 @@ export function createCrowd(world: WorldDefinition, seed = 1998): CrowdPedestria
 export function panicCrowd(state: GameState, position: Vec2, radius: number): void {
   if (!Number.isFinite(radius) || radius <= 0) return;
   for (const ped of state.crowd) if (ped.health > 0 && distanceSq(ped, position) < radius * radius) {
+    ped.returnPath = undefined;
     ped.panicFrom = { x: position.x, z: position.z }; ped.panicTimer = Math.max(ped.panicTimer, 4.5);
     if (ped.mode !== 'downed') ped.mode = 'panic';
   }
@@ -127,87 +132,124 @@ function settle(ped: CrowdPedestrian, dt: number, world: WorldDefinition): void 
   moveClear(ped, ped.vx * dt, ped.vz * dt, world);
   const drag = Math.exp(-4.2 * dt); ped.vx *= drag; ped.vz *= drag;
 }
-function vehicleBlocks(point: Vec2, state: GameState): boolean {
-  return state.vehicles.some(car => Math.abs(car.x - point.x) < 9 && Math.abs(car.z - point.z) < 9
-    && pointVehicleContact(point, PEDESTRIAN_RADIUS, car));
+interface TrafficEntry extends ViewBounds { car: VehicleState; moving: boolean }
+type LocalTraffic = readonly TrafficEntry[];
+const EMPTY_STREET: LocalTraffic = [];
+
+/** Index parked bodies, swept movement and near misses together. Every pedestrian
+ * sees local traffic, including ones well outside the player's view. */
+function indexTraffic(vehicles: VehicleState[]) {
+  const columns = new Map<number, Map<number, TrafficEntry[]>>(), cell = 24;
+  for (const car of vehicles) {
+    const spec = vehicleSpec(car), reach = Math.hypot(spec.width / 2, spec.length / 2) + PEDESTRIAN_RADIUS;
+    const turn = car.heading - car.previous.heading;
+    const moving = Math.hypot(car.vx, car.vz) > .1 || Math.hypot(car.x - car.previous.x, car.z - car.previous.z) > .001
+      || Math.abs(Math.atan2(Math.sin(turn), Math.cos(turn))) > 1e-5;
+    const entry = { car, moving, minX: Math.min(car.x, car.previous.x) - reach, maxX: Math.max(car.x, car.previous.x) + reach,
+      minZ: Math.min(car.z, car.previous.z) - reach, maxZ: Math.max(car.z, car.previous.z) + reach };
+    // The next footstep can cross a cell boundary. Near-miss prediction is already gated at 35 metres.
+    const tx = car.x + clamp(car.vx * .55, -35, 35), tz = car.z + clamp(car.vz * .55, -35, 35);
+    const minX = Math.floor(Math.min(entry.minX - 1, tx - 6) / cell), maxX = Math.floor(Math.max(entry.maxX + 1, tx + 6) / cell);
+    const minZ = Math.floor(Math.min(entry.minZ - 1, tz - 6) / cell), maxZ = Math.floor(Math.max(entry.maxZ + 1, tz + 6) / cell);
+    for (let x = minX; x <= maxX; x++) {
+      let column = columns.get(x);
+      if (!column) { column = new Map(); columns.set(x, column); }
+      for (let z = minZ; z <= maxZ; z++) {
+        const entries = column.get(z);
+        if (entries) entries.push(entry); else column.set(z, [entry]);
+      }
+    }
+  }
+  return (point: Vec2): LocalTraffic => columns.get(Math.floor(point.x / cell))?.get(Math.floor(point.z / cell)) ?? EMPTY_STREET;
 }
-function safeWalk(ped: CrowdPedestrian, dx: number, dz: number, state: GameState, world: WorldDefinition): boolean {
+function vehicleBlocks(point: Vec2, traffic: LocalTraffic): boolean {
+  return traffic.some(e => point.x >= e.minX && point.x <= e.maxX && point.z >= e.minZ && point.z <= e.maxZ
+    && pointVehicleContact(point, PEDESTRIAN_RADIUS, e.car));
+}
+function safeWalk(ped: CrowdPedestrian, dx: number, dz: number, traffic: LocalTraffic, world: WorldDefinition): boolean {
   const target = { x: ped.x + dx, z: ped.z + dz };
-  if (!clearFootSegment(ped, target, world, PEDESTRIAN_RADIUS)
-    || vehicleBlocks(target, state)) return false;
+  if (!clearFootSegment(ped, target, world, PEDESTRIAN_RADIUS) || vehicleBlocks(target, traffic)) return false;
   ped.x = target.x; ped.z = target.z;
   if (Math.hypot(dx, dz) > 1e-6) { ped.heading = Math.atan2(dx, -dz); ped.moving = true; }
   return true;
 }
-function walkRoute(ped: CrowdPedestrian, dt: number, state: GameState, world: WorldDefinition, active: boolean): void {
-  const route = ped.route, rx = (route.b.x - route.a.x) / route.length, rz = (route.b.z - route.a.z) / route.length;
-  // Return physically after panic; never teleport back onto a visible sidewalk.
-  const projection = clamp((ped.x - route.a.x) * rx + (ped.z - route.a.z) * rz, 0, route.length);
-  const nearest = routePosition(route, projection), gap = Math.hypot(nearest.x - ped.x, nearest.z - ped.z);
-  if (gap > .08) {
-    const step = Math.min(gap, ped.walkSpeed * dt), dx = (nearest.x - ped.x) / gap * step, dz = (nearest.z - ped.z) / gap * step;
-    if (!safeWalk(ped, dx, dz, state, world)) {
-      if (!safeWalk(ped, dx, 0, state, world)) safeWalk(ped, 0, dz, state, world);
+function approach(ped: CrowdPedestrian, target: Vec2, dt: number, traffic: LocalTraffic, world: WorldDefinition) {
+  const dx = target.x - ped.x, dz = target.z - ped.z, gap = Math.hypot(dx, dz);
+  if (gap < .01) return true;
+  const step = Math.min(1, ped.walkSpeed * dt / gap);
+  return safeWalk(ped, dx * step, dz * step, traffic, world) && step === 1;
+}
+function resumePost(ped: CrowdPedestrian, post: StreetPost, dt: number, traffic: LocalTraffic, world: WorldDefinition) {
+  if (distanceSq(post, ped) > .0001) {
+    ped.mode = 'walk';
+    if (ped.idleTimer > 0) return;
+    if (!ped.returnPath && !clearFootSegment(ped, post, world, PEDESTRIAN_RADIUS)) {
+      ped.returnPath = findFootRoute(ped, post, world).slice(1);
+      if (!ped.returnPath.length) { ped.returnPath = undefined; ped.idleTimer = 1.5; return; }
     }
-    ped.progress = projection; return;
+    if (approach(ped, ped.returnPath?.[0] ?? post, dt, traffic, world)) ped.returnPath?.shift();
+    if (!ped.returnPath?.length) ped.returnPath = undefined;
+    return;
   }
-  ped.progress = projection;
+  ped.mode = 'idle'; ped.heading = post.heading;
+}
+function walkRoute(ped: CrowdPedestrian, dt: number, traffic: LocalTraffic, world: WorldDefinition): void {
+  if (ped.post) { resumePost(ped, ped.post, dt, traffic, world); return; }
   if (ped.mode === 'idle' && ped.idleTimer > 0) return;
-  ped.mode = 'walk';
-  const next = clamp(ped.progress + ped.direction * ped.walkSpeed * dt, 0, route.length), target = routePosition(route, next);
-  if (active) {
-    if (!safeWalk(ped, target.x - ped.x, target.z - ped.z, state, world)) { ped.mode = 'idle'; ped.idleTimer = .35; return; }
+  const route = ped.route, rx = (route.b.x - route.a.x) / route.length, rz = (route.b.z - route.a.z) / route.length;
+  const projection = clamp((ped.x - route.a.x) * rx + (ped.z - route.a.z) * rz, 0, route.length);
+  const nearest = routePosition(route, projection);
+  ped.progress = projection; ped.mode = 'walk';
+  if (distanceSq(ped, nearest) > .0064) { approach(ped, nearest, dt, traffic, world); return; }
+  const next = clamp(projection + ped.direction * ped.walkSpeed * dt, 0, route.length);
+  const target = routePosition(route, next);
+  if (vehicleBlocks(target, traffic)) { ped.mode = 'idle'; ped.idleTimer = .35; return; }
+  // The full leg already passed a wider static clearance test than the pedestrian radius.
+  ped.x = target.x; ped.z = target.z; ped.heading = routeHeading(ped); ped.moving = true; ped.progress = next;
+  if (next !== 0 && next !== route.length) return;
+  const plan = ped.itinerary, index = ped.leg + ped.direction;
+  if (plan.closed || index >= 0 && index < plan.legs.length) {
+    ped.leg = (index + plan.legs.length) % plan.legs.length; ped.route = plan.legs[ped.leg];
+    ped.progress = ped.direction > 0 ? 0 : ped.route.length;
   } else {
-    // Authored routes already clear static cover, but parked cars are dynamic.
-    // Keep avoidance identical offscreen so the camera cannot change collisions.
-    if (vehicleBlocks(target, state)) { ped.mode = 'idle'; ped.idleTimer = .35; return; }
-    ped.x = target.x; ped.z = target.z; ped.heading = routeHeading(ped); ped.moving = true;
-  }
-  ped.progress = next;
-  if (next === 0 || next === route.length) {
     ped.direction = ped.direction === 1 ? -1 : 1; ped.mode = 'idle'; ped.idleTimer = .5 + ped.phase * .13; ped.moving = false;
   }
 }
-function flee(ped: CrowdPedestrian, dt: number, state: GameState, world: WorldDefinition): void {
+function flee(ped: CrowdPedestrian, dt: number, traffic: LocalTraffic, world: WorldDefinition): void {
   const dx = ped.x - ped.panicFrom.x, dz = ped.z - ped.panicFrom.z;
   const heading = Math.hypot(dx, dz) > .05 ? Math.atan2(dx, -dz) : ped.heading;
   const side = Math.sin(ped.phase) < 0 ? -1 : 1, speed = 3.5 + ped.walkSpeed * .6;
   for (const angle of [0, side * .75, -side * .75, side * 1.5, -side * 1.5]) {
     const direction = heading + angle;
-    if (safeWalk(ped, Math.sin(direction) * speed * dt, -Math.cos(direction) * speed * dt, state, world)) return;
+    if (safeWalk(ped, Math.sin(direction) * speed * dt, -Math.cos(direction) * speed * dt, traffic, world)) return;
   }
 }
 function respawn(ped: CrowdPedestrian, state: GameState, view?: ViewBounds): boolean {
   const random = seeded(Math.imul(ped.generation + 1, 0x85ebca6b) ^ Math.floor(ped.phase * 100000));
-  const progress = ped.route.length * (.15 + random() * .7), target = routePosition(ped.route, progress);
+  const progress = ped.route.length * (.15 + random() * .7), target = ped.post ?? routePosition(ped.route, progress);
   if (insideView(target, view) || distanceSq(target, state.player) < ACTIVE_RADIUS ** 2
     || state.vehicles.some(car => pointVehicleContact(target, .7, car))) return false;
-  ped.generation++; Object.assign(ped, target, { health: 100, mode: 'walk', progress, vx: 0, vz: 0,
+  ped.generation++; Object.assign(ped, { x: target.x, z: target.z, health: 100, mode: ped.post ? 'idle' : 'walk', progress, vx: 0, vz: 0,
     damageCooldown: 0, knockdownTimer: 0, bodyTimer: 0, downTime: 0, panicTimer: 0, idleTimer: 0 });
-  ped.heading = routeHeading(ped); ped.previous = { ...target, heading: ped.heading }; return true;
+  ped.returnPath = undefined; ped.heading = ped.post?.heading ?? routeHeading(ped); ped.previous = { x: target.x, z: target.z, heading: ped.heading }; return true;
 }
 
 /** Fixed-step crowd simulation; visibility never gates whether an impact occurs. */
 export function stepCrowd(state: GameState, dt: number, world: WorldDefinition, emit: CrowdEmit, view?: ViewBounds): void {
   if (!Number.isFinite(dt) || dt <= 0) return;
-  const movingCars = state.vehicles.filter(car => Math.hypot(car.vx, car.vz) > .1
-    || Math.hypot(car.x - car.previous.x, car.z - car.previous.z) > .001
-    || Math.abs(Math.atan2(Math.sin(car.heading - car.previous.heading), Math.cos(car.heading - car.previous.heading))) > 1e-5).map(car => {
-    const spec = vehicleSpec(car), reach = Math.hypot(spec.width / 2, spec.length / 2) + PEDESTRIAN_RADIUS;
-    return { car, minX: Math.min(car.x, car.previous.x) - reach, maxX: Math.max(car.x, car.previous.x) + reach,
-      minZ: Math.min(car.z, car.previous.z) - reach, maxZ: Math.max(car.z, car.previous.z) + reach };
-  });
+  const localTraffic = indexTraffic(state.vehicles);
   for (const ped of state.crowd) {
-    ped.previous = { x: ped.x, z: ped.z, heading: ped.heading }; ped.moving = false;
+    ped.previous.x = ped.x; ped.previous.z = ped.z; ped.previous.heading = ped.heading; ped.moving = false;
     ped.damageCooldown = Math.max(0, ped.damageCooldown - dt); ped.idleTimer = Math.max(0, ped.idleTimer - dt);
     ped.panicTimer = Math.max(0, ped.panicTimer - dt); ped.knockdownTimer = Math.max(0, ped.knockdownTimer - dt);
-    const active = distanceSq(ped, state.player) < ACTIVE_RADIUS ** 2 || insideView(ped, view);
     if (ped.health <= 0) {
       ped.mode = 'dead'; ped.bodyTimer += dt; ped.downTime += dt; settle(ped, dt, world);
-      if (ped.bodyTimer >= CROWD_BODY_SECONDS && !active) respawn(ped, state, view);
+      if (ped.bodyTimer >= CROWD_BODY_SECONDS && distanceSq(ped, state.player) >= ACTIVE_RADIUS ** 2 && !insideView(ped, view)) respawn(ped, state, view);
       continue;
     }
-    for (const bounds of movingCars) {
+    const traffic = localTraffic(ped);
+    for (const bounds of traffic) {
+      if (!bounds.moving) continue;
       const car = bounds.car;
       const contact = ped.x >= bounds.minX && ped.x <= bounds.maxX && ped.z >= bounds.minZ && ped.z <= bounds.maxZ
         ? sweptVehiclePedestrianContact(ped, PEDESTRIAN_RADIUS, car, { x: 0, z: 0 }, dt) : null;
@@ -240,8 +282,8 @@ export function stepCrowd(state: GameState, dt: number, world: WorldDefinition, 
       continue;
     }
     if (ped.mode === 'panic') {
-      if (ped.panicTimer > 0) flee(ped, dt, state, world);
-      else { ped.mode = 'walk'; ped.vx = 0; ped.vz = 0; walkRoute(ped, dt, state, world, active); }
-    } else walkRoute(ped, dt, state, world, active);
+      if (ped.panicTimer > 0) flee(ped, dt, traffic, world);
+      else { ped.mode = 'walk'; ped.vx = 0; ped.vz = 0; walkRoute(ped, dt, traffic, world); }
+    } else walkRoute(ped, dt, traffic, world);
   }
 }
