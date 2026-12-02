@@ -5,6 +5,9 @@ import { CITY_SFX, type CitySfxId } from '../game/city-sfx-manifest';
 import { CITY_EMITTERS, CitySoundBank, DRAIN_GRATES, RAIL_LINES, engineFor, surfaceAt, type CityAudioFrame } from '../game/city-audio';
 import { CITY_LANDMARKS } from '../game/city-content';
 import { WORLD } from '../game/world';
+import { RAILWAYS, railwayAt, railwayCrossings } from '../game/rail-network';
+import { drivewayAt } from '../game/street-plan';
+import { streetDetailPlan } from '../game/render/street-details';
 
 const briefs = [...readFileSync(new URL('../docs/18-audio-asset-list.md', import.meta.url), 'utf8')
   .matchAll(/^\| `sfx-([a-z0-9-]+)` \| \w+ \| [\d.]+ s (Loop|One-shot) \|/gm)].map(m => ({ id: m[1], loop: m[2] === 'Loop' }));
@@ -28,7 +31,10 @@ test('footstep surfaces and crossings come from mapped places', () => {
   const yard = CITY_LANDMARKS.find(item => item.id === 'ship-repair')!.position;
   assert.equal(surfaceAt(garden), 'gravel');
   assert.equal(surfaceAt(yard), 'metal');
-  assert.equal(DRAIN_GRATES.length, WORLD.roads.vertical.length * WORLD.roads.horizontal.length);
+  // Tyre clunks come from the drains the city draws, not a separate list.
+  const drawn = streetDetailPlan(WORLD, (x, z, margin) => railwayAt(x, z, margin) || drivewayAt(x, z, margin)).drains;
+  assert.ok(drawn.length > 0);
+  assert.deepEqual(DRAIN_GRATES.map(({ x, z }) => [x, z]), drawn.map(({ x, z }) => [x, z]));
   assert.ok(RAIL_LINES.length > 0);
   for (const emitter of CITY_EMITTERS) assert.ok(CITY_SFX[emitter.id], emitter.id);
 });
@@ -172,6 +178,40 @@ test('positioned cues fade with distance, and interface clicks outlive the pause
     assert.match(click.buffer!.url, /ui-select/);
     bank.silence();
     assert.equal(click.stopped, false, 'the pause silence leaves the menu click playing');
+  } finally {
+    bank.dispose();
+    globalThis.fetch = previous;
+  }
+});
+
+test('a car clunks over the railway where it crosses a road, on the spine and at drawn drains only', async () => {
+  const previous = globalThis.fetch;
+  globalThis.fetch = (async (url: string) => ({ ok: true, arrayBuffer: async () => ({ url }) })) as unknown as typeof fetch;
+  const context = new Context();
+  const bank = new CitySoundBank(context as unknown as AudioContext, { ambience: new Node() as unknown as AudioNode, vehicle: new Node() as unknown as AudioNode, effects: new Node() as unknown as AudioNode });
+  const clunks = () => context.sources.filter(source => /car-tire-grate/.test(source.buffer?.url ?? '')).length;
+  const drive = (from: { x: number; z: number }, to: { x: number; z: number }) => {
+    // Step out first, so the jump between test drives is not heard as a crossing.
+    bank.update(frame({ listener: from, rain: 0 }), 1 / 60);
+    for (let i = 0; i <= 10; i++) {
+      const listener = { x: from.x + (to.x - from.x) * i / 10, z: from.z + (to.z - from.z) * i / 10 };
+      bank.update(frame({ listener, inVehicle: true, speed: 14, throttle: .4, rain: 0 }), 1 / 60);
+    }
+  };
+  try {
+    await bank.preload(); await settle(); await settle();
+    const crossings = railwayCrossings(WORLD.roads);
+    const siding = crossings.find(crossing => crossing.axis === 'x')!, spine = crossings.find(crossing => crossing.axis === 'z')!;
+    assert.ok(siding && spine, 'the network crosses both street directions');
+    drive({ x: siding.x, z: siding.z - 8 }, { x: siding.x, z: siding.z + 8 });
+    assert.equal(clunks(), 1, 'driving over a siding crossing clunks once');
+    drive({ x: spine.x - 8, z: spine.z }, { x: spine.x + 8, z: spine.z });
+    assert.equal(clunks(), 2, 'the connecting spine clunks too');
+    const road = WORLD.roads.vertical[3], z = (WORLD.roads.horizontal[2] + WORLD.roads.horizontal[3]) / 2;
+    assert.ok(RAILWAYS.every(path => path.points.every(point => Math.abs(point.x - road) > 20 || Math.abs(point.z - z) > 20)));
+    assert.ok(DRAIN_GRATES.every(grate => Math.hypot(grate.x - road, grate.z - z) > 8));
+    drive({ x: road, z: z - 6 }, { x: road, z: z + 6 });
+    assert.equal(clunks(), 2, 'open asphalt with no drain or rail is silent');
   } finally {
     bank.dispose();
     globalThis.fetch = previous;

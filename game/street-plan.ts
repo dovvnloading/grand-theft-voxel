@@ -1,4 +1,5 @@
 import { addressSeed } from './urban-plan';
+import { railwayAt } from './rail-network';
 import { CITY_BLOCKS, WORLD } from './world';
 
 export type StreetAxis = 'x' | 'z';
@@ -103,3 +104,32 @@ export function drivewayAt(x: number, z: number, margin = 0): boolean {
       && across >= STREET_ROAD_EDGE - margin && across <= STREET_PAVEMENT_EDGE + margin;
   });
 }
+
+/** A gutter casting. The long edge follows the gutter. */
+export interface StreetDrain { readonly x: number; readonly z: number; readonly sideways: boolean }
+type StreetWorld = Pick<typeof WORLD, 'bounds' | 'roads'>;
+type StreetExclusion = (x: number, z: number, margin: number) => boolean;
+
+/** Opposed gutter inlets beyond each junction's crossing and stop line. Their
+ * 1.8 m length never leaves a grate in the pedestrian landing. */
+export function streetDrains(world: StreetWorld = WORLD, excluded: StreetExclusion = () => false): StreetDrain[] {
+  const drains: StreetDrain[] = [];
+  const { vertical, horizontal, width } = world.roads;
+  const edge = width / 2 - .54;
+  for (let ix = 0; ix < vertical.length; ix++) for (let iz = 0; iz < horizontal.length; iz++) {
+    const x = vertical[ix], z = horizontal[iz], sideways = (ix + iz) % 2 === 1;
+    for (const side of [-1, 1]) {
+      const px = x + side * (sideways ? 19.5 : edge);
+      const pz = z + side * (sideways ? -edge : 19.5);
+      const inside = px - 1.2 > world.bounds.minX && px + 1.2 < world.bounds.maxX
+        && pz - 1.2 > world.bounds.minZ && pz + 1.2 < world.bounds.maxZ;
+      if (inside && !excluded(px, pz, 1.2)) drains.push({ x: px, z: pz, sideways });
+    }
+  }
+  return drains;
+}
+
+/** The drains the city actually draws: none in a driveway opening or the rail corridor.
+ * Tyre audio uses this same list, so a clunk always has a grate under it. */
+export const STREET_DRAINS: readonly StreetDrain[] = Object.freeze(
+  streetDrains(WORLD, (x, z, margin) => railwayAt(x, z, margin) || drivewayAt(x, z, margin)).map(drain => Object.freeze(drain)));

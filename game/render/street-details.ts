@@ -1,5 +1,6 @@
 import { CITY_DISTRICTS, type CityDistrictId } from '../city-content';
 import { WORLD, type WorldDefinition } from '../world';
+import { streetDrains } from '../street-plan';
 import { Finish } from './city-surfaces';
 import type { CityBox } from './district-architecture';
 
@@ -41,22 +42,11 @@ const DISTRICT_BLADES: readonly DistrictBlade[] = [
 export function streetDetailPlan(world: StreetWorld = WORLD, excluded: Exclusion = () => false): {
   drains: StreetUtility[]; covers: StreetUtility[]; blades: DistrictBlade[];
 } {
-  const drains: StreetUtility[] = [], covers: StreetUtility[] = [];
-  const { vertical, horizontal, width } = world.roads;
-  const edge = width / 2 - .54;
+  // Drain placement lives in the street plan so tyre audio shares it.
+  const drains: StreetUtility[] = streetDrains(world, excluded).map(drain => ({ ...drain })), covers: StreetUtility[] = [];
+  const { vertical, horizontal } = world.roads;
   const inside = (x: number, z: number, radius: number) => x - radius > world.bounds.minX
     && x + radius < world.bounds.maxX && z - radius > world.bounds.minZ && z + radius < world.bounds.maxZ;
-
-  for (let ix = 0; ix < vertical.length; ix++) for (let iz = 0; iz < horizontal.length; iz++) {
-    const x = vertical[ix], z = horizontal[iz], sideways = (ix + iz) % 2 === 1;
-    // Opposed inlets sit in the gutter beyond the crossing and stop line.
-    // Their 1.8 m length never leaves a grate in the pedestrian landing.
-    for (const side of [-1, 1]) {
-      const px = x + side * (sideways ? 19.5 : edge);
-      const pz = z + side * (sideways ? -edge : 19.5);
-      if (inside(px, pz, 1.2) && !excluded(px, pz, 1.2)) drains.push({ x: px, z: pz, sideways });
-    }
-  }
 
   function coversAlong(lanes: number[], junctions: number[], sideways: boolean): void {
     for (let lane = 0; lane < lanes.length; lane++) for (let bay = 0; bay < junctions.length - 1; bay++) {
