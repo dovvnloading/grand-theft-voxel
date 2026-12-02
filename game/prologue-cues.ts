@@ -1,5 +1,7 @@
 /** Speaker boundaries in seconds, including the end of each mastered scene. */
 export const SCENE_TIMES = {
+  palace_player: [0,5.72,11.389],
+  palace_bouncer: [0,5.60,11.389],
   delivery: [0, 3.51, 5.04, 11.154],
   ticket: [0, 3.971],
   collect: [0, 5.58, 7.82, 12.356],
@@ -50,7 +52,7 @@ export function isCampaignScene(key: string): key is Extract<OpeningScene, `m0${
 }
 
 export function dialogueFile(scene: OpeningScene): string {
-  const mission = scene.startsWith('m05_') ? 'courtesy-call'
+  const mission = scene.startsWith('palace_') ? 'blackglass' : scene.startsWith('m05_') ? 'courtesy-call'
     : scene.startsWith('m04_') ? 'siren-test'
     : scene.startsWith('m03_') ? 'everybody-eats'
     : scene.startsWith('m02_') ? 'harbor-rate'

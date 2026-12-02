@@ -1,5 +1,6 @@
 import { aimedPedestrian, streetInteraction, type StreetMemory } from './street-encounters';
 import type { GameInput } from './types';
+import { CLUBGOER, placePalaceCast } from './palace-witness';
 import { CITY_LANDMARKS, districtAt } from '../city-content';
 import { vehicleSpec } from '../vehicle-catalog';
 import { clearFootSegment } from './foot-navigation';
@@ -76,6 +77,7 @@ export function createCrowd(world: WorldDefinition, seed = 1998): CrowdPedestria
       damageCooldown: 0, cloth: districtAt(position.x, position.z)?.id === 'switchyard' && i % 2 === 0 ? 0xb98a41 : CLOTH[candidate % CLOTH.length],
       skin: SKIN[candidate % SKIN.length], phase: random() * Math.PI * 2, moving: true, generation: 0 });
   }
+  placePalaceCast(pedestrians);
   return pedestrians;
 }
 
@@ -133,7 +135,7 @@ function vehicleBlocks(point: Vec2, state: GameState): boolean {
   return state.vehicles.some(car => Math.abs(car.x - point.x) < 9 && Math.abs(car.z - point.z) < 9
     && pointVehicleContact(point, PEDESTRIAN_RADIUS, car));
 }
-function safeWalk(ped: CrowdPedestrian, dx: number, dz: number, state: GameState, world: WorldDefinition): boolean {
+export function safeWalk(ped: CrowdPedestrian, dx: number, dz: number, state: GameState, world: WorldDefinition): boolean {
   const target = { x: ped.x + dx, z: ped.z + dz };
   if (!clearFootSegment(ped, target, world, PEDESTRIAN_RADIUS)
     || vehicleBlocks(target, state)) return false;
@@ -243,6 +245,7 @@ export function stepCrowd(state: GameState, dt: number, world: WorldDefinition, 
       else if (ped.knockdownTimer === 0) { ped.mode = 'panic'; ped.panicTimer = Math.max(2.5, ped.panicTimer); }
       continue;
     }
+    if (ped.id === CLUBGOER && state.palace && state.palace.phase !== 'finished') { ped.mode = 'idle'; ped.idleTimer = .3; continue; }
     if (streetInteraction(state,ped,target,motion,dt,world,emit,(dx,dz)=>safeWalk(ped,dx,dz,state,world))) continue;
     if (ped.mode === 'panic') {
       if (ped.panicTimer > 0) flee(ped, dt, state, world);

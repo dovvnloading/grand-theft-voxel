@@ -1,3 +1,4 @@
+import { palaceLines } from './core/palace-witness';
 import { SIREN_DIALOGUE } from './siren-test';
 import { isCampaignScene } from './prologue-cues';
 import './style.css';
@@ -51,7 +52,7 @@ let lastEventId = state.eventSerial, pendingInteract = false;
 let pendingEquip: Equipment | undefined;
 let pendingAttack = false, pendingDodge = false, pendingCommand = false;
 let pendingReload = false, pendingWeaponCycle = false, pendingWeaponSlot: number | undefined;
-/** 0–1: how far the M05 rain front has rolled in. */
+/** 0â€“1: how far the M05 rain front has rolled in. */
 let storyRain = 0;
 let activeSavePrefix = restored.prefix;
 let storedInventoryRevision = 0, storedSupplyTime = 0, inventorySaveAt = 0;
@@ -299,7 +300,7 @@ function handleAction(action: string, value?: string): void {
     if (hasStoredCheckpoint() && performance.now() > confirmNewUntil) {
       confirmNewUntil = performance.now() + 5000;
       const button = document.querySelector<HTMLElement>('#start-btn')!;
-      button.innerHTML = '<span>START A NEW GAME? CLICK AGAIN</span><span>↻</span>';
+      button.innerHTML = '<span>START A NEW GAME? CLICK AGAIN</span><span>â†»</span>';
       setTimeout(() => { if (ui.screen === 'title') ui.setHasSave(); }, 5000);
       return;
     }
@@ -410,6 +411,11 @@ function handleEvent(event: GameEvent): void {
   if (event.key === 'weapon_wound') {
     renderer.weaponEvent(event, false);
     audio.play('bullet-hit', 0, { x: event.x ?? state.player.x, z: event.z ?? state.player.z });
+    return;
+  }
+  if(event.key==='palace_call' && (event.ref==='player' || event.ref==='bouncer')){
+    if(!ui.dialogueBusy && Math.hypot(state.player.x-event.x!,state.player.z-event.z!)<25)
+      ui.queueDialogue(palaceLines[event.ref],false,event.ref==='player'?'palace_player':'palace_bouncer');
     return;
   }
   if(event.key==='street_reaction'){
@@ -528,7 +534,7 @@ function handleEvent(event: GameEvent): void {
   if (event.key === 'm03_alarm') audio.play('alert');
   if (event.key === 'delivery_completed' || event.key === 'p00_bag_delivered' || event.key === 'courier_completed') audio.play('handoff');
   if (event.key === 'worker_waiting' || event.key === 'worker_following' || event.key === 'worker_boarded' || event.key === 'worker_down' || event.key === 'worker_too_far') ui.notify(event.text ?? 'Kian is aboard. You can drive.', event.key === 'worker_down' ? 'EXTRACTION INTERRUPTED' : 'KIAN', 5);
-  if (event.key === 'm01_bonus_lost') ui.notify('The careful delivery bonus is lost. Bring the customer’s car back for the base payment.', 'TESS / OUTSTANDING BALANCE', 7);
+  if (event.key === 'm01_bonus_lost') ui.notify('The careful delivery bonus is lost. Bring the customerâ€™s car back for the base payment.', 'TESS / OUTSTANDING BALANCE', 7);
   if (event.key === 'campaign_vehicle_wrecked') ui.notify(event.text ?? 'The job vehicle is disabled. Restore the checkpoint to retry without losing story progress.', 'JOB VEHICLE DISABLED', 8);
   if (event.key === 'workshop_repaired') { audio.play('repair'); ui.notify('Tess has you back on the road.', 'BELL AUTO', 5); }
   const reactiveKey = state.campaign.freightUnlocked ? event.key.replace(/^courier_/, 'freight_') : event.key;
@@ -552,7 +558,7 @@ function handleEvent(event: GameEvent): void {
   }
   if (event.key === 'target_wrecked' || event.key === 'evidence_recovered' || event.key === 'arrested' || event.key === 'hurt' || event.key === 'vehicle_stranded') ui.notify(event.text ?? 'Return to the checkpoint.', 'NIGHT SHIFT', 7);
   if (event.key === 'pursuit_searching') ui.notify('Contact lost. Stay out of sight.', 'PURSUIT', 4);
-  if (event.key === 'disturbance_reported' || event.key === 'pursuit_escalated') { audio.play('pager'); ui.notify(event.text ?? 'More patrols are responding.', 'CITY DISPATCH', 6); }
+  if (event.key === 'palace_report' || event.key === 'disturbance_reported' || event.key === 'pursuit_escalated') { audio.play('pager'); ui.notify(event.text ?? 'More patrols are responding.', 'CITY DISPATCH', 6); }
 }
 
 /** Listener, nearby traffic and the nearest sounding patrol for the recorded street layers. */
@@ -634,7 +640,7 @@ function frame(now: number): void {
     if (completionPending && !ui.dialogueBusy && ui.screen === 'game') {
       const titles = { P00: 'The Wrong Car', M01: 'Outstanding Balance', M02: 'Harbor Rate', M03: 'Everybody Eats', M04: 'Siren Test', M05: 'Courtesy Call' };
       audio.play('complete');
-      ui.missionBanner('MISSION PASSED', titles[completionPending], completionPending === 'M04' ? 'Handling setups and timed laps unlocked' : completionPending === 'M05' ? 'Offer refused  ·  Rook Sidearm from Denny' : completionPending === 'P00' ? '$450  ·  Red Book and cassette recovered' : '$' + state.campaign.lastPayout);
+      ui.missionBanner('MISSION PASSED', titles[completionPending], completionPending === 'M04' ? 'Handling setups and timed laps unlocked' : completionPending === 'M05' ? 'Offer refused  Â·  Rook Sidearm from Denny' : completionPending === 'P00' ? '$450  Â·  Red Book and cassette recovered' : '$' + state.campaign.lastPayout);
       // Denny's scene has played out on the audio clock, which can run ahead of a hitching simulation.
       if (completionPending === 'M05') endCourtesyDebrief(state);
       completionPending = null;

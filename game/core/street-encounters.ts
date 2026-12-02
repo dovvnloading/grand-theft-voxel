@@ -46,7 +46,7 @@ function say(p: CrowdPedestrian, m: StreetMemory, cue: string, emit: Emit) {
   m.said.add(cue);
   emit('dialogue', 'street_reaction', { speaker: p.id, ref: cue, text, x: p.x, z: p.z });
 }
-function visible(s: GameState, a: Vec2, b: Vec2, world: WorldDefinition) {
+export function streetLineOfSight(s: GameState, a: Vec2, b: Vec2, world: WorldDefinition) {
   const dx = b.x - a.x,
     dz = b.z - a.z,
     d = Math.hypot(dx, dz);
@@ -86,7 +86,7 @@ export function aimedPedestrian(s: GameState, input: GameInput, w: WorldDefiniti
     nearest = p;
     best = along;
   }
-  if (!nearest || !visible(s, s.player, nearest, w)) return;
+  if (!nearest || !streetLineOfSight(s, s.player, nearest, w)) return;
   const blocked = s.peds.some((p) => {
     if (p.health <= 0 || ['riding', 'safe', 'downed'].includes(p.mode)) return false;
     const dx = p.x - s.player.x,
@@ -113,7 +113,7 @@ export function streetWitness(s: GameState, origin: Vec2, w: WorldDefinition, em
         Math.hypot(p.x - origin.x, p.z - origin.z) < 15,
     )
     .sort((a, b) => Math.hypot(a.x - origin.x, a.z - origin.z) - Math.hypot(b.x - origin.x, b.z - origin.z))
-    .find((p) => visible(s, p, origin, w));
+    .find((p) => streetLineOfSight(s, p, origin, w));
   if (witness) {
     const m = (witness.encounter ??= memory());
     m.until = s.time + 20;
@@ -156,7 +156,7 @@ export function streetInteraction(
       (s.arsenal.equipped !== 'unarmed' ||
         (s.combat.equipped !== 'unarmed' && WEAPONS[s.combat.equipped].mode === 'hitscan')) &&
       dx * Math.sin(p.heading) - dz * Math.cos(p.heading) > 0 &&
-      visible(s, p, s.player, w)
+      streetLineOfSight(s, p, s.player, w)
     )
       p.heading = Math.atan2(dx, -dz);
     return false;
@@ -182,6 +182,10 @@ export function streetInteraction(
     p.mode = 'idle';
     p.idleTimer = 0.3;
   };
+  if(p.id==='civilian-488' && s.palace && s.palace.brandishUntil>now){
+    face(); m.pose='draw'; return true;
+  }
+  if (m.pose==='draw' && !m.covered) m.pose='watch';
   if (aimed && (d < 3 || m.covered || dx * Math.sin(p.heading) - dz * Math.cos(p.heading) > -0.1 * d)) {
     m.aim += dt;
     if (m.aim >= 0.5) {
@@ -236,17 +240,21 @@ export function streetInteraction(
   if (d > 1.55) m.touching = false;
   // Stop a deliberate forward step at the shoulder while leaving an exit sideways.
   const closing = -(dx * motion.x + dz * motion.z) / Math.max(0.001, d);
-  if (d > 0.01 && d < 1 && closing > 0 && visible(s, p, s.player, w)) {
+  if (d > 0.01 && d < 1 && closing > 0 && streetLineOfSight(s, p, s.player, w)) {
     const correction = Math.min(closing, 1 - d);
     s.player.x += (dx / d) * correction;
     s.player.z += (dz / d) * correction;
   }
   if (d <= 1.05 && !m.touching) {
     m.touching = true;
-    if (dx * motion.x + dz * motion.z < -0.00001 && visible(s, p, s.player, w)) {
+    if (dx * motion.x + dz * motion.z < -0.00001 && streetLineOfSight(s, p, s.player, w)) {
       m.touches++;
       m.until = now + 20;
       face();
+      if(p.id==='civilian-488' && m.touches>=4 && s.palace?.phase==='watching' && !s.palace.first &&
+         s.combat.equipped==='unarmed' && s.arsenal.equipped==='unarmed'){
+        m.fighting=false;m.pose='draw';s.palace.brandishUntil=now+4;return true;
+      }
       if (m.touches <= 2) {
         say(p, m, m.touches === 1 ? 'bump' : 'warning', emit);
         if (m.touches === 2 && temperament === 'evade') {
@@ -262,7 +270,7 @@ export function streetInteraction(
     }
   }
   if (m.fighting) {
-    if (d > 5 || p.health < 35 || !visible(s, p, s.player, w)) {
+    if (d > 5 || p.health < 35 || !streetLineOfSight(s, p, s.player, w)) {
       m.fighting = false;
       retreat(p, s);
       return false;
