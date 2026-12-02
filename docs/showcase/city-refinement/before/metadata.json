@@ -1,0 +1,188 @@
+{
+  "kind": "offline-production-geometry-review",
+  "label": "Before",
+  "source": "/workspace/scratch/7fafe9175572/grand-theft-voxel-baseline",
+  "sourceCommit": "ba1e3110549bf4c992ad4cf2f238baa079fc70b1",
+  "sourceDirtyPaths": [
+    "?? node_modules"
+  ],
+  "sourceSha256": "985a086f3e31a9adcd22913c14727de4a95a77ed844bb40f18d510beccb20da4",
+  "rendererSha256": "f4814e541968feea5f14ccf04813bf760a44cc09b8531da10be9651d0241d57f",
+  "nodeVersion": "v24.22.3",
+  "threeRevision": "180",
+  "cityStats": {
+    "blocks": 144,
+    "landmarks": 20,
+    "collisionFootprints": 570,
+    "geometryBatches": 239,
+    "sharedBoxMaterials": 4,
+    "boxInstances": 47688,
+    "signTextures": 83,
+    "lightPools": 603
+  },
+  "opaqueSolids": 47789,
+  "roofProfiles": 1790,
+  "clippedProfiles": 1762,
+  "omittedMeshCounts": {
+    "hiddenMeshes": 2,
+    "transparentMeshes": 42,
+    "texturedMeshes": 171,
+    "shaderMeshes": 1
+  },
+  "transform": "Production cityProfile/cityPlan deformation, normalized attribute values, instance matrix, then matrixWorld.",
+  "camera": {
+    "direction": [
+      0,
+      0.9197781680807426,
+      0.3924386850477835
+    ],
+    "projection": "orthographic",
+    "northUp": true
+  },
+  "lighting": {
+    "type": "simplified CPU directional face shading and depth-map shadows",
+    "direction": [
+      -0.4607392991208651,
+      0.837707816583391,
+      0.29319773580418684
+    ],
+    "shadowMapSize": 1536
+  },
+  "exclusions": [
+    "WebGL and production shaders",
+    "Procedural material textures and weather",
+    "Canvas sign artwork and other mapped surfaces",
+    "Transparent light pools",
+    "Shader-only water surface",
+    "Gameplay, vehicles and pedestrians",
+    "Production lighting and performance claims"
+  ],
+  "scenes": [
+    {
+      "id": "rail-crossing",
+      "title": "Rail crossing",
+      "x": 320,
+      "z": -337.5,
+      "viewHeight": 60,
+      "file": "rail-crossing.png",
+      "width": 1200,
+      "height": 800,
+      "selectedSolids": 3686,
+      "inputTriangles": 44032,
+      "visibleTriangles": 1553,
+      "shadowTriangles": 13679
+    },
+    {
+      "id": "switchyard",
+      "title": "Switchyard streets",
+      "x": 400,
+      "z": -257.5,
+      "viewHeight": 115,
+      "file": "switchyard.png",
+      "width": 1200,
+      "height": 800,
+      "selectedSolids": 5966,
+      "inputTriangles": 71252,
+      "visibleTriangles": 6353,
+      "shadowTriangles": 24720
+    },
+    {
+      "id": "rook-venn-driveway",
+      "title": "Rook and Venn driveway",
+      "x": -80,
+      "z": 44,
+      "viewHeight": 72,
+      "file": "rook-venn-driveway.png",
+      "width": 1200,
+      "height": 800,
+      "selectedSolids": 3051,
+      "inputTriangles": 36556,
+      "visibleTriangles": 2126,
+      "shadowTriangles": 13261
+    },
+    {
+      "id": "harbor",
+      "title": "Harbor access and piers",
+      "x": -83,
+      "z": 112,
+      "viewHeight": 85,
+      "file": "harbor.png",
+      "width": 1200,
+      "height": 800,
+      "selectedSolids": 2564,
+      "inputTriangles": 30716,
+      "visibleTriangles": 2108,
+      "shadowTriangles": 11696
+    },
+    {
+      "id": "blackglass",
+      "title": "Blackglass streets",
+      "x": 320,
+      "z": -520,
+      "viewHeight": 120,
+      "file": "blackglass.png",
+      "width": 1200,
+      "height": 800,
+      "selectedSolids": 6043,
+      "inputTriangles": 72128,
+      "visibleTriangles": 7134,
+      "shadowTriangles": 25035
+    },
+    {
+      "id": "low-ward",
+      "title": "Low Ward streets",
+      "x": -80,
+      "z": -280,
+      "viewHeight": 120,
+      "file": "low-ward.png",
+      "width": 1200,
+      "height": 800,
+      "selectedSolids": 6436,
+      "inputTriangles": 76548,
+      "visibleTriangles": 8411,
+      "shadowTriangles": 29332
+    },
+    {
+      "id": "crown-hill",
+      "title": "Crown Hill gardens and terraces",
+      "x": -80,
+      "z": -640,
+      "viewHeight": 120,
+      "file": "crown-hill.png",
+      "width": 1200,
+      "height": 800,
+      "selectedSolids": 4435,
+      "inputTriangles": 53000,
+      "visibleTriangles": 6450,
+      "shadowTriangles": 18742
+    },
+    {
+      "id": "municipal-core",
+      "title": "Municipal Core civic streets",
+      "x": -160,
+      "z": -480,
+      "viewHeight": 120,
+      "file": "municipal-core.png",
+      "width": 1200,
+      "height": 800,
+      "selectedSolids": 5976,
+      "inputTriangles": 71192,
+      "visibleTriangles": 5400,
+      "shadowTriangles": 25582
+    },
+    {
+      "id": "freighter",
+      "title": "Harbor freighter and quay",
+      "x": -35,
+      "z": 157,
+      "viewHeight": 90,
+      "file": "freighter.png",
+      "width": 1200,
+      "height": 800,
+      "selectedSolids": 2159,
+      "inputTriangles": 25896,
+      "visibleTriangles": 1082,
+      "shadowTriangles": 9521
+    }
+  ]
+}

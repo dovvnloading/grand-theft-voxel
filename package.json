@@ -19,6 +19,7 @@
     "arsenal:qa": "node scripts/arsenal-qa/run.mjs",
     "vehicles:sheet": "node --import tsx scripts/render-vehicle-sheet.mjs",
     "vehicles:qa": "node --import tsx scripts/vehicle-qa.mjs",
+    "city:review": "node --import tsx scripts/render-city-review.mjs",
     "preview": "vite preview --host 0.0.0.0"
   },
   "dependencies": {

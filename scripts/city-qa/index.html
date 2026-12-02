@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <link rel="icon" href="data:,">
+  <title>LOW WATER — City Render QA</title>
+  <style>
+    :root { color-scheme: dark; font: 13px/1.4 system-ui, sans-serif; color: #e4ece3; background: #102025; }
+    * { box-sizing: border-box; }
+    body { margin: 0; overflow: hidden; }
+    header { height: 58px; padding: 8px 18px; display: flex; align-items: center; justify-content: space-between; gap: 16px; border-bottom: 1px solid #415357; }
+    h1 { margin: 0; font-size: 13px; letter-spacing: .09em; }
+    header p { margin: 2px 0 0; color: #afc2bb; font-size: 11px; }
+    label { display: flex; align-items: center; gap: 9px; font-size: 11px; color: #afc2bb; }
+    select { max-width: 320px; padding: 5px 9px; color: #e4ece3; background: #253b41; border: 1px solid #627773; border-radius: 3px; font: inherit; }
+    select:focus-visible { outline: 2px solid #d2af73; outline-offset: 2px; }
+    #view { height: calc(100vh - 94px); min-height: 1px; position: relative; }
+    canvas { display: block; width: 100%; height: 100%; }
+    footer { height: 36px; padding: 8px 18px; display: flex; align-items: center; justify-content: space-between; gap: 16px; font-size: 11px; border-top: 1px solid #415357; }
+    #status { color: #d8c495; }
+    #status[data-error="true"] { color: #ff9e89; }
+    #settings { color: #afc2bb; }
+  </style>
+</head>
+<body>
+  <header>
+    <div><h1>LOW WATER / CITY RENDER QA</h1><p>Production WebGL pipeline · fixed inspection frames · developer fixture</p></div>
+    <label for="scene">Location <select id="scene" disabled></select></label>
+  </header>
+  <main id="view" aria-label="Production city renderer"></main>
+  <footer><span id="status" role="status">Initializing city and WebGL…</span><span id="settings">Seed 1998 · paused simulation · reduced motion</span></footer>
+  <script type="module" src="./page.ts"></script>
+</body>
+</html>
