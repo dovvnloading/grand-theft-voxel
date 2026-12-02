@@ -839,9 +839,10 @@ kbd { display: inline-flex; align-items: center; justify-content: center; min-wi
 .arsenal-item { display: flex; align-items: center; gap: 10px; min-height: 58px; padding: 9px 11px; border: 1px solid rgb(var(--line-rgb) / .13); background: rgb(var(--ink-rgb) / .54); color: var(--silver); text-align: left; cursor: pointer; }
 .arsenal-item:hover { background: rgb(138 134 128 / .12); border-color: rgb(var(--line-rgb) / .35); }
 .arsenal-item.preview { background: rgb(138 134 128 / .16); box-shadow: inset 3px 0 var(--silver); }
-.arsenal-item.selected { border-color: var(--item-color); background: rgb(161 153 144 / .12); }
+.arsenal-item.selected { border-color: var(--accent); background: rgb(161 153 144 / .12); }
 .arsenal-list .arsenal-item:focus-visible, .menu-controller .arsenal-list .arsenal-item:focus { outline-offset: -3px; }
-.arsenal-item-mark { flex: 0 0 20px; font-size: 22px; color: var(--item-color); }
+.arsenal-item.selected .arsenal-item-mark { color: var(--accent); }
+.arsenal-item-mark { flex: 0 0 20px; font-size: 22px; color: var(--silver); }
 .arsenal-item-copy { min-width: 0; }
 .arsenal-item-title { display: flex; flex-wrap: wrap; align-items: center; gap: 3px 8px; }
 .arsenal-item strong { display: block; font-size: 13px; font-weight: 500; line-height: 1.4; }

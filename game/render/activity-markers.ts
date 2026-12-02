@@ -15,15 +15,15 @@ export function createActivityMarkers(scene: THREE.Scene) {
   function marker(id: string, kind: 'job' | 'service' | 'find', position: Vec2, color: number, text: string) {
     const group = new THREE.Group(); group.position.set(position.x, .02, position.z); root.add(group);
     const material = new THREE.MeshBasicMaterial({ color, transparent: true, opacity: .7, depthWrite: false, side: THREE.DoubleSide });
-    const ring = new THREE.Mesh(new THREE.RingGeometry(kind === 'find' ? .7 : 2.7, kind === 'find' ? .85 : 2.9, 32), material);
+    const ring = new THREE.Mesh(new THREE.RingGeometry(kind === 'find' ? .7 : 2.7, kind === 'find' ? .90 : 2.9, 4, 1, kind === 'service' ? Math.PI / 4 : 0), material);
     ring.rotation.x = -Math.PI / 2; ring.position.y = .22; ring.visible = kind !== 'job'; group.add(ring);
     const canvas = document.createElement('canvas'); canvas.width = 320; canvas.height = 80;
     const ctx = canvas.getContext('2d')!;
-    ctx.fillStyle = 'rgba(15,31,34,.94)'; ctx.fillRect(0, 0, 320, 80);
+    ctx.fillStyle = 'rgba(17,17,18,.94)'; ctx.fillRect(0, 0, 320, 80);
     ctx.fillStyle = '#' + color.toString(16).padStart(6, '0'); ctx.fillRect(0, 0, 4, 80);
-    ctx.font = 'bold 27px monospace'; ctx.textBaseline = 'middle'; ctx.textAlign = 'center'; ctx.fillText(text, 160, 42, 297);
+    ctx.font = 'bold 34px monospace'; ctx.textBaseline = 'middle'; ctx.textAlign = 'center'; ctx.fillText(text, 160, 42, 297);
     const texture = new THREE.CanvasTexture(canvas); texture.colorSpace = THREE.SRGBColorSpace; textures.push(texture);
-    const sign = new THREE.Mesh(new THREE.PlaneGeometry(6.4, 1.6), new THREE.MeshBasicMaterial({ map: texture, transparent: true, depthWrite: false, side: THREE.DoubleSide }));
+    const sign = new THREE.Mesh(new THREE.PlaneGeometry(7.0, 1.75), new THREE.MeshBasicMaterial({ map: texture, transparent: true, depthWrite: false, side: THREE.DoubleSide, toneMapped: false }));
     sign.position.y = 4.3; group.add(sign);
     let contact: THREE.Group | undefined;
     if (kind === 'job') {
@@ -35,8 +35,8 @@ export function createActivityMarkers(scene: THREE.Scene) {
     markers.push({ id, kind, group, sign, contact, position });
   }
   for (const job of CITY_CONTRACTS) marker(job.id, 'job', cityContactPoint(job), 0xc5a16b, job.contact.toUpperCase());
-  for (const service of CITY_SERVICES) marker(service.id, 'service', service.position, 0x9fd6ad, `${service.kind === 'repair' ? 'REPAIR' : 'FIRST AID'} $${service.price}`);
-  for (const find of CITY_FINDS) marker(find.id, 'find', find.position, 0x91d3d6, 'CITY RECORD');
+  for (const service of CITY_SERVICES) marker(service.id, 'service', service.position, 0xe8dfce, `${service.kind === 'repair' ? 'REPAIR' : 'FIRST AID'} $${service.price}`);
+  for (const find of CITY_FINDS) marker(find.id, 'find', find.position, 0xf2eadc, 'CITY RECORD');
   const passenger = createCharacterMesh(0xa48da3, 'civilian'); passenger.scale.setScalar(.72); root.add(passenger);
   return {
     update(state: GameState, camera: THREE.Camera, focus: Vec2, titleMode: boolean) {

@@ -71,7 +71,7 @@ function makeLabel(text: string, ammo: boolean): THREE.SpriteMaterial {
   const ctx = canvas.getContext('2d')!;
   const caption = text.toUpperCase(), font = 'bold 36px Arial';
   ctx.font = font; canvas.width = Math.ceil(ctx.measureText(caption).width) + 42;
-  ctx.fillStyle = 'rgba(20,24,23,.88)'; ctx.fillRect(0, 0, canvas.width, 72);
+  ctx.fillStyle = 'rgba(17,17,18,.92)'; ctx.fillRect(0, 0, canvas.width, 72);
   ctx.fillStyle = ammo ? '#e6bc83' : '#f4e9cd'; ctx.fillRect(0, 0, 5, 72);
   ctx.font = font; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(caption, canvas.width / 2 + 2, 38);
   const map = new THREE.CanvasTexture(canvas); map.colorSpace = THREE.SRGBColorSpace;

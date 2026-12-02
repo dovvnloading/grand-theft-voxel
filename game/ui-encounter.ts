@@ -1,6 +1,6 @@
 import type { GameState } from './core/types';
 import { keyLabel, type Bindings } from './input';
-import { WEAPONS, WEAPON_AMMO, weaponColor } from './arsenal';
+import { WEAPONS, WEAPON_AMMO } from './arsenal';
 import { weaponImage } from './ui-armory';
 import { WEAPON_ORDER, WEAPON_CATEGORIES, weaponDefinition, weaponActionLabel, weaponsInCategory, type WeaponId, type WeaponCategory, type WeaponDefinition } from './weapon-catalog';
 import type { MenuDirection } from './input';
@@ -49,8 +49,6 @@ export function updateEncounter(refs: Record<string, HTMLElement>, state: GameSt
   const hud = refs['loadout-hud'], image = refs['loadout-image'] as HTMLImageElement;
   if (hud.dataset.weapon !== streetId) {
     hud.dataset.weapon = streetId;
-    hud.style.setProperty('--weapon-tint', streetId === 'unarmed' ? '#c1b89a' : weaponColor(streetId));
-    refs['aim-reticle'].style.setProperty('--weapon-tint', hud.style.getPropertyValue('--weapon-tint'));
     refs['loadout-name'].textContent = street?.name ?? 'Street locker';
     image.hidden = !street;
     if (streetId !== 'unarmed') image.src = weaponImage(streetId);
@@ -199,7 +197,7 @@ export class ArsenalPicker {
       const weapon = weaponDefinition(id), ammo = weapon ? this.state!.combat.ammo[weapon.id] : null;
       const selected = id === this.state!.combat.equipped;
       const rounds = !weapon || weapon.mode === 'melee' ? '∞' : `${ammo!.magazine} / ${ammo!.reserve}`;
-      return `<button class="arsenal-item${selected ? ' selected' : ''}" data-action="arsenal-equip" data-value="${WEAPON_ORDER.indexOf(id)}" aria-pressed="${selected}" style="--item-color:#${(weapon?.color ?? 0xc5b493).toString(16).padStart(6, '0')}"><span class="arsenal-item-mark" aria-hidden="true">${selected ? '◆' : '◇'}</span><span class="arsenal-item-copy"><span class="arsenal-item-title"><strong>${weapon?.name ?? 'Unarmed'}</strong>${selected ? '<em class="arsenal-equipped">Equipped</em>' : ''}</span><small>${equipmentSummary(weapon)}</small></span><b>${rounds}</b></button>`;
+      return `<button class="arsenal-item${selected ? ' selected' : ''}" data-action="arsenal-equip" data-value="${WEAPON_ORDER.indexOf(id)}" aria-pressed="${selected}"><span class="arsenal-item-mark" aria-hidden="true">${selected ? '◆' : '◇'}</span><span class="arsenal-item-copy"><span class="arsenal-item-title"><strong>${weapon?.name ?? 'Unarmed'}</strong>${selected ? '<em class="arsenal-equipped">Equipped</em>' : ''}</span><small>${equipmentSummary(weapon)}</small></span><b>${rounds}</b></button>`;
     }).join('');
     this.describe(weaponsInCategory(this.currentCategory)[0]);
     if (focus) this.focusControl(this.list.querySelector<HTMLButtonElement>('button'));

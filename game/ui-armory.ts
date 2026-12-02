@@ -1,4 +1,4 @@
-import { AMMO, WEAPONS, WEAPON_AMMO, WEAPON_IDS, weaponColor, type WeaponId } from './arsenal';
+import { AMMO, WEAPONS, WEAPON_AMMO, WEAPON_IDS, type WeaponId } from './arsenal';
 import { supplyLead, weaponReleased, type SupplySite } from './supplies';
 import type { GameState } from './core/types';
 import { WeaponStudio } from './render/weapon-studio';
@@ -32,7 +32,6 @@ export class LockerView {
     this.selected = id;
     const w = WEAPONS[id],
       r = this.refs;
-    r['armory-screen'].style.setProperty('--weapon-tint', weaponColor(id));
     const a = state.arsenal, owned = a.owned.includes(id), released = weaponReleased(state, id);
     const ammo = WEAPON_AMMO[id], lead = supplyLead(state, id);
     for (const row of r['armory-screen'].querySelectorAll<HTMLElement>('[data-action="inspect-weapon"]')) {

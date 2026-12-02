@@ -45,6 +45,7 @@ interface EncounterView {
   labelTexture: THREE.CanvasTexture; gait: number;
 }
 const CONE_SEGMENTS = 26;
+const COMPANION_MARKER = 0xeee6d6;
 const damp = (a: number, b: number, rate: number, dt: number) => THREE.MathUtils.lerp(a, b, 1 - Math.exp(-rate * dt));
 const angleLerp = (a: number, b: number, t: number) => a + Math.atan2(Math.sin(b - a), Math.cos(b - a)) * t;
 
@@ -345,7 +346,7 @@ export class GameRenderer {
     const group = new THREE.Group(); group.name = actor.id;
     const body = createCharacterMesh(actor.role === 'guard' ? 0x506270 : actor.role === 'officer' ? 0x2b3440 : 0x70887e, actor.role);
     group.add(body);
-    const color = actor.role === 'guard' ? 0xe7b864 : actor.role === 'officer' ? 0x8fb4e6 : 0x8be5d6;
+    const color = actor.role === 'guard' ? 0xe7b864 : actor.role === 'officer' ? 0x8fb4e6 : COMPANION_MARKER;
     const groundMaterial = (opacity: number) => new THREE.MeshBasicMaterial({ color, transparent: true, opacity, side: THREE.DoubleSide, depthWrite: false });
     const ring = new THREE.Mesh(new THREE.RingGeometry(1.03, 1.18, actor.role === 'worker' ? 4 : 32), groundMaterial(.8));
     ring.rotation.x = -Math.PI / 2; ring.position.y = .27; group.add(ring);
@@ -359,11 +360,11 @@ export class GameRenderer {
     const cone = new THREE.Mesh(geometry, groundMaterial(.08)); cone.position.y = .25; group.add(cone);
     const status = new THREE.Group(); status.position.y = 3.2; group.add(status);
     const overlay = (color: number) => new THREE.MeshBasicMaterial({ color, transparent: true, opacity: .95, depthTest: false, depthWrite: false });
-    const backdrop = new THREE.Mesh(new THREE.PlaneGeometry(2.5, .22), overlay(0x182e33)); backdrop.renderOrder = 9;
-    const health = new THREE.Mesh(new THREE.PlaneGeometry(2.4, .13), overlay(actor.role === 'guard' ? 0xe8b077 : actor.role === 'officer' ? 0x9fc0ef : 0x8be5d6)); health.renderOrder = 10; health.position.z = .01;
+    const backdrop = new THREE.Mesh(new THREE.PlaneGeometry(2.5, .22), overlay(0x211f1e)); backdrop.renderOrder = 9;
+    const health = new THREE.Mesh(new THREE.PlaneGeometry(2.4, .13), overlay(actor.role === 'guard' ? 0xe8b077 : actor.role === 'officer' ? 0x9fc0ef : COMPANION_MARKER)); health.renderOrder = 10; health.position.z = .01;
     const awareness = new THREE.Mesh(new THREE.PlaneGeometry(2.4, .09), overlay(0xffd781)); awareness.position.set(0, -.22, .01); awareness.renderOrder = 10;
     const labelCanvas = document.createElement('canvas'); labelCanvas.width = 256; labelCanvas.height = 48;
-    const ctx = labelCanvas.getContext('2d')!; ctx.font = 'bold 28px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillStyle = actor.role === 'guard' ? '#f1cc91' : actor.role === 'officer' ? '#c4d8f6' : '#b9fff0';
+    const ctx = labelCanvas.getContext('2d')!; ctx.font = 'bold 28px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillStyle = actor.role === 'guard' ? '#f1cc91' : actor.role === 'officer' ? '#c4d8f6' : '#f3eadb';
     ctx.fillText(actor.role === 'guard' ? 'CROWN' : actor.role === 'officer' ? 'BLUE ROOM' : 'KIAN', 128, 24);
     const labelTexture = new THREE.CanvasTexture(labelCanvas); labelTexture.colorSpace = THREE.SRGBColorSpace;
     const label = new THREE.Mesh(new THREE.PlaneGeometry(3.1, .58), new THREE.MeshBasicMaterial({ map: labelTexture, transparent: true, depthTest: false, depthWrite: false }));
@@ -396,18 +397,18 @@ export class GameRenderer {
       view.status.quaternion.copy(this.camera.quaternion); view.status.position.y = riding ? 3.7 : 3.2;
       const health = THREE.MathUtils.clamp(actor.health / (hostile ? 60 : 100), 0, 1);
       view.health.scale.x = Math.max(.001, health); view.health.position.x = -1.2 + health * 1.2;
-      view.health.material.color.setHex(health < .3 ? 0xff7860 : guard ? 0xe8b077 : officer ? 0x9fc0ef : 0x8be5d6);
+      view.health.material.color.setHex(health < .3 ? 0xff7860 : guard ? 0xe8b077 : officer ? 0x9fc0ef : COMPANION_MARKER);
       const downed = actor.mode === 'downed';
       view.status.visible = !downed && !lurking;
       view.awareness.visible = guard && actor.mode !== 'retreat' && !downed;
       view.awareness.scale.x = Math.max(.001, actor.awareness); view.awareness.position.x = -1.2 + actor.awareness * 1.2;
       const alert = actor.mode === 'chase' || actor.mode === 'windup';
       view.indicator.visible = officer ? alert : !guard || (actor.mode !== 'downed' && actor.awareness > .08);
-      view.indicator.material.color.setHex(hostile ? alert ? 0xf26a4b : guard ? 0xffd581 : 0x8fb4e6 : actor.mode === 'waiting' ? 0xf3d28f : 0x8be5d6);
+      view.indicator.material.color.setHex(hostile ? alert ? 0xf26a4b : guard ? 0xffd581 : 0x8fb4e6 : actor.mode === 'waiting' ? 0xf3d28f : COMPANION_MARKER);
       view.indicator.rotation.z = !hostile && actor.mode === 'waiting' ? Math.PI : 0;
       view.ring.visible = !riding && !downed && !lurking;
       const status = state.combat.statuses.find(effect => effect.targetKind === 'npc' && effect.targetId === actor.id);
-      view.ring.material.color.setHex(status?.kind === 'stun' ? 0x8ed7dc : status?.kind === 'burn' ? 0xdba34e : actor.damageCooldown > 0 ? 0xff8b6b : hostile ? alert ? 0xf27853 : guard ? 0xe7b864 : 0x8fb4e6 : 0x8be5d6);
+      view.ring.material.color.setHex(status?.kind === 'stun' ? 0xc8bbd5 : status?.kind === 'burn' ? 0xdba34e : actor.damageCooldown > 0 ? 0xff8b6b : hostile ? alert ? 0xf27853 : guard ? 0xe7b864 : 0x8fb4e6 : COMPANION_MARKER);
       view.ring.rotation.z = actor.mode === 'stunned' && !this.reducedMotion ? this.time * 2.5 : hostile ? 0 : Math.PI / 4;
       view.warning.visible = actor.mode === 'windup'; view.warning.rotation.z = -heading;
       view.warning.scale.setScalar(.75 + (1 - Math.min(1, actor.actionTimer / .6)) * .25);
@@ -629,7 +630,7 @@ export class GameRenderer {
     this.aimArrow.visible = !vehicle && !titleMode && arsenalWeapon === 'unarmed';
     this.aimArrow.position.set(displayedPosition.x + state.foot.aimX * 1.85, .28, displayedPosition.z + state.foot.aimZ * 1.85);
     this.aimArrow.rotation.y = -aimHeading;
-    this.aimArrow.material.color.setHex(state.combat.hitMarker > 0 ? 0xff8e7a : state.combat.reloadTimer > 0 ? 0x9ba8aa : state.foot.sneaking ? 0x8cdcc7 : 0xf4dc9a);
+    this.aimArrow.material.color.setHex(state.combat.hitMarker > 0 ? 0xff8e7a : state.combat.reloadTimer > 0 ? 0xaaa29a : state.foot.sneaking ? 0xd8c8b4 : 0xf4dc9a);
     this.strikeArc.visible = !vehicle && !titleMode && ((!armed && state.foot.attackTimer > 0) || equipment?.mode === 'melee' && state.combat.actionTimer > 0);
     this.strikeArc.scale.setScalar(equipment?.mode === 'melee' ? Math.min(1.35, equipment.range / 2.2) : 1);
     this.strikeArc.position.set(displayedPosition.x, .29, displayedPosition.z); this.strikeArc.rotation.z = -aimHeading;
