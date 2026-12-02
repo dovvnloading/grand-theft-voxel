@@ -323,7 +323,9 @@ function readCounty(value:unknown,world:WorldDefinition,open:boolean,paid:Set<st
   const truck=get('truck'),wagon=get('wagon'),parked=get('parked');
   if((stage!=='available')!==!!truck || (stage!=='available')!==!!wagon || truck && truck.id!==TRUCK_ID || wagon && wagon.id!==WAGON_ID) fail('The farm vehicles disagree with the waybill.');
   if(parked && [TRUCK_ID,WAGON_ID,COACH_ID].includes(parked.id)) fail('Invalid parked coach passenger vehicle.');
-  return {stage,home:data.home,announced:boolean(data.announced,'County introduction'),visited,east,truck,wagon,parked};
+  const cleanLoad=boolean(data.cleanLoad??false,'Delivered grain condition');
+  if(cleanLoad && !['ticket','growers','buyer'].includes(stage)) fail('A clean-load receipt requires delivery.');
+  return {stage,home:data.home,cleanLoad,announced:boolean(data.announced,'County introduction'),visited,east,truck,wagon,parked};
 }
 
 function readCity(value: unknown, paid: Set<string>): CityState {

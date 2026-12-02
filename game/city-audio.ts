@@ -1,4 +1,6 @@
-import { CITY_SFX, type CitySfxId } from './city-sfx-manifest';
+import { CITY_SFX as CITY_RECORDINGS } from './city-sfx-manifest';
+const CITY_SFX = { ...CITY_RECORDINGS, 'amb-bellwether': { files:['amb-bellwether'], loop:true, duration:24, channels:2 } } as const;
+type CitySfxId=keyof typeof CITY_SFX;
 import { COUNTY_EDGE, EAST_BANK, countySurface } from './bellwether';
 import { CITY_LANDMARKS, districtAt, type CityDistrictId } from './city-content';
 import { WORLD } from './world';
@@ -99,7 +101,7 @@ const CORE: readonly CitySfxId[] = [...new Set<CitySfxId>([
 ])];
 
 interface Emitter {
-  id: CitySfxId; at: Vec2; reach: number; level: number;
+  id: keyof typeof CITY_RECORDINGS; at: Vec2; reach: number; level: number;
   gap?: readonly [number, number]; when?: 'rain' | 'wind';
 }
 const site = (id: string, toward = .4, offset: Vec2 = { x: 0, z: 0 }): Vec2 => {
@@ -109,6 +111,9 @@ const site = (id: string, toward = .4, offset: Vec2 = { x: 0, z: 0 }): Vec2 => {
 };
 /** Each landmark speaks from the street-facing side of its building. */
 export const CITY_EMITTERS: readonly Emitter[] = [
+  { id:'loc-memorial-runoff', at:{x:1434,z:-514}, reach:52, level:.38 },
+  { id:'loc-archive-vent', at:{x:1646,z:-351}, reach:75, level:.32 },
+  { id:'loc-terrace-leaves', at:{x:786,z:-310}, reach:62, level:.30, gap:[10,24], when:'wind' },
   { id: 'loc-ferry-horn', at: site('ferry-terminal', 0, { x: 0, z: 42 }), reach: 480, level: .62, gap: [45, 90] },
   { id: 'loc-shipyard-chain', at: site('ship-repair'), reach: 42, level: .5, gap: [14, 30] },
   { id: 'loc-mercer-dishes', at: site('mercer-diner', .3), reach: 16, level: .42, gap: [9, 20] },
@@ -386,9 +391,11 @@ export class CitySoundBank {
       this.bedCandidateTime += dt;
       if (!this.bed || this.bedCandidateTime > .8) this.bed = here;
     } else this.bedCandidate = undefined;
+    const rural=clamp((p.x-COUNTY_EDGE)/(EAST_BANK-COUNTY_EDGE),0,1);
+    this.loop('county-fields','amb-bellwether',this.exterior,rural*.54,1,0,.65);
     const memorial = this.bed === 'low-ward' ? .6 + .4 * clamp(Math.hypot(p.x + 200, p.z + 255) / 45, 0, 1) : 1;
     for (const [district, bed] of Object.entries(BEDS) as [CityDistrictId, { id: CitySfxId; level: number }][]) {
-      this.loop('bed:' + district, bed.id, this.exterior, district === this.bed ? bed.level * memorial : 0, 1, 0, .55);
+      this.loop('bed:' + district, bed.id, this.exterior, district === this.bed ? bed.level * memorial * (1-rural) : 0, 1, 0, .55);
     }
   }
 

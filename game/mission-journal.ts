@@ -14,7 +14,7 @@ export function missionJournal(s: GameState) {
   const entries: { text: string; status: string }[] = [];
   const c = s.campaign, stage = s.mission.stage;
   const county=countyProgress(s);
-  entries.push({text:county.open?'Bellwether County · County 8 and shift coach open':lockText(s),status:county.open?'OPEN':'LOCKED'});
+  if (stage !== 'offer' || county.tasks) entries.push({text:county.open?'Bellwether County · County 8 and shift coach open':lockText(s),status:county.open?'OPEN':'LOCKED'});
   const work = cityContract(s.city.active?.contractId);
   const lead = !work && !s.sideJob.active && (stage === 'offer' || s.mission.completed && (c.stage.endsWith('_offer') || c.stage === 'complete' && (c.testGate < 0 || c.testGate === TEST_DONE)));
   let contact = 'Denny Rook · Rook & Venn';

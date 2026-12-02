@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { COUNTY, COUNTY_EDGE, COUNTY_END, EAST_BANK, COUNTY_BUILDINGS, COUNTY_ROADS, countySurface, countyOpen, type CountyBuilding } from '../bellwether';
+import { COUNTY, COUNTY_EDGE, COUNTY_END, EAST_BANK, TRUCK_ID, COUNTY_BUILDINGS, COUNTY_ROADS, countySurface, countyOpen, type CountyBuilding } from '../bellwether';
 import type { GameState, Vec2 } from '../core/types';
 import { createCharacterMesh, disposeModel, poseCharacter } from './models';
 
@@ -92,7 +92,7 @@ export function createBellwether(scene:THREE.Scene) {
     box(p.x,.1,p.z-2,7,.22,3.2,0xb8b6a1);
     for(const x of [-2.8,2.8])box(p.x+x,1.62,p.z-3,.17,3.24,.18,iron);
     box(p.x,3.32,p.z-2,7.2,.28,3.2,0x556f60);box(p.x,.6,p.z-2.7,4.5,.19,.68,timber);
-    sign('COUNTY COACH',name,p.x,3.35,p.z-1.4,5.8);
+    sign('COUNTY COACH',name,p.x,3.64,p.z-.42,5.8);
   }
   shelter(COUNTY.switchyard,'SWITCHYARD');shelter(COUNTY.municipal,'MUNICIPAL CORE');
   sign('COUNTY 8  →','LATCHFORD',588,3.7,-331.5,7.5);box(588,1.7,-331.5,.32,3.4,.32,iron);
@@ -104,7 +104,7 @@ export function createBellwether(scene:THREE.Scene) {
   section='county';
   // A continuous low bank leaves the existing animated estuary visible under the deck.
   for(let x=EAST_BANK;x<COUNTY_END+90;x+=80) for(let z=-822;z<170;z+=80)
-    box(x+40,-.63,z+40,80.1,1.04,80.1,noise(x,z)>.55?0x67734f:0x71805a);
+    box(x+40,-.63,z+40,80.1,1.04,80.1,0x6b7955);
   for(let x=613;x<724;x+=8) {
     box(x+4,-.15,-320,8.04,.38,19.6,0x747775);
     for(const side of [-1,1]){
@@ -120,24 +120,53 @@ export function createBellwether(scene:THREE.Scene) {
     for(let j=0;j<3;j++)box(x+(j-1)*1.04*scale,(4.9+Math.sin(j)*1.15)*scale,z+(j%2-.5)*scale,(3.3-j*.2)*scale,(2.8+j*.12)*scale,3.4*scale,colors[(Math.floor(n*5)+j)%5],n*.55);
   };
   const clear=(x:number,z:number,margin=7)=>countySurface({x,z})==='field' && countySurface({x:x+margin,z})==='field' && countySurface({x:x-margin,z})==='field' && countySurface({x,z:z+margin})==='field' && countySurface({x,z:z-margin})==='field' && COUNTY_BUILDINGS.every(b=>Math.abs(b.x-x)>b.width/2+margin || Math.abs(b.z-z)>b.depth/2+margin);
-  for(let x=744;x<COUNTY_END;x+=42) for(let z=-736;z<92;z+=36){
-    if(!clear(x,z,17))continue;
-    const n=noise(x,z);
-    const crop=[0x998147,0xa88e54,0x868346,0x9b864b,0x889153][Math.floor(n*5)];
-    box(x,-.031,z,39,.1,32,crop);
-    for(let j=-14;j<=14;j+=3.5)box(x,.10,z+j,37,.18,.58,n>.5?0xb59b61:0x6b713f);
-    if(n>.87){box(x+14,.69,z+9,2.45,1.4,1.65,0xc29f5e);box(x+14,.72,z+9,.13,1.43,1.68,0x847142);}
-    if(n<.18)tree(x-18,z-12,.85+n);
+  // Individual furrows end at the verge. The same planted parcel continues on both sides of a bend.
+  for(let x=768;x<COUNTY_END;x+=92) for(let z=-723;z<95;z+=66){
+    const n=noise(x,z), northSouth=n>.65, color=[0xa58c53,0x92804d,0xa38f62,0x808651][Math.floor(n*4)];
+    const p=(u:number,v:number)=>northSouth?{x:x+v,z:z+u}:{x:x+u,z:z+v};
+    const span=northSouth?30:43, rows=northSouth?43:30;
+    if(n<.15)continue;
+    for(let row=-rows;row<rows;row+=2.45){
+      let start:number|undefined;
+      for(let u=-span;u<=span+7;u+=6){
+        const a=p(u,row),plant=u<=span && clear(a.x,a.z,3.6)
+          && !(a.x>1490 && a.z>-389 && a.z<-268) && !(a.x>1399 && a.x<1454 && a.z>-540 && a.z<-496);
+        if(plant && start===undefined)start=u;
+        if(!plant && start!==undefined){
+          const end=u-6, mid=p((start+end)/2,row),length=end-start+5.5;
+          box(mid.x,-.035,mid.z,northSouth?2.45:length,.096,northSouth?length:2.45,color);
+          box(mid.x,.065,mid.z,northSouth?.36:length,.11,northSouth?length:.36,n>.48?0xb39d66:0x737949);
+          start=undefined;
+        }
+      }
+    }
+    if(clear(x,z,9)&&n>.72) {
+      for(let k=0;k<3;k++){const bx=x+k*3.2,bz=z+k*.55;box(bx,.63,bz,2.5,1.28,1.6,0xc4a466);box(bx,.66,bz,.12,1.3,1.63,0x8e784b);}
+    }
   }
+  // Mitered edges meet at bends. Shoulders and pavement each form a single continuous strip.
+  const ribbon=(nodes:Vec2[],width:number,y:number,color:number)=>{
+    const vertices:number[]=[],indices:number[]=[];
+    const normal=(a:Vec2,b:Vec2)=>{const d=Math.hypot(b.x-a.x,b.z-a.z);return [(b.z-a.z)/d,(a.x-b.x)/d];};
+    nodes.forEach((p,i)=>{
+      const before=normal(nodes[Math.max(0,i-1)],nodes[Math.max(1,i)]),after=normal(nodes[Math.min(i,nodes.length-2)],nodes[Math.min(i+1,nodes.length-1)]);
+      const nx=before[0]+after[0],nz=before[1]+after[1],extent=width*.5/(nx*after[0]+nz*after[1]);
+      vertices.push(p.x-nx*extent,y,p.z-nz*extent,p.x+nx*extent,y,p.z+nz*extent);
+      if(i){const a=i*2;indices.push(a-2,a,a-1,a-1,a,a+1);}
+    });
+    const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(vertices,3));g.setIndex(indices);g.computeVertexNormals();extraGeo.push(g);
+    const material=new THREE.MeshStandardMaterial({color,roughness:.94,side:THREE.DoubleSide});signMat.push(material);
+    const mesh=new THREE.Mesh(g,material);mesh.receiveShadow=true;group.add(mesh);
+  };
   const roadColor=0x5d6059;
   for(const r of COUNTY_ROADS) {
-    const nodes=r.nodes;
+    const nodes=r.nodes.filter(p=>p.x>=COUNTY_EDGE),gravel=r.surface==='gravel';
+    const y=r.name==='County 8'?.092:r.name==='Square'?.087:gravel?.075:.082;
+    ribbon(nodes,r.width+2.05,.039,gravel?0x918563:0x98917b);
+    ribbon(nodes,r.width,y,gravel?0xa19170:roadColor);
     for(let i=1;i<nodes.length;i++){
       let a=nodes[i-1];const b=nodes[i];if(b.x<=COUNTY_EDGE&&a.x<=COUNTY_EDGE)continue;
       const dx=b.x-a.x,dz=b.z-a.z,len=Math.hypot(dx,dz),yaw=Math.atan2(dx,dz),x=(a.x+b.x)/2,z=(a.z+b.z)/2;
-      const gravel=r.surface==='gravel', y=.032+(r.name==='County 8'?.016:0);
-      box(x,y-.04,z,r.width+2.3,.105,len+.8,gravel?0x8f825f:0x9a947a,yaw);
-      box(x,y+.015,z,r.width,.085,len+.7,gravel?0x9f906d:roadColor,yaw);
       if(r.name==='County 8'){
         for(let j=4;j<len;j+=12) {const f=j/len;box(a.x+dx*f,.112,a.z+dz*f,.17,.025,3.65,0xceaf68,yaw);}
         for(const side of [-1,1])box(x+dz/len*(r.width/2-.46)*side,.107,z-dx/len*(r.width/2-.46)*side,.14,.016,len,0xcfc7a6,yaw);
@@ -152,11 +181,12 @@ export function createBellwether(scene:THREE.Scene) {
         }
       }
     }
-    for(const p of nodes) if(p.x>EAST_BANK)box(p.x,.035,p.z,r.width,.11,r.width,r.surface==='gravel'?0x9f906d:roadColor);
+
   }
   for(const b of COUNTY_BUILDINGS) {
-    building(box,b);
-    if(b.sign)sign(b.sign,b.form==='barn'?'BELLWETHER COUNTY':'LATCHFORD DISTRICT',b.x,b.height*.76,b.z+b.depth/2+.42,Math.min(b.width-1,13),b.form==='barn'?'#744437':'#435950');
+    const faceRoad:Box=(x,y,z,w,h,d,color,yaw=0,roll=0)=>box(2*b.x-x,y,2*b.z-z,w,h,d,color,Math.PI+yaw,roll);
+    building(b.form==='home'&&b.z>-320?faceRoad:box,b);
+    if(b.sign)sign(b.sign,b.form==='barn'?'BELLWETHER COUNTY':b.id==='feed-store'?'GRAIN • SEED • TWINE':b.id==='lunch-counter'?'COFFEE  •  OPEN AT FIVE':'COUNTY SERVICE',b.x,b.form==='store'?3.25:b.height*.70,b.z+b.depth/2+2.53,Math.min(b.width-1,11.5),b.id==='lunch-counter'?'#7e4639':b.form==='barn'?'#744437':'#435950');
     if(b.form==='home'){
       const side=b.z<-320?1:-1;
       box(b.x+2,-.015,b.z+side*(b.depth/2+3),3.3,.16,6,0x9d9b85);
@@ -164,6 +194,14 @@ export function createBellwether(scene:THREE.Scene) {
       tree(b.x+b.width/2+2.7,b.z+2,.95);
     }
   }
+  box(1541,.025,-332.1,77,.085,3.1,0xb3a78c);
+  box(1539,.03,-336.2,7,.11,6.8,0xb8ae96);
+  for(const x of [1529,1548,1569]){box(x,.65,-333.3,.32,1.3,.32,timber);box(x,.57,-333.3,2.25,.18,.66,timber);}
+  box(1207,-.047,-120,32,.12,17,0x998668);
+  box(1430,-.049,-517,42,.12,25,0x928b75);
+  box(1450,-.05,-503,5,.14,39,0x435c55);box(1450,.045,-506,3.1,.06,30,0x57716a);
+  for(let i=0;i<4;i++){box(1447.5+i*.9,1.4,-509,.99,.67,.7,iron);box(1450.5,1.05,-509,.68,1.3,.7,iron);}
+  for(const [x,z] of [[994,-303],[1000,-301],[1009,-302],[1077,-335],[1084,-333],[1277,-379],[1284,-378],[1386,-510],[1393,-512],[1172,-121],[1178,-122],[1190,-92]]) if(clear(x,z,5))tree(x,z,1.08+noise(x,z)*.4);
   for(const [p,label] of [[COUNTY.privateScale,'BUYER SCALE'],[COUNTY.publicScale,'COUNTY SCALE'],[COUNTY.unload,'RECEIVING']] as const){
     box(p.x,.13,p.z,10.2,.23,5.8,0x787e78);
     for(const offset of [-4.4,4.4])box(p.x+offset,.26,p.z,.28,.04,5.7,0xf0c171);
@@ -194,10 +232,20 @@ export function createBellwether(scene:THREE.Scene) {
   const people=[{p:COUNTY.nell,color:0xa47b4b},{p:{x:1547,z:-333},color:0x677d81},{p:{x:1411,z:-518},color:0x87945e},{p:COUNTY.buyer,color:0x746657}].map(({p,color},i)=>{
     const model=createCharacterMesh(color,'civilian');model.position.set(p.x+.9,0,p.z-.6);model.rotation.y=i+.3;group.add(model);return model;
   });
+  const cargo=new THREE.Group();group.add(cargo);
+  const loadMaterial=new THREE.MeshStandardMaterial({color:0x987740,roughness:1}),bands=new THREE.MeshStandardMaterial({color:0x495b49});signMat.push(loadMaterial,bands);
+  for(let i=0;i<5;i++){
+    const strap=i>2, m=new THREE.Mesh(geo,strap?bands:loadMaterial);
+    m.scale.set(strap?1.85:1.78,strap?.54:.51,strap?.09:.84);m.position.set(0,1.38,strap?.21+(i-3)*1.42:-.18+i*.84);
+    m.castShadow=true;cargo.add(m);
+  }
   const posted=sign('18,060 LB','PUBLIC WEIGHTS POSTED',1615,2.1,-345.5,3.8,'#725138');
   const buyersList=sign('PRIORITY HAUL','M. VENN  •  FREIGHT DESK',350,2.2,-333,4.5);
   return {
     update(s:GameState){
+      const truck=s.vehicles.find(v=>v.id===TRUCK_ID);
+      cargo.visible=!!truck && ['collect','private','public','unload'].includes(s.county.stage);
+      if(truck && cargo.visible){cargo.position.set(truck.x,0,truck.z);cargo.rotation.y=-truck.heading;}
       const open=countyOpen(s);gate.visible=closed.visible=!open;
       posted.visible=s.county.stage==='growers';buyersList.visible=s.county.stage==='buyer';
       people.forEach((m,i)=>{m.visible=open && Math.hypot(s.player.x-m.position.x,s.player.z-m.position.z)<110;if(m.visible)poseCharacter(m,s.time*.7+i,.07);});

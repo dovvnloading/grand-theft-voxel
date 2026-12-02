@@ -2,7 +2,7 @@ import { WEAPON_ORDER } from '../weapon-catalog';
 import { HOME, atOpenHomeBay, freshSafehouse, type HomeRoom } from '../safehouse';
 import { betweenJobs, canReceiveHomeCall, homeInteraction, homeObjective, moveIndoors } from './safehouse';
 import { COUNTY_EDGE, COUNTY_ROADS, countyOpen, countySurface, openCountyWorld } from '../bellwether';
-import { newCounty, countySnapshot, rememberParked, countyPrompt, countyInteract, countyObjective, farmWorking, stepCounty, stepCoach } from './bellwether';
+import { newCounty, countySnapshot, rememberParked, countyPrompt, countyInteract, countyObjective, farmWorking, stepCounty, stepCoach, populateCounty } from './bellwether';
 import { APRON, CIRCUIT, PUMP_STOP, RELAY, SHOP_RETURN, TEST_CAR, TEST_DONE } from '../siren-test';
 import type { Checkpoint, Collider, GameEvent, GameInput, GameState, MissionStage, Objective, Vec2, VehicleKind, VehicleRole, VehicleSnapshot, VehicleSpec, VehicleState, ViewBounds, WorldDefinition } from './types';
 import { clearRouteSegment, clearIndexedRouteSegment, findStreetRoute, routeDistance, worldCollisionIndex, type WorldCollisionIndex } from '../navigation';
@@ -74,7 +74,7 @@ function populationTargets(w: WorldDefinition) {
 }
 /** Ambient cars plus reserved room for contracts, player cars and two responders. */
 export function vehiclePopulationLimit(w: WorldDefinition): number {
-  const targets = populationTargets(w); return Math.max(19, targets.traffic + targets.parked + 16);
+  const targets = populationTargets(w); return Math.max(19, targets.traffic + targets.parked + 16 + (w.bounds.maxX>COUNTY_EDGE ? 6 : 0));
 }
 function spawnTraffic(s: GameState, w: WorldDefinition) {
   const xs = [...w.roads.vertical].sort((a, b) => a - b), zs = [...w.roads.horizontal].sort((a, b) => a - b);
@@ -204,7 +204,7 @@ export function captureCheckpoint(s: GameState, w: WorldDefinition) {
     playerPose: posePresent ? { ...copyPoint(car ?? s.player), heading: car?.heading ?? s.player.heading, vehicleId: car && car.health <= 0 ? null : s.player.vehicleId } : undefined,
     peds: actorsPresent ? actorSnapshots(s) : undefined,
     companionVehicle: companionCar ? snapshotVehicle(companionCar, recoveryFloor(companionCar)) : undefined,
-    city: citySnapshot, cityVehicle, night: snapshotNight(s.night), county: countySnapshot(s), combat: snapshotCombat(s.combat),
+    city: citySnapshot, cityVehicle, night: snapshotNight(s.night), county: countySnapshot(s,recoveryFloor), combat: snapshotCombat(s.combat),
     rewardLedger: [...s.rewardLedger], sideCompleted: s.sideJob.completed,
     sideJob: { ...s.sideJob, carId: sideCar?.id ?? null }, sideVehicle: sideCar ? snapshotVehicle(sideCar, recoveryFloor(sideCar)) : undefined };
 }
@@ -309,7 +309,7 @@ function ensureCampaignVehicles(s: GameState, w: WorldDefinition, stage = s.camp
   }
   const missing = requiredIds.filter(id => !s.vehicles.some(car => car.id === id));
   const requiredSlots = Math.max(0, s.vehicles.length + missing.length - vehiclePopulationLimit(w));
-  const protectedIds = new Set([s.player.vehicleId, s.checkpoint?.vehicle.id, s.sideJob.carId, s.city.active?.vehicleId,
+  const protectedIds = new Set([s.county.parked?.id, s.player.vehicleId, s.checkpoint?.vehicle.id, s.sideJob.carId, s.city.active?.vehicleId,
     ...s.peds.map(ped => ped.vehicleId)]);
   // Only generated ambient cars can yield their slots. Authored/reserved units,
   // story cars and attached transports remain intact, even with a parked role.
@@ -355,7 +355,7 @@ function refreshCampaignCondition(s: GameState) {
 }
 type CampaignAction = 'test_accept' | 'test_relay' | 'test_finish' | 'test_setup' | 'test_trial' | 'm01_accept' | 'm01_finish' | 'm02_accept' | 'm02_help' | 'm02_finish' | 'm05_talk' | 'm05_denny' | 'workshop' | 'blocked';
 function campaignInteraction(s: GameState, w: WorldDefinition): { action: CampaignAction; prompt: string } | null {
-  if (!s.mission.completed) return null;
+  if (!s.mission.completed || farmWorking(s)) return null;
   const c = s.campaign, car = activeVehicle(s), p = activePosition(s), contract = currentCampaignVehicle(s);
   if (contract && contract.health <= 0) return { action: 'blocked', prompt: 'Contract recovery in progress' };
   if (car && car.speed >= 3.5) return null;
@@ -969,7 +969,7 @@ function sideTicketRoll(seed: number, completed: number, freight: boolean): numb
 function ensureSideVehicle(s: GameState, w: WorldDefinition): boolean {
   const id = `side-${s.sideJob.completed}`, existing = s.vehicles.find(car => car.id === id);
   s.sideJob.carId = existing?.id ?? null;
-  const attached = (car: VehicleState) => car.id === s.player.vehicleId || car.id === s.city.active?.vehicleId
+  const attached = (car: VehicleState) => [s.county.parked?.id,'three-elms-truck','coop-wagon','growers-pickup'].includes(car.id) || car.id === s.player.vehicleId || car.id === s.city.active?.vehicleId
     || s.peds.some(ped => ped.vehicleId === car.id) || car.driver !== null;
   const context = { source: 'mission', tag: s.campaign.freightUnlocked ? 'freight' : 'recovery' } as const;
   // A collected or occupied car remains the same contract through unlocks.
@@ -1143,8 +1143,9 @@ export function interact(s: GameState, w: WorldDefinition) {
   const car = activeVehicle(s), p = activePosition(s);
   if (s.sideJob.active && car?.id === s.sideJob.carId && near(p, w.locations.yard, 10) && car.speed < 3.5) {
     if (s.wanted.phase !== 'clear') { emit(s, 'vehicle', 'handover_blocked', { text: 'Lose the tail before bringing it inside.' }); return; }
-    rewardOnce(s, `repo_pay_${s.sideJob.completed}`, s.sideJob.payout); s.sideJob.active = false; s.sideJob.completed++; s.stats.completedJobs++;
-    car.role = 'parked'; car.vx = 0; car.vz = 0; car.speed = 0; ensureSideVehicle(s, w); captureCheckpoint(s, w); emit(s, 'mission', 'courier_completed', { value: s.sideJob.payout }); return;
+    const payout=s.sideJob.payout+(sideJobIsFreight(s) && s.county.stage==='buyer' ? 75 : 0);
+    rewardOnce(s, `repo_pay_${s.sideJob.completed}`, payout); s.sideJob.active = false; s.sideJob.completed++; s.stats.completedJobs++;
+    car.role = 'parked'; car.vx = 0; car.vz = 0; car.speed = 0; ensureSideVehicle(s, w); captureCheckpoint(s, w); emit(s, 'mission', 'courier_completed', { value: payout }); return;
   }
   if (car) {
     if (near(p, w.locations.repair, 10) && car.speed < 3.5 && s.wanted.phase === 'clear' && car.health < 98) {
@@ -1167,15 +1168,17 @@ export function interact(s: GameState, w: WorldDefinition) {
 }
 export function objectiveFor(s: GameState, w: WorldDefinition): Objective {
   if (s.night.active) { const objective = nightObjective(s); if (objective) return objective; }
+  const rural = countyObjective(s);
+  if(rural && (s.county.ride || s.player.x>COUNTY_EDGE || farmWorking(s)) && !s.safehouse.inside) return rural;
   const home = homeObjective(s); if (home) return home;
-  const rural = countyObjective(s); if (rural) return rural;
+  if(rural && !s.city.trackedContractId) return rural;
   const city = cityObjective(s, w); if (city) return city;
   const continuation = campaignObjective(s, w); if (continuation) return continuation;
   const opening = prologueObjective(s, w); if (opening) return opening;
   const side = s.vehicles.find(car => car.id === s.sideJob.carId), freight = sideJobIsFreight(s);
   if (side && side.health <= 0) return { title: freight ? 'Freight vehicle disabled' : 'Repo vehicle disabled', detail: 'Open the pause menu and recover your checkpoint to try this job again.', target: null, label: 'CHECKPOINT RECOVERY', progress: 0.5 };
   if (s.sideJob.active && side && s.player.vehicleId !== side.id) return { title: freight ? 'Retrieve the freight vehicle' : 'Retrieve the repo', detail: 'Your contract vehicle is still marked. Bring it back to Rook & Venn.', target: copyPoint(side), label: freight ? 'FREIGHT VEHICLE' : 'REPO VEHICLE', progress: 0.5 };
-  return s.sideJob.active ? { title: freight ? 'Harbor work' : 'Night work', detail: freight ? 'Bring the freight vehicle to Rook & Venn. Stop and press E.' : 'Deliver the repossessed vehicle to Rook & Venn. Stop and press E.', target: w.locations.yard, label: 'ROOK & VENN · $175', progress: 0.5 }
+  return s.sideJob.active ? { title: freight ? 'Harbor work' : 'Night work', detail: freight ? 'Bring the freight vehicle to Rook & Venn. Stop and press E.' : 'Deliver the repossessed vehicle to Rook & Venn. Stop and press E.', target: w.locations.yard, label: freight && s.county.stage==='buyer'?'ROOK & VENN · $250':'ROOK & VENN · $175', progress: 0.5 }
     : { title: 'The city is yours', detail: 'Denny keeps paid dispatch slips at the Rook & Venn workbench.', target: DENNY_DESK, label: 'DENNY · DISPATCH DESK', progress: 1 };
 }
 /** Mutates only its state argument. Run at FIXED_STEP; render previous/current transforms. */
@@ -1196,7 +1199,14 @@ export function stepGame(s: GameState, input: GameInput, dt: number, w: WorldDef
   if (input.interact && !s.interactHeld) interact(s, w); s.interactHeld = input.interact;
   if (s.safehouse.inside) { moveIndoors(s, input, dt); return; }
   if (wasInside) return;
-  if (s.county.ride) { stepCoach(s,dt,countyHooks(s,w)); return; }
+  if (s.county.ride) {
+    const hooks=countyHooks(s,w), index=worldCollisionIndex(w);
+    populateCounty(s,hooks);
+    for(const car of s.vehicles) if(car.driver==='traffic' && distance(car,s.player)<150) {
+      integrateCar(s,car,aiInput(s,car,dt,w),dt,w,index);
+    }
+    stepCoach(s,dt,hooks); return;
+  }
   if (wasRiding) return;
   const combatEmit = (type: GameEvent['type'], key: string, extra?: Partial<GameEvent>) => {
     emit(s, type, key, extra);

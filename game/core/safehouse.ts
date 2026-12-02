@@ -2,6 +2,8 @@ import { isWeapon } from '../arsenal';
 import { WEAPON_IDS } from '../weapon-catalog';
 import { resolveVehicleModel } from '../vehicle-catalog';
 import { TEST_DONE } from '../siren-test';
+import { farmWorking } from './bellwether';
+import { TRUCK_ID, WAGON_ID } from '../bellwether';
 import { HOME, ROOM_BOUNDS, ROOM_SOLIDS, hasHomeKeys, type CabinetItem } from '../safehouse';
 import { clearFootSegment } from './foot-navigation';
 import type { GameInput, GameState, Objective, Vec2, VehicleState, WorldDefinition } from './types';
@@ -9,7 +11,7 @@ import type { GameInput, GameState, Objective, Vec2, VehicleState, WorldDefiniti
 const near = (a: Vec2, b: Vec2, reach = 1.55) => Math.hypot(a.x - b.x, a.z - b.z) <= reach;
 export function betweenJobs(s: GameState): boolean {
   const c = s.campaign;
-  return s.mission.completed && !s.city.active && !s.sideJob.active && !s.night.active && (c.stage.endsWith('_offer') || c.stage === 'complete')
+  return s.mission.completed && !farmWorking(s) && !s.county.ride && !s.city.active && !s.sideJob.active && !s.night.active && (c.stage.endsWith('_offer') || c.stage === 'complete')
     && (c.testGate < 0 || c.testGate >= TEST_DONE) && !['seized', 'escape', 'return'].includes(c.courtesy);
 }
 export function canReceiveHomeCall(s: GameState): boolean {
@@ -59,7 +61,7 @@ export function homeInteraction(s: GameState, w: WorldDefinition): { action: Hom
 }
 export function canStoreCar(s: GameState, car: VehicleState): boolean {
   // Story and dispatch snapshots retain their own actors. The Crown is released after P00.
-  return (car.role !== 'mission' || car.id === 'crown' && s.mission.completed)
+  return car.id !== TRUCK_ID && car.id !== WAGON_ID && (car.role !== 'mission' || car.id === 'crown' && s.mission.completed)
     && !/^(m0[1-9]-|side-|siren-|marr-)/.test(car.id) && s.sideJob.carId !== car.id
     && !s.peds.some(ped => ped.vehicleId === car.id);
 }
