@@ -1,3 +1,4 @@
+import { COUNTY_EDGE, countyRoute, pt } from './bellwether';
 import { WORLD } from './world';
 import type { Collider, Vec2, WorldDefinition } from './core/types';
 
@@ -155,6 +156,15 @@ function graphFor(world: WorldDefinition, index: WorldCollisionIndex): StreetGra
 }
 /** Shared cached street graph for map guidance and responding vehicles. */
 export function findStreetRoute(from: Vec2, to: Vec2, world: WorldDefinition): Vec2[] {
+  if (world.bounds.maxX > COUNTY_EDGE && (from.x > COUNTY_EDGE || to.x > COUNTY_EDGE)) {
+    if (from.x > COUNTY_EDGE && to.x > COUNTY_EDGE) return countyRoute(from,to);
+    const gateway=pt(560,-320);
+    const outward=to.x>COUNTY_EDGE;
+    const city=findStreetRoute(outward?from:to,gateway,WORLD);
+    if (!city.length) return [];
+    const route=[...city,...countyRoute(gateway,outward?to:from).slice(1)];
+    return outward?route:route.reverse();
+  }
   if (same(from, to)) return [copy(from)];
   const index = worldCollisionIndex(world);
   const fromDriveway = drivewayAt(from, world, index), toDriveway = drivewayAt(to, world, index);

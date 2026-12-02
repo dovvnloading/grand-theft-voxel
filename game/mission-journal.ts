@@ -1,3 +1,5 @@
+import { countyProgress, lockText } from './bellwether';
+import { countyObjective } from './core/bellwether';
 import { TEST_DONE, PUMP_STOP, SHOP_RETURN } from './siren-test';
 import { cityContract } from './city-activities';
 import { PROLOGUE_STAGES } from './content';
@@ -11,6 +13,8 @@ const firstJob = [
 export function missionJournal(s: GameState) {
   const entries: { text: string; status: string }[] = [];
   const c = s.campaign, stage = s.mission.stage;
+  const county=countyProgress(s);
+  entries.push({text:county.open?'Bellwether County · County 8 and shift coach open':lockText(s),status:county.open?'OPEN':'LOCKED'});
   const work = cityContract(s.city.active?.contractId);
   const lead = !work && !s.sideJob.active && (stage === 'offer' || s.mission.completed && (c.stage.endsWith('_offer') || c.stage === 'complete' && (c.testGate < 0 || c.testGate === TEST_DONE)));
   let contact = 'Denny Rook · Rook & Venn';
@@ -62,6 +66,11 @@ export function missionJournal(s: GameState) {
     if (job && count) entries.push({ text: job.title, status: count > 1 ? 'COMPLETE ×' + count : 'COMPLETE' });
   }
   if (s.sideJob.completed) entries.push({ text: 'Rook & Venn · Dispatch runs', status: 'COMPLETE ×' + s.sideJob.completed });
+  const rural=countyObjective(s);
+  if(rural) {
+    entries.push({text:rural.detail,status:'CURRENT'});
+    return {label:'BELLWETHER COUNTY / '+rural.title.toUpperCase(),contact:rural.label,entries};
+  }
   const current = !s.mission.completed ? 'THE WRONG CAR' : c.stage.startsWith('m01') ? 'OUTSTANDING BALANCE' : c.stage.startsWith('m02') ? 'HARBOR RATE' : 'EVERYBODY EATS';
   return { label: lead ? 'OFF DUTY / LOCAL LEAD' : work ? 'ACTIVE CITY JOB' : s.sideJob.active ? 'DISPATCH JOB' : 'ACTIVE MISSION / ' + current, contact, entries };
 }

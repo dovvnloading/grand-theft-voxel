@@ -25,6 +25,8 @@ import { createVehicleMesh, createCharacterMesh, disposeModel, poseCharacter, po
 import { ViolenceEffects, type BloodIntensity } from './violence-effects';
 import { ArchiveOverpassDeck } from './archive-overpass';
 import { frameCamera, groundViewBounds, streetCameraDepth } from './camera';
+import { COUNTY, COUNTY_EDGE, countyOpen, openCountyWorld } from '../bellwether';
+import { createBellwether } from './bellwether';
 import { WORLD } from '../world';
 import { CAMPAIGN_CONTACTS } from '../campaign-content';
 import { M03_ENCOUNTER } from '../m03-content';
@@ -97,6 +99,7 @@ export class GameRenderer {
   quality: 'high' | 'low' = 'high';
   zoom = 1;
   private city: ReturnType<typeof createCity>;
+  private county?: ReturnType<typeof createBellwether>;
   private overpass = new ArchiveOverpassDeck();
   private homeFrontage: SafehouseFrontage;
   private homeInterior?: SafehouseInterior;
@@ -500,7 +503,7 @@ export class GameRenderer {
     this.focus.set(p.x, 0, p.z);
     this.viewHeight = this.streetViewHeight(!!state.player.vehicleId, 0);
     this.cameraHeight = 150;
-    this.cameraDepth = streetCameraDepth(p, WORLD, this.cameraHeight, this.reducedMotion ? 48 : 78);
+    this.cameraDepth = streetCameraDepth(p, countyOpen(state)?openCountyWorld(WORLD):WORLD, this.cameraHeight, this.reducedMotion ? 48 : 78);
     this.previous.clear();
     this.shake = 0;
     this.violenceEffects.clear(); this.particlePool.length = 0;
@@ -591,6 +594,8 @@ export class GameRenderer {
     const time = this.time;
     const vehicle = state.vehicles.find(v => v.id === state.player.vehicleId);
     const pos = activePosition(state);
+    if (!titleMode && !this.county && (pos.x>COUNTY_EDGE-140 || [COUNTY.municipal,COUNTY.switchyard].some(p=>Math.hypot(p.x-pos.x,p.z-pos.z)<110))) this.county=createBellwether(this.scene);
+    this.county?.update(state);
     const speed = vehicle ? Math.abs(vehicle.speed) : 0;
     const wetSurface = surfaceLevel(climate, state.time, 'wet'), snowSurface = surfaceLevel(climate, state.time, 'snow');
     this.tracks.begin(state.time, wetSurface, snowSurface);
@@ -708,7 +713,7 @@ export class GameRenderer {
     else this.desiredFocus.set(pos.x + (vehicle?.vx ?? 0) * .48, 0, pos.z + (vehicle?.vz ?? 0) * .48);
     this.focus.lerp(this.desiredFocus, 1 - Math.exp(-(titleMode ? .7 : this.reducedMotion ? 12 : 4.3) * dt));
     this.viewHeight = damp(this.viewHeight, titleMode ? 180 : this.streetViewHeight(!!vehicle, speed), 2.6, dt);
-    const depth = titleMode ? 96 : streetCameraDepth(displayedPosition, WORLD, this.cameraHeight, this.reducedMotion ? 48 : 78);
+    const depth = titleMode ? 96 : streetCameraDepth(displayedPosition, countyOpen(state)?openCountyWorld(WORLD):WORLD, this.cameraHeight, this.reducedMotion ? 48 : 78);
     this.cameraDepth = Math.min(depth, damp(this.cameraDepth, depth, 2.2, dt));
     const shake = this.reducedMotion ? 0 : this.shake;
     this.shake = Math.max(0, this.shake - dt * 2);
@@ -839,7 +844,7 @@ export class GameRenderer {
 
   dispose(): void {
     this.homeInterior?.dispose(); this.homeFrontage.dispose();
-    this.resizeObserver.disconnect(); this.city.dispose(); this.atmosphere.dispose(); this.overpass.dispose();
+    this.resizeObserver.disconnect(); this.county?.dispose(); this.city.dispose(); this.atmosphere.dispose(); this.overpass.dispose();
     this.scene.remove(this.tracks.mesh); this.tracks.dispose();
     this.violenceEffects.dispose();
     this.actors.forEach(disposeModel); this.actors.clear();

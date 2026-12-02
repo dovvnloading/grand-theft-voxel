@@ -416,6 +416,15 @@ function hasStoredCheckpoint(): boolean {
 }
 
 function handleEvent(event: GameEvent): void {
+  if (event.key.startsWith('county_')) {
+    if (event.key!=='county_notice') saveCheckpoint();
+    if (event.key==='county_open') { audio.play('complete'); ui.missionBanner('NEW REGION','Bellwether County','County 8 and the Latchford coach are open'); }
+    else if (event.key==='county_paid') { audio.play('complete'); ui.missionBanner('MISSION PASSED','Short Weight',event.text??''); }
+    else if (event.key==='county_print') audio.play('forms');
+    else if (event.key==='county_arrival' || event.key==='county_bank') audio.play('pager');
+    if (event.key==='county_arrival') renderer.snapToPlayer(state);
+    ui.notify(event.text??'', 'BELLWETHER COUNTY', 7);return;
+  }
   if (event.key === 'night_guard') {
     audio.play('hit', 0, {x:event.x ?? state.player.x,z:event.z ?? state.player.z}, {strength:.25});
     return;

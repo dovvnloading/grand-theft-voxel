@@ -1,0 +1,128 @@
+import { NIGHT_JOBS } from './night-work';
+import type { CampaignState, MissionState, NightProgress, Vec2, WorldDefinition, Collider } from './core/types';
+
+export const pt = (x: number, z: number): Vec2 => ({ x, z });
+export const COUNTY_EDGE = 612, EAST_BANK = 724, COUNTY_END = 1732;
+export const COUNTY = {
+  switchyard: pt(374, -330), municipal: pt(-185, -490), latchford: pt(1539, -337),
+  bridge: pt(606, -320), square: pt(1540, -326), nell: pt(1615, -343),
+  farm: pt(1205, -128), privateScale: pt(1608, -308), publicScale: pt(1425, -525),
+  unload: pt(1635, -313), buyer: pt(348, -331), wagon: pt(1594, -330),
+};
+export const COACH_ID = 'bellwether-coach', TRUCK_ID = 'three-elms-truck', WAGON_ID = 'coop-wagon';
+export type CityStop = 'switchyard' | 'municipal';
+export type FarmStage = 'available' | 'collect' | 'private' | 'public' | 'unload' | 'ticket' | 'growers' | 'buyer';
+export const FARM_STAGES: readonly FarmStage[] = ['available','collect','private','public','unload','ticket','growers','buyer'];
+export type CountyProgressSource = { mission: Pick<MissionState,'completed'>; campaign: Pick<CampaignState,'m01Complete'|'m02Complete'|'m03Complete'|'testBest'|'courtesy'>; night: Pick<NightProgress,'completed'> };
+export function countyProgress(s: CountyProgressSource) {
+  const c = s.campaign;
+  const missions = [s.mission.completed, c.m01Complete, c.m02Complete, c.m03Complete, c.testBest > 0, c.courtesy === 'done'].filter(Boolean).length;
+  const tasks = NIGHT_JOBS.reduce((count, job) => count + Number(Object.hasOwn(s.night.completed, job.id)), 0);
+  return { missions, tasks, open: missions === 6 && tasks === NIGHT_JOBS.length };
+}
+export const countyOpen = (s: CountyProgressSource) => s.campaign.courtesy === 'done' && countyProgress(s).open;
+export const lockText = (s: CountyProgressSource) => {
+  const { missions, tasks } = countyProgress(s);
+  return 'County pass · ' + missions + '/6 opening missions · ' + tasks + '/10 Night Work stories';
+};
+
+type Road = { name: string; width: number; surface: 'paved'|'gravel'; nodes: Vec2[] };
+const road = (name: string, width: number, surface: Road['surface'], coords: number[][]): Road =>
+  ({ name, width, surface, nodes: coords.map(([x,z])=>pt(x,z)) });
+export const COUNTY_ROADS: Road[] = [
+  road('County 8',13,'paved',[[560,-320],[612,-320],[724,-320],[809,-320],[859,-312],[926,-288],[989,-286],[1060,-306],[1138,-351],[1218,-374],[1290,-367],[1364,-342],[1420,-326],[1500,-326],[1540,-326],[1580,-326],[1620,-326],[1660,-326]]),
+  road('Mill Road',9,'paved',[[809,-320],[828,-369],[872,-417],[951,-465],[1067,-491],[1186,-481],[1290,-495],[1388,-529],[1425,-542],[1470,-532],[1504,-494],[1516,-432],[1500,-372],[1500,-326]]),
+  road('Drove Lane',7,'gravel',[[926,-288],[956,-222],[1016,-184],[1100,-170],[1160,-142],[1205,-142],[1270,-151],[1343,-181],[1402,-228],[1445,-265],[1476,-293],[1500,-326]]),
+  road('Front gate',6,'gravel',[[1218,-374],[1196,-322],[1185,-269],[1180,-211],[1205,-142],[1205,-128]]),
+  road('Scale yard',8,'gravel',[[1425,-542],[1425,-525]]),
+  road('Co-op yard',9,'paved',[[1580,-326],[1580,-308],[1608,-308],[1635,-313],[1660,-313],[1660,-326]]),
+  road('Square',7,'paved',[[1500,-326],[1500,-354],[1540,-354],[1580,-354],[1580,-326]]),
+];
+const dist = (a:Vec2,b:Vec2) => Math.hypot(a.x-b.x,a.z-b.z);
+const segments = COUNTY_ROADS.flatMap(r=>r.nodes.slice(1).map((b,i)=>({a:r.nodes[i],b,r})));
+function project(p:Vec2,a:Vec2,b:Vec2): Vec2 {
+  const dx=b.x-a.x,dz=b.z-a.z, t=Math.max(0,Math.min(1,((p.x-a.x)*dx+(p.z-a.z)*dz)/(dx*dx+dz*dz)));
+  return pt(a.x+dx*t,a.z+dz*t);
+}
+export function countySurface(p:Vec2) {
+  for (const {a,b,r} of segments) {
+    if (p.x<Math.min(a.x,b.x)-r.width || p.x>Math.max(a.x,b.x)+r.width || p.z<Math.min(a.z,b.z)-r.width || p.z>Math.max(a.z,b.z)+r.width) continue;
+    if(dist(p,project(p,a,b))<=r.width/2) return r.surface;
+  }
+  return 'field';
+}
+const key=(p:Vec2)=>p.x+','+p.z;
+const neighbors = new Map<string,Vec2[]>();
+for(const {a,b} of segments) for(const [from,to] of [[a,b],[b,a]]) {
+  const list=neighbors.get(key(from))??[]; list.push(to); neighbors.set(key(from),list);
+}
+function attachment(p:Vec2) {
+  let best=Infinity, result={segment:segments[0],point:segments[0].a};
+  for(const segment of segments) {
+    const point=project(p,segment.a,segment.b), d=dist(p,point);
+    if(d<best) { best=d; result={segment,point}; }
+  }
+  return result;
+}
+/** Join two arbitrary positions to the authored rural lanes, including mid-segment stops. */
+export function countyRoute(from:Vec2,to:Vec2):Vec2[] {
+  const a=attachment(from), b=attachment(to);
+  if(a.segment===b.segment) return [from,a.point,b.point,to];
+  const pending=[a.segment.a,a.segment.b], costs=new Map<string,number>(), previous=new Map<string,Vec2>();
+  for(const node of pending) costs.set(key(node),dist(a.point,node));
+  while(pending.length) {
+    pending.sort((u,v)=>costs.get(key(v))!-costs.get(key(u))!);
+    const node=pending.pop()!, base=costs.get(key(node))!;
+    for(const next of neighbors.get(key(node))??[]) {
+      const cost=base+dist(node,next);
+      if(cost >= (costs.get(key(next))??Infinity)) continue;
+      costs.set(key(next),cost); previous.set(key(next),node); pending.push(next);
+    }
+  }
+  const best=[b.segment.a,b.segment.b].sort((u,v)=>(costs.get(key(u))!+dist(u,b.point))-(costs.get(key(v))!+dist(v,b.point)))[0];
+  const route=[best];
+  for(let p=previous.get(key(best));p;p=previous.get(key(p))) route.unshift(p);
+  return [from,a.point,...route,b.point,to].filter((p,i,list)=>i===0 || dist(p,list[i-1])>.05);
+}
+export interface CountyBuilding extends Collider { form:'home'|'store'|'barn'|'shed'|'silo'|'pump'; color:number; roof:number; sign?:string }
+const b=(id:string,x:number,z:number,width:number,depth:number,height:number,form:CountyBuilding['form'],color:number,roof:number,sign?:string):CountyBuilding=>({id,x,z,width,depth,height,form,color,roof,sign});
+export const COUNTY_BUILDINGS: CountyBuilding[]=[
+  ...[754,777,801,828,854].map((x,i)=>b('heron-home-'+i,x,-294+i*2,12+i%2*3,10,4.2,'home',[0xd4c5a2,0x9baeb1,0xc5a88e][i%3],0x4f5c5d)),
+  ...[756,779,852,875].map((x,i)=>b('heron-north-'+i,x,-346+(i>1?8:0),12,9,4,'home',0xcfc7b4,0x745b4b)),
+  ...[1020,1042,1066,1091].map((x,i)=>b('mill-row-'+i,x,-509-i,12,8,4,'home',0xb5b4a0,0x556861)),
+  b('three-elms-barn',1221,-110,23,18,10,'barn',0xa44935,0x5a5650,'THREE ELMS'),
+  b('farm-machines',1186,-108,17,12,5,'shed',0x7b857a,0x8b927f),b('farm-bin',1241,-117,7,7,11,'silo',0xacb3a4,0x687668),
+  b('farm-house',1245,-150+22,13,9,4.8,'home',0xd5c9ab,0x685c50),
+  b('county-pump',1440,-509,18,13,6,'pump',0x855e47,0x647268,'NORTH DRAIN'),
+  b('county-scale-office',1413,-513,8,6,3.5,'shed',0xb3aa83,0x627266),
+  b('lunch-counter',1518,-339,17,9,5.4,'store',0xab7860,0x706450,'LUNCH COUNTER'),
+  b('feed-store',1561,-339,15,10,7,'store',0xc3a87a,0x6b7668,'FEED & SEED'),
+  b('motor-repair',1544,-369,21,13,5,'shed',0x91a29a,0x626b64,'MOTOR SERVICE'),
+  b('latchford-post',1514,-369,15,10,5.7,'store',0xb18e79,0x706960,'POST OFFICE'),
+  b('scale-window',1616,-351,16,9,5.3,'store',0xaaa58b,0x68776b,'SCALE OFFICE'),
+  b('feed-mill',1646,-351,21,18,9,'barn',0x97795a,0x686e64,'LATCHFORD CO-OP'),
+  ...[1624,1634,1644,1654].map((x,i)=>b('coop-bin-'+i,x,-290,8,8,13+i%2,'silo',0xb6b6a4,0x798478)),
+];
+const obstacle=(id:string,x:number,z:number,width:number,depth:number,height:number):Collider=>({id,x,z,width,depth,height});
+const barriers=[obstacle('channel-north',668,-551.25,112,441.5,1),obstacle('channel-south',668,-99.25,112,422.5,1)];
+export const COUNTY_OBSTACLES:Collider[]=[...barriers,...COUNTY_BUILDINGS];
+COUNTY_OBSTACLES.forEach(Object.freeze);
+const worlds=new WeakMap<WorldDefinition,WorldDefinition>();
+export function openCountyWorld(w:WorldDefinition):WorldDefinition {
+  if(w.bounds.maxX!==COUNTY_EDGE || w.bounds.minZ!==-772) return w;
+  let result=worlds.get(w);
+  if(!result) {
+    result=Object.freeze({...w,bounds:Object.freeze({...w.bounds,maxX:COUNTY_END}),obstacles:Object.freeze([...w.obstacles,...COUNTY_OBSTACLES]) as Collider[]});
+    worlds.set(w,result);
+  }
+  return result;
+}
+export function countyPlace(p:Vec2):string {
+  if(p.x<EAST_BANK) return 'County 8 Bridge';
+  if(p.x<905 && p.z>-388) return 'Heron Acres';
+  if(p.z<-465) return p.x>1350?'North Drain':'Mill Row';
+  if(p.x>1480 && p.z<-275 && p.z>-405) return 'Latchford';
+  if(p.z>-219 && p.x>1115 && p.x<1300) return 'Three Elms Farm';
+  return 'Bellwether County';
+}
+

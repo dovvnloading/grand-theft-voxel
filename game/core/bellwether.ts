@@ -1,0 +1,184 @@
+import { COUNTY, COUNTY_EDGE, EAST_BANK, COACH_ID, COUNTY_ROADS, TRUCK_ID, WAGON_ID, countyOpen, lockText, pt, type CityStop, type FarmStage } from '../bellwether';
+import { TEST_DONE } from '../siren-test';
+import type { GameState, Objective, Vec2, VehicleSnapshot, VehicleState, GameEvent } from './types';
+
+export interface CountyRecord {
+  announced:boolean; visited:boolean; east:boolean; stage:FarmStage; home:CityStop;
+  truck?:VehicleSnapshot; wagon?:VehicleSnapshot; parked?:VehicleSnapshot;
+}
+export interface CountyState extends CountyRecord {
+  ride: { outbound:boolean; nodes:Vec2[]; next:number; elapsed:number } | null;
+  settle:number;
+}
+export const newCounty = ():CountyState => ({ announced:false,visited:false,east:false,stage:'available',home:'switchyard',ride:null,settle:0 });
+type Hooks = {
+  spawn(id:string,model:string,p:Vec2,heading:number):VehicleState;
+  checkpoint():void; reward(id:string,amount:number):boolean;
+  emit(type:GameEvent['type'],key:string,extra:Partial<GameEvent>):void;
+};
+const dist=(a:Vec2,b:Vec2)=>Math.hypot(a.x-b.x,a.z-b.z);
+const carBy=(s:GameState,id:string|null)=>s.vehicles.find(v=>v.id===id);
+const at=(s:GameState,p:Vec2,r=3.8)=>dist(s.player,p)<=r;
+export const farmWorking=(s:GameState)=>!['available','growers','buyer'].includes(s.county.stage);
+const carrying=(s:GameState)=>farmWorking(s)&&s.county.stage!=='ticket';
+const note=(h:Hooks,key:string,text:string)=>h.emit('mission','county_'+key,{text});
+const record=(v:VehicleState):VehicleSnapshot=>({id:v.id,kind:v.kind,modelId:v.modelId,heading:v.heading,x:v.x,z:v.z,color:v.color,health:v.health});
+export function countySnapshot(s:GameState):CountyRecord|undefined {
+  if(!countyOpen(s)) return;
+  const c=s.county;
+  const take=(id:string|undefined)=>{ const v=id && carBy(s,id); return v ? record(v) : undefined; };
+  return {announced:c.announced,visited:c.visited,east:c.east,stage:c.stage,home:c.home,
+    truck:take(TRUCK_ID),wagon:take(WAGON_ID),parked:take(c.parked?.id)};
+}
+export function rememberParked(s:GameState,car:VehicleState) {
+  if(countyOpen(s) && ![COACH_ID,TRUCK_ID,WAGON_ID].includes(car.id) && car.health>0) s.county.parked=record(car);
+}
+function park(p:Vec2,car:VehicleState,heading:number) {
+  Object.assign(car,p,{heading,previous:{...p,heading},speed:0,vx:0,vz:0,driver:null,steering:0});
+}
+function stopAt(s:GameState):CityStop|'latchford'|undefined {
+  if(at(s,COUNTY.switchyard,4.2)) return 'switchyard';
+  if(at(s,COUNTY.municipal,4.2)) return 'municipal';
+  if(at(s,COUNTY.latchford,4.2)) return 'latchford';
+}
+const finishPay = (s:GameState) => (carBy(s,TRUCK_ID)?.health??100)>=85 ? 50 : 0;
+function busy(s:GameState) { return !!(s.night.active || s.city.active || s.sideJob.active || (s.campaign.testBest>0 && s.campaign.testGate>=0 && s.campaign.testGate<TEST_DONE)); }
+type Act={tag:'blocked'|'coach'|'skip'|'accept'|'weigh'|'unload'|'growers'|'buyer'; text:string};
+function action(s:GameState):Act|null {
+  if(s.county.ride) return {tag:'skip',text:'Get off at the destination · skip ride'};
+  const car=carBy(s,s.player.vehicleId), stop=!car && stopAt(s);
+  if(!countyOpen(s)) {
+    if(stop || !car && at(s,COUNTY.bridge,4)) return {tag:'blocked',text:lockText(s)};
+    return null;
+  }
+  const c=s.county, free=s.wanted.phase==='clear' && !busy(s);
+  if(stop) {
+    if(!free || carrying(s)) return {tag:'blocked',text:carrying(s)?'Finish the sealed load before boarding':'Coach waits for a clear shift'};
+    const dest=stop==='latchford'?(c.home==='municipal'?'Municipal Core':'Switchyard'):'Latchford Square';
+    return {tag:'coach',text:'Ride to '+dest+' · free'};
+  }
+  if(!free) return null;
+  if(!car && at(s,COUNTY.nell,4)) {
+    if(c.stage==='available') return {tag:'accept',text:'Sign Nell’s waybill · Short Weight'};
+    if(c.stage==='ticket') return {tag:'growers',text:'Give Nell the public weight ticket · $250 + pickup access'};
+  }
+  if(!car && c.stage==='ticket' && at(s,COUNTY.buyer,4)) return {tag:'buyer',text:'Sell the ticket to the freight buyer · $550'};
+  if(car?.id!==TRUCK_ID || car.health<=0) return null;
+  const scale=c.stage==='private'?COUNTY.privateScale:c.stage==='public'?COUNTY.publicScale:null;
+  if(scale && at(s,scale,5.2)) {
+    if(car.speed>1 || c.settle<1.2) return {tag:'blocked',text:'Stop on the scale and let the needle settle'};
+    return {tag:'weigh',text:c.stage==='private'?'Print the buyer’s weight ticket':'Print the public weight ticket'};
+  }
+  if(c.stage==='unload' && at(s,COUNTY.unload,5.2)) return car.speed<1.4?{tag:'unload',text:'Deliver the sealed grain at the co-op'}:{tag:'blocked',text:'Brake at the receiving bay'};
+  return null;
+}
+export const countyPrompt=(s:GameState)=>action(s)?.text??null;
+function coachPath(stop:CityStop,outbound:boolean):Vec2[] {
+  const road=COUNTY_ROADS[0].nodes.filter(p=>p.x>=612 && p.x<=1540);
+  const local=stop==='municipal'?[pt(-185,-480),pt(-160,-480),pt(-160,-320)]:[];
+  const nodes=[...local,pt(374,-320),pt(560,-320),...road];
+  const ordered=outbound?nodes:[...nodes].reverse();
+  // Offset to the right-hand lane, blending the normal through bends.
+  return ordered.map((p,i)=>{
+    const a=ordered[Math.max(0,i-1)],b=ordered[Math.min(i+1,ordered.length-1)],d=dist(a,b)||1;
+    return pt(p.x-(b.z-a.z)/d*3,p.z+(b.x-a.x)/d*3);
+  });
+}
+function arrive(s:GameState,h:Hooks) {
+  const c=s.county, ride=c.ride!;
+  const stop=ride.outbound?COUNTY.latchford:COUNTY[c.home];
+  s.player.vehicleId=null; Object.assign(s.player,stop,{heading:0,moving:false,sprinting:false});
+  s.vehicles=s.vehicles.filter(v=>v.id!==COACH_ID);
+  c.east=ride.outbound; c.visited ||= ride.outbound; c.ride=null;
+  h.checkpoint(); note(h,'arrival',ride.outbound?'Latchford Square · Return coach at this shelter. Nell keeps the weigh office east of here.':'Back in Vesper Bay · Your departure stop.');
+}
+export function countyInteract(s:GameState,h:Hooks):boolean {
+  const a=action(s); if(!a) return false;
+  const c=s.county;
+  if(a.tag==='blocked'){note(h,'notice',a.text);return true;}
+  if(a.tag==='skip'){arrive(s,h);return true;}
+  if(a.tag==='coach') {
+    const stop=stopAt(s)!;
+    if(stop!=='latchford') c.home=stop;
+    h.checkpoint(); note(h,'depart','County shift coach · Ride along or interact to skip to your stop.');
+    const outbound=stop!=='latchford',nodes=coachPath(c.home,outbound);
+    const heading=Math.atan2(nodes[1].x-nodes[0].x,-(nodes[1].z-nodes[0].z));
+    const bus=h.spawn(COACH_ID,'intercity-coach',nodes[0],heading);
+    bus.driver='player'; s.player.vehicleId=bus.id; Object.assign(s.player,nodes[0],{heading});
+    c.ride={outbound,nodes,next:1,elapsed:0}; return true;
+  }
+  if(a.tag==='accept') {
+    c.stage='collect';
+    h.spawn(WAGON_ID,'alder-country',COUNTY.wagon,Math.PI/2);
+    h.spawn(TRUCK_ID,'harbor-flatbed',COUNTY.farm,-Math.PI/2);
+    note(h,'waybill','Nell Sayer · Take our wagon to Three Elms. Bring back the sealed truck. I need two weights on that same load.');
+  } else if(a.tag==='weigh') {
+    const first=c.stage==='private'; c.stage=first?'public':'unload'; c.settle=0;
+    note(h,'print',first?'Buyer’s slip · 17,420 lb. Keep the seal intact. Get the second reading at North Drain.':'County slip · 18,060 lb. Same seal. Short by 640 lb. Bring the load back to Latchford.');
+  } else if(a.tag==='unload') { c.stage='ticket';note(h,'unload','Load received. On foot, give the ticket to Nell or sell it at Vesper Freight Exchange.'); }
+  else {
+    const local=a.tag==='growers', pay=(local?250:550)+finishPay(s);
+    if(!h.reward('county_short_weight',pay)) return true;
+    c.stage=local?'growers':'buyer'; s.stats.completedJobs++;
+    if(local) h.spawn('growers-pickup','workhorse',pt(1593,-352),Math.PI/2);
+    note(h,'paid',local?'Nell posted both weights. The growers left their pickup keys for you. Paid $'+pay+'.':'The buyer folds the public slip into his coat. The city desk posts your name on its freight list. Paid $'+pay+'.');
+  }
+  h.checkpoint(); return true;
+}
+/** Advance the passenger coach along the same road as a player-driven vehicle. */
+export function stepCoach(s:GameState,dt:number,h:Hooks) {
+  const ride=s.county.ride, car=carBy(s,COACH_ID);
+  if(!ride || !car) return;
+  ride.elapsed+=dt; car.previous={x:car.x,z:car.z,heading:car.heading};
+  const speed=Math.min(21,4+ride.elapsed*3), start={x:car.x,z:car.z}; let travel=dt*speed;
+  while(travel>0 && ride.next<ride.nodes.length) {
+    const p=ride.nodes[ride.next], d=dist(car,p);
+    if(d<=travel){car.x=p.x;car.z=p.z;travel-=d;ride.next++;continue;}
+    car.x+=(p.x-car.x)*travel/d;car.z+=(p.z-car.z)*travel/d;travel=0;
+  }
+  if(ride.next>=ride.nodes.length){arrive(s,h);return;}
+  car.vx=(car.x-start.x)/dt;car.vz=(car.z-start.z)/dt;car.speed=speed;car.heading=Math.atan2(car.vx,-car.vz);car.wheelSpin+=speed*dt;
+  Object.assign(s.player,{x:car.x,z:car.z,heading:car.heading,moving:true});
+}
+export function stepCounty(s:GameState,dt:number,h:Hooks) {
+  const c=s.county;
+  if(!countyOpen(s) || c.ride) return;
+  if(!c.announced){c.announced=true;h.checkpoint();note(h,'open','Vesper shift complete. County 8 is open. Drive east through Switchyard or board the county coach.');}
+  if((!c.east && s.player.x>=EAST_BANK) || (c.east && s.player.x<COUNTY_EDGE-5)) {
+    c.east=!c.east;c.visited ||= c.east; h.checkpoint();
+    note(h,'bank',c.east?'Bellwether County · County 8 to Latchford':'Vesper Bay · Switchyard freight crossing');
+  }
+  const truck=carBy(s,TRUCK_ID);
+  if(carrying(s) && truck && truck.health<=0) {
+    if(s.player.vehicleId===truck.id){s.player.vehicleId=null;Object.assign(s.player,COUNTY.nell);}
+    park(COUNTY.farm,truck,-Math.PI/2);truck.health=100;truck.wreckTimer=0;c.stage='collect';c.settle=0;
+    h.checkpoint();note(h,'retry','The load was lost. Three Elms has a replacement. Both scales require a fresh ticket.');return;
+  }
+  if(c.stage==='collect' && s.player.vehicleId===TRUCK_ID){c.stage='private';h.checkpoint();note(h,'load','Seal 046 · Bring this truck to the co-op scale.');}
+  const target=c.stage==='private'?COUNTY.privateScale:c.stage==='public'?COUNTY.publicScale:null;
+  c.settle=target && truck && s.player.vehicleId===truck.id && truck.speed<1 && at(s,target,5.2)?Math.min(1.3,c.settle+dt):0;
+}
+export function countyObjective(s:GameState):Objective|null {
+  if(!countyOpen(s) || busy(s)) return null;
+  const c=s.county;
+  const objective=(title:string,detail:string,target:Vec2|null,label:string,progress:number):Objective=>({title,detail,target,label,progress});
+  if(c.ride) return objective('County shift coach','Ride through the fields or interact to skip.',c.ride.outbound?COUNTY.latchford:COUNTY[c.home],'COUNTY 8',.5);
+  if(c.stage==='available') return c.east || s.player.x>COUNTY_EDGE ?
+    objective('Latchford weigh office','Meet Nell on foot at the signed scale window, east of Latchford Square.',COUNTY.nell,'NELL SAYER',0):
+    objective('Bellwether County is open','Drive east over County 8 or board at the Switchyard shelter.',COUNTY.bridge,'COUNTY 8 · EASTBOUND',0);
+  const targets:Record<string,[string,Vec2,string,number]>={
+    collect:['Take the co-op wagon or your car to the red barn. Collect the sealed farm truck.',COUNTY.farm,'THREE ELMS',.12],
+    private:['Stop the sealed truck on the co-op scale and print its ticket.',COUNTY.privateScale,'BUYER’S SCALE',.32],
+    public:['Buyer 17,420 lb · Follow Mill Road to North Drain. Weigh the same truck.',COUNTY.publicScale,'COUNTY SCALE',.55],
+    unload:['Public 18,060 lb · Buyer 17,420 lb. Return the truck to the receiving bay.',COUNTY.unload,'CO-OP RECEIVING',.74],
+    ticket:['Give Nell the ticket for $250 and the growers’ pickup, or sell it at Vesper Freight Exchange for $550. Clean load adds $50.',c.east?COUNTY.nell:COUNTY.buyer,'TWO TICKETS · CHOOSE A RECIPIENT',.9],
+  };
+  const next=targets[c.stage];
+  if(next) {
+    const truck=carBy(s,TRUCK_ID),needsTruck=['private','public','unload'].includes(c.stage)&&s.player.vehicleId!==TRUCK_ID;
+    return objective('Short Weight',needsTruck?'Retrieve the sealed farm truck to continue.':next[0],needsTruck&&truck?truck:next[1],needsTruck?'SEALED FARM TRUCK':next[2],next[3]);
+  }
+  if(c.east) return objective('Latchford · shift complete','Explore the county. County 8 and the free coach both lead back to Vesper Bay.',COUNTY.latchford,'RETURN COACH',1);
+  return null;
+}
+

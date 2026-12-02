@@ -15,6 +15,7 @@ interface Caption {
   start: number;
 }
 import { markup } from './ui-markup';
+import { COUNTY_EDGE, countyPlace, countyOpen, openCountyWorld } from './bellwether';
 import { WORLD } from './world';
 import { activePosition, objectiveFor, interactionPrompt } from './core/simulation';
 import type { GameState, Vec2 } from './core/types';
@@ -23,7 +24,7 @@ import { missionJournal } from './mission-journal';
 import { courtesyDebrief, courtesyTalking } from './core/mission05';
 import { CITY_SERVICES, CITY_FINDS, cityContract } from './city-activities';
 import { PROLOGUE_STAGES, type DialogueLine } from './content';
-import { streetRoute, routeDistance } from './navigation';
+import { findStreetRoute, routeDistance } from './navigation';
 import { DEFAULT_BINDINGS, keyLabel, type Bindings } from './input';
 import { drawMap } from './ui-map';
 import { LockerView } from './ui-armory';
@@ -423,7 +424,7 @@ export class GameUI {
     const interactionKey = gamepad ? 'Y' : keyLabel(this.settings.bindings.interact);
     const inside = state.safehouse.inside;
     this.refs.hud.classList.toggle('at-home', !!inside);
-    const district = inside ? (inside.room === 'flat' ? 'FLAT 4' : 'PRIVATE GARAGE') : (districtAt(position.x, position.z)?.name ?? 'Vesper Bay').toUpperCase();
+    const district = inside ? (inside.room === 'flat' ? 'FLAT 4' : 'PRIVATE GARAGE') : (position.x > COUNTY_EDGE ? countyPlace(position) : districtAt(position.x, position.z)?.name ?? 'Vesper Bay').toUpperCase();
     this.refs.district.textContent = district; this.refs['map-district'].textContent = district;
     const forecast = seasonNames[climate.season] + ' · ' + weatherNames[climate.weather];
     if (this.refs.forecast.textContent !== forecast) this.refs.forecast.textContent = forecast;
@@ -505,7 +506,8 @@ export class GameUI {
       this.mapFrame = 0;
       const destinationChanged = !!target !== !!this.routeDestination || !!target && !!this.routeDestination && Math.hypot(target.x - this.routeDestination.x, target.z - this.routeDestination.z) > 2;
       if (destinationChanged || !!vehicle !== this.routeVehicle || this.routeAge > 1.25 || !this.routeOrigin || Math.hypot(position.x - this.routeOrigin.x, position.z - this.routeOrigin.z) > 7) {
-        this.cachedRoute = target ? vehicle ? streetRoute(position, target) : findFootRoute(position, target, WORLD) : [];
+        const world=countyOpen(state)?openCountyWorld(WORLD):WORLD;
+        this.cachedRoute = target ? vehicle || position.x>COUNTY_EDGE || target.x>COUNTY_EDGE ? findStreetRoute(position, target, world) : findFootRoute(position, target, world) : [];
         this.routeOrigin = { ...position }; this.routeDestination = target ? { ...target } : null;
         this.routeVehicle = !!vehicle; this.routeAge = 0;
       }

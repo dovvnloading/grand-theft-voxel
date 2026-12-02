@@ -1,4 +1,5 @@
 import { CITY_SFX, type CitySfxId } from './city-sfx-manifest';
+import { COUNTY_EDGE, EAST_BANK, countySurface } from './bellwether';
 import { CITY_LANDMARKS, districtAt, type CityDistrictId } from './city-content';
 import { WORLD } from './world';
 import { RAILWAYS } from './rail-network';
@@ -139,6 +140,7 @@ const GRAVEL = [site('highwater-gardens', .3)];
 /** Recorded footsteps follow the real map: roadway, kerb and plaza, two
  * metal yards and the Highwater garden paths. */
 export function surfaceAt(p: Vec2): Surface {
+  if (p.x>COUNTY_EDGE) return p.x<EAST_BANK?'metal':countySurface(p)==='paved'?'asphalt':'gravel';
   if (METAL.some(at => near(p, at, 24))) return 'metal';
   if (GRAVEL.some(at => near(p, at, 28))) return 'gravel';
   const road = WORLD.roads.vertical.some(x => Math.abs(p.x - x) <= HALF_ROAD) || WORLD.roads.horizontal.some(z => Math.abs(p.z - z) <= HALF_ROAD);
