@@ -120,7 +120,7 @@ export class WeaponSoundBank {
     const shot = event.shot;
     if (event.key === 'weapon_fired' && shot) {
       const weapon = CATALOG[shot.weapon];
-      // Suppressed fire and the flame stream have no recorded equivalent.
+      // Suppressed fire and the flame stream use the city bank's own recordings.
       if (weapon.mode === 'beam' || weapon.noiseRadius < 40 && weapon.effect !== 'stun') return false;
       const heavy = weapon.category === 'precision' || weapon.category === 'heavy' || weapon.damage >= 50;
       // Shotguns and slow heavy guns share the scattergun boom; precision rifles use a weighted pistol report.

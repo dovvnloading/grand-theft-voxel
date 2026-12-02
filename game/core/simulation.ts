@@ -503,11 +503,14 @@ function resolveFoot(p: Vec2, w: WorldDefinition, index = worldCollisionIndex(w)
 function damageVehicle(s: GameState, car: VehicleState, impulse: number, x: number, z: number) {
   if (impulse < 4.5 || car.damageCooldown > 0 || car.health <= 0) return;
   const damage = Math.min(36, (impulse - 4) * 1.65) / resolveVehicleModel(car).damageResistance;
+  const before = car.health;
   car.health = Math.max(0, car.health - damage); car.damageCooldown = 0.45;
   if (car.id === s.player.vehicleId) { s.stats.collisions++; applyPlayerDamage(s, damage * .09); emit(s, 'collision', 'collision', { value: impulse, x, z }); }
-  finishVehicleDamage(s, car);
+  finishVehicleDamage(s, car, before);
 }
-function finishVehicleDamage(s: GameState, car: VehicleState): void {
+function finishVehicleDamage(s: GameState, car: VehicleState, before: number): void {
+  // The moment a car is disabled is heard where it happens; it is presentation only.
+  if (before > 0 && car.health <= 0) emit(s, 'vehicle', 'vehicle_wrecked', { x: car.x, z: car.z, ref: car.id });
   if (!s.city.freeRoam && car.health <= 0 && car.id === 'crown' && !s.mission.evidence) {
     s.mission.targetWrecked = true;
     if (canRecoverBag(s.mission.stage)) emit(s, 'mission', 'target_wrecked', { text: 'The sedan is finished. Get out and recover the satchel.' });
@@ -517,9 +520,10 @@ function finishVehicleDamage(s: GameState, car: VehicleState): void {
 
 function damageVehicleByWeapon(s: GameState, car: VehicleState, damage: number): void {
   if (car.health <= 0 || !Number.isFinite(damage) || damage <= 0) return;
+  const before = car.health;
   car.health = Math.max(0, car.health - damage / resolveVehicleModel(car).damageResistance);
   // Ballistic cadence is independent of the chassis collision cooldown.
-  finishVehicleDamage(s, car);
+  finishVehicleDamage(s, car, before);
 }
 
 function recordWitnessedViolence(s: GameState, p: Vec2, w: WorldDefinition, gunshot = false, noiseRadius = 52): void {
