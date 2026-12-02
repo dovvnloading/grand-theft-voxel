@@ -2,6 +2,7 @@ import { WEAPON_ORDER } from '../weapon-catalog';
 import { HOME, atOpenHomeBay, freshSafehouse, type HomeRoom } from '../safehouse';
 import { betweenJobs, canReceiveHomeCall, homeInteraction, homeObjective, moveIndoors } from './safehouse';
 import { COUNTY_EDGE, COUNTY_ROADS, countyOpen, countySurface, openCountyWorld, isCountyWorld } from '../bellwether';
+import { streamCountyResidents } from './county-residents';
 import { newCounty, countySnapshot, rememberParked, countyPrompt, countyInteract, countyObjective, farmWorking, stepCounty, stepCoach, populateCounty } from './bellwether';
 import { APRON, CIRCUIT, PUMP_STOP, RELAY, SHOP_RETURN, TEST_CAR, TEST_DONE } from '../siren-test';
 import type { Checkpoint, Collider, GameEvent, GameInput, GameState, MissionStage, Objective, Vec2, VehicleKind, VehicleRole, VehicleSnapshot, VehicleSpec, VehicleState, ViewBounds, WorldDefinition } from './types';
@@ -1203,6 +1204,7 @@ export function stepGame(s: GameState, input: GameInput, dt: number, w: WorldDef
     s.recoveryTimer = 1.8; s.recoveryReason = 'delivery_lost';
     emit(s, 'recovery', 'p00_delivery_lost', { text: 'The Aster is disabled. Returning to the last checkpoint.' }); return;
   }
+  if(isCountyWorld(w))streamCountyResidents(s);
   const wasInside = !!s.safehouse.inside, wasRiding = !!s.county.ride;
   if (input.interact && !s.interactHeld) interact(s, w); s.interactHeld = input.interact;
   if (s.safehouse.inside) { moveIndoors(s, input, dt); return; }
@@ -1213,6 +1215,7 @@ export function stepGame(s: GameState, input: GameInput, dt: number, w: WorldDef
     for(const car of s.vehicles) if(car.driver==='traffic' && distance(car,s.player)<150) {
       integrateCar(s,car,aiInput(s,car,dt,w),dt,w,index);
     }
+    if(s.player.x>COUNTY_EDGE)stepCrowd(s,dt,w,(type,key,extra)=>emit(s,type,key,extra),viewBounds);
     stepCoach(s,dt,hooks); return;
   }
   if (wasRiding) return;

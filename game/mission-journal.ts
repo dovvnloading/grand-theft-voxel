@@ -66,6 +66,7 @@ export function missionJournal(s: GameState) {
     if (job && count) entries.push({ text: job.title, status: count > 1 ? 'COMPLETE ×' + count : 'COMPLETE' });
   }
   if (s.sideJob.completed) entries.push({ text: 'Rook & Venn · Dispatch runs', status: 'COMPLETE ×' + s.sideJob.completed });
+  if(s.county.survey==='filed')entries.push({text:'The Old Line · Heron flood path entered in the public minutes',status:'COMPLETE'});
   const rural=countyObjective(s);
   if(rural) {
     entries.push({text:rural.detail,status:'CURRENT'});

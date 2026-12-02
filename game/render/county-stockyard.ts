@@ -1,0 +1,117 @@
+import * as THREE from 'three';
+import { STOCK_PEN } from '../county-places';
+import type { GameState } from '../core/types';
+
+const STOCK=[
+  {x:1263,z:-121,dx:12,dz:2,hide:0x98654a,face:0xd6c4a7},
+  {x:1275,z:-113,dx:10,dz:4,hide:0x715045,face:0xc6a98a},
+  {x:1270,z:-104,dx:7,dz:-3,hide:0xa47553,face:0xe4cfaa},
+  {x:1288,z:-119,dx:6,dz:5,hide:0x534e44,face:0xd9d3bb},
+];
+const totalParts=17;
+/** Four grazing animals share one draw and only animate while the stockyard is in view. */
+export function createStockyard(geo:THREE.BoxGeometry,material:THREE.Material) {
+  const herd=new THREE.InstancedMesh(geo,material,STOCK.length*totalParts);
+  herd.name='Three Elms stock pen';herd.castShadow=true;herd.receiveShadow=true;
+  herd.boundingSphere=new THREE.Sphere(new THREE.Vector3((STOCK_PEN.west+STOCK_PEN.east)/2,1,-112),35);
+  const o=new THREE.Object3D(),tint=new THREE.Color();
+  let frame=-1,paint=true,alert=0;
+  const update=(s:GameState,horn:boolean)=>{
+    herd.visible=Math.abs(s.player.x-1276)<113 && Math.abs(s.player.z+112)<107;
+    if(!herd.visible){frame=-1;alert=0;return;}
+    const stamp=Math.floor(s.time*12);
+    if(stamp===frame && !paint)return;
+    frame=stamp;
+    const near=Math.hypot(s.player.x-1275,s.player.z+112)<26;
+    alert=horn && near?1:Math.max(0,alert-.03);
+    let index=0;
+    STOCK.forEach((cow,i)=>{
+      const phase=(s.time+i*16)%84,forward=phase<42,travel=Math.min(1,Math.max(0,((phase%42)-20)/19));
+      const t=travel*travel*(3-2*travel),along=forward?t:1-t,x=cow.x+cow.dx*along,z=cow.z+cow.dz*along;
+      const turning=Math.min(1,Math.max(0,((phase%42)-39)/3));
+      const yaw=-Math.atan2(cow.dz,cow.dx)+(forward?0:Math.PI)+Math.PI*turning,cs=Math.cos(yaw),sn=Math.sin(yaw);
+      const walking=travel>0 && travel<1;
+      const graze=walking?.18:Math.max(0,.55+.38*Math.sin(s.time*.72+i*2.9))*(1-alert);
+      const stride=walking?Math.sin(s.time*3.6+i)*.37:0,ear=Math.sin(s.time*2+i)*.09;
+      const part=(lx:number,ly:number,lz:number,w:number,h:number,d:number,color:number,roll=0)=>{
+        o.position.set(x+lx*cs+lz*sn,ly,z-lx*sn+lz*cs);o.rotation.set(0,yaw,roll,'YXZ');o.scale.set(w,h,d);o.updateMatrix();herd.setMatrixAt(index,o.matrix);
+        if(paint)herd.setColorAt(index,tint.setHex(color));index++;
+      };
+      part(0,1.18,0,2.15,.91,.85,cow.hide);part(-.74,1.36,0,.72,.73,.91,cow.hide);
+      part(.89,1.47-graze*.27,0,.91,.62,.64,cow.hide,-.46-graze*.54);
+      part(1.29,1.62-graze*.80,0,.73,.54,.53,cow.face,-graze*.42);
+      part(1.57,1.49-graze*.83,0,.31,.31,.46,0x655248,-graze*.24);
+      for(const side of [-1,1]){
+        part(1.13,1.83-graze*.77,side*.34,.31,.13,.27,cow.hide,ear*side);
+        part(1.46,1.72-graze*.82,side*.26,.085,.09,.06,0x332f2a);
+        for(const end of [-1,1]){
+          const gait=stride*side*end;
+          part(end*.73+gait*.16,.5,side*.29,.24,.87,.24,cow.hide,gait);
+          part(end*.73+gait*.44,.12,side*.29,.27,.18,.26,0x403e36);
+        }
+      }
+    });
+    paint=false;herd.instanceMatrix.needsUpdate=true;if(herd.instanceColor)herd.instanceColor.needsUpdate=true;
+  };
+  return {mesh:herd,update,dispose:()=>herd.dispose()};
+}
+
+export function countyPracticalLights() {
+  // Warm porch and work lamps share a soft falloff texture. No shadow maps or per-lamp passes.
+  const canvas=document.createElement('canvas');canvas.width=canvas.height=64;
+  const ctx=canvas.getContext('2d')!,gradient=ctx.createRadialGradient(32,32,0,32,32,32);
+  for(const [at,alpha] of [[0,.71],[.21,.43],[.58,.16],[1,0]])gradient.addColorStop(at,'rgba(255,255,255,'+alpha+')');
+  ctx.fillStyle=gradient;ctx.fillRect(0,0,64,64);
+  const tex=new THREE.CanvasTexture(canvas),geo=new THREE.PlaneGeometry(1,1);
+  const material=new THREE.MeshBasicMaterial({map:tex,transparent:true,blending:THREE.AdditiveBlending,depthWrite:false,opacity:.37,toneMapped:false});
+  const lights=[
+    [779,-338,7,0xffc07a],[755,-304,6,0xffbf78],[852,-331,7,0xddd0a5],[1042,-502,8,0xd5c18d],
+    [1217,-122,13,0xffb95c],[1189,-116,8,0xe3d4a1],[1262,-122,8,0xf6c879],
+    [1517,-331,12,0xffb06b],[1539,-335,8,0xffda91],[1561,-331,10,0xf4ce87],[1524,-308,14,0xfac27d],
+    [1538,-309,8,0xf3d299],[1572,-362,12,0xffc373],[1616,-343,10,0xffcd84],[1643,-335,12,0xf4c18a],
+    [1609,-308,10,0xfbca73],[1425,-525,12,0xb5d6d4],[1442,-518,10,0xb6d0c4],
+  ];
+  const mesh=new THREE.InstancedMesh(geo,material,lights.length),o=new THREE.Object3D();
+  lights.forEach(([x,z,size,color],i)=>{o.position.set(x,.17,z);o.rotation.x=-Math.PI/2;o.scale.set(size*1.26,size,.98);o.updateMatrix();mesh.setMatrixAt(i,o.matrix);mesh.setColorAt(i,new THREE.Color(color));});
+  mesh.computeBoundingSphere();mesh.renderOrder=1;
+  return {mesh,dispose(){mesh.dispose();geo.dispose();material.dispose();tex.dispose();}};
+}
+
+export function countyMachines(geo:THREE.BoxGeometry,material:THREE.Material) {
+  const group=new THREE.Group(), carrier=new THREE.Group(), rotator=new THREE.InstancedMesh(geo,material,17);
+  const pose=new THREE.Object3D(),tint=new THREE.Color();
+  carrier.position.set(1196,7.6,-120);carrier.rotation.set(-.46,-.38,0);
+  for(let i=0;i<8;i++){
+    const angle=i*Math.PI/4;
+    for(const [slot,length,width,color] of [[0,1.07,.1,0x748783],[1,.92,.48,0xaab4a1]]){
+      const r=slot?1.38:.55;
+      pose.position.set(Math.cos(angle)*r,Math.sin(angle)*r,0);
+      pose.rotation.set(0,slot?.18:0,angle+Number(slot)*.09);pose.scale.set(length,width,.13);
+      pose.updateMatrix();rotator.setMatrixAt(i*2+slot,pose.matrix);rotator.setColorAt(i*2+slot,tint.setHex(color));
+    }
+  }
+  pose.position.set(0,0,.05);pose.rotation.set(0,0,0);pose.scale.set(.43,.43,.5);pose.updateMatrix();
+  rotator.setMatrixAt(16,pose.matrix);rotator.setColorAt(16,tint.setHex(0xb7694b));rotator.computeBoundingSphere();rotator.castShadow=true;
+  carrier.add(rotator);group.add(carrier);
+  const outfall=new THREE.InstancedMesh(geo,material,5);group.add(outfall);
+  outfall.boundingSphere=new THREE.Sphere(new THREE.Vector3(1450,.2,-502),8);
+  for(let i=0;i<5;i++)outfall.setColorAt(i,tint.setHex(i%2?0xb5c3a8:0x92b1a4));
+  let clock=0,lastTime=-1,lastRipple=-1;
+  return {group,update(s:GameState,wind:number){
+    carrier.visible=Math.hypot(s.player.x-1196,s.player.z+120)<125;
+    const elapsed=lastTime<0?0:Math.max(0,Math.min(.25,s.time-lastTime));lastTime=s.time;
+    if(carrier.visible){clock+=elapsed*(.45+wind*2.4);rotator.rotation.z=clock;}
+    outfall.visible=Math.hypot(s.player.x-1450,s.player.z+502)<104;
+    const stamp=Math.floor(s.time*12);
+    if(outfall.visible && stamp!==lastRipple){
+      lastRipple=stamp;
+      for(let i=0;i<5;i++){
+        const f=(s.time*.39+i*.19)%1;
+        pose.position.set(1450+Math.sin(i*2.3)*.49,.117,-508.5+f*8.4);
+        pose.rotation.set(0,Math.sin(i)*.13,0);pose.scale.set(.26+Math.sin(f*Math.PI)*1.1,.022,.14);
+        pose.updateMatrix();outfall.setMatrixAt(i,pose.matrix);
+      }
+      outfall.instanceMatrix.needsUpdate=true;
+    }
+  },dispose(){rotator.dispose();outfall.dispose();}};
+}

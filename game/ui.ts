@@ -1,4 +1,5 @@
 import { homeRecord, renderCabinet } from './ui-safehouse';
+import { surveyActive } from './county-places';
 import { farmWorking } from './core/bellwether';
 import { homeObjective, betweenJobs } from './core/safehouse';
 import { TEST_DONE } from './siren-test';
@@ -463,9 +464,9 @@ export class GameUI {
       this.refs['objective-count'].textContent = `${state.city.discovered.length} / 06 DISTRICTS`;
       this.refs['objective-count'].classList.remove('urgent');
     } else this.refs['objective-count'].classList.remove('urgent');
-    if (!inside && !cityActive && !night && (farmWorking(state) || state.county.ride || ruralBank)) {
-      this.refs['objective-id'].textContent = farmWorking(state) ? 'LATCHFORD CO-OP / SHORT WEIGHT' : 'BELLWETHER COUNTY / COUNTY 8';
-      this.refs['objective-count'].textContent = state.county.ride ? 'PASSENGER' : farmWorking(state) ? Math.round(objective.progress*100)+'%' : 'COUNTY PASS';
+    if (!inside && !cityActive && !night && (farmWorking(state) || state.county.ride || ruralBank || surveyActive(state.county.survey))) {
+      this.refs['objective-id'].textContent = farmWorking(state) ? 'LATCHFORD CO-OP / SHORT WEIGHT' : surveyActive(state.county.survey) ? 'LATCHFORD GRANGE / THE OLD LINE' : 'BELLWETHER COUNTY / COUNTY 8';
+      this.refs['objective-count'].textContent = state.county.ride ? 'PASSENGER' : farmWorking(state) || surveyActive(state.county.survey) ? Math.round(objective.progress*100)+'%' : 'COUNTY PASS';
     } else if (homeObjective(state)) {
       this.refs['objective-id'].textContent = inside ? 'WEST TENEMENTS' : 'TESS BELL / FLAT 4';
       this.refs['objective-count'].textContent = inside || state.safehouse.stage === 'home' ? 'SAFEHOUSE' : 'PERSONAL';
@@ -519,7 +520,8 @@ export class GameUI {
       const destinationChanged = !!target !== !!this.routeDestination || !!target && !!this.routeDestination && Math.hypot(target.x - this.routeDestination.x, target.z - this.routeDestination.z) > 2;
       if (destinationChanged || !!vehicle !== this.routeVehicle || this.routeAge > 1.25 || !this.routeOrigin || Math.hypot(position.x - this.routeOrigin.x, position.z - this.routeOrigin.z) > 7) {
         const world=countyOpen(state)?openCountyWorld(WORLD):WORLD;
-        this.cachedRoute = target ? vehicle || position.x>COUNTY_EDGE || target.x>COUNTY_EDGE ? findStreetRoute(position, target, world) : findFootRoute(position, target, world) : [];
+        const localWalk=target && !vehicle && (position.x<=COUNTY_EDGE && target.x<=COUNTY_EDGE || Math.hypot(position.x-target.x,position.z-target.z)<100);
+        this.cachedRoute = target ? localWalk ? findFootRoute(position,target,world) : findStreetRoute(position,target,world) : [];
         this.routeOrigin = { ...position }; this.routeDestination = target ? { ...target } : null;
         this.routeVehicle = !!vehicle; this.routeAge = 0;
       }

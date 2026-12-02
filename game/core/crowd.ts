@@ -31,6 +31,7 @@ export interface CrowdPedestrian extends Vec2, Wardrobe {
   itinerary: WalkPlan; leg: number; post?: StreetPost; returnPath?: Vec2[];
   moving: boolean; generation: number; seated: number; encounter?: StreetMemory;
   stopIndex: number; dwell: number; leaving?: StreetMark; engaged: boolean;
+  dutyStop?: 0 | 1;
   friend?: string; activity?: SidewalkActivity; routineAfter?: number; checkedOn?: string; alarm?: CivilianAlarm;
   missingFriend?: boolean;
   glance?: {at: Vec2; until: number; wave: boolean};
@@ -41,7 +42,7 @@ const distanceSq = (a: Vec2, b: Vec2) => (a.x - b.x) ** 2 + (a.z - b.z) ** 2;
 const insideView = (p: Vec2, view?: ViewBounds, margin = 24) => !!view
   && p.x >= view.minX - margin && p.x <= view.maxX + margin
   && p.z >= view.minZ - margin && p.z <= view.maxZ + margin;
-function seeded(seed: number): () => number {
+export function crowdRandom(seed: number): () => number {
   let value = seed >>> 0;
   return () => { value = (Math.imul(value, 1664525) + 1013904223) >>> 0; return value / 4294967296; };
 }
@@ -85,7 +86,7 @@ export function createCrowd(world: WorldDefinition, seed = 1998): CrowdPedestria
   plans.forEach((plan, index) => {
     const count = Math.floor((slots + plan.slots) * budget / totalSlots) - Math.floor(slots * budget / totalSlots);
     slots += plan.slots;
-    const random = seeded(seed ^ Math.imul(index + 1, 0x9e3779b1));
+    const random = crowdRandom(seed ^ Math.imul(index + 1, 0x9e3779b1));
     const length = plan.legs.reduce((sum, leg) => sum + leg.length, 0);
     const pace = .96 + random() * .36;
     for (let i = 0; i < count; i++) {
@@ -95,7 +96,7 @@ export function createCrowd(world: WorldDefinition, seed = 1998): CrowdPedestria
     }
   });
   for (const post of posts.slice(0, CROWD_LIMIT - pedestrians.length)) {
-    const random = seeded(seed ^ Math.imul(pedestrians.length + 1, 0x85ebca6b));
+    const random = crowdRandom(seed ^ Math.imul(pedestrians.length + 1, 0x85ebca6b));
     const point = { x: post.x, z: post.z };
     add({ legs: [{ a: point, b: point, length: 0 }], slots: 1, closed: false }, 0, 0, 1.1, random, post);
   }
@@ -394,7 +395,7 @@ function flee(ped: CrowdPedestrian, dt: number, traffic: LocalTraffic, world: Wo
   }
 }
 function respawn(ped: CrowdPedestrian, state: GameState, view?: ViewBounds): boolean {
-  const random = seeded(Math.imul(ped.generation + 1, 0x85ebca6b) ^ Math.floor(ped.phase * 100000));
+  const random = crowdRandom(Math.imul(ped.generation + 1, 0x85ebca6b) ^ Math.floor(ped.phase * 100000));
   const progress = ped.route.length * (.15 + random() * .7), target = currentMark(ped) ?? routePosition(ped.route, progress);
   if (insideView(target, view) || distanceSq(target, state.player) < ACTIVE_RADIUS ** 2
     || state.vehicles.some(car => pointVehicleContact(target, .7, car))) return false;

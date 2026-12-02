@@ -1,3 +1,4 @@
+import { countyDuty } from './county-residents';
 import { districtAt, type CityDistrictId } from '../city-content';
 import type { StreetDetail } from '../city-dressing';
 import { HARBOR_PHONE } from '../content';
@@ -233,6 +234,7 @@ export function thinkNeighborhood(s: GameState, w: WorldDefinition, dt: number, 
       startCompany(p, friend, now, true); continue;
     }
     if (p.activity || now < (p.routineAfter ?? 0)) continue;
+    if (p.id.startsWith('county-') && countyDuty(p, s, w, now)) continue;
     const company = neighbors.filter(other => !other.post && (!other.friend || other.friend === p.id) && (!p.friend || p.friend === other.id) && stillStanding(other) && !occupied(other) &&
       !other.activity && now >= (other.routineAfter ?? 0) && gap(p, other) < (other.id === p.friend ? 8 : 3.8) &&
       !crossesRoad(p, other, w) && clearFootSegment(p, other, w) && streetLineOfSight(s, p, other, w))

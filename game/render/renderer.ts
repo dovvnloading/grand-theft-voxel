@@ -13,7 +13,7 @@ import { Atmosphere } from './atmosphere';
 import { streetLighting } from './street-lighting';
 import { CityLighting, frameSun } from './city-lighting';
 import { HorizonOcclusionPass } from './horizon-occlusion';
-import { climateAt, climateLevel, surfaceLevel, type ClimateFrame } from '../climate';
+import { climateAt, climateLevel, surfaceLevel, windAt, type ClimateFrame } from '../climate';
 import { WeatherTracks } from './weather-tracks';
 import { createStreetLife } from './street-life';
 import { createActivityMarkers } from './activity-markers';
@@ -597,7 +597,7 @@ export class GameRenderer {
     const vehicle = state.vehicles.find(v => v.id === state.player.vehicleId);
     const pos = activePosition(state);
     if (!titleMode && !this.county && (pos.x>COUNTY_EDGE-140 || [COUNTY.municipal,COUNTY.switchyard].some(p=>Math.hypot(p.x-pos.x,p.z-pos.z)<110))) this.county=createBellwether(this.scene);
-    this.county?.update(state);
+    this.county?.update(state,!!input.horn,windAt(climate,state.time));
     const speed = vehicle ? Math.abs(vehicle.speed) : 0;
     const wetSurface = surfaceLevel(climate, state.time, 'wet'), snowSurface = surfaceLevel(climate, state.time, 'snow');
     this.tracks.begin(state.time, wetSurface, snowSurface);

@@ -40,12 +40,24 @@ export const COUNTY_ROADS: Road[] = [
 ];
 const dist = (a:Vec2,b:Vec2) => Math.hypot(a.x-b.x,a.z-b.z);
 const segments = COUNTY_ROADS.flatMap(r=>r.nodes.slice(1).map((b,i)=>({a:r.nodes[i],b,r})));
+const roadCells=new Map<number,typeof segments>();
+const cellKey=(x:number,z:number)=>x*1024+z;
+for(const segment of segments){
+  const {a,b,r}=segment;
+  for(let x=Math.floor((Math.min(a.x,b.x)-r.width)/40);x<=Math.floor((Math.max(a.x,b.x)+r.width)/40);x++){
+    for(let z=Math.floor((Math.min(a.z,b.z)-r.width)/40);z<=Math.floor((Math.max(a.z,b.z)+r.width)/40);z++){
+      const key=cellKey(x,z),cell=roadCells.get(key);
+      if(cell)cell.push(segment);else roadCells.set(key,[segment]);
+    }
+  }
+}
+const emptyCell:typeof segments=[];
 function project(p:Vec2,a:Vec2,b:Vec2): Vec2 {
   const dx=b.x-a.x,dz=b.z-a.z, t=Math.max(0,Math.min(1,((p.x-a.x)*dx+(p.z-a.z)*dz)/(dx*dx+dz*dz)));
   return pt(a.x+dx*t,a.z+dz*t);
 }
 export function countySurface(p:Vec2) {
-  for (const {a,b,r} of segments) {
+  for (const {a,b,r} of roadCells.get(cellKey(Math.floor(p.x/40),Math.floor(p.z/40)))??emptyCell) {
     if (p.x<Math.min(a.x,b.x)-r.width || p.x>Math.max(a.x,b.x)+r.width || p.z<Math.min(a.z,b.z)-r.width || p.z>Math.max(a.z,b.z)+r.width) continue;
     if(dist(p,project(p,a,b))<=r.width/2) return r.surface;
   }
@@ -84,7 +96,7 @@ export function countyRoute(from:Vec2,to:Vec2):Vec2[] {
   for(let p=previous.get(key(best));p;p=previous.get(key(p))) route.unshift(p);
   return [from,a.point,...route,b.point,to].filter((p,i,list)=>i===0 || dist(p,list[i-1])>.05);
 }
-export interface CountyBuilding extends Collider { form:'home'|'store'|'barn'|'shed'|'silo'|'pump'; color:number; roof:number; sign?:string }
+export interface CountyBuilding extends Collider { form:'home'|'store'|'barn'|'shed'|'silo'|'pump'|'hall'; color:number; roof:number; sign?:string }
 const b=(id:string,x:number,z:number,width:number,depth:number,height:number,form:CountyBuilding['form'],color:number,roof:number,sign?:string):CountyBuilding=>({id,x,z,width,depth,height,form,color,roof,sign});
 export const COUNTY_BUILDINGS: CountyBuilding[]=[
   ...[754,777,801,828,854].map((x,i)=>b('heron-home-'+i,x,-294+i*2,12+i%2*3,10,4.2,'home',[0xd4c5a2,0x9baeb1,0xc5a88e][i%3],0x4f5c5d)),
@@ -99,13 +111,22 @@ export const COUNTY_BUILDINGS: CountyBuilding[]=[
   b('feed-store',1561,-339,15,10,7,'store',0xc3a87a,0x6b7668,'FEED & SEED'),
   b('motor-repair',1544,-369,21,13,5,'shed',0x91a29a,0x626b64,'MOTOR SERVICE'),
   b('latchford-post',1514,-369,15,10,5.7,'store',0xb18e79,0x706960,'POST OFFICE'),
+  b('latchford-grange',1571,-373,19,12,7.8,'hall',0xc7b68f,0x54685f,'GRANGE NO. 4'),
   b('scale-window',1616,-351,16,9,5.3,'store',0xaaa58b,0x68776b,'SCALE OFFICE'),
   b('feed-mill',1646,-351,21,18,9,'barn',0x97795a,0x686e64,'LATCHFORD CO-OP'),
   ...[1624,1634,1644,1654].map((x,i)=>b('coop-bin-'+i,x,-290,8,8,13+i%2,'silo',0xb6b6a4,0x798478)),
 ];
 const obstacle=(id:string,x:number,z:number,width:number,depth:number,height:number):Collider=>({id,x,z,width,depth,height});
 const barriers=[obstacle('channel-north',668,-551.25,112,441.5,1),obstacle('channel-south',668,-99.25,112,422.5,1)];
-export const COUNTY_OBSTACLES:Collider[]=[...barriers,...COUNTY_BUILDINGS];
+export const COUNTY_OBSTACLES:Collider[]=[...barriers,...COUNTY_BUILDINGS,
+  obstacle('farm-windpump',1196,-120,2.9,2.9,6.7),
+  obstacle('tower-west-foot',1472,-303,.74,5.8,5),obstacle('tower-east-foot',1476,-303,.74,5.8,5),
+  obstacle('market-shed',1523,-304,10.5,4.8,3.2),obstacle('market-fruit-stand',1536,-304,6,4,3),
+  obstacle('market-seconds-table',1523,-300.46,7.1,1.5,.84),obstacle('market-orchard-trailer',1515,-297,2.9,4.5,2.2),
+  obstacle('picnic-east',1545,-305,2.8,2.2,1),obstacle('picnic-west',1545,-310,2.8,2.2,1),
+  obstacle('pasture-west-north',1256,-123,.28,10,1.2),obstacle('pasture-west-south',1256,-103,.28,14,1.2),
+  obstacle('pasture-stock-gate',1256,-114,.24,8,1.4),obstacle('pasture-east',1299,-112,.28,32,1.2),obstacle('pasture-north',1277.5,-128,43,.28,1.2),obstacle('pasture-south',1277.5,-96,43,.28,1.2),
+];
 COUNTY_OBSTACLES.forEach(Object.freeze);
 const worlds=new WeakMap<WorldDefinition,WorldDefinition>();
 const expanded=new WeakSet<WorldDefinition>();

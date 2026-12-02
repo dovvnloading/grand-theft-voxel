@@ -1,16 +1,18 @@
 import { COUNTY, COUNTY_EDGE, EAST_BANK, COACH_ID, COUNTY_ROADS, TRUCK_ID, WAGON_ID, countyOpen, lockText, pt, type CityStop, type FarmStage } from '../bellwether';
 import { TEST_DONE } from '../siren-test';
+import type { SurveyStage } from '../county-places';
+import { neighborAction, useNeighborAction, surveyObjective, type NeighborAction } from './county-neighbors';
 import type { GameState, Objective, Vec2, VehicleSnapshot, VehicleState, GameEvent } from './types';
 
 export interface CountyRecord {
-  announced:boolean; visited:boolean; east:boolean; stage:FarmStage; home:CityStop; cleanLoad:boolean;
+  announced:boolean; visited:boolean; east:boolean; stage:FarmStage; home:CityStop; cleanLoad:boolean; survey:SurveyStage;
   truck?:VehicleSnapshot; wagon?:VehicleSnapshot; parked?:VehicleSnapshot;
 }
 export interface CountyState extends CountyRecord {
   ride: { outbound:boolean; nodes:Vec2[]; next:number; elapsed:number } | null;
-  settle:number; trafficReady:boolean;
+  settle:number; trafficReady:boolean; sheltering:boolean;
 }
-export const newCounty = ():CountyState => ({ announced:false,visited:false,east:false,stage:'available',home:'switchyard',ride:null,settle:0,cleanLoad:false,trafficReady:false });
+export const newCounty = ():CountyState => ({ announced:false,visited:false,east:false,stage:'available',survey:'available',home:'switchyard',ride:null,settle:0,cleanLoad:false,trafficReady:false,sheltering:false });
 type Hooks = {
   spawn(id:string,model:string,p:Vec2,heading:number):VehicleState;
   checkpoint():void; reward(id:string,amount:number):boolean;
@@ -27,7 +29,7 @@ export function countySnapshot(s:GameState, floor:(v:VehicleState)=>number):Coun
   if(!countyOpen(s)) return;
   const c=s.county;
   const take=(id:string|undefined)=>{ const v=id && carBy(s,id); return v ? {...record(v),health:Math.max(v.health,floor(v))} : undefined; };
-  return {announced:c.announced,visited:c.visited,east:c.east,stage:c.stage,home:c.home,cleanLoad:c.cleanLoad,
+  return {announced:c.announced,visited:c.visited,east:c.east,stage:c.stage,home:c.home,cleanLoad:c.cleanLoad,survey:c.survey,
     truck:take(TRUCK_ID),wagon:take(WAGON_ID),parked:take(c.parked?.id)};
 }
 export function rememberParked(s:GameState,car:VehicleState) {
@@ -44,7 +46,8 @@ function stopAt(s:GameState):CityStop|'latchford'|undefined {
 
 function busy(s:GameState) { return !!(s.night.active || s.city.active || s.sideJob.active || (s.campaign.testBest>0 && s.campaign.testGate>=0 && s.campaign.testGate<TEST_DONE)); }
 type Act={tag:'blocked'|'coach'|'skip'|'accept'|'weigh'|'unload'|'growers'|'buyer'; text:string};
-function action(s:GameState):Act|null {
+type CountyAction=Act|{tag:'neighbor';text:string;choice:NeighborAction};
+function action(s:GameState):CountyAction|null {
   if(s.county.ride) return {tag:'skip',text:'Get off at the destination · skip ride'};
   const car=carBy(s,s.player.vehicleId), stop=!car && stopAt(s);
   if(!countyOpen(s)) {
@@ -63,6 +66,8 @@ function action(s:GameState):Act|null {
     if(c.stage==='ticket') return {tag:'growers',text:'Give Nell the public weight ticket · $250 + pickup access'};
   }
   if(!car && c.stage==='ticket' && at(s,COUNTY.buyer,4)) return {tag:'buyer',text:'Sell the ticket to the freight buyer · $550'};
+  const choice=neighborAction(s);
+  if(choice)return {tag:'neighbor',text:choice.text,choice};
   if(car?.id!==TRUCK_ID || car.health<=0) return null;
   const scale=c.stage==='private'?COUNTY.privateScale:c.stage==='public'?COUNTY.publicScale:null;
   if(scale && at(s,scale,5.2)) {
@@ -99,6 +104,11 @@ export function countyInteract(s:GameState,h:Hooks):boolean {
   const c=s.county;
   if(a.tag==='blocked'){note(h,'notice',a.text);return true;}
   if(a.tag==='skip'){arrive(s,h);return true;}
+  if(a.tag==='neighbor') {
+    const result=useNeighborAction(s,a.choice);
+    if(result.save)h.checkpoint();
+    note(h,result.key,result.text);return true;
+  }
   if(a.tag==='coach') {
     const stop=stopAt(s)!;
     if(stop!=='latchford') c.home=stop;
@@ -179,6 +189,8 @@ export function countyObjective(s:GameState):Objective|null {
   const c=s.county;
   const objective=(title:string,detail:string,target:Vec2|null,label:string,progress:number):Objective=>({title,detail,target,label,progress});
   if(c.ride) return objective('County shift coach','Ride through the fields or interact to skip.',c.ride.outbound?COUNTY.latchford:COUNTY[c.home],'COUNTY 8',.5);
+  const survey=surveyObjective(c.survey);
+  if(survey && !farmWorking(s))return survey;
   if(c.stage==='available') return c.east || s.player.x>COUNTY_EDGE ?
     objective('Latchford weigh office','Meet Nell on foot at the signed scale window, east of Latchford Square.',COUNTY.nell,'NELL SAYER',0):
     objective('Bellwether County is open','Drive east over County 8 or board at the Switchyard shelter.',COUNTY.bridge,'COUNTY 8 · EASTBOUND',0);

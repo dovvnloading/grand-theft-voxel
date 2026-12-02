@@ -1,3 +1,4 @@
+import { SURVEY_STAGES, type SurveyStage } from '../county-places';
 import { countyOpen, FARM_STAGES, openCountyWorld, TRUCK_ID, WAGON_ID, COACH_ID, type FarmStage } from '../bellwether';
 import type { CountyRecord } from './bellwether';
 import { TEST_DONE, TEST_CAR } from '../siren-test';
@@ -325,7 +326,9 @@ function readCounty(value:unknown,world:WorldDefinition,open:boolean,paid:Set<st
   if(parked && [TRUCK_ID,WAGON_ID,COACH_ID].includes(parked.id)) fail('Invalid parked coach passenger vehicle.');
   const cleanLoad=boolean(data.cleanLoad??false,'Delivered grain condition');
   if(cleanLoad && !['ticket','growers','buyer'].includes(stage)) fail('A clean-load receipt requires delivery.');
-  return {stage,home:data.home,cleanLoad,announced:boolean(data.announced,'County introduction'),visited,east,truck,wagon,parked};
+  const survey=(data.survey??'available') as SurveyStage;
+  if(!SURVEY_STAGES.includes(survey) || survey!=='available'&&!visited) fail('The county survey disagrees with the visit.');
+  return {stage,home:data.home,cleanLoad,survey,announced:boolean(data.announced,'County introduction'),visited,east,truck,wagon,parked};
 }
 
 function readCity(value: unknown, paid: Set<string>): CityState {

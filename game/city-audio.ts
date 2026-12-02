@@ -112,6 +112,11 @@ const site = (id: string, toward = .4, offset: Vec2 = { x: 0, z: 0 }): Vec2 => {
 };
 /** Each landmark speaks from the street-facing side of its building. */
 export const CITY_EMITTERS: readonly Emitter[] = [
+  { id:'loc-mercer-dishes',at:{x:1518,z:-333},reach:21,level:.37,gap:[8,18] },
+  { id:'loc-freight-pallet',at:{x:1524,z:-306},reach:24,level:.29,gap:[12,24] },
+  { id:'loc-market-tarp',at:{x:1536,z:-305},reach:20,level:.32,when:'rain' },
+  { id:'loc-garage-tools',at:{x:1544,z:-362},reach:23,level:.37,gap:[15,29] },
+  { id:'loc-shipyard-chain',at:{x:1256,z:-114},reach:20,level:.16,gap:[23,46] },
   { id:'loc-memorial-runoff', at:{x:1434,z:-514}, reach:52, level:.38 },
   { id:'loc-archive-vent', at:{x:1646,z:-351}, reach:75, level:.32 },
   { id:'loc-terrace-leaves', at:{x:786,z:-310}, reach:62, level:.30, gap:[10,24], when:'wind' },

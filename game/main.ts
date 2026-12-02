@@ -419,10 +419,11 @@ function hasStoredCheckpoint(): boolean {
 
 function handleEvent(event: GameEvent): void {
   if (event.key.startsWith('county_')) {
-    if (event.key!=='county_notice') saveCheckpoint();
+    if (event.key!=='county_notice' && event.key!=='county_reading') saveCheckpoint();
     if (event.key==='county_open') { audio.play('complete'); ui.missionBanner('NEW REGION','Bellwether County','County 8 and the Latchford coach are open'); }
     else if (event.key==='county_paid') { audio.play('complete'); ui.missionBanner('MISSION PASSED','Short Weight',event.text??''); }
-    else if (event.key==='county_print') audio.play('forms');
+    else if(event.key==='county_minutes_filed'){audio.play('complete');ui.missionBanner('FILED AT THE GRANGE','The Old Line',event.text??'');}
+    else if (['county_print','county_carbon','county_rubbing'].includes(event.key)) audio.play('forms');
     else if (event.key==='county_arrival' || event.key==='county_bank') audio.play('pager');
     if (event.key==='county_arrival') renderer.snapToPlayer(state);
     ui.notify(event.text??'', 'BELLWETHER COUNTY', 7);return;
@@ -748,6 +749,7 @@ function frame(now: number): void {
   const climate = storyRain > 0 && !['rain', 'storm', 'snow'].includes(forecast.weather)
     ? { ...forecast, previousSeason: forecast.season, previousWeather: forecast.weather, weather: 'rain' as const, blend: storyRain * storyRain * (3 - 2 * storyRain) }
     : forecast;
+  if(started && !paused && current.player.x>612)current.county.sheltering=climateLevel(climate,'rain')>.35 || climateLevel(climate,'snow')>.4;
   const audioPaused = paused || !started || document.hidden;
   const broadcast = started ? nightBroadcast(current) : undefined;
   if (!audioPaused) radioPriority = Math.max(0, radioPriority - dt);

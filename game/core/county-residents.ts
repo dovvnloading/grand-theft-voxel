@@ -1,0 +1,78 @@
+import { dressCivilian, type CivilianRole } from '../civilian-cast';
+import { CROWD_LIMIT, crowdRandom, type CrowdPedestrian } from './crowd';
+import { EAST_BANK } from '../bellwether';
+import type { SidewalkActivity } from './sidewalk-life';
+import { encounterCast } from './street-encounters';
+import { CLUBGOER, DOORMAN } from './palace-witness';
+import { clearFootSegment } from './foot-navigation';
+import type { GameState, Vec2, WorldDefinition } from './types';
+
+type Pose=SidewalkActivity['settled'];
+type Stop=Vec2 & {pose:Pose; seconds:number; lookX:number; lookZ:number};
+const stop=(x:number,z:number,pose:Pose,seconds:number,lookX=0,lookZ=-1):Stop=>({x,z,pose,seconds,lookX,lookZ});
+interface Regular {id:string; role:CivilianRole; coat:number; skin:number; stops:[Stop,Stop]; shelter?:Stop}
+const regular=(id:string,role:CivilianRole,coat:number,skin:number,a:Stop,b:Stop,shelter?:Stop):Regular=>({id:'county-'+id,role,coat,skin,stops:[a,b],shelter});
+export const COUNTY_REGULARS:readonly Regular[]=[
+  regular('etta','pensioner',0x697b83,0xbc9271,stop(778,-338,'read',13),stop(785,-337,'work',7),stop(778,-339.9,'rest',7)),
+  regular('ditch-keeper','gardener',0x958450,0x946e54,stop(768,-361,'kneel',8),stop(797,-361,'work',7)),
+  regular('mill-neighbor','shopper',0x715363,0xc5a180,stop(1041,-501,'work',10),stop(1056,-502,'rest',7)),
+  regular('ada','server',0xaf6952,0x9d7253,stop(1511,-332.4,'work',8),stop(1522,-332.4,'work',7),stop(1517,-333.6,'work',8)),
+  regular('coach-regular','regular',0x5b7592,0xbc8f69,stop(1537,-333.2,'read',11),stop(1547,-331.5,'listen',6),stop(1537.5,-338.6,'rest',10)),
+  regular('porter','courier',0x5e7475,0x815c48,stop(1519,-308.2,'work',8),stop(1531,-308.2,'work',5),stop(1520,-306.96,'rest',8)),
+  regular('orchard-grower','gardener',0xb28a49,0xd5ab82,stop(1534,-307.7,'work',10),stop(1543,-310.8,'talk',6),stop(1537,-306.7,'read',8)),
+  regular('post-carrier','postie',0x6a718b,0x9e795d,stop(1518,-362,'read',7),stop(1536,-361,'walk',3),stop(1516,-362,'rest',8)),
+  regular('grange-clerk','clerk',0x86634f,0xc39a74,stop(1568,-363.7,'read',11),stop(1577,-362.6,'work',8)),
+  regular('mill-hand','stevedore',0x948056,0x8f6c4f,stop(1630,-300,'work',9),stop(1648,-300,'read',6)),
+  regular('stockman','gardener',0x697c59,0xd5ae86,stop(1253.6,-122,'work',6),stop(1253.6,-106,'rest',10)),
+  regular('drain-tender','mechanic',0x978756,0x947157,stop(1415,-520,'read',8),stop(1432,-520,'work',10)),
+];
+const duties=new Map(COUNTY_REGULARS.map(job=>[job.id,job]));
+const drained=stop(1424,-520,'read',12,0,-1);
+const distance=(a:Vec2,b:Vec2)=>Math.hypot(a.x-b.x,a.z-b.z);
+
+function spawnLocal(job:Regular,index:number,time:number):CrowdPedestrian {
+  const [a,b]=job.stops,length=distance(a,b),fraction=(index*.37+time*.016)%1;
+  const x=a.x+(b.x-a.x)*fraction,z=a.z+(b.z-a.z)*fraction,heading=Math.atan2(b.x-a.x,a.z-b.z);
+  const route={a,b,length,heading}, itinerary={legs:[route],slots:1,closed:false};
+  const wardrobe=dressCivilian(crowdRandom((index+1)*239),undefined,job.role);
+  return {id:job.id,...wardrobe,x,z,heading,previous:{x,z,heading},health:100,mode:'walk',vx:0,vz:0,knockdownTimer:0,bodyTimer:0,downTime:0,
+    route,itinerary,leg:0,stopIndex:0,dwell:0,seated:0,engaged:false,progress:length*fraction,direction:1,walkSpeed:1.03+index%4*.11,panicFrom:{x,z},panicTimer:0,idleTimer:0,damageCooldown:0,
+    cloth:job.coat,skin:job.skin,phase:index*1.7,moving:true,generation:0};
+}
+type BankCast={city:CrowdPedestrian[];bridge:CrowdPedestrian[];rural:CrowdPedestrian[];locals:CrowdPedestrian[]};
+const casts=new WeakMap<GameState['county'],BankCast>();
+/** Restore the exact city residents on the way back. Both banks share the ordinary crowd and its rendering budget. */
+export function streamCountyResidents(s:GameState) {
+  let cast=casts.get(s.county);
+  const x=s.player.x;
+  if(x<500){if(cast)s.crowd=cast.city;return;}
+  if(x<565 && (!cast || s.crowd===cast.city))return;
+  if(!cast){
+    cast={city:s.crowd,bridge:[],rural:[],locals:COUNTY_REGULARS.map((job,i)=>spawnLocal(job,i,s.time))};
+    casts.set(s.county,cast);
+  }
+  const inland=x>(s.crowd===cast.rural?790:815);
+  const target=inland?cast.rural:cast.bridge;
+  if(s.crowd===target)return;
+  target.length=0;
+  const westEdge=inland?EAST_BANK-20:365;
+  for(const p of cast.city){
+    if(p.x>westEdge || p.friend || p.encounter || p.alarm || encounterCast.has(p.id) || p.id===CLUBGOER || p.id===DOORMAN)target.push(p);
+  }
+  // Residents keep their identity when the western approach goes to sleep behind the player.
+  target.push(...cast.locals.slice(0,Math.max(0,CROWD_LIMIT-target.length)));
+  s.crowd=target;
+}
+export function countyDuty(p:CrowdPedestrian,s:GameState,w:WorldDefinition,now:number):boolean {
+  const job=duties.get(p.id);
+  if(!job)return false;
+  const takingCover=s.county.sheltering && !!job.shelter;
+  const current=job.stops[p.dutyStop??0];
+  const mark=takingCover?job.shelter!:p.id==='county-drain-tender' && s.county.stage==='growers' && p.dutyStop===1?drained:current;
+  if(!clearFootSegment(p,mark,w,.47))return false;
+  const settled=p.id==='county-ditch-keeper' && s.county.survey==='filed'?'beckon':mark.pose;
+  p.activity={kind:'frontage',subject:p.id+'-shift',at:mark,look:{x:mark.x+mark.lookX,z:mark.z+mark.lookZ},started:now,
+    until:now+distance(p,mark)/p.walkSpeed+mark.seconds,pose:'walk',settled};
+  if(!takingCover)p.dutyStop=p.dutyStop===1?0:1;
+  return true;
+}
