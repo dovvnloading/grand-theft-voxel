@@ -567,6 +567,7 @@ function cityAudioContext(current: GameState, listener: { x: number; z: number }
   return {
     x: listener.x, z: listener.z, vehicleKind: vehicle?.kind, vehicleBody: rideBody(vehicle), vehicleHealth: vehicle?.health ?? 100,
     patrol, traffic, station: activeRadioStation().id, radioOn: settings.radioEnabled,
+    crowd: current.crowd, dialogueBusy: ui.dialogueBusy || current.recoveryTimer > 0,
     panic: count ? { count, x: px / count, z: pz / count } : undefined,
   };
 }

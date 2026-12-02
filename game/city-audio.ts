@@ -3,6 +3,7 @@ import { CITY_LANDMARKS, districtAt, type CityDistrictId } from './city-content'
 import { WORLD } from './world';
 import { RAILWAYS } from './rail-network';
 import { STREET_DRAINS } from './street-plan';
+import { PedestrianVoices, type StreetSpeaker } from './pedestrian-voices';
 import type { Vec2, VehicleKind } from './core/types';
 import type { RadioStationId } from './radio-content';
 
@@ -28,6 +29,8 @@ export interface CityAudioFrame {
   pursuit: 'clear' | 'alert' | 'pursuit' | 'searching' | 'cooldown';
   patrol?: Vec2; traffic: readonly TrafficSample[];
   station?: RadioStationId; radioOn: boolean; speaking: boolean;
+  crowd?: readonly StreetSpeaker[];
+  dialogueBusy?: boolean;
   /** Where a flame or extinguisher stream is running this frame. */
   flame?: Vec2; spray?: Vec2;
   /** Panicking pedestrians near the listener and where they are. */
@@ -166,6 +169,7 @@ export class CitySoundBank {
   private readonly loads = new AbortController();
   private readonly exterior: GainNode;
   private readonly exteriorFilter: BiquadFilterNode;
+  private readonly streetVoices: PedestrianVoices;
   private readonly nodes: AudioNode[] = [];
   private bed?: CityDistrictId;
   private bedCandidate?: CityDistrictId;
@@ -191,6 +195,7 @@ export class CitySoundBank {
     this.exterior = this.keep(context.createGain());
     this.exterior.connect(this.exteriorFilter);
     this.exteriorFilter.connect(buses.ambience);
+    this.streetVoices = new PedestrianVoices(context, this.exterior);
   }
 
   /** True once at least one take of this sound is decoded. */
@@ -257,6 +262,7 @@ export class CitySoundBank {
     this.frame = frame;
     const now = this.context.currentTime, p = frame.listener;
     const inside = frame.inVehicle;
+    this.streetVoices.update(frame.crowd, p, frame.speaking || !!frame.dialogueBusy || frame.pursuit !== 'clear' || !!frame.panic || (inside && Math.abs(frame.speed) > 8));
     this.target(this.exteriorFilter.frequency, inside ? 1300 : 18000, .18);
     this.target(this.exterior.gain, (inside ? .6 : 1) * (frame.speaking ? .55 : 1), .2);
 
@@ -325,6 +331,7 @@ export class CitySoundBank {
   }
 
   silence(): void {
+    this.streetVoices.silence();
     for (const source of this.shots) {
       try { source.stop(); } catch { /* Already stopped. */ }
     }
