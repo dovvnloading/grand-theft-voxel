@@ -1,5 +1,6 @@
 import { CITY_BOUNDS, CITY_LANDMARKS, districtAt, type CityDistrictId, type CityLandmark } from './city-content';
 import { assignBuildingForms, assignBuildingLayouts, cutBuildingLot, isNeighborhoodBuilding, type BuildingForm, type BuildingLayout } from './urban-plan';
+import { RAILWAY_TERMINALS, railwayLotLimits } from './rail-network';
 
 /** The original mission blocks and the wider city share collision and art footprints. */
 export interface WorldPoint { x: number; z: number }
@@ -74,6 +75,24 @@ function cityExpansion(): Collider[] {
       if (weighbridge) { if (!id) serial++; return; }
       const obstacle: Collider = { id: id ?? `city-${block.id}-${serial++}`, kind, x: block.x + dx, z: block.z + dz, width, depth, height,
         color: color ?? palette.walls[serial % palette.walls.length], accent: palette.accent, sign };
+      const railLimit = block.districtId === 'switchyard' ? railwayLotLimits(block.x, block.z) : undefined;
+      if (railLimit) {
+        // The railway is a shared right of way, not paint through occupied lots.
+        // Keep address IDs and the back wall fixed; move small yard stock intact.
+        const building = ['warehouse', 'garage', 'office', 'rowhouse'].includes(kind ?? '');
+        const overflow = obstacle.z + obstacle.depth / 2 - railLimit.maxZ;
+        if (overflow > 0) {
+          obstacle.z -= building ? overflow / 2 : overflow;
+          if (building) obstacle.depth -= overflow;
+        }
+        if (railLimit.maxX !== undefined) {
+          const overflowX = obstacle.x + obstacle.width / 2 - railLimit.maxX;
+          if (overflowX > 0) {
+            obstacle.x -= building ? overflowX / 2 : overflowX;
+            if (building) obstacle.width -= overflowX;
+          }
+        }
+      }
       if (!block.landmarkId && isNeighborhoodBuilding(obstacle)) cutBuildingLot(obstacle, block.districtId);
       result.push(obstacle);
     };
@@ -92,14 +111,14 @@ function cityExpansion(): Collider[] {
       if (block.layout % 2 === 0) {
         add('warehouse', -9, -9, 39, 38, 9 + block.layout * 1.5);
         add('container', 23, -15, 10, 26, 3.8);
-        add('container', 22, 12, 12, 12, 3.1);
+        add('container', 22, block.districtId === 'switchyard' ? 7 : 12, 12, 12, 3.1);
         add('utility', -24, 23, 7, 6, 2.1);
         add('dumpster', 24, 24, 4.5, 3, 2.1, undefined, 0x4d6b5d);
       } else {
         add('garage', 0, -20, 54, 17, 8);
         add('warehouse', -21, 8, 16, 32, 10 + block.layout);
         add('office', 22, 10, 14, 30, 8 + block.layout);
-        add('barricade', -13, 24, 5, 1.5, 1.1);
+        add('barricade', block.districtId === 'switchyard' ? -9 : -13, 24, 5, 1.5, 1.1);
       }
     } else if (block.districtId === 'low-ward') {
       if (block.layout % 2 === 0) {
@@ -165,8 +184,8 @@ function buildLandmark(site: CityLandmark, add: AddFootprint): void {
       break;
     case 'shipyard': case 'freight':
       building('warehouse', 49, 26, 12, -15);
-      add('container', -24, 13, 9, 20, 3.6);
-      add('container', 24, 13, 9, 20, 4.8);
+      add('container', -24, 13, 9, site.site === 'freight' ? 18 : 20, 3.6);
+      add('container', 24, 13, 9, site.site === 'freight' ? 18 : 20, 4.8);
       break;
     case 'scrapyard':
       building('warehouse', 34, 18, 8, -20);
@@ -265,6 +284,10 @@ export const WORLD: WorldDefinition = {
     { id: 'worker-shelter-bench', kind: 'cover', x: 224, z: 22, width: 6, depth: 2, height: 1.0, color: 0x7b6850 },
     { id: 'worker-shelter-lockers', kind: 'cover', x: 227.5, z: 29, width: 1.1, depth: 5, height: 2.2, color: 0x607a72 },
     ...cityExpansion(),
+    // Track-end buffer stops use matching custom railway art. There is no solid
+    // rail or crossing collider in any public carriageway or pedestrian crossing.
+    ...RAILWAY_TERMINALS.map(stop => ({ id: stop.id, kind: 'cover' as const, x: stop.x, z: stop.z,
+      width: stop.axis === 'x' ? 1.28 : 4.2, depth: stop.axis === 'x' ? 4.2 : 1.28, height: 1.11, color: 0x8d6e4c })),
   ],
 };
 
