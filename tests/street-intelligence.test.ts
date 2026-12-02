@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { actorSnapshots, createActor, stepActors } from '../game/core/actors';
+import { createM03ChapterState } from '../game/core/chapter';
 import { panicCrowd, stepCrowd, type CrowdPedestrian } from '../game/core/crowd';
 import { seeOpponent } from '../game/core/enemy-attention';
 import { clearFootSegment } from '../game/core/foot-navigation';
@@ -119,6 +120,28 @@ test('one passerby kneels beside an injured neighbor and breaks off when danger 
   assert.equal(helper.activity, undefined); assert.equal(helper.mode,'panic');
 });
 
+test('a resident walks to a free noticeboard, reads it, then leaves when startled', () => {
+  const {s,w} = lot(), [p] = residents(s,[{x:5,z:4}]);
+  w.obstacles = [Object.assign({id:'union-board',x:8,z:4,width:.5,depth:2,height:2.2},{detailKind:'noticeboard'})];
+  tickCrowd(s,w,230);
+  assert.equal(p.activity?.subject,'union-board'); assert.equal(p.activity?.pose,'read');
+  assert.ok(p.x > 6 && clearFootSegment(p,p,w));
+  panicCrowd(s,{x:5,z:5},12,w); assert.equal(p.activity,undefined);
+});
+
+test('friends find each other again after sheltering on the same side of a wall', () => {
+  const {s,w}=lot(), [a,b]=residents(s,[{x:6,z:3},{x:6,z:6}]);
+  a.friend=b.id; b.friend=a.id;
+  w.obstacles=[{id:'brick',x:4,z:4,width:1,depth:16,height:4}];
+  tickCrowd(s,w,5);
+  assert.equal(a.activity?.kind,'company');
+  panicCrowd(s,{x:1,z:4},22,w);
+  assert.ok(a.missingFriend && b.missingFriend);
+  tickCrowd(s,w,320);
+  assert.equal(a.activity?.subject,b.id); assert.equal(b.activity?.subject,a.id);
+  assert.equal(a.missingFriend,false);
+});
+
 function loseTarget(hidden: Vec2) {
   const {s,w} = lot();
   const enemy = createActor('collector', 'incident-hostile', {x:0,z:0}, Math.PI/2);
@@ -151,6 +174,21 @@ test('a call shares a location with an ally in earshot and expires without relay
   assert.equal(close.attention?.cue,'call'); assert.equal(close.attention?.subject,undefined);
   assert.deepEqual(close.lastKnown,{x:2,z:3}); assert.equal(far.attention,undefined);
   assert.ok(actorSnapshots(s).every(p => !('attention' in p)));
+});
+
+test('a Crown guard keeps looking long enough to confirm, then the two guards retain different evidence around a shipping container', () => {
+  const s = createM03ChapterState(WORLD);
+  stepGame(s,{...EMPTY_INPUT,interact:true},dt,WORLD);
+  Object.assign(s.player,{x:201,z:42,vehicleId:null});
+  const [lead,partner] = s.peds.filter(p=>p.role==='guard');
+  Object.assign(lead,{x:188,z:41,heading:Math.PI/2}); Object.assign(partner,{x:176,z:36,heading:-Math.PI/2});
+  for (let i=0;i<65;i++) stepGame(s,EMPTY_INPUT,dt,WORLD);
+  assert.equal(lead.mode,'chase'); assert.equal(partner.attention?.cue,'call');
+  for (let i=0;i<105;i++) stepGame(s,{...EMPTY_INPUT,moveZ:1,sprint:true},dt,WORLD);
+  for (let i=0;i<64;i++) stepGame(s,{...EMPTY_INPUT,moveX:-1,sprint:true},dt,WORLD);
+  assert.equal(lead.attention?.action,'investigate');
+  assert.deepEqual(partner.lastKnown,{x:201,z:42}); assert.ok(gap(lead.lastKnown,partner.lastKnown)>1);
+  assert.ok(gap(lead.lastKnown,s.player)>12); assert.equal(s.player.health,100);
 });
 
 test('two collectors exchange the lead and telegraph separate commitments against one target', () => {

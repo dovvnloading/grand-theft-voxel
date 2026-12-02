@@ -237,7 +237,10 @@ function updateGuard(guard: NpcState, s: GameState, dt: number, world: WorldDefi
   const subject = seen === worker && worker ? worker.id : 'player';
   const heard = !s.player.vehicleId && s.player.sprinting && hearsAt(guard, player, 7, world);
   if (seen || heard) {
-    if (seen) seeOpponent(guard, seen, subject, s, world, guard.awareness >= .99);
+    if (seen) {
+      seeOpponent(guard, seen, subject, s, world, guard.awareness >= .99);
+      if (guard.awareness < .99 && guard.mode !== 'chase') guard.searchTimer = 3.5;
+    }
     else hearOpponent(guard, player, s.time, 'sound');
     const sneakingTarget = s.foot.sneaking && (seen === player || seen === worker && worker?.mode === 'following');
     // A cautious pair gets over two seconds to react to the visible suspicion meter.
@@ -278,6 +281,10 @@ function updateGuard(guard: NpcState, s: GameState, dt: number, world: WorldDefi
     walkTo(guard, seen, 4.8, dt, s, world, 1.6); return;
   }
   if (guard.mode === 'suspicious') { guard.heading = Math.atan2(guard.lastKnown.x - guard.x, -(guard.lastKnown.z - guard.z)); return; }
+  if (guard.mode === 'patrol' && seen) {
+    // Give a first glimpse time to register before turning toward the next patrol point.
+    guard.heading = Math.atan2(seen.x - guard.x, guard.z - seen.z); return;
+  }
   const index = guard.id.endsWith('2') ? 1 : 0, route = M03_ENCOUNTER.guardPatrols[index];
   if (distance(guard, route[guard.patrolIndex]) < .6) guard.patrolIndex = (guard.patrolIndex + 1) % route.length;
   walkTo(guard, route[guard.patrolIndex], 1.8, dt, s, world);

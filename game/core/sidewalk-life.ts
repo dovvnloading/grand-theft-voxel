@@ -148,9 +148,9 @@ export function thinkNeighborhood(s: GameState, w: WorldDefinition, dt: number, 
         .sort((a,b) => gap(a,car) - gap(b,car));
       let waved = false;
       for (const p of listeners) {
-        const wave = !waved && streetLineOfSight(s, p, car, w);
+        const wave: boolean = !waved && streetLineOfSight(s, p, car, w);
         p.glance = { at:{x:car.x,z:car.z}, until:block.time + (wave ? 1.6 : .85), wave };
-        waved ||= wave;
+        if (wave) waved = true;
       }
       block.hornAfter = block.time + 4;
     }
