@@ -13,8 +13,11 @@ const report = { startedAt: new Date().toISOString(), origin, browser: '', cases
   limitations: ['The isolated arena exercises civilian reactions. Authored mission NPC overlays and smoke-clipped guard cones are private to the full GameRenderer and are not isolated visual fixtures.'] };
 let server, browser, page;
 const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
+// A full-page capture of the live game waits for a SwiftShader WebGL frame. That takes
+// about 5 s on a fast desktop and approaches Playwright's 30 s default on shared CI
+// runners, so captures get the same 90 s budget as the city review.
 const capture = async name => {
-  await page.screenshot({ path: path.join(output, `${name}.png`), fullPage: true }); report.screenshots.push(`${name}.png`);
+  await page.screenshot({ path: path.join(output, `${name}.png`), fullPage: true, timeout: 90_000 }); report.screenshots.push(`${name}.png`);
 };
 function observe(p, label) {
   p.on('pageerror', error => report.errors.push({ page: label, kind: 'pageerror', message: String(error) }));
