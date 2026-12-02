@@ -51,6 +51,8 @@ let lastEventId = state.eventSerial, pendingInteract = false;
 let pendingEquip: Equipment | undefined;
 let pendingAttack = false, pendingDodge = false, pendingCommand = false;
 let pendingReload = false, pendingWeaponCycle = false, pendingWeaponSlot: number | undefined;
+/** 0–1: how far the M05 rain front has rolled in. */
+let storyRain = 0;
 let activeSavePrefix = restored.prefix;
 let storedInventoryRevision = 0, storedSupplyTime = 0, inventorySaveAt = 0;
 let availableWeapons: WeaponId[] = [];
@@ -502,6 +504,8 @@ function handleEvent(event: GameEvent): void {
     if (event.key === 'm05_offer') ui.missionBanner('LEONARD MARR', 'Courtesy Call');
     if (event.key === 'm05_grabbed') ui.notify(event.text ?? '', `GRABBED ${event.value ?? 1} / 3`, 4);
     if (event.key === 'm05_taken') { audio.play('busted'); ui.notify(event.text ?? '', 'TAKEN', 7); }
+    if (event.key === 'm05_no_gun') ui.notify(event.text ?? '', 'NO GUN', 3);
+    if (event.key === 'm05_sidearm') ui.notify(event.text ?? '', 'ROOK SIDEARM', 6);
     if (event.key === 'm05_completed') completionPending = 'M05';
     if (['m05_paged', 'm05_seize', 'm05_dispatch', 'm05_clear', 'm05_completed'].includes(event.key)) saveCheckpoint();
   }
@@ -629,7 +633,13 @@ function frame(now: number): void {
     }
   }
   const vehicle = activeVehicle(current);
-  const climate = climateAt(current.time, true, settings.season, settings.weather);
+  const forecast = climateAt(current.time, true, settings.season, settings.weather);
+  // Marr's meeting is set in the rain. With weather on auto, a front rolls in from his page until Mara breaks free.
+  const rainScene = started && settings.weather === 'auto' && !current.city.freeRoam && (current.campaign.courtesy === 'paged' || current.campaign.courtesy === 'seized');
+  if (!paused) storyRain = Math.max(0, Math.min(1, storyRain + (rainScene ? dt : -dt) / 8));
+  const climate = storyRain > 0 && !['rain', 'storm', 'snow'].includes(forecast.weather)
+    ? { ...forecast, previousSeason: forecast.season, previousWeather: forecast.weather, weather: 'rain' as const, blend: storyRain * storyRain * (3 - 2 * storyRain) }
+    : forecast;
   const audioPaused = paused || !started || document.hidden;
   if (!audioPaused) radioPriority = Math.max(0, radioPriority - dt);
   const radioStatus = carRadio.update({

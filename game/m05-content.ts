@@ -7,13 +7,13 @@ export const M05_MISSION = {
   summary: 'Captain Marr wants the book back. Hear his offer, refuse it, and get away from the men he brought.',
 } as const;
 
-/** The archive forecourt stands in for the canon underpass: the city has no underpass geometry yet. */
+/** The meeting happens under the unfinished flyover that crosses the Dispatch Archive's front lot (archive-overpass.ts). */
 export const M05_SITE = {
-  /** Marr's unmarked sedan idles in the Dispatch Archive forecourt, facing the motor pool. */
-  car: { x: -366, z: -419 },
+  /** Marr's unmarked sedan idles at the deck's edge with the heater running and his door open. */
+  car: { x: -366, z: -421.5 },
   carHeading: -Math.PI / 2,
-  /** Two of his men wait under the archive frontage, where an attentive player sees them first. */
-  officers: [{ x: -351, z: -431 }, { x: -346, z: -431.5 }],
+  /** Two of his men wait in the shadow of the pillars on either side of him. An attentive player sees them first. */
+  officers: [{ x: -353.6, z: -423.3 }, { x: -380.9, z: -423.3 }],
   /** He leaves calmly by the street grid; the car is removed once it is out of the scene. */
   exit: { x: -160, z: -480 },
   labels: { meet: 'MARR · DISPATCH ARCHIVE', talk: 'MARR · UNMARKED SEDAN', escape: 'ANY VEHICLE', pursuit: 'BLUE ROOM PURSUIT', denny: 'DENNY · DISPATCH DESK' },
@@ -42,6 +42,10 @@ const offerTimes = (SCENE_TIMES as Readonly<Record<string, readonly number[]>>).
 export const OFFER_SECONDS = (offerTimes?.at(-1) ?? 30) + .4;
 /** Denny's desk stays his until the pistol scene has played out. */
 export const DENNY_SECONDS = (SCENE_TIMES as Readonly<Record<string, readonly number[]>>).m05_denny?.at(-1) ?? 22;
+/** "Here." Denny puts his father's pistol in her hand on his fifth line. */
+export const DENNY_HANDOFF_SECONDS = (SCENE_TIMES as Readonly<Record<string, readonly number[]>>).m05_denny?.[4] ?? 10.35;
+export const NO_GUN_TEXT = 'No gun yet. Strike or dodge when they reach for you.';
+export const SIDEARM_TEXT = 'Denny’s father’s pistol. Loaded, with a full box behind it.';
 
 export const M05_DIALOGUE: Readonly<Record<string, readonly DialogueLine[]>> = {
   m05_paged: [

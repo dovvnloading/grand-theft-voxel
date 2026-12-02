@@ -1,9 +1,11 @@
 import { APRON, TEST_DONE } from '../siren-test';
 import { DENNY_DESK } from '../content';
-import { COURTESY_RULES as R, DENNY_SECONDS, M05_SITE, MARR_CAR, OFFER_SECONDS, OFFICER_IDS } from '../m05-content';
+import { COURTESY_RULES as R, DENNY_HANDOFF_SECONDS, DENNY_SECONDS, M05_SITE, MARR_CAR, OFFER_SECONDS, OFFICER_IDS, SIDEARM_TEXT } from '../m05-content';
+import { WEAPONS } from '../weapon-catalog';
 import { clearFootSegment } from './foot-navigation';
 import { createActor, walkTo } from './actors';
 import { applyPlayerDamage, hasCombatStatus } from './combat';
+import { equipWeapon } from './weapons';
 import { distanceToVehicle } from './vehicle-footprint';
 import type { CourtesyStage, GameEvent, GameState, NpcState, Objective, Vec2, WorldDefinition } from './types';
 
@@ -20,11 +22,11 @@ export interface Mission05Hooks {
 export interface Mission05Interaction { action: 'm05_talk' | 'm05_denny'; prompt: string }
 
 /** Transient scene state. A checkpoint retry clears it, so a retry starts with no grabs. */
-interface Scene { talking: boolean; talk: number; grabs: number; debrief: number }
+interface Scene { talking: boolean; talk: number; grabs: number; debrief: number; handoff: boolean }
 const scenes = new WeakMap<GameState, Scene>();
 function scene(s: GameState): Scene {
   let current = scenes.get(s);
-  if (!current) { current = { talking: false, talk: 0, grabs: 0, debrief: 0 }; scenes.set(s, current); }
+  if (!current) { current = { talking: false, talk: 0, grabs: 0, debrief: 0, handoff: false }; scenes.set(s, current); }
   return current;
 }
 export function resetCourtesyScene(s: GameState): void { scenes.delete(s); }
@@ -46,6 +48,24 @@ export const marrCar = (s: GameState) => s.vehicles.find(car => car.id === MARR_
 export const officersExpected = (stage: CourtesyStage) => stage === 'paged' || stage === 'seized';
 /** The seizure, the chase, the drive home and Denny's scene are one story encounter: no tickets or city jobs start. */
 export const courtesyBusy = (s: GameState) => ['seized', 'escape', 'return'].includes(s.campaign.courtesy) || courtesyDebrief(s);
+/** Marr's trap is fists, feet and running: Mara has no gun yet. The simulation holsters and refuses weapons. */
+export const courtesyUnarmed = (s: GameState) => s.campaign.courtesy === 'seized';
+
+/** Denny's father's pistol is the catalog Rook Sidearm: a full magazine and at least a starting box behind it. */
+function loadRookSidearm(s: GameState): void {
+  const pistol = WEAPONS.sidearm, ammo = s.combat.ammo.sidearm;
+  ammo.magazine = pistol.magazineSize; ammo.reserve = Math.max(ammo.reserve, pistol.startingReserve);
+}
+/** "Here." The pistol goes into her hand. Any street weapon is put away first. */
+function drawRookSidearm(s: GameState, hooks: Pick<Mission05Hooks, 'emit'>): void {
+  if (s.arsenal.equipped !== 'unarmed') equipWeapon(s, 'unarmed');
+  const combat = s.combat;
+  if (combat.equipped !== 'sidearm') {
+    combat.equipped = 'sidearm'; combat.reloadTimer = 0; combat.reloadWeapon = null; combat.burstRemaining = 0; combat.burstWeapon = null;
+    combat.cooldown = Math.max(combat.cooldown, .18);
+  }
+  hooks.emit('mission', 'm05_sidearm', { text: SIDEARM_TEXT });
+}
 
 export function spawnOfficers(s: GameState): void {
   OFFICER_IDS.forEach((id, index) => {
@@ -82,7 +102,8 @@ export function performCourtesy(s: GameState, action: Mission05Interaction['acti
     s.player.heading = headingTo(s.player, marrCar(s) ?? M05_SITE.car);
     hooks.emit('mission', 'm05_offer'); return;
   }
-  s.campaign.courtesy = 'done'; s.stats.completedJobs++; scene(s).debrief = DENNY_SECONDS;
+  const current = scene(s); current.debrief = DENNY_SECONDS; current.handoff = true;
+  s.campaign.courtesy = 'done'; s.stats.completedJobs++; loadRookSidearm(s);
   hooks.checkpoint(); hooks.emit('mission', 'm05_denny'); hooks.emit('mission', 'm05_completed');
 }
 
@@ -175,6 +196,8 @@ function pageReady(s: GameState): boolean {
 export function updateCourtesy(s: GameState, dt: number, w: WorldDefinition, hooks: Mission05Hooks): void {
   const c = s.campaign, debrief = scenes.get(s);
   if (debrief && debrief.debrief > 0) debrief.debrief = Math.max(0, debrief.debrief - dt);
+  // The handoff waits for "Here." or for the scene to end, whichever the presentation reaches first.
+  if (debrief?.handoff && (debrief.debrief === 0 || DENNY_SECONDS - debrief.debrief >= DENNY_HANDOFF_SECONDS)) { debrief.handoff = false; drawRookSidearm(s, hooks); }
   if (!s.mission.completed || s.city.freeRoam || c.courtesy === 'locked' && !pageReady(s) || c.courtesy === 'done' && !officers(s).length && !marrCar(s)) return;
   const here = position(s), car = marrCar(s);
   // Marr leaves the frame on his own schedule; his men leave once Mara is gone.

@@ -8,8 +8,8 @@ import { applyPlayerDamage, createCombatState, hasCombatStatus, hasMissingAmmo, 
 import { createCrowd, damageCivilian, panicCrowd, stepCrowd } from './crowd';
 import { sweptVehiclePedestrianContact } from './pedestrian-impact';
 import { interactMission03, mission03Interaction, updateMission03, type Mission03Hooks } from './mission03';
-import { alarmCourtesy, courtesyBusy, courtesyInteraction, courtesyOwnsHeat, courtesyPursuitCleared, performCourtesy, resetCourtesyScene, updateCourtesy, type Mission05Hooks } from './mission05';
-import { COURTESY_RULES, M05_SITE, MARR_CAR, MARR_MODEL } from '../m05-content';
+import { alarmCourtesy, courtesyBusy, courtesyInteraction, courtesyOwnsHeat, courtesyPursuitCleared, courtesyUnarmed, performCourtesy, resetCourtesyScene, updateCourtesy, type Mission05Hooks } from './mission05';
+import { COURTESY_RULES, M05_SITE, MARR_CAR, MARR_MODEL, NO_GUN_TEXT } from '../m05-content';
 import { DENNY_DESK, HARBOR_PHONE } from '../content';
 import { awaitingTicket, canRecoverBag, interactPrologue, prologueInteraction, prologueObjective } from './prologue';
 import { clearFootSegment } from './foot-navigation';
@@ -1091,6 +1091,12 @@ export function stepGame(s: GameState, input: GameInput, dt: number, w: WorldDef
       recordWitnessedViolence(s, { x: extra?.x ?? s.player.x, z: extra?.z ?? s.player.z }, w);
   };
   const gunfire = (p: Vec2, radius: number) => { panicCrowd(s, p, radius); alertActorsToNoise(s, p, radius, combatEmit); recordWitnessedViolence(s, p, w, true, radius); };
+  // Marr's men are taking her alive and Mara has no gun yet: the seizure holsters anything in hand and refuses a draw.
+  if (!s.city.freeRoam && courtesyUnarmed(s)) {
+    if (input.equip && input.equip !== 'unarmed' || input.weaponCycle || input.weaponSlot !== undefined && input.weaponSlot !== 0) emit(s, 'mission', 'm05_no_gun', { text: NO_GUN_TEXT });
+    const holster = s.combat.equipped !== 'unarmed' || s.arsenal.equipped !== 'unarmed';
+    input = { ...input, equip: undefined, weaponCycle: false, weaponSlot: holster ? 0 : undefined };
+  }
   // Two arsenals share one trigger. Drawing from either holsters the other, so
   // a single press can never fire a street-supply weapon and a catalog weapon together.
   if (input.equip && !equipWeapon(s, input.equip) && input.equip !== 'unarmed')

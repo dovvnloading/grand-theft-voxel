@@ -6,7 +6,10 @@ import { EMPTY_INPUT, FIXED_STEP, interact, interactionPrompt, objectiveFor, ste
 import { restoreSave, serializeSave } from '../game/core/save';
 import type { GameInput, GameState, Vec2 } from '../game/core/types';
 import { DENNY_DESK } from '../game/content';
-import { COURTESY_RULES, DENNY_SECONDS, M05_SITE, MARR_CAR, MARR_MODEL, OFFER_SECONDS, OFFICER_IDS } from '../game/m05-content';
+import { COURTESY_RULES, DENNY_HANDOFF_SECONDS, DENNY_SECONDS, M05_SITE, MARR_CAR, MARR_MODEL, OFFER_SECONDS, OFFICER_IDS } from '../game/m05-content';
+import { ARCHIVE_OVERPASS, OVERPASS_PILLAR_PREFIX, besideOverpass } from '../game/archive-overpass';
+import { distanceToVehicle } from '../game/core/vehicle-footprint';
+import { WEAPONS } from '../game/weapon-catalog';
 import { APRON, TEST_DONE } from '../game/siren-test';
 import { WORLD } from '../game/world';
 
@@ -103,6 +106,36 @@ test('Marr pages only after the Siren Test, once Mara is clear of Bell Auto and 
   assert.equal(resumed.campaign.courtesy, 'paged');
   assert.deepEqual(officers(resumed).map(actor => actor.mode), ['waiting', 'waiting']);
   assert.ok(marr(resumed), 'a reload puts Marr back at the archive');
+});
+
+test('Marr waits under the unfinished flyover, his men in the shadow of its pillars', () => {
+  const pillars = WORLD.obstacles.filter(obstacle => obstacle.id.startsWith(OVERPASS_PILLAR_PREFIX));
+  assert.equal(pillars.length, ARCHIVE_OVERPASS.pillars.length, 'every pillar is solid');
+  assert.ok(pillars.every(pillar => pillar.height === ARCHIVE_OVERPASS.clearance && Math.abs(pillar.z - ARCHIVE_OVERPASS.z) < 1e-9));
+  const s = paged(), car = marr(s)!;
+  assert.ok(Math.abs(car.z - ARCHIVE_OVERPASS.z) < ARCHIVE_OVERPASS.width / 2 + 1, 'the sedan idles at the deck’s street edge');
+  for (const pillar of pillars) assert.ok(distanceToVehicle(pillar, car) > ARCHIVE_OVERPASS.pillarSize / 2 + .5, `${pillar.id} leaves the sedan room`);
+  for (const actor of officers(s)) {
+    assert.ok(besideOverpass(actor.x, actor.z), `${actor.id} waits under the deck`);
+    assert.ok(Math.min(...pillars.map(pillar => distance(pillar, actor))) < 3.5, `${actor.id} stands by a pillar`);
+  }
+});
+
+test('Mara has no gun in Marr’s trap: the seizure holsters her weapon and refuses a draw', () => {
+  const s = paged(); atMarr(s);
+  press(s, { weaponSlot: 1 });
+  assert.equal(s.combat.equipped, 'sidearm', 'before the trap springs she carries what she likes');
+  press(s, { interact: true });
+  advance(s, OFFER_SECONDS + .2);
+  assert.equal(s.campaign.courtesy, 'seized');
+  assert.equal(s.combat.equipped, 'unarmed', 'the seizure puts it away');
+  press(s, { weaponSlot: 1 });
+  assert.equal(s.combat.equipped, 'unarmed');
+  press(s, { weaponCycle: true });
+  assert.equal(s.combat.equipped, 'unarmed');
+  assert.ok(heard(s).includes('m05_no_gun'));
+  takeCar(s); step(s);
+  assert.equal(s.campaign.courtesy, 'escape');
 });
 
 test('Marr talks while his men drift in behind Mara, then the trap springs on his last line', () => {
@@ -223,9 +256,14 @@ test('any car ends the seizure, the unmarked chase follows, and Denny closes the
   assert.equal(s.player.vehicleId, null);
   Object.assign(s.player, DENNY_DESK);
   assert.equal(interactionPrompt(s, WORLD), 'Talk to Denny');
+  s.combat.ammo.sidearm = { magazine: 0, reserve: 0 };
   press(s, { interact: true });
   assert.equal(s.campaign.courtesy, 'done');
   assert.equal(s.stats.completedJobs, jobs + 1);
+  // Denny's father's pistol is loaded before he says a word, so a reload mid-scene keeps it.
+  assert.deepEqual(s.combat.ammo.sidearm, { magazine: WEAPONS.sidearm.magazineSize, reserve: WEAPONS.sidearm.startingReserve });
+  assert.equal(restoreSave(serializeSave(s), WORLD).combat.ammo.sidearm.magazine, WEAPONS.sidearm.magazineSize);
+  assert.notEqual(s.combat.equipped, 'sidearm', 'her hands are empty until he says “Here.”');
   assert.ok(heard(s).includes('m05_denny') && heard(s).includes('m05_completed'));
   assert.equal(restoreSave(serializeSave(s), WORLD).campaign.courtesy, 'done');
   // While Denny hands over the pistol, his desk is his: no dispatch slip can interrupt the scene.
@@ -233,6 +271,9 @@ test('any car ends the seizure, the unmarked chase follows, and Denny closes the
   assert.doesNotMatch(interactionPrompt(s, WORLD) ?? '', /dispatch/i);
   press(s, { interact: true });
   assert.equal(s.sideJob.active, false, 'E during the scene does not take a slip');
+  advance(s, DENNY_HANDOFF_SECONDS + .1);
+  assert.equal(s.combat.equipped, 'sidearm', 'the Rook Sidearm is in her hand');
+  assert.ok(heard(s).includes('m05_sidearm'));
   advance(s, DENNY_SECONDS);
   assert.notEqual(objectiveFor(s, WORLD).title, 'Hear Denny out');
   assert.match(interactionPrompt(s, WORLD) ?? '', /dispatch/i, 'Denny’s dispatch desk opens again');

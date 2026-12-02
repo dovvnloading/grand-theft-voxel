@@ -13,6 +13,8 @@ import { dressCourt, gardenFeature } from './street-courts';
 import { bakeDistrictIrradiance, type CityLamp, type LightBlocker } from './district-irradiance';
 import { railwayAt } from '../rail-network';
 import { buildRailway } from './railway';
+import { buildOverpassFootings } from './archive-overpass';
+import { OVERPASS_PILLAR_PREFIX } from '../archive-overpass';
 import { buildWaterfrontDetails, dressFreighter } from './waterfront-details';
 import { drivewayAt } from '../street-plan';
 import { buildStreetNetwork } from './street-network';
@@ -423,6 +425,7 @@ export function createCity(scene: THREE.Scene, uniforms = cityUniforms()): CityV
     if (o.kind === 'street-detail') return;
     if (o.id === 'bell-infield') return;
     if (o.id.startsWith('railway-buffer-')) return;
+    if (o.id.startsWith(OVERPASS_PILLAR_PREFIX)) return;
     if (streetProp(o)) return;
     if (o.kind === 'container') { container(o); return; }
     if (o.kind === 'fence') { fence(o); return; }
@@ -624,6 +627,7 @@ export function createCity(scene: THREE.Scene, uniforms = cityUniforms()): CityV
     }
   }
   buildRailway(b);
+  buildOverpassFootings(b, pool);
 
   // Crown's service yard is a physical encounter space, including the usable
   // cutaway shelter. Low perimeter panels contrast with opaque cover stacks.
