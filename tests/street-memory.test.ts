@@ -171,7 +171,7 @@ for (const site of [
 ] as const) {
   test('the director can cast a ' + site.kind + ' on real streets in ' + site.district, () => {
     const s=createGame(WORLD); s.vehicles[0].driver=null;
-    const streets = [{x:site.x,z:site.z}];
+    const streets: Vec2[] = [{x:site.x,z:site.z}];
     if (site.kind === 'carjacking') {
       for (const car of s.vehicles) if (car.role==='parked' && districtAt(car.x,car.z)?.id==='breakwater')
         streets.push({x:car.x+4,z:car.z+9});

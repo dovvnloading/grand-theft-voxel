@@ -13,13 +13,12 @@ export function updateEncounter(refs: Record<string, HTMLElement>, state: GameSt
   const foot = !state.player.vehicleId;
   const playing = !refs.hud.inert && !refs.hud.hidden && refs['arsenal-menu'].hidden;
   const marker = refs['neighbor-mark'], marked = playing && !state.safehouse.inside && streetMark(state);
-  marker.hidden = true;
-  if (marked && Math.hypot(marked.at.x-state.player.x, marked.at.z-state.player.z) < 28) {
-    const p = project(marked.at.x,marked.at.z,2);
-    if (p.visible) {
-      marker.hidden = false; marker.textContent = marked.text;
-      marker.style.transform = 'translate(' + p.x + 'px,' + (p.y-12) + 'px) translate(-50%,-100%)';
-    }
+  const markerAt = marked && Math.hypot(marked.at.x-state.player.x,marked.at.z-state.player.z)<28
+    ? project(marked.at.x,marked.at.z,2) : undefined;
+  marker.hidden = !markerAt?.visible;
+  if (marked && markerAt?.visible) {
+    if (marker.textContent !== marked.text) marker.textContent = marked.text;
+    marker.style.transform = 'translate(' + markerAt.x + 'px,' + (markerAt.y-12) + 'px) translate(-50%,-100%)';
   }
   const active = state.campaign.workerRecruited || state.campaign.stage === 'm03_reach_worker';
   const guards = state.peds.filter(ped => ped.role === 'guard' && ped.health > 0 && ped.mode !== 'retreat');
