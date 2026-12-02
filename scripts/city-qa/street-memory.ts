@@ -5,6 +5,7 @@ import { WORLD } from '../../game/world';
 import { createGame, EMPTY_INPUT, FIXED_STEP, interactionPrompt, stepGame } from '../../game/core/simulation';
 import { restoreSave, serializeSave } from '../../game/core/save';
 import { residentName } from '../../game/core/street-memory';
+import { streetLineOfSight } from '../../game/core/street-senses';
 import { vehicleExitPositions } from '../../game/core/vehicle-footprint';
 import { climateAt } from '../../game/climate';
 import type { GameInput } from '../../game/core/types';
@@ -48,9 +49,15 @@ function meetAgain() {
   Object.assign(same,ownerMark,{mode:'idle',activity:undefined,routineAfter:1000,heading:Math.PI/2});
   s.vehicles[0].driver=null; Object.assign(s.player,{x:door.x+45,z:door.z,vehicleId:null,health:40});
   s.time+=90; s.street.history.rng=1972; tick();
-  Object.assign(s.player,{x:ownerMark.x+4,z:ownerMark.z,vehicleId:null});
+  // Return to the same clear strip of pavement where Mara just handed the keys back.
+  // The shop wall is close behind it. A position farther east can put Mara inside the shop.
+  Object.assign(s.player,maraMark,{vehicleId:null});
   s.time+=1;
   for(let i=0;i<140 && !(s.street.aid && s.street.aid.settled>0);i++) tick();
+  if (!s.street.aid?.settled) throw Error('Reunion did not reach first aid: '+JSON.stringify({
+    memory:s.street.history.people[same.id],rng:s.street.history.rng,time:s.time,helper:same.mode,
+    resident:[same.x,same.z],mara:[s.player.x,s.player.z,s.player.health],lineOfSight:streetLineOfSight(s,same,s.player,WORLD)
+  }));
 }
 addEventListener('keydown',e=>{
   if (e.repeat) return;
