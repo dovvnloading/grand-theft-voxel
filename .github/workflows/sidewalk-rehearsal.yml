@@ -16,4 +16,4 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npx tsc --noEmit
-      - run: node --import tsx --test tests/crowd.test.ts tests/street-memory.test.ts tests/sidewalk-life.test.ts
+      - run: node --import tsx --test tests/crowd.test.ts tests/street-memory.test.ts tests/street-intelligence.test.ts tests/street-encounters.test.ts
