@@ -37,6 +37,7 @@ export interface CrowdPedestrian extends Vec2, Wardrobe {
   moving: boolean; generation: number; seated: number; encounter?: StreetMemory;
   stopIndex: number; dwell: number; leaving?: StreetMark; engaged: boolean;
   blockedTime?: number;
+  squeezeFor?: number;
   dutyStop?: 0 | 1;
   friend?: string; activity?: SidewalkActivity; routineAfter?: number; checkedOn?: string; alarm?: CivilianAlarm;
   missingFriend?: boolean;
@@ -211,11 +212,11 @@ function walkClear(ped: CrowdPedestrian, dx: number, dz: number, traffic: LocalT
 }
 /** Respect the whole local crowd on detours, social errands and panic steps too. */
 function walkAmong(ped: CrowdPedestrian, dx: number, dz: number, traffic: LocalTraffic, world: WorldDefinition,
-  neighbors: Neighbors, speed = ped.walkSpeed, horizon = 1.05): boolean {
+  neighbors: Neighbors, speed = ped.walkSpeed, horizon = 1.05, spacing = 1.08): boolean {
   if (!neighbors.length) return walkClear(ped,dx,dz,traffic,world);
   const step = steerStep(ped,dx,dz,speed,neighbors,(x,z,divert) =>
     !(divert && entersRoad(ped,x,z,world)) && clearFootSegment(ped,{x,z},world,PEDESTRIAN_RADIUS)
-    && !blockingVehicle({x,z},traffic),horizon);
+    && !blockingVehicle({x,z},traffic),horizon,spacing);
   return !!step && walkClear(ped,step.x,step.z,traffic,world);
 }
 /** Scripted movement outside the crowd step uses the same footprint and static clearance. */
@@ -227,7 +228,7 @@ function approach(ped: CrowdPedestrian, target: Vec2, dt: number, traffic: Local
   const dx = target.x - ped.x, dz = target.z - ped.z, gap = Math.hypot(dx, dz);
   if (gap < .01) return true;
   const step = Math.min(1, ped.walkSpeed * dt / gap);
-  return walkAmong(ped, dx * step, dz * step, traffic, world, neighbors,ped.walkSpeed,Math.min(1.05,gap/ped.walkSpeed))
+  return walkAmong(ped, dx * step, dz * step, traffic, world, neighbors,ped.walkSpeed,Math.min(1.05,gap/ped.walkSpeed),ped.post || ped.squeezeFor ? 1.08 : 1.48)
     && distanceSq(ped,target) < .0001;
 }
 function currentMark(ped: CrowdPedestrian): StreetPost | StreetMark | undefined {
@@ -240,6 +241,12 @@ export function streetActivity(ped: CrowdPedestrian) {
 
 function followPath(ped: CrowdPedestrian, dt: number, traffic: LocalTraffic, world: WorldDefinition, neighbors: Neighbors, player?: Vec2) {
   const path = ped.returnPath!, target = path[0];
+  if (!ped.post && neighbors.some(b=>distanceSq(b.person,target)<1.08**2 &&
+      Math.hypot(b.vx,b.vz)<.2)) {
+    if (path.length>1 && pavementClear(ped,path[1],traffic,world)) path.shift();
+    else ped.returnPath=undefined;
+    return;
+  }
   const dx = target.x - ped.x, dz = target.z - ped.z, distance = Math.hypot(dx, dz);
   const fraction = distance > 0 ? Math.min(1, ped.walkSpeed * dt / distance) : 0;
   const step = { x: ped.x + dx * fraction, z: ped.z + dz * fraction };
@@ -341,6 +348,7 @@ function reserveMarks(crowd: CrowdPedestrian[], occupied: Reservations) {
 }
 function walkRoute(ped: CrowdPedestrian, dt: number, traffic: LocalTraffic, world: WorldDefinition,
   neighbors: Neighbors, occupied: Reservations, flow: PedestrianFlow, player?: Vec2): void {
+  if (ped.squeezeFor) ped.squeezeFor=Math.max(0,ped.squeezeFor-dt);
   if (ped.post) { resumePost(ped, ped.post, dt, traffic, world, occupied, neighbors, player); return; }
   if (ped.mode === 'idle' && ped.idleTimer > 0) return;
   if (ped.returnPath?.length) {
@@ -354,11 +362,12 @@ function walkRoute(ped: CrowdPedestrian, dt: number, traffic: LocalTraffic, worl
   const nearX = route.a.x + rx * projection, nearZ = route.a.z + rz * projection;
   const offset = (ped.x - nearX) ** 2 + (ped.z - nearZ) ** 2;
   if (offset > 2.7 ** 2 || (offset > .0064 && !neighbors.length)) {
-    let join={x:nearX,z:nearZ};
-    if (blockingVehicle(join,traffic)) {
-      for (const along of [3,6,10,-3,-6,-10]) {
+    let join=neighbors.length ? routePosition(route,clamp(projection+ped.direction*4,0,route.length)) : {x:nearX,z:nearZ};
+    const occupiedJoin=(point:Vec2)=>blockingVehicle(point,traffic) || neighbors.some(b=>distanceSq(point,b.person)<1.48**2);
+    if (occupiedJoin(join)) {
+      for (const along of [6,10,3,-3,-6,-10]) {
         const candidate=routePosition(route,clamp(projection+ped.direction*along,0,route.length));
-        if (!blockingVehicle(candidate,traffic)) { join=candidate; break; }
+        if (!occupiedJoin(candidate)) { join=candidate; break; }
       }
     }
     travelTo(ped, join, dt, traffic, world, neighbors, player); return;
@@ -389,11 +398,13 @@ function walkRoute(ped: CrowdPedestrian, dt: number, traffic: LocalTraffic, worl
   if (neighbors.length && (next !== projection || offset > .0001)) {
     // Aim ahead along the leg. Forcing a sidestep back to its starting point
     // while someone still occupies the lane makes two walkers oscillate.
-    const ahead = routePosition(route,clamp(projection + ped.direction * 2.5,0,route.length));
+    const ahead = routePosition(route,clamp(projection + ped.direction * 3.4,0,route.length));
     const ax=ahead.x-ped.x, az=ahead.z-ped.z, length=Math.hypot(ax,az);
-    const step=Math.min(length,ped.walkSpeed*dt);
-    if (length > .001 && !walkAmong(ped,ax/length*step,az/length*step,traffic,world,neighbors,ped.walkSpeed,Math.min(1.05,length/ped.walkSpeed))) {
+    const pace=ped.squeezeFor ? ped.walkSpeed*.65 : ped.walkSpeed;
+    const step=Math.min(length,pace*dt);
+    if (length > .001 && !walkAmong(ped,ax/length*step,az/length*step,traffic,world,neighbors,pace,Math.min(1.5,length/pace),ped.squeezeFor ? 1.08 : 1.48)) {
       ped.blockedTime=(ped.blockedTime ?? 0)+dt;
+      if (ped.blockedTime>.45 && !ped.squeezeFor) ped.squeezeFor=1.1;
       if (ped.blockedTime > 1.8 + ped.phase*.12) {
         ped.direction=ped.direction===1 ? -1 : 1; ped.blockedTime=undefined;
       }

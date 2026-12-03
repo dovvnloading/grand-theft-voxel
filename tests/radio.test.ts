@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, statSync } from 'node:fs';
-import { availableStations, RADIO_STATIONS } from '../game/radio-content';
+import { availableStations, PUBLIC_NUISANCE, RADIO_STATIONS } from '../game/radio-content';
 import { onAir, RadioSchedule, type RadioFrame } from '../game/radio';
 
 const blue = RADIO_STATIONS[0];
@@ -52,9 +52,43 @@ test('the dial shares airtime across stations and freezes when paused', () => {
   assert.equal(locked.level, frame.volume);
 });
 
+test('Dead Air plays the full show before each rotating record', () => {
+  const deadAir = RADIO_STATIONS[4];
+  const recordings = Object.fromEntries([...PUBLIC_NUISANCE, ...deadAir.tracks].map(([id]) => [id, 10]));
+  for (const [recordIndex, [recordId]] of deadAir.tracks.entries()) {
+    const episodeStart = recordIndex * 90;
+    for (const [sceneIndex, [id, title]] of PUBLIC_NUISANCE.entries()) {
+      assert.deepEqual(onAir(deadAir, recordings, episodeStart + sceneIndex * 10 + 3), {
+        id, title, duration: 10, offset: 3, spoken: true,
+      });
+    }
+    assert.equal(onAir(deadAir, recordings, episodeStart + 80)?.id, recordId);
+  }
+  assert.equal(onAir(deadAir, recordings, 450)?.id, 'da-pn-open');
+  assert.equal(onAir(deadAir, { ...recordings, 'da-pn-open': 0 }, 0)?.id, 'mus-da-04');
+});
+
+test('Dead Air leaves its callers in order and ducks the broadcast for priority audio', () => {
+  const deadAir = RADIO_STATIONS[4];
+  const recordings = { 'id-dead-air': 1.5, ...Object.fromEntries(PUBLIC_NUISANCE.map(([id]) => [id, 10])) };
+  const radio = new RadioSchedule();
+  const talking = { ...frame, station: deadAir, district: 'low-ward' as const };
+  assert.equal(radio.update({ ...talking, dt: 9 }, recordings).track?.id, 'da-pn-open');
+  const duringScene = radio.update({ ...talking, dt: 6 }, recordings);
+  assert.equal(duringScene.track?.id, 'da-pn-pressure');
+  assert.equal(duringScene.level, talking.volume);
+  assert.equal(duringScene.secondary, undefined);
+  assert.equal(duringScene.caption, undefined);
+  const duringPursuit = radio.update({ ...talking, dt: 1, priority: true }, recordings);
+  assert.equal(duringPursuit.track?.offset, 6);
+  assert.equal(duringPursuit.level, talking.volume * .33);
+});
+
 test('every shipped preset rotates through at least five playable songs', () => {
   const release = new URL('../public/radio/', import.meta.url);
   const shipped = JSON.parse(readFileSync(new URL('manifest.json', release), 'utf8'));
+  for (const [id] of PUBLIC_NUISANCE) assert.ok(shipped[id] > 0, id);
+  const episodeDuration = PUBLIC_NUISANCE.reduce((total, [id]) => total + shipped[id], 0);
   for (const station of RADIO_STATIONS) {
     const playable = station.tracks.filter(([id]) => Number.isFinite(shipped[id]) && shipped[id] > 0);
     assert.ok(playable.length >= 5, `${station.name} has ${playable.length} playable songs`);
@@ -63,6 +97,7 @@ test('every shipped preset rotates through at least five playable songs', () => 
     assert.ok(first, station.name);
     let elapsed = -first.offset;
     for (const [id, title] of playable) {
+      if (station.id === 'dead-air') elapsed += episodeDuration;
       const playing = onAir(station, shipped, elapsed + shipped[id] / 2);
       assert.equal(playing?.id, id, station.name);
       assert.equal(playing?.title, title, station.name);

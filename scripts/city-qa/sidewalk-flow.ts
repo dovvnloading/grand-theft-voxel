@@ -14,7 +14,12 @@ const locals=s.crowd.filter(p=>!p.post && !p.friend && districtAt(p.x,p.z)?.id==
 function street(p: typeof locals[number]) {
   const route=p.route, ux=(route.b.x-route.a.x)/route.length, uz=(route.b.z-route.a.z)/route.length;
   const at=(along:number,side=0)=>({x:p.x+ux*along-uz*side,z:p.z+uz*along+ux*side});
-  if (![-1.8,0,1.8].every(side=>clearFootSegment(at(-17,side),at(17,side),WORLD,.55))) return;
+  for (let d=-23;d<=23;d+=2) {
+    const spot=at(d);
+    if (WORLD.roads.vertical.some(x=>Math.abs(x-spot.x)<WORLD.roads.width/2) ||
+        WORLD.roads.horizontal.some(z=>Math.abs(z-spot.z)<WORLD.roads.width/2)) return;
+  }
+  if (![-1.8,0,1.8].every(side=>clearFootSegment(at(-23,side),at(23,side),WORLD,.55))) return;
   const camera=[at(0,4.5),at(0,-4.5)].find(point=>clearFootSegment(at(0),point,WORLD,.55));
   if (camera) return {ux,uz,at,camera};
 }
@@ -40,13 +45,14 @@ for(const p of cast) p.previous={x:p.x,z:p.z,heading:p.heading};
 const ui=new GameUI(root,structuredClone(DEFAULT_SETTINGS),false);
 const renderer=new GameRenderer(ui.viewport);
 renderer.setQuality('high'); ui.ready();ui.setScreen('game');
-let nearest=Infinity;
+let nearest=Infinity, longestWait=0;
+const waits=new Map(walkers.map(p=>[p,0]));
 function draw() {
   const weather=climateAt(s.time,false);
   renderer.snapToPlayer(s);renderer.capturePrevious(s);
   renderer.render(s,EMPTY_INPUT,FIXED_STEP,1,false,false,weather);
   ui.update(s,FIXED_STEP,(x,z,y)=>renderer.project(x,z,y),false,weather);
-  root.dataset.tick=String(s.tick); root.dataset.nearest=String(nearest);
+  root.dataset.wait=String(longestWait); root.dataset.tick=String(s.tick); root.dataset.nearest=String(nearest);
   root.dataset.passed=String(walkers.filter((p,i)=>((p.x-center.x)*ux+(p.z-center.z)*uz)*(i<4?1:-1)>4).length);
 }
 addEventListener('keydown',e=>{
@@ -54,7 +60,11 @@ addEventListener('keydown',e=>{
   for(let i=0;i<240;i++){
     s.time+=FIXED_STEP; s.tick++;
     stepCrowd(s,FIXED_STEP,WORLD,()=>{});
-    for(const a of walkers) for(const b of cast) if(a!==b) nearest=Math.min(nearest,Math.hypot(a.x-b.x,a.z-b.z));
+    for(const a of walkers) {
+      for(const b of cast) if(a!==b) nearest=Math.min(nearest,Math.hypot(a.x-b.x,a.z-b.z));
+      const wait=Math.hypot(a.x-a.previous.x,a.z-a.previous.z)<.1*FIXED_STEP ? waits.get(a)!+FIXED_STEP : 0;
+      waits.set(a,wait);longestWait=Math.max(longestWait,wait);
+    }
   }
   draw();
 });

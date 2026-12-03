@@ -74,6 +74,22 @@ async function withAudio(run: (audio: AudioEngine, context: ContextStub) => void
 
 const frame: AudioFrame = { speed: 0, throttle: 0, handbrake: false, inVehicle: false, pursuit: 'clear', paused: false };
 
+test('spoken radio makes room in the cabin mix at the current radio volume', async () => {
+  await withAudio((audio, context) => {
+    const [, , ambience, vehicle] = context.gains;
+    const driving = { ...frame, inVehicle: true, throttle: 1, speed: 60 };
+    audio.update({ ...driving, radioSpeech: .48 });
+    assert.ok(vehicle.gain.target < .62);
+    assert.ok(ambience.gain.target < .50);
+    const speechGain = vehicle.gain.target;
+    audio.update({ ...driving, radioSpeech: .15 });
+    assert.ok(vehicle.gain.target > speechGain);
+    audio.update(driving);
+    assert.equal(vehicle.gain.target, 1);
+    assert.equal(ambience.gain.target, .70);
+  });
+});
+
 test('the score carries a pursuit through search and pause, then resolves only on an earned cue', async t => {
   t.mock.method(globalThis, 'fetch', async () => new Response(new Uint8Array([1])));
   await withAudio(async (audio, context) => {

@@ -37,5 +37,13 @@
   "mus-wc-04": 180.72,
   "mus-wc-05": 180.6,
   "mus-da-04": 179.4,
-  "mus-da-05": 180.168
+  "mus-da-05": 180.168,
+  "da-pn-open": 28.693,
+  "da-pn-pressure": 47.961,
+  "da-pn-parking": 39.094,
+  "da-pn-sponsor": 22.609,
+  "da-pn-lost": 49.319,
+  "da-pn-adjustment": 38.781,
+  "da-pn-quarters": 36.989,
+  "da-pn-close": 17.201
 }
