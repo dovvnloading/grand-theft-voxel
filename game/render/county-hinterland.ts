@@ -71,7 +71,15 @@ function banks(b:CountyBox){
     const a=i*2.399,r=.94+landNoise(i,q.x)*.27,[x,z]=poolBank(q,a,r);
     if(Math.cos(a*2)>.72)continue;
     reeds(x,z,.9+landNoise(q.z,i));
-    if(i%3===0)b(x+.45,.25,z-.5,.91,.52,.66,0x85917a,i,.13);
+  }
+  // Flood debris catches on the outer reeds, leaving a fine tangle at the root end.
+  for(const [q,angle] of [[POOLS[0],1.42],[POOLS[1],.93],[POOLS[2],2.64]] as const){
+    const [x,z]=poolBank(q,angle,1.065),dx=Math.cos(angle+.92),dz=Math.sin(angle+.92);
+    timberBetween(b,[x-2.6*dx,.13,z-2.6*dz],[x+2.8*dx,.34,z+2.8*dz],.38,0x7d6b4e);
+    for(let j=0;j<5;j++){
+      const f=-1.6+j*.95,side=j%2?1:-1;
+      timberBetween(b,[x+dx*f,.24,z+dz*f],[x+dx*(f+.52)-dz*side*.94,.46+j%3*.19,z+dz*(f+.52)+dx*side*.94],.13,0x8a7859);
+    }
   }
   for(const line of DRAINS)for(let i=1;i<line.length;i++){
     const [a,e]=[line[i-1],line[i]],dx=e[0]-a[0],dz=e[1]-a[1],len=Math.hypot(dx,dz);

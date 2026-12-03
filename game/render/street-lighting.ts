@@ -2,11 +2,13 @@ import * as THREE from 'three';
 import { sampleDistrictIrradiance } from './district-irradiance';
 import { sampleWeatherMap } from './weather-map';
 import { roadWater, weatherNoise } from './weather-surfaces';
+import { LAND_EXTENT } from '../county-land';
 
 /** Depth and color both come from the opaque city render. Postprocessing never renders a second city. */
 export const streetLighting = {
   uniforms: {
     tDiffuse: { value: null }, tDepth: { value: null }, detailed: { value: true },
+    countyReflectance: {value:null},
     pixel: { value: new THREE.Vector2() }, clipToWorld: { value: new THREE.Matrix4() },
     tVisibility: { value: null }, viewSize: { value: new THREE.Vector2() }, occlusionStrength: { value: .85 },
     uDistrictLight: { value: null }, uDistrictBounds: { value: new THREE.Vector4() },
@@ -17,7 +19,7 @@ export const streetLighting = {
     wet: { value: 0 }, time: { value: 0 }, grain: { value: .004 },
   },
   vertexShader: 'varying vec2 vUv; void main(){ vUv=uv; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }',
-  fragmentShader: `varying vec2 vUv; uniform sampler2D tDiffuse,tDepth,tVisibility;
+  fragmentShader: `varying vec2 vUv; uniform sampler2D tDiffuse,tDepth,tVisibility,countyReflectance;
     uniform mat4 clipToWorld; uniform vec3 reflectedStep; uniform vec2 pixel,viewSize; uniform float occlusionStrength;
     uniform float depthSpan,wet,time,grain; uniform bool detailed;
     uniform vec3 toEye; uniform float airDensity;
@@ -84,11 +86,19 @@ export const streetLighting = {
         float shade=(1.-pow(ao,1.45))*occlusionStrength*(1.-.80*smoothstep(.35,1.6,luma));
         col.rgb*=1.-shade*vec3(1.,.95,.84);
         if(wet>.02 && world.y>-.09 && world.y<.22 && abs(reflectedStep.y)>.0008){
-          vec2 road=streetAxes(world.xz);
-          float roadFilm=1.-smoothstep(6.7,9.6,min(road.x,road.y));
-          vec4 site=weatherSite(world.xz);
-          float pool=standingWater(world.xz,wet,site.a)*smoothstep(-2.5,.15,world.y-roofHeight(site));
-          col.rgb+=reflection(vec3(vUv,depth),world.xz,1.-pool)*wet*(.055+.09*roadFilm+.62*pool);
+          float strength,pool;
+          if(world.x>=${LAND_EXTENT.west.toFixed(1)}){
+            vec2 countyUV=(world.xz-vec2(${LAND_EXTENT.west}.0,${LAND_EXTENT.north}.0))/vec2(${LAND_EXTENT.east-LAND_EXTENT.west}.0,${LAND_EXTENT.south-LAND_EXTENT.north}.0);
+            pool=texture2D(countyReflectance,vec2(countyUV.x,1.-countyUV.y)).r;
+            strength=pool*.65;
+          }else{
+            vec2 road=streetAxes(world.xz);
+            float roadFilm=1.-smoothstep(6.7,9.6,min(road.x,road.y));
+            vec4 site=weatherSite(world.xz);
+            pool=standingWater(world.xz,wet,site.a)*smoothstep(-2.5,.15,world.y-roofHeight(site));
+            strength=.055+.09*roadFilm+.62*pool;
+          }
+          if(strength>.01)col.rgb+=reflection(vec3(vUv,depth),world.xz,1.-pool)*wet*strength;
         }
       }
       if(airDensity>.015 && world.y<40. && depth<.999){

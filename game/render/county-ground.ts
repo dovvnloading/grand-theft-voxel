@@ -4,9 +4,9 @@ import { DRAINS, FIELD_PARCELS, LAND_EXTENT as extent, POOLS, landNoise, poolBan
 
 type Brush = CanvasRenderingContext2D;
 const colors:Record<LandUse,readonly [string,string,string]>={
-  stubble:['#ad995f','#c0aa72','#82794e'],plough:['#866a50','#9d8060','#6c5849'],
-  hay:['#929354','#aca064','#777d4e'],pasture:['#748953','#91a064','#5c744d'],
-  oilseed:['#98a05b','#b0ad62','#78864e'],wood:['#647349','#7e8152','#526447'],
+  stubble:['#ad8849','#caa55f','#816334'],plough:['#795338','#946a47','#503b29'],
+  hay:['#838337','#a4a049','#5e692d'],pasture:['#46732e','#77a149','#31572a'],
+  oilseed:['#869232','#b1a83e','#616e2e'],wood:['#415d32','#647c40','#324d32'],
 };
 function outline(c:Brush,points:readonly Point[]){
   c.beginPath();points.forEach(([x,z],i)=>i?c.lineTo(x,z):c.moveTo(x,z));c.closePath();
@@ -55,15 +55,33 @@ function paintFields(c:Brush){
     // Broad changes in soil, moisture and grass break up the repeated planted rows.
     for(let n=0;n<29;n++){
       const px=(landNoise(n,field.id)-.5)*144,pz=(landNoise(field.id,n+11)-.5)*112;
-      c.globalAlpha=.055+.045*landNoise(n+13,field.id);
+      c.globalAlpha=.12+.11*landNoise(n+13,field.id);
       oval(c,px,pz,3+landNoise(n,field.id+2)*15,1.2+landNoise(n+8,field.id)*6,seed,n%3?dark:light);
+    }
+    if(use==='pasture' || use==='hay' || use==='wood'){
+      // Low hummocks and broken, straw-tipped tussocks interrupt the close-cropped sward.
+      for(let n=0;n<44;n++){
+        const tx=(landNoise(n+61,field.id)-.5)*133,tz=(landNoise(field.id,n+23)-.5)*111;
+        for(let k=0;k<8;k++){
+          const dx=tx+(landNoise(n+19,k)-.5)*10,dz=tz+(landNoise(k,n+51)-.5)*5;
+          c.globalAlpha=.17+landNoise(k+5,n)*.18;
+          oval(c,dx,dz,.6+landNoise(k,n+28)*1.33,.28+landNoise(n,k+17)*.39,seed,dark);
+          stroke(c,[[dx-.38,dz],[dx+.05,dz-.38],[dx+.50,dz-.49]],.32,light);
+        }
+      }
     }
     c.restore();
   }
 }
+function shoreRing(q:typeof POOLS[number],radius:number,shelf:number):Point[]{
+  return Array.from({length:96},(_,i)=>{
+    const a=i*Math.PI/48,bar=Math.max(0,Math.cos(a-q.x*.015))**2;
+    return poolBank(q,a,radius+shelf*(.15+bar+.14*Math.sin(a*5+.6)));
+  });
+}
 function paintWater(c:Brush){
   for(const line of DRAINS){
-    for(const [radius,color] of [[8.0,'#7d8d62'],[5.25,'#7a8a68'],[3.76,'#6e8c7b'],[2.75,'#527d79'],[1.36,'#597f7d']] as const){
+    for(const [radius,color] of [[8.0,'#62783b'],[6.25,'#806543'],[4.8,'#997b53'],[3.76,'#5a644d'],[2.75,'#47706a'],[1.36,'#365e60']] as const){
       const left:Point[]=[],right:Point[]=[];
       line.forEach(([x,z],i)=>{
         const a=line[Math.max(0,i-1)],b=line[Math.min(line.length-1,i+1)],dx=b[0]-a[0],dz=b[1]-a[1],len=Math.hypot(dx,dz)||1;
@@ -72,17 +90,33 @@ function paintWater(c:Brush){
       });
       patch(c,[...left,...right.reverse()],color);
     }
+    for(let i=1;i<line.length;i++){
+      const [x,z]=line[i],[ax,az]=line[i-1],dx=x-ax,dz=z-az,len=Math.hypot(dx,dz);
+      const side=Math.sin(i*.24)>0?1:-1;
+      for(let k=0;k<14;k++){
+        const t=landNoise(i,k),r=(3.1+landNoise(k+9,i)*4.6)*side;
+        const px=ax+t*dx-r*dz/len,pz=az+t*dz+r*dx/len;
+        const cover=k<3 && Math.cos(i*.35)>.15;
+        oval(c,px,pz,cover?1.9:.28+landNoise(k,i)*.79,cover?.79:.32,Math.atan2(dz,dx),cover?'#65773c':k%3?'#816a48':'#b39a70');
+      }
+    }
   }
   for(const q of POOLS){
-    for(const [scale,color] of [[1.23,'#7e895b'],[1.12,'#929465'],[1.04,'#688878'],[1,'#537c78'],[.76,'#496f73']] as const)
-      patch(c,Array.from({length:72},(_,i)=>poolBank(q,i*Math.PI/36,scale)),color);
+    for(const [r,shelf,color] of [[1.15,.36,'#62783c'],[1.09,.34,'#755a38'],[1.055,.25,'#ad8957'],[1.025,.17,'#926c45'],[1.0,.08,'#66533c'],[1,0,'#6c7853'],[.93,0,'#507666'],[.82,0,'#3e6966'],[.69,0,'#345c5e']] as const)
+      patch(c,shoreRing(q,r,shelf),color);
+    // Exposed alluvium: coarse stone at the grass line, finer silt at the water.
+    for(let i=0;i<390;i++){
+      const a=i*2.39996,bar=Math.max(0,Math.cos(a-q.x*.015))**2,t=landNoise(i,q.z);
+      const [x,z]=poolBank(q,a,1.01+t*(.07+.33*bar)),s=.13+landNoise(q.x,i)*.39;
+      oval(c,x,z,s*(1+t),s*.56,a,['#594a35','#c5ae81','#87734f','#a79a71'][i%4]);
+    }
     for(let i=0;i<19;i++){
       const a=landNoise(i,q.x)*6.28,r=landNoise(q.z,i)*.64;
-      oval(c,q.x+Math.cos(a)*q.rx*r,q.z+Math.sin(a)*q.rz*r,1.4+i%5,.12,-.09,'#819d8a');
+      oval(c,q.x+Math.cos(a)*q.rx*r,q.z+Math.sin(a)*q.rz*r,.6+i%3,.16,-.19,'#496e65');
     }
   }
   // A wrack line, tidal silt and a broken reed margin follow the estuary.
-  for(const [offset,color] of [[10.7,'#858c65'],[6.8,'#9d9774'],[3.45,'#94917a'],[1.5,'#838e80']] as const){
+  for(const [offset,color] of [[11.8,'#63773e'],[8.6,'#90754d'],[6.3,'#aa8a61'],[3.45,'#887356'],[1.5,'#6c6952']] as const){
     const margin:Point[]=[[extent.west,extent.north]];
     for(let z=extent.north;z<=extent.south+3;z+=3)margin.push([tidalEdge(z)+offset*(1+.27*Math.cos(z*.09)),z]);
     margin.push([extent.west,extent.south+3]);patch(c,margin,color);
@@ -95,7 +129,7 @@ function paintWater(c:Brush){
 function yards(c:Brush){
   // At the settlements the crop gives way to gardens, gravel and trampled grass.
   for(const [x,z,rx,rz,a] of [[794,-321,68,38,.04],[858,-326,35,30,-.1],[1057,-501,60,17,-.06],[1215,-116,44,24,.04],[1275,-113,29,20,-.05],[1540,-342,75,40,-.03],[1625,-322,55,39,.04],[1428,-519,27,22,.05],[916,-622,24,15,0],[1574,-664,26,17,-.1],[1577,-132,27,16,.02]])
-    dirt(c,x,z,rx,rz,a,'#798357');
+    dirt(c,x,z,rx,rz,a,'#60753c');
   for(const b of COUNTY_BUILDINGS){
     if(b.form==='home'){
       const front=b.z>-320?-1:1;
@@ -133,28 +167,72 @@ export function countyGround() {
   const canvas=document.createElement('canvas');canvas.width=2048;canvas.height=Math.round(2048*depth/width);
   const c=canvas.getContext('2d')!,px=canvas.width/width;
   c.scale(px,px);c.translate(-extent.west,-extent.north);c.lineJoin='round';c.lineCap='round';
-  c.fillStyle='#738052';c.fillRect(extent.west,extent.north,width,depth);
+  c.fillStyle='#4d712e';c.fillRect(extent.west,extent.north,width,depth);
   paintFields(c);paintWater(c);yards(c);
   const map=new THREE.CanvasTexture(canvas);map.colorSpace=THREE.SRGBColorSpace;map.anisotropy=2;
+  // Screen-space reflections use the county's surveyed water and actual road surfaces.
+  const mask=document.createElement('canvas');mask.width=512;mask.height=Math.round(512*depth/width);
+  const m=mask.getContext('2d')!;m.scale(mask.width/width,mask.height/depth);m.translate(-extent.west,-extent.north);
+  m.fillStyle='#000';m.fillRect(extent.west,extent.north,width,depth);m.lineCap='round';m.lineJoin='round';
+  for(const line of DRAINS)stroke(m,line,5,'#999');
+  for(const q of POOLS)patch(m,shoreRing(q,.97,0),'#bbb');
+  for(const road of COUNTY_ROADS)stroke(m,road.nodes.map(p=>[p.x,p.z]),road.width,road.surface==='paved'?'#555':'#151515');
+  const reflectance=new THREE.CanvasTexture(mask);
   const tile=document.createElement('canvas');tile.width=tile.height=128;
   const ctx=tile.getContext('2d')!,pixels=ctx.createImageData(128,128);let rand=37;
+  const clumps=Array.from({length:64},(_,i)=>landNoise(i,71));
+  const knot=(x:number,z:number)=>clumps[(z%8)*8+(x%8)];
   for(let i=0;i<pixels.data.length;i+=4){
     rand=(Math.imul(rand,1664525)+1013904223)>>>0;
     const x=(i/4)%128,z=Math.floor(i/512);
-    const value=108+(rand>>>27)+18*Math.sin(x*.098+Math.sin(z*.147))+10*Math.cos(z*.245+x*.196);
+    const a=x>>4,b=z>>4,tx=(x%16)/16,tz=(z%16)/16;
+    const clump=(1-tz)*((1-tx)*knot(a,b)+tx*knot(a+1,b))+tz*((1-tx)*knot(a,b+1)+tx*knot(a+1,b+1));
+    const value=77+clump*68+(rand>>>27);
     pixels.data[i]=pixels.data[i+1]=pixels.data[i+2]=value;pixels.data[i+3]=255;
   }
   ctx.putImageData(pixels,0,0);
-  for(let i=0;i<220;i++){
-    const x=landNoise(31,i)*128,z=landNoise(i,71)*128;ctx.beginPath();ctx.moveTo(x,z);ctx.lineTo(x+1.1,z-1.5-i%3);
-    ctx.strokeStyle=i%3?'rgba(54,55,46,.33)':'rgba(226,222,192,.44)';ctx.lineWidth=.6;ctx.stroke();
+  for(let i=0;i<260;i++){
+    const x=landNoise(31,i)*128,z=landNoise(i,71)*128,lean=landNoise(12,i)*3-1.5;
+    for(let blade=0;blade<3;blade++){
+      ctx.beginPath();ctx.moveTo(x,z);ctx.lineTo(x+lean+blade-1,z-1.6-(i+blade)%4);
+      ctx.strokeStyle=blade===1?'rgba(208,212,164,.68)':'rgba(43,54,36,.62)';ctx.lineWidth=.87;ctx.stroke();
+    }
   }
-  const grain=new THREE.CanvasTexture(tile);grain.wrapS=grain.wrapT=THREE.RepeatWrapping;
-  const material=new THREE.MeshStandardMaterial({map,roughness:.96});
+  // Store the wrapped surface slope and blade height together. The fine texture stays
+  // in world metres while the large land-cover map supplies the colour of each field.
+  const relief=ctx.getImageData(0,0,128,128),heightAt=(x:number,z:number)=>relief.data[4*(((z+128)%128)*128+(x+128)%128)];
+  const packed=ctx.createImageData(128,128);
+  for(let z=0;z<128;z++)for(let x=0;x<128;x++){
+    const i=(z*128+x)*4;
+    packed.data[i]=128+(heightAt(x-1,z)-heightAt(x+1,z))*1.75;
+    packed.data[i+1]=128+(heightAt(x,z-1)-heightAt(x,z+1))*1.75;
+    packed.data[i+2]=heightAt(x,z);packed.data[i+3]=255;
+  }
+  ctx.putImageData(packed,0,0);
+  const grain=new THREE.CanvasTexture(tile);grain.wrapS=grain.wrapT=THREE.RepeatWrapping;grain.anisotropy=2;
+  const material=new THREE.MeshStandardMaterial({map,roughness:.96}),clock={value:0};
   material.onBeforeCompile=shader=>{
     shader.uniforms.countyGrain={value:grain};
+    shader.uniforms.bankTime=clock;
     shader.vertexShader='varying vec2 countyGroundUV;\n'+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\ncountyGroundUV=position.xy;');
-    shader.fragmentShader='uniform sampler2D countyGrain; varying vec2 countyGroundUV;\n'+shader.fragmentShader.replace('#include <map_fragment>','#include <map_fragment>\ndiffuseColor.rgb *= .41 + texture2D(countyGrain,countyGroundUV/8.2).r*.76 + texture2D(countyGrain,countyGroundUV.yx/31.7).r*.43;');
+    shader.fragmentShader='uniform sampler2D countyGrain; uniform float bankTime; varying vec2 countyGroundUV;\n'+shader.fragmentShader
+      .replace('#include <map_fragment>',`#include <map_fragment>
+        vec3 turf=texture2D(countyGrain,countyGroundUV/9.6).rgb;
+        float coarse=texture2D(countyGrain,countyGroundUV.yx/27.3).b;
+        float water=smoothstep(-.015,.045,diffuseColor.b-diffuseColor.r);
+        float green=smoothstep(.008,.065,diffuseColor.g-diffuseColor.r)*(1.-water);
+        float blade=(turf.b-.49)*1.28+(coarse-.49)*.75;
+        diffuseColor.rgb*=1.+blade*mix(vec3(.89),vec3(1.34,.96,.71),green)*(1.-.85*water);
+        if(water>.35){
+          float wave=dot(countyGroundUV,vec2(.64,5.3))+bankTime*1.5+coarse*6.;
+          float crest=smoothstep(.67,.98,sin(wave))*smoothstep(.43,.65,turf.b);
+          diffuseColor.rgb+=water*crest*vec3(.018,.029,.022);
+        }
+      `)
+      .replace('#include <normal_fragment_maps>',`#include <normal_fragment_maps>
+        vec2 slope=(turf.rg-.5)*mix(.86,1.45,green)*(1.-.94*water);
+        normal=normalize(normal+mat3(viewMatrix)*vec3(slope.x,0.,slope.y));
+      `);
   };
   // Shape the mud shelf down through the existing animated sea. Inland remains a single surface.
   const geo=new THREE.BufferGeometry(),positions:number[]=[],uv:number[]=[],indices:number[]=[];
@@ -170,5 +248,5 @@ export function countyGround() {
   geo.setIndex(indices);geo.computeVertexNormals();
   const mesh=new THREE.Mesh(geo,material);
   mesh.rotation.x=-Math.PI/2;mesh.position.set(cx,-.085,cz);mesh.receiveShadow=true;
-  return {mesh,dispose(){geo.dispose();material.dispose();map.dispose();grain.dispose();}};
+  return {mesh,reflectance,clock,dispose(){geo.dispose();material.dispose();map.dispose();grain.dispose();reflectance.dispose();}};
 }

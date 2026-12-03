@@ -4,6 +4,8 @@ import type { GameState, Vec2 } from '../core/types';
 import { dressCounty, dressHome, grangeHall, type CountyBox } from './county-frontages';
 import { countyGrove } from './county-trees';
 import type { CountyPlant } from '../county-land';
+import { countyBanks } from './county-banks';
+import { countyWildlife } from './county-wildlife';
 import { countyGround } from './county-ground';
 import { dressHinterland } from './county-hinterland';
 import { countyBuildingMaterial, countryGrain, RuralFinish as F } from './county-materials';
@@ -90,7 +92,7 @@ function building(box:Box,b:CountyBuilding,round:Round) {
   }
 }
 const loftHeight=(wall:number)=>wall*.82;
-export function createBellwether(scene:THREE.Scene) {
+export function createBellwether(scene:THREE.Scene, setReflectionMap:(map:THREE.Texture|null)=>void) {
   const group=new THREE.Group();group.name='Bellwether County';scene.add(group);
   const geo=new THREE.BoxGeometry(1,1,1), mat=new THREE.MeshStandardMaterial({roughness:.87});
   const grain=countryGrain(),builtMaterial=countyBuildingMaterial(grain);
@@ -170,7 +172,7 @@ export function createBellwether(scene:THREE.Scene) {
   buyer.position.set(COUNTY.buyer.x+.9,0,COUNTY.buyer.z-.6);group.add(buyer);
   const buyersList=sign('PRIORITY HAUL','M. VENN  •  FREIGHT DESK',350,2.2,-333,4.5);
   function buildRural() {
-    const ground=countyGround();group.add(ground.mesh);
+    const ground=countyGround();group.add(ground.mesh);setReflectionMap(ground.reflectance);
     const plantings:CountyPlant[]=[...COUNTY_PLANTS];
     const tree=(x:number,z:number,size:number)=>plantings.push({x,z,size,kind:'oak'});
     for(let i=0;i<7;i++)plantings.push({x:1322+i*5,z:-370+i*1.8,size:.78,kind:'apple'});
@@ -271,14 +273,15 @@ export function createBellwether(scene:THREE.Scene) {
       m.castShadow=true;cargo.add(m);
     }
     const herd=createStockyard(geo,mat),flock=foldFlock(geo,mat),practicals=countyPracticalLights(),machines=countyMachines(geo,mat);
-    group.add(herd.mesh,flock.mesh,practicals.mesh,machines.group);
+    const wildlife=countyWildlife(mat),banks=countyBanks();
+    group.add(herd.mesh,flock.mesh,practicals.mesh,machines.group,wildlife.group,banks.group);
     const pathSigns=[sign('FLOOD PATH','PUBLIC WAY  •  1931',767,1.94,-356.6,4.8,'#49697c'),
       sign('HIGH WATER','OCTOBER 1989',800,1.83,-367.5,4.3,'#49697c'),sign('MINUTE 14','FILED  /  PUBLIC EASEMENT',1577,1.96,-363.2,3.5,'#49697c')];
     const posted=sign('18,060 LB','PUBLIC WEIGHTS POSTED',1604.8,2.18,-342.8,4.4,'#725138');
     return {
       update(s:GameState,horn:boolean,wind:number){
-        machines.update(s,wind);
-        herd.update(s,horn);flock.update(s);
+        ground.clock.value=s.time;machines.update(s,wind);
+        herd.update(s,horn);flock.update(s);wildlife.update(s,horn);
         for(const board of pathSigns)board.visible=s.county.survey==='filed';
         const truck=s.vehicles.find(v=>v.id===TRUCK_ID);
         cargo.visible=!!truck && ['collect','private','public','unload'].includes(s.county.stage);
@@ -287,7 +290,7 @@ export function createBellwether(scene:THREE.Scene) {
         nell.visible=Math.hypot(s.player.x-nell.position.x,s.player.z-nell.position.z)<110;
         if(nell.visible)poseCharacter(nell,s.time*.7,.07);
       },
-      dispose(){grove.dispose();ground.dispose();machines.dispose();herd.dispose();flock.dispose();practicals.dispose();disposeModel(nell);}
+      dispose(){setReflectionMap(null);wildlife.dispose();banks.dispose();grove.dispose();ground.dispose();machines.dispose();herd.dispose();flock.dispose();practicals.dispose();disposeModel(nell);}
     };
   }
   let rural:ReturnType<typeof buildRural>|undefined;
