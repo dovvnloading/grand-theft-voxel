@@ -1,4 +1,4 @@
-"""Master the original campaign dialogue exports. Requires numpy, scipy, soundfile and FFmpeg with loudnorm/libopus."""
+"""Master campaign dialogue. Requires numpy, scipy, soundfile and FFmpeg with loudnorm/libopus. M11 also uses pyloudnorm."""
 import argparse
 import json
 import math
@@ -74,6 +74,9 @@ COURTESY = {
     'm05_clear': [(0, 'dispatch'), (2.04, 'dispatch')],
     'm05_denny': [(0, 'room'), (2.18, 'near'), (3.76, 'room'), (5.74, 'near'), (8.6, 'room'), (13.97, 'near'), (15.51, 'room')],
 }
+def dock_take():
+    cues = json.loads((Path(__file__).resolve().parents[1] / "game/retaliation-dialogue.json").read_text(encoding="utf-8"))
+    return {"crown-night-shift": sorted((cue["start"], cue["mix"]) for cue in cues.values())}
 # Time added for actions without dialogue: Marr's knocks, Denny's handset, and the cash drawer before "Here."
 ROOF_KNOCK_SECONDS = .85
 HANG_UP_SECONDS = .5
@@ -341,13 +344,20 @@ def render(scene, source, output, scratch, ffmpeg):
     if scene == 'm01_bonus_lost':
         # Excise the stray vocalization between Mara and Tess at silent boundaries.
         audio = np.concatenate((audio[:round(1.25 * RATE)], audio[round(2.21 * RATE):]))
-    turns = (SCENES | BALANCE | HARBOR | RESCUE | SIREN_TEST | COURTESY)[scene]
+    turns = dock_take()[scene] if scene == "crown-night-shift" else (SCENES | BALANCE | HARBOR | RESCUE | SIREN_TEST | COURTESY)[scene]
+    dock_meter = None
+    if scene == "crown-night-shift":
+        from pyloudnorm import Meter
+        dock_meter = Meter(RATE)
     ends = [round(t * RATE) for t, _ in turns[1:]] + [len(audio)]
     for (start, style), end in zip(turns, ends):
         first = round(start * RATE)
         samples = perspective(audio[first:end], style)
-        sf.write(scratch, samples, RATE, subtype="FLOAT")
-        loudness, _ = meter(ffmpeg, scratch)
+        if dock_meter:
+            loudness = dock_meter.integrated_loudness(samples)
+        else:
+            sf.write(scratch, samples, RATE, subtype="FLOAT")
+            loudness, _ = meter(ffmpeg, scratch)
         samples *= 10 ** (np.clip(-17 - loudness, -12, 12) / 20)
         if scene in COURTESY:
             samples = deess(samples)
@@ -399,9 +409,9 @@ if __name__ == "__main__":
     parser.add_argument("source", type=Path, help="Original MP3s named by scene key")
     parser.add_argument("output", type=Path, help="Destination for game-ready Opus files")
     parser.add_argument("--ffmpeg", default="ffmpeg")
-    parser.add_argument('--mission', choices=['P00', 'M01', 'M02', 'M03', 'M04', 'M05'], default='P00')
+    parser.add_argument('--mission', choices=['P00', 'M01', 'M02', 'M03', 'M04', 'M05', 'M11'], default='P00')
     args = parser.parse_args()
-    selection = {'P00': SCENES, 'M01': BALANCE, 'M02': HARBOR, 'M03': RESCUE, 'M04': SIREN_TEST, 'M05': COURTESY}[args.mission]
+    selection = dock_take() if args.mission == 'M11' else {'P00': SCENES, 'M01': BALANCE, 'M02': HARBOR, 'M03': RESCUE, 'M04': SIREN_TEST, 'M05': COURTESY}[args.mission]
     for scene in selection:
         if not (args.source / (scene + ".mp3")).is_file():
             parser.error(f"Missing original export for {scene}")

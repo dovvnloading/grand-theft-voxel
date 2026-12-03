@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import type { CountyBedLoad } from '../county-businesses';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { resolveVehicleModel } from '../vehicle-catalog';
+import { YARD } from '../m11-yard';
 import { WEAPONS, type WeaponId } from '../weapon-catalog';
 import { isDetailedWeapon, type DetailedWeaponId, type WeaponPose } from './weapon-presentation';
 
@@ -14,6 +15,7 @@ interface VehicleRig {
   chassis: THREE.Group;
   suspensionInverse: THREE.Quaternion;
   rider?: THREE.Bone;
+  forkCarriage?: THREE.Bone;
   brake: THREE.MeshStandardMaterial;
   marker?: THREE.MeshStandardMaterial;
   headlights: THREE.Mesh<THREE.BufferGeometry, THREE.MeshStandardMaterial>[];
@@ -151,6 +153,35 @@ export function poseVehicle(model: THREE.Group, state: VehiclePoseState, time: n
 }
 
 /** Move the sprung body while counter-transforming wheel joints to keep every tire on the road. */
+export function poseForkCarriage(model: THREE.Group, height: number): void {
+  const carriage = (model.userData.vehicleRig as VehicleRig).forkCarriage;
+  if (carriage) carriage.position.y = height;
+}
+
+/** Reflective paint on the moving steel. The pallet and mast can still occlude it. */
+function paintYardTines(carriage: THREE.Bone, length: number): void {
+  const positions: number[] = [], colors: number[] = [], indices: number[] = [];
+  const toe = -length * .495, halfWidth = YARD.tineWidth * .5 - .012;
+  for (const side of [-1, 1]) {
+    const x = side * YARD.tineHalfSpacing;
+    for (const [start, end, color] of [[.006, .34, 0xffe14f], [.34, .47, 0x30291b], [.47, .74, 0xffdf54]]) {
+      const i = positions.length / 3, near = toe + start, far = toe + end;
+      positions.push(x - halfWidth, .237, near, x - halfWidth, .237, far,
+        x + halfWidth, .237, far, x + halfWidth, .237, near);
+      const ink = new THREE.Color(color);
+      for (let j = 0; j < 4; j++) colors.push(ink.r, ink.g, ink.b);
+      indices.push(i, i + 1, i + 2, i, i + 2, i + 3);
+    }
+  }
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  geometry.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+  geometry.setIndex(indices);
+  const paint = new THREE.Mesh(geometry, new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false }));
+  paint.name = 'working-fork-stripes';
+  carriage.add(paint);
+}
+
 export function poseVehicleSuspension(model: THREE.Group, pitch: number, roll: number, heave: number): void {
   const rig = model.userData.vehicleRig as VehicleRig | undefined;
   if (!rig) return;
@@ -677,7 +708,7 @@ function box(parent: THREE.Object3D, material: THREE.Material, x: number, y: num
 }
 
 /** Original, texture-free fleet; physical dimensions come directly from the catalogue. */
-export function createVehicleMesh(kind: VehicleMeshKind, color?: number, modelId?: string,bedLoad?:CountyBedLoad): THREE.Group {
+export function createVehicleMesh(kind: VehicleMeshKind, color?: number, modelId?: string,bedLoad?:CountyBedLoad, operator?: 'mara' | 'kian'): THREE.Group {
   const definition = resolveVehicleModel({ kind, modelId });
   const { spec, visual } = definition;
   const w = spec.width, l = spec.length, h = visual.height;
@@ -690,6 +721,7 @@ export function createVehicleMesh(kind: VehicleMeshKind, color?: number, modelId
   const wheelPivots: THREE.Group[] = [];
   const wheelRadii: number[] = [];
   let riderPivot: THREE.Group | undefined;
+  let carriagePivot: THREE.Group | undefined;
   let bikeHeadlightMount: THREE.Mesh | undefined;
   let bikeBrakeMount: THREE.Mesh | undefined;
   const twoWheels = style === 'motorcycle' || style === 'scooter';
@@ -713,6 +745,18 @@ export function createVehicleMesh(kind: VehicleMeshKind, color?: number, modelId
   };
   const cab = (z: number, length: number, top = h, width = w * .83, open = false, windows = 2) => {
     const height = Math.max(.32, top - deck), center = deck + height / 2;
+    if (operator === 'mara') {
+      part(cabin, 0, deck, z, width, .16, length);
+      part(darker, 0, center, z + length * .47, width, height, .11);
+      part(paint, 0, top, z, width + .07, .12, length);
+      for (const side of [-1, 1]) {
+        part(paint, side * width * .47, deck + .12, z, .12, .35, length);
+        part(paint, side * width * .46, center, z - length * .45, .09, height, .1);
+      }
+      part(cabin, 0, deck + .23, z - length * .33, width * .9, .18, .25);
+      roofY = top + .07; roofZ = z;
+      return;
+    }
     part(cabin, 0, open ? deck : center, z, width, open ? .12 : height, length);
     part(glass, 0, center + .035, z - length / 2 - .018, width * .91, height * .68, .04);
     if (!open) {
@@ -999,13 +1043,19 @@ export function createVehicleMesh(kind: VehicleMeshKind, color?: number, modelId
         part(darker, 0, .41, -l * .245, w * .7, .21, l * .15);
         cab(l * .12, l * .32, h * .86, w * .67, true);
         const mastX = w * .29, mastZ = -l * .28;
+        carriagePivot = new THREE.Group(); carriagePivot.name = 'fork-carriage'; g.add(carriagePivot);
         for (const side of [-1, 1]) {
           part(darker, side * mastX, h * .52, mastZ, .12, h, .13);
           part(amber, side * (mastX + .08), deck - .13, mastZ, .06, .1, .13, 'side-marker');
-          part(trim, side * w * .24, .2, -l * .38, .16, .13, l * .23);
+          const tineX = side * (operator === 'kian' ? YARD.tineHalfSpacing : w * .24);
+          const tineWidth = operator === 'kian' ? YARD.tineWidth : .16;
+          box(carriagePivot, trim, tineX, .17, -l * .38, tineWidth, .12, l * .23);
+          if (operator !== 'kian') box(carriagePivot, accent, tineX, .17, -l * .485, .16, .105, .12);
+          box(carriagePivot, darker, side * mastX, .55, mastZ - .09, .11, .82, .12);
         }
         part(accent, 0, h * .84, -l * .28, w * .68, .13, .15);
-        part(accent, 0, .47, -l * .28, w * .66, .16, .16);
+        box(carriagePivot, accent, 0, .39, mastZ - .09, w * .66, .16, .16);
+        box(carriagePivot, trim, 0, .9, mastZ - .09, w * .66, .09, .1);
         part(paint, 0, .83, l * .35, w * .89, .57, l * .22);
         break;
       }
@@ -1034,7 +1084,22 @@ export function createVehicleMesh(kind: VehicleMeshKind, color?: number, modelId
       part(trim, side * w * .48, deck + .04, l * .03, .035, .055, .22);
     }
   }
-  if (!riderPivot && ['convertible', 'buggy', 'forklift'].includes(style)) {
+  if (operator) {
+    riderPivot = new THREE.Group(); riderPivot.name = 'rider';
+    const mara = operator === 'mara', seatX = mara ? -w * .22 : 0, seatZ = l * (mara ? -.29 : .13);
+    const coat = new THREE.MeshStandardMaterial({ color: mara ? 0x99582e : 0x41787a });
+    const skin = new THREE.MeshStandardMaterial({ color: mara ? 0xb87f5c : 0x976746 });
+    box(riderPivot, coat, seatX, deck + .36, seatZ, .43, .48, .32);
+    box(riderPivot, skin, seatX, deck + .74, seatZ - .04, .27, .29, .26);
+    box(riderPivot, rubber, seatX, deck + .89, seatZ - .015, .31, .12, .29);
+    if (mara) box(riderPivot, rubber, seatX, deck + .73, seatZ + .12, .28, .28, .1);
+    else box(riderPivot, amber, seatX, deck + .4, seatZ - .17, .43, .09, .035);
+    for (const side of [-1, 1]) {
+      box(riderPivot, coat, seatX + side * .235, deck + .42, seatZ - .13, .13, .14, .32);
+      box(riderPivot, skin, seatX + side * .235, deck + .42, seatZ - .31, .12, .12, .12);
+    }
+    g.add(riderPivot);
+  } else if (!riderPivot && ['convertible', 'buggy', 'forklift'].includes(style)) {
     riderPivot = new THREE.Group(); riderPivot.name = 'rider';
     const seatX = style === 'forklift' ? 0 : -w * .19;
     const seatZ = style === 'forklift' ? l * .13 : l * .06;
@@ -1144,7 +1209,12 @@ export function createVehicleMesh(kind: VehicleMeshKind, color?: number, modelId
     g.userData.sirenRed = left; g.userData.sirenBlue = right;
   }
   Object.assign(g.userData, { kind, modelId: definition.id, color: color ?? spec.color, length: l, width: w, height: h, visualBody: style, lightbar: visual.lightbar, headlightY: lampY, headlightFront: lampFront, headlightSide: twoWheels ? 0 : lampSide });
-  const bones = bakeModel(g, new Set(['siren-red', 'siren-blue', 'headlight', 'headlight-right']), riderPivot ? [...wheelPivots, riderPivot] : wheelPivots);
+  const pivots = [...wheelPivots];
+  if (carriagePivot) pivots.push(carriagePivot);
+  if (riderPivot) pivots.push(riderPivot);
+  const bones = bakeModel(g, new Set(['siren-red', 'siren-blue', 'headlight', 'headlight-right']), pivots);
+  const forkCarriage = carriagePivot ? bones.find(bone => bone.name === carriagePivot.name) : undefined;
+  if (operator === 'kian' && forkCarriage) paintYardTines(forkCarriage, l);
   const lampMaterial = (name: string): THREE.MeshStandardMaterial | undefined => (g.getObjectByName(name) as THREE.Mesh<THREE.BufferGeometry, THREE.MeshStandardMaterial> | undefined)?.material;
   const rider = riderPivot ? bones.at(-1) : undefined;
   if (rider) rider.scale.setScalar(0);
@@ -1156,7 +1226,7 @@ export function createVehicleMesh(kind: VehicleMeshKind, color?: number, modelId
   for (const child of [...g.children]) chassis.add(child);
   g.add(chassis);
   const wheels = bones.slice(1, 1 + wheelPivots.length);
-  g.userData.vehicleRig = { wheels, wheelRadii, wheelOrigins: wheels.map(wheel => wheel.position.clone()), chassis, suspensionInverse: new THREE.Quaternion(), rider, brake: lampMaterial('brake-light')!, marker: lampMaterial('side-marker'), red: lampMaterial('siren-red'), blue: lampMaterial('siren-blue'),
+  g.userData.vehicleRig = { wheels, wheelRadii, wheelOrigins: wheels.map(wheel => wheel.position.clone()), chassis, suspensionInverse: new THREE.Quaternion(), rider, forkCarriage, brake: lampMaterial('brake-light')!, marker: lampMaterial('side-marker'), red: lampMaterial('siren-red'), blue: lampMaterial('siren-blue'),
     headlights, lamps: headlights.map(mesh => ({ mesh, position: mesh.position.clone(), rotation: mesh.rotation.clone() })),
     glass: g.getObjectByName('vehicle-glass') as VehicleRig['glass'], body: body.geometry, damageKey: '' } satisfies VehicleRig;
   return g;

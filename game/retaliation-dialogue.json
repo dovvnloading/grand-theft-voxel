@@ -1,0 +1,11 @@
+{
+  "m11_terms": {"speaker":"INEZ", "text":"Crown owes us Vince. Take the truck.", "start":0, "end":3.06, "mix":"yard"},
+  "m11_gate":  {"speaker":"WATCHMAN", "text":"Kian. Still owe you a Sunday.", "start":3.06, "end":5.65, "mix":"yard"},
+  "m11_alarm": {"speaker":"KIAN", "text":"I ate lunch with those guys.", "start":5.65, "end":7.52, "mix":"near"},
+  "m11_radio": {"speaker":"CRESS / RADIO", "text":"Bring back my freight. The driver’s your call.", "start":7.52, "end":10.19, "mix":"dispatch"},
+  "m11_call":  {"speaker":"KIAN", "text":"On it. Mind my tail swing.", "start":10.19, "end":12.26, "mix":"yard"},
+  "m11_wide":  {"speaker":"MARA", "text":"She turns like a barge.", "start":12.26, "end":14.25, "mix":"cab"},
+  "m11_clear": {"speaker":"KIAN", "text":"Bay’s yours, Mara.", "start":14.25, "end":15.73, "mix":"yard"},
+  "m11_short": {"speaker":"MARA", "text":"That bought us room, Kian.", "start":15.73, "end":17.49, "mix":"cab"},
+  "m11_clinic":{"speaker":"LUIS", "text":"He’s breathing. Give him room.", "start":17.49, "end":19.722, "mix":"room"}
+}

@@ -36,7 +36,7 @@ export interface VehicleState extends Vec2 {
   vx: number; vz: number; speed: number; health: number;
   previous: { x: number; z: number; heading: number };
   color: number; steering: number; wheelSpin: number;
-  brakeLight: boolean; siren: boolean; driver: 'player' | 'traffic' | 'police' | 'rival' | null;
+  brakeLight: boolean; siren: boolean; driver: 'player' | 'traffic' | 'police' | 'rival' | 'mara' | 'kian' | null;
   route: Vec2[]; routeIndex: number; aiTimer: number; stuckTimer: number;
   reverseTimer: number; damageCooldown: number; wreckTimer: number;
   /** Optional for older saves and authored scene fixtures. */
@@ -123,6 +123,8 @@ export interface FootState {
 }
 export interface GameInput {
   horn?: boolean;
+  /** In the yard, the command binding operates the lift or signals the partner. */
+  yardWork?: boolean;
   /** Forward/reverse in [-1, 1]. Negative throttle brakes before reversing. */
   throttle: number; steer: number; brake: number; handbrake: boolean;
   moveX: number; moveZ: number; sprint: boolean; interact: boolean;
@@ -177,6 +179,7 @@ export interface GameEvent {
   };
 }
 export interface Objective {
+  mission?: 'M11';
   title: string; detail: string; target: Vec2 | null; label: string; progress: number;
   county?: 'pass' | 'coach' | 'waybill' | 'survey' | 'work';
 }
@@ -188,6 +191,8 @@ export interface VehicleSnapshot extends Vec2 {
   damage?: VehicleDamageState;
 }
 export interface Checkpoint {
+  retaliation?: import('../retaliation-rate').RateProgress;
+  freightTruck?: VehicleSnapshot;
   mission: MissionState; cash: number; health: number; vehicle: VehicleSnapshot;
   /** Added to version 1 saves without breaking older checkpoints. Essential cargo stays where it was left. */
   targetVehicle?: VehicleSnapshot;
@@ -219,6 +224,8 @@ export interface Checkpoint {
 }
 export interface GameStats { distance: number; collisions: number; topSpeed: number; pursuitsEscaped: number; completedJobs: number }
 export interface GameState {
+  retaliation?: import('../retaliation-rate').RateProgress;
+  yard?: import('./m11-yard').YardRehearsal;
   time: number; tick: number; seed: number; rng: number;
   vehicles: VehicleState[]; player: PlayerState; wanted: WantedState;
   safehouse: import('../safehouse').SafehouseState;

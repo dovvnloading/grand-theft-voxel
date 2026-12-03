@@ -12,6 +12,8 @@ import { canReceiveHomeCall, transferCabinetItem } from './core/safehouse';
 import './armory.css';
 import './interface.css';
 import './menu-print.css';
+import './yard.css';
+import { freightValue, isRateCue, rateLine, type RateCue } from './retaliation-rate';
 import { isWeapon, WEAPONS, WEAPON_IDS, type Equipment, type WeaponId } from './arsenal';
 import { equipWeapon } from './core/weapons';
 import { supplyLead, weaponReleased } from './supplies';
@@ -30,9 +32,9 @@ import { neighborPerformance } from './neighbor-voice';
 import { ArsenalPicker } from './ui-encounter';
 import { WEAPON_ORDER } from './weapon-catalog';
 import { WORLD } from './world';
-import { createGame, prepareSimulation, stepGame, deliverHomeCall, resetCheckpoint, captureCheckpoint, activeVehicle, objectiveFor, FIXED_STEP, EMPTY_INPUT } from './core/simulation';
-import { createMercerChapter } from './core/chapter';
-import { loadCheckpoint, loadCurrentShift, storeCheckpoint, SAVE_PREFIX, MERCER_SAVE_PREFIX } from './storage';
+import { createGame, createYardRehearsal, prepareSimulation, stepGame, deliverHomeCall, resetCheckpoint, captureCheckpoint, activeVehicle, objectiveFor, FIXED_STEP, EMPTY_INPUT } from './core/simulation';
+import { createMercerChapter, createRetaliationChapter } from './core/chapter';
+import { loadCheckpoint, loadCurrentShift, storeCheckpoint, SAVE_PREFIX, MERCER_SAVE_PREFIX, RATE_SAVE_PREFIX } from './storage';
 import { cancelCityContract, type CityHooks } from './core/city-life';
 import type { GameEvent, GameInput, GameState } from './core/types';
 import { MISSION_BEATS, EVENT_DIALOGUE } from './content';
@@ -57,7 +59,9 @@ const lifecycle = new AbortController();
 const performanceCapture = new PerformanceCapture();
 let settings = readSettings();
 const mercerChapter = new URLSearchParams(location.search).get('chapter') === 'people-like-us';
-const chapterPrefix = MERCER_SAVE_PREFIX;
+const rateChapter = new URLSearchParams(location.search).get('chapter') === 'm11';
+const yardLab = import.meta.env.DEV && new URLSearchParams(location.search).get('chapter') === 'm11-yard';
+const chapterPrefix = rateChapter ? RATE_SAVE_PREFIX : MERCER_SAVE_PREFIX;
 const restored = readCheckpoint();
 let state = restored.state ?? createGame(WORLD);
 let menuState = createGame(WORLD, 1998);
@@ -68,6 +72,8 @@ let renderer: GameRenderer;
 let started = false, disposed = false;
 let accumulator = 0, lastTime = performance.now(), elapsedRender = 0;
 let lastEventId = state.eventSerial, pendingInteract = false;
+let pendingYardCall = false, pendingCrewHorn = false;
+let yardHornUntil = 0;
 let pendingEquip: Equipment | undefined;
 let pendingAttack = false, pendingDodge = false, pendingCommand = false;
 let pendingReload = false, pendingWeaponCycle = false, pendingWeaponSlot: number | undefined;
@@ -152,7 +158,7 @@ function readSettings(): Settings {
 }
 
 function readCheckpoint(): ReturnType<typeof loadCurrentShift> {
-  try { return mercerChapter ? {...loadCheckpoint(localStorage,WORLD,chapterPrefix),prefix:chapterPrefix} : loadCurrentShift(localStorage, WORLD); }
+  try { return mercerChapter || rateChapter ? {...loadCheckpoint(localStorage,WORLD,chapterPrefix),prefix:chapterPrefix} : loadCurrentShift(localStorage, WORLD); }
   catch { return { prefix: SAVE_PREFIX, state: null, recovered: false, corrupt: false, unavailable: true }; }
 }
 
@@ -201,10 +207,12 @@ function resumeInventory(): void {
   availableWeapons = WEAPON_IDS.filter(id => weaponReleased(state, id));
 }
 function inventoryNeedsSave(): boolean {
+  if (state.yard) return false;
   return state.arsenal.inventoryRevision !== storedInventoryRevision || state.street.revision !== storedStreetRevision ||
     state.time - storedSupplyTime > 1 && Object.keys(state.arsenal.restockAt).length > 0;
 }
 function saveCheckpoint(): void {
+  if (state.yard && !state.retaliation) return;
   inventorySaveAt = performance.now();
   try {
     storeCheckpoint(localStorage, state, WORLD, activeSavePrefix);
@@ -238,6 +246,8 @@ function setArsenal(open: boolean): void {
 }
 
 function screen(next: Screen): void {
+  if (started && state.yard && (next === 'map' || next === 'campaign' || next === 'armory')) return;
+  pendingYardCall = pendingCrewHorn = false;
   if (started && ui.screen === 'game' && next !== 'game' && inventoryNeedsSave()) saveCheckpoint();
   if (arsenal.opened) arsenal.close();
   if (ui.screen === 'game' && next !== 'game') performanceCapture.interrupt();
@@ -252,21 +262,30 @@ function screen(next: Screen): void {
   if (next === 'performance') refreshPerformance();
 }
 
-function begin(continuing: boolean): void {
+function begin(continuing: boolean, yard = false): void {
   stopCapture('Shift changed');
-  activeSavePrefix = mercerChapter ? chapterPrefix : SAVE_PREFIX;
+  activeSavePrefix = mercerChapter || rateChapter ? chapterPrefix : SAVE_PREFIX;
   if (continuing) {
     const loaded = readCheckpoint();
     if (!loaded.state) { ui.notify('The saved checkpoint could not be read. Start a new shift to play.', 'SAVE NOTICE', 8); return; }
     state = loaded.state; activeSavePrefix = loaded.prefix;
     if (loaded.recovered) ui.notify('Recovered your previous checkpoint. The unreadable save is preserved.', 'SAVE RECOVERED', 7);
-  } else state = mercerChapter ? createMercerChapter(WORLD) : createGame(WORLD, 1998, crypto.getRandomValues(new Uint32Array(1))[0]);
+  } else state = yard ? createYardRehearsal(WORLD) : rateChapter ? createRetaliationChapter(WORLD) : mercerChapter ? createMercerChapter(WORLD) : createGame(WORLD, 1998, crypto.getRandomValues(new Uint32Array(1))[0]);
+  root.classList.toggle('yard-rehearsal', !!state.yard);
+  input.yardControls = !!state.yard;
+  yardHornUntil = 0;
   resumeInventory(); syncHeldWeapon();
   started = true; searchExchangeHeard = false; homeQuietTime = 0; completionPending = null; confirmNewUntil = 0; lastEventId = state.eventSerial; radioPriority = 0;
   carRadio.newShift();
-  ui.clearDialogue(); renderer.snapToPlayer(state); screen('game');
+  ui.clearDialogue(!!state.yard); renderer.snapToPlayer(state); screen('game');
   audio.theme?.leaveTitle();
   audio.theme?.clear();
+  if(rateChapter || state.retaliation || state.yard)audio.opening?.prepareChapter('m11');
+  if (state.yard) {
+    ui.setSaveStatus(state.retaliation?'DOCK THRESHOLD SAVED':'YARD REHEARSAL');
+    return;
+  }
+  if (continuing) ui.setSaveStatus('CHECKPOINT READY');
   if (!continuing) audio.theme?.queue('opening', .20);
   if (!continuing) saveCheckpoint();
   else { ui.notify(objectiveFor(state, WORLD).title, 'SHIFT RESUMED', 5); }
@@ -298,7 +317,7 @@ function toggleRadio(): void {
 }
 
 function openLocker(): void {
-  if (!started) return;
+  if (!started || state.yard) return;
   if (state.safehouse.inside) return;
   if (ui.screen === 'armory') { screen(ui.back()); return; }
   if (ui.screen !== 'game' && ui.screen !== 'pause') return;
@@ -313,6 +332,14 @@ ui.onAction = (action, value) => {
   if (!QUIET_ACTIONS.has(action)) menuSound(BACK_ACTIONS.has(action) ? 'ui-back' : 'ui-select');
 };
 function handleAction(action: string, value?: string): void {
+  if (started && state.yard) {
+    if ((action === 'yard-restart' || action === 'recover') && !state.retaliation) { begin(false, true); return; }
+    if (ui.screen === 'game') {
+      if (action === 'yard-switch') pendingInteract = true;
+      if (action === 'yard-call') pendingYardCall = true;
+      if (action === 'yard-crew') pendingCrewHorn = true;
+    }
+  }
   if (ui.screen === 'cabinet' && (action === 'cabinet-store' || action === 'cabinet-take')) {
     if (value && transferCabinetItem(state, value, action === 'cabinet-store')) {
       captureCheckpoint(state, WORLD); saveCheckpoint(); ui.showCabinet(state, value); audio.home('cabinet');
@@ -351,14 +378,14 @@ function handleAction(action: string, value?: string): void {
     const slot = Number(value); if (Number.isInteger(slot) && slot >= 0 && slot < WEAPON_ORDER.length) pendingWeaponSlot = slot;
   }
   if (action === 'start') {
-    if (hasStoredCheckpoint() && performance.now() > confirmNewUntil) {
+    if (!yardLab && hasStoredCheckpoint() && performance.now() > confirmNewUntil) {
       confirmNewUntil = performance.now() + 5000;
       const button = document.querySelector<HTMLElement>('#start-btn')!;
       button.innerHTML = `<span>START A NEW GAME? CLICK AGAIN</span>${sign('reset')}`;
       setTimeout(() => { if (ui.screen === 'title') ui.setHasSave(); }, 5000);
       return;
     }
-    begin(false);
+    begin(false, yardLab);
   }
   if (action === 'continue') begin(true);
   if (action === 'clear-supply') { ui.locker.waypoint = undefined; screen('game'); }
@@ -380,7 +407,11 @@ function handleAction(action: string, value?: string): void {
   if (action === 'capture-stop') stopCapture('Stopped by player');
   if (action === 'capture-export') downloadPerformance();
   if (action === 'close') screen(ui.back());
-  if (action === 'quit') { stopCapture('Returned to main menu'); started = false; audio.theme?.clear(); ui.clearDialogue(); screen('title'); }
+  if (action === 'quit') {
+    stopCapture('Returned to main menu'); started = false; input.yardControls = false;
+    root.classList.remove('yard-rehearsal');
+    audio.theme?.clear(); ui.clearDialogue(!!state.yard); screen('title');
+  }
   if (action === 'radio') toggleRadio();
   if (action === 'radio-menu' && started) screen('radio');
   if (action === 'radio-station') {
@@ -422,7 +453,7 @@ root.addEventListener('focusin', () => {
   const now = performance.now();
   if ((ui.screen !== 'game' || arsenal.opened) && now - lastPointerDown > 400 && now - lastMenuSound > 250) menuSound('ui-move');
 }, { signal: lifecycle.signal });
-input.onMap = () => { if (started && ['game', 'map'].includes(ui.screen)) { screen(ui.screen === 'map' ? 'game' : 'map'); return true; } return false; };
+input.onMap = () => { if (started && !state.yard && ['game', 'map'].includes(ui.screen)) { screen(ui.screen === 'map' ? 'game' : 'map'); return true; } return false; };
 input.onLocker = openLocker;
 input.onArsenal = () => setArsenal(!arsenal.opened);
 input.onRadio = () => { if (started && ui.screen === 'game') toggleRadio(); };
@@ -452,11 +483,63 @@ input.onBack = () => {
 input.attachTouch(ui.touchRoot);
 
 function hasStoredCheckpoint(): boolean {
-  try { return [0, 1, 2].some(slot => localStorage.getItem((mercerChapter ? chapterPrefix : SAVE_PREFIX) + slot) !== null); }
+  try { return [0, 1, 2].some(slot => localStorage.getItem((mercerChapter || rateChapter ? chapterPrefix : SAVE_PREFIX) + slot) !== null); }
   catch { return false; }
 }
 
+function speakAtDock(cue: RateCue): void {
+  // The horn, the forks and the driver's inputs take effect immediately. Only current lines belong in the cab.
+  if((cue==='m11_call'||cue==='m11_clear') && ui.crownRadioSpeaking)return;
+  ui.queueDialogue([rateLine(cue)],true,cue);
+}
 function handleEvent(event: GameEvent): void {
+  if(event.key==='m11_checkpoint'){saveCheckpoint();return;}
+  if(event.key==='m11_pay')return; // The proceeds go to the workers or the lease. Mara receives no cash.
+  if(event.key==='m11_notice'){ui.notify(event.text!,'CROWN FREIGHT',5);return;}
+  if(isRateCue(event.key)){
+    if(event.key==='m11_terms'){audio.opening?.prepareChapter('m11');ui.missionBanner('ACT II','Retaliation Rate','East Quay','M11');}
+    if(event.key==='m11_call')audio.play('pager');
+    speakAtDock(event.key);
+    return;
+  }
+  if((event.key==='m11_lease'||event.key==='m11_wages') && state.retaliation){
+    ui.missionBanner('MISSION COMPLETE','Retaliation Rate','$'+freightValue(state.retaliation)+(event.key==='m11_wages'?' · wages paid':' · lease credited'),'M11');
+    return;
+  }
+  if (event.key.startsWith('m11_') && (state.yard || state.retaliation) && !event.shot && event.key!=='m11_pay') {
+    const at = event.x === undefined || event.z === undefined ? undefined : { x: event.x, z: event.z };
+    switch (event.key) {
+      case 'm11_switch':
+        audio.play('radio-toggle');
+        break;
+      case 'm11_latched':
+        audio.play('yard-latch', 0, at);break;
+      case 'm11_set_down':
+        audio.play('yard-land', 0, at);break;
+      case 'm11_obstruction': case 'm11_take_lift':
+        ui.notify(event.text!, 'CROWN YARD', 3); break;
+      case 'm11_dropped':
+        audio.play('yard-land', 0, at);
+        ui.notify('Freight damaged. Lower the forks and pick it up again.', 'PALLET DISLODGED', 5); break;
+      case 'm11_call_crew':
+        yardHornUntil = state.time + .4;break;
+      case 'm11_crew_boarded':
+        audio.streetFoley('door-van', 0, at);
+        break;
+      case 'm11_finished':
+        ui.clearYardNotice();
+        if (event.ref === 'disabled') {
+          audio.play('fail'); ui.notify(state.retaliation?'Returning to the dock threshold.':'Restart from the yard card to take another run.', 'VEHICLE DISABLED', 5);
+        } else {
+          audio.play('handoff');
+          const exit = event.ref === 'wide' ? 'wide' : 'short';
+          speakAtDock(exit==='wide'?'m11_wide':'m11_short');
+          if(!state.retaliation)ui.missionBanner('YARD CLEAR',exit==='wide'?'Wide loop':'Short turn','Freight · '+state.yard?.pallet.condition+'%','M11');
+        }
+        break;
+    }
+    return;
+  }
   if (event.key === 'vehicle_exploded') {
     renderer.vehicleEvent(event);
     const listener = activeVehicle(state) ?? state.player;
@@ -586,7 +669,7 @@ function handleEvent(event: GameEvent): void {
   const audible = Math.hypot((event.shot?.fromX ?? event.x ?? state.player.x) - state.player.x, (event.shot?.fromZ ?? event.z ?? state.player.z) - state.player.z) < 70;
   // The procedural stand-in adds a surface hit only when the hit point itself is in earshot.
   const impactAudible = !event.shot || Math.hypot(event.shot.toX - state.player.x, event.shot.toZ - state.player.z) < 70;
-  if (audible) audio.combatEvent(event.key === 'story_guard_shot' || event.key === 'police_shot' ? { ...event, key: 'weapon_fired' } : event, state.player, state.combat.equipped, impactAudible);
+  if (audible) audio.combatEvent(event.key === 'story_guard_shot' || event.key === 'm11_pursuer_shot' || event.key === 'police_shot' ? { ...event, key: 'weapon_fired' } : event, state.player, state.combat.equipped, impactAudible);
   if (event.key === 'police_tackle_land') audio.play('hit');
   if (event.key === 'supply_empty' || event.key === 'item_unneeded') ui.notify(event.text ?? '', 'EQUIPMENT', 4);
   let newLeads = '';
@@ -772,7 +855,7 @@ function cityAudioContext(current: GameState, listener: { x: number; z: number }
   for (const car of current.vehicles) {
     if (car === vehicle) continue;
     const dx = car.x - listener.x, dz = car.z - listener.z, distance = dx * dx + dz * dz;
-    if (car.role === 'traffic' && distance < 1764 && car.health > 0 && car.driver) {
+    if ((car.role === 'traffic' || car.driver === 'mara' || car.driver === 'kian') && distance < 1764 && car.health > 0 && car.driver) {
       const model = resolveVehicleModel(car);
       const large = engineFamilyFor(model) === 'heavy-diesel';
       traffic.push({ id: car.id, x: car.x, z: car.z, speed: Math.abs(car.speed), vx: car.vx, vz: car.vz,
@@ -822,6 +905,9 @@ function frame(now: number): void {
   const equipped = state.arsenal.equipped;
   input.driveBy = equipped !== 'unarmed' && !!WEAPONS[equipped].oneHanded;
   const sampled = input.sample(); pendingInteract ||= sampled.interact;
+  if (started && ui.screen === 'game' && !state.retaliation && state.yard?.outcome && pendingInteract) begin(false, true);
+  if (state.yard?.lead === 'mara' && input.yardControls) pendingYardCall ||= !!sampled.yardWork || !!sampled.command;
+  if (state.yard?.lead === 'kian' && input.yardControls) pendingCrewHorn ||= !!sampled.horn;
   pendingEquip = sampled.equip ?? pendingEquip;
   pendingAttack ||= !!sampled.attack; pendingDodge ||= !!sampled.dodge; pendingCommand ||= !!sampled.command;
   pendingReload ||= !!sampled.reload; pendingWeaponCycle ||= !!sampled.weaponCycle;
@@ -849,8 +935,10 @@ function frame(now: number): void {
     while (accumulator >= FIXED_STEP && steps < 6) {
       renderer.capturePrevious(current);
       const controls: GameInput = started ? { ...sampled, interact: pendingInteract, attack: pendingAttack || sampled.attack, dodge: pendingDodge, command: pendingCommand,
-        equip: pendingEquip, reload: pendingReload, weaponCycle: pendingWeaponCycle, weaponSlot: pendingWeaponSlot } : EMPTY_INPUT;
+        equip: pendingEquip, reload: pendingReload, weaponCycle: pendingWeaponCycle, weaponSlot: pendingWeaponSlot,
+        yardWork: sampled.yardWork || pendingYardCall, horn: sampled.horn || pendingCrewHorn } : EMPTY_INPUT;
       stepGame(current, controls, FIXED_STEP, WORLD, renderer.groundViewBounds());
+      pendingYardCall = pendingCrewHorn = false;
       pendingInteract = false; pendingAttack = false; pendingDodge = false; pendingCommand = false; pendingEquip = undefined; accumulator -= FIXED_STEP; steps++;
       pendingReload = false; pendingWeaponCycle = false; pendingWeaponSlot = undefined;
     }
@@ -859,6 +947,9 @@ function frame(now: number): void {
   // Key events between frames must see the completed boarding/exit transition.
   // Otherwise an immediate arsenal press can be rejected using the old context.
   input.inVehicle = !!state.player.vehicleId;
+  if(started && input.yardControls!==!!state.yard){
+    input.yardControls=!!state.yard;root.classList.toggle('yard-rehearsal',!!state.yard);renderer.snapToPlayer(state);
+  }
   if (started) {
     for (const event of state.events) if (event.id > lastEventId) { handleEvent(event); lastEventId = event.id; }
     // Both arsenals draw, holster and finish a reload through the same hand.
@@ -869,7 +960,7 @@ function frame(now: number): void {
     lastRide = rideBody(activeVehicle(state));
     if ((state.arsenal.inventoryRevision !== storedInventoryRevision && now - inventorySaveAt >= 10000) ||
       (state.street.revision !== storedStreetRevision && now - inventorySaveAt >= 30000)) saveCheckpoint();
-    if (!paused && !completionPending && !ui.dialogueBusy && canReceiveHomeCall(state)) {
+    if (!state.yard && !paused && !completionPending && !ui.dialogueBusy && canReceiveHomeCall(state)) {
       homeQuietTime += dt;
       if (homeQuietTime >= 2.5) deliverHomeCall(state, WORLD);
     } else homeQuietTime = 0;
@@ -905,7 +996,11 @@ function frame(now: number): void {
   });
   ui.setRadio(radioStatus, settings.radioEnabled, !!vehicle && started);
   const listener = vehicle ?? current.player;
-  const driving = vehicle ? vehicleFeedback(vehicle, sampled.throttle, sampled.handbrake) : undefined;
+  const drivingThrottle = current.yard?.lead === 'kian' && sampled.yardWork ? 0 : sampled.throttle;
+  const driving = vehicle ? vehicleFeedback(vehicle, drivingThrottle, sampled.handbrake) : undefined;
+  const lift = current.yard?.lift;
+  const yardPump = current.yard && lift ? Math.sign(current.yard.forkHeight - current.yard.previousForkHeight)
+    / (1 + Math.hypot(lift.x - listener.x, lift.z - listener.z) * .095) : 0;
   const wet = surfaceLevel(climate, current.time, 'wet');
   let puddle = 0;
   if (!audioPaused && !current.safehouse.inside && wet >= .35) {
@@ -919,13 +1014,13 @@ function frame(now: number): void {
     } else if (!vehicle && current.player.moving) puddle = renderer.roadPuddleAt(listener.x, listener.z, wet);
   }
   const braking = vehicle && vehicle.health > 0
-    ? Math.max(sampled.brake, driving?.gear !== 'R' ? -sampled.throttle : 0) : 0;
+    ? Math.max(sampled.brake, driving?.gear !== 'R' ? -drivingThrottle : 0) : 0;
   audio.update({
     broadcast,
-    speed: vehicle?.speed ?? 0, throttle: sampled.throttle, handbrake: sampled.handbrake, inVehicle: !!vehicle && started, pursuit: current.wanted.phase === 'search' ? 'searching' : current.wanted.phase, paused: audioPaused, walking: current.player.moving, sprinting: current.player.sprinting, sneaking: current.foot.sneaking,
+    speed: vehicle?.speed ?? 0, throttle: drivingThrottle, yardPump, handbrake: sampled.handbrake, inVehicle: !!vehicle && started, pursuit: current.wanted.phase === 'search' ? 'searching' : current.wanted.phase, paused: audioPaused, walking: current.player.moving, sprinting: current.player.sprinting, sneaking: current.foot.sneaking,
     rain: climateLevel(climate, 'rain'), wind: windAt(climate, current.time), wet, puddle, braking,
     snowCover: surfaceLevel(climate, current.time, 'snow'), thunder: stormPulse(climate, current.time, 1.8),
-    horn: !!vehicle && started && input.horn,
+    horn: !!vehicle && started && (input.horn || !!current.yard && current.time < yardHornUntil),
     engineRevs: driving?.revs, engineRunning: driving?.running, tireSlip: driving?.tireSlip,
     driving: vehicle && driving ? { id: vehicle.id, body: resolveVehicleModel(vehicle).visual.body, gear: driving.gear,
       steering: vehicle.steering, glassStress: vehicle.damage

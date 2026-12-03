@@ -1,4 +1,5 @@
 import { PLACES } from '../people-like-us';
+import { DOCK, newRate } from '../retaliation-rate';
 import { APRON, TEST_DONE, TEST_CAR } from '../siren-test';
 import { WEAPONS } from '../weapon-catalog';
 import { actorSnapshots, spawnM03Actors } from './actors';
@@ -66,6 +67,17 @@ export function createMercerChapter(world:WorldDefinition):GameState {
   s.combat.ammo.sidearm.magazine=WEAPONS.sidearm.magazineSize;
   s.combat.ammo.sidearm.reserve=WEAPONS.sidearm.startingReserve;
   s.stats.completedJobs=6; s.mission.failures=0; s.events=[];s.eventSerial=0;
+  captureCheckpoint(s,world);return s;
+}
+
+/** A stand-alone Act II save. The ordinary campaign keeps its own M03 and Mercer choices. */
+export function createRetaliationChapter(world:WorldDefinition):GameState {
+  const s=createMercerChapter(world);
+  Object.assign(s.story,{stage:'done',mercer:'protected',first:'kit',fares:2,privacy:'kept',ride:null});
+  s.rewardLedger.push('m06_pay','m07_pay','m08_pay','m09_pay','m10_pay');
+  s.player.cash+=340+370+180+280+360;
+  s.stats.completedJobs+=5;s.retaliation=newRate();
+  Object.assign(s.player,{x:DOCK.meeting.x-1.2,z:DOCK.meeting.z+1.4,heading:Math.PI/2,vehicleId:null});
   captureCheckpoint(s,world);return s;
 }
 

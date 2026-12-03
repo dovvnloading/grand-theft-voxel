@@ -5,6 +5,7 @@ export interface SaveStorage { getItem(key: string): string | null; setItem(key:
 export const SAVE_PREFIX = 'low-water:checkpoint:';
 export const CHAPTER_SAVE_PREFIX = 'low-water:chapter-m03:';
 export const MERCER_SAVE_PREFIX = 'low-water:chapter-m06:';
+export const RATE_SAVE_PREFIX = 'low-water:chapter-m11:';
 export const CITY_SAVE_PREFIX = 'low-water:city-shift:';
 export interface LoadedCheckpoint { state: GameState | null; recovered: boolean; corrupt: boolean; unavailable: boolean }
 
@@ -61,6 +62,7 @@ function preserveUnreadable(storage: SaveStorage, raw: string): void {
 
 /** Quarantine unreadable bytes, then rotate only valid checkpoints before the final write. */
 export function storeCheckpoint(storage: SaveStorage, state: GameState, world: WorldDefinition, prefix = SAVE_PREFIX): void {
+  if (state.yard && !state.retaliation) return;
   const snapshot = serializeSave(state);
   restoreSave(snapshot, world);
   const previous = [0, 1, 2].map(slot => storage.getItem(prefix + slot));
@@ -76,5 +78,5 @@ export function storeCheckpoint(storage: SaveStorage, state: GameState, world: W
     storage.setItem(prefix + '1', valid[0]);
   }
   storage.setItem(prefix + '0', snapshot);
-  if (prefix !== MERCER_SAVE_PREFIX) storage.setItem(LAST_SHIFT_KEY, prefix);
+  if (prefix !== MERCER_SAVE_PREFIX && prefix !== RATE_SAVE_PREFIX) storage.setItem(LAST_SHIFT_KEY, prefix);
 }

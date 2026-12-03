@@ -1,11 +1,12 @@
 import { PEOPLE_TIMES } from './people-cues';
-import { dialogueFile, SCENE_TIMES, type OpeningScene } from './prologue-cues';
+import { dialogueFile, dockExcerpt, SCENE_TIMES, type OpeningScene } from './prologue-cues';
 import type { Vec2 } from './core/types';
 
 /** A scene keeps a single audio clock across all of its speaker turns. */
 export class OpeningVoicePlayer {
   private buffers = new Map<string, AudioBuffer>();
   private requested = new Set<string>();
+  private dockTake?: Promise<AudioBuffer>;
   private abort = new AbortController();
   private source?: AudioBufferSourceNode;
   private envelope?: GainNode;
@@ -23,7 +24,7 @@ export class OpeningVoicePlayer {
   constructor(private context: AudioContext, private output: AudioNode, preloadCampaign = true) {
     if (!context.decodeAudioData || !preloadCampaign) return;
     for (const scene of Object.keys(SCENE_TIMES) as OpeningScene[]) {
-      if (!Object.hasOwn(PEOPLE_TIMES,scene)) this.prepare(scene, dialogueFile(scene));
+      if (!Object.hasOwn(PEOPLE_TIMES,scene) && !scene.startsWith('m11_')) this.prepare(scene, dialogueFile(scene));
     }
   }
 
@@ -31,27 +32,40 @@ export class OpeningVoicePlayer {
     if (this.requested.has(scene) || !this.context.decodeAudioData) return;
     this.requested.add(scene);
     const base = import.meta.env?.BASE_URL ?? './';
-    void fetch(base + file, { signal: this.abort.signal })
-      .then(async response => {
-        if (!response.ok) { this.requested.delete(scene); return; }
-        const buffer = await this.context.decodeAudioData(await response.arrayBuffer());
-        if (this.abort.signal.aborted) return;
-        this.buffers.set(scene, buffer);
-        if (scene === this.scene && !this.paused) this.startSource();
-      }).catch(() => { this.requested.delete(scene); });
+    const excerpt = dockExcerpt(scene);
+    const decode = async () => {
+      const response = await fetch(base + file, { signal: this.abort.signal });
+      if (!response.ok) throw new Error('Could not load dialogue');
+      return this.context.decodeAudioData(await response.arrayBuffer());
+    };
+    const take = excerpt ? (this.dockTake ??= decode()) : decode();
+    void take.then(buffer => {
+      if (this.abort.signal.aborted) return;
+      this.buffers.set(scene, buffer);
+      if (scene === this.scene && !this.paused) {
+        if (excerpt) this.origin = this.context.currentTime - this.offset;
+        this.startSource();
+      }
+    }).catch(() => {
+      this.requested.delete(scene);
+      if (this.dockTake === take) this.dockTake = undefined;
+    });
   }
 
   get time(): number | undefined {
     if (!this.scene || this.context.state !== 'running') return undefined;
-    return this.paused ? this.offset : this.context.currentTime - this.origin;
+    if (this.paused || dockExcerpt(this.scene) && !this.buffers.has(this.scene)) return this.offset;
+    return this.context.currentTime - this.origin;
   }
 
   prepareChapter(job:string):void {
-    for (const key of Object.keys(PEOPLE_TIMES) as (keyof typeof PEOPLE_TIMES)[]) if (key.startsWith(job+'_')) this.prepare(key,dialogueFile(key));
+    for (const key of Object.keys(SCENE_TIMES) as OpeningScene[]) {
+      if (key.startsWith(job + '_')) this.prepare(key, dialogueFile(key));
+    }
   }
 
   play(scene: string, offset: number, at?: Vec2): void {
-    if (Object.hasOwn(PEOPLE_TIMES,scene)) this.prepare(scene,dialogueFile(scene as OpeningScene));
+    if (Object.hasOwn(SCENE_TIMES, scene)) this.prepare(scene, dialogueFile(scene as OpeningScene));
     this.stop();
     this.scene = scene;
     this.at = at;
@@ -63,7 +77,11 @@ export class OpeningVoicePlayer {
   private startSource(): void {
     const buffer = this.scene && this.buffers.get(this.scene);
     const offset = this.time ?? this.offset;
-    if (!buffer || offset >= buffer.duration) return;
+    if (!buffer || !this.scene) return;
+    const excerpt = dockExcerpt(this.scene);
+    const start = (excerpt?.start ?? 0) + offset;
+    const end = Math.min(excerpt?.end ?? buffer.duration, buffer.duration);
+    if (start >= end) return;
     const node = this.context.createBufferSource();
     const gain = this.context.createGain();
     gain.gain.value = 0;
@@ -80,7 +98,7 @@ export class OpeningVoicePlayer {
       this.position(true);
     } else gain.connect(this.output);
     node.onended = () => { node.disconnect(); gain.disconnect(); pan?.disconnect(); distance?.disconnect(); air?.disconnect(); };
-    node.start(0, offset);
+    node.start(0, start, end - start);
     this.source = node;
     this.envelope = gain;
   }
