@@ -150,6 +150,7 @@ export class GameRenderer {
   private particleMesh: THREE.InstancedMesh;
   private violenceEffects: ViolenceEffects;
   private vehicleEffects: VehicleEffects;
+  private readonly preparedImpacts = new Set<GameRenderer['quality']>();
   private matrix = new THREE.Object3D();
   private streetLife: ReturnType<typeof createStreetLife>;
   private weapons: WeaponEffects;
@@ -251,6 +252,7 @@ export class GameRenderer {
     this.scene.add(this.aimArrow, this.strikeArc);
     this.vehicleLighting = new VehicleLighting(this.scene);
     this.particleMesh = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: .65 }), 180);
+    this.particleMesh.setColorAt(0, new THREE.Color(0xffffff));
     this.particleMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     this.particleMesh.count = 0;
     this.particleMesh.frustumCulled = false;
@@ -552,6 +554,47 @@ export class GameRenderer {
     this.resize();
   }
 
+  private prepareImpactEffects(): void {
+    const stage = new THREE.Scene();
+    stage.fog = this.scene.fog;
+    stage.environment = this.scene.environment;
+    const camera = new THREE.OrthographicCamera(-1, 1, 1, -1, .1, 10);
+    camera.position.z = 3;
+    const target = new THREE.WebGLRenderTarget(4, 4, { type: this.composer.readBuffer.texture.type });
+    const previousTarget = this.renderer.getRenderTarget();
+    const shadows = this.renderer.shadowMap;
+    const { autoUpdate, needsUpdate } = shadows;
+    const vehicleEffectsVisible = this.vehicleEffects.root.visible;
+    const batches = [...this.violenceEffects.root.children, ...this.vehicleEffects.root.children, this.particleMesh]
+      .filter(mesh => mesh instanceof THREE.InstancedMesh)
+      .map(mesh => ({ mesh, parent: mesh.parent!, count: mesh.count }));
+
+    try {
+      // Match gameplay lighting even on the title screen, where the fire lights are hidden.
+      this.vehicleEffects.root.visible = true;
+      this.scene.traverseVisible(object => {
+        if (object instanceof THREE.Light && object.layers.test(this.camera.layers)) stage.add(object.clone());
+      });
+      for (const { mesh } of batches) {
+        mesh.count = 1;
+        stage.add(mesh);
+      }
+      shadows.autoUpdate = shadows.needsUpdate = false;
+      this.renderer.setRenderTarget(target);
+      // A real draw also uploads textures, vertex buffers and instance attributes.
+      this.renderer.render(stage, camera);
+      this.preparedImpacts.add(this.quality);
+    } finally {
+      for (const { mesh, parent, count } of batches) { parent.add(mesh); mesh.count = count; }
+      this.vehicleEffects.root.visible = vehicleEffectsVisible;
+      shadows.autoUpdate = autoUpdate;
+      shadows.needsUpdate = needsUpdate;
+      this.renderer.setRenderTarget(previousTarget);
+      target.dispose();
+      this.renderer.info.reset();
+    }
+  }
+
   impact(x: number, z: number, force: number): void {
     if (this.reducedMotion) return;
     this.shake = Math.min(.9, force * .03);
@@ -824,6 +867,7 @@ export class GameRenderer {
       this.reflectedRay.set(-axis[8], axis[9], -axis[10], 0).applyMatrix4(c.matrixWorldInverse).applyMatrix4(c.projectionMatrix);
       u.reflectedStep.value.set(this.reflectedRay.x * .5, this.reflectedRay.y * .5, this.reflectedRay.z * .5);
     }
+    if (!this.preparedImpacts.has(this.quality)) this.prepareImpactEffects();
     this.composer.render(dt);
   }
 

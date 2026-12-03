@@ -123,9 +123,24 @@ try {
   report.cases.push({ id: 'reduced-presentation', active: reducedAction, after: reduced }); await capture('arena-reduced-presentation'); await page.close();
   // Full game input, pause, modal and equip callback, not a mocked component.
   page = await browser.newPage({ viewport: { width: 1440, height: 960 }, deviceScaleFactor: 1 }); observe(page, 'game');
-  await page.addInitScript(() => localStorage.setItem('low-water:settings:v1', JSON.stringify({ quality: 'low', master: 0, music: 0 })));
+  await page.addInitScript(() => {
+    localStorage.setItem('low-water:settings:v1', JSON.stringify({ quality: 'low', master: 0, music: 0 }));
+    const impactShaders = window.__impactShaders = [];
+    const shaderSource = WebGL2RenderingContext.prototype.shaderSource;
+    WebGL2RenderingContext.prototype.shaderSource = function (shader, source) {
+      if (source.includes('attribute float instanceFade;') && source.includes('#define USE_INSTANCING_COLOR')) {
+        if (source.includes('attribute float instanceWetness;')) impactShaders.push('stain');
+        else if (source.includes('#define STANDARD')) impactShaders.push('particle');
+      }
+      return shaderSource.call(this, shader, source);
+    };
+  });
   await page.goto(origin, { waitUntil: 'networkidle', timeout: 60000 });
   await page.waitForFunction(() => window.__LOW_WATER__?.diagnostics().screen === 'title', undefined, { timeout: 60000 });
+  await page.locator('#loading.loaded').waitFor({ state: 'attached', timeout: 60000 });
+  const impactShaders = await page.evaluate(() => window.__impactShaders);
+  assert.ok(impactShaders.includes('particle') && impactShaders.includes('stain'),
+    'The first colored NPC impact shaders must be compiled before the title releases its controls');
   await page.locator('#start-btn').click(); await page.waitForFunction(() => window.__LOW_WATER__.diagnostics().screen === 'game');
   await page.keyboard.press('KeyE'); await page.waitForFunction(() => window.__LOW_WATER__.snapshot().player.vehicleId === null);
   await page.keyboard.press('KeyB'); await page.locator('#arsenal-menu').waitFor({ state: 'visible' });

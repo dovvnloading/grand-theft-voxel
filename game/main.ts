@@ -30,7 +30,7 @@ import { neighborPerformance } from './neighbor-voice';
 import { ArsenalPicker } from './ui-encounter';
 import { WEAPON_ORDER } from './weapon-catalog';
 import { WORLD } from './world';
-import { createGame, stepGame, deliverHomeCall, resetCheckpoint, captureCheckpoint, activeVehicle, objectiveFor, FIXED_STEP, EMPTY_INPUT } from './core/simulation';
+import { createGame, prepareSimulation, stepGame, deliverHomeCall, resetCheckpoint, captureCheckpoint, activeVehicle, objectiveFor, FIXED_STEP, EMPTY_INPUT } from './core/simulation';
 import { createMercerChapter } from './core/chapter';
 import { loadCheckpoint, loadCurrentShift, storeCheckpoint, SAVE_PREFIX, MERCER_SAVE_PREFIX } from './storage';
 import { cancelCityContract, type CityHooks } from './core/city-life';
@@ -929,27 +929,39 @@ function frame(now: number): void {
   }
 }
 
-try {
-  renderer = new GameRenderer(ui.viewport); applySettings(settings); ui.ready();
-  input.attachPointer(renderer.canvas);
-  captureObserver = new ResizeObserver(validateCaptureConditions); captureObserver.observe(ui.viewport);
-  renderer.canvas.addEventListener('webglcontextlost', event => { event.preventDefault(); screen('pause'); ui.fail('The graphics context was interrupted. Reload to resume from your latest checkpoint.'); });
-  const updateAudioFocus = () => {
-    const focused = !document.hidden && document.hasFocus();
-    audio.theme?.setTitleFocus(focused && !started);
-    if (!focused && ui.screen === 'game') screen('pause');
-  };
-  window.addEventListener('blur', updateAudioFocus, { signal: lifecycle.signal });
-  window.addEventListener('focus', updateAudioFocus, { signal: lifecycle.signal });
-  window.addEventListener('pagehide', () => { if (started && inventoryNeedsSave()) saveCheckpoint(); }, { signal: lifecycle.signal });
-  document.addEventListener('visibilitychange', updateAudioFocus, { signal: lifecycle.signal });
-  if (restored.corrupt) ui.saveNotice(restored.state ? 'An older valid checkpoint is ready to continue. The unreadable save has been preserved.' : 'Your saved checkpoint could not be read. Its original data is preserved. You can start a new shift.');
-  else if (restored.unavailable) ui.saveNotice('Browser storage is unavailable. You can play this session, but checkpoints will not persist after closing the tab.');
-  frameHandle = requestAnimationFrame(frame);
-} catch (error) {
-  console.error('LOW WATER engine initialization failed', error);
-  ui.fail('This build needs a browser with WebGL 2 graphics enabled. Check hardware acceleration, then reload. Your saved checkpoint is preserved.');
+function initializeGame(): void {
+  try {
+    prepareSimulation(WORLD, state);
+    renderer = new GameRenderer(ui.viewport); applySettings(settings);
+    input.attachPointer(renderer.canvas);
+    captureObserver = new ResizeObserver(validateCaptureConditions); captureObserver.observe(ui.viewport);
+    renderer.canvas.addEventListener('webglcontextlost', event => { event.preventDefault(); screen('pause'); ui.fail('The graphics context was interrupted. Reload to resume from your latest checkpoint.'); });
+    const updateAudioFocus = () => {
+      const focused = !document.hidden && document.hasFocus();
+      audio.theme?.setTitleFocus(focused && !started);
+      if (!focused && ui.screen === 'game') screen('pause');
+    };
+    window.addEventListener('blur', updateAudioFocus, { signal: lifecycle.signal });
+    window.addEventListener('focus', updateAudioFocus, { signal: lifecycle.signal });
+    window.addEventListener('pagehide', () => { if (started && inventoryNeedsSave()) saveCheckpoint(); }, { signal: lifecycle.signal });
+    document.addEventListener('visibilitychange', updateAudioFocus, { signal: lifecycle.signal });
+
+    stepGame(menuState, EMPTY_INPUT, FIXED_STEP, WORLD, renderer.groundViewBounds());
+    const climate = climateAt(menuState.time, true, settings.season, settings.weather);
+    renderer.render(menuState, EMPTY_INPUT, 0, 1, true, false, climate);
+    if (restored.corrupt) ui.saveNotice(restored.state ? 'An older valid checkpoint is ready to continue. The unreadable save has been preserved.' : 'Your saved checkpoint could not be read. Its original data is preserved. You can start a new shift.');
+    else if (restored.unavailable) ui.saveNotice('Browser storage is unavailable. You can play this session, but checkpoints will not persist after closing the tab.');
+    ui.ready();
+    lastTime = performance.now();
+    frameHandle = requestAnimationFrame(frame);
+  } catch (error) {
+    console.error('LOW WATER engine initialization failed', error);
+    ui.fail('This build needs a browser with WebGL 2 graphics enabled. Check hardware acceleration, then reload. Your saved checkpoint is preserved.');
+  }
 }
+
+// Give the loading screen a paint before building the world and its GPU resources.
+frameHandle = requestAnimationFrame(() => { frameHandle = requestAnimationFrame(initializeGame); });
 
 /** Read-only development diagnostics: no gameplay mutation or production shortcuts. */
 if (import.meta.env.DEV) {

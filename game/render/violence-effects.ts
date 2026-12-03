@@ -163,6 +163,8 @@ export class ViolenceEffects {
       [this.arsenalMesh, 'arsenal-projectiles-fields-and-status', this.arsenalFade],
     ] as const) {
       mesh.name = name; mesh.count = 0; mesh.frustumCulled = false;
+      // The first draw needs the same colored-instance shader as every real impact.
+      mesh.setColorAt(0, this.color.setHex(0xffffff));
       mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage); mesh.geometry.setAttribute('instanceFade', fade); this.root.add(mesh);
     }
     this.stainMesh.receiveShadow = true; this.stainMesh.renderOrder = 1;

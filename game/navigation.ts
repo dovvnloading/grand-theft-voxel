@@ -154,6 +154,12 @@ function graphFor(world: WorldDefinition, index: WorldCollisionIndex): StreetGra
   }
   const graph = { signature: index.signature, nodes, edges }; streetGraphs.set(world, graph); return graph;
 }
+
+/** Build the shared road graph before the first route request or patrol dispatch. */
+export function prepareStreetNavigation(world: WorldDefinition): void {
+  graphFor(world, worldCollisionIndex(world));
+}
+
 /** Shared cached street graph for map guidance and responding vehicles. */
 export function findStreetRoute(from: Vec2, to: Vec2, world: WorldDefinition): Vec2[] {
   if (world.bounds.maxX > COUNTY_EDGE && (from.x > COUNTY_EDGE || to.x > COUNTY_EDGE)) {

@@ -132,7 +132,11 @@ export class GameUI {
   showCabinet(s: GameState, moved?: string): void { renderCabinet(this.root, s, moved); }
   get viewport(): HTMLElement { return this.refs.viewport; }
   get touchRoot(): HTMLElement { return this.refs.hud; }
-  ready(): void { this.refs.loading.classList.add('loaded'); setTimeout(() => this.refs.loading.hidden = true, 500); }
+  ready(): void {
+    if (this.screen === 'title') this.refs['title-screen'].inert = false;
+    this.refs.loading.classList.add('loaded');
+    setTimeout(() => this.refs.loading.hidden = true, 500);
+  }
   fail(message: string): void {
     this.refs.loading.hidden = true;
     this.refs['error-screen'].hidden = false;
