@@ -107,7 +107,7 @@ export function dressHome(box:CountyBox,b:CountyBuilding,index:number) {
       box(edgeX,1.48,b.z+b.depth/2,.13,2.94,.15,0x79857b);
   }
 }
-function waterTower(box:CountyBox,sign:Sign) {
+function waterTower(box:CountyBox) {
   const {x,z}=COUNTY_SITES.tower;
   for(const dx of [-1,1])for(const dz of [-1,1]){
     timberBetween(box,[x+dx*2.8,.15,z+dz*2.8],[x+dx*2,10.6,z+dz*2],.36,steel);
@@ -121,7 +121,6 @@ function waterTower(box:CountyBox,sign:Sign) {
   for(const yaw of [0,Math.PI/4]){box(x,14.93,z,8.25,.48,5.6,0x657976,yaw);box(x,15.38,z,5.75,.56,3.9,0x708681,yaw);}
   for(let i=0;i<17;i++)box(x-2.75,i*.58+.5,z+2.15,.7,.08,.14,0xd0c4a3);
   box(x,15.98,z,.29,.91,.29,steel);
-  sign('LATCHFORD','WATER DISTRICT',x,12.9,z+3.57,6.65,'#486c6a');
 }
 function market(box:CountyBox,sign:Sign){
   // A gravel unloading loop joins the worn crossing from the coach shelter.
@@ -150,7 +149,6 @@ function market(box:CountyBox,sign:Sign){
   picnicTable(box,1545,-305);picnicTable(box,1545,-310);
   box(1545,1.23,-305,.23,.41,.23,0x536d69);box(1545.45,1.14,-305.2,.2,.19,.2,bone);
   box(1544.6,1.08,-309.8,.64,.045,.44,0xd6c9a7,.2);
-  sign('GROWERS’ SHED','EGGS  •  APPLES  •  SEED',1523,3.42,-307.24,8.1,'#4a6254');
   sign('WIND FALLS','TWO BAGS FOR A DOLLAR',1536,2.4,-307.2,4.1,'#865333');
   box(1527,.92,-309.1,1.24,1.8,.16,wood);box(1527,1,-309.21,1.02,1.36,.1,0x455853);
   sign('TODAY','SEE GROWERS’ ROSTER',1527,1.35,-309.43,2.4,'#40574a');
@@ -192,7 +190,6 @@ function surveyFrontages(box:CountyBox,sign:Sign){
   box(sketch.x,.93,sketch.z-1.8,.76,.08,.51,0xe5cf95,-.19);
   box(minutes.x,.94,minutes.z-1,.2,1.9,.23,wood);box(minutes.x,1.77,minutes.z-1,2.02,1.27,.18,0x775a42);
   for(let i=0;i<3;i++)box(minutes.x-.6+i*.55,1.77,minutes.z-.87,.42,.69,.075,i%2?0xadab93:bone);
-  sign('GRANGE NO. 4','PUBLIC MINUTES  /  PARCEL DESK',1571,3.7,-363,7.4,'#4e6356');
   sign('NIGHT WINDOW','STEW & TWO SLICES   $6',1513,2.32,-332.7,4.4,'#904d37');
 }
 function stockyard(box:CountyBox){
@@ -214,7 +211,7 @@ function stockyard(box:CountyBox){
   for(const x of [1230,1236])box(x,2.8,-115,.26,5.6,.27,steel);
 }
 export function dressCounty(box:CountyBox,sign:Sign) {
-  waterTower(box,sign);market(box,sign);surveyFrontages(box,sign);stockyard(box);
+  waterTower(box);market(box,sign);surveyFrontages(box,sign);stockyard(box);
   for(const x of [-1,1])for(const z of [-1,1]){
     timberBetween(box,[1196+x*1.35,0,-120+z*1.35],[1196+x*.21,7.35,-120+z*.21],.2,steel);
     timberBetween(box,[1196+x,1.6,-120+z],[1196-x*.62,4.9,-120+z*.62],.1,steel);

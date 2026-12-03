@@ -834,7 +834,7 @@ export class GameRenderer {
     this.lightNearestStreetLamp(displayedPosition);
     this.vehicleLighting.update(state, this.actors, displayedPosition, countyOpen(state) ? openCountyWorld(WORLD) : WORLD, dt, this.quality, titleMode);
     this.streetLife.update(state, dt, this.focus, view, alpha, climateLevel(climate, 'rain'));
-    this.activityMarkers.update(state, this.camera, this.focus, titleMode);
+    this.activityMarkers.update(state, this.focus, titleMode);
     this.nightProps.update(state, this.focus, titleMode, this.reducedMotion, dt, this.viewHeight/Math.max(1,this.container.clientHeight), this.camera);
     this.peopleProps.update(state,this.focus,titleMode,this.reducedMotion,dt,this.viewHeight/Math.max(1,this.container.clientHeight),this.camera);
     this.updateStoryContacts(state);

@@ -54,8 +54,7 @@ export function buildArrangement(lot: Lot, district: CityDistrictId, layout: Bui
     const dx = wide?-lot.side*annex/2:0, dz=wide?0:annex/2;
     const base = Math.min(2.9, lot.h*.26);
     const part = infillBase(lot, dx, dz, w, d, base, wall, 0x898577);
-    build({ ...lot,w,d,part,light:lot.light && ((x,z,...spec)=>lot.light!(x+dx,z+dz,...spec)),
-      letter:lot.letter && ((x,z,...spec)=>lot.letter!(x+dx,z+dz,...spec)) });
+    build({ ...lot,w,d,part,light:lot.light && ((x,z,...spec)=>lot.light!(x+dx,z+dz,...spec)) });
     const width=wide?annex:lot.w*.82, depth=wide?lot.d*.81:annex;
     const x=wide?lot.side*w/2:0, z=wide?-.075*lot.d:-d/2;
     const eave=base+Math.min(3.2,lot.h*.28);
@@ -70,8 +69,7 @@ export function buildArrangement(lot: Lot, district: CityDistrictId, layout: Bui
   const podium = .12 + (lot.seed >>> 9 & 7) * .007;
   const part = infillBase(lot, dx, dz, w, d, podium*lot.h, wall, civic || night ? 0x96928a : 0x898577);
   build({ ...lot, w, d, part,
-    light: lot.light && ((x, z, ...spec) => lot.light!(x + dx, z + dz, ...spec)),
-    letter: lot.letter && ((x, z, ...spec) => lot.letter!(x + dx, z + dz, ...spec)) });
+    light: lot.light && ((x, z, ...spec) => lot.light!(x + dx, z + dz, ...spec)) });
 
   const gap = 1 - w / lot.w, rear = 1 - d / lot.d, sideX = .5 - gap / 2, backZ = -.5 + rear / 2;
   function solid(x: number, z: number, width: number, depth: number, low: number, high: number, skin: Surface, profile?: RoofProfile): void {

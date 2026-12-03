@@ -40,7 +40,7 @@ export class BuildingKit {
   private readonly splitX: number;
   private readonly splitZ: number;
 
-  constructor(readonly lot: Pick<Lot, 'seed' | 'w' | 'd' | 'h' | 'side' | 'part' | 'north' | 'light' | 'letter'>, district: CityDistrictId) {
+  constructor(readonly lot: Pick<Lot, 'seed' | 'w' | 'd' | 'h' | 'side' | 'part' | 'north' | 'light' | 'wideCanopy'>, district: CityDistrictId) {
     const { seed, w, d, h, part } = lot;
     this.splitX = ((seed >>> 5 & 255) / 255 - .5) * .42;
     this.splitZ = ((seed >>> 17 & 255) / 255 - .5) * .40;
@@ -194,10 +194,10 @@ export class BuildingKit {
 
   entry(x: number, width: number, kind: 'shop' | 'porch' | 'stage' | 'loading', tint = this.roof): void {
     const { lot } = this, target = bayPosition(x, this.splitX) * lot.w * lot.side;
-    const span = Math.min(lot.w - 1, Math.max(lot.letter ? 9 : 0, Math.min(width * lot.w, kind === 'loading' ? 12 : 9)));
+    const span = Math.min(lot.w - 1, Math.max(lot.wideCanopy ? 9 : 0, Math.min(width * lot.w, kind === 'loading' ? 12 : 9)));
     const edge = (lot.w - span - .55) / 2, px = Math.max(-edge, Math.min(edge, target));
     const y = Math.min(lot.h * .43, kind === 'loading' ? 4.85 : 3.48);
-    const front = lot.d / 2, awning = lot.letter ? 2.55 : kind === 'porch' ? 1.9 : 1.38;
+    const front = lot.d / 2, awning = lot.wideCanopy ? 2.55 : kind === 'porch' ? 1.9 : 1.38;
     // A shallow street wing carries the canopy and side bays even where the taller hall steps back.
     lot.part(0, front - .61, lot.w - .16, 1.22, 0, y + .12, this.wall[0], this.wall[1]);
     if (kind === 'loading') {
@@ -248,11 +248,6 @@ export class BuildingKit {
       lot.part(px, front + .28, span + .23, awning, y + .27, y + .95, ivory[0], Finish.paint, gable);
     } else if (kind === 'stage') {
       lot.part(px, front + .31, span + .48, awning + .09, y + .27, y + .43, this.neon[0], Finish.paint, frontCut, .45);
-    }
-    if (lot.letter) {
-      const level = y + (kind === 'stage' ? .44 : kind === 'porch' ? .96 : .28);
-      lot.part(px, front + .22, span * .90, 1.76, level, level + .12, iron[0]);
-      lot.letter(px, front + .22, span * .86, 1.61, level + .145, 0);
     }
     lot.light?.(px, front + 1.8, kind === 'stage' ? this.neon[0] : 0xe0b88c, 11, .16, y);
   }

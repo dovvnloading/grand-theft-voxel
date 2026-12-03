@@ -67,7 +67,6 @@ function milkYard(b:CountyBox,round:Drum,sign:Sign){
     round(x,.69,z,1.02,1.38,.96,0xc7c8aa);round(x,1.42,z,.97,.12,.92,0xbcbf9e);
     for(const side of [-1,1])b(x+side*.76,1.47,z,.09,.035,1.03,0x98a28c);
   }
-  sign('ROOK BECK DAIRY','MILK COLLECTION  •  NO. 12',1352,4.09,-88.72,7.1,'#426961');
   sign('MILK DOCK','TICKET CLIP',1348.5,1.75,-81.9,2.8,'#47635e');
 }
 function fillingStation(b:CountyBox,round:Drum,sign:Sign){
@@ -107,7 +106,6 @@ function millStreet(b:CountyBox,round:Drum,sign:Sign){
   for(const x of [1524.3,1532.5])loadingDoor(b,x,-411.94,5.6,3.85,0x934d41);
   b(1535.7,6.11,-420,2.8,1.07,2.5,0x6b7771,0,0,F.tin);
   for(const dz of [-.8,0,.8])b(1535.7,6.69,-420+dz,2.74,.09,.18,0x404943);
-  sign('LATCHFORD ENGINE CO.','VOLUNTEERS  •  1936',1528,5.2,-411.7,8.1,'#82453a');
   for(let i=0;i<4;i++)b(1519.7+i*.41,1.05,-410.35,.3,2.08,.4,i%2?cream:red);
   b(1548,3.65,-410.7,6.2,.28,3.1,0x567b70);
   for(const dx of [-2.7,2.7])b(1548+dx,1.81,-409.37,.16,3.62,.16,cream);
@@ -123,7 +121,6 @@ function millStreet(b:CountyBox,round:Drum,sign:Sign){
   b(1585.5,.4,-410,19.6,.81,3.08,0x92927c);
   for(let i=0;i<5;i++)b(1577.3+i*4.1,.42,-408.4,.68,.49,.18,0x3e4440);
   filledBins(b,1578.3,-410,2);pallet(b,1593,-410,.83);
-  sign('COLD STORES','GROWERS’ RECEIVING',1586,5.3,-411.65,6.6,'#526c68');
   // Latchford Motor Service doubles as the breakdown desk after the office closes.
   b(1535.1,1.52,-361.2,.95,2.97,.8,0x9b4d39);b(1535.1,1.66,-360.77,.67,.88,.07,iron);
   b(1535.1,1.1,-360.75,.42,.18,.12,cream);sign('BREAKDOWN','SLIP BOX',1535.1,2.75,-360.7,2.0,'#784d36');
@@ -140,7 +137,7 @@ function millStreet(b:CountyBox,round:Drum,sign:Sign){
   for(const dx of [-1.2,1.2])b(1051.3+dx,.27,-498.6,.22,.54,.5,iron);
   b(1054.6,1.2,-499.1,.105,2.4,.11,iron);b(1054.6,2.4,-499.1,.83,.51,.13,0xcb9f5b);
 }
-function outskirts(b:CountyBox,round:Drum,sign:Sign){
+function outskirts(b:CountyBox,round:Drum){
   // A skiff hauled out on chocks, flare narrowing to the stem, with benches and an outboard.
   const x=740,z=-590;
   for(let i=0;i<9;i++){
@@ -160,7 +157,7 @@ function outskirts(b:CountyBox,round:Drum,sign:Sign){
     for(const off of [-.33,0,.33])b(px+off,.73,pz,.07,.09,1.06,cream);
     round(px+.22,.89,pz+.24,.14,.24,1,i%2?red:0xcdb873);
   }
-  reel(b,round,736,-582,.85);sign('SALT LANDING','SHELLFISH  •  NET STORE',746,3.35,-592.34,4.6,'#4a635b');
+  reel(b,round,736,-582,.85);
   for(const [cx,cz] of [[1385,-735],[1661,-514]]){
     b(cx,.18,cz,4.72,.36,4.82,0x908f79);b(cx,1.46,cz,2.68,2.48,2.38,0x79857d,0,0,F.tin);
     for(let i=0;i<8;i++)b(cx-1.5+i*.43,1.51,cz, .15,2.2,2.75,iron);
@@ -170,15 +167,12 @@ function outskirts(b:CountyBox,round:Drum,sign:Sign){
     }
   }
   reel(b,round,1367,-731,1.03);reel(b,round,1370,-731,.82);
-  sign('RIDGE EXCHANGE','BELLWETHER POWER',1374,3.67,-732.3,4.9,'#586348');
   for(const [sx,sz] of [[1409,-503],[1661,-509]]){
     for(let i=0;i<7;i++)b(sx+i%4*.84,.4+Math.floor(i/4)*.67,sz,.72,.71,3.4,0x788782,0,0,F.tin);
     b(sx+1.13,1.21,sz,3.34,.14,.21,0x9a805b);
   }
   leanTo(b,1666,-509,6.6,3.1,2.79,0x799187);
-  sign('EAST DRAIN','SLUICE MAINTENANCE',1673,3.37,-510.85,4.8,'#4e6462');
   leanTo(b,923.9,-621,6.4,3.0,2.9,0x927c55);filledBins(b,922,-620.3,3);
-  sign('WREN PACKING','PRODUCE WAYBILLS',922,2.89,-618.9,3.8,'#79563a');
 }
 function culverts(b:CountyBox){
   for(const m of CULVERT_MOUTHS){
@@ -203,5 +197,5 @@ function culverts(b:CountyBox){
   }
 }
 export function dressCountyWorkyards(b:CountyBox,round:Drum,sign:Sign) {
-  milkYard(b,round,sign);fillingStation(b,round,sign);millStreet(b,round,sign);outskirts(b,round,sign);culverts(b);
+  milkYard(b,round,sign);fillingStation(b,round,sign);millStreet(b,round,sign);outskirts(b,round);culverts(b);
 }

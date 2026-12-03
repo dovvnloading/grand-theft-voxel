@@ -4,7 +4,7 @@ import type { CityBox } from './district-architecture';
 import { Finish, type FinishId, type RoofProfile } from './city-surfaces';
 import { facetedCap, sawtoothRoof } from './roof-sections';
 import { addressSeed, districtBuildings, type BuildingForm } from '../urban-plan';
-import { glazedEntrance, type Part, type Lot, type EntranceLight, type FrontageLettering } from './building-parts';
+import { glazedEntrance, type Part, type Lot, type EntranceLight } from './building-parts';
 import { BuildingKit } from './building-kit';
 import { buildingDesigns } from './building-designs';
 import { buildNarrowRange, hasNarrowSection } from './narrow-buildings';
@@ -317,7 +317,7 @@ const builders: Partial<Record<BuildingForm, (lot: Lot) => void>> = originalDesi
 const programs: Partial<Record<BuildingForm, (kit: BuildingKit) => void>> = buildingDesigns;
 
 export function buildNeighborhoodBuilding(box: CityBox, building: Collider, district: CityDistrictId,
-  roads: { vertical: readonly number[]; horizontal: readonly number[] }, illuminate?: EntranceLight, lettering?: FrontageLettering): void {
+  roads: { vertical: readonly number[]; horizontal: readonly number[] }, illuminate?: EntranceLight, wideCanopy = false): void {
   const dx = frontageDistance(building.x, building.width / 2, roads.vertical);
   const dz = frontageDistance(building.z, building.depth / 2, roads.horizontal);
   const seed = addressSeed(building.id);
@@ -333,10 +333,8 @@ export function buildNeighborhoodBuilding(box: CityBox, building: Collider, dist
   const light: EntranceLight | undefined = illuminate && ((x, z, color, size, strength, height) =>
     illuminate(building.x + cs * x + sn * z, building.z - sn * x + cs * z, color, size, strength, height));
   const form = building.buildingForm ?? districtBuildings[district][seed % districtBuildings[district].length];
-  const letter: FrontageLettering | undefined = lettering && ((x, z, width, depth, y, yaw) =>
-    lettering(building.x + cs * x + sn * z, building.z - sn * x + cs * z, width, depth, y, angle + yaw));
   const north = (['back', 'right', 'front', 'left'] as const)[turn];
-  const lot: Lot = { form, w, d, h: building.height, wall: building.color ?? 0x716f62, seed, side: (seed & 8) ? 1 : -1, north, part, light, letter, kind: building.kind };
+  const lot: Lot = { form, w, d, h: building.height, wall: building.color ?? 0x716f62, seed, side: (seed & 8) ? 1 : -1, north, part, light, wideCanopy, kind: building.kind };
   const program = programs[form];
   const layout = building.buildingLayout ?? 'street-house';
   if (Math.min(w, d) < 14 && Math.max(w, d) > Math.min(w, d) * 1.8 && hasNarrowSection(form)) {
