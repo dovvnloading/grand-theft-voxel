@@ -337,6 +337,10 @@ test('two streams pass a standing resident and each other without queueing on th
   let closest=Infinity;
   for(let frame=0;frame<60*22;frame++) {
     stepCrowd(state,FIXED_STEP,world,emit);
+    if(frame % 60 === 0){
+      const p=state.crowd.at(-1)!;
+      console.log('tail',frame/60,p.x.toFixed(2),p.z.toFixed(2),p.heading.toFixed(2),p.direction,p.mode,p.activity?.kind,p.returnPath?.map(t=>[t.x.toFixed(1),t.z.toFixed(1)]));
+    }
     for (let i=1;i<state.crowd.length;i++) {
       const a=state.crowd[i];
       assert.ok(Math.hypot(a.x-a.previous.x,a.z-a.previous.z)<.075,'continuous local steps');

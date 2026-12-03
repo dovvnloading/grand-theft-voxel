@@ -17,8 +17,10 @@ jobs:
       - run: npm ci
       - run: npx tsc --noEmit
       - run: node --import tsx --test tests/crowd.test.ts tests/street-memory.test.ts tests/street-intelligence.test.ts tests/street-encounters.test.ts
-      - run: npx playwright install --with-deps chromium
-      - run: node scripts/city-qa/check-sidewalk-flow.mjs
+      - if: success() || failure()
+        run: npx playwright install --with-deps chromium
+      - if: success() || failure()
+        run: node scripts/city-qa/check-sidewalk-flow.mjs
       - uses: actions/upload-artifact@v4
         if: always()
         with:
