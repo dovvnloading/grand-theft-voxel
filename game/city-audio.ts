@@ -30,6 +30,8 @@ export interface TrafficSample extends Vec2 { id: string; speed: number }
 export interface CityAudioFrame {
   listener: Vec2; inVehicle: boolean; vehicleKind?: VehicleKind; vehicleBody?: RideBody; vehicleHealth: number;
   speed: number; throttle: number; handbrake: boolean; horn?: boolean;
+  engineRevs?: number; engineRunning?: boolean; tireSlip?: number;
+  vehicleFire?: Vec2 & { intensity: number };
   rain: number; wind: number; wet: number;
   snowCover?: number;
   pursuit: 'clear' | 'alert' | 'pursuit' | 'searching' | 'cooldown';
@@ -334,13 +336,15 @@ export class CitySoundBank {
     const speed = clamp(Math.abs(frame.speed), 0, 90), throttle = clamp(Math.abs(frame.throttle), 0, 1);
     const engine = engineFor(frame.vehicleKind, frame.vehicleBody), twoWheels = !!frame.vehicleBody;
     // Small engines rev higher through the same speed range.
-    const rate = twoWheels ? clamp(.78 + speed / 40 + throttle * .2, .75, 2.2) : clamp(.72 + speed / 48 + throttle * .16, .7, 2);
-    for (const id of ENGINES) this.loop('engine:' + id, id, this.buses.vehicle, inside && id === engine ? .3 + throttle * .3 + speed * .003 : 0, rate);
+    const rate = frame.engineRevs === undefined ? (twoWheels ? clamp(.78 + speed / 40 + throttle * .2, .75, 2.2) : clamp(.72 + speed / 48 + throttle * .16, .7, 2))
+      : (twoWheels ? .67 : .63) + clamp(frame.engineRevs, 0, 1) * (twoWheels ? 1.45 : 1.1);
+    const misfire = frame.vehicleHealth < 28 ? .78 + Math.sin(now * 31) * .14 : 1;
+    for (const id of ENGINES) this.loop('engine:' + id, id, this.buses.vehicle, inside && frame.engineRunning !== false && id === engine ? (.3 + throttle * .3 + speed * .003) * misfire : 0, rate);
     this.loop('wet-roll', 'car-wet-roll', this.buses.vehicle, inside ? (Math.min(speed, 30) / 30) ** 1.2 * (.20 + .65 * clamp(frame.wet, 0, 1)) * (twoWheels ? .55 : 1) * (1 - snow * .48) : 0, .85 + Math.min(speed, 60) / 110 - snow * .16);
     this.loop('horn', 'car-horn-player', this.buses.vehicle, inside && frame.horn ? .55 : 0, 1, 0, .025);
     this.loop('rattle', 'car-damage-rattle', this.buses.vehicle, inside && frame.vehicleHealth < 65 && speed > 2.5 ? (65 - frame.vehicleHealth) / 65 * Math.min(speed / 18, 1) * .45 : 0);
     this.loop('am-hiss', 'radio-am-hiss', this.buses.vehicle, inside && frame.radioOn && frame.station === 'wvb-civic' ? .09 : 0);
-    const skidding = inside && frame.handbrake && speed > 11;
+    const skidding = inside && speed > 5 && (frame.tireSlip === undefined ? frame.handbrake && speed > 11 : frame.tireSlip > .28);
     if (skidding && !this.handbrake && this.want('car-wet-skid')) this.shot('car-wet-skid', this.buses.vehicle, clamp(.3 + speed / 70, .3, .65));
     this.handbrake = skidding;
     if (inside && speed > 4) this.crossings(p);
@@ -355,6 +359,8 @@ export class CitySoundBank {
     // Held weapon streams loop while they run and stop with a short release.
     const stream = (at?: Vec2) => at ? falloff(Math.hypot(at.x - p.x, at.z - p.z), 50) : 0;
     this.loop('flame', 'wpn-flame', this.buses.effects, .5 * stream(frame.flame), 1, frame.flame ? panFor(frame.flame, p) : 0, .06);
+    this.loop('vehicle-fire', 'wpn-flame', this.exterior, .65 * stream(frame.vehicleFire) * (frame.vehicleFire?.intensity ?? 0), .72,
+      frame.vehicleFire ? panFor(frame.vehicleFire, p) : 0, .12);
     this.loop('spray', 'wpn-spray', this.buses.effects, .42 * stream(frame.spray), 1, frame.spray ? panFor(frame.spray, p) : 0, .06);
     if (rain > .5) this.want('wx-thunder');
 

@@ -8,7 +8,7 @@ import { activeVehicle, captureCheckpoint, createGame, EMPTY_INPUT, FIXED_STEP, 
 import type { Collider, GameInput, GameState, VehicleState, WorldDefinition } from '../game/core/types';
 import { WORLD } from '../game/world';
 import { createVehicleMesh, disposeModel, poseVehicle } from '../game/render/models';
-import { Mesh } from 'three';
+import { Mesh, MeshStandardMaterial } from 'three';
 
 test('a wreck crumples and loses its lights, and a repair restores its original paint and shape', () => {
   const car = createVehicleMesh('compact'), untouched = createVehicleMesh('compact');
@@ -17,11 +17,13 @@ test('a wreck crumples and loses its lights, and a repair restores its original 
   const cleanShape = positions.array.slice(), cleanPaint = colors.array.slice();
   const parked = { steering: 0, wheelSpin: 0, brakeLight: false, siren: false };
   poseVehicle(car, { ...parked, health: 0 }, 0);
-  assert.equal(car.getObjectByName('headlight-beams')!.visible, false);
-  assert.equal(untouched.getObjectByName('headlight-beams')!.visible, true);
+  const lamp = (model: ReturnType<typeof createVehicleMesh>) => (model.getObjectByName('headlight') as Mesh).material as MeshStandardMaterial;
+  assert.equal(car.getObjectByName('headlight-beams'), undefined, 'lighting comes from real projectors, never a ground triangle');
+  assert.equal(lamp(car).emissiveIntensity, 0);
+  assert.ok(lamp(untouched).emissiveIntensity > 0);
   assert.notDeepEqual(positions.array, cleanShape); assert.notDeepEqual(colors.array, cleanPaint);
   poseVehicle(car, { ...parked, health: 100 }, 0);
-  assert.equal(car.getObjectByName('headlight-beams')!.visible, true);
+  assert.ok(lamp(car).emissiveIntensity > 0);
   assert.deepEqual(positions.array, cleanShape); assert.deepEqual(colors.array, cleanPaint);
   disposeModel(car); disposeModel(untouched);
 });

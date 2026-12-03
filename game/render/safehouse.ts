@@ -237,14 +237,14 @@ export class SafehouseInterior {
   }
   private key: THREE.DirectionalLight;
   private updateCar(saved: VehicleSnapshot | null) {
-    const identity=saved ? [saved.id,saved.modelId,saved.color,saved.health].join('/') : undefined;
+    const identity=saved ? [saved.id,saved.modelId,saved.color,saved.health,JSON.stringify(saved.damage ?? null)].join('/') : undefined;
     if(identity===this.lastCar) return;
     if(this.parked) { disposeModel(this.parked); this.parked=undefined; }
     this.lastCar=identity;
     if(saved) {
       this.parked=createVehicleMesh(saved.kind,saved.color,saved.modelId); this.garage.add(this.parked);
       this.parked.position.set(garageParkingX(vehicleSpec(saved)),.055,0);
-      poseGaragedVehicle(this.parked,saved.health);
+      poseGaragedVehicle(this.parked,saved.health,saved.damage);
     }
   }
   draw(renderer: THREE.WebGLRenderer, s: GameState, width:number,height:number,zoom:number) {

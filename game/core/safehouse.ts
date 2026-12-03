@@ -57,13 +57,16 @@ export function homeInteraction(s: GameState, w: WorldDefinition): { action: Hom
   if (porch) return { action: 'flat', prompt: 'Unlock Flat 4' };
   if (!car) return { action: 'garage', prompt: 'Open your garage' };
   if (Math.abs(car.speed) > 1 || car.health <= 0) return;
+  if (car.damage?.burning || (car.damage?.heat ?? 0) >= .65)
+    return { action: 'exit', prompt: 'Engine too hot for the garage · exit and extinguish the fire' };
   if (h.garage) return { action: 'exit', prompt: 'Bay occupied · exit vehicle' };
   if (!canStoreCar(s, car)) return { action: 'exit', prompt: 'Garage unavailable for this vehicle · exit vehicle' };
   return { action: 'park', prompt: 'Store ' + car.name + ' in your garage' };
 }
 export function canStoreCar(s: GameState, car: VehicleState): boolean {
   // Story and dispatch snapshots retain their own actors. The Crown is released after P00.
-  return car.id !== TRUCK_ID && car.id !== WAGON_ID && (car.role !== 'mission' || car.id === 'crown' && s.mission.completed)
+  return !car.damage?.burning && !car.damage?.exploded && (car.damage?.heat ?? 0) < .65
+    && car.id !== TRUCK_ID && car.id !== WAGON_ID && (car.role !== 'mission' || car.id === 'crown' && s.mission.completed)
     && !/^(m0[1-9]-|side-|siren-|marr-)/.test(car.id) && s.sideJob.carId !== car.id
     && !s.peds.some(ped => ped.vehicleId === car.id);
 }

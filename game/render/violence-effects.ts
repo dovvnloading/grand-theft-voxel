@@ -569,6 +569,8 @@ export class ViolenceEffects {
     for (const status of combat?.statuses ?? []) {
       const target = status.targetKind === 'vehicle' ? state.vehicles.find(car => car.id === status.targetId) : this.actor(state, status.targetId);
       if (!target || target.health <= 0 || !this.visible(target.x, target.z, view)) continue;
+      // A persistent vehicle fire has its own engine-mounted combustion effect.
+      if (status.targetKind === 'vehicle' && status.kind === 'burn' && state.vehicles.find(car => car.id === status.targetId)?.damage?.burning) continue;
       const electric = status.kind === 'stun', pieces = statusPieces;
       for (let i = 0; i < pieces; i++) {
         const phase = electric ? i / pieces * Math.PI * 2 + clock * 2.2 : .7, radius = status.targetKind === 'vehicle' ? 1.4 : .47;

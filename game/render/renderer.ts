@@ -23,9 +23,12 @@ import { storyActor } from '../core/people-like-us';
 import { PLACES, SUPPLIER_TRUCK, yardRepairRate } from '../people-like-us';
 import { nightActor } from '../core/night-work';
 import { WeaponEffects } from './weapon-effects';
+import { VehicleLighting, vehicleIgnition } from './vehicle-lighting';
+import { VehicleSuspension } from './vehicle-suspension';
 import { WEAPONS as ARSENAL_WEAPONS } from '../arsenal';
 import { createVehicleMesh, createCharacterMesh, disposeModel, poseCharacter, poseCharacterAction, poseCharacterWeapon, poseVehicle } from './models';
 import { ViolenceEffects, type BloodIntensity } from './violence-effects';
+import { VehicleEffects } from './vehicle-effects';
 import { ArchiveOverpassDeck } from './archive-overpass';
 import { frameCamera, groundViewBounds, streetCameraDepth } from './camera';
 import { COUNTY, COUNTY_EDGE, countyOpen, openCountyWorld } from '../bellwether';
@@ -140,11 +143,12 @@ export class GameRenderer {
   private playerRing: THREE.Mesh;
   private aimArrow: THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>;
   private strikeArc: THREE.Mesh<THREE.RingGeometry, THREE.MeshBasicMaterial>;
-  private headlights: THREE.SpotLight[] = [];
-  private lightTargets: THREE.Object3D[] = [];
+  private vehicleLighting: VehicleLighting;
+  private readonly vehicleSuspension = new VehicleSuspension();
   private particlePool: Particle[] = [];
   private particleMesh: THREE.InstancedMesh;
   private violenceEffects: ViolenceEffects;
+  private vehicleEffects: VehicleEffects;
   private matrix = new THREE.Object3D();
   private streetLife: ReturnType<typeof createStreetLife>;
   private weapons: WeaponEffects;
@@ -194,6 +198,7 @@ export class GameRenderer {
     this.homeFrontage = new SafehouseFrontage(this.scene,this.homeArt);
     this.lighting = new CityLighting(this.scene, this.renderer, this.surfaceUniforms);
     this.violenceEffects = new ViolenceEffects(this.scene, WORLD);
+    this.vehicleEffects = new VehicleEffects(this.scene, WORLD);
     this.scene.add(this.player);
     this.weapons = new WeaponEffects(this.scene, model => this.lighting.apply(model));
 
@@ -243,13 +248,7 @@ export class GameRenderer {
     this.strikeArc = new THREE.Mesh(new THREE.RingGeometry(1.6, 2.15, 24, 1, Math.PI / 2 - .85, 1.7), new THREE.MeshBasicMaterial({ color: 0xffd187, transparent: true, opacity: .8, side: THREE.DoubleSide, depthWrite: false }));
     this.strikeArc.rotation.x = -Math.PI / 2;
     this.scene.add(this.aimArrow, this.strikeArc);
-    for (let i = 0; i < 2; i++) {
-      const light = new THREE.SpotLight(0xffecc1, 28, 28, .45, .75, 1.3);
-      const target = new THREE.Object3D();
-      this.scene.add(light, target);
-      light.target = target;
-      this.headlights.push(light); this.lightTargets.push(target);
-    }
+    this.vehicleLighting = new VehicleLighting(this.scene);
     this.particleMesh = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: .65 }), 180);
     this.particleMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     this.particleMesh.count = 0;
@@ -519,6 +518,8 @@ export class GameRenderer {
     }
     this.weapons.clear();
     this.tracks.clear();
+    this.vehicleLighting.clear();
+    this.vehicleSuspension.clear();
     const p = activePosition(state);
     this.focus.set(p.x, 0, p.z);
     this.viewHeight = this.streetViewHeight(!!state.player.vehicleId, 0);
@@ -526,7 +527,7 @@ export class GameRenderer {
     this.cameraDepth = streetCameraDepth(p, countyOpen(state)?openCountyWorld(WORLD):WORLD, this.cameraHeight, this.reducedMotion ? 48 : 78);
     this.previous.clear();
     this.shake = 0;
-    this.violenceEffects.clear(); this.particlePool.length = 0;
+    this.violenceEffects.clear(); this.vehicleEffects.clear(); this.particlePool.length = 0;
     this.weaponPresentation.reset();
     this.playerStride = 0; this.playerGait = 0;
     poseCharacter(this.player, 0, 0);
@@ -566,10 +567,21 @@ export class GameRenderer {
     this.violenceEffects.configure({ bloodIntensity: this.bloodIntensity, quality: this.quality,
       reducedMotion: this.reducedMotion, reducedFlashes: this.reducedFlashes });
     this.violenceEffects.event(event);
+    this.vehicleEffects.configure({ quality: this.quality, reducedMotion: this.reducedMotion, reducedFlashes: this.reducedFlashes });
+    this.vehicleEffects.event(event);
     if (this.reducedMotion) return;
     if (event.key === 'weapon_fired' && event.shot) this.shake = Math.max(this.shake, WEAPONS[event.shot.weapon].impactStrength * .14);
     if (event.effect?.kind === 'explosion') this.shake = Math.max(this.shake, Math.min(.28, event.effect.radius * .025));
     if (event.impact?.targetKind === 'player') this.shake = Math.max(this.shake, Math.min(.32, event.impact.strength * .32));
+  }
+
+  vehicleEvent(event: GameEvent): void {
+    this.vehicleEffects.configure({ quality: this.quality, reducedMotion: this.reducedMotion, reducedFlashes: this.reducedFlashes });
+    this.vehicleEffects.event(event);
+    if (event.key === 'vehicle_exploded' && !this.reducedMotion && event.x !== undefined && event.z !== undefined) {
+      const distance = Math.hypot(event.x - this.focus.x, event.z - this.focus.z);
+      if (distance < 42) this.shake = Math.max(this.shake, .68 * Math.max(0, 1 - distance / 42));
+    }
   }
 
   /** Marr waits with the heater running and the driver's door open. Both end when he pulls away. */
@@ -668,16 +680,10 @@ export class GameRenderer {
             life: .48, maxLife: .48 });
         }
       }
-      if (entity.id === state.player.vehicleId && !this.reducedMotion) {
-        mesh.rotation.z = damp(mesh.rotation.z, -input.steer * Math.min(speed / 26, 1) * .035, 8, dt);
-        mesh.rotation.x = damp(mesh.rotation.x, -input.throttle * .013, 6, dt);
-      } else {
-        mesh.rotation.z = damp(mesh.rotation.z, 0, 8, dt);
-        mesh.rotation.x = damp(mesh.rotation.x, 0, 8, dt);
-      }
-      poseVehicle(mesh, entity, time, this.reducedFlashes,entity.x<=COUNTY_EDGE || !!entity.driver || entity.id==='bellwether-coach');
+      mesh.rotation.x = 0; mesh.rotation.z = 0;
+      poseVehicle(mesh, entity, time, this.reducedFlashes, vehicleIgnition(entity));
+      this.vehicleSuspension.update(mesh, entity, dt, this.reducedMotion);
       if (entity.id === MARR_CAR) this.dressMarrCar(mesh, entity, state.campaign.courtesy === 'paged', dt);
-      if (entity.health < 35 && !this.reducedMotion && Math.random() < dt * 9) this.spawnParticle(entity.x, entity.z, 1.5, 0x65706d, 1.6, .5, 1.2);
     }
     for (const [id, mesh] of this.actors) if (!alive.has(id)) { this.scene.remove(mesh); disposeModel(mesh); this.actors.delete(id); }
     this.player.visible = !vehicle;
@@ -753,22 +759,7 @@ export class GameRenderer {
     this.atmosphere.update(climate, state.time, this.focus, this.viewHeight, this.canvas.height, this.quality === 'low', this.reducedMotion, this.reducedFlashes);
     frameSun(this.sun, this.camera, this.focus, this.surfaceUniforms);
     this.lightNearestStreetLamp(displayedPosition);
-    const playerVehicleMesh = vehicle ? this.actors.get(vehicle.id) : undefined;
-    const singleHeadlight = playerVehicleMesh?.userData.visualBody === 'motorcycle' || playerVehicleMesh?.userData.visualBody === 'scooter';
-    for (let i = 0; i < 2; i++) {
-      // Keep the shader light count stable when Mara gets out or a car is wrecked.
-      this.headlights[i].intensity = vehicle && vehicle.health > 0 && !(singleHeadlight && i === 1) ? 28 : 0;
-      if (playerVehicleMesh) {
-        const heading = -playerVehicleMesh.rotation.y;
-        const rightX = Math.cos(heading), rightZ = Math.sin(heading);
-        const fX = Math.sin(heading), fZ = -Math.cos(heading);
-        const side = singleHeadlight ? 0 : (i === 0 ? -1 : 1) * playerVehicleMesh.userData.headlightSide;
-        const front = playerVehicleMesh.userData.headlightFront;
-        this.headlights[i].position.set(displayedPosition.x + rightX * side + fX * front,
-          displayedPosition.y + playerVehicleMesh.userData.headlightY, displayedPosition.z + rightZ * side + fZ * front);
-        this.lightTargets[i].position.set(displayedPosition.x + fX * (front + 20), 0, displayedPosition.z + fZ * (front + 20));
-      }
-    }
+    this.vehicleLighting.update(state, this.actors, displayedPosition, countyOpen(state) ? openCountyWorld(WORLD) : WORLD, dt, this.quality, titleMode);
     this.streetLife.update(state, dt, this.focus, view, alpha, climateLevel(climate, 'rain'));
     this.activityMarkers.update(state, this.camera, this.focus, titleMode);
     this.nightProps.update(state, this.focus, titleMode, this.reducedMotion, dt, this.viewHeight/Math.max(1,this.container.clientHeight), this.camera);
@@ -780,8 +771,9 @@ export class GameRenderer {
       reducedMotion: this.reducedMotion, reducedFlashes: this.reducedFlashes });
     this.violenceEffects.root.visible = !titleMode;
     this.violenceEffects.update(state, dt, view);
-    if (!this.reducedMotion && vehicle && speed > 8 && input.handbrake && wetSurface < .4 && snowSurface < .1 && Math.random() < dt * 23)
-      this.spawnParticle(pos.x - Math.sin(vehicle.heading) * 2, pos.z + Math.cos(vehicle.heading) * 2, .15, 0x92908a, .42, .12, 1.35);
+    this.vehicleEffects.configure({ quality: this.quality, reducedMotion: this.reducedMotion, reducedFlashes: this.reducedFlashes });
+    this.vehicleEffects.root.visible = !titleMode;
+    this.vehicleEffects.update(state, titleMode ? 0 : dt, view, { wind: windAt(climate, state.time), wetness: wetSurface, handbrake: input.handbrake });
     if (this.reducedMotion) this.particlePool.length = 0;
     let particleIndex = 0;
     this.particlePool = this.particlePool.filter(p => {
@@ -876,10 +868,12 @@ export class GameRenderer {
   }
 
   dispose(): void {
+    this.vehicleLighting.dispose();
     this.homeInterior?.dispose(); this.homeFrontage.dispose(); this.homeArt.dispose();
     this.resizeObserver.disconnect(); this.county?.dispose(); this.city.dispose(); this.atmosphere.dispose(); this.overpass.dispose();
     this.scene.remove(this.tracks.mesh); this.tracks.dispose();
     this.violenceEffects.dispose();
+    this.vehicleEffects.dispose();
     this.actors.forEach(disposeModel); this.actors.clear();
     this.streetLife.dispose(); this.activityMarkers.dispose(); this.nightProps.dispose(); this.peopleProps.dispose(); this.weapons.dispose();
     this.storyContacts.forEach(disposeModel); this.storyContacts.clear();

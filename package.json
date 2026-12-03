@@ -1,9 +1,9 @@
 {
   "name": "low-water",
-  "version": "0.4.0",
+  "version": "0.5.0",
   "private": true,
   "type": "module",
-  "description": "LOW WATER — an original overhead voxel crime game. Prologue and Act I campaign build.",
+  "description": "LOW WATER \u2014 an original overhead voxel crime game. Prologue and Act I campaign build.",
   "license": "AGPL-3.0-only",
   "engines": {
     "node": ">=22"
@@ -20,7 +20,8 @@
     "vehicles:sheet": "node --import tsx scripts/render-vehicle-sheet.mjs",
     "vehicles:qa": "node --import tsx scripts/vehicle-qa.mjs",
     "city:review": "node --import tsx scripts/render-city-review.mjs",
-    "preview": "vite preview --host 0.0.0.0"
+    "preview": "vite preview --host 0.0.0.0",
+    "vehicles:render-qa": "tsc --noEmit -p scripts/vehicle-render-qa/tsconfig.json && node scripts/vehicle-render-qa/run.mjs"
   },
   "dependencies": {
     "three": "0.180.0"

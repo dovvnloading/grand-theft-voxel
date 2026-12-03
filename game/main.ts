@@ -18,6 +18,7 @@ import { supplyLead, weaponReleased } from './supplies';
 import { AudioEngine, type InterfaceCue } from './audio';
 import type { RideBody, TrafficSample } from './city-audio';
 import { resolveVehicleModel } from './vehicle-catalog';
+import { nearestVehicleFire, vehicleFeedback } from './vehicle-feedback';
 import { CITY_CONTRACTS } from './city-activities';
 import { NIGHT_JOBS } from './night-work';
 import { nightBroadcast } from './core/night-work';
@@ -367,7 +368,7 @@ function handleAction(action: string, value?: string): void {
     const station = availableStations(true).find(item => item.id === value);
     if (station) { tuneRadio(station.id); screen('game'); }
   }
-  if (action === 'recover') { stopCapture('Checkpoint restored'); resetCheckpoint(state, WORLD); syncHeldWeapon(); renderer.snapToPlayer(state); completionPending = null; ui.clearDialogue(); screen('game'); }
+  if (action === 'recover') { stopCapture('Checkpoint restored'); resetCheckpoint(state, WORLD, true); syncHeldWeapon(); renderer.snapToPlayer(state); completionPending = null; ui.clearDialogue(); screen('game'); }
   if (action === 'skip-line') ui.skipLine();
   if (action === 'reload') location.reload();
   if (action === 'reset-bindings') { settings.bindings = { ...DEFAULT_BINDINGS }; ui.updateSettings(settings); applySettings(settings); }
@@ -431,6 +432,18 @@ function hasStoredCheckpoint(): boolean {
 }
 
 function handleEvent(event: GameEvent): void {
+  if (event.key === 'vehicle_exploded') {
+    renderer.vehicleEvent(event);
+    const listener = activeVehicle(state) ?? state.player;
+    const at = { x: event.x ?? listener.x, z: event.z ?? listener.z };
+    const distance = Math.hypot(at.x - listener.x, at.z - listener.z);
+    if (distance < 95) audio.play('explosion', distance / 343, at, { strength: Math.max(.03, (1 - distance / 95) ** 1.5) });
+  }
+  if (event.key === 'vehicle_ignited' && (event.ref === state.player.vehicleId || event.text)) {
+    ui.notify(event.text ?? 'Engine fire. Get out and stand clear, or use an extinguisher.', 'VEHICLE FIRE', 8);
+    audio.play('alert');
+    radioPriority = 3;
+  }
   if (event.key.startsWith('neighbor_')) {
     if (event.text) ui.notify(event.text, event.speaker ?? 'ON THE STREET', 5);
     const performance = neighborPerformance(state, event);
@@ -687,7 +700,7 @@ function handleEvent(event: GameEvent): void {
     searchExchangeHeard = false; syncHeldWeapon();
     stopCapture('Checkpoint restored'); completionPending = null; renderer.snapToPlayer(state);
     if (!ui.workerRecoveryPlaying) ui.queueDialogue([], true);
-    ui.notify(objectiveFor(state, WORLD).title, 'CHECKPOINT RESTORED', 5);
+    ui.notify(event.text ?? objectiveFor(state, WORLD).title, 'CHECKPOINT RESTORED', 5);
   }
   if (event.key === 'target_wrecked' || event.key === 'evidence_recovered' || event.key === 'arrested' || event.key === 'hurt' || event.key === 'vehicle_stranded') ui.notify(event.text ?? 'Return to the checkpoint.', 'NIGHT SHIFT', 7);
   if (event.key === 'pursuit_searching') ui.notify('Contact lost. Stay out of sight.', 'PURSUIT', 4);
@@ -812,12 +825,15 @@ function frame(now: number): void {
   });
   ui.setRadio(radioStatus, settings.radioEnabled, !!vehicle && started);
   const listener = vehicle ?? current.player;
+  const driving = vehicle ? vehicleFeedback(vehicle, sampled.throttle, sampled.handbrake) : undefined;
   audio.update({
     broadcast,
     speed: vehicle?.speed ?? 0, throttle: sampled.throttle, handbrake: sampled.handbrake, inVehicle: !!vehicle && started, pursuit: current.wanted.phase === 'search' ? 'searching' : current.wanted.phase, paused: audioPaused, walking: current.player.moving, sprinting: current.player.sprinting, sneaking: current.foot.sneaking,
     rain: climateLevel(climate, 'rain'), wind: windAt(climate, current.time), wet: surfaceLevel(climate, current.time, 'wet'),
     snowCover: surfaceLevel(climate, current.time, 'snow'), thunder: stormPulse(climate, current.time, 1.8),
     horn: !!vehicle && started && input.horn,
+    engineRevs: driving?.revs, engineRunning: driving?.running, tireSlip: driving?.tireSlip,
+    vehicleFire: started && !current.safehouse.inside ? nearestVehicleFire(current.vehicles, listener) : undefined,
     // Reload handling follows the simulation clock, so a cancelled reload stays silent.
     combat: current.combat, indoors: !!current.safehouse.inside,
     home: current.safehouse.inside ? {listener:current.safehouse.inside, music:settings.radioEnabled?settings.music:0, parked:!!current.safehouse.garage, speaking:ui.dialogueBusy} : undefined,

@@ -81,6 +81,13 @@
 .minimap-top { background: #313134; }
 .mission-banner strong { font: italic bold clamp(28px, 3.7vw, 64px)/1.05 Georgia, serif; color: var(--highlight); }
 .speed-row > strong { font-style: italic; color: var(--paper); }
+.speed-row #engine-rpm { color: var(--muted); font-size: 10px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.engine-tach { height: 4px; background: rgb(var(--line-rgb) / .16); overflow: hidden; }
+.engine-tach > i { display: block; height: 100%; width: 0; background: linear-gradient(90deg, #e3d1a2 0%, #e3d1a2 76%, #eb7956 90%); transition: width .08s linear; }
+.vehicle-warning { padding: 8px 0; border-bottom: 1px solid #a8794d; color: #ffcf83; font-size: 12px; line-height: 1.4; font-weight: 700; letter-spacing: .035em; }
+.vehicle-danger { border-color: #e68152; }
+.vehicle-danger .vehicle-warning { color: #ffbc94; border-color: #e68152; }
+.vehicle-cluster.on-foot .engine-tach { display: none; }
 .subtitle { border-left: 3px solid var(--accent); }
 .subtitle button .ui-sign { width: 14px; height: 14px; }
 #radio-toggle .ui-sign { width: 16px; height: 16px; }
@@ -185,6 +192,8 @@
   .field-console .loadout-count { font-size: 8px; }
   .field-console .vehicle-name { grid-area: name; margin: 0; font-size: 9px; }
   .field-console .speed-row { grid-area: speed; gap: 5px; }
+  .field-console .engine-tach, .field-console #engine-rpm { display: none; }
+  .field-console .vehicle-warning:not([hidden]) { grid-column: 1 / -1; grid-row: 4; font-size: 12px; padding: 6px 0 1px; border: 0; }
   .field-console .condition-label { grid-area: condition; margin: 0; font-size: 8px; }
   .field-console .condition-track { grid-area: track; }
   .field-console .vehicle-subline, .field-console .foot-controls > div,

@@ -1,5 +1,6 @@
 import { openMenuPage } from './ui-menu-print';
 import { sign, interfaceArt } from './ui-art';
+import { vehicleFeedback } from './vehicle-feedback';
 import { homeRecord, renderCabinet } from './ui-safehouse';
 import { homeObjective, betweenJobs } from './core/safehouse';
 import { TEST_DONE } from './siren-test';
@@ -493,8 +494,19 @@ export class GameUI {
     this.refs['mission-progress'].style.width = `${objective.progress * 100}%`;
     const speed = Math.round(Math.abs(vehicle?.speed ?? 0) * 3.6);
     this.refs.speed.textContent = String(speed).padStart(2, '0');
-    const signedSpeed = vehicle ? vehicle.vx * Math.sin(vehicle.heading) - vehicle.vz * Math.cos(vehicle.heading) : 0;
-    this.refs.gear.textContent = !vehicle ? '—' : signedSpeed < -.8 ? 'R' : signedSpeed > .8 ? 'D' : 'N';
+    const driving = vehicle ? vehicleFeedback(vehicle) : undefined;
+    this.refs.gear.textContent = driving?.gear ?? '—';
+    this.refs['engine-rpm'].textContent = driving?.running ? `${(Math.round(driving.rpm / 100) / 10).toFixed(1)} × 1000 RPM` : 'ENGINE OFF';
+    this.refs['engine-revs'].style.width = `${(driving?.revs ?? 0) * 100}%`;
+    this.refs['engine-tach'].setAttribute('aria-valuenow', String(driving?.rpm ?? 0));
+    this.refs['engine-tach'].setAttribute('aria-valuemax', String(driving?.redline ?? 6800));
+    const warning = !vehicle ? '' : vehicle.damage?.burning ? 'ENGINE FIRE · GET OUT'
+      : vehicle.health <= 0 ? 'VEHICLE DISABLED'
+        : (vehicle.damage?.heat ?? 0) >= .65 ? 'ENGINE OVERHEATING'
+          : vehicle.health < 25 ? 'ENGINE DAMAGE · REPAIR NEEDED' : '';
+    this.refs['vehicle-warning'].hidden = !warning;
+    if (this.refs['vehicle-warning'].textContent !== warning) this.refs['vehicle-warning'].textContent = warning;
+    this.refs['vehicle-cluster'].classList.toggle('vehicle-danger', !!vehicle?.damage?.burning);
     this.refs['vehicle-name'].textContent = vehicle?.name ?? 'MARA VENN';
     let roadCondition:string=conditions[climate.weather].road;
     if(vehicle && ruralBank){

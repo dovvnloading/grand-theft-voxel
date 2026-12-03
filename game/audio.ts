@@ -73,6 +73,10 @@ export interface AudioFrame {
   vehicleKind?: VehicleKind;
   vehicleBody?: RideBody;
   vehicleHealth?: number;
+  engineRevs?: number;
+  engineRunning?: boolean;
+  tireSlip?: number;
+  vehicleFire?: Vec2 & { intensity: number };
   horn?: boolean;
   crowd?: readonly StreetSpeaker[];
   sidewalk?: SidewalkListening;
@@ -154,6 +158,7 @@ export class AudioEngine {
   private rainGain: GainNode | null = null;
   private windGain: GainNode | null = null;
   private tireGain: GainNode | null = null;
+  private nextVehicleCrackle = 0;
   private siren: OscillatorNode | null = null;
   private sirenHarmony: OscillatorNode | null = null;
   private sirenGain: GainNode | null = null;
@@ -319,6 +324,7 @@ export class AudioEngine {
     const speaking = !!this.opening?.scene || !!this.testimony?.scene;
     city?.update({
       listener: listener!, inVehicle: frame.inVehicle, vehicleKind: frame.vehicleKind, vehicleBody: frame.vehicleBody, vehicleHealth: frame.vehicleHealth ?? 100,
+      engineRevs: frame.engineRevs, engineRunning: frame.engineRunning, tireSlip: frame.tireSlip, vehicleFire: frame.vehicleFire,
       speed, throttle, handbrake: frame.handbrake, horn: frame.horn, rain: frame.rain ?? .62, wind: frame.wind ?? .46, wet: frame.wet ?? .9, snowCover: frame.snowCover,
       pursuit: frame.pursuit, patrol: frame.patrol, traffic: frame.traffic ?? [], station: frame.station, radioOn: !!frame.radioOn, speaking,
       flame: this.flame, spray: this.spray, panic: frame.panic, musician: frame.musician,
@@ -331,14 +337,25 @@ export class AudioEngine {
     const recordedSiren = !!city?.ready('car-patrol-siren') && !!frame.patrol;
     if (this.ambience) this.target(this.ambience.gain, frame.indoors ? .085 : speaking ? .40 : .70, .18);
     if (this.vehicle) this.target(this.vehicle.gain, frame.inVehicle ? (speaking ? .50 : 1) : 0, .16);
-    if (this.engineBody) this.target(this.engineBody.frequency, 39 + speed * 1.65 + throttle * 19, 0.1);
-    if (this.engineHarmonic) this.target(this.engineHarmonic.frequency, 78 + speed * 3.3 + throttle * 38, 0.09);
-    if (this.engineFilter) this.target(this.engineFilter.frequency, 260 + speed * 15 + throttle * 320, 0.15);
-    if (this.engineGain) this.target(this.engineGain.gain, recordedEngine ? 0 : 0.08 + throttle * 0.046 + speed * 0.0007, 0.08);
+    const revs = frame.engineRevs === undefined ? clamp((speed * 1.65 + throttle * 19) / 110, 0, 1) : clamp(frame.engineRevs, 0, 1);
+    const running = frame.engineRunning !== false;
+    const misfire = (frame.vehicleHealth ?? 100) < 28 ? .78 + Math.sin(now * 31) * .14 : 1;
+    if (this.engineBody) this.target(this.engineBody.frequency, 31 + revs * 118, 0.07);
+    if (this.engineHarmonic) this.target(this.engineHarmonic.frequency, 62 + revs * 236, 0.065);
+    if (this.engineFilter) this.target(this.engineFilter.frequency, 200 + revs * 900 + throttle * 240, 0.1);
+    if (this.engineGain) this.target(this.engineGain.gain, recordedEngine || !running ? 0 : (.075 + throttle * .055 + revs * .025) * misfire, 0.08);
     if (this.roadGain) this.target(this.roadGain.gain, recordedRoad ? 0 : .002 + Math.min(speed, 45) * (.00043 + .00042 * (frame.wet ?? .9)), .15);
     if (this.rainGain) this.target(this.rainGain.gain, recordedRain ? 0 : (frame.rain ?? .62) * .088, .65);
     if (this.windGain) this.target(this.windGain.gain, .010 + (frame.wind ?? .46) * .053, .9);
-    if (this.tireGain) this.target(this.tireGain.gain, frame.handbrake && speed > 5 ? Math.min(speed / 35, 1) * 0.075 : 0, 0.055);
+    const tireSlip = frame.tireSlip ?? (frame.handbrake && speed > 5 ? Math.min(speed / 35, 1) : 0);
+    if (this.tireGain) this.target(this.tireGain.gain, clamp(tireSlip, 0, 1) * .075, .055);
+    if (frame.vehicleFire && listener && this.enabled && !frame.paused && this.effects && now >= this.nextVehicleCrackle && !city?.ready('wpn-flame')) {
+      const distance = Math.hypot(frame.vehicleFire.x - listener.x, frame.vehicleFire.z - listener.z);
+      const level = Math.max(0, 1 - distance / 50) ** 2 * clamp(frame.vehicleFire.intensity, 0, 1);
+      this.noiseHit(now, .38, level * .12, 480, 'lowpass', this.effects, .06);
+      this.noiseHit(now + .05, .12, level * .055, 2300, 'bandpass', this.effects, .008);
+      this.nextVehicleCrackle = now + .3;
+    }
 
     // A restrained, breathing alert layer. Search is audibly quieter than chase.
     const chaseLevel = frame.pursuit === 'pursuit' ? 0.019 : frame.pursuit === 'alert' ? 0.014 : frame.pursuit === 'searching' ? 0.0035 : 0;
@@ -549,11 +566,13 @@ export class AudioEngine {
         this.noiseHit(now, .045, .085, 2150, 'bandpass', this.effects);
         this.noiseHit(now + .012, .12, .045, 720, 'lowpass', this.effects);
         break;
-      case 'explosion':
-        this.noiseHit(now, .24, .22, 1500, 'lowpass', this.effects);
-        this.noiseHit(now + .04, .68, .13, 280, 'lowpass', this.effects);
-        this.tone(72, now, .65, .16, 'sine', this.effects, 24);
+      case 'explosion': {
+        const strength = clamp(options.strength ?? 1, .03, 1);
+        this.noiseHit(now, .24, .22 * strength, 1500, 'lowpass', this.effects);
+        this.noiseHit(now + .04, .68, .13 * strength, 280, 'lowpass', this.effects);
+        this.tone(72, now, .65, .16 * strength, 'sine', this.effects, 24);
         break;
+      }
       case 'dodge':
         this.noiseHit(now, .22, .06, 1200, 'bandpass', this.effects);
         break;

@@ -1,5 +1,6 @@
 import { WEAPON_CATALOG, WEAPON_ORDER, WEAPONS, type FirearmId, type WeaponId, type WeaponDefinition } from '../weapon-catalog';
 import { vehicleSpec } from '../vehicle-catalog';
+import { extinguishVehicleFire, repairVehicleDamage } from './vehicle-damage';
 import type { DamageSource, GameEvent, GameEventType, GameInput, GameState, NpcState, Vec2, VehicleState, WorldDefinition } from './types';
 
 export type { FirearmId, WeaponId } from '../weapon-catalog';
@@ -44,7 +45,7 @@ export type CombatEmit = (type: GameEventType, key: string, extra?: Partial<Game
 export interface CombatHooks {
   damageNpc(ped: NpcState, damage: number, dx: number, dz: number, strength: number, source?: DamageSource): void;
   damageCivilian(ped: GameState['crowd'][number], damage: number, dx: number, dz: number, strength: number, source?: DamageSource): void;
-  damageVehicle(car: VehicleState, damage: number, dx: number, dz: number): void;
+  damageVehicle(car: VehicleState, damage: number, dx: number, dz: number, source?: DamageSource): void;
   noise(position: Vec2, radius: number): void;
 }
 
@@ -285,7 +286,7 @@ function area(s: GameState, weapon: WeaponDefinition, origin: Vec2, world: World
     if (kind === 'npc') hooks.damageNpc(target as NpcState, damage, nx, nz, weapon.impactStrength * falloff, source);
     else if (kind === 'civilian') hooks.damageCivilian(target as GameState['crowd'][number], damage, nx, nz, weapon.impactStrength * falloff, source);
     else {
-      hooks.damageVehicle(target as VehicleState, damage, nx, nz);
+      hooks.damageVehicle(target as VehicleState, damage, nx, nz, source);
       if (damage > 0) emit('combat', 'damage_impact', { x: target.x, z: target.z,
         impact: { source, targetId: target.id, targetKind: 'vehicle', instigatorId: 'player', directionX: nx, directionZ: nz,
           damage: before - target.health, fatal: before > 0 && target.health <= 0, strength: weapon.impactStrength * falloff } });
@@ -362,7 +363,7 @@ function stepOrdnance(s: GameState, dt: number, world: WorldDefinition, emit: Co
     const damage = 3, strength = .12;
     if (status.targetKind === 'npc') hooks.damageNpc(target as NpcState, damage, 0, -1, strength, 'fire');
     else if (status.targetKind === 'civilian') hooks.damageCivilian(target as GameState['crowd'][number], damage, 0, -1, strength, 'fire');
-    else if (status.targetKind === 'vehicle') hooks.damageVehicle(target as VehicleState, damage, 0, -1);
+    else if (status.targetKind === 'vehicle') hooks.damageVehicle(target as VehicleState, damage, 0, -1, 'fire');
     else damagePlayer(s, damage, 0, -1, 'fire', strength, emit);
   }
 }
@@ -393,7 +394,7 @@ function melee(s: GameState, weapon: WeaponDefinition, world: WorldDefinition, e
     if (kind === 'npc') hooks.damageNpc(target as NpcState, weapon.damage, nx, nz, weapon.impactStrength, source);
     else if (kind === 'civilian') hooks.damageCivilian(target as GameState['crowd'][number], weapon.damage, nx, nz, weapon.impactStrength, source);
     else {
-      hooks.damageVehicle(target as VehicleState, weapon.vehicleDamage, nx, nz);
+      hooks.damageVehicle(target as VehicleState, weapon.vehicleDamage, nx, nz, source);
       emit('combat', 'damage_impact', { x: target.x, z: target.z, impact: { source: 'melee', targetId: target.id, targetKind: 'vehicle',
         instigatorId: 'player', directionX: nx, directionZ: nz, damage: before - target.health, fatal: target.health <= 0, strength: weapon.impactStrength } });
     }
@@ -415,7 +416,8 @@ function useItem(s: GameState, weapon: WeaponDefinition, world: WorldDefinition,
     const car = s.vehicles.filter(car => car.health > 0 && car.health < 100 && Math.hypot(car.x - s.player.x, car.z - s.player.z) <= weapon.range
       && !coverBlocks(s.player, car, world) && Math.abs(car.speed) < 1 && Math.hypot(car.vx, car.vz) < 1)
       .sort((a, b) => Math.hypot(a.x - s.player.x, a.z - s.player.z) - Math.hypot(b.x - s.player.x, b.z - s.player.z))[0];
-    if (car) { car.health = Math.min(100, car.health + weapon.damage); position = car; changed = true; }
+    if (car) { const before = car.health; car.health = Math.min(100, car.health + weapon.damage);
+      repairVehicleDamage(car, car.health - before); position = car; changed = true; }
   } else if (weapon.effect === 'extinguish') {
     const direction = aim(s);
     const inSpray = (p: Vec2) => {
@@ -426,6 +428,9 @@ function useItem(s: GameState, weapon: WeaponDefinition, world: WorldDefinition,
     s.combat.hazards = s.combat.hazards.filter(hazard => hazard.kind !== 'fire' || !inSpray(hazard));
     s.combat.statuses = s.combat.statuses.filter(status => status.kind !== 'burn' || !inSpray(statusTarget(s, status) ?? { x: Infinity, z: Infinity }));
     changed = before !== s.combat.hazards.length + s.combat.statuses.length;
+    for (const car of s.vehicles) if (inSpray(car) && extinguishVehicleFire(car)) {
+      changed = true; emit('vehicle', 'vehicle_extinguished', { x: car.x, z: car.z, ref: car.id });
+    }
     if (changed) position = { x: s.player.x + direction.x * 1.5, z: s.player.z + direction.z * 1.5 };
   }
   if (!changed) {
@@ -556,7 +561,7 @@ function fire(s: GameState, world: WorldDefinition, emit: CombatEmit, hooks: Com
       if (hit.target.health < before) combat.hitMarker = .18;
     } else if (hit.kind === 'vehicle' || hit.kind === 'world') {
       const before = hit.kind === 'vehicle' ? hit.target.health : 0;
-      if (hit.kind === 'vehicle' && before > 0) hooks.damageVehicle(hit.target, damage, directionX, directionZ);
+      if (hit.kind === 'vehicle' && before > 0) hooks.damageVehicle(hit.target, damage, directionX, directionZ, source);
       emit('combat', 'damage_impact', {
         x: hit.x, z: hit.z,
         impact: { source, targetId: hit.id, targetKind: hit.kind, instigatorId: 'player',

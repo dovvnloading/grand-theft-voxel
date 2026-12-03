@@ -29,6 +29,15 @@ jobs:
         run: npx playwright install --with-deps chromium
       - name: Validate combat scenes and accessibility settings
         run: npm run combat:qa
+      - name: Validate vehicle lighting, damage, fire and explosions in WebGL
+        run: npm run vehicles:render-qa
+      - name: Preserve vehicle rendering evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: vehicle-render-evidence
+          path: artifacts/vehicle-render-qa/
+          retention-days: 14
       - name: Play a street rescue and a later reunion at gameplay zoom
         run: node scripts/city-qa/check-street-memory.mjs
       - name: Preserve street rescue and reunion frames

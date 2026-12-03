@@ -304,7 +304,8 @@ export function stepStory(s:GameState,dt:number,w:WorldDefinition,h:Hooks) {
   if (!sc || sc.stage!==s.story.stage) {sc={stage:s.story.stage,spawned:false,work:0};scenes.set(s,sc);}
   const q=s.story;
   stepArrivals(s,w,dt);
-  if (q.ride && (!carBy(s,q.ride) || carBy(s,q.ride)!.health<=0)) {fail(s,h,'The job car is disabled. Returning to the last safe handoff.');return;}
+  const jobCar=carBy(s,q.ride);
+  if (q.ride && (!jobCar || jobCar.health<=0 && !(jobCar.damage?.burning && !jobCar.damage.exploded))) {fail(s,h,'The job car is disabled. Returning to the last safe handoff.');return;}
   if (q.stage==='m07_ride' || q.stage==='m09_ride') {
     const car = carBy(s,q.ride);
     if (car) {

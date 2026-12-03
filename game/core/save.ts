@@ -23,7 +23,8 @@ import { createCityState } from './city-life';
 import { defaultVehicleModel, vehicleDefinition } from '../vehicle-catalog';
 import { WEAPON_CATALOG, WEAPON_ORDER, type FirearmId, type WeaponId } from '../weapon-catalog';
 import { createCombatState, type CombatSnapshot, type WeaponAmmo } from './combat';
-import type { CampaignState, Checkpoint, CityState, CourtesyStage, GameState, MissionState, NightProgress, NpcSnapshot, SideJobState, VehicleKind, VehicleSnapshot, WorldDefinition } from './types';
+import type { CampaignState, Checkpoint, CityState, CourtesyStage, GameState, MissionState, NightProgress, NpcSnapshot, SideJobState, VehicleDamageState, VehicleKind, VehicleSnapshot, WorldDefinition } from './types';
+import { VEHICLE_FIRE_SUPPRESSION_TIME, VEHICLE_WRECK_FIRE_TIME } from './vehicle-damage';
 
 import { freshSafehouse, ROOM_BOUNDS, hasHomeKeys, atOpenHomeBay, type SafehouseState, type CabinetItem } from '../safehouse';
 
@@ -128,6 +129,26 @@ const authoredModels = new Map<string, readonly string[]>([
   ['m02-partner', ['union-panel', 'lou-panel']],
   [TEST_CAR, ['vandal-gt']],
 ]);
+function readVehicleDamage(value: unknown, health: number, label: string): VehicleDamageState | undefined {
+  // Version-one saves remain valid without the additive damage record.
+  if (value === undefined) return undefined;
+  const source = object(value, `${label} damage`);
+  const keys = ['front', 'rear', 'left', 'right', 'heat', 'burning', 'fireTime', 'exploded', 'suppression', 'lastHealth'];
+  if (Object.keys(source).some(key => !keys.includes(key))) fail(`${label} damage has unknown fields.`);
+  const damage: VehicleDamageState = {
+    front: number(source.front, `${label} front panel`, 0, 1), rear: number(source.rear, `${label} rear panel`, 0, 1),
+    left: number(source.left, `${label} left panel`, 0, 1), right: number(source.right, `${label} right panel`, 0, 1),
+    heat: number(source.heat, `${label} engine heat`, 0, 1), burning: boolean(source.burning, `${label} fire`),
+    fireTime: number(source.fireTime, `${label} fire age`, 0, VEHICLE_WRECK_FIRE_TIME),
+    exploded: boolean(source.exploded, `${label} explosion`),
+    suppression: number(source.suppression, `${label} fire suppression`, 0, VEHICLE_FIRE_SUPPRESSION_TIME),
+    lastHealth: number(source.lastHealth, `${label} last condition`, 0, 100),
+  };
+  if (damage.lastHealth !== health || damage.exploded && health > 0 || damage.burning && damage.heat !== 1)
+    fail(`${label} damage disagrees with its condition.`);
+  return damage;
+}
+
 function readVehicle(value: unknown, world: WorldDefinition, label: string, minimumHealth: number): VehicleSnapshot {
   const car = object(value, label), kinds: VehicleKind[] = ['compact', 'sedan', 'coupe', 'van', 'patrol'];
   if (!kinds.includes(car.kind as VehicleKind)) fail(`${label} type is unknown.`);
@@ -140,9 +161,12 @@ function readVehicle(value: unknown, world: WorldDefinition, label: string, mini
   if (model.kind !== car.kind) fail(`${label} model does not match its type.`);
   const authored = authoredModels.get(car.id as string);
   if (authored && !authored.includes(model.id)) fail(`${label} model does not match the authored vehicle.`);
+  const health = number(car.health, `${label} condition`, minimumHealth, 100);
+  const damage = readVehicleDamage(car.damage, health, label);
   return { id: car.id as string, kind: car.kind as VehicleKind, modelId: model.id,
     x: number(car.x, `${label} X`, world.bounds.minX, world.bounds.maxX), z: number(car.z, `${label} Z`, world.bounds.minZ, world.bounds.maxZ),
-    heading: number(car.heading, `${label} heading`, -Math.PI * 2, Math.PI * 2), health: number(car.health, `${label} condition`, minimumHealth, 100), color: number(car.color, `${label} paint`, 0, 0xffffff, true) };
+    heading: number(car.heading, `${label} heading`, -Math.PI * 2, Math.PI * 2), health, color: number(car.color, `${label} paint`, 0, 0xffffff, true),
+    ...(damage ? { damage } : {}) };
 }
 
 function readCampaign(value: unknown, prologueComplete: boolean, paid: Set<string>): CampaignState {
@@ -308,7 +332,8 @@ function readActors(value: unknown, world: WorldDefinition, campaign: CampaignSt
   return result;
 }
 const vehicleFields = ['id', 'kind', 'modelId', 'x', 'z', 'heading', 'health', 'color'] as const;
-const sameVehicle = (a: VehicleSnapshot, b: VehicleSnapshot) => vehicleFields.every(key => a[key] === b[key]);
+const sameVehicle = (a: VehicleSnapshot, b: VehicleSnapshot) => vehicleFields.every(key => a[key] === b[key])
+  && JSON.stringify(a.damage) === JSON.stringify(b.damage);
 
 function readNight(value: unknown, paid: Set<string>): NightProgress | undefined {
   const receipts = [...paid].filter(id => id.startsWith('night_pay_'));

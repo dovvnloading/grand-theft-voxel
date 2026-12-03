@@ -5,6 +5,7 @@ import type { SurveyStage } from '../county-places';
 import { neighborAction, useNeighborAction, surveyObjective, type NeighborAction } from './county-neighbors';
 import { applyCountyWork, countyWorkAction, countyWorkObjective, stepCountyWork, type Connection, type CountyOrder, type WorkAction } from './county-work';
 import { streamCountyVehicles } from './county-vehicles';
+import { repairVehicleDamage } from './vehicle-damage';
 import type { GameState, Objective, Vec2, VehicleSnapshot, VehicleState, GameEvent } from './types';
 
 export interface CountyRecord {
@@ -30,11 +31,15 @@ const shortWeight=(s:GameState)=>!['available','growers','buyer'].includes(s.cou
 export const farmWorking=(s:GameState)=>shortWeight(s) || !!s.county.work;
 const carrying=(s:GameState)=>shortWeight(s)&&s.county.stage!=='ticket';
 const note=(h:Hooks,key:string,text:string)=>h.emit('mission','county_'+key,{text});
-const record=(v:VehicleState):VehicleSnapshot=>({id:v.id,kind:v.kind,modelId:v.modelId,heading:v.heading,x:v.x,z:v.z,color:v.color,health:v.health});
+const record=(v:VehicleState,health=v.health):VehicleSnapshot=>{
+  if(v.damage && v.health>v.damage.lastHealth)repairVehicleDamage(v,v.health-v.damage.lastHealth);
+  return {id:v.id,kind:v.kind,modelId:v.modelId,heading:v.heading,x:v.x,z:v.z,color:v.color,health,
+    ...(v.damage?{damage:{...v.damage,lastHealth:health}}:{})};
+};
 export function countySnapshot(s:GameState, floor:(v:VehicleState)=>number):CountyRecord|undefined {
   if(!countyOpen(s)) return;
   const c=s.county;
-  const take=(id:string|undefined)=>{ const v=id && carBy(s,id); return v ? {...record(v),health:Math.max(v.health,floor(v))} : undefined; };
+  const take=(id:string|undefined)=>{ const v=id && carBy(s,id); return v ? record(v,v.health<=0?0:Math.max(v.health,floor(v))) : undefined; };
   return {announced:c.announced,visited:c.visited,east:c.east,stage:c.stage,home:c.home,cleanLoad:c.cleanLoad,survey:c.survey,
     connection:c.connection,freightRuns:c.freightRuns,recoveries:c.recoveries,work:c.work?{...c.work}:null,workCar:take(c.work?.vehicleId??undefined),
     truck:take(TRUCK_ID),wagon:take(WAGON_ID),parked:take(c.parked?.id)};
@@ -187,9 +192,9 @@ export function stepCounty(s:GameState,dt:number,h:Hooks) {
     note(h,'bank',c.east?'Bellwether County · County 8 to Latchford':'Vesper Bay · Switchyard freight crossing');
   }
   const truck=carBy(s,TRUCK_ID);
-  if(carrying(s) && truck && truck.health<=0) {
+  if(carrying(s) && truck && truck.health<=0 && !(truck.damage?.burning && !truck.damage.exploded)) {
     if(s.player.vehicleId===truck.id){s.player.vehicleId=null;Object.assign(s.player,COUNTY.nell);}
-    park(COUNTY.farm,truck,-Math.PI/2);truck.health=100;truck.wreckTimer=0;c.stage='collect';c.settle=0;
+    park(COUNTY.farm,truck,-Math.PI/2);truck.health=100;truck.wreckTimer=0;repairVehicleDamage(truck);c.stage='collect';c.settle=0;
     h.checkpoint();note(h,'retry','The load was lost. Three Elms has a replacement. Both scales require a fresh ticket.');return;
   }
   if(c.stage==='collect' && s.player.vehicleId===TRUCK_ID){c.stage='private';h.checkpoint();note(h,'load','Seal 046 · Bring this truck to the co-op scale.');}

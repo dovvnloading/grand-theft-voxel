@@ -20,6 +20,15 @@ export interface VehicleSpec {
   grip: number; turnRate: number; brakeForce: number; mass: number;
   width: number; length: number; color: number;
 }
+/** Persistent bodywork and thermal state. All panel values and heat are normalized. */
+export interface VehicleDamageState {
+  front: number; rear: number; left: number; right: number;
+  heat: number; burning: boolean; fireTime: number; exploded: boolean;
+  /** Extinguishing buys time to make a repair; another fire can still consume it. */
+  suppression: number;
+  /** Tracks repairs performed by older service/mission code. */
+  lastHealth: number;
+}
 export interface VehicleState extends Vec2 {
   id: string; kind: VehicleKind; modelId: string; role: VehicleRole; name: string;
   /** 0 faces north (-Z), positive angles turn clockwise. */
@@ -30,6 +39,8 @@ export interface VehicleState extends Vec2 {
   brakeLight: boolean; siren: boolean; driver: 'player' | 'traffic' | 'police' | 'rival' | null;
   route: Vec2[]; routeIndex: number; aiTimer: number; stuckTimer: number;
   reverseTimer: number; damageCooldown: number; wreckTimer: number;
+  /** Optional for older saves and authored scene fixtures. */
+  damage?: VehicleDamageState;
 }
 export interface PlayerState extends Vec2 {
   heading: number; vehicleId: string | null; health: number; cash: number;
@@ -169,6 +180,7 @@ export interface VehicleSnapshot extends Vec2 {
   /** Absent in older version 1 checkpoints; resolved to the legacy kind's model. */
   modelId?: string;
   heading: number; health: number; color: number;
+  damage?: VehicleDamageState;
 }
 export interface Checkpoint {
   mission: MissionState; cash: number; health: number; vehicle: VehicleSnapshot;
