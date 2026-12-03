@@ -34,6 +34,8 @@ try {
     }
   }
   const passed=Number(await app.getAttribute('data-passed')), nearest=Number(await app.getAttribute('data-nearest'));
+  const wait=Number(await app.getAttribute('data-wait'));
+  console.log('Longest continuous standstill: '+wait.toFixed(2)+' s.');
   console.log('Low Ward, 20 seconds: '+passed+'/8 cleared the stationary resident; minimum center spacing '+nearest.toFixed(2)+' m.');
-  assert.equal(passed,8); assert.ok(nearest>.88);
+  assert.equal(passed,8); assert.ok(nearest>1.22); assert.ok(wait<1.8);
 } finally { await browser?.close(); await server.close(); }
