@@ -1,0 +1,131 @@
+import { COUNTY_ROADS } from '../bellwether';
+import { COUNTY_PARKING } from '../county-businesses';
+import type { GameState, Vec2, VehicleState } from './types';
+
+export const COUNTY_FLEET_LIMIT = 23;
+type Spawn = (id:string,model:string,point:Vec2,heading:number)=>VehicleState | undefined;
+const distance=(a:Vec2,b:Vec2)=>Math.hypot(b.x-a.x,b.z-a.z);
+const road=(name:string)=>COUNTY_ROADS.find(r=>r.name===name)!.nodes;
+const arterial=road('County 8'), mill=road('Mill Road'), drove=road('Drove Lane');
+const milk=road('Milk Round'), garden=road('Garden track'), town=road('Mill Street');
+
+// Each circuit shares the actual road vertices, including the seam back onto County 8.
+const backAlong=(nodes:Vec2[],from:Vec2,to:Vec2)=>{
+  const at=(p:Vec2)=>nodes.findIndex(n=>n.x===p.x && n.z===p.z);
+  return nodes.slice(at(to)+1,at(from)).reverse();
+};
+function circuit(points:Vec2[],offset:number,reverse=false) {
+  const ordered=reverse?[...points].reverse():points, n=ordered.length;
+  const nodes=ordered.map((p,i)=>{
+    const prev=ordered[(i+n-1)%n],next=ordered[(i+1)%n];
+    const incoming=distance(prev,p),outgoing=distance(p,next);
+    const nx=(prev.z-p.z)/incoming+(p.z-next.z)/outgoing, nz=(p.x-prev.x)/incoming+(next.x-p.x)/outgoing;
+    const scale=offset/Math.max(1,nx*(p.z-next.z)/outgoing+nz*(next.x-p.x)/outgoing);
+    return {x:p.x+nx*scale,z:p.z+nz*scale};
+  });
+  const ends:number[]=[];let length=0;
+  nodes.forEach((p,i)=>{length+=distance(p,nodes[(i+1)%n]);ends.push(length);});
+  return {nodes,ends,length};
+}
+const north=[...mill,...backAlong(arterial,mill.at(-1)!,mill[0])];
+const south=[...drove,...backAlong(arterial,drove.at(-1)!,drove[0])];
+const milkRound=[...milk,...backAlong(garden,milk.at(-1)!,garden[0]),garden[0],...backAlong(drove,garden[0],milk[0])];
+const alley=road('Station Alley');
+const village=[...arterial.filter(p=>p.x>=1500 && p.x<=1580),...alley,...backAlong(town,alley.at(-1)!,town[0]),town[0]];
+const forecourt=road('Station forecourt');
+const west=[...forecourt,...backAlong(arterial,forecourt.at(-1)!,forecourt[0])];
+const cutting=[{x:1156,z:8},{x:1160,z:-15},{x:1165,z:-23},{x:1171,z:-21},{x:1166,z:3},{x:1161,z:12}];
+const local=(id:string,model:string,points:Vec2[],offset:number,reverse:boolean,phase:number,speed:number)=>
+  ({id,model,route:circuit(points,offset,reverse),phase,speed});
+export const COUNTY_TRAFFIC = [
+  local('bellwether-hauler','workhorse',north,2.1,false,.31,10),
+  local('latchford-estate','alder-country',north,2.1,true,.52,11),
+  local('bw-mill-carrier','paper-route',north,2.1,false,.78,9),
+  local('bw-drove-pickup','ridgeback-crew',south,1.7,false,.12,9),
+  local('bw-feed-haul','ironwood-stakeside',south,1.7,true,.59,8),
+  local('bw-creamery-round','union-refrigerated',milkRound,1.45,false,.11,7.4),
+  local('bw-dairy-ute','bramble-ute',milkRound,1.4,true,.48,8),
+  local('bw-town-delivery','union-panel',village,1.75,false,.08,6.8),
+  local('bw-shift-car','crown-regent',village,1.75,true,.63,7.8),
+  local('bw-heron-runabout','mica-lx',west,1.65,false,.73,6.3),
+  local('bw-cutting-tractor','fieldhand-tractor',cutting,0,false,.2,3.3),
+];
+const duties=new Map(COUNTY_TRAFFIC.map(duty=>[duty.id,duty]));
+export const countyCruiseSpeed=(id:string)=>duties.get(id)?.speed;
+const fleetIds=new Set([...duties.keys(),...COUNTY_PARKING.map(space=>space.id)]);
+export const isCountyFleetCar=(id:string)=>fleetIds.has(id);
+type FleetMemory={
+  next:number; last:Vec2; stored:Map<string,VehicleState>;
+  collected:Set<string>;
+  // Distance at game time zero for traffic sleeping outside the active district.
+  offsets:Map<string,number>;
+};
+const pools=new WeakMap<GameState['county'],FleetMemory>();
+export function fleetVehicle(s:GameState,id:string) {
+  return s.vehicles.find(v=>v.id===id) ?? pools.get(s.county)?.stored.get(id);
+}
+export function releaseServicedCar(s:GameState,id:string) {
+  pools.get(s.county)?.collected.add(id);
+}
+
+/** Parked equipment and moving routes share a bounded set of real, enterable vehicles. */
+export function streamCountyVehicles(s:GameState,spawn:Spawn) {
+  let pool=pools.get(s.county);
+  if(!pool) {
+    if(s.player.x<570)return;
+    pool={next:0,last:{x:0,z:0},stored:new Map(),offsets:new Map(),collected:new Set()};
+    pools.set(s.county,pool);
+  }
+  if(s.time<pool.next && distance(s.player,pool.last)<65)return;
+  pool.last={x:s.player.x,z:s.player.z};pool.next=s.time+.45;
+  const protectedIds=new Set([s.player.vehicleId,s.county.parked?.id,s.checkpoint.vehicle.id,
+    s.county.work?.vehicleId,s.city.active?.vehicleId,s.sideJob.carId,...s.peds.map(p=>p.vehicleId)]);
+  const active=new Set<string>();
+  for(let i=s.vehicles.length-1;i>=0;i--){
+    const car=s.vehicles[i];
+    if(!fleetIds.has(car.id))continue;
+    if(distance(car,s.player)<164 || protectedIds.has(car.id)){active.add(car.id);continue;}
+    const duty=duties.get(car.id);
+    if(duty && car.driver==='traffic' && car.health>0){
+      const end=duty.route.ends[(car.routeIndex+duty.route.nodes.length-1)%duty.route.nodes.length];
+      pool.offsets.set(car.id,end-distance(car,duty.route.nodes[car.routeIndex])-s.time*duty.speed);
+    }
+    if(pool.collected.delete(car.id) && distance(car,{x:1545,z:-359.5})<13)pool.stored.delete(car.id);
+    else pool.stored.set(car.id,car);
+    s.vehicles.splice(i,1);
+  }
+  // Returning a previously taken car to its saved parking place must not produce a twin.
+  const absent=(id:string)=>!active.has(id) && s.safehouse.garage?.id!==id && active.size<COUNTY_FLEET_LIMIT;
+  function wake(id:string,model:string,point:Vec2,heading:number){
+    if(distance(point,s.player)>125)return;
+    const car=spawn(id,model,point,heading);
+    if(car){pool!.stored.delete(id);active.add(id);}
+    return car;
+  }
+  for(const duty of COUNTY_TRAFFIC){
+    if(!absent(duty.id))continue;
+    const saved=pool.stored.get(duty.id);
+    if(saved && (saved.driver!=='traffic' || saved.health<=0)){
+      const car=wake(duty.id,duty.model,saved,saved.heading);
+      if(car)Object.assign(car,saved);
+      continue;
+    }
+    const {length,ends,nodes}=duty.route;
+    const offset=pool.offsets.get(duty.id)??duty.phase*length;
+    const along=((offset+s.time*duty.speed)%length+length)%length;
+    const leg=ends.findIndex(end=>end>along),next=(leg+1)%nodes.length,a=nodes[leg],b=nodes[next];
+    const t=1-(ends[leg]-along)/distance(a,b);
+    const p={x:a.x+(b.x-a.x)*t,z:a.z+(b.z-a.z)*t},heading=Math.atan2(b.x-a.x,a.z-b.z);
+    const car=wake(duty.id,duty.model,p,heading);
+    if(car)Object.assign(car,{driver:'traffic',role:'traffic',speed:duty.speed,
+      health:saved?.health??100,vx:Math.sin(heading)*duty.speed,vz:-Math.cos(heading)*duty.speed,route:nodes,routeIndex:next});
+  }
+  for(const space of COUNTY_PARKING){
+    if(!absent(space.id))continue;
+    const saved=pool.stored.get(space.id),pose=saved??space;
+    if(space.id==='bw-storm-watch' && !saved && !s.county.sheltering)continue;
+    const car=wake(space.id,space.model,pose,pose.heading);
+    if(car && saved)Object.assign(car,saved);
+    else if(car && space.paint!==undefined)car.color=space.paint;
+  }
+}

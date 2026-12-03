@@ -162,7 +162,7 @@ export interface GameEvent {
 }
 export interface Objective {
   title: string; detail: string; target: Vec2 | null; label: string; progress: number;
-  county?: 'pass' | 'coach' | 'waybill' | 'survey';
+  county?: 'pass' | 'coach' | 'waybill' | 'survey' | 'work';
 }
 export interface VehicleSnapshot extends Vec2 {
   id: string; kind: VehicleKind;

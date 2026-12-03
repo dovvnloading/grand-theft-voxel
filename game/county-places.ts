@@ -1,4 +1,5 @@
 import type { Vec2 } from './core/types';
+import { WORK_YARDS } from './county-businesses';
 
 export const COUNTY_SITES = {
   sketch: { x: 779, z: -338 },
@@ -16,6 +17,7 @@ export type SurveyStage = typeof SURVEY_STAGES[number];
 export const surveyActive = (stage:SurveyStage) => stage !== 'available' && stage !== 'filed';
 
 export const RESERVED_LOTS = [
+  ...WORK_YARDS,
   { x: 808, z: -339, width: 167, depth: 78 },
   { x: 1062, z: -512, width: 124, depth: 28 },
   { x: 1241, z: -114, width: 121, depth: 54 },

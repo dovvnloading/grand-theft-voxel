@@ -1,6 +1,8 @@
 import * as THREE from 'three';
 import { COUNTY, COUNTY_EDGE, COUNTY_END, EAST_BANK, COUNTY_PLANTS, TRUCK_ID, COUNTY_BUILDINGS, COUNTY_ROADS, countySurface, countyOpen, type CountyBuilding } from '../bellwether';
 import type { GameState, Vec2 } from '../core/types';
+import { COUNTY_WORK } from '../county-businesses';
+import type { Season } from '../climate';
 import { dressCounty, dressHome, grangeHall, type CountyBox } from './county-frontages';
 import { countyGrove } from './county-trees';
 import type { CountyPlant } from '../county-land';
@@ -8,7 +10,8 @@ import { countyBanks } from './county-banks';
 import { countyWildlife } from './county-wildlife';
 import { countyGround } from './county-ground';
 import { dressHinterland } from './county-hinterland';
-import { countyBuildingMaterial, countryGrain, RuralFinish as F } from './county-materials';
+import { dressCountyWorkyards } from './county-workyards';
+import { countyBuildingMaterial, countyRoadGrain, countryGrain, RuralFinish as F } from './county-materials';
 import { createStockyard, countyPracticalLights, countyMachines, foldFlock } from './county-stockyard';
 import { createCharacterMesh, disposeModel, poseCharacter } from './models';
 
@@ -178,19 +181,28 @@ export function createBellwether(scene:THREE.Scene, setReflectionMap:(map:THREE.
     for(let i=0;i<7;i++)plantings.push({x:1322+i*5,z:-370+i*1.8,size:.78,kind:'apple'});
     const clear=(x:number,z:number,margin=5)=>countySurface({x,z})==='field' && COUNTY_BUILDINGS.every(b=>Math.abs(b.x-x)>b.width/2+margin || Math.abs(b.z-z)>b.depth/2+margin);
     // Mitered edges meet at bends. Shoulders and pavement each form a single continuous strip.
-    const ribbon=(nodes:Vec2[],width:number,y:number,color:number)=>{
+    const gravelTrack=countyRoadGrain(true,true),gravelLanes=countyRoadGrain(true,false),asphalt=countyRoadGrain(false,false);
+    textures.push(gravelTrack,gravelLanes,asphalt);
+    const roadMaterials=new Map<number,THREE.MeshStandardMaterial>();
+    const ribbon=(nodes:Vec2[],width:number,y:number,color:number,tread?:THREE.Texture)=>{
       const vertices:number[]=[],indices:number[]=[];
+      const uv:number[]=[];let along=0;
       const normal=(a:Vec2,b:Vec2)=>{const d=Math.hypot(b.x-a.x,b.z-a.z);return [(b.z-a.z)/d,(a.x-b.x)/d];};
       nodes.forEach((p,i)=>{
         const before=normal(nodes[Math.max(0,i-1)],nodes[Math.max(1,i)]),after=normal(nodes[Math.min(i,nodes.length-2)],nodes[Math.min(i+1,nodes.length-1)]);
         const nx=before[0]+after[0],nz=before[1]+after[1],extent=width*.5/(nx*after[0]+nz*after[1]);
         vertices.push(p.x-nx*extent,y,p.z-nz*extent,p.x+nx*extent,y,p.z+nz*extent);
+        if(tread){
+          if(i)along+=Math.hypot(p.x-nodes[i-1].x,p.z-nodes[i-1].z);
+          uv.push(0,along/32,1,along/32);
+        }else uv.push((p.x-nx*extent)/7.8,(p.z-nz*extent)/7.8,(p.x+nx*extent)/7.8,(p.z+nz*extent)/7.8);
         if(i){const a=i*2;indices.push(a-2,a,a-1,a-1,a,a+1);}
       });
       const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(vertices,3));
-      const uv:number[]=[];for(let p=0;p<vertices.length;p+=3)uv.push(vertices[p]/7.8,vertices[p+2]/7.8);
       g.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2));g.setIndex(indices);g.computeVertexNormals();extraGeo.push(g);
-      const material=new THREE.MeshStandardMaterial({color:new THREE.Color(color).multiplyScalar(1.12),map:grain,roughness:.94,side:THREE.DoubleSide});signMat.push(material);
+      const key=color+((tread===gravelTrack?1:0)*0x1000000);
+      let material=roadMaterials.get(key);
+      if(!material){material=new THREE.MeshStandardMaterial({color:new THREE.Color(color).multiplyScalar(1.12),map:tread??grain,roughness:.94,side:THREE.DoubleSide});roadMaterials.set(key,material);signMat.push(material);}
       const mesh=new THREE.Mesh(g,material);mesh.receiveShadow=true;group.add(mesh);
     };
     const roadColor=0x5d6059;
@@ -198,7 +210,7 @@ export function createBellwether(scene:THREE.Scene, setReflectionMap:(map:THREE.
       const nodes=r.nodes.filter(p=>p.x>=COUNTY_EDGE),gravel=r.surface==='gravel';
       const y=r.name==='County 8'?.092:r.name==='Square'?.087:gravel?.075:.082;
       ribbon(nodes,r.width+2.05,.039,gravel?0x918563:0x98917b);
-      ribbon(nodes,r.width,y,gravel?0xa19170:roadColor);
+      ribbon(nodes,r.width,y,gravel?0xa19170:roadColor,gravel?(r.width<6.5?gravelTrack:gravelLanes):asphalt);
       for(let i=1;i<nodes.length;i++){
         let a=nodes[i-1];const b=nodes[i];if(b.x<=COUNTY_EDGE&&a.x<=COUNTY_EDGE)continue;
         const dx=b.x-a.x,dz=b.z-a.z,len=Math.hypot(dx,dz),yaw=Math.atan2(dx,dz),x=(a.x+b.x)/2,z=(a.z+b.z)/2;
@@ -257,14 +269,19 @@ export function createBellwether(scene:THREE.Scene, setReflectionMap:(map:THREE.
     // Small working details at both ends of the scales and the barn forecourt.
     for(let i=0;i<7;i++){box(1210+i*1.8,.58,-98,1.6,1.12,1.2,0xb2975d);box(1210+i*1.8,.65,-98,.08,1.15,1.23,timber);}
     for(const x of [1530,1552,1575,1602,1640]) {box(x,2.6,-318,.24,5.2,.24,iron);box(x+1.05,5.1,-318,2.1,.22,.24,iron);box(x+1.9,4.97,-318,.69,.2,.8,0xf7d597);}
-    const tractor=(x:number,z:number)=>{
-      for(const side of [-1,1]){box(x-1.1,.71,z+side*.97,1.42,1.43,.49,0x343b36);box(x+1.4,.46,z+side*.82,.85,.88,.35,0x343b36);}
-      box(x+.24,1.05,z,3.5,.67,1.17,0x688257);box(x-.95,1.79,z,.83,.55,.98,0x485548);box(x+.55,1.96,z-.47,.16,1.48,.17,iron);
-    };tractor(1234,-96);
-    dressCounty(box,sign);dressHinterland(box);
+    dressCounty(box,sign);dressHinterland(box);dressCountyWorkyards(box,round,sign);
     const grove=countyGrove(plantings);group.add(grove.group);
     flush();
     const nell=createCharacterMesh(0xa47b4b,'civilian');nell.position.set(COUNTY.nell.x+.9,0,COUNTY.nell.z-.6);group.add(nell);
+    const rosa=createCharacterMesh(0x647d96,'worker');group.add(rosa);
+    const covers=new THREE.Group();group.add(covers);
+    const canvasCover=new THREE.MeshStandardMaterial({color:0x56776a,roughness:1}),rope=new THREE.MeshStandardMaterial({color:0xaa9975,roughness:1});
+    signMat.push(canvasCover,rope);
+    // Pull the waxed sheet over the fruit on wet days and through winter.
+    for(const [x,y,z,w,h,d] of [[923.8,1.18,-620.3,5.42,.19,1.57],[910.8,1.08,-625.4,3.24,.21,2.85]]){
+      const cloth=new THREE.Mesh(geo,canvasCover);cloth.scale.set(w,h,d);cloth.position.set(x,y,z);cloth.rotation.z=.014;covers.add(cloth);
+      for(const side of [-1,1]){const tie=new THREE.Mesh(geo,rope);tie.scale.set(.061,h+.05,d+.03);tie.position.set(x+side*w*.36,y+.022,z);covers.add(tie);}
+    }
     const cargo=new THREE.Group();group.add(cargo);
     const loadMaterial=new THREE.MeshStandardMaterial({color:0x987740,roughness:1}),bands=new THREE.MeshStandardMaterial({color:0x495b49});signMat.push(loadMaterial,bands);
     for(let i=0;i<5;i++){
@@ -279,8 +296,13 @@ export function createBellwether(scene:THREE.Scene, setReflectionMap:(map:THREE.
       sign('HIGH WATER','OCTOBER 1989',800,1.83,-367.5,4.3,'#49697c'),sign('MINUTE 14','FILED  /  PUBLIC EASEMENT',1577,1.96,-363.2,3.5,'#49697c')];
     const posted=sign('18,060 LB','PUBLIC WEIGHTS POSTED',1604.8,2.18,-342.8,4.4,'#725138');
     return {
-      update(s:GameState,horn:boolean,wind:number){
+      update(s:GameState,horn:boolean,wind:number,season:Season){
         ground.clock.value=s.time;machines.update(s,wind);
+        covers.visible=(s.county.sheltering || season==='winter') && Math.hypot(s.player.x-917,s.player.z+620)<100;
+        const waiting=s.county.connection==='caught'?{x:1544.6,z:-335.6}:s.county.connection==='missed'?{x:1032,z:-498}:COUNTY_WORK.millStop;
+        rosa.position.set(waiting.x,0,waiting.z+.8);
+        rosa.visible=!(s.county.work?.kind==='lift' && s.county.work.phase==='deliver') && Math.hypot(s.player.x-waiting.x,s.player.z-waiting.z)<90;
+        if(rosa.visible)poseCharacter(rosa,s.time*.62,.08);
         herd.update(s,horn);flock.update(s);wildlife.update(s,horn);
         for(const board of pathSigns)board.visible=s.county.survey==='filed';
         const truck=s.vehicles.find(v=>v.id===TRUCK_ID);
@@ -290,19 +312,19 @@ export function createBellwether(scene:THREE.Scene, setReflectionMap:(map:THREE.
         nell.visible=Math.hypot(s.player.x-nell.position.x,s.player.z-nell.position.z)<110;
         if(nell.visible)poseCharacter(nell,s.time*.7,.07);
       },
-      dispose(){setReflectionMap(null);wildlife.dispose();banks.dispose();grove.dispose();ground.dispose();machines.dispose();herd.dispose();flock.dispose();practicals.dispose();disposeModel(nell);}
+      dispose(){setReflectionMap(null);wildlife.dispose();banks.dispose();grove.dispose();ground.dispose();machines.dispose();herd.dispose();flock.dispose();practicals.dispose();disposeModel(nell);disposeModel(rosa);}
     };
   }
   let rural:ReturnType<typeof buildRural>|undefined;
   return {
-    update(s:GameState,horn=false,wind=.3){
+    update(s:GameState,horn=false,wind=.3,season:Season='autumn'){
       const open=countyOpen(s);
       gate.visible=closed.visible=!open;
       buyer.visible=open && Math.hypot(s.player.x-buyer.position.x,s.player.z-buyer.position.z)<90;
       if(buyer.visible)poseCharacter(buyer,s.time*.65,.06);
       buyersList.visible=s.county.stage==='buyer';
       if(open && s.player.x>COUNTY_EDGE-95)rural??=buildRural();
-      rural?.update(s,horn,wind);
+      rural?.update(s,horn,wind,season);
     },
     dispose(){rural?.dispose();disposeModel(buyer);scene.remove(group);for(const m of meshes)m.dispose();geo.dispose();mat.dispose();builtMaterial.dispose();grain.dispose();extraGeo.forEach(g=>g.dispose());signMat.forEach(m=>m.dispose());textures.forEach(t=>t.dispose());}
   };

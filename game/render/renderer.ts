@@ -32,6 +32,7 @@ import { WORLD } from '../world';
 import { CAMPAIGN_CONTACTS } from '../campaign-content';
 import { M03_ENCOUNTER } from '../m03-content';
 import { resolveVehicleModel } from '../vehicle-catalog';
+import { countyBedLoad } from '../county-businesses';
 import { WEAPONS, weaponDefinition } from '../weapon-catalog';
 import { isDetailedWeapon, WeaponPresentation } from './weapon-presentation';
 import type { GameEvent, GameState, GameInput, NpcState, Vec2, VehicleState } from '../core/types';
@@ -599,7 +600,7 @@ export class GameRenderer {
     const vehicle = state.vehicles.find(v => v.id === state.player.vehicleId);
     const pos = activePosition(state);
     if (!titleMode && !this.county && (pos.x>COUNTY_EDGE-140 || [COUNTY.municipal,COUNTY.switchyard].some(p=>Math.hypot(p.x-pos.x,p.z-pos.z)<110))) this.county=createBellwether(this.scene,map=>{this.grading.uniforms.countyReflectance.value=map;});
-    this.county?.update(state,!!input.horn,windAt(climate,state.time));
+    this.county?.update(state,!!input.horn,windAt(climate,state.time),climate.season);
     const speed = vehicle ? Math.abs(vehicle.speed) : 0;
     const wetSurface = surfaceLevel(climate, state.time, 'wet'), snowSurface = surfaceLevel(climate, state.time, 'snow');
     this.tracks.begin(state.time, wetSurface, snowSurface);
@@ -611,11 +612,13 @@ export class GameRenderer {
       const visible = entity.id === state.player.vehicleId || entity.x >= view.minX - 32 && entity.x <= view.maxX + 32 && entity.z >= view.minZ - 32 && entity.z <= view.maxZ + 32;
       if (mesh) mesh.visible = visible;
       if (!visible) continue;
-      if (mesh && (mesh.userData.kind !== entity.kind || mesh.userData.modelId !== resolveVehicleModel(entity).id || mesh.userData.color !== entity.color)) {
+      const slip=state.county.work;
+      const bedLoad=slip?.vehicleId===entity.id && slip.phase==='deliver' && (slip.kind==='fruit' || slip.kind==='milk')?slip.kind:countyBedLoad(entity.id);
+      if (mesh && (mesh.userData.kind !== entity.kind || mesh.userData.modelId !== resolveVehicleModel(entity).id || mesh.userData.color !== entity.color || mesh.userData.bedLoad!==bedLoad)) {
         disposeModel(mesh); this.actors.delete(entity.id); mesh = undefined;
       }
       if (!mesh) {
-        mesh = createVehicleMesh(entity.kind, entity.color, entity.modelId);
+        mesh = createVehicleMesh(entity.kind, entity.color, entity.modelId,bedLoad);
         this.lighting.apply(mesh); this.actors.set(entity.id, mesh); this.scene.add(mesh);
       }
       const previous = this.previous.get(entity.id) ?? entity;
@@ -647,7 +650,7 @@ export class GameRenderer {
         mesh.rotation.z = damp(mesh.rotation.z, 0, 8, dt);
         mesh.rotation.x = damp(mesh.rotation.x, 0, 8, dt);
       }
-      poseVehicle(mesh, entity, time, this.reducedFlashes);
+      poseVehicle(mesh, entity, time, this.reducedFlashes,entity.x<=COUNTY_EDGE || !!entity.driver || entity.id==='bellwether-coach');
       if (entity.id === MARR_CAR) this.dressMarrCar(mesh, entity, state.campaign.courtesy === 'paged', dt);
       if (entity.health < 35 && !this.reducedMotion && Math.random() < dt * 9) this.spawnParticle(entity.x, entity.z, 1.5, 0x65706d, 1.6, .5, 1.2);
     }

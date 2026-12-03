@@ -1,8 +1,9 @@
 import { WEAPON_ORDER } from '../weapon-catalog';
 import { HOME, atOpenHomeBay, freshSafehouse, type HomeRoom } from '../safehouse';
 import { betweenJobs, canReceiveHomeCall, homeInteraction, homeObjective, moveIndoors, restoreIndoorFooting } from './safehouse';
-import { COUNTY_EDGE, COUNTY_ROADS, countyOpen, countySurface, openCountyWorld, isCountyWorld } from '../bellwether';
+import { COACH_ID, COUNTY_EDGE, COUNTY_ROADS, countyDrivingSurface, countyOpen, countySurface, openCountyWorld, isCountyWorld } from '../bellwether';
 import { streamCountyResidents } from './county-residents';
+import { countyCruiseSpeed, COUNTY_FLEET_LIMIT, isCountyFleetCar } from './county-vehicles';
 import { newCounty, countySnapshot, rememberParked, countyPrompt, countyInteract, countyObjective, farmWorking, stepCounty, stepCoach, populateCounty } from './bellwether';
 import { APRON, CIRCUIT, PUMP_STOP, RELAY, SHOP_RETURN, TEST_CAR, TEST_DONE } from '../siren-test';
 import type { Checkpoint, Collider, GameEvent, GameInput, GameState, MissionStage, Objective, Vec2, VehicleKind, VehicleRole, VehicleSnapshot, VehicleSpec, VehicleState, ViewBounds, WorldDefinition } from './types';
@@ -79,7 +80,7 @@ function populationTargets(w: WorldDefinition) {
 }
 /** Ambient cars plus reserved room for contracts, player cars and two responders. */
 export function vehiclePopulationLimit(w: WorldDefinition): number {
-  const targets = populationTargets(w); return Math.max(19, targets.traffic + targets.parked + 16 + (isCountyWorld(w) ? 6 : 0));
+  const targets = populationTargets(w); return Math.max(19, targets.traffic + targets.parked + 16 + (isCountyWorld(w) ? 6 + COUNTY_FLEET_LIMIT : 0));
 }
 function spawnTraffic(s: GameState, w: WorldDefinition) {
   const xs = [...w.roads.vertical].sort((a, b) => a - b), zs = [...w.roads.horizontal].sort((a, b) => a - b);
@@ -187,7 +188,7 @@ export function captureCheckpoint(s: GameState, w: WorldDefinition) {
   // Minimum viable checkpoint condition belongs only to the snapshot. Applying
   // it to live lastHealth would count the same sub-1 damage on every save.
   if (citySnapshot.active && cityVehicle) citySnapshot.active.lastHealth = cityVehicle.health;
-  const retainedCar = car ?? (posePresent ? s.vehicles.filter(v => v.health > 0 && v.driver === null)
+  const retainedCar = car ?? (posePresent ? s.vehicles.filter(v => v.id!==COACH_ID && v.health > 0 && v.driver === null)
     .sort((a, b) => distance(a, s.player) - distance(b, s.player))[0] : undefined);
   const passenger = s.peds.find(ped => ped.mode === 'riding'), companionCar = passenger ? s.vehicles.find(v => v.id === passenger.vehicleId) : undefined;
   // A car can be both cargo and a city/companion transport. Apply one recovery
@@ -238,7 +239,7 @@ export function resetCheckpoint(s: GameState, w: WorldDefinition) {
     const car = s.vehicles.find(v => v.id === snapshot.id);
     if (car) restoreVehicle(car, snapshot);
   }
-  for (const snapshot of [cp.deliveryVehicle, cp.companionVehicle, cp.cityVehicle, cp.sideVehicle, cp.county?.truck, cp.county?.wagon, cp.county?.parked].filter((v): v is VehicleSnapshot => !!v)) {
+  for (const snapshot of [cp.deliveryVehicle, cp.companionVehicle, cp.cityVehicle, cp.sideVehicle, cp.county?.truck, cp.county?.wagon, cp.county?.parked, cp.county?.workCar].filter((v): v is VehicleSnapshot => !!v)) {
     let car = s.vehicles.find(v => v.id === snapshot.id);
     if (!car) { car = vehicle(snapshot.id, snapshot.kind, snapshot === cp.sideVehicle ? 'mission' : 'parked', snapshot, snapshot.heading, snapshot.modelId); s.vehicles.push(car); }
     restoreVehicle(car, snapshot); Object.assign(car, { driver: null, vx: 0, vz: 0, speed: 0 });
@@ -289,6 +290,13 @@ function courtesyHooks(s: GameState, w: WorldDefinition): Mission05Hooks {
 }
 function countyHooks(s: GameState, w: WorldDefinition) {
   return {
+    trySpawn(id:string,modelId:string,p:Vec2,heading:number){
+      if(s.vehicles.length>=vehiclePopulationLimit(w)-5 || s.safehouse.garage?.id===id)return;
+      const model=vehicleDefinition(modelId)!;
+      const car=vehicle(id,model.kind,'parked',p,heading,modelId);
+      if(!clearVehiclePlacement(car,s,w) || s.crowd.some(ped=>Math.abs(ped.x-p.x)<7 && Math.abs(ped.z-p.z)<7 && pointVehicleContact(ped,.5,car)))return;
+      s.vehicles.push(car);return car;
+    },
     spawn(id:string, modelId:string, p:Vec2, heading:number) {
       const existing=s.vehicles.find(v=>v.id===id);
       if(existing) return existing;
@@ -544,7 +552,7 @@ export function spawnReservedVehicle(s: GameState, w: WorldDefinition, request: 
   const { id, modelId, context, position } = request, heading = request.heading ?? 0;
   if (typeof id !== 'string' || typeof modelId !== 'string' || !context || !position
     || !/^[a-z0-9][a-z0-9-]{0,39}$/.test(id) || s.vehicles.some(car => car.id === id) || s.safehouse.garage?.id === id
-    || builtInVehicleIds.has(id) || /^(traffic-|city-parked-|patrol-|side-)/.test(id)
+    || builtInVehicleIds.has(id) || isCountyFleetCar(id) || /^(traffic-|city-parked-|patrol-|side-)/.test(id)
     || !['mission', 'event', 'emergency'].includes(context.source)
     || ![position.x, position.z, heading].every(Number.isFinite)
     || s.vehicles.length >= vehiclePopulationLimit(w) || !canSpawnVehicle(modelId, context)) return undefined;
@@ -721,7 +729,7 @@ function integrateCar(s: GameState, car: VehicleState, input: GameInput, dt: num
   const nx = Math.sin(car.heading), nz = -Math.cos(car.heading), rx = -nz, rz = nx;
   let longitudinal = car.vx * nx + car.vz * nz, lateral = car.vx * rx + car.vz * rz;
   const onWeighbridge = Math.abs(car.x + 200) <= 32 && Math.abs(car.z - 40) <= 32;
-  const rural = car.x > COUNTY_EDGE && isCountyWorld(w) ? countySurface(car) : null;
+  const rural = car.x > COUNTY_EDGE && isCountyWorld(w) ? countyDrivingSurface(car) : null;
   const offroad = rural ? rural !== 'paved' : !onWeighbridge && !w.roads.vertical.some(x => Math.abs(car.x - x) < w.roads.width / 2) && !w.roads.horizontal.some(z => Math.abs(car.z - z) < w.roads.width / 2);
   lateral *= Math.exp(-(input.handbrake ? 1.45 : spec.grip * (car.id === TEST_CAR ? (s.campaign.testSport ? 1.05 : 1.25) : 1)) * (offroad ? 0.83 : 1) * dt);
   longitudinal = clamp(longitudinal, -spec.reverseSpeed, spec.topSpeed * (car.health < 20 ? 0.7 : 1));
@@ -809,13 +817,14 @@ function aiInput(s: GameState, car: VehicleState, dt: number, w: WorldDefinition
   if (!car.route.length) return c;
   let target = car.route[Math.min(car.routeIndex, car.route.length - 1)];
   let skipped = 0;
-  while (distance(car, target) < (car.role === 'traffic' ? 8 : 10) && skipped++ < car.route.length) {
+  const ruralSpeed=car.role==='traffic'?countyCruiseSpeed(car.id):undefined;
+  while (distance(car, target) < (ruralSpeed ? Math.min(6,ruralSpeed*.72) : car.role === 'traffic' ? 8 : 10) && skipped++ < car.route.length) {
     if (car.role !== 'traffic' && car.routeIndex === car.route.length - 1) break;
     car.routeIndex = car.role === 'traffic' ? (car.routeIndex + 1) % car.route.length : Math.min(car.routeIndex + 1, car.route.length - 1);
     target = car.route[car.routeIndex];
   }
   const turn = angleDelta(Math.atan2(target.x - car.x, -(target.z - car.z)), car.heading); c.steer = clamp(turn * 1.65, -1, 1);
-  let desiredSpeed = (rival ? 14 : car.role === 'police' ? 20 : 10.5) * clamp(1 - Math.abs(turn) * 0.45, 0.28, 1);
+  let desiredSpeed = (rival ? 14 : car.role === 'police' ? 20 : ruralSpeed ?? 10.5) * clamp(1 - Math.abs(turn) * 0.45, 0.28, 1);
   if (car.role === 'police' && car.routeIndex === car.route.length - 1 && distance(car, target) < 5) desiredSpeed = 2;
   if (rival && freight && distance(car, freight) < 7) desiredSpeed = Math.min(8, freight.speed + 1);
   const fx = Math.sin(car.heading), fz = -Math.cos(car.heading), spec = vehicleSpec(car);
@@ -878,7 +887,7 @@ function spawnPursuit(s: GameState, w: WorldDefinition, viewBounds?: ViewBounds)
     if (!clearVehiclePlacement(car, s, w, index)) continue;
     if (s.vehicles.length >= vehiclePopulationLimit(w)) {
       const disposable = s.vehicles.findIndex(car => car.id !== s.player.vehicleId && car.id !== 'starter' && car.id !== 'crown' && car.id !== s.sideJob.carId && car.id !== s.city.active?.vehicleId
-        && ![s.county.parked?.id,'three-elms-truck','coop-wagon','growers-pickup'].includes(car.id) && !CAMPAIGN_VEHICLE_IDS.some(id => id === car.id) && !car.id.startsWith('m02-') && (car.role === 'traffic' || car.role === 'parked') && offCamera(car));
+        && ![s.county.parked?.id,s.county.work?.vehicleId,'three-elms-truck','coop-wagon','growers-pickup','bellwether-coach'].includes(car.id) && !CAMPAIGN_VEHICLE_IDS.some(id => id === car.id) && !car.id.startsWith('m02-') && (car.role === 'traffic' || car.role === 'parked') && offCamera(car));
       if (disposable < 0) break;
       s.vehicles.splice(disposable, 1);
     }
@@ -957,6 +966,7 @@ function exitVehicle(s: GameState, w: WorldDefinition, quiet = false) {
   if (car.role === 'traffic') car.role = 'parked'; emit(s, 'vehicle', 'exit_vehicle'); return true;
 }
 function enterVehicle(s: GameState, car: VehicleState, w: WorldDefinition) {
+  if(car.id===COACH_ID){countyInteract(s,countyHooks(s,w));return;}
   if (!s.city.freeRoam && car.id === 'crown' && awaitingTicket(s.mission.stage) && s.city.active?.vehicleId !== 'crown') { emit(s, 'vehicle', 'finish_delivery', { text: 'You need Denny’s signed repo ticket.' }); return; }
   if (!s.city.freeRoam && car.id === s.sideJob.carId && !s.sideJob.active) { emit(s, 'vehicle', 'repo_ticket_needed', { text: 'Denny has the dispatch slip at Rook & Venn.' }); return; }
   if (!s.city.freeRoam && car.id === 'crown' && s.mission.stage === 'collect') captureCheckpoint(s, w);

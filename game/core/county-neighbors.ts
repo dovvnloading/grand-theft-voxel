@@ -1,11 +1,15 @@
 import { COUNTY_SITES, surveyActive, type SurveyStage } from '../county-places';
+import { COUNTY_WORK } from '../county-businesses';
 import type { GameState, Objective, Vec2 } from './types';
 
-export type NeighborAction = { tag:'sketch'|'stone'|'culvert'|'file'|'minutes'|'lunch'|'menu'|'roster'; text:string };
+export type NeighborAction = { tag:'sketch'|'stone'|'culvert'|'file'|'minutes'|'lunch'|'menu'|'roster'|'nurse'|'clinic'|'phone'; text:string };
 const nearby = (p:Vec2,at:Vec2,reach=2.9) => Math.hypot(p.x-at.x,p.z-at.z)<=reach;
 export function neighborAction(s:GameState):NeighborAction|null {
   if(s.player.vehicleId || !s.county.east) return null;
   const survey=s.county.survey, p=s.player;
+  if(nearby(p,COUNTY_WORK.clinic,2.65))return p.health<100 && p.cash>=12?
+    {tag:'nurse',text:'Visit the district nurse · $12 · restore health'}:{tag:'clinic',text:'Read the surgery door card'};
+  if(nearby(p,COUNTY_WORK.phone,1.9))return {tag:'phone',text:'Lift the receiver · county exchange'};
   if(nearby(p,COUNTY_SITES.lunch)) {
     if(p.health<100 && p.cash>=6) return {tag:'lunch',text:'Buy the night-shift supper · $6 · recover 25 health'};
     return {tag:'menu',text:'Read Ada’s night-window menu'};
@@ -21,6 +25,13 @@ export function neighborAction(s:GameState):NeighborAction|null {
 export function useNeighborAction(s:GameState,action:NeighborAction):{key:string;text:string;save:boolean} {
   const c=s.county;
   switch(action.tag) {
+    case 'nurse':
+      s.player.cash-=12;s.player.health=100;
+      return {key:'clinic',text:'District surgery · Dressing changed. Health restored. $12 paid.',save:true};
+    case 'clinic':
+      return {key:'reading',text:'District surgery · Parish night cover, $12. Ring the side bell for dressings and first aid.',save:false};
+    case 'phone':
+      return {key:'exchange',text:'County exchange · Apple cases at Wren Packing. Milk collections at Rook Beck. For a roadside call, pull a slip at Motor Service across the square.',save:false};
     case 'sketch':
       c.survey='sketch';return {key:'carbon',text:'Etta’s sketch, October 1989. Go behind the porches. The split stone and the culvert still mark the old flood path.',save:true};
     case 'stone':
