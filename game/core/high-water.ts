@@ -84,11 +84,8 @@ export function highObjective(s: GameState): Objective | null {
   if (!b || (b === 'ride' && (s.trackHome || s.city.trackedContractId))) return null;
   const def = BEATS[b],
     ride = carBy(s, s.highWater?.ride);
-  const target = destination(
-    s,
-    b,
-    choices(b).reduce((a, c) => (gap(s.player, SITES[c]) < gap(s.player, SITES[a]) ? c : a))
-  );
+  const nearestSite = choices(b).reduce((a, c) => (gap(s.player, SITES[c]) < gap(s.player, SITES[a]) ? c : a));
+  const target = destination(s, b, nearestSite);
   if (boarding.has(s))
     return {
       mission: def.mission,
@@ -120,7 +117,7 @@ export function highObjective(s: GameState): Objective | null {
     title: def.title,
     detail: def.detail,
     target: b === 'clear' ? null : target,
-    label: b === 'clear' ? 'POLICE SEARCH' : b === 'case' ? 'Broadcast kit' : SITES[def.site].label,
+    label: b === 'clear' ? 'POLICE SEARCH' : b === 'case' ? 'Broadcast kit' : SITES[nearestSite].label,
   };
 }
 function usable(s: GameState, b: Beat): Site | undefined {

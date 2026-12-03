@@ -127,6 +127,7 @@ for (const approach of ['badge', 'exit'] as const)
     foot(s, 'booth');
     use(s);
     foot(s, approach);
+    assert.equal(objectiveFor(s, WORLD).label, SITES[approach].label);
     use(s);
     s = reload(s, 'pursuit');
     assert.equal(s.highWater?.intervened, approach === 'badge');
@@ -200,6 +201,7 @@ for (const site of ['speak', 'leave'] as const)
     use(s);
     s = reload(s, 'response');
     foot(s, site);
+    assert.equal(objectiveFor(s, WORLD).label, SITES[site].label);
     use(s);
     s = reload(s, 'done');
     assert.equal(s.highWater!.answer, site === 'speak' ? 'challenged' : 'walked');
