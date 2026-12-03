@@ -17,6 +17,7 @@ import { buildRailway } from './railway';
 import { buildOverpassFootings } from './archive-overpass';
 import { OVERPASS_PILLAR_PREFIX } from '../archive-overpass';
 import { buildWaterfrontDetails, dressFreighter } from './waterfront-details';
+import { sidewalkFixtures } from '../sidewalk-fixtures';
 import { drivewayAt } from '../street-plan';
 import { buildStreetNetwork } from './street-network';
 import { buildRefuseSkip, dressGutters, serviceBayWear } from './street-wear';
@@ -752,16 +753,8 @@ export function createCity(scene: THREE.Scene, uniforms = cityUniforms()): CityV
   sign('STAFF PICK-UP', 43, .17, 50.7, 15, 2, '#bbd2bc', '#41554b');
 
   // Lamps are geometric silhouettes and soft baked-style pools, with only three real point lights.
-  function lamp(x: number, z: number, side: number, cool = false): void {
-    // Keep an existing light on its sidewalk, but move its base off a newly
-    // opened driveway. The affected columns retain their light pools.
-    const available = (along: number) => !drivewayAt(x, along, .65) && !railwayAt(x, along, .65);
-    if (!available(z)) {
-      const moved = Array.from({ length: 32 }, (_, i) => z + (Math.floor(i / 2) + 1) * (i % 2 ? -1 : 1))
-        .find(along => available(along) && WORLD.roads.horizontal.every(road => Math.abs(road - along) > 14));
-      if (moved === undefined) return;
-      z = moved;
-    }
+  const fixtures = sidewalkFixtures(WORLD.roads);
+  for (const {x,z,side,cool} of fixtures.lamps) {
     const lightColor = cool ? 0x8fcbcf : 0xe9b46a;
     b(0x283c3c, x, 0.3, z, 0.9, 0.6, 0.9);
     b(0x68756a, x, 3.6, z, 0.2, 7.2, 0.2);
@@ -771,26 +764,16 @@ export function createCity(scene: THREE.Scene, uniforms = cityUniforms()): CityV
     pool(x + side * 1.8, z, lightColor, 18, 0.19, 1.2, 6.7);
     streetLamps.push(pools[pools.length - 1]);
   }
-  for (const x of WORLD.roads.vertical) {
-    for (const z of [-111, -53, -18, 22, 57, 101]) lamp(x + 8.5, z, -1, x >= 0 && z < 0);
-    for (const z of [-95, -34, 40, 93]) lamp(x - 8.5, z, 1);
-    for (let z = -680; z <= -200; z += 80) {
-      const cool = districtAt(x, z)?.id === 'blackglass' || districtAt(x, z)?.id === 'municipal-core';
-      lamp(x + 8.6, z - 17, -1, cool);
-      lamp(x - 8.6, z + 17, 1, cool);
-      // Narrow sidewalk props leave the rest of the pavement clear for crowds.
-      if (!drivewayAt(x + 9.1, z + 7, .4) && !railwayAt(x + 9.1, z + 7, .4)) {
-        b(0x5c756a, x + 9.1, .7, z + 7, .7, 1.4, .7);
-        b(0x2b443e, x + 9.1, 1.43, z + 7, .78, .1, .78);
-      }
-      if (!drivewayAt(x - 9.1, z - 8, .2) && !railwayAt(x - 9.1, z - 8, .2)) {
-        b(0xac8255, x - 9.1, .55, z - 8, .4, 1.1, .4);
-      }
-      if ((Math.abs(x + z) / 80) % 3 === 0 && !drivewayAt(x - 9.1, z + 10, .4) && !railwayAt(x - 9.1, z + 10, .4)) {
-        b(0x607b73, x - 9.1, 1.4, z + 10, .75, 2.8, .75);
-        b(0x203e43, x - 9.1, 2, z + 10.38, .55, .8, .04);
-        b(0xb0c5ac, x - 9.1, 2.1, z + 10.42, .28, .38, .02, .1);
-      }
+  for (const {x,z,kind} of fixtures.props) {
+    if (kind === 'bin') {
+      b(0x5c756a, x, .7, z, .7, 1.4, .7);
+      b(0x2b443e, x, 1.43, z, .78, .1, .78);
+    } else if (kind === 'hydrant') {
+      b(0xac8255, x, .55, z, .4, 1.1, .4);
+    } else {
+      b(0x607b73, x, 1.4, z, .75, 2.8, .75);
+      b(0x203e43, x, 2, z+.38, .55, .8, .04);
+      b(0xb0c5ac, x, 2.1, z+.42, .28, .38, .02, .1);
     }
   }
   for (const point of [{ x: -43, z: 33, c: 0xffbb6c }, { x: 43, z: 43, c: 0xffc382 }, { x: 26, z: -8, c: 0xc589bf }]) {

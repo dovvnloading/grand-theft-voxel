@@ -1,5 +1,6 @@
 import { CITY_LANDMARKS, HARBOR_STREET_FURNITURE, HARBOR_STREET_TREES, districtAt, type CityDistrictId } from '../city-content';
 import { CAMPAIGN_LOCATIONS } from '../campaign-content';
+import { clearIndexedRouteSegment, worldCollisionIndex } from '../navigation';
 import { clearFootSegment } from './foot-navigation';
 import type { Vec2, WorldDefinition } from './types';
 
@@ -30,9 +31,10 @@ export function sidewalkPlans(world: WorldDefinition): WalkPlan[] {
     ...HARBOR_STREET_FURNITURE.map(([x, z]) => ({ left: x - 4.2, right: x + 2.2, top: z - 1.1, bottom: z + 1.1 })),
     ...HARBOR_STREET_TREES.map(([x, z]) => ({ left: x - 1, right: x + 1, top: z - 1, bottom: z + 1 })),
   ] : [];
+  const buildings = worldCollisionIndex(world);
   const walkable = ({ a, b }: CrowdRoute) => !exclusions.some(r => Math.max(a.x, b.x) >= r.left
     && Math.min(a.x, b.x) <= r.right && Math.max(a.z, b.z) >= r.top && Math.min(a.z, b.z) <= r.bottom)
-    && clearFootSegment(a, b, world, .65);
+    && clearIndexedRouteSegment(a, b, world, buildings, .65) && clearFootSegment(a, b, world, .48);
   function add(legs: CrowdRoute[], closed: boolean, interval: number) {
     const length = legs.reduce((total, leg) => total + leg.length, 0);
     if (length >= 6) plans.push({ legs, slots: Math.max(1, Math.round(length / interval)), closed });
