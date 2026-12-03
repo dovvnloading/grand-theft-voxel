@@ -5,11 +5,11 @@ import type { GameState } from '../core/types';
 type Species='goose'|'heron'|'oystercatcher'|'deer';
 interface Habitat { kind:Species; x:number; z:number; count:number; pool?:number }
 const habitats:Habitat[]=[
-  {kind:'goose',x:893,z:-50,count:6},{kind:'goose',x:1218,z:-677,count:5},
+  {kind:'goose',x:896,z:-54,count:6},{kind:'goose',x:1224,z:-679,count:5},
   {kind:'heron',x:1204,z:-671,count:2,pool:1},{kind:'heron',x:1689,z:-500,count:1},
   {kind:'oystercatcher',x:739,z:-590,count:8},{kind:'oystercatcher',x:738,z:-79,count:5},
   {kind:'deer',x:1551,z:-665,count:3},{kind:'deer',x:1088,z:-148,count:3},
-  {kind:'deer',x:1167,z:17,count:2},{kind:'deer',x:880,z:-608,count:2},
+  {kind:'deer',x:1167,z:17,count:2},{kind:'deer',x:913,z:-640,count:2},
 ];
 
 /** Local habitat loops use the shift clock. Only nearby animals upload poses. */
