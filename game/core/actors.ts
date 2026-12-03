@@ -1,4 +1,4 @@
-import { PedestrianFlow, steerStep } from './pedestrian-flow';
+import { PedestrianFlow, steerStep, turnBody } from './pedestrian-flow';
 import { M03_ENCOUNTER } from '../m03-content';
 import { clearFootSegment, findFootRoute } from './foot-navigation';
 import { resolveVehicleModel } from '../vehicle-catalog';
@@ -216,7 +216,7 @@ export function walkTo(ped: NpcState, target: Vec2, speed: number, dt: number, s
       return cars.every(car=>!pointVehicleContact({x,z},.6,car) && !pointVehicleContact(ahead,.6,car));
     },Math.min(1,length/speed));
     if (step) {
-      ped.heading = Math.atan2(step.x,-step.z);
+      ped.heading = turnBody(ped.heading, Math.atan2(step.x,-step.z), dt, 4.8);
       movePoint(ped,step.x,step.z,world);
     }
   }

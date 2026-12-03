@@ -256,12 +256,12 @@ export function giveElbowRoom(block: Neighborhood, dt: number, move: (p: CrowdPe
     const used=spent?.get(p) ?? 0;
     const step=Math.min(amount,Math.max(0,dt*2.4-used));
     if (step<=0) return;
-    const heading=p.heading;
+    const heading=p.heading, moving=p.moving;
     if (move(p,x*step,z*step)) {
       spent ??= new Map();
       spent.set(p,used+step);
     }
-    p.heading=heading;
+    p.heading=heading; p.moving=moving;
   };
   for (const [a, b] of block.neighbors) {
     const d = gap(a, b);
