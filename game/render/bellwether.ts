@@ -184,14 +184,27 @@ export function createBellwether(scene:THREE.Scene, setReflectionMap:(map:THREE.
     const gravelTrack=countyRoadGrain(true,true),gravelLanes=countyRoadGrain(true,false),asphalt=countyRoadGrain(false,false);
     textures.push(gravelTrack,gravelLanes,asphalt);
     const roadMaterials=new Map<number,THREE.MeshStandardMaterial>();
-    const ribbon=(nodes:Vec2[],width:number,y:number,color:number,tread?:THREE.Texture)=>{
-      const vertices:number[]=[],indices:number[]=[];
+    const laneUses=new Map<string,number>();
+    for(const r of COUNTY_ROADS)for(const p of r.nodes){
+      const key=p.x+','+p.z;laneUses.set(key,(laneUses.get(key)??0)+1);
+    }
+    const ribbon=(points:Vec2[],width:number,y:number,color:number,tread?:THREE.Texture)=>{
+      const vertices:number[]=[],indices:number[]=[],colors:number[]=[];
+      const gravel=tread===gravelTrack || tread===gravelLanes,last=points.at(-1)!;
+      const fades=gravel && laneUses.get(last.x+','+last.z)===1;
+      let nodes=points;
+      if(fades){
+        const a=points.at(-2)!,dx=a.x-last.x,dz=a.z-last.z;
+        const t=Math.min(.67,5.5/Math.hypot(dx,dz));
+        nodes=[...points.slice(0,-1),{x:last.x+dx*t,z:last.z+dz*t},last];
+      }
       const uv:number[]=[];let along=0;
       const normal=(a:Vec2,b:Vec2)=>{const d=Math.hypot(b.x-a.x,b.z-a.z);return [(b.z-a.z)/d,(a.x-b.x)/d];};
       nodes.forEach((p,i)=>{
         const before=normal(nodes[Math.max(0,i-1)],nodes[Math.max(1,i)]),after=normal(nodes[Math.min(i,nodes.length-2)],nodes[Math.min(i+1,nodes.length-1)]);
         const nx=before[0]+after[0],nz=before[1]+after[1],extent=width*.5/(nx*after[0]+nz*after[1]);
         vertices.push(p.x-nx*extent,y,p.z-nz*extent,p.x+nx*extent,y,p.z+nz*extent);
+        if(gravel){const alpha=fades && i===nodes.length-1?0:1;colors.push(1,1,1,alpha,1,1,1,alpha);}
         if(tread){
           if(i)along+=Math.hypot(p.x-nodes[i-1].x,p.z-nodes[i-1].z);
           uv.push(0,along/32,1,along/32);
@@ -199,17 +212,22 @@ export function createBellwether(scene:THREE.Scene, setReflectionMap:(map:THREE.
         if(i){const a=i*2;indices.push(a-2,a,a-1,a-1,a,a+1);}
       });
       const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(vertices,3));
+      if(gravel)g.setAttribute('color',new THREE.Float32BufferAttribute(colors,4));
       g.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2));g.setIndex(indices);g.computeVertexNormals();extraGeo.push(g);
       const key=color+((tread===gravelTrack?1:0)*0x1000000);
       let material=roadMaterials.get(key);
-      if(!material){material=new THREE.MeshStandardMaterial({color:new THREE.Color(color).multiplyScalar(1.12),map:tread??grain,roughness:.94,side:THREE.DoubleSide});roadMaterials.set(key,material);signMat.push(material);}
+      if(!material){
+        material=new THREE.MeshStandardMaterial({color:new THREE.Color(color).multiplyScalar(1.12),map:tread??grain,
+          roughness:.94,side:THREE.DoubleSide,vertexColors:gravel,transparent:gravel,depthWrite:!gravel});
+        material.forceSinglePass=true;roadMaterials.set(key,material);signMat.push(material);
+      }
       const mesh=new THREE.Mesh(g,material);mesh.receiveShadow=true;group.add(mesh);
     };
     const roadColor=0x5d6059;
     for(const r of COUNTY_ROADS) {
       const nodes=r.nodes.filter(p=>p.x>=COUNTY_EDGE),gravel=r.surface==='gravel';
       const y=r.name==='County 8'?.092:r.name==='Square'?.087:gravel?.075:.082;
-      ribbon(nodes,r.width+2.05,.039,gravel?0x918563:0x98917b);
+      if(!gravel)ribbon(nodes,r.width+2.05,.039,0x98917b);
       ribbon(nodes,r.width,y,gravel?0xa19170:roadColor,gravel?(r.width<6.5?gravelTrack:gravelLanes):asphalt);
       for(let i=1;i<nodes.length;i++){
         let a=nodes[i-1];const b=nodes[i];if(b.x<=COUNTY_EDGE&&a.x<=COUNTY_EDGE)continue;

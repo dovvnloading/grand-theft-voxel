@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { WORK_YARDS, COUNTY_PARKING, workingLotAt, type CountyLot } from '../county-businesses';
-import { COUNTY_BUILDINGS, COUNTY_ROADS } from '../bellwether';
+import { COUNTY_BUILDINGS, COUNTY_ROADS, CULVERT_MOUTHS } from '../bellwether';
 import { DRAINS, FIELD_PARCELS, LAND_EXTENT as extent, POOLS, landNoise, poolBank, tidalEdge, type LandUse, type Point } from '../county-land';
 
 type Brush = CanvasRenderingContext2D;
@@ -28,6 +28,14 @@ function dirt(c:Brush,x:number,z:number,rx:number,rz:number,angle:number,base:st
     shape.push([Math.cos(a)*rx*r,Math.sin(a)*rz*r]);
   }
   c.globalAlpha=.44;patch(c,shape,base);c.scale(.95,.91);c.globalAlpha=.77;patch(c,shape,base);
+  c.restore();
+}
+function wornApron(c:Brush,points:Point[],base:string){
+  const cx=points.reduce((sum,p)=>sum+p[0],0)/points.length,cz=points.reduce((sum,p)=>sum+p[1],0)/points.length;
+  c.save();c.globalAlpha=.3;patch(c,points,base);
+  for(const scale of [.97,.89,.80]){
+    c.globalAlpha=.53;patch(c,points.map(([x,z])=>[cx+(x-cx)*scale,cz+(z-cz)*scale]),base);
+  }
   c.restore();
 }
 function paintFields(c:Brush){
@@ -136,7 +144,16 @@ function lotBoundary({x,z,width,depth,surface}:CountyLot,scale:number):Point[]{
       z+Math.sign(s)*Math.abs(s)**power*depth*.5*radius];
   });
 }
+function culvertFill(c:Brush,color:string){
+  for(let i=0;i<CULVERT_MOUTHS.length;i+=2){
+    const a=CULVERT_MOUTHS[i],b=CULVERT_MOUTHS[i+1];
+    // The water disappears under the fill all the way to both concrete mouths.
+    patch(c,[[a.x-4*a.tx,a.z-4*a.tz],[a.x+4*a.tx,a.z+4*a.tz],
+      [b.x+4*b.tx,b.z+4*b.tz],[b.x-4*b.tx,b.z-4*b.tz]],color);
+  }
+}
 function yards(c:Brush){
+  culvertFill(c,'#9a9379');
   // At the settlements the crop gives way to gardens, gravel and trampled grass.
   for(const [x,z,rx,rz,a] of [[794,-321,68,38,.04],[858,-326,35,30,-.1],[1057,-501,60,17,-.06],[1215,-116,44,24,.04],[1275,-113,29,20,-.05],[1540,-342,75,40,-.03],[1625,-322,55,39,.04],[1428,-519,27,22,.05],[916,-622,24,15,0],[1574,-664,26,17,-.1],[1577,-132,27,16,.02]])
     dirt(c,x,z,rx,rz,a,'#60753c');
@@ -147,9 +164,10 @@ function yards(c:Brush){
     }
   }
   // Shared working surfaces follow doors, loader turns and the tracks that bring goods in.
-  patch(c,[[1585,-312],[1607,-318],[1634,-318],[1662,-316],[1664,-288],[1653,-281],[1620,-282],[1616,-293],[1599,-300],[1585,-305]],'#938d75');
-  patch(c,[[1190,-133],[1208,-139],[1234,-131],[1248,-124],[1246,-102],[1234,-93],[1204,-94],[1187,-106]],'#9c926f');
-  patch(c,[[1409,-526],[1425,-532],[1442,-525],[1448,-515],[1447,-503],[1431,-498],[1406,-507]],'#99957c');
+  wornApron(c,[[1585,-312],[1607,-318],[1634,-318],[1662,-316],[1664,-288],[1653,-281],[1620,-282],[1616,-293],[1599,-300],[1585,-305]],'#938d75');
+  wornApron(c,[[1190,-133],[1208,-139],[1234,-131],[1248,-124],[1246,-102],[1234,-93],[1204,-94],[1187,-106]],'#9c926f');
+  wornApron(c,[[1409,-526],[1425,-532],[1442,-525],[1448,-515],[1447,-503],[1431,-498],[1406,-507]],'#99957c');
+  wornApron(c,[[1421,-543],[1423,-550],[1435,-551],[1450,-548],[1464,-538],[1465,-531],[1453,-526],[1434,-531]],'#98967e');
   for(const offset of [-.95,.95]){
     c.beginPath();c.moveTo(1611,-310+offset);c.bezierCurveTo(1625,-305+offset,1621,-294+offset,1646,-297+offset);
     c.strokeStyle='#7c7965';c.lineWidth=.55;c.stroke();
@@ -165,7 +183,6 @@ function yards(c:Brush){
   patch(c,market,'#a89a78');dirt(c,1529,-305,14,6,-.1,'#b4a583');
   for(const off of [0,1.65]){c.beginPath();c.moveTo(1513+off,-317);c.bezierCurveTo(1516+off,-311,1508+off,-296,1520+off,-297);c.lineWidth=.53;c.strokeStyle='#8f8266';c.stroke();}
   dirt(c,1259,-114,7.1,5.3,.14,'#9a8c67');dirt(c,1267,-101.5,9,3.1,-.12,'#9d906e');
-  patch(c,[[873,-309],[899,-317],[921,-313],[937,-305],[935,-297],[926,-291],[900,-300]],'#727c49');
   for(const yard of WORK_YARDS){
     const {x,z,width,depth,surface}=yard,paved=surface==='asphalt';
     const boundary=lotBoundary(yard,1),base=paved?'#656962':surface==='clay'?'#927c55':'#a0987d';
@@ -188,6 +205,7 @@ function yards(c:Brush){
     }
     c.restore();
   }
+  patch(c,[[873,-309],[899,-317],[921,-313],[937,-305],[935,-297],[926,-291],[900,-300]],'#727c49');
   // The turning arcs stay on the ground when a vehicle leaves its bay.
   for(const car of COUNTY_PARKING){
     c.save();c.translate(car.x,car.z);c.rotate(car.heading);
@@ -210,8 +228,13 @@ function yards(c:Brush){
   }
   for(const r of COUNTY_ROADS){
     const line=r.nodes.map(p=>[p.x,p.z] as Point);
-    stroke(c,line,r.width+5,r.surface==='gravel'?'#8b8e67':'#898c6c');
-    stroke(c,line,r.width+2.55,r.surface==='gravel'?'#a49773':'#a19a7f');
+    if(r.surface==='gravel'){
+      c.save();c.globalAlpha=.27;stroke(c,line,r.width+4.1,'#888657');
+      c.globalAlpha=.46;stroke(c,line,r.width+2.2,'#a79a72');
+      c.globalAlpha=.66;stroke(c,line,r.width+.35,'#a99b77');c.restore();
+    }else{
+      stroke(c,line,r.width+5,'#898c6c');stroke(c,line,r.width+2.55,'#a19a7f');
+    }
   }
 }
 /** One baked land-cover map and a small repeatable detail texture serve the entire county. */
@@ -229,6 +252,7 @@ export function countyGround() {
   m.fillStyle='#000';m.fillRect(extent.west,extent.north,width,depth);m.lineCap='round';m.lineJoin='round';
   for(const line of DRAINS)stroke(m,line,5,'#999');
   for(const q of POOLS)patch(m,shoreRing(q,.97,0),'#bbb');
+  culvertFill(m,'#151515');
   for(const yard of WORK_YARDS)if(yard.surface==='asphalt')patch(m,lotBoundary(yard,1),'#555');
   for(const road of COUNTY_ROADS)stroke(m,road.nodes.map(p=>[p.x,p.z]),road.width,road.surface==='paved'?'#555':'#151515');
   const reflectance=new THREE.CanvasTexture(mask);

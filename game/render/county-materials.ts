@@ -14,8 +14,14 @@ export function countyRoadGrain(gravel:boolean,singleTrack:boolean){
       for(const centre of ruts)nearest=Math.min(nearest,Math.abs(centre+wander-u));
       const rut=1-Math.min(1,nearest/(gravel?.071:.08));
       const grain=random()-.5,grit=gravel && grain>.39?16:0;
-      const tone=gravel?216-rut*26-edge**10*23+grain*41+grit:224-rut*13+grain*24-edge**13*12;
-      const i=(y*c.width+x)*4;img.data[i]=tone;img.data[i+1]=tone;img.data[i+2]=tone;img.data[i+3]=255;
+      const impression=.74+.17*Math.sin(phase*2+u*5)+.09*Math.cos(phase*5);
+      const tone=gravel?219-rut*21*impression+grain*42+grit:224-rut*13+grain*24-edge**13*12;
+      const moss=gravel && singleTrack?Math.max(0,1-Math.abs(u-.51-wander)*10)*Math.max(0,Math.cos(phase*2+.4)+grain)*13:0;
+      const i=(y*c.width+x)*4;
+      img.data[i]=tone-moss;img.data[i+1]=tone+moss*.12;img.data[i+2]=tone-moss;
+      // Loose stone mixes with the baked soil over a broken, variable-width shoulder.
+      const verge=gravel?(1-edge+.075*Math.sin(phase*3+u*8)+grain*.07)*5.5:1;
+      img.data[i+3]=255*Math.max(0,Math.min(1,verge));
     }
   }
   ctx.putImageData(img,0,0);
