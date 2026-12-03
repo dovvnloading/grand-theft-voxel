@@ -181,7 +181,8 @@ const poolColliders=POOLS.flatMap((q,i)=>poolStrips(q).flatMap(({left,right,z,de
 }));
 // At skew crossings the two culvert mouths lie at different stations along the road.
 export const CULVERT_MOUTHS = [
-  [1447.8,-536.9,.219,9,1.390],[866.2,-56.2,1.207,4.7,.132],
+  // The old weigh-station turnout spans both verges here. Keep its wide truck apron.
+  [1447.8,-536.9,.219,23,1.390],[866.2,-56.2,1.207,4.7,.132],
   [826.6,-668.2,-2.063,4.8,-.447],[1271.1,-670,2.273,5.8,.144],
 ].flatMap(([x,z,angle,width,stream])=>[-1,1].map(side=>{
   const offset=side*(width/2+1.15)/Math.sin(stream-angle),tx=Math.cos(angle),tz=Math.sin(angle);
