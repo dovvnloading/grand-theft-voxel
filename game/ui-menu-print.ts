@@ -4,7 +4,7 @@ type Cover = 'console' | 'wheel' | 'chart' | 'gauges' | 'locker' | 'bag' | 'cabi
 type Page = { label: string; icon: Sign; content: string };
 
 export function menuHeading(cover: Cover, titleId: string, title: string, imprint: string, closeLabel: string, action = 'close'): string {
-  const art = interfaceArt(cover === 'receiver' ? 'receiver.webp' : 'menus/' + cover + '.webp');
+  const art = interfaceArt('display/' + (cover === 'receiver' ? 'receiver.webp' : 'menus/' + cover + '.webp'));
   return `<header class="menu-mast">
     <img src="${art}" class="mast-art" alt="" loading="lazy">
     <div class="mast-type"><span class="mast-imprint">${imprint}</span><h2 id="${titleId}">${title}</h2></div>

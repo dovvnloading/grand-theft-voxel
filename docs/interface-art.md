@@ -129,3 +129,9 @@ One complete square album cover, to the edges. Fictional 1998 pirate radio sleev
 ### stations/dead
 
 One complete square album cover, to the edges. Fictional 1998 pirate radio sleeve: one crooked pirate radio transmission tower against charcoal and ultraviolet. Bold underground cut paper and black ink print, a few big graphic shapes readable at 46 pixels, no typography, words, frame or brand.
+
+## Release color grade
+
+The interface uses two print inks over paper white. Graphite carries navigation, equipment and map geometry. Crimson identifies the title accent, selected section, mission route and alerts. The title grade includes feathered corrections for Mara’s face and hands. The source portrait and original icon atlas are retained.
+
+The production artwork in `public/interface/display` is graded before lossless encoding. A 33-point RGB lookup table maps the original illustration luminance and applies a selective crimson overprint. Button faces have individual grayscale transfer curves. The renderer draws interface text and focus rings separately so their contrast is independent of the illustration. The minimap and atlas draw the same route and marker colors from live game state.

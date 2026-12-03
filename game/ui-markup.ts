@@ -9,7 +9,7 @@ export const markup = `
 <div id="loading" class="loading">${sign('harbor', 'loading-mark')}<span>BRINGING THE CITY TO LIFE<span class="loading-dot">.</span></span></div>
 <section id="title-screen" class="title-screen" aria-label="Rising Tides: Syndicate main menu">
  <header class="title-header"><div class="wordmark">${sign('harbor', 'city-seal')}<span>VESPER BAY<span class="wordmark-sub">AN ORIGINAL CRIME THRILLER</span></span></div><span class="build-badge"><i></i> ACT I <b>BAD DEBT</b></span></header>
- <div class="title-content"><div class="eyebrow">OCTOBER 1998</div><h1 aria-label="Rising Tides: Syndicate"><img src="${interfaceArt('rising-tides.webp')}" alt="Rising Tides: Syndicate" fetchpriority="high"></h1><p class="title-deck">One wrong car.<br>A whole city in your rearview.</p>
+ <div class="title-content"><div class="eyebrow">OCTOBER 1998</div><h1 aria-label="Rising Tides: Syndicate"><img src="${interfaceArt('display/rising-tides.webp')}" alt="Rising Tides: Syndicate" fetchpriority="high"></h1><p class="title-deck">One wrong car.<br>A whole city in your rearview.</p>
   <button id="continue-btn" class="primary-button" data-action="continue" hidden><span>CONTINUE<small>RETURN TO THE LAST CHECKPOINT</small></span>${sign('right')}</button>
   <button id="start-btn" class="primary-button" data-action="start"><span>NEW GAME</span>${sign('right')}</button>
   <div class="title-actions"><button data-action="guide">${sign('controller')} Controls</button><button data-action="settings">${sign('settings')} Settings</button></div>

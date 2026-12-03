@@ -16,9 +16,9 @@
   display: flex;
   flex-direction: column;
   overflow-y: auto;
-  background: linear-gradient(90deg, #091413ef, #0c1714a8 28%, transparent 66%),
-    linear-gradient(0deg, #091412e6, transparent 22%, transparent 84%, #0b171970),
-    url('/interface/breakwater.webp') 65% center / cover no-repeat #142222;
+  background: linear-gradient(90deg, #111114ef, #131316a8 28%, transparent 66%),
+    linear-gradient(0deg, #111114e6, transparent 22%, transparent 84%, #14141770),
+    url('/interface/display/breakwater.webp') 65% center / cover no-repeat #1e1e21;
 }
 .title-header, .title-content, .title-footer {
   position: relative;
@@ -27,9 +27,9 @@
 }
 .title-header { padding-top: clamp(18px, 4vh, 50px); }
 .wordmark { gap: 10px; font-size: 12px; color: var(--paper); }
-.city-seal { width: 39px; height: 39px; color: var(--gold); }
-.wordmark-sub { color: #e7dfc9; }
-.build-badge { color: var(--gold); background: #121d1bb8; }
+.city-seal { width: 39px; height: 39px; color: var(--highlight); }
+.wordmark-sub { color: #dedee1; }
+.build-badge { color: var(--highlight); background: #1a1a1db8; }
 .title-content {
   width: min(43vw, 670px);
   flex: 0 0 auto;
@@ -37,63 +37,63 @@
   padding-block: 28px;
 }
 .title-content .eyebrow {
-  color: var(--gold);
+  color: var(--highlight);
   font: bold 11px/1.3 var(--typewriter);
   letter-spacing: .22em;
   margin-bottom: 14px;
 }
 .title-content h1 { line-height: 0; }
-.title-content h1 img { display: block; width: 100%; height: auto; filter: drop-shadow(0 2px 1px #07141399); }
+.title-content h1 img { display: block; width: 100%; height: auto; filter: drop-shadow(0 2px 1px #10101399); }
 .title-deck { color: var(--paper); font: italic clamp(17px, 1.55vw, 25px)/1.27 Georgia, serif; margin-top: 20px; }
 .title-content .primary-button, #continue-btn:not([hidden]) + #start-btn { width: min(100%, 330px); }
-.primary-button { color: #17221d; background: #f6d69c; border-color: #f6d69c; }
+.primary-button { color: #1e1e21; background: #d8d8db; border-color: #d8d8db; }
 .primary-button:hover, .primary-button:focus-visible { background: var(--paper); border-color: var(--paper); }
-.title-content .primary-button { display: flex; min-height: 53px; border-left: 5px solid #ec663a; }
-#continue-btn:not([hidden]) + #start-btn { position: static; color: var(--paper); font-size: 10px; background: #101c1ce6; }
+.title-content .primary-button { display: flex; min-height: 53px; border-left: 5px solid #7e7e81; }
+#continue-btn:not([hidden]) + #start-btn { position: static; color: var(--paper); font-size: 10px; background: #18181be6; }
 .title-actions { position: static; flex-direction: row; gap: 22px; }
 .title-actions button { display: inline-flex; align-items: center; gap: 7px; font-size: 11px; color: var(--paper); letter-spacing: .03em; }
-.title-actions .ui-sign { width: 17px; height: 17px; color: var(--gold); }
-.title-footer { flex: none; color: #e4dfcd; margin-block: 0 20px; font-size: 9px; letter-spacing: .11em; }
+.title-actions .ui-sign { width: 17px; height: 17px; color: var(--highlight); }
+.title-footer { flex: none; color: #dedee1; margin-block: 0 20px; font-size: 9px; letter-spacing: .11em; }
 .title-footer a { color: var(--paper); }
 
-.district-seal { width: 36px; height: 36px; color: var(--gold); }
-.location-lockup { gap: 9px; text-shadow: 0 1px 4px #121916; }
+.district-seal { width: 36px; height: 36px; color: var(--highlight); }
+.location-lockup { gap: 9px; text-shadow: 0 1px 4px #161619; }
 .location-lockup strong { font: bold 15px/1.05 var(--typewriter); letter-spacing: .02em; }
 .header-right { gap: 9px; }
-.cash { color: var(--gold); font-family: var(--typewriter); }
-.icon-button { background: #101b1cdb; }
-.objective-panel { border-left: 0; border-top: 3px solid var(--accent); box-shadow: 0 4px 16px #07131236; }
+.cash { color: var(--highlight); font-family: var(--typewriter); }
+.icon-button { background: #18181bdb; }
+.objective-panel { border-left: 0; border-top: 3px solid var(--accent); box-shadow: 0 4px 16px #0f0f1236; }
 .objective-eyebrow, .objective-footer, .minimap-top, .minimap-bottom, .condition-label, .vehicle-subline, .vehicle-name,
 #wanted-status, #subtitle-speaker, .notification .pager-heading {
   font-family: var(--typewriter);
 }
 .objective-panel h2 { font-family: Georgia, serif; font-weight: bold; }
-.objective-pin, .minimap-top .ui-sign, .minimap-bottom .ui-sign { width: 13px; height: 13px; color: var(--gold); margin: 0; }
+.objective-pin, .minimap-top .ui-sign, .minimap-bottom .ui-sign { width: 13px; height: 13px; color: var(--highlight); margin: 0; }
 .minimap-bottom span:first-child .ui-sign { color: var(--paper); }
-.destination-diamond { width: 27px; height: 27px; filter: drop-shadow(0 1px 2px #14201d); }
-.heat-blocks > .ui-sign { width: 17px; height: 17px; transform: none; border: none; background: #7e8580; }
+.destination-diamond { width: 27px; height: 27px; filter: drop-shadow(0 1px 2px #1c1c1f); }
+.heat-blocks > .ui-sign { width: 17px; height: 17px; transform: none; border: none; background: #828285; }
 .heat-blocks > .ui-sign.on { background: var(--alert); }
 .wanted:not(.active) .wanted-timer, .wanted:not(.active) #wanted-detail { display: none; }
 .wanted:not(.active) { width: auto; }
 .notification .pager-heading { display: flex; align-items: center; gap: 7px; font-size: 10px; }
 .pager-heading .ui-sign { width: 17px; height: 17px; }
-.map-cluster, .vehicle-cluster { border-top: 2px solid #b2bba2; }
-.minimap-top { background: #203735; }
-.mission-banner strong { font: italic bold clamp(28px, 3.7vw, 64px)/1.05 Georgia, serif; color: var(--gold); }
+.map-cluster, .vehicle-cluster { border-top: 2px solid #b6b6b9; }
+.minimap-top { background: #313134; }
+.mission-banner strong { font: italic bold clamp(28px, 3.7vw, 64px)/1.05 Georgia, serif; color: var(--highlight); }
 .speed-row > strong { font-style: italic; color: var(--paper); }
 .subtitle { border-left: 3px solid var(--accent); }
 .subtitle button .ui-sign { width: 14px; height: 14px; }
 #radio-toggle .ui-sign { width: 16px; height: 16px; }
 .touch-controls [data-drive="forward"] .ui-sign { transform: rotate(-90deg); }
 .touch-controls [data-drive="reverse"] .ui-sign { transform: rotate(90deg); }
-#aim-reticle { border: 0; border-radius: 0; background: none; box-shadow: none; color: var(--gold); filter: drop-shadow(0 1px 1px #0b1111); }
+#aim-reticle { border: 0; border-radius: 0; background: none; box-shadow: none; color: var(--highlight); filter: drop-shadow(0 1px 1px #0f0f12); }
 #aim-reticle .ui-sign { display: none; inset: 0; width: 100%; height: 100%; border-radius: 0; background: currentColor; }
 #aim-reticle:not(.armed):not(.hit-confirmed) .aim-sign,
 #aim-reticle.armed:not(.hit-confirmed) .aim-armed-sign,
 #aim-reticle.hit-confirmed .hit-sign { display: block; }
 #aim-reticle.striking { color: var(--alert); }
 #aim-reticle.hit-confirmed { color: var(--paper); }
-.reduced-flashes #aim-reticle.striking { color: var(--gold); }
+.reduced-flashes #aim-reticle.striking { color: var(--highlight); }
 
 .modal, .arsenal-dialog { border-top: 3px solid var(--accent); }
 .modal h2, .arsenal-dialog h2 { font-family: var(--display); font-weight: 500; text-transform: uppercase; letter-spacing: .005em; }
@@ -102,17 +102,17 @@
 .close-button .ui-sign, .locker-close .ui-sign, .arsenal-close .ui-sign { width: 16px; height: 16px; }
 .radio-display {
   min-height: 100px; padding: 18px;
-  background: linear-gradient(90deg,#101a18f7 15%,#111a19ca 57%,#101a1870), url('/interface/receiver.webp') center 69% / cover;
-  border-left: 3px solid var(--gold);
+  background: linear-gradient(90deg,#17171af7 15%,#17171aca 57%,#17171a70), url('/interface/display/receiver.webp') center 69% / cover;
+  border-left: 3px solid var(--highlight);
 }
-.radio-display strong { font: bold 16px/1.3 var(--typewriter); color: var(--gold); }
+.radio-display strong { font: bold 16px/1.3 var(--typewriter); color: var(--highlight); }
 .radio-display .text-button { background: var(--ink); padding: 9px; }
 .radio-preset-state .ui-sign, .text-button .ui-sign { width: 14px; height: 14px; }
 .map-panel .modal-top { align-items: center; }
 .map-panel h2 { margin: 3px 0 16px; }
-.full-map-frame { border-color: #849183; }
+.full-map-frame { border-color: #8c8c8f; }
 .journal-rule { border-color: var(--rule); }
-.settings-grid h3, .guide-grid h3, .cabinet-columns h3 { color: var(--gold); }
+.settings-grid h3, .guide-grid h3, .cabinet-columns h3 { color: var(--highlight); }
 .arsenal-dialog { border-top-color: var(--accent); }
 #arsenal-categories button .ui-sign { width: 21px; height: 21px; }
 #arsenal-categories button span { flex: 1; }
@@ -125,7 +125,7 @@
   .night-clock span, .vehicle-subline { font-size: 8px; }
 }
 @media (max-width: 700px) {
-  .title-screen { background-position: center, center, 74% center; background-image: linear-gradient(0deg,#0c1718 4%,#0c1718e8 28%,#0c1718b8 47%,transparent 78%), linear-gradient(180deg,#0713117a,transparent 16%), url('/interface/breakwater.webp'); }
+  .title-screen { background-position: center, center, 74% center; background-image: linear-gradient(0deg,#141417 4%,#141417e8 28%,#141417b8 47%,transparent 78%), linear-gradient(180deg,#0f0f127a,transparent 16%), url('/interface/display/breakwater.webp'); }
   .title-content { width: auto; margin-top: auto; margin-bottom: 0; padding-block: clamp(100px, 25vh, 310px) 16px; }
   .title-content h1 { width: min(440px, 100%); }
   .title-header { padding-top: max(18px, env(safe-area-inset-top)); }
@@ -154,10 +154,10 @@
   font: bold 11px/1.2 var(--typewriter); color: var(--silver);
 }
 .atlas-key span { display: flex; align-items: center; gap: 6px; }
-.atlas-key .ui-sign { width: 16px; height: 16px; color: var(--gold); }
+.atlas-key .ui-sign { width: 16px; height: 16px; color: var(--highlight); }
 .locker-sign { display: none; }
 .loadout-hud[data-weapon="unarmed"] { grid-template-columns: 23px minmax(0, 1fr) auto; }
-.loadout-hud[data-weapon="unarmed"] .locker-sign { display: block; grid-area: 1/1/3/2; color: var(--gold); }
+.loadout-hud[data-weapon="unarmed"] .locker-sign { display: block; grid-area: 1/1/3/2; color: var(--highlight); }
 @media (min-width: 901px) {
   .vehicle-name, .condition-label, #wanted-status, #subtitle-speaker { font-size: 10px; }
   .vehicle-subline, .radio-readout, .radio-readout small { font-size: 9px; }

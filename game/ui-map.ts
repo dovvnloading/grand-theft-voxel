@@ -17,12 +17,12 @@ import { HOME, hasHomeKeys } from './safehouse';
 // Cache small tinted stamps once. Both map scales use the same source silhouettes.
 let sheet: HTMLImageElement | undefined;
 const stamps = new Map<string, HTMLCanvasElement>();
-function paintSign(ctx: CanvasRenderingContext2D, name: Sign, x: number, y: number, size: number, ink = '#fff0d5') {
+function paintSign(ctx: CanvasRenderingContext2D, name: Sign, x: number, y: number, size: number, ink = '#ffffff') {
   if (!sheet) {
     sheet = new Image();
     sheet.src = interfaceArt('signs.webp');
   }
-  ctx.fillStyle = '#102321';
+  ctx.fillStyle = '#1e1e21';
   ctx.beginPath();
   ctx.arc(x, y, size / 2, 0, Math.PI * 2);
   ctx.fill();
@@ -63,53 +63,53 @@ export function drawMap(canvas: HTMLCanvasElement, state: GameState, route: Worl
   const scale = full ? Math.min(w / (east-bounds.minX + 50), h / (worldDepth + 70)) : Math.min(w, h) / span;
   const cx = full ? (bounds.minX + east) / 2 : p.x, cz = full ? (bounds.minZ + bounds.maxZ) / 2 : p.z;
   const x = (v: number) => w / 2 + (v - cx) * scale, z = (v: number) => h / 2 + (v - cz) * scale;
-  ctx.fillStyle = '#102323'; ctx.fillRect(0, 0, w, h);
-  ctx.fillStyle = '#173636'; ctx.fillRect(0, z(bounds.maxZ + 1), w, h);
-  ctx.fillStyle = '#283c37'; ctx.fillRect(x(bounds.minX), z(bounds.minZ), worldWidth * scale, worldDepth * scale);
-  ctx.strokeStyle = '#30453d'; ctx.lineWidth = 1;
+  ctx.fillStyle = '#1e1e21'; ctx.fillRect(0, 0, w, h);
+  ctx.fillStyle = '#2e2e31'; ctx.fillRect(0, z(bounds.maxZ + 1), w, h);
+  ctx.fillStyle = '#363639'; ctx.fillRect(x(bounds.minX), z(bounds.minZ), worldWidth * scale, worldDepth * scale);
+  ctx.strokeStyle = '#3f3f42'; ctx.lineWidth = 1;
   for (let n = Math.floor(bounds.minX / 20) * 20; n <= bounds.maxX + 20; n += 20) { ctx.beginPath(); ctx.moveTo(x(n), 0); ctx.lineTo(x(n), h); ctx.stroke(); }
   for (let n = Math.floor(bounds.minZ / 20) * 20; n <= bounds.maxZ + 20; n += 20) { ctx.beginPath(); ctx.moveTo(0, z(n)); ctx.lineTo(w, z(n)); ctx.stroke(); }
-  ctx.strokeStyle = '#829186'; ctx.lineWidth = WORLD.roads.width * scale;
+  ctx.strokeStyle = '#8c8c8f'; ctx.lineWidth = WORLD.roads.width * scale;
   for (const n of WORLD.roads.vertical) { ctx.beginPath(); ctx.moveTo(x(n), z(bounds.minZ)); ctx.lineTo(x(n), z(bounds.maxZ - 2)); ctx.stroke(); }
   for (const n of WORLD.roads.horizontal) { ctx.beginPath(); ctx.moveTo(x(bounds.minX), z(n)); ctx.lineTo(x(bounds.maxX), z(n)); ctx.stroke(); }
-  ctx.strokeStyle = '#a9a093'; ctx.lineWidth = .55 * scale; ctx.setLineDash([4 * scale, 6 * scale]);
+  ctx.strokeStyle = '#a0a0a3'; ctx.lineWidth = .55 * scale; ctx.setLineDash([4 * scale, 6 * scale]);
   for (const n of WORLD.roads.vertical) { ctx.beginPath(); ctx.moveTo(x(n), z(bounds.minZ)); ctx.lineTo(x(n), z(bounds.maxZ - 2)); ctx.stroke(); }
   for (const n of WORLD.roads.horizontal) { ctx.beginPath(); ctx.moveTo(x(bounds.minX), z(n)); ctx.lineTo(x(bounds.maxX), z(n)); ctx.stroke(); }
   ctx.setLineDash([]);
   for (const block of WORLD.obstacles) {
-    ctx.fillStyle = block.kind === 'fence' ? '#8c8173' : block.kind === 'container' ? '#675a4d' : '#43584b';
+    ctx.fillStyle = block.kind === 'fence' ? '#818184' : block.kind === 'container' ? '#5b5b5e' : '#525255';
     ctx.fillRect(x(block.x - block.width / 2), z(block.z - block.depth / 2), block.width * scale, block.depth * scale);
-    ctx.strokeStyle = '#536858'; ctx.lineWidth = .5;
+    ctx.strokeStyle = '#616164'; ctx.lineWidth = .5;
     ctx.strokeRect(x(block.x - block.width / 2), z(block.z - block.depth / 2), block.width * scale, block.depth * scale);
   }
   if(pass && (full || p.x>COUNTY_EDGE-165)) {
-    ctx.fillStyle='#34413a';ctx.fillRect(x(EAST_BANK),z(bounds.minZ),(COUNTY_END-EAST_BANK)*scale,worldDepth*scale);
-    ctx.fillStyle='#34464c';ctx.fillRect(x(COUNTY_EDGE),z(bounds.minZ),(EAST_BANK-COUNTY_EDGE)*scale,worldDepth*scale);
-    ctx.fillStyle='#34464c';ctx.fillRect(x(EAST_BANK),z(bounds.minZ),20*scale,worldDepth*scale);
+    ctx.fillStyle='#3d3d40';ctx.fillRect(x(EAST_BANK),z(bounds.minZ),(COUNTY_END-EAST_BANK)*scale,worldDepth*scale);
+    ctx.fillStyle='#424245';ctx.fillRect(x(COUNTY_EDGE),z(bounds.minZ),(EAST_BANK-COUNTY_EDGE)*scale,worldDepth*scale);
+    ctx.fillStyle='#424245';ctx.fillRect(x(EAST_BANK),z(bounds.minZ),20*scale,worldDepth*scale);
     ctx.save();ctx.beginPath();coast.forEach((v,i)=>i?ctx.lineTo(x(v.x),z(v.z)):ctx.moveTo(x(v.x),z(v.z)));
     ctx.lineTo(x(COUNTY_END),z(bounds.maxZ));ctx.lineTo(x(COUNTY_END),z(bounds.minZ));ctx.closePath();ctx.clip();
-    ctx.fillStyle='#34413a';ctx.fillRect(x(EAST_BANK),z(bounds.minZ),(COUNTY_END-EAST_BANK)*scale,worldDepth*scale);
+    ctx.fillStyle='#3d3d40';ctx.fillRect(x(EAST_BANK),z(bounds.minZ),(COUNTY_END-EAST_BANK)*scale,worldDepth*scale);
     if(full)for(const field of FIELD_PARCELS){
-      ctx.fillStyle=field.use==='wood'?'#354b3e':field.use==='plough'?'#564c40':field.use==='pasture'?'#495744':'#5a5d45';
+      ctx.fillStyle=field.use==='wood'?'#444447':field.use==='plough'?'#4c4c4f':field.use==='pasture'?'#525255':'#5a5a5d';
       ctx.beginPath();field.sides.forEach(([px,pz],i)=>i?ctx.lineTo(x(px),z(pz)):ctx.moveTo(x(px),z(pz)));ctx.closePath();ctx.fill();
-      ctx.strokeStyle='#394c3e';ctx.lineWidth=.6;ctx.stroke();
+      ctx.strokeStyle='#464649';ctx.lineWidth=.6;ctx.stroke();
     }
-    ctx.strokeStyle='#6e999a';ctx.fillStyle='#648b8b';ctx.lineWidth=Math.max(1.3,3.7*scale);
+    ctx.strokeStyle='#8f8f92';ctx.fillStyle='#828285';ctx.lineWidth=Math.max(1.3,3.7*scale);
     for(const line of DRAINS){ctx.beginPath();line.forEach(([px,pz],i)=>i?ctx.lineTo(x(px),z(pz)):ctx.moveTo(x(px),z(pz)));ctx.stroke();}
     for(const ring of poolOutlines){ctx.beginPath();ring.forEach(([px,pz],i)=>i?ctx.lineTo(x(px),z(pz)):ctx.moveTo(x(px),z(pz)));ctx.closePath();ctx.fill();}
     ctx.restore();
     for(const road of COUNTY_ROADS) {
-      ctx.lineWidth=Math.max(full?1.8:2,road.width*scale);ctx.strokeStyle=road.surface==='gravel'?'#a99370':road.name==='County 8'?'#d6af75':'#9ca48f';
+      ctx.lineWidth=Math.max(full?1.8:2,road.width*scale);ctx.strokeStyle=road.surface==='gravel'?'#949497':road.name==='County 8'?'#b2b2b5':'#a0a0a3';
       ctx.beginPath();road.nodes.forEach((v,i)=>i?ctx.lineTo(x(v.x),z(v.z)):ctx.moveTo(x(v.x),z(v.z)));ctx.stroke();
     }
-    ctx.fillStyle='#b5aa92';for(const b of COUNTY_BUILDINGS)ctx.fillRect(x(b.x-b.width/2),z(b.z-b.depth/2),b.width*scale,b.depth*scale);
-    if(full){ctx.textAlign='center';ctx.font='bold 12px monospace';ctx.fillStyle='#f6eacb';
+    ctx.fillStyle='#aaaaad';for(const b of COUNTY_BUILDINGS)ctx.fillRect(x(b.x-b.width/2),z(b.z-b.depth/2),b.width*scale,b.depth*scale);
+    if(full){ctx.textAlign='center';ctx.font='bold 12px monospace';ctx.fillStyle='#e9e9ec';
       for(const [name,at] of [['HERON ACRES',{x:807,z:-280}],['THREE ELMS',COUNTY.farm],['NORTH DRAIN',COUNTY.publicScale],['LATCHFORD',COUNTY.square]] as const)ctx.fillText(name,x(at.x),z(at.z)+14);
-      ctx.font='10px monospace';ctx.fillStyle='#d5d9b9';for(const site of COUNTY_HAMLETS)ctx.fillText(site.name,x(site.x),z(site.z)-5);
+      ctx.font='10px monospace';ctx.fillStyle='#d5d5d8';for(const site of COUNTY_HAMLETS)ctx.fillText(site.name,x(site.x),z(site.z)-5);
     }
   }
   for(const at of [COUNTY.switchyard,COUNTY.municipal,...(pass?[COUNTY.latchford]:[])]) {
-    mapSign('bus', x(at.x), z(at.z), 15, pass ? '#bce0c4' : '#aaa294');
+    mapSign('bus', x(at.x), z(at.z), 15, pass ? '#d5d5d8' : '#a2a2a5');
   }
   if(pass && state.county.parked && state.county.parked.id!==state.player.vehicleId){
     const car=state.vehicles.find(v=>v.id===state.county.parked?.id);
@@ -124,55 +124,55 @@ export function drawMap(canvas: HTMLCanvasElement, state: GameState, route: Worl
   }
   // The perimeter uses actual collision segments, leaving its two real gaps visible.
   if (state.campaign.m02Complete) {
-    for (const [point, color] of [[M03_ENCOUNTER.entry, '#e4a473'], [M03_ENCOUNTER.quietExit, '#ded4c4']] as const) {
+    for (const [point, color] of [[M03_ENCOUNTER.entry, '#adadb0'], [M03_ENCOUNTER.quietExit, '#d4d4d7']] as const) {
       mapSign('pin', x(point.x), z(point.z), full ? 14 : 17, color);
     }
   }
   if (route.length) {
-    ctx.strokeStyle = '#ffb065'; ctx.lineWidth = full ? 3 : 4; ctx.lineJoin = 'round'; ctx.lineCap = 'round';
+    ctx.strokeStyle = '#eb617c'; ctx.lineWidth = full ? 3 : 4; ctx.lineJoin = 'round'; ctx.lineCap = 'round';
     ctx.beginPath(); route.forEach((point, i) => i ? ctx.lineTo(x(point.x), z(point.z)) : ctx.moveTo(x(point.x), z(point.z))); ctx.stroke();
     const end = route.at(-1)!;
-    mapSign('diamond', x(end.x), z(end.z), 19, '#ffd38a');
+    mapSign('diamond', x(end.x), z(end.z), 19, '#ff98af');
   }
   for (const vehicle of state.vehicles) {
     if (vehicle.role !== 'police' || state.wanted.phase === 'clear') continue;
-    mapSign('beacon', x(vehicle.x), z(vehicle.z), full ? 15 : 19, state.wanted.phase === 'search' ? '#eaca89' : '#ff886e');
+    mapSign('beacon', x(vehicle.x), z(vehicle.z), full ? 15 : 19, state.wanted.phase === 'search' ? '#dac5cc' : '#f34a6a');
   }
   for (const ped of state.peds) {
     if (ped.mode === 'riding') continue;
     if (ped.role === 'incident-hostile' || ped.role === 'incident-local') {
       if (ped.health <= 0 || full || Math.hypot(ped.x-p.x,ped.z-p.z)>48) continue;
-      mapSign('walk', x(ped.x), z(ped.z), 14, ped.role === 'incident-hostile' ? '#ff886e' : '#bce6d1');
+      mapSign('walk', x(ped.x), z(ped.z), 14, ped.role === 'incident-hostile' ? '#f34a6a' : '#dbdbde');
     } else if (ped.role === 'guard') {
       if (full || ped.mode === 'retreat' || ped.health <= 0 || Math.hypot(ped.x - p.x, ped.z - p.z) > 40) continue;
       ctx.save(); ctx.translate(x(ped.x), z(ped.z)); ctx.rotate(ped.heading);
-      ctx.fillStyle = ped.awareness > .5 ? 'rgba(235, 136, 101, .16)' : 'rgba(210, 179, 125, .1)';
+      ctx.fillStyle = ped.awareness > .5 ? 'rgba(154, 154, 157, .16)' : 'rgba(181, 181, 184, .1)';
       ctx.beginPath(); ctx.moveTo(0, 0); ctx.arc(0, 0, M03_ENCOUNTER.guardSightRange * scale, -Math.PI / 2 - M03_ENCOUNTER.guardHalfAngle, -Math.PI / 2 + M03_ENCOUNTER.guardHalfAngle); ctx.closePath(); ctx.fill();
       ctx.restore();
-      mapSign('walk', x(ped.x), z(ped.z), 14, ped.mode === 'chase' || ped.mode === 'windup' ? '#f48d69' : '#c3a47b');
+      mapSign('walk', x(ped.x), z(ped.z), 14, ped.mode === 'chase' || ped.mode === 'windup' ? '#f34a6a' : '#a7a7aa');
     } else if (ped.role === 'officer') {
       // Marr's men appear on the map only once they move on Mara.
       if (ped.mode === 'waiting' || ped.mode === 'retreat' || ped.health <= 0 || !full && Math.hypot(ped.x - p.x, ped.z - p.z) > 60) continue;
-      mapSign('beacon', x(ped.x), z(ped.z), 14, ped.mode === 'chase' || ped.mode === 'windup' ? '#f48d69' : '#8fb4e6');
+      mapSign('beacon', x(ped.x), z(ped.z), 14, ped.mode === 'chase' || ped.mode === 'windup' ? '#f34a6a' : '#afafb2');
     } else if (state.campaign.workerRecruited || state.campaign.stage === 'm03_reach_worker') {
-      mapSign('companion', x(ped.x), z(ped.z), 14, ped.mode === 'downed' ? '#f48d69' : '#eee6d6');
+      mapSign('companion', x(ped.x), z(ped.z), 14, ped.mode === 'downed' ? '#f34a6a' : '#edecef');
     }
   }
   // Real pickup and service coordinates are shared with interaction and persistence.
   for (const job of CITY_CONTRACTS) {
     const selected = state.city?.active?.contractId === job.id;
     if (!full && Math.hypot(job.start.x - p.x, job.start.z - p.z) > span) continue;
-    mapSign('cash', x(job.start.x), z(job.start.z), selected ? 22 : 16, selected ? '#ffab67' : '#efdab3');
+    mapSign('cash', x(job.start.x), z(job.start.z), selected ? 22 : 16, selected ? '#ff98af' : '#dbdbde');
   }
   for (const service of CITY_SERVICES) {
     if (!full && Math.hypot(service.position.x - p.x, service.position.z - p.z) > span) continue;
     const sx = x(service.position.x), sz = z(service.position.z);
-    mapSign(service.kind === 'repair' ? 'repair' : 'clinic', sx, sz, 16, '#bce6d1');
+    mapSign(service.kind === 'repair' ? 'repair' : 'clinic', sx, sz, 16, '#dbdbde');
   }
   for (const find of CITY_FINDS) {
     const found = state.city?.found.includes(find.id);
     if (full ? !found : !found && Math.hypot(find.position.x - p.x, find.position.z - p.z) > 38) continue;
-    mapSign('diamond', x(find.position.x), z(find.position.z), 13, found ? '#b1b4a4' : '#e3efdc');
+    mapSign('diamond', x(find.position.x), z(find.position.z), 13, found ? '#b1b1b4' : '#eaeaed');
   }
   for (const site of SUPPLY_SITES) {
     const distance = Math.hypot(site.x - p.x, site.z - p.z);
@@ -180,7 +180,7 @@ export function drawMap(canvas: HTMLCanvasElement, state: GameState, route: Worl
     const offer = siteOffer(state, site);
     if (!offer) continue;
     const sx = Math.round(x(site.x)), sz = Math.round(z(site.z));
-    mapSign(offer === 'weapon' ? 'case' : 'ammo', sx, sz, 17, '#f1d3a7');
+    mapSign(offer === 'weapon' ? 'case' : 'ammo', sx, sz, 17, '#d5d5d8');
   }
   const night = state.night.active || nightAvailable(state) ? nightView(state) : null;
   if (night) {
@@ -194,15 +194,15 @@ export function drawMap(canvas: HTMLCanvasElement, state: GameState, route: Worl
         const edge=Math.max(1,Math.abs(dx)/(w/2-14),Math.abs(dz)/(h/2-14));
         sx=w/2+dx/edge; sz=h/2+dz/edge;
       }
-      mapSign(offer ? 'alert' : 'diamond', sx, sz, radius * 2 + 4, '#a1efd4');
+      mapSign(offer ? 'alert' : 'diamond', sx, sz, radius * 2 + 4, '#f3cedb');
     }
     ctx.restore();
   }
   if (hasHomeKeys(state.safehouse)) {
     const sx = x(HOME.door.x), sz = z(HOME.door.z);
     ctx.save(); ctx.translate(sx, sz);
-    mapSign('home', 0, 0, 18, '#bce6d1');
-    if(full){ctx.font='bold 10px monospace'; ctx.textAlign='left'; ctx.fillStyle='#eae8d7';ctx.fillText('FLAT 4',9,4);}
+    mapSign('home', 0, 0, 18, '#dbdbde');
+    if(full){ctx.font='bold 10px monospace'; ctx.textAlign='left'; ctx.fillStyle='#e6e6e9';ctx.fillText('FLAT 4',9,4);}
     ctx.restore();
   }
   if (full) {
@@ -211,10 +211,10 @@ export function drawMap(canvas: HTMLCanvasElement, state: GameState, route: Worl
       const b = district.bounds, labelX = x((b.minX + b.maxX) / 2), labelZ = z(b.minZ + 24);
       ctx.font = `bold ${Math.round(12 * symbolScale)}px monospace`;
       const text = district.name.toUpperCase(), width = ctx.measureText(text).width;
-      ctx.fillStyle = 'rgba(17, 17, 18, .93)'; ctx.fillRect(labelX - width / 2 - 7, labelZ - 9 * symbolScale, width + 14, 18 * symbolScale);
-      ctx.fillStyle = '#eee5d5'; ctx.fillText(text, labelX, labelZ);
+      ctx.fillStyle = 'rgba(16, 16, 19, .93)'; ctx.fillRect(labelX - width / 2 - 7, labelZ - 9 * symbolScale, width + 14, 18 * symbolScale);
+      ctx.fillStyle = '#e5e5e8'; ctx.fillText(text, labelX, labelZ);
     }
-    ctx.font = '10px monospace'; ctx.fillStyle = '#c1b7a9';
+    ctx.font = '10px monospace'; ctx.fillStyle = '#b7b7ba';
     ctx.fillText('VESPER BAY / ATLANTIC WATERFRONT', x((bounds.minX + bounds.maxX) / 2), z(bounds.maxZ + 22));
   }
   ctx.save(); ctx.translate(x(p.x), z(p.z));

@@ -19,7 +19,7 @@ export const pausePanel = `<section id="pause-screen" class="modal shift-menu" r
   </header>
   <div id="pause-overview" class="shift-overview" role="tabpanel" aria-labelledby="pause-overview-tab">
     <section class="shift-mission">
-      <img id="pause-art" class="shift-art" src="${interfaceArt('payphone.webp')}" alt="" loading="lazy">
+      <img id="pause-art" class="shift-art" src="${interfaceArt('display/payphone.webp')}" alt="" loading="lazy">
       <div class="shift-brief"><span class="shift-label">Current objective</span><h3 id="pause-objective"></h3><p id="pause-detail"></p></div>
     </section>
     <nav class="shift-commands" aria-label="Game actions">
