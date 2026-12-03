@@ -7,6 +7,12 @@ const grids = new WeakMap<GameState, PedestrianFlow>();
 
 /** Local broad phase shared by pedestrians and mission actors during a physics step. */
 export class PedestrianFlow {
+  private planned=false;
+  canPlan(p: Vec2) {
+    if (this.planned || !this.inside(p)) return false;
+    this.planned=true;
+    return true;
+  }
   private cells = new Map<number, Body[]>();
   private nearby: Body[] = [];
   private minX: number;
@@ -90,6 +96,6 @@ const straightPaces=[1,.65], turnPaces=[1];
 /** A diversion off a sidewalk cannot borrow a live traffic lane. */
 export function entersRoad(p: Vec2, x: number, z: number, w: WorldDefinition) {
   const edge=w.roads.width/2+.48;
-  return w.roads.vertical.some(road=>Math.abs(x-road)<Math.min(edge,Math.abs(p.x-road))-.001)
-    || w.roads.horizontal.some(road=>Math.abs(z-road)<Math.min(edge,Math.abs(p.z-road))-.001);
+  return w.roads.vertical.some(road=>Math.abs(p.x-road)>=edge && Math.abs(x-road)<edge-.001)
+    || w.roads.horizontal.some(road=>Math.abs(p.z-road)>=edge && Math.abs(z-road)<edge-.001);
 }
