@@ -37,12 +37,6 @@ export const guideDialog = indexedMenu('guide', 'Field guide',
       <dt><kbd>+</kbd> <kbd>−</kbd></dt><dd>Camera zoom</dd></dl>` },
     { label: 'Controller', icon: 'controller', content: `<h4>Driving</h4>LS steer · RT accelerate · LT brake / reverse · A handbrake · Y interact · X radio · L3 horn<h4>On foot</h4>LS move · RS aim · RT fire / strike · LT sneak · B dodge · A sprint · X follow / wait · Y interact<br>D-pad right next weapon · D-pad left unarmed · D-pad down reload · D-pad up arsenal · R3 street locker<br>Menu pause · View map · LB / RB zoom<br>
       <h4>Menus</h4> D-pad / left stick move · A select · B back · Left / right adjust settings` },
-    { label: 'Crown yard', icon: 'companion', content: `<p id="yard-guide">Mara starts in the freight truck. The amber arrows swing around the rust stack to the west gate. The blue chevrons take a shorter turn through the pallet lane.</p>
-      <dl><dt><kbd data-binding="interact">E</kbd> / Y</dt><dd>Switch seats. Release the pedals as the other lead takes control.</dd>
-      <dt><kbd data-binding="command">Q</kbd> / B</dt><dd>As Mara, call Kian to work the prepared lift approach while you drive.</dd>
-      <dt><kbd data-binding="command">Q</kbd> + <kbd data-binding="accelerate">W</kbd> / <kbd data-binding="reverse">S</kbd></dt><dd>As Kian, stop with both tines in the pockets. Hold the first key and use the pedals to raise or lower. On a controller, hold B with RT or LT. Touch players can hold Raise or Lower.</dd>
-      <dt><kbd data-binding="horn">H</kbd> / L3</dt><dd>Reverse the pallet into receiving, lower it, then sound the horn to call the dockers to their van.</dd></dl>
-      <p>Loaded forks need more turning room and braking distance. A hard impact can shake the freight loose. Pick it up again from either open end. The truck finishes when the rear clears the west gate. You can restart the rehearsal from Pause.</p>` },
   ]);
 
 export const settingsDialog = indexedMenu('settings', 'Settings',

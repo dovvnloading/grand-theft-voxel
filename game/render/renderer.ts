@@ -27,8 +27,7 @@ import { WeaponEffects } from './weapon-effects';
 import { VehicleLighting, vehicleIgnition } from './vehicle-lighting';
 import { VehicleSuspension } from './vehicle-suspension';
 import { WEAPONS as ARSENAL_WEAPONS } from '../arsenal';
-import { createVehicleMesh, createCharacterMesh, disposeModel, poseCharacter, poseCharacterAction, poseCharacterWeapon, poseVehicle, poseForkCarriage } from './models';
-import { CrownYardSet } from './m11-yard';
+import { createVehicleMesh, createCharacterMesh, disposeModel, poseCharacter, poseCharacterAction, poseCharacterWeapon, poseVehicle } from './models';
 import { ViolenceEffects, type BloodIntensity } from './violence-effects';
 import { VehicleEffects } from './vehicle-effects';
 import { ArchiveOverpassDeck } from './archive-overpass';
@@ -115,7 +114,6 @@ export class GameRenderer {
   private homeInterior?: SafehouseInterior;
   private actors = new Map<string, THREE.Group>();
   private previous = new Map<string, Pose>();
-  private yardSet?: CrownYardSet;
   private player = createCharacterMesh();
   private playerStride = 0;
   private playerGait = 0;
@@ -370,11 +368,10 @@ export class GameRenderer {
     const incident = actor.role === 'incident-hostile' || actor.role === 'incident-local';
     const cast = incident ? storyActor(actor.id) ?? nightActor(state, actor.id) : undefined;
     const patrol = !!actor.pursuit?.carId;
-    const docker = !!state.yard && actor.id.startsWith('m11-docker-');
-    const outfit = docker ? 'worker' : patrol && !actor.pursuit?.plainclothes ? 'patrol' : actor.role === 'guard' || actor.role === 'officer' || actor.role === 'worker' ? actor.role : 'civilian';
+    const outfit = patrol && !actor.pursuit?.plainclothes ? 'patrol' : actor.role === 'guard' || actor.role === 'officer' || actor.role === 'worker' ? actor.role : 'civilian';
     const costume = cast && nightAppearance(state.night.active?.id ?? '',cast.name,actor.role==='incident-local');
     const storyLook = actor.id.startsWith('story-') && cast ? storyCostume(cast.name) : undefined;
-    const body = createCharacterMesh(storyLook?.[0] ?? cast?.color ?? (docker ? actor.id.endsWith('1') ? 0xaa8152 : 0x568188 : actor.role === 'guard' ? 0x506270 : actor.role === 'officer' ? 0x2b3440 : 0x70887e), outfit, storyLook?.[1] ?? costume?.wardrobe, storyLook?.[2] ?? costume?.skin);
+    const body = createCharacterMesh(storyLook?.[0] ?? cast?.color ?? (actor.role === 'guard' ? 0x506270 : actor.role === 'officer' ? 0x2b3440 : 0x70887e), outfit, storyLook?.[1] ?? costume?.wardrobe, storyLook?.[2] ?? costume?.skin);
     group.add(body);
     const color = actor.role === 'guard' ? 0xe7b864 : actor.role === 'officer' ? 0x8fb4e6 : COMPANION_MARKER;
     const groundMaterial = (opacity: number) => new THREE.MeshBasicMaterial({ color, transparent: true, opacity, side: THREE.DoubleSide, depthWrite: false });
@@ -452,14 +449,14 @@ export class GameRenderer {
       view.health.scale.x = Math.max(.001, health); view.health.position.x = -1.2 + health * 1.2;
       view.health.material.color.setHex(health < .3 || incidentHostile ? 0xff7860 : guard ? 0xe8b077 : officer ? 0x9fc0ef : COMPANION_MARKER);
       const downed = actor.mode === 'downed';
-      view.status.visible = !state.yard && !downed && !lurking;
+      view.status.visible = !downed && !lurking;
       view.awareness.visible = guard && actor.mode !== 'retreat' && !downed;
       view.awareness.scale.x = Math.max(.001, actor.awareness); view.awareness.position.x = -1.2 + actor.awareness * 1.2;
       const alert = !searching && (actor.mode === 'chase' || actor.mode === 'windup');
       view.indicator.visible = officer || incidentHostile ? alert || searching : !guard || (actor.mode !== 'downed' && (actor.awareness > .08 || searching));
       view.indicator.material.color.setHex(hostile ? alert ? 0xf26a4b : guard || searching ? 0xffd581 : 0x8fb4e6 : actor.mode === 'waiting' ? 0xf3d28f : COMPANION_MARKER);
       view.indicator.rotation.z = !hostile && actor.mode === 'waiting' ? Math.PI : 0;
-      view.ring.visible = !state.yard && !riding && !downed && !lurking;
+      view.ring.visible = !riding && !downed && !lurking;
       const status = state.combat.statuses.find(effect => effect.targetKind === 'npc' && effect.targetId === actor.id);
       view.ring.material.color.setHex(status?.kind === 'stun' ? 0xc8bbd5 : status?.kind === 'burn' ? 0xdba34e : actor.damageCooldown > 0 ? 0xff8b6b : hostile ? alert ? 0xf27853 : guard ? 0xe7b864 : 0x8fb4e6 : COMPANION_MARKER);
       view.ring.rotation.z = actor.mode === 'stunned' && !this.reducedMotion ? this.time * 2.5 : hostile ? 0 : Math.PI / 4;
@@ -691,15 +688,6 @@ export class GameRenderer {
   render(state: GameState, input: GameInput, dt: number, alpha: number, titleMode: boolean, paused: boolean, climate: ClimateFrame = climateAt(state.time, true)): void {
     this.renderer.info.reset();
     if (paused) dt = 0;
-    if (!titleMode && state.yard) {
-      if (!this.yardSet) {
-        this.yardSet = new CrownYardSet();
-        this.lighting.apply(this.yardSet.root);
-        this.scene.add(this.yardSet.root);
-      }
-      this.yardSet.update(state.yard, alpha);
-    }
-    if (this.yardSet) this.yardSet.root.visible = !titleMode && !!state.yard;
     if (!titleMode && state.safehouse.inside) {
       this.homeInterior ??= new SafehouseInterior(this.homeArt);
       this.homeInterior.draw(this.renderer, state, this.container.clientWidth, this.container.clientHeight, this.zoom);
@@ -729,8 +717,7 @@ export class GameRenderer {
         disposeModel(mesh); this.actors.delete(entity.id); mesh = undefined;
       }
       if (!mesh) {
-        const operator = entity.driver === 'mara' || entity.driver === 'kian' ? entity.driver : undefined;
-        mesh = createVehicleMesh(entity.kind, entity.color, entity.modelId, bedLoad, operator);
+        mesh = createVehicleMesh(entity.kind, entity.color, entity.modelId,bedLoad);
         if (entity.id === SUPPLIER_TRUCK) {
           const armband = new THREE.Group();
           armband.position.set(-(mesh.userData.width as number) * .49,1.71,-(mesh.userData.length as number) * .36);
@@ -767,7 +754,6 @@ export class GameRenderer {
       }
       mesh.rotation.x = 0; mesh.rotation.z = 0;
       poseVehicle(mesh, entity, time, this.reducedFlashes, vehicleIgnition(entity));
-      if (state.yard?.lift === entity) poseForkCarriage(mesh, THREE.MathUtils.lerp(state.yard.previousForkHeight, state.yard.forkHeight, alpha));
       this.vehicleSuspension.update(mesh, entity, dt, this.reducedMotion);
       if (entity.id === MARR_CAR) this.dressMarrCar(mesh, entity, state.campaign.courtesy === 'paged', dt);
     }
@@ -812,7 +798,7 @@ export class GameRenderer {
     }
     const displayedPosition = vehicle ? this.actors.get(vehicle.id)!.position : this.player.position;
     this.weapons.update(state,displayedPosition,dt,titleMode,this.reducedMotion,this.reducedFlashes);
-    this.playerRing.visible = !titleMode && state.yard?.lead !== 'kian';
+    this.playerRing.visible = !titleMode;
     this.playerRing.position.set(displayedPosition.x, .27, displayedPosition.z);
     this.playerRing.scale.setScalar(vehicle ? 1.75 : 1);
     (this.playerRing.material as THREE.MeshBasicMaterial).opacity = vehicle ? .16 : .65;
@@ -830,7 +816,7 @@ export class GameRenderer {
     const objective = objectiveFor(state, WORLD);
     const nearbyProp = objective.target && ['offer', 'ticket', 'debrief'].includes(state.mission.stage) &&
       Math.hypot(objective.target.x - state.player.x, objective.target.z - state.player.z) < 12;
-    this.beacon.visible = !titleMode && !state.yard && objective.target !== null && !nearbyProp;
+    this.beacon.visible = !titleMode && objective.target !== null && !nearbyProp;
     if (objective.target) this.beacon.position.set(objective.target.x, 0, objective.target.z);
     this.beaconRing.scale.setScalar(this.reducedMotion ? 1 : 1 + Math.sin(time * 2.5) * .05);
     this.city.update(dt, time, this.reducedMotion || this.reducedFlashes, state.campaign.yardProtected, state.campaign.testGate === SHOP_RETURN || state.campaign.testBest > 0, yardRepairRate(state)===15);
@@ -848,7 +834,7 @@ export class GameRenderer {
     this.lightNearestStreetLamp(displayedPosition);
     this.vehicleLighting.update(state, this.actors, displayedPosition, countyOpen(state) ? openCountyWorld(WORLD) : WORLD, dt, this.quality, titleMode);
     this.streetLife.update(state, dt, this.focus, view, alpha, climateLevel(climate, 'rain'));
-    this.activityMarkers.update(state, this.focus, titleMode || !!state.yard);
+    this.activityMarkers.update(state, this.focus, titleMode);
     this.nightProps.update(state, this.focus, titleMode, this.reducedMotion, dt, this.viewHeight/Math.max(1,this.container.clientHeight), this.camera);
     this.peopleProps.update(state,this.focus,titleMode,this.reducedMotion,dt,this.viewHeight/Math.max(1,this.container.clientHeight),this.camera);
     this.updateStoryContacts(state);
@@ -956,7 +942,6 @@ export class GameRenderer {
   }
 
   dispose(): void {
-    this.yardSet?.dispose();
     this.vehicleLighting.dispose();
     this.homeInterior?.dispose(); this.homeFrontage.dispose(); this.homeArt.dispose();
     this.resizeObserver.disconnect(); this.county?.dispose(); this.city.dispose(); this.atmosphere.dispose(); this.overpass.dispose();

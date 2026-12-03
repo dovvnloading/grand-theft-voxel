@@ -1,5 +1,4 @@
 import { openMenuPage } from './ui-menu-print';
-import { drawYardMap, updateYardControls } from './ui-yard';
 import { sign, interfaceArt } from './ui-art';
 import { vehicleFeedback } from './vehicle-feedback';
 import { homeRecord, renderCabinet } from './ui-safehouse';
@@ -177,15 +176,7 @@ export class GameUI {
     else (document.activeElement as HTMLElement)?.blur();
     if (this.lastState) {
       this.updateJournal(this.lastState);
-      if (screen === 'guide' && this.lastState.yard && this.root.classList.contains('yard-rehearsal')) {
-        const page = this.refs['yard-guide'].closest('.book-page')!;
-        openMenuPage(this.refs['guide-screen'].querySelector('[aria-controls="' + page.id + '"]')!);
-      }
-      if (screen === 'pause') {
-        const map = this.refs['pause-map'] as HTMLCanvasElement;
-        if (this.lastState.yard) drawYardMap(map, this.lastState.yard);
-        else drawMap(map, this.lastState, this.cachedRoute, false);
-      }
+      if (screen === 'pause') drawMap(this.refs['pause-map'] as HTMLCanvasElement, this.lastState, this.cachedRoute, false);
       if (screen === 'map') {
         drawMap(this.refs['full-map'] as HTMLCanvasElement, this.lastState, this.cachedRoute, true);
         this.mapFrame = 1;
@@ -343,12 +334,7 @@ export class GameUI {
     }
     this.currentLine = null;
   }
-  clearDialogue(clearNotice = false): void {
-    this.voice()?.stop(); this.dialogue = []; this.currentLine = null; this.lastTestimonyTurn = undefined;
-    this.testimonyLive = false; this.log = []; this.bannerTime = 0;
-    this.refs['mission-banner'].hidden = true; this.refs.subtitle.hidden = true;
-    if (clearNotice) { this.toastTime = 0; this.refs.notification.hidden = true; this.streetText = undefined; }
-  }
+  clearDialogue(): void { this.voice()?.stop(); this.dialogue = []; this.currentLine = null; this.lastTestimonyTurn = undefined; this.testimonyLive = false; this.log = []; this.bannerTime = 0; this.refs['mission-banner'].hidden = true; this.refs.subtitle.hidden = true; }
   private streetText?: string;
   private streetSpeaker = 'PEDESTRIAN';
   private lastTestimonyTurn?: StreetJobTurn;
@@ -434,10 +420,6 @@ export class GameUI {
 
   update(state: GameState, dt: number, project: (x: number, z: number, y?: number) => { x: number; y: number; visible: boolean }, gamepad: boolean, climate: ClimateFrame, broadcast?: ReturnType<typeof nightBroadcast>, mousePointer?: PointerPosition | null): void {
     if (this.lastState !== state) {
-      this.refs['yard-controls'].hidden = !state.yard;
-      this.refs['yard-partner'].hidden = true;
-      this.refs['recover-label'].textContent = state.yard ? 'Restart yard rehearsal' : 'Restore checkpoint';
-      (this.refs.minimap as HTMLCanvasElement).setAttribute('aria-label', state.yard ? 'Crown yard, both vehicles and the two marked routes' : 'Street map, player position and destination');
       this.locker.waypoint = undefined;
       this.routeOrigin = this.routeDestination = null;
       this.cachedRoute = [];
@@ -549,25 +531,6 @@ export class GameUI {
     this.refs.interaction.hidden = !prompt || this.screen !== 'game'; this.refs['interaction-text'].textContent = prompt;
     this.refs['interaction-key'].textContent = interactionKey;
     this.refs['driving-hint'].hidden = state.time > 45 || !!this.currentLine;
-    if (state.yard) {
-      const yard = state.yard;
-      updateYardControls(this.refs, yard, this.settings.bindings, gamepad);
-      const partner = yard.lead === 'mara' ? yard.lift : yard.truck;
-      const at = project(partner.x, partner.z, 3.3), tag = this.refs['yard-partner'];
-      tag.hidden = !at.visible || !!yard.outcome || this.screen !== 'game';
-      tag.dataset.lead = partner === yard.truck ? 'mara' : 'kian';
-      tag.textContent = partner === yard.truck ? (partner.speed > .2 ? 'MARA · ROLLING' : 'MARA · HOLDING')
-        : (yard.order ? 'KIAN · ON THE LIFT' : 'KIAN · READY');
-      tag.style.transform = 'translate(' + at.x + 'px,' + (at.y - 4) + 'px) translate(-50%, -100%)';
-      this.refs['district'].textContent = this.refs['map-district'].textContent = 'CROWN SERVICE YARD';
-      this.refs['destination-label'].hidden = true;
-      this.refs['objective-distance'].textContent = target ? Math.round(Math.hypot(position.x - target.x, position.z - target.z)) + ' M' : '';
-      this.mapFrame += dt;
-      if (this.mapFrame >= .1) {
-        this.mapFrame = 0; drawYardMap(this.refs.minimap as HTMLCanvasElement, yard);
-      }
-      return;
-    }
     const journalKey = `${state.safehouse.stage}:${state.safehouse.inside?.room}:${state.safehouse.stowed.length}:${state.safehouse.garage?.id}:${state.trackHome}:${state.mission.stage}:${state.campaign.stage}:${state.campaign.testGate}:${state.campaign.carefulDelivery}:${state.sideJob.active}:${state.sideJob.completed}:${state.city.active?.contractId}:${state.city.active?.step}:${state.city.trackedContractId}:${state.city.found.length}:${state.city.discovered.length}:${state.city.totalEarned}:${state.city.lastResult}`;
     const recordKey = journalKey + '/' + (night?.id ?? '') + '/' + (night?.phase ?? '') + '/' + Object.keys(state.night.completed).length;
     if (this.stage !== recordKey) { this.stage = recordKey; this.updateJournal(state); }
@@ -629,14 +592,6 @@ export class GameUI {
   }
 
   private updateJournal(state: GameState): void {
-    if (state.yard) {
-      const objective = objectiveFor(state, WORLD);
-      this.refs['pause-objective'].textContent = objective.title;
-      this.refs['pause-detail'].textContent = objective.detail;
-      this.refs['pause-district'].textContent = 'CROWN SERVICE YARD';
-      (this.refs['pause-art'] as HTMLImageElement).src = interfaceArt('display/breakwater.webp');
-      return;
-    }
     this.updateCityBoard(state);
     this.refs['map-home'].hidden = state.safehouse.stage === 'waiting';
     this.refs['home-record'].textContent = homeRecord(state);

@@ -24,8 +24,6 @@ export class InputController {
   controllerActive = false;
   steeringSensitivity = 1;
   inVehicle = true;
-  yardControls = false;
-  private touchForkAxis = 0;
   driveBy = false;
   /** Held while driving; read by the audio layer, not the simulation. */
   horn = false;
@@ -178,7 +176,6 @@ export class InputController {
     this.touch.handbrake = held.has('brake');
     this.touch.attack = held.has('attack');
     this.touch.sneak = held.has('sneak');
-    this.touchForkAxis = Number(held.has('yard-raise')) - Number(held.has('yard-lower'));
   }
 
   sample(): GameInput {
@@ -198,7 +195,6 @@ export class InputController {
     let dodge = this.pressed.has(this.bindings.handbrake) || this.touch.dodge;
     let sneak = k('sneak') || this.touch.sneak;
     let command = this.pressed.has(this.bindings.command) || this.touch.command;
-    let yardWork = this.yardControls && (k('command') || this.touchForkAxis !== 0);
     let reload = this.pressed.has(this.bindings.reload) || this.touch.reload;
     let weaponCycle = this.pressed.has(this.bindings.weaponCycle) || this.touch.weaponCycle;
     let horn = this.inVehicle && k('horn');
@@ -238,7 +234,6 @@ export class InputController {
         handbrake = !!buttons[0];
         sprint = !!buttons[0] || !!buttons[10];
         interact ||= !!buttons[3] && !this.lastButtons[3];
-        if (this.yardControls) yardWork ||= !!buttons[1];
         if (!this.inVehicle) {
           attack = rt > .35;
           dodge ||= !!buttons[1] && !this.lastButtons[1];
@@ -277,7 +272,6 @@ export class InputController {
       this.lastButtons = buttons;
     } else { this.lastButtons = []; this.padIndex = null; this.menuDirection = null; this.controllerActive = false; }
     if (this.touch.throttle) { throttle = this.touch.throttle; moveZ = -throttle; }
-    if (this.yardControls && this.touchForkAxis) throttle = this.touchForkAxis;
     if (this.touch.steer) { steer = this.touch.steer; moveX = steer; }
     handbrake ||= this.touch.handbrake;
     sprint ||= this.touch.handbrake;
@@ -285,13 +279,12 @@ export class InputController {
     this.touch.interact = false; this.touch.dodge = false; this.touch.command = false; this.touch.reload = false; this.touch.weaponCycle = false; this.mouseAttackPressed = false; this.touchAttackPressed = false;
     this.horn = wasEnabled && this.enabled && horn;
     if (!wasEnabled || !this.enabled) return { throttle: 0, steer: 0, brake: 0, handbrake: false, moveX: 0, moveZ: 0, sprint: false, interact: false, attack: false, dodge: false, sneak: false, command: false, aimX: 0, aimZ: 0 };
-    return { throttle, steer: Math.max(-1, Math.min(1, steer * this.steeringSensitivity)), brake, handbrake, horn, moveX, moveZ, sprint, interact, attack, dodge, sneak, command, yardWork, aimX, aimZ, equip, reload, weaponCycle, weaponSlot };
+    return { throttle, steer: Math.max(-1, Math.min(1, steer * this.steeringSensitivity)), brake, handbrake, horn, moveX, moveZ, sprint, interact, attack, dodge, sneak, command, aimX, aimZ, equip, reload, weaponCycle, weaponSlot };
   }
 
   clear(): void {
     this.horn = false;
     this.keys.clear(); this.pressed.clear(); this.pointers.clear();
-    this.touchForkAxis = 0;
     this.menuDirection = null;
     this.mouseAttack = false; this.mouseAttackPressed = false; this.mouseAimHeld = false; this.mousePosition = null;
     this.touchAim = null; this.touchAttackPressed = false;
