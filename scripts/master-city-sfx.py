@@ -51,13 +51,15 @@ RATE = 48000
 STEREO = {
     'sfx-amb-breakwater', 'sfx-amb-low-ward', 'sfx-amb-switchyard', 'sfx-amb-municipal',
     'sfx-amb-crown-hill', 'sfx-amb-blackglass', 'sfx-wx-street-rain', 'sfx-wx-windshield-rain',
-    'sfx-wx-thunder',
+    'sfx-wx-thunder', 'sfx-street-walla-small', 'sfx-street-walla-busy', 'sfx-traffic-bed-arterial',
 }
 # Frequent one-shots get several accepted variants; rare ones keep two. Stings and
 # interface clicks keep one, so the same event always sounds the same.
 VARIANTS = {
     'sfx-foot-wet-asphalt': 4, 'sfx-foot-concrete': 4, 'sfx-foot-metal': 4, 'sfx-foot-gravel': 4,
     'sfx-foot-swing': 3, 'sfx-foot-contact': 3, 'sfx-foot-cloth': 3,
+    'sfx-foot-puddle': 3, 'sfx-foot-contact-heavy': 3,
+    'sfx-voice-contact-oh': 3, 'sfx-voice-contact-pain': 3,
     'sfx-car-impact-light': 3, 'sfx-car-impact-heavy': 3, 'sfx-car-wet-skid': 3, 'sfx-car-traffic-pass': 3,
     'sfx-car-door': 3, 'sfx-fdbk-pager': 1, 'sfx-foot-guard-alert': 1,
     'sfx-wpn-suppressed': 3, 'sfx-wpn-bullet-body': 3, 'sfx-wx-thunder': 3,
@@ -234,7 +236,8 @@ def master():
             if brief['loop']:
                 audio = equal_power_loop(audio, int(RATE * min(.6, len(audio) / RATE * .06)))
                 # Beds and textures sit at a common level; the mixer sets their balance.
-                audio *= 10 ** ((LOOP_RMS.get(brief['id'], -24) - db(rms(audio))) / 20)
+                reference = -21 if brief['id'].startswith(('sfx-car-engine-compact-', 'sfx-car-engine-fleet-sedan-', 'sfx-car-engine-delivery-diesel-')) else -24
+                audio *= 10 ** ((LOOP_RMS.get(brief['id'], reference) - db(rms(audio))) / 20)
             else:
                 audio = trim_one_shot(audio)
                 audio *= 10 ** ((-3 - db(np.max(np.abs(audio)))) / 20)

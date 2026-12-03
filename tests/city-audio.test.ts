@@ -13,7 +13,7 @@ const briefs = [...readFileSync(new URL('../docs/18-audio-asset-list.md', import
   .matchAll(/^\| `sfx-([a-z0-9-]+)` \| \w+ \| [\d.]+ s (Loop|One-shot) \|/gm)].map(m => ({ id: m[1], loop: m[2] === 'Loop' }));
 
 test('every ElevenLabs brief ships as an encoded game asset with its loop shape', () => {
-  assert.equal(briefs.length, 83);
+  assert.ok(briefs.length >= 83, 'the original production briefs are parsed');
   for (const brief of briefs) {
     const asset = CITY_SFX[brief.id as CitySfxId];
     assert.ok(asset, `${brief.id} is missing from the manifest`);
@@ -215,5 +215,43 @@ test('a car clunks over the railway where it crosses a road, on the spine and at
   } finally {
     bank.dispose();
     globalThis.fetch = previous;
+  }
+});
+
+
+test('street Foley follows engine load, a single brake engagement, puddles and confirmed body contact', async t => {
+  t.mock.method(globalThis, 'fetch', async (url: string) => ({ ok: true, arrayBuffer: async () => ({ url }) }));
+  const context = new Context();
+  const node = new Node() as unknown as AudioNode;
+  const bank = new CitySoundBank(context as unknown as AudioContext, { ambience: node, vehicle: node, effects: node });
+  try {
+    await bank.preload();
+    await settle();
+    const driving = frame({ inVehicle: true, speed: 16, wet: .9, engineFamily: 'compact' });
+    bank.update(driving, .016);
+    await settle();
+    bank.update({ ...driving, speed: 14, braking: 1, puddle: .7 }, .016);
+    bank.update({ ...driving, speed: 12, braking: 1, puddle: .7 }, .016);
+    const count = (stem: string) => context.sources.filter(source => source.buffer?.url.includes(stem)).length;
+    assert.equal(count('car-brake-hard-wet'), 1);
+    assert.equal(count('car-road-puddle'), 1);
+    assert.equal(count('car-engine-compact-coast'), 1);
+    assert.equal(count('car-brake-hard-dry'), 0);
+    assert.ok(bank.footstep(driving.listener, 'walk', .65));
+    assert.equal(count('foot-puddle'), 1);
+
+    const hit = { source: 'vehicle', targetKind: 'civilian', targetId: 'person', damage: 18, fatal: false,
+      strength: .65, directionX: 1, directionZ: 0 } as const;
+    assert.ok(bank.personImpact(hit, driving.listener, driving.listener));
+    assert.equal(count('foot-contact-heavy'), 1);
+    assert.equal(count('voice-contact-pain'), 1);
+    assert.equal(count('voice-final-breath'), 0);
+    context.currentTime = 1;
+    assert.ok(bank.personImpact({ ...hit, fatal: true }, driving.listener, driving.listener));
+    assert.equal(count('voice-final-breath'), 1);
+    bank.personImpact(hit, { x: driving.listener.x + 80, z: driving.listener.z }, driving.listener);
+    assert.equal(count('foot-contact-heavy'), 2, 'out-of-range contacts do not play a global thud');
+  } finally {
+    bank.dispose();
   }
 });

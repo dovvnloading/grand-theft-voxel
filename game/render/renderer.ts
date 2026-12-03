@@ -16,6 +16,7 @@ import { CityLighting, frameSun } from './city-lighting';
 import { HorizonOcclusionPass } from './horizon-occlusion';
 import { climateAt, climateLevel, surfaceLevel, windAt, type ClimateFrame } from '../climate';
 import { WeatherTracks } from './weather-tracks';
+import { roadWaterDepth } from './weather-surfaces';
 import { createStreetLife } from './street-life';
 import { createActivityMarkers } from './activity-markers';
 import { createNightProps, nightAppearance, nightNameScale, storyCostume } from './night-props';
@@ -563,6 +564,26 @@ export class GameRenderer {
   }
 
   /** Presentation consumes authoritative events once; it never applies damage. */
+  roadPuddleAt(x: number, z: number, wet: number): number {
+    if (wet < .35 || x < WORLD.bounds.minX || x > WORLD.bounds.maxX || z < WORLD.bounds.minZ || z > WORLD.bounds.maxZ) return 0;
+    const half = WORLD.roads.width / 2;
+    if (!WORLD.roads.vertical.some(road => Math.abs(x - road) <= half)
+      && !WORLD.roads.horizontal.some(road => Math.abs(z - road) <= half)) return 0;
+    const bounds = this.surfaceUniforms.uWeatherBounds.value;
+    const map = this.surfaceUniforms.uWeatherMap.value?.image as { data: Uint8Array; width: number; height: number } | undefined;
+    if (!map) return 0;
+    const px = THREE.MathUtils.clamp((x - bounds.x) / bounds.z * map.width - .5, 0, map.width - 1);
+    const pz = THREE.MathUtils.clamp((z - bounds.y) / bounds.w * map.height - .5, 0, map.height - 1);
+    const ax = Math.floor(px), az = Math.floor(pz), bx = Math.min(ax + 1, map.width - 1), bz = Math.min(az + 1, map.height - 1);
+    const sample = (channel: number) => {
+      const data = (col: number, row: number) => map.data[(row * map.width + col) * 4 + channel];
+      const near = THREE.MathUtils.lerp(data(ax, az), data(bx, az), px - ax);
+      const far = THREE.MathUtils.lerp(data(ax, bz), data(bx, bz), px - ax);
+      return THREE.MathUtils.lerp(near, far, pz - az) / 255;
+    };
+    return roadWaterDepth(x, z, wet, sample(3), sample(0) * 85);
+  }
+
   combatEvent(event: GameEvent): void {
     this.violenceEffects.configure({ bloodIntensity: this.bloodIntensity, quality: this.quality,
       reducedMotion: this.reducedMotion, reducedFlashes: this.reducedFlashes });

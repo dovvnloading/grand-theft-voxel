@@ -9,7 +9,8 @@ import { STREET_DRAINS } from './street-plan';
 import type { SidewalkListening } from './sidewalk-voices';
 import { PedestrianVoices, type StreetSpeaker } from './pedestrian-voices';
 import { STREET_JOB_FOLEY, streetJobRecording } from './street-job-takes';
-import type { Vec2, VehicleKind } from './core/types';
+import type { DamageImpact, Vec2, VehicleKind } from './core/types';
+import type { VehicleDefinition } from './vehicle-types';
 import type { RadioStationId } from './radio-content';
 import { setMusicMuted } from './theme-score';
 
@@ -23,15 +24,20 @@ export type CityFoley =
   | 'handoff' | 'pickup' | 'first-aid' | 'reel' | 'forms' | 'radio-toggle'
   | 'bike-mount' | 'wreck' | 'draw' | 'holster' | 'ready' | 'suppressed' | 'throw' | 'bullet-body'
   | 'heal' | 'armor' | 'busted' | 'down' | 'fail' | 'cash' | 'payphone'
+  | 'door-open' | 'start-compact' | 'start-fleet-sedan' | 'start-delivery-diesel'
   | 'ui-move' | 'ui-select' | 'ui-back';
 /** Two-wheelers carry their own engine loop and mount sound. */
 export type RideBody = 'motorcycle' | 'scooter';
 export type Surface = 'asphalt' | 'concrete' | 'metal' | 'gravel';
-export interface TrafficSample extends Vec2 { id: string; speed: number }
+export interface TrafficSample extends Vec2 {
+  id: string; speed: number; vx?: number; vz?: number; family?: EngineFamily; large?: boolean;
+}
 export interface CityAudioFrame {
   listener: Vec2; inVehicle: boolean; vehicleKind?: VehicleKind; vehicleBody?: RideBody; vehicleHealth: number;
   speed: number; throttle: number; handbrake: boolean; horn?: boolean;
-  engineRevs?: number; engineRunning?: boolean; tireSlip?: number;
+  braking?: number; puddle?: number;
+  engineRevs?: number; engineRunning?: boolean; tireSlip?: number; engineFamily?: EngineFamily;
+  sidewalkDensity?: number;
   vehicleFire?: Vec2 & { intensity: number };
   rain: number; wind: number; wet: number;
   snowCover?: number;
@@ -59,6 +65,10 @@ const FOLEY: Record<CityFoley, { id: CitySfxId; level: number; bus?: FoleyBus; f
   repair: { id: 'fdbk-repair', level: .55 },
   door: { id: 'car-door', level: .5 },
   ignition: { id: 'car-ignition', level: .42 },
+  'door-open': { id: 'car-door-open', level: .43 },
+  'start-compact': { id: 'car-starter-compact', level: .53 },
+  'start-fleet-sedan': { id: 'car-starter-fleet-sedan', level: .53 },
+  'start-delivery-diesel': { id: 'car-starter-delivery-diesel', level: .53 },
   handoff: { id: 'fdbk-handoff', level: .55 },
   pickup: { id: 'fdbk-pickup', level: .5 },
   'first-aid': { id: 'fdbk-first-aid', level: .55 },
@@ -84,6 +94,21 @@ const FOLEY: Record<CityFoley, { id: CitySfxId; level: number; bus?: FoleyBus; f
   'ui-select': { id: 'ui-select', level: .28, bus: 'interface', fixed: true },
   'ui-back': { id: 'ui-back', level: .26, bus: 'interface', fixed: true },
 };
+const ENGINE_LAYERS = {
+  compact: ['car-engine-compact-idle', 'car-engine-compact-pull-low', 'car-engine-compact-pull-high', 'car-engine-compact-coast'],
+  'fleet-sedan': ['car-engine-fleet-sedan-idle', 'car-engine-fleet-sedan-pull-low', 'car-engine-fleet-sedan-pull-high', 'car-engine-fleet-sedan-coast'],
+  'delivery-diesel': ['car-engine-delivery-diesel-idle', 'car-engine-delivery-diesel-pull-low', 'car-engine-delivery-diesel-pull-high', 'car-engine-delivery-diesel-coast'],
+} as const satisfies Record<string, readonly CitySfxId[]>;
+export type EngineFamily = keyof typeof ENGINE_LAYERS;
+
+export function engineFamilyFor(model: VehicleDefinition): EngineFamily | undefined {
+  const body = model.visual.body;
+  if (body === 'hatchback') return 'compact';
+  if (body === 'sedan' || body === 'wagon' || body === 'limousine') return 'fleet-sedan';
+  if (body === 'van' || body === 'minibus') return 'delivery-diesel';
+  return undefined;
+}
+
 const ENGINES: readonly CitySfxId[] = ['car-engine-petrol', 'car-engine-diesel', 'car-bike-engine', 'car-scooter-engine'];
 /** The recorded engine loop for a vehicle: vans and trucks run diesel, two-wheelers their own. */
 export function engineFor(kind?: VehicleKind, body?: RideBody): CitySfxId {
@@ -103,7 +128,12 @@ const CORE: readonly CitySfxId[] = [...new Set<CitySfxId>([
   ...Object.values(FOLEY).map(entry => entry.id),
   ...ENGINES, 'car-wet-roll', 'car-wet-skid', 'car-impact-light', 'car-impact-heavy', 'car-horn-player',
   'car-patrol-siren', 'car-traffic-pass', 'car-horn', 'car-tire-grate', 'car-wiper-pass', 'wpn-flame', 'wpn-spray', 'crowd-panic',
-  'foot-wet-asphalt', 'foot-concrete', 'foot-metal', 'foot-gravel',
+  'foot-wet-asphalt', 'foot-concrete', 'foot-metal', 'foot-gravel', 'foot-puddle',
+  'car-brake-service', 'car-brake-hard-dry', 'car-brake-hard-wet', 'car-slip-dry', 'car-road-puddle',
+  'foot-contact-heavy', 'voice-contact-oh', 'voice-contact-pain', 'voice-final-breath',
+  'foot-dry-asphalt', 'foot-sprint-concrete', 'car-road-curb', 'car-side-scrape',
+  'car-roll-dry', 'car-slip-sustain-dry', 'car-slip-sustain-wet',
+  'traffic-pass-car-dry', 'traffic-pass-van', 'traffic-pass-bus',
 ])];
 
 interface Emitter {
@@ -200,6 +230,12 @@ export class CitySoundBank {
   private bedCandidate?: CityDistrictId;
   private bedCandidateTime = 0;
   private handbrake = false;
+  private previousSpeed = 0;
+  private braking = false;
+  private inPuddle = false;
+  private nextSplash = 0;
+  private nextCurb = 0;
+  private nextReaction = 0;
   private nextWiper = 0;
   private nextGust = 0;
   private nextEmitterShot = 0;
@@ -231,6 +267,10 @@ export class CitySoundBank {
   /** True once at least one take of this sound is decoded. */
   ready(id: CitySfxId): boolean {
     return CITY_SFX[id].files.some(file => this.buffers.has(file));
+  }
+
+  engineLayersReady(family: EngineFamily | undefined): boolean {
+    return !!family && ENGINE_LAYERS[family].every(id => this.ready(id));
   }
 
   preload(): Promise<void> {
@@ -281,9 +321,13 @@ export class CitySoundBank {
     return true;
   }
 
-  footstep(at: Vec2, gait: 'sneak' | 'walk' | 'sprint'): boolean {
+  footstep(at: Vec2, gait: 'sneak' | 'walk' | 'sprint', puddle = 0, wet = .9): boolean {
     const surface = surfaceAt(at);
-    const id: CitySfxId = surface === 'asphalt' ? 'foot-wet-asphalt' : surface === 'concrete' ? 'foot-concrete' : surface === 'metal' ? 'foot-metal' : 'foot-gravel';
+    const base: CitySfxId = surface === 'asphalt' ? 'foot-wet-asphalt' : surface === 'concrete' ? 'foot-concrete'
+      : surface === 'metal' ? 'foot-metal' : 'foot-gravel';
+    const detail = puddle > .26 ? 'foot-puddle' : surface === 'asphalt' && wet < .38 ? 'foot-dry-asphalt'
+      : surface === 'concrete' && gait === 'sprint' ? 'foot-sprint-concrete' : undefined;
+    const id = detail && this.want(detail) ? detail : base;
     if (!this.want(id)) return false;
     const level = gait === 'sneak' ? .1 : gait === 'sprint' ? .3 : .21;
     const played = this.shot(id, this.buses.effects, level, { rate: .95 + this.random() * .1 });
@@ -291,10 +335,28 @@ export class CitySoundBank {
     return played;
   }
 
+  personImpact(impact: DamageImpact, at: Vec2, listener: Vec2): boolean {
+    if (impact.damage <= 0) return false;
+    const level = falloff(Math.hypot(at.x - listener.x, at.z - listener.z), 38);
+    const heavy = impact.source === 'vehicle' || (impact.source === 'melee' && impact.strength >= .42);
+    const pan = panFor(at, listener);
+    const force = clamp(impact.strength, 0, 1);
+    const handled = heavy && this.want('foot-contact-heavy') && (level < .002
+      || this.shot('foot-contact-heavy', this.buses.effects, level * (.52 + force * .29), { pan, rate: .96 + this.random() * .08 }));
+    const now = this.context.currentTime;
+    if (impact.targetKind !== 'player' && level > .02 && (impact.fatal || now >= this.nextReaction)) {
+      const voice = impact.fatal ? 'voice-final-breath' : force >= .38 ? 'voice-contact-pain' : 'voice-contact-oh';
+      if (this.want(voice) && this.shot(voice, this.buses.effects, level * (impact.fatal ? .40 : .38 + force * .15),
+        { pan, delay: impact.fatal ? .17 : .055, rate: .95 + this.random() * .10 })) this.nextReaction = now + .28;
+    }
+    return handled;
+  }
+
   /** Light and heavy body hits follow the simulation's collision impulse. */
-  collision(impulse: number, at: Vec2): boolean {
+  collision(impulse: number, at: Vec2, scrape = false): boolean {
     const heavy = impulse >= 12;
-    const id: CitySfxId = heavy ? 'car-impact-heavy' : 'car-impact-light';
+    const id: CitySfxId = scrape && this.want('car-side-scrape') ? 'car-side-scrape'
+      : heavy ? 'car-impact-heavy' : 'car-impact-light';
     if (!this.want(id)) return false;
     const level = heavy ? clamp(.55 + (impulse - 12) * .02, .55, .85) : clamp(.32 + impulse * .025, .35, .6);
     this.shot(id, this.buses.effects, level, { rate: .96 + this.random() * .08 });
@@ -316,6 +378,15 @@ export class CitySoundBank {
     const inside = frame.inVehicle;
     this.streetVoices.update(frame);
     const snow = frame.snowCover ?? 0;
+    const district = districtAt(p.x, p.z)?.id;
+    const people = frame.sidewalkDensity ?? 0;
+    const busy = (district === 'low-ward' || district === 'blackglass') ? clamp((people - 3) / 6, 0, 1) : 0;
+    const voices = (frame.speaking || frame.dialogueBusy ? .3 : 1) * clamp(people / 5, 0, 1);
+    this.loop('street-people-small', 'street-walla-small', this.exterior, .24 * voices * (1 - busy), 1, 0, .5);
+    this.loop('street-people-busy', 'street-walla-busy', this.exterior, .26 * voices * busy, 1, 0, .5);
+    const trafficFloor = district === 'municipal-core' || district === 'blackglass' ? .1 : .04;
+    this.loop('traffic-distance', 'traffic-bed-arterial', this.exterior, district
+      ? trafficFloor + clamp(frame.traffic.length / 8, 0, 1) * .16 : 0, 1, 0, .6);
     this.target(this.exteriorFilter.frequency, inside ? 1300 - snow * 210 : 18000 - snow * 9900, .24);
     this.target(this.exterior.gain, (inside ? .6 : 1) * (frame.speaking ? .55 : 1), .2);
 
@@ -342,16 +413,59 @@ export class CitySoundBank {
     const rate = frame.engineRevs === undefined ? (twoWheels ? clamp(.78 + speed / 40 + throttle * .2, .75, 2.2) : clamp(.72 + speed / 48 + throttle * .16, .7, 2))
       : (twoWheels ? .67 : .63) + clamp(frame.engineRevs, 0, 1) * (twoWheels ? 1.45 : 1.1);
     const misfire = frame.vehicleHealth < 28 ? .78 + Math.sin(now * 31) * .14 : 1;
-    for (const id of ENGINES) this.loop('engine:' + id, id, this.buses.vehicle, inside && frame.engineRunning !== false && id === engine ? (.3 + throttle * .3 + speed * .003) * misfire : 0, rate);
-    this.loop('wet-roll', 'car-wet-roll', this.buses.vehicle, inside ? (Math.min(speed, 30) / 30) ** 1.2 * (.20 + .65 * clamp(frame.wet, 0, 1)) * (twoWheels ? .55 : 1) * (1 - snow * .48) : 0, .85 + Math.min(speed, 60) / 110 - snow * .16);
+    const load = (frame.braking ?? 0) > .1 ? 0 : throttle;
+    const engineLevel = inside && frame.engineRunning !== false ? (.38 + load * .27 + speed * .002) * misfire : 0;
+    if (inside && frame.engineFamily) for (const id of ENGINE_LAYERS[frame.engineFamily]) this.want(id);
+    const layered = this.engineLayersReady(frame.engineFamily);
+    for (const id of ENGINES) this.loop('engine:' + id, id, this.buses.vehicle, !layered && id === engine ? engineLevel : 0, rate);
+    const revs = clamp(frame.engineRevs ?? (rate - .65) / 1.15, 0, 1);
+    const moving = clamp(speed / 6 + load * .75, 0, 1);
+    const high = clamp((revs - .44) / .35, 0, 1);
+    const pull = clamp((load + .06) * 1.45, 0, 1);
+    const levels = [1 - moving, moving * pull * (1 - high), moving * pull * high, moving * (1 - pull)];
+    const rates = [1 + load * .17, .77 + revs * .58, .78 + revs * .35, .8 + revs * .48];
+    for (const [family, ids] of Object.entries(ENGINE_LAYERS)) for (const [i, id] of ids.entries()) {
+      this.loop('engine:' + id, id, this.buses.vehicle, layered && frame.engineFamily === family ? engineLevel * levels[i] : 0, rates[i], 0, .12);
+    }
+    if (inside) this.want('car-roll-dry');
+    const wetMix = this.ready('car-roll-dry') ? clamp((frame.wet - .2) / .55, 0, 1) : 1;
+    const roll = inside ? (Math.min(speed, 32) / 32) ** 1.2 * (twoWheels ? .55 : 1) * (1 - snow * .48) : 0;
+    const rollRate = .85 + Math.min(speed, 60) / 110 - snow * .16;
+    this.loop('wet-roll', 'car-wet-roll', this.buses.vehicle, roll * wetMix * (.45 + .36 * frame.wet), rollRate);
+    this.loop('dry-roll', 'car-roll-dry', this.buses.vehicle, roll * (1 - wetMix) * .51, rollRate);
     this.loop('horn', 'car-horn-player', this.buses.vehicle, inside && frame.horn ? .55 : 0, 1, 0, .025);
     this.loop('rattle', 'car-damage-rattle', this.buses.vehicle, inside && frame.vehicleHealth < 65 && speed > 2.5 ? (65 - frame.vehicleHealth) / 65 * Math.min(speed / 18, 1) * .45 : 0);
     this.loop('am-hiss', 'radio-am-hiss', this.buses.radio ?? this.buses.vehicle,
       inside && frame.radioOn && frame.station === 'wvb-civic' ? (frame.speaking ? .045 : .09) : 0);
     const skidding = inside && speed > 5 && (frame.tireSlip === undefined ? frame.handbrake && speed > 11 : frame.tireSlip > .28);
-    if (skidding && !this.handbrake && this.want('car-wet-skid')) this.shot('car-wet-skid', this.buses.vehicle, clamp(.3 + speed / 70, .3, .65));
+    const skid = frame.wet < .38 && this.want('car-slip-dry') ? 'car-slip-dry' : 'car-wet-skid';
+    if (skidding && !this.handbrake && this.want(skid)) this.shot(skid, this.buses.vehicle, clamp(.3 + speed / 70, .3, .65));
     this.handbrake = skidding;
-    if (inside && speed > 4) this.crossings(p);
+    const slideLevel = skidding ? clamp((frame.tireSlip ?? .36) * .72, .13, .48) : 0;
+    this.loop('dry-slide', 'car-slip-sustain-dry', this.buses.vehicle, slideLevel * (1 - wetMix), .9 + speed / 80, 0, .09);
+    this.loop('wet-slide', 'car-slip-sustain-wet', this.buses.vehicle, slideLevel * wetMix, .9 + speed / 80, 0, .09);
+    const brake = frame.braking ?? 0;
+    if (!inside || brake < .06 || speed < .75) this.braking = false;
+    if (inside && brake >= .06 && !skidding && !frame.handbrake && !this.braking && speed > 1.5 && this.previousSpeed > speed + .04) {
+      const id = brake > .7 && speed > 10 ? (frame.wet > .38 ? 'car-brake-hard-wet' : 'car-brake-hard-dry') : 'car-brake-service';
+      if (this.want(id)) this.braking = this.shot(id, this.buses.vehicle, clamp(.38 + speed / 55, .38, .76));
+    }
+    this.previousSpeed = inside ? speed : 0;
+    const water = frame.puddle ?? 0;
+    if (!inside || water < .17) this.inPuddle = false;
+    if (inside && water > .29 && speed > 2.8 && !this.inPuddle && now >= this.nextSplash && this.want('car-road-puddle')) {
+      this.inPuddle = this.shot('car-road-puddle', this.buses.vehicle, clamp(.23 + speed / 60 + water * .2, .26, .72));
+      this.nextSplash = now + .52;
+    }
+    if (inside && speed > 4) {
+      this.crossings(p);
+      const previous = this.lastPosition;
+      if (district && previous && now >= this.nextCurb && Math.hypot(p.x - previous.x, p.z - previous.z) < 4
+        && (surfaceAt(p) === 'asphalt') !== (surfaceAt(previous) === 'asphalt') && this.want('car-road-curb')) {
+        this.shot('car-road-curb', this.buses.vehicle, clamp(.18 + speed / 70, .24, .54));
+        this.nextCurb = now + .65;
+      }
+    }
     this.lastPosition = inside ? { x: p.x, z: p.z } : undefined;
 
     // The nearest active patrol carries the recorded siren.
@@ -376,17 +490,31 @@ export class CitySoundBank {
     }
     this.panicCount = count;
 
-    if (now >= this.nextTrafficPass) {
-      for (const car of frame.traffic) {
-        if (car.speed < 5 || !near(car, p, 10) || (this.passed.get(car.id) ?? -99) > now - 7) continue;
-        if (!this.want('car-traffic-pass')) break;
-        this.passed.set(car.id, now);
-        this.nextTrafficPass = now + .9;
-        this.shot('car-traffic-pass', this.exterior, clamp(.22 + car.speed / 60, .22, .5) * falloff(Math.hypot(car.x - p.x, car.z - p.z), 16), { pan: panFor(car, p), rate: .92 + Math.min(car.speed, 30) / 150 });
-        break;
+    let slow: TrafficSample | undefined, slowDistance = 20;
+    for (const car of frame.traffic) {
+      const distance = Math.hypot(car.x - p.x, car.z - p.z);
+      if (car.speed < 4 && car.family && distance < slowDistance) {
+        slow = car; slowDistance = distance;
       }
-      if (this.passed.size > 64) for (const [id, at] of this.passed) if (at < now - 30) this.passed.delete(id);
+      if (now < this.nextTrafficPass || car.speed < 4 || distance > 24 || (this.passed.get(car.id) ?? -99) > now - 7) continue;
+      const approach = (car.x - p.x) * (car.vx ?? 0) + (car.z - p.z) * (car.vz ?? 0);
+      if (car.vx !== undefined && approach > 0) continue;
+      const sample = car.large ? 'traffic-pass-bus' : car.family === 'delivery-diesel' ? 'traffic-pass-van'
+        : frame.wet < .38 ? 'traffic-pass-car-dry' : 'car-traffic-pass';
+      const id = this.want(sample) ? sample : 'car-traffic-pass';
+      if (!this.want(id)) continue;
+      if (this.shot(id, this.exterior, clamp(.38 + car.speed / 65, .38, .78) * falloff(distance, 46),
+        { pan: panFor(car, p), rate: .92 + Math.min(car.speed, 30) / 160 })) {
+        this.passed.set(car.id, now);
+        this.nextTrafficPass = now + .68;
+      }
     }
+    for (const [family, ids] of Object.entries(ENGINE_LAYERS)) {
+      const idle = slow?.family === family ? slow : undefined;
+      this.loop('traffic-idle:' + family, ids[0], this.exterior, idle ? .40 * falloff(slowDistance, 30) : 0,
+        idle ? 1 + idle.speed * .035 : 1, idle ? panFor(idle, p) : 0, .26);
+    }
+    if (this.passed.size > 64) for (const [id, at] of this.passed) if (at < now - 30) this.passed.delete(id);
   }
 
   setMusicMuted(muted: boolean): void {
@@ -396,6 +524,7 @@ export class CitySoundBank {
 
   silence(): void {
     this.silenceSerial++;
+    this.previousSpeed = 0; this.braking = false; this.inPuddle = false; this.lastPosition = undefined; this.handbrake = false;
     this.streetVoices.silence();
     for (const source of this.shots) {
       try { source.stop(); } catch { /* Already stopped. */ }

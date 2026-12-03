@@ -71,6 +71,54 @@ The 147 local Opus files in `public/audio/sfx` cover all 83 ElevenLabs Sound Eff
 
 Every recorded layer keeps its procedural stand-in for a missing or failed file. Creative listening, loop-seam approval in play and the release review in the [audio plan](18-radio-and-city-audio-plan.md#downloads-provenance-and-release-boundaries) remain open.
 
+### Street gameplay batch
+
+Chrome Sound Effects v3 generated four variants per brief at 72% prompt influence. Original downloads and hashes are in the local archive. The mastering pass selected 64 Opus files from 39 briefs. Engine, tire and ambience loops were closed with equal-power crossfades and one-shots were trimmed and level matched. The nonverbal voice Foley uses generation history and take numbers for continuity.
+
+The padded contact and the voice reaction play separately at the character, with a brief delay on the voice. Brakes follow actual service-brake deceleration. Foot and tire splashes follow the street renderer's water basin and drainage data. Three engine families blend idle, low load, high load and coast. The existing samples cover the other chassis classes.
+
+| Sound | ElevenLabs generation | Selected takes |
+| --- | --- | --- |
+| `sfx-foot-puddle` | [History](https://elevenlabs.io/app/sound-effects/history?id=9olOwaUbe2n8wJIAuEjX) | 03, 04, 01 |
+| `sfx-car-road-puddle` | [History](https://elevenlabs.io/app/sound-effects/history?id=Dlkls2pUMuDlzK364JEl) | 02, 03 |
+| `sfx-foot-contact-heavy` | [History](https://elevenlabs.io/app/sound-effects/history?id=KKLQJiplwafESET26TD4) | 02, 04, 01 |
+| `sfx-voice-contact-oh` | [History](https://elevenlabs.io/app/sound-effects/history?id=PyOdiKEHyebU0pn67Sml) | 01, 04, 03 |
+| `sfx-voice-contact-pain` | [History](https://elevenlabs.io/app/sound-effects/history?id=Iw9O7yGdp4ifTTbdDXD6) | 04, 01, 02 |
+| `sfx-voice-final-breath` | [History](https://elevenlabs.io/app/sound-effects/history?id=1iJXOiAO0Lut8DBGf33x) | 03, 04 |
+| `sfx-car-brake-service` | [History](https://elevenlabs.io/app/sound-effects/history?id=BcJDJYVUCp3kBvHmkzpn) | 01, 04 |
+| `sfx-car-brake-hard-dry` | [History](https://elevenlabs.io/app/sound-effects/history?id=65jH0O2zar20HnwUuNwb) | 04, 01 |
+| `sfx-car-brake-hard-wet` | [History](https://elevenlabs.io/app/sound-effects/history?id=Oac5BJDVDuT8TvhkcnET) | 04, 02 |
+| `sfx-car-slip-dry` | [History](https://elevenlabs.io/app/sound-effects/history?id=1bXoEz0jpBXEcBCZBiTB) | 01, 03 |
+| `sfx-car-engine-compact-idle` | [History](https://elevenlabs.io/app/sound-effects/history?id=62qXLZyuqK3xe2vkvmJr) | 04 |
+| `sfx-car-engine-compact-pull-low` | [History](https://elevenlabs.io/app/sound-effects/history?id=6azkdVX5KcJHYFYH0AHN) | 04 |
+| `sfx-car-engine-compact-pull-high` | [History](https://elevenlabs.io/app/sound-effects/history?id=37eOdN3izvGcLBfROYKH) | 02 |
+| `sfx-car-engine-compact-coast` | [History](https://elevenlabs.io/app/sound-effects/history?id=14GnVm8dBgHuZeXC3Ee1) | 03 |
+| `sfx-car-engine-fleet-sedan-idle` | [History](https://elevenlabs.io/app/sound-effects/history?id=EKzn911JqNICYvS5Iia7) | 02 |
+| `sfx-car-engine-fleet-sedan-pull-low` | [History](https://elevenlabs.io/app/sound-effects/history?id=GmVdFduu9AiIVqMUuiY7) | 03 |
+| `sfx-car-engine-fleet-sedan-pull-high` | [History](https://elevenlabs.io/app/sound-effects/history?id=1HdhvTRsac97Twy4Kyf3) | 01 |
+| `sfx-car-engine-fleet-sedan-coast` | [History](https://elevenlabs.io/app/sound-effects/history?id=4HHM72pOY2CmiiD1BJrn) | 02 |
+| `sfx-car-engine-delivery-diesel-idle` | [History](https://elevenlabs.io/app/sound-effects/history?id=57TBSJ1vlY01kM8QUozI) | 01 |
+| `sfx-car-engine-delivery-diesel-pull-low` | [History](https://elevenlabs.io/app/sound-effects/history?id=Jy56GED4XScmqV33zBya) | 04 |
+| `sfx-car-engine-delivery-diesel-pull-high` | [History](https://elevenlabs.io/app/sound-effects/history?id=4uibOm8etR0FKZaXmrvG) | 02 |
+| `sfx-car-engine-delivery-diesel-coast` | [History](https://elevenlabs.io/app/sound-effects/history?id=EIDBSYzieA1kPpCP4NVq) | 03 |
+| `sfx-car-roll-dry` | [History](https://elevenlabs.io/app/sound-effects/history?id=UgrrYRerBTUBs17GpOYT) | 03 |
+| `sfx-street-walla-small` | [History](https://elevenlabs.io/app/sound-effects/history?id=G125MESXuxjmD2ydcIRu) | 01 |
+| `sfx-street-walla-busy` | [History](https://elevenlabs.io/app/sound-effects/history?id=MUtzFfm8L0jZDrD8APqB) | 01 |
+| `sfx-traffic-bed-arterial` | [History](https://elevenlabs.io/app/sound-effects/history?id=jtbYX28QW4bbDgy9G2aT) | 03 |
+| `sfx-traffic-pass-car-dry` | [History](https://elevenlabs.io/app/sound-effects/history?id=FNYVwwQl6LZxTBuKXtB3) | 03, 01 |
+| `sfx-traffic-pass-van` | [History](https://elevenlabs.io/app/sound-effects/history?id=1rcKKiatAdXkJ9HQ4QSZ) | 01, 03 |
+| `sfx-traffic-pass-bus` | [History](https://elevenlabs.io/app/sound-effects/history?id=69oSsPARbxGbDmfXtJSX) | 02, 04 |
+| `sfx-foot-dry-asphalt` | [History](https://elevenlabs.io/app/sound-effects/history?id=GcTFCaWq7rqevVAJKTqJ) | 01, 02 |
+| `sfx-foot-sprint-concrete` | [History](https://elevenlabs.io/app/sound-effects/history?id=G1P3vJDvMUz7fUITg3qu) | 04, 01 |
+| `sfx-car-road-curb` | [History](https://elevenlabs.io/app/sound-effects/history?id=1b414J5H39lsK41gWLai) | 03, 02 |
+| `sfx-car-door-open` | [History](https://elevenlabs.io/app/sound-effects/history?id=4t3QOSSBCbtprW4vEZBa) | 01, 03 |
+| `sfx-car-starter-compact` | [History](https://elevenlabs.io/app/sound-effects/history?id=6eDpzpws5KYlbOyS76r1) | 02, 01 |
+| `sfx-car-starter-fleet-sedan` | [History](https://elevenlabs.io/app/sound-effects/history?id=JLj439KEUwuOq8BKYh6V) | 03, 01 |
+| `sfx-car-starter-delivery-diesel` | [History](https://elevenlabs.io/app/sound-effects/history?id=XAW5L9PBbJiVey50ZJY3) | 04, 02 |
+| `sfx-car-side-scrape` | [History](https://elevenlabs.io/app/sound-effects/history?id=I5BUBTrxVBNSVh2jtVz0) | 02, 01 |
+| `sfx-car-slip-sustain-dry` | [History](https://elevenlabs.io/app/sound-effects/history?id=F0kblUwB8otCCPbLR6GX) | 01 |
+| `sfx-car-slip-sustain-wet` | [History](https://elevenlabs.io/app/sound-effects/history?id=9TXzJT2fkLVTCbT4fQ6J) | 02 |
+
 ## Vehicle fleet geometry
 
 The [vehicle expansion](24-vehicle-expansion.md) adds 172 models to the five original vehicles, for 177 fictional models across 29 procedural body families. Model names, specifications, paint, liveries, and availability rules are authored in `game/vehicle-roster.ts`; `game/render/models.ts` builds their geometry locally from voxel primitives. The fleet imports no vehicle meshes, image textures, manufacturer logos, franchise models, or external runtime assets. Its renderer uses the project's existing Three.js dependency.

@@ -17,7 +17,7 @@ import { equipWeapon } from './core/weapons';
 import { supplyLead, weaponReleased } from './supplies';
 import { AudioEngine, type InterfaceCue } from './audio';
 import { themeHeat } from './theme-score';
-import type { RideBody, TrafficSample } from './city-audio';
+import { engineFamilyFor, type RideBody, type TrafficSample } from './city-audio';
 import { resolveVehicleModel } from './vehicle-catalog';
 import { nearestVehicleFire, vehicleFeedback } from './vehicle-feedback';
 import { CITY_CONTRACTS } from './city-activities';
@@ -613,7 +613,7 @@ function handleEvent(event: GameEvent): void {
     }
     if (event.key !== 'city_blocked') saveCheckpoint();
   }
-  if (event.type === 'collision') { audio.collision(event.value ?? 5, { x: event.x ?? state.player.x, z: event.z ?? state.player.z }); renderer.impact(event.x ?? 0, event.z ?? 0, event.value ?? 5); }
+  if (event.type === 'collision') { audio.collision(event.value ?? 5, { x: event.x ?? state.player.x, z: event.z ?? state.player.z }, event.ref === 'side-scrape'); renderer.impact(event.x ?? 0, event.z ?? 0, event.value ?? 5); }
   if (event.type === 'reward') {
     // Every payment counts its bills; the mission chord follows separately once the scene ends.
     audio.play('cash');
@@ -622,9 +622,14 @@ function handleEvent(event: GameEvent): void {
   if (event.type === 'vehicle') {
     // Two-wheelers have no door: a stand kick and a seat take its place.
     if (event.key === 'enter_vehicle') {
-      const ride = rideBody(activeVehicle(state));
-      audio.play(ride ? 'bike-mount' : 'door'); audio.play('ignition', ride ? .3 : .42);
-    } else if (event.key === 'exit_vehicle') audio.play(lastRide ? 'bike-mount' : 'door');
+      const car = activeVehicle(state);
+      if (rideBody(car)) {
+        audio.play('bike-mount');
+        if (event.ref !== 'engine-running') audio.play('ignition', .3);
+      } else audio.vehicleDoor(true, car ? engineFamilyFor(resolveVehicleModel(car)) : undefined, event.ref === 'engine-running');
+    } else if (event.key === 'exit_vehicle') {
+      if (lastRide) audio.play('bike-mount'); else audio.vehicleDoor(false);
+    }
     else if (event.key === 'vehicle_wrecked') audio.play('wreck', 0, { x: event.x ?? state.player.x, z: event.z ?? state.player.z });
     else if (event.text) ui.notify(event.text, 'MARA', 4);
   }
@@ -743,21 +748,31 @@ function cityAudioContext(current: GameState, listener: { x: number; z: number }
   for (const car of current.vehicles) {
     if (car === vehicle) continue;
     const dx = car.x - listener.x, dz = car.z - listener.z, distance = dx * dx + dz * dz;
-    if (car.role === 'traffic' && distance < 196) traffic.push({ id: car.id, x: car.x, z: car.z, speed: Math.abs(car.speed) });
+    if (car.role === 'traffic' && distance < 1764 && car.health > 0 && car.driver) {
+      const model = resolveVehicleModel(car);
+      const large = model.visual.body === 'bus' || model.spec.mass >= 4;
+      traffic.push({ id: car.id, x: car.x, z: car.z, speed: Math.abs(car.speed), vx: car.vx, vz: car.vz,
+        family: engineFamilyFor(model), large });
+    }
     if (car.siren && distance < patrolDistance) { patrol = car; patrolDistance = distance; }
   }
-  let count = 0, px = 0, pz = 0;
+  let count = 0, px = 0, pz = 0, sidewalkDensity = 0;
   let musician: { x: number; z: number; pulse: number } | undefined;
   for (const ped of current.crowd) {
     if (ped.post?.activity === 'play' && streetActivity(ped) === 'play') {
       musician = { x: ped.x, z: ped.z, pulse: Math.floor(buskerPulse(current.time)) };
     }
-    if (ped.mode !== 'panic' || (ped.x - listener.x) ** 2 + (ped.z - listener.z) ** 2 > 1600) continue;
+    const distance = (ped.x - listener.x) ** 2 + (ped.z - listener.z) ** 2;
+    if (ped.mode === 'idle' || ped.mode === 'walk') {
+      if (distance < 784) sidewalkDensity += 1 - Math.sqrt(distance) / 28;
+    }
+    if (ped.mode !== 'panic' || distance > 1600) continue;
     count++; px += ped.x; pz += ped.z;
   }
   return {
     x: listener.x, z: listener.z, vehicleKind: vehicle?.kind, vehicleBody: rideBody(vehicle), vehicleHealth: vehicle?.health ?? 100,
-    patrol, traffic, station: activeRadioStation().id,
+    engineFamily: vehicle ? engineFamilyFor(resolveVehicleModel(vehicle)) : undefined,
+    patrol, traffic, sidewalkDensity, station: activeRadioStation().id,
     musician, crowd: current.crowd, dialogueBusy: ui.dialogueBusy || current.recoveryTimer > 0,
     panic: count ? { count, x: px / count, z: pz / count } : undefined,
   };
@@ -858,10 +873,24 @@ function frame(now: number): void {
   ui.setRadio(radioStatus, settings.radioEnabled, !!vehicle && started);
   const listener = vehicle ?? current.player;
   const driving = vehicle ? vehicleFeedback(vehicle, sampled.throttle, sampled.handbrake) : undefined;
+  const wet = surfaceLevel(climate, current.time, 'wet');
+  let puddle = 0;
+  if (!audioPaused && !current.safehouse.inside && wet >= .35) {
+    if (vehicle && vehicle.speed > 2) {
+      const { width, length } = resolveVehicleModel(vehicle).spec;
+      const sine = Math.sin(vehicle.heading), cosine = Math.cos(vehicle.heading);
+      const frontX = vehicle.x + sine * length * .33, frontZ = vehicle.z - cosine * length * .33;
+      const offset = width * .36;
+      puddle = Math.max(renderer.roadPuddleAt(frontX + cosine * offset, frontZ + sine * offset, wet),
+        renderer.roadPuddleAt(frontX - cosine * offset, frontZ - sine * offset, wet));
+    } else if (!vehicle && current.player.moving) puddle = renderer.roadPuddleAt(listener.x, listener.z, wet);
+  }
+  const braking = vehicle && vehicle.health > 0
+    ? Math.max(sampled.brake, driving?.gear !== 'R' ? -sampled.throttle : 0) : 0;
   audio.update({
     broadcast,
     speed: vehicle?.speed ?? 0, throttle: sampled.throttle, handbrake: sampled.handbrake, inVehicle: !!vehicle && started, pursuit: current.wanted.phase === 'search' ? 'searching' : current.wanted.phase, paused: audioPaused, walking: current.player.moving, sprinting: current.player.sprinting, sneaking: current.foot.sneaking,
-    rain: climateLevel(climate, 'rain'), wind: windAt(climate, current.time), wet: surfaceLevel(climate, current.time, 'wet'),
+    rain: climateLevel(climate, 'rain'), wind: windAt(climate, current.time), wet, puddle, braking,
     snowCover: surfaceLevel(climate, current.time, 'snow'), thunder: stormPulse(climate, current.time, 1.8),
     horn: !!vehicle && started && input.horn,
     engineRevs: driving?.revs, engineRunning: driving?.running, tireSlip: driving?.tireSlip,

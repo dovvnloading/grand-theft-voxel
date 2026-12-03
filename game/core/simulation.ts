@@ -614,7 +614,7 @@ function resolveFoot(p: Vec2, w: WorldDefinition, index = worldCollisionIndex(w)
   for (let pass = 0; pass < 2; pass++) for (const box of index.query(p.x - .6, p.z - .6, p.x + .6, p.z + .6)) { const hit = circleBox(p, 0.6, box); if (hit) { p.x += hit.nx * hit.depth; p.z += hit.nz * hit.depth; } }
 }
 
-function damageVehicle(s: GameState, car: VehicleState, impulse: number, x: number, z: number, dx: number, dz: number) {
+function damageVehicle(s: GameState, car: VehicleState, impulse: number, x: number, z: number, dx: number, dz: number, scrape = false) {
   if (impulse < 3.5 || car.damageCooldown > 0 || car.health <= 0) return;
   if (car.id === MARR_CAR) { alarmCourtesy(s); return; }
   const damage = Math.min(48, (impulse - 3) * 1.75 + (impulse - 3) ** 2 * .018) / resolveVehicleModel(car).damageResistance;
@@ -625,7 +625,7 @@ function damageVehicle(s: GameState, car: VehicleState, impulse: number, x: numb
   const length = Math.hypot(dx, dz) || 1;
   emit(s, 'combat', 'damage_impact', { x, z, impact: { source: 'vehicle', targetId: car.id, targetKind: 'vehicle',
     directionX: dx / length, directionZ: dz / length, damage: before - car.health, fatal: car.health <= 0, strength: Math.min(1, impulse / 24) } });
-  if (car.id === s.player.vehicleId) { s.stats.collisions++; applyPlayerDamage(s, damage * .09); emit(s, 'collision', 'collision', { value: impulse, x, z }); }
+  if (car.id === s.player.vehicleId) { s.stats.collisions++; applyPlayerDamage(s, damage * .09); emit(s, 'collision', 'collision', { value: impulse, x, z, ref: scrape ? 'side-scrape' : undefined }); }
   finishVehicleDamage(s, car, before);
 }
 function finishVehicleDamage(s: GameState, car: VehicleState, before: number): void {
@@ -918,10 +918,12 @@ function resolveVehiclePairs(s: GameState, w: WorldDefinition) {
         const closing = (a.vx - b.vx) * best.nx + (a.vz - b.vz) * best.nz;
         if (closing < 0) {
           const impulse = -closing * 1.1 / total;
+          const sliding = Math.abs((a.vx - b.vx) * best.nz - (a.vz - b.vz) * best.nx);
+          const glancing = sliding > 3.5 && -closing < sliding * .65;
           a.vx += best.nx * impulse * ia; a.vz += best.nz * impulse * ia; b.vx -= best.nx * impulse * ib; b.vz -= best.nz * impulse * ib;
           if (a.id === s.player.vehicleId || b.id === s.player.vehicleId) recordWitnessedCollision(s, -closing, { x: (a.x + b.x) / 2, z: (a.z + b.z) / 2 }, w);
-          damageVehicle(s, a, impulse * ia, a.x, a.z, best.nx, best.nz);
-          damageVehicle(s, b, impulse * ib, b.x, b.z, -best.nx, -best.nz);
+          damageVehicle(s, a, impulse * ia, a.x, a.z, best.nx, best.nz, glancing);
+          damageVehicle(s, b, impulse * ib, b.x, b.z, -best.nx, -best.nz, glancing);
         }
       }
     }
@@ -1125,8 +1127,10 @@ function enterVehicle(s: GameState, car: VehicleState, w: WorldDefinition) {
   if (!s.city.freeRoam && car.id === 'crown' && awaitingTicket(s.mission.stage) && s.city.active?.vehicleId !== 'crown') { emit(s, 'vehicle', 'finish_delivery', { text: 'You need Denny’s signed repo ticket.' }); return; }
   if (!s.city.freeRoam && car.id === s.sideJob.carId && !s.sideJob.active) { emit(s, 'vehicle', 'repo_ticket_needed', { text: 'Denny has the dispatch slip at Rook & Venn.' }); return; }
   if (!s.city.freeRoam && car.id === 'crown' && s.mission.stage === 'collect') captureCheckpoint(s, w);
+  const alreadyRunning = car.driver !== null;
   s.player.vehicleId = car.id; car.driver = 'player'; s.player.x = car.x; s.player.z = car.z; s.player.heading = car.heading;
-  if (car.role === 'traffic') car.role = 'parked'; emit(s, 'vehicle', 'enter_vehicle', { text: car.name });
+  if (car.role === 'traffic') car.role = 'parked';
+  emit(s, 'vehicle', 'enter_vehicle', { text: car.name, ref: alreadyRunning ? 'engine-running' : undefined });
   if (!s.city.freeRoam && car.id === 'crown' && s.mission.stage === 'collect') { setStage(s, 'escape'); emit(s, 'mission', 'target_entered'); beginPursuit(s); }
   if (!s.city.freeRoam && car.id === 'm01-recovery' && s.campaign.stage === 'm01_collect') { s.campaign.stage = 'm01_return'; captureCheckpoint(s, w); emit(s, 'mission', 'm01_collected'); }
   if (!s.city.freeRoam && car.id === 'm02-freight' && s.campaign.stage === 'm02_collect') { s.campaign.stage = 'm02_drive'; captureCheckpoint(s, w); emit(s, 'mission', 'm02_collected'); }

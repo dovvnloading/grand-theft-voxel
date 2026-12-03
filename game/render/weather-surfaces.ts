@@ -22,6 +22,39 @@ float standingWater(vec2 p,float wet,float inlet) {
   return smoothstep(.96-.50*wet,1.04-.49*wet,basin)*wet;
 }`;
 
+const fract = (value: number) => value - Math.floor(value);
+const blend = (a: number, b: number, t: number) => a + (b - a) * t;
+const smooth = (low: number, high: number, value: number) => {
+  const t = Math.max(0, Math.min(1, (value - low) / (high - low)));
+  return t * t * (3 - 2 * t);
+};
+
+function roadHash(x: number, z: number): number {
+  const a = fract(x * .1031), b = fract(z * .1031);
+  const mix = a * (b + 33.33) + b * (a + 33.33) + a * (a + 33.33);
+  return fract((a + b + 2 * mix) * (a + mix));
+}
+
+function roadNoise(x: number, z: number): number {
+  const ix = Math.floor(x), iz = Math.floor(z);
+  const u = smooth(0, 1, fract(x)), v = smooth(0, 1, fract(z));
+  return blend(blend(roadHash(ix, iz), roadHash(ix + 1, iz), u),
+    blend(roadHash(ix, iz + 1), roadHash(ix + 1, iz + 1), u), v);
+}
+
+/** CPU probe for foot and tire contacts. Keep the basin shape in step with standingWater above. */
+export function roadWaterDepth(x: number, z: number, wet: number, inlet: number, roofHeight: number): number {
+  const axisX = Math.abs(80 * fract((x + 40) / 80) - 40);
+  const axisZ = Math.abs(80 * fract((z + 40) / 80) - 40);
+  const edge = Math.min(axisX, axisZ);
+  const [cross, along] = axisX < axisZ ? [x, z] : [z, x];
+  const basin = .54 * roadNoise(cross * .52, along * .14) + .30 * roadNoise(x * .16, z * .16)
+    + .16 * roadNoise(x * 1.23, z * 1.23);
+  const gutter = smooth(4.9, 6.7, edge) * (1 - smooth(7, 7.8, edge));
+  return smooth(.96 - .50 * wet, 1.04 - .49 * wet, basin + gutter * (.12 + .18 * inlet) + .08 * inlet)
+    * wet * smooth(-2.5, .15, -roofHeight);
+}
+
 export const roadSnow = `
 float wheelRut(float across,float along,float noise) {
   float bend=.29*sin(along*.087)+.15*sin(along*.19+2.)+.20*(noise-.5);
