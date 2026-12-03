@@ -239,6 +239,7 @@ export const VEHICLE_ROSTER: VehicleDefinition[] = [
   reserved('field-ambulance', 'Field Ambulance', 'ambulance', [27, 10.5, 6.5], { category: 'military', variant: 3, color: 0x79815a, accent: 0xd8d6bb, livery: 'medical', lightbar: 'red', missions: ['military-medical', 'disaster-relief'] }),
   reserved('garrison-fuel', 'Garrison Fuel Truck', 'tanker', [22, 6.5, 8.1], { category: 'military', variant: 2, axles: 3, color: 0x71764e, livery: 'military', missions: ['military-convoy'] }),
   // Authored story identities retain their original handling and checkpoint kinds.
+  reserved('dispatch-pool-89', 'Vesper Dispatch Pool Car', 'sedan', [29, 10.5, 4.8], { category:'mission', variant:1, color:0x9e916d, livery:'utility', missions:['carbon-copy'] }),
   reserved('crown-fleet', 'Crown Fleet Sedan', 'sedan', [34, 13.5, 4.8], { category: 'mission', color: 0xd7d4c3, resistance: 1, livery: 'security', missions: ['p00'] }),
   reserved('tess-hatch', 'Tess’s Customer Car', 'hatch', [29, 14.5, 3.8], { category: 'mission', color: 0xcfb369, missions: ['m01'] }),
   reserved('breakwater-freight', 'Breakwater Freight Van', 'van', [25, 10, 5.05], { category: 'mission', color: 0x557b78, resistance: 1, livery: 'utility', missions: ['m02'] }),

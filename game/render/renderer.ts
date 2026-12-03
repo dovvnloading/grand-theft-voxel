@@ -29,6 +29,7 @@ import { VehicleSuspension } from './vehicle-suspension';
 import { WEAPONS as ARSENAL_WEAPONS } from '../arsenal';
 import { createVehicleMesh, createCharacterMesh, disposeModel, poseCharacter, poseCharacterAction, poseCharacterWeapon, poseVehicle, poseForkCarriage } from './models';
 import { CrownYardSet } from './m11-yard';
+import { highActor } from '../core/high-water';
 import { rateOnFootKian, yardFloorFor } from '../retaliation-rate';
 import { ViolenceEffects, type BloodIntensity } from './violence-effects';
 import { VehicleEffects } from './vehicle-effects';
@@ -371,13 +372,13 @@ export class GameRenderer {
   private createEncounterActor(actor: NpcState, state: GameState): EncounterView {
     const group = new THREE.Group(); group.name = actor.id;
     const incident = actor.role === 'incident-hostile' || actor.role === 'incident-local';
-    const cast = incident ? storyActor(actor.id) ?? nightActor(state, actor.id) : undefined;
+    const cast = incident ? highActor(actor.id) ?? storyActor(actor.id) ?? nightActor(state, actor.id) : undefined;
     const patrol = !!actor.pursuit?.carId;
     const docker = !!state.yard && actor.id.startsWith('m11-docker-');
     const dockWatch = actor.id.startsWith('m11-watch-');
     const outfit = dockWatch ? 'guard' : docker ? 'worker' : patrol && !actor.pursuit?.plainclothes ? 'patrol' : actor.role === 'guard' || actor.role === 'officer' || actor.role === 'worker' ? actor.role : 'civilian';
     const costume = cast && nightAppearance(state.night.active?.id ?? '',cast.name,actor.role==='incident-local');
-    const storyLook = actor.id.startsWith('story-') && cast ? storyCostume(cast.name) : undefined;
+    const storyLook = (actor.id.startsWith('story-')||actor.id.startsWith('hw-rider-')) && cast ? storyCostume(cast.name) : undefined;
     const body = createCharacterMesh(storyLook?.[0] ?? cast?.color ?? (docker ? actor.id.endsWith('1') ? 0xaa8152 : 0x568188 : actor.role === 'guard' ? 0x506270 : actor.role === 'officer' ? 0x2b3440 : 0x70887e), outfit, storyLook?.[1] ?? costume?.wardrobe, storyLook?.[2] ?? costume?.skin);
     group.add(body);
     const color = actor.role === 'guard' ? 0xe7b864 : actor.role === 'officer' ? 0x8fb4e6 : COMPANION_MARKER;

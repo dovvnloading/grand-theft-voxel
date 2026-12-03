@@ -13,6 +13,9 @@ import './armory.css';
 import './interface.css';
 import './menu-print.css';
 import './yard.css';
+import chapterScript from './high-water-dialogue.json';
+import chapterTimes from './high-water-times.json';
+import { BEATS, HIGH_WATER, memoryBeat, unarmedBeat, type HighMission } from './high-water';
 import { freightValue, isRateCue, rateLine, type RateCue } from './retaliation-rate';
 import { isWeapon, WEAPONS, WEAPON_IDS, type Equipment, type WeaponId } from './arsenal';
 import { equipWeapon } from './core/weapons';
@@ -34,7 +37,7 @@ import { WEAPON_ORDER } from './weapon-catalog';
 import { WORLD } from './world';
 import { createGame, createYardRehearsal, prepareSimulation, stepGame, deliverHomeCall, resetCheckpoint, captureCheckpoint, activeVehicle, objectiveFor, FIXED_STEP, EMPTY_INPUT } from './core/simulation';
 import { createMercerChapter, createRetaliationChapter } from './core/chapter';
-import { loadCheckpoint, loadCurrentShift, storeCheckpoint, SAVE_PREFIX, MERCER_SAVE_PREFIX, RATE_SAVE_PREFIX } from './storage';
+import { loadCheckpoint, loadCurrentShift, storeCheckpoint, SAVE_PREFIX, HIGH_WATER_REVIEW_PREFIX, MERCER_SAVE_PREFIX, RATE_SAVE_PREFIX } from './storage';
 import { cancelCityContract, type CityHooks } from './core/city-life';
 import type { GameEvent, GameInput, GameState } from './core/types';
 import { MISSION_BEATS, EVENT_DIALOGUE } from './content';
@@ -62,12 +65,16 @@ const mercerChapter = new URLSearchParams(location.search).get('chapter') === 'p
 const rateChapter = new URLSearchParams(location.search).get('chapter') === 'm11';
 const yardLab = import.meta.env.DEV && new URLSearchParams(location.search).get('chapter') === 'm11-yard';
 const traceCheckpoints = rateChapter && new URLSearchParams(location.search).get('review') === 'mix';
-const chapterPrefix = rateChapter ? RATE_SAVE_PREFIX : MERCER_SAVE_PREFIX;
+const highReview=import.meta.env.DEV && ['localhost','127.0.0.1'].includes(location.hostname) && new URLSearchParams(location.search).get('review')==='high-water-mix';
+const chapterPrefix = highReview ? HIGH_WATER_REVIEW_PREFIX : rateChapter ? RATE_SAVE_PREFIX : MERCER_SAVE_PREFIX;
 const restored = readCheckpoint();
 let state = restored.state ?? createGame(WORLD);
 let menuState = createGame(WORLD, 1998);
 const ui = new GameUI(root, settings, restored.state !== null, () => audio.opening);
-if(rateChapter || restored.state?.retaliation) {
+if(restored.state?.highWater && restored.state.highWater.beat!=='ride' && (restored.state.highWater.beat==='done'||BEATS[restored.state.highWater.beat].mission!=='M12')){
+  document.title='Rising Tides: Syndicate — High Water';
+  root.querySelector('.build-badge')!.innerHTML='<i></i> ACT III <b>HIGH WATER</b>';
+}else if(rateChapter || restored.state?.retaliation) {
   document.title = 'Rising Tides: Syndicate — People Like Us';
   root.querySelector('.build-badge')!.innerHTML='<i></i> ACT II <b>PEOPLE LIKE US</b>';
 }
@@ -163,7 +170,7 @@ function readSettings(): Settings {
 }
 
 function readCheckpoint(): ReturnType<typeof loadCurrentShift> {
-  try { return mercerChapter || rateChapter ? {...loadCheckpoint(localStorage,WORLD,chapterPrefix),prefix:chapterPrefix} : loadCurrentShift(localStorage, WORLD); }
+  try { return mercerChapter || rateChapter || highReview ? {...loadCheckpoint(localStorage,WORLD,chapterPrefix),prefix:chapterPrefix} : loadCurrentShift(localStorage, WORLD); }
   catch { return { prefix: SAVE_PREFIX, state: null, recovered: false, corrupt: false, unavailable: true }; }
 }
 
@@ -243,7 +250,7 @@ function applySettings(next: Settings): void {
 }
 
 function setArsenal(open: boolean): void {
-  if (open && (!started || ui.screen !== 'game' || state.player.vehicleId || state.safehouse.inside || state.recoveryTimer > 0)) return;
+  if (open && (unarmedBeat(state.highWater?.beat) || !started || ui.screen !== 'game' || state.player.vehicleId || state.safehouse.inside || state.recoveryTimer > 0)) return;
   input.clear(); accumulator = 0; pendingInteract = false; pendingAttack = false; pendingDodge = false; pendingCommand = false;
   pendingReload = false; pendingWeaponCycle = false; pendingWeaponSlot = undefined;
   if (open) { arsenal.open(state); performanceCapture.interrupt(); } else arsenal.close();
@@ -270,7 +277,7 @@ function screen(next: Screen): void {
 
 function begin(continuing: boolean, yard = false): void {
   stopCapture('Shift changed');
-  activeSavePrefix = mercerChapter || rateChapter ? chapterPrefix : SAVE_PREFIX;
+  activeSavePrefix = mercerChapter || rateChapter || highReview ? chapterPrefix : SAVE_PREFIX;
   if (continuing) {
     const loaded = readCheckpoint();
     if (!loaded.state) { ui.notify('The saved checkpoint could not be read. Start a new shift to play.', 'SAVE NOTICE', 8); return; }
@@ -489,7 +496,7 @@ input.onBack = () => {
 input.attachTouch(ui.touchRoot);
 
 function hasStoredCheckpoint(): boolean {
-  try { return [0, 1, 2].some(slot => localStorage.getItem((mercerChapter || rateChapter ? chapterPrefix : SAVE_PREFIX) + slot) !== null); }
+  try { return [0, 1, 2].some(slot => localStorage.getItem((mercerChapter || rateChapter || highReview ? chapterPrefix : SAVE_PREFIX) + slot) !== null); }
   catch { return false; }
 }
 
@@ -499,6 +506,22 @@ function speakAtDock(cue: RateCue): void {
   ui.queueDialogue([rateLine(cue)],true,cue);
 }
 function handleEvent(event: GameEvent): void {
+  if(event.key.startsWith('hw_')){
+    if(event.key==='hw_checkpoint')saveCheckpoint();
+    else if(event.key==='hw_start'){
+      const m=event.text as HighMission;ui.missionBanner(m==='M12'?'ACT II':'ACT III',HIGH_WATER[m],m==='M12'?'People Like Us':'High Water',m);
+      if(m==='M13'){document.title='Rising Tides: Syndicate — High Water';root.querySelector('.build-badge')!.innerHTML='<i></i> ACT III <b>HIGH WATER</b>';}
+    }
+    else if(event.key==='hw_complete'){const m=event.text as HighMission;ui.missionBanner('MISSION COMPLETE',HIGH_WATER[m],m==='M12'?'End of Act II':'High Water',m);}
+    else if(event.key==='hw_memory'){audio.theme?.clear();void audio.chapterEffect('paper');}
+    else if(event.key==='hw_case_close')void audio.chapterEffect('case');
+    else if(event.key==='hw_notice'||event.key==='hw_retry'||event.key==='hw_officer_down')ui.notify(event.text??'Officer down. Blackglass patrols have been reinforced.','DISPATCH',5);
+    else if(Object.hasOwn(chapterTimes,event.key)){
+      const lines=Object.values(chapterScript).flat().filter(row=>row[0]===event.key).map(row=>({speaker:String(row[1]),text:String(row[3])}));
+      ui.queueDialogue(lines,false,event.key as keyof typeof chapterTimes);
+    }
+    return;
+  }
   if(event.key==='m11_checkpoint'){saveCheckpoint();return;}
   if(event.key==='m11_pay')return; // The proceeds go to the workers or the lease. Mara receives no cash.
   if(event.key==='m11_notice'){ui.notify(event.text!,'CROWN FREIGHT',5);return;}
@@ -896,7 +919,17 @@ function cityAudioContext(current: GameState, listener: { x: number; z: number }
   };
 }
 
+let warmHighMission: string|undefined;
 function frame(now: number): void {
+  const highBeat=state.highWater?.beat;
+  const nextHigh=highBeat==='done'?null:highBeat?BEATS[highBeat].mission:state.retaliation?.stage==='done'?'M12':null;
+  if(nextHigh && nextHigh!==warmHighMission && audio.opening){
+    const rows=chapterScript[nextHigh.toLowerCase() as 'm12'|'m13'|'m14'|'m15'|'m16'];
+    for(const id of new Set([...rows,...(nextHigh==='M14'?chapterScript.outcome:nextHigh==='M12'?chapterScript.exhibit:[])].map(row=>String(row[0]))))audio.opening.prepare(id,'audio/high-water/'+id+'.ogg');
+    warmHighMission=nextHigh;
+  }
+  root.classList.toggle('dispatch-memory',memoryBeat(state.highWater?.beat));
+  root.classList.toggle('weapons-checked',unarmedBeat(state.highWater?.beat));
   if (disposed) return;
   frameHandle = requestAnimationFrame(frame);
   const rawFrameMs = Math.max(0, now - lastTime);
@@ -990,12 +1023,13 @@ function frame(now: number): void {
   if(started && !paused && current.player.x>612)current.county.sheltering=climateLevel(climate,'rain')>.35 || climateLevel(climate,'snow')>.4;
   const audioPaused = paused || !started || document.hidden;
   const broadcast = started ? nightBroadcast(current) : undefined;
-  const scoreActive = !audioPaused && !!audio.theme?.update(dt, themeHeat(current),
+  const dispatchSilence=memoryBeat(current.highWater?.beat)||current.highWater?.beat==='keep';
+  const scoreActive = !dispatchSilence && !audioPaused && !!audio.theme?.update(dt, themeHeat(current),
     ui.dialogueBusy || !!broadcast?.live, current.recoveryTimer > 0);
   audio.setScorePlaying(!started || scoreActive);
   if (!audioPaused) radioPriority = Math.max(0, radioPriority - dt);
   const radioStatus = carRadio.update({
-    dt, station: activeRadioStation(), volume: settings.music, enabled: settings.radioEnabled, paused: audioPaused,
+    dt, station: activeRadioStation(), volume: settings.music, enabled: settings.radioEnabled && !dispatchSilence, paused: audioPaused,
     inVehicle: !!vehicle && current.recoveryTimer <= 0, score: scoreActive,
     priority: !!broadcast?.live || ui.dialogueBusy || radioPriority > 0 || current.wanted.phase !== 'clear' || current.campaign.stage === 'm03_escort' || current.campaign.stage === 'm03_return',
     district: vehicle ? districtAt(vehicle.x, vehicle.z)?.id : undefined,

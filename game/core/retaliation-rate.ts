@@ -1,3 +1,4 @@
+import { highView, isBoardingHigh } from './high-water';
 import { DOCK, RATE_STAGES, WATCH_POSTS, isCrownWatch, freightValue, gateStops, newRate, rateAvailable, yardFloorFor, type DockStop, type Gate, type RateStage } from '../retaliation-rate';
 import { atDockThreshold, YARD, YARD_RAILS } from '../m11-yard';
 import { clearFootSegment, FOOT_RADIUS } from './foot-navigation';
@@ -294,6 +295,7 @@ export function rateView(s:GameState):NightView|null {
 // Floor dimensions of the authored Crown scene pieces in render/night-props.
 // Objective rings, signs and route paint occupy no floor space.
 const dockFootprints: Partial<Record<NightPropView['kind'], readonly [number, number, number]>> = {
+  citymodel:[4.65,3.05,2.4],dinner:[3.5,1.8,1.4],carbon:[1.82,1.18,1.2],broadcastcase:[1.34,.92,.9],coatrack:[1.5,.9,1.9],console:[1.5,1,1.6],phone:[1.1,.8,2.4],
   contact: [.84, .66, 1.78], invoice: [1.87, 1.14, 1.12], bell: [1.2, .93, 1.7],
   lamp: [.72, .84, 2.5], cashbox: [1.52, .99, .65], crate: [1.73, 1.58, 1.21],
   stretcher: [1.17, 2.55, 1.28], shutter: [3.47, .58, 2.8],
@@ -304,7 +306,7 @@ export function rateCollisionWorld(s: GameState, world: WorldDefinition): WorldD
   if (!rateAvailable(s)) return world;
   const q = s.retaliation;
   const floor=yardFloorFor(q);
-  const scene = [stageOf(s), q?.gate, s.campaign.m03Approach, q?.alarm, q?.lane, q?.share,
+  const scene = [stageOf(s),s.highWater?.beat,s.highWater?.kitAt?.x,s.highWater?.kitAt?.z,isBoardingHigh(s),s.crownAccess?.kian,s.crownAccess?.support,s.crownAccess?.executive,s.crownAccess?.ticket, q?.gate, s.campaign.m03Approach, q?.alarm, q?.lane, q?.share,
     q?.hurt.some(id => !isCrownWatch(id)), q?.maraWait.x, q?.maraWait.z, floor?.x,floor?.z,floor?.heading].join('|');
   const cached = dockWorlds.get(s);
   if (cached && world === cached.world) world = cached.source;
@@ -321,10 +323,13 @@ export function rateCollisionWorld(s: GameState, world: WorldDefinition): WorldD
         depth:YARD.pallet.length*cos+YARD.pallet.width*sin,height:1.25});
     }
   }
-  for (const p of rateView(s)?.props ?? []) {
+  for (const p of [...(rateView(s)?.props ?? []),...(highView(s)?.props ?? [])]) {
     const box = (part: string, dx: number, width: number, depth: number, height: number) =>
       boxes.push({id: p.id + part, x: p.x + dx, z: p.z, width, depth, height});
-    if (p.kind === 'gate') {
+    if(p.kind==='dispatchroom'){
+      boxes.push({id:p.id+'-rear',x:p.x,z:p.z-2.6,width:13,depth:.30,height:2.45});
+      for(const side of [-1,1])boxes.push({id:p.id+'-side'+side,x:p.x+side*6.35,z:p.z+1.1,width:.28,depth:7.6,height:1.44});
+    }else if (p.kind === 'gate') {
       box('-hinge', -1.6, .68, .72, 1.46);
       box('-catch', 1.67, .15, .21, 1.01);
       if (!p.progress) box('-arm', 0, 3.44, .25, 1.45);

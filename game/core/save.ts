@@ -50,6 +50,8 @@ function readSafehouse(value: unknown, world: WorldDefinition, complete: boolean
   return h;
 }
 
+import { EXECUTIVE, type CrownAccess } from './crown-access';
+import { BEATS, type Beat, type HighWaterProgress } from '../high-water';
 import { isCrownWatch, RATE_STAGES, WATCH_POSTS, watchOnDuty, type RateProgress } from '../retaliation-rate';
 import { YARD } from '../m11-yard';
 
@@ -581,6 +583,42 @@ export function decodeSave(raw: string, world: WorldDefinition) {
   // Retain their original authored spawn while validating new snapshots strictly.
   const campaign = readCampaign(cp.campaign, missionState.completed, paid);
   const story = readStory(cp.story,campaign.courtesy,paid);
+  let crownAccess:CrownAccess|undefined;
+  if(cp.crownAccess!==undefined){
+    const a=object(cp.crownAccess,'Crown motor pool');
+    if(a.ticket!==null && a.ticket!=='pickup' && a.ticket!=='deliver' || a.kian!==null && a.kian!=='work' && a.kian!=='settled')fail('Invalid optional shift.');
+    crownAccess={bay:boolean(a.bay,'Second bay'),stored:a.stored===null?null:readVehicle(a.stored,world,'Second bay vehicle',1),
+      executive:boolean(a.executive,'Executive purchase'), jobs:number(a.jobs,'Crown shifts',0,1e9,true),
+      kian:a.kian as CrownAccess['kian'],ticket:a.ticket as CrownAccess['ticket'],support:boolean(a.support,'Crew dispatch')};
+    if(crownAccess.stored&&!crownAccess.bay)fail('Unleased motor pool bay.');
+  }
+  const fleet=cp.crownFleet;
+  if(fleet!==undefined&&(!crownAccess || !Array.isArray(fleet)||fleet.length>2))fail('Invalid motor pool cars.');
+  const crownFleet=Array.isArray(fleet)?fleet.map(v=>readVehicle(v,world,'Motor pool car',1)):undefined;
+  if(crownFleet?.some(v=>v.id===EXECUTIVE?!crownAccess?.executive||v.modelId!=='alder-executive':v.id!=='reva-relief'||!crownAccess?.support||v.modelId!=='crown-regent'))fail('Invalid motor pool assignment.');
+  let highWater:HighWaterProgress|undefined;
+  const inspectionCar=cp.inspectionCar===undefined?undefined:readVehicle(cp.inspectionCar,world,'Inspection sedan',0);
+  if(inspectionCar && (inspectionCar.id!=='m14-inspection-sedan'||inspectionCar.modelId!=='detective-unmarked'))fail('Invalid inspection sedan.');
+  const highRide=cp.highRide===undefined?undefined:readVehicle(cp.highRide,world,'Chapter transport',1);
+  if(cp.highWater!==undefined){
+    const q=object(cp.highWater,'High Water'),b=q.beat;
+    if(typeof b!=='string'||b!=='done'&&!Object.hasOwn(BEATS,b))fail('Unknown High Water checkpoint.');
+    if(q.ride!==(highRide?.id??null))fail('Chapter transport is missing.');
+    if(q.answer!==null && q.answer!=='challenged' && q.answer!=='walked' || (q.answer!==null)!==(b==='done'))fail('Invalid payroll decision.');
+    const at=q.kitAt===null?null:object(q.kitAt,'Broadcast kit');
+    highWater={beat:b as Beat|'done',ride:highRide?.id??null,answer:q.answer as HighWaterProgress['answer'],
+      officerDown:boolean(q.officerDown,'Officer report'),intervened:boolean(q.intervened,'Inspection'),
+      kitAt:at && {x:number(at.x,'Kit x',world.bounds.minX,world.bounds.maxX),z:number(at.z,'Kit z',world.bounds.minZ,world.bounds.maxZ)}};
+    if(q.lostOfficers!==undefined){
+      const ids=q.lostOfficers;if(!Array.isArray(ids)||ids.some(id=>!['m14-deputy-inspector','m14-deputy--1','m14-deputy-1'].includes(id))||new Set(ids).size!==ids.length)fail('Invalid inspection crew.');
+      highWater.lostOfficers=[...(ids as string[])];
+    }
+    if(q.presentCar!==undefined)highWater.presentCar=readVehicle(q.presentCar,world,'Present day transport',1);
+    if(q.maraAtShow!==undefined){
+      const m=object(q.maraAtShow,'Civic Hall');
+      highWater.maraAtShow={x:number(m.x,'Exhibition x',world.bounds.minX,world.bounds.maxX),z:number(m.z,'Exhibition z',world.bounds.minZ,world.bounds.maxZ)};
+    }
+  }else if(highRide)fail('Unexpected chapter transport.');
   const retaliation=readRate(cp.retaliation,paid,campaign.m03Approach);
   const night = readNight(cp.night,paid);
   const open=countyOpen({mission:missionState,campaign,night:night??{completed:{}}});
@@ -597,6 +635,7 @@ export function decodeSave(raw: string, world: WorldDefinition) {
   if (!!freightVan !== needsFreightVan) fail('The freight vehicle checkpoint is missing or premature.');
   if (recoveryCar && !campaign.m01Complete && recoveryCar.health < 57 && campaign.carefulDelivery) fail('The careful delivery record contradicts vehicle damage.');
   const storyVehicle=cp.storyVehicle===undefined?undefined:readVehicle(cp.storyVehicle,world,'Story transport',1);
+  if(highWater && retaliation?.stage!=='done')fail('High Water precedes the freight settlement.');
   const freightTruck=cp.freightTruck===undefined?undefined:readVehicle(cp.freightTruck,world,'Disputed truck',1);
   if(!!freightTruck!==!!(retaliation && ['cab','taking','yard','shops','clinic','exchange','books'].includes(retaliation.stage)) ||
     freightTruck && (freightTruck.id!==YARD.truck.id || freightTruck.modelId!==YARD.truck.model || freightTruck.kind!=='van'))fail('Invalid disputed truck.');
@@ -716,7 +755,7 @@ export function decodeSave(raw: string, world: WorldDefinition) {
   if (safehouse.inside && (!playerPose || playerPose.vehicleId !== null)) fail('An interior save requires an on-foot player.');
   if (safehouse.garage && identities.has(safehouse.garage.id)) fail('A garaged car also appears on the street.');
   const checkpoint: Checkpoint = {
-    retaliation,freightTruck,
+    inspectionCar,crownAccess,crownFleet,highWater,highRide,retaliation,freightTruck,
     mission: missionState, cash: number(cp.cash, 'Cash', 0, 10_000_000, true), health: number(cp.health, 'Health', 0, 100),
     vehicle: playerVehicle, targetVehicle, deliveryVehicle, loadout, safehouse,
     rewardLedger: [...rewards], sideCompleted, sideJob, sideVehicle, story, storyVehicle, campaign, campaignVehicles, playerPose, peds, companionVehicle, city, cityVehicle, night, county, combat,

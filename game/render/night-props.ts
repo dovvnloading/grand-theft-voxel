@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import type { GameState, Vec2 } from '../core/types';
 import { storyView } from '../core/people-like-us';
+import { highView } from '../core/high-water';
 import { rateView } from '../core/retaliation-rate';
 import { nightView } from '../core/night-work';
 import { nightAvailable } from '../core/night-director';
@@ -23,6 +24,7 @@ const costumes:Record<string,[number,StreetWardrobe,number]> = {
   Lou:[0xc49a55,'overalls',0xb88b6f], Door:[0x493c4f,'coat',0xae805e],
   Inez:[0x684f69,'coat',0xa77958], Artie:[0x77624e,'overalls',0xb68e70],
   Roz:[0x617c89,'coat',0x966e55], Luis:[0x718e88,'clinic',0xac8063],
+  Saul:[0x404750,'coat',0xad8368], Victor:[0x48596a,'coat',0xd3ac8b], Evelyn:[0x694f56,'coat',0xb18b76], June:[0x8d8374,'coat',0xc49a78], Static:[0x536977,'headphones',0x9e785d],
   Mara:[0xbda16b,'coat',0xc59a7d], Kian:[0x70887e,'overalls',0xc59a7d],
 };
 export const storyCostume=(name:string)=>costumes[name.split(' ')[0]];
@@ -37,6 +39,29 @@ function assemblies(kind: NightPropKind, enamel: number) {
   const base: Block[] = [], moving: Block[] = [];
   const pivot = new THREE.Vector3();
   switch (kind) {
+    case 'dispatchroom':
+      base.push([0,.05,1.1,13,.1,7.6,0x727569],[0,1.22,-2.6,13,2.45,.30,0x989c85],[-6.35,.72,1.1,.28,1.44,7.6,0x868b7c],[6.35,.72,1.1,.28,1.44,7.6,0x868b7c]);
+      for(const x of [-3.9,0,3.9])base.push([x,1.5,-2.37,2.9,1.15,.14,0x677a71],[x,1.5,-2.25,.06,1.15,.04,steel],[x,2.28,-2.28,2.4,.14,.12,paper]);
+      break;
+    case 'citymodel':
+      base.push([0,.52,0,4.6,.95,3,walnut],[0,1.05,0,4.65,.14,3.05,0xc9bfa9],[0,1.15,-.5,4.4,.05,.35,0x769ba5]);
+      for(const [x,z,h] of [[-1.6,.6,.28],[-.9,.6,.33],[-.21,.6,.3],[.7,.65,.9],[1.55,.6,1.12],[-1.2,-1,.45],[.8,-1,.55]])base.push([x,1.14+h/2,z,.51,h,.45,0xe4d9c0]);
+      for(const x of [-1.7,-1,-.3,.4,1.1,1.8])base.push([x,1.29,0,.16,.27,.16,0x54735c]);
+      break;
+    case 'dinner':
+      base.push([0,1.02,0,3.5,.14,1.8,0xf1e4ca]);
+      for(const x of [-1.35,1.35])for(const z of [-.6,.6])base.push([x,.46,z,.15,.92,.15,walnut]);
+      for(const x of [-1,0,1])base.push([x,1.13,.44,.50,.06,.4,paper],[x+.32,1.13,.42,.05,.04,.44,steel],[x+.26,1.27,-.22,.10,.32,.10,brass]);
+      break;
+    case 'carbon':
+      base.push([0,.49,0,1.75,.98,1.12,walnut],[0,1.02,0,1.82,.09,1.18,0x705641],
+        [-.13,1.09,0,.85,.04,.68,0x456585],[.02,1.13,.08,.82,.035,.65,paper],[.56,1.14,.16,.06,.055,.56,ink]);
+      for(const z of [-.12,.0,.13])base.push([-.05,1.156,z,.53,.012,.018,0x68646b]);
+      break;
+    case 'broadcastcase':
+      base.push([0,.35,0,1.3,.62,.88,0x454a48],[0,.69,0,1.34,.12,.92,0x737471],[0,.82,0,.43,.14,.12,rubber]);
+      for(const x of [-.46,.46])base.push([x,.52,.45,.12,.29,.06,brass]);
+      break;
     case 'shutter':
       for (const x of [-1.52, 1.52]) base.push([x, 1.4, 0, .19, 2.8, .32, iron], [x, .14, 0, .43, .25, .58, steel]);
       base.push([0, 2.79, 0, 3.35, .42, .62, enamel], [.98, 2.79, .32, .5, .11, .03, paper]);
@@ -196,6 +221,16 @@ export function createNightProps(scene: THREE.Scene, story = false) {
   const blank = new THREE.SpriteMaterial();
   function build(kind: NightPropKind, accent: number, id: string, label: string, job: string) {
     const group = new THREE.Group(), moving = new THREE.Group(), model = assemblies(kind, accent);
+    if(kind==='citymodel'){
+      if(id==='hw-block'){
+        model.base=model.base.filter(piece=>piece[1]<1.14);
+        for(const x of [-1.55,-.52,.52,1.55])for(const z of [-.79,.62]){
+          model.base.push([x,1.41,z,.70,.56,.54,0x995c47],[x,1.72,z,.77,.09,.62,0x545955]);
+          for(const pane of [-.18,.18])model.base.push([x+pane,1.49,z+.28,.1,.13,.025,paper]);
+        }
+      }
+      model.base.push([0,1.15,.08,4.48,.025,.18,0x696c66],[-1.08,1.15,0,.18,.025,2.85,0x696c66]);
+    }
     if (job === 'dead-air' && id === 'mic') {
       model.base = [[0, .15, 0, .94, .16, .69, iron], [0, .97, 0, .087, 1.55, .087, steel], [.21, 1.76, 0, .59, .078, .085, steel, .23],
       [.52, 1.84, 0, .34, .22, .23, iron, .2], [.69, 1.88, 0, .12, .23, .25, steel, .2], [0, .25, .41, .08, .22, .10, rubber],
@@ -269,6 +304,12 @@ export function createNightProps(scene: THREE.Scene, story = false) {
       moving.name = 'platen';
     }
     group.name = kind; moving.position.copy(model.pivot); group.add(moving);
+    if(kind==='citymodel'){
+      for(const x of [-2.27,2.27])for(const z of [-1.48,1.48])model.base.push([x,1.71,z,.045,1.13,.045,steel]);
+      for(const z of [-1.48,1.48])model.base.push([0,2.28,z,4.58,.04,.045,steel]);
+      const glass=new THREE.Mesh(unit,new THREE.MeshStandardMaterial({color:0xbad4ce,transparent:true,opacity:.13,depthWrite:false,roughness:.16}));
+      glass.name='exhibition glass';glass.position.set(0,1.71,0);glass.scale.set(4.55,1.14,2.96);group.add(glass);
+    }
     blocks(model.base, group); blocks(model.moving, moving);
     const costume = nightAppearance(job, label, true);
     const lead = story ? storyCostume(label) : undefined;
@@ -286,6 +327,16 @@ export function createNightProps(scene: THREE.Scene, story = false) {
     const halo = new THREE.Mesh(new THREE.RingGeometry(1.2, 1.33, 4), new THREE.MeshBasicMaterial({ color: accent, transparent: true, opacity: .92, depthWrite: false, toneMapped: false, side: THREE.DoubleSide }));
     halo.rotation.x = -Math.PI / 2; halo.position.y = .12; group.add(halo);
     const circles: THREE.Mesh<THREE.RingGeometry, THREE.MeshBasicMaterial>[] = [];
+    if(kind==='citymodel'){
+      if(id==='hw-block'){
+        model.base=model.base.filter(piece=>piece[1]<1.14);
+        for(const x of [-1.55,-.52,.52,1.55])for(const z of [-.79,.62]){
+          model.base.push([x,1.41,z,.70,.56,.54,0x995c47],[x,1.72,z,.77,.09,.62,0x545955]);
+          for(const pane of [-.18,.18])model.base.push([x+pane,1.49,z+.28,.1,.13,.025,paper]);
+        }
+      }
+      model.base.push([0,1.15,.08,4.48,.025,.18,0x696c66],[-1.08,1.15,0,.18,.025,2.85,0x696c66]);
+    }
     if (job === 'dead-air' && id === 'mic') {
       for (const [radius, color] of [[4.4, 0xe98665], [8, 0x98ccb9]]) {
         const ring = new THREE.Mesh(new THREE.RingGeometry(radius - .08, radius, 60), new THREE.MeshBasicMaterial({ color, transparent: true, opacity: .54, depthWrite: false, toneMapped: false, side: THREE.DoubleSide }));
@@ -302,7 +353,7 @@ export function createNightProps(scene: THREE.Scene, story = false) {
   let sceneId: string | undefined, aftermath = 0;
   function remove(key: string) {
     const prop = live.get(key)!; if (prop.person) disposeModel(prop.person);
-    prop.group.traverse(child => { if (child instanceof THREE.InstancedMesh) child.dispose(); });
+    prop.group.traverse(child => { if (child instanceof THREE.InstancedMesh) child.dispose(); else if(child instanceof THREE.Mesh && child.name==='exhibition glass')child.material.dispose(); });
     for (const ring of [prop.halo, ...prop.circles]) { ring.geometry.dispose(); ring.material.dispose(); }
     prop.group.removeFromParent(); live.delete(key);
   }
@@ -317,8 +368,9 @@ export function createNightProps(scene: THREE.Scene, story = false) {
     update(state: GameState, focus: Vec2, title: boolean, reduced: boolean, dt: number, metresPerPixel: number, camera: THREE.Camera) {
       const chapter = story && !title ? storyView(state) : null;
       const dock = story && !title ? rateView(state) : null;
-      const encounter = dock && chapter ? {...dock, props:[...dock.props,...chapter.props]} :
-        dock ?? chapter ?? (!title && !story && (state.night.active || nightAvailable(state)) ? nightView(state) : null);
+      const high=story && !title ? highView(state):null;
+      const encounter = high ?? (dock && chapter ? {...dock, props:[...dock.props,...chapter.props]} :
+        dock ?? chapter ?? (!title && !story && (state.night.active || nightAvailable(state)) ? nightView(state) : null));
       if (!encounter) {
         if (!title && sceneId && state.night.completed[sceneId] && live.size && aftermath < 1.85) {
           aftermath += dt;

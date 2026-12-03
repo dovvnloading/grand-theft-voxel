@@ -7,6 +7,7 @@ import { homeObjective, betweenJobs } from './core/safehouse';
 import { TEST_DONE } from './siren-test';
 import { PEOPLE_JOBS,storyJob } from './people-like-us';
 import { storyVisible } from './core/people-like-us';
+import { HIGH_WATER, memoryBeat } from './high-water';
 import { rateOnFootKian } from './retaliation-rate';
 import { SCENE_TIMES, type OpeningScene } from './prologue-cues';
 import type { OpeningVoicePlayer } from './opening-voice';
@@ -486,7 +487,7 @@ export class GameUI {
     this.refs.district.textContent = district; this.refs['map-district'].textContent = district;
     const forecast = seasonNames[climate.season] + ' · ' + weatherNames[climate.weather];
     if (this.refs.forecast.textContent !== forecast) this.refs.forecast.textContent = forecast;
-    this.refs['shift-date'].textContent = seasonMonths[climate.season];
+    this.refs['shift-date'].textContent = memoryBeat(state.highWater?.beat)?'OCTOBER 1989':seasonMonths[climate.season];
     this.refs.cash.textContent = money(state.player.cash);
     this.refs['objective-title'].textContent = objective.title; this.refs['objective-detail'].textContent = objective.detail.replace(/(\bpress\s+)E\b/gi, `$1${interactionKey}`);
     this.refs['objective-destination'].textContent = waypoint ? 'SUPPLY · ' + waypoint.place.toUpperCase() : objective.label;
@@ -523,6 +524,9 @@ export class GameUI {
     if (nextStory && showingStory) {
       this.refs['objective-id'].textContent = nextStory.toUpperCase()+' / '+PEOPLE_JOBS[nextStory].title.toUpperCase();
       this.refs['objective-count'].textContent = state.story.stage.endsWith('_offer')?'STORY LEAD':Math.round(objective.progress*100)+'%';
+    } else if (objective.mission && objective.mission!=='M11') {
+      this.refs['objective-id'].textContent=objective.mission+' / '+HIGH_WATER[objective.mission].toUpperCase();
+      this.refs['objective-count'].textContent=kianOnFoot?'KIAN':'MARA';
     } else if (objective.mission === 'M11') {
       this.refs['objective-id'].textContent = 'M11 / RETALIATION RATE';
       this.refs['objective-count'].textContent = rateOnFootKian(state) ? 'KIAN' : 'MARA';
