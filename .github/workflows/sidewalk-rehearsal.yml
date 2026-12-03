@@ -1,0 +1,19 @@
+name: Sidewalk movement rehearsal
+on:
+  push:
+    branches: [qa/sidewalk-flow-dec3]
+permissions:
+  contents: read
+jobs:
+  movement:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 9
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npx tsc --noEmit
+      - run: node --import tsx --test tests/crowd.test.ts tests/street-memory.test.ts tests/sidewalk-life.test.ts
