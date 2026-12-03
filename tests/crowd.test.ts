@@ -319,6 +319,47 @@ test('opposing walkers make space on a shared frontage without stopping permanen
   assert.ok(ped.z > 3 && opposite.z < -3);
 });
 
+test('two streams pass a standing resident and each other without queueing on the same point', () => {
+  const {state,ped,world,emit}=fixture();
+  Object.assign(state.player,{x:35,z:35});
+  const route={a:{x:18,z:-45},b:{x:18,z:45},length:90};
+  const standing={...structuredClone(ped),id:'reader',x:18,z:23,post:{x:18,z:23,heading:0,activity:'browse' as const}};
+  const walkers=Array.from({length:8},(_,i)=>{
+    const direction=i<4 ? 1 as const : -1 as const;
+    const z=23-direction*(2.8+(i%4)*1.55);
+    return {...structuredClone(ped),id:'lane-'+i,x:18,z,route,itinerary:{legs:[route],closed:false,slots:8},
+      heading:direction===1 ? Math.PI : 0,direction,mode:'walk' as const,idleTimer:0,
+      walkSpeed:1.25+.05*(i%4),routineAfter:1000};
+  });
+  state.crowd=[standing,...walkers];
+  let closest=Infinity;
+  for(let frame=0;frame<60*22;frame++) {
+    stepCrowd(state,FIXED_STEP,world,emit);
+    for (let i=1;i<state.crowd.length;i++) {
+      const a=state.crowd[i];
+      assert.ok(Math.hypot(a.x-a.previous.x,a.z-a.previous.z)<.075,'continuous local steps');
+      for (let j=0;j<i;j++) closest=Math.min(closest,Math.hypot(a.x-state.crowd[j].x,a.z-state.crowd[j].z));
+    }
+  }
+  assert.ok(closest>.88,'minimum center separation '+closest);
+  assert.ok(walkers.every((p,i)=>(p.z-23)*(i<4?1:-1)>4),'all eight must clear the reader: '+walkers.map(p=>p.z.toFixed(1)));
+  console.log('Bidirectional crowd: eight passed, closest spacing '+closest.toFixed(2)+' m');
+});
+
+test('walkers abandon a blocked dead end instead of collecting behind a parked vehicle', () => {
+  const {state,ped,world,emit}=fixture(), car=carFixture();
+  const route={a:{x:20,z:10},b:{x:20,z:30},length:20};
+  Object.assign(ped,{x:20,z:24,route,itinerary:{legs:[route],closed:false,slots:1},direction:1,
+    mode:'walk',walkSpeed:1.3,idleTimer:0,routineAfter:1000});
+  Object.assign(car,{x:20,z:30,heading:0,previous:{x:20,z:30,heading:0},speed:0,vx:0,vz:0,driver:null});
+  state.vehicles=[car];state.player.x=45;
+  for(let i=0;i<60*12;i++) {
+    stepCrowd(state,FIXED_STEP,world,emit);
+    assert.equal(pointVehicleContact(ped,.48,car),null);
+  }
+  assert.ok(ped.z<23 && ped.direction===-1,'took the open way out: '+ped.z);
+});
+
 test('the cast fits the batch in all body shapes and resumes the clear sidewalk around a corner', () => {
   const state = createGame(WORLD), scene = new THREE.Scene(), view = createStreetLife(scene);
   const mesh = scene.getObjectByName('vesper-sidewalk-crowd') as THREE.InstancedMesh;
