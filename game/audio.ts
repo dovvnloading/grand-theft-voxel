@@ -1,6 +1,7 @@
 import { HomeSoundscape, type InteriorFrame } from './home-soundscape';
 import { HomeFoley, type HomeFoleyCue } from './home-foley';
 import { OpeningVoicePlayer } from './opening-voice';
+import { setMusicMuted, ThemeScore } from './theme-score';
 import { STREET_JOB_TURNS, streetJobRecording } from './street-job-takes';
 import type { nightBroadcast } from './core/night-work';
 import { HARBOR_PHONE } from './content';
@@ -106,6 +107,7 @@ const scores = {
 
 export class AudioEngine {
   opening?: OpeningVoicePlayer;
+  theme?: ThemeScore;
   private testimony?: OpeningVoicePlayer;
   private homeFoley?: HomeFoley;
   private homeRoom?:HomeSoundscape;
@@ -145,6 +147,8 @@ export class AudioEngine {
   private master: GainNode | null = null;
   private music: GainNode | null = null;
   private radioFilter: BiquadFilterNode | null = null;
+  private radioOutput: GainNode | null = null;
+  private scorePlaying = false;
   private ambience: GainNode | null = null;
   private effects: GainNode | null = null;
   private vehicle: GainNode | null = null;
@@ -203,7 +207,8 @@ export class AudioEngine {
         this.arsenal = new WeaponSoundBank(this.context, this.effects!);
         void this.arsenal.preload();
         this.homeFoley = new HomeFoley(this.context, this.effects!, this.interface!);
-        this.city = new CitySoundBank(this.context, { ambience: this.ambience!, vehicle: this.vehicle!, effects: this.effects!, interface: this.interface! });
+        this.city = new CitySoundBank(this.context, { ambience: this.ambience!, vehicle: this.vehicle!, effects: this.effects!, interface: this.interface!, radio: this.radioOutput! });
+        this.city.setMusicMuted(this.scorePlaying);
         void this.city.preload();
       } catch {
         // Audio is an enhancement: unavailable devices must not block play.
@@ -218,6 +223,7 @@ export class AudioEngine {
 
   setEnabled(enabled: boolean): void {
     this.enabled = enabled;
+    this.theme?.setEnabled(enabled);
     if (!enabled) { this.homeRoom?.pause(); this.clearCombatAudio(); this.arsenal?.silence(); this.city?.silence(); this.testimony?.stop(); }
     this.refreshMaster();
     if (enabled && this.context?.state === 'suspended') {
@@ -235,6 +241,13 @@ export class AudioEngine {
     if (this.musicVolume === next) return;
     this.musicVolume = next;
     if (this.music && this.context) this.target(this.music.gain, this.musicVolume, 0.18);
+  }
+
+  setScorePlaying(playing: boolean): void {
+    if (this.scorePlaying === playing) return;
+    this.scorePlaying = playing;
+    if (this.context && this.radioOutput) setMusicMuted(this.radioOutput.gain, this.context.currentTime, playing);
+    this.city?.setMusicMuted(playing);
   }
 
   setRadioBed(station: RadioStationId, fallbackVolume: number): void {
@@ -269,6 +282,7 @@ export class AudioEngine {
   setPaused(paused: boolean): void {
     if (this.paused === paused) return;
     this.paused = paused;
+    this.theme?.setPaused(paused);
     if (paused) this.clearCombatAudio();
     this.opening?.setPaused(paused);
     if (paused) this.testimony?.stop();
@@ -292,7 +306,7 @@ export class AudioEngine {
     }
     this.syncTestimony(frame.broadcast);
     if(frame.home && this.enabled && !frame.paused && this.homeOutput && typeof context.createMediaElementSource==='function' && typeof context.createConvolver==='function') {
-      this.homeRoom ??= new HomeSoundscape(context,this.homeOutput);
+      this.homeRoom ??= new HomeSoundscape(context, this.homeOutput, this.radioOutput!);
       this.homeRoom.update(frame.home);
     } else if(this.homeRoom) this.homeRoom.pause();
     const dt = clamp(now - (this.lastUpdate || now), 0, .1);
@@ -766,6 +780,7 @@ export class AudioEngine {
   dispose(): void {
     if (this.disposed) return;
     this.disposed = true;
+    this.theme?.dispose();
     this.opening?.dispose();
     this.testimony?.dispose();
     this.homeRoom?.dispose(); this.homeFoley?.dispose();
@@ -831,13 +846,18 @@ export class AudioEngine {
     this.interface = this.keep(context.createGain());
     this.interface.gain.value = 0;
     this.interface.connect(context.destination);
+    this.theme = new ThemeScore(context, limiter, this.interface);
+    this.theme.setEnabled(this.enabled);
+    this.theme.setPaused(this.paused);
     this.music = this.keep(context.createGain());
     this.music.gain.value = this.musicVolume;
     this.radioFilter = this.keep(context.createBiquadFilter());
     this.radioFilter.type = 'lowpass';
     this.radioFilter.frequency.value = this.radioStation === 'wvb-civic' ? 5100 : 11500;
     this.music.connect(this.radioFilter);
-    this.radioFilter.connect(limiter);
+    this.radioOutput = this.keep(context.createGain());
+    this.radioOutput.gain.value = this.scorePlaying ? 0 : 1;
+    this.radioFilter.connect(this.radioOutput).connect(limiter);
 
     this.noiseBuffer = this.makeNoise(context);
     this.windGain = this.loopNoise(this.ambience, .025, 560, 'lowpass', .54, -.25);

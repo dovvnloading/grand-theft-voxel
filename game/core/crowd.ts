@@ -211,11 +211,11 @@ function walkClear(ped: CrowdPedestrian, dx: number, dz: number, traffic: LocalT
 }
 /** Respect the whole local crowd on detours, social errands and panic steps too. */
 function walkAmong(ped: CrowdPedestrian, dx: number, dz: number, traffic: LocalTraffic, world: WorldDefinition,
-  neighbors: Neighbors, speed = ped.walkSpeed, horizon = 1.05): boolean {
+  neighbors: Neighbors, speed = ped.walkSpeed, horizon = 1.05, spacing = 1.08): boolean {
   if (!neighbors.length) return walkClear(ped,dx,dz,traffic,world);
   const step = steerStep(ped,dx,dz,speed,neighbors,(x,z,divert) =>
     !(divert && entersRoad(ped,x,z,world)) && clearFootSegment(ped,{x,z},world,PEDESTRIAN_RADIUS)
-    && !blockingVehicle({x,z},traffic),horizon);
+    && !blockingVehicle({x,z},traffic),horizon,spacing);
   return !!step && walkClear(ped,step.x,step.z,traffic,world);
 }
 /** Scripted movement outside the crowd step uses the same footprint and static clearance. */
@@ -389,10 +389,10 @@ function walkRoute(ped: CrowdPedestrian, dt: number, traffic: LocalTraffic, worl
   if (neighbors.length && (next !== projection || offset > .0001)) {
     // Aim ahead along the leg. Forcing a sidestep back to its starting point
     // while someone still occupies the lane makes two walkers oscillate.
-    const ahead = routePosition(route,clamp(projection + ped.direction * 2.5,0,route.length));
+    const ahead = routePosition(route,clamp(projection + ped.direction * 3.4,0,route.length));
     const ax=ahead.x-ped.x, az=ahead.z-ped.z, length=Math.hypot(ax,az);
     const step=Math.min(length,ped.walkSpeed*dt);
-    if (length > .001 && !walkAmong(ped,ax/length*step,az/length*step,traffic,world,neighbors,ped.walkSpeed,Math.min(1.05,length/ped.walkSpeed))) {
+    if (length > .001 && !walkAmong(ped,ax/length*step,az/length*step,traffic,world,neighbors,ped.walkSpeed,Math.min(1.5,length/ped.walkSpeed),1.48)) {
       ped.blockedTime=(ped.blockedTime ?? 0)+dt;
       if (ped.blockedTime > 1.8 + ped.phase*.12) {
         ped.direction=ped.direction===1 ? -1 : 1; ped.blockedTime=undefined;

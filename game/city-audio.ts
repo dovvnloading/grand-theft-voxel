@@ -11,6 +11,7 @@ import { PedestrianVoices, type StreetSpeaker } from './pedestrian-voices';
 import { STREET_JOB_FOLEY, streetJobRecording } from './street-job-takes';
 import type { Vec2, VehicleKind } from './core/types';
 import type { RadioStationId } from './radio-content';
+import { setMusicMuted } from './theme-score';
 
 /**
  * Recorded Vesper Bay sound: district beds, landmark emitters, weather,
@@ -208,6 +209,8 @@ export class CitySoundBank {
   private lastPluck = -1;
   private guitar?: PeriodicWave;
   private guitarPan?: StereoPannerNode;
+  private guitarGain?: GainNode;
+  private musicMuted = false;
   private panicCount = 0;
   private lastGrate = '';
   private lastPosition?: Vec2;
@@ -215,7 +218,7 @@ export class CitySoundBank {
   private seed = 0x2f6e2b1;
   private disposed = false;
 
-  constructor(private context: AudioContext, private buses: { ambience: AudioNode; vehicle: AudioNode; effects: AudioNode; interface?: AudioNode }) {
+  constructor(private context: AudioContext, private buses: { ambience: AudioNode; vehicle: AudioNode; effects: AudioNode; interface?: AudioNode; radio?: AudioNode }) {
     this.exteriorFilter = this.keep(context.createBiquadFilter());
     this.exteriorFilter.type = 'lowpass';
     this.exteriorFilter.frequency.value = 18000;
@@ -318,7 +321,7 @@ export class CitySoundBank {
 
     this.updateBed(p, dt);
     this.updateEmitters(frame, now);
-    this.playBusker(frame.dialogueBusy || frame.speaking ? undefined : frame.musician, p, now);
+    this.playBusker(this.musicMuted || frame.dialogueBusy || frame.speaking ? undefined : frame.musician, p, now);
 
     const rain = clamp(frame.rain, 0, 1), wind = clamp(frame.wind, 0, 1);
     this.loop('street-rain', 'wx-street-rain', this.exterior, rain > .04 ? rain * .62 : 0);
@@ -343,7 +346,8 @@ export class CitySoundBank {
     this.loop('wet-roll', 'car-wet-roll', this.buses.vehicle, inside ? (Math.min(speed, 30) / 30) ** 1.2 * (.20 + .65 * clamp(frame.wet, 0, 1)) * (twoWheels ? .55 : 1) * (1 - snow * .48) : 0, .85 + Math.min(speed, 60) / 110 - snow * .16);
     this.loop('horn', 'car-horn-player', this.buses.vehicle, inside && frame.horn ? .55 : 0, 1, 0, .025);
     this.loop('rattle', 'car-damage-rattle', this.buses.vehicle, inside && frame.vehicleHealth < 65 && speed > 2.5 ? (65 - frame.vehicleHealth) / 65 * Math.min(speed / 18, 1) * .45 : 0);
-    this.loop('am-hiss', 'radio-am-hiss', this.buses.vehicle, inside && frame.radioOn && frame.station === 'wvb-civic' ? .09 : 0);
+    this.loop('am-hiss', 'radio-am-hiss', this.buses.radio ?? this.buses.vehicle,
+      inside && frame.radioOn && frame.station === 'wvb-civic' ? (frame.speaking ? .045 : .09) : 0);
     const skidding = inside && speed > 5 && (frame.tireSlip === undefined ? frame.handbrake && speed > 11 : frame.tireSlip > .28);
     if (skidding && !this.handbrake && this.want('car-wet-skid')) this.shot('car-wet-skid', this.buses.vehicle, clamp(.3 + speed / 70, .3, .65));
     this.handbrake = skidding;
@@ -383,6 +387,11 @@ export class CitySoundBank {
       }
       if (this.passed.size > 64) for (const [id, at] of this.passed) if (at < now - 30) this.passed.delete(id);
     }
+  }
+
+  setMusicMuted(muted: boolean): void {
+    this.musicMuted = muted;
+    if (this.guitarGain) setMusicMuted(this.guitarGain.gain, this.context.currentTime, muted);
   }
 
   silence(): void {
@@ -525,7 +534,10 @@ export class CitySoundBank {
     const step = at.pulse % 6, chord = BUSKER_CHORDS[Math.floor(at.pulse / 6) % BUSKER_CHORDS.length];
     if (at.pulse % 12 === 11) return;
     if (!this.guitarPan) {
-      this.guitarPan = this.keep(this.context.createStereoPanner()); this.guitarPan.connect(this.exterior);
+      this.guitarPan = this.keep(this.context.createStereoPanner());
+      this.guitarGain = this.keep(this.context.createGain());
+      this.guitarPan.connect(this.guitarGain);
+      this.guitarGain.connect(this.exterior);
       this.guitar = this.context.createPeriodicWave(new Float32Array(7), new Float32Array([0, 1, .45, .20, .14, .06, .04]));
     }
     this.target(this.guitarPan.pan, panFor(at, listener), .09);

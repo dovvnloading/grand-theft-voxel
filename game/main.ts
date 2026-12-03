@@ -16,6 +16,7 @@ import { isWeapon, WEAPONS, WEAPON_IDS, type Equipment, type WeaponId } from './
 import { equipWeapon } from './core/weapons';
 import { supplyLead, weaponReleased } from './supplies';
 import { AudioEngine, type InterfaceCue } from './audio';
+import { themeHeat } from './theme-score';
 import type { RideBody, TrafficSample } from './city-audio';
 import { resolveVehicleModel } from './vehicle-catalog';
 import { nearestVehicleFire, vehicleFeedback } from './vehicle-feedback';
@@ -172,8 +173,22 @@ function menuSound(cue: InterfaceCue): void {
   // A new screen focuses its first control a frame or two after the select or back that opened it.
   if (cue !== 'ui-move') lastMenuSound = performance.now();
   audio.setPaused(ui.screen !== 'game' || arsenal.opened);
-  void audio.start();
+  startAudio();
+  if (!started && !document.hidden) {
+    audio.setScorePlaying(true);
+    audio.theme?.playTitle();
+  }
   audio.ui(cue);
+}
+
+function startAudio(): void {
+  void audio.start();
+  audio.theme?.setVolume(settings.music);
+  audio.theme?.prepare();
+}
+
+function questSuccessSound(delay = 0): void {
+  if (!audio.theme?.success(delay)) audio.play(settings.music > 0 ? 'interact' : 'complete', delay);
 }
 const BACK_ACTIONS = new Set(['close', 'resume', 'arsenal-close', 'clear-supply', 'quit']);
 // In-game buttons with their own sound, or none.
@@ -203,6 +218,7 @@ function saveCheckpoint(): void {
 function applySettings(next: Settings): void {
   settings = next; input.bindings = { ...settings.bindings }; input.steeringSensitivity = settings.sensitivity;
   audio.setVolume(settings.master);
+  audio.theme?.setVolume(settings.music);
   if (renderer) {
     renderer.reducedMotion = settings.reducedMotion; renderer.reducedFlashes = settings.reducedFlashes;
     renderer.bloodIntensity = settings.bloodIntensity;
@@ -231,7 +247,7 @@ function screen(next: Screen): void {
   input.inVehicle = !!state.player.vehicleId;
   pendingReload = false; pendingWeaponCycle = false; pendingWeaponSlot = undefined;
   audio.setPaused(next !== 'game');
-  if (next === 'game') { void audio.start(); carRadio.wake(); }
+  if (next === 'game') { startAudio(); carRadio.wake(); }
   else carRadio.pause();
   if (next === 'performance') refreshPerformance();
 }
@@ -249,6 +265,9 @@ function begin(continuing: boolean): void {
   started = true; searchExchangeHeard = false; homeQuietTime = 0; completionPending = null; confirmNewUntil = 0; lastEventId = state.eventSerial; radioPriority = 0;
   carRadio.newShift();
   ui.clearDialogue(); renderer.snapToPlayer(state); screen('game');
+  audio.theme?.leaveTitle();
+  audio.theme?.clear();
+  if (!continuing) audio.theme?.queue('opening', .20);
   if (!continuing) saveCheckpoint();
   else { ui.notify(objectiveFor(state, WORLD).title, 'SHIFT RESUMED', 5); }
 }
@@ -361,14 +380,14 @@ function handleAction(action: string, value?: string): void {
   if (action === 'capture-stop') stopCapture('Stopped by player');
   if (action === 'capture-export') downloadPerformance();
   if (action === 'close') screen(ui.back());
-  if (action === 'quit') { stopCapture('Returned to main menu'); started = false; ui.clearDialogue(); screen('title'); }
+  if (action === 'quit') { stopCapture('Returned to main menu'); started = false; audio.theme?.clear(); ui.clearDialogue(); screen('title'); }
   if (action === 'radio') toggleRadio();
   if (action === 'radio-menu' && started) screen('radio');
   if (action === 'radio-station') {
     const station = availableStations(true).find(item => item.id === value);
     if (station) { tuneRadio(station.id); screen('game'); }
   }
-  if (action === 'recover') { stopCapture('Checkpoint restored'); resetCheckpoint(state, WORLD, true); syncHeldWeapon(); renderer.snapToPlayer(state); completionPending = null; ui.clearDialogue(); screen('game'); }
+  if (action === 'recover') { stopCapture('Checkpoint restored'); audio.theme?.clear(); resetCheckpoint(state, WORLD, true); syncHeldWeapon(); renderer.snapToPlayer(state); completionPending = null; ui.clearDialogue(); screen('game'); }
   if (action === 'skip-line') ui.skipLine();
   if (action === 'reload') location.reload();
   if (action === 'reset-bindings') { settings.bindings = { ...DEFAULT_BINDINGS }; ui.updateSettings(settings); applySettings(settings); }
@@ -393,6 +412,12 @@ input.onPause = () => {
 };
 // Keyboard, D-pad and stick focus moves tick; a click's own focus change does not.
 root.addEventListener('pointerdown', () => { lastPointerDown = performance.now(); }, { capture: true, signal: lifecycle.signal });
+root.addEventListener('click', event => {
+  if (ui.screen !== 'title' || (event.target as Element).closest('[data-action]')) return;
+  startAudio();
+  audio.setScorePlaying(true);
+  audio.theme?.playTitle();
+}, { signal: lifecycle.signal });
 root.addEventListener('focusin', () => {
   const now = performance.now();
   if ((ui.screen !== 'game' || arsenal.opened) && now - lastPointerDown > 400 && now - lastMenuSound > 250) menuSound('ui-move');
@@ -455,9 +480,9 @@ function handleEvent(event: GameEvent): void {
   }
   if (event.key.startsWith('county_')) {
     if (event.key!=='county_notice' && event.key!=='county_reading') saveCheckpoint();
-    if (event.key==='county_open') { audio.play('complete'); ui.missionBanner('NEW REGION','Bellwether County','County 8 and the Latchford coach are open'); }
-    else if (event.key==='county_paid') { audio.play('complete'); ui.missionBanner('MISSION PASSED','Short Weight',event.text??''); }
-    else if(event.key==='county_minutes_filed'){audio.play('complete');ui.missionBanner('FILED AT THE GRANGE','The Old Line',event.text??'');}
+    if (event.key==='county_open') { audio.play('pager'); ui.missionBanner('NEW REGION','Bellwether County','County 8 and the Latchford coach are open'); }
+    else if (event.key==='county_paid') { questSuccessSound(); ui.missionBanner('MISSION PASSED','Short Weight',event.text??''); }
+    else if(event.key==='county_minutes_filed'){questSuccessSound();ui.missionBanner('FILED AT THE GRANGE','The Old Line',event.text??'');}
     else if (['county_print','county_carbon','county_rubbing'].includes(event.key)) audio.play('forms');
     else if (event.key==='county_arrival' || event.key==='county_bank') audio.play('pager');
     if (event.key==='county_arrival') renderer.snapToPlayer(state);
@@ -491,7 +516,7 @@ function handleEvent(event: GameEvent): void {
         break;
       case 'night_settled': {
         const result = state.night.completed[job.id];
-        audio.play('complete');
+        questSuccessSound();
         ui.missionBanner('NIGHT WORK COMPLETE',job.title,result ? result.outcome + ' · $' + result.payout : event.text);
         break;
       }
@@ -584,7 +609,7 @@ function handleEvent(event: GameEvent): void {
     if (event.key === 'city_completed') {
       if (contract?.id === 'paper-trail') audio.play('forms');
       else if (contract && contract.kind !== 'circuit') audio.play(contract.kind === 'taxi' ? 'door' : 'handoff');
-      audio.play('complete', contract && contract.kind !== 'circuit' ? .35 : 0);
+      questSuccessSound(contract && contract.kind !== 'circuit' ? .35 : 0);
     }
     if (event.key !== 'city_blocked') saveCheckpoint();
   }
@@ -607,7 +632,10 @@ function handleEvent(event: GameEvent): void {
   if (event.key === 'hurt') audio.play('down');
   if (['city_failed', 'campaign_vehicle_wrecked', 'p00_delivery_lost'].includes(event.key)) audio.play('fail');
   const stageMap: Record<string, Exclude<keyof typeof MISSION_BEATS, 'offer'>> = { p00_accepted: 'delivery', delivery_completed: 'ticket', p00_ticket_taken: 'collect', target_entered: 'escape', p00_bag_delivered: 'debrief', p00_completed: 'complete' };
-  if (event.key === 'pursuit_cleared' && state.mission.stage === 'return') stageMap.pursuit_cleared = 'return';
+  if (event.key === 'pursuit_cleared') {
+    audio.theme?.queue('escape', .18);
+    if (state.mission.stage === 'return') stageMap.pursuit_cleared = 'return';
+  }
   if (stageMap[event.key]) {
     const scene = stageMap[event.key];
     // Desk interactions may arrive mid-sentence. Let those exchanges finish,
@@ -698,6 +726,7 @@ function handleEvent(event: GameEvent): void {
   if (event.key === 'evidence_recovered') saveCheckpoint();
   if (event.key === 'checkpoint_recovered') {
     searchExchangeHeard = false; syncHeldWeapon();
+    audio.theme?.clear();
     stopCapture('Checkpoint restored'); completionPending = null; renderer.snapToPlayer(state);
     if (!ui.workerRecoveryPlaying) ui.queueDialogue([], true);
     ui.notify(event.text ?? objectiveFor(state, WORLD).title, 'CHECKPOINT RESTORED', 5);
@@ -728,7 +757,7 @@ function cityAudioContext(current: GameState, listener: { x: number; z: number }
   }
   return {
     x: listener.x, z: listener.z, vehicleKind: vehicle?.kind, vehicleBody: rideBody(vehicle), vehicleHealth: vehicle?.health ?? 100,
-    patrol, traffic, station: activeRadioStation().id, radioOn: settings.radioEnabled,
+    patrol, traffic, station: activeRadioStation().id,
     musician, crowd: current.crowd, dialogueBusy: ui.dialogueBusy || current.recoveryTimer > 0,
     panic: count ? { count, x: px / count, z: pz / count } : undefined,
   };
@@ -798,7 +827,7 @@ function frame(now: number): void {
     } else homeQuietTime = 0;
     if (completionPending && !ui.dialogueBusy && ui.screen === 'game') {
       const titles = { P00: 'The Wrong Car', M01: 'Outstanding Balance', M02: 'Harbor Rate', M03: 'Everybody Eats', M04: 'Siren Test', M05: 'Courtesy Call', M06: PEOPLE_JOBS.m06.title, M07: PEOPLE_JOBS.m07.title, M08: PEOPLE_JOBS.m08.title, M09: PEOPLE_JOBS.m09.title, M10: PEOPLE_JOBS.m10.title };
-      audio.play('complete');
+      questSuccessSound();
       ui.missionBanner('MISSION PASSED', titles[completionPending], completionPending === 'M04' ? 'Handling setups and timed laps unlocked' : completionPending === 'M05' ? 'Offer refused  Â·  Rook Sidearm from Denny' : completionPending === 'P00' ? '$450  Â·  Red Book and cassette recovered' : Object.hasOwn(PEOPLE_JOBS,completionPending.toLowerCase()) ? 'Recorded in Missions & Objectives' : '$' + state.campaign.lastPayout);
       // Denny's scene has played out on the audio clock, which can run ahead of a hitching simulation.
       if (completionPending === 'M05') endCourtesyDebrief(state);
@@ -816,10 +845,13 @@ function frame(now: number): void {
   if(started && !paused && current.player.x>612)current.county.sheltering=climateLevel(climate,'rain')>.35 || climateLevel(climate,'snow')>.4;
   const audioPaused = paused || !started || document.hidden;
   const broadcast = started ? nightBroadcast(current) : undefined;
+  const scoreActive = !audioPaused && !!audio.theme?.update(dt, themeHeat(current),
+    ui.dialogueBusy || !!broadcast?.live, current.recoveryTimer > 0);
+  audio.setScorePlaying(!started || scoreActive);
   if (!audioPaused) radioPriority = Math.max(0, radioPriority - dt);
   const radioStatus = carRadio.update({
     dt, station: activeRadioStation(), volume: settings.music, enabled: settings.radioEnabled, paused: audioPaused,
-    inVehicle: !!vehicle && current.recoveryTimer <= 0,
+    inVehicle: !!vehicle && current.recoveryTimer <= 0, score: scoreActive,
     priority: !!broadcast?.live || ui.dialogueBusy || radioPriority > 0 || current.wanted.phase !== 'clear' || current.campaign.stage === 'm03_escort' || current.campaign.stage === 'm03_return',
     district: vehicle ? districtAt(vehicle.x, vehicle.z)?.id : undefined,
   });
@@ -836,8 +868,12 @@ function frame(now: number): void {
     vehicleFire: started && !current.safehouse.inside ? nearestVehicleFire(current.vehicles, listener) : undefined,
     // Reload handling follows the simulation clock, so a cancelled reload stays silent.
     combat: current.combat, indoors: !!current.safehouse.inside,
-    home: current.safehouse.inside ? {listener:current.safehouse.inside, music:settings.radioEnabled?settings.music:0, parked:!!current.safehouse.garage, speaking:ui.dialogueBusy} : undefined,
+    home: current.safehouse.inside ? {
+      listener: current.safehouse.inside, music: settings.radioEnabled ? settings.music : 0,
+      parked: !!current.safehouse.garage, speaking: ui.dialogueBusy,
+    } : undefined,
     ...(started ? cityAudioContext(current, listener, vehicle) : {}),
+    radioOn: settings.radioEnabled && !scoreActive,
     sidewalk: {
       fog: climateLevel(climate, 'haze'),
       gait: current.player.moving ? (current.foot.sneaking ? 'sneak' : current.player.sprinting ? 'sprint' : undefined) : undefined,
@@ -868,9 +904,15 @@ try {
   input.attachPointer(renderer.canvas);
   captureObserver = new ResizeObserver(validateCaptureConditions); captureObserver.observe(ui.viewport);
   renderer.canvas.addEventListener('webglcontextlost', event => { event.preventDefault(); screen('pause'); ui.fail('The graphics context was interrupted. Reload to resume from your latest checkpoint.'); });
-  window.addEventListener('blur', () => { if (ui.screen === 'game') screen('pause'); }, { signal: lifecycle.signal });
+  const updateAudioFocus = () => {
+    const focused = !document.hidden && document.hasFocus();
+    audio.theme?.setTitleFocus(focused && !started);
+    if (!focused && ui.screen === 'game') screen('pause');
+  };
+  window.addEventListener('blur', updateAudioFocus, { signal: lifecycle.signal });
+  window.addEventListener('focus', updateAudioFocus, { signal: lifecycle.signal });
   window.addEventListener('pagehide', () => { if (started && inventoryNeedsSave()) saveCheckpoint(); }, { signal: lifecycle.signal });
-  document.addEventListener('visibilitychange', () => { if (document.hidden && ui.screen === 'game') screen('pause'); }, { signal: lifecycle.signal });
+  document.addEventListener('visibilitychange', updateAudioFocus, { signal: lifecycle.signal });
   if (restored.corrupt) ui.saveNotice(restored.state ? 'An older valid checkpoint is ready to continue. The unreadable save has been preserved.' : 'Your saved checkpoint could not be read. Its original data is preserved. You can start a new shift.');
   else if (restored.unavailable) ui.saveNotice('Browser storage is unavailable. You can play this session, but checkpoints will not persist after closing the tab.');
   frameHandle = requestAnimationFrame(frame);
@@ -885,6 +927,7 @@ if (import.meta.env.DEV) {
     snapshot: () => structuredClone(state),
     diagnostics: () => ({ fps: Math.round(fps), screen: ui.screen, ...renderer?.getStats(), version }),
     performance: () => performanceCapture.snapshot(),
+    theme: () => audio.theme?.diagnostics(),
   } });
 }
 if (import.meta.hot) import.meta.hot.dispose(() => { disposed = true; lifecycle.abort(); captureObserver?.disconnect(); cancelAnimationFrame(frameHandle); input.dispose(); arsenal.dispose(); carRadio.dispose(); audio.dispose(); ui.dispose(); renderer?.dispose(); });

@@ -20,11 +20,12 @@ class AudioNodeStub {
   gain = new Parameter(); frequency = new Parameter(); Q = new Parameter(); pan = new Parameter();
   threshold = new Parameter(); knee = new Parameter(); ratio = new Parameter(); attack = new Parameter(); release = new Parameter();
   disconnected = false;
-  connect(_node: unknown) {}
+  connect<T>(node: T): T { return node; }
   disconnect() { this.disconnected = true; }
 }
 class SourceStub extends AudioNodeStub {
   stopped = false; buffer?: unknown; playbackRate = new Parameter(); scheduled = 0;
+  loop = false;
   startTime = 0; stopTime = Infinity; offset = 0;
   kind: 'tone' | 'noise' = 'tone';
   onended: (() => void) | null = null;
@@ -59,11 +60,11 @@ class ContextStub {
   }
 }
 
-async function withAudio(run: (audio: AudioEngine, context: ContextStub) => void): Promise<void> {
+async function withAudio(run: (audio: AudioEngine, context: ContextStub) => void | Promise<void>): Promise<void> {
   const previous = Object.getOwnPropertyDescriptor(globalThis, 'AudioContext');
   Object.defineProperty(globalThis, 'AudioContext', { configurable: true, value: ContextStub });
   const audio = new AudioEngine();
-  try { await audio.start(); run(audio, ContextStub.last); }
+  try { await audio.start(); await run(audio, ContextStub.last); }
   finally {
     audio.dispose();
     if (previous) Object.defineProperty(globalThis, 'AudioContext', previous);
@@ -72,6 +73,69 @@ async function withAudio(run: (audio: AudioEngine, context: ContextStub) => void
 }
 
 const frame: AudioFrame = { speed: 0, throttle: 0, handbrake: false, inVehicle: false, pursuit: 'clear', paused: false };
+
+test('the score carries a pursuit through search and pause, then resolves only on an earned cue', async t => {
+  t.mock.method(globalThis, 'fetch', async () => new Response(new Uint8Array([1])));
+  await withAudio(async (audio, context) => {
+    Object.assign(context, { decodeAudioData: async () => ({ duration: 12.8 }) });
+    const score = audio.theme!;
+    score.setVolume(.48);
+    score.prepare();
+    await new Promise(resolve => setImmediate(resolve));
+    assert.deepEqual(score.diagnostics().loaded, ['escape', 'opening', 'pursuit', 'success']);
+    score.queue('opening');
+    audio.setScorePlaying(score.update(.1, 'clear', false, false));
+    assert.equal(score.diagnostics().cue, 'opening');
+    const opening = context.sources.at(-1)!;
+    const radio = context.gains.find(node => node.gain.events.some(event => event.value === 0 && event.at === .04))!;
+    assert.ok(radio, 'the radio bus reaches exact silence before the cue begins');
+    assert.ok(radio.gain.events.at(-1)!.at < opening.startTime);
+    context.advance(1);
+    score.update(.1, 'pursuit', false, false);
+    const loop = context.sources.at(-1)!;
+    assert.equal(loop.loop, true);
+    assert.ok(loop.startTime >= opening.stopTime, 'the next cue starts after the previous one releases');
+    assert.equal(score.diagnostics().cue, 'pursuit');
+    assert.equal(score.diagnostics().gain, .48 * .9);
+    context.advance(3);
+    score.update(.1, 'search', true, false);
+    assert.equal(context.sources.at(-1), loop);
+    assert.equal(score.diagnostics().gain, .48 * .9 * .24 * .46);
+    assert.equal(score.diagnostics().cutoff, 2500);
+    const offset = score.diagnostics().offset;
+    audio.setPaused(true);
+    context.advance(10);
+    assert.equal(score.update(.1, 'search', true, false), false);
+    assert.equal(score.diagnostics().offset, offset);
+    audio.setPaused(false);
+    score.update(.1, 'pursuit', false, false);
+    assert.equal(context.sources.at(-1)?.offset, offset);
+
+    score.update(.1, 'clear', false, true);
+    assert.equal(score.diagnostics().cue, undefined, 'checkpoint recovery clears the chase and any pending payoff');
+    score.update(.1, 'clear', false, false);
+    assert.equal(score.diagnostics().cue, undefined);
+    score.queue('escape');
+    score.update(.1, 'clear', true, false);
+    assert.equal(score.diagnostics().cue, 'escape', 'relief can play quietly under the return call');
+
+    assert.equal(score.success(), true);
+    score.update(.1, 'clear', true, false);
+    assert.equal(score.diagnostics().cue, 'escape', 'success waits for the voiced handoff');
+    score.update(.1, 'clear', false, false);
+    assert.equal(score.diagnostics().cue, 'success');
+    const count = context.sources.length;
+    assert.equal(score.success(), true);
+    score.update(.1, 'clear', false, false);
+    assert.equal(context.sources.length, count, 'back-to-back completion events share the accent');
+    score.setVolume(0);
+    assert.equal(score.success(), false, 'the ordinary completion sound covers music mute');
+    context.advance(11);
+    audio.setScorePlaying(score.update(.1, 'clear', false, false));
+    assert.equal(score.diagnostics().gain, 0);
+    assert.equal(radio.gain.target, 1, 'opening the radio bus restores the station after the score');
+  });
+});
 
 test("June's street mic follows earned airtime through interference, menus, and leaving the scene", async t => {
   const starts = t.mock.method(OpeningVoicePlayer.prototype,'play');

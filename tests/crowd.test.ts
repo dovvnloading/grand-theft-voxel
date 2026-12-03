@@ -362,6 +362,19 @@ test('walkers abandon a blocked dead end instead of collecting behind a parked v
   assert.ok(ped.z<23 && ped.direction===-1,'took the open way out: '+ped.z);
 });
 
+test('an overlapping group separates gradually when its block becomes active', () => {
+  const {state,ped,world,emit}=fixture();
+  Object.assign(state.player,{x:35,z:25});
+  state.crowd=Array.from({length:8},(_,i)=>({...structuredClone(ped),id:'arriving-'+i,
+    x:20,z:25,phase:i*.73,routineAfter:1000,idleTimer:100}));
+  for(let tick=0;tick<300;tick++) {
+    stepCrowd(state,FIXED_STEP,world,emit);
+    for(const p of state.crowd) assert.ok(Math.hypot(p.x-p.previous.x,p.z-p.previous.z)<=2.4*FIXED_STEP+.0001);
+  }
+  for(const a of state.crowd) for(const b of state.crowd) if(a!==b)
+    assert.ok(Math.hypot(a.x-b.x,a.z-b.z)>.90,'room to stand');
+});
+
 test('the local bypass threads staggered obstacles and rejects an impassable barrier', () => {
   const world=openWorld(), start={x:24,z:17}, goal={x:24,z:31};
   world.obstacles.push({id:'left-stall',x:21.9,z:21,width:5.6,depth:2,height:2},

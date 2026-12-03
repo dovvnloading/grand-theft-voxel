@@ -53,7 +53,7 @@ export class HomeSoundscape {
   private radioFilter:BiquadFilterNode;
   private radioGain:GainNode;
   private radioPan:StereoPannerNode;
-  private reverbs:Record<HomeRoom,{convolver:ConvolverNode;wet:GainNode}>;
+  private reverbs: Record<HomeRoom, { convolver: ConvolverNode; wet: GainNode; radio: ConvolverNode; radioWet: GainNode }>;
   private samples=new Map<Sample,AudioBuffer>();
   private pending=new Set<Sample>();
   private retry=new Map<Sample,number>();
@@ -69,20 +69,22 @@ export class HomeSoundscape {
   private failures=0;
   private musicOn=false;
 
-  constructor(private ctx:AudioContext, private output:AudioNode) {
+  constructor(private ctx:AudioContext, private output:AudioNode, radioOutput: AudioNode) {
     this.element.preload='none';
     this.media=ctx.createMediaElementSource(this.element);
     this.radioFilter=ctx.createBiquadFilter(); this.radioFilter.type='lowpass'; this.radioFilter.Q.value=.59;
     this.radioGain=ctx.createGain(); this.radioGain.gain.value=0;
     this.radioPan=ctx.createStereoPanner();
     this.media.connect(this.radioFilter).connect(this.radioGain).connect(this.radioPan);
-    this.radioPan.connect(output);
+    this.radioPan.connect(radioOutput);
     const roomBus=(room:HomeRoom)=>{
       const convolver=ctx.createConvolver(), wet=ctx.createGain();
-      convolver.buffer=reflections(ctx,room);
-      wet.gain.value=0;
-      this.radioPan.connect(convolver).connect(wet).connect(output);
-      return {convolver,wet};
+      const radio=ctx.createConvolver(), radioWet=ctx.createGain();
+      radio.buffer=convolver.buffer=reflections(ctx,room);
+      radioWet.gain.value=wet.gain.value=0;
+      this.radioPan.connect(radio).connect(radioWet).connect(radioOutput);
+      convolver.connect(wet).connect(output);
+      return {convolver,wet,radio,radioWet};
     };
     this.reverbs={flat:roomBus('flat'),garage:roomBus('garage')};
     this.element.onended=()=>this.advance();
@@ -151,8 +153,12 @@ export class HomeSoundscape {
     this.nextUpdate=now+.065;
     if(this.room!==listener.room) {
       this.stopRoom(); this.room=listener.room;
-      this.reverbs.flat.wet.gain.setTargetAtTime(this.room==='flat'?.12:0,now,.04);
-      this.reverbs.garage.wet.gain.setTargetAtTime(this.room==='garage'?.28:0,now,.04);
+      const flat = this.room === 'flat' ? .12 : 0;
+      const garage = this.room === 'garage' ? .28 : 0;
+      this.reverbs.flat.wet.gain.setTargetAtTime(flat, now, .04);
+      this.reverbs.flat.radioWet.gain.setTargetAtTime(flat, now, .04);
+      this.reverbs.garage.wet.gain.setTargetAtTime(garage, now, .04);
+      this.reverbs.garage.radioWet.gain.setTargetAtTime(garage, now, .04);
       for(const name of Object.keys(events) as Cue[]) if(events[name].room===this.room){
         this.times.set(name,now+1+Math.random()*events[name].min*.65);
       }
@@ -193,7 +199,9 @@ export class HomeSoundscape {
     this.pause(); this.abort.abort(); this.element.onerror=null; this.element.onended=null;
     this.element.removeAttribute('src'); this.element.load();
     for(const node of [this.media,this.radioGain,this.radioFilter,this.radioPan]) node.disconnect();
-    for(const {convolver,wet} of Object.values(this.reverbs)){ convolver.disconnect(); wet.disconnect(); }
+    for(const {convolver,wet,radio,radioWet} of Object.values(this.reverbs)){
+      convolver.disconnect(); wet.disconnect(); radio.disconnect(); radioWet.disconnect();
+    }
     this.samples.clear();
   }
 }
