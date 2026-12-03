@@ -13,3 +13,4 @@ jobs:
           cache: npm
       - run: npm ci
       - run: node --import tsx scripts/city-qa/street-locomotion.mts
+      - run: node --import tsx --test tests/crowd.test.ts tests/street-memory.test.ts tests/street-encounters.test.ts
