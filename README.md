@@ -217,7 +217,7 @@ Walk the side streets for **12 finds**, each with a local story and a $60 payout
 **[Start your shift ↗](https://dovvnloading.github.io/grand-theft-voxel/)**
 
 ## Player and developer reference
-The essentials: **WASD** to move or drive, **E** to interact, **Space** for the handbrake or a dodge, **M** for the atlas, and **Esc** to pause.
+Use **WASD** or the **arrow keys** to move or drive. Move the **mouse** to aim and **left-click** to attack. Press **E** to interact, **Space** to use the handbrake or dodge, **M** for the atlas, and **Esc** to pause.
 
 ### Rook & Venn weapon locker
 

@@ -1,7 +1,7 @@
 import { sign } from './ui-art';
 import type { GameState } from './core/types';
 import { streetMark } from './core/samaritan';
-import { keyLabel, type Bindings } from './input';
+import { keyLabel, type Bindings, type PointerPosition } from './input';
 import { WEAPONS, WEAPON_AMMO } from './arsenal';
 import { weaponImage } from './ui-armory';
 import { WEAPON_ORDER, WEAPON_CATEGORIES, weaponDefinition, weaponActionLabel, weaponsInCategory, type WeaponId, type WeaponCategory, type WeaponDefinition } from './weapon-catalog';
@@ -10,7 +10,7 @@ import type { MenuDirection } from './input';
 type Projection = (x: number, z: number, y?: number) => { x: number; y: number; visible: boolean };
 
 /** Presentation reads the same actors that move, fight and ride in the simulation. */
-export function updateEncounter(refs: Record<string, HTMLElement>, state: GameState, bindings: Bindings, gamepad: boolean, project: Projection): void {
+export function updateEncounter(refs: Record<string, HTMLElement>, state: GameState, bindings: Bindings, gamepad: boolean, project: Projection, mousePointer?: PointerPosition | null): void {
   const foot = !state.player.vehicleId;
   const playing = !refs.hud.inert && !refs.hud.hidden && refs['arsenal-menu'].hidden;
   const marker = refs['neighbor-mark'], marked = playing && !state.safehouse.inside && streetMark(state);
@@ -102,16 +102,19 @@ export function updateEncounter(refs: Record<string, HTMLElement>, state: GameSt
   refs['dodge-ready'].style.opacity = state.foot.dodgeCooldown > 0 ? '.2' : '1';
   refs['foot-help'].textContent = street ? gamepad ? 'RS aim · D↓ reload' : `Hold RMB to threaten · ${key('reload')} reload`
     : gamepad ? 'RS aim · LT sneak · A sprint' : `Hold RMB to threaten · ${key('sneak')} sneak · ${key('sprint')} sprint`;
-  refs['aim-reticle'].hidden = !playing || state.recoveryTimer > 0 || (street ? !streetUsable || (!foot && !arsenal.aiming) : !foot);
-  refs['aim-reticle'].classList.toggle('armed', !!street || !!weapon);
-  if (street ? streetUsable : foot) {
-    const reach = street ? arsenal.aimDistance : weapon ? Math.max(1.4, Math.min(18, weapon.range * .4)) : 2.8;
-    const aim = project(state.player.x + state.foot.aimX * reach, state.player.z + state.foot.aimZ * reach, street ? .12 : .25);
-    refs['aim-reticle'].hidden ||= !aim.visible;
-    refs['aim-reticle'].classList.toggle('striking', street ? arsenal.kick > .5 : state.foot.attackTimer > 0 || combat.muzzleTimer > 0 || combat.actionTimer > 0);
-    refs['aim-reticle'].classList.toggle('hit-confirmed', !street && combat.hitMarker > 0);
-    refs['aim-reticle'].style.transform = `translate(${aim.x}px, ${aim.y}px) translate(-50%, -50%)`;
-  }
+  const reticle = refs['aim-reticle'];
+  const canAim = foot || (!!street?.oneHanded && (!!mousePointer || arsenal.aiming));
+  reticle.hidden = !playing || state.recoveryTimer > 0 || !canAim;
+  refs.viewport.classList.toggle('cursor-aiming', !reticle.hidden && !!mousePointer);
+  if (reticle.hidden) return;
+  const reach = street ? arsenal.aimDistance : weapon ? Math.max(1.4, Math.min(18, weapon.range * .4)) : 2.8;
+  const aim = mousePointer ? { ...mousePointer, visible: true }
+    : project(state.player.x + state.foot.aimX * reach, state.player.z + state.foot.aimZ * reach, street ? .12 : .25);
+  reticle.hidden = !aim.visible;
+  reticle.classList.toggle('armed', !!street || !!weapon);
+  reticle.classList.toggle('striking', street ? arsenal.kick > .5 : state.foot.attackTimer > 0 || combat.muzzleTimer > 0 || combat.actionTimer > 0);
+  reticle.classList.toggle('hit-confirmed', !street && combat.hitMarker > 0);
+  reticle.style.transform = `translate(${aim.x}px, ${aim.y}px) translate(-50%, -50%)`;
 }
 
 /** Short, visible mechanics matter on touch, where selecting a row equips immediately. */

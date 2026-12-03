@@ -4,6 +4,7 @@ import { WEAPON_IDS, type Equipment } from './arsenal';
 export type BindingAction = 'accelerate' | 'reverse' | 'left' | 'right' | 'handbrake' | 'interact' | 'sprint' | 'attack' | 'sneak' | 'command' | 'reload' | 'weaponCycle' | 'locker' | 'horn';
 export type Bindings = Record<BindingAction, string>;
 export type MenuDirection = 'up' | 'down' | 'left' | 'right';
+export type PointerPosition = { x: number; y: number };
 export const DEFAULT_BINDINGS: Bindings = {
   accelerate: 'KeyW', reverse: 'KeyS', left: 'KeyA', right: 'KeyD',
   handbrake: 'Space', interact: 'KeyE', sprint: 'ShiftLeft',
@@ -29,8 +30,9 @@ export class InputController {
   /** Held while driving; read by the audio layer, not the simulation. */
   horn = false;
   onLocker: () => void = () => {};
-  aimHeld = false;
-  aimPointer: { x: number; y: number } | null = null;
+  get mousePointer(): PointerPosition | null { return this.touchAim ? null : this.mousePosition; }
+  get aimHeld(): boolean { return !!this.touchAim || (this.mouseAimHeld && !!this.mousePosition); }
+  get aimPointer(): PointerPosition | null { return this.touchAim?.position ?? this.mousePosition; }
   onPause: () => void = () => {};
   onMap: () => boolean = () => false;
   onRadio: () => void = () => {};
@@ -48,6 +50,9 @@ export class InputController {
   private menuDirection: MenuDirection | null = null;
   private menuRepeatAt = 0;
   private pointers = new Map<number, string>();
+  private touchAim: { id: number; position: PointerPosition } | null = null;
+  private mousePosition: PointerPosition | null = null;
+  private mouseAimHeld = false;
   private mouseAttack = false;
   private mouseAttackPressed = false;
   private touchAttackPressed = false;
@@ -68,7 +73,11 @@ export class InputController {
       if (target?.matches?.('input,select,textarea,[contenteditable="true"]')) return;
       if (blocked.has(e.code) && this.enabled) e.preventDefault();
       if (!e.repeat) {
-        this.pressed.add(e.code);
+        this.controllerActive = false;
+        if (this.enabled) {
+          this.keys.add(e.code);
+          this.pressed.add(e.code);
+        }
         if ((e.code === 'Tab' || e.code === 'KeyM') && this.onMap()) e.preventDefault();
         if (e.code === this.bindings.locker) this.onLocker();
         if (e.code === 'KeyR') this.onRadio();
@@ -79,12 +88,24 @@ export class InputController {
         if (e.code === 'Equal' || e.code === 'NumpadAdd') this.onZoom(-1);
         if (e.code === 'Minus' || e.code === 'NumpadSubtract') this.onZoom(1);
       }
-      this.keys.add(e.code);
-      this.controllerActive = false;
     }, opts);
     window.addEventListener('keyup', e => this.keys.delete(e.code), opts);
-    window.addEventListener('pointerup', e => { if (e.button === 0) this.mouseAttack = false; if(e.button===2 || e.pointerType==='touch') this.aimHeld=false; }, opts);
-    window.addEventListener('pointercancel', () => { this.mouseAttack = false; this.aimHeld=false; }, opts);
+    window.addEventListener('mouseup', e => {
+      if (e.button === 0) this.mouseAttack = false;
+      if (e.button === 2) this.mouseAimHeld = false;
+    }, opts);
+    window.addEventListener('pointerup', e => {
+      if (e.pointerId === this.touchAim?.id) this.touchAim = null;
+    }, opts);
+    window.addEventListener('pointercancel', e => {
+      if (e.pointerId === this.touchAim?.id) this.touchAim = null;
+      if (e.pointerType !== 'touch') {
+        this.mouseAttack = false;
+        this.mouseAttackPressed = false;
+        this.mouseAimHeld = false;
+        this.mousePosition = null;
+      }
+    }, opts);
     window.addEventListener('blur', () => this.clear(), opts);
     window.addEventListener('wheel', e => { if (this.enabled && !(e.target as HTMLElement | null)?.closest?.('.weapon-panel,.arsenal-backdrop')) this.onZoom(Math.sign(e.deltaY)); }, { ...opts, passive: true });
   }
@@ -92,16 +113,39 @@ export class InputController {
   /** Aim only on the playable canvas; clicking menus never throws a punch. */
   attachPointer(surface: HTMLElement): void {
     const opts = { signal: this.abort.signal };
-    surface.addEventListener('contextmenu', e=>e.preventDefault(), opts);
-    surface.addEventListener('pointermove', e => {
-      if ((e.pointerType === 'touch' && !this.aimHeld) || !this.enabled) return;
-      this.aimPointer = { x: e.clientX, y: e.clientY }; this.controllerActive = false;
+    surface.addEventListener('contextmenu', e => e.preventDefault(), opts);
+    const movePointer = (e: PointerEvent) => {
+      if (!this.enabled) return;
+      const position = { x: e.clientX, y: e.clientY };
+      if (e.pointerType === 'touch') {
+        if (this.touchAim?.id !== e.pointerId) return;
+        this.touchAim.position = position;
+      } else this.mousePosition = position;
+      this.controllerActive = false;
+    };
+    surface.addEventListener('pointerenter', movePointer, opts);
+    surface.addEventListener('pointermove', movePointer, opts);
+    surface.addEventListener('pointerleave', e => {
+      if (e.pointerType !== 'touch') this.mousePosition = null;
     }, opts);
     surface.addEventListener('pointerdown', e => {
-      if(this.enabled && (e.button===2 || e.pointerType==='touch')){ this.aimHeld=true;this.aimPointer={x:e.clientX,y:e.clientY};this.controllerActive=false;return; }
-      if (e.button !== 0 || !this.enabled || this.inVehicle&&!this.driveBy) return;
-      this.aimPointer = { x: e.clientX, y: e.clientY };
-      this.mouseAttack = true; this.mouseAttackPressed = true; this.controllerActive = false;
+      if (e.pointerType !== 'touch' || !this.enabled) return;
+      e.preventDefault(); // A touch aim must not generate a compatibility mouse click.
+      if (this.touchAim) return;
+      this.touchAim = { id: e.pointerId, position: { x: e.clientX, y: e.clientY } };
+      this.mousePosition = null;
+      this.controllerActive = false;
+    }, opts);
+    // Mouse events report each button in a chord. Pointer down/up only report the first and last.
+    surface.addEventListener('mousedown', e => {
+      if (!this.enabled || (e.button !== 0 && e.button !== 2)) return;
+      this.mousePosition = { x: e.clientX, y: e.clientY };
+      this.controllerActive = false;
+      if (e.button === 2) this.mouseAimHeld = true;
+      else if (!this.inVehicle || this.driveBy) {
+        this.mouseAttack = true;
+        this.mouseAttackPressed = true;
+      }
     }, opts);
   }
 
@@ -140,12 +184,17 @@ export class InputController {
   sample(): GameInput {
     const wasEnabled = this.enabled;
     const k = (action: BindingAction) => this.keys.has(this.bindings[action]);
-    let throttle = Number(k('accelerate') || this.keys.has('ArrowUp')) - Number(k('reverse') || this.keys.has('ArrowDown'));
-    let steer = Number(k('right') || this.keys.has('ArrowRight')) - Number(k('left') || this.keys.has('ArrowLeft'));
+    const up = k('accelerate') || this.keys.has('ArrowUp');
+    const down = k('reverse') || this.keys.has('ArrowDown');
+    const left = k('left') || this.keys.has('ArrowLeft');
+    const right = k('right') || this.keys.has('ArrowRight');
+    let throttle = Number(up) - Number(down);
+    let steer = Number(right) - Number(left);
     let handbrake = k('handbrake');
     let interact = this.pressed.has(this.bindings.interact) || this.touch.interact;
     let sprint = k('sprint');
-    let attack = k('attack') || this.pressed.has(this.bindings.attack) || this.mouseAttack || this.mouseAttackPressed || this.touch.attack || this.touchAttackPressed;
+    const mouseAttacking = this.mouseAttackPressed || (this.mouseAttack && !!this.mousePosition);
+    let attack = k('attack') || this.pressed.has(this.bindings.attack) || mouseAttacking || this.touch.attack || this.touchAttackPressed;
     let dodge = this.pressed.has(this.bindings.handbrake) || this.touch.dodge;
     let sneak = k('sneak') || this.touch.sneak;
     let command = this.pressed.has(this.bindings.command) || this.touch.command;
@@ -179,7 +228,8 @@ export class InputController {
       const rt = pad.buttons[7]?.value ?? 0;
       const lt = pad.buttons[6]?.value ?? 0;
       const buttons = pad.buttons.map(b => b.pressed);
-      if (Math.abs(ax) + Math.abs(ay) + Math.abs(rx) + Math.abs(ry) + rt + lt > .05 || buttons.some(Boolean)) this.controllerActive = true;
+      if (up || down || left || right || mouseAttacking || this.aimHeld) this.controllerActive = false;
+      else if (Math.abs(ax) + Math.abs(ay) + Math.abs(rx) + Math.abs(ry) + rt + lt > .05 || buttons.some(Boolean)) this.controllerActive = true;
       if (this.controllerActive) {
         steer = ax;
         throttle = rt - lt;
@@ -239,9 +289,12 @@ export class InputController {
   }
 
   clear(): void {
-    this.aimHeld = false; this.horn = false; this.keys.clear(); this.pressed.clear();
-    this.pointers.clear(); this.touchForkAxis = 0; this.menuDirection = null; this.aimPointer = null;
-    this.mouseAttack = false; this.mouseAttackPressed = false; this.touchAttackPressed = false;
+    this.horn = false;
+    this.keys.clear(); this.pressed.clear(); this.pointers.clear();
+    this.touchForkAxis = 0;
+    this.menuDirection = null;
+    this.mouseAttack = false; this.mouseAttackPressed = false; this.mouseAimHeld = false; this.mousePosition = null;
+    this.touchAim = null; this.touchAttackPressed = false;
     this.touch = { throttle: 0, steer: 0, handbrake: false, interact: false, attack: false, dodge: false, sneak: false, command: false, reload: false, weaponCycle: false };
   }
   dispose(): void { this.abort.abort(); this.clear(); }
