@@ -98,6 +98,15 @@ export function distanceToVehicle(point: Vec2, car: VehiclePose): number {
     Math.max(0, Math.abs(-dx * rz + dz * rx) - spec.length / 2));
 }
 
+/** Interaction range and aim use the nearest part of the complete rotated body. */
+export function closestPointOnVehicle(point: Vec2, car: VehiclePose): Vec2 {
+  const spec = vehicleSpec(car), rx = Math.cos(car.heading), rz = Math.sin(car.heading);
+  const dx = point.x - car.x, dz = point.z - car.z;
+  const x = Math.max(-spec.width / 2, Math.min(spec.width / 2, dx * rx + dz * rz));
+  const z = Math.max(-spec.length / 2, Math.min(spec.length / 2, -dx * rz + dz * rx));
+  return { x: car.x + x * rx - z * rz, z: car.z + x * rz + z * rx };
+}
+
 /** Preserve legacy door spacing while clearing larger bodies and their ends. */
 export function vehicleExitPositions(car: VehiclePose, sideMinimum = 2.5, endMinimum = 3.8): Vec2[] {
   const spec = vehicleSpec(car), side = Math.max(sideMinimum, spec.width / 2 + .9), end = Math.max(endMinimum, spec.length / 2 + .9);

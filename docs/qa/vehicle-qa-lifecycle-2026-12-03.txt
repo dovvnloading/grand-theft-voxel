@@ -1,0 +1,64 @@
+Vehicle lifecycle QA: final implementation results
+Baseline: 9014db4aa5092b909421ad1e248a1070a71f6977
+Working branch: qa/all-vehicles-2026-12-03
+Final source state: closest vehicle surface interactions plus player/body separation with 0.6m world endpoint clearance.
+This file records command results, not an unabridged console log.
+
+FOCUSED EXISTING TEST COMMAND (executed after the final endpoint correction)
+Working directory: /workspace/scratch/1cac3206bdca/grand-theft-voxel-qa
+node --import tsx --test tests/combat.test.ts tests/vehicle-destruction.test.ts tests/violence-integration.test.ts
+Result: 46 tests, 45 passed, 1 failed, 0 skipped, 0 cancelled.
+Duration: 17790.572415 ms. Exit code: 1.
+Failing existing test: a prior collision cannot suppress the first witnessed shot and its hit and noise count as one violent report
+Failure location: tests/violence-integration.test.ts:333
+Expected disturbance.incidents.length: 2. Actual: 1.
+The same single test was executed on unchanged baseline 9014db4 and failed identically.
+Baseline confirmation command:
+node --import tsx --test --test-name-pattern='a prior collision cannot suppress' tests/violence-integration.test.ts
+Baseline result: 1 test, 0 passed, 1 failed. Exit code: 1.
+
+DIRECT MANUAL REPRODUCTIONS (existing createGame/stepGame APIs; no test files added)
+Open world: bounds +/-200; no roads/obstacles; starter (0,0); unrelated mission locations +/-150.
+State: one undriven starter car; player on foot; no crowd/actors; city.freeRoam=true.
+Input timestep: FIXED_STEP=1/60.
+
+1. Parked Aster body collision:
+Player (-3,0), moveX=1 for 40 ticks.
+Baseline: player x=1.4710455076283324e-15, z=0, health=100; vehicle overlap depth=1.4499999999999984.
+Patched: player x=-1.451, z=0, health=100; vehicle overlap=null.
+
+2. Intercity Coach front repair:
+Coach at (0,0), heading=0, condition=50. Player (0,-5.9), repair-kit, attack=true, aimZ=1.
+Body distance=0.9000000000000004m; center distance=5.9m; kit range=5m.
+Baseline: condition=50; ammo 1->1; item_unneeded event.
+Patched: condition=95; ammo 1->0; weapon_repair event.
+
+3. Intercity Coach fire suppression:
+Coach at (0,0), heading=0, condition=20; damage burning=true, heat=1, fireTime=6.
+Player (0,-10.5), extinguisher, attack=true, aimZ=1.
+Center distance=10.5m; rendered front flame distance=7.8m; body distance=5.5m; spray range=9m.
+Baseline after one tick: condition=19.93791111111111; fireTime=6.016666666666667; burning=true; ammo 50->50.
+Patched after one tick: condition=20; fireTime=0; burning=false; ammo 50->49; vehicle_extinguished event.
+
+4. Intercity Coach front melee:
+Coach condition=100; player (0,-5.9); crowbar; attack=true; aimZ=1.
+Baseline: condition remains 100; weapon_melee event without impact.
+Patched: condition=91.875; weapon_melee and damage_impact events.
+
+FINAL EDGE OBSERVATIONS (after 0.6m endpoint correction)
+5. Rotated Coach side: heading=pi/4; right=(cos(h),sin(h)); player=-3.25*right; move=right for 60 ticks.
+Player=(-1.2381439738576447,-1.2381439738576445); body gap=0.5009999999999999; overlap=null; health=100.
+6. Rotated Coach repair: same heading; player=(sin(h)*5.9,-cos(h)*5.9); aim=(-sin(h),cos(h)); condition=50.
+Body gap=0.9000000000000004; condition=95; kit ammo=0.
+7. Wall/body pinch approach: wall center=(-2.5,0), width=.5, depth=16, height=4; Aster center=(-.25,0); player=(-1.6,-3); moveZ=1 for 100 ticks.
+Player=(-1.6470599493555953,-2.1261380146772595); wall surface gap=0.6029400506444047; vehicle gap=.501; overlap=null; health=100.
+8. Injury cooldown: Aster at (0,0); player=(-3,0), health=80, damageCooldown=1.2; moveX=1 for 40 ticks.
+Player=(-1.451,0); health=80; cooldown=0.5333333333333325; overlap=null.
+
+FINAL DIFF
+game/core/combat.ts: 20 added, 10 removed.
+game/core/simulation.ts: 27 added, 0 removed.
+game/core/vehicle-footprint.ts: 9 added, 0 removed.
+git diff --check: clean.
+No test/check/CI files changed. No commit or push performed by lifecycle agent.
+Independent static review completed by vehicle_render_review agent.

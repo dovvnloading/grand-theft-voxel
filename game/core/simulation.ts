@@ -724,6 +724,32 @@ function resolveFoot(p: Vec2, w: WorldDefinition, index = worldCollisionIndex(w)
   for (let pass = 0; pass < 2; pass++) for (const box of index.query(p.x - .6, p.z - .6, p.x + .6, p.z + .6)) { const hit = circleBox(p, 0.6, box); if (hit) { p.x += hit.nx * hit.depth; p.z += hit.nz * hit.depth; } }
 }
 
+/** Parked bodies and gentle contacts stay solid even during injury immunity. */
+function resolveFootVehicles(s: GameState, w: WorldDefinition, previous: Vec2): void {
+  const p = s.player, index = worldCollisionIndex(w);
+  const canMove = (target: Vec2) => !blocked(target, .6, w, index) && clearFootSegment(p, target, w);
+  for (let pass = 0; pass < 4; pass++) {
+    let moved = false;
+    for (const car of s.vehicles) {
+      const hit = pointVehicleContact(p, .5, car); if (!hit) continue;
+      const before = copyPoint(p), target = { x: p.x + hit.nx * (hit.depth + .001), z: p.z + hit.nz * (hit.depth + .001) };
+      if (canMove(target)) { p.x = target.x; p.z = target.z; }
+      else {
+        const x = { x: target.x, z: p.z };
+        if (canMove(x)) p.x = x.x;
+        const z = { x: p.x, z: target.z };
+        if (canMove(z)) p.z = z.z;
+      }
+      moved ||= distance(before, p) > 1e-7;
+    }
+    if (!moved) break;
+  }
+  // A tight queue may make the separating directions disagree. Retain a safe
+  // previous footstep rather than crossing a wall or oscillating through cars.
+  if (s.vehicles.some(car => pointVehicleContact(p, .5, car)) && canMove(previous)
+    && s.vehicles.every(car => !pointVehicleContact(previous, .5, car))) Object.assign(p, previous);
+}
+
 function damageVehicle(s: GameState, car: VehicleState, impulse: number, x: number, z: number, dx: number, dz: number, scrape = false, collisionSurface?: VehicleCollisionSurface) {
   if (impulse < 3.5 || car.damageCooldown > 0 || car.health <= 0) return;
   if (car.id === MARR_CAR) { alarmCourtesy(s); return; }
@@ -1647,6 +1673,7 @@ export function stepGame(s: GameState, input: GameInput, dt: number, w: WorldDef
         impact: { source: 'vehicle', targetId: 'player', targetKind: 'player', instigatorId: car.id, directionX: hit.nx, directionZ: hit.nz,
           damage, fatal: s.player.health === 0, strength: Math.min(1, hit.closingSpeed / 22) } });
     }
+    resolveFootVehicles(s, w, beforeFoot);
   }
   stepVehicleFires(s, dt, w);
   stepSupplies(s, w, (text, weapon) => supplyPickedUp(s, w, text, weapon));
