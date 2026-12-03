@@ -71,7 +71,7 @@ export function steerStep(p: Vec2, dx: number, dz: number, speed: number, bodies
     for (const b of bodies) {
       const rx=b.person.x-p.x, rz=b.person.z-p.z, current=rx*rx+rz*rz;
       const endX=rx-x*stride*pace, endZ=rz-z*stride*pace;
-      if (endX*endX+endZ*endZ < Math.min(.98**2,current)-1e-7) return false;
+      if (endX*endX+endZ*endZ < Math.min((clearance-.10)**2,current)-1e-7) return false;
       const vx=x*speed*pace-b.vx, vz=z*speed*pace-b.vz;
       const t=Math.max(0,Math.min(horizon,(rx*vx+rz*vz)/(vx*vx+vz*vz || 1)));
       if ((rx-vx*t)**2+(rz-vz*t)**2 < Math.min(clearance*clearance,current)-1e-6) return false;
@@ -79,24 +79,19 @@ export function steerStep(p: Vec2, dx: number, dz: number, speed: number, bodies
     return true;
   };
   const preferred=passingSide.get(p) ?? 1;
-  const pick=(clearance:number) => {
-    for (const [c,s] of choices) {
-      const turn=s*preferred, x=ux*c-uz*turn, z=uz*c+ux*turn;
-      // A straight follower can match the front walker's pace without stopping.
-      for (const pace of (clearance < spacing ? squeezePaces : s===0 ? straightPaces : turnPaces)) {
-        if (!safe(x,z,pace,clearance)) continue;
-        const probe = s===0 ? stride*pace : Math.max(stride*pace,Math.min(.7,speed*horizon));
-        if (!clear(p.x+x*probe,p.z+z*probe,s!==0)) continue;
-        if (s!==0) passingSide.set(p, turn>0 ? 1 : -1);
-        return {x:x*stride*pace,z:z*stride*pace};
-      }
+  for (const [c,s] of choices) {
+    const turn=s*preferred, x=ux*c-uz*turn, z=uz*c+ux*turn;
+    // A straight follower can match the front walker's pace without stopping.
+    for (const pace of (s===0 ? straightPaces : turnPaces)) {
+      if (!safe(x,z,pace,spacing)) continue;
+      const probe = s===0 ? stride*pace : Math.max(stride*pace,Math.min(.7,speed*horizon));
+      if (!clear(p.x+x*probe,p.z+z*probe,s!==0)) continue;
+      if (s!==0) passingSide.set(p, turn>0 ? 1 : -1);
+      return {x:x*stride*pace,z:z*stride*pace};
     }
-  };
-  // Wide pavement permits a comfortable passing distance. At a pinch point
-  // slow down and try shoulder clearance before asking the pedestrian to wait.
-  return pick(spacing) ?? (spacing>1.08 ? pick(1.08) : undefined);
+  }
 }
-const straightPaces=[1,.65], turnPaces=[1], squeezePaces=[.65];
+const straightPaces=[1,.65], turnPaces=[1];
 
 /** A diversion off a sidewalk cannot borrow a live traffic lane. */
 export function entersRoad(p: Vec2, x: number, z: number, w: WorldDefinition) {
