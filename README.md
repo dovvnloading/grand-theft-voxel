@@ -135,11 +135,11 @@ Five stations travel with you. Original music, station IDs and local announcemen
 | **96.6 FM · Saint FM** | House and two-step from under the Palace marquee. |
 | **102.3 FM · Iron Radio** | Industrial, post-punk and garage from the shop floor. |
 | **740 AM · WVB Civic** | Road notices, ferry reminders and civic instrumentals. |
-| **88.1 FM · Dead Air** | *Public Nuisance*, a late-night call-in show hosted by Ada and Static, with basement dub and breakbeats between episodes. |
+| **88.1 FM · Dead Air** | *Public Nuisance* with Ada and Static. Night news, listener mail, a tow-lot tape, five callers and local dubplates between broadcasts. |
 
 Tune with **[ / ]**, the controller’s **D-pad**, or the driving HUD. **R** switches the radio on or off.
 
-On *Public Nuisance*, a city complaint line starts charging by the call. An undertaker just wants his blanket back. [Episode script and cast](docs/dead-air-public-nuisance.md)
+On *Public Nuisance*, a city complaint line starts charging by the call. An undertaker wants his blanket back, and Static has taken a check that might cover the station’s rent. [Full broadcast script](docs/dead-air-full-broadcast.md) · [Cast](docs/dead-air-public-nuisance.md#cast-and-direction)
 
 **The people on the other end have voices, too.** The opening and Tess’s recovery job play through recorded calls and in-person conversations, with timed captions. The next voice might be a friend at the workshop—or someone waiting at the yard.
 

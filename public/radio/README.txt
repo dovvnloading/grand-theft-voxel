@@ -29,7 +29,7 @@ WVB Civic 740 AM — Acid jazz
   Last Ferry Bulletin
 
 Dead Air 88.1 FM — Call-in talk and jungle
-  Public Nuisance with Ada Kline and Static Renn (eight segments, five callers)
+  Public Nuisance with Ada Kline and Static Renn (29 segments, five callers)
   Third Rail Dubplate
   Return Receipt
   Payphone B-Side
@@ -42,8 +42,9 @@ original scripts. Each announcement has two on-air takes. The tuning cue uses
 synthesized noise and tone.
 
 Public Nuisance is an original scripted episode performed with Eleven v4
-Dialogue. Its caller filters, line noises, switches and sponsor jingle were
-made for this mix. The Dead Air musical ID returns at the top and close.
+Dialogue. Its handset channels, field cassette, desk sounds, ad music and
+news cues were produced for this mix. The Dead Air musical ID returns at the
+top and close.
 
 This audio is supplied for playback in Rising Tides: Syndicate. The game's
 AGPL-3.0-only license applies to its software. The recordings carry separate

@@ -2,6 +2,8 @@
 
 **Dead Air 88.1 FM | Vesper Bay, October 1998**
 
+These eight scenes air as part of the [full Public Nuisance broadcast](dead-air-full-broadcast.md).
+
 The city has put a pay line between itself and the people who clean up after it. A graveyard-shift plumber calls about a sink. By the time the city phones in to correct her, the station has a stack of matching receipts. Static wants a good hour of radio. Ada wants enough details to go knock on a door in the morning.
 
 ## Cast and direction

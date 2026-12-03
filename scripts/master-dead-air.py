@@ -1,4 +1,4 @@
-"""Master Public Nuisance from the eight exported Eleven v4 dialogue takes."""
+"""Master Public Nuisance from its exported Eleven v4 dialogue takes."""
 
 import argparse
 import json
@@ -18,6 +18,8 @@ SEGMENTS = ('open', 'pressure', 'parking', 'sponsor', 'lost', 'adjustment', 'qua
 LINES = {
     'pressure': (315, 3500, .0050), 'parking': (255, 3720, .0023), 'lost': (410, 3220, .0056),
     'adjustment': (240, 3900, .0021), 'quarters': (300, 3730, .0031),
+    'dot-return': (335, 3440, .0046), 'jo-return': (390, 3220, .0051),
+    'ruth-return': (285, 3700, .0034), 'len-return': (255, 3660, .0028),
 }
 
 # Start times from the waveform and word timings, including breaths and reactions.
@@ -92,10 +94,9 @@ def level_voice(samples, direction):
     return np.tanh(samples * 10 ** ((trim_db + curve_db) / 20) * 1.4) / 1.4
 
 
-def mix_voices(segment, dry, rng):
+def mix_voices(segment, dry, turns, rng):
     wide = band(dry, 80, 10200)
     mixed = wide.copy()
-    turns = TURNS[segment]
     end_times = [start for start, _, _ in turns[1:]] + [len(dry) / RATE]
     caller_windows = []
     for (start, position, direction), end in zip(turns, end_times):
@@ -106,7 +107,16 @@ def mix_voices(segment, dry, rng):
             voice = level_voice(telephone, direction)
             voice += band(rng.normal(size=len(voice)), low, high) * noise
             voice += noise * .21 * np.sin(2 * np.pi * 360 * np.arange(len(voice)) / RATE)
+            if segment == 'ruth-return':
+                time = np.arange(len(voice)) / RATE
+                voice += .004 * band(rng.normal(size=len(voice)), 290, 510) * (.55 + .45 * np.sin(5 * time))
             caller_windows.append((start, end))
+        elif position == 'tape':
+            tape = band(dry[part], 160, 4300)
+            samples = np.arange(len(tape))
+            flutter = np.interp(samples + 4 * np.sin(2 * np.pi * 4.7 * samples / RATE), samples, tape)
+            voice = level_voice(np.tanh(2.5 * flutter) / 2.5, direction)
+            voice += .004 * band(rng.normal(size=len(voice)), 280, 3650)
         else:
             voice = level_voice(wide[part], direction)
         mixed[part] += ramp(voice - wide[part], .013, .013)
@@ -115,9 +125,11 @@ def mix_voices(segment, dry, rng):
 
 def add(audio, at, sound):
     start = round(at * RATE)
-    length = min(len(sound), len(audio) - start)
+    skip = max(0, -start)
+    start = max(0, start)
+    length = min(len(sound) - skip, len(audio) - start)
     if length > 0:
-        audio[start:start + length] += sound[:length]
+        audio[start:start + length] += sound[skip:skip + length]
 
 
 def relay(rng, level):
@@ -141,11 +153,79 @@ def ad_bed(audio):
         add(audio, at, ramp(organ * level, .008, .09))
 
 
-def mix(segment, dry, imaging):
-    rng = np.random.default_rng(881 + SEGMENTS.index(segment))
-    head = {'open': .64, 'sponsor': .33, 'pressure': .29, 'lost': .29, 'quarters': .29}.get(segment, .07)
-    tail = {'close': 1.17, 'sponsor': .31}.get(segment, .18)
-    voice, caller_windows = mix_voices(segment, dry, rng)
+def tone(note, duration, level, attack, release, harmonics=(1, .26, .08)):
+    time = np.arange(round(duration * RATE)) / RATE
+    phase = 2 * np.pi * 440 * 2 ** ((note - 69) / 12) * time
+    wave = sum(strength * np.sin((index + 1) * phase) for index, strength in enumerate(harmonics))
+    return ramp(level * wave, attack, release)
+
+
+def paper(rng, level=.035):
+    return ramp(level * band(rng.normal(size=round(RATE * .29)), 620, 4200), .021, .17)
+
+
+def scene_effects(segment, audio, starts, rng):
+    if segment == 'money-jar':
+        # Loose change hits glass as Static takes the jar off the desk.
+        for at, note in [(.04, 87), (.092, 81), (.139, 92), (.18, 78), (.29, 87)]:
+            add(audio, at, tone(note, .19, .076, .002, .183, (1, .41, .08)))
+    elif segment == 'night-desk':
+        for at, note in [(.03, 61), (.19, 66), (.35, 70)]:
+            add(audio, at, tone(note, .25, .036, .023, .10, (1, .58, .3, .1)))
+        add(audio, starts[0] - .11, paper(rng, .021))
+    elif segment == 'receipt-game':
+        for index, level in [(0, .063), (2, .045), (4, .036)]:
+            add(audio, starts[index] - .13, tone(88, .32, level, .002, .30))
+    elif segment == 'tow-tape':
+        add(audio, starts[1] - .05, relay(rng, .046))
+        add(audio, starts[2] - .05, relay(rng, .057))
+        street = band(rng.normal(size=round(RATE * 1.3)), 190, 930)
+        add(audio, starts[1], ramp(street * .014, .12, .55))
+    elif segment == 'fresh-start':
+        # The director cues Ada to pull this bed down at the sixth turn.
+        for at in np.arange(.04, starts[5] - .35, .47):
+            beat = round(at / .47)
+            note = (60, 64, 67, 69, 65, 64, 67, 71)[beat % 8]
+            level = .037 if beat < 4 else .013
+            add(audio, at, tone(note, .44, level, .015, .13))
+            if beat % 4 == 0:
+                add(audio, at, paper(rng, .017))
+    elif segment in ('return-address', 'letterbox', 'receipt-read', 'booth-rent'):
+        add(audio, .03, paper(rng))
+    elif segment == 'culture':
+        for at, note in [(.015, 51), (.17, 55), (.33, 57)]:
+            add(audio, at, tone(note, .32, .026, .008, .27))
+            add(audio, at, paper(rng, .017))
+    elif segment == 'jo-return':
+        passing_car = band(rng.normal(size=round(RATE * 2.4)), 320, 1150)
+        add(audio, starts[0] + .42, ramp(passing_car * .010, .50, 1.40))
+    elif segment == 'training':
+        for at in np.arange(.09, starts[6] - .5, .84):
+            note = (55, 62, 67, 62, 57, 65, 69, 65)[round(at / .84) % 8]
+            add(audio, at, tone(note, .79, .013, .03, .41))
+    elif segment == 'prize-drawer':
+        add(audio, .06, tone(85, .42, .057, .002, .38))
+        add(audio, starts[1] - .23, paper(rng, .046))
+    elif segment == 'len-return':
+        add(audio, starts[-1] + .15, relay(rng, .044))
+    elif segment == 'last-tide':
+        for at, chord in [(starts[-2], (45, 57, 64)), (starts[-1], (43, 55, 62))]:
+            for note in chord:
+                add(audio, at, tone(note, min(3.8, len(audio) / RATE - at), .015, .55, 1.2))
+        add(audio, len(audio) / RATE - .18, relay(rng, .024))
+
+
+def mix(segment, dry, imaging, turns):
+    seed = SEGMENTS.index(segment) if segment in SEGMENTS else sum(map(ord, segment))
+    rng = np.random.default_rng(881 + seed)
+    head = {
+        'open': .64, 'sponsor': .33, 'pressure': .29, 'lost': .29, 'quarters': .29,
+        'money-jar': .28, 'night-desk': .56, 'receipt-game': .23, 'fresh-start': .45,
+        'culture': .58, 'prize-drawer': .38, 'dot-return': .31, 'jo-return': .32,
+        'ruth-return': .28, 'len-return': .29,
+    }.get(segment, .12 if segment not in SEGMENTS else .07)
+    tail = {'close': 1.17, 'sponsor': .31, 'last-tide': .32}.get(segment, .18)
+    voice, caller_windows = mix_voices(segment, dry, turns, rng)
     room = band(rng.normal(size=len(dry)), 105, 7800) * .0011
     audio = np.pad(ramp(voice + room, .004, .08), (round(head * RATE), round(tail * RATE)))
 
@@ -164,6 +244,7 @@ def mix(segment, dry, imaging):
         add(audio, len(audio) / RATE - 1.62, ramp(imaging * .40, .37, .16))
     if segment == 'sponsor':
         ad_bed(audio)
+    scene_effects(segment, audio, [head + start for start, _, _ in turns], rng)
     return audio
 
 
@@ -196,18 +277,23 @@ def main():
     parser.add_argument('source', type=Path, help='Original MP3 exports named da-pn-<segment>.mp3')
     parser.add_argument('radio', type=Path, help='Radio directory with the existing manifest and Dead Air ID')
     parser.add_argument('--ffmpeg', default='ffmpeg')
+    parser.add_argument('--cues', type=Path, help='Scene-to-turn JSON for the expanded episode')
     args = parser.parse_args()
+    scene_turns = json.loads(args.cues.read_text(encoding='utf-8')) if args.cues else TURNS
     manifest_path = args.radio / 'manifest.json'
     manifest = json.loads(manifest_path.read_text(encoding='utf-8'))
     imaging = band(decode(args.ffmpeg, args.radio / 'id-dead-air.mp3'), 100, 6800)
     report = {}
     with TemporaryDirectory(dir=args.radio) as stage:
         stage = Path(stage)
-        for segment in SEGMENTS:
+        for segment, turns in scene_turns.items():
             key = 'da-pn-' + segment
-            dry = decode(args.ffmpeg, args.source / (key + '.mp3'))
+            source = args.source / (key + '.wav')
+            if not source.is_file():
+                source = args.source / (key + '.mp3')
+            dry = decode(args.ffmpeg, source)
             target = stage / (key + '.mp3')
-            report[key] = master(args.ffmpeg, mix(segment, dry, imaging), stage / 'working.wav', target)
+            report[key] = master(args.ffmpeg, mix(segment, dry, imaging, turns), stage / 'working.wav', target)
             manifest[key] = report[key]['seconds']
         for key in report:
             name = key + '.mp3'

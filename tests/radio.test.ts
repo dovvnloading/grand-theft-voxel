@@ -55,16 +55,18 @@ test('the dial shares airtime across stations and freezes when paused', () => {
 test('Dead Air plays the full show before each rotating record', () => {
   const deadAir = RADIO_STATIONS[4];
   const recordings = Object.fromEntries([...PUBLIC_NUISANCE, ...deadAir.tracks].map(([id]) => [id, 10]));
+  const spokenDuration = PUBLIC_NUISANCE.length * 10;
+  const broadcastSlot = spokenDuration + 10;
   for (const [recordIndex, [recordId]] of deadAir.tracks.entries()) {
-    const episodeStart = recordIndex * 90;
+    const episodeStart = recordIndex * broadcastSlot;
     for (const [sceneIndex, [id, title]] of PUBLIC_NUISANCE.entries()) {
       assert.deepEqual(onAir(deadAir, recordings, episodeStart + sceneIndex * 10 + 3), {
         id, title, duration: 10, offset: 3, spoken: true,
       });
     }
-    assert.equal(onAir(deadAir, recordings, episodeStart + 80)?.id, recordId);
+    assert.equal(onAir(deadAir, recordings, episodeStart + spokenDuration)?.id, recordId);
   }
-  assert.equal(onAir(deadAir, recordings, 450)?.id, 'da-pn-open');
+  assert.equal(onAir(deadAir, recordings, broadcastSlot * deadAir.tracks.length)?.id, 'da-pn-open');
   assert.equal(onAir(deadAir, { ...recordings, 'da-pn-open': 0 }, 0)?.id, 'mus-da-04');
 });
 
@@ -74,7 +76,7 @@ test('Dead Air leaves its callers in order and ducks the broadcast for priority 
   const radio = new RadioSchedule();
   const talking = { ...frame, station: deadAir, district: 'low-ward' as const };
   assert.equal(radio.update({ ...talking, dt: 9 }, recordings).track?.id, 'da-pn-open');
-  const duringScene = radio.update({ ...talking, dt: 6 }, recordings);
+  const duringScene = radio.update({ ...talking, dt: 16 }, recordings);
   assert.equal(duringScene.track?.id, 'da-pn-pressure');
   assert.equal(duringScene.level, talking.volume);
   assert.equal(duringScene.secondary, undefined);
@@ -82,6 +84,8 @@ test('Dead Air leaves its callers in order and ducks the broadcast for priority 
   const duringPursuit = radio.update({ ...talking, dt: 1, priority: true }, recordings);
   assert.equal(duringPursuit.track?.offset, 6);
   assert.equal(duringPursuit.level, talking.volume * .33);
+  const firstCalls = new Set(['da-pn-pressure', 'da-pn-parking', 'da-pn-lost', 'da-pn-adjustment', 'da-pn-quarters']);
+  assert.deepEqual(PUBLIC_NUISANCE.map(([id]) => id).filter(id => firstCalls.has(id)), [...firstCalls]);
 });
 
 test('every shipped preset rotates through at least five playable songs', () => {
@@ -89,6 +93,7 @@ test('every shipped preset rotates through at least five playable songs', () => 
   const shipped = JSON.parse(readFileSync(new URL('manifest.json', release), 'utf8'));
   for (const [id] of PUBLIC_NUISANCE) assert.ok(shipped[id] > 0, id);
   const episodeDuration = PUBLIC_NUISANCE.reduce((total, [id]) => total + shipped[id], 0);
+  assert.ok(episodeDuration >= 25 * 60, `Public Nuisance has ${episodeDuration.toFixed(1)} seconds of airtime`);
   for (const station of RADIO_STATIONS) {
     const playable = station.tracks.filter(([id]) => Number.isFinite(shipped[id]) && shipped[id] > 0);
     assert.ok(playable.length >= 5, `${station.name} has ${playable.length} playable songs`);
