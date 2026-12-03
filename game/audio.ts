@@ -1,3 +1,4 @@
+import { HomeSoundscape, type InteriorFrame } from './home-soundscape';
 import { HomeFoley, type HomeFoleyCue } from './home-foley';
 import { OpeningVoicePlayer } from './opening-voice';
 import { STREET_JOB_TURNS, streetJobRecording } from './street-job-takes';
@@ -47,6 +48,7 @@ const MAGAZINE_PHASES = [.20, .56, .84] as const;
 const SCATTERGUN_PHASES = [.22, .43, .64, .84] as const;
 
 export interface AudioFrame {
+  home?:InteriorFrame;
   broadcast?: ReturnType<typeof nightBroadcast>;
   speed: number;
   throttle: number;
@@ -99,7 +101,10 @@ export class AudioEngine {
   opening?: OpeningVoicePlayer;
   private testimony?: OpeningVoicePlayer;
   private homeFoley?: HomeFoley;
+  private homeRoom?:HomeSoundscape;
+  private homeOutput?:AudioNode;
   home(cue: HomeFoleyCue): void { if (this.enabled && (!this.paused || cue === 'cabinet')) this.homeFoley?.play(cue); }
+  tuneHome() { return this.homeRoom?.tune(); }
   private arsenal?: WeaponSoundBank;
   private city?: CitySoundBank;
   streetReaction(ped: StreetSpeaker, cue: string, caption: (active:boolean)=>void): void {
@@ -205,7 +210,7 @@ export class AudioEngine {
 
   setEnabled(enabled: boolean): void {
     this.enabled = enabled;
-    if (!enabled) { this.clearCombatAudio(); this.arsenal?.silence(); this.city?.silence(); this.testimony?.stop(); }
+    if (!enabled) { this.homeRoom?.pause(); this.clearCombatAudio(); this.arsenal?.silence(); this.city?.silence(); this.testimony?.stop(); }
     this.refreshMaster();
     if (enabled && this.context?.state === 'suspended') {
       void this.context.resume().catch(() => undefined);
@@ -259,7 +264,7 @@ export class AudioEngine {
     if (paused) this.clearCombatAudio();
     this.opening?.setPaused(paused);
     if (paused) this.testimony?.stop();
-    if (paused) { this.arsenal?.silence(); this.city?.silence(); this.homeFoley?.silence(); }
+    if (paused) { this.homeRoom?.pause(); this.arsenal?.silence(); this.city?.silence(); this.homeFoley?.silence(); }
     this.refreshMaster();
     if (this.context) this.nextStep = this.context.currentTime + 0.07;
   }
@@ -278,6 +283,10 @@ export class AudioEngine {
       this.testimony?.setListener(listener, frame.inVehicle);
     }
     this.syncTestimony(frame.broadcast);
+    if(frame.home && this.enabled && !frame.paused && this.homeOutput && typeof context.createMediaElementSource==='function' && typeof context.createConvolver==='function') {
+      this.homeRoom ??= new HomeSoundscape(context,this.homeOutput);
+      this.homeRoom.update(frame.home);
+    } else if(this.homeRoom) this.homeRoom.pause();
     const dt = clamp(now - (this.lastUpdate || now), 0, .1);
     this.lastUpdate = now;
     const city = listener && this.enabled && !frame.paused ? this.city : undefined;
@@ -737,7 +746,7 @@ export class AudioEngine {
     this.disposed = true;
     this.opening?.dispose();
     this.testimony?.dispose();
-    this.homeFoley?.dispose();
+    this.homeRoom?.dispose(); this.homeFoley?.dispose();
     this.arsenal?.dispose();
     this.city?.dispose();
     for (const source of this.voices) this.stopVoice(source);
@@ -771,7 +780,7 @@ export class AudioEngine {
     limiter.ratio.value = 4;
     limiter.attack.value = 0.006;
     limiter.release.value = 0.21;
-    limiter.connect(this.master);
+    limiter.connect(this.master); this.homeOutput=limiter;
     this.opening = new OpeningVoicePlayer(context, limiter);
     this.opening.setPaused(this.paused);
     const microphone = this.keep(context.createGain());

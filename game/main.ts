@@ -478,6 +478,10 @@ function handleEvent(event: GameEvent): void {
   if (event.key.startsWith('home_')) {
     if (event.key === 'home_call') {
       ui.queueDialogue(HOME_CALL, false, 'home_call'); radioPriority = 4;
+    } else if (event.key === 'home_record') {
+      const title = audio.tuneHome();
+      ui.notify(settings.radioEnabled && settings.music && title ? title : 'Radio switched off', 'FLAT 4 RADIO', 3);
+      return;
     } else if (event.key === 'home_cabinet') {
       ui.showCabinet(state); screen('cabinet'); audio.home('cabinet'); return;
     } else if (event.key === 'home_blocked') {
@@ -778,6 +782,7 @@ function frame(now: number): void {
     horn: !!vehicle && started && input.horn,
     // Reload handling follows the simulation clock, so a cancelled reload stays silent.
     combat: current.combat, indoors: !!current.safehouse.inside,
+    home: current.safehouse.inside ? {listener:current.safehouse.inside, music:settings.radioEnabled?settings.music:0, parked:!!current.safehouse.garage, speaking:ui.dialogueBusy} : undefined,
     ...(started ? cityAudioContext(current, listener, vehicle) : {}),
     ...(current.safehouse.inside ? { crowd: [], traffic: [], patrol: undefined, panic: undefined, thunder: 0, snowCover: 0, rain: 0, wind: 0 } : {}),
   });

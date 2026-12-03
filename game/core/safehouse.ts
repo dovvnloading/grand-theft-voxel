@@ -4,7 +4,7 @@ import { resolveVehicleModel } from '../vehicle-catalog';
 import { TEST_DONE } from '../siren-test';
 import { farmWorking } from './bellwether';
 import { TRUCK_ID, WAGON_ID } from '../bellwether';
-import { HOME, ROOM_BOUNDS, ROOM_SOLIDS, garageParkingX, hasHomeKeys, type SafehouseState, type HomeRoom, type CabinetItem } from '../safehouse';
+import { FURNITURE, HOME, ROOM_BOUNDS, ROOM_SOLIDS, garageParkingX, hasHomeKeys, type SafehouseState, type HomeRoom, type CabinetItem } from '../safehouse';
 import { clearFootSegment } from './foot-navigation';
 import type { GameInput, GameState, Objective, Vec2, VehicleState, WorldDefinition } from './types';
 
@@ -29,13 +29,14 @@ export function homeObjective(s: GameState): Objective | undefined {
   if (h.stage === 'directions') return { title: 'Let yourself in', detail: 'Cross the street to West Tenements. Look for the green door marked 4, beside the garage.', target: HOME.door, label: 'WEST TENEMENTS · FLAT 4', progress: .75 };
 }
 
-type HomeAction = 'keys' | 'flat' | 'garage' | 'stairs' | 'street' | 'rest' | 'cabinet' | 'park' | 'drive' | 'exit' | 'blocked';
+type HomeAction = 'keys' | 'flat' | 'garage' | 'stairs' | 'street' | 'rest' | 'cabinet' | 'record' | 'park' | 'drive' | 'exit' | 'blocked';
 export function homeInteraction(s: GameState, w: WorldDefinition): { action: HomeAction; prompt: string } | undefined {
   const h = s.safehouse, p = h.inside, car = s.vehicles.find(v => v.id === s.player.vehicleId);
   if (p) {
     if (p.room === 'flat') {
       if (near(p, HOME.flatDoor)) return { action: 'street', prompt: 'Leave Flat 4' };
       if (near(p, HOME.flatStairs)) return { action: 'stairs', prompt: 'Go down to the garage' };
+      if (near(p, FURNITURE.radio, 1.45) && !near(p, HOME.cabinet, 1.25)) return { action: 'record', prompt: 'Tune the mantel radio' };
       if (near(p, HOME.cabinet)) return { action: 'cabinet', prompt: 'Open the steel cabinet' };
       if (near(p, HOME.bedside, 1.8)) return { action: 'rest', prompt: 'Rest and save' };
     } else {

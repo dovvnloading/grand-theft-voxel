@@ -13,6 +13,19 @@ Captured from the running game at its standard zoom in the visible Codex in-app 
 
 The empty bay shows the footprint of the parked car, the bench drain and the oil stain. At 390 × 844, the camera follows Mara past the bed and across to the cabinet. [Empty garage](garage-empty.jpg) · [Portrait bedroom](flat-portrait.jpg)
 
+## The mantel radio
+
+Four original instrumentals play from the radio beside the kitchen cabinet. Approach it and use the interaction key to tune to the next track. The same performance carries through the landing into the garage. The radio follows the game's music volume and radio switch.
+
+| Track | Sound |
+| --- | --- |
+| Last Ferry Home | Late-night port-city trip-hop |
+| Third Shift | Hammond-led garage soul |
+| Nobody on Channel Nine | Tape-delay dub |
+| Deposit Slip | Detuned college rock |
+
+The music comes from four individual WAV tracks exported together from **West Tenements — Flat 4 After Hours** in Suno Studio. Eight ElevenLabs recordings furnish the rooms: the fridge motor, radiator, sink and next-door neighbor upstairs, and the fluorescent ballast, cooling metal, drain and relay downstairs. The music masters are mono so that a stereo listener can locate the small radio. The game places the effects separately, with a short reflection upstairs and a longer concrete tail below.
+
 ## Gameplay checks
 
 - Continued the checkpoint after *The Wrong Car*, waited through Tess's one-way phone call, took the keys from the coffee tin at Bell Auto, walked across the street and unlocked the green door. The game fetched the phone treatment and Foley recordings during play. [Tess's cast and original in-game mix](../../23-character-voice-cast.md#flat-4--the-call-after-the-wrong-car)

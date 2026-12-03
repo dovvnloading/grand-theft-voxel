@@ -98,7 +98,11 @@ test('walk from the front door to the bed, cabinet, both landings and street aro
   assert.equal(interactionPrompt(s,WORLD),'Rest and save');
   walk(-1.85,-1.73); walk(4.65,-1.73); walk(4.65,-3.28);
   assert.equal(interactionPrompt(s,WORLD),'Open the steel cabinet');
-  walk(4.65,-2.0); walk(6.88,-2.0); walk(6.88,1.85); use(s);
+  walk(4.65,-2.0); walk(6.88,-2.0); walk(6.88,-3.02);
+  assert.equal(interactionPrompt(s,WORLD),'Tune the mantel radio');
+  use(s);
+  assert.equal(s.events.at(-1)?.key,'home_record');
+  walk(6.88,1.85); use(s);
   assert.equal(s.safehouse.inside!.room,'garage');
   walk(2.62,-2.60); walk(0,-2.60); walk(0,4.35);
   assert.equal(interactionPrompt(s,WORLD),'Leave the garage on foot'); use(s);

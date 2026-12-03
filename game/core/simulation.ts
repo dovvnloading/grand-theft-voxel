@@ -1067,6 +1067,7 @@ function interactHome(s: GameState, w: WorldDefinition): boolean {
     case 'street':
       Object.assign(s.player, h.inside?.room === 'flat' ? HOME.door : HOME.bay, { heading: Math.PI, moving: false, sprinting: false });
       h.inside = null; break;
+    case 'record': emit(s, 'vehicle', 'home_record'); return true;
     case 'cabinet': emit(s, 'vehicle', 'home_cabinet'); return true;
     case 'rest': s.player.health = 100; text = 'Rested. Health restored.'; break;
     case 'park': {
