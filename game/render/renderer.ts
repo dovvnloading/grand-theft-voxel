@@ -367,7 +367,8 @@ export class GameRenderer {
     const group = new THREE.Group(); group.name = actor.id;
     const incident = actor.role === 'incident-hostile' || actor.role === 'incident-local';
     const cast = incident ? storyActor(actor.id) ?? nightActor(state, actor.id) : undefined;
-    const outfit = actor.role === 'guard' || actor.role === 'officer' || actor.role === 'worker' ? actor.role : 'civilian';
+    const patrol = !!actor.pursuit?.carId;
+    const outfit = patrol && !actor.pursuit?.plainclothes ? 'patrol' : actor.role === 'guard' || actor.role === 'officer' || actor.role === 'worker' ? actor.role : 'civilian';
     const costume = cast && nightAppearance(state.night.active?.id ?? '',cast.name,actor.role==='incident-local');
     const storyLook = actor.id.startsWith('story-') && cast ? storyCostume(cast.name) : undefined;
     const body = createCharacterMesh(storyLook?.[0] ?? cast?.color ?? (actor.role === 'guard' ? 0x506270 : actor.role === 'officer' ? 0x2b3440 : 0x70887e), outfit, storyLook?.[1] ?? costume?.wardrobe, storyLook?.[2] ?? costume?.skin);
@@ -391,7 +392,7 @@ export class GameRenderer {
     const awareness = new THREE.Mesh(new THREE.PlaneGeometry(2.4, .09), overlay(0xffd781)); awareness.position.set(0, -.22, .01); awareness.renderOrder = 10;
     const labelCanvas = document.createElement('canvas'); labelCanvas.width = 256; labelCanvas.height = 48;
     const ctx = labelCanvas.getContext('2d')!; ctx.font = 'bold 28px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillStyle = actor.role === 'guard' ? '#f1cc91' : actor.role === 'officer' ? '#c4d8f6' : '#f3eadb';
-    const name = cast?.name ?? (incident ? actor.role === 'incident-hostile' ? 'HEAVY' : 'LOCAL' : actor.role === 'guard' ? 'CROWN' : actor.role === 'officer' ? 'BLUE ROOM' : 'KIAN');
+    const name = cast?.name ?? (incident ? actor.role === 'incident-hostile' ? 'HEAVY' : 'LOCAL' : actor.role === 'guard' ? 'CROWN' : patrol ? 'POLICE' : actor.role === 'officer' ? 'BLUE ROOM' : 'KIAN');
     if (incident) { ctx.lineWidth = 4; ctx.strokeStyle = '#211e20'; ctx.strokeText(name.toUpperCase(), 128, 24, 248); }
     ctx.fillText(name.toUpperCase(), 128, 24, 248);
     const labelTexture = new THREE.CanvasTexture(labelCanvas); labelTexture.colorSpace = THREE.SRGBColorSpace;
@@ -424,8 +425,14 @@ export class GameRenderer {
       view.gait += dt * (actor.moving ? actor.mode === 'chase' || actor.mode === 'following' ? 13 : 7 : 0);
       poseCharacter(view.body, view.gait, actor.moving ? 1 : 0, actor.mode === 'chase');
       const searching = actor.searchTimer > 0 && (actor.attention?.action === 'scan' || actor.attention?.action === 'investigate');
-      poseCharacterAction(view.body, { windup: actor.mode === 'windup' ? actor.actionTimer / .6 : 0, stunned: actor.mode === 'stunned' || actor.stunTimer > 0, downed: actor.mode === 'downed', retreating: actor.mode === 'retreat', strike: actor.mode === 'chase' && actor.attackCooldown > .72 ? (actor.attackCooldown - .72) / .18 : 0,
+      const aiming = actor.pursuit?.action === 'aim';
+      const recoil = this.reducedMotion ? 0 : (actor.pursuit?.recoil ?? 0) / .16;
+      const drawn = actor.health > 0 && (aiming || recoil > 0);
+      const restraining = actor.id === state.wanted.arrestingOfficerId && (actor.pursuit?.action === 'restrain' || state.wanted.captureTimer > 0);
+      poseCharacterAction(view.body, { windup: !aiming && actor.mode === 'windup' ? actor.actionTimer / .6 : 0, stunned: actor.mode === 'stunned' || actor.stunTimer > 0, downed: actor.mode === 'downed', retreating: actor.mode === 'retreat', strike: !actor.pursuit && actor.mode === 'chase' && actor.attackCooldown > .72 ? (actor.attackCooldown - .72) / .18 : 0,
+        tackling: actor.pursuit?.action === 'tackle', restraining, armed: drawn, weaponMode: drawn ? 'hitscan' : undefined, recoil,
         searching: searching && !actor.moving, circling: actor.mode === 'chase' && actor.attention?.action === 'circle' });
+      if (actor.pursuit?.carId) poseCharacterWeapon(view.body, drawn ? 'service-pistol' : 'unarmed', recoil);
       if (actor.id==='story-foreman') {
         const drawn=actor.health>0 && actor.mode!=='retreat' && actor.mode!=='downed';
         const recoil=this.reducedMotion?0:THREE.MathUtils.clamp((actor.attackCooldown-3.24)/.16,0,1);
@@ -455,7 +462,7 @@ export class GameRenderer {
       view.ring.rotation.z = actor.mode === 'stunned' && !this.reducedMotion ? this.time * 2.5 : hostile ? 0 : Math.PI / 4;
       view.warning.visible = actor.mode === 'windup'; view.warning.rotation.z = -heading;
       const committed = incidentHostile && actor.mode === 'windup' && actor.actionTimer <= .32 && nightActor(state,actor.id)?.behavior === 'bruiser';
-      view.warning.material.color.setHex(committed ? 0xffbe61 : 0xf06b50);
+      view.warning.material.color.setHex(aiming || committed ? 0xffbe61 : 0xf06b50);
       view.warning.scale.setScalar(committed ? 1.08 : .75 + (1 - Math.min(1, actor.actionTimer / .6)) * .25);
       view.cone.visible = guard && !['stunned', 'retreat', 'downed'].includes(actor.mode);
       if (view.cone.visible) {
@@ -635,6 +642,7 @@ export class GameRenderer {
     this.vehicleEffects.event(event);
     if (this.reducedMotion) return;
     if (event.key === 'weapon_fired' && event.shot) this.shake = Math.max(this.shake, WEAPONS[event.shot.weapon].impactStrength * .14);
+    if (event.key === 'police_tackle_land') this.shake = Math.max(this.shake, .19);
     if (event.effect?.kind === 'explosion') this.shake = Math.max(this.shake, Math.min(.28, event.effect.radius * .025));
     if (event.impact?.targetKind === 'player') this.shake = Math.max(this.shake, Math.min(.32, event.impact.strength * .32));
   }
@@ -760,8 +768,9 @@ export class GameRenderer {
     this.playerStride += dt * this.playerGait * (state.player.sprinting ? 16 : 10);
     poseCharacter(this.player, this.playerStride, this.playerGait, state.player.sprinting);
     // Exactly one arsenal is drawn at a time; each poses its own weapon.
-    const arsenalWeapon = state.arsenal.equipped;
-    const equipment = arsenalWeapon !== 'unarmed' ? undefined : weaponDefinition(state.combat.equipped);
+    const inCustody = state.recoveryReason === 'arrested' || state.recoveryReason === 'taken';
+    const arsenalWeapon = inCustody ? 'unarmed' : state.arsenal.equipped;
+    const equipment = arsenalWeapon !== 'unarmed' || inCustody ? undefined : weaponDefinition(state.combat.equipped);
     const armed = arsenalWeapon !== 'unarmed' || !!equipment;
     const actionDuration = equipment?.mode === 'melee' ? Math.max(.22, Math.min(.5, equipment.interval * .65)) : equipment?.mode === 'utility' ? .55 : .32;
     const equipmentAction = this.reducedMotion || !equipment ? 0 : Math.min(1, state.combat.actionTimer / actionDuration);
@@ -772,7 +781,7 @@ export class GameRenderer {
       // The catalog hand is empty while a street weapon is out; drawing it again plays its equip.
       this.weaponPresentation.update({ equipped: 'unarmed', shotSerial: state.combat.shotSerial, reloadProgress: null, dt, time, reducedMotion: this.reducedMotion });
     } else {
-      const equipped = vehicle || state.player.health <= 0 ? 'unarmed' : state.combat.equipped;
+      const equipped = vehicle || state.player.health <= 0 || inCustody ? 'unarmed' : state.combat.equipped;
       const detailed = isDetailedWeapon(equipped);
       const reloading = equipped !== 'unarmed' && state.combat.reloadTimer > 0;
       const pose = this.weaponPresentation.update({
@@ -784,7 +793,7 @@ export class GameRenderer {
       const recoil = detailed ? pose.recoil : this.reducedMotion ? 0 : state.combat.muzzleTimer / .09;
       const playerStunned = state.combat.statuses.some(status => status.targetKind === 'player' && status.kind === 'stun');
       poseCharacterAction(this.player, { stunned: playerStunned, strike: armed ? 0 : state.foot.attackTimer / .22, dodge: state.foot.dodgeTimer / .24,
-        sneaking: state.foot.sneaking, downed: state.player.health <= 0, armed, recoil, reloading, weaponMode: equipment?.mode, equipmentAction, weaponPose: detailed ? pose : undefined });
+        sneaking: state.foot.sneaking, downed: state.player.health <= 0, subdued: inCustody, armed, recoil, reloading, weaponMode: equipment?.mode, equipmentAction, weaponPose: detailed ? pose : undefined });
       poseCharacterWeapon(this.player, equipped, recoil, reloading, detailed ? pose : equipmentAction);
     }
     const displayedPosition = vehicle ? this.actors.get(vehicle.id)!.position : this.player.position;
@@ -795,7 +804,7 @@ export class GameRenderer {
     (this.playerRing.material as THREE.MeshBasicMaterial).opacity = vehicle ? .16 : .65;
     (this.playerRing.material as THREE.MeshBasicMaterial).color.setHex(state.combat.armor > 0 ? 0xeac588 : 0xf2e8d6);
     const aimHeading = Math.atan2(state.foot.aimX, -state.foot.aimZ);
-    this.aimArrow.visible = !vehicle && !titleMode && arsenalWeapon === 'unarmed';
+    this.aimArrow.visible = !vehicle && !titleMode && !inCustody && arsenalWeapon === 'unarmed';
     this.aimArrow.position.set(displayedPosition.x + state.foot.aimX * 1.85, .28, displayedPosition.z + state.foot.aimZ * 1.85);
     this.aimArrow.rotation.y = -aimHeading;
     this.aimArrow.material.color.setHex(state.combat.hitMarker > 0 ? 0xff8e7a : state.combat.reloadTimer > 0 ? 0xaaa29a : state.foot.sneaking ? 0xd8c8b4 : 0xf4dc9a);

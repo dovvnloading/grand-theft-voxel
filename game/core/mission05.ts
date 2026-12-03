@@ -9,6 +9,7 @@ import { equipWeapon } from './weapons';
 import { distanceToVehicle } from './vehicle-footprint';
 import { partnerPosition, searchWaypoint, seeOpponent, seesOpponent } from './enemy-attention';
 import { streetLineOfSight } from './street-senses';
+import { advanceTackle, footPursuit, subduePlayer, TACKLE_TIME } from './police-pursuit';
 import type { CourtesyStage, GameEvent, GameState, NpcState, Objective, Vec2, WorldDefinition } from './types';
 
 /** Simulation services M05 borrows. The mission owns its actors and its transitions. */
@@ -43,7 +44,7 @@ const distance = (a: Vec2, b: Vec2) => Math.hypot(a.x - b.x, a.z - b.z);
 const point = (p: Vec2): Vec2 => ({ x: p.x, z: p.z });
 const headingTo = (from: Vec2, to: Vec2) => Math.atan2(to.x - from.x, -(to.z - from.z));
 const position = (s: GameState): Vec2 => s.vehicles.find(car => car.id === s.player.vehicleId) ?? s.player;
-const officers = (s: GameState) => s.peds.filter(actor => actor.role === 'officer');
+const officers = (s: GameState) => s.peds.filter(actor => OFFICER_IDS.some(id => id === actor.id));
 const standing = (actor: NpcState) => actor.health > 0 && actor.mode !== 'retreat' && actor.mode !== 'downed';
 export const marrCar = (s: GameState) => s.vehicles.find(car => car.id === MARR_CAR);
 /** Officers exist only while the trap is set or sprung; afterwards they are scenery on the way out. */
@@ -145,10 +146,7 @@ function grab(s: GameState, officer: NpcState, hooks: Mission05Hooks): void {
   const left = R.grabsToTake - current.grabs;
   hooks.emit('mission', 'm05_grabbed', { value: current.grabs, x: s.player.x, z: s.player.z,
     text: left > 0 ? `Strike or dodge when they reach for you. ${left === 1 ? 'One more and they have you.' : 'Two more and they have you.'}` : 'Cuffs on.' });
-  if (current.grabs >= R.grabsToTake && s.recoveryTimer === 0) {
-    s.recoveryTimer = 1.6; s.recoveryReason = 'taken';
-    hooks.emit('recovery', 'm05_taken', { text: 'Taken. Marr’s men got the cuffs on. Back to the last checkpoint.' });
-  }
+  if (current.grabs >= R.grabsToTake) subduePlayer(s, officer, true, hooks.emit);
 }
 
 /** Where each man stands by the end of Marr's offer: behind her shoulders, on the side away from the car. */
@@ -171,9 +169,22 @@ function stepOfficer(officer: NpcState, s: GameState, dt: number, w: WorldDefini
   }
   if (!officersExpected(s.campaign.courtesy) && officer.mode !== 'retreat') officer.mode = 'retreat';
   if (officer.mode === 'retreat') { if (officer.stunTimer === 0) walkTo(officer, home, 3.2, dt, s, w, 1); return; }
-  if (officer.mode === 'stunned') { if (officer.stunTimer > 0) return; officer.mode = 'chase'; }
+  if (officer.mode === 'stunned') { if (officer.stunTimer > 0) return; officer.mode = 'chase'; officer.pursuit = undefined; }
   if (officer.mode === 'windup') {
+    if (officer.pursuit?.action === 'tackle') {
+      if (officer.actionTimer > 0 && !s.player.vehicleId) {
+        if (advanceTackle(s, officer, dt, w) && s.player.damageCooldown === 0) grab(s, officer, hooks);
+        return;
+      }
+      officer.pursuit = undefined; officer.mode = 'chase'; officer.attackCooldown = R.grabCooldown;
+      return;
+    }
     if (officer.actionTimer > 0) return;
+    if (courtesyGrabs(s) >= R.grabsToTake - 1 && !s.player.vehicleId) {
+      officer.pursuit = footPursuit(); officer.pursuit.action = 'tackle'; officer.actionTimer = TACKLE_TIME;
+      if (advanceTackle(s, officer, dt, w) && s.player.damageCooldown === 0) grab(s, officer, hooks);
+      return;
+    }
     const gap = distance(officer, s.player);
     const facing = ((s.player.x - officer.x) * Math.sin(officer.heading) - (s.player.z - officer.z) * Math.cos(officer.heading)) / Math.max(.1, gap);
     if (!s.player.vehicleId && gap < R.reach && facing > .2 && s.foot.dodgeTimer === 0 && s.player.damageCooldown === 0
@@ -215,7 +226,7 @@ export function updateCourtesy(s: GameState, dt: number, w: WorldDefinition, hoo
   const here = position(s), car = marrCar(s);
   // Marr leaves the frame on his own schedule; his men leave once Mara is gone.
   if (car && c.courtesy !== 'paged' && (distance(car, M05_SITE.exit) < 14 || distance(car, here) > 110)) s.vehicles = s.vehicles.filter(v => v !== car);
-  if (!officersExpected(c.courtesy) && officers(s).some(actor => distance(actor, here) >= 70)) s.peds = s.peds.filter(actor => actor.role !== 'officer' || distance(actor, here) < 70);
+  if (!officersExpected(c.courtesy)) s.peds = s.peds.filter(actor => !OFFICER_IDS.some(id => id === actor.id) || distance(actor, here) < 70);
   // The trap springs before his men move, so a punch at a waiting man starts the chase rather than a retreat.
   if (c.courtesy === 'paged' && s.recoveryTimer === 0) {
     const current = scene(s);
@@ -248,7 +259,7 @@ export function courtesyObjective(s: GameState): Objective | null {
     return { title: 'Break free', detail: `Marr’s men want you alive. Strike or dodge when they reach for you, then take any car or outrun them. Grabs ${courtesyGrabs(s)}/${R.grabsToTake}.`,
       target: ride ? point(ride) : null, label: ride ? M05_SITE.labels.escape : 'OUTRUN THEM', progress: .4 };
   }
-  if (c.courtesy === 'escape') return { title: 'Lose the unmarked cars', detail: 'They want you boxed in, not shot. Keep moving and break their line of sight until dispatch goes quiet.', target: null, label: M05_SITE.labels.pursuit, progress: .6 };
+  if (c.courtesy === 'escape') return { title: 'Lose the unmarked cars', detail: 'Keep moving and break their line of sight. They’ll get out and chase if you stop.', target: null, label: M05_SITE.labels.pursuit, progress: .6 };
   if (s.sideJob.active || s.city.active) return null;
   if (c.courtesy === 'return') return { title: 'Get back to Rook & Venn', detail: 'Denny is at the dispatch desk. Park and talk to him on foot.', target: DENNY_DESK, label: M05_SITE.labels.denny, progress: .85 };
   if (courtesyTalking(s)) return { title: 'Hear Marr out', detail: 'Stay by his car while he talks.', target: M05_SITE.car, label: M05_SITE.labels.talk, progress: .2 };

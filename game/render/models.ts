@@ -190,6 +190,7 @@ export function poseCharacter(model: THREE.Group, phase: number, amount: number,
 export function poseCharacterAction(model: THREE.Group, action: {
   strike?: number; dodge?: number; sneaking?: boolean; windup?: number;
   stunned?: boolean; downed?: boolean; retreating?: boolean; searching?: boolean; circling?: boolean;
+  tackling?: boolean; restraining?: boolean; subdued?: boolean;
   armed?: boolean; oneHanded?: boolean; recoil?: number; reloading?: boolean; weaponMode?: string; equipmentAction?: number;
   weaponPose?: WeaponPose;
 }): void {
@@ -198,6 +199,16 @@ export function poseCharacterAction(model: THREE.Group, action: {
   if (action.downed) {
     rig.root.rotation.set(0, 0, Math.PI / 2); rig.root.position.y = .58;
     rig.leftArm.rotation.set(.35, 0, -.4); rig.rightArm.rotation.set(-.2, 0, .3); return;
+  }
+  if (action.subdued) {
+    rig.root.position.y = -.33; rig.root.rotation.set(.28, 0, .12);
+    rig.leftLeg.rotation.x = -.48; rig.rightLeg.rotation.x = .68;
+    rig.leftArm.rotation.set(-.6, -.18, -.18); rig.rightArm.rotation.set(-.65, .18, .16); return;
+  }
+  if (action.tackling || action.restraining) {
+    rig.root.rotation.x = action.tackling ? -.53 : -.17;
+    rig.root.position.y -= action.tackling ? .19 : .1;
+    rig.leftArm.rotation.set(1.46, .16, -.28); rig.rightArm.rotation.set(1.6, -.13, .28); return;
   }
   if (action.sneaking) {
     rig.root.position.y -= .18; rig.root.rotation.x -= .16;
@@ -1153,7 +1164,7 @@ export function createVehicleMesh(kind: VehicleMeshKind, color?: number, modelId
 
 /** Mara's ochre jacket, dark hair and asymmetric shoulder bag remain legible from above. */
 export type StreetWardrobe = 'slicker' | 'clinic' | 'fighter' | 'headphones' | 'coat' | 'overalls' | 'apron';
-export function createCharacterMesh(color = 0xbda16b, variant: 'mara' | 'guard' | 'officer' | 'worker' | 'civilian' = 'mara', wardrobe?: StreetWardrobe, skinTone = 0xc59a7d): THREE.Group {
+export function createCharacterMesh(color = 0xbda16b, variant: 'mara' | 'guard' | 'officer' | 'patrol' | 'worker' | 'civilian' = 'mara', wardrobe?: StreetWardrobe, skinTone = 0xc59a7d): THREE.Group {
   const g = new THREE.Group(); g.name = 'character';
   const cloth = new THREE.MeshStandardMaterial({ color, roughness: 0.92 });
   const trousers = new THREE.MeshStandardMaterial({ color: 0x273b40, roughness: 0.9 });
@@ -1195,6 +1206,15 @@ export function createCharacterMesh(color = 0xbda16b, variant: 'mara' | 'guard' 
     box(g, vest, 0, 1.96, -.25, .55, .06, .24);
     box(g, badge, -.19, 1.3, -.27, .13, .16, .035);
     box(g, badge, 0, .84, -.235, .13, .09, .045);
+  } else if (variant === 'patrol') {
+    const navy = new THREE.MeshStandardMaterial({ color: 0x253c56, roughness: .86 });
+    const silver = new THREE.MeshStandardMaterial({ color: 0xa0bacb, roughness: .65 });
+    box(g, navy, 0, 1.13, 0, .72, .66, .46);
+    box(g, navy, 0, 2.04, -.01, .6, .21, .55);
+    box(g, navy, 0, 1.98, -.31, .58, .06, .24);
+    box(g, silver, -.21, 1.33, -.245, .13, .16, .03);
+    box(g, silver, 0, 1.28, .24, .44, .105, .025);
+    box(g, silver, 0, 2.04, -.29, .16, .09, .025);
   } else if (variant === 'officer') {
     // Blue Room plain clothes: a rain coat over a municipal-blue shirt, the badge on the belt.
     const coat = new THREE.MeshStandardMaterial({ color, roughness: .86 });

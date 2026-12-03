@@ -27,6 +27,7 @@ import type { GameState, Vec2 } from './core/types';
 import { districtAt } from './city-content';
 import { missionJournal } from './mission-journal';
 import { courtesyDebrief, courtesyTalking } from './core/mission05';
+import { ARREST_HOLD } from './core/police-pursuit';
 import { CITY_SERVICES, CITY_FINDS, cityContract } from './city-activities';
 import { PROLOGUE_STAGES, type DialogueLine } from './content';
 import { findStreetRoute, routeDistance } from './navigation';
@@ -533,11 +534,22 @@ export class GameUI {
     const recordKey = journalKey + '/' + (night?.id ?? '') + '/' + (night?.phase ?? '') + '/' + Object.keys(state.night.completed).length;
     if (this.stage !== recordKey) { this.stage = recordKey; this.updateJournal(state); }
     const phase = state.wanted.phase;
+    const arrest = state.recoveryReason === 'arrested' || state.recoveryReason === 'taken';
+    const contact = state.wanted.captureTimer > 0;
+    const footPursuit = state.peds.find(actor => actor.pursuit?.carId && actor.health > 0 &&
+      Math.hypot(actor.x - position.x, actor.z - position.z) < 42 &&
+      (actor.pursuit.action === 'chase' || actor.mode === 'windup' || actor.pursuit.action === 'tackle'));
+    const officerAiming = state.peds.some(actor => actor.pursuit?.action === 'aim' && actor.mode === 'windup');
     this.refs.wanted.classList.toggle('active', phase !== 'clear');
     this.refs.wanted.classList.toggle('searching', phase === 'search' || phase === 'cooldown');
-    this.refs['wanted-status'].textContent = ({ clear: 'NO ACTIVE PURSUIT', alert: 'VEHICLE FLAGGED', pursuit: 'ACTIVE PURSUIT', search: 'SEARCHING FOR YOU', cooldown: 'LOSING THE TAIL' })[phase];
-    this.refs['wanted-detail'].textContent = phase === 'clear' ? 'KEEP THE NIGHT QUIET' : phase === 'pursuit' ? 'BREAK THEIR LINE OF SIGHT' : phase === 'alert' ? 'GET MOVING' : `${Math.max(0, Math.ceil(state.wanted.timer))} SEC / STAY OUT OF SIGHT`;
-    this.refs['wanted-progress'].style.width = phase === 'clear' ? '0' : phase === 'pursuit' ? '100%' : `${Math.max(5, Math.min(100, state.wanted.timer / (phase === 'search' ? 12 : 5) * 100))}%`;
+    this.refs['wanted-status'].textContent = arrest ? state.recoveryReason === 'taken' ? 'TAKEN' : 'BUSTED' :
+      contact ? 'OFFICER IN REACH' : ({ clear: 'NO ACTIVE PURSUIT', alert: 'PATROL DISPATCHED', pursuit: footPursuit ? 'FOOT PURSUIT' : 'ACTIVE PURSUIT', search: 'SEARCHING FOR YOU', cooldown: 'LOSING THE TAIL' })[phase];
+    this.refs['wanted-detail'].textContent = arrest ? 'RETURNING TO CHECKPOINT' : contact ? vehicle ? 'DRIVE TO BREAK AWAY' : 'MOVE OUT OF REACH' :
+      officerAiming ? 'OFFICER AIMING · GET TO COVER' : phase === 'clear' ? 'KEEP THE NIGHT QUIET' :
+      phase === 'pursuit' ? 'BREAK THEIR LINE OF SIGHT' : phase === 'alert' ? 'GET MOVING' : `${Math.max(0, Math.ceil(state.wanted.timer))} SEC / STAY OUT OF SIGHT`;
+    const progress = arrest ? 100 : contact ? Math.min(100, state.wanted.captureTimer / ARREST_HOLD * 100) :
+      phase === 'clear' ? 0 : phase === 'pursuit' ? 100 : Math.max(5, Math.min(100, state.wanted.timer / (phase === 'search' ? 11 : phase === 'cooldown' ? 2 : 3.25) * 100));
+    this.refs['wanted-progress'].style.width = `${progress}%`;
     this.refs.wanted.querySelectorAll('.heat-blocks i').forEach((el, i) => el.classList.toggle('on', i < state.wanted.tier));
     this.refs['destination-label'].hidden = !objective.target || !!waypoint || !!state.night.active || this.screen !== 'game';
     if (objective.target && !waypoint && !state.night.active) {

@@ -37,7 +37,8 @@ export function spawnM03Actors(s: GameState): void {
 export function actorSnapshots(s: GameState): NpcSnapshot[] {
   // Marr's men belong to a checkpoint only while the trap is set or sprung.
   const officers = s.campaign.courtesy === 'paged' || s.campaign.courtesy === 'seized';
-  return s.peds.filter(actor => !actor.role.startsWith('incident-') && (actor.role !== 'officer' || officers)).map(({ previous, moving, path, pathIndex, repathTimer, reaction, attention, ...snapshot }) => ({ ...snapshot, lastKnown: point(snapshot.lastKnown) }));
+  return s.peds.filter(actor => !actor.role.startsWith('incident-') && (actor.role !== 'officer' || officers && !actor.pursuit?.carId))
+    .map(({ previous, moving, path, pathIndex, repathTimer, reaction, attention, pursuit, ...snapshot }) => ({ ...snapshot, lastKnown: point(snapshot.lastKnown) }));
 }
 export function restoreActors(s: GameState, snapshots: readonly NpcSnapshot[]): void {
   s.peds = snapshots.map(snapshot => ({ ...structuredClone(snapshot), previous: { x: snapshot.x, z: snapshot.z, heading: snapshot.heading },
@@ -394,7 +395,7 @@ export function stepActors(s: GameState, dt: number, world: WorldDefinition, emi
       damageNpc(s, actor, Math.min(120, (hit.closingSpeed - 2) * 5), 'vehicle', hit.nx, hit.nz, Math.min(1, hit.closingSpeed / 22), emit, world,car.id);
     }
     if (!hasCombatStatus(s, actor.id, 'stun')) {
-      // Officers act in core/mission05.ts, which runs after this shared step.
+      // Pursuit and story officers act after this shared collision and timer step.
       if (actor.role === 'guard') updateGuard(actor, s, dt, world, emit);
       else if (actor.role === 'worker') updateWorker(actor, s, dt, world, emit);
     }

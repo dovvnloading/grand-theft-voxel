@@ -51,6 +51,7 @@ interface Hooks {
   sizes: Record<VehicleKind, { width: number; length: number }>;
   hitCar: (car: VehicleState, amount: number) => void;
   report: () => void;
+  firearmTrace?: (weapon: WeaponId, from: Vec2, to: Vec2) => void;
   emit: ActorEmit;
 }
 type Target = VehicleState | NpcState | CrowdPedestrian;
@@ -177,6 +178,7 @@ function burst(s: GameState, w: WorldDefinition, h: Hooks, f: Flight): void {
     const r = distance(f, t);
     if (r >= radius || !exposed(w, f, t)) continue;
     const strength = 1 - r / radius;
+    if (f.weapon === 'roman-candle') h.firearmTrace?.(f.weapon, f, t);
     damage(s, w, h, t, WEAPONS[f.weapon].damage * (0.24 + 0.76 * strength));
     if ('kind' in t) {
       t.vx += ((t.x - f.x) / Math.max(0.6, r)) * strength * 10;
@@ -219,6 +221,7 @@ function advance(s: GameState, w: WorldDefinition, h: Hooks, f: Flight, dt: numb
   if (thrown) f.y = 1.1 * (1 - t) + (t < 0.72 ? 4.2 * Math.sin((Math.PI * t) / 0.72) : 0.9 * Math.sin((Math.PI * (t - 0.72)) / 0.28)) + 0.2;
   else if (well) f.y = 1.45 + Math.sin(t * Math.PI) * 1.7;
   const hit = trace(s, w, h, f, f.dx, f.dz, step, f.y, f.lastHit);
+  if (f.weapon === 'roman-candle') h.firearmTrace?.(f.weapon, f, hit);
   const traveled = Math.max(0, hit.length - (hit.solid ? 0.06 : 0));
   f.x += f.dx * traveled;
   f.z += f.dz * traveled;
@@ -286,6 +289,7 @@ function discharge(s: GameState, w: WorldDefinition, h: Hooks, id: WeaponId): vo
       const spread =
         rays > 1 ? (i - 3) * 0.062 + Math.sin(a.shots * 1.5 + i) * 0.012 : id === 'switchback' ? Math.sin(a.shots * 2.51) * 0.047 : 0;
       const hit = trace(s, w, h, from, Math.sin(angle + spread), -Math.cos(angle + spread), spec.range);
+      h.firearmTrace?.(id, from, hit);
       traces.push({ from, to: position(hit), hit: hit.solid,
         surface: hit.solid ? surfaceOf(hit.target) : undefined, normal: hit.solid ? { x: hit.nx, z: hit.nz } : undefined });
       if (hit.target) hits.set(hit.target, (hits.get(hit.target) ?? 0) + spec.damage);

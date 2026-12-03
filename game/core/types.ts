@@ -49,6 +49,8 @@ export interface PlayerState extends Vec2 {
 export type WantedPhase = 'clear' | 'alert' | 'pursuit' | 'search' | 'cooldown';
 export interface WantedState {
   sightedAt?: number; travelHeading?: number;
+  firedOnPeople?: boolean;
+  arrestingOfficerId?: string;
   phase: WantedPhase; tier: number; timer: number;
   elapsed: number; lostTimer: number; captureTimer: number; lastKnown: Vec2; spawned: boolean;
 }
@@ -107,6 +109,7 @@ export interface NpcSnapshot extends Vec2 {
   patrolIndex: number; lastKnown: Vec2; vehicleId: string | null;
 }
 export interface NpcState extends NpcSnapshot {
+  pursuit?: import('./police-pursuit').FootPursuit;
   attention?: import('./enemy-attention').EnemyAttention;
   previous: { x: number; z: number; heading: number }; moving: boolean;
   path: Vec2[]; pathIndex: number; repathTimer: number;
