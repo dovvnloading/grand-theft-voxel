@@ -9,13 +9,13 @@
   {"key":"knuckles","when":"snow","direction":"wheezing laugh","text":"Some poor bastard salted the pier with sugar."},
   {"key":"coleslaw","when":"browse","direction":"suspicious","text":"That chicken had a birthday since I saw it last."},
   {"key":"rent","when":"sprint","direction":"calling after someone","text":"If that's the landlord, I moved!"},
-  {"key":"groceries","when":"rain","direction":"exasperated","text":"Bottom of the bag's gone. There goes dinner."},
+  {"key":"groceries","when":"rain","direction":"exasperated","text":"Paper bag just split. There goes dinner."},
   {"key":"dentist","when":"counter","direction":"nervous","text":"Before you write that down, can a tooth grow back sideways?"},
   {"key":"bingo","when":"queue","direction":"deadpan","text":"Lady ahead of me was pregnant when we got here. Kid's driving now."},
   {"key":"laundry","when":"sneak","direction":"low and skeptical","text":"What'd you drop? Must be worth a hell of a lot."},
   {"key":"eggs","when":"company","direction":"fondly scandalized","text":"He proposed in the laundromat. Ring was still warm."},
   {"key":"melons","when":"sell","direction":"barking a price","text":"Two for a buck! Quit sniffing the damn things!"},
-  {"key":"keys","when":"queue","direction":"under his breath","text":"Yellow copy, pink copy... shit, I signed my sandwich."},
+  {"key":"keys","when":"queue","direction":"muttering to himself","text":"White slip, pink slip... shit, I signed my sandwich."},
   {"key":"starter","when":"wreck","direction":"amused","text":"Shut it off a second. I wanna hear which part hits the ground."},
   {"key":"dog","when":"horn","direction":"shouting back","text":"Yeah, it works! Try the fuckin' brakes!"},
   {"key":"battery","when":"rain","direction":"resigned","text":"I left my dry socks on the line. That's goddamn perfect."},
@@ -45,6 +45,6 @@
   {"key":"band","when":"busker","direction":"impressed despite himself","text":"Shit. He plays better for quarters than our guy does for cash."},
   {"key":"wallet","when":"browse","direction":"embarrassed","text":"Can you put it back in the bag? My mom walks through here."},
   {"key":"toilet","when":"rain","direction":"dryly","text":"Lovely. Now the whole fucking street smells like the men's room."},
-  {"key":"earring","when":"horn","direction":"flirting","text":"Baby, if that's our song, we're through."},
+  {"key":"earring","when":"horn","direction":"flirting","text":"Honey, if that's our song, we're through."},
   {"key":"cab","when":"fog","direction":"projecting into the fog","text":"Taxi! Oh. That's a mailbox. Fuck."}
 ]

@@ -21,7 +21,7 @@ Each row is one new recording for an existing pedestrian. The speaker key links 
 | --- | --- | --- |
 | coleslaw | Browsing a stall | That chicken had a birthday since I saw it last. |
 | rent | Mara runs past | If that's the landlord, I moved! |
-| groceries | Rain falling | Bottom of the bag's gone. There goes dinner. |
+| groceries | Rain falling | Paper bag just split. There goes dinner. |
 | dentist | Customer reaches the window | Before you write that down, can a tooth grow back sideways? |
 | bingo | Waiting in line | Lady ahead of me was pregnant when we got here. Kid's driving now. |
 | laundry | Mara crouch-walks nearby | What'd you drop? Must be worth a hell of a lot. |
@@ -32,7 +32,7 @@ Each row is one new recording for an existing pedestrian. The speaker key links 
 
 | Speaker | When the line can happen | Line |
 | --- | --- | --- |
-| keys | Waiting in line | Yellow copy, pink copy... shit, I signed my sandwich. |
+| keys | Waiting in line | White slip, pink slip... shit, I signed my sandwich. |
 | starter | Battered vehicle slows nearby | Shut it off a second. I wanna hear which part hits the ground. |
 | dog | Driver sounds the horn nearby | Yeah, it works! Try the fuckin' brakes! |
 | battery | Rain falling | I left my dry socks on the line. That's goddamn perfect. |
@@ -77,5 +77,5 @@ Each row is one new recording for an existing pedestrian. The speaker key links 
 | band | Busker playing within earshot | Shit. He plays better for quarters than our guy does for cash. |
 | wallet | Browsing a stall | Can you put it back in the bag? My mom walks through here. |
 | toilet | Rain falling | Lovely. Now the whole fucking street smells like the men's room. |
-| earring | Driver sounds the horn nearby | Baby, if that's our song, we're through. |
+| earring | Driver sounds the horn nearby | Honey, if that's our song, we're through. |
 | cab | Thick harbor fog | Taxi! Oh. That's a mailbox. Fuck. |
