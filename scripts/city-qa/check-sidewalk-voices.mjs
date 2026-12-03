@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { chromium } from 'playwright';
+import { sidewalkSheet } from './sidewalk-sheet.mjs';
 import { createServer } from 'vite';
 
 const book = JSON.parse(await readFile('game/sidewalk-dialogue.json','utf8'));
@@ -23,6 +25,7 @@ try {
     const page = await browser.newPage({viewport:{width:1280,height:720},deviceScaleFactor:1});
     page.setDefaultTimeout(65000);
     const errors=[];
+    page.on('console',msg=>{if(msg.type()==='error')console.error(key,msg.text().slice(0,240));});
     page.on('pageerror',e=>{errors.push(String(e));console.error(key,String(e));});
     try {
       await page.goto(origin+'/scripts/city-qa/sidewalk-review.html');
@@ -61,7 +64,20 @@ try {
 
         // Passively observe buffers and tee the real game output after the master compressor.
         const labels=new WeakMap(), buffers=new WeakMap();
-        const review=window.streetReview={heard:[],peak:0,finished:false,captions:[]};
+        const review=window.streetReview={heard:[],peak:0,finished:false,captions:[],checkpoint:mark};
+        const {PedestrianVoices}=await import('/game/pedestrian-voices.ts');
+        const update=PedestrianVoices.prototype.update;
+        let nextDiagnostic=0;
+        PedestrianVoices.prototype.update=function(frame){
+          if(performance.now()>=nextDiagnostic){
+            nextDiagnostic=performance.now()+1000;
+            const person=frame.crowd?.find(p=>p.id===id);
+            review.frame={listener:frame.listener,rain:frame.rain,snow:frame.snowCover,inside:frame.inVehicle,
+              speaking:frame.speaking,busy:frame.dialogueBusy,panic:!!frame.panic,pursuit:frame.pursuit,
+              person:person&&[person.x,person.z,person.mode,person.post?.activity,person.encounter?.until]};
+          }
+          return update.call(this,frame);
+        };
         const array=Response.prototype.arrayBuffer;
         Response.prototype.arrayBuffer=async function(...args){
           const data=await array.apply(this,args);
@@ -92,10 +108,14 @@ try {
             review.heard.push(label);
             if(label.startsWith('sidewalk/') && !review.recording && stream){
               review.recording=label;
-              const recorder=new MediaRecorder(stream.stream,{mimeType:'audio/webm;codecs=opus'});
+              const canvas=document.querySelector('canvas[aria-label="Live overhead view of Vesper Bay"]');
+              const picture=canvas.captureStream(12);
+              const tracks=new MediaStream([...picture.getVideoTracks(),...stream.stream.getAudioTracks()]);
+              const recorder=new MediaRecorder(tracks,{mimeType:'video/webm;codecs=vp8,opus',videoBitsPerSecond:1100000});
               const parts=[];
               recorder.ondataavailable=e=>parts.push(e.data);
               recorder.onstop=async()=>{
+                picture.getVideoTracks().forEach(track=>track.stop());
                 const reader=new FileReader();reader.onload=()=>{review.mix=reader.result.split(',')[1];review.finished=true;};
                 reader.readAsDataURL(new Blob(parts,{type:recorder.mimeType}));
               };
@@ -116,7 +136,7 @@ try {
       },{id:speaker.pedestrian,weather,vehicle});
       await page.getByRole('button',{name:/CONTINUE.*LAST CHECKPOINT/i}).click();
       await page.waitForFunction(()=>window.streetReview.recording,null,{polling:80});
-      const heardKey=await page.evaluate(()=>window.streetReview.recording.slice(8));
+      const heardKey=await page.evaluate(()=>window.streetReview.recording.split('/').at(-1));
       const heard=book.find(r=>r.key===heardKey);
       assert.equal(heardKey,key,'Expected '+key+' but heard '+heardKey+' in '+weather);
       await page.locator('#subtitle:not([hidden]) #subtitle-text').filter({hasText:expected.text}).waitFor();
@@ -135,16 +155,27 @@ try {
       assert.ok(peak>.007 && peak<=1.001,key+' master peak '+peak);
       assert.ok(captions.includes(heard.text),key+' subtitle did not overlap the mix');
       assert.deepEqual(errors,[]);
+      const movie=Buffer.from(mix,'base64');
+      const rgb=execFileSync('ffmpeg',['-nostdin','-v','error','-i','pipe:0','-an','-t','2','-vf','fps=3,scale=48:30',
+        '-f','rawvideo','-pix_fmt','rgb24','pipe:1'],{input:movie});
+      let colors=0;
+      for(let offset=0;offset+4320<=rgb.length;offset+=4320){
+        const unique=new Set();
+        for(let i=offset;i<offset+4320;i+=3)unique.add((rgb[i]>>3)*1024+(rgb[i+1]>>3)*32+(rgb[i+2]>>3));
+        colors=Math.max(colors,unique.size);
+      }
+      assert.ok(colors>18,'Captured gameplay video has no readable street frame: '+key);
       await writeFile(out+'/'+key+'.jpg',jpg);
-      await writeFile(out+'/'+key+'.webm',Buffer.from(mix,'base64'));
+      await writeFile(out+'/'+key+'.webm',movie);
       results.push({key,when:heard.when,district:speaker.district,text:heard.text,voice:speaker.voice,peak,palette});
       console.log(key,heard.when,heard.text,'peak',peak);
     } catch(e) {
       console.error(key,await page.evaluate(()=>({heard:window.streetReview?.heard,recording:window.streetReview?.recording,
-        captions:window.streetReview?.captions,menu:document.querySelector('#continue-btn')?.textContent})).catch(()=>({})));
+        captions:window.streetReview?.captions,frame:window.streetReview?.frame,checkpoint:window.streetReview?.checkpoint,menu:document.querySelector('#continue-btn')?.textContent})).catch(()=>({})));
       failures.push(String(e));
     } finally {await page.close();}
   }
   await writeFile(out+'/review.json',JSON.stringify(results,null,2));
   assert.deepEqual(failures,[]);
+  await writeFile(out+'/index.html',sidewalkSheet(results,cast,book));
 } finally {await browser?.close();await server.close();}
