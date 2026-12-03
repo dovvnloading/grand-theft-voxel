@@ -38,4 +38,12 @@ Recorded December 2, 2026 in Google Chrome using the ElevenLabs native dialogue 
 
 Sel’s casting sides paired Frankie Slim with Dylan, Reva’s paired Andrea Gravitas with Elinor, and Nia’s paired Caty with Kathie. The same short exchanges tested the turn from charm to collection, the clipped radio dispatch and the dry change of subject. Speech recognition and word timing informed the selections. The original returning cast came from the [character voice register](23-character-voice-cast.md).
 
-Reva’s dispatch and Ada’s room-six call use telephone bandwidth. The line Mara recognizes at receiving has a separate cassette treatment. The desk bell and receiver in Denny’s last exchange came from ElevenLabs Sound Effects. The second ring cuts off as he picks up. The mixing target before Opus encoding was −18 LUFS-I with a −2 dBTP ceiling.
+Reva’s dispatch and Ada’s room-six call use telephone bandwidth. The line Mara recognizes at receiving has a separate cassette treatment. The desk bell and receiver in Denny’s last exchange came from ElevenLabs Sound Effects. The second ring cuts off as he picks up. The mixing target before Opus encoding was −18 LUFS-I with a −2 dBTP ceiling. Decoded delivery files measured −20.31 to −17.95 LUFS-I and a highest true peak of −1.97 dBTP.
+
+## Gameplay verification
+
+The visible Codex browser played both histories through the five entries in Missions & Objectives. The Mercer run protected the supplier, gave Nia the escort, fought at coat check and kept the address private. The Palace run used Lou’s cargo-history line, took the Meridian, gave Kit the escort, used the claim ticket and sold the address to Sel.
+
+Both runs used the production HUD, camera, combat, passenger doors, pursuit, dialogue player and default game mixer. The playtest driver staged travel between selected encounters. The refrigerated truck, Meridian and Kit’s garage run also had steering-and-braking checks on the actual atlas roads. The simulation checks reload each milestone, disable an occupied fare car, check the passenger returns, refuse a wrong property card and verify exact payouts, meal service, garage prices and the radio archive.
+
+Voice playback was checked against an active decoded source and samples of the master bus with street ambience, weather and vehicles running. Word alignment and automatic transcription checked all 23 scene exports. Each subtitle scene ends within two milliseconds of the delivered Opus stream.

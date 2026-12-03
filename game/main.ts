@@ -625,6 +625,7 @@ function handleEvent(event: GameEvent): void {
     ui.queueDialogue(PEOPLE_DIALOGUE[event.key], false, event.key);
   }
   if (event.key==='story_checkpoint') saveCheckpoint();
+  if (event.key==='story_passenger_door') audio.play('door');
   if (event.key==='story_service') {
     audio.play(event.ref==='repair'?'repair':'first-aid');
     ui.notify(event.text??'',event.ref==='repair'?'UNION GARAGE':'MERCER',5);

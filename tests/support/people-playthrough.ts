@@ -3,9 +3,16 @@ import { clearFootSegment } from '../../game/core/foot-navigation';
 import { activeVehicle, interactionPrompt } from '../../game/core/simulation';
 import type { GameInput, GameState, Vec2, VehicleState } from '../../game/core/types';
 import { vehicleContact, vehicleObstacleContact } from '../../game/core/vehicle-footprint';
+import { findStreetRoute } from '../../game/navigation';
 import { WORLD } from '../../game/world';
 
 export type Route = 'mercer' | 'palace';
+/** Seed the other valid Harbor Rate history. Subsequent missions earn all their own state. */
+export function useCargoHistory(s:GameState) {
+  Object.assign(s.campaign,{m02Choice:'cargo',partnerRescued:false,breakwaterTrust:5});
+  s.rewardLedger.push('m02_cargo_bonus');
+  s.player.cash+=120;
+}
 type Inputs = Generator<Partial<GameInput>,void>;
 const actors = (s:GameState) => s.peds.filter(a=>a.id.startsWith('story-') && a.role==='incident-hostile' && a.mode!=='retreat' && a.health>0);
 const describe = (s:GameState) => s.story.stage+' | '+interactionPrompt(s,WORLD)+' | '+JSON.stringify([s.player.x,s.player.z,s.player.vehicleId,s.recoveryReason]);
@@ -70,6 +77,35 @@ function* roadStop(s:GameState,key:PlaceId,pick:boolean):Inputs {
   yield* press();
   for(let i=0;i<480 && s.story.stage===before;i++)yield {};
 }
+/** Follow the actual atlas streets under the ordinary player steering, throttle and brake. */
+export function* driveDelivery(s:GameState,key:PlaceId):Inputs {
+  const car=activeVehicle(s), stop=PLACES[key];
+  requirePlay(car,'Expected the job vehicle',s);
+  const stage=s.story.stage, path=findStreetRoute(car,stop,WORLD);
+  requirePlay(path.length>1,'Atlas has no road route to '+key,s);
+  let waypoint=1, slow=0, reverse=0;
+  for(let frame=0;frame<16500;frame++) {
+    if (frame%60===0) slow=frame>80 && Math.abs(car.speed)<.5?slow+1:0;
+    if(slow>1 && !reverse){reverse=60;slow=0;}
+    while(waypoint<path.length-1 && dist(car,path[waypoint])<5)waypoint++;
+    const next=path[waypoint], gap=dist(car,stop);
+    const relative=Math.atan2(next.x-car.x,car.z-next.z)-car.heading;
+    const turn=Math.atan2(Math.sin(relative),Math.cos(relative));
+    const braking=gap<7.3 && clearFootSegment(car,stop,WORLD,.12);
+    const speed=Math.max(3,Math.min(15,15-Math.abs(turn)*6));
+    const steer=Math.max(-1,Math.min(1,turn*1.7));
+    if (gap<8.9 && Math.abs(car.speed)<2 && /Unload|Hand over the Meridian|Let your passenger out/.test(interactionPrompt(s,WORLD)??'')) {
+      yield* press();
+      if (s.story.stage!==stage) return;
+      for(let i=0;i<30;i++)yield {throttle:-.55,steer:.4};
+      continue;
+    }
+    requirePlay(car.health>0 && !s.recoveryTimer,'Vehicle lost on the trip to '+key,s);
+    yield {steer:reverse?-steer:steer,throttle:reverse?-.8:braking?0:car.speed<speed?.85:0,brake:braking&&!reverse?1:0};
+    if(reverse)reverse--;
+  }
+  throw new Error('Road trip stalled before '+key+' at waypoint '+waypoint+' '+JSON.stringify(path[waypoint])+' '+describe(s));
+}
 export function* playStoryBeat(s:GameState,route:Route):Inputs {
   const before=s.story.stage;
   if (before==='done')return;
@@ -83,7 +119,8 @@ export function* playStoryBeat(s:GameState,route:Route):Inputs {
     case 'm10_anchor':key='anchor';break;
   }
   if (before==='m07_pick'||before==='m09_pick') yield* roadStop(s,key,true);
-  else if (before==='m07_ride'||before==='m09_ride'||before==='m06_drive'||before==='m06_stock') yield* roadStop(s,key,false);
+  else if (before==='m06_stock' || before==='m06_drive' || before==='m07_ride' && key==='garage') yield* driveDelivery(s,key);
+  else if (before==='m07_ride'||before==='m09_ride') yield* roadStop(s,key,false);
   else if(before==='m06_freight') {yield* enter(s,s.vehicles.find(v=>v.id===SUPPLIER_TRUCK)!);yield* wait(2);}
   else if(before==='m08_escape') {
     yield* wait(12);

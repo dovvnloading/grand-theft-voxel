@@ -16,6 +16,12 @@ export function nightAppearance(job: string, name: string, local: boolean) {
   const wardrobe = local || job === 'house-rule' ? uniforms[job] : job === 'last-shift' || job === 'cold-type' ? 'overalls' : 'coat';
   return { wardrobe, skin: complexion[seed % complexion.length] };
 }
+const costumes:Record<string,[number,StreetWardrobe,number]> = {
+  Sel:[0x79506c,'coat',0xa67756], Nia:[0xa25e83,'coat',0x8a694e], Kit:[0xb49354,'overalls',0xb98b68],
+  Reva:[0x6b8170,'overalls',0xa3795a], Ada:[0x78938a,'coat',0xbaa084], Vera:[0x787299,'coat',0xbd9476],
+  Lou:[0xc49a55,'overalls',0xb88b6f], Door:[0x493c4f,'coat',0xae805e],
+};
+export const storyCostume=(name:string)=>costumes[name.split(' ')[0]];
 export const nightNameScale = (metresPerPixel:number) => Math.max(1,metresPerPixel * 19 / .58);
 
 type Block = [x: number, y: number, z: number, width: number, height: number, depth: number, color: number, angle?: number];
@@ -261,8 +267,8 @@ export function createNightProps(scene: THREE.Scene, story = false) {
     group.name = kind; moving.position.copy(model.pivot); group.add(moving);
     blocks(model.base, group); blocks(model.moving, moving);
     const costume = nightAppearance(job, label, true);
-    const lead = story ? (/Sel/.test(label) ? [0x834d79,'coat'] : /Nia/.test(label) ? [0xa95c5c,'apron'] : /Kit/.test(label) ? [0xb9934b,'overalls'] : /Reva/.test(label) ? [0x6b8170,'overalls'] : /Ada/.test(label) ? [0x78938a,'headphones'] : /Vera/.test(label) ? [0x796b93,'coat'] : [0x686978,'coat']) as [number,StreetWardrobe] : undefined;
-    const person = kind === 'contact' ? createCharacterMesh(lead?.[0] ?? accent, 'civilian', lead?.[1] ?? costume.wardrobe, costume.skin) : undefined;
+    const lead = story ? storyCostume(label) : undefined;
+    const person = kind === 'contact' ? createCharacterMesh(lead?.[0] ?? accent, 'civilian', lead?.[1] ?? costume.wardrobe, lead?.[2] ?? costume.skin) : undefined;
     if (person) group.add(person);
     const halo = new THREE.Mesh(new THREE.RingGeometry(1.2, 1.33, 4), new THREE.MeshBasicMaterial({ color: accent, transparent: true, opacity: .92, depthWrite: false, toneMapped: false, side: THREE.DoubleSide }));
     halo.rotation.x = -Math.PI / 2; halo.position.y = .12; group.add(halo);

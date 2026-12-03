@@ -6,6 +6,7 @@ import { createActor, walkTo, type ActorEmit } from './actors';
 import { fight, setFightingStyle } from './night-combat';
 import { applyPlayerDamage, hasCombatStatus } from './combat';
 import { clearFootSegment } from './foot-navigation';
+import { vehicleExitPositions } from './vehicle-footprint';
 import { streetLineOfSight } from './street-senses';
 import type { GameState, NpcState, Objective, Vec2, VehicleState, WorldDefinition } from './types';
 import type { NightView, NightPropView } from './night-work';
@@ -15,6 +16,7 @@ interface Hooks {
   reward(id: string, cash: number): boolean;
   emit: ActorEmit;
   pursuit(): void;
+  handOver(): boolean;
   placeVehicle(id:typeof REPO_CAR | typeof SUPPLIER_TRUCK): VehicleState | undefined;
 }
 interface Scene {
@@ -39,7 +41,26 @@ const CAST = {
   collector: {name:'Collector',color:0x705249,behavior:'quick'},
 } as const;
 type CastId = keyof typeof CAST;
-export const storyActor = (actorId:string) => actorId.startsWith('story-') && Object.hasOwn(CAST,actorId.slice(6)) ? CAST[actorId.slice(6) as CastId] : undefined;
+export function storyActor(actorId:string) {
+  const key=actorId.replace(/^story-(?:arrival-)?/,'');
+  return key!==actorId && Object.hasOwn(CAST,key)?CAST[key as CastId]:undefined;
+}
+const arrivals=new WeakMap<NpcState,{at:Vec2;until:number}>();
+function leavePassenger(s:GameState,who:'nia'|'kit'|'guest',at:Vec2,car:VehicleState,w:WorldDefinition,h:Hooks) {
+  const exits=vehicleExitPositions(car,2.7,4).filter(p=>clearFootSegment(car,p,w,.12));
+  const door=exits.sort((a,b)=>dist(a,at)-dist(b,at))[0]??at;
+  const rider=createActor(id('arrival-'+who),'incident-local',door,car.heading);
+  rider.mode='following';s.peds.push(rider);arrivals.set(rider,{at,until:s.time+8});
+  h.emit('vehicle','story_passenger_door',{x:car.x,z:car.z});
+}
+function stepArrivals(s:GameState,w:WorldDefinition,dt:number) {
+  for(const a of s.peds) {
+    const walk=arrivals.get(a);
+    if (!walk || a.health<=0) continue;
+    if (s.time>=walk.until) {s.peds=s.peds.filter(p=>p!==a);continue;}
+    walkTo(a,walk.at,2.8,dt,s,w,.5);
+  }
+}
 const carBy = (s:GameState, key:string|null) => key ? s.vehicles.find(car=>car.id===key) : undefined;
 const enemies = (s:GameState) => s.peds.filter(a=>a.id.startsWith('story-') && a.role === 'incident-hostile' && a.health > 0 && a.mode !== 'retreat');
 const subject = (s:GameState, name:CastId) => s.peds.find(a=>a.id===id(name));
@@ -187,7 +208,12 @@ export function useStory(s:GameState,w:WorldDefinition,h:Hooks):boolean {
       if (!target) { h.emit('mission','story_note',{text:'A car is blocking the Palace bay. Move it clear to release the Meridian.'}); break; }
       q.ride=target.id; go(s,'m06_keys',h,'m06_repo'); break;
     }
-    case 'm06_stock': case 'm06_drive': q.ride=null; go(s,'m06_meal',h); break;
+    case 'm06_stock': case 'm06_drive':
+      if (!h.handOver()) {
+        h.emit('mission','story_note',{text:'The driver’s door is blocked. Move a little within the return bay and stop.'});
+        break;
+      }
+      q.ride=null; go(s,'m06_meal',h); break;
     case 'm06_meal': {
       const open=q.mercer==='protected';
       settle(s,'m06',open?340:720,'m07_offer',open?'m06_protected':'m06_shuttered',h); break;
@@ -203,15 +229,18 @@ export function useStory(s:GameState,w:WorldDefinition,h:Hooks):boolean {
       }
       break;
     }
-    case 'm07_ride':
+    case 'm07_ride': {
+      const who=passenger(q);
       q.fares++; q.ride=null; go(s,q.fares===2?'m07_coat':'m07_pick',h);
+      leavePassenger(s,who,PLACES[key],car!,w,h);
       h.emit('mission','story_note',{text:q.fares===1?'First passenger delivered under escort. One more pickup.':'Both passengers are safe. Nia has the coat-check key.'}); break;
+    }
     case 'm07_coat': settle(s,'m07',q.first==='nia'?440:370,'m08_offer','m07_lead',h); break;
     case 'm08_offer': begin(s,'m08','m08_slip',h); break;
     case 'm08_slip': go(s,'m08_escape',h,'m08_tail'); h.pursuit(); break;
     case 'm08_record': settle(s,'m08',180,'m09_offer','m08_record',h); break;
     case 'm09_offer': begin(s,'m09','m09_pick',h); break;
-    case 'm09_ride': q.ride=null; go(s,'m09_claim',h); break;
+    case 'm09_ride': q.ride=null; go(s,'m09_claim',h); leavePassenger(s,'guest',PLACES.side,car!,w,h); break;
     case 'm09_claim': go(s,'m09_rack',h,'m09_claim'); break;
     case 'm09_rack': go(s,key==='ticket'?'m09_key':'m09_fight',h); break;
     case 'm09_key': go(s,'m09_choice',h); break;
@@ -274,6 +303,7 @@ export function stepStory(s:GameState,dt:number,w:WorldDefinition,h:Hooks) {
   let sc=scenes.get(s);
   if (!sc || sc.stage!==s.story.stage) {sc={stage:s.story.stage,spawned:false,work:0};scenes.set(s,sc);}
   const q=s.story;
+  stepArrivals(s,w,dt);
   if (q.ride && (!carBy(s,q.ride) || carBy(s,q.ride)!.health<=0)) {fail(s,h,'The job car is disabled. Returning to the last safe handoff.');return;}
   if (q.stage==='m07_ride' || q.stage==='m09_ride') {
     const car = carBy(s,q.ride);
@@ -305,6 +335,7 @@ export function stepStory(s:GameState,dt:number,w:WorldDefinition,h:Hooks) {
     if (dist(rider,door)<1.55) {
       if (q.stage==='m07_pick' && !q.first) q.first=stop==='kit'?'kit':'nia';
       q.ride=car.id;
+      h.emit('vehicle','story_passenger_door',{x:car.x,z:car.z});
       if(q.stage==='m09_pick')go(s,'m09_ride',h,'m09_guest');
       else go(s,'m07_ride',h,stop==='kit'?'m07_kit':'m07_nia');
     }
@@ -335,7 +366,7 @@ export function storyView(s:GameState):NightView|null {
   const stops=visible?storyStops(p):[];
   const props:NightPropView[]=stops.filter(key=>scenes.get(s)?.boarding?.stop!==key).map(key=>({id:key,...PLACES[key],x:stopPosition(s,key).x,z:stopPosition(s,key).z,progress:key==='dock'&&p.stage==='m06_hold'?Math.min(1,(scenes.get(s)?.work??0)/10):undefined,status:stops.length>1?'choice':'target'}));
   const extra=(key:PlaceId,kind=PLACES[key].kind,label=PLACES[key].label,dx=0,dz=0)=>{
-    const at=PLACES[key];props.push({id:key+'-'+kind,kind,label,x:at.x+dx,z:at.z+dz,status:'idle'});
+    const at=PLACES[key];props.push({id:key+'-'+kind+'-'+label,kind,label,x:at.x+dx,z:at.z+dz,status:'idle'});
   };
   if (visible && (p.stage==='m06_freight' || p.stage==='m06_stock')) props.push({id:'open-shutter',...PLACES.dock,status:'idle',progress:1});
   if (p.mercer==='moved' && (s.rewardLedger.includes('m06_pay') || p.stage==='m06_meal')) {
@@ -343,9 +374,20 @@ export function storyView(s:GameState):NightView|null {
   }
   if (['m06_offer','m06_choice','m06_meal'].includes(p.stage) && p.mercer!=='moved' && !stops.includes('apron')) extra('apron');
   if (visible && p.stage==='m07_pick' && p.fares===0) for (const key of stops) extra(key,'contact','Door escort',3.5,-.5);
-  if (visible && ['m07_coat','m10_offer'].includes(p.stage)) extra('rack','contact','Nia',2,0);
+  if (visible && job && job>='m07' && !stops.includes('saint') && !stops.includes('selDoor') && !(p.stage==='m10_offer' && p.privacy==='sold')) extra('saint','contact','Sel');
+  if (visible && (p.stage==='m07_coat' || job && job>='m08')) {
+    if (p.stage==='m09_offer' || p.stage==='m09_pick') extra('saint','contact','Nia',-2.2,1);
+    else if (p.stage==='m10_offer' && p.privacy==='sold') extra('selDoor','contact','Sel');
+    else if (!stops.includes('niaDoor')) extra('rack','contact','Nia',2,0);
+  }
+  if (visible && (p.stage==='m09_claim'||p.stage==='m09_rack'||p.stage==='m09_key')) extra('attendant','contact','Coat attendant',2.2,-.5);
+  if (visible && (p.stage==='m09_offer'||p.stage==='m09_pick')) {
+    extra('receiving','contact','Ada');
+    extra('receiving','invoice','Morgue receipt',1.6,0);
+  }
   if (visible && (p.stage==='m08_offer' || p.stage==='m08_slip')) {if(!stops.includes('motel'))extra('motel');extra('motel','phone','Room six',-2.3,0);}
-  if (visible && (p.stage==='m10_booth' || p.stage==='m10_bell' || p.stage==='m10_anchor')) extra('booth','contact','Ada',2,0);
+  if (visible && (p.stage==='m10_booth' || p.stage==='m10_bell' || p.stage==='m10_anchor' || p.stage==='m10_denny')) extra('booth','contact','Ada',2,0);
+  if (visible && p.stage==='m10_denny') { extra('booth');extra('bell');extra('anchor'); }
   if (visible && !storyBusy(s)) {
     if (s.rewardLedger.includes('m07_pay') && !stops.includes('garage')) extra('garage','contact','Reva');
     if (p.stage==='done') { extra('booth','console','Dead Air archive');extra('booth','contact','Ada',2,0); }

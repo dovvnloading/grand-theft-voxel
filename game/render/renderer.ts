@@ -18,7 +18,7 @@ import { climateAt, climateLevel, surfaceLevel, windAt, type ClimateFrame } from
 import { WeatherTracks } from './weather-tracks';
 import { createStreetLife } from './street-life';
 import { createActivityMarkers } from './activity-markers';
-import { createNightProps, nightAppearance, nightNameScale } from './night-props';
+import { createNightProps, nightAppearance, nightNameScale, storyCostume } from './night-props';
 import { storyActor } from '../core/people-like-us';
 import { PLACES, SUPPLIER_TRUCK, yardRepairRate } from '../people-like-us';
 import { nightActor } from '../core/night-work';
@@ -322,6 +322,7 @@ export class GameRenderer {
       mesh.visible = state.mission.completed && visible[id];
       if (!mesh.visible) continue;
       mesh.position.set(contact.x, 0, contact.z); mesh.rotation.y = -contact.heading;
+      if (id==='louSafe' && state.story.stage.startsWith('m06_') && state.campaign.courtesy==='done') mesh.position.set(41.2,0,41.5);
       if (id === 'tess' && campaign.testGate === SHOP_RETURN) {
         mesh.position.set(RELAY.x + 2.6,0,RELAY.z - .8); mesh.rotation.y = Math.PI;
       }
@@ -366,7 +367,8 @@ export class GameRenderer {
     const cast = incident ? storyActor(actor.id) ?? nightActor(state, actor.id) : undefined;
     const outfit = actor.role === 'guard' || actor.role === 'officer' || actor.role === 'worker' ? actor.role : 'civilian';
     const costume = cast && nightAppearance(state.night.active?.id ?? '',cast.name,actor.role==='incident-local');
-    const body = createCharacterMesh(cast?.color ?? (actor.role === 'guard' ? 0x506270 : actor.role === 'officer' ? 0x2b3440 : 0x70887e), outfit, costume?.wardrobe, costume?.skin);
+    const storyLook = actor.id.startsWith('story-') && cast ? storyCostume(cast.name) : undefined;
+    const body = createCharacterMesh(storyLook?.[0] ?? cast?.color ?? (actor.role === 'guard' ? 0x506270 : actor.role === 'officer' ? 0x2b3440 : 0x70887e), outfit, storyLook?.[1] ?? costume?.wardrobe, storyLook?.[2] ?? costume?.skin);
     group.add(body);
     const color = actor.role === 'guard' ? 0xe7b864 : actor.role === 'officer' ? 0x8fb4e6 : COMPANION_MARKER;
     const groundMaterial = (opacity: number) => new THREE.MeshBasicMaterial({ color, transparent: true, opacity, side: THREE.DoubleSide, depthWrite: false });
@@ -422,6 +424,11 @@ export class GameRenderer {
       const searching = actor.searchTimer > 0 && (actor.attention?.action === 'scan' || actor.attention?.action === 'investigate');
       poseCharacterAction(view.body, { windup: actor.mode === 'windup' ? actor.actionTimer / .6 : 0, stunned: actor.mode === 'stunned' || actor.stunTimer > 0, downed: actor.mode === 'downed', retreating: actor.mode === 'retreat', strike: actor.mode === 'chase' && actor.attackCooldown > .72 ? (actor.attackCooldown - .72) / .18 : 0,
         searching: searching && !actor.moving, circling: actor.mode === 'chase' && actor.attention?.action === 'circle' });
+      if (actor.id==='story-foreman') {
+        const drawn=actor.health>0 && actor.mode!=='retreat' && actor.mode!=='downed';
+        const recoil=this.reducedMotion?0:THREE.MathUtils.clamp((actor.attackCooldown-3.24)/.16,0,1);
+        poseCharacterWeapon(view.body,drawn?'sidearm':'unarmed',recoil);
+      }
       view.status.quaternion.copy(this.camera.quaternion); view.status.position.y = riding ? 3.7 : 3.2;
       if (incidentHostile || actor.role==='incident-local') {
         const scale = nightNameScale(this.viewHeight / Math.max(1,this.container.clientHeight));
@@ -491,7 +498,8 @@ export class GameRenderer {
     for (const [id, mesh] of this.chapterContacts) {
       if (id!=='yardCrew') {
         const relocated=state.story.mercer==='moved' && (state.story.stage==='m06_meal'||state.rewardLedger.includes('m06_pay'));
-        mesh.position.set(relocated ? PLACES.counter.x+(id==='inez'?3:-2) : id==='inez'?35:55,0,relocated?PLACES.counter.z-1:40.8);
+        const chairSide=state.campaign.courtesy==='done'?39.4:55;
+        mesh.position.set(relocated ? PLACES.counter.x+(id==='inez'?3:-2) : id==='inez'?35:chairSide,0,relocated?PLACES.counter.z-1:40.8);
       }
       mesh.visible = id === 'yardCrew' ? state.campaign.yardProtected : state.campaign.m02Complete;
       poseCharacter(mesh, 0, 0);

@@ -299,6 +299,7 @@ function peopleHooks(s: GameState, w: WorldDefinition) {
     checkpoint: () => captureCheckpoint(s,w), reward: (key:string, amount:number) => rewardOnce(s,key,amount),
     emit: (type:GameEvent['type'], key:string, extra?:Partial<GameEvent>) => emit(s,type,key,extra),
     pursuit: () => beginPursuit(s,2),
+    handOver: () => exitVehicle(s,w,true),
     placeVehicle: (id:typeof REPO_CAR | typeof SUPPLIER_TRUCK) => {
       const existing=s.vehicles.find(v=>v.id===id);
       if (existing) return existing;
@@ -973,7 +974,8 @@ function updatePursuit(s: GameState, dt: number, w: WorldDefinition, viewBounds?
   }
 }
 function nearestEnterable(s: GameState, w: WorldDefinition) {
-  return s.vehicles.filter(car => car.health > 0 && car.speed < 5 && car.driver !== 'police' && distanceToVehicle(s.player, car) < 3.8 && clearFootSegment(s.player, car, w, .1))
+  const returned=s.story.stage==='m06_meal' || s.rewardLedger.includes('m06_pay');
+  return s.vehicles.filter(car => !(returned && (car.id===REPO_CAR || car.id===SUPPLIER_TRUCK)) && car.health > 0 && car.speed < 5 && car.driver !== 'police' && distanceToVehicle(s.player, car) < 3.8 && clearFootSegment(s.player, car, w, .1))
     .sort((a, b) => {
       const da=distanceToVehicle(s.player,a), db=distanceToVehicle(s.player,b);
       const ticketDoor=(car:VehicleState,d:number)=>car.id===s.story.ride && d<1.7 ? 1 : 0;

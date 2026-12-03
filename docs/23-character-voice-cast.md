@@ -1,5 +1,7 @@
 # Character voice cast
 
+The M06–M10 register includes the returning leads, the two competing club and garage contacts, Nia, Kit, Vera and the guards. [People Like Us voice cast and directing notes](37-people-like-us.md#voice-production)
+
 ## P00 · The Wrong Car
 
 Production reference. The player first hears Ada anonymously on a cassette.
