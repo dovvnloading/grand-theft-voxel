@@ -19,7 +19,7 @@ function assertClearPath(route: Vec2[], world: WorldDefinition, foot = false) {
 test('traffic and usable parked cars populate the expanded city within a fixed population budget', () => {
   const state = createGame(WORLD, 1998);
   const traffic = state.vehicles.filter(car => car.role === 'traffic'), parked = state.vehicles.filter(car => car.id.startsWith('city-parked-'));
-  assert.ok(traffic.length >= 45 && traffic.length <= 56, 'city has a bounded street population');
+  assert.ok(traffic.length >= 130 && traffic.length <= 161, 'city populates a denser moving fleet within its budget');
   assert.ok(parked.length >= 24 && parked.length <= 30, 'outer districts have parked rides');
   assert.ok(state.vehicles.length <= vehiclePopulationLimit(WORLD));
   assert.equal(new Set(state.vehicles.map(car => car.id)).size, state.vehicles.length);

@@ -9,7 +9,7 @@ import { countyCruiseSpeed, COUNTY_FLEET_LIMIT, isCountyFleetCar } from './count
 import { newCounty, countySnapshot, rememberParked, countyPrompt, countyInteract, countyObjective, farmWorking, stepCounty, stepCoach, populateCounty } from './bellwether';
 import { APRON, CIRCUIT, PUMP_STOP, RELAY, SHOP_RETURN, TEST_CAR, TEST_DONE } from '../siren-test';
 import type { Checkpoint, Collider, DamageSource, GameEvent, GameInput, GameState, MissionStage, Objective, Vec2, VehicleKind, VehicleCollisionSurface, VehicleRole, VehicleSnapshot, VehicleSpec, VehicleState, ViewBounds, WorldDefinition } from './types';
-import { clearRouteSegment, clearIndexedRouteSegment, findStreetRoute, prepareStreetNavigation, routeDistance, worldCollisionIndex, type WorldCollisionIndex } from '../navigation';
+import { NAVIGATION_CLEARANCE, clearRouteSegment, clearIndexedRouteSegment, findStreetRoute, prepareStreetNavigation, routeDistance, worldCollisionIndex, type WorldCollisionIndex } from '../navigation';
 import { hearsAt, streetLineOfSight } from './street-senses';
 import { patrolDestination, recordPatrolSighting } from './patrol-search';
 import { campaignDestination, campaignObjective, CAMPAIGN_VEHICLE_IDS, createCampaign, currentCampaignVehicle } from './campaign';
@@ -177,11 +177,16 @@ function fillMovingTraffic(s: GameState, w: WorldDefinition): void {
     if (legs) legs.push(leg); else legsByBlock.set(key, [leg]);
   }
 
-  const blocks = xs.slice(0, -1).flatMap((x, ix) => zs.slice(0, -1).map((z, iz) => ({
-    route: makeLoop(x, z, xs[ix + 1], zs[iz + 1]), id: ix * (zs.length - 1) + iz,
-    breakwaterCenter: x >= -160 && x < 160 && z >= -160,
-    alternateBlock: (ix + iz) % 2 === 0,
-  })));
+  const blocks = xs.slice(0, -1).flatMap((x, ix) => zs.slice(0, -1).flatMap((z, iz) => {
+    // The original narrow approaches around Saint Electric and Rook & Venn
+    // already share traffic with delivery cars entering from their driveways.
+    if (x >= -80 && x < 80 && z >= -160 && z < 80) return [];
+    return [{
+      route: makeLoop(x, z, xs[ix + 1], zs[iz + 1]), id: ix * (zs.length - 1) + iz,
+      breakwaterCenter: x >= -160 && x < 160 && z >= -160,
+      alternateBlock: (ix + iz) % 2 === 0,
+    }];
+  }));
   const breakwater = blocks.filter(block => block.breakwaterCenter);
   const outerBlocks = blocks.filter(block => !block.breakwaterCenter && block.alternateBlock);
   const passes = [
@@ -202,7 +207,7 @@ function fillMovingTraffic(s: GameState, w: WorldDefinition): void {
     const fitsRoute = (model: VehicleDefinition) => {
       const width = model.spec.width;
       if (!widths.has(width)) widths.set(width, route.every((p, i) =>
-        clearIndexedRouteSegment(p, route[(i + 1) % 4], w, index, width / 2 + .25)));
+        clearIndexedRouteSegment(p, route[(i + 1) % 4], w, index, Math.max(NAVIGATION_CLEARANCE, width / 2 + .25))));
       return widths.get(width)!;
     };
     for (let offset = 0; offset < 4; offset++) {
@@ -213,9 +218,11 @@ function fillMovingTraffic(s: GameState, w: WorldDefinition): void {
       // Check the lane being filled. Traffic six metres away in the opposite lane
       // leaves room here, and full footprint checks still apply to every vehicle.
       const eastWest = a.z === b.z;
-      if (s.vehicles.some(car => eastWest
-        ? Math.abs(car.z - point.z) < 3 && Math.abs(car.x - point.x) < 11
-        : Math.abs(car.x - point.x) < 3 && Math.abs(car.z - point.z) < 11)) continue;
+      if (s.vehicles.some(car => {
+        const dx = Math.abs(car.x - point.x), dz = Math.abs(car.z - point.z);
+        if (car.driver !== 'traffic') return dx * dx + dz * dz < 121;
+        return eastWest ? dz < 3 && dx < 11 : dx < 3 && dz < 11;
+      })) continue;
       const context = { source: 'traffic' as const, district: districtAt(point.x, point.z)?.id };
       const roll = random(fleetRng);
       const model = selectVehicleModel(context, roll, candidate => !seen.has(candidate.id) && fitsRoute(candidate))
@@ -936,15 +943,18 @@ function roadsideMaterial(collider: Collider): VehicleCollisionSurface | undefin
 }
 
 function resolveVehicleWorld(car: VehicleState, w: WorldDefinition, index: WorldCollisionIndex): {
-  moved: boolean; impulse: number; surface?: VehicleCollisionSurface;
+  moved: boolean; clear: boolean; impulse: number; surface?: VehicleCollisionSurface;
 } {
   const beforeX = car.x, beforeZ = car.z, beforeHeading = car.heading;
   let impulse = constrainVehicleToWorld(car, w);
   let surface: VehicleCollisionSurface | undefined;
+  let clearPose = false;
   for (let pass = 0; pass < 6; pass++) {
-    const bounds = vehicleBounds(car); let corrected = false;
+    const bounds = vehicleBounds(car);
+    let corrected = false, overlaps = false;
     for (const box of index.query(bounds.minX, bounds.minZ, bounds.maxX, bounds.maxZ)) {
       let hit = vehicleObstacleContact(car, box); if (!hit || hit.depth <= 1e-7) continue;
+      overlaps = true;
       const fits = (contact: { nx: number; nz: number; depth: number }) => insideVehicleBounds(vehicleBounds({ kind: car.kind, modelId: car.modelId, heading: car.heading,
         x: car.x + contact.nx * contact.depth, z: car.z + contact.nz * contact.depth }), w.bounds);
       if (!fits(hit)) hit = vehicleObstacleCorrections(car, box).find(fits) ?? null;
@@ -957,21 +967,28 @@ function resolveVehicleWorld(car: VehicleState, w: WorldDefinition, index: World
         car.vx *= .86; car.vz *= .86;
       }
     }
+    if (!overlaps && insideVehicleBounds(bounds, w.bounds)) {
+      clearPose = true;
+      break;
+    }
     const boundary = constrainVehicleToWorld(car, w);
     if (boundary > impulse) { impulse = boundary; surface = undefined; }
     if (!corrected) break;
   }
   // Sequential constraints can disagree in a narrow corner. Restore the last
   // clear pose instead of teleporting through a wall or leaving a penetration.
-  if (!clearVehicleWorld(car, w, index)) {
+  clearPose ||= clearVehicleWorld(car, w, index);
+  if (!clearPose) {
     const previous = { kind: car.kind, modelId: car.modelId, ...car.previous };
     if (clearVehicleWorld(previous, w, index)) {
       const unresolved = Math.hypot(car.vx, car.vz);
       if (unresolved > impulse) { impulse = unresolved; surface = undefined; }
       car.x = previous.x; car.z = previous.z; car.heading = previous.heading; car.vx = 0; car.vz = 0;
+      clearPose = true;
     }
   }
-  return { moved: Math.abs(car.x - beforeX) + Math.abs(car.z - beforeZ) + Math.abs(car.heading - beforeHeading) > 1e-7, impulse, surface };
+  return { moved: Math.abs(car.x - beforeX) + Math.abs(car.z - beforeZ) + Math.abs(car.heading - beforeHeading) > 1e-7,
+    clear: clearPose, impulse, surface };
 }
 function integrateCar(s: GameState, car: VehicleState, input: GameInput, dt: number, w: WorldDefinition, index: WorldCollisionIndex) {
   const spec = vehicleSpec(car);
@@ -1006,9 +1023,9 @@ function integrateCar(s: GameState, car: VehicleState, input: GameInput, dt: num
   const preImpactX = car.vx, preImpactZ = car.vz, contact = resolveVehicleWorld(car, w, index);
   damageVehicle(s, car, contact.impulse, car.x, car.z, car.vx - preImpactX, car.vz - preImpactZ, false, contact.surface); car.speed = Math.hypot(car.vx, car.vz);
   car.wheelSpin += longitudinal * dt / 0.36; car.brakeLight = brake > 0.1 || throttle < -0.1 || input.handbrake;
+  return contact.clear;
 }
-function resolveVehiclePairs(s: GameState, w: WorldDefinition) {
-  const index = worldCollisionIndex(w);
+function resolveVehiclePairs(s: GameState, w: WorldDefinition, index: WorldCollisionIndex, clearVehiclePoses: Set<VehicleState>) {
   // Rebuild the broad phase after corrections move actors between buckets.
   // Four passes bound dense pileups; static constraints win every pass.
   for (let pass = 0; pass < 4; pass++) {
@@ -1031,6 +1048,7 @@ function resolveVehiclePairs(s: GameState, w: WorldDefinition) {
         const best = vehicleContact(a, b);
         if (!best || best.depth <= 1e-7) continue;
         corrected = true;
+        clearVehiclePoses.delete(a); clearVehiclePoses.delete(b);
         const ia = 1 / as.mass, ib = 1 / bs.mass, total = ia + ib;
         a.x += best.nx * best.depth * ia / total; a.z += best.nz * best.depth * ia / total; b.x -= best.nx * best.depth * ib / total; b.z -= best.nz * best.depth * ib / total;
         const closing = (a.vx - b.vx) * best.nx + (a.vz - b.vz) * best.nz;
@@ -1045,8 +1063,12 @@ function resolveVehiclePairs(s: GameState, w: WorldDefinition) {
         }
       }
     }
+    // Integration already checked moving vehicles. Only repair poses that
+    // pair separation changed or that have yet to pass the world check.
     for (const car of s.vehicles) {
+      if (clearVehiclePoses.has(car)) continue;
       const preImpactX = car.vx, preImpactZ = car.vz, repair = resolveVehicleWorld(car, w, index); corrected ||= repair.moved;
+      if (repair.clear) clearVehiclePoses.add(car);
       if (repair.impulse > 0) damageVehicle(s, car, repair.impulse, car.x, car.z, car.vx - preImpactX, car.vz - preImpactZ, false, repair.surface);
     }
     if (!corrected) break;
@@ -1564,15 +1586,17 @@ export function stepGame(s: GameState, input: GameInput, dt: number, w: WorldDef
   const carriedSlot = selected && (selected === 'unarmed' || !s.safehouse.stowed.includes(selected));
   if (s.arsenal.equipped !== 'unarmed' && (carriedSlot || s.combat.equipped !== catalogBefore)) equipWeapon(s, 'unarmed');
   const controlled = activeVehicle(s), collisionIndex = worldCollisionIndex(w);
+  const clearVehiclePoses = new Set<VehicleState>();
   for (const car of s.vehicles) {
     if (!car.driver && Math.abs(car.vx) + Math.abs(car.vz) < .025) {
       car.previous = { x: car.x, z: car.z, heading: car.heading }; car.speed = 0;
       car.damageCooldown = Math.max(0, car.damageCooldown - dt); continue;
     }
-    integrateCar(s, car, hasCombatStatus(s, car.id, 'stun') ? { ...EMPTY_INPUT, brake: 1, handbrake: true }
+    const clearPose = integrateCar(s, car, hasCombatStatus(s, car.id, 'stun') ? { ...EMPTY_INPUT, brake: 1, handbrake: true }
       : car === controlled ? input : car.driver === 'traffic' || car.driver === 'police' || car.driver === 'rival' ? aiInput(s, car, dt, w) : EMPTY_INPUT, dt, w, collisionIndex);
+    if (clearPose) clearVehiclePoses.add(car);
   }
-  resolveVehiclePairs(s, w);
+  resolveVehiclePairs(s, w, collisionIndex, clearVehiclePoses);
   if (controlled) {
     s.player.x = controlled.x; s.player.z = controlled.z; s.player.heading = controlled.heading; s.player.moving = controlled.speed > 0.25; s.player.sprinting = false;
     s.stats.distance += controlled.speed * dt; s.stats.topSpeed = Math.max(s.stats.topSpeed, controlled.speed);

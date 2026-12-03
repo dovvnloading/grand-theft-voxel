@@ -208,7 +208,7 @@ test('seeded city traffic uses district-eligible models without spawning the res
     assert.equal(new Set(state.vehicles.map(car => car.id)).size, state.vehicles.length);
     const traffic = state.vehicles.filter(car => car.role === 'traffic');
     const parked = state.vehicles.filter(car => car.id.startsWith('city-parked-'));
-    assert.ok(traffic.length >= 40 && traffic.length <= 56, `seed ${seed}: moving population`);
+    assert.ok(traffic.length >= 130 && traffic.length <= 161, `seed ${seed}: moving population`);
     assert.ok(parked.length >= 20 && parked.length <= 30, `seed ${seed}: parked rides`);
     for (const car of [...traffic, ...parked]) {
       const source = car.role === 'traffic' ? 'traffic' : 'parked';
@@ -217,7 +217,7 @@ test('seeded city traffic uses district-eligible models without spawning the res
       for (const box of WORLD.obstacles) assert.equal(vehicleObstacleContact(car, box), null, `${car.id}/${car.modelId}: full body starts clear`);
     }
   }
-  assert.ok(seen.size >= 30, `${seen.size} different civilian models across seeded shifts`);
+  assert.ok(seen.size >= 80, `${seen.size} different civilian models across seeded shifts`);
 });
 
 test('every reserved model can be explicitly placed without silently starting a pursuit', () => {
