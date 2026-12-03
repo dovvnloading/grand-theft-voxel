@@ -156,11 +156,13 @@ export type ImpactSurface = 'stone' | 'metal' | 'actor';
 export interface ArsenalTrace { from: Vec2; to: Vec2; hit?: boolean; surface?: ImpactSurface; normal?: Vec2 }
 export interface WeaponEffect { weapon: WeaponId; kind: 'shot' | 'impact' | 'bounce' | 'well' | 'blast' | 'reload'; traces?: ArsenalTrace[]; heading?: number; surface?: ImpactSurface }
 export type GameEventType = 'dialogue' | 'mission' | 'collision' | 'pursuit' | 'reward' | 'repair' | 'recovery' | 'vehicle' | 'combat' | 'companion';
+export type VehicleCollisionSurface = 'bollard' | 'fence' | 'crate' | 'bin';
 export interface GameEvent {
   id: number; type: GameEventType; key: string;
   text?: string; speaker?: string; value?: number; x?: number; z?: number;
   /** Contract, service kind or street find behind a city event. */
   ref?: string;
+  collisionSurface?: VehicleCollisionSurface;
   /** Local arsenal presentation receipt (see game/core/weapons.ts). */
   weaponFx?: WeaponEffect;
   impact?: DamageImpact;

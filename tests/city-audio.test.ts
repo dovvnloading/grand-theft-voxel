@@ -2,7 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
 import { CITY_SFX, type CitySfxId } from '../game/city-sfx-manifest';
-import { CITY_EMITTERS, CitySoundBank, DRAIN_GRATES, RAIL_LINES, engineFor, surfaceAt, type CityAudioFrame } from '../game/city-audio';
+import { CITY_EMITTERS, CitySoundBank, DRAIN_GRATES, RAIL_LINES, engineFamilyFor, engineFor, surfaceAt, type CityAudioFrame } from '../game/city-audio';
+import { VEHICLE_CATALOG } from '../game/vehicle-catalog';
 import { CITY_LANDMARKS } from '../game/city-content';
 import { WORLD } from '../game/world';
 import { RAILWAYS, railwayAt, railwayCrossings } from '../game/rail-network';
@@ -189,7 +190,7 @@ test('a car clunks over the railway where it crosses a road, on the spine and at
   globalThis.fetch = (async (url: string) => ({ ok: true, arrayBuffer: async () => ({ url }) })) as unknown as typeof fetch;
   const context = new Context();
   const bank = new CitySoundBank(context as unknown as AudioContext, { ambience: new Node() as unknown as AudioNode, vehicle: new Node() as unknown as AudioNode, effects: new Node() as unknown as AudioNode });
-  const clunks = () => context.sources.filter(source => /car-tire-grate/.test(source.buffer?.url ?? '')).length;
+  const clunks = () => context.sources.filter(source => /car-(?:tire-grate|road-rail|road-bridge)/.test(source.buffer?.url ?? '')).length;
   const drive = (from: { x: number; z: number }, to: { x: number; z: number }) => {
     // Step out first, so the jump between test drives is not heard as a crossing.
     bank.update(frame({ listener: from, rain: 0 }), 1 / 60);
@@ -205,6 +206,7 @@ test('a car clunks over the railway where it crosses a road, on the spine and at
     assert.ok(siding && spine, 'the network crosses both street directions');
     drive({ x: siding.x, z: siding.z - 8 }, { x: siding.x, z: siding.z + 8 });
     assert.equal(clunks(), 1, 'driving over a siding crossing clunks once');
+    assert.match(context.sources.at(-1)!.buffer!.url, /car-road-rail/);
     drive({ x: spine.x - 8, z: spine.z }, { x: spine.x + 8, z: spine.z });
     assert.equal(clunks(), 2, 'the connecting spine clunks too');
     const road = WORLD.roads.vertical[3], z = (WORLD.roads.horizontal[2] + WORLD.roads.horizontal[3]) / 2;
@@ -251,6 +253,41 @@ test('street Foley follows engine load, a single brake engagement, puddles and c
     assert.equal(count('voice-final-breath'), 1);
     bank.personImpact(hit, { x: driving.listener.x + 80, z: driving.listener.z }, driving.listener);
     assert.equal(count('foot-contact-heavy'), 2, 'out-of-range contacts do not play a global thud');
+  } finally {
+    bank.dispose();
+  }
+});
+
+
+test('the complete fleet resolves to nine recorded powertrains', () => {
+  const families = new Set(VEHICLE_CATALOG.map(engineFamilyFor));
+  assert.deepEqual([...families].sort(), ['compact', 'delivery-diesel', 'fleet-sedan', 'heavy-diesel', 'motorcycle',
+    'muscle', 'scooter', 'sport-turbo', 'utility-petrol']);
+});
+
+test('vehicle state produces distinct engagement, braking and damage recordings', async t => {
+  t.mock.method(globalThis, 'fetch', async (url: string) => ({ ok: true, arrayBuffer: async () => ({ url }) }));
+  const context = new Context();
+  const node = new Node() as unknown as AudioNode;
+  const bank = new CitySoundBank(context as unknown as AudioContext, { ambience: node, vehicle: node, effects: node });
+  try {
+    await bank.preload();
+    await settle();
+    const driving = { id: 'citybus', body: 'bus', gear: '2', steering: 0 } as const;
+    const state = frame({ inVehicle: true, engineFamily: 'heavy-diesel', engineRunning: true, speed: 11, driving });
+    bank.update(state, .016);
+    context.currentTime = 1;
+    bank.update({ ...state, handbrake: true, driving: { ...driving, gear: '1', glassStress: .5 } }, .016);
+    bank.update({ ...state, speed: 2 }, .016);
+    bank.update({ ...state, braking: .8, speed: 1.5 }, .016);
+    const heard = (stem: string) => context.sources.some(source => source.buffer?.url.includes(stem));
+    for (const asset of ['car-handbrake-lever-pull', 'car-handbrake-lever-release', 'car-shift-down', 'car-glass-break', 'car-air-brake']) {
+      assert.ok(heard(asset), asset);
+    }
+    assert.ok(bank.collision(7, state.listener, false, 'crate'));
+    assert.ok(heard('car-hit-curbside-crate'));
+    bank.footstep(state.listener, 'walk', 0, .2, .7);
+    assert.ok(heard('foot-snow'));
   } finally {
     bank.dispose();
   }

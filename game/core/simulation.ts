@@ -8,7 +8,7 @@ import { streamCountyResidents } from './county-residents';
 import { countyCruiseSpeed, COUNTY_FLEET_LIMIT, isCountyFleetCar } from './county-vehicles';
 import { newCounty, countySnapshot, rememberParked, countyPrompt, countyInteract, countyObjective, farmWorking, stepCounty, stepCoach, populateCounty } from './bellwether';
 import { APRON, CIRCUIT, PUMP_STOP, RELAY, SHOP_RETURN, TEST_CAR, TEST_DONE } from '../siren-test';
-import type { Checkpoint, Collider, DamageSource, GameEvent, GameInput, GameState, MissionStage, Objective, Vec2, VehicleKind, VehicleRole, VehicleSnapshot, VehicleSpec, VehicleState, ViewBounds, WorldDefinition } from './types';
+import type { Checkpoint, Collider, DamageSource, GameEvent, GameInput, GameState, MissionStage, Objective, Vec2, VehicleKind, VehicleCollisionSurface, VehicleRole, VehicleSnapshot, VehicleSpec, VehicleState, ViewBounds, WorldDefinition } from './types';
 import { clearRouteSegment, clearIndexedRouteSegment, findStreetRoute, prepareStreetNavigation, routeDistance, worldCollisionIndex, type WorldCollisionIndex } from '../navigation';
 import { hearsAt, streetLineOfSight } from './street-senses';
 import { patrolDestination, recordPatrolSighting } from './patrol-search';
@@ -619,7 +619,7 @@ function resolveFoot(p: Vec2, w: WorldDefinition, index = worldCollisionIndex(w)
   for (let pass = 0; pass < 2; pass++) for (const box of index.query(p.x - .6, p.z - .6, p.x + .6, p.z + .6)) { const hit = circleBox(p, 0.6, box); if (hit) { p.x += hit.nx * hit.depth; p.z += hit.nz * hit.depth; } }
 }
 
-function damageVehicle(s: GameState, car: VehicleState, impulse: number, x: number, z: number, dx: number, dz: number, scrape = false) {
+function damageVehicle(s: GameState, car: VehicleState, impulse: number, x: number, z: number, dx: number, dz: number, scrape = false, collisionSurface?: VehicleCollisionSurface) {
   if (impulse < 3.5 || car.damageCooldown > 0 || car.health <= 0) return;
   if (car.id === MARR_CAR) { alarmCourtesy(s); return; }
   const damage = Math.min(48, (impulse - 3) * 1.75 + (impulse - 3) ** 2 * .018) / resolveVehicleModel(car).damageResistance;
@@ -630,7 +630,7 @@ function damageVehicle(s: GameState, car: VehicleState, impulse: number, x: numb
   const length = Math.hypot(dx, dz) || 1;
   emit(s, 'combat', 'damage_impact', { x, z, impact: { source: 'vehicle', targetId: car.id, targetKind: 'vehicle',
     directionX: dx / length, directionZ: dz / length, damage: before - car.health, fatal: car.health <= 0, strength: Math.min(1, impulse / 24) } });
-  if (car.id === s.player.vehicleId) { s.stats.collisions++; applyPlayerDamage(s, damage * .09); emit(s, 'collision', 'collision', { value: impulse, x, z, ref: scrape ? 'side-scrape' : undefined }); }
+  if (car.id === s.player.vehicleId) { s.stats.collisions++; applyPlayerDamage(s, damage * .09); emit(s, 'collision', 'collision', { value: impulse, x, z, ref: scrape ? 'side-scrape' : undefined, ...(collisionSurface ? { collisionSurface } : {}) }); }
   finishVehicleDamage(s, car, before);
 }
 function finishVehicleDamage(s: GameState, car: VehicleState, before: number): void {
@@ -828,9 +828,22 @@ function constrainVehicleToWorld(car: VehicleState, w: WorldDefinition): number 
 }
 /** Bounded, indexed static repair also runs after pair separation, including
  * stationary cars. A blocked corner cannot leave an actor inside a building. */
-function resolveVehicleWorld(car: VehicleState, w: WorldDefinition, index: WorldCollisionIndex): { moved: boolean; impulse: number } {
+function roadsideMaterial(collider: Collider): VehicleCollisionSurface | undefined {
+  const { kind, detailKind } = collider as Collider & { kind?: string; detailKind?: string };
+  if (kind === 'fence') return 'fence';
+  if (kind === 'dumpster' || detailKind === 'service-bin' || detailKind === 'refuse-pickup') return 'bin';
+  if (detailKind === 'market-crates' || detailKind === 'work-stock' || collider.id.includes('-crate')) return 'crate';
+  // The concrete clip also suits low planters and similar street furniture.
+  if (kind === 'monument' || kind === 'planter' || detailKind === 'planter') return 'bollard';
+  return undefined;
+}
+
+function resolveVehicleWorld(car: VehicleState, w: WorldDefinition, index: WorldCollisionIndex): {
+  moved: boolean; impulse: number; surface?: VehicleCollisionSurface;
+} {
   const beforeX = car.x, beforeZ = car.z, beforeHeading = car.heading;
   let impulse = constrainVehicleToWorld(car, w);
+  let surface: VehicleCollisionSurface | undefined;
   for (let pass = 0; pass < 6; pass++) {
     const bounds = vehicleBounds(car); let corrected = false;
     for (const box of index.query(bounds.minX, bounds.minZ, bounds.maxX, bounds.maxZ)) {
@@ -842,11 +855,13 @@ function resolveVehicleWorld(car: VehicleState, w: WorldDefinition, index: World
       car.x += hit.nx * hit.depth; car.z += hit.nz * hit.depth; corrected = true;
       const inward = car.vx * hit.nx + car.vz * hit.nz;
       if (inward < 0) {
-        impulse = Math.max(impulse, -inward); car.vx -= hit.nx * inward * 1.12; car.vz -= hit.nz * inward * 1.12;
+        if (-inward > impulse) { impulse = -inward; surface = roadsideMaterial(box); }
+        car.vx -= hit.nx * inward * 1.12; car.vz -= hit.nz * inward * 1.12;
         car.vx *= .86; car.vz *= .86;
       }
     }
-    impulse = Math.max(impulse, constrainVehicleToWorld(car, w));
+    const boundary = constrainVehicleToWorld(car, w);
+    if (boundary > impulse) { impulse = boundary; surface = undefined; }
     if (!corrected) break;
   }
   // Sequential constraints can disagree in a narrow corner. Restore the last
@@ -854,11 +869,12 @@ function resolveVehicleWorld(car: VehicleState, w: WorldDefinition, index: World
   if (!clearVehicleWorld(car, w, index)) {
     const previous = { kind: car.kind, modelId: car.modelId, ...car.previous };
     if (clearVehicleWorld(previous, w, index)) {
-      impulse = Math.max(impulse, Math.hypot(car.vx, car.vz));
+      const unresolved = Math.hypot(car.vx, car.vz);
+      if (unresolved > impulse) { impulse = unresolved; surface = undefined; }
       car.x = previous.x; car.z = previous.z; car.heading = previous.heading; car.vx = 0; car.vz = 0;
     }
   }
-  return { moved: Math.abs(car.x - beforeX) + Math.abs(car.z - beforeZ) + Math.abs(car.heading - beforeHeading) > 1e-7, impulse };
+  return { moved: Math.abs(car.x - beforeX) + Math.abs(car.z - beforeZ) + Math.abs(car.heading - beforeHeading) > 1e-7, impulse, surface };
 }
 function integrateCar(s: GameState, car: VehicleState, input: GameInput, dt: number, w: WorldDefinition, index: WorldCollisionIndex) {
   const spec = vehicleSpec(car);
@@ -890,8 +906,8 @@ function integrateCar(s: GameState, car: VehicleState, input: GameInput, dt: num
   car.vx = nx * longitudinal + rx * lateral; car.vz = nz * longitudinal + rz * lateral;
   if (Math.abs(car.vx) + Math.abs(car.vz) < 0.025) { car.vx = 0; car.vz = 0; }
   car.x += car.vx * dt; car.z += car.vz * dt;
-  const preImpactX = car.vx, preImpactZ = car.vz, maxImpulse = resolveVehicleWorld(car, w, index).impulse;
-  damageVehicle(s, car, maxImpulse, car.x, car.z, car.vx - preImpactX, car.vz - preImpactZ); car.speed = Math.hypot(car.vx, car.vz);
+  const preImpactX = car.vx, preImpactZ = car.vz, contact = resolveVehicleWorld(car, w, index);
+  damageVehicle(s, car, contact.impulse, car.x, car.z, car.vx - preImpactX, car.vz - preImpactZ, false, contact.surface); car.speed = Math.hypot(car.vx, car.vz);
   car.wheelSpin += longitudinal * dt / 0.36; car.brakeLight = brake > 0.1 || throttle < -0.1 || input.handbrake;
 }
 function resolveVehiclePairs(s: GameState, w: WorldDefinition) {
@@ -934,7 +950,7 @@ function resolveVehiclePairs(s: GameState, w: WorldDefinition) {
     }
     for (const car of s.vehicles) {
       const preImpactX = car.vx, preImpactZ = car.vz, repair = resolveVehicleWorld(car, w, index); corrected ||= repair.moved;
-      if (repair.impulse > 0) damageVehicle(s, car, repair.impulse, car.x, car.z, car.vx - preImpactX, car.vz - preImpactZ);
+      if (repair.impulse > 0) damageVehicle(s, car, repair.impulse, car.x, car.z, car.vx - preImpactX, car.vz - preImpactZ, false, repair.surface);
     }
     if (!corrected) break;
   }
@@ -1122,7 +1138,9 @@ function exitVehicle(s: GameState, w: WorldDefinition, quiet = false) {
     emit(s, 'recovery', 'worker_down', { text: 'No safe exit for Kian. Returning both of you to the checkpoint.' });
   }
   rememberParked(s,car);
-  if (car.role === 'traffic') car.role = 'parked'; emit(s, 'vehicle', 'exit_vehicle'); return true;
+  if (car.role === 'traffic') car.role = 'parked';
+  emit(s, 'vehicle', 'exit_vehicle', { ref: car.id, x: car.x, z: car.z });
+  return true;
 }
 function enterVehicle(s: GameState, car: VehicleState, w: WorldDefinition) {
   if(car.id===COACH_ID){countyInteract(s,countyHooks(s,w));return;}

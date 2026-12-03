@@ -6,11 +6,12 @@ import { STREET_JOB_TURNS, streetJobRecording } from './street-job-takes';
 import type { nightBroadcast } from './core/night-work';
 import { HARBOR_PHONE } from './content';
 import { WeaponSoundBank } from './weapon-audio';
-import { CitySoundBank, engineFor, surfaceAt, type CityFoley, type EngineFamily, type RideBody, type TrafficSample } from './city-audio';
+import { CitySoundBank, engineFor, surfaceAt, type CityFoley, type DrivingSound, type EmergencyTone, type EngineFamily, type RideBody, type TrafficSample } from './city-audio';
 import type { SidewalkListening } from './sidewalk-voices';
 import type { StreetSpeaker } from './pedestrian-voices';
 import type { NeighborLine } from './neighbor-voice';
-import type { GameEvent, Vec2, VehicleKind, WorldDefinition } from './core/types';
+import type { GameEvent, Vec2, VehicleCollisionSurface, VehicleKind, WorldDefinition } from './core/types';
+import type { VehicleBody } from './vehicle-types';
 import type { WeaponEffect } from './core/types';
 import { WEAPONS, type FirearmId, type WeaponId } from './weapon-catalog';
 
@@ -80,6 +81,8 @@ export interface AudioFrame {
   engineRunning?: boolean;
   tireSlip?: number;
   engineFamily?: EngineFamily;
+  driving?: DrivingSound;
+  emergency?: Partial<Record<EmergencyTone, Vec2>>;
   sidewalkDensity?: number;
   vehicleFire?: Vec2 & { intensity: number };
   horn?: boolean;
@@ -196,6 +199,7 @@ export class AudioEngine {
   private lastCue = new Map<AudioCue, number>();
   private pursuit: PursuitAudioState = 'clear';
   private nextFootstep = 0;
+  private sprintingOnFoot = false;
   private thunderActive = false;
   private flame?: Vec2 & { until: number };
   private spray?: Vec2 & { until: number };
@@ -288,7 +292,7 @@ export class AudioEngine {
     if (this.paused === paused) return;
     this.paused = paused;
     this.theme?.setPaused(paused);
-    if (paused) this.clearCombatAudio();
+    if (paused) { this.clearCombatAudio(); this.sprintingOnFoot = false; }
     this.opening?.setPaused(paused);
     if (paused) this.testimony?.stop();
     if (paused) { this.homeRoom?.pause(); this.arsenal?.silence(); this.city?.silence(); this.homeFoley?.silence(); }
@@ -323,6 +327,9 @@ export class AudioEngine {
       this.noiseHit(now + .46, 2.3, .16, 88, 'lowpass', this.ambience);
     }
     this.thunderActive = thunder;
+    const runningOnFoot = !frame.paused && !frame.inVehicle && !frame.indoors && !!frame.walking && !!frame.sprinting;
+    if (this.sprintingOnFoot && !frame.walking && !frame.inVehicle && !frame.indoors) city?.footScuff();
+    this.sprintingOnFoot = runningOnFoot;
     if (this.flame && now > this.flame.until) this.flame = undefined;
     if (this.spray && now > this.spray.until) this.spray = undefined;
     this.updateWeaponAudio(frame, now);
@@ -332,18 +339,19 @@ export class AudioEngine {
       if (frame.indoors) {
         this.noiseHit(now, .087, frame.sprinting ? .077 : .05, 540, 'lowpass', this.effects, .009);
         this.noiseHit(now+.032, .048, .023, 1120, 'bandpass', this.effects);
-      } else if (snow > .22 && listener && surfaceAt(listener) !== 'metal') {
+      } else if (snow > .22 && listener && surfaceAt(listener) !== 'metal' && !city?.ready('foot-snow')) {
         const weight = (frame.sneaking ? .12 : frame.sprinting ? .28 : .21) * snow;
         this.noiseHit(now, .12, weight, 980, 'bandpass', this.effects, .012);
         this.noiseHit(now + .050, .105, weight * .52, 2600, 'lowpass', this.effects, .019);
-      } else if (!city?.footstep(listener!, gait, frame.puddle, frame.wet)) this.noiseHit(now, .065, frame.sneaking ? .018 : frame.sprinting ? .07 : .045, 650, 'lowpass', this.effects);
+      } else if (!city?.footstep(listener!, gait, frame.puddle, frame.wet, snow)) this.noiseHit(now, .065, frame.sneaking ? .018 : frame.sprinting ? .07 : .045, 650, 'lowpass', this.effects);
       this.nextFootstep = now + (frame.sneaking ? .53 : frame.sprinting ? .24 : .36);
     }
 
     const speaking = !!this.opening?.scene || !!this.testimony?.scene;
     city?.update({
       listener: listener!, inVehicle: frame.inVehicle, vehicleKind: frame.vehicleKind, vehicleBody: frame.vehicleBody, vehicleHealth: frame.vehicleHealth ?? 100,
-      engineRevs: frame.engineRevs, engineRunning: frame.engineRunning, tireSlip: frame.tireSlip, engineFamily: frame.engineFamily, sidewalkDensity: frame.sidewalkDensity, vehicleFire: frame.vehicleFire,
+      engineRevs: frame.engineRevs, engineRunning: frame.engineRunning, tireSlip: frame.tireSlip, engineFamily: frame.engineFamily, driving: frame.driving, emergency: frame.emergency,
+      sidewalkDensity: frame.sidewalkDensity, vehicleFire: frame.vehicleFire,
       speed, throttle, handbrake: frame.handbrake, braking: frame.braking, puddle: frame.puddle, horn: frame.horn, rain: frame.rain ?? .62, wind: frame.wind ?? .46, wet: frame.wet ?? .9, snowCover: frame.snowCover,
       pursuit: frame.pursuit, patrol: frame.patrol, traffic: frame.traffic ?? [], station: frame.station, radioOn: !!frame.radioOn, speaking,
       flame: this.flame, spray: this.spray, panic: frame.panic, musician: frame.musician,
@@ -375,7 +383,7 @@ export class AudioEngine {
       const slide = (frame.wet ?? .9) >= .38 ? 'car-slip-sustain-wet' : 'car-slip-sustain-dry';
       this.target(this.tireGain.gain, tireSlip > .28 && city?.ready(slide) ? 0 : clamp(tireSlip, 0, 1) * .075, .055);
     }
-    if (frame.vehicleFire && listener && this.enabled && !frame.paused && this.effects && now >= this.nextVehicleCrackle && !city?.ready('wpn-flame')) {
+    if (frame.vehicleFire && listener && this.enabled && !frame.paused && this.effects && now >= this.nextVehicleCrackle && !city?.ready('car-fire') && !city?.ready('wpn-flame')) {
       const distance = Math.hypot(frame.vehicleFire.x - listener.x, frame.vehicleFire.z - listener.z);
       const level = Math.max(0, 1 - distance / 50) ** 2 * clamp(frame.vehicleFire.intensity, 0, 1);
       this.noiseHit(now, .38, level * .12, 480, 'lowpass', this.effects, .06);
@@ -772,21 +780,38 @@ export class AudioEngine {
     this.tone(frequency, now, .04, cue === 'ui-move' ? .02 : .035, 'triangle', bus, cue === 'ui-back' ? 420 : undefined);
   }
 
-  /** Collision feedback scaled by the simulation impulse (4.5 and up). */
-  vehicleDoor(entering: boolean, family?: EngineFamily, alreadyRunning = false): void {
-    if (this.enabled && !this.paused && this.context?.state === 'running')
-      this.city?.play('door-open');
-    this.play('door', .28);
-    if (entering && !alreadyRunning && (!family || !this.enabled || this.paused || this.context?.state !== 'running'
-      || !this.city?.play('start-' + family as CityFoley, .48))) this.play('ignition', .48);
+  streetFoley(cue: CityFoley, delay = 0, at?: Vec2): boolean {
+    return this.enabled && !this.paused && this.context?.state === 'running'
+      ? this.city?.play(cue, delay, at) ?? false : false;
   }
 
-  collision(impulse: number, at: Vec2, scrape = false): void {
+  vehicleDoor(entering: boolean, family?: EngineFamily, alreadyRunning = false, body?: VehicleBody, at?: Vec2): void {
+    const door = body === 'bus' ? 'door-bus' : body === 'van' || body === 'minibus' ? 'door-van' : 'door-open';
+    const special = door !== 'door-open' && this.streetFoley(door, 0, at);
+    if (!special) {
+      this.streetFoley('door-open', 0, at);
+      this.play('door', .28, at);
+    }
+    if (entering && body !== 'bus') this.streetFoley('seat-belt', special ? .66 : .43);
+    if (entering && !alreadyRunning) {
+      const starter = family === 'compact' ? 'start-compact' : family === 'fleet-sedan' ? 'start-fleet-sedan'
+        : family === 'delivery-diesel' || family === 'heavy-diesel' ? 'start-delivery-diesel' : undefined;
+      const delay = special ? .83 : .53;
+      if (!starter || !this.streetFoley(starter, delay)) this.play('ignition', delay);
+    }
+  }
+
+  vehicleShutdown(family: EngineFamily, at?: Vec2): void {
+    this.streetFoley(family === 'delivery-diesel' || family === 'heavy-diesel' ? 'shutdown-diesel' : 'shutdown-petrol', .05, at);
+  }
+
+  /** Collision feedback scaled by the simulation impulse. */
+  collision(impulse: number, at: Vec2, scrape = false, surface?: VehicleCollisionSurface): void {
     const context = this.context;
     if (!context || context.state !== 'running' || !this.enabled || this.paused || this.disposed) return;
     const now = context.currentTime;
     if (now - (this.lastCue.get('impact') ?? -10) < .16) return;
-    if (this.city?.collision(impulse, at, scrape)) { this.lastCue.set('impact', now); return; }
+    if (this.city?.collision(impulse, at, scrape, surface)) { this.lastCue.set('impact', now); return; }
     this.play('impact');
   }
 

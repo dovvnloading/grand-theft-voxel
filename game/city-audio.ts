@@ -1,7 +1,7 @@
 import { CITY_SFX as CITY_RECORDINGS } from './city-sfx-manifest';
 const CITY_SFX = { ...CITY_RECORDINGS, 'amb-bellwether': { files:['amb-bellwether'], loop:true, duration:24, channels:2 } } as const;
 type CitySfxId=keyof typeof CITY_SFX;
-import { COUNTY_EDGE, EAST_BANK, countySurface } from './bellwether';
+import { COUNTY, COUNTY_EDGE, EAST_BANK, countySurface } from './bellwether';
 import { CITY_LANDMARKS, districtAt, type CityDistrictId } from './city-content';
 import { WORLD } from './world';
 import { RAILWAYS } from './rail-network';
@@ -9,8 +9,8 @@ import { STREET_DRAINS } from './street-plan';
 import type { SidewalkListening } from './sidewalk-voices';
 import { PedestrianVoices, type StreetSpeaker } from './pedestrian-voices';
 import { STREET_JOB_FOLEY, streetJobRecording } from './street-job-takes';
-import type { DamageImpact, Vec2, VehicleKind } from './core/types';
-import type { VehicleDefinition } from './vehicle-types';
+import type { DamageImpact, Vec2, VehicleCollisionSurface, VehicleKind } from './core/types';
+import type { VehicleBody, VehicleDefinition } from './vehicle-types';
 import type { RadioStationId } from './radio-content';
 import { setMusicMuted } from './theme-score';
 
@@ -25,19 +25,26 @@ export type CityFoley =
   | 'bike-mount' | 'wreck' | 'draw' | 'holster' | 'ready' | 'suppressed' | 'throw' | 'bullet-body'
   | 'heal' | 'armor' | 'busted' | 'down' | 'fail' | 'cash' | 'payphone'
   | 'door-open' | 'start-compact' | 'start-fleet-sedan' | 'start-delivery-diesel'
+  | 'door-van' | 'door-bus' | 'seat-belt' | 'shutdown-petrol' | 'shutdown-diesel' | 'stone-step'
   | 'ui-move' | 'ui-select' | 'ui-back';
 /** Two-wheelers carry their own engine loop and mount sound. */
 export type RideBody = 'motorcycle' | 'scooter';
 export type Surface = 'asphalt' | 'concrete' | 'metal' | 'gravel';
 export interface TrafficSample extends Vec2 {
   id: string; speed: number; vx?: number; vz?: number; family?: EngineFamily; large?: boolean;
+  body?: VehicleBody; braking?: boolean;
 }
+export interface DrivingSound {
+  id: string; body: VehicleBody; gear: string; steering: number; glassStress?: number;
+}
+export type EmergencyTone = 'ambulance' | 'fire';
 export interface CityAudioFrame {
   listener: Vec2; inVehicle: boolean; vehicleKind?: VehicleKind; vehicleBody?: RideBody; vehicleHealth: number;
   speed: number; throttle: number; handbrake: boolean; horn?: boolean;
   braking?: number; puddle?: number;
   engineRevs?: number; engineRunning?: boolean; tireSlip?: number; engineFamily?: EngineFamily;
-  sidewalkDensity?: number;
+  sidewalkDensity?: number; driving?: DrivingSound;
+  emergency?: Partial<Record<EmergencyTone, Vec2>>;
   vehicleFire?: Vec2 & { intensity: number };
   rain: number; wind: number; wet: number;
   snowCover?: number;
@@ -69,12 +76,18 @@ const FOLEY: Record<CityFoley, { id: CitySfxId; level: number; bus?: FoleyBus; f
   'start-compact': { id: 'car-starter-compact', level: .53 },
   'start-fleet-sedan': { id: 'car-starter-fleet-sedan', level: .53 },
   'start-delivery-diesel': { id: 'car-starter-delivery-diesel', level: .53 },
+  'door-van': { id: 'car-van-door', level: .49 },
+  'door-bus': { id: 'car-bus-door', level: .51 },
+  'seat-belt': { id: 'car-cabin-controls-buckle', level: .29 },
+  'shutdown-petrol': { id: 'car-engine-shutdown-petrol', level: .41 },
+  'shutdown-diesel': { id: 'car-engine-shutdown-diesel', level: .41 },
+  'stone-step': { id: 'foot-stone-step', level: .31 },
   handoff: { id: 'fdbk-handoff', level: .55 },
   pickup: { id: 'fdbk-pickup', level: .5 },
   'first-aid': { id: 'fdbk-first-aid', level: .55 },
   reel: { id: 'loc-radio-reel', level: .6 },
   forms: { id: 'loc-title-forms', level: .6 },
-  'radio-toggle': { id: 'radio-toggle', level: .4 },
+  'radio-toggle': { id: 'car-cabin-controls-switch', level: .4 },
   'bike-mount': { id: 'car-bike-mount', level: .5 },
   wreck: { id: 'car-wreck', level: .8 },
   draw: { id: 'wpn-draw', level: .42 },
@@ -98,16 +111,39 @@ const ENGINE_LAYERS = {
   compact: ['car-engine-compact-idle', 'car-engine-compact-pull-low', 'car-engine-compact-pull-high', 'car-engine-compact-coast'],
   'fleet-sedan': ['car-engine-fleet-sedan-idle', 'car-engine-fleet-sedan-pull-low', 'car-engine-fleet-sedan-pull-high', 'car-engine-fleet-sedan-coast'],
   'delivery-diesel': ['car-engine-delivery-diesel-idle', 'car-engine-delivery-diesel-pull-low', 'car-engine-delivery-diesel-pull-high', 'car-engine-delivery-diesel-coast'],
+  'muscle': ['car-engine-muscle-idle', 'car-engine-muscle-pull-low', 'car-engine-muscle-pull-high', 'car-engine-muscle-coast'],
+  'sport-turbo': ['car-engine-sport-turbo-idle', 'car-engine-sport-turbo-pull-low', 'car-engine-sport-turbo-pull-high', 'car-engine-sport-turbo-coast'],
+  'utility-petrol': ['car-engine-utility-petrol-idle', 'car-engine-utility-petrol-pull-low', 'car-engine-utility-petrol-pull-high', 'car-engine-utility-petrol-coast'],
+  'heavy-diesel': ['car-engine-heavy-diesel-idle', 'car-engine-heavy-diesel-pull-low', 'car-engine-heavy-diesel-pull-high', 'car-engine-heavy-diesel-coast'],
+  'motorcycle': ['car-engine-motorcycle-idle', 'car-engine-motorcycle-pull-low', 'car-engine-motorcycle-pull-high', 'car-engine-motorcycle-coast'],
+  'scooter': ['car-engine-scooter-idle', 'car-engine-scooter-pull-low', 'car-engine-scooter-pull-high', 'car-engine-scooter-coast'],
 } as const satisfies Record<string, readonly CitySfxId[]>;
 export type EngineFamily = keyof typeof ENGINE_LAYERS;
 
-export function engineFamilyFor(model: VehicleDefinition): EngineFamily | undefined {
+export function engineFamilyFor(model: VehicleDefinition): EngineFamily {
   const body = model.visual.body;
-  if (body === 'hatchback') return 'compact';
+  if (body === 'motorcycle' || body === 'scooter') return body;
+  if (model.category === 'sports') return 'sport-turbo';
+  if (body === 'fastback' || body === 'coupe' || body === 'convertible' || body === 'monster') return 'muscle';
+  if (body === 'pickup' || body === 'suv' || body === 'buggy') return 'utility-petrol';
   if (body === 'sedan' || body === 'wagon' || body === 'limousine') return 'fleet-sedan';
-  if (body === 'van' || body === 'minibus') return 'delivery-diesel';
-  return undefined;
+  if (body === 'van' || body === 'minibus' || body === 'ambulance') return 'delivery-diesel';
+  return body === 'hatchback' ? 'compact' : 'heavy-diesel';
 }
+
+export function emergencyTone(body?: VehicleBody): EmergencyTone | undefined {
+  return body === 'ambulance' ? 'ambulance' : body === 'fire-engine' ? 'fire' : undefined;
+}
+
+const EMERGENCY_SIRENS = {
+  ambulance: 'traffic-emergency-ambulance',
+  fire: 'traffic-emergency-fire',
+} as const satisfies Record<EmergencyTone, CitySfxId>;
+
+const COLLISION_FOLEY = {
+  bollard: 'car-hit-curbside-bollard', fence: 'car-hit-curbside-fence',
+  crate: 'car-hit-curbside-crate', bin: 'car-hit-curbside-bin',
+} as const satisfies Record<VehicleCollisionSurface, CitySfxId>;
 
 const ENGINES: readonly CitySfxId[] = ['car-engine-petrol', 'car-engine-diesel', 'car-bike-engine', 'car-scooter-engine'];
 /** The recorded engine loop for a vehicle: vans and trucks run diesel, two-wheelers their own. */
@@ -133,12 +169,16 @@ const CORE: readonly CitySfxId[] = [...new Set<CitySfxId>([
   'foot-contact-heavy', 'voice-contact-oh', 'voice-contact-pain', 'voice-final-breath',
   'foot-dry-asphalt', 'foot-sprint-concrete', 'car-road-curb', 'car-side-scrape',
   'car-roll-dry', 'car-slip-sustain-dry', 'car-slip-sustain-wet',
-  'traffic-pass-car-dry', 'traffic-pass-van', 'traffic-pass-bus',
+  'traffic-pass-car-dry', 'traffic-pass-van', 'traffic-pass-bus', 'traffic-pass-truck',
+  'traffic-pass-bike-motorcycle', 'traffic-pass-bike-scooter', 'traffic-horn-double', 'traffic-horn-heavy',
+  'radio-toggle', 'car-brake-creep', 'car-air-brake', 'car-handbrake-lever-pull', 'car-handbrake-lever-release',
+  'car-road-bridge', 'car-road-rail', 'car-shift-up', 'car-shift-down', 'car-glass-break', 'car-cabin-controls-indicator',
+  'foot-snow', 'foot-scuff', ...Object.values(COLLISION_FOLEY),
 ])];
 
 interface Emitter {
   id: keyof typeof CITY_RECORDINGS; at: Vec2; reach: number; level: number;
-  gap?: readonly [number, number]; when?: 'rain' | 'wind';
+  gap?: readonly [number, number]; when?: 'rain' | 'wind' | 'people';
 }
 const site = (id: string, toward = .4, offset: Vec2 = { x: 0, z: 0 }): Vec2 => {
   const landmark = CITY_LANDMARKS.find(item => item.id === id)!;
@@ -173,6 +213,23 @@ export const CITY_EMITTERS: readonly Emitter[] = [
   { id: 'loc-palace-neon', at: site('blackglass-palace', .3), reach: 20, level: .34 },
   { id: 'loc-blue-hour-pinball', at: site('blue-hour-arcade', .3), reach: 15, level: .36, gap: [6, 15] },
   { id: 'loc-lantern-griddle', at: site('lantern-court', .25), reach: 18, level: .45 },
+  { id: 'loc-quay-gulls', at: site('ferry-terminal', 0, { x: 18, z: 30 }), reach: 130, level: .39, gap: [26, 56] },
+  { id: 'loc-quay-rope', at: site('ship-repair', .15, { x: 0, z: 12 }), reach: 27, level: .42, gap: [12, 31] },
+  { id: 'loc-market-work', at: site('canal-market', .24), reach: 24, level: .40, gap: [12, 24], when: 'people' },
+  { id: 'loc-court-window', at: site('sutter-court', .27), reach: 28, level: .38, gap: [21, 41] },
+  { id: 'loc-rail-yard', at: site('freight-exchange', .60), reach: 120, level: .37, gap: [28, 53] },
+  { id: 'loc-bus-corner', at: site('civic-hall', -.32), reach: 37, level: .36, gap: [12, 29], when: 'people' },
+  { id: 'loc-terrace-wind', at: site('highwater-gardens', .40), reach: 58, level: .42, when: 'wind' },
+  { id: 'loc-theater-queue', at: site('blackglass-palace', .12), reach: 28, level: .42, gap: [12, 28], when: 'people' },
+  { id: 'street-shop-door', at: site('mercer-diner', .15), reach: 25, level: .44, gap: [13, 25], when: 'people' },
+  { id: 'street-shop-door', at: site('blue-hour-arcade', .20), reach: 24, level: .40, gap: [16, 33], when: 'people' },
+  { id: 'street-loading-door', at: site('union-garage', .42), reach: 43, level: .43, gap: [24, 49] },
+  { id: 'street-litter-wind', at: site('sutter-court', .12), reach: 25, level: .38, gap: [15, 38], when: 'wind' },
+  { id: 'street-litter-wind', at: site('civic-hall', -.18), reach: 24, level: .36, gap: [25, 50], when: 'wind' },
+  { id: 'wx-roof-runoff', at: site('mercer-diner', .35), reach: 17, level: .43, when: 'rain' },
+  { id: 'wx-roof-runoff', at: site('union-garage', .25), reach: 18, level: .42, when: 'rain' },
+  { id: 'wx-tarp-gust', at: site('canal-market', .15), reach: 30, level: .39, gap: [17, 37], when: 'wind' },
+  { id: 'wx-tarp-gust', at: site('ferry-terminal', .24), reach: 37, level: .38, gap: [21, 43], when: 'wind' },
 ];
 
 const clamp = (n: number, a: number, b: number) => Math.max(a, Math.min(b, Number.isFinite(n) ? n : a));
@@ -181,7 +238,11 @@ const panFor = (at: Vec2, listener: Vec2) => clamp((at.x - listener.x) / 30, -.8
 const HALF_ROAD = WORLD.roads.width / 2;
 const near = (p: Vec2, at: Vec2, radius: number) => (p.x - at.x) ** 2 + (p.z - at.z) ** 2 < radius * radius;
 const METAL = [site('ship-repair', .2), site('scrapworks', .2)];
-const GRAVEL = [site('highwater-gardens', .3)];
+const GRAVEL = [site('highwater-gardens', .3), site('scrapworks', .12, { x: -18, z: 12 })];
+const CIVIC_STEPS = [site('civic-hall', .2), site('highwater-gardens', .18)];
+const BRIDGE_JOINTS = [COUNTY_EDGE, EAST_BANK].map(x => ({
+  a: { x, z: COUNTY.bridge.z - 6.5 }, b: { x, z: COUNTY.bridge.z + 6.5 },
+}));
 
 /** Recorded footsteps follow the real map: roadway, kerb and plaza, two
  * metal yards and the Highwater garden paths. */
@@ -235,6 +296,13 @@ export class CitySoundBank {
   private inPuddle = false;
   private nextSplash = 0;
   private nextCurb = 0;
+  private nextCrowdDetail = 0;
+  private nextIndicator = 0;
+  private nextGear = 0;
+  private nextCreep = 0;
+  private nextAirBrake = 0;
+  private pastDrive?: { id: string; gear: string; running: boolean; lever: boolean; glassStress: number; horn: boolean };
+  private readonly trafficSpeeds = new Map<string, { speed: number; at: number }>();
   private nextReaction = 0;
   private nextWiper = 0;
   private nextGust = 0;
@@ -304,14 +372,15 @@ export class CitySoundBank {
    * one too far away is still handled, so its stand-in does not play instead. */
   play(cue: CityFoley, delay = 0, at?: Vec2, reach = 60): boolean {
     const entry = FOLEY[cue];
-    if (!this.want(entry.id)) return false;
+    const id = cue === 'radio-toggle' && !this.want(entry.id) ? 'radio-toggle' : entry.id;
+    if (!this.want(id)) return false;
     const listener = this.frame?.listener;
     const level = entry.level * (at && listener ? falloff(Math.hypot(at.x - listener.x, at.z - listener.z), reach) : 1);
     if (level <= .002) return true;
     const rate = entry.fixed || cue === 'door' || cue === 'ignition' ? 1 : .97 + this.random() * .06;
     const ui = entry.bus === 'interface';
     const bus = ui ? this.buses.interface ?? this.buses.effects : entry.bus === 'exterior' ? this.exterior : this.buses.effects;
-    return this.shot(entry.id, bus, level, { rate, delay, pan: at && listener ? panFor(at, listener) : 0, ui });
+    return this.shot(id, bus, level, { rate, delay, pan: at && listener ? panFor(at, listener) : 0, ui });
   }
 
   /** One recorded thunder roll, heard outside and muffled in the car. */
@@ -321,11 +390,16 @@ export class CitySoundBank {
     return true;
   }
 
-  footstep(at: Vec2, gait: 'sneak' | 'walk' | 'sprint', puddle = 0, wet = .9): boolean {
+  footScuff(): void {
+    this.shot('foot-scuff', this.buses.effects, .24);
+  }
+
+  footstep(at: Vec2, gait: 'sneak' | 'walk' | 'sprint', puddle = 0, wet = .9, snow = 0): boolean {
     const surface = surfaceAt(at);
     const base: CitySfxId = surface === 'asphalt' ? 'foot-wet-asphalt' : surface === 'concrete' ? 'foot-concrete'
       : surface === 'metal' ? 'foot-metal' : 'foot-gravel';
-    const detail = puddle > .26 ? 'foot-puddle' : surface === 'asphalt' && wet < .38 ? 'foot-dry-asphalt'
+    const detail = snow > .22 && surface !== 'metal' ? 'foot-snow' : puddle > .26 ? 'foot-puddle'
+      : surface === 'asphalt' && wet < .38 ? 'foot-dry-asphalt' : surface !== 'asphalt' && CIVIC_STEPS.some(step => near(at, step, 3.6)) ? 'foot-stone-step'
       : surface === 'concrete' && gait === 'sprint' ? 'foot-sprint-concrete' : undefined;
     const id = detail && this.want(detail) ? detail : base;
     if (!this.want(id)) return false;
@@ -353,9 +427,10 @@ export class CitySoundBank {
   }
 
   /** Light and heavy body hits follow the simulation's collision impulse. */
-  collision(impulse: number, at: Vec2, scrape = false): boolean {
+  collision(impulse: number, at: Vec2, scrape = false, surface?: VehicleCollisionSurface): boolean {
     const heavy = impulse >= 12;
-    const id: CitySfxId = scrape && this.want('car-side-scrape') ? 'car-side-scrape'
+    const material = surface ? COLLISION_FOLEY[surface] : undefined;
+    const id = material && this.want(material) ? material : scrape && this.want('car-side-scrape') ? 'car-side-scrape'
       : heavy ? 'car-impact-heavy' : 'car-impact-light';
     if (!this.want(id)) return false;
     const level = heavy ? clamp(.55 + (impulse - 12) * .02, .55, .85) : clamp(.32 + impulse * .025, .35, .6);
@@ -363,9 +438,11 @@ export class CitySoundBank {
     const now = this.context.currentTime, frame = this.frame;
     if (frame && now >= this.nextHorn && this.random() < .45) {
       const witness = frame.traffic.find(car => near(car, at, 14));
-      if (witness && this.want('car-horn')) {
+      const reaction = witness?.large ? 'traffic-horn-heavy' : heavy ? 'traffic-horn-double' : 'car-horn';
+      const horn = this.want(reaction) ? reaction : 'car-horn';
+      if (witness && this.want(horn)) {
         this.nextHorn = now + 12;
-        this.shot('car-horn', this.exterior, .42 * falloff(Math.hypot(witness.x - frame.listener.x, witness.z - frame.listener.z), 60), { pan: panFor(witness, frame.listener), delay: .35 + this.random() * .3 });
+        this.shot(horn, this.exterior, .42 * falloff(Math.hypot(witness.x - frame.listener.x, witness.z - frame.listener.z), 60), { pan: panFor(witness, frame.listener), delay: .35 + this.random() * .3 });
       }
     }
     return true;
@@ -385,8 +462,20 @@ export class CitySoundBank {
     this.loop('street-people-small', 'street-walla-small', this.exterior, .24 * voices * (1 - busy), 1, 0, .5);
     this.loop('street-people-busy', 'street-walla-busy', this.exterior, .26 * voices * busy, 1, 0, .5);
     const trafficFloor = district === 'municipal-core' || district === 'blackglass' ? .1 : .04;
-    this.loop('traffic-distance', 'traffic-bed-arterial', this.exterior, district
-      ? trafficFloor + clamp(frame.traffic.length / 8, 0, 1) * .16 : 0, 1, 0, .6);
+    const trafficActivity = clamp(frame.traffic.length / 8, 0, 1);
+    const streetMix = district ? clamp(trafficActivity + trafficFloor * 2.6, 0, 1) : 0;
+    this.loop('traffic-distance', 'traffic-bed-arterial', this.exterior, streetMix * .30, 1, 0, .6);
+    this.loop('traffic-side-street', 'traffic-bed-side-street', this.exterior, district ? (1 - streetMix) * .24 : 0, 1, 0, .6);
+    if (voices > .24 && now >= this.nextCrowdDetail && !frame.dialogueBusy && !frame.speaking) {
+      const source = frame.crowd?.find(person => (person.mode === 'walk' || person.mode === 'idle') && near(person, p, 15));
+      if (source) {
+        const sound = source.moving ? 'street-crowd-detail-walk-by' : 'street-crowd-detail-laugh';
+        if (this.want(sound)) {
+          this.shot(sound, this.exterior, .41 * falloff(Math.hypot(source.x - p.x, source.z - p.z), 31), { pan: panFor(source, p) });
+          this.nextCrowdDetail = now + 9 + this.random() * 13;
+        }
+      }
+    }
     this.target(this.exteriorFilter.frequency, inside ? 1300 - snow * 210 : 18000 - snow * 9900, .24);
     this.target(this.exterior.gain, (inside ? .6 : 1) * (frame.speaking ? .55 : 1), .2);
 
@@ -395,7 +484,11 @@ export class CitySoundBank {
     this.playBusker(this.musicMuted || frame.dialogueBusy || frame.speaking ? undefined : frame.musician, p, now);
 
     const rain = clamp(frame.rain, 0, 1), wind = clamp(frame.wind, 0, 1);
-    this.loop('street-rain', 'wx-street-rain', this.exterior, rain > .04 ? rain * .62 : 0);
+    const storm = clamp((rain - .61) / .35, 0, 1);
+    if (storm > .02) this.want('wx-rain-heavy');
+    const stormMix = this.ready('wx-rain-heavy') ? storm : 0;
+    this.loop('street-rain', 'wx-street-rain', this.exterior, rain > .04 ? rain * .62 * (1 - stormMix) : 0);
+    this.loop('heavy-rain', 'wx-rain-heavy', this.exterior, stormMix * .70, 1, 0, .7);
     this.loop('windshield-rain', 'wx-windshield-rain', this.buses.vehicle, inside && rain > .04 ? rain * .5 : 0);
     if (inside && rain > .2 && now >= this.nextWiper && this.want('car-wiper-pass')) {
       this.shot('car-wiper-pass', this.buses.vehicle, .16 + rain * .1);
@@ -415,9 +508,12 @@ export class CitySoundBank {
     const misfire = frame.vehicleHealth < 28 ? .78 + Math.sin(now * 31) * .14 : 1;
     const load = (frame.braking ?? 0) > .1 ? 0 : throttle;
     const engineLevel = inside && frame.engineRunning !== false ? (.38 + load * .27 + speed * .002) * misfire : 0;
+    const damage = frame.engineFamily !== 'delivery-diesel' && frame.engineFamily !== 'heavy-diesel'
+      && frame.vehicleHealth < 28 && engineLevel > 0 && this.want('car-engine-damaged') ? clamp((28 - frame.vehicleHealth) / 22, 0, .8) : 0;
+    this.loop('rough-engine', 'car-engine-damaged', this.buses.vehicle, engineLevel * damage, .9 + speed / 130);
     if (inside && frame.engineFamily) for (const id of ENGINE_LAYERS[frame.engineFamily]) this.want(id);
     const layered = this.engineLayersReady(frame.engineFamily);
-    for (const id of ENGINES) this.loop('engine:' + id, id, this.buses.vehicle, !layered && id === engine ? engineLevel : 0, rate);
+    for (const id of ENGINES) this.loop('engine:' + id, id, this.buses.vehicle, !layered && id === engine ? engineLevel * (1 - damage) : 0, rate);
     const revs = clamp(frame.engineRevs ?? (rate - .65) / 1.15, 0, 1);
     const moving = clamp(speed / 6 + load * .75, 0, 1);
     const high = clamp((revs - .44) / .35, 0, 1);
@@ -425,15 +521,23 @@ export class CitySoundBank {
     const levels = [1 - moving, moving * pull * (1 - high), moving * pull * high, moving * (1 - pull)];
     const rates = [1 + load * .17, .77 + revs * .58, .78 + revs * .35, .8 + revs * .48];
     for (const [family, ids] of Object.entries(ENGINE_LAYERS)) for (const [i, id] of ids.entries()) {
-      this.loop('engine:' + id, id, this.buses.vehicle, layered && frame.engineFamily === family ? engineLevel * levels[i] : 0, rates[i], 0, .12);
+      this.loop('engine:' + id, id, this.buses.vehicle, layered && frame.engineFamily === family ? engineLevel * (1 - damage) * levels[i] : 0, rates[i], 0, .12);
     }
     if (inside) this.want('car-roll-dry');
     const wetMix = this.ready('car-roll-dry') ? clamp((frame.wet - .2) / .55, 0, 1) : 1;
     const roll = inside ? (Math.min(speed, 32) / 32) ** 1.2 * (twoWheels ? .55 : 1) * (1 - snow * .48) : 0;
     const rollRate = .85 + Math.min(speed, 60) / 110 - snow * .16;
-    this.loop('wet-roll', 'car-wet-roll', this.buses.vehicle, roll * wetMix * (.45 + .36 * frame.wet), rollRate);
-    this.loop('dry-roll', 'car-roll-dry', this.buses.vehicle, roll * (1 - wetMix) * .51, rollRate);
-    this.loop('horn', 'car-horn-player', this.buses.vehicle, inside && frame.horn ? .55 : 0, 1, 0, .025);
+    const gravel = roll > .002 && surfaceAt(p) === 'gravel' && this.want('car-roll-gravel') ? 1 : 0;
+    const snowRoll = roll > .002 && snow > .22 && this.want('car-roll-snow') ? clamp((snow - .18) / .4, 0, 1) : 0;
+    const paved = (1 - gravel) * (1 - snowRoll);
+    this.loop('gravel-roll', 'car-roll-gravel', this.buses.vehicle, roll * gravel * (1 - snowRoll) * .58, rollRate);
+    this.loop('snow-roll', 'car-roll-snow', this.buses.vehicle, roll * snowRoll * .64, rollRate);
+    this.loop('wet-roll', 'car-wet-roll', this.buses.vehicle, roll * paved * wetMix * (.45 + .36 * frame.wet), rollRate);
+    this.loop('dry-roll', 'car-roll-dry', this.buses.vehicle, roll * paved * (1 - wetMix) * .51, rollRate);
+    const service = emergencyTone(frame.driving?.body);
+    const heavyHorn = frame.engineFamily === 'heavy-diesel' && this.want('traffic-horn-heavy');
+    this.loop('horn', 'car-horn-player', this.buses.vehicle, inside && frame.horn && !service && !heavyHorn ? .55 : 0, 1, 0, .025);
+    this.updateDrivingFoley(frame, speed, now);
     this.loop('rattle', 'car-damage-rattle', this.buses.vehicle, inside && frame.vehicleHealth < 65 && speed > 2.5 ? (65 - frame.vehicleHealth) / 65 * Math.min(speed / 18, 1) * .45 : 0);
     this.loop('am-hiss', 'radio-am-hiss', this.buses.radio ?? this.buses.vehicle,
       inside && frame.radioOn && frame.station === 'wvb-civic' ? (frame.speaking ? .045 : .09) : 0);
@@ -473,12 +577,22 @@ export class CitySoundBank {
     const patrol = frame.patrol;
     const sirenLevel = patrol ? chase * (.35 + .65 * falloff(Math.hypot(patrol.x - p.x, patrol.z - p.z), 170)) : 0;
     this.loop('siren', 'car-patrol-siren', this.exterior, sirenLevel * (frame.speaking ? .65 : 1), 1, patrol ? panFor(patrol, p) : 0);
+    for (const tone of ['ambulance', 'fire'] as const) {
+      const responder = frame.emergency?.[tone];
+      const playerSiren = inside && frame.horn && service === tone;
+      const volume = playerSiren ? .49 : responder ? .64 * falloff(Math.hypot(responder.x - p.x, responder.z - p.z), 130) : 0;
+      this.loop('emergency:' + tone, EMERGENCY_SIRENS[tone], this.exterior, volume * (frame.speaking ? .6 : 1),
+        1, !playerSiren && responder ? panFor(responder, p) : 0, .13);
+    }
 
     // Held weapon streams loop while they run and stop with a short release.
     const stream = (at?: Vec2) => at ? falloff(Math.hypot(at.x - p.x, at.z - p.z), 50) : 0;
     this.loop('flame', 'wpn-flame', this.buses.effects, .5 * stream(frame.flame), 1, frame.flame ? panFor(frame.flame, p) : 0, .06);
-    this.loop('vehicle-fire', 'wpn-flame', this.exterior, .65 * stream(frame.vehicleFire) * (frame.vehicleFire?.intensity ?? 0), .72,
-      frame.vehicleFire ? panFor(frame.vehicleFire, p) : 0, .12);
+    const fireLevel = .65 * stream(frame.vehicleFire) * (frame.vehicleFire?.intensity ?? 0);
+    const fireReady = fireLevel > .002 && this.want('car-fire');
+    const firePan = frame.vehicleFire ? panFor(frame.vehicleFire, p) : 0;
+    this.loop('vehicle-fire', 'car-fire', this.exterior, fireReady ? fireLevel : 0, 1, firePan, .12);
+    this.loop('vehicle-fire-fallback', 'wpn-flame', this.exterior, fireReady ? 0 : fireLevel, .72, firePan, .12);
     this.loop('spray', 'wpn-spray', this.buses.effects, .42 * stream(frame.spray), 1, frame.spray ? panFor(frame.spray, p) : 0, .06);
     if (rain > .5) this.want('wx-thunder');
 
@@ -493,13 +607,23 @@ export class CitySoundBank {
     let slow: TrafficSample | undefined, slowDistance = 20;
     for (const car of frame.traffic) {
       const distance = Math.hypot(car.x - p.x, car.z - p.z);
+      if (car.large) {
+        const previous = this.trafficSpeeds.get(car.id);
+        if (previous && now - previous.at < .3 && previous.speed > 1.7 && car.speed <= 1.7 && car.braking
+          && now >= this.nextAirBrake && distance < 30 && this.want('car-air-brake')) {
+          this.shot('car-air-brake', this.exterior, .62 * falloff(distance, 43), { pan: panFor(car, p) });
+          this.nextAirBrake = now + .8;
+        }
+        this.trafficSpeeds.set(car.id, { speed: car.speed, at: now });
+      }
       if (car.speed < 4 && car.family && distance < slowDistance) {
         slow = car; slowDistance = distance;
       }
       if (now < this.nextTrafficPass || car.speed < 4 || distance > 24 || (this.passed.get(car.id) ?? -99) > now - 7) continue;
       const approach = (car.x - p.x) * (car.vx ?? 0) + (car.z - p.z) * (car.vz ?? 0);
       if (car.vx !== undefined && approach > 0) continue;
-      const sample = car.large ? 'traffic-pass-bus' : car.family === 'delivery-diesel' ? 'traffic-pass-van'
+      const sample = car.body === 'motorcycle' ? 'traffic-pass-bike-motorcycle' : car.body === 'scooter' ? 'traffic-pass-bike-scooter'
+        : car.body === 'bus' ? 'traffic-pass-bus' : car.large ? 'traffic-pass-truck' : car.family === 'delivery-diesel' ? 'traffic-pass-van'
         : frame.wet < .38 ? 'traffic-pass-car-dry' : 'car-traffic-pass';
       const id = this.want(sample) ? sample : 'car-traffic-pass';
       if (!this.want(id)) continue;
@@ -515,6 +639,51 @@ export class CitySoundBank {
         idle ? 1 + idle.speed * .035 : 1, idle ? panFor(idle, p) : 0, .26);
     }
     if (this.passed.size > 64) for (const [id, at] of this.passed) if (at < now - 30) this.passed.delete(id);
+    if (this.trafficSpeeds.size > 36) for (const [id, sample] of this.trafficSpeeds) if (sample.at < now - 2) this.trafficSpeeds.delete(id);
+  }
+
+  private updateDrivingFoley(frame: CityAudioFrame, speed: number, now: number): void {
+    const vehicle = frame.driving, last = this.pastDrive;
+    if (!frame.inVehicle || !vehicle) {
+      this.pastDrive = undefined;
+      this.loop('reverse-gear', 'car-reverse-whine', this.buses.vehicle, 0);
+      this.loop('cabin-wind', 'car-cabin-speed', this.buses.vehicle, 0);
+      return;
+    }
+    const twoWheels = vehicle.body === 'motorcycle' || vehicle.body === 'scooter';
+    const heavy = frame.engineFamily === 'heavy-diesel';
+    const diesel = heavy || frame.engineFamily === 'delivery-diesel';
+    const running = frame.engineRunning !== false;
+    const bus = this.buses.vehicle;
+    const sound = (name: CitySfxId, level: number) => this.want(name) && this.shot(name, bus, level);
+    this.pastDrive = { id: vehicle.id, gear: vehicle.gear, running, lever: frame.handbrake, glassStress: vehicle.glassStress ?? 0, horn: !!frame.horn };
+    this.loop('reverse-gear', 'car-reverse-whine', bus, vehicle.gear === 'R' && !twoWheels && running ? clamp(speed / 8, 0, 1) * .37 : 0, .9 + speed * .045);
+    this.loop('cabin-wind', 'car-cabin-speed', bus, !twoWheels ? clamp((speed - 17) / 19, 0, 1) * .41 : 0);
+    if (frame.horn && !last?.horn && heavy && !emergencyTone(vehicle.body)) sound('traffic-horn-heavy', .67);
+    if (!last || last.id !== vehicle.id) return;
+    if (last.lever !== frame.handbrake && !twoWheels) sound(frame.handbrake ? 'car-handbrake-lever-pull' : 'car-handbrake-lever-release', .38);
+    if (last.running && !running) sound(diesel ? 'car-engine-shutdown-diesel' : 'car-engine-shutdown-petrol', .48);
+    if (!twoWheels && (vehicle.glassStress ?? 0) >= .38 && last.glassStress < .38) sound('car-glass-break', .58);
+    const gear = Number(vehicle.gear), previousGear = Number(last.gear);
+    if (running && gear > 0 && previousGear > 0 && gear !== previousGear && now >= this.nextGear) {
+      sound(gear > previousGear ? 'car-shift-up' : 'car-shift-down', .40);
+      this.nextGear = now + .45;
+    }
+    const nearJunction = WORLD.roads.vertical.some(x => Math.abs(frame.listener.x - x) < 10)
+      && WORLD.roads.horizontal.some(z => Math.abs(frame.listener.z - z) < 10);
+    if (!twoWheels && running && nearJunction && speed > 1 && speed < 12 && Math.abs(vehicle.steering) > .48 && now >= this.nextIndicator) {
+      sound('car-cabin-controls-indicator', .36);
+      this.nextIndicator = now + .56;
+    }
+    if (this.previousSpeed > 1.7 && speed <= 1.7 && (frame.braking ?? 0) > .12 && !frame.handbrake) {
+      if (heavy && now >= this.nextAirBrake) {
+        sound('car-air-brake', .57);
+        this.nextAirBrake = now + .8;
+      } else if (!heavy && !twoWheels && now >= this.nextCreep) {
+        sound('car-brake-creep', .33);
+        this.nextCreep = now + 3 + this.random() * 4;
+      }
+    }
   }
 
   setMusicMuted(muted: boolean): void {
@@ -525,6 +694,7 @@ export class CitySoundBank {
   silence(): void {
     this.silenceSerial++;
     this.previousSpeed = 0; this.braking = false; this.inPuddle = false; this.lastPosition = undefined; this.handbrake = false;
+    this.pastDrive = undefined; this.trafficSpeeds.clear();
     this.streetVoices.silence();
     for (const source of this.shots) {
       try { source.stop(); } catch { /* Already stopped. */ }
@@ -563,7 +733,9 @@ export class CitySoundBank {
     let best: { index: number; emitter: Emitter; level: number } | undefined;
     CITY_EMITTERS.forEach((emitter, index) => {
       const distance = Math.hypot(emitter.at.x - p.x, emitter.at.z - p.z);
-      const weather = emitter.when === 'rain' ? clamp(frame.rain * 1.4, 0, 1) : emitter.when === 'wind' ? clamp(frame.wind * 1.3, 0, 1) : 1;
+      const weather = emitter.when === 'rain' ? clamp(frame.rain * 1.4, 0, 1)
+        : emitter.when === 'wind' ? clamp(frame.wind * 1.3, 0, 1)
+        : emitter.when === 'people' ? clamp((frame.sidewalkDensity ?? 0) / 2.5, 0, 1) : 1;
       const level = emitter.level * falloff(distance, emitter.reach) * weather;
       if (!emitter.gap) {
         this.loop('emitter:' + index, emitter.id, this.exterior, level, 1, panFor(emitter.at, p));
@@ -590,7 +762,15 @@ export class CitySoundBank {
     if (!hit && last) for (const rail of RAIL_LINES) {
       if (crossesSegment(last, p, rail.a, rail.b)) { hit = `r${rail.a.x},${rail.a.z},${Math.round(p.x)},${Math.round(p.z)}`; break; }
     }
-    if (hit && hit !== this.lastGrate && this.want('car-tire-grate')) this.shot('car-tire-grate', this.buses.vehicle, .4);
+    if (!hit && last && Math.hypot(p.x - last.x, p.z - last.z) < 6) {
+      const bridge = BRIDGE_JOINTS.find(joint => crossesSegment(last, p, joint.a, joint.b));
+      if (bridge) hit = 'b' + bridge.a.x;
+    }
+    if (hit && hit !== this.lastGrate) {
+      const sample = hit.startsWith('r') ? 'car-road-rail' : hit.startsWith('b') ? 'car-road-bridge' : 'car-tire-grate';
+      const id = this.want(sample) ? sample : 'car-tire-grate';
+      if (this.want(id)) this.shot(id, this.buses.vehicle, .47);
+    }
     if (hit) this.lastGrate = hit;
     else if (this.lastGrate && !DRAIN_GRATES.some(g => near(p, g, 4))) this.lastGrate = '';
   }

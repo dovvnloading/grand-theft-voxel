@@ -119,6 +119,90 @@ The padded contact and the voice reaction play separately at the character, with
 | `sfx-car-slip-sustain-dry` | [History](https://elevenlabs.io/app/sound-effects/history?id=F0kblUwB8otCCPbLR6GX) | 01 |
 | `sfx-car-slip-sustain-wet` | [History](https://elevenlabs.io/app/sound-effects/history?id=9TXzJT2fkLVTCbT4fQ6J) | 02 |
 
+### Full street and fleet pass
+
+ElevenLabs Sound Effects v3 in integrated Chrome generated four takes per brief. All 308 downloads were archived under their asset IDs before mastering. The game ships 36 loops and 82 one-shot variants. Close sounds use mono placement. Heavy rain and distant residential traffic preserve stereo. The raw archive records original filenames, hashes and selected take measurements.
+
+| Asset | Generation history or original download ID | Selected takes |
+| --- | --- | --- |
+| `sfx-car-engine-muscle-idle` | [History](https://elevenlabs.io/app/sound-effects/history?id=NzRCUrzQdifEeX19NV6Y) | 04 |
+| `sfx-car-engine-muscle-pull-low` | [History](https://elevenlabs.io/app/sound-effects/history?id=bZr0ctijutwW5fLIq968) | 04 |
+| `sfx-car-engine-muscle-pull-high` | [History](https://elevenlabs.io/app/sound-effects/history?id=5Y7Elu1ck83NEJragIuQ) | 04 |
+| `sfx-car-engine-muscle-coast` | [History](https://elevenlabs.io/app/sound-effects/history?id=VTWGFiPBCIuaetICbupo) | 03 |
+| `sfx-car-engine-sport-turbo-idle` | [History](https://elevenlabs.io/app/sound-effects/history?id=0Q50hretWCNB40VMQjjP) | 02 |
+| `sfx-car-engine-sport-turbo-pull-high` | [History](https://elevenlabs.io/app/sound-effects/history?id=5DxDJCw3qaR0yTXlEYgx) | 03 |
+| `sfx-car-engine-sport-turbo-pull-low` | [History](https://elevenlabs.io/app/sound-effects/history?id=49Wt13EQfw3IVu5JNc7q) | 03 |
+| `sfx-car-engine-sport-turbo-coast` | [History](https://elevenlabs.io/app/sound-effects/history?id=4MC2MSkeqEGh2y8Ss2ft) | 01 |
+| `sfx-car-engine-utility-petrol-idle` | [History](https://elevenlabs.io/app/sound-effects/history?id=7ffGwKAm0sf7QSBhsRZI) | 02 |
+| `sfx-car-engine-utility-petrol-pull-low` | [History](https://elevenlabs.io/app/sound-effects/history?id=KSMDRtsBFkzzzqf2LOTT) | 03 |
+| `sfx-car-engine-utility-petrol-pull-high` | [History](https://elevenlabs.io/app/sound-effects/history?id=0IaC74q4jxdEKVYQHJ3o) | 01 |
+| `sfx-car-engine-utility-petrol-coast` | [History](https://elevenlabs.io/app/sound-effects/history?id=4MfQ5ZmnAWlVEwh2NDdq) | 03 |
+| `sfx-car-engine-heavy-diesel-idle` | [History](https://elevenlabs.io/app/sound-effects/history?id=UwqGpcsggYY1v551dJao) | 02 |
+| `sfx-car-engine-heavy-diesel-pull-low` | [History](https://elevenlabs.io/app/sound-effects/history?id=1ObfGAaY0lABShZ05OnT) | 01 |
+| `sfx-car-engine-heavy-diesel-pull-high` | [History](https://elevenlabs.io/app/sound-effects/history?id=4MM1XwBrcjqzsePIqRJe) | 04 |
+| `sfx-car-engine-heavy-diesel-coast` | [History](https://elevenlabs.io/app/sound-effects/history?id=Kemp7aXYN6D1FIjjF3Xi) | 01 |
+| `sfx-car-engine-motorcycle-idle` | [History](https://elevenlabs.io/app/sound-effects/history?id=WU9N46akVy6xhnlY3YTy) | 01 |
+| `sfx-car-engine-motorcycle-pull-low` | [History](https://elevenlabs.io/app/sound-effects/history?id=AyEjQfzqmSXSKaWt4pBG) | 01 |
+| `sfx-car-engine-motorcycle-pull-high` | [History](https://elevenlabs.io/app/sound-effects/history?id=0yOXsipyLBOsFygT5omy) | 02 |
+| `sfx-car-engine-motorcycle-coast` | [History](https://elevenlabs.io/app/sound-effects/history?id=B5MO6HyDtbGq3ytLBIEA) | 04 |
+| `sfx-car-engine-scooter-idle` | [History](https://elevenlabs.io/app/sound-effects/history?id=6pBUR99tztJooPupwiBY) | 04 |
+| `sfx-car-engine-scooter-pull-low` | [History](https://elevenlabs.io/app/sound-effects/history?id=7hMbEXNifec6pe7JzaBI) | 01 |
+| `sfx-car-engine-scooter-pull-high` | [History](https://elevenlabs.io/app/sound-effects/history?id=7ucz6mbKRoQSjZzltt4B) | 03 |
+| `sfx-car-engine-scooter-coast` | [History](https://elevenlabs.io/app/sound-effects/history?id=JxFCFTN8dldnbXqGnhJH) | 01 |
+| `sfx-car-roll-gravel` | [History](https://elevenlabs.io/app/sound-effects/history?id=3h9F6QAQnCWwdBvvMhij) | 01 |
+| `sfx-car-roll-snow` | [History](https://elevenlabs.io/app/sound-effects/history?id=Jw2tmWSZeP5eX4FdOdg5) | 04 |
+| `sfx-car-reverse-whine` | [History](https://elevenlabs.io/app/sound-effects/history?id=CEtpKV5HHEOzNkF98V3C) | 04 |
+| `sfx-car-cabin-speed` | [History](https://elevenlabs.io/app/sound-effects/history?id=Fue3utv5GsahYpPCFvqJ) | 02 |
+| `sfx-car-engine-damaged` | [History](https://elevenlabs.io/app/sound-effects/history?id=FKXubkBTyPTolJopROSa) | 02 |
+| `sfx-car-fire` | [History](https://elevenlabs.io/app/sound-effects/history?id=LwogHsELz8mofMJXQOqQ) | 04 |
+| `sfx-traffic-emergency-ambulance` | [History](https://elevenlabs.io/app/sound-effects/history?id=NtWmNzyxjQTFlgUYUlvE) | 04 |
+| `sfx-traffic-emergency-fire` | [History](https://elevenlabs.io/app/sound-effects/history?id=2VAlCM7HVVDfXH5wsntt) | 01 |
+| `sfx-wx-roof-runoff` | [History](https://elevenlabs.io/app/sound-effects/history?id=25FvKaQ4ZmsOCmskdZe6) | 02 |
+| `sfx-loc-terrace-wind` | [History](https://elevenlabs.io/app/sound-effects/history?id=52afPF0dlhcTW9DI70Dk) | 01 |
+| `sfx-traffic-bed-side-street` | [History](https://elevenlabs.io/app/sound-effects/history?id=8kXQEuk4YXn1dHAQ1T8L) | 03 |
+| `sfx-wx-rain-heavy` | [History](https://elevenlabs.io/app/sound-effects/history?id=6P5BsMjona2bI3F0TxST) | 04 |
+| `sfx-foot-scuff` | [History](https://elevenlabs.io/app/sound-effects/history?id=3k0q0Su5Xt8zHeytTVQ4) | 02, 03 |
+| `sfx-foot-stone-step` | [History](https://elevenlabs.io/app/sound-effects/history?id=KxQaMDSaSXzbiIxOINJW) | 01, 02 |
+| `sfx-car-handbrake-lever-pull` | [History](https://elevenlabs.io/app/sound-effects/history?id=6UI7cU5v3vI5JHqhQCe8) | 04, 03 |
+| `sfx-car-handbrake-lever-release` | [History](https://elevenlabs.io/app/sound-effects/history?id=6hbAkrihMEluonr206mr) | 02, 03 |
+| `sfx-car-cabin-controls-indicator` | [History](https://elevenlabs.io/app/sound-effects/history?id=1iILmLlBj0YcmoCLERPd) | 01, 04 |
+| `sfx-car-cabin-controls-buckle` | [History](https://elevenlabs.io/app/sound-effects/history?id=49dOHNYfAiu6WV1rBAx2) | 01, 03 |
+| `sfx-car-cabin-controls-switch` | [History](https://elevenlabs.io/app/sound-effects/history?id=VyzrLRyCcgXawc4JqRAC) | 01, 03 |
+| `sfx-foot-snow` | [History](https://elevenlabs.io/app/sound-effects/history?id=BPG3NwCuMJ8s9SicwmA3) | 02, 03 |
+| `sfx-car-brake-creep` | [History](https://elevenlabs.io/app/sound-effects/history?id=XPh7TEvBudFwHIcTUMsc) | 03, 01 |
+| `sfx-car-road-bridge` | [History](https://elevenlabs.io/app/sound-effects/history?id=2CFyTKk08bUfgx3LNoXN) | 01, 02 |
+| `sfx-car-shift-up` | [History](https://elevenlabs.io/app/sound-effects/history?id=OJ1Hdbt2H441XmOxbbIx) | 03, 04 |
+| `sfx-car-shift-down` | [History](https://elevenlabs.io/app/sound-effects/history?id=UHrhr1M5hj5RNVxU5YUY) | 02, 04 |
+| `sfx-car-hit-curbside-bollard` | [History](https://elevenlabs.io/app/sound-effects/history?id=n4x0Q6LZmNv9CTLfjc28) | 03, 04 |
+| `sfx-car-hit-curbside-fence` | [History](https://elevenlabs.io/app/sound-effects/history?id=FeBDerDLQKKXJ1KJavSA) | 03, 01 |
+| `sfx-car-hit-curbside-crate` | `Wooden_crate_bumper__#1-1796302386603.mp3` | 04, 03 |
+| `sfx-car-hit-curbside-bin` | `Hollow_trash_bin_con_#1-1796302406575.mp3` | 03, 04 |
+| `sfx-car-road-rail` | `Wheels_across_railwa_#1-1796302431651.mp3` | 04, 02 |
+| `sfx-car-glass-break` | [History](https://elevenlabs.io/app/sound-effects/history?id=2283stbIEmXVTpSsFAaq) | 01, 02 |
+| `sfx-traffic-horn-heavy` | [History](https://elevenlabs.io/app/sound-effects/history?id=5wa2BhN0jQo7GZ2HIe6m) | 01, 02 |
+| `sfx-car-engine-shutdown-petrol` | [History](https://elevenlabs.io/app/sound-effects/history?id=ANNjYl4eSBQxIc0LzVK0) | 03, 02 |
+| `sfx-car-engine-shutdown-diesel` | [History](https://elevenlabs.io/app/sound-effects/history?id=HgIBgxz7xJesESQVc4Qa) | 03, 01 |
+| `sfx-car-van-door` | [History](https://elevenlabs.io/app/sound-effects/history?id=0JFmvVgIcFw3WbAuhx9L) | 01, 03 |
+| `sfx-traffic-horn-double` | [History](https://elevenlabs.io/app/sound-effects/history?id=2NHqNmo5Dq1cz1F9j27K) | 01, 02 |
+| `sfx-car-air-brake` | [History](https://elevenlabs.io/app/sound-effects/history?id=JT95kFlOOPxND259kXlS) | 04, 02 |
+| `sfx-car-bus-door` | [History](https://elevenlabs.io/app/sound-effects/history?id=BCIMSXvqGW5D5cC7qXxI) | 04, 03 |
+| `sfx-street-shop-door` | [History](https://elevenlabs.io/app/sound-effects/history?id=0wizRpzU653NmjtotMZJ) | 04, 02 |
+| `sfx-street-crowd-detail-laugh` | [History](https://elevenlabs.io/app/sound-effects/history?id=1Gywq1Gh6OuZWpC7hgVU) | 02, 03 |
+| `sfx-street-crowd-detail-walk-by` | [History](https://elevenlabs.io/app/sound-effects/history?id=DWgDzPgTN6Vnpl4BiSZ3) | 02, 03 |
+| `sfx-street-loading-door` | [History](https://elevenlabs.io/app/sound-effects/history?id=10n81Gx7nthNP8RJMoRW) | 01, 03 |
+| `sfx-loc-court-window` | [History](https://elevenlabs.io/app/sound-effects/history?id=0h8mvHLIblk6wS1iNevq) | 02, 01 |
+| `sfx-traffic-pass-bike-motorcycle` | [History](https://elevenlabs.io/app/sound-effects/history?id=8d1mgnD9PBwfMBYrM2po) | 01, 02 |
+| `sfx-traffic-pass-bike-scooter` | [History](https://elevenlabs.io/app/sound-effects/history?id=02hHEaMrOGmYDxinPr5N) | 04, 03 |
+| `sfx-street-litter-wind` | [History](https://elevenlabs.io/app/sound-effects/history?id=3pTVPMIOCu6lc9vNcCfi) | 03, 04 |
+| `sfx-wx-tarp-gust` | [History](https://elevenlabs.io/app/sound-effects/history?id=iQWPsu7Qy2nAepwcYtPh) | 04, 02 |
+| `sfx-loc-quay-rope` | [History](https://elevenlabs.io/app/sound-effects/history?id=3fLH9oP5qoH9pvv7thE4) | 01, 02 |
+| `sfx-loc-market-work` | [History](https://elevenlabs.io/app/sound-effects/history?id=1Tap9kMtjymzObane2kY) | 02, 04 |
+| `sfx-loc-bus-corner` | [History](https://elevenlabs.io/app/sound-effects/history?id=8aShwJkxfRjHTVj2pFo0) | 04, 02 |
+| `sfx-loc-theater-queue` | [History](https://elevenlabs.io/app/sound-effects/history?id=IB7rZAiDhEMFbfBuoGIM) | 03, 04 |
+| `sfx-loc-quay-gulls` | [History](https://elevenlabs.io/app/sound-effects/history?id=FlF3BRoCvM3S0AagDV7g) | 01, 02 |
+| `sfx-traffic-pass-truck` | [History](https://elevenlabs.io/app/sound-effects/history?id=0QtSWxj6y5IICjFWmRUi) | 02, 03 |
+| `sfx-loc-rail-yard` | [History](https://elevenlabs.io/app/sound-effects/history?id=BRZH0F6D8fHnCDk7mwcv) | 01, 03 |
+
 ## Vehicle fleet geometry
 
 The [vehicle expansion](24-vehicle-expansion.md) adds 172 models to the five original vehicles, for 177 fictional models across 29 procedural body families. Model names, specifications, paint, liveries, and availability rules are authored in `game/vehicle-roster.ts`; `game/render/models.ts` builds their geometry locally from voxel primitives. The fleet imports no vehicle meshes, image textures, manufacturer logos, franchise models, or external runtime assets. Its renderer uses the project's existing Three.js dependency.

@@ -1,10 +1,12 @@
 # Vesper Bay street and vehicle sound catalog
 
-**Generate first.** Normal braking, hard braking and sustained tire slip. Aster Hatch, fleet sedan and delivery van engines that change under load. Dry tire roll, distinct nearby traffic, and enough voices and footfalls to hear people using the sidewalk.
+**Production status.** All 116 planned briefs, including the added pedestrian Foley, are complete across both passes. The [asset list](18-audio-asset-list.md) records the production prompts and placement.
 
-## What the game has today
+**First pass.** Normal braking, hard braking and sustained tire slip. Aster Hatch, fleet sedan and delivery van engines that change under load. Dry tire roll, distinct nearby traffic, and enough voices and footfalls to hear people using the sidewalk.
 
-The asset manifest and playback code on `main` show where the coverage drops out. One generated petrol engine loop covers compacts, sedans, sports cars and police cars. A diesel loop covers vans and heavy vehicles. The loops change pitch and level with driving state. Tire slip and the Civic Hall bus-stop emitter have dedicated samples. The player's ordinary brake pedal has no dedicated cue. Nearby traffic shares one compact-car pass-by and the audio code receives each car's position and speed. The six district beds give the city a background, while four footstep materials share their samples across walking, sprinting and sneaking. [City sound bank](../game/city-audio.ts) · [Asset manifest](../game/city-sfx-manifest.ts) · [Audio frame](../game/audio.ts)
+## What the first pass addressed
+
+The original asset manifest and playback code showed where coverage dropped out. One generated petrol engine loop covers compacts, sedans, sports cars and police cars. A diesel loop covers vans and heavy vehicles. The loops change pitch and level with driving state. Tire slip and the Civic Hall bus-stop emitter have dedicated samples. The player's ordinary brake pedal has no dedicated cue. Nearby traffic shares one compact-car pass-by and the audio code receives each car's position and speed. The six district beds give the city a background, while four footstep materials share their samples across walking, sprinting and sneaking. [City sound bank](../game/city-audio.ts) · [Asset manifest](../game/city-sfx-manifest.ts) · [Audio frame](../game/audio.ts)
 
 ## Brakes, grip and road surfaces
 

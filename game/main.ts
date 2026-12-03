@@ -17,7 +17,7 @@ import { equipWeapon } from './core/weapons';
 import { supplyLead, weaponReleased } from './supplies';
 import { AudioEngine, type InterfaceCue } from './audio';
 import { themeHeat } from './theme-score';
-import { engineFamilyFor, type RideBody, type TrafficSample } from './city-audio';
+import { emergencyTone, engineFamilyFor, type EmergencyTone, type RideBody, type TrafficSample } from './city-audio';
 import { resolveVehicleModel } from './vehicle-catalog';
 import { nearestVehicleFire, vehicleFeedback } from './vehicle-feedback';
 import { CITY_CONTRACTS } from './city-activities';
@@ -479,6 +479,7 @@ function handleEvent(event: GameEvent): void {
     return;
   }
   if (event.key.startsWith('county_')) {
+    if (event.key === 'county_depart' || event.key === 'county_arrival') audio.streetFoley('door-bus');
     if (event.key!=='county_notice' && event.key!=='county_reading') saveCheckpoint();
     if (event.key==='county_open') { audio.play('pager'); ui.missionBanner('NEW REGION','Bellwether County','County 8 and the Latchford coach are open'); }
     else if (event.key==='county_paid') { questSuccessSound(); ui.missionBanner('MISSION PASSED','Short Weight',event.text??''); }
@@ -613,7 +614,7 @@ function handleEvent(event: GameEvent): void {
     }
     if (event.key !== 'city_blocked') saveCheckpoint();
   }
-  if (event.type === 'collision') { audio.collision(event.value ?? 5, { x: event.x ?? state.player.x, z: event.z ?? state.player.z }, event.ref === 'side-scrape'); renderer.impact(event.x ?? 0, event.z ?? 0, event.value ?? 5); }
+  if (event.type === 'collision') { audio.collision(event.value ?? 5, { x: event.x ?? state.player.x, z: event.z ?? state.player.z }, event.ref === 'side-scrape', event.collisionSurface); renderer.impact(event.x ?? 0, event.z ?? 0, event.value ?? 5); }
   if (event.type === 'reward') {
     // Every payment counts its bills; the mission chord follows separately once the scene ends.
     audio.play('cash');
@@ -626,12 +627,28 @@ function handleEvent(event: GameEvent): void {
       if (rideBody(car)) {
         audio.play('bike-mount');
         if (event.ref !== 'engine-running') audio.play('ignition', .3);
-      } else audio.vehicleDoor(true, car ? engineFamilyFor(resolveVehicleModel(car)) : undefined, event.ref === 'engine-running');
+      } else {
+        const model = car ? resolveVehicleModel(car) : undefined;
+        audio.vehicleDoor(true, model ? engineFamilyFor(model) : undefined, event.ref === 'engine-running', model?.visual.body);
+      }
     } else if (event.key === 'exit_vehicle') {
-      if (lastRide) audio.play('bike-mount'); else audio.vehicleDoor(false);
+      const car = state.vehicles.find(item => item.id === event.ref);
+      const model = car ? resolveVehicleModel(car) : undefined;
+      const at = car ? { x: car.x, z: car.z } : undefined;
+      if (lastRide) audio.play('bike-mount'); else audio.vehicleDoor(false, undefined, false, model?.visual.body, at);
+      if (model && car && car.health > 0) audio.vehicleShutdown(engineFamilyFor(model), at);
+    } else if (event.key === 'home_stairs') {
+      audio.streetFoley('stone-step');
+      audio.streetFoley('stone-step', .24);
     }
     else if (event.key === 'vehicle_wrecked') audio.play('wreck', 0, { x: event.x ?? state.player.x, z: event.z ?? state.player.z });
     else if (event.text) ui.notify(event.text, 'MARA', 4);
+  }
+  if (event.key === 'worker_boarded' || event.key === 'worker_exited') {
+    const car = activeVehicle(state);
+    const body = car ? resolveVehicleModel(car).visual.body : undefined;
+    if (body === 'van' || body === 'minibus') audio.streetFoley('door-van');
+    else if (body === 'bus') audio.streetFoley('door-bus');
   }
   if (event.key === 'arrested') audio.play('busted');
   if (event.key === 'hurt') audio.play('down');
@@ -744,17 +761,24 @@ function handleEvent(event: GameEvent): void {
 /** Listener, nearby traffic and the nearest sounding patrol for the recorded street layers. */
 function cityAudioContext(current: GameState, listener: { x: number; z: number }, vehicle: ReturnType<typeof activeVehicle>) {
   const traffic: TrafficSample[] = [];
+  const emergency: Partial<Record<EmergencyTone, { x: number; z: number }>> = {};
+  const toneDistances: Record<EmergencyTone, number> = { ambulance: Infinity, fire: Infinity };
   let patrol: { x: number; z: number } | undefined, patrolDistance = Infinity;
   for (const car of current.vehicles) {
     if (car === vehicle) continue;
     const dx = car.x - listener.x, dz = car.z - listener.z, distance = dx * dx + dz * dz;
     if (car.role === 'traffic' && distance < 1764 && car.health > 0 && car.driver) {
       const model = resolveVehicleModel(car);
-      const large = model.visual.body === 'bus' || model.spec.mass >= 4;
+      const large = engineFamilyFor(model) === 'heavy-diesel';
       traffic.push({ id: car.id, x: car.x, z: car.z, speed: Math.abs(car.speed), vx: car.vx, vz: car.vz,
-        family: engineFamilyFor(model), large });
+        family: engineFamilyFor(model), body: model.visual.body, large, braking: car.brakeLight });
     }
-    if (car.siren && distance < patrolDistance) { patrol = car; patrolDistance = distance; }
+    if (car.siren) {
+      const tone = emergencyTone(resolveVehicleModel(car).visual.body);
+      if (tone) {
+        if (distance < toneDistances[tone]) { emergency[tone] = car; toneDistances[tone] = distance; }
+      } else if (car.role === 'police' && distance < patrolDistance) { patrol = car; patrolDistance = distance; }
+    }
   }
   let count = 0, px = 0, pz = 0, sidewalkDensity = 0;
   let musician: { x: number; z: number; pulse: number } | undefined;
@@ -772,7 +796,7 @@ function cityAudioContext(current: GameState, listener: { x: number; z: number }
   return {
     x: listener.x, z: listener.z, vehicleKind: vehicle?.kind, vehicleBody: rideBody(vehicle), vehicleHealth: vehicle?.health ?? 100,
     engineFamily: vehicle ? engineFamilyFor(resolveVehicleModel(vehicle)) : undefined,
-    patrol, traffic, sidewalkDensity, station: activeRadioStation().id,
+    patrol, emergency, traffic, sidewalkDensity, station: activeRadioStation().id,
     musician, crowd: current.crowd, dialogueBusy: ui.dialogueBusy || current.recoveryTimer > 0,
     panic: count ? { count, x: px / count, z: pz / count } : undefined,
   };
@@ -894,6 +918,10 @@ function frame(now: number): void {
     snowCover: surfaceLevel(climate, current.time, 'snow'), thunder: stormPulse(climate, current.time, 1.8),
     horn: !!vehicle && started && input.horn,
     engineRevs: driving?.revs, engineRunning: driving?.running, tireSlip: driving?.tireSlip,
+    driving: vehicle && driving ? { id: vehicle.id, body: resolveVehicleModel(vehicle).visual.body, gear: driving.gear,
+      steering: vehicle.steering, glassStress: vehicle.damage
+        ? Math.max(vehicle.damage.front * .85, vehicle.damage.rear * .85, vehicle.damage.left * .95, vehicle.damage.right * .95)
+        : (1 - vehicle.health / 100) * .85 } : undefined,
     vehicleFire: started && !current.safehouse.inside ? nearestVehicleFire(current.vehicles, listener) : undefined,
     // Reload handling follows the simulation clock, so a cancelled reload stays silent.
     combat: current.combat, indoors: !!current.safehouse.inside,
