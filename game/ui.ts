@@ -470,7 +470,7 @@ export class GameUI {
       this.refs['objective-count'].classList.remove('urgent');
     } else this.refs['objective-count'].classList.remove('urgent');
     if (objective.county) {
-      this.refs['objective-id'].textContent = objective.county === 'waybill' ? 'LATCHFORD CO-OP / SHORT WEIGHT' : objective.county === 'survey' ? 'LATCHFORD GRANGE / THE OLD LINE' : 'BELLWETHER COUNTY / COUNTY 8';
+      this.refs['objective-id'].textContent = objective.county === 'work' ? 'BELLWETHER COUNTY / WORK SLIP' : objective.county === 'waybill' ? 'LATCHFORD CO-OP / SHORT WEIGHT' : objective.county === 'survey' ? 'LATCHFORD GRANGE / THE OLD LINE' : 'BELLWETHER COUNTY / COUNTY 8';
       this.refs['objective-count'].textContent = objective.county === 'coach' ? 'PASSENGER' : objective.county === 'pass' ? 'COUNTY PASS' : Math.round(objective.progress*100)+'%';
     } else if (homeObjective(state)) {
       this.refs['objective-id'].textContent = inside ? 'WEST TENEMENTS' : 'TESS BELL / FLAT 4';

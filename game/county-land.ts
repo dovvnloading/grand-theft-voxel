@@ -16,6 +16,8 @@ export const COUNTY_HAMLETS=[
   {name:'Pinebreak Wood',x:1571,z:-670}, {name:'Bracken Mere',x:881,z:-43},
   {name:'Lower Hay Meadows',x:1180,z:28}, {name:'East Allotments',x:1583,z:-120},
   {name:'Kiln Bank',x:812,z:-697}, {name:'East Head Fold',x:1678,z:64},
+  {name:'Rook Beck Dairy',x:1357,z:-81}, {name:'Salt Landing',x:744,z:-584},
+  {name:'Ridge Exchange',x:1374,z:-725},
 ] as const;
 const waterLines:readonly (readonly Point[])[]=[
   [[721,-641],[795,-655],[873,-684],[956,-666],[1060,-710],[1146,-702],[1217,-678],[1305,-663],[1381,-626],[1408,-575],[1441,-553],[1450,-524],[1450,-503],[1452,-490]],

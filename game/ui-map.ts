@@ -1,6 +1,7 @@
 import { interfaceArt, signCell, type Sign } from './ui-art';
 import { COUNTY, COUNTY_EDGE, COUNTY_END, COUNTY_ROADS, COUNTY_BUILDINGS, EAST_BANK, countyOpen } from './bellwether';
 import { COUNTY_HAMLETS, DRAINS, FIELD_PARCELS, POOLS, poolBank, tidalEdge } from './county-land';
+import { COUNTY_WORK } from './county-businesses';
 import { WORLD, type WorldPoint } from './world';
 import { activePosition } from './core/simulation';
 import type { GameState } from './core/types';
@@ -110,6 +111,11 @@ export function drawMap(canvas: HTMLCanvasElement, state: GameState, route: Worl
   }
   for(const at of [COUNTY.switchyard,COUNTY.municipal,...(pass?[COUNTY.latchford]:[])]) {
     mapSign('bus', x(at.x), z(at.z), 15, pass ? '#d5d5d8' : '#a2a2a5');
+  }
+  if(pass){
+    for(const p of [COUNTY_WORK.produceDesk, COUNTY_WORK.milkDock])mapSign('case',x(p.x),z(p.z),13);
+    mapSign('repair',x(COUNTY_WORK.repair.x),z(COUNTY_WORK.repair.z),14);
+    if(!full && state.county.connection==='waiting')mapSign('case',x(COUNTY_WORK.dispatch.x),z(COUNTY_WORK.dispatch.z),12);
   }
   if(pass && state.county.parked && state.county.parked.id!==state.player.vehicleId){
     const car=state.vehicles.find(v=>v.id===state.county.parked?.id);

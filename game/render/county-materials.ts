@@ -1,5 +1,35 @@
 import * as THREE from 'three';
 
+/** One lateral cross-section repeats along the lane, including through bends. */
+export function countyRoadGrain(gravel:boolean,singleTrack:boolean){
+  const c=document.createElement('canvas');c.width=192;c.height=384;
+  const ctx=c.getContext('2d')!,img=ctx.createImageData(c.width,c.height);
+  let seed=2159;const random=()=>{seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed/4294967296;};
+  const ruts=singleTrack?[.32,.68]:[.13,.38,.62,.87];
+  for(let y=0;y<c.height;y++){
+    const phase=y*Math.PI*2/c.height,wander=.014*Math.sin(phase)+.008*Math.sin(phase*3+.85);
+    for(let x=0;x<c.width;x++){
+      const u=x/c.width,edge=Math.abs(u-.5)*2;
+      let nearest=1;
+      for(const centre of ruts)nearest=Math.min(nearest,Math.abs(centre+wander-u));
+      const rut=1-Math.min(1,nearest/(gravel?.071:.08));
+      const grain=random()-.5,grit=gravel && grain>.39?16:0;
+      const tone=gravel?216-rut*26-edge**10*23+grain*41+grit:224-rut*13+grain*24-edge**13*12;
+      const i=(y*c.width+x)*4;img.data[i]=tone;img.data[i+1]=tone;img.data[i+2]=tone;img.data[i+3]=255;
+    }
+  }
+  ctx.putImageData(img,0,0);
+  if(!gravel){
+    // Short tar repairs stop at the crack. Most of the carriageway is sound.
+    for(let i=0;i<4;i++){
+      let x=10+random()*172,y=19+random()*253;ctx.beginPath();ctx.moveTo(x,y);
+      for(let j=0;j<7;j++){x+=(random()-.47)*9;y+=1+random()*7;ctx.lineTo(x,y);}
+      ctx.strokeStyle='rgba(67,70,63,.34)';ctx.lineWidth=.85;ctx.stroke();
+    }
+  }
+  const t=new THREE.CanvasTexture(c);t.colorSpace=THREE.SRGBColorSpace;t.wrapT=THREE.RepeatWrapping;t.anisotropy=4;return t;
+}
+
 /** Finish codes are stored per box so a field's bordering sheds still share a draw. */
 export const RuralFinish={plain:0,tin:1,shingle:2,board:3,brick:4,glass:5,bark:6,leaf:7,water:8} as const;
 export function countryGrain(){

@@ -2,27 +2,32 @@ import { COUNTY, COUNTY_EDGE, EAST_BANK, COACH_ID, COUNTY_ROADS, TRUCK_ID, WAGON
 import { TEST_DONE } from '../siren-test';
 import type { SurveyStage } from '../county-places';
 import { neighborAction, useNeighborAction, surveyObjective, type NeighborAction } from './county-neighbors';
+import { applyCountyWork, countyWorkAction, countyWorkObjective, stepCountyWork, type Connection, type CountyOrder, type WorkAction } from './county-work';
+import { streamCountyVehicles } from './county-vehicles';
 import type { GameState, Objective, Vec2, VehicleSnapshot, VehicleState, GameEvent } from './types';
 
 export interface CountyRecord {
   announced:boolean; visited:boolean; east:boolean; stage:FarmStage; home:CityStop; cleanLoad:boolean; survey:SurveyStage;
-  truck?:VehicleSnapshot; wagon?:VehicleSnapshot; parked?:VehicleSnapshot;
+  connection:Connection; freightRuns:number; recoveries:number; work:CountyOrder|null;
+  truck?:VehicleSnapshot; wagon?:VehicleSnapshot; parked?:VehicleSnapshot; workCar?:VehicleSnapshot;
 }
 export interface CountyState extends CountyRecord {
   ride: { outbound:boolean; nodes:Vec2[]; next:number; elapsed:number } | null;
-  settle:number; trafficReady:boolean; sheltering:boolean;
+  settle:number; sheltering:boolean; nextLayover:number;
 }
-export const newCounty = ():CountyState => ({ announced:false,visited:false,east:false,stage:'available',survey:'available',home:'switchyard',ride:null,settle:0,cleanLoad:false,trafficReady:false,sheltering:false });
+export const newCounty = ():CountyState => ({ announced:false,visited:false,east:false,stage:'available',survey:'available',home:'switchyard',ride:null,settle:0,cleanLoad:false,sheltering:false,nextLayover:0,connection:'waiting',freightRuns:0,recoveries:0,work:null });
 type Hooks = {
   spawn(id:string,model:string,p:Vec2,heading:number):VehicleState;
+  trySpawn(id:string,model:string,p:Vec2,heading:number):VehicleState|undefined;
   checkpoint():void; reward(id:string,amount:number):boolean;
   emit(type:GameEvent['type'],key:string,extra:Partial<GameEvent>):void;
 };
 const dist=(a:Vec2,b:Vec2)=>Math.hypot(a.x-b.x,a.z-b.z);
 const carBy=(s:GameState,id:string|null)=>s.vehicles.find(v=>v.id===id);
 const at=(s:GameState,p:Vec2,r=3.8)=>dist(s.player,p)<=r;
-export const farmWorking=(s:GameState)=>!['available','growers','buyer'].includes(s.county.stage);
-const carrying=(s:GameState)=>farmWorking(s)&&s.county.stage!=='ticket';
+const shortWeight=(s:GameState)=>!['available','growers','buyer'].includes(s.county.stage);
+export const farmWorking=(s:GameState)=>shortWeight(s) || !!s.county.work;
+const carrying=(s:GameState)=>shortWeight(s)&&s.county.stage!=='ticket';
 const note=(h:Hooks,key:string,text:string)=>h.emit('mission','county_'+key,{text});
 const record=(v:VehicleState):VehicleSnapshot=>({id:v.id,kind:v.kind,modelId:v.modelId,heading:v.heading,x:v.x,z:v.z,color:v.color,health:v.health});
 export function countySnapshot(s:GameState, floor:(v:VehicleState)=>number):CountyRecord|undefined {
@@ -30,6 +35,7 @@ export function countySnapshot(s:GameState, floor:(v:VehicleState)=>number):Coun
   const c=s.county;
   const take=(id:string|undefined)=>{ const v=id && carBy(s,id); return v ? {...record(v),health:Math.max(v.health,floor(v))} : undefined; };
   return {announced:c.announced,visited:c.visited,east:c.east,stage:c.stage,home:c.home,cleanLoad:c.cleanLoad,survey:c.survey,
+    connection:c.connection,freightRuns:c.freightRuns,recoveries:c.recoveries,work:c.work?{...c.work}:null,workCar:take(c.work?.vehicleId??undefined),
     truck:take(TRUCK_ID),wagon:take(WAGON_ID),parked:take(c.parked?.id)};
 }
 export function rememberParked(s:GameState,car:VehicleState) {
@@ -42,11 +48,13 @@ function stopAt(s:GameState):CityStop|'latchford'|undefined {
   if(at(s,COUNTY.switchyard,4.2)) return 'switchyard';
   if(at(s,COUNTY.municipal,4.2)) return 'municipal';
   if(at(s,COUNTY.latchford,4.2)) return 'latchford';
+  const bus=carBy(s,COACH_ID);
+  if(bus && !s.county.ride && at(s,bus,6.4))return 'latchford';
 }
 
 function busy(s:GameState) { return !!(s.night.active || s.city.active || s.sideJob.active || (s.campaign.testBest>0 && s.campaign.testGate>=0 && s.campaign.testGate<TEST_DONE)); }
 type Act={tag:'blocked'|'coach'|'skip'|'accept'|'weigh'|'unload'|'growers'|'buyer'; text:string};
-type CountyAction=Act|{tag:'neighbor';text:string;choice:NeighborAction};
+type CountyAction=Act|{tag:'neighbor';text:string;choice:NeighborAction}|{tag:'work';text:string;job:WorkAction};
 function action(s:GameState):CountyAction|null {
   if(s.county.ride) return {tag:'skip',text:'Get off at the destination · skip ride'};
   const car=carBy(s,s.player.vehicleId), stop=!car && stopAt(s);
@@ -56,12 +64,14 @@ function action(s:GameState):CountyAction|null {
   }
   const c=s.county, free=s.wanted.phase==='clear' && !busy(s);
   if(stop) {
-    if(!free || carrying(s)) return {tag:'blocked',text:carrying(s)?'Finish the sealed load before boarding':'Coach waits for a clear shift'};
+    if(!free || carrying(s) || c.work) return {tag:'blocked',text:c.work?'Return or finish the county slip before boarding':carrying(s)?'Finish the sealed load before boarding':'Coach waits for a clear shift'};
     const dest=stop==='latchford'?(c.home==='municipal'?'Municipal Core':'Switchyard'):'Latchford Square';
     return {tag:'coach',text:'Ride to '+dest+' · free'};
   }
   if(!free) return null;
-  if(!car && at(s,COUNTY.nell,4)) {
+  const job=countyWorkAction(s,car);
+  if(job && (!shortWeight(s) || job.step==='repair'))return {tag:'work',text:job.text,job};
+  if(!c.work && !car && at(s,COUNTY.nell,4)) {
     if(c.stage==='available') return {tag:'accept',text:'Sign Nell’s waybill · Short Weight'};
     if(c.stage==='ticket') return {tag:'growers',text:'Give Nell the public weight ticket · $250 + pickup access'};
   }
@@ -104,6 +114,10 @@ export function countyInteract(s:GameState,h:Hooks):boolean {
   const c=s.county;
   if(a.tag==='blocked'){note(h,'notice',a.text);return true;}
   if(a.tag==='skip'){arrive(s,h);return true;}
+  if(a.tag==='work'){
+    applyCountyWork(s,a.job,carBy(s,s.player.vehicleId),{...h,notify:text=>note(h,'slip',text)});
+    return true;
+  }
   if(a.tag==='neighbor') {
     const result=useNeighborAction(s,a.choice);
     if(result.save)h.checkpoint();
@@ -116,6 +130,7 @@ export function countyInteract(s:GameState,h:Hooks):boolean {
     const outbound=stop!=='latchford',nodes=coachPath(c.home,outbound);
     const heading=Math.atan2(nodes[1].x-nodes[0].x,-(nodes[1].z-nodes[0].z));
     const bus=h.spawn(COACH_ID,'intercity-coach',nodes[0],heading);
+    park(nodes[0],bus,heading);
     bus.driver='player'; s.player.vehicleId=bus.id; Object.assign(s.player,nodes[0],{heading});
     c.ride={outbound,nodes,next:1,elapsed:0}; return true;
   }
@@ -153,22 +168,18 @@ export function stepCoach(s:GameState,dt:number,h:Hooks) {
   Object.assign(s.player,{x:car.x,z:car.z,heading:car.heading,moving:true});
 }
 export function populateCounty(s:GameState,h:Hooks) {
-  if(s.county.trafficReady || s.player.x<570 || !countyOpen(s)) return;
-  s.county.trafficReady=true;
-  const arterial=COUNTY_ROADS[0].nodes, a=arterial.findIndex(p=>p.x===809), b=arterial.findIndex(p=>p.x===1500);
-  const ring=[...COUNTY_ROADS[1].nodes,...arterial.slice(a+1,b).reverse()];
-  const locals=[{id:'bellwether-hauler',model:'workhorse',reversed:false,start:5},{id:'latchford-estate',model:'alder-country',reversed:true,start:10}];
-  for(const local of locals){
-    if(s.vehicles.some(v=>v.id===local.id) || s.safehouse.garage?.id===local.id) continue;
-    const nodes=rightLane(local.reversed?[...ring].reverse():ring,2),p=nodes[local.start],next=nodes[local.start+1];
-    const car=h.spawn(local.id,local.model,p,Math.atan2(next.x-p.x,p.z-next.z));
-    Object.assign(car,{driver:'traffic',role:'traffic',route:nodes,routeIndex:local.start+1});
-  }
+  streamCountyVehicles(s,h.trySpawn);
+  if(s.county.ride || s.time<s.county.nextLayover)return;
+  s.county.nextLayover=s.time+.65;
+  const bus=carBy(s,COACH_ID);
+  if(!bus && at(s,COUNTY.latchford,104))h.trySpawn(COACH_ID,'intercity-coach',pt(1539,-331.2),-Math.PI/2);
+  if(bus && !at(s,COUNTY.latchford,141))s.vehicles=s.vehicles.filter(v=>v!==bus);
 }
 export function stepCounty(s:GameState,dt:number,h:Hooks) {
   const c=s.county;
   if(!countyOpen(s) || c.ride) return;
   populateCounty(s,h);
+  if(c.work)stepCountyWork(s,dt,{checkpoint:h.checkpoint,notify:text=>note(h,'slip',text)});
   if(!c.announced){c.announced=true;h.checkpoint();note(h,'open','Vesper shift complete. County 8 is open. Drive east through Switchyard or board the county coach.');}
   if((!c.east && s.player.x>=EAST_BANK) || (c.east && s.player.x<COUNTY_EDGE-5)) {
     c.east=!c.east;c.visited ||= c.east; h.checkpoint();
@@ -189,6 +200,8 @@ export function countyObjective(s:GameState):Objective|null {
   const c=s.county;
   const objective=(title:string,detail:string,target:Vec2|null,label:string,progress:number,county:Objective['county']='pass'):Objective=>({title,detail,target,label,progress,county});
   if(c.ride) return objective('County shift coach','Ride through the fields or interact to skip.',c.ride.outbound?COUNTY.latchford:COUNTY[c.home],'COUNTY 8',.5,'coach');
+  const work=countyWorkObjective(s);
+  if(work)return work;
   const survey=surveyObjective(c.survey);
   if(survey && !farmWorking(s))return survey;
   if(c.stage==='available') return c.east || s.player.x>COUNTY_EDGE ?

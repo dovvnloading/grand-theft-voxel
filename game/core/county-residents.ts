@@ -30,6 +30,16 @@ export const COUNTY_REGULARS:readonly Regular[]=[
   regular('forester','mechanic',0x987859,0xb79271,stop(1567,-660,'work',10),stop(1577,-660,'read',7)),
   regular('plot-holder','gardener',0x708166,0xb38c69,stop(1576,-123,'kneel',9),stop(1585,-123,'work',6)),
   regular('shepherd','gardener',0x7b8669,0xb89774,stop(1662,63,'rest',10),stop(1663,68,'work',7)),
+  regular('milk-recorder','clerk',0x809b99,0xb98b68,stop(1350,-84,'read',7),stop(1359,-84,'work',12)),
+  regular('milker','gardener',0x697966,0xcc9b72,stop(1367,-84,'work',9),stop(1374,-80,'walk',5)),
+  regular('fuel-attendant','mechanic',0x9e5c49,0xa48369,stop(913,-329,'work',10),stop(924,-329,'rest',5)),
+  regular('engine-keeper','mechanic',0x566579,0xc08e6c,stop(1524,-410.7,'work',13),stop(1534,-410.5,'read',8)),
+  regular('district-nurse','clerk',0xaac3bc,0x906c56,stop(1551,-410.2,'rest',8),stop(1559,-409.7,'read',6)),
+  regular('cold-store-porter','stevedore',0x657782,0xae7c5b,stop(1580,-407.6,'work',12),stop(1589,-407.6,'work',8)),
+  regular('net-mender','stevedore',0x9b895b,0xb68a6d,stop(740,-586.8,'kneel',9),stop(744,-589,'work',12)),
+  regular('ridge-electrician','mechanic',0xa18c54,0x9f785a,stop(1371,-730.5,'read',8),stop(1380,-730,'work',7)),
+  regular('east-pump-hand','mechanic',0x688383,0xc19a7d,stop(1664,-508,'work',11),stop(1674,-508,'rest',6)),
+  regular('hay-hand','gardener',0x8f774c,0xa07962,stop(1191,15,'work',12),stop(1201,17,'walk',6)),
 ];
 const duties=new Map(COUNTY_REGULARS.map(job=>[job.id,job]));
 const drained=stop(1424,-520,'read',12,0,-1);

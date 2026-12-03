@@ -67,6 +67,13 @@ export function missionJournal(s: GameState) {
   }
   if (s.sideJob.completed) entries.push({ text: 'Rook & Venn · Dispatch runs', status: 'COMPLETE ×' + s.sideJob.completed });
   if(s.county.survey==='filed')entries.push({text:'The Old Line · Heron flood path entered in the public minutes',status:'COMPLETE'});
+  if(s.county.connection!=='waiting')entries.push({text:s.county.connection==='caught'?'Last Connection · Rosa caught the port coach':'Last Connection · Rosa arranged another lift',status:'CLOSED'});
+  if(s.county.freightRuns)entries.push({text:'Orchard and dairy waybills',status:'DELIVERED ×'+s.county.freightRuns});
+  if(s.county.recoveries)entries.push({text:'Latchford Motor roadside calls',status:'RETURNED ×'+s.county.recoveries});
+  if(s.county.visited && !s.county.work){
+    entries.push({text:'Waybills at Wren Packing and Rook Beck Dairy. Roadside calls at Latchford Motor.',status:'WORK'});
+    if(s.county.connection==='waiting')entries.push({text:'Last Connection · Read the lift slip beside the county coach shelter.',status:'LEAD'});
+  }
   const rural=countyObjective(s);
   if(rural) {
     entries.push({text:rural.detail,status:'CURRENT'});

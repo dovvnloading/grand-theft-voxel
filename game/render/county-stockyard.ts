@@ -70,6 +70,9 @@ export function countyPracticalLights() {
     [1517,-331,12,0xffb06b],[1539,-335,8,0xffda91],[1561,-331,10,0xf4ce87],[1524,-308,14,0xfac27d],
     [1538,-309,8,0xf3d299],[1572,-362,12,0xffc373],[1616,-343,10,0xffcd84],[1643,-335,12,0xf4c18a],
     [1609,-308,10,0xfbca73],[1425,-525,12,0xb5d6d4],[1442,-518,10,0xb6d0c4],
+    [918,-323,15,0xffca78],[935,-329,8,0xc1d6c4],[1351,-83,14,0xf0d29d],[1373,-83,8,0xffb772],
+    [1528,-408,13,0xeab374],[1548,-408,8,0xd8dec0],[1585,-408,14,0xb4d9ca],
+    [1373,-731,8,0xe5b473],[1668,-508,8,0xb5cbc8],[745,-590,7,0xe3b67c],[922,-617,8,0xffcd82],
   ];
   const mesh=new THREE.InstancedMesh(geo,material,lights.length),o=new THREE.Object3D();
   lights.forEach(([x,z,size,color],i)=>{o.position.set(x,.17,z);o.rotation.x=-Math.PI/2;o.scale.set(size*1.26,size,.98);o.updateMatrix();mesh.setMatrixAt(i,o.matrix);mesh.setColorAt(i,new THREE.Color(color));});

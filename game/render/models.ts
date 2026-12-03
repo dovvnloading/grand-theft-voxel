@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import type { CountyBedLoad } from '../county-businesses';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { resolveVehicleModel } from '../vehicle-catalog';
 import { WEAPONS, type WeaponId } from '../weapon-catalog';
@@ -40,18 +41,18 @@ function poseDamage(rig: VehicleRig, level: number, length: number): void {
     colors.setXYZ(i, original.colors[j] * brightness, original.colors[j + 1] * brightness, original.colors[j + 2] * brightness);
   }
   positions.needsUpdate = true; colors.needsUpdate = true;
-  rig.beams.visible = level < 3;
-  rig.headlight.emissiveIntensity = level === 3 ? 0 : level === 2 ? .75 : 2;
 }
 
-export function poseVehicle(model: THREE.Group, state: { steering: number; wheelSpin: number; brakeLight: boolean; siren: boolean; health?: number; driver?: string | null }, time: number, reducedFlashes = false): void {
+export function poseVehicle(model: THREE.Group, state: { steering: number; wheelSpin: number; brakeLight: boolean; siren: boolean; health?: number; driver?: string | null }, time: number, reducedFlashes = false, ignition=true): void {
   const rig = model.userData.vehicleRig as VehicleRig | undefined;
   if (!rig) return;
   for (const [index, wheel] of rig.wheels.entries()) wheel.rotation.set(-((state.wheelSpin * .36 / rig.wheelRadii[index]) % (Math.PI * 2)), wheel.name === 'wheel-front' ? -state.steering * .48 : 0, 0, 'YXZ');
   if (rig.rider) rig.rider.scale.setScalar(state.driver ? 1 : 0);
   const health = state.health ?? 100;
   poseDamage(rig, health <= 0 ? 3 : health < 32 ? 2 : health < 68 ? 1 : 0, model.userData.length);
-  rig.brake.emissiveIntensity = health <= 0 ? 0 : state.brakeLight ? 5 : 1.3;
+  rig.beams.visible=ignition && health>0;
+  rig.headlight.emissiveIntensity=rig.beams.visible?(health<32?.75:2):0;
+  rig.brake.emissiveIntensity = !ignition || health <= 0 ? 0 : state.brakeLight ? 5 : 1.3;
   for (const [lamp, phase] of [[rig.red, 0], [rig.blue, Math.PI]] as const) {
     if (lamp) lamp.emissiveIntensity = state.siren ? (reducedFlashes || Math.sin(time * 9 + phase) > 0 ? 5 : .4) : .5;
   }
@@ -433,8 +434,12 @@ const headlight = new THREE.MeshStandardMaterial({ color: 0xf4efbf, emissive: 0x
 const taillight = new THREE.MeshStandardMaterial({ color: 0xda4c38, emissive: 0xcc3526, emissiveIntensity: 1.25 });
 const amber = new THREE.MeshStandardMaterial({ color: 0xf1b341, emissive: 0xff9d2e, emissiveIntensity: 1.4 });
 const white = new THREE.MeshStandardMaterial({ color: 0xc6cabc, roughness: 0.5 });
+const logBark = new THREE.MeshStandardMaterial({ color: 0x795634, roughness: .94 });
+const crateWood = new THREE.MeshStandardMaterial({ color: 0xb49a69, roughness: .94 });
+const burlap = new THREE.MeshStandardMaterial({ color: 0xc6aa78, roughness: .92 });
+const galvanized = new THREE.MeshStandardMaterial({ color: 0xb6c4bf, roughness: .8 });
 // Construction palettes never escape into a returned model. Keep them reusable between spawns.
-const paletteMaterials = new Set<THREE.Material>([rubber, trim, glass, cabin, headlight, taillight, amber, white]);
+const paletteMaterials = new Set<THREE.Material>([rubber, trim, glass, cabin, headlight, taillight, amber, white, logBark, crateWood, burlap, galvanized]);
 const disposedModels = new WeakSet<THREE.Group>();
 
 /** Bake boxes into a handful of material groups. Preserve lamps that animate independently. */
@@ -555,7 +560,7 @@ function box(parent: THREE.Object3D, material: THREE.Material, x: number, y: num
 }
 
 /** Original, texture-free fleet; physical dimensions come directly from the catalogue. */
-export function createVehicleMesh(kind: VehicleMeshKind, color?: number, modelId?: string): THREE.Group {
+export function createVehicleMesh(kind: VehicleMeshKind, color?: number, modelId?: string,bedLoad?:CountyBedLoad): THREE.Group {
   const definition = resolveVehicleModel({ kind, modelId });
   const { spec, visual } = definition;
   const w = spec.width, l = spec.length, h = visual.height;
@@ -912,6 +917,30 @@ export function createVehicleMesh(kind: VehicleMeshKind, color?: number, modelId
     g.add(riderPivot);
   }
   // Fleet marks use colored geometry, keeping every model offline and texture-free.
+  g.userData.bedLoad=bedLoad;
+  if(bedLoad && (style==='flatbed' || style==='pickup')){
+    const floor=deck+(style==='flatbed'?.175:.12),centre=l*(style==='flatbed'?.145:.29),span=l*(style==='flatbed'?.57:.29);
+    const timber=bedLoad==='sawlogs'?logBark:crateWood,face=bedLoad==='milk'?galvanized:burlap;
+    if(bedLoad==='sawlogs'){
+      for(let tier=0;tier<2;tier++)for(let j=0;j<4-tier;j++){
+        const x=(j-(3-tier)/2)*w*.207,y=floor+.24+tier*.37,len=span*(1-.04*((j+tier)%3));
+        part(timber,x,y,centre,w*.205,.42,len);
+        part(face,x,y,centre+len/2,w*.17,.34,.035);
+      }
+      for(const side of [-1,1])for(const dz of [-.33,.33])part(accent,side*w*.44,floor+.52,centre+span*dz,.078,1.04,.095);
+    }else if(bedLoad==='tools'){
+      part(darker,0,floor+.22,centre-span*.28,w*.72,.44,span*.39);
+      part(trim,0,floor+.46,centre-span*.28,w*.75,.06,span*.4);
+      for(let j=0;j<4;j++)part(timber,(j-1.5)*w*.12,floor+.15,centre+span*.20,w*.1,.30,span*.49);
+    }else{
+      for(let j=0;j<4;j++){
+        const x=(j%2-.5)*w*.34,z=centre+(Math.floor(j/2)-.5)*span*.48;
+        part(bedLoad==='milk'?face:timber,x,floor+.23,z,w*.31,.46,span*.43);
+        part(bedLoad==='fruit'?accent:face,x,floor+.49,z,w*.28,.09,span*.35);
+      }
+    }
+    if(bedLoad!=='tools')for(const end of [-1,1])part(trim,0,floor+(bedLoad==='sawlogs'?.86:.54),centre+end*span*.29,w*.77,.06,.078);
+  }
   if (!twoWheels && visual.livery !== 'none') {
     if (!industrial) for (const side of [-1, 1]) {
       const x = side * w * .478;

@@ -1,6 +1,9 @@
 import { SURVEY_STAGES, type SurveyStage } from '../county-places';
 import { countyOpen, FARM_STAGES, openCountyWorld, TRUCK_ID, WAGON_ID, COACH_ID, type FarmStage } from '../bellwether';
 import type { CountyRecord } from './bellwether';
+import { WORK_KINDS, recoveryIds, type Connection, type CountyOrder, type WorkKind } from './county-work';
+import { COUNTY_TRAFFIC, isCountyFleetCar } from './county-vehicles';
+import { COUNTY_PARKING } from '../county-businesses';
 import { TEST_DONE, TEST_CAR } from '../siren-test';
 import { createGame, resetCheckpoint } from './simulation';
 import { AMMO, freshLoadout, isWeapon, WEAPONS, WEAPON_IDS, type AmmoId, type Loadout } from '../arsenal';
@@ -114,6 +117,7 @@ function readCombat(value: unknown): CombatSnapshot | undefined {
   return { version: 2, equipped: data.equipped as WeaponId, ammo, armor: legacy ? 0 : number(data.armor, 'Armor', 0, 100) };
 }
 const authoredModels = new Map<string, readonly string[]>([
+  ...[...COUNTY_PARKING,...COUNTY_TRAFFIC].map(v=>[v.id,[v.model]] as const),
   [TRUCK_ID,['harbor-flatbed']], [WAGON_ID,['alder-country']], ['growers-pickup',['workhorse']],
   ['crown', ['crown-regent', 'crown-fleet']],
   ['m01-recovery', ['aster-hatch', 'tess-hatch']],
@@ -313,7 +317,8 @@ function readNight(value: unknown, paid: Set<string>): NightProgress | undefined
 
 function readCounty(value:unknown,world:WorldDefinition,open:boolean,paid:Set<string>):CountyRecord|undefined {
   const reward=paid.has('county_short_weight');
-  if(value===undefined) { if(reward) fail('The farm payment has no waybill.'); return; }
+  const receipts=[...paid].filter(id=>id.startsWith('county_'));
+  if(value===undefined) { if(receipts.length) fail('The county payment has no work record.'); return; }
   if(!open) return fail('The county pass is locked.');
   const data=object(value,'County checkpoint'), stage=data.stage as FarmStage;
   if(!FARM_STAGES.includes(stage) || (data.home!=='municipal' && data.home!=='switchyard')) return fail('Unknown county waybill or coach stop.');
@@ -329,7 +334,28 @@ function readCounty(value:unknown,world:WorldDefinition,open:boolean,paid:Set<st
   if(cleanLoad && !['ticket','growers','buyer'].includes(stage)) fail('A clean-load receipt requires delivery.');
   const survey=(data.survey??'available') as SurveyStage;
   if(!SURVEY_STAGES.includes(survey) || survey!=='available'&&!visited) fail('The county survey disagrees with the visit.');
-  return {stage,home:data.home,cleanLoad,survey,announced:boolean(data.announced,'County introduction'),visited,east,truck,wagon,parked};
+  const connection=(data.connection??'waiting') as Connection;
+  if(!['waiting','caught','missed'].includes(connection) || (connection==='caught')!==paid.has('county_last_connection'))fail('The port coach slip is inconsistent.');
+  const countRuns=(value:unknown,kind:string)=>{
+    const count=number(value??0,'County '+kind+' runs',0,10_000,true),prefix='county_'+kind+'_';
+    if(receipts.filter(id=>id.startsWith(prefix)).length!==count)fail('County work receipts disagree.');
+    for(let i=0;i<count;i++)if(!paid.has(prefix+i))fail('A county work receipt is missing.');
+    return count;
+  };
+  const freightRuns=countRuns(data.freightRuns,'freight'),recoveries=countRuns(data.recoveries,'recovery'),workCar=get('workCar');
+  let work:CountyOrder|null=null;
+  if(data.work!=null){
+    const order=object(data.work,'County work slip'),kind=order.kind as WorkKind,phase=order.phase;
+    if(!WORK_KINDS.includes(kind) || (phase!=='collect' && phase!=='deliver') || !['available','growers','buyer'].includes(stage))return fail('Unknown or overlapping county work.');
+    if(kind==='lift' && connection!=='waiting')fail('The port coach slip is closed.');
+    const bound=phase==='deliver' || kind==='breakdown';
+    if(bound!==!!workCar || order.vehicleId!==(workCar?.id??null) || kind==='breakdown' && !recoveryIds.includes(workCar!.id))fail('The vehicle on the county slip is missing.');
+    const seconds=number(order.seconds,'Coach departure',0,185);
+    if((kind==='lift')!==(seconds>0))fail('Invalid coach departure.');
+    work={kind,phase,seconds,vehicleId:workCar?.id??null,condition:number(order.condition,'Load condition',0,100)};
+  }else if(workCar)fail('A work vehicle needs an open slip.');
+  if((work || connection!=='waiting' || freightRuns || recoveries) && !visited)fail('County work requires a visit.');
+  return {stage,home:data.home,cleanLoad,survey,announced:boolean(data.announced,'County introduction'),visited,east,truck,wagon,parked,connection,freightRuns,recoveries,work,workCar};
 }
 
 function readCity(value: unknown, paid: Set<string>): CityState {
@@ -458,7 +484,7 @@ export function restoreSave(raw: string, world: WorldDefinition): GameState {
   if (missionState.evidence !== missionState.satchelRecovered || (missionState.completed && !missionState.evidence)) fail('Essential evidence is missing.');
   if (awaitingTicket(missionState.stage) && missionState.evidence || stage === 'debrief' && !missionState.evidence) fail('The evidence checkpoint is inconsistent.');
   const ledger = cp.rewardLedger;
-  if (!Array.isArray(ledger) || ledger.length > 10_008 + CITY_JOB_LIMIT * 2 + CITY_FINDS.length + NIGHT_JOBS.length || !ledger.every(id => typeof id === 'string' && /^(delivery_pay|p00_pay|m01_pay|m01_bonus|m02_pay|m02_cargo_bonus|m03_pay|repo_pay_\d+|city_(job|bonus)_[a-z0-9-]+_\d+|city_find_[a-z0-9-]+|night_pay_[a-z0-9-]+|county_short_weight)$/.test(id)) || new Set(ledger).size !== ledger.length) fail('The reward ledger is invalid.');
+  if (!Array.isArray(ledger) || ledger.length > 30_009 + CITY_JOB_LIMIT * 2 + CITY_FINDS.length + NIGHT_JOBS.length || !ledger.every(id => typeof id === 'string' && /^(delivery_pay|p00_pay|m01_pay|m01_bonus|m02_pay|m02_cargo_bonus|m03_pay|repo_pay_\d+|city_(job|bonus)_[a-z0-9-]+_\d+|city_find_[a-z0-9-]+|night_pay_[a-z0-9-]+|county_short_weight|county_last_connection|county_(freight|recovery)_\d+)$/.test(id)) || new Set(ledger).size !== ledger.length) fail('The reward ledger is invalid.');
   const rewards = ledger as string[], paid = new Set(rewards);
   if (paid.has('delivery_pay') !== missionState.deliveryRewarded || paid.has('p00_pay') !== missionState.rewarded) fail('Reward records do not match the checkpoint.');
   const sideCompleted = number(cp.sideCompleted, 'Repo count', 0, 10_000, true);
@@ -582,17 +608,18 @@ export function restoreSave(raw: string, world: WorldDefinition): GameState {
   // Any saved role can refer to the same physical vehicle, including the Crown
   // used as a city/companion transport. Check the entire set symmetrically.
   const identities = new Map<string, VehicleSnapshot>();
-  for (const car of [playerVehicle, targetVehicle, deliveryVehicle, ...campaignVehicles, companionVehicle, cityVehicle, sideVehicle, county?.truck, county?.wagon, county?.parked]) {
+  for (const car of [playerVehicle, targetVehicle, deliveryVehicle, ...campaignVehicles, companionVehicle, cityVehicle, sideVehicle, county?.truck, county?.wagon, county?.parked, county?.workCar]) {
     if (!car) continue;
     const existing = identities.get(car.id);
     if (existing && !sameVehicle(existing, car)) fail('The shared vehicle snapshots disagree.');
     identities.set(car.id, car);
   }
   if(identities.has(COACH_ID)) fail('A coach ride resumes at a passenger stop.');
-  if(!open && (identities.has(TRUCK_ID)||identities.has(WAGON_ID)||identities.has('growers-pickup'))) fail('County vehicles require a county pass.');
+  if(!open && (identities.has(TRUCK_ID)||identities.has(WAGON_ID)||identities.has('growers-pickup')||[...identities.keys()].some(isCountyFleetCar))) fail('County vehicles require a county pass.');
   if (sideJob?.carId === null && identities.has(`side-${sideCompleted}`)) fail('An unissued repo ticket has a retained vehicle.');
   const loadout = readLoadout(cp.loadout, { city, campaign, mission: missionState }, time), combat = readCombat(cp.combat);
   const safehouse = readSafehouse(cp.safehouse, world, missionState.completed, loadout, combat);
+  if(!open && safehouse.garage && isCountyFleetCar(safehouse.garage.id))fail('The garaged county vehicle requires a pass.');
   if (playerVehicle.health < 1 && !atOpenHomeBay(safehouse, playerVehicle)) fail('Vehicle condition is out of range.');
   if (safehouse.inside && (!playerPose || playerPose.vehicleId !== null)) fail('An interior save requires an on-foot player.');
   if (safehouse.garage && identities.has(safehouse.garage.id)) fail('A garaged car also appears on the street.');
