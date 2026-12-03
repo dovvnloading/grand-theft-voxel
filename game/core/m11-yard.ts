@@ -1,4 +1,4 @@
-import { YARD, YARD_RAILS } from '../m11-yard';
+import { PALLET_LANDING_SECONDS, YARD, YARD_RAILS } from '../m11-yard';
 import { vehicleSpec } from '../vehicle-catalog';
 import type { WorldCollisionIndex } from '../navigation';
 import type { GameEvent, GameInput, GameState, NpcState, Objective, Vec2, VehicleSpec, VehicleState, WorldDefinition } from './types';
@@ -34,6 +34,7 @@ export interface YardRehearsal {
   outcome: Lane | 'disabled' | null;
   clear: boolean;
   clearanceCalled: boolean;
+  clearanceAfter?: number;
   needsNeutral: boolean;
   handoffLeft: number;
   workHeld: boolean;
@@ -297,8 +298,10 @@ export function stepYard(s: GameState, y: YardRehearsal, input: GameInput, dt: n
   moveRig(s, y, y.truck, truckInput, drive, index, y.handling.truck, report);
   moveRig(s, y, y.lift, liftInput.yardWork ? idle : liftInput, drive, index, p.attached ? y.handling.loaded : y.handling.empty, report);
   if (!p.attached && p.height > 0) { p.fallSpeed += 9.81 * dt; p.height = Math.max(0, p.height - p.fallSpeed * dt); }
+  // Kian speaks after the landing thud. The truck and horn can use the cleared lane immediately.
+  if (p.previous.height > 0 && p.height === 0) y.clearanceAfter = s.time + PALLET_LANDING_SECONDS;
   const open = !rectangleContact(loadAt(p), nearLane) && !rectangleContact(vehicleRectangle(y.lift), nearLane);
-  if (open && !y.clearanceCalled && !p.attached && p.height===0 && onMark(p)) {
+  if (open && !y.clearanceCalled && !p.attached && p.height === 0 && onMark(p) && s.time >= (y.clearanceAfter ?? 0)) {
     y.clearanceCalled=true;report('m11_clear');
   }
   y.clear = open;

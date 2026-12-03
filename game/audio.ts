@@ -1,6 +1,7 @@
 import { HomeSoundscape, type InteriorFrame } from './home-soundscape';
 import { HomeFoley, type HomeFoleyCue } from './home-foley';
 import { OpeningVoicePlayer } from './opening-voice';
+import { PALLET_LANDING_SECONDS } from './m11-yard';
 import { setMusicMuted, ThemeScore } from './theme-score';
 import { STREET_JOB_TURNS, streetJobRecording } from './street-job-takes';
 import type { nightBroadcast } from './core/night-work';
@@ -617,7 +618,7 @@ export class AudioEngine {
         break;
       case 'yard-land':
         this.noiseHit(now, .12, .11, 780, 'lowpass', this.effects);
-        this.tone(103, now, .16, .1, 'sine', this.effects, 47);
+        this.tone(103, now, PALLET_LANDING_SECONDS, .1, 'sine', this.effects, 47);
         this.noiseHit(now + .055, .074, .053, 1650, 'bandpass', this.effects);
         break;
       case 'metal-impact':

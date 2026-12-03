@@ -1,5 +1,7 @@
 import type { Collider, Vec2 } from './core/types';
 
+export const PALLET_LANDING_SECONDS = .16;
+
 /** Coordinates are on the existing Crown service apron. Both marked lanes feed its west gate. */
 export const YARD = {
   truck: { id: 'm11-crown-box', model: 'union-box', x: 222, z: 49, heading: -Math.PI / 2 },
