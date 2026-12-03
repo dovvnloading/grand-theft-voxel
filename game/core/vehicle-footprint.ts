@@ -3,14 +3,14 @@ import type { Collider, Vec2, VehicleKind, ViewBounds } from './types';
 
 export interface VehiclePose extends Vec2 { kind: VehicleKind; modelId?: string; heading: number }
 export interface VehicleContact { nx: number; nz: number; depth: number }
-interface Rectangle extends Vec2 { width: number; length: number; heading: number }
-const rectangle = (car: VehiclePose): Rectangle => {
+export interface Rectangle extends Vec2 { width: number; length: number; heading: number }
+export const vehicleRectangle = (car: VehiclePose): Rectangle => {
   const spec = vehicleSpec(car);
   return { x: car.x, z: car.z, heading: car.heading, width: spec.width, length: spec.length };
 };
 
 /** Exact oriented footprints keep long vehicles out of walls and other traffic. */
-function rectangleContact(a: Rectangle, b: Rectangle): VehicleContact | null {
+export function rectangleContact(a: Rectangle, b: Rectangle): VehicleContact | null {
   const ax = Math.cos(a.heading), az = Math.sin(a.heading), bx = Math.cos(b.heading), bz = Math.sin(b.heading);
   const dx = a.x - b.x, dz = a.z - b.z;
   let result: VehicleContact | null = null;
@@ -35,13 +35,13 @@ export function vehicleBounds(car: VehiclePose, padding = 0): ViewBounds {
 }
 
 export function vehicleContact(a: VehiclePose, b: VehiclePose, padding = 0): VehicleContact | null {
-  const first = rectangle(a), second = rectangle(b);
+  const first = vehicleRectangle(a), second = vehicleRectangle(b);
   first.width += padding * 2; first.length += padding * 2;
   return rectangleContact(first, second);
 }
 
 export function vehicleObstacleContact(car: VehiclePose, box: Collider, padding = 0): VehicleContact | null {
-  const shape = rectangle(car); shape.width += padding * 2; shape.length += padding * 2;
+  const shape = vehicleRectangle(car); shape.width += padding * 2; shape.length += padding * 2;
   return rectangleContact(shape, { ...box, length: box.depth, heading: 0 });
 }
 

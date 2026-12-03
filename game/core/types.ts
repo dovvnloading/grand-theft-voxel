@@ -36,7 +36,7 @@ export interface VehicleState extends Vec2 {
   vx: number; vz: number; speed: number; health: number;
   previous: { x: number; z: number; heading: number };
   color: number; steering: number; wheelSpin: number;
-  brakeLight: boolean; siren: boolean; driver: 'player' | 'traffic' | 'police' | 'rival' | null;
+  brakeLight: boolean; siren: boolean; driver: 'player' | 'traffic' | 'police' | 'rival' | 'mara' | 'kian' | null;
   route: Vec2[]; routeIndex: number; aiTimer: number; stuckTimer: number;
   reverseTimer: number; damageCooldown: number; wreckTimer: number;
   /** Optional for older saves and authored scene fixtures. */
@@ -123,6 +123,8 @@ export interface FootState {
 }
 export interface GameInput {
   horn?: boolean;
+  /** In the yard, the command binding operates the lift or signals the partner. */
+  yardWork?: boolean;
   /** Forward/reverse in [-1, 1]. Negative throttle brakes before reversing. */
   throttle: number; steer: number; brake: number; handbrake: boolean;
   moveX: number; moveZ: number; sprint: boolean; interact: boolean;
@@ -219,6 +221,7 @@ export interface Checkpoint {
 }
 export interface GameStats { distance: number; collisions: number; topSpeed: number; pursuitsEscaped: number; completedJobs: number }
 export interface GameState {
+  yard?: import('./m11-yard').YardRehearsal;
   time: number; tick: number; seed: number; rng: number;
   vehicles: VehicleState[]; player: PlayerState; wanted: WantedState;
   safehouse: import('../safehouse').SafehouseState;

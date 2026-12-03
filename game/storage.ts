@@ -61,6 +61,7 @@ function preserveUnreadable(storage: SaveStorage, raw: string): void {
 
 /** Quarantine unreadable bytes, then rotate only valid checkpoints before the final write. */
 export function storeCheckpoint(storage: SaveStorage, state: GameState, world: WorldDefinition, prefix = SAVE_PREFIX): void {
+  if (state.yard) return;
   const snapshot = serializeSave(state);
   restoreSave(snapshot, world);
   const previous = [0, 1, 2].map(slot => storage.getItem(prefix + slot));
