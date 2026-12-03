@@ -168,10 +168,11 @@ The expansion builds on current voxel primitives and finishes. It does not requi
 | --- | --- |
 | City street fabric and occupied detail | [street-grain.ts](../game/render/street-grain.ts); consume `CityBox` and actual street/building/furniture data. |
 | Neighborhood lower-wall detail | Invoke alongside existing building-life work after gathering the building's real solids. |
-| City-wide street and named-exterior detail | Invoke `buildStreetGrain(b)` from `createCity()` before `batch.build(root)`, sharing chunks, materials and disposal. |
+| City-wide street and named-exterior detail | Invoke `buildStreetGrain(b, namedExteriorParts)` from `createCity()` before `batch.build(root)`, sharing chunks, materials and disposal. The named-exterior map captures the real emitted supporting solids. |
+| Occupied outdoor public spaces | Invoke `dressPublicSpaceGrain(b, site)` after each landmark's existing ground construction, using its actual plinth, basin, bed and court surfaces. |
 | County streets, settlements and landscape | [county-street-grain.ts](../game/render/county-street-grain.ts); use native `CountyBox` and actual county geography. |
-| County bridge and entry | Invoke `dressCountyBridgeGrain(box)` before the existing entry flush. |
-| Full rural construction | Invoke `dressCountyStreetGrain(box)` inside lazy `buildRural()`, before the existing rural flush. |
+| County bridge and entry | Invoke `dressCountyBridgeGrain(streetBox)` before the existing entry flush. |
+| Full rural construction | Invoke `dressCountyStreetGrain(streetBox)` inside lazy `buildRural()`, before the existing rural flush. |
 | Delivery record | Fill this document's status section with actual measurements and results after integration. |
 
 No workflow, test suite or automation is added. Existing relevant checks are reused under [the repository instructions](../AGENTS.md).
@@ -217,7 +218,7 @@ New detail is constructed only by outdoor city/county render paths. The safehous
 
 Additions are static construction-time geometry. They require no per-frame placement loop, new actors, additional point lights, texture downloads, save records or dynamic collision rebuilds.
 
-The city groups ordinary shadow-casting boxes into 80-meter chunks, flat non-shadow detail into larger 320-meter chunks, and bright emissive detail into 400-meter chunks. It shares four quantized box materials with per-instance colors and finishes. County boxes use 96-meter groups with a shared rural material. Reuse their existing frustum culling and disposal. `CityBox` and `CountyBox` have different argument orders and finish enums; they must not be passed interchangeably. [City batching](../game/render/city.ts) · [County batching](../game/render/bellwether.ts)
+The city groups ordinary shadow-casting boxes into 80-meter chunks, flat non-shadow detail into larger 320-meter chunks, and bright emissive detail into 400-meter chunks. It shares four quantized box materials with per-instance colors and finishes. County upright boxes use 96-meter groups with a shared rural material. This expansion’s flush ground pieces use 288-meter surface groups, receive shadows, and do not cast them. Only unrolled pieces at most 3 cm thick with a top at or below .26 m qualify; roof, wall and bridge fittings retain ordinary solid batching. Reuse their existing frustum culling and disposal. `CityBox` and `CountyBox` have different argument orders and finish enums; they must not be passed interchangeably. [City batching](../game/render/city.ts) · [County batching](../game/render/bellwether.ts)
 
 Existing city tests enforce four shared box materials, at most 96 sign textures, at most 240 geometry batches, and bounded visible batches at landmark views. Existing furniture/poster tests constrain geometry to collision footprints and keep original print art in a shared atlas. These limits remain unchanged. More instances still add vertex, shadow and upload work even if draw calls remain stable. No frame-rate improvement or target-device certification is assumed. [City limits](../tests/city-world.test.ts) · [Furniture render limits](../tests/city-dressing-render.test.ts)
 
@@ -227,23 +228,25 @@ County construction stays lazy. The renderer creates the entry when appropriate 
 
 ### Implemented coverage
 
-The city implementation adds **676 pavement, named-exterior and cargo detail sites** containing **12,541 box pieces**, enriches **all 480 existing furniture objects** with **3,952 pieces**, and attaches **540 additional neighborhood lower-wall assemblies** to supported surfaces. The wall assemblies contain further geometry beyond those two piece totals. Counts describe construction output, not a claim that every part is visible from every camera position. [City detail implementation](../game/render/street-grain.ts)
+The revised city implementation adds **1,223 pavement, named-exterior and cargo detail sites** containing **14,933 box pieces**, enriches **all 480 existing furniture objects** with **3,770 pieces**, and attaches **479 additional neighborhood lower-wall assemblies** to supported surfaces visible from the production camera. The wall assemblies contain further geometry beyond those two piece totals. Counts describe construction output, not a claim that every part is visible from every camera position. [City detail implementation](../game/render/street-grain.ts)
 
 | District | Street/exterior sites | Pieces at those sites | Neighborhood wall assemblies | Enriched furniture | Furniture pieces |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| Breakwater | 248 | 4,339 | 72 | 92 | 731 |
-| Low Ward | 97 | 1,537 | 168 | 137 | 1,115 |
-| Switchyard | 89 | 1,612 | 46 | 74 | 626 |
-| Municipal Core | 66 | 1,383 | 50 | 77 | 647 |
-| Crown Hill | 79 | 1,651 | 64 | 70 | 579 |
-| Blackglass | 97 | 2,019 | 140 | 30 | 254 |
-| **Total** | **676** | **12,541** | **540** | **480** | **3,952** |
+| Breakwater | 406 | 5,078 | 69 | 92 | 723 |
+| Low Ward | 186 | 2,028 | 138 | 137 | 1,022 |
+| Switchyard | 155 | 1,899 | 44 | 74 | 641 |
+| Municipal Core | 124 | 1,516 | 49 | 77 | 600 |
+| Crown Hill | 154 | 1,901 | 63 | 70 | 551 |
+| Blackglass | 198 | 2,511 | 116 | 30 | 233 |
+| **Total** | **1,223** | **14,933** | **479** | **480** | **3,770** |
 
-County construction adds **4,452 rural pieces** and **210 bridge pieces**. Its **179 road-detail stations** cover **all 22 roads**; service fittings cover **50 existing building frontages**; **all 23 authored location groups** retain geometry after placement exclusions, including every one of the eleven named hamlets. A location is counted when at least one part survives its exclusion mask; the total establishes geographic coverage, not full visibility of every authored fragment. The scene groups are listed in `COUNTY_STREET_GRAIN_PLACES`. [County detail implementation](../game/render/county-street-grain.ts)
+County construction adds **4,657 rural pieces** and **210 bridge pieces**. Its **179 road-detail stations** cover **all 22 roads**; service fittings cover **50 existing building frontages**; **all 23 authored location groups** retain geometry after placement exclusions, including every one of the eleven named hamlets. The revised per-location diagnostics retain **34–60 pieces in every group**. Salt Landing retains 46 pieces on its relocated dry strip; the co-op and Three Elms each retain 60. Counts establish construction coverage, not full visibility of every authored fragment. The scene groups are listed in `COUNTY_STREET_GRAIN_PLACES`. [County detail implementation](../game/render/county-street-grain.ts)
 
-Pavement details have a 2.42 × 1.05 m principal form, with smaller hardware and markings subordinate to it. County work traces use 1.3–2.5 m broken stains surrounded by smaller locally appropriate fragments. The street pattern therefore has a readable group shape at ordinary camera scales; individual fasteners are close detail. Normal-zoom visual acceptance remains blocked as recorded below.
+Pavement details use four composition families within the original 2.42 × 1.05 m envelope, with smaller hardware and markings subordinate to broad repair and service shapes. Full street segments can receive two separated, clearance-checked groups; short spans retain one. County work traces use 1.3–2.5 m broken stains surrounded by smaller locally appropriate fragments. The street pattern therefore has a readable group shape at ordinary camera scales; individual fasteners are close detail. Normal-zoom visual acceptance remains blocked as recorded below.
 
-Integration stores the existing construction diagnostics in `cityStats.streetGrain`, `cityStats.streetFrontagePanels`, and the county group's `streetGrain`/`bridgeGrain` data. No additional runtime loop is required. Independent source review corrected planter plaques to reach their tapered supporting vessels, seated named-building backplates into their skirts, moved county downpipes and grilles clear of foundation slabs, and verified the county dry-ground exclusion lies beyond the sloping tidal shelf. Memorials and parks receive detail along their bordering streets; their monuments and fountains are existing art.
+A separate **125-piece public-space pass** adds supported memorial tributes and bench repairs (54 pieces), Highwater Gardens botanical plates, basin fittings and path repairs (49), Sutter Court sideline wear (14), and civic survey maintenance (8). It uses existing surfaces inside those outdoor spaces. [Public-space implementation](../game/render/public-space-grain.ts)
+
+Integration stores construction diagnostics in `cityStats.streetGrain`, `cityStats.streetFrontagePanels`, `cityStats.publicSpaceGrain`, and the county group's `streetGrain`/`bridgeGrain` data. No additional runtime loop is required. Independent source review corrected planter plaques to reach their tapered supporting vessels, seated named-building backplates into their skirts, moved county downpipes and grilles clear of foundation slabs, and verified the county dry-ground exclusion lies beyond the sloping tidal shelf. The quality revision also reaches the occupied public spaces themselves. The existing monument and fountain geometry provides the support for new tributes and maintenance fittings; it is not counted again as new art.
 
 ### Verification record
 
@@ -259,7 +262,7 @@ The plan was committed before implementation. The integrated delivery record is:
 | Existing relevant geometry and placement tests | **44 distinct existing tests passed** across six test files; the two furniture-render tests also passed again after the planter-support fix. No tests or assertions added. |
 | Production build and source package | Passed locally: TypeScript, Vite production bundle and corresponding-source archive. Vite reports a large-chunk warning; this is not a frame-rate measurement. |
 | Visible gameplay review | **Blocked:** the available visible public-game browser reported WebGL 2 unavailable; reloading did not restore rendering. No visual pass is claimed. |
-| Existing CPU image review | **Blocked on the unchanged baseline:** `scripts/render-city-review.mjs` fails with `TypeError: ctx.arc is not a function` in `printAtlas` (`game/render/city-dressing.ts`). The review script is not changed by this expansion. No before/after image comparison is available. |
+| Existing CPU image review | **Completed:** all nine existing before views and all nine after views rendered and were inspected. The canvas shim now supplies the missing `arc` and `ellipse` methods required by the production poster atlas. Scene definitions, rendering logic and coverage are unchanged. Evidence and limits are recorded below. |
 | GitHub Pages publication | Release uses the existing `main` workflow. The deployment outcome is tracked on the merge commit and reported with final delivery. |
 
 Relevant existing verification consists of `npm run typecheck`, `npm run build`, and the existing city-world, city-dressing, city-dressing-render, render-street-details and street-network tests. Existing county geography/life/motor-pool tests are available if final changes affect their covered behavior. The city-world tests supply the canvas methods missing from the separate CPU image tool and remain usable. This document adds no new checks, cases, scripts or CI jobs.
@@ -269,3 +272,45 @@ The six executed test files are `city-world.test.ts`, `city-dressing.test.ts`, `
 The existing visible [city review page](../tools/city-review.html) supports normal gameplay zoom and production rendering across all city districts when a working WebGL 2 browser is available. It is development-only and does not itself unlock the county. Blank or failed frames are not visual evidence. [Review implementation](../game/dev/city-review.ts) · [Repository review instructions](../AGENTS.md)
 
 Completed changes ship through [the existing GitHub Pages workflow](../.github/workflows/pages.yml), after integrating latest `main` and preserving concurrent work. The public game is [Rising Tides: Syndicate](https://dovvnloading.github.io/grand-theft-voxel/). Final delivery must distinguish code and workflow results from the blocked visual review; publication success alone does not establish visual acceptance.
+
+
+## 9. Critical quality revision
+
+The first release established geographic reach, but its piece totals hid weaknesses in visibility, repetition and receiver placement. The follow-up began from `f5635cf85e79ec3b545215a024132b84d23f393f`, preserving the concurrent mission, save and retaliation fixes already on `main`. Each item below records a concrete defect or uncovered gap and the implemented correction.
+
+| Finding in the first pass | Correction | Evidence and limit |
+| --- | --- | --- |
+| The fixed north-up camera looks from +z, while named-building and county service plates were attached to ±x faces. Their faces were nearly edge-on in normal play. | Named and county fittings now use real +z receivers. Neighborhood lots compensate for their own rotation and select up to two separated camera-facing supports. | Source comparison against `frameCamera` and actual building emitters. This improves projected face area; the live WebGL view is still unavailable. |
+| One repeated pavement composition, one wall family per district and nearly identical furniture belongings made density look mechanical. | Four pavement families, three lower-wall families, address-derived selection, varied café settings/bench belongings/bicycle loads, and four road-repair histories. | Deterministic construction; variation preserves each district’s materials and existing clearances. |
+| Several plaques and strips did not actually meet their support. The bicycle carrier lacked a convincing connection, some dishes floated, and crate repair straps cut through fruit. | Backings and mounts now meet real walls; bicycle carriers connect to frame/axle; tabletop objects meet the table; crate repairs occupy slats. | Independent source review plus existing furniture containment and component-support tests. Tiny fixes do not establish final shader appearance. |
+| County pipes ended partway up walls; different building forms received similar domestic service equipment. | Roof-connected drainage follows each roof form. Greenhouse fittings attach to frame/sill, silo plates avoid the ladder, and barn/hall/home equipment uses appropriate front receivers. | Compared with the existing `building`, `grangeHall` and frontage geometry. |
+| Center-only verge clearance could allow fragment corners to cross a fence, road or wet edge. Independently culled markings could outlive their base. | Rotated corners and edge midpoints are checked; nearby obstacle rectangles also use separating-axis overlap. Layered marks depend on their base being admitted. | Static construction only; no per-frame collision work or new gameplay blockers. |
+| A location could count as covered after retaining only one fragment. Stricter placement exposed this at Salt Landing. | Per-location piece diagnostics expose sparse results; the Salt Landing composition moved to a real dry strip between the net house and lane. Co-op and Three Elms compositions moved off road boundaries. | All 23 groups retain 34–60 pieces. Counts remain construction evidence, not a gameplay visual certification. |
+| Public-space coverage mostly reached bordering streets. | Supported detail now occupies Long Night Memorial, Highwater Gardens, Sutter Court and Civic Hall. | Actual support heights and clearances were reviewed independently. Sutter scuffs were moved off an existing raised tar patch that would have buried them. |
+| Shallow county residue and repairs were submitted to shadow passes with upright structures. | A separate static surface path keeps those pieces in shared-material 288 m groups with shadow receiving enabled and shadow casting disabled; upright detail retains 96 m groups. | Existing lifecycle, culling bounds and disposal still apply. Added surface draw calls are bounded; no measured frame-rate claim is made. |
+| The existing CPU review failed before rendering because its canvas shim lacked methods used by the poster atlas. | Added the two missing no-op canvas methods. | No new scenes, checks, assertions, test cases, CI jobs or triggers were added. Textured meshes remain intentionally excluded by that existing tool. |
+
+### Visual evidence and its boundary
+
+The unchanged nine-scene CPU review covers rail crossing, Switchyard, Rook & Venn driveway, harbor access, Blackglass, Low Ward, Crown Hill, Municipal Core and the freighter. The before gallery uses the exact follow-up baseline; the after gallery uses the revised production city geometry at `454dafd`. County work was pending when that city-only gallery ran and is not rendered by it. Its images are explicitly marked **offline geometry review**: they omit textures, shader finishes, weather, actors, gameplay and production WebGL lighting.
+
+The [before/after review archive](reviews/lived-in-streets-quality.zip) preserves all eighteen PNGs, both existing gallery pages and their original metadata. Extract it and open each gallery's `index.html`. The metadata records source commits, source hashes, renderer hashes, construction counts and the working-tree state at capture. The baseline's untracked `node_modules` entry is a dependency symlink; the after gallery's dirty county file does not enter city construction.
+
+Every before and after image was inspected. The reviewed crops show no newly blocked crossing, quay edge or garage entrance, and no obvious detached large assembly. Pavement groups vary and lower-wall fittings appear on the camera-facing elevations. The improvement is subtle in the wide district crops; these images do not support a claim of dramatically increased visual density or legible fine lettering.
+
+The city now contains **133,385 box instances**, compared with **134,223** in the follow-up baseline: **838 fewer instances**, despite the increased number of street sites and new public-space detail. Its **239 geometry batches** and **four shared box materials** are unchanged. Removing invisible or repetitious geometry contributes to the reduction. These are construction measurements, not frame-time results.
+
+Independent construction of the production county scene also confirms the batching tradeoff:
+
+| Complete county box geometry after both construction phases | Follow-up baseline | Revised | Change |
+| --- | ---: | ---: | ---: |
+| Box batches | 125 | 138 | +13 |
+| Box instances | 14,176 | 14,381 | +205 |
+| Shadow-casting box batches | 122 | 120 | −2 |
+| Shadow-casting box instances | 14,165 | 10,705 | −3,460 |
+
+Of the final expansion's 4,867 county pieces, **3,665 are shallow ground pieces** (3,559 rural and 106 bridge). They occupy **15 actual non-shadow-casting surface batches**: one bridge batch and fourteen rural batches, separated by the existing two construction flushes. The split removes 43,980 box triangles from the final shadow geometry. Against the full baseline, including the content revisions, the net reduction is 41,520 shadow-geometry triangles. These full-construction counts do not measure which batches are visible in a frame, GPU time, or FPS. The extra surface batches add ordinary draw submissions, and their larger cells trade culling precision for batching.
+
+Several wide crops are 115–120 m high, wider than the normal walking view. The existing Crown Hill crop does not include Highwater Gardens; the Low Ward crop largely misses Long Night Memorial and Sutter Court. Those public-space corrections were reviewed against their actual support geometry, separately from the gallery. The municipal crop includes Civic Hall. No image is presented as proof of an unseen location or a complete normal-camera review.
+
+The available visible game browser still reports WebGL 2 unavailable. The connected local-browser tool also cannot access an originating browser session in this conversation. These limitations leave production visual acceptance and representative-device frame times unverified. “AAA” is an aspiration for the work’s craft; it is not a certification supplied by a piece count, build success or simplified renderer.

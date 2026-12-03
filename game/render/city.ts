@@ -28,6 +28,7 @@ import { buildStreetGrain } from './street-grain';
 import { dressLandmarkLife } from './landmark-life';
 import { marketLights, marketStall } from './market-stalls';
 import { basketballCourt, gardenFountain, parterre, surveyRose } from './public-squares';
+import { dressPublicSpaceGrain } from './public-space-grain';
 import { partsAt } from './structural-members';
 import { plantStreetTree, type TreeSite } from './seasonal-trees';
 import { bakeWeatherMap } from './weather-map';
@@ -271,6 +272,8 @@ export function createCity(scene: THREE.Scene, uniforms = cityUniforms()): CityV
   const streetLamps: CityLamp[] = [];
   const trees: TreeSite[] = [];
   const buildingLots = new Set<Collider>(), buildingMasses: LightBlocker[] = [];
+  const namedExteriorParts = new Map<string, Parameters<CityBox>[]>();
+  const publicSpaceGrain = { sites: 0, pieces: 0, bySite: {} as Record<string, number> };
   let streetFrontagePanels = 0;
   const namedBusinesses = namedFrontages(WORLD.obstacles);
 
@@ -535,7 +538,10 @@ export function createCity(scene: THREE.Scene, uniforms = cityUniforms()): CityV
         namedBusinesses.has(o.id));
       return;
     }
-    buildNamedExterior(o, district, b, structure, pool);
+    const exteriorParts: Parameters<CityBox>[] = [];
+    const capture = (draw: CityBox): CityBox => (...part) => { exteriorParts.push(part); draw(...part); };
+    buildNamedExterior(o, district, capture(b), capture(structure), pool);
+    namedExteriorParts.set(o.id, exteriorParts);
   }
   for (const o of WORLD.obstacles) building(o);
 
@@ -600,6 +606,8 @@ export function createCity(scene: THREE.Scene, uniforms = cityUniforms()): CityV
       for (const dx of [-22, 22]) for (const dz of [-17, 1, 19]) pool(x + dx, z + dz, site.site === 'market' ? 0xeac282 : 0xd49fc7, 14, .15);
       marketLights(partsAt(b,x,z),site.site==='night-market');
     }
+    const pieces = dressPublicSpaceGrain(b, site);
+    if (pieces) { publicSpaceGrain.sites++; publicSpaceGrain.pieces += pieces; publicSpaceGrain.bySite[site.id] = pieces; }
   }
   buildRailway(b);
   buildOverpassFootings(b, pool);
@@ -871,7 +879,7 @@ export function createCity(scene: THREE.Scene, uniforms = cityUniforms()): CityV
   dressGutters(b);
   buildStreetDetails(b, sign, (x, z, margin) => railwayAt(x, z, margin) || drivewayAt(x, z, margin));
   textures.push(dressCityStreets(root, b, CITY_DRESSING));
-  const streetGrain = buildStreetGrain(b);
+  const streetGrain = buildStreetGrain(b, namedExteriorParts);
   batch.build(root);
   buildPools();
   const lightField = bakeDistrictIrradiance(WORLD.bounds, [...WORLD.obstacles.filter(o => !buildingLots.has(o)), ...buildingMasses], pools);
@@ -886,7 +894,7 @@ export function createCity(scene: THREE.Scene, uniforms = cityUniforms()): CityV
     boxInstances: [...batch.batches.values()].reduce((count, item) => count + item.boxes.length, 0),
     signTextures: signMaterials.size, lightPools: pools.length,
     streetDetails: CITY_DRESSING.length, streetPrintAtlases: 1,
-    streetGrain, streetFrontagePanels,
+    streetGrain, streetFrontagePanels, publicSpaceGrain,
   };
 
   return {

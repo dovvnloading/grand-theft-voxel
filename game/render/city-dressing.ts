@@ -138,10 +138,10 @@ export function dressCityStreets(root: THREE.Group, box: CityBox, details: reado
         p(s * 1.14, .73, 0, .08, .53, .59, accent);
         p(s * 1.14, .76, 0, .10, .09, .64, cream);
       }
-      p(-.21, .872, .16, .24, .025, .24, cream);
-      p(-.21, .954, .16, .14, .14, .14, 0xe0d0ae); p(-.21, 1.028, .16, .10, .008, .10, 0x4c3930);
-      p(.25, .88, -.12, .31, .025, .43, 0xc9c2ab, Finish.paint, undefined, 0, .12);
-      p(.25, .896, -.11, .23, .01, .04, iron, Finish.paint, undefined, 0, .12);
+      p(-.21, .8625, .16, .24, .025, .24, cream);
+      p(-.21, .945, .16, .14, .14, .14, 0xe0d0ae); p(-.21, 1.019, .16, .10, .008, .10, 0x4c3930);
+      p(.25, .856, -.12, .31, .012, .43, 0xc9c2ab, Finish.paint, undefined, 0, .12);
+      p(.25, .867, -.11, .23, .01, .04, iron, Finish.paint, undefined, 0, .12);
       if (umbrella) {
         p(0, 1.79, 0, .07, 2.08, .07, cream);
         p(0, 2.67, 0, 3.35, .58, 3.35, accent, Finish.paint, [.045, .045, 0, 0]);

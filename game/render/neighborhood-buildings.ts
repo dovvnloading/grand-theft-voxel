@@ -343,5 +343,8 @@ export function buildNeighborhoodBuilding(box: CityBox, building: Collider, dist
   } else buildArrangement(lot, district, layout,
     program ? inner => program(new BuildingKit(inner, district)) : builders[form]!);
   dressBuildingLife(lot, district, solids);
-  return dressStreetFrontage(lot, district, solids);
+  // The north-up gameplay camera looks from +z. Prefer that real exposed
+  // support after undoing the address's local rotation, rather than selecting
+  // an edge-on or rear-facing wall just because it is the local front.
+  return dressStreetFrontage(lot, district, solids, (4 - turn) % 4);
 }

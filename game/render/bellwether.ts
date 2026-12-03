@@ -101,16 +101,23 @@ export function createBellwether(scene:THREE.Scene, setReflectionMap:(map:THREE.
   const geo=new THREE.BoxGeometry(1,1,1), mat=new THREE.MeshStandardMaterial({roughness:.87});
   const grain=countryGrain(),builtMaterial=countyBuildingMaterial(grain);
   const signMat:THREE.Material[]=[],textures:THREE.Texture[]=[],extraGeo:THREE.BufferGeometry[]=[];
-  const pens=new Map<string,{matrices:THREE.Matrix4[];colors:number[];finishes:number[]}>();
+  const pens=new Map<string,{matrices:THREE.Matrix4[];colors:number[];finishes:number[];castsShadow:boolean}>();
   const drums=new Map<string,{ratio:number;matrices:THREE.Matrix4[];colors:number[]}>();
   const o=new THREE.Object3D();
   let section='entry';
-  const box:Box=(x,y,z,w,h,d,c,yaw=0,roll=0,finish=0)=>{
-    const k=section+':'+Math.floor(x/96)+':'+Math.floor(z/96);
-    let pen=pens.get(k);if(!pen){pen={matrices:[],colors:[],finishes:[]};pens.set(k,pen);}
+  const batchBox=(part:Parameters<Box>,surface=false)=>{
+    const [x,y,z,w,h,d,c,yaw=0,roll=0,finish=0]=part;
+    // Flush repairs and residue receive the world's shadows but contribute no
+    // useful silhouette to the shadow map. Larger surface cells bound the
+    // extra draw calls while upright structures retain their 96 m culling.
+    const cell=surface?288:96;
+    const k=section+(surface?'-surface':'')+':'+Math.floor(x/cell)+':'+Math.floor(z/cell);
+    let pen=pens.get(k);if(!pen){pen={matrices:[],colors:[],finishes:[],castsShadow:section==='county'&&!surface};pens.set(k,pen);}
     o.position.set(x,y,z);o.rotation.set(0,yaw,roll,'YXZ');o.scale.set(w,h,d);o.updateMatrix();
     pen.matrices.push(o.matrix.clone());pen.colors.push(c);pen.finishes.push(finish);
   };
+  const box:Box=(...part)=>batchBox(part);
+  const streetBox:Box=(...part)=>batchBox(part,part[4]<=.03&&part[1]+part[4]/2<=.26&&!(part[8]??0));
   const round:Round=(x,y,z,r,h,ratio,color)=>{
     const key=[Math.floor(x/96),Math.floor(z/96),ratio].join('/');
     let batch=drums.get(key);if(!batch){batch={ratio,matrices:[],colors:[]};drums.set(key,batch);}
@@ -160,7 +167,7 @@ export function createBellwether(scene:THREE.Scene, setReflectionMap:(map:THREE.
       const mesh=new THREE.InstancedMesh(shape,builtMaterial,pen.colors.length);mesh.name='bellwether:'+name;
       const color=new THREE.Color();
       pen.matrices.forEach((matrix,i)=>{mesh.setMatrixAt(i,matrix);mesh.setColorAt(i,color.setHex(pen.colors[i]));});
-      mesh.castShadow=name.startsWith('county');mesh.receiveShadow=true;mesh.computeBoundingSphere();group.add(mesh);meshes.push(mesh);
+      mesh.castShadow=pen.castsShadow;mesh.receiveShadow=true;mesh.computeBoundingSphere();group.add(mesh);meshes.push(mesh);
     }
     for(const batch of drums.values()){
       const shape=new THREE.CylinderGeometry(batch.ratio,1,1,16);extraGeo.push(shape);
@@ -171,7 +178,7 @@ export function createBellwether(scene:THREE.Scene, setReflectionMap:(map:THREE.
     drums.clear();
     pens.clear();
   }
-  group.userData.bridgeGrain = dressCountyBridgeGrain(box);
+  group.userData.bridgeGrain = dressCountyBridgeGrain(streetBox);
   flush();
   const buyer=createCharacterMesh(0x746657,'civilian');
   buyer.position.set(COUNTY.buyer.x+.9,0,COUNTY.buyer.z-.6);group.add(buyer);
@@ -283,7 +290,7 @@ export function createBellwether(scene:THREE.Scene, setReflectionMap:(map:THREE.
     for(let i=0;i<7;i++){box(1210+i*1.8,.58,-98,1.6,1.12,1.2,0xb2975d);box(1210+i*1.8,.65,-98,.08,1.15,1.23,timber);}
     for(const x of [1530,1552,1575,1602,1640]) {box(x,2.6,-318,.24,5.2,.24,iron);box(x+1.05,5.1,-318,2.1,.22,.24,iron);box(x+1.9,4.97,-318,.69,.2,.8,0xf7d597);}
     dressCounty(box,sign);dressHinterland(box);dressCountyWorkyards(box,round,sign);
-    group.userData.streetGrain = dressCountyStreetGrain(box);
+    group.userData.streetGrain = dressCountyStreetGrain(streetBox);
     const grove=countyGrove(plantings);group.add(grove.group);
     flush();
     const nell=createCharacterMesh(0xa47b4b,'civilian');nell.position.set(COUNTY.nell.x+.9,0,COUNTY.nell.z-.6);group.add(nell);

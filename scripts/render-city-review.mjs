@@ -45,7 +45,7 @@ mkdirSync(output, { recursive: true });
 // The city constructs CanvasTextures for signs. These no-op drawing methods
 // let construction finish; every textured mesh is omitted from the review.
 const context = {
-  beginPath() {}, moveTo() {}, lineTo() {}, closePath() {}, stroke() {}, bezierCurveTo() {}, fill() {}, rotate() {},
+  beginPath() {}, moveTo() {}, lineTo() {}, closePath() {}, stroke() {}, bezierCurveTo() {}, arc() {}, ellipse() {}, fill() {}, rotate() {},
   fillRect() {}, strokeRect() {}, save() {}, restore() {}, translate() {}, scale() {}, fillText() {},
   measureText: value => ({ width: value.length * 50 }),
   createRadialGradient: () => ({ addColorStop() {} }),
