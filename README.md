@@ -123,6 +123,8 @@ Follow the freight road out of Breakwater and the container stacks give way to f
 
 Use **M** or **Tab** to open the atlas: learn the streets, locate work and services, and check your current destination. The city record keeps track of districts, discoveries and completed work.
 
+**Lived-in Streets** adds a closer layer of outdoor detail across Vesper Bay and Bellwether County: service fittings on ground-floor walls, traces of use on street furniture, repaired paving, and roadside signs of local work. Each district and county destination keeps its own materials and patterns. The [expansion plan and coverage map](docs/39-lived-in-streets.md) trace the gaps, the placement rules, the implementation and its validation limits.
+
 [![The current in-game street atlas, showing all six districts, job contacts, services and the route back to Breakwater.](docs/showcase/gameplay/city-atlas.webp)](docs/showcase/gameplay/city-atlas.webp)
 
 ## Find your frequency
@@ -339,7 +341,7 @@ The shipped radio assets and their credits are documented in [`public/radio/READ
 
 - **The vision:** [Creative direction](docs/01-creative-vision.md), [story bible](docs/02-story-bible.md), [characters](docs/03-characters.md), [city and factions](docs/04-world-and-factions.md).
 - **The play:** [Gameplay systems](docs/06-gameplay-systems.md), [campaign design](docs/05-campaign-and-missions.md), [implemented Act I](docs/16-act-i-campaign.md), [city expansion](docs/17-city-expansion.md).
-- **The craft:** [Art and audio](docs/07-art-audio-cinematics.md), [character voices](docs/23-character-voice-cast.md), [engine architecture](docs/14-engine-architecture.md), [validation history](docs/15-first-playable-validation.md).
+- **The craft:** [Art and audio](docs/07-art-audio-cinematics.md), [character voices](docs/23-character-voice-cast.md), [engine architecture](docs/14-engine-architecture.md), [Lived-in Streets expansion](docs/39-lived-in-streets.md), [validation history](docs/15-first-playable-validation.md).
 - **The fleet:** [Vehicle expansion and placement guide](docs/24-vehicle-expansion.md), [complete vehicle roster](docs/vehicle-roster.md), [vehicle QA record](docs/25-vehicle-qa.md), [offline geometry sheet](docs/screenshots/vehicle-fleet.svg) (not a gameplay capture).
 - **The impacts:** [Combat, blood and pedestrian systems](docs/26-combat-and-impact-system.md), [repeatable visual bench](scripts/combat-showcase/README.md).
 - **The next chapter:** [Production roadmap](docs/08-production-roadmap.md), [side stories](docs/10-rivalries-and-side-stories.md), [progression and narrative state](docs/11-progression-and-narrative-state.md).

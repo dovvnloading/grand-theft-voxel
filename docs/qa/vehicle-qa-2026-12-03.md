@@ -8,6 +8,12 @@
 
 No tests, assertions, suites, audit programs, CI jobs or triggers were added or changed. Existing checks ran manually under `AGENTS.md`. The baseline suite/audit used unchanged production sources; repairs used a separate worktree.
 
+## Update after merging main `f5635cf`
+
+Main independently made player/vehicle contact solid in `e2497aa` (`resolvePlayerContacts` in `game/core/simulation.ts`). It runs on foot every step, ignores injury cooldown, uses the 0.6 m foot radius and resolves against the M11 yard's physical world. That covers VQA-01, so this branch's separate `resolveFootVehicles` pass was removed during the merge rather than run twice. The branch's remaining source change is the surface targeting for VQA-02 to VQA-04 in `game/core/combat.ts` and `game/core/vehicle-footprint.ts`.
+
+By inspection, the two candidate-only gates below come from solid bodies, so they now apply to main as well: the P00 bot walks to `car.x + 2` inside the Crown, and the diagonal fixture crosses the starter. Neither the merged branch nor main has been re-run since; the measurements below describe the pre-merge source.
+
 ## Confirmed gameplay defects and repairs
 
 | ID / priority | Baseline reproduction | Proposed repair and observed result |

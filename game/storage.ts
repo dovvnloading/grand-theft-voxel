@@ -1,10 +1,11 @@
-import { restoreSave, serializeSave } from './core/save';
+import { decodeSave, restoreSave, serializeSave } from './core/save';
 import type { GameState, WorldDefinition } from './core/types';
 
 export interface SaveStorage { getItem(key: string): string | null; setItem(key: string, value: string): void }
 export const SAVE_PREFIX = 'low-water:checkpoint:';
 export const CHAPTER_SAVE_PREFIX = 'low-water:chapter-m03:';
 export const MERCER_SAVE_PREFIX = 'low-water:chapter-m06:';
+export const RATE_SAVE_PREFIX = 'low-water:chapter-m11:';
 export const CITY_SAVE_PREFIX = 'low-water:city-shift:';
 export interface LoadedCheckpoint { state: GameState | null; recovered: boolean; corrupt: boolean; unavailable: boolean }
 
@@ -59,15 +60,18 @@ function preserveUnreadable(storage: SaveStorage, raw: string): void {
   throw new Error('Could not preserve an unreadable checkpoint.');
 }
 
-/** Quarantine unreadable bytes, then rotate only valid checkpoints before the final write. */
+const recentCheckpoints=new WeakMap<WorldDefinition,readonly string[]>();
+/** Validate the actual bytes before rotating. Only loading a slot needs a running city. */
 export function storeCheckpoint(storage: SaveStorage, state: GameState, world: WorldDefinition, prefix = SAVE_PREFIX): void {
+  if (state.yard && !state.retaliation) return;
   const snapshot = serializeSave(state);
-  restoreSave(snapshot, world);
+  decodeSave(snapshot, world);
+  const known=recentCheckpoints.get(world)??[];
   const previous = [0, 1, 2].map(slot => storage.getItem(prefix + slot));
   const valid: string[] = [];
   for (const raw of previous) {
     if (raw === null) continue;
-    try { restoreSave(raw, world); valid.push(raw); } catch { preserveUnreadable(storage, raw); }
+    try { if(!known.includes(raw))decodeSave(raw, world); valid.push(raw); } catch { preserveUnreadable(storage, raw); }
   }
   // In particular, do not overwrite the only good fallback in slot 2 with a
   // corrupt slot 1. A later quota failure must still leave a playable checkpoint.
@@ -76,5 +80,6 @@ export function storeCheckpoint(storage: SaveStorage, state: GameState, world: W
     storage.setItem(prefix + '1', valid[0]);
   }
   storage.setItem(prefix + '0', snapshot);
-  if (prefix !== MERCER_SAVE_PREFIX) storage.setItem(LAST_SHIFT_KEY, prefix);
+  recentCheckpoints.set(world,[snapshot,...valid.slice(0,2)]);
+  if (prefix !== MERCER_SAVE_PREFIX && prefix !== RATE_SAVE_PREFIX) storage.setItem(LAST_SHIFT_KEY, prefix);
 }

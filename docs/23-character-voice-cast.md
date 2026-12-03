@@ -160,3 +160,18 @@ Six solo street lines recorded in Chrome with ElevenLabs v4. Each resident keeps
 | Meaghan | `mrmaApeLxpgZi4RK7oGq` | Rent was due tomorrow. Thank you. | My keys. Oh, thank God. | Hey. Remember me? I got you. |
 
 The 2.35–2.77 second takes use mono 48 kHz Opus with a −18 LUFS mastering target. They play at the resident's position through the outdoor ambience bus. The named subtitle follows the clip and the existing notification describes what happened.
+
+## M11 · Retaliation Rate
+
+Recorded December 3, 2026 at 18:55 UTC in Chrome using native English Eleven v4 Dialogue, 50% stability and 75% similarity. The cast recorded the rewrite in one pass. Mara’s alternate exits have separate passages in the same master. The game takes each line from the [timed script](../game/retaliation-dialogue.json) when its action occurs.
+
+| Character | Performer | Stable voice ID | Performance and perspective |
+| --- | --- | --- | --- |
+| Inez | Beth | `y3UNfL9XC5Bb5htg8B0q` | Gives the job beside the truck release. |
+| Shift watchman | Rusty Malone | `507tTFX0IPtqFzGd1CAL` | Recognizes a former shiftmate at the gate. |
+| Kian | Jesse | `rLl4PSDTzX3VHL4wjSFI` | The alarm catches him off guard. In the lift he knows his ground. |
+| Cress | Marshal | `KMjDragTYnXfFE5NOvAo` | Issues the freight order over dispatch. |
+| Mara | Emma · Wry, Gritty Hero | `dmWfLQZJq7wNPv9WmtiM` | Reacts from the cab to the corner she drove. |
+| Luis | Jeremy B | `btaSeNTVh1pGx4pjFzub` | Talks to the people around his patient at the clinic. |
+
+The 19.722-second mono Opus master measures −17.52 LUFS-I and −1.70 dBTP. Editing and metering used the source waveform without preview playback. Source MP3 SHA-256 `9a5256abcdecba1c0e495317fbace2f4a4b7329d1977618367cc7f121ee17c38`. Rebuild with `scripts/master-opening-voices.py --mission M11 SOURCE OUTPUT`.

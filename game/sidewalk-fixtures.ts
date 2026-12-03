@@ -11,7 +11,7 @@ const clearSite = (x: number, z: number, radius: number) => !drivewayAt(x,z,radi
 const clearsSupplySites = (x: number, z: number, halfWidth: number) =>
   SUPPLY_SITES.every(site => Math.abs(site.x-x) > 1.3+halfWidth || Math.abs(site.z-z) > 1.3+halfWidth);
 
-/** The baked street meshes and the foot navigation index use the same placed bases. */
+/** The baked street meshes, vehicles and walkers share these ground footprints. */
 export function sidewalkFixtures(roads: WorldDefinition['roads']) {
   const lamps: {x:number; z:number; side:number; cool:boolean}[] = [];
   const props: {x:number; z:number; kind:StreetProp}[] = [];

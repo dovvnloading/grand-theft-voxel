@@ -5,6 +5,7 @@ import { CITY_BLOCKS, WORLD } from '../world';
 import { addressSeed } from '../urban-plan';
 import type { CityBox } from './district-architecture';
 import { Finish, type FinishId, type RoofProfile } from './city-surfaces';
+import { dressFurnitureGrain } from './street-grain';
 
 const iron = 0x35464b, timber = 0x997455, cream = 0xd8c6a2, soil = 0x4d5140;
 const colors: Record<CityDistrictId, number[]> = {
@@ -266,6 +267,7 @@ export function dressCityStreets(root: THREE.Group, box: CityBox, details: reado
       p(0, .70, .383, .43, .27, .025, cream);
       for (const dx of [-.25, .25]) p(dx, .51, .40, .07, .63, .045, accent);
     }
+    dressFurnitureGrain(box, item);
     // A handful of small traces have a cause: a receipt near a table, a wood
     // offcut by a working rack. Avoid covering every empty patch with debris.
     if (seed % 4 === 0 && districtId !== 'crown-hill') {

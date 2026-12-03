@@ -10,6 +10,7 @@ import { buildingDesigns } from './building-designs';
 import { buildNarrowRange, hasNarrowSection } from './narrow-buildings';
 import { buildArrangement } from './building-arrangements';
 import { dressBuildingLife, type BuildingSolid } from './building-life';
+import { dressStreetFrontage } from './street-grain';
 
 const gable: RoofProfile = [0, 1, 0, 0];
 const crossGable: RoofProfile = [1, 0, 0, 0];
@@ -317,7 +318,7 @@ const builders: Partial<Record<BuildingForm, (lot: Lot) => void>> = originalDesi
 const programs: Partial<Record<BuildingForm, (kit: BuildingKit) => void>> = buildingDesigns;
 
 export function buildNeighborhoodBuilding(box: CityBox, building: Collider, district: CityDistrictId,
-  roads: { vertical: readonly number[]; horizontal: readonly number[] }, illuminate?: EntranceLight, wideCanopy = false): void {
+  roads: { vertical: readonly number[]; horizontal: readonly number[] }, illuminate?: EntranceLight, wideCanopy = false): number {
   const dx = frontageDistance(building.x, building.width / 2, roads.vertical);
   const dz = frontageDistance(building.z, building.depth / 2, roads.horizontal);
   const seed = addressSeed(building.id);
@@ -342,4 +343,5 @@ export function buildNeighborhoodBuilding(box: CityBox, building: Collider, dist
   } else buildArrangement(lot, district, layout,
     program ? inner => program(new BuildingKit(inner, district)) : builders[form]!);
   dressBuildingLife(lot, district, solids);
+  return dressStreetFrontage(lot, district, solids);
 }

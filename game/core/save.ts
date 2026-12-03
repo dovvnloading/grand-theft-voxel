@@ -50,6 +50,39 @@ function readSafehouse(value: unknown, world: WorldDefinition, complete: boolean
   return h;
 }
 
+import { isCrownWatch, RATE_STAGES, WATCH_POSTS, watchOnDuty, type RateProgress } from '../retaliation-rate';
+import { YARD } from '../m11-yard';
+
+function readRate(value:unknown,paid:Set<string>,approach:string|null):RateProgress|undefined {
+  if(value===undefined){if(paid.has('m11_pay'))fail('Missing freight settlement.');return;}
+  const p=object(value,'Retaliation Rate');
+  const stage=RATE_STAGES.find(k=>k===p.stage);
+  if(!stage||!paid.has('m10_pay'))return fail('Freight mission is out of sequence.');
+  const index=RATE_STAGES.indexOf(stage), after=(k:RateProgress['stage'])=>index>=RATE_STAGES.indexOf(k);
+  const {gate,lane,share}=p;
+  if(gate!==null && gate!=='staffed' && gate!=='front' && gate!=='south' || (gate!==null)!==after('cab') || gate==='south' && approach!=='quiet')return fail('Invalid Crown gate.');
+  if(lane!==null && lane!=='wide' && lane!=='short' || (lane!==null)!==after('shops'))return fail('Invalid yard exit.');
+  if(share!==null && share!=='lease' && share!=='wages' || (share!==null)!==(stage==='done') || paid.has('m11_pay')!==(stage==='done'))return fail('Invalid freight settlement.');
+  const alarm=boolean(p.alarm,'Freight alarm'),recognized=boolean(p.recognized,'Gate recognition');
+  if(!after('cab') && (alarm||recognized) || gate==='front' && (!alarm||recognized) || gate==='staffed' && !recognized)return fail('Inconsistent Crown alarm.');
+  if(!Array.isArray(p.hurt)||p.hurt.length>128||!p.hurt.every(validId)||new Set(p.hurt).size!==p.hurt.length)return fail('Invalid clinic intake.');
+  const wait=object(p.maraWait,'Quay muster');
+  const crewAboard=number(p.crewAboard,'Crew van',0,2,true),cargo=number(p.cargo,'Lot four condition',0,100);
+  if(!after('shops') && (cargo!==100||crewAboard!==0))return fail('Premature freight delivery.');
+  const handedBack=p.handedBack===undefined?undefined:boolean(p.handedBack,'Exchange handoff');
+  if(handedBack!==undefined && stage!=='done')return fail('Premature lead handoff.');
+  const escaped=p.escaped===undefined?undefined:boolean(p.escaped,'Crown pursuit');
+  if(escaped && (!alarm || !after('shops')))return fail('Premature end of Crown pursuit.');
+  let yardFloor:RateProgress['yardFloor'];
+  if(p.yardFloor!==undefined){
+    if(!after('shops'))return fail('Premature yard handoff.');
+    const floor=object(p.yardFloor,'Parked freight');
+    yardFloor={x:number(floor.x,'Pallet X',160,238),z:number(floor.z,'Pallet Z',5,76),
+      heading:number(floor.heading,'Pallet heading',-Math.PI*2,Math.PI*2),clear:boolean(floor.clear,'Cleared bay')};
+  }
+  return {stage,gate,alarm,escaped,recognized,hurt:[...p.hurt],lane,share,cargo,crewAboard,handedBack,yardFloor,
+    maraWait:{x:number(wait.x,'Muster X',157,172),z:number(wait.z,'Muster Z',49,64)}};
+}
 export const SAVE_VERSION = 1;
 export const SAVE_KEY = 'low-water.save.v1';
 export class SaveValidationError extends Error {
@@ -283,20 +316,23 @@ function readPlayerPose(value: unknown, world: WorldDefinition): Checkpoint['pla
     z: number(pose.z, 'Player Z', world.bounds.minZ, world.bounds.maxZ),
     heading: number(pose.heading, 'Player heading', -Math.PI * 2, Math.PI * 2), vehicleId: pose.vehicleId as string | null };
 }
-function readActors(value: unknown, world: WorldDefinition, campaign: CampaignState): NpcSnapshot[] {
+function readActors(value: unknown, world: WorldDefinition, campaign: CampaignState, rate?:RateProgress): NpcSnapshot[] {
   const encounter = ['m03_reach_worker', 'm03_escort', 'm03_return', 'complete'].includes(campaign.stage);
   // Marr's two men are saved only while his trap is set or sprung.
   const courtesy = campaign.courtesy === 'paged' || campaign.courtesy === 'seized';
   if (value === undefined) { if (encounter) fail('The extraction actors are missing.'); return []; }
   const actorIds = [...(encounter ? ['m03-guard-1', 'm03-guard-2', 'm03-worker'] : []), ...(courtesy ? OFFICER_IDS : [])];
-  if (!Array.isArray(value) || value.length !== actorIds.length) fail('The extraction actor count is invalid.');
+  const onWatch=watchOnDuty(rate?.stage);
+  if (!Array.isArray(value) || value.length<actorIds.length || value.length>actorIds.length+(onWatch?WATCH_POSTS.length:0)) fail('The extraction actor count is invalid.');
   const fields = ['id', 'role', 'x', 'z', 'heading', 'health', 'mode', 'awareness', 'attackCooldown', 'actionTimer', 'stunTimer', 'searchTimer', 'damageCooldown', 'patrolIndex', 'lastKnown', 'vehicleId'];
   const result = (value as unknown[]).map((raw, index): NpcSnapshot => {
     const actor = object(raw, `Actor ${index + 1}`);
-    if (Object.keys(actor).some(key => !fields.includes(key)) || !actorIds.includes(String(actor.id))) fail('Unknown extraction actor.');
+    const watch=onWatch && isCrownWatch(actor.id);
+    if (Object.keys(actor).some(key => !fields.includes(key)) || !watch && !actorIds.includes(String(actor.id))) fail('Unknown extraction actor.');
     const worker = actor.id === 'm03-worker', officer = OFFICER_IDS.some(id => id === actor.id);
-    if (actor.role !== (worker ? 'worker' : officer ? 'officer' : 'guard')) fail('An extraction actor has the wrong role.');
-    const modes = worker ? ['waiting', 'following', 'riding', 'safe', 'downed']
+    const role=watch?'incident-hostile':worker?'worker':officer?'officer':'guard';
+    if (actor.role !== role) fail('An extraction actor has the wrong role.');
+    const modes = watch ? ['waiting','windup','stunned','chase','downed','retreat'] : worker ? ['waiting', 'following', 'riding', 'safe', 'downed']
       : officer ? campaign.courtesy === 'paged' ? ['waiting'] : ['chase', 'windup', 'stunned', 'retreat', 'downed']
         : ['patrol', 'suspicious', 'chase', 'windup', 'stunned', 'retreat', 'downed'];
     if (!modes.includes(String(actor.mode))) fail('An extraction actor mode is invalid.');
@@ -304,9 +340,9 @@ function readActors(value: unknown, world: WorldDefinition, campaign: CampaignSt
     if ((actor.mode === 'riding') !== (actor.vehicleId !== null)) fail('An actor has an inconsistent vehicle attachment.');
     const last = object(actor.lastKnown, 'Actor last known position');
     if (Object.keys(last).some(key => key !== 'x' && key !== 'z')) fail('Unknown actor position state.');
-    const patrolLimit = worker || officer ? 0 : M03_ENCOUNTER.guardPatrols[actor.id === 'm03-guard-1' ? 0 : 1].length - 1;
+    const patrolLimit = worker || officer || watch ? 0 : M03_ENCOUNTER.guardPatrols[actor.id === 'm03-guard-1' ? 0 : 1].length - 1;
     const snapshot: NpcSnapshot = {
-      id: actor.id as string, role: worker ? 'worker' : officer ? 'officer' : 'guard', mode: actor.mode as NpcSnapshot['mode'],
+      id: actor.id as string, role, mode: actor.mode as NpcSnapshot['mode'],
       x: number(actor.x, 'Actor X', world.bounds.minX, world.bounds.maxX), z: number(actor.z, 'Actor Z', world.bounds.minZ, world.bounds.maxZ),
       heading: number(actor.heading, 'Actor heading', -Math.PI * 2, Math.PI * 2), health: number(actor.health, 'Actor health', worker ? 1 : 0, 100),
       awareness: number(actor.awareness, 'Actor awareness', 0, 1), attackCooldown: number(actor.attackCooldown, 'Actor attack timer', 0, 60),
@@ -325,6 +361,7 @@ function readActors(value: unknown, world: WorldDefinition, campaign: CampaignSt
     return snapshot;
   });
   if (new Set(result.map(actor => actor.id)).size !== result.length) fail('An extraction actor is duplicated.');
+  if (actorIds.some(id=>!result.some(actor=>actor.id===id))) fail('A required extraction actor is missing.');
   if (['m03_reach_worker', 'm03_escort'].includes(campaign.stage) && campaign.m03Approach !== 'confront'
     && result.some(actor => actor.role === 'guard' && (actor.awareness >= 1 || ['chase', 'windup', 'stunned', 'retreat', 'downed'].includes(actor.mode)))) fail('The guard encounter contradicts the saved approach.');
   const worker = result.find(actor => actor.role === 'worker');
@@ -491,7 +528,7 @@ function readStreet(value: unknown, seed: number): StreetHistory {
     h.lives[id] = number(life,'Resident generation',1,1e7,true);
   }
   for (const [id,entry] of people) {
-    if (!/^(civilian-\d{1,5}|resident-\d{1,5}|county-[a-z][a-z-]{0,38}|m03-guard-[12]|m05-officer-[12]|incident-[a-z0-9-]{1,64})$/.test(id) && !storyActor(id)) fail('Unknown personal memory.');
+    if (!/^(civilian-\d{1,5}|resident-\d{1,5}|county-[a-z][a-z-]{0,38}|m03-guard-[12]|m05-officer-[12]|m11-watch-(?:gate|bay)|incident-[a-z0-9-]{1,64})$/.test(id) && !storyActor(id)) fail('Unknown personal memory.');
     const r = object(entry,'Personal memory');
     const deed = DEEDS.find(v => v === r.deed), visit = VISITS.find(v => v === r.visit);
     if (!deed || !visit) return fail('Unknown remembered encounter.');
@@ -509,7 +546,7 @@ export function serializeSave(state: GameState): string {
   return JSON.stringify({ version: SAVE_VERSION, seed: state.seed, checkpoint: structuredClone(state.checkpoint), stats: { ...state.stats }, time: state.time, street:state.street.history });
 }
 /** Never deletes or replaces bad input. Callers can preserve it and offer another slot. */
-export function restoreSave(raw: string, world: WorldDefinition): GameState {
+export function decodeSave(raw: string, world: WorldDefinition) {
   if (typeof raw !== 'string' || raw.length === 0 || raw.length > 768_000) fail('The save is empty or too large.');
   let parsed: unknown;
   try { parsed = JSON.parse(raw); } catch { fail('The save could not be read.'); }
@@ -533,7 +570,7 @@ export function restoreSave(raw: string, world: WorldDefinition): GameState {
   if (missionState.evidence !== missionState.satchelRecovered || (missionState.completed && !missionState.evidence)) fail('Essential evidence is missing.');
   if (awaitingTicket(missionState.stage) && missionState.evidence || stage === 'debrief' && !missionState.evidence) fail('The evidence checkpoint is inconsistent.');
   const ledger = cp.rewardLedger;
-  if (!Array.isArray(ledger) || ledger.length > 30_014 + CITY_JOB_LIMIT * 2 + CITY_FINDS.length + NIGHT_JOBS.length || !ledger.every(id => typeof id === 'string' && /^(delivery_pay|p00_pay|m01_pay|m01_bonus|m02_pay|m02_cargo_bonus|m03_pay|m0[6-9]_pay|m10_pay|repo_pay_\d+|city_(job|bonus)_[a-z0-9-]+_\d+|city_find_[a-z0-9-]+|night_pay_[a-z0-9-]+|county_short_weight|county_last_connection|county_(freight|recovery)_\d+)$/.test(id)) || new Set(ledger).size !== ledger.length) fail('The reward ledger is invalid.');
+  if (!Array.isArray(ledger) || ledger.length > 30_014 + CITY_JOB_LIMIT * 2 + CITY_FINDS.length + NIGHT_JOBS.length || !ledger.every(id => typeof id === 'string' && /^(delivery_pay|p00_pay|m01_pay|m01_bonus|m02_pay|m02_cargo_bonus|m03_pay|m0[6-9]_pay|m1[01]_pay|repo_pay_\d+|city_(job|bonus)_[a-z0-9-]+_\d+|city_find_[a-z0-9-]+|night_pay_[a-z0-9-]+|county_short_weight|county_last_connection|county_(freight|recovery)_\d+)$/.test(id)) || new Set(ledger).size !== ledger.length) fail('The reward ledger is invalid.');
   const rewards = ledger as string[], paid = new Set(rewards);
   if (paid.has('delivery_pay') !== missionState.deliveryRewarded || paid.has('p00_pay') !== missionState.rewarded) fail('Reward records do not match the checkpoint.');
   const sideCompleted = number(cp.sideCompleted, 'Repo count', 0, 10_000, true);
@@ -544,9 +581,9 @@ export function restoreSave(raw: string, world: WorldDefinition): GameState {
   // Retain their original authored spawn while validating new snapshots strictly.
   const campaign = readCampaign(cp.campaign, missionState.completed, paid);
   const story = readStory(cp.story,campaign.courtesy,paid);
+  const retaliation=readRate(cp.retaliation,paid,campaign.m03Approach);
   const night = readNight(cp.night,paid);
   const open=countyOpen({mission:missionState,campaign,night:night??{completed:{}}});
-  const baseWorld=world;
   if(open) world=openCountyWorld(world);
   const county=readCounty(cp.county,world,open,paid);
   const targetVehicle = cp.targetVehicle === undefined ? undefined : readVehicle(cp.targetVehicle, world, 'Crown', 0);
@@ -560,6 +597,9 @@ export function restoreSave(raw: string, world: WorldDefinition): GameState {
   if (!!freightVan !== needsFreightVan) fail('The freight vehicle checkpoint is missing or premature.');
   if (recoveryCar && !campaign.m01Complete && recoveryCar.health < 57 && campaign.carefulDelivery) fail('The careful delivery record contradicts vehicle damage.');
   const storyVehicle=cp.storyVehicle===undefined?undefined:readVehicle(cp.storyVehicle,world,'Story transport',1);
+  const freightTruck=cp.freightTruck===undefined?undefined:readVehicle(cp.freightTruck,world,'Disputed truck',1);
+  if(!!freightTruck!==!!(retaliation && ['cab','taking','yard','shops','clinic','exchange','books'].includes(retaliation.stage)) ||
+    freightTruck && (freightTruck.id!==YARD.truck.id || freightTruck.modelId!==YARD.truck.model || freightTruck.kind!=='van'))fail('Invalid disputed truck.');
   if ((storyVehicle?.id??null)!==story.ride || story.ride===REPO_CAR && storyVehicle?.modelId!=='meridian-gt' || story.ride===SUPPLIER_TRUCK && storyVehicle?.modelId!=='union-refrigerated') fail('Story transport is missing or inconsistent.');
   const playerVehicle = readVehicle(cp.vehicle, world, 'Vehicle', Number.MIN_VALUE);
   const deliveryVehicle = cp.deliveryVehicle === undefined ? undefined : readVehicle(cp.deliveryVehicle, world, 'Delivery car', 1);
@@ -569,7 +609,7 @@ export function restoreSave(raw: string, world: WorldDefinition): GameState {
     if (!essential || !sameVehicle(essential, playerVehicle)) fail('The active campaign vehicle snapshots disagree.');
   }
   const playerPose = readPlayerPose(cp.playerPose, world);
-  const peds = readActors(cp.peds, world, campaign);
+  const peds = readActors(cp.peds, world, campaign, retaliation);
   const companionVehicle = cp.companionVehicle === undefined ? undefined : readVehicle(cp.companionVehicle, world, 'Companion vehicle', 1);
   if (peds.length && !playerPose) fail('The extraction player position is missing.');
   if (playerPose?.vehicleId !== null && playerPose?.vehicleId !== undefined) {
@@ -660,7 +700,7 @@ export function restoreSave(raw: string, world: WorldDefinition): GameState {
   // Any saved role can refer to the same physical vehicle, including the Crown
   // used as a city/companion transport. Check the entire set symmetrically.
   const identities = new Map<string, VehicleSnapshot>();
-  for (const car of [playerVehicle, targetVehicle, deliveryVehicle, ...campaignVehicles, companionVehicle, storyVehicle, cityVehicle, sideVehicle, county?.truck, county?.wagon, county?.parked, county?.workCar]) {
+  for (const car of [playerVehicle, targetVehicle, deliveryVehicle, ...campaignVehicles, companionVehicle, storyVehicle, freightTruck, cityVehicle, sideVehicle, county?.truck, county?.wagon, county?.parked, county?.workCar]) {
     if (!car) continue;
     const existing = identities.get(car.id);
     if (existing && !sameVehicle(existing, car)) fail('The shared vehicle snapshots disagree.');
@@ -676,6 +716,7 @@ export function restoreSave(raw: string, world: WorldDefinition): GameState {
   if (safehouse.inside && (!playerPose || playerPose.vehicleId !== null)) fail('An interior save requires an on-foot player.');
   if (safehouse.garage && identities.has(safehouse.garage.id)) fail('A garaged car also appears on the street.');
   const checkpoint: Checkpoint = {
+    retaliation,freightTruck,
     mission: missionState, cash: number(cp.cash, 'Cash', 0, 10_000_000, true), health: number(cp.health, 'Health', 0, 100),
     vehicle: playerVehicle, targetVehicle, deliveryVehicle, loadout, safehouse,
     rewardLedger: [...rewards], sideCompleted, sideJob, sideVehicle, story, storyVehicle, campaign, campaignVehicles, playerPose, peds, companionVehicle, city, cityVehicle, night, county, combat,
@@ -685,10 +726,16 @@ export function restoreSave(raw: string, world: WorldDefinition): GameState {
     distance: number(st.distance, 'Distance', 0, 1e9), collisions: number(st.collisions, 'Collisions', 0, 1e8, true), topSpeed: number(st.topSpeed, 'Top speed', 0, 300),
     pursuitsEscaped: number(st.pursuitsEscaped, 'Pursuits', 0, 1e8, true), completedJobs: number(st.completedJobs, 'Completed jobs', 0, 1e8, true),
   };
-  const state = createGame(baseWorld, seed);
-  state.street = newStreet(seed, readStreet(data.street,seed));
+  return {seed,time,checkpoint,stats,history:readStreet(data.street,seed)};
+}
+
+export function restoreSave(raw: string, world: WorldDefinition): GameState {
+  const {seed,time,checkpoint,stats,history}=decodeSave(raw,world);
+  const failures=checkpoint.mission.failures;
+  const state = createGame(world, seed);
+  state.street = newStreet(seed, history);
   state.checkpoint = checkpoint; state.stats = stats; state.time = time; state.tick = Math.floor(state.time * 60);
-  resetCheckpoint(state, baseWorld);
-  state.mission.failures = missionState.failures; state.checkpoint.mission.failures = missionState.failures;
+  resetCheckpoint(state, world);
+  state.mission.failures = failures; state.checkpoint.mission.failures = failures;
   return state;
 }

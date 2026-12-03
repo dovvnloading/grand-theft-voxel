@@ -1,6 +1,7 @@
 import { PedestrianFlow, steerStep, turnBody } from './pedestrian-flow';
 import { sidewalkDetour } from './sidewalk-detour';
 import { M03_ENCOUNTER } from '../m03-content';
+import { isCrownWatch, watchOnDuty } from '../retaliation-rate';
 import { clearFootSegment, findFootRoute } from './foot-navigation';
 import { resolveVehicleModel } from '../vehicle-catalog';
 import { crossesVehicle, pointVehicleContact, vehicleExitPositions } from './vehicle-footprint';
@@ -37,11 +38,16 @@ export function spawnM03Actors(s: GameState): void {
 export function actorSnapshots(s: GameState): NpcSnapshot[] {
   // Marr's men belong to a checkpoint only while the trap is set or sprung.
   const officers = s.campaign.courtesy === 'paged' || s.campaign.courtesy === 'seized';
-  return s.peds.filter(actor => !actor.role.startsWith('incident-') && (actor.role !== 'officer' || officers && !actor.pursuit?.carId))
+  const active = s.peds.filter(actor => isCrownWatch(actor.id) && watchOnDuty(s.retaliation?.stage) ||
+    !actor.role.startsWith('incident-') && (actor.role !== 'officer' || officers && !actor.pursuit?.carId))
     .map(({ previous, moving, path, pathIndex, repathTimer, reaction, attention, pursuit, ...snapshot }) => ({ ...snapshot, lastKnown: point(snapshot.lastKnown) }));
+  // M11 works a later shift at the same yard. Keep the extraction record for old saves.
+  if (!s.retaliation || active.some(actor => actor.id.startsWith('m03-'))) return active;
+  return active.concat(s.checkpoint.peds?.filter(actor => actor.id.startsWith('m03-')) ?? []);
 }
 export function restoreActors(s: GameState, snapshots: readonly NpcSnapshot[]): void {
-  s.peds = snapshots.map(snapshot => ({ ...structuredClone(snapshot), previous: { x: snapshot.x, z: snapshot.z, heading: snapshot.heading },
+  const shift = s.retaliation ? snapshots.filter(actor => !actor.id.startsWith('m03-')) : snapshots;
+  s.peds = shift.map(snapshot => ({ ...structuredClone(snapshot), previous: { x: snapshot.x, z: snapshot.z, heading: snapshot.heading },
     moving: false, path: [], pathIndex: 0, repathTimer: 0 }));
 }
 export function recruitWorker(s: GameState): boolean {
@@ -87,7 +93,8 @@ export function damageNpc(s: GameState, actor: NpcState, amount: number, source:
   const damage = Math.min(actor.health, amount), length = Math.hypot(dx, dz) || 1;
   dx /= length; dz /= length;
   actor.health = Math.max(0, actor.health - damage); actor.moving = false;
-  if (world && actor.role !== 'worker' && actor.role !== 'incident-local' && actor.health > 0 &&
+  // A dispatched officer's identity expires with the patrol car. Only returning people can remember the player.
+  if (world && actor.role !== 'worker' && actor.role !== 'incident-local' && !actor.pursuit?.carId && actor.health > 0 &&
     (instigator === 'player' || instigator === s.player.vehicleId) && identifiesMara(s,actor,world,21)) remember(s,actor.id,'hurt');
   actor.damageCooldown = source === 'vehicle' ? .9 : source === 'firearm' ? .08 : source === 'fire' ? .06 : .2;
   actor.actionTimer = 0; actor.path = []; actor.repathTimer = 0;

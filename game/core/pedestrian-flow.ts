@@ -1,6 +1,7 @@
-import type { GameState, Vec2, WorldDefinition } from './types';
+import type { GameState, NpcState, Vec2, WorldDefinition } from './types';
+import type { CrowdPedestrian } from './crowd';
 
-interface Body { person: Vec2; vx: number; vz: number }
+interface Body { person: CrowdPedestrian | NpcState; vx: number; vz: number }
 const cellSize = 5, reach = 144;
 const idleCells: Body[] = [];
 const grids = new WeakMap<GameState, PedestrianFlow>();
@@ -20,7 +21,7 @@ export class PedestrianFlow {
   constructor(state: GameState, dt: number) {
     this.minX = state.player.x - reach;
     this.minZ = state.player.z - reach;
-    const add = (person: Vec2, previous: Vec2, walking: boolean) => {
+    const add = (person: Body['person'], previous: Vec2, walking: boolean) => {
       if (!this.isLocal(person)) return;
       const key = this.cell(person);
       let bucket = this.cells.get(key);

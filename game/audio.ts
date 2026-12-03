@@ -1,6 +1,7 @@
 import { HomeSoundscape, type InteriorFrame } from './home-soundscape';
 import { HomeFoley, type HomeFoleyCue } from './home-foley';
 import { OpeningVoicePlayer } from './opening-voice';
+import { PALLET_LANDING_SECONDS } from './m11-yard';
 import { setMusicMuted, ThemeScore } from './theme-score';
 import { STREET_JOB_TURNS, streetJobRecording } from './street-job-takes';
 import type { nightBroadcast } from './core/night-work';
@@ -27,7 +28,8 @@ export type AudioCue = 'pager' | 'impact' | 'reward' | 'interact' | 'repair' | '
   | 'door' | 'ignition' | 'handoff' | 'pickup' | 'first-aid' | 'reel' | 'forms' | 'radio-toggle'
   | 'gunshot' | 'automatic' | 'scattergun' | 'reload' | 'empty' | 'body-impact' | 'metal-impact' | 'concrete-impact' | 'explosion'
   | 'precision-shot' | 'heavy-shot' | 'suppressed-shot' | 'electric' | 'flame' | 'throw' | 'heal' | 'armor' | 'spray' | 'launch'
-  | 'bullet-hit' | 'bike-mount' | 'wreck' | 'draw' | 'holster' | 'ready' | 'busted' | 'down' | 'fail' | 'cash';
+  | 'bullet-hit' | 'bike-mount' | 'wreck' | 'draw' | 'holster' | 'ready' | 'busted' | 'down' | 'fail' | 'cash'
+  | 'yard-latch' | 'yard-land';
 export type InterfaceCue = 'ui-move' | 'ui-select' | 'ui-back';
 const RECORDED: Partial<Record<AudioCue, CityFoley>> = {
   pager: 'pager', swing: 'swing', hit: 'hit', dodge: 'dodge', alert: 'alert', repair: 'repair', door: 'door', ignition: 'ignition',
@@ -56,6 +58,8 @@ export interface AudioFrame {
   broadcast?: ReturnType<typeof nightBroadcast>;
   speed: number;
   throttle: number;
+  /** Signed carriage velocity scaled by proximity to the working lift. */
+  yardPump?: number;
   handbrake: boolean;
   braking?: number;
   puddle?: number;
@@ -166,6 +170,8 @@ export class AudioEngine {
   private engineHarmonic: OscillatorNode | null = null;
   private engineFilter: BiquadFilterNode | null = null;
   private engineGain: GainNode | null = null;
+  private pumpGain?: GainNode;
+  private pumpMotor?: OscillatorNode;
   private roadGain: GainNode | null = null;
   private rainGain: GainNode | null = null;
   private windGain: GainNode | null = null;
@@ -307,6 +313,17 @@ export class AudioEngine {
     const speed = clamp(Math.abs(frame.speed), 0, 90);
     const throttle = clamp(Math.abs(frame.throttle), 0, 1);
     this.setPaused(frame.paused);
+    const pump = this.enabled && !frame.paused ? frame.yardPump ?? 0 : 0;
+    if (pump && !this.pumpGain && this.effects) {
+      this.pumpGain = this.keep(context.createGain()); this.pumpGain.gain.value = 0;
+      this.pumpGain.connect(this.effects);
+      this.pumpMotor = this.loopTone('triangle', 187, this.pumpGain, .7);
+      this.loopNoise(this.pumpGain, .2, 1280, 'bandpass', 1.4);
+    }
+    if (this.pumpGain && this.pumpMotor) {
+      this.target(this.pumpGain.gain, Math.abs(pump) * .087, .065);
+      this.target(this.pumpMotor.frequency, pump < 0 ? 126 : 187 + Math.abs(pump) * 42, .09);
+    }
     this.pursuit = frame.pursuit;
     const listener = frame.x !== undefined && frame.z !== undefined ? { x: frame.x, z: frame.z } : undefined;
     if (listener) {
@@ -593,6 +610,16 @@ export class AudioEngine {
           this.noiseHit(now, .045, .085 * strength, 1350, 'bandpass', this.effects);
           this.noiseHit(now + .008, .14, .10 * strength, 480, 'lowpass', this.effects);
           this.tone(92, now, .15, .095 * strength, 'sine', this.effects, 38); }
+        break;
+      case 'yard-latch':
+        this.noiseHit(now, .048, .071, 1950, 'bandpass', this.effects);
+        this.tone(560, now, .105, .052, 'triangle', this.effects, 313);
+        this.tone(920, now + .035, .07, .022, 'sine', this.effects, 480);
+        break;
+      case 'yard-land':
+        this.noiseHit(now, .12, .11, 780, 'lowpass', this.effects);
+        this.tone(103, now, PALLET_LANDING_SECONDS, .1, 'sine', this.effects, 47);
+        this.noiseHit(now + .055, .074, .053, 1650, 'bandpass', this.effects);
         break;
       case 'metal-impact':
         this.noiseHit(now, .035, .085, 3600, 'highpass', this.effects);

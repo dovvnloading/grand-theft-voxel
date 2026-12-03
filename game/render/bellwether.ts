@@ -11,6 +11,7 @@ import { countyWildlife } from './county-wildlife';
 import { countyGround } from './county-ground';
 import { dressHinterland } from './county-hinterland';
 import { dressCountyWorkyards } from './county-workyards';
+import { dressCountyBridgeGrain, dressCountyStreetGrain } from './county-street-grain';
 import { countyBuildingMaterial, countyRoadGrain, countryGrain, RuralFinish as F } from './county-materials';
 import { createStockyard, countyPracticalLights, countyMachines, foldFlock } from './county-stockyard';
 import { createCharacterMesh, disposeModel, poseCharacter } from './models';
@@ -170,6 +171,7 @@ export function createBellwether(scene:THREE.Scene, setReflectionMap:(map:THREE.
     drums.clear();
     pens.clear();
   }
+  group.userData.bridgeGrain = dressCountyBridgeGrain(box);
   flush();
   const buyer=createCharacterMesh(0x746657,'civilian');
   buyer.position.set(COUNTY.buyer.x+.9,0,COUNTY.buyer.z-.6);group.add(buyer);
@@ -281,6 +283,7 @@ export function createBellwether(scene:THREE.Scene, setReflectionMap:(map:THREE.
     for(let i=0;i<7;i++){box(1210+i*1.8,.58,-98,1.6,1.12,1.2,0xb2975d);box(1210+i*1.8,.65,-98,.08,1.15,1.23,timber);}
     for(const x of [1530,1552,1575,1602,1640]) {box(x,2.6,-318,.24,5.2,.24,iron);box(x+1.05,5.1,-318,2.1,.22,.24,iron);box(x+1.9,4.97,-318,.69,.2,.8,0xf7d597);}
     dressCounty(box,sign);dressHinterland(box);dressCountyWorkyards(box,round,sign);
+    group.userData.streetGrain = dressCountyStreetGrain(box);
     const grove=countyGrove(plantings);group.add(grove.group);
     flush();
     const nell=createCharacterMesh(0xa47b4b,'civilian');nell.position.set(COUNTY.nell.x+.9,0,COUNTY.nell.z-.6);group.add(nell);

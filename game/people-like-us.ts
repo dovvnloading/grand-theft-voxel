@@ -98,7 +98,9 @@ export interface StoryProgress {
 }
 export const freshStory = (): StoryProgress => ({stage:'m06_offer', mercer:null, first:null, fares:0, privacy:null, ride:null});
 export const storyJob = (stage: StoryStage) => stage === 'done' ? null : stage.slice(0,3) as JobId;
-export const storyBusy = (s: Pick<GameState,'story'>) => s.story.stage !== 'done' && !s.story.stage.endsWith('_offer');
+export const storyBusy = (s: Pick<GameState,'story'|'retaliation'>) =>
+  s.story.stage !== 'done' ? !s.story.stage.endsWith('_offer') :
+    !!s.retaliation && !['meeting','terms','done'].includes(s.retaliation.stage);
 export const passenger = (p: StoryProgress): Passenger => p.fares === 0 ? p.first! : p.first === 'kit' ? 'nia' : 'kit';
 export const yardRepairRate = (s: Pick<GameState,'story'|'rewardLedger'|'campaign'>) =>
   s.story.mercer === 'protected' && s.rewardLedger.includes('m06_pay') ? 15 : s.campaign.yardProtected ? 25 : 60;

@@ -1,5 +1,7 @@
 import { PEOPLE_JOBS, STAGES, storyEntries, storyJob } from './people-like-us';
 import { storyObjective } from './core/people-like-us';
+import { rateObjective } from './core/retaliation-rate';
+import { freightValue } from './retaliation-rate';
 import { countyProgress, lockText } from './bellwether';
 import { countyObjective } from './core/bellwether';
 import { TEST_DONE, PUMP_STOP, SHOP_RETURN } from './siren-test';
@@ -77,6 +79,17 @@ export function missionJournal(s: GameState) {
     if(s.county.connection==='waiting')entries.push({text:'Last Connection · Read the lift slip beside the county coach shelter.',status:'LEAD'});
   }
   entries.push(...storyEntries(s.story));
+  const dock=rateObjective(s), q=s.retaliation;
+  if(q && !['meeting','terms'].includes(q.stage)){
+    entries.push({text:'Release unsigned. Lot 4 to Kian. Signed Artie Sloane, witnessed Roz Harker.',status:'MANIFEST'});
+    if(q.gate)entries.push({text:`Crown entrance · ${q.gate}. ${q.alarm?'Alarm raised.':'Quiet passage.'}`,status:'ON RECORD'});
+    if(q.lane)entries.push({text:`${q.lane==='wide'?'Wide loop':'Short turn'} · freight ${q.cargo}% · ${q.crewAboard}/2 called aboard`,status:'YARD'});
+    if(q.share){
+      entries.push({text:'Retaliation Rate · $'+freightValue(q)+(q.share==='wages'?' paid to the two dockers.':' credited to the lease. Both workers hold a claim.'),status:'COMPLETE'});
+      if(q.alarm && !q.recognized)entries.push({text:'Kian — I still owe you Sunday. Leave it on the board.',status:'SHIFT ROTA'});
+    }
+  }
+  if(dock){entries.push({text:dock.detail,status:'CURRENT'});return {label:'ACT II / RETALIATION RATE',contact:dock.label,entries};}
   if(s.rewardLedger.includes('m06_pay')) entries.push({text:s.story.mercer==='moved'?'Kofi’s night counter · hot plates $12 at East Quay':'Mercer Diner · the house feeds Mara. Yard repairs $15',status:'CONTACT'});
   if(s.rewardLedger.includes('m07_pay')) entries.push({text:'Reva · Union Garage repairs $'+(s.story.first==='kit'?10:30)+' / Sel · Saint Electric stage door',status:'CONTACTS'});
   if(s.story.stage==='done') entries.push({text:'Ada Kline · replay the Low Street archive at the Dead Air booth',status:'EVIDENCE'});

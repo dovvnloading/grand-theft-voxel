@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import type { GameState, Vec2 } from '../core/types';
 import { storyView } from '../core/people-like-us';
+import { rateView } from '../core/retaliation-rate';
 import { nightView } from '../core/night-work';
 import { nightAvailable } from '../core/night-director';
 import { NIGHT_JOBS, type NightPropKind } from '../night-work';
@@ -20,6 +21,9 @@ const costumes:Record<string,[number,StreetWardrobe,number]> = {
   Sel:[0x79506c,'coat',0xa67756], Nia:[0xa25e83,'coat',0x8a694e], Kit:[0xb49354,'overalls',0xb98b68],
   Reva:[0x6b8170,'overalls',0xa3795a], Ada:[0x78938a,'coat',0xbaa084], Vera:[0x787299,'coat',0xbd9476],
   Lou:[0xc49a55,'overalls',0xb88b6f], Door:[0x493c4f,'coat',0xae805e],
+  Inez:[0x684f69,'coat',0xa77958], Artie:[0x77624e,'overalls',0xb68e70],
+  Roz:[0x617c89,'coat',0x966e55], Luis:[0x718e88,'clinic',0xac8063],
+  Mara:[0xbda16b,'coat',0xc59a7d], Kian:[0x70887e,'overalls',0xc59a7d],
 };
 export const storyCostume=(name:string)=>costumes[name.split(' ')[0]];
 export const nightNameScale = (metresPerPixel:number) => Math.max(1,metresPerPixel * 19 / .58);
@@ -268,8 +272,17 @@ export function createNightProps(scene: THREE.Scene, story = false) {
     blocks(model.base, group); blocks(model.moving, moving);
     const costume = nightAppearance(job, label, true);
     const lead = story ? storyCostume(label) : undefined;
-    const person = kind === 'contact' ? createCharacterMesh(lead?.[0] ?? accent, 'civilian', lead?.[1] ?? costume.wardrobe, lead?.[2] ?? costume.skin) : undefined;
-    if (person) group.add(person);
+    const patient = job === 'm11' && kind === 'stretcher';
+    const variant = job === 'm11' && label === 'Mara' ? 'mara' : job === 'm11' && label === 'Kian' ? 'worker' : 'civilian';
+    const person = patient ? createCharacterMesh(0x667b7b, 'worker') : kind === 'contact'
+      ? createCharacterMesh(lead?.[0] ?? accent, variant, variant === 'civilian' ? lead?.[1] ?? costume.wardrobe : undefined, lead?.[2] ?? costume.skin) : undefined;
+    if (person) {
+      if (patient) {
+        person.rotation.x = -Math.PI / 2;
+        person.position.set(0, 1.33, .92);
+      }
+      group.add(person);
+    }
     const halo = new THREE.Mesh(new THREE.RingGeometry(1.2, 1.33, 4), new THREE.MeshBasicMaterial({ color: accent, transparent: true, opacity: .92, depthWrite: false, toneMapped: false, side: THREE.DoubleSide }));
     halo.rotation.x = -Math.PI / 2; halo.position.y = .12; group.add(halo);
     const circles: THREE.Mesh<THREE.RingGeometry, THREE.MeshBasicMaterial>[] = [];
@@ -302,7 +315,10 @@ export function createNightProps(scene: THREE.Scene, story = false) {
   return {
     clear,
     update(state: GameState, focus: Vec2, title: boolean, reduced: boolean, dt: number, metresPerPixel: number, camera: THREE.Camera) {
-      const encounter = title ? null : story ? storyView(state) : state.night.active || nightAvailable(state) ? nightView(state) : null;
+      const chapter = story && !title ? storyView(state) : null;
+      const dock = story && !title ? rateView(state) : null;
+      const encounter = dock && chapter ? {...dock, props:[...dock.props,...chapter.props]} :
+        dock ?? chapter ?? (!title && !story && (state.night.active || nightAvailable(state)) ? nightView(state) : null);
       if (!encounter) {
         if (!title && sceneId && state.night.completed[sceneId] && live.size && aftermath < 1.85) {
           aftermath += dt;
@@ -343,7 +359,7 @@ export function createNightProps(scene: THREE.Scene, story = false) {
           prop.group.scale.setScalar(.60);
           prop.group.rotation.y = caseInHand ? -state.player.heading : 0;
         }
-        if (prop.person) prop.person.rotation.y = Math.atan2(item.x - focus.x, item.z - focus.z);
+        if (prop.person && item.kind === 'contact') prop.person.rotation.y = Math.atan2(item.x - focus.x, item.z - focus.z);
         let spent = item.progress ?? (item.status === 'spent' ? 1 : 0);
         for (const ring of prop.circles) ring.visible = stage?.action === 'broadcast';
         if (run && item.status === 'target') {

@@ -1,5 +1,3 @@
-import { WORLD } from '../world';
-import { sidewalkFixtures } from '../sidewalk-fixtures';
 import { M03_ENCOUNTER } from '../m03-content';
 import { clearIndexedRouteSegment, findStreetRoute, routeDistance, worldCollisionIndex, type WorldCollisionIndex } from '../navigation';
 import type { Collider, Vec2, WorldDefinition } from './types';
@@ -18,18 +16,8 @@ function hitsBox(a: Vec2, b: Vec2, box: Collider, padding: number): boolean {
   else { const first = (minZ - a.z) / dz, last = (maxZ - a.z) / dz; near = Math.max(near, Math.min(first, last)); far = Math.min(far, Math.max(first, last)); }
   return near <= far;
 }
-let cityFootIndex: WorldCollisionIndex | undefined;
-function footIndex(world: WorldDefinition) {
-  if (world !== WORLD) return worldCollisionIndex(world);
-  if (!cityFootIndex) {
-    const obstacles = [...world.obstacles, ...sidewalkFixtures(world.roads).bases];
-    Object.freeze(obstacles);
-    cityFootIndex = worldCollisionIndex(Object.freeze({...world, obstacles}));
-  }
-  return cityFootIndex;
-}
 export function clearFootSegment(a: Vec2, b: Vec2, world: WorldDefinition, radius = FOOT_RADIUS - .02): boolean {
-  return clearIndexedRouteSegment(a, b, world, footIndex(world), radius);
+  return clearIndexedRouteSegment(a, b, world, worldCollisionIndex(world), radius);
 }
 export function actorLineOfSight(a: Vec2, b: Vec2, world: WorldDefinition): boolean {
   const index = worldCollisionIndex(world);
@@ -108,7 +96,7 @@ function localRoute(from: Vec2, to: Vec2, world: WorldDefinition, index: WorldCo
 }
 /** Nearby feet use cover corners; long trips join the shared city street network. */
 export function findFootRoute(from: Vec2, to: Vec2, world: WorldDefinition, radius = FOOT_RADIUS - .02): Vec2[] {
-  const index = footIndex(world);
+  const index = worldCollisionIndex(world);
   const clear = (a: Vec2, b: Vec2) => clearIndexedRouteSegment(a, b, world, index, radius);
   if (!clear(from, from) || !clear(to, to)) return [];
   if (clear(from, to)) return [{ ...from }, { ...to }];
