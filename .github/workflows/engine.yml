@@ -76,24 +76,37 @@ jobs:
       - run: npm ci
       - run: npm test
       - run: npm run build
-      - name: Audit vehicle handling, placement and seeded city traffic
-        run: npm run vehicles:qa -- --json dist/vehicle-qa-report.json
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: low-water-browser-build
           path: dist/
           retention-days: 14
-      - name: Package the production game for GitHub Pages
-        if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
-        uses: actions/upload-pages-artifact@v4
+
+  vehicle-audit:
+    name: Validate vehicle handling and seeded traffic
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
         with:
-          path: dist/
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Audit vehicle handling, placement and seeded city traffic
+        run: npm run vehicles:qa -- --json artifacts/vehicle-qa-report.json
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: vehicle-qa-report
+          path: artifacts/vehicle-qa-report.json
+          retention-days: 14
 
   deploy-pages:
     name: Publish the game to GitHub Pages
     if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
-    needs: [first-playable, arsenal-browser, combat-browser]
+    needs: [first-playable, vehicle-audit, arsenal-browser, combat-browser]
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -107,8 +120,22 @@ jobs:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
+      - name: Download the production build
+        uses: actions/download-artifact@v4
+        with:
+          name: low-water-browser-build
+          path: dist/
+      - name: Download the vehicle audit report
+        uses: actions/download-artifact@v4
+        with:
+          name: vehicle-qa-report
+          path: dist/
       - name: Read GitHub Pages configuration
         uses: actions/configure-pages@v5
+      - name: Package the production game for GitHub Pages
+        uses: actions/upload-pages-artifact@v4
+        with:
+          path: dist/
       - name: Deploy the validated production game
         id: deployment
         uses: actions/deploy-pages@v4
