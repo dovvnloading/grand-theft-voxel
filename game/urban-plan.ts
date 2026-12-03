@@ -25,7 +25,7 @@ const frontageNames: Partial<Record<BuildingForm, string>> = {
   'supper-club': 'VELVET ROOM', 'motor-court': 'MOON MOTEL', 'film-stage': 'STAGE NINE',
 };
 
-/** Give the named business a single address with enough canopy to carry its lettering. */
+/** Give each named business a stable address with room for a wide entrance canopy. */
 export function namedFrontages(obstacles: readonly Collider[]): Map<string, string> {
   const selected = new Map<BuildingForm, Collider>();
   for (const o of obstacles) {

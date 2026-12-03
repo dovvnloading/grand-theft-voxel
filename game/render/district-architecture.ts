@@ -101,7 +101,7 @@ export function dressBuilding(box: CityBox, o: Collider, district: CityDistrictI
       sawtoothRoof(part, 0, z, w * .89, cover, base, 3.6, 'back', [slate, Finish.zinc]);
       if (o.id === 'city-freight-exchange') freightDoors(part,w,d);
     } else {
-      // Boat loft and lower lean-to leave a clear strip for the original roof sign.
+      // The boat loft and lower lean-to leave the street edge of the roof clear.
       const width = w * .54, x = -w * .16, rise = Math.min(4.8, width * .26);
       b(0x6e7f80, x, base + rise * .32, z, width, rise * .64, cover, 0, 0, Finish.zinc, [.65, 1, 0, 0]);
       b(0x82918c, x, base + rise * .82, z, width * .65, rise * .36, cover, 0, 0, Finish.zinc, [0, 1, 0, 0]);

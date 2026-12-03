@@ -545,7 +545,6 @@ export class GameUI {
       const nearActor = (['offer', 'ticket', 'debrief'].includes(state.mission.stage) || state.campaign.stage === 'm03_reach_worker' && !vehicle) && Math.hypot(position.x - objective.target.x, position.z - objective.target.z) < 12;
       this.refs['destination-label'].hidden = !screenPoint.visible || this.screen !== 'game' || nearActor || (showingStory && Math.hypot(position.x-objective.target.x,position.z-objective.target.z)<17);
       this.refs['destination-label'].style.transform = `translate(${screenPoint.x}px, ${screenPoint.y - 25}px) translate(-50%, -100%)`;
-      this.refs['destination-text'].textContent = objective.label;
     }
     const footEncounter = !!state.night.active && !vehicle && !waypoint;
     if (footEncounter) this.refs['objective-distance'].textContent = target ? Math.round(Math.hypot(position.x-target.x,position.z-target.z)) + ' M' : '—';

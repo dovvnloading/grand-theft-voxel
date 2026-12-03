@@ -251,12 +251,6 @@ export function createBellwether(scene:THREE.Scene, setReflectionMap:(map:THREE.
     for(const b of COUNTY_BUILDINGS) {
       const faceRoad:Box=(x,y,z,w,h,d,color,yaw=0,roll=0,finish)=>box(2*b.x-x,y,2*b.z-z,w,h,d,color,Math.PI+yaw,roll,finish);
       building(b.form==='home'&&b.z>-320?faceRoad:box,b,round);
-      if(b.sign && b.form!=='hall'){
-        const shop=b.form==='store',barn=b.form==='barn';
-        const sub=b.id==='feed-store'?'GRAIN • SEED • TWINE':b.id==='lunch-counter'?'COFFEE  •  OPEN AT FIVE':barn?'BELLWETHER CO-OP':'COUNTY SERVICE';
-        const face=sign(b.sign,sub,b.x,shop?b.height+.94:b.height*.71,b.z+b.depth/2+.48,Math.min(b.width*.59,8.3),b.id==='lunch-counter'?'#754b3e':barn?'#71483b':'#435950');
-        face.rotation.x=-.54;
-      }
       if(b.form==='home'){
         dressHome(box,b,COUNTY_BUILDINGS.indexOf(b));
         const side=b.z<-320?1:-1;
@@ -277,7 +271,6 @@ export function createBellwether(scene:THREE.Scene, setReflectionMap:(map:THREE.
     }
     shelter(COUNTY.latchford,'LATCHFORD SQUARE');
     sign('HERON ACRES','HOMES FROM $54,900',754,3.1,-309,8,'#6c593e');
-    sign('LATCHFORD','GRANGE  •  EST. 1886',1480,2.85,-314,7.8);
     sign('THREE ELMS','DELIVERIES  /  WEST GATE',1184,2,-150,7,'#744437');
     sign('NORTH DRAIN','PUBLIC WEIGHTS',1406,2.1,-535,6.5);
     for(const p of [COUNTY.nell,COUNTY.buyer]){box(p.x+2,1.15,p.z,1.1,2.3,.32,0x6b634c);box(p.x+2,1.5,p.z+.2,.8,.65,.06,0xd9cba6);}

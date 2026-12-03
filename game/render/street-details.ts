@@ -7,7 +7,7 @@ import type { CityBox } from './district-architecture';
 type StreetWorld = Pick<WorldDefinition, 'bounds' | 'roads'>;
 type Exclusion = (x: number, z: number, margin: number) => boolean;
 type StreetLabel = (text: string, x: number, y: number, z: number, width: number, height: number,
-  color: string, background: string, flat?: boolean, subtitle?: string) => void;
+  color: string, background: string, flat?: boolean) => void;
 
 export interface StreetUtility {
   x: number;

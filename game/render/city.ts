@@ -2,7 +2,7 @@ import { buildWeighbridge } from './bell-weighbridge';
 import * as THREE from 'three';
 import { WORLD, CITY_BLOCKS, CITY_DRESSING, type Collider } from '../world';
 import { CAMPAIGN_LOCATIONS } from '../campaign-content';
-import { CITY_DISTRICTS, CITY_LANDMARKS, HARBOR_STREET_FURNITURE, HARBOR_STREET_TREES, districtAt, ferryBoardingWindow, type CityDistrictId } from '../city-content';
+import { CITY_LANDMARKS, HARBOR_STREET_FURNITURE, HARBOR_STREET_TREES, districtAt, ferryBoardingWindow, type CityDistrictId } from '../city-content';
 import { addressSeed, blockLanes, namedFrontages } from '../urban-plan';
 import { cityUniforms, facadeBays, finishMaterial, Finish, shapeCityVertex, type CityUniforms, type FinishId, type RoofProfile } from './city-surfaces';
 import { dressBuilding, type CityBox } from './district-architecture';
@@ -31,7 +31,6 @@ import { partsAt } from './structural-members';
 import { plantStreetTree, type TreeSite } from './seasonal-trees';
 import { bakeWeatherMap } from './weather-map';
 import { serviceTank } from './industrial-towers';
-import { addressSignStyle, drawAddressSign, type SignStyle } from './address-signs';
 import { freightApron } from './freight-platform';
 
 export interface CityView {
@@ -134,31 +133,17 @@ function tint(hex: number, factor: number): number {
   return new THREE.Color(hex).multiplyScalar(factor).getHex();
 }
 
-function drawStreetSign(ctx: CanvasRenderingContext2D, text: string, color: string, background: string, subtitle: string): void {
-  ctx.fillStyle = background; ctx.fillRect(0, 0, 1024, 256);
-  ctx.strokeStyle = color; ctx.lineWidth = 5; ctx.strokeRect(14, 14, 996, 228);
-  const theater = /PALACE|SAINT ELECTRIC|BLUE HOUR/.test(text);
-  const transit = /FERRY TERMINAL|FREIGHT EXCHANGE/.test(text);
-  if (theater) {
-    ctx.lineWidth = 2; ctx.strokeRect(25, 25, 974, 206);
-    ctx.fillStyle = color;
-    for (let i = 0; i < 32; i++) { ctx.fillRect(39 + i * 30, 30, 7, 6); ctx.fillRect(39 + i * 30, 220, 7, 6); }
-  } else if (transit) {
-    ctx.fillStyle = color;
-    for (let i = 0; i < 3; i++) { ctx.fillRect(35, 68 + i * 38, 38 + i * 9, 9); ctx.fillRect(945 - i * 9, 68 + i * 38, 38 + i * 9, 9); }
-  }
-  ctx.fillStyle = color; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-  ctx.font = theater ? 'bold 94px Georgia, serif' : '700 88px "Arial Narrow", "Helvetica Neue", sans-serif';
-  const factor = Math.min(1, (transit ? 810 : 925) / ctx.measureText(text).width);
-  ctx.save(); ctx.translate(512, subtitle ? 105 : 130); ctx.scale(factor, 1); ctx.fillText(text, 0, 0); ctx.restore();
-  if (subtitle) { ctx.font = '25px monospace'; ctx.fillText(subtitle, 512, 197); }
-}
-
-function signTexture(text: string, color: string, background: string, subtitle = '', style?: SignStyle): THREE.CanvasTexture {
+function signTexture(text: string, color: string, background?: string): THREE.CanvasTexture {
   const canvas = document.createElement('canvas'); canvas.width = 1024; canvas.height = 256;
   const ctx = canvas.getContext('2d')!;
-  if (style) drawAddressSign(ctx, text, subtitle, style);
-  else drawStreetSign(ctx, text, color, background, subtitle);
+  if (background) {
+    ctx.fillStyle = background; ctx.fillRect(0, 0, 1024, 256);
+    ctx.strokeStyle = color; ctx.lineWidth = 5; ctx.strokeRect(14, 14, 996, 228);
+  }
+  ctx.fillStyle = color; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  ctx.font = `700 ${background ? 88 : 120}px "Arial Narrow", "Helvetica Neue", sans-serif`;
+  const scale = Math.min(1, 925 / ctx.measureText(text).width);
+  ctx.save(); ctx.translate(512, 130); ctx.scale(scale, 1); ctx.fillText(text, 0, 0); ctx.restore();
   const texture = new THREE.CanvasTexture(canvas); texture.colorSpace = THREE.SRGBColorSpace;
   texture.anisotropy = 4;
   return texture;
@@ -174,9 +159,8 @@ function glowTexture(): THREE.CanvasTexture {
   return new THREE.CanvasTexture(canvas);
 }
 
-/** Shared production geometry for a signed address, including its street fixtures. */
+/** Shared production geometry for a named address, including its street fixtures. */
 export function buildNamedExterior(o: Collider, district: CityDistrictId, b: CityBox, structure: CityBox,
-  sign: (title: string, x: number, y: number, z: number, w: number, h: number, fg: string, bg: string, flat: boolean, sub?: string, style?: SignStyle) => void,
   pool: (x: number, z: number, color: number, size: number, strength: number, stretch?: number) => void): void {
   if (!o.sign) return;
   const { x, z, width: w, depth: d, height: h } = o;
@@ -217,7 +201,7 @@ export function buildNamedExterior(o: Collider, district: CityDistrictId, b: Cit
     if (!individual) b(tint(c, .84), x + px, h / 2, z - d / 2 - .02, .28, h - .9, .12);
   }
   if (o.kind === 'rowhouse' && o.id.startsWith('city-')) {
-    // The end wall of the street wing leaves the shop entrance and its sign clear.
+    // The end wall of the street wing leaves the shop entrance clear.
     const wing = Math.max(5.4, Math.min(d * .26, 8.2));
     accessGallery((px, pz, bw, bd, low, high, color, finish, shape, glow, yaw) =>
       b(color, px, (low + high) / 2, pz, bw, high - low, bd, glow, yaw, finish, shape),
@@ -233,17 +217,6 @@ export function buildNamedExterior(o: Collider, district: CityDistrictId, b: Cit
   }
   // Drains, service pipes and paint wear follow the building, never the drivable footprint.
   b(0x89917c, x - w / 2 - .055, h * .50, z + d / 2 - 2.1, .20, h, .20);
-  const titleWidth = Math.min(w - 2, o.sign.length > 10 ? 25 : 18);
-  const bg = o.kind === 'club' ? '#232b39' : '#273b37';
-  const fg = `#${accent.toString(16).padStart(6, '0')}`;
-  const subtitle = o.id === 'rook-venn' ? 'RECOVERY · REPAIR · REPOSSESSION' : o.id === 'mercer' ? 'COFFEE · PIE · OPEN ALL NIGHT' : o.id === 'saint-electric' ? 'BLACKGLASS · EST. 1987' : o.id === 'bell-auto' ? 'BREAKWATER BAY · TESS BELL' : o.id === 'north-depot' ? 'NIGHT FREIGHT · LOCAL RUNS' : '';
-  const signZ = z + d / 2 - 2.65;
-  // Two sleepers hold the sign tray above the roof membrane.
-  for (const dx of [-titleWidth*.36,titleWidth*.36]) b(0x4c5353,x+dx,h+.39,signZ,.26,.57,3.55);
-  b(0x24333b, x, h + .85, signZ, titleWidth + .54, .38, 4.55);
-  const style=addressSignStyle(o,district);
-  sign(o.sign, x, h + 1.06, signZ, titleWidth, 4.25, fg, bg, true, subtitle,style);
-  sign(o.sign, x, h - 1.0, z + d / 2 + 0.16, titleWidth, 2.5, fg, bg, false,'',style);
   if (o.kind === 'club') {
     if (!individual) {
       b(accent, x, h + 0.9, z - d / 2 + 0.25, w, 0.08, 0.13, 1.6);
@@ -297,7 +270,7 @@ export function createCity(scene: THREE.Scene, uniforms = cityUniforms()): CityV
   const streetLamps: CityLamp[] = [];
   const trees: TreeSite[] = [];
   const buildingLots = new Set<Collider>(), buildingMasses: LightBlocker[] = [];
-  const shopfronts = namedFrontages(WORLD.obstacles);
+  const namedBusinesses = namedFrontages(WORLD.obstacles);
 
   function b(c: number, x: number, y: number, z: number, w: number, h: number, d: number, e = 0, r = 0, finish: FinishId = Finish.paint, profile?: RoofProfile): void {
     batch.box(c, x, y, z, w, h, d, e, r, finish, profile);
@@ -342,12 +315,14 @@ export function createCity(scene: THREE.Scene, uniforms = cityUniforms()): CityV
       mesh.renderOrder = 1; mesh.computeBoundingSphere(); root.add(mesh);
     }
   }
-  function sign(text: string, x: number, y: number, z: number, w: number, h: number, color: string, background = '#17292b', flat = true, subtitle = '', style?: SignStyle): THREE.Mesh {
-    const key = `${text}:${color}:${background}:${subtitle}:${style??''}`;
+  function sign(text: string, x: number, y: number, z: number, w: number, h: number, color: string, background?: string, flat = true): THREE.Mesh {
+    const key = `${text}:${color}:${background ?? ''}`;
     let material = signMaterials.get(key);
     if (!material) {
-      const tex = signTexture(text, color, background, subtitle,style); textures.push(tex);
-      material = new THREE.MeshBasicMaterial({ map: tex, color: 0xffffff, toneMapped: false });
+      const tex = signTexture(text, color, background); textures.push(tex);
+      material = new THREE.MeshBasicMaterial(background
+        ? { map: tex, toneMapped: false }
+        : { map: tex, transparent: true, opacity: .82, depthWrite: false });
       signMaterials.set(key, material); surfaces.push(material);
     }
     const mesh = new THREE.Mesh(signGeometry, material); mesh.position.set(x, y, z); mesh.scale.set(w, h, 1);
@@ -458,7 +433,6 @@ export function createCity(scene: THREE.Scene, uniforms = cityUniforms()): CityV
       b(tint(c, 1.08), o.x + x, o.height + 0.25, o.z, 0.12, 0.1, o.depth - 0.3);
     }
     for (const side of [-1, 1]) for (const z of [-o.depth * 0.26, o.depth * 0.26]) b(0xa4a18a, o.x + side * (o.width / 2 + 0.025), o.height / 2, o.z + z, 0.06, o.height - 0.4, 0.1);
-    sign('VB 98', o.x, o.height + 0.26, o.z, Math.min(6, o.width - 1), 2, '#d0c6a5', '#384a49');
   }
   function fence(o: Collider): void {
     b(0x4b5a55, o.x, o.height * .35, o.z, o.width, o.height * .7, o.depth);
@@ -549,40 +523,28 @@ export function createCity(scene: THREE.Scene, uniforms = cityUniforms()): CityV
       buildYardFreight(b, o, rand);
       return;
     }
-    const { x, z, width: w, depth: d, height: h } = o;
+    const { x, z } = o;
     const district = districtAt(x, z)?.id ?? 'breakwater';
     buildingLots.add(o);
     if (!o.sign) {
       dressCourt(b, o, district);
-      const title = shopfronts.get(o.id);
       buildNeighborhoodBuilding(structure, o, district, WORLD.roads,
         (px, pz, color, size, strength, height) => pool(px, pz, color, size, strength, 1, height),
-        title ? (px, pz, width, depth, y, angle) => {
-          const mesh = sign(title, px, y, pz, width, depth, '#ebd8ad', district === 'blackglass' ? '#463449' : '#304444');
-          mesh.rotateZ(angle);
-        } : undefined);
+        namedBusinesses.has(o.id));
       return;
     }
-    buildNamedExterior(o, district, b, structure, sign, pool);
+    buildNamedExterior(o, district, b, structure, pool);
   }
   for (const o of WORLD.obstacles) building(o);
 
   // Authored public spaces have silhouettes and ground details beyond the
   // shared block kits. Their south approaches remain free for playable jobs.
-  const districtSigns = new Set<string>();
   for (const site of CITY_LANDMARKS) {
     if (site.site === 'existing') continue;
     const { x, z } = site.block;
-    const district = CITY_DISTRICTS.find(item => item.id === site.districtId)!;
-    const fg = `#${district.color.toString(16).padStart(6, '0')}`;
     b(site.site === 'park' ? 0x788263 : 0x687277, x, .09, z + 23, 39, .07, 13, 0, 0, Finish.paving);
     for (const dx of [-6, 6]) stripe(x + dx, z + 29, .14, 13, 0xa8ae8e);
-    if (!districtSigns.has(site.districtId)) {
-      sign(district.name.toUpperCase(), x, .17, z + 34, 30, 2.9, fg, '#364c48');
-      districtSigns.add(site.districtId);
-    }
     if (site.site === 'memorial') {
-      sign('THE LONG NIGHT · 1989', x, .18, z + 11, 27, 3.4, '#c7c6ab', '#56665b');
       for (const dx of [-14, 14]) {
         b(0x7c7053, x + dx, .65, z + 5, 6, .2, 1.2);
         b(0x6f6b51, x + dx, 1.05, z + 4.5, 6, .9, .18);
@@ -596,7 +558,6 @@ export function createCity(scene: THREE.Scene, uniforms = cityUniforms()): CityV
       for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
         parterre(partsAt(b,x,z),sx,sz);
       }
-      sign('HIGHWATER GARDENS', x, .19, z + 11, 28, 3, '#d3d1ad', '#5f705a');
     } else if (site.site === 'housing') {
       basketballCourt(partsAt(b,x,z));
     } else if (site.site === 'civic') {
@@ -652,14 +613,13 @@ export function createCity(scene: THREE.Scene, uniforms = cityUniforms()): CityV
     b(0xd8a16e, 170.6, 3.65, z, .95, .16, .95, .25);
   }
   b(0x59685f, 170.6, 3.85, 31, .8, .38, 15);
-  sign('CROWN SERVICE YARD', 187, .18, 35.4, 24, 3.2, '#e1d2ab', '#4a5650');
-  sign('STAFF ONLY', 176.5, .18, 30.5, 9, 2.5, '#d6bd95', '#4c5b54');
+  sign('STAFF ONLY', 176.5, .18, 30.5, 9, 2.5, '#d6bd95');
   for (let z = 26; z <= 36; z += 2) stripe(169.5, z, 2.3, .5, 0xd1af72);
   for (const x of [212.4, 216.6]) {
     b(0x486e74, x, 1.15, 69.2, .35, 2.3, .35);
     b(0x9cc8bd, x, 2.35, 69.2, .5, .14, .5, .6);
   }
-  sign('SERVICE EXIT', 214.5, .18, 72, 9.5, 1.8, '#adcabd', '#3d5551');
+  sign('SERVICE EXIT', 214.5, .18, 72, 9.5, 1.8, '#adcabd');
   // Worn maintenance marks lead behind the stack to the quieter east passage.
   for (const [x, z, w, d] of [[214.5, 65, 3, .14], [222, 65, 4, .14], [230.5, 64, .14, 3], [230.5, 56, .14, 3], [230.5, 48, .14, 3], [224, 45, 4, .14]]) stripe(x, z, w, d, 0xa2b8a4);
   for (const z of [47, 63]) {
@@ -677,9 +637,8 @@ export function createCity(scene: THREE.Scene, uniforms = cityUniforms()): CityV
   // A shallow canopy leaves Kian, both doors and all movement paths visible.
   b(0x3f5a5c, 217, 3.8, 19.3, 24.4, .3, 4.3);
   for (const x of [206, 228]) b(0x728c82, x, 3.4, 20.7, .22, .75, .22);
-  sign('WORKER SHELTER', 217, 4.02, 19.4, 19, 2.8, '#d7d8b5', '#314d4e');
   b(0xf2dab0, 217, 2.85, 18.6, 8, .12, .12, .8);
-  sign('CLOCKING OUT IS NOT A FAVOR', 211, .24, 24, 7.8, 2, '#c7cab1', '#596b62');
+  sign('CLOCKING OUT IS NOT A FAVOR', 211, .24, 24, 7.8, 2, '#c7cab1');
   for (const x of [222, 224.3, 226]) {
     b(0xd1c5a5, x, 1.11, 22, .33, .22, .33);
     b(0x9b7858, x, 1.24, 22, .25, .03, .25);
@@ -691,11 +650,10 @@ export function createCity(scene: THREE.Scene, uniforms = cityUniforms()): CityV
   // Roadside pickup bays let an escort reach a stopped car without standing in traffic.
   b(0x465c56, 147.5, .08, 60, 9, .1, 17);
   for (const x of [143.5, 151.5]) stripe(x, 60, .16, 16, 0xc2c5a2);
-  sign('PICK-UP', 147.5, .18, 68, 8, 2, '#c5cfb0', '#3c514c');
-  sign('EAST QUAY', 200, .15, 87.9, 33, 3.2, '#b0beb2', '#334d4e');
+  sign('PICK-UP', 147.5, .18, 68, 8, 2, '#c5cfb0');
   const protectionBanner = sign('BREAKWATER · ON CALL', -44, 2.8, 26.85, 13, 1.2, '#d7d6a7', '#36574f', false);
-  const protectionBay = sign('CREW REPAIRS · $25', -43, .18, 33, 22, 2.8, '#c3d8b4', '#3c4c48');
-  const mercerBay = sign('MERCER RATE · $15', -43, .18, 33, 22, 2.8, '#c3d8b4', '#3c4c48');
+  const protectionBay = sign('CREW REPAIRS · $25', -43, .18, 33, 22, 2.8, '#c3d8b4');
+  const mercerBay = sign('MERCER RATE · $15', -43, .18, 33, 22, 2.8, '#c3d8b4');
   protectionBanner.visible = protectionBay.visible = mercerBay.visible = false;
 
   // Parking paint makes the two mission spaces obvious even without the objective marker.
@@ -705,7 +663,7 @@ export function createCity(scene: THREE.Scene, uniforms = cityUniforms()): CityV
   stripe(-43, 63, 43, 0.13, 0x8c8e6a);
   for (const z of [37, 51]) { stripe(-43, z, 17, 0.14, 0xbdb58b); }
   for (const x of [-51.5, -34.5]) stripe(x, 44, 0.14, 14, 0xbdb58b);
-  sign('KEEP CLEAR', -43, 0.14, 44, 12, 2.8, '#a49e72', '#3c4c48');
+  sign('KEEP CLEAR', -43, 0.14, 44, 12, 2.8, '#a49e72');
 
   // Act I sites have their own painted bays and working identities. Raised props
   // stay inside the shared workshop/depot/container collision footprints.
@@ -713,8 +671,7 @@ export function createCity(scene: THREE.Scene, uniforms = cityUniforms()): CityV
   b(0x405b51, -110, 0.095, 64.5, 29, 0.09, 15);
   for (const x of [-116, -104]) stripe(x, sites.workshop.z - 2, .16, 10, 0xd2c792);
   stripe(sites.workshop.x, 71, 12, .16, 0xd2c792);
-  sign('SERVICE BAY', -110, .17, 60.5, 13, 2.2, '#ded4a6', '#405b51');
-  sign('BELL AUTO', -110, .18, 73, 17, 2.2, '#efd6a4', '#314b43');
+  sign('SERVICE BAY', -110, .17, 60.5, 13, 2.2, '#ded4a6');
   pool(-110, 65, 0xf6c275, 27, .22, .65);
   serviceBayWear(b,-116,60.2,.123,5.8);
   serviceBayWear(b,-104,59.9,.123,6.7);
@@ -728,7 +685,7 @@ export function createCity(scene: THREE.Scene, uniforms = cityUniforms()): CityV
   b(0x514d3f, -43, .092, -94.3, 55, .075, 12.8);
   for (const x of [-57, -49, -41, -33, -25]) stripe(x, -94, .14, 9, 0xcfb87a);
   stripe(-42, -89.5, 34, .14, 0xcfb87a);
-  sign('LOCAL DESPATCH', -43, .16, -98.6, 21, 2.6, '#e2c797', '#514d3f');
+  sign('LOCAL DESPATCH', -43, .16, -98.6, 21, 2.6, '#e2c797');
   for (const x of [-61, -43, -25]) {
     b(0x263933, x, 2.1, -100.95, 10, 4.2, .14);
     for (let y = .35; y < 4; y += .45) b(0x918a70, x, y, -100.84, 9.5, .12, .06);
@@ -739,18 +696,18 @@ export function createCity(scene: THREE.Scene, uniforms = cityUniforms()): CityV
   b(0x415959, sites.dockPickup.x + 1, .10, 92.2, 17, .08, 11);
   for (const x of [91, 99]) stripe(x, 91, .15, 9, 0xbbb990);
   stripe(95, 95.4, 8, .15, 0xbbb990);
-  sign('RECOVERY', 95, .17, 96.9, 10.5, 2, '#c9ccb5', '#344d4f');
+  sign('RECOVERY', 95, .17, 96.9, 10.5, 2, '#c9ccb5');
   pool(95, 91, 0x8fc4c2, 20, .2, .75);
 
   b(0x4b5144, sites.cargoDropoff.x, .10, 64, 23, .08, 16);
   for (const x of [108, 119]) stripe(x, 65, .16, 10, 0xd1b77e);
   stripe(113.5, 70, 11, .16, 0xd1b77e);
-  sign('RECEIVING', 113, .18, 56.6, 17, 2.8, '#dfc38a', '#424d42');
+  sign('RECEIVING', 113, .18, 56.6, 17, 2.8, '#dfc38a');
   pool(114, 66, 0xe7b46b, 27, .2, .7);
-  sign('EAST SLIP', 92, .17, 71, 10, 2.1, '#d8caa2', '#3c4b47');
+  sign('EAST SLIP', 92, .17, 71, 10, 2.1, '#d8caa2');
   // A small refuge beside Mercer reads as a passenger stop, not another garage.
   for (const x of [37, 49]) stripe(x, sites.partnerDropoff.z, .14, 9, 0xaecab9);
-  sign('STAFF PICK-UP', 43, .17, 50.7, 15, 2, '#bbd2bc', '#41554b');
+  sign('STAFF PICK-UP', 43, .17, 50.7, 15, 2, '#bbd2bc');
 
   // Lamps are geometric silhouettes and soft baked-style pools, with only three real point lights.
   const fixtures = sidewalkFixtures(WORLD.roads);

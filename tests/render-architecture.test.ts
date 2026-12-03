@@ -63,7 +63,7 @@ test('the hanging market lights reach their own stall posts and clear the entire
 test('the clinic street wing keeps full storeys and its pilasters land on bay boundaries', () => {
   const o=WORLD.obstacles.find(s=>s.id==='city-low-ward-clinic')!;
   const detail:Part[]=[],structure:Part[]=[];
-  buildNamedExterior(o,'low-ward',(...p)=>detail.push(p),(...p)=>structure.push(p),()=>{},()=>{});
+  buildNamedExterior(o,'low-ward',(...p)=>detail.push(p),(...p)=>structure.push(p),()=>{});
   const facade=structure.find(p=>p[4]===o.width&&p[9]===Finish.civicStone&&Math.abs(p[3]+p[6]/2-o.z-o.depth/2)<.001)!;
   assert.equal(facade[5],o.height);
   assert.equal(facade[2]-facade[5]/2,0);
@@ -174,7 +174,7 @@ test('wide storefronts retain human-scale doors and divided glazing above flush 
 function partsFor(building: Collider, roads = WORLD.roads): Part[] {
   const parts: Part[] = [];
   buildNeighborhoodBuilding((...part) => parts.push(part), building, districtAt(building.x, building.z)!.id, roads,
-    undefined, frontages.has(building.id) ? () => {} : undefined);
+    undefined, frontages.has(building.id));
   return parts;
 }
 
@@ -204,7 +204,7 @@ test('every modeled building component connects to its structure in the shipped 
     if (isNeighborhoodBuilding(o)) parts = partsFor(o);
     else if (o.sign) {
       const emit: CityBox = (...part) => { parts.push(part); };
-      buildNamedExterior(o, districtAt(o.x,o.z)!.id, emit, emit, () => {}, () => {});
+      buildNamedExterior(o, districtAt(o.x,o.z)!.id, emit, emit, () => {});
     } else continue;
     assert.deepEqual(unconnectedParts(parts), [], o.id + ' has detached geometry');
   }
@@ -283,7 +283,7 @@ test('nearby streets have distinct roof silhouettes after scaling, rotating and 
   assert.ok(compared > 900, 'cover the neighboring blocks of the whole city');
 });
 
-test('businesses keep their addresses on reload and their lettering sits on the street canopy', () => {
+test('businesses keep their addresses and building layouts on reload', () => {
   const reverse = [...WORLD.obstacles].reverse();
   const plan = assignBuildingForms(reverse), names = namedFrontages(reverse);
   const layouts = assignBuildingLayouts(reverse, plan);
@@ -293,18 +293,6 @@ test('businesses keep their addresses on reload and their lettering sits on the 
   for (const site of ordinary) {
     assert.equal(plan.get(site.id), site.buildingForm);
     assert.equal(layouts.get(site.id), site.buildingLayout);
-    if (!names.has(site.id)) continue;
-    const parts: Part[] = [];
-    let letters = 0;
-    buildNeighborhoodBuilding((...part) => parts.push(part), site, districtAt(site.x, site.z)!.id, WORLD.roads,
-      undefined, (x, z, width, depth, y, yaw) => {
-        const plate = parts.at(-1)!;
-        assert.equal(plate[1], x); assert.equal(plate[3], z); assert.equal(plate[8], yaw);
-        assert.ok(plate[4] >= width && plate[6] >= depth);
-        assert.ok(y > plate[2] + plate[5] / 2 && y < plate[2] + plate[5] / 2 + .04);
-        letters++;
-      });
-    assert.equal(letters, 1, names.get(site.id));
   }
 });
 
@@ -329,14 +317,14 @@ test('reclaimed side courts lie outside their buildings and preserve a usable wi
   }
 });
 
-test('individually modeled signed addresses have distinct structures and support their original signs', () => {
+test('individually modeled addresses have distinct roofs and a supported street wing', () => {
   const addresses = new Map<string, number[][]>();
   for (const o of WORLD.obstacles.filter(o => o.sign)) {
     const parts: Part[] = [];
     if (!buildLandmarkShell((...part) => parts.push(part), o, districtAt(o.x, o.z)!.id)) continue;
     dressLandmarkLife((...part) => parts.push(part), o);
-    const signZ = o.z + o.depth / 2 - 2.65;
-    assert.ok(parts.some(([, x, y, z, w, h, d]) => x === o.x && w >= o.width && Math.abs(z - signZ) < d / 2 && y + h / 2 >= o.height));
+    const wingZ = o.z + o.depth / 2 - 2.65;
+    assert.ok(parts.some(([, x, y, z, w, h, d]) => x === o.x && w >= o.width && Math.abs(z - wingZ) < d / 2 && y + h / 2 >= o.height));
     const field = sampleRoof(o, parts);
     for (const [id, other] of addresses) assert.ok(roofDifference(field, other) > .075, o.id + ' resembles ' + id);
     addresses.set(o.id, field);
@@ -345,7 +333,7 @@ test('individually modeled signed addresses have distinct structures and support
   assert.ok(addresses.has('bell-auto'));
 });
 
-test('opening-address details preserve both signs and add no ground obstruction', () => {
+test('opening-address details add no ground obstruction', () => {
   const ids = ['rook-venn', 'bell-auto', 'mercer', 'dock-office', 'saint-electric', 'north-hotel'];
   for (const id of ids) {
     const o = WORLD.obstacles.find(site => site.id === id)!;
@@ -354,21 +342,13 @@ test('opening-address details preserve both signs and add no ground obstruction'
     dressLandmarkLife((...part) => repeat.push(part), o);
     assert.deepEqual(details, repeat, id);
     assert.ok(details.length >= 8 && details.length <= 20, id);
-    const titleWidth = Math.min(o.width - 2, o.sign!.length > 10 ? 25 : 18);
-    const roofSignZ = o.z + o.depth / 2 - 2.65, faceSignZ = o.z + o.depth / 2 + .16;
     for (const [, x, y, z, width, height, depth] of details) {
       assert.ok([x, y, z, width, height, depth].every(Number.isFinite), id);
       assert.ok(width > 0 && height > 0 && depth > 0, id);
-      const bottom = y - height / 2, top = y + height / 2;
+      const bottom = y - height / 2;
       const inside = Math.abs(x - o.x) + width / 2 <= o.width / 2
         && Math.abs(z - o.z) + depth / 2 <= o.depth / 2;
       assert.ok(inside || bottom >= 2.75, `${id}: outside footprint below head height`);
-      const overRoofSign = Math.abs(x - o.x) < (width + titleWidth + .54) / 2
-        && Math.abs(z - roofSignZ) < (depth + 4.55) / 2 && top > o.height + .66;
-      assert.equal(overRoofSign, false, `${id}: equipment covers roof lettering`);
-      const overFaceSign = Math.abs(x - o.x) < (width + titleWidth) / 2
-        && Math.abs(z - faceSignZ) < depth / 2 && bottom < o.height + .25 && top > o.height - 2.25;
-      assert.equal(overFaceSign, false, `${id}: fixture covers facade lettering`);
     }
   }
 });

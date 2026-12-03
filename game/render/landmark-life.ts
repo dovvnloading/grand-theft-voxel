@@ -15,7 +15,7 @@ export function dressLandmarkLife(box: CityBox, o: Collider): void {
 
   if (o.id === 'rook-venn') {
     // The fallback garage's loft ends before the street strip. A little recovery
-    // jib sits on the east roof corner, clear of both the sign and the two bay doors.
+    // jib sits on the east roof corner, clear of both bay doors.
     const x = w * .355, z = front - 2.65, roof = h + .20;
     p(x, z, 2.25, 2.25, roof, roof + .25, iron);
     p(x, z, .48, .48, roof + .25, roof + 3.28, 0xad8951);
@@ -59,8 +59,7 @@ export function dressLandmarkLife(box: CityBox, o: Collider): void {
         4.35 + (i % 2) * .12, 4.79, i % 2 ? 0xcabb98 : 0x9c6652);
     }
   } else if (o.id === 'dock-office') {
-    // A faded rescue ring on the west wall stays clear of Harbor Master's two
-    // signs. Its segmented silhouette reads against the dark weatherboard.
+    // A faded rescue ring reads against the dark west-facing weatherboard.
     const x = -w / 2 - .09, z = front - 4.6, cy = 3.62;
     p(x, z, .16, 1.72, cy - .83, cy + .83, iron);
     for (const side of [-1, 1]) {
@@ -77,7 +76,6 @@ export function dressLandmarkLife(box: CityBox, o: Collider): void {
     for (const side of [-1, 1]) p(wx + side * .94, wz, .30, .34, roof + 1.40, roof + 1.63, iron);
   } else if (o.id === 'saint-electric') {
     // A bespoke stepped lightning blade fills the otherwise bare left facade.
-    // It ends below the existing face sign, leaving that lettering unobscured.
     const x = -w * .34, z = front + .20;
     p(x, z, 2.78, .29, 4.14, 8.87, iron);
     p(x, z + .16, 2.49, .06, 4.34, 8.67, 0x765465);
@@ -89,8 +87,7 @@ export function dressLandmarkLife(box: CityBox, o: Collider): void {
     p(x, z + .24, 1.56, .10, 4.50, 4.58, 0xc2a081);
     p(x, z + .19, 3.06, .73, 8.87, 9.06, 0x9b8584, Finish.zinc);
   } else if (o.id === 'north-hotel') {
-    // Two occupied rooms flank the central roof sign. These shallow balconies
-    // hang from the hotel's full-height street wing, not its rear courtyard.
+    // Two shallow balconies serve the hotel's occupied rooms on the street wing.
     for (const side of [-1, 1]) {
       const x = side * w * .34, y = h * .53;
       p(x, front + .45, 4.25, 1.08, y, y + .15, iron);

@@ -7,10 +7,9 @@ import type { WallSide } from './roof-sections';
 export type Part = (x: number, z: number, width: number, depth: number, bottom: number, top: number,
   color: number, finish?: FinishId, profile?: RoofProfile, glow?: number, yaw?: number) => void;
 export type EntranceLight = (x: number, z: number, color: number, size: number, strength: number, height: number) => void;
-export type FrontageLettering = (x: number, z: number, width: number, depth: number, y: number, yaw: number) => void;
 export interface Lot {
   w: number; d: number; h: number; wall: number; seed: number; side: number; part: Part;
-  form: BuildingForm; north?: WallSide; light?: EntranceLight; letter?: FrontageLettering; kind: Collider['kind'];
+  form: BuildingForm; north?: WallSide; light?: EntranceLight; wideCanopy?: boolean; kind: Collider['kind'];
 }
 
 /** A shared outside stair landing. Each floor opens onto the deck and the
