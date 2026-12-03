@@ -5,6 +5,7 @@ import { restoreSave, serializeSave } from '../game/core/save';
 import type { GameInput } from '../game/core/types';
 import { DENNY_DESK, HARBOR_PHONE } from '../game/content';
 import { streetRoute } from '../game/navigation';
+import { closestPointOnVehicle } from '../game/core/vehicle-footprint';
 import { WORLD } from '../game/world';
 
 test('P00 is completable through driving, walking and interaction inputs without relocating actors', () => {
@@ -55,9 +56,10 @@ test('P00 is completable through driving, walking and interaction inputs without
   }
 
   const walkTo = (p: { x: number; z: number }) => walk([[p.x, p.z]]);
+  // Bodies are solid on foot, so walk up to the nearest part of the car rather than a point that may lie inside it.
   const board = (id: string) => {
     const car = state.vehicles.find(v => v.id === id)!;
-    walkTo({ x: car.x + 2, z: car.z }); pressInteract(); assert.equal(state.player.vehicleId, id);
+    walkTo(closestPointOnVehicle(state.player, car)); pressInteract(); assert.equal(state.player.vehicleId, id);
   };
   assert.equal(state.mission.stage, 'offer'); pressInteract(); walkTo(HARBOR_PHONE);
   pressInteract(); assert.equal(state.mission.stage, 'delivery'); board('starter');
