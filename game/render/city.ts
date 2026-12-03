@@ -24,6 +24,7 @@ import { buildRefuseSkip, dressGutters, serviceBayWear } from './street-wear';
 import { buildYardFreight } from './yard-freight';
 import { buildStreetDetails } from './street-details';
 import { dressCityStreets } from './city-dressing';
+import { buildStreetGrain } from './street-grain';
 import { dressLandmarkLife } from './landmark-life';
 import { marketLights, marketStall } from './market-stalls';
 import { basketballCourt, gardenFountain, parterre, surveyRose } from './public-squares';
@@ -270,6 +271,7 @@ export function createCity(scene: THREE.Scene, uniforms = cityUniforms()): CityV
   const streetLamps: CityLamp[] = [];
   const trees: TreeSite[] = [];
   const buildingLots = new Set<Collider>(), buildingMasses: LightBlocker[] = [];
+  let streetFrontagePanels = 0;
   const namedBusinesses = namedFrontages(WORLD.obstacles);
 
   function b(c: number, x: number, y: number, z: number, w: number, h: number, d: number, e = 0, r = 0, finish: FinishId = Finish.paint, profile?: RoofProfile): void {
@@ -528,7 +530,7 @@ export function createCity(scene: THREE.Scene, uniforms = cityUniforms()): CityV
     buildingLots.add(o);
     if (!o.sign) {
       dressCourt(b, o, district);
-      buildNeighborhoodBuilding(structure, o, district, WORLD.roads,
+      streetFrontagePanels += buildNeighborhoodBuilding(structure, o, district, WORLD.roads,
         (px, pz, color, size, strength, height) => pool(px, pz, color, size, strength, 1, height),
         namedBusinesses.has(o.id));
       return;
@@ -869,6 +871,7 @@ export function createCity(scene: THREE.Scene, uniforms = cityUniforms()): CityV
   dressGutters(b);
   buildStreetDetails(b, sign, (x, z, margin) => railwayAt(x, z, margin) || drivewayAt(x, z, margin));
   textures.push(dressCityStreets(root, b, CITY_DRESSING));
+  const streetGrain = buildStreetGrain(b);
   batch.build(root);
   buildPools();
   const lightField = bakeDistrictIrradiance(WORLD.bounds, [...WORLD.obstacles.filter(o => !buildingLots.has(o)), ...buildingMasses], pools);
@@ -883,6 +886,7 @@ export function createCity(scene: THREE.Scene, uniforms = cityUniforms()): CityV
     boxInstances: [...batch.batches.values()].reduce((count, item) => count + item.boxes.length, 0),
     signTextures: signMaterials.size, lightPools: pools.length,
     streetDetails: CITY_DRESSING.length, streetPrintAtlases: 1,
+    streetGrain, streetFrontagePanels,
   };
 
   return {
