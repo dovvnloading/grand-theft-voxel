@@ -1,9 +1,11 @@
 import * as THREE from 'three';
-import { COUNTY, COUNTY_EDGE, COUNTY_END, EAST_BANK, TRUCK_ID, COUNTY_BUILDINGS, COUNTY_ROADS, countySurface, countyOpen, type CountyBuilding } from '../bellwether';
+import { COUNTY, COUNTY_EDGE, COUNTY_END, EAST_BANK, COUNTY_PLANTS, TRUCK_ID, COUNTY_BUILDINGS, COUNTY_ROADS, countySurface, countyOpen, type CountyBuilding } from '../bellwether';
 import type { GameState, Vec2 } from '../core/types';
 import { dressCounty, dressHome, grangeHall, type CountyBox } from './county-frontages';
+import { countyGrove } from './county-trees';
+import type { CountyPlant } from '../county-land';
 import { countyGround } from './county-ground';
-import { dressHinterland, ruralTree } from './county-hinterland';
+import { dressHinterland } from './county-hinterland';
 import { countyBuildingMaterial, countryGrain, RuralFinish as F } from './county-materials';
 import { createStockyard, countyPracticalLights, countyMachines, foldFlock } from './county-stockyard';
 import { createCharacterMesh, disposeModel, poseCharacter } from './models';
@@ -169,7 +171,9 @@ export function createBellwether(scene:THREE.Scene) {
   const buyersList=sign('PRIORITY HAUL','M. VENN  •  FREIGHT DESK',350,2.2,-333,4.5);
   function buildRural() {
     const ground=countyGround();group.add(ground.mesh);
-    const tree=(x:number,z:number,size:number)=>ruralTree(box,{x,z,size,kind:'oak'});
+    const plantings:CountyPlant[]=[...COUNTY_PLANTS];
+    const tree=(x:number,z:number,size:number)=>plantings.push({x,z,size,kind:'oak'});
+    for(let i=0;i<7;i++)plantings.push({x:1322+i*5,z:-370+i*1.8,size:.78,kind:'apple'});
     const clear=(x:number,z:number,margin=5)=>countySurface({x,z})==='field' && COUNTY_BUILDINGS.every(b=>Math.abs(b.x-x)>b.width/2+margin || Math.abs(b.z-z)>b.depth/2+margin);
     // Mitered edges meet at bends. Shoulders and pavement each form a single continuous strip.
     const ribbon=(nodes:Vec2[],width:number,y:number,color:number)=>{
@@ -256,6 +260,7 @@ export function createBellwether(scene:THREE.Scene) {
       box(x+.24,1.05,z,3.5,.67,1.17,0x688257);box(x-.95,1.79,z,.83,.55,.98,0x485548);box(x+.55,1.96,z-.47,.16,1.48,.17,iron);
     };tractor(1234,-96);
     dressCounty(box,sign);dressHinterland(box);
+    const grove=countyGrove(plantings);group.add(grove.group);
     flush();
     const nell=createCharacterMesh(0xa47b4b,'civilian');nell.position.set(COUNTY.nell.x+.9,0,COUNTY.nell.z-.6);group.add(nell);
     const cargo=new THREE.Group();group.add(cargo);
@@ -282,7 +287,7 @@ export function createBellwether(scene:THREE.Scene) {
         nell.visible=Math.hypot(s.player.x-nell.position.x,s.player.z-nell.position.z)<110;
         if(nell.visible)poseCharacter(nell,s.time*.7,.07);
       },
-      dispose(){ground.dispose();machines.dispose();herd.dispose();flock.dispose();practicals.dispose();disposeModel(nell);}
+      dispose(){grove.dispose();ground.dispose();machines.dispose();herd.dispose();flock.dispose();practicals.dispose();disposeModel(nell);}
     };
   }
   let rural:ReturnType<typeof buildRural>|undefined;

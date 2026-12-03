@@ -1,39 +1,10 @@
-import { COUNTY_PLANTS, countySurface } from '../bellwether';
-import { DRAINS, FIELD_PARCELS, POOLS, landNoise, poolBank, tidalEdge, type CountyPlant, type Point } from '../county-land';
+import { countySurface } from '../bellwether';
+import { DRAINS, FIELD_PARCELS, POOLS, landNoise, poolBank, tidalEdge, type Point } from '../county-land';
 import { countyYard } from '../county-places';
 import { timberBetween, type CountyBox } from './county-frontages';
 import { RuralFinish as F } from './county-materials';
 
 const oak=0x736047,trim=0xd0bf94,iron=0x61716b;
-export function ruralTree(b:CountyBox,p:CountyPlant){
-  const {x,z,size:s,kind}=p,v=landNoise(x,z);
-  if(kind==='hedge'){
-    b(x,.67*s,z,3.1*s,1.34*s,1.8*s,v>.5?0x728250:0x60774f,v*2,0,F.leaf);
-    b(x+.73*s,1.03*s,z-.3*s,1.94*s,1.17*s,1.45*s,0x89925b,.43+v,0,F.leaf);return;
-  }
-  const pine=kind==='pine',apple=kind==='apple',willow=kind==='willow';
-  const h=(pine?9.2:apple?3.65:willow?6.2:6.75)*s;
-  b(x,h*.29,z,.58*s,h*.58,.62*s,oak,v,0,F.bark);
-  if(pine){
-    for(let tier=0;tier<4;tier++){
-      const radius=(3.4-tier*.71)*s,y=h*(.35+tier*.163);
-      b(x,y,z,radius*1.5,h*.21,radius, [0x435e50,0x506b57,0x627b60,0x778b69][tier],v+tier*.38,0,F.leaf);
-      b(x,y+h*.05,z,radius,h*.23,radius*1.5,[0x435e50,0x506b57,0x627b60,0x778b69][tier],v+tier*.38,0,F.leaf);
-    }
-    b(x,h*.99,z,.58*s,1.4*s,.6*s,0x728566,v,.04,F.leaf);return;
-  }
-  const spread=(apple?1.82:willow?3.4:2.9)*s;
-  const palette=willow?[0x65816b,0x809279,0x94a485]:apple?[0x728346,0x8a9148,0xa39953]:v>.52?[0x93733e,0xae864b,0xc39b59]:[0x66774a,0x7d8752,0x9b9658];
-  for(let i=0;i<5;i++){
-    const angle=v*5+i*2.399,dx=Math.cos(angle)*spread*.74,dz=Math.sin(angle)*spread*.69;
-    const tier=i<3?.60:.80;
-    if(i<3)timberBetween(b,[x,h*.32,z],[x+dx,h*tier,z+dz],.23*s,oak);
-    const size=spread*(1.06+(i%3)*.19);
-    b(x+dx,h*tier,z+dz,size,(willow?2.6:1.85)*s,size*.91,palette[i%3],angle,0,F.leaf);
-    if(willow)b(x+dx*1.35,h*.42,z+dz*1.35,size*.52,h*.45,size*.42,palette[i%2],angle,.08,F.leaf);
-    if(apple && i%2===0)b(x+dx*1.46,h*tier-.36,z+dz*1.56,.29,.28,.29,0xb4613c,angle);
-  }
-}
 function rail(b:CountyBox,a:Point,e:Point,height=1.15){
   const n=Math.ceil(Math.hypot(e[0]-a[0],e[1]-a[1])/3.8);
   for(let i=0;i<=n;i++)b(a[0]+(e[0]-a[0])*i/n,height/2,a[1]+(e[1]-a[1])*i/n,.17,height,.18,oak);
@@ -218,7 +189,6 @@ function fieldWork(b:CountyBox){
   b(1073,.29,-150.18,1.04,.56,1.01,0xb8a38a,0,.06);
 }
 export function dressHinterland(b:CountyBox) {
-  for(const tree of COUNTY_PLANTS)ruralTree(b,tree);
   orchard(b);allotments(b);timberYard(b);banks(b);outerGround(b);fieldWork(b);
   for(const field of FIELD_PARCELS){
     if(field.use!=='hay' && field.use!=='stubble')continue;

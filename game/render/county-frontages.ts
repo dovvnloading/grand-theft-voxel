@@ -232,12 +232,6 @@ export function dressCounty(box:CountyBox,sign:Sign) {
   box(1540,.64,-361.84,1.1,1.28,.83,0x9d6152);
   for(let i=0;i<3;i++){box(1555.8,.23+i*.42,-364,1.21,.39,1.18,0x404740);box(1555.8,.43+i*.42,-364,.54,.035,.51,0x727c70);}
   for(const x of [1432,1435,1438]){box(x,4.2,-501.98,1.7,1.04,.2,0x485854);for(let j=0;j<4;j++)box(x,3.87+j*.22,-501.84,1.54,.09,.16,steel);}
-  // Orchard windbreak narrows into the entrance, then opens up at the square.
-  for(let i=0;i<7;i++){
-    const x=1322+i*5,z=-370+i*1.8;box(x,1.13,z,.52,2.28,.52,wood);
-    box(x,2.9,z,2.5,2.1,2.2,i%2?0x798448:0x8a804a);
-    box(x+.57,3.46,z-.2,2.02,1.44,1.8,0xa28b4f);
-  }
   // Belt galleries between co-op bins, inspection catwalks and weighed sack pallets.
   timberBetween(box,[1624,13.9,-290],[1654,14.9,-290],.92,0x7d887e);
   timberBetween(box,[1624,10.8,-294],[1654,11.3,-294],.42,0x747b73);
