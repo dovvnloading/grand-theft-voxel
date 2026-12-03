@@ -49,7 +49,14 @@ test('damaged corners independently extinguish real lenses and burned wrecks los
   assert.ok(lens(car, 'headlight-right').material.emissiveIntensity > 1);
   assert.equal(car.getObjectByName('headlight-beams'), undefined);
   poseVehicle(car, { ...resting, health: 0, siren: true, damage: damage({ exploded: true }) }, 0);
-  for (const name of ['headlight', 'headlight-right', 'brake-light', 'siren-red', 'siren-blue']) assert.equal(lens(car, name).material.emissiveIntensity, 0);
+  for (const name of ['headlight', 'headlight-right', 'brake-light', 'side-marker', 'siren-red', 'siren-blue']) assert.equal(lens(car, name).material.emissiveIntensity, 0);
+  car.traverse(object => {
+    if (!(object instanceof THREE.Mesh)) return;
+    for (const material of Array.isArray(object.material) ? object.material : [object.material]) {
+      if (material instanceof THREE.MeshStandardMaterial && material.emissive.getHex() !== 0)
+        assert.equal(material.emissiveIntensity, 0, `${object.name}: a burned shell must not retain a glowing fixture`);
+    }
+  });
   disposeModel(car);
 });
 
@@ -131,6 +138,6 @@ test('garaged cars retain directional damage with the ignition and all lamps off
   poseGaragedVehicle(garage, 64, dent);
   const shape = (model: THREE.Group) => (model.getObjectByName('voxel-body') as THREE.Mesh).geometry.attributes.position.array;
   assert.deepEqual(shape(garage), shape(road), 'parking must not replace the struck side with generic bonnet damage');
-  for (const name of ['headlight', 'headlight-right', 'brake-light']) assert.equal(lens(garage, name).material.emissiveIntensity, 0);
+  for (const name of ['headlight', 'headlight-right', 'brake-light', 'side-marker']) assert.equal(lens(garage, name).material.emissiveIntensity, 0);
   disposeModel(garage); disposeModel(road);
 });

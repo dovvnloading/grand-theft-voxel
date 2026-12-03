@@ -15,6 +15,7 @@ interface VehicleRig {
   suspensionInverse: THREE.Quaternion;
   rider?: THREE.Bone;
   brake: THREE.MeshStandardMaterial;
+  marker?: THREE.MeshStandardMaterial;
   headlights: THREE.Mesh<THREE.BufferGeometry, THREE.MeshStandardMaterial>[];
   lamps: { mesh: THREE.Mesh<THREE.BufferGeometry, THREE.MeshStandardMaterial>; position: THREE.Vector3; rotation: THREE.Euler }[];
   body: THREE.BufferGeometry;
@@ -136,8 +137,16 @@ export function poseVehicle(model: THREE.Group, state: VehiclePoseState, time: n
   }
   const rearLampStrength = 1 - THREE.MathUtils.smoothstep(state.damage?.rear ?? 0, .65, .95);
   rig.brake.emissiveIntensity = !ignition || health <= 0 ? 0 : (state.brakeLight ? 5 : 1.3) * rearLampStrength;
+  rig.brake.color.setHex(state.damage?.exploded ? 0x272320 : rearLampStrength < .05 ? 0x362725 : 0xda4c38);
+  if (rig.marker) {
+    rig.marker.emissiveIntensity = ignition && health > 0 ? 1.4 : 0;
+    rig.marker.color.setHex(state.damage?.exploded ? 0x272820 : 0xf1b341);
+  }
   for (const [lamp, phase] of [[rig.red, 0], [rig.blue, Math.PI]] as const) {
-    if (lamp) lamp.emissiveIntensity = health <= 0 || !ignition ? 0 : state.siren ? (reducedFlashes || Math.sin(time * 9 + phase) > 0 ? 5 : .4) : .5;
+    if (lamp) {
+      lamp.emissiveIntensity = health <= 0 || !ignition ? 0 : state.siren ? (reducedFlashes || Math.sin(time * 9 + phase) > 0 ? 5 : .4) : .5;
+      if (state.damage?.exploded) lamp.color.setHex(0x252626); else lamp.color.copy(lamp.emissive);
+    }
   }
 }
 
@@ -160,7 +169,7 @@ export function poseGaragedVehicle(model: THREE.Group, health: number, damage?: 
   poseVehicle(model, { steering: 0, wheelSpin: 0, brakeLight: false, siren: false, health, damage }, 0, false, false);
   poseVehicleSuspension(model, 0, 0, 0);
   const rig = model.userData.vehicleRig as VehicleRig;
-  for (const lamp of [...rig.headlights.map(mesh => mesh.material), rig.brake, rig.red, rig.blue]) {
+  for (const lamp of [...rig.headlights.map(mesh => mesh.material), rig.brake, rig.marker, rig.red, rig.blue]) {
     if (lamp) lamp.emissiveIntensity = 0;
   }
 }
@@ -1108,7 +1117,7 @@ export function createVehicleMesh(kind: VehicleMeshKind, color?: number, modelId
     part(headlight, side * lampSide, lampY, -lampFront - (industrial ? .045 : 0), lampWidth, industrial ? .14 : .19, .06, side > 0 ? 'headlight-right' : 'headlight');
     part(brakeLamp, side * w * (industrial ? .27 : .34), brakeY, brakeZ,
       industrial ? .15 : lampWidth, .17, .055, 'brake-light');
-    if (style !== 'forklift') part(amber, side * w * .45, twoWheels ? .95 : deck - .13, -l * (industrial ? .22 : .38), .06, .1, .13);
+    if (style !== 'forklift') part(amber, side * w * .45, twoWheels ? .95 : deck - .13, -l * (industrial ? .22 : .38), .06, .1, .13, 'side-marker');
   }
   if (!twoWheels && !industrial) part(white, 0, radius * 1.23, l / 2 + .025, Math.min(.5, w * .3), .15, .025);
   if (visual.lightbar !== 'none') {
@@ -1136,7 +1145,7 @@ export function createVehicleMesh(kind: VehicleMeshKind, color?: number, modelId
   for (const child of [...g.children]) chassis.add(child);
   g.add(chassis);
   const wheels = bones.slice(1, 1 + wheelPivots.length);
-  g.userData.vehicleRig = { wheels, wheelRadii, wheelOrigins: wheels.map(wheel => wheel.position.clone()), chassis, suspensionInverse: new THREE.Quaternion(), rider, brake: lampMaterial('brake-light')!, red: lampMaterial('siren-red'), blue: lampMaterial('siren-blue'),
+  g.userData.vehicleRig = { wheels, wheelRadii, wheelOrigins: wheels.map(wheel => wheel.position.clone()), chassis, suspensionInverse: new THREE.Quaternion(), rider, brake: lampMaterial('brake-light')!, marker: lampMaterial('side-marker'), red: lampMaterial('siren-red'), blue: lampMaterial('siren-blue'),
     headlights, lamps: headlights.map(mesh => ({ mesh, position: mesh.position.clone(), rotation: mesh.rotation.clone() })),
     glass: g.getObjectByName('vehicle-glass') as VehicleRig['glass'], body: body.geometry, damageKey: '' } satisfies VehicleRig;
   return g;

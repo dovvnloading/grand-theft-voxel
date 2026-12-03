@@ -5,6 +5,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { spawn } from 'node:child_process';
 import { chromium } from 'playwright';
+import { assertFramebuffer, assertHeadlightProbes } from './checks.mjs';
 
 const root = fileURLToPath(new URL('../../', import.meta.url)), output = path.join(root, 'artifacts/vehicle-render-qa');
 const origin = process.env.VEHICLE_RENDER_QA_URL ?? 'http://127.0.0.1:4176';
@@ -21,8 +22,7 @@ function verify(frame, label) {
   assert.deepEqual(frame.webgl.glErrors, [], `${label}: WebGL errors`);
   assert.ok(frame.webgl.programCount > 0 && frame.webgl.calls > 0 && frame.webgl.triangles > 0, `${label}: no rendered geometry`);
   for (const program of frame.webgl.programs) assert.ok(program.linked && program.vertexCompiled && program.fragmentCompiled, `${label}: failed shader ${program.name}`);
-  assert.ok(frame.pixels.samples >= 1000 && frame.pixels.nonBlackFraction > .35 && frame.pixels.opaqueFraction > .99
-    && frame.pixels.lumaRange > 12 && frame.pixels.uniqueQuantizedColors >= 16, `${label}: empty or uniform framebuffer ${JSON.stringify(frame.pixels)}`);
+  assertFramebuffer(frame.pixels, label, frame.mode === 'street' && frame.scenario === 'headlights');
   if (frame.effects) {
     const low = frame.preset === 'low', limits = low ? { smoke: 48, fire: 30, sparks: 48, debris: 28, marks: 72, waves: 2, sources: 4 }
       : { smoke: 128, fire: 72, sparks: 144, debris: 80, marks: 192, waves: 6, sources: 10 };
@@ -70,20 +70,20 @@ try {
     const frame = await page.evaluate(({ scenario, preset }) => {
       const qa = window.__VEHICLE_RENDER_QA__; qa.load(scenario, preset); return qa.snapshot();
     }, { scenario, preset });
+    report.lastAttempt = { label: `street-${scenario}-${preset}`, frame };
     if (scenario === 'burning') assert.ok(frame.effects.sources > 0 && frame.effects.lights > 0, `${preset}: fire is not presented`);
     if (scenario === 'exploding' && preset !== 'comfort') assert.ok(frame.effects.fire > 0 && frame.effects.debris > 0, `${preset}: missing blast/debris`);
     if (scenario === 'wreck') assert.ok(frame.car.damage.exploded && frame.lights.every(light => light.intensity === 0), 'Wreck headlights remained powered');
     if (scenario === 'skid') assert.ok(frame.effects.marks > 0, `${preset}: no tire marks`);
     if (preset === 'comfort') assert.equal(frame.effects.waves, 0, 'Comfort mode retained an expanding pressure wave');
-    await capture(`street-${scenario}-${preset}`, frame);
-    if (scenario === 'headlights' && preset !== 'comfort') {
+    if (scenario === 'headlights') {
       const probes = await page.evaluate(() => window.__VEHICLE_RENDER_QA__.illumination());
       const exposed = probes.filter(probe => probe.z > -10), covered = probes.filter(probe => probe.z < -10);
       const addedNear = Math.max(...exposed.map(probe => probe.addedLight)), addedBehind = Math.max(...covered.map(probe => probe.addedLight));
       report.illumination.push({ preset, probes, addedNear, addedBehind });
-      assert.ok(addedNear > 2, `${preset}: headlights do not actually light the road (${addedNear})`);
-      assert.ok(addedBehind < Math.max(2, addedNear * .25), `${preset}: headlights shine through the opaque wall (${addedBehind} vs ${addedNear})`);
+      assertHeadlightProbes(probes, preset);
     }
+    await capture(`street-${scenario}-${preset}`, frame);
   }
   const intact = report.frames.find(frame => frame.label === 'street-pristine-high').frame;
   for (const condition of ['front-damage', 'side-damage', 'burning', 'wreck']) {
@@ -94,6 +94,7 @@ try {
   for (const key of ['geometries', 'textures', 'programCount']) assert.equal(report.warmCycles.after[key], report.warmCycles.before[key], `Repeated transitions grew ${key}`);
   for (const [scenario, preset] of [['pristine', 'high'], ['front-damage', 'high'], ['burning', 'high'], ['exploding', 'high'], ['wreck', 'high'], ['burning', 'low'], ['burning', 'comfort']]) {
     const frame = await page.evaluate(({ scenario, preset }) => window.__VEHICLE_RENDER_QA__.gameplay(scenario, preset), { scenario, preset });
+    report.lastAttempt = { label: `gameplay-${scenario}-${preset}`, frame };
     assert.ok(Math.abs(frame.camera.viewHeight - 77) < .001, `${scenario}/${preset}: changed normal gameplay zoom`);
     await capture(`gameplay-${scenario}-${preset}`, frame);
   }

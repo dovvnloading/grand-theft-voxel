@@ -21,7 +21,7 @@
     "vehicles:qa": "node --import tsx scripts/vehicle-qa.mjs",
     "city:review": "node --import tsx scripts/render-city-review.mjs",
     "preview": "vite preview --host 0.0.0.0",
-    "vehicles:render-qa": "tsc --noEmit -p scripts/vehicle-render-qa/tsconfig.json && node scripts/vehicle-render-qa/run.mjs"
+    "vehicles:render-qa": "node --test scripts/vehicle-render-qa/checks.test.mjs && tsc --noEmit -p scripts/vehicle-render-qa/tsconfig.json && node scripts/vehicle-render-qa/run.mjs"
   },
   "dependencies": {
     "three": "0.180.0"
