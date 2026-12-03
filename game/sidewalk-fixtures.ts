@@ -1,10 +1,15 @@
 import { districtAt, HARBOR_STREET_FURNITURE, HARBOR_STREET_TREES } from './city-content';
 import { railwayAt } from './rail-network';
 import { drivewayAt } from './street-plan';
+import { SUPPLY_SITES } from './supplies';
 import type { Collider, WorldDefinition } from './core/types';
 
 type StreetProp = 'bin' | 'hydrant' | 'phone';
 const clearSite = (x: number, z: number, radius: number) => !drivewayAt(x,z,radius) && !railwayAt(x,z,radius);
+
+// Leave space for the supply prop and the player to approach its address.
+const clearsSupplySites = (x: number, z: number, halfWidth: number) =>
+  SUPPLY_SITES.every(site => Math.abs(site.x-x) > 1.3+halfWidth || Math.abs(site.z-z) > 1.3+halfWidth);
 
 /** The baked street meshes and the foot navigation index use the same placed bases. */
 export function sidewalkFixtures(roads: WorldDefinition['roads']) {
@@ -15,16 +20,17 @@ export function sidewalkFixtures(roads: WorldDefinition['roads']) {
     bases.push(Object.freeze({id:`foot-${kind}-${x}-${z}`,x,z,width,depth,height}));
   }
   function lamp(x:number, z:number, side:number, cool=false) {
-    if (!clearSite(x,z,.65)) {
+    const available = (at: number) => clearSite(x,at,.65) && clearsSupplySites(x,at,.45);
+    if (!available(z)) {
       const shifted = Array.from({length:32},(_,i)=>z+(Math.floor(i/2)+1)*(i%2 ? -1 : 1))
-        .find(at=>clearSite(x,at,.65) && roads.horizontal.every(road=>Math.abs(road-at)>14));
+        .find(at=>available(at) && roads.horizontal.every(road=>Math.abs(road-at)>14));
       if (shifted===undefined) return;
       z=shifted;
     }
     lamps.push({x,z,side,cool}); base('lamp',x,z,.9,.9,.6);
   }
   function prop(kind:StreetProp,x:number,z:number,radius:number,width:number,height:number) {
-    if (!clearSite(x,z,radius)) return;
+    if (!clearSite(x,z,radius) || !clearsSupplySites(x,z,width/2)) return;
     props.push({x,z,kind}); base(kind,x,z,width,width,height);
   }
   for (const x of roads.vertical) {
