@@ -30,6 +30,8 @@ export interface YardRehearsal {
   forkHeight: number;
   previousForkHeight: number;
   order: LiftOrder | null;
+  spareWaypoint?: number;
+  lastLiftProgress?: Vec2 & { height: number; order: LiftOrder; time: number };
   lane: Lane | null;
   outcome: Lane | 'disabled' | null;
   clear: boolean;
@@ -89,8 +91,11 @@ const onMark = (p: Vec2) => [YARD.cradle, YARD.overflow].some(mark => gap(p, mar
 export const canCallYardCrew = (y: YardRehearsal) => y.clear && !y.calledCrew && !y.pallet.attached
   && y.pallet.height === 0 && onMark(y.pallet);
 const nearLane: Rectangle = { x: 196.6, z: YARD.pallet.z, width: 19.8, length: 4.1, heading: 0 };
-const receivingOccupied = (y: YardRehearsal) => !!rectangleContact(vehicleRectangle(y.truck),
-  loadAt({ ...YARD.cradle, heading: YARD.pallet.heading }));
+const receivingMark = loadAt({ ...YARD.cradle, heading: YARD.pallet.heading });
+function receivingOccupied(y: YardRehearsal, vehicles: readonly VehicleState[]): boolean {
+  return vehicles.some(car => car !== y.lift && Math.abs(car.x - YARD.cradle.x) < maxVehicleRadius + 2 &&
+    Math.abs(car.z - YARD.cradle.z) < maxVehicleRadius + 2 && !!rectangleContact(vehicleRectangle(car), receivingMark));
+}
 
 function loadBlocked(load: Rectangle, s: GameState, y: YardRehearsal, index: WorldCollisionIndex): boolean {
   const radius = Math.hypot(load.width, load.length) / 2;
@@ -201,7 +206,7 @@ function moveRig(s: GameState, y: YardRehearsal, car: VehicleState, controls: Ga
       y.bumpTime = 1.6;
       const atPockets = isLift && !y.pallet.attached && alignment(car, y.pallet).seated;
       report('m11_obstruction', { x: car.x, z: car.z, text: atPockets ? 'Tines seated. Hold the lift control and raise.'
-        : isLift && y.pallet.attached && receivingOccupied(y) ? 'Receiving is occupied. Use the spare bay beside it.'
+        : isLift && y.pallet.attached && receivingOccupied(y, s.vehicles) ? 'Receiving is occupied. Use the spare bay beside it.'
         : hitLoad ? 'Load clearance. Back out and square up.'
         : crewInLane ? 'Give the floor crew room.' : hitPartner || streetCar ? 'The other vehicle is in this lane.'
         : escaped ? 'Stay on the marked yard routes.' : 'Mind the loading rail.' });
@@ -232,7 +237,20 @@ function alongApron(car: VehicleState, x: number, z: number, speed: number): Gam
   return { ...idle, throttle: clamp(correction * .9 + Math.sign(target) * .12, -1, 1), brake: 0 };
 }
 
-function partnerLift(y: YardRehearsal): GameInput {
+// Back through the shelter opening before turning around a truck in receiving.
+// These waypoints follow the lift centre. The pallet itself determines when to stop.
+const spareRoute = [{x:203.3,z:YARD.pallet.z},{x:206.8,z:36.6},{x:212,z:31.9},
+  {x:216.4,z:YARD.overflow.z},{x:YARD.overflow.x+YARD.forkReach,z:YARD.overflow.z}];
+
+function reverseTo(lift: VehicleState, to: Vec2, speed: number): GameInput {
+  const dx = to.x - lift.x, dz = to.z - lift.z;
+  const error = angle(Math.atan2(-dx, dz) - lift.heading);
+  const target = Math.min(speed, Math.hypot(dx, dz) * 1.1);
+  return { ...idle, brake: lift.speed > target + .15 ? .6 : 0,
+    throttle: lift.speed < target ? -.7 : 0, steer: clamp(-error * 2.6, -1, 1) };
+}
+
+function partnerLift(y: YardRehearsal, vehicles: readonly VehicleState[]): GameInput {
   if (!y.order) return idle;
   const lift = y.lift;
   if (y.order === 'approach') {
@@ -245,13 +263,26 @@ function partnerLift(y: YardRehearsal): GameInput {
     y.order = 'reverse';
   }
   if (y.order === 'reverse') {
-    const target = YARD.cradle.x + YARD.forkReach;
-    if (Math.abs(lift.x - target) > .18 || lift.speed > .32) return alongApron(lift, target, YARD.cradle.z, 1.65);
+    if (y.spareWaypoint === undefined && receivingOccupied(y, vehicles)) y.spareWaypoint = 0;
+    if(y.spareWaypoint!==undefined){
+      while(y.spareWaypoint<spareRoute.length-1 && lift.x>=spareRoute[y.spareWaypoint].x-.55)y.spareWaypoint++;
+      const target=spareRoute[y.spareWaypoint];
+      if(gap(y.pallet,YARD.overflow)>=1.2)return reverseTo(lift,target,1.65);
+      if(lift.speed>.32)return idle;
+    }else{
+      const target = YARD.cradle.x + YARD.forkReach;
+      if (Math.abs(lift.x - target) > .18 || lift.speed > .32) return alongApron(lift, target, YARD.cradle.z, 1.65);
+    }
     y.order = 'lower';
   }
   if (y.order === 'lower') {
     if (y.forkHeight > .015) return { ...idle, yardWork: true, throttle: -1 };
     y.order = 'park';
+  }
+  if(y.spareWaypoint!==undefined){
+    if(gap(lift,y.pallet)<YARD.forkReach+1.7)
+      return {...idle,brake:0,throttle:lift.speed<1.15?-.55:0};
+    y.order=null;return idle;
   }
   const parkingX = YARD.cradle.x + 4.7;
   if (Math.abs(lift.x - parkingX) > .16) return alongApron(lift, parkingX, YARD.cradle.z, 1.2);
@@ -265,7 +296,7 @@ function callLift(y: YardRehearsal, report: Report): void {
   if (facing && inAisle && y.pallet.attached) y.order = y.forkHeight < .72 ? 'raise' : 'reverse';
   else if (facing && inAisle && y.forkHeight < .16 && gap(y.pallet, YARD.pallet) < .35
     && y.lift.x >= y.pallet.x + 1.65 && y.lift.x <= YARD.cradle.x + 5) y.order = 'approach';
-  if (y.order) report('m11_call');
+  if (y.order) { y.spareWaypoint = undefined; y.lastLiftProgress = undefined; report('m11_call'); }
   else report('m11_take_lift', { text: 'Take Kian’s controls to finish this placement.' });
 }
 
@@ -310,12 +341,21 @@ export function stepYard(s: GameState, y: YardRehearsal, input: GameInput, dt: n
   }
   if (!isKian && input.yardWork && !y.workHeld) callLift(y, report);
   y.workHeld = !!input.yardWork;
-  const liftInput = isKian ? input : partnerLift(y);
+  const liftInput = isKian ? input : partnerLift(y, s.vehicles);
   if (liftInput.yardWork) liftForks(s, y, liftInput.throttle, dt, index, report);
   const truckInput = !isKian ? input : y.truck.x > YARD.stop.x && y.truck.x <= YARD.truck.x + .5
     ? alongApron(y.truck, YARD.stop.x, YARD.stop.z, 1.5) : idle;
   moveRig(s, y, y.truck, truckInput, drive, index, y.handling.truck, report);
   moveRig(s, y, y.lift, liftInput.yardWork ? idle : liftInput, drive, index, p.attached ? y.handling.loaded : y.handling.empty, report);
+  if (!isKian && y.order) {
+    const last = y.lastLiftProgress;
+    if (!last || last.order !== y.order || gap(y.lift, last) > .2 || Math.abs(y.forkHeight - last.height) > .08) {
+      y.lastLiftProgress = { x: y.lift.x, z: y.lift.z, height: y.forkHeight, order: y.order, time: s.time };
+    } else if (s.time - last.time > 2) {
+      y.order = null;
+      report('m11_take_lift', {text:'Lift route blocked. Move the truck or take Kian’s controls.'});
+    }
+  }
   if (!p.attached && p.height > 0) { p.fallSpeed += 9.81 * dt; p.height = Math.max(0, p.height - p.fallSpeed * dt); }
   // Kian speaks after the landing thud. The truck and horn can use the cleared lane immediately.
   if (p.previous.height > 0 && p.height === 0) y.clearanceAfter = s.time + PALLET_LANDING_SECONDS;
@@ -338,7 +378,7 @@ export function stepYard(s: GameState, y: YardRehearsal, input: GameInput, dt: n
   s.player.moving = active.speed > .25;
 }
 
-export function yardObjective(y: YardRehearsal): Objective {
+export function yardObjective(y: YardRehearsal, vehicles: readonly VehicleState[] = [y.truck, y.van, ...y.street]): Objective {
   const objective = (title: string, detail: string, label: string, target: Vec2 | null, progress: number): Objective =>
     ({ title, detail, label, target, progress });
   if (y.outcome === 'disabled') return objective('Vehicle disabled', 'Restart at the dock.', 'CROWN YARD', null, 0);
@@ -351,7 +391,7 @@ export function yardObjective(y: YardRehearsal): Objective {
       ? objective('Take the truck through', 'Blue cut or amber loop.', 'WEST GATE', YARD.exit, .6)
       : objective('Take the truck out', 'Amber goes wide. Kian can open the blue cut.', 'WIDE LOOP', { x: 185, z: 60 }, .15);
   }
-  if (y.pallet.attached) return receivingOccupied(y)
+  if (y.pallet.attached) return receivingOccupied(y, vehicles)
     ? objective('Use the spare bay', 'Lower the pallet inside the white corners.', 'SPARE BAY', YARD.overflow, .55)
     : objective('Set the pallet down', 'Reverse onto the stripes. Stop and lower.', 'RECEIVING', YARD.cradle, .55);
   if (y.clear) return objective('Switch to Mara', !y.calledCrew && onMark(y.pallet)

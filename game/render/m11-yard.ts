@@ -129,10 +129,15 @@ export class CrownYardSet {
 
   update(yard: YardRehearsal, alpha: number) {
     const p = yard.pallet, prev = p.previous, lerp = THREE.MathUtils.lerp;
-    this.pallet.position.set(lerp(prev.x, p.x, alpha), .155 + lerp(prev.height, p.height, alpha), lerp(prev.z, p.z, alpha));
     const delta = p.heading - prev.heading;
-    this.pallet.rotation.y = -(prev.heading + Math.atan2(Math.sin(delta), Math.cos(delta)) * alpha);
-    this.lamps.color.setHex(yard.clear ? 0x8becb5 : 0xffb661);
+    this.place(lerp(prev.x,p.x,alpha),lerp(prev.z,p.z,alpha),prev.heading+Math.atan2(Math.sin(delta),Math.cos(delta))*alpha,
+      lerp(prev.height,p.height,alpha),yard.clear);
+  }
+
+  place(x:number,z:number,heading:number,height:number,clear:boolean) {
+    this.pallet.position.set(x,.155+height,z);
+    this.pallet.rotation.y=-heading;
+    this.lamps.color.setHex(clear?0x8becb5:0xffb661);
   }
 
   dispose() {

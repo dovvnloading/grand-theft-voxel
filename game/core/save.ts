@@ -50,7 +50,7 @@ function readSafehouse(value: unknown, world: WorldDefinition, complete: boolean
   return h;
 }
 
-import { RATE_STAGES, type RateProgress } from '../retaliation-rate';
+import { isCrownWatch, RATE_STAGES, WATCH_POSTS, watchOnDuty, type RateProgress } from '../retaliation-rate';
 import { YARD } from '../m11-yard';
 
 function readRate(value:unknown,paid:Set<string>,approach:string|null):RateProgress|undefined {
@@ -73,7 +73,14 @@ function readRate(value:unknown,paid:Set<string>,approach:string|null):RateProgr
   if(handedBack!==undefined && stage!=='done')return fail('Premature lead handoff.');
   const escaped=p.escaped===undefined?undefined:boolean(p.escaped,'Crown pursuit');
   if(escaped && (!alarm || !after('shops')))return fail('Premature end of Crown pursuit.');
-  return {stage,gate,alarm,escaped,recognized,hurt:[...p.hurt],lane,share,cargo,crewAboard,handedBack,
+  let yardFloor:RateProgress['yardFloor'];
+  if(p.yardFloor!==undefined){
+    if(!after('shops'))return fail('Premature yard handoff.');
+    const floor=object(p.yardFloor,'Parked freight');
+    yardFloor={x:number(floor.x,'Pallet X',160,238),z:number(floor.z,'Pallet Z',5,76),
+      heading:number(floor.heading,'Pallet heading',-Math.PI*2,Math.PI*2),clear:boolean(floor.clear,'Cleared bay')};
+  }
+  return {stage,gate,alarm,escaped,recognized,hurt:[...p.hurt],lane,share,cargo,crewAboard,handedBack,yardFloor,
     maraWait:{x:number(wait.x,'Muster X',157,172),z:number(wait.z,'Muster Z',49,64)}};
 }
 export const SAVE_VERSION = 1;
@@ -309,20 +316,23 @@ function readPlayerPose(value: unknown, world: WorldDefinition): Checkpoint['pla
     z: number(pose.z, 'Player Z', world.bounds.minZ, world.bounds.maxZ),
     heading: number(pose.heading, 'Player heading', -Math.PI * 2, Math.PI * 2), vehicleId: pose.vehicleId as string | null };
 }
-function readActors(value: unknown, world: WorldDefinition, campaign: CampaignState): NpcSnapshot[] {
+function readActors(value: unknown, world: WorldDefinition, campaign: CampaignState, rate?:RateProgress): NpcSnapshot[] {
   const encounter = ['m03_reach_worker', 'm03_escort', 'm03_return', 'complete'].includes(campaign.stage);
   // Marr's two men are saved only while his trap is set or sprung.
   const courtesy = campaign.courtesy === 'paged' || campaign.courtesy === 'seized';
   if (value === undefined) { if (encounter) fail('The extraction actors are missing.'); return []; }
   const actorIds = [...(encounter ? ['m03-guard-1', 'm03-guard-2', 'm03-worker'] : []), ...(courtesy ? OFFICER_IDS : [])];
-  if (!Array.isArray(value) || value.length !== actorIds.length) fail('The extraction actor count is invalid.');
+  const onWatch=watchOnDuty(rate?.stage);
+  if (!Array.isArray(value) || value.length<actorIds.length || value.length>actorIds.length+(onWatch?WATCH_POSTS.length:0)) fail('The extraction actor count is invalid.');
   const fields = ['id', 'role', 'x', 'z', 'heading', 'health', 'mode', 'awareness', 'attackCooldown', 'actionTimer', 'stunTimer', 'searchTimer', 'damageCooldown', 'patrolIndex', 'lastKnown', 'vehicleId'];
   const result = (value as unknown[]).map((raw, index): NpcSnapshot => {
     const actor = object(raw, `Actor ${index + 1}`);
-    if (Object.keys(actor).some(key => !fields.includes(key)) || !actorIds.includes(String(actor.id))) fail('Unknown extraction actor.');
+    const watch=onWatch && isCrownWatch(actor.id);
+    if (Object.keys(actor).some(key => !fields.includes(key)) || !watch && !actorIds.includes(String(actor.id))) fail('Unknown extraction actor.');
     const worker = actor.id === 'm03-worker', officer = OFFICER_IDS.some(id => id === actor.id);
-    if (actor.role !== (worker ? 'worker' : officer ? 'officer' : 'guard')) fail('An extraction actor has the wrong role.');
-    const modes = worker ? ['waiting', 'following', 'riding', 'safe', 'downed']
+    const role=watch?'incident-hostile':worker?'worker':officer?'officer':'guard';
+    if (actor.role !== role) fail('An extraction actor has the wrong role.');
+    const modes = watch ? ['waiting','windup','stunned','chase','downed','retreat'] : worker ? ['waiting', 'following', 'riding', 'safe', 'downed']
       : officer ? campaign.courtesy === 'paged' ? ['waiting'] : ['chase', 'windup', 'stunned', 'retreat', 'downed']
         : ['patrol', 'suspicious', 'chase', 'windup', 'stunned', 'retreat', 'downed'];
     if (!modes.includes(String(actor.mode))) fail('An extraction actor mode is invalid.');
@@ -330,9 +340,9 @@ function readActors(value: unknown, world: WorldDefinition, campaign: CampaignSt
     if ((actor.mode === 'riding') !== (actor.vehicleId !== null)) fail('An actor has an inconsistent vehicle attachment.');
     const last = object(actor.lastKnown, 'Actor last known position');
     if (Object.keys(last).some(key => key !== 'x' && key !== 'z')) fail('Unknown actor position state.');
-    const patrolLimit = worker || officer ? 0 : M03_ENCOUNTER.guardPatrols[actor.id === 'm03-guard-1' ? 0 : 1].length - 1;
+    const patrolLimit = worker || officer || watch ? 0 : M03_ENCOUNTER.guardPatrols[actor.id === 'm03-guard-1' ? 0 : 1].length - 1;
     const snapshot: NpcSnapshot = {
-      id: actor.id as string, role: worker ? 'worker' : officer ? 'officer' : 'guard', mode: actor.mode as NpcSnapshot['mode'],
+      id: actor.id as string, role, mode: actor.mode as NpcSnapshot['mode'],
       x: number(actor.x, 'Actor X', world.bounds.minX, world.bounds.maxX), z: number(actor.z, 'Actor Z', world.bounds.minZ, world.bounds.maxZ),
       heading: number(actor.heading, 'Actor heading', -Math.PI * 2, Math.PI * 2), health: number(actor.health, 'Actor health', worker ? 1 : 0, 100),
       awareness: number(actor.awareness, 'Actor awareness', 0, 1), attackCooldown: number(actor.attackCooldown, 'Actor attack timer', 0, 60),
@@ -351,6 +361,7 @@ function readActors(value: unknown, world: WorldDefinition, campaign: CampaignSt
     return snapshot;
   });
   if (new Set(result.map(actor => actor.id)).size !== result.length) fail('An extraction actor is duplicated.');
+  if (actorIds.some(id=>!result.some(actor=>actor.id===id))) fail('A required extraction actor is missing.');
   if (['m03_reach_worker', 'm03_escort'].includes(campaign.stage) && campaign.m03Approach !== 'confront'
     && result.some(actor => actor.role === 'guard' && (actor.awareness >= 1 || ['chase', 'windup', 'stunned', 'retreat', 'downed'].includes(actor.mode)))) fail('The guard encounter contradicts the saved approach.');
   const worker = result.find(actor => actor.role === 'worker');
@@ -535,7 +546,7 @@ export function serializeSave(state: GameState): string {
   return JSON.stringify({ version: SAVE_VERSION, seed: state.seed, checkpoint: structuredClone(state.checkpoint), stats: { ...state.stats }, time: state.time, street:state.street.history });
 }
 /** Never deletes or replaces bad input. Callers can preserve it and offer another slot. */
-export function restoreSave(raw: string, world: WorldDefinition): GameState {
+export function decodeSave(raw: string, world: WorldDefinition) {
   if (typeof raw !== 'string' || raw.length === 0 || raw.length > 768_000) fail('The save is empty or too large.');
   let parsed: unknown;
   try { parsed = JSON.parse(raw); } catch { fail('The save could not be read.'); }
@@ -573,7 +584,6 @@ export function restoreSave(raw: string, world: WorldDefinition): GameState {
   const retaliation=readRate(cp.retaliation,paid,campaign.m03Approach);
   const night = readNight(cp.night,paid);
   const open=countyOpen({mission:missionState,campaign,night:night??{completed:{}}});
-  const baseWorld=world;
   if(open) world=openCountyWorld(world);
   const county=readCounty(cp.county,world,open,paid);
   const targetVehicle = cp.targetVehicle === undefined ? undefined : readVehicle(cp.targetVehicle, world, 'Crown', 0);
@@ -599,7 +609,7 @@ export function restoreSave(raw: string, world: WorldDefinition): GameState {
     if (!essential || !sameVehicle(essential, playerVehicle)) fail('The active campaign vehicle snapshots disagree.');
   }
   const playerPose = readPlayerPose(cp.playerPose, world);
-  const peds = readActors(cp.peds, world, campaign);
+  const peds = readActors(cp.peds, world, campaign, retaliation);
   const companionVehicle = cp.companionVehicle === undefined ? undefined : readVehicle(cp.companionVehicle, world, 'Companion vehicle', 1);
   if (peds.length && !playerPose) fail('The extraction player position is missing.');
   if (playerPose?.vehicleId !== null && playerPose?.vehicleId !== undefined) {
@@ -716,10 +726,16 @@ export function restoreSave(raw: string, world: WorldDefinition): GameState {
     distance: number(st.distance, 'Distance', 0, 1e9), collisions: number(st.collisions, 'Collisions', 0, 1e8, true), topSpeed: number(st.topSpeed, 'Top speed', 0, 300),
     pursuitsEscaped: number(st.pursuitsEscaped, 'Pursuits', 0, 1e8, true), completedJobs: number(st.completedJobs, 'Completed jobs', 0, 1e8, true),
   };
-  const state = createGame(baseWorld, seed);
-  state.street = newStreet(seed, readStreet(data.street,seed));
+  return {seed,time,checkpoint,stats,history:readStreet(data.street,seed)};
+}
+
+export function restoreSave(raw: string, world: WorldDefinition): GameState {
+  const {seed,time,checkpoint,stats,history}=decodeSave(raw,world);
+  const failures=checkpoint.mission.failures;
+  const state = createGame(world, seed);
+  state.street = newStreet(seed, history);
   state.checkpoint = checkpoint; state.stats = stats; state.time = time; state.tick = Math.floor(state.time * 60);
-  resetCheckpoint(state, baseWorld);
-  state.mission.failures = missionState.failures; state.checkpoint.mission.failures = missionState.failures;
+  resetCheckpoint(state, world);
+  state.mission.failures = failures; state.checkpoint.mission.failures = failures;
   return state;
 }

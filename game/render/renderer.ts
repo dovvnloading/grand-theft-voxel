@@ -29,7 +29,7 @@ import { VehicleSuspension } from './vehicle-suspension';
 import { WEAPONS as ARSENAL_WEAPONS } from '../arsenal';
 import { createVehicleMesh, createCharacterMesh, disposeModel, poseCharacter, poseCharacterAction, poseCharacterWeapon, poseVehicle, poseForkCarriage } from './models';
 import { CrownYardSet } from './m11-yard';
-import { rateOnFootKian } from '../retaliation-rate';
+import { rateOnFootKian, yardFloorFor } from '../retaliation-rate';
 import { ViolenceEffects, type BloodIntensity } from './violence-effects';
 import { VehicleEffects } from './vehicle-effects';
 import { ArchiveOverpassDeck } from './archive-overpass';
@@ -697,15 +697,17 @@ export class GameRenderer {
   render(state: GameState, input: GameInput, dt: number, alpha: number, titleMode: boolean, paused: boolean, climate: ClimateFrame = climateAt(state.time, true)): void {
     this.renderer.info.reset();
     if (paused) dt = 0;
-    if (!titleMode && state.yard) {
+    const yardFloor=yardFloorFor(state.retaliation);
+    if (!titleMode && (state.yard || yardFloor)) {
       if (!this.yardSet) {
         this.yardSet = new CrownYardSet();
         this.lighting.apply(this.yardSet.root);
         this.scene.add(this.yardSet.root);
       }
-      this.yardSet.update(state.yard, alpha);
+      if(state.yard)this.yardSet.update(state.yard,alpha);
+      else if(yardFloor)this.yardSet.place(yardFloor.x,yardFloor.z,yardFloor.heading,0,yardFloor.clear);
     }
-    if (this.yardSet) this.yardSet.root.visible = !titleMode && !!state.yard;
+    if (this.yardSet) this.yardSet.root.visible = !titleMode && !!(state.yard || yardFloor);
     if (!titleMode && state.safehouse.inside) {
       this.homeInterior ??= new SafehouseInterior(this.homeArt);
       this.homeInterior.draw(this.renderer, state, this.container.clientWidth, this.container.clientHeight, this.zoom);

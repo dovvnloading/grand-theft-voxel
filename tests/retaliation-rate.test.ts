@@ -4,10 +4,11 @@ import { createRetaliationChapter } from '../game/core/chapter';
 import { damageNpc } from '../game/core/actors';
 import { deployFootOfficer } from '../game/core/police-pursuit';
 import { restoreSave, serializeSave } from '../game/core/save';
-import { activeVehicle, EMPTY_INPUT, FIXED_STEP, interact, interactionPrompt, objectiveFor, stepGame } from '../game/core/simulation';
-import { rateView } from '../game/core/retaliation-rate';
+import { activeVehicle, captureCheckpoint, EMPTY_INPUT, FIXED_STEP, interact, interactionPrompt, objectiveFor, resetCheckpoint, stepGame } from '../game/core/simulation';
+import { rateCollisionWorld, rateView } from '../game/core/retaliation-rate';
+import { traceShot } from '../game/core/combat';
+import { actorLineOfSight, FOOT_RADIUS } from '../game/core/foot-navigation';
 import { pointVehicleContact, vehicleContact, vehicleObstacleContact } from '../game/core/vehicle-footprint';
-import { FOOT_RADIUS } from '../game/core/foot-navigation';
 import { sidewalkFixtures } from '../game/sidewalk-fixtures';
 import { MARR_MODEL } from '../game/m05-content';
 import type { GameInput, GameState, Vec2 } from '../game/core/types';
@@ -297,4 +298,127 @@ test('a pre-M11 campaign checkpoint gains the offer without changing its M03 res
   tick(restored);
   assert.equal(restored.retaliation?.stage,'terms');
   assert.equal(restored.campaign.m03Approach,'quiet');
+});
+
+test('the bumper starts the taking and both Continue and Recover repair an off-site dock save',()=>{
+  const s=gateShift();
+  walkTo(s,DOCK.staffed);use(s,/watchman/);
+  walkTo(s,{x:YARD.truck.x-6,z:YARD.truck.z});use(s,/wheel/);
+  assert.equal(s.retaliation!.stage,'taking');
+  const before=JSON.parse(serializeSave(s));
+  for(const stage of ['cab','taking','yard']){
+    const old=structuredClone(before);
+    old.checkpoint.retaliation.stage=stage;
+    for(const pose of [old.checkpoint.freightTruck,old.checkpoint.vehicle,old.checkpoint.playerPose]){
+      Object.assign(pose,{x:130,z:31});
+    }
+    const loaded=restoreSave(JSON.stringify(old),WORLD);
+    resetCheckpoint(loaded,WORLD);
+    assert.equal(loaded.retaliation!.gate,'staffed');
+    assert.deepEqual(loaded.rewardLedger,s.rewardLedger);
+    assert.equal(activeVehicle(loaded)?.x,stage==='yard'?YARD.threshold.x:YARD.truck.x);
+    tick(loaded);tick(loaded,{throttle:1},.65);
+    assert.ok(activeVehicle(loaded)!.x < (stage==='yard'?YARD.threshold.x:YARD.truck.x)-.4);
+  }
+  park(s,{x:130,z:31});tick(s);
+  assert.equal(s.yard,undefined,'a street west of the yard cannot arm the threshold');
+  const onFoot=structuredClone(before);
+  onFoot.checkpoint.retaliation.stage='cab';
+  Object.assign(onFoot.checkpoint.freightTruck,{x:130,z:31});
+  Object.assign(onFoot.checkpoint.vehicle,{x:130,z:31});
+  Object.assign(onFoot.checkpoint.playerPose,{x:124,z:31,vehicleId:null});
+  const recovered=restoreSave(JSON.stringify(onFoot),WORLD);
+  assert.equal(recovered.player.vehicleId,null);
+  use(recovered,/wheel/);
+  assert.equal(recovered.retaliation!.stage,'taking');
+});
+
+test('an unrelated city pursuit leaves the gate undecided and wounded watchmen survive reload',()=>{
+  const s=gateShift();
+  walkTo(s,{x:-320,z:-250});s.wanted.phase='search';s.wanted.lastKnown={x:s.player.x,z:s.player.z};
+  tick(s);
+  assert.equal(s.retaliation!.gate,null);
+  s.wanted.phase='clear';
+  walkTo(s,DOCK.front);use(s,/Artie/);tick(s);
+  const guard=s.peds.find(p=>p.id==='m11-watch-gate')!;
+  damageNpc(s,guard,13,'firearm',1,0,.1,()=>{},WORLD);
+  s.retaliation!.hurt.push(guard.id);
+  const other=s.peds.find(p=>p.id==='m11-watch-bay')!;
+  damageNpc(s,other,100,'firearm',1,0,.1,()=>{},WORLD);
+  captureCheckpoint(s,WORLD);
+  const recovered=restoreSave(serializeSave(s),WORLD);
+  tick(recovered);
+  assert.equal(recovered.peds.find(p=>p.id===guard.id)?.health,guard.health);
+  assert.equal(recovered.peds.find(p=>p.id===other.id)?.health,0);
+});
+
+test('Crown continues to fire at the truck during a loud yard escape',()=>{
+  const s=gateShift();takeTruck(s,'front');
+  const y=s.yard!, guard=s.peds.find(p=>p.id==='m11-watch-bay')!;
+  Object.assign(guard,{x:y.truck.x-7,z:y.truck.z,mode:'waiting',attackCooldown:0});
+  const after=s.eventSerial,health=y.truck.health;
+  tick(s,{brake:1},2);
+  assert.ok(s.events.some(e=>e.id>after && e.key==='m11_pursuer_shot'));
+  assert.ok(y.truck.health<health);
+});
+
+test('Kian delivers to the spare bay under his own power when the truck blocks receiving',()=>{
+  const s=gateShift();takeTruck(s,'staffed');
+  const y=s.yard!;
+  park(s,YARD.cradle);
+  tick(s,{yardWork:true,brake:1});
+  for(let i=0;i<3200 && y.order;i++)tick(s,{brake:1});
+  assert.equal(y.order,null,'Kian must finish and release the spare-bay order');
+  assert.ok(!y.pallet.attached && y.clear && Math.hypot(y.pallet.x-YARD.overflow.x,y.pallet.z-YARD.overflow.z)<1.5,
+    JSON.stringify({p:y.pallet,lift:[y.lift.x,y.lift.z,y.lift.heading],last:s.events.slice(-3).map(e=>e.text??e.key)}));
+});
+
+test('yard fixtures and market cover survive the exit and settling has priority beside a parked car',()=>{
+  const s=gateShift();takeTruck(s,'staffed');
+  const y=s.yard!;
+  y.outcome='wide';tick(s);
+  const saved=restoreSave(serializeSave(s),WORLD);
+  const world=rateCollisionWorld(saved,WORLD);
+  assert.ok(world.obstacles.every(Object.isFrozen),'static dock scenery must stay eligible for the shared collision index');
+  assert.equal(rateCollisionWorld(saved,world),world);
+  assert.ok(world.obstacles.some(o=>o.id==='m11-parked-pallet' && o.x===YARD.pallet.x));
+  assert.ok(world.obstacles.some(o=>o.id==='m11-lane-head'));
+  const shutter=world.obstacles.find(o=>o.id.startsWith('m11-shops-shutter'))!;
+  const from={x:shutter.x,z:shutter.z-1.1},to={x:shutter.x,z:shutter.z+1.1};
+  assert.equal(actorLineOfSight(from,to,world),false);
+  assert.equal(traceShot(saved,from,0,1,2.2,world).id,shutter.id);
+  park(saved,DOCK.shops);tick(saved);park(saved,DOCK.clinic);use(saved,/night shift/);
+  const other=saved.vehicles.find(c=>c.role==='parked' && c.id!==YARD.truck.id)!;
+  Object.assign(other,{x:359,z:-328.4,heading:0,driver:null,speed:0});
+  park(saved,DOCK.exchange);use(saved,/Unload/);
+  assert.equal(pointVehicleContact(saved.player,FOOT_RADIUS,other),null);
+  assert.equal(pointVehicleContact(saved.player,FOOT_RADIUS,saved.vehicles.find(c=>c.id===y.truck.id)!),null);
+  tick(saved);use(saved,/Split|lease/);
+  assert.equal(saved.retaliation!.stage,'done');
+  assert.equal(saved.player.vehicleId,null);
+});
+
+test('a loaded forklift pulls away in reverse on a partial controller trigger',()=>{
+  const s=gateShift();takeTruck(s,'staffed');
+  const y=s.yard!;
+  tick(s,{interact:true});tick(s,{},.55);
+  const x=YARD.pallet.x+YARD.forkReach;
+  Object.assign(y.lift,{x,z:YARD.pallet.z,vx:0,vz:0,speed:0});
+  tick(s,{yardWork:true,throttle:1},1);
+  assert.ok(y.pallet.attached);
+  tick(s,{throttle:-.58},1);
+  assert.ok(y.lift.x>x+.4);
+});
+
+test('Kian releases a blocked order when both receiving bays are occupied',()=>{
+  const s=gateShift();takeTruck(s,'staffed');
+  const y=s.yard!, parked=s.vehicles.find(car=>car.role==='parked' && car.id!==y.truck.id)!;
+  park(s,YARD.cradle);
+  Object.assign(parked,{...YARD.overflow,driver:null,vx:0,vz:0,speed:0});
+  tick(s,{yardWork:true,brake:1});
+  for(let i=0;i<2800 && y.order;i++)tick(s,{brake:1});
+  assert.equal(y.order,null);
+  assert.ok(s.events.some(e=>e.key==='m11_take_lift' && e.text?.includes('blocked')));
+  tick(s,{interact:true});
+  assert.equal(y.lead,'kian');
 });

@@ -11,12 +11,22 @@ export const YARD = {
   cradle: { x: 214, z: 37.4 },
   overflow: { x: 219, z: 32.7 },
   stop: { x: 210.2, z: 49 },
+  threshold: { x: 217.6, z: 49 },
   exit: { x: 167, z: 31 },
   forkReach: 1.88,
   tineHalfSpacing: .51,
   tineWidth: .30,
   maxLift: 1.42,
 } as const;
+
+// The marked departure lane is between the shelter's south wall and the freight stack.
+export function inLoadingBay(p: Vec2): boolean {
+  return p.x >= YARD.stop.x && p.x <= 232 && Math.abs(p.z - YARD.threshold.z) <= 5;
+}
+
+export function atDockThreshold(p: Vec2): boolean {
+  return inLoadingBay(p) && p.x <= YARD.threshold.x;
+}
 
 // Truck-width opening between the two stacks. The third rail closes the back of
 // the north stack. The narrow M03 pedestrian exit is chained during loading.

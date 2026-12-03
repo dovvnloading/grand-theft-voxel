@@ -1,6 +1,7 @@
 import { PedestrianFlow, steerStep, turnBody } from './pedestrian-flow';
 import { sidewalkDetour } from './sidewalk-detour';
 import { M03_ENCOUNTER } from '../m03-content';
+import { isCrownWatch, watchOnDuty } from '../retaliation-rate';
 import { clearFootSegment, findFootRoute } from './foot-navigation';
 import { resolveVehicleModel } from '../vehicle-catalog';
 import { crossesVehicle, pointVehicleContact, vehicleExitPositions } from './vehicle-footprint';
@@ -37,7 +38,8 @@ export function spawnM03Actors(s: GameState): void {
 export function actorSnapshots(s: GameState): NpcSnapshot[] {
   // Marr's men belong to a checkpoint only while the trap is set or sprung.
   const officers = s.campaign.courtesy === 'paged' || s.campaign.courtesy === 'seized';
-  const active = s.peds.filter(actor => !actor.role.startsWith('incident-') && (actor.role !== 'officer' || officers && !actor.pursuit?.carId))
+  const active = s.peds.filter(actor => isCrownWatch(actor.id) && watchOnDuty(s.retaliation?.stage) ||
+    !actor.role.startsWith('incident-') && (actor.role !== 'officer' || officers && !actor.pursuit?.carId))
     .map(({ previous, moving, path, pathIndex, repathTimer, reaction, attention, pursuit, ...snapshot }) => ({ ...snapshot, lastKnown: point(snapshot.lastKnown) }));
   // M11 works a later shift at the same yard. Keep the extraction record for old saves.
   if (!s.retaliation || active.some(actor => actor.id.startsWith('m03-'))) return active;

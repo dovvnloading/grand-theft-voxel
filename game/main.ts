@@ -61,11 +61,16 @@ let settings = readSettings();
 const mercerChapter = new URLSearchParams(location.search).get('chapter') === 'people-like-us';
 const rateChapter = new URLSearchParams(location.search).get('chapter') === 'm11';
 const yardLab = import.meta.env.DEV && new URLSearchParams(location.search).get('chapter') === 'm11-yard';
+const traceCheckpoints = rateChapter && new URLSearchParams(location.search).get('review') === 'mix';
 const chapterPrefix = rateChapter ? RATE_SAVE_PREFIX : MERCER_SAVE_PREFIX;
 const restored = readCheckpoint();
 let state = restored.state ?? createGame(WORLD);
 let menuState = createGame(WORLD, 1998);
 const ui = new GameUI(root, settings, restored.state !== null, () => audio.opening);
+if(rateChapter || restored.state?.retaliation) {
+  document.title = 'Rising Tides: Syndicate — People Like Us';
+  root.querySelector('.build-badge')!.innerHTML='<i></i> ACT II <b>PEOPLE LIKE US</b>';
+}
 if (mercerChapter) root.querySelector('#start-btn span')!.textContent='START · A BAD INVESTMENT';
 const arsenal = new ArsenalPicker(root, slot => { setArsenal(false); pendingWeaponSlot = slot; }, () => setArsenal(false));
 let renderer: GameRenderer;
@@ -216,6 +221,7 @@ function saveCheckpoint(): void {
   inventorySaveAt = performance.now();
   try {
     storeCheckpoint(localStorage, state, WORLD, activeSavePrefix);
+    if (state.retaliation && traceCheckpoints) performance.measure('m11.checkpoint.' + state.retaliation.stage, { start: inventorySaveAt });
     storedInventoryRevision = state.arsenal.inventoryRevision;
     storedStreetRevision = state.street.revision;
     storedSupplyTime = state.time;
@@ -974,7 +980,7 @@ function frame(now: number): void {
     }
   }
   const vehicle = activeVehicle(current);
-  const forecast = climateAt(current.time, true, settings.season, settings.weather);
+  const forecast = climateAt(current.time, current.city.freeRoam, settings.season, settings.weather);
   // Marr's meeting is set in the rain. With weather on auto, a front rolls in from his page until Mara breaks free.
   const rainScene = started && settings.weather === 'auto' && !current.city.freeRoam && (current.campaign.courtesy === 'paged' || current.campaign.courtesy === 'seized');
   if (!paused) storyRain = Math.max(0, Math.min(1, storyRain + (rainScene ? dt : -dt) / 8));
@@ -1080,7 +1086,7 @@ function initializeGame(): void {
     document.addEventListener('visibilitychange', updateAudioFocus, { signal: lifecycle.signal });
 
     stepGame(menuState, EMPTY_INPUT, FIXED_STEP, WORLD, renderer.groundViewBounds());
-    const climate = climateAt(menuState.time, true, settings.season, settings.weather);
+    const climate = climateAt(menuState.time, menuState.city.freeRoam, settings.season, settings.weather);
     renderer.render(menuState, EMPTY_INPUT, 0, 1, true, false, climate);
     if (restored.corrupt) ui.saveNotice(restored.state ? 'An older valid checkpoint is ready to continue. The unreadable save has been preserved.' : 'Your saved checkpoint could not be read. Its original data is preserved. You can start a new shift.');
     else if (restored.unavailable) ui.saveNotice('Browser storage is unavailable. You can play this session, but checkpoints will not persist after closing the tab.');

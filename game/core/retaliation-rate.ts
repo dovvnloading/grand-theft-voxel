@@ -1,5 +1,7 @@
-import { DOCK, RATE_STAGES, freightValue, gateStops, newRate, rateAvailable, type DockStop, type Gate, type RateStage } from '../retaliation-rate';
-import { YARD } from '../m11-yard';
+import { DOCK, RATE_STAGES, WATCH_POSTS, isCrownWatch, freightValue, gateStops, newRate, rateAvailable, yardFloorFor, type DockStop, type Gate, type RateStage } from '../retaliation-rate';
+import { atDockThreshold, YARD, YARD_RAILS } from '../m11-yard';
+import { clearFootSegment, FOOT_RADIUS } from './foot-navigation';
+import { distanceToVehicle, pointVehicleContact } from './vehicle-footprint';
 import { streetLineOfSight } from './street-senses';
 import { createActor } from './actors';
 import { applyPlayerDamage } from './combat';
@@ -11,6 +13,7 @@ import { worldCollisionIndex, type WorldCollisionIndex } from '../navigation';
 interface RateHooks {
   capture():void;
   truck():VehicleState;
+  enterTruck(truck:VehicleState):void;
   yard():void;
   pursuit():void;
   damage(car:VehicleState, amount:number, source:Vec2):void;
@@ -22,7 +25,7 @@ const carOf=(s:GameState)=>s.vehicles.find(v=>v.id===s.player.vehicleId);
 const inTruck=(s:GameState)=>s.player.vehicleId===YARD.truck.id;
 const open=(s:GameState)=>rateAvailable(s) && !s.city.active && !s.night.active && !s.safehouse.inside && !s.sideJob.active;
 const stageOf=(s:GameState)=>s.retaliation?.stage??'meeting';
-const watchPosts = [{id:'m11-watch-gate',x:172.6,z:39.4},{id:'m11-watch-bay',x:202,z:52}] as const;
+const onCrownProperty = (p:Vec2) => p.x>=DOCK.meeting.x-4 && p.x<=232 && p.z>=11 && p.z<=DOCK.south.z+3;
 
 function issueCrewArms(s:GameState){
   for(const id of ['sawn-off','heavy-pistol'] as const){
@@ -32,12 +35,11 @@ function issueCrewArms(s:GameState){
   }
 }
 
-function yardWatch(s:GameState,w:WorldDefinition,h:RateHooks){
+export function yardWatch(s:GameState,w:WorldDefinition,h:RateHooks){
   const q=s.retaliation!;
-  for(const post of watchPosts){
+  for(const post of WATCH_POSTS){
     let guard=s.peds.find(p=>p.id===post.id);
     if(!guard){
-      if(q.hurt.includes(post.id))continue;
       guard=createActor(post.id,'incident-hostile',post,-Math.PI/2);
       s.peds.push(guard);
     }
@@ -100,17 +102,25 @@ export function rateObjective(s:GameState):Objective|null {
   const nearest=alternative.reduce<DockStop>((best,k)=>distance(s.player,DOCK[k])<distance(s.player,DOCK[best])?k:best,alternative[0]);
   return {title,detail,target:stage==='cab' && truck?truck:DOCK[nearest],label:DOCK[nearest].label,progress};
 }
-function availableStop(s:GameState):DockStop|undefined {
+function availableStop(s:GameState,w:WorldDefinition):DockStop|undefined {
   if(!open(s))return;
   const stage=stageOf(s), car=carOf(s), pos=car??s.player;
   if(stage==='gate' && !car) return gateStops(s).find(k=>distance(pos,DOCK[k])<3.6);
-  if(stage==='books' && !car) return (['wages','lease'] as const).find(k=>distance(pos,DOCK[k])<3.1);
+  if(stage==='books' && !car){
+    const nearest=distance(pos,DOCK.wages)<=distance(pos,DOCK.lease)?'wages':'lease';
+    // Keep Use on a settlement choice all the way between the two tables.
+    if(distance(pos,DOCK[nearest])<=distance(DOCK.wages,DOCK.lease)/2+FOOT_RADIUS)return nearest;
+  }
   if((stage==='clinic'||stage==='exchange') && inTruck(s) && Math.abs(car!.speed)<2.8 && distance(pos,DOCK[stage])<12) return stage;
   if((stage==='meeting'||stage==='terms') && !car && distance(pos,DOCK[stage])<3.8) return stage;
-  if(stage==='cab' && !car && distance(pos,s.vehicles.find(v=>v.id===YARD.truck.id)??DOCK.cab)<5.6)return 'cab';
+  if(stage==='cab' && !car){
+    const truck=s.vehicles.find(v=>v.id===YARD.truck.id);
+    if(truck && truck.health>0 && truck.speed<5 && distanceToVehicle(pos,truck)<3.8 &&
+      clearFootSegment(pos,truck,rateCollisionWorld(s,w),.1))return 'cab';
+  }
 }
-export function ratePrompt(s:GameState):string|null {
-  const k=availableStop(s); if(!k)return null;
+export function ratePrompt(s:GameState,w:WorldDefinition):string|null {
+  const k=availableStop(s,w); if(!k)return null;
   switch(k){
     case 'meeting': return 'Meet Inez';
     case 'terms': return 'Take the truck without a release';
@@ -126,17 +136,34 @@ export function ratePrompt(s:GameState):string|null {
   }
 }
 function checkpoint(h:RateHooks){h.capture();h.emit('m11_checkpoint');}
+function settlementFooting(s:GameState,w:WorldDefinition):Vec2|undefined {
+  const world=rateCollisionWorld(s,w);
+  for(const desk of [DOCK.wages,DOCK.lease]){
+    for(const radius of [1.9,2.6]){
+      for(let i=0;i<8;i++){
+        const heading=i*Math.PI/4;
+        const p={x:desk.x+Math.sin(heading)*radius,z:desk.z+Math.cos(heading)*radius};
+        if(clearFootSegment(p,p,world,FOOT_RADIUS+.15) &&
+          s.vehicles.every(car=>!pointVehicleContact(p,FOOT_RADIUS+.3,car)) &&
+          s.peds.every(actor=>actor.vehicleId || distance(p,actor)>1.4) &&
+          s.crowd.every(actor=>distance(p,actor)>1.4))return p;
+      }
+    }
+  }
+}
 function gate(s:GameState,choice:Gate,h:RateHooks){
   const q=s.retaliation!;
   q.gate=choice;q.alarm=choice==='front';q.recognized=choice==='staffed';q.stage='cab';
+  const kianRide=carOf(s);
+  if(kianRide)kianRide.driver=null;
   Object.assign(s.player,q.maraWait,{vehicleId:null,moving:false,sprinting:false});
   h.truck();
   if(choice==='staffed')h.emit('m11_gate');
   if(choice==='front'){issueCrewArms(s);h.emit('m11_alarm');}
   checkpoint(h);
 }
-export function useRate(s:GameState,h:RateHooks):boolean {
-  const k=availableStop(s);if(!k)return false;
+export function useRate(s:GameState,w:WorldDefinition,h:RateHooks):boolean {
+  const k=availableStop(s,w);if(!k)return false;
   const q=s.retaliation??=newRate();
   switch(k){
     case 'meeting': q.stage='terms';h.emit('m11_terms');break;
@@ -145,17 +172,22 @@ export function useRate(s:GameState,h:RateHooks):boolean {
       Object.assign(s.player,{x:166,z:55,heading:0,moving:false,sprinting:false});
       break;
     case 'south':case 'staffed':case 'front':gate(s,k,h);return true;
-    case 'cab': {
-      const truck=h.truck();truck.driver='player';Object.assign(s.player,{x:truck.x,z:truck.z,heading:truck.heading,vehicleId:truck.id});
-      q.stage='taking';break;
-    }
+    case 'cab': h.enterTruck(h.truck());return true;
     case 'clinic':
       if(s.wanted.phase!=='clear')return true;
       q.stage='exchange';h.emit('m11_clinic');break;
     case 'exchange': {
+      q.stage='books';
+      const stand=settlementFooting(s,w);
+      if(!stand){
+        q.stage='exchange';
+        h.emit('m11_notice',{text:'The tables are blocked. Pull the truck forward and unload beside Roz.'});
+        return true;
+      }
       const truck=h.truck();truck.driver=null;truck.speed=truck.vx=truck.vz=0;
-      Object.assign(s.player,{x:DOCK.exchange.x,z:DOCK.exchange.z+2.6,vehicleId:null,heading:Math.PI,moving:false,sprinting:false});
-      q.stage='books';break;
+      const desk=distance(stand,DOCK.wages)<=distance(stand,DOCK.lease)?DOCK.wages:DOCK.lease;
+      Object.assign(s.player,stand,{vehicleId:null,heading:Math.atan2(desk.x-stand.x,stand.z-desk.z),moving:false,sprinting:false});
+      break;
     }
     case 'wages':case 'lease':
       if(!h.reward('m11_pay',0))return true;
@@ -165,10 +197,11 @@ export function useRate(s:GameState,h:RateHooks):boolean {
   }
   checkpoint(h);return true;
 }
-export function rateImpact(s:GameState,hit:GameEvent['impact']){
+export function rateImpact(s:GameState,hit:GameEvent['impact'],at:Vec2){
   const q=s.retaliation;
   if(!q || !hit || hit.damage<=0 || hit.instigatorId!=='player'&&hit.instigatorId!==s.player.vehicleId ||
-      !['civilian','npc'].includes(hit.targetKind) || !['gate','cab','taking','shops','clinic'].includes(q.stage))return;
+      !['civilian','npc'].includes(hit.targetKind) || !['gate','cab','taking','yard','shops','clinic'].includes(q.stage))return;
+  if((q.stage==='gate'||q.stage==='cab'||q.stage==='taking') && !onCrownProperty(at) && !isCrownWatch(hit.targetId))return;
   if(!q.hurt.includes(hit.targetId) && q.hurt.length<128) q.hurt.push(hit.targetId);
 }
 export function stepRate(s:GameState,w:WorldDefinition,h:RateHooks){
@@ -183,15 +216,16 @@ export function stepRate(s:GameState,w:WorldDefinition,h:RateHooks){
     return;
   }
   if(q.stage==='gate'||q.stage==='cab'||q.stage==='taking')yardWatch(s,w,h);
-  if(q.stage==='gate' && (s.wanted.phase!=='clear'||q.hurt.length)){gate(s,'front',h);return;}
-  if((q.stage==='cab'||q.stage==='taking') && !q.alarm && (q.hurt.length || s.wanted.phase!=='clear')){
+  const localAlarm=onCrownProperty(s.player) && (q.hurt.length>0 || s.wanted.phase!=='clear' && onCrownProperty(s.wanted.lastKnown));
+  if(q.stage==='gate' && localAlarm){gate(s,'front',h);return;}
+  if((q.stage==='cab'||q.stage==='taking') && !q.alarm && localAlarm){
     q.alarm=true;issueCrewArms(s);h.emit('m11_alarm');checkpoint(h);
   }
   const truck=s.vehicles.find(v=>v.id===YARD.truck.id);
   if(['cab','taking','shops','clinic','exchange'].includes(q.stage) && (!truck||truck.health<=0)){
     s.recoveryTimer=1.6;s.recoveryReason='m11_truck';h.emit('m11_notice',{text:'The freight truck is disabled. Returning to the last handoff.'});return;
   }
-  if(q.stage==='taking' && inTruck(s) && truck!.x<=DOCK.threshold.x){
+  if(q.stage==='taking' && inTruck(s) && atDockThreshold(truck!) && truck!.previous.x>=DOCK.threshold.x){
     q.stage='yard';checkpoint(h);h.yard();h.emit('m11_radio');return;
   }
   if(q.stage==='shops' && inTruck(s) && distance(truck!,DOCK.shops)<19){
@@ -212,6 +246,7 @@ export function finishRateYard(s:GameState,h:RateHooks){
     s.yard=undefined;s.recoveryTimer=1.5;s.recoveryReason='m11_yard';return;
   }
   q.lane=y.outcome;q.cargo=y.pallet.condition;q.crewAboard=y.crew.filter(m=>m.actor.vehicleId).length;
+  q.yardFloor={x:y.pallet.x,z:y.pallet.z,heading:y.pallet.heading,clear:y.clear};
   y.truck.driver='player';y.lift.driver=null;s.player.vehicleId=y.truck.id;
   q.stage='shops';s.yard=undefined;
   s.peds=s.peds.filter(p=>!p.id.startsWith('m11-watch-'));
@@ -264,18 +299,31 @@ const dockFootprints: Partial<Record<NightPropView['kind'], readonly [number, nu
   stretcher: [1.17, 2.55, 1.28], shutter: [3.47, .58, 2.8],
 };
 
-const dockWorlds = new WeakMap<GameState, {base: WorldCollisionIndex; scene: string; world: WorldDefinition}>();
+const dockWorlds = new WeakMap<GameState, {source: WorldDefinition; baseIndex: WorldCollisionIndex; scene: string; world: WorldDefinition}>();
 export function rateCollisionWorld(s: GameState, world: WorldDefinition): WorldDefinition {
-  if (!rateAvailable(s) || s.yard) return world;
+  if (!rateAvailable(s)) return world;
   const q = s.retaliation;
+  const floor=yardFloorFor(q);
   const scene = [stageOf(s), q?.gate, s.campaign.m03Approach, q?.alarm, q?.lane, q?.share,
-    q?.hurt.some(id => !id.startsWith('m11-watch-')), q?.maraWait.x, q?.maraWait.z].join('|');
-  const base = worldCollisionIndex(world), cached = dockWorlds.get(s);
-  if (cached?.base === base && cached.scene === scene) return cached.world;
+    q?.hurt.some(id => !isCrownWatch(id)), q?.maraWait.x, q?.maraWait.z, floor?.x,floor?.z,floor?.heading].join('|');
+  const cached = dockWorlds.get(s);
+  if (cached && world === cached.world) world = cached.source;
+  const baseIndex = worldCollisionIndex(world);
+  if (cached?.baseIndex === baseIndex && cached.scene === scene) return cached.world;
   const boxes: Collider[] = [];
+  if(floor){
+    boxes.push(...YARD_RAILS);
+    // While the lift is operating, stepYard moves the load and tests its oriented footprint.
+    if(!s.yard && q?.stage!=='yard'){
+      const cos=Math.abs(Math.cos(floor.heading)),sin=Math.abs(Math.sin(floor.heading));
+      boxes.push({id:'m11-parked-pallet',x:floor.x,z:floor.z,
+        width:YARD.pallet.width*cos+YARD.pallet.length*sin,
+        depth:YARD.pallet.length*cos+YARD.pallet.width*sin,height:1.25});
+    }
+  }
   for (const p of rateView(s)?.props ?? []) {
     const box = (part: string, dx: number, width: number, depth: number, height: number) =>
-      boxes.push(Object.freeze({id: p.id + part, x: p.x + dx, z: p.z, width, depth, height}));
+      boxes.push({id: p.id + part, x: p.x + dx, z: p.z, width, depth, height});
     if (p.kind === 'gate') {
       box('-hinge', -1.6, .68, .72, 1.46);
       box('-catch', 1.67, .15, .21, 1.01);
@@ -285,7 +333,9 @@ export function rateCollisionWorld(s: GameState, world: WorldDefinition): WorldD
       if (footprint) box('', 0, ...footprint);
     }
   }
+  // Navigation can reuse its spatial index only when every individual collider is immutable.
+  for (const box of boxes) Object.freeze(box);
   const physical = boxes.length ? Object.freeze({...world, obstacles: Object.freeze([...world.obstacles, ...boxes]) as Collider[]}) : world;
-  dockWorlds.set(s, {base, scene, world: physical});
+  dockWorlds.set(s, {source:world, baseIndex, scene, world:physical});
   return physical;
 }

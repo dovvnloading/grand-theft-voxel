@@ -1,6 +1,6 @@
 import { WEAPON_ORDER } from '../weapon-catalog';
-import { YARD } from '../m11-yard';
-import { constrainSouthGate, finishRateYard, rateCollisionWorld, rateImpact, rateObjective, ratePrompt, stepRate, useRate } from './retaliation-rate';
+import { atDockThreshold, inLoadingBay, YARD } from '../m11-yard';
+import { constrainSouthGate, finishRateYard, rateCollisionWorld, rateImpact, rateObjective, ratePrompt, stepRate, useRate, yardWatch } from './retaliation-rate';
 import { stageYard, stepYard, yardObjective, yieldToYardVehicles } from './m11-yard';
 import { HOME, atOpenHomeBay, freshSafehouse, type HomeRoom } from '../safehouse';
 import { freshStory, PLACES, REPO_CAR, SUPPLIER_TRUCK, storyBusy, yardRepairRate } from '../people-like-us';
@@ -307,7 +307,8 @@ function enterRateYard(s:GameState){
   Object.assign(s.player,{x:truck.x,z:truck.z,vehicleId:truck.id,heading:truck.heading});
 }
 function rateHooks(s:GameState,w:WorldDefinition){
-  return {truck:()=>ensureRateTruck(s), yard:()=>enterRateYard(s), capture:()=>captureCheckpoint(s,w),
+  return {truck:()=>ensureRateTruck(s), enterTruck:(truck:VehicleState)=>enterVehicle(s,truck,w),
+    yard:()=>enterRateYard(s), capture:()=>captureCheckpoint(s,w),
     reward:(id:string,n:number)=>rewardOnce(s,id,n),pursuit:()=>beginPursuit(s,2),
     damage:(car:VehicleState,n:number,from:Vec2)=>damageVehicleByWeapon(s,car,n,car.x-from.x,car.z-from.z),
     emit:(key:string,extra?:Partial<GameEvent>)=>emit(s,key==='m11_pursuer_shot'||extra?.impact?'combat':'mission',key,extra)};
@@ -390,11 +391,27 @@ export function captureCheckpoint(s: GameState, w: WorldDefinition) {
     s.peds = s.peds.filter(actor => !actor.id.startsWith('m03-'));
   }
 }
+/** Old builds allowed the ordinary door prompt and saved the dock handoff on a city street. */
+function repairDockCheckpoint(cp: Checkpoint): void {
+  const q = cp.retaliation, truck = cp.freightTruck;
+  if (!q || !truck || !['cab','taking','yard'].includes(q.stage)) return;
+  const driving = cp.playerPose ? cp.playerPose.vehicleId === truck.id : cp.vehicle.id === truck.id;
+  if (q.stage === 'cab' && driving) q.stage = 'taking';
+  if (q.stage === 'yard' ? atDockThreshold(truck) : inLoadingBay(truck) && !atDockThreshold(truck)) return;
+  const besideTruck = cp.playerPose?.vehicleId === null && distance(cp.playerPose, truck) <= 7;
+  const dock = q.stage === 'yard' ? YARD.threshold : YARD.truck;
+  const pose = {x:dock.x, z:dock.z, heading:YARD.truck.heading};
+  Object.assign(truck, pose);
+  if (cp.vehicle.id === truck.id) Object.assign(cp.vehicle, pose);
+  if (driving && cp.playerPose) Object.assign(cp.playerPose, pose);
+  else if (besideTruck && cp.playerPose) Object.assign(cp.playerPose, {x:dock.x-6,z:dock.z});
+}
 /** Transaction boundaries preserve cash and evidence across retries. */
 export function resetCheckpoint(s: GameState, w: WorldDefinition, recoverFires = false) {
   const inventoryRevision = s.arsenal.inventoryRevision;
   const street = newStreet(s.seed, s.street.history); street.revision = s.street.revision;
   const cp = structuredClone(s.checkpoint), events = s.events, serial = s.eventSerial, time = s.time, tick = s.tick, stats = s.stats, failures = s.mission.failures + 1;
+  repairDockCheckpoint(cp);
   Object.assign(s, createBaseGame(w, s.seed, s.seed)); s.palace = undefined; s.mission = { ...cp.mission, failures }; s.rewardLedger = [...cp.rewardLedger];
   s.street = street; restoreResidents(s);
   resetStoryScene(s); s.story = cp.story ? { ...cp.story } : freshStory();
@@ -1119,7 +1136,9 @@ function integrateCar(s: GameState, car: VehicleState, input: GameInput, dt: num
   if (input.handbrake) longitudinal *= Math.exp(-0.5 * dt);
   if (!car.driver && Math.abs(throttle) < 0.01) longitudinal *= Math.exp(-0.8 * dt);
   car.vx = nx * longitudinal + rx * lateral; car.vz = nz * longitudinal + rz * lateral;
-  if (Math.abs(car.vx) + Math.abs(car.vz) < 0.025) { car.vx = 0; car.vz = 0; }
+  // A loaded lift starts slowly in reverse. Let an engaged pedal build momentum across ticks.
+  const poweringLift = car.id === YARD.lift.id && car.health > 0 && Math.abs(throttle) > .08 && !brake && !input.handbrake;
+  if (!poweringLift && Math.abs(car.vx) + Math.abs(car.vz) < .025) { car.vx = 0; car.vz = 0; }
   car.x += car.vx * dt; car.z += car.vz * dt;
   const preImpactX = car.vx, preImpactZ = car.vz, contact = resolveVehicleWorld(car, w, index);
   damageVehicle(s, car, contact.impulse, car.x, car.z, car.vx - preImpactX, car.vz - preImpactZ, false, contact.surface); car.speed = Math.hypot(car.vx, car.vz);
@@ -1350,6 +1369,7 @@ function updatePursuit(s: GameState, dt: number, w: WorldDefinition, stopped: bo
   }
 }
 function nearestEnterable(s: GameState, w: WorldDefinition) {
+  w = rateCollisionWorld(s, w);
   const returned=s.story.stage==='m06_meal' || s.rewardLedger.includes('m06_pay');
   const dockPrep=s.retaliation?.stage==='cab'||s.retaliation?.stage==='taking';
   return s.vehicles.filter(car => !(dockPrep && (car.id===YARD.lift.id||car.id===YARD.van.id)) && !(returned && (car.id===REPO_CAR || car.id===SUPPLIER_TRUCK)) && car.health > 0 && car.speed < 5 && car.driver !== 'police' && car.role !== 'police' && distanceToVehicle(s.player, car) < 3.8 && clearFootSegment(s.player, car, w, .1))
@@ -1394,6 +1414,10 @@ function enterVehicle(s: GameState, car: VehicleState, w: WorldDefinition) {
   s.player.vehicleId = car.id; car.driver = 'player'; s.player.x = car.x; s.player.z = car.z; s.player.heading = car.heading;
   if (car.role === 'traffic') car.role = 'parked';
   emit(s, 'vehicle', 'enter_vehicle', { text: car.name, ref: alreadyRunning ? 'engine-running' : undefined });
+  if (car.id === YARD.truck.id && s.retaliation?.stage === 'cab') {
+    s.retaliation.stage = 'taking';
+    captureCheckpoint(s, w); emit(s, 'mission', 'm11_checkpoint');
+  }
   if (!s.city.freeRoam && car.id === 'crown' && s.mission.stage === 'collect') { setStage(s, 'escape'); emit(s, 'mission', 'target_entered'); beginPursuit(s); }
   if (!s.city.freeRoam && car.id === 'm01-recovery' && s.campaign.stage === 'm01_collect') { s.campaign.stage = 'm01_return'; captureCheckpoint(s, w); emit(s, 'mission', 'm01_collected'); }
   if (!s.city.freeRoam && car.id === 'm02-freight' && s.campaign.stage === 'm02_collect') { s.campaign.stage = 'm02_drive'; captureCheckpoint(s, w); emit(s, 'mission', 'm02_collected'); }
@@ -1533,7 +1557,7 @@ function interactHome(s: GameState, w: WorldDefinition): boolean {
 export function interactionPrompt(s: GameState, w: WorldDefinition): string | null {
   if (s.yard) return null;
   if (s.recoveryTimer > 0) return null;
-  const dock=ratePrompt(s);if(dock)return dock;
+  const dock=ratePrompt(s,w);if(dock)return dock;
   const nextStory = storyPrompt(s,w); if (nextStory) return nextStory;
   const home = homeInteraction(s, w);
   if (home || s.safehouse.inside) return home?.prompt ?? null;
@@ -1571,7 +1595,7 @@ export function interactionPrompt(s: GameState, w: WorldDefinition): string | nu
 }
 export function interact(s: GameState, w: WorldDefinition) {
   if (s.recoveryTimer > 0) return;
-  if(useRate(s,rateHooks(s,w)))return;
+  if(useRate(s,w,rateHooks(s,w)))return;
   if (useStory(s,w,peopleHooks(s,w))) return;
   if (interactHome(s, w) || s.safehouse.inside) return;
   if (countyOpen(s)) w=openCountyWorld(w);
@@ -1622,7 +1646,7 @@ export function interact(s: GameState, w: WorldDefinition) {
   const nearest = nearestEnterable(s, w); if (nearest) enterVehicle(s, nearest, w);
 }
 export function objectiveFor(s: GameState, w: WorldDefinition): Objective {
-  if (s.yard) return yardObjective(s.yard);
+  if (s.yard) return yardObjective(s.yard, s.vehicles);
   if (s.night.active) { const objective = nightObjective(s); if (objective) return objective; }
   const dock=rateObjective(s);if(dock)return {...dock,mission:'M11'};
   const nextStory = storyObjective(s);
@@ -1661,7 +1685,17 @@ export function stepGame(s: GameState, input: GameInput, dt: number, w: WorldDef
     stepYard(s, s.yard, input, dt, w, index, (car, controls, spec) => {
       integrateCar(s, car, controls, dt, w, index, spec);
     }, (key, extra) => emit(s, 'mission', key, extra));
-    if(s.retaliation && s.yard.outcome)finishRateYard(s,rateHooks(s,w));
+    if(s.retaliation){
+      const cover=rateCollisionWorld(s,w), hooks=rateHooks(s,w);
+      if(!s.yard.outcome && s.retaliation.alarm){
+        stepActors(s,dt,cover,(type,key,extra)=>{
+          emit(s,type,key,extra);
+          if(extra?.impact)rateImpact(s,extra.impact,{x:extra.x??s.player.x,z:extra.z??s.player.z});
+        });
+        yardWatch(s,cover,hooks);
+      }
+      if(s.yard.outcome)finishRateYard(s,hooks);
+    }
     stepCrowd(s, dt, w, (type, key, extra) => emit(s, type, key, extra), viewBounds);
     return;
   }
@@ -1692,10 +1726,11 @@ export function stepGame(s: GameState, input: GameInput, dt: number, w: WorldDef
     stepCoach(s,dt,hooks); return;
   }
   if (wasRiding) return;
+  const physical=rateCollisionWorld(s,w);
   const combatEmit = (type: GameEvent['type'], key: string, extra?: Partial<GameEvent>) => {
     emit(s, type, key, extra);
     const hit = extra?.impact;
-    rateImpact(s,hit);
+    if(hit)rateImpact(s,hit,{x:extra?.x??s.player.x,z:extra?.z??s.player.z});
     const intervention = hit?.targetKind === 'civilian' && samaritanHit(s,hit.targetId,
       hit.instigatorId === 'player' || hit.instigatorId === s.player.vehicleId,w,(t,k,e) => emit(s,t,k,e));
     if (!intervention && hit?.targetKind === 'civilian' && (hit.source === 'melee' || hit.source === 'firearm' || hit.source === 'fire' || hit.source === 'electric' || hit.source === 'explosion'
@@ -1704,9 +1739,9 @@ export function stepGame(s: GameState, input: GameInput, dt: number, w: WorldDef
   };
   const wasArmed = hasDrawnGun(s);
   const beforeFoot = { x: s.player.x, z: s.player.z };
-  const gunfire = (p: Vec2, radius: number) => { streetWitness(s,p,w,combatEmit); panicCrowd(s, p, radius, w); alertActorsToNoise(s, p, radius, combatEmit, w); recordWitnessedViolence(s, p, w, true, radius); };
+  const gunfire = (p: Vec2, radius: number) => { streetWitness(s,p,physical,combatEmit); panicCrowd(s,p,radius,physical); alertActorsToNoise(s,p,radius,combatEmit,physical); recordWitnessedViolence(s,p,physical,true,radius); };
   const firearmTrace = (from: Vec2, to: Vec2) => {
-    if (s.wanted.firedOnPeople || !firedOnPeople(s, from, to, w)) return;
+    if (s.wanted.firedOnPeople || !firedOnPeople(s, from, to, physical)) return;
     if (s.wanted.phase === 'clear') {
       if (!s.city.freeRoam && (!s.mission.completed && s.mission.stage !== 'offer' || courtesyOwnsHeat(s, from))) return;
       beginPursuit(s, 1, from);
@@ -1725,15 +1760,15 @@ export function stepGame(s: GameState, input: GameInput, dt: number, w: WorldDef
   if (input.equip && !equipWeapon(s, input.equip) && input.equip !== 'unarmed')
     emit(s, 'combat', 'weapon_unavailable', { text: s.safehouse.stowed.includes(input.equip) ? 'Stored in the steel cabinet at Flat 4.' : supplyLead(s, input.equip).text });
   else if (input.equip) s.combat.equipped = 'unarmed';
-  stepFootActions(s, input, dt, w, combatEmit);
-  stepArsenal(s, input, dt, w, { sizes: VEHICLE_SPECS, emit: combatEmit,
+  stepFootActions(s, input, dt, physical, combatEmit);
+  stepArsenal(s, input, dt, physical, { sizes: VEHICLE_SPECS, emit: combatEmit,
     hitCar: (car, amount) => damageVehicleByWeapon(s, car, amount), report: () => gunfire(activePosition(s), 48),
     firearmTrace: (weapon, from, to) => { if (isStreetFirearm(weapon)) firearmTrace(from, to); },
   });
   const catalogBefore = s.combat.equipped;
-  stepCombat(s, input, dt, w, combatEmit, {
-    damageNpc: (ped, damage, dx, dz, strength, source = 'firearm') => { damageNpc(s, ped, damage, source, dx, dz, strength, combatEmit, w); },
-    damageCivilian: (ped, damage, dx, dz, strength, source = 'firearm') => { damageCivilian(s, ped, damage, source, dx, dz, strength, combatEmit, 'player', w); },
+  stepCombat(s, input, dt, physical, combatEmit, {
+    damageNpc: (ped, damage, dx, dz, strength, source = 'firearm') => { damageNpc(s, ped, damage, source, dx, dz, strength, combatEmit, physical); },
+    damageCivilian: (ped, damage, dx, dz, strength, source = 'firearm') => { damageCivilian(s, ped, damage, source, dx, dz, strength, combatEmit, 'player', physical); },
     damageVehicle: (car, damage, dx, dz, source) => damageVehicleByWeapon(s, car, damage, dx, dz, source),
     noise: gunfire,
     firearmTrace: (weapon, from, to) => { if (isCatalogFirearm(weapon)) firearmTrace(from, to); },
@@ -1741,7 +1776,7 @@ export function stepGame(s: GameState, input: GameInput, dt: number, w: WorldDef
   const selected = input.weaponSlot === undefined ? undefined : WEAPON_ORDER[input.weaponSlot];
   const carriedSlot = selected && (selected === 'unarmed' || !s.safehouse.stowed.includes(selected));
   if (s.arsenal.equipped !== 'unarmed' && (carriedSlot || s.combat.equipped !== catalogBefore)) equipWeapon(s, 'unarmed');
-  const controlled = activeVehicle(s), physical = rateCollisionWorld(s, w), collisionIndex = worldCollisionIndex(physical);
+  const controlled = activeVehicle(s), collisionIndex = worldCollisionIndex(physical);
   const clearVehiclePoses = new Set<VehicleState>();
   for (const car of s.vehicles) {
     if (!car.driver && Math.abs(car.vx) + Math.abs(car.vz) < .025) {
@@ -1784,7 +1819,7 @@ export function stepGame(s: GameState, input: GameInput, dt: number, w: WorldDef
           damage, fatal: s.player.health === 0, strength: Math.min(1, hit.closingSpeed / 22) } });
     }
   }
-  stepVehicleFires(s, dt, w);
+  stepVehicleFires(s, dt, physical);
   stepSupplies(s, w, (text, weapon) => supplyPickedUp(s, w, text, weapon));
   if (!s.city.freeRoam && !s.city.active && !s.night.active) updateCampaign(s, dt, w);
   stepCrowd(s, dt, physical, combatEmit, viewBounds, input, {x:s.player.x-beforeFoot.x,z:s.player.z-beforeFoot.z}, true);
@@ -1805,12 +1840,12 @@ export function stepGame(s: GameState, input: GameInput, dt: number, w: WorldDef
   const ride = activeVehicle(s);
   const stopped = ride ? ride.speed < 1.15 && Math.abs(input.throttle) < .08
     : Math.hypot(input.moveX, input.moveZ) <= .05 && s.foot.dodgeTimer === 0 && s.foot.attackTimer === 0;
-  updatePursuit(s, dt, w, stopped, viewBounds);
+  updatePursuit(s, dt, physical, stopped, viewBounds);
   if (s.recoveryTimer > 0) return;
   if (!s.city.freeRoam && !s.city.active && !s.night.active) updateMission03(s, dt, w, mission03Hooks(s, w));
   if (!s.city.freeRoam) updateCourtesy(s, dt, w, courtesyHooks(s, w));
   if (s.story.stage!=='done' && storyBusy(s)) stepStory(s,dt,w,peopleHooks(s,w));
-  if(s.story.stage==='done')stepRate(s,w,rateHooks(s,w));
+  if(s.story.stage==='done')stepRate(s,physical,rateHooks(s,w));
   stepCity(s, dt, w, cityHooks(s, w));
   stepNightDirector(s, input, dt, w, cityHooks(s, w));
   stepCounty(s, dt, countyHooks(s,w));
