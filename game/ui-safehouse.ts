@@ -1,11 +1,11 @@
-import { sign } from './ui-art';
+import { menuHeading } from './ui-menu-print';
 import { WEAPONS as STREET, WEAPON_AMMO } from './arsenal';
 import { WEAPON_CATEGORIES, WEAPON_CATALOG } from './weapon-catalog';
 import { resolveVehicleModel } from './vehicle-catalog';
 import type { GameState } from './core/types';
 
 export const cabinetDialog = `<section id="cabinet-screen" class="modal cabinet-panel" role="dialog" aria-modal="true" aria-labelledby="cabinet-title" hidden>
-  <div class="modal-top"><div><span class="modal-eyebrow">WEST TENEMENTS / FLAT 4</span><h2 id="cabinet-title">Steel cabinet</h2></div><button class="close-button" data-action="close" aria-label="Close steel cabinet">${sign('close')}</button></div>
+  ${menuHeading('cabinet', 'cabinet-title', 'Steel cabinet', 'West Tenements / Flat 4', 'Close steel cabinet')}
   <div class="cabinet-tools"><label for="cabinet-filter">Equipment</label><select id="cabinet-filter"><option value="all">All equipment</option><option value="street">Street weapons</option>${WEAPON_CATEGORIES.map(c=>`<option value="${c.id}">${c.name}</option>`).join('')}</select></div>
   <div class="cabinet-columns"><section><h3>Carried <small id="carried-count"></small></h3><div id="carried-items" class="cabinet-items"></div></section><section><h3>In cabinet <small id="stowed-count"></small></h3><div id="stowed-items" class="cabinet-items"></div></section></div>
   <p id="cabinet-receipt" role="status" class="fine-print">Select an item to store or take it.</p>

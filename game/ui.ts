@@ -1,4 +1,5 @@
-import { sign } from './ui-art';
+import { openMenuPage } from './ui-menu-print';
+import { sign, interfaceArt } from './ui-art';
 import { homeRecord, renderCabinet } from './ui-safehouse';
 import { homeObjective, betweenJobs } from './core/safehouse';
 import { TEST_DONE } from './siren-test';
@@ -80,6 +81,8 @@ export class GameUI {
     this.refs['binding-list'].innerHTML = Object.entries(actions).map(([action, name]) => `<div><span id="bind-label-${action}">${name}</span><button data-action="bind" data-value="${action}" id="bind-${action}" aria-labelledby="bind-label-${action} bind-${action}">${keyLabel(settings.bindings[action as keyof Bindings])}</button></div>`).join('');
     root.querySelectorAll<HTMLElement>('[id^="bind-"]').forEach(el => this.refs[el.id] = el);
     root.addEventListener('click', e => {
+      const page = (e.target as HTMLElement).closest<HTMLElement>('[data-menu-page]');
+      if (page) { openMenuPage(page); return; }
       const button = (e.target as HTMLElement).closest<HTMLElement>('[data-action]');
       if (button) this.onAction(button.dataset.action!, button.dataset.value);
     }, { signal: this.abort.signal });
@@ -164,6 +167,7 @@ export class GameUI {
     else (document.activeElement as HTMLElement)?.blur();
     if (this.lastState) {
       this.updateJournal(this.lastState);
+      if (screen === 'pause') drawMap(this.refs['pause-map'] as HTMLCanvasElement, this.lastState, this.cachedRoute, false);
       if (screen === 'map') {
         drawMap(this.refs['full-map'] as HTMLCanvasElement, this.lastState, this.cachedRoute, true);
         this.mapFrame = 1;
@@ -552,11 +556,17 @@ export class GameUI {
     this.refs['home-route'].hidden = state.safehouse.stage !== 'home' || !!state.safehouse.inside || !betweenJobs(state);
     this.refs['home-route'].textContent = state.trackHome ? 'Clear route home' : 'Route home';
     const objective = objectiveFor(state, WORLD);
+    const art = state.safehouse.inside ? 'menus/cabinet' : state.mission.stage === 'offer' ? 'payphone' : 'ledger';
+    const missionArt = this.refs['pause-art'] as HTMLImageElement;
+    const source = interfaceArt(art + '.webp');
+    if (missionArt.getAttribute('src') !== source) missionArt.setAttribute('src', source);
     this.refs['pause-objective'].textContent = objective.title;
     this.refs['journal-title'].textContent = objective.title;
     const journal = objective.detail;
     const interactionKey = this.promptMode.startsWith('true:') ? 'Y' : keyLabel(this.settings.bindings.interact);
     this.refs['journal-text'].textContent = journal.replace(/(\bpress\s+)E\b/gi, `$1${interactionKey}`);
+    this.refs['pause-detail'].textContent = this.refs['journal-text'].textContent;
+    this.refs['pause-district'].textContent = this.refs.district.textContent;
     const last = this.log.at(-1);
     this.refs['journal-dialogue'].textContent = last ? `${last.speaker} — “${last.text}”` : 'Another night in Vesper Bay.';
     this.refs['transcript-count'].textContent = String(this.log.length);

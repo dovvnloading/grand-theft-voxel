@@ -10,6 +10,7 @@ import { HOME_CALL } from './safehouse';
 import { canReceiveHomeCall, transferCabinetItem } from './core/safehouse';
 import './armory.css';
 import './interface.css';
+import './menu-print.css';
 import { isWeapon, WEAPONS, WEAPON_IDS, type Equipment, type WeaponId } from './arsenal';
 import { equipWeapon } from './core/weapons';
 import { supplyLead, weaponReleased } from './supplies';

@@ -1,3 +1,4 @@
+import { menuHeading } from './ui-menu-print';
 import { sign } from './ui-art';
 import { AMMO, WEAPONS, WEAPON_AMMO, WEAPON_IDS, type WeaponId } from './arsenal';
 import { supplyLead, weaponReleased, type SupplySite } from './supplies';
@@ -9,8 +10,7 @@ export const lockerHud = `<button class="loadout-hud" id="loadout-hud" data-acti
   ${sign('case', 'locker-sign')}<img id="loadout-image" alt="" hidden><span class="loadout-readout"><small><kbd id="locker-key">B</kbd> LOCKER</small><b id="loadout-name">Holstered</b></span>
   <span class="loadout-count" id="loadout-count" title="Loaded / reserve ammunition"></span><i id="loadout-progress"></i></button>`;
 export const armoryDialog = `<section id="armory-screen" class="modal armory-panel" role="dialog" aria-modal="true" aria-labelledby="armory-title" hidden>
-  <header class="locker-header"><div><p>ROOK &amp; VENN &nbsp;/&nbsp; BREAKWATER</p><h2 id="armory-title">Weapon locker</h2></div>
-    <button class="locker-close" data-action="close" aria-label="Close weapon locker">${sign('close')}</button></header>
+  ${menuHeading('locker', 'armory-title', 'Weapon locker', 'Rook &amp; Venn / Breakwater', 'Close weapon locker')}
   <div class="locker-layout"><nav class="locker-rack" aria-label="Select a weapon to inspect">
   ${WEAPON_IDS.map(
     (id, i) => `<button class="locker-row" data-action="inspect-weapon" data-value="${id}" aria-pressed="false">

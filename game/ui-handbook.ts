@@ -1,0 +1,56 @@
+import { sign } from './ui-art';
+import { indexedMenu, menuHeading } from './ui-menu-print';
+
+export const guideDialog = indexedMenu('guide', 'Field guide',
+  menuHeading('wheel', 'guide-title', 'Field guide', 'Rook &amp; Venn / Driver handbook', 'Close field guide'), [
+    { label: 'Behind the wheel', icon: 'car', content: `<dl>
+      <dt><kbd data-binding="accelerate">W</kbd> <kbd data-binding="reverse">S</kbd></dt><dd>Accelerate / brake, then reverse</dd>
+      <dt><kbd data-binding="left">A</kbd> <kbd data-binding="right">D</kbd></dt><dd>Steer left / right</dd>
+      <dt><kbd data-binding="handbrake">SPACE</kbd></dt><dd>Handbrake. Release to regain grip.</dd>
+      <dt><kbd data-binding="interact">E</kbd></dt><dd>Enter / exit. Stop before getting out.</dd>
+      <dt><kbd data-binding="horn">H</kbd></dt><dd>Hold the horn</dd></dl>` },
+    { label: 'On foot', icon: 'walk', content: `<dl>
+      <dt><span class="movement-keys"><kbd data-binding="accelerate">W</kbd><kbd data-binding="left">A</kbd><kbd data-binding="reverse">S</kbd><kbd data-binding="right">D</kbd></span></dt><dd>Move around the city</dd>
+      <dt><kbd data-binding="sprint">SHIFT</kbd></dt><dd>Sprint</dd>
+      <dt><kbd data-binding="interact">E</kbd></dt><dd>Take the nearest car / interact</dd>
+      <dt>MOUSE / RS</dt><dd>Aim independently of movement</dd>
+      <dt><kbd data-binding="attack">F</kbd> / CLICK</dt><dd>Fire or strike in the aimed direction. Tap for the sidearm or scattergun; hold for the automatic. Solid cover and vehicles block shots.</dd>
+      <dt><kbd>1</kbd>–<kbd>4</kbd> / <kbd data-binding="weaponCycle">V</kbd></dt><dd>Choose unarmed, sidearm, automatic or scattergun. V cycles the loadout. Rebound number keys keep their assigned action.</dd>
+      <dt><kbd>B</kbd></dt><dd>Open the arsenal to browse and equip all 45 weapons and field items.</dd>
+      <dt><kbd data-binding="locker">L</kbd> / SHIFT+1–8</dt><dd>Street weapon locker: inspect supply leads or draw a street weapon you have found. 0 holsters everything. Mercer P9 and Quay M12 can also fire from a car with click or R3.</dd>
+      <dt><kbd data-binding="reload">X</kbd></dt><dd>Reload from your reserve. Restock on foot at the yard repair bay for $35 when the heat is clear.</dd>
+      <dt><kbd data-binding="handbrake">SPACE</kbd></dt><dd>Dodge in your movement direction. Wait for the ready indicator between dodges.</dd>
+      <dt><kbd data-binding="sneak">C</kbd></dt><dd>Hold to sneak. Cover blocks guard sight.</dd>
+      <dt><kbd data-binding="command">Q</kbd></dt><dd>Ask Kian to wait or follow within earshot.</dd></dl>` },
+    { label: 'City work', icon: 'map', content: `<p>Use the atlas to navigate to 12 repeatable courier, taxi, circuit and salvage tickets. You accept jobs at their pickup, using your own vehicle. Watch the clock and condition; a wreck or a missed deadline ends the ticket.</p>
+      <p>Case icons mark street weapons. Cartridges mark ammunition. Walk over loose supplies on foot and use the interact button at secured lockers.</p>
+      <p>Wrenches mark repairs. Crosses mark first aid. Outlined diamonds mark records you can collect on foot. Discover all six districts and spend your earnings keeping your ride on the road.</p>
+      <h3>READ THE NIGHT</h3>
+      <p><span class="inline-diamond">${sign('diamond')}</span> Gold marks your destination. Stop in the delivery bay and press <kbd data-binding="interact">E</kbd> to finish a job.</p>
+      <p><span class="inline-diamond secondary">${sign('beacon')}</span> Break line of sight to shake a tail. Buildings hide you. Keep away until the search clears.</p>
+      <p>Repairs at the yard are free during P00, then cost up to $60. Bring Kian home in Everybody Eats to reduce the yard price to $25. Finish Outstanding Balance to open Tess’s workshop at Bell Auto. If the Crown sedan is wrecked, recover its satchel. Use Restore Checkpoint in the pause menu to retry; arrest restores it automatically.</p>
+      <p>At Crown’s yard, suspicion rises when a guard sees you. Break the sightline to lose their attention. A bright guard windup gives you time to dodge. Kian walks around the same obstacles you do; stop a car near him and wait for him to board before driving away.</p><dl>
+      <dt><kbd>M</kbd> / <kbd>TAB</kbd></dt><dd>City atlas, contracts & mission journal</dd>
+      <dt><kbd>ESC</kbd></dt><dd>Pause / settings</dd>
+      <dt><kbd>R</kbd></dt><dd>Radio on / off</dd>
+      <dt><kbd>[</kbd> <kbd>]</kbd></dt><dd>Previous / next station while driving</dd>
+      <dt><kbd>+</kbd> <kbd>−</kbd></dt><dd>Camera zoom</dd></dl>` },
+    { label: 'Controller', icon: 'controller', content: `<h4>Driving</h4>LS steer · RT accelerate · LT brake / reverse · A handbrake · Y interact · X radio · L3 horn<h4>On foot</h4>LS move · RS aim · RT fire / strike · LT sneak · B dodge · A sprint · X follow / wait · Y interact<br>D-pad right next weapon · D-pad left unarmed · D-pad down reload · D-pad up arsenal · R3 street locker<br>Menu pause · View map · LB / RB zoom<br>
+      <h4>Menus</h4> D-pad / left stick move · A select · B back · Left / right adjust settings` },
+  ]);
+
+export const settingsDialog = indexedMenu('settings', 'Settings',
+  menuHeading('console', 'settings-title', 'Settings', 'Vesper Bay / Control desk', 'Close settings'), [
+    { label: 'Audio', icon: 'sound', content: `<label class="range-setting">MASTER VOLUME <output id="master-output">60%</output><input id="master" type="range" min="0" max="1" step="0.05"></label>
+      <label class="range-setting">RADIO VOLUME <output id="music-output">48%</output><input id="music" type="range" min="0" max="1" step="0.01"></label>` },
+    { label: 'Picture & access', icon: 'settings', content: `<label class="select-setting">GRAPHICS<select id="quality"><option value="high">HIGH · ambient occlusion & soft shadows</option><option value="low">PERFORMANCE · lighter effects</option></select></label>
+      <label class="select-setting">BLOOD EFFECTS<select id="bloodIntensity"><option value="full">FULL · spray, splatter & pools</option><option value="reduced">REDUCED · smaller splashes</option><option value="off">OFF</option></select></label>
+      <label class="range-setting">SUBTITLE SIZE <output id="subtitleScale-output">100%</output><input id="subtitleScale" type="range" min="0.85" max="1.5" step="0.05"></label>
+      <label class="check-setting"><input id="reducedMotion" type="checkbox"><span><b>REDUCED MOTION</b><small>Hide weather particles and turn off water animation, grain, camera shake and airborne blood motion.</small></span></label>
+      <label class="check-setting"><input id="reducedFlashes" type="checkbox"><span><b>REDUCED FLASHES</b><small>Steady emergency lights and suppress weapon flashes.</small></span></label>` },
+    { label: 'City weather', icon: 'harbor', content: `<label class="select-setting">SEASON<select id="season"><option value="auto">Automatic</option><option value="spring">Spring</option><option value="summer">Summer</option><option value="autumn">Autumn</option><option value="winter">Winter</option></select></label>
+      <label class="select-setting">FORECAST<select id="weather"><option value="auto">Changing fronts</option><option value="clear">Clear</option><option value="overcast">Overcast</option><option value="fog">Harbor fog</option><option value="rain">Rain</option><option value="storm">Thunderstorm</option><option value="snow">Snow</option></select></label>
+      <p class="fine-print">The city opens in autumn and cycles through the year. Choose a season or forecast to hold it.</p>` },
+    { label: 'Key bindings', icon: 'controller', content: `<label class="range-setting">STEERING SENSITIVITY <output id="sensitivity-output">100%</output><input id="sensitivity" type="range" min="0.5" max="1.5" step="0.05"></label><div id="binding-list" class="binding-list"></div><button class="text-button" data-action="reset-bindings">RESET CONTROLS ${sign('reset')}</button>
+      <p class="fine-print">Select a key to rebind it. Escape cancels. Arrow keys remain available. M, Tab, Esc, R and zoom keys are reserved.</p>` },
+  ]);

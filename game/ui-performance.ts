@@ -1,3 +1,4 @@
+import { menuHeading } from './ui-menu-print';
 import { sign } from './ui-art';
 import type { PerformanceCapture, PerformanceProgress } from './performance';
 
@@ -5,8 +6,7 @@ type Snapshot = ReturnType<PerformanceCapture['snapshot']>;
 
 export const performanceDialog = `
 <section id="performance-screen" class="modal performance-panel" role="dialog" aria-modal="true" aria-labelledby="performance-title" hidden>
- <div class="modal-top"><span class="modal-eyebrow">PLAYTEST / PERFORMANCE</span><button class="close-button" data-action="close" aria-label="Close performance check">${sign('close')}</button></div>
- <h2 id="performance-title">Performance check</h2>
+ ${menuHeading('gauges', 'performance-title', 'Performance check', 'Rook &amp; Venn / Road test', 'Close performance check')}
  <p class="modal-intro">Measure a minute behind the wheel. Compare the same route in High and Performance graphics to find the smoother ride.</p>
  <div class="capture-summary"><span id="performance-status" role="status">READY TO CAPTURE</span><span id="performance-duration">0 / 60 S</span></div>
  <progress id="performance-progress" max="60" value="0" aria-label="Active gameplay seconds captured"></progress>

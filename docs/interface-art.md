@@ -31,3 +31,101 @@ Use case: logo-brand. Flat icon atlas for an original fictional arcade video gam
 ### Station sleeves
 
 Use case: logo-brand. Exactly SIX square late-1990s independent radio station record sleeve illustrations side-by-side in a 3-column 2-row grid, landscape 3:2 sheet. Perfectly equal tile widths and heights, touching along straight boundaries with no gutters. Each tile one boldly designed symbol filling its square and a single dark ground, no text, no letters, no numbers. Art style: art-directed underground music packaging, torn-paper collage, dense ink and screenprint aging; bold graphic shapes and simple silhouettes that remain recognizable at 52px. Top left: BLUE HOUR late-night trip-hop, large crescent moon over three tiers of cobalt water reflections, indigo and ivory. Top middle: SAINT FM speed garage, disco mirrored sphere and halo, deep magenta and bubblegum ink. Top right: IRON RADIO industrial rock, large angular steel I-beam with a single welding spark on a rust red and amber field. Bottom left: WVB CIVIC public service AM, symmetrical limestone municipal clocktower on bottle green and mint. Bottom middle: DEAD AIR pirate jungle, crooked radio transmission tower sending alternating black/ivory/violet zigzag signals. Bottom right: general audio receiver with analog glowing orange needle and punched black speaker grille. Each design different composition, graphic texture; cohesive high-quality noir print for the same fictional city at night. No lettering anywhere, no lettering-like pictograms, no logos from existing brands.
+
+## Individual menu artwork
+
+The menu illustrations, five station covers, four surfaces and three button faces each have their own generated master. The payphone is a 1024 × 1536 portrait. Its production WebP preserves all source pixels. The menu keeps the full handset, cradle and cord inside the illustration frame at desktop and compact widths. The settings, bindings, map position, mission copy and equipment data are live game elements. The existing HUD pictograms continue to share their original atlas.
+
+Masters live in `public/interface`, `public/interface/menus` and `public/interface/stations`. The game uses smaller losslessly encoded display copies for materials, button faces and station thumbnails. Run `python tools/build-interface-copies.py` with Pillow to reproduce those copies. The pause map uses the game's street geometry and current route.
+
+### Corrected payphone
+
+A single print-ready vertical portrait illustration for an original 1998 docklands crime game. Subject: one mechanically accurate late-1990s North American outdoor coin-operated PAYPHONE, perfectly straight-on at eye level, the entire rectangular stainless steel phone box, handset and cord visible. Full composition of one asset only. The handset is RESTING VERTICALLY IN ITS CRADLE ON THE LEFT SIDE of the metal payphone. One single matte black molded telephone handset: top rounded earpiece and bottom rounded mouthpiece joined by one continuous thick narrow arched central grip, exactly two ends, receiver seated correctly against the hook at top. One uninterrupted short silver armored cord leaves ONLY the underside of the mouthpiece, hangs in a single simple U and connects to a socket in the metal body below the keypad. Right side has one coherent numeric metal keypad and one coin slot above it, small square coin return door below. Sea-green painted wharf wall frames the metal case. Sober, beautifully composed two-color lithographic industrial illustration, solid petroleum blue-green shadow shapes and warm off-white light, touches of muted traffic orange on the wall. Clean, economical ink, accurate product-drawing discipline. Cropped enough to read the phone at menu size, enough margin all sides for the whole cord and chassis. Flat frontal elevation, readable outlines and honest mechanical construction. No loose receiver, no handset dangling in space, no extra cord, no hand, no collage, no divided panels, no UI, no words or labels. Original art, no logos. Portrait 2:3.
+
+### menus/console
+
+One original stand-alone art asset, complete composition at native resolution. An art-directed 1998 American working port crime game. Precise object geometry, confident screenprinted shapes, petrol black shadow, warm paper, muted orange and moss. Concentrate on a single readable object, clear proportions and intentional light, minimal surface noise. No text or typography, no graphic frame. Square still life: straight-on recording mixer faceplate with exactly three parallel metal faders, aligned black slider caps, a single amber VU meter at upper right. Cut-paper industrial design on cream stock.
+
+### menus/wheel
+
+One original stand-alone art asset, complete composition at native resolution. An art-directed 1998 American working port crime game. Precise object geometry, confident screenprinted shapes, petrol black shadow, warm paper, muted orange and moss. Concentrate on a single readable object, clear proportions and intentional light, minimal surface noise. No text or typography, no graphic frame. Square cover: view from the driver's seat of a parked 1990s repo car, one single clean circular three-spoke steering wheel in foreground connected to steering column, dashboard and distant port beyond windshield, deep shadows.
+
+### menus/chart
+
+One original stand-alone art asset, complete composition at native resolution. An art-directed 1998 American working port crime game. Precise object geometry, confident screenprinted shapes, petrol black shadow, warm paper, muted orange and moss. Concentrate on a single readable object, clear proportions and intentional light, minimal surface noise. No text or typography, no graphic frame. Square illustration of a folded street plan of an industrial peninsula on a harbor desk, single clean diagonal fold and a few bold sienna roads on moss paper, one metal drafting divider on margin, no writing.
+
+### menus/gauges
+
+One original stand-alone art asset, complete composition at native resolution. An art-directed 1998 American working port crime game. Precise object geometry, confident screenprinted shapes, petrol black shadow, warm paper, muted orange and moss. Concentrate on a single readable object, clear proportions and intentional light, minimal surface noise. No text or typography, no graphic frame. Square industrial instrument portrait: a single round brass-rimmed analog gauge, one needle pointing up and right from a clear axis; black mechanical dial with ivory ticks on a navy workshop wall. No letters or digits.
+
+### menus/locker
+
+One original stand-alone art asset, complete composition at native resolution. An art-directed 1998 American working port crime game. Precise object geometry, confident screenprinted shapes, petrol black shadow, warm paper, muted orange and moss. Concentrate on a single readable object, clear proportions and intentional light, minimal surface noise. No text or typography, no graphic frame. Square straight-on portrait of a single open green steel equipment locker with an empty upper shelf, latch, hinges and a folded coat. Strong readable planar shadow.
+
+### menus/bag
+
+One original stand-alone art asset, complete composition at native resolution. An art-directed 1998 American working port crime game. Precise object geometry, confident screenprinted shapes, petrol black shadow, warm paper, muted orange and moss. Concentrate on a single readable object, clear proportions and intentional light, minimal surface noise. No text or typography, no graphic frame. Square side view of a single worn charcoal canvas field bag with flat flap and two brass buckles on cream workbench. Strap connects realistically to opposite ends and rests behind bag.
+
+### menus/cabinet
+
+One original stand-alone art asset, complete composition at native resolution. An art-directed 1998 American working port crime game. Precise object geometry, confident screenprinted shapes, petrol black shadow, warm paper, muted orange and moss. Concentrate on a single readable object, clear proportions and intentional light, minimal surface noise. No text or typography, no graphic frame. Square view of one old domestic olive steel two-door cabinet with one door open to reveal a shelf and worn work gloves on it, at home in a 1998 walk-up apartment. Honest simple geometry.
+
+### menus/roadside
+
+One original stand-alone art asset, complete composition at native resolution. An art-directed 1998 American working port crime game. Precise object geometry, confident screenprinted shapes, petrol black shadow, warm paper, muted orange and moss. Concentrate on a single readable object, clear proportions and intentional light, minimal surface noise. No text or typography, no graphic frame. Portrait 2:3. One abandoned boxy 1990s tow truck in profile at the edge of a misty highway near the harbor at night, static derrick folded over bed, one amber pool of streetlight.
+
+### ledger
+
+One original stand-alone art asset, complete composition at native resolution. An art-directed 1998 American working port crime game. Precise object geometry, confident screenprinted shapes, petrol black shadow, warm paper, muted orange and moss. Concentrate on a single readable object, clear proportions and intentional light, minimal surface noise. No text or typography, no graphic frame. Vertical 2:3 cover. Single closed brick-red clothbound account book on a folded street plan, a single brass ignition key on the book. Realistic bindings, stark lamplight, no lettering.
+
+### receiver
+
+One original stand-alone art asset, complete composition at native resolution. An art-directed 1998 American working port crime game. Precise object geometry, confident screenprinted shapes, petrol black shadow, warm paper, muted orange and moss. Concentrate on a single readable object, clear proportions and intentional light, minimal surface noise. No text or typography, no graphic frame. Wide 3:2 view of one physically correct late 1990s dashboard radio, horizontal illuminated analog dial, one brass knob each side, horizontal slots, carefully drawn chassis. Stark amber illumination, ink-black dash.
+
+### menus/ink
+
+One full-bleed square 1:1 material scan of dark petrol-green ink on uncoated stock. Orthographic face-on, absolutely uniform exposure and extremely subtle natural material texture across the entire surface. One standalone surface with no other subjects, pattern, borders or lighting gradients. Production texture for a late-1990s harbor game interface.
+
+### menus/paper
+
+One full-bleed square 1:1 material scan of warm ivory uncoated archival paper. Orthographic face-on, absolutely uniform exposure and extremely subtle natural material texture across the entire surface. One standalone surface with no other subjects, pattern, borders or lighting gradients. Production texture for a late-1990s harbor game interface.
+
+### menus/steel
+
+One full-bleed square 1:1 material scan of dull dark gunmetal brushed steel with fine horizontal milling. Orthographic face-on, absolutely uniform exposure and extremely subtle natural material texture across the entire surface. One standalone surface with no other subjects, pattern, borders or lighting gradients. Production texture for a late-1990s harbor game interface.
+
+### menus/enamel
+
+One full-bleed square 1:1 material scan of midnight green painted enamel. Orthographic face-on, absolutely uniform exposure and extremely subtle natural material texture across the entire surface. One standalone surface with no other subjects, pattern, borders or lighting gradients. Production texture for a late-1990s harbor game interface.
+
+### menus/plate-green
+
+One single extra-wide 6:1 flat rectangular industrial button faceplate, perfectly straight on, square corners. dark bottle-green enamel with a pale thin bezel. Fine restrained edge wear, one thin inner rule. Uniform completely blank center for live text. Fills width, tight margins. Transparent background, isolated individual asset. No letters, no screws, no shadows, no text, no decoration.
+
+### menus/plate-ivory
+
+One single extra-wide 6:1 flat rectangular industrial button faceplate, perfectly straight on, square corners. warm ivory face, strong thin vermilion stripe at far left. Fine restrained edge wear, one thin inner rule. Uniform completely blank center for live text. Fills width, tight margins. Transparent background, isolated individual asset. No letters, no screws, no shadows, no text, no decoration.
+
+### menus/plate-brass
+
+One single extra-wide 6:1 flat rectangular industrial button faceplate, perfectly straight on, square corners. muted golden brass face with a subtle russet line at its lower edge. Fine restrained edge wear, one thin inner rule. Uniform completely blank center for live text. Fills width, tight margins. Transparent background, isolated individual asset. No letters, no screws, no shadows, no text, no decoration.
+
+### stations/blue
+
+One complete square album cover, to the edges. Fictional 1998 pirate radio sleeve: large crescent moon over cobalt water under a midnight indigo sky. Bold underground cut paper and black ink print, a few big graphic shapes readable at 46 pixels, no typography, words, frame or brand.
+
+### stations/saint
+
+One complete square album cover, to the edges. Fictional 1998 pirate radio sleeve: mirrored disco sphere encircled by one pink halo against flat magenta. Bold underground cut paper and black ink print, a few big graphic shapes readable at 46 pixels, no typography, words, frame or brand.
+
+### stations/iron
+
+One complete square album cover, to the edges. Fictional 1998 pirate radio sleeve: one steel I-beam seen on end and a single welding spark on an oxide red ground. Bold underground cut paper and black ink print, a few big graphic shapes readable at 46 pixels, no typography, words, frame or brand.
+
+### stations/civic
+
+One complete square album cover, to the edges. Fictional 1998 pirate radio sleeve: one limestone municipal clocktower on a bottle-green ground. Bold underground cut paper and black ink print, a few big graphic shapes readable at 46 pixels, no typography, words, frame or brand.
+
+### stations/dead
+
+One complete square album cover, to the edges. Fictional 1998 pirate radio sleeve: one crooked pirate radio transmission tower against charcoal and ultraviolet. Bold underground cut paper and black ink print, a few big graphic shapes readable at 46 pixels, no typography, words, frame or brand.

@@ -1,4 +1,4 @@
-/* Hand-printed harbor signage. One alpha atlas serves both the HUD and the map. */
+/* Hand-printed harbor signage. The HUD and the map share their original alpha atlas. */
 .ui-sign {
   display: inline-block;
   width: 1.25rem;
@@ -100,25 +100,6 @@
 .modal-eyebrow, .arsenal-eyebrow, .modal h3:not([id]) { font-family: var(--typewriter); }
 .modal .close-button, .locker-close, .arsenal-close { color: var(--paper); border-radius: 0; }
 .close-button .ui-sign, .locker-close .ui-sign, .arsenal-close .ui-sign { width: 16px; height: 16px; }
-.modal.pause-panel {
-  display: grid;
-  grid-template-columns: minmax(160px, .72fr) minmax(320px, 1.28fr);
-  width: min(840px, 100%);
-  max-width: none;
-  padding: 0;
-}
-.pause-print { background: url('/interface/payphone.webp') center / cover no-repeat; }
-.show-journal .pause-print { background-image: url('/interface/ledger.webp'); }
-.pause-page { min-width: 0; padding: clamp(22px, 3.5vw, 44px); }
-.pause-page .modal-eyebrow { color: var(--gold); }
-.pause-page h2 { margin: 14px 0; }
-.pause-objective { background: #14201f; border-left-color: var(--gold); margin-bottom: 16px; }
-.pause-links { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); column-gap: 12px; margin: 17px 0; }
-.pause-links button { justify-content: flex-start; gap: 8px; min-height: 48px; font-size: 10px; letter-spacing: .025em; }
-.pause-links button > .ui-sign:first-child { color: var(--gold); width: 17px; height: 17px; }
-.pause-links .link-end, .pause-links button > span:last-child { margin-left: auto; }
-.pause-links .link-end { width: 11px; height: 11px; opacity: .55; }
-.pause-tabs { margin: 13px 0; gap: 16px; }
 .radio-display {
   min-height: 100px; padding: 18px;
   background: linear-gradient(90deg,#101a18f7 15%,#111a19ca 57%,#101a1870), url('/interface/receiver.webp') center 69% / cover;
@@ -151,9 +132,6 @@
   .title-deck { margin-top: 12px; }
   .title-footer { margin-bottom: max(14px, env(safe-area-inset-bottom)); font-size: 7px; }
   .title-footer > span:last-child { font-size: inherit; }
-  .modal.pause-panel { display: block; }
-  .pause-print { height: 72px; background-position: center 42%; }
-  .pause-page { padding: 20px; }
   .district-seal { width: 28px; height: 28px; }
   .location-lockup strong { font-size: 11px; }
   .heat-blocks > .ui-sign { width: 14px; height: 14px; }
@@ -184,7 +162,6 @@
   .vehicle-name, .condition-label, #wanted-status, #subtitle-speaker { font-size: 10px; }
   .vehicle-subline, .radio-readout, .radio-readout small { font-size: 9px; }
   .location-lockup > div > span { font-size: 9px; }
-  .pause-links button { font-size: 11px; }
 }
 @media (max-width: 600px) {
   .field-console {
@@ -234,17 +211,16 @@
   .field-console .touch-controls button { width: 100%; min-width: 0; min-height: 44px; height: 46px; padding: 2px; }
   .field-console .touch-controls [data-drive="interact"] { font: bold 13px var(--typewriter); }
   .atlas-key { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-  .pause-links button { font-size: 10px; }
 }
 
 .station-print, .radio-strip > .station-print {
-  width: 46px; height: 46px; background: url('/interface/presets.webp') 0 0 / 300% 200% no-repeat;
+  width: 46px; height: 46px; background: var(--station-art, url('/interface/display/stations/blue.webp')) center / cover no-repeat;
 }
 .radio-strip > .station-print { width: 30px; height: 30px; flex: none; box-shadow: none; }
-.station-print[data-station="saint-fm"] { background-position: 50% 0; }
-.station-print[data-station="iron-radio"] { background-position: 100% 0; }
-.station-print[data-station="wvb-civic"] { background-position: 0 100%; }
-.station-print[data-station="dead-air"] { background-position: 50% 100%; }
+.station-print[data-station="saint-fm"] { --station-art: url('/interface/display/stations/saint.webp'); }
+.station-print[data-station="iron-radio"] { --station-art: url('/interface/display/stations/iron.webp'); }
+.station-print[data-station="wvb-civic"] { --station-art: url('/interface/display/stations/civic.webp'); }
+.station-print[data-station="dead-air"] { --station-art: url('/interface/display/stations/dead.webp'); }
 .radio-strip.muted .station-print { filter: grayscale(1); opacity: .65; }
 .radio-preset { grid-template-columns: 46px 68px minmax(0,1fr) auto; gap: 10px; }
 @media (max-width: 600px) {

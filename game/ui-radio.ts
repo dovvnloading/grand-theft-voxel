@@ -1,11 +1,11 @@
+import { menuHeading } from './ui-menu-print';
 import { sign } from './ui-art';
 import { RADIO_STATIONS } from './radio-content';
 
 
 export const radioPanel = `
 <section id="radio-screen" class="modal radio-panel" role="dialog" aria-modal="true" aria-labelledby="radio-title" hidden>
- <div class="modal-top"><span class="modal-eyebrow">VESPER BAY / AM &amp; FM</span><button class="close-button" data-action="close" aria-label="Close radio dial">${sign('close')}</button></div>
- <h2 id="radio-title">Radio dial</h2>
+ ${menuHeading('receiver', 'radio-title', 'Radio dial', 'Vesper Bay / AM &amp; FM', 'Close radio dial')}
  <div class="radio-display"><div><strong id="radio-dial-name"></strong><span id="radio-dial-track" role="status" aria-live="polite"></span></div><button class="text-button" id="radio-dial-power" data-action="radio" aria-pressed="true"></button></div>
  <div class="radio-presets" aria-label="Station presets">
   ${RADIO_STATIONS.map(station => `
