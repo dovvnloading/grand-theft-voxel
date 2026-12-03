@@ -11,6 +11,8 @@ export const YARD = {
   stop: { x: 210.2, z: 49 },
   exit: { x: 167, z: 31 },
   forkReach: 1.88,
+  tineHalfSpacing: .51,
+  tineWidth: .30,
   maxLift: 1.42,
 } as const;
 

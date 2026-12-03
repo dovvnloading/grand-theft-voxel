@@ -29,7 +29,10 @@ export class CrownYardSet {
         const dx = b.x - a.x, dz = b.z - a.z, length = Math.hypot(dx, dz);
         const yaw = Math.atan2(dx, dz), rx = Math.cos(yaw), rz = -Math.sin(yaw);
         while (next < length) {
-          const x = a.x + dx * next / length, z = a.z + dz * next / length;
+          const x = a.x + dx * next / length;
+          // Keep the straight fork approach clear of route paint. The truck reads the cut along its edge.
+          const inForkAisle = chevrons && x > 183 && x < 199 && Math.abs(b.z - YARD.pallet.z) < .1;
+          const z = a.z + dz * next / length + (inForkAisle ? 2.05 : 0);
           for (const side of [-1, 1]) {
             ground.push([x + side * rx * .23, .188, z + side * rz * .23, .18, .024, .93, color, yaw - side * .55]);
           }
@@ -52,7 +55,7 @@ export class CrownYardSet {
         ground.push([mark.x, .235, mark.z + i * .56, .19, .018, 1.64, color, Math.PI * .3]);
     }
     // Polished strips from years of reversing the lift into receiving.
-    for (const side of [-1, 1]) ground.push([201.9, .228, YARD.cradle.z + side * .62, 18.4, .012, .22, 0xa1ada0]);
+    for (const side of [-1, 1]) ground.push([201.9, .228, YARD.cradle.z + side * 1.64, 18.4, .012, .13, 0x829189]);
     for (const rail of YARD_RAILS) {
       const wide = rail.width > rail.depth, along = wide ? rail.width : rail.depth;
       hardware.push([rail.x, .25, rail.z, rail.width, .45, rail.depth, 0x817e69]);
@@ -91,6 +94,12 @@ export class CrownYardSet {
       load.push([x + .39, 1.39, -.699, .33, .18, .025, chalk]);
       load.push([x - .27, 1.735, 0, .105, .035, 1.42, 0xc1884e]);
       for (const end of [-1, 1]) load.push([x - .27, 1.04, end * .712, .105, 1.4, .038, 0xc1884e]);
+      // Two witness marks above each entry face identify the fork pockets from the high street camera.
+      for (const end of [-1, 1]) {
+        const pocket = side * YARD.tineHalfSpacing;
+        load.push([pocket, 1.747, end * .55, .40, .025, .29, 0x363e3e]);
+        load.push([pocket, 1.767, end * .55, .25, .023, .25, 0xffefc5]);
+      }
     }
     this.pallet = this.batch(load, this.solids, true);
     this.root.add(this.pallet);

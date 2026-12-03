@@ -812,7 +812,7 @@ export class GameRenderer {
     }
     const displayedPosition = vehicle ? this.actors.get(vehicle.id)!.position : this.player.position;
     this.weapons.update(state,displayedPosition,dt,titleMode,this.reducedMotion,this.reducedFlashes);
-    this.playerRing.visible = !titleMode;
+    this.playerRing.visible = !titleMode && state.yard?.lead !== 'kian';
     this.playerRing.position.set(displayedPosition.x, .27, displayedPosition.z);
     this.playerRing.scale.setScalar(vehicle ? 1.75 : 1);
     (this.playerRing.material as THREE.MeshBasicMaterial).opacity = vehicle ? .16 : .65;
