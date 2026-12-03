@@ -39,21 +39,21 @@ export function actorLineOfSight(a: Vec2, b: Vec2, world: WorldDefinition): bool
 interface Graph { nodes: Vec2[]; edges: { to: number; cost: number }[][] }
 interface Cache { signature: string; regions: Map<string, Graph> }
 const graphs = new WeakMap<WorldDefinition, Cache>();
-function localGraph(from: Vec2, to: Vec2, world: WorldDefinition, index: WorldCollisionIndex, margin: number): Graph {
+function localGraph(from: Vec2, to: Vec2, world: WorldDefinition, index: WorldCollisionIndex, margin: number, radius: number): Graph {
   const minX = Math.floor((Math.min(from.x, to.x) - margin) / 80) * 80;
   const maxX = Math.ceil((Math.max(from.x, to.x) + margin) / 80) * 80;
   const minZ = Math.floor((Math.min(from.z, to.z) - margin) / 80) * 80;
   const maxZ = Math.ceil((Math.max(from.z, to.z) + margin) / 80) * 80;
   let cache = graphs.get(world);
   if (cache?.signature !== index.signature) { cache = { signature: index.signature, regions: new Map() }; graphs.set(world, cache); }
-  const key = `${minX}:${minZ}:${maxX}:${maxZ}`, existing = cache.regions.get(key);
+  const key = `${minX}:${minZ}:${maxX}:${maxZ}:${radius}`, existing = cache.regions.get(key);
   if (existing) return existing;
   const inside = (p: Vec2) => p.x >= minX && p.x <= maxX && p.z >= minZ && p.z <= maxZ;
   const candidates: Vec2[] = M03_ENCOUNTER.footNodes.filter(inside).map(p => ({ ...p }));
   // Local obstacle corners preserve narrow gates. The rest of the city is a
   // street backbone, not an all-pairs visibility graph over thousands of corners.
   for (const box of index.query(minX, minZ, maxX, maxZ)) for (const x of [-1, 1]) for (const z of [-1, 1]) {
-    const p = { x: box.x + x * (box.width / 2 + FOOT_RADIUS + .08), z: box.z + z * (box.depth / 2 + FOOT_RADIUS + .08) };
+    const p = { x: box.x + x * (box.width / 2 + radius + .1), z: box.z + z * (box.depth / 2 + radius + .1) };
     if (inside(p)) candidates.push(p);
   }
   for (const x of world.roads.vertical) if (x >= minX && x <= maxX) {
@@ -63,7 +63,7 @@ function localGraph(from: Vec2, to: Vec2, world: WorldDefinition, index: WorldCo
     for (let x = minX; x <= maxX; x += 40) candidates.push({ x, z });
   }
   const unique = new Set<string>(), nodes: Vec2[] = [];
-  const clear = (a: Vec2, b: Vec2) => clearIndexedRouteSegment(a, b, world, index, FOOT_RADIUS - .02);
+  const clear = (a: Vec2, b: Vec2) => clearIndexedRouteSegment(a, b, world, index, radius);
   for (const p of candidates) {
     const id = `${p.x.toFixed(3)}:${p.z.toFixed(3)}`;
     if (!unique.has(id) && clear(p, p)) { unique.add(id); nodes.push(p); }
@@ -80,7 +80,7 @@ function localGraph(from: Vec2, to: Vec2, world: WorldDefinition, index: WorldCo
 function localRoute(from: Vec2, to: Vec2, world: WorldDefinition, index: WorldCollisionIndex, margin = 24, radius = FOOT_RADIUS - .02): Vec2[] {
   const clear = (a: Vec2, b: Vec2) => clearIndexedRouteSegment(a, b, world, index, radius);
   if (clear(from, to)) return [{ ...from }, { ...to }];
-  const graph = localGraph(from, to, world, index, margin), nodes = [...graph.nodes, { ...from }, { ...to }];
+  const graph = localGraph(from, to, world, index, margin, radius), nodes = [...graph.nodes, { ...from }, { ...to }];
   const start = nodes.length - 2, finish = nodes.length - 1;
   const costs = nodes.map(() => Infinity), previous = nodes.map(() => -1), visited = new Set<number>();
   const startLinks = graph.nodes.flatMap((point, i) => clear(from, point) ? [{ to: i, cost: distance(from, point) }] : []);

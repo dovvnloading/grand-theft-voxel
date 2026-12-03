@@ -2,9 +2,9 @@ import type { Vec2 } from './types';
 
 /** Search a small strip of pavement around a blocked leg. Invoked only after
  * both ordinary passes fail. All edges use the live scene's clearance test. */
-export function sidewalkDetour(from: Vec2, end: Vec2, clear: (a: Vec2,b: Vec2)=>boolean): Vec2[] | undefined {
+export function sidewalkDetour(from: Vec2, end: Vec2, clear: (a: Vec2,b: Vec2)=>boolean, maxLength = 18): Vec2[] | undefined {
   const dx=end.x-from.x, dz=end.z-from.z, length=Math.hypot(dx,dz);
-  if (length<1 || length>18 || !clear(end,end)) return;
+  if (length<1 || length>maxLength || !clear(end,end)) return;
   const alongX=dx/length, alongZ=dz/length;
   const spacing=1.1, ahead=Math.ceil(length/spacing);
   // At most five metres to either side and two steps back to escape a corner.

@@ -1,8 +1,9 @@
 import { PedestrianFlow, steerStep, turnBody } from './pedestrian-flow';
+import { sidewalkDetour } from './sidewalk-detour';
 import { M03_ENCOUNTER } from '../m03-content';
 import { clearFootSegment, findFootRoute } from './foot-navigation';
 import { resolveVehicleModel } from '../vehicle-catalog';
-import { pointVehicleContact, vehicleExitPositions } from './vehicle-footprint';
+import { crossesVehicle, pointVehicleContact, vehicleExitPositions } from './vehicle-footprint';
 import { damageCivilian, panicCrowd } from './crowd';
 import { sweptVehiclePedestrianContact } from './pedestrian-impact';
 import { applyPlayerDamage, hasCombatStatus } from './combat';
@@ -195,20 +196,54 @@ export function stepFootActions(s: GameState, input: GameInput, dt: number, worl
 
 export function walkTo(ped: NpcState, target: Vec2, speed: number, dt: number, s: GameState, world: WorldDefinition, stop = .35): void {
   if (distance(ped, target) <= stop) { ped.moving = false; return; }
-  if (clearFootSegment(ped, target, world)) { ped.path = [point(target)]; ped.pathIndex = 0; }
-  else if (ped.repathTimer <= 0 || ped.path.length > 0 && distance(ped.path.at(-1)!, target) > 3) {
-    ped.path = findFootRoute(ped, target, world).slice(1); ped.pathIndex = 0; ped.repathTimer = .65;
+  const cars = s.vehicles.filter(car => Math.abs(car.x-ped.x)<22 && Math.abs(car.z-ped.z)<22);
+  const direct = clearFootSegment(ped,target,world);
+  const directWalk = direct && !cars.some(car => crossesVehicle(ped,target,car,.6));
+  const destination = ped.path.at(-1);
+  if (directWalk) {
+    if (ped.path.length !== 1 || !destination || destination.x !== target.x || destination.z !== target.z) {
+      ped.path = [point(target)];
+    }
+    ped.pathIndex = 0;
+  } else if ((destination && distance(destination,target)>3) || (ped.repathTimer<=0 &&
+      (!destination || distance(ped,destination)<=stop || !clearFootSegment(ped,ped.path[ped.pathIndex] ?? target,world)))) {
+    ped.path = direct ? [point(target)] : findFootRoute(ped,target,world).slice(1);
+    ped.pathIndex=0;
+    ped.repathTimer=.65;
   }
   let waypoint = ped.path[ped.pathIndex];
   while (waypoint && distance(ped, waypoint) < .3 && ped.pathIndex < ped.path.length - 1) waypoint = ped.path[++ped.pathIndex];
   if (!waypoint) { ped.moving = false; return; }
+  // Keep the intermediate corners until there is a clear walk past the car.
+  // Only plan a bypass when a parked vehicle obstructs the next few metres.
+  if (!directWalk && cars.length && ped.repathTimer<=0) {
+    const gap = distance(ped,waypoint);
+    const at = (along:number) => {
+      const t = Math.min(1,along/Math.max(.001,gap));
+      return {x:ped.x+(waypoint.x-ped.x)*t,z:ped.z+(waypoint.z-ped.z)*t};
+    };
+    const near = at(3);
+    if (cars.some(car => Math.hypot(car.vx,car.vz)<.25 && crossesVehicle(ped,near,car,.6))) {
+      const clear = (a:Vec2,b:Vec2) => clearFootSegment(a,b,world) && !cars.some(car=>crossesVehicle(a,b,car,.6));
+      for (const ahead of [7,11,16]) {
+        const end = at(ahead), bypass = sidewalkDetour(ped,end,clear);
+        if (bypass) {
+          const consumed = ahead>=gap ? 1 : 0;
+          ped.path.splice(ped.pathIndex,consumed,...bypass);
+          waypoint=ped.path[ped.pathIndex];
+          break;
+        }
+        if (ahead>=gap) break;
+      }
+      ped.repathTimer=.7;
+    }
+  }
   const dx = waypoint.x - ped.x, dz = waypoint.z - ped.z, length = Math.hypot(dx, dz), old = point(ped);
   const amount = Math.min(speed * dt, length);
   if (length > .001) {
     const bodies = PedestrianFlow.current(s)?.around(ped) ?? [];
     const strideX = dx / length * amount;
     const strideZ = dz / length * amount;
-    const cars=s.vehicles.filter(car=>Math.abs(car.x-ped.x)<14 && Math.abs(car.z-ped.z)<14);
     const step = steerStep(ped,strideX,strideZ,speed,bodies,(x,z) => {
       if (!clearFootSegment(ped,{x,z},world)) return false;
       const probeScale=Math.min(1,length)/Math.max(.001,Math.hypot(x-ped.x,z-ped.z));

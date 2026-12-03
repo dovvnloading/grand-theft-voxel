@@ -75,6 +75,22 @@ export function pointVehicleContact(point: Vec2, radius: number, car: VehiclePos
   const direction = z < 0 ? -1 : 1; return { nx: -rz * direction, nz: rx * direction, depth: end + radius };
 }
 
+/** Clip a walking segment against the expanded, oriented vehicle footprint. */
+export function crossesVehicle(from: Vec2, to: Vec2, car: VehiclePose, radius: number): boolean {
+  const spec = vehicleSpec(car), c = Math.cos(car.heading), s = Math.sin(car.heading);
+  const x = from.x-car.x, z = from.z-car.z, dx = to.x-from.x, dz = to.z-from.z;
+  let enter = 0, leave = 1;
+  function clips(origin: number, delta: number, extent: number) {
+    if (Math.abs(delta) < 1e-9) return Math.abs(origin) <= extent;
+    const first = (-extent-origin)/delta, last = (extent-origin)/delta;
+    enter = Math.max(enter, Math.min(first,last));
+    leave = Math.min(leave, Math.max(first,last));
+    return enter <= leave;
+  }
+  return clips(x*c+z*s, dx*c+dz*s, spec.width/2+radius) &&
+    clips(-x*s+z*c, -dx*s+dz*c, spec.length/2+radius);
+}
+
 export function distanceToVehicle(point: Vec2, car: VehiclePose): number {
   const spec = vehicleSpec(car), rx = Math.cos(car.heading), rz = Math.sin(car.heading);
   const dx = point.x - car.x, dz = point.z - car.z;

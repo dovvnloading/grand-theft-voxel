@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { CIVILIAN_CAST } from '../civilian-cast';
 import { buskerPulse } from '../busker';
+import { FIXED_STEP } from '../core/simulation';
 import { CROWD_VISIBLE_LIMIT, streetActivity, type CrowdPedestrian } from '../core/crowd';
 import type { GameState, Vec2, ViewBounds } from '../core/types';
 import { belongings, headwear, outerwear, umbrella, type VoxelPart } from './civilian-costume';
@@ -35,11 +36,22 @@ export function createStreetLife(scene: THREE.Scene) {
     mesh.setMatrixAt(written, matrix); mesh.setColorAt(written++, color);
   };
 
+  const gaits = new WeakMap<CrowdPedestrian, { x:number; z:number; time:number; phase:number; weight:number }>();
   function body(ped: CrowdPedestrian, time: number, alpha: number, rain: number) {
     const outfit = CIVILIAN_CAST[ped.role], activity = streetActivity(ped);
     const panic = ped.mode === 'panic', fallen = ped.mode === 'downed' || ped.mode === 'dead';
-    const gait = time * ped.walkSpeed * (panic ? 10.5 : 6.2) + ped.phase;
-    const stride = ped.moving && !fallen ? Math.sin(gait) * (panic ? .92 : .51) : 0;
+    const x = THREE.MathUtils.lerp(ped.previous.x, ped.x, alpha), z = THREE.MathUtils.lerp(ped.previous.z, ped.z, alpha);
+    let gait = gaits.get(ped);
+    if (!gait || time < gait.time || time - gait.time > .35) {
+      gait = {x,z,time,phase:ped.phase,weight:0}; gaits.set(ped,gait);
+    }
+    const elapsed = Math.max(0,time-gait.time);
+    const traveled = Math.min(Math.hypot(x-gait.x,z-gait.z),elapsed*(panic ? 6 : 3));
+    const pace = ped.moving && elapsed>0 ? Math.min(1,traveled/(elapsed*ped.walkSpeed)) : 0;
+    if (ped.moving) gait.phase += traveled*(panic ? 3.4 : 6.2);
+    gait.weight += (pace-gait.weight)*(1-Math.exp(-12*elapsed));
+    gait.x=x; gait.z=z; gait.time=time;
+    const stride = fallen ? 0 : Math.sin(gait.phase)*gait.weight*(panic ? .92 : .51);
     const beat = Math.sin(time * 1.8 + ped.phase), gesture = (.5 + .5 * beat) ** 3;
     const seated = ped.seated, sit = seated > .5, perform = activity === 'play';
     const pose = !panic && !fallen ? ped.streetPose ?? (ped.engaged ? ped.encounter?.pose : undefined) : undefined;
@@ -57,9 +69,8 @@ export function createStreetLife(scene: THREE.Scene) {
     const talking = social === 'talk' || (activity === 'talk' && turn === (ped.post?.groupSeat ?? 0));
     const pluck = Math.cos(2 * Math.PI * buskerPulse(time));
     const fall = fallen ? THREE.MathUtils.smoothstep(ped.downTime, 0, .18) : 0;
-    const x = THREE.MathUtils.lerp(ped.previous.x, ped.x, alpha), z = THREE.MathUtils.lerp(ped.previous.z, ped.z, alpha);
     const heading = angleLerp(ped.previous.heading, ped.heading, alpha);
-    const sway = perform ? pluck * .026 : (activity === 'listen' || social === 'listen') ? beat * .045 : talking ? gesture * .048 : stride * .027;
+    const sway = perform ? pluck * .026 : (activity === 'listen' || social === 'listen') ? beat * .045 : talking ? gesture * .048 : 0;
     const seatOffset = seated * .99, seatHeading = ped.post?.heading ?? heading;
     root.position.set(x - seatOffset * Math.sin(seatHeading), .095 + fall * .28, z + seatOffset * Math.cos(seatHeading));
     root.rotation.set(-fall * 1.53 - (kneel ? .19 : work ? .12 + beat * .045 : panic ? .12 : 0), -heading, fallen ? Math.sin(ped.phase) * fall * .12 : sway, 'YXZ');
@@ -145,7 +156,8 @@ export function createStreetLife(scene: THREE.Scene) {
       if (visible.length > CROWD_VISIBLE_LIMIT) visible.sort((a, b) =>
         (a.x - focus.x) ** 2 + (a.z - focus.z) ** 2 - (b.x - focus.x) ** 2 - (b.z - focus.z) ** 2);
       const count = Math.min(CROWD_VISIBLE_LIMIT, visible.length), blend = THREE.MathUtils.clamp(alpha, 0, 1);
-      for (let i = 0; i < count; i++) body(visible[i], state.time, blend, rain);
+      const poseTime = state.time + (blend-1)*FIXED_STEP;
+      for (let i = 0; i < count; i++) body(visible[i], poseTime, blend, rain);
       mesh.count = written;
       if (written && mesh.instanceColor) {
         mesh.instanceMatrix.clearUpdateRanges(); mesh.instanceMatrix.addUpdateRange(0, written * 16);

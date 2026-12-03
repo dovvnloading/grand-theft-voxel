@@ -2,6 +2,8 @@ import { CITY_LANDMARKS, HARBOR_STREET_FURNITURE, HARBOR_STREET_TREES, districtA
 import { CAMPAIGN_LOCATIONS } from '../campaign-content';
 import { clearIndexedRouteSegment, worldCollisionIndex } from '../navigation';
 import { clearFootSegment } from './foot-navigation';
+import { entersRoad } from './pedestrian-flow';
+import { sidewalkDetour } from './sidewalk-detour';
 import type { Vec2, WorldDefinition } from './types';
 
 export interface CrowdRoute { a: Vec2; b: Vec2; length: number; heading?: number }
@@ -32,12 +34,49 @@ export function sidewalkPlans(world: WorldDefinition): WalkPlan[] {
     ...HARBOR_STREET_TREES.map(([x, z]) => ({ left: x - 1, right: x + 1, top: z - 1, bottom: z + 1 })),
   ] : [];
   const buildings = worldCollisionIndex(world);
-  const walkable = ({ a, b }: CrowdRoute) => !exclusions.some(r => Math.max(a.x, b.x) >= r.left
-    && Math.min(a.x, b.x) <= r.right && Math.max(a.z, b.z) >= r.top && Math.min(a.z, b.z) <= r.bottom)
-    && clearIndexedRouteSegment(a, b, world, buildings, .65) && clearFootSegment(a, b, world, .48);
+  const offAprons = (a: Vec2, b: Vec2) => !exclusions.some(r => Math.max(a.x, b.x) >= r.left
+    && Math.min(a.x, b.x) <= r.right && Math.max(a.z, b.z) >= r.top && Math.min(a.z, b.z) <= r.bottom);
+  // Keep the original population slots and seed ordering when a lamp needs a bypass.
+  const walkable = ({a,b}: CrowdRoute) => offAprons(a,b) && clearIndexedRouteSegment(a,b,world,buildings,.65);
+  const pavement = (a: Vec2, b: Vec2) => offAprons(a,b) && !entersRoad(a,b.x,b.z,world) && clearFootSegment(a,b,world,.65);
+
+  function clearCorner(p: Vec2) {
+    if (clearFootSegment(p,p,world,.65)) return p;
+    for (const shift of [.35,.7,1.05,1.4]) {
+      for (const [dx,dz] of [[1,0],[-1,0],[0,1],[0,-1],[1,1],[-1,1],[1,-1],[-1,-1]]) {
+        const q = {x:p.x+dx*shift,z:p.z+dz*shift};
+        if (!entersRoad(p,q.x,q.z,world) && pavement(q,q)) return q;
+      }
+    }
+  }
   function add(legs: CrowdRoute[], closed: boolean, interval: number) {
     const length = legs.reduce((total, leg) => total + leg.length, 0);
-    if (length >= 6) plans.push({ legs, slots: Math.max(1, Math.round(length / interval)), closed });
+    if (length < 6) return;
+    const slots = Math.max(1, Math.round(length / interval));
+    if (legs.every(({a,b}) => clearFootSegment(a,b,world,.65))) {
+      plans.push({legs, slots, closed});
+      return;
+    }
+    const runs: CrowdRoute[][] = [[]];
+    const corners = [clearCorner(legs[0].a), ...legs.map(leg => clearCorner(leg.b))];
+    for (let i=0; i<legs.length; i++) {
+      const a=corners[i], b=corners[i+1];
+      const path = a && b && (pavement(a,b) ? [b] : sidewalkDetour(a,b,pavement,legs[i].length+4));
+      if (!a || !path) { runs.push([]); continue; }
+      let from=a;
+      for (const to of path) {
+        if (from.x!==to.x || from.z!==to.z) runs[runs.length-1].push(segment(from,to));
+        from=to;
+      }
+    }
+    const circuitIntact = closed && runs.length === 1;
+    if (closed && runs.length>1) runs[0]=[...runs.pop()!,...runs[0]];
+    // If the entire width is blocked, turn at the last reachable part of the block.
+    const corrected = runs.reduce((best, run) => {
+      const size = run.reduce((n,leg) => n+leg.length,0);
+      return size>best.size ? {legs:run,size} : best;
+    }, {legs:[] as CrowdRoute[],size:0});
+    if (corrected.size>=6) plans.push({legs:corrected.legs, slots, closed:circuitIntact});
   }
   for (let ix = 1; ix < xs.length; ix++) for (let iz = 1; iz < zs.length; iz++) {
     const x = (xs[ix - 1] + xs[ix]) / 2, z = (zs[iz - 1] + zs[iz]) / 2;
