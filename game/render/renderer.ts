@@ -40,6 +40,7 @@ import { WORLD } from '../world';
 import { CAMPAIGN_CONTACTS } from '../campaign-content';
 import { M03_ENCOUNTER } from '../m03-content';
 import { resolveVehicleModel } from '../vehicle-catalog';
+import { isAmbientVehicle, stableHash } from '../vehicle-paint';
 import { countyBedLoad } from '../county-businesses';
 import { WEAPONS, weaponDefinition } from '../weapon-catalog';
 import { isDetailedWeapon, WeaponPresentation } from './weapon-presentation';
@@ -738,7 +739,8 @@ export class GameRenderer {
       }
       if (!mesh) {
         const operator = entity.driver === 'mara' || entity.driver === 'kian' ? entity.driver : undefined;
-        mesh = createVehicleMesh(entity.kind, entity.color, entity.modelId, bedLoad, operator);
+        mesh = createVehicleMesh(entity.kind, entity.color, entity.modelId, bedLoad, operator,
+          isAmbientVehicle(entity.id) ? stableHash(entity.id) : undefined);
         if (entity.id === SUPPLIER_TRUCK) {
           const armband = new THREE.Group();
           armband.position.set(-(mesh.userData.width as number) * .49,1.71,-(mesh.userData.length as number) * .36);

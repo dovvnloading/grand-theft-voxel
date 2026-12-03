@@ -23,6 +23,8 @@ interface VehicleRig {
   body: THREE.BufferGeometry;
   glass?: THREE.Mesh<THREE.BufferGeometry, THREE.MeshStandardMaterial>;
   glassOriginal?: Float32Array;
+  /** Intact window colour, including any per-car tint. */
+  glassColor: number;
   damageKey: string;
   original?: { positions: Float32Array; colors: Float32Array };
   red?: THREE.MeshStandardMaterial;
@@ -110,7 +112,7 @@ function poseDamage(rig: VehicleRig, state: VehiclePoseState, length: number, wi
       }
     }
     glassPositions.needsUpdate = true;
-    rig.glass.material.color.setHex(burned ? 0x151c1c : wreck ? 0x1a2b2f : 0x173842);
+    rig.glass.material.color.setHex(burned ? 0x17191b : wreck ? 0x1e252c : rig.glassColor);
     rig.glass.material.emissiveIntensity = burned || wreck ? 0 : .4 * (1 - Math.max(frontDamage, leftDamage, rightDamage) * .75);
     rig.glass.material.roughness = .22 + Math.max(frontDamage, rearDamage, leftDamage, rightDamage) * .6;
   }
@@ -576,8 +578,11 @@ export function poseCharacterWeapon(model: THREE.Group, equipped: CharacterWeapo
 const cube = new THREE.BoxGeometry(1, 1, 1);
 const rubber = new THREE.MeshStandardMaterial({ color: 0x111a20, roughness: 0.95 });
 const trim = new THREE.MeshStandardMaterial({ color: 0x8caaa6, metalness: 0.65, roughness: 0.36 });
-const glass = new THREE.MeshStandardMaterial({ color: 0x173842, emissive: 0x10262d, emissiveIntensity: 0.4, metalness: 0.55, roughness: 0.22 });
-const cabin = new THREE.MeshStandardMaterial({ color: 0x243337, roughness: 0.9 });
+// Vehicle chrome, smoked glass and interiors stay neutral: no teal cast (AGENTS.md).
+const VEHICLE_GLASS = 0x1b2a3a;
+const vehicleTrim = new THREE.MeshStandardMaterial({ color: 0xa4a8ab, metalness: 0.65, roughness: 0.36 });
+const glass = new THREE.MeshStandardMaterial({ color: VEHICLE_GLASS, emissive: 0x111b27, emissiveIntensity: 0.4, metalness: 0.55, roughness: 0.22 });
+const cabin = new THREE.MeshStandardMaterial({ color: 0x2b2e31, roughness: 0.9 });
 const headlight = new THREE.MeshStandardMaterial({ color: 0xf4efbf, emissive: 0xffe7a2, emissiveIntensity: 2 });
 const taillight = new THREE.MeshStandardMaterial({ color: 0xda4c38, emissive: 0xcc3526, emissiveIntensity: 1.25 });
 const amber = new THREE.MeshStandardMaterial({ color: 0xf1b341, emissive: 0xff9d2e, emissiveIntensity: 1.4 });
@@ -587,7 +592,52 @@ const crateWood = new THREE.MeshStandardMaterial({ color: 0xb49a69, roughness: .
 const burlap = new THREE.MeshStandardMaterial({ color: 0xc6aa78, roughness: .92 });
 const galvanized = new THREE.MeshStandardMaterial({ color: 0xb6c4bf, roughness: .8 });
 // Construction palettes never escape into a returned model. Keep them reusable between spawns.
-const paletteMaterials = new Set<THREE.Material>([rubber, trim, glass, cabin, headlight, taillight, amber, white, logBark, crateWood, burlap, galvanized]);
+const paletteMaterials = new Set<THREE.Material>([rubber, trim, vehicleTrim, glass, cabin, headlight, taillight, amber, white, logBark, crateWood, burlap, galvanized]);
+
+/** Per-car street variety. Catalogue, mission and service vehicles keep their reference look. */
+interface StreetFinish { roughness: number; metalness: number; weathered?: boolean }
+const STREET_FINISHES: readonly StreetFinish[] = [
+  { roughness: .48, metalness: .29 }, { roughness: .34, metalness: .5 }, { roughness: .4, metalness: .36 },
+  { roughness: .7, metalness: .1, weathered: true },
+];
+const ROOF_TONES = [0xe4e2da, 0x1f2124, 0xc9ccce, 0x6e4a35] as const;
+const GLASS_TINTS = [VEHICLE_GLASS, VEHICLE_GLASS, 0x12161b, 0x1c2d4a] as const;
+const PRIMERS = [0x8b8d89, 0x6f6f6c, 0x8e4234] as const;
+const TWO_TONE_BODIES = new Set(['hatchback', 'sedan', 'wagon', 'coupe', 'suv', 'limousine', 'pickup', 'van']);
+const DOORS: Partial<Record<string, number>> = { hatchback: 2, sedan: 2, wagon: 2, suv: 2, limousine: 2, coupe: 1, fastback: 1, pickup: 1, van: 1 };
+type StreetExtra = 'rack' | 'roof-box' | 'roof-lamps' | 'roof-ladder' | 'roof-spoiler' | 'trunk-spoiler' | 'stripes' | 'pinstripe'
+  | 'band' | 'antenna' | 'primer' | 'visor' | 'mud-flaps' | 'bull-bar' | 'side-steps' | 'tonneau' | 'bed-box';
+const STREET_EXTRAS: Partial<Record<string, readonly StreetExtra[]>> = {
+  hatchback: ['rack', 'roof-box', 'roof-spoiler', 'stripes', 'pinstripe', 'antenna', 'primer'],
+  sedan: ['rack', 'trunk-spoiler', 'stripes', 'pinstripe', 'antenna', 'primer'],
+  wagon: ['rack', 'roof-box', 'pinstripe', 'antenna', 'primer', 'mud-flaps'],
+  limousine: ['pinstripe', 'antenna'],
+  coupe: ['stripes', 'pinstripe', 'primer'],
+  fastback: ['stripes', 'pinstripe', 'primer'],
+  convertible: ['stripes', 'pinstripe'],
+  suv: ['rack', 'roof-box', 'roof-lamps', 'bull-bar', 'side-steps', 'mud-flaps', 'pinstripe'],
+  pickup: ['bull-bar', 'side-steps', 'mud-flaps', 'tonneau', 'bed-box', 'visor'],
+  van: ['rack', 'roof-ladder', 'band', 'mud-flaps', 'visor'],
+  minibus: ['band', 'mud-flaps'],
+  bus: ['band', 'mud-flaps'],
+  'box-truck': ['band', 'mud-flaps', 'visor'],
+  'garbage-truck': ['mud-flaps', 'visor'],
+  flatbed: ['mud-flaps', 'visor'],
+  'tow-truck': ['mud-flaps', 'visor'],
+  tanker: ['mud-flaps', 'visor'],
+};
+const ROOF_EXTRAS = new Set<StreetExtra>(['rack', 'roof-box', 'roof-lamps', 'roof-ladder']);
+const BED_EXTRAS = new Set<StreetExtra>(['tonneau', 'bed-box']);
+
+/** Small deterministic generator, so a parked car looks the same every time it is rebuilt. */
+function streetRoller(seed: number): () => number {
+  let state = seed >>> 0;
+  return () => {
+    state = (state + 0x6d2b79f5) >>> 0;
+    let t = state; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
 const disposedModels = new WeakSet<THREE.Group>();
 
 /** Bake boxes into a handful of material groups. Preserve lamps that animate independently. */
@@ -707,16 +757,39 @@ function box(parent: THREE.Object3D, material: THREE.Material, x: number, y: num
   return mesh;
 }
 
-/** Original, texture-free fleet; physical dimensions come directly from the catalogue. */
-export function createVehicleMesh(kind: VehicleMeshKind, color?: number, modelId?: string,bedLoad?:CountyBedLoad, operator?: 'mara' | 'kian'): THREE.Group {
+/** Original, texture-free fleet; physical dimensions come directly from the catalogue.
+ * A `variation` seed gives an ambient civilian car its own finish, trim and accessories. */
+export function createVehicleMesh(kind: VehicleMeshKind, color?: number, modelId?: string,bedLoad?:CountyBedLoad, operator?: 'mara' | 'kian', variation?: number): THREE.Group {
   const definition = resolveVehicleModel({ kind, modelId });
   const { spec, visual } = definition;
   const w = spec.width, l = spec.length, h = visual.height;
   const style = visual.body, variant = visual.variant;
+  const trim = vehicleTrim;
   const g = new THREE.Group(); g.name = `vehicle-${definition.id}`;
+  const street = variation !== undefined && visual.livery === 'none' && !operator;
+  const roll = streetRoller(variation ?? 0);
+  const pick = <T>(items: readonly T[]): T => items[Math.floor(roll() * items.length)];
+  const solid = (hex: number) => new THREE.MeshStandardMaterial({ color: hex, roughness: .6 });
+  const finish = street ? pick(STREET_FINISHES) : STREET_FINISHES[0];
   const paint = new THREE.MeshStandardMaterial({ color: color ?? spec.color, metalness: .32, roughness: .4 });
+  // Two cars from one palette entry still differ slightly, as real paint and fading do.
+  if (street) paint.color.offsetHSL(0, (roll() - .5) * .06 - (finish.weathered ? .08 : 0), (roll() - .5) * .07);
   const darker = paint.clone(); darker.color.multiplyScalar(.68); darker.roughness = .55;
   const accent = new THREE.MeshStandardMaterial({ color: visual.accent, metalness: .2, roughness: .6 });
+  const rimStyle = street ? pick(['steel', 'steel', 'chrome', 'black', 'body'] as const) : 'steel';
+  const rim = rimStyle === 'chrome' ? solid(0xd4d7d9) : rimStyle === 'black' ? solid(0x26282b) : rimStyle === 'body' ? paint : trim;
+  const roofPaint = street && TWO_TONE_BODIES.has(style) && roll() < .22 ? solid(pick(ROOF_TONES)) : paint;
+  const glassTint = street ? pick(GLASS_TINTS) : VEHICLE_GLASS;
+  const extras = new Set<StreetExtra>();
+  if (street) {
+    const options = [...(STREET_EXTRAS[style] ?? [])].filter(extra =>
+      !(ROOF_EXTRAS.has(extra) && visual.roof !== 'plain') && !(BED_EXTRAS.has(extra) && bedLoad));
+    for (let count = pick([0, 1, 1, 2, 2, 3]); count > 0 && options.length; count--) {
+      const extra = options.splice(Math.floor(roll() * options.length), 1)[0];
+      const clash = [ROOF_EXTRAS, BED_EXTRAS].some(group => group.has(extra) && [...extras].some(chosen => group.has(chosen)));
+      if (!clash) extras.add(extra);
+    }
+  }
   const brakeLamp = taillight.clone();
   const wheelPivots: THREE.Group[] = [];
   const wheelRadii: number[] = [];
@@ -731,6 +804,9 @@ export function createVehicleMesh(kind: VehicleMeshKind, color?: number, modelId
   const radius = style === 'monster' ? .74 : style === 'tractor' ? .58 : style === 'forklift' ? .28 : twoWheels ? .33 : heavy ? .44 : .34;
   const deck = twoWheels ? .68 : style === 'monster' ? 1.46 : style === 'tractor' ? 1.02 : heavy ? 1.04 : .86;
   let roofY = h, roofZ = 0;
+  // Recorded by cab() and cargoBox() for later detail. The casts keep control flow from narrowing them to undefined.
+  let cabInfo = undefined as { z: number; length: number; width: number; top: number } | undefined;
+  let cargoInfo = undefined as { z: number; length: number; top: number } | undefined;
   const part = (material: THREE.Material, x: number, y: number, z: number, width: number, height: number, depth: number, name?: string): THREE.Mesh => {
     if (material !== glass) return box(g, material, x, y, z, width, height, depth, name);
     // Short, flush panes share one material batch but can fracture independently after a collision.
@@ -761,13 +837,16 @@ export function createVehicleMesh(kind: VehicleMeshKind, color?: number, modelId
     part(glass, 0, center + .035, z - length / 2 - .018, width * .91, height * .68, .04);
     if (!open) {
       part(glass, 0, center + .035, z + length / 2 + .018, width * .91, height * .6, .04);
-      part(paint, 0, top, z, width + .045, .12, length * .94);
+      part(roofPaint, 0, top, z, width + .045, .12, length * .94);
       for (const side of [-1, 1]) {
         part(glass, side * (width / 2 + .012), center + .035, z, .035, height * .65, length * .86);
         for (let pillar = 1; pillar < windows; pillar++) part(paint, side * (width / 2 + .036), center + .035,
           z - length / 2 + length * pillar / windows, .045, height * .84, .085);
       }
       roofY = top + .07; roofZ = z;
+      cabInfo ??= { z, length, width, top };
+      // Wiper arms rest on the windscreen base.
+      if (!industrial) for (const side of [-1, 1]) part(rubber, side * width * .2, center + .035 - height * .3, z - length / 2 - .055, width * .34, .025, .03);
     } else {
       const crossbar = part(paint, 0, top, z - length / 2, width, .075, .085);
       for (const side of [-1, 1]) {
@@ -779,6 +858,7 @@ export function createVehicleMesh(kind: VehicleMeshKind, color?: number, modelId
   };
   const cargoBox = (z: number, length: number, top = h, material: THREE.Material = paint) => {
     const height = Math.max(.5, top - deck);
+    cargoInfo ??= { z, length, top };
     part(material, 0, deck + height / 2, z, w * .95, height, length);
     part(darker, 0, top + .04, z, w * .97, .1, length + .04);
     for (const side of [-1, 1]) part(accent, side * w * .479, deck + height * .45, z, .035, .13, length * .93);
@@ -814,7 +894,7 @@ export function createVehicleMesh(kind: VehicleMeshKind, color?: number, modelId
       box(pivot, rubber, 0, 0, bandZ, width, halfHeight * 2, r * .36);
     }
     for (const side of (twoWheels ? [-1, 1] : [Math.sign(x) || 1])) {
-      box(pivot, trim, side * (width / 2 + .012), 0, 0, .025, r * 1.1, r * 1.1);
+      box(pivot, rim, side * (width / 2 + .012), 0, 0, .025, r * 1.1, r * 1.1);
       box(pivot, darker, side * (width / 2 + .03), 0, 0, .025, r * .37, r * .37);
     }
     g.add(pivot); wheelPivots.push(pivot); wheelRadii.push(r);
@@ -830,6 +910,10 @@ export function createVehicleMesh(kind: VehicleMeshKind, color?: number, modelId
       part(trim, side * w * .36, .39, l * .18, .09, .1, l * .4);
     }
     part(trim, 0, 1.15, -l * .27, w * .93, .07, .08);
+    for (const side of [-1, 1]) {
+      part(trim, side * w * .4, 1.24, -l * .27, .03, .14, .03);
+      part(darker, side * w * .4, 1.33, -l * .27, .1, .05, .07);
+    }
     bikeHeadlightMount = part(accent, 0, 1.03, -l * .3, w * .45, .27, .16);
     if (style === 'scooter') {
       part(paint, 0, .74, -l * .24, w * .68, .62, l * .16);
@@ -929,6 +1013,10 @@ export function createVehicleMesh(kind: VehicleMeshKind, color?: number, modelId
           part(glass, side * w * .47, h * .74, z, .045, h * .27, l * .68 / windows);
         }
         part(accent, 0, h * .93, -l * .475, w * .62, h * .1, .05);
+        for (const side of [-1, 1]) {
+          part(trim, side * (w * .465 + .03), h * .66, -l * .455, .06, .05, .05);
+          part(darker, side * (w * .465 + .08), h * .6, -l * .455, .07, .32, .1);
+        }
         part(darker, 0, h + .04, 0, w * .92, .1, l * .91);
         for (let vent = -1; vent <= 1; vent++) part(accent, 0, h + .12, vent * l * .23, w * .48, .12, l * .1);
         roofY = h + .2;
@@ -1079,9 +1167,93 @@ export function createVehicleMesh(kind: VehicleMeshKind, color?: number, modelId
         wheel(side * (w / 2 - (style === 'monster' ? .27 : .14)), l * axle, r, axle < 0);
       }
     }
+    const doors = cabInfo ? DOORS[style] : undefined;
     if (!industrial) for (const side of [-1, 1]) {
       part(darker, side * w * .48, deck + .22, -l * .21, .12, .14, .18);
-      part(trim, side * w * .48, deck + .04, l * .03, .035, .055, .22);
+      if (!doors) part(trim, side * w * .48, deck + .04, l * .03, .035, .055, .22);
+    }
+    const axleZs = (visual.axles === 3 ? [-.34, .15, .35] : [-.32, .32]).map(axle => axle * l);
+    const frontAxle = axleZs[0], rearAxle = axleZs[axleZs.length - 1];
+    const clearOfWheels = (z: number) => axleZs.every(axle => Math.abs(z - axle) > radius + .12);
+    if (doors && cabInfo) {
+      // Shut lines and one handle per door break up long flanks without adding a material.
+      const front = cabInfo.z - cabInfo.length / 2, span = cabInfo.length * (doors === 1 ? .72 : .96);
+      for (const side of [-1, 1]) for (let door = 0; door <= doors; door++) {
+        const seam = front + span * door / doors;
+        if (clearOfWheels(seam)) part(darker, side * (bodyWidth / 2 + .006), deck - .2, seam, .014, .4, .022);
+        if (door > 0) part(trim, side * w * .48, deck + .04, seam - .2, .035, .055, .13);
+      }
+    }
+    if (cabInfo && (style === 'flatbed' || style === 'tow-truck' || style === 'tanker')) {
+      // A vertical exhaust stack stands just behind the cab.
+      const stackZ = cabInfo.z + cabInfo.length / 2 + .06, base = deck + .15, top = cabInfo.top + .3;
+      part(trim, w * .36, (base + top) / 2, stackZ, .11, top - base, .11);
+      part(rubber, w * .36, top + .03, stackZ, .13, .06, .13);
+    }
+    if (street && finish.weathered && axleZs.length === 2) {
+      // Road grime collects along the sills between the wheels.
+      const length = rearAxle - frontAxle - 2 * radius - .3;
+      if (length > .3) { const mud = solid(0x4a4036); for (const side of [-1, 1]) part(mud, side * (bodyWidth / 2 + .012), deck - .38, (frontAxle + rearAxle) / 2, .02, .16, length); }
+    }
+    if (extras.size) {
+      const shade = paint.color.r * .3 + paint.color.g * .59 + paint.color.b * .11;
+      const stripe = solid(pick(shade > .45 ? [0x1f2124, 0x2d3f63, 0x7a2a2e] : [0xe4e2da, 0xc9ccce, 0xb5603a]));
+      const plastic = solid(0x2a2c2f), flank = bodyWidth / 2;
+      for (const extra of extras) switch (extra) {
+        case 'rack': case 'roof-box': case 'roof-lamps':
+          for (const side of [-1, 1]) part(trim, side * w * .3, roofY + .08, roofZ, .065, .12, l * .34);
+          for (const end of [-1, 1]) part(trim, 0, roofY + .14, roofZ + end * l * .13, w * .66, .07, .08);
+          if (extra === 'roof-box') part(plastic, 0, roofY + .3, roofZ + l * .02, w * .5, .26, l * .27);
+          if (extra === 'roof-lamps') {
+            const lens = solid(0xe2ddcd);
+            for (const side of [-1, 1]) {
+              part(rubber, side * w * .16, roofY + .25, roofZ - l * .13 + .03, .24, .17, .07);
+              part(lens, side * w * .16, roofY + .25, roofZ - l * .13 - .025, .19, .12, .04);
+            }
+          }
+          break;
+        case 'roof-ladder': ladder(roofY + .13, roofZ, l * .5, w * .34); break;
+        case 'roof-spoiler':
+          if (cabInfo) part(paint, 0, cabInfo.top + .085, cabInfo.z + cabInfo.length / 2 - .02, cabInfo.width * .92, .05, .22);
+          break;
+        case 'trunk-spoiler':
+          for (const side of [-1, 1]) part(trim, side * w * .3, deck + .08, l * .42, .06, .14, .08);
+          part(darker, 0, deck + .17, l * .42, w * .84, .05, l * .07);
+          break;
+        case 'stripes':
+          for (const side of [-1, 1]) {
+            part(stripe, side * w * .085, deck + .085, -l * .32, w * .07, .03, l * .22);
+            if (cabInfo) part(stripe, side * w * .085, cabInfo.top + .075, cabInfo.z, w * .07, .03, cabInfo.length * .9);
+          }
+          break;
+        case 'pinstripe': for (const side of [-1, 1]) part(stripe, side * (flank + .018), deck - .12, l * .02, .02, .045, l * .78); break;
+        case 'band':
+          if (style === 'bus' || style === 'minibus') for (const side of [-1, 1]) part(stripe, side * (w * .465 + .012), h * .52, 0, .02, .2, l * .86);
+          else if (cargoInfo) for (const side of [-1, 1]) part(stripe, side * (w * .475 + .012), deck + (cargoInfo.top - deck) * .3, cargoInfo.z, .02, .26, cargoInfo.length * .9);
+          break;
+        case 'antenna': part(rubber, bodyWidth * .42, deck + .42, cabInfo ? cabInfo.z - cabInfo.length / 2 - .25 : -l * .25, .022, .8, .022); break;
+        case 'primer':
+          if (cabInfo) {
+            // One replacement door still wears its primer.
+            const start = Math.max(cabInfo.z - cabInfo.length / 2, frontAxle + radius + .14) + .02;
+            const length = Math.min(cabInfo.length * (doors === 1 ? .62 : .44), rearAxle - radius - .14 - start);
+            if (length > .4) part(solid(pick(PRIMERS)), (roll() < .5 ? -1 : 1) * (flank + .02), deck - .2, start + length / 2, .02, .38, length);
+          }
+          break;
+        case 'visor': if (cabInfo) part(darker, 0, cabInfo.top + .02, cabInfo.z - cabInfo.length / 2 - .05, cabInfo.width * .94, .05, .16); break;
+        case 'mud-flaps':
+          for (const side of [-1, 1]) part(rubber, side * (w / 2 - .14), radius * .62, rearAxle + radius + .07, .26, radius * .95, .03);
+          break;
+        case 'bull-bar':
+          for (const side of [-1, 1]) part(trim, side * w * .24, radius * 1.25 + .14, -l / 2 - .07, .07, .46, .07);
+          part(trim, 0, radius * 1.25 + .36, -l / 2 - .07, w * .56, .06, .07);
+          break;
+        case 'side-steps':
+          for (const side of [-1, 1]) part(trim, side * (w / 2 - .06), deck - .4, (frontAxle + rearAxle) / 2, .16, .05, Math.max(.4, rearAxle - frontAxle - 2 * radius - .5));
+          break;
+        case 'tonneau': part(plastic, 0, deck + .45, l * .255, w * .86, .04, l * .38); break;
+        case 'bed-box': part(trim, 0, deck + .53, l * .065 + .14, w * .86, .2, .24); break;
+      }
     }
   }
   if (operator) {
@@ -1195,7 +1367,10 @@ export function createVehicleMesh(kind: VehicleMeshKind, color?: number, modelId
       industrial ? .15 : lampWidth, .17, .055, 'brake-light');
     if (style !== 'forklift') part(amber, side * w * .45, twoWheels ? .95 : deck - .13, -l * (industrial ? .22 : .38), .06, .1, .13, 'side-marker');
   }
-  if (!twoWheels && !industrial) part(white, 0, radius * 1.23, l / 2 + .025, Math.min(.5, w * .3), .15, .025);
+  if (!twoWheels && !industrial) {
+    for (const end of [1, -1]) part(white, 0, radius * 1.23, end * (l / 2 + (end > 0 ? .025 : .03)), Math.min(.5, w * .3), .15, .025);
+    if (!heavy) part(trim, -w * .3, radius * .78, l / 2 - .02, .09, .08, .16);
+  }
   if (visual.lightbar !== 'none') {
     const redColor = visual.lightbar === 'amber' ? 0xffad35 : 0xff4039;
     const blueColor = visual.lightbar === 'red-blue' ? 0x3caaff : redColor;
@@ -1221,14 +1396,16 @@ export function createVehicleMesh(kind: VehicleMeshKind, color?: number, modelId
   const headlights = ['headlight', 'headlight-right'].map(name => g.getObjectByName(name))
     .filter((lamp): lamp is THREE.Mesh<THREE.BufferGeometry, THREE.MeshStandardMaterial> => lamp instanceof THREE.Mesh);
   const body = g.getObjectByName('voxel-body') as THREE.Mesh<THREE.BufferGeometry, THREE.MeshStandardMaterial>;
-  body.material.roughness = .48; body.material.metalness = .29;
+  body.material.roughness = finish.roughness; body.material.metalness = finish.metalness;
+  const glassMesh = g.getObjectByName('vehicle-glass') as VehicleRig['glass'];
+  glassMesh?.material.color.setHex(glassTint);
   const chassis = new THREE.Group(); chassis.name = 'sprung-chassis';
   for (const child of [...g.children]) chassis.add(child);
   g.add(chassis);
   const wheels = bones.slice(1, 1 + wheelPivots.length);
   g.userData.vehicleRig = { wheels, wheelRadii, wheelOrigins: wheels.map(wheel => wheel.position.clone()), chassis, suspensionInverse: new THREE.Quaternion(), rider, forkCarriage, brake: lampMaterial('brake-light')!, marker: lampMaterial('side-marker'), red: lampMaterial('siren-red'), blue: lampMaterial('siren-blue'),
     headlights, lamps: headlights.map(mesh => ({ mesh, position: mesh.position.clone(), rotation: mesh.rotation.clone() })),
-    glass: g.getObjectByName('vehicle-glass') as VehicleRig['glass'], body: body.geometry, damageKey: '' } satisfies VehicleRig;
+    glass: glassMesh, glassColor: glassTint, body: body.geometry, damageKey: '' } satisfies VehicleRig;
   return g;
 }
 
