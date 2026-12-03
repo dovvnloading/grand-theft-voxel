@@ -52,7 +52,10 @@ function draw() {
     if(!take || !mix) continue;
     const {bank,meter}=mix;
     const samples=new Float32Array(meter.fftSize);
-    bank.streetVoices.update([take.ped],s.player,false,true);
+    bank.streetVoices.update({
+      crowd:[take.ped],listener:s.player,dialogueBusy:true,inVehicle:false,vehicleHealth:100,
+      speed:0,throttle:0,handbrake:false,rain:0,wind:0,wet:0,pursuit:'clear',traffic:[],radioOn:false,speaking:false,
+    });
     let speaking=false;
     const measure=()=>{
       if(!speaking) return;

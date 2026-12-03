@@ -6,6 +6,7 @@ import { CITY_LANDMARKS, districtAt, type CityDistrictId } from './city-content'
 import { WORLD } from './world';
 import { RAILWAYS } from './rail-network';
 import { STREET_DRAINS } from './street-plan';
+import type { SidewalkListening } from './sidewalk-voices';
 import { PedestrianVoices, type StreetSpeaker } from './pedestrian-voices';
 import { STREET_JOB_FOLEY, streetJobRecording } from './street-job-takes';
 import type { Vec2, VehicleKind } from './core/types';
@@ -35,6 +36,7 @@ export interface CityAudioFrame {
   patrol?: Vec2; traffic: readonly TrafficSample[];
   station?: RadioStationId; radioOn: boolean; speaking: boolean;
   crowd?: readonly StreetSpeaker[];
+  sidewalk?: SidewalkListening;
   dialogueBusy?: boolean;
   /** Where a flame or extinguisher stream is running this frame. */
   flame?: Vec2; spray?: Vec2;
@@ -307,7 +309,7 @@ export class CitySoundBank {
     this.frame = frame;
     const now = this.context.currentTime, p = frame.listener;
     const inside = frame.inVehicle;
-    this.streetVoices.update(frame.crowd, p, frame.speaking || !!frame.dialogueBusy || (inside && Math.abs(frame.speed) > 8), frame.pursuit !== 'clear' || !!frame.panic);
+    this.streetVoices.update(frame);
     const snow = frame.snowCover ?? 0;
     this.target(this.exteriorFilter.frequency, inside ? 1300 - snow * 210 : 18000 - snow * 9900, .24);
     this.target(this.exterior.gain, (inside ? .6 : 1) * (frame.speaking ? .55 : 1), .2);

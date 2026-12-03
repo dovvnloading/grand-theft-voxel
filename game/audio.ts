@@ -6,6 +6,7 @@ import type { nightBroadcast } from './core/night-work';
 import { HARBOR_PHONE } from './content';
 import { WeaponSoundBank } from './weapon-audio';
 import { CitySoundBank, engineFor, surfaceAt, type CityFoley, type RideBody, type TrafficSample } from './city-audio';
+import type { SidewalkListening } from './sidewalk-voices';
 import type { StreetSpeaker } from './pedestrian-voices';
 import type { NeighborLine } from './neighbor-voice';
 import type { GameEvent, Vec2, VehicleKind, WorldDefinition } from './core/types';
@@ -74,6 +75,7 @@ export interface AudioFrame {
   vehicleHealth?: number;
   horn?: boolean;
   crowd?: readonly StreetSpeaker[];
+  sidewalk?: SidewalkListening;
   dialogueBusy?: boolean;
   /** Panicking pedestrians near the listener. */
   panic?: Vec2 & { count: number };
@@ -320,7 +322,7 @@ export class AudioEngine {
       speed, throttle, handbrake: frame.handbrake, horn: frame.horn, rain: frame.rain ?? .62, wind: frame.wind ?? .46, wet: frame.wet ?? .9, snowCover: frame.snowCover,
       pursuit: frame.pursuit, patrol: frame.patrol, traffic: frame.traffic ?? [], station: frame.station, radioOn: !!frame.radioOn, speaking,
       flame: this.flame, spray: this.spray, panic: frame.panic, musician: frame.musician,
-      crowd: frame.crowd, dialogueBusy: frame.dialogueBusy,
+      crowd: frame.crowd, sidewalk: frame.sidewalk, dialogueBusy: frame.dialogueBusy,
     }, dt);
     // A decoded recording replaces its procedural stand-in; the stand-in stays if a file never arrives.
     const recordedEngine = !!city?.ready(engineFor(frame.vehicleKind, frame.vehicleBody));

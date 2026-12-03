@@ -1,6 +1,7 @@
 import { sign } from './ui-art';
 import { buskerPulse } from './busker';
 import { streetActivity } from './core/crowd';
+import { hearsAt, streetLineOfSight } from './core/street-senses';
 import { palaceLines } from './core/palace-witness';
 import { SIREN_DIALOGUE } from './siren-test';
 import { isCampaignScene } from './prologue-cues';
@@ -791,6 +792,14 @@ function frame(now: number): void {
     combat: current.combat, indoors: !!current.safehouse.inside,
     home: current.safehouse.inside ? {listener:current.safehouse.inside, music:settings.radioEnabled?settings.music:0, parked:!!current.safehouse.garage, speaking:ui.dialogueBusy} : undefined,
     ...(started ? cityAudioContext(current, listener, vehicle) : {}),
+    sidewalk: {
+      fog: climateLevel(climate, 'haze'),
+      gait: current.player.moving ? (current.foot.sneaking ? 'sneak' : current.player.sprinting ? 'sprint' : undefined) : undefined,
+      musicAudible: settings.radioEnabled && settings.music > 0 && !!vehicle && !radioStatus.caption && !broadcast?.live,
+      canSee: ped => streetLineOfSight(current, ped, listener, WORLD),
+      canHear: ped => hearsAt(listener, ped, 18, WORLD),
+      caption: text => ui.streetCaption(text),
+    },
     ...(current.safehouse.inside ? { crowd: [], traffic: [], patrol: undefined, panic: undefined, thunder: 0, snowCover: 0, rain: 0, wind: 0 } : {}),
   });
   renderer.holdYardVisitor = ui.yardVisitorSpeaking;

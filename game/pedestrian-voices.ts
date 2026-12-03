@@ -1,18 +1,18 @@
-import lines from './pedestrian-dialogue.json';
+import { chooseStreetLine, opportunityPriority, sidewalkCast, type StreetTake } from './sidewalk-voices';
+import type { CityAudioFrame } from './city-audio';
 import type { NeighborLine } from './neighbor-voice';
 import type { CrowdPedestrian } from './core/crowd';
 import type { Vec2 } from './core/types';
 
-export type StreetSpeaker = Pick<CrowdPedestrian, 'id' | 'mode' | 'x' | 'z' | 'encounter'>;
-const scripts = new Map(lines.map(line => [line.pedestrian, line.key]));
+export type StreetSpeaker = CrowdPedestrian;
 const root = (import.meta.env?.BASE_URL ?? './') + 'audio/pedestrians/';
 const range = 18;
 
-/** Each street extra owns a single line. Once heard, it retires for this session. */
+/** A single spatial voice channel. Encounters can interrupt ambient speech; every audible ambient take retires independently. */
 export class PedestrianVoices {
   private reaction?: { ped: StreetSpeaker; cancel: AbortController; reposition?: (distance: number) => void; stop?: () => void };
   async react(ped: StreetSpeaker, cue: string | NeighborLine, caption: (active: boolean) => void): Promise<void> {
-    const key = scripts.get(ped.id);
+    const key = sidewalkCast.get(ped.id)?.ambient.file;
     if (typeof cue === 'string' && (!key || (cue === 'witness' && this.reaction))) return;
     const file = typeof cue === 'string' ? 'reactions/' + key + '/' + cue : cue.file;
     this.silence();
@@ -39,14 +39,28 @@ export class PedestrianVoices {
   }
   private heard = new Set<string>();
   private nextCheck = 0;
+  private lastSpoke = new Map<string, number>();
+  private frame?: CityAudioFrame;
+  private hornHeld = false;
+  private hornUntil = -1;
   private failedUntil = new Map<string, number>();
   private pending?: { ped: StreetSpeaker; cancel: AbortController };
-  private playing?: { ped: StreetSpeaker; source: AudioBufferSourceNode; pan: StereoPannerNode; gain: GainNode };
+  private playing?: { ped: StreetSpeaker; source: AudioBufferSourceNode; pan: StereoPannerNode; gain: GainNode; caption?: (text?: string) => void };
   private listener: Vec2 = { x: 0, z: 0 };
 
   constructor(private context: AudioContext, private destination: AudioNode) {}
 
-  update(crowd: readonly StreetSpeaker[] | undefined, listener: Vec2, quiet: boolean, ambientQuiet = false): void {
+  update(frame: CityAudioFrame): void {
+    this.frame = frame;
+    const { crowd, listener } = frame;
+    const now = this.context.currentTime;
+    const quiet = frame.speaking || frame.dialogueBusy || (frame.inVehicle && Math.abs(frame.speed) > 8);
+    const ambientQuiet = frame.pursuit !== 'clear' || !!frame.panic;
+    const horn = frame.inVehicle && !!frame.horn;
+    const newHorn = horn && !this.hornHeld && !quiet && !ambientQuiet;
+    if (newHorn) this.hornUntil = now + 1.25;
+    this.hornHeld = horn;
+    if (quiet || ambientQuiet) this.hornUntil = -1;
     this.listener = listener;
     if (quiet || !crowd?.length) { this.silence(); return; }
     if (this.reaction) {
@@ -57,7 +71,6 @@ export class PedestrianVoices {
       return;
     }
     if(ambientQuiet){ this.silence(); return; }
-    const now = this.context.currentTime;
     const active = this.playing ?? this.pending;
     if (active) {
       const { ped } = active;
@@ -66,43 +79,45 @@ export class PedestrianVoices {
       else if (this.playing) this.position(this.playing, distance);
       return;
     }
-    if (now < this.nextCheck) return;
-    this.nextCheck = now + .35;
-    let nearest: StreetSpeaker | undefined, best = range * range;
-    for (const ped of crowd) {
-      const d = (ped.x - listener.x) ** 2 + (ped.z - listener.z) ** 2;
-      if (d >= best || ped.encounter?.until || (ped.mode !== 'walk' && ped.mode !== 'idle') || !scripts.has(ped.id) ||
-        this.heard.has(ped.id) || (this.failedUntil.get(ped.id) ?? 0) > now) continue;
-      nearest = ped; best = d;
-    }
-    if (nearest) void this.start(nearest);
+    const coolingDown = now < this.nextCheck;
+    if (coolingDown && !newHorn) return;
+    if (!coolingDown) this.nextCheck = now + .35;
+    const selected = chooseStreetLine(frame, now < this.hornUntil, (ped, take) =>
+      (!coolingDown || take.when === 'horn') && !this.heard.has(take.file) && (this.failedUntil.get(take.file) ?? 0) <= now &&
+      (this.lastSpoke.get(ped.id) ?? -Infinity) + 20 <= now);
+    if (selected) void this.start(selected.ped, selected.take);
   }
 
-  private async start(ped: StreetSpeaker): Promise<void> {
+  private async start(ped: StreetSpeaker, take: StreetTake): Promise<void> {
     const cancel = new AbortController();
     this.pending = { ped, cancel };
     try {
-      const response = await fetch(root + scripts.get(ped.id) + '.ogg', { signal: cancel.signal });
+      const response = await fetch(root + take.file + '.ogg', { signal: cancel.signal });
       if (!response.ok) throw new Error(response.statusText);
       const buffer = await this.context.decodeAudioData(await response.arrayBuffer());
       const distance = Math.hypot(ped.x - this.listener.x, ped.z - this.listener.z);
-      if (cancel.signal.aborted || distance >= range || (ped.mode !== 'walk' && ped.mode !== 'idle')) return;
+      const frame = this.frame;
+      if (cancel.signal.aborted || !frame?.crowd?.includes(ped) || frame.sidewalk?.canHear(ped) === false || distance >= range || (ped.mode !== 'walk' && ped.mode !== 'idle') ||
+          (take.when && !opportunityPriority(take.when, ped, frame, this.context.currentTime < this.hornUntil))) return;
       const source = this.context.createBufferSource(), pan = this.context.createStereoPanner(), gain = this.context.createGain();
       source.buffer = buffer;
       source.connect(gain); gain.connect(pan); pan.connect(this.destination);
-      const playing = { ped, source, pan, gain };
+      const playing = { ped, source, pan, gain, caption: frame.sidewalk?.caption };
       this.playing = playing;
       gain.gain.value = 0;
       this.position(playing, distance);
       source.onended = () => {
         source.disconnect(); gain.disconnect(); pan.disconnect();
-        if (this.playing === playing) this.playing = undefined;
+        if (this.playing === playing) { this.playing = undefined; playing.caption?.(); }
       };
       source.start();
-      this.heard.add(ped.id);
-      this.nextCheck = this.context.currentTime + buffer.duration + 4;
+      playing.caption?.(take.text);
+      this.heard.add(take.file);
+      const end = this.context.currentTime + buffer.duration;
+      this.lastSpoke.set(ped.id, end);
+      this.nextCheck = end + 5 + Math.random() * 6;
     } catch {
-      if (!cancel.signal.aborted) this.failedUntil.set(ped.id, this.context.currentTime + 30);
+      if (!cancel.signal.aborted) this.failedUntil.set(take.file, this.context.currentTime + 30);
     } finally {
       if (this.pending?.cancel === cancel) this.pending = undefined;
     }
@@ -119,6 +134,7 @@ export class PedestrianVoices {
     this.pending?.cancel.abort();
     this.pending = undefined;
     if (this.playing) {
+      this.playing.caption?.();
       this.playing.source.stop();
       this.playing = undefined;
     }
