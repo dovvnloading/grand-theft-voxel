@@ -45,9 +45,9 @@ export function opportunityPriority(when: string, ped: CrowdPedestrian, frame: C
     }
     default: {
       const activity = streetActivity(ped);
-      if (when === 'break') return activity === 'talk' ? 2 : 0;
-      if (when === 'counter') return activity === 'pay' ? 2 : 0;
-      return activity === when ? 2 : 0;
+      if (when === 'break') return activity === 'talk' ? 1.5 : 0;
+      if (when === 'counter') return activity === 'pay' ? 1.5 : 0;
+      return activity === when ? 1.5 : 0;
     }
   }
 }

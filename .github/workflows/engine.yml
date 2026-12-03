@@ -27,6 +27,15 @@ jobs:
       - run: npm ci
       - name: Install Chromium
         run: npx playwright install --with-deps chromium
+      - name: Hear the new sidewalk cast in six districts at normal gameplay zoom
+        run: node scripts/city-qa/check-sidewalk-voices.mjs
+      - name: Preserve rendered street frames and recorded game mixes
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: sidewalk-gameplay
+          path: artifacts/sidewalk-review/
+          retention-days: 14
       - name: Validate combat scenes and accessibility settings
         run: npm run combat:qa
       - name: Play a street rescue and a later reunion at gameplay zoom
