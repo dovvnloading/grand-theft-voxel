@@ -1,11 +1,12 @@
 import type { AudioEngine } from './audio';
 import type { CityDistrictId } from './city-content';
-import type { RadioStation } from './radio-content';
+import { PUBLIC_NUISANCE, type RadioStation } from './radio-content';
 import { radioLines } from './content';
 
 export type RadioLibrary = Readonly<Record<string, number>>;
 type RadioClip = { id: string; duration: number };
-type OnAir = RadioClip & { title: string; offset: number };
+type OnAir = RadioClip & { title: string; offset: number; spoken?: true };
+type RadioTrack = readonly [id: string, title: string];
 type Break = { clip?: RadioClip; caption?: string; duration: number; elapsed: number };
 
 export interface RadioFrame {
@@ -24,6 +25,7 @@ export interface RadioStatus {
   station: RadioStation;
   nowPlaying: string;
   musicAudible: boolean;
+  speechLevel: number;
   caption?: string;
 }
 
@@ -31,17 +33,41 @@ const TUNE_TIME = .27;
 const SPOT_INTERVAL = 240;
 const stationOffsets = { 'blue-hour': 12, 'saint-fm': 27, 'iron-radio': 18, 'wvb-civic': 7, 'dead-air': 34 };
 
-/** The dial shares a clock, so other frequencies remain on air between visits. */
-export function onAir(station: RadioStation, library: RadioLibrary, clock: number): OnAir | undefined {
-  const tracks = station.tracks.filter(([id]) => Number.isFinite(library[id]) && library[id] > 0);
-  const length = tracks.reduce((sum, [id]) => sum + library[id], 0);
-  if (length <= 0) return;
-  let offset = (Math.max(0, clock) + stationOffsets[station.id]) % length;
+function inLibrary(library: RadioLibrary, id: string): boolean {
+  return Number.isFinite(library[id]) && library[id] > 0;
+}
+
+function atOffset(tracks: readonly RadioTrack[], library: RadioLibrary, offset: number): OnAir | undefined {
   for (const [id, title] of tracks) {
     const duration = library[id];
     if (offset < duration) return { id, title, duration, offset };
     offset -= duration;
   }
+}
+
+function hasTalkShow(station: RadioStation, library: RadioLibrary): boolean {
+  return station.id === 'dead-air' && PUBLIC_NUISANCE.every(([id]) => inLibrary(library, id));
+}
+
+/** The dial shares a clock, so other frequencies remain on air between visits. */
+export function onAir(station: RadioStation, library: RadioLibrary, clock: number): OnAir | undefined {
+  const records = station.tracks.filter(([id]) => inLibrary(library, id));
+  const musicLength = records.reduce((sum, [id]) => sum + library[id], 0);
+  const episodeLength = hasTalkShow(station, library)
+    ? PUBLIC_NUISANCE.reduce((sum, [id]) => sum + library[id], 0) : 0;
+  const length = musicLength + episodeLength * Math.max(1, records.length);
+  if (length <= 0) return;
+  let offset = (Math.max(0, clock) + (episodeLength ? 0 : stationOffsets[station.id])) % length;
+  if (!episodeLength) return atOffset(records, library, offset);
+  for (const [id, title] of records) {
+    if (offset < episodeLength) break;
+    offset -= episodeLength;
+    const duration = library[id];
+    if (offset < duration) return { id, title, duration, offset };
+    offset -= duration;
+  }
+  const scene = atOffset(PUBLIC_NUISANCE, library, offset);
+  if (scene) return { ...scene, spoken: true };
 }
 
 export class RadioSchedule {
@@ -86,7 +112,9 @@ export class RadioSchedule {
       this.interruption.elapsed += dt;
       if (this.interruption.elapsed >= this.interruption.duration) this.interruption = undefined;
     }
-    if (!priority && !this.interruption) {
+    // The show carries its own IDs and station breaks in the broadcast audio.
+    if (hasTalkShow(station, library)) this.interruption = undefined;
+    else if (!priority && !this.interruption) {
       const localWindow = frame.district === station.spot.district || this.listening >= 42;
       if (!this.heard.has(station.id) && this.clock >= this.nextSpot && this.listening >= 14 && (localWindow || boundary)) {
         const id = `${station.spot.id}-${this.alternate}`;
@@ -243,7 +271,13 @@ export class CarRadio {
     const recorded = this.tracks.update(program.track, program.track?.offset ?? 0, program.level, this.library?.base);
     this.breaks.update(program.secondary, program.offset, program.secondaryLevel, this.library?.base);
     this.engine.setRadioBed(frame.station.id, recorded || frame.score ? 0 : program.level);
-    return { station: frame.station, musicAudible: !frame.score && program.level > .015 && !program.secondary && !program.caption, nowPlaying: !frame.enabled ? 'Radio off' : program.caption ? 'On the mic' : program.track?.title ?? 'Instrumental feed', caption: program.caption };
+    return {
+      station: frame.station,
+      musicAudible: !frame.score && program.level > .015 && !program.track?.spoken && !program.secondary && !program.caption,
+      speechLevel: recorded && program.track?.spoken && !frame.priority && !frame.score ? program.level : 0,
+      nowPlaying: !frame.enabled ? 'Radio off' : program.caption ? 'On the mic' : program.track?.title ?? 'Instrumental feed',
+      caption: program.caption,
+    };
   }
 
   pause(): void {

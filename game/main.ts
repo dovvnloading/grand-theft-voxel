@@ -874,6 +874,7 @@ function frame(now: number): void {
     } : undefined,
     ...(started ? cityAudioContext(current, listener, vehicle) : {}),
     radioOn: settings.radioEnabled && !scoreActive,
+    radioSpeech: radioStatus.speechLevel,
     sidewalk: {
       fog: climateLevel(climate, 'haze'),
       gait: current.player.moving ? (current.foot.sneaking ? 'sneak' : current.player.sprinting ? 'sprint' : undefined) : undefined,

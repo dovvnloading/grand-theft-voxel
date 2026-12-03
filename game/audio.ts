@@ -89,6 +89,7 @@ export interface AudioFrame {
   traffic?: readonly TrafficSample[];
   station?: RadioStationId;
   radioOn?: boolean;
+  radioSpeech?: number;
   /** Presentation follows the simulation clock, so cancelled reloads stay silent. */
   combat?: { equipped: WeaponId; reloadWeapon: FirearmId | null; reloadTimer: number };
 }
@@ -349,8 +350,12 @@ export class AudioEngine {
     const recordedRoad = !!city?.ready('car-wet-roll');
     const recordedRain = !!city?.ready('wx-street-rain');
     const recordedSiren = !!city?.ready('car-patrol-siren') && !!frame.patrol;
-    if (this.ambience) this.target(this.ambience.gain, frame.indoors ? .085 : speaking ? .40 : .70, .18);
-    if (this.vehicle) this.target(this.vehicle.gain, frame.inVehicle ? (speaking ? .50 : 1) : 0, .16);
+    // Keep the engine and rain under the spoken station. Mission speech takes precedence.
+    const radioPresence = clamp((frame.radioSpeech ?? 0) * 2, 0, 1);
+    const ambienceGain = frame.indoors ? .085 : speaking ? .40 : .70 * (1 - .31 * radioPresence);
+    const vehicleGain = frame.inVehicle ? (speaking ? .50 : 1 - .40 * radioPresence) : 0;
+    if (this.ambience) this.target(this.ambience.gain, ambienceGain, .18);
+    if (this.vehicle) this.target(this.vehicle.gain, vehicleGain, .16);
     const revs = frame.engineRevs === undefined ? clamp((speed * 1.65 + throttle * 19) / 110, 0, 1) : clamp(frame.engineRevs, 0, 1);
     const running = frame.engineRunning !== false;
     const misfire = (frame.vehicleHealth ?? 100) < 28 ? .78 + Math.sin(now * 31) * .14 : 1;

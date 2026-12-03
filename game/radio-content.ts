@@ -1,3 +1,14 @@
+export const PUBLIC_NUISANCE = [
+  ['da-pn-open', 'Public Nuisance'],
+  ['da-pn-pressure', 'Pressure test'],
+  ['da-pn-parking', 'Occupied vehicle'],
+  ['da-pn-sponsor', 'Dial-A-Debt'],
+  ['da-pn-lost', 'Lost and found'],
+  ['da-pn-adjustment', 'The adjustment'],
+  ['da-pn-quarters', 'Rolls of quarters'],
+  ['da-pn-close', 'Red ducks'],
+] as const;
+
 export const RADIO_STATIONS = [
   {
     id: 'blue-hour', frequency: '90.5', band: 'FM', name: 'Blue Hour', format: 'Bristol trip-hop', color: '#c9c8ce',
@@ -36,8 +47,8 @@ export const RADIO_STATIONS = [
     spot: { id: 'vo-wc-01', district: 'municipal-core', text: 'WVB Civic, seven-forty AM. South Ferry schedules are posted under glass. Please leave the turn lane clear.' },
   },
   {
-    id: 'dead-air', frequency: '88.1', band: 'FM', name: 'Dead Air', format: 'Jungle & dubplates', color: '#c5c1ce',
-    description: 'A low-power independent frequency with locally pressed instrumentals and room for callers.',
+    id: 'dead-air', frequency: '88.1', band: 'FM', name: 'Dead Air', format: 'Call-in talk & dubplates', color: '#c5c1ce',
+    description: 'Public Nuisance, live callers and locally pressed jungle from Vesper Bay.',
     tracks: [
       ['mus-da-01', 'Third Rail Dubplate'], ['mus-da-02', 'Return Receipt'], ['mus-da-03', 'Payphone B-Side'],
       ['mus-da-04', 'Secondhand Transmitter'], ['mus-da-05', 'All Lines Engaged'],
