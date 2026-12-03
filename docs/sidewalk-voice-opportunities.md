@@ -2,6 +2,8 @@
 
 48 solo performances cover 16 situations across six districts. Each regular has a distinct established library voice. A passerby can overhear a half-finished thought, or hear a remark prompted by something Mara actually does. The casting record gives each voice’s stable ID. [Original cast](../game/pedestrian-dialogue.json) · [Performance directions and triggers](../game/sidewalk-dialogue.json)
 
+The listening page pairs every individual take with its trigger. Each district also has a view from the gameplay camera and an audio capture from the game’s master output. [Listen to the 48 takes and six district mixes](https://dovvnloading.github.io/grand-theft-voxel/audio/pedestrians/sidewalk/review/) · [GitHub gameplay review](https://github.com/dovvnloading/grand-theft-voxel/actions/runs/47022237243)
+
 ## Breakwater
 
 | Pedestrian | When the line can happen | Recorded line |

@@ -1,0 +1,56 @@
+[
+  {
+    "key": "boots",
+    "when": "wreck",
+    "district": "breakwater",
+    "text": "Park that thing over at scrap. They'll weigh it with you in it.",
+    "voice": "Matthew Schmitz - Old Outlaw Cowboy",
+    "peak": 0.209014892578125,
+    "palette": 253
+  },
+  {
+    "key": "groceries",
+    "when": "rain",
+    "district": "low-ward",
+    "text": "Paper bag just split. There goes dinner.",
+    "voice": "Aurelia - Sarcastic, Playful and Raspy",
+    "peak": 0.291168212890625,
+    "palette": 333
+  },
+  {
+    "key": "muffler",
+    "when": "break",
+    "district": "switchyard",
+    "text": "Boss welded his keys to the bench. Third shift's got a file.",
+    "voice": "Jett - Gritty and Spunky Young Hero",
+    "peak": 0.301055908203125,
+    "palette": 276
+  },
+  {
+    "key": "quarter",
+    "when": "fog",
+    "district": "municipal-core",
+    "text": "Can't see the bus number till the damn bus is gone.",
+    "voice": "Mr. Doppelgänger - The Clerk & Snarky Bureaucrat",
+    "peak": 0.293853759765625,
+    "palette": 170
+  },
+  {
+    "key": "poodle",
+    "when": "snow",
+    "district": "crown-hill",
+    "text": "Muffin, that's road salt! Spit it out!",
+    "voice": "Jen Frankie - Entitled & Spoiled",
+    "peak": 0.305572509765625,
+    "palette": 244
+  },
+  {
+    "key": "band",
+    "when": "busker",
+    "district": "blackglass",
+    "text": "Shit. He plays better for quarters than our guy does for cash.",
+    "voice": "Frankie Slim – Slick & Mischievous",
+    "peak": 0.3135986328125,
+    "palette": 314
+  }
+]
