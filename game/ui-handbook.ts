@@ -28,7 +28,7 @@ export const guideDialog = indexedMenu('guide', 'Field guide',
       <h3>READ THE NIGHT</h3>
       <p><span class="inline-diamond">${sign('diamond')}</span> The diamond marks your destination. Stop in the delivery bay and press <kbd data-binding="interact">E</kbd> to finish a job.</p>
       <p><span class="inline-diamond secondary">${sign('beacon')}</span> Break line of sight to shake a tail. Buildings hide you. Keep away until the search clears.</p>
-      <p>Repairs at the yard are free during P00, then cost up to $60. Bring Kian home in Everybody Eats to reduce the yard price to $25. Finish Outstanding Balance to open Tess’s workshop at Bell Auto. If the Crown sedan is wrecked, recover its satchel. Use Restore Checkpoint in the pause menu to retry; arrest restores it automatically.</p>
+      <p>Repairs at the yard are free during P00, then cost up to $60. Bring Kian home in Everybody Eats to reduce the yard price to $25. Keep Mercer’s deliveries running in A Bad Investment for the $15 rate. Finish Outstanding Balance to open Tess’s workshop at Bell Auto. If the Crown sedan is wrecked, recover its satchel. Use Restore Checkpoint in the pause menu to retry; arrest restores it automatically.</p>
       <p>At Crown’s yard, suspicion rises when a guard sees you. Break the sightline to lose their attention. A bright guard windup gives you time to dodge. Kian walks around the same obstacles you do; stop a car near him and wait for him to board before driving away.</p><dl>
       <dt><kbd>M</kbd> / <kbd>TAB</kbd></dt><dd>City atlas, contracts & mission journal</dd>
       <dt><kbd>ESC</kbd></dt><dd>Pause / settings</dd>

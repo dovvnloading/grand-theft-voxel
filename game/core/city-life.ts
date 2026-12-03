@@ -1,3 +1,4 @@
+import { storyBusy } from '../people-like-us';
 import { farmWorking } from './bellwether';
 import { TEST_DONE } from '../siren-test';
 import { CITY_CONTRACTS, CITY_FINDS, CITY_JOB_LIMIT, CITY_SERVICES, cityContract, cityContactPoint, type CityContract, type CityFind, type CityService } from '../city-activities';
@@ -25,6 +26,7 @@ const jobCount = (s: GameState): number => Object.values(s.city.completed).reduc
 
 /** City jobs can coexist with story offers; active story encounters keep their inputs. */
 export function cityCanStart(s: GameState): boolean {
+  if (storyBusy(s)) return false;
   if (farmWorking(s) || s.county.ride) return false;
   // Marr's seizure, chase and the drive back to Denny are one encounter.
   return !s.night.active && !(s.campaign.testGate >= 0 && s.campaign.testGate < TEST_DONE) && !['seized', 'escape', 'return'].includes(s.campaign.courtesy) && !s.sideJob.active && (s.city.freeRoam || s.mission.stage === 'offer' || s.mission.completed && ['m01_offer', 'm02_offer', 'm03_offer', 'complete'].includes(s.campaign.stage));

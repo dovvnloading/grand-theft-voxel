@@ -8,7 +8,9 @@ import { TEST_DONE, TEST_CAR } from '../siren-test';
 import { createGame, resetCheckpoint } from './simulation';
 import { AMMO, freshLoadout, isWeapon, WEAPONS, WEAPON_IDS, type AmmoId, type Loadout } from '../arsenal';
 import { SUPPLY_SITES, weaponReleased } from '../supplies';
+import { freshStory, PEOPLE_JOBS, REPO_CAR, SUPPLIER_TRUCK, STAGES, storyJob, type StoryProgress } from '../people-like-us';
 import { createCampaign } from './campaign';
+import { storyActor } from './people-like-us';
 import { PROLOGUE_STAGES } from '../content';
 import { awaitingTicket } from './prologue';
 import { M03_ENCOUNTER } from '../m03-content';
@@ -214,6 +216,28 @@ function readCampaign(value: unknown, prologueComplete: boolean, paid: Set<strin
   return campaign;
 }
 
+function readStory(value:unknown, courtesy:CourtesyStage, paid:Set<string>):StoryProgress {
+  const defaults=freshStory();
+  const p=value===undefined?defaults:object(value,'Story continuation');
+  if (Object.keys(p).some(key=>!Object.hasOwn(defaults,key)) || typeof p.stage!=='string' || !Object.hasOwn(STAGES,p.stage)) return fail('Unknown story continuation.');
+  const stage=p.stage as StoryProgress['stage'], job=storyJob(stage);
+  const passed=(id:keyof typeof PEOPLE_JOBS)=>!job || job>id;
+  for (const id of Object.keys(PEOPLE_JOBS) as (keyof typeof PEOPLE_JOBS)[])
+    if (paid.has(id+'_pay')!==passed(id)) fail('Story payments disagree with completed missions.');
+  if ((stage!=='m06_offer' && courtesy!=='done') || ![null,'protected','moved'].includes(p.mercer as null) ||
+      ![null,'nia','kit'].includes(p.first as null) || ![null,'kept','sold'].includes(p.privacy as null)) fail('Invalid story choice.');
+  const fares=number(p.fares,'Completed rides',0,2,true);
+  const choseMercer=!['m06_offer','m06_choice'].includes(stage);
+  if (choseMercer!==(p.mercer!==null) || ['m06_supplier','m06_hold','m06_freight','m06_stock'].includes(stage) && p.mercer!=='protected' ||
+      ['m06_repo','m06_keys','m06_drive'].includes(stage) && p.mercer!=='moved') fail('The Mercer order contradicts the route.');
+  if (passed('m09')!==(p.privacy!==null) || ((passed('m07') || stage==='m07_coat') !== (fares===2)) ||
+      (p.first!==null)!==(fares>0 || stage==='m07_ride') || fares===1 && !['m07_pick','m07_ride'].includes(stage)) fail('Invalid passenger or coat-check record.');
+  const supplierRide=['m06_hold','m06_freight','m06_stock'].includes(stage);
+  const hasRide=supplierRide || ['m06_keys','m06_drive','m07_ride','m09_ride'].includes(stage);
+  if (supplierRide && p.ride!==SUPPLIER_TRUCK || hasRide!== (p.ride!==null) || p.ride!==null && !validId(p.ride) ||
+      (stage==='m06_drive'||stage==='m06_keys') && p.ride!==REPO_CAR) fail('Story transport is inconsistent.');
+  return {stage,mercer:p.mercer as StoryProgress['mercer'],first:p.first as StoryProgress['first'],fares,privacy:p.privacy as StoryProgress['privacy'],ride:p.ride as string|null};
+}
 function readCampaignVehicles(value: unknown, world: WorldDefinition): VehicleSnapshot[] {
   if (value === undefined) return [];
   if (!Array.isArray(value) || value.length > 3) fail('Campaign vehicles are invalid.');
@@ -442,7 +466,7 @@ function readStreet(value: unknown, seed: number): StreetHistory {
     h.lives[id] = number(life,'Resident generation',1,1e7,true);
   }
   for (const [id,entry] of people) {
-    if (!/^(civilian-\d{1,5}|resident-\d{1,5}|county-[a-z][a-z-]{0,38}|m03-guard-[12]|m05-officer-[12]|incident-[a-z0-9-]{1,64})$/.test(id)) fail('Unknown personal memory.');
+    if (!/^(civilian-\d{1,5}|resident-\d{1,5}|county-[a-z][a-z-]{0,38}|m03-guard-[12]|m05-officer-[12]|incident-[a-z0-9-]{1,64})$/.test(id) && !storyActor(id)) fail('Unknown personal memory.');
     const r = object(entry,'Personal memory');
     const deed = DEEDS.find(v => v === r.deed), visit = VISITS.find(v => v === r.visit);
     if (!deed || !visit) return fail('Unknown remembered encounter.');
@@ -484,7 +508,7 @@ export function restoreSave(raw: string, world: WorldDefinition): GameState {
   if (missionState.evidence !== missionState.satchelRecovered || (missionState.completed && !missionState.evidence)) fail('Essential evidence is missing.');
   if (awaitingTicket(missionState.stage) && missionState.evidence || stage === 'debrief' && !missionState.evidence) fail('The evidence checkpoint is inconsistent.');
   const ledger = cp.rewardLedger;
-  if (!Array.isArray(ledger) || ledger.length > 30_009 + CITY_JOB_LIMIT * 2 + CITY_FINDS.length + NIGHT_JOBS.length || !ledger.every(id => typeof id === 'string' && /^(delivery_pay|p00_pay|m01_pay|m01_bonus|m02_pay|m02_cargo_bonus|m03_pay|repo_pay_\d+|city_(job|bonus)_[a-z0-9-]+_\d+|city_find_[a-z0-9-]+|night_pay_[a-z0-9-]+|county_short_weight|county_last_connection|county_(freight|recovery)_\d+)$/.test(id)) || new Set(ledger).size !== ledger.length) fail('The reward ledger is invalid.');
+  if (!Array.isArray(ledger) || ledger.length > 30_014 + CITY_JOB_LIMIT * 2 + CITY_FINDS.length + NIGHT_JOBS.length || !ledger.every(id => typeof id === 'string' && /^(delivery_pay|p00_pay|m01_pay|m01_bonus|m02_pay|m02_cargo_bonus|m03_pay|m0[6-9]_pay|m10_pay|repo_pay_\d+|city_(job|bonus)_[a-z0-9-]+_\d+|city_find_[a-z0-9-]+|night_pay_[a-z0-9-]+|county_short_weight|county_last_connection|county_(freight|recovery)_\d+)$/.test(id)) || new Set(ledger).size !== ledger.length) fail('The reward ledger is invalid.');
   const rewards = ledger as string[], paid = new Set(rewards);
   if (paid.has('delivery_pay') !== missionState.deliveryRewarded || paid.has('p00_pay') !== missionState.rewarded) fail('Reward records do not match the checkpoint.');
   const sideCompleted = number(cp.sideCompleted, 'Repo count', 0, 10_000, true);
@@ -494,6 +518,7 @@ export function restoreSave(raw: string, world: WorldDefinition): GameState {
   // Older version 1 checkpoints did not record the unattended mission vehicle.
   // Retain their original authored spawn while validating new snapshots strictly.
   const campaign = readCampaign(cp.campaign, missionState.completed, paid);
+  const story = readStory(cp.story,campaign.courtesy,paid);
   const night = readNight(cp.night,paid);
   const open=countyOpen({mission:missionState,campaign,night:night??{completed:{}}});
   const baseWorld=world;
@@ -509,6 +534,8 @@ export function restoreSave(raw: string, world: WorldDefinition): GameState {
   const needsFreightVan = !['m01_offer', 'm01_collect', 'm01_return', 'm02_offer'].includes(campaign.stage);
   if (!!freightVan !== needsFreightVan) fail('The freight vehicle checkpoint is missing or premature.');
   if (recoveryCar && !campaign.m01Complete && recoveryCar.health < 57 && campaign.carefulDelivery) fail('The careful delivery record contradicts vehicle damage.');
+  const storyVehicle=cp.storyVehicle===undefined?undefined:readVehicle(cp.storyVehicle,world,'Story transport',1);
+  if ((storyVehicle?.id??null)!==story.ride || story.ride===REPO_CAR && storyVehicle?.modelId!=='meridian-gt' || story.ride===SUPPLIER_TRUCK && storyVehicle?.modelId!=='union-refrigerated') fail('Story transport is missing or inconsistent.');
   const playerVehicle = readVehicle(cp.vehicle, world, 'Vehicle', Number.MIN_VALUE);
   const deliveryVehicle = cp.deliveryVehicle === undefined ? undefined : readVehicle(cp.deliveryVehicle, world, 'Delivery car', 1);
   if (deliveryVehicle && (deliveryVehicle.id !== 'starter' || deliveryVehicle.kind !== 'compact')) fail('The delivery car is invalid.');
@@ -608,7 +635,7 @@ export function restoreSave(raw: string, world: WorldDefinition): GameState {
   // Any saved role can refer to the same physical vehicle, including the Crown
   // used as a city/companion transport. Check the entire set symmetrically.
   const identities = new Map<string, VehicleSnapshot>();
-  for (const car of [playerVehicle, targetVehicle, deliveryVehicle, ...campaignVehicles, companionVehicle, cityVehicle, sideVehicle, county?.truck, county?.wagon, county?.parked, county?.workCar]) {
+  for (const car of [playerVehicle, targetVehicle, deliveryVehicle, ...campaignVehicles, companionVehicle, storyVehicle, cityVehicle, sideVehicle, county?.truck, county?.wagon, county?.parked, county?.workCar]) {
     if (!car) continue;
     const existing = identities.get(car.id);
     if (existing && !sameVehicle(existing, car)) fail('The shared vehicle snapshots disagree.');
@@ -626,7 +653,7 @@ export function restoreSave(raw: string, world: WorldDefinition): GameState {
   const checkpoint: Checkpoint = {
     mission: missionState, cash: number(cp.cash, 'Cash', 0, 10_000_000, true), health: number(cp.health, 'Health', 0, 100),
     vehicle: playerVehicle, targetVehicle, deliveryVehicle, loadout, safehouse,
-    rewardLedger: [...rewards], sideCompleted, sideJob, sideVehicle, campaign, campaignVehicles, playerPose, peds, companionVehicle, city, cityVehicle, night, county, combat,
+    rewardLedger: [...rewards], sideCompleted, sideJob, sideVehicle, story, storyVehicle, campaign, campaignVehicles, playerPose, peds, companionVehicle, city, cityVehicle, night, county, combat,
   };
   const st = object(data.stats, 'Statistics');
   const stats: GameState['stats'] = {

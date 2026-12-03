@@ -38,6 +38,7 @@ export interface NightPropView extends Vec2 {
   kind: NightPropKind;
   label: string;
   status: 'idle' | 'target' | 'spent' | 'choice';
+  progress?: number;
 }
 export interface NightView {
   id: string;

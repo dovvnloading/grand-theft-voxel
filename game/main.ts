@@ -29,12 +29,14 @@ import { ArsenalPicker } from './ui-encounter';
 import { WEAPON_ORDER } from './weapon-catalog';
 import { WORLD } from './world';
 import { createGame, stepGame, deliverHomeCall, resetCheckpoint, captureCheckpoint, activeVehicle, objectiveFor, FIXED_STEP, EMPTY_INPUT } from './core/simulation';
-import { loadCurrentShift, storeCheckpoint, SAVE_PREFIX } from './storage';
+import { createMercerChapter } from './core/chapter';
+import { loadCheckpoint, loadCurrentShift, storeCheckpoint, SAVE_PREFIX, MERCER_SAVE_PREFIX } from './storage';
 import { cancelCityContract, type CityHooks } from './core/city-life';
 import type { GameEvent, GameInput, GameState } from './core/types';
 import { MISSION_BEATS, EVENT_DIALOGUE } from './content';
 import { CAMPAIGN_DIALOGUE } from './campaign-content';
 import { M03_DIALOGUE } from './m03-content';
+import { PEOPLE_DIALOGUE, PEOPLE_JOBS, type JobId } from './people-like-us';
 import { M05_DIALOGUE } from './m05-content';
 import { endCourtesyDebrief } from './core/mission05';
 import { PerformanceCapture } from './performance';
@@ -52,10 +54,13 @@ const carRadio = new CarRadio(audio);
 const lifecycle = new AbortController();
 const performanceCapture = new PerformanceCapture();
 let settings = readSettings();
+const mercerChapter = new URLSearchParams(location.search).get('chapter') === 'people-like-us';
+const chapterPrefix = MERCER_SAVE_PREFIX;
 const restored = readCheckpoint();
 let state = restored.state ?? createGame(WORLD);
 let menuState = createGame(WORLD, 1998);
 const ui = new GameUI(root, settings, restored.state !== null, () => audio.opening);
+if (mercerChapter) root.querySelector('#start-btn span')!.textContent='START · A BAD INVESTMENT';
 const arsenal = new ArsenalPicker(root, slot => { setArsenal(false); pendingWeaponSlot = slot; }, () => setArsenal(false));
 let renderer: GameRenderer;
 let started = false, disposed = false;
@@ -66,12 +71,13 @@ let pendingAttack = false, pendingDodge = false, pendingCommand = false;
 let pendingReload = false, pendingWeaponCycle = false, pendingWeaponSlot: number | undefined;
 /** 0â€“1: how far the M05 rain front has rolled in. */
 let storyRain = 0;
+let warmStoryJob = '';
 let activeSavePrefix = restored.prefix;
 let storedInventoryRevision = 0, storedStreetRevision = 0, storedSupplyTime = 0, inventorySaveAt = 0;
 let availableWeapons: WeaponId[] = [];
 let searchExchangeHeard = false;
 let homeQuietTime = 0;
-let completionPending: 'P00' | 'M01' | 'M02' | 'M03' | 'M04' | 'M05' | null = null;
+let completionPending: 'P00' | 'M01' | 'M02' | 'M03' | 'M04' | 'M05' | Uppercase<JobId> | null = null;
 let radioPriority = 0, frames = 0, fps = 60;
 let frameHandle = 0;
 let confirmNewUntil = 0;
@@ -144,7 +150,7 @@ function readSettings(): Settings {
 }
 
 function readCheckpoint(): ReturnType<typeof loadCurrentShift> {
-  try { return loadCurrentShift(localStorage, WORLD); }
+  try { return mercerChapter ? {...loadCheckpoint(localStorage,WORLD,chapterPrefix),prefix:chapterPrefix} : loadCurrentShift(localStorage, WORLD); }
   catch { return { prefix: SAVE_PREFIX, state: null, recovered: false, corrupt: false, unavailable: true }; }
 }
 
@@ -231,13 +237,13 @@ function screen(next: Screen): void {
 
 function begin(continuing: boolean): void {
   stopCapture('Shift changed');
-  activeSavePrefix = SAVE_PREFIX;
+  activeSavePrefix = mercerChapter ? chapterPrefix : SAVE_PREFIX;
   if (continuing) {
     const loaded = readCheckpoint();
     if (!loaded.state) { ui.notify('The saved checkpoint could not be read. Start a new shift to play.', 'SAVE NOTICE', 8); return; }
     state = loaded.state; activeSavePrefix = loaded.prefix;
     if (loaded.recovered) ui.notify('Recovered your previous checkpoint. The unreadable save is preserved.', 'SAVE RECOVERED', 7);
-  } else state = createGame(WORLD, 1998, crypto.getRandomValues(new Uint32Array(1))[0]);
+  } else state = mercerChapter ? createMercerChapter(WORLD) : createGame(WORLD, 1998, crypto.getRandomValues(new Uint32Array(1))[0]);
   resumeInventory(); syncHeldWeapon();
   started = true; searchExchangeHeard = false; homeQuietTime = 0; completionPending = null; confirmNewUntil = 0; lastEventId = state.eventSerial; radioPriority = 0;
   carRadio.newShift();
@@ -420,7 +426,7 @@ input.onBack = () => {
 input.attachTouch(ui.touchRoot);
 
 function hasStoredCheckpoint(): boolean {
-  try { return [0, 1, 2].some(slot => localStorage.getItem(SAVE_PREFIX + slot) !== null); }
+  try { return [0, 1, 2].some(slot => localStorage.getItem((mercerChapter ? chapterPrefix : SAVE_PREFIX) + slot) !== null); }
   catch { return false; }
 }
 
@@ -541,7 +547,7 @@ function handleEvent(event: GameEvent): void {
   const audible = Math.hypot((event.shot?.fromX ?? event.x ?? state.player.x) - state.player.x, (event.shot?.fromZ ?? event.z ?? state.player.z) - state.player.z) < 70;
   // The procedural stand-in adds a surface hit only when the hit point itself is in earshot.
   const impactAudible = !event.shot || Math.hypot(event.shot.toX - state.player.x, event.shot.toZ - state.player.z) < 70;
-  if (audible) audio.combatEvent(event, state.player, state.combat.equipped, impactAudible);
+  if (audible) audio.combatEvent(event.key==='story_guard_shot' ? {...event,key:'weapon_fired'} : event, state.player, state.combat.equipped, impactAudible);
   if (event.key === 'supply_empty' || event.key === 'item_unneeded') ui.notify(event.text ?? '', 'EQUIPMENT', 4);
   let newLeads = '';
   if (['city_completed', 'city_find', 'p00_completed', 'm01_completed', 'm03_completed'].includes(event.key)) {
@@ -615,6 +621,25 @@ function handleEvent(event: GameEvent): void {
     if(event.key==='m04_split' || event.key==='m04_setup') ui.notify(event.text ?? '', 'BELL AUTO', 2);
     if(event.key==='m04_completed') completionPending='M04';
   }
+  if (Object.hasOwn(PEOPLE_DIALOGUE,event.key) && isCampaignScene(event.key)) {
+    ui.queueDialogue(PEOPLE_DIALOGUE[event.key], false, event.key);
+  }
+  if (event.key==='story_checkpoint') saveCheckpoint();
+  if (event.key==='story_service') {
+    audio.play(event.ref==='repair'?'repair':'first-aid');
+    ui.notify(event.text??'',event.ref==='repair'?'UNION GARAGE':'MERCER',5);
+  }
+  if (event.key==='story_started' || event.key==='story_passed') {
+    const job=PEOPLE_JOBS[event.ref as JobId];
+    if (event.key==='story_started') ui.missionBanner(job.contact.toUpperCase(),job.title,job.act);
+    else { completionPending=event.ref!.toUpperCase() as Uppercase<JobId>; audio.play('handoff'); }
+  }
+  if (event.key==='story_failed' || event.key==='story_note' || event.key==='story_match' || event.key==='story_shutter') {
+    ui.notify(event.text??'',event.key==='story_failed'?'CHECKPOINT RECOVERY':event.key==='story_match'?'EVIDENCE':'NIGHT SHIFT',5);
+    if (event.key==='story_shutter') audio.nightFoley('last-boat',state.player);
+    if (event.key==='story_match') audio.nightFoley('carbon-copy',state.player);
+  }
+  if (event.key==='m09_private'||event.key==='m09_sold') audio.nightFoley('white-glove',state.player);
   if (event.key.startsWith('m05_')) {
     const lines = M05_DIALOGUE[event.key];
     // Marr's page and his radio calls wait their turn; the meeting, the seizure and Denny's desk cut in.
@@ -703,6 +728,10 @@ function frame(now: number): void {
   elapsedRender += rawFrameMs / 1000; frames++;
   if (elapsedRender >= 1) { fps = frames / elapsedRender; frames = 0; elapsedRender = 0; }
   input.inVehicle = !!state.player.vehicleId;
+  const upcoming = state.campaign.courtesy==='done'?state.story.stage.slice(0,3):'';
+  if (audio.opening && upcoming && upcoming!==warmStoryJob && Object.hasOwn(PEOPLE_JOBS,upcoming)) {
+    audio.opening.prepareChapter(upcoming); warmStoryJob=upcoming;
+  }
   const equipped = state.arsenal.equipped;
   input.driveBy = equipped !== 'unarmed' && !!WEAPONS[equipped].oneHanded;
   const sampled = input.sample(); pendingInteract ||= sampled.interact;
@@ -754,9 +783,9 @@ function frame(now: number): void {
       if (homeQuietTime >= 2.5) deliverHomeCall(state, WORLD);
     } else homeQuietTime = 0;
     if (completionPending && !ui.dialogueBusy && ui.screen === 'game') {
-      const titles = { P00: 'The Wrong Car', M01: 'Outstanding Balance', M02: 'Harbor Rate', M03: 'Everybody Eats', M04: 'Siren Test', M05: 'Courtesy Call' };
+      const titles = { P00: 'The Wrong Car', M01: 'Outstanding Balance', M02: 'Harbor Rate', M03: 'Everybody Eats', M04: 'Siren Test', M05: 'Courtesy Call', M06: PEOPLE_JOBS.m06.title, M07: PEOPLE_JOBS.m07.title, M08: PEOPLE_JOBS.m08.title, M09: PEOPLE_JOBS.m09.title, M10: PEOPLE_JOBS.m10.title };
       audio.play('complete');
-      ui.missionBanner('MISSION PASSED', titles[completionPending], completionPending === 'M04' ? 'Handling setups and timed laps unlocked' : completionPending === 'M05' ? 'Offer refused  Â·  Rook Sidearm from Denny' : completionPending === 'P00' ? '$450  Â·  Red Book and cassette recovered' : '$' + state.campaign.lastPayout);
+      ui.missionBanner('MISSION PASSED', titles[completionPending], completionPending === 'M04' ? 'Handling setups and timed laps unlocked' : completionPending === 'M05' ? 'Offer refused  Â·  Rook Sidearm from Denny' : completionPending === 'P00' ? '$450  Â·  Red Book and cassette recovered' : Object.hasOwn(PEOPLE_JOBS,completionPending.toLowerCase()) ? 'Recorded in Missions & Objectives' : '$' + state.campaign.lastPayout);
       // Denny's scene has played out on the audio clock, which can run ahead of a hitching simulation.
       if (completionPending === 'M05') endCourtesyDebrief(state);
       completionPending = null;

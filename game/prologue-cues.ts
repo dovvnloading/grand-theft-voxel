@@ -1,5 +1,8 @@
+import { PEOPLE_TIMES } from './people-cues';
+
 /** Speaker boundaries in seconds, including the end of each mastered scene. */
 export const SCENE_TIMES = {
+  ...PEOPLE_TIMES,
   home_call: [0, 1.55, 8.86, 13.12, 19.41, 23.02, 25.881],
   palace_player: [0,5.72,11.389],
   palace_bouncer: [0,5.60,11.389],
@@ -48,12 +51,12 @@ export const SCENE_TIMES = {
 } as const;
 export type OpeningScene = keyof typeof SCENE_TIMES;
 
-export function isCampaignScene(key: string): key is Extract<OpeningScene, `m0${number}_${string}`> {
-  return key.startsWith('m0') && Object.hasOwn(SCENE_TIMES, key);
+export function isCampaignScene(key: string): key is Extract<OpeningScene, `m${number}_${string}`> {
+  return /^m\d\d_/.test(key) && Object.hasOwn(SCENE_TIMES, key);
 }
 
 export function dialogueFile(scene: OpeningScene): string {
-  const mission = scene === 'home_call' ? 'safehouse' : scene.startsWith('palace_') ? 'blackglass' : scene.startsWith('m05_') ? 'courtesy-call'
+  const mission = Object.hasOwn(PEOPLE_TIMES,scene) ? 'people-like-us' : scene === 'home_call' ? 'safehouse' : scene.startsWith('palace_') ? 'blackglass' : scene.startsWith('m05_') ? 'courtesy-call'
     : scene.startsWith('m04_') ? 'siren-test'
     : scene.startsWith('m03_') ? 'everybody-eats'
     : scene.startsWith('m02_') ? 'harbor-rate'

@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import type { GameState, Vec2 } from '../core/types';
+import { storyView } from '../core/people-like-us';
 import { nightView } from '../core/night-work';
 import { nightAvailable } from '../core/night-director';
 import { NIGHT_JOBS, type NightPropKind } from '../night-work';
@@ -97,6 +98,42 @@ function assemblies(kind: NightPropKind, enamel: number) {
       for (let i = 0; i < 3; i++) for (let j = 0; j < 3; j++) base.push([.04 + i * .1, 1.68 - j * .1, .243, .061, .051, .036, steel]);
       pivot.set(-.24, 1.66, .28); moving.push([0, 0, 0, .12, .48, .12, rubber], [0, .24, 0, .20, .13, .19, rubber], [0, -.23, 0, .20, .13, .19, rubber]);
       break;
+    case 'chair':
+      // A single damp apron, folded once over the back of an empty diner chair.
+      for(const x of [-.47,.47]) for(const z of [-.4,.4]) base.push([x,.52,z,.13,1.04,.13,walnut]);
+      base.push([0,1.02,0,1.12,.17,1.04,0x70483e],[-.47,1.52,-.4,.14,1.23,.14,walnut],[.47,1.52,-.4,.14,1.23,.14,walnut],
+        [0,1.91,-.4,1.09,.42,.14,walnut],[-.02,1.85,-.30,.72,.65,.14,0xe0d7c1],[-.02,1.65,-.21,.73,.085,.04,0x9caaa3],[-.32,1.39,-.23,.08,.4,.05,paper]);
+      break;
+    case 'coatrack':
+      for(const x of [-1.18,1.18]) base.push([x,.12,0,.42,.19,.83,iron],[x,1.20,0,.105,2.31,.13,steel]);
+      base.push([0,2.34,0,2.55,.105,.14,brass]);
+      for(const [x,color] of [[-.65,0x344f53],[.02,0x754247],[.64,0x283442]]) base.push(
+        [x,2.17,0,.07,.26,.07,brass],[x,1.93,0,.65,.20,.35,color],[x,1.25,0,.48,1.22,.29,color],[x-.26,1.55,.015,.14,.58,.25,color,.12],
+        [x+.25,1.55,.015,.14,.58,.25,color,-.12],[x+.08,1.12,.18,.045,.63,.035,iron]);
+      break;
+    case 'griddle':
+      base.push([0,.89,0,2.85,1.05,1.24,0x6d9292],[0,1.49,0,3.14,.15,1.48,steel],[-.35,1.61,0,1.49,.12,.91,iron],
+        [.96,1.86,0,.36,.65,.34,rubber],[.96,2.23,0,.29,.08,.27,steel],[0,2.95,0,3.39,.19,1.67,0xad4c4e]);
+      for(const x of [-1.27,1.27]) {base.push([x,2.2,-.52,.08,1.54,.09,steel],[x,.37,0,.42,.58,.53,rubber]);}
+      for(let i=0;i<7;i++)base.push([-1.4+i*.46,2.79,.78,.44,.24,.12,i%2?paper:0xb66059]);
+      break;
+    case 'invoice': case 'cups': case 'keytray': case 'bellcard': case 'wheelcard': case 'anchorcard':
+      for(const x of [-.74,.74]) for(const z of [-.4,.4]) base.push([x,.51,z,.10,.99,.10,iron]);
+      base.push([0,1.03,0,1.87,.15,1.14,walnut]);
+      if(kind==='cups') {
+        for(const x of [-.39,.45]) base.push([x,1.13,0,.48,.05,.45,paper],[x,1.29,0,.29,.28,.29,0xe4dac1],[x,1.44,0,.21,.018,.21,x<0?0x674e3d:0x382921],[x+.18,1.29,0,.10,.11,.11,paper]);
+      } else if(kind==='keytray') {
+        base.push([0,1.14,0,.97,.06,.6,iron],[-.08,1.20,0,.45,.07,.12,brass],[-.33,1.20,0,.19,.07,.24,brass],[.15,1.20,.08,.09,.07,.19,brass],[.25,1.21,-.03,.3,.045,.06,0x5989bd]);
+      } else if(kind==='invoice') {
+        base.push([0,1.14,0,.78,.07,.83,paper],[0,1.183,-.23,.57,.018,.065,ink],[0,1.183,.02,.42,.02,.045,ink],[.19,1.184,.23,.2,.021,.16,red]);
+      } else {
+        base.push([0,1.78,-.12,1.31,1.32,.12,paper],[-.49,1.4,-.03,.13,.12,.04,red]);
+        const mark=(x:number,y:number,w:number,h:number,angle=0)=>base.push([x,y,-.022,w,h,.11,ink,angle]);
+        if(kind==='bellcard'){mark(0,1.91,.44,.45);mark(0,1.69,.69,.11);mark(0,1.59,.13,.12);mark(0,2.17,.11,.11);}
+        else if(kind==='anchorcard'){mark(0,1.88,.11,.70);mark(0,2.1,.39,.10);mark(-.19,1.6,.43,.11,-.55);mark(.19,1.6,.43,.11,.55);}
+        else for(let i=0;i<8;i++) {const a=i*Math.PI/4;mark(Math.cos(a)*.29,1.85+Math.sin(a)*.29,.13,.27,a);}
+      }
+      break;
     case 'lamp':
       for (const angle of [-.7, .7]) base.push([.38 * Math.sin(angle), .32, .22, .10, .74, .13, iron, angle]);
       base.push([0, .27, -.28, .13, .49, .67, iron], [0, 1.15, 0, .12, 1.63, .12, steel], [0, 2.0, 0, 1.21, .11, .18, enamel]);
@@ -132,11 +169,11 @@ function caption(text: string, color: number) {
   return new THREE.SpriteMaterial({ map, transparent: true, depthWrite: false, toneMapped: false });
 }
 
-export function createNightProps(scene: THREE.Scene) {
+export function createNightProps(scene: THREE.Scene, story = false) {
   const unit = new THREE.BoxGeometry(), painted = new THREE.MeshStandardMaterial({ roughness: .72, metalness: .20 });
   const colors = new THREE.Color(), transform = new THREE.Object3D();
   const labels = new Map<string, THREE.SpriteMaterial>();
-  const root = new THREE.Group(); root.name = 'night-work'; scene.add(root);
+  const root = new THREE.Group(); root.name = story ? 'people-like-us' : 'night-work'; scene.add(root);
   function blocks(pieces: Block[], owner: THREE.Group) {
     if (!pieces.length) return;
     const mesh = new THREE.InstancedMesh(unit, painted, pieces.length);
@@ -224,7 +261,8 @@ export function createNightProps(scene: THREE.Scene) {
     group.name = kind; moving.position.copy(model.pivot); group.add(moving);
     blocks(model.base, group); blocks(model.moving, moving);
     const costume = nightAppearance(job, label, true);
-    const person = kind === 'contact' ? createCharacterMesh(accent, 'civilian', costume.wardrobe, costume.skin) : undefined;
+    const lead = story ? (/Sel/.test(label) ? [0x834d79,'coat'] : /Nia/.test(label) ? [0xa95c5c,'apron'] : /Kit/.test(label) ? [0xb9934b,'overalls'] : /Reva/.test(label) ? [0x6b8170,'overalls'] : /Ada/.test(label) ? [0x78938a,'headphones'] : /Vera/.test(label) ? [0x796b93,'coat'] : [0x686978,'coat']) as [number,StreetWardrobe] : undefined;
+    const person = kind === 'contact' ? createCharacterMesh(lead?.[0] ?? accent, 'civilian', lead?.[1] ?? costume.wardrobe, costume.skin) : undefined;
     if (person) group.add(person);
     const halo = new THREE.Mesh(new THREE.RingGeometry(1.2, 1.33, 4), new THREE.MeshBasicMaterial({ color: accent, transparent: true, opacity: .92, depthWrite: false, toneMapped: false, side: THREE.DoubleSide }));
     halo.rotation.x = -Math.PI / 2; halo.position.y = .12; group.add(halo);
@@ -258,7 +296,7 @@ export function createNightProps(scene: THREE.Scene) {
   return {
     clear,
     update(state: GameState, focus: Vec2, title: boolean, reduced: boolean, dt: number, metresPerPixel: number, camera: THREE.Camera) {
-      const encounter = title || !state.night.active && !nightAvailable(state) ? null : nightView(state);
+      const encounter = title ? null : story ? storyView(state) : state.night.active || nightAvailable(state) ? nightView(state) : null;
       if (!encounter) {
         if (!title && sceneId && state.night.completed[sceneId] && live.size && aftermath < 1.85) {
           aftermath += dt;
@@ -300,7 +338,7 @@ export function createNightProps(scene: THREE.Scene) {
           prop.group.rotation.y = caseInHand ? -state.player.heading : 0;
         }
         if (prop.person) prop.person.rotation.y = Math.atan2(item.x - focus.x, item.z - focus.z);
-        let spent = item.status === 'spent' ? 1 : 0;
+        let spent = item.progress ?? (item.status === 'spent' ? 1 : 0);
         for (const ring of prop.circles) ring.visible = stage?.action === 'broadcast';
         if (run && item.status === 'target') {
           if (item.kind === 'gate' && stage?.action === 'gate') spent = run.work;

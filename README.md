@@ -186,7 +186,7 @@ Walk the side streets for **12 finds**, each with a local story and a $60 payout
 
 [![In-game city atlas with the six districts, roadside contacts, service locations and the player’s route.](docs/showcase/atlas.jpg)](docs/showcase/atlas.jpg)
 
-## Four jobs after dark
+## The Vesper Bay campaign
 
 | Job | Who needs you tonight |
 | --- | --- |
@@ -194,6 +194,15 @@ Walk the side streets for **12 finds**, each with a local story and a $60 payout
 | <img src="docs/showcase/icons/yard-key.png" width="56" alt=""> **Outstanding Balance** | Tess has a damaged hatchback sitting out on the docks. How you bring it back affects what you get paid. |
 | <img src="docs/showcase/icons/freight-van.png" width="56" alt=""> **Harbor Rate** | Vince wants the freight delivered. Lou needs a lift. The better-paying choice earns less trust on the waterfront. |
 | <img src="docs/showcase/icons/mercer.png" width="56" alt=""> **Everybody Eats** | Meet Inez at Mercer, then find Kian inside the service yard. Go quiet through the south gate or deal with the guards at the entrance. |
+| **Siren Test** | Run Tess’s weighbridge circuit. A siren changes the ride home. |
+| **Courtesy Call** | Meet Marr under the flyover. Get back to Denny with the Red Book. |
+| **A Bad Investment** | Protect Mercer’s supplier or take a guarded Palace repo. Kofi lives with your choice. |
+| **Cover Charge** | Choose who rides under escort and get both fares home. Nia recognizes the name on the bag. |
+| **No Forwarding Address** | Follow Lark’s motel lead through a Blue Room pursuit to the woman on the cassette. |
+| **Private Room** | Drive a Palace guest, recover a coat-check key and decide who learns Nia’s address. |
+| **Double Entry** | Match Lark’s slips to the deed for Mara’s old block, then hear Denny’s plan for their next yard. |
+
+[Start at Mercer in a separate chapter save](https://dovvnloading.github.io/grand-theft-voxel/?chapter=people-like-us) · [Quest map and voice cast](docs/37-people-like-us.md)
 
 [![In-game screenshot of Mara receiving Inez’s Everybody Eats briefing at Mercer Diner.](docs/showcase/mercer-briefing.jpg)](docs/showcase/mercer-briefing.jpg)
 

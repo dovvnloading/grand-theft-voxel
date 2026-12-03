@@ -1,0 +1,312 @@
+{
+  "m06_started": [
+    [
+      "MERCER",
+      "[quietly] Vince used to hang that apron on his chair. Kept his place while he went for a smoke."
+    ],
+    [
+      "MARA",
+      "How long you been keeping it?"
+    ],
+    [
+      "MERCER",
+      "Since Crown broke up the picket. His sister came for his coat this morning."
+    ],
+    [
+      "INEZ",
+      "My supplier's still outside Cold Storage. Or there's a paid recovery at the Palace. Pick a job, Mara. I can only hold one."
+    ]
+  ],
+  "m06_lou_partner": [
+    [
+      "LOU",
+      "[softly] He was sore you got to me first that night. Said you'd make him look slow."
+    ]
+  ],
+  "m06_lou_cargo": [
+    [
+      "LOU",
+      "[softly] He drove forty minutes for me that night. Wouldn't let me pay for gas."
+    ]
+  ],
+  "m06_defend": [
+    [
+      "GUARD",
+      "[shouting] That truck leaves empty."
+    ],
+    [
+      "LOU",
+      "[strained] Venn! Give me time to lift the damn shutter!"
+    ]
+  ],
+  "m06_repo": [
+    [
+      "GUARD",
+      "Keys stay with me. Owner's orders."
+    ],
+    [
+      "MARA",
+      "[dryly] Owners keep better track of their payments."
+    ]
+  ],
+  "m06_protected": [
+    [
+      "MERCER",
+      "Truck got through. I can open for breakfast."
+    ],
+    [
+      "INEZ",
+      "Your yard stays covered. Here. Leave the tip for me."
+    ],
+    [
+      "MARA",
+      "[quietly] He's standing right there, Inez."
+    ]
+  ],
+  "m06_shuttered": [
+    [
+      "MERCER",
+      "Griddle's hot. Coffee's in the thermos. Welcome to my new dining room."
+    ],
+    [
+      "MARA",
+      "Kofi. I'm sorry."
+    ],
+    [
+      "INEZ",
+      "Your yard stays covered. You did get paid. Leave the man a tip."
+    ]
+  ],
+  "m07_started": [
+    [
+      "SEL",
+      "Mara Venn. The band gets a car. The management gets three cars. The singer gets you."
+    ],
+    [
+      "REVA",
+      "[over the radio] I've got Kit at the exchange with a split lip and one good shoe. My garage is open."
+    ],
+    [
+      "SEL",
+      "First passenger gets my door escort. Second one's on your time."
+    ],
+    [
+      "MARA",
+      "I'll make both stops."
+    ]
+  ],
+  "m07_nia": [
+    [
+      "NIA",
+      "I sang my whole set in these heels. Now Sel wants me to run in them."
+    ],
+    [
+      "MARA",
+      "[warmly] Sit down. He can run."
+    ]
+  ],
+  "m07_kit": [
+    [
+      "KIT",
+      "[out of breath] Bloody shoe's in the bag. Reva'll kill me if I get it on her seat."
+    ],
+    [
+      "MARA",
+      "Put the bag down. How's the foot?"
+    ],
+    [
+      "KIT",
+      "Other shoe's the one with the blood on it."
+    ]
+  ],
+  "m07_lead": [
+    [
+      "NIA",
+      "Lark? He checked a wet coat under that name. Left a motel key in the pocket."
+    ],
+    [
+      "MARA",
+      "He ever come back for it?"
+    ],
+    [
+      "NIA",
+      "Room six. Tell him it's a dollar a day for the coat."
+    ]
+  ],
+  "m08_started": [
+    [
+      "MARA",
+      "[under her breath] Two cups. Only one of them's been used."
+    ],
+    [
+      "ADA",
+      "[on the phone] If this is the woman with Edwin's bag, take the pink slip from the desk. Meet me at municipal receiving."
+    ],
+    [
+      "MARA",
+      "I know that voice."
+    ],
+    [
+      "ADA",
+      "Then you'll know who to look for."
+    ]
+  ],
+  "m08_tail": [
+    [
+      "MARA",
+      "Blue Room car. They've been outside the whole time."
+    ],
+    [
+      "ADA",
+      "[firmly] Lose them before you bring that slip near my source."
+    ]
+  ],
+  "m08_record": [
+    [
+      "ADA",
+      "Friday the sixteenth. Six ten in the morning. I had to describe his watch before they'd open the drawer."
+    ],
+    [
+      "MARA",
+      "I took the sedan that night."
+    ],
+    [
+      "ADA",
+      "[shaken] Edwin, pick up. Please. Call me back."
+    ],
+    [
+      "MARA",
+      "The woman on the tape. That was you."
+    ],
+    [
+      "ADA",
+      "Ada Kline. He left me his number. He left you the book."
+    ]
+  ],
+  "m09_started": [
+    [
+      "SEL",
+      "A guest of mine is waiting at the Palace. Bring her round the service door. I pay for discretion."
+    ],
+    [
+      "NIA",
+      "[aside] My brass key went missing in that room. Little blue thread on it. If you find it, give it to me."
+    ],
+    [
+      "SEL",
+      "[pleasantly] Anything you find in my club comes to me first. There's money in that."
+    ]
+  ],
+  "m09_guest": [
+    [
+      "VERA",
+      "[low] The men inside call it Highwater. I typed that name on six different leases."
+    ],
+    [
+      "MARA",
+      "Ever see who signed them?"
+    ],
+    [
+      "VERA",
+      "I was paid to look at the keys, Miss Venn. Typewriter keys."
+    ]
+  ],
+  "m09_claim": [
+    [
+      "GUARD",
+      "Blue thread? Lady, this whole rack fell down in the fight. Bring me the coat ticket or come and take it."
+    ],
+    [
+      "MARA",
+      "[flat] I see the key."
+    ]
+  ],
+  "m09_private": [
+    [
+      "NIA",
+      "It opens a room where nobody knows my name. Sel already has a key to everywhere else."
+    ],
+    [
+      "MARA",
+      "[quietly] Then keep the thread. Makes it easier to find in the dark."
+    ]
+  ],
+  "m09_sold": [
+    [
+      "SEL",
+      "Saint Agnes rehearsal rooms. How industrious of her."
+    ],
+    [
+      "MARA",
+      "You wanted the key. Leave her the room."
+    ],
+    [
+      "NIA",
+      "[coldly] He knows where to knock now. Thanks, driver."
+    ]
+  ],
+  "m10_started": [
+    [
+      "ADA",
+      "Those schedule slips in the coat lining. Bring them to my booth. I want you to see what he saw."
+    ],
+    [
+      "MARA",
+      "[wryly] Does everybody in this town leave things in coats?"
+    ]
+  ],
+  "m10_table": [
+    [
+      "ADA",
+      "Edwin couldn't read red after the flood. Used shapes. Find the shape on the payment, then its twin on the property card."
+    ],
+    [
+      "MARA",
+      "First one's a bell. I remember that stamp."
+    ]
+  ],
+  "m10_match": [
+    [
+      "MARA",
+      "Anchor, then Low Street. That's where my mother used to measure us on the kitchen door."
+    ],
+    [
+      "ADA",
+      "Municipal Recovery Authority. They bought the block before the checks cleared."
+    ],
+    [
+      "MARA",
+      "[quietly] I want the book back."
+    ],
+    [
+      "ADA",
+      "It's yours. Look after it."
+    ]
+  ],
+  "m10_end": [
+    [
+      "DENNY",
+      "Found a place with room for three lifts. A sign. Real lettering, none of that shit we painted ourselves."
+    ],
+    [
+      "MARA",
+      "You priced a sign?"
+    ],
+    [
+      "DENNY",
+      "[fondly] I priced the letters. We can afford Rook and half a Venn."
+    ],
+    [
+      "DENNY",
+      "[suddenly guarded] Yeah. I said I'd have it. Don't call the yard."
+    ],
+    [
+      "MARA",
+      "Who was that?"
+    ],
+    [
+      "DENNY",
+      "Supplier. Come on. Help me spell your name."
+    ]
+  ]
+}

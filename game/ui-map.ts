@@ -10,6 +10,7 @@ import { CITY_CONTRACTS, CITY_SERVICES, CITY_FINDS } from './city-activities';
 import { CAMPAIGN_LOCATIONS } from './campaign-content';
 import { M03_ENCOUNTER } from './m03-content';
 import { SUPPLY_SITES, siteOffer } from './supplies';
+import { storyView } from './core/people-like-us';
 import { nightView } from './core/night-work';
 import { nightAvailable } from './core/night-director';
 
@@ -189,9 +190,10 @@ export function drawMap(canvas: HTMLCanvasElement, state: GameState, route: Worl
     mapSign(offer === 'weapon' ? 'case' : 'ammo', sx, sz, 17, '#d5d5d8');
   }
   const night = state.night.active || nightAvailable(state) ? nightView(state) : null;
-  if (night) {
+  const chapter=storyView(state);
+  if (night || chapter) {
     ctx.save();
-    for (const prop of night.props) {
+    for (const prop of [...(night?.props??[]),...(chapter?.props??[])]) {
       if (prop.status !== 'target' && prop.status !== 'choice') continue;
       const offer = prop.kind === 'contact', radius = offer ? 8 : 5;
       let sx = x(prop.x), sz = z(prop.z);
@@ -201,6 +203,7 @@ export function drawMap(canvas: HTMLCanvasElement, state: GameState, route: Worl
         sx=w/2+dx/edge; sz=h/2+dz/edge;
       }
       mapSign(offer ? 'alert' : 'diamond', sx, sz, radius * 2 + 4, '#f3cedb');
+      if(full && chapter?.props.includes(prop)) {ctx.font='bold 10px monospace';ctx.fillStyle='#f4e3c8';ctx.textAlign='left';ctx.fillText(prop.label,sx+10,sz-3);}
     }
     ctx.restore();
   }

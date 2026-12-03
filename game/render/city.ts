@@ -36,7 +36,7 @@ import { freightApron } from './freight-platform';
 export interface CityView {
   streetLamps: readonly CityLamp[];
   trees: readonly TreeSite[];
-  update(dt: number, time: number, reducedMotion: boolean, yardProtected?: boolean, relayReset?: boolean): void;
+  update(dt: number, time: number, reducedMotion: boolean, yardProtected?: boolean, relayReset?: boolean, mercerSupplies?: boolean): void;
   dispose(): void;
 }
 
@@ -694,7 +694,8 @@ export function createCity(scene: THREE.Scene, uniforms = cityUniforms()): CityV
   sign('EAST QUAY', 200, .15, 87.9, 33, 3.2, '#b0beb2', '#334d4e');
   const protectionBanner = sign('BREAKWATER · ON CALL', -44, 2.8, 26.85, 13, 1.2, '#d7d6a7', '#36574f', false);
   const protectionBay = sign('CREW REPAIRS · $25', -43, .18, 33, 22, 2.8, '#c3d8b4', '#3c4c48');
-  protectionBanner.visible = protectionBay.visible = false;
+  const mercerBay = sign('MERCER RATE · $15', -43, .18, 33, 22, 2.8, '#c3d8b4', '#3c4c48');
+  protectionBanner.visible = protectionBay.visible = mercerBay.visible = false;
 
   // Parking paint makes the two mission spaces obvious even without the objective marker.
   for (let x = 34; x <= 65; x += 6) { stripe(x, -48, 0.12, 8, 0x8c9b92); stripe(x, -55, 0.12, 3, 0x8c9b92); }
@@ -946,11 +947,13 @@ export function createCity(scene: THREE.Scene, uniforms = cityUniforms()): CityV
 
   return {
     streetLamps, trees,
-    update(dt, time, reducedMotion, yardProtected = false, relayReset = false) {
+    update(dt, time, reducedMotion, yardProtected = false, relayReset = false, mercerSupplies = false) {
       relayLamp.material.color.setHex(relayReset ? 0x86fca5 : 0xf3a343);
       ship.position.y = reducedMotion ? 0 : Math.sin(time * .35) * (.035 + .15 * uniforms.uWind.value);
       ship.rotation.z = reducedMotion ? 0 : Math.sin(time * .31 + .6) * .008 * uniforms.uWind.value;
-      protectionBanner.visible = protectionBay.visible = yardProtected;
+      protectionBanner.visible = yardProtected;
+      protectionBay.visible = yardProtected && !mercerSupplies;
+      mercerBay.visible = mercerSupplies;
     },
     dispose() {
       scene.remove(root);

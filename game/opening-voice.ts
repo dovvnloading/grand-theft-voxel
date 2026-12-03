@@ -1,3 +1,4 @@
+import { PEOPLE_TIMES } from './people-cues';
 import { dialogueFile, SCENE_TIMES, type OpeningScene } from './prologue-cues';
 import type { Vec2 } from './core/types';
 
@@ -22,7 +23,7 @@ export class OpeningVoicePlayer {
   constructor(private context: AudioContext, private output: AudioNode, preloadCampaign = true) {
     if (!context.decodeAudioData || !preloadCampaign) return;
     for (const scene of Object.keys(SCENE_TIMES) as OpeningScene[]) {
-      this.prepare(scene, dialogueFile(scene));
+      if (!Object.hasOwn(PEOPLE_TIMES,scene)) this.prepare(scene, dialogueFile(scene));
     }
   }
 
@@ -45,7 +46,12 @@ export class OpeningVoicePlayer {
     return this.paused ? this.offset : this.context.currentTime - this.origin;
   }
 
+  prepareChapter(job:string):void {
+    for (const key of Object.keys(PEOPLE_TIMES) as (keyof typeof PEOPLE_TIMES)[]) if (key.startsWith(job+'_')) this.prepare(key,dialogueFile(key));
+  }
+
   play(scene: string, offset: number, at?: Vec2): void {
+    if (Object.hasOwn(PEOPLE_TIMES,scene)) this.prepare(scene,dialogueFile(scene as OpeningScene));
     this.stop();
     this.scene = scene;
     this.at = at;

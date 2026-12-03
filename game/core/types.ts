@@ -185,6 +185,8 @@ export interface Checkpoint {
   city?: CityState;
   /** Re-enter a street scene from its contact after recovery. */
   night?: NightProgress;
+  story?: import('../people-like-us').StoryProgress;
+  storyVehicle?: VehicleSnapshot;
   county?: import('./bellwether').CountyRecord;
   cityVehicle?: VehicleSnapshot;
   safehouse?: import('../safehouse').SafehouseState;
@@ -206,6 +208,7 @@ export interface GameState {
   trackHome?: boolean;
   mission: MissionState; campaign: CampaignState; city: CityState; night: NightState; sideJob: SideJobState; events: GameEvent[]; eventSerial: number;
   peds: NpcState[]; foot: FootState; arsenal: ArsenalState;
+  story: import('../people-like-us').StoryProgress;
   county: import('./bellwether').CountyState;
   palace?: import('./palace-witness').PalaceIncident;
   crowd: CrowdPedestrian[]; combat: CombatState;

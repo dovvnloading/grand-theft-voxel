@@ -15,7 +15,7 @@ export type NightPropKind =
   | 'gate'
   | 'phone'
   | 'lamp'
-  | 'contact';
+  | 'contact' | 'chair' | 'invoice' | 'griddle' | 'coatrack' | 'cups' | 'keytray' | 'bellcard' | 'wheelcard' | 'anchorcard';
 export interface NightProp {
   id: string;
   kind: NightPropKind;

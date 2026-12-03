@@ -1,3 +1,5 @@
+import { PEOPLE_JOBS, STAGES, storyEntries, storyJob } from './people-like-us';
+import { storyObjective } from './core/people-like-us';
 import { countyProgress, lockText } from './bellwether';
 import { countyObjective } from './core/bellwether';
 import { TEST_DONE, PUMP_STOP, SHOP_RETURN } from './siren-test';
@@ -73,6 +75,15 @@ export function missionJournal(s: GameState) {
   if(s.county.visited && !s.county.work){
     entries.push({text:'Waybills at Wren Packing and Rook Beck Dairy. Roadside calls at Latchford Motor.',status:'WORK'});
     if(s.county.connection==='waiting')entries.push({text:'Last Connection · Read the lift slip beside the county coach shelter.',status:'LEAD'});
+  }
+  entries.push(...storyEntries(s.story));
+  if(s.rewardLedger.includes('m06_pay')) entries.push({text:s.story.mercer==='moved'?'Kofi’s night counter · hot plates $12 at East Quay':'Mercer Diner · the house feeds Mara. Yard repairs $15',status:'CONTACT'});
+  if(s.rewardLedger.includes('m07_pay')) entries.push({text:'Reva · Union Garage repairs $'+(s.story.first==='kit'?10:30)+' / Sel · Saint Electric stage door',status:'CONTACTS'});
+  if(s.story.stage==='done') entries.push({text:'Ada Kline · replay the Low Street archive at the Dead Air booth',status:'EVIDENCE'});
+  const next=storyObjective(s), job=storyJob(s.story.stage);
+  if(next && job) {
+    entries.push({text:STAGES[s.story.stage][0]+' · '+next.detail,status:'CURRENT'});
+    return {label:PEOPLE_JOBS[job].act+' / '+PEOPLE_JOBS[job].title.toUpperCase(),contact:PEOPLE_JOBS[job].contact,entries};
   }
   const rural=countyObjective(s);
   if(rural) {

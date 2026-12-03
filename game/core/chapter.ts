@@ -1,3 +1,7 @@
+import { PLACES } from '../people-like-us';
+import { APRON, TEST_DONE, TEST_CAR } from '../siren-test';
+import { WEAPONS } from '../weapon-catalog';
+import { actorSnapshots, spawnM03Actors } from './actors';
 import { CAMPAIGN_LOCATIONS } from '../campaign-content';
 import { M03_ENCOUNTER } from '../m03-content';
 import { createCampaign } from './campaign';
@@ -42,6 +46,27 @@ export function createM03ChapterState(world: WorldDefinition): GameState {
   state.mission.failures = 0; state.checkpoint.mission.failures = 0;
   state.events = []; state.eventSerial = 0;
   return state;
+}
+
+/** A separate M06 chapter slot starts with the partner and quiet-extraction outcomes. */
+export function createMercerChapter(world:WorldDefinition):GameState {
+  const s=createM03ChapterState(world), cp=s.checkpoint, c=cp.campaign!;
+  Object.assign(c,{stage:'complete',m03Complete:true,workerRecruited:true,workerSafe:true,yardProtected:true,m03Approach:'quiet',
+    breakwaterTrust:7,lastPayout:400,testGate:TEST_DONE,testBest:74.2,testTime:74.2,courtesy:'done'});
+  spawnM03Actors(s);
+  const worker=s.peds.find(a=>a.role==='worker')!;
+  Object.assign(worker,M03_ENCOUNTER.delivery,{mode:'safe'});
+  for (const guard of s.peds.filter(a=>a.role==='guard')) guard.mode='retreat';
+  cp.peds=actorSnapshots(s); cp.cash+=400; cp.rewardLedger.push('m03_pay');
+  const tuned=vehicleDefinition('vandal-gt')!;
+  cp.campaignVehicles!.push({id:TEST_CAR,modelId:tuned.id,kind:tuned.kind,x:APRON.x,z:APRON.z,heading:Math.PI/2,color:tuned.spec.color,health:100});
+  cp.playerPose={x:PLACES.apron.x+1.3,z:PLACES.apron.z+1.4,vehicleId:null,heading:0};
+  resetCheckpoint(s,world);
+  s.safehouse.stage = 'home';
+  s.combat.ammo.sidearm.magazine=WEAPONS.sidearm.magazineSize;
+  s.combat.ammo.sidearm.reserve=WEAPONS.sidearm.startingReserve;
+  s.stats.completedJobs=6; s.mission.failures=0; s.events=[];s.eventSerial=0;
+  captureCheckpoint(s,world);return s;
 }
 
 /** Independent open-city shift. Campaign milestones stay unearned. */

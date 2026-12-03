@@ -3,6 +3,8 @@ import { sign, interfaceArt } from './ui-art';
 import { homeRecord, renderCabinet } from './ui-safehouse';
 import { homeObjective, betweenJobs } from './core/safehouse';
 import { TEST_DONE } from './siren-test';
+import { PEOPLE_JOBS,storyJob } from './people-like-us';
+import { storyVisible } from './core/people-like-us';
 import { SCENE_TIMES, type OpeningScene } from './prologue-cues';
 import type { OpeningVoicePlayer } from './opening-voice';
 import { STREET_JOB_TURNS, STREET_TESTIMONY_TURNS, streetJobRecording, type StreetJobTurn } from './street-job-takes';
@@ -476,7 +478,12 @@ export class GameUI {
       this.refs['objective-count'].textContent = `${state.city.discovered.length} / 06 DISTRICTS`;
       this.refs['objective-count'].classList.remove('urgent');
     } else this.refs['objective-count'].classList.remove('urgent');
-    if (objective.county) {
+    const nextStory=storyJob(state.story.stage);
+    const showingStory=!!nextStory && storyVisible(state) && !objective.county && !state.trackHome && !state.city.trackedContractId;
+    if (nextStory && showingStory) {
+      this.refs['objective-id'].textContent = nextStory.toUpperCase()+' / '+PEOPLE_JOBS[nextStory].title.toUpperCase();
+      this.refs['objective-count'].textContent = state.story.stage.endsWith('_offer')?'STORY LEAD':Math.round(objective.progress*100)+'%';
+    } else if (objective.county) {
       this.refs['objective-id'].textContent = objective.county === 'work' ? 'BELLWETHER COUNTY / WORK SLIP' : objective.county === 'waybill' ? 'LATCHFORD CO-OP / SHORT WEIGHT' : objective.county === 'survey' ? 'LATCHFORD GRANGE / THE OLD LINE' : 'BELLWETHER COUNTY / COUNTY 8';
       this.refs['objective-count'].textContent = objective.county === 'coach' ? 'PASSENGER' : objective.county === 'pass' ? 'COUNTY PASS' : Math.round(objective.progress*100)+'%';
     } else if (homeObjective(state)) {
@@ -520,7 +527,7 @@ export class GameUI {
     if (objective.target && !waypoint && !state.night.active) {
       const screenPoint = project(objective.target.x, objective.target.z, 1);
       const nearActor = (['offer', 'ticket', 'debrief'].includes(state.mission.stage) || state.campaign.stage === 'm03_reach_worker' && !vehicle) && Math.hypot(position.x - objective.target.x, position.z - objective.target.z) < 12;
-      this.refs['destination-label'].hidden = !screenPoint.visible || this.screen !== 'game' || nearActor;
+      this.refs['destination-label'].hidden = !screenPoint.visible || this.screen !== 'game' || nearActor || (showingStory && Math.hypot(position.x-objective.target.x,position.z-objective.target.z)<17);
       this.refs['destination-label'].style.transform = `translate(${screenPoint.x}px, ${screenPoint.y - 25}px) translate(-50%, -100%)`;
       this.refs['destination-text'].textContent = objective.label;
     }
