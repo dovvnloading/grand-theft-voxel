@@ -208,8 +208,13 @@ export function walkTo(ped: NpcState, target: Vec2, speed: number, dt: number, s
     const bodies = PedestrianFlow.current(s)?.around(ped) ?? [];
     const strideX = dx / length * amount;
     const strideZ = dz / length * amount;
-    const step = steerStep(ped,strideX,strideZ,speed,bodies,(x,z) =>
-      clearFootSegment(ped,{x,z},world) && clearOfCars({x,z},s),Math.min(1,length/speed));
+    const cars=s.vehicles.filter(car=>Math.abs(car.x-ped.x)<14 && Math.abs(car.z-ped.z)<14);
+    const step = steerStep(ped,strideX,strideZ,speed,bodies,(x,z) => {
+      if (!clearFootSegment(ped,{x,z},world)) return false;
+      const probeScale=Math.min(1,length)/Math.max(.001,Math.hypot(x-ped.x,z-ped.z));
+      const ahead={x:ped.x+(x-ped.x)*probeScale,z:ped.z+(z-ped.z)*probeScale};
+      return cars.every(car=>!pointVehicleContact({x,z},.6,car) && !pointVehicleContact(ahead,.6,car));
+    },Math.min(1,length/speed));
     if (step) {
       ped.heading = Math.atan2(step.x,-step.z);
       movePoint(ped,step.x,step.z,world);

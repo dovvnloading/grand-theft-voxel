@@ -1,6 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
+import { createActor, walkTo } from '../game/core/actors';
+import { sidewalkDetour } from '../game/core/sidewalk-detour';
 import { CROWD_BODY_SECONDS, CROWD_LIMIT, CROWD_VISIBLE_LIMIT, createCrowd, damageCivilian, panicCrowd, stepCrowd, streetActivity } from '../game/core/crowd';
 import { sweptVehiclePedestrianContact } from '../game/core/pedestrian-impact';
 import { pointVehicleContact } from '../game/core/vehicle-footprint';
@@ -358,6 +360,36 @@ test('walkers abandon a blocked dead end instead of collecting behind a parked v
     assert.equal(pointVehicleContact(ped,.48,car),null);
   }
   assert.ok(ped.z<23 && ped.direction===-1,'took the open way out: '+ped.z);
+});
+
+test('the local bypass threads staggered obstacles and rejects an impassable barrier', () => {
+  const world=openWorld(), start={x:24,z:17}, goal={x:24,z:31};
+  world.obstacles.push({id:'left-stall',x:21.9,z:21,width:5.6,depth:2,height:2},
+    {id:'right-stall',x:26.2,z:27,width:5.7,depth:2,height:2});
+  const clear=(a:typeof start,b:typeof goal)=>clearFootSegment(a,b,world,.48);
+  assert.equal(clear(start,goal),false);
+  const path=sidewalkDetour(start,goal,clear);
+  assert.ok(path && path.length>1);
+  assert.deepEqual(path.at(-1),goal);
+  for (let i=0;i<path.length;i++) assert.ok(clear(i ? path[i-1] : start,path[i]));
+  const sealed={...world,obstacles:[...world.obstacles,{id:'fence',x:24,z:25,width:22,depth:1,height:2}]};
+  assert.equal(sidewalkDetour(start,goal,(a,b)=>clearFootSegment(a,b,sealed,.48)),undefined);
+});
+
+test('a mission actor passes an occupied sidewalk on the way to its waypoint', () => {
+  const {state,ped,world,emit}=fixture();
+  Object.assign(state.player,{x:45,z:32});
+  Object.assign(ped,{x:21,z:23,post:{x:21,z:23,heading:0,activity:'browse'}});
+  const actor=createActor('passing-worker','worker',{x:21,z:18},Math.PI);
+  state.peds=[actor];
+  let closest=Infinity;
+  for(let i=0;i<600;i++){
+    stepCrowd(state,FIXED_STEP,world,emit);
+    actor.previous={x:actor.x,z:actor.z,heading:actor.heading};
+    walkTo(actor,{x:21,z:29},1.5,FIXED_STEP,state,world);
+    closest=Math.min(closest,Math.hypot(actor.x-ped.x,actor.z-ped.z));
+  }
+  assert.ok(closest>.93 && actor.z>28.5,'clearance '+closest+' endpoint '+actor.z);
 });
 
 test('the cast fits the batch in all body shapes and resumes the clear sidewalk around a corner', () => {
