@@ -1,3 +1,4 @@
+import { PedestrianFlow, steerStep } from './pedestrian-flow';
 import { M03_ENCOUNTER } from '../m03-content';
 import { clearFootSegment, findFootRoute } from './foot-navigation';
 import { resolveVehicleModel } from '../vehicle-catalog';
@@ -203,7 +204,17 @@ export function walkTo(ped: NpcState, target: Vec2, speed: number, dt: number, s
   if (!waypoint) { ped.moving = false; return; }
   const dx = waypoint.x - ped.x, dz = waypoint.z - ped.z, length = Math.hypot(dx, dz), old = point(ped);
   const amount = Math.min(speed * dt, length);
-  if (length > .001) { ped.heading = Math.atan2(dx, -dz); movePoint(ped, dx / length * amount, dz / length * amount, world); }
+  if (length > .001) {
+    const bodies = PedestrianFlow.current(s)?.around(ped) ?? [];
+    const strideX = dx / length * amount;
+    const strideZ = dz / length * amount;
+    const step = steerStep(ped,strideX,strideZ,speed,bodies,(x,z) =>
+      clearFootSegment(ped,{x,z},world) && clearOfCars({x,z},s),Math.min(1,length/speed));
+    if (step) {
+      ped.heading = Math.atan2(step.x,-step.z);
+      movePoint(ped,step.x,step.z,world);
+    }
+  }
   for (const car of s.vehicles) {
     const contact = pointVehicleContact(ped, .6, car);
     if (contact) movePoint(ped, contact.nx * contact.depth, contact.nz * contact.depth, world);
