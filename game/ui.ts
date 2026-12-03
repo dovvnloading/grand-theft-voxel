@@ -330,7 +330,18 @@ export class GameUI {
   private streetSpeaker = 'PEDESTRIAN';
   private lastTestimonyTurn?: StreetJobTurn;
   private testimonyLive = false;
-  streetCaption(text?: string, speaker = 'PEDESTRIAN'): void { this.streetText=text; this.streetSpeaker=speaker; }
+  streetCaption(text?: string, speaker = 'PEDESTRIAN'): void {
+    this.streetText = text;
+    this.streetSpeaker = speaker;
+    if (this.screen === 'game' && !this.currentLine && !this.testimonyLive) this.showStreetCaption();
+  }
+  private showStreetCaption(): void {
+    this.refs.subtitle.hidden = !this.streetText;
+    if (!this.streetText) return;
+    this.refs['subtitle-speaker'].textContent = this.streetSpeaker;
+    this.refs['subtitle-text'].textContent = this.streetText;
+    this.refs['subtitle-progress'].style.transform = 'scaleX(0)';
+  }
   private updateDialogue(dt: number, broadcast: ReturnType<typeof nightBroadcast>): void {
     if (this.screen !== 'game') return;
     const restoreCaption = this.testimonyLive;
@@ -344,12 +355,8 @@ export class GameUI {
     } else if (this.currentLine && restoreCaption && !this.testimonyLive) {
       this.refs['subtitle-speaker'].textContent = this.currentLine.line.speaker; this.refs['subtitle-text'].textContent = this.currentLine.line.text;
     }
-    if(!this.currentLine && this.streetText) {
-      this.refs['subtitle-speaker'].textContent=this.streetSpeaker;
-      this.refs['subtitle-text'].textContent=this.streetText;
-      this.refs['subtitle-progress'].style.transform='scaleX(0)';
-    }
-    this.refs.subtitle.hidden = !this.currentLine && !this.streetText;
+    if (this.currentLine) this.refs.subtitle.hidden = false;
+    else this.showStreetCaption();
     if (this.currentLine) {
       const { scene, start } = this.currentLine;
       const player = this.voice();

@@ -27,17 +27,6 @@ jobs:
       - run: npm ci
       - name: Install Chromium
         run: npx playwright install --with-deps chromium
-      - name: Hear the new sidewalk cast in six districts at normal gameplay zoom
-        run: |
-          command -v ffmpeg || (sudo apt-get update -qq && sudo apt-get install -y ffmpeg)
-          node scripts/city-qa/check-sidewalk-voices.mjs
-      - name: Preserve rendered street frames and recorded game mixes
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: sidewalk-gameplay
-          path: artifacts/sidewalk-review/
-          retention-days: 14
       - name: Validate combat scenes and accessibility settings
         run: npm run combat:qa
       - name: Play a street rescue and a later reunion at gameplay zoom
@@ -77,6 +66,11 @@ jobs:
           name: low-water-browser-build
           path: dist/
           retention-days: 14
+      - name: Package the production game for GitHub Pages
+        if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+        uses: actions/upload-pages-artifact@v4
+        with:
+          path: dist/
 
   deploy-pages:
     name: Publish the game to GitHub Pages
@@ -95,20 +89,6 @@ jobs:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
-      - name: Assemble the tested game and its playable voice list
-        uses: actions/download-artifact@v4
-        with:
-          name: low-water-browser-build
-          path: dist
-      - name: Include the six in-game recordings from this build
-        uses: actions/download-artifact@v4
-        with:
-          name: sidewalk-gameplay
-          path: dist/audio/pedestrians/sidewalk/review
-      - name: Package the production game for GitHub Pages
-        uses: actions/upload-pages-artifact@v4
-        with:
-          path: dist
       - name: Read GitHub Pages configuration
         uses: actions/configure-pages@v5
       - name: Deploy the validated production game

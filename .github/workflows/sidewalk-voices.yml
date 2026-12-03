@@ -1,0 +1,42 @@
+name: Sidewalk voice review
+
+on:
+  workflow_dispatch:
+  push:
+    branches: ['codex/**']
+    paths:
+      - '.github/workflows/sidewalk-voices.yml'
+      - 'game/sidewalk-dialogue.json'
+      - 'game/sidewalk-voices.ts'
+      - 'game/pedestrian-voices.ts'
+      - 'public/audio/pedestrians/sidewalk/*.ogg'
+      - 'scripts/city-qa/*sidewalk*'
+
+permissions:
+  contents: read
+
+jobs:
+  review:
+    name: Record six districts at gameplay zoom
+    runs-on: ubuntu-24.04
+    timeout-minutes: 24
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Install the browser and audio/video tools
+        run: |
+          npx playwright install --with-deps chromium
+          command -v ffmpeg || (sudo apt-get update -qq && sudo apt-get install -y ffmpeg)
+      - name: Play and capture the streets
+        run: node scripts/city-qa/check-sidewalk-voices.mjs
+      - name: Preserve gameplay, game audio and the listening sheet
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: sidewalk-gameplay
+          path: artifacts/sidewalk-review/
+          retention-days: 14
