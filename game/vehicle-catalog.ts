@@ -50,9 +50,10 @@ export function vehicleCandidates(context: VehicleSpawnContext): readonly Vehicl
   return VEHICLE_CATALOG.filter(model => weight(model, context) > 0);
 }
 /** The caller supplies seeded randomness. Selection consumes no hidden RNG state. */
-export function selectVehicleModel(context: VehicleSpawnContext, roll: number): VehicleDefinition | undefined {
+export function selectVehicleModel(context: VehicleSpawnContext, roll: number, fits?: (model: VehicleDefinition) => boolean): VehicleDefinition | undefined {
   if (!Number.isFinite(roll) || roll < 0 || roll > 1) return undefined;
-  const candidates = vehicleCandidates(context);
+  const pool = vehicleCandidates(context);
+  const candidates = fits ? pool.filter(fits) : pool;
   const total = candidates.reduce((sum, model) => sum + weight(model, context), 0);
   if (!total) return undefined;
   let cursor = Math.min(roll, 1 - Number.EPSILON) * total;
