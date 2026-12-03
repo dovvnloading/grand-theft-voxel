@@ -1,0 +1,32 @@
+name: Master the sidewalk recording session
+on:
+  push:
+    branches: [codex/sidewalk-mastering]
+permissions:
+  contents: read
+jobs:
+  audio:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install mastering tools
+        run: command -v ffmpeg || (sudo apt-get update -qq && sudo apt-get install -y ffmpeg)
+      - name: Level and encode performances
+        run: python .recording-session/master.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: sidewalk-gamesound
+          path: artifacts/sidewalk-gamesound/
+      - name: Check spoken words on the hosted runner
+        run: |
+          pip -q install faster-whisper
+          python .recording-session/listen.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: sidewalk-transcripts
+          path: artifacts/sidewalk-transcripts.json
