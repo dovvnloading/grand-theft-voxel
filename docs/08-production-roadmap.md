@@ -53,7 +53,7 @@ Current implementation layout:
     README.md
     LICENSE
 
-Authored content and original asset generation currently live in TypeScript. Separate `data/`, binary `assets/` and authoring-tool pipelines remain future choices as content needs grow. Do not introduce binary assets into Git indiscriminately; establish storage/LFS policy after asset format choice. The existing CI runs the Node tests, TypeScript/Vite build, corresponding-source packaging and artifact upload. Continue browser smoke checks for changes and deterministic input tests for systemic regressions.
+Authored content and original asset generation currently live in TypeScript. Separate `data/`, binary `assets/` and authoring-tool pipelines remain future choices as content needs grow. Do not introduce binary assets into Git indiscriminately; establish storage/LFS policy after asset format choice. Pull requests with TypeScript or build-input changes receive the TypeScript check. Pushes to `main` build and publish the game with its corresponding source. Simulation and browser suites are available for manual review.
 
 ## Vertical slice — The Wrong Car
 

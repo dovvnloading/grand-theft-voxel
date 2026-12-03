@@ -1,0 +1,65 @@
+name: Manual game QA
+
+on:
+  workflow_dispatch:
+    inputs:
+      suite:
+        description: Select one suite to run
+        type: choice
+        required: true
+        options:
+          - simulation
+          - vehicle-audit
+          - vehicle-rendering
+          - combat
+          - arsenal
+          - street-memory
+          - sidewalk-flow
+
+permissions:
+  contents: read
+
+jobs:
+  review:
+    name: ${{ inputs.suite }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - name: Install Chromium for browser reviews
+        if: inputs.suite != 'simulation' && inputs.suite != 'vehicle-audit'
+        run: npx playwright install --with-deps chromium
+
+      - if: inputs.suite == 'simulation'
+        run: npm test
+      - if: inputs.suite == 'vehicle-audit'
+        run: npm run vehicles:qa -- --json artifacts/vehicle-qa-report.json
+      - if: inputs.suite == 'vehicle-rendering'
+        run: npm run vehicles:render-qa
+      - if: inputs.suite == 'combat'
+        run: npm run combat:qa
+      - if: inputs.suite == 'arsenal'
+        run: npm run arsenal:qa
+      - if: inputs.suite == 'street-memory'
+        run: node scripts/city-qa/check-street-memory.mjs
+      - if: inputs.suite == 'sidewalk-flow'
+        run: node scripts/city-qa/check-sidewalk-flow.mjs
+
+      - name: Save evidence from the selected suite
+        if: ${{ !cancelled() && inputs.suite != 'simulation' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ inputs.suite }}
+          path: |
+            artifacts/vehicle-qa-report.json
+            artifacts/vehicle-render-qa/
+            artifacts/combat-qa/
+            artifacts/arsenal-qa/
+            artifacts/street-memory/
+            artifacts/sidewalk-flow/
+          retention-days: 14

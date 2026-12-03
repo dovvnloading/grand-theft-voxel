@@ -39,6 +39,6 @@ The optional `VehicleSnapshot.damage` record is additive to save version one. It
 - `npm test`: the existing campaign, county, save, collision, fleet, audio and rendering contracts, plus targeted damage/fire, persistence, presentation, suspension and bounded-effects tests.
 - `npm run build`: TypeScript compilation and the production bundle/source archive.
 - `npm run vehicles:qa`: the deterministic 177-model road/impact/entry-exit matrix, reserved spawn boundaries and seeded city traffic soak.
-- `npm run vehicles:render-qa`: production headlight, model and effects shaders in Chromium WebGL; lighting/occlusion probes, normal-scale game frames, high/low and comfort settings, and bounded repeated effect cycles. The GitHub workflow retains its report and frames as `vehicle-render-evidence` and gates Pages deployment on this check.
+- `npm run vehicles:render-qa` exercises production headlight, model and effects shaders in Chromium WebGL, lighting and occlusion probes, normal-scale game frames, high/low and comfort settings, and repeated effect cycles. Select `vehicle-rendering` in Manual game QA to generate the report and frames. They are available in that run’s `vehicle-rendering` artifact.
 
 The simulation remains a planar arcade driving model with authored deformation, not a soft-body vehicle solver. The graphics budgets intentionally prioritize the player's vehicle and nearby traffic. These limits keep the improvements suitable for the browser game without changing its rendering architecture or adding a new runtime dependency.
