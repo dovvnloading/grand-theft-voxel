@@ -32,7 +32,7 @@ import { ARREST_HOLD } from './core/police-pursuit';
 import { CITY_SERVICES, CITY_FINDS, cityContract } from './city-activities';
 import { PROLOGUE_STAGES, type DialogueLine } from './content';
 import { findStreetRoute, routeDistance } from './navigation';
-import { DEFAULT_BINDINGS, keyLabel, type Bindings } from './input';
+import { DEFAULT_BINDINGS, keyLabel, type Bindings, type PointerPosition } from './input';
 import { drawMap } from './ui-map';
 import { LockerView } from './ui-armory';
 import { AMMO, WEAPON_IDS } from './arsenal';
@@ -152,6 +152,7 @@ export class GameUI {
     if (childScreens.includes(screen) && this.screen !== screen) this.returnScreen = this.screen;
     const switchingTab = (screen === 'pause' && this.screen === 'campaign') || (screen === 'campaign' && this.screen === 'pause');
     this.screen = screen;
+    this.viewport.classList.remove('cursor-aiming');
     const modal = !['title', 'game'].includes(screen);
     this.refs['title-screen'].hidden = screen !== 'title';
     this.refs.hud.hidden = screen === 'title';
@@ -431,7 +432,7 @@ export class GameUI {
     this.root.querySelector<HTMLElement>('[data-drive="brake"]')!.textContent = inVehicle ? 'H.BRAKE' : 'SPRINT';
   }
 
-  update(state: GameState, dt: number, project: (x: number, z: number, y?: number) => { x: number; y: number; visible: boolean }, gamepad: boolean, climate: ClimateFrame, broadcast?: ReturnType<typeof nightBroadcast>): void {
+  update(state: GameState, dt: number, project: (x: number, z: number, y?: number) => { x: number; y: number; visible: boolean }, gamepad: boolean, climate: ClimateFrame, broadcast?: ReturnType<typeof nightBroadcast>, mousePointer?: PointerPosition | null): void {
     if (this.lastState !== state) {
       this.refs['yard-controls'].hidden = !state.yard;
       this.refs['yard-partner'].hidden = true;
@@ -450,7 +451,7 @@ export class GameUI {
     if (this.screen === 'title') return;
     const position = activePosition(state), vehicle = state.vehicles.find(v => v.id === state.player.vehicleId);
     this.updateControlPrompts(gamepad, !!vehicle);
-    updateEncounter(this.refs, state, this.settings.bindings, gamepad, project);
+    updateEncounter(this.refs, state, this.settings.bindings, gamepad, project, mousePointer);
     const objective = objectiveFor(state, WORLD);
     const night = nightView(state);
     const pin = this.locker.waypoint;

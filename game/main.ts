@@ -904,8 +904,12 @@ function frame(now: number): void {
   pendingAttack ||= !!sampled.attack; pendingDodge ||= !!sampled.dodge; pendingCommand ||= !!sampled.command;
   pendingReload ||= !!sampled.reload; pendingWeaponCycle ||= !!sampled.weaponCycle;
   if (sampled.weaponSlot !== undefined) pendingWeaponSlot = sampled.weaponSlot;
-  if (!state.safehouse.inside && !input.controllerActive && input.aimPointer && (!input.inVehicle || input.driveBy)) {
-    const target = renderer.groundAtScreen(input.aimPointer.x, input.aimPointer.y);
+  const pointerActive = !state.safehouse.inside && input.enabled && !input.controllerActive;
+  const pointer = pointerActive ? input.aimPointer : null;
+  const pointerAiming = input.inVehicle ? input.driveBy
+    : weaponInHand(state) !== 'unarmed' || input.aimHeld || pendingAttack;
+  if (pointer && pointerAiming) {
+    const target = renderer.groundAtScreen(pointer.x, pointer.y);
     if (target) {
       const dx = target.x - state.player.x, dz = target.z - state.player.z, length = Math.hypot(dx, dz);
       if (length > .2) { sampled.aimX = dx / length; sampled.aimZ = dz / length; sampled.aimDistance = length; }
@@ -1033,7 +1037,8 @@ function frame(now: number): void {
   });
   renderer.holdYardVisitor = ui.yardVisitorSpeaking;
   renderer.render(current, sampled, dt, paused && started ? 1 : accumulator / FIXED_STEP, !started, paused && started, climate);
-  ui.update(state, arsenal.opened ? 0 : dt, (x, z, y) => renderer.project(x, z, y), input.controllerActive, climate, broadcast);
+  ui.update(state, arsenal.opened ? 0 : dt, (x, z, y) => renderer.project(x, z, y), input.controllerActive, climate, broadcast,
+    pointerActive ? input.mousePointer : null);
   if (performanceCapture.active) {
     if (gameplayFrameMs !== null && gameplayFrameAt !== null && ui.screen === 'game') {
       performanceCapture.record({ frameMs: gameplayFrameMs, ...renderer.getStats(), entities: state.vehicles.length, simulationSteps: steps, droppedSimulationMs });
