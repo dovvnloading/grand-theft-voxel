@@ -1,0 +1,15 @@
+name: Street locomotion rehearsal
+on:
+  push:
+    branches: [qa/city-foot-clearance-dec3]
+jobs:
+  streets:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: node --import tsx scripts/city-qa/street-locomotion.mts
