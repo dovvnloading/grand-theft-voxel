@@ -226,12 +226,14 @@ export interface WorldDefinition {
   bounds: { minX: number; maxX: number; minZ: number; maxZ: number };
   roads: { vertical: number[]; horizontal: number[]; width: number };
   obstacles: Collider[];
+  streetFixtures?: boolean;
   locations: Record<'yard' | 'starter' | 'target' | 'repair' | 'sideJob' | 'sideDrop', WorldPoint>;
 }
 
 export const WORLD: WorldDefinition = {
   bounds: { ...CITY_BOUNDS },
   roads: CITY_ROADS,
+  streetFixtures: true,
   locations: {
     yard: { x: -43, z: 44 }, starter: { x: -80, z: 92 },
     target: { x: 265, z: -580 }, repair: { x: -43, z: 44 },

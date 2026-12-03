@@ -1,9 +1,10 @@
-import { vehicleSpec } from '../vehicle-catalog';
+import { VEHICLE_CATALOG, vehicleSpec } from '../vehicle-catalog';
 import type { Collider, Vec2, VehicleKind, ViewBounds } from './types';
 
 export interface VehiclePose extends Vec2 { kind: VehicleKind; modelId?: string; heading: number }
 export interface VehicleContact { nx: number; nz: number; depth: number }
 export interface Rectangle extends Vec2 { width: number; length: number; heading: number }
+export const maxVehicleRadius = Math.max(...VEHICLE_CATALOG.map(model => Math.hypot(model.spec.length, model.spec.width) / 2));
 export const vehicleRectangle = (car: VehiclePose): Rectangle => {
   const spec = vehicleSpec(car);
   return { x: car.x, z: car.z, heading: car.heading, width: spec.width, length: spec.length };

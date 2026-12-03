@@ -2,7 +2,7 @@ import { PALLET_LANDING_SECONDS, YARD, YARD_RAILS } from '../m11-yard';
 import { vehicleSpec } from '../vehicle-catalog';
 import type { WorldCollisionIndex } from '../navigation';
 import type { GameEvent, GameInput, GameState, NpcState, Objective, Vec2, VehicleSpec, VehicleState, WorldDefinition } from './types';
-import { pointVehicleContact, rectangleContact, vehicleBounds, vehicleRectangle, type Rectangle } from './vehicle-footprint';
+import { maxVehicleRadius, pointVehicleContact, rectangleContact, vehicleBounds, vehicleContact, vehicleRectangle, type Rectangle } from './vehicle-footprint';
 import { createActor, walkTo } from './actors';
 import { PedestrianFlow } from './pedestrian-flow';
 
@@ -92,16 +92,20 @@ const nearLane: Rectangle = { x: 196.6, z: YARD.pallet.z, width: 19.8, length: 4
 const receivingOccupied = (y: YardRehearsal) => !!rectangleContact(vehicleRectangle(y.truck),
   loadAt({ ...YARD.cradle, heading: YARD.pallet.heading }));
 
-function loadBlocked(load: Rectangle, y: YardRehearsal, index: WorldCollisionIndex): boolean {
+function loadBlocked(load: Rectangle, s: GameState, y: YardRehearsal, index: WorldCollisionIndex): boolean {
   const radius = Math.hypot(load.width, load.length) / 2;
-  return !!rectangleContact(load, vehicleRectangle(y.truck)) || !!rectangleContact(load, vehicleRectangle(y.van))
+  const reach = radius + maxVehicleRadius;
+  const people = PedestrianFlow.current(s)?.around(load) ?? [];
+  return s.vehicles.some(car => car !== y.lift && Math.abs(car.x - load.x) < reach && Math.abs(car.z - load.z) < reach
+      && rectangleContact(load, vehicleRectangle(car)))
+    || people.some(({person}) => rectangleContact(load, {...person, width: .85, length: .85}))
     || y.crew.some(({ actor }) => !actor.vehicleId && rectangleContact(load, { ...actor, width: .85, length: .85 }))
     || railBoxes.some(box => rectangleContact(load, box))
     || index.query(load.x - radius, load.z - radius, load.x + radius, load.z + radius)
       .some(box => rectangleContact(load, { ...box, length: box.depth, heading: 0 }));
 }
 
-function carriedLoadBlocked(y: YardRehearsal, index: WorldCollisionIndex): boolean {
+function carriedLoadBlocked(s: GameState, y: YardRehearsal, index: WorldCollisionIndex): boolean {
   const lift = y.lift, from = lift.previous, turn = angle(lift.heading - from.heading);
   // Include the outer corner swinging around the mast, including any chassis correction by the world solver.
   const travel = gap(lift, from) + Math.abs(turn) * (YARD.forkReach + Math.hypot(YARD.pallet.width, YARD.pallet.length) / 2);
@@ -109,7 +113,7 @@ function carriedLoadBlocked(y: YardRehearsal, index: WorldCollisionIndex): boole
   for (let step = 1; step <= samples; step++) {
     const t = step / samples;
     if (loadBlocked(socket({ x: from.x + (lift.x - from.x) * t, z: from.z + (lift.z - from.z) * t,
-      heading: from.heading + turn * t }), y, index)) return true;
+      heading: from.heading + turn * t }), s, y, index)) return true;
   }
   return false;
 }
@@ -124,13 +128,13 @@ function groundContact(body: Rectangle, car: Pose, yard: YardRehearsal, isLift: 
   return rectangleContact(body, loadAt(yard.pallet))?.depth ?? 0;
 }
 
-function liftForks(y: YardRehearsal, axis: number, dt: number, index: WorldCollisionIndex, report: Report): void {
+function liftForks(s: GameState, y: YardRehearsal, axis: number, dt: number, index: WorldCollisionIndex, report: Report): void {
   if (Math.abs(axis) < .03 || y.lift.speed > .55) return;
   const height = clamp(y.forkHeight + axis * dt * .82, 0, YARD.maxLift);
   const p = y.pallet;
   if (!p.attached && p.height === 0 && y.forkHeight < .16 && height >= .16 && alignment(y.lift, p).seated) {
     const load = socket(y.lift);
-    if (loadBlocked(load, y, index)) {
+    if (loadBlocked(load, s, y, index)) {
       if (y.bumpTime <= 0) {
         y.bumpTime = 2;
         report('m11_obstruction', { text: 'Pocket obstructed. Square up from the other end.' });
@@ -152,6 +156,20 @@ function stop(car: VehicleState): void {
   car.brakeLight = true;
 }
 
+/** Street traffic integrates first. It must yield to the apron vehicles even when their operators are stopped. */
+export function yieldToYardVehicles(car: VehicleState, rigs: readonly VehicleState[]): void {
+  for (const rig of rigs) {
+    if (Math.abs(car.x - rig.x) > 2 * maxVehicleRadius || Math.abs(car.z - rig.z) > 2 * maxVehicleRadius) continue;
+    const contact = vehicleContact(car, rig);
+    if (!contact) continue;
+    const before = {kind: car.kind, modelId: car.modelId, ...car.previous};
+    if (contact.depth <= (vehicleContact(before, rig)?.depth ?? 0) + 1e-7) continue;
+    Object.assign(car, car.previous);
+    stop(car);
+    return;
+  }
+}
+
 function moveRig(s: GameState, y: YardRehearsal, car: VehicleState, controls: GameInput, drive: Drive,
   index: WorldCollisionIndex, spec: VehicleSpec, report: Report): void {
   const isLift = car === y.lift, partner = isLift ? y.truck : y.lift;
@@ -162,13 +180,14 @@ function moveRig(s: GameState, y: YardRehearsal, car: VehicleState, controls: Ga
   const people = PedestrianFlow.current(s)?.around(car);
   const crewInLane = people?.some(({ person }) => pointVehicleContact(person, .65, car)) ||
     y.crew.some(({ actor }) => !actor.vehicleId && pointVehicleContact(actor, .65, car));
-  const streetCar = y.street.some(other => Math.abs(other.x - car.x) < 9 && Math.abs(other.z - car.z) < 9
+  const streetCar = s.vehicles.some(other => other !== car && other !== partner && other !== y.van
+    && Math.abs(other.x - car.x) < 2 * maxVehicleRadius && Math.abs(other.z - car.z) < 2 * maxVehicleRadius
     && rectangleContact(shape, vehicleRectangle(other)));
   const hitRail = railBoxes.some(box => rectangleContact(shape, box));
   // Keep both operators on the authored apron. The truck clears the west gate before the road.
   const escaped = car.x < (isLift ? 172 : 163) || car.x > 232 || car.z < 11 || car.z > 69;
   let hitLoad = false;
-  if (y.pallet.attached && isLift) hitLoad = carriedLoadBlocked(y, index);
+  if (y.pallet.attached && isLift) hitLoad = carriedLoadBlocked(s, y, index);
   else if (!isLift || !y.pallet.attached) {
     const depth = groundContact(shape, car, y, isLift);
     // Allow withdrawal after lowering the load or a hard drop with the forks inserted.
@@ -292,7 +311,7 @@ export function stepYard(s: GameState, y: YardRehearsal, input: GameInput, dt: n
   if (!isKian && input.yardWork && !y.workHeld) callLift(y, report);
   y.workHeld = !!input.yardWork;
   const liftInput = isKian ? input : partnerLift(y);
-  if (liftInput.yardWork) liftForks(y, liftInput.throttle, dt, index, report);
+  if (liftInput.yardWork) liftForks(s, y, liftInput.throttle, dt, index, report);
   const truckInput = !isKian ? input : y.truck.x > YARD.stop.x && y.truck.x <= YARD.truck.x + .5
     ? alongApron(y.truck, YARD.stop.x, YARD.stop.z, 1.5) : idle;
   moveRig(s, y, y.truck, truckInput, drive, index, y.handling.truck, report);

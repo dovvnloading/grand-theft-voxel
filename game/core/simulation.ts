@@ -1,7 +1,7 @@
 import { WEAPON_ORDER } from '../weapon-catalog';
 import { YARD } from '../m11-yard';
-import { constrainSouthGate, finishRateYard, rateImpact, rateObjective, ratePrompt, stepRate, useRate } from './retaliation-rate';
-import { stageYard, stepYard, yardObjective } from './m11-yard';
+import { constrainSouthGate, finishRateYard, rateCollisionWorld, rateImpact, rateObjective, ratePrompt, stepRate, useRate } from './retaliation-rate';
+import { stageYard, stepYard, yardObjective, yieldToYardVehicles } from './m11-yard';
 import { HOME, atOpenHomeBay, freshSafehouse, type HomeRoom } from '../safehouse';
 import { freshStory, PLACES, REPO_CAR, SUPPLIER_TRUCK, storyBusy, yardRepairRate } from '../people-like-us';
 import { resetStoryScene, stepStory, storyObjective, storyPrompt, repoGuardHoldsKeys, useStory } from './people-like-us';
@@ -29,7 +29,8 @@ import { alarmCourtesy, courtesyBusy, courtesyInteraction, courtesyOwnsHeat, cou
 import { COURTESY_RULES, M05_SITE, MARR_CAR, MARR_MODEL, NO_GUN_TEXT } from '../m05-content';
 import { DENNY_DESK, HARBOR_PHONE } from '../content';
 import { awaitingTicket, canRecoverBag, interactPrologue, prologueInteraction, prologueObjective } from './prologue';
-import { clearFootSegment } from './foot-navigation';
+import { clearFootSegment, FOOT_RADIUS } from './foot-navigation';
+import { PedestrianFlow } from './pedestrian-flow';
 import { createArsenal, equipWeapon, stepArsenal } from './weapons';
 import { snapshotLoadout } from '../arsenal';
 import { supplyLead } from '../supplies';
@@ -40,8 +41,8 @@ import { newStreet, restoreResidents } from './street-memory';
 import { interactSamaritan, samaritanHit, samaritanPrompt } from './samaritan';
 import { nightObjective } from './night-work';
 import { districtAt } from '../city-content';
-import { VEHICLE_CATALOG, canSpawnVehicle, defaultVehicleModel, resolveVehicleModel, selectVehicleModel, vehicleCandidates, vehicleDefinition, vehicleSpec, type VehicleDefinition, type VehicleSpawnContext } from '../vehicle-catalog';
-import { distanceToVehicle, pointVehicleContact, vehicleBounds, vehicleContact, vehicleExitPositions, vehicleObstacleContact, vehicleObstacleCorrections, type VehiclePose } from './vehicle-footprint';
+import { canSpawnVehicle, defaultVehicleModel, resolveVehicleModel, selectVehicleModel, vehicleCandidates, vehicleDefinition, vehicleSpec, type VehicleDefinition, type VehicleSpawnContext } from '../vehicle-catalog';
+import { distanceToVehicle, maxVehicleRadius, pointVehicleContact, vehicleBounds, vehicleContact, vehicleExitPositions, vehicleObstacleContact, vehicleObstacleCorrections, type VehiclePose } from './vehicle-footprint';
 import { ensureVehicleDamage, extinguishVehicleFire, recordVehicleDamage, repairVehicleDamage, stepVehicleThermals } from './vehicle-damage';
 
 export const FIXED_STEP = 1 / 60;
@@ -53,7 +54,6 @@ export const VEHICLE_SPECS: Record<VehicleKind, VehicleSpec> = {
   van: defaultVehicleModel('van').spec,
   patrol: defaultVehicleModel('patrol').spec,
 };
-const maxVehicleRadius = Math.max(...VEHICLE_CATALOG.map(model => Math.hypot(model.spec.length, model.spec.width) / 2));
 const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v));
 const distance = (a: Vec2, b: Vec2) => Math.hypot(a.x - b.x, a.z - b.z);
 const angleDelta = (a: number, b: number) => Math.atan2(Math.sin(a - b), Math.cos(a - b));
@@ -779,8 +779,49 @@ export function spawnReservedVehicle(s: GameState, w: WorldDefinition, request: 
   car.siren = context.source === 'emergency'; s.vehicles.push(car); return car;
 }
 function resolveFoot(p: Vec2, w: WorldDefinition, index = worldCollisionIndex(w)) {
-  const b = w.bounds; p.x = clamp(p.x, b.minX + 0.6, b.maxX - 0.6); p.z = clamp(p.z, b.minZ + 0.6, b.maxZ - 0.6);
-  for (let pass = 0; pass < 2; pass++) for (const box of index.query(p.x - .6, p.z - .6, p.x + .6, p.z + .6)) { const hit = circleBox(p, 0.6, box); if (hit) { p.x += hit.nx * hit.depth; p.z += hit.nz * hit.depth; } }
+  const b = w.bounds, r = FOOT_RADIUS;
+  p.x = clamp(p.x, b.minX + r, b.maxX - r);
+  p.z = clamp(p.z, b.minZ + r, b.maxZ - r);
+  for (let pass = 0; pass < 2; pass++) {
+    let corrected = false;
+    for (const box of index.query(p.x - r, p.z - r, p.x + r, p.z + r)) {
+      const hit = circleBox(p, r, box);
+      if (!hit || hit.depth <= 1e-7) continue;
+      p.x += hit.nx * hit.depth; p.z += hit.nz * hit.depth;
+      corrected = true;
+    }
+    if (!corrected) break;
+  }
+}
+
+/** Preserve shoulder contact after pedestrians react, even while injury is on cooldown. */
+function resolvePlayerContacts(s: GameState, from: Vec2, w: WorldDefinition, index: WorldCollisionIndex) {
+  const p = s.player, reach = maxVehicleRadius + FOOT_RADIUS + 1;
+  const cars = s.vehicles.filter(car => Math.abs(p.x - car.x) < reach && Math.abs(p.z - car.z) < reach);
+  const bodies = PedestrianFlow.current(s)?.around(p) ?? [];
+  for (let pass = 0; pass < 4; pass++) {
+    const x = p.x, z = p.z;
+    for (const {person} of bodies) {
+      if (person.health <= 0 || person.mode === 'downed' || person.mode === 'riding' || person.mode === 'safe') continue;
+      const dx = p.x - person.x, dz = p.z - person.z, gap = Math.hypot(dx, dz);
+      if (gap >= 1) continue;
+      const nx = gap > .0001 ? dx : from.x - person.x, nz = gap > .0001 ? dz : from.z - person.z;
+      const normal = Math.hypot(nx, nz);
+      p.x += (normal ? nx / normal : Math.cos(person.heading)) * (1 - gap);
+      p.z += (normal ? nz / normal : Math.sin(person.heading)) * (1 - gap);
+    }
+    for (const car of cars) {
+      const hit = pointVehicleContact(p, FOOT_RADIUS, car);
+      if (hit && hit.depth > 1e-7) { p.x += hit.nx * hit.depth; p.z += hit.nz * hit.depth; }
+    }
+    resolveFoot(p, w, index);
+    if (Math.abs(p.x - x) + Math.abs(p.z - z) < 1e-6) break;
+  }
+  // A vehicle can pin the player against a wall. Keep a clear approach-side pose when one exists.
+  if (cars.some(car => (pointVehicleContact(p, FOOT_RADIUS, car)?.depth ?? 0) > .001)
+      && !blocked(from, FOOT_RADIUS, w, index) && cars.every(car => !pointVehicleContact(from, FOOT_RADIUS, car))) {
+    p.x = from.x; p.z = from.z;
+  }
 }
 
 function damageVehicle(s: GameState, car: VehicleState, impulse: number, x: number, z: number, dx: number, dz: number, scrape = false, collisionSurface?: VehicleCollisionSurface) {
@@ -1327,7 +1368,8 @@ function exitVehicle(s: GameState, w: WorldDefinition, quiet = false, arrestExit
   if (!arrestExit && (car.health <= 0 || car.damage?.burning)) for (const radius of [3.2, 4.8, 6]) for (let i = 0; i < 12; i++) {
     const angle = car.heading + i * Math.PI / 6; candidates.push({ x: car.x + Math.sin(angle) * radius, z: car.z - Math.cos(angle) * radius });
   }
-  const safe = candidates.find(p => !blocked(p, 0.65, w) && clearFootSegment(car, p, w, .1)
+  const physical = rateCollisionWorld(s, w);
+  const safe = candidates.find(p => !blocked(p, 0.65, physical) && clearFootSegment(car, p, physical, .1)
     && s.vehicles.every(other => !pointVehicleContact(p, .65, other)));
   if (!safe) { if (!quiet) emit(s, 'vehicle', 'exit_blocked', { text: 'The door is blocked. Move into open space.' }); return false; }
   s.player.vehicleId = null; s.player.x = safe.x; s.player.z = safe.z; s.player.heading = car.heading; car.driver = null;
@@ -1605,12 +1647,17 @@ export function stepGame(s: GameState, input: GameInput, dt: number, w: WorldDef
     dt = Math.min(dt, 1 / 20); s.time += dt; s.tick++;
     const index = worldCollisionIndex(w);
     const clear = new Set<VehicleState>();
+    const rigs = [s.yard.truck, s.yard.lift, s.yard.van];
     for (const car of s.yard.street) {
-      if (!car.driver && car.speed === 0) { clear.add(car); continue; }
+      if (!car.driver && car.speed === 0) {
+        Object.assign(car.previous, {x: car.x, z: car.z, heading: car.heading});
+        clear.add(car); continue;
+      }
       const controls = car.driver === 'traffic' ? aiInput(s, car, dt, w) : EMPTY_INPUT;
       if (integrateCar(s, car, controls, dt, w, index)) clear.add(car);
     }
     resolveVehiclePairs(s, w, index, clear, s.yard.street);
+    for (const car of s.yard.street) yieldToYardVehicles(car, rigs);
     stepYard(s, s.yard, input, dt, w, index, (car, controls, spec) => {
       integrateCar(s, car, controls, dt, w, index, spec);
     }, (key, extra) => emit(s, 'mission', key, extra));
@@ -1694,7 +1741,7 @@ export function stepGame(s: GameState, input: GameInput, dt: number, w: WorldDef
   const selected = input.weaponSlot === undefined ? undefined : WEAPON_ORDER[input.weaponSlot];
   const carriedSlot = selected && (selected === 'unarmed' || !s.safehouse.stowed.includes(selected));
   if (s.arsenal.equipped !== 'unarmed' && (carriedSlot || s.combat.equipped !== catalogBefore)) equipWeapon(s, 'unarmed');
-  const controlled = activeVehicle(s), collisionIndex = worldCollisionIndex(w);
+  const controlled = activeVehicle(s), physical = rateCollisionWorld(s, w), collisionIndex = worldCollisionIndex(physical);
   const clearVehiclePoses = new Set<VehicleState>();
   for (const car of s.vehicles) {
     if (!car.driver && Math.abs(car.vx) + Math.abs(car.vz) < .025) {
@@ -1725,13 +1772,13 @@ export function stepGame(s: GameState, input: GameInput, dt: number, w: WorldDef
     s.player.moving = speed > 0 && magnitude > .05; s.player.sprinting = input.sprint && s.player.moving && !s.foot.sneaking;
     if (Math.hypot(input.aimX ?? 0, input.aimZ ?? 0) > .12 || s.foot.attackTimer > 0) s.player.heading = Math.atan2(s.foot.aimX, -s.foot.aimZ);
     else if (s.player.moving) s.player.heading = Math.atan2(mx, -mz);
-    resolveFoot(s.player, w, collisionIndex); s.stats.distance += speed * magnitude * dt;
+    resolveFoot(s.player, physical, collisionIndex);
     for (const car of s.vehicles) {
       if (s.player.damageCooldown > 0) break;
       const hit = sweptVehiclePedestrianContact(s.player, .5, car, { x: mx * speed * magnitude, z: mz * speed * magnitude }, dt);
       if (!hit || hit.vehicleClosingSpeed <= 2.8 || hit.closingSpeed <= 4) continue;
       const damage = applyPlayerDamage(s, (hit.closingSpeed - 3) * 3.5); s.player.damageCooldown = 1.2;
-      s.player.x += hit.nx * Math.min(3, hit.depth + .7); s.player.z += hit.nz * Math.min(3, hit.depth + .7); resolveFoot(s.player, w);
+      s.player.x += hit.nx * Math.min(3, hit.depth + .7); s.player.z += hit.nz * Math.min(3, hit.depth + .7); resolveFoot(s.player, physical, collisionIndex);
       combatEmit('combat', 'damage_impact', { x: s.player.x, z: s.player.z, value: damage,
         impact: { source: 'vehicle', targetId: 'player', targetKind: 'player', instigatorId: car.id, directionX: hit.nx, directionZ: hit.nz,
           damage, fatal: s.player.health === 0, strength: Math.min(1, hit.closingSpeed / 22) } });
@@ -1740,14 +1787,21 @@ export function stepGame(s: GameState, input: GameInput, dt: number, w: WorldDef
   stepVehicleFires(s, dt, w);
   stepSupplies(s, w, (text, weapon) => supplyPickedUp(s, w, text, weapon));
   if (!s.city.freeRoam && !s.city.active && !s.night.active) updateCampaign(s, dt, w);
-  stepCrowd(s, dt, w, combatEmit, viewBounds, input, {x:s.player.x-beforeFoot.x,z:s.player.z-beforeFoot.z}, true);
+  stepCrowd(s, dt, physical, combatEmit, viewBounds, input, {x:s.player.x-beforeFoot.x,z:s.player.z-beforeFoot.z}, true);
   if (!s.night.active) stepPalace(s, dt, w, wasArmed, combatEmit, (ped,dx,dz)=>safeWalk(ped,dx,dz,s,w), suspect=>{
     if(suspect==='player' && s.wanted.phase==='clear' && (s.city.freeRoam || s.mission.completed || s.mission.stage==='offer')) beginPursuit(s,1);
     emit(s,'pursuit','palace_report',{ref:suspect,text:suspect==='player'
       ? 'Grand Palace bartender reports a woman drew on the doorman.'
       : 'Grand Palace bartender identifies the doorman as the armed suspect.'});
   });
-  stepActors(s, dt, w, combatEmit);
+  stepActors(s, dt, physical, combatEmit);
+  if (!s.player.vehicleId) {
+    resolvePlayerContacts(s, beforeFoot, physical, collisionIndex);
+    const traveled = distance(beforeFoot, s.player);
+    s.player.moving &&= traveled > .001;
+    s.player.sprinting &&= s.player.moving;
+    if (s.player.moving) s.stats.distance += traveled;
+  }
   const ride = activeVehicle(s);
   const stopped = ride ? ride.speed < 1.15 && Math.abs(input.throttle) < .08
     : Math.hypot(input.moveX, input.moveZ) <= .05 && s.foot.dodgeTimer === 0 && s.foot.attackTimer === 0;

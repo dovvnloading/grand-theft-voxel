@@ -11,6 +11,7 @@ export interface WorldDefinition {
   bounds: { minX: number; maxX: number; minZ: number; maxZ: number };
   roads: { vertical: number[]; horizontal: number[]; width: number };
   obstacles: Collider[];
+  streetFixtures?: boolean;
   locations: { yard: Vec2; starter: Vec2; target: Vec2; repair: Vec2; sideJob: Vec2; sideDrop: Vec2 };
 }
 export type VehicleKind = 'compact' | 'sedan' | 'coupe' | 'van' | 'patrol';

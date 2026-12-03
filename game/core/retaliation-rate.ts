@@ -5,7 +5,8 @@ import { createActor } from './actors';
 import { applyPlayerDamage } from './combat';
 import { WEAPONS } from '../weapon-catalog';
 import type { NightPropView, NightView } from './night-work';
-import type { GameEvent, GameState, Objective, Vec2, VehicleState, WorldDefinition } from './types';
+import type { Collider, GameEvent, GameState, Objective, Vec2, VehicleState, WorldDefinition } from './types';
+import { worldCollisionIndex, type WorldCollisionIndex } from '../navigation';
 
 interface RateHooks {
   capture():void;
@@ -236,7 +237,9 @@ export function rateView(s:GameState):NightView|null {
       const latch=props.find(p=>p.kind==='gate' && p.x===DOCK[q.gate!].x && p.z===DOCK[q.gate!].z);
       if(latch)latch.progress=1;
     }
-    if(stage==='cab')add('cab'); if(stage==='taking')add('threshold');
+    // Put the work light beside the bay, outside the truck's body and departure line.
+    if(stage==='cab')add('cab','target',DOCK.cab.label,0,-3.4);
+    if(stage==='taking')add('threshold','target',DOCK.threshold.label,0,-3.4);
   }
   if(q?.lane){
     for(const off of [-12,-5,4])add('shops','idle','',off,-14,'shutter');
@@ -251,4 +254,38 @@ export function rateView(s:GameState):NightView|null {
     if(stage==='done')add('lease','idle',q!.share==='lease'?'Ledger · two worker claims':'Paid · two wage envelopes');
   }
   return {id:'m11',title:'Retaliation Rate',phase:steps[stage][0],progress:RATE_STAGES.indexOf(stage)/10,accent:0xe6b965,props};
+}
+
+// Floor dimensions of the authored Crown scene pieces in render/night-props.
+// Objective rings, signs and route paint occupy no floor space.
+const dockFootprints: Partial<Record<NightPropView['kind'], readonly [number, number, number]>> = {
+  contact: [.84, .66, 1.78], invoice: [1.87, 1.14, 1.12], bell: [1.2, .93, 1.7],
+  lamp: [.72, .84, 2.5], cashbox: [1.52, .99, .65], crate: [1.73, 1.58, 1.21],
+  stretcher: [1.17, 2.55, 1.28], shutter: [3.47, .58, 2.8],
+};
+
+const dockWorlds = new WeakMap<GameState, {base: WorldCollisionIndex; scene: string; world: WorldDefinition}>();
+export function rateCollisionWorld(s: GameState, world: WorldDefinition): WorldDefinition {
+  if (!rateAvailable(s) || s.yard) return world;
+  const q = s.retaliation;
+  const scene = [stageOf(s), q?.gate, s.campaign.m03Approach, q?.alarm, q?.lane, q?.share,
+    q?.hurt.some(id => !id.startsWith('m11-watch-')), q?.maraWait.x, q?.maraWait.z].join('|');
+  const base = worldCollisionIndex(world), cached = dockWorlds.get(s);
+  if (cached?.base === base && cached.scene === scene) return cached.world;
+  const boxes: Collider[] = [];
+  for (const p of rateView(s)?.props ?? []) {
+    const box = (part: string, dx: number, width: number, depth: number, height: number) =>
+      boxes.push(Object.freeze({id: p.id + part, x: p.x + dx, z: p.z, width, depth, height}));
+    if (p.kind === 'gate') {
+      box('-hinge', -1.6, .68, .72, 1.46);
+      box('-catch', 1.67, .15, .21, 1.01);
+      if (!p.progress) box('-arm', 0, 3.44, .25, 1.45);
+    } else {
+      const footprint = dockFootprints[p.kind];
+      if (footprint) box('', 0, ...footprint);
+    }
+  }
+  const physical = boxes.length ? Object.freeze({...world, obstacles: Object.freeze([...world.obstacles, ...boxes]) as Collider[]}) : world;
+  dockWorlds.set(s, {base, scene, world: physical});
+  return physical;
 }

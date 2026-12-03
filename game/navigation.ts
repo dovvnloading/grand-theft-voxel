@@ -1,5 +1,6 @@
 import { COUNTY_EDGE, countyRoute, pt } from './bellwether';
 import { WORLD } from './world';
+import { sidewalkFixtures } from './sidewalk-fixtures';
 import type { Collider, Vec2, WorldDefinition } from './core/types';
 
 const distance = (a: Vec2, b: Vec2) => Math.hypot(a.x - b.x, a.z - b.z);
@@ -20,12 +21,13 @@ const CELL_SIZE = 64;
 export function worldCollisionIndex(world: WorldDefinition): WorldCollisionIndex {
   const cached = collisionIndexes.get(world);
   if (cached && immutableWorlds.has(world)) return cached;
-  const signature = [world.bounds.minX, world.bounds.maxX, world.bounds.minZ, world.bounds.maxZ,
+  const signature = [!!world.streetFixtures, world.bounds.minX, world.bounds.maxX, world.bounds.minZ, world.bounds.maxZ,
     world.roads.vertical.join(','), world.roads.horizontal.join(','), world.roads.width,
     ...world.obstacles.map(box => `${box.id}:${box.x}:${box.z}:${box.width}:${box.depth}:${box.height}`)].join('|');
   if (cached?.signature === signature) return cached;
+  const boxes = world.streetFixtures ? [...world.obstacles, ...sidewalkFixtures(world.roads).bases] : world.obstacles;
   const cells = new Map<string, Collider[]>();
-  for (const box of world.obstacles) {
+  for (const box of boxes) {
     for (let x = Math.floor((box.x - box.width / 2) / CELL_SIZE); x <= Math.floor((box.x + box.width / 2) / CELL_SIZE); x++) {
       for (let z = Math.floor((box.z - box.depth / 2) / CELL_SIZE); z <= Math.floor((box.z + box.depth / 2) / CELL_SIZE); z++) {
         const key = `${x}:${z}`, values = cells.get(key);
@@ -34,7 +36,7 @@ export function worldCollisionIndex(world: WorldDefinition): WorldCollisionIndex
     }
   }
   const index: WorldCollisionIndex = {
-    signature, byId: new Map(world.obstacles.map(box => [box.id, box])),
+    signature, byId: new Map(boxes.map(box => [box.id, box])),
     query(minX, minZ, maxX, maxZ) {
       const result = new Set<Collider>();
       for (let x = Math.floor(minX / CELL_SIZE); x <= Math.floor(maxX / CELL_SIZE); x++) {

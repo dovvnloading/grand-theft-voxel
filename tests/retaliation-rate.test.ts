@@ -6,6 +6,9 @@ import { deployFootOfficer } from '../game/core/police-pursuit';
 import { restoreSave, serializeSave } from '../game/core/save';
 import { activeVehicle, EMPTY_INPUT, FIXED_STEP, interact, interactionPrompt, objectiveFor, stepGame } from '../game/core/simulation';
 import { rateView } from '../game/core/retaliation-rate';
+import { pointVehicleContact, vehicleContact, vehicleObstacleContact } from '../game/core/vehicle-footprint';
+import { FOOT_RADIUS } from '../game/core/foot-navigation';
+import { sidewalkFixtures } from '../game/sidewalk-fixtures';
 import { MARR_MODEL } from '../game/m05-content';
 import type { GameInput, GameState, Vec2 } from '../game/core/types';
 import { DOCK, gateStops, rateOnFootKian, type Gate } from '../game/retaliation-rate';
@@ -137,6 +140,58 @@ function sale(s: GameState, choice:'wages'|'lease') {
   assert.equal(done.player.cash,cash);
 }
 
+test('Mara meets Inez and signs at the edge of the solid release table', () => {
+  const s = createRetaliationChapter(WORLD);
+  tick(s);
+  walkTo(s, {x: DOCK.meeting.x - 2, z: DOCK.meeting.z});
+  tick(s, {moveX: 1, sprint: true}, .65);
+  assert.ok(s.player.x > 160.8 && s.player.x < 161.1, 'Inez holds her ground');
+  walkTo(s, {x: DOCK.terms.x - 2.5, z: DOCK.terms.z});
+  tick(s, {moveX: 1, sprint: true}, .65);
+  assert.ok(s.player.x > 163.3 && s.player.x < 163.5, 'the player stops at the tabletop');
+  tick(s, {moveZ: -1}, .5);
+  assert.ok(s.player.z < 55.1, 'sideways movement releases contact');
+  use(s, /without a release/);
+  assert.ok(rateOnFootKian(s));
+});
+
+test('Kian stops at the shut gate and Mara can enter the parked truck from outside its body', () => {
+  const s = gateShift();
+  walkTo(s, {x: DOCK.staffed.x, z: DOCK.staffed.z - 2.3});
+  tick(s, {moveZ: 1}, .9);
+  assert.ok(s.player.z < DOCK.staffed.z - .65);
+  use(s, /watchman/);
+  walkTo(s, {x: DOCK.staffed.x, z: DOCK.staffed.z - 2.3});
+  tick(s, {moveZ: 1}, 1);
+  assert.ok(s.player.z > DOCK.staffed.z + .65, 'raised gate opens between its posts');
+  const truck = s.vehicles.find(v => v.id === YARD.truck.id)!;
+  walkTo(s, {x: truck.x, z: truck.z + 4.5});
+  s.player.damageCooldown = 3;
+  tick(s, {moveZ: -1, sprint: true}, 1.1);
+  assert.ok(s.player.z > truck.z && (pointVehicleContact(s.player, FOOT_RADIUS, truck)?.depth ?? 0) < .001);
+  assert.equal(s.player.health, 100);
+  use(s, /wheel/);
+  assert.equal(activeVehicle(s), truck);
+});
+
+test('the sidewalk streetlight stops both a walker and the Crown truck', () => {
+  const s = gateShift();
+  const lamp = sidewalkFixtures(WORLD.roads).bases.find(b => b.x === 168.5 && Math.abs(b.z - 57) < 8)!;
+  assert.ok(lamp);
+  walkTo(s, {x: lamp.x - 3, z: lamp.z});
+  tick(s, {moveX: 1, sprint: true}, .85);
+  assert.ok(Math.abs(s.player.x - (lamp.x - lamp.width / 2 - FOOT_RADIUS)) < .03);
+  walkTo(s, DOCK.staffed); use(s, /watchman/);
+  walkTo(s, DOCK.cab); use(s, /wheel/);
+  const truck = activeVehicle(s)!;
+  // Approach from the roadway, outside the mission's loading-lip transition.
+  s.retaliation!.stage = 'shops';
+  Object.assign(truck, {x: lamp.x - 7, z: lamp.z, heading: Math.PI / 2});
+  tick(s, {throttle: 1}, 1.6);
+  assert.ok(truck.x > lamp.x - 6 && truck.x < lamp.x - 2.5);
+  assert.ok((vehicleObstacleContact(truck, lamp)?.depth ?? 0) < .001);
+});
+
 test('Mara drives the wide loop from the staffed gate and settles the wage envelopes once',()=>{
   const s = gateShift('confront');
   assert.ok(!gateStops(s).includes('south'));
@@ -148,6 +203,28 @@ test('Mara drives the wide loop from the staffed gate and settles the wage envel
   assert.equal(s.retaliation!.crewAboard,0);
   assert.equal(s.wanted.phase,'clear');
   sale(s,'wages');
+});
+test('traffic cannot drive through a stopped yard rig, and a parked car still blocks the lift', () => {
+  const s = gateShift();
+  takeTruck(s, 'staffed');
+  const y = s.yard!, car = y.street.find(v => v.role === 'traffic')!;
+  Object.assign(y.truck, {speed:0, vx:0, vz:0});
+  Object.assign(car, {x:y.truck.x - 8, z:y.truck.z, heading:Math.PI / 2, speed:9, vx:9, vz:0, driver:null});
+  const from = car.x;
+  for (let i = 0; i < 70; i++) {
+    tick(s);
+    assert.ok((vehicleContact(car, y.truck)?.depth ?? 0) < .001);
+  }
+  assert.ok(car.x > from + 1 && car.x < y.truck.x && car.speed < .1);
+  // A car already inside the apron remains in the world even though it is outside the traffic loop.
+  const parked = s.vehicles.find(v => !y.street.includes(v) && v !== y.truck && v !== y.lift && v !== y.van)!;
+  Object.assign(parked, {x:y.lift.x - 5, z:y.lift.z, heading:0, speed:0, vx:0, vz:0, driver:null});
+  tick(s, {interact:true}); tick(s, {}, .6);
+  const start = y.lift.x;
+  tick(s, {throttle:1}, 2.0);
+  assert.ok(y.lift.x < start - .5 && y.lift.x > parked.x);
+  assert.ok((vehicleContact(y.lift, parked)?.depth ?? 0) < .001);
+  assert.ok(y.lift.speed < .15);
 });
 test('Kian moves and lowers the load, the crew boards, and Mara drives the short turn',()=>{
   const s = gateShift();
