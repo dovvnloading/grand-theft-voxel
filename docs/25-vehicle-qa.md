@@ -45,15 +45,13 @@ Patrol AI now shares an arrest-hold predicate with the pursuit timer: the target
 
 ## Repeatable road and city audit
 
-Run the normal test suite, then the extended audit:
+To run the extended vehicle audit locally, use the following command.
 
 ```sh
-npm test
-npm run build
-npm run vehicles:qa -- --json dist/vehicle-qa-report.json
+npm run vehicles:qa -- --json artifacts/vehicle-qa-report.json
 ```
 
-`vehicles:qa` returns a nonzero exit status for a failed case and writes a machine-readable report when `--json` is supplied. GitHub Actions runs it as a required part of the existing `first-playable` job. The browser-build artifact includes the report, including partial results when an audit fails after the build.
+`vehicles:qa` returns a nonzero exit status for a failed case and writes a machine-readable report when `--json` is supplied. To generate the report on GitHub, select `vehicle-audit` in the Manual game QA workflow. Download the `vehicle-audit` artifact from that run. [Manual game QA](https://github.com/dovvnloading/grand-theft-voxel/actions/workflows/manual-game-qa.yml)
 
 | Audit | Cases | What is exercised |
 | --- | ---: | --- |

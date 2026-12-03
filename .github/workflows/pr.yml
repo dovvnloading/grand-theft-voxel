@@ -1,0 +1,37 @@
+name: PR typecheck
+
+on:
+  pull_request:
+    paths:
+      - '**/*.ts'
+      - 'game/**/*.json'
+      - 'package.json'
+      - 'package-lock.json'
+      - 'tsconfig.json'
+      - '.github/workflows/pr.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pr-typecheck-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  typecheck:
+    name: TypeScript
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: |
+            game
+            scripts
+            tests
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+      - run: npm run typecheck

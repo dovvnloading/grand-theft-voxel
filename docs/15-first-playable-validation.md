@@ -10,7 +10,7 @@ M03’s [actor checks](../tests/actors.test.ts) exercise a quiet extraction usin
 
 [Campaign-save checks](../tests/campaign-save.test.ts) cover legacy M02 completion migration, player pose, actor state, vehicle attachment, completion payments and protected-yard service. [Storage checks](../tests/storage.test.ts) verify that chapter rotation/fallback does not modify campaign slots. Input checks cover contextual controller actions and keyboard action edges.
 
-The production build compiles TypeScript and the static game. The full regression suite remains a compatibility gate for the earlier missions. None of these checks substitutes for judging the encounter in the rendered game.
+The production build compiles TypeScript and the static game. The manual regression suite covers compatibility with the earlier missions. None of these checks substitutes for judging the encounter in the rendered game.
 
 Run from the repository root with Node.js 22 or later:
 
@@ -20,7 +20,7 @@ npm test
 npm run build
 ```
 
-The build checks TypeScript, compiles the static game and packages corresponding source with the project license and Three.js notice. GitHub Actions runs tests and builds for [draft PR #2](https://github.com/dovvnloading/grand-theft-voxel/pull/2); use the results for the relevant commit when reviewing the current build.
+The build checks TypeScript, compiles the static game and packages corresponding source with the project license and Three.js notice. The tests and builds recorded for the v0.3.0 campaign belong to [PR #2](https://github.com/dovvnloading/grand-theft-voxel/pull/2).
 
 | Coverage | Repository evidence |
 | --- | --- |

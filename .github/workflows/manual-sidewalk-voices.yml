@@ -8,15 +8,6 @@ on:
         type: choice
         options: [public-files, record-mixes]
         default: public-files
-  push:
-    branches: ['codex/**']
-    paths:
-      - '.github/workflows/sidewalk-voices.yml'
-      - 'game/sidewalk-dialogue.json'
-      - 'game/sidewalk-voices.ts'
-      - 'game/pedestrian-voices.ts'
-      - 'public/audio/pedestrians/sidewalk/*.ogg'
-      - 'scripts/city-qa/*sidewalk*'
 
 permissions:
   contents: read
@@ -24,7 +15,7 @@ permissions:
 jobs:
   review:
     name: Record six districts at gameplay zoom
-    if: github.event_name == 'push' || inputs.check == 'record-mixes'
+    if: inputs.check == 'record-mixes'
     runs-on: ubuntu-24.04
     timeout-minutes: 24
     steps:
@@ -50,7 +41,7 @@ jobs:
 
   public-files:
     name: Verify the released audio and listening page
-    if: github.event_name == 'workflow_dispatch' && inputs.check == 'public-files'
+    if: inputs.check == 'public-files'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:

@@ -324,7 +324,7 @@ The [city beauty review](docs/30-city-beauty-pass.md) at `/tools/city-review.htm
 
 The [combat visual bench](scripts/combat-showcase/README.md) at `/scripts/combat-showcase/` repeats ten seeded firearm, reload and impact scenes with pause, frame stepping and presentation settings. It is a separate development entry and does not access player saves. See the [combat implementation and validation record](docs/26-combat-and-impact-system.md) for tuning, effect budgets and remaining visual acceptance checks.
 
-GitHub Actions tests and builds the game, then runs the extended vehicle audit. Successful builds on `main` publish to GitHub Pages. The production build includes a source archive linked from the game’s title screen.
+GitHub Actions runs a TypeScript check with a two-minute limit on pull requests that change TypeScript files, game JSON, dependencies, the compiler configuration, or the check itself. Documentation and media changes alone skip it. Pushes to `main` build the game and publish it to GitHub Pages, including the source archive linked from the title screen. Simulation tests, vehicle audits, and browser reviews are available on demand in [Actions](https://github.com/dovvnloading/grand-theft-voxel/actions).
 
 The shipped radio assets and their credits are documented in [`public/radio/README.txt`](public/radio/README.txt). With the original recordings in `artifacts/audio/raw`, `npm run radio:master` rebuilds local masters using FFmpeg and ffprobe. See [audio provenance](docs/13-audio-and-asset-provenance.md) for production notes and the [showcase guide](docs/showcase/gameplay/README.md) to regenerate the gameplay GIFs.
 
@@ -348,7 +348,7 @@ Implementation records and design plans describe different stages of the project
 
 </details>
 
-Found a broken route, a bad checkpoint or a moment worth improving? **[Open an issue](https://github.com/dovvnloading/grand-theft-voxel/issues)** with what happened, how to reproduce it, your browser and a screenshot when useful. For code changes, run the tests and production build before opening a pull request.
+Found a broken route, a bad checkpoint or a moment worth improving? **[Open an issue](https://github.com/dovvnloading/grand-theft-voxel/issues)** with what happened, how to reproduce it, your browser and a screenshot when useful. To reproduce the pull request check locally, run `npm run typecheck`.
 
 ---
 
