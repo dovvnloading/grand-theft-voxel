@@ -25,6 +25,11 @@ export const COUNTY_REGULARS:readonly Regular[]=[
   regular('mill-hand','stevedore',0x948056,0x8f6c4f,stop(1630,-300,'work',9),stop(1648,-300,'read',6)),
   regular('stockman','gardener',0x697c59,0xd5ae86,stop(1253.6,-122,'work',6),stop(1253.6,-106,'rest',10)),
   regular('drain-tender','mechanic',0x978756,0x947157,stop(1415,-520,'read',8),stop(1432,-520,'work',10)),
+  regular('apple-picker','gardener',0xa68c5b,0xa67d5a,stop(905,-620,'work',9),stop(918,-620,'rest',7)),
+  regular('flood-reader','regular',0x79858b,0xc19874,stop(1208,-660,'read',10),stop(1210,-667,'kneel',7)),
+  regular('forester','mechanic',0x987859,0xb79271,stop(1567,-660,'work',10),stop(1577,-660,'read',7)),
+  regular('plot-holder','gardener',0x708166,0xb38c69,stop(1576,-123,'kneel',9),stop(1585,-123,'work',6)),
+  regular('shepherd','gardener',0x7b8669,0xb89774,stop(1662,63,'rest',10),stop(1663,68,'work',7)),
 ];
 const duties=new Map(COUNTY_REGULARS.map(job=>[job.id,job]));
 const drained=stop(1424,-520,'read',12,0,-1);

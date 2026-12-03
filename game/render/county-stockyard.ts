@@ -77,6 +77,32 @@ export function countyPracticalLights() {
   return {mesh,dispose(){mesh.dispose();geo.dispose();material.dispose();tex.dispose();}};
 }
 
+export function foldFlock(geo:THREE.BoxGeometry,material:THREE.Material) {
+  const flock=new THREE.InstancedMesh(geo,material,5*8),o=new THREE.Object3D(),tint=new THREE.Color();
+  flock.boundingSphere=new THREE.Sphere(new THREE.Vector3(1677,1,69),17);
+  flock.castShadow=flock.receiveShadow=true;
+  let previous=-1,paint=true;
+  return {mesh:flock,update(s:GameState){
+    flock.visible=Math.abs(s.player.x-1677)<85 && Math.abs(s.player.z-69)<80;
+    const frame=Math.floor(s.time*8);if(!flock.visible || frame===previous)return;
+    previous=frame;
+    let slot=0;
+    for(let i=0;i<5;i++){
+      const t=s.time*.062+i*2.4,x=1669+i*3.12+Math.sin(t)*1.25,z=65+(i%3)*3.6+Math.cos(t*.67)*1.20;
+      const yaw=.34+Math.sin(i*2.1+t*.28)*1.60,cs=Math.cos(yaw),sn=Math.sin(yaw),graze=(1+Math.sin(t*3.66+i))*.21;
+      const wool=[0xc9bda1,0xd8c7a6,0xbcb59c,0xd1c8aa,0xb8ab90][i];
+      const part=(lx:number,y:number,lz:number,w:number,h:number,d:number,color:number)=>{
+        o.position.set(x+lx*cs+lz*sn,y,z-lx*sn+lz*cs);o.rotation.set(0,yaw,0);o.scale.set(w,h,d);o.updateMatrix();
+        flock.setMatrixAt(slot,o.matrix);if(paint)flock.setColorAt(slot,tint.setHex(color));slot++;
+      };
+      part(0,.72,0,1.31,.74,.71,wool);part(-.34,.79,0,.79,.68,.77,wool);
+      part(.69,.92-graze,0,.45,.43,.39,0x534e40);part(.59,1.05-graze,0,.23,.10,.60,0x746a57);
+      for(const end of [-1,1])for(const side of [-1,1])part(end*.40,.26,side*.21,.15,.50,.16,0x574f42);
+    }
+    paint=false;flock.instanceMatrix.needsUpdate=true;
+  },dispose(){flock.dispose();}};
+}
+
 export function countyMachines(geo:THREE.BoxGeometry,material:THREE.Material) {
   const group=new THREE.Group(), carrier=new THREE.Group(), rotator=new THREE.InstancedMesh(geo,material,17);
   const pose=new THREE.Object3D(),tint=new THREE.Color();

@@ -1,13 +1,16 @@
 import * as THREE from 'three';
 import { COUNTY, COUNTY_EDGE, COUNTY_END, EAST_BANK, TRUCK_ID, COUNTY_BUILDINGS, COUNTY_ROADS, countySurface, countyOpen, type CountyBuilding } from '../bellwether';
 import type { GameState, Vec2 } from '../core/types';
-import { countyYard } from '../county-places';
-import { dressCounty, dressHome, grangeHall } from './county-frontages';
-import { createStockyard, countyPracticalLights, countyMachines } from './county-stockyard';
+import { dressCounty, dressHome, grangeHall, type CountyBox } from './county-frontages';
+import { countyGround } from './county-ground';
+import { dressHinterland, ruralTree } from './county-hinterland';
+import { countyBuildingMaterial, countryGrain, RuralFinish as F } from './county-materials';
+import { createStockyard, countyPracticalLights, countyMachines, foldFlock } from './county-stockyard';
 import { createCharacterMesh, disposeModel, poseCharacter } from './models';
 
-type Box = (x:number,y:number,z:number,w:number,h:number,d:number,color:number,yaw?:number,roll?:number)=>void;
-const green=0x566450, iron=0x58645e, pale=0xd8c9a0, timber=0x72553d;
+type Box = CountyBox;
+type Round = (x:number,y:number,z:number,radius:number,height:number,topRatio:number,color:number)=>void;
+const iron=0x58645e, pale=0xd8c9a0, timber=0x72553d;
 function noise(x:number,z:number) { const a=Math.sin(x*12.9898+z*74.773)*43758.5453; return a-Math.floor(a); }
 function barnRoof(box:Box,b:CountyBuilding) {
   const {x,z,width:w,depth:d,height:h}=b;
@@ -18,25 +21,33 @@ function barnRoof(box:Box,b:CountyBuilding) {
       box(x,loft+rise*t,z,width,rise/7+.02,d,b.color);
     }
     const inner=w*.25,outer=w*.28, crest=loft+rise+.16, elbow=crest-rise*.32;
-    const slope=(cx:number,cy:number,span:number,drop:number)=>box(x+side*cx,cy,z,Math.hypot(span,drop)+.16,.28,d+1,b.roof,0,-side*Math.atan2(drop,span));
+    const slope=(cx:number,cy:number,span:number,drop:number)=>box(x+side*cx,cy,z,Math.hypot(span,drop)+.16,.28,d+1,b.roof,0,-side*Math.atan2(drop,span),F.tin);
     slope(inner/2,(crest+elbow)/2,inner,crest-elbow); slope(inner+outer/2,(elbow+loft)/2,outer,elbow-loft);
   }
 }
-function building(box:Box,b:CountyBuilding) {
+function building(box:Box,b:CountyBuilding,round:Round) {
   const {x,z,width:w,depth:d,height:h,color,roof,form}=b;
   if(form==='hall'){grangeHall(box,b);return;}
   if(form==='silo') {
-    for(let layer=0;layer<8;layer++){
-      const wide=w*(layer===7?.87:1);
-      box(x,h*(layer+.5)/8,z,wide,h/8,wide*.76,color);
-      box(x,h*(layer+.5)/8,z,wide*.76,h/8,wide,color);
-      box(x,h*(layer+1)/8,z,wide*1.02,.13,wide*.79,iron);
+    round(x,h/2,z,w*.49,h,1,color);
+    for(let layer=1;layer<=7;layer++)round(x,h*layer/7,z,w*.504,.13,1,0x83918a);
+    round(x,h+1.02,z,w*.53,2.1,.08,roof);round(x,h+2.18,z,w*.11,.3,1,0xb9c0ae);
+    for(const side of [-1,1])box(x+w*.50,h*.5,z+side*.36,.10,h,.09,iron);
+    for(let i=0;i<h/.54;i++)box(x+w*.51,i*.54+.2,z,.13,.07,.86,iron);
+    return;
+  }
+  if(form==='glass'){
+    box(x,.25,z,w,.5,d,0x9c9681);box(x,1.30,z,w,2.12,d,color,0,0,F.glass);
+    for(const side of [-1,1]){
+      box(x+side*w*.25,2.86,z,w*.56,.15,d+.45,roof,0,-side*.30,F.glass);
+      for(let k=0;k<7;k++)box(x+side*w*.25,2.99,z-d/2+k*d/6,w*.56,.11,.11,0xc8ccac,0,-side*.30);
+      box(x+side*w*.5,2.28,z,.14,.14,d+.34,iron);
+      for(let k=0;k<7;k++)box(x+side*w*.5,1.34,z-d/2+k*d/6,.12,2.15,.12,pale);
     }
-    for(let i=0;i<4;i++) box(x,h+i*.42,z,w*(1-i*.2),.5,w*(1-i*.2),roof);
-    box(x+w*.48,h*.49,z,.24,h*.95,.48,iron);return;
+    box(x,3.49,z,.17,.16,d+.52,iron);return;
   }
   const wall=form==='barn'?h*.67:form==='home'?h*.75:h;
-  box(x,.19,z,w+.55,.38,d+.5,0x807c6a);box(x,wall/2+.25,z,w,wall,d,color);
+  box(x,.19,z,w+.55,.38,d+.5,0x807c6a);box(x,wall/2+.25,z,w,wall,d,color,0,0,form==='pump'||form==='store'?F.brick:F.board);
   if(form==='barn') {
     barnRoof(box,b);
     for(let i=1;i<Math.ceil(w/1.1);i++) box(x-w/2+i*1.1,wall*.52,z+d/2+.03,.1,wall*.94,.13,0x83452f);
@@ -46,14 +57,22 @@ function building(box:Box,b:CountyBuilding) {
     const lean=w*.32;box(x-w/2-lean/2,wall*.54,z-2,lean+.8,.33,d*.61,roof,0,.13);
     for(const side of [-1,1])box(x-w/2-lean+.1,wall*.24,z-2+side*d*.28,.35,wall*.49,.35,timber);
   } else if(form==='home') {
-    for(let i=0;i<5;i++) box(x,wall+.27+(i+.5)*h*.25/5,z,w+.9,h*.25/5+.04,(d+1.3)*(1-i*.195),roof);
-    box(x+w*.26,h+.22,z-d*.19,.8,1.3,1,0x986d59);
+    const run=d/2+.65,rise=h*.39,eave=wall+.48,ridge=eave+rise;
+    for(let i=0;i<7;i++)for(const end of [-1,1])box(x+end*(w/2-.10),eave-.18+(i+.5)*rise/7,z,.21,rise/7+.02,d*(1-(i+.8)/7),color,0,0,F.board);
+    for(const side of [-1,1])box(x,(ridge+eave)/2,z+side*run/2,Math.hypot(run,rise)+.09,.24,w+1,roof,-Math.PI/2,-side*Math.atan2(rise,run),F.shingle);
+    box(x,ridge+.07,z,w+1.06,.18,.34,roof);
+    box(x+w*.26,ridge+.1,z-d*.19,.83,1.68,.98,0x986d59,0,0,F.brick);
+    box(x+w*.26,ridge+.99,z-d*.19,1.02,.19,1.16,0x8c8378);
     box(x-w*.19,2.64,z+d/2+.8,w*.42,.27,2.1,roof);box(x-w*.31,1.25,z+d/2+1.5,.18,2.5,.18,pale);
     box(x-w*.1,.18,z+d/2+1.1,w*.48,.3,2.4,timber);
   } else {
-    box(x,h+.3,z,w+.7,.48,d+.6,roof);
+    box(x,h+.3,z,w+.7,.48,d+.6,roof,0,0,F.tin);
     if(form==='store') {
       box(x,h+.72,z+d/2,w+.25,.88,.42,color);box(x,h+1.19,z+d/2,w+.5,.17,.7,pale);
+      box(x,h+.77,z+d/2+.22,w*.60,.90,.2,0x56695c);
+      for(const side of [-1,1])box(x+side*w*.27,h+.49,z+d/2+.36,.16,.83,.2,iron);
+      box(x+w*.25,h+.69,z-d*.24,2.35,.5,1.42,0x7f8c81,0,0,F.tin);
+      for(let j=0;j<4;j++)box(x+w*.25-.76+j*.50,h+.97,z-d*.24,.22,.055,1,0x485752);
       box(x,2.85,z+d/2+.75,w*.94,.32,1.8,0x516c60);
       for(const side of [-1,1])box(x+side*w*.43,1.35,z+d/2+1.45,.16,2.7,.16,iron);
     } else {box(x+w*.21,h+.78,z,2.1,.7,1.6,iron);}
@@ -72,15 +91,23 @@ const loftHeight=(wall:number)=>wall*.82;
 export function createBellwether(scene:THREE.Scene) {
   const group=new THREE.Group();group.name='Bellwether County';scene.add(group);
   const geo=new THREE.BoxGeometry(1,1,1), mat=new THREE.MeshStandardMaterial({roughness:.87});
+  const grain=countryGrain(),builtMaterial=countyBuildingMaterial(grain);
   const signMat:THREE.Material[]=[],textures:THREE.Texture[]=[],extraGeo:THREE.BufferGeometry[]=[];
-  const pens=new Map<string,{matrices:THREE.Matrix4[];colors:number[]}>();
+  const pens=new Map<string,{matrices:THREE.Matrix4[];colors:number[];finishes:number[]}>();
+  const drums=new Map<string,{ratio:number;matrices:THREE.Matrix4[];colors:number[]}>();
   const o=new THREE.Object3D();
   let section='entry';
-  const box:Box=(x,y,z,w,h,d,c,yaw=0,roll=0)=>{
+  const box:Box=(x,y,z,w,h,d,c,yaw=0,roll=0,finish=0)=>{
     const k=section+':'+Math.floor(x/96)+':'+Math.floor(z/96);
-    let pen=pens.get(k);if(!pen){pen={matrices:[],colors:[]};pens.set(k,pen);}
+    let pen=pens.get(k);if(!pen){pen={matrices:[],colors:[],finishes:[]};pens.set(k,pen);}
     o.position.set(x,y,z);o.rotation.set(0,yaw,roll,'YXZ');o.scale.set(w,h,d);o.updateMatrix();
-    pen.matrices.push(o.matrix.clone());pen.colors.push(c);
+    pen.matrices.push(o.matrix.clone());pen.colors.push(c);pen.finishes.push(finish);
+  };
+  const round:Round=(x,y,z,r,h,ratio,color)=>{
+    const key=[Math.floor(x/96),Math.floor(z/96),ratio].join('/');
+    let batch=drums.get(key);if(!batch){batch={ratio,matrices:[],colors:[]};drums.set(key,batch);}
+    o.position.set(x,y,z);o.rotation.set(0,0,0);o.scale.set(r,h,r);o.updateMatrix();
+    batch.matrices.push(o.matrix.clone());batch.colors.push(color);
   };
   const sign=(title:string,sub:string,x:number,y:number,z:number,width:number,bg='#28463e')=>{
     const canvas=document.createElement('canvas');canvas.width=640;canvas.height=188;
@@ -106,9 +133,9 @@ export function createBellwether(scene:THREE.Scene) {
   group.add(gate);
   const closed=sign('COUNTY PASS','ROAD CLOSED',606.5,2.55,-327.5,4.8,'#713e30');
   section='county';
-  // A continuous low bank leaves the existing animated estuary visible under the deck.
-  for(let x=EAST_BANK;x<COUNTY_END+90;x+=80) for(let z=-822;z<170;z+=80)
-    box(x+40,-.63,z+40,80.1,1.04,80.1,0x6b7955);
+  // Distant land behind the curved shoreline is visible from the locked bridge.
+  const inland=EAST_BANK+26,far=COUNTY_END+90;
+  box((inland+far)/2,-.75,-326,far-inland,1.0,1048,0x6b7955);
   for(let x=613;x<724;x+=8) {
     box(x+4,-.15,-320,8.04,.38,19.6,0x747775);
     for(const side of [-1,1]){
@@ -121,11 +148,19 @@ export function createBellwether(scene:THREE.Scene) {
   const meshes:THREE.InstancedMesh[]=[];
   function flush() {
     for(const [name,pen] of pens) {
-      const mesh=new THREE.InstancedMesh(geo,mat,pen.colors.length);mesh.name='bellwether:'+name;
+      const shape=geo.clone();shape.setAttribute('ruralFinish',new THREE.InstancedBufferAttribute(new Float32Array(pen.finishes),1));extraGeo.push(shape);
+      const mesh=new THREE.InstancedMesh(shape,builtMaterial,pen.colors.length);mesh.name='bellwether:'+name;
       const color=new THREE.Color();
       pen.matrices.forEach((matrix,i)=>{mesh.setMatrixAt(i,matrix);mesh.setColorAt(i,color.setHex(pen.colors[i]));});
       mesh.castShadow=name.startsWith('county');mesh.receiveShadow=true;mesh.computeBoundingSphere();group.add(mesh);meshes.push(mesh);
     }
+    for(const batch of drums.values()){
+      const shape=new THREE.CylinderGeometry(batch.ratio,1,1,16);extraGeo.push(shape);
+      const mesh=new THREE.InstancedMesh(shape,mat,batch.colors.length),tint=new THREE.Color();
+      batch.matrices.forEach((matrix,i)=>{mesh.setMatrixAt(i,matrix);mesh.setColorAt(i,tint.setHex(batch.colors[i]));});
+      mesh.castShadow=mesh.receiveShadow=true;mesh.computeBoundingSphere();group.add(mesh);meshes.push(mesh);
+    }
+    drums.clear();
     pens.clear();
   }
   flush();
@@ -133,36 +168,9 @@ export function createBellwether(scene:THREE.Scene) {
   buyer.position.set(COUNTY.buyer.x+.9,0,COUNTY.buyer.z-.6);group.add(buyer);
   const buyersList=sign('PRIORITY HAUL','M. VENN  •  FREIGHT DESK',350,2.2,-333,4.5);
   function buildRural() {
-    const tree=(x:number,z:number,scale:number)=>{
-      const n=noise(x,z);box(x,2.05*scale,z,.74*scale,4.1*scale,.85*scale,timber);
-      const colors=[0x7a7046,0x8b793e,0x617449,0xad8041,0x746c3e];
-      for(let j=0;j<3;j++)box(x+(j-1)*1.04*scale,(4.9+Math.sin(j)*1.15)*scale,z+(j%2-.5)*scale,(3.3-j*.2)*scale,(2.8+j*.12)*scale,3.4*scale,colors[(Math.floor(n*5)+j)%5],n*.55);
-    };
-    const clear=(x:number,z:number,margin=7)=>countySurface({x,z})==='field' && countySurface({x:x+margin,z})==='field' && countySurface({x:x-margin,z})==='field' && countySurface({x,z:z+margin})==='field' && countySurface({x,z:z-margin})==='field' && COUNTY_BUILDINGS.every(b=>Math.abs(b.x-x)>b.width/2+margin || Math.abs(b.z-z)>b.depth/2+margin);
-    // Individual furrows end at the verge. The same planted parcel continues on both sides of a bend.
-    for(let x=768;x<COUNTY_END;x+=92) for(let z=-723;z<95;z+=66){
-      const n=noise(x,z), northSouth=n>.65, color=[0xa58c53,0x92804d,0xa38f62,0x808651][Math.floor(n*4)];
-      const p=(u:number,v:number)=>northSouth?{x:x+v,z:z+u}:{x:x+u,z:z+v};
-      const span=northSouth?30:43, rows=northSouth?43:30;
-      if(n<.15)continue;
-      for(let row=-rows;row<rows;row+=2.45){
-        let start:number|undefined;
-        for(let u=-span;u<=span+7;u+=6){
-          const a=p(u,row),plant=u<=span && !countyYard(a) && clear(a.x,a.z,3.6)
-            && !(a.x>1490 && a.z>-389 && a.z<-268) && !(a.x>1399 && a.x<1454 && a.z>-540 && a.z<-496);
-          if(plant && start===undefined)start=u;
-          if(!plant && start!==undefined){
-            const end=u-6, mid=p((start+end)/2,row),length=end-start+5.5;
-            box(mid.x,-.035,mid.z,northSouth?2.45:length,.096,northSouth?length:2.45,color);
-            box(mid.x,.065,mid.z,northSouth?.36:length,.11,northSouth?length:.36,n>.48?0xb39d66:0x737949);
-            start=undefined;
-          }
-        }
-      }
-      if(clear(x,z,9)&&n>.72) {
-        for(let k=0;k<3;k++){const bx=x+k*3.2,bz=z+k*.55;box(bx,.63,bz,2.5,1.28,1.6,0xc4a466);box(bx,.66,bz,.12,1.3,1.63,0x8e784b);}
-      }
-    }
+    const ground=countyGround();group.add(ground.mesh);
+    const tree=(x:number,z:number,size:number)=>ruralTree(box,{x,z,size,kind:'oak'});
+    const clear=(x:number,z:number,margin=5)=>countySurface({x,z})==='field' && COUNTY_BUILDINGS.every(b=>Math.abs(b.x-x)>b.width/2+margin || Math.abs(b.z-z)>b.depth/2+margin);
     // Mitered edges meet at bends. Shoulders and pavement each form a single continuous strip.
     const ribbon=(nodes:Vec2[],width:number,y:number,color:number)=>{
       const vertices:number[]=[],indices:number[]=[];
@@ -173,8 +181,10 @@ export function createBellwether(scene:THREE.Scene) {
         vertices.push(p.x-nx*extent,y,p.z-nz*extent,p.x+nx*extent,y,p.z+nz*extent);
         if(i){const a=i*2;indices.push(a-2,a,a-1,a-1,a,a+1);}
       });
-      const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(vertices,3));g.setIndex(indices);g.computeVertexNormals();extraGeo.push(g);
-      const material=new THREE.MeshStandardMaterial({color,roughness:.94,side:THREE.DoubleSide});signMat.push(material);
+      const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(vertices,3));
+      const uv:number[]=[];for(let p=0;p<vertices.length;p+=3)uv.push(vertices[p]/7.8,vertices[p+2]/7.8);
+      g.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2));g.setIndex(indices);g.computeVertexNormals();extraGeo.push(g);
+      const material=new THREE.MeshStandardMaterial({color:new THREE.Color(color).multiplyScalar(1.12),map:grain,roughness:.94,side:THREE.DoubleSide});signMat.push(material);
       const mesh=new THREE.Mesh(g,material);mesh.receiveShadow=true;group.add(mesh);
     };
     const roadColor=0x5d6059;
@@ -203,9 +213,14 @@ export function createBellwether(scene:THREE.Scene) {
 
     }
     for(const b of COUNTY_BUILDINGS) {
-      const faceRoad:Box=(x,y,z,w,h,d,color,yaw=0,roll=0)=>box(2*b.x-x,y,2*b.z-z,w,h,d,color,Math.PI+yaw,roll);
-      building(b.form==='home'&&b.z>-320?faceRoad:box,b);
-      if(b.sign && b.form!=='hall')sign(b.sign,b.form==='barn'?'BELLWETHER COUNTY':b.id==='feed-store'?'GRAIN • SEED • TWINE':b.id==='lunch-counter'?'COFFEE  •  OPEN AT FIVE':'COUNTY SERVICE',b.x,b.form==='store'?3.25:b.height*.70,b.z+b.depth/2+2.53,Math.min(b.width-1,11.5),b.id==='lunch-counter'?'#7e4639':b.form==='barn'?'#744437':'#435950');
+      const faceRoad:Box=(x,y,z,w,h,d,color,yaw=0,roll=0,finish)=>box(2*b.x-x,y,2*b.z-z,w,h,d,color,Math.PI+yaw,roll,finish);
+      building(b.form==='home'&&b.z>-320?faceRoad:box,b,round);
+      if(b.sign && b.form!=='hall'){
+        const shop=b.form==='store',barn=b.form==='barn';
+        const sub=b.id==='feed-store'?'GRAIN • SEED • TWINE':b.id==='lunch-counter'?'COFFEE  •  OPEN AT FIVE':barn?'BELLWETHER CO-OP':'COUNTY SERVICE';
+        const face=sign(b.sign,sub,b.x,shop?b.height+.94:b.height*.71,b.z+b.depth/2+.48,Math.min(b.width*.59,8.3),b.id==='lunch-counter'?'#754b3e':barn?'#71483b':'#435950');
+        face.rotation.x=-.54;
+      }
       if(b.form==='home'){
         dressHome(box,b,COUNTY_BUILDINGS.indexOf(b));
         const side=b.z<-320?1:-1;
@@ -217,9 +232,6 @@ export function createBellwether(scene:THREE.Scene) {
     box(1541,.025,-332.1,77,.085,3.1,0xb3a78c);
     box(1539,.03,-336.2,7,.11,6.8,0xb8ae96);
     for(const x of [1529,1548,1569]){box(x,.65,-333.3,.32,1.3,.32,timber);box(x,.57,-333.3,2.25,.18,.66,timber);}
-    box(1207,-.047,-120,32,.12,17,0x998668);
-    box(1430,-.049,-517,42,.12,25,0x928b75);
-    box(1450,-.05,-503,5,.14,39,0x435c55);box(1450,.045,-506,3.1,.06,30,0x57716a);
     for(let i=0;i<4;i++){box(1447.5+i*.9,1.4,-509,.99,.67,.7,iron);box(1450.5,1.05,-509,.68,1.3,.7,iron);}
     for(const [x,z] of [[994,-303],[1000,-301],[1009,-302],[1077,-335],[1084,-333],[1277,-379],[1284,-378],[1386,-510],[1393,-512],[1172,-121],[1178,-122],[1190,-92]]) if(clear(x,z,5))tree(x,z,1.08+noise(x,z)*.4);
     for(const [p,label] of [[COUNTY.privateScale,'BUYER SCALE'],[COUNTY.publicScale,'COUNTY SCALE'],[COUNTY.unload,'RECEIVING']] as const){
@@ -243,7 +255,7 @@ export function createBellwether(scene:THREE.Scene) {
       for(const side of [-1,1]){box(x-1.1,.71,z+side*.97,1.42,1.43,.49,0x343b36);box(x+1.4,.46,z+side*.82,.85,.88,.35,0x343b36);}
       box(x+.24,1.05,z,3.5,.67,1.17,0x688257);box(x-.95,1.79,z,.83,.55,.98,0x485548);box(x+.55,1.96,z-.47,.16,1.48,.17,iron);
     };tractor(1234,-96);
-    dressCounty(box,sign);
+    dressCounty(box,sign);dressHinterland(box);
     flush();
     const nell=createCharacterMesh(0xa47b4b,'civilian');nell.position.set(COUNTY.nell.x+.9,0,COUNTY.nell.z-.6);group.add(nell);
     const cargo=new THREE.Group();group.add(cargo);
@@ -253,15 +265,15 @@ export function createBellwether(scene:THREE.Scene) {
       m.scale.set(strap?1.85:1.78,strap?.54:.51,strap?.09:.84);m.position.set(0,1.38,strap?.21+(i-3)*1.42:-.18+i*.84);
       m.castShadow=true;cargo.add(m);
     }
-    const herd=createStockyard(geo,mat),practicals=countyPracticalLights(),machines=countyMachines(geo,mat);
-    group.add(herd.mesh,practicals.mesh,machines.group);
+    const herd=createStockyard(geo,mat),flock=foldFlock(geo,mat),practicals=countyPracticalLights(),machines=countyMachines(geo,mat);
+    group.add(herd.mesh,flock.mesh,practicals.mesh,machines.group);
     const pathSigns=[sign('FLOOD PATH','PUBLIC WAY  •  1931',767,1.94,-356.6,4.8,'#49697c'),
       sign('HIGH WATER','OCTOBER 1989',800,1.83,-367.5,4.3,'#49697c'),sign('MINUTE 14','FILED  /  PUBLIC EASEMENT',1577,1.96,-363.2,3.5,'#49697c')];
     const posted=sign('18,060 LB','PUBLIC WEIGHTS POSTED',1604.8,2.18,-342.8,4.4,'#725138');
     return {
       update(s:GameState,horn:boolean,wind:number){
         machines.update(s,wind);
-        herd.update(s,horn);
+        herd.update(s,horn);flock.update(s);
         for(const board of pathSigns)board.visible=s.county.survey==='filed';
         const truck=s.vehicles.find(v=>v.id===TRUCK_ID);
         cargo.visible=!!truck && ['collect','private','public','unload'].includes(s.county.stage);
@@ -270,7 +282,7 @@ export function createBellwether(scene:THREE.Scene) {
         nell.visible=Math.hypot(s.player.x-nell.position.x,s.player.z-nell.position.z)<110;
         if(nell.visible)poseCharacter(nell,s.time*.7,.07);
       },
-      dispose(){machines.dispose();herd.dispose();practicals.dispose();disposeModel(nell);}
+      dispose(){ground.dispose();machines.dispose();herd.dispose();flock.dispose();practicals.dispose();disposeModel(nell);}
     };
   }
   let rural:ReturnType<typeof buildRural>|undefined;
@@ -284,7 +296,7 @@ export function createBellwether(scene:THREE.Scene) {
       if(open && s.player.x>COUNTY_EDGE-95)rural??=buildRural();
       rural?.update(s,horn,wind);
     },
-    dispose(){rural?.dispose();disposeModel(buyer);scene.remove(group);for(const m of meshes)m.dispose();geo.dispose();mat.dispose();extraGeo.forEach(g=>g.dispose());signMat.forEach(m=>m.dispose());textures.forEach(t=>t.dispose());}
+    dispose(){rural?.dispose();disposeModel(buyer);scene.remove(group);for(const m of meshes)m.dispose();geo.dispose();mat.dispose();builtMaterial.dispose();grain.dispose();extraGeo.forEach(g=>g.dispose());signMat.forEach(m=>m.dispose());textures.forEach(t=>t.dispose());}
   };
 }
 

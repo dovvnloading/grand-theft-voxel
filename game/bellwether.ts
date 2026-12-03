@@ -1,4 +1,6 @@
 import { NIGHT_JOBS } from './night-work';
+import { COUNTY_HAMLETS, POOLS, countyPlantings, deepWater, poolStrips, tidalEdge } from './county-land';
+import { countyYard } from './county-places';
 import type { CampaignState, MissionState, NightProgress, Vec2, WorldDefinition, Collider } from './core/types';
 
 export const pt = (x: number, z: number): Vec2 => ({ x, z });
@@ -37,6 +39,12 @@ export const COUNTY_ROADS: Road[] = [
   road('Scale yard',8,'gravel',[[1425,-542],[1425,-525]]),
   road('Co-op yard',9,'paved',[[1580,-326],[1580,-308],[1608,-308],[1635,-313],[1660,-313],[1660,-326]]),
   road('Square',7,'paved',[[1500,-326],[1500,-354],[1540,-354],[1580,-354],[1580,-326]]),
+  road('Orchard Lane',5,'gravel',[[951,-465],[944,-509],[925,-541],[901,-582],[904,-612],[915,-612]]),
+  road('Fen track',4.6,'gravel',[[1186,-481],[1171,-535],[1174,-585],[1206,-628],[1208,-661]]),
+  road('Foresters Lane',5.5,'gravel',[[1470,-532],[1502,-550],[1536,-585],[1560,-625],[1572,-658]]),
+  road('Mere Lane',4.7,'gravel',[[956,-222],[930,-177],[909,-134],[883,-96],[864,-62],[872,-41]]),
+  road('Hay Lane',4.6,'gravel',[[1160,-142],[1149,-93],[1157,-47],[1176,-18],[1182,20]]),
+  road('Garden track',4.8,'gravel',[[1445,-265],[1483,-240],[1531,-203],[1564,-170],[1580,-140],[1584,-121]]),
 ];
 const dist = (a:Vec2,b:Vec2) => Math.hypot(a.x-b.x,a.z-b.z);
 const segments = COUNTY_ROADS.flatMap(r=>r.nodes.slice(1).map((b,i)=>({a:r.nodes[i],b,r})));
@@ -96,12 +104,12 @@ export function countyRoute(from:Vec2,to:Vec2):Vec2[] {
   for(let p=previous.get(key(best));p;p=previous.get(key(p))) route.unshift(p);
   return [from,a.point,...route,b.point,to].filter((p,i,list)=>i===0 || dist(p,list[i-1])>.05);
 }
-export interface CountyBuilding extends Collider { form:'home'|'store'|'barn'|'shed'|'silo'|'pump'|'hall'; color:number; roof:number; sign?:string }
+export interface CountyBuilding extends Collider { form:'home'|'store'|'barn'|'shed'|'silo'|'pump'|'hall'|'glass'; color:number; roof:number; sign?:string }
 const b=(id:string,x:number,z:number,width:number,depth:number,height:number,form:CountyBuilding['form'],color:number,roof:number,sign?:string):CountyBuilding=>({id,x,z,width,depth,height,form,color,roof,sign});
 export const COUNTY_BUILDINGS: CountyBuilding[]=[
   ...[754,777,801,828,854].map((x,i)=>b('heron-home-'+i,x,-294+i*2,12+i%2*3,10,4.2,'home',[0xd4c5a2,0x9baeb1,0xc5a88e][i%3],0x4f5c5d)),
-  ...[756,779,852,875].map((x,i)=>b('heron-north-'+i,x,-346+(i>1?8:0),12,9,4,'home',0xcfc7b4,0x745b4b)),
-  ...[1020,1042,1066,1091].map((x,i)=>b('mill-row-'+i,x,-509-i,12,8,4,'home',0xb5b4a0,0x556861)),
+  ...[756,779,852,875].map((x,i)=>b('heron-north-'+i,x,-346+(i>1?8:0),12,9,4,'home',[0xa0b1a2,0xd9c9aa,0xb4b6a0,0xc09a85][i],[0x536764,0x80624f,0x685c51,0x66747a][i])),
+  ...[1020,1042,1066,1091].map((x,i)=>b('mill-row-'+i,x,-509-i,12,8,4,'home',[0xacb7a1,0xb6a28b,0xb9ba9d,0x899e9f][i],[0x586962,0x706450,0x56696d,0x7b665e][i])),
   b('three-elms-barn',1221,-110,23,18,10,'barn',0xa44935,0x5a5650,'THREE ELMS'),
   b('farm-machines',1186,-108,17,12,5,'shed',0x7b857a,0x8b927f),b('farm-bin',1241,-117,7,7,11,'silo',0xacb3a4,0x687668),
   b('farm-house',1245,-150+22,13,9,4.8,'home',0xd5c9ab,0x685c50),
@@ -115,10 +123,39 @@ export const COUNTY_BUILDINGS: CountyBuilding[]=[
   b('scale-window',1616,-351,16,9,5.3,'store',0xaaa58b,0x68776b,'SCALE OFFICE'),
   b('feed-mill',1646,-351,21,18,9,'barn',0x97795a,0x686e64,'LATCHFORD CO-OP'),
   ...[1624,1634,1644,1654].map((x,i)=>b('coop-bin-'+i,x,-290,8,8,13+i%2,'silo',0xb6b6a4,0x798478)),
+  b('wren-press',919,-629,14,8.5,6.7,'barn',0x9f6652,0x69716b),
+  b('pinebreak-saw',1579,-676,16,9,4.4,'shed',0x8d7960,0x777f76),
+  b('lower-hayloft',1196,8,15,10,7.5,'barn',0x9a7450,0x6a736b),
+  b('allotment-glasshouse',1594,-130,7.8,14,3.6,'glass',0x77938a,0xa1b5ab),
+  b('allotment-potting',1563,-134,6.2,4.2,3,'shed',0x84967b,0x746b57),
 ];
 const obstacle=(id:string,x:number,z:number,width:number,depth:number,height:number):Collider=>({id,x,z,width,depth,height});
-const barriers=[obstacle('channel-north',668,-551.25,112,441.5,1),obstacle('channel-south',668,-99.25,112,422.5,1)];
+export const COUNTY_PLANTS=countyPlantings().filter(p=>
+  p.x>tidalEdge(p.z)+3 && p.x<1812 && p.z>-817 && p.z<172 && !countyYard(p) && !deepWater(p) &&
+  countySurface(p)==='field' && countySurface({x:p.x+2.5,z:p.z})==='field' && countySurface({x:p.x-2.5,z:p.z})==='field' &&
+  countySurface({x:p.x,z:p.z+2.5})==='field' && countySurface({x:p.x,z:p.z-2.5})==='field' &&
+  COUNTY_BUILDINGS.every(b=>Math.abs(b.x-p.x)>b.width/2+4 || Math.abs(b.z-p.z)>b.depth/2+4));
+const barriers=[[-772,-330.5],[-310.5,112]].flatMap(([lo,hi])=>{
+  const count=Math.ceil((hi-lo)/9),depth=(hi-lo)/count;
+  return Array.from({length:count},(_,i)=>{
+    const z=lo+(i+.5)*depth,end=tidalEdge(z);
+    return obstacle('tidal-channel-'+lo+'-'+i,(COUNTY_EDGE+end)/2,z,end-COUNTY_EDGE,depth,1);
+  });
+});
+const poolColliders=POOLS.flatMap((q,i)=>poolStrips(q).flatMap(({left,right,z,depth},j)=>{
+  // Leave a traversable strip over the water beneath the two timber landings.
+  const dock=i===0 && Math.abs(z+43)<2.0+depth/2?[871.8,891.6]:i===1 && z>-681.4 && z<-668?[1209.4,1212.6]:null;
+  const spans=dock?[[left,Math.min(right,dock[0])],[Math.max(left,dock[1]),right]]:[[left,right]];
+  return spans.flatMap(([a,b],k)=>b>a?[obstacle('deep-pool-'+i+'-'+j+'-'+k,(a+b)/2,z,b-a,depth,1)]:[]);
+}));
 export const COUNTY_OBSTACLES:Collider[]=[...barriers,...COUNTY_BUILDINGS,
+  ...poolColliders,
+  obstacle('kiln-draw-chamber',809,-702,8.85,5.9,4.5),obstacle('kiln-ledge',803,-706.8,20,2.2,1.7),
+  obstacle('fold-north',1676.5,58,25,.68,1.28),obstacle('fold-east',1689.6,69,.7,22,1.36),
+  obstacle('fold-south',1678,80,24,.69,1.17),obstacle('fold-west',1664.5,74.5,.68,9,1.16),
+  obstacle('fold-shelter',1686,76,6.2,3.28,2.2),
+  obstacle('middle-field-baler',1045,-389,5.0,3.45,2.5),obstacle('drove-trough',1067,-153,4.0,1.48,.78),
+  ...COUNTY_PLANTS.filter(p=>p.kind!=='hedge').map((p,i)=>obstacle('county-tree-'+i,p.x,p.z,.52*p.size,.52*p.size,3*p.size)),
   obstacle('farm-windpump',1196,-120,2.9,2.9,6.7),
   obstacle('tower-west-foot',1472,-303,.74,5.8,5),obstacle('tower-east-foot',1476,-303,.74,5.8,5),
   obstacle('market-shed',1523,-304,10.5,4.8,3.2),obstacle('market-fruit-stand',1536,-304,6,4,3),
@@ -142,8 +179,11 @@ export function openCountyWorld(w:WorldDefinition):WorldDefinition {
 }
 export function countyPlace(p:Vec2):string {
   if(p.x<EAST_BANK) return 'County 8 Bridge';
+  const hamlet=COUNTY_HAMLETS.find(h=>Math.hypot(h.x-p.x,h.z-p.z)<66);
+  if(hamlet)return hamlet.name;
+  if(p.x<755 && Math.abs(p.z+320)>73)return 'Bellwether Tidal Flats';
   if(p.x<905 && p.z>-388) return 'Heron Acres';
-  if(p.z<-465) return p.x>1350?'North Drain':'Mill Row';
+  if(p.z<-465 && p.z>-575) return p.x>1625?'East Drain':p.x>1350?'North Drain':'Mill Row';
   if(p.x>1480 && p.z<-275 && p.z>-405) return 'Latchford';
   if(p.z>-219 && p.x>1115 && p.x<1300) return 'Three Elms Farm';
   return 'Bellwether County';

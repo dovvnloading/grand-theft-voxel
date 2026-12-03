@@ -83,6 +83,8 @@ Crown guards can pass a sighting to someone within earshot. Break their view and
 
 **Bellwether County** opens after all six opening missions and all ten distinct Night Work stories in the same shift. In Switchyard, drive east over the County 8 bridge or board the free coach near Vesper Freight Exchange. At Latchford, meet Nell Sayer on foot outside the weigh office to sign *Short Weight*. The coach runs both ways. The mission journal tracks your county pass.
 
+Beyond Latchford, the apple rows at Wren Orchard give way to Alder Fen's pools and the saw shed in Pinebreak Wood. Kiln Bank overlooks the tidal flats to the west. In the south, Bracken Mere feeds the hay meadows, kitchen gardens sit behind the houses, and a shepherd tends the stone fold at East Head. The county map marks these places. At Heron Acres, Etta's survey sketch starts *The Old Line*.
+
 Across from the Latchford coach shelter, the growers’ chalkboard carries news of the grain haul. Ada serves a $6 supper at the night window. For *The Old Line*, take Etta’s carbon sketch from the cream porch in Heron Acres, follow the path behind the gardens, and bring the two flood marks to the Grange north of Latchford Square.
 
 **Night Work** adds ten chance encounters across all six districts. Watch for a street lead while driving between assignments. Find the diamond on the map, step out and press **E** or controller **Y** beside the contact. At Sutter Court, Mick runs a two-round fight with one house rule. At the freight exchange, Bo needs two people through a closing gate. In Crown Hill, a woman recognizes her own pawned pearls and the man holding them starts to run.

@@ -1,5 +1,6 @@
 import { interfaceArt, signCell, type Sign } from './ui-art';
 import { COUNTY, COUNTY_EDGE, COUNTY_END, COUNTY_ROADS, COUNTY_BUILDINGS, EAST_BANK, countyOpen } from './bellwether';
+import { COUNTY_HAMLETS, DRAINS, FIELD_PARCELS, POOLS, poolBank, tidalEdge } from './county-land';
 import { WORLD, type WorldPoint } from './world';
 import { activePosition } from './core/simulation';
 import type { GameState } from './core/types';
@@ -46,6 +47,9 @@ function paintSign(ctx: CanvasRenderingContext2D, name: Sign, x: number, y: numb
   ctx.drawImage(stamp, x - size / 2, y - size / 2, size, size);
 }
 
+const coast=Array.from({length:100},(_,i)=>{const z=WORLD.bounds.minZ+(WORLD.bounds.maxZ-WORLD.bounds.minZ)*i/99;return {x:tidalEdge(z),z};});
+const poolOutlines=POOLS.map(q=>Array.from({length:40},(_,i)=>poolBank(q,i*Math.PI/20)));
+
 export function drawMap(canvas: HTMLCanvasElement, state: GameState, route: WorldPoint[], full: boolean): void {
   const ctx = canvas.getContext('2d'); if (!ctx) return;
   const { width: w, height: h } = canvas;
@@ -81,6 +85,19 @@ export function drawMap(canvas: HTMLCanvasElement, state: GameState, route: Worl
   if(pass && (full || p.x>COUNTY_EDGE-165)) {
     ctx.fillStyle='#34413a';ctx.fillRect(x(EAST_BANK),z(bounds.minZ),(COUNTY_END-EAST_BANK)*scale,worldDepth*scale);
     ctx.fillStyle='#34464c';ctx.fillRect(x(COUNTY_EDGE),z(bounds.minZ),(EAST_BANK-COUNTY_EDGE)*scale,worldDepth*scale);
+    ctx.fillStyle='#34464c';ctx.fillRect(x(EAST_BANK),z(bounds.minZ),20*scale,worldDepth*scale);
+    ctx.save();ctx.beginPath();coast.forEach((v,i)=>i?ctx.lineTo(x(v.x),z(v.z)):ctx.moveTo(x(v.x),z(v.z)));
+    ctx.lineTo(x(COUNTY_END),z(bounds.maxZ));ctx.lineTo(x(COUNTY_END),z(bounds.minZ));ctx.closePath();ctx.clip();
+    ctx.fillStyle='#34413a';ctx.fillRect(x(EAST_BANK),z(bounds.minZ),(COUNTY_END-EAST_BANK)*scale,worldDepth*scale);
+    if(full)for(const field of FIELD_PARCELS){
+      ctx.fillStyle=field.use==='wood'?'#354b3e':field.use==='plough'?'#564c40':field.use==='pasture'?'#495744':'#5a5d45';
+      ctx.beginPath();field.sides.forEach(([px,pz],i)=>i?ctx.lineTo(x(px),z(pz)):ctx.moveTo(x(px),z(pz)));ctx.closePath();ctx.fill();
+      ctx.strokeStyle='#394c3e';ctx.lineWidth=.6;ctx.stroke();
+    }
+    ctx.strokeStyle='#6e999a';ctx.fillStyle='#648b8b';ctx.lineWidth=Math.max(1.3,3.7*scale);
+    for(const line of DRAINS){ctx.beginPath();line.forEach(([px,pz],i)=>i?ctx.lineTo(x(px),z(pz)):ctx.moveTo(x(px),z(pz)));ctx.stroke();}
+    for(const ring of poolOutlines){ctx.beginPath();ring.forEach(([px,pz],i)=>i?ctx.lineTo(x(px),z(pz)):ctx.moveTo(x(px),z(pz)));ctx.closePath();ctx.fill();}
+    ctx.restore();
     for(const road of COUNTY_ROADS) {
       ctx.lineWidth=Math.max(full?1.8:2,road.width*scale);ctx.strokeStyle=road.surface==='gravel'?'#a99370':road.name==='County 8'?'#d6af75':'#9ca48f';
       ctx.beginPath();road.nodes.forEach((v,i)=>i?ctx.lineTo(x(v.x),z(v.z)):ctx.moveTo(x(v.x),z(v.z)));ctx.stroke();
@@ -88,6 +105,7 @@ export function drawMap(canvas: HTMLCanvasElement, state: GameState, route: Worl
     ctx.fillStyle='#b5aa92';for(const b of COUNTY_BUILDINGS)ctx.fillRect(x(b.x-b.width/2),z(b.z-b.depth/2),b.width*scale,b.depth*scale);
     if(full){ctx.textAlign='center';ctx.font='bold 12px monospace';ctx.fillStyle='#f6eacb';
       for(const [name,at] of [['HERON ACRES',{x:807,z:-280}],['THREE ELMS',COUNTY.farm],['NORTH DRAIN',COUNTY.publicScale],['LATCHFORD',COUNTY.square]] as const)ctx.fillText(name,x(at.x),z(at.z)+14);
+      ctx.font='10px monospace';ctx.fillStyle='#d5d9b9';for(const site of COUNTY_HAMLETS)ctx.fillText(site.name,x(site.x),z(site.z)-5);
     }
   }
   for(const at of [COUNTY.switchyard,COUNTY.municipal,...(pass?[COUNTY.latchford]:[])]) {

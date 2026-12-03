@@ -1,7 +1,8 @@
 import { COUNTY_SITES, HERON_YARD, STOCK_PEN } from '../county-places';
 import type { CountyBuilding } from '../bellwether';
+import { RuralFinish as F } from './county-materials';
 
-export type CountyBox=(x:number,y:number,z:number,w:number,h:number,d:number,color:number,yaw?:number,roll?:number)=>void;
+export type CountyBox=(x:number,y:number,z:number,w:number,h:number,d:number,color:number,yaw?:number,roll?:number,finish?:number)=>void;
 type Sign=(title:string,sub:string,x:number,y:number,z:number,width:number,bg?:string)=>unknown;
 const wood=0x765a43, bone=0xd4c6a2, steel=0x657573, green=0x53695a, red=0x9c5143;
 export function timberBetween(box:CountyBox,a:number[],b:number[],thickness:number,color:number) {
@@ -30,7 +31,7 @@ function picnicTable(box:CountyBox,x:number,z:number) {
 }
 export function grangeHall(box:CountyBox,b:CountyBuilding) {
   const {x,z,width:w,depth:d}=b,wall=4.9;
-  box(x,.22,z,w+.6,.44,d+.5,0x88836f);box(x,2.67,z,w,wall,d,0xcbbd9e);
+  box(x,.22,z,w+.6,.44,d+.5,0x88836f);box(x,2.67,z,w,wall,d,0xcbbd9e,0,0,F.board);
   for(let i=1;i<13;i++)box(x,.43+i*.36,z+d/2+.04,w,.055,.12,0xa9997e);
   const run=w/2+.52,eave=5.38,ridge=8.28,rise=ridge-eave;
   for(let i=0;i<9;i++)for(const end of [-1,1]){
@@ -38,7 +39,7 @@ export function grangeHall(box:CountyBox,b:CountyBuilding) {
     box(x,eave-.28+(i+.5)*rise/10,z+end*(d/2-.09),width,rise/10+.025,.2,b.color);
   }
   for(const side of [-1,1]) {
-    box(x+side*run/2,(ridge+eave)/2,z,Math.hypot(run,rise)+.12,.27,d+1.08,b.roof,0,-side*Math.atan2(rise,run));
+    box(x+side*run/2,(ridge+eave)/2,z,Math.hypot(run,rise)+.12,.27,d+1.08,b.roof,0,-side*Math.atan2(rise,run),F.tin);
     for(let offset=-d/2+.28;offset<d/2;offset+=2.15)
       timberBetween(box,[x,ridge+.14,z+offset],[x+side*run,eave+.14,z+offset],.09,0x708073);
     box(x+side*run,eave-.12,z,.2,.23,d+1.16,0x68776a);
@@ -82,6 +83,29 @@ export function dressHome(box:CountyBox,b:CountyBuilding,index:number) {
     }
   }
   if(index%2===0){box(wx,.83,edge,1.12,.16,.59,wood);box(wx,.98,edge-.23*side,1.12,.58,.11,green);}
+  if(b.id.startsWith('mill-row')){
+    const x=b.x,z=b.z-b.depth/2-1.75;
+    box(x-2,1.2,z,5.3,2.41,3.63,0xa79576,0,0,F.board);
+    box(x-2,2.53,z,5.8,.21,4.07,0x647168,0,.055,F.tin);
+    box(x-3.85,1.39,z-1.9,1.03,1.08,.13,0x91aba2);
+    box(x+3.45,.88,z,1.21,1.66,1.3,0x5e7774);box(x+3.45,1.75,z,1.33,.13,1.43,0x718981);
+    fence(box,x-7,z-9,x+3.5,z-9,0x91866e,1.06);
+    if(index%2===0){
+      for(let i=0;i<4;i++){box(x-3+i*1.5,.10,z-5.8,.95,.23,4.18,0x816a50);for(let j=0;j<5;j++)box(x-3+i*1.5,.38,z-7.4+j*.81,.58,.53,.56,0x84985e,i*.5,0,F.leaf);}
+    }else{
+      box(x+3.3,1.19,z-6.8,4.1,2.38,3.3,0x887864,0,0,F.board);
+      box(x+3.3,2.5,z-6.8,4.58,.21,3.76,0x6c776e,0,.09,F.tin);
+      for(let i=0;i<3;i++)box(x+1+i*.72,.41,z-4.2,.65,.81,.65,0x74694b);
+    }
+  }else if(b.id.startsWith('heron-')){
+    const fx=b.x+b.width*.33,fz=edge+side*3.8;
+    for(let i=0;i<5;i++){
+      box(fx-2+i*.84,.41,fz,.78,.73,.79,0x6b8555,i*.69,0,F.leaf);
+      if(index%2===1)box(fx-2+i*.84,.78,fz,.26,.19,.34,i%2?0xb76f59:0xd2bb7a);
+    }
+    for(const edgeX of [b.x-b.width/2-.55,b.x+b.width/2+.52])
+      box(edgeX,1.48,b.z+b.depth/2,.13,2.94,.15,0x79857b);
+  }
 }
 function waterTower(box:CountyBox,sign:Sign) {
   const {x,z}=COUNTY_SITES.tower;
@@ -100,11 +124,8 @@ function waterTower(box:CountyBox,sign:Sign) {
   sign('LATCHFORD','WATER DISTRICT',x,12.9,z+3.57,6.65,'#486c6a');
 }
 function market(box:CountyBox,sign:Sign){
-  box(1529,-.006,-306.9,33,.09,13.9,0xaa9c7a);
   // A gravel unloading loop joins the worn crossing from the coach shelter.
   box(1534,.013,-316,3.6,.12,6.5,0xb2a385);
-  box(1524,-.021,-297.4,26,.086,8.4,0x9a8d70);
-  for(const x of [1514.8,1516.6])box(x,.037,-301.6,.41,.025,15.6,0x867b64,.09);
   for(let i=0;i<8;i++)box(1534,.114,-331.4+i*1.55,2.9,.025,.55,0xcbbb98);
   for(const [x,w,color] of [[1523,11,0x73897d],[1536,7.4,0xa68867]] as const){
     for(const dx of [-1,1])for(const dz of [-1,1])box(x+dx*(w/2-.45),1.56,-304+dz*1.93,.19,3.1,.19,wood);
@@ -176,8 +197,6 @@ function surveyFrontages(box:CountyBox,sign:Sign){
 }
 function stockyard(box:CountyBox){
   const {west,east,north,south}=STOCK_PEN;
-  box(west+5,-.031,-114,9.5,.09,11.8,0x978865);
-  box(1268,-.028,-101.4,17,.095,5.9,0x928463);
   for(let i=0;i<18;i++){
     const x=1262+(i*13%32),z=-125+(i*7%25);
     box(x,.017,z,1.16+i%3*.32,.035,.44,0x8a895f,i*.7);
@@ -228,4 +247,13 @@ export function dressCounty(box:CountyBox,sign:Sign) {
   box(1416,.3,-516.4,4.6,.6,1.8,0x808477);box(1416,.67,-516.4,4.22,.17,1.35,0x586557);
   for(let i=0;i<5;i++)box(1414.4+i*.8,.78,-516.4,.31,.12,1.42,steel);
   for(const x of [1431,1435]){box(x,.57,-501.5,.28,1.16,.26,0xcba345);box(x,.92,-501.5,.3,.22,.28,0x474d45);}
+  // Two concrete wing walls pinch the tailwater below the open sluice.
+  for(const side of [-1,1]){
+    timberBetween(box,[1450+side*1.5,.63,-510],[1450+side*3.5,.43,-499],.64,0x929086);
+  }
+  for(let i=0;i<5;i++)box(1447.6,.59+i*.34,-506.8,.58,.09,.14,0xc0a45d);
+  box(1448.0,.92,-514.4,5.4,.30,2.40,0x87928a);
+  for(let i=0;i<10;i++)box(1445.6+i*.53,1.10,-514.4,.12,.09,2.24,0xa3a593);
+  box(1448.1,1.77,-515.58,5.27,.12,.12,0xcaad67);
+  for(const x of [1445.6,1448.1,1450.6])box(x,1.40,-515.58,.12,.96,.13,0xa79763);
 }

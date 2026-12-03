@@ -2,6 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { COUNTY, COUNTY_ROADS, COACH_ID, TRUCK_ID, WAGON_ID, countyProgress, countyOpen, countyRoute, openCountyWorld } from '../game/bellwether';
 import { clearRouteSegment } from '../game/navigation';
+import { clearFootSegment } from '../game/core/foot-navigation';
+import { POOLS, tidalEdge } from '../game/county-land';
 import { NIGHT_JOBS } from '../game/night-work';
 import { captureCheckpoint, interactionPrompt, FIXED_STEP } from '../game/core/simulation';
 import { restoreSave, serializeSave } from '../game/core/save';
@@ -42,6 +44,14 @@ test('all county destinations and the paved road and dirt lanes have a traversab
     assert.ok(clearRouteSegment(r.nodes[i-1],r.nodes[i],world,1.6),r.name+' '+i);
   assert.equal(clearRouteSegment({x:606,z:-300},{x:738,z:-300},world,.6),false);
   assert.ok(countyRoute(COUNTY.farm,COUNTY.publicScale).length>7);
+});
+test('the estuary and deep pools stop foot travel while both landings can be walked out from shore',()=>{
+  const world=openCountyWorld(WORLD);
+  const walk=(x:number,z:number,endX=x,endZ=z)=>clearFootSegment({x,z},{x:endX,z:endZ},world,.48);
+  for(const water of POOLS)assert.equal(walk(water.x,water.z),false);
+  assert.ok(walk(872,-43,890,-43));assert.equal(walk(890,-43,890,-49),false);
+  assert.ok(walk(1211,-665,1211,-679));
+  for(const z of [-700,-590,-14])assert.equal(walk(tidalEdge(z)-3,z),false);
 });
 test('both coach directions follow the bridge, save at their terminals and retain the passenger’s car',()=>{
   const s=bellwetherShift();tick(s);press(s);assert.equal(s.player.vehicleId,COACH_ID);
