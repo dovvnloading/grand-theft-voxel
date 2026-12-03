@@ -147,3 +147,14 @@ Tess Bell returns as Camilla Montgomery, voice ID `IU69j3wyvZEJus9nCIiG`. Record
 The 25.881-second mono scene includes a double ring, pickup, handset gain control, a 305–3470 Hz voice band and a release click. The encoded call measures −17.73 LUFS-I and −2.00 dBTP. A capture from the game’s output at default settings in Breakwater rain measured −18.18 LUFS-I and −6.05 dBTP. Transcription of that capture recovered Bell Auto, both keys, number four, the garage, the cabinet and Tess’s sign-off.
 
 The key ring and roller shutter use original ElevenLabs Sound Effects v3 recordings. The Foley reel builds separate key, latch, shutter and steel-cabinet cues and measures −23.77 LUFS-I and −1.74 dBTP. Rebuild with `python scripts/master-safehouse.py VOICE KEYS SHUTTER public/audio/safehouse --ffmpeg FFMPEG`.
+
+## Neighborhood rescues and returned favors
+
+Six solo street lines recorded in Chrome with ElevenLabs v4. Each resident keeps the same performer after a reload and across different encounters. Cast Rusty Malone for a worker who takes a moment to admit what losing a week's pay would mean. Meaghan gives the owner a quicker release of tension on seeing the keys and a direct, reassuring greeting when Mara needs help.
+
+| Performer | Stable ElevenLabs voice ID | Returned pay | Returned keys | Returning the favor |
+| --- | --- | --- | --- | --- |
+| Rusty Malone | `507tTFX0IPtqFzGd1CAL` | That was my whole week. Thank you. | Keys and all. Owe you one. | You looked out for me. My turn. |
+| Meaghan | `mrmaApeLxpgZi4RK7oGq` | Rent was due tomorrow. Thank you. | My keys. Oh, thank God. | Hey. Remember me? I got you. |
+
+The 2.35–2.77 second takes use mono 48 kHz Opus with a −18 LUFS mastering target. They play at the resident's position through the outdoor ambience bus. The named subtitle follows the clip and the existing notification describes what happened.

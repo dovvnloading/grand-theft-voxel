@@ -9,6 +9,8 @@ import { streetLineOfSight } from '../../game/core/street-senses';
 import { vehicleExitPositions } from '../../game/core/vehicle-footprint';
 import { climateAt } from '../../game/climate';
 import type { GameInput } from '../../game/core/types';
+import { neighborPerformance } from '../../game/neighbor-voice';
+import { CitySoundBank } from '../../game/city-audio';
 
 // CI stages a close encounter and a later health emergency. Every interaction, favor and frame uses the game.
 const root = document.querySelector<HTMLElement>('#app')!;
@@ -28,12 +30,43 @@ s.vehicles[0].driver=null; Object.assign(s.player,maraMark,{vehicleId:null});
 s.street.history.nextScene=1000;
 s.street.scene={kind:'carjacking',phase:'threat',victim:owner,offender:thief,car,door,until:90};
 let last=0;
+let mix: { context: AudioContext; bank: CitySoundBank; meter: AnalyserNode } | undefined;
+function startMix() {
+  if (mix) return;
+  const context = new AudioContext();
+  const bus = context.createGain(), meter = context.createAnalyser();
+  bus.gain.value = .7; // Default outdoor ambience bus.
+  bus.connect(meter); meter.connect(context.destination);
+  mix = { context, meter, bank: new CitySoundBank(context,{ambience:bus,vehicle:bus,effects:bus}) };
+  void context.resume();
+}
 function tick(input:Partial<GameInput>={}) {stepGame(s,{...EMPTY_INPUT,...input},FIXED_STEP,WORLD);}
 function draw() {
   renderer.snapToPlayer(s); renderer.capturePrevious(s);
   const weather=climateAt(s.time,true);
   renderer.render(s,EMPTY_INPUT,FIXED_STEP,1,false,false,weather);
-  for(const e of s.events) if(e.id>last && e.key.startsWith('neighbor_') && e.text) ui.notify(e.text,e.speaker,5);
+  for(const e of s.events) {
+    if(e.id<=last || !e.key.startsWith('neighbor_') || !e.text) continue;
+    ui.notify(e.text,e.speaker,5);
+    const take=neighborPerformance(s,e);
+    if(!take || !mix) continue;
+    const {bank,meter}=mix;
+    const samples=new Float32Array(meter.fftSize);
+    bank.streetVoices.update([take.ped],s.player,false,true);
+    let speaking=false;
+    const measure=()=>{
+      if(!speaking) return;
+      meter.getFloatTimeDomainData(samples);
+      if(samples.some(v=>Math.abs(v)>.012)) root.dataset.heard=take.line.file;
+      else requestAnimationFrame(measure);
+    };
+    void bank.streetVoices.react(take.ped,take.line,active=>{
+      speaking=active;
+      ui.streetCaption(active ? take.line.text : undefined,e.speaker);
+      ui.update(s,0,(x,z,y)=>renderer.project(x,z,y),false,weather);
+      if(active) measure();
+    });
+  }
   last=s.eventSerial;
   ui.update(s,FIXED_STEP,(x,z,y)=>renderer.project(x,z,y),false,weather);
   const memory=s.street.history.people[owner.id];
@@ -61,7 +94,7 @@ function meetAgain() {
 }
 addEventListener('keydown',e=>{
   if (e.repeat) return;
-  if(e.key==='e') {tick({interact:true});tick();}
+  if(e.key==='e') {startMix();tick({interact:true});tick();}
   if(e.key==='r') meetAgain();
   if(e.key==='f') for(let i=0;i<62;i++) tick();
   draw();

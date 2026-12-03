@@ -22,6 +22,7 @@ import { nightBroadcast } from './core/night-work';
 import { GameRenderer } from './render/renderer';
 import { InputController, DEFAULT_BINDINGS, type BindingAction } from './input';
 import { GameUI, DEFAULT_SETTINGS, type Settings, type Screen } from './ui';
+import { neighborPerformance } from './neighbor-voice';
 import { ArsenalPicker } from './ui-encounter';
 import { WEAPON_ORDER } from './weapon-catalog';
 import { WORLD } from './world';
@@ -424,6 +425,11 @@ function hasStoredCheckpoint(): boolean {
 function handleEvent(event: GameEvent): void {
   if (event.key.startsWith('neighbor_')) {
     if (event.text) ui.notify(event.text, event.speaker ?? 'ON THE STREET', 5);
+    const performance = neighborPerformance(state, event);
+    if (performance && !ui.dialogueBusy && !state.recoveryTimer) {
+      const { ped, line } = performance;
+      audio.streetReaction(ped, line, active => ui.streetCaption(active ? line.text : undefined, event.speaker));
+    }
     return;
   }
   if (event.key.startsWith('county_')) {

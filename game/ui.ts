@@ -323,9 +323,10 @@ export class GameUI {
   }
   clearDialogue(): void { this.voice()?.stop(); this.dialogue = []; this.currentLine = null; this.lastTestimonyTurn = undefined; this.testimonyLive = false; this.log = []; this.bannerTime = 0; this.refs['mission-banner'].hidden = true; this.refs.subtitle.hidden = true; }
   private streetText?: string;
+  private streetSpeaker = 'PEDESTRIAN';
   private lastTestimonyTurn?: StreetJobTurn;
   private testimonyLive = false;
-  streetCaption(text?: string): void { this.streetText=text; }
+  streetCaption(text?: string, speaker = 'PEDESTRIAN'): void { this.streetText=text; this.streetSpeaker=speaker; }
   private updateDialogue(dt: number, broadcast: ReturnType<typeof nightBroadcast>): void {
     if (this.screen !== 'game') return;
     const restoreCaption = this.testimonyLive;
@@ -340,7 +341,7 @@ export class GameUI {
       this.refs['subtitle-speaker'].textContent = this.currentLine.line.speaker; this.refs['subtitle-text'].textContent = this.currentLine.line.text;
     }
     if(!this.currentLine && this.streetText) {
-      this.refs['subtitle-speaker'].textContent='PEDESTRIAN';
+      this.refs['subtitle-speaker'].textContent=this.streetSpeaker;
       this.refs['subtitle-text'].textContent=this.streetText;
       this.refs['subtitle-progress'].style.transform='scaleX(0)';
     }

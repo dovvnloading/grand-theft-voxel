@@ -1,4 +1,5 @@
 import lines from './pedestrian-dialogue.json';
+import type { NeighborLine } from './neighbor-voice';
 import type { CrowdPedestrian } from './core/crowd';
 import type { Vec2 } from './core/types';
 
@@ -10,14 +11,15 @@ const range = 18;
 /** Each street extra owns a single line. Once heard, it retires for this session. */
 export class PedestrianVoices {
   private reaction?: { ped: StreetSpeaker; cancel: AbortController; reposition?: (distance: number) => void; stop?: () => void };
-  async react(ped: StreetSpeaker, cue: string, caption: (active: boolean) => void): Promise<void> {
+  async react(ped: StreetSpeaker, cue: string | NeighborLine, caption: (active: boolean) => void): Promise<void> {
     const key = scripts.get(ped.id);
-    if (!key || (cue === 'witness' && this.reaction)) return;
+    if (typeof cue === 'string' && (!key || (cue === 'witness' && this.reaction))) return;
+    const file = typeof cue === 'string' ? 'reactions/' + key + '/' + cue : cue.file;
     this.silence();
     const reaction: NonNullable<typeof this.reaction> = { ped, cancel: new AbortController() };
     this.reaction = reaction;
     try {
-      const response = await fetch(root + 'reactions/' + key + '/' + cue + '.ogg', { signal: reaction.cancel.signal });
+      const response = await fetch(root + file + '.ogg', { signal: reaction.cancel.signal });
       if (!response.ok) throw new Error(response.statusText);
       const buffer = await this.context.decodeAudioData(await response.arrayBuffer());
       if (reaction.cancel.signal.aborted) return;

@@ -18,6 +18,10 @@ try {
   const frame=async(stage,key)=>{
     if(key) await page.keyboard.press(key);
     await page.locator('#app[data-stage="'+stage+'"]').waitFor();
+    if(stage==='rescued' || stage==='repaid') {
+      const suffix=stage==='rescued' ? '-carjacking' : '-favor';
+      await page.locator('#app[data-heard$="'+suffix+'"]').waitFor();
+    }
     assert.deepEqual(errors,[]);
     const png=await page.screenshot();
     const colors=await page.evaluate(async data=>{
@@ -35,7 +39,10 @@ try {
   await frame('threat');
   assert.match(await page.locator('#app').getAttribute('data-prompt'),/Hold the car door/);
   await frame('dropped','e'); await frame('return','e'); await frame('rescued','e');
+  const ownerVoice=(await page.locator('#app').getAttribute('data-heard')).split('-')[0];
   await frame('kneeling','r'); await frame('repaid','f');
+  assert.equal(await page.locator('#app').getAttribute('data-heard'),ownerVoice+'-favor');
+  console.log('Audible rescue and reunion performances from '+ownerVoice+' through the outdoor street mix.');
   assert.equal(await page.locator('#app').getAttribute('data-health'),'64');
   console.log('Owner recognized after reload and first aid delivered at gameplay zoom.');
 } finally { await browser?.close(); await server.close(); }

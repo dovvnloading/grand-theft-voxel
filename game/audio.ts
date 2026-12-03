@@ -7,6 +7,7 @@ import { HARBOR_PHONE } from './content';
 import { WeaponSoundBank } from './weapon-audio';
 import { CitySoundBank, engineFor, surfaceAt, type CityFoley, type RideBody, type TrafficSample } from './city-audio';
 import type { StreetSpeaker } from './pedestrian-voices';
+import type { NeighborLine } from './neighbor-voice';
 import type { GameEvent, Vec2, VehicleKind, WorldDefinition } from './core/types';
 import type { WeaponEffect } from './core/types';
 import { WEAPONS, type FirearmId, type WeaponId } from './weapon-catalog';
@@ -107,7 +108,7 @@ export class AudioEngine {
   tuneHome() { return this.homeRoom?.tune(); }
   private arsenal?: WeaponSoundBank;
   private city?: CitySoundBank;
-  streetReaction(ped: StreetSpeaker, cue: string, caption: (active:boolean)=>void): void {
+  streetReaction(ped: StreetSpeaker, cue: string | NeighborLine, caption: (active:boolean)=>void): void {
     void this.city?.streetVoices.react(ped,cue,caption);
   }
   prepareNight(id: string): void {
