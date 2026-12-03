@@ -4,7 +4,7 @@ import { sidewalkPlans, type CrowdRoute, type WalkPlan } from './crowd-routes';
 import { streetPosts, type StreetPost, type StreetMark } from './crowd-venues';
 import { aimedPedestrian, streetInteraction, type StreetMemory } from './street-encounters';
 import { sidewalkDetour } from './sidewalk-detour';
-import { PedestrianFlow, steerStep, entersRoad, type Neighbors } from './pedestrian-flow';
+import { PedestrianFlow, steerStep, turnBody, entersRoad, type Neighbors } from './pedestrian-flow';
 import { WORLD } from '../world';
 import { CLUBGOER } from './palace-witness';
 import { vehicleSpec } from '../vehicle-catalog';
@@ -37,6 +37,7 @@ export interface CrowdPedestrian extends Vec2, Wardrobe {
   moving: boolean; generation: number; seated: number; encounter?: StreetMemory;
   stopIndex: number; dwell: number; leaving?: StreetMark; engaged: boolean;
   blockedTime?: number;
+  walkingSample?: { leg: CrowdRoute; direction: number; along: number; elapsed: number };
   squeezeFor?: number;
   dutyStop?: 0 | 1;
   friend?: string; activity?: SidewalkActivity; routineAfter?: number; checkedOn?: string; alarm?: CivilianAlarm;
@@ -346,10 +347,54 @@ function reserveMarks(crowd: CrowdPedestrian[], occupied: Reservations) {
     else ped.leaving = undefined;
   }
 }
+/** Check progress along the itinerary rather than counting sidesteps as forward travel. */
+function recoverFootway(ped: CrowdPedestrian, dt: number, flow: PedestrianFlow, traffic: LocalTraffic,
+  world: WorldDefinition, neighbors: Neighbors, player?: Vec2) {
+  const route=ped.route;
+  const along=((ped.x-route.a.x)*(route.b.x-route.a.x)+(ped.z-route.a.z)*(route.b.z-route.a.z))/route.length;
+  let sample=ped.walkingSample;
+  if (!sample || sample.leg!==route || sample.direction!==ped.direction || (along-sample.along)*ped.direction>.5) {
+    ped.walkingSample={leg:route,direction:ped.direction,along,elapsed:0};
+    return;
+  }
+  sample.elapsed+=dt;
+  if (sample.elapsed<2.2 || !flow.canPlan(ped)) return;
+  sample.elapsed=0;
+  const clear=(a:Vec2,b:Vec2) => {
+    if (!pavementClear(a,b,traffic,world)) return false;
+    const dx=b.x-a.x,dz=b.z-a.z, length=dx*dx+dz*dz;
+    const passes=(c:Vec2,radius:number) => {
+      const t=length ? clamp(((c.x-a.x)*dx+(c.z-a.z)*dz)/length,0,1) : 0;
+      const gap=(a.x+dx*t-c.x)**2+(a.z+dz*t-c.z)**2;
+      return gap>=Math.min(distanceSq(a,c),radius*radius)-1e-7 && (length>0 || gap>=radius*radius);
+    };
+    return (!player || passes(player,1.17)) && neighbors.every(b=>Math.hypot(b.vx,b.vz)>.32 || passes(b.person,1.1));
+  };
+  for (const advance of [5,9,14]) {
+    const end=routePosition(route,clamp(along+ped.direction*advance,0,route.length));
+    const path=sidewalkDetour(ped,end,clear);
+    if (path?.length) {
+      ped.returnPath=path; ped.idleTimer=0; ped.squeezeFor=1.3;
+      return;
+    }
+  }
+  // A corner or destination can stay occupied. Continue around the block if
+  // its next leg is reachable, otherwise give up this direction and walk out.
+  const plan=ped.itinerary, index=ped.leg+ped.direction;
+  if (plan.closed || index>=0 && index<plan.legs.length) {
+    const leg=(index+plan.legs.length)%plan.legs.length, next=plan.legs[leg];
+    const end=routePosition(next,ped.direction>0 ? Math.min(4,next.length) : Math.max(0,next.length-4));
+    const path=sidewalkDetour(ped,end,clear);
+    if (path) { ped.route=next; ped.leg=leg; ped.returnPath=path; ped.idleTimer=0; return; }
+  }
+  ped.returnPath=undefined; ped.direction=ped.direction===1 ? -1 : 1; ped.idleTimer=.2;
+}
+
 function walkRoute(ped: CrowdPedestrian, dt: number, traffic: LocalTraffic, world: WorldDefinition,
   neighbors: Neighbors, occupied: Reservations, flow: PedestrianFlow, player?: Vec2): void {
   if (ped.squeezeFor) ped.squeezeFor=Math.max(0,ped.squeezeFor-dt);
   if (ped.post) { resumePost(ped, ped.post, dt, traffic, world, occupied, neighbors, player); return; }
+  if (flow.isLocal(ped) && ped.route.length > 0 && !(ped.mode==='idle' && ped.idleTimer>1)) recoverFootway(ped,dt,flow,traffic,world,neighbors,player);
   if (ped.mode === 'idle' && ped.idleTimer > 0) return;
   if (ped.returnPath?.length) {
     ped.mode = 'walk';
@@ -361,14 +406,12 @@ function walkRoute(ped: CrowdPedestrian, dt: number, traffic: LocalTraffic, worl
   ped.progress = projection; ped.mode = 'walk';
   const nearX = route.a.x + rx * projection, nearZ = route.a.z + rz * projection;
   const offset = (ped.x - nearX) ** 2 + (ped.z - nearZ) ** 2;
-  if (offset > 2.7 ** 2 || (offset > .0064 && !neighbors.length)) {
-    let join=neighbors.length ? routePosition(route,clamp(projection+ped.direction*4,0,route.length)) : {x:nearX,z:nearZ};
-    const occupiedJoin=(point:Vec2)=>blockingVehicle(point,traffic) || neighbors.some(b=>distanceSq(point,b.person)<1.48**2);
-    if (occupiedJoin(join)) {
-      for (const along of [6,10,3,-3,-6,-10]) {
-        const candidate=routePosition(route,clamp(projection+ped.direction*along,0,route.length));
-        if (!occupiedJoin(candidate)) { join=candidate; break; }
-      }
+  if (offset > 2.7 ** 2) {
+    let join=routePosition(route,clamp(projection+ped.direction*4,0,route.length));
+    for (const along of [4,7,11,2,-4]) {
+      const candidate=routePosition(route,clamp(projection+ped.direction*along,0,route.length));
+      if (!blockingVehicle(candidate,traffic) && !neighbors.some(b=>distanceSq(candidate,b.person)<1.1**2) &&
+          clearFootSegment(candidate,candidate,world,PEDESTRIAN_RADIUS)) { join=candidate; break; }
     }
     travelTo(ped, join, dt, traffic, world, neighbors, player); return;
   }
@@ -395,7 +438,7 @@ function walkRoute(ped: CrowdPedestrian, dt: number, traffic: LocalTraffic, worl
     }
     ped.mode = 'idle'; ped.idleTimer = .22; return;
   }
-  if (neighbors.length && (next !== projection || offset > .0001)) {
+  if (neighbors.length || offset > .000001) {
     // Aim ahead along the leg. Forcing a sidestep back to its starting point
     // while someone still occupies the lane makes two walkers oscillate.
     const ahead = routePosition(route,clamp(projection + ped.direction * 3.4,0,route.length));
@@ -411,13 +454,16 @@ function walkRoute(ped: CrowdPedestrian, dt: number, traffic: LocalTraffic, worl
       return;
     }
     ped.progress=clamp((ped.x-route.a.x)*rx+(ped.z-route.a.z)*rz,0,route.length);
-    if (distanceSq(ped, ahead) > .0001 || next !== 0 && next !== route.length) { ped.blockedTime=undefined; return; }
+    const remaining = ped.direction > 0 ? route.length - ped.progress : ped.progress;
+    if (remaining > .12 || distanceSq(ped, ped.direction > 0 ? route.b : route.a) > .55 ** 2) {
+      ped.blockedTime=undefined; return;
+    }
   } else {
     // The route itself was clearance tested when it was built.
     ped.x = target.x; ped.z = target.z; ped.heading = routeHeading(ped); ped.moving = true; ped.progress = next;
   }
   ped.blockedTime=undefined;
-  if (next !== 0 && next !== route.length) return;
+  if (!neighbors.length && offset <= .000001 && next !== 0 && next !== route.length) return;
   const plan = ped.itinerary, index = ped.leg + ped.direction;
   if (plan.closed || index >= 0 && index < plan.legs.length) {
     ped.leg = (index + plan.legs.length) % plan.legs.length; ped.route = plan.legs[ped.leg];
@@ -484,7 +530,16 @@ export function stepCrowd(state: GameState, dt: number, world: WorldDefinition, 
     const traffic = localTraffic(ped);
     const neighbors = flow.around(ped);
     for (const bounds of traffic) {
-      if (!bounds.moving) continue;
+      if (!bounds.moving) {
+        if (ped.health>0 && ped.mode!=='downed') {
+          const overlap=pointVehicleContact(ped, PEDESTRIAN_RADIUS, bounds.car);
+          if (overlap) {
+            const step=Math.min(overlap.depth+.001, 2.4*dt);
+            moveClear(ped, overlap.nx*step, overlap.nz*step, world);
+          }
+        }
+        continue;
+      }
       const car = bounds.car;
       const contact = ped.x >= bounds.minX && ped.x <= bounds.maxX && ped.z >= bounds.minZ && ped.z <= bounds.maxZ
         ? sweptVehiclePedestrianContact(ped, PEDESTRIAN_RADIUS, car, { x: 0, z: 0 }, dt) : null;
@@ -556,5 +611,9 @@ export function stepCrowd(state: GameState, dt: number, world: WorldDefinition, 
     rememberNeighbors(state,world,emit);
     stepSamaritan(state,dt,world,emit,streetWalk,view);
     stepFavor(state,dt,world,emit,streetWalk);
+  }
+  for (const ped of state.crowd) {
+    if (ped.heading === ped.previous.heading || ped.mode === 'downed' || ped.mode === 'dead') continue;
+    ped.heading = turnBody(ped.previous.heading, ped.heading, dt, ped.mode === 'panic' ? 6 : 3.6);
   }
 }
