@@ -22,6 +22,11 @@ test('a radio break waits for clear driving and stays out of mission dialogue', 
   const duringPursuit = radio.update({ ...frame, dt: 15, priority: true }, library);
   assert.equal(duringPursuit.caption, undefined);
   assert.ok(duringPursuit.level < frame.volume);
+  const underScore = radio.update({ ...frame, dt: .1, score: true }, library);
+  assert.equal(underScore.level, duringPursuit.level);
+  assert.equal(underScore.caption, undefined);
+  assert.equal(underScore.secondary, undefined);
+  assert.equal(underScore.track?.id, duringPursuit.track?.id);
   const localBreak = radio.update({ ...frame, dt: .1 }, library);
   assert.equal(localBreak.secondary?.id, 'vo-bh-01-2');
   assert.match(localBreak.caption ?? '', /Mercer/);

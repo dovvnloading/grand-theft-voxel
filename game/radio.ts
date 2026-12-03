@@ -16,6 +16,7 @@ export interface RadioFrame {
   paused: boolean;
   inVehicle: boolean;
   priority: boolean;
+  score?: boolean;
   district?: CityDistrictId;
 }
 
@@ -56,7 +57,8 @@ export class RadioSchedule {
   constructor(private alternate = 1) {}
 
   update(frame: RadioFrame, library: RadioLibrary) {
-    const { station, paused, priority } = frame;
+    const { station, paused } = frame;
+    const priority = frame.priority || frame.score;
     const dt = paused ? 0 : Math.max(0, frame.dt);
     this.clock += dt;
     if (station.id !== this.stationId) {
@@ -240,8 +242,8 @@ export class CarRadio {
     const program = this.schedule.update(frame, this.library?.assets ?? {});
     const recorded = this.tracks.update(program.track, program.track?.offset ?? 0, program.level, this.library?.base);
     this.breaks.update(program.secondary, program.offset, program.secondaryLevel, this.library?.base);
-    this.engine.setRadioBed(frame.station.id, recorded ? 0 : program.level);
-    return { station: frame.station, musicAudible: program.level > .015 && !program.secondary && !program.caption, nowPlaying: !frame.enabled ? 'Radio off' : program.caption ? 'On the mic' : program.track?.title ?? 'Instrumental feed', caption: program.caption };
+    this.engine.setRadioBed(frame.station.id, recorded || frame.score ? 0 : program.level);
+    return { station: frame.station, musicAudible: !frame.score && program.level > .015 && !program.secondary && !program.caption, nowPlaying: !frame.enabled ? 'Radio off' : program.caption ? 'On the mic' : program.track?.title ?? 'Instrumental feed', caption: program.caption };
   }
 
   pause(): void {

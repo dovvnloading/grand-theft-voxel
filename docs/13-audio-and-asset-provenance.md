@@ -34,7 +34,7 @@ The layers below are local Web Audio synthesis. Each one now stands in for a pac
 | Collision and repair | Short noise bursts and low oscillator transients | Rate limits prevent pileups from producing uncontrolled peaks |
 | M03 foot actions | Filtered footstep/cloth noise, a short low impact transient and detuned alert tones | Walking, sprinting and sneak have different step cadence/level; swings, contact, dodges and guard alarms have separate cues |
 | Blue Hour music bed | Original generated four-part harmonic cycle, bass, synthesized kick, noise percussion, and sparse upper notes | Restrained 82 BPM pulse with a small additional layer during pursuit |
-| Rewards and completion | Original short note sequences and a sustained closing chord | Positive feedback without licensed stingers |
+| Rewards and completion | Bill count, handoff sounds, and a theme cue on selected completions | Feedback for payment and a musical ending for earned milestones |
 
 The music is a small procedural demo composition, not a recording of a complete radio station or a commissioned soundtrack. Station captions are fictional original text; they are not spoken over the audio. The sound palette takes broad direction from the game's existing noir/industrial/trip-hop brief without reproducing a particular recording or artist.
 
@@ -84,6 +84,20 @@ The [city beauty pass](30-city-beauty-pass.md) adds original furniture, facade a
 This audio/content pass imports no raster images, fonts, music, recordings, character likenesses, or franchise assets. The implementation does not change the repository's existing `LICENSE` file. Source dependencies retain their own licenses and must be included in a release dependency/notice review; this document does not assert that a code license clears the working title or future contributed art and music.
 
 The original project's full-game scope and proposed art/audio targets remain design targets. Runtime behavior and verified test results take precedence over an unimplemented target in the design bible.
+
+## Main theme
+
+The title music and gameplay score come from the supplied Suno Studio stereo export `Untitled Project [0m00s-3m08s].wav` (48 kHz, 3:07.721, SHA-256 `c7640f0dddfd49f1cb0eff6e52e52c395b20981a0c0f2bdf3942a9ffb5602c44`). The build includes a streaming MP3 of the full theme and four short Opus edits produced with [the mastering script](../scripts/master-theme.py).
+
+| Edit | Source range (seconds) | Placement |
+| --- | --- | --- |
+| Full theme | 0–187.721 | Title menu after the player interacts |
+| Opening | 0–22.360 | First moments of a new game |
+| Pursuit | 41.565–54.365 | Eight-bar loop for active chases and selected scripted confrontations, softer and filtered through search and cooldown |
+| Escape | 108.765–115.165 | Dispatch confirms the pursuit has cleared |
+| Success | 180.765–187.721 | Campaign mission passed after the final exchange, and selected city, night work, and county jobs |
+
+The music slider governs score and radio. The radio switch controls the station only. The score dips under dialogue. The radio goes silent before a score cue starts and fades back in after the cue releases.
 
 ## README showcase
 

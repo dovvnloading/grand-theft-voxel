@@ -42,7 +42,7 @@ export const guideDialog = indexedMenu('guide', 'Field guide',
 export const settingsDialog = indexedMenu('settings', 'Settings',
   menuHeading('console', 'settings-title', 'Settings', 'Vesper Bay / Control desk', 'Close settings'), [
     { label: 'Audio', icon: 'sound', content: `<label class="range-setting">MASTER VOLUME <output id="master-output">60%</output><input id="master" type="range" min="0" max="1" step="0.05"></label>
-      <label class="range-setting">RADIO VOLUME <output id="music-output">48%</output><input id="music" type="range" min="0" max="1" step="0.01"></label>` },
+      <label class="range-setting">MUSIC VOLUME <output id="music-output">48%</output><input id="music" type="range" min="0" max="1" step="0.01"></label>` },
     { label: 'Picture & access', icon: 'settings', content: `<label class="select-setting">GRAPHICS<select id="quality"><option value="high">HIGH · ambient occlusion & soft shadows</option><option value="low">PERFORMANCE · lighter effects</option></select></label>
       <label class="select-setting">BLOOD EFFECTS<select id="bloodIntensity"><option value="full">FULL · spray, splatter & pools</option><option value="reduced">REDUCED · smaller splashes</option><option value="off">OFF</option></select></label>
       <label class="range-setting">SUBTITLE SIZE <output id="subtitleScale-output">100%</output><input id="subtitleScale" type="range" min="0.85" max="1.5" step="0.05"></label>
