@@ -1,0 +1,26 @@
+name: Measure full city crowd on the same runner
+on:
+  push:
+    branches: [qa/sidewalk-cost-dec3]
+permissions:
+  contents: read
+jobs:
+  cost:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 8
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Compare identical Low Ward and market simulations
+        run: |
+          git worktree add --detach "$RUNNER_TEMP/prior" 7cfeb4b7dda6e15f6ddb7c317f728d2834247b2e
+          ln -s "$PWD/node_modules" "$RUNNER_TEMP/prior/node_modules"
+          cp scripts/qa-sidewalk-cost.mts "$RUNNER_TEMP/prior/scripts/"
+          (cd "$RUNNER_TEMP/prior" && node --import tsx scripts/qa-sidewalk-cost.mts prior)
+          node --import tsx scripts/qa-sidewalk-cost.mts updated
