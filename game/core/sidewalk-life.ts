@@ -248,15 +248,29 @@ export function thinkNeighborhood(s: GameState, w: WorldDefinition, dt: number, 
 
 /** Resolve close bodies together after their steps so the first pedestrian in the list has no priority. */
 export function giveElbowRoom(block: Neighborhood, dt: number, move: (p: CrowdPedestrian, dx: number, dz: number) => boolean) {
+  // A newly visited block can contain bodies already touching. Limit the
+  // total correction per resident, even when surrounded on several sides.
+  let spent: Map<CrowdPedestrian,number> | undefined;
+  const separate=(p:CrowdPedestrian,x:number,z:number,amount:number)=>{
+    if (p.post) return;
+    const used=spent?.get(p) ?? 0;
+    const step=Math.min(amount,Math.max(0,dt*2.4-used));
+    if (step<=0) return;
+    const heading=p.heading;
+    if (move(p,x*step,z*step)) {
+      spent ??= new Map();
+      spent.set(p,used+step);
+    }
+    p.heading=heading;
+  };
   for (const [a, b] of block.neighbors) {
     const d = gap(a, b);
     if (d >= .94 || (a.post && b.post) || !stillStanding(a) || !stillStanding(b) || belongsToPalace(a) || belongsToPalace(b)) continue;
-    const step = Math.min((.94 - d) / (a.post || b.post ? 1 : 2), dt * 2.4);
-    const dx = d > .001 ? (a.x - b.x) / d : Math.cos(a.heading), dz = d > .001 ? (a.z - b.z) / d : Math.sin(a.heading);
-    const yawA = a.heading, yawB = b.heading;
-    if (!a.post) move(a, dx * step, dz * step);
-    if (!b.post) move(b, -dx * step, -dz * step);
-    a.heading = yawA; b.heading = yawB;
+    const correction=(.94-d)/(a.post || b.post ? 1 : 2);
+    const angle=a.phase*3+b.phase*7;
+    const dx=d>.001 ? (a.x-b.x)/d : Math.cos(angle), dz=d>.001 ? (a.z-b.z)/d : Math.sin(angle);
+    separate(a,dx,dz,correction);
+    separate(b,-dx,-dz,correction);
   }
 }
 

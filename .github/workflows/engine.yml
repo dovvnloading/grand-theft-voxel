@@ -47,6 +47,15 @@ jobs:
           name: street-memory-gameplay
           path: artifacts/street-memory/
           retention-days: 7
+      - name: Walk opposing groups through a Low Ward frontage
+        run: node scripts/city-qa/check-sidewalk-flow.mjs
+      - name: Preserve sidewalk movement frames
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: sidewalk-flow
+          path: artifacts/sidewalk-flow/
+          retention-days: 7
       - name: Preserve combat browser evidence
         if: always()
         uses: actions/upload-artifact@v4
