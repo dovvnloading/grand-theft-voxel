@@ -22,6 +22,7 @@ export interface RadioFrame {
 export interface RadioStatus {
   station: RadioStation;
   nowPlaying: string;
+  musicAudible: boolean;
   caption?: string;
 }
 
@@ -240,7 +241,7 @@ export class CarRadio {
     const recorded = this.tracks.update(program.track, program.track?.offset ?? 0, program.level, this.library?.base);
     this.breaks.update(program.secondary, program.offset, program.secondaryLevel, this.library?.base);
     this.engine.setRadioBed(frame.station.id, recorded ? 0 : program.level);
-    return { station: frame.station, nowPlaying: !frame.enabled ? 'Radio off' : program.caption ? 'On the mic' : program.track?.title ?? 'Instrumental feed', caption: program.caption };
+    return { station: frame.station, musicAudible: program.level > .015 && !program.secondary && !program.caption, nowPlaying: !frame.enabled ? 'Radio off' : program.caption ? 'On the mic' : program.track?.title ?? 'Instrumental feed', caption: program.caption };
   }
 
   pause(): void {

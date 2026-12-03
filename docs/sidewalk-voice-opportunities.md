@@ -1,6 +1,6 @@
 # Vesper Bay street voice opportunities
 
-48 solo performances cover 16 situations across six districts. Each regular has a distinct established library voice. A passerby can overhear a half-finished thought, or hear a remark prompted by something Mara actually does. The casting record gives each voice’s stable ID. [Original cast](../game/pedestrian-dialogue.json) · [Performance directions and triggers](../game/sidewalk-dialogue.json)
+48 solo performances cover 16 situations across six districts. Each regular has a distinct established library voice. A passerby can overhear a half-finished thought, or hear a remark prompted by something Mara actually does. The casting record gives each voiceâ€™s stable ID. [Original cast](../game/pedestrian-dialogue.json) Â· [Performance directions and triggers](../game/sidewalk-dialogue.json)
 
 ## Breakwater
 
@@ -79,8 +79,9 @@
 | A rattled clubgoer emerging from a bathroom | Rain falling | [Lovely. Now the whole fucking street smells like the men's room.](../public/audio/pedestrians/sidewalk/toilet.ogg) |
 | A nightclub coat-check worker calling after a guest | Driver sounds the horn nearby | [Honey, if that's our song, we're through.](../public/audio/pedestrians/sidewalk/earring.ogg) |
 | A stranded club singer flagging a car | Thick harbor fog | [Taxi! Oh. That's a mailbox. Fuck.](../public/audio/pedestrians/sidewalk/cab.ogg) |
+
 ## Recording and playback
 
-Recorded individually in Google Chrome’s ElevenLabs speech editor with Eleven v4. Each returning voice was selected by its library ID. The market shopper, freight courier, and Lantern Court dancer received pickup reads after the first transcription check. The shipped clips total 3 minutes 6 seconds. GitHub Actions mastered the audio to mono 48 kHz Opus and transcribed the encoded files. [Hosted mastering session](https://github.com/dovvnloading/grand-theft-voxel/actions/runs/47018120138)
+Recorded individually in Google Chromeâ€™s ElevenLabs speech editor with Eleven v4. Each returning voice was selected by its library ID. The market shopper, freight courier, and Lantern Court dancer received pickup reads after the first transcription check. The shipped clips total 3 minutes 6 seconds. GitHub Actions mastered the audio to mono 48 kHz Opus and transcribed the encoded files. [Hosted mastering session](https://github.com/dovvnloading/grand-theft-voxel/actions/runs/47018120138)
 
 A nearby, audible pedestrian gets one voice at a time. Brief player actions take priority over everyday chatter. Distance weights the choice between equally eligible speakers. Each ambient recording retires after it plays. A speaker rests for at least 20 seconds after their line ends. Story dialogue, pursuit, and nearby panic reserve the street for more important audio. The captions follow the recording that actually starts.

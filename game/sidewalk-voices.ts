@@ -61,6 +61,7 @@ export function chooseStreetLine(frame: CityAudioFrame, horn: boolean, ready: (p
   for (const ped of frame.crowd ?? []) {
     const dx = ped.x - frame.listener.x, dz = ped.z - frame.listener.z;
     if (Math.abs(dx) >= 18 || Math.abs(dz) >= 18 || ped.encounter?.until || (ped.mode !== 'walk' && ped.mode !== 'idle')) continue;
+    if (ped.alarm || ped.activity?.kind === 'attend' || ped.streetPose === 'surrender' || ped.streetPose === 'guard') continue;
     const script = sidewalkCast.get(ped.id);
     const distance = Math.hypot(dx, dz);
     if (!script || distance >= 18 || (frame.sidewalk && !frame.sidewalk.canHear(ped))) continue;

@@ -795,7 +795,7 @@ function frame(now: number): void {
     sidewalk: {
       fog: climateLevel(climate, 'haze'),
       gait: current.player.moving ? (current.foot.sneaking ? 'sneak' : current.player.sprinting ? 'sprint' : undefined) : undefined,
-      musicAudible: settings.radioEnabled && settings.music > 0 && !!vehicle && !radioStatus.caption && !broadcast?.live,
+      musicAudible: radioStatus.musicAudible && !broadcast?.live,
       canSee: ped => streetLineOfSight(current, ped, listener, WORLD),
       canHear: ped => hearsAt(listener, ped, 18, WORLD),
       caption: text => ui.streetCaption(text),
