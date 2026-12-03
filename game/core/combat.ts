@@ -47,6 +47,7 @@ export interface CombatHooks {
   damageCivilian(ped: GameState['crowd'][number], damage: number, dx: number, dz: number, strength: number, source?: DamageSource): void;
   damageVehicle(car: VehicleState, damage: number, dx: number, dz: number, source?: DamageSource): void;
   noise(position: Vec2, radius: number): void;
+  firearmTrace?(weapon: FirearmId, from: Vec2, to: Vec2): void;
 }
 
 export const PROJECTILE_HEIGHT = 1.25;
@@ -133,7 +134,7 @@ export function rayVehicle(origin: Vec2, dx: number, dz: number, car: VehicleSta
     normalZ: hit.normalX * rightZ + hit.normalZ * rightX } : null;
 }
 
-function rayActor(origin: Vec2, dx: number, dz: number, actor: Vec2, range: number): RayHit | null {
+export function rayActor(origin: Vec2, dx: number, dz: number, actor: Vec2, range: number): RayHit | null {
   const ox = actor.x - origin.x, oz = actor.z - origin.z;
   const projection = ox * dx + oz * dz, perpendicularSq = ox * ox + oz * oz - projection * projection;
   const discriminant = ACTOR_RADIUS * ACTOR_RADIUS - perpendicularSq;
@@ -156,7 +157,7 @@ export type ShotTarget =
 export type ShotTrace = ShotTarget & RayHit & Vec2;
 
 /** The same first physical contact drives damage, decals, tracers and hit feedback. */
-export function traceShot(s: GameState, origin: Vec2, dx: number, dz: number, range: number, world: WorldDefinition): ShotTrace {
+export function traceShot(s: GameState, origin: Vec2, dx: number, dz: number, range: number, world: WorldDefinition, ignoreActorId?: string): ShotTrace {
   const length = Math.hypot(dx, dz);
   if (!Number.isFinite(length) || length < EPSILON || !Number.isFinite(range) || range <= 0) {
     return { kind: 'none', id: '', distance: 0, normalX: 0, normalZ: 0, ...origin };
@@ -181,7 +182,7 @@ export function traceShot(s: GameState, origin: Vec2, dx: number, dz: number, ra
   }
   for (const car of s.vehicles) accept({ kind: 'vehicle', id: car.id, target: car }, rayVehicle(origin, dx, dz, car, nearest.distance));
   for (const ped of s.peds) {
-    if (ped.health <= 0 || ped.mode === 'riding' || ped.mode === 'safe' || ped.mode === 'downed') continue;
+    if (ped.id === ignoreActorId || ped.health <= 0 || ped.mode === 'riding' || ped.mode === 'safe' || ped.mode === 'downed') continue;
     accept({ kind: 'npc', id: ped.id, target: ped }, rayActor(origin, dx, dz, ped, nearest.distance));
   }
   for (const ped of s.crowd) {
@@ -283,6 +284,7 @@ function area(s: GameState, weapon: WeaponDefinition, origin: Vec2, world: World
     const falloff = Math.max(.2, 1 - distance / reach), nx = distance > EPSILON ? dx / distance : 0, nz = distance > EPSILON ? dz / distance : -1;
     const damage = (kind === 'vehicle' ? weapon.vehicleDamage : weapon.damage) * falloff * damageScale;
     const before = target.health;
+    if (damage > 0 && weapon.mode === 'projectile') hooks.firearmTrace?.(weapon.id, origin, target);
     if (kind === 'npc') hooks.damageNpc(target as NpcState, damage, nx, nz, weapon.impactStrength * falloff, source);
     else if (kind === 'civilian') hooks.damageCivilian(target as GameState['crowd'][number], damage, nx, nz, weapon.impactStrength * falloff, source);
     else {
@@ -325,6 +327,7 @@ function stepOrdnance(s: GameState, dt: number, world: WorldDefinition, emit: Co
   for (let i = s.combat.projectiles.length - 1; i >= 0; i--) {
     const p = s.combat.projectiles[i], weapon = WEAPONS[p.weapon];
     const distance = Math.hypot(p.vx, p.vz) * dt, hit = distance > EPSILON ? traceShot(s, p, p.vx, p.vz, distance, world) : null;
+    if (hit && weapon.mode === 'projectile') hooks.firearmTrace?.(weapon.id, p, hit);
     if (hit && hit.kind !== 'none') {
       p.x = hit.x + hit.normalX * .045; p.z = hit.z + hit.normalZ * .045;
       if (weapon.mode === 'projectile' || weapon.fuse === 0 || weapon.effect === 'burn') {
@@ -517,6 +520,7 @@ function fire(s: GameState, world: WorldDefinition, emit: CombatEmit, hooks: Com
     const cos = Math.cos(spread), sin = Math.sin(spread);
     const dx = aimX * cos - aimZ * sin, dz = aimX * sin + aimZ * cos;
     const hit = traceShot(s, origin, dx, dz, weapon.range, world);
+    hooks.firearmTrace?.(weapon.id, origin, hit);
     if (weapon.mode === 'beam' && pellet === 0) {
       const patch = { x: hit.x + hit.normalX * .05, z: hit.z + hit.normalZ * .05 };
       effect(weapon, 'fire', { x: (origin.x + hit.x) / 2, z: (origin.z + hit.z) / 2 }, emit, Math.min(2, hit.distance / 3), .16, dx, dz);

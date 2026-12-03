@@ -581,12 +581,13 @@ function handleEvent(event: GameEvent): void {
     audio.playWeapon(event.weaponFx, { x: event.x ?? state.player.x, z: event.z ?? state.player.z }, state.player, WORLD);
     return;
   }
-  if (event.impact || event.shot || event.effect) renderer.combatEvent(event);
+  if (event.impact || event.shot || event.effect || event.key === 'police_tackle_land') renderer.combatEvent(event);
   // A player's long-range shot is heard at its muzzle, not at the distant hit point.
   const audible = Math.hypot((event.shot?.fromX ?? event.x ?? state.player.x) - state.player.x, (event.shot?.fromZ ?? event.z ?? state.player.z) - state.player.z) < 70;
   // The procedural stand-in adds a surface hit only when the hit point itself is in earshot.
   const impactAudible = !event.shot || Math.hypot(event.shot.toX - state.player.x, event.shot.toZ - state.player.z) < 70;
-  if (audible) audio.combatEvent(event.key==='story_guard_shot' ? {...event,key:'weapon_fired'} : event, state.player, state.combat.equipped, impactAudible);
+  if (audible) audio.combatEvent(event.key === 'story_guard_shot' || event.key === 'police_shot' ? { ...event, key: 'weapon_fired' } : event, state.player, state.combat.equipped, impactAudible);
+  if (event.key === 'police_tackle_land') audio.play('hit');
   if (event.key === 'supply_empty' || event.key === 'item_unneeded') ui.notify(event.text ?? '', 'EQUIPMENT', 4);
   let newLeads = '';
   if (['city_completed', 'city_find', 'p00_completed', 'm01_completed', 'm03_completed'].includes(event.key)) {
@@ -637,6 +638,10 @@ function handleEvent(event: GameEvent): void {
       const at = car ? { x: car.x, z: car.z } : undefined;
       if (lastRide) audio.play('bike-mount'); else audio.vehicleDoor(false, undefined, false, model?.visual.body, at);
       if (model && car && car.health > 0) audio.vehicleShutdown(engineFamilyFor(model), at);
+    } else if (event.key === 'police_dismount') {
+      const car = state.vehicles.find(item => item.id === event.ref);
+      audio.vehicleDoor(false, undefined, false, car ? resolveVehicleModel(car).visual.body : undefined,
+        { x: event.x ?? state.player.x, z: event.z ?? state.player.z });
     } else if (event.key === 'home_stairs') {
       audio.streetFoley('stone-step');
       audio.streetFoley('stone-step', .24);

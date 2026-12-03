@@ -290,7 +290,7 @@ export class ViolenceEffects {
       if (distance > .01) this.addMark((muzzleX + shot.toX) / 2, (muzzleZ + shot.toZ) / 2,
         flame ? .22 : electric ? .085 : this.options.reducedFlashes ? .032 : weapon.category === 'shotgun' ? .035 : .048, distance, heading,
         flame ? .13 : weapon.automatic ? .06 : .085, electric ? 0x8ed7dc : flame ? 0xe3a14d : this.options.reducedFlashes ? 0x9b9675 : 0xf5d8a0, false);
-      if (event.key === 'weapon_fired' && !electric && !flame && weapon.mode === 'hitscan') {
+      if ((event.key === 'weapon_fired' || event.key === 'police_shot') && !electric && !flame && weapon.mode === 'hitscan') {
         const scatter = weapon.category === 'shotgun', automatic = weapon.automatic;
         const flareLength = Math.min(distance, (scatter ? .78 : automatic ? .39 : .46) * (.88 + random() * .24));
         if (flareLength > .005) {
