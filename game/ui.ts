@@ -605,7 +605,7 @@ export class GameUI {
         : (yard.order ? 'KIAN · ON THE LIFT' : 'KIAN · READY');
       tag.style.transform = 'translate(' + at.x + 'px,' + (at.y - 4) + 'px) translate(-50%, -100%)';
       this.refs['district'].textContent = this.refs['map-district'].textContent = 'CROWN SERVICE YARD';
-      this.refs['destination-label'].hidden = true;
+      this.refs['destination-marker'].hidden = true;
       this.refs['objective-distance'].textContent = target ? Math.round(Math.hypot(position.x - target.x, position.z - target.z)) + ' M' : '';
       this.mapFrame += dt;
       if (this.mapFrame >= .1) {
@@ -634,12 +634,13 @@ export class GameUI {
       phase === 'clear' ? 0 : phase === 'pursuit' ? 100 : Math.max(5, Math.min(100, state.wanted.timer / (phase === 'search' ? 11 : phase === 'cooldown' ? 2 : 3.25) * 100));
     this.refs['wanted-progress'].style.width = `${progress}%`;
     this.refs.wanted.querySelectorAll('.heat-blocks i').forEach((el, i) => el.classList.toggle('on', i < state.wanted.tier));
-    this.refs['destination-label'].hidden = !objective.target || !!waypoint || !!state.night.active || !!state.rare.active || this.screen !== 'game';
-    if (objective.target && !waypoint && !state.night.active && !state.rare.active) {
-      const screenPoint = project(objective.target.x, objective.target.z, 1);
-      const nearActor = (['offer', 'ticket', 'debrief'].includes(state.mission.stage) || state.campaign.stage === 'm03_reach_worker' && !vehicle) && Math.hypot(position.x - objective.target.x, position.z - objective.target.z) < 12;
-      this.refs['destination-label'].hidden = !screenPoint.visible || this.screen !== 'game' || nearActor || (showingStory && Math.hypot(position.x-objective.target.x,position.z-objective.target.z)<17);
-      this.refs['destination-label'].style.transform = `translate(${screenPoint.x}px, ${screenPoint.y - 25}px) translate(-50%, -100%)`;
+    const marker = this.refs['destination-marker'];
+    const screenPoint = target && !inside && !state.rare.active && this.screen === 'game' && this.refs['arsenal-menu'].hidden
+      ? project(target.x, target.z, 1)
+      : null;
+    marker.hidden = !screenPoint?.visible;
+    if (screenPoint?.visible) {
+      marker.style.transform = `translate(${screenPoint.x}px, ${screenPoint.y}px) translate(-50%, -100%)`;
     }
     const footEncounter = (!!state.night.active || !!state.rare.active || objective.crime !== undefined) && !vehicle && !waypoint;
     if (footEncounter) this.refs['objective-distance'].textContent = target ? Math.round(Math.hypot(position.x-target.x,position.z-target.z)) + ' M' : '—';

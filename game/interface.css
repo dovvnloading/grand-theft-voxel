@@ -70,7 +70,7 @@
 .objective-panel h2 { font-family: Georgia, serif; font-weight: bold; }
 .objective-pin, .minimap-top .ui-sign, .minimap-bottom .ui-sign { width: 13px; height: 13px; color: var(--highlight); margin: 0; }
 .minimap-bottom span:first-child .ui-sign { color: var(--paper); }
-.destination-diamond { width: 27px; height: 27px; filter: drop-shadow(0 1px 2px #1c1c1f); }
+.destination-chevron { width: 16px; height: 16px; transform: rotate(90deg); }
 .heat-blocks > .ui-sign { width: 17px; height: 17px; transform: none; border: none; background: #828285; }
 .heat-blocks > .ui-sign.on { background: var(--alert); }
 .wanted:not(.active) .wanted-timer, .wanted:not(.active) #wanted-detail { display: none; }

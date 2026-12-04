@@ -1,7 +1,7 @@
 import * as THREE from 'three';
-import { AMMO, type AmmoId } from '../arsenal';
+import type { AmmoId } from '../arsenal';
 import type { GameState, Vec2 } from '../core/types';
-import { offerName, siteOffer, SUPPLY_SITES, supplyAmmo, type SupplySite } from '../supplies';
+import { siteOffer, SUPPLY_SITES, supplyAmmo, type SupplySite } from '../supplies';
 import { createWeaponModel, disposeWeaponModel } from './weapon-models';
 
 const bands: Record<AmmoId, number> = {
@@ -65,24 +65,10 @@ function hardware(site: SupplySite): Piece[] {
 function caseHeight(site: SupplySite): number {
   return site.kind !== 'case' ? 0 : site.weapon === 'dead-letter' ? .82 : site.weapon === 'relay' || site.weapon === 'switchback' ? .53 : 0;
 }
-function makeLabel(text: string, ammo: boolean): THREE.SpriteMaterial {
-  const canvas = document.createElement('canvas');
-  canvas.height = 72;
-  const ctx = canvas.getContext('2d')!;
-  const caption = text.toUpperCase(), font = 'bold 36px Arial';
-  ctx.font = font; canvas.width = Math.ceil(ctx.measureText(caption).width) + 42;
-  ctx.fillStyle = 'rgba(17,17,18,.92)'; ctx.fillRect(0, 0, canvas.width, 72);
-  ctx.fillStyle = ammo ? '#e6bc83' : '#f4e9cd'; ctx.fillRect(0, 0, 5, 72);
-  ctx.font = font; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(caption, canvas.width / 2 + 2, 38);
-  const map = new THREE.CanvasTexture(canvas); map.colorSpace = THREE.SRGBColorSpace;
-  return new THREE.SpriteMaterial({ map, transparent: true, depthWrite: false, toneMapped: false });
-}
 export function createSupplyMarkers(scene: THREE.Scene) {
   const root = new THREE.Group(); root.name = 'city-supplies'; scene.add(root);
   const unit = new THREE.BoxGeometry(), metal = new THREE.MeshStandardMaterial({ roughness: .72, metalness: .28 });
   const transform = new THREE.Object3D(), color = new THREE.Color();
-  const labels = new Map<string, THREE.SpriteMaterial>();
-  const blank = new THREE.SpriteMaterial();
   const props: THREE.Group[] = [];
   const markers = SUPPLY_SITES.map(site => {
     const group = new THREE.Group(); group.position.set(site.x, .16, site.z); group.visible = false; root.add(group);
@@ -92,15 +78,13 @@ export function createSupplyMarkers(scene: THREE.Scene) {
       shell.setMatrixAt(index, transform.matrix); shell.setColorAt(index, color.setHex(tint));
     });
     shell.castShadow = shell.receiveShadow = true; group.add(shell);
-    const label = new THREE.Sprite(blank); label.center.set(.5,0);
-    label.position.set(0,site.kind === 'locker' ? 2.55 : caseHeight(site) + 1.05,-.86); group.add(label);
-    return { site, group, shell, label, labelKey: '', hasProp: false };
+    return { site, group, shell, hasProp: false };
   });
   return {
     update(s: GameState, focus: Vec2, title: boolean) {
       root.visible = !title; if (title) return;
       for (const marker of markers) {
-        const { site, group, label } = marker;
+        const { site, group } = marker;
         const distance = Math.hypot(site.x - focus.x, site.z - focus.z);
         if (distance > 65) { group.visible = false; continue; }
         const offer = siteOffer(s, site);
@@ -115,21 +99,12 @@ export function createSupplyMarkers(scene: THREE.Scene) {
           model.position.set(-center.x * scale, caseHeight(site) + .45 - bounds.min.y * scale, -center.z * scale);
           group.add(model); props.push(model); marker.hasProp = true;
         }
-        label.visible = distance < (offer ? 24 : 7);
-        if (!label.visible) continue;
-        const full = offer === 'ammo' && s.arsenal.reserve[supplyAmmo(site)] >= AMMO[supplyAmmo(site)].cap;
-        const name = offer ? full ? 'Reserve full' : offerName(s, site) : s.arsenal.restockAt[site.id] !== undefined ? 'Issued' : 'Sealed';
-        if (marker.labelKey === name) continue;
-        if (!labels.has(name)) labels.set(name, makeLabel(name, offer === 'ammo'));
-        label.material = labels.get(name)!;
-        label.scale.set(label.material.map!.image.width / 72 * 1.05,1.05,1); marker.labelKey = name;
       }
     },
     dispose() {
       props.forEach(disposeWeaponModel);
       for (const marker of markers) marker.shell.dispose();
-      for (const mat of labels.values()) { mat.map?.dispose(); mat.dispose(); }
-      blank.dispose(); unit.dispose(); metal.dispose(); root.removeFromParent();
+      unit.dispose(); metal.dispose(); root.removeFromParent();
     },
   };
 }

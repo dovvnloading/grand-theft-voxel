@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { ALL_CONTRACTS, CITY_FINDS, CITY_SERVICES, cityContract, cityContactPoint } from '../city-activities';
+import { ALL_CONTRACTS, CITY_FINDS, cityContract, cityContactPoint } from '../city-activities';
 import type { GameState, Vec2 } from '../core/types';
 import { createCharacterMesh, disposeModel, poseCharacter } from './models';
 import { createPrologueSet } from './prologue-set';
@@ -10,26 +10,20 @@ export function createActivityMarkers(scene: THREE.Scene) {
   const opening = createPrologueSet(scene);
   const supplies = createSupplyMarkers(scene);
   const root = new THREE.Group(); root.name = 'city-activities'; scene.add(root);
-  const markers: { id: string; kind: 'job' | 'service' | 'find'; group: THREE.Group; contact?: THREE.Group; position: Vec2 }[] = [];
-  function marker(id: string, kind: 'job' | 'service' | 'find', position: Vec2, color: number) {
+  const markers: { id: string; kind: 'job' | 'find'; group: THREE.Group; contact?: THREE.Group; position: Vec2 }[] = [];
+  function marker(id: string, kind: 'job' | 'find', position: Vec2, color: number) {
     const group = new THREE.Group(); group.position.set(position.x, .02, position.z); root.add(group);
     let contact: THREE.Group | undefined;
     if (kind === 'job') {
       contact = createCharacterMesh(color, 'civilian'); group.add(contact);
     } else {
-      const material = new THREE.MeshBasicMaterial({ color, transparent: true, opacity: .7, depthWrite: false, side: THREE.DoubleSide });
-      const ring = new THREE.Mesh(new THREE.RingGeometry(kind === 'find' ? .7 : 2.7, kind === 'find' ? .90 : 2.9, 4, 1, kind === 'service' ? Math.PI / 4 : 0), material);
-      ring.rotation.x = -Math.PI / 2; ring.position.y = .22; group.add(ring);
-    }
-    if (kind === 'find') {
-      const box = new THREE.Mesh(new THREE.BoxGeometry(.72, .52, .52), new THREE.MeshStandardMaterial({ color: 0x618c8b, roughness: .75, emissive: 0x25464b, emissiveIntensity: .2 }));
+      const box = new THREE.Mesh(new THREE.BoxGeometry(.72, .52, .52), new THREE.MeshStandardMaterial({ color, roughness: .75, emissive: 0x25464b, emissiveIntensity: .2 }));
       box.position.y = .3; box.castShadow = true; group.add(box);
     }
     markers.push({ id, kind, group, contact, position });
   }
   for (const job of ALL_CONTRACTS) marker(job.id, 'job', cityContactPoint(job), 0xc5a16b);
-  for (const service of CITY_SERVICES) marker(service.id, 'service', service.position, 0xe8dfce);
-  for (const find of CITY_FINDS) marker(find.id, 'find', find.position, 0xf2eadc);
+  for (const find of CITY_FINDS) marker(find.id, 'find', find.position, 0x618c8b);
   const passenger = createCharacterMesh(0xa48da3, 'civilian'); passenger.scale.setScalar(.72); root.add(passenger);
   return {
     update(state: GameState, focus: Vec2, titleMode: boolean) {

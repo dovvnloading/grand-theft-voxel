@@ -3,6 +3,7 @@ import { HOME, FURNITURE as F, garageParkingX } from '../safehouse';
 import type { GameState, Vec2, VehicleSnapshot } from '../core/types';
 import { createVehicleMesh, createCharacterMesh, disposeModel, poseCharacter, poseGaragedVehicle } from './models';
 import { vehicleSpec } from '../vehicle-catalog';
+import { isAmbientVehicle, stableHash } from '../vehicle-paint';
 import { frameCamera } from './camera';
 import { HomeArtLibrary } from './safehouse-art';
 import { dressFlat, dressFrontage, dressGarage } from './safehouse-dressing';
@@ -242,7 +243,8 @@ export class SafehouseInterior {
     if(this.parked) { disposeModel(this.parked); this.parked=undefined; }
     this.lastCar=identity;
     if(saved) {
-      this.parked=createVehicleMesh(saved.kind,saved.color,saved.modelId); this.garage.add(this.parked);
+      // A garaged street car keeps the accessories it had on the road.
+      this.parked=createVehicleMesh(saved.kind,saved.color,saved.modelId,undefined,undefined,isAmbientVehicle(saved.id)?stableHash(saved.id):undefined); this.garage.add(this.parked);
       this.parked.position.set(garageParkingX(vehicleSpec(saved)),.055,0);
       poseGaragedVehicle(this.parked,saved.health,saved.damage);
     }
