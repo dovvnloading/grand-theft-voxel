@@ -381,7 +381,7 @@ export class GameRenderer {
     const docker = !!state.yard && actor.id.startsWith('m11-docker-');
     const dockWatch = actor.id.startsWith('m11-watch-');
     const outfit = crimeLook?.variant ?? (dockWatch ? 'guard' : docker ? 'worker' : patrol && !actor.pursuit?.plainclothes ? 'patrol' : actor.role === 'guard' || actor.role === 'officer' || actor.role === 'worker' ? actor.role : 'civilian');
-    const costume = rare ? rareAppearance(rare.event,rare.name) : cast && nightAppearance(state.night.active?.id ?? '',cast.name,actor.role==='incident-local');
+    const costume = rare ? rareAppearance(rare.event,rare.name,rare.wardrobe) : cast && nightAppearance(state.night.active?.id ?? '',cast.name,actor.role==='incident-local');
     const storyLook = actor.id.startsWith('story-') && cast ? storyCostume(cast.name) : undefined;
     const body = createCharacterMesh(crime?.color ?? storyLook?.[0] ?? cast?.color ?? (docker ? actor.id.endsWith('1') ? 0xaa8152 : 0x568188 : actor.role === 'guard' ? 0x506270 : actor.role === 'officer' ? 0x2b3440 : 0x70887e), outfit, crimeLook?.wardrobe ?? storyLook?.[1] ?? costume?.wardrobe, crimeLook?.skin ?? storyLook?.[2] ?? costume?.skin);
     if (rare) dressRareActor(body, rare.event, actor.id);

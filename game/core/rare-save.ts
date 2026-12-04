@@ -1,5 +1,6 @@
 import { rareDefinition, RARE_EVENTS } from '../rare-events';
-import type { Protagonist, ProtagonistState, RareId, RareMemory, RareRecord, RareRun, RareState } from '../rare-types';
+import { isLongId } from '../rare-types';
+import type { LongRecord, LongRunNotes, Protagonist, ProtagonistState, RareId, RareMemory, RareRecord, RareRun, RareState } from '../rare-types';
 import type { NpcSnapshot, Vec2, VehicleSnapshot, WorldDefinition } from './types';
 
 type Reject = (message: string) => never;
@@ -30,8 +31,64 @@ export function readRare(value: unknown, w: WorldDefinition, readVehicle: Vehicl
     return { flags: readMap(raw.flags, bool), values: readMap(raw.values, (v, k) => num(v, k, -1e8)), text: readMap(raw.text, str) };
   };
   const source = obj(value, 'rare-event progress');
-  if (source.version !== 1) fail('Unknown rare-event version.');
+  // Version 1 predates long events; it migrates forward without advancing time or choosing an offer.
+  if (source.version !== 1 && source.version !== 2) fail('Unknown rare-event version.');
+  const legacy = source.version === 1;
+  const strings = (raw: unknown, label: string, limit: number, length: number): string[] => {
+    if (!Array.isArray(raw) || raw.length > limit || raw.some(item => typeof item !== 'string' || item.length > length)) return fail(`Invalid ${label}.`);
+    return [...raw] as string[];
+  };
+  const notes = (raw: unknown): LongRunNotes => {
+    const n = obj(raw, 'long-event notes');
+    return { notes: strings(n.notes, 'long-event recap', 8, 300), played: strings(n.played, 'long-event cue history', 72, 80) };
+  };
+  const ids = (raw: unknown, label: string): string[] => {
+    if (!Array.isArray(raw) || raw.length > 24 || raw.some(key => typeof key !== 'string' || !idPattern.test(key)) || new Set(raw).size !== raw.length) return fail(`Invalid encounter ${label}.`);
+    return raw as string[];
+  };
+  const readRun = (raw: unknown, label: string): RareRun => {
+    const run = obj(raw, label), eventId = id(run.id), def = rareDefinition(eventId)!;
+    if (run.owner !== def.owner) fail('An encounter run has the wrong protagonist.');
+    const result: RareRun = { ...memory(run), id: eventId, owner: def.owner, episode: num(run.episode, 'active episode', 0, def.episodes - 1, true),
+      stage: num(run.stage, 'encounter stage', 0, 100, true), elapsed: num(run.elapsed, 'encounter time'),
+      stageTime: num(run.stageTime, 'encounter stage time'), progress: num(run.progress, 'encounter progress', 0, 1),
+      origin: point(run.origin), actors: ids(run.actors, 'actors'), vehicles: ids(run.vehicles, 'vehicles') };
+    if (def.long) {
+      if (result.stage >= def.long.chapters[result.episode].stages.length) fail('A long-event run names an unknown stage.');
+      result.long = run.long === undefined ? { notes: [], played: [] } : notes(run.long);
+    } else if (run.long !== undefined) fail('Only long events keep chapter notes.');
+    if (result.stageTime > result.elapsed + .01) fail('An encounter run contradicts its own clock.');
+    return result;
+  };
   const eligibleTime = num(source.eligibleTime, 'encounter play time'), records: RareState['records'] = {};
+  const readLong = (raw: unknown, eventId: RareId, record: RareRecord): LongRecord => {
+    const def = rareDefinition(eventId)!, meta = def.long!;
+    if (raw === undefined) {
+      if (record.episode !== 0 || record.visits !== 0) fail('A long event lost its chapter history.');
+      return { revision: meta.revision, chapters: [], terminal: '', ending: '', suspended: null, readyAt: -1, recap: [], effects: [] };
+    }
+    const l = obj(raw, 'long-event record');
+    const revision = num(l.revision, 'long-event revision', 1, 1000, true);
+    if (revision > meta.revision) fail('This long event was saved by a newer build.');
+    if (!Array.isArray(l.chapters) || l.chapters.length > meta.chapters.length) fail('Invalid long-event chapters.');
+    const chapters = (l.chapters as unknown[]).map((entry, index) => {
+      const chapter = obj(entry, 'long-event chapter');
+      const outcome = str(chapter.outcome, 'chapter outcome', 60), terminal = bool(chapter.terminal, 'chapter closure');
+      if (num(chapter.chapter, 'chapter index', 0, 2, true) !== index) fail('Long-event chapters are out of order.');
+      const known = outcome === 'withdrawn' || !!meta.outcomes[outcome];
+      if (terminal ? !known || outcome !== 'withdrawn' && !meta.outcomes[outcome].terminal
+        : index < meta.chapters.length - 1 ? outcome !== `c${index + 1}` : !known || meta.outcomes[outcome].terminal) fail('A long-event chapter names an unknown outcome.');
+      if (terminal && index !== (l.chapters as unknown[]).length - 1) fail('A long event continued after its closure.');
+      return { chapter: index, outcome, terminal, payout: num(chapter.payout, 'chapter payout', 0, 100_000, true) };
+    });
+    const last = chapters.at(-1), terminal = str(l.terminal, 'long-event closure', 60), ending = str(l.ending, 'long-event ending', 60);
+    if (terminal !== (last?.terminal ? last.outcome : '')) fail('A long-event closure disagrees with its chapters.');
+    if (ending !== (!last?.terminal && chapters.length === meta.chapters.length ? last!.outcome : '')) fail('A long-event ending disagrees with its chapters.');
+    const suspended = l.suspended === null ? null : readRun(l.suspended, 'paused long-event chapter');
+    if (suspended && (suspended.id !== eventId || suspended.episode !== chapters.length || terminal || chapters.length >= meta.chapters.length)) fail('A paused chapter contradicts its story.');
+    return { revision, chapters, terminal, ending, suspended, readyAt: num(l.readyAt, 'appointment age', -1, eligibleTime + 1),
+      recap: strings(l.recap, 'long-event recap', 12, 300), effects: strings(l.effects, 'long-event effects', 32, 80) };
+  };
   const entries = Object.entries(obj(source.records, 'encounter records'));
   if (entries.length > RARE_EVENTS.length) fail('Too many encounter records.');
   for (const [key, raw] of entries) {
@@ -42,6 +99,13 @@ export function readRare(value: unknown, w: WorldDefinition, readVehicle: Vehicl
       leftSite: bool(record.leftSite, 'encounter revisit'), visits: num(record.visits, 'encounter visits', 0, def.episodes, true) };
     const r = records[eventId]!;
     if (r.completed && (!r.known || r.episode === 0) || r.visits > r.episode) fail('Inconsistent encounter completion.');
+    if (isLongId(eventId)) {
+      if (legacy) fail('Long events need a newer rare-event payload.');
+      const long = r.long = readLong(record.long, eventId, r);
+      if (r.episode !== long.chapters.length || r.visits !== long.chapters.length) fail('A long event miscounts its chapters.');
+      if (r.completed !== (!!long.terminal || long.chapters.length === def.long!.chapters.length)) fail('A long event miscounts its completion.');
+      if (long.chapters.length && !r.known) fail('A settled long event was never discovered.');
+    } else if (record.long !== undefined) fail('Only long events keep chapter records.');
   }
   const offers = obj(source.offers, 'character encounter offers');
   const offerFor = (owner: Protagonist): RareId | null => {
@@ -52,17 +116,13 @@ export function readRare(value: unknown, w: WorldDefinition, readVehicle: Vehicl
   };
   let active: RareRun | null = null;
   if (source.active !== null) {
-    const run = obj(source.active, 'active encounter'), eventId = id(run.id), def = rareDefinition(eventId)!;
-    if (run.owner !== def.owner) fail('The active encounter has the wrong protagonist.');
-    const ids = (raw: unknown, label: string): string[] => {
-      if (!Array.isArray(raw) || raw.length > 24 || raw.some(key => typeof key !== 'string' || !idPattern.test(key)) || new Set(raw).size !== raw.length) return fail(`Invalid encounter ${label}.`);
-      return raw as string[];
-    };
-    active = { ...memory(run), id: eventId, owner: def.owner, episode: num(run.episode, 'active episode', 0, def.episodes - 1, true),
-      stage: num(run.stage, 'encounter stage', 0, 100, true), elapsed: num(run.elapsed, 'encounter time'),
-      stageTime: num(run.stageTime, 'encounter stage time'), progress: num(run.progress, 'encounter progress', 0, 1),
-      origin: point(run.origin), actors: ids(run.actors, 'actors'), vehicles: ids(run.vehicles, 'vehicles') };
-    if (!records[eventId]?.known || records[eventId]?.completed || active.episode !== records[eventId]?.episode || active.stageTime > active.elapsed + .01) fail('An active encounter contradicts its record.');
+    active = readRun(source.active, 'active encounter');
+    const record = records[active.id];
+    if (!record?.known || record.completed || active.episode !== record.episode || record.long?.suspended) fail('An active encounter contradicts its record.');
+  }
+  // One paused long chapter per protagonist; it is never also the active chapter.
+  for (const owner of ['mara', 'kian'] as const) {
+    if (Object.values(records).filter(record => record?.long?.suspended?.owner === owner).length > 1) fail('A protagonist holds two paused chapters.');
   }
   if (!Array.isArray(source.actors) || source.actors.length > 128) fail('Too many encounter actors.');
   const actors = (source.actors as unknown[]).map(raw => {
@@ -84,6 +144,7 @@ export function readRare(value: unknown, w: WorldDefinition, readVehicle: Vehicl
   const vehicles = (source.vehicles as unknown[]).map(raw => readVehicle(raw, w, 'Encounter vehicle', 0));
   if (new Set(vehicles.map(v => v.id)).size !== vehicles.length) fail('Duplicate encounter vehicle.');
   if (active?.actors.some(key => !actors.some(p => p.id === key)) || active?.vehicles.some(key => !vehicles.some(v => v.id === key))) fail('An active encounter is missing its cast or transport.');
+  // A paused chapter's cast may have left; resuming re-stages anyone missing, never someone recorded as dead.
   if (!Array.isArray(source.wrecks) || source.wrecks.length > 6) fail('Invalid abandoned-vehicle history.');
   const wrecks = (source.wrecks as unknown[]).map(raw => {
     const v = obj(raw, 'abandoned vehicle');
@@ -91,7 +152,8 @@ export function readRare(value: unknown, w: WorldDefinition, readVehicle: Vehicl
     return { ...readVehicle(v, w, 'Abandoned vehicle', 0), owner: v.owner as Protagonist,
       abandonedAt: num(v.abandonedAt, 'abandoned time'), radio: str(v.radio, 'remembered radio', 100) };
   });
-  return { version: 1, rng: num(source.rng, 'encounter seed', 0, 0xffffffff, true), eligibleTime,
+  return { version: 2, rng: num(source.rng, 'encounter seed', 0, 0xffffffff, true), eligibleTime,
+    streak: legacy ? 0 : num(source.streak, 'appointment fairness', 0, 100, true),
     cooldown: num(source.cooldown, 'encounter quiet interval', 0, 3600), offer: source.offer === null ? null : id(source.offer),
     offers: { mara: offerFor('mara'), kian: offerFor('kian') }, active, records, actors, vehicles, wrecks,
     revision: num(source.revision, 'encounter revision', 0, 1e9, true) };

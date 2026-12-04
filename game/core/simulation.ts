@@ -65,6 +65,7 @@ import { ensureVehicleDamage, extinguishVehicleFire, recordVehicleDamage, repair
 import { activeProtagonist, freshProtagonists, protagonistSwitchReason, rememberProtagonist } from '../protagonists';
 import { createRareState, interactRare, leaveRareActivity, rareAvailable, rareInteractionPrompt, rareObjective, recordRareVehicleDamage, rememberRareWreck, restoreRareActors, snapshotRare, stepRareDirector } from './rare-events';
 import type { RareDirectorHooks } from '../rare-types';
+import { longInterruption } from './long-events/director';
 import { frightenTraffic, hearPlayerHorn, trafficCollision, trafficInput } from './traffic';
 import { ensureTrafficDriver, isAmbientTrafficDriver, provokeTrafficDriver } from './traffic-personality';
 import { prepareTrafficFrame } from './traffic-perception';
@@ -671,6 +672,7 @@ function racingHooks(s: GameState, w: WorldDefinition): StreetRaceHooks {
 }
 function rareHooks(s: GameState, w: WorldDefinition): RareDirectorHooks {
   return { emit: (type, key, extra) => emit(s, type, key, extra), capture: () => captureCheckpoint(s, w),
+    canCapture: () => canCaptureCheckpoint(s),
     reward: (key, amount) => { rewardOnce(s, key, amount); },
     spawnVehicle(id, modelId, at, heading = 0) {
       const existing = s.vehicles.find(v => v.id === id);
@@ -696,6 +698,16 @@ export function leaveCurrentActivity(s: GameState, world: WorldDefinition): bool
   const w = countyOpen(s) ? openCountyWorld(world) : world;
   if (s.racing.active) { abortStreetRace(s, w, racingHooks(s, w)); return true; }
   return leaveRareActivity(s, w, rareHooks(s, w));
+}
+/** Safely pauses a long-event chapter where its stage allows it. */
+export function pauseCurrentActivity(s: GameState, world: WorldDefinition): boolean {
+  const w = countyOpen(s) ? openCountyWorld(world) : world;
+  return leaveRareActivity(s, w, rareHooks(s, w), 'pause');
+}
+/** Pause-menu controls for the running long chapter: whether it can pause, and what leaving costs. */
+export function longActivityControls(s: GameState, world: WorldDefinition): { pause: string | null; warning: string } | null {
+  const w = countyOpen(s) ? openCountyWorld(world) : world;
+  return longInterruption(s, w, { ...rareHooks(s, w), finish: () => {}, fail: () => {} });
 }
 export function switchProtagonist(s: GameState, world: WorldDefinition): boolean {
   const reason = protagonistSwitchReason(s);

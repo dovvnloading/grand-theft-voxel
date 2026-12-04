@@ -28,6 +28,8 @@ import { worldClock } from './world-clock';
 import { SCENE_TIMES, type OpeningScene } from './prologue-cues';
 import type { OpeningVoicePlayer } from './opening-voice';
 import { STREET_JOB_TURNS, STREET_TESTIMONY_TURNS, streetJobRecording, type StreetJobTurn } from './street-job-takes';
+import { LONG_SCRIPT } from './long-events/script';
+import { LONG_VOICE } from './long-events/voice-manifest';
 import { nightView, type nightBroadcast } from './core/night-work';
 import { NIGHT_JOBS } from './night-work';
 
@@ -37,6 +39,7 @@ interface Caption {
   scene?: string;
   at?: Vec2;
   start: number;
+  long?: boolean;
 }
 import { markup } from './ui-markup';
 import { COUNTY, COUNTY_EDGE, EAST_BANK, countyPlace, countyOpen, countySurface, openCountyWorld } from './bellwether';
@@ -82,6 +85,8 @@ export class GameUI {
   private businesses: BusinessesView;
   screen: Screen = 'title';
   onAction: (action: string, value?: string) => void = () => {};
+  /** Supplied by the game loop: whether the running long chapter can pause, and what leaving it costs. */
+  activityControls: () => { pause: string | null; warning: string } | null = () => null;
   onSettings: (settings: Settings) => void = () => {};
   private refs: Record<string, HTMLElement> = {};
   private dialogue: Caption[] = [];
@@ -115,6 +120,8 @@ export class GameUI {
     this.rare = new RareUI(root, {
       switchCharacter: () => this.onAction('protagonist-switch'),
       leaveActivity: () => this.onAction('rare-leave'),
+      pauseActivity: () => this.onAction('rare-pause'),
+      activityControls: () => this.activityControls(),
     });
     this.racing = new RacingUI(root, () => this.onAction('race-leave'));
     this.refs['cabinet-filter'].addEventListener('change', () => { if (this.lastState) this.showCabinet(this.lastState); }, { signal: this.abort.signal });
@@ -414,6 +421,33 @@ export class GameUI {
     }
     if (this.log.length > 60) this.log.splice(0, this.log.length - 60);
   }
+  /** Long-event cues are voiced when a mastered take exists and captioned either way. Urgent cues cut in. */
+  queueLongCue(cue: string, urgent = false): boolean {
+    const lines = LONG_SCRIPT[cue];
+    if (!lines?.length) return false;
+    if (urgent) this.cancelLongDialogue();
+    const take = LONG_VOICE[cue], scene = take ? 'le:' + cue : undefined;
+    if (take && scene) {
+      this.voice()?.prepare(scene, take.file);
+      this.longScenes = [...this.longScenes.filter(key => key !== scene), scene];
+      while (this.longScenes.length > 10) this.voice()?.discard(this.longScenes.shift()!);
+    }
+    let turn = 0;
+    for (const { speaker, text, written } of lines) {
+      const line = { speaker, text }, timing = take && !written ? take.turns[turn++] : undefined;
+      if (timing) this.dialogue.push({ line, scene, start: timing[0], duration: timing[1] - timing[0], long: true });
+      else this.dialogue.push({ line, start: 0, duration: Math.max(3, Math.min(6.5, 1.8 + text.length * .052)), long: true });
+      this.log.push(line);
+    }
+    if (this.log.length > 60) this.log.splice(0, this.log.length - 60);
+    return true;
+  }
+  /** Drops queued long-event speech, for example when the protagonist changes or a cue cuts in. */
+  cancelLongDialogue(): void {
+    this.dialogue = this.dialogue.filter(entry => !entry.long);
+    if (this.currentLine?.long) { if (this.currentLine.scene) this.voice()?.stop(); this.currentLine = null; }
+  }
+  private longScenes: string[] = [];
   skipLine(): void {
     if (this.currentLine?.scene) {
       const next = this.dialogue[0];

@@ -143,6 +143,12 @@ export class OpeningVoicePlayer {
     }
   }
 
+  /** Drops a decoded take that is not playing so occasional cues do not accumulate; it reloads on demand. */
+  discard(scene: string): void {
+    if (scene === this.scene) return;
+    this.buffers.delete(scene); this.requested.delete(scene);
+  }
+
   stop(): void { this.release(); this.scene = undefined; this.at = undefined; }
   dispose(): void { this.abort.abort(); this.stop(); this.buffers.clear(); }
 }

@@ -56,6 +56,8 @@ function nearestCounter(s: GameState, world: WorldDefinition): HoldupTarget | un
 function unavailable(s: GameState, target: HoldupTarget): string | null {
   if (s.recoveryTimer > 0 || s.player.health <= 0) return 'Wait until recovery is complete.';
   if (s.wanted.phase !== 'clear' || s.holdups.pending) return 'Lose the police before approaching another till.';
+  // A running story chapter owns the foreground: pause or leave it before demanding a till.
+  if (s.rare.active) return 'Pause or leave the current activity before starting a hold-up.';
   if (s.yard || s.city.active || crimePlayerBusy(s) || !cityCanStart(s)
     || s.palace && s.palace.phase !== 'finished') return 'Finish the current job before starting a hold-up.';
   if (hasCombatStatus(s, 'player', 'burn') || hasCombatStatus(s, 'player', 'stun')

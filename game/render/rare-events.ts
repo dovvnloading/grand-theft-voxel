@@ -9,14 +9,17 @@ import { createCharacterMesh, disposeModel, poseCharacter, poseCharacterAction, 
 
 type Block = [number, number, number, number, number, number, number, number?];
 const iron=0x354044, steel=0x9ba7a5, rubber=0x25292c, paper=0xe1d3af, wood=0x84634c, brass=0xc19a54, red=0xa94e43, ink=0x33494f;
-const wardrobes:Record<RareId,StreetWardrobe>={
+const wardrobes:Partial<Record<RareId,StreetWardrobe>>={
   M01:'apron',M02:'overalls',M03:'coat',M04:'coat',M05:'overalls',M06:'coat',M07:'coat',M08:'apron',M09:'coat',M10:'coat',M11:'coat',M12:'overalls',M13:'apron',
   K01:'overalls',K02:'overalls',K03:'coat',K04:'overalls',K05:'coat',K06:'slicker',K07:'overalls',K08:'coat',K09:'overalls',K10:'coat',K11:'coat',K12:'overalls',
 };
 const complexions=[0xbc8e68,0x946848,0xd0a183,0xa97b59,0x825a40,0xc2a083];
-export function rareAppearance(id:RareId,name:string){
+const STREET_WARDROBES:readonly string[]=['slicker','clinic','fighter','headphones','coat','overalls','apron','suit','bomber','hood'];
+/** Long-event cast members carry their authored wardrobe; original encounters keep their event-wide look. */
+export function rareAppearance(id:RareId,name:string,wardrobe?:string){
   const seed=Array.from(name).reduce((n,c)=>(Math.imul(n,31)+c.charCodeAt(0))>>>0,0);
-  return {wardrobe:wardrobes[id],skin:complexions[seed%complexions.length]};
+  const authored=wardrobe&&STREET_WARDROBES.includes(wardrobe)?wardrobe as StreetWardrobe:undefined;
+  return {wardrobe:authored??wardrobes[id]??'coat',skin:complexions[seed%complexions.length]};
 }
 type RareActorLook=RareCastView & {event:RareId};
 const actorCache=new WeakMap<GameState,{tick:number;revision:number;cast:Map<string,RareActorLook>}>();
@@ -27,7 +30,7 @@ function physicalCast(state:GameState):Map<string,RareActorLook>{
   const events=new Set<RareId>();
   const living=new Map(state.peds.map(actor=>[actor.id,actor]));
   for(const actor of state.peds){
-    const match=/^rare-([mk]\d{2})-/.exec(actor.id),id=match?.[1].toUpperCase();
+    const match=/^rare-((?:[mk]|le)\d{2})-/.exec(actor.id),id=match?.[1].toUpperCase();
     if(id&&rareDefinition(id))events.add(id as RareId);
   }
   for(const id of events){
@@ -204,6 +207,62 @@ function shape(kind:string,accent:number,variant=''):{base:Block[];moving:Block[
       for(const x of [-.72,.72])b(x,.16,0,.15,.19,2.4,steel);b(0,.4,0,1.65,.35,1.95,paper);b(-.36,.79,-.34,.48,.57,.59,accent);b(.36,.79,-.34,.49,.57,.59,steel);b(0,.79,.45,1.19,.53,.55,paper);b(0,1.1,.45,.8,.12,.42,0x9cb5b7);break;
     case 'telescope':
       for(const x of [-.63,.63])b(x,.69,0,.11,1.35,.13,steel,x*.32);b(0,.69,.57,.11,1.35,.11,steel);b(0,1.36,0,.37,.42,.38,iron);b(0,1.68,0,.59,.52,1.65,paper);b(0,1.68,-.88,.63,.58,.16,iron);b(0,1.68,-.98,.44,.4,.04,0xa2c6c8);break;
+    // ── Long events ─────────────────────────────────────────────────────────
+    case 'generator':{
+      const wrecked=variant==='wrecked';
+      for(const x of [-.75,.75])b(x,.13,0,.2,.22,1.2,iron);b(0,.62,0,1.75,.8,1.18,wrecked?0x4b4a46:accent,wrecked?.12:0);
+      b(0,1.08,0,1.6,.12,1.05,iron);b(-.5,1.24,.18,.42,.22,.42,steel);b(.38,.66,-.6,.62,.42,.04,ink);
+      // Load dial: a needle swings with the number of boards drawing power; tripped rigs show a red flag.
+      b(.38,.66,-.63,.5,.05,.02,paper);moving.push([0,0,0,.05,.3,.025,variant==='tripped'?red:paper]);pivot[0]=.38;pivot[1]=.55;pivot[2]=-.64;
+      b(-.55,.74,-.61,.18,.3,.06,red);if(variant==='running')b(-.15,1.35,0,.7,.08,.5,0x5a5e5f);
+      if(wrecked){b(.3,1.25,.2,.5,.3,.4,0x2b2b2a,.6);b(-.4,.5,-.62,.4,.08,.03,0x1f1f1f);}
+      motion='dial';break;}
+    case 'cold-room':{
+      const lit=variant==='lit';
+      b(0,1.15,0,2.3,2.3,1.6,0xb9bdb6);b(0,1.15,-.81,2.1,2.1,.04,0xa6aca5);b(.62,1.2,-.84,.08,.5,.06,steel);
+      b(0,2.34,0,2.4,.12,1.7,iron);b(-.75,2.05,-.83,.42,.24,.03,lit?0xd8e2e4:0x50585a);
+      // Stenciled spare marking, legible from the court.
+      b(-.55,.7,-.84,.6,.22,.02,red);b(-.55,.7,-.85,.5,.08,.02,paper);
+      if(lit){b(-.35,1.15,-.86,.7,1.5,.03,0x3b4446);for(let i=0;i<3;i++)b(-.35,.6+i*.42,-.9,.62,.06,.12,0x8d7b62);}break;}
+    case 'repair-table':{
+      const lit=variant==='lit',cut=variant==='cut';
+      table(2,1.1,.9);b(-.45,1.06,0,.55,.24,.38,0x4b5156);b(-.45,1.22,-.05,.12,.2,.12,steel);b(.4,.99,.1,.8,.04,.55,0x6f6a8a);
+      b(.75,1.55,.35,.06,1.25,.06,steel);b(.75,2.12,.15,.36,.14,.36,lit?0xf2e3b8:0x545758);if(cut)b(0,1.4,.45,1.4,.6,.03,0x5f5f5f);break;}
+    case 'meal-table':{
+      table(2.8,1.2,.88);for(const z of [-1.02,1.02]){b(0,.5,z,2.8,.12,.38,wood);for(const x of [-1.05,1.05])b(x,.25,z,.12,.5,.12,iron);}
+      if(variant==='lit'){for(const x of [-.8,0,.8])b(x,1.0,0,.32,.05,.32,paper);b(0,1.05,.25,.25,.14,.25,0x9a5b3d);}
+      if(variant==='cut')b(0,.97,0,2.2,.04,.9,0x6a6e70);break;}
+    case 'notice-light':{
+      board();b(1.15,1.2,.1,.08,2.4,.08,steel);b(1.15,2.42,-.05,.5,.24,.32,iron);
+      b(1.15,2.36,-.22,.4,.12,.03,variant==='lit'?0xf7e8c0:0x4a4d4e);if(variant==='cut')b(0,1.66,-.13,1.6,.06,.02,red,.35);break;}
+    case 'string-lights':
+      for(const x of [-7,7])b(x,1.6,0,.08,3.2,.08,iron);
+      for(let i=0;i<13;i++){const x=-6+i,y=3.05-Math.sin(i/12*Math.PI)*.35;b(x,y,0,.95,.025,.025,rubber);b(x,y-.12,0,.12,.14,.12,variant==='lit'?0xf6e7bd:0x5c5e5c);}break;
+    case 'cable-cover':
+      b(0,.04,0,.55,.07,2.2,0x3c3f3c);for(const z of [-.8,-.3,.2,.7])b(0,.085,z,.45,.02,.12,0xc77739);break;
+    case 'rotation-card':case 'lease-plate':
+      for(const x of [-.4,.4])b(x,.7,0,.08,1.4,.08,wood);
+      b(0,1.45,0,1.1,.75,.05,kind==='lease-plate'?0x3c3f46:paper);
+      if(kind==='lease-plate'){b(0,1.5,-.03,.85,.12,.02,0x9aa0a6);b(0,1.32,-.03,.6,.08,.02,0x9aa0a6);}
+      else for(let i=0;i<4;i++)b(-.12,1.68-i*.14,-.03,.7,.04,.02,ink);break;
+    case 'folding-chair':
+      if(variant==='folded'){b(0,.55,0,.5,1.1,.08,steel,.12);b(0,.6,.04,.44,.8,.04,accent,.12);}
+      else{for(const x of [-.22,.22])for(const z of [-.2,.2])b(x,.22,z,.05,.44,.05,steel);b(0,.46,0,.5,.06,.48,accent);b(0,.78,.22,.5,.6,.05,accent);}break;
+    case 'spare-unit':
+      if(variant==='cart'){for(const x of [-.5,.5])b(x,.18,0,.08,.32,.32,rubber);b(0,.4,0,1.3,.1,.9,steel);b(-.75,.9,0,.06,1.1,.06,steel);}
+      b(0,variant==='cart'?.95:.55,0,1.1,.9,.8,0xb5b9b2);b(-.2,variant==='cart'?1.0:.6,-.41,.62,.24,.02,red);b(-.2,variant==='cart'?1.0:.6,-.42,.52,.08,.02,paper);
+      b(.35,variant==='cart'?1.2:.8,-.41,.18,.18,.03,iron);break;
+    case 'stop-board':{
+      for(const x of [-.95,.95])b(x,1.1,0,.12,2.2,.12,iron);b(0,1.75,0,2.1,1.2,.1,variant==='operator_contract'?0x2e4a6b:paper);
+      const lines=variant==='old'?6:variant==='limited_public_route'?4:variant==='community_lifts'?3:5;
+      for(let i=0;i<lines;i++)b(-.15,2.15-i*.15,-.06,1.4,.05,.02,variant==='operator_contract'?paper:ink);
+      if(variant==='old'||variant==='ordered')b(.75,1.45,-.07,.3,.3,.02,accent);if(variant==='community_lifts')b(.6,1.3,-.07,.55,.35,.02,0x9a6b4c);break;}
+    case 'stop-sign':
+      b(0,1.2,0,.1,2.4,.1,steel);b(0,2.35,0,.7,.7,.06,accent);b(0,2.35,-.04,.5,.12,.02,paper);b(0,.06,0,.5,.1,.5,iron);break;
+    case 'stop-pad':
+      b(0,.025,0,4.2,.02,2,0x6e706c);for(const x of [-1.8,1.8])b(x,.04,0,.1,.02,1.9,paper);b(0,.045,-.85,3.5,.02,.1,accent);break;
+    case 'farebox':
+      b(0,.35,0,.42,.7,.36,0x3f4446);b(0,.72,0,.46,.1,.4,steel);b(0,.6,-.19,.16,.04,.02,paper);break;
     default:table(1.35,.85,.75);b(0,.88,0,.91,.12,.56,paper);b(0,1.01,.1,.32,.18,.23,accent);
   }
   return {base,moving,motion,pivot};
@@ -283,7 +342,7 @@ export class RareEventSet {
           group.name=key;group.add(moving);this.blocks(model.base,group);this.blocks(model.moving,moving);this.root.add(group);
           mesh={group,moving,signature,motion:model.motion,pivot:model.pivot};this.live.set(key,mesh);
         }
-        mesh.group.position.set(prop.x,.045,prop.z);mesh.group.rotation.set(0,-(prop.heading??0),0);mesh.group.scale.setScalar(prop.scale??1);
+        mesh.group.position.set(prop.x,.045+(prop.y??0),prop.z);mesh.group.rotation.set(0,-(prop.heading??0),0);mesh.group.scale.setScalar(prop.scale??1);
         mesh.moving.position.set(...mesh.pivot);mesh.moving.rotation.set(0,0,0);
         const progress=THREE.MathUtils.clamp(prop.progress??(prop.status==='spent'?1:0),0,1),time=state.time;
         if(mesh.motion==='gate')mesh.moving.rotation.y=-progress*Math.PI*.46;
@@ -291,6 +350,7 @@ export class RareEventSet {
         else if(mesh.motion==='bell'&&!reduced)mesh.moving.rotation.z=Math.sin(time*7)*progress*.18;
         else if(mesh.motion==='screen')mesh.moving.position.y=reduced?0:Math.sin(time*.7)*.26;
         else if(mesh.motion==='pallet')mesh.group.position.y+=progress*.85;
+        else if(mesh.motion==='dial')mesh.moving.rotation.z=(.5-progress)*1.6+(prop.variant==='tripped'&&!reduced?Math.sin(time*9)*.05:0);
         else if(mesh.motion==='produce')mesh.group.position.y+=Math.sin(progress*Math.PI)*1.8;
         else if(mesh.motion==='ram'){
           if(prop.variant==='pickup')mesh.group.position.y+=1.05;
@@ -300,7 +360,7 @@ export class RareEventSet {
       for(const actor of view.actors??[]){
         if(livingIds.has(actor.id)||Math.hypot(actor.x-focus.x,actor.z-focus.z)>90)continue;
         const key=view.id+'/'+actor.id;people.add(key);
-        const look=rareAppearance(view.id,actor.name),signature=actor.name+'/'+actor.color+'/'+look.wardrobe;
+        const look=rareAppearance(view.id,actor.name,actor.wardrobe),signature=actor.name+'/'+actor.color+'/'+look.wardrobe;
         let rendered=this.cast.get(key);
         if(rendered?.signature!==signature){if(rendered)disposeModel(rendered.body);rendered=undefined;}
         if(!rendered){
