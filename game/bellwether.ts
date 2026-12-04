@@ -2,6 +2,7 @@ import { NIGHT_JOBS } from './night-work';
 import { COUNTY_HAMLETS, POOLS, countyPlantings, deepWater, poolStrips, tidalEdge } from './county-land';
 import { countyYard } from './county-places';
 import { workingLotAt } from './county-businesses';
+import { WEAPON_STORES, weaponStoreLotAt, weaponStoreObstacles } from './weapon-stores';
 import type { CampaignState, MissionState, NightProgress, Vec2, WorldDefinition, Collider } from './core/types';
 
 export const pt = (x: number, z: number): Vec2 => ({ x, z });
@@ -84,6 +85,7 @@ export function countySurface(p:Vec2) {
 export function countyDrivingSurface(p:Vec2){
   const lane=countySurface(p);
   if(lane!=='field')return lane;
+  if(weaponStoreLotAt(p))return 'gravel';
   const yard=workingLotAt(p);
   return yard ? (yard.surface==='asphalt'?'paved':'gravel') : 'field';
 }
@@ -162,7 +164,7 @@ export const COUNTY_BUILDINGS: CountyBuilding[]=[
 ];
 const obstacle=(id:string,x:number,z:number,width:number,depth:number,height:number):Collider=>({id,x,z,width,depth,height});
 export const COUNTY_PLANTS=countyPlantings().filter(p=>
-  p.x>tidalEdge(p.z)+3 && p.x<1812 && p.z>-817 && p.z<172 && !countyYard(p) && !deepWater(p) &&
+  p.x>tidalEdge(p.z)+3 && p.x<1812 && p.z>-817 && p.z<172 && !countyYard(p) && !deepWater(p) && !weaponStoreLotAt(p, 3.5) &&
   countySurface(p)==='field' && countySurface({x:p.x+2.5,z:p.z})==='field' && countySurface({x:p.x-2.5,z:p.z})==='field' &&
   countySurface({x:p.x,z:p.z+2.5})==='field' && countySurface({x:p.x,z:p.z-2.5})==='field' &&
   COUNTY_BUILDINGS.every(b=>Math.abs(b.x-p.x)>b.width/2+4 || Math.abs(b.z-p.z)>b.depth/2+4));
@@ -189,6 +191,7 @@ export const CULVERT_MOUTHS = [
   return {x:x+Math.cos(stream)*offset,z:z+Math.sin(stream)*offset,tx,tz,nx:-tz*side,nz:tx*side};
 }));
 export const COUNTY_OBSTACLES:Collider[]=[...barriers,...COUNTY_BUILDINGS,
+  ...WEAPON_STORES.filter(store=>store.county).flatMap(weaponStoreObstacles),
   ...poolColliders,
   ...CULVERT_MOUTHS.flatMap((m,i)=>[-3.35,0,3.35].map((t,j)=>
     obstacle('culvert-rail-'+i+'-'+j,m.x+t*m.tx,m.z+t*m.tz,.38,.38,1.2))),

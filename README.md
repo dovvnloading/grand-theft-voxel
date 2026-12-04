@@ -13,7 +13,7 @@
 
 **Single-player · Voxel crime thriller · Keyboard or controller · WebGL 2**
 
-[The game](#welcome-to-the-night-shift) · [Vesper Bay](#six-districts-one-connected-city) · [Businesses](#own-a-piece-of-the-working-city) · [First steps](#pick-up-the-keys) · [Controls](#controls-and-comfort) · [Run locally](#build-your-own-copy)
+[The game](#welcome-to-the-night-shift) · [Vesper Bay](#six-districts-one-connected-city) · [Businesses](#own-a-piece-of-the-working-city) · [Weapon stores](#brass--iron-nine-counters-across-the-map) · [First steps](#pick-up-the-keys) · [Controls](#controls-and-comfort) · [Run locally](#build-your-own-copy)
 
 </div>
 
@@ -73,7 +73,15 @@ When someone needs a way out, **getting to the car is part of the job**. Tell yo
 
 **An arsenal with consequences.** Carry **45 weapons and field items**, plus unarmed combat: seven melee implements, seven handguns, five compact automatics, five rifles, four shotguns, three precision weapons, four heavy weapons, six throwables and four utility items. Burst weapons commit separate rounds, rockets travel and explode, grenades use contact or timed fuses, fire burns, smoke interrupts sightlines, and electricity stuns people and temporarily disables vehicles. Medkits, armor, repair kits and extinguishers perform real actions. Street pedestrians panic, stagger, fall and recover; impacts leave directional voxel feedback and witnessed violence brings police attention. Restock at the Rook & Venn repair bay for **$35** once pursuit is clear.
 
-You start **unarmed**, with the complete arsenal available. Press **B** or click **Arsenal** to browse nine equipment categories while the game is paused. **1–4** retain the original quick slots, **V** cycles and **X** reloads. Every item has a distinct voxel model, an action pose and feedback. Blood intensity can be set to **Full, Reduced or Off** without changing damage or mission behavior. See the [arsenal guide and acceptance record](docs/27-arsenal-expansion.md) for the complete roster and behavior.
+New campaigns start **unarmed**, carrying the original three firearms, a knife, a bat and essential field gear. Buy additional equipment at **Brass & Iron**; existing saves retain their previous arsenal. Press **B** or click **Arsenal** to browse nine equipment categories while the game is paused. **1–4** retain the original quick slots, **V** cycles and **X** reloads. Every item has a distinct voxel model, an action pose and feedback. Blood intensity can be set to **Full, Reduced or Off** without changing damage or mission behavior. See the [arsenal guide and acceptance record](docs/27-arsenal-expansion.md) for the complete roster and behavior.
+
+### Brass & Iron: nine counters across the map
+
+Visit **Brass & Iron** for weapons, ammunition, body armor and first aid. Six stores cover every city district; three more serve County 8, Mill Road and Pinebreak Wood after Bellwether County opens. Find their red handgun markers in the atlas, choose a branch or route to the nearest store, park and use **E / Y / USE** at the entrance or staffed counter.
+
+The open-front showrooms have illuminated signs, stocked racks, weapon displays, a glass counter and roofs that cut away as you approach. Inside the shopping menu, browse **53 weapons and field items**, rotate their actual voxel models, compare gameplay specifications and see the exact total before buying. New equipment arrives loaded with a reserve pack; ammunition and services charge only for what you need. Purchases save your balance and equipment together. Street specials retain their existing clearance requirements, and the counter closes during pursuit.
+
+Open **Pause → Weapon stores** or use **Find a weapon store** from the field inventory. [Branch directory, shopping rules and save compatibility](docs/42-brass-and-iron.md).
 
 The three original firearms now have distinct mechanical handling, staged reloads and spring recoil. Richer bounded impact effects supplement the full arsenal, and a layered procedural stand-in covers any weapon recording that has not loaded. See the [presentation notes](docs/29-combat-presentation-polish.md) for details and the visual bench.
 

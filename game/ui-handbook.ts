@@ -31,7 +31,7 @@ export const guideDialog = indexedMenu('guide', 'Field guide',
       <dt>MOUSE / RS</dt><dd>Aim independently of movement</dd>
       <dt><kbd data-binding="attack">F</kbd> / CLICK</dt><dd>Fire or strike in the aimed direction. Tap for the sidearm or scattergun; hold for the automatic. Solid cover and vehicles block shots.</dd>
       <dt><kbd>1</kbd>–<kbd>4</kbd> / <kbd data-binding="weaponCycle">V</kbd></dt><dd>Choose unarmed, sidearm, automatic or scattergun. V cycles the loadout. Rebound number keys keep their assigned action.</dd>
-      <dt><kbd>B</kbd></dt><dd>Open the arsenal to browse and equip all 45 weapons and field items.</dd>
+      <dt><kbd>B</kbd></dt><dd>Open the arsenal to browse your weapons and field gear. Buy additional equipment at Brass &amp; Iron.</dd>
       <dt><kbd data-binding="locker">L</kbd> / SHIFT+1–8</dt><dd>Street weapon locker: inspect supply leads or draw a street weapon you have found. 0 holsters everything. Mercer P9 and Quay M12 can also fire from a car with click or R3.</dd>
       <dt><kbd data-binding="reload">X</kbd></dt><dd>Reload from your reserve. Restock on foot at the yard repair bay for $35 when the heat is clear.</dd>
       <dt><kbd data-binding="handbrake">SPACE</kbd></dt><dd>Dodge in your movement direction. Wait for the ready indicator between dodges.</dd>
@@ -39,6 +39,9 @@ export const guideDialog = indexedMenu('guide', 'Field guide',
       <dt><kbd data-binding="command">Q</kbd></dt><dd>Ask Kian to wait or follow within earshot.</dd></dl>` },
     { label: 'City work', icon: 'map', content: `<p>Use the atlas to navigate to 12 repeatable courier, taxi, circuit and salvage tickets. You accept jobs at their pickup, using your own vehicle. Watch the clock and condition; a wreck or a missed deadline ends the ticket.</p>
       <p>Case icons mark street weapons. Cartridges mark ammunition. Walk over loose supplies on foot and use the interact button at secured lockers.</p>
+      <h4>Brass &amp; Iron weapon stores</h4>
+      <p>Red handgun icons mark nine staffed stores: one in every city district and three across Bellwether County. Open the Street atlas or choose Weapon stores from Pause to route to a branch. County branches open with your county pass.</p>
+      <p>Leave your vehicle and press the interact button at the doorway or counter. Browse, rotate the equipment, buy weapons, replenish ammunition, fit armor or receive first aid. All branches share your inventory. New purchases include ammunition and are equipped immediately; the receipt saves both your cash and equipment. Street specials keep their story requirements. Lose any police pursuit before shopping.</p>
       <p>Wrenches mark repairs. Crosses mark first aid. Outlined diamonds mark records you can collect on foot. Discover all six districts and spend your earnings keeping your ride on the road.</p>
       <h3>READ THE NIGHT</h3>
       <p><span class="inline-diamond">${sign('right', 'destination-chevron')}</span> Follow the chevron to your destination. Stop in the delivery bay and press <kbd data-binding="interact">E</kbd> to finish a job.</p>

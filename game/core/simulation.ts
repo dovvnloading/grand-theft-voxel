@@ -38,6 +38,7 @@ import { claimNearbyLocker, lockerPrompt, nearbyLocker, stepSupplies } from './s
 import { cancelCityContract, createCityState, snapshotCity, cityInteractionPrompt, interactCity, stepCity, cityObjective, recordCityVehicleDamage, type CityHooks } from './city-life';
 import { suspendBusinessShift, createBusinessState, snapshotBusinesses, businessInteractionPrompt, interactBusiness, businessObjective, stepBusinesses, stepBusinessIncome, recordBusinessVehicleDamage, performBusinessAction } from './businesses';
 import { businessDefinition, businessMission } from '../business-content';
+import { nearbyWeaponStore, purchaseWeaponStore, storeAccessReason, type StoreAction } from './weapon-stores';
 import type { BusinessAction, BusinessHooks, BusinessId } from '../business-types';
 import { createNightState, interactNight, nightInteractionPrompt, snapshotNight, stepNightDirector } from './night-director';
 import { clearCityCrime, createCrimeState, crimeActor, crimeImpact, crimeObjective, crimePrompt, interactCrime, snapshotCrime, stepCityCrime } from './city-crime';
@@ -256,7 +257,7 @@ function fillMovingTraffic(s: GameState, w: WorldDefinition): void {
   }
 }
 
-function createBaseGame(w: WorldDefinition, seed: number, nightSeed: number): GameState {
+function createBaseGame(w: WorldDefinition, seed: number, nightSeed: number, inventory: 'starter' | 'complete' = 'complete'): GameState {
   const starter = vehicle('starter', 'compact', 'parked', w.locations.starter); starter.driver = 'player';
   const target = vehicle('crown', 'sedan', 'mission', w.locations.target, Math.PI / 2, 'crown-fleet'); target.name = 'Crown fleet sedan';
   const s: GameState = {
@@ -267,7 +268,7 @@ function createBaseGame(w: WorldDefinition, seed: number, nightSeed: number): Ga
     wanted: clearWanted(starter), street: newStreet(nightSeed), crime: createCrimeState(nightSeed),
     mission: { id: 'P00', stage: 'offer', completed: false, elapsed: 0, stageTime: 0, deliveryRewarded: false, rewarded: false, evidence: false, satchelRecovered: false, targetWrecked: false, failures: 0 },
     campaign: createCampaign(), story: freshStory(), city: createCityState(), businesses: createBusinessState(), night: createNightState(nightSeed), safehouse: freshSafehouse(), county: newCounty(),
-    peds: [], foot: createFootState(), arsenal: createArsenal(), crowd: createCrowd(w, seed), combat: createCombatState(seed),
+    peds: [], foot: createFootState(), arsenal: createArsenal(), crowd: createCrowd(w, seed), combat: createCombatState(seed, inventory),
     sideJob: { active: false, carId: null, completed: 0, payout: 175 }, events: [], eventSerial: 0, rewardLedger: [], checkpoint: null as unknown as Checkpoint,
     stats: { distance: 0, collisions: 0, topSpeed: 0, pursuitsEscaped: 0, completedJobs: 0 }, interactHeld: false, recoveryTimer: 0, recoveryReason: null,
     disturbance: { incidents: [], lastIncidentAt: -10 },
@@ -275,8 +276,9 @@ function createBaseGame(w: WorldDefinition, seed: number, nightSeed: number): Ga
   spawnTraffic(s, w);
   return s;
 }
-export function createGame(w: WorldDefinition, seed = 1998, nightSeed = seed): GameState {
-  const s = createBaseGame(w, seed, nightSeed);
+/** Authored chapters and rehearsals retain their supplied kit; a new campaign requests the starter kit. */
+export function createGame(w: WorldDefinition, seed = 1998, nightSeed = seed, inventory: 'starter' | 'complete' = 'complete'): GameState {
+  const s = createBaseGame(w, seed, nightSeed, inventory);
   fillMovingTraffic(s, w);
   captureCheckpoint(s, w);
   emit(s, 'dialogue', 'welcome'); return s;
@@ -347,6 +349,8 @@ function canCaptureCheckpoint(s: GameState): boolean {
   if (s.businesses.active?.serviceVehicleId && !s.businesses.active.suspended && !usable(s.businesses.active.serviceVehicleId)) return false;
   if (s.story.ride && !usable(s.story.ride)) return false;
   if (s.sideJob.active && !usable(s.sideJob.carId)) return false;
+  if (s.retaliation && ['cab', 'taking', 'yard', 'shops', 'clinic', 'exchange', 'books'].includes(s.retaliation.stage)
+    && s.vehicles.some(v => v.id === YARD.truck.id && v.health <= 0)) return false;
   return true;
 }
 
@@ -744,6 +748,17 @@ export function businessCommand(s: GameState, world: WorldDefinition, id: Busine
   const changed = performBusinessAction(s, w, businessHooks(s, w), id, action);
   if (changed && ['start', 'repeat', 'retry'].includes(action)) clearCityCrime(s);
   return changed;
+}
+
+/** A counter receipt commits money, both inventories and the recovery point together. */
+export function weaponStoreCommand(s: GameState, world: WorldDefinition, id: string, productId: string, action: StoreAction): ReturnType<typeof purchaseWeaponStore> {
+  if (!canCaptureCheckpoint(s)) return { ok: false, message: 'Finish the current job or recovery before making a purchase.' };
+  const physicalWorld = countyOpen(s) ? openCountyWorld(world) : world;
+  const branch = nearbyWeaponStore(s, physicalWorld);
+  if (!branch || branch.id !== id) return { ok: false, message: 'Visit the store counter on foot to trade.' };
+  const result = purchaseWeaponStore(s, id, productId, action);
+  if (result.ok) captureCheckpoint(s, physicalWorld);
+  return result;
 }
 /** Ambient receipts commit their own money and memory without moving a story retry point. */
 function crimeHooks(s: GameState) {
@@ -1774,6 +1789,9 @@ export function interactionPrompt(s: GameState, w: WorldDefinition): string | nu
   const physicalWorld = countyOpen(s) ? openCountyWorld(w) : w;
   const rare = rareInteractionPrompt(s, physicalWorld); if (rare) return rare;
   const business = businessInteractionPrompt(s, physicalWorld); if (business) return business;
+  const store = nearbyWeaponStore(s, physicalWorld);
+  if (store) return storeAccessReason(s, store) ?? (!canCaptureCheckpoint(s)
+    ? 'Brass & Iron · finish the current job first' : `Browse Brass & Iron · ${store.name}`);
   if (s.rare.active || activeProtagonist(s) === 'kian' && !storyBusy(s)) {
     if (!s.rare.active) {
       const crime = crimePrompt(s, physicalWorld); if (crime) return crime;
@@ -1826,6 +1844,12 @@ export function interact(s: GameState, w: WorldDefinition) {
   const physicalWorld = countyOpen(s) ? openCountyWorld(w) : w;
   if (interactRare(s, physicalWorld, rareHooks(s, physicalWorld))) return;
   if (interactBusiness(s, physicalWorld, businessHooks(s, physicalWorld))) return;
+  const store = nearbyWeaponStore(s, physicalWorld);
+  if (store) {
+    const reason = storeAccessReason(s, store) ?? (!canCaptureCheckpoint(s) ? 'Finish the current job or recovery before visiting the counter.' : null);
+    emit(s, 'combat', reason ? 'weapon_store_blocked' : 'weapon_store_open', { ref: store.id, ...(reason ? { text: reason } : {}) });
+    return;
+  }
   if (s.rare.active || activeProtagonist(s) === 'kian' && !storyBusy(s)) {
     if (!s.rare.active) {
       if (interactCrime(s, physicalWorld, crimeHooks(s))) return;

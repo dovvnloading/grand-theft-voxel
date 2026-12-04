@@ -5,7 +5,7 @@ import type { DamageSource, GameEvent, GameEventType, GameInput, GameState, NpcS
 
 export type { FirearmId, WeaponId } from '../weapon-catalog';
 export interface WeaponAmmo { magazine: number; reserve: number }
-export interface CombatSnapshot { version?: 2; equipped: WeaponId; ammo: Record<FirearmId, WeaponAmmo>; armor?: number }
+export interface CombatSnapshot { version?: 2; equipped: WeaponId; ammo: Record<FirearmId, WeaponAmmo>; armor?: number; owned?: FirearmId[] }
 export interface CombatProjectile extends Vec2 {
   id: number; weapon: FirearmId; y: number; vx: number; vz: number; vy: number;
   remaining: number; travelled: number; owner: 'player';
@@ -19,6 +19,7 @@ export interface CombatStatus {
 }
 export const COMBAT_LIMITS = Object.freeze({ projectiles: 24, hazards: 16, statuses: 64 });
 export interface CombatState extends CombatSnapshot {
+  owned: FirearmId[];
   armor: number;
   actionTimer: number;
   projectiles: CombatProjectile[];
@@ -54,25 +55,35 @@ export const PROJECTILE_HEIGHT = 1.25;
 const ACTOR_RADIUS = .53;
 const EPSILON = 1e-8;
 
-export function createCombatState(seed = 1998): CombatState {
+export type CombatInventoryProfile = 'starter' | 'complete';
+export const STARTER_EQUIPMENT: readonly FirearmId[] = ['sidearm', 'automatic', 'scattergun', 'knife', 'bat', 'medkit', 'repair-kit', 'extinguisher'];
+/** Missing ownership belongs to a pre-store save: its entire original inventory remains available. */
+export function combatOwns(combat: Pick<CombatSnapshot, 'owned'>, id: WeaponId): boolean {
+  return id === 'unarmed' || (combat.owned ?? WEAPON_CATALOG.map(weapon => weapon.id)).includes(id);
+}
+
+export function createCombatState(seed = 1998, profile: CombatInventoryProfile = 'complete'): CombatState {
+  const owned = profile === 'starter' ? [...STARTER_EQUIPMENT] : WEAPON_CATALOG.map(weapon => weapon.id);
   return {
+    owned,
     equipped: 'unarmed', version: 2, armor: 0, actionTimer: 0, projectiles: [], hazards: [], statuses: [], entitySerial: 0,
     burstRemaining: 0, burstTimer: 0, burstWeapon: null,
     ammo: Object.fromEntries(WEAPON_CATALOG.map(weapon => [weapon.id,
-      { magazine: weapon.magazineSize, reserve: weapon.startingReserve }])) as Record<FirearmId, WeaponAmmo>,
+      { magazine: owned.includes(weapon.id) ? weapon.magazineSize : 0, reserve: owned.includes(weapon.id) ? weapon.startingReserve : 0 }])) as Record<FirearmId, WeaponAmmo>,
     cooldown: 0, reloadTimer: 0, reloadWeapon: null, attackHeld: false, reloadHeld: false, cycleHeld: false,
     muzzleTimer: 0, hitMarker: 0, rng: ((seed >>> 0) ^ 0xa17c9e3d) >>> 0 || 1, shotSerial: 0,
   };
 }
 
 export function snapshotCombat(combat: CombatState): CombatSnapshot {
-  return { version: 2, equipped: combat.equipped, ammo: structuredClone(combat.ammo), armor: combat.armor };
+  return { version: 2, equipped: combat.equipped, ammo: structuredClone(combat.ammo), armor: combat.armor, owned: [...combat.owned] };
 }
 
 /** Checkpoint validation is owned by save.ts; transient input and FX never persist. */
 export function restoreCombat(snapshot: CombatSnapshot | undefined, seed: number): CombatState {
   const combat = createCombatState(seed);
   if (snapshot) {
+    combat.owned = snapshot.owned ? [...snapshot.owned] : combat.owned;
     combat.equipped = snapshot.equipped;
     for (const weapon of WEAPON_CATALOG) if (snapshot.ammo[weapon.id]) combat.ammo[weapon.id] = { ...snapshot.ammo[weapon.id] };
     combat.armor = snapshot.armor ?? 0;
@@ -81,14 +92,14 @@ export function restoreCombat(snapshot: CombatSnapshot | undefined, seed: number
 }
 
 export function hasMissingAmmo(combat: CombatState, stowed: readonly string[] = []): boolean {
-  return WEAPON_CATALOG.some(weapon => !stowed.includes(weapon.id) && (combat.ammo[weapon.id].magazine < weapon.magazineSize
+  return WEAPON_CATALOG.some(weapon => combatOwns(combat, weapon.id) && !stowed.includes(weapon.id) && (combat.ammo[weapon.id].magazine < weapon.magazineSize
     || combat.ammo[weapon.id].reserve < weapon.startingReserve));
 }
 
 /** Services restore the authored loadout without removing earned surplus ammo. */
 export function refillCombat(combat: CombatState, stowed: readonly string[] = []): void {
   for (const weapon of WEAPON_CATALOG) {
-    if (stowed.includes(weapon.id)) continue;
+    if (!combatOwns(combat, weapon.id) || stowed.includes(weapon.id)) continue;
     const ammo = combat.ammo[weapon.id];
     ammo.magazine = weapon.magazineSize;
     ammo.reserve = Math.min(weapon.maxReserve, Math.max(ammo.reserve, weapon.startingReserve));
@@ -456,7 +467,7 @@ function useItem(s: GameState, weapon: WeaponDefinition, world: WorldDefinition,
 
 function beginReload(s: GameState, emit: CombatEmit): boolean {
   const combat = s.combat;
-  if (combat.equipped === 'unarmed' || combat.reloadTimer > 0) return false;
+  if (combat.equipped === 'unarmed' || !combatOwns(combat, combat.equipped) || combat.reloadTimer > 0) return false;
   const weapon = WEAPONS[combat.equipped], ammo = combat.ammo[weapon.id];
   if (weapon.mode === 'melee') return false;
   if (ammo.magazine >= weapon.magazineSize || ammo.reserve <= 0) return false;
@@ -468,7 +479,7 @@ function beginReload(s: GameState, emit: CombatEmit): boolean {
 
 function equip(s: GameState, next: WeaponId, emit: CombatEmit): void {
   const combat = s.combat;
-  if (combat.equipped === next) return;
+  if (!combatOwns(combat, next) || combat.equipped === next) return;
   combat.equipped = next; combat.reloadTimer = 0; combat.reloadWeapon = null; combat.muzzleTimer = 0;
   combat.actionTimer = 0; combat.burstRemaining = 0; combat.burstWeapon = null;
   // A weapon swap never bypasses a previous shot's recovery interval.
@@ -479,7 +490,7 @@ function equip(s: GameState, next: WeaponId, emit: CombatEmit): void {
 interface AggregatedHit { hit: ShotTrace; damage: number; dx: number; dz: number; pellets: number }
 function fire(s: GameState, world: WorldDefinition, emit: CombatEmit, hooks: CombatHooks): void {
   const combat = s.combat;
-  if (combat.equipped === 'unarmed') return;
+  if (combat.equipped === 'unarmed' || !combatOwns(combat, combat.equipped)) return;
   const weapon = WEAPONS[combat.equipped];
   if (weapon.mode === 'utility') {
     combat.cooldown = weapon.interval;
@@ -606,14 +617,16 @@ export function stepCombat(s: GameState, input: GameInput, dt: number, world: Wo
     combat.cooldown = Math.max(0, combat.cooldown); return;
   }
   const slot = input.weaponSlot;
-  const carried = cyclePressed && s.safehouse.stowed.length
-    ? WEAPON_ORDER.filter(id => id === 'unarmed' || !s.safehouse.stowed.includes(id)) : WEAPON_ORDER;
+  const carried = cyclePressed ? WEAPON_ORDER.filter(id => combatOwns(combat, id) && (id === 'unarmed' || !s.safehouse.stowed.includes(id))) : WEAPON_ORDER;
   const next = Number.isInteger(slot) && slot! >= 0 && slot! < WEAPON_ORDER.length ? WEAPON_ORDER[slot!]
     : cyclePressed ? carried[(carried.indexOf(combat.equipped) + 1) % carried.length] : combat.equipped;
   const stored = next !== 'unarmed' && s.safehouse.stowed.includes(next);
+  const unowned = !combatOwns(combat, next);
   if (stored) emit('combat', 'weapon_unavailable', { text: 'Stored in the steel cabinet at Flat 4.' });
-  const changed = !stored && next !== combat.equipped;
+  if (unowned && slot !== undefined) emit('combat', 'weapon_unavailable', { text: 'Available at a Brass & Iron weapon store. Find a counter on the city map.' });
+  const changed = !stored && !unowned && next !== combat.equipped;
   if (changed) equip(s, next, emit);
+  if (!combatOwns(combat, combat.equipped)) equip(s, 'unarmed', emit);
 
   if (combat.reloadTimer > 0) {
     combat.reloadTimer = Math.max(0, combat.reloadTimer - dt);
