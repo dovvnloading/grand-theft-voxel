@@ -262,11 +262,11 @@ export const VEHICLE_ROSTER: VehicleDefinition[] = [
   reserved('intercity-coach', 'Intercity Coach', 'bus', [28, 7.4, 10], { category: 'mission', variant: 4, axles: 3, seats: 40, mass: 6.3, color: 0x9aa5a0, livery: 'transit', missions: ['transit-charter'], events: ['festival'] }),
   // Closed-course/event fleet. No event activates itself merely because its assets exist.
   reserved('vandal-circuit', 'Vandal Circuit', 'sport', [47, 23, 4.3], { category: 'event', variant: 2, color: 0xa94433, livery: 'racing', grip: 10.5, events: ['street-circuit', 'track-day'] }),
-  reserved('kestrel-endurance', 'Kestrel Endurance', 'sport', [49, 23.5, 4.5], { category: 'event', variant: 4, color: 0x598e82, livery: 'racing', grip: 10.2, events: ['track-day'] }),
+  reserved('kestrel-endurance', 'Kestrel Endurance', 'sport', [49, 23.5, 4.5], { category: 'event', variant: 4, color: 0x598e82, livery: 'racing', grip: 10.2, events: ['track-day', 'street-circuit'] }),
   reserved('comet-rally', 'Comet Rally', 'hatch', [38, 20, 3.9], { category: 'event', variant: 4, color: 0xd3ba65, livery: 'racing', roof: 'spare', grip: 11, events: ['rally'] }),
   reserved('ridgeback-rally', 'Ridgeback Rally', 'suv', [36, 16, 4.7], { category: 'event', variant: 5, color: 0x99784a, livery: 'racing', roof: 'spare', grip: 10.8, events: ['rally'] }),
   reserved('outlaw-drag', 'Outlaw Drag', 'muscle', [52, 28, 5.2], { category: 'event', variant: 5, color: 0x793a44, livery: 'racing', grip: 5.6, turnRate: 1.5, events: ['drag-meet'] }),
-  reserved('revere-stock', 'Revere Stock Car', 'muscle', [45, 22, 5], { category: 'event', variant: 2, color: 0xbf9d48, livery: 'racing', grip: 8.2, resistance: 1.45, events: ['stock-race'] }),
+  reserved('revere-stock', 'Revere Stock Car', 'muscle', [45, 22, 5], { category: 'event', variant: 2, color: 0xbf9d48, livery: 'racing', grip: 8.2, resistance: 1.45, events: ['stock-race', 'street-circuit'] }),
   reserved('roan-demolition', 'Roan Demolition', 'sedan', [30, 14.5, 5.3], { category: 'event', variant: 3, color: 0x876c4b, livery: 'racing', resistance: 2.2, events: ['demolition'] }),
   reserved('ironwood-monster', 'Ironwood Monster', 'monster', [34, 16, 5.6], { variant: 1, color: 0x557d48, livery: 'racing', events: ['monster-show'] }),
   reserved('thunderjaw', 'Thunderjaw', 'monster', [36, 17.2, 5.9], { variant: 3, color: 0x9a503a, width: 3, livery: 'racing', events: ['monster-show'] }),

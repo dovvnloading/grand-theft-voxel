@@ -24,6 +24,11 @@ export const guideDialog = indexedMenu('guide', 'Field guide',
       <dt><kbd data-binding="handbrake">SPACE</kbd></dt><dd>Handbrake. Release to regain grip.</dd>
       <dt><kbd data-binding="interact">E</kbd></dt><dd>Enter / exit. Stop before getting out.</dd>
       <dt><kbd data-binding="horn">H</kbd></dt><dd>Hold the horn</dd></dl>${crownYardGuide}` },
+    { label: 'After hours', icon: 'car', content: `<h3>FIND THE LINE</h3><p>Between 21:00 and 05:30, rare racing crews gather in Breakwater, Switchyard and Blackglass. Look for the cars, work lamps and painted starting line. A meet appears on the atlas only after you discover it nearby. The crew moves on if you leave them waiting.</p>
+      <h3>PUT YOUR MONEY DOWN</h3><p>Bring a working road car, lose any police tail, and stop beside the grid. Press <kbd data-binding="interact">E</kbd> / Y / touch USE to hear the terms. Use again to pay the displayed entry. The money goes into the pot before the lights; leaving or reloading does not return it.</p>
+      <h3>DRIVE THE WHOLE COURSE</h3><p>Take every marked gate in order. The timing slip shows position, the next turn, lap and penalties. A missed gate must be recovered. Clean finishes earn respect and an extra payment. Other drivers race with real cars: contact, damage and traffic still matter.</p>
+      <h3>THEY DRIVE HOME TOO</h3><p>A scrape gets a warning. Repeated deliberate rams bring time penalties and aggressive blocking or counter-bumps from the driver you hit. Gunfire or serious violence forfeits the race, scatters the meet and brings police attention. Crews remember trouble between visits, and may refuse another entry.</p>
+      <p>Use Retire from race in Pause to withdraw. The result slip shows your stake, cash returned and net result. Discovered routes, records and crew standing remain in Missions &amp; Objectives.</p>` },
     { label: 'On foot', icon: 'walk', content: `<dl>
       <dt><span class="movement-keys"><kbd data-binding="accelerate">W</kbd><kbd data-binding="left">A</kbd><kbd data-binding="reverse">S</kbd><kbd data-binding="right">D</kbd></span></dt><dd>Move around the city</dd>
       <dt><kbd data-binding="sprint">SHIFT</kbd></dt><dd>Sprint</dd>

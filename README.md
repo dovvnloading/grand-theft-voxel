@@ -65,6 +65,24 @@ Thread an Aster hatchback through traffic, carry a load in a Union Panel, or fee
 
 </div>
 
+### After hours: find the racing crew
+
+**The city now has a running day and night clock.** After 21:00, rare crews gather under work lamps in Breakwater, Switchyard and Blackglass. Find the actual cars and the painted line; the atlas only marks a meet after you discover it nearby. They will not wait all night.
+
+Bring a working road car and stop beside the grid. Press **E**, controller **Y**, or touch **USE** to hear the stakes, then use again to enter. Three named rivals take the same streets, traffic, body damage and collisions as you. Follow every gate in order, read the next turn on the race timing slip, and make the finish.
+
+| Course | Distance | Entry | First-place return |
+| :--- | ---: | ---: | ---: |
+| **Last Ferry** · Breakwater | 640 m | $75 | $225 |
+| **Shift Change** · Switchyard | 960 m | $125 | $375 |
+| **Afterimage** · Blackglass | 1,280 m | $200 | $600 |
+
+Returns include the original stake; a clean-driving bonus can add to the payout. The receipt separates entry cost, cash returned and net result.
+
+**Race hard, and own what you do.** A scrape is different from a deliberate ram. Repeated hostile contact brings penalties and retaliation from the rival you hit. Weapons break up the event, forfeit the pot and draw police attention. Crew reputation and individual grudges persist. Leaving the shift does not refund a paid entry. You can retire from the pause menu; discovered routes and results stay in the journal.
+
+[Street racing rules, systems and release notes](docs/street-racing.md) · [Dialogue and recording credits](docs/street-racing-audio.md)
+
 ### Step out and handle it
 
 Park, get out and meet people where they are. Answer the harbor phone. Walk up to a contact. Collect salvage yourself. Some jobs take you past a guarded gate: move behind cover, watch suspicion build, strike when there’s an opening and dodge the reply.

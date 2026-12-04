@@ -16,6 +16,7 @@ import { storyView } from './core/people-like-us';
 import { nightView } from './core/night-work';
 import { nightAvailable } from './core/night-director';
 import { crimeActor, crimeMapMarkers } from './core/city-crime';
+import { streetRaceView } from './core/street-racing';
 
 import { HOME, hasHomeKeys } from './safehouse';
 
@@ -143,6 +144,54 @@ export function drawMap(canvas: HTMLCanvasElement, state: GameState, route: Worl
     ctx.beginPath(); route.forEach((point, i) => i ? ctx.lineTo(x(point.x), z(point.z)) : ctx.moveTo(x(point.x), z(point.z))); ctx.stroke();
     const end = route.at(-1)!;
     mapSign('diamond', x(end.x), z(end.z), 19, '#ff98af');
+  }
+  // The director reveals a meet through proximity, never through opening the atlas.
+  const racing = streetRaceView(state);
+  if (racing) {
+    const race = racing.definition, run = racing.run;
+    const color = '#' + race.accent.toString(16).padStart(6, '0');
+    ctx.save();
+    if (run && run.phase !== 'escape' && run.phase !== 'finished') {
+      ctx.strokeStyle = color; ctx.lineWidth = full ? 2 : 3; ctx.globalAlpha = .65;
+      ctx.setLineDash(full ? [5 * symbolScale, 3 * symbolScale] : [5, 3]);
+      ctx.beginPath();
+      race.route.forEach((point, index) => index ? ctx.lineTo(x(point.x), z(point.z)) : ctx.moveTo(x(point.x), z(point.z)));
+      ctx.closePath(); ctx.stroke(); ctx.setLineDash([]); ctx.globalAlpha = 1;
+      const gate = racing.nextGate;
+      if (gate) {
+        const sx = x(gate.x), sz = z(gate.z), radius = (full ? 8 : 10) * symbolScale;
+        ctx.fillStyle = '#17151bed'; ctx.strokeStyle = color; ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.arc(sx, sz, radius, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+        ctx.fillStyle = '#fff1d7'; ctx.font = `bold ${Math.round(11 * symbolScale)}px monospace`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+        ctx.fillText(String((run.passed % race.route.length) + 1), sx, sz);
+      }
+      for (const rival of run.rivals) {
+        const car = state.vehicles.find(vehicle => vehicle.id === rival.vehicleId);
+        if (!car || rival.retired) continue;
+        const standing = racing.standings.find(driver => driver.id === rival.id);
+        const sx = x(car.x), sz = z(car.z);
+        ctx.fillStyle = '#17151b'; ctx.strokeStyle = rival.anger >= .68 ? '#ffab88' : color; ctx.lineWidth = 1.5;
+        ctx.beginPath(); ctx.arc(sx, sz, (full ? 6 : 7) * symbolScale, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+        ctx.fillStyle = '#f2e8d7'; ctx.font = `bold ${Math.round(9 * symbolScale)}px monospace`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+        ctx.fillText(String(standing?.place ?? ''), sx, sz);
+      }
+    }
+    if (!run || run.phase === 'countdown') {
+      const sx = x(race.meet.x), sz = z(race.meet.z), size = (full ? 18 : 22) * symbolScale;
+      ctx.fillStyle = '#1a171bed'; ctx.fillRect(sx - size / 2 - 3, sz - size / 2 - 3, size + 6, size + 6);
+      ctx.strokeStyle = color; ctx.lineWidth = 1.5; ctx.strokeRect(sx - size / 2 - 3, sz - size / 2 - 3, size + 6, size + 6);
+      for (let row = 0; row < 4; row++) for (let column = 0; column < 4; column++) {
+        if ((row + column) % 2 !== 0) continue;
+        ctx.fillStyle = color; ctx.fillRect(sx - size / 2 + column * size / 4, sz - size / 2 + row * size / 4, size / 4, size / 4);
+      }
+      if (full) {
+        ctx.font = `bold ${Math.round(10 * symbolScale)}px monospace`; ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+        const label = race.title.toUpperCase(), labelWidth = ctx.measureText(label).width;
+        ctx.fillStyle = '#18151bf0'; ctx.fillRect(sx + size / 2 + 8, sz - 11 * symbolScale, labelWidth + 10, 22 * symbolScale);
+        ctx.fillStyle = color; ctx.fillText(label, sx + size / 2 + 13, sz);
+      }
+    }
+    ctx.restore();
   }
   for (const vehicle of state.vehicles) {
     if (vehicle.role !== 'police' || state.wanted.phase === 'clear') continue;

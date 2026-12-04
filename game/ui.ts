@@ -12,6 +12,8 @@ import { PEOPLE_JOBS,storyJob } from './people-like-us';
 import { storyVisible } from './core/people-like-us';
 import { activeProtagonist } from './protagonists';
 import { RareUI } from './ui-rare';
+import { RacingUI } from './ui-racing';
+import { worldClock } from './world-clock';
 import { SCENE_TIMES, type OpeningScene } from './prologue-cues';
 import type { OpeningVoicePlayer } from './opening-voice';
 import { STREET_JOB_TURNS, STREET_TESTIMONY_TURNS, streetJobRecording, type StreetJobTurn } from './street-job-takes';
@@ -62,6 +64,7 @@ export class GameUI {
   readonly weaponStore: WeaponStoreView;
   storeWaypoint?: WeaponStore;
   private rare: RareUI;
+  private racing: RacingUI;
   private businesses: BusinessesView;
   screen: Screen = 'title';
   onAction: (action: string, value?: string) => void = () => {};
@@ -97,6 +100,7 @@ export class GameUI {
       switchCharacter: () => this.onAction('protagonist-switch'),
       leaveActivity: () => this.onAction('rare-leave'),
     });
+    this.racing = new RacingUI(root, () => this.onAction('race-leave'));
     this.refs['cabinet-filter'].addEventListener('change', () => { if (this.lastState) this.showCabinet(this.lastState); }, { signal: this.abort.signal });
     const actions = { accelerate: 'ACCELERATE / FORWARD', reverse: 'BRAKE / BACK', left: 'STEER / MOVE LEFT', right: 'STEER / MOVE RIGHT', handbrake: 'HANDBRAKE / DODGE', interact: 'ENTER / INTERACT', sprint: 'SPRINT', attack: 'FIRE / STRIKE (ALSO LEFT CLICK)', sneak: 'HOLD TO SNEAK', command: 'COMPANION FOLLOW / WAIT', reload: 'RELOAD', weaponCycle: 'NEXT WEAPON', locker: 'STREET WEAPON LOCKER', horn: 'HORN' };
     this.refs['binding-list'].innerHTML = Object.entries(actions).map(([action, name]) => `<div><span id="bind-label-${action}">${name}</span><button data-action="bind" data-value="${action}" id="bind-${action}" aria-labelledby="bind-label-${action} bind-${action}">${keyLabel(settings.bindings[action as keyof Bindings])}</button></div>`).join('');
@@ -491,6 +495,7 @@ export class GameUI {
     this.lastState = state; this.updateDialogue(dt,broadcast);
     if (this.screen === 'weapon-store') this.weaponStore.render(state);
     this.rare.update(state,this.screen);
+    this.racing.update(state, this.screen, gamepad ? 'Y' : keyLabel(this.settings.bindings.interact), this.refs['arsenal-menu'].hidden);
     if (this.bannerTime > 0 && this.screen === 'game') {
       this.bannerTime -= dt; if (this.bannerTime <= 0) this.refs['mission-banner'].hidden = true;
     }
@@ -510,7 +515,8 @@ export class GameUI {
       if (!offer || offer === 'ammo' && state.arsenal.reserve[ammo] >= AMMO[ammo].cap) this.locker.waypoint = undefined;
     }
     if (this.storeWaypoint?.county && !countyOpen(state)) this.storeWaypoint = undefined;
-    const waypoint = this.locker.waypoint, storeWaypoint = this.storeWaypoint;
+    const waypoint = state.racing.active ? undefined : this.locker.waypoint;
+    const storeWaypoint = state.racing.active ? undefined : this.storeWaypoint;
     const target = storeWaypoint?.position ?? waypoint ?? objective.target;
     this.refs['map-clear-supply'].hidden = !waypoint;
     if (waypoint) this.refs['map-clear-supply'].textContent = 'Clear route to ' + waypoint.place;
@@ -526,6 +532,7 @@ export class GameUI {
     const forecast = seasonNames[climate.season] + ' · ' + weatherNames[climate.weather];
     if (this.refs.forecast.textContent !== forecast) this.refs.forecast.textContent = forecast;
     this.refs['shift-date'].textContent = seasonMonths[climate.season];
+    this.refs['world-clock'].textContent = worldClock(state.time).label;
     this.refs.cash.textContent = money(state.player.cash);
     this.refs['objective-title'].textContent = objective.title; this.refs['objective-detail'].textContent = objective.detail.replace(/(\bpress\s+)E\b/gi, `$1${interactionKey}`);
     this.refs['objective-destination'].textContent = storeWaypoint ? 'BRASS & IRON · ' + storeWaypoint.name.toUpperCase()
@@ -711,6 +718,7 @@ export class GameUI {
 
   private updateJournal(state: GameState): void {
     this.rare.update(state,this.screen);
+    this.racing.update(state, this.screen, this.promptMode.startsWith('true:') ? 'Y' : keyLabel(this.settings.bindings.interact), this.refs['arsenal-menu'].hidden);
     if (this.screen === 'businesses') this.businesses.render(state);
     if (state.yard) {
       const objective = objectiveFor(state, WORLD);
@@ -772,5 +780,5 @@ export class GameUI {
       li.append(document.createTextNode(entry.text), status); return li;
     }));
   }
-  dispose(): void { this.locker.dispose(); this.weaponStore.dispose(); this.rare.dispose(); this.businesses.dispose(); this.abort.abort(); }
+  dispose(): void { this.locker.dispose(); this.weaponStore.dispose(); this.rare.dispose(); this.racing.dispose(); this.businesses.dispose(); this.abort.abort(); }
 }

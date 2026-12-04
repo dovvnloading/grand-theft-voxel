@@ -1,6 +1,7 @@
 import { HomeSoundscape, type InteriorFrame } from './home-soundscape';
 import { HomeFoley, type HomeFoleyCue } from './home-foley';
 import { OpeningVoicePlayer } from './opening-voice';
+import { RacingVoicePlayer, type RacingCaption } from './racing-voice';
 import { PALLET_LANDING_SECONDS } from './m11-yard';
 import { setMusicMuted, ThemeScore } from './theme-score';
 import { STREET_JOB_TURNS, streetJobRecording } from './street-job-takes';
@@ -120,6 +121,28 @@ const scores = {
 export class AudioEngine {
   opening?: OpeningVoicePlayer;
   theme?: ThemeScore;
+  private racing = new RacingVoicePlayer();
+  private lastRaceSignal = -Infinity;
+  get racingBusy(): boolean { return this.racing.busy; }
+  prepareRacing(): void { this.racing.prepare(); }
+  clearRacing(): void { this.racing.clear(); this.lastRaceSignal = -Infinity; }
+  racingCue(event: GameEvent, caption: RacingCaption, at?: Vec2): boolean {
+    const context = this.context, bus = this.effects;
+    const signal = event.key === 'racing_light' || event.key === 'racing_start' || event.key === 'racing_gate';
+    if (signal && context?.state === 'running' && bus && this.enabled && !this.paused && !this.disposed
+      && context.currentTime - this.lastRaceSignal > .08) {
+      const now = context.currentTime;
+      this.lastRaceSignal = now;
+      if (event.key === 'racing_start') {
+        this.tone(1046.5, now, .27, .07, 'sine', bus);
+        this.tone(1568, now + .025, .23, .028, 'sine', bus);
+      } else if (event.key === 'racing_light') this.tone(523.25, now, .12, .055, 'sine', bus);
+      else this.tone(1318.5, now, .055, .026, 'triangle', bus, 988);
+    }
+    if (event.key === 'racing_discovered' || event.key === 'racing_grid') this.prepareRacing();
+    this.city?.streetVoices.silence();
+    return this.racing.play(event, caption, at) || signal;
+  }
   private testimony?: OpeningVoicePlayer;
   private homeFoley?: HomeFoley;
   private homeRoom?:HomeSoundscape;
@@ -129,6 +152,7 @@ export class AudioEngine {
   private arsenal?: WeaponSoundBank;
   private city?: CitySoundBank;
   streetReaction(ped: StreetSpeaker, cue: string | NeighborLine, caption: (active:boolean)=>void): void {
+    if (this.racing.busy) return;
     void this.city?.streetVoices.react(ped,cue,caption);
   }
   prepareNight(id: string): void {
@@ -228,6 +252,10 @@ export class AudioEngine {
       } catch {
         // Audio is an enhancement: unavailable devices must not block play.
         this.dispose();
+        // The caption channel has no device dependency. Keep authored race
+        // dialogue available even when Web Audio initialization itself fails.
+        this.racing = new RacingVoicePlayer();
+        this.racing.setPaused(this.paused);
         return;
       }
     }
@@ -238,6 +266,7 @@ export class AudioEngine {
 
   setEnabled(enabled: boolean): void {
     this.enabled = enabled;
+    this.racing.update(!!this.opening?.scene || !!this.testimony?.scene, enabled);
     this.theme?.setEnabled(enabled);
     if (!enabled) { this.homeRoom?.pause(); this.clearCombatAudio(); this.arsenal?.silence(); this.city?.silence(); this.testimony?.stop(); }
     this.refreshMaster();
@@ -297,6 +326,7 @@ export class AudioEngine {
   setPaused(paused: boolean): void {
     if (this.paused === paused) return;
     this.paused = paused;
+    this.racing.setPaused(paused);
     this.theme?.setPaused(paused);
     if (paused) { this.clearCombatAudio(); this.sprintingOnFoot = false; }
     this.opening?.setPaused(paused);
@@ -307,12 +337,13 @@ export class AudioEngine {
   }
 
   update(frame: AudioFrame): void {
+    this.setPaused(frame.paused);
+    this.racing.update(!!frame.dialogueBusy || !!this.opening?.scene || !!this.testimony?.scene, this.enabled);
     const context = this.context;
     if (!context || context.state !== 'running' || this.disposed) return;
     const now = context.currentTime;
     const speed = clamp(Math.abs(frame.speed), 0, 90);
     const throttle = clamp(Math.abs(frame.throttle), 0, 1);
-    this.setPaused(frame.paused);
     const pump = this.enabled && !frame.paused ? frame.yardPump ?? 0 : 0;
     if (pump && !this.pumpGain && this.effects) {
       this.pumpGain = this.keep(context.createGain()); this.pumpGain.gain.value = 0;
@@ -364,7 +395,7 @@ export class AudioEngine {
       this.nextFootstep = now + (frame.sneaking ? .53 : frame.sprinting ? .24 : .36);
     }
 
-    const speaking = !!this.opening?.scene || !!this.testimony?.scene;
+    const speaking = !!this.opening?.scene || !!this.testimony?.scene || this.racing.speaking;
     city?.update({
       listener: listener!, inVehicle: frame.inVehicle, vehicleKind: frame.vehicleKind, vehicleBody: frame.vehicleBody, vehicleHealth: frame.vehicleHealth ?? 100,
       engineRevs: frame.engineRevs, engineRunning: frame.engineRunning, tireSlip: frame.tireSlip, engineFamily: frame.engineFamily, driving: frame.driving, emergency: frame.emergency,
@@ -372,7 +403,7 @@ export class AudioEngine {
       speed, throttle, handbrake: frame.handbrake, braking: frame.braking, puddle: frame.puddle, horn: frame.horn, rain: frame.rain ?? .62, wind: frame.wind ?? .46, wet: frame.wet ?? .9, snowCover: frame.snowCover,
       pursuit: frame.pursuit, patrol: frame.patrol, traffic: frame.traffic ?? [], station: frame.station, radioOn: !!frame.radioOn, speaking,
       flame: this.flame, spray: this.spray, panic: frame.panic, musician: frame.musician,
-      crowd: frame.crowd, sidewalk: frame.sidewalk, dialogueBusy: frame.dialogueBusy,
+      crowd: frame.crowd, sidewalk: frame.sidewalk, dialogueBusy: frame.dialogueBusy || this.racing.busy,
     }, dt);
     // A decoded recording replaces its procedural stand-in; the stand-in stays if a file never arrives.
     const recordedEngine = !!city?.ready(engineFor(frame.vehicleKind, frame.vehicleBody)) || !!city?.engineLayersReady(frame.engineFamily);
@@ -890,6 +921,8 @@ export class AudioEngine {
 
   /** Terminal cleanup, including voices that were scheduled but not yet played. */
   dispose(): void {
+    // A failed audio device can leave an unattached caption-only replacement.
+    this.racing.dispose();
     if (this.disposed) return;
     this.disposed = true;
     this.theme?.dispose();
@@ -932,6 +965,7 @@ export class AudioEngine {
     limiter.connect(this.master); this.homeOutput=limiter;
     this.opening = new OpeningVoicePlayer(context, limiter);
     this.opening.setPaused(this.paused);
+    this.racing.attach(context, limiter);
     const microphone = this.keep(context.createGain());
     microphone.gain.value = 1;
     microphone.connect(limiter);

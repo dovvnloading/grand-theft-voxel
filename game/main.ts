@@ -61,6 +61,7 @@ import { availableStations, stationById, type RadioStationId } from './radio-con
 import { districtAt } from './city-content';
 import { climateAt, climateLevel, SEASONS, stormPulse, surfaceLevel, WEATHER, windAt } from './climate';
 import { version } from '../package.json';
+import { streetRaceDefinition } from './street-racing-content';
 
 const SETTINGS_KEY = 'low-water:settings:v1';
 const root = document.querySelector<HTMLElement>('#app')!;
@@ -235,7 +236,7 @@ function businessIncomeRunning(): boolean {
 }
 function inventoryNeedsSave(): boolean {
   if (state.yard) return false;
-  return state.businesses.active !== null || state.businesses.revision !== storedBusinessRevision || state.time > storedBusinessTime && businessIncomeRunning() ||
+  return state.racing.active !== null || state.racing.meet !== null || state.businesses.active !== null || state.businesses.revision !== storedBusinessRevision || state.time > storedBusinessTime && businessIncomeRunning() ||
     state.rare.active !== null || state.rare.revision !== storedRareRevision || state.arsenal.inventoryRevision !== storedInventoryRevision || state.street.revision !== storedStreetRevision ||
     state.time - storedSupplyTime > 1 && Object.keys(state.arsenal.restockAt).length > 0;
 }
@@ -243,7 +244,7 @@ function saveCheckpoint(): void {
   if (state.yard && !state.retaliation) return;
   inventorySaveAt = performance.now();
   try {
-    if (state.businesses.active || state.rare.active || !protagonistSwitchReason(state)) captureCheckpoint(state, WORLD);
+    if (state.racing.active || state.businesses.active || state.rare.active || !protagonistSwitchReason(state)) captureCheckpoint(state, WORLD);
     storeCheckpoint(localStorage, state, WORLD, activeSavePrefix);
     if (state.retaliation && traceCheckpoints) performance.measure('m11.checkpoint.' + state.retaliation.stage, { start: inventorySaveAt });
     storedInventoryRevision = state.arsenal.inventoryRevision;
@@ -298,6 +299,7 @@ function screen(next: Screen): void {
 
 function begin(continuing: boolean, yard = false): void {
   stopCapture('Shift changed');
+  audio.clearRacing();
   activeSavePrefix = mercerChapter || rateChapter ? chapterPrefix : SAVE_PREFIX;
   if (continuing) {
     const loaded = readCheckpoint();
@@ -379,6 +381,7 @@ function openWeaponStore(id: string): void {
 
 function routeToWeaponStore(id?: string): void {
   if (!started || state.yard) return;
+  if (state.racing.active) { ui.notify('Finish or retire from the race before routing to a store.', 'AFTER HOURS', 5); return; }
   const branches = WEAPON_STORES.filter(branch => !branch.county || countyOpen(state));
   const branch = id ? branches.find(item => item.id === id) : [...branches].sort((a, b) =>
     Math.hypot(a.position.x - state.player.x, a.position.z - state.player.z) - Math.hypot(b.position.x - state.player.x, b.position.z - state.player.z))[0];
@@ -530,7 +533,7 @@ function handleAction(action: string, value?: string): void {
     if (started && inventoryNeedsSave()) saveCheckpoint();
     stopCapture('Returned to main menu'); started = false; input.yardControls = false;
     root.classList.remove('yard-rehearsal');
-    audio.theme?.clear(); ui.clearDialogue(!!state.yard); screen('title');
+    audio.clearRacing(); audio.theme?.clear(); ui.clearDialogue(!!state.yard); screen('title');
   }
   if (action === 'radio') toggleRadio();
   if (action === 'radio-menu' && started) screen('radio');
@@ -539,8 +542,8 @@ function handleAction(action: string, value?: string): void {
     if (station) { tuneRadio(station.id); screen('game'); }
   }
   if (action === 'protagonist-switch') changeProtagonist();
-  if (action === 'rare-leave' && leaveCurrentActivity(state, WORLD)) { ui.clearDialogue(); saveCheckpoint(); screen('game'); }
-  if (action === 'recover') { stopCapture('Checkpoint restored'); audio.theme?.clear(); if (state.rare.active) leaveCurrentActivity(state, WORLD); resetCheckpoint(state, WORLD, true); resumeInventory(); syncHeldWeapon(); renderer.snapToPlayer(state); completionPending = null; ui.clearDialogue(); screen('game'); }
+  if ((action === 'rare-leave' || action === 'race-leave') && leaveCurrentActivity(state, WORLD)) { audio.clearRacing(); ui.clearDialogue(); saveCheckpoint(); screen('game'); }
+  if (action === 'recover') { stopCapture('Checkpoint restored'); audio.clearRacing(); audio.theme?.clear(); if (state.rare.active || state.racing.active) leaveCurrentActivity(state, WORLD); resetCheckpoint(state, WORLD, true); resumeInventory(); syncHeldWeapon(); renderer.snapToPlayer(state); completionPending = null; ui.clearDialogue(); screen('game'); }
   if (action === 'skip-line') ui.skipLine();
   if (action === 'reload') location.reload();
   if (action === 'reset-bindings') { settings.bindings = { ...DEFAULT_BINDINGS }; ui.updateSettings(settings); applySettings(settings); }
@@ -622,6 +625,26 @@ function speakAtDock(cue: RateCue): void {
   ui.queueDialogue([rateLine(cue)],true,cue);
 }
 function handleEvent(event: GameEvent): void {
+  if (event.key.startsWith('race_pay_')) return;
+  if (event.key.startsWith('racing_')) {
+    if (event.key === 'racing_checkpoint') { saveCheckpoint(); return; }
+    const definition = event.ref ? streetRaceDefinition(event.ref) : undefined;
+    if (event.key === 'racing_discovered') { audio.prepareRacing(); audio.play('pager'); }
+    audio.racingCue(event, (text, speaker) => ui.streetCaption(text, speaker),
+      event.x === undefined || event.z === undefined ? undefined : { x: event.x, z: event.z });
+    if (event.type !== 'dialogue' && !['racing_countdown', 'racing_gate', 'racing_go', 'racing_clean_pass', 'racing_contact', 'racing_clean_bonus'].includes(event.key) && event.text)
+      ui.notify(event.text, definition?.title.toUpperCase() ?? 'AFTER HOURS', ['racing_result', 'racing_disqualified', 'racing_violence'].includes(event.key) ? 8 : 5);
+    if (event.key === 'racing_entered') {
+      ui.locker.waypoint = undefined; ui.storeWaypoint = undefined; state.trackHome = false;
+      state.city.trackedContractId = null; state.businesses.trackedId = null;
+      completionPending = null; ui.clearDialogue(); renderer.snapToPlayer(state);
+    }
+    if (event.key === 'racing_result') {
+      audio.play((event.value ?? 0) > 0 ? 'cash' : 'fail'); saveCheckpoint();
+    }
+    radioPriority = Math.max(radioPriority, 2);
+    return;
+  }
   if (event.key === 'weapon_store_open') { if (event.ref) openWeaponStore(event.ref); return; }
   if (event.key === 'weapon_store_blocked') { ui.notify(event.text ?? 'The counter is unavailable right now.', 'BRASS & IRON', 5); return; }
   if (event.key === 'exit_vehicle' && event.ref) {
@@ -1067,6 +1090,7 @@ function handleEvent(event: GameEvent): void {
   if (event.key === 'evidence_recovered') saveCheckpoint();
   if (event.key === 'checkpoint_recovered') {
     searchExchangeHeard = false; syncHeldWeapon();
+    audio.clearRacing();
     audio.theme?.clear();
     stopCapture('Checkpoint restored'); completionPending = null; renderer.snapToPlayer(state);
     if (!ui.workerRecoveryPlaying) ui.queueDialogue([], true);
@@ -1086,7 +1110,7 @@ function cityAudioContext(current: GameState, listener: { x: number; z: number }
   for (const car of current.vehicles) {
     if (car === vehicle) continue;
     const dx = car.x - listener.x, dz = car.z - listener.z, distance = dx * dx + dz * dz;
-    if ((car.role === 'traffic' || car.driver === 'mara' || car.driver === 'kian') && distance < 1764 && car.health > 0 && car.driver) {
+    if ((car.role === 'traffic' || car.driver === 'racer' || car.driver === 'mara' || car.driver === 'kian') && distance < 1764 && car.health > 0 && car.driver) {
       const model = resolveVehicleModel(car);
       const large = engineFamilyFor(model) === 'heavy-diesel';
       const driver = car.driver === 'traffic' ? car.traffic : undefined;
@@ -1228,7 +1252,7 @@ function frame(now: number): void {
   const radioStatus = carRadio.update({
     dt, station: activeRadioStation(), volume: settings.music, enabled: settings.radioEnabled, paused: audioPaused,
     inVehicle: !!vehicle && current.recoveryTimer <= 0, score: scoreActive,
-    priority: !!broadcast?.live || ui.dialogueBusy || radioPriority > 0 || current.wanted.phase !== 'clear' || current.campaign.stage === 'm03_escort' || current.campaign.stage === 'm03_return',
+    priority: !!broadcast?.live || ui.dialogueBusy || audio.racingBusy || radioPriority > 0 || current.wanted.phase !== 'clear' || current.campaign.stage === 'm03_escort' || current.campaign.stage === 'm03_return',
     district: vehicle ? districtAt(vehicle.x, vehicle.z)?.id : undefined,
   });
   ui.setRadio(radioStatus, settings.radioEnabled, !!vehicle && started);

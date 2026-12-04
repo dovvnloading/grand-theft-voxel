@@ -4,6 +4,7 @@ import type { CityUniforms } from './city-surfaces';
 import { Precipitation } from './precipitation';
 import type { TreeSite } from './seasonal-trees';
 import { makeCloudNoise } from './weather-map';
+import { worldClock } from '../world-clock';
 
 const color = (hex: number) => new THREE.Color(hex);
 const seasons = {
@@ -23,6 +24,7 @@ const fronts = {
 } satisfies Record<Weather, object>;
 
 const lerp = THREE.MathUtils.lerp;
+const nightSky = color(0x344d72), nightAir = color(0x1c2d45), moonlight = color(0xa6c8ed);
 
 export class Atmosphere {
   private readonly fog = new THREE.Fog(0x738198, 145, 410);
@@ -46,6 +48,7 @@ export class Atmosphere {
   update(frame: ClimateFrame, time: number, focus: THREE.Vector3, viewHeight: number, pixelHeight: number, low: boolean, still: boolean, steady: boolean): void {
     const a = seasons[frame.previousSeason], b = seasons[frame.season], t = frame.blend;
     const from = fronts[frame.previousWeather], to = fronts[frame.weather], tint = lerp(from.tint, to.tint, t);
+    const darkness = worldClock(time).darkness;
     const clock = still ? 0 : time, wind = windAt(frame, clock);
     const rain = climateLevel(frame, 'rain'), snow = climateLevel(frame, 'snow'), haze = climateLevel(frame, 'haze');
     const u = this.city;
@@ -56,22 +59,25 @@ export class Atmosphere {
     u.uLitter.value = (u.uSeason.value.x + u.uSeason.value.z * .83) * (1 - u.uSnowCover.value);
     u.uRain.value = still ? 0 : rain; u.uWind.value = wind; u.uWeatherTime.value = clock;
     u.uCloudOffset.value.set(-clock * .0036, -clock * .0011);
-    u.uCloudShadow.value = lerp(from.shadow, to.shadow, t);
+    u.uCloudShadow.value = lerp(from.shadow, to.shadow, t) * (1 - darkness * .7);
     u.uKeyDirection.value.copy(a.sun).lerp(b.sun, t).normalize();
     u.uSunSpread.value = .048 + climateLevel(frame, 'cloud') * .21 + haze * .04;
 
     this.fog.color.copy(a.fog).lerp(b.fog, t).lerp(this.mixColor.copy(from.air).lerp(to.air, t), tint);
+    this.fog.color.lerp(nightAir, darkness * .86);
     this.fog.near = 202 - haze * 47; this.fog.far = 456 - haze * 162;
     u.uHarborSky.value.copy(this.fog.color);
     this.mist = lerp(from.banks, to.banks, t);
     this.sky.color.copy(a.sky).lerp(b.sky, t).lerp(this.mixColor.copy(from.sky).lerp(to.sky, t), tint);
-    this.sky.intensity = lerp(from.fill, to.fill, t);
-    this.scene.environmentIntensity = .47 + rain * .12;
+    this.sky.color.lerp(nightSky, darkness * .72);
+    this.sky.intensity = lerp(lerp(from.fill, to.fill, t), .62, darkness);
+    this.scene.environmentIntensity = lerp(.47 + rain * .12, .24 + rain * .05, darkness);
     this.sun.color.copy(a.key).lerp(b.key, t).lerp(this.mixColor.copy(from.key).lerp(to.key, t), tint);
+    this.sun.color.lerp(moonlight, darkness);
     const flash = still || steady ? 0 : stormPulse(frame, time);
-    this.sun.intensity = lerp(from.sun, to.sun, t) + 1.05 * flash;
+    this.sun.intensity = lerp(lerp(from.sun, to.sun, t), .68 - climateLevel(frame, 'cloud') * .22, darkness) + 1.05 * flash;
     this.sky.intensity += flash * .30;
-    this.rim.visible = !low; this.rim.intensity = .50 + flash * .56;
+    this.rim.visible = !low; this.rim.intensity = lerp(.50, .32, darkness) + flash * .56;
     this.particles.update(focus, clock, wind, pixelHeight / viewHeight, rain, snow, u.uLitter.value, low, still);
   }
 

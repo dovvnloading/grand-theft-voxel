@@ -35,6 +35,7 @@ import { CrownYardSet } from './m11-yard';
 import { yardFloorFor } from '../retaliation-rate';
 import { activeProtagonist } from '../protagonists';
 import { RareEventSet, rareActor, rareAppearance, dressRareActor, poseRareActor, updateRareActorEquipment } from './rare-events';
+import { StreetRacingSet } from './street-racing';
 import { ViolenceEffects, type BloodIntensity } from './violence-effects';
 import { VehicleEffects } from './vehicle-effects';
 import { ArchiveOverpassDeck } from './archive-overpass';
@@ -165,6 +166,7 @@ export class GameRenderer {
   private nightProps = createNightProps(this.scene);
   private peopleProps = createNightProps(this.scene,true);
   private rareProps = new RareEventSet(this.scene);
+  private racingProps = new StreetRacingSet(this.scene);
   private crimeProps = createCrimeProps(this.scene, model => this.lighting.apply(model));
   private storyContacts = new Map<keyof typeof CAMPAIGN_CONTACTS, THREE.Group>();
   private encounterActors = new Map<string, EncounterView>();
@@ -835,6 +837,7 @@ export class GameRenderer {
     this.nightProps.update(state, this.focus, titleMode, this.reducedMotion, dt);
     this.peopleProps.update(state, this.focus, titleMode, this.reducedMotion, dt);
     this.rareProps.update(state,this.focus,titleMode,this.reducedMotion,this.viewHeight/Math.max(1,this.container.clientHeight),this.camera);
+    this.racingProps.update(state, this.focus, titleMode || !!state.yard);
     this.crimeProps.update(state, titleMode || !!state.yard);
     this.updateStoryContacts(state);
     this.updateEncounterActors(state, dt, alpha, titleMode);
@@ -949,7 +952,7 @@ export class GameRenderer {
     this.violenceEffects.dispose();
     this.vehicleEffects.dispose();
     this.actors.forEach(disposeModel); this.actors.clear();
-    this.streetLife.dispose(); this.activityMarkers.dispose(); this.nightProps.dispose(); this.peopleProps.dispose(); this.rareProps.dispose(); this.crimeProps.dispose(); this.weapons.dispose();
+    this.streetLife.dispose(); this.activityMarkers.dispose(); this.nightProps.dispose(); this.peopleProps.dispose(); this.rareProps.dispose(); this.racingProps.dispose(); this.crimeProps.dispose(); this.weapons.dispose();
     this.storyContacts.forEach(disposeModel); this.storyContacts.clear();
     this.chapterContacts.forEach(disposeModel); this.chapterContacts.clear();
     this.encounterActors.forEach(view => disposeModel(view.group)); this.encounterActors.clear();

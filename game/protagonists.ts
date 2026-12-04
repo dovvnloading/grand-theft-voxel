@@ -17,6 +17,7 @@ export function activeProtagonist(s: GameState): Protagonist {
 }
 
 export function protagonistSwitchReason(s: GameState): string | null {
+  if (s.racing?.active) return 'Finish or leave the street race before switching characters.';
   if (s.rare?.active) return 'Finish or leave this activity before switching characters.';
   if (crimePlayerBusy(s)) return 'Resolve the street incident before switching characters.';
   if (s.yard || s.night.active || s.city.active || s.sideJob.active || !cityCanStart(s))

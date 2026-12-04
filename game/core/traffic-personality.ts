@@ -23,6 +23,8 @@ export interface TrafficProfile {
 }
 
 export interface TrafficDriverState {
+  /** Admission granted only when an authored race hands its driver back to traffic. */
+  raceDeparture?: boolean;
   profile: TrafficProfile;
   mood: TrafficMood;
   anger: number;
@@ -102,7 +104,8 @@ function profileFor(seed: number, id: string): TrafficProfile {
 /** Authored escapes and ambulance arrivals share a driver tag, but not civilian free will. */
 export function isAmbientTrafficDriver(car: VehicleState): boolean {
   return car.driver === 'traffic' && car.role === 'traffic'
-    && (/^traffic-\d+$/.test(car.id) || countyCruiseSpeed(car.id) !== undefined);
+    && (/^traffic-\d+$/.test(car.id) || countyCruiseSpeed(car.id) !== undefined
+      || car.traffic?.raceDeparture === true && /^street-race-\d+-[a-z0-9]+-(switch|dime|fuse)$/.test(car.id));
 }
 
 export function ensureTrafficDriver(s: GameState, car: VehicleState): TrafficDriverState {
