@@ -509,11 +509,10 @@ export function captureCheckpoint(s: GameState, w: WorldDefinition) {
   const rareProgress = snapshotRare(s, v => snapshotVehicle(v, recoveryFloor(v)));
   const countyProgress = countySnapshot(s, recoveryFloor);
   if(s.regional?.ride){const ride=s.vehicles.find(v=>v.id===s.regional!.ride);if(!ride||ride.health<=0)return;s.regional.transport=snapshotVehicle(ride,1);}
-  // The current player's car already has a canonical recovery snapshot. Additional
-  // character transport belongs only to the other lead, including M11's handoff.
-  const controlling = activeProtagonist(s);
-  const protagonistVehicles = s.vehicles.filter(v => Object.entries(s.protagonists.poses)
-    .some(([owner, pose]) => owner !== controlling && pose.vehicleId === v.id)).map(v => snapshotVehicle(v, recoveryFloor(v)));
+  // A scripted handoff can put Kian on foot while his own car is still parked across town.
+  const parkedLeadCars = new Set(Object.values(s.protagonists.poses).map(pose => pose.vehicleId));
+  const protagonistVehicles = s.vehicles.filter(v => v !== car && parkedLeadCars.has(v.id))
+    .map(v => snapshotVehicle(v, recoveryFloor(v)));
   const reserved = new Set([
     s.regional?.ride, ...rareProgress.vehicles.map(v => v.id), ...protagonistVehicles.map(v => v.id),
     ...s.vehicles.filter(v => campaignCar(v.id)).map(v => v.id),

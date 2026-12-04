@@ -14,6 +14,7 @@ import { MARR_MODEL } from '../game/m05-content';
 import type { GameInput, GameState, Vec2 } from '../game/core/types';
 import { DOCK, gateStops, rateOnFootKian, type Gate } from '../game/retaliation-rate';
 import { SHORT_LINE, WIDE_LINE, YARD } from '../game/m11-yard';
+import { findStreetRoute } from '../game/navigation';
 import { WORLD } from '../game/world';
 
 function tick(s: GameState, input: Partial<GameInput> = {}, seconds = FIXED_STEP) {
@@ -124,7 +125,10 @@ function sale(s: GameState, choice:'wages'|'lease') {
   const cash = s.player.cash;
   park(s, DOCK.shops); tick(s);
   assert.equal(s.retaliation!.stage, 'clinic');
-  park(s, DOCK.clinic); use(s, /night shift/);
+  const curb=objectiveFor(s,WORLD).target!;
+  assert.ok(findStreetRoute(s.player,curb,rateCollisionWorld(s,WORLD)).length>=2);
+  assert.ok(Math.hypot(curb.x-DOCK.clinic.x,curb.z-DOCK.clinic.z)<12);
+  park(s, curb); use(s, /night shift/);
   assert.equal(s.retaliation!.stage, 'exchange');
   park(s, DOCK.exchange); use(s, /Unload/);
   assert.equal(s.player.vehicleId,null);
@@ -192,6 +196,26 @@ test('the sidewalk streetlight stops both a walker and the Crown truck', () => {
   tick(s, {throttle: 1}, 1.6);
   assert.ok(truck.x > lamp.x - 6 && truck.x < lamp.x - 2.5);
   assert.ok((vehicleObstacleContact(truck, lamp)?.depth ?? 0) < .001);
+});
+
+test('the gate handoff saves both Kian on foot at Crown and the wagon he parked on his previous shift',()=>{
+  let s=createRetaliationChapter(WORLD);
+  const wagon=s.vehicles.find(v=>v.role==='parked' && !v.driver && !['starter','crown',s.sideJob.carId].includes(v.id))!;
+  assert.ok(wagon);
+  wagon.health=83;wagon.driver='kian';
+  Object.assign(s.protagonists.poses.kian,{x:wagon.x,z:wagon.z,heading:wagon.heading,vehicleId:wagon.id});
+  tick(s);
+  walkTo(s,DOCK.terms);use(s,/without a release/);
+  assert.equal(s.retaliation?.stage,'gate');
+  for(let i=0;i<2;i++){
+    const resumed=restoreSave(serializeSave(s),WORLD);
+    assert.equal(resumed.player.vehicleId,null);
+    assert.equal(resumed.protagonists.poses.kian.vehicleId,wagon.id);
+    assert.equal(resumed.vehicles.find(v=>v.id===wagon.id)?.health,83);
+    assert.equal(resumed.retaliation?.stage,'gate');
+    captureCheckpoint(resumed,WORLD);
+    s=resumed;
+  }
 });
 
 test('Mara drives the wide loop from the staffed gate and settles the wage envelopes once',()=>{

@@ -1,6 +1,7 @@
 import { inheritRegionalAccess } from '../regions/world';
 import { highView, isBoardingHigh } from './high-water';
 import { PLACES } from '../regions/chapter';
+import { LOW_WARD_CLINIC_CURB } from '../city-content';
 import { DOCK, RATE_STAGES, WATCH_POSTS, isCrownWatch, freightValue, gateStops, newRate, rateAvailable, yardFloorFor, type DockStop, type Gate, type RateStage } from '../retaliation-rate';
 import { atDockThreshold, YARD, YARD_RAILS } from '../m11-yard';
 import { clearFootSegment, FOOT_RADIUS } from './foot-navigation';
@@ -103,7 +104,7 @@ export function rateObjective(s:GameState):Objective|null {
   }
   const alternative:readonly DockStop[]=stage==='gate' ? gateStops(s) : stage==='books' ? ['wages','lease'] : [key];
   const nearest=alternative.reduce<DockStop>((best,k)=>distance(s.player,DOCK[k])<distance(s.player,DOCK[best])?k:best,alternative[0]);
-  return {title,detail,target:stage==='cab' && truck?truck:DOCK[nearest],label:DOCK[nearest].label,progress};
+  return {title,detail,target:stage==='cab' && truck?truck:stage==='clinic'?LOW_WARD_CLINIC_CURB:DOCK[nearest],label:DOCK[nearest].label,progress};
 }
 function availableStop(s:GameState,w:WorldDefinition):DockStop|undefined {
   if(!open(s))return;

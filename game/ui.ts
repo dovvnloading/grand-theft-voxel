@@ -847,7 +847,8 @@ export class GameUI {
       const routeMode = flight ? 'air' : vehicle ? 'road' : 'walk';
       if (destinationChanged || routeMode !== this.routeMode || this.routeAge > 1.25 || !this.routeOrigin || Math.hypot(position.x - this.routeOrigin.x, position.z - this.routeOrigin.z) > 7) {
         const regionWorld=playableWorld(state,WORLD);
-        const world=state.regional?.beat==='done'?rateCollisionWorld(state,regionWorld):regionWorld;
+        const dockApproach=state.retaliation?.stage==='cab'||state.retaliation?.stage==='clinic';
+        const world=state.regional?.beat==='done'||dockApproach?rateCollisionWorld(state,regionWorld):regionWorld;
         const onCityStreets=(p:Vec2)=>p.x<=COUNTY_EDGE&&p.z>=WORLD.bounds.minZ&&p.z<=WORLD.bounds.maxZ;
         const localWalk=target && !vehicle && (onCityStreets(position)&&onCityStreets(target) || Math.hypot(position.x-target.x,position.z-target.z)<100);
         const bayRoute=!!target&&!waypoint&&!storeWaypoint&&!!state.friday&&['load','settle','practice'].includes(state.friday.stage);

@@ -68,10 +68,12 @@ export function protagonistSwitchReason(s: GameState): string | null {
 }
 
 export function rememberProtagonist(s: GameState): void {
-  if (!s.protagonists || s.yard || rateOnFootKian(s)) return;
-  const car = s.vehicles.find(v => v.id === s.player.vehicleId);
-  s.protagonists.poses[s.protagonists.active] = { x: car?.x ?? s.player.x, z: car?.z ?? s.player.z,
-    heading: car?.heading ?? s.player.heading, health: s.player.health, vehicleId: car && car.health > 0 ? car.id : null };
+  if (!s.protagonists) return;
+  if (!s.yard && !rateOnFootKian(s)) {
+    const car = s.vehicles.find(v => v.id === s.player.vehicleId);
+    s.protagonists.poses[s.protagonists.active] = { x: car?.x ?? s.player.x, z: car?.z ?? s.player.z,
+      heading: car?.heading ?? s.player.heading, health: s.player.health, vehicleId: car && car.health > 0 ? car.id : null };
+  }
   for (const pose of Object.values(s.protagonists.poses)) {
     if (pose.vehicleId && !s.vehicles.some(v => v.id === pose.vehicleId && v.health > 0)) pose.vehicleId = null;
   }

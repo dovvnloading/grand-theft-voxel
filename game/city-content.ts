@@ -1,6 +1,7 @@
 /** Vesper Bay's public geography. East Quay remains part of Breakwater;
  * story contacts and interiors can gate progression without closing the roads. */
 export type CityDistrictId = 'breakwater' | 'low-ward' | 'switchyard' | 'municipal-core' | 'crown-hill' | 'blackglass';
+export const LOW_WARD_CLINIC_CURB = { x: -360, z: -248 } as const;
 export interface CityBounds { minX: number; maxX: number; minZ: number; maxZ: number }
 export interface CityDistrict {
   id: CityDistrictId; name: string; description: string; bounds: CityBounds; color: number;

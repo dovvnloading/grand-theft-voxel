@@ -1,6 +1,6 @@
 import type { Vec2 } from '../core/types';
 import type { NightPropKind } from '../night-work';
-import { CITY_LANDMARKS } from '../city-content';
+import { CITY_LANDMARKS, LOW_WARD_CLINIC_CURB } from '../city-content';
 import { at, frontDoorX, upper } from './atlas';
 import { EXCHANGE_PAVEMENT, ICE_DOOR } from './coast-and-charter';
 
@@ -20,7 +20,7 @@ const companyCottage = upper.lots.find(lot => lot.id === 'upper-clay2')!;
 const companyDoor = at(frontDoorX(companyCottage), companyCottage.z + companyCottage.front * (companyCottage.depth / 2 + 1.6));
 const clinicEntrance=frontage('low-ward-clinic');
 export const A = {
-  ice: ICE_DOOR, iceBay: at(1822,371), clinic: at(clinicEntrance.x+3.6,clinicEntrance.z-3), clinicBay: at(-360,-248),
+  ice: ICE_DOOR, iceBay: at(1822,371), clinic: at(clinicEntrance.x+3.6,clinicEntrance.z-3), clinicBay: LOW_WARD_CLINIC_CURB,
   clinicLedger: at(-356,-254), nightSlip: at(-364,-254), supply: frontage('canal-market'),
   exchange: EXCHANGE_PAVEMENT, title: frontage('title-office'), staff: at(32,-652), guard: at(48,-652),
   clerk: at(33,-649), exit: at(40,-639), ada: frontage('vesper-radio'),
