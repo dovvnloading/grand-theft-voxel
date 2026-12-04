@@ -1502,9 +1502,116 @@ export function createVehicleMesh(kind: VehicleMeshKind, color?: number, modelId
   return g;
 }
 
+interface MaraGarmentFit {
+  shoulder: number; waist: number; hip: number; depth: number; arm: number; leg: number;
+}
+
+/** Cut is part of the garment: a loose flight jacket should never fit like a suit. */
+function maraGarmentFit(outfit?: ClothingOutfit): MaraGarmentFit {
+  switch (outfit?.silhouette) {
+    case 'hoodie': case 'varsity': case 'flight': case 'colorblock': case 'overcoat':
+      return { shoulder: .93, waist: .91, hip: .98, depth: .98, arm: .95, leg: .98 };
+    case 'utility': case 'shearling': case 'waxed': case 'fisherman':
+      return { shoulder: .91, waist: .87, hip: .97, depth: .96, arm: .92, leg: .96 };
+    case 'tailored': case 'turtleneck': case 'double-breasted': case 'evening':
+      return { shoulder: .88, waist: .77, hip: .95, depth: .92, arm: .86, leg: .94 };
+    case 'trench':
+      return { shoulder: .90, waist: .82, hip: .97, depth: .95, arm: .90, leg: .96 };
+    default:
+      return { shoulder: .89, waist: .82, hip: .95, depth: .94, arm: .88, leg: .95 };
+  }
+}
+
+function maraTorsoWidth(y: number, fit: MaraGarmentFit): number {
+  if (y < 1.06) return THREE.MathUtils.lerp(fit.hip, fit.waist, THREE.MathUtils.clamp((y - .82) / .24, 0, 1));
+  return THREE.MathUtils.lerp(fit.waist, fit.shoulder, THREE.MathUtils.clamp((y - 1.06) / .27, 0, 1));
+}
+
+/** Fit construction panels before baking, keeping pockets, seams and plackets on the cloth. */
+function maraPanel(g: THREE.Group, fit: MaraGarmentFit, material: THREE.Material,
+  x: number, y: number, z: number, w: number, h: number, d: number, tilt = 0, name?: string): THREE.Mesh {
+  // Caps retain their authored volume around Mara's short hair.
+  if (y > 1.62) { const mesh = box(g, material, x, y, z, w, h, d, name); mesh.rotation.z = tilt; return mesh; }
+  const add = (center: number, height: number) => {
+    const width = maraTorsoWidth(center, fit);
+    const mesh = box(g, material, x * width, center, z * fit.depth, w * width, height, d * fit.depth, name);
+    mesh.rotation.z = tilt; return mesh;
+  };
+  // Broad coat bodies have a shoulder, waist and hip instead of hiding the fit inside one cuboid.
+  if (w >= .48 && h >= .30 && Math.abs(x) < .08 && !tilt && y + h / 2 < 1.63) {
+    const low = y - h / 2, high = y + h / 2;
+    const cuts = [low, ...[.94, 1.19].filter(cut => cut > low && cut < high), high];
+    let mesh!: THREE.Mesh;
+    for (let i = 1; i < cuts.length; i++) mesh = add((cuts[i - 1] + cuts[i]) / 2, cuts[i] - cuts[i - 1]);
+    return mesh;
+  }
+  return add(y, h);
+}
+
+/** The authored portrait: adult angular face, short swept dark bob, exposed right ear. */
+function createMaraHead(g: THREE.Group, skin: THREE.MeshStandardMaterial, hair: THREE.MeshStandardMaterial): void {
+  const faceShadow = new THREE.MeshStandardMaterial({ color: new THREE.Color(skin.color).multiplyScalar(.77), roughness: .95 });
+  const eyes = new THREE.MeshStandardMaterial({ color: 0x292a28, roughness: .9 });
+  const hairPlane = new THREE.MeshStandardMaterial({ color: 0x403632, roughness: .96 });
+  box(g, skin, 0, 1.49, .015, .205, .18, .225, 'mara-neck');
+  box(g, skin, 0, 1.735, -.015, .385, .285, .375, 'mara-face');
+  box(g, skin, 0, 1.585, -.03, .315, .17, .335, 'mara-jaw');
+  box(g, skin, 0, 1.51, -.035, .245, .075, .285, 'mara-chin');
+  for (const side of [-1, 1]) {
+    box(g, skin, side * .15, 1.655, -.19, .07, .075, .045, 'mara-cheek');
+    box(g, skin, side * .205, 1.69, .005, .055, .105, .085, 'mara-ear');
+    box(g, eyes, side * .085, 1.748, -.211, .043, .023, .015, 'mara-eye');
+    box(g, hair, side * .086, 1.787, -.213, .068, .015, .017, 'mara-brow').rotation.z = side * .09;
+  }
+  box(g, skin, 0, 1.692, -.237, .065, .105, .085, 'mara-nose');
+  box(g, faceShadow, 0, 1.582, -.204, .082, .016, .012, 'mara-mouth');
+  box(g, faceShadow, 0, 1.535, -.187, .065, .012, .012, 'mara-chin-plane');
+  // Broken planes across the crown and forelock read from the street and the front fitting view.
+  box(g, hair, -.005, 1.904, .035, .445, .15, .445, 'mara-crown');
+  box(g, hair, -.08, 1.95, .025, .28, .075, .39, 'mara-crown-layer').rotation.z = -.09;
+  box(g, hair, -.03, 1.855, -.192, .30, .12, .105, 'mara-swept-fringe').rotation.z = -.18;
+  box(g, hair, .135, 1.85, -.183, .16, .12, .11, 'mara-forelock').rotation.z = .22;
+  box(g, hair, -.21, 1.742, .045, .105, .32, .325, 'mara-bob-left').rotation.z = -.055;
+  box(g, hair, .215, 1.805, .06, .09, .18, .29, 'mara-tucked-temple');
+  box(g, hair, 0, 1.72, .185, .43, .29, .17, 'mara-bob-back');
+  box(g, hair, .145, 1.59, .155, .18, .12, .21, 'mara-nape-right').rotation.z = -.13;
+  box(g, hair, -.12, 1.585, .17, .19, .10, .20, 'mara-nape-left').rotation.z = .13;
+  box(g, hairPlane, -.105, 1.981, -.025, .18, .018, .25, 'mara-crown-plane').rotation.z = -.09;
+  box(g, hairPlane, -.075, 1.905, -.247, .17, .018, .012, 'mara-fringe-plane').rotation.z = -.18;
+}
+
+function dressMaraWorkwear(g: THREE.Group, fit: MaraGarmentFit, pivots: THREE.Group[],
+  cloth: THREE.MeshStandardMaterial, shoes: THREE.MeshStandardMaterial): void {
+  const shirt = new THREE.MeshStandardMaterial({ color: 0x929897, roughness: .95 });
+  const seam = new THREE.MeshStandardMaterial({ color: 0x626969, roughness: .95 });
+  const dark = new THREE.MeshStandardMaterial({ color: 0x30383a, roughness: .96 });
+  const metal = new THREE.MeshStandardMaterial({ color: 0x9d9d8c, roughness: .68 });
+  const p = (material: THREE.Material, x: number, y: number, z: number, w: number, h: number, d: number, tilt = 0) =>
+    maraPanel(g, fit, material, x, y, z, w, h, d, tilt);
+  p(shirt, 0, 1.32, -.215, .24, .28, .04);
+  for (const side of [-1, 1]) {
+    p(cloth, side * .16, 1.41, -.235, .20, .16, .065, side * .30);
+    p(dark, side * .21, 1.23, -.215, .19, .19, .035);
+    p(cloth, side * .21, 1.30, -.239, .20, .055, .035);
+    p(metal, side * .21, 1.29, -.26, .027, .025, .015);
+    p(seam, side * .205, .96, -.217, .18, .022, .025, side * .13);
+  }
+  p(dark, .035, 1.09, -.215, .05, .54, .035);
+  p(metal, .027, 1.085, -.239, .018, .52, .017);
+  p(dark, 0, .795, 0, .68, .075, .42);
+  for (const index of [0, 2]) box(pivots[index], dark, 0, -.405, 0, .22, .09, .29);
+  for (const index of [1, 3]) {
+    const leg = pivots[index];
+    box(leg, shoes, 0, -.55, .005, .27, .23, .32);
+    box(leg, dark, 0, -.746, -.075, .285, .028, .445);
+    box(leg, seam, 0, -.635, -.264, .20, .027, .023);
+    for (let i = 0; i < 3; i++) box(leg, metal, 0, -.49 - i * .04, -.161, .105, .012, .017);
+  }
+}
+
 /** Garment seams and panels are baked into the original rig, including moving cuffs and coat tails. */
 function dressRetailOutfit(g: THREE.Group, outfit: ClothingOutfit, pivots: THREE.Group[],
-  cloth: THREE.MeshStandardMaterial, trousers: THREE.MeshStandardMaterial, shoes: THREE.MeshStandardMaterial): void {
+  cloth: THREE.MeshStandardMaterial, trousers: THREE.MeshStandardMaterial, shoes: THREE.MeshStandardMaterial, maraFit?: MaraGarmentFit): void {
   const accent = new THREE.MeshStandardMaterial({ color: outfit.colors.trim, roughness: .88 });
   const shade = new THREE.MeshStandardMaterial({ color: new THREE.Color(outfit.colors.top).multiplyScalar(.68), roughness: .95 });
   const stitch = new THREE.MeshStandardMaterial({ color: new THREE.Color(outfit.colors.top).lerp(new THREE.Color(0xf3e4c9), .38), roughness: .95 });
@@ -1513,6 +1620,7 @@ function dressRetailOutfit(g: THREE.Group, outfit: ClothingOutfit, pivots: THREE
   const [leftArm, leftLeg, rightArm, rightLeg] = pivots;
   const arms = [leftArm, rightArm], legs = [leftLeg, rightLeg];
   const p = (material: THREE.Material, x: number, y: number, z: number, w: number, h: number, d: number, tilt = 0) => {
+    if (maraFit) return maraPanel(g, maraFit, material, x, y, z, w, h, d, tilt);
     const part = box(g, material, x, y, z, w, h, d); part.rotation.z = tilt; return part;
   };
   const collar = (material: THREE.Material, width = .19, height = .13) => {
@@ -1724,28 +1832,34 @@ function dressRetailOutfit(g: THREE.Group, outfit: ClothingOutfit, pivots: THREE
   for (const material of [accent, shade, stitch, ivory, metal]) if (!used.has(material)) material.dispose();
 }
 
-/** Mara's ochre jacket, dark hair and asymmetric shoulder bag remain legible from above. */
 export type StreetWardrobe = 'slicker' | 'clinic' | 'fighter' | 'headphones' | 'coat' | 'overalls' | 'apron' | 'suit' | 'bomber' | 'hood';
-export function createCharacterMesh(color = 0xbda16b, variant: 'mara' | 'guard' | 'officer' | 'patrol' | 'worker' | 'civilian' = 'mara', wardrobe?: StreetWardrobe, skinTone = 0xc59a7d, outfit?: ClothingOutfit): THREE.Group {
+/** Identity is explicit: legacy contacts also use the default costume variant. */
+export function createCharacterMesh(color = 0xbda16b, variant: 'mara' | 'guard' | 'officer' | 'patrol' | 'worker' | 'civilian' = 'mara', wardrobe?: StreetWardrobe, skinTone = 0xc59a7d, outfit?: ClothingOutfit, identity?: 'mara'): THREE.Group {
   const g = new THREE.Group(); g.name = 'character';
+  const maraFit = identity === 'mara' ? maraGarmentFit(outfit) : undefined;
   const cloth = new THREE.MeshStandardMaterial({ color: outfit?.colors.top ?? color, roughness: 0.92 });
-  const trousers = new THREE.MeshStandardMaterial({ color: outfit?.colors.trousers ?? 0x273b40, roughness: 0.9 });
-  const footwear = outfit ? new THREE.MeshStandardMaterial({ color: outfit.colors.shoes, roughness: .8 }) : rubber;
+  const trousers = new THREE.MeshStandardMaterial({ color: outfit?.colors.trousers ?? (maraFit ? 0x2a3337 : 0x273b40), roughness: 0.9 });
+  const footwear = outfit || maraFit ? new THREE.MeshStandardMaterial({ color: outfit?.colors.shoes ?? 0x302c29, roughness: .8 }) : rubber;
   const sleeve = outfit && (outfit.silhouette === 'utility' || outfit.silhouette === 'varsity')
     ? new THREE.MeshStandardMaterial({ color: outfit.colors.trim, roughness: .9 }) : cloth;
   const skin = new THREE.MeshStandardMaterial({ color: skinTone, roughness: 0.94 });
   const hair = new THREE.MeshStandardMaterial({ color: 0x302b2a, roughness: 0.95 });
   const pivots: THREE.Group[] = [];
-  box(g, cloth, 0, 1.12, 0, 0.66, 0.7, 0.4, 'torso');
-  box(g, skin, 0, 1.69, -0.025, 0.43, 0.44, 0.43);
-  box(g, hair, 0, 1.89, 0.02, 0.47, 0.16, 0.46);
-  if (variant === 'mara') {
-    box(g, hair, 0, 1.68, 0.2, 0.44, 0.36, 0.12);
-    box(g, hair, 0, 1.48, 0.26, 0.22, 0.24, 0.17);
+  if (maraFit) {
+    maraPanel(g, maraFit, cloth, 0, 1.12, 0, .66, .7, .4, 0, 'torso');
+    createMaraHead(g, skin, hair);
+  } else {
+    box(g, cloth, 0, 1.12, 0, 0.66, 0.7, 0.4, 'torso');
+    box(g, skin, 0, 1.69, -0.025, 0.43, 0.44, 0.43);
+    box(g, hair, 0, 1.89, 0.02, 0.47, 0.16, 0.46);
+    if (variant === 'mara') {
+      box(g, hair, 0, 1.68, 0.2, 0.44, 0.36, 0.12);
+      box(g, hair, 0, 1.48, 0.26, 0.22, 0.24, 0.17);
+    }
+    box(g, skin, 0, 1.67, -0.26, 0.15, 0.12, 0.1);
   }
-  box(g, skin, 0, 1.67, -0.26, 0.15, 0.12, 0.1);
   for (const side of [-1, 1]) {
-    const arm = new THREE.Group(); arm.position.set(side * 0.42, 1.32, 0); arm.name = side < 0 ? 'left-arm' : 'right-arm';
+    const arm = new THREE.Group(); arm.position.set(side * .42 * (maraFit?.shoulder ?? 1), 1.32, 0); arm.name = side < 0 ? 'left-arm' : 'right-arm';
     box(arm, sleeve, 0, -0.2, 0, outfit?.silhouette === 'hoodie' ? .23 : .2, 0.53, 0.27);
     box(arm, skin, 0, -0.5, -0.02, 0.19, 0.15, 0.2); g.add(arm);
     if (wardrobe === 'fighter') {
@@ -1754,15 +1868,30 @@ export function createCharacterMesh(color = 0xbda16b, variant: 'mara' | 'guard' 
       box(arm,skin,0,-.265,-.002,.205,.19,.27);
     }
     pivots.push(arm);
-    const leg = new THREE.Group(); leg.position.set(side * 0.18, 0.78, 0); leg.name = side < 0 ? 'left-leg' : 'right-leg';
-    box(leg, trousers, 0, -0.32, 0, outfit?.silhouette === 'hoodie' ? .30 : outfit?.silhouette === 'utility' ? .28 : .25, 0.62, 0.3);
+    const leg = new THREE.Group(); leg.position.set(side * (maraFit ? .17 : .18), .78, 0); leg.name = side < 0 ? 'left-leg' : 'right-leg';
+    if (maraFit) {
+      const loose = outfit?.silhouette === 'hoodie' || outfit?.silhouette === 'utility';
+      box(leg, trousers, 0, -.17, 0, loose ? .32 : .285, .32, .31);
+      box(leg, trousers, 0, -.47, 0, loose ? .29 : .245, .32, .29);
+    } else box(leg, trousers, 0, -0.32, 0, outfit?.silhouette === 'hoodie' ? .30 : outfit?.silhouette === 'utility' ? .28 : .25, 0.62, 0.3);
     box(leg, footwear, 0, -0.67, -0.075, 0.28, 0.16, 0.44); g.add(leg);
     pivots.push(leg);
   }
+  if (maraFit && !outfit) dressMaraWorkwear(g, maraFit, pivots, cloth, footwear);
   if (variant === 'mara') {
     const bag = new THREE.MeshStandardMaterial({ color: 0x61483c, roughness: 0.9 });
-    box(g, bag, outfit ? .43 : .4, .88, .09, .26, .4, .42);
-    if (outfit) box(g, bag, .025, 1.15, -.32, .065, .88, .04).rotation.z = .58;
+    box(g, bag, maraFit ? .39 : outfit ? .43 : .4, .88, .09, .26, .4, .42);
+    if (maraFit) {
+      box(g, bag, .025, 1.15, outfit ? -.29 : -.25, .055, .84, .04).rotation.z = .54;
+      const fob = new THREE.MeshStandardMaterial({ color: 0xb9473b, roughness: .9 });
+      const key = new THREE.MeshStandardMaterial({ color: 0xb3ad92, roughness: .65 });
+      box(g, key, -.257, .899, -.239, .045, .013, .019);
+      box(g, key, -.274, .877, -.239, .011, .045, .019);
+      box(g, key, -.240, .877, -.239, .011, .045, .019);
+      box(g, fob, -.265, .813, -.245, .065, .125, .028, 'mara-red-key-fob').rotation.z = -.1;
+      box(g, key, -.22, .798, -.251, .023, .115, .019);
+      box(g, key, -.207, .764, -.251, .025, .025, .019);
+    } else if (outfit) box(g, bag, .025, 1.15, -.32, .065, .88, .04).rotation.z = .58;
     else box(g, bag, .13, 1.18, -.212, .08, .66, .045);
   } else if (variant === 'guard') {
     const vest = new THREE.MeshStandardMaterial({ color: 0x253a45, roughness: .9 });
@@ -1843,7 +1972,19 @@ export function createCharacterMesh(color = 0xbda16b, variant: 'mara' | 'guard' 
       box(g,trim,0,.86,0,.68,.115,.41); box(g,cloth,-.18,.83,-.225,.095,.14,.04);
     }
   }
-  if (outfit) dressRetailOutfit(g, outfit, pivots, cloth, trousers, footwear);
+  if (outfit) dressRetailOutfit(g, outfit, pivots, cloth, trousers, footwear, maraFit);
+  if (maraFit) {
+    // Adapt each attached cuff, pocket, shoe and coat tail with its limb before making the bones.
+    // The rig itself stays at unit scale, so walking, weapon and seated poses share one contract.
+    for (let index = 0; index < pivots.length; index++) {
+      const width = index % 2 === 0 ? maraFit.arm : maraFit.leg;
+      for (const child of pivots[index].children) if (child instanceof THREE.Mesh) {
+        child.position.x *= width; child.scale.x *= width;
+        child.position.z *= maraFit.depth; child.scale.z *= maraFit.depth;
+      }
+    }
+    g.userData.characterIdentity = 'mara';
+  }
   const [root, leftArm, leftLeg, rightArm, rightLeg] = bakeModel(g, new Set(), pivots);
   g.userData.characterRig = { root, leftArm, rightArm, leftLeg, rightLeg } satisfies CharacterRig;
   return g;

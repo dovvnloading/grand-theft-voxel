@@ -6,17 +6,21 @@ import { createCharacterMesh } from './models';
 /** One exact model for the street, apartment and fitting-room inspection. */
 export function createOutfitCharacter(protagonist: Protagonist, outfitId = 'original'): THREE.Group {
   const outfit = clothingOutfit(outfitId);
-  if (!outfit || outfit.id === 'original') return protagonist === 'mara' ? createCharacterMesh() : createCharacterMesh(0x70887e, 'worker');
-  // Mara keeps her hair and satchel; Kian keeps his short-haired silhouette.
-  const model = createCharacterMesh(outfit.colors.top, protagonist === 'mara' ? 'mara' : 'civilian', undefined, 0xc59a7d, outfit);
-  model.name = `${protagonist}-${outfit.id}`;
-  model.userData.outfitId = outfit.id;
+  const retail = outfit?.id === 'original' ? undefined : outfit;
+  // Protagonist identity is independent of costume; NPC callers retain their existing silhouettes.
+  const model = protagonist === 'mara'
+    ? createCharacterMesh(retail?.colors.top ?? 0x42494a, 'mara', undefined, 0xc59a7d, retail, 'mara')
+    : retail ? createCharacterMesh(retail.colors.top, 'civilian', undefined, 0xc59a7d, retail) : createCharacterMesh(0x70887e, 'worker');
+  model.name = `${protagonist}-${retail?.id ?? 'original'}`;
+  model.userData.outfitId = retail?.id ?? 'original';
   // Baked character geometry owns its material; cloth should not inherit vehicle-like metalness.
   model.traverse(object => {
     if (object instanceof THREE.Mesh && object.name === 'voxel-body') {
       const material = object.material as THREE.MeshStandardMaterial;
-      material.roughness = outfit.silhouette === 'biker' ? .72 : .89;
-      material.metalness = .015;
+      if (protagonist === 'mara' || retail) {
+        material.roughness = retail?.silhouette === 'biker' ? .72 : .89;
+        material.metalness = .015;
+      }
     }
   });
   return model;
