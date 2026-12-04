@@ -32,7 +32,7 @@ export function venueAccessReason(s: GameState, allowVehicle = false): string | 
   if (!allowVehicle && s.player.vehicleId) return 'Park and enter on foot.';
   if (s.yard || s.city.active || crimePlayerBusy(s) || courtesyTalking(s) || !cityCanStart(s)
     || s.palace && s.palace.phase !== 'finished'
-    || !(s.city.freeRoam || betweenJobs(s))) return 'Finish the current job before visiting.';
+    || !(s.mission.stage === 'offer' || s.city.freeRoam || betweenJobs(s))) return 'Finish the current job before visiting.';
   if (s.combat.projectiles.length || s.arsenal.flights.length
     || s.combat.statuses.some(status => status.targetId === 'player' && status.remaining > 0)
     || hazardousThreshold(s, s.player))
