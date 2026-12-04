@@ -37,7 +37,8 @@ export class WeaponStudio {
     this.renderer.toneMappingExposure = 0.95;
     const room = new RoomEnvironment(),
       pmrem = new THREE.PMREMGenerator(this.renderer);
-    this.environment = pmrem.fromScene(room, 0.045);
+    // Keep the 256px environment blur within Three's 20-sample kernel.
+    this.environment = pmrem.fromScene(room, 0.04);
     this.scene.environment = this.environment.texture;
     this.scene.environmentIntensity = .61;
     room.dispose();
