@@ -55,7 +55,8 @@ export function buildNarrowRange(lot: Lot, form: keyof typeof sections, district
     part(u, v, stairWidth, stairLength, eave + .12, eave + 2.54, wall);
     part(u, v, stairWidth + .22, stairLength + .20, eave + 2.54, eave + 2.91, zinc, [0, 1, -.5, 0]);
     part(u, v + stairLength / 2, 1.08, .15, eave + .13, eave + 2.26, iron);
-    part(-u, mainV + mainLength * .19, width * .26, mainLength * .23, eave + .12, eave + .15, [0x42494a, Finish.tarPatch]);
+    // This is a membrane repair; the street reinstatement finish uses aggregate.
+    part(-u, mainV + mainLength * .19, width * .26, mainLength * .23, eave + .12, eave + .15, [0x42494a, Finish.roof]);
   } else {
     const tiers = section === 'barrel' ? [[1, .90, 0, .42], [.90, .63, .42, .80], [.63, .25, .80, .97], [.25, .015, .97, 1]]
       : section === 'gambrel' ? [[1, .64, 0, .72], [.64, 0, .72, 1]] : [[1, section === 'monitor' ? .29 : 0, 0, 1]];

@@ -5,6 +5,7 @@ import { CAMPAIGN_LOCATIONS } from '../campaign-content';
 import { CITY_LANDMARKS, HARBOR_STREET_FURNITURE, HARBOR_STREET_TREES, districtAt, ferryBoardingWindow, type CityDistrictId } from '../city-content';
 import { addressSeed, blockLanes, namedFrontages } from '../urban-plan';
 import { cityUniforms, facadeBays, finishMaterial, Finish, shapeCityVertex, type CityUniforms, type FinishId, type RoofProfile } from './city-surfaces';
+import { loadStreetAtlas } from './street-atlas';
 import { dressBuilding, type CityBox } from './district-architecture';
 import { buildNeighborhoodBuilding } from './neighborhood-buildings';
 import { accessGallery } from './building-parts';
@@ -23,6 +24,8 @@ import { buildStreetNetwork } from './street-network';
 import { buildRefuseSkip, dressGutters, serviceBayWear } from './street-wear';
 import { buildYardFreight } from './yard-freight';
 import { buildStreetDetails } from './street-details';
+import { buildStreetMaintenance } from './street-maintenance';
+import { buildStreetContext } from './street-context';
 import { dressCityStreets } from './city-dressing';
 import { buildStreetGrain } from './street-grain';
 import { dressLandmarkLife } from './landmark-life';
@@ -264,6 +267,7 @@ export function createCity(scene: THREE.Scene, uniforms = cityUniforms()): CityV
   const relayLamp = new THREE.Mesh(new THREE.BoxGeometry(.58,.21,.49), new THREE.MeshBasicMaterial({color:0xf3a343}));
   relayLamp.position.set(255.6,2.54,-55.6); root.add(relayLamp);
   const surfaces: THREE.Material[] = []; const textures: THREE.Texture[] = [];
+  const disposeStreetAtlas = loadStreetAtlas(uniforms);
   const glow = glowTexture(); textures.push(glow);
   const glowGeometry = new THREE.PlaneGeometry(1, 1);
   const signGeometry = new THREE.PlaneGeometry(1, 1);
@@ -383,10 +387,10 @@ export function createCity(scene: THREE.Scene, uniforms = cityUniforms()): CityV
       const y = item.depth === block.depth ? .078 : block.landmarkId ? .08 : .084;
       b(paving, item.x, y, item.z, item.width, .035, item.depth, 0, 0, Finish.setts);
     }
-    for (let i = 0; i < 7; i++) {
-      const dx = (rand() - .5) * (block.width - 5), dz = (rand() - .5) * (block.depth - 5);
-      b(tint(surface, i % 3 ? .85 : .69), block.x + dx, .09, block.z + dz, .35 + rand() * 2, .02, .3 + rand() * 1.2, 0, 0, Finish.paving);
-    }
+    // Surface history now belongs to the paving material. The former seven
+    // raised random rectangles floated above this court; retain their random
+    // consumption so removing them does not reshuffle the city's later art.
+    for (let i = 0; i < 28; i++) rand();
   }
 
   // A shared street plan gives asphalt, kerbs and paving the same openings.
@@ -418,16 +422,10 @@ export function createCity(scene: THREE.Scene, uniforms = cityUniforms()): CityV
     }
     for (const s of [-1, 1]) { stripe(x + 3.5 * s, z + s * 14, 5.5, 0.17); stripe(x + s * 14, z - 3.5 * s, 0.17, 5.5); }
   }
-  // Sparse resurfacing seams. Standing water is continuous with the asphalt finish.
-  for (let i = 0; i < 300; i++) {
-    const vertical = i % 2 === 0, lanes = vertical ? WORLD.roads.vertical : WORLD.roads.horizontal;
-    const lane = lanes[i % lanes.length];
-    const along = (vertical ? minZ : minX) + 7 + rand() * ((vertical ? depth : width) - 14); const cross = (rand() - 0.5) * 10;
-    const x = vertical ? lane + cross : along; const z = vertical ? along : lane + cross;
-    const angle = rand() * .35;
-    if (railwayAt(x, z, 1.3)) continue;
-    b(0x35444b, x, .057, z, vertical ? .18 : 1.8, .012, vertical ? 2.4 : .18, 0, angle, Finish.asphalt);
-  }
+  const streetMaintenance = buildStreetMaintenance(b);
+  // The former 300-seam scatter consumed three samples per candidate. Keep
+  // downstream cargo colours and skyline silhouettes stable as it is replaced.
+  for (let i = 0; i < 900; i++) rand();
 
   function container(o: Collider): void {
     const c = o.color ?? 0x7c674d;
@@ -881,6 +879,7 @@ export function createCity(scene: THREE.Scene, uniforms = cityUniforms()): CityV
   dressGutters(b);
   buildStreetDetails(b, sign, (x, z, margin) => railwayAt(x, z, margin) || drivewayAt(x, z, margin));
   textures.push(dressCityStreets(root, b, CITY_DRESSING));
+  const streetContext = buildStreetContext(b, CITY_DRESSING);
   const streetGrain = buildStreetGrain(b, namedExteriorParts);
   batch.build(root);
   buildPools();
@@ -896,7 +895,7 @@ export function createCity(scene: THREE.Scene, uniforms = cityUniforms()): CityV
     boxInstances: [...batch.batches.values()].reduce((count, item) => count + item.boxes.length, 0),
     signTextures: signMaterials.size, lightPools: pools.length,
     streetDetails: CITY_DRESSING.length, streetPrintAtlases: 1,
-    streetGrain, streetFrontagePanels, publicSpaceGrain,
+    streetGrain, streetFrontagePanels, publicSpaceGrain, streetMaintenance, streetContext,
   };
 
   return {
@@ -910,6 +909,7 @@ export function createCity(scene: THREE.Scene, uniforms = cityUniforms()): CityV
       mercerBay.visible = mercerSupplies;
     },
     dispose() {
+      disposeStreetAtlas();
       scene.remove(root);
       const geometries = new Set<THREE.BufferGeometry>(); const materials = new Set<THREE.Material>();
       root.traverse(object => {

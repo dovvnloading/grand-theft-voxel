@@ -198,6 +198,8 @@ Use **M** or **Tab** to open the atlas: learn the streets, locate work and servi
 
 **Lived-in Streets** adds a closer layer of outdoor detail across Vesper Bay and Bellwether County: service fittings on ground-floor walls, traces of use on street furniture, repaired paving, and roadside signs of local work. Each district and county destination keeps its own materials and patterns. The [expansion plan and coverage map](docs/39-lived-in-streets.md) trace the gaps, the placement rules, the implementation and its validation limits.
 
+The [Street Surface Craft delivery record](docs/46-street-surface-craft.md) covers textured mineral surfaces, three-course sidewalks, shaped curbs and drainage channels, fitted tactile paving, and road maintenance tied to real service points. Rebuilt café furniture, hollow stone planters and ventilated market crates connect with grounded traces of daily use. The record includes the production build, existing checks and rendered review of ordinary streets in clear, overcast and rainy conditions.
+
 [![The current in-game street atlas, showing all six districts, job contacts, services and the route back to Breakwater.](docs/showcase/gameplay/city-atlas.webp)](docs/showcase/gameplay/city-atlas.webp)
 
 ## Find your frequency
