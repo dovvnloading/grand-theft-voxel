@@ -79,6 +79,8 @@ export interface AudioFrame {
   pursuit: PursuitAudioState;
   paused: boolean;
   indoors?: boolean;
+  /** The holiday scene has its own surf and sand/jetty footsteps, without city spill. */
+  vacation?: boolean;
   walking?: boolean;
   sprinting?: boolean;
   sneaking?: boolean;
@@ -215,6 +217,8 @@ export class AudioEngine {
   private roadGain: GainNode | null = null;
   private rainGain: GainNode | null = null;
   private windGain: GainNode | null = null;
+  private surfGain?: GainNode;
+  private surfFoam?: GainNode;
   private tireGain: GainNode | null = null;
   private nextVehicleCrackle = 0;
   private siren: OscillatorNode | null = null;
@@ -411,7 +415,11 @@ export class AudioEngine {
     if (!frame.paused && !frame.inVehicle && frame.walking && this.effects && now >= this.nextFootstep) {
       const gait = frame.sneaking ? 'sneak' : frame.sprinting ? 'sprint' : 'walk';
       const snow = frame.snowCover ?? 0;
-      if (frame.indoors) {
+      if (frame.vacation) {
+        const jetty = Math.abs(frame.x ?? 0) < 3.5 && (frame.z ?? 0) > 28;
+        this.noiseHit(now, jetty ? .075 : .11, frame.sprinting ? .064 : .038, jetty ? 420 : 1450, jetty ? 'lowpass' : 'bandpass', this.effects, .012);
+        if (jetty) this.noiseHit(now + .025, .04, .015, 940, 'bandpass', this.effects);
+      } else if (frame.indoors) {
         this.noiseHit(now, .087, frame.sprinting ? .077 : .05, 540, 'lowpass', this.effects, .009);
         this.noiseHit(now+.032, .048, .023, 1120, 'bandpass', this.effects);
       } else if (snow > .22 && listener && surfaceAt(listener) !== 'metal' && !city?.ready('foot-snow')) {
@@ -445,7 +453,7 @@ export class AudioEngine {
     const recordedSiren = !!city?.ready('car-patrol-siren') && !!frame.patrol;
     // Keep the engine and rain under the spoken station. Mission speech takes precedence.
     const radioPresence = clamp((frame.radioSpeech ?? 0) * 2, 0, 1);
-    const ambienceGain = frame.indoors ? .085 : speaking ? .40 : .70 * (1 - .31 * radioPresence);
+    const ambienceGain = frame.vacation ? .62 : frame.indoors ? .085 : speaking ? .40 : .70 * (1 - .31 * radioPresence);
     const vehicleGain = frame.inVehicle && !frame.helicopter ? (speaking ? .50 : 1 - .40 * radioPresence) : 0;
     if (this.ambience) this.target(this.ambience.gain, ambienceGain, .18);
     if (this.vehicle) this.target(this.vehicle.gain, vehicleGain, .16);
@@ -459,6 +467,13 @@ export class AudioEngine {
     if (this.roadGain) this.target(this.roadGain.gain, recordedRoad ? 0 : .002 + Math.min(speed, 45) * (.00043 + .00042 * (frame.wet ?? .9)), .15);
     if (this.rainGain) this.target(this.rainGain.gain, recordedRain ? 0 : (frame.rain ?? .62) * .088, .65);
     if (this.windGain) this.target(this.windGain.gain, .010 + (frame.wind ?? .46) * .053, .9);
+    if (frame.vacation && this.ambience) {
+      this.surfGain ??= this.loopNoise(this.ambience, 0, 720, 'lowpass', .7, -.35);
+      this.surfFoam ??= this.loopNoise(this.ambience, 0, 1800, 'bandpass', .45, .42);
+    }
+    const swell = .5 + Math.sin(now * .48) * .32 + Math.sin(now * .19 + 1.4) * .18;
+    if (this.surfGain) this.target(this.surfGain.gain, frame.vacation ? .045 + swell * .075 : 0, .75);
+    if (this.surfFoam) this.target(this.surfFoam.gain, frame.vacation ? .012 + Math.max(0, swell - .3) * .04 : 0, .9);
     const tireSlip = frame.tireSlip ?? (frame.handbrake && speed > 5 ? Math.min(speed / 35, 1) : 0);
     if (this.tireGain) {
       const slide = (frame.wet ?? .9) >= .38 ? 'car-slip-sustain-wet' : 'car-slip-sustain-dry';

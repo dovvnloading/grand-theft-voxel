@@ -1,6 +1,7 @@
 import { HomeArtLibrary } from './safehouse-art';
 import { SafehouseFrontage, SafehouseInterior } from './safehouse';
 import { VenueFrontages, VenueInterior } from './venues';
+import { VacationIsland } from './vacation-island';
 import { poseHoldupPlayer } from './holdup-reactions';
 import { TEST_CAR, TEST_DONE, SHOP_RETURN, RELAY } from '../siren-test';
 import * as THREE from 'three';
@@ -130,6 +131,7 @@ export class GameRenderer {
   private homeInterior?: SafehouseInterior;
   private venueFrontages: VenueFrontages;
   private venueInterior?: VenueInterior;
+  private vacationIsland?: VacationIsland;
   private actors = new Map<string, THREE.Group>();
   private previous = new Map<string, Pose>();
   private yardSet?: CrownYardSet;
@@ -746,6 +748,14 @@ export class GameRenderer {
   render(state: GameState, input: GameInput, dt: number, alpha: number, titleMode: boolean, paused: boolean, climate: ClimateFrame = climateAt(state.time, true)): void {
     this.renderer.info.reset();
     if (paused) dt = 0;
+    if (!titleMode && state.lottery?.vacation.trip) {
+      this.clearClothingRider();
+      this.vacationIsland ??= new VacationIsland();
+      this.vacationIsland.draw(this.renderer, state, this.container.clientWidth, this.container.clientHeight, this.zoom,
+        this.reducedMotion, this.reducedFlashes, this.quality);
+      return;
+    }
+    if (this.vacationIsland) { this.vacationIsland.dispose(); this.vacationIsland = undefined; }
     const yardFloor=yardFloorFor(state.retaliation);
     if (!titleMode && (state.yard || yardFloor)) {
       if (!this.yardSet) {
@@ -1080,6 +1090,7 @@ export class GameRenderer {
     this.helicopterEffects.dispose();
     this.homeInterior?.dispose(); this.homeFrontage.dispose(); this.homeArt.dispose();
     this.venueInterior?.dispose(); this.venueFrontages.dispose();
+    this.vacationIsland?.dispose();
     this.resizeObserver.disconnect(); this.county?.dispose(); this.city.dispose(); this.atmosphere.dispose(); this.overpass.dispose();
     this.scene.remove(this.tracks.mesh); this.tracks.dispose();
     this.violenceEffects.dispose();

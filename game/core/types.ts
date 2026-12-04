@@ -242,6 +242,8 @@ export interface VehicleSnapshot extends Vec2 {
   damage?: VehicleDamageState;
 }
 export interface Checkpoint {
+  /** Additive receipts, allowance, prize ownership and an optional island visit. */
+  lottery?: import('../lottery').LotteryProgress;
   animalInjury?: import('./animal-injuries').AnimalInjuryState;
   /** Sparse wildlife injuries and deaths survive streaming and checkpoint recovery. */
   animals?: ReturnType<typeof import('./animals').animalSnapshot>;
@@ -296,6 +298,7 @@ export interface Checkpoint {
 }
 export interface GameStats { distance: number; collisions: number; topSpeed: number; pursuitsEscaped: number; completedJobs: number }
 export interface GameState {
+  lottery: import('../lottery').LotteryProgress;
   animalInjury: import('./animal-injuries').AnimalInjuryState;
   animals: import('./animals').AnimalWorldState;
   nutrition: import('../nutrition').NutritionState;

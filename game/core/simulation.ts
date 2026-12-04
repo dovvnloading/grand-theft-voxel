@@ -1,4 +1,9 @@
 import { HELIPADS } from '../helicopter-content';
+import { freshLottery, snapshotLottery, stepLottery, purchaseLottery, revealLottery, claimLottery } from './lottery';
+import { lotteryRetailer } from '../lottery-retailers';
+import { lotteryServiceReason } from './venues';
+import { vacationPrompt, vacationInteract, vacationObjective, moveOnVacation, vacationBoardingPoint } from './vacation-island';
+import type { LotteryResult } from '../lottery';
 import { animalSnapshot, createAnimalState, restoreAnimalState, signalAnimalNoise, stepAnimals } from './animals';
 import { ANIMAL_SPECIES } from './animal-catalog';
 import { blastAnimals, burnAnimals, stepAnimalVehicleContacts } from './animal-impacts';
@@ -305,6 +310,7 @@ function createBaseGame(w: WorldDefinition, seed: number, nightSeed: number, inv
   const starter = vehicle('starter', 'compact', 'parked', w.locations.starter); starter.driver = 'player';
   const target = vehicle('crown', 'sedan', 'mission', w.locations.target, Math.PI / 2, 'crown-fleet'); target.name = 'Crown fleet sedan';
   const s: GameState = {
+    lottery: freshLottery(nightSeed),
     animals: createAnimalState(seed),
     animalInjury: freshAnimalInjury(),
     time: 0, tick: 0, seed: seed >>> 0, rng: seed >>> 0, wardrobe: freshWardrobe(), nutrition: freshNutrition(),
@@ -453,7 +459,10 @@ export function captureCheckpoint(s: GameState, w: WorldDefinition) {
   const controlling = activeProtagonist(s);
   const protagonistVehicles = s.vehicles.filter(v => Object.entries(s.protagonists.poses)
     .some(([owner, pose]) => owner !== controlling && pose.vehicleId === v.id)).map(v => snapshotVehicle(v, recoveryFloor(v)));
+  s.lottery.vehicles = s.vehicles.filter(v => s.lottery.ownedCars.includes(v.id) && v.id !== s.safehouse.garage?.id)
+    .map(v => snapshotVehicle(v, recoveryFloor(v)));
   const reserved = new Set([
+    ...s.lottery.ownedCars,
     ...rareProgress.vehicles.map(v => v.id), ...protagonistVehicles.map(v => v.id),
     ...s.vehicles.filter(v => campaignCar(v.id)).map(v => v.id),
     crown?.id, deliveryCar?.id, jobCar?.id, businessCar?.id, serviceCar?.id, storyCar?.id, companionCar?.id, freightTruck?.id, sideCar?.id,
@@ -464,6 +473,7 @@ export function captureCheckpoint(s: GameState, w: WorldDefinition) {
   let spareId = 'starter';
   for (let index = 0; reserved.has(spareId); index++) spareId = index === 0 ? 'yard-spare' : `recovery-spare-${index}`;
   s.checkpoint = { mission: { ...s.mission }, cash: s.player.cash, health: s.player.health,
+    lottery: snapshotLottery(s.lottery),
     animals: animalSnapshot(s.animals),
     animalInjury: structuredClone(s.animalInjury),
     holdups: snapshotHoldups(s.holdups),
@@ -544,6 +554,7 @@ export function resetCheckpoint(s: GameState, w: WorldDefinition, recoverFires =
   if (cp.night) s.night = { ...snapshotNight(cp.night), active: null };
   s.crime = createCrimeState(s.seed, cp.crime);
   s.holdups = freshHoldups(cp.holdups);
+  s.lottery = cp.lottery ? snapshotLottery(cp.lottery) : freshLottery(s.seed);
   s.crime.cooldown = Math.max(60, s.crime.cooldown);
   s.crime.victimCooldown = Math.max(150, s.crime.victimCooldown);
   if (cp.safehouse) restoreIndoorFooting(cp.safehouse);
@@ -566,7 +577,7 @@ export function resetCheckpoint(s: GameState, w: WorldDefinition, recoverFires =
     const car = s.vehicles.find(v => v.id === snapshot.id);
     if (car) restoreVehicle(car, snapshot);
   }
-  for (const snapshot of [...(cp.helicopters ?? []), cp.deliveryVehicle, cp.companionVehicle, cp.storyVehicle, cp.freightTruck, cp.cityVehicle, cp.businessVehicle, cp.businessServiceVehicle, cp.sideVehicle, cp.county?.truck, cp.county?.wagon, cp.county?.parked, cp.county?.workCar, ...(cp.protagonistVehicles ?? []), ...s.rare.vehicles].filter((v): v is VehicleSnapshot => !!v)) {
+  for (const snapshot of [...s.lottery.vehicles, ...(cp.helicopters ?? []), cp.deliveryVehicle, cp.companionVehicle, cp.storyVehicle, cp.freightTruck, cp.cityVehicle, cp.businessVehicle, cp.businessServiceVehicle, cp.sideVehicle, cp.county?.truck, cp.county?.wagon, cp.county?.parked, cp.county?.workCar, ...(cp.protagonistVehicles ?? []), ...s.rare.vehicles].filter((v): v is VehicleSnapshot => !!v)) {
     let car = s.vehicles.find(v => v.id === snapshot.id);
     if (!car) { car = vehicle(snapshot.id, snapshot.kind, snapshot === cp.sideVehicle ? 'mission' : 'parked', snapshot, snapshot.heading, snapshot.modelId); s.vehicles.push(car); }
     restoreVehicle(car, snapshot); Object.assign(car, { driver: null, vx: 0, vz: 0, speed: 0 });
@@ -854,6 +865,44 @@ function businessHooks(s: GameState, w: WorldDefinition): BusinessHooks {
 }
 
 /** Menu actions and street work share the same authoritative simulation. */
+export function lotteryCommand(s: GameState, world: WorldDefinition, retailerId: string,
+  action: 'buy' | 'reveal' | 'claim', value: string): LotteryResult {
+  const access = lotteryServiceReason(s, retailerId);
+  if (access) return { ok: false, message: access };
+  if (!canCaptureCheckpoint(s)) return { ok: false, message: 'Finish the current job or recovery before using the lottery terminal.' };
+  const physicalWorld = countyOpen(s) ? openCountyWorld(world) : world;
+  const result = action === 'buy' ? purchaseLottery(s, retailerId, value)
+    : action === 'reveal' ? revealLottery(s, Number(value))
+    : action === 'claim' ? claimLottery(s, Number(value), { spawn: request => {
+      const shop = lotteryRetailer(retailerId)!;
+      const model = vehicleDefinition(request.modelId);
+      if (!model) return undefined;
+      // Keep the delivery within the retailer's clear apron. Do not remove a
+      // population slot until a physically clear handover has been found.
+      for (const [dx, dz] of [[0, 0], [0, -6], [-5, 0], [-5, -6]]) {
+        const position = { x: shop.handover.x + dx, z: shop.handover.z + dz };
+        const candidate = vehicle(request.id, model.kind, 'parked', position, request.heading, model.id);
+        if (!clearVehiclePlacement(candidate, s, physicalWorld) || s.crowd.some(ped => pointVehicleContact(ped, .6, candidate))) continue;
+        let retired: VehicleState | undefined, index = -1;
+        if (s.vehicles.length >= vehiclePopulationLimit(physicalWorld)) {
+          index = s.vehicles.findIndex(car => /^(traffic-|city-parked-)/.test(car.id)
+            && !s.lottery.ownedCars.includes(car.id) && car.id !== s.player.vehicleId && car.id !== s.checkpoint.vehicle.id
+            && !Object.values(s.protagonists.poses).some(pose => pose.vehicleId === car.id)
+            && (car.driver === null || car.driver === 'traffic') && distance(car, s.player) > 100);
+          if (index < 0) return undefined;
+          retired = s.vehicles.splice(index, 1)[0];
+        }
+        const delivered = spawnReservedVehicle(s, physicalWorld, { ...request, position });
+        if (delivered) return delivered;
+        if (retired) s.vehicles.splice(index, 0, retired);
+      }
+      return undefined;
+    } }) : { ok: false, message: 'Choose a valid lottery action.' };
+  if (result.ok) captureCheckpoint(s, physicalWorld);
+  return result;
+}
+
+/** Menu actions and street work share the same authoritative simulation. */
 export function restaurantCommand(s: GameState, world: WorldDefinition, venueId: string, foodId: string): { ok: boolean; message: string } {
   return purchaseRestaurantFood(s, venueId, foodId, venueHooks(s, world));
 }
@@ -913,7 +962,7 @@ function ensureCampaignVehicles(s: GameState, w: WorldDefinition, stage = s.camp
   }
   const missing = requiredIds.filter(id => !s.vehicles.some(car => car.id === id));
   const requiredSlots = Math.max(0, s.vehicles.length + missing.length - vehiclePopulationLimit(w));
-  const protectedIds = new Set([s.story.ride, s.county.work?.vehicleId, s.county.parked?.id, s.player.vehicleId, s.checkpoint?.vehicle.id, s.sideJob.carId, s.city.active?.vehicleId, s.businesses.active?.vehicleId, s.businesses.active?.serviceVehicleId,
+  const protectedIds = new Set([...s.lottery.ownedCars, s.story.ride, s.county.work?.vehicleId, s.county.parked?.id, s.player.vehicleId, s.checkpoint?.vehicle.id, s.sideJob.carId, s.city.active?.vehicleId, s.businesses.active?.vehicleId, s.businesses.active?.serviceVehicleId,
     ...s.peds.map(ped => ped.vehicleId)]);
   // Only generated ambient cars can yield their slots. Authored/reserved units,
   // story cars and attached transports remain intact, even with a parked role.
@@ -1683,7 +1732,7 @@ function spawnPursuit(s: GameState, w: WorldDefinition, active: number, viewBoun
     if (!clearVehiclePlacement(car, s, w, index)) continue;
     if (s.vehicles.length >= vehiclePopulationLimit(w)) {
       const disposable = s.vehicles.findIndex(car => car.id !== s.player.vehicleId && car.id !== 'starter' && car.id !== 'crown' && car.id !== s.sideJob.carId && car.id !== s.city.active?.vehicleId
-        && car.id !== s.story.ride && ![s.county.parked?.id,s.county.work?.vehicleId,'three-elms-truck','coop-wagon','growers-pickup','bellwether-coach'].includes(car.id) && !CAMPAIGN_VEHICLE_IDS.some(id => id === car.id) && !car.id.startsWith('m02-') && !isHelicopter(car) && (car.role === 'traffic' || car.role === 'parked') && offCamera(car));
+        && !s.lottery.ownedCars.includes(car.id) && car.id !== s.story.ride && ![s.county.parked?.id,s.county.work?.vehicleId,'three-elms-truck','coop-wagon','growers-pickup','bellwether-coach'].includes(car.id) && !CAMPAIGN_VEHICLE_IDS.some(id => id === car.id) && !car.id.startsWith('m02-') && !isHelicopter(car) && (car.role === 'traffic' || car.role === 'parked') && offCamera(car));
       if (disposable < 0) break;
       s.vehicles.splice(disposable, 1);
     }
@@ -1848,7 +1897,7 @@ function sideTicketRoll(seed: number, completed: number, freight: boolean): numb
 function ensureSideVehicle(s: GameState, w: WorldDefinition): boolean {
   const id = `side-${s.sideJob.completed}`, existing = s.vehicles.find(car => car.id === id);
   s.sideJob.carId = existing?.id ?? null;
-  const attached = (car: VehicleState) => [s.county.work?.vehicleId,s.county.parked?.id,'three-elms-truck','coop-wagon','growers-pickup','bellwether-coach'].includes(car.id) || car.id === s.player.vehicleId || car.id === s.city.active?.vehicleId
+  const attached = (car: VehicleState) => s.lottery.ownedCars.includes(car.id) || [s.county.work?.vehicleId,s.county.parked?.id,'three-elms-truck','coop-wagon','growers-pickup','bellwether-coach'].includes(car.id) || car.id === s.player.vehicleId || car.id === s.city.active?.vehicleId
     || car.id === s.story.ride || car.id === s.businesses.active?.vehicleId || car.id === s.businesses.active?.serviceVehicleId || s.peds.some(ped => ped.vehicleId === car.id) || car.driver !== null;
   const context = { source: 'mission', tag: s.campaign.freightUnlocked ? 'freight' : 'recovery' } as const;
   // A collected or occupied car remains the same contract through unlocks.
@@ -1979,6 +2028,7 @@ function holdupHooks(s: GameState, w: WorldDefinition): HoldupHooks {
 }
 
 export function interactionPrompt(s: GameState, w: WorldDefinition): string | null {
+  const holiday = vacationPrompt(s, w); if (s.lottery.vacation.trip || holiday) return holiday;
   if (s.venue) return venueInteractionPrompt(s, w);
   if (s.yard) return null;
   if (s.recoveryTimer > 0) return null;
@@ -2046,6 +2096,7 @@ export function interactionPrompt(s: GameState, w: WorldDefinition): string | nu
   return `Enter ${nearest.name}`;
 }
 export function interact(s: GameState, w: WorldDefinition) {
+  if (vacationInteract(s, w, venueHooks(s, w))) return;
   if (s.venue) { useVenue(s, w, venueHooks(s, w)); return; }
   if (s.recoveryTimer > 0) return;
   if (isHelicopter(activeVehicle(s))) { exitVehicle(s, w); return; }
@@ -2133,6 +2184,11 @@ export function interact(s: GameState, w: WorldDefinition) {
   if (nearest) enterVehicle(s, nearest, w);
 }
 export function objectiveFor(s: GameState, w: WorldDefinition): Objective {
+  const holiday = vacationObjective(s); if (holiday) return holiday;
+  if (s.venueWaypoint === 'saltwind-departure' && !s.venue && !s.safehouse.inside) {
+    const boarding = vacationBoardingPoint(w);
+    if (boarding) return { title: 'A boat out of town', detail: 'Park at South Ferry and walk to the outdoor ticket window. Your holiday includes the return crossing.', target: boarding, label: 'SOUTH FERRY · SALTWIND DEPARTURE', progress: 0 };
+  }
   const holdup = holdupObjective(s, w); if (holdup) return holdup;
   const venue = venueObjective(s, w); if (venue) return venue;
   if (s.yard) return yardObjective(s.yard, s.vehicles);
@@ -2171,10 +2227,20 @@ export function stepGame(s: GameState, input: GameInput, dt: number, w: WorldDef
   const before = nutritionFrame(s);
   stepGameFrame(s, input, dt, w, viewBounds);
   stepNutrition(s, s.time - before.time, before);
+  stepLottery(s, Math.min(dt, Math.max(0, s.time - before.time)), { emit: (type, key, extra) => emit(s, type, key, extra) });
 }
 
 function stepGameFrame(s: GameState, input: GameInput, dt: number, w: WorldDefinition, viewBounds?: ViewBounds) {
   if (!Number.isFinite(dt) || dt <= 0) return;
+  if (s.lottery.vacation.trip) {
+    dt = Math.min(dt, 1 / 20); s.time += dt; s.tick++;
+    clearCityCrime(s);
+    stepBusinessIncome(s, dt, businessHooks(s, w));
+    if (input.interact && !s.interactHeld) vacationInteract(s, w, venueHooks(s, w));
+    s.interactHeld = input.interact;
+    if (s.lottery.vacation.trip) moveOnVacation(s, input, dt);
+    return;
+  }
   if (s.venue || s.safehouse.inside || s.county.ride || s.yard || s.businesses.active || s.racing.active || s.recoveryTimer > 0) clearCityCrime(s);
   if (s.venue) {
     // The local room owns movement and interactions. Street scenes cannot use
@@ -2257,6 +2323,7 @@ function stepGameFrame(s: GameState, input: GameInput, dt: number, w: WorldDefin
     // update, which would otherwise turn back toward a stale mouse aim vector.
     ...(s.holdups.active ? { aimX: Math.sin(s.player.heading), aimZ: -Math.cos(s.player.heading) } : {}) };
   if (input.interact && !s.interactHeld) interact(s, w); s.interactHeld = input.interact;
+  if (s.lottery.vacation.trip) { moveOnVacation(s, input, dt); return; }
   if (s.venue) { moveInVenue(s, input, dt, venueHooks(s, w)); return; }
   if (s.safehouse.inside) { moveIndoors(s, input, dt); return; }
   if (wasInside) return;

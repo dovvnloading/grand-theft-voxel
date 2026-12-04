@@ -2,6 +2,7 @@ import { worldClock } from './world-clock';
 import type { Vec2, WorldDefinition } from './core/types';
 import type { VenueDefinition, VenueInteraction, VenueProp, VenueResident } from './venue-types';
 import type { Collider } from './world';
+import { LOTTERY_VENUES } from './lottery-venues';
 
 const P = (kind: VenueProp['kind'], x: number, z: number, w: number, d: number, h: number,
   extras: Partial<VenueProp> = {}): VenueProp => ({ kind, x, z, w, d, h, ...extras });
@@ -528,6 +529,7 @@ export const VENUES: readonly VenueDefinition[] = [
       R('Cabinet regular', 'patron', -6.1, -5.9, 0, 0x6b9c92, { nightOnly: true }), R('Pinball regular', 'patron', 7, -1.8, quarterTurn, 0xb49c68, { nightOnly: true }),
       R('Listening together', 'patron', 4.8, -.2, -quarterTurn, 0x927d9c, { pose: 'seated' })],
   },
+  ...LOTTERY_VENUES,
 ];
 
 export function venueById(id?: string | null): VenueDefinition | undefined {

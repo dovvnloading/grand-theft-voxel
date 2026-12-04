@@ -112,9 +112,9 @@ export interface NutritionFrame extends Vec2 {
 }
 /** Coordinate spaces are sampled separately so doors, rides and teleports are not exercise. */
 export function nutritionFrame(state: GameState): NutritionFrame {
-  const position = state.venue ?? state.safehouse.inside ?? state.player;
+  const position = state.lottery?.vacation.trip ?? state.venue ?? state.safehouse.inside ?? state.player;
   return { x: position.x, z: position.z, time: state.time, protagonist: activeProtagonist(state),
-    surface: state.venue ? `venue:${state.venue.venueId}` : state.safehouse.inside ? `home:${state.safehouse.inside.room}` : 'street',
+    surface: state.lottery?.vacation.trip ? 'vacation' : state.venue ? `venue:${state.venue.venueId}` : state.safehouse.inside ? `home:${state.safehouse.inside.room}` : 'street',
     onFoot: !state.player.vehicleId && !state.county.ride,
     living: state.player.health > 0 && state.recoveryTimer <= 0 };
 }
