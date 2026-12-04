@@ -6,6 +6,8 @@ import type { Collider, GameEvent, GameInput, GameState, HelicopterState, Vec2, 
 
 export const FLIGHT_CEILING = 112;
 export const HELICOPTER_ROTOR_RADIUS = 5.1;
+/** Rotor disc above world-zero skids, including the visual apron clearance. */
+export const HELICOPTER_ROTOR_HEIGHT = 3.54;
 const ROTOR_FORWARD_OFFSET = 1.47;
 const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v));
 const distance = (a: Vec2, b: Vec2) => Math.hypot(a.x - b.x, a.z - b.z);
@@ -55,14 +57,21 @@ function segmentBox(from: Vec2, to: Vec2, b: Collider, padding = 0): [number, nu
   return [enter, leave];
 }
 
+function clipHeight(interval: [number, number] | null, fromY: number, toY: number, bottom: number, top: number): [number, number] | null {
+  if (!interval) return null;
+  const rise = toY - fromY;
+  if (Math.abs(rise) < 1e-8) return fromY >= bottom && fromY <= top ? interval : null;
+  const a = (bottom - fromY) / rise, b = (top - fromY) / rise;
+  const enter = Math.max(interval[0], Math.min(a, b)), leave = Math.min(interval[1], Math.max(a, b));
+  return enter <= leave ? [enter, leave] : null;
+}
+
 /** Searchlights, targeting and damage all agree on cover, including high rooftops. */
 export function helicopterLineOfSight(from: Vec2, fromY: number, to: Vec2, toY: number, world: WorldDefinition): boolean {
+  if (!Number.isFinite(from.x + from.z + fromY + to.x + to.z + toY)) return false;
   for (const block of nearbyObstacles(world, from, to)) {
-    if (block.height < Math.min(fromY, toY)) continue;
-    const interval = segmentBox(from, to, block);
-    if (!interval) continue;
-    const y0 = fromY + (toY - fromY) * interval[0], y1 = fromY + (toY - fromY) * interval[1];
-    if (Math.min(y0, y1) < block.height + .18) return false;
+    if (block.height + .18 < Math.min(fromY, toY)) continue;
+    if (clipHeight(segmentBox(from, to, block), fromY, toY, 0, block.height + .18)) return false;
   }
   return true;
 }
@@ -78,7 +87,8 @@ export function helicopterCanSee(state: GameState, car: VehicleState, world: Wor
   if (car.health <= 0 || car.driver !== 'police' || !car.flight || car.flight.retiring
     || state.safehouse.inside || state.venue || state.recoveryTimer > 0) return false;
   const target = targetPosition(state);
-  return distance(car, target) < 138 && helicopterLineOfSight(car, car.flight.altitude + 1.2, target, targetHeight(state), world);
+  const fromY = car.flight.altitude + 1.2, toY = targetHeight(state);
+  return Math.hypot(distance(car, target), fromY - toY) < 138 && helicopterLineOfSight(car, fromY, target, toY, world);
 }
 
 function newAircraft(id: string, modelId: string, position: Vec2, heading: number, police = false): VehicleState {
@@ -106,15 +116,17 @@ export function spawnHelipadAircraft(state: GameState, world: WorldDefinition): 
   }
 }
 
-function supportHeight(car: VehicleState, world: WorldDefinition, fromAltitude: number): number {
-  let support = 0;
+function surfaceHeights(car: VehicleState, world: WorldDefinition, fromAltitude: number): { support: number; surface: number } {
+  let support = 0, surface = 0;
   for (const block of nearbyObstacles(world, car)) {
+    if (block.height > fromAltitude + .05) continue;
+    surface = Math.max(surface, block.height);
     // Only roofs broad enough for the skids support a landing. Poles and fences cannot.
-    if (block.height < 3 || block.width < 7 || block.depth < 7 || block.height > fromAltitude + .05) continue;
+    if (block.height < 3 || block.width < 7 || block.depth < 7) continue;
     if (Math.abs(car.x - block.x) <= block.width / 2 - 2.5 && Math.abs(car.z - block.z) <= block.depth / 2 - 2.5)
       support = Math.max(support, block.height);
   }
-  return support;
+  return { support, surface };
 }
 
 /** Collective holds altitude when released. Hover brake arrests drift; yaw works at a standstill. */
@@ -132,7 +144,7 @@ export function stepHelicopter(state: GameState, car: VehicleState, input: GameI
   const pitch = ready ? clamp(input.throttle, -1, 1) : 0;
   const yaw = ready ? clamp(input.steer, -1, 1) : 0;
   const oldVerticalSpeed = h.verticalSpeed;
-  h.supportHeight = supportHeight(car, world, h.altitude);
+  h.supportHeight = surfaceHeights(car, world, h.altitude).support;
   const clearance = h.altitude - h.supportHeight;
   let desiredVertical = lift * (lift >= 0 ? 9 : 7);
   if (lift < 0 && clearance < 8 && running) desiredVertical = Math.max(desiredVertical, -2.4 - clearance * .22);
@@ -153,62 +165,81 @@ export function stepHelicopter(state: GameState, car: VehicleState, input: GameI
   car.steering = damp(car.steering, yaw, 5, dt);
   car.heading = angle(car.heading + car.steering * spec.turnRate * dt * (h.grounded ? .45 : 1));
   const fx = Math.sin(car.heading), fz = -Math.cos(car.heading);
-  const thrust = !h.grounded && ready ? pitch * spec.acceleration * (.55 + Math.min(1, car.health / 65) * .45) : 0;
+  const forwardSpeed = car.vx * fx + car.vz * fz;
+  // Reverse input brakes existing momentum. It must not instantly replace the
+  // aircraft's forward speed with the lower reverse-flight limit.
+  const reverseLimited = pitch < 0 && forwardSpeed <= -spec.reverseSpeed;
+  const thrust = !h.grounded && ready && !reverseLimited ? pitch * spec.acceleration * (.55 + Math.min(1, car.health / 65) * .45) : 0;
   car.vx += fx * thrust * dt; car.vz += fz * thrust * dt;
   const drag = h.grounded ? 8 : input.handbrake ? 3.6 : .26;
   car.vx *= Math.exp(-drag * dt); car.vz *= Math.exp(-drag * dt);
-  const speed = Math.hypot(car.vx, car.vz), cap = pitch < 0 ? spec.reverseSpeed : spec.topSpeed;
+  const speed = Math.hypot(car.vx, car.vz), cap = spec.topSpeed;
   if (speed > cap) { car.vx *= cap / speed; car.vz *= cap / speed; }
   car.x += car.vx * dt; car.z += car.vz * dt;
+  resolveHelicopterWorld(car, world, hooks);
+  h.pitch = damp(h.pitch, h.grounded ? 0 : pitch * .18 + (input.handbrake ? -.035 : 0), 4.5, dt);
+  h.roll = damp(h.roll, h.grounded ? 0 : -car.steering * clamp(Math.hypot(car.vx, car.vz) / 35, .15, 1) * .25, 4, dt);
+  car.speed = Math.hypot(car.vx, car.vz); car.brakeLight = false;
+}
+
+/** Reapply world constraints after vehicle separation without advancing flight twice. */
+export function resolveHelicopterWorld(car: VehicleState, world: WorldDefinition, hooks: HelicopterHooks): boolean {
+  const h = ensureHelicopter(car), spec = resolveVehicleModel(car).spec;
+  const originalX = car.x, originalZ = car.z;
   const edge = HELICOPTER_ROTOR_RADIUS + ROTOR_FORWARD_OFFSET + .2, beforeX = car.x, beforeZ = car.z;
   car.x = clamp(car.x, world.bounds.minX + edge, world.bounds.maxX - edge);
   car.z = clamp(car.z, world.bounds.minZ + edge, world.bounds.maxZ - edge);
   if (beforeX !== car.x) car.vx = 0;
   if (beforeZ !== car.z) car.vz = 0;
-  for (const block of nearbyObstacles(world, car, car, 8)) {
-    // The road world's one-metre water barriers are surfaces, not walls in the sky.
-    if (block.id.startsWith('tidal-channel-') || block.id.startsWith('deep-pool-')) {
-      if (h.altitude <= .45 && Math.abs(car.x - block.x) < block.width / 2 && Math.abs(car.z - block.z) < block.depth / 2 && !car.damage?.exploded) {
-        hooks.emit('vehicle', 'helicopter_ditched', { ref: car.id, x: car.x, z: car.z, text: 'Aircraft ditched in the water. Returning to your last safe checkpoint.' });
-        hooks.crash(car);
+  for (let pass = 0; pass < 3; pass++) {
+    const passX = car.x, passZ = car.z;
+    for (const block of nearbyObstacles(world, car, car, 8)) {
+      // The road world's one-metre water barriers are surfaces, not walls in the sky.
+      if (block.id.startsWith('tidal-channel-') || block.id.startsWith('deep-pool-')) {
+        if (h.altitude <= .45 && Math.abs(car.x - block.x) < block.width / 2 && Math.abs(car.z - block.z) < block.depth / 2 && !car.damage?.exploded) {
+          hooks.emit('vehicle', 'helicopter_ditched', { ref: car.id, x: car.x, z: car.z, text: 'Aircraft ditched in the water. Returning to your last safe checkpoint.' });
+          hooks.crash(car);
+        }
+        continue;
       }
-      continue;
+      if (block.height <= h.altitude + .05) continue;
+      const hull = rectangleContact({ x: car.x, z: car.z, width: spec.width, length: spec.length, heading: car.heading },
+        { x: block.x, z: block.z, width: block.width, length: block.depth, heading: 0 });
+      if (hull) {
+        car.x += hull.nx * (hull.depth + .001); car.z += hull.nz * (hull.depth + .001);
+        const closing = Math.max(0, -(car.vx * hull.nx + car.vz * hull.nz));
+        hooks.collision(car, closing + (h.rotor > .65 ? 3.8 : 0), hull.nx, hull.nz);
+        car.vx += hull.nx * closing * 1.1; car.vz += hull.nz * closing * 1.1;
+      }
+      if (block.height <= h.altitude + HELICOPTER_ROTOR_HEIGHT || h.rotor <= .3) continue;
+      const radius = HELICOPTER_ROTOR_RADIUS;
+      const rotorX = car.x + Math.sin(car.heading) * ROTOR_FORWARD_OFFSET, rotorZ = car.z - Math.cos(car.heading) * ROTOR_FORWARD_OFFSET;
+      const nearestX = clamp(rotorX, block.x - block.width / 2, block.x + block.width / 2);
+      const nearestZ = clamp(rotorZ, block.z - block.depth / 2, block.z + block.depth / 2);
+      let dx = rotorX - nearestX, dz = rotorZ - nearestZ, length = Math.hypot(dx, dz);
+      if (length >= radius) continue;
+      if (length < 1e-6) {
+        const sides = [{ d: rotorX - (block.x - block.width / 2), x: -1, z: 0 },
+          { d: block.x + block.width / 2 - rotorX, x: 1, z: 0 },
+          { d: rotorZ - (block.z - block.depth / 2), x: 0, z: -1 },
+          { d: block.z + block.depth / 2 - rotorZ, x: 0, z: 1 }].sort((a, b) => a.d - b.d);
+        dx = sides[0].x; dz = sides[0].z; length = 1;
+        car.x += dx * (sides[0].d + radius); car.z += dz * (sides[0].d + radius);
+      } else { car.x += dx / length * (radius - length); car.z += dz / length * (radius - length); }
+      const nx = dx / length, nz = dz / length, closing = Math.max(0, -(car.vx * nx + car.vz * nz));
+      hooks.collision(car, closing + (h.rotor > .65 ? 3.8 : 0), nx, nz);
+      car.vx += nx * closing * 1.1; car.vz += nz * closing * 1.1;
     }
-    if (block.height <= h.altitude + .05) continue;
-    const hull = rectangleContact({ x: car.x, z: car.z, width: spec.width, length: spec.length, heading: car.heading },
-      { x: block.x, z: block.z, width: block.width, length: block.depth, heading: 0 });
-    if (hull) {
-      car.x += hull.nx * (hull.depth + .001); car.z += hull.nz * (hull.depth + .001);
-      const closing = Math.max(0, -(car.vx * hull.nx + car.vz * hull.nz));
-      hooks.collision(car, closing + (h.rotor > .65 ? 3.8 : 0), hull.nx, hull.nz);
-      car.vx += hull.nx * closing * 1.1; car.vz += hull.nz * closing * 1.1;
-    }
-    if (block.height <= h.altitude + 3.1 || h.rotor <= .3) continue;
-    const radius = HELICOPTER_ROTOR_RADIUS;
-    const rotorX = car.x + Math.sin(car.heading) * ROTOR_FORWARD_OFFSET, rotorZ = car.z - Math.cos(car.heading) * ROTOR_FORWARD_OFFSET;
-    const nearestX = clamp(rotorX, block.x - block.width / 2, block.x + block.width / 2);
-    const nearestZ = clamp(rotorZ, block.z - block.depth / 2, block.z + block.depth / 2);
-    let dx = rotorX - nearestX, dz = rotorZ - nearestZ, length = Math.hypot(dx, dz);
-    if (length >= radius) continue;
-    if (length < 1e-6) {
-      const sides = [{ d: rotorX - (block.x - block.width / 2), x: -1, z: 0 },
-        { d: block.x + block.width / 2 - rotorX, x: 1, z: 0 },
-        { d: rotorZ - (block.z - block.depth / 2), x: 0, z: -1 },
-        { d: block.z + block.depth / 2 - rotorZ, x: 0, z: 1 }].sort((a, b) => a.d - b.d);
-      dx = sides[0].x; dz = sides[0].z; length = 1;
-      car.x += dx * (sides[0].d + radius); car.z += dz * (sides[0].d + radius);
-    } else { car.x += dx / length * (radius - length); car.z += dz / length * (radius - length); }
-    const nx = dx / length, nz = dz / length, closing = Math.max(0, -(car.vx * nx + car.vz * nz));
-    hooks.collision(car, closing + (h.rotor > .65 ? 3.8 : 0), nx, nz);
-    car.vx += nx * closing * 1.1; car.vz += nz * closing * 1.1;
+    car.x = clamp(car.x, world.bounds.minX + edge, world.bounds.maxX - edge);
+    car.z = clamp(car.z, world.bounds.minZ + edge, world.bounds.maxZ - edge);
+    if (Math.abs(car.x - passX) + Math.abs(car.z - passZ) < 1e-6) break;
   }
   // Walking off a roof cannot leave a parked aircraft suspended in mid-air.
-  const newSupport = supportHeight(car, world, Math.max(h.altitude, h.previousAltitude));
-  if (h.grounded && newSupport < h.supportHeight - .1) h.grounded = false;
-  h.supportHeight = newSupport;
-  h.pitch = damp(h.pitch, h.grounded ? 0 : pitch * .18 + (input.handbrake ? -.035 : 0), 4.5, dt);
-  h.roll = damp(h.roll, h.grounded ? 0 : -car.steering * clamp(Math.hypot(car.vx, car.vz) / 35, .15, 1) * .25, 4, dt);
-  car.speed = Math.hypot(car.vx, car.vz); car.brakeLight = false;
+  const surface = surfaceHeights(car, world, Math.max(h.altitude, h.previousAltitude));
+  if (h.grounded && surface.support < h.supportHeight - .1) h.grounded = false;
+  h.supportHeight = surface.support;
+  h.clearance = Math.max(0, h.altitude - surface.surface);
+  return Math.abs(car.x - originalX) + Math.abs(car.z - originalZ) > 1e-6;
 }
 
 function airInput(state: GameState, car: VehicleState, dt: number, world: WorldDefinition): GameInput {
@@ -241,12 +272,58 @@ function airInput(state: GameState, car: VehicleState, dt: number, world: WorldD
     moveX: 0, moveZ: 0, sprint: false, interact: false };
 }
 
+interface AirShotContact {
+  time: number;
+  kind: 'none' | 'concrete' | 'metal' | 'flesh' | 'bystander';
+  vehicle?: VehicleState;
+}
+
+function segmentPerson(from: Vec2, fromY: number, to: Vec2, toY: number, person: Vec2, radius: number): [number, number] | null {
+  const dx = to.x - from.x, dz = to.z - from.z, ox = from.x - person.x, oz = from.z - person.z;
+  const a = dx * dx + dz * dz, c = ox * ox + oz * oz - radius * radius;
+  if (a < 1e-8) return c <= 0 ? clipHeight([0, 1], fromY, toY, 0, 1.9) : null;
+  const b = 2 * (ox * dx + oz * dz), discriminant = b * b - 4 * a * c;
+  if (discriminant < 0) return null;
+  const root = Math.sqrt(discriminant), enter = Math.max(0, (-b - root) / (2 * a)), leave = Math.min(1, (-b + root) / (2 * a));
+  return enter <= leave ? clipHeight([enter, leave], fromY, toY, 0, 1.9) : null;
+}
+
+/** The rendered tracer and damage use the same first solid three-dimensional contact. */
+function traceAirShot(state: GameState, shooter: VehicleState, from: Vec2, fromY: number, to: Vec2, toY: number, world: WorldDefinition): AirShotContact {
+  let hit: AirShotContact = { time: 1, kind: 'none' };
+  const accept = (interval: [number, number] | null, kind: AirShotContact['kind'], vehicle?: VehicleState) => {
+    if (interval && (interval[0] < hit.time - 1e-7 || hit.kind === 'none' && interval[0] <= hit.time))
+      hit = { time: interval[0], kind, vehicle };
+  };
+  for (const block of nearbyObstacles(world, from, to))
+    accept(clipHeight(segmentBox(from, to, block), fromY, toY, 0, block.height), 'concrete');
+  for (const other of state.vehicles) {
+    if (other === shooter) continue;
+    const model = resolveVehicleModel(other), { width, length } = model.spec, radius = Math.hypot(width, length) / 2;
+    if (other.x < Math.min(from.x, to.x) - radius || other.x > Math.max(from.x, to.x) + radius
+      || other.z < Math.min(from.z, to.z) - radius || other.z > Math.max(from.z, to.z) + radius) continue;
+    const c = Math.cos(other.heading), n = Math.sin(other.heading);
+    const local = (p: Vec2) => ({ x: (p.x - other.x) * c + (p.z - other.z) * n, z: -(p.x - other.x) * n + (p.z - other.z) * c });
+    const bottom = helicopterAltitude(other);
+    accept(clipHeight(segmentBox(local(from), local(to), { id: other.id, x: 0, z: 0, width, depth: length, height: model.visual.height }),
+      fromY, toY, bottom, bottom + model.visual.height), other.driver === 'police' ? 'bystander' : 'metal', other);
+  }
+  if (!state.player.vehicleId) accept(segmentPerson(from, fromY, to, toY, state.player, .65), 'flesh');
+  // As with a foot officer, a crossing civilian or partner cancels the discharge.
+  for (const person of state.crowd) if (person.health > 0)
+    accept(segmentPerson(from, fromY, to, toY, person, .53), 'bystander');
+  for (const person of state.peds) if (person.health > 0 && !['riding', 'safe', 'downed'].includes(person.mode))
+    accept(segmentPerson(from, fromY, to, toY, person, .53), 'bystander');
+  return hit;
+}
+
 /** Police bursts are aimed at a remembered position, with a visible acquisition delay. */
 function fireAirSupport(state: GameState, car: VehicleState, dt: number, world: WorldDefinition, hooks: HelicopterHooks): void {
   const h = ensureHelicopter(car), seen = helicopterCanSee(state, car, world), target = targetPosition(state);
   h.sightTimer = seen ? Math.min(5, h.sightTimer + dt) : Math.max(0, h.sightTimer - dt * 2);
   h.fireTimer = Math.max(0, h.fireTimer - dt); h.burstTimer = Math.max(0, h.burstTimer - dt);
-  if (!seen || h.retiring || state.wanted.phase !== 'pursuit' || distance(car, target) > 105 || h.sightTimer < 1.7) {
+  if (!seen || h.retiring || state.wanted.phase !== 'pursuit'
+    || Math.hypot(distance(car, target), h.altitude + .97 - targetHeight(state)) > 105 || h.sightTimer < 1.7) {
     h.burstRemaining = 0; return;
   }
   if (!h.burstRemaining && h.fireTimer <= 0) {
@@ -254,6 +331,7 @@ function fireAirSupport(state: GameState, car: VehicleState, dt: number, world: 
     h.fireTimer = state.wanted.tier >= 5 ? 4.5 : 6;
     // Freeze the aim for the whole burst. A moving player can outrun it.
     car.route = [{ x: target.x, z: target.z }];
+    h.aimAltitude = targetHeight(state);
     hooks.emit('pursuit', 'helicopter_lock', { ref: car.id, x: car.x, z: car.z, y: h.altitude,
       text: 'AIR SUPPORT — incoming burst. Keep moving or break the searchlight.' });
   }
@@ -271,30 +349,38 @@ function fireAirSupport(state: GameState, car: VehicleState, dt: number, world: 
     return ((hash >>> 0) / 0x100000000 * 2 - 1) * spread;
   };
   const to = { x: aim.x + jitter(17), z: aim.z + jitter(41) };
-  const fromY = h.altitude + .97, toY = targetHeight(state), side = h.burstRemaining % 2 ? 1.34 : -1.34;
+  const fromY = h.altitude + .97, aimY = h.aimAltitude ?? targetHeight(state), side = h.burstRemaining % 2 ? 1.34 : -1.34;
   const from = { x: car.x + Math.sin(car.heading) * 2.8 + Math.cos(car.heading) * side,
     z: car.z - Math.cos(car.heading) * 2.8 + Math.sin(car.heading) * side };
-  if (!helicopterLineOfSight(from, fromY, to, toY, world)) return;
-  const targetCar = state.vehicles.find(v => v.id === state.player.vehicleId);
-  const hit = distance(to, target) < (targetCar ? 2 : .8);
-  const dx = to.x - car.x, dz = to.z - car.z, length = Math.hypot(dx, dz) || 1;
+  const contact = traceAirShot(state, car, from, fromY, to, aimY, world);
+  if (contact.kind === 'bystander') return;
+  const end = { x: from.x + (to.x - from.x) * contact.time, z: from.z + (to.z - from.z) * contact.time };
+  const toY = fromY + (aimY - fromY) * contact.time;
+  const targetCar = contact.vehicle, hit = contact.kind === 'flesh' || !!targetCar;
+  const dx = end.x - from.x, dz = end.z - from.z, length = Math.hypot(dx, dz) || 1;
   hooks.emit('combat', 'helicopter_shot', { ref: car.id, x: car.x, z: car.z, y: fromY,
-    shot: { weapon: 'carbine', fromX: from.x, fromZ: from.z, fromY, toX: to.x, toZ: to.z, toY,
-      hitKind: hit ? targetCar ? 'metal' : 'flesh' : 'none' } });
-  if (hit) {
+    shot: { weapon: 'carbine', fromX: from.x, fromZ: from.z, fromY, toX: end.x, toZ: end.z, toY,
+      hitKind: contact.kind } });
+  if (hit && (targetCar?.health ?? state.player.health) > 0) {
     const before = targetCar?.health ?? state.player.health;
     if (targetCar) hooks.hitVehicle(targetCar, state.wanted.tier >= 5 ? 6 : 4.5, dx / length, dz / length);
     else hooks.hitPlayer(7);
     const after = targetCar?.health ?? state.player.health;
-    hooks.emit('combat', 'damage_impact', { x: target.x, z: target.z, y: toY, impact: {
+    hooks.emit('combat', 'damage_impact', { x: end.x, z: end.z, y: toY, impact: {
       source: 'firearm', targetId: targetCar?.id ?? 'player', targetKind: targetCar ? 'vehicle' : 'player', instigatorId: car.id,
-      directionX: dx / length, directionZ: dz / length, damage: before - after, fatal: after <= 0, strength: .22 } });
+      directionX: dx / length, directionZ: dz / length, damage: before - after, fatal: before > 0 && after <= 0, strength: .22 } });
   }
 }
 
 const airDispatch = new WeakMap<GameState, { next: number; wanted: GameState['wanted'] }>();
+function aircraftInView(car: VehicleState, view: ViewBounds | undefined): boolean {
+  // The north-up tilted camera projects elevated aircraft north of their
+  // pavement position. Include that height before removing or replacing one.
+  return !!view && car.x >= view.minX - 20 && car.x <= view.maxX + 20
+    && car.z >= view.minZ - 20 && car.z <= view.maxZ + helicopterAltitude(car) + 20;
+}
 /** Two aircraft maximum. Arrival is outside the camera, loss of contact sends them home. */
-export function stepAirSupport(state: GameState, dt: number, world: WorldDefinition, hooks: HelicopterHooks, view?: ViewBounds): void {
+export function stepAirSupport(state: GameState, dt: number, world: WorldDefinition, hooks: HelicopterHooks, view?: ViewBounds, maxVehicles = Infinity): void {
   let dispatch = airDispatch.get(state);
   if (!dispatch || dispatch.wanted !== state.wanted) {
     dispatch = { next: state.time + 4, wanted: state.wanted }; airDispatch.set(state, dispatch);
@@ -302,7 +388,9 @@ export function stepAirSupport(state: GameState, dt: number, world: WorldDefinit
   const player = targetPosition(state), wanted = state.wanted;
   const aircraft = state.vehicles.filter(car => isHelicopter(car) && car.role === 'police' && car.driver === 'police' && car.health > 0);
   const desired = wanted.tier >= 5 ? 2 : wanted.tier >= 3 ? 1 : 0;
-  if (aircraft.length < 2 && desired > aircraft.filter(car => !car.flight?.retiring).length && wanted.phase !== 'clear' && wanted.phase !== 'cooldown' && state.time >= dispatch.next) {
+  const airframes = state.vehicles.filter(car => car.id.startsWith('air-support-')).length;
+  if (aircraft.length < 2 && airframes < 6 && state.vehicles.length < maxVehicles
+    && desired > aircraft.filter(car => !car.flight?.retiring).length && wanted.phase !== 'clear' && wanted.phase !== 'cooldown' && state.time >= dispatch.next) {
     const candidates: Vec2[] = [];
     for (let i = 0; i < 16; i++) {
       const bearing = i * Math.PI / 8;
@@ -326,11 +414,16 @@ export function stepAirSupport(state: GameState, dt: number, world: WorldDefinit
     stepHelicopter(state, car, controls, dt, world, hooks);
     fireAirSupport(state, car, dt, world, hooks);
   }
-  state.vehicles = state.vehicles.filter(car => !isHelicopter(car) || !car.flight?.retiring
-    || distance(car, player) < 175 || view && car.x >= view.minX - 20 && car.x <= view.maxX + 20 && car.z >= view.minZ - 20 && car.z <= view.maxZ + 20);
-  for (const car of state.vehicles) if (car.id.startsWith('air-support-') && car.health <= 0) car.wreckTimer += dt;
-  state.vehicles = state.vehicles.filter(car => !car.id.startsWith('air-support-') || car.health > 0 || car.wreckTimer < 75
-    || distance(car, player) < 150 || view && car.x >= view.minX - 20 && car.x <= view.maxX + 20 && car.z >= view.minZ - 20 && car.z <= view.maxZ + 20);
+  state.vehicles = state.vehicles.filter(car => {
+    if (!car.flight || car.id === state.player.vehicleId) return true;
+    const visible = aircraftInView(car, view), separation = distance(car, player);
+    if (car.flight.retiring && separation >= 175 && !visible) return false;
+    if (car.id.startsWith('air-support-') && car.health <= 0) {
+      car.wreckTimer += dt;
+      if (car.wreckTimer >= 75 && separation >= 150 && !visible) return false;
+    }
+    return true;
+  });
   // Destroyed pad aircraft can be replaced only out of sight and away from the player.
   for (const pad of HELIPADS) {
     const car = state.vehicles.find(v => v.id === `helicopter-${pad.id}`);
@@ -338,12 +431,12 @@ export function stepAirSupport(state: GameState, dt: number, world: WorldDefinit
       || Object.values(state.protagonists.poses).some(pose => pose.vehicleId === car.id)
       || state.peds.some(ped => ped.vehicleId === car.id)) continue;
     car.wreckTimer += dt;
-    if (car.wreckTimer < 90 || distance(car, player) < 150 || distance(pad, player) < 150
+    if (car.wreckTimer < 90 || distance(car, player) < 150 || distance(pad, player) < 150 || aircraftInView(car, view)
       || view && (pad.x >= view.minX - 20 && pad.x <= view.maxX + 20 && pad.z >= view.minZ - 20 && pad.z <= view.maxZ + 20)) continue;
     if (state.vehicles.some(other => other !== car && helicopterAltitude(other) < 5 && distance(other, pad) < 12)) continue;
     const replacement = newAircraft(car.id, pad.modelId, pad, pad.heading);
     replacement.color = pad.site === 'hospital' ? 0xe7e3d4 : 0x315c64;
     replacement.name = pad.site === 'hospital' ? 'Kestrel · Vesper Air Transfer' : 'Kestrel · Breakwater Charter';
-    Object.assign(car, replacement);
+    Object.assign(car, replacement, { damage: undefined, traffic: undefined });
   }
 }

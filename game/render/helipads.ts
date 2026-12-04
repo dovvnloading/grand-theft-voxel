@@ -11,7 +11,7 @@ type Pool = (x: number, z: number, color: number, size?: number, strength?: numb
  * batches. Only the windsocks move; all ground detail stays cheap to render. */
 export function buildHelipads(root: THREE.Group, box: CityBox, sign: Sign, pool: Pool) {
   const windsocks: THREE.Group[] = [];
-  const sockGeometry = new THREE.CylinderGeometry(1, 1, 1, 8, 1, true);
+  const sockGeometry = Array.from({ length: 5 }, (_, n) => new THREE.CylinderGeometry(.35 - (n + 1) * .045, .35 - n * .045, 1, 8, 1, true));
   const cloth = [0xe8d8b8, 0xc76d3b].map(color => new THREE.MeshStandardMaterial({ color, roughness: .96, side: THREE.DoubleSide }));
   const metal = new THREE.MeshStandardMaterial({ color: 0x566762, roughness: .72, metalness: .25 });
   const ringGeometry = new THREE.TorusGeometry(.35, .035, 5, 12);
@@ -20,7 +20,7 @@ export function buildHelipads(root: THREE.Group, box: CityBox, sign: Sign, pool:
     box(color, (x0 + x1) / 2, y, (z0 + z1) / 2, width, .018, Math.hypot(x1 - x0, z1 - z0), 0, Math.atan2(x1 - x0, z1 - z0));
 
   function apron(pad: Helipad) {
-    const { x, z, radius: radius } = pad, size = radius * 2 + 3.2;
+    const { x, z, radius } = pad, size = radius * 2 + 3.2;
     // Separate slabs, inset drains and worn paint catch the same weather and
     // district lighting as the surrounding streets.
     box(0x686e64, x, .11, z, size + .7, .12, size + .7, 0, 0, Finish.paving);
@@ -42,6 +42,18 @@ export function buildHelipads(root: THREE.Group, box: CityBox, sign: Sign, pool:
     }
     for (const dx of [-1.9, 1.9]) box(0xe3dfc3, x + dx, .2, z, .8, .025, 5.3);
     box(0xe3dfc3, x, .2, z, 4.6, .025, .8);
+    // Flush tie-down sockets and worn skid marks give the empty apron a
+    // working history without putting new obstructions in its landing area.
+    for (const side of [-1, 1]) for (const end of [-1, 1]) {
+      const xx = x + side * radius * .55, zz = z + end * radius * .56;
+      box(0x535e56, xx, .192, zz, .48, .012, .48);
+      box(0x929b8b, xx, .202, zz, .25, .01, .07);
+      for (const bolt of [-1, 1]) box(0xa0a390, xx + bolt * .16, .202, zz, .045, .01, .045);
+    }
+    for (let i = 0; i < 12; i++) {
+      const side = i % 2 ? 1 : -1, zz = z - 2.6 + Math.floor(i / 2) * .95;
+      line(i % 3 ? 0x62695e : 0x6c7164, x + side * 1.3, zz, x + side * 1.36, zz + .38 + (i % 3) * .13, .055, .193);
+    }
     for (let n = 0; n < 8; n++) {
       const angle = n * Math.PI / 4, lampX = x + Math.sin(angle) * (radius + .9), lampZ = z + Math.cos(angle) * (radius + .9);
       box(0x384b46, lampX, .25, lampZ, .48, .23, .48);
@@ -72,11 +84,13 @@ export function buildHelipads(root: THREE.Group, box: CityBox, sign: Sign, pool:
     const pivot = new THREE.Group(); pivot.position.set(poleX, 5.7, poleZ); root.add(pivot); windsocks.push(pivot);
     const ring = new THREE.Mesh(ringGeometry, metal); ring.rotation.y = Math.PI / 2; pivot.add(ring);
     for (let n = 0; n < 5; n++) {
-      const sock = new THREE.Mesh(sockGeometry, cloth[n % 2]);
-      const radius = .35 - n * .043;
-      sock.scale.set(radius, .38, radius * .88);
-      sock.rotation.z = -Math.PI / 2 + .08 * n;
-      sock.position.set(.2 + n * .36, -.025 * n * n, 0);
+      const sock = new THREE.Mesh(sockGeometry[n], cloth[n % 2]);
+      const start = new THREE.Vector3(n * .36, -.02 * n * n, 0);
+      const end = new THREE.Vector3((n + 1) * .36, -.02 * (n + 1) * (n + 1), 0);
+      const direction = end.clone().sub(start);
+      sock.scale.y = direction.length();
+      sock.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), direction.normalize());
+      sock.position.copy(start).add(end).multiplyScalar(.5);
       sock.castShadow = true; pivot.add(sock);
     }
   }

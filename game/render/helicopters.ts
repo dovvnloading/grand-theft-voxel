@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import type { GameState, VehicleState, ViewBounds, WorldDefinition } from '../core/types';
+import type { Collider, GameState, VehicleState, ViewBounds, WorldDefinition } from '../core/types';
+import { helicopterCanSee, HELICOPTER_ROTOR_HEIGHT } from '../core/helicopters';
 import type { VehicleDefinition } from '../vehicle-types';
 import { worldCollisionIndex } from '../navigation';
 
@@ -10,7 +11,8 @@ interface HelicopterRig {
   rotorBlur: THREE.Mesh<THREE.RingGeometry, THREE.MeshBasicMaterial>;
   tailBlur: THREE.Mesh<THREE.RingGeometry, THREE.MeshBasicMaterial>;
   paint: THREE.MeshStandardMaterial; glass: THREE.MeshStandardMaterial;
-  lamps: THREE.MeshStandardMaterial[]; pilot: THREE.Group; phase: number; previousTime: number;
+  lamps: THREE.MeshStandardMaterial[]; pilot: THREE.Group; searchlight: THREE.Mesh;
+  phase: number; tailPhase: number; previousTime: number;
 }
 
 /** Parts are baked by finish: the detailed cabin costs two draws, not one per voxel. */
@@ -109,6 +111,16 @@ export function createHelicopterMesh(definition: VehicleDefinition, color?: numb
     body.bar(steel, new THREE.Vector3(side * 1.37, .12, -2.54), new THREE.Vector3(side * 1.37, .35, -2.94), .15);
     for (const z of [-1.52, .98]) body.bar(steel, new THREE.Vector3(side * .73, .79, z), new THREE.Vector3(side * 1.37, .20, z + .18), .14);
     body.box(dark, side * .81, .56, -.85, .22, .14, .24);
+    // Connected steps, grab handles, service-panel seams and fasteners catch
+    // the light without adding a material or a draw call to the airframe.
+    body.box(rubber, side * 1.37, .24, -.72, .24, .045, .83);
+    body.bar(steel, new THREE.Vector3(side * 1.24, 1.24, .94), new THREE.Vector3(side * 1.24, 1.70, .94), .045);
+    for (const y of [1.24, 1.70]) body.box(steel, side * 1.195, y, .94, .12, .045, .045);
+    body.box(dark, side * .903, 1.53, 1.36, .022, .49, .52);
+    body.box(hull, side * .92, 1.53, 1.36, .022, .43, .46);
+    for (const z of [1.16, 1.56]) for (const y of [1.35, 1.71]) body.box(steel, side * .936, y, z, .018, .035, .035);
+    for (const z of [-2.16, -.70, .82]) body.box(steel, side * 1.213, 1.25, z, .035, .045, .09);
+    body.box(steel, side * .49, 2.55, 1.72, .38, .34, .045);
   }
   body.bar(cream, new THREE.Vector3(0, 1.46, -2.98), new THREE.Vector3(0, 2.35, -2.21), .095);
   body.box(hull, 0, 1.89, 3.06, .72, .55, 1.44, -.09);
@@ -123,6 +135,11 @@ export function createHelicopterMesh(definition: VehicleDefinition, color?: numb
   body.box(steel, 0, 2.95, -.02, .20, .50, .20);
   body.box(dark, 0, 2.93, -.02, .49, .12, .49);
   body.box(cream, 0, 3.25, -.02, .42, .15, .42);
+  for (const side of [-1, 1]) {
+    body.bar(steel, new THREE.Vector3(side * .10, 2.94, -.18), new THREE.Vector3(side * .24, 3.23, -.08), .045);
+    body.box(dark, side * .089, 2.80, 5.65, .018, .45, .37, -.23);
+    for (let i = 0; i < 3; i++) body.box(cream, side * .107, 2.64 + i * .14, 5.63 + i * .03, .018, .065, .34, -.23);
+  }
   body.box(steel, 0, 2.53, -1.55, .045, .43, .045, -.32);
   body.box(steel, 0, .57, 1.18, .045, .49, .045, -.25);
   if (police) {
@@ -151,7 +168,7 @@ export function createHelicopterMesh(definition: VehicleDefinition, color?: numb
   pilotBatch.box(0xbb9676, -.51, 1.70, -1.706, .20, .14, .025);
   pilot.add(pilotBatch.mesh('helicopter-pilot', new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .8 }))); fuselage.add(pilot);
   const rotorPaint = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .6, metalness: .25 });
-  const mainRotor = new THREE.Group(); mainRotor.name = 'main-rotor'; mainRotor.position.set(0, 3.36, -.02);
+  const mainRotor = new THREE.Group(); mainRotor.name = 'main-rotor'; mainRotor.position.set(0, HELICOPTER_ROTOR_HEIGHT - .18, -.02);
   const blades = new AirframeBatch();
   for (let i = 0; i < 4; i++) {
     const a = i * Math.PI / 2;
@@ -173,15 +190,17 @@ export function createHelicopterMesh(definition: VehicleDefinition, color?: numb
   const tailBlur = new THREE.Mesh(new THREE.RingGeometry(.15, .92, 32), new THREE.MeshBasicMaterial({ color: 0xc5d1c7, transparent: true, opacity: 0, side: THREE.DoubleSide, depthWrite: false }));
   tailBlur.name = 'tail-rotor-motion'; tailBlur.rotation.y = Math.PI / 2; tailBlur.position.copy(tailRotor.position); fuselage.add(tailBlur);
   const lamps: THREE.MeshStandardMaterial[] = [];
+  let searchlight!: THREE.Mesh;
   for (const [x, y, z, tint] of [[-1.28, 2.25, .76, 0xff4b32], [1.28, 2.25, .76, 0x54e7a0], [0, 3.43, 5.73, 0xff5c3c], [0, 2.21, 6.15, 0xdce8db], [.64, .65, -2.19, 0xfff1c4]]) {
     const material = new THREE.MeshStandardMaterial({ color: tint, emissive: tint, emissiveIntensity: .1 }); lamps.push(material);
     const lens = new THREE.Mesh(new THREE.BoxGeometry(z < 0 ? .27 : .12, z < 0 ? .17 : .10, .11), material);
     lens.position.set(x, y, z); lens.name = z < 0 ? 'helicopter-searchlight' : 'helicopter-navigation-light'; fuselage.add(lens);
+    if (z < 0) searchlight = lens;
     if (z < 0 && !police) lens.visible = false;
   }
   Object.assign(root.userData, { kind: definition.kind, modelId: definition.id, color: color ?? definition.spec.color,
     length: definition.spec.length, width: definition.spec.width, height: definition.visual.height, visualBody: 'helicopter', lightbar: 'none', bedLoad: undefined,
-    helicopterRig: { fuselage, mainRotor, tailRotor, rotorBlur, tailBlur, paint, glass, lamps, pilot, phase: 0, previousTime: -1 } satisfies HelicopterRig });
+    helicopterRig: { fuselage, mainRotor, tailRotor, rotorBlur, tailBlur, paint, glass, lamps, pilot, searchlight, phase: 0, tailPhase: 0, previousTime: -1 } satisfies HelicopterRig });
   return root;
 }
 
@@ -189,10 +208,15 @@ export function poseHelicopter(model: THREE.Group, state: FlightPose, time: numb
   const rig = model.userData.helicopterRig as HelicopterRig | undefined; if (!rig) return;
   const flight = state.flight, rotor = flight?.rotor ?? 0, destroyed = !!state.damage?.exploded;
   const dt = rig.previousTime < 0 ? 0 : Math.max(0, Math.min(.1, time - rig.previousTime)); rig.previousTime = time;
-  rig.phase = (rig.phase + dt * rotor * (reducedMotion ? 8 : 44)) % (Math.PI * 2);
-  rig.mainRotor.rotation.y = -rig.phase; rig.tailRotor.rotation.x = rig.phase * 1.71;
+  const spin = dt * rotor * (reducedMotion ? 8 : 44);
+  rig.phase = (rig.phase + spin) % (Math.PI * 2);
+  // Each rotor wraps its own angle. Multiplying a wrapped main-rotor angle
+  // by a noninteger ratio made the tail rotor jump every revolution.
+  rig.tailPhase = (rig.tailPhase + spin * 1.71) % (Math.PI * 2);
+  rig.mainRotor.rotation.y = -rig.phase; rig.tailRotor.rotation.x = rig.tailPhase;
   rig.rotorBlur.material.opacity = destroyed ? 0 : THREE.MathUtils.smoothstep(rotor, .38, .90) * (reducedMotion ? .10 : .17);
   rig.tailBlur.material.opacity = destroyed ? 0 : THREE.MathUtils.smoothstep(rotor, .25, .85) * .21;
+  rig.rotorBlur.visible = rig.rotorBlur.material.opacity > .001; rig.tailBlur.visible = rig.tailBlur.material.opacity > .001;
   rig.fuselage.rotation.set(reducedMotion ? 0 : flight?.pitch ?? 0, 0, reducedMotion ? 0 : flight?.roll ?? 0, 'YXZ');
   rig.pilot.visible = !!state.driver && !destroyed;
   const health = state.health ?? 100, damage = THREE.MathUtils.clamp((100 - health) / 100, 0, 1);
@@ -215,9 +239,9 @@ interface AirEffectSlot {
 const up = new THREE.Vector3(0, 1, 0);
 function groundMaterial(shadow = false): THREE.ShaderMaterial {
   return new THREE.ShaderMaterial({ transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2,
-    uniforms: { strength: { value: 0 }, time: { value: 0 }, still: { value: 0 } },
-    vertexShader: 'varying vec2 q; void main(){q=uv*2.-1.;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
-    fragmentShader: `varying vec2 q;uniform float strength,time,still;void main(){float r=length(q);${shadow
+    uniforms: { strength: { value: 0 }, time: { value: 0 }, still: { value: 0 }, receiver: { value: new THREE.Vector4(-1e6, -1e6, 1e6, 1e6) } },
+    vertexShader: 'varying vec2 q,worldXZ; void main(){q=uv*2.-1.;worldXZ=(modelMatrix*vec4(position,1.)).xz;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
+    fragmentShader: `varying vec2 q,worldXZ;uniform vec4 receiver;uniform float strength,time,still;void main(){if(worldXZ.x<receiver.x||worldXZ.y<receiver.y||worldXZ.x>receiver.z||worldXZ.y>receiver.w)discard;float r=length(q);${shadow
       ? 'float a=(1.-smoothstep(.10,1.,r))*.28;gl_FragColor=vec4(.06,.09,.10,a*strength);'
       : 'float phase=mix(fract(time*.78),.52,still);float ring=1.-smoothstep(.035,.18,abs(r-(.22+phase*.65)));float grain=.64+.36*sin(atan(q.y,q.x)*17.+r*23.-time*2.);float a=ring*grain*sin(phase*3.14159)*(1.-smoothstep(.75,1.,r));gl_FragColor=vec4(.69,.66,.54,a*strength*.26);'}
       #include <tonemapping_fragment>
@@ -231,9 +255,12 @@ export class HelicopterEffects {
   readonly root = new THREE.Group();
   private slots: AirEffectSlot[] = [];
   private lights: THREE.SpotLight[] = [];
+  private aircraft: VehicleState[] = [];
+  private lightAircraft: (string | undefined)[] = [];
   private source = new THREE.Vector3();
   private target = new THREE.Vector3();
   private direction = new THREE.Vector3();
+  private beamReceiver?: Collider;
   private time = 0;
   private shadowClock = 0;
   private disposed = false;
@@ -243,16 +270,22 @@ export class HelicopterEffects {
       const root = new THREE.Group(); root.visible = false; this.root.add(root);
       const shadow = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), groundMaterial(true)); shadow.rotation.x = -Math.PI / 2;
       const wash = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), groundMaterial()); wash.rotation.x = -Math.PI / 2;
-      const beam = new THREE.Mesh(new THREE.CylinderGeometry(.10, 1, 1, 24, 1, true), new THREE.ShaderMaterial({
+      const beam = new THREE.Mesh(new THREE.CylinderGeometry(.018, 1, 1, 24, 1, true), new THREE.ShaderMaterial({
         transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending,
         uniforms: { strength: { value: 0 }, warning: { value: 0 } },
         vertexShader: 'varying vec2 v;void main(){v=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
-        fragmentShader: 'varying vec2 v;uniform float strength,warning;void main(){float a=pow(sin(v.y*3.14159),.7)*(.3+.7*v.y)*strength;gl_FragColor=vec4(mix(vec3(.77,.86,.78),vec3(.95,.61,.32),warning),a*.075);}',
+        fragmentShader: `varying vec2 v;uniform float strength,warning;void main(){float a=pow(max(0.,sin(v.y*3.14159)),.7)*(.3+.7*v.y)*strength;gl_FragColor=vec4(mix(vec3(.77,.86,.78),vec3(.95,.61,.32),warning),a*.075);
+          #include <tonemapping_fragment>
+          #include <colorspace_fragment>
+        }`,
       }));
       const pool = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, polygonOffset: true, polygonOffsetFactor: -2,
-        uniforms: { strength: { value: 0 }, warning: { value: 0 } },
-        vertexShader: 'varying vec2 q;void main(){q=uv*2.-1.;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
-        fragmentShader: 'varying vec2 q;uniform float strength,warning;void main(){float r=length(q);float a=pow(1.-smoothstep(.05,1.,r),1.7);float rim=(1.-smoothstep(.015,.055,abs(r-.72)))*warning;gl_FragColor=vec4(mix(vec3(.78,.86,.72),vec3(.98,.49,.16),warning),(a*.21+rim*.23)*strength);}',
+        uniforms: { strength: { value: 0 }, warning: { value: 0 }, receiver: { value: new THREE.Vector4(-1e6, -1e6, 1e6, 1e6) } },
+        vertexShader: 'varying vec2 q,worldXZ;void main(){q=uv*2.-1.;worldXZ=(modelMatrix*vec4(position,1.)).xz;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
+        fragmentShader: `varying vec2 q,worldXZ;uniform vec4 receiver;uniform float strength,warning;void main(){if(worldXZ.x<receiver.x||worldXZ.y<receiver.y||worldXZ.x>receiver.z||worldXZ.y>receiver.w)discard;float r=length(q);float a=pow(1.-smoothstep(.05,1.,r),1.7);float rim=(1.-smoothstep(.015,.055,abs(r-.72)))*warning;gl_FragColor=vec4(mix(vec3(.78,.86,.72),vec3(.98,.49,.16),warning),(a*.21+rim*.23)*strength);
+          #include <tonemapping_fragment>
+          #include <colorspace_fragment>
+        }`,
       })); pool.rotation.x = -Math.PI / 2;
       root.add(shadow, wash, beam, pool); this.slots.push({ root, shadow, wash, beam, pool });
     }
@@ -264,18 +297,28 @@ export class HelicopterEffects {
       lamp.shadow.camera.near = .2; lamp.shadow.camera.far = 160;
       lamp.shadow.bias = -.0003; lamp.shadow.normalBias = .04;
       lamp.shadow.autoUpdate = false; lamp.shadow.needsUpdate = false;
+      lamp.visible = false;
       this.root.add(lamp, lamp.target); this.lights.push(lamp);
     }
   }
-  private surfaceHeight(x: number, z: number, ceiling: number, world: WorldDefinition): number {
-    let y = .18;
+  private surfaceAt(x: number, z: number, ceiling: number, world: WorldDefinition): Collider | undefined {
+    let surface: Collider | undefined;
     for (const box of worldCollisionIndex(world).query(x - .1, z - .1, x + .1, z + .1)) {
-      if (Math.abs(x - box.x) <= box.width / 2 && Math.abs(z - box.z) <= box.depth / 2 && box.height <= ceiling + .3) y = Math.max(y, box.height + .04);
+      if (Math.abs(x - box.x) <= box.width / 2 && Math.abs(z - box.z) <= box.depth / 2 && box.height <= ceiling + .3 && box.height > (surface?.height ?? .14)) surface = box;
     }
-    return y;
+    return surface;
   }
-  private clipBeam(world: WorldDefinition): boolean {
-    const delta = this.direction.subVectors(this.target, this.source); let first = 1, horizontalSurface = true;
+  private surfaceHeight(x: number, z: number, ceiling: number, world: WorldDefinition): number {
+    return Math.max(.18, (this.surfaceAt(x, z, ceiling, world)?.height ?? 0) + .04);
+  }
+  private setReceiver(material: THREE.ShaderMaterial, surface?: Collider): void {
+    const bounds = material.uniforms.receiver.value as THREE.Vector4;
+    if (surface) bounds.set(surface.x - surface.width / 2, surface.z - surface.depth / 2, surface.x + surface.width / 2, surface.z + surface.depth / 2);
+    else bounds.set(-1e6, -1e6, 1e6, 1e6);
+  }
+  private clipBeam(world: WorldDefinition): 'none' | 'roof' | 'wall' {
+    const delta = this.direction.subVectors(this.target, this.source); let first = 1, contact: 'none' | 'roof' | 'wall' = 'none';
+    this.beamReceiver = undefined;
     for (const box of worldCollisionIndex(world).query(Math.min(this.source.x, this.target.x), Math.min(this.source.z, this.target.z), Math.max(this.source.x, this.target.x), Math.max(this.source.z, this.target.z))) {
       let near = 0, far = first;
       for (const [origin, step, lo, hi] of [[this.source.x, delta.x, box.x - box.width / 2, box.x + box.width / 2], [this.source.z, delta.z, box.z - box.depth / 2, box.z + box.depth / 2], [this.source.y, delta.y, 0, box.height]]) {
@@ -283,59 +326,95 @@ export class HelicopterEffects {
         else { const a = (lo - origin) / step, b = (hi - origin) / step; near = Math.max(near, Math.min(a, b)); far = Math.min(far, Math.max(a, b)); }
       }
       if (near <= far && near > .001 && near < first) {
-        first = near; horizontalSurface = Math.abs(this.source.y + delta.y * near - box.height) < .15;
+        first = near; contact = Math.abs(this.source.y + delta.y * near - box.height) < .15 ? 'roof' : 'wall';
+        this.beamReceiver = contact === 'roof' ? box : undefined;
       }
     }
-    this.target.copy(this.source).addScaledVector(delta, Math.max(0, first - .001));
-    return horizontalSurface;
+    if (contact !== 'none') this.target.copy(this.source).addScaledVector(delta, Math.max(0, first - .001));
+    return contact;
   }
-  update(state: GameState, actors: ReadonlyMap<string, THREE.Group>, world: WorldDefinition, view: ViewBounds, dt: number, reducedMotion: boolean, quality: 'high' | 'low', titleMode: boolean): void {
+  update(state: GameState, actors: ReadonlyMap<string, THREE.Group>, world: WorldDefinition, view: ViewBounds, dt: number, reducedMotion: boolean, quality: 'high' | 'low', titleMode: boolean, camera?: THREE.Camera): void {
     if (this.disposed) return; this.time += Math.max(0, dt); this.shadowClock += Math.max(0, dt);
     const refreshShadows = this.shadowClock >= 1 / 24;
     if (refreshShadows) this.shadowClock %= 1 / 24;
     this.root.visible = !titleMode;
-    this.slots.forEach(slot => { slot.root.visible = false; }); this.lights.forEach(light => { light.intensity = 0; light.shadow.needsUpdate = false; });
-    if (titleMode) return;
-    const aircraft = state.vehicles.filter(car => car.flight && actors.get(car.id)?.visible);
-    aircraft.sort((a, b) => Number(b.id === state.player.vehicleId) - Number(a.id === state.player.vehicleId));
+    this.slots.forEach(slot => { slot.root.visible = false; });
+    // Three includes visible lights in shader/shadow work even at zero intensity.
+    this.lights.forEach(light => { light.visible = false; light.intensity = 0; light.shadow.needsUpdate = false; });
+    if (titleMode) { this.lightAircraft.length = 0; return; }
+    const aircraft = this.aircraft; aircraft.length = 0;
+    for (const car of state.vehicles) if (car.flight && actors.get(car.id)?.visible) aircraft.push(car);
+    const priority = (car: VehicleState) => car.id === state.player.vehicleId ? 0 : car.driver === 'police' && car.health > 0 && !car.flight?.retiring ? 1 : car.health > 0 ? 2 : 3;
+    aircraft.sort((a, b) => priority(a) - priority(b));
+    const suspectCar = state.player.vehicleId ? state.vehicles.find(car => car.id === state.player.vehicleId) : undefined;
+    const suspect = suspectCar ?? state.player, suspectModel = actors.get(suspectCar?.id ?? 'player');
     let lightIndex = 0;
     for (let index = 0; index < Math.min(this.slots.length, aircraft.length); index++) {
       const car = aircraft[index], flight = car.flight!, model = actors.get(car.id)!, slot = this.slots[index];
-      const height = this.surfaceHeight(car.x, car.z, flight.altitude, world), gap = Math.max(0, flight.altitude - height);
+      const altitude = Math.max(0, model.position.y - .18);
+      const receiver = this.surfaceAt(model.position.x, model.position.z, altitude, world);
+      const height = Math.max(.18, (receiver?.height ?? 0) + .04), gap = Math.max(0, altitude - height);
+      const margin = 16 + gap * .2;
+      const groundVisible = model.position.x >= view.minX - margin && model.position.x <= view.maxX + margin && model.position.z >= view.minZ - margin && model.position.z <= view.maxZ + margin;
       slot.root.visible = true;
-      slot.shadow.position.set(model.position.x, height + .025, model.position.z); slot.shadow.rotation.z = car.heading;
+      slot.shadow.visible = groundVisible; this.setReceiver(slot.shadow.material, receiver); this.setReceiver(slot.wash.material, receiver);
+      slot.shadow.position.set(model.position.x, height + .025, model.position.z); slot.shadow.rotation.z = -model.rotation.y;
       slot.shadow.scale.set(5.8 + gap * .10, 8.1 + gap * .14, 1); slot.shadow.material.uniforms.strength.value = 1 / (1 + gap * .038);
-      slot.wash.visible = flight.rotor > .25 && gap < 16 && car.health > 0;
+      slot.wash.visible = groundVisible && flight.rotor > .25 && gap < 16 && car.health > 0;
       slot.wash.position.set(model.position.x, height + .04, model.position.z); slot.wash.scale.setScalar(13 + gap * .48);
       slot.wash.material.uniforms.time.value = reducedMotion ? 0 : this.time + index * .36; slot.wash.material.uniforms.still.value = reducedMotion ? 1 : 0;
       slot.wash.material.uniforms.strength.value = flight.rotor * Math.max(0, 1 - gap / 16);
-      const searching = car.role === 'police' && car.siren && car.health > 0 && gap > 3 && flight.rotor > .45;
+      const searching = car.driver === 'police' && car.siren && car.health > 0 && !flight.retiring && state.wanted.phase !== 'clear' && state.wanted.phase !== 'cooldown' && gap > 3 && flight.rotor > .45;
       slot.beam.visible = slot.pool.visible = searching; if (!searching) continue;
-      const lens = model.getObjectByName('helicopter-searchlight');
-      if (lens) { model.updateWorldMatrix(true, true); lens.getWorldPosition(this.source); }
+      const lens = (model.userData.helicopterRig as HelicopterRig | undefined)?.searchlight;
+      if (lens) lens.getWorldPosition(this.source);
       else this.source.copy(model.position).setY(model.position.y + .65);
-      const p = flight.burstRemaining > 0 && car.route[0] ? car.route[0] : state.wanted.lastKnown;
-      const sweep = state.wanted.phase === 'search' && !reducedMotion ? Math.sin(this.time * .45 + index * 2) * 7 : 0;
-      this.target.set(p.x + sweep, this.surfaceHeight(p.x + sweep, p.z, flight.altitude, world), p.z);
+      const aiming = flight.burstRemaining > 0 && !!car.route[0];
+      const seen = !aiming && helicopterCanSee(state, car, world);
+      const p = aiming ? car.route[0] : seen ? suspectModel?.position ?? suspect : state.wanted.lastKnown;
+      const sweep = !aiming && !seen && state.wanted.phase === 'search' && !reducedMotion ? Math.sin(this.time * .45 + index * 2) * 7 : 0;
+      const surfaceY = this.surfaceHeight(p.x + sweep, p.z, altitude, world);
+      const aimY = aiming ? flight.aimAltitude ?? surfaceY : seen && suspectCar?.flight ? (suspectModel ? suspectModel.position.y - .18 : suspectCar.flight.altitude) + 1.45 : surfaceY;
+      const airTarget = aimY > surfaceY + 2;
+      this.target.set(p.x + sweep, airTarget ? aimY : surfaceY, p.z);
       const distance = this.source.distanceTo(this.target);
-      if (distance > 140) this.target.lerp(this.source, 1 - 140 / distance);
-      slot.pool.visible = this.clipBeam(world);
+      const rangeClipped = distance > 140;
+      if (rangeClipped) this.target.lerp(this.source, 1 - 140 / distance);
+      const contact = this.clipBeam(world), onSurface = contact === 'roof' || contact === 'none' && !airTarget && !rangeClipped;
+      const airborneWarning = contact === 'none' && airTarget && !rangeClipped && aiming;
+      slot.pool.visible = onSurface || airborneWarning;
       const length = this.source.distanceTo(this.target), radius = Math.max(2.7, length * .075);
+      if (length < .1) { slot.beam.visible = slot.pool.visible = false; continue; }
       slot.beam.position.copy(this.source).add(this.target).multiplyScalar(.5);
       slot.beam.quaternion.setFromUnitVectors(up, this.direction.subVectors(this.source, this.target).normalize());
       slot.beam.scale.set(radius, length, radius); slot.beam.material.uniforms.strength.value = quality === 'low' ? .55 : 1;
-      slot.pool.position.copy(this.target); slot.pool.position.y += .05; slot.pool.scale.setScalar(radius * 2); slot.pool.material.uniforms.strength.value = 1;
-      slot.beam.material.uniforms.warning.value = slot.pool.material.uniforms.warning.value = flight.burstRemaining > 0 ? 1 : 0;
+      slot.pool.position.copy(this.target);
+      if (airborneWarning) {
+        if (camera) slot.pool.quaternion.copy(camera.quaternion); else slot.pool.rotation.set(0, 0, 0);
+        slot.pool.scale.setScalar(5.5); this.setReceiver(slot.pool.material);
+      } else {
+        const poolReceiver = this.beamReceiver ?? this.surfaceAt(this.target.x, this.target.z, this.target.y, world);
+        slot.pool.rotation.set(-Math.PI / 2, 0, 0); slot.pool.position.y = Math.max(.18, (poolReceiver?.height ?? 0) + .04) + .05; slot.pool.scale.setScalar(radius * 2);
+        this.setReceiver(slot.pool.material, poolReceiver);
+      }
+      slot.pool.material.uniforms.strength.value = 1;
+      slot.beam.material.uniforms.warning.value = slot.pool.material.uniforms.warning.value = aiming ? 1 : 0;
       if (lightIndex < this.lights.length && quality === 'high') {
-        const light = this.lights[lightIndex++]; light.position.copy(this.source); light.target.position.copy(this.target);
+        const light = this.lights[lightIndex], changedAircraft = this.lightAircraft[lightIndex] !== car.id;
+        this.lightAircraft[lightIndex++] = car.id; light.visible = true; light.position.copy(this.source); light.target.position.copy(this.target);
         light.distance = length + 14; light.angle = Math.atan2(radius, length); light.intensity = Math.min(1500, 160 + length * 13);
-        light.shadow.needsUpdate = refreshShadows || !light.shadow.map;
+        light.shadow.needsUpdate = refreshShadows || changedAircraft || !light.shadow.map;
       }
     }
+    this.lightAircraft.length = lightIndex;
   }
-  clear(): void { this.slots.forEach(slot => { slot.root.visible = false; }); this.lights.forEach(light => { light.intensity = 0; }); }
+  clear(): void {
+    this.slots.forEach(slot => { slot.root.visible = false; }); this.lights.forEach(light => { light.visible = false; light.intensity = 0; });
+    this.aircraft.length = 0; this.lightAircraft.length = 0;
+  }
   dispose(): void {
     if (this.disposed) return; this.disposed = true;
+    this.clear();
     this.root.traverse(object => { if (object instanceof THREE.Mesh) { object.geometry.dispose(); (Array.isArray(object.material) ? object.material : [object.material]).forEach(material => material.dispose()); } });
     this.lights.forEach(light => light.dispose()); this.root.removeFromParent(); this.root.clear();
   }

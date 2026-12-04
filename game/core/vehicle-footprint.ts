@@ -47,7 +47,7 @@ export function vehicleContact(a: VehiclePose, b: VehiclePose, padding = 0): Veh
 }
 
 export function vehicleObstacleContact(car: VehiclePose, box: Collider, padding = 0): VehicleContact | null {
-  if (car.flight && car.flight.altitude >= box.height + .05) return null;
+  if (car.flight && box.height <= car.flight.altitude + .05) return null;
   const shape = vehicleRectangle(car); shape.width += padding * 2; shape.length += padding * 2;
   return rectangleContact(shape, { ...box, length: box.depth, heading: 0 });
 }
@@ -55,7 +55,7 @@ export function vehicleObstacleContact(car: VehiclePose, box: Collider, padding 
 /** Alternative separating directions are needed beside a world edge: the
  * shortest translation can point out of bounds while another side is clear. */
 export function vehicleObstacleCorrections(car: VehiclePose, box: Collider): VehicleContact[] {
-  if (car.flight && car.flight.altitude >= box.height + .05) return [];
+  if (car.flight && box.height <= car.flight.altitude + .05) return [];
   const spec = vehicleSpec(car), rx = Math.cos(car.heading), rz = Math.sin(car.heading);
   const dx = car.x - box.x, dz = car.z - box.z, contacts: VehicleContact[] = [];
   for (const [nx, nz] of [[rx, rz], [-rz, rx], [1, 0], [0, 1]]) {

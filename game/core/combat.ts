@@ -1,5 +1,6 @@
 import { WEAPON_CATALOG, WEAPON_ORDER, WEAPONS, type FirearmId, type WeaponId, type WeaponDefinition } from '../weapon-catalog';
 import { resolveVehicleModel, vehicleSpec } from '../vehicle-catalog';
+import { worldCollisionIndex } from '../navigation';
 import { extinguishVehicleFire, repairVehicleDamage } from './vehicle-damage';
 import { clearWeaponLock, createWeaponLock, guideRocket, seekerLineOfSight, stepWeaponLock, type WeaponLock } from './weapon-targeting';
 import type { DamageSource, GameEvent, GameEventType, GameInput, GameState, NpcState, Vec2, VehicleState, WorldDefinition } from './types';
@@ -215,7 +216,10 @@ export function traceShot(s: GameState, origin: Vec2, dx: number, dz: number, ra
     const hit = intersect(from, Math.min(nearest.distance, span[1]) - span[0]);
     return hit ? { ...hit, distance: hit.distance + span[0] } : null;
   };
-  for (const obstacle of world.obstacles) {
+  const endX = origin.x + dx * limit, endZ = origin.z + dz * limit;
+  const obstacles = worldCollisionIndex(world).query(Math.min(origin.x, endX), Math.min(origin.z, endZ),
+    Math.max(origin.x, endX), Math.max(origin.z, endZ));
+  for (const obstacle of obstacles) {
     accept({ kind: 'world', id: obstacle.id }, atHeight(0, obstacle.height,
       (from, limit) => rayBox(from, dx, dz, obstacle.x, obstacle.z, obstacle.width / 2, obstacle.depth / 2, limit)));
   }
@@ -263,7 +267,8 @@ export function smokeBlocksSight(s: GameState, a: Vec2, b: Vec2): boolean {
 function coverBlocks(a: Vec2, b: Vec2, world: WorldDefinition): boolean {
   const dx = b.x - a.x, dz = b.z - a.z, length = Math.hypot(dx, dz);
   if (length < EPSILON) return false;
-  return world.obstacles.some(obstacle => obstacle.height >= PROJECTILE_HEIGHT
+  return worldCollisionIndex(world).query(Math.min(a.x, b.x), Math.min(a.z, b.z), Math.max(a.x, b.x), Math.max(a.z, b.z))
+    .some(obstacle => obstacle.height >= PROJECTILE_HEIGHT
     && rayBox(a, dx / length, dz / length, obstacle.x, obstacle.z, obstacle.width / 2, obstacle.depth / 2, Math.max(0, length - .03)) !== null);
 }
 
@@ -381,19 +386,33 @@ function stepOrdnance(s: GameState, dt: number, world: WorldDefinition, emit: Co
       const velocity = Math.hypot(p.vx, p.vz), speed = Math.min(remainingRange / dt,
         (weapon.projectileSpeed ?? 32) * (1 + Math.min(1, p.age / .4) * .18));
       if (velocity > EPSILON) {
+        const previousSpeed = Math.hypot(velocity, p.vy);
         const direction = guideRocket(s, world, p, { x: p.vx / velocity, z: p.vz / velocity }, p.targetId, speed, p.age, dt);
-        const horizontalSpeed = speed * (direction.horizontalScale ?? 1);
+        let horizontalScale: number;
+        if (direction.altitude !== undefined) {
+          p.y = direction.altitude; p.vy = (p.y - previousY) / dt;
+          horizontalScale = direction.horizontalScale ?? 1;
+        } else {
+          // A lost seeker keeps its last flight direction instead of snapping level.
+          p.vy = previousSpeed > EPSILON ? p.vy / previousSpeed * speed : 0;
+          p.y += p.vy * dt;
+          horizontalScale = previousSpeed > EPSILON ? velocity / previousSpeed : 1;
+        }
+        const horizontalSpeed = speed * horizontalScale;
         p.vx = direction.x * horizontalSpeed; p.vz = direction.z * horizontalSpeed; p.targetId = direction.targetId;
-        if (direction.altitude !== undefined) p.y = direction.altitude;
       }
     }
-    const distance = Math.min(Math.hypot(p.vx, p.vz) * dt, Math.max(0, weapon.range - p.travelled));
+    let distance = Math.min(Math.hypot(p.vx, p.vz) * dt, remainingRange);
+    if (weapon.mode === 'projectile' && p.y < .12) {
+      const groundFraction = (previousY - .12) / Math.max(EPSILON, previousY - p.y);
+      distance *= Math.max(0, Math.min(1, groundFraction)); p.y = .12;
+    }
     const hit = distance > EPSILON ? traceShot(s, p, p.vx, p.vz, distance, world, undefined,
       weapon.mode === 'projectile' ? previousY : PROJECTILE_HEIGHT, weapon.mode === 'projectile' ? p.y : PROJECTILE_HEIGHT) : null;
+    if (hit && weapon.mode === 'projectile') p.y = previousY + (p.y - previousY) * hit.distance / distance;
     if (hit && weapon.mode === 'projectile') hooks.firearmTrace?.(weapon.id, { x: p.x, z: p.z, y: previousY },
-      { ...hit, y: previousY + (p.y - previousY) * hit.distance / distance });
+      { ...hit, y: p.y });
     if (hit && hit.kind !== 'none') {
-      if (weapon.mode === 'projectile' && distance > EPSILON) p.y = previousY + (p.y - previousY) * hit.distance / distance;
       p.x = hit.x + hit.normalX * .045; p.z = hit.z + hit.normalZ * .045;
       if (weapon.mode === 'projectile' || weapon.fuse === 0 || weapon.effect === 'burn') {
         detonate(s, p, world, emit, hooks); s.combat.projectiles.splice(i, 1); continue;

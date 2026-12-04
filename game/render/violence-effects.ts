@@ -434,8 +434,9 @@ export class ViolenceEffects {
     if (id === 'player' || id === 'mara') return state.player;
     return state.peds.find(actor => actor.id === id) ?? state.crowd.find(actor => actor.id === id);
   }
-  private visible(x: number, z: number, view?: ViewBounds): boolean {
-    return !view || x >= view.minX - 8 && x <= view.maxX + 8 && z >= view.minZ - 8 && z <= view.maxZ + 8;
+  private visible(x: number, z: number, view?: ViewBounds, height = 0): boolean {
+    const margin = 8 + Math.max(0, height) * .9;
+    return !view || x >= view.minX - margin && x <= view.maxX + margin && z >= view.minZ - margin && z <= view.maxZ + margin;
   }
 
   update(state: GameState, elapsed: number, view?: ViewBounds): void {
@@ -492,7 +493,7 @@ export class ViolenceEffects {
       }
       // A casing that has settled must stop rotating while its fade finishes.
       p.spin += dt * Math.min(8, Math.hypot(p.vx, p.vy, p.vz));
-      if (!this.visible(p.x, p.z, view)) continue;
+      if (!this.visible(p.x, p.z, view, p.y)) continue;
       const age = 1 - p.life / p.duration;
       this.transform.position.set(p.x, p.y, p.z);
       if (p.blood) {
@@ -538,8 +539,9 @@ export class ViolenceEffects {
       mark.life -= dt; if (mark.life <= 0) { mark.active = false; continue; }
       if (mark.spark) { mark.x += mark.vx * dt; mark.z += mark.vz * dt; mark.y += mark.vy * dt - 3 * dt * dt; mark.vy -= 6 * dt; }
       // Long traces can cross the camera even when their midpoint is outside it.
-      if (view && (mark.x + mark.length / 2 < view.minX || mark.x - mark.length / 2 > view.maxX
-        || mark.z + mark.length / 2 < view.minZ || mark.z - mark.length / 2 > view.maxZ)) continue;
+      const margin = mark.length / 2 + Math.max(0, mark.y) * .9;
+      if (view && (mark.x + margin < view.minX || mark.x - margin > view.maxX
+        || mark.z + margin < view.minZ || mark.z - margin > view.maxZ)) continue;
       this.transform.position.set(mark.x, mark.y, mark.z);
       if (mark.spark) this.transform.quaternion.setFromUnitVectors(FRONT, this.velocity.set(mark.vx, mark.vy, mark.vz).normalize());
       else { this.transform.rotation.set(0, mark.heading, 0); this.transform.rotateX(mark.pitch ?? 0); }
@@ -571,9 +573,10 @@ export class ViolenceEffects {
     const combat = state.combat, limit = ARSENAL_EFFECT_LIMITS[this.options.quality];
     let count = 0;
     const instance = (x: number, y: number, z: number, sx: number, sy: number, sz: number, color: number, alpha: number,
-      rotation = 0, shape = 0, age = 0, seed = 0, intensity = 1) => {
+      rotation = 0, shape = 0, age = 0, seed = 0, intensity = 1, pitch = 0) => {
       if (count >= limit || !finite(x, y, z, sx, sy, sz, alpha)) return;
       this.transform.position.set(x, y, z); this.transform.rotation.set(0, rotation, 0);
+      if (pitch) this.transform.rotateX(pitch);
       this.transform.scale.set(sx, sy, sz); this.transform.updateMatrix();
       this.arsenalMesh.setMatrixAt(count, this.transform.matrix); this.arsenalMesh.setColorAt(count, this.color.setHex(color));
       this.arsenalShape.setXYZW(count, shape, age, seed, intensity);
@@ -596,24 +599,29 @@ export class ViolenceEffects {
     }
     const projectileBudget = Math.max(2, Math.floor(limit * .48 / Math.max(1, combat?.projectiles.length ?? 0)));
     for (const p of combat?.projectiles ?? []) {
-      if (!this.visible(p.x, p.z, view)) continue;
+      if (!this.visible(p.x, p.z, view, p.y)) continue;
       const weapon = WEAPONS[p.weapon], rocket = weapon.mode === 'projectile';
       const heading = Math.atan2(p.vx, p.vz), color = weapon.effect === 'stun' ? 0x7bcbd4 : weapon.color;
-      const height = Math.max(.2, p.y), speed = Math.max(.001, Math.hypot(p.vx, p.vz)), dx = p.vx / speed, dz = p.vz / speed;
-      instance(p.x, height, p.z, rocket ? .19 : .29, rocket ? .19 : .29, rocket ? .72 : .29, color, 1, heading);
-      instance(p.x, this.floorAt(p.x, p.z) + .02, p.z, .5, .025, .5, 0x121e20, .45);
+      const height = Math.max(.2, p.y), speed = Math.max(.001, Math.hypot(p.vx, p.vy, p.vz));
+      const dx = p.vx / speed, dy = p.vy / speed, dz = p.vz / speed;
+      const pitch = rocket ? Math.atan2(p.vy, Math.hypot(p.vx, p.vz)) : 0;
+      instance(p.x, height, p.z, rocket ? .19 : .29, rocket ? .19 : .29, rocket ? .72 : .29, color, 1, heading, 0, 0, 0, 1, -pitch);
+      if (height < 12) {
+        const size = .5 + height * .045;
+        instance(p.x, this.floorAt(p.x, p.z) + .02, p.z, size, .025, size, 0x121e20, .45 * (1 - height / 12));
+      }
       if (rocket) {
         if (projectileBudget > 4) {
-          instance(p.x + dx * .42, height, p.z + dz * .42, .13, .13, .2, 0xc4c9bb, 1, heading);
-          instance(p.x - dx * .22, height, p.z - dz * .22, .48, .045, .22, 0x525b53, 1, heading);
-          instance(p.x - dx * .22, height, p.z - dz * .22, .045, .48, .22, 0x525b53, 1, heading);
+          instance(p.x + dx * .42, height + dy * .42, p.z + dz * .42, .13, .13, .2, 0xc4c9bb, 1, heading, 0, 0, 0, 1, -pitch);
+          instance(p.x - dx * .22, height - dy * .22, p.z - dz * .22, .48, .045, .22, 0x525b53, 1, heading, 0, 0, 0, 1, -pitch);
+          instance(p.x - dx * .22, height - dy * .22, p.z - dz * .22, .045, .48, .22, 0x525b53, 1, heading, 0, 0, 0, 1, -pitch);
         }
         if (!this.options.reducedFlashes && projectileBudget > 2) {
           const pulse = this.options.reducedMotion ? 1 : 1 + Math.sin(clock * 37 + p.id) * .12;
-          instance(p.x - dx * .68, height, p.z - dz * .68, .24, .24, .68 * pulse,
-            0xf4a64e, .95, heading + Math.PI, 1, 0, p.id, 1);
-          if (projectileBudget > 6) instance(p.x - dx * .47, height, p.z - dz * .47, .1, .1, .22,
-            0xffefd1, .97, heading + Math.PI, 1, 0, p.id, 1.4);
+          instance(p.x - dx * .68, height - dy * .68, p.z - dz * .68, .24, .24, .68 * pulse,
+            0xf4a64e, .95, heading + Math.PI, 1, 0, p.id, 1, pitch);
+          if (projectileBudget > 6) instance(p.x - dx * .47, height - dy * .47, p.z - dz * .47, .1, .1, .22,
+            0xffefd1, .97, heading + Math.PI, 1, 0, p.id, 1.4, pitch);
         }
         if (!this.options.reducedMotion && projectileBudget > 7) {
           let wake = this.rocketWakes.get(p.id);
@@ -623,13 +631,13 @@ export class ViolenceEffects {
           }
           if (wake) {
             wake.timer += dt;
-            const travel = Math.hypot(p.x - wake.x, p.z - wake.z);
+            const travel = Math.hypot(p.x - wake.x, height - wake.y, p.z - wake.z);
             if (dt > 0 && (wake.timer >= .045 || travel > .6)) {
               const steps = Math.min(6, Math.max(1, Math.ceil(travel / .48)));
               for (let step = 1; step <= steps; step++) {
                 const t = step / steps, offset = wake.cursor * 4;
                 wake.samples[offset] = wake.x + (p.x - wake.x) * t - dx * .45;
-                wake.samples[offset + 1] = wake.y + (height - wake.y) * t;
+                wake.samples[offset + 1] = wake.y + (height - wake.y) * t - dy * .45;
                 wake.samples[offset + 2] = wake.z + (p.z - wake.z) * t - dz * .45;
                 wake.samples[offset + 3] = this.visualTime - dt * (1 - t);
                 wake.cursor = (wake.cursor + 1) % 24; wake.count = Math.min(24, wake.count + 1);
@@ -704,14 +712,15 @@ export class ViolenceEffects {
       }
     }
     for (const status of combat?.statuses ?? []) {
-      const target = status.targetKind === 'vehicle' ? state.vehicles.find(car => car.id === status.targetId) : this.actor(state, status.targetId);
-      if (!target || target.health <= 0 || !this.visible(target.x, target.z, view)) continue;
+      const vehicle = status.targetKind === 'vehicle' ? state.vehicles.find(car => car.id === status.targetId) : undefined;
+      const target = status.targetKind === 'vehicle' ? vehicle : this.actor(state, status.targetId), altitude = vehicle?.flight?.altitude ?? 0;
+      if (!target || target.health <= 0 || !this.visible(target.x, target.z, view, altitude)) continue;
       // A persistent vehicle fire has its own engine-mounted combustion effect.
-      if (status.targetKind === 'vehicle' && status.kind === 'burn' && state.vehicles.find(car => car.id === status.targetId)?.damage?.burning) continue;
+      if (status.kind === 'burn' && vehicle?.damage?.burning) continue;
       const electric = status.kind === 'stun', pieces = statusPieces;
       for (let i = 0; i < pieces; i++) {
         const phase = electric ? i / pieces * Math.PI * 2 + clock * 2.2 : .7, radius = status.targetKind === 'vehicle' ? 1.4 : .47;
-        const height = electric ? 1.6 + Math.sin(phase) * .08 : .23 + i * .2;
+        const height = altitude + (electric ? 1.6 + Math.sin(phase) * .08 : .23 + i * .2);
         instance(target.x + Math.cos(phase) * radius, height, target.z + Math.sin(phase) * radius,
           electric ? .22 : i ? .1 : .2, electric ? .1 : .22, electric ? .12 : i ? .1 : .2,
           electric ? 0x8ed7dc : i ? 0xe7b45a : 0xc7652c, Math.min(.85, status.remaining), phase);

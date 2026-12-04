@@ -40,7 +40,7 @@ type FirePocket = {
   cold: boolean;
 };
 type Glow = { x: number; y: number; z: number; radius: number; age: number; life: number; color: number };
-type Flare = { x: number; y: number; z: number; heading: number; width: number; height: number; length: number;
+type Flare = { x: number; y: number; z: number; heading: number; pitch: number; width: number; height: number; length: number;
   age: number; life: number; color: number; shape: number; seed: number; strength: number };
 const temp = new THREE.Object3D(),
   v = new THREE.Vector3(),
@@ -285,9 +285,9 @@ export class WeaponEffects {
     }
   }
   private flare(x: number, y: number, z: number, heading: number, width: number, height: number, length: number,
-    life: number, tint: number, shape = 1, strength = 1): void {
+    life: number, tint: number, shape = 1, strength = 1, pitch = 0): void {
     if (this.flares.length >= EFFECT_BUDGET[this.quality].flares) this.flares.shift();
-    this.flares.push({ x, y, z, heading, width, height, length, age: 0, life, color: tint, shape,
+    this.flares.push({ x, y, z, heading, pitch, width, height, length, age: 0, life, color: tint, shape,
       seed: (x * .73 + z * 1.17 + this.flares.length * .618) % 19, strength });
   }
   private line(a: THREE.Vector3, b: THREE.Vector3, width: number, life: number, tint: number): void {
@@ -575,22 +575,26 @@ export class WeaponEffects {
         this.flights.set(f.id, mesh);
       }
       mesh.position.set(f.x, f.y, f.z);
-      mesh.rotation.y = f.weapon === 'dead-letter' || f.phase === 'well' ? reducedMotion ? 0 : f.age * 9 : -Math.atan2(f.dx, -f.dz);
-      if (f.weapon === 'depth-charge') mesh.rotation.z = f.phase === 'waiting' ? .15 : reducedMotion ? 0 : Math.sin(f.age * 5) * .55;
+      const verticalSpeed = f.vy ?? 0, totalSpeed = f.speed ?? 28;
+      const pitch = f.weapon === 'roman-candle' ? Math.atan2(verticalSpeed, Math.sqrt(Math.max(0, totalSpeed * totalSpeed - verticalSpeed * verticalSpeed))) : 0;
+      const yaw = f.weapon === 'dead-letter' || f.phase === 'well' ? reducedMotion ? 0 : f.age * 9 : -Math.atan2(f.dx, -f.dz);
+      const roll = f.weapon === 'depth-charge' ? f.phase === 'waiting' ? .15 : reducedMotion ? 0 : Math.sin(f.age * 5) * .55 : 0;
+      mesh.rotation.set(pitch, yaw, roll, 'YXZ');
       if (trail) {
         if (f.phase === 'well') {
           this.dust(f, reducedMotion ? 1 : 3, 4, true);
           if (!reducedFlashes && !reducedMotion) this.flare(f.x, .24, f.z, 0, 7.5, .035, 7.5, .26, 0x81b7c9, 3, -.32);
         } else if (f.phase === 'flying' && f.weapon === 'roman-candle') {
+          const dx = f.dx * Math.cos(pitch), dy = Math.sin(pitch), dz = f.dz * Math.cos(pitch);
           if (!reducedFlashes) {
             const heading = Math.atan2(-f.dx, -f.dz);
-            this.flare(f.x - f.dx * .82, f.y, f.z - f.dz * .82, heading, .36, .34, .88, .078, 0xffb456, 1, .9);
-            this.flare(f.x - f.dx * .53, f.y, f.z - f.dz * .53, heading, .14, .14, .3, .06, 0xffedc1, 1, 1.5);
+            this.flare(f.x - dx * .82, f.y - dy * .82, f.z - dz * .82, heading, .36, .34, .88, .078, 0xffb456, 1, .9, pitch);
+            this.flare(f.x - dx * .53, f.y - dy * .53, f.z - dz * .53, heading, .14, .14, .3, .06, 0xffedc1, 1, 1.5, pitch);
           }
           if (!reducedMotion) for (let i = 0; i < 2; i++) {
             const jitter = (Math.random() - .5) * .12;
-            this.particles.push({ x: f.x - f.dx * (.45 + i * .3), y: f.y, z: f.z - f.dz * (.45 + i * .3),
-              vx: -f.dx * .9 - f.dz * jitter, vy: .36, vz: -f.dz * .9 + f.dx * jitter,
+            this.particles.push({ x: f.x - dx * (.45 + i * .3), y: f.y - dy * (.45 + i * .3), z: f.z - dz * (.45 + i * .3),
+              vx: -dx * .9 - f.dz * jitter, vy: .36 - dy * .9, vz: -dz * .9 + f.dx * jitter,
               size: .19 + Math.random() * .08, age: 0, life: 1.05, color: i ? 0xa5aaa1 : 0x858f88,
               smoke: true, spin: f.age * 7, drag: 1.6 });
           }
@@ -701,7 +705,7 @@ export class WeaponEffects {
       const age = f.age / f.life, fade = 1 - age;
       const growth = f.shape === 3 ? reducedMotion ? 1 : f.strength < 0 ? 1.3 - age * 1.1 : .25 + age * 1.2
         : .72 + .28 * fade;
-      temp.position.set(f.x, f.y, f.z); temp.rotation.set(0, f.heading, 0);
+      temp.position.set(f.x, f.y, f.z); temp.rotation.set(0, f.heading, 0); temp.rotateX(f.pitch);
       temp.scale.set(f.width * growth, f.height * (f.shape === 3 ? 1 : growth), f.length * growth);
       temp.updateMatrix(); this.flareMesh.setMatrixAt(i, temp.matrix);
       const strength = Math.min(Math.abs(f.strength), reducedFlashes ? .12 : 4);

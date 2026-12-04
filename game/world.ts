@@ -433,6 +433,17 @@ export const WORLD: WorldDefinition = {
     { id: 'worker-shelter-bench', kind: 'cover', x: 224, z: 22, width: 6, depth: 2, height: 1.0, color: 0x7b6850 },
     { id: 'worker-shelter-lockers', kind: 'cover', x: 227.5, z: 29, width: 1.1, depth: 5, height: 2.2, color: 0x607a72 },
     ...cityExpansion(),
+    // These fixtures have authored aviation art; their physical footprints
+    // must still stop people, vehicle hulls and spinning rotors.
+    ...HELIPADS.flatMap(pad => {
+      const x = pad.x + pad.radius + 1.6, z = pad.z - pad.radius - 1.3;
+      return [
+        { id: `helipad-fixture-${pad.id}-windsock`, kind: 'street-detail' as const, x, z, width: .13, depth: .13, height: 5.8 },
+        { id: `helipad-fixture-${pad.id}-base`, kind: 'street-detail' as const, x, z, width: .7, depth: .7, height: .46 },
+      ];
+    }),
+    { id: 'helipad-fixture-transfer-sign', kind: 'street-detail', x: -272.7, z: -485.3, width: 3.8, depth: .4, height: 1.9 },
+    { id: 'helipad-fixture-transfer-cap', kind: 'street-detail', x: -272.7, z: -485.3, width: 1.8, depth: .35, height: 2.185 },
     // Track-end buffer stops use matching custom railway art. There is no solid
     // rail or crossing collider in any public carriageway or pedestrian crossing.
     ...RAILWAY_TERMINALS.map(stop => ({ id: stop.id, kind: 'cover' as const, x: stop.x, z: stop.z,

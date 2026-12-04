@@ -265,17 +265,27 @@ function advance(s: GameState, w: WorldDefinition, h: Hooks, f: Flight, dt: numb
   const previousY = f.y, remainingRange = Math.max(0, f.limit - f.travel);
   let horizontalScale = 1;
   if (f.weapon === 'roman-candle') {
-    f.speed = 28 * (1 + Math.min(1, f.age / .4) * .18);
-    const direction = guideRocket(s, w, f, { x: f.dx, z: f.dz }, f.targetId, Math.min(f.speed, remainingRange / dt), f.age, dt);
+    const climbFraction = Math.max(-1, Math.min(1, (f.vy ?? 0) / Math.max(.001, f.speed ?? 28)));
+    f.speed = Math.min(remainingRange / dt, 28 * (1 + Math.min(1, f.age / .4) * .18));
+    const direction = guideRocket(s, w, f, { x: f.dx, z: f.dz }, f.targetId, f.speed, f.age, dt);
     f.dx = direction.x; f.dz = direction.z; f.targetId = direction.targetId;
-    if (direction.altitude !== undefined) f.y = direction.altitude;
-    horizontalScale = direction.horizontalScale ?? 1;
+    if (direction.altitude !== undefined) {
+      f.y = direction.altitude; f.vy = (f.y - previousY) / dt;
+      horizontalScale = direction.horizontalScale ?? 1;
+    } else {
+      f.vy = climbFraction * f.speed; f.y += f.vy * dt;
+      horizontalScale = Math.sqrt(Math.max(0, 1 - climbFraction * climbFraction));
+    }
   }
   const step = Math.min(remainingRange, dt * (disc ? 32 : thrown ? 15 : well ? 19 : f.speed ?? 28));
   const t = (f.travel + step) / f.limit;
   if (thrown) f.y = 1.1 * (1 - t) + (t < 0.72 ? 4.2 * Math.sin((Math.PI * t) / 0.72) : 0.9 * Math.sin((Math.PI * (t - 0.72)) / 0.28)) + 0.2;
   else if (well) f.y = 1.45 + Math.sin(t * Math.PI) * 1.7;
-  const horizontalStep = step * horizontalScale;
+  let horizontalStep = step * horizontalScale;
+  if (f.weapon === 'roman-candle' && f.y < .12) {
+    const groundFraction = (previousY - .12) / Math.max(.000001, previousY - f.y);
+    horizontalStep *= Math.max(0, Math.min(1, groundFraction)); f.y = .12;
+  }
   const hit = trace(s, w, h, f, f.dx, f.dz, horizontalStep, f.weapon === 'roman-candle' ? previousY : f.y, f.lastHit, f.y);
   if (f.weapon === 'roman-candle' && hit.solid && horizontalStep > .000001)
     f.y = previousY + (f.y - previousY) * hit.length / horizontalStep;
@@ -294,7 +304,7 @@ function advance(s: GameState, w: WorldDefinition, h: Hooks, f: Flight, dt: numb
     f.lastHit = hit.target?.id;
     f.x += f.dx * 0.08;
     f.z += f.dz * 0.08;
-  } else if (hit.solid || f.travel >= f.limit - 0.0001) {
+  } else if (hit.solid || f.travel >= f.limit - 0.0001 || f.weapon === 'roman-candle' && f.y <= .12) {
     if (disc) {
       effect(h, f, f.weapon, 'impact');
       return false;

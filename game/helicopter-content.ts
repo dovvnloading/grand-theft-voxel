@@ -1,4 +1,4 @@
-import type { Vec2 } from './core/types';
+import type { Vec2, VehicleState } from './core/types';
 
 export interface Helipad extends Vec2 {
   id: string;
@@ -31,6 +31,23 @@ export const HELIPADS: readonly Helipad[] = [
 ] as const;
 
 export const HARBOR_AIR_BLOCK = { x: 520, z: 40 } as const;
+
+export type HelipadStatus = 'ready' | 'occupied' | 'away' | 'unavailable';
+export const HELIPAD_STATUS_LABEL: Readonly<Record<HelipadStatus, string>> = {
+  ready: 'AIRCRAFT ON THE APRON', occupied: 'AIRCRAFT IN USE',
+  away: 'AIRCRAFT AWAY FROM THE PAD', unavailable: 'AIRCRAFT UNAVAILABLE',
+};
+
+/** Map and directory agree on a reachable aircraft, rather than its projection
+ * onto the apron while it is still in flight. */
+export function helipadStatus(pad: Helipad, vehicles: readonly VehicleState[]): HelipadStatus {
+  const car = vehicles.find(vehicle => vehicle.id === `helicopter-${pad.id}`);
+  if (!car || car.health <= 0 || car.damage?.burning || car.damage?.exploded) return 'unavailable';
+  if (car.driver !== null) return 'occupied';
+  if (car.flight && (!car.flight.grounded || car.flight.altitude > .15)
+    || Math.hypot(car.x - pad.x, car.z - pad.z) > pad.radius + 1) return 'away';
+  return 'ready';
+}
 
 /** Keep aircraft, their rotor clearance and a walkable access lane free of
  * procedural street furniture as the surrounding city is regenerated. */

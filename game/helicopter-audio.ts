@@ -17,6 +17,7 @@ interface RotorVoice {
 }
 
 const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v));
+const MAX_ROTOR_VOICES = 3;
 
 /** A small fixed pool of spatial rotor voices. RPM drives blade slap and turbine
  * pitch together, so startup, hover and shutdown remain tied to actual flight. */
@@ -28,30 +29,37 @@ export class HelicopterAudio {
 
   update(samples: readonly HelicopterSound[], listener: Vec2, listenerAltitude: number, quiet: boolean, duck: number): void {
     const now = this.context.currentTime;
-    const audible = quiet ? [] : samples.filter(sample => sample.rotor > .015)
+    const audible = quiet ? [] : samples.filter(sample => sample.rotor > .015
+      && Number.isFinite(sample.x + sample.z + sample.altitude + sample.rotor + sample.speed + sample.lift))
       .map(sample => ({ sample, distance: Math.hypot(sample.x - listener.x, sample.z - listener.z, sample.altitude - listenerAltitude) }))
       .filter(item => item.sample.occupied || item.distance < 200)
-      .sort((a, b) => Number(b.sample.occupied) - Number(a.sample.occupied) || a.distance - b.distance).slice(0, 3);
+      .sort((a, b) => Number(b.sample.occupied) - Number(a.sample.occupied) || a.distance - b.distance).slice(0, MAX_ROTOR_VOICES);
     const ids = new Set(audible.map(item => item.sample.id));
     for (const voice of this.voices) if (!ids.has(voice.id)) {
-      voice.output.gain.setTargetAtTime(0, now, .12);
+      this.target(voice.output.gain, 0, now, .12);
       voice.id = '';
     }
     for (const { sample, distance } of audible) {
       let voice = this.voices.find(item => item.id === sample.id) ?? this.voices.find(item => !item.id);
-      if (!voice) { voice = this.createVoice(); this.voices.push(voice); }
+      if (!voice && this.voices.length < MAX_ROTOR_VOICES) { voice = this.createVoice(); this.voices.push(voice); }
+      if (!voice) continue;
       voice.id = sample.id;
       const rotor = clamp(sample.rotor, 0, 1);
       const load = clamp(Math.abs(sample.lift) / 9 + sample.speed / 80, 0, 1);
       const level = (sample.occupied ? .19 : .22 / (1 + distance * .025) * (1 - distance / 200))
         * rotor * rotor * (1 + load * .2) * duck;
-      voice.output.gain.setTargetAtTime(Math.max(0, level), now, .12);
-      voice.pan.pan.setTargetAtTime(sample.occupied ? 0 : clamp((sample.x - listener.x) / 65, -.8, .8), now, .18);
-      voice.pulse.frequency.setTargetAtTime(2 + rotor * 19, now, .09);
-      voice.engine.frequency.setTargetAtTime(25 + rotor * 59 + load * 7, now, .12);
-      voice.turbine.frequency.setTargetAtTime(140 + rotor * 680 + load * 95, now, .18);
-      voice.filter.frequency.setTargetAtTime(sample.occupied ? 1350 : clamp(1750 - distance * 7, 320, 1750), now, .2);
+      this.target(voice.output.gain, Math.max(0, level), now, .12);
+      this.target(voice.pan.pan, sample.occupied ? 0 : clamp((sample.x - listener.x) / 65, -.8, .8), now, .18);
+      this.target(voice.pulse.frequency, 2 + rotor * 19, now, .09);
+      this.target(voice.engine.frequency, 25 + rotor * 59 + load * 7, now, .12);
+      this.target(voice.turbine.frequency, 140 + rotor * 680 + load * 95, now, .18);
+      this.target(voice.filter.frequency, sample.occupied ? 1350 : clamp(1750 - distance * 7, 320, 1750), now, .2);
     }
+  }
+
+  private target(param: AudioParam, value: number, now: number, timeConstant: number): void {
+    param.cancelScheduledValues(now);
+    param.setTargetAtTime(value, now, timeConstant);
   }
 
   private createVoice(): RotorVoice {
@@ -79,12 +87,13 @@ export class HelicopterAudio {
       let seed = 0x4b657374, low = 0;
       for (let i = 0; i < data.length; i++) {
         seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
-        low = low * .78 + (seed / 0x80000000 - 1) * .22;
-        data[i] = low;
+        data[i] = seed / 0x80000000 - 1;
+        low = low * .78 + data[i] * .22;
       }
-      // Match both ends so the continuous air layer never develops a loop click.
-      const edge = Math.floor(context.sampleRate * .025);
-      for (let i = 0; i < edge; i++) data[i] = data[i] * i / edge + data[data.length - edge + i] * (1 - i / edge);
+      // Start the filter at the previous cycle's terminal state. The loop
+      // boundary now has the same continuous filter history as every sample;
+      // crossfading unrelated slices left a discontinuity every two seconds.
+      for (let i = 0; i < data.length; i++) { low = low * .78 + data[i] * .22; data[i] = low; }
     }
     noise.buffer = this.noise; noise.loop = true;
     const noiseLevel = keep(context.createGain()); noiseLevel.gain.value = 1.1;
