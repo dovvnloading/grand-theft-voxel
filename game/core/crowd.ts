@@ -14,6 +14,7 @@ import { remember, retireResident, gap, identifiesMara, rememberNeighbors, stepF
 import { sceneHolds, stepSamaritan } from './samaritan';
 import { streetLineOfSight } from './street-senses';
 import { sweptVehiclePedestrianContact } from './pedestrian-impact';
+import { captureHarvesterVictim, harvesterImpact, touchesHarvesterHeader } from './farm-machinery';
 import { alarmWitnesses, takeShelter, type CivilianAlarm } from './crowd-alarm';
 import { giveElbowRoom, placeNeighborhoodRegulars, pursueActivity, thinkNeighborhood, type SidewalkActivity } from './sidewalk-life';
 import type { DamageSource, GameEvent, GameInput, GameState, VehicleState, Vec2, ViewBounds, WorldDefinition } from './types';
@@ -557,6 +558,16 @@ export function stepCrowd(state: GameState, dt: number, world: WorldDefinition, 
       const car = bounds.car;
       const contact = ped.x >= bounds.minX && ped.x <= bounds.maxX && ped.z >= bounds.minZ && ped.z <= bounds.maxZ
         ? sweptVehiclePedestrianContact(ped, PEDESTRIAN_RADIUS, car, { x: 0, z: 0 }, dt) : null;
+      if (touchesHarvesterHeader(car, contact, PEDESTRIAN_RADIUS) && ped.damageCooldown === 0) {
+        const caught = damageCivilian(state, ped, 100, 'vehicle', -Math.sin(car.heading), Math.cos(car.heading), 1,
+          (type, key, extra) => emit(type, key, harvesterImpact(extra)), car.id, world);
+        // The feeder draws inward instead of launching a body through the field.
+        if (caught) {
+          ped.vx = -Math.sin(car.heading) * 1.2; ped.vz = Math.cos(car.heading) * 1.2;
+          captureHarvesterVictim(ped, car, state.time);
+        }
+        break;
+      }
       if (contact && contact.closingSpeed > 2.8 && ped.damageCooldown === 0) {
         const damage = Math.min(100, (contact.closingSpeed - 2.4) * 6);
         damageCivilian(state, ped, damage, 'vehicle', contact.nx, contact.nz, contact.closingSpeed / 22, emit, car.id, world);

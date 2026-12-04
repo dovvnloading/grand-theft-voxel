@@ -7,6 +7,7 @@ import { resolveVehicleModel } from '../vehicle-catalog';
 import { crossesVehicle, pointVehicleContact, vehicleExitPositions } from './vehicle-footprint';
 import { damageCivilian, panicCrowd } from './crowd';
 import { sweptVehiclePedestrianContact } from './pedestrian-impact';
+import { captureHarvesterVictim, harvesterImpact, touchesHarvesterHeader } from './farm-machinery';
 import { applyPlayerDamage, hasCombatStatus } from './combat';
 import { hearOpponent, partnerPosition, searchWaypoint, seeOpponent, seesOpponent } from './enemy-attention';
 import { hearsAt, streetLineOfSight } from './street-senses';
@@ -404,6 +405,15 @@ export function stepActors(s: GameState, dt: number, world: WorldDefinition, emi
     if (actor.mode !== 'riding' && actor.mode !== 'safe' && actor.health > 0) for (const car of s.vehicles) {
       if (actor.damageCooldown > 0) break;
       const hit = sweptVehiclePedestrianContact(actor, .5, car, { x: 0, z: 0 }, dt);
+      if (touchesHarvesterHeader(car, hit, .5)) {
+        const caught = damageNpc(s, actor, actor.health, 'vehicle', -Math.sin(car.heading), Math.cos(car.heading), 1,
+          (type, key, extra) => emit(type, key, harvesterImpact(extra)), world, car.id);
+        if (caught) {
+          actor.reaction = { vx: -Math.sin(car.heading) * 1.2, vz: Math.cos(car.heading) * 1.2, time: .45 };
+          captureHarvesterVictim(actor, car, s.time);
+        }
+        continue;
+      }
       if (!hit || hit.closingSpeed <= 3) continue;
       damageNpc(s, actor, Math.min(120, (hit.closingSpeed - 2) * 5), 'vehicle', hit.nx, hit.nz, Math.min(1, hit.closingSpeed / 22), emit, world,car.id);
     }

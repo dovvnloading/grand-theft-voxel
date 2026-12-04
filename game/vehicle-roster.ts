@@ -1,6 +1,8 @@
 import type { CityDistrictId } from './city-content';
 import type { VehicleKind, VehicleSpec } from './core/types';
 import type { VehicleAvailability, VehicleBody, VehicleCategory, VehicleDefinition, VehicleVisual } from './vehicle-types';
+import { FARM_VEHICLE_ROSTER } from './farm-vehicle-roster';
+import { REGIONAL_VEHICLE_ROSTER } from './regional-vehicle-roster';
 
 /** Original 1998-era fleet. Speeds are arcade metres/second, masses relative to a compact.
  * Chassis profiles describe mechanical families; every row authors an individual model.
@@ -256,7 +258,7 @@ export const VEHICLE_ROSTER: VehicleDefinition[] = [
   reserved('warehouse-reach', 'Warehouse Reach', 'forklift', [11, 5.5, 3.3], { variant: 2, width: 1.4, color: 0x8fa270, livery: 'utility', missions: ['warehouse'] }),
   reserved('ironwood-loader', 'Ironwood Loader', 'loader', [16, 5.4, 6.3], { color: 0xc9a04b, livery: 'utility', roof: 'beacon', lightbar: 'amber', missions: ['construction', 'disaster-relief'] }),
   reserved('quinn-scrap-loader', 'Quinn Scrap Loader', 'loader', [14, 5, 6.7], { variant: 3, width: 3, color: 0xb88d46, livery: 'utility', missions: ['scrapyard'] }),
-  reserved('fieldhand-tractor', 'Fieldhand Tractor', 'tractor', [17, 6.5, 4.1], { color: 0x728849, variant: 0, missions: ['utility'], events: ['county-fair'] }),
+  reserved('fieldhand-tractor', 'Fieldhand Tractor', 'tractor', [17, 6.5, 4.1], { color: 0x728849, variant: 0, lightbar: 'amber', missions: ['utility'], events: ['county-fair'] }),
   reserved('municipal-tractor', 'Municipal Tractor', 'tractor', [16, 6, 4.4], { color: 0xb49b4c, variant: 2, livery: 'utility', roof: 'beacon', lightbar: 'amber', missions: ['groundskeeping'] }),
   reserved('heavy-hauler', 'Heavy Hauler', 'flatbed', [22, 6.8, 9.4], { category: 'mission', variant: 5, axles: 3, width: 2.65, mass: 6.5, color: 0x8d7152, missions: ['heavy-haul', 'military-convoy'] }),
   reserved('intercity-coach', 'Intercity Coach', 'bus', [28, 7.4, 10], { category: 'mission', variant: 4, axles: 3, seats: 40, mass: 6.3, color: 0x9aa5a0, livery: 'transit', missions: ['transit-charter'], events: ['festival'] }),
@@ -277,4 +279,6 @@ export const VEHICLE_ROSTER: VehicleDefinition[] = [
   reserved('festival-float', 'Festival Float Truck', 'flatbed', [15, 5.8, 7.8], { category: 'event', variant: 5, color: 0x9e6a89, accent: 0xd2b65f, livery: 'racing', events: ['festival', 'civic-parade'] }),
   reserved('ice-cream-van', 'Seabreeze Ice Cream', 'van', [23, 9.8, 5.2], { category: 'event', variant: 5, color: 0xb7c9ba, accent: 0xc18179, livery: 'utility', roof: 'rack', events: ['festival', 'summer-market'] }),
   reserved('track-support', 'Track Support Truck', 'tow', [27, 10, 6.2], { category: 'event', variant: 2, color: 0xc79845, livery: 'racing', roof: 'beacon', lightbar: 'amber', events: ['track-day', 'street-circuit', 'stock-race'] }),
+  ...FARM_VEHICLE_ROSTER,
+  ...REGIONAL_VEHICLE_ROSTER,
 ];

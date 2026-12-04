@@ -186,6 +186,12 @@ function readCombat(value: unknown): CombatSnapshot | undefined {
 }
 const authoredModels = new Map<string, readonly string[]>([
   ...[...COUNTY_PARKING,...COUNTY_TRAFFIC].map(v=>[v.id,[v.model]] as const),
+  // Existing county slots retain the model a player acquired before the regional fleet.
+  ['bw-drove-pickup', ['ridgeback-crew', 'bramble-farmstead']],
+  ['bw-elms-tractor', ['fieldhand-tractor', 'fieldhand-rowcrop']],
+  ['bw-baler-tractor', ['fieldhand-tractor', 'fieldhand-rowcrop']],
+  ['bw-orchard-tractor', ['fieldhand-tractor', 'fieldhand-orchard']],
+  ['bw-stock-pickup', ['workhorse', 'bramble-farmstead']],
   [TRUCK_ID,['harbor-flatbed']], [WAGON_ID,['alder-country']], ['growers-pickup',['workhorse']],
   ['crown', ['crown-regent', 'crown-fleet']],
   ['m01-recovery', ['aster-hatch', 'tess-hatch']],

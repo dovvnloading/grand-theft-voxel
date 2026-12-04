@@ -1,10 +1,10 @@
 # 24 — Vehicle fleet expansion
 
-**LOW WATER | 177 ground vehicles | Implementation record | [PR #3](https://github.com/dovvnloading/grand-theft-voxel/pull/3)**
+**LOW WATER | 187 ground vehicles | Original expansion record: [PR #3](https://github.com/dovvnloading/grand-theft-voxel/pull/3)**
 
-The fleet contains **177 original vehicle models**, adding **172** to the five legacy models. **105 models are eligible for ambient traffic**, with **101** of those also eligible for ordinary parking. The remaining **72 models are reserved** for missions, events, or emergency services. The catalogue provides **29 procedural body families** and **21 vehicle categories**. The [complete roster](vehicle-roster.md) lists every model ID, name, category, body, availability, speed, seating capacity, and scenario tag.
+The current fleet contains **187 original vehicle models**: **105 in the original ambient pools**, **ten additional regional models**, and **72 reserved** for missions, events, or emergency services. Of the original ambient models, **101** also permit ordinary parking. The catalogue provides **30 procedural body families** and **21 vehicle categories**. The [complete roster](vehicle-roster.md) lists every model ID, name, category, body, availability, speed, seating capacity, and scenario tag. PR #3 introduced the original 177-model expansion; its historical validation figures below refer to that revision. The later [regional-vehicle record](40-regional-vehicles.md) describes the additional local cars and working farm machinery.
 
-The expansion adds data, generated geometry, driving characteristics, persistence, and controlled placement. The game still plays the existing P00–M03 campaign and city activities. A tag such as `military-exhibition` is an authoring permission, not a newly implemented event or story mission.
+The expansion adds data, generated geometry, driving characteristics, persistence, and controlled placement. A tag such as `military-exhibition` is an authoring permission, not a newly implemented event or story mission. Vehicle catalogue changes preserve the campaign and activities already implemented by the game.
 
 ## What appears in the city
 
@@ -12,7 +12,7 @@ Traffic and curbside parking select models using the seeded simulation RNG. Dist
 
 The civilian pool includes hatchbacks, sedans, estates, coupes, muscle cars, sports cars, roadsters, SUVs, pickups, vans, motorcycles, scooters, taxis, commercial trucks, buses, and ordinary service vehicles. Rare civilian cars carry lower weights. Four larger service/transit models can appear in traffic but are excluded from ordinary parking.
 
-The catalogue does not place 177 vehicles in the world at once. The current city targets up to 54 moving traffic vehicles and 30 additional curbside vehicles; placement checks may skip blocked positions. `vehiclePopulationLimit(WORLD)` remains 100, including room for the player, story vehicles, contracts, and responders. Selection and placement are deterministic for a given seed in this build.
+The catalogue does not place every model in the world at once. Initial city traffic, additional block circuits and curbside parking use bounded targets derived from the world. A separate director adds up to twelve regional moving duties. Placement may skip blocked positions, and `vehiclePopulationLimit(world)` reserves room for the player, story vehicles, contracts and responders. Bellwether's proximity pool has its own 26-vehicle limit. Selection and placement are deterministic for a given seed in this build.
 
 ## What remains reserved
 
@@ -25,7 +25,7 @@ The catalogue does not place 177 vehicles in the world at once. The current city
 | Story and specialist work | Fixed story identities or tags for cash transfer, broadcasting, heavy haul, dock work, and other specialist roles. |
 | Racing, exhibition, festival | Exact event tags such as `street-circuit`, `monster-show`, `heritage-show`, or `festival`. Existing city circuits do not automatically issue event vehicles. |
 
-These vehicles are rendered and drivable, with handling, footprint, seating, condition, and checkpoint support. Special equipment contributes to their silhouette. This expansion does **not** implement firearms, tank weapons, turret aiming, towing, lifting, cargo machinery, new mission/event story logic, or an autonomous fire/EMS dispatcher. Routine emergency dispatch remains the existing police pursuit system, limited to service `police` at tiers 1–2. Service tier metadata reserves options for future scenarios; it does not add wanted-level progression.
+These vehicles are rendered and drivable, with handling, footprint, seating, condition, and checkpoint support. Equipment on the original specialist fleet contributes to its silhouette; its presence alone does not add tank weapons, turret aiming, towing, lifting or an autonomous fire/EMS dispatcher. The later Threshing King is a specific gameplay addition: its reel and auger animate, and its working front header has pedestrian contact during occupied forward travel. That does not create a general harvesting or cargo-production system. Routine emergency dispatch remains the existing police pursuit system, limited to service `police` at tiers 1–2. Service tier metadata reserves options for future scenarios; it does not add wanted-level progression.
 
 ## Runtime architecture
 
@@ -33,8 +33,10 @@ These vehicles are rendered and drivable, with handling, footprint, seating, con
 | --- | --- |
 | `game/vehicle-types.ts` | Model, visual, category, availability, and spawn-context contracts. |
 | `game/vehicle-roster.ts` | Authored models and shared mechanical chassis profiles; individual identity and tuning. |
+| `game/regional-vehicle-roster.ts`, `game/farm-vehicle-roster.ts` | Local model identities, handling, dimensions and explicit zone weights. |
 | `game/vehicle-catalog.ts` | Immutable definitions, legacy defaults, model resolution, eligibility, candidate pools, and weighted selection. |
 | `game/core/simulation.ts` | Model-aware creation, ambient/story/contract/response selection, reserved placement, physics, and checkpoints. |
+| `game/core/regional-traffic.ts`, `game/core/county-vehicles.ts` | Renewable city duties and authored rural circuits with bounded population and retained identities. |
 | `game/core/vehicle-footprint.ts` | Oriented body/obstacle contacts, point-to-body checks, bounds, and exit positions. |
 | `game/core/save.ts` | Model validation, migration, story identity, passenger capacity, and shared snapshot consistency. |
 | `game/render/models.ts` | Procedural bodies, articulated running gear, occupants, liveries, equipment, and lamps. |
@@ -47,12 +49,14 @@ These vehicles are rendered and drivable, with handling, footprint, seating, con
 Spawn contexts have three forms:
 
 ```ts
-{ source: 'traffic' | 'parked', district?: CityDistrictId }
+{ source: 'traffic' | 'parked', district?: CityDistrictId, zone?: VehicleTrafficZone }
 { source: 'mission' | 'event', tag: string }
 { source: 'emergency', service: EmergencyService, tier: number }
 ```
 
 `canSpawnVehicle(modelId, context)` checks one model. `vehicleCandidates(context)` returns its eligible pool. `selectVehicleModel(context, roll)` uses caller-supplied randomness and consumes no hidden RNG state. Ambient selection multiplies source weight by district multiplier. An omitted district multiplier uses one; an explicit zero excludes that district. Mission/event selection requires an exact tag. Emergency selection requires the matching service and an integer tier within the model's inclusive range.
+
+Models with `availability.regional` use its absolute per-zone traffic or parked weight instead of the original ambient weights. They are excluded when the zone is omitted or absent from their map. `VehicleTrafficZone` includes the city district IDs and `bellwether-farms`, `bellwether-roads`, and `bellwether-village`. A regional car can be retained and driven elsewhere after acquisition; the zone governs its generated placement, not ownership.
 
 Unknown models, unknown scenario tags, and unavailable service/tier combinations never fall back to a general fleet. Invalid random values return `undefined`; rolls of zero and one select the first and last eligible intervals.
 
@@ -111,7 +115,7 @@ Condition remains normalized to 0–100 for repairs, contract damage, the HUD, a
 
 ## Procedural rendering and resource budget
 
-The 29 body families include open pickups and convertibles, buses/minibuses, box trucks/tankers, motorcycles/scooters, fire engines/ambulances, armored transports/APCs, tanks, forklifts, loaders, tractors, monster trucks, and limousines. Models combine a body family with authored dimensions, paint, trim, variants, liveries, axles, and roof equipment. Two-, four-, six-, and tracked-wheel layouts animate through rigid skinned geometry. Visible riders appear on occupied motorcycles and scooters.
+The 30 body families include open pickups and convertibles, buses/minibuses, box trucks/tankers, motorcycles/scooters, fire engines/ambulances, armored transports/APCs, tanks, forklifts, loaders, tractors, combines, monster trucks, and limousines. Models combine a body family with authored dimensions, paint, trim, variants, liveries, axles, and roof equipment. Two-, four-, six-, and tracked-wheel layouts animate through rigid skinned geometry. Visible riders appear on occupied motorcycles and scooters.
 
 Road vehicles carry shut lines and one handle per door, windscreen wipers, front and rear plates, and a tailpipe. Flatbeds, tow trucks and tankers have a vertical stack behind the cab. Buses have exterior mirrors, and motorcycles and scooters have bar mirrors. Chrome, glass and interiors use neutral steel, smoked slate and charcoal.
 
@@ -121,9 +125,9 @@ Ambient civilian cars (`traffic-*` and `city-parked-*` without a livery) no long
 
 Models remain bounded to **at most six mesh/material batches without service lamps, or eight with lamps**. Geometry is generated locally; there are no downloaded models, textures, or runtime asset CDNs. Actor resources are owned and disposed independently, and a changed restored model ID rebuilds the appropriate mesh. These are structural resource budgets, not a measured frame-rate claim.
 
-The [fleet contact sheet](screenshots/vehicle-fleet.svg) shows one representative from each of the 29 body families. It is a deterministic offline orthographic rendering of generated vehicle geometry, **not a gameplay capture**. Regenerate it with `npm run vehicles:sheet`; the script uses the production mesh builders and Node's standard library without additional dependencies.
+The [fleet contact sheet](screenshots/vehicle-fleet.svg) shows one representative from each of the 30 body families. It is a deterministic offline orthographic rendering of generated vehicle geometry, **not a gameplay capture**. Regenerate it with `npm run vehicles:sheet`; the script uses the production mesh builders and Node's standard library without additional dependencies.
 
-![Representative vehicle geometry across 29 body families; offline orthographic render, not gameplay](screenshots/vehicle-fleet.svg)
+![Representative vehicle geometry across 30 body families; offline orthographic render, not gameplay](screenshots/vehicle-fleet.svg)
 
 ## Save compatibility
 
@@ -139,8 +143,8 @@ A restricted model already obtained through a valid authored scenario may be sav
 
 Regression coverage includes catalogue integrity, weighted district pools, mission/event/service gates, explicit placement and atomic rejection, every model's simulation and exits, long-body collision, passengers, legacy migration, and player/city/companion checkpoints. Rendering tests exercise the full roster, running gear, lamps, bounds, mesh budgets, and disposal. Existing campaign, city, navigation, and storage tests remain compatibility gates.
 
-The initial implementation checkpoint passed 146 automated tests and the production build. A subsequent review found integration cases those checks did not cover. The [vehicle QA and repair record](25-vehicle-qa.md) documents the reproduced failures, repairs, expanded animated-geometry coverage, and the repeatable `npm run vehicles:qa` audit now run in CI. The PR records the final checks on the repaired head.
+The initial implementation checkpoint passed 146 automated tests and the production build. A subsequent review found integration cases those checks did not cover. The [vehicle QA and repair record](25-vehicle-qa.md) documents the reproduced failures, repairs, expanded animated-geometry coverage, and the repeatable `npm run vehicles:qa` audit. The PR records the final checks on that repaired head. Under the current repository policy, simulation suites and vehicle audits remain manual; TypeScript is the only automatic PR check. Current regional-route checks and critique are recorded [separately](40-regional-vehicles.md).
 
-An interactive browser visual/playthrough check was **not performed** in this environment; browser access to the local game was unavailable. The offline contact sheet does not establish gameplay rendering, a completed browser mission, or target-device frame rates.
+An interactive browser visual/playthrough check was **not performed** for the initial implementation checkpoint in this environment; browser access to the local game was unavailable. The later PR follow-up documents its own browser verification. An offline contact sheet alone does not establish gameplay rendering, a completed browser mission, or target-device frame rates.
 
 For visual inspection, start `npm run dev` and open `/tools/vehicle-showroom.html`; `?model=bastion-tank` selects one model. The development showroom uses the production renderer and exposes catalogue information and inspection controls. It does not spawn vehicles into a saved game and is not a production gameplay entry.

@@ -140,6 +140,8 @@ export interface GameInput {
 export type DamageSource = 'melee' | 'firearm' | 'vehicle' | 'explosion' | 'fire' | 'electric';
 export interface DamageImpact {
   source: DamageSource;
+  /** A bounded presentation variation; collision damage and attribution remain in the simulation. */
+  machinery?: 'harvester';
   targetId: string;
   instigatorId?: string;
   targetKind: 'player' | 'npc' | 'civilian' | 'vehicle' | 'world';

@@ -59,6 +59,7 @@ import type { RareDirectorHooks } from '../rare-types';
 import { frightenTraffic, hearPlayerHorn, trafficCollision, trafficInput } from './traffic';
 import { ensureTrafficDriver, isAmbientTrafficDriver, provokeTrafficDriver } from './traffic-personality';
 import { prepareTrafficFrame } from './traffic-perception';
+import { streamRegionalTraffic } from './regional-traffic';
 import { abortStreetRace, claimStreetRaceVehicle, createStreetRacing, interactStreetRace, restoreStreetRacing, snapshotStreetRacing, stepStreetRacing, streetRaceCollision, streetRaceGunfire, streetRaceImpact, streetRaceInput, streetRaceObjective, streetRacePlayerInput, streetRacePrompt } from './street-racing';
 import type { StreetRaceHooks } from '../street-racing-types';
 
@@ -260,6 +261,24 @@ function fillMovingTraffic(s: GameState, w: WorldDefinition): void {
       break;
     }
   }
+}
+
+function refreshRegionalTraffic(s: GameState, w: WorldDefinition, view?: ViewBounds): void {
+  streamRegionalTraffic(s, w, view, {
+    capacity: vehiclePopulationLimit(w),
+    spawn(id, modelId, point, heading, route, routeIndex) {
+      const model = vehicleDefinition(modelId);
+      if (!model || s.vehicles.length >= vehiclePopulationLimit(w) || s.vehicles.some(car => car.id === id)) return;
+      const car = vehicle(id, model.kind, 'traffic', point, heading, modelId);
+      if (!clearVehiclePlacement(car, s, w) || s.crowd.some(ped => pointVehicleContact(ped, .6, car))
+        || s.peds.some(ped => ped.mode !== 'riding' && pointVehicleContact(ped, .6, car))) return;
+      car.route = route.map(copyPoint); car.routeIndex = routeIndex;
+      car.speed = 6; car.vx = Math.sin(heading) * 6; car.vz = -Math.cos(heading) * 6;
+      if (model.visual.livery === 'none') car.color = civilianPaint(id, model);
+      ensureTrafficDriver(s, car); s.vehicles.push(car);
+      return car;
+    },
+  });
 }
 
 function createBaseGame(w: WorldDefinition, seed: number, nightSeed: number, inventory: 'starter' | 'complete' = 'complete'): GameState {
@@ -1706,7 +1725,8 @@ function enterVehicle(s: GameState, car: VehicleState, w: WorldDefinition) {
   s.player.vehicleId = car.id; car.driver = 'player'; s.player.x = car.x; s.player.z = car.z; s.player.heading = car.heading;
   car.traffic = undefined; car.stuckTimer = 0; car.reverseTimer = 0;
   if (car.role === 'traffic') car.role = 'parked';
-  emit(s, 'vehicle', 'enter_vehicle', { text: car.name, ref: alreadyRunning ? 'engine-running' : undefined });
+  emit(s, 'vehicle', 'enter_vehicle', { text: car.modelId === 'threshing-king'
+    ? `${car.name} · Drive forward to engage the header.` : car.name, ref: alreadyRunning ? 'engine-running' : undefined });
   if (car.id === YARD.truck.id && s.retaliation?.stage === 'cab') {
     s.retaliation.stage = 'taking';
     captureCheckpoint(s, w); emit(s, 'mission', 'm11_checkpoint');
@@ -2218,6 +2238,7 @@ export function stepGame(s: GameState, input: GameInput, dt: number, w: WorldDef
   if (s.arsenal.equipped !== 'unarmed' && (carriedSlot || s.combat.equipped !== catalogBefore)) equipWeapon(s, 'unarmed');
   const controlled = activeVehicle(s), collisionIndex = worldCollisionIndex(physical);
   const clearVehiclePoses = new Set<VehicleState>();
+  refreshRegionalTraffic(s, physical, viewBounds);
   prepareTrafficFrame(s);
   for (const car of s.vehicles) {
     if (!car.driver && Math.abs(car.vx) + Math.abs(car.vz) < .025) {

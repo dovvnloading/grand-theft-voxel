@@ -1,50 +1,51 @@
 # Complete vehicle roster
 
-**LOW WATER | Catalogue reference | [Architecture and placement API](24-vehicle-expansion.md)**
+**LOW WATER | Catalogue reference | [Architecture and placement API](24-vehicle-expansion.md) | [Regional placement and machinery](40-regional-vehicles.md)**
 
-This reference is generated from `game/vehicle-catalog.ts`, whose authored data lives in `game/vehicle-roster.ts`. The TypeScript catalogue is the source of truth; update this reference when the roster changes.
+This reference is generated from `game/vehicle-catalog.ts`. Authored data lives in `game/vehicle-roster.ts`, `game/regional-vehicle-roster.ts` and `game/farm-vehicle-roster.ts`. The TypeScript catalogue is the source of truth; update this reference when the roster changes.
 
-The fleet contains **177 models**, **105 ambient-eligible models**, **72 reserved models**, **29 body families**, and **21 categories**. Of the ambient fleet, 101 models can appear in ordinary parking.
+The fleet contains **187 models**, **105 models in the original ambient pools**, **10 regional models**, **72 reserved models**, **30 body families**, and **21 categories**. Of the original ambient fleet, 101 models can appear in ordinary parking.
 
 ## Reading the tables
 
 - **Category** is the section heading. **Body** is the procedural renderer family; models within a family also vary in dimensions, tuning, trim, equipment, and paint.
-- **Ambient** records eligibility, not guaranteed placement or equal frequency. Traffic/parking weights and district multipliers determine the actual civilian mix. Reserved models have zero weight in both ambient pools.
+- **Ambient** records eligibility, not guaranteed placement or equal frequency. Original traffic/parking weights and district multipliers determine the general civilian mix. Regional models require an explicit permitted zone and are excluded from unscoped traffic and parking requests.
+- **Regional** entries name the permitted zones. Their exact weights, moving duties and authored parking are mapped in the [regional-vehicle record](40-regional-vehicles.md); eligibility alone does not place a vehicle.
 - **Top speed** shows the simulation limit in metres per second and its conversion to kilometres per hour (× 3.6). These are arcade handling values, not real-world specifications.
 - **Seats** includes the driver. One-seat models cannot carry the companion or accept taxi fares.
 - **Mission/event tags** are exact permissions for explicit authored placement. They do not assert that a mission or event with that name is implemented.
 - **Response** records the emergency service and inclusive tier range. Only `police` tiers 1–2 are connected to current routine pursuit; the other services and tiers remain available to explicit scenario authoring.
 
-Special vehicles are drivable, rendered, and saveable when obtained. Their equipment does not add tank weapons, towing/lifting mechanics, new stories, or autonomous fire/EMS dispatch. See the implementation record for current scope.
+Special vehicles are drivable, rendered, and saveable when obtained. Equipment on the original specialist fleet does not by itself add tank weapons, towing/lifting mechanics, new stories, or autonomous fire/EMS dispatch. The Threshing King has a specific working front-header interaction with pedestrians during occupied forward travel, with separate animated reel and auger assemblies and the existing blood settings. See the regional record for those conditions and limits.
 
-Traffic-only models: Quay Fuel Tanker (`quay-fuel`); Vesper Citybus (`vesper-citybus`); Crosstown Bus (`crosstown-bus`); Municipal Refuse (`municipal-refuse`).
+Traffic-only models in the original ambient pool: Quay Fuel Tanker (`quay-fuel`); Vesper Citybus (`vesper-citybus`); Crosstown Bus (`crosstown-bus`); Municipal Refuse (`municipal-refuse`).
 
 ## Category totals
 
-| Category | Models | Ambient eligible | Reserved |
-| --- | ---: | ---: | ---: |
-| Compact | 10 | 10 | 0 |
-| Sedan | 12 | 12 | 0 |
-| Estate | 8 | 8 | 0 |
-| Coupe | 12 | 12 | 0 |
-| Sports | 10 | 10 | 0 |
-| Offroad | 8 | 8 | 0 |
-| Pickup | 9 | 9 | 0 |
-| Van | 12 | 12 | 0 |
-| Motorcycle | 8 | 8 | 0 |
-| Taxi | 3 | 3 | 0 |
-| Commercial | 7 | 7 | 0 |
-| Transit | 4 | 4 | 0 |
-| Utility | 8 | 2 | 6 |
-| Police | 8 | 0 | 8 |
-| Fire | 5 | 0 | 5 |
-| Medical | 4 | 0 | 4 |
-| Rescue | 3 | 0 | 3 |
-| Tactical | 8 | 0 | 8 |
-| Military | 8 | 0 | 8 |
-| Mission | 14 | 0 | 14 |
-| Event | 16 | 0 | 16 |
-| **Total** | **177** | **105** | **72** |
+| Category | Models | Original ambient | Regional | Reserved |
+| --- | ---: | ---: | ---: | ---: |
+| Compact | 10 | 10 | 0 | 0 |
+| Sedan | 13 | 12 | 1 | 0 |
+| Estate | 9 | 8 | 1 | 0 |
+| Coupe | 12 | 12 | 0 | 0 |
+| Sports | 13 | 10 | 3 | 0 |
+| Offroad | 8 | 8 | 0 | 0 |
+| Pickup | 10 | 9 | 1 | 0 |
+| Van | 12 | 12 | 0 | 0 |
+| Motorcycle | 8 | 8 | 0 | 0 |
+| Taxi | 3 | 3 | 0 | 0 |
+| Commercial | 8 | 7 | 1 | 0 |
+| Transit | 4 | 4 | 0 | 0 |
+| Utility | 11 | 2 | 3 | 6 |
+| Police | 8 | 0 | 0 | 8 |
+| Fire | 5 | 0 | 0 | 5 |
+| Medical | 4 | 0 | 0 | 4 |
+| Rescue | 3 | 0 | 0 | 3 |
+| Tactical | 8 | 0 | 0 | 8 |
+| Military | 8 | 0 | 0 | 8 |
+| Mission | 14 | 0 | 0 | 14 |
+| Event | 16 | 0 | 0 | 16 |
+| **Total** | **187** | **105** | **10** | **72** |
 
 ## Compact — 10 models
 
@@ -61,7 +62,7 @@ Traffic-only models: Quay Fuel Tanker (`quay-fuel`); Vesper Citybus (`vesper-cit
 | `comet-si` | Comet Si | `hatchback` | Traffic + parking | 34 / 122.4 | 4 | `recovery` | — | — |
 | `knot-deluxe` | Knot Deluxe | `hatchback` | Traffic + parking | 27 / 97.2 | 4 | `recovery` | — | — |
 
-## Sedan — 12 models
+## Sedan — 13 models
 
 | Model ID | Name | Body | Ambient | Top speed (m/s / km/h) | Seats | Mission tags | Event tags | Response |
 | --- | --- | --- | --- | ---: | ---: | --- | --- | --- |
@@ -77,8 +78,9 @@ Traffic-only models: Quay Fuel Tanker (`quay-fuel`); Vesper Citybus (`vesper-cit
 | `roan-classic` | Roan Classic | `sedan` | Traffic + parking | 28 / 100.8 | 4 | `recovery` | — | — |
 | `fable-s` | Fable S | `sedan` | Traffic + parking | 35 / 126.0 | 4 | `recovery` | — | — |
 | `senator-v8` | Senator V8 | `sedan` | Traffic + parking | 39 / 140.4 | 4 | `recovery` | — | — |
+| `sterling-regency` | Sterling Regency | `sedan` | **Regional** · Crown Hill | 41 / 147.6 | 4 | — | `regional-traffic` | — |
 
-## Estate — 8 models
+## Estate — 9 models
 
 | Model ID | Name | Body | Ambient | Top speed (m/s / km/h) | Seats | Mission tags | Event tags | Response |
 | --- | --- | --- | --- | ---: | ---: | --- | --- | --- |
@@ -90,6 +92,7 @@ Traffic-only models: Quay Fuel Tanker (`quay-fuel`); Vesper Citybus (`vesper-cit
 | `union-traveller` | Union Traveller | `wagon` | Traffic + parking | 28 / 100.8 | 5 | `recovery` | — | — |
 | `fable-trek` | Fable Trek | `wagon` | Traffic + parking | 35 / 126.0 | 5 | `recovery` | — | — |
 | `crown-wagon` | Crown Wagon | `wagon` | Traffic + parking | 32 / 115.2 | 6 | `recovery` | — | — |
+| `meridian-avenue` | Meridian Avenue | `wagon` | **Regional** · Municipal Core | 37 / 133.2 | 5 | — | `regional-traffic` | — |
 
 ## Coupe — 12 models
 
@@ -108,7 +111,7 @@ Traffic-only models: Quay Fuel Tanker (`quay-fuel`); Vesper Citybus (`vesper-cit
 | `nova-club` | Nova Club | `coupe` | Traffic + parking | 36 / 129.6 | 2 | `recovery` | — | — |
 | `copperhead` | Copperhead | `fastback` | Traffic + parking | 39 / 140.4 | 2 | `recovery` | — | — |
 
-## Sports — 10 models
+## Sports — 13 models
 
 | Model ID | Name | Body | Ambient | Top speed (m/s / km/h) | Seats | Mission tags | Event tags | Response |
 | --- | --- | --- | --- | ---: | ---: | --- | --- | --- |
@@ -122,6 +125,9 @@ Traffic-only models: Quay Fuel Tanker (`quay-fuel`); Vesper Citybus (`vesper-cit
 | `zenith-8` | Zenith 8 | `coupe` | Traffic + parking | 48 / 172.8 | 2 | `recovery` | — | — |
 | `revere-open` | Revere Open | `convertible` | Traffic + parking | 37 / 133.2 | 2 | `recovery` | — | — |
 | `lark-roadster` | Lark Roadster | `convertible` | Traffic + parking | 36 / 129.6 | 2 | `recovery` | — | — |
+| `kestrel-gts` | Kestrel GTS | `coupe` | **Regional** · Crown Hill | 49 / 176.4 | 2 | — | `regional-traffic` | — |
+| `radian-turbo` | Radian Turbo | `coupe` | **Regional** · Blackglass | 47 / 169.2 | 2 | — | `regional-traffic` | — |
+| `mariner-club` | Mariner Club | `convertible` | **Regional** · Blackglass | 44 / 158.4 | 2 | — | `regional-traffic` | — |
 
 ## Offroad — 8 models
 
@@ -136,7 +142,7 @@ Traffic-only models: Quay Fuel Tanker (`quay-fuel`); Vesper Citybus (`vesper-cit
 | `grit-scout` | Grit Scout | `suv` | Traffic + parking | 26 / 93.6 | 5 | `recovery` | — | — |
 | `northstar` | Northstar | `suv` | Traffic + parking | 31 / 111.6 | 6 | `recovery` | — | — |
 
-## Pickup — 9 models
+## Pickup — 10 models
 
 | Model ID | Name | Body | Ambient | Top speed (m/s / km/h) | Seats | Mission tags | Event tags | Response |
 | --- | --- | --- | --- | ---: | ---: | --- | --- | --- |
@@ -149,6 +155,7 @@ Traffic-only models: Quay Fuel Tanker (`quay-fuel`); Vesper Citybus (`vesper-cit
 | `sundog` | Sundog | `pickup` | Traffic + parking | 33 / 118.8 | 2 | `recovery` | — | — |
 | `ironwood` | Ironwood | `pickup` | Traffic + parking | 26 / 93.6 | 2 | `recovery` | — | — |
 | `grid-service` | Grid Service Pickup | `pickup` | Traffic + parking | 27 / 97.2 | 2 | `utility` | — | — |
+| `bramble-farmstead` | Bramble Farmstead | `pickup` | **Regional** · Bellwether farms, Bellwether roads | 29 / 104.4 | 2 | — | `regional-traffic` | — |
 
 ## Van — 12 models
 
@@ -188,7 +195,7 @@ Traffic-only models: Quay Fuel Tanker (`quay-fuel`); Vesper Citybus (`vesper-cit
 | `fleetline-taxi` | Fleetline Taxi | `sedan` | Traffic + parking | 31 / 111.6 | 4 | `taxi`, `recovery` | — | — |
 | `union-maxicab` | Union Maxicab | `minibus` | Traffic + parking | 27 / 97.2 | 12 | `taxi` | — | — |
 
-## Commercial — 7 models
+## Commercial — 8 models
 
 | Model ID | Name | Body | Ambient | Top speed (m/s / km/h) | Seats | Mission tags | Event tags | Response |
 | --- | --- | --- | --- | ---: | ---: | --- | --- | --- |
@@ -199,6 +206,7 @@ Traffic-only models: Quay Fuel Tanker (`quay-fuel`); Vesper Citybus (`vesper-cit
 | `harbor-flatbed` | Harbor Flatbed | `flatbed` | Traffic + parking | 26 / 93.6 | 2 | `freight`, `construction` | — | — |
 | `ironwood-stakeside` | Ironwood Stakeside | `flatbed` | Traffic + parking | 24 / 86.4 | 2 | `freight`, `construction` | — | — |
 | `quay-fuel` | Quay Fuel Tanker | `tanker` | Traffic only | 23 / 82.8 | 2 | `fuel-run` | — | — |
+| `ironwood-millrunner` | Ironwood Millrunner | `flatbed` | **Regional** · Switchyard | 23 / 82.8 | 2 | — | `regional-traffic` | — |
 
 ## Transit — 4 models
 
@@ -209,7 +217,7 @@ Traffic-only models: Quay Fuel Tanker (`quay-fuel`); Vesper Citybus (`vesper-cit
 | `ferry-connector` | Ferry Connector | `minibus` | Traffic + parking | 27 / 97.2 | 12 | `transit`, `escort` | — | — |
 | `hotel-shuttle` | Hotel Shuttle | `minibus` | Traffic + parking | 28 / 100.8 | 12 | `transit`, `escort` | — | — |
 
-## Utility — 8 models
+## Utility — 11 models
 
 | Model ID | Name | Body | Ambient | Top speed (m/s / km/h) | Seats | Mission tags | Event tags | Response |
 | --- | --- | --- | --- | ---: | ---: | --- | --- | --- |
@@ -221,6 +229,9 @@ Traffic-only models: Quay Fuel Tanker (`quay-fuel`); Vesper Citybus (`vesper-cit
 | `quinn-scrap-loader` | Quinn Scrap Loader | `loader` | **Reserved** | 14 / 50.4 | 1 | `scrapyard` | — | — |
 | `fieldhand-tractor` | Fieldhand Tractor | `tractor` | **Reserved** | 17 / 61.2 | 1 | `utility` | `county-fair` | — |
 | `municipal-tractor` | Municipal Tractor | `tractor` | **Reserved** | 16 / 57.6 | 1 | `groundskeeping` | — | — |
+| `fieldhand-rowcrop` | Fieldhand Rowcrop | `tractor` | **Regional** · Bellwether farms | 15 / 54.0 | 1 | `farm` | `regional-traffic` | — |
+| `fieldhand-orchard` | Fieldhand Orchard | `tractor` | **Regional** · Bellwether farms | 17 / 61.2 | 1 | `farm` | `regional-traffic` | — |
+| `threshing-king` | Threshing King | `combine` | **Regional** · Bellwether farms | 12 / 43.2 | 1 | `farm` | `regional-traffic` | — |
 
 ## Police — 8 models
 
@@ -230,8 +241,8 @@ Traffic-only models: Quay Fuel Tanker (`quay-fuel`); Vesper Citybus (`vesper-cit
 | `regent-interceptor` | Regent Interceptor | `sedan` | **Reserved** | 34 / 122.4 | 4 | `police-operation` | — | `police` · tiers 1–2 |
 | `fleetline-patrol` | Fleetline Patrol | `sedan` | **Reserved** | 31 / 111.6 | 4 | — | — | `police` · tiers 1–2 |
 | `county-cruiser` | County Cruiser | `sedan` | **Reserved** | 33 / 118.8 | 4 | — | — | `police` · tiers 1–2 |
-| `harbor-patrol-suv` | Harbor Patrol SUV | `suv` | **Reserved** | 30 / 108.0 | 5 | — | — | `police` · tier 2 |
-| `detective-unmarked` | Detective Unmarked | `sedan` | **Reserved** | 34 / 122.4 | 4 | `surveillance` | — | `police` · tier 2 |
+| `harbor-patrol-suv` | Harbor Patrol SUV | `suv` | **Reserved** | 30 / 108.0 | 5 | — | — | `police` · tiers 2–2 |
+| `detective-unmarked` | Detective Unmarked | `sedan` | **Reserved** | 34 / 122.4 | 4 | `surveillance` | — | `police` · tiers 2–2 |
 | `traffic-motorcycle` | Traffic Motorcycle | `motorcycle` | **Reserved** | 38 / 136.8 | 1 | `motorcade` | `civic-parade` | — |
 | `police-transport` | Police Transport Van | `van` | **Reserved** | 27 / 97.2 | 8 | `prisoner-transfer` | — | — |
 
@@ -279,12 +290,12 @@ Traffic-only models: Quay Fuel Tanker (`quay-fuel`); Vesper Citybus (`vesper-cit
 
 | Model ID | Name | Body | Ambient | Top speed (m/s / km/h) | Seats | Mission tags | Event tags | Response |
 | --- | --- | --- | --- | ---: | ---: | --- | --- | --- |
-| `bastion-tank` | Bastion Tank | `tank` | **Reserved** | 19 / 68.4 | 2 | `military-convoy`, `armored-assault` | `military-exhibition` | `military` · tier 5 |
-| `bulwark-tank` | Bulwark Tank | `tank` | **Reserved** | 17 / 61.2 | 2 | `military-convoy`, `armored-assault` | — | `military` · tier 5 |
-| `sentinel-apc` | Sentinel APC | `apc` | **Reserved** | 24 / 86.4 | 8 | `military-convoy` | — | `military` · tier 5 |
-| `rampart-apc` | Rampart APC | `apc` | **Reserved** | 26 / 93.6 | 8 | `military-convoy` | — | `military` · tier 5 |
-| `garrison-transport` | Garrison Transport | `flatbed` | **Reserved** | 25 / 90.0 | 10 | `military-convoy`, `disaster-relief` | — | `military` · tier 5 |
-| `recon-scout` | Recon Scout | `suv` | **Reserved** | 32 / 115.2 | 5 | `reconnaissance` | — | `military` · tier 5 |
+| `bastion-tank` | Bastion Tank | `tank` | **Reserved** | 19 / 68.4 | 2 | `military-convoy`, `armored-assault` | `military-exhibition` | `military` · tiers 5–5 |
+| `bulwark-tank` | Bulwark Tank | `tank` | **Reserved** | 17 / 61.2 | 2 | `military-convoy`, `armored-assault` | — | `military` · tiers 5–5 |
+| `sentinel-apc` | Sentinel APC | `apc` | **Reserved** | 24 / 86.4 | 8 | `military-convoy` | — | `military` · tiers 5–5 |
+| `rampart-apc` | Rampart APC | `apc` | **Reserved** | 26 / 93.6 | 8 | `military-convoy` | — | `military` · tiers 5–5 |
+| `garrison-transport` | Garrison Transport | `flatbed` | **Reserved** | 25 / 90.0 | 10 | `military-convoy`, `disaster-relief` | — | `military` · tiers 5–5 |
+| `recon-scout` | Recon Scout | `suv` | **Reserved** | 32 / 115.2 | 5 | `reconnaissance` | — | `military` · tiers 5–5 |
 | `field-ambulance` | Field Ambulance | `ambulance` | **Reserved** | 27 / 97.2 | 4 | `military-medical`, `disaster-relief` | — | — |
 | `garrison-fuel` | Garrison Fuel Truck | `tanker` | **Reserved** | 22 / 79.2 | 2 | `military-convoy` | — | — |
 
@@ -312,11 +323,11 @@ Traffic-only models: Quay Fuel Tanker (`quay-fuel`); Vesper Citybus (`vesper-cit
 | Model ID | Name | Body | Ambient | Top speed (m/s / km/h) | Seats | Mission tags | Event tags | Response |
 | --- | --- | --- | --- | ---: | ---: | --- | --- | --- |
 | `vandal-circuit` | Vandal Circuit | `coupe` | **Reserved** | 47 / 169.2 | 2 | — | `street-circuit`, `track-day` | — |
-| `kestrel-endurance` | Kestrel Endurance | `coupe` | **Reserved** | 49 / 176.4 | 2 | — | `track-day` | — |
+| `kestrel-endurance` | Kestrel Endurance | `coupe` | **Reserved** | 49 / 176.4 | 2 | — | `track-day`, `street-circuit` | — |
 | `comet-rally` | Comet Rally | `hatchback` | **Reserved** | 38 / 136.8 | 4 | — | `rally` | — |
 | `ridgeback-rally` | Ridgeback Rally | `suv` | **Reserved** | 36 / 129.6 | 5 | — | `rally` | — |
 | `outlaw-drag` | Outlaw Drag | `fastback` | **Reserved** | 52 / 187.2 | 2 | — | `drag-meet` | — |
-| `revere-stock` | Revere Stock Car | `fastback` | **Reserved** | 45 / 162.0 | 2 | — | `stock-race` | — |
+| `revere-stock` | Revere Stock Car | `fastback` | **Reserved** | 45 / 162.0 | 2 | — | `stock-race`, `street-circuit` | — |
 | `roan-demolition` | Roan Demolition | `sedan` | **Reserved** | 30 / 108.0 | 4 | — | `demolition` | — |
 | `ironwood-monster` | Ironwood Monster | `monster` | **Reserved** | 34 / 122.4 | 2 | — | `monster-show` | — |
 | `thunderjaw` | Thunderjaw | `monster` | **Reserved** | 36 / 129.6 | 2 | — | `monster-show` | — |
@@ -327,15 +338,3 @@ Traffic-only models: Quay Fuel Tanker (`quay-fuel`); Vesper Citybus (`vesper-cit
 | `festival-float` | Festival Float Truck | `flatbed` | **Reserved** | 15 / 54.0 | 2 | — | `festival`, `civic-parade` | — |
 | `ice-cream-van` | Seabreeze Ice Cream | `van` | **Reserved** | 23 / 82.8 | 2 | — | `festival`, `summer-market` | — |
 | `track-support` | Track Support Truck | `tow-truck` | **Reserved** | 27 / 97.2 | 2 | — | `track-day`, `street-circuit`, `stock-race` | — |
-
-## Legacy identity mapping
-
-| Saved archetype without a model ID | Restored model ID |
-| --- | --- |
-| `compact` | `aster-hatch` |
-| `sedan` | `crown-regent` |
-| `coupe` | `vandal-gt` |
-| `van` | `union-panel` |
-| `patrol` | `vesper-patrol` |
-
-Reserved eligibility controls creation by context. A restricted car already retained in a valid checkpoint can be restored without making it eligible for future civilian traffic or parking.

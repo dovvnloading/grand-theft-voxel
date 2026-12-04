@@ -1,6 +1,6 @@
 # 25 — Vehicle review repairs and QA
 
-This records the repair and QA follow-up for [PR #3](https://github.com/dovvnloading/grand-theft-voxel/pull/3), following the [review of the first implementation](https://github.com/dovvnloading/grand-theft-voxel/pull/3#pullrequestreview-6117428528). The fleet remains 177 models, including 105 traffic-eligible and 72 reserved models. This pass strengthens the behavior and evidence behind those models.
+This records the repair and QA follow-up for [PR #3](https://github.com/dovvnloading/grand-theft-voxel/pull/3), following the [review of the first implementation](https://github.com/dovvnloading/grand-theft-voxel/pull/3#pullrequestreview-6117428528). That revision contained 177 models, including 105 traffic-eligible and 72 reserved models. The measurements below describe that historical revision. The current [catalogue](vehicle-roster.md) contains 187 models across 30 body families; the ten subsequent local models and their review are covered in the [regional-vehicle record](40-regional-vehicles.md).
 
 ## Reviewed defects and repairs
 
