@@ -43,6 +43,7 @@ import { interactSamaritan, samaritanHit, samaritanPrompt } from './samaritan';
 import { nightObjective } from './night-work';
 import { districtAt } from '../city-content';
 import { canSpawnVehicle, defaultVehicleModel, resolveVehicleModel, selectVehicleModel, vehicleCandidates, vehicleDefinition, vehicleSpec, type VehicleDefinition, type VehicleSpawnContext } from '../vehicle-catalog';
+import { civilianPaint } from '../vehicle-paint';
 import { distanceToVehicle, maxVehicleRadius, pointVehicleContact, vehicleBounds, vehicleContact, vehicleExitPositions, vehicleObstacleContact, vehicleObstacleCorrections, type VehiclePose } from './vehicle-footprint';
 import { ensureVehicleDamage, extinguishVehicleFire, recordVehicleDamage, repairVehicleDamage, stepVehicleThermals } from './vehicle-damage';
 import { activeProtagonist, freshProtagonists, protagonistSwitchReason, rememberProtagonist } from '../protagonists';
@@ -104,8 +105,6 @@ export function vehiclePopulationLimit(w: WorldDefinition): number {
   return Math.max(19, targets.traffic + targets.parked + targets.extraTraffic + 40
     + (isCountyWorld(w) ? 6 + COUNTY_FLEET_LIMIT : 0));
 }
-const trafficPaints = [0x5b7778, 0xa66b49, 0x60795f, 0xb2a99a, 0x384454, 0x8b535e, 0xc4a45e, 0x728084];
-
 function movingCar(id: string, model: VehicleDefinition, p: Vec2, route: Vec2[], leg: number): VehicleState {
   const a = route[leg], b = route[(leg + 1) % route.length];
   const car = vehicle(id, model.kind, 'traffic', p, Math.atan2(b.x - a.x, -(b.z - a.z)), model.id);
@@ -141,7 +140,7 @@ function spawnTraffic(s: GameState, w: WorldDefinition) {
     const car = movingCar(`traffic-${i}`, model, position, route, leg);
     if (i >= coreCount && s.vehicles.some(other => distance(car, other) < 8)) continue;
     if (!clearVehiclePlacement(car, s, w, index)) continue;
-    if (model.visual.livery === 'none') car.color = trafficPaints[i % trafficPaints.length];
+    if (model.visual.livery === 'none') car.color = civilianPaint(car.id, model);
     s.vehicles.push(car);
   }
   // Curbside cars outside the original mission cluster provide rides throughout the city.
@@ -162,7 +161,7 @@ function spawnTraffic(s: GameState, w: WorldDefinition) {
     const point = { x: innerEdge.x + model.spec.width / 2, z: innerEdge.z };
     if (s.vehicles.some(car => distance(car, point) < 8) || !clearIndexedRouteSegment(point, point, w, index, 2.7)) continue;
     const car = vehicle(`city-parked-${i}`, model.kind, 'parked', point, i % 2 ? Math.PI : 0, model.id);
-    if (model.visual.livery === 'none') car.color = trafficPaints[(i + 3) % trafficPaints.length];
+    if (model.visual.livery === 'none') car.color = civilianPaint(car.id, model);
     if (clearVehiclePlacement(car, s, w, index)) s.vehicles.push(car);
   }
 }
@@ -238,6 +237,7 @@ function fillMovingTraffic(s: GameState, w: WorldDefinition): void {
       if (!model) continue;
       const car = movingCar(carId, model, point, route, leg);
       if (!clearVehiclePlacement(car, s, w, index)) continue;
+      if (model.visual.livery === 'none') car.color = civilianPaint(car.id, model);
       s.vehicles.push(car);
       seen.add(model.id);
       legsByBlock.set(key, [...legs, leg]);

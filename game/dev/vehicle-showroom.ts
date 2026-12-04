@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { VEHICLE_CATALOG, canSpawnVehicle, vehicleDefinition, type VehicleDefinition } from '../vehicle-catalog';
 import { CITY_DISTRICTS } from '../city-content';
 import { createVehicleMesh, disposeModel, poseVehicle } from '../render/models';
+import { civilianPaint, stableHash } from '../vehicle-paint';
 import './vehicle-showroom.css';
 
 const app = document.getElementById('showroom')!;
@@ -42,6 +43,7 @@ function startShowroom(): void {
           <div class="toggle-controls">
             <label><input id="rotate" type="checkbox" checked />Rotate</label><label><input id="occupied" type="checkbox" checked />Occupied</label>
             <label><input id="lamps" type="checkbox" />Brake / beacons</label><label><input id="steady" type="checkbox" checked />Reduce flashes</label><label><input id="wheels" type="checkbox" />Roll wheels</label>
+            <label><input id="street" type="checkbox" />Street look</label><button id="shuffle" type="button" aria-label="Show another street paint, finish and accessory set">Shuffle</button>
           </div>
           <div class="angle-controls"><label for="angle">Angle</label><input id="angle" type="range" min="0" max="360" step="1" value="20" aria-label="Vehicle rotation angle" /><label for="view">View</label><select id="view"><option value="three-quarter">Three-quarter</option><option value="top">Overhead</option><option value="side">Side</option></select></div>
         </section>
@@ -59,6 +61,8 @@ function startShowroom(): void {
   const search = el<HTMLInputElement>('search'), category = el<HTMLSelectElement>('category'), access = el<HTMLSelectElement>('access');
   const rotate = el<HTMLInputElement>('rotate'), occupied = el<HTMLInputElement>('occupied'), lamps = el<HTMLInputElement>('lamps');
   const steady = el<HTMLInputElement>('steady'), wheels = el<HTMLInputElement>('wheels'), angle = el<HTMLInputElement>('angle'), view = el<HTMLSelectElement>('view');
+  const street = el<HTMLInputElement>('street'), shuffle = el<HTMLButtonElement>('shuffle');
+  let streetSeed = 1;
   const list = el<HTMLUListElement>('model-list'), preview = el<HTMLDivElement>('preview'), labels = el<HTMLDivElement>('sheet-labels');
   const inspector = el<HTMLElement>('inspector'), controls = el<HTMLElement>('controls'), details = el<HTMLElement>('details');
   const sheetButton = el<HTMLButtonElement>('sheet'), previous = el<HTMLButtonElement>('previous'), next = el<HTMLButtonElement>('next');
@@ -204,10 +208,14 @@ function startShowroom(): void {
       el('eyebrow').textContent = reserved(selected) ? 'Reserved vehicle record' : 'City fleet record';
       renderer?.domElement.setAttribute('aria-label', `Live voxel model of ${selected.name}. Rotate it using the angle control.`);
       if (renderer) {
-        currentModel = createVehicleMesh(selected.kind, selected.spec.color, selected.id); scene.add(currentModel);
+        // Street look previews what an ambient city car of this model can look like.
+        const streetLook = street.checked && selected.visual.livery === 'none', key = `showroom-${streetSeed}`;
+        currentModel = createVehicleMesh(selected.kind, streetLook ? civilianPaint(key, selected) : selected.spec.color, selected.id,
+          undefined, undefined, streetLook ? stableHash(key) : undefined);
+        scene.add(currentModel);
         let meshes = 0, triangles = 0;
         currentModel.traverse(object => { if (object instanceof THREE.Mesh) { meshes++; triangles += (object.geometry.index?.count ?? object.geometry.attributes.position.count) / 3; } });
-        el('render-summary').textContent = `1 model · ${meshes} material batches · ${triangles.toLocaleString()} triangles`;
+        el('render-summary').textContent = `1 model · ${meshes} material batches · ${triangles.toLocaleString()} triangles${streetLook ? ` · street look ${streetSeed}` : ''}`;
       } else el('render-summary').textContent = 'Catalogue details available';
       updateDetails(selected);
     } else {
@@ -271,6 +279,8 @@ function startShowroom(): void {
   sheetButton.addEventListener('click', () => { sheetMode = !sheetMode; updateList(); updateSelection(); remember(); });
   angle.addEventListener('input', () => { rotate.checked = false; yaw = Number(angle.value) * Math.PI / 180; dirty = true; });
   for (const control of [rotate, occupied, lamps, steady, wheels, view]) control.addEventListener('change', () => { dirty = true; });
+  street.addEventListener('change', updateSelection);
+  shuffle.addEventListener('click', () => { streetSeed++; street.checked = true; updateSelection(); });
   document.addEventListener('visibilitychange', () => { last = performance.now(); dirty = true; });
   const reduceMotion = () => { if (motionPreference.matches) { rotate.checked = false; wheels.checked = false; steady.checked = true; dirty = true; } };
   motionPreference.addEventListener('change', reduceMotion);
