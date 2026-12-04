@@ -42,6 +42,8 @@ The simulation rechecks the store, stock, ownership, current activity, funds, on
 
 Clothing is built into the procedural character before geometry is baked, including garment-specific panels, collars, hems, cuffs and footwear. Arm and leg details follow the actual animation pivots. Gameplay and the fitting studio share one factory. Character bodies rebuild only when the equipped appearance changes, and old GPU resources are disposed.
 
+Mara is a 31-year-old woman. Her model follows the character bible and retained title portrait: short, swept dark hair, a distinct cheek and jaw profile, practical workwear and the red key fob. Her body and garment proportions have their own fit; oversized pieces retain their intended volume. The explicit protagonist profile keeps her recognizable from the front, side and overhead while leaving Kian and generic city actors unchanged. Her original clothes and all eighteen retail looks use this same identity in the street, apartment, active motorcycle rider and fitting room.
+
 ### World art
 
 Store metadata is shared by parcel reservation, collision, physical interaction and map routing. Custom walls and furniture are excluded from generic building rendering. The shop renderers use merged fixture geometry, cached signs, distance culling, separate roof/fascia cutaways and explicit cleanup. Each store has a different composition, material palette and merchandise arrangement.
@@ -49,6 +51,8 @@ Store metadata is shared by parcel reservation, collision, physical interaction 
 ### Interface and navigation
 
 The fitting room uses the existing modal lifecycle, pausing simulation and clearing pending movement/combat input. Product rows retain their DOM identity during updates, keyboard/controller focus remains inside the dialog, and purchase actions stay visible. A renderer failure leaves textual shopping controls available. Preview rendering is on demand and stops when the fitting room closes.
+
+The city backdrop is retained while clothing is open instead of redrawn behind every fitting-room frame. Viewport or canvas resizing, pixel-ratio changes, settings, restored graphics context and returning focus invalidate that backdrop. Leaving the fitting room resumes the normal rendering path immediately. The complete model and rotation controls remain visible above checkout on desktop and compact landscape screens, with independently scrollable garment details; portrait layouts keep the fitting and purchase flow usable at narrow widths.
 
 The existing store-locations action becomes a retail directory with both clothing stores and Brass & Iron branches. Clothing gets its own vector garment symbol on the atlas and local map. Routing uses the real entrance and unobstructed public approach, with only one optional shopping route active at a time.
 

@@ -117,6 +117,7 @@ let gameplayFrameAt: number | null = null;
 let performanceUiAt = 0;
 let captureConditions = '';
 let captureObserver: ResizeObserver | undefined;
+let clothingBackdropKey = '';
 // The weapon in hand across both arsenals, and whether the street weapon is mid-reload.
 let heldWeapon = '', streetReloading = false;
 let lastRide: RideBody | undefined;
@@ -273,6 +274,7 @@ function applySettings(next: Settings): void {
   audio.setVolume(settings.master);
   audio.theme?.setVolume(settings.music);
   if (renderer) {
+    clothingBackdropKey = '';
     renderer.reducedMotion = settings.reducedMotion; renderer.reducedFlashes = settings.reducedFlashes;
     renderer.bloodIntensity = settings.bloodIntensity;
     if (lastQuality !== settings.quality) { renderer.setQuality(settings.quality); lastQuality = settings.quality; }
@@ -297,6 +299,7 @@ function screen(next: Screen): void {
   if (arsenal.opened) arsenal.close();
   if (ui.screen === 'game' && next !== 'game') performanceCapture.interrupt();
   gameplayFrameAt = null;
+  clothingBackdropKey = '';
   if (next !== 'settings' && input.onBinding) { input.onBinding = null; ui.updateSettings(settings); }
   input.clear(); accumulator = 0; pendingInteract = false; pendingAttack = false; pendingDodge = false; pendingCommand = false; pendingEquip = undefined; ui.setScreen(next); input.enabled = next === 'game';
   input.inVehicle = !!state.player.vehicleId;
@@ -1371,7 +1374,16 @@ function frame(now: number): void {
     ...(current.safehouse.inside ? { crowd: [], traffic: [], patrol: undefined, panic: undefined, thunder: 0, snowCover: 0, rain: 0, wind: 0 } : {}),
   });
   renderer.holdYardVisitor = ui.yardVisitorSpeaking;
-  renderer.render(current, sampled, dt, paused && started ? 1 : accumulator / FIXED_STEP, !started, paused && started, climate);
+  // The fitting mirror renders separately; retain the paused city behind it.
+  // Include the backing size because a canvas resize clears its previous image.
+  const freezeClothingBackdrop = started && ui.screen === 'clothing';
+  const backdropKey = freezeClothingBackdrop
+    ? `${ui.viewport.clientWidth}/${ui.viewport.clientHeight}/${renderer.canvas.width}/${renderer.canvas.height}/${window.devicePixelRatio || 1}`
+    : '';
+  if (!freezeClothingBackdrop || clothingBackdropKey !== backdropKey) {
+    renderer.render(current, sampled, dt, paused && started ? 1 : accumulator / FIXED_STEP, !started, paused && started, climate);
+    clothingBackdropKey = freezeClothingBackdrop ? backdropKey : '';
+  }
   ui.update(state, arsenal.opened ? 0 : dt, (x, z, y) => renderer.project(x, z, y), input.controllerActive, climate, broadcast,
     pointerActive ? input.mousePointer : null);
   if (performanceCapture.active) {
@@ -1392,10 +1404,12 @@ function initializeGame(): void {
     prepareSimulation(WORLD, state);
     renderer = new GameRenderer(ui.viewport); applySettings(settings);
     input.attachPointer(renderer.canvas);
-    captureObserver = new ResizeObserver(validateCaptureConditions); captureObserver.observe(ui.viewport);
+    captureObserver = new ResizeObserver(() => { clothingBackdropKey = ''; validateCaptureConditions(); }); captureObserver.observe(ui.viewport);
     renderer.canvas.addEventListener('webglcontextlost', event => { event.preventDefault(); screen('pause'); ui.fail('The graphics context was interrupted. Reload to resume from your latest checkpoint.'); });
+    renderer.canvas.addEventListener('webglcontextrestored', () => { clothingBackdropKey = ''; }, { signal: lifecycle.signal });
     const updateAudioFocus = () => {
       const focused = !document.hidden && document.hasFocus();
+      if (focused) clothingBackdropKey = '';
       audio.theme?.setTitleFocus(focused && !started);
       if (!focused && ui.screen === 'game') screen('pause');
     };
