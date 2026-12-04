@@ -4,6 +4,7 @@ import { betweenJobs } from './safehouse';
 import { cityCanStart } from './city-life';
 import { crimePlayerBusy } from './city-crime';
 import { courtesyTalking } from './mission05';
+import { clearAnimalInjury } from './animal-injuries';
 import { clearFootSegment } from './foot-navigation';
 import { distanceToVehicle, pointVehicleContact } from './vehicle-footprint';
 import type { GameEvent, GameInput, GameState, Objective, Vec2, WorldDefinition } from './types';
@@ -199,6 +200,7 @@ function useActivity(s: GameState, venue: VenueDefinition, item: VenueInteractio
     if (s.player.cash < cost) { feedback(s, hooks, `You need $${cost} for ${item.label.toLowerCase()}. No charge.`, 'venue_blocked'); return; }
     if (!hooks.canCapture()) { feedback(s, hooks, 'Service is unavailable until the current job is resolved. No charge.', 'venue_blocked'); return; }
     s.player.cash -= cost; s.player.health = Math.min(100, s.player.health + amount);
+    clearAnimalInjury(s);
     visit.cooldownUntil = s.time + 1.3;
     hooks.capture();
     feedback(s, hooks, `${item.text} · +${Math.ceil(amount)} health · $${cost}`, 'venue_purchase', cost);
