@@ -318,3 +318,11 @@
   .clothing-inspection { flex: none; }
   .clothing-inspection-scroll { flex: none; height: 260px; }
 }
+@media (min-width: 941px) {
+  /* Keep the fitting mirror inside the space left by the heading and checkout. */
+  .clothing-inspection-scroll { grid-template-rows: minmax(0,1fr); overflow: hidden; }
+  .clothing-fitting { min-height: 0; }
+  .clothing-story { min-height: 0; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: var(--cloth-muted) transparent; }
+  .clothing-story > * { flex-shrink: 0; }
+  .clothing-story:focus-visible, .menu-controller .clothing-story:focus { outline: 2px solid var(--cloth-accent); outline-offset: -3px; }
+}
