@@ -123,13 +123,20 @@ function dismissMeet(s: GameState): void {
   if (meet && def) releaseCars(s, meet.vehicleIds, def);
   s.racing.meet = null;
 }
+/** Acquisition transfers ownership immediately, even if entry and exit happen between simulation ticks. */
+export function claimStreetRaceVehicle(s: GameState, vehicleId: string): void {
+  if (!s.racing) return;
+  for (const departure of s.racing.departures) departure.vehicleIds = departure.vehicleIds.filter(id => id !== vehicleId);
+  s.racing.departures = s.racing.departures.filter(departure => departure.vehicleIds.length);
+}
 function cleanupDepartures(s: GameState): void {
   const at = position(s), owned = protectedCars(s);
   for (const departure of s.racing.departures) {
     departure.vehicleIds = departure.vehicleIds.filter(id => {
       const car = s.vehicles.find(v => v.id === id);
-      const departing = car?.role === 'traffic' && (car.driver === 'traffic' && car.traffic?.raceDeparture === true
-        || car.driver === null && (car.health <= 0 || car.damage?.burning));
+      const departing = car && (car.role === 'traffic' && car.driver === 'traffic' && car.traffic?.raceDeparture === true
+        // Fire evacuates drivers and changes traffic to parked; the queued ID still belongs to the director.
+        || (car.role === 'traffic' || car.role === 'parked') && car.driver === null && (car.health <= 0 || car.damage?.burning));
       return !owned.has(id) && (!car || departing);
     });
     if (s.time < departure.until) continue;
@@ -150,7 +157,9 @@ function carProblem(car: VehicleState | undefined): string | null {
   if (car.id.startsWith(PREFIX)) return 'The crew will not take an entry in a stolen rival car';
   if (car.health < 45 || car.damage?.burning || car.damage?.exploded) return 'Repair your car before risking the entry';
   const model = resolveVehicleModel(car), spec = vehicleSpec(car);
-  if (model.availability.emergency || model.category === 'military' || spec.length > 6.7 || spec.width > 2.65 || spec.topSpeed < 21)
+  const roadBody = ['hatchback', 'sedan', 'wagon', 'coupe', 'fastback', 'convertible', 'pickup', 'suv', 'van', 'buggy', 'limousine'].includes(model.visual.body);
+  const service = ['motorcycle', 'commercial', 'transit', 'utility', 'police', 'fire', 'medical', 'rescue', 'tactical', 'military'].includes(model.category);
+  if (!roadBody || service || model.availability.emergency || spec.length > 6.7 || spec.width > 2.65 || spec.topSpeed < 21)
     return 'Bring a road car: no service rigs or heavy vehicles';
   if (Math.abs(car.speed) > 1.5) return 'Stop beside the grid to talk stakes';
   return null;
@@ -159,7 +168,7 @@ export function streetRacePrompt(s: GameState, w: WorldDefinition): string | nul
   const run = s.racing?.active;
   if (run && run.phase !== 'finished') return !s.player.vehicleId && run.phase !== 'escape' ? 'Return to your entered car; the race clock is running' : null;
   const site = nearbyMeet(s, w); if (!site) return null;
-  if (s.racing.bannedUntil > s.racing.eligibleTime) return 'The crew refuses your entry after the violence';
+  if (s.racing.bannedUntil > s.racing.eligibleTime) return 'The crew refuses your entry while the ban is active';
   const problem = carProblem(carFor(s)); if (problem) return problem;
   if (s.racing.serial >= 10000) return 'The street-racing record is full';
   if (s.player.cash < site.def.buyIn) return `${site.def.title} · bring $${site.def.buyIn} for the pot`;
@@ -205,7 +214,7 @@ export function interactStreetRace(s: GameState, w: WorldDefinition, h: StreetRa
       anger: Math.min(.44, racing.grudges[rival.id] ?? 0), provokedAt: -100, collisionAfter: 0,
       attackUntil: 0, attackAfter: s.time + START_GRACE + 4, pace: rival.pace, lastProgressAt: 0,
     })), penalty: 0, infractions: 0, dirty: 0, violence: false, offCourseTime: 0, wrongWay: false,
-    warning: null, escapeTime: 0, result: null, cleanPasses: 0, lastPlace: 4, barkAfter: 0,
+    warning: null, escapeTime: 0, result: null, cleanPasses: 0, lastPlace: 4, lastAhead: STREET_RIVALS.map(rival => rival.id), barkAfter: 0,
     lastProgressAt: 0, leaveTime: 0, courseWarningAt: 0, lastCountdown: 4, playerStart: grid,
     acceptedAt: s.time, playerFinishTime: null, settledAt: null, cruiseSpeed: clamp(vehicleSpec(car).topSpeed * .78, 19, 29),
   };
@@ -293,6 +302,7 @@ function finish(s: GameState, def: StreetRaceDefinition, h: StreetRaceHooks, out
   const finishLine = placed ? place === 1 ? 'racing_win' : place <= 3 ? 'racing_podium' : 'racing_loss'
     : outcome === 'disqualified' ? 'racing_disqualified' : /withdrew|left your entered car/i.test(reason) ? 'racing_abandoned' : null;
   if (!run.violence && finishLine) bark(s, h, finishLine, 0, true);
+  if (result.cleanBonus > 0) bark(s, h, 'racing_clean_bonus', 0, true);
 }
 function endRun(s: GameState): void {
   const run = s.racing.active, def = run && streetRaceDefinition(run.raceId);
@@ -315,16 +325,16 @@ function reactReleasedCrew(s: GameState, ids: readonly string[], at: Vec2, weapo
     provokeTrafficDriver(s, car, { kind: answer ? 'collision' : 'weapon', offenderId: target?.id ?? 'player', severity: .9, at });
   }
 }
-function violenceLine(s: GameState, h: StreetRaceHooks, at: Vec2, bystander: boolean): void {
+function violenceLine(s: GameState, h: StreetRaceHooks, at: Vec2, bystander: boolean, gun: boolean): void {
   const ids = s.racing.active?.rivals.map(r => r.vehicleId) ?? s.racing.meet?.vehicleIds ?? [];
   const candidates = ids.flatMap(id => {
     const car = s.vehicles.find(v => v.id === id);
     const variant = id.endsWith('-dime') ? 0 : id.endsWith('-fuse') ? 1 : -1;
-    return car && car.health > 0 && !car.damage?.exploded && car.driver === 'racer' && variant >= 0
+    return car && car.health > 0 && !car.damage?.burning && !car.damage?.exploded && car.driver === 'racer' && variant >= 0 && (variant !== 1 || gun)
       ? [{ variant, gap: distance(car, at) }] : [];
   }).sort((a, b) => (bystander ? a.variant - b.variant : a.gap - b.gap));
   if (candidates.length) bark(s, h, 'racing_violence', candidates[0].variant, true);
-  else bark(s, h, 'racing_disqualified', 0, true);
+  else bark(s, h, 'racing_violence', 2, true);
 }
 const meetContacts = new WeakMap<StreetRaceMeet, { severity: number; count: number; after: number }>();
 function meetCollision(s: GameState, a: VehicleState, b: VehicleState, nx: number, nz: number, closing: number, h: StreetRaceHooks): void {
@@ -345,7 +355,7 @@ function meetCollision(s: GameState, a: VehicleState, b: VehicleState, nx: numbe
     h.emit('mission', 'racing_meet_warning', { text: 'The crew is still on the grid. Give them room before somebody takes it personally.' }); progressOnly(s); return;
   }
   const ids = [...meet.vehicleIds]; s.racing.reputation = Math.max(-100, s.racing.reputation - 6);
-  s.racing.bannedUntil = s.racing.eligibleTime + 300; s.racing.cooldown = 360;
+  s.racing.bannedUntil = Math.max(s.racing.bannedUntil, s.racing.eligibleTime + 300); s.racing.cooldown = 360;
   bark(s, h, 'racing_dirty', index, true); dismissMeet(s);
   reactReleasedCrew(s, ids, player);
   if (closing >= 12) h.reportCrime(1, player);
@@ -373,31 +383,34 @@ export function streetRaceCollision(s: GameState, a: VehicleState, b: VehicleSta
   s.racing.grudges[rival.id] = Math.max(s.racing.grudges[rival.id] ?? 0, rival.anger * .75); progressOnly(s);
   if (run.infractions >= 3 || run.dirty >= 2.8) finish(s, streetRaceDefinition(run.raceId)!, h, 'disqualified', 'Repeated deliberate contact. Stake forfeited; the crew refuses entries while tempers cool.', true);
 }
-function violence(s: GameState, h: StreetRaceHooks, at: Vec2, reason: string, bystander = false): void {
+function violence(s: GameState, h: StreetRaceHooks, at: Vec2, reason: string, bystander = false, gun = false): void {
   const run = s.racing.active;
   if (run && !run.violence) {
     run.violence = true; run.dirty += 3;
     for (const rival of run.rivals) { rival.anger = 1; rival.provokedAt = s.time; s.racing.grudges[rival.id] = 1; }
-    violenceLine(s, h, at, bystander); h.reportCrime(2, at);
+    violenceLine(s, h, at, bystander, gun); h.reportCrime(2, at);
     if (run.result) {
-      s.racing.reputation = Math.max(-100, s.racing.reputation - 18); s.racing.bannedUntil = s.racing.eligibleTime + 900;
-      run.phase = 'escape'; run.escapeTime = 0; run.warning = reason; checkpoint(s, h);
+      s.racing.reputation = Math.max(-100, s.racing.reputation - 18); s.racing.bannedUntil = Math.max(s.racing.bannedUntil, s.racing.eligibleTime + 900);
+      run.phase = 'escape'; run.escapeTime = 0;
+      run.warning = `Violence after the result. Your $${run.result.payout} settlement stands; the crew bans you and police are responding.`;
+      h.emit('mission', 'racing_aftermath', { text: run.warning }); checkpoint(s, h);
     } else finish(s, streetRaceDefinition(run.raceId)!, h, 'disqualified', reason, true);
     return;
   }
   const meet = s.racing.meet, def = meet && streetRaceDefinition(meet.raceId);
   if (!run && meet && def) {
-    violenceLine(s, h, at, bystander); s.racing.reputation = Math.max(-100, s.racing.reputation - 12);
-    s.racing.bannedUntil = s.racing.eligibleTime + 900; s.racing.cooldown = 420;
+    violenceLine(s, h, at, bystander, gun); s.racing.reputation = Math.max(-100, s.racing.reputation - 12);
+    s.racing.bannedUntil = Math.max(s.racing.bannedUntil, s.racing.eligibleTime + 900); s.racing.cooldown = 420;
     for (const rival of STREET_RIVALS) s.racing.grudges[rival.id] = 1;
     const ids = [...meet.vehicleIds];
     h.reportCrime(2, at); dismissMeet(s); reactReleasedCrew(s, ids, at, true); checkpoint(s, h);
   }
 }
-export function streetRaceGunfire(s: GameState, at: Vec2, h: StreetRaceHooks): void {
+export function streetRaceGunfire(s: GameState, at: Vec2, h: StreetRaceHooks, gun = true): void {
   const run = s.racing?.active, ids = run?.rivals.map(r => r.vehicleId) ?? s.racing?.meet?.vehicleIds ?? [];
   if (ids.some(id => { const car = s.vehicles.find(v => v.id === id); return !!car && distance(car, at) < 58; }))
-    violence(s, h, at, 'Weapons at a street race. Entry forfeited, crew ban, police response.');
+    violence(s, h, at, gun ? 'Weapons at a street race. Entry forfeited, crew ban, police response.'
+      : 'The race was attacked. Entry forfeited, crew ban, police response.', false, gun);
 }
 export function streetRaceImpact(s: GameState, event: GameEvent, h: StreetRaceHooks): void {
   const impact = event.impact; if (!impact || impact.damage <= 0 || !s.racing) return;
@@ -405,13 +418,16 @@ export function streetRaceImpact(s: GameState, event: GameEvent, h: StreetRaceHo
   const own = impact.instigatorId === 'player' || !!run && impact.instigatorId === run.vehicleId || !!s.player.vehicleId && impact.instigatorId === s.player.vehicleId;
   if (!own) return;
   const at = { x: event.x ?? position(s).x, z: event.z ?? position(s).z };
-  if (ids.includes(impact.targetId) && impact.source !== 'vehicle') violence(s, h, at, 'A rival was attacked with a weapon. The race and entry are forfeited.');
-  else if (run && !run.result && impact.targetKind === 'civilian' && (impact.fatal || impact.damage >= 12)
+  if (ids.includes(impact.targetId) && impact.source !== 'vehicle') violence(s, h, at, 'A rival was attacked with a weapon. The race and entry are forfeited.', false, impact.source === 'firearm');
+  else if (run && impact.targetKind === 'civilian' && (impact.fatal || impact.damage >= 12)
     && ids.some(id => { const car = s.vehicles.find(v => v.id === id); return !!car && distance(car, at) < 65; }))
-    violence(s, h, at, 'A bystander was seriously hurt. The crew stops the race and calls it in.', true);
+    violence(s, h, at, 'A bystander was seriously hurt. The crew stops the race and calls it in.', true, impact.source === 'firearm');
 }
 
-interface Motion { path: TrafficPath; cursor?: number; lane: number; passUntil: number; passSide: number; lastSense: number; hazard?: ReturnType<typeof senseTraffic>; recoverAfter: number }
+interface Motion {
+  path: TrafficPath; cursor?: number; lane: number; passUntil: number; passSide: number; passLeader?: string; merging?: boolean;
+  lastSense: number; hazard?: ReturnType<typeof senseTraffic>; recoverAfter: number; reverseTarget?: Vec2;
+}
 const motions = new WeakMap<VehicleState, Motion>();
 function motion(car: VehicleState, def: StreetRaceDefinition, w: WorldDefinition): Motion {
   let entry = motions.get(car);
@@ -442,7 +458,13 @@ export function streetRaceInput(s: GameState, car: VehicleState, dt: number, w: 
   const canTarget = !!player && s.player.vehicleId === run.vehicleId && player.health > 0 && !player.damage?.burning
     && straight && onTrack && distance(car, player) < 31 && streetLineOfSight(s, car, player, w)
     && (run.phase === 'racing' || run.phase === 'escape' && run.escapeTime < MAX_PURSUIT);
-  let targetId: string | undefined, targetOffset = 1.6;
+  // Brake before the bend while still holding the proper approach lane.
+  const inBend = def.route.some((p, i) => {
+    if (distance(car, p) >= 10) return false;
+    const before = def.route[(i + def.route.length - 1) % def.route.length], after = def.route[(i + 1) % def.route.length];
+    return Math.abs(trafficAngle(Math.atan2(p.x - before.x, before.z - p.z), Math.atan2(after.x - p.x, p.z - after.z))) > .2;
+  });
+  let targetId: string | undefined, targetOffset = inBend ? .47 : 2.35;
   if (canTarget && player && rival.anger >= .6) {
     const along = (player.x - car.x) * fx + (player.z - car.z) * fz;
     const across = (player.x - sample.point.x) * rx + (player.z - sample.point.z) * rz;
@@ -452,35 +474,76 @@ export function streetRaceInput(s: GameState, car: VehicleState, dt: number, w: 
       if (s.time < rival.attackUntil) { targetOffset = clamp(across, -2.5, 2.5); targetId = player.id; desired = Math.min(desired, player.speed + 3.2); }
     }
   }
+  if (targetId) { memory.passLeader = undefined; memory.merging = false; memory.passUntil = s.time + 1; }
   if (!memory.hazard || s.time >= memory.lastSense + .10 || targetId) {
-    memory.lastSense = s.time; memory.hazard = senseTraffic(s, car, w, { desiredSpeed: desired, headway: .65, minGap: .8, comfortableBrake: 6.5, reactionTime: .14, intent: sample.aim, ignoreTargetId: targetId });
+    const intent = { x: sample.aim.x + rx * memory.lane, z: sample.aim.z + rz * memory.lane };
+    memory.lastSense = s.time; memory.hazard = senseTraffic(s, car, w, { desiredSpeed: desired, headway: .65, minGap: 1.1, comfortableBrake: 6.5, reactionTime: .14, intent, ignoreTargetId: targetId });
   }
   const hazard = memory.hazard, leader = hazard.leaderId && s.vehicles.find(v => v.id === hazard.leaderId);
-  if (!targetId && straight && leader && (!hazard.emergency || hazard.reason === 'vehicle') && s.time >= memory.passUntil && (hazard.gap ?? 100) < 23 && leader.speed + 1 < desired) {
-    const side = ((leader.x - sample.point.x) * rx + (leader.z - sample.point.z) * rz) > 0 ? -2.55 : 2.55;
-    const ahead = { x: sample.aim.x + rx * side, z: sample.aim.z + rz * side, heading: sample.tangent };
-    if (trafficManeuverClear(s, car, w, ahead, .85)) { memory.passSide = side; memory.passUntil = s.time + 2; }
+  const passing = memory.passLeader && s.vehicles.find(v => v.id === memory.passLeader);
+  if (memory.passLeader) {
+    const clearBehind = !passing || (passing.x - car.x) * fx + (passing.z - car.z) * fz < -(spec.length + vehicleSpec(passing).length) / 2 - 2;
+    const merge = { x: sample.aim.x + rx * targetOffset, z: sample.aim.z + rz * targetOffset };
+    if (!memory.merging && (clearBehind || s.time > memory.passUntil || inBend)
+      && trafficManeuverClear(s, car, w, { ...merge, heading: Math.atan2(merge.x - car.x, car.z - merge.z) }, .9)) memory.merging = true;
+    const across = (car.x - sample.point.x) * rx + (car.z - sample.point.z) * rz;
+    if (memory.merging && Math.abs(across - targetOffset) < .25 && Math.abs(trafficAngle(car.heading, sample.tangent)) < .2) {
+      memory.passLeader = undefined; memory.merging = false; memory.passUntil = s.time + 1;
+    }
   }
-  if (s.time < memory.passUntil && straight && !targetId) targetOffset = memory.passSide;
-  if (!straight) targetOffset *= .2;
+  const crossing = (Math.abs(fx) > Math.abs(fz) ? w.roads.vertical : w.roads.horizontal)
+    .some(value => { const along = (value - (Math.abs(fx) > Math.abs(fz) ? car.x : car.z)) * (Math.abs(fx) > Math.abs(fz) ? fx : fz); return along > -8 && along < 18; });
+  if (!targetId && !memory.passLeader && straight && !crossing && leader && (!hazard.emergency || hazard.reason === 'vehicle')
+    && Math.cos(trafficAngle(leader.heading, sample.tangent)) > .65 && s.time >= memory.passUntil && (hazard.gap ?? 100) > 3.6 && (hazard.gap ?? 100) < 23 && leader.speed + 1 < desired) {
+    const side = ((leader.x - sample.point.x) * rx + (leader.z - sample.point.z) * rz) > 0 ? -2.55 : 2.55;
+    const ahead = { x: sample.aim.x + rx * side, z: sample.aim.z + rz * side };
+    if (trafficManeuverClear(s, car, w, { ...ahead, heading: Math.atan2(ahead.x - car.x, car.z - ahead.z) }, .85)) {
+      memory.passSide = side; memory.passLeader = leader.id; memory.merging = false; memory.passUntil = s.time + 9;
+    }
+  }
+  if (memory.passLeader && !memory.merging && !targetId) targetOffset = memory.passSide;
   memory.lane += clamp(targetOffset - memory.lane, -dt * 2.1, dt * 2.1);
   const aim = { x: sample.aim.x + rx * memory.lane, z: sample.aim.z + rz * memory.lane };
-  if (memory.passUntil > s.time && !targetId) {
-    const passingHazard = senseTraffic(s, car, w, { desiredSpeed: desired, headway: .62, minGap: .85, comfortableBrake: 6.5, reactionTime: .14, intent: aim, offset: memory.lane });
-    desired = Math.min(desired, passingHazard.speedLimit);
-  } else desired = Math.min(desired, hazard.speedLimit);
+  // memory.lane is measured from the route, not from this car. Sensing must
+  // remain at the actual body as it enters and clears the passing lane.
+  const drivingHazard = memory.passLeader ? senseTraffic(s, car, w, { desiredSpeed: desired, headway: .62, minGap: 1.1, comfortableBrake: 6.5, reactionTime: .14, intent: aim, ignoreTargetId: targetId }) : hazard;
+  const passBlocked = !!memory.passLeader && !trafficManeuverClear(s, car, w, { ...aim, heading: Math.atan2(aim.x - car.x, car.z - aim.z) }, .85);
+  desired = passBlocked ? 0 : Math.min(desired, drivingHazard.speedLimit);
   const turn = trafficAngle(Math.atan2(aim.x - car.x, car.z - aim.z), car.heading);
   controls.steer = clamp(turn * 1.95, -1, 1); desired *= clamp(1 - Math.abs(turn) * .38, .22, 1);
-  if (!s.player.vehicleId && distance(car, s.player) < 10) desired = 0;
+  if (!s.player.vehicleId && distance(car, s.player) < 10) {
+    // A recovery reverse must not override the stop when somebody leaves their car.
+    car.stuckTimer = 0; car.reverseTimer = 0; memory.reverseTarget = undefined; return controls;
+  }
   const forward = car.vx * Math.sin(car.heading) - car.vz * Math.cos(car.heading);
   controls.throttle = forward < desired - .6 ? clamp((desired - forward) * .22, .22, 1) : 0;
   controls.brake = forward > desired + .4 ? clamp((forward - desired) * .25, .1, 1) : 0;
-  car.stuckTimer = car.speed < .8 && (desired > 2 || hazard.reason === 'vehicle') ? car.stuckTimer + dt : Math.max(0, car.stuckTimer - dt * 2);
-  if (car.stuckTimer > 2.6 && s.time > memory.recoverAfter && hazard.reason !== 'pedestrian') {
-    const behind = { x: car.x - Math.sin(car.heading) * 2.2, z: car.z + Math.cos(car.heading) * 2.2, heading: car.heading };
-    if (trafficManeuverClear(s, car, w, behind, 1)) { car.reverseTimer = .8; memory.recoverAfter = s.time + 6; car.stuckTimer = 0; }
+  if (drivingHazard.emergency || passBlocked) { controls.throttle = 0; controls.brake = 1; }
+  car.stuckTimer = car.speed < .8 && (desired > 2 || drivingHazard.reason === 'vehicle' || drivingHazard.reason === 'junction' || passBlocked)
+    ? car.stuckTimer + dt : Math.max(0, car.stuckTimer - dt * 2);
+  if (car.stuckTimer > 2.6 && s.time > memory.recoverAfter && drivingHazard.reason !== 'pedestrian') {
+    memory.recoverAfter = s.time + 4;
+    for (const length of [2.8, 1.8, 1, .55]) {
+      const behind = { x: car.x - Math.sin(car.heading) * length, z: car.z + Math.cos(car.heading) * length, heading: car.heading };
+      if (!trafficManeuverClear(s, car, w, behind, Math.max(.5, length / 1.6))) continue;
+      memory.reverseTarget = point(behind); car.reverseTimer = 2.4; car.stuckTimer = 0; memory.passLeader = undefined; memory.merging = false; break;
+    }
   }
-  if (car.reverseTimer > 0) { car.reverseTimer = Math.max(0, car.reverseTimer - dt); controls.throttle = -.45; controls.brake = 0; controls.steer *= -.65; }
+  if (car.reverseTimer > 0 && memory.reverseTarget) {
+    const dx = memory.reverseTarget.x - car.x, dz = memory.reverseTarget.z - car.z;
+    const remaining = -dx * Math.sin(car.heading) + dz * Math.cos(car.heading);
+    const lateral = dx * Math.cos(car.heading) + dz * Math.sin(car.heading);
+    const reverseSpeed = Math.max(0, -forward), brakingRoom = Math.max(.2, reverseSpeed * reverseSpeed / (2 * spec.brakeForce) + reverseSpeed * dt + .08);
+    const behind = { ...memory.reverseTarget, heading: car.heading };
+    car.reverseTimer = Math.max(0, car.reverseTimer - dt);
+    if (remaining <= brakingRoom || Math.abs(lateral) > .14 || car.reverseTimer <= 0
+      || !trafficManeuverClear(s, car, w, behind, Math.max(.3, remaining / 1.6))) {
+      car.reverseTimer = 0; memory.reverseTarget = undefined; memory.cursor = undefined; controls.throttle = 0; controls.brake = 1;
+    } else {
+      // The checked retreat is straight, so execution keeps the wheels straight.
+      controls.steer = 0; controls.throttle = forward > -1.8 ? -.4 : 0; controls.brake = forward < -2.2 ? .5 : 0;
+    }
+  }
   return controls;
 }
 function stepRivals(s: GameState, run: StreetRaceRun, def: StreetRaceDefinition, dt: number, h: StreetRaceHooks): void {
@@ -489,7 +552,7 @@ function stepRivals(s: GameState, run: StreetRaceRun, def: StreetRaceDefinition,
     if (!car || car.health <= 12 || car.damage?.burning || run.elapsed - rival.lastProgressAt > 65) {
       // Retired racers keep their driver identity until release; the race controller holds the brakes.
       rival.retired = true; if (car) car.workLights = false;
-      if (car && distance(car, position(s)) < 50) bark(s, h, 'racing_rival_retire', STREET_RIVALS.findIndex(r => r.id === rival.id)); continue;
+      if (car && distance(car, position(s)) < 50) bark(s, h, car.health <= 0 || car.damage?.exploded ? 'racing_rival_out' : 'racing_rival_retire', STREET_RIVALS.findIndex(r => r.id === rival.id)); continue;
     }
     if (s.time - rival.provokedAt > 12) rival.anger = Math.max(0, rival.anger - dt * .008);
     if (run.phase === 'countdown' || run.phase === 'escape' || rival.finishTime !== null) continue;
@@ -575,9 +638,17 @@ export function stepStreetRacing(s: GameState, dt: number, w: WorldDefinition, h
         }
       }
     }
-    run.place = standings(s, def, run).find(p => p.player)!.place;
-    if (run.place < run.lastPlace && run.elapsed > 4 && run.dirty < .28) { run.cleanPasses++; bark(s, h, 'racing_clean_pass', run.cleanPasses % 2); }
-    run.lastPlace = run.place;
+    const table = standings(s, def, run);
+    run.place = table.find(p => p.player)!.place;
+    const ahead = table.filter(row => !row.player && row.place < run.place).map(row => row.id);
+    const passed = run.rivals.filter(rival => run.lastAhead.includes(rival.id) && !ahead.includes(rival.id) && !rival.retired && rival.finishTime === null);
+    if (passed.length && run.elapsed > 4 && run.dirty < .28 && s.player.vehicleId === run.vehicleId) {
+      run.cleanPasses++;
+      const speakers = [...passed, ...run.rivals].filter(rival => !rival.retired && ['switch', 'dime'].includes(rival.id)
+        && s.vehicles.some(v => v.id === rival.vehicleId && v.driver === 'racer' && v.health > 0 && !v.damage?.burning && !v.damage?.exploded));
+      if (speakers.length) bark(s, h, 'racing_clean_pass', speakers[0].id === 'dime' ? 1 : 0);
+    }
+    run.lastPlace = run.place; run.lastAhead = ahead;
     if (run.elapsed >= def.timeLimit) finish(s, def, h, 'retired', 'The timing crew packed up. Race time expired; entry forfeited.');
     else if (run.elapsed - run.lastProgressAt > 60) finish(s, def, h, 'retired', 'No course progress for a minute. The crew has called your retirement.');
     return;
@@ -591,10 +662,10 @@ export function stepStreetRacing(s: GameState, dt: number, w: WorldDefinition, h
     });
     if (stolen >= 0) {
       const ids = [...meet.vehicleIds];
-      racing.reputation = Math.max(-100, racing.reputation - 8); racing.bannedUntil = racing.eligibleTime + 600;
+      racing.reputation = Math.max(-100, racing.reputation - 8); racing.bannedUntil = Math.max(racing.bannedUntil, racing.eligibleTime + 600);
       racing.cooldown = 420;
       for (const rival of STREET_RIVALS) racing.grudges[rival.id] = Math.max(racing.grudges[rival.id] ?? 0, .65);
-      bark(s, h, 'racing_dirty', stolen, true); dismissMeet(s); reactReleasedCrew(s, ids, position(s));
+      bark(s, h, 'racing_theft', 0, true); dismissMeet(s); reactReleasedCrew(s, ids, position(s));
       h.emit('mission', 'racing_meet_theft', { text: 'You took a crew car. The meet is over; nobody is taking your entry. The theft and the car stay with you.' });
       h.reportCrime(1, position(s)); checkpoint(s, h); return;
     }
@@ -636,13 +707,16 @@ export function streetRaceObjective(s: GameState): Objective | null {
   const { definition: def, run, meet } = view;
   if (!run) return meet ? { title: `After Hours · ${def.title}`, detail: `Pull alongside the waiting cars. $${def.buyIn} entry; hear the rules before you pay.`, target: def.meet, label: 'RARE STREET RACE · NIGHT ONLY', progress: 0 } : null;
   const car = s.vehicles.find(v => v.id === run.vehicleId);
-  const detail = run.phase === 'countdown' ? `Hold for the lights · $${def.buyIn} in the pot · every marker in order.`
-    : run.phase === 'escape' ? 'The race is over. Get clear of the crew and lose any police. Your entry is forfeited.'
+  const settledFinish = !!run.result && ['won', 'placed', 'lost'].includes(run.result.outcome);
+  const away = (run.phase === 'countdown' || run.phase === 'racing') && s.player.vehicleId !== run.vehicleId;
+  const detail = away ? `Return to your entered car within ${Math.max(0, Math.ceil(10 - run.leaveTime))}s.`
+    : run.phase === 'countdown' ? `Hold for the lights · $${def.buyIn} in the pot · every marker in order.`
+    : run.phase === 'escape' ? settledFinish ? `Your $${run.result!.payout} race settlement stands. Get clear of the crew and lose any police; the new violence carries a crew ban.`
+      : 'The race is over. Get clear of the crew and lose any police. Your entry is forfeited.'
       : run.phase === 'finished' ? run.result ? `${run.result.reason} $${run.result.payout} returned; entry was $${def.buyIn}.`
         : `Timing includes ${run.penalty}s in penalties. Waiting for the official placing.`
-        : s.player.vehicleId !== run.vehicleId ? `Return to your entered car within ${Math.max(0, Math.ceil(10 - run.leaveTime))}s.`
-          : run.warning ?? `Gate ${run.passed + 1}/${def.route.length * def.laps} · ${view.position}/4 · ${run.elapsed.toFixed(1)}s${run.penalty ? ` +${run.penalty}s` : ''}`;
+        : run.warning ?? `Gate ${run.passed + 1}/${def.route.length * def.laps} · ${view.position}/4 · ${run.elapsed.toFixed(1)}s${run.penalty ? ` +${run.penalty}s` : ''}`;
   return { title: def.title, detail, target: run.phase === 'escape' || run.phase === 'finished' ? null : s.player.vehicleId !== run.vehicleId && car ? point(car) : view.nextGate,
-    label: run.phase === 'countdown' ? 'AFTER HOURS · ON THE GRID' : run.phase === 'escape' ? 'RACE FORFEITED · GET CLEAR'
+    label: run.phase === 'countdown' ? 'AFTER HOURS · ON THE GRID' : run.phase === 'escape' ? settledFinish ? 'CREW RETALIATION · GET CLEAR' : 'RACE FORFEITED · GET CLEAR'
       : run.phase === 'finished' ? 'AFTER HOURS · RESULTS' : `AFTER HOURS · ${view.position}/4 · LAP ${view.lap}/${view.laps}`, progress: view.progress };
 }

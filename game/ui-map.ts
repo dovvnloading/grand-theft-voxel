@@ -147,6 +147,12 @@ export function drawMap(canvas: HTMLCanvasElement, state: GameState, route: Worl
   }
   // The director reveals a meet through proximity, never through opening the atlas.
   const racing = streetRaceView(state);
+  const racingDescription = racing ? !racing.run ? `${racing.definition.title}, discovered night meet.`
+    : racing.run.phase === 'escape' ? `${racing.definition.title}. The race has ended. Exclamation marks identify hostile rival cars.`
+      : racing.run.phase === 'finished' ? `${racing.definition.title}. ${racing.result ? 'Official result recorded.' : 'Official timing pending.'}`
+        : `${racing.definition.title}. Position ${racing.position} of ${racing.total}. Next gate ${(racing.run.passed % racing.definition.route.length) + 1} of ${racing.definition.route.length}. Numbered circles identify rivals by place.` : '';
+  const mapLabel = `${full ? 'City street atlas' : 'Streets near your position'}. ${racingDescription || 'Current objective route shown.'}`;
+  if (canvas.getAttribute('aria-label') !== mapLabel) canvas.setAttribute('aria-label', mapLabel);
   if (racing) {
     const race = racing.definition, run = racing.run;
     const color = '#' + race.accent.toString(16).padStart(6, '0');
@@ -157,14 +163,27 @@ export function drawMap(canvas: HTMLCanvasElement, state: GameState, route: Worl
       ctx.beginPath();
       race.route.forEach((point, index) => index ? ctx.lineTo(x(point.x), z(point.z)) : ctx.moveTo(x(point.x), z(point.z)));
       ctx.closePath(); ctx.stroke(); ctx.setLineDash([]); ctx.globalAlpha = 1;
+      if (full) {
+        ctx.fillStyle = color;
+        race.route.forEach((from, index) => {
+          const to = race.route[(index + 1) % race.route.length], length = Math.hypot(to.x - from.x, to.z - from.z);
+          const dx = (to.x - from.x) / Math.max(1, length), dz = (to.z - from.z) / Math.max(1, length);
+          const sx = x((from.x + to.x) / 2), sz = z((from.z + to.z) / 2), size = 4 * symbolScale;
+          ctx.beginPath(); ctx.moveTo(sx + dx * size, sz + dz * size);
+          ctx.lineTo(sx - dx * size - dz * size * .7, sz - dz * size + dx * size * .7);
+          ctx.lineTo(sx - dx * size + dz * size * .7, sz - dz * size - dx * size * .7); ctx.closePath(); ctx.fill();
+        });
+      }
       const gate = racing.nextGate;
       if (gate) {
         const sx = x(gate.x), sz = z(gate.z), radius = (full ? 8 : 10) * symbolScale;
         ctx.fillStyle = '#17151bed'; ctx.strokeStyle = color; ctx.lineWidth = 2;
         ctx.beginPath(); ctx.arc(sx, sz, radius, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
         ctx.fillStyle = '#fff1d7'; ctx.font = `bold ${Math.round(11 * symbolScale)}px monospace`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-        ctx.fillText(String((run.passed % race.route.length) + 1), sx, sz);
+        ctx.fillText(run.passed === race.route.length * race.laps - 1 ? 'F' : String((run.passed % race.route.length) + 1), sx, sz);
       }
+    }
+    if (run && (run.phase !== 'finished' || !run.result)) {
       for (const rival of run.rivals) {
         const car = state.vehicles.find(vehicle => vehicle.id === rival.vehicleId);
         if (!car || rival.retired) continue;
@@ -173,7 +192,7 @@ export function drawMap(canvas: HTMLCanvasElement, state: GameState, route: Worl
         ctx.fillStyle = '#17151b'; ctx.strokeStyle = rival.anger >= .68 ? '#ffab88' : color; ctx.lineWidth = 1.5;
         ctx.beginPath(); ctx.arc(sx, sz, (full ? 6 : 7) * symbolScale, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
         ctx.fillStyle = '#f2e8d7'; ctx.font = `bold ${Math.round(9 * symbolScale)}px monospace`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-        ctx.fillText(String(standing?.place ?? ''), sx, sz);
+        ctx.fillText(run.phase === 'escape' ? rival.anger >= .68 ? '!' : '·' : String(standing?.place ?? ''), sx, sz);
       }
     }
     if (!run || run.phase === 'countdown') {

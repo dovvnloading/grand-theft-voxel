@@ -56,7 +56,7 @@ import type { RareDirectorHooks } from '../rare-types';
 import { frightenTraffic, hearPlayerHorn, trafficCollision, trafficInput } from './traffic';
 import { ensureTrafficDriver, isAmbientTrafficDriver, provokeTrafficDriver } from './traffic-personality';
 import { prepareTrafficFrame } from './traffic-perception';
-import { abortStreetRace, createStreetRacing, interactStreetRace, restoreStreetRacing, snapshotStreetRacing, stepStreetRacing, streetRaceCollision, streetRaceGunfire, streetRaceImpact, streetRaceInput, streetRaceObjective, streetRacePlayerInput, streetRacePrompt } from './street-racing';
+import { abortStreetRace, claimStreetRaceVehicle, createStreetRacing, interactStreetRace, restoreStreetRacing, snapshotStreetRacing, stepStreetRacing, streetRaceCollision, streetRaceGunfire, streetRaceImpact, streetRaceInput, streetRaceObjective, streetRacePlayerInput, streetRacePrompt } from './street-racing';
 import type { StreetRaceHooks } from '../street-racing-types';
 
 export const FIXED_STEP = 1 / 60;
@@ -1233,7 +1233,7 @@ function stepVehicleFires(s: GameState, dt: number, w: WorldDefinition): void {
   for (const car of explosions) explodeVehicle(s, car, w);
 }
 
-function recordWitnessedViolence(s: GameState, p: Vec2, w: WorldDefinition, gunshot = false, noiseRadius = 52): void {
+function recordWitnessedViolence(s: GameState, p: Vec2, w: WorldDefinition, gunshot = false, noiseRadius = 52, reportAsGunfire = gunshot): void {
   // A minor collision can use the shared coalescing timer without raising heat.
   // It must never suppress the first witnessed assault or gunshot that follows.
   const reacquiring = s.wanted.phase === 'search' || s.wanted.phase === 'cooldown';
@@ -1253,7 +1253,7 @@ function recordWitnessedViolence(s: GameState, p: Vec2, w: WorldDefinition, guns
   s.disturbance.lastIncidentAt = s.time; s.disturbance.incidents.push(s.time);
   if (s.wanted.phase === 'clear') {
     beginPursuit(s, 1, report);
-    emit(s, 'pursuit', 'disturbance_reported', { text: gunshot ? 'Gunfire reported. A patrol is responding.' : 'A violent incident was reported. A patrol is responding.' });
+    emit(s, 'pursuit', 'disturbance_reported', { text: reportAsGunfire ? 'Gunfire reported. A patrol is responding.' : 'A violent incident was reported. A patrol is responding.' });
     return;
   }
   // A fresh report updates the location even when no higher tier exists.
@@ -1683,6 +1683,7 @@ function enterVehicle(s: GameState, car: VehicleState, w: WorldDefinition) {
   if (!s.city.freeRoam && car.id === s.sideJob.carId && !s.sideJob.active) { emit(s, 'vehicle', 'repo_ticket_needed', { text: 'Denny has the dispatch slip at Rook & Venn.' }); return; }
   if (!s.city.freeRoam && car.id === 'crown' && s.mission.stage === 'collect') captureCheckpoint(s, w);
   const alreadyRunning = car.driver !== null;
+  claimStreetRaceVehicle(s, car.id);
   s.player.vehicleId = car.id; car.driver = 'player'; s.player.x = car.x; s.player.z = car.z; s.player.heading = car.heading;
   car.traffic = undefined; car.stuckTimer = 0; car.reverseTimer = 0;
   if (car.role === 'traffic') car.role = 'parked';
@@ -2096,7 +2097,7 @@ export function stepGame(s: GameState, input: GameInput, dt: number, w: WorldDef
   };
   const wasArmed = hasDrawnGun(s);
   const beforeFoot = { x: s.player.x, z: s.player.z };
-  const gunfire = (p: Vec2, radius: number) => { streetRaceGunfire(s, p, racingHooks(s, physical)); streetWitness(s,p,physical,combatEmit); panicCrowd(s,p,radius,physical); alertActorsToNoise(s,p,radius,combatEmit,physical); recordWitnessedViolence(s,p,physical,true,radius); frightenTraffic(s,p,radius,physical,'player'); };
+  const weaponNoise = (p: Vec2, radius: number, gun = true) => { streetRaceGunfire(s, p, racingHooks(s, physical), gun); streetWitness(s,p,physical,combatEmit); panicCrowd(s,p,radius,physical); alertActorsToNoise(s,p,radius,combatEmit,physical); recordWitnessedViolence(s,p,physical,true,radius,gun); frightenTraffic(s,p,radius,physical,'player'); };
   // Only the player's weapon callbacks attribute a hit to the player. The shared
   // damage helper also handles NPC fire and vehicle blasts with other sources.
   const playerWeaponHit = (car: VehicleState, amount: number, dx?: number, dz?: number, source?: DamageSource) => {
@@ -2112,11 +2113,12 @@ export function stepGame(s: GameState, input: GameInput, dt: number, w: WorldDef
     if (s.wanted.firedOnPeople || !firedOnPeople(s, from, to, physical)) return;
     if (s.wanted.phase === 'clear') {
       if (!s.city.freeRoam && (!s.mission.completed && s.mission.stage !== 'offer' || courtesyOwnsHeat(s, from))) return;
-      beginPursuit(s, 1, from);
-      // The trace reports before hit/noise callbacks. Record its incident now,
-      // so a recent collision cannot suppress it and those callbacks coalesce.
+      // This trace owns the first report before damage/noise callbacks run.
+      // Commit it now so an earlier fender-bender cannot swallow the shot,
+      // while the ordinary coalescing window still counts it only once.
       s.disturbance.lastIncidentAt = s.time;
       s.disturbance.incidents.push(s.time);
+      beginPursuit(s, 1, from);
       emit(s, 'pursuit', 'disturbance_reported', { text: 'Shots fired at people. A patrol is responding.' });
     }
     s.wanted.firedOnPeople = true;
@@ -2134,7 +2136,7 @@ export function stepGame(s: GameState, input: GameInput, dt: number, w: WorldDef
   else if (input.equip) s.combat.equipped = 'unarmed';
   stepFootActions(s, input, dt, physical, combatEmit);
   stepArsenal(s, input, dt, physical, { sizes: VEHICLE_SPECS, emit: combatEmit,
-    hitCar: (car, amount) => playerWeaponHit(car, amount), report: () => gunfire(activePosition(s), 48),
+    hitCar: (car, amount) => playerWeaponHit(car, amount), report: () => weaponNoise(activePosition(s), 48, isStreetFirearm(s.arsenal.equipped)),
     firearmTrace: (weapon, from, to) => { if (isStreetFirearm(weapon)) firearmTrace(from, to); },
   });
   const catalogBefore = s.combat.equipped;
@@ -2142,7 +2144,16 @@ export function stepGame(s: GameState, input: GameInput, dt: number, w: WorldDef
     damageNpc: (ped, damage, dx, dz, strength, source = 'firearm') => { damageNpc(s, ped, damage, source, dx, dz, strength, combatEmit, physical); },
     damageCivilian: (ped, damage, dx, dz, strength, source = 'firearm') => { damageCivilian(s, ped, damage, source, dx, dz, strength, combatEmit, 'player', physical); },
     damageVehicle: playerWeaponHit,
-    noise: gunfire,
+    noise: (p, radius, incident) => {
+      // A missed bat swing and a canister leaving the hand are not gunshots.
+      // Actual hits have their own attribution; thrown threats resolve where
+      // they detonate, even if the player has since selected another weapon.
+      if (incident?.phase === 'swing' || incident?.phase === 'throw') {
+        alertActorsToNoise(s, p, radius, combatEmit, physical);
+        return;
+      }
+      weaponNoise(p, radius, !incident || incident.phase === 'discharge' && isCatalogFirearm(incident.weapon));
+    },
     firearmTrace: (weapon, from, to) => { if (isCatalogFirearm(weapon)) firearmTrace(from, to); },
   });
   const selected = input.weaponSlot === undefined ? undefined : WEAPON_ORDER[input.weaponSlot];

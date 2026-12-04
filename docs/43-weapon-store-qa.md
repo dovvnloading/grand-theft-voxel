@@ -1,6 +1,6 @@
 # Brass & Iron — severe QA record
 
-The follow-up QA pass began on `db4bc5e`, preserving the concurrent After Hours racing feature. Comparisons against the original store release (`b353241`) and the pre-store world (`52c3df4`) distinguished new regressions from outdated fixtures and older defects. The owner's explicit severe-QA request authorized the focused manual coverage below. No CI job, trigger or automatic gate was added.
+The follow-up QA pass began on `db4bc5e` and integrated the concurrent racing hardening in `eb4607e`. Comparisons against the original store release (`b353241`) and the pre-store world (`52c3df4`) distinguished new regressions from outdated fixtures and older defects. The shared firearm-report fix is retained once, and all racing changes are preserved. The owner's explicit severe-QA request authorized the focused manual coverage below. No CI job, trigger or automatic gate was added.
 
 ## Repairs
 

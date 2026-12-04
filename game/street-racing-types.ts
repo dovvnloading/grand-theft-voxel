@@ -43,7 +43,7 @@ export interface StreetRaceRun {
   vehicleId: string; elapsed: number; countdown: number; gate: number; lap: number; passed: number;
   place: number; rivals: StreetRaceRival[]; penalty: number; infractions: number; dirty: number;
   violence: boolean; offCourseTime: number; wrongWay: boolean; warning: string | null;
-  escapeTime: number; result: StreetRaceResult | null; cleanPasses: number; lastPlace: number;
+  escapeTime: number; result: StreetRaceResult | null; cleanPasses: number; lastPlace: number; lastAhead: string[];
   barkAfter: number; lastProgressAt: number; leaveTime: number; courseWarningAt: number; lastCountdown: number;
   playerStart: Vec2; acceptedAt: number;
   playerFinishTime: number | null; settledAt: number | null; cruiseSpeed: number;

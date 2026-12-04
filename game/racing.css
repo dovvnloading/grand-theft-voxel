@@ -20,7 +20,7 @@
 .racing-lap{color:var(--race-ink);font:700 14px/1.5 var(--typewriter)}
 .racing-time{margin-top:3px;color:#f0edf2;font:700 23px/1.15 var(--typewriter)}
 .racing-time-label{display:block;color:#bab6c0;font-size:11px;margin-top:3px}
-.racing-guidance{display:flex;align-items:baseline;justify-content:space-between;gap:12px;margin:12px 0 7px;font-size:14px}
+.racing-guidance{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:4px 12px;margin:12px 0 7px;font-size:14px}
 .racing-guidance strong{color:var(--race-ink);font-weight:700}
 .racing-guidance span{color:#d1cdd6;font:600 13px/1.4 var(--typewriter);white-space:nowrap}
 .racing-course-progress{height:3px;background:#ffffff24;overflow:hidden}
@@ -33,16 +33,19 @@
 .racing-rivals li[data-angry=true]>small{color:#ffb08a}
 .racing-rivals li[data-player=true]{color:#f3dfba}
 .racing-warning{margin:11px 0 0;padding:8px 0 0;border-top:1px solid #dca07066;color:#ffd2a8;font-size:13px;line-height:1.4}
+.racing-warning[data-urgent=true]{border-top-color:#ffb38c;color:#ffdac4}
 .racing-conduct{margin:10px 0 0;font:600 11px/1.4 var(--typewriter);color:#bfbac6}
 .racing-card[data-hostility=hostile],.racing-card[data-hostility=banned]{border-top-color:#f79d7a}
 .racing-card[data-hostility=hostile] .racing-conduct,.racing-card[data-hostility=banned] .racing-conduct{color:#ffc3a5}
 .racing-result-title{display:block;color:var(--race-ink);font:italic 36px/1.1 Georgia,serif;margin:3px 0 12px}
+.racing-escape-title{display:block;color:#ffc3a5;font:bold 25px/1.15 Georgia,serif;margin:6px 0 12px}
+#race-escape .racing-instruction{color:#ffd2a8;font-weight:700}
 .racing-card[data-phase=finished]{left:50%;top:17%;width:min(350px,calc(100% - 28px));transform:translateX(-50%)}
 .racing-result-reason{color:#ded9e3;font-size:14px;line-height:1.5;margin:8px 0 12px}
 .racing-receipt{margin:10px 0 0}
 .racing-receipt>div{display:flex;justify-content:space-between;gap:12px;font-size:13px;line-height:1.4;padding:5px 0}
 .racing-receipt dt{color:#c7c2ce}
-.racing-receipt dd{color:#f2edf6;margin:0;font-family:var(--typewriter);font-weight:700}
+.racing-receipt dd{color:#f2edf6;margin:0;font-family:var(--typewriter);font-weight:700;text-align:right}
 .racing-receipt .racing-net{border-top:1px solid #ffffff32;padding-top:9px;margin-top:4px}
 .racing-net dt,.racing-net dd{color:var(--race-ink)}
 .racing-countdown{position:absolute;inset:34% 0 auto;text-align:center;pointer-events:none;color:#f2e6cf;text-shadow:0 2px 1px #000,0 7px 35px #000b}
@@ -53,7 +56,7 @@
 .racing-pause strong{display:block;font-size:15px;line-height:1.4;color:#e9c992}
 .racing-pause p{margin:8px 0 11px;font-size:14px;line-height:1.45;color:#d4cddc}
 .racing-pause button{width:100%;min-height:44px;border:1px solid #e9c99266;padding:10px;text-align:left;color:#f0d6b0;font-size:14px}
-.racing-pause button:hover{border-color:#f0d6b0;background:#e9c9920d}
+.racing-pause button:hover,.racing-pause button:focus-visible{border-color:#f0d6b0;background:#e9c9920d}
 .racing-pause .racing-confirm-buttons{display:flex;gap:9px}
 .racing-record{padding-top:18px;border-top:1px solid var(--rule);margin-top:22px}
 .racing-record>h3{color:#e9c992;font-size:14px;margin:0 0 10px}
@@ -91,15 +94,18 @@
   .racing-guidance{margin-top:9px;font-size:13px}
   .racing-stakes{padding:8px 0;margin:8px 0}
   .racing-stakes dd{font-size:19px}
-  .racing-rules{font-size:12px;margin:8px 0}
-  .racing-instruction{font-size:12px;margin-top:7px}
+  .racing-rules{font-size:13px;margin:8px 0}
+  .racing-instruction{font-size:13px;margin-top:7px}
   .racing-countdown{top:42%}
   .racing-countdown strong{font-size:90px}
   .racing-result-title{font-size:29px;margin-bottom:8px}
   .racing-card[data-phase=finished]{right:auto;top:128px}
   .racing-result-reason{font-size:13px;margin:7px 0}
   .racing-receipt{display:grid;grid-template-columns:1fr 1fr;column-gap:18px}
-  .racing-receipt .racing-net{grid-column:1/-1}
+  .racing-receipt>div{display:block}
+  .racing-receipt dd{text-align:left;margin-top:3px}
+  .racing-receipt .racing-net{grid-column:1/-1;display:flex;align-items:baseline}
+  .racing-receipt .racing-net dd{margin-top:0}
 }
 @media(max-height:560px) and (min-width:601px){
   .racing-card{top:69px;left:17px;width:260px}
