@@ -7,6 +7,7 @@ import { BUSINESS_PROPERTIES, VESPER_HOSPITAL } from './business-properties';
 import { WEAPON_STORES, weaponStoreObstacles } from './weapon-stores';
 import { CLOTHING_STORES, clothingStoreObstacles } from './clothing-stores';
 import { HELIPADS, HARBOR_AIR_BLOCK, inHelipadClearance } from './helicopter-content';
+import { HALL_FURNITURE, STUDIO_FURNITURE } from './act-v-furniture';
 
 /** The original mission blocks and the wider city share collision and art footprints. */
 export interface WorldPoint { x: number; z: number }
@@ -157,7 +158,8 @@ function cityExpansion(): Collider[] {
       result.push(obstacle);
     };
     const site = CITY_LANDMARKS.find(item => item.id === block.landmarkId);
-    if (site) {
+    const actSite=site?.site==='union-hall'||site?.site==='private-studio';
+    if (site && !actSite) {
       buildLandmark(site, add);
       continue;
     }
@@ -208,6 +210,13 @@ function cityExpansion(): Collider[] {
         for (const dx of [-18, 18]) for (const dz of [-18, 18]) add(block.layout === 2 && dx < 0 ? 'club' : 'rowhouse', dx, dz, 23, 22, 12 + ((serial * 7) % 6) * 2);
       }
       add('dumpster', 0, -26, 4, 3, 2, undefined, 0x465d59);
+    }
+    if (actSite && site) {
+      result.splice(firstFootprint);
+      let part=0;
+      buildLandmark(site,(kind,dx,dz,width,depth,height,sign,color,id)=>
+        add(kind,dx,dz,width,depth,height,sign,color,id??('city-'+site.id+'-'+part++)));
+      continue;
     }
     if (weaponStore || clothingShop) {
       // Author the shop over its own parcel while preserving neighboring street
@@ -296,6 +305,20 @@ function buildLandmark(site: CityLandmark, add: AddFootprint): void {
   const title = site.name.toUpperCase();
   const building = (kind: Collider['kind'], width: number, depth: number, height: number, z = -10, color?: number) => add(kind, 0, z, width, depth, height, title, color, `city-${site.id}`);
   switch (site.site) {
+    case 'union-hall': case 'private-studio': {
+      const hall=site.site==='union-hall', center=hall?2:21, half=hall?11:8;
+      building(hall?'warehouse':'office',hall?42:31,16,hall?8:10,center-19,hall?0x875747:0x555768);
+      // A cutaway annex has a real opening, continuous side walls and a clear sightline from the pavement.
+      for (const side of [-1,1]) {
+        add('wall',side*half,center,0.65,20,2.5,undefined,hall?0x956a55:0x5b586a);
+        add('wall',side*(half+2)/2,center+10,half-2,0.65,1.35,undefined,hall?0x956a55:0x5b586a);
+      }
+      add('wall',0,center-10,half*2,0.65,2.5,undefined,hall?0x956a55:0x5b586a);
+      for(const [i,f] of (hall?HALL_FURNITURE:STUDIO_FURNITURE).entries()){
+        add('wall',f.x,center+f.z,f.width,f.depth,f.height,undefined,undefined,'act-furniture-'+site.id+'-'+i);
+      }
+      break;
+    }
     case 'memorial':
       add('monument', 0, -9, 9, 7, 5, undefined, 0x859087, `city-${site.id}`);
       for (const dx of [-18, 18]) { add('wall', dx, -17, 17, 1.2, 2.2, undefined, 0x6f7971); add('tree', dx * 1.35, 9, 2, 2, 5); }

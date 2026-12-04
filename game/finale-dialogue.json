@@ -1,0 +1,122 @@
+{
+  "M36A": [
+    [
+      "end_release",
+      "Ada",
+      "[quietly, off mic]",
+      "You still want me to cut your part?",
+      0.0
+    ],
+    [
+      "end_release",
+      "Mara",
+      "[a breath, steady]",
+      "No. Leave it in.",
+      2.47
+    ]
+  ],
+  "M36B": [
+    [
+      "end_terms",
+      "Cross",
+      "[businesslike]",
+      "And your statement?",
+      0.0
+    ],
+    [
+      "end_terms",
+      "Mara",
+      "[level]",
+      "You get the file. Ada keeps the tape.",
+      1.38
+    ],
+    [
+      "end_reva",
+      "Reva",
+      "[holding her temper]",
+      "My mother’s name is in that book. Don’t send me one of your letters.",
+      4.015
+    ]
+  ],
+  "M36C": [
+    [
+      "end_denny",
+      "Denny",
+      "[trying to sound ordinary]",
+      "There’s a coat on the rail. Gets cold out there.",
+      0.0
+    ],
+    [
+      "end_clerk",
+      "Ferry clerk",
+      "[casually]",
+      "Coming back?",
+      4.27
+    ],
+    [
+      "end_clerk",
+      "Mara",
+      "[uncertain]",
+      "I don't know.",
+      5.147
+    ]
+  ],
+  "E01": [
+    [
+      "end_calls",
+      "First caller",
+      "[listening to the studio]",
+      "So the bond vote’s off the calendar. For how long?",
+      0.0
+    ],
+    [
+      "end_calls",
+      "Second caller",
+      "[low, angry]",
+      "She signed it. Put her on trial too.",
+      3.698
+    ],
+    [
+      "end_calls",
+      "Third caller",
+      "[unsteady]",
+      "They read my brother’s name. I wrote down the time.",
+      6.89
+    ],
+    [
+      "end_office",
+      "Aide",
+      "[waiting by the desk]",
+      "Mrs. Navarro won’t sell. What should I tell her?",
+      10.577
+    ],
+    [
+      "end_office",
+      "Mara",
+      "[after a long beat, quietly]",
+      "Tell her we'll call her back.",
+      15.017
+    ],
+    [
+      "end_news",
+      "Vesper newscaster",
+      "[local radio, measured]",
+      "The reconvened board has approved the Highwater bonds. The waterfront work can go ahead.",
+      17.098
+    ],
+    [
+      "end_dispatch",
+      "Dispatcher",
+      "[over the set]",
+      "Breakwater Four, you’ve got the waterfront run.",
+      22.473
+    ],
+    [
+      "end_crew",
+      "Kian",
+      "[over the set, familiar]",
+      "Mae’s got the heater working. Send her for the night crew.",
+      25.768
+    ]
+  ]
+}

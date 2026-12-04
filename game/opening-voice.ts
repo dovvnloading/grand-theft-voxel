@@ -1,12 +1,14 @@
 import { PEOPLE_TIMES } from './people-cues';
-import { dialogueFile, dockExcerpt, SCENE_TIMES, type OpeningScene } from './prologue-cues';
+import { dialogueFile, dockExcerpt, shelterExcerpt, SCENE_TIMES, type OpeningScene } from './prologue-cues';
 import type { Vec2 } from './core/types';
+
+const waitsForDecode=(key:string)=>key.startsWith('hw_')||key.startsWith('av_')||key.startsWith('av6_')||key.startsWith('end_')||key.startsWith('witness_');
 
 /** A scene keeps a single audio clock across all of its speaker turns. */
 export class OpeningVoicePlayer {
   private buffers = new Map<string, AudioBuffer>();
   private requested = new Set<string>();
-  private dockTake?: Promise<AudioBuffer>;
+  private sharedTakes=new Map<string,Promise<AudioBuffer>>();
   private abort = new AbortController();
   private source?: AudioBufferSourceNode;
   private envelope?: GainNode;
@@ -24,7 +26,7 @@ export class OpeningVoicePlayer {
   constructor(private context: AudioContext, private output: AudioNode, preloadCampaign = true) {
     if (!context.decodeAudioData || !preloadCampaign) return;
     for (const scene of Object.keys(SCENE_TIMES) as OpeningScene[]) {
-      if (!Object.hasOwn(PEOPLE_TIMES,scene) && !scene.startsWith('m11_')) this.prepare(scene, dialogueFile(scene));
+      if (!Object.hasOwn(PEOPLE_TIMES,scene) && !scene.startsWith('m11_') && !scene.startsWith('hw_') && !scene.startsWith('av_') && !scene.startsWith('av6_') && !scene.startsWith('end_')) this.prepare(scene, dialogueFile(scene));
     }
   }
 
@@ -32,29 +34,30 @@ export class OpeningVoicePlayer {
     if (this.requested.has(scene) || !this.context.decodeAudioData) return;
     this.requested.add(scene);
     const base = import.meta.env?.BASE_URL ?? './';
-    const excerpt = dockExcerpt(scene);
+    const excerpt = dockExcerpt(scene)??shelterExcerpt(scene);
     const decode = async () => {
       const response = await fetch(base + file, { signal: this.abort.signal });
       if (!response.ok) throw new Error('Could not load dialogue');
       return this.context.decodeAudioData(await response.arrayBuffer());
     };
-    const take = excerpt ? (this.dockTake ??= decode()) : decode();
+    const take = excerpt?(this.sharedTakes.get(file)??decode()):decode();
+    if(excerpt)this.sharedTakes.set(file,take);
     void take.then(buffer => {
       if (this.abort.signal.aborted) return;
       this.buffers.set(scene, buffer);
       if (scene === this.scene && !this.paused) {
-        if (excerpt) this.origin = this.context.currentTime - this.offset;
+        if (excerpt || waitsForDecode(scene)) this.origin = this.context.currentTime - this.offset;
         this.startSource();
       }
     }).catch(() => {
       this.requested.delete(scene);
-      if (this.dockTake === take) this.dockTake = undefined;
+      if (this.sharedTakes.get(file)===take)this.sharedTakes.delete(file);
     });
   }
 
   get time(): number | undefined {
     if (!this.scene || this.context.state !== 'running') return undefined;
-    if (this.paused || dockExcerpt(this.scene) && !this.buffers.has(this.scene)) return this.offset;
+    if (this.paused || (dockExcerpt(this.scene) || waitsForDecode(this.scene) && this.requested.has(this.scene)) && !this.buffers.has(this.scene)) return this.offset;
     return this.context.currentTime - this.origin;
   }
 
@@ -78,7 +81,7 @@ export class OpeningVoicePlayer {
     const buffer = this.scene && this.buffers.get(this.scene);
     const offset = this.time ?? this.offset;
     if (!buffer || !this.scene) return;
-    const excerpt = dockExcerpt(this.scene);
+    const excerpt = dockExcerpt(this.scene)??shelterExcerpt(this.scene);
     const start = (excerpt?.start ?? 0) + offset;
     const end = Math.min(excerpt?.end ?? buffer.duration, buffer.duration);
     if (start >= end) return;
@@ -144,6 +147,6 @@ export class OpeningVoicePlayer {
   }
 
   stop(): void { this.release(); this.scene = undefined; this.at = undefined; }
-  dispose(): void { this.abort.abort(); this.stop(); this.buffers.clear(); }
+  dispose(): void { this.abort.abort(); this.stop(); this.buffers.clear(); this.sharedTakes.clear(); }
 }
 

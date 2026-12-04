@@ -1147,7 +1147,18 @@ export function createVehicleMesh(kind: VehicleMeshKind, color?: number, modelId
           part(trim, side * (w * .465 + .03), h * .66, -l * .455, .06, .05, .05);
           part(darker, side * (w * .465 + .08), h * .6, -l * .455, .07, .32, .1);
         }
-        part(darker, 0, h + .04, 0, w * .92, .1, l * .91);
+        const school = definition.id === 'bellwether-school-bus';
+        part(school ? white : darker, 0, h + .04, 0, w * .92, .1, l * .91);
+        if (school) {
+          for (const side of [-1, 1]) {
+            part(rubber, side * w * .48, h * .57, 0, .055, .09, l * .88);
+            part(rubber, side * w * .48, h * .39, 0, .055, .10, l * .88);
+            for (const end of [-1, 1]) {
+              part(taillight, side * w * .38, h * .93, end * l * .478, .16, .14, .09);
+              part(amber, side * w * .27, h * .93, end * l * .478, .16, .14, .09);
+            }
+          }
+        }
         for (let vent = -1; vent <= 1; vent++) part(accent, 0, h + .12, vent * l * .23, w * .48, .12, l * .1);
         roofY = h + .2;
         break;
@@ -1265,8 +1276,8 @@ export function createVehicleMesh(kind: VehicleMeshKind, color?: number, modelId
         for (const side of [-1, 1]) {
           part(darker, side * mastX, h * .52, mastZ, .12, h, .13);
           part(amber, side * (mastX + .08), deck - .13, mastZ, .06, .1, .13, 'side-marker');
-          const tineX = side * (operator === 'kian' ? YARD.tineHalfSpacing : w * .24);
-          const tineWidth = operator === 'kian' ? YARD.tineWidth : .16;
+          const tineX = side * (modelId==='quay-forklift'||operator==='kian' ? YARD.tineHalfSpacing : w * .24);
+          const tineWidth = modelId==='quay-forklift'||operator==='kian' ? YARD.tineWidth : .16;
           box(carriagePivot, trim, tineX, .17, -l * .38, tineWidth, .12, l * .23);
           if (operator !== 'kian') box(carriagePivot, accent, tineX, .17, -l * .485, .16, .105, .12);
           box(carriagePivot, darker, side * mastX, .55, mastZ - .09, .11, .82, .12);
@@ -1525,7 +1536,7 @@ export function createVehicleMesh(kind: VehicleMeshKind, color?: number, modelId
   const forkCarriage = carriagePivot ? bones.find(bone => bone.name === carriagePivot.name) : undefined;
   const headerReel = farm?.headerReel ? bones.find(bone => bone.name === farm.headerReel!.name) : undefined;
   const headerAuger = farm?.headerAuger ? bones.find(bone => bone.name === farm.headerAuger!.name) : undefined;
-  if (operator === 'kian' && forkCarriage) paintYardTines(forkCarriage, l);
+  if ((operator==='kian'||modelId==='quay-forklift') && forkCarriage) paintYardTines(forkCarriage, l);
   const lampMaterial = (name: string): THREE.MeshStandardMaterial | undefined => (g.getObjectByName(name) as THREE.Mesh<THREE.BufferGeometry, THREE.MeshStandardMaterial> | undefined)?.material;
   const rider = riderPivot ? bones.at(-1) : undefined;
   if (rider) rider.scale.setScalar(0);

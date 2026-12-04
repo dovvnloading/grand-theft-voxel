@@ -1,3 +1,4 @@
+import { chapterNumber } from '../regions/chapter';
 import { COUNTY_PARKING, COUNTY_WORK as W } from '../county-businesses';
 import { resolveVehicleModel } from '../vehicle-catalog';
 import { fleetVehicle, releaseServicedCar } from './county-vehicles';
@@ -19,7 +20,8 @@ const recoverySpots=[
   ['bw-saw-logs','Pinebreak, beside the sawn timber.'],
   ['bw-garden-van','East Allotments, behind the cold frames.'],
 ] as const;
-export const recoveryIds:readonly string[]=recoverySpots.map(([id])=>id);
+const winterCall=['bw-winter-service','Winter Pasture, at the scale behind the livestock pen.'] as const;
+export const recoveryIds:readonly string[]=[...recoverySpots,winterCall].map(([id])=>id);
 const dist=(a:Vec2,b:Vec2)=>Math.hypot(a.x-b.x,a.z-b.z);
 const workCar=(s:GameState)=>s.vehicles.find(v=>v.id===s.county.work?.vehicleId);
 const enoughRoom=(v:VehicleState,kind:WorkKind)=>kind==='lift'?resolveVehicleModel(v).seats>=2:
@@ -56,8 +58,9 @@ interface WorkHooks {
   notify(text:string):void;
 }
 function dispatchRecovery(s:GameState,h:WorkHooks){
-  for(let i=0;i<recoverySpots.length;i++){
-    const [id,place]=recoverySpots[(s.county.recoveries+i)%recoverySpots.length];
+  const openCalls=chapterNumber(s.regional)>=21?[winterCall,...recoverySpots]:recoverySpots;
+  for(let i=0;i<openCalls.length;i++){
+    const [id,place]=openCalls[(s.county.recoveries+i)%openCalls.length];
     if(id===s.safehouse.garage?.id || id===s.county.parked?.id || id===s.checkpoint.vehicle.id)continue;
     const space=COUNTY_PARKING.find(p=>p.id===id)!,old=fleetVehicle(s,id);
     if(old && (old.driver || old.health<=0 || dist(old,space)>8))continue;

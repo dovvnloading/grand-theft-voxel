@@ -15,6 +15,8 @@ const seasons = {
   summer: { key: color(0xffda99), sky: color(0x91badb), fog: color(0xb6a88f), leaf: color(0x265639), tip: color(0x83aa47), flower: color(0xe9c769), sun: new THREE.Vector3(-.63,1.47,.35) },
 } satisfies Record<Season, object>;
 
+const morningKey=color(0xffcd9b), morningSky=color(0xc8d4de), morningSun=new THREE.Vector3(1.14,.72,.42).normalize();
+
 const fronts = {
   clear:    { sky: color(0xb9d8fa), key: color(0xffe2b3), air: color(0x9cb5c5), sun: 3.55, fill: .84, tint: .04, banks: .01, shadow: .10 },
   overcast: { sky: color(0xc7d0de), key: color(0xd6d7d0), air: color(0xabafb3), sun: 1.58, fill: 1.37, tint: .72, banks: .035, shadow: .63 },
@@ -46,10 +48,10 @@ export class Atmosphere {
 
   resize(aspect: number): void { this.particles.resize(aspect); }
 
-  update(frame: ClimateFrame, time: number, focus: THREE.Vector3, viewHeight: number, pixelHeight: number, low: boolean, still: boolean, steady: boolean, retailViewer?: Vec2): void {
+  update(frame: ClimateFrame, time: number, focus: THREE.Vector3, viewHeight: number, pixelHeight: number, low: boolean, still: boolean, steady: boolean, retailViewer?: Vec2, morning = false, winterMorning = false): void {
     const a = seasons[frame.previousSeason], b = seasons[frame.season], t = frame.blend;
     const from = fronts[frame.previousWeather], to = fronts[frame.weather], tint = lerp(from.tint, to.tint, t);
-    const darkness = worldClock(time).darkness;
+    const darkness = winterMorning ? 0 : worldClock(time).darkness;
     const clock = still ? 0 : time, wind = windAt(frame, clock);
     const rain = climateLevel(frame, 'rain'), snow = climateLevel(frame, 'snow'), haze = climateLevel(frame, 'haze');
     const u = this.city;
@@ -77,6 +79,11 @@ export class Atmosphere {
     this.sun.color.lerp(moonlight, darkness);
     const flash = still || steady ? 0 : stormPulse(frame, time);
     this.sun.intensity = lerp(lerp(from.sun, to.sun, t), .68 - climateLevel(frame, 'cloud') * .22, darkness) + 1.05 * flash;
+    if(morning){
+      u.uKeyDirection.value.copy(morningSun);
+      this.sun.color.lerp(morningKey,.47-.22*rain);this.sun.intensity*=1.13;
+      this.sky.color.lerp(morningSky,.24);this.sky.intensity*=1.10;
+    }
     this.sky.intensity += flash * .30;
     this.rim.visible = !low; this.rim.intensity = lerp(.50, .32, darkness) + flash * .56;
     this.particles.update(focus, clock, wind, pixelHeight / viewHeight, rain, snow, u.uLitter.value, low, still, retailViewer);

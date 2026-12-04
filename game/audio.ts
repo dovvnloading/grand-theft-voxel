@@ -126,7 +126,7 @@ const scores = {
   'iron-radio': { bpm: 108, roots: [33, 33, 36, 31], chord: [0, 7, 12], kick: [0, 3, 8, 11, 14], snare: [4, 12], hat: [0, 2, 4, 6, 8, 10, 12, 14], bass: [0, 2, 3, 6, 8, 11, 14], keys: [0, 3, 8, 14], drum: 1090, bassWave: 'sawtooth' },
   'wvb-civic': { bpm: 106, roots: [48, 45, 50, 43], chord: [0, 4, 7, 11, 14], kick: [0, 8], snare: [4, 12], hat: [2, 6, 10, 14], bass: [0, 4, 8, 12], keys: [0, 6, 10, 13], drum: 1260, bassWave: 'sine' },
   'dead-air': { bpm: 93, roots: [35, 35, 38, 33], chord: [0, 3, 7, 10], kick: [0, 3, 7, 10], snare: [4, 12, 15], hat: [1, 3, 6, 9, 12, 14], bass: [0, 5, 8, 13], keys: [3, 11], drum: 1520, bassWave: 'triangle' },
-} satisfies Record<Exclude<RadioStationId, 'blue-hour'>, {
+} satisfies Record<Exclude<(typeof import('./radio-content').RADIO_STATIONS)[number]['id'], 'blue-hour'>, {
   bpm: number; roots: number[]; chord: number[]; kick: number[]; snare: number[]; hat: number[];
   bass: number[]; keys: number[]; drum: number; bassWave: OscillatorType;
 }>;
@@ -162,6 +162,20 @@ export class AudioEngine {
   private venueRoom?: VenueSoundscape;
   private indoor = false;
   private homeOutput?:AudioNode;
+  private chapterEffects=new Map<string,Promise<AudioBuffer>>();
+  async chapterEffect(cue:'paper'|'case'):Promise<void>{
+    const ctx=this.context, bus=this.effects;
+    if(!ctx||!bus||!this.enabled||this.paused)return;
+    let pending=this.chapterEffects.get(cue);
+    if(!pending){
+      pending=fetch((import.meta.env.BASE_URL??'./')+'audio/high-water/'+cue+'.ogg')
+        .then(r=>{if(!r.ok)throw Error('Missing Foley');return r.arrayBuffer();}).then(b=>ctx.decodeAudioData(b));
+      this.chapterEffects.set(cue,pending);
+    }
+    try{const buffer=await pending;if(this.context!==ctx||this.paused||!this.enabled)return;
+      const sound=ctx.createBufferSource();sound.buffer=buffer;sound.connect(bus);sound.onended=()=>sound.disconnect();sound.start();
+    }catch{this.chapterEffects.delete(cue);}
+  }
   home(cue: HomeFoleyCue): void { if (this.enabled && (!this.paused || cue === 'cabinet')) this.homeFoley?.play(cue); }
   tuneHome() { return this.homeRoom?.tune(); }
   private arsenal?: WeaponSoundBank;
@@ -325,7 +339,7 @@ export class AudioEngine {
     this.setMusicVolume(fallbackVolume);
   }
 
-  connectRadio(element: HTMLAudioElement): ((volume: number) => void) | undefined {
+  connectRadio(element: HTMLAudioElement,layer='music'): ((volume: number) => void) | undefined {
     const context = this.context;
     if (this.disposed || !context || !this.radioFilter || !context.createMediaElementSource) return;
     const source = this.keep(context.createMediaElementSource(element));
@@ -333,6 +347,7 @@ export class AudioEngine {
     trim.gain.value = 0;
     source.connect(trim);
     trim.connect(this.radioFilter);
+    if(import.meta.env?.DEV)void import('../scripts/regional-review/mix').then(m=>m.observeRegionalMix(context,layer,trim,()=>element.currentSrc));
     let last = 0;
     return volume => {
       if (this.context !== context || volume === last) return;
@@ -488,7 +503,9 @@ export class AudioEngine {
     // At most two lookahead steps in an ordinary frame; never catch up a backlog.
     let scheduled = 0;
     while (this.nextStep < now + 0.11 && scheduled < 2) {
-      const score = this.radioStation === 'blue-hour' ? undefined : scores[this.radioStation];
+      const relay={ 'shift-change':'iron-radio','cut-creek':'wvb-civic','soundings':'dead-air','charter-stereo':'saint-fm' } as const;
+      const channel=this.radioStation in relay?relay[this.radioStation as keyof typeof relay]:this.radioStation;
+      const score = channel in scores ? scores[channel as keyof typeof scores] : undefined;
       if (this.musicVolume > 0) {
         if (score) this.scheduleStationStep(this.nextStep, this.step, score);
         else this.scheduleMusicStep(this.nextStep, this.step);
@@ -506,11 +523,20 @@ export class AudioEngine {
     }
   }
 
-  playPhoneRing(listener: Vec2): void {
+  playStormSignal(parade:boolean):void{
+    const ctx=this.context,bus=this.ambience;
+    if(!ctx||ctx.state!=='running'||!this.enabled||this.paused||!bus)return;
+    const notes=parade?[196,246.94,293.66,246.94]:[587.33,440];
+    notes.forEach((pitch,i)=>{const start=ctx.currentTime+i*(parade ? .32 : .45);
+      this.tone(pitch,start,parade ? .25 : .37,parade ? .032 : .024,'triangle',bus);
+      if(parade)this.tone(pitch/2,start,.24,.017,'sine',bus);
+    });
+  }
+  playPhoneRing(listener:Vec2,source:Vec2=HARBOR_PHONE):void {
     const ctx = this.context;
     if (!ctx || ctx.state !== 'running' || !this.enabled || this.paused || !this.effects) return;
-    if (this.city?.play('payphone', 0, HARBOR_PHONE, 32)) return;
-    const level = .055 * Math.max(0, 1 - Math.hypot(listener.x - HARBOR_PHONE.x, listener.z - HARBOR_PHONE.z) / 32);
+    if (this.city?.play('payphone',0,source,32)) return;
+    const level = .055 * Math.max(0, 1 - Math.hypot(listener.x-source.x, listener.z-source.z) / 32);
     for (const offset of [0, .31]) {
       for (const frequency of [440, 480]) this.tone(frequency, ctx.currentTime + offset, .22, level, 'triangle', this.effects);
     }
@@ -1069,7 +1095,11 @@ export class AudioEngine {
     limiter.attack.value = 0.006;
     limiter.release.value = 0.21;
     limiter.connect(this.master); this.homeOutput=limiter;
-    this.opening = new OpeningVoicePlayer(context, limiter);
+    const review=import.meta.env?.DEV && ['localhost','127.0.0.1'].includes(location.hostname) && new URLSearchParams(location.search).get('review')==='high-water-mix';
+    const regionalMix=import.meta.env?.DEV && ['localhost','127.0.0.1'].includes(location.hostname) && ['act-v','act-vi','finale','early-leads'].includes(new URLSearchParams(location.search).get('mix')??'');
+    const dialogueBus=review||regionalMix?this.keep(context.createGain()):limiter;
+    if(review||regionalMix)dialogueBus.connect(limiter);
+    this.opening = new OpeningVoicePlayer(context, dialogueBus);
     this.opening.setPaused(this.paused);
     this.racing.attach(context, limiter);
     const microphone = this.keep(context.createGain());
@@ -1084,6 +1114,10 @@ export class AudioEngine {
     this.vehicle = this.keep(context.createGain());
     this.vehicle.gain.value = 0;
     this.vehicle.connect(limiter);
+    if(import.meta.env?.DEV)void import('../scripts/regional-review/mix').then(m=>{m.observeRegionalMix(context,'engine',this.vehicle!);m.observeRegionalMix(context,'street',this.ambience!);m.observeRegionalMix(context,'master',this.master!);});
+    if(regionalMix)void import('../scripts/regional-review/act-v-mix').then(m=>m.installActMix(context,dialogueBus,this.vehicle!,this.ambience!,()=>this.opening?.scene));
+    if(review){const nodes={voice:dialogueBus,engine:this.vehicle,street:this.ambience,mix:this.master};
+      void import('../scripts/high-water-qa/mix').then(({installMixReview})=>installMixReview(context,nodes));}
     this.effects = this.keep(context.createGain());
     this.effects.gain.value = 0.7;
     // Control rapid-fire/impact overlap before it reaches the shared mix, preserving dialogue and radio headroom.

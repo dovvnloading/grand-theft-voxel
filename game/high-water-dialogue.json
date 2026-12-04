@@ -1,0 +1,233 @@
+{
+  "m12": [
+    [
+      "hw_kofi",
+      "KOFI",
+      "thoughtful",
+      "Mind if I ride with you? I want to see what they're putting where my kitchen is.",
+      0
+    ],
+    [
+      "hw_bay",
+      "KIAN",
+      "incredulous",
+      "That's our loading bay. They've drawn little trees in it.",
+      4.44
+    ],
+    [
+      "hw_block",
+      "CRANE",
+      "warmly",
+      "We haven't settled on the name of that building.",
+      8.22
+    ],
+    [
+      "hw_block",
+      "MARA",
+      "flatly",
+      "It already had a name.",
+      10.66
+    ],
+    [
+      "hw_block",
+      "CRANE",
+      "inviting",
+      "Come up to the house. I'll show you what paid for it.",
+      12.34
+    ]
+  ],
+  "m13": [
+    [
+      "hw_coat",
+      "CRESS",
+      "matter-of-fact",
+      "I'll take your coat.",
+      0
+    ],
+    [
+      "hw_coat",
+      "MARA",
+      "wary",
+      "We haven't met. I've heard you, though.",
+      1.42
+    ],
+    [
+      "hw_pension",
+      "CRANE",
+      "inquisitive",
+      "How many people at that diner have a pension?",
+      4.44
+    ],
+    [
+      "hw_pension",
+      "MARA",
+      "dryly",
+      "Ask them.",
+      7.36
+    ],
+    [
+      "hw_pension",
+      "CRANE",
+      "quietly",
+      "I did. They don't.",
+      8.36
+    ],
+    [
+      "hw_bonds",
+      "CROSS",
+      "correcting",
+      "Victor, those jobs end when the concrete dries.",
+      10.66
+    ],
+    [
+      "hw_contract",
+      "CRANE",
+      "confident",
+      "There's a driving contract in that envelope, Mara. Take it with you.",
+      14.22
+    ]
+  ],
+  "m14": [
+    [
+      "hw_badge",
+      "OFFICER",
+      "flatly",
+      "Unlicensed transmitter. It's evidence now.",
+      0
+    ],
+    [
+      "hw_badge",
+      "ADA",
+      "incredulous",
+      "Evidence of what?",
+      3.12
+    ],
+    [
+      "hw_badge",
+      "OFFICER",
+      "dryly",
+      "We'll know when we've listened to it.",
+      4.54
+    ],
+    [
+      "hw_theft",
+      "ADA",
+      "urgent",
+      "They took the case. My sources' names are on those tapes.",
+      6.46
+    ],
+    [
+      "hw_junelead",
+      "ADA",
+      "relieved",
+      "Reva called. June Sutter's ready to talk. Pull in at the garage.",
+      10.54
+    ]
+  ],
+  "m15": [
+    [
+      "hw_carbon",
+      "JUNE",
+      "softly",
+      "That's your hand. Second line from the bottom.",
+      0
+    ],
+    [
+      "hw_caller",
+      "CALLER",
+      "calling out",
+      "Dispatch? We're still here. Nobody came.",
+      3.46
+    ],
+    [
+      "hw_receipt",
+      "MARA",
+      "quietly",
+      "I signed it. I took the money.",
+      6.72
+    ],
+    [
+      "hw_receipt",
+      "JUNE",
+      "levelly",
+      "You want me to say you were young?",
+      9.14
+    ],
+    [
+      "hw_receipt",
+      "MARA",
+      "softly",
+      "No.",
+      10.96
+    ],
+    [
+      "hw_receipt",
+      "JUNE",
+      "tired",
+      "Good. You were young. So was he.",
+      11.74
+    ]
+  ],
+  "m16": [
+    [
+      "hw_contracts",
+      "MARA",
+      "controlled anger",
+      "When did you know the reports were false?",
+      0
+    ],
+    [
+      "hw_contracts",
+      "INEZ",
+      "tired",
+      "After the water went down. I had the payroll in one hand and their contracts in the other.",
+      3.08
+    ],
+    [
+      "hw_contracts",
+      "INEZ",
+      "defensive",
+      "You think the men upstairs were going to feed us?",
+      8.96
+    ],
+    [
+      "hw_answer",
+      "MARA",
+      "quietly",
+      "No. I think you got upstairs.",
+      11.5
+    ]
+  ],
+  "outcome": [
+    [
+      "hw_press",
+      "ADA",
+      "angry",
+      "You just wrote their press release.",
+      0
+    ],
+    [
+      "hw_restraint",
+      "ADA",
+      "surprised",
+      "You let them walk.",
+      2.7
+    ],
+    [
+      "hw_restraint",
+      "MARA",
+      "dryly",
+      "I let them leave without a story.",
+      4.28
+    ]
+  ],
+  "exhibit": [
+    [
+      "hw_exhibit",
+      "EXHIBITION RECORDING",
+      "assured",
+      "A city worth saving.",
+      0
+    ]
+  ]
+}

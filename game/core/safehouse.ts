@@ -20,7 +20,7 @@ export function betweenJobs(s: GameState): boolean {
     && (c.testGate < 0 || c.testGate >= TEST_DONE) && !['seized', 'escape', 'return'].includes(c.courtesy);
 }
 export function canReceiveHomeCall(s: GameState): boolean {
-  return s.safehouse.stage === 'waiting' && betweenJobs(s) && s.wanted.phase === 'clear' && s.recoveryTimer <= 0 && s.player.health > 0;
+  return s.protagonists.active==='mara' && s.safehouse.stage === 'waiting' && betweenJobs(s) && s.wanted.phase === 'clear' && s.recoveryTimer <= 0 && s.player.health > 0;
 }
 export function homeObjective(s: GameState): Objective | undefined {
   const h = s.safehouse;
@@ -70,7 +70,7 @@ export function homeInteraction(s: GameState, w: WorldDefinition): { action: Hom
 export function canStoreCar(s: GameState, car: VehicleState): boolean {
   // Story and dispatch snapshots retain their own actors. The Crown is released after P00.
   return !car.damage?.burning && !car.damage?.exploded && (car.damage?.heat ?? 0) < .65
-    && car.id !== TRUCK_ID && car.id !== WAGON_ID && (car.role !== 'mission' || car.id === 'crown' && s.mission.completed)
+    && car.id !== s.regional?.ride && car.id !== TRUCK_ID && car.id !== WAGON_ID && (car.role !== 'mission' || car.id === 'crown' && s.mission.completed)
     && !/^(m0[1-9]-|side-|siren-|marr-|business-)/.test(car.id) && s.sideJob.carId !== car.id
     && !s.peds.some(ped => ped.vehicleId === car.id);
 }

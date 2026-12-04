@@ -135,6 +135,6 @@ export function countyPlantings(){
     const [x,z]=line[i],m=landNoise(x,z),side=m>.44?1:-1;
     if(m>.19)plant(m>.66?'willow':'hedge',x+side*(6+m*4),z+Math.sin(i)*4,.55+m*.55);
   }
-  for(const [x,z,kind] of [[805,-694,'oak'],[819,-704,'oak'],[821,-700,'hedge'],[1660,73,'oak'],[1692,52,'oak'],[1696,56,'hedge'],[1352,-746,'oak'],[1367,-741,'hedge']] as const)plant(kind,x,z,1.15);
+  for(const [x,z,kind] of [[805,-694,'oak'],[819,-704,'oak'],[821,-700,'hedge'],[1649,76,'oak'],[1692,52,'oak'],[1696,56,'hedge'],[1352,-746,'oak'],[1367,-741,'hedge']] as const)plant(kind,x,z,1.15);
   return result;
 }

@@ -1,3 +1,4 @@
+import { routeAcrossRegion } from './regions/routes';
 import { COUNTY_EDGE, countyRoute, pt } from './bellwether';
 import { WORLD } from './world';
 import { sidewalkFixtures } from './sidewalk-fixtures';
@@ -164,17 +165,33 @@ export function prepareStreetNavigation(world: WorldDefinition): void {
 
 /** Shared cached street graph for map guidance and responding vehicles. */
 export function findStreetRoute(from: Vec2, to: Vec2, world: WorldDefinition): Vec2[] {
+  const regional=routeAcrossRegion(from,to,world,(a,b)=>findCityRoute(a,b,world),(a,b)=>clearRouteSegment(a,b,world));
+  if(regional)return regional;
   if (world.bounds.maxX > COUNTY_EDGE && (from.x > COUNTY_EDGE || to.x > COUNTY_EDGE)) {
     if (from.x > COUNTY_EDGE && to.x > COUNTY_EDGE) return countyRoute(from,to);
     const gateway=pt(560,-320);
     const outward=to.x>COUNTY_EDGE;
-    const city=findStreetRoute(outward?from:to,gateway,WORLD);
+    const city=findCityRoute(outward?from:to,gateway,world);
     if (!city.length) return [];
     const route=[...city,...countyRoute(gateway,outward?to:from).slice(1)];
     return outward?route:route.reverse();
   }
+  return findCityRoute(from,to,world);
+}
+function findCityRoute(from:Vec2,to:Vec2,world:WorldDefinition):Vec2[]{
+  const index=worldCollisionIndex(world);
+  if(index.byId.has('storm-flood-0')){
+    const east=from.x>to.x?from:to,west=east===from?to:from;
+    if(west.x<=430&&east.x>=450&&Math.min(Math.abs(west.z+320),Math.abs(east.z+320))<=12&&Math.max(Math.abs(west.z+320),Math.abs(east.z+320))<=130){
+      const high=[{x:400,z:-400},{x:480,z:-400}];if(east===from)high.reverse();
+      const before=findCityStreetPath(from,high[0],world,index),after=findCityStreetPath(high[1],to,world,index);
+      if(before.length&&after.length&&clearIndexedRouteSegment(high[0],high[1],world,index))return simplify([...before,...after]);
+    }
+  }
+  return findCityStreetPath(from,to,world,index);
+}
+function findCityStreetPath(from:Vec2,to:Vec2,world:WorldDefinition,index:WorldCollisionIndex):Vec2[]{
   if (same(from, to)) return [copy(from)];
-  const index = worldCollisionIndex(world);
   const fromDriveway = drivewayAt(from, world, index), toDriveway = drivewayAt(to, world, index);
   if (fromDriveway && fromDriveway.id === toDriveway?.id) {
     const local = orthogonalPaths(from, to, world, index);

@@ -1,3 +1,12 @@
+import { pocketAlignment } from './core/fork-pockets';
+import { drivingFridayLift, FRIDAY } from './friday-list';
+import { isDecember, isFarShore } from './regions/finale';
+import { finalePrompt } from './core/finale';
+import { FERRY_OPTIONS } from './regions/act-vi';
+import {knownStormPlace} from './core/storm-staging';
+import { STORM_TITLES } from './regions/act-vi';
+import { ACT_V_TITLES, insideActRoom } from './regions/act-v';
+import { rateCollisionWorld } from './core/retaliation-rate';
 import { openMenuPage } from './ui-menu-print';
 import { ANIMAL_SPECIES } from './core/animal-catalog';
 import { drawYardMap, updateYardControls } from './ui-yard';
@@ -22,11 +31,19 @@ import { homeObjective, betweenJobs } from './core/safehouse';
 import { TEST_DONE } from './siren-test';
 import { PEOPLE_JOBS,storyJob } from './people-like-us';
 import { storyVisible } from './core/people-like-us';
+import { availableStations } from './radio-content';
+import { REGIONAL_TITLES, regionalMorning, chapterNumber } from './regions/chapter';
+import { regionAt, regionById, crossingAt, regionalDrivingSurface } from './regions/world';
+import { districtIn } from './regions/atlas';
+import { playableWorld } from './bellwether';
 import { activeProtagonist } from './protagonists';
 import { RareUI } from './ui-rare';
+import { HIGH_WATER, memoryBeat } from './high-water';
+import { rateOnFootKian } from './retaliation-rate';
 import { RacingUI } from './ui-racing';
 import { worldClock } from './world-clock';
 import { SCENE_TIMES, type OpeningScene } from './prologue-cues';
+import { dispatchOffice } from './dispatch-office';
 import type { OpeningVoicePlayer } from './opening-voice';
 import { STREET_JOB_TURNS, STREET_TESTIMONY_TURNS, streetJobRecording, type StreetJobTurn } from './street-job-takes';
 import { nightView, type nightBroadcast } from './core/night-work';
@@ -347,9 +364,9 @@ export class GameUI {
     this.refs['interaction-key'].textContent = keyLabel(settings.bindings.interact);
   }
   waitingForBinding(action: string): void { this.refs['bind-' + action].textContent = 'PRESS KEY…'; }
-  setRadio(status: RadioStatus, enabled: boolean, inVehicle: boolean): void {
+  setRadio(status: RadioStatus, enabled: boolean, inVehicle: boolean,regionalStage=0): void {
     const { station, nowPlaying, caption } = status;
-    const display = `${station.id}/${nowPlaying}/${caption ?? ''}/${enabled}/${inVehicle}`;
+    const display = `${station.id}/${nowPlaying}/${caption ?? ''}/${enabled}/${inVehicle}/${regionalStage}`;
     if (this.radioDisplay === display) return;
     this.radioDisplay = display;
     this.refs['radio-hud'].hidden = !inVehicle;
@@ -372,6 +389,7 @@ export class GameUI {
     this.refs['radio-caption-station'].textContent = `${station.name} / ${station.frequency} ${station.band}`;
     this.refs['radio-caption-text'].textContent = caption ?? '';
     for (const button of this.refs['radio-screen'].querySelectorAll<HTMLButtonElement>('.radio-preset')) {
+      button.hidden=!availableStations(true,regionalStage).some(s=>s.id===button.dataset.value);
       const active = button.dataset.value === station.id;
       button.setAttribute('aria-pressed', String(active));
       button.querySelector('[data-radio-label]')!.innerHTML = active ? 'TUNED' : sign('right');
@@ -408,8 +426,10 @@ export class GameUI {
   queueNightDialogue(id: string, fallback: DialogueLine, at: Vec2): void {
     const turns = STREET_JOB_TURNS[id];
     if (!turns?.length) { this.queueDialogue([fallback]); return; }
-    const scene = 'night-' + id;
-    this.voice()?.prepare(scene, streetJobRecording(id,'vo'));
+    this.queueRecordedDialogue('night-'+id,streetJobRecording(id,'vo'),turns,at);
+  }
+  queueRecordedDialogue(scene:string,file:string,turns:readonly StreetJobTurn[],at?:Vec2):void {
+    this.voice()?.prepare(scene,file);
     for (const {speaker,text,start,end} of turns) {
       const line = {speaker,text};
       this.dialogue.push({line,scene,start,duration:end-start,at});
@@ -495,6 +515,16 @@ export class GameUI {
   get workerRecoveryPlaying(): boolean {
     return this.currentLine?.scene === 'm03_worker_downed' || this.dialogue[0]?.scene === 'm03_worker_downed';
   }
+  get boothRecordingPlaying(): boolean {
+    const isTape = (caption: Caption) => caption.scene === 'av_statement' || caption.scene === 'av_playback';
+    return !!(this.currentLine && isTape(this.currentLine)) || this.dialogue.some(isTape);
+  }
+  endingDepartureLine(state:GameState):string|null {
+    const beat=state.regional?.finale?.beat;
+    const cue=beat==='cGangway'?'end_clerk':beat==='bLeave'?'end_reva':beat==='aCounsel'?'av_playback':null;
+    if(!cue||!(this.currentLine?.scene===cue||this.dialogue.some(line=>line.scene===cue)))return null;
+    return beat==='cGangway'?'The clerk is clearing the gangway':beat==='bLeave'?'Reva is still on the line':'Mara’s statement is on air';
+  }
   get dialogueBusy(): boolean {
     const freightBanner = this.bannerTime > 0 && this.refs['mission-banner'].dataset.mission === 'M11';
     return this.testimonyLive || !!this.currentLine || this.dialogue.length > 0 || freightBanner;
@@ -527,8 +557,9 @@ export class GameUI {
   }
 
   update(state: GameState, dt: number, project: (x: number, z: number, y?: number) => { x: number; y: number; visible: boolean }, gamepad: boolean, climate: ClimateFrame, broadcast?: ReturnType<typeof nightBroadcast>, mousePointer?: PointerPosition | null): void {
-    if (this.lastState !== state || this.refs['yard-controls'].hidden === !!state.yard) {
-      this.refs['yard-controls'].hidden = !state.yard;
+    const fridayLift=drivingFridayLift(state),forkControls=!!state.yard||fridayLift;
+    if (this.lastState !== state || this.refs['yard-controls'].hidden === forkControls) {
+      this.refs['yard-controls'].hidden = !forkControls;
       this.refs['yard-partner'].hidden = true;
       this.refs['recover-label'].textContent = state.yard ? state.retaliation ? 'Return to dock threshold' : 'Restart yard rehearsal' : 'Restore checkpoint';
       (this.refs.minimap as HTMLCanvasElement).setAttribute('aria-label', state.yard ? 'Crown yard, both vehicles and the two marked routes' : 'Street map, player position and destination');
@@ -550,7 +581,11 @@ export class GameUI {
     if (this.bannerTime > 0 && this.screen === 'game') {
       this.bannerTime -= dt; if (this.bannerTime <= 0) this.refs['mission-banner'].hidden = true;
     }
-    if (this.toastTime > 0 && this.screen === 'game') { this.toastTime -= dt; if (this.toastTime <= 0) this.refs.notification.hidden = true; }
+    if (this.toastTime > 0 && this.screen === 'game') {
+      const quietRoom = state.regional?.act && insideActRoom(state.player) && this.refs['notification-label'].textContent === 'DISTRICT DISCOVERED';
+      this.toastTime = quietRoom ? 0 : this.toastTime - dt;
+      if (this.toastTime <= 0) this.refs.notification.hidden = true;
+    }
     if (this.screen === 'title') return;
     const position = activePosition(state), vehicle = state.vehicles.find(v => v.id === state.player.vehicleId);
     const kianOnFoot = activeProtagonist(state) === 'kian';
@@ -589,14 +624,18 @@ export class GameUI {
     updateHoldupUI(this.refs, state, this.screen === 'game' && this.refs['arsenal-menu'].hidden, gamepad ? 'X' : keyLabel(this.settings.bindings.command));
     this.refs.hud.classList.toggle('at-home', !!inside);
     this.refs.hud.classList.toggle('in-venue', !!venue);
+    const island=isFarShore(state.regional?.finale);
+    this.refs.hud.classList.toggle('december-walk', isDecember(state.regional?.finale));
     const ruralBank = !inside && !venue && position.x >= EAST_BANK;
-    this.refs['region-name'].textContent = ruralBank ? 'BELLWETHER COUNTY' : 'VESPER BAY';
-    const district = venue ? venue.name.toUpperCase() : inside ? (inside.room === 'flat' ? 'FLAT 4' : 'PRIVATE GARAGE') : (position.x > COUNTY_EDGE ? countyPlace(position) : districtAt(position.x, position.z)?.name ?? 'Vesper Bay').toUpperCase();
-    this.refs.district.textContent = district; this.refs['map-district'].textContent = district;
+    const region=regionAt(position), crossing=region?undefined:crossingAt(position);
+    this.refs['region-name'].textContent = island?'FAR SHORE':(region?.name ?? (crossing ? regionById(crossing.region).name : ruralBank ? 'Bellwether County' : 'Vesper Bay')).toUpperCase();
+    const district = venue ? venue.name.toUpperCase() : region ? districtIn(region,position).name.toUpperCase() : crossing ? crossing.name.toUpperCase() : inside ? (inside.room === 'flat' ? 'FLAT 4' : 'PRIVATE GARAGE') : (position.x > COUNTY_EDGE ? countyPlace(position) : districtAt(position.x, position.z)?.name ?? 'Vesper Bay').toUpperCase();
+    this.refs.district.textContent = island?'CROSSING HOUSE':state.regional?.storm?knownStormPlace(position)??district:district; this.refs['map-district'].textContent = island?'FERRY QUARTER':district;
     const forecast = seasonNames[climate.season] + ' · ' + weatherNames[climate.weather];
     if (this.refs.forecast.textContent !== forecast) this.refs.forecast.textContent = forecast;
-    this.refs['shift-date'].textContent = seasonMonths[climate.season];
-    this.refs['world-clock'].textContent = worldClock(state.time).label;
+    const morning=regionalMorning(state.regional)&&!state.city.freeRoam;
+    this.refs['world-clock'].textContent=morning?'MORNING':worldClock(state.time).label;
+    this.refs['shift-date'].textContent = isDecember(state.regional?.finale)?'DEC 12, 1998':memoryBeat(state.highWater?.beat)?'OCTOBER 1989':state.regional?.storm?'OCT 31, 1998':state.regional?.act&&!state.city.freeRoam?(chapterNumber(state.regional)<=27?'OCT 28, 1998':chapterNumber(state.regional)<=29?'OCT 29, 1998':'OCT 30, 1998'):seasonMonths[climate.season];
     this.refs.cash.textContent = money(state.player.cash);
     this.refs['objective-title'].textContent = objective.title; this.refs['objective-detail'].textContent = objective.detail.replace(/(\bpress\s+)E\b/gi, `$1${interactionKey}`);
     this.refs['objective-destination'].textContent = storeWaypoint ? (clothingStore(storeWaypoint.id) ? 'CLOTHING · ' : 'BRASS & IRON · ') + storeWaypoint.name.toUpperCase()
@@ -609,7 +648,7 @@ export class GameUI {
     const campaignActive = state.mission.completed && (courtesyLive || !state.sideJob.active && (state.campaign.stage !== 'complete' || sirenActive || courtesyActive));
     const nextMission = courtesyActive || courtesyLive ? 'M05 / COURTESY CALL' : state.campaign.m03Complete ? 'M04 / SIREN TEST' : state.campaign.m02Complete ? 'M03 / EVERYBODY EATS' : state.campaign.m01Complete ? 'M02 / HARBOR RATE' : 'M01 / OUTSTANDING BALANCE';
     const localLead = state.campaign.stage.endsWith('_offer') || courtesyActive && courtesy === 'paged' && !courtesyTalking(state);
-    this.refs['objective-id'].textContent = !state.mission.completed ? state.mission.stage === 'offer' ? 'BREAKWATER / HARBOR MASTER' : 'THE WRONG CAR' : courtesyLive ? nextMission : state.sideJob.active ? state.campaign.freightUnlocked ? 'BREAKWATER / FREIGHT' : 'ROOK & VENN / RECOVERY' : campaignActive ? nextMission : 'VESPER BAY / AFTER HOURS';
+    this.refs['objective-id'].textContent = !state.mission.completed ? state.mission.stage === 'offer' ? 'BREAKWATER / HARBOR MASTER' : 'THE WRONG CAR' : courtesyLive ? nextMission : state.sideJob.active ? dispatchOffice(state.regional).name.toUpperCase()+(state.campaign.freightUnlocked?' / FREIGHT':' / RECOVERY') : campaignActive ? nextMission : 'VESPER BAY / AFTER HOURS';
     this.refs['objective-count'].textContent = !state.mission.completed ? stageIndex === 0 ? 'OFF DUTY' : `0${stageIndex} / 06` : campaignActive ? localLead ? 'LOCAL LEAD' : `${Math.round(objective.progress * 100)}%` : 'FREE ROAM';
     const cityActive = state.city.active, cityJob = cityContract(cityActive?.contractId);
     this.refs['objective-count'].classList.toggle('stroke-ready', !!state.night.active && night?.pressure?.startsWith('READY') === true);
@@ -638,6 +677,9 @@ export class GameUI {
     } else if (nextStory && showingStory) {
       this.refs['objective-id'].textContent = nextStory.toUpperCase()+' / '+PEOPLE_JOBS[nextStory].title.toUpperCase();
       this.refs['objective-count'].textContent = state.story.stage.endsWith('_offer')?'STORY LEAD':Math.round(objective.progress*100)+'%';
+    } else if (objective.mission && objective.mission!=='M11') {
+      this.refs['objective-id'].textContent=objective.mission+' / '+({...HIGH_WATER,...REGIONAL_TITLES,...ACT_V_TITLES,...STORM_TITLES,M36A:FERRY_OPTIONS.books.title,M36B:FERRY_OPTIONS.city.title,M36C:FERRY_OPTIONS.dawn.title,E01:'The City After'})[objective.mission].toUpperCase();
+      this.refs['objective-count'].textContent=activeProtagonist(state)==='kian'?'KIAN':'MARA';
     } else if (objective.mission === 'M11') {
       this.refs['objective-id'].textContent = 'M11 / RETALIATION RATE';
       this.refs['objective-count'].textContent = activeProtagonist(state) === 'kian' ? 'KIAN' : 'MARA';
@@ -647,6 +689,10 @@ export class GameUI {
     } else if (homeObjective(state)) {
       this.refs['objective-id'].textContent = inside ? 'WEST TENEMENTS' : 'TESS BELL / FLAT 4';
       this.refs['objective-count'].textContent = inside || state.safehouse.stage === 'home' ? 'SAFEHOUSE' : 'PERSONAL';
+    }
+    if(objective.label.startsWith('FRIDAY LIST')){
+      this.refs['objective-id'].textContent='ACT I / FRIDAY LIST';
+      this.refs['objective-count'].textContent='KIAN · FREIGHT';
     }
     this.rare.updateHud(this.refs,state);
     this.businesses.updateHud(state, objective);
@@ -712,8 +758,8 @@ export class GameUI {
     this.refs['vehicle-cluster'].classList.toggle('vehicle-danger', !!vehicle?.damage?.burning || !!animalThreat);
     this.refs['vehicle-name'].textContent = vehicle?.name ?? (kianOnFoot ? 'KIAN' : 'MARA VENN');
     let roadCondition:string=conditions[climate.weather].road;
-    if(vehicle && ruralBank){
-      const surface=countySurface(position), wet=conditions[climate.weather].wet>.35;
+    if(vehicle && (region || ruralBank || crossing)){
+      const surface=region?regionalDrivingSurface(region,position):crossing?'paved':countySurface(position), wet=conditions[climate.weather].wet>.35;
       if([COUNTY.publicScale,COUNTY.privateScale].some(p=>Math.hypot(p.x-position.x,p.z-position.z)<5.2))roadCondition='WEIGHBRIDGE DECK';
       else if(conditions[climate.weather].snow<.35 && surface!=='paved')roadCondition=surface==='gravel'?(wet?'WET GRAVEL':'PACKED GRAVEL'):(wet?'SOFT GROUND':'FIELD TRACK');
     }
@@ -726,9 +772,20 @@ export class GameUI {
       : vehicle.id === 'm02-freight' && !state.campaign.m02Complete ? state.campaign.partnerRescued ? 'LOU ABOARD' : state.campaign.m02Choice === 'partner' ? 'SEAT CLEARED FOR LOU' : 'FREIGHT / BONUS LOAD'
         : state.peds.some(ped => ped.role === 'worker' && ped.vehicleId === vehicle.id && ped.mode === 'riding') ? 'KIAN ABOARD' : roadCondition : state.foot.sneaking ? 'MOVING QUIETLY' : state.foot.dodgeTimer > 0 ? 'DODGING' : state.player.sprinting ? 'ON FOOT / SPRINTING' : 'ON FOOT';
     const prompt = interactionPrompt(state, WORLD);
-    this.refs.interaction.hidden = !prompt || this.screen !== 'game'; this.refs['interaction-text'].textContent = prompt;
+    this.refs.interaction.hidden = !prompt || this.screen !== 'game'; this.refs['interaction-text'].textContent = prompt&&(state.regional?.finale&&finalePrompt(state)?this.endingDepartureLine(state)??prompt:prompt);
     this.refs['interaction-key'].textContent = interactionKey;
     this.refs['driving-hint'].hidden = !flight && state.time > 45 || !!this.currentLine;
+    if(fridayLift&&state.friday){
+      const f=state.friday,controls=this.refs['yard-controls'];controls.dataset.lead='friday';
+      for(const id of ['yard-switch','yard-call','yard-crew','yard-again','yard-back'])this.refs[id].hidden=true;
+      this.refs['yard-forks'].hidden=false;
+      this.refs['yard-signal'].textContent=f.load.attached?'LOAD ON FORKS':vehicle&&pocketAlignment(vehicle,f.load).seated?'FORKS SEATED':'FORK POCKETS';
+      this.refs['yard-signal'].classList.toggle('clear',f.load.attached);
+      this.refs['yard-freight'].textContent='CRATE '+f.load.condition+'%';
+      this.refs['yard-height'].textContent=(f.load.attached?'SKID '+Math.round(f.load.height*100):'FORKS '+Math.round(f.forks*100))+' CM · SILL '+Math.round(FRIDAY.sill*100)+' CM';
+      (this.refs['yard-meter'] as HTMLMeterElement).value=f.forks;
+      this.refs['yard-lift-keys'].textContent=gamepad?'Hold B + RT / LT':'Hold '+keyLabel(this.settings.bindings.command)+' + '+keyLabel(this.settings.bindings.accelerate)+' / '+keyLabel(this.settings.bindings.reverse);
+    }
     if (state.yard) {
       const yard = state.yard;
       updateYardControls(this.refs, yard, this.settings.bindings, gamepad);
@@ -749,7 +806,7 @@ export class GameUI {
       return;
     }
     const journalKey = `${state.safehouse.stage}:${state.safehouse.inside?.room}:${state.safehouse.stowed.length}:${state.safehouse.garage?.id}:${state.trackHome}:${state.mission.stage}:${state.campaign.stage}:${state.campaign.testGate}:${state.campaign.carefulDelivery}:${state.sideJob.active}:${state.sideJob.completed}:${state.city.active?.contractId}:${state.city.active?.step}:${state.city.trackedContractId}:${state.city.found.length}:${state.city.discovered.length}:${state.city.totalEarned}:${state.city.lastResult}`;
-    const recordKey = journalKey + '/' + (night?.id ?? '') + '/' + (night?.phase ?? '') + '/' + Object.keys(state.night.completed).length + '/' + (objective.crime ?? '') + '/' + (objective.crime === undefined ? '' : objective.label) + '/rare/' + state.rare.revision + '/' + state.rare.active?.stage;
+    const recordKey = journalKey + '/' + (state.friday?.stage??'')+'/'+(state.friday?.payee??'')+'/'+!!state.friday?.iouPaid+'/'+(state.regional?.pendingStatement??'')+'/'+state.story.stage+'/'+state.story.fares+'/'+state.protagonists.active+'/' + (state.regional?.finale?.beat??state.regional?.storm?.beat??state.regional?.act?.beat??state.regional?.beat??'')+'/'+(state.regional?.storm?.heard??'')+'/'+(state.regional?.stormPrep?.active??'') + '/' + (state.regional?.memorial?.beat??'') + '/' + (night?.id ?? '') + '/' + (night?.phase ?? '') + '/' + Object.keys(state.night.completed).length + '/' + (objective.crime ?? '') + '/' + (objective.crime === undefined ? '' : objective.label) + '/rare/' + state.rare.revision + '/' + state.rare.active?.stage;
     if (this.stage !== recordKey) { this.stage = recordKey; this.updateJournal(state); }
     const phase = state.wanted.phase;
     const arrest = state.recoveryReason === 'arrested' || state.recoveryReason === 'taken';
@@ -788,16 +845,22 @@ export class GameUI {
       const destinationChanged = !!target !== !!this.routeDestination || !!target && !!this.routeDestination && Math.hypot(target.x - this.routeDestination.x, target.z - this.routeDestination.z) > 2;
       const routeMode = flight ? 'air' : vehicle ? 'road' : 'walk';
       if (destinationChanged || routeMode !== this.routeMode || this.routeAge > 1.25 || !this.routeOrigin || Math.hypot(position.x - this.routeOrigin.x, position.z - this.routeOrigin.z) > 7) {
-        const world=countyOpen(state)?openCountyWorld(WORLD):WORLD;
-        const localWalk=target && !vehicle && (position.x<=COUNTY_EDGE && target.x<=COUNTY_EDGE || Math.hypot(position.x-target.x,position.z-target.z)<100);
-        this.cachedRoute = flight && target ? [{ x: position.x, z: position.z }, { x: target.x, z: target.z }]
-          : storeWaypoint ? findRetailStoreRoute(position, storeWaypoint, world, !!vehicle)
+        const regionWorld=playableWorld(state,WORLD);
+        const world=state.regional?.beat==='done'?rateCollisionWorld(state,regionWorld):regionWorld;
+        const onCityStreets=(p:Vec2)=>p.x<=COUNTY_EDGE&&p.z>=WORLD.bounds.minZ&&p.z<=WORLD.bounds.maxZ;
+        const localWalk=target && !vehicle && (onCityStreets(position)&&onCityStreets(target) || Math.hypot(position.x-target.x,position.z-target.z)<100);
+        const bayRoute=!!target&&!waypoint&&!storeWaypoint&&!!state.friday&&['load','settle','practice'].includes(state.friday.stage);
+        this.cachedRoute = flight && target ? [position,target] : bayRoute?[position,target!]:storeWaypoint ? findRetailStoreRoute(position, storeWaypoint, world, !!vehicle)
           : target ? localWalk ? findFootRoute(position,target,world) : findStreetRoute(position,target,world) : [];
         this.routeOrigin = { ...position }; this.routeDestination = target ? { ...target } : null;
         this.routeMode = routeMode; this.routeAge = 0;
       }
       const path = this.cachedRoute;
-      if (!footEncounter) this.refs['objective-distance'].textContent = target && path.length ? Math.max(0, Math.round(routeDistance(path))) + ' M' : '—';
+      if(!footEncounter){
+        const nearby=target&&state.regional?.storm?Math.hypot(target.x-position.x,target.z-position.z):Infinity;
+        const meters=nearby<=12?nearby:path.length?routeDistance(path):Infinity;
+        this.refs['objective-distance'].textContent=Number.isFinite(meters)?Math.round(meters)+' M':'—';
+      }
       drawMap(this.refs.minimap as HTMLCanvasElement, state, path, false, storeWaypoint?.id ?? helipadWaypoint?.id);
       if (this.screen === 'map') {
         drawMap(this.refs['full-map'] as HTMLCanvasElement, state, path, true, storeWaypoint?.id ?? helipadWaypoint?.id);
@@ -888,6 +951,19 @@ export class GameUI {
       item.append(speaker, text); return item;
     }));
     this.refs['transcript-log'].hidden = this.log.length === 0;
+    this.refs['storm-prep-panel'].hidden=state.regional?.act?.beat!=='preparation'||!!state.regional?.storm||!!state.regional?.memorial?.active;
+    (this.refs['storm-prep-panel'].querySelector('[data-action="storm-start"]') as HTMLButtonElement).hidden=!!state.regional?.sandboxFerry;
+    if(state.regional?.sandboxFerry){this.refs['storm-prep-panel'].querySelector('h3')!.textContent='Deferred storm work';this.refs['storm-prep-panel'].querySelector('p')!.textContent='Pick up an unfinished shift in this free-roam copy.';}
+    else{this.refs['storm-prep-panel'].querySelector('h3')!.textContent='October 31 · Founders’ Night';this.refs['storm-prep-panel'].querySelector('p')!.textContent='Starting freezes your support for the storm. Unfinished side stories are deferred to postgame free roam.';}
+    const ending=state.regional?.finale;
+    this.refs['storm-ferry-panel'].hidden=!state.regional?.storm?.sealed||!!ending;
+    this.refs['ending-credits'].hidden=!ending?.credits;
+    this.refs['ending-free-roam'].hidden=!state.regional?.sandboxFerry;
+    if(ending?.credits){
+      this.refs['ending-credit-title'].textContent=FERRY_OPTIONS[ending.route].title;
+      this.refs['ending-credit-outcome'].textContent=ending.route==='books'?'The bond deal stalls. The people who signed the record have to answer for it.':ending.route==='city'?'The coalition has the waterfront. A resident is still waiting for a call.':'The board passed the vote. The morning ferry keeps crossing.';
+      this.refs['ending-credit-work'].textContent=ending.route==='books'?'Ada’s broadcast · Vesper Community Radio':ending.route==='city'?'Harbor office · Charter waterfront coalition':'Crossing House · The far shore';
+    }
     const record = missionJournal(state);
     this.refs['mission-state'].textContent = record.label;
     this.refs['campaign-next-title'].textContent = objective.title;

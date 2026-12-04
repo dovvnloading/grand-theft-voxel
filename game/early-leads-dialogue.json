@@ -1,0 +1,44 @@
+{
+  "friday_phone": [
+    [
+      "ROZ",
+      "Your yellow lift’s still in my bay."
+    ],
+    [
+      "KIAN",
+      "How many showed?"
+    ],
+    [
+      "ROZ",
+      "Four. I had three envelopes. Guess who stayed to answer the phone."
+    ]
+  ],
+  "m07_relay_offer": [
+    [
+      "SEL",
+      "Mara Venn. The band gets a car. The management gets three cars. The singer gets you."
+    ],
+    [
+      "REVA",
+      "I've got Kit at the exchange with a split lip and one good shoe. My garage is open."
+    ],
+    [
+      "SEL",
+      "First passenger gets my door escort. Second one's on your time."
+    ]
+  ],
+  "m07_kit_kian": [
+    [
+      "KIT",
+      "Bloody shoe's in the bag. Reva'll kill me if I get it on her seat."
+    ],
+    [
+      "KIAN",
+      "Put the bag down. How's the foot?"
+    ],
+    [
+      "KIT",
+      "Other shoe's the one with the blood on it."
+    ]
+  ]
+}

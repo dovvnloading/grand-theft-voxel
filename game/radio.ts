@@ -18,7 +18,7 @@ export interface RadioFrame {
   inVehicle: boolean;
   priority: boolean;
   score?: boolean;
-  district?: CityDistrictId;
+  district?: CityDistrictId | import('./regions/atlas').RegionId;
 }
 
 export interface RadioStatus {
@@ -31,7 +31,7 @@ export interface RadioStatus {
 
 const TUNE_TIME = .27;
 const SPOT_INTERVAL = 240;
-const stationOffsets = { 'blue-hour': 12, 'saint-fm': 27, 'iron-radio': 18, 'wvb-civic': 7, 'dead-air': 34 };
+const stationOffsets = { 'blue-hour': 12, 'saint-fm': 27, 'iron-radio': 18, 'wvb-civic': 7, 'dead-air': 34, 'shift-change':24,'cut-creek':11,'soundings':32,'charter-stereo':18 };
 
 function inLibrary(library: RadioLibrary, id: string): boolean {
   return Number.isFinite(library[id]) && library[id] > 0;
@@ -117,7 +117,8 @@ export class RadioSchedule {
     else if (!priority && !this.interruption) {
       const localWindow = frame.district === station.spot.district || this.listening >= 42;
       if (!this.heard.has(station.id) && this.clock >= this.nextSpot && this.listening >= 14 && (localWindow || boundary)) {
-        const id = `${station.spot.id}-${this.alternate}`;
+        const direct=station.spot.id.startsWith('at-the-desk-');
+        const id = direct ? station.spot.id : `${station.spot.id}-${this.alternate}`;
         const backup = `${station.spot.id}-1`;
         const clip = library[id] ? { id, duration: library[id] } : library[backup] ? { id: backup, duration: library[backup] } : undefined;
         const caption = !clip && station.id === 'blue-hour'
@@ -153,13 +154,13 @@ class Deck {
   private blocked = false;
   private failed = new Set<string>();
 
-  constructor(private engine: AudioEngine) {}
+  constructor(private engine: AudioEngine,private layer:'music'|'announcer') {}
 
   private prepare(): boolean {
     if (this.gain) return true;
     this.element ??= new Audio();
     this.element.preload = 'auto';
-    this.gain = this.engine.connectRadio(this.element);
+    this.gain = this.engine.connectRadio(this.element,this.layer);
     return !!this.gain;
   }
 
@@ -223,8 +224,8 @@ export class CarRadio {
   private stopped = false;
 
   constructor(private engine: AudioEngine) {
-    this.tracks = new Deck(engine);
-    this.breaks = new Deck(engine);
+    this.tracks = new Deck(engine,'music');
+    this.breaks = new Deck(engine,'announcer');
   }
 
   /** Called after an explicit play or tuning action. */
@@ -269,12 +270,12 @@ export class CarRadio {
   update(frame: RadioFrame): RadioStatus {
     const program = this.schedule.update(frame, this.library?.assets ?? {});
     const recorded = this.tracks.update(program.track, program.track?.offset ?? 0, program.level, this.library?.base);
-    this.breaks.update(program.secondary, program.offset, program.secondaryLevel, this.library?.base);
+    const announced=this.breaks.update(program.secondary, program.offset, program.secondaryLevel, this.library?.base);
     this.engine.setRadioBed(frame.station.id, recorded || frame.score ? 0 : program.level);
     return {
       station: frame.station,
       musicAudible: !frame.score && program.level > .015 && !program.track?.spoken && !program.secondary && !program.caption,
-      speechLevel: recorded && program.track?.spoken && !frame.priority && !frame.score ? program.level : 0,
+      speechLevel: frame.priority || frame.score ? 0 : announced && program.caption ? program.secondaryLevel : recorded && program.track?.spoken ? program.level : 0,
       nowPlaying: !frame.enabled ? 'Radio off' : program.caption ? 'On the mic' : program.track?.title ?? 'Instrumental feed',
       caption: program.caption,
     };

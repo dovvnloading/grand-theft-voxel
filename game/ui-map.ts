@@ -1,3 +1,7 @@
+import { chapterNumber } from './regions/chapter';
+import { isFarShore, FAR_SHORE, END_SITES } from './regions/finale';
+import { stormSites } from './regions/storm-sites';
+import { REGIONS,GATEWAYS,stageForChapter } from './regions/world';
 import { interfaceArt, signCell, type Sign } from './ui-art';
 import { COUNTY, COUNTY_EDGE, COUNTY_END, COUNTY_ROADS, COUNTY_BUILDINGS, EAST_BANK, countyOpen } from './bellwether';
 import { COUNTY_HAMLETS, DRAINS, FIELD_PARCELS, POOLS, poolBank, tidalEdge } from './county-land';
@@ -6,7 +10,7 @@ import { WORLD, type WorldPoint } from './world';
 import { activePosition } from './core/simulation';
 import type { GameState } from './core/types';
 import { CITY_DISTRICTS } from './city-content';
-import { CITY_CONTRACTS, CITY_SERVICES, CITY_FINDS } from './city-activities';
+import { contractsForStage, CITY_SERVICES, CITY_FINDS } from './city-activities';
 import { BUSINESS_PROPERTIES, VESPER_HOSPITAL } from './business-properties';
 import { WEAPON_STORES } from './weapon-stores';
 import { CLOTHING_STORES } from './clothing-stores';
@@ -85,9 +89,35 @@ export function drawMap(canvas: HTMLCanvasElement, state: GameState, route: Worl
   const bounds = WORLD.bounds, worldWidth = bounds.maxX - bounds.minX, worldDepth = bounds.maxZ - bounds.minZ;
   const aircraft = state.vehicles.find(vehicle => vehicle.id === state.player.vehicleId)?.flight;
   const p = activePosition(state), span = aircraft ? Math.min(330, 200 + aircraft.altitude * 1.3) : state.player.vehicleId ? 160 : 76;
+  if(isFarShore(state.regional?.finale)){
+    const scale=full?Math.min(w/(FAR_SHORE.maxX-FAR_SHORE.minX+12),h/(FAR_SHORE.maxZ-FAR_SHORE.minZ+12)):Math.min(w,h)/span;
+    const midX=full?(FAR_SHORE.minX+FAR_SHORE.maxX)/2:p.x,midZ=full?(FAR_SHORE.minZ+FAR_SHORE.maxZ)/2:p.z;
+    const x=(v:number)=>w/2+(v-midX)*scale,z=(v:number)=>h/2+(v-midZ)*scale;
+    ctx.fillStyle='#292c35';ctx.fillRect(0,0,w,h);
+    for(const part of stormSites.island.parts){
+      if(part.bottom>.5||part.width*part.depth<5)continue;
+      ctx.fillStyle=part.solid?'#59545c':part.width>90&&part.depth>60?'#858184':'#b9ada7';
+      ctx.fillRect(x(part.x-part.width/2),z(part.z-part.depth/2),part.width*scale,part.depth*scale);
+    }
+    if(full){
+      ctx.font='bold '+Math.round(10*symbolScale)+'px monospace';ctx.textAlign='center';
+      for(const [name,site] of [['CROSSING HOUSE',END_SITES.room],['RADIO REPAIRS',END_SITES.islandRadio],['PASSENGER QUAY',END_SITES.pier]] as const){
+        const size=ctx.measureText(name).width;ctx.fillStyle='#29262d';ctx.fillRect(x(site.x)-size/2-3,z(site.z)-16*symbolScale,size+6,14*symbolScale);
+        ctx.fillStyle='#eee6df';ctx.fillText(name,x(site.x),z(site.z)-5*symbolScale);
+      }
+    }
+    if(route.length){
+      ctx.beginPath();route.forEach((n,i)=>i?ctx.lineTo(x(n.x),z(n.z)):ctx.moveTo(x(n.x),z(n.z)));
+      ctx.strokeStyle='#eb617c';ctx.lineWidth=3;ctx.stroke();const end=route.at(-1)!;mapSign('diamond',x(end.x),z(end.z),18,'#ff98af');
+    }
+    ctx.save();ctx.translate(x(p.x),z(p.z));ctx.rotate(state.player.heading);mapSign('heading',0,0,full?24:29);ctx.restore();
+    canvas.setAttribute('aria-label','Crossing House, radio repair shop and passenger quay. Walking route shown.');return;
+  }
   const pass=countyOpen(state), east=pass?COUNTY_END:bounds.maxX;
-  const scale = full ? Math.min(w / (east-bounds.minX + 50), h / (worldDepth + 70)) : Math.min(w, h) / span;
-  const cx = full ? (bounds.minX + east) / 2 : p.x, cz = full ? (bounds.minZ + bounds.maxZ) / 2 : p.z;
+  const regions=REGIONS.slice(0,stageForChapter(chapterNumber(state.regional)));
+  const north=Math.min(bounds.minZ,...regions.map(r=>r.bounds.minZ)),south=Math.max(bounds.maxZ,...regions.map(r=>r.bounds.maxZ)),right=Math.max(east,...regions.map(r=>r.bounds.maxX));
+  const scale = full ? Math.min(w / (right-bounds.minX + 50), h / (south-north + 70)) : Math.min(w, h) / span;
+  const cx = full ? (bounds.minX + right) / 2 : p.x, cz = full ? (north + south) / 2 : p.z;
   const x = (v: number) => w / 2 + (v - cx) * scale, z = (v: number) => h / 2 + (v - cz) * scale;
   ctx.fillStyle = '#1e1e21'; ctx.fillRect(0, 0, w, h);
   ctx.fillStyle = '#2e2e31'; ctx.fillRect(0, z(bounds.maxZ + 1), w, h);
@@ -145,6 +175,20 @@ export function drawMap(canvas: HTMLCanvasElement, state: GameState, route: Worl
   if(pass && state.county.parked && state.county.parked.id!==state.player.vehicleId){
     const car=state.vehicles.find(v=>v.id===state.county.parked?.id);
     if (car) mapSign('car', x(car.x), z(car.z), 17);
+  }
+  for(const r of regions){
+    const b=r.bounds;if(!full&&(p.x<b.minX-span||p.x>b.maxX+span||p.z<b.minZ-span||p.z>b.maxZ+span))continue;
+    ctx.fillStyle=r.id==='upper'?'#444a40':r.id==='saltmere'?'#4d524f':'#45464a';ctx.fillRect(x(b.minX),z(b.minZ),(b.maxX-b.minX)*scale,(b.maxZ-b.minZ)*scale);
+    for(const road of r.roads){ctx.strokeStyle=road.surface==='gravel'?'#8d8877':'#a1a4a0';ctx.lineWidth=Math.max(.75,road.width*scale);ctx.beginPath();road.nodes.forEach((pt,i)=>i?ctx.lineTo(x(pt.x),z(pt.z)):ctx.moveTo(x(pt.x),z(pt.z)));ctx.stroke();}
+    if(!full)for(const lot of r.lots){if(Math.abs(lot.x-p.x)>span||Math.abs(lot.z-p.z)>span)continue;ctx.fillStyle=lot.sign?'#827e71':'#606163';ctx.fillRect(x(lot.x-lot.width/2),z(lot.z-lot.depth/2),lot.width*scale,lot.depth*scale);}
+    if(full){ctx.font='bold '+Math.max(10,11*symbolScale)+'px sans-serif';ctx.textAlign='center';ctx.fillStyle='#ece4d2';ctx.fillText(r.name.toUpperCase(),x((b.minX+b.maxX)/2),z((b.minZ+b.maxZ)/2));ctx.textAlign='left';}
+  }
+  for(const gate of GATEWAYS.filter(g=>regions.some(r=>r.id===g.region))){ctx.lineWidth=Math.max(1,gate.road.width*scale);ctx.strokeStyle='#d3be8e';ctx.beginPath();gate.road.nodes.forEach((p,i)=>i?ctx.lineTo(x(p.x),z(p.z)):ctx.moveTo(x(p.x),z(p.z)));ctx.stroke();}
+  for(const gate of GATEWAYS){
+    if(regions.some(r=>r.id===gate.region)||!(gate.from==='vesper'||gate.from==='county'&&pass||regions.some(r=>r.id===gate.from)))continue;
+    if(!full&&Math.hypot(gate.limit.x-p.x,gate.limit.z-p.z)>span)continue;
+    const gx=x(gate.limit.x),gz=z(gate.limit.z),size=full?4:6;
+    ctx.strokeStyle='#e3a86d';ctx.lineWidth=2;ctx.beginPath();ctx.moveTo(gx-size,gz-size*.55);ctx.lineTo(gx+size,gz+size*.55);ctx.moveTo(gx-size,gz+size*.55);ctx.lineTo(gx+size,gz-size*.55);ctx.stroke();
   }
   if (state.campaign.stage === 'm02_choice') {
     const receiving = CAMPAIGN_LOCATIONS.cargoDropoff;
@@ -362,7 +406,7 @@ export function drawMap(canvas: HTMLCanvasElement, state: GameState, route: Worl
       ctx.fillStyle = '#b8d3cb'; ctx.fillText('VESPER GENERAL', sx + 13 * symbolScale, sz + 3 * symbolScale); ctx.restore();
     }
   }
-  for (const job of CITY_CONTRACTS) {
+  for (const job of contractsForStage(regions.length)) {
     const selected = state.city?.active?.contractId === job.id;
     if (!full && Math.hypot(job.start.x - p.x, job.start.z - p.z) > span) continue;
     mapSign('cash', x(job.start.x), z(job.start.z), selected ? 22 : 16, selected ? '#ff98af' : '#dbdbde');

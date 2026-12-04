@@ -1,4 +1,4 @@
-import { PLACES, REPO_CAR, SUPPLIER_TRUCK, dist, storyStops, type PlaceId } from '../../game/people-like-us';
+import { PLACES, REPO_CAR, SUPPLIER_TRUCK, dist, relayOwner, storyStops, type PlaceId } from '../../game/people-like-us';
 import { clearFootSegment } from '../../game/core/foot-navigation';
 import { activeVehicle, interactionPrompt } from '../../game/core/simulation';
 import type { GameInput, GameState, Vec2, VehicleState } from '../../game/core/types';
@@ -60,7 +60,7 @@ function* fight(s:GameState):Inputs {
   requirePlay(!actors(s).length,'Combat did not resolve',s);
 }
 function* roadStop(s:GameState,key:PlaceId,pick:boolean):Inputs {
-  const car=activeVehicle(s)??s.vehicles.find(v=>v.id==='m01-recovery')!;
+  const car=activeVehicle(s)??s.vehicles.find(v=>v.id===(s.protagonists.active==='kian'?'m07-reva-wagon':'m01-recovery')&&!v.driver)??s.vehicles.find(v=>v.id==='m07-house-car'&&!v.driver);
   requirePlay(car,'No suitable story transport',s);
   parkAtCurb(s,car,PLACES[key]);
   if (!activeVehicle(s)) yield* enter(s,car);
@@ -182,9 +182,16 @@ export function* driveDelivery(s:GameState,key:PlaceId):Inputs {
 export function* playStoryBeat(s:GameState,route:Route):Inputs {
   const before=s.story.stage;
   if (before==='done')return;
+  const owner=relayOwner(s.story);
+  if(owner&&owner!==s.protagonists.active){
+    for(let i=0;i<120&&Math.abs(activeVehicle(s)?.speed??0)>.65;i++)yield {brake:1};
+    yield* press();
+    requirePlay(s.protagonists.active===owner,'Driver handoff failed: '+s.wanted.phase+' / '+(s.events.at(-1)?.text??''),s);
+  }
   let key=storyStops(s.story)[0];
   switch(before){
     case 'm06_choice': key=route==='mercer'?'order':'lease';break;
+    case 'm07_priority':key=route==='mercer'?'singerSlip':'workerSlip';break;
     case 'm07_pick': if (!s.story.fares)key=route==='mercer'?'nia':'kit';break;
     case 'm09_rack': key=route==='mercer'?'key':'ticket';break;
     case 'm09_choice': key=route==='mercer'?'niaDoor':'selDoor';break;

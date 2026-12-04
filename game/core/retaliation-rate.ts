@@ -1,3 +1,6 @@
+import { inheritRegionalAccess } from '../regions/world';
+import { highView, isBoardingHigh } from './high-water';
+import { PLACES } from '../regions/chapter';
 import { DOCK, RATE_STAGES, WATCH_POSTS, isCrownWatch, freightValue, gateStops, newRate, rateAvailable, yardFloorFor, type DockStop, type Gate, type RateStage } from '../retaliation-rate';
 import { atDockThreshold, YARD, YARD_RAILS } from '../m11-yard';
 import { clearFootSegment, FOOT_RADIUS } from './foot-navigation';
@@ -294,23 +297,34 @@ export function rateView(s:GameState):NightView|null {
 // Floor dimensions of the authored Crown scene pieces in render/night-props.
 // Objective rings, signs and route paint occupy no floor space.
 const dockFootprints: Partial<Record<NightPropView['kind'], readonly [number, number, number]>> = {
+  citymodel:[4.65,3.05,2.4],dinner:[3.5,1.8,1.4],carbon:[1.82,1.18,1.2],broadcastcase:[1.34,.92,.9],coatrack:[1.5,.9,1.9],console:[1.5,1,1.6],phone:[1.1,.8,2.4],
   contact: [.84, .66, 1.78], invoice: [1.87, 1.14, 1.12], bell: [1.2, .93, 1.7],
   lamp: [.72, .84, 2.5], cashbox: [1.52, .99, .65], crate: [1.73, 1.58, 1.21],
   stretcher: [1.17, 2.55, 1.28], shutter: [3.47, .58, 2.8],
 };
 
+/** The clinic, freight desk and motor pool remain on the street in later chapters. */
+export function freightStreetProps(dock:NightView|null, high:NightView|null):NightPropView[]{
+  return [...(dock?.props??[]),...(high?.props??[])];
+}
 const dockWorlds = new WeakMap<GameState, {source: WorldDefinition; baseIndex: WorldCollisionIndex; scene: string; world: WorldDefinition}>();
 export function rateCollisionWorld(s: GameState, world: WorldDefinition): WorldDefinition {
   if (!rateAvailable(s)) return world;
   const q = s.retaliation;
   const floor=yardFloorFor(q);
-  const scene = [stageOf(s), q?.gate, s.campaign.m03Approach, q?.alarm, q?.lane, q?.share,
+  const scene = [stageOf(s),s.regional?.beat,s.highWater?.beat,s.highWater?.kitAt?.x,s.highWater?.kitAt?.z,isBoardingHigh(s),s.crownAccess?.kian,s.crownAccess?.support,s.crownAccess?.executive,s.crownAccess?.ticket, q?.gate, s.campaign.m03Approach, q?.alarm, q?.lane, q?.share,
     q?.hurt.some(id => !isCrownWatch(id)), q?.maraWait.x, q?.maraWait.z, floor?.x,floor?.z,floor?.heading].join('|');
   const cached = dockWorlds.get(s);
   if (cached && world === cached.world) world = cached.source;
   const baseIndex = worldCollisionIndex(world);
   if (cached?.baseIndex === baseIndex && cached.scene === scene) return cached.world;
   const boxes: Collider[] = [];
+  const regional=s.regional?.beat;
+  if(regional&&['approach','satchel','winch','rescue','escape','driveby'].includes(regional)){
+    const moved=regional==='rescue'||regional==='escape'||regional==='driveby';
+    boxes.push({id:'regional-yard-wreck',x:PLACES.worker.x+4.8-(moved?1.7:0),z:PLACES.worker.z-2.4,width:2.6,depth:4.1,height:1.4},
+      {id:'regional-yard-beam',x:PLACES.worker.x+1.7+(moved?1.8:0),z:PLACES.worker.z+(moved?.8:0),width:1.3,depth:4,height:.86});
+  }
   if(floor){
     boxes.push(...YARD_RAILS);
     // While the lift is operating, stepYard moves the load and tests its oriented footprint.
@@ -321,10 +335,13 @@ export function rateCollisionWorld(s: GameState, world: WorldDefinition): WorldD
         depth:YARD.pallet.length*cos+YARD.pallet.width*sin,height:1.25});
     }
   }
-  for (const p of rateView(s)?.props ?? []) {
+  for (const p of freightStreetProps(rateView(s),highView(s))) {
     const box = (part: string, dx: number, width: number, depth: number, height: number) =>
       boxes.push({id: p.id + part, x: p.x + dx, z: p.z, width, depth, height});
-    if (p.kind === 'gate') {
+    if(p.kind==='dispatchroom'){
+      boxes.push({id:p.id+'-rear',x:p.x,z:p.z-2.6,width:13,depth:.30,height:2.45});
+      for(const side of [-1,1])boxes.push({id:p.id+'-side'+side,x:p.x+side*6.35,z:p.z+1.1,width:.28,depth:7.6,height:1.44});
+    }else if (p.kind === 'gate') {
       box('-hinge', -1.6, .68, .72, 1.46);
       box('-catch', 1.67, .15, .21, 1.01);
       if (!p.progress) box('-arm', 0, 3.44, .25, 1.45);
@@ -336,6 +353,7 @@ export function rateCollisionWorld(s: GameState, world: WorldDefinition): WorldD
   // Navigation can reuse its spatial index only when every individual collider is immutable.
   for (const box of boxes) Object.freeze(box);
   const physical = boxes.length ? Object.freeze({...world, obstacles: Object.freeze([...world.obstacles, ...boxes]) as Collider[]}) : world;
+  inheritRegionalAccess(world,physical);
   dockWorlds.set(s, {source:world, baseIndex, scene, world:physical});
   return physical;
 }

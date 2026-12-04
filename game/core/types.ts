@@ -220,7 +220,7 @@ export interface GameEvent {
 }
 export interface Objective {
   business?: import('../business-types').BusinessId;
-  mission?: 'M11';
+  mission?: 'M11' | import('../high-water').HighMission | import('../regions/chapter').RegionalMission | import('../regions/act-v').ActMission | import('../regions/act-vi').StormMission | import('../regions/finale').FinaleMission;
   crime?: number;
   title: string; detail: string; target: Vec2 | null; label: string; progress: number;
   county?: 'pass' | 'coach' | 'waybill' | 'survey' | 'work';
@@ -245,10 +245,17 @@ export interface Checkpoint {
   helicopters?: VehicleSnapshot[];
   /** Additive v1 state; absent legacy saves retain each lead’s original clothes. */
   wardrobe?: import('../clothing-catalog').WardrobeState;
+  friday?: import('../friday-list').FridayState;
+  regional?: import('../regions/chapter').RegionalProgress;
   racing?: import('../street-racing-types').StreetRacingProgress;
   protagonists?: ProtagonistState;
   protagonistVehicles?: VehicleSnapshot[];
   rare?: RareState;
+  crownAccess?: import('./crown-access').CrownAccess;
+  highWater?: import('../high-water').HighWaterProgress;
+  highRide?: VehicleSnapshot;
+  inspectionCar?: VehicleSnapshot;
+  crownFleet?: VehicleSnapshot[];
   retaliation?: import('../retaliation-rate').RateProgress;
   freightTruck?: VehicleSnapshot;
   mission: MissionState; cash: number; health: number; vehicle: VehicleSnapshot;
@@ -292,9 +299,13 @@ export interface GameState {
   animals: import('./animals').AnimalWorldState;
   nutrition: import('../nutrition').NutritionState;
   wardrobe: import('../clothing-catalog').WardrobeState;
+  friday?: import('../friday-list').FridayState;
+  regional?: import('../regions/chapter').RegionalProgress;
   racing: import('../street-racing-types').StreetRacingState;
   protagonists: ProtagonistState;
   rare: RareState;
+  crownAccess?: import('./crown-access').CrownAccess;
+  highWater?: import('../high-water').HighWaterProgress;
   retaliation?: import('../retaliation-rate').RateProgress;
   yard?: import('./m11-yard').YardRehearsal;
   time: number; tick: number; seed: number; rng: number;

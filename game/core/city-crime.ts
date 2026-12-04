@@ -81,7 +81,7 @@ function protectedPoint(p: Vec2, w: WorldDefinition): boolean {
 }
 /** Offers remain available; accepting authored work cancels uncommitted street risk. */
 export function crimeAvailable(s: GameState): boolean {
-  return !s.yard && !s.safehouse.inside && !s.recoveryTimer && s.player.health > 0 && !s.city.active &&
+  return !s.regional?.storm && !s.yard && !s.safehouse.inside && !s.recoveryTimer && s.player.health > 0 && !s.city.active &&
     !s.night.active && !s.county.ride && !courtesyBusy(s) && !courtesyTalking(s) && cityCanStart(s) &&
     (!s.retaliation || s.retaliation.stage === 'done' || s.city.freeRoam) &&
     (!s.palace || s.palace.phase === 'finished');
