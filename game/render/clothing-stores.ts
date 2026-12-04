@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { CLOTHING_STORES, type ClothingStore } from '../clothing-stores';
+import { CLOTHING_OUTFITS, type ClothingOutfit } from '../clothing-catalog';
 import type { GameState, Vec2 } from '../core/types';
 import { createCharacterMesh, disposeModel, poseCharacter } from './models';
 
@@ -41,10 +42,11 @@ class Fixtures {
 }
 
 const css = (color: number) => `#${color.toString(16).padStart(6, '0')}`;
-type SignKind = 'brand' | 'label' | 'poster';
+type SignKind = 'brand' | 'label' | 'poster' | 'women' | 'men';
 function makeLettering(store: ClothingStore, lines: readonly string[], kind: SignKind): THREE.CanvasTexture {
   const p = palettes[store.style], canvas = document.createElement('canvas');
-  canvas.width = 1024; canvas.height = kind === 'poster' ? 1024 : 256;
+  const campaign = kind === 'poster' || kind === 'women' || kind === 'men';
+  canvas.width = 1024; canvas.height = campaign ? 1024 : 256;
   const ctx = canvas.getContext('2d')!, h = canvas.height, tailor = store.style === 'tailoring', street = store.style === 'streetwear';
   ctx.fillStyle = css(p.dark); ctx.fillRect(0, 0, 1024, h);
   ctx.strokeStyle = css(p.trim); ctx.lineWidth = tailor ? 3 : 5;
@@ -55,19 +57,33 @@ function makeLettering(store: ClothingStore, lines: readonly string[], kind: Sig
     for (let i = 0; i < 5; i++) ctx.fillRect(910 + i * 18, h - 64, 9, 36);
   }
   ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-  if (kind === 'poster') {
+  if (campaign) {
     ctx.fillStyle = css(p.trim); ctx.font = tailor ? '42px Georgia, serif' : '700 38px Arial, sans-serif';
     ctx.fillText(store.name.toUpperCase(), 512, 105, 870);
-    // A graphic garment silhouette gives each printed campaign a readable shape.
-    const coat = tailor || !street;
-    ctx.fillStyle = css(p.stock[street ? 1 : 0]);
+    // Paired 1998 collection prints have different silhouettes, not a recolored men's coat.
+    const feminine = kind === 'women', dress = feminine && !street, coat = tailor || !street;
+    const featured = kind === 'women' || kind === 'men' ? windowLook(store, feminine ? 'mara' : 'kian') : undefined;
+    ctx.fillStyle = css(featured?.colors.top ?? p.stock[street ? 1 : 0]);
     ctx.beginPath(); ctx.moveTo(380, 265); ctx.lineTo(285, 310); ctx.lineTo(210, 570);
-    ctx.lineTo(302, 600); ctx.lineTo(350, 442); ctx.lineTo(coat ? 320 : 352, 736);
-    ctx.lineTo(coat ? 704 : 672, 736); ctx.lineTo(674, 442); ctx.lineTo(722, 600);
+    ctx.lineTo(302, 600); ctx.lineTo(350, 442); ctx.lineTo(dress ? 395 : coat ? 320 : 352, dress ? 492 : feminine ? 550 : 736);
+    if (dress) { ctx.lineTo(296, 736); ctx.lineTo(728, 736); ctx.lineTo(629, 492); }
+    else ctx.lineTo(coat ? 704 : 672, feminine ? 550 : 736);
+    ctx.lineTo(674, 442); ctx.lineTo(722, 600);
     ctx.lineTo(814, 570); ctx.lineTo(739, 310); ctx.lineTo(644, 265); ctx.closePath(); ctx.fill();
     ctx.fillStyle = css(p.pale); ctx.beginPath(); ctx.moveTo(449, 274); ctx.lineTo(512, 386); ctx.lineTo(574, 274); ctx.closePath(); ctx.fill();
     ctx.strokeStyle = css(p.trim); ctx.lineWidth = 10; ctx.beginPath(); ctx.moveTo(512, 384); ctx.lineTo(512, 730); ctx.stroke();
-    if (street) { ctx.fillStyle = css(p.pale); ctx.fillRect(351, 488, 325, 32); }
+    if (dress) {
+      ctx.fillStyle = css(p.trim); ctx.fillRect(393, 485, 238, 20);
+      ctx.strokeStyle = css(p.pale); ctx.lineWidth = 5; ctx.strokeRect(489, 478, 46, 32);
+      for (const x of [385, 442, 582, 639]) { ctx.beginPath(); ctx.moveTo(512 + (x - 512) * .62, 516); ctx.lineTo(x, 714); ctx.stroke(); }
+    } else if (street) {
+      ctx.fillStyle = css(featured?.colors.trim ?? p.pale); ctx.fillRect(351, 488, 325, 32);
+      if (feminine) {
+        ctx.fillStyle = css(featured?.colors.trousers ?? p.dark);
+        ctx.fillRect(354, 570, 143, 166); ctx.fillRect(527, 570, 143, 166);
+        ctx.fillStyle = css(p.pale); ctx.fillRect(365, 572, 8, 160); ctx.fillRect(651, 572, 8, 160);
+      }
+    }
     else for (const x of [378, 568]) { ctx.strokeStyle = css(p.trim); ctx.strokeRect(x, 487, 83, 78); }
     lines.forEach((line, i) => { ctx.fillStyle = css(p.pale); ctx.font = `${i ? 500 : 800} ${i ? 30 : 45}px ${tailor ? 'Georgia, serif' : 'Arial, sans-serif'}`;
       ctx.fillText(line, 512, 840 + i * 60, 860); });
@@ -82,6 +98,10 @@ function makeLettering(store: ClothingStore, lines: readonly string[], kind: Sig
   }
   const texture = new THREE.CanvasTexture(canvas); texture.colorSpace = THREE.SRGBColorSpace; texture.anisotropy = 4;
   return texture;
+}
+
+function windowLook(store: ClothingStore, edit: 'mara' | 'kian'): ClothingOutfit | undefined {
+  return CLOTHING_OUTFITS.find(outfit => outfit.storeId === store.id && outfit.edit === edit);
 }
 
 /** Text is cached by wording within this set; every texture belongs to its lifetime. */
@@ -106,7 +126,7 @@ function folded(f: Fixtures, x: number, y: number, z: number, color: number, tri
   }
 }
 
-function hanging(f: Fixtures, x: number, z: number, color: number, p: Palette, style: ClothingStore['style']): void {
+function hanging(f: Fixtures, x: number, z: number, color: number, p: Palette, style: ClothingStore['style'], feminine = false): void {
   // Side-facing garments hang along a real rail. Their shoulders and hem distinguish the cuts.
   f.box(x, 2.04, z, .045, .17, .045, p.trim);
   f.box(x, 1.93, z, .8, .045, .045, p.trim);
@@ -116,37 +136,111 @@ function hanging(f: Fixtures, x: number, z: number, color: number, p: Palette, s
   f.box(x, 1.39, z + .106, .035, .78, .025, p.trim);
   if (style === 'streetwear') f.box(x, 1.32, z + .108, .62, .12, .028, p.trim);
   else for (const side of [-1, 1]) f.box(x + side * .19, 1.25, z + .11, .18, .17, .03, p.dark);
+  if (feminine && style !== 'streetwear') {
+    f.box(x, .96, z, .71, .3, .2, color);
+    f.box(x, .73, z, .82, .2, .22, color);
+    f.box(x, 1.14, z + .12, .65, .045, .025, p.trim);
+  }
 }
 
-function mannequin(f: Fixtures, x: number, z: number, p: Palette, style: ClothingStore['style'], variant: number): void {
-  const y = .36, top = p.stock[variant % p.stock.length], pants = variant % 2 ? p.dark : p.stock[(variant + 2) % p.stock.length];
-  f.box(x, y + .035, z, 1.28, .07, 1.15, p.trim);
-  // Faceless ivory forms keep the merchandise distinct from living people.
-  f.box(x, y + 2.02, z, .43, .47, .42, p.pale);
-  f.box(x, y + 1.7, z, .18, .18, .2, p.pale);
-  f.box(x, y + 1.3, z, .73, .76, .46, top);
+function footwearDisplay(f: Fixtures, x: number, y: number, z: number, color: number, sole: number, boots = false): void {
   for (const side of [-1, 1]) {
-    f.box(x + side * .2, y + .52, z, .28, .9, .33, pants);
-    f.box(x + side * .2, y + .09, z + .105, .34, .19, .58, p.dark);
-    f.box(x + side * .48, y + 1.25, z, .22, .76, .3, top, 0, 0, side * .09);
-    f.box(x + side * .51, y + .81, z, .19, .19, .22, p.pale);
+    f.box(x + side * .22, y + .06, z, .31, .10, .65, sole);
+    f.box(x + side * .22, y + .18, z - .035, .29, .18, .57, color);
+    if (boots) f.box(x + side * .22, y + .33, z - .15, .27, .3, .28, color);
+    for (let i = 0; i < 3; i++) f.box(x + side * .22, y + .28, z - .13 + i * .1, .15, .02, .035, sole);
   }
-  if (style === 'tailoring') {
-    f.box(x, y + 1.54, z + .25, .27, .36, .035, p.pale);
-    for (const side of [-1, 1]) f.box(x + side * .16, y + 1.47, z + .28, .13, .39, .045, pants, 0, 0, side * .28);
-    f.box(x, y + 1.52, z + .28, .055, .34, .03, p.trim);
-    if (variant % 2) f.box(x, y + .87, z, .77, .31, .48, top);
-  } else if (style === 'workwear') {
-    for (const side of [-1, 1]) {
-      f.box(x + side * .19, y + 1.39, z + .25, .21, .2, .05, pants);
-      f.box(x + side * .17, y + 1.7, z + .22, .17, .12, .09, p.trim, 0, 0, side * .24);
+}
+
+function displayBag(f: Fixtures, x: number, y: number, z: number, p: Palette, paper = false): void {
+  const color = paper ? p.pale : p.dark;
+  f.box(x, y + .27, z, .62, .52, .3, color);
+  f.box(x, y + .49, z, .65, .07, .33, p.trim);
+  for (const side of [-1, 1]) f.box(x + side * .17, y + .67, z, .045, .35, .05, p.trim);
+  f.box(x, y + .84, z, .37, .045, .05, p.trim);
+  f.box(x, y + .32, z + .16, .19, .13, .025, paper ? p.dark : p.trim);
+}
+
+function mannequin(f: Fixtures, x: number, z: number, p: Palette, style: ClothingStore['style'],
+  feminine: boolean, outfit?: ClothingOutfit): void {
+  const y = .36, top = outfit?.colors.top ?? p.stock[feminine ? 0 : 1];
+  const pants = outfit?.colors.trousers ?? p.dark, trim = outfit?.colors.trim ?? p.trim;
+  const shoes = outfit?.colors.shoes ?? p.dark, skirt = feminine && style !== 'streetwear';
+  const shoulder = feminine ? .65 : .79, waist = feminine ? .55 : .72;
+  f.box(x, y + .035, z, 1.28, .07, 1.15, p.trim);
+  // Faceless ivory forms display both cuts without being mistaken for another customer.
+  f.box(x, y + 2.02, z, feminine ? .4 : .44, .46, .4, p.pale);
+  f.box(x, y + 1.72, z, .18, .18, .2, p.pale);
+  f.box(x, y + 1.4, z, shoulder, .58, .43, top);
+  f.box(x, y + 1.04, z, waist, .23, .41, top);
+  for (const side of [-1, 1]) {
+    f.box(x + side * .2, y + .52, z, feminine ? .25 : .29, .87, .31, skirt ? p.pale : pants);
+    f.box(x + side * .2, y + .105, z + .1, .32, .19, .58, shoes);
+    f.box(x + side * .2, y + .03, z + .1, .33, .05, .6, style === 'streetwear' ? p.pale : p.dark);
+    f.box(x + side * (feminine ? .43 : .51), y + 1.29, z, .21, .73, .28,
+      feminine && style === 'workwear' ? trim : top, 0, 0, side * .09);
+    f.box(x + side * (feminine ? .46 : .54), y + .86, z, .18, .18, .21, p.pale);
+  }
+  if (skirt) {
+    // Three authored hem widths retain an A-line at the normal overhead game camera.
+    for (let panel = 0; panel < 3; panel++) {
+      const h = y + .99 - panel * .18, width = .65 + panel * .12;
+      f.box(x, h, z, width, .19, .47 + panel * .025, top);
+      for (const side of [-1, 1]) f.box(x + side * (width / 2 - .1), h, z + .27, .025, .18, .015, trim);
     }
-    f.box(x, y + 1.23, z + .25, .04, .69, .04, p.trim);
-    if (variant % 2) { f.box(x, y + 2.24, z, .49, .17, .46, pants); f.box(x, y + 2.16, z + .2, .5, .06, .33, pants); }
+    f.box(x, y + 1.12, z, .64, .055, .46, trim);
+    f.box(x + .09, y + 1.12, z + .245, .12, .075, .035, p.pale);
+    if (style === 'workwear') {
+      // Canal Day: oatmeal shirt beneath a rust pinafore, straps and a useful bib pocket.
+      f.box(x, y + 1.58, z + .236, .5, .27, .025, trim);
+      f.box(x, y + 1.35, z + .26, .44, .37, .035, top);
+      for (const side of [-1, 1]) {
+        f.box(x + side * .19, y + 1.57, z + .27, .075, .35, .04, top);
+        f.box(x + side * .19, y + 1.45, z + .295, .04, .04, .025, p.pale);
+        f.box(x + side * .21, y + .86, z + .29, .17, .17, .03, pants);
+        f.box(x + side * .2, y + .25, z, .3, .33, .32, shoes);
+      }
+      f.box(x, y + 1.31, z + .29, .23, .17, .035, pants);
+    } else {
+      // Last Light: a crossed wrap front and diagonal skirt seam, with quiet gold hardware.
+      f.box(x, y + 1.59, z + .23, .2, .25, .025, p.pale);
+      f.box(x + .055, y + 1.43, z + .26, .055, .48, .04, trim, 0, 0, -.48);
+      f.box(x + .04, y + .87, z + .29, .035, .48, .025, trim, 0, 0, .28);
+      f.box(x + .37, y + 1.06, z, .13, .11, .15, trim);
+    }
+  } else if (style === 'streetwear') {
+    if (feminine) {
+      // Shortwave: cropped zip track jacket, high waistband, pale trainers and side stripes.
+      f.box(x, y + 1.13, z, .67, .08, .45, trim);
+      f.box(x, y + 1.44, z + .24, .66, .11, .035, trim);
+      f.box(x, y + 1.4, z + .266, .035, .52, .02, p.pale);
+      for (const side of [-1, 1]) f.box(x + side * .32, y + .52, z, .03, .82, .23, trim);
+    } else {
+      // Touchline: broad rugby band, contrast collar and a short button placket.
+      f.box(x, y + 1.4, z, .81, .22, .46, trim);
+      for (const side of [-1, 1]) f.box(x + side * .13, y + 1.69, z + .23, .2, .12, .06, trim, 0, 0, side * .23);
+      f.box(x, y + 1.56, z + .26, .065, .24, .035, p.pale);
+    }
+  } else if (style === 'workwear') {
+    // Union Check: an oversized checked overshirt with contrast pockets and cuffs.
+    f.box(x, y + 1.04, z, .8, .2, .46, top);
+    for (const dx of [-.3, -.1, .1, .3]) f.box(x + dx, y + 1.35, z + .242, .027, .76, .018, trim);
+    for (const dy of [1.11, 1.32, 1.53]) f.box(x, y + dy, z + .255, .76, .025, .02, trim);
+    for (const side of [-1, 1]) {
+      f.box(x + side * .22, y + 1.45, z + .28, .22, .19, .035, pants);
+      f.box(x + side * .15, y + 1.7, z + .23, .18, .12, .07, trim, 0, 0, side * .24);
+      f.box(x + side * .2, y + .25, z, .3, .33, .32, shoes);
+    }
+    f.box(x, y + 1.35, z + .29, .035, .76, .02, p.pale);
   } else {
-    f.box(x, y + 1.3, z + .25, .73, .14, .045, p.trim);
-    f.box(x, y + 1.74, z - .15, .58, .2, .28, pants);
-    f.box(x, y + 1, z, .76, .08, .48, p.pale);
+    // Off Record: a fine-gauge polo, three buttons, pressed trousers and dark loafers.
+    for (const side of [-1, 1]) {
+      f.box(x + side * .14, y + 1.69, z + .23, .19, .14, .07, pants, 0, 0, side * .25);
+      f.box(x + side * .2, y + .52, z + .164, .025, .75, .015, trim);
+    }
+    f.box(x, y + 1.51, z + .23, .065, .3, .035, pants);
+    for (const h of [1.42, 1.51, 1.6]) f.box(x, y + h, z + .255, .035, .035, .025, p.pale);
+    f.box(x, y + .95, z, .75, .055, .46, pants);
   }
 }
 
@@ -177,11 +271,16 @@ function shopInterior(f: Fixtures, store: ClothingStore, p: Palette): void {
     f.box(-9.7, .14, z, 1.4, .12, .66, p.dark);
   }
   f.box(-9.7, 2.17, .15, .09, .09, 8.7, p.trim);
-  for (let i = 0; i < (tailored ? 7 : 11); i++) hanging(f, -9.7, -3.6 + i * (tailored ? 1.19 : .77), p.stock[i % p.stock.length], p, store.style);
+  for (let i = 0; i < (tailored ? 7 : 11); i++) {
+    const feminine = i < (tailored ? 3 : 5), outfit = windowLook(store, feminine ? 'mara' : 'kian');
+    hanging(f, -9.7, -3.6 + i * (tailored ? 1.19 : .77), i % 2 ? p.stock[i % p.stock.length] : outfit?.colors.top ?? p.stock[0], p, store.style, feminine);
+  }
   f.box(10.62, 1.35, -.5, 1.15, 2.6, 7.2, p.dark);
   for (const z of [-3.25, -.8, 1.65]) for (const y of [.38, 1.12, 1.86]) {
     f.box(10.05, y, z, 1.1, .09, 2.2, p.timber);
-    for (const dz of [-.65, .42]) folded(f, 10.04, y + .12, z + dz, p.stock[(Math.round(y * 4) + Math.round(z * 4) + 24) % p.stock.length], p.pale, 2);
+    if (y < .5) footwearDisplay(f, 10.04, y + .06, z, p.dark, tailored ? p.trim : p.pale, store.style === 'workwear');
+    else if (y > 1.5 && z > 0) displayBag(f, 10.04, y + .06, z, p);
+    else for (const dz of [-.65, .42]) folded(f, 10.04, y + .12, z + dz, p.stock[(Math.round(y * 4) + Math.round(z * 4) + 24) % p.stock.length], p.pale, 2);
   }
   // Low central display: stock and tickets remain readable from the overhead camera.
   for (const x of [-2.25, 1.45]) for (const z of [-.85, 1.25]) f.box(x, .46, z, .18, .82, .18, p.dark);
@@ -194,9 +293,13 @@ function shopInterior(f: Fixtures, store: ClothingStore, p: Palette): void {
   for (const side of [-1, 1]) {
     f.box(side * 7.2, .19, 6.9, 5.4, .28, 2.1, p.dark);
     f.box(side * 7.2, .342, 6.9, 5.44, .025, 2.14, p.trim);
-    mannequin(f, side * 7.2 - .7, 6.9, p, store.style, side < 0 ? 0 : 1);
+    const outfit = windowLook(store, side < 0 ? 'mara' : 'kian');
+    mannequin(f, side * 7.2 - .7, 6.9, p, store.style, side < 0, outfit);
     f.box(side * 7.2 + 1.42, .63, 6.9, .95, .56, .92, p.timber);
-    folded(f, side * 7.2 + 1.42, .96, 6.9, p.stock[side < 0 ? 2 : 3], p.trim, 2);
+    if (side < 0) displayBag(f, side * 7.2 + 1.42, .93, 6.9, p);
+    else footwearDisplay(f, side * 7.2 + 1.42, .93, 6.9, outfit?.colors.shoes ?? p.dark, p.pale, store.style === 'workwear');
+    // Paper product tickets are tilted toward the street and echo the actual catalog.
+    f.box(side * 7.2, .49, 7.73, 2.45, .035, .53, p.pale, 0, 0, 0, -.24);
   }
   // Fitting alcove, fabric curtains, mirror and a bench: open from the customer aisle.
   f.box(-4.35, 1.35, -6.45, .24, 2.7, 4.7, p.timber);
@@ -209,6 +312,15 @@ function shopInterior(f: Fixtures, store: ClothingStore, p: Palette): void {
   f.box(-7.65, 1.9, -8.548, .15, 2.59, .015, 0xd9e0cc, 0, 0, -.18);
   f.box(-6.71, 1.72, -8.546, .3, 2.26, .015, 0x839f99, 0, 0, -.18);
   folded(f, -8.5, .69, -7.48, p.stock[2], p.pale, 2);
+  // Hooks, a handed-back garment and a numbered mat keep the alcove recognizably in use.
+  f.box(-4.53, 2.03, -6.25, .12, .11, 1.95, p.trim);
+  for (const z of [-6.9, -6.2, -5.5]) {
+    f.box(-4.67, 1.98, z, .28, .045, .05, p.trim);
+    f.box(-4.79, 2.03, z, .045, .12, .05, p.trim);
+  }
+  f.box(-4.65, 1.48, -6.85, .14, .83, .55, p.stock[3]);
+  f.box(-7.4, .125, -5.8, 2.65, .035, 1.92, p.dark);
+  for (const x of [-8.6, -6.2]) f.box(x, .148, -5.8, .035, .01, 1.65, p.trim);
   // A timber till counter with a staffed service side and a paper receipt roll.
   f.box(5.7, .61, -4.8, 7, 1.12, 1.5, p.timber);
   f.box(5.7, 1.2, -4.8, 7.15, .10, 1.65, p.dark);
@@ -220,6 +332,8 @@ function shopInterior(f: Fixtures, store: ClothingStore, p: Palette): void {
   f.box(6.92, 1.275, -4.42, .72, .03, .52, p.pale);
   f.box(3.45, 1.28, -4.71, 1.35, .07, .81, p.stock[2]);
   f.box(3.45, 1.33, -4.71, .18, .04, .82, p.trim);
+  displayBag(f, 5.65, 1.26, -5.05, p, true);
+  displayBag(f, 6.42, 1.26, -5.05, p, true);
   for (let i = 0; i < 4; i++) {
     f.box(4.3 + i * 1.3, 1.7, -8.1, 1.1, .51, .64, p.pale);
     f.box(4.3 + i * 1.3, 1.98, -8.1, 1.16, .06, .69, p.trim);
@@ -235,17 +349,44 @@ function shopInterior(f: Fixtures, store: ClothingStore, p: Palette): void {
     f.box(-1.83, 1.54, -7.55, 1.3, .21, .49, p.dark);
     f.box(-2.35, 1.35, -7.55, .16, .31, .18, p.trim);
     for (const [i, color] of p.stock.entries()) f.box(-2.7 + i * .28, 1.04, -8, .17, .28, .17, color);
+    // A half-finished repair, a little drawer of patches and a chalked measuring edge.
+    f.box(-2.7, .92, -7.23, .8, .025, .64, 0x587082);
+    f.box(-2.64, .94, -7.19, .3, .015, .25, 0xa97953);
+    for (const dx of [-.12, 0, .12]) f.box(-2.64 + dx, .951, -7.19, .018, .01, .23, p.pale);
+    f.box(-.62, 1.01, -7.6, .55, .25, .6, p.pale);
+    for (let i = 0; i < 4; i++) f.box(-.8 + i * .13, 1.16, -7.6, .11, .07, .47, p.stock[i]);
+    for (let i = 0; i < 12; i++) f.box(-3.2 + i * .23, .9, -6.71, .015, .015, i % 3 ? .1 : .19, p.pale);
+    f.box(-1.06, 1.33, -7.55, .055, .34, .055, p.trim);
   } else if (street) {
     f.box(-1.5, .71, -7.65, 3.6, 1.22, 1.5, p.dark);
     for (const x of [-2.72, -.28]) { f.box(x, 1.49, -7.65, .65, .4, .75, 0x31313b); f.box(x, 1.51, -7.23, .43, .26, .04, 0x8b7e99); }
     f.box(-1.5, 1.4, -7.65, 1.1, .18, .8, p.timber);
     f.box(-1.5, 1.51, -7.65, .62, .04, .62, p.dark); f.box(-1.5, 1.54, -7.65, .18, .025, .18, p.trim);
     for (let i = 0; i < 7; i++) f.box(-2.7 + i * .32, .8, -6.86, .22, .58, .12, p.stock[i % p.stock.length]);
+    // Turntable arm, headphones and handwritten cassette labels locate STATIC in 1998.
+    f.box(-1.18, 1.56, -7.75, .055, .035, .51, p.trim, 0, -.25);
+    f.box(-1.22, 1.56, -7.48, .14, .06, .12, p.pale);
+    for (const x of [-2.73, -2.24]) f.box(x, 1.4, -7.1, .17, .18, .19, p.trim);
+    f.box(-2.49, 1.49, -7.1, .46, .055, .08, p.dark);
+    for (let i = 0; i < 4; i++) {
+      f.box(-.2 + i * .12, 1.38 + i * .04, -7.1, .55, .035, .36, p.stock[i]);
+      f.box(-.2 + i * .12, 1.401 + i * .04, -7.1, .35, .01, .1, p.pale);
+    }
   } else {
     f.box(-1.6, .85, -7.5, 3.5, .14, 1.7, p.timber);
     for (const x of [-3.05, -.15]) f.box(x, .46, -7.5, .14, .73, .14, p.trim);
     for (let i = 0; i < 5; i++) f.box(-2.8 + i * .55, .96, -7.4, .5, .05, .9, p.stock[i]);
     f.box(-1.2, 1.01, -7.48, .7, .025, .45, p.pale);
+    // Open cloth book, brass shears, a pin cushion and the tailor's tape.
+    f.box(-2.37, 1.035, -7.42, .47, .055, .77, p.pale, 0, 0, -.11);
+    f.box(-1.89, 1.035, -7.42, .47, .055, .77, p.stock[0], 0, 0, .11);
+    f.box(-.47, 1.015, -7.32, .07, .025, .64, p.trim, 0, -.32);
+    f.box(-.38, 1.015, -7.32, .07, .025, .64, p.trim, 0, .32);
+    f.box(-.7, 1.02, -8.01, .29, .13, .24, 0x795149);
+    for (const dx of [-.07, .04, .11]) { f.box(-.7 + dx, 1.13, -8.01, .015, .18, .015, p.trim); f.box(-.7 + dx, 1.23, -8.01, .045, .035, .045, p.pale); }
+    f.box(-1.27, 1.045, -7.94, .86, .025, .11, p.pale);
+    f.box(-.84, .83, -8, .11, .43, .025, p.pale);
+    for (let i = 0; i < 8; i++) f.box(-1.64 + i * .1, 1.06, -7.94, .012, .01, .08, p.dark);
   }
 }
 
@@ -283,20 +424,32 @@ function buildShop(store: ClothingStore, textures: THREE.Texture[]) {
   // A small sandwich board stays to one side of the actual approach.
   f.box(-5.2, .78, 12.5, .9, 1.45, .16, p.dark, 0, 0, 0, -.12);
   f.box(-5.2, .75, 12.8, .8, 1.4, .09, p.timber, 0, 0, 0, .16);
-  label(group, [store.style === 'tailoring' ? 'TAILORED' : store.style === 'streetwear' ? 'NEW DROP' : 'GOOD AGAIN', 'COME ON IN'],
+  label(group, [store.style === 'tailoring' ? 'COME INSIDE' : store.style === 'streetwear' ? 'NEW DROP' : 'GOOD AGAIN', 'WOMEN / MEN'],
     'label', -5.2, .87, 12.66, .86, .65, -.12);
-  const openSign = label(group, ['OPEN', 'BROWSE INSIDE'], 'label', 5.3, 2.44, 9.01, 2.1, .73, -.1);
-  const closedSign = label(group, ['BACK SOON', 'STREET MUST BE CLEAR'], 'label', 5.3, 2.44, 9.013, 2.1, .73, -.1);
+  const openSign = label(group, ['OPEN', 'BROWSE INSIDE'], 'label', 10.55, 2.24, 9.01, 1.9, .73, -.1);
+  const closedSign = label(group, ['BACK SOON', 'STREET MUST BE CLEAR'], 'label', 10.55, 2.24, 9.013, 1.9, .73, -.1);
   closedSign.visible = false;
-  const strap = store.style === 'workwear' ? 'CLOTHES / REPAIRS / EVERYDAY' : store.style === 'streetwear' ? 'BLACKGLASS / AFTER DARK' : 'TAILORING & READY TO WEAR';
+  const strap = store.style === 'workwear' ? 'WOMEN / MEN / REPAIR & REWEAR' : store.style === 'streetwear' ? 'WOMEN / MEN / BLACKGLASS 98' : 'WOMENSWEAR & MENSWEAR';
   label(canopy, [store.name.toUpperCase(), strap], 'brand', 0, 4.38, 9.17, 18.9, 1.3, -.16);
   label(group, [store.name.toUpperCase(), store.tagline.toUpperCase()], 'brand', 2, 3.68, -8.71, 16, 1.28, -.1);
-  label(group, ['FITTING ROOM'], 'label', -7.8, 3.09, -4.13, 3.5, .52, -.12);
-  label(group, [store.style === 'workwear' ? 'MADE TO GO AGAIN' : store.style === 'streetwear' ? 'AFTER THE LAST TRAIN' : 'THE EVERYDAY, CONSIDERED',
-    store.style === 'workwear' ? 'REPAIRS TAKEN AT THE COUNTER' : store.style === 'streetwear' ? 'THE LIGHTS ARE STILL ON' : 'VALE & ROW / CROWN HILL'],
-    'poster', 11.48, 2.64, 4.17, 2.3, 3, -.04, -Math.PI / 2);
+  label(group, ['FITTING ROOM', 'TRY ON / CHANGE / WEAR'], 'label', -7.8, 3.09, -4.13, 5.3, .72, -.12);
+  label(group, ['01', 'FITTING'], 'label', -7.4, .155, -5.8, 2.1, 1.18, -Math.PI / 2);
+  label(group, ['BROWSE BOTH EDITS', 'WOMEN / MEN / EVERYDAY'], 'label', -11.45, 2.95, .25, 5.9, .7, -.06, Math.PI / 2);
+  for (const side of [-1, 1]) {
+    const feminine = side < 0, outfit = windowLook(store, feminine ? 'mara' : 'kian');
+    const edit = feminine ? 'WOMENSWEAR' : 'MENSWEAR';
+    label(group, [edit, feminine ? 'THE MARA EDIT' : 'THE KIAN EDIT'], 'label', side * 7.2, 3.02, 9.015, 5.15, .65, -.16);
+    label(group, [outfit?.name.toUpperCase() ?? edit, outfit ? `${edit} / $${outfit.price}` : 'TRY IT ON INSIDE'],
+      'label', side * 7.2, .52, 7.73, 2.36, .49, -Math.PI / 2 - .24);
+    label(group, [outfit?.name.toUpperCase() ?? edit, edit + ' / AUTUMN 98'], feminine ? 'women' : 'men',
+      side * 11.48, 2.55, 4.15, 2.3, 3, -.04, side < 0 ? Math.PI / 2 : -Math.PI / 2);
+  }
   label(group, [store.style === 'workwear' ? 'REPAIR & REWEAR' : store.style === 'streetwear' ? 'LISTENING CORNER' : 'CLOTH & CUT'],
     'label', -1.55, 2.49, -8.68, 4.3, .68, -.12);
+  label(group, [store.clerk.toUpperCase(), store.style === 'workwear' ? 'REPAIRS AT THE COUNTER' : store.style === 'streetwear' ? 'ASK WHAT IS PLAYING' : 'A PERSONAL FIT'],
+    'label', 5.7, 1.03, -3.969, 3.25, .47, -.12);
+  label(group, [store.style === 'workwear' ? 'PATCHED / PRESSED / READY' : store.style === 'streetwear' ? 'A SIDE / B SIDE' : 'CLOTH NOTES / AUTUMN 98'],
+    'label', -.4, 1.09, 1.413, 1.05, .23, -.12);
   hood.box(0, 4.43, 8.8, 24.5, 1.47, .66, p.dark);
   hood.box(0, 5.18, 8.83, 24.85, .12, .98, p.trim);
   if (store.style === 'workwear') {

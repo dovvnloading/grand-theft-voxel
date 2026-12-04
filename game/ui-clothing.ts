@@ -1,4 +1,4 @@
-import { CLOTHING_OUTFITS, clothingOutfit, type ClothingOutfit } from './clothing-catalog';
+import { CLOTHING_OUTFITS, clothingOutfit, type ClothingEdit, type ClothingOutfit } from './clothing-catalog';
 import { CLOTHING_STORES, clothingStore } from './clothing-stores';
 import { clothingAccessReason, clothingOffer, clothingOwned } from './core/clothing';
 import type { GameState } from './core/types';
@@ -10,6 +10,11 @@ const money = (amount: number) => Number.isFinite(amount) ? '$' + Math.ceil(Math
 const hex = (value: number) => '#' + value.toString(16).padStart(6, '0');
 const escapeHtml = (text: string) => text.replace(/[&<>"']/g, character => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[character]!);
 const setText = (element: HTMLElement, value: string) => { if (element.textContent !== value) element.textContent = value; };
+type StyleEdit = Exclude<ClothingEdit, 'shared'> | 'all';
+const editName = (edit: ClothingEdit) => edit === 'mara' ? "Mara's edit" : edit === 'kian' ? "Kian's edit" : 'Shared essentials';
+const rackOrder = (outfit: ClothingOutfit) => outfit.id === 'original' ? 0 : outfit.edit === 'shared' ? 2 : 1;
+// Arrange the rail once. Filtering and purchases never move a focused product node.
+const FITTING_RACK = [...CLOTHING_OUTFITS].sort((a, b) => rackOrder(a) - rackOrder(b));
 
 export const clothingSymbol = `<svg class="clothing-symbol" viewBox="0 0 32 32" fill="none" aria-hidden="true"><path d="M12.5 7.5a3.5 3.5 0 1 1 5.8 2.64c-1.2.98-2.3 1.5-2.3 3.36v1l12 8a1.4 1.4 0 0 1-.8 2.6H4.8A1.4 1.4 0 0 1 4 22.5L16 14.5" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
 const brandMark = `<svg class="clothing-brand-mark" viewBox="0 0 64 64" aria-hidden="true" fill="none" stroke="currentColor">
@@ -27,28 +32,36 @@ export const clothingDialog = `<section id="clothing-screen" class="modal clothi
   <div class="clothing-address-bar"><span>${sign('pin')}<span id="clothing-address"></span></span><span id="clothing-counter-status">FITTING ROOM OPEN</span></div>
   <div class="clothing-layout">
     <aside class="clothing-catalog" aria-label="Clothing collection">
-      <nav class="clothing-tabs" aria-label="Browse clothing"><button type="button" id="clothing-collection-tab" data-action="clothing-category" data-value="collection" aria-pressed="true">Collection <span id="clothing-collection-count">6</span></button><button type="button" id="clothing-wardrobe-tab" data-action="clothing-category" data-value="wardrobe" aria-pressed="false">Your wardrobe <span id="clothing-wardrobe-count">1</span></button></nav>
-      <div class="clothing-catalog-heading"><span id="clothing-list-title">THE COLLECTION</span><span id="clothing-list-count">06 LOOKS</span></div>
+      <nav class="clothing-tabs" aria-label="Browse clothing"><button type="button" id="clothing-collection-tab" data-action="clothing-category" data-value="collection" aria-pressed="true">Collection <span id="clothing-collection-count">12</span></button><button type="button" id="clothing-wardrobe-tab" data-action="clothing-category" data-value="wardrobe" aria-pressed="false">Your wardrobe <span id="clothing-wardrobe-count">1</span></button></nav>
+      <div class="clothing-edits" role="group" aria-label="Choose a style edit. All outfits fit both characters.">
+        <button type="button" id="clothing-edit-mara" data-action="clothing-edit" data-value="mara" aria-pressed="true"><strong>Mara <i id="clothing-edit-mara-count">9</i></strong><span>WOMEN'S STYLES</span></button>
+        <button type="button" id="clothing-edit-kian" data-action="clothing-edit" data-value="kian" aria-pressed="false"><strong>Kian <i id="clothing-edit-kian-count">9</i></strong><span>MEN'S STYLES</span></button>
+        <button type="button" id="clothing-edit-all" data-action="clothing-edit" data-value="all" aria-pressed="false"><strong>All<span class="clothing-edit-full-word"> styles</span> <i id="clothing-edit-all-count">12</i></strong><span>THE FULL RAIL</span></button>
+      </div>
+      <div class="clothing-catalog-heading"><span id="clothing-list-title">MARA'S EDIT</span><span id="clothing-list-count">09 LOOKS</span></div>
       <nav id="clothing-products" class="clothing-products" aria-label="Select an outfit to try on"></nav>
-      <div class="clothing-catalog-note">${clothingSymbol}<p id="clothing-collection-note">A complete look, from collar to sole.</p><span>INDEPENDENT STORES / VESPER BAY</span></div>
+      <div class="clothing-catalog-note">${clothingSymbol}<p id="clothing-collection-note">A complete look, from collar to sole.</p><span id="clothing-edit-note">WOMEN'S STYLES + SHARED ESSENTIALS</span></div>
     </aside>
     <article class="clothing-inspection" aria-labelledby="clothing-outfit-name">
-      <header class="clothing-outfit-heading"><div><p><span id="clothing-look-number">LOOK 01 / 06</span><span id="clothing-outfit-brand"></span></p><h3 id="clothing-outfit-name"></h3></div><span id="clothing-outfit-price" class="clothing-price"></span></header>
+      <header class="clothing-outfit-heading"><div><p><span id="clothing-look-number">LOOK 01 / 09</span><span id="clothing-outfit-brand"></span></p><h3 id="clothing-outfit-name"></h3></div><span id="clothing-outfit-price" class="clothing-price"></span></header>
       <div id="clothing-inspection-scroll" class="clothing-inspection-scroll" data-scroll-panel tabindex="0" role="region" aria-label="Outfit fitting and details">
         <div class="clothing-fitting">
           <div class="clothing-stage-label"><span id="clothing-fitting-person">FITTING / MARA</span><span id="clothing-fitting-state">TRYING ON</span></div>
           <div class="clothing-mirror-rule" aria-hidden="true"></div><div id="clothing-stage-word" class="clothing-stage-word" aria-hidden="true">SHIFT</div>
           <div id="clothing-stage" class="clothing-stage" role="img" aria-label="Live outfit fitting"></div>
           <div id="clothing-stage-fallback" class="clothing-stage-fallback" hidden>${clothingSymbol}<p>The fitting mirror is unavailable.</p><span>You can still browse, buy and change outfits.</span></div>
-          <div class="clothing-turn-controls"><button type="button" data-action="clothing-turn-left" aria-label="Rotate outfit left">${sign('left')} TURN</button><span class="clothing-drag-hint">DRAG TO TURN</span><button type="button" data-action="clothing-turn-right" aria-label="Rotate outfit right">TURN ${sign('right')}</button></div>
+          <div class="clothing-turn-controls"><button type="button" data-action="clothing-turn-left" aria-label="Rotate outfit left">${sign('left')} TURN</button><div class="clothing-view-controls" role="group" aria-label="Inspect outfit"><button type="button" data-action="clothing-view" data-value="front" aria-label="View outfit from the front">FRONT</button><span aria-hidden="true">/</span><button type="button" data-action="clothing-view" data-value="back" aria-label="View outfit from the back">BACK</button></div><button type="button" data-action="clothing-turn-right" aria-label="Rotate outfit right">TURN ${sign('right')}</button></div>
           <p class="clothing-preview-note" id="clothing-preview-note">Try it on. Decide when you are ready.</p>
         </div>
         <div id="clothing-story" class="clothing-story" data-scroll-panel tabindex="0" role="region" aria-label="Outfit details">
           <div class="clothing-story-top"><span class="clothing-story-kicker">THE DETAILS</span><span id="clothing-owned-status" class="clothing-owned-status">IN STORE</span></div>
+          <div class="clothing-edit-ticket"><span id="clothing-outfit-edit">SHARED ESSENTIALS</span><span id="clothing-outfit-season">VESPER BAY / AUTUMN '98</span></div>
           <p id="clothing-outfit-description" class="clothing-outfit-description"></p>
+          <ol id="clothing-construction" class="clothing-construction" aria-label="Garment construction details"></ol>
           <dl class="clothing-specification"><div><dt>FABRIC</dt><dd id="clothing-fabric"></dd></div><div><dt>CUT &amp; FINISH</dt><dd id="clothing-cut"></dd></div><div><dt>COLORWAY</dt><dd id="clothing-colorway"></dd></div></dl>
           <div id="clothing-palette" class="clothing-palette" aria-label="Outfit colors"></div>
-          <p class="clothing-tailoring-note">Complete outfits, fitted for both leads.<br>Wear your own way through the city.</p>
+          <div class="clothing-worn-note"><span>ON THE STREET</span><p id="clothing-current-look"></p></div>
+          <p class="clothing-tailoring-note" id="clothing-tailoring-note">Complete outfits, fitted for both leads.<br>Wear your own way through the city.</p>
         </div>
       </div>
       <div class="clothing-action-dock" role="group" aria-label="Purchase or wear this outfit">
@@ -67,6 +80,7 @@ export class ClothingView {
   storeId: string = CLOTHING_STORES[0].id;
   selected = CLOTHING_OUTFITS.find(outfit => outfit.storeId === this.storeId)!.id;
   private currentCategory: 'collection' | 'wardrobe' = 'collection';
+  private currentEdit: StyleEdit = 'mara';
   private state?: GameState;
   private signature = '';
   private studio?: ClothingStudio;
@@ -80,12 +94,13 @@ export class ClothingView {
 
   constructor(private readonly refs: Record<string, HTMLElement>) {
     const list = refs['clothing-products'];
-    for (const outfit of CLOTHING_OUTFITS) {
+    for (const outfit of FITTING_RACK) {
       const row = document.createElement('button');
       row.type = 'button'; row.className = 'clothing-product-row';
       row.dataset.action = 'clothing-select'; row.dataset.value = outfit.id;
       row.setAttribute('aria-pressed', 'false');
-      row.innerHTML = `<span class="clothing-row-picture" aria-hidden="true">${outfit.silhouette === 'original' ? clothingSymbol : outfitIcon(outfit)}</span><span class="clothing-row-copy"><strong>${escapeHtml(outfit.name)}</strong><small>${escapeHtml(outfit.colorway)}</small><span class="clothing-row-state"></span></span><span class="clothing-row-price"></span>`;
+      row.dataset.edit = outfit.edit;
+      row.innerHTML = `<span class="clothing-row-picture" aria-hidden="true">${outfit.silhouette === 'original' ? clothingSymbol : outfitIcon(outfit)}</span><span class="clothing-row-copy"><span class="clothing-row-edit">${escapeHtml(editName(outfit.edit))}</span><strong>${escapeHtml(outfit.name)}</strong><small>${escapeHtml(outfit.colorway)}</small><span class="clothing-row-state"></span></span><span class="clothing-row-price"></span>`;
       this.rows.set(outfit.id, row); list.append(row);
     }
     list.addEventListener('focusin', event => {
@@ -98,15 +113,15 @@ export class ClothingView {
   open(storeId: string, state: GameState): void {
     if (!clothingStore(storeId)) return;
     this.close();
-    this.storeId = storeId; this.currentCategory = 'collection';
-    const equipped = state.wardrobe.equipped[activeProtagonist(state)];
-    this.selected = CLOTHING_OUTFITS.find(outfit => outfit.storeId === storeId && outfit.id === equipped)?.id
-      ?? CLOTHING_OUTFITS.find(outfit => outfit.storeId === storeId)!.id;
+    this.storeId = storeId; this.currentCategory = 'collection'; this.currentEdit = activeProtagonist(state);
+    const equipped = state.wardrobe.equipped[activeProtagonist(state)], outfits = this.visibleOutfits(state);
+    this.selected = outfits.find(outfit => outfit.id === equipped)?.id
+      ?? outfits.find(outfit => outfit.edit === this.currentEdit)?.id ?? outfits[0]!.id;
     this.previewFailed = false; this.lastPreview = ''; this.signature = '';
     this.refs['clothing-screen'].dataset.preview = 'ready';
     this.refs['clothing-stage'].hidden = false;
     this.refs['clothing-stage-fallback'].hidden = true;
-    for (const button of this.refs['clothing-screen'].querySelectorAll<HTMLButtonElement>('[data-action^="clothing-turn-"]')) button.hidden = false;
+    for (const button of this.refs['clothing-screen'].querySelectorAll<HTMLButtonElement>('[data-action^="clothing-turn-"], [data-action="clothing-view"]')) button.hidden = false;
     this.refs['clothing-receipt'].hidden = true;
     setText(this.refs['clothing-announcement'], '');
     this.compact = window.matchMedia('(max-width: 760px), (max-height: 540px)').matches;
@@ -114,7 +129,10 @@ export class ClothingView {
     this.refs['clothing-products'].scrollTop = this.refs['clothing-products'].scrollLeft = 0;
     this.refs['clothing-inspection-scroll'].scrollTop = this.refs['clothing-story'].scrollTop = 0;
     // Opening can precede the shared screen switch. Draw once it is visible.
-    this.previewFrame = window.requestAnimationFrame(() => { this.previewFrame = 0; if (this.state) this.render(this.state); });
+    this.previewFrame = window.requestAnimationFrame(() => {
+      this.previewFrame = 0;
+      if (this.state) { this.render(this.state); this.rows.get(this.selected)?.scrollIntoView({ block: 'nearest', inline: 'nearest' }); }
+    });
   }
 
   select(outfitId: string, state: GameState): void {
@@ -138,8 +156,22 @@ export class ClothingView {
     this.rows.get(this.selected)?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
   }
 
+  edit(edit: StyleEdit, state: GameState): void {
+    if (edit !== 'mara' && edit !== 'kian' && edit !== 'all') return;
+    this.currentEdit = edit;
+    const outfits = this.visibleOutfits(state);
+    if (!outfits.some(outfit => outfit.id === this.selected))
+      this.selected = outfits.find(outfit => outfit.edit === edit)?.id ?? outfits[0]?.id ?? this.selected;
+    this.signature = ''; this.render(state);
+    this.refs['clothing-products'].scrollTop = this.refs['clothing-products'].scrollLeft = 0;
+    this.refs['clothing-inspection-scroll'].scrollTop = this.refs['clothing-story'].scrollTop = 0;
+    this.rows.get(this.selected)?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+    setText(this.refs['clothing-announcement'], `${edit === 'all' ? 'All styles' : edit === 'mara' ? "Mara's edit" : "Kian's edit"}. ${outfits.length} looks. Fitting as ${activeProtagonist(state) === 'mara' ? 'Mara' : 'Kian'}.`);
+  }
+
   private visibleOutfits(state: GameState): readonly ClothingOutfit[] {
-    return CLOTHING_OUTFITS.filter(outfit => this.currentCategory === 'collection' ? outfit.storeId === this.storeId : clothingOwned(state, outfit.id));
+    return FITTING_RACK.filter(outfit => (this.currentCategory === 'collection' ? outfit.storeId === this.storeId : clothingOwned(state, outfit.id))
+      && (this.currentEdit === 'all' || outfit.edit === 'shared' || outfit.edit === this.currentEdit));
   }
 
   render(state: GameState): void {
@@ -149,7 +181,7 @@ export class ClothingView {
     const lead = activeProtagonist(state), person = lead === 'mara' ? 'Mara' : 'Kian';
     const access = clothingAccessReason(state, store), owned = clothingOwned(state, outfit.id);
     const wearing = state.wardrobe.equipped[lead] === outfit.id;
-    const signature = JSON.stringify([this.storeId, this.selected, this.currentCategory, lead, state.player.cash, state.wardrobe, access]);
+    const signature = JSON.stringify([this.storeId, this.selected, this.currentCategory, this.currentEdit, lead, state.player.cash, state.wardrobe, access]);
     if (signature === this.signature) { this.ensurePreview(state, outfit); return; }
     this.signature = signature;
     const focused = document.activeElement as HTMLElement | null;
@@ -164,18 +196,26 @@ export class ClothingView {
     setText(this.refs['clothing-clerk-line'], store.tagline);
     setText(this.refs['clothing-stage-word'], store.id === 'second-shift' ? 'SHIFT' : store.id === 'static' ? 'STATIC' : 'V&R');
     setText(this.refs['clothing-collection-note'], this.currentCategory === 'collection' ? store.description : 'Everything you own, at every counter. Each lead keeps their own look.');
+    setText(this.refs['clothing-edit-note'], this.currentEdit === 'all' ? 'EVERY STYLE · FITTED FOR BOTH LEADS' : this.currentEdit === 'mara' ? "WOMEN'S STYLES + SHARED ESSENTIALS" : "MEN'S STYLES + SHARED ESSENTIALS");
     const collection = CLOTHING_OUTFITS.filter(item => item.storeId === this.storeId), visible = this.visibleOutfits(state);
     setText(this.refs['clothing-collection-count'], String(collection.length));
     setText(this.refs['clothing-wardrobe-count'], String(CLOTHING_OUTFITS.filter(item => clothingOwned(state, item.id)).length));
-    setText(this.refs['clothing-list-title'], this.currentCategory === 'collection' ? 'THE COLLECTION' : 'YOUR CLOTHES');
+    setText(this.refs['clothing-list-title'], this.currentEdit === 'all' ? this.currentCategory === 'collection' ? 'THE FULL COLLECTION' : 'YOUR CLOTHES' : this.currentEdit === 'mara' ? "MARA'S EDIT" : "KIAN'S EDIT");
     setText(this.refs['clothing-list-count'], `${String(visible.length).padStart(2, '0')} ${visible.length === 1 ? 'LOOK' : 'LOOKS'}`);
     for (const tab of ['collection', 'wardrobe']) this.refs[`clothing-${tab}-tab`].setAttribute('aria-pressed', String(this.currentCategory === tab));
+    const shelf = this.currentCategory === 'collection' ? collection : CLOTHING_OUTFITS.filter(item => clothingOwned(state, item.id));
+    for (const edit of ['mara', 'kian', 'all']) {
+      const count = shelf.filter(item => edit === 'all' || item.edit === edit || item.edit === 'shared').length;
+      this.refs[`clothing-edit-${edit}`].setAttribute('aria-pressed', String(this.currentEdit === edit));
+      this.refs[`clothing-edit-${edit}`].setAttribute('aria-label', `${edit === 'all' ? 'All styles' : edit === 'mara' ? "Mara's edit, women's styles and shared essentials" : "Kian's edit, men's styles and shared essentials"}, ${count} ${count === 1 ? 'look' : 'looks'}`);
+      setText(this.refs[`clothing-edit-${edit}-count`], String(count));
+    }
     const shown = new Set(visible.map(item => item.id));
     for (const item of CLOTHING_OUTFITS) {
       const row = this.rows.get(item.id)!, isOwned = clothingOwned(state, item.id), isWearing = state.wardrobe.equipped[lead] === item.id;
       row.hidden = !shown.has(item.id);
       row.setAttribute('aria-pressed', String(item.id === this.selected));
-      row.setAttribute('aria-label', `${item.name}, ${isWearing ? `worn by ${person}` : isOwned ? 'owned' : money(item.price)}. Preview outfit.`);
+      row.setAttribute('aria-label', `${item.name}, ${editName(item.edit)}, ${isWearing ? `worn by ${person}` : isOwned ? 'owned' : money(item.price)}. Preview outfit on ${person}.`);
       setText(row.querySelector('.clothing-row-price')!, isWearing ? 'ON' : isOwned ? 'OWNED' : money(item.price));
       setText(row.querySelector('.clothing-row-state')!, isWearing ? `Wearing · ${person}` : isOwned ? 'In your wardrobe' : item.cut);
       row.classList.toggle('clothing-row-wearing', isWearing);
@@ -190,12 +230,20 @@ export class ClothingView {
     this.refs['clothing-fitting-state'].classList.toggle('clothing-is-wearing', wearing);
     setText(this.refs['clothing-preview-note'], wearing ? 'Your current look, ready for the street.' : 'Preview only. Your clothes change when you choose to wear them.');
     setText(this.refs['clothing-owned-status'], wearing ? 'WEARING' : owned ? 'OWNED' : 'IN STORE');
+    setText(this.refs['clothing-outfit-edit'], outfit.edit === 'mara' ? "MARA'S EDIT / WOMEN'S STYLES" : outfit.edit === 'kian' ? "KIAN'S EDIT / MEN'S STYLES" : outfit.id === 'original' ? 'YOUR SIGNATURE LOOK' : 'SHARED ESSENTIALS');
+    setText(this.refs['clothing-outfit-season'], outfit.id === 'original' ? 'ALWAYS IN YOUR WARDROBE' : "VESPER BAY / AUTUMN '98");
     setText(this.refs['clothing-outfit-description'], outfit.description);
+    this.refs['clothing-construction'].hidden = !outfit.details.length;
+    this.refs['clothing-construction'].innerHTML = outfit.details.map((detail, index) => `<li><span aria-hidden="true">${String(index + 1).padStart(2, '0')}</span><span>${escapeHtml(detail)}</span></li>`).join('');
     setText(this.refs['clothing-fabric'], outfit.fabric);
     setText(this.refs['clothing-cut'], outfit.cut);
     setText(this.refs['clothing-colorway'], outfit.colorway);
     this.refs['clothing-palette'].hidden = outfit.silhouette === 'original';
     this.refs['clothing-palette'].innerHTML = Object.entries(outfit.colors).map(([part, color]) => `<span><i style="--cloth-swatch:${hex(color)}" aria-hidden="true"></i><small>${part === 'top' ? 'UPPER' : part === 'trousers' ? 'LOWER' : part === 'shoes' ? 'SHOES' : 'DETAIL'}</small></span>`).join('');
+    setText(this.refs['clothing-current-look'], `${person} · ${clothingOutfit(state.wardrobe.equipped[lead])?.name ?? 'Original clothes'}`);
+    setText(this.refs['clothing-tailoring-note'], this.currentEdit !== 'all' && this.currentEdit !== lead
+      ? `Browsing ${this.currentEdit === 'mara' ? "Mara's" : "Kian's"} edit; fitting as ${person}. Every style can be worn by either lead.`
+      : 'A complete look, fitted to your character. Both leads share the wardrobe and keep their own outfit.');
     const buy = clothingOffer(state, this.storeId, outfit.id, 'buy'), equip = clothingOffer(state, this.storeId, outfit.id, 'equip'), offer = owned ? equip : buy;
     for (const [id, quote, hidden] of [['clothing-buy', buy, owned], ['clothing-equip', equip, !owned]] as const) {
       const button = this.refs[id] as HTMLButtonElement;
@@ -227,8 +275,8 @@ export class ClothingView {
     this.studio?.dispose(); this.studio = undefined; this.previewFailed = true;
     this.refs['clothing-screen'].dataset.preview = 'unavailable';
     this.refs['clothing-stage'].hidden = true; this.refs['clothing-stage-fallback'].hidden = false;
-    for (const button of this.refs['clothing-screen'].querySelectorAll<HTMLButtonElement>('[data-action^="clothing-turn-"]')) button.hidden = true;
-    if (focused?.dataset.action?.startsWith('clothing-turn-')) this.rows.get(this.selected)?.focus({ preventScroll: true });
+    for (const button of this.refs['clothing-screen'].querySelectorAll<HTMLButtonElement>('[data-action^="clothing-turn-"], [data-action="clothing-view"]')) button.hidden = true;
+    if (focused?.dataset.action?.startsWith('clothing-turn-') || focused?.dataset.action === 'clothing-view') this.rows.get(this.selected)?.focus({ preventScroll: true });
   }
 
   private resizeLayout(): void {
@@ -262,6 +310,8 @@ export class ClothingView {
 
   rotate(delta: number): void { this.studio?.rotate(delta); }
 
+  view(side: 'front' | 'back'): void { this.studio?.view(side); }
+
   close(): void {
     window.clearTimeout(this.receiptTimer); window.cancelAnimationFrame(this.previewFrame);
     this.receiptTimer = this.previewFrame = 0;
@@ -274,7 +324,38 @@ export class ClothingView {
 
 function outfitIcon(outfit: ClothingOutfit): string {
   const { top, trousers, trim, shoes } = outfit.colors;
-  const long = ['trench', 'overcoat'].includes(outfit.silhouette), hem = long ? 46 : 35;
-  const sleeve = outfit.silhouette === 'varsity' ? trim : top;
-  return `<svg viewBox="0 0 48 66" fill="none" aria-hidden="true"><path d="M16 32h16l1 26H24l-1-18-1 18h-9z" fill="${hex(trousers)}"/><path d="M13 57h10v6H11v-4zm12 0h9v6H24z" fill="${hex(shoes)}"/><path d="m14 8-7 4-5 22 7 2 6-17m19-11 7 4 5 22-7 2-6-17" fill="${hex(sleeve)}"/><path d="m14 8 7-3h6l7 3 2 ${hem - 8}H12z" fill="${hex(top)}"/><path d="m18 7 6 7 6-7M24 14v${hem - 15}" stroke="${hex(trim)}" stroke-width="1.3"/><path d="M15 24h7v5h-7zm12 0h7v5h-7z" fill="${hex(trim)}" opacity=".55"/>${outfit.silhouette === 'hoodie' ? `<path d="M17 8V4h14v4l-7 8z" fill="${hex(top)}" stroke="${hex(trim)}"/>` : ''}</svg>`;
+  const shape = outfit.silhouette;
+  const dress = ['pinafore', 'cardigan-dress', 'slip-dress', 'wrap-dress', 'satin-dress'].includes(shape);
+  const skirt = ['wrap-skirt', 'club-skirt', 'skirt-suit'].includes(shape);
+  const long = ['trench', 'overcoat', 'pea-coat', 'car-coat'].includes(shape);
+  const cropped = ['cropped-track', 'club-skirt', 'skirt-suit'].includes(shape);
+  const sleeveless = shape === 'satin-dress', straps = shape === 'slip-dress';
+  const shortSleeve = ['bowling', 'knit-polo', 'slip-dress', 'wrap-dress'].includes(shape);
+  const broad = ['hoodie', 'rugby', 'coach', 'cropped-track'].includes(shape);
+  const hem = shape === 'pea-coat' ? 39 : long ? 45 : cropped ? 29 : 35;
+  const sleeve = ['varsity', 'pinafore', 'utility', 'slip-dress', 'waistcoat'].includes(shape) ? trim : top;
+  const lower = dress || skirt
+    ? '<path d="M17 45h5v13h-5zm9 0h5v13h-5z" fill="#303038"/>'
+    : `<path d="M15 32h18l${broad ? '3' : '1'} 26H25l-1-18-1 18H${broad ? '12' : '14'}z" fill="${hex(shape === 'coverall' ? top : trousers)}"/>`;
+  const sleeves = sleeveless ? '' : shortSleeve
+    ? `<path d="m14 8-8 4-4 13 8 3 6-14m18-6 8 4 4 13-8 3-6-14" fill="${hex(sleeve)}"/>`
+    : `<path d="m14 8-7 4-5 22 7 2 6-17m19-11 7 4 5 22-7 2-6-17" fill="${hex(sleeve)}"/>`;
+  const underlayer = straps || shape === 'pinafore' ? `<path d="m14 8 7-3h6l7 3-3 18H17z" fill="${hex(trim)}"/>` : '';
+  const body = dress
+    ? `<path d="M${straps ? '18 7h3v8h6V7h3l3 19 3 28H12l3-28z' : sleeveless ? '17 8h14l1 19 7 28H9l7-28z' : '14 8l7-3h6l7 3-3 21 8 25H9l8-25z'}" fill="${hex(shape === 'cardigan-dress' ? trousers : top)}"/>`
+    : `<path d="m14 8 7-3h6l7 3 2 ${hem - 8}H12z" fill="${hex(top)}"/>`;
+  const skirtPanel = skirt ? `<path d="M15 29h18l${shape === 'skirt-suit' ? '1' : '6'} ${shape === 'club-skirt' ? '16' : '23'}H${shape === 'skirt-suit' ? '14' : '9'}z" fill="${hex(trousers)}"/><path d="M15 30h18" stroke="${hex(trim)}" stroke-width="2"/>` : '';
+  let detail = `<path d="m18 7 6 7 6-7M24 14v${hem - 15}" stroke="${hex(trim)}" stroke-width="1.3"/><path d="M15 24h7v5h-7zm12 0h7v5h-7z" fill="${hex(trim)}" opacity=".55"/>`;
+  if (shape === 'pinafore') detail = `<path d="M14 8l7-3h6l7 3-3 13H17z" fill="${hex(trim)}"/><path d="M17 8h3v8h8V8h3v21H17z" fill="${hex(top)}"/><path d="M19 15v3m10-3v3M19 23h10v7H19z" stroke="${hex(trim)}" stroke-width="1.6"/>`;
+  else if (['wrap-dress', 'wrap-skirt'].includes(shape)) detail = `<path d="m18 7 13 18-15 25M15 29h18l5 6m-7-6-1 10" stroke="${hex(trim)}" stroke-width="1.4"/>`;
+  else if (shape === 'cardigan-dress') detail = `<path d="m14 8 7-3-3 29-6 3zm20 0-7-3 3 29 6 3z" fill="${hex(top)}"/><path d="m20 8-3 23m11-23 3 23M24 16v19" stroke="${hex(trim)}" stroke-width="1.2" stroke-dasharray="2 2"/>`;
+  else if (sleeveless || straps) detail = `<path d="m18 15 6 5 6-5M17 28h14m-13 3-4 19m16-19 4 19" stroke="${hex(trim)}" stroke-width="1.25"/>${sleeveless ? `<path d="M14 8h20l5 12-5 3-5-10H19l-5 10-5-3z" fill="${hex(trim)}"/>` : ''}`;
+  else if (['skirt-suit', 'tailored', 'double-breasted', 'evening', 'waistcoat', 'pea-coat', 'car-coat'].includes(shape)) detail = `<path d="M21 6h6l-3 20z" fill="${hex(trim)}"/><path d="m17 8 4 11-4 4 7 9m7-24-4 11 4 4-7 9M15 ${hem - 5}h6m6 0h6" stroke="${hex(trim)}" stroke-width="1.2"/>${shape === 'pea-coat' || shape === 'double-breasted' ? `<path d="M20 27v9m8-9v9" stroke="${hex(trim)}" stroke-width="2" stroke-dasharray="1 3"/>` : ''}`;
+  else if (shape === 'rugby') detail = `<path d="M13 19h22v7H13zM6 20h6v6H5zm30 0h6l1 6h-7z" fill="${hex(trim)}"/><path d="m18 7 6 7 6-7M24 14v6" stroke="${hex(trim)}" stroke-width="2"/>`;
+  else if (['track', 'cropped-track', 'colorblock'].includes(shape)) detail = `<path d="M13 17h22v7H13z" fill="${hex(trim)}"/><path d="m18 7 6 7 6-7M24 14v10" stroke="${hex(trim)}" stroke-width="1.5"/><path d="m9 15-4 17m34-17 4 17" stroke="${hex(trim)}" stroke-width="2"/>`;
+  else if (shape === 'bowling') detail = `<path d="M15 10h6v23h-6zm12 0h6v23h-6z" fill="${hex(trim)}"/><path d="m18 6 6 8 6-8M24 14v19" stroke="${hex(trousers)}" stroke-width="1.3"/>`;
+  else if (shape === 'knit-polo') detail = `<path d="m17 7 7 7 7-7M24 14v8M14 32h20" stroke="${hex(trim)}" stroke-width="2"/>`;
+  else if (shape === 'coach') detail = `<path d="m18 7 6 7 6-7M24 15v18" stroke="${hex(trim)}" stroke-width="1.5" stroke-dasharray="2 2"/><path d="m15 26 5 4m8 0 5-4" stroke="${hex(trim)}" stroke-width="1.3"/>`;
+  else if (shape === 'hoodie') detail += `<path d="M17 8V4h14v4l-7 8z" fill="${hex(top)}" stroke="${hex(trim)}"/>`;
+  return `<svg viewBox="0 0 48 66" fill="none" aria-hidden="true">${lower}<path d="M14 57h9v6H11v-4zm11 0h9l3 2v4H25z" fill="${hex(shoes)}"/>${sleeves}${underlayer}${body}${skirtPanel}${detail}</svg>`;
 }

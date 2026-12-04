@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { STREET_DETAIL_DIMENSIONS, type StreetDetail } from '../city-dressing';
 import type { CityDistrictId } from '../city-content';
 import { CITY_BLOCKS, WORLD } from '../world';
-import { addressSeed } from '../urban-plan';
+import { addressSeed, blockLanes } from '../urban-plan';
 import type { CityBox } from './district-architecture';
 import { Finish, type FinishId, type RoofProfile } from './city-surfaces';
 import { dressFurnitureGrain } from './street-grain';
@@ -129,14 +129,30 @@ export function dressCityStreets(root: THREE.Group, box: CityBox, details: reado
 
     if (item.detailKind === 'cafe-table' || item.detailKind === 'parasol-table') {
       const umbrella = item.detailKind === 'parasol-table';
-      p(0, .39, 0, .18, .64, .18, iron); p(0, .13, 0, .82, .12, .70, iron);
-      octagon(0, .78, 0, 1.20, .14, 1.13, districtId === 'crown-hill' ? cream : darkWood);
+      // A cast pedestal supports an edged, six-board top. The open joints and
+      // the chair frames carry the silhouette at gameplay scale.
+      p(0, .43, 0, .14, .62, .14, iron, Finish.castIron);
+      p(0, .115, 0, .82, .09, .14, iron, Finish.castIron);
+      p(0, .115, 0, .14, .09, .70, iron, Finish.castIron);
+      octagon(0, .77, 0, 1.20, .08, 1.13, iron, Finish.castIron);
+      for (let plank = 0; plank < 6; plank++) {
+        const edge = Math.abs(plank - 2.5), length = edge > 2 ? .77 : edge > 1 ? 1.01 : 1.07;
+        const wood = plank === seed % 6 ? (districtId === 'crown-hill' ? 0x929880 : 0xaf8964) : darkWood;
+        p((plank - 2.5) * .18, .83, 0, .166, .04, length, wood, Finish.weatherboard);
+      }
       for (const s of [-1, 1]) {
         const seatX = s * .91;
-        for (const dz of [-.24, .24]) p(seatX, .24, dz, .52, .42, .055, iron);
-        p(seatX, .49, 0, .55, .11, .60, accent);
-        p(s * 1.14, .73, 0, .08, .53, .59, accent);
-        p(s * 1.14, .76, 0, .10, .09, .64, cream);
+        for (const dx of [-.215, .215]) for (const dz of [-.23, .23])
+          p(seatX + dx, .2675, dz, .06, .395, .06, iron, Finish.castIron);
+        for (const dz of [-.23, .23]) p(seatX, .455, dz, .55, .045, .06, iron, Finish.castIron);
+        for (let slat = 0; slat < 4; slat++) {
+          const replacement = slat === 2 && (seed & 7) === 0;
+          p(seatX + (slat - 1.5) * .133, .51, 0, .117, .07, .58,
+            replacement ? darkWood : accent, replacement ? Finish.weatherboard : Finish.paint);
+        }
+        for (const dz of [-.255, .255]) p(s * 1.14, .733, dz, .06, .524, .06, iron, Finish.castIron);
+        for (const y of [.765, .900]) p(s * 1.14, y, 0, .075, .09, .57, accent);
+        p(s * 1.14, .965, 0, .095, .06, .59, darkWood, Finish.weatherboard);
       }
       p(-.21, .8625, .16, .24, .025, .24, cream);
       p(-.21, .945, .16, .14, .14, .14, 0xe0d0ae); p(-.21, 1.019, .16, .10, .008, .10, 0x4c3930);
@@ -162,13 +178,29 @@ export function dressCityStreets(root: THREE.Group, box: CityBox, details: reado
       if (seed % 3 === 0) { p(.72, .59, .02, .45, .035, .35, cream); p(.72, .614, .02, .30, .012, .035, iron); }
     } else if (item.detailKind === 'planter') {
       const polished = districtId === 'crown-hill' || districtId === 'municipal-core';
-      p(0, .35, 0, w, .58, d, polished ? 0xa7a58d : 0x936c53, polished ? Finish.limestone : Finish.paint, [.91, .86, 0, 0]);
-      p(0, .67, 0, w, .13, d, polished ? cream : 0xb38d65);
-      p(0, .75, 0, w - .22, .06, d - .22, soil);
+      const stone = polished ? 0xa7a58d : 0x947b63, coping = polished ? 0xc4b79a : 0xb49a79;
+      // A real hollow trough: raised coping surrounds a lower soil bed.
+      // The previous solid lid made plants look pasted onto a closed box.
+      p(0, .11, 0, w - .08, .08, d - .06, 0x626b5c, Finish.curb);
+      for (const s of [-1, 1]) {
+        p(0, .4525, s * (d / 2 - .07), w, .605, .14, stone, Finish.curb);
+        p(s * (w / 2 - .07), .4525, 0, .14, .605, d - .28, stone, Finish.curb);
+        for (let cap = 0; cap < 4; cap++) p((cap - 1.5) * .75, .795, s * (d / 2 - .09),
+          .736, .09, .18, cap === (seed & 3) ? stone : coping, Finish.curb);
+        p(s * (w / 2 - .09), .795, 0, .18, .09, d - .36, coping, Finish.curb);
+      }
+      p(0, .75, 0, w - .30, .06, d - .30, soil);
+      for (let piece = 0; piece < 7; piece++) {
+        p(-1.16 + piece * .37, .786, -.27 + (piece % 3) * .20, .17, .018, .07,
+          piece % 2 ? 0x6a6049 : 0x797158, Finish.paint, undefined, 0, (piece % 2 ? 1 : -1) * .22);
+      }
       for (let i = 0; i < 5; i++) {
-        const px = (i - 2) * .52, py = .89 + ((seed >>> i) & 1) * .05;
-        p(px, py, -.05 + i % 2 * .12, .55, .30, .58, 0x71855e, Finish.foliage, [.65, .73, 0, 0]);
-        if (i % 2 === seed % 2) p(px + .08, 1.10, .05, .27, .12, .28, accent, Finish.flower);
+        const px = (i - 2) * .51, py = .90 + ((seed >>> i) & 1) * .06;
+        const leafy = [0x677b57, 0x7c8d62, 0x586c51][(seed + i) % 3];
+        p(px, .83, -.04 + i % 2 * .10, .08, .11, .08, 0x64694c);
+        p(px, py, -.06 + i % 2 * .12, .51, .24, .49, leafy, Finish.foliage, [.55, .71, .035, -.025]);
+        p(px + (i % 2 ? -.14 : .14), py - .045, .04, .29, .15, .40, leafy, Finish.foliage, [.46, .68, 0, 0]);
+        if (i % 2 === seed % 2) p(px + .07, py + .14, .04, .22, .10, .23, accent, Finish.flower, [.72, .70, 0, 0]);
       }
     } else if (item.detailKind === 'bicycle') {
       // Voxel rims, open wheel centers, a triangular stepped frame and a front basket.
@@ -207,14 +239,26 @@ export function dressCityStreets(root: THREE.Group, box: CityBox, details: reado
         const dx = -.84 + n * .82, dz = n === 1 ? -.29 : .28, stack = n === 1 ? 2 : 1;
         for (let level = 0; level < stack; level++) {
           const bottom = .10 + level * .42;
-          p(dx, bottom, dz, .74, .09, .63, timber);
+          p(dx, bottom, dz, .74, .09, .63, timber, Finish.weatherboard);
+          // Corner posts and separate slats leave real handle and ventilation
+          // openings; the top stock has an uneven, rounded produce silhouette.
           for (const s of [-1, 1]) {
-            p(dx + s * .34, bottom + .19, dz, .07, .37, .65, accent);
-            for (let slat = 0; slat < 2; slat++) p(dx, bottom + .10 + slat * .16, dz + s * .29, .72, .11, .07, timber);
+            for (const v of [-1, 1]) p(dx + s * .325, bottom + .19, dz + v * .27, .065, .37, .065, accent);
+            for (let slat = 0; slat < 2; slat++) {
+              p(dx, bottom + .10 + slat * .16, dz + s * .29, .72, .11, .055, timber, Finish.weatherboard);
+              p(dx + s * .34, bottom + .10 + slat * .16, dz, .055, .11, .52, timber, Finish.weatherboard);
+            }
+            for (const v of [-1, 1]) p(dx + s * .34, bottom + .335, dz + v * .19, .055, .075, .15, accent);
           }
-          p(dx, bottom + .18, dz, .59, .22, .49, soil);
-          for (const s of [-1, 1]) for (const v of [-1, 1]) p(dx + s * .14, bottom + .35, dz + v * .12, .22, .17, .21,
-            [0xb97846, 0x9eaa62, 0xc2a764][(n + seed) % 3]);
+          p(dx, bottom + .16, dz, .59, .07, .49, 0x615c45);
+          if (level === stack - 1) {
+            const produce = [0xb97846, 0x9eaa62, 0xc2a764][(n + seed) % 3];
+            for (const s of [-1, 1]) for (const v of [-1, 1]) {
+              octagon(dx + s * .145, bottom + .31 + (s === v ? .018 : 0), dz + v * .12, .225, .22, .22, produce);
+            }
+            octagon(dx + .025, bottom + .45, dz - .018, .235, .21, .235, produce);
+            p(dx + .02, bottom + .562, dz - .018, .045, .025, .05, 0x66714c);
+          }
         }
       }
       p(1.12, .32, -.40, .45, .51, .61, 0xb79b73);
@@ -268,40 +312,69 @@ export function dressCityStreets(root: THREE.Group, box: CityBox, details: reado
       for (const dx of [-.25, .25]) p(dx, .51, .40, .07, .63, .045, accent);
     }
     dressFurnitureGrain(box, item);
-    // A handful of small traces have a cause: a receipt near a table, a wood
-    // offcut by a working rack. Avoid covering every empty patch with debris.
-    if (seed % 4 === 0 && districtId !== 'crown-hill') {
-      p(w * .30, .169, d * .26, .24, .018, .37, 0xc0b899, Finish.paint, undefined, 0, .31);
-      p(w * .30, .180, d * .26, .18, .008, .04, 0x65716a, Finish.paint, undefined, 0, .31);
-    }
+    // Ground traces are supplied by street-context against the real receiver.
+    // A generic .169 m scrap here floated above the .07 m court surface.
   }
 
-  // Ground details give the quiet portions of a block a human scale without
-  // consuming any of their drivable or walkable space.
+  // Ground detail sits on the actual court/lane receiver. Existing service
+  // lanes vary in offset and direction; no painted cross is invented at the
+  // center of every parcel. A construction transition omits a mark rather
+  // than lifting it over a lower surface or drawing it through a building.
   for (const block of CITY_BLOCKS) {
     if (block.width < 50 || block.depth < 50 || block.landmarkId || block.x === -200 && block.z === 40) continue;
     const seed = addressSeed(block.id + ':ground'), industrial = block.districtId === 'breakwater' || block.districtId === 'switchyard';
     const x = block.x, z = block.z, c = block.districtId === 'crown-hill' ? 0x8c9277 : 0x717b73;
+    const lanes = blockLanes(block), park = block.districtId === 'crown-hill' && addressSeed(block.id) % 4 !== 0;
+    const nearby = WORLD.obstacles.filter(o => Math.abs(o.x - x) < (o.width + block.width) / 2
+      && Math.abs(o.z - z) < (o.depth + block.depth) / 2);
+    const ground = (color: number, px: number, pz: number, width: number, height: number, depth: number,
+      finish: FinishId = Finish.paint, angle = 0, lift = .001): boolean => {
+      const cs = Math.abs(Math.cos(angle)), sn = Math.abs(Math.sin(angle));
+      const hw = (width * cs + depth * sn) / 2, hd = (width * sn + depth * cs) / 2;
+      if (nearby.some(o => Math.abs(px - o.x) < hw + o.width / 2 + .03
+        && Math.abs(pz - o.z) < hd + o.depth / 2 + .03
+        || o.court && Math.abs(px - o.court.x) < hw + o.court.width / 2
+          && Math.abs(pz - o.court.z) < hd + o.court.depth / 2)) return false;
+      let receiver = -.1;
+      for (const sx of [-1, 0, 1]) for (const sz of [-1, 0, 1]) {
+        let surface = .07;
+        for (const lane of lanes) if (Math.abs(px + sx * hw - lane.x) <= lane.width / 2
+          && Math.abs(pz + sz * hd - lane.z) <= lane.depth / 2)
+          surface = Math.max(surface, lane.depth === block.depth ? .0955 : .1015);
+        if (park && surface === .07 || receiver > 0 && Math.abs(receiver - surface) > .001) return false;
+        receiver = surface;
+      }
+      box(color, px, receiver + lift + height / 2, pz, width, height, depth, 0, angle, finish);
+      return true;
+    };
     // Flush service channels at the cross-lane edges, with sparse inspection lids.
-    for (const side of [-1, 1]) {
-      box(industrial ? 0x4d5752 : c, x + side * 3.2, .132, z, .18, .018, 40, 0, 0, Finish.setts);
+    for (const lane of lanes.slice(0, 1)) for (const side of [-1, 1]) for (const along of [-11, 11]) {
+      const vertical = lane.depth === block.depth;
+      const across = side * ((vertical ? lane.width : lane.depth) / 2 - .15);
+      ground(industrial ? 0x4d5752 : c, lane.x + (vertical ? across : along), lane.z + (vertical ? along : across),
+        vertical ? .16 : 7, .005, vertical ? 7 : .16, Finish.castIron);
     }
-    box(0x4e5b56, x, .139, z + 9, 1.20, .025, 1.65);
-    box(0x7f8979, x, .155, z + 9, 1.04, .012, 1.49);
-    for (let i = 0; i < 4; i++) box(0x43534f, x, .164, z + 8.48 + i * .34, .84, .009, .055);
+    const service = lanes[0];
+    if (service) {
+      const px = service.x, pz = service.z;
+      if (ground(0x4e5b56, px, pz, 1.20, .008, 1.65, Finish.castIron)) {
+        ground(0x7f8979, px, pz, 1.04, .006, 1.49, Finish.castIron, 0, .009);
+        for (let i = 0; i < 4; i++) ground(0x43534f, px, pz - .52 + i * .34, .84, .004, .055, Finish.castIron, 0, .015);
+      }
+    }
     if (industrial) {
       for (const side of [-1, 1]) {
-        box(0xa18b60, x + side * 5.2, .143, z + 17, .11, .02, 8);
-        box(0xa18b60, x + side * 7.2, .143, z + 21, 4, .02, .11);
+        ground(0xa18b60, x + side * 5.2, z + 17, .11, .003, 8, Finish.roadPaint);
+        ground(0xa18b60, x + side * 7.2, z + 21, 4, .003, .11, Finish.roadPaint);
       }
-      for (let j = 0; j < 5; j++) box(0xb59c67, x - 1.8 + j * .9, .146, z - 15, .29, .02, 2.15, 0, -.4);
+      for (let j = 0; j < 5; j++) ground(0xb59c67, x - 1.8 + j * .9, z - 15, .29, .003, 2.15, Finish.roadPaint, -.4);
     } else if (block.districtId === 'low-ward' && seed % 3 === 0) {
       // Worn chalk hopscotch in a shared court, drawn as thin paint, never a prop.
       for (let j = 0; j < 6; j++) {
         const center = x + (j % 3 === 1 ? -.46 : j % 3 === 2 ? .46 : 0), cz = z - 13 + j * .95;
         for (const s of [-1, 1]) {
-          box(0xb4b3a0, center + s * .43, .145, cz, .04, .014, .85);
-          box(0xb4b3a0, center, .145, cz + s * .43, .85, .014, .04);
+          ground(0xb4b3a0, center + s * .43, cz, .04, .002, .85, Finish.roadPaint);
+          ground(0xb4b3a0, center, cz + s * .43, .85, .002, .04, Finish.roadPaint);
         }
       }
     }

@@ -11,6 +11,7 @@ export interface ClothingStore {
   readonly address: string;
   readonly position: Point;
   readonly counter: Point;
+  readonly fittingRoom: Point;
   readonly footprint: Readonly<Point & { width: number; depth: number }>;
   readonly block: Point;
   readonly approach: Point;
@@ -28,7 +29,8 @@ function store(id: ClothingStoreId, name: string, district: string, districtId: 
   const position = Object.freeze({ x, z: z + 1 }), approach = Object.freeze({ x, z: z + 31.8 });
   return Object.freeze({ id, name, district, districtId, address, clerk, tagline, description, color, style,
     block: Object.freeze({ x, z }), footprint: Object.freeze({ x, z: z - 12, width: 24, depth: 18 }),
-    position, counter: Object.freeze({ x: x + 5.7, z: z - 14.8 }), approach,
+    position, counter: Object.freeze({ x: x + 5.7, z: z - 14.8 }),
+    fittingRoom: Object.freeze({ x: x - 7.4, z: z - 17.8 }), approach,
     approachPath: Object.freeze([approach, position]),
   });
 }
@@ -37,15 +39,15 @@ function store(id: ClothingStoreId, name: string, district: string, districtId: 
 export const CLOTHING_STORES: readonly ClothingStore[] = Object.freeze([
   store('second-shift', 'Second Shift', 'Low Ward', 'low-ward', '88 Canal Row', -40, -280,
     'Alma Reed', 'Good clothes. Another working day.',
-    'Repaired denim, canvas jackets and hard-wearing layers. Alma keeps the useful things in circulation.',
+    'Pinafores, checked overshirts, repaired denim and hard-wearing layers. Alma keeps useful clothes in circulation, with a women’s and men’s rail and repairs at the back.',
     0xd0a067, 'workwear'),
   store('static', 'STATIC', 'Blackglass', 'blackglass', '36 Marquee Street', 360, -680,
     'Jules Vale', 'For the hour after.',
-    'Leather, sportswear and after-dark silhouettes, picked for the streets behind the theaters.',
+    'Cropped tracks, rugby shirts, leather and after-dark silhouettes. Women’s and men’s edits sit beside the listening corner, picked for the streets behind the theaters.',
     0xb38ec8, 'streetwear'),
   store('vale-row', 'Vale & Row', 'Crown Hill', 'crown-hill', '23 Highwater Terrace', -120, -600,
     'Edith Row', 'A quieter kind of statement.',
-    'Considered tailoring, fine wool and clean lines. A small house with a long memory for its customers.',
+    'Wrap dresses, fine-gauge polos and considered tailoring for women and men. Cloth books, quiet fittings and a long memory for the people who wear them.',
     0xc9b57c, 'tailoring'),
 ]);
 

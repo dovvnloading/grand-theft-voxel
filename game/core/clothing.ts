@@ -13,7 +13,8 @@ export interface ClothingPurchaseResult { ok: boolean; message: string; cost?: n
 export const CLOTHING_REACH = 3.8;
 const money = (value: number) => '$' + value.toLocaleString('en-US');
 const denied = (reason: string, label = 'Unavailable', price = 0): ClothingOffer => ({ allowed: false, reason, price, label });
-const interactionPoints = (store: ClothingStore) => [store.position, store.counter];
+// Browsing follows the player through the actual shop, including the fitting alcove.
+const interactionPoints = (store: ClothingStore) => [store.position, store.counter, store.fittingRoom];
 
 export function clothingOwned(state: GameState, id: string): boolean {
   return !!clothingOutfit(id) && state.wardrobe.owned.includes(id);

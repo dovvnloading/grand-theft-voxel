@@ -3,7 +3,7 @@ import { districtAt, type CityDistrictId } from '../city-content';
 import { addressSeed } from '../urban-plan';
 import { RAILWAYS, RAIL_CROSSING_PANEL_HALF_WIDTH, RAIL_CROSSING_SHOULDER_STEP, RAIL_CROSSING_PANEL_HEAD_GAP,
   railwayAt as onRailway, railwayCrossings, railwayCrossingHeadTop } from '../rail-network';
-import { STREET_CURB_EDGE, STREET_ENTRANCES, STREET_PAVEMENT_EDGE, STREET_ROAD_EDGE,
+import { STREET_CURB_EDGE, STREET_DRAINS, STREET_ENTRANCES, STREET_PAVEMENT_EDGE, STREET_ROAD_EDGE,
   streetSpans, type StreetAxis, type StreetSpan } from '../street-plan';
 import { Finish, type FinishId, type RoofProfile } from './city-surfaces';
 import type { CityBox } from './district-architecture';
@@ -27,6 +27,22 @@ const CURB_STONE: Record<CityDistrictId, readonly number[]> = {
   'crown-hill': [0x9b9d8b, 0xa0a18f, 0x969b88, 0x9d9f8e],
   'blackglass': [0x858c88, 0x8b908a, 0x828a85, 0x92958c],
 };
+
+// The walking field, its stretcher-course edging and the drainage concrete
+// have different mineral values. Broad construction bands survive the normal
+// camera; fine aggregate is supplied by their shared material finishes.
+const STREET_MINERALS: Record<CityDistrictId, readonly [number, number, number]> = {
+  breakwater: [0x939489, 0x676e66, 0x778076],
+  'low-ward': [0x9c9587, 0x796e5f, 0x85877a],
+  switchyard: [0x8a908a, 0x606d69, 0x737e76],
+  'municipal-core': [0xaaa99a, 0x747f78, 0x919689],
+  'crown-hill': [0xb2ad96, 0x888674, 0x999d8a],
+  blackglass: [0x8b9393, 0x536168, 0x77827e],
+};
+
+function streetMinerals(axis: StreetAxis, across: number, along: number): readonly [number, number, number] {
+  return STREET_MINERALS[districtAt(axis === 'x' ? along : across, axis === 'z' ? along : across)?.id ?? 'breakwater'];
+}
 
 function curbStone(axis: StreetAxis, across: number, along: number): number {
   const x = axis === 'x' ? along : across, z = axis === 'z' ? along : across;
@@ -111,12 +127,25 @@ export function buildStreetNetwork(box: CityBox, railwayAt: RailwayMask = onRail
       const curbCuts = [...junctions.map(j => [j - curbJunction, j + curbJunction] as const), ...crossingCuts, ...entryCuts,
         ...railwayCuts(axis, curbAcross, 0), ...railApproachCuts];
       const gutterCuts = [...junctions.map(j => [j - STREET_CURB_EDGE, j + STREET_CURB_EDGE] as const), ...entryCuts,
-        ...railwayCuts(axis, gutterAcross, .32)];
+        ...railwayCuts(axis, gutterAcross, .32),
+        ...STREET_DRAINS.filter(drain => drain.sideways === (axis === 'x')
+          && Math.abs((axis === 'x' ? drain.z : drain.x) - gutterAcross) < .25)
+          .map(drain => { const along = axis === 'x' ? drain.x : drain.z; return [along - 1.025, along + 1.025] as const; })];
 
       for (const [from, to] of streetSpans(start, end, gutterCuts)) {
-        // Fine material collects here; the shared asphalt finish breaks the
-        // former flat dark outline and keeps runoff continuous with the road.
-        alongBox(axis, gutterAcross, from, to, .62, ROAD_TOP, ROAD_TOP + .008, 0x35433f, Finish.asphalt);
+        // Each pour is a shallow V channel. Its center reaches the asphalt
+        // receiver; both edges rise 9 mm. Real inlet collars interrupt the pour
+        // instead of sitting on top of an uninterrupted decorative stripe.
+        const count = Math.max(1, Math.ceil((to - from) / 5.8));
+        for (let pour = 0; pour < count; pour++) {
+          const a = from + (to - from) * pour / count, b = from + (to - from) * (pour + 1) / count;
+          const mineral = streetMinerals(axis, gutterAcross, (a + b) / 2)[2];
+          for (const edge of [-1, 1]) {
+            const profile: RoofProfile = axis === 'z' ? [0, 1, edge * .5, 0] : [1, 0, 0, edge * .5];
+            alongBox(axis, gutterAcross + edge * .155, a + .012, b - .012, .31,
+              ROAD_TOP, ROAD_TOP + .009, mineral, Finish.curb, profile);
+          }
+        }
       }
       for (const [from, to] of streetSpans(start, end, curbCuts)) {
         const count = Math.max(1, Math.ceil((to - from) / 3));
@@ -133,18 +162,36 @@ export function buildStreetNetwork(box: CityBox, railwayAt: RailwayMask = onRail
       const walkCuts = [...junctions.map(j => [j - walkJunction, j + walkJunction] as const), ...entryCuts,
         ...railwayCuts(axis, walkAcross, 0), ...railApproachCuts];
       for (const [from, to] of streetSpans(start, end, walkCuts)) {
-        const breaks = [from, ...junctions.flatMap(j => [-13.5, -12, 12, 13.5].map(offset => j + offset))
+        const transitionPoints = [...junctions.flatMap(j => [-13.5, -12, 12, 13.5].map(offset => j + offset)),
+          ...railCrossings.flatMap(crossing => [-6.5, 6.5].map(offset => (axis === 'z' ? crossing.z : crossing.x) + offset))];
+        const breaks = [from, ...transitionPoints
           .filter(value => value > from && value < to), to].sort((a, b) => a - b);
         for (let i = 1; i < breaks.length; i++) {
           const a = breaks[i - 1], b = breaks[i], middle = (a + b) / 2;
           const nearest = junctions.reduce((best, value) => Math.abs(middle - value) < Math.abs(middle - best) ? value : best, junctions[0]);
           const distance = Math.abs(middle - nearest), direction = Math.sign(middle - nearest);
-          if (distance < 12) alongBox(axis, walkAcross, a, b, walkWidth, 0, LANDING_TOP, 0x849084, Finish.sidewalk);
+          const [stone, edging] = streetMinerals(axis, walkAcross, middle);
+          if (distance < 12) alongBox(axis, walkAcross, a, b, walkWidth, 0, LANDING_TOP, stone, Finish.sidewalk);
           else if (distance < 13.5) {
-            alongBox(axis, walkAcross, a, b, walkWidth, 0, LANDING_TOP, 0x798586, Finish.sidewalk);
+            alongBox(axis, walkAcross, a, b, walkWidth, 0, LANDING_TOP, stone, Finish.sidewalk);
             const ramp: RoofProfile = axis === 'x' ? [0, 1, direction * .5, 0] : [1, 0, 0, direction * .5];
-            alongBox(axis, walkAcross, a, b, walkWidth, LANDING_TOP, SIDEWALK_TOP, 0x849084, Finish.sidewalk, ramp);
-          } else alongBox(axis, walkAcross, a, b, walkWidth, 0, SIDEWALK_TOP, 0x798586, Finish.sidewalk);
+            alongBox(axis, walkAcross, a, b, walkWidth, LANDING_TOP, SIDEWALK_TOP, stone, Finish.sidewalk, ramp);
+          } else if (railCrossings.some(crossing => Math.abs(middle - (axis === 'z' ? crossing.z : crossing.x)) < 6.5)) {
+            // A full-width concrete threshold receives each rail approach;
+            // decorative edging ends before this continuous walking surface.
+            alongBox(axis, walkAcross, a, b, walkWidth, 0, SIDEWALK_TOP, stone, Finish.sidewalk);
+          } else {
+            // Actual inset edging, not coplanar decals: all three pieces meet
+            // at .18 m and own disjoint footprints. The clear walking field is
+            // 2.22 m wide; ramps and corner landings retain their full surface.
+            const kerbBand = .32, frontageBand = .46;
+            const inner = road + side * (STREET_CURB_EDGE + kerbBand / 2);
+            const outer = road + side * (STREET_PAVEMENT_EDGE - frontageBand / 2);
+            const field = road + side * (STREET_CURB_EDGE + kerbBand + (walkWidth - kerbBand - frontageBand) / 2);
+            alongBox(axis, inner, a, b, kerbBand, 0, SIDEWALK_TOP, edging, Finish.setts);
+            alongBox(axis, field, a, b, walkWidth - kerbBand - frontageBand, 0, SIDEWALK_TOP, stone, Finish.sidewalk);
+            alongBox(axis, outer, a, b, frontageBand, 0, SIDEWALK_TOP, edging, Finish.setts);
+          }
         }
       }
 

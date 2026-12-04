@@ -448,6 +448,8 @@ function handleAction(action: string, value?: string): void {
     if (action === 'clothing-close') { screen('game'); return; }
     if (action === 'clothing-select' && value) { ui.clothing.select(value, state); return; }
     if (action === 'clothing-category' && (value === 'collection' || value === 'wardrobe')) { ui.clothing.category(value, state); return; }
+    if (action === 'clothing-edit' && (value === 'mara' || value === 'kian' || value === 'all')) { ui.clothing.edit(value, state); return; }
+    if (action === 'clothing-view' && (value === 'front' || value === 'back')) { ui.clothing.view(value); return; }
     if (action === 'clothing-turn-left' || action === 'clothing-turn-right') { ui.clothing.rotate(action === 'clothing-turn-left' ? -.4 : .4); return; }
     const command = action.slice('clothing-'.length) as ClothingAction;
     if (command !== 'buy' && command !== 'equip') return;

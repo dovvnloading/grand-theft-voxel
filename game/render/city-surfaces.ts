@@ -49,6 +49,7 @@ export function cityUniforms() {
     uHarborSky: { value: new THREE.Color(0x657f95) },
     uDistrictLight: { value: null as THREE.Texture | null }, uDistrictBounds: bounds,
     uWeatherMap: { value: null as THREE.Texture | null }, uWeatherBounds: bounds,
+    uStreetAtlas: { value: null as THREE.Texture | null }, uStreetAtlasReady: { value: 0 },
     uCloudNoise: { value: null as THREE.Texture | null }, uCloudOffset: { value: new THREE.Vector2() },
     uSeason: { value: new THREE.Vector4(1, 0, 0, 0) }, uCloudShadow: { value: 0 },
     uShadowScale: { value: new THREE.Vector2(1/240, 260) }, uSunSpread: { value: .14 },
@@ -77,6 +78,32 @@ float streetJoint(float p,float width) {
 float streetHairline(float d,float width) {
   float footprint=max(.0001,fwidth(d));
   return clamp((width-d)/footprint+.5,0.,1.)-clamp((-width-d)/footprint+.5,0.,1.);
+}`;
+
+/** Four equal material swatches: asphalt/concrete above stone/repair asphalt.
+ * Color is normalized by the swatch's own mip average, so the authored city
+ * palette remains the albedo reference and texture contributes local mineral
+ * variation. Explicit gradients survive the mirrored repeat and slab offsets. */
+const streetAtlasSampler = `
+uniform sampler2D uStreetAtlas;
+uniform float uStreetAtlasReady;
+vec3 streetTextureGrad(vec2 p,vec2 cell,vec2 dx,vec2 dy) {
+  if(uStreetAtlasReady<.5) return vec3(1.);
+  float footprint=max(length(dx),length(dy));
+  vec2 repeat=mod(p,2.), mirrored=1.-abs(repeat-1.);
+  vec2 direction=1.-2.*step(vec2(1.),repeat);
+  float inset=clamp(footprint*1.25,.006,.16), span=(1.-2.*inset)*.5;
+  vec2 origin=vec2(cell.x,1.-cell.y)*.5;
+  vec2 uv=origin+vec2(inset*.5)+mirrored*span;
+  vec3 mineral=textureGrad(uStreetAtlas,uv,dx*direction*span,dy*direction*span).rgb;
+  ivec2 size=textureSize(uStreetAtlas,0);
+  float meanLevel=max(0.,floor(log2(float(min(size.x,size.y))))-1.);
+  vec3 average=textureLod(uStreetAtlas,origin+vec2(.25),meanLevel).rgb;
+  vec3 variation=clamp(mineral/max(average,vec3(.018)),vec3(.38),vec3(2.1));
+  return mix(variation,vec3(1.),smoothstep(.17,.36,footprint));
+}
+vec3 streetTexture(vec2 p,vec2 cell) {
+  return streetTextureGrad(p,cell,dFdx(p),dFdy(p));
 }`;
 
 /** Compile the actual finite road axes, not an infinite decorative street grid.
@@ -166,6 +193,7 @@ export function finishMaterial(material: THREE.MeshStandardMaterial, uniforms: C
       uniform vec3 uLeafDark, uLeafLight, uFlower, uHarborSky; uniform vec4 uSeason;
       ${bevelFrame}
       ${hashAndNoise}
+      ${streetAtlasSampler}
       ${streetCoordinates}
       ${carriagewayMask}
       ${cloudNoiseSampler}
@@ -190,6 +218,8 @@ export function finishMaterial(material: THREE.MeshStandardMaterial, uniforms: C
         float junctionClear=smoothstep(${(halfRoad + 1).toFixed(4)},${(halfRoad + 8).toFixed(4)},max(roadDistance.x,roadDistance.y));
         float age=cityNoise(ground*.049), aggregate=streetGrain(ground*1.38+17.3);
         float mineral=streetGrain(ground*11.7+43.1);
+        vec3 mineralTexture=streetTexture(ground/4.2,vec2(0.,0.));
+        float mineralHeight=dot(mineralTexture,vec3(.2126,.7152,.0722))-1.;
         float travel=cityNoise(vec2(course.y*.073,dot(ground-road,vec2(.031,.047))));
         float axle=abs(abs(course.x)-${(halfRoad * .4786).toFixed(4)});
         float tyres=(1.-smoothstep(.16,.57,abs(axle-.90)))*roadMask*junctionClear*(.56+.44*travel);
@@ -208,12 +238,18 @@ export function finishMaterial(material: THREE.MeshStandardMaterial, uniforms: C
           *roadMask*junctionClear*(.62+.38*cityNoise(ground*.43));
         standing=standingWater(ground,uWet,site.a)*openSky;
         wetFilm=uWet*(.26+.20*aggregate)+standing*.52;
-        relief=(.011*aggregate+.0035*mineral)*(1.-.88*wetFilm)*(1.-.35*tyres);
+        relief=(mix(.011,.004,uStreetAtlasReady)*aggregate+.0035*mineral+.012*mineralHeight)
+          *(1.-.88*wetFilm)*(1.-.35*tyres);
         diffuseColor.rgb*=.90+.16*age+.085*(aggregate-.5)+.052*(mineral-.5);
+        diffuseColor.rgb*=mix(vec3(1.),mineralTexture,.84);
+        // Adjacent paving-machine runs age differently; their long, quiet
+        // value change reads before the small aggregate at the driving camera.
+        float lift=cityNoise(vec2(course.y*.013,dot(ground-road,vec2(.031,.047))+sign(course.x)*11.7));
+        diffuseColor.rgb*=1.+(lift-.5)*.16*roadMask*junctionClear;
         diffuseColor.rgb*=1.-.075*tyres-.032*turning-.025*braking;
         diffuseColor.rgb*=mix(vec3(1.),vec3(1.17,1.12,1.035),edge*.52);
         diffuseColor.rgb*=1.-.46*wetFilm;
-        surfaceRoughness=.91-.15*tyres-.060*turning-.035*braking+.035*edge+.045*(aggregate-.5);
+        surfaceRoughness=.91-.15*tyres-.060*turning-.035*braking+.035*edge+.045*(aggregate-.5)-.065*mineralHeight;
         float riffle=cityNoise(ground*vec2(.62,2.6)+vec2(0.,uWeatherTime*.32));
         diffuseColor.rgb=mix(diffuseColor.rgb,uHarborSky*(.19+.085*riffle),standing*.68);
       } else if ((vFinish == 2. || vFinish == 11.) && top > .5) {
@@ -240,23 +276,36 @@ export function finishMaterial(material: THREE.MeshStandardMaterial, uniforms: C
         vec2 slab=paving/pitch;
         if(vFinish==2.) slab.x+=.5*mod(floor(slab.y),2.);
         vec2 cell=floor(slab), local=fract(slab), cellKey=cell+keyOffset;
-        float seam=max(streetJoint(slab.x,.008),streetJoint(slab.y,.008));
+        float seam=max(streetJoint(slab.x,.010),streetJoint(slab.y,.010));
         float age=cityHash(cellKey+18.41), tone=cityHash(cellKey+3.7);
         float wear=cityNoise(ground*.17), aggregate=streetGrain(ground*3.8+9.2);
         float pores=streetGrain(ground*13.3+72.4);
+        // Quarter-turns and offsets belong to slabs, while derivatives stay in
+        // continuous world metres rather than exploding at each slab boundary.
+        float turn=floor(cityHash(cellKey+81.7)*4.)*1.570796327;
+        mat2 textureTurn=mat2(cos(turn),-sin(turn),sin(turn),cos(turn));
+        vec2 concreteUV=paving/2.1;
+        vec3 concreteTexture=streetTextureGrad(textureTurn*concreteUV+vec2(tone,age)*13.7,
+          vec2(1.,0.),textureTurn*dFdx(concreteUV),textureTurn*dFdy(concreteUV));
+        float concreteHeight=dot(concreteTexture,vec3(.2126,.7152,.0722))-1.;
+        vec2 slabEdge=min(local,1.-local)*pitch;
+        float inset=min(slabEdge.x,slabEdge.y);
+        float arris=(1.-smoothstep(.012,.055+fwidth(inset),inset))*(1.-seam);
         float repaired=smoothstep(.68,.85,wear)*smoothstep(.21,.52,age);
         vec2 corner=step(vec2(.5),vec2(cityHash(cellKey+37.1),cityHash(cellKey+63.8)));
         float chipped=(1.-smoothstep(.025,.13,length((local-corner)*pitch)))*smoothstep(.83,.94,age);
         float line=(local.x-(.18+.51*local.y+.055*sin(local.y*8.+age*5.)))*pitch.x;
         float crack=streetHairline(line,.006)*(1.-smoothstep(.61,.87,local.y))*smoothstep(.89,.96,age)*(1.-repaired);
         float settlement=(local.x*(1.-local.x)+local.y*(1.-local.y))*(age-.5);
-        diffuseColor.rgb*=(.91+.13*tone)*(.96+.08*wear)*(1.-.22*seam-.24*chipped-.38*crack);
+        diffuseColor.rgb*=(.89+.17*tone)*(.96+.08*wear)*(1.-.40*seam-.24*chipped-.38*crack+.055*arris);
         diffuseColor.rgb*=1.+repaired*(.105+.05*tone)-.065*(aggregate-.5)+.035*(pores-.5);
+        diffuseColor.rgb*=mix(vec3(1.),concreteTexture,.67-.20*repaired);
         diffuseColor.rgb*=vec3(1.)+.024*footfall+vec3(.035,.021,-.008)*edgeDeposit;
         wetFilm=uWet*(.35+.19*seam+.09*(1.-wear)+.07*edgeDeposit-.04*footfall);
         diffuseColor.rgb*=1.-.18*wetFilm;
-        relief=(.0045*aggregate+.0015*pores)*(1.-.28*footfall)-.016*seam-.008*chipped-.009*crack+.006*settlement;
-        surfaceRoughness=.87+.055*seam-.055*repaired+.035*(1.-aggregate)-.065*footfall+.03*edgeDeposit;
+        relief=(.003*aggregate+.0015*pores+.006*concreteHeight)*(1.-.28*footfall)
+          -.018*seam-.003*arris-.008*chipped-.009*crack+.006*settlement;
+        surfaceRoughness=.87+.055*seam-.055*repaired+.035*(1.-aggregate)-.065*footfall+.03*edgeDeposit-.035*concreteHeight;
       } else if(vFinish==31. && top>.5) {
         // Cast warning tiles have an ordered dome field. Their local lattice
         // follows the physical tile, and averages into a quiet mineral surface
@@ -274,6 +323,7 @@ export function finishMaterial(material: THREE.MeshStandardMaterial, uniforms: C
         crown=mix(.062,crown,resolved)*smoothstep(.025,.06,rim);
         float grain=streetGrain(ground*9.4+37.6);
         diffuseColor.rgb*=.96+.07*(grain-.5)+.035*crown-.045*dome*(1.-crown)-.065*border;
+        diffuseColor.rgb*=mix(vec3(1.),streetTexture(ground/1.8,vec2(1.,0.)),.28);
         wetFilm=uWet*(.38+.09*(1.-dome));
         diffuseColor.rgb*=1.-.20*wetFilm;
         relief=.0045*dome*resolved+.0018*grain-.002*border;
@@ -287,13 +337,16 @@ export function finishMaterial(material: THREE.MeshStandardMaterial, uniforms: C
         float arris=(1.-smoothstep(.013,.065+fwidth(edge),edge))*top;
         vec2 stone=top>.5 ? ground : vec2(vFacade.x+vWall.w,vCityWorld.y);
         float aggregate=streetGrain(stone*4.1+13.8), pores=streetGrain(stone*15.7+62.3);
+        vec3 stoneTexture=streetTexture(stone/2.4,vec2(0.,1.));
+        float stoneHeight=dot(stoneTexture,vec3(.2126,.7152,.0722))-1.;
         float lower=(1.-smoothstep(.05,.62,(vBoxLocal.y+vBoxHalf.y)/max(.01,2.*vBoxHalf.y)))*(1.-top);
         float runoff=lower*(.075+.08*cityNoise(stone*vec2(.84,3.2)));
         diffuseColor.rgb*=.94+.085*(aggregate-.5)+.045*(pores-.5)+.07*arris-.12*joint-runoff;
+        diffuseColor.rgb*=mix(vec3(1.),stoneTexture,.63);
         wetFilm=uWet*(.30+.19*lower+.12*joint);
         diffuseColor.rgb*=1.-.19*wetFilm;
-        relief=.003*aggregate+.0013*pores-.005*joint;
-        surfaceRoughness=.88-.065*arris+.04*joint;
+        relief=.003*aggregate+.0013*pores+.006*stoneHeight-.005*joint;
+        surfaceRoughness=.88-.065*arris+.04*joint-.045*stoneHeight;
       } else if(vFinish==30.) {
         // Cast texture stays finer and quieter than the modeled grate ribs.
         // A rubbed rim reflects differently from the oxidized recessed iron.
@@ -314,15 +367,21 @@ export function finishMaterial(material: THREE.MeshStandardMaterial, uniforms: C
         float edge=length(max(q,vec2(0.)))+min(max(q.x,q.y),0.)-.045;
         float aa=clamp(fwidth(edge)*.65,.012,.075);
         float stone=1.-smoothstep(-aa,aa,edge), wear=cityHash(floor(course));
+        vec2 stoneUV=ground/1.6;
+        vec3 stoneTexture=streetTextureGrad(stoneUV+vec2(wear,cityHash(floor(course)+11.))*9.7,
+          vec2(0.,1.),dFdx(stoneUV),dFdy(stoneUV));
+        float stoneHeight=dot(stoneTexture,vec3(.2126,.7152,.0722))-1.;
         diffuseColor.rgb*=mix(.65,.87+.25*wear,stone);
-        relief=.052*(1.-smoothstep(-.10,.025,edge));
+        diffuseColor.rgb*=mix(vec3(1.),stoneTexture,.61*stone);
+        relief=.052*(1.-smoothstep(-.10,.025,edge))+.007*stoneHeight*stone;
         wetFilm=uWet*(.50+.33*(1.-stone)+.14*wear);
-        surfaceRoughness=.86+.07*(1.-stone)-.035*wear;
+        surfaceRoughness=.86+.07*(1.-stone)-.035*wear-.035*stoneHeight*stone;
       } else if (vFinish==22. && top>.5) {
         vec2 course=vBoxLocal.xz/vec2(1.52,1.15);
         course.x+=.5*mod(floor(course.y),2.);
         float joint=max(streetJoint(course.x,.014),streetJoint(course.y,.019)), grain=streetGrain(ground*3.1);
         diffuseColor.rgb*=(.86+.17*cityHash(floor(course))+.075*grain)*(1.-.27*joint);
+        diffuseColor.rgb*=mix(vec3(1.),streetTexture(ground/2.3,vec2(0.,1.)),.45);
         relief=.016*grain-.024*joint; wetFilm=uWet*(.40+.19*joint);
         surfaceRoughness=.86+.06*joint;
       } else if (vFinish == 23. && top>.5) {
@@ -346,13 +405,16 @@ export function finishMaterial(material: THREE.MeshStandardMaterial, uniforms: C
         float seal=1.-smoothstep(.022,.095+fwidth(edge),edge);
         vec2 pressed=vec2(dot(ground,vBoxAxis),dot(ground,vec2(-vBoxAxis.y,vBoxAxis.x)));
         float aggregate=streetGrain(ground*7.2+28.4), roller=streetGrain(pressed*vec2(2.1,.42)+16.3);
+        vec3 repairTexture=streetTexture(pressed/3.3,vec2(1.,1.));
+        float repairHeight=dot(repairTexture,vec3(.2126,.7152,.0722))-1.;
         vec2 road=streetOffset(ground);
         float onRoad=carriagewayMask(ground,road,vCityWorld.y);
         standing=standingWater(ground,uWet,site.a)*openSky*onRoad;
         wetFilm=uWet*(.50+.11*seal)+standing*.35;
         diffuseColor.rgb*=(.92+.09*(aggregate-.5)+.065*(roller-.5)-.16*seal)*(1.-.32*wetFilm);
-        relief=(.0045*aggregate+.002*roller-.0015*seal)*(1.-.80*wetFilm);
-        surfaceRoughness=.82-.15*seal+.035*(aggregate-.5);
+        diffuseColor.rgb*=mix(vec3(1.),repairTexture,.78*(1.-.65*seal));
+        relief=(.0045*aggregate+.002*roller+.008*repairHeight-.0015*seal)*(1.-.80*wetFilm);
+        surfaceRoughness=.82-.15*seal+.035*(aggregate-.5)-.05*repairHeight;
         diffuseColor.rgb=mix(diffuseColor.rgb,uHarborSky*.23,standing*.55);
       } else if(vFinish==25. && top>.5){
         vec2 uv=vBoxLocal.xz/max(vBoxHalf.xz,vec2(.01));
@@ -588,5 +650,5 @@ export function finishMaterial(material: THREE.MeshStandardMaterial, uniforms: C
       totalEmissiveRadiance = totalEmissiveRadiance*vColor.rgb + cityEmission;
     `);
   };
-  material.customProgramCacheKey = () => 'vesper-city-finishes-v10-used-streets';
+  material.customProgramCacheKey = () => 'vesper-city-finishes-v11-mineral-atlas';
 }

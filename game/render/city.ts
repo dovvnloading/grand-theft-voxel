@@ -5,6 +5,7 @@ import { CAMPAIGN_LOCATIONS } from '../campaign-content';
 import { CITY_LANDMARKS, HARBOR_STREET_FURNITURE, HARBOR_STREET_TREES, districtAt, ferryBoardingWindow, type CityDistrictId } from '../city-content';
 import { addressSeed, blockLanes, namedFrontages } from '../urban-plan';
 import { cityUniforms, facadeBays, finishMaterial, Finish, shapeCityVertex, type CityUniforms, type FinishId, type RoofProfile } from './city-surfaces';
+import { loadStreetAtlas } from './street-atlas';
 import { dressBuilding, type CityBox } from './district-architecture';
 import { buildNeighborhoodBuilding } from './neighborhood-buildings';
 import { accessGallery } from './building-parts';
@@ -266,6 +267,7 @@ export function createCity(scene: THREE.Scene, uniforms = cityUniforms()): CityV
   const relayLamp = new THREE.Mesh(new THREE.BoxGeometry(.58,.21,.49), new THREE.MeshBasicMaterial({color:0xf3a343}));
   relayLamp.position.set(255.6,2.54,-55.6); root.add(relayLamp);
   const surfaces: THREE.Material[] = []; const textures: THREE.Texture[] = [];
+  const disposeStreetAtlas = loadStreetAtlas(uniforms);
   const glow = glowTexture(); textures.push(glow);
   const glowGeometry = new THREE.PlaneGeometry(1, 1);
   const signGeometry = new THREE.PlaneGeometry(1, 1);
@@ -385,10 +387,10 @@ export function createCity(scene: THREE.Scene, uniforms = cityUniforms()): CityV
       const y = item.depth === block.depth ? .078 : block.landmarkId ? .08 : .084;
       b(paving, item.x, y, item.z, item.width, .035, item.depth, 0, 0, Finish.setts);
     }
-    for (let i = 0; i < 7; i++) {
-      const dx = (rand() - .5) * (block.width - 5), dz = (rand() - .5) * (block.depth - 5);
-      b(tint(surface, i % 3 ? .85 : .69), block.x + dx, .09, block.z + dz, .35 + rand() * 2, .02, .3 + rand() * 1.2, 0, 0, Finish.paving);
-    }
+    // Surface history now belongs to the paving material. The former seven
+    // raised random rectangles floated above this court; retain their random
+    // consumption so removing them does not reshuffle the city's later art.
+    for (let i = 0; i < 28; i++) rand();
   }
 
   // A shared street plan gives asphalt, kerbs and paving the same openings.
@@ -907,6 +909,7 @@ export function createCity(scene: THREE.Scene, uniforms = cityUniforms()): CityV
       mercerBay.visible = mercerSupplies;
     },
     dispose() {
+      disposeStreetAtlas();
       scene.remove(root);
       const geometries = new Set<THREE.BufferGeometry>(); const materials = new Set<THREE.Material>();
       root.traverse(object => {

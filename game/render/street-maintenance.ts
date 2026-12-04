@@ -20,6 +20,7 @@ interface RoadRepair {
 }
 
 export interface StreetMaintenanceSummary {
+  resurfacingBays: number;
   utilityCuts: number;
   loadingRepairs: number;
   pieces: number;
@@ -54,7 +55,7 @@ const overlaps = (a: Footprint, b: Footprint, gap = 0) =>
  * of a working entrance. Nothing is placed in an unrelated random road bay.
  * These millimetre-thin inlays share the existing non-shadow city batches. */
 export function buildStreetMaintenance(box: CityBox): StreetMaintenanceSummary {
-  const summary: StreetMaintenanceSummary = { utilityCuts: 0, loadingRepairs: 0, pieces: 0 };
+  const summary: StreetMaintenanceSummary = { resurfacingBays: 0, utilityCuts: 0, loadingRepairs: 0, pieces: 0 };
   const utilities = streetDetailPlan(WORLD, (x, z, margin) => railwayAt(x, z, margin) || drivewayAt(x, z, margin));
   const reserved = new Map<StreetUtility, Footprint>([
     ...utilities.covers.map(item => [item, { x: item.x, z: item.z, width: 2.45, depth: 2.45 }] as const),
@@ -94,6 +95,36 @@ export function buildStreetMaintenance(box: CityBox): StreetMaintenanceSummary {
     part(site, 0, 0, site.length, site.width, ROAD_TOP + .001, ROAD_TOP + .006, 0x2d383b, Finish.tarPatch);
     part(site, 0, 0, site.length - .08, site.width - .08,
       ROAD_TOP + .006, ROAD_TOP + .009, color, Finish.tarPatch);
+  }
+
+  // A loaded road ages in lane-sized work areas, not just isolated tiny scars.
+  // These selective reinstatements are anchored to working entrances and fit
+  // wholly between crossings. Covers, inlets and the drainage channel retain
+  // their own space. The broad silhouette remains readable while driving.
+  for (const entrance of STREET_ENTRANCES) {
+    if (entrance.pedestrian) continue;
+    const seed = addressSeed(`resurfaced-loading-bay/${entrance.id}`);
+    const across = entrance.road + entrance.side * 4.08;
+    const district = districtAt(entrance.axis === 'x' ? entrance.along : across,
+      entrance.axis === 'z' ? entrance.along : across)?.id;
+    if (!district) continue;
+    const working = district === 'breakwater' || district === 'switchyard';
+    if (seed % (working ? 5 : district === 'crown-hill' ? 17 : 11) !== 0) continue;
+    const site: RoadRepair = { axis: entrance.axis, road: entrance.road,
+      along: entrance.along + ((seed >>> 7) % 3 - 1) * 2.1,
+      across: entrance.side * 4.08, width: 3.62,
+      length: 12.5 + ((seed >>> 10) % 6) * 1.5 };
+    if (!clear(site)) continue;
+    repair(site, mixes[district][0]);
+    // The older end of the same intervention has a different mix, joined by
+    // a narrow saw cut. All of it remains inside the original bounded repair.
+    const end = seed & 32 ? 1 : -1, oldLength = 1.3 + ((seed >>> 15) % 3) * .55;
+    const joint = end * (site.length / 2 - oldLength - .10);
+    part(site, end * (site.length / 2 - oldLength / 2 - .08), 0,
+      oldLength, site.width - .16, ROAD_TOP + .009, ROAD_TOP + .011, mixes[district][1], Finish.asphalt);
+    part(site, joint, 0, .055, site.width - .12,
+      ROAD_TOP + .011, ROAD_TOP + .012, 0x293335, Finish.tarPatch);
+    occupied.push(footprint(site)); summary.resurfacingBays++;
   }
 
   for (const cover of utilities.covers) {
