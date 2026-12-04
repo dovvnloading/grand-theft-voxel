@@ -4,6 +4,7 @@ import { CLOTHING_STORES, type ClothingStore } from '../clothing-stores';
 import { CLOTHING_OUTFITS, type ClothingOutfit } from '../clothing-catalog';
 import type { GameState, Vec2 } from '../core/types';
 import { createCharacterMesh, disposeModel, poseCharacter } from './models';
+import { createHoldupAlarm, poseHoldupClerk } from './holdup-reactions';
 
 interface Palette { wall: number; dark: number; timber: number; trim: number; floor: number; pale: number; light: number; stock: readonly number[] }
 const palettes: Record<ClothingStore['style'], Palette> = {
@@ -249,9 +250,11 @@ function shopInterior(f: Fixtures, store: ClothingStore, p: Palette): void {
   // The wide middle aisles connect the door, fitting space and customer side of the counter.
   f.box(0, .035, 0, 24.1, .1, 18.1, p.floor);
   if (tailored) {
-    for (let x = -11; x <= 11; x += 1.1) {
-      f.box(x, .093, 0, 1.06, .014, 17.7, x % 2 ? 0x9e876a : 0xa99274);
-      for (const z of [-5.9, .1, 6.1]) f.box(x, .103, z + (Math.round(x) % 2) * .7, 1.06, .012, .035, p.timber);
+    const grain = [0x9e876a, 0xa28b6e, 0xa99274, 0xa08a6d];
+    for (let col = 0; col < 21; col++) {
+      const x = -11 + col * 1.1;
+      f.box(x, .093, 0, 1.06, .014, 17.7, grain[col % grain.length]);
+      for (const z of [-5.9, .1, 6.1]) f.box(x, .103, z + (col % 3) * .7, 1.06, .012, .035, p.timber);
     }
     f.box(3.25, .113, .2, 3.6, .024, 13.4, 0x56685e);
     for (const x of [1.55, 4.95]) f.box(x, .128, .2, .055, .012, 13.2, p.trim);
@@ -260,8 +263,8 @@ function shopInterior(f: Fixtures, store: ClothingStore, p: Palette): void {
       f.box(x, .093, z, 1.97, .014, 1.97, ((x + z + 19) / 2) % 2 ? 0x575360 : 0x6a6570);
     f.box(3.1, .108, 2.4, .16, .02, 11, p.trim);
   } else {
-    for (let x = -11; x <= 11; x += 2) for (let z = -8; z <= 8; z += 2)
-      f.box(x, .093, z, 1.97, .014, 1.97, (x + z) % 4 ? 0x878174 : 0x787568);
+    for (let col = 0; col < 12; col++) for (let row = 0; row < 9; row++)
+      f.box(-11 + col * 2, .093, -8 + row * 2, 1.97, .014, 1.97, (col + row) % 2 ? 0x878174 : 0x787568);
     f.box(0, .108, 6.5, 5.3, .02, 3.3, p.dark);
     for (const x of [-2.3, 2.3]) f.box(x, .123, 6.5, .065, .012, 3, p.trim);
   }
@@ -275,9 +278,17 @@ function shopInterior(f: Fixtures, store: ClothingStore, p: Palette): void {
     const feminine = i < (tailored ? 3 : 5), outfit = windowLook(store, feminine ? 'mara' : 'kian');
     hanging(f, -9.7, -3.6 + i * (tailored ? 1.19 : .77), i % 2 ? p.stock[i % p.stock.length] : outfit?.colors.top ?? p.stock[0], p, store.style, feminine);
   }
-  f.box(10.62, 1.35, -.5, 1.15, 2.6, 7.2, p.dark);
+  // Open joinery keeps the shoes, folds and bags in front of the backing.
+  // The former full-depth block swallowed the rear half of every display.
+  f.box(11.11, 1.35, -.6, .12, 2.6, 7.6, p.dark);
+  f.box(10.3, .17, -.6, 1.72, .23, 7.6, p.dark);
+  for (const z of [-4.36, -2.04, .42, 3.16])
+    f.box(10.3, 1.46, z, 1.72, 2.39, .08, p.dark);
+  for (const y of [.38, 1.12, 1.86]) {
+    f.box(10.3, y, -.6, 1.72, .09, 7.6, p.timber);
+    f.box(9.45, y + .045, -.6, .045, .10, 7.6, p.trim);
+  }
   for (const z of [-3.25, -.8, 1.65]) for (const y of [.38, 1.12, 1.86]) {
-    f.box(10.05, y, z, 1.1, .09, 2.2, p.timber);
     if (y < .5) footwearDisplay(f, 10.04, y + .06, z, p.dark, tailored ? p.trim : p.pale, store.style === 'workwear');
     else if (y > 1.5 && z > 0) displayBag(f, 10.04, y + .06, z, p);
     else for (const dz of [-.65, .42]) folded(f, 10.04, y + .12, z + dz, p.stock[(Math.round(y * 4) + Math.round(z * 4) + 24) % p.stock.length], p.pale, 2);
@@ -343,7 +354,10 @@ function shopInterior(f: Fixtures, store: ClothingStore, p: Palette): void {
   if (store.style === 'workwear') {
     // A repaired machine and spools make the promise in the window tangible.
     f.box(-1.9, .82, -7.5, 3.2, .14, 1.8, p.timber);
-    for (const x of [-3.1, -.7]) f.box(x, .43, -7.5, .13, .73, .13, p.dark);
+    for (const x of [-3.1, -.7]) {
+      for (const z of [-8.18, -6.82]) f.box(x, .43, z, .13, .73, .13, p.dark);
+      f.box(x, .3, -7.5, .10, .10, 1.46, p.dark);
+    }
     f.box(-1.8, 1, -7.5, 1.54, .14, .75, p.dark);
     f.box(-1.35, 1.3, -7.55, .4, .55, .52, p.dark);
     f.box(-1.83, 1.54, -7.55, 1.3, .21, .49, p.dark);
@@ -374,7 +388,10 @@ function shopInterior(f: Fixtures, store: ClothingStore, p: Palette): void {
     }
   } else {
     f.box(-1.6, .85, -7.5, 3.5, .14, 1.7, p.timber);
-    for (const x of [-3.05, -.15]) f.box(x, .46, -7.5, .14, .73, .14, p.trim);
+    for (const x of [-3.05, -.15]) {
+      for (const z of [-8.14, -6.86]) f.box(x, .46, z, .14, .73, .14, p.trim);
+      f.box(x, .3, -7.5, .10, .10, 1.4, p.trim);
+    }
     for (let i = 0; i < 5; i++) f.box(-2.8 + i * .55, .96, -7.4, .5, .05, .9, p.stock[i]);
     f.box(-1.2, 1.01, -7.48, .7, .025, .45, p.pale);
     // Open cloth book, brass shears, a pin cushion and the tailor's tape.
@@ -432,6 +449,9 @@ function buildShop(store: ClothingStore, textures: THREE.Texture[]) {
   const strap = store.style === 'workwear' ? 'WOMEN / MEN / REPAIR & REWEAR' : store.style === 'streetwear' ? 'WOMEN / MEN / BLACKGLASS 98' : 'WOMENSWEAR & MENSWEAR';
   label(canopy, [store.name.toUpperCase(), strap], 'brand', 0, 4.38, 9.17, 18.9, 1.3, -.16);
   label(group, [store.name.toUpperCase(), store.tagline.toUpperCase()], 'brand', 2, 3.68, -8.71, 16, 1.28, -.1);
+  f.box(10.75, 3.7, -8.66, .38, .51, .18, p.dark);
+  f.box(10.75, 3.7, -8.555, .29, .32, .045, p.trim);
+  const alarm = createHoldupAlarm(group, 10.75, 3.7, -8.495);
   label(group, ['FITTING ROOM', 'TRY ON / CHANGE / WEAR'], 'label', -7.8, 3.09, -4.13, 5.3, .72, -.12);
   label(group, ['01', 'FITTING'], 'label', -7.4, .155, -5.8, 2.1, 1.18, -Math.PI / 2);
   label(group, ['BROWSE BOTH EDITS', 'WOMEN / MEN / EVERYDAY'], 'label', -11.45, 2.95, .25, 5.9, .7, -.06, Math.PI / 2);
@@ -512,7 +532,7 @@ function buildShop(store: ClothingStore, textures: THREE.Texture[]) {
   const map = new THREE.CanvasTexture(canvas); map.colorSpace = THREE.SRGBColorSpace; textures.push(map);
   const pool = new THREE.Mesh(new THREE.PlaneGeometry(21, 22), new THREE.MeshBasicMaterial({ map, transparent: true, depthWrite: false, toneMapped: false }));
   pool.rotation.x = -Math.PI / 2; pool.position.set(0, .145, 2.8); group.add(pool);
-  return { store, group, roof, canopy, glazing, clerk, openSign, closedSign };
+  return { store, group, roof, canopy, glazing, clerk, alarm, openSign, closedSign };
 }
 
 /** Only nearby shops render. Roof and street-facing fascia clear independently for the normal camera. */
@@ -521,7 +541,7 @@ export function createClothingStores(scene: THREE.Scene) {
   const textures: THREE.Texture[] = [], shops = CLOTHING_STORES.map(store => buildShop(store, textures));
   shops.forEach(shop => root.add(shop.group));
   return {
-    update(state: GameState, focus: Vec2, title: boolean): void {
+    update(state: GameState, focus: Vec2, title: boolean, reducedMotion = false, reducedFlashes = false): void {
       root.visible = !title; if (title) return;
       for (const shop of shops) {
         shop.group.visible = Math.hypot(shop.store.position.x - focus.x, shop.store.position.z - focus.z) < 185;
@@ -532,6 +552,11 @@ export function createClothingStores(scene: THREE.Scene) {
         shop.canopy.visible = !inside; shop.glazing.visible = !inside;
         shop.openSign.visible = state.wanted.phase === 'clear'; shop.closedSign.visible = !shop.openSign.visible;
         poseCharacter(shop.clerk, state.time * .38, .014);
+        const targetId = `clothing:${shop.store.id}`;
+        const attempt = state.holdups.active?.targetId === targetId ? state.holdups.active : null;
+        const report = state.holdups.pending?.targetId === targetId;
+        if (attempt || report) poseHoldupClerk(shop.clerk, reducedMotion ? 0 : state.time, attempt?.elapsed ?? 1);
+        shop.alarm.update(state.time, report || !!attempt?.reported, reducedFlashes || reducedMotion);
       }
     },
     dispose(): void { disposeModel(root); textures.forEach(texture => texture.dispose()); },

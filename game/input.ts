@@ -28,6 +28,10 @@ export class InputController {
   inHelicopter = false;
   yardControls = false;
   continuousCommand = false;
+  /** Cash-counter context gives the command binding a deliberate held action. */
+  holdupControls = false;
+  private holdupHeld = false;
+  private holdupGesture = false;
   private touchForkAxis = 0;
   private touchLift = 0;
   private touchLiftHeld = false;
@@ -213,6 +217,7 @@ export class InputController {
     let sneak = k('sneak') || this.touch.sneak;
     let command = this.continuousCommand ? k('command') || [...this.pointers.values()].includes('command')
       : this.pressed.has(this.bindings.command) || this.touch.command;
+    let holdup = k('command') || [...this.pointers.values()].includes('holdup');
     let yardWork = this.yardControls && (k('command') || this.touchForkAxis !== 0);
     let reload = this.pressed.has(this.bindings.reload) || this.touch.reload;
     let weaponCycle = this.pressed.has(this.bindings.weaponCycle) || this.touch.weaponCycle;
@@ -263,6 +268,7 @@ export class InputController {
           dodge ||= !!buttons[1] && !this.lastButtons[1];
           sneak = lt > .35;
           command ||= !!buttons[2] && (this.continuousCommand || !this.lastButtons[2]);
+          holdup ||= !!buttons[2];
           reload ||= !!buttons[13] && !this.lastButtons[13];
           weaponCycle ||= !!buttons[15] && !this.lastButtons[15];
           if (buttons[14] && !this.lastButtons[14]) weaponSlot = 0;
@@ -304,8 +310,16 @@ export class InputController {
     this.pressed.clear();
     this.touch.interact = false; this.touch.dodge = false; this.touch.command = false; this.touch.reload = false; this.touch.weaponCycle = false; this.mouseAttackPressed = false; this.touchAttackPressed = false;
     this.horn = wasEnabled && this.enabled && horn;
-    if (!wasEnabled || !this.enabled) return { throttle: 0, steer: 0, brake: 0, handbrake: false, moveX: 0, moveZ: 0, sprint: false, interact: false, attack: false, dodge: false, sneak: false, command: false, aimX: 0, aimZ: 0 };
-    return { throttle, steer: Math.max(-1, Math.min(1, steer * this.steeringSensitivity)), brake, handbrake, lift, horn, moveX, moveZ, sprint, interact, attack, dodge, sneak, command, yardWork, aimX, aimZ, equip, reload, weaponCycle, weaponSlot };
+    if (!wasEnabled || !this.enabled) {
+      this.holdupHeld = holdup; this.holdupGesture = false;
+      return { throttle: 0, steer: 0, brake: 0, handbrake: false, moveX: 0, moveZ: 0, sprint: false, interact: false, attack: false, dodge: false, sneak: false, command: false, aimX: 0, aimZ: 0 };
+    }
+    if (!holdup) this.holdupGesture = false;
+    else if (!this.holdupHeld && this.holdupControls) this.holdupGesture = true;
+    this.holdupHeld = holdup;
+    holdup &&= this.holdupGesture;
+    if (this.holdupGesture) command = false;
+    return { throttle, steer: Math.max(-1, Math.min(1, steer * this.steeringSensitivity)), brake, handbrake, lift, horn, moveX, moveZ, sprint, interact, attack, dodge, sneak, command, holdup, yardWork, aimX, aimZ, equip, reload, weaponCycle, weaponSlot };
   }
 
   clear(): void {
@@ -315,6 +329,7 @@ export class InputController {
     this.touchLift = 0;
     this.touchLiftHeld = false;
     this.padCollectiveReleased = false;
+    this.holdupHeld = false; this.holdupGesture = false;
     this.menuDirection = null;
     this.mouseAttack = false; this.mouseAttackPressed = false; this.mouseAimHeld = false; this.mousePosition = null;
     this.touchAim = null; this.touchAttackPressed = false;

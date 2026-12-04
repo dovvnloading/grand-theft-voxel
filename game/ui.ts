@@ -9,6 +9,7 @@ import { BusinessesView } from './ui-businesses';
 import { WeaponStoreView } from './ui-weapon-store';
 import { ClothingView } from './ui-clothing';
 import { VenueUI } from './ui-venues';
+import { updateHoldupUI } from './ui-holdups';
 import { venueById } from './venues';
 import { venueObjective } from './core/venues';
 import { CLOTHING_STORES, clothingStore, type ClothingStore } from './clothing-stores';
@@ -116,7 +117,7 @@ export class GameUI {
     });
     this.racing = new RacingUI(root, () => this.onAction('race-leave'));
     this.refs['cabinet-filter'].addEventListener('change', () => { if (this.lastState) this.showCabinet(this.lastState); }, { signal: this.abort.signal });
-    const actions = { accelerate: 'ACCELERATE / FORWARD', reverse: 'BRAKE / BACK', left: 'STEER / MOVE LEFT', right: 'STEER / MOVE RIGHT', handbrake: 'HANDBRAKE / DODGE / CLIMB', interact: 'ENTER / INTERACT', sprint: 'SPRINT / FLIGHT HOVER', attack: 'FIRE / STRIKE (ALSO LEFT CLICK)', sneak: 'SNEAK / FLIGHT DESCEND', command: 'COMPANION FOLLOW / WAIT', reload: 'RELOAD', weaponCycle: 'NEXT WEAPON', locker: 'STREET WEAPON LOCKER', horn: 'HORN' };
+    const actions = { accelerate: 'ACCELERATE / FORWARD', reverse: 'BRAKE / BACK', left: 'STEER / MOVE LEFT', right: 'STEER / MOVE RIGHT', handbrake: 'HANDBRAKE / DODGE / CLIMB', interact: 'ENTER / INTERACT', sprint: 'SPRINT / FLIGHT HOVER', attack: 'FIRE / STRIKE (ALSO LEFT CLICK)', sneak: 'SNEAK / FLIGHT DESCEND', command: 'FOLLOW / WAIT / HOLD UP COUNTER', reload: 'RELOAD', weaponCycle: 'NEXT WEAPON', locker: 'STREET WEAPON LOCKER', horn: 'HORN' };
     this.refs['binding-list'].innerHTML = Object.entries(actions).map(([action, name]) => `<div><span id="bind-label-${action}">${name}</span><button data-action="bind" data-value="${action}" id="bind-${action}" aria-labelledby="bind-label-${action} bind-${action}">${keyLabel(settings.bindings[action as keyof Bindings])}</button></div>`).join('');
     root.querySelectorAll<HTMLElement>('[id^="bind-"]').forEach(el => this.refs[el.id] = el);
     root.addEventListener('click', e => {
@@ -579,6 +580,7 @@ export class GameUI {
     const inside = state.safehouse.inside;
     const venue = venueById(state.venue?.venueId);
     this.venues.update(state, this.screen === 'game', interactionKey);
+    updateHoldupUI(this.refs, state, this.screen === 'game' && this.refs['arsenal-menu'].hidden, gamepad ? 'X' : keyLabel(this.settings.bindings.command));
     this.refs.hud.classList.toggle('at-home', !!inside);
     this.refs.hud.classList.toggle('in-venue', !!venue);
     const ruralBank = !inside && !venue && position.x >= EAST_BANK;

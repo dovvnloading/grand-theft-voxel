@@ -143,6 +143,8 @@ export interface FootState {
   attackHeld: boolean; commandHeld: boolean; sneaking: boolean;
 }
 export interface GameInput {
+  /** Deliberate held command at a staffed cash counter; independent of attack and interact. */
+  holdup?: boolean;
   horn?: boolean;
   /** Helicopter collective: positive ascends, negative descends, zero holds altitude. */
   lift?: number;
@@ -232,6 +234,8 @@ export interface VehicleSnapshot extends Vec2 {
   damage?: VehicleDamageState;
 }
 export interface Checkpoint {
+  /** Additive till lockouts and an unresolved police report; active gestures are transient. */
+  holdups?: import('../holdups').HoldupProgress;
   /** Only the two authored pickup aircraft, including their relocated or wrecked state. */
   helicopters?: VehicleSnapshot[];
   /** Additive v1 state; absent legacy saves retain each lead’s original clothes. */
@@ -291,6 +295,7 @@ export interface GameState {
   /** Local room visits are transient; checkpoints retain the clear street threshold. */
   venue: import('../venue-types').VenueVisit | null;
   venueWaypoint: string | null;
+  holdups: import('../holdups').HoldupState;
   trackHome?: boolean;
   mission: MissionState; campaign: CampaignState; city: CityState; night: NightState; sideJob: SideJobState; events: GameEvent[]; eventSerial: number;
   businesses: import('../business-types').BusinessState;

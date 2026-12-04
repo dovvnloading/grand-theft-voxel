@@ -5,6 +5,7 @@ import { cityCanStart } from './city-life';
 import { crimePlayerBusy } from './city-crime';
 import { hasCombatStatus } from './combat';
 import { clearFootSegment } from './foot-navigation';
+import { holdupServiceReason } from './holdups';
 import type { GameState, WorldDefinition } from './types';
 
 export type ClothingAction = 'buy' | 'equip';
@@ -38,6 +39,7 @@ export function clothingOffer(state: GameState, storeId: string, outfitId: strin
 }
 
 export function clothingAccessReason(state: GameState, store: ClothingStore): string | null {
+  const holdup = holdupServiceReason(state, `clothing:${store.id}`); if (holdup) return holdup;
   if (!clothingStore(store.id)) return 'This clothing store is unavailable.';
   if (state.yard || state.recoveryTimer > 0 || state.player.health <= 0) return 'Wait until recovery is complete before shopping.';
   if (state.player.vehicleId) return 'Park and visit the fitting room on foot.';

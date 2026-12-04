@@ -5,6 +5,7 @@ import type { GameState, Vec2 } from '../core/types';
 import { railwayAt } from '../rail-network';
 import { WEAPON_STORES, type WeaponStore } from '../weapon-stores';
 import { createCharacterMesh, disposeModel, poseCharacter } from './models';
+import { createHoldupAlarm, poseHoldupClerk } from './holdup-reactions';
 
 const C = { iron: 0x293237, dark: 0x182326, steel: 0x84938e, brass: 0xc8a566, ivory: 0xddd6bd,
   wood: 0x80563b, glass: 0x517673, tile: 0x59615b, lamp: 0xffdba4, red: 0x9e5140 };
@@ -76,6 +77,18 @@ function displayGun(f: Fixtures, x: number, y: number, z: number, long: boolean,
   }
 }
 
+function counterDisplayGun(f: Fixtures, x: number, z: number, long: boolean, color: number): void {
+  // Raise the full silhouette above the glass instead of burying the grip in
+  // the countertop. Small cradles explain why the display stays upright.
+  displayGun(f, x, 1.76, z, long, color);
+  if (long) {
+    for (const dx of [-.62, .36]) {
+      f.box(x + dx, 1.365, z, .38, .04, .35, C.iron);
+      f.box(x + dx, 1.515, z, .06, .27, .19, C.steel);
+    }
+  } else f.box(x - .13, 1.395, z, .4, .09, .38, C.iron);
+}
+
 function glassCase(f: Fixtures, x: number, z: number, width: number): void {
   f.box(x, .4, z, width, .7, 1.75, C.wood);
   f.box(x, .82, z + .86, width, .1, .08, C.brass);
@@ -99,8 +112,9 @@ function buildShop(store: WeaponStore, textures: THREE.Texture[]) {
   f.box(0, .035, 0, 24.15, .12, 18.2, C.tile);
   f.box(0, .095, 14.4, 29.7, .04, 10.6, store.county ? 0x89857a : 0x585d58);
   f.box(0, .12, 8.95, 8, .04, .34, C.brass);
-  for (let x = -10; x <= 10; x += 2) for (let z = -7; z < 9; z += 2)
-    f.box(x, .104, z, 1.96, .015, 1.96, (x + z) % 4 ? 0x5c625a : 0x6c7064);
+  // Tile indices, rather than the odd/even world coordinates, determine the pattern.
+  for (let col = 0; col < 11; col++) for (let row = 0; row < 8; row++)
+    f.box(-10 + col * 2, .104, -7 + row * 2, 1.96, .015, 1.96, (col + row) % 2 ? 0x5c625a : 0x6c7064);
   f.box(0, 2.55, -9, 24, 5.1, .55, brick);
   f.box(-11.78, 2.45, 0, .45, 4.9, 18, brick); f.box(11.78, 2.45, 0, .45, 4.9, 18, brick);
   f.box(0, .32, -8.68, 23.3, .43, .12, C.iron);
@@ -153,8 +167,11 @@ function buildShop(store: WeaponStore, textures: THREE.Texture[]) {
     f.box(x, 1.18, -8.42, .65, .21, .04, C.ivory);
   }
   label(group, textures, ['THE RIGHT TOOL', 'RELIABLE STOCK. LOCAL KNOWLEDGE.'], -.8, 4.5, -8.65, 11, .76, -.16);
+  f.box(10.5, 3.9, -8.64, .38, .51, .18, C.iron);
+  f.box(10.5, 3.9, -8.535, .29, .32, .045, C.steel);
+  const alarm = createHoldupAlarm(group, 10.5, 3.9, -8.475);
   glassCase(f, -.4, -3.5, 13.6);
-  for (const x of [-5.4, -2.8, 0, 2.8]) displayGun(f, x, 1.52, -3.38, x < -1, x > 0 ? C.iron : C.wood);
+  for (const x of [-5.4, -2.8, 0, 2.8]) counterDisplayGun(f, x, -3.38, x < -1, x > 0 ? C.iron : C.wood);
   f.box(5.5, 1.53, -3.7, 1.08, .37, .83, C.iron);
   f.box(5.5, 1.8, -3.88, .9, .2, .49, C.steel);
   f.box(5.5, 1.89, -3.63, .72, .035, .25, C.dark);
@@ -162,14 +179,19 @@ function buildShop(store: WeaponStore, textures: THREE.Texture[]) {
   f.box(4.3, 1.36, -3.2, .61, .03, .46, C.ivory);
   for (const side of [-1, 1]) {
     for (const z of [-5.7, -2.6, .5, 3.6]) {
-      f.box(side * 10.5, 1.4, z, 1.05, 2.8, .08, C.iron);
+      // The backing belongs along the side wall; a transverse slab through the
+      // middle of the bay used to intersect the cartons and leave shelves unsupported.
+      f.box(side * 11.02, 1.4, z, .08, 2.8, 3.05, C.iron);
+      for (const end of [-1, 1]) for (const edge of [-1, 1])
+        f.box(side * 10.5 + edge * .51, 1.4, z + end * 1.46, .08, 2.8, .08, C.steel);
       for (const y of [.2, 1, 1.8, 2.6]) {
         f.box(side * 10.5, y, z + .01, 1.15, .09, 3.05, C.wood);
         for (let n = 0; n < 4; n++) {
           const color = [0x8e8457, 0x526c63, 0xa0774e, 0x77797a][(n + Math.round(y * 5)) % 4];
-          f.box(side * 10.5, y + .27, z - 1.06 + n * .66, .72, .43, .52, color);
-          f.box(side * 10.03, y + .26, z - 1.06 + n * .66, .025, .16, .27, C.ivory);
+          f.box(side * 10.5, y + .26, z - 1.06 + n * .66, .72, .43, .52, color);
+          f.box(side * 10.13, y + .26, z - 1.06 + n * .66, .025, .16, .27, C.ivory);
         }
+        f.box(side * 9.94, y + .045, z + .01, .045, .10, 3.0, C.brass);
       }
     }
   }
@@ -229,7 +251,7 @@ function buildShop(store: WeaponStore, textures: THREE.Texture[]) {
     }
   }
   apron.finish(group);
-  return { store, group, roof, canopy, clerk, openSign, closedSign };
+  return { store, group, roof, canopy, clerk, alarm, openSign, closedSign };
 }
 
 /** Branches share permanent map addresses. Only nearby showrooms render and animate. */
@@ -238,7 +260,7 @@ export function createWeaponStores(scene: THREE.Scene) {
   const textures: THREE.Texture[] = [], branches = WEAPON_STORES.map(store => buildShop(store, textures));
   branches.forEach(branch => root.add(branch.group));
   return {
-    update(state: GameState, focus: Vec2, title: boolean): void {
+    update(state: GameState, focus: Vec2, title: boolean, reducedMotion = false, reducedFlashes = false): void {
       root.visible = !title; if (title) return;
       const ruralOpen = countyOpen(state);
       for (const branch of branches) {
@@ -251,6 +273,11 @@ export function createWeaponStores(scene: THREE.Scene) {
           && player.z > f.z - f.depth / 2 - 1 && player.z < f.z + f.depth / 2 + 1);
         branch.openSign.visible = state.wanted.phase === 'clear'; branch.closedSign.visible = !branch.openSign.visible;
         poseCharacter(branch.clerk, state.time * .45, .018);
+        const targetId = `weapon:${branch.store.id}`;
+        const attempt = state.holdups.active?.targetId === targetId ? state.holdups.active : null;
+        const report = state.holdups.pending?.targetId === targetId;
+        if (attempt || report) poseHoldupClerk(branch.clerk, reducedMotion ? 0 : state.time, attempt?.elapsed ?? 1);
+        branch.alarm.update(state.time, report || !!attempt?.reported, reducedFlashes || reducedMotion);
       }
     },
     dispose(): void { disposeModel(root); textures.forEach(texture => texture.dispose()); },
