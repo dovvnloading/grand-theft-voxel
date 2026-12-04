@@ -1,0 +1,322 @@
+import { clearIndexedRouteSegment, worldCollisionIndex } from '../navigation';
+import { vehicleSpec } from '../vehicle-catalog';
+import { countyCruiseSpeed } from './county-vehicles';
+import { streetLineOfSight, hearsAt } from './street-senses';
+import { distanceToVehicle } from './vehicle-footprint';
+import { ensureTrafficDriver, isAmbientTrafficDriver, provokeTrafficDriver, requestTrafficHorn, tickTrafficTemper } from './traffic-personality';
+import { senseTraffic, trafficManeuverClear, trafficPathClear, type TrafficObservation } from './traffic-perception';
+import { buildTrafficPath, onTrafficRoad, sampleTrafficPath, trafficAngle, trafficRoadRoute, type TrafficPath, type TrafficPathSample } from './traffic-routing';
+import type { GameInput, GameState, Vec2, VehicleState, WorldDefinition } from './types';
+
+const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v));
+const distance = (a: Vec2, b: Vec2) => Math.hypot(a.x - b.x, a.z - b.z);
+const idle = (): GameInput => ({ throttle: 0, steer: 0, brake: 0, handbrake: false, moveX: 0, moveZ: 0, sprint: false, interact: false });
+interface Passing { carId: string; heading: number; until: number; path: TrafficPath; cursor?: number; speedLimit: number }
+interface Motion {
+  source: Vec2[]; path: TrafficPath; cursor?: number; routeIndex: number; laps: number;
+  excursion?: { path: TrafficPath; cursor?: number; purpose: 'pursuit' | 'return' };
+  repathAt: number; lastDestination?: Vec2; wasPursuing: boolean;
+  nextSense: number; hazard?: TrafficObservation; lastLeader?: string;
+  waiting: number; pass?: Passing; passAfter: number;
+  recoveryAfter: number; ramUntil: number; ramAfter: number; brakeCheckUntil: number; brakeCheckAfter: number;
+}
+const motions = new WeakMap<VehicleState, Motion>();
+const hornInputs = new WeakMap<GameState, { held: boolean; after: number }>();
+
+function motionFor(car: VehicleState, w: WorldDefinition): Motion {
+  let memory = motions.get(car);
+  if (!memory || memory.source !== car.route) {
+    memory = { source: car.route, path: buildTrafficPath(car, car.route, true, w), routeIndex: car.routeIndex,
+      laps: 0, repathAt: 0, wasPursuing: false, nextSense: 0, waiting: 0, passAfter: 0,
+      recoveryAfter: 0, ramUntil: 0, ramAfter: 0, brakeCheckUntil: 0, brakeCheckAfter: 0 };
+    motions.set(car, memory);
+  }
+  return memory;
+}
+
+function stopRetaliating(s: GameState, car: VehicleState): void {
+  const driver = ensureTrafficDriver(s, car);
+  driver.mood = 'cooling'; driver.moodUntil = s.time + 6;
+  driver.cooldownUntil = Math.max(driver.cooldownUntil, s.time + 18 + driver.profile.patience);
+  driver.offenderId = null; driver.lastKnown = undefined; driver.episodeUntil = 0;
+  driver.anger = Math.min(driver.anger, .34);
+}
+
+/** A grudge follows something the driver saw, and stops when contact or the driver is lost. */
+function retaliationTarget(s: GameState, car: VehicleState, w: WorldDefinition, memory: Motion): VehicleState | undefined {
+  const driver = ensureTrafficDriver(s, car);
+  if (driver.mood !== 'retaliating') return undefined;
+  const target = s.vehicles.find(other => other.id === driver.offenderId);
+  if (!target || !target.driver || target.health <= 0 || target.damage?.burning || car.health < 27
+    || distance(car, target) > 100 || s.safehouse.inside || s.county.ride) {
+    stopRetaliating(s, car); return undefined;
+  }
+  if (!memory.wasPursuing) {
+    const active = s.vehicles.filter(other => other !== car && other.traffic?.mood === 'retaliating'
+      && other.traffic.behavior === 'pursuing').length;
+    if (active >= 3) { stopRetaliating(s, car); return undefined; }
+  }
+  const gap = distance(car, target), bearing = Math.atan2(target.x - car.x, car.z - target.z);
+  const visible = gap < 68 && (gap < 13 || Math.abs(trafficAngle(bearing, car.heading)) < 2.3) && streetLineOfSight(s, car, target, w);
+  if (visible) {
+    driver.lastKnown = { x: target.x, z: target.z }; driver.lastSeenAt = s.time;
+  } else if (s.time - driver.lastSeenAt > 4.5) { stopRetaliating(s, car); return undefined; }
+  return visible ? target : undefined;
+}
+
+function beginReturn(s: GameState, car: VehicleState, w: WorldDefinition, memory: Motion): void {
+  memory.excursion = undefined; memory.cursor = undefined; memory.pass = undefined;
+  const sample = sampleTrafficPath(memory.path, car, undefined, 12, 1);
+  if (!sample || sample.distanceFromPath < 3 && Math.abs(trafficAngle(sample.tangent, car.heading)) < .75) return;
+  const route = trafficRoadRoute(car, sample.aim, w);
+  if (route.length > 1) memory.excursion = { path: buildTrafficPath(car, route, false, w), purpose: 'return' };
+}
+
+function updatePursuit(s: GameState, car: VehicleState, w: WorldDefinition, memory: Motion, target?: VehicleState): void {
+  const driver = ensureTrafficDriver(s, car), pursuing = driver.mood === 'retaliating';
+  if (!pursuing && memory.wasPursuing) beginReturn(s, car, w, memory);
+  memory.wasPursuing = pursuing;
+  if (!pursuing || countyCruiseSpeed(car.id) !== undefined || !driver.lastKnown || s.time < memory.repathAt) return;
+  memory.repathAt = s.time + 1.1 + driver.profile.reactionTime;
+  const destination = target ? { x: target.x + target.vx * .55, z: target.z + target.vz * .55 } : driver.lastKnown;
+  if (!onTrafficRoad(destination, target?.heading ?? car.heading, car, w)) return;
+  if (memory.excursion?.purpose === 'pursuit' && memory.lastDestination && distance(destination, memory.lastDestination) < 8) return;
+  const route = trafficRoadRoute(car, destination, w);
+  if (route.length < 2) return;
+  memory.lastDestination = { ...destination };
+  memory.excursion = { path: buildTrafficPath(car, route, false, w), purpose: 'pursuit' };
+  memory.pass = undefined;
+}
+
+/** Drivers sometimes continue across blocks instead of circling the same four corners. */
+function varyCircuit(s: GameState, car: VehicleState, w: WorldDefinition, memory: Motion): void {
+  if (car.route.length !== 4 || countyCruiseSpeed(car.id) !== undefined || memory.excursion || car.traffic?.mood !== 'calm') return;
+  const [a, b, c, d] = car.route;
+  if (a.z !== b.z || b.x !== c.x || c.z !== d.z || d.x !== a.x || b.x <= a.x || d.z <= a.z) return;
+  const xs = w.roads.vertical.filter(x => x > a.x + 8).sort((a, b) => a - b);
+  const zs = w.roads.horizontal.filter(z => z > a.z + 8).sort((a, b) => a - b);
+  if (!xs.length || !zs.length) return;
+  const serial = Number(car.id.slice(8)) || 0, phase = (Math.imul(serial + 13, 1103515245) + s.seed + memory.laps * 97) >>> 0;
+  const x = xs[Math.min(xs.length - 1, phase % 5 === 0 ? 2 : phase % 3 === 0 ? 1 : 0)] - 3;
+  const z = zs[Math.min(zs.length - 1, phase % 7 === 0 ? 2 : phase % 4 === 0 ? 1 : 0)] - 3;
+  if (x === b.x && z === c.z) return;
+  const route = [{ ...a }, { x, z: a.z }, { x, z }, { x: a.x, z }];
+  const index = worldCollisionIndex(w), clearance = vehicleSpec(car).width / 2 + .35;
+  if (!route.every((p, i) => clearIndexedRouteSegment(p, route[(i + 1) % 4], w, index, clearance))) return;
+  car.route = route; memory.source = route; memory.path = buildTrafficPath(car, route, true, w); memory.cursor = undefined;
+}
+
+function atJunction(car: VehicleState, heading: number, w: WorldDefinition, reach: number): boolean {
+  const fx = Math.sin(heading), fz = -Math.cos(heading);
+  const coordinates = Math.abs(fx) > Math.abs(fz) ? w.roads.vertical : w.roads.horizontal;
+  const position = Math.abs(fx) > Math.abs(fz) ? car.x : car.z;
+  const direction = Math.abs(fx) > Math.abs(fz) ? fx : fz;
+  return coordinates.some(c => (c - position) * direction > -9 && (c - position) * direction < reach);
+}
+
+function passingAim(s: GameState, car: VehicleState, w: WorldDefinition, memory: Motion, sample: TrafficPathSample, dt: number): Vec2 {
+  const driver = ensureTrafficDriver(s, car), spec = vehicleSpec(car), hazard = memory.hazard;
+  const heading = sample.tangent, fx = Math.sin(heading), fz = -Math.cos(heading), rx = -fz, rz = fx;
+  const leader = hazard?.leaderId ? s.vehicles.find(other => other.id === hazard.leaderId) : undefined;
+  if (!memory.pass && leader && hazard?.reason === 'vehicle' && s.time >= memory.passAfter
+    && memory.waiting > driver.profile.patience && (hazard.gap ?? 0) > .7
+    && countyCruiseSpeed(car.id) === undefined && !memory.excursion && driver.mood !== 'retaliating'
+    && (leader.speed < .8 && !leader.driver || driver.profile.speedFactor > 1.06 && leader.speed < 8)
+    && Math.abs(trafficAngle(heading, car.heading)) < .18 && !atJunction(car, heading, w, 32)) {
+    const width = (spec.width + vehicleSpec(leader).width) / 2 + .9;
+    const gap = hazard.gap ?? 0;
+    // Only an unattended obstruction warrants backing up to make passing room.
+    if (gap < 3.6 && !leader.driver && s.time >= memory.recoveryAfter) {
+      const rear = { x: car.x - fx * 3.5, z: car.z - fz * 3.5, heading: car.heading };
+      if (trafficManeuverClear(s, car, w, rear, 1.2)) { car.reverseTimer = 1; memory.recoveryAfter = s.time + 7; }
+    }
+    for (const offset of [-width, width]) {
+      if (gap < 3.6 || car.reverseTimer > 0) break;
+      const entry = Math.min(7, Math.max(3, gap - 1.3));
+      const reach = Math.max(16, distance(car, leader) + vehicleSpec(leader).length + 5 + leader.speed * 2.5);
+      if (reach > 48 || atJunction(car, heading, w, reach + 12)) continue;
+      const at = (along: number, lateral: number) => ({ x: sample.point.x + fx * along + rx * lateral,
+        z: sample.point.z + fz * along + rz * lateral, heading });
+      const points = [at(entry, offset), at(reach, offset), at(reach + 7, 0)];
+      const roadClear = points.every(point => onTrafficRoad(point, heading, car, w));
+      const horizon = (reach + 8) / Math.max(6, car.speed, 10.5 * driver.profile.speedFactor);
+      const path = buildTrafficPath(car, [{ x: car.x, z: car.z }, ...points], false, w);
+      const maneuver = path.points.slice(1).map((point, i) => {
+        const before = path.points[i], after = path.points[Math.min(i + 2, path.points.length - 1)];
+        return { ...point, heading: i === path.points.length - 2 ? heading : Math.atan2(after.x - before.x, before.z - after.z) };
+      });
+      if (roadClear && maneuver.every(p => onTrafficRoad(p, p.heading, car, w)) && trafficPathClear(s, car, w, maneuver, horizon)) {
+        memory.pass = { carId: leader.id, heading, until: s.time + horizon * 2 + 3, path, speedLimit: 10 };
+        memory.nextSense = 0; break;
+      }
+    }
+    memory.passAfter = s.time + 2;
+  }
+  const pass = memory.pass;
+  if (pass) {
+    const planned = sampleTrafficPath(pass.path, car, pass.cursor, clamp(2.6 + car.speed * .28, 3, 5.8), driver.profile.cornering);
+    const earlyMerge = s.time >= pass.until && trafficManeuverClear(s, car, w, { ...sample.aim, heading }, 1.3);
+    if (planned && planned.remaining > 2 && !earlyMerge) {
+      pass.cursor = planned.cursor; pass.speedLimit = Math.min(11.5, planned.cornerSpeed);
+      return planned.aim;
+    }
+    // Rejoin only when the merge is clear. Never snap back across another car.
+    if (trafficManeuverClear(s, car, w, { ...sample.aim, heading }, 1.3)) {
+      memory.pass = undefined; memory.passAfter = s.time + 5; memory.nextSense = 0;
+    } else {
+      pass.speedLimit = 0;
+      return { x: car.x + Math.sin(pass.heading) * 4, z: car.z - Math.cos(pass.heading) * 4 };
+    }
+  }
+  return sample.aim;
+}
+
+/** Civilian decisions use the same pedals, tire grip and collision solver as the player. */
+export function trafficInput(s: GameState, car: VehicleState, dt: number, w: WorldDefinition): GameInput {
+  const controls = idle(), driver = tickTrafficTemper(s, car, dt), profile = driver.profile;
+  if (car.health <= 0 || car.damage?.burning || !car.route.length) { controls.brake = 1; return controls; }
+  const memory = motionFor(car, w), spec = vehicleSpec(car), rural = countyCruiseSpeed(car.id);
+  const target = retaliationTarget(s, car, w, memory);
+  updatePursuit(s, car, w, memory, target);
+  const excursion = memory.excursion, path = excursion?.path ?? memory.path;
+  const lookahead = clamp(3.1 + car.speed * .48, 3.4, 9.5);
+  let sample = sampleTrafficPath(path, car, excursion ? excursion.cursor : memory.cursor, lookahead, profile.cornering);
+  if (sample && sample.distanceFromPath > 9) sample = sampleTrafficPath(path, car, undefined, lookahead, profile.cornering);
+  if (!sample) { controls.brake = 1; return controls; }
+  if (!excursion && rural === undefined && (sample.distanceFromPath > 8 || Math.abs(trafficAngle(sample.tangent, car.heading)) > 1.3)
+    && !memory.pass && s.time >= memory.repathAt) {
+    memory.repathAt = s.time + 2;
+    const route = trafficRoadRoute(car, sample.aim, w);
+    if (route.length > 1) memory.excursion = { path: buildTrafficPath(car, route, false, w), purpose: 'return' };
+  }
+  if (excursion) {
+    excursion.cursor = sample.cursor;
+    if (sample.remaining < 3.5 && excursion.purpose === 'return') { memory.excursion = undefined; memory.cursor = undefined; }
+  } else {
+    memory.cursor = sample.cursor; car.routeIndex = sample.routeIndex;
+    if (memory.routeIndex === 0 && car.routeIndex === 1) { memory.laps++; varyCircuit(s, car, w, memory); }
+    memory.routeIndex = car.routeIndex;
+  }
+  const chasing = driver.mood === 'retaliating', fleeing = driver.mood === 'fleeing';
+  let desired = (rural ?? 10.5) * (rural ? clamp(profile.speedFactor, .88, 1.08) : profile.speedFactor);
+  desired = Math.min(desired * (chasing ? 1.38 : fleeing ? 1.21 : driver.mood === 'irritated' ? 1.06 : 1),
+    spec.topSpeed * .62, sample.cornerSpeed);
+  if (car.health < 40) desired *= .65 + car.health * .008;
+  if (sample.distanceFromPath > 3) desired = Math.min(desired, 5.5);
+  let aim = passingAim(s, car, w, memory, sample, dt);
+  if (memory.pass) desired = Math.min(desired, memory.pass.speedLimit);
+  let ramTarget: string | undefined;
+  if (chasing && target) {
+    const fx = Math.sin(car.heading), fz = -Math.cos(car.heading), dx = target.x - car.x, dz = target.z - car.z;
+    const along = dx * fx + dz * fz, across = Math.abs(dx * -fz + dz * fx);
+    const aligned = Math.abs(trafficAngle(target.heading, car.heading)) < .3 && across < 1.4;
+    // A hothead hit from behind can answer with one short brake-check instead
+    // of attempting an impossible instant U-turn across the oncoming lane.
+    if (rural === undefined && aligned && along < -spec.length && along > -16 && car.speed > 5
+      && target.speed > car.speed - 2 && profile.temper > .8 && s.time >= memory.brakeCheckAfter
+      && !atJunction(car, car.heading, w, 16)) {
+      memory.brakeCheckUntil = s.time + .8; memory.brakeCheckAfter = s.time + 6;
+      requestTrafficHorn(s, car, true);
+    }
+    if (rural === undefined && along > 2 && along < 20 && aligned && car.health > 45 && profile.temper > .8
+      && s.time >= memory.ramAfter && !atJunction(car, car.heading, w, 17)) {
+      memory.ramUntil = s.time + 1.3; memory.ramAfter = s.time + 6.5;
+    }
+    if (along > 0 && along < 25 && aligned && onTrafficRoad(target, target.heading, car, w)) {
+      aim = { x: target.x + target.vx * .4, z: target.z + target.vz * .4 };
+      desired = Math.min(19, Math.max(desired, target.speed + (s.time < memory.ramUntil ? 3.8 : 1.8)), sample.cornerSpeed);
+      if (s.time < memory.ramUntil) ramTarget = target.id;
+    }
+    if (distance(car, target) < 30) requestTrafficHorn(s, car, true);
+  }
+  if (chasing && s.time < memory.brakeCheckUntil) desired = Math.min(desired, 3.2);
+  const turn = trafficAngle(Math.atan2(aim.x - car.x, car.z - aim.z), car.heading);
+  controls.steer = clamp(turn * 1.9, -1, 1);
+  desired = Math.min(desired, Math.max(3.3, desired * clamp(1 - Math.abs(turn) * .55, .24, 1)));
+  if (!path.loop && sample.remaining < 10) desired = Math.min(desired, Math.sqrt(2 * profile.comfortableBrake * Math.max(0, sample.remaining - 2)));
+  if (!memory.hazard || s.time >= memory.nextSense || ramTarget) {
+    memory.nextSense = s.time + Math.min(.16, profile.reactionTime * .48);
+    memory.hazard = senseTraffic(s, car, w, { desiredSpeed: desired, headway: profile.headway * (chasing ? .65 : fleeing ? 1.1 : 1),
+      minGap: profile.minGap * (chasing ? .65 : 1), comfortableBrake: profile.comfortableBrake,
+      reactionTime: profile.reactionTime, intent: aim, ignoreTargetId: ramTarget });
+    const hazard = memory.hazard, leader = s.vehicles.find(other => other.id === hazard.leaderId);
+    if (leader && hazard.leaderId !== memory.lastLeader && hazard.emergency && (hazard.gap ?? 100) < 5) {
+      const lateralSpeed = Math.abs(leader.vx * Math.cos(car.heading) + leader.vz * Math.sin(car.heading));
+      if (lateralSpeed > 1.8 && leader.speed > 3) provokeTrafficDriver(s, car, { kind: 'cutoff', offenderId: leader.id, severity: .65, at: leader });
+    }
+    memory.lastLeader = hazard.leaderId;
+  }
+  const hazard = memory.hazard;
+  desired = Math.min(desired, hazard.speedLimit);
+  if (memory.pass && !trafficManeuverClear(s, car, w, { ...aim, heading: sample.tangent }, .85)) desired = 0;
+  memory.waiting = !chasing && !memory.pass && (desired < 4 || hazard.reason === 'vehicle' && desired < (rural ?? 10.5) * profile.speedFactor * .8)
+    ? memory.waiting + dt : Math.max(0, memory.waiting - dt * 2);
+  if ((hazard.reason === 'vehicle' || hazard.reason === 'junction') && memory.waiting > profile.patience) requestTrafficHorn(s, car);
+  driver.behavior = chasing ? 'pursuing' : fleeing ? 'fleeing' : memory.pass ? 'passing'
+    : hazard.reason === 'vehicle' ? 'following' : hazard.reason !== 'clear' ? 'yielding' : 'cruise';
+  driver.desiredSpeed = desired; driver.blockedBy = hazard.leaderId;
+  const forward = car.vx * Math.sin(car.heading) - car.vz * Math.cos(car.heading), error = desired - forward;
+  if (desired < .15) controls.brake = 1;
+  else if (error < -.2) controls.brake = clamp(-error * .38, .08, 1);
+  else if (error > .05) controls.throttle = clamp(error * .25 + .07, 0, profile.acceleration);
+  // The target is already excluded from sensing during a committed bump;
+  // pedestrians, buildings and every third-party car still demand braking.
+  if (hazard.emergency) { controls.throttle = 0; controls.brake = 1; }
+  // A queue or a person crossing is an intentional stop, not failed navigation.
+  const unintended = car.speed < .45 && (desired > 2 && hazard.reason === 'clear'
+    || hazard.reason === 'obstacle' && memory.waiting > 6 && !memory.pass);
+  car.stuckTimer = unintended ? car.stuckTimer + dt : 0;
+  const rear = { x: car.x - Math.sin(car.heading) * 4.5, z: car.z + Math.cos(car.heading) * 4.5, heading: car.heading };
+  if (car.stuckTimer > 2.8 + profile.patience * .22 && s.time >= memory.recoveryAfter) {
+    car.stuckTimer = 0; memory.recoveryAfter = s.time + 5;
+    if (trafficManeuverClear(s, car, w, rear, 1.5)) car.reverseTimer = 1.1;
+    memory.cursor = undefined;
+  }
+  if (car.reverseTimer > 0) {
+    car.reverseTimer = Math.max(0, car.reverseTimer - dt); driver.behavior = 'recovering';
+    if (trafficManeuverClear(s, car, w, rear, 1)) {
+      controls.throttle = -.48; controls.brake = 0; controls.steer *= -.65;
+    } else { controls.throttle = 0; controls.brake = 1; car.reverseTimer = 0; }
+  }
+  return controls;
+}
+
+/** One honk is one social event, even when held for many simulation ticks. */
+export function hearPlayerHorn(s: GameState, input: GameInput, w: WorldDefinition): void {
+  let memory = hornInputs.get(s);
+  if (!memory) { memory = { held: false, after: 0 }; hornInputs.set(s, memory); }
+  const held = !!input.horn, pressed = held && !memory.held; memory.held = held;
+  if (!pressed || s.time < memory.after || !s.player.vehicleId) return;
+  const player = s.vehicles.find(car => car.id === s.player.vehicleId);
+  if (!player || player.health <= 0) return;
+  memory.after = s.time + .8;
+  const fx = Math.sin(player.heading), fz = -Math.cos(player.heading);
+  for (const car of s.vehicles) {
+    if (!isAmbientTrafficDriver(car)) continue;
+    const dx = car.x - player.x, dz = car.z - player.z, ahead = dx * fx + dz * fz;
+    if (ahead < -2 || ahead > 19 || Math.abs(dx * -fz + dz * fx) > 4.5 || !hearsAt(car, player, 22, w)) continue;
+    provokeTrafficDriver(s, car, { kind: 'horn', offenderId: player.id, severity: clamp(1 - distance(car, player) / 24, .15, 1), at: player });
+  }
+}
+
+/** Contact blame uses incoming velocities, before pair impulses or repair passes. */
+export function trafficCollision(s: GameState, a: VehicleState, b: VehicleState, nx: number, nz: number, closing: number): void {
+  if (closing < 1.8) return;
+  const intoA = Math.max(0, -(a.vx * nx + a.vz * nz)), intoB = Math.max(0, b.vx * nx + b.vz * nz);
+  const react = (victim: VehicleState, other: VehicleState, own: number, theirs: number) => {
+    if (!isAmbientTrafficDriver(victim)) return;
+    requestTrafficHorn(s, victim, closing > 6);
+    if (victim.traffic?.mood === 'retaliating' && victim.traffic.offenderId === other.id) return;
+    if (theirs < own * .65 || theirs < .8) return;
+    provokeTrafficDriver(s, victim, { kind: 'collision', offenderId: other.id, severity: clamp(closing / 17, .08, 1), at: other });
+  };
+  react(a, b, intoA, intoB); react(b, a, intoB, intoA);
+}
+
+export function frightenTraffic(s: GameState, origin: Vec2, radius: number, w: WorldDefinition, offenderId: string): void {
+  for (const car of s.vehicles) {
+    if (!isAmbientTrafficDriver(car) || !hearsAt(car, origin, Math.min(radius, 38), w)) continue;
+    const range = distanceToVehicle(origin, car);
+    if (range < radius) provokeTrafficDriver(s, car, { kind: 'weapon', offenderId, severity: clamp(1 - range / radius, .15, 1), at: origin });
+  }
+}

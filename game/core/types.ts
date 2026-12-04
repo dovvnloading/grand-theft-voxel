@@ -43,6 +43,8 @@ export interface VehicleState extends Vec2 {
   reverseTimer: number; damageCooldown: number; wreckTimer: number;
   /** Optional for older saves and authored scene fixtures. */
   damage?: VehicleDamageState;
+  /** A living ambient driver's temperament and short-term memory; never saved as vehicle ownership. */
+  traffic?: import('./traffic-personality').TrafficDriverState;
   /** Parked work lights, independent of the engine and driver. */
   workLights?: boolean;
 }
