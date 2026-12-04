@@ -1,6 +1,6 @@
 {
   "depot": {
-    "ends": [],
+    "ends": [10.06, 12.208, 14.025, 16.765],
     "turns": [
       ["DENNY", "[quiet, precise]", "I told Marr when you'd be at the yard. He said he'd clear the payroll debt. Baird's at Netmarket Ice. Fourteen Fish Market Row. They told me you'd get a lawyer."],
       ["MARA", "[flatly]", "They told me the pumps were fine."],
@@ -9,7 +9,7 @@
     ]
   },
   "testimony": {
-    "ends": [],
+    "ends": [7.108],
     "turns": [
       ["RUTH BAIRD", "[steady, close to the recorder]", "Pike put the commercial waterfront ahead of Low Ward. I filed an objection that night. That's my signature. Keep the copy."]
     ]
