@@ -1,7 +1,7 @@
-import { VEHICLE_CATALOG, vehicleSpec } from '../vehicle-catalog';
+import { VEHICLE_CATALOG, resolveVehicleModel, vehicleSpec } from '../vehicle-catalog';
 import type { Collider, Vec2, VehicleKind, ViewBounds } from './types';
 
-export interface VehiclePose extends Vec2 { kind: VehicleKind; modelId?: string; heading: number }
+export interface VehiclePose extends Vec2 { kind: VehicleKind; modelId?: string; heading: number; flight?: { altitude: number } }
 export interface VehicleContact { nx: number; nz: number; depth: number }
 export interface Rectangle extends Vec2 { width: number; length: number; heading: number }
 export const maxVehicleRadius = Math.max(...VEHICLE_CATALOG.map(model => Math.hypot(model.spec.length, model.spec.width) / 2));
@@ -36,12 +36,18 @@ export function vehicleBounds(car: VehiclePose, padding = 0): ViewBounds {
 }
 
 export function vehicleContact(a: VehiclePose, b: VehiclePose, padding = 0): VehicleContact | null {
+  // Air traffic shares the map with road traffic, but only overlapping heights collide.
+  if (a.flight || b.flight) {
+    const ay = a.flight?.altitude ?? 0, by = b.flight?.altitude ?? 0;
+    if (ay > by + resolveVehicleModel(b).visual.height || by > ay + resolveVehicleModel(a).visual.height) return null;
+  }
   const first = vehicleRectangle(a), second = vehicleRectangle(b);
   first.width += padding * 2; first.length += padding * 2;
   return rectangleContact(first, second);
 }
 
 export function vehicleObstacleContact(car: VehiclePose, box: Collider, padding = 0): VehicleContact | null {
+  if (car.flight && car.flight.altitude >= box.height + .05) return null;
   const shape = vehicleRectangle(car); shape.width += padding * 2; shape.length += padding * 2;
   return rectangleContact(shape, { ...box, length: box.depth, heading: 0 });
 }
@@ -49,6 +55,7 @@ export function vehicleObstacleContact(car: VehiclePose, box: Collider, padding 
 /** Alternative separating directions are needed beside a world edge: the
  * shortest translation can point out of bounds while another side is clear. */
 export function vehicleObstacleCorrections(car: VehiclePose, box: Collider): VehicleContact[] {
+  if (car.flight && car.flight.altitude >= box.height + .05) return [];
   const spec = vehicleSpec(car), rx = Math.cos(car.heading), rz = Math.sin(car.heading);
   const dx = car.x - box.x, dz = car.z - box.z, contacts: VehicleContact[] = [];
   for (const [nx, nz] of [[rx, rz], [-rz, rx], [1, 0], [0, 1]]) {
@@ -63,6 +70,7 @@ export function vehicleObstacleCorrections(car: VehiclePose, box: Collider): Veh
 
 /** Contact normal points from the vehicle toward the pedestrian or exit point. */
 export function pointVehicleContact(point: Vec2, radius: number, car: VehiclePose): VehicleContact | null {
+  if ((car.flight?.altitude ?? 0) > 1.8) return null;
   const spec = vehicleSpec(car), rx = Math.cos(car.heading), rz = Math.sin(car.heading);
   const dx = point.x - car.x, dz = point.z - car.z;
   const x = dx * rx + dz * rz, z = -dx * rz + dz * rx;
@@ -78,6 +86,7 @@ export function pointVehicleContact(point: Vec2, radius: number, car: VehiclePos
 
 /** Clip a walking segment against the expanded, oriented vehicle footprint. */
 export function crossesVehicle(from: Vec2, to: Vec2, car: VehiclePose, radius: number): boolean {
+  if ((car.flight?.altitude ?? 0) > 1.8) return false;
   const spec = vehicleSpec(car), c = Math.cos(car.heading), s = Math.sin(car.heading);
   const x = from.x-car.x, z = from.z-car.z, dx = to.x-from.x, dz = to.z-from.z;
   let enter = 0, leave = 1;
@@ -96,7 +105,7 @@ export function distanceToVehicle(point: Vec2, car: VehiclePose): number {
   const spec = vehicleSpec(car), rx = Math.cos(car.heading), rz = Math.sin(car.heading);
   const dx = point.x - car.x, dz = point.z - car.z;
   return Math.hypot(Math.max(0, Math.abs(dx * rx + dz * rz) - spec.width / 2),
-    Math.max(0, Math.abs(-dx * rz + dz * rx) - spec.length / 2));
+    Math.max(0, Math.abs(-dx * rz + dz * rx) - spec.length / 2), Math.max(0, (car.flight?.altitude ?? 0) - 1.8));
 }
 
 /** Preserve legacy door spacing while clearing larger bodies and their ends. */

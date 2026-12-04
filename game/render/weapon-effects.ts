@@ -275,10 +275,10 @@ export class WeaponEffects {
       const weapon = COMBAT_WEAPONS[shot.weapon];
       if (!Number.isFinite(shot.fromX) || !Number.isFinite(shot.fromZ)) return;
       const quiet = weapon.noiseRadius < 40, electric = weapon.effect === 'stun';
-      this.light(shot.fromX, 1.45, shot.fromZ, electric ? 0x83dbea : 0xffba72,
+      this.light(shot.fromX, shot.fromY ?? 1.45, shot.fromZ, electric ? 0x83dbea : 0xffba72,
         quiet ? 1.2 : electric ? 8 : weapon.category === 'shotgun' ? 21 : weapon.category === 'precision' ? 24 : weapon.automatic ? 7 : 11);
     } else if (event.effect && Number.isFinite(event.x) && Number.isFinite(event.z)) {
-      if (event.effect.kind === 'explosion') this.light(event.x!, 1.8, event.z!, 0xffb36a, Math.min(110, event.effect.radius * 15));
+      if (event.effect.kind === 'explosion') this.light(event.x!, (event.y ?? 0) + 1.8, event.z!, 0xffb36a, Math.min(110, event.effect.radius * 15));
       else if (event.effect.kind === 'launch' && COMBAT_WEAPONS[event.effect.weapon].mode === 'projectile') {
         this.light(event.x!, 1.4, event.z!, 0xffb76e, 24);
       }
@@ -302,10 +302,11 @@ export class WeaponEffects {
     if (this.glows.length >= EFFECT_BUDGET[this.quality].glows) this.glows.shift();
     this.glows.push({ ...at, y: 0.23, radius, life, age: 0, color: tint });
   }
-  private burst(at: Vec2, id: WeaponId, detail: number, reducedFlashes: boolean): void {
+  private burst(at: Vec2 & { y?: number }, id: WeaponId, detail: number, reducedFlashes: boolean): void {
     const gravity = id === 'eventide',
       charge = id === 'depth-charge';
-    this.stain(at, gravity ? 2.5 : charge ? 5.4 : 4.1);
+    const y = at.y ?? 0, airborne = y > 2;
+    if (!airborne) this.stain(at, gravity ? 2.5 : charge ? 5.4 : 4.1);
     const pockets = Math.round((gravity ? 4 : 9) * detail);
     for (let i = 0; i < pockets; i++) {
       const angle = i * 2.4 + Math.random() * 0.4,
@@ -315,7 +316,7 @@ export class WeaponEffects {
       this.pockets.push({
         x: at.x + dx * radius,
         z: at.z + dz * radius,
-        y: 0.65 + Math.random() * 0.8,
+        y: y + 0.65 + Math.random() * 0.8,
         vx: dx * (gravity ? -3 : 2.3),
         vz: dz * (gravity ? -3 : 2.3),
         size: i === 0 ? (charge ? 2.55 : 2.18) : 0.93 + Math.random() * 0.77,
@@ -327,26 +328,26 @@ export class WeaponEffects {
       });
     }
     if (this.pockets.length > EFFECT_BUDGET[this.quality].pockets) this.pockets.splice(0, this.pockets.length - EFFECT_BUDGET[this.quality].pockets);
-    this.dust(at, Math.round((charge ? 32 : 23) * detail), charge ? 10 : 7.5, false);
-    this.spray(at.x, 0.65, at.z, Math.round(16 * detail), 0x514e47, charge ? 10 : 8, false, true);
+    if (!airborne) this.dust(at, Math.round((charge ? 32 : 23) * detail), charge ? 10 : 7.5, false);
+    this.spray(at.x, y + 0.65, at.z, Math.round(16 * detail), 0x514e47, charge ? 10 : 8, false, true);
     if (gravity) {
-      this.dust(at, Math.round(20 * detail), 7, true);
-      this.spray(at.x, 1.1, at.z, Math.round(9 * detail), 0x878e8d, 2, true);
+      if (!airborne) this.dust(at, Math.round(20 * detail), 7, true);
+      this.spray(at.x, y + 1.1, at.z, Math.round(9 * detail), 0x878e8d, 2, true);
     } else {
       for (let i = 0; i < Math.round(6 * detail); i++) {
         const angle = Math.random() * Math.PI * 2,
           radius = Math.random() * 1.15;
         const x = at.x + Math.cos(angle) * radius,
           z = at.z + Math.sin(angle) * radius;
-        this.spray(x, 0.72 + Math.random() * 0.45, z, 3, 0xc58b4b, 5.8);
-        this.spray(x, 1.0, z, 3, i % 2 ? 0x635e56 : 0x454643, 2.3, true);
+        this.spray(x, y + 0.72 + Math.random() * 0.45, z, 3, 0xc58b4b, 5.8);
+        this.spray(x, y + 1.0, z, 3, i % 2 ? 0x635e56 : 0x454643, 2.3, true);
       }
     }
     const light = gravity ? 0xd5e8ea : 0xffb975;
-    this.glow(at, reducedFlashes ? 2.3 : 5.9, gravity ? 0.16 : 0.28, light);
-    this.flare(at.x, .23, at.z, 0, gravity ? 10 : charge ? 17 : 14, .035, gravity ? 10 : charge ? 17 : 14,
+    if (!airborne) this.glow(at, reducedFlashes ? 2.3 : 5.9, gravity ? 0.16 : 0.28, light);
+    if (!airborne) this.flare(at.x, .23, at.z, 0, gravity ? 10 : charge ? 17 : 14, .035, gravity ? 10 : charge ? 17 : 14,
       gravity ? .32 : .48, gravity ? 0x91c4d5 : 0xc7ab80, 3, reducedFlashes ? .12 : .38);
-    if (!reducedFlashes) this.light(at.x, 2.1, at.z, light, gravity ? 34 : 87);
+    if (!reducedFlashes) this.light(at.x, y + 2.1, at.z, light, gravity ? 34 : 87);
   }
   private dust(at: Vec2, count: number, speed: number, inward: boolean): void {
     for (let i = 0; i < count; i++) {
@@ -409,7 +410,7 @@ export class WeaponEffects {
       return;
     }
     if (!fx) return;
-    const at = { x: e.x, z: e.z },
+    const at = { x: e.x, z: e.z, y: e.y },
       id = fx.weapon,
       tint = id === 'relay' || id === 'eventide' ? 0xc7dcec : 0xf4be7b,
       n = (reducedMotion ? .42 : 1) * (this.quality === 'low' ? .55 : 1);
@@ -501,13 +502,14 @@ export class WeaponEffects {
       this.burst(at, id, n, reducedFlashes);
     } else if (fx.kind === 'well') {
       this.dust(at, Math.round(10 * n), 4, true);
-    } else if (fx.kind !== 'reload') this.spray(at.x, 0.45, at.z, Math.round(6 * n), 0x827a6c, 2.9, false, true);
+    } else if (fx.kind !== 'reload') this.spray(at.x, (at.y ?? 0) + 0.45, at.z, Math.round(6 * n), 0x827a6c, 2.9, false, true);
   }
   update(s: GameState, body: THREE.Vector3, dt: number, title: boolean, reducedMotion: boolean, reducedFlashes: boolean): void {
     dt = Number.isFinite(dt) ? Math.max(0, Math.min(.1, dt)) : 0;
     const id = s.arsenal.equipped,
       drive = !!s.player.vehicleId;
-    const visible = !title && s.player.health > 0 && s.recoveryTimer <= 0
+    const aircraft = drive && !!s.vehicles.find(car => car.id === s.player.vehicleId)?.flight;
+    const visible = !title && !aircraft && s.player.health > 0 && s.recoveryTimer <= 0
       && s.recoveryReason !== 'arrested' && s.recoveryReason !== 'taken'
       && id !== 'unarmed' && (!drive || !!WEAPONS[id].oneHanded);
     this.currentPose = this.presentation.update({ equipped: visible ? id : 'unarmed', shotSerial: s.arsenal.shots,

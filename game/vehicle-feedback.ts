@@ -19,6 +19,11 @@ export interface VehicleFeedback {
  * It owns no simulation state and cannot affect deterministic driving or saves. */
 export function vehicleFeedback(car: VehicleState, throttle = 0, handbrake = false): VehicleFeedback {
   const model = resolveVehicleModel(car), body = model.visual.body;
+  if (body === 'helicopter') {
+    const rotor = clamp(car.flight?.rotor ?? 0, 0, 1);
+    return { gear: car.flight?.grounded ? 'PAD' : handbrake ? 'HOV' : 'AIR', rpm: Math.round(rotor * 480),
+      redline: 480, revs: rotor, tireSlip: 0, running: rotor > .01 };
+  }
   const bike = body === 'motorcycle', scooter = body === 'scooter';
   const diesel = car.kind === 'van' || ['tractor', 'loader', 'forklift', 'tank', 'apc'].includes(body);
   const redline = bike ? 10500 : scooter ? 7500 : diesel ? 4200 : 6800;

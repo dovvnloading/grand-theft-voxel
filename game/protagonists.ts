@@ -16,7 +16,9 @@ export function activeProtagonist(s: GameState): Protagonist {
   return s.yard ? s.yard.lead : rateOnFootKian(s) ? 'kian' : s.protagonists?.active ?? 'mara';
 }
 
-export function protagonistSwitchReason(s: GameState): string | null {
+/** Ordinary travel may refresh its checkpoint only outside active encounters.
+ * Flight is valid saved transport; it does not permit handing control to another lead. */
+export function checkpointTravelReason(s: GameState): string | null {
   if (s.racing?.active) return 'Finish or leave the street race before switching characters.';
   if (s.rare?.active) return 'Finish or leave this activity before switching characters.';
   if (crimePlayerBusy(s)) return 'Resolve the street incident before switching characters.';
@@ -26,6 +28,12 @@ export function protagonistSwitchReason(s: GameState): string | null {
   if (s.wanted.phase !== 'clear') return 'Lose the pursuit before switching characters.';
   if (s.safehouse.inside || s.venue) return 'Step outside before switching characters.';
   return null;
+}
+
+export function protagonistSwitchReason(s: GameState): string | null {
+  const flight = s.vehicles.find(car => car.id === s.player.vehicleId)?.flight;
+  if (flight && (!flight.grounded || flight.altitude > .15)) return 'Land the helicopter on clear ground before switching characters.';
+  return checkpointTravelReason(s);
 }
 
 export function rememberProtagonist(s: GameState): void {

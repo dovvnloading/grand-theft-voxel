@@ -8,6 +8,8 @@ import { WEAPONS, type WeaponId } from '../weapon-catalog';
 import { isDetailedWeapon, weaponMechanism, type WeaponPose, type ArsenalWeaponPose } from './weapon-presentation';
 import { addRegionalVehicleDetails, hasRegionalVehicleDetails } from './regional-vehicle-details';
 import { buildFarmVehicle } from './farm-vehicles';
+import { createHelicopterMesh, poseHelicopter } from './helicopters';
+import type { HelicopterState } from '../core/types';
 
 export type VehicleMeshKind = 'compact' | 'sedan' | 'coupe' | 'van' | 'patrol';
 
@@ -43,6 +45,7 @@ export interface VehiclePoseState {
   steering: number; wheelSpin: number; brakeLight: boolean; siren: boolean;
   health?: number; driver?: string | null;
   vx?: number; vz?: number; heading?: number;
+  flight?: HelicopterState;
   damage?: { front: number; rear: number; left: number; right: number; heat?: number; burning?: boolean; exploded?: boolean };
 }
 
@@ -135,6 +138,7 @@ function poseDamage(rig: VehicleRig, state: VehiclePoseState, length: number, wi
 }
 
 export function poseVehicle(model: THREE.Group, state: VehiclePoseState, time: number, reducedFlashes = false, ignition=true): void {
+  if (model.userData.helicopterRig) { poseHelicopter(model, state, time, reducedFlashes); return; }
   const rig = model.userData.vehicleRig as VehicleRig | undefined;
   if (!rig) return;
   for (const [index, wheel] of rig.wheels.entries()) wheel.rotation.set(-((state.wheelSpin * .36 / rig.wheelRadii[index]) % (Math.PI * 2)),
@@ -222,6 +226,7 @@ export function poseGaragedVehicle(model: THREE.Group, health: number, damage?: 
   poseVehicle(model, { steering: 0, wheelSpin: 0, brakeLight: false, siren: false, health, damage }, 0, false, false);
   poseVehicleSuspension(model, 0, 0, 0);
   const rig = model.userData.vehicleRig as VehicleRig;
+  if (!rig) return;
   for (const lamp of [...rig.headlights.map(mesh => mesh.material), rig.brake, rig.marker, rig.red, rig.blue]) {
     if (lamp) lamp.emissiveIntensity = 0;
   }
@@ -880,6 +885,7 @@ function box(parent: THREE.Object3D, material: THREE.Material, x: number, y: num
  * A `variation` seed gives an ambient civilian car its own finish, trim and accessories. */
 export function createVehicleMesh(kind: VehicleMeshKind, color?: number, modelId?: string,bedLoad?:CountyBedLoad, operator?: 'mara' | 'kian', variation?: number): THREE.Group {
   const definition = resolveVehicleModel({ kind, modelId });
+  if (definition.visual.body === 'helicopter') return createHelicopterMesh(definition, color);
   const { spec, visual } = definition;
   const w = spec.width, l = spec.length, h = visual.height;
   const style = visual.body, variant = visual.variant;

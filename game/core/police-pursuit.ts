@@ -1,13 +1,15 @@
 import { WEAPONS } from '../weapon-catalog';
+import { resolveVehicleModel } from '../vehicle-catalog';
 import { MARR_MODEL } from '../m05-content';
 import { createActor, walkTo, type ActorEmit } from './actors';
 import { applyPlayerDamage, hasCombatStatus, rayActor, traceShot } from './combat';
 import { hearOpponent, searchWaypoint, seeOpponent } from './enemy-attention';
 import { clearFootSegment } from './foot-navigation';
 import { streetLineOfSight } from './street-senses';
+import { seekerLineOfSight } from './weapon-targeting';
 import type { Equipment } from '../arsenal';
 import type { GameState, NpcState, Vec2, VehicleState, WorldDefinition } from './types';
-import { crossesVehicle, pointVehicleContact, vehicleExitPositions } from './vehicle-footprint';
+import { crossesVehicle, distanceToVehicle, pointVehicleContact, vehicleExitPositions } from './vehicle-footprint';
 
 export const ARREST_RANGE = 2.15;
 export const ARREST_HOLD = 3.2;
@@ -51,18 +53,36 @@ export function policeMayFire(s: GameState): boolean {
 /** A shot at a person counts even if it narrowly misses. Sound by itself is a dispatch report. */
 export function firedOnPeople(s: GameState, from: Vec2, to: Vec2, world: WorldDefinition): boolean {
   const dx = to.x - from.x, dz = to.z - from.z, lengthSq = dx * dx + dz * dz;
-  if (lengthSq < .01) return false;
-  const inLine = (p: Vec2, radius: number) => {
-    const along = ((p.x - from.x) * dx + (p.z - from.z) * dz) / lengthSq;
+  const fromY = (from as Vec2 & { y?: number }).y ?? 1.25;
+  const toY = (to as Vec2 & { y?: number }).y ?? 1.25, dy = toY - fromY;
+  if (lengthSq < .01 && Math.abs(dy) < .1) return false;
+  const atBodyHeight = (y: number, bottom: number, top: number) => y >= bottom - .15 && y <= top + .15;
+  const inLine = (p: Vec2, radius: number, bottom = 0, top = 2.1, airborne = false) => {
+    // Near-vertical seeker segments have no useful horizontal projection.
+    const along = lengthSq < .01 ? ((bottom + top) / 2 - fromY) / dy
+      : ((p.x - from.x) * dx + (p.z - from.z) * dz) / lengthSq;
     if (along <= 0) return false;
-    const nearest = { x: from.x + dx * Math.min(1, along), z: from.z + dz * Math.min(1, along) };
-    return distance(nearest, p) < radius && clearFootSegment(nearest, p, world, 0) && streetLineOfSight(s, nearest, p, world);
+    const t = Math.min(1, along);
+    const nearest = { x: from.x + dx * t, z: from.z + dz * t, y: fromY + dy * t };
+    if (!atBodyHeight(nearest.y, bottom, top) || distance(nearest, p) >= radius) return false;
+    if (airborne) {
+      const body = { x: p.x, z: p.z, y: Math.max(bottom, Math.min(top, nearest.y)) };
+      return seekerLineOfSight(nearest, body, world);
+    }
+    return clearFootSegment(nearest, p, world, 0) && streetLineOfSight(s, nearest, p, world);
   };
   return s.crowd.some(ped => ped.health > 0 && inLine(ped, 1.15)) || s.peds.some(actor => actor.health > 0 &&
     (actor.role === 'officer' || actor.role === 'worker' || actor.role === 'incident-local') &&
     actor.mode !== 'riding' && actor.mode !== 'safe' && actor.mode !== 'downed' && inLine(actor, 1.15)) ||
-    s.vehicles.some(car => car.health > 0 && (car.driver === 'traffic' || car.driver === 'police') &&
-      (inLine(car, 1.7) || !!pointVehicleContact(to, .15, car)));
+    s.vehicles.some(car => {
+      if (car.health <= 0 || car.driver !== 'traffic' && car.driver !== 'police') return false;
+      const bottom = car.flight?.altitude ?? 0;
+      // Ordinary ground shots retain their existing near-miss behavior even
+      // beside cars with bodywork below the default 1.25 m muzzle height.
+      const top = bottom + Math.max(1.25, resolveVehicleModel(car).visual.height);
+      return inLine(car, 1.7, bottom, top, !!car.flight) ||
+        atBodyHeight(toY, bottom, top) && distanceToVehicle(to, car.flight ? { ...car, flight: undefined } : car) < .15;
+    });
 }
 
 export function availableOfficer(s: GameState, officer: NpcState): boolean {
@@ -71,6 +91,7 @@ export function availableOfficer(s: GameState, officer: NpcState): boolean {
 }
 
 export function patrolCanSee(s: GameState, car: VehicleState, target: Vec2, w: WorldDefinition): boolean {
+  if (car.flight || (s.vehicles.find(ride => ride.id === s.player.vehicleId)?.flight?.altitude ?? 0) > 5) return false;
   return car.role === 'police' && car.driver === 'police' && car.health > 0 && !car.damage?.burning &&
     distance(car, target) < 46 && !hasCombatStatus(s, car.id, 'stun') && streetLineOfSight(s, car, target, w);
 }
@@ -82,9 +103,11 @@ function clearExit(s: GameState, car: VehicleState, p: Vec2, w: WorldDefinition)
 
 /** Brake only when the officer has a safe place to get out. Foot routing handles the next leg. */
 export function patrolExitForPursuit(s: GameState, car: VehicleState, target: Vec2, w: WorldDefinition): Vec2 | undefined {
+  if (car.flight) return;
   if (s.wanted.phase !== 'pursuit' && s.wanted.phase !== 'search' || car.driver !== 'police' ||
     car.health <= 0 || car.damage?.burning || hasCombatStatus(s, car.id, 'stun')) return;
   const ride = s.vehicles.find(candidate => candidate.id === s.player.vehicleId);
+  if ((ride?.flight?.altitude ?? 0) > 1.8) return;
   const report = s.wanted.lastKnown;
   const closeToReport = distance(car, report) < 17;
   const seesTarget = distance(car, target) < 18 && patrolCanSee(s, car, target, w);
@@ -199,6 +222,10 @@ export function stepFootOfficer(s: GameState, officer: NpcState, playerCar: Vehi
   }
   const car = s.vehicles.find(candidate => candidate.id === foot.carId);
   const target = playerCar ?? s.player;
+  if ((playerCar?.flight?.altitude ?? 0) > 1.8) {
+    resetHold(foot);
+    return returnToCar(s, officer, car, dt, w);
+  }
   const active = s.wanted.phase === 'pursuit' || s.wanted.phase === 'search' || s.wanted.phase === 'alert';
   if (!active || playerCar && playerCar.speed > 8 && car && distance(officer, car) < 23 && distance(officer, target) > 12) {
     resetHold(foot);

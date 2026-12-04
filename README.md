@@ -245,6 +245,23 @@ On *Public Nuisance*, a city complaint line starts charging by the call. An unde
 
 ## Controls and comfort
 
+### Helicopters and police air support
+
+Vesper Bay now has flyable Kestrel helicopters and armed police air support. Find the two permanent pickup locations under **Street atlas → Helicopters / Two landing sites**; both are marked **H** and accessible on foot:
+
+| Landing site | Where to find it |
+| --- | --- |
+| **Vesper General Air Transfer** | The east medical transfer apron at Vesper General Hospital, in Municipal Core. |
+| **Breakwater Air Services** | The offshore charter hangar east of Brine Ship Repair, on the Breakwater waterfront. |
+
+Walk up to the cabin and use **E** to board. Let the rotor build speed, then hold **Space** to climb. **W / S** move forward and backward, **A / D** turn, **C** descends, and **Shift** brakes into a hover. Releasing climb and descend holds your altitude. Land gently in clear space and stop before using **E** to get out. The flight instruments show altitude, vertical speed, rotor speed and airframe condition; buildings and hard landings can damage the aircraft.
+
+On a controller, use **RT / LT** for forward/backward movement, the **left stick** to turn, **A** to climb, **B** to descend, **L3** to hover, and **Y** to enter or exit after landing. Touch controls expose **RISE**, **DESCEND** and **HOVER** while flying. The shared keyboard actions remain remappable in Settings.
+
+At three levels of wanted heat, police can dispatch a helicopter. Its searchlight tracks a visible target and the gunner fires short, telegraphed bursts. Keep moving, use tall buildings to interrupt the sightline, and stay out of view until the search clears. The aircraft, rotor motion, navigation lights, downwash and landing sites are built directly in the game's voxel style.
+
+### The city in every season
+
 Follow the freight road out of Breakwater and the container stacks give way to flood-marked brick. Up on Crown Hill, the gardens have been clipped and the stone is clean. In Blackglass, the Grand Palace still has a few bulbs left.
 
 ![Highwater Gardens in spring bloom, summer green, autumn rain and winter snow, captured in the game.](docs/showcase/vesper-seasons.webp)
@@ -353,6 +370,8 @@ Walk over a loose case or ammunition tin on foot. Use **E** at an authorized hea
 | Accelerate / brake / reverse | W / S | RT / LT |
 | Steer | A / D | Left stick |
 | Handbrake | Space | A |
+| Helicopter climb / descend | Space / C | A / B |
+| Helicopter hover brake | Shift | Click left stick |
 | Walk / sprint | WASD / Shift | Left stick / A |
 | Hold a firearm on a pedestrian | Hold right mouse | Hold right stick toward them |
 | Aim / fire or strike | Mouse / left click or F | Right stick / RT |

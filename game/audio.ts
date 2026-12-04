@@ -1,4 +1,5 @@
 import { HomeSoundscape, type InteriorFrame } from './home-soundscape';
+import { HelicopterAudio, type HelicopterSound } from './helicopter-audio';
 import { VenueSoundscape, type VenueAudioFrame } from './venue-soundscape';
 import { HomeFoley, type HomeFoleyCue } from './home-foley';
 import { OpeningVoicePlayer } from './opening-voice';
@@ -58,6 +59,9 @@ const WEAPON_SOUND = {
 } as const;
 
 export interface AudioFrame {
+  helicopters?: readonly HelicopterSound[];
+  helicopter?: boolean;
+  listenerAltitude?: number;
   venue?: VenueAudioFrame;
   home?:InteriorFrame;
   broadcast?: ReturnType<typeof nightBroadcast>;
@@ -158,6 +162,7 @@ export class AudioEngine {
   tuneHome() { return this.homeRoom?.tune(); }
   private arsenal?: WeaponSoundBank;
   private city?: CitySoundBank;
+  private helicopters?: HelicopterAudio;
   streetReaction(ped: StreetSpeaker, cue: string | NeighborLine, caption: (active:boolean)=>void): void {
     if (this.racing.busy) return;
     void this.city?.streetVoices.react(ped,cue,caption);
@@ -411,11 +416,14 @@ export class AudioEngine {
     }
 
     const speaking = !!this.opening?.scene || !!this.testimony?.scene || this.racing.speaking;
+    if (frame.helicopters?.length && !this.helicopters && this.effects) this.helicopters = new HelicopterAudio(context, this.effects);
+    this.helicopters?.update(frame.helicopters ?? [], listener ?? { x: 0, z: 0 }, frame.listenerAltitude ?? 0,
+      !this.enabled || frame.paused || !!frame.indoors, speaking ? .48 : 1 - clamp((frame.radioSpeech ?? 0) * .35, 0, .35));
     city?.update({
       listener: listener!, inVehicle: frame.inVehicle, vehicleKind: frame.vehicleKind, vehicleBody: frame.vehicleBody, vehicleHealth: frame.vehicleHealth ?? 100,
-      engineRevs: frame.engineRevs, engineRunning: frame.engineRunning, tireSlip: frame.tireSlip, engineFamily: frame.engineFamily, driving: frame.driving, emergency: frame.emergency,
+      engineRevs: frame.engineRevs, engineRunning: !frame.helicopter && frame.engineRunning, tireSlip: frame.helicopter ? 0 : frame.tireSlip, engineFamily: frame.engineFamily, driving: frame.helicopter ? undefined : frame.driving, emergency: frame.emergency,
       sidewalkDensity: frame.sidewalkDensity, vehicleFire: frame.vehicleFire,
-      speed, throttle, handbrake: frame.handbrake, braking: frame.braking, puddle: frame.puddle, horn: frame.horn, rain: frame.rain ?? .62, wind: frame.wind ?? .46, wet: frame.wet ?? .9, snowCover: frame.snowCover,
+      speed: frame.helicopter ? 0 : speed, throttle: frame.helicopter ? 0 : throttle, handbrake: !frame.helicopter && frame.handbrake, braking: frame.braking, puddle: frame.puddle, horn: frame.horn, rain: frame.rain ?? .62, wind: frame.wind ?? .46, wet: frame.wet ?? .9, snowCover: frame.snowCover,
       pursuit: frame.pursuit, patrol: frame.patrol, traffic: frame.traffic ?? [], station: frame.station, radioOn: !!frame.radioOn, speaking,
       flame: this.flame, spray: this.spray, panic: frame.panic, musician: frame.musician,
       crowd: frame.crowd, sidewalk: frame.sidewalk, dialogueBusy: frame.dialogueBusy || this.racing.busy,
@@ -428,7 +436,7 @@ export class AudioEngine {
     // Keep the engine and rain under the spoken station. Mission speech takes precedence.
     const radioPresence = clamp((frame.radioSpeech ?? 0) * 2, 0, 1);
     const ambienceGain = frame.indoors ? .085 : speaking ? .40 : .70 * (1 - .31 * radioPresence);
-    const vehicleGain = frame.inVehicle ? (speaking ? .50 : 1 - .40 * radioPresence) : 0;
+    const vehicleGain = frame.inVehicle && !frame.helicopter ? (speaking ? .50 : 1 - .40 * radioPresence) : 0;
     if (this.ambience) this.target(this.ambience.gain, ambienceGain, .18);
     if (this.vehicle) this.target(this.vehicle.gain, vehicleGain, .16);
     const revs = frame.engineRevs === undefined ? clamp((speed * 1.65 + throttle * 19) / 110, 0, 1) : clamp(frame.engineRevs, 0, 1);
@@ -963,7 +971,7 @@ export class AudioEngine {
       this.play('door', .28, at);
     }
     if (entering && body !== 'bus') this.streetFoley('seat-belt', special ? .66 : .43);
-    if (entering && !alreadyRunning) {
+    if (entering && !alreadyRunning && body !== 'helicopter') {
       const starter = family === 'compact' ? 'start-compact' : family === 'fleet-sedan' ? 'start-fleet-sedan'
         : family === 'delivery-diesel' || family === 'heavy-diesel' ? 'start-delivery-diesel' : undefined;
       const delay = special ? .83 : .53;
@@ -1015,6 +1023,7 @@ export class AudioEngine {
     this.homeRoom?.dispose(); this.venueRoom?.dispose(); this.homeFoley?.dispose();
     this.arsenal?.dispose();
     this.city?.dispose();
+    this.helicopters?.dispose();
     for (const source of this.voices) this.stopVoice(source);
     for (const source of this.continuous) {
       try { source.stop(); } catch { /* Already stopped. */ }

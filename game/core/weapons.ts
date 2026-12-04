@@ -4,8 +4,8 @@ import { worldCollisionIndex } from '../navigation';
 import { resolveVehicleModel } from '../vehicle-catalog';
 import { damageCivilian, type CrowdPedestrian } from './crowd';
 import { damageNpc, type ActorEmit } from './actors';
-import { applyPlayerDamage, hasCombatStatus, PROJECTILE_HEIGHT } from './combat';
-import { clearWeaponLock, createWeaponLock, guideRocket, stepWeaponLock } from './weapon-targeting';
+import { applyPlayerDamage, clipProjectileHeight, hasCombatStatus, PROJECTILE_HEIGHT } from './combat';
+import { clearWeaponLock, createWeaponLock, guideRocket, seekerLineOfSight, stepWeaponLock } from './weapon-targeting';
 import type {
   ArsenalState,
   Flight,
@@ -61,7 +61,7 @@ interface Hooks {
   sizes: Record<VehicleKind, { width: number; length: number }>;
   hitCar: (car: VehicleState, amount: number, dx?: number, dz?: number, source?: DamageSource) => void;
   report: () => void;
-  firearmTrace?: (weapon: WeaponId, from: Vec2, to: Vec2) => void;
+  firearmTrace?: (weapon: WeaponId, from: Vec2 & { y?: number }, to: Vec2 & { y?: number }) => void;
   emit: ActorEmit;
 }
 type Target = VehicleState | NpcState | CrowdPedestrian;
@@ -71,7 +71,8 @@ const position = (p: Vec2): Vec2 => ({ x: p.x, z: p.z });
 const distance = (a: Vec2, b: Vec2) => Math.hypot(a.x - b.x, a.z - b.z);
 function effect(h: Hooks, at: Vec2, weapon: WeaponId, kind: WeaponEffect['kind'], traces?: ArsenalTrace[], heading?: number,
   surface?: ArsenalTrace['surface'], muzzleClearance?: number): void {
-  h.emit('combat', 'weapon_' + kind, { ...position(at), weaponFx: { weapon, kind, traces, heading, surface, muzzleClearance } });
+  h.emit('combat', 'weapon_' + kind, { ...position(at), y: (at as Vec2 & { y?: number }).y,
+    weaponFx: { weapon, kind, traces, heading, surface, muzzleClearance } });
 }
 function damage(s: GameState, w: WorldDefinition, h: Hooks, target: Target, amount: number,
   source: DamageSource = 'firearm', origin: Vec2 = s.player, strength = .5): void {
@@ -117,7 +118,7 @@ function slab(x: number, z: number, dx: number, dz: number, w: number, d: number
   }
   return { length: near, nx, nz };
 }
-function wallHit(world: WorldDefinition, from: Vec2, dx: number, dz: number, limit: number, y: number): Hit {
+function wallHit(world: WorldDefinition, from: Vec2, dx: number, dz: number, limit: number, y: number, endY = y): Hit {
   const { minX, maxX, minZ, maxZ } = world.bounds;
   const bx = dx > 0.00001 ? (maxX - from.x) / dx : dx < -0.00001 ? (minX - from.x) / dx : Infinity;
   const bz = dz > 0.00001 ? (maxZ - from.z) / dz : dz < -0.00001 ? (minZ - from.z) / dz : Infinity;
@@ -137,8 +138,11 @@ function wallHit(world: WorldDefinition, from: Vec2, dx: number, dz: number, lim
     Math.max(from.z, hit.z),
   );
   for (const b of boxes) {
-    if (b.height < y) continue;
-    const face = slab(from.x - b.x, from.z - b.z, dx, dz, b.width, b.depth, hit.length);
+    const span = clipProjectileHeight(y, endY, limit, 0, b.height);
+    if (!span || span[0] > hit.length) continue;
+    const face = slab(from.x + dx * span[0] - b.x, from.z + dz * span[0] - b.z,
+      dx, dz, b.width, b.depth, Math.min(hit.length, span[1]) - span[0]);
+    if (face) face.length += span[0];
     if (face && face.length <= hit.length)
       Object.assign(hit, face, { x: from.x + dx * face.length, z: from.z + dz * face.length, solid: true });
   }
@@ -161,19 +165,24 @@ function trace(
   limit: number,
   y = 1.05,
   ignore?: string,
+  endY = y,
 ): Hit {
-  let best = wallHit(w, from, dx, dz, limit, y);
+  let best = wallHit(w, from, dx, dz, limit, y, endY);
   for (const t of targets(s)) {
     if (t.id === ignore) continue;
     const model = 'kind' in t ? resolveVehicleModel(t) : undefined,
       size = model?.spec ?? { width: 1.05, length: 1.05 },
       radius = Math.hypot(size.width, size.length) / 2;
-    if (y > (model?.visual.height ?? 2) || Math.abs(from.x - t.x) > limit + radius || Math.abs(from.z - t.z) > limit + radius) continue;
+    const bottom = 'kind' in t ? t.flight?.altitude ?? 0 : 0;
+    const span = clipProjectileHeight(y, endY, limit, bottom, bottom + (model?.visual.height ?? 2));
+    if (!span || span[0] > best.length || Math.abs(from.x - t.x) > limit + radius || Math.abs(from.z - t.z) > limit + radius) continue;
     const c = Math.cos(t.heading),
       n = Math.sin(t.heading),
-      x = from.x - t.x,
-      z = from.z - t.z;
-    const face = slab(c * x + n * z, -n * x + c * z, c * dx + n * dz, -n * dx + c * dz, size.width, size.length, best.length);
+      x = from.x + dx * span[0] - t.x,
+      z = from.z + dz * span[0] - t.z;
+    const face = slab(c * x + n * z, -n * x + c * z, c * dx + n * dz, -n * dx + c * dz,
+      size.width, size.length, Math.min(best.length, span[1]) - span[0]);
+    if (face) face.length += span[0];
     if (face && face.length < best.length)
       best = {
         x: from.x + dx * face.length,
@@ -188,6 +197,8 @@ function trace(
   return best;
 }
 function exposed(w: WorldDefinition, a: Vec2, b: Vec2): boolean {
+  if (((a as Vec2 & { y?: number }).y ?? 0) > 3 || ((b as Vec2 & { flight?: { altitude: number } }).flight?.altitude ?? 0) > 2)
+    return seekerLineOfSight(a, b, w);
   const len = distance(a, b);
   return len < 0.05 || !wallHit(w, a, (b.x - a.x) / len, (b.z - a.z) / len, Math.max(0, len - 0.05), 1).solid;
 }
@@ -195,7 +206,8 @@ function burst(s: GameState, w: WorldDefinition, h: Hooks, f: Flight, direct?: T
   const radius = f.weapon === 'depth-charge' ? 9.5 : f.weapon === 'eventide' ? 10 : 7.6;
   effect(h, f, f.weapon, 'blast');
   for (const t of targets(s)) {
-    const r = distance(f, t);
+    const altitude = 'kind' in t ? t.flight?.altitude ?? 0 : 0;
+    const r = Math.hypot(f.x - t.x, f.z - t.z, altitude > 2 || f.y > 3 ? altitude - f.y : 0);
     const receivesBlast = r < radius && exposed(w, f, t);
     const directDamage = t === direct ? 22 : 0;
     if (!receivesBlast && !directDamage) continue;
@@ -210,8 +222,10 @@ function burst(s: GameState, w: WorldDefinition, h: Hooks, f: Flight, direct?: T
       t.vz += ((t.z - f.z) / Math.max(0.6, r)) * strength * 10;
     }
   }
-  const self = distance(f, s.player);
-  if (self < radius && exposed(w, f, s.player)) {
+  const playerCar = s.vehicles.find(v => v.id === s.player.vehicleId);
+  const altitude = playerCar?.flight?.altitude ?? 0;
+  const self = Math.hypot(f.x - s.player.x, f.z - s.player.z, altitude > 2 || f.y > 3 ? altitude - f.y : 0);
+  if (self < radius && exposed(w, f, playerCar ?? s.player)) {
     const amount = (1 - self / radius) * 32;
     const car = s.vehicles.find((v) => v.id === s.player.vehicleId);
     const dx = (s.player.x - f.x) / Math.max(.1, self), dz = (s.player.z - f.z) / Math.max(.1, self);
@@ -230,6 +244,7 @@ function advance(s: GameState, w: WorldDefinition, h: Hooks, f: Flight, dt: numb
     f.timer -= dt;
     if (f.phase === 'well') {
       for (const car of s.vehicles) {
+        if ((car.flight?.altitude ?? 0) > 3) continue;
         const r = distance(car, f);
         if (r > 0.65 && r < 13 && exposed(w, f, car)) {
           const pull = (dt * 26 * (1 - r / 13)) / r;
@@ -247,21 +262,28 @@ function advance(s: GameState, w: WorldDefinition, h: Hooks, f: Flight, dt: numb
   const thrown = f.weapon === 'depth-charge',
     well = f.weapon === 'eventide',
     disc = f.weapon === 'dead-letter';
+  const previousY = f.y, remainingRange = Math.max(0, f.limit - f.travel);
+  let horizontalScale = 1;
   if (f.weapon === 'roman-candle') {
     f.speed = 28 * (1 + Math.min(1, f.age / .4) * .18);
-    const direction = guideRocket(s, w, f, { x: f.dx, z: f.dz }, f.targetId, f.speed, f.age, dt);
+    const direction = guideRocket(s, w, f, { x: f.dx, z: f.dz }, f.targetId, Math.min(f.speed, remainingRange / dt), f.age, dt);
     f.dx = direction.x; f.dz = direction.z; f.targetId = direction.targetId;
+    if (direction.altitude !== undefined) f.y = direction.altitude;
+    horizontalScale = direction.horizontalScale ?? 1;
   }
-  const step = Math.min(Math.max(0, f.limit - f.travel), dt * (disc ? 32 : thrown ? 15 : well ? 19 : f.speed ?? 28));
+  const step = Math.min(remainingRange, dt * (disc ? 32 : thrown ? 15 : well ? 19 : f.speed ?? 28));
   const t = (f.travel + step) / f.limit;
   if (thrown) f.y = 1.1 * (1 - t) + (t < 0.72 ? 4.2 * Math.sin((Math.PI * t) / 0.72) : 0.9 * Math.sin((Math.PI * (t - 0.72)) / 0.28)) + 0.2;
   else if (well) f.y = 1.45 + Math.sin(t * Math.PI) * 1.7;
-  const hit = trace(s, w, h, f, f.dx, f.dz, step, f.y, f.lastHit);
-  if (f.weapon === 'roman-candle') h.firearmTrace?.(f.weapon, f, hit);
+  const horizontalStep = step * horizontalScale;
+  const hit = trace(s, w, h, f, f.dx, f.dz, horizontalStep, f.weapon === 'roman-candle' ? previousY : f.y, f.lastHit, f.y);
+  if (f.weapon === 'roman-candle' && hit.solid && horizontalStep > .000001)
+    f.y = previousY + (f.y - previousY) * hit.length / horizontalStep;
+  if (f.weapon === 'roman-candle') h.firearmTrace?.(f.weapon, { x: f.x, z: f.z, y: previousY }, { ...hit, y: f.y });
   const traveled = Math.max(0, hit.length - (hit.solid ? 0.06 : 0));
   f.x += f.dx * traveled;
   f.z += f.dz * traveled;
-  f.travel += hit.length;
+  f.travel += Math.min(remainingRange, f.weapon === 'roman-candle' ? Math.hypot(hit.length, f.y - previousY) : hit.length);
   if (disc && hit.solid) {
     if (hit.target) damage(s, w, h, hit.target, WEAPONS[f.weapon].damage);
     effect(h, f, f.weapon, 'bounce', undefined, undefined, surfaceOf(hit.target));
@@ -339,7 +361,8 @@ function discharge(s: GameState, w: WorldDefinition, h: Hooks, id: WeaponId): vo
         let last = hit.target;
         for (let j = 0; j < 2; j++) {
           const next = targets(s)
-            .filter((t) => t.health > 0 && !hits.has(t) && distance(last, t) < 10 && exposed(w, last, t))
+            .filter((t) => t.health > 0 && !hits.has(t) && (!('kind' in t) || (t.flight?.altitude ?? 0) < 2)
+              && distance(last, t) < 10 && exposed(w, last, t))
             .sort((a, b) => distance(last, a) - distance(last, b))[0];
           if (!next) break;
           traces.push({ from: position(last), to: position(next), hit: true, surface: surfaceOf(next) });
@@ -379,6 +402,7 @@ export function stepArsenal(s: GameState, input: GameInput, dt: number, w: World
     a.reloadLeft = 0; a.aimBlend = 0; clearWeaponLock(a.lock); return;
   }
   const blocked = s.player.health <= 0 || s.recoveryTimer > 0 || s.foot.dodgeTimer > 0 || hasCombatStatus(s, 'player', 'stun')
+    || !!s.vehicles.find(car => car.id === s.player.vehicleId)?.flight
     || !!s.player.vehicleId && !WEAPONS[id].oneHanded || input.weaponSlot !== undefined || !!input.weaponCycle;
   const aimLength = Math.hypot(s.foot.aimX, s.foot.aimZ);
   const direction = aimLength > .001 ? { x: s.foot.aimX / aimLength, z: s.foot.aimZ / aimLength }

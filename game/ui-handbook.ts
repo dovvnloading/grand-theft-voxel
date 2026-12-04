@@ -24,6 +24,16 @@ export const guideDialog = indexedMenu('guide', 'Field guide',
       <dt><kbd data-binding="handbrake">SPACE</kbd></dt><dd>Handbrake. Release to regain grip.</dd>
       <dt><kbd data-binding="interact">E</kbd></dt><dd>Enter / exit. Stop before getting out.</dd>
       <dt><kbd data-binding="horn">H</kbd></dt><dd>Hold the horn</dd></dl>${crownYardGuide}` },
+    { label: 'Helicopters', icon: 'heading', content: `<h3>TAKE THE CITY FROM ABOVE</h3><p>Two H markers identify permanent helicopter pickup sites: the east medical transfer apron at Vesper General Hospital in Municipal Core, and Breakwater Air Services beside Brine Ship Repair on the waterfront. Both have street entrances. The Street atlas includes directions to each site.</p>
+      <p>Walk up to the cabin and press <kbd data-binding="interact">E</kbd> / Y / touch USE. Allow the rotor to spool up, then lift clear of the buildings before flying forward.</p><dl>
+      <dt><kbd data-binding="accelerate">W</kbd> / <kbd data-binding="reverse">S</kbd></dt><dd>Fly forward / backward. Controller: RT / LT.</dd>
+      <dt><kbd data-binding="left">A</kbd> / <kbd data-binding="right">D</kbd></dt><dd>Turn left / right. Controller: left stick.</dd>
+      <dt><kbd data-binding="handbrake">SPACE</kbd></dt><dd>Climb. Controller: hold A. Touch: RISE.</dd>
+      <dt><kbd data-binding="sneak">C</kbd></dt><dd>Descend. Controller: hold B. Touch: DESCEND.</dd>
+      <dt><kbd data-binding="sprint">SHIFT</kbd></dt><dd>Brake into a hover. Controller: hold L3. Touch: HOVER.</dd>
+      <dt><kbd data-binding="interact">E</kbd></dt><dd>Exit after landing and stopping. Controller: Y. Touch: USE.</dd></dl>
+      <h3>WATCH YOUR APPROACH</h3><p>Releasing climb and descend holds your altitude. Watch the altitude, vertical speed and rotor gauges. Reduce forward speed and descend gently into a clear space. Buildings and hard landings can damage the aircraft; land before the airframe fails.</p>
+      <h3>POLICE AIR SUPPORT</h3><p>At three levels of heat, police can bring a helicopter into the pursuit. Its searchlight follows you and its gunner fires bursts after acquiring a clear sightline. Tall buildings can interrupt visual contact. Keep moving and break their view until the search clears.</p>` },
     { label: 'After hours', icon: 'car', content: `<h3>FIND THE LINE</h3><p>Between 21:00 and 05:30, rare racing crews gather in Breakwater, Switchyard and Blackglass. Look for the cars, work lamps and painted starting line. A meet appears on the atlas only after you discover it nearby. The crew moves on if you leave them waiting.</p>
       <h3>PUT YOUR MONEY DOWN</h3><p>Bring a working road car, lose any police tail, and stop beside the grid. Press <kbd data-binding="interact">E</kbd> / Y / touch USE to hear the terms. Use again to pay the displayed entry. The money goes into the pot before the lights; leaving or reloading does not return it.</p>
       <h3>DRIVE THE WHOLE COURSE</h3><p>Take every marked gate in order. The timing slip shows position, the next turn, lap and penalties. A missed gate must be recovered. Clean finishes earn respect and an extra payment. Other drivers race with real cars: contact, damage and traffic still matter.</p>
@@ -60,7 +70,7 @@ export const guideDialog = indexedMenu('guide', 'Field guide',
       <dt><kbd>R</kbd></dt><dd>Radio on / off</dd>
       <dt><kbd>[</kbd> <kbd>]</kbd></dt><dd>Previous / next station while driving</dd>
       <dt><kbd>+</kbd> <kbd>−</kbd></dt><dd>Camera zoom</dd></dl>${streetCrimeGuide}` },
-    { label: 'Controller', icon: 'controller', content: `<h4>Driving</h4>LS steer · RT accelerate · LT brake / reverse · A handbrake · Y interact · X radio · L3 horn<h4>On foot</h4>LS move · RS aim · RT fire / strike · LT sneak · B dodge · A sprint · X follow / wait · Y interact<br>D-pad right next weapon · D-pad left unarmed · D-pad down reload · D-pad up arsenal · R3 street locker<br>Menu pause · View map · LB / RB zoom<br>
+    { label: 'Controller', icon: 'controller', content: `<h4>Driving</h4>LS steer · RT accelerate · LT brake / reverse · A handbrake · Y interact · X radio · L3 horn<h4>Helicopters</h4>LS turn · RT forward · LT backward · A climb · B descend · L3 hover · Y enter / exit after landing<h4>On foot</h4>LS move · RS aim · RT fire / strike · LT sneak · B dodge · A sprint · X follow / wait · Y interact<br>D-pad right next weapon · D-pad left unarmed · D-pad down reload · D-pad up arsenal · R3 street locker<br>Menu pause · View map · LB / RB zoom<br>
       <h4>Menus</h4> D-pad / left stick move · A select · B back · Left / right adjust settings` },
   ]);
 

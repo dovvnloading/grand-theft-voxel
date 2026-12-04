@@ -1,3 +1,5 @@
+import { HELIPADS } from '../helicopter-content';
+import { FLIGHT_CEILING } from './helicopters';
 import { CLOTHING_OUTFITS, clothingOutfit, freshWardrobe, type WardrobeState } from '../clothing-catalog';
 import { SURVEY_STAGES, type SurveyStage } from '../county-places';
 import { countyOpen, FARM_STAGES, openCountyWorld, TRUCK_ID, WAGON_ID, COACH_ID, type FarmStage } from '../bellwether';
@@ -185,6 +187,7 @@ function readCombat(value: unknown): CombatSnapshot | undefined {
   return { version: 2, equipped: data.equipped as WeaponId, ammo, armor: legacy ? 0 : number(data.armor, 'Armor', 0, 100), owned };
 }
 const authoredModels = new Map<string, readonly string[]>([
+  ...HELIPADS.map(pad => [`helicopter-${pad.id}`, [pad.modelId]] as const),
   ...[...COUNTY_PARKING,...COUNTY_TRAFFIC].map(v=>[v.id,[v.model]] as const),
   // Existing county slots retain the model a player acquired before the regional fleet.
   ['bw-drove-pickup', ['ridgeback-crew', 'bramble-farmstead']],
@@ -234,10 +237,17 @@ function readVehicle(value: unknown, world: WorldDefinition, label: string, mini
   if (authored && !authored.includes(model.id)) fail(`${label} model does not match the authored vehicle.`);
   const health = number(car.health, `${label} condition`, minimumHealth, 100);
   const damage = readVehicleDamage(car.damage, health, label);
+  let flight: VehicleSnapshot['flight'];
+  if (car.flight !== undefined) {
+    if (model.visual.body !== 'helicopter') fail(`${label} cannot carry flight state.`);
+    const data = object(car.flight, `${label} flight`);
+    if (Object.keys(data).some(key => key !== 'altitude' && key !== 'claimed')) fail(`${label} flight has unknown fields.`);
+    flight = { altitude: number(data.altitude, `${label} altitude`, 0, FLIGHT_CEILING), claimed: boolean(data.claimed, `${label} ownership`) };
+  } else if (model.visual.body === 'helicopter') flight = { altitude: 0, claimed: false };
   return { id: car.id as string, kind: car.kind as VehicleKind, modelId: model.id,
     x: number(car.x, `${label} X`, world.bounds.minX, world.bounds.maxX), z: number(car.z, `${label} Z`, world.bounds.minZ, world.bounds.maxZ),
     heading: number(car.heading, `${label} heading`, -Math.PI * 2, Math.PI * 2), health, color: number(car.color, `${label} paint`, 0, 0xffffff, true),
-    ...(damage ? { damage } : {}) };
+    ...(damage ? { damage } : {}), ...(flight ? { flight } : {}) };
 }
 
 function readCampaign(value: unknown, prologueComplete: boolean, paid: Set<string>): CampaignState {
@@ -408,7 +418,7 @@ function readActors(value: unknown, world: WorldDefinition, campaign: CampaignSt
 }
 const vehicleFields = ['id', 'kind', 'modelId', 'x', 'z', 'heading', 'health', 'color'] as const;
 const sameVehicle = (a: VehicleSnapshot, b: VehicleSnapshot) => vehicleFields.every(key => a[key] === b[key])
-  && JSON.stringify(a.damage) === JSON.stringify(b.damage);
+  && JSON.stringify(a.damage) === JSON.stringify(b.damage) && JSON.stringify(a.flight) === JSON.stringify(b.flight);
 
 function readNight(value: unknown, paid: Set<string>): NightProgress | undefined {
   const receipts = [...paid].filter(id => id.startsWith('night_pay_'));
@@ -679,6 +689,9 @@ export function decodeSave(raw: string, world: WorldDefinition) {
   if(open) world=openCountyWorld(world);
   const rare = readRare(cp.rare, world, readVehicle, fail), protagonists = readProtagonists(cp.protagonists, world, fail);
   if (cp.protagonistVehicles !== undefined && (!Array.isArray(cp.protagonistVehicles) || cp.protagonistVehicles.length > 2)) fail('Invalid protagonist vehicles.');
+  if (cp.helicopters !== undefined && (!Array.isArray(cp.helicopters) || cp.helicopters.length > HELIPADS.length)) fail('Invalid helipad fleet.');
+  const helicopters = cp.helicopters === undefined ? undefined : (cp.helicopters as unknown[]).map(v => readVehicle(v, world, 'Helipad aircraft', 0));
+  if (helicopters && (new Set(helicopters.map(v => v.id)).size !== helicopters.length || helicopters.some(v => !HELIPADS.some(pad => v.id === `helicopter-${pad.id}` && v.modelId === pad.modelId)))) fail('Unknown or duplicate helipad aircraft.');
   const protagonistVehicles = cp.protagonistVehicles === undefined ? undefined : (cp.protagonistVehicles as unknown[]).map(v => readVehicle(v, world, 'Protagonist vehicle', 0));
   for (const receipt of rewards.filter(key => key.startsWith('rare_pay_'))) {
     const match = /^rare_pay_([mk]\d{2})_([0-2])$/.exec(receipt)!;
@@ -825,7 +838,7 @@ export function decodeSave(raw: string, world: WorldDefinition) {
   // Any saved role can refer to the same physical vehicle, including the Crown
   // used as a city/companion transport. Check the entire set symmetrically.
   const identities = new Map<string, VehicleSnapshot>();
-  for (const car of [playerVehicle, targetVehicle, deliveryVehicle, ...campaignVehicles, companionVehicle, storyVehicle, freightTruck, cityVehicle, businessVehicle, businessServiceVehicle, sideVehicle, county?.truck, county?.wagon, county?.parked, county?.workCar, ...(protagonistVehicles ?? []), ...(rare?.vehicles ?? [])]) {
+  for (const car of [...(helicopters ?? []), playerVehicle, targetVehicle, deliveryVehicle, ...campaignVehicles, companionVehicle, storyVehicle, freightTruck, cityVehicle, businessVehicle, businessServiceVehicle, sideVehicle, county?.truck, county?.wagon, county?.parked, county?.workCar, ...(protagonistVehicles ?? []), ...(rare?.vehicles ?? [])]) {
     if (!car) continue;
     const existing = identities.get(car.id);
     if (existing && !sameVehicle(existing, car)) fail('The shared vehicle snapshots disagree.');
@@ -857,7 +870,7 @@ export function decodeSave(raw: string, world: WorldDefinition) {
     if (rare?.active && (city.active || sideJob?.active || county?.work || story.stage !== 'done' && !story.stage.endsWith('_offer') || retaliation && !['meeting','terms','done'].includes(retaliation.stage))) fail('The rare encounter overlaps another activity.');
   }
   const checkpoint: Checkpoint = {
-    wardrobe: readWardrobe(cp.wardrobe),
+    wardrobe: readWardrobe(cp.wardrobe), helicopters,
     protagonists, protagonistVehicles, rare, racing: readStreetRacing(cp.racing, paid, fail), businesses, businessVehicle, businessServiceVehicle,
     retaliation,freightTruck,
     mission: missionState, cash: number(cp.cash, 'Cash', 0, 10_000_000, true), health: number(cp.health, 'Health', 0, 100),

@@ -25,6 +25,7 @@ export function sweptVehiclePedestrianContact(
   pedestrianVelocity: Vec2 = { x: 0, z: 0 }, dt = 1 / 60,
 ): PedestrianVehicleImpact | null {
   if (!Number.isFinite(radius) || radius <= 0 || !Number.isFinite(dt) || dt <= 0) return null;
+  if (car.flight && Math.min(car.flight.altitude, car.flight.previousAltitude) > 1.8) return null;
   const spec = vehicleSpec(car), halfW = spec.width / 2, halfL = spec.length / 2;
   const turn = Math.atan2(Math.sin(car.heading - car.previous.heading), Math.cos(car.heading - car.previous.heading));
   const dx = car.x - car.previous.x, dz = car.z - car.previous.z;

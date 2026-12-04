@@ -36,6 +36,7 @@ import { themeHeat } from './theme-score';
 import { emergencyTone, engineFamilyFor, type EmergencyTone, type RideBody, type TrafficSample } from './city-audio';
 import { resolveVehicleModel } from './vehicle-catalog';
 import { nearestVehicleFire, vehicleFeedback } from './vehicle-feedback';
+import type { HelicopterSound } from './helicopter-audio';
 import { CITY_CONTRACTS } from './city-activities';
 import { BUSINESSES, businessDefinition, businessMission } from './business-content';
 import type { BusinessAction } from './business-types';
@@ -50,7 +51,7 @@ import { ArsenalPicker } from './ui-encounter';
 import { WEAPON_ORDER } from './weapon-catalog';
 import { WORLD } from './world';
 import { createGame, createYardRehearsal, prepareSimulation, stepGame, deliverHomeCall, resetCheckpoint, captureCheckpoint, activeVehicle, objectiveFor, switchProtagonist, leaveCurrentActivity, businessCommand, weaponStoreCommand, clothingStoreCommand, FIXED_STEP, EMPTY_INPUT } from './core/simulation';
-import { protagonistSwitchReason } from './protagonists';
+import { checkpointTravelReason, protagonistSwitchReason } from './protagonists';
 import { rareDefinition } from './rare-events';
 import { createMercerChapter, createRetaliationChapter } from './core/chapter';
 import { loadCheckpoint, loadCurrentShift, storeCheckpoint, SAVE_PREFIX, MERCER_SAVE_PREFIX, RATE_SAVE_PREFIX } from './storage';
@@ -244,7 +245,8 @@ function businessIncomeRunning(): boolean {
 }
 function inventoryNeedsSave(): boolean {
   if (state.yard) return false;
-  return state.racing.active !== null || state.racing.meet !== null || state.businesses.active !== null || state.businesses.revision !== storedBusinessRevision || state.time > storedBusinessTime && businessIncomeRunning() ||
+  return !!activeVehicle(state)?.flight && !checkpointTravelReason(state) ||
+    state.racing.active !== null || state.racing.meet !== null || state.businesses.active !== null || state.businesses.revision !== storedBusinessRevision || state.time > storedBusinessTime && businessIncomeRunning() ||
     state.rare.active !== null || state.rare.revision !== storedRareRevision || state.wardrobe.revision !== storedWardrobeRevision || state.arsenal.inventoryRevision !== storedInventoryRevision || state.street.revision !== storedStreetRevision ||
     state.time - storedSupplyTime > 1 && Object.keys(state.arsenal.restockAt).length > 0;
 }
@@ -252,7 +254,7 @@ function saveCheckpoint(): boolean {
   if (state.yard && !state.retaliation) return false;
   inventorySaveAt = performance.now();
   try {
-    if (state.racing.active || state.businesses.active || state.rare.active || !protagonistSwitchReason(state)) captureCheckpoint(state, WORLD);
+    if (state.racing.active || state.businesses.active || state.rare.active || !checkpointTravelReason(state)) captureCheckpoint(state, WORLD);
     storeCheckpoint(localStorage, state, WORLD, activeSavePrefix);
     if (state.retaliation && traceCheckpoints) performance.measure('m11.checkpoint.' + state.retaliation.stage, { start: inventorySaveAt });
     storedInventoryRevision = state.arsenal.inventoryRevision;
@@ -990,7 +992,7 @@ function handleEvent(event: GameEvent): void {
   const audible = Math.hypot((event.shot?.fromX ?? event.x ?? state.player.x) - state.player.x, (event.shot?.fromZ ?? event.z ?? state.player.z) - state.player.z) < 70;
   // The procedural stand-in adds a surface hit only when the hit point itself is in earshot.
   const impactAudible = !event.shot || Math.hypot(event.shot.toX - state.player.x, event.shot.toZ - state.player.z) < 70;
-  if (audible) audio.combatEvent(event.key === 'story_guard_shot' || event.key === 'm11_pursuer_shot' || event.key === 'police_shot' || event.key === 'crime_shot' || event.key === 'rare_duel_shot'
+  if (audible) audio.combatEvent(event.key === 'story_guard_shot' || event.key === 'm11_pursuer_shot' || event.key === 'police_shot' || event.key === 'helicopter_shot' || event.key === 'crime_shot' || event.key === 'rare_duel_shot'
     ? { ...event, key: 'weapon_fired' } : event.key === 'crime_damage' ? { ...event, key: 'damage_impact' } : event,
     state.player, state.combat.equipped, impactAudible, WORLD);
   if (event.key === 'police_tackle_land') audio.play('hit');
@@ -1033,6 +1035,10 @@ function handleEvent(event: GameEvent): void {
     }
   }
   if (event.type === 'mission' || event.type === 'pursuit' || event.type === 'recovery' || event.type === 'reward' || event.key === 'm03_alarm') radioPriority = 1.4;
+  if (event.type === 'pursuit' && event.key.startsWith('helicopter_') && event.text) {
+    ui.notify(event.text, event.key === 'helicopter_lock' ? 'AIR SUPPORT · TAKE COVER' : 'POLICE DISPATCH', 5);
+    if (event.key !== 'helicopter_theft') audio.play('alert');
+  }
   if (event.key.startsWith('city_') && event.text && event.type !== 'reward') {
     ui.notify(newLeads ? event.text + ' ' + newLeads : event.text, event.key === 'city_district' ? 'DISTRICT DISCOVERED' : event.key === 'city_find' ? 'CITY RECORD' : 'CITY DISPATCH', event.key === 'city_find' || newLeads ? 9 : 6);
     const contract = CITY_CONTRACTS.find(item => item.id === event.ref);
@@ -1056,7 +1062,12 @@ function handleEvent(event: GameEvent): void {
   }
   if (event.type === 'vehicle') {
     // Two-wheelers have no door: a stand kick and a seat take its place.
-    if (event.key === 'enter_vehicle') {
+    if (event.key === 'helicopter_boarded') {
+      ui.notify('Rotor starting. Lift off when the rotor is ready; the flight panel shows your controls.', 'KESTREL · FLIGHT CONTROLS', 7);
+    } else if (event.key === 'helicopter_landed') {
+      audio.collision(Math.max(2, event.value ?? 2), { x: event.x ?? state.player.x, z: event.z ?? state.player.z });
+      if (event.ref === state.player.vehicleId && !checkpointTravelReason(state)) saveCheckpoint();
+    } else if (event.key === 'enter_vehicle') {
       const car = activeVehicle(state);
       if (rideBody(car)) {
         audio.play('bike-mount');
@@ -1070,7 +1081,8 @@ function handleEvent(event: GameEvent): void {
       const model = car ? resolveVehicleModel(car) : undefined;
       const at = car ? { x: car.x, z: car.z } : undefined;
       if (lastRide) audio.play('bike-mount'); else audio.vehicleDoor(false, undefined, false, model?.visual.body, at);
-      if (model && car && car.health > 0) audio.vehicleShutdown(engineFamilyFor(model), at);
+      if (model && car && car.health > 0 && !car.flight) audio.vehicleShutdown(engineFamilyFor(model), at);
+      if (car?.flight && !checkpointTravelReason(state)) saveCheckpoint();
     } else if (event.key === 'police_dismount') {
       const car = state.vehicles.find(item => item.id === event.ref);
       audio.vehicleDoor(false, undefined, false, car ? resolveVehicleModel(car).visual.body : undefined,
@@ -1080,7 +1092,7 @@ function handleEvent(event: GameEvent): void {
       audio.streetFoley('stone-step', .24);
     }
     else if (event.key === 'vehicle_wrecked') audio.play('wreck', 0, { x: event.x ?? state.player.x, z: event.z ?? state.player.z });
-    else if (event.text) ui.notify(event.text, 'MARA', 4);
+    else if (event.text) ui.notify(event.text, event.key.startsWith('helicopter_') ? 'FLIGHT' : 'MARA', 4);
   }
   if (event.key === 'worker_boarded' || event.key === 'worker_exited') {
     const car = activeVehicle(state);
@@ -1094,6 +1106,7 @@ function handleEvent(event: GameEvent): void {
   const stageMap: Record<string, Exclude<keyof typeof MISSION_BEATS, 'offer'>> = { p00_accepted: 'delivery', delivery_completed: 'ticket', p00_ticket_taken: 'collect', target_entered: 'escape', p00_bag_delivered: 'debrief', p00_completed: 'complete' };
   if (event.key === 'pursuit_cleared') {
     audio.theme?.queue('escape', .18);
+    if (activeVehicle(state)?.flight && !checkpointTravelReason(state)) saveCheckpoint();
     if (state.mission.stage === 'return') stageMap.pursuit_cleared = 'return';
   }
   if (stageMap[event.key]) {
@@ -1200,10 +1213,16 @@ function handleEvent(event: GameEvent): void {
 /** Listener, nearby traffic and the nearest sounding patrol for the recorded street layers. */
 function cityAudioContext(current: GameState, listener: { x: number; z: number }, vehicle: ReturnType<typeof activeVehicle>) {
   const traffic: TrafficSample[] = [];
+  const helicopters: HelicopterSound[] = [];
   const emergency: Partial<Record<EmergencyTone, { x: number; z: number }>> = {};
   const toneDistances: Record<EmergencyTone, number> = { ambulance: Infinity, fire: Infinity };
   let patrol: { x: number; z: number } | undefined, patrolDistance = Infinity;
   for (const car of current.vehicles) {
+    if (car.flight) {
+      if (car.flight.rotor > .01) helicopters.push({ id: car.id, x: car.x, z: car.z, altitude: car.flight.altitude,
+        rotor: car.flight.rotor, speed: Math.hypot(car.vx, car.vz), lift: car.flight.verticalSpeed, occupied: car === vehicle });
+      continue;
+    }
     if (car === vehicle) continue;
     const dx = car.x - listener.x, dz = car.z - listener.z, distance = dx * dx + dz * dz;
     if ((car.role === 'traffic' || car.driver === 'racer' || car.driver === 'mara' || car.driver === 'kian') && distance < 1764 && car.health > 0 && car.driver) {
@@ -1235,6 +1254,7 @@ function cityAudioContext(current: GameState, listener: { x: number; z: number }
     count++; px += ped.x; pz += ped.z;
   }
   return {
+    helicopters, helicopter: !!vehicle?.flight, listenerAltitude: vehicle?.flight?.altitude ?? 0,
     x: listener.x, z: listener.z, vehicleKind: vehicle?.kind, vehicleBody: rideBody(vehicle), vehicleHealth: vehicle?.health ?? 100,
     engineFamily: vehicle ? engineFamilyFor(resolveVehicleModel(vehicle)) : undefined,
     patrol, emergency, traffic, sidewalkDensity, station: activeRadioStation().id,
@@ -1252,12 +1272,13 @@ function frame(now: number): void {
   elapsedRender += rawFrameMs / 1000; frames++;
   if (elapsedRender >= 1) { fps = frames / elapsedRender; frames = 0; elapsedRender = 0; }
   input.inVehicle = !!state.player.vehicleId;
+  input.inHelicopter = !!activeVehicle(state)?.flight;
   const upcoming = state.campaign.courtesy==='done'?state.story.stage.slice(0,3):'';
   if (audio.opening && upcoming && upcoming!==warmStoryJob && Object.hasOwn(PEOPLE_JOBS,upcoming)) {
     audio.opening.prepareChapter(upcoming); warmStoryJob=upcoming;
   }
   const equipped = state.arsenal.equipped;
-  input.driveBy = equipped !== 'unarmed' && !!WEAPONS[equipped].oneHanded;
+  input.driveBy = !input.inHelicopter && equipped !== 'unarmed' && !!WEAPONS[equipped].oneHanded;
   input.continuousCommand = state.rare.active?.id === 'K03';
   const sampled = input.sample(); pendingInteract ||= sampled.interact;
   if (started && ui.screen === 'game' && !state.retaliation && state.yard?.outcome && pendingInteract) begin(false, true);
@@ -1272,7 +1293,18 @@ function frame(now: number): void {
   const pointerAiming = input.inVehicle ? input.driveBy
     : weaponInHand(state) !== 'unarmed' || input.aimHeld || pendingAttack;
   if (pointer && pointerAiming) {
-    const target = renderer.groundAtScreen(pointer.x, pointer.y);
+    let target = renderer.groundAtScreen(pointer.x, pointer.y);
+    // Seekers can acquire the visible aircraft, instead of the pavement behind it.
+    if (!input.inVehicle && (equipped === 'roman-candle' || equipped === 'unarmed' && state.combat.equipped === 'rocket-launcher')) {
+      const viewport = ui.viewport.getBoundingClientRect();
+      let closest = 38;
+      for (const aircraft of state.vehicles) {
+        if (!aircraft.flight || aircraft.flight.altitude < 3 || aircraft.health <= 0) continue;
+        const point = renderer.project(aircraft.x, aircraft.z, aircraft.flight.altitude + 1.25);
+        const distance = Math.hypot(point.x + viewport.left - pointer.x, point.y + viewport.top - pointer.y);
+        if (point.visible && distance < closest) { target = aircraft; closest = distance; }
+      }
+    }
     if (target) {
       const dx = target.x - state.player.x, dz = target.z - state.player.z, length = Math.hypot(dx, dz);
       if (length > .2) { sampled.aimX = dx / length; sampled.aimZ = dz / length; sampled.aimDistance = length; }
@@ -1302,6 +1334,7 @@ function frame(now: number): void {
   // Key events between frames must see the completed boarding/exit transition.
   // Otherwise an immediate arsenal press can be rejected using the old context.
   input.inVehicle = !!state.player.vehicleId;
+  input.inHelicopter = !!activeVehicle(state)?.flight;
   if(started && input.yardControls!==!!state.yard){
     input.yardControls=!!state.yard;root.classList.toggle('yard-rehearsal',!!state.yard);renderer.snapToPlayer(state);
   }
@@ -1317,7 +1350,8 @@ function frame(now: number): void {
       (state.street.revision !== storedStreetRevision && now - inventorySaveAt >= 30000) ||
       (state.businesses.revision !== storedBusinessRevision && now - inventorySaveAt >= 5000) ||
       (state.businesses.active !== null && state.time - storedBusinessTime >= 5 && now - inventorySaveAt >= 5000) ||
-      (businessIncomeRunning() && state.time - storedBusinessTime >= 30 && now - inventorySaveAt >= 30000)) saveCheckpoint();
+      (businessIncomeRunning() && state.time - storedBusinessTime >= 30 && now - inventorySaveAt >= 30000) ||
+      (activeVehicle(state)?.flight && !checkpointTravelReason(state) && now - inventorySaveAt >= 30000)) saveCheckpoint();
     if (!state.yard && !paused && !completionPending && !ui.dialogueBusy && canReceiveHomeCall(state)) {
       homeQuietTime += dt;
       if (homeQuietTime >= 2.5) deliverHomeCall(state, WORLD);
@@ -1362,7 +1396,7 @@ function frame(now: number): void {
   const wet = surfaceLevel(climate, current.time, 'wet');
   let puddle = 0;
   if (!audioPaused && !current.safehouse.inside && !current.venue && wet >= .35) {
-    if (vehicle && vehicle.speed > 2) {
+    if (vehicle && !vehicle.flight && vehicle.speed > 2) {
       const { width, length } = resolveVehicleModel(vehicle).spec;
       const sine = Math.sin(vehicle.heading), cosine = Math.cos(vehicle.heading);
       const frontX = vehicle.x + sine * length * .33, frontZ = vehicle.z - cosine * length * .33;
@@ -1371,14 +1405,14 @@ function frame(now: number): void {
         renderer.roadPuddleAt(frontX - cosine * offset, frontZ - sine * offset, wet));
     } else if (!vehicle && current.player.moving) puddle = renderer.roadPuddleAt(listener.x, listener.z, wet);
   }
-  const braking = vehicle && vehicle.health > 0
+  const braking = vehicle && !vehicle.flight && vehicle.health > 0
     ? Math.max(sampled.brake, driving?.gear !== 'R' ? -drivingThrottle : 0) : 0;
   audio.update({
     broadcast,
     speed: vehicle?.speed ?? 0, throttle: drivingThrottle, yardPump, handbrake: sampled.handbrake, inVehicle: !!vehicle && started, pursuit: current.wanted.phase === 'search' ? 'searching' : current.wanted.phase, paused: audioPaused, walking: current.player.moving, sprinting: current.player.sprinting, sneaking: current.foot.sneaking,
     rain: climateLevel(climate, 'rain'), wind: windAt(climate, current.time), wet, puddle, braking,
     snowCover: surfaceLevel(climate, current.time, 'snow'), thunder: stormPulse(climate, current.time, 1.8),
-    horn: !!vehicle && started && (input.horn || !!current.yard && current.time < yardHornUntil),
+    horn: !!vehicle && !vehicle.flight && started && (input.horn || !!current.yard && current.time < yardHornUntil),
     engineRevs: driving?.revs, engineRunning: driving?.running, tireSlip: driving?.tireSlip,
     driving: vehicle && driving ? { id: vehicle.id, body: resolveVehicleModel(vehicle).visual.body, gear: driving.gear,
       steering: vehicle.steering, glassStress: vehicle.damage

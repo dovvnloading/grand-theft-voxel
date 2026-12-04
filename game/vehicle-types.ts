@@ -5,7 +5,7 @@ import type { VehicleKind, VehicleSpec } from './core/types';
 export type VehicleBody = 'hatchback' | 'sedan' | 'wagon' | 'coupe' | 'fastback' | 'convertible'
   | 'pickup' | 'suv' | 'van' | 'box-truck' | 'flatbed' | 'tanker' | 'bus' | 'minibus'
   | 'motorcycle' | 'scooter' | 'tow-truck' | 'garbage-truck' | 'fire-engine' | 'ambulance'
-  | 'armored' | 'apc' | 'tank' | 'buggy' | 'tractor' | 'combine' | 'forklift' | 'loader' | 'monster' | 'limousine';
+  | 'armored' | 'apc' | 'tank' | 'buggy' | 'tractor' | 'combine' | 'forklift' | 'loader' | 'monster' | 'limousine' | 'helicopter';
 export type VehicleCategory = 'compact' | 'sedan' | 'estate' | 'coupe' | 'sports' | 'offroad'
   | 'pickup' | 'van' | 'motorcycle' | 'taxi' | 'commercial' | 'transit' | 'utility'
   | 'police' | 'fire' | 'medical' | 'rescue' | 'tactical' | 'military' | 'mission' | 'event';

@@ -2,6 +2,7 @@ import { openMenuPage } from './ui-menu-print';
 import { drawYardMap, updateYardControls } from './ui-yard';
 import { sign, interfaceArt } from './ui-art';
 import { vehicleFeedback } from './vehicle-feedback';
+import { HELIPADS, type Helipad } from './helicopter-content';
 import { homeRecord, renderCabinet } from './ui-safehouse';
 import { BusinessesView } from './ui-businesses';
 import { WeaponStoreView } from './ui-weapon-store';
@@ -72,6 +73,7 @@ export class GameUI {
   readonly clothing: ClothingView;
   readonly venues: VenueUI;
   storeWaypoint?: WeaponStore | ClothingStore;
+  private helipadWaypoint?: Helipad;
   private rare: RareUI;
   private racing: RacingUI;
   private businesses: BusinessesView;
@@ -113,13 +115,22 @@ export class GameUI {
     });
     this.racing = new RacingUI(root, () => this.onAction('race-leave'));
     this.refs['cabinet-filter'].addEventListener('change', () => { if (this.lastState) this.showCabinet(this.lastState); }, { signal: this.abort.signal });
-    const actions = { accelerate: 'ACCELERATE / FORWARD', reverse: 'BRAKE / BACK', left: 'STEER / MOVE LEFT', right: 'STEER / MOVE RIGHT', handbrake: 'HANDBRAKE / DODGE', interact: 'ENTER / INTERACT', sprint: 'SPRINT', attack: 'FIRE / STRIKE (ALSO LEFT CLICK)', sneak: 'HOLD TO SNEAK', command: 'COMPANION FOLLOW / WAIT', reload: 'RELOAD', weaponCycle: 'NEXT WEAPON', locker: 'STREET WEAPON LOCKER', horn: 'HORN' };
+    const actions = { accelerate: 'ACCELERATE / FORWARD', reverse: 'BRAKE / BACK', left: 'STEER / MOVE LEFT', right: 'STEER / MOVE RIGHT', handbrake: 'HANDBRAKE / DODGE / CLIMB', interact: 'ENTER / INTERACT', sprint: 'SPRINT / FLIGHT HOVER', attack: 'FIRE / STRIKE (ALSO LEFT CLICK)', sneak: 'SNEAK / FLIGHT DESCEND', command: 'COMPANION FOLLOW / WAIT', reload: 'RELOAD', weaponCycle: 'NEXT WEAPON', locker: 'STREET WEAPON LOCKER', horn: 'HORN' };
     this.refs['binding-list'].innerHTML = Object.entries(actions).map(([action, name]) => `<div><span id="bind-label-${action}">${name}</span><button data-action="bind" data-value="${action}" id="bind-${action}" aria-labelledby="bind-label-${action} bind-${action}">${keyLabel(settings.bindings[action as keyof Bindings])}</button></div>`).join('');
     root.querySelectorAll<HTMLElement>('[id^="bind-"]').forEach(el => this.refs[el.id] = el);
     root.addEventListener('click', e => {
       const page = (e.target as HTMLElement).closest<HTMLElement>('[data-menu-page]');
       if (page) { openMenuPage(page); return; }
       const button = (e.target as HTMLElement).closest<HTMLElement>('[data-action]');
+      if (button?.dataset.action === 'helipad-route') {
+        this.helipadWaypoint = HELIPADS.find(pad => pad.id === button.dataset.value);
+        this.storeWaypoint = undefined; this.locker.waypoint = undefined; this.routeAge = 2; this.mapFrame = 1;
+        return;
+      }
+      if (button?.dataset.action === 'helipad-clear-route') {
+        this.helipadWaypoint = undefined; this.routeAge = 2; this.mapFrame = 1; return;
+      }
+      if (button?.dataset.action?.includes('route')) this.helipadWaypoint = undefined;
       if (button) this.onAction(button.dataset.action!, button.dataset.value);
     }, { signal: this.abort.signal });
     root.addEventListener('input', e => {
@@ -478,8 +489,8 @@ export class GameUI {
   get crownRadioSpeaking(): boolean {
     return this.currentLine?.scene === 'm11_radio' || this.dialogue.some(line => line.scene === 'm11_radio');
   }
-  private updateControlPrompts(gamepad: boolean, inVehicle: boolean): void {
-    const mode = `${gamepad}:${inVehicle}`;
+  private updateControlPrompts(gamepad: boolean, inVehicle: boolean, inHelicopter = false): void {
+    const mode = `${gamepad}:${inVehicle}:${inHelicopter}`;
     if (this.promptMode === mode) return;
     this.promptMode = mode;
     const keys = (id: string, labels: string[]) => this.refs[id].replaceChildren(...labels.map(label => {
@@ -488,12 +499,18 @@ export class GameUI {
     const binding = (action: keyof Bindings) => keyLabel(this.settings.bindings[action]);
     keys('hint-drive-keys', gamepad ? inVehicle ? ['RT', 'LT'] : ['LS'] : [binding('accelerate'), binding('reverse')]);
     keys('hint-steer-keys', gamepad ? ['LS'] : [binding('left'), binding('right')]);
-    this.refs['hint-drive-label'].textContent = inVehicle ? 'ACCELERATE / BRAKE' : gamepad ? 'MOVE' : 'MOVE UP / DOWN';
-    this.refs['hint-steer-label'].textContent = inVehicle ? 'STEER' : 'MOVE LEFT / RIGHT';
+    this.refs['hint-drive-label'].textContent = inHelicopter ? 'FORWARD / BACK' : inVehicle ? 'ACCELERATE / BRAKE' : gamepad ? 'MOVE' : 'MOVE UP / DOWN';
+    this.refs['hint-steer-label'].textContent = inHelicopter ? 'TURN' : inVehicle ? 'STEER' : 'MOVE LEFT / RIGHT';
     this.refs['hint-steer-keys'].parentElement!.hidden = gamepad && !inVehicle;
     this.refs['hint-action-key'].textContent = gamepad ? 'A' : binding(inVehicle ? 'handbrake' : 'sprint');
-    this.refs['hint-action-label'].textContent = inVehicle ? 'HANDBRAKE' : 'SPRINT';
-    this.root.querySelector<HTMLElement>('[data-drive="brake"]')!.textContent = inVehicle ? 'H.BRAKE' : 'SPRINT';
+    this.refs['hint-action-label'].textContent = inHelicopter ? 'CLIMB' : inVehicle ? 'HANDBRAKE' : 'SPRINT';
+    this.refs['flight-control-hint'].hidden = !inHelicopter;
+    this.refs['hint-descend-key'].textContent = gamepad ? 'B' : binding('sneak');
+    this.refs['hint-hover-key'].textContent = gamepad ? 'L3' : binding('sprint');
+    this.refs['touch-flight-actions'].hidden = !inHelicopter;
+    const brakeButton = this.root.querySelector<HTMLElement>('[data-drive="brake"]')!;
+    brakeButton.textContent = inHelicopter ? 'HOVER' : inVehicle ? 'H.BRAKE' : 'SPRINT';
+    brakeButton.setAttribute('aria-label', inHelicopter ? 'Hold to brake into a hover' : inVehicle ? 'Hold handbrake' : 'Hold to sprint');
   }
 
   update(state: GameState, dt: number, project: (x: number, z: number, y?: number) => { x: number; y: number; visible: boolean }, gamepad: boolean, climate: ClimateFrame, broadcast?: ReturnType<typeof nightBroadcast>, mousePointer?: PointerPosition | null): void {
@@ -504,6 +521,7 @@ export class GameUI {
       (this.refs.minimap as HTMLCanvasElement).setAttribute('aria-label', state.yard ? 'Crown yard, both vehicles and the two marked routes' : 'Street map, player position and destination');
       this.locker.waypoint = undefined;
       this.storeWaypoint = undefined;
+      this.helipadWaypoint = undefined;
       this.routeOrigin = this.routeDestination = null;
       this.cachedRoute = [];
       this.mapFrame = 1;
@@ -522,7 +540,10 @@ export class GameUI {
     const position = activePosition(state), vehicle = state.vehicles.find(v => v.id === state.player.vehicleId);
     const kianOnFoot = activeProtagonist(state) === 'kian';
     this.refs['map-lead'].textContent = kianOnFoot ? 'KIAN' : 'MARA';
-    this.updateControlPrompts(gamepad, !!vehicle);
+    const flight = vehicle?.flight;
+    this.updateControlPrompts(gamepad, !!vehicle, !!flight);
+    this.refs['vehicle-cluster'].classList.toggle('in-helicopter', !!flight);
+    this.refs.hud.classList.toggle('flying', !!flight);
     updateEncounter(this.refs, state, this.settings.bindings, gamepad, project, mousePointer);
     updateCrimeUI(this.refs, state, this.screen === 'game' && !state.rare.active && this.refs['arsenal-menu'].hidden, this.screen === 'map');
     const objective = objectiveFor(state, WORLD);
@@ -535,7 +556,11 @@ export class GameUI {
     if (this.storeWaypoint && ('county' in this.storeWaypoint && this.storeWaypoint.county && !countyOpen(state) || storeRouteReason(state))) this.storeWaypoint = undefined;
     const waypoint = state.racing.active ? undefined : this.locker.waypoint;
     const storeWaypoint = state.racing.active ? undefined : this.storeWaypoint;
-    const target = storeWaypoint?.position ?? waypoint ?? objective.target;
+    if (storeWaypoint || waypoint || flight?.grounded && flight.altitude <= .15 && this.helipadWaypoint &&
+      Math.hypot(position.x - this.helipadWaypoint.x, position.z - this.helipadWaypoint.z) < 18) this.helipadWaypoint = undefined;
+    const helipadWaypoint = state.racing.active ? undefined : this.helipadWaypoint;
+    const target = storeWaypoint?.position ?? waypoint ?? (helipadWaypoint ? vehicle && !flight ? helipadWaypoint.approach : helipadWaypoint : objective.target);
+    this.refs['map-clear-helipad'].hidden = !helipadWaypoint;
     this.refs['map-clear-supply'].hidden = !waypoint;
     if (waypoint) this.refs['map-clear-supply'].textContent = 'Clear route to ' + waypoint.place;
     this.refs['map-clear-store'].hidden = !storeWaypoint;
@@ -558,7 +583,7 @@ export class GameUI {
     this.refs.cash.textContent = money(state.player.cash);
     this.refs['objective-title'].textContent = objective.title; this.refs['objective-detail'].textContent = objective.detail.replace(/(\bpress\s+)E\b/gi, `$1${interactionKey}`);
     this.refs['objective-destination'].textContent = storeWaypoint ? (clothingStore(storeWaypoint.id) ? 'CLOTHING · ' : 'BRASS & IRON · ') + storeWaypoint.name.toUpperCase()
-      : waypoint ? 'SUPPLY · ' + waypoint.place.toUpperCase() : objective.label;
+      : waypoint ? 'SUPPLY · ' + waypoint.place.toUpperCase() : helipadWaypoint ? helipadWaypoint.shortName : objective.label;
     const stageIndex = PROLOGUE_STAGES.indexOf(state.mission.stage);
     const sirenActive = state.campaign.m03Complete && state.campaign.testGate < TEST_DONE;
     // Marr's seizure and chase outrank a dispatch run already in hand; his page alone does not.
@@ -618,12 +643,21 @@ export class GameUI {
     const speed = Math.round(Math.abs(vehicle?.speed ?? 0) * 3.6);
     this.refs.speed.textContent = String(speed).padStart(2, '0');
     const driving = vehicle ? vehicleFeedback(vehicle) : undefined;
-    this.refs.gear.textContent = driving?.gear ?? '—';
+    this.refs.gear.textContent = flight ? flight.grounded ? 'PAD' : 'AIR' : driving?.gear ?? '—';
     this.refs['engine-rpm'].textContent = driving?.running ? `${(Math.round(driving.rpm / 100) / 10).toFixed(1)} × 1000 RPM` : 'ENGINE OFF';
     this.refs['engine-revs'].style.width = `${(driving?.revs ?? 0) * 100}%`;
     this.refs['engine-tach'].setAttribute('aria-valuenow', String(driving?.rpm ?? 0));
     this.refs['engine-tach'].setAttribute('aria-valuemax', String(driving?.redline ?? 6800));
-    const warning = !vehicle ? '' : vehicle.damage?.burning ? 'ENGINE FIRE · GET OUT'
+    this.refs['flight-instruments'].hidden = !flight;
+    if (flight) {
+      this.refs['flight-altitude'].firstChild!.textContent = `${Math.max(0, Math.round(flight.altitude))} `;
+      this.refs['flight-vertical'].firstChild!.textContent = `${flight.verticalSpeed > .05 ? '+' : ''}${flight.verticalSpeed.toFixed(1)} `;
+      this.refs['flight-rotor'].firstChild!.textContent = `${Math.round(flight.rotor * 100)} `;
+      this.refs['flight-phase'].textContent = vehicle!.health <= 0 ? 'EMERGENCY DESCENT'
+        : flight.grounded ? flight.rotor < .75 ? 'ROTOR SPIN-UP' : flight.altitude > 1 ? 'ROOFTOP · READY TO LIFT' : 'LANDED · READY TO LIFT'
+          : flight.verticalSpeed < -3.5 ? 'FAST DESCENT · EASE OFF' : Math.abs(flight.verticalSpeed) < .6 ? 'ALTITUDE HOLD' : flight.verticalSpeed > 0 ? 'CLIMBING' : 'DESCENDING';
+    }
+    const warning = !vehicle ? '' : vehicle.damage?.burning ? flight ? 'ENGINE FIRE · LAND NOW' : 'ENGINE FIRE · GET OUT'
       : vehicle.health <= 0 ? 'VEHICLE DISABLED'
         : (vehicle.damage?.heat ?? 0) >= .65 ? 'ENGINE OVERHEATING'
           : vehicle.health < 25 ? 'ENGINE DAMAGE · REPAIR NEEDED' : '';
@@ -638,16 +672,17 @@ export class GameUI {
       else if(conditions[climate.weather].snow<.35 && surface!=='paved')roadCondition=surface==='gravel'?(wet?'WET GRAVEL':'PACKED GRAVEL'):(wet?'SOFT GROUND':'FIELD TRACK');
     }
     const condition = Math.round(vehicle?.health ?? state.player.health);
-    this.refs['condition-label'].textContent = vehicle ? 'VEHICLE CONDITION' : 'HEALTH';
+    this.refs['condition-label'].textContent = flight ? 'AIRFRAME CONDITION' : vehicle ? 'VEHICLE CONDITION' : 'HEALTH';
     this.refs['condition-value'].textContent = condition + '%'; this.refs['condition-bar'].style.width = condition + '%';
     this.refs['condition-bar'].classList.toggle('damaged', condition < 35);
-    this.refs['vehicle-status'].textContent = vehicle ? condition < 25 ? 'ENGINE DAMAGE'
+    this.refs['vehicle-status'].textContent = flight ? flight.grounded ? flight.altitude > 1 ? 'EXIT AT GROUND LEVEL' : 'LANDED · EXIT WHEN STOPPED' : 'LAND GENTLY TO EXIT'
+      : vehicle ? condition < 25 ? 'ENGINE DAMAGE'
       : vehicle.id === 'm02-freight' && !state.campaign.m02Complete ? state.campaign.partnerRescued ? 'LOU ABOARD' : state.campaign.m02Choice === 'partner' ? 'SEAT CLEARED FOR LOU' : 'FREIGHT / BONUS LOAD'
         : state.peds.some(ped => ped.role === 'worker' && ped.vehicleId === vehicle.id && ped.mode === 'riding') ? 'KIAN ABOARD' : roadCondition : state.foot.sneaking ? 'MOVING QUIETLY' : state.foot.dodgeTimer > 0 ? 'DODGING' : state.player.sprinting ? 'ON FOOT / SPRINTING' : 'ON FOOT';
     const prompt = interactionPrompt(state, WORLD);
     this.refs.interaction.hidden = !prompt || this.screen !== 'game'; this.refs['interaction-text'].textContent = prompt;
     this.refs['interaction-key'].textContent = interactionKey;
-    this.refs['driving-hint'].hidden = state.time > 45 || !!this.currentLine;
+    this.refs['driving-hint'].hidden = !flight && state.time > 45 || !!this.currentLine;
     if (state.yard) {
       const yard = state.yard;
       updateYardControls(this.refs, yard, this.settings.bindings, gamepad);
@@ -677,16 +712,18 @@ export class GameUI {
       Math.hypot(actor.x - position.x, actor.z - position.z) < 42 &&
       (actor.pursuit.action === 'chase' || actor.mode === 'windup' || actor.pursuit.action === 'tackle'));
     const officerAiming = state.peds.some(actor => actor.pursuit?.action === 'aim' && actor.mode === 'windup');
+    const airSupport = state.vehicles.some(car => car.role === 'police' && car.health > 0 && !!car.flight);
     this.refs.wanted.classList.toggle('active', phase !== 'clear');
     this.refs.wanted.classList.toggle('searching', phase === 'search' || phase === 'cooldown');
     this.refs['wanted-status'].textContent = arrest ? state.recoveryReason === 'taken' ? 'TAKEN' : 'BUSTED' :
-      contact ? 'OFFICER IN REACH' : ({ clear: 'NO ACTIVE PURSUIT', alert: 'PATROL DISPATCHED', pursuit: footPursuit ? 'FOOT PURSUIT' : 'ACTIVE PURSUIT', search: 'SEARCHING FOR YOU', cooldown: 'LOSING THE TAIL' })[phase];
+      contact ? 'OFFICER IN REACH' : ({ clear: 'NO ACTIVE PURSUIT', alert: 'PATROL DISPATCHED', pursuit: airSupport ? 'AIR & GROUND PURSUIT' : footPursuit ? 'FOOT PURSUIT' : 'ACTIVE PURSUIT', search: 'SEARCHING FOR YOU', cooldown: 'LOSING THE TAIL' })[phase];
     this.refs['wanted-detail'].textContent = arrest ? 'RETURNING TO CHECKPOINT' : contact ? vehicle ? 'DRIVE TO BREAK AWAY' : 'MOVE OUT OF REACH' :
       officerAiming ? 'OFFICER AIMING · GET TO COVER' : phase === 'clear' ? 'KEEP THE NIGHT QUIET' :
-      phase === 'pursuit' ? 'BREAK THEIR LINE OF SIGHT' : phase === 'alert' ? 'GET MOVING' : `${Math.max(0, Math.ceil(state.wanted.timer))} SEC / STAY OUT OF SIGHT`;
+      phase === 'pursuit' ? airSupport ? 'AIR SUPPORT · BREAK VISUAL CONTACT' : 'BREAK THEIR LINE OF SIGHT' : phase === 'alert' ? 'GET MOVING' : `${Math.max(0, Math.ceil(state.wanted.timer))} SEC / STAY OUT OF SIGHT`;
     const progress = arrest ? 100 : contact ? Math.min(100, state.wanted.captureTimer / ARREST_HOLD * 100) :
       phase === 'clear' ? 0 : phase === 'pursuit' ? 100 : Math.max(5, Math.min(100, state.wanted.timer / (phase === 'search' ? 11 : phase === 'cooldown' ? 2 : 3.25) * 100));
     this.refs['wanted-progress'].style.width = `${progress}%`;
+    this.refs['wanted-level'].setAttribute('aria-label', `Wanted level ${state.wanted.tier} of 5`);
     this.refs.wanted.querySelectorAll('.heat-blocks i').forEach((el, i) => el.classList.toggle('on', i < state.wanted.tier));
     const marker = this.refs['destination-marker'];
     const screenPoint = target && !inside && !venue && !state.rare.active && this.screen === 'game' && this.refs['arsenal-menu'].hidden
@@ -696,7 +733,7 @@ export class GameUI {
     if (screenPoint?.visible) {
       marker.style.transform = `translate(${screenPoint.x}px, ${screenPoint.y}px) translate(-50%, -100%)`;
     }
-    const footEncounter = (!!state.night.active || !!state.rare.active || objective.crime !== undefined) && !vehicle && !waypoint && !storeWaypoint;
+    const footEncounter = (!!state.night.active || !!state.rare.active || objective.crime !== undefined) && !vehicle && !waypoint && !storeWaypoint && !helipadWaypoint;
     if (footEncounter) this.refs['objective-distance'].textContent = target ? Math.round(Math.hypot(position.x-target.x,position.z-target.z)) + ' M' : '—';
     if (venue && this.screen === 'game') return;
     this.mapFrame += dt; this.routeAge += dt;
@@ -706,16 +743,17 @@ export class GameUI {
       if (destinationChanged || !!vehicle !== this.routeVehicle || this.routeAge > 1.25 || !this.routeOrigin || Math.hypot(position.x - this.routeOrigin.x, position.z - this.routeOrigin.z) > 7) {
         const world=countyOpen(state)?openCountyWorld(WORLD):WORLD;
         const localWalk=target && !vehicle && (position.x<=COUNTY_EDGE && target.x<=COUNTY_EDGE || Math.hypot(position.x-target.x,position.z-target.z)<100);
-        this.cachedRoute = storeWaypoint ? findRetailStoreRoute(position, storeWaypoint, world, !!vehicle)
+        this.cachedRoute = flight && target ? [{ x: position.x, z: position.z }, { x: target.x, z: target.z }]
+          : storeWaypoint ? findRetailStoreRoute(position, storeWaypoint, world, !!vehicle)
           : target ? localWalk ? findFootRoute(position,target,world) : findStreetRoute(position,target,world) : [];
         this.routeOrigin = { ...position }; this.routeDestination = target ? { ...target } : null;
         this.routeVehicle = !!vehicle; this.routeAge = 0;
       }
       const path = this.cachedRoute;
       if (!footEncounter) this.refs['objective-distance'].textContent = target && path.length ? Math.max(0, Math.round(routeDistance(path))) + ' M' : '—';
-      drawMap(this.refs.minimap as HTMLCanvasElement, state, path, false, storeWaypoint?.id);
+      drawMap(this.refs.minimap as HTMLCanvasElement, state, path, false, storeWaypoint?.id ?? helipadWaypoint?.id);
       if (this.screen === 'map') {
-        drawMap(this.refs['full-map'] as HTMLCanvasElement, state, path, true, storeWaypoint?.id);
+        drawMap(this.refs['full-map'] as HTMLCanvasElement, state, path, true, storeWaypoint?.id ?? helipadWaypoint?.id);
         this.updateStoreDirectory(state);
       }
     }

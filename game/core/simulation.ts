@@ -1,3 +1,5 @@
+import { HELIPADS } from '../helicopter-content';
+import { ensureHelicopter, helicopterAltitude, helicopterCanSee, helicopterLineOfSight, isAirborne, isHelicopter, spawnHelipadAircraft, stepAirSupport, stepHelicopter, type HelicopterHooks } from './helicopters';
 import { WEAPON_ORDER } from '../weapon-catalog';
 import { freshWardrobe } from '../clothing-catalog';
 import { nearbyClothingStore, purchaseClothing, clothingAccessReason, type ClothingAction } from './clothing';
@@ -82,7 +84,8 @@ const snapshotVehicle = (car: VehicleState, minimumHealth = 0): VehicleSnapshot 
   if (car.damage && car.health > car.damage.lastHealth) repairVehicleDamage(car, car.health - car.damage.lastHealth);
   const health = car.health <= 0 ? 0 : Math.max(minimumHealth, car.health);
   return { id: car.id, kind: car.kind, modelId: resolveVehicleModel(car).id, x: car.x, z: car.z, heading: car.heading, health, color: car.color,
-    ...(car.damage ? { damage: { ...car.damage, lastHealth: health } } : {}) };
+    ...(car.damage ? { damage: { ...car.damage, lastHealth: health } } : {}),
+    ...(car.flight ? { flight: { altitude: car.flight.altitude, claimed: car.flight.claimed } } : {}) };
 };
 function random(s: Pick<GameState, 'rng'>) { s.rng = (Math.imul(1664525, s.rng) + 1013904223) >>> 0; return s.rng / 4294967296; }
 function emit(s: GameState, type: GameEvent['type'], key: string, extra: Partial<GameEvent> = {}) {
@@ -99,8 +102,12 @@ function vehicle(id: string, kind: VehicleKind, role: VehicleRole, p: Vec2, head
 function restoreVehicle(car: VehicleState, snapshot: VehicleSnapshot): void {
   const model = resolveVehicleModel(snapshot);
   Object.assign(car, snapshot, { modelId: model.id, name: model.name, damage: snapshot.damage ? { ...snapshot.damage } : undefined,
-    traffic: undefined,
+    traffic: undefined, flight: undefined,
     previous: { x: snapshot.x, z: snapshot.z, heading: snapshot.heading } });
+  if (isHelicopter(car)) {
+    const flight = ensureHelicopter(car), altitude = snapshot.flight?.altitude ?? 0;
+    Object.assign(flight, { altitude, previousAltitude: altitude, rotor: altitude > 0 ? 1 : 0, grounded: altitude === 0, claimed: snapshot.flight?.claimed ?? false });
+  }
 }
 function clearWanted(p: Vec2): GameState['wanted'] { return { phase: 'clear', tier: 0, timer: 0, elapsed: 0, lostTimer: 0, captureTimer: 0, lastKnown: copyPoint(p), spawned: false }; }
 function makeLoop(x0: number, z0: number, x1: number, z1: number): Vec2[] {
@@ -299,6 +306,7 @@ function createBaseGame(w: WorldDefinition, seed: number, nightSeed: number, inv
     disturbance: { incidents: [], lastIncidentAt: -10 },
   };
   spawnTraffic(s, w);
+  spawnHelipadAircraft(s, w);
   return s;
 }
 /** Authored chapters and rehearsals retain their supplied kit; a new campaign requests the starter kit. */
@@ -441,6 +449,7 @@ export function captureCheckpoint(s: GameState, w: WorldDefinition) {
   for (let index = 0; reserved.has(spareId); index++) spareId = index === 0 ? 'yard-spare' : `recovery-spare-${index}`;
   s.checkpoint = { mission: { ...s.mission }, cash: s.player.cash, health: s.player.health,
     protagonists: structuredClone(s.protagonists), wardrobe: structuredClone(s.wardrobe),
+    helicopters: s.vehicles.filter(v => HELIPADS.some(pad => v.id === `helicopter-${pad.id}`)).map(v => snapshotVehicle(v, recoveryFloor(v))),
     protagonistVehicles,
     rare: rareProgress,
     racing: snapshotStreetRacing(s.racing),
@@ -526,7 +535,7 @@ export function resetCheckpoint(s: GameState, w: WorldDefinition, recoverFires =
     const car = s.vehicles.find(v => v.id === snapshot.id);
     if (car) restoreVehicle(car, snapshot);
   }
-  for (const snapshot of [cp.deliveryVehicle, cp.companionVehicle, cp.storyVehicle, cp.freightTruck, cp.cityVehicle, cp.businessVehicle, cp.businessServiceVehicle, cp.sideVehicle, cp.county?.truck, cp.county?.wagon, cp.county?.parked, cp.county?.workCar, ...(cp.protagonistVehicles ?? []), ...s.rare.vehicles].filter((v): v is VehicleSnapshot => !!v)) {
+  for (const snapshot of [...(cp.helicopters ?? []), cp.deliveryVehicle, cp.companionVehicle, cp.storyVehicle, cp.freightTruck, cp.cityVehicle, cp.businessVehicle, cp.businessServiceVehicle, cp.sideVehicle, cp.county?.truck, cp.county?.wagon, cp.county?.parked, cp.county?.workCar, ...(cp.protagonistVehicles ?? []), ...s.rare.vehicles].filter((v): v is VehicleSnapshot => !!v)) {
     let car = s.vehicles.find(v => v.id === snapshot.id);
     if (!car) { car = vehicle(snapshot.id, snapshot.kind, snapshot === cp.sideVehicle ? 'mission' : 'parked', snapshot, snapshot.heading, snapshot.modelId); s.vehicles.push(car); }
     restoreVehicle(car, snapshot); Object.assign(car, { driver: null, vx: 0, vz: 0, speed: 0 });
@@ -1152,16 +1161,22 @@ function damageVehicle(s: GameState, car: VehicleState, impulse: number, x: numb
   car.health = Math.max(0, car.health - damage); car.damageCooldown = 0.45;
   recordVehicleDamage(car, before - car.health, dx, dz, 'vehicle');
   const length = Math.hypot(dx, dz) || 1;
-  emit(s, 'combat', 'damage_impact', { x, z, impact: { source: 'vehicle', targetId: car.id, targetKind: 'vehicle',
+  emit(s, 'combat', 'damage_impact', { x, z, ...(car.flight ? { y: car.flight.altitude + 1 } : {}), impact: { source: 'vehicle', targetId: car.id, targetKind: 'vehicle',
     directionX: dx / length, directionZ: dz / length, damage: before - car.health, fatal: car.health <= 0, strength: Math.min(1, impulse / 24) } });
   if (car.id === s.player.vehicleId) { s.stats.collisions++; applyPlayerDamage(s, damage * .09); emit(s, 'collision', 'collision', { value: impulse, x, z, ref: scrape ? 'side-scrape' : undefined, ...(collisionSurface ? { collisionSurface } : {}) }); }
   finishVehicleDamage(s, car, before);
 }
+function helicopterHooks(s: GameState, w: WorldDefinition): HelicopterHooks {
+  return { emit: (type, key, extra) => emit(s, type, key, extra),
+    collision: (car, impulse, dx, dz) => damageVehicle(s, car, impulse, car.x, car.z, dx, dz),
+    hitVehicle: (car, amount, dx, dz) => damageVehicleByWeapon(s, car, amount, dx, dz),
+    hitPlayer: amount => applyPlayerDamage(s, amount), crash: car => explodeVehicle(s, car, w) };
+}
 function finishVehicleDamage(s: GameState, car: VehicleState, before: number): void {
-  if (before > car.health) recordRareVehicleDamage(s, car);
+  if (before > car.health && !isHelicopter(car)) recordRareVehicleDamage(s, car);
   if (car.health <= 0) car.traffic = undefined;
   // The moment a car is disabled is heard where it happens; it is presentation only.
-  if (before > 0 && car.health <= 0) emit(s, 'vehicle', 'vehicle_wrecked', { x: car.x, z: car.z, ref: car.id });
+  if (before > 0 && car.health <= 0) emit(s, 'vehicle', 'vehicle_wrecked', { x: car.x, z: car.z, ...(car.flight ? { y: car.flight.altitude } : {}), ref: car.id });
   if (!s.city.freeRoam && before > 0 && car.health <= 0 && car.id === 'crown' && !s.mission.evidence) {
     s.mission.targetWrecked = true;
     if (canRecoverBag(s.mission.stage)) emit(s, 'mission', 'target_wrecked', { text: 'The sedan is finished. Get out and recover the satchel.' });
@@ -1205,13 +1220,16 @@ function explodeVehicle(s: GameState, car: VehicleState, w: WorldDefinition): vo
   }
   car.driver = null; car.traffic = undefined;
   const spec = vehicleSpec(car), radius = clamp(7.5 + Math.sqrt(spec.mass) * 1.1, 7.5, 11);
-  emit(s, 'vehicle', 'vehicle_exploded', { x: car.x, z: car.z, ref: car.id, value: radius });
+  emit(s, 'vehicle', 'vehicle_exploded', { x: car.x, z: car.z, ...(car.flight ? { y: car.flight.altitude } : {}), ref: car.id, value: radius });
   const explosionEmit = (type: GameEvent['type'], key: string, extra?: Partial<GameEvent>) => emit(s, type, key, extra);
+  // Preserve the street blast's cover policy; height-aware rays are needed only across elevations.
+  const blastVisible = (target: Vec2, altitude = 0) => helicopterAltitude(car) > 0 || altitude > 0
+    ? helicopterLineOfSight(car, helicopterAltitude(car) + 1, target, altitude + 1, w) : hasLineOfSight(car, target, w);
   for (const other of s.vehicles) {
     if (other === car || other.damage?.exploded) continue;
-    const dx = other.x - car.x, dz = other.z - car.z, length = Math.hypot(dx, dz);
+    const dx = other.x - car.x, dz = other.z - car.z, length = Math.hypot(dx, dz, helicopterAltitude(other) - helicopterAltitude(car));
     const reach = radius + Math.min(vehicleSpec(other).width, vehicleSpec(other).length) / 2;
-    if (length >= reach || !hasLineOfSight(car, other, w)) continue;
+    if (length >= reach || !blastVisible(other, helicopterAltitude(other))) continue;
     const strength = Math.max(0, 1 - length / reach), nx = dx / (length || 1), nz = dz / (length || 1);
     const health = other.health;
     damageVehicleByWeapon(s, other, 105 * strength, nx, nz, 'explosion');
@@ -1222,14 +1240,14 @@ function explodeVehicle(s: GameState, car: VehicleState, w: WorldDefinition): vo
       directionX: nx, directionZ: nz, damage: health - other.health, fatal: other.health <= 0, strength } });
   }
   for (const target of [...s.peds, ...s.crowd]) {
-    const dx = target.x - car.x, dz = target.z - car.z, length = Math.hypot(dx, dz);
-    if (target.health <= 0 || length >= radius || !hasLineOfSight(car, target, w)) continue;
+    const dx = target.x - car.x, dz = target.z - car.z, length = Math.hypot(dx, dz, helicopterAltitude(car));
+    if (target.health <= 0 || length >= radius || !blastVisible(target)) continue;
     const strength = 1 - length / radius, nx = dx / (length || 1), nz = dz / (length || 1);
     if ('awareness' in target) damageNpc(s, target, 85 * strength, 'explosion', nx, nz, strength, explosionEmit, w, car.id);
     else damageCivilian(s, target, 85 * strength, 'explosion', nx, nz, strength, explosionEmit, car.id, w);
   }
-  const playerPosition = activePosition(s), dx = playerPosition.x - car.x, dz = playerPosition.z - car.z, length = Math.hypot(dx, dz);
-  if (s.player.health > 0 && s.recoveryTimer <= 0 && length < radius && hasLineOfSight(car, playerPosition, w)) {
+  const playerPosition = activePosition(s), dx = playerPosition.x - car.x, dz = playerPosition.z - car.z, length = Math.hypot(dx, dz, helicopterAltitude(activeVehicle(s)) - helicopterAltitude(car));
+  if (s.player.health > 0 && s.recoveryTimer <= 0 && length < radius && blastVisible(playerPosition, helicopterAltitude(activeVehicle(s)))) {
     const strength = 1 - length / radius;
     const amount = applyPlayerDamage(s, 70 * strength * (s.player.vehicleId ? .42 : 1));
     emit(s, 'combat', 'damage_impact', { x: playerPosition.x, z: playerPosition.z, impact: {
@@ -1247,7 +1265,7 @@ function stepVehicleFires(s: GameState, dt: number, w: WorldDefinition): void {
     const before = car.health, thermal = stepVehicleThermals(car, dt);
     if (thermal.ignited) {
       const occupied = car.id === s.player.vehicleId;
-      emit(s, 'vehicle', 'vehicle_ignited', { x: car.x, z: car.z, ref: car.id,
+      emit(s, 'vehicle', 'vehicle_ignited', { x: car.x, z: car.z, ...(car.flight ? { y: car.flight.altitude } : {}), ref: car.id,
         ...(occupied ? { text: 'ENGINE FIRE — stop, get out and use an extinguisher!' } : {}) });
       if (!occupied && car.driver) {
         car.driver = null; car.traffic = undefined;
@@ -1261,6 +1279,7 @@ function stepVehicleFires(s: GameState, dt: number, w: WorldDefinition): void {
     // Close flames are dangerous, with a grace period for an occupied car's exit.
     const player = activePosition(s), occupied = s.player.vehicleId === car.id;
     if (s.player.health > 0 && s.recoveryTimer <= 0 && (!occupied || car.damage.fireTime >= 3)
+      && Math.abs(helicopterAltitude(activeVehicle(s)) - helicopterAltitude(car)) < 2
       && distanceToVehicle(player, car) < (occupied ? 1 : 1.6) && hasLineOfSight(car, player, w)) {
       const amount = applyPlayerDamage(s, occupied ? 2 : 3);
       emit(s, 'combat', 'damage_impact', { x: player.x, z: player.z, impact: {
@@ -1304,9 +1323,10 @@ function recordWitnessedViolence(s: GameState, p: Vec2, w: WorldDefinition, guns
     }
     emit(s, 'pursuit', 'pursuit_reacquired');
   }
-  if (s.disturbance.incidents.length >= 3 && s.wanted.tier < 2) {
-    s.wanted.tier = 2; s.wanted.spawned = false;
-    emit(s, 'pursuit', 'pursuit_escalated', { text: 'Continued violence reported. A second patrol is responding.', value: 2 });
+  const escalation = s.disturbance.incidents.length >= 14 ? 5 : s.disturbance.incidents.length >= 10 ? 4 : s.disturbance.incidents.length >= 6 ? 3 : s.disturbance.incidents.length >= 3 ? 2 : 1;
+  if (s.wanted.tier < escalation) {
+    s.wanted.tier = escalation; s.wanted.spawned = false;
+    emit(s, 'pursuit', 'pursuit_escalated', { text: escalation >= 3 ? 'Armed air support authorized. Break their line of sight.' : 'Continued violence reported. A second patrol is responding.', value: escalation });
   }
 }
 
@@ -1415,6 +1435,7 @@ function resolveVehicleWorld(car: VehicleState, w: WorldDefinition, index: World
     clear: clearPose, impulse, surface };
 }
 function integrateCar(s: GameState, car: VehicleState, input: GameInput, dt: number, w: WorldDefinition, index: WorldCollisionIndex, spec = vehicleSpec(car)) {
+  if (isHelicopter(car)) { stepHelicopter(s, car, input, dt, w, helicopterHooks(s, w)); return true; }
   car.previous.x = car.x; car.previous.z = car.z; car.previous.heading = car.heading; car.damageCooldown = Math.max(0, car.damageCooldown - dt);
   const throttle = car.health > 0 ? clamp(input.throttle, -1, 1) : 0, steering = clamp(input.steer, -1, 1);
   const fx = Math.sin(car.heading), fz = -Math.cos(car.heading), forward = car.vx * fx + car.vz * fz;
@@ -1494,6 +1515,7 @@ function resolveVehiclePairs(s: GameState, w: WorldDefinition, index: WorldColli
     // pair separation changed or that have yet to pass the world check.
     for (const car of cars) {
       if (clearVehiclePoses.has(car)) continue;
+      if (isHelicopter(car)) continue;
       const preImpactX = car.vx, preImpactZ = car.vz, repair = resolveVehicleWorld(car, w, index); corrected ||= repair.moved;
       if (repair.clear) clearVehiclePoses.add(car);
       if (repair.impulse > 0) damageVehicle(s, car, repair.impulse, car.x, car.z, car.vx - preImpactX, car.vz - preImpactZ, false, repair.surface);
@@ -1542,7 +1564,7 @@ function aiInput(s: GameState, car: VehicleState, dt: number, w: WorldDefinition
   const scanAhead = spec.length / 2 + maxVehicleRadius + 6, scanAcross = spec.width / 2 + maxVehicleRadius + .35;
   const scanRadius = Math.hypot(scanAhead, scanAcross);
   for (const other of s.vehicles) {
-    if (other === car || (car.role === 'police' && other.id === s.player.vehicleId) || (rival && other === freight)) continue;
+    if (other === car || isAirborne(other) || (car.role === 'police' && other.id === s.player.vehicleId) || (rival && other === freight)) continue;
     const dx = other.x - car.x, dz = other.z - car.z;
     if (Math.abs(dx) > scanRadius || Math.abs(dz) > scanRadius) continue;
     const ahead = dx * fx + dz * fz, across = Math.abs(dx * -fz + dz * fx);
@@ -1602,7 +1624,7 @@ function spawnPursuit(s: GameState, w: WorldDefinition, active: number, viewBoun
     if (!clearVehiclePlacement(car, s, w, index)) continue;
     if (s.vehicles.length >= vehiclePopulationLimit(w)) {
       const disposable = s.vehicles.findIndex(car => car.id !== s.player.vehicleId && car.id !== 'starter' && car.id !== 'crown' && car.id !== s.sideJob.carId && car.id !== s.city.active?.vehicleId
-        && car.id !== s.story.ride && ![s.county.parked?.id,s.county.work?.vehicleId,'three-elms-truck','coop-wagon','growers-pickup','bellwether-coach'].includes(car.id) && !CAMPAIGN_VEHICLE_IDS.some(id => id === car.id) && !car.id.startsWith('m02-') && (car.role === 'traffic' || car.role === 'parked') && offCamera(car));
+        && car.id !== s.story.ride && ![s.county.parked?.id,s.county.work?.vehicleId,'three-elms-truck','coop-wagon','growers-pickup','bellwether-coach'].includes(car.id) && !CAMPAIGN_VEHICLE_IDS.some(id => id === car.id) && !car.id.startsWith('m02-') && !isHelicopter(car) && (car.role === 'traffic' || car.role === 'parked') && offCamera(car));
       if (disposable < 0) break;
       s.vehicles.splice(disposable, 1);
     }
@@ -1632,14 +1654,15 @@ function updatePursuit(s: GameState, dt: number, w: WorldDefinition, stopped: bo
   }
   if (gone.size) s.peds = s.peds.filter(actor => !gone.has(actor));
   if (s.recoveryTimer > 0 || s.player.health <= 0 || wanted.phase === 'clear') return;
-  const police = s.vehicles.filter(car => car.role === 'police' && car.health > 0 && car.driver === 'police');
+  const police = s.vehicles.filter(car => car.role === 'police' && car.health > 0 && car.driver === 'police' && !isHelicopter(car));
+  const aerialSight = s.vehicles.some(car => isHelicopter(car) && helicopterCanSee(s, car, w));
   const footUnits = officers.filter(actor => !gone.has(actor) && actor.health > 0);
   const units = police.length + footUnits.length;
   // A dispatched officer and their empty car count as one unit, including on a return to the car.
   if (!wanted.spawned && wanted.phase !== 'cooldown') spawnPursuit(s, w, units, viewBounds);
-  if (wanted.phase === 'alert' && !wanted.spawned) return;
+  if (wanted.phase === 'alert' && !wanted.spawned && !s.vehicles.some(car => isHelicopter(car) && car.driver === 'police' && car.health > 0)) return;
   const witnesses = police.filter(car => patrolCanSee(s, car, p, w));
-  const seen = witnesses.length > 0 || footUnits.some(officer => availableOfficer(s, officer) &&
+  const seen = aerialSight || witnesses.length > 0 || !isAirborne(playerCar) && footUnits.some(officer => availableOfficer(s, officer) &&
     distance(officer, p) < 46 && streetLineOfSight(s, officer, p, w));
   wanted.elapsed += dt;
   if (wanted.phase === 'alert') {
@@ -1681,7 +1704,7 @@ function nearestEnterable(s: GameState, w: WorldDefinition) {
   w = rateCollisionWorld(s, w);
   const returned=s.story.stage==='m06_meal' || s.rewardLedger.includes('m06_pay');
   const dockPrep=s.retaliation?.stage==='cab'||s.retaliation?.stage==='taking';
-  return s.vehicles.filter(car => car.id !== s.businesses.active?.serviceVehicleId && !(dockPrep && (car.id===YARD.lift.id||car.id===YARD.van.id)) && !(returned && (car.id===REPO_CAR || car.id===SUPPLIER_TRUCK)) && car.health > 0 && car.speed < 5 && car.driver !== 'police' && car.driver !== 'mara' && car.driver !== 'kian' && car.role !== 'police' && distanceToVehicle(s.player, car) < 3.8 && clearFootSegment(s.player, car, w, .1))
+  return s.vehicles.filter(car => car.id !== s.businesses.active?.serviceVehicleId && !(dockPrep && (car.id===YARD.lift.id||car.id===YARD.van.id)) && !(returned && (car.id===REPO_CAR || car.id===SUPPLIER_TRUCK)) && car.health > 0 && (!isHelicopter(car) || helicopterAltitude(car) < .15 && !!car.flight?.grounded) && car.speed < 5 && car.driver !== 'police' && car.driver !== 'mara' && car.driver !== 'kian' && car.role !== 'police' && distanceToVehicle(s.player, car) < 3.8 && clearFootSegment(s.player, car, w, .1))
     .sort((a, b) => {
       const da=distanceToVehicle(s.player,a), db=distanceToVehicle(s.player,b);
       const ticketDoor=(car:VehicleState,d:number)=>car.id===s.story.ride && d<1.7 ? 1 : 0;
@@ -1690,7 +1713,10 @@ function nearestEnterable(s: GameState, w: WorldDefinition) {
 }
 function exitVehicle(s: GameState, w: WorldDefinition, quiet = false, arrestExit?: Vec2) {
   const car = activeVehicle(s); if (!car) return false;
-  if (car.speed > 8) { if (!quiet) emit(s, 'vehicle', 'slow_to_exit', { text: 'Slow down before getting out.' }); return false; }
+  if (isHelicopter(car) && (helicopterAltitude(car) > .15 || !ensureHelicopter(car).grounded || Math.abs(car.flight!.verticalSpeed) > .2)) {
+    if (!quiet) emit(s, 'vehicle', 'helicopter_land_to_exit', { text: 'Land on clear ground before leaving the helicopter.' }); return false;
+  }
+  if (car.speed > (isHelicopter(car) ? 2 : 8)) { if (!quiet) emit(s, 'vehicle', 'slow_to_exit', { text: 'Slow down before getting out.' }); return false; }
   const candidates = arrestExit ? [arrestExit] : vehicleExitPositions(car);
   // A disabled vehicle cannot maneuver away from a blocked door. Search a bounded
   // ring for a nearby exit, while retaining line of sight so walls are not crossed.
@@ -1699,15 +1725,15 @@ function exitVehicle(s: GameState, w: WorldDefinition, quiet = false, arrestExit
   }
   const physical = rateCollisionWorld(s, w);
   const safe = candidates.find(p => !blocked(p, 0.65, physical) && clearFootSegment(car, p, physical, .1)
-    && s.vehicles.every(other => !pointVehicleContact(p, .65, other)));
+    && s.vehicles.every(other => isAirborne(other) || !pointVehicleContact(p, .65, other)));
   if (!safe) { if (!quiet) emit(s, 'vehicle', 'exit_blocked', { text: 'The door is blocked. Move into open space.' }); return false; }
   s.player.vehicleId = null; s.player.x = safe.x; s.player.z = safe.z; s.player.heading = car.heading; car.driver = null;
   if (!arrestExit && !companionExitVehicle(s, car, w, (type, key, extra) => emit(s, type, key, extra))) {
     s.recoveryTimer = 1.4; s.recoveryReason = 'worker_trapped';
     emit(s, 'recovery', 'worker_down', { text: 'No safe exit for Kian. Returning both of you to the checkpoint.' });
   }
-  rememberParked(s,car);
-  rememberRareWreck(s,car);
+  // Aircraft have their own persistent fleet; road-parking and abandoned-car stories cannot claim them.
+  if (!isHelicopter(car)) { rememberParked(s,car); rememberRareWreck(s,car); }
   if (car.role === 'traffic') car.role = 'parked';
   emit(s, 'vehicle', 'exit_vehicle', { ref: car.id, x: car.x, z: car.z });
   return true;
@@ -1720,6 +1746,9 @@ function enterVehicle(s: GameState, car: VehicleState, w: WorldDefinition) {
   if (!s.city.freeRoam && car.id === 'crown' && awaitingTicket(s.mission.stage) && s.city.active?.vehicleId !== 'crown') { emit(s, 'vehicle', 'finish_delivery', { text: 'You need Denny’s signed repo ticket.' }); return; }
   if (!s.city.freeRoam && car.id === s.sideJob.carId && !s.sideJob.active) { emit(s, 'vehicle', 'repo_ticket_needed', { text: 'Denny has the dispatch slip at Rook & Venn.' }); return; }
   if (!s.city.freeRoam && car.id === 'crown' && s.mission.stage === 'collect') captureCheckpoint(s, w);
+  const helicopter = isHelicopter(car) ? ensureHelicopter(car) : undefined;
+  const reportTheft = helicopter && !helicopter.claimed;
+  if (helicopter) helicopter.claimed = true;
   const alreadyRunning = car.driver !== null;
   claimStreetRaceVehicle(s, car.id);
   s.player.vehicleId = car.id; car.driver = 'player'; s.player.x = car.x; s.player.z = car.z; s.player.heading = car.heading;
@@ -1727,6 +1756,13 @@ function enterVehicle(s: GameState, car: VehicleState, w: WorldDefinition) {
   if (car.role === 'traffic') car.role = 'parked';
   emit(s, 'vehicle', 'enter_vehicle', { text: car.modelId === 'threshing-king'
     ? `${car.name} · Drive forward to engage the header.` : car.name, ref: alreadyRunning ? 'engine-running' : undefined });
+  if (helicopter) {
+    emit(s, 'vehicle', 'helicopter_boarded', { text: 'Spin up, then lift off. Space climbs · C descends · W/S fly · A/D turn · Shift stabilizes.', ref: car.id });
+    if (reportTheft) {
+      beginPursuit(s, Math.max(3, s.wanted.tier));
+      emit(s, 'pursuit', 'helicopter_theft', { text: 'Aircraft theft reported. Vesper Air Support is responding.' });
+    }
+  }
   if (car.id === YARD.truck.id && s.retaliation?.stage === 'cab') {
     s.retaliation.stage = 'taking';
     captureCheckpoint(s, w); emit(s, 'mission', 'm11_checkpoint');
@@ -1876,6 +1912,9 @@ export function interactionPrompt(s: GameState, w: WorldDefinition): string | nu
   if (s.venue) return venueInteractionPrompt(s, w);
   if (s.yard) return null;
   if (s.recoveryTimer > 0) return null;
+  const aircraft = activeVehicle(s);
+  if (isHelicopter(aircraft)) return helicopterAltitude(aircraft) > .15 || !aircraft!.flight?.grounded
+    ? 'Land on clear ground to exit' : aircraft!.speed > 2 ? 'Stabilize before exiting' : 'Exit helicopter';
   const physicalWorld = countyOpen(s) ? openCountyWorld(w) : w;
   const racing = streetRacePrompt(s, physicalWorld); if (racing) return racing;
   const rare = rareInteractionPrompt(s, physicalWorld); if (rare) return rare;
@@ -1939,6 +1978,7 @@ export function interactionPrompt(s: GameState, w: WorldDefinition): string | nu
 export function interact(s: GameState, w: WorldDefinition) {
   if (s.venue) { useVenue(s, w, venueHooks(s, w)); return; }
   if (s.recoveryTimer > 0) return;
+  if (isHelicopter(activeVehicle(s))) { exitVehicle(s, w); return; }
   const physicalWorld = countyOpen(s) ? openCountyWorld(w) : w;
   if (interactStreetRace(s, physicalWorld, racingHooks(s, physicalWorld))) return;
   if (interactRare(s, physicalWorld, rareHooks(s, physicalWorld))) return;
@@ -2172,6 +2212,9 @@ export function stepGame(s: GameState, input: GameInput, dt: number, w: WorldDef
     if (!intervention && byPlayer && hit && (hit.targetKind === 'civilian' || crimeLocal && crimeLocal.role !== 'offender'))
       recordWitnessedViolence(s, { x: extra?.x ?? s.player.x, z: extra?.z ?? s.player.z }, w);
   };
+  const flying = isHelicopter(activeVehicle(s));
+  // Aircraft controls own the trigger and collective; street attacks stay holstered in flight.
+  const combatInput = flying ? { ...input, attack: false, dodge: false, command: false, reload: false, equip: undefined, weaponCycle: false, weaponSlot: undefined } : input;
   const wasArmed = hasDrawnGun(s);
   const beforeFoot = { x: s.player.x, z: s.player.z };
   const weaponNoise = (p: Vec2, radius: number, gun = true) => { streetRaceGunfire(s, p, racingHooks(s, physical), gun); streetWitness(s,p,physical,combatEmit); panicCrowd(s,p,radius,physical); alertActorsToNoise(s,p,radius,combatEmit,physical); recordWitnessedViolence(s,p,physical,true,radius,gun); frightenTraffic(s,p,radius,physical,'player'); };
@@ -2211,13 +2254,13 @@ export function stepGame(s: GameState, input: GameInput, dt: number, w: WorldDef
   if (input.equip && !equipWeapon(s, input.equip) && input.equip !== 'unarmed')
     emit(s, 'combat', 'weapon_unavailable', { text: s.safehouse.stowed.includes(input.equip) ? 'Stored in the steel cabinet at Flat 4.' : supplyLead(s, input.equip).text });
   else if (input.equip) s.combat.equipped = 'unarmed';
-  stepFootActions(s, input, dt, physical, combatEmit);
-  stepArsenal(s, input, dt, physical, { sizes: VEHICLE_SPECS, emit: combatEmit,
+  stepFootActions(s, combatInput, dt, physical, combatEmit);
+  stepArsenal(s, combatInput, dt, physical, { sizes: VEHICLE_SPECS, emit: combatEmit,
     hitCar: (car, amount, dx, dz, source) => playerWeaponHit(car, amount, dx, dz, source), report: () => weaponNoise(activePosition(s), 48, isStreetFirearm(s.arsenal.equipped)),
     firearmTrace: (weapon, from, to) => { if (isStreetFirearm(weapon)) firearmTrace(from, to); },
   });
   const catalogBefore = s.combat.equipped;
-  stepCombat(s, input, dt, physical, combatEmit, {
+  stepCombat(s, combatInput, dt, physical, combatEmit, {
     damageNpc: (ped, damage, dx, dz, strength, source = 'firearm') => { damageNpc(s, ped, damage, source, dx, dz, strength, combatEmit, physical); },
     damageCivilian: (ped, damage, dx, dz, strength, source = 'firearm') => { damageCivilian(s, ped, damage, source, dx, dz, strength, combatEmit, 'player', physical); },
     damageVehicle: playerWeaponHit,
@@ -2241,6 +2284,11 @@ export function stepGame(s: GameState, input: GameInput, dt: number, w: WorldDef
   refreshRegionalTraffic(s, physical, viewBounds);
   prepareTrafficFrame(s);
   for (const car of s.vehicles) {
+    if (isHelicopter(car)) {
+      if (car.role === 'police' && car.driver === 'police' && car.health > 0) continue;
+      stepHelicopter(s, car, car === controlled ? input : EMPTY_INPUT, dt, physical, helicopterHooks(s, physical));
+      clearVehiclePoses.add(car); continue;
+    }
     if (!car.driver && Math.abs(car.vx) + Math.abs(car.vz) < .025) {
       car.previous = { x: car.x, z: car.z, heading: car.heading }; car.speed = 0;
       car.damageCooldown = Math.max(0, car.damageCooldown - dt); continue;
@@ -2250,13 +2298,14 @@ export function stepGame(s: GameState, input: GameInput, dt: number, w: WorldDef
         ? aiInput(s, car, dt, isAmbientTrafficDriver(car) ? physical : w) : EMPTY_INPUT, dt, w, collisionIndex);
     if (clearPose) clearVehiclePoses.add(car);
   }
+  stepAirSupport(s, dt, physical, helicopterHooks(s, physical), viewBounds);
   resolveVehiclePairs(s, w, collisionIndex, clearVehiclePoses);
   if (controlled) {
     s.player.x = controlled.x; s.player.z = controlled.z; s.player.heading = controlled.heading; s.player.moving = controlled.speed > 0.25; s.player.sprinting = false;
     s.stats.distance += controlled.speed * dt; s.stats.topSpeed = Math.max(s.stats.topSpeed, controlled.speed);
     if (controlled.health <= 0) {
       controlled.wreckTimer += dt;
-      if (controlled.wreckTimer > 1.25 && controlled.speed < 8 && !exitVehicle(s, w, true) && controlled.wreckTimer > 4) {
+      if (controlled.wreckTimer > 1.25 && (!isHelicopter(controlled) || controlled.flight?.grounded || controlled.wreckTimer > 9) && controlled.speed < 8 && !exitVehicle(s, w, true) && controlled.wreckTimer > 4) {
         s.recoveryTimer = 1.4; s.recoveryReason = 'stranded'; emit(s, 'recovery', 'vehicle_stranded', { text: 'No safe exit. Returning to your last checkpoint.' });
       }
     }
@@ -2283,8 +2332,8 @@ export function stepGame(s: GameState, input: GameInput, dt: number, w: WorldDef
     }
   }
   stepVehicleFires(s, dt, physical);
-  stepSupplies(s, w, (text, weapon) => supplyPickedUp(s, w, text, weapon));
-  if (activeProtagonist(s) === 'mara' && !s.racing.active && !s.rare.active && !s.city.freeRoam && !s.city.active && !s.businesses.active && !s.night.active) updateCampaign(s, dt, w);
+  if (!isHelicopter(activeVehicle(s))) stepSupplies(s, w, (text, weapon) => supplyPickedUp(s, w, text, weapon));
+  if (!isHelicopter(controlled) && activeProtagonist(s) === 'mara' && !s.racing.active && !s.rare.active && !s.city.freeRoam && !s.city.active && !s.businesses.active && !s.night.active) updateCampaign(s, dt, w);
   stepCrowd(s, dt, physical, combatEmit, viewBounds, input, {x:s.player.x-beforeFoot.x,z:s.player.z-beforeFoot.z}, true);
   if (activeProtagonist(s) === 'mara' && !s.racing.active && !s.rare.active && !s.businesses.active && !s.night.active) stepPalace(s, dt, w, wasArmed, combatEmit, (ped,dx,dz)=>safeWalk(ped,dx,dz,s,w), suspect=>{
     if(suspect==='player' && s.wanted.phase==='clear' && (s.city.freeRoam || s.mission.completed || s.mission.stage==='offer')) beginPursuit(s,1);
@@ -2301,12 +2350,18 @@ export function stepGame(s: GameState, input: GameInput, dt: number, w: WorldDef
     if (s.player.moving) s.stats.distance += traveled;
   }
   const ride = activeVehicle(s);
-  const stopped = ride ? ride.speed < 1.15 && Math.abs(input.throttle) < .08
+  const stopped = ride ? !isAirborne(ride) && ride.speed < 1.15 && Math.abs(input.throttle) < .08
     : Math.hypot(input.moveX, input.moveZ) <= .05 && s.foot.dodgeTimer === 0 && s.foot.attackTimer === 0;
   updatePursuit(s, dt, physical, stopped, viewBounds);
-  stepStreetRacing(s, dt, w, racingHooks(s, w));
-  stepRareDirector(s, input, dt, w, rareHooks(s, w));
+  if (!isHelicopter(ride)) stepStreetRacing(s, dt, w, racingHooks(s, w));
+  if (!isHelicopter(ride)) stepRareDirector(s, input, dt, w, rareHooks(s, w));
   if (s.recoveryTimer > 0) return;
+  // Ground destinations cannot complete jobs or collect street finds from their vertical projection.
+  if (isHelicopter(ride)) {
+    rememberProtagonist(s);
+    if (s.player.health <= 0) { s.recoveryTimer = 1.4; s.recoveryReason = 'hurt'; emit(s, 'recovery', 'hurt', { text: 'Returning to your last safe checkpoint.' }); }
+    return;
+  }
   if (activeProtagonist(s) === 'mara' && !s.racing.active && !s.rare.active && !s.city.freeRoam && !s.city.active && !s.businesses.active && !s.night.active) updateMission03(s, dt, w, mission03Hooks(s, w));
   if (activeProtagonist(s) === 'mara' && !s.racing.active && !s.rare.active && !s.businesses.active && !s.city.freeRoam) updateCourtesy(s, dt, w, courtesyHooks(s, w));
   if (!s.rare.active && s.story.stage!=='done' && storyBusy(s)) stepStory(s,dt,w,peopleHooks(s,w));

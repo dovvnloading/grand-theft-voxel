@@ -71,6 +71,7 @@
 .objective-pin, .minimap-top .ui-sign, .minimap-bottom .ui-sign { width: 13px; height: 13px; color: var(--highlight); margin: 0; }
 .minimap-bottom span:first-child .ui-sign { color: var(--paper); }
 .destination-chevron { width: 16px; height: 16px; transform: rotate(90deg); }
+.heat-blocks { flex: 0 0 auto; gap: 3px; }
 .heat-blocks > .ui-sign { width: 17px; height: 17px; transform: none; border: none; background: #828285; }
 .heat-blocks > .ui-sign.on { background: var(--alert); }
 .wanted:not(.active) .wanted-timer, .wanted:not(.active) #wanted-detail { display: none; }
@@ -82,6 +83,21 @@
 .mission-banner strong { font: italic bold clamp(28px, 3.7vw, 64px)/1.05 Georgia, serif; color: var(--highlight); }
 .speed-row > strong { font-style: italic; color: var(--paper); }
 .speed-row #engine-rpm { color: var(--muted); font-size: 10px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.flight-instruments { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; margin: 10px 0 2px; padding: 10px 0 7px; border-top: 1px solid var(--rule); }
+.flight-instruments > div { display: flex; flex-direction: column; gap: 4px; }
+.flight-instruments > div > span { color: var(--muted); font-size: 7px; font-weight: 700; letter-spacing: .12em; }
+.flight-instruments strong { font-family: var(--typewriter); font-size: 21px; font-weight: 500; font-variant-numeric: tabular-nums; color: #c6e1ca; white-space: nowrap; }
+.flight-instruments strong small { font-size: 8px; color: var(--muted); }
+.flight-instruments > p { grid-column: 1 / -1; margin: 1px 0 0; color: #a5c8b5; font: 7px var(--typewriter); letter-spacing: .09em; }
+.vehicle-cluster.in-helicopter .loadout-hud, .vehicle-cluster.in-helicopter .engine-tach, .vehicle-cluster.in-helicopter #engine-rpm { display: none; }
+.flying .driving-hint { max-width: min(660px, 65vw); flex-wrap: wrap; justify-content: center; row-gap: 7px; }
+.touch-flight-actions { position: absolute; right: 0; bottom: 65px; }
+.touch-controls .touch-flight-actions button { width: 66px; color: #d7edcc; font-size: 9px; font-weight: 700; border-color: #718a75; }
+.helipad-symbol { display: inline-grid; width: 19px; height: 19px; place-items: center; flex: none; border: 1px solid #9abbaa; border-radius: 50%; color: #bdddc8; font: 700 13px var(--typewriter); }
+.helipad-directory { margin: 12px 0; }
+.helipad-directory section { padding: 9px 0; border-bottom: 1px solid var(--rule); }
+.helipad-directory section h4 { margin: 0 0 5px; font-size: 12px; color: #c9dbbf; }
+.helipad-directory section p { margin: 0 0 6px; }
 .engine-tach { height: 4px; background: rgb(var(--line-rgb) / .16); overflow: hidden; }
 .engine-tach > i { display: block; height: 100%; width: 0; background: linear-gradient(90deg, #e3d1a2 0%, #e3d1a2 76%, #eb7956 90%); transition: width .08s linear; }
 .vehicle-warning { padding: 8px 0; border-bottom: 1px solid #a8794d; color: #ffcf83; font-size: 12px; line-height: 1.4; font-weight: 700; letter-spacing: .035em; }
@@ -202,6 +218,14 @@
     grid-template-columns: minmax(96px,.9fr) minmax(56px,.6fr) minmax(95px,1fr);
     grid-template-areas: "locker name weapon" "locker condition weapon" "locker track weapon";
   }
+  .field-console .vehicle-cluster.in-helicopter {
+    grid-template-areas: "flight name speed" "flight condition speed" "flight track speed";
+    grid-template-columns: minmax(110px, 1.1fr) minmax(70px, 1fr) auto;
+  }
+  .field-console .flight-instruments { grid-area: flight; grid-template-columns: 1fr 1fr; gap: 4px; margin: 0; padding: 0 8px 0 0; border: 0; border-right: 1px solid var(--rule); }
+  .field-console .flight-instruments strong { font-size: 16px; }
+  .field-console .flight-instruments > div > span, .field-console .flight-instruments > p { font-size: 6px; }
+  .field-console .flight-instruments > div:nth-child(3) { display: none; }
   .field-console .foot-controls { grid-area: weapon; margin: 0; }
   .field-console .weapon-panel { padding: 0; margin: 0; border: 0; }
   .field-console .weapon-heading { flex-wrap: nowrap; margin: 0; }
@@ -217,6 +241,7 @@
     position: static; display: grid; grid-template-columns: repeat(6,minmax(0,1fr)); gap: 5px;
     grid-row: 1; grid-column: 1/-1; max-width: none;
   }
+  .field-console .touch-controls .touch-flight-actions { position: static; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); grid-column: 1 / -1; grid-row: 1; gap: 5px; }
   .field-console .touch-controls button { width: 100%; min-width: 0; min-height: 44px; height: 46px; padding: 2px; }
   .field-console .touch-controls [data-drive="interact"] { font: bold 13px var(--typewriter); }
   .atlas-key { grid-template-columns: repeat(3, minmax(0, 1fr)); }
