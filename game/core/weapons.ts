@@ -71,9 +71,9 @@ const surfaceOf = (target?: Target): NonNullable<ArsenalTrace['surface']> => tar
 const position = (p: Vec2): Vec2 => ({ x: p.x, z: p.z });
 const distance = (a: Vec2, b: Vec2) => Math.hypot(a.x - b.x, a.z - b.z);
 function effect(h: Hooks, at: Vec2, weapon: WeaponId, kind: WeaponEffect['kind'], traces?: ArsenalTrace[], heading?: number,
-  surface?: ArsenalTrace['surface'], muzzleClearance?: number): void {
+  surface?: ArsenalTrace['surface'], muzzleClearance?: number, projectileId?: number): void {
   h.emit('combat', 'weapon_' + kind, { ...position(at), y: (at as Vec2 & { y?: number }).y,
-    weaponFx: { weapon, kind, traces, heading, surface, muzzleClearance } });
+    weaponFx: { weapon, kind, traces, heading, surface, muzzleClearance, projectileId } });
 }
 function damage(s: GameState, w: WorldDefinition, h: Hooks, target: Target, amount: number,
   source: DamageSource = 'firearm', origin: Vec2 = s.player, strength = .5): void {
@@ -405,7 +405,7 @@ function discharge(s: GameState, w: WorldDefinition, h: Hooks, id: WeaponId, poi
     for (const [target, amount] of hits) damage(s, w, h, target, amount, id === 'relay' ? 'electric' : 'firearm');
   }
   a.bloom = Math.min(1, a.bloom + (id === 'switchback' ? .12 : id === 'coachlight' ? .36 : .22));
-  effect(h, from, id, 'shot', traces, angle, undefined, muzzleClearance);
+  effect(h, from, id, 'shot', traces, angle, undefined, muzzleClearance, projectile ? a.shots : undefined);
   h.report();
 }
 export function stepArsenal(s: GameState, input: GameInput, dt: number, w: WorldDefinition, h: Hooks): void {

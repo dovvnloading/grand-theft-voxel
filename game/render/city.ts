@@ -1,4 +1,5 @@
 import { buildWeighbridge } from './bell-weighbridge';
+import { buildLotteryRetailers } from './lottery-retailers';
 import * as THREE from 'three';
 import { WORLD, CITY_BLOCKS, CITY_DRESSING, type Collider } from '../world';
 import { CAMPAIGN_LOCATIONS } from '../campaign-content';
@@ -493,6 +494,7 @@ export function createCity(scene: THREE.Scene, uniforms = cityUniforms()): CityV
     if (o.id.startsWith('act-furniture-')) return; // The room renderer draws the matching desks, seats and stand.
     // These open showrooms have authored walls, glazing and cutaway roofs.
     if (o.id.startsWith('weapon-store-') || o.id.startsWith('clothing-store-')) return;
+    if (o.id.startsWith('city-lottery-')) { buildingLots.add(o); return; }
     if (o.kind === 'street-detail') return;
     if (o.id === 'bell-infield') return;
     if (o.id.startsWith('railway-buffer-')) return;
@@ -554,6 +556,7 @@ export function createCity(scene: THREE.Scene, uniforms = cityUniforms()): CityV
     namedExteriorParts.set(o.id, exteriorParts);
   }
   for (const o of WORLD.obstacles) building(o);
+  buildLotteryRetailers(b, structure, sign, pool);
 
   // Authored public spaces have silhouettes and ground details beyond the
   // shared block kits. Their south approaches remain free for playable jobs.

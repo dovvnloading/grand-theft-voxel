@@ -20,6 +20,7 @@ import { WeaponStoreView } from './ui-weapon-store';
 import { ClothingView } from './ui-clothing';
 import { VenueUI } from './ui-venues';
 import { RestaurantUI } from './ui-restaurants';
+import { LotteryUI } from './ui-lottery';
 import { updateHoldupUI } from './ui-holdups';
 import { venueById } from './venues';
 import { venueObjective } from './core/venues';
@@ -86,8 +87,8 @@ import { conditions, seasonMonths, seasonNames, weatherNames, type ClimateFrame,
 
 export interface Settings { master: number; music: number; radioStation: RadioStationId; radioEnabled: boolean; reducedMotion: boolean; reducedFlashes: boolean; bloodIntensity: 'full' | 'reduced' | 'off'; quality: 'high' | 'low'; season: SeasonSetting; weather: WeatherSetting; subtitleScale: number; sensitivity: number; bindings: Bindings }
 export const DEFAULT_SETTINGS: Settings = { master: .6, music: .48, radioStation: 'blue-hour', radioEnabled: true, reducedMotion: false, reducedFlashes: false, bloodIntensity: 'full', quality: 'high', season: 'auto', weather: 'auto', subtitleScale: 1, sensitivity: 1, bindings: { ...DEFAULT_BINDINGS } };
-export type Screen = 'title' | 'game' | 'pause' | 'map' | 'guide' | 'settings' | 'performance' | 'campaign' | 'radio' | 'armory' | 'cabinet' | 'businesses' | 'weapon-store' | 'clothing' | 'venues' | 'restaurant';
-const childScreens = ['settings', 'guide', 'performance', 'campaign', 'radio', 'armory', 'businesses', 'weapon-store', 'clothing', 'venues', 'restaurant'];
+export type Screen = 'title' | 'game' | 'pause' | 'map' | 'guide' | 'settings' | 'performance' | 'campaign' | 'radio' | 'armory' | 'cabinet' | 'businesses' | 'weapon-store' | 'clothing' | 'venues' | 'restaurant' | 'lottery';
+const childScreens = ['settings', 'guide', 'performance', 'campaign', 'radio', 'armory', 'businesses', 'weapon-store', 'clothing', 'venues', 'restaurant', 'lottery'];
 const money = (n: number) => '$' + Math.floor(n).toLocaleString('en-US');
 
 export class GameUI {
@@ -96,6 +97,7 @@ export class GameUI {
   readonly clothing: ClothingView;
   readonly venues: VenueUI;
   readonly restaurants: RestaurantUI;
+  readonly lottery: LotteryUI;
   storeWaypoint?: WeaponStore | ClothingStore;
   private helipadWaypoint?: Helipad;
   private rare: RareUI;
@@ -133,6 +135,7 @@ export class GameUI {
     this.clothing = new ClothingView(this.refs);
     this.venues = new VenueUI(this.refs);
     this.restaurants = new RestaurantUI(this.refs);
+    this.lottery = new LotteryUI(this.refs);
     this.businesses = new BusinessesView(this.refs);
     this.rare = new RareUI(root, {
       switchCharacter: () => this.onAction('protagonist-switch'),
@@ -248,7 +251,7 @@ export class GameUI {
     this.refs.hud.inert = modal;
     this.refs['title-screen'].inert = modal;
     this.refs['modal-backdrop'].hidden = !modal;
-    for (const name of ['pause', 'guide', 'settings', 'map', 'performance', 'campaign', 'radio', 'armory', 'cabinet', 'businesses', 'weapon-store', 'clothing', 'venues', 'restaurant']) this.refs[name + '-screen'].hidden = screen !== name;
+    for (const name of ['pause', 'guide', 'settings', 'map', 'performance', 'campaign', 'radio', 'armory', 'cabinet', 'businesses', 'weapon-store', 'clothing', 'venues', 'restaurant', 'lottery']) this.refs[name + '-screen'].hidden = screen !== name;
     const journal = screen === 'campaign';
     this.refs['pause-screen'].hidden = screen !== 'pause' && !journal;
     this.refs['pause-screen'].classList.toggle('show-journal', journal);
@@ -577,6 +580,7 @@ export class GameUI {
     if (this.screen === 'clothing') this.clothing.render(state);
     if (this.screen === 'venues') this.venues.directory(state);
     if (this.screen === 'restaurant') this.restaurants.update(state);
+    if (this.screen === 'lottery') this.lottery.render(state);
     this.restaurants.updateHud(state, this.screen === 'game');
     this.rare.update(state,this.screen);
     this.racing.update(state, this.screen, gamepad ? 'Y' : keyLabel(this.settings.bindings.interact), this.refs['arsenal-menu'].hidden);
@@ -589,7 +593,7 @@ export class GameUI {
       if (this.toastTime <= 0) this.refs.notification.hidden = true;
     }
     if (this.screen === 'title') return;
-    const position = activePosition(state), vehicle = state.vehicles.find(v => v.id === state.player.vehicleId);
+    const position = state.lottery.vacation.trip ?? activePosition(state), vehicle = state.vehicles.find(v => v.id === state.player.vehicleId);
     const kianOnFoot = activeProtagonist(state) === 'kian';
     this.refs['map-lead'].textContent = kianOnFoot ? 'KIAN' : 'MARA';
     const flight = vehicle?.flight;
@@ -626,14 +630,22 @@ export class GameUI {
     updateHoldupUI(this.refs, state, this.screen === 'game' && this.refs['arsenal-menu'].hidden, gamepad ? 'X' : keyLabel(this.settings.bindings.command));
     this.refs.hud.classList.toggle('at-home', !!inside);
     this.refs.hud.classList.toggle('in-venue', !!venue);
+    const holiday = state.lottery.vacation.trip;
+    this.refs.hud.classList.toggle('on-vacation', !!holiday);
+    this.refs['map-screen'].classList.toggle('on-vacation', !!holiday);
+    this.refs['map-title'].textContent = holiday ? 'Saltwind Cay' : 'Street atlas';
+    this.refs['vacation-hud'].hidden = !holiday || this.screen !== 'game';
+    this.refs['vacation-postcard-count'].textContent = `${state.lottery.vacation.postcards.length} / 3 postcards collected`;
+    const mapScale = this.refs['map-screen'].querySelector<HTMLElement>('.map-scale');
+    if (mapScale) mapScale.textContent = holiday ? 'SALTWIND CAY / VISITOR GUIDE' : '1.06 KM × 0.88 KM / SIX DISTRICTS';
     const island=isFarShore(state.regional?.finale);
     this.refs.hud.classList.toggle('december-walk', isDecember(state.regional?.finale));
     const ruralBank = !inside && !venue && position.x >= EAST_BANK;
     const region=regionAt(position), crossing=region?undefined:crossingAt(position);
-    this.refs['region-name'].textContent = island?'FAR SHORE':(region?.name ?? (crossing ? regionById(crossing.region).name : ruralBank ? 'Bellwether County' : 'Vesper Bay')).toUpperCase();
-    const district = venue ? venue.name.toUpperCase() : region ? districtIn(region,position).name.toUpperCase() : crossing ? crossing.name.toUpperCase() : inside ? (inside.room === 'flat' ? 'FLAT 4' : 'PRIVATE GARAGE') : (position.x > COUNTY_EDGE ? countyPlace(position) : districtAt(position.x, position.z)?.name ?? 'Vesper Bay').toUpperCase();
+    this.refs['region-name'].textContent = holiday ? 'THE OUTER ISLANDS' : island?'FAR SHORE':(region?.name ?? (crossing ? regionById(crossing.region).name : ruralBank ? 'Bellwether County' : 'Vesper Bay')).toUpperCase();
+    const district = holiday ? 'SALTWIND CAY' : venue ? venue.name.toUpperCase() : region ? districtIn(region,position).name.toUpperCase() : crossing ? crossing.name.toUpperCase() : inside ? (inside.room === 'flat' ? 'FLAT 4' : 'PRIVATE GARAGE') : (position.x > COUNTY_EDGE ? countyPlace(position) : districtAt(position.x, position.z)?.name ?? 'Vesper Bay').toUpperCase();
     this.refs.district.textContent = island?'CROSSING HOUSE':state.regional?.storm?knownStormPlace(position)??district:district; this.refs['map-district'].textContent = island?'FERRY QUARTER':district;
-    const forecast = seasonNames[climate.season] + ' · ' + weatherNames[climate.weather];
+    const forecast = holiday ? 'Sea breeze · No appointments' : seasonNames[climate.season] + ' · ' + weatherNames[climate.weather];
     if (this.refs.forecast.textContent !== forecast) this.refs.forecast.textContent = forecast;
     const morning=regionalMorning(state.regional)&&!state.city.freeRoam;
     this.refs['world-clock'].textContent=morning?'MORNING':worldClock(state.time).label;
@@ -743,7 +755,7 @@ export class GameUI {
       this.refs['flight-phase'].textContent = phase;
       this.refs['flight-instruments'].dataset.tone = tone;
     }
-    const animalThreat = !vehicle && !inside && !venue && !state.yard ? state.animals.actors
+    const animalThreat = !holiday && !vehicle && !inside && !venue && !state.yard ? state.animals.actors
       .filter(animal => animal.health > 0 && ['threat', 'threaten', 'stalk', 'chase', 'windup', 'attack'].includes(animal.mode)
         && Math.hypot(animal.x - position.x, animal.z - position.z) < 24)
       .sort((a, b) => Number(b.mode === 'windup' || b.mode === 'attack') - Number(a.mode === 'windup' || a.mode === 'attack')
@@ -777,6 +789,19 @@ export class GameUI {
     this.refs.interaction.hidden = !prompt || this.screen !== 'game'; this.refs['interaction-text'].textContent = prompt&&(state.regional?.finale&&finalePrompt(state)?this.endingDepartureLine(state)??prompt:prompt);
     this.refs['interaction-key'].textContent = interactionKey;
     this.refs['driving-hint'].hidden = !flight && state.time > 45 || !!this.currentLine;
+    if (holiday) {
+      this.refs['vehicle-status'].textContent = state.player.sprinting ? 'ISLAND / RUNNING' : 'ISLAND / ON FOOT';
+      this.refs['objective-id'].textContent = 'SALTWIND ESCAPES / ON HOLIDAY';
+      this.refs['objective-count'].textContent = 'RETURN FARE PAID';
+      this.refs['objective-distance'].textContent = '';
+      this.refs['pause-district'].textContent = 'SALTWIND CAY';
+      this.mapFrame += dt;
+      if (this.mapFrame >= .12) {
+        this.mapFrame = 0; drawMap(this.refs.minimap as HTMLCanvasElement, state, [], false);
+        if (this.screen === 'map') drawMap(this.refs['full-map'] as HTMLCanvasElement, state, [], true);
+      }
+      return;
+    }
     if(fridayLift&&state.friday){
       const f=state.friday,controls=this.refs['yard-controls'];controls.dataset.lead='friday';
       for(const id of ['yard-switch','yard-call','yard-crew','yard-again','yard-back'])this.refs[id].hidden=true;

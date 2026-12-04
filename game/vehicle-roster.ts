@@ -98,7 +98,7 @@ export const VEHICLE_ROSTER: VehicleDefinition[] = [
   road('orbit-five', 'Orbit Five', 'hatch', [28, 13.5, 4.05], { variant: 5, seats: 5, height: 1.8 }),
   road('pebble-mini', 'Pebble Mini', 'hatch', [24, 12, 3.2], { width: 1.65, variant: 1, mass: .75, turnRate: 2.8 }),
   road('brio-club', 'Brio Club', 'hatch', [32, 16.2, 3.7], { variant: 3, grip: 9.8, color: 0xb7ac58 }),
-  road('comet-si', 'Comet Si', 'hatch', [34, 17, 3.85], { variant: 4, height: 1.6, grip: 10.2, traffic: .55 }),
+  road('comet-si', 'Comet Si', 'hatch', [34, 17, 3.85], { variant: 4, height: 1.6, grip: 10.2, traffic: .55, events: ['state-lottery'] }),
   road('knot-deluxe', 'Knot Deluxe', 'hatch', [27, 13, 3.65], { variant: 2, roof: 'rack', color: 0x889284 }),
   // Sedans span tired family cars, big domestic cruisers and executive saloons.
   road('crown-regent', 'Crown Regent', 'sedan', [34, 13.5, 4.8], { color: 0xd7d4c3, resistance: 1, traffic: 1.8 }),
@@ -123,7 +123,7 @@ export const VEHICLE_ROSTER: VehicleDefinition[] = [
   road('fable-trek', 'Fable Trek', 'estate', [35, 14.6, 4.65], { variant: 1, grip: 9.8, mass: 1.42 }),
   road('crown-wagon', 'Crown Wagon', 'estate', [32, 12.4, 5.25], { variant: 2, width: 2.16, seats: 6, color: 0x928477 }),
   // Coupes and muscle cars reward throttle control with deliberately different grip.
-  road('vandal-gt', 'Vandal GT', 'coupe', [40, 19, 4.25], { color: 0x9a3f35, traffic: .65, districts: NIGHTLIFE }),
+  road('vandal-gt', 'Vandal GT', 'coupe', [40, 19, 4.25], { color: 0x9a3f35, traffic: .65, districts: NIGHTLIFE, events: ['state-lottery'] }),
   road('vandal-sport', 'Vandal Sport', 'coupe', [37, 17.6, 4.15], { variant: 1, grip: 7.8, color: 0x677b94 }),
   road('revere-ss', 'Revere SS', 'muscle', [41, 19.2, 4.95], { variant: 2, color: 0x803e38, districts: NIGHTLIFE }),
   road('outlaw-350', 'Outlaw 350', 'muscle', [40, 20, 5.1], { variant: 3, grip: 5.9, width: 2.2 }),

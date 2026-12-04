@@ -7,6 +7,7 @@ import { BUSINESS_PROPERTIES, VESPER_HOSPITAL } from './business-properties';
 import { WEAPON_STORES, weaponStoreObstacles } from './weapon-stores';
 import { CLOTHING_STORES, clothingStoreObstacles } from './clothing-stores';
 import { HELIPADS, HARBOR_AIR_BLOCK, inHelipadClearance } from './helicopter-content';
+import { LOTTERY_RETAILERS, lotteryRetailerObstacles, inLotteryRetailerClearance } from './lottery-retailers';
 import { HALL_FURNITURE, STUDIO_FURNITURE } from './act-v-furniture';
 
 /** The original mission blocks and the wider city share collision and art footprints. */
@@ -55,9 +56,10 @@ function blockPlan(): CityBlock[] {
     const heliport = HARBOR_AIR_BLOCK.x === x && HARBOR_AIR_BLOCK.z === z;
     const weaponStore = WEAPON_STORES.find(store => store.block?.x === x && store.block.z === z);
     const clothingShop = CLOTHING_STORES.find(store => store.block.x === x && store.block.z === z);
+    const lotteryShop = LOTTERY_RETAILERS.find(store => store.block.x === x && store.block.z === z);
     blocks.push({ id: `block-${ix}-${iz}`, x, z, width, depth, districtId: district.id, layout: (ix * 17 + iz * 7) % 5,
       landmarkId: landmark?.id ?? (business ? `business-${business.id}` : hospital ? VESPER_HOSPITAL.id : heliport ? 'breakwater-air' : weaponStore ? `weapon-store-${weaponStore.id}`
-        : clothingShop ? `clothing-store-${clothingShop.id}` : undefined) });
+        : clothingShop ? `clothing-store-${clothingShop.id}` : lotteryShop ? `lottery-retailer-${lotteryShop.id}` : undefined) });
   }
   return blocks;
 }
@@ -123,6 +125,7 @@ function cityExpansion(): Collider[] {
     const heliport = HARBOR_AIR_BLOCK.x === block.x && HARBOR_AIR_BLOCK.z === block.z;
     const weaponStore = WEAPON_STORES.find(store => store.block?.x === block.x && store.block.z === block.z);
     const clothingShop = CLOTHING_STORES.find(store => store.block.x === block.x && store.block.z === block.z);
+    const lotteryShop = LOTTERY_RETAILERS.find(store => store.block.x === block.x && store.block.z === block.z);
     let generatingOriginalLot = true;
     const weighbridge = block.x === -200 && block.z === 40;
     if (weighbridge) {
@@ -152,7 +155,7 @@ function cityExpansion(): Collider[] {
           }
         }
       }
-      if ((!block.landmarkId || (business || hospital || heliport || weaponStore || clothingShop) && generatingOriginalLot) && isNeighborhoodBuilding(obstacle)) {
+      if ((!block.landmarkId || (business || hospital || heliport || weaponStore || clothingShop || lotteryShop) && generatingOriginalLot) && isNeighborhoodBuilding(obstacle)) {
         cutBuildingLot(obstacle, block.districtId);
       }
       result.push(obstacle);
@@ -240,6 +243,31 @@ function cityExpansion(): Collider[] {
           // storefront cannot redesign addresses elsewhere in the city.
           replacedLotFootprints.push(obstacle);
         }
+      }
+    }
+    if (lotteryShop) {
+      // Reserve a working forecourt while retaining the old address sequence and
+      // the neighboring addresses as narrow street ranges. Their small courts
+      // open to the side pavement, away from the pumps and the delivery bay.
+      const originals = result.splice(firstFootprint);
+      const premises = lotteryRetailerObstacles(lotteryShop);
+      for (const obstacle of premises) { result.push(obstacle); authoredSiteFootprintIds.add(obstacle.id); }
+      replacedLotFootprints.push(...originals);
+      for (const side of [-1, 1]) {
+        const neighbors = originals.filter(item => isNeighborhoodBuilding(item) && (item.x < block.x ? -1 : 1) === side)
+          .sort((a, b) => a.z - b.z || a.id.localeCompare(b.id));
+        const cellDepth = (40 - Math.max(0, neighbors.length - 1) * 2) / Math.max(1, neighbors.length);
+        neighbors.forEach((original, index) => {
+          const north = block.z - 28.5 + index * (cellDepth + 2), courtDepth = original.court ? 3 : 0;
+          const width = Math.min(original.width, 8.5), depth = Math.min(original.depth, cellDepth - courtDepth);
+          const fitted: Collider = { ...original, x: block.x + side * (29 - width / 2),
+            z: north + courtDepth + depth / 2, width, depth,
+            ...(original.court ? { court: Object.freeze({ x: block.x + side * (29 - width / 2),
+              z: north + courtDepth / 2, width, depth: courtDepth }) } : {}) };
+          if (depth < 8 || premises.some(part => lotAreasOverlap(fitted, part, .8)
+            || !!fitted.court && lotAreasOverlap(fitted.court, part, .3))) return;
+          result.push(fitted); authoredSiteFootprintIds.add(fitted.id);
+        });
       }
     }
     if (business || hospital) {
@@ -477,7 +505,8 @@ export const WORLD: WorldDefinition = {
 // The shared spatial index can safely cache this authored world. Tests and
 // editor experiments that need mutations should use structuredClone(WORLD).
 export const CITY_DRESSING = createCityDressing(CITY_BLOCKS, WORLD.obstacles, WORLD.roads)
-  .filter(piece => !inHelipadClearance(piece.x, piece.z, piece.width, piece.depth));
+  .filter(piece => !inHelipadClearance(piece.x, piece.z, piece.width, piece.depth)
+    && !inLotteryRetailerClearance(piece.x, piece.z, piece.width, piece.depth));
 WORLD.obstacles.push(...CITY_DRESSING);
 Object.freeze(CITY_DRESSING);
 const originalBuildingSites = [

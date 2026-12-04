@@ -3,6 +3,7 @@ import type { VenueDefinition, VenueInteraction } from '../venue-types';
 import { foodById, restaurantByVenue } from '../food';
 import { consumeFood, nutritionPurchaseReason } from '../nutrition';
 import { clearAnimalInjury } from './animal-injuries';
+import { lotteryRetailer } from '../lottery-retailers';
 import { betweenJobs } from './safehouse';
 import { cityCanStart } from './city-life';
 import { crimePlayerBusy } from './city-crime';
@@ -188,6 +189,11 @@ function useActivity(s: GameState, venue: VenueDefinition, item: VenueInteractio
     return;
   }
   if (s.time < visit.cooldownUntil) return;
+  if (item.id === 'lottery-terminal' && lotteryRetailer(venue.id)) {
+    visit.activity = null; visit.activityTime = 0; visit.arcade = undefined;
+    hooks.emit('lottery_open', { ref: venue.id });
+    return;
+  }
   // Reading the menu is free. The paused counter screen submits one validated
   // dish transaction; holding the world interaction control never buys food.
   if ((item.kind === 'food' || item.kind === 'coffee') && (item.cost || item.heal)
@@ -236,6 +242,20 @@ function useActivity(s: GameState, venue: VenueDefinition, item: VenueInteractio
     return;
   }
   feedback(s, hooks, item.text);
+}
+
+/** The menu can preview anywhere, but money changes hands only at its live counter. */
+export function lotteryServiceReason(s: GameState, retailerId: string): string | null {
+  const retailer = lotteryRetailer(retailerId);
+  if (!retailer || s.venue?.venueId !== retailer.id)
+    return 'Visit a licensed gas station or convenience-store terminal to buy, reveal, and collect tickets.';
+  if (s.player.health <= 0 || s.recoveryTimer > 0) return 'Wait until recovery is complete.';
+  if (s.wanted.phase !== 'clear') return 'Lose the pursuit before using the terminal.';
+  if (s.holdups.active || s.holdups.pending) return 'The counter is closed while a police report is outstanding.';
+  const action = indoorAction(s);
+  if (!action || action.kind !== 'activity' || action.item.id !== 'lottery-terminal')
+    return 'Walk up to the lottery terminal on the customer side of the counter.';
+  return null;
 }
 
 /** The menu can preview anywhere, but money changes hands only at its live counter. */

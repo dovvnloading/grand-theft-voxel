@@ -3,6 +3,7 @@ import { isFarShore, FAR_SHORE, END_SITES } from './regions/finale';
 import { stormSites } from './regions/storm-sites';
 import { REGIONS,GATEWAYS,stageForChapter } from './regions/world';
 import { interfaceArt, signCell, type Sign } from './ui-art';
+import { drawIslandMap } from './ui-island-map';
 import { COUNTY, COUNTY_EDGE, COUNTY_END, COUNTY_ROADS, COUNTY_BUILDINGS, EAST_BANK, countyOpen } from './bellwether';
 import { COUNTY_HAMLETS, DRAINS, FIELD_PARCELS, POOLS, poolBank, tidalEdge } from './county-land';
 import { COUNTY_WORK } from './county-businesses';
@@ -80,6 +81,7 @@ function paintAircraft(ctx: CanvasRenderingContext2D, x: number, z: number, head
 }
 
 export function drawMap(canvas: HTMLCanvasElement, state: GameState, route: WorldPoint[], full: boolean, storeId?: string): void {
+  if (state.lottery?.vacation.trip) { drawIslandMap(canvas, state, full); return; }
   const ctx = canvas.getContext('2d'); if (!ctx) return;
   const { width: w, height: h } = canvas;
   // The atlas canvas scales down in narrow dialogs. Keep its legend readable.

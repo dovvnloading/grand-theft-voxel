@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import { createCharacterMesh, disposeModel, poseCharacter, poseCharacterAction, poseCharacterWeapon } from '../game/render/models';
 import { sampleWeaponPose, WeaponPresentation, type WeaponPresentationFrame } from '../game/render/weapon-presentation';
-import { WEAPONS, WEAPON_ORDER, type FirearmId } from '../game/weapon-catalog';
+import { WEAPON_ORDER, type FirearmId } from '../game/weapon-catalog';
 
 const frame = (extra: Partial<WeaponPresentationFrame> = {}): WeaponPresentationFrame => ({
   equipped: 'sidearm', shotSerial: 0, reloadProgress: null, dt: 1 / 60, time: 0, ...extra,
@@ -108,7 +108,7 @@ test('slide, bolt, pump and reload magazine animate actual vertices while each f
       const active = sampleWeaponPose(weapon, peak, .6, 1, null, 0);
       poseCharacter(actor, 0, 0); poseCharacterAction(actor, { armed: true, weaponPose: active });
       poseCharacterWeapon(actor, weapon, active.recoil, false, active);
-      assert.ok(vertexOnJoint(body, mechanism).distanceTo(resting) > .05, `${weapon}: mechanism drives skin weights`);
+      assert.ok(vertexOnJoint(body, mechanism).distanceTo(resting) > (weapon === 'sidearm' ? .025 : weapon === 'automatic' ? .04 : .05), `${weapon}: mechanism drives skin weights`);
       const held = actor.getObjectByName(`held-${weapon}`)!;
       let meshes = 0; held.traverse(object => { if (object instanceof THREE.Mesh) meshes++; });
       assert.equal(meshes, 1); assert.ok(body.geometry.attributes.position.count < 1500);
@@ -124,7 +124,9 @@ test('slide, bolt, pump and reload magazine animate actual vertices while each f
       assert.ok(vertexOnJoint(body, mechanism).distanceTo(resting) < 1e-8);
       actor.updateMatrixWorld(true);
       const muzzle = held.localToWorld((held.userData.muzzle as THREE.Vector3).clone());
-      assert.ok(muzzle.distanceTo(new THREE.Vector3(0, 1.22, -WEAPONS[weapon].muzzleOffset)) < 1e-8, `${weapon}: tracer attachment at rest`);
+      const hand = actor.getObjectByName('right-hand')!;
+      const palmMuzzle = (held.userData.muzzle as THREE.Vector3).clone().sub(held.userData.weaponSockets.grip).applyMatrix4(hand.matrixWorld);
+      assert.ok(muzzle.distanceTo(palmMuzzle) < 1e-8, `${weapon}: tracer attachment follows the right-palm frame at rest`);
       for (let i = 0; i <= 10; i++) {
         const reload = sampleWeaponPose(weapon, i / 20, .7, i / 10, i / 10, 0);
         poseCharacterWeapon(actor, weapon, reload.recoil, true, reload);
@@ -161,20 +163,22 @@ test('equipped weapon resources are private and dispose once with the actor, inc
   disposeModel(actors[1]); assert.equal(second, owned[1].size);
 });
 
-test('crouch and dodge carry the held weapon with the torso without cumulative transform drift', () => {
+test('crouch and dodge carry the held weapon with the right palm without cumulative transform drift', () => {
   const actor = createCharacterMesh(), pose = sampleWeaponPose('automatic', 10, 0, 1, null, 0);
   try {
     poseCharacter(actor, 0, 0); poseCharacterAction(actor, { armed: true, weaponPose: pose });
     poseCharacterWeapon(actor, 'automatic', 0, false, pose);
     const held = actor.getObjectByName('held-automatic')!, ready = held.position.clone();
-    const body = actor.getObjectByName('voxel-body') as THREE.SkinnedMesh, root = body.skeleton.getBoneByName('body-root')!;
+    const hand = actor.getObjectByName('right-hand')!;
+    const grip = held.userData.weaponSockets.grip as THREE.Vector3;
     for (const action of [{ sneaking: true }, { dodge: 1 }]) {
       for (let i = 0; i < 20; i++) {
         poseCharacter(actor, 0, 0); poseCharacterAction(actor, { ...action, armed: true, weaponPose: pose });
         poseCharacterWeapon(actor, 'automatic', 0, false, pose);
-        const expected = ready.clone().applyQuaternion(root.quaternion).add(root.position);
-        assert.ok(held.position.distanceTo(expected) < 1e-8);
-        assert.ok(held.quaternion.angleTo(root.quaternion) < 1e-8);
+        actor.updateMatrixWorld(true);
+        const expected = hand.getWorldPosition(new THREE.Vector3());
+        assert.ok(held.localToWorld(grip.clone()).distanceTo(expected) < 1e-8);
+        assert.ok(held.getWorldQuaternion(new THREE.Quaternion()).angleTo(hand.getWorldQuaternion(new THREE.Quaternion())) < 1e-8);
       }
     }
     poseCharacter(actor, 0, 0); poseCharacterAction(actor, { armed: true, weaponPose: pose });

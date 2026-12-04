@@ -172,6 +172,10 @@ export interface DamageImpact {
 }
 export interface ShotTrace {
   weapon: FirearmId;
+  /** Presentation provenance. Only the matching player weapon may reanchor this receipt. */
+  instigatorId?: string;
+  /** Original firing position, before the physical muzzle is clipped against cover. */
+  originX?: number; originZ?: number;
   fromX: number; fromZ: number; toX: number; toZ: number;
   /** Optional absolute heights; legacy street shots remain at their presentation defaults. */
   fromY?: number; toY?: number;
@@ -200,6 +204,8 @@ export interface WeaponEffect {
   traces?: ArsenalTrace[]; heading?: number; surface?: ImpactSurface;
   /** Exact-aim physical clearance from the actor center, including projectile launches. */
   muzzleClearance?: number;
+  /** Authoritative flight identity for a short cosmetic transition from the held socket. */
+  projectileId?: number;
 }
 export type GameEventType = 'dialogue' | 'mission' | 'collision' | 'pursuit' | 'reward' | 'repair' | 'recovery' | 'vehicle' | 'combat' | 'companion';
 export type VehicleCollisionSurface = 'bollard' | 'fence' | 'crate' | 'bin';
@@ -217,6 +223,8 @@ export interface GameEvent {
   effect?: {
     kind: 'explosion' | 'fire' | 'smoke' | 'stun' | 'heal' | 'armor' | 'repair' | 'extinguish' | 'melee' | 'launch';
     weapon: FirearmId; radius: number; duration: number; directionX?: number; directionZ?: number;
+    /** Launch presentation may follow the held socket without moving the physical projectile. */
+    instigatorId?: string; originX?: number; originZ?: number; muzzleClearance?: number; projectileId?: number;
   };
 }
 export interface Objective {
@@ -236,6 +244,8 @@ export interface VehicleSnapshot extends Vec2 {
   damage?: VehicleDamageState;
 }
 export interface Checkpoint {
+  /** Additive receipts, allowance, prize ownership and an optional island visit. */
+  lottery?: import('../lottery').LotteryProgress;
   animalInjury?: import('./animal-injuries').AnimalInjuryState;
   /** Sparse wildlife injuries and deaths survive streaming and checkpoint recovery. */
   animals?: ReturnType<typeof import('./animals').animalSnapshot>;
@@ -297,6 +307,7 @@ export interface Checkpoint {
 }
 export interface GameStats { distance: number; collisions: number; topSpeed: number; pursuitsEscaped: number; completedJobs: number }
 export interface GameState {
+  lottery: import('../lottery').LotteryProgress;
   animalInjury: import('./animal-injuries').AnimalInjuryState;
   animals: import('./animals').AnimalWorldState;
   nutrition: import('../nutrition').NutritionState;

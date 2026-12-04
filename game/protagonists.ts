@@ -24,6 +24,7 @@ export function activeProtagonist(s: GameState): Protagonist {
 /** Ordinary travel may refresh its checkpoint only outside active encounters.
  * Flight is valid saved transport; it does not permit handing control to another lead. */
 export function checkpointTravelReason(s: GameState): string | null {
+  if (s.lottery?.vacation.trip) return 'Return from Saltwind Cay before switching characters.';
   if(s.regional?.pendingStatement)return s.regional.pendingStatement==='depot'?'Hear Denny out at the depot.':'Baird is still on the recorder.';
   if (s.disturbance.call) return 'Wait for the witness report to resolve before switching.';
   const relay=relayOwner(s.story);
