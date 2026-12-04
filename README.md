@@ -97,6 +97,21 @@ Inside, walk up to the small gold activity marks and read the interaction prompt
 
 The room plan marks your position, activities and the **south entrance**, where the same use control returns you to the street. Public visits are available between jobs when pursuit and immediate danger are clear. The current character and outfit carry inside; reduced-motion and reduced-flash options also apply to the clubs. Purchases save health and cash together, and reloading returns to the safe street threshold. [Full roster, design plan and review record](docs/41-open-doors-plan.md).
 
+### State of Fortune: a ticket out of town
+
+**The state lottery reopens after A Bad Investment, the Act I finale.** Until then, a procurement-fraud injunction keeps the terminals suspended while an independent audit examines the Commission's contract. You can visit the shops and read the rules, but they cannot sell tickets early.
+
+Six new licensed retailers join the city: the gas stations **West Quay Fuel**, **Harbor Light Service** and **Blackglass Motors**, plus **Canal Corner**, **Civic Late Shop** and **Marquee Mini Mart**. Find them in **Open doors · Places**, enter on foot, and walk to the lottery desk beside the checkout. Use **E / controller Y / touch USE** to open the terminal. **Pause → Lottery & island holidays** shows your wallet and rules anywhere; buying, revealing and collecting require a physical licensed counter.
+
+| Product | Entry price | Allowance per five minutes of active play | Results |
+| --- | --- | --- | --- |
+| **Fortune** | **$50** | **6 tickets** | Reveal after the purchase is saved. Cash tiers reach **$15,000**; other prizes include usable supply packs and real **Comet Si** or **Vandal GT** cars. |
+| **Saltwind Escapes** | **$150** | **2 entries** | Reveal after the current Commission round closes. Prizes include a travel rebate, supplies and a **Saltwind Cay holiday**. |
+
+Allowances are shared across all retailers and both leads. Menus, sleep, store-hopping and reloading do not reset the round. The terminal publishes every prize's odds. Each outcome is fixed at purchase and saved with its receipt; revealing it or continuing a saved game keeps that result. Medkits, armor and repair kits enter your actual equipment inventory, and prize cars wait on the retailer's marked handover apron. A full inventory or occupied delivery area leaves the winning receipt available to claim later.
+
+**One winning holiday grants one trip, with no time limit on the island and a free return crossing.** Take the voucher to **South Ferry** between jobs, with pursuit clear. Explore Saltwind Cay's beach, café, bungalow, lighthouse and overlooks, collect three postcard keepsakes, and return from the island pier whenever you choose. Saving and continuing preserves an active visit. [Lottery rules, exact odds, retailer design and island travel](docs/49-state-lottery-and-saltwind-cay.md).
+
 ### Step out and handle it
 
 Park, get out and meet people where they are. Answer the harbor phone. Walk up to a contact. Collect salvage yourself. Some jobs take you past a guarded gate: move behind cover, watch suspicion build, strike when there’s an opening and dodge the reply.

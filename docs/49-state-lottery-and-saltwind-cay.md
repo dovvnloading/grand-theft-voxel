@@ -119,3 +119,41 @@ Use the protagonist's existing outfit/model, normal gameplay camera scale, warm 
 ## Acceptance
 
 Six detailed new retailers exist and are reachable. Early players see a sensible legal lock and cannot buy; the durable Act I milestone opens both products. Prices/odds/limits match behavior. Every prize tier can occur; claims pay once and failed deliveries remain pending. Items are usable and both prize cars are drivable/persistent. A holiday provides a real, explorable island with keepsakes, activities, free return, and save continuity. Tickets, allowance, vehicles, vouchers and visits survive reload. Legacy saves load, existing shops and missions remain functional, and the same PR contains the plan and completed production work.
+
+## Implementation record — 4 December 2026
+
+The design was committed at `f5b4263` before production. [PR #142](https://github.com/dovvnloading/grand-theft-voxel/pull/142) contains the plan and implementation on `codex/state-lottery-saltwind-cay`; implementation commit `97b58c3` is the recorded PR CI revision.
+
+- **Economy and receipts:** `game/lottery.ts` is the shared source for prices, odds, prize descriptions, and limits. The implemented weights match both tables above exactly. Purchases require `m06_pay`; the allowance is six $50 Fortune tickets and two $150 Escapes entries per 300 seconds of active play. Fortune is immediately revealable after saving; Escapes waits for the round boundary. The wallet retains 24 outstanding receipts and 12 recent settlements. Outcomes, RNG, quotas, and claim state persist together, with subsequent terminal mutations blocked while a failed save retries.
+- **Delivered rewards:** Roadside supplies contain one medkit, one armor kit, and one repair kit; travel provisions contain two medkits and one repair kit. Claims require room for the complete bundle. The teal Comet Si (`lottery-comet`) and champagne Vandal GT (`lottery-vandal`) are physical, drivable vehicles; repeat wins pay $750 and $1,800 respectively. Capture/reset, garage storage, canonical save snapshots, population reservation, and abandoned-car encounter exclusions preserve their ownership. Blocked vehicle delivery leaves the receipt pending.
+- **Retail and presentation:** All three stations and three convenience stores in the location table have authored exteriors, collision, public interiors, clerks, and physical lottery terminals. Places and map routing connect the stores to the existing navigation. The terminal presents the legal suspension, product odds, allowance/countdown, receipt wallet, recent settlements, and holiday folder.
+- **Holiday:** South Ferry boarding consumes one claimed voucher after the access and landing checks. Saltwind Cay uses separate local coordinates and freezes mainland simulation. The authored island includes the jetty, bungalow rest/save interaction, café cooler, three postcard landmarks, local map, dedicated lighting and surf ambience, and a free return. Visit position, postcards, vouchers, and once-per-visit benefits persist; character switching and unrelated mainland actions are blocked during a visit.
+- **Compatibility:** Lottery state is additive to save schema version 1. Missing state receives an empty ledger; explicit state is bounded and validated, including product/prize pairings, receipt identities, fleet ownership, and island footing. No test cases, checks, or workflows were added or expanded.
+
+## Verification record
+
+The following existing suites passed during implementation. These regression results complement the manual review recorded below.
+
+| Existing suites | Passed tests |
+| --- | ---: |
+| `campaign-save`, `weapon-store-transactions`, `vehicle-save`, `vehicle-catalog`, `safehouse` | 49 |
+| `render-architecture` | 22 |
+| `city-world`, `world`, `weapon-store-world` | 18 |
+| `simulation`, `supplies`, `audio`, `input`, `vehicle-damage-save` | 83 |
+| **Total** | **172** |
+
+Local TypeScript checking, the final production build, and the diff whitespace check passed. The PR's TypeScript CI job passed for commit `97b58c3`. The production build retains Vite's existing large-chunk advisory; no new check or workflow was introduced.
+
+### Visible gameplay review
+
+Reviewed implementation `97b58c3` in a visible Chrome 159 desktop at 1280 × 800, using low graphics and reduced motion. The Codex in-app browser was attempted first but its WebGL implementation was disabled; the connected Chrome session subsequently became unavailable. The fallback was a visible temporary desktop browser with software WebGL. This is not a claim that the prescribed in-app graphics review succeeded, nor a representative hardware performance measurement.
+
+- Inspected West Quay Fuel from its street entrance at ordinary gameplay zoom, entered the furnished shop, walked its aisles to the clerk's terminal, and returned through the south door. The exterior canopy, kiosk, neighboring roofs, interior shelving, seating and clerk rendered coherently; the terminal remained reachable.
+- Bought one Fortune ticket through the actual UI: cash moved from $5,000 to $4,950 and the allowance from six to five. Revealed the Comet Si, collected it, and observed the settled receipt and successful outside-delivery confirmation. The settled receipt no longer offered payment. Product and receipt panes scrolled independently at the available desktop height.
+- Boarded at the real South Ferry window with a claimed holiday pass. The island scene, same protagonist, local minimap, visitor pass, return instructions and mainland HUD suppression appeared correctly.
+- Walked from the jetty to the café and lighthouse. Solid counters, walls, pier rails and the sea boundary constrained movement. The included cooler changed the café interaction to its already-served state. The lighthouse awarded postcard 1/3 and updated the objective and visitor pass.
+- Reloaded the browser and selected Continue. The active holiday resumed at the lighthouse with the postcard and $4,850 cash intact. Walked back to the launch and returned with zero unused vouchers: the mainland ferry pose and objective resumed, cash remained $4,850, and boarding again required another claimed holiday.
+
+The temporary rehearsal launcher used disposable local saves to reach rare outcomes and the late-game travel state. It was excluded from the PR and production build; production odds and gates were unchanged. This review did not cover every retailer or prize permutation, phone/controller hardware, high graphics, all three postcard interactions, or a hardware performance benchmark. The source review and existing regression suites provide the additional coverage described above.
+
+**Release tracking:** final PR status, Pages workflow result, release revision, and public URL verification are recorded on [PR #142](https://github.com/dovvnloading/grand-theft-voxel/pull/142) when observed. The deployment is not pre-claimed by this pre-release document.
