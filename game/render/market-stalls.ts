@@ -40,8 +40,8 @@ export function marketStall(box: CityBox, o: Collider): void {
   for (let i = 0; i < bays; i++) {
     const v = -d / 2 + (i + .5) * pitch;
     const cover: Surface = night || i % 2 === 0 ? fabric : canvas;
-    member(p, [back, edge + .07, v], [ridge, peak + .07, v], pitch + .018, .105, cover);
-    member(p, [ridge, peak + .07, v], [lip, frontHeight + .07, v], pitch + .018, .105, cover);
+    member(p, [back, edge + .07, v], [ridge, peak + .07, v], pitch, .105, cover);
+    member(p, [ridge, peak + .07, v], [lip, frontHeight + .07, v], pitch, .105, cover);
     p(lip, v, .12, pitch, frontHeight - .26, frontHeight + .075, ...(night ? gold : cover));
   }
   for (const sz of [-1, 1]) p(side * w * .28, sz * d * .29, .45, .51, .12, 1.18, ...wood);

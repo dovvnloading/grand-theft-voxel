@@ -75,8 +75,9 @@ export function dressBuilding(box: CityBox, o: Collider, district: CityDistrictI
         b(iron,end+s*.16,(h+.20+limit)/2,z+i*d*.12,.12,limit-h-.20,.14);
       }
     }
-    b(0x366769, 0, 4.55, d / 2 + .8, w * .84, .62, 2.7);
-    b(0xe9bb74, 0, 4.32, d / 2 + 2.12, w * .79, .13, .13, .8);
+    // Keep the continuous fascia clear of the ticket window and entrance from above.
+    b(0x366769, 0, 4.59, d / 2 + .26, w * .84, .62, .94);
+    b(0xe9bb74, 0, 4.36, d / 2 + .76, w * .79, .13, .09, .8);
     clock(w * .32, h + 2.25, d * .26, 3.35);
     return;
   }
@@ -117,12 +118,14 @@ export function dressBuilding(box: CityBox, o: Collider, district: CityDistrictI
     }
   } else if (o.kind === 'club') {
     const flagship = o.id === 'city-blackglass-palace', neon = flagship ? 0xff668b : 0x70c4db;
-    const width = Math.min(w * .78, 30), front = d / 2 + .75;
+    const width = Math.min(w * .78, 30), front = d / 2 + .32;
+    // Keep the marquee's stepped fascia above the glazed entry in the driving view.
     for (let step = 0; step < 3; step++) {
-      b(step === 1 ? 0xd0a26c : 0x55455a, 0, 4.7 + step * .46, front, width - step * 1.6, .52, 3.8 - step * .45);
-      b(step === 1 ? 0xffbd69 : neon, 0, 4.66 + step * .46, front + 1.92 - step * .225, width - step * 1.6, .12, .14, 1.4);
+      const projection = 1.02 - step * .18, centerY = 4.95 + step * .46;
+      b(step === 1 ? 0xd0a26c : 0x55455a, 0, centerY, front, width - step * 1.6, .52, projection);
+      b(step === 1 ? 0xffbd69 : neon, 0, centerY - .04, front + projection / 2 + .02, width - step * 1.6, .12, .09, 1.4);
     }
-    for (let x = -width / 2 + .6; x < width / 2; x += 1.1) b(0xffcf81, x, 4.47, front + 1.55, .28, .24, .28, 1.4);
+    for (let x = -width / 2 + .6; x < width / 2; x += 1.1) b(0xffcf81, x, 4.65, front + .32, .28, .24, .28, 1.4);
     const bladeX = -w * .34, bladeZ = d * .28;
     for (let step = 0; step < 3; step++) {
       const rise = (flagship ? 9.4 : 5.2) - step * 1.5;
