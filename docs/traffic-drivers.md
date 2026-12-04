@@ -8,6 +8,8 @@ Drivers follow rounded paths, slow before bends, and choose following distances 
 
 When room permits, impatient drivers can attempt a pass around a stopped vehicle or a slower moving leader. A pass must fit on the road, avoid nearby junctions, and pass a prediction of vehicle, pedestrian and obstacle clearance. Recovery reverses also require clear space behind the car. Some city drivers expand their circuit across additional clear blocks after a lap.
 
+A vehicle approaching head-on in the driver's lane is handled separately from a queue. Drivers can make an early, swept-clearance-checked move aside, preferring the right where there is room and considering the other side when that is the clear escape. They remain on asphalt and hold the offset until the opposing vehicle has passed or a safe merge becomes available. This safety response also takes priority over an angry pursuit. A close, stopped head-on obstruction can permit a short checked retreat; ordinary queues still do not trigger reverse recovery.
+
 An assertive driver may follow more closely and accelerate sooner. A cautious driver leaves more room and takes corners slowly. These differences remain visible even when nobody provokes them.
 
 ## Stable personalities
@@ -66,6 +68,9 @@ Driver mood, route decisions, perception and horn timing are transient. Existing
 | `npm run build` | Passed, including the production bundle and corresponding source archive. |
 | Targeted regression selection | 28 existing cases passed. |
 | `tests/bellwether-trip.test.ts` | Passed on the latest routing code: the physical Switchyard–Latchford trip, sealed-truck scale work, both county endings and the return journey. One existing case, approximately 56.9 seconds wall time. |
+| `tests/people-like-us.test.ts` | All three existing cases passed, including both complete M06–M10 routes. The Palace delivery regression is resolved by checked head-on yielding. |
 | `auditCitySoak(1998)` | Passed: 180 simulated seconds / 10,800 ticks, 190 peak vehicles, all 157 traffic vehicles travelled and all 157 still advanced during the final minute; 68,400 body samples. |
 
-The broader existing simulation suite is still being reviewed. Three failures also reproduce on an untouched checkout of `main` at `16281c6`: the Courtesy Call boxed-in capture case and the Red Tag and White Glove physical playthroughs. They are not newly introduced traffic failures. No test cases, assertions, suites or workflow triggers were added or expanded. A completed gameplay review or release verification is not implied by these simulation results.
+The broad existing simulation run completed with 587 cases: 578 passed and nine failed. It exposed two traffic regressions: county waypoint advancement and repeated collisions during the Palace delivery drive. Both were corrected, and the existing Bellwether and Palace playthroughs passed focused reruns.
+
+The other seven failures reproduce on an untouched checkout of `main` at `16281c6`: Courtesy Call's boxed-in capture, the Red Tag and White Glove physical playthroughs, the P00 walking waypoint, on-foot diagonal normalization, fenced-patrol reverse recovery, and prior-collision/first-shot report counting. No test cases, assertions, suites or workflow triggers were added or expanded. Browser and deployment verification are recorded separately in the release pull request.

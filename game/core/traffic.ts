@@ -11,13 +11,13 @@ import type { GameInput, GameState, Vec2, VehicleState, WorldDefinition } from '
 const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v));
 const distance = (a: Vec2, b: Vec2) => Math.hypot(a.x - b.x, a.z - b.z);
 const idle = (): GameInput => ({ throttle: 0, steer: 0, brake: 0, handbrake: false, moveX: 0, moveZ: 0, sprint: false, interact: false });
-interface Passing { carId: string; heading: number; until: number; path: TrafficPath; cursor?: number; speedLimit: number }
+interface Passing { carId: string; heading: number; until: number; path: TrafficPath; cursor?: number; speedLimit: number; yielding?: boolean }
 interface Motion {
   source: Vec2[]; path: TrafficPath; cursor?: number; routeIndex: number; laps: number;
   excursion?: { path: TrafficPath; cursor?: number; purpose: 'pursuit' | 'return' };
   repathAt: number; lastDestination?: Vec2; wasPursuing: boolean;
   nextSense: number; hazard?: TrafficObservation; lastLeader?: string;
-  waiting: number; pass?: Passing; passAfter: number;
+  waiting: number; pass?: Passing; passAfter: number; yieldAfter: number;
   recoveryAfter: number; ramUntil: number; ramAfter: number; brakeCheckUntil: number; brakeCheckAfter: number;
 }
 const motions = new WeakMap<VehicleState, Motion>();
@@ -27,7 +27,7 @@ function motionFor(car: VehicleState, w: WorldDefinition): Motion {
   let memory = motions.get(car);
   if (!memory || memory.source !== car.route) {
     memory = { source: car.route, path: buildTrafficPath(car, car.route, true, w), routeIndex: car.routeIndex,
-      laps: 0, repathAt: 0, wasPursuing: false, nextSense: 0, waiting: 0, passAfter: 0,
+      laps: 0, repathAt: 0, wasPursuing: false, nextSense: 0, waiting: 0, passAfter: 0, yieldAfter: 0,
       recoveryAfter: 0, ramUntil: 0, ramAfter: 0, brakeCheckUntil: 0, brakeCheckAfter: 0 };
     motions.set(car, memory);
   }
@@ -74,6 +74,7 @@ function beginReturn(s: GameState, car: VehicleState, w: WorldDefinition, memory
 
 function updatePursuit(s: GameState, car: VehicleState, w: WorldDefinition, memory: Motion, target?: VehicleState): void {
   const driver = ensureTrafficDriver(s, car), pursuing = driver.mood === 'retaliating';
+  if (memory.pass?.yielding) return;
   if (!pursuing && memory.wasPursuing) beginReturn(s, car, w, memory);
   memory.wasPursuing = pursuing;
   if (!pursuing || countyCruiseSpeed(car.id) !== undefined || !driver.lastKnown || s.time < memory.repathAt) return;
@@ -118,6 +119,37 @@ function passingAim(s: GameState, car: VehicleState, w: WorldDefinition, memory:
   const driver = ensureTrafficDriver(s, car), spec = vehicleSpec(car), hazard = memory.hazard;
   const heading = sample.tangent, fx = Math.sin(heading), fz = -Math.cos(heading), rx = -fz, rz = fx;
   const leader = hazard?.leaderId ? s.vehicles.find(other => other.id === hazard.leaderId) : undefined;
+  const opposing = leader?.driver && leader.health > 0 && Math.cos(trafficAngle(leader.heading, heading)) < -.7;
+  // An opposing car in this lane is not an ordinary queue. Make room early,
+  // before braking removes the steering room, then wait for a clear merge.
+  if (!memory.pass && opposing && hazard?.reason === 'vehicle' && s.time >= memory.yieldAfter
+    && countyCruiseSpeed(car.id) === undefined
+    && Math.abs(trafficAngle(heading, car.heading)) < .3 && !atJunction(car, heading, w, 20)) {
+    memory.yieldAfter = s.time + .45;
+    const gap = hazard.gap ?? 0, otherSpec = vehicleSpec(leader);
+    const across = (leader.x - car.x) * rx + (leader.z - car.z) * rz;
+    const separation = (spec.width + otherSpec.width) / 2 + .75;
+    const offsets = [Math.max(1.7, across + separation), Math.min(-1.7, across - separation)];
+    if (gap < 4 && car.speed < .7 && s.time >= memory.recoveryAfter) {
+      const rear = { x: car.x - fx * 3.5, z: car.z - fz * 3.5, heading: car.heading };
+      if (trafficManeuverClear(s, car, w, rear, 1.4)) { car.reverseTimer = 1; memory.recoveryAfter = s.time + 6; }
+    }
+    if (gap > 4 && car.reverseTimer <= 0) for (const offset of offsets) {
+      if (Math.abs(offset) > 4) continue;
+      const entry = Math.max(6, Math.min(10, gap * .38)), reach = entry + 6;
+      const at = (along: number) => ({ x: car.x + fx * along + rx * offset, z: car.z + fz * along + rz * offset });
+      const path = buildTrafficPath(car, [{ x: car.x, z: car.z }, at(entry), at(reach)], false, w);
+      const maneuver = path.points.slice(1).map((point, i) => {
+        const before = path.points[i], after = path.points[Math.min(i + 2, path.points.length - 1)];
+        return { ...point, heading: i === path.points.length - 2 ? heading : Math.atan2(after.x - before.x, before.z - after.z) };
+      });
+      const horizon = reach / Math.max(3, Math.min(7, car.speed));
+      if (maneuver.every(p => onTrafficRoad(p, p.heading, car, w)) && trafficPathClear(s, car, w, maneuver, horizon)) {
+        memory.pass = { carId: leader.id, heading, until: s.time + horizon + 5, path, speedLimit: 7, yielding: true };
+        memory.nextSense = 0; break;
+      }
+    }
+  }
   if (!memory.pass && leader && hazard?.reason === 'vehicle' && s.time >= memory.passAfter
     && memory.waiting > driver.profile.patience && (hazard.gap ?? 0) > .7
     && countyCruiseSpeed(car.id) === undefined && !memory.excursion && driver.mood !== 'retaliating'
@@ -125,7 +157,7 @@ function passingAim(s: GameState, car: VehicleState, w: WorldDefinition, memory:
     && Math.abs(trafficAngle(heading, car.heading)) < .18 && !atJunction(car, heading, w, 32)) {
     const width = (spec.width + vehicleSpec(leader).width) / 2 + .9;
     const gap = hazard.gap ?? 0;
-    // Only an unattended obstruction warrants backing up to make passing room.
+    // Ordinary following only backs up to pass an unattended obstruction.
     if (gap < 3.6 && !leader.driver && s.time >= memory.recoveryAfter) {
       const rear = { x: car.x - fx * 3.5, z: car.z - fz * 3.5, heading: car.heading };
       if (trafficManeuverClear(s, car, w, rear, 1.2)) { car.reverseTimer = 1; memory.recoveryAfter = s.time + 7; }
@@ -155,13 +187,22 @@ function passingAim(s: GameState, car: VehicleState, w: WorldDefinition, memory:
   const pass = memory.pass;
   if (pass) {
     const planned = sampleTrafficPath(pass.path, car, pass.cursor, clamp(2.6 + car.speed * .28, 3, 5.8), driver.profile.cornering);
-    const earlyMerge = s.time >= pass.until && trafficManeuverClear(s, car, w, { ...sample.aim, heading }, 1.3);
+    const oncoming = pass.yielding ? s.vehicles.find(other => other.id === pass.carId) : undefined;
+    const oncomingInLane = oncoming && Math.abs((oncoming.x - sample.point.x) * rx + (oncoming.z - sample.point.z) * rz)
+      < (spec.width + vehicleSpec(oncoming).width) / 2 + .8;
+    const oncomingAhead = oncoming?.driver && oncoming.health > 0 && oncomingInLane
+      && (oncoming.x - car.x) * fx + (oncoming.z - car.z) * fz > -(spec.length + vehicleSpec(oncoming).length) / 2 - 2
+      && distance(car, oncoming) < 32 && Math.cos(trafficAngle(oncoming.heading, heading)) < -.5;
+    const canMerge = (s.time >= pass.until || !planned || planned.remaining <= 2) && !oncomingAhead
+      && trafficManeuverClear(s, car, w, { ...sample.aim, heading }, 1.3);
+    const earlyMerge = s.time >= pass.until && canMerge;
     if (planned && planned.remaining > 2 && !earlyMerge) {
-      pass.cursor = planned.cursor; pass.speedLimit = Math.min(11.5, planned.cornerSpeed);
+      pass.cursor = planned.cursor; pass.speedLimit = Math.min(pass.yielding ? 7 : 11.5, planned.cornerSpeed);
+      if (pass.yielding) pass.speedLimit = Math.min(pass.speedLimit, Math.sqrt(6 * Math.max(0, planned.remaining - 1.5)));
       return planned.aim;
     }
     // Rejoin only when the merge is clear. Never snap back across another car.
-    if (trafficManeuverClear(s, car, w, { ...sample.aim, heading }, 1.3)) {
+    if (canMerge) {
       memory.pass = undefined; memory.passAfter = s.time + 5; memory.nextSense = 0;
     } else {
       pass.speedLimit = 0;
@@ -206,7 +247,7 @@ export function trafficInput(s: GameState, car: VehicleState, dt: number, w: Wor
   let aim = passingAim(s, car, w, memory, sample, dt);
   if (memory.pass) desired = Math.min(desired, memory.pass.speedLimit);
   let ramTarget: string | undefined;
-  if (chasing && target) {
+  if (chasing && target && !memory.pass?.yielding) {
     const fx = Math.sin(car.heading), fz = -Math.cos(car.heading), dx = target.x - car.x, dz = target.z - car.z;
     const along = dx * fx + dz * fz, across = Math.abs(dx * -fz + dz * fx);
     const aligned = Math.abs(trafficAngle(target.heading, car.heading)) < .3 && across < 1.4;
@@ -233,7 +274,7 @@ export function trafficInput(s: GameState, car: VehicleState, dt: number, w: Wor
   const turn = trafficAngle(Math.atan2(aim.x - car.x, car.z - aim.z), car.heading);
   controls.steer = clamp(turn * 1.9, -1, 1);
   desired = Math.min(desired, Math.max(3.3, desired * clamp(1 - Math.abs(turn) * .55, .24, 1)));
-  if (!path.loop && sample.remaining < 10) desired = Math.min(desired, Math.sqrt(2 * profile.comfortableBrake * Math.max(0, sample.remaining - 2)));
+  if (!path.loop && sample.remaining < 10 && !memory.pass?.yielding) desired = Math.min(desired, Math.sqrt(2 * profile.comfortableBrake * Math.max(0, sample.remaining - 2)));
   if (!memory.hazard || s.time >= memory.nextSense || ramTarget) {
     memory.nextSense = s.time + Math.min(.16, profile.reactionTime * .48);
     memory.hazard = senseTraffic(s, car, w, { desiredSpeed: desired, headway: profile.headway * (chasing ? .65 : fleeing ? 1.1 : 1),
@@ -248,11 +289,11 @@ export function trafficInput(s: GameState, car: VehicleState, dt: number, w: Wor
   }
   const hazard = memory.hazard;
   desired = Math.min(desired, hazard.speedLimit);
-  if (memory.pass && !trafficManeuverClear(s, car, w, { ...aim, heading: sample.tangent }, .85)) desired = 0;
+  if (memory.pass && !trafficManeuverClear(s, car, w, { ...aim, heading: Math.atan2(aim.x - car.x, car.z - aim.z) }, .85)) desired = 0;
   memory.waiting = !chasing && !memory.pass && (desired < 4 || hazard.reason === 'vehicle' && desired < (rural ?? 10.5) * profile.speedFactor * .8)
     ? memory.waiting + dt : Math.max(0, memory.waiting - dt * 2);
   if ((hazard.reason === 'vehicle' || hazard.reason === 'junction') && memory.waiting > profile.patience) requestTrafficHorn(s, car);
-  driver.behavior = chasing ? 'pursuing' : fleeing ? 'fleeing' : memory.pass ? 'passing'
+  driver.behavior = memory.pass?.yielding ? 'yielding' : chasing ? 'pursuing' : fleeing ? 'fleeing' : memory.pass ? 'passing'
     : hazard.reason === 'vehicle' ? 'following' : hazard.reason !== 'clear' ? 'yielding' : 'cruise';
   driver.desiredSpeed = desired; driver.blockedBy = hazard.leaderId;
   const forward = car.vx * Math.sin(car.heading) - car.vz * Math.cos(car.heading), error = desired - forward;
