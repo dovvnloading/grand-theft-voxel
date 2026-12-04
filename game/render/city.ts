@@ -23,6 +23,7 @@ import { buildStreetNetwork } from './street-network';
 import { buildRefuseSkip, dressGutters, serviceBayWear } from './street-wear';
 import { buildYardFreight } from './yard-freight';
 import { buildStreetDetails } from './street-details';
+import { buildStreetMaintenance } from './street-maintenance';
 import { dressCityStreets } from './city-dressing';
 import { buildStreetGrain } from './street-grain';
 import { dressLandmarkLife } from './landmark-life';
@@ -418,16 +419,10 @@ export function createCity(scene: THREE.Scene, uniforms = cityUniforms()): CityV
     }
     for (const s of [-1, 1]) { stripe(x + 3.5 * s, z + s * 14, 5.5, 0.17); stripe(x + s * 14, z - 3.5 * s, 0.17, 5.5); }
   }
-  // Sparse resurfacing seams. Standing water is continuous with the asphalt finish.
-  for (let i = 0; i < 300; i++) {
-    const vertical = i % 2 === 0, lanes = vertical ? WORLD.roads.vertical : WORLD.roads.horizontal;
-    const lane = lanes[i % lanes.length];
-    const along = (vertical ? minZ : minX) + 7 + rand() * ((vertical ? depth : width) - 14); const cross = (rand() - 0.5) * 10;
-    const x = vertical ? lane + cross : along; const z = vertical ? along : lane + cross;
-    const angle = rand() * .35;
-    if (railwayAt(x, z, 1.3)) continue;
-    b(0x35444b, x, .057, z, vertical ? .18 : 1.8, .012, vertical ? 2.4 : .18, 0, angle, Finish.asphalt);
-  }
+  const streetMaintenance = buildStreetMaintenance(b);
+  // The former 300-seam scatter consumed three samples per candidate. Keep
+  // downstream cargo colours and skyline silhouettes stable as it is replaced.
+  for (let i = 0; i < 900; i++) rand();
 
   function container(o: Collider): void {
     const c = o.color ?? 0x7c674d;
@@ -896,7 +891,7 @@ export function createCity(scene: THREE.Scene, uniforms = cityUniforms()): CityV
     boxInstances: [...batch.batches.values()].reduce((count, item) => count + item.boxes.length, 0),
     signTextures: signMaterials.size, lightPools: pools.length,
     streetDetails: CITY_DRESSING.length, streetPrintAtlases: 1,
-    streetGrain, streetFrontagePanels, publicSpaceGrain,
+    streetGrain, streetFrontagePanels, publicSpaceGrain, streetMaintenance,
   };
 
   return {

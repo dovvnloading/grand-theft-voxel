@@ -1,4 +1,6 @@
 import { WORLD } from '../world';
+import { districtAt, type CityDistrictId } from '../city-content';
+import { addressSeed } from '../urban-plan';
 import { RAILWAYS, RAIL_CROSSING_PANEL_HALF_WIDTH, RAIL_CROSSING_SHOULDER_STEP, RAIL_CROSSING_PANEL_HEAD_GAP,
   railwayAt as onRailway, railwayCrossings, railwayCrossingHeadTop } from '../rail-network';
 import { STREET_CURB_EDGE, STREET_ENTRANCES, STREET_PAVEMENT_EDGE, STREET_ROAD_EDGE,
@@ -14,6 +16,23 @@ const LANDING_TOP = .075;
 // reaches its normal height: 17.5 m from the junction minus 4 m = 13.5 m.
 const RAIL_APPROACH_END = 4;
 type RailwayMask = (x: number, z: number, margin?: number) => boolean;
+
+// Kept within a narrow value range: a repaired stone should read as a different
+// casting, not a checkerboard. The finish supplies mineral grain and edge wear.
+const CURB_STONE: Record<CityDistrictId, readonly number[]> = {
+  'breakwater': [0x858d82, 0x8b9186, 0x838b81, 0x929589],
+  'low-ward': [0x8d8e80, 0x898c7f, 0x929285, 0x858a7f],
+  'switchyard': [0x818a84, 0x878e85, 0x7e8882, 0x8d9287],
+  'municipal-core': [0x969b8e, 0x93998d, 0x9c9f91, 0x92988b],
+  'crown-hill': [0x9b9d8b, 0xa0a18f, 0x969b88, 0x9d9f8e],
+  'blackglass': [0x858c88, 0x8b908a, 0x828a85, 0x92958c],
+};
+
+function curbStone(axis: StreetAxis, across: number, along: number): number {
+  const x = axis === 'x' ? along : across, z = axis === 'z' ? along : across;
+  const palette = CURB_STONE[districtAt(x, z)?.id ?? 'breakwater'];
+  return palette[addressSeed(`kerb/${axis}/${across}/${Math.floor(along / 3)}`) % palette.length];
+}
 
 /** One owner for each piece of asphalt and every corner. Cutouts are shared
  * by kerbs, gutters and pavement instead of painting a driveway over a wall. */
@@ -89,14 +108,16 @@ export function buildStreetNetwork(box: CityBox, railwayAt: RailwayMask = onRail
         ...railwayCuts(axis, gutterAcross, .32)];
 
       for (const [from, to] of streetSpans(start, end, gutterCuts)) {
-        alongBox(axis, gutterAcross, from, to, .62, ROAD_TOP, ROAD_TOP + .008, 0x1b3035);
+        // Fine material collects here; the shared asphalt finish breaks the
+        // former flat dark outline and keeps runoff continuous with the road.
+        alongBox(axis, gutterAcross, from, to, .62, ROAD_TOP, ROAD_TOP + .008, 0x35433f, Finish.asphalt);
       }
       for (const [from, to] of streetSpans(start, end, curbCuts)) {
         const count = Math.max(1, Math.ceil((to - from) / 3));
         for (let i = 0; i < count; i++) {
           const a = from + (to - from) * i / count, b = from + (to - from) * (i + 1) / count;
           alongBox(axis, curbAcross, a + .013, b - .013, curbWidth, ROAD_TOP, CURB_TOP,
-            (Math.floor(a / 3) & 1) ? 0x858b7e : 0x748175);
+            curbStone(axis, curbAcross, (a + b) / 2), Finish.curb);
         }
       }
 
@@ -145,7 +166,8 @@ export function buildStreetNetwork(box: CityBox, railwayAt: RailwayMask = onRail
         const along = junction + direction * 10.2;
         const x = axis === 'z' ? curbAcross : along, z = axis === 'x' ? curbAcross : along;
         if (railwayAt(x, z, 1.9) || entries.some(entry => Math.abs(entry.along - along) < entry.width / 2 + 1.8)) continue;
-        alongBox(axis, curbAcross, along - 1.8, along + 1.8, curbWidth, ROAD_TOP, LANDING_TOP, 0x9b9d88);
+        alongBox(axis, curbAcross, along - 1.8, along + 1.8, curbWidth, ROAD_TOP, LANDING_TOP,
+          curbStone(axis, curbAcross, along), Finish.curb);
         const tactile = road + side * (STREET_CURB_EDGE + .55);
         alongBox(axis, tactile, along - 1.35, along + 1.35, .68, LANDING_TOP, LANDING_TOP + .014, 0x9f8e6e, Finish.terrace);
         for (const rib of [-.76, 0, .76]) alongBox(axis, tactile, along + rib - .045, along + rib + .045,
