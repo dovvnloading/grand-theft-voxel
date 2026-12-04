@@ -24,6 +24,7 @@ import { buildRefuseSkip, dressGutters, serviceBayWear } from './street-wear';
 import { buildYardFreight } from './yard-freight';
 import { buildStreetDetails } from './street-details';
 import { buildStreetMaintenance } from './street-maintenance';
+import { buildStreetContext } from './street-context';
 import { dressCityStreets } from './city-dressing';
 import { buildStreetGrain } from './street-grain';
 import { dressLandmarkLife } from './landmark-life';
@@ -876,6 +877,7 @@ export function createCity(scene: THREE.Scene, uniforms = cityUniforms()): CityV
   dressGutters(b);
   buildStreetDetails(b, sign, (x, z, margin) => railwayAt(x, z, margin) || drivewayAt(x, z, margin));
   textures.push(dressCityStreets(root, b, CITY_DRESSING));
+  const streetContext = buildStreetContext(b, CITY_DRESSING);
   const streetGrain = buildStreetGrain(b, namedExteriorParts);
   batch.build(root);
   buildPools();
@@ -891,7 +893,7 @@ export function createCity(scene: THREE.Scene, uniforms = cityUniforms()): CityV
     boxInstances: [...batch.batches.values()].reduce((count, item) => count + item.boxes.length, 0),
     signTextures: signMaterials.size, lightPools: pools.length,
     streetDetails: CITY_DRESSING.length, streetPrintAtlases: 1,
-    streetGrain, streetFrontagePanels, publicSpaceGrain, streetMaintenance,
+    streetGrain, streetFrontagePanels, publicSpaceGrain, streetMaintenance, streetContext,
   };
 
   return {

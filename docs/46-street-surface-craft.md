@@ -122,7 +122,7 @@ Existing construction limits remain unchanged: **four shared city box materials 
 
 Candidate production goals are **60 fps at 1920 × 1080 on a selected high-quality reference device** and a useful **30 fps performance tier** on a selected lower tier. These are proposed, unmeasured goals; reference hardware has not been selected here. A useful initial comparison is no more than a 10% increase in representative frame time against a matched baseline. This is a discussion target, not a new automated gate or a measured result. Shader cost, memory, motion stability and scene readability must be assessed together.
 
-## 8. Delivery record and remaining acceptance
+## 8. Initial source pass and remaining acceptance
 
 The visible in-app browser available during this work reports **WebGL 2 unavailable**. It cannot provide a valid production gameplay frame. No blank frame or simplified offline render should be presented as proof of material quality. The source prototype can be reviewed and validated structurally while production visual acceptance remains open.
 
@@ -133,7 +133,7 @@ The visible in-app browser available during this work reports **WebGL 2 unavaila
 | Curbs and utility context | `street-network.ts` retains existing geometry and openings while adding mineral curb finishes, restrained district stone palettes and textured gutters. `street-details.ts` supplies hollow drain frames, recessed wells, retained fasteners, repaired access collars and sparse survey ticks. |
 | Existing TypeScript/build verification | `npm run build` passed, including TypeScript, Vite and the corresponding-source archive. The existing large-bundle warning remains; build success does not compile WebGL shaders or measure frame time. |
 | Existing relevant geometry verification | 39 existing tests passed across `city-world`, `street-network`, `render-street-details`, `render-climate` and `render-architecture`. The roof-only repair caller in `narrow-buildings.ts` retains a roofing finish after the road material split. No tests, assertions, scripts or CI jobs were added or expanded. |
-| Current city materials, batches and instances | Four shared box materials; 239 geometry batches; 132,164 box instances. The matched starting revision contains 129,654 instances: +2,510, approximately 1.94%. Sign texture count remains 21. |
+| Initial source-pass materials, batches and instances | Four shared box materials; 239 geometry batches; 132,164 box instances. The matched starting revision contains 129,654 instances: +2,510, approximately 1.94%. Sign texture count remains 21. These counts precede the bounded implementation below. |
 | Limited offline geometry comparison | The unchanged CPU review rendered and both images were inspected for the Rook & Venn driveway view. Entry, curb and crossing geometry remains legible and open in that view; this is not material, weather, gameplay or GPU evidence. |
 | Normal-camera production appearance and motion | Blocked by unavailable WebGL 2 in the visible review browser. |
 | Representative-device frame times | Unmeasured. |
@@ -143,6 +143,20 @@ The [offline geometry evidence](reviews/street-surface-craft-geometry.zip) conta
 
 The review branch incorporates the concurrent `main` character-identity update at `e897ad4c18d4659dc244cb640da2ed82569e1965`. Its street construction is unchanged by that update; the existing city/street/climate checks and production build also passed after integration.
 
-The broader inventory in Section 5, a distinct tactile-paving redesign, authored intersection turning wear, garden-edge growth and additional bespoke props remain future art work. This prototype concentrates on the continuous street fabric and existing infrastructure. It does not claim that all planned prop families or district compositions have been completed.
+The broader inventory in Section 5, garden-edge growth and additional bespoke props remain outside this pass. The bounded implementation below adds tactile paving, intersection turning wear and four contextual furniture families. It does not claim that every proposed prop family or district composition has been completed.
 
 The quality threshold stays open until the rendered streets are convincing at gameplay scale. Completion must distinguish the source prototype, verified construction behavior and remaining art/performance work. Neither a larger prop inventory nor a successful build establishes the requested visual standard.
+
+## 9. Bounded implementation build
+
+The requested implementation endpoint is one integrated street-detail build, saved to the existing review branch. This pass implements the following source changes and stops there; it does not expand into engine work, frame-rate investigation or another inventory phase.
+
+- **Contextual furniture:** `street-context.ts` adds four deterministic families to actual existing objects. Café chairs acquire paired drag traces, occasional draped cardigans and folded napkins. Planters receive supported drip lines, emitters and nursery labels, with sparse soil deposits beside the vessel. Bicycles receive a closed U-lock, a repair band, contact wear and occasional chain-oil traces. Market crates receive tied flattened packing in the open notch between crates, local handling marks and an occasional splinter. Some sites remain clear.
+- **Construction:** existing curb stones have a gently battered street face, with the rear edge still meeting the pavement after profile packing. Three fitted tactile tiles replace each generic pad and its oversized ribs, with physical joints, restrained color variation and a dedicated warning-dome finish.
+- **Materials:** actual junctions receive restrained turning and braking wear. Sidewalks have subtly polished walking strips and quieter edge deposits, with corner landings excluded. Tactile tiles have a 15 cm local lattice, worn heads and a nonmetal mineral response. These finishes continue through the existing weather and lighting treatment.
+
+Raised furniture additions fit inside the existing rotated furniture footprint. Ground traces use the actual `.07` court surface and reject nearby obstacles, driveways and rails; pavement wear is omitted on lawn receivers. Planter equipment rests on the existing soil bed and clothing meets the existing chair back. The implementation reuses the city's existing materials, geometry batches and disposal path.
+
+**Build and verification:** `npm run build` passed, including TypeScript, the production Vite build and `dist/low-water-source.tar.gz`. Nineteen existing tests passed across `city-world`, `street-network`, `render-street-details`, `render-climate` and `city-dressing-render`. No tests, checks, audits or CI were added or expanded. Source review covered the new furniture support, rotated footprints, tactile lattice and curb joins.
+
+**Delivery boundary:** implementation and the production build are complete for this bounded pass. The review browser's previously observed WebGL 2 limitation still prevents production visual sign-off; this build is retained in PR #36 and has not been deployed to the public game. No frame-rate claim is made. Further art work is outside this build's endpoint.

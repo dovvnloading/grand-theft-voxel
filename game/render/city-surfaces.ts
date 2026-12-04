@@ -4,7 +4,7 @@ import { cloudNoiseSampler, sampleWeatherMap } from './weather-map';
 import { dropWaves, roadSnow, roadWater, weatherNoise } from './weather-surfaces';
 
 /** One per-instance finish lets a whole neighborhood share the same draw calls. */
-export const Finish = { paint: 0, asphalt: 1, paving: 2, roof: 3, brick: 4, limestone: 5, steel: 6, glass: 7, foliage: 8, lawn: 9, flower: 10, sidewalk: 11, copper: 12, skylight: 13, setts: 14, slate: 15, tile: 16, zinc: 17, weatherboard: 18, civicStone: 19, sash: 20, deco: 21, terrace: 22, roadPaint: 23, tarPatch: 24, grime: 25, blossom: 26, needles: 27, snowbank: 28, curb: 29, castIron: 30 } as const;
+export const Finish = { paint: 0, asphalt: 1, paving: 2, roof: 3, brick: 4, limestone: 5, steel: 6, glass: 7, foliage: 8, lawn: 9, flower: 10, sidewalk: 11, copper: 12, skylight: 13, setts: 14, slate: 15, tile: 16, zinc: 17, weatherboard: 18, civicStone: 19, sash: 20, deco: 21, terrace: 22, roadPaint: 23, tarPatch: 24, grime: 25, blossom: 26, needles: 27, snowbank: 28, curb: 29, castIron: 30, tactile: 31 } as const;
 export type FinishId = typeof Finish[keyof typeof Finish];
 
 /** Full bays between the two 40 cm corner returns, using the facade shader's pitch. */
@@ -193,22 +193,34 @@ export function finishMaterial(material: THREE.MeshStandardMaterial, uniforms: C
         float travel=cityNoise(vec2(course.y*.073,dot(ground-road,vec2(.031,.047))));
         float axle=abs(abs(course.x)-${(halfRoad * .4786).toFixed(4)});
         float tyres=(1.-smoothstep(.16,.57,abs(axle-.90)))*roadMask*junctionClear*(.56+.44*travel);
+        // Right-turn traffic follows the inside corner rather than stamping
+        // four straight bands through the crossing. Each real junction quadrant
+        // has its own restrained age; open carriageway stays comparatively quiet.
+        float junctionDistance=max(roadDistance.x,roadDistance.y);
+        float junction=1.-smoothstep(${(halfRoad + .1).toFixed(4)},${(halfRoad + 2.8).toFixed(4)},junctionDistance);
+        float turningRadius=length(vec2(${(halfRoad + .25).toFixed(4)})-roadDistance);
+        float turnPair=1.-smoothstep(.24,.70,abs(abs(turningRadius-${(halfRoad * .557).toFixed(4)})-.88));
+        float turnAge=.30+.70*cityHash((ground-road)*.021+sign(road)*vec2(3.1,5.7));
+        float turning=turnPair*junction*roadMask*turnAge;
+        float braking=tyres*smoothstep(${(halfRoad + 3).toFixed(4)},${(halfRoad + 6).toFixed(4)},junctionDistance)
+          *(1.-smoothstep(${(halfRoad + 12).toFixed(4)},${(halfRoad + 21).toFixed(4)},junctionDistance));
         float edge=smoothstep(${(halfRoad - 2.1).toFixed(4)},${(halfRoad - .35).toFixed(4)},abs(course.x))
           *roadMask*junctionClear*(.62+.38*cityNoise(ground*.43));
         standing=standingWater(ground,uWet,site.a)*openSky;
         wetFilm=uWet*(.26+.20*aggregate)+standing*.52;
         relief=(.011*aggregate+.0035*mineral)*(1.-.88*wetFilm)*(1.-.35*tyres);
         diffuseColor.rgb*=.90+.16*age+.085*(aggregate-.5)+.052*(mineral-.5);
-        diffuseColor.rgb*=1.-.075*tyres;
+        diffuseColor.rgb*=1.-.075*tyres-.032*turning-.025*braking;
         diffuseColor.rgb*=mix(vec3(1.),vec3(1.17,1.12,1.035),edge*.52);
         diffuseColor.rgb*=1.-.46*wetFilm;
-        surfaceRoughness=.91-.15*tyres+.035*edge+.045*(aggregate-.5);
+        surfaceRoughness=.91-.15*tyres-.060*turning-.035*braking+.035*edge+.045*(aggregate-.5);
         float riffle=cityNoise(ground*vec2(.62,2.6)+vec2(0.,uWeatherTime*.32));
         diffuseColor.rgb=mix(diffuseColor.rgb,uHarborSky*(.19+.085*riffle),standing*.68);
       } else if ((vFinish == 2. || vFinish == 11.) && top > .5) {
         // Sidewalk courses follow their street in metres, even across a split
         // chunk or a shortened ramp. Courtyard paving keeps its staggered bonds.
         vec2 paving=ground, pitch=vec2(1.64,1.12), keyOffset=vec2(0.);
+        float footfall=0., edgeDeposit=0.;
         if(vFinish==11.) {
           vec2 road=streetOffset(ground);
           float across=vStreetTurn>.5 ? road.y : road.x;
@@ -216,6 +228,14 @@ export function finishMaterial(material: THREE.MeshStandardMaterial, uniforms: C
           paving=vec2(abs(across)-${(halfRoad + .5).toFixed(4)},vStreetTurn>.5 ? ground.x : ground.y);
           pitch=vec2(1.,1.46);
           keyOffset=vec2(street*.137,sign(across)*17.31);
+          // A walked middle and quieter margins span complete slabs. Keep that
+          // history off corner landings, where the walking direction changes.
+          float alongJunction=abs(vStreetTurn>.5 ? road.x : road.y);
+          float straight=smoothstep(${(halfRoad + 1).toFixed(4)},${(halfRoad + 5).toFixed(4)},alongJunction)
+            *step(0.,paving.x)*step(paving.x,3.);
+          float use=.62+.38*cityNoise(vec2(paving.y*.065,keyOffset.x));
+          footfall=(1.-smoothstep(.50,1.35,abs(paving.x-1.55)))*straight*use;
+          edgeDeposit=(1.-smoothstep(.12,.55,min(paving.x,3.-paving.x)))*straight*(.44+.56*use);
         }
         vec2 slab=paving/pitch;
         if(vFinish==2.) slab.x+=.5*mod(floor(slab.y),2.);
@@ -232,10 +252,32 @@ export function finishMaterial(material: THREE.MeshStandardMaterial, uniforms: C
         float settlement=(local.x*(1.-local.x)+local.y*(1.-local.y))*(age-.5);
         diffuseColor.rgb*=(.91+.13*tone)*(.96+.08*wear)*(1.-.22*seam-.24*chipped-.38*crack);
         diffuseColor.rgb*=1.+repaired*(.105+.05*tone)-.065*(aggregate-.5)+.035*(pores-.5);
-        wetFilm=uWet*(.35+.19*seam+.09*(1.-wear));
+        diffuseColor.rgb*=vec3(1.)+.024*footfall+vec3(.035,.021,-.008)*edgeDeposit;
+        wetFilm=uWet*(.35+.19*seam+.09*(1.-wear)+.07*edgeDeposit-.04*footfall);
         diffuseColor.rgb*=1.-.18*wetFilm;
-        relief=.0045*aggregate+.0015*pores-.016*seam-.008*chipped-.009*crack+.006*settlement;
-        surfaceRoughness=.87+.055*seam-.055*repaired+.035*(1.-aggregate);
+        relief=(.0045*aggregate+.0015*pores)*(1.-.28*footfall)-.016*seam-.008*chipped-.009*crack+.006*settlement;
+        surfaceRoughness=.87+.055*seam-.055*repaired+.035*(1.-aggregate)-.065*footfall+.03*edgeDeposit;
+      } else if(vFinish==31. && top>.5) {
+        // Cast warning tiles have an ordered dome field. Their local lattice
+        // follows the physical tile, and averages into a quiet mineral surface
+        // when individual heads are smaller than a pixel.
+        vec2 tile=vBoxLocal.xz, inset=max(vec2(0.),vBoxHalf.xz-abs(tile));
+        float rim=min(inset.x,inset.y);
+        float border=1.-smoothstep(.012,.036+fwidth(rim),rim);
+        vec2 dotCell=(fract(tile/.15+.5)-.5)*.15;
+        float radius=length(dotCell);
+        float pixel=max(length(dFdx(tile)),length(dFdy(tile)));
+        float resolved=1.-smoothstep(.075,.16,pixel);
+        float dome=1.-smoothstep(.021,.038+min(.025,pixel*.5),radius);
+        float crown=1.-smoothstep(.014,.028+min(.020,pixel*.4),radius);
+        dome=mix(.155,dome,resolved)*smoothstep(.025,.06,rim);
+        crown=mix(.062,crown,resolved)*smoothstep(.025,.06,rim);
+        float grain=streetGrain(ground*9.4+37.6);
+        diffuseColor.rgb*=.96+.07*(grain-.5)+.035*crown-.045*dome*(1.-crown)-.065*border;
+        wetFilm=uWet*(.38+.09*(1.-dome));
+        diffuseColor.rgb*=1.-.20*wetFilm;
+        relief=.0045*dome*resolved+.0018*grain-.002*border;
+        surfaceRoughness=.87-.10*crown+.04*border;
       } else if(vFinish==29.) {
         // Joint ends, a rubbed arris and a darker lower face belong to the real
         // concrete piece. Utility collars can share this finish at their own height.
@@ -508,7 +550,7 @@ export function finishMaterial(material: THREE.MeshStandardMaterial, uniforms: C
       roughnessFactor=mix(roughnessFactor,.93,settledSnow);
     `).replace('#include <metalnessmap_fragment>', `#include <metalnessmap_fragment>
       if(vFinish==1. || vFinish==2. || vFinish==11. || vFinish==14. || vFinish==22.
-        || vFinish==23. || vFinish==24. || vFinish==25. || vFinish==29.) metalnessFactor=0.;
+        || vFinish==23. || vFinish==24. || vFinish==25. || vFinish==29. || vFinish==31.) metalnessFactor=0.;
       if(vFinish==12.) metalnessFactor=.59;
       if(vFinish==6. || vFinish==3. || vFinish==17.) metalnessFactor=.28;
       if(vFinish==13.) metalnessFactor=.26;
@@ -546,5 +588,5 @@ export function finishMaterial(material: THREE.MeshStandardMaterial, uniforms: C
       totalEmissiveRadiance = totalEmissiveRadiance*vColor.rgb + cityEmission;
     `);
   };
-  material.customProgramCacheKey = () => 'vesper-city-finishes-v9-street-fabric';
+  material.customProgramCacheKey = () => 'vesper-city-finishes-v10-used-streets';
 }

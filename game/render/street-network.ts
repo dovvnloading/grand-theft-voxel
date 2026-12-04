@@ -101,6 +101,12 @@ export function buildStreetNetwork(box: CityBox, railwayAt: RailwayMask = onRail
       const curbAcross = road + side * (STREET_ROAD_EDGE + curbWidth / 2);
       const walkAcross = road + side * (STREET_CURB_EDGE + walkWidth / 2);
       const gutterAcross = road + side * (STREET_ROAD_EDGE - .38);
+      // A restrained battered street face gives each stone a lit upper edge
+      // without adding a second strip or overhanging the gutter. The back
+      // remains exactly at the pavement edge; only the street face recedes.
+      // These fractions also meet exactly after the signed-byte packing used
+      // by CityBatch: 112/127 / 2 + 15/254 = .5.
+      const curbProfile: RoofProfile = axis === 'z' ? [.88, 1, side * .06, 0] : [1, .88, 0, side * .06];
       const curbJunction = axis === 'z' ? STREET_CURB_EDGE : STREET_ROAD_EDGE;
       const curbCuts = [...junctions.map(j => [j - curbJunction, j + curbJunction] as const), ...crossingCuts, ...entryCuts,
         ...railwayCuts(axis, curbAcross, 0), ...railApproachCuts];
@@ -117,7 +123,7 @@ export function buildStreetNetwork(box: CityBox, railwayAt: RailwayMask = onRail
         for (let i = 0; i < count; i++) {
           const a = from + (to - from) * i / count, b = from + (to - from) * (i + 1) / count;
           alongBox(axis, curbAcross, a + .013, b - .013, curbWidth, ROAD_TOP, CURB_TOP,
-            curbStone(axis, curbAcross, (a + b) / 2), Finish.curb);
+            curbStone(axis, curbAcross, (a + b) / 2), Finish.curb, curbProfile);
         }
       }
 
@@ -169,9 +175,17 @@ export function buildStreetNetwork(box: CityBox, railwayAt: RailwayMask = onRail
         alongBox(axis, curbAcross, along - 1.8, along + 1.8, curbWidth, ROAD_TOP, LANDING_TOP,
           curbStone(axis, curbAcross, along), Finish.curb);
         const tactile = road + side * (STREET_CURB_EDGE + .55);
-        alongBox(axis, tactile, along - 1.35, along + 1.35, .68, LANDING_TOP, LANDING_TOP + .014, 0x9f8e6e, Finish.terrace);
-        for (const rib of [-.76, 0, .76]) alongBox(axis, tactile, along + rib - .045, along + rib + .045,
-          .51, LANDING_TOP + .014, LANDING_TOP + .022, 0xb4a280);
+        // Three fitted tiles replace the old broad ribs. Their ordered tactile
+        // heads are shaded at a physical 15 cm pitch; tile centers share that
+        // lattice, including when the landing turns ninety degrees. The dark
+        // 16 mm joints reveal the existing landing rather than a floating base.
+        const tactileSeed = addressSeed(`tactile/${axis}/${road}/${side}/${along}`);
+        const tactileColors = [0x9f8e6e, 0xa39273, 0x9c8b6c] as const;
+        for (let tile = -1; tile <= 1; tile++) {
+          const center = along + tile * .9;
+          alongBox(axis, tactile, center - .442, center + .442, .68, LANDING_TOP, LANDING_TOP + .014,
+            tactileColors[(tactileSeed + tile + 1) % tactileColors.length], Finish.tactile);
+        }
       }
 
       for (const entry of entries) {
