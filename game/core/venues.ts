@@ -296,13 +296,13 @@ export function venueObjective(s: GameState, world: WorldDefinition): Objective 
     if (!venue) return;
     const detail = s.venue.arcade ? 'Stop the marker in the gold window. Walking away cancels the free round.'
       : s.venue.feedbackUntil > s.time ? s.venue.feedback
-        : `${venue.subtitle}. Explore the room. Return to the entrance to leave.`;
+        : `${venue.subtitle} Explore the room. Return to the entrance to leave.`;
     return { title: venue.name, detail, target: null, label: 'INSIDE · ' + venue.name.toUpperCase(), progress: 1 };
   }
   const venue = venueById(s.venueWaypoint);
   if (!venue || venueAccessReason(s, true) || venueEntryReason(s, venue)) return;
   const entrance = venueEntrance(venue, world);
   if (!entrance) return;
-  return { title: venue.name, detail: `${venue.address} · ${venue.subtitle}. Enter through the marked street door on foot.`,
+  return { title: venue.name, detail: `${venue.address} · ${venue.subtitle} Enter through the marked street door on foot.`,
     target: entrance, label: venue.name.toUpperCase(), progress: 1 - Math.min(1, distance(s.player, entrance) / 500) };
 }
