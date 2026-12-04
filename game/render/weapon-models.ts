@@ -507,6 +507,7 @@ function switchback(k: Casting): void {
     k.fixed();
   }
   k.block(-1.975, -0.13, 0, 0.114, 0.38, 0.57, 'rubber');
+  k.block(.99, -.055, 0, .46, .13, .42, 'rubber');
   k.shaft(1.09, 1.62, 0.23, 0, 0.187, 'blue');
   for (let i = 0; i < 5; i++) k.shaft(1.16 + i * 0.082, 1.206 + i * 0.082, 0.23, 0, 0.204, 'rubber');
   k.bore(1.54, 1.8, 0.23, 0, 0.158, 0.1, 'steel');
@@ -677,6 +678,8 @@ function relay(k: Casting): void {
   k.block(-.16, -.28, 0, .58, .31, .45, 'ceramic');
   k.block(-.16, -.46, 0, .61, .06, .48, 'copper');
   k.fixed();
+  // A transverse foregrip connects the protective rails at the support palm.
+  k.rod([.18, -.47, -.34], [.18, -.47, .34], .11, 'rubber');
 }
 
 function deadLetter(k: Casting): void {
@@ -732,7 +735,7 @@ function deadLetter(k: Casting): void {
     k.stud(0.81, 0.14, 0.302, 0.089, 'silver');
   }
   k.rod([-0.94, 0.4, -0.19], [-0.83, 0.82, -0.25], 0.059, 'steel');
-  k.rod([-0.83, 0.82, -0.25], [-0.1, 0.92, -0.25], 0.081, 'rubber');
+  k.rod([-0.83, 0.82, -0.25], [-0.1, 0.92, -0.25], 0.12, 'rubber');
   k.rod([-0.1, 0.92, -0.25], [0.18, 0.49, -0.12], 0.054, 'steel');
   k.stud(-1.32, 0.17, 0.377, 0.071, 'steel');
   k.mark('dead-letter', 0.73, 0.65, 0.284, 0.54, 0.2);
@@ -930,6 +933,7 @@ function eventide(k: Casting): void {
     k.rod([0.08, -0.73, s * 0.27], [0.66, -0.73, s * 0.27], 0.069, 'rubber');
     k.rod([0.66, -0.73, s * 0.27], [0.94, -0.31, s * 0.23], 0.052, 'steel');
   }
+  k.rod([.37, -.73, -.27], [.37, -.73, .27], .12, 'rubber');
   k.plate(
     [
       [-0.68, 0.53],
@@ -960,10 +964,35 @@ const designs: Record<WeaponId, (kit: Casting) => void> = {
   'depth-charge': depthBell,
   eventide,
 };
+/** Art-space contacts (+X forward). Scale belongs to the prop, never its gameplay tuning. */
+const carry: Record<WeaponId, { scale: number; grip: V3; support: V3 | null; muzzle: V3; supportJoint?: string; reload?: V3; reloadJoint?: string }> = {
+  kingfisher: { scale: .125, grip: [-.80, -.49, 0], support: [-.78, -.51, -.35], muzzle: [1.32, .311, 0],
+    reload: [-.82, -.82, -.16], reloadJoint: 'arsenal-magazine' },
+  switchback: { scale: .195, grip: [-.46, -.47, 0], support: [.96, -.08, 0], muzzle: [1.8, .23, 0],
+    reload: [.57, -.65, -.17], reloadJoint: 'arsenal-magazine' },
+  coachlight: { scale: .215, grip: [-1.02, -.14, 0], support: [1.02, -.08, 0], muzzle: [2.7, .25, 0], supportJoint: 'arsenal-mechanism',
+    reload: [.10, .23, 0], reloadJoint: 'arsenal-mechanism' },
+  relay: { scale: .24, grip: [-1.02, -.53, 0], support: [.18, -.47, 0], muzzle: [1.86, .23, 0],
+    reload: [-.16, -.31, -.24], reloadJoint: 'arsenal-magazine' },
+  'dead-letter': { scale: .245, grip: [-.96, -.47, 0], support: [-.47, .87, -.25], muzzle: [1.69, .14, .045],
+    reload: [-1.08, .16, -.51], reloadJoint: 'arsenal-magazine' },
+  'roman-candle': { scale: .265, grip: [-.49, -.40, 0], support: [.95, -.10, 0], muzzle: [2.32, .27, 0],
+    reload: [-1.35, .045, 0], reloadJoint: 'arsenal-magazine' },
+  'depth-charge': { scale: .22, grip: [-.03, .68, -.08], support: null, muzzle: [.83, 0, 0] },
+  eventide: { scale: .25, grip: [-.72, -.64, 0], support: [.37, -.73, 0], muzzle: [1.83, .12, 0],
+    reload: [.15, -.22, -.40], reloadJoint: 'arsenal-magazine' },
+};
 export function createWeaponModel(id: WeaponId): THREE.Group {
   const k = new Casting();
   designs[id](k);
-  return k.finish(id);
+  const group = k.finish(id), art = carry[id];
+  group.userData.carryScale = art.scale;
+  group.userData.weaponSockets = { grip: new THREE.Vector3(...art.grip),
+    support: art.support ? new THREE.Vector3(...art.support) : null,
+    muzzle: new THREE.Vector3(...art.muzzle), supportJoint: art.supportJoint,
+    reload: art.reload ? new THREE.Vector3(...art.reload) : undefined, reloadJoint: art.reloadJoint };
+  group.userData.muzzle = group.userData.weaponSockets.muzzle;
+  return group;
 }
 /** Articulate the real rigid parts; the shared palette stays at the original draw-call count. */
 export function poseArsenalWeapon(group: THREE.Group, pose: ArsenalWeaponPose): void {

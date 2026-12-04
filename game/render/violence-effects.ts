@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { WEAPONS } from '../weapon-catalog';
 import { COUNTY_EDGE, countySurface, isCountyWorld, openCountyWorld } from '../bellwether';
-import { traceShot } from '../core/combat';
+import { PROJECTILE_HEIGHT, traceShot } from '../core/combat';
 import { ANIMAL_SPECIES } from '../core/animal-catalog';
 import type { GameEvent, GameState, Vec2, ViewBounds, WorldDefinition } from '../core/types';
 import { withWeaponEffectShape } from './weapon-effect-material';
@@ -33,6 +33,7 @@ interface Mark {
   shape: number; seed: number;
 }
 interface RocketWake { cursor: number; count: number; timer: number; x: number; y: number; z: number; samples: Float32Array }
+interface LaunchOffset { weapon: NonNullable<GameEvent['effect']>['weapon']; offset: THREE.Vector3; origin: THREE.Vector3; clearance: number }
 interface Trail {
   active: boolean; targetId: string; x: number; z: number; health: number; remaining: number; timer: number; fatal: boolean; scale:number;
 }
@@ -129,6 +130,8 @@ export class ViolenceEffects {
   private particleShape = new THREE.InstancedBufferAttribute(new Float32Array(VIOLENCE_EFFECT_LIMITS.high.particles * 4), 4).setUsage(THREE.DynamicDrawUsage);
   private markShape = new THREE.InstancedBufferAttribute(new Float32Array(VIOLENCE_EFFECT_LIMITS.high.marks * 4), 4).setUsage(THREE.DynamicDrawUsage);
   private rocketWakes = new Map<number, RocketWake>();
+  private launchOffsets = new Map<number, LaunchOffset>();
+  private projectilePosition = new THREE.Vector3();
   private particleFade = new THREE.InstancedBufferAttribute(new Float32Array(VIOLENCE_EFFECT_LIMITS.high.particles), 1).setUsage(THREE.DynamicDrawUsage);
   private stainFade = new THREE.InstancedBufferAttribute(new Float32Array(VIOLENCE_EFFECT_LIMITS.high.stains), 1).setUsage(THREE.DynamicDrawUsage);
   private markFade = new THREE.InstancedBufferAttribute(new Float32Array(VIOLENCE_EFFECT_LIMITS.high.marks), 1).setUsage(THREE.DynamicDrawUsage);
@@ -296,20 +299,61 @@ export class ViolenceEffects {
     return hit;
   }
 
-  /** Repeated delivery cannot duplicate a burst. */
-  event(event: GameEvent): void {
+  /** Constrain a cosmetic socket to the original actor's clear space; simulation stays untouched. */
+  clipMuzzle(socket: THREE.Vector3, originX: number, originZ: number, originY: number, clearance: number): THREE.Vector3 {
+    const result = socket.clone(), dx = socket.x - originX, dz = socket.z - originZ;
+    const distance = Math.hypot(dx, dz);
+    if (distance < .0001) return result;
+    let reach = Math.min(distance, Math.max(0, clearance - .025));
+    const ux = dx / distance, uz = dz / distance;
+    const wall = reach > .0001 ? this.wallAt(originX, originZ, ux, uz, reach, originY,
+      originY + (socket.y - originY) * reach / distance) : null;
+    if (wall) reach = Math.max(0, Math.min(reach, wall.distance - .035));
+    return result.set(originX + ux * reach, originY + (socket.y - originY) * reach / distance, originZ + uz * reach);
+  }
+
+  /** Shared by both arsenals: the visible flash follows its accepted muzzle's clear ray. */
+  weaponForwardClearance(origin: THREE.Vector3, dx: number, dz: number, range: number): number {
+    if (!finite(origin.x, origin.y, origin.z, dx, dz, range) || range <= .0001) return 0;
+    const wall = this.wallAt(origin.x, origin.z, dx, dz, range, origin.y);
+    return wall ? Math.max(0, Math.min(range, wall.distance - .025)) : range;
+  }
+
+  /** Repeated delivery cannot duplicate a burst. Returns the accepted cosmetic muzzle for shared lighting. */
+  event(event: GameEvent, muzzle?: THREE.Vector3): THREE.Vector3 | undefined {
     if (this.disposed || event.id <= this.lastEventId || !Number.isFinite(event.id)) return;
     this.lastEventId = event.id;
     const random = randomSequence(event.id * 2654435761 + 0x42524c44), shot = event.shot;
-    this.equipmentEvent(event, random);
+    const socket = muzzle && finite(muzzle.x, muzzle.y, muzzle.z) ? muzzle : undefined;
+    let visualMuzzle: THREE.Vector3 | undefined;
+    const effect = event.effect;
+    if (effect?.kind === 'launch' && finite(event.x ?? NaN, event.z ?? NaN)) {
+      visualMuzzle = new THREE.Vector3(event.x!, event.y ?? 1.18, event.z!);
+      if (socket && effect.instigatorId === 'player' && finite(effect.originX ?? NaN, effect.originZ ?? NaN)) {
+        const clearance = Number.isFinite(effect.muzzleClearance) ? effect.muzzleClearance!
+          : Math.hypot(event.x! - effect.originX!, event.z! - effect.originZ!);
+        const launch = visualMuzzle.clone();
+        visualMuzzle = this.clipMuzzle(socket, effect.originX!, effect.originZ!, PROJECTILE_HEIGHT, clearance);
+        if (Number.isSafeInteger(effect.projectileId) && this.launchOffsets.size < 24)
+          this.launchOffsets.set(effect.projectileId!, { weapon: effect.weapon, clearance,
+            origin: new THREE.Vector3(effect.originX!, PROJECTILE_HEIGHT, effect.originZ!),
+            offset: visualMuzzle.clone().sub(launch).clampLength(0, 1.5) });
+      }
+    }
+    this.equipmentEvent(event, random, visualMuzzle);
     if (shot && finite(shot.fromX, shot.fromZ, shot.toX, shot.toZ)) {
       const weapon = WEAPONS[shot.weapon];
       const electric = weapon.effect === 'stun', flame = weapon.effect === 'burn' && weapon.mode === 'beam';
-      const dx = shot.toX - shot.fromX, dz = shot.toZ - shot.fromZ, distance = Math.hypot(dx, dz);
+      visualMuzzle = new THREE.Vector3(shot.fromX, shot.fromY ?? 1.18, shot.fromZ);
+      if (socket && shot.instigatorId === 'player' && finite(shot.originX ?? NaN, shot.originZ ?? NaN)) {
+        const clearance = Math.hypot(shot.toX - shot.originX!, shot.toZ - shot.originZ!);
+        const oldReach = Math.hypot(shot.fromX - shot.originX!, shot.fromZ - shot.originZ!);
+        const slope = clearance - oldReach > .001 ? ((shot.toY ?? 1.18) - (shot.fromY ?? 1.18)) / (clearance - oldReach) : 0;
+        visualMuzzle = this.clipMuzzle(socket, shot.originX!, shot.originZ!, (shot.fromY ?? 1.18) - slope * oldReach, clearance);
+      }
+      const muzzleX = visualMuzzle.x, muzzleZ = visualMuzzle.z, muzzleY = visualMuzzle.y, impactY = shot.toY ?? 1.18;
+      const dx = shot.toX - muzzleX, dz = shot.toZ - muzzleZ, distance = Math.hypot(dx, dz);
       const heading = Math.atan2(dx, dz), ux = distance > .001 ? dx / distance : 0, uz = distance > .001 ? dz / distance : -1;
-      // The core already clips the muzzle offset against nearby cover.
-      const muzzleX = shot.fromX, muzzleZ = shot.fromZ;
-      const muzzleY = shot.fromY ?? 1.18, impactY = shot.toY ?? 1.18;
       if (distance > .01 && !flame) {
         const trace = this.addMark((muzzleX + shot.toX) / 2, (muzzleZ + shot.toZ) / 2,
           electric ? .085 : this.options.reducedFlashes ? .032 : weapon.category === 'shotgun' ? .035 : .048,
@@ -320,7 +364,8 @@ export class ViolenceEffects {
       if (event.key !== 'weapon_tracer' && !electric && !flame && weapon.mode === 'hitscan') {
         const scatter = weapon.category === 'shotgun', automatic = weapon.automatic;
         const suppressed = weapon.noiseRadius < 40, heavy = weapon.category === 'precision' || weapon.damage >= 48;
-        const flareLength = Math.min(distance, (suppressed ? .18 : scatter ? 1.05 : heavy ? .91 : automatic ? .56 : .62) * (.84 + random() * .32));
+        const flareLength = this.weaponForwardClearance(visualMuzzle, ux, uz,
+          Math.min(distance, (suppressed ? .18 : scatter ? 1.05 : heavy ? .91 : automatic ? .56 : .62) * (.84 + random() * .32)));
         if (flareLength > .005) {
           // The flash begins at the clipped muzzle and cannot extend past the first hit.
           this.addMark(muzzleX + ux * flareLength * .5, muzzleZ + uz * flareLength * .5,
@@ -334,7 +379,10 @@ export class ViolenceEffects {
             scatter ? .82 : .46, flareLength * .8, heading, .072, 0xd98538, true, muzzleY + .04, scatter ? .48 : .28, .2);
         }
         const side = 1.6 + random() * 1.2;
-        if (weapon.silhouette !== 'revolver') this.addParticle(muzzleX - ux * .28, muzzleY + .02, muzzleZ - uz * .28, -uz * side + ux * .25, 1.4 + random() * .8,
+        const port = weapon.silhouette === 'pistol' ? .12 : weapon.silhouette === 'smg' ? .19 : .28;
+        const eject = finite(shot.originX ?? NaN, shot.originZ ?? NaN)
+          ? Math.min(port, Math.max(0, Math.hypot(muzzleX - shot.originX!, muzzleZ - shot.originZ!) - .04)) : port;
+        if (weapon.silhouette !== 'revolver') this.addParticle(muzzleX - ux * eject, muzzleY + .02, muzzleZ - uz * eject, -uz * side + ux * .25, 1.4 + random() * .8,
           ux * side + uz * .25, scatter ? .12 : .075, scatter ? 0x98432c : 0xc2a267, false, true, false, scatter);
         for (let i = 0; i < (this.options.quality === 'low' ? 1 : scatter ? 3 : 2); i++) {
           this.addParticle(muzzleX, muzzleY + .05, muzzleZ, ux * (.5 + random() * .45) - uz * (random() - .5) * .3,
@@ -347,7 +395,7 @@ export class ViolenceEffects {
         for (let i = 0; i < pieces; i++) {
           const travel = Math.min(distance, distance * (i + .35) / pieces), size = Math.min(.96, .18 + travel * .13);
           this.addMark(muzzleX + ux * travel, muzzleZ + uz * travel, size, size, heading,
-            .18 + i * .008, 0xe8aa54, false, 1.12 + random() * .14, size * 1.25,
+            .18 + i * .008, 0xe8aa54, false, muzzleY + (impactY - muzzleY) * travel / Math.max(.001, distance) - .06 + random() * .14, size * 1.25,
             this.options.reducedFlashes ? .38 : .8, 4);
         }
       } else if (electric && !this.options.reducedFlashes) {
@@ -356,7 +404,7 @@ export class ViolenceEffects {
           const travel = distance * (i + .5) / segments, side = (random() - .5) * .24;
           this.addMark(muzzleX + ux * travel - uz * side, muzzleZ + uz * travel + ux * side,
             .035, Math.min(distance / segments, .8), heading + (random() - .5) * .8,
-            .095, 0xc2f8ff, true, 1.15 + random() * .18, .035, .85, 0);
+            .095, 0xc2f8ff, true, muzzleY + (impactY - muzzleY) * travel / Math.max(.001, distance) - .03 + random() * .18, .035, .85, 0);
         }
       }
       if (shot.hitKind === 'metal' || shot.hitKind === 'concrete') {
@@ -379,11 +427,11 @@ export class ViolenceEffects {
       }
     }
     const impact = event.impact;
-    if (!impact || !finite(event.x ?? NaN, event.z ?? NaN, impact.directionX, impact.directionZ, impact.damage, impact.strength)) return;
-    if (impact.source === 'electric' || impact.source === 'fire') return;
+    if (!impact || !finite(event.x ?? NaN, event.z ?? NaN, impact.directionX, impact.directionZ, impact.damage, impact.strength)) return visualMuzzle;
+    if (impact.source === 'electric' || impact.source === 'fire') return visualMuzzle;
     const x = event.x!, z = event.z!, y = event.y ?? 0, length = Math.hypot(impact.directionX, impact.directionZ);
     const dx = length > .001 ? impact.directionX / length : 0, dz = length > .001 ? impact.directionZ / length : -1;
-    if (impact.targetKind === 'world' || impact.targetKind === 'vehicle' || impact.damage <= 0 || this.options.bloodIntensity === 'off') return;
+    if (impact.targetKind === 'world' || impact.targetKind === 'vehicle' || impact.damage <= 0 || this.options.bloodIntensity === 'off') return visualMuzzle;
     const full = this.options.bloodIntensity === 'full', severity = clamp(.25 + impact.damage / 100 + impact.strength * .6, .25, 1.75);
     const heading = Math.atan2(dx, dz);
     if(impact.targetKind==='animal'){
@@ -403,7 +451,7 @@ export class ViolenceEffects {
           Object.assign(trail,{active:true,targetId:impact.targetId,x,z,health:-1,remaining:5,timer:.55,fatal:false,scale});
         }
       }
-      return;
+      return visualMuzzle;
     }
     if (impact.machinery === 'harvester') {
       // A low, wide fan follows the feeder. Reuse fixed particle/stain pools and comfort settings.
@@ -421,7 +469,7 @@ export class ViolenceEffects {
         this.addStain(x + dx * travel - dz * side, z + dz * travel + dx * side,
           .4 + random() * .3, heading, .9, false, '', undefined, 3, 1.8);
       }
-      return;
+      return visualMuzzle;
     }
     if (y < 2) this.addStain(x + dx * .15, z + dz * .15, (full ? .7 : .4) + severity * (full ? .45 : .2), heading + Math.PI + (random() - .5) * .35,
       .88 + random() * .2, false, '', undefined, full ? event.id % 2 : 7, full ? 1.05 + severity * .18 : .75);
@@ -449,6 +497,7 @@ export class ViolenceEffects {
       Object.assign(trail, { active: true, targetId: impact.targetId, x, z, health: -1, remaining: impact.fatal ? 3 : 9, timer: .35, fatal: impact.fatal, scale:1 });
     }
     if (impact.fatal && y < 2) this.addStain(x, z, full ? 1.6 + severity * .6 : .85, heading + .35, .83, true, impact.targetId, undefined, 4 + event.id % 2);
+    return visualMuzzle;
   }
 
   private actor(state: GameState, id: string): (Vec2 & { health: number; vehicleId?: string | null }) | undefined {
@@ -604,6 +653,8 @@ export class ViolenceEffects {
       this.arsenalFade.setX(count++, clamp(alpha, 0, 1));
     };
     const clock = this.options.reducedMotion ? 0 : this.visualTime;
+    for (const id of this.launchOffsets.keys())
+      if (!combat?.projectiles.some(p => p.id === id)) this.launchOffsets.delete(id);
     for (const [id, wake] of this.rocketWakes) if (!combat?.projectiles.some(p => p.id === id)) {
       // Retire the missile, then let its curved wake disperse in the existing
       // particle pool instead of making the entire trail blink away on impact.
@@ -620,50 +671,66 @@ export class ViolenceEffects {
     }
     const projectileBudget = Math.max(2, Math.floor(limit * .48 / Math.max(1, combat?.projectiles.length ?? 0)));
     for (const p of combat?.projectiles ?? []) {
-      if (!this.visible(p.x, p.z, view, p.y)) continue;
+      this.projectilePosition.set(p.x, p.y, p.z);
+      const launch = this.launchOffsets.get(p.id);
+      if (launch) {
+        const age = Number.isFinite(p.age) ? p.age! : .1;
+        if (launch.weapon !== p.weapon || age >= .1 || Math.hypot(p.vx, p.vz) < .0001) this.launchOffsets.delete(p.id);
+        else {
+          // Cosmetic release continuity ends after 100 ms; collision and damage
+          // continue using the untouched authoritative projectile position.
+          this.projectilePosition.addScaledVector(launch.offset, Math.max(0, 1 - age / .1));
+          const reach = Math.hypot(this.projectilePosition.x - launch.origin.x, this.projectilePosition.z - launch.origin.z);
+          const limit = Math.max(0, launch.clearance - .025, Math.hypot(p.x - launch.origin.x, p.z - launch.origin.z));
+          if (reach > limit) this.projectilePosition.lerp(launch.origin, 1 - limit / reach);
+          this.projectilePosition.copy(this.clipMuzzle(this.projectilePosition, p.x, p.z, p.y, Infinity));
+        }
+      }
+      const x = this.projectilePosition.x, z = this.projectilePosition.z;
+      if (!this.visible(x, z, view, this.projectilePosition.y)) continue;
       const weapon = WEAPONS[p.weapon], rocket = weapon.mode === 'projectile';
       const heading = Math.atan2(p.vx, p.vz), color = weapon.effect === 'stun' ? 0x7bcbd4 : weapon.color;
-      const height = Math.max(.2, p.y), speed = Math.max(.001, Math.hypot(p.vx, p.vy, p.vz));
+      const height = Math.max(.2, this.projectilePosition.y), speed = Math.max(.001, Math.hypot(p.vx, p.vy, p.vz));
       const dx = p.vx / speed, dy = p.vy / speed, dz = p.vz / speed;
       const pitch = rocket ? Math.atan2(p.vy, Math.hypot(p.vx, p.vz)) : 0;
-      instance(p.x, height, p.z, rocket ? .19 : .29, rocket ? .19 : .29, rocket ? .72 : .29, color, 1, heading, 0, 0, 0, 1, -pitch);
+      instance(x, height, z, rocket ? .19 : .29, rocket ? .19 : .29, rocket ? .72 : .29, color, 1, heading, 0, 0, 0, 1, -pitch);
       if (height < 12) {
         const size = .5 + height * .045;
-        instance(p.x, this.floorAt(p.x, p.z) + .02, p.z, size, .025, size, 0x121e20, .45 * (1 - height / 12));
+        instance(x, this.floorAt(x, z) + .02, z, size, .025, size, 0x121e20, .45 * (1 - height / 12));
       }
       if (rocket) {
         if (projectileBudget > 4) {
-          instance(p.x + dx * .42, height + dy * .42, p.z + dz * .42, .13, .13, .2, 0xc4c9bb, 1, heading, 0, 0, 0, 1, -pitch);
-          instance(p.x - dx * .22, height - dy * .22, p.z - dz * .22, .48, .045, .22, 0x525b53, 1, heading, 0, 0, 0, 1, -pitch);
-          instance(p.x - dx * .22, height - dy * .22, p.z - dz * .22, .045, .48, .22, 0x525b53, 1, heading, 0, 0, 0, 1, -pitch);
+          instance(x + dx * .42, height + dy * .42, z + dz * .42, .13, .13, .2, 0xc4c9bb, 1, heading, 0, 0, 0, 1, -pitch);
+          instance(x - dx * .22, height - dy * .22, z - dz * .22, .48, .045, .22, 0x525b53, 1, heading, 0, 0, 0, 1, -pitch);
+          instance(x - dx * .22, height - dy * .22, z - dz * .22, .045, .48, .22, 0x525b53, 1, heading, 0, 0, 0, 1, -pitch);
         }
         if (!this.options.reducedFlashes && projectileBudget > 2) {
           const pulse = this.options.reducedMotion ? 1 : 1 + Math.sin(clock * 37 + p.id) * .12;
-          instance(p.x - dx * .68, height - dy * .68, p.z - dz * .68, .24, .24, .68 * pulse,
+          instance(x - dx * .68, height - dy * .68, z - dz * .68, .24, .24, .68 * pulse,
             0xf4a64e, .95, heading + Math.PI, 1, 0, p.id, 1, pitch);
-          if (projectileBudget > 6) instance(p.x - dx * .47, height - dy * .47, p.z - dz * .47, .1, .1, .22,
+          if (projectileBudget > 6) instance(x - dx * .47, height - dy * .47, z - dz * .47, .1, .1, .22,
             0xffefd1, .97, heading + Math.PI, 1, 0, p.id, 1.4, pitch);
         }
         if (!this.options.reducedMotion && projectileBudget > 7) {
           let wake = this.rocketWakes.get(p.id);
           if (!wake && this.rocketWakes.size < 32) {
-            wake = { cursor: 0, count: 0, timer: 0, x: p.x, y: height, z: p.z, samples: new Float32Array(24 * 4) };
+            wake = { cursor: 0, count: 0, timer: 0, x, y: height, z, samples: new Float32Array(24 * 4) };
             this.rocketWakes.set(p.id, wake);
           }
           if (wake) {
             wake.timer += dt;
-            const travel = Math.hypot(p.x - wake.x, height - wake.y, p.z - wake.z);
+            const travel = Math.hypot(x - wake.x, height - wake.y, z - wake.z);
             if (dt > 0 && (wake.timer >= .045 || travel > .6)) {
               const steps = Math.min(6, Math.max(1, Math.ceil(travel / .48)));
               for (let step = 1; step <= steps; step++) {
                 const t = step / steps, offset = wake.cursor * 4;
-                wake.samples[offset] = wake.x + (p.x - wake.x) * t - dx * .45;
+                wake.samples[offset] = wake.x + (x - wake.x) * t - dx * .45;
                 wake.samples[offset + 1] = wake.y + (height - wake.y) * t - dy * .45;
-                wake.samples[offset + 2] = wake.z + (p.z - wake.z) * t - dz * .45;
+                wake.samples[offset + 2] = wake.z + (z - wake.z) * t - dz * .45;
                 wake.samples[offset + 3] = this.visualTime - dt * (1 - t);
                 wake.cursor = (wake.cursor + 1) % 24; wake.count = Math.min(24, wake.count + 1);
               }
-              wake.x = p.x; wake.y = height; wake.z = p.z; wake.timer = 0;
+              wake.x = x; wake.y = height; wake.z = z; wake.timer = 0;
             }
             const samples = Math.min(wake.count, this.options.quality === 'low' ? 5 : 16, projectileBudget - 7);
             for (let i = 0; i < samples; i++) {
@@ -678,7 +745,7 @@ export class ViolenceEffects {
           }
         }
       } else if (projectileBudget > 3) {
-        instance(p.x, height + .18, p.z, .14, .09, .15, 0x666c60, 1, heading);
+        instance(x, height + .18, z, .14, .09, .15, 0x666c60, 1, heading);
       }
     }
     const visibleHazards = (combat?.hazards ?? []).filter(hazard => this.visible(hazard.x, hazard.z, view));
@@ -757,7 +824,7 @@ export class ViolenceEffects {
   arsenalStats(): { instances: number; limit: number } { return { instances: this.arsenalMesh.count, limit: ARSENAL_EFFECT_LIMITS[this.options.quality] }; }
 
   /** Equipment feedback shares the bounded particle and trace pools. */
-  private equipmentEvent(event: GameEvent, random: () => number): void {
+  private equipmentEvent(event: GameEvent, random: () => number, muzzle?: THREE.Vector3): void {
     const effect = event.effect;
     if (!effect || !finite(event.x ?? NaN, event.z ?? NaN, effect.radius, effect.duration)) return;
     const x = event.x!, z = event.z!, y = event.y ?? 0, r = Math.max(.25, Math.min(24, effect.radius));
@@ -766,14 +833,19 @@ export class ViolenceEffects {
     const color = colors[effect.kind];
     if (effect.kind === 'launch') {
       if (WEAPONS[effect.weapon].mode !== 'projectile') return;
-      const dx = effect.directionX ?? 0, dz = effect.directionZ ?? -1, heading = Math.atan2(dx, dz);
-      this.addMark(x - dx * .22, z - dz * .22, .42, .8, heading + Math.PI, .1,
-        0xffb75e, true, 1.12, .36, .9, 1);
+      const length = Math.hypot(effect.directionX ?? 0, effect.directionZ ?? -1) || 1;
+      const dx = (effect.directionX ?? 0) / length, dz = (effect.directionZ ?? -1) / length, heading = Math.atan2(dx, dz);
+      const mx = muzzle?.x ?? x, my = muzzle?.y ?? (event.y ?? 1.18), mz = muzzle?.z ?? z;
+      const remaining = finite(effect.originX ?? NaN, effect.originZ ?? NaN, effect.muzzleClearance ?? NaN)
+        ? Math.max(0, effect.muzzleClearance! - Math.hypot(mx - effect.originX!, mz - effect.originZ!)) : .28;
+      const flare = this.weaponForwardClearance(muzzle ?? new THREE.Vector3(mx, my, mz), dx, dz, Math.min(.28, remaining));
+      if (flare > .005) this.addMark(mx + dx * flare * .5, mz + dz * flare * .5, .25, flare, heading, .1,
+        0xffb75e, true, my, .25, .9, 1);
       for (let i = 0; i < (this.options.quality === 'low' ? 3 : 7); i++) {
-        const side = (random() - .5) * .7;
-        this.addParticle(x - dx * .3, 1.1, z - dz * .3, -dx * (1.4 + random() * 2) - dz * side,
-          .2 + random() * .5, -dz * (1.4 + random() * 2) + dx * side,
-          .22 + random() * .15, 0x8f9188, false, false, true);
+        const side = (random() - .5) * .45;
+        this.addParticle(mx, my, mz, dx * (.7 + random()) - dz * side,
+          .2 + random() * .5, dz * (.7 + random()) + dx * side,
+          .13 + random() * .10, 0x8f9188, false, false, true);
       }
       return;
     }
@@ -868,6 +940,7 @@ export class ViolenceEffects {
     this.particleMesh.count = this.stainMesh.count = this.markMesh.count = this.arsenalMesh.count = 0;
     this.visualTime = 0; this.presentationState = null;
     this.rocketWakes.clear();
+    this.launchOffsets.clear();
     this.particleCursor = this.stainCursor = this.markCursor = this.trailCursor = 0; this.lastEventId = -1;
   }
   dispose(): void {

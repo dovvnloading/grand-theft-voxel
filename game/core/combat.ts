@@ -285,9 +285,10 @@ function protectedActor(actor: NpcState): boolean {
   return actor.health <= 0 || actor.mode === 'safe' || actor.mode === 'riding' || actor.mode === 'downed';
 }
 function effect(weapon: WeaponDefinition, kind: NonNullable<GameEvent['effect']>['kind'],
-  p: Vec2, emit: CombatEmit, radius = weapon.blastRadius ?? .8, duration = .45, dx?: number, dz?: number): void {
+  p: Vec2, emit: CombatEmit, radius = weapon.blastRadius ?? .8, duration = .45, dx?: number, dz?: number,
+  receipt?: Pick<NonNullable<GameEvent['effect']>, 'instigatorId' | 'originX' | 'originZ' | 'muzzleClearance' | 'projectileId'>): void {
   emit('combat', `weapon_${kind}`, { x: p.x, z: p.z, y: (p as Vec2 & { y?: number }).y,
-    effect: { kind, weapon: weapon.id, radius, duration, directionX: dx, directionZ: dz } });
+    effect: { kind, weapon: weapon.id, radius, duration, directionX: dx, directionZ: dz, ...receipt } });
 }
 function statusTarget(s: GameState, status: CombatStatus): (Vec2 & { health: number }) | undefined {
   return status.targetKind === 'player' ? s.player : status.targetKind === 'npc' ? s.peds.find(p => p.id === status.targetId)
@@ -619,7 +620,8 @@ function fire(s: GameState, world: WorldDefinition, emit: CombatEmit, hooks: Com
     if (weapon.mode === 'projectile') {
       combat.muzzleTimer = .1; combat.bloom = Math.min(1, combat.bloom + .65); clearWeaponLock(combat.lock);
     }
-    combat.projectiles.push(p); effect(weapon, 'launch', p, emit, .4, .32, direction.x, direction.z);
+    combat.projectiles.push(p); effect(weapon, 'launch', p, emit, .4, .32, direction.x, direction.z,
+      { instigatorId: 'player', originX: s.player.x, originZ: s.player.z, muzzleClearance: clearance.distance, projectileId: p.id });
     hooks.noise(s.player, weapon.mode === 'throwable' ? 5 : weapon.noiseRadius,
       { weapon: weapon.id, phase: weapon.mode === 'throwable' ? 'throw' : 'discharge' });
     return;
@@ -669,7 +671,8 @@ function fire(s: GameState, world: WorldDefinition, emit: CombatEmit, hooks: Com
     const muzzleOffset = Math.min(weapon.muzzleOffset, hit.distance);
     emit('combat', pellet === 0 ? 'weapon_fired' : 'weapon_tracer', {
       x: hit.x, z: hit.z, value: weapon.impactStrength,
-      shot: { weapon: weapon.id, fromX: origin.x + dx * muzzleOffset, fromZ: origin.z + dz * muzzleOffset,
+      shot: { weapon: weapon.id, instigatorId: 'player', originX: origin.x, originZ: origin.z,
+        fromX: origin.x + dx * muzzleOffset, fromZ: origin.z + dz * muzzleOffset,
         ...(pitch.slope ? { fromY: PROJECTILE_HEIGHT + pitch.slope * muzzleOffset, toY: hitY } : {}),
         toX: hit.x, toZ: hit.z, hitKind: hit.kind === 'npc' || hit.kind === 'civilian' || hit.kind === 'animal' ? 'flesh'
           : hit.kind === 'vehicle' ? 'metal' : hit.kind === 'world' ? 'concrete' : 'none' },
