@@ -8,6 +8,7 @@ import type { GameState } from './core/types';
 import { CITY_DISTRICTS } from './city-content';
 import { CITY_CONTRACTS, CITY_SERVICES, CITY_FINDS } from './city-activities';
 import { BUSINESS_PROPERTIES, VESPER_HOSPITAL } from './business-properties';
+import { WEAPON_STORES } from './weapon-stores';
 import { CAMPAIGN_LOCATIONS } from './campaign-content';
 import { M03_ENCOUNTER } from './m03-content';
 import { SUPPLY_SITES, siteOffer } from './supplies';
@@ -54,7 +55,7 @@ function paintSign(ctx: CanvasRenderingContext2D, name: Sign, x: number, y: numb
 const coast=Array.from({length:100},(_,i)=>{const z=WORLD.bounds.minZ+(WORLD.bounds.maxZ-WORLD.bounds.minZ)*i/99;return {x:tidalEdge(z),z};});
 const poolOutlines=POOLS.map(q=>Array.from({length:40},(_,i)=>poolBank(q,i*Math.PI/20)));
 
-export function drawMap(canvas: HTMLCanvasElement, state: GameState, route: WorldPoint[], full: boolean): void {
+export function drawMap(canvas: HTMLCanvasElement, state: GameState, route: WorldPoint[], full: boolean, storeId?: string): void {
   const ctx = canvas.getContext('2d'); if (!ctx) return;
   const { width: w, height: h } = canvas;
   // The atlas canvas scales down in narrow dialogs. Keep its legend readable.
@@ -171,6 +172,25 @@ export function drawMap(canvas: HTMLCanvasElement, state: GameState, route: Worl
     }
   }
   // Real pickup and service coordinates are shared with interaction and persistence.
+  for (const branch of WEAPON_STORES) {
+    if (branch.county && !pass) continue;
+    if (!full && Math.hypot(branch.position.x - p.x, branch.position.z - p.z) > span) continue;
+    const sx = x(branch.position.x), sz = z(branch.position.z), selected = branch.id === storeId;
+    ctx.save();
+    const radius = (selected ? 14 : 11) * symbolScale;
+    ctx.fillStyle = selected ? '#dfb175' : '#a8503f';
+    ctx.beginPath(); ctx.arc(sx, sz, radius, 0, Math.PI * 2); ctx.fill();
+    mapSign('handgun', sx, sz, selected ? 24 : 19, selected ? '#ffe3b9' : '#f2ddbb');
+    if (selected) { ctx.strokeStyle = '#ffe3b9'; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(sx, sz, radius + 3 * symbolScale, 0, Math.PI * 2); ctx.stroke(); }
+    if (full && selected) {
+      const label = branch.name.toUpperCase(), baseline = sz + 22 * symbolScale;
+      ctx.font = `700 ${Math.round(10 * symbolScale)}px monospace`; ctx.textAlign = 'center';
+      const width = ctx.measureText(label).width;
+      ctx.fillStyle = '#221d1bf2'; ctx.fillRect(sx - width / 2 - 5, baseline - 11 * symbolScale, width + 10, 16 * symbolScale);
+      ctx.fillStyle = '#ffe3b9'; ctx.fillText(label, sx, baseline);
+    }
+    ctx.restore();
+  }
   for (const business of BUSINESS_PROPERTIES) {
     if (!full && Math.hypot(business.desk.x - p.x, business.desk.z - p.z) > span) continue;
     const selected = state.businesses?.trackedId === business.id || state.businesses?.active?.businessId === business.id;

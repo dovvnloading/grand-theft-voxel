@@ -4,6 +4,7 @@ import { RAILWAY_TERMINALS, railwayLotLimits } from './rail-network';
 import { createCityDressing } from './city-dressing';
 import { ARCHIVE_OVERPASS, OVERPASS_PILLAR_PREFIX } from './archive-overpass';
 import { BUSINESS_PROPERTIES, VESPER_HOSPITAL } from './business-properties';
+import { WEAPON_STORES, weaponStoreObstacles } from './weapon-stores';
 
 /** The original mission blocks and the wider city share collision and art footprints. */
 export interface WorldPoint { x: number; z: number }
@@ -48,8 +49,9 @@ function blockPlan(): CityBlock[] {
     const landmark = CITY_LANDMARKS.find(site => site.site !== 'existing' && site.block.x === x && site.block.z === z);
     const business = BUSINESS_PROPERTIES.find(site => site.block.x === x && site.block.z === z);
     const hospital = VESPER_HOSPITAL.block.x === x && VESPER_HOSPITAL.block.z === z;
+    const weaponStore = WEAPON_STORES.find(store => store.block?.x === x && store.block.z === z);
     blocks.push({ id: `block-${ix}-${iz}`, x, z, width, depth, districtId: district.id, layout: (ix * 17 + iz * 7) % 5,
-      landmarkId: landmark?.id ?? (business ? `business-${business.id}` : hospital ? VESPER_HOSPITAL.id : undefined) });
+      landmarkId: landmark?.id ?? (business ? `business-${business.id}` : hospital ? VESPER_HOSPITAL.id : weaponStore ? `weapon-store-${weaponStore.id}` : undefined) });
   }
   return blocks;
 }
@@ -83,6 +85,7 @@ function cityExpansion(): Collider[] {
     const firstFootprint = result.length;
     const business = BUSINESS_PROPERTIES.find(site => site.block.x === block.x && site.block.z === block.z);
     const hospital = VESPER_HOSPITAL.block.x === block.x && VESPER_HOSPITAL.block.z === block.z;
+    const weaponStore = WEAPON_STORES.find(store => store.block?.x === block.x && store.block.z === block.z);
     let generatingOriginalLot = true;
     const weighbridge = block.x === -200 && block.z === 40;
     if (weighbridge) {
@@ -112,7 +115,7 @@ function cityExpansion(): Collider[] {
           }
         }
       }
-      if ((!block.landmarkId || (business || hospital) && generatingOriginalLot) && isNeighborhoodBuilding(obstacle)) {
+      if ((!block.landmarkId || (business || hospital || weaponStore) && generatingOriginalLot) && isNeighborhoodBuilding(obstacle)) {
         cutBuildingLot(obstacle, block.districtId);
       }
       result.push(obstacle);
@@ -169,6 +172,22 @@ function cityExpansion(): Collider[] {
         for (const dx of [-18, 18]) for (const dz of [-18, 18]) add(block.layout === 2 && dx < 0 ? 'club' : 'rowhouse', dx, dz, 23, 22, 12 + ((serial * 7) % 6) * 2);
       }
       add('dumpster', 0, -26, 4, 3, 2, undefined, 0x465d59);
+    }
+    if (weaponStore) {
+      // Author the shop over its own parcel while preserving neighboring street
+      // addresses and the original form-assignment input for every replaced lot.
+      const originalFootprints = result.splice(firstFootprint), shop = weaponStore.footprint;
+      const access: LotArea[] = [
+        { x: shop.x, z: shop.z + 3, width: shop.width + 7, depth: shop.depth + 10 },
+        { x: weaponStore.position.x, z: (weaponStore.position.z + block.z + 40) / 2,
+          width: 35, depth: block.z + 40 - weaponStore.position.z + 2 },
+      ];
+      for (const obstacle of weaponStoreObstacles(weaponStore)) { result.push(obstacle); authoredSiteFootprintIds.add(obstacle.id); }
+      for (const obstacle of originalFootprints) {
+        if (isNeighborhoodBuilding(obstacle) && !access.some(area => lotAreasOverlap(obstacle, area, 1)
+          || !!obstacle.court && lotAreasOverlap(obstacle.court, area, .5))) result.push(obstacle);
+        else replacedLotFootprints.push(obstacle);
+      }
     }
     if (business || hospital) {
       // Preserve the original parcel cuts and address numbers for appearance

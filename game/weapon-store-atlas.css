@@ -1,0 +1,29 @@
+.store-atlas { margin: 20px 0; padding: 16px; border: 1px solid #8e6551; border-top: 3px solid #b65d45; background: linear-gradient(140deg,#302a27,#211f20); color: #f0dfc6; }
+.store-atlas-brand { display: flex; gap: 11px; align-items: center; }
+.store-atlas-brand > .ui-sign { width: 35px; height: 35px; flex: none; color: #d59b6a; }
+.store-atlas-brand span { font: 700 10px/1.5 Arial,sans-serif; letter-spacing: .08em; color: #c59a7e; }
+.store-atlas .store-atlas-brand h3 { font: 800 25px/1.1 var(--display),Arial,sans-serif; letter-spacing: .025em; margin: 3px 0 0; color: #f1dfc1; }
+.store-atlas #map-store-count { margin: 12px 0; font: 13px/1.45 Arial,sans-serif; color: #d3bd9f; }
+.store-nearest { display: flex; width: 100%; gap: 8px; align-items: center; justify-content: center; min-height: 44px; padding: 10px 12px; background: #b96449; color: #fff3e2; border: 1px solid #df9973; font: 700 14px/1.3 Arial,sans-serif; }
+.store-nearest:hover { background: #cb7656; }
+.store-nearest .ui-sign { width: 18px; height: 18px; }
+.store-atlas #map-clear-store { min-height: 40px; color: #edc59a; font-size: 13px; }
+.store-atlas details { margin-top: 14px; border-top: 1px solid #725340; }
+.store-atlas summary { display: flex; justify-content: space-between; padding: 12px 0; cursor: pointer; color: #e9d8be; font: 700 14px/1.4 Arial,sans-serif; }
+.store-atlas summary::after { content: '+'; margin-left: 8px; }
+.store-atlas details[open] summary::after { content: '−'; }
+.store-atlas summary > span { margin-left: auto; color: #c09370; }
+.store-location-list { display: grid; gap: 4px; }
+.store-location-list button { min-height: 62px; display: flex; gap: 10px; align-items: center; justify-content: space-between; width: 100%; padding: 10px; text-align: left; background: #211f20; color: #f0dfc6; border: 1px solid #51443b; border-left: 3px solid #84634b; }
+.store-location-list button:not(:disabled):hover,.store-location-list button[aria-pressed=true] { background: #4e3429; border-color: #ce8d5e; }
+.store-location-list button:disabled { opacity: .58; cursor: default; }
+.store-location-list strong { display: block; font: 700 14px/1.35 Arial,sans-serif; }
+.store-location-list small { display: block; margin-top: 3px; color: #c6b59f; font: 12px/1.35 Arial,sans-serif; }
+.store-location-distance { max-width: 88px; text-align: right; font: 12px/1.4 Arial,sans-serif; color: #dbab7e; }
+.store-atlas .store-atlas-note { margin: 12px 0 0; color: #bcae9e; font: 12px/1.5 Arial,sans-serif; }
+.store-atlas button:focus-visible,.store-atlas summary:focus-visible { outline: 2px solid #f0c28d; outline-offset: 3px; }
+@media(max-width:700px) { .store-atlas { padding: 14px; } .store-location-list { grid-template-columns: repeat(auto-fit,minmax(230px,1fr)); } }
+
+.arsenal-store-link { display: inline-flex; align-items: center; gap: 8px; margin-top: 10px; min-height: 38px; padding: 7px 11px; background: #473026; color: #efd4ac; border: 1px solid #a67450; font: 700 13px/1.3 Arial,sans-serif; }
+.arsenal-store-link .ui-sign { width: 18px; height: 18px; }
+.arsenal-store-link:hover { background: #664331; }

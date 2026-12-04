@@ -4,6 +4,8 @@ import { sign, interfaceArt } from './ui-art';
 import { vehicleFeedback } from './vehicle-feedback';
 import { homeRecord, renderCabinet } from './ui-safehouse';
 import { BusinessesView } from './ui-businesses';
+import { WeaponStoreView } from './ui-weapon-store';
+import { WEAPON_STORES, type WeaponStore } from './weapon-stores';
 import { homeObjective, betweenJobs } from './core/safehouse';
 import { TEST_DONE } from './siren-test';
 import { PEOPLE_JOBS,storyJob } from './people-like-us';
@@ -51,12 +53,14 @@ import { conditions, seasonMonths, seasonNames, weatherNames, type ClimateFrame,
 
 export interface Settings { master: number; music: number; radioStation: RadioStationId; radioEnabled: boolean; reducedMotion: boolean; reducedFlashes: boolean; bloodIntensity: 'full' | 'reduced' | 'off'; quality: 'high' | 'low'; season: SeasonSetting; weather: WeatherSetting; subtitleScale: number; sensitivity: number; bindings: Bindings }
 export const DEFAULT_SETTINGS: Settings = { master: .6, music: .48, radioStation: 'blue-hour', radioEnabled: true, reducedMotion: false, reducedFlashes: false, bloodIntensity: 'full', quality: 'high', season: 'auto', weather: 'auto', subtitleScale: 1, sensitivity: 1, bindings: { ...DEFAULT_BINDINGS } };
-export type Screen = 'title' | 'game' | 'pause' | 'map' | 'guide' | 'settings' | 'performance' | 'campaign' | 'radio' | 'armory' | 'cabinet' | 'businesses';
-const childScreens = ['settings', 'guide', 'performance', 'campaign', 'radio', 'armory', 'businesses'];
+export type Screen = 'title' | 'game' | 'pause' | 'map' | 'guide' | 'settings' | 'performance' | 'campaign' | 'radio' | 'armory' | 'cabinet' | 'businesses' | 'weapon-store';
+const childScreens = ['settings', 'guide', 'performance', 'campaign', 'radio', 'armory', 'businesses', 'weapon-store'];
 const money = (n: number) => '$' + Math.floor(n).toLocaleString('en-US');
 
 export class GameUI {
   readonly locker: LockerView;
+  readonly weaponStore: WeaponStoreView;
+  storeWaypoint?: WeaponStore;
   private rare: RareUI;
   private businesses: BusinessesView;
   screen: Screen = 'title';
@@ -87,6 +91,7 @@ export class GameUI {
     root.innerHTML = markup;
     root.querySelectorAll<HTMLElement>('[id]').forEach(el => this.refs[el.id] = el);
     this.locker = new LockerView(this.refs);
+    this.weaponStore = new WeaponStoreView(this.refs);
     this.businesses = new BusinessesView(this.refs);
     this.rare = new RareUI(root, {
       switchCharacter: () => this.onAction('protagonist-switch'),
@@ -144,6 +149,15 @@ export class GameUI {
 
   showCabinet(s: GameState, moved?: string): void { renderCabinet(this.root, s, moved); }
   showBusinesses(s: GameState, selectedId?: string): void { this.businesses.select(selectedId); this.businesses.render(s); }
+  showStoreDirectory(): void {
+    const directory = this.refs['store-directory'] as HTMLDetailsElement;
+    directory.open = true;
+    if (this.lastState) this.updateStoreDirectory(this.lastState);
+    requestAnimationFrame(() => {
+      directory.scrollIntoView({ block: 'nearest' });
+      directory.querySelector<HTMLElement>('summary')?.focus({ preventScroll: true });
+    });
+  }
   get businessSelection(): string { return this.businesses.selected; }
   get viewport(): HTMLElement { return this.refs.viewport; }
   get touchRoot(): HTMLElement { return this.refs.hud; }
@@ -176,7 +190,7 @@ export class GameUI {
     this.refs.hud.inert = modal;
     this.refs['title-screen'].inert = modal;
     this.refs['modal-backdrop'].hidden = !modal;
-    for (const name of ['pause', 'guide', 'settings', 'map', 'performance', 'campaign', 'radio', 'armory', 'cabinet', 'businesses']) this.refs[name + '-screen'].hidden = screen !== name;
+    for (const name of ['pause', 'guide', 'settings', 'map', 'performance', 'campaign', 'radio', 'armory', 'cabinet', 'businesses', 'weapon-store']) this.refs[name + '-screen'].hidden = screen !== name;
     const journal = screen === 'campaign';
     this.refs['pause-screen'].hidden = screen !== 'pause' && !journal;
     this.refs['pause-screen'].classList.toggle('show-journal', journal);
@@ -201,10 +215,11 @@ export class GameUI {
       if (screen === 'pause') {
         const map = this.refs['pause-map'] as HTMLCanvasElement;
         if (this.lastState.yard) drawYardMap(map, this.lastState.yard);
-        else drawMap(map, this.lastState, this.cachedRoute, false);
+        else drawMap(map, this.lastState, this.cachedRoute, false, this.storeWaypoint?.id);
       }
       if (screen === 'map') {
-        drawMap(this.refs['full-map'] as HTMLCanvasElement, this.lastState, this.cachedRoute, true);
+        drawMap(this.refs['full-map'] as HTMLCanvasElement, this.lastState, this.cachedRoute, true, this.storeWaypoint?.id);
+        this.updateStoreDirectory(this.lastState);
         this.mapFrame = 1;
       }
     }
@@ -468,11 +483,13 @@ export class GameUI {
       this.refs['recover-label'].textContent = state.yard ? state.retaliation ? 'Return to dock threshold' : 'Restart yard rehearsal' : 'Restore checkpoint';
       (this.refs.minimap as HTMLCanvasElement).setAttribute('aria-label', state.yard ? 'Crown yard, both vehicles and the two marked routes' : 'Street map, player position and destination');
       this.locker.waypoint = undefined;
+      this.storeWaypoint = undefined;
       this.routeOrigin = this.routeDestination = null;
       this.cachedRoute = [];
       this.mapFrame = 1;
     }
     this.lastState = state; this.updateDialogue(dt,broadcast);
+    if (this.screen === 'weapon-store') this.weaponStore.render(state);
     this.rare.update(state,this.screen);
     if (this.bannerTime > 0 && this.screen === 'game') {
       this.bannerTime -= dt; if (this.bannerTime <= 0) this.refs['mission-banner'].hidden = true;
@@ -492,9 +509,13 @@ export class GameUI {
       const offer = siteOffer(state, pin), ammo = supplyAmmo(pin);
       if (!offer || offer === 'ammo' && state.arsenal.reserve[ammo] >= AMMO[ammo].cap) this.locker.waypoint = undefined;
     }
-    const waypoint = this.locker.waypoint, target = waypoint ?? objective.target;
+    if (this.storeWaypoint?.county && !countyOpen(state)) this.storeWaypoint = undefined;
+    const waypoint = this.locker.waypoint, storeWaypoint = this.storeWaypoint;
+    const target = storeWaypoint?.position ?? waypoint ?? objective.target;
     this.refs['map-clear-supply'].hidden = !waypoint;
     if (waypoint) this.refs['map-clear-supply'].textContent = 'Clear route to ' + waypoint.place;
+    this.refs['map-clear-store'].hidden = !storeWaypoint;
+    if (storeWaypoint) this.refs['map-clear-store'].textContent = 'Clear route to ' + storeWaypoint.name;
     const interactionKey = gamepad ? 'Y' : keyLabel(this.settings.bindings.interact);
     const inside = state.safehouse.inside;
     this.refs.hud.classList.toggle('at-home', !!inside);
@@ -507,7 +528,8 @@ export class GameUI {
     this.refs['shift-date'].textContent = seasonMonths[climate.season];
     this.refs.cash.textContent = money(state.player.cash);
     this.refs['objective-title'].textContent = objective.title; this.refs['objective-detail'].textContent = objective.detail.replace(/(\bpress\s+)E\b/gi, `$1${interactionKey}`);
-    this.refs['objective-destination'].textContent = waypoint ? 'SUPPLY · ' + waypoint.place.toUpperCase() : objective.label;
+    this.refs['objective-destination'].textContent = storeWaypoint ? 'BRASS & IRON · ' + storeWaypoint.name.toUpperCase()
+      : waypoint ? 'SUPPLY · ' + waypoint.place.toUpperCase() : objective.label;
     const stageIndex = PROLOGUE_STAGES.indexOf(state.mission.stage);
     const sirenActive = state.campaign.m03Complete && state.campaign.testGate < TEST_DONE;
     // Marr's seizure and chase outrank a dispatch run already in hand; his page alone does not.
@@ -640,7 +662,7 @@ export class GameUI {
     if (screenPoint?.visible) {
       marker.style.transform = `translate(${screenPoint.x}px, ${screenPoint.y}px) translate(-50%, -100%)`;
     }
-    const footEncounter = (!!state.night.active || !!state.rare.active || objective.crime !== undefined) && !vehicle && !waypoint;
+    const footEncounter = (!!state.night.active || !!state.rare.active || objective.crime !== undefined) && !vehicle && !waypoint && !storeWaypoint;
     if (footEncounter) this.refs['objective-distance'].textContent = target ? Math.round(Math.hypot(position.x-target.x,position.z-target.z)) + ' M' : '—';
     this.mapFrame += dt; this.routeAge += dt;
     if (this.mapFrame > .15) {
@@ -655,8 +677,11 @@ export class GameUI {
       }
       const path = this.cachedRoute;
       if (!footEncounter) this.refs['objective-distance'].textContent = target && path.length ? Math.max(0, Math.round(routeDistance(path))) + ' M' : '—';
-      drawMap(this.refs.minimap as HTMLCanvasElement, state, path, false);
-      if (this.screen === 'map') drawMap(this.refs['full-map'] as HTMLCanvasElement, state, path, true);
+      drawMap(this.refs.minimap as HTMLCanvasElement, state, path, false, storeWaypoint?.id);
+      if (this.screen === 'map') {
+        drawMap(this.refs['full-map'] as HTMLCanvasElement, state, path, true, storeWaypoint?.id);
+        this.updateStoreDirectory(state);
+      }
     }
   }
 
@@ -664,6 +689,18 @@ export class GameUI {
     this.refs['city-service-list'].replaceChildren(...CITY_SERVICES.map(service => {
       const p = document.createElement('p'); p.textContent = `${service.kind === 'repair' ? 'R' : '+'} ${service.title} · $${service.price}`; return p;
     }));
+  }
+  private updateStoreDirectory(state: GameState): void {
+    const position = activePosition(state), county = countyOpen(state);
+    for (const branch of WEAPON_STORES) {
+      const button = this.refs['store-route-' + branch.id] as HTMLButtonElement;
+      const available = !branch.county || county, selected = this.storeWaypoint?.id === branch.id;
+      button.disabled = !available;
+      button.setAttribute('aria-pressed', String(selected));
+      this.refs['store-distance-' + branch.id].textContent = !available ? 'County pass required' : selected ? 'Route selected'
+        : Math.round(Math.hypot(position.x - branch.position.x, position.z - branch.position.z)) + ' m · Set route';
+    }
+    this.refs['map-store-count'].textContent = county ? '9 branches · city & county' : '6 city branches · 3 across the county bridge';
   }
   private updateCityBoard(state: GameState): void {
     const city = state.city, total = Object.values(city.completed).reduce((sum, n) => sum + n, 0);
@@ -735,5 +772,5 @@ export class GameUI {
       li.append(document.createTextNode(entry.text), status); return li;
     }));
   }
-  dispose(): void { this.locker.dispose(); this.rare.dispose(); this.businesses.dispose(); this.abort.abort(); }
+  dispose(): void { this.locker.dispose(); this.weaponStore.dispose(); this.rare.dispose(); this.businesses.dispose(); this.abort.abort(); }
 }

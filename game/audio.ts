@@ -823,6 +823,27 @@ export class AudioEngine {
     this.tone(frequency, now, .04, cue === 'ui-move' ? .02 : .035, 'triangle', bus, cue === 'ui-back' ? 420 : undefined);
   }
 
+  /** The shop uses the interface bus: its counter remains audible while the street is paused. */
+  store(cue: 'door' | 'purchase' | 'equip' | 'decline'): void {
+    const context = this.context, bus = this.interface;
+    if (!context || context.state !== 'running' || !this.enabled || !bus || this.disposed) return;
+    const now = context.currentTime;
+    if (cue === 'door') {
+      this.tone(1046.5, now, .12, .025, 'sine', bus);
+      this.tone(783.99, now + .13, .18, .021, 'sine', bus);
+    } else if (cue === 'purchase') {
+      this.tone(190, now, .035, .025, 'triangle', bus, 90);
+      this.tone(1046.5, now + .045, .08, .025, 'sine', bus);
+      this.tone(1567.98, now + .12, .14, .018, 'sine', bus);
+    } else if (cue === 'equip') {
+      this.tone(240, now, .045, .035, 'triangle', bus, 90);
+      this.tone(540, now + .065, .045, .018, 'triangle', bus, 290);
+    } else {
+      this.tone(180, now, .09, .024, 'triangle', bus, 145);
+      this.tone(145, now + .115, .09, .018, 'triangle', bus, 120);
+    }
+  }
+
   streetFoley(cue: CityFoley, delay = 0, at?: Vec2): boolean {
     return this.enabled && !this.paused && this.context?.state === 'running'
       ? this.city?.play(cue, delay, at) ?? false : false;

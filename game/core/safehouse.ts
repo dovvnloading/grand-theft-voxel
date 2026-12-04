@@ -1,6 +1,7 @@
 import { storyBusy } from '../people-like-us';
 import { isWeapon } from '../arsenal';
 import { WEAPON_IDS } from '../weapon-catalog';
+import { combatOwns } from './combat';
 import { resolveVehicleModel } from '../vehicle-catalog';
 import { TEST_DONE } from '../siren-test';
 import { farmWorking } from './bellwether';
@@ -110,7 +111,7 @@ export function moveIndoors(s: GameState, input: GameInput, dt: number): void {
 export function transferCabinetItem(s: GameState, item: string, store: boolean): boolean {
   const h = s.safehouse;
   if (h.inside?.room !== 'flat' || !near(h.inside, HOME.cabinet) || !hasHomeKeys(h)) return false;
-  if (isWeapon(item) ? !s.arsenal.owned.includes(item) : !WEAPON_IDS.some(id => id === item)) return false;
+  if (isWeapon(item) ? !s.arsenal.owned.includes(item) : !WEAPON_IDS.some(id => id === item && combatOwns(s.combat, id))) return false;
   const id = item as CabinetItem;
   if (h.stowed.includes(id) === store) return false;
   if (store) {

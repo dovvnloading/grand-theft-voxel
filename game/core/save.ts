@@ -50,7 +50,7 @@ function readSafehouse(value: unknown, world: WorldDefinition, complete: boolean
   }
   h.garage = src.garage === null ? null : readVehicle(src.garage, world, 'Garaged vehicle', Number.MIN_VALUE);
   if (!Array.isArray(src.stowed) || !src.stowed.every(id => isWeapon(id) ? loadout.owned.includes(id) :
-    typeof id === 'string' && WEAPON_CATALOG.some(w => w.id === id)) || new Set(src.stowed).size !== src.stowed.length) return fail('Unknown or duplicate cabinet item.');
+    typeof id === 'string' && WEAPON_CATALOG.some(w => w.id === id) && (!combat?.owned || combat.owned.includes(id as FirearmId))) || new Set(src.stowed).size !== src.stowed.length) return fail('Unknown, unowned or duplicate cabinet item.');
   h.stowed = [...src.stowed] as CabinetItem[];
   if (h.stowed.some(id => id === loadout.equipped || id === combat?.equipped)) fail('A stowed weapon cannot be equipped.');
   if ((!hasHomeKeys(h) && (h.garage || h.stowed.length)) || (h.inside && h.stage !== 'home')) fail('Safehouse contents require the keys.');
@@ -141,23 +141,29 @@ function readLoadout(value: unknown, progress: Pick<GameState, 'city' | 'campaig
 function readCombat(value: unknown): CombatSnapshot | undefined {
   if (value === undefined) return undefined;
   const data = object(value, 'Equipment');
-  if (Object.keys(data).some(key => !['version', 'equipped', 'ammo', 'armor'].includes(key)) || !WEAPON_ORDER.includes(data.equipped as WeaponId)) fail('Unknown equipment state.');
+  if (Object.keys(data).some(key => !['version', 'equipped', 'ammo', 'armor', 'owned'].includes(key)) || !WEAPON_ORDER.includes(data.equipped as WeaponId)) fail('Unknown equipment state.');
   const source = object(data.ammo, 'Ammunition');
   const legacyIds = ['sidearm', 'automatic', 'scattergun'];
   const legacy = data.version === undefined;
-  if (legacy ? data.armor !== undefined || !['unarmed', ...legacyIds].includes(data.equipped as string)
+  if (legacy ? data.armor !== undefined || data.owned !== undefined || !['unarmed', ...legacyIds].includes(data.equipped as string)
     || Object.keys(source).length !== legacyIds.length || Object.keys(source).some(key => !legacyIds.includes(key))
     : data.version !== 2 || Object.keys(source).length !== WEAPON_CATALOG.length
       || Object.keys(source).some(key => !WEAPON_CATALOG.some(weapon => weapon.id === key))) fail('Unknown or incomplete ammunition state.');
   const ammo = createCombatState().ammo as Record<FirearmId, WeaponAmmo>;
+  // Store ownership is additive. Older saves retain every item they could already draw.
+  const owned = data.owned === undefined ? WEAPON_CATALOG.map(weapon => weapon.id)
+    : Array.isArray(data.owned) && data.owned.every(id => typeof id === 'string' && WEAPON_CATALOG.some(weapon => weapon.id === id))
+      && new Set(data.owned).size === data.owned.length ? [...data.owned] as FirearmId[] : fail('Invalid equipment ownership.');
+  if (data.equipped !== 'unarmed' && !owned.includes(data.equipped as FirearmId)) fail('An unowned item cannot be equipped.');
   for (const weapon of WEAPON_CATALOG) {
     if (legacy && !legacyIds.includes(weapon.id)) continue;
     const item = object(source[weapon.id], `${weapon.name} ammunition`);
     if (Object.keys(item).some(key => !['magazine', 'reserve'].includes(key))) fail('Unknown ammunition fields.');
     ammo[weapon.id] = { magazine: number(item.magazine, 'Magazine', 0, weapon.magazineSize, true),
       reserve: number(item.reserve, 'Reserve ammunition', 0, weapon.maxReserve, true) };
+    if (!owned.includes(weapon.id) && (ammo[weapon.id].magazine > 0 || ammo[weapon.id].reserve > 0)) fail('An unowned item cannot carry ammunition.');
   }
-  return { version: 2, equipped: data.equipped as WeaponId, ammo, armor: legacy ? 0 : number(data.armor, 'Armor', 0, 100) };
+  return { version: 2, equipped: data.equipped as WeaponId, ammo, armor: legacy ? 0 : number(data.armor, 'Armor', 0, 100), owned };
 }
 const authoredModels = new Map<string, readonly string[]>([
   ...[...COUNTY_PARKING,...COUNTY_TRAFFIC].map(v=>[v.id,[v.model]] as const),
