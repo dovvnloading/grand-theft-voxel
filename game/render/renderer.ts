@@ -12,6 +12,7 @@ import { createCity } from './city';
 import { createRecoveryLane } from './recovery-lane';
 import { RegionalStreets } from './regional-streets';
 import { chapterNumber, regionalMorning } from '../regions/chapter';
+import { canteenServing } from '../core/county-vehicles';
 import { stageForChapter } from '../regions/world';
 import { playableWorld } from '../bellwether';
 import { cityUniforms } from './city-surfaces';
@@ -707,7 +708,7 @@ export class GameRenderer {
     const vehicle = state.vehicles.find(v => v.id === state.player.vehicleId);
     const pos = activePosition(state);
     this.recoveryLane.update(state,pos,this.reducedMotion||this.reducedFlashes,titleMode);
-    if(!titleMode)this.regionalStreets.update(pos,stageForChapter(chapterNumber(state.regional)));
+    if(!titleMode)this.regionalStreets.update(pos,stageForChapter(chapterNumber(state.regional)),!state.city.freeRoam&&regionalMorning(state.regional),canteenServing(state));
     if (!titleMode && !this.county && (pos.x>COUNTY_EDGE-140 || [COUNTY.municipal,COUNTY.switchyard].some(p=>Math.hypot(p.x-pos.x,p.z-pos.z)<110))) this.county=createBellwether(this.scene,map=>{this.grading.uniforms.countyReflectance.value=map;});
     this.county?.update(state,!!input.horn,windAt(climate,state.time),climate.season);
     const speed = vehicle ? Math.abs(vehicle.speed) : 0;

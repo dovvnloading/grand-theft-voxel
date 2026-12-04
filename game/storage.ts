@@ -83,5 +83,5 @@ export function storeCheckpoint(storage: SaveStorage, state: GameState, world: W
   }
   storage.setItem(prefix + '0', snapshot);
   recentCheckpoints.set(world,[snapshot,...valid.slice(0,2)]);
-  if (prefix !== MERCER_SAVE_PREFIX && prefix !== RATE_SAVE_PREFIX && prefix !== HIGH_WATER_REVIEW_PREFIX) storage.setItem(LAST_SHIFT_KEY, prefix);
+  if (shiftPrefixes.includes(prefix)) storage.setItem(LAST_SHIFT_KEY, prefix);
 }

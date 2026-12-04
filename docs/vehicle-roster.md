@@ -4,7 +4,7 @@
 
 This reference is generated from `game/vehicle-catalog.ts`, whose authored data lives in `game/vehicle-roster.ts`. The TypeScript catalogue is the source of truth; update this reference when the roster changes.
 
-The fleet contains **177 models**, **105 ambient-eligible models**, **72 reserved models**, **29 body families**, and **21 categories**. Of the ambient fleet, 101 models can appear in ordinary parking.
+The fleet contains **179 models**, **105 ambient-eligible models**, **74 reserved models**, **29 body families**, and **21 categories**. Of the ambient fleet, 101 models can appear in ordinary parking.
 
 ## Reading the tables
 
@@ -34,7 +34,7 @@ Traffic-only models: Quay Fuel Tanker (`quay-fuel`); Vesper Citybus (`vesper-cit
 | Motorcycle | 8 | 8 | 0 |
 | Taxi | 3 | 3 | 0 |
 | Commercial | 7 | 7 | 0 |
-| Transit | 4 | 4 | 0 |
+| Transit | 5 | 4 | 1 |
 | Utility | 8 | 2 | 6 |
 | Police | 8 | 0 | 8 |
 | Fire | 5 | 0 | 5 |
@@ -42,9 +42,9 @@ Traffic-only models: Quay Fuel Tanker (`quay-fuel`); Vesper Citybus (`vesper-cit
 | Rescue | 3 | 0 | 3 |
 | Tactical | 8 | 0 | 8 |
 | Military | 8 | 0 | 8 |
-| Mission | 14 | 0 | 14 |
+| Mission | 15 | 0 | 15 |
 | Event | 16 | 0 | 16 |
-| **Total** | **177** | **105** | **72** |
+| **Total** | **179** | **105** | **74** |
 
 ## Compact — 10 models
 
@@ -200,7 +200,7 @@ Traffic-only models: Quay Fuel Tanker (`quay-fuel`); Vesper Citybus (`vesper-cit
 | `ironwood-stakeside` | Ironwood Stakeside | `flatbed` | Traffic + parking | 24 / 86.4 | 2 | `freight`, `construction` | — | — |
 | `quay-fuel` | Quay Fuel Tanker | `tanker` | Traffic only | 23 / 82.8 | 2 | `fuel-run` | — | — |
 
-## Transit — 4 models
+## Transit — 5 models
 
 | Model ID | Name | Body | Ambient | Top speed (m/s / km/h) | Seats | Mission tags | Event tags | Response |
 | --- | --- | --- | --- | ---: | ---: | --- | --- | --- |
@@ -208,6 +208,7 @@ Traffic-only models: Quay Fuel Tanker (`quay-fuel`); Vesper Citybus (`vesper-cit
 | `crosstown-bus` | Crosstown Bus | `bus` | Traffic only | 24 / 86.4 | 24 | `transit` | — | — |
 | `ferry-connector` | Ferry Connector | `minibus` | Traffic + parking | 27 / 97.2 | 12 | `transit`, `escort` | — | — |
 | `hotel-shuttle` | Hotel Shuttle | `minibus` | Traffic + parking | 28 / 100.8 | 12 | `transit`, `escort` | — | — |
+| `bellwether-school-bus` | Bellwether District Bus | `minibus` | **Reserved** | 23 / 82.8 | 16 | `school-route` | — | — |
 
 ## Utility — 8 models
 
@@ -288,7 +289,7 @@ Traffic-only models: Quay Fuel Tanker (`quay-fuel`); Vesper Citybus (`vesper-cit
 | `field-ambulance` | Field Ambulance | `ambulance` | **Reserved** | 27 / 97.2 | 4 | `military-medical`, `disaster-relief` | — | — |
 | `garrison-fuel` | Garrison Fuel Truck | `tanker` | **Reserved** | 22 / 79.2 | 2 | `military-convoy` | — | — |
 
-## Mission — 14 models
+## Mission — 15 models
 
 | Model ID | Name | Body | Ambient | Top speed (m/s / km/h) | Seats | Mission tags | Event tags | Response |
 | --- | --- | --- | --- | ---: | ---: | --- | --- | --- |
@@ -297,6 +298,7 @@ Traffic-only models: Quay Fuel Tanker (`quay-fuel`); Vesper Citybus (`vesper-cit
 | `breakwater-freight` | Breakwater Freight Van | `van` | **Reserved** | 25 / 90.0 | 2 | `m02` | — | — |
 | `rival-courier` | Rival Courier | `coupe` | **Reserved** | 40 / 144.0 | 2 | `m02` | — | — |
 | `lou-panel` | Lou’s Panel Van | `van` | **Reserved** | 25 / 90.0 | 2 | `m02` | — | — |
+| `dispatch-pool-89` | Vesper Dispatch Pool Car | `sedan` | **Reserved** | 29 / 104.4 | 4 | `carbon-copy` | — | — |
 | `crown-armored-cash` | Crown Armored Cash Truck | `armored` | **Reserved** | 25 / 90.0 | 3 | `cash-transfer`, `heist` | — | — |
 | `crown-limousine` | Crown Limousine | `limousine` | **Reserved** | 32 / 115.2 | 8 | `motorcade`, `vip-escort` | — | — |
 | `prison-bus` | County Prison Bus | `bus` | **Reserved** | 23 / 82.8 | 28 | `prisoner-transfer` | — | — |

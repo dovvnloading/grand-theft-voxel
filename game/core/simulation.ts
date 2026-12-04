@@ -14,7 +14,7 @@ import { regionalObjective, regionalPrompt, stepRegional, useRegional } from './
 import { regionalBeat, freshRegional } from '../regions/chapter';
 import { playableWorld, COACH_ID, COUNTY_EDGE, COUNTY_ROADS, countyDrivingSurface, countyOpen, countySurface, openCountyWorld, isCountyWorld } from '../bellwether';
 import { streamCountyResidents } from './county-residents';
-import { countyCruiseSpeed, COUNTY_FLEET_LIMIT, isCountyFleetCar } from './county-vehicles';
+import { busStopSpeed, countyCruiseSpeed, COUNTY_FLEET_LIMIT, isCountyFleetCar } from './county-vehicles';
 import { newCounty, countySnapshot, rememberParked, countyPrompt, countyInteract, countyObjective, farmWorking, stepCounty, stepCoach, populateCounty } from './bellwether';
 import { APRON, CIRCUIT, PUMP_STOP, RELAY, SHOP_RETURN, TEST_CAR, TEST_DONE } from '../siren-test';
 import type { Checkpoint, Collider, DamageSource, GameEvent, GameInput, GameState, MissionStage, Objective, Vec2, VehicleKind, VehicleCollisionSurface, VehicleRole, VehicleSnapshot, VehicleSpec, VehicleState, ViewBounds, WorldDefinition } from './types';
@@ -1387,13 +1387,17 @@ function aiInput(s: GameState, car: VehicleState, dt: number, w: WorldDefinition
   let target = car.route[Math.min(car.routeIndex, car.route.length - 1)];
   let skipped = 0;
   const ruralSpeed=car.role==='traffic'?countyCruiseSpeed(car.id):undefined;
-  while (distance(car, target) < (ruralSpeed ? Math.min(6,ruralSpeed*.72) : car.role === 'traffic' ? 8 : 10) && skipped++ < car.route.length) {
+  let stopSpeed=ruralSpeed===undefined?undefined:busStopSpeed(s,car);
+  while (stopSpeed===undefined && distance(car, target) < (ruralSpeed ? Math.min(6,ruralSpeed*.72) : car.role === 'traffic' ? 8 : 10) && skipped++ < car.route.length) {
     if (car.role !== 'traffic' && car.routeIndex === car.route.length - 1) break;
     car.routeIndex = car.role === 'traffic' ? (car.routeIndex + 1) % car.route.length : Math.min(car.routeIndex + 1, car.route.length - 1);
     target = car.route[car.routeIndex];
+    if(ruralSpeed!==undefined)stopSpeed=busStopSpeed(s,car);
   }
+  if(stopSpeed===0){car.stuckTimer=0;car.reverseTimer=0;c.brake=1;return c;}
   const turn = angleDelta(Math.atan2(target.x - car.x, -(target.z - car.z)), car.heading); c.steer = clamp(turn * 1.65, -1, 1);
   let desiredSpeed = (rival ? 14 : car.role === 'police' ? 20 : ruralSpeed ?? 10.5) * clamp(1 - Math.abs(turn) * 0.45, 0.28, 1);
+  if(stopSpeed!==undefined)desiredSpeed=Math.min(desiredSpeed,stopSpeed);
   if (car.role === 'police' && car.routeIndex === car.route.length - 1 && distance(car, target) < 5) desiredSpeed = 2;
   if (rival && freight && distance(car, freight) < 7) desiredSpeed = Math.min(8, freight.speed + 1);
   const fx = Math.sin(car.heading), fz = -Math.cos(car.heading), spec = vehicleSpec(car);
@@ -1413,7 +1417,15 @@ function aiInput(s: GameState, car: VehicleState, dt: number, w: WorldDefinition
       desiredSpeed = Math.min(desiredSpeed, Math.max(car.role === 'police' ? 4 : 0, ahead - clearance - .75) * 2);
     }
   }
-  if (!s.player.vehicleId && car.role === 'traffic' && distanceToVehicle(s.player, car) < 4) desiredSpeed = 0;
+  if (!s.player.vehicleId && car.role === 'traffic' && distanceToVehicle(s.player, car) < 4) {
+    const dx=s.player.x-car.x,dz=s.player.z-car.z;
+    // A person beside a stopped vehicle can stand on the pavement without holding the whole lane.
+    const sweep=Math.min(1.1,Math.abs(turn)*spec.length*.28);
+    if(dx*fx+dz*fz>=-spec.length*.5 && Math.abs(dx*fz-dz*fx)<spec.width*.5+.82+sweep)desiredSpeed=0;
+  }
+  if(car.role==='traffic' && desiredSpeed<.75 && car.speed<.9){
+    car.stuckTimer=0;car.reverseTimer=0;c.brake=1;return c;
+  }
   const forwardSpeed = car.vx * fx + car.vz * fz; c.throttle = forwardSpeed < desiredSpeed ? 0.75 : 0; c.brake = forwardSpeed > desiredSpeed + 2 ? 0.65 : 0;
   car.stuckTimer = car.speed < 1 ? car.stuckTimer + dt : 0;
   if (car.stuckTimer > 2.4) { car.reverseTimer = 1.15; car.stuckTimer = 0; }
@@ -1950,7 +1962,7 @@ export function stepGame(s: GameState, input: GameInput, dt: number, w: WorldDef
     s.recoveryTimer = 1.8; s.recoveryReason = 'delivery_lost';
     emit(s, 'recovery', 'p00_delivery_lost', { text: 'The Aster is disabled. Returning to the last checkpoint.' }); return;
   }
-  if(isCountyWorld(w))streamCountyResidents(s);
+  if(isCountyWorld(w))streamCountyResidents(s,w);
   const wasInside = !!s.safehouse.inside, wasRiding = !!s.county.ride;
   if (input.interact && !s.interactHeld) interact(s, w); s.interactHeld = input.interact;
   if (s.safehouse.inside) { moveIndoors(s, input, dt); return; }

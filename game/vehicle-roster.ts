@@ -261,6 +261,7 @@ export const VEHICLE_ROSTER: VehicleDefinition[] = [
   reserved('municipal-tractor', 'Municipal Tractor', 'tractor', [16, 6, 4.4], { color: 0xb49b4c, variant: 2, livery: 'utility', roof: 'beacon', lightbar: 'amber', missions: ['groundskeeping'] }),
   reserved('heavy-hauler', 'Heavy Hauler', 'flatbed', [22, 6.8, 9.4], { category: 'mission', variant: 5, axles: 3, width: 2.65, mass: 6.5, color: 0x8d7152, missions: ['heavy-haul', 'military-convoy'] }),
   reserved('intercity-coach', 'Intercity Coach', 'bus', [28, 7.4, 10], { category: 'mission', variant: 4, axles: 3, seats: 40, mass: 6.3, color: 0x9aa5a0, livery: 'transit', missions: ['transit-charter'], events: ['festival'] }),
+  reserved('bellwether-school-bus', 'Bellwether District Bus', 'minibus', [23, 7.6, 6.6], { color: 0xd9a037, accent: 0x3e3933, livery: 'transit', width: 2.32, height: 2.74, seats: 16, missions: ['school-route'] }),
   // Closed-course/event fleet. No event activates itself merely because its assets exist.
   reserved('vandal-circuit', 'Vandal Circuit', 'sport', [47, 23, 4.3], { category: 'event', variant: 2, color: 0xa94433, livery: 'racing', grip: 10.5, events: ['street-circuit', 'track-day'] }),
   reserved('kestrel-endurance', 'Kestrel Endurance', 'sport', [49, 23.5, 4.5], { category: 'event', variant: 4, color: 0x598e82, livery: 'racing', grip: 10.2, events: ['track-day'] }),

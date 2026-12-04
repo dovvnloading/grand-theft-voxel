@@ -15,6 +15,9 @@ import { availableStations } from '../game/radio-content';
 import { cityContactPoint, cityContract, contractsForStage } from '../game/city-activities';
 import { canStoreCar } from '../game/core/safehouse';
 import { regionalPrompt } from '../game/core/regional-campaign';
+import { stoppedForPassengers, canteenServing } from '../game/core/county-vehicles';
+import { BUS_SERVICES } from '../game/regions/transit';
+import { CHAPTER_SAVE_PREFIX, REGIONAL_REVIEW_PREFIX, loadCurrentShift, storeCheckpoint } from '../game/storage';
 import { readFileSync } from 'node:fs';
 
 function initial(){
@@ -55,6 +58,80 @@ function atBeat(beat:Beat){
   const s=initial();s.regional={...freshRegional(),beat,saleStarted:true,sale:'shutter',copies:true};
   return s;
 }
+test('a regional review checkpoint leaves the player’s selected Continue slot intact',()=>{
+  const rows=new Map<string,string>();
+  const storage={getItem:(key:string)=>rows.get(key)??null,setItem:(key:string,value:string)=>{rows.set(key,value);}};
+  const story=atBeat('confession');captureCheckpoint(story,WORLD);
+  storeCheckpoint(storage,story,WORLD,CHAPTER_SAVE_PREFIX);
+  const review=atBeat('home');captureCheckpoint(review,WORLD);
+  storeCheckpoint(storage,review,WORLD,REGIONAL_REVIEW_PREFIX);
+  assert.ok(rows.has(REGIONAL_REVIEW_PREFIX+'0'));
+  assert.equal(rows.get('low-water:last-shift'),CHAPTER_SAVE_PREFIX);
+  const resumed=loadCurrentShift(storage,WORLD);
+  assert.equal(resumed.prefix,CHAPTER_SAVE_PREFIX);assert.equal(resumed.state?.regional?.beat,'confession');
+});
+test('the reopening morning sends a real district bus across Cut Creek to the company houses and school turnout',()=>{
+  const watcher={x:1390.5,z:-757};
+  for(const beat of ['home','confession','paper'] as const){
+    const s=atBeat(beat);position(s,watcher,false);s.time=431.6;
+    for(let i=0;i<50;i++)stepGame(s,EMPTY_INPUT,FIXED_STEP,WORLD);
+    const bus=s.vehicles.find(v=>v.id==='upper-school');
+    if(beat!=='confession'){assert.equal(bus,undefined);continue;}
+    assert.ok(bus);assert.equal(bus.modelId,'bellwether-school-bus');
+    const firstZ=bus.z;for(let i=0;i<180;i++)stepGame(s,EMPTY_INPUT,FIXED_STEP,WORLD);
+    assert.ok(bus.z<firstZ-8 && bus.health===100,'northbound on the reopened deck');
+    const duty=BUS_SERVICES.find(d=>d.id===bus.id)!;
+    const company=duty.points.findIndex(p=>p.x===1379&&p.z===-1060),school=duty.points.findIndex(p=>p.x===1495&&p.z===-1632);
+    assert.ok(company>=0 && school>company);
+    assert.ok(duty.points.every(p=>Math.hypot(p.x-1328,p.z+1132)>28),'service bypasses the derelict garage');
+  }
+});
+test('traffic holds for a pedestrian on the bridge and resumes when the crossing is clear',()=>{
+  const s=atBeat('confession');
+  position(s,{x:1395.43,z:-794},false);
+  for(let i=0;i<60*10;i++)stepGame(s,EMPTY_INPUT,FIXED_STEP,WORLD);
+  const bus=s.vehicles.find(v=>v.id==='upper-school')!;
+  assert.ok(bus && bus.z>s.player.z+3 && bus.z<s.player.z+10 && bus.speed<.5);
+  assert.equal(s.player.health,100);
+  const stoppedAt=bus.z;
+  Object.assign(s.player,{x:1390.2});
+  for(let i=0;i<60*4;i++)stepGame(s,EMPTY_INPUT,FIXED_STEP,WORLD);
+  assert.ok(bus.z<stoppedAt-8 && bus.health===100);
+});
+test('both school bus curbs allow a full stop and a clean departure',()=>{
+  const duty=BUS_SERVICES.find(b=>b.id==='upper-school')!;
+  for(const stop of duty.stops){
+    const s=atBeat('confession'),{curb,seconds}=stop;
+    const index=duty.points.findIndex(p=>p.x===curb.x&&p.z===curb.z);
+    const distance=duty.points.slice(1,index+1).reduce((total,p,i)=>total+Math.hypot(p.x-duty.points[i].x,p.z-duty.points[i].z),0);
+    s.time=(distance-26)/duty.speed;position(s,{x:curb.x,z:curb.z+7},false);
+    let held=0,departed=false;
+    for(let i=0;i<60*28;i++){
+      stepGame(s,EMPTY_INPUT,FIXED_STEP,WORLD);
+      const bus=s.vehicles.find(v=>v.id===duty.id);if(!bus)continue;
+      const elapsed=stoppedForPassengers(bus,s.time);
+      if(elapsed!==undefined)held=Math.max(held,elapsed);
+      if(held>seconds-.1 && Math.hypot(bus.x-curb.x,bus.z-curb.z)>8 && bus.health===100){departed=true;break;}
+    }
+    assert.ok(departed,'bus leaves the curb at '+curb.x+','+curb.z+' after '+held+' seconds');
+  }
+});
+test('the works coach brakes at the canteen, lets its crew out, and clears the turn under its own power',()=>{
+  const s=atBeat('home');position(s,{x:385,z:-973},false);s.time=367;
+  let stopX=0,actualHold=0,departed=false,open=false;
+  for(let i=0;i<1500;i++){
+    stepGame(s,EMPTY_INPUT,FIXED_STEP,WORLD);
+    const bus=s.vehicles.find(v=>v.id==='north-works');if(!bus)continue;
+    const held=stoppedForPassengers(bus,s.time);
+    if(held!==undefined){stopX=bus.x;actualHold=Math.max(actualHold,held);open ||= canteenServing(s);}
+    if(actualHold>7 && bus.x>stopX+7){departed=true;break;}
+  }
+  assert.ok(actualHold>7 && Math.abs(stopX-377)<2 && open,'coach holds the marked curb while the counter opens: '+[actualHold,stopX,open]);
+  const coach=s.vehicles.find(v=>v.id==='north-works');
+  assert.ok(departed,'rear of the coach clears the boarding area: '+[coach?.x,coach?.z,coach?.speed,coach?.routeIndex]);
+  const crew=s.crowd.filter(p=>p.id.startsWith('county-clockhouse-'));
+  assert.equal(crew.length,2);assert.ok(crew.every(p=>p.health===100 && p.z> -974),'crew reach the canteen pavement');
+});
 for(const saleFirst of [false,true])test('M17 separates the evidence and freight threads, freight first = '+saleFirst,()=>{
   let s=initial();
   assert.equal(objectiveFor(s,WORLD).mission,'M17');

@@ -4,11 +4,46 @@ import type { Fixture } from '../regions/streetscape';
 export function dressFixture(batch:CityBatch,f:Fixture,plate:(text:string,x:number,y:number,z:number,w:number)=>void){
  const b=batch.box.bind(batch),{x,z,width:w,depth:d,height:h,ink:c}=f;
  switch(f.kind){
+ case 'market-stall':
+   b(c,x,h*.51,z,w*.96,h*.92,d*.93,0,0,Finish.weatherboard);
+   b(0x565b4e,x,h,z,w,.13,d,0,0,Finish.steel);break;
+ case 'mailbox':
+   b(0x795f47,x,.47,z,.15,.92,.17);b(c,x,.98,z,w,.32,d);
+   b(0xac5748,x+w*.52,1.13,z+.06,.07,.24,.12);break;
+ case 'oil-tank':
+   for(const dx of [-.32,.32])b(0x545a51,x+dx*w,.27,z,.16,.54,d*.8);
+   b(c,x,.51,z,w,.45,d*.85);b(c,x,.91,z,w, .51,d,0,0,Finish.steel);
+   b(c,x,1.28,z,w*.96,.35,d*.88);b(0x59645a,x+w*.32,1.53,z,.28,.17,.26);break;
+ case 'clothesline':
+   for(const side of [-1,1])b(0x76664e,x+side*w*.48,h/2,z,.13,h,.13);
+   b(0x716e5b,x,h-.11,z,w*.97,.046,.05);
+   for(let i=0;i<4;i++)b([0xc8ba94,0x829a9d,0xbfa79a,0xd2cdad][i],x-w*.3+i*w*.19,h-.53+(i%2)*.13,z,.7,.8-(i%2)*.22,.07);
+   break;
+ case 'schoolyard':
+   b(c,x,.006,z,w,.10,d,0,0,Finish.asphalt);
+   for(const side of [-1,1]){
+     b(0xd4caa3,x+side*(w/2-1),.07,z,.13,.027,d-2,0,0,Finish.roadPaint);
+     b(0xd4caa3,x,.07,z+side*(d/2-1),w-2,.027,.14,0,0,Finish.roadPaint);
+     const baseline=z+side*(d/2-.7);
+     b(0x75796f,x,h/2,baseline,.2,h,.2);b(0xd5d0b5,x,h-.2,baseline-side*.29,1.86,.94,.14);
+     b(0x9b6243,x,h-.49,baseline-side*.58,.53,.095,.44);
+     for(const edge of [-1,1])b(0xd4caa3,x+edge*2,.07,z+side*(d/2-2.6),.12,.026,3.1,0,0,Finish.roadPaint);
+     b(0xd4caa3,x,.07,z+side*(d/2-4.1),4,.026,.12,0,0,Finish.roadPaint);
+   }
+   b(0xd4caa3,x,.07,z,w-2,.026,.13,0,0,Finish.roadPaint);break;
+ case 'flagpole':
+   b(c,x,h/2,z,.18,h,.18);b(0x667d86,x+.72,h-.65,z,1.38,.78,.075);
+   b(0xc8b994,x+.72,h-.62,z+.044,.4,.3,.024);
+   b(0x9c9684,x,.15,z,.72,.3,.72);break;
  case 'apron':b(c,x,.012,z,w,.095,d,0,0,Finish.setts);for(const k of [-1,0,1])b(0xb3ac94,x+k*w*.25,.067,z,.16,.013,d*.67,0,0,Finish.roadPaint);break;
  case 'parcel':b(c,x,.001,z,w,.093,d,0,0,Finish.paving);for(let i=0;i<3;i++)b(0x7b8056,x-w*.32+i*w*.3,.16,z,.55,.22,d*.7,0,0,Finish.foliage);break;
  case 'stream':b(c,x,.01,z,w,.12,d);for(const s of [-1,1])b(0x848a63,x+s*w*.48,.09,z,.57,.19,d);break;
  case 'bench':b(c,x,.53,z,w,.27,d);for(const k of [-1,1])b(0x545e54,x+k*w*.38,.25,z,.25,.52,d*.83);b(c,x,.88,z+d*.4,w,.45,.13);break;
- case 'fence':for(let dx=-w/2;dx<=w/2;dx+=2.7)b(c,x+dx,h/2,z,.17,h,.19);for(const y of [.38,h-.2])b(c,x,y,z,w,.17,.17);break;
+ case 'fence':{
+   const alongX=w>=d,length=Math.max(w,d),spans=Math.ceil(length/2.7);
+   for(let i=0;i<=spans;i++){const t=length*(i/spans-.5);b(c,x+(alongX?t:0),h/2,z+(alongX?0:t),.17,h,.19);}
+   for(const y of [.38,h-.2])b(c,x,y,z,alongX?w:.17,.17,alongX?.17:d);break;
+ }
  case 'trolley':b(0x52635f,x,.28,z,w,.3,d);for(const k of [-1,1])b(c,x+k*w*.42,.88,z,.17,1.32,d);b(c,x,1.48,z+d*.42,w,.23,.24);b(0x96967c,x,.72,z,w*.75,.62,d*.56);break;
  case 'boiler':
    b(c,x,h*.48,z,w,h*.95,d,0,0,Finish.steel,[.85,.85,0,0]);for(const y of [.16,.48,.78,.98])b(0x596761,x,h*y,z,w+.35,.2,d+.36);

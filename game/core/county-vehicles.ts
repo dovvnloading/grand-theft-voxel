@@ -1,5 +1,7 @@
 import { at } from '../regions/atlas';
-import { REGIONS,regionAt } from '../regions/world';
+import { regionAt, REGIONS, stageForChapter } from '../regions/world';
+import { chapterNumber } from '../regions/chapter';
+import { BUS_SERVICES, UPPER_HAUL_LOOP } from '../regions/transit';
 import { COUNTY_ROADS } from '../bellwether';
 import { COUNTY_PARKING } from '../county-businesses';
 import type { GameState, Vec2, VehicleState } from './types';
@@ -58,22 +60,58 @@ const urbanCircuits=[
   ['charter-fare','crown-regent',868,-2462,1140,-2120,10],['charter-hotel','hotel-shuttle',1140,-2840,1410,-2588,8],['charter-courts','mica-lx',1546,-2348,1690,-2120,9]
 ] as const;
 const regionalTraffic=urbanCircuits.flatMap(([id,model,x,z,x2,z2,speed],i)=>{
-  const pts=[at(x,z),at(x2,z),at(x2,z2),at(x,z2)];return [local(id,model,pts,2.0,false,.18,speed),local(id+'-return',i%2?'crown-regent':'union-panel',pts,2,true,.62,speed*.88)];
+  const pts=[at(x,z),at(x2,z),at(x2,z2),at(x,z2)],back=local(id+'-return',i%2?'crown-regent':'union-panel',pts,2,true,.62,speed*.88);
+  return id==='north-works'?[back]:[local(id,model,pts,2.0,false,.18,speed),back];
 });
-const upperRoad=REGIONS[1].roads.find(r=>r.name==='School Bus Road')!;
-regionalTraffic.push(local('upper-school','ferry-connector',upperRoad.nodes,2,false,.23,7.2));
+regionalTraffic.push(local('upper-feed-haul','ironwood-stakeside',UPPER_HAUL_LOOP,1.5,false,.23,7));
+const serviceCards=new Map(BUS_SERVICES.map(service=>{
+  const duty=local(service.id,service.model,service.points,service.lane,false,0,service.speed);
+  regionalTraffic.push(duty);
+  const indexOf=(p:Vec2)=>service.points.findIndex(n=>n.x===p.x && n.z===p.z);
+  const first=indexOf(service.firstApproach.landmark),ends=duty.route.ends;
+  const firstDistance=(first===0?0:ends[first-1])-service.firstApproach.leadIn;
+  return [service.id,{service,firstDistance,stops:new Map(service.stops.map(stop=>[indexOf(stop.curb),stop.seconds]))}] as const;
+}));
+const regionalStages=new Map(regionalTraffic.map(duty=>{
+  const id=serviceCards.get(duty.id)?.service.region??regionAt(duty.route.nodes[0])?.id;
+  return [duty.id,REGIONS.findIndex(r=>r.id===id)+1] as const;
+}));
 const allTraffic=[...COUNTY_TRAFFIC,...regionalTraffic];
 const duties=new Map(allTraffic.map(duty=>[duty.id,duty]));
 export const countyCruiseSpeed=(id:string)=>duties.get(id)?.speed;
+const layovers=new WeakMap<VehicleState,{index:number;started:number;until:number}>();
+/** A stopped bus keeps its lane, brake lamps and collision body while its passengers use the curb. */
+export function busStopSpeed(s:GameState,car:VehicleState):number|undefined {
+  const service=serviceCards.get(car.id);
+  if(!service || car.driver!=='traffic')return;
+  const seconds=service.stops.get(car.routeIndex),last=layovers.get(car);
+  if(!seconds){if(last)layovers.delete(car);return;}
+  if(last?.index===car.routeIndex)return s.time<last.until?0:undefined;
+  const remaining=distance(car,car.route[car.routeIndex]);
+  if(remaining>16)return;
+  if(remaining>1.2)return Math.min(service.service.speed,Math.max(.7,Math.sqrt(3.8*(remaining-1.2))));
+  if(car.speed<.55){
+    layovers.set(car,{index:car.routeIndex,started:s.time,until:s.time+seconds});
+    const fleet=pools.get(s.county);
+    if(car.id==='north-works' && fleet)fleet.canteenUntil=s.time+seconds+45;
+  }
+  return 0;
+}
+export function stoppedForPassengers(car:VehicleState,time:number) {
+  const stop=layovers.get(car);
+  return car.driver==='traffic' && car.health>0 && car.speed<.6 && stop && time<stop.until?time-stop.started:undefined;
+}
 const fleetIds=new Set([...duties.keys(),...COUNTY_PARKING.map(space=>space.id)]);
 export const isCountyFleetCar=(id:string)=>fleetIds.has(id);
 type FleetMemory={
   next:number; last:Vec2; stored:Map<string,VehicleState>;
   collected:Set<string>;
+  canteenUntil?:number;
   // Distance at game time zero for traffic sleeping outside the active district.
   offsets:Map<string,number>;
 };
 const pools=new WeakMap<GameState['county'],FleetMemory>();
+export const canteenServing=(s:GameState)=>s.time<(pools.get(s.county)?.canteenUntil??0);
 export function fleetVehicle(s:GameState,id:string) {
   return s.vehicles.find(v=>v.id===id) ?? pools.get(s.county)?.stored.get(id);
 }
@@ -115,23 +153,30 @@ export function streamCountyVehicles(s:GameState,spawn:Spawn) {
     if(car){pool!.stored.delete(id);active.add(id);}
     return car;
   }
+  const chapter=chapterNumber(s.regional),stage=stageForChapter(chapter);
   for(const duty of allTraffic){
     if(!absent(duty.id))continue;
     const saved=pool.stored.get(duty.id);
     if(saved && (saved.driver!=='traffic' || saved.health<=0)){
-      const car=wake(duty.id,duty.model,saved,saved.heading);
+      const car=wake(duty.id,saved.modelId,saved,saved.heading);
       if(car)Object.assign(car,saved);
       continue;
     }
-    const {length,ends,nodes}=duty.route;
-    const offset=pool.offsets.get(duty.id)??duty.phase*length;
+    if((regionalStages.get(duty.id)??0)>stage || duty.id==='upper-school' && (chapter!==21 || s.city.freeRoam))continue;
+    const {length,ends,nodes}=duty.route,card=serviceCards.get(duty.id);
+    let offset=pool.offsets.get(duty.id)??duty.phase*length;
+    if(card && !pool.offsets.has(duty.id) && distance(s.player,card.service.firstApproach.landmark)<63)
+      offset=card.firstDistance-s.time*duty.speed;
     const along=((offset+s.time*duty.speed)%length+length)%length;
     const leg=ends.findIndex(end=>end>along),next=(leg+1)%nodes.length,a=nodes[leg],b=nodes[next];
     const t=1-(ends[leg]-along)/distance(a,b);
     const p={x:a.x+(b.x-a.x)*t,z:a.z+(b.z-a.z)*t},heading=Math.atan2(b.x-a.x,a.z-b.z);
     const car=wake(duty.id,duty.model,p,heading);
-    if(car)Object.assign(car,{driver:'traffic',role:'traffic',speed:duty.speed,
-      health:saved?.health??100,vx:Math.sin(heading)*duty.speed,vz:-Math.cos(heading)*duty.speed,route:nodes,routeIndex:next});
+    if(car){
+      if(card)pool.offsets.set(duty.id,offset);
+      Object.assign(car,{driver:'traffic',role:'traffic',speed:duty.speed,
+        health:saved?.health??100,vx:Math.sin(heading)*duty.speed,vz:-Math.cos(heading)*duty.speed,route:nodes,routeIndex:next});
+    }
   }
   for(const space of COUNTY_PARKING){
     if(!absent(space.id))continue;

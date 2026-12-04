@@ -1017,7 +1017,18 @@ export function createVehicleMesh(kind: VehicleMeshKind, color?: number, modelId
           part(trim, side * (w * .465 + .03), h * .66, -l * .455, .06, .05, .05);
           part(darker, side * (w * .465 + .08), h * .6, -l * .455, .07, .32, .1);
         }
-        part(darker, 0, h + .04, 0, w * .92, .1, l * .91);
+        const school = definition.id === 'bellwether-school-bus';
+        part(school ? white : darker, 0, h + .04, 0, w * .92, .1, l * .91);
+        if (school) {
+          for (const side of [-1, 1]) {
+            part(rubber, side * w * .48, h * .57, 0, .055, .09, l * .88);
+            part(rubber, side * w * .48, h * .39, 0, .055, .10, l * .88);
+            for (const end of [-1, 1]) {
+              part(taillight, side * w * .38, h * .93, end * l * .478, .16, .14, .09);
+              part(amber, side * w * .27, h * .93, end * l * .478, .16, .14, .09);
+            }
+          }
+        }
         for (let vent = -1; vent <= 1; vent++) part(accent, 0, h + .12, vent * l * .23, w * .48, .12, l * .1);
         roofY = h + .2;
         break;

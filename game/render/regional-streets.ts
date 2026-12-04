@@ -1,8 +1,8 @@
 import * as THREE from 'three';
-import { fixtures } from '../regions/streetscape';
+import { fixtures, MARKET_STALLS } from '../regions/streetscape';
 import { dressFixture } from './regional-fixtures';
 import { exchangeWater, viaductDirections, viaductTurn } from './exchange-viaduct';
-import { CityBatch } from './city';
+import { CityBatch, glowTexture } from './city';
 import { Finish, type CityUniforms } from './city-surfaces';
 import { at, gap, type Lot, type Region, type Road } from '../regions/atlas';
 import { REGIONS, GATEWAYS, regionById } from '../regions/world';
@@ -10,7 +10,40 @@ import type { Vec2 } from '../core/types';
 
 type Draw=(batch:CityBatch,group:THREE.Group)=>void;
 interface Tile {x:number;z:number;draw:Draw[];group?:THREE.Group}
+interface ShopHours { body:THREE.Group; screen:THREE.Group; counter:THREE.Group; closed:THREE.Group; id:string }
 const SIZE=128;
+function counterHours(l:Lot,block:THREE.Group):ShopHours {
+  const body=new THREE.Group(),screen=new THREE.Group(),counter=new THREE.Group(),closed=new THREE.Group();
+  const width=l.id==='north-canteen'?5.7:22, height=2.16;
+  body.position.set(l.x+(l.id==='north-canteen'?3:0),3.05,l.z+l.front*(l.depth/2+.43));
+  body.add(counter,screen,closed);block.add(body);
+  const slat=new THREE.MeshStandardMaterial({color:0x63726c,roughness:.82}),edge=new THREE.MeshStandardMaterial({color:0x353f3e});
+  const lamp=new THREE.MeshBasicMaterial({color:l.id==='north-canteen'?0xe9b676:0xb8b18b});
+  const box=(g:THREE.Group,m:THREE.Material,x:number,y:number,z:number,w:number,h:number,d:number)=>{
+    const part=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),m);part.position.set(x,y,z);g.add(part);
+  };
+  box(counter,lamp,0,-height*.44,0,width,height*.78,.12);
+  if(l.id==='north-canteen'){
+    // The outward edge of the serving hatch is visible over the awning from the street camera.
+    box(counter,lamp,0,.14,l.front*2.52,width+.35,.18,.29);
+  }else{
+    const produce=[0xb45e36,0x81954d,0xbd9b55].map(color=>new THREE.MeshStandardMaterial({color,roughness:.9}));
+    for(const stall of MARKET_STALLS){
+      const x=stall.x-body.position.x,z=stall.z-body.position.z;
+      box(closed,slat,x,-1.86,z,7.36,.20,2.32);
+      for(let i=-3;i<=3;i++)box(closed,edge,x+i,-1.74,z,.07,.035,2.23);
+      for(let i=0;i<3;i++){
+        const bin=x+(i-1)*2.22;
+        box(counter,edge,bin,-1.86,z,2.10,.21,1.6);
+        box(counter,produce[i],bin,-1.66,z,1.86,.29,1.38);
+      }
+    }
+  }
+  for(let x=-width/2+1.25;x<width/2;x+=2.5)box(counter,edge,x,-height*.44,l.front*.10,.12,height*.82,.12);
+  for(let row=0;row<7;row++)box(screen,slat,0,-(row+.5)*height/7,l.front*.23,width,height/7-.034,.13);
+  box(screen,edge,0,-height,l.front*.24,width+.08,.11,.17);
+  return {body,screen,counter,closed,id:l.id};
+}
 function lettering(group:THREE.Group,text:string,x:number,y:number,z:number,width:number,ink='#f7ebc8',ground='#24423d',front=1,pitch=.70){
   const canvas=document.createElement('canvas');canvas.width=768;canvas.height=112;
   const ctx=canvas.getContext('2d')!;ctx.fillStyle=ground;ctx.fillRect(0,0,768,112);
@@ -47,26 +80,68 @@ function frontage(batch:CityBatch,g:THREE.Group,l:Lot,r:Region){
       b(0x534d46,x-w*.32,h+7.45,z-f*d*.25,2,.45,2);
     }else b(0x818b87,x-w*.22,h+1.05,z,3.4,1.8,2.3,0,0,Finish.steel);
   }else if(l.form==='terrace'||l.form==='court'||l.form==='cottage'){
-    const roof=coast?0x677f80:0x665c53;
+    const companyHouse=/^upper-(clay|company)\d+$/.test(l.id);
+    const roof=companyHouse?[0x79685b,0x62766e,0x775b51,0x66727b][n%4]:coast?0x677f80:0x665c53;
     b(roof,x,h+.85,z,w+1,1.5,d+1,0,0,wood?Finish.zinc:Finish.slate,[.38,.92,0,0]);
     const bays=Math.max(2,Math.floor(w/6));
     for(let i=0;i<bays;i++){
       const px=x-w/2+(i+.5)*w/bays;
-      b(0xb9a78c,px,2.6,face+f*.94,w/bays-1,.23,2.1);
+      b(companyHouse?[0xafac87,0x9b7367,0x87998c,0xb9a78c][(n+i)%4]:0xb9a78c,px,2.6,face+f*.94,w/bays-1,.23,2.1);
       b(0x716b5b,px-w/bays*.32,1.35,face+f*1.7,.2,2.5,.2);
       if(i%2===0)b(0x82543e,px,h+1.7,z-f*d*.2,1.1,2.5,1.3,0,0,Finish.brick);
     }
     if(l.form==='court')b(0x736c60,x,h+2.05,z,Math.max(3,w*.25),2.5,d*.44,0,0,Finish.brick);
+    if(companyHouse){
+      b(0xa99c82,doorX,.025,face+f*2.1,1.37,.09,4.15,0,0,Finish.paving);
+      const gardenX=x+(n%2?3.5:-3.5);
+      b(0x645a42,gardenX,.12,face+f*.97,2.55,.21,.74,0,0,Finish.weatherboard);
+      for(let i=0;i<3;i++)b([0x9e824d,0x8f9564,0xb28b68][(n+i)%3],gardenX-.75+i*.72,.30,face+f*.97,.51,.29,.47,0,0,Finish.foliage);
+    }
+  }else if(l.id==='winter-school'){
+    b(0x64726a,x,h+1.4,z,w+.9,2.2,d+.75,0,0,Finish.slate,[.94,.20,0,0]);
+    b(0x826450,x-w*.34,h+2.35,z-3,1.35,3.6,1.5,0,0,Finish.brick);
+    b(0xb2a384,x,3.35,face+.73,5.1,.38,2.1,0,0,Finish.limestone);
+    b(0x586b60,x,3.79,face+.71,5.5,.53,2.45,0,0,Finish.copper,[.85,.38,0,0]);
+    for(const side of [-1,1]){
+      b(0xb5ab92,x+side*2.17,1.69,face+1.58,.39,3.28,.4);
+      for(let i=0;i<3;i++){
+        const xx=x+side*(4.3+i*2.75);
+        b(0x666e60,xx,2.69,face+.21,2.02,2.43,.24,0,0,Finish.sash);
+        b(0xc4ba98,xx,1.45,face+.34,2.25,.19,.39);
+      }
+    }
+    b(0xc4bea8,x,.13,face+1.7,5.4,.25,2.6,0,0,Finish.limestone);
+  }else if(l.id==='north-canteen'){
+    b(0x8f9c8d,x,3.2,face+f*1.44,w*.88,.32,2.86,0,0,Finish.zinc);
+    b(0x405d50,x,3.12,face+f*2.86,w*.91,.31,.20);
+    b(0x75695d,x-3.9,h+1.04,z+1,2.8,1.6,1.9,0,0,Finish.steel);
+    b(0x787d70,x-3.9,h+2.25,z+1,.94,1.05,.88,0,0,Finish.zinc);
+    b(0x555c54,x-3.9,h+2.83,z+1,1.55,.20,1.45);
+    for(const offset of [2.1,3.7])b(0x9b9c8e,x+offset,h+.68,z+1.3,.91,.76,.91,0,0,Finish.zinc);
   }else if(l.form==='bank'||l.form==='hospital'){
     b(paint,x,h+2.8,z,w*.69,5.2,d*.69,0,0,Finish.civicStone,undefined,true);
     b(0x646f69,x,h+5.5,z,w*.70,.4,d*.70,0,0,Finish.roof);
     const canopy=w*.52;b(accent,x,3.7,face+f*2.8,canopy,.5,5.6,0,0,Finish.copper);
     for(const dx of [-1,1])b(0xcac3ae,x+dx*(canopy/2-.5),1.8,face+f*5.1,.56,3.6,.56);
-    if(l.form==='hospital'){b(0xe3d6bf,x+w*.32,5.6,face+f*.34,2.6,2.6,.28);b(0xa4413c,x+w*.32,5.6,face+f*.51,1.8,.48,.1);b(0xa4413c,x+w*.32,5.6,face+f*.51,.48,1.8,.1);}
+    if(l.form==='hospital'){b(0xe3d6bf,x+w*.32,5.6,face+f*.34,2.6,2.6,.28);b(0xa4413c,x+w*.32,5.6,face+f*.51,1.8,.48,.1);b(0xa4413c,x+w*.32,5.6,face+f*.51,.48,1.8,.1);
+      if(l.id==='north-hospital'){
+        const lamp=new THREE.MeshBasicMaterial({color:0xffdfa1});
+        const pool=new THREE.MeshBasicMaterial({map:glowTexture(),color:0xffdf9e,opacity:.49,transparent:true,blending:THREE.AdditiveBlending,depthWrite:false});
+        for(const side of [-1,1]){
+          const window=new THREE.Mesh(new THREE.BoxGeometry(2.6,1.5,.16),lamp);
+          window.position.set(x+side*3.1,1.72,face+f*.38);g.add(window);
+          const ground=new THREE.Mesh(new THREE.PlaneGeometry(9.4,7.7),pool);
+          ground.rotation.x=-Math.PI/2;ground.position.set(x+side*4.4,.16,face+f*6.8);g.add(ground);
+        }
+        b(0xffe2a8,x,3.64,face+f*5.73,canopy*.88,.18,.28,.78);
+        lettering(g,'EMERGENCY  •  OPEN',x,4.14,face+f*5.75,11.2,'#fff0c5','#793832',f,1);
+      }
+    }
   }else{
-    const sw=w*.87, count=Math.max(3,Math.round(sw/2)); 
+    const sw=l.id==='north-market'?7.3:w*.87, count=Math.max(3,Math.round(sw/2));
+    if(l.id==='north-market')b(0xa29780,x,.029,face+f*4.7,w+.8,.12,9.4,0,0,Finish.setts);
     for(let i=0;i<count;i++)b(i%2?0xd9c9a7:accent,x-sw/2+(i+.5)*sw/count,3.15,face+f*1.65,sw/count+.015,.34,3.3);
-    if(l.form==='market'||l.form==='arcade'){
+    if(l.form==='market'&&l.id!=='north-market'||l.form==='arcade'){
       for(let i=-1;i<=1;i++)b(0x5e6d61,x+i*w*.33,1.5,face+f*2.72,.22,3,.22);
       for(let i=0;i<5;i++)b([0xac6748,0x829059,0xb29158][i%3],x-w*.34+i*w*.13,.65,face+f*1.6,1.4,.7,.9,0,0,Finish.weatherboard);
     }
@@ -76,7 +151,7 @@ function frontage(batch:CityBatch,g:THREE.Group,l:Lot,r:Region){
     const plate=Math.min(w-1,Math.max(9,l.sign.length*.63)); 
     lettering(g,l.sign,x,industrial?h*.67:Math.min(h-.4,4.9),face+f*.34,plate,'#f3e7c8',coast?'#354e59':industrial?'#684736':'#354e46',f);
     // These were painted on pitched roofs for rail and waterfront traffic.
-    const roofNames:Record<string,string>={'north-market':'SISTERS • COVERED MARKET','north-clock':'FOUNDRY No. 3','salt-ice':'NETMARKET ICE','clay-depot':'COUNTY TRANSIT','charter-freight':'EXHIBITION • GOODS IN','charter-venue':'CHARTER EXHIBITION'};
+    const roofNames:Record<string,string>={'north-market':'SISTERS • COVERED MARKET','north-clock':'FOUNDRY No. 3','north-canteen':'SHIFT CANTEEN','salt-ice':'NETMARKET ICE','clay-depot':'COUNTY TRANSIT','charter-freight':'EXHIBITION • GOODS IN','charter-venue':'CHARTER EXHIBITION'};
     if(roofNames[l.id]){
       const label=roofNames[l.id],rw=Math.min(w*.86,Math.max(11,label.length*.8));
       const roofY=industrial&&(l.form==='mill'||l.form==='ice')?h+1.55:h+.51;
@@ -160,6 +235,7 @@ function waterCrossing(b:CityBatch, region:Region, roadX:number, near:number, fa
   }
 }
 export class RegionalStreets {
+ private shops=new Set<ShopHours>();
  private tiles=new Map<string,Tile>(); private loaded=new Set<Tile>();private stage=-1;private cx=Infinity;private cz=Infinity;
  private ground=new THREE.Group();
  private pressSheet?:THREE.Texture;
@@ -169,6 +245,7 @@ export class RegionalStreets {
    let t=this.tiles.get(k);if(!t){t={x:ix,z:iz,draw:[]};this.tiles.set(k,t);}t.draw.push(draw);
  }
  private clear(g:THREE.Group){
+   for(const shop of this.shops)if(shop.body.parent===g)this.shops.delete(shop);
    const materials=new Set<THREE.Material>();
    g.traverse(o=>{if(o instanceof THREE.Mesh){o.geometry.dispose();if(o instanceof THREE.InstancedMesh)o.dispose();for(const m of ([] as THREE.Material[]).concat(o.material))materials.add(m);if(o.customDepthMaterial)materials.add(o.customDepthMaterial);}});
    for(const m of materials){if('map' in m && m.map instanceof THREE.Texture && m.map!==this.pressSheet)m.map.dispose();m.dispose();}
@@ -210,7 +287,10 @@ export class RegionalStreets {
      if(r.id==='upper')base.box(0x626b4f,(minX+maxX)/2,-2.5,(minZ+maxZ)/2,maxX-minX+200,.3,maxZ-minZ,0,0,Finish.lawn);
      else base.box(r.id==='saltmere'?0x3f6470:0x435b5b,(minX+maxX)/2,-3.32,(minZ+maxZ)/2,maxX-minX+240,.2,maxZ-minZ+190);
      base.box(r.ground,(minX+maxX)/2,-.23,(minZ+maxZ)/2,maxX-minX,.38,maxZ-minZ,0,0,r.id==='upper'?Finish.lawn:Finish.paving);
-     r.roads.forEach(rd=>addRoad(rd,r));for(const l of r.lots)this.add(l.x,l.z,(b,g)=>frontage(b,g,l,r));
+     r.roads.forEach(rd=>addRoad(rd,r));for(const l of r.lots)this.add(l.x,l.z,(b,g)=>{
+       frontage(b,g,l,r);
+       if(l.id==='north-canteen'||l.id==='north-market')this.shops.add(counterHours(l,g));
+     });
      for(const f of fixtures(r))this.add(f.x,f.z,(b,g)=>{
        if(f.kind==='board')this.billboard(b,g,REGIONS.indexOf(r),f.x,f.z);
        else dressFixture(b,f,(text,x,y,z,w)=>lettering(g,text,x,y,z,w));
@@ -247,15 +327,21 @@ export class RegionalStreets {
    }
    base.build(this.ground);
  }
- update(p:Vec2,stage:number){
+ update(p:Vec2,stage:number,morning:boolean,canteenOpen:boolean){
    if(this.stage!==stage)this.rebuild(stage);
-   const cx=Math.floor(p.x/(SIZE/2)),cz=Math.floor(p.z/(SIZE/2));if(this.cx===cx&&this.cz===cz)return;
-   this.cx=cx;this.cz=cz;
-   const near=new Set<Tile>(),x=Math.floor(p.x/SIZE),z=Math.floor(p.z/SIZE);
-   for(let i=x-2;i<=x+2;i++)for(let j=z-2;j<=z+2;j++){const t=this.tiles.get(i+','+j);if(!t)continue;near.add(t);}
-   for(const t of this.loaded)if(!near.has(t)&&t.group){this.clear(t.group);this.scene.remove(t.group);t.group=undefined;}
-   for(const t of near)if(!t.group){const g=t.group=new THREE.Group(),b=new CityBatch(this.uniforms);for(const d of t.draw)d(b,g);b.build(g);this.scene.add(g);}
-   this.loaded=near;
+   const cx=Math.floor(p.x/(SIZE/2)),cz=Math.floor(p.z/(SIZE/2));
+   if(this.cx!==cx||this.cz!==cz){
+     this.cx=cx;this.cz=cz;
+     const near=new Set<Tile>(),x=Math.floor(p.x/SIZE),z=Math.floor(p.z/SIZE);
+     for(let i=x-2;i<=x+2;i++)for(let j=z-2;j<=z+2;j++){const t=this.tiles.get(i+','+j);if(t)near.add(t);}
+     for(const t of this.loaded)if(!near.has(t)&&t.group){this.clear(t.group);this.scene.remove(t.group);t.group=undefined;}
+     for(const t of near)if(!t.group){const g=t.group=new THREE.Group(),b=new CityBatch(this.uniforms);for(const d of t.draw)d(b,g);b.build(g);this.scene.add(g);}
+     this.loaded=near;
+   }
+   for(const shop of this.shops){
+     const open=shop.id==='north-canteen'?canteenOpen:morning;
+     shop.counter.visible=open;shop.closed.visible=!open;shop.screen.scale.y=open?.11:1;
+   }
  }
  dispose(){for(const t of this.loaded)if(t.group){this.clear(t.group);this.scene.remove(t.group);}this.clear(this.ground);this.scene.remove(this.ground);this.pressSheet?.dispose();}
 }

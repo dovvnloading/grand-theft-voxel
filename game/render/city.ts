@@ -151,7 +151,7 @@ function signTexture(text: string, color: string, background?: string): THREE.Ca
   return texture;
 }
 
-function glowTexture(): THREE.CanvasTexture {
+export function glowTexture(): THREE.CanvasTexture {
   const canvas = document.createElement('canvas'); canvas.width = canvas.height = 128;
   const ctx = canvas.getContext('2d')!;
   const gradient = ctx.createRadialGradient(64, 64, 1, 64, 64, 64);
