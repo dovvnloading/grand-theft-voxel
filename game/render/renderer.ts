@@ -549,7 +549,7 @@ export class GameRenderer {
     this.focus.set(p.x, (aircraft?.altitude ?? 0) * .70, p.z);
     this.viewHeight = this.streetViewHeight(!!state.player.vehicleId, 0) + (aircraft?.altitude ?? 0) * .32;
     this.cameraHeight = 150;
-    this.cameraDepth = streetCameraDepth(p, countyOpen(state)?openCountyWorld(WORLD):WORLD, this.cameraHeight, this.reducedMotion ? 48 : 78);
+    this.cameraDepth = aircraft && aircraft.altitude > 4 ? 78 : streetCameraDepth(p, countyOpen(state)?openCountyWorld(WORLD):WORLD, this.cameraHeight, this.reducedMotion ? 48 : 78);
     this.previous.clear();
     this.shake = 0;
     this.violenceEffects.clear(); this.vehicleEffects.clear(); this.particlePool.length = 0;
@@ -906,11 +906,12 @@ export class GameRenderer {
     this.strikeArc.material.opacity = this.reducedFlashes ? .4 : .35 + Math.min(1, Math.max(state.foot.attackTimer / .22, equipmentAction)) * .4;
 
     this.city.update(dt, time, this.reducedMotion || this.reducedFlashes, state.campaign.yardProtected, state.campaign.testGate === SHOP_RETURN || state.campaign.testBest > 0, yardRepairRate(state)===15);
+    const displayedAltitude = vehicle?.flight ? Math.max(0, displayedPosition.y - .18) : 0;
     if (titleMode) this.desiredFocus.set(11 + (this.reducedMotion ? 0 : Math.sin(time * .035) * 3), 0, 5 + (this.reducedMotion ? 0 : Math.cos(time * .04) * 2));
-    else this.desiredFocus.set(pos.x + (vehicle?.vx ?? 0) * .48, (vehicle?.flight?.altitude ?? 0) * .70, pos.z + (vehicle?.vz ?? 0) * .48);
+    else this.desiredFocus.set(pos.x + (vehicle?.vx ?? 0) * .48, displayedAltitude * .70, pos.z + (vehicle?.vz ?? 0) * .48);
     this.focus.lerp(this.desiredFocus, 1 - Math.exp(-(titleMode ? .7 : this.reducedMotion ? 12 : 4.3) * dt));
-    this.viewHeight = damp(this.viewHeight, titleMode ? 180 : this.streetViewHeight(!!vehicle, speed) + (vehicle?.flight?.altitude ?? 0) * .32, 2.6, dt);
-    const depth = titleMode ? 96 : vehicle?.flight && vehicle.flight.altitude > 4 ? 78 : streetCameraDepth(displayedPosition, countyOpen(state)?openCountyWorld(WORLD):WORLD, this.cameraHeight, this.reducedMotion ? 48 : 78);
+    this.viewHeight = damp(this.viewHeight, titleMode ? 180 : this.streetViewHeight(!!vehicle, speed) + displayedAltitude * .32, 2.6, dt);
+    const depth = titleMode ? 96 : displayedAltitude > 4 ? 78 : streetCameraDepth(displayedPosition, countyOpen(state)?openCountyWorld(WORLD):WORLD, this.cameraHeight, this.reducedMotion ? 48 : 78);
     this.cameraDepth = Math.min(depth, damp(this.cameraDepth, depth, 2.2, dt));
     const shake = this.reducedMotion ? 0 : this.shake;
     this.shake = Math.max(0, this.shake - dt * 2);
@@ -919,7 +920,7 @@ export class GameRenderer {
     frameSun(this.sun, this.camera, this.focus, this.surfaceUniforms);
     this.lightNearestStreetLamp(displayedPosition);
     this.vehicleLighting.update(state, this.actors, displayedPosition, countyOpen(state) ? openCountyWorld(WORLD) : WORLD, dt, this.quality, titleMode);
-    this.helicopterEffects.update(state, this.actors, countyOpen(state) ? openCountyWorld(WORLD) : WORLD, view, dt, this.reducedMotion, this.quality, titleMode);
+    this.helicopterEffects.update(state, this.actors, countyOpen(state) ? openCountyWorld(WORLD) : WORLD, view, dt, this.reducedMotion, this.quality, titleMode, this.camera);
     this.streetLife.update(state, dt, this.focus, view, alpha, climateLevel(climate, 'rain'), this.reducedMotion);
     this.activityMarkers.update(state, this.focus, titleMode || !!state.yard);
     this.nightProps.update(state, this.focus, titleMode, this.reducedMotion, dt);

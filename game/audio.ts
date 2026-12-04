@@ -1024,6 +1024,7 @@ export class AudioEngine {
     this.arsenal?.dispose();
     this.city?.dispose();
     this.helicopters?.dispose();
+    this.helicopters = undefined;
     for (const source of this.voices) this.stopVoice(source);
     for (const source of this.continuous) {
       try { source.stop(); } catch { /* Already stopped. */ }

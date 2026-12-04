@@ -2,7 +2,8 @@ import { openMenuPage } from './ui-menu-print';
 import { drawYardMap, updateYardControls } from './ui-yard';
 import { sign, interfaceArt } from './ui-art';
 import { vehicleFeedback } from './vehicle-feedback';
-import { HELIPADS, type Helipad } from './helicopter-content';
+import { HELIPADS, HELIPAD_STATUS_LABEL, helipadStatus, type Helipad } from './helicopter-content';
+import { FLIGHT_CEILING } from './core/helicopters';
 import { homeRecord, renderCabinet } from './ui-safehouse';
 import { BusinessesView } from './ui-businesses';
 import { WeaponStoreView } from './ui-weapon-store';
@@ -92,7 +93,7 @@ export class GameUI {
   private cachedRoute: Vec2[] = [];
   private routeOrigin: Vec2 | null = null;
   private routeDestination: Vec2 | null = null;
-  private routeVehicle = false;
+  private routeMode: 'walk' | 'road' | 'air' = 'walk';
   private returnScreen: Screen = 'title';
   private lastState: GameState | null = null;
   private log: DialogueLine[] = [];
@@ -122,15 +123,6 @@ export class GameUI {
       const page = (e.target as HTMLElement).closest<HTMLElement>('[data-menu-page]');
       if (page) { openMenuPage(page); return; }
       const button = (e.target as HTMLElement).closest<HTMLElement>('[data-action]');
-      if (button?.dataset.action === 'helipad-route') {
-        this.helipadWaypoint = HELIPADS.find(pad => pad.id === button.dataset.value);
-        this.storeWaypoint = undefined; this.locker.waypoint = undefined; this.routeAge = 2; this.mapFrame = 1;
-        return;
-      }
-      if (button?.dataset.action === 'helipad-clear-route') {
-        this.helipadWaypoint = undefined; this.routeAge = 2; this.mapFrame = 1; return;
-      }
-      if (button?.dataset.action?.includes('route')) this.helipadWaypoint = undefined;
       if (button) this.onAction(button.dataset.action!, button.dataset.value);
     }, { signal: this.abort.signal });
     root.addEventListener('input', e => {
@@ -185,6 +177,21 @@ export class GameUI {
     });
   }
   get businessSelection(): string { return this.businesses.selected; }
+  routeToHelipad(id?: string): boolean {
+    const pad = id === undefined ? undefined : HELIPADS.find(site => site.id === id);
+    if (id !== undefined && !pad) return false;
+    this.helipadWaypoint = pad;
+    if (pad) { this.storeWaypoint = undefined; this.locker.waypoint = undefined; }
+    this.routeOrigin = this.routeDestination = null;
+    this.cachedRoute = []; this.routeAge = 2; this.mapFrame = 1;
+    return true;
+  }
+  private updateHelipadDirectory(state: GameState): void {
+    for (const pad of HELIPADS) {
+      const status = helipadStatus(pad, state.vehicles), label = this.refs[`helipad-status-${pad.id}`];
+      label.textContent = HELIPAD_STATUS_LABEL[status]; label.dataset.state = status;
+    }
+  }
   get viewport(): HTMLElement { return this.refs.viewport; }
   get touchRoot(): HTMLElement { return this.refs.hud; }
   ready(): void {
@@ -246,11 +253,12 @@ export class GameUI {
       if (screen === 'pause') {
         const map = this.refs['pause-map'] as HTMLCanvasElement;
         if (this.lastState.yard) drawYardMap(map, this.lastState.yard);
-        else drawMap(map, this.lastState, this.cachedRoute, false, this.storeWaypoint?.id);
+        else drawMap(map, this.lastState, this.cachedRoute, false, this.storeWaypoint?.id ?? this.helipadWaypoint?.id);
       }
       if (screen === 'map') {
-        drawMap(this.refs['full-map'] as HTMLCanvasElement, this.lastState, this.cachedRoute, true, this.storeWaypoint?.id);
+        drawMap(this.refs['full-map'] as HTMLCanvasElement, this.lastState, this.cachedRoute, true, this.storeWaypoint?.id ?? this.helipadWaypoint?.id);
         this.updateStoreDirectory(this.lastState);
+        this.updateHelipadDirectory(this.lastState);
         this.mapFrame = 1;
       }
     }
@@ -554,10 +562,11 @@ export class GameUI {
       if (!offer || offer === 'ammo' && state.arsenal.reserve[ammo] >= AMMO[ammo].cap) this.locker.waypoint = undefined;
     }
     if (this.storeWaypoint && ('county' in this.storeWaypoint && this.storeWaypoint.county && !countyOpen(state) || storeRouteReason(state))) this.storeWaypoint = undefined;
+    if (this.helipadWaypoint && storeRouteReason(state)) this.routeToHelipad();
     const waypoint = state.racing.active ? undefined : this.locker.waypoint;
     const storeWaypoint = state.racing.active ? undefined : this.storeWaypoint;
-    if (storeWaypoint || waypoint || flight?.grounded && flight.altitude <= .15 && this.helipadWaypoint &&
-      Math.hypot(position.x - this.helipadWaypoint.x, position.z - this.helipadWaypoint.z) < 18) this.helipadWaypoint = undefined;
+    if (storeWaypoint || waypoint || (!flight || flight.grounded && flight.altitude <= .15) && this.helipadWaypoint &&
+      Math.hypot(position.x - this.helipadWaypoint.x, position.z - this.helipadWaypoint.z) < this.helipadWaypoint.radius + 1) this.helipadWaypoint = undefined;
     const helipadWaypoint = state.racing.active ? undefined : this.helipadWaypoint;
     const target = storeWaypoint?.position ?? waypoint ?? (helipadWaypoint ? vehicle && !flight ? helipadWaypoint.approach : helipadWaypoint : objective.target);
     this.refs['map-clear-helipad'].hidden = !helipadWaypoint;
@@ -638,8 +647,18 @@ export class GameUI {
       this.refs['objective-count'].textContent = venue ? 'INSIDE' : 'ON FOOT TO ENTER';
       this.refs['objective-count'].classList.remove('urgent', 'stroke-ready');
     }
+    if (helipadWaypoint) {
+      const status = helipadStatus(helipadWaypoint, state.vehicles);
+      this.refs['objective-id'].textContent = 'HELICOPTER ACCESS';
+      this.refs['objective-title'].textContent = helipadWaypoint.name;
+      this.refs['objective-detail'].textContent = flight ? 'Brake into a hover, descend gently and stop on the apron.'
+        : vehicle ? 'Follow the road to the street entrance, then walk to the cabin.'
+        : status === 'ready' ? `Walk up to the cabin and press ${interactionKey} to board.` : helipadWaypoint.description;
+      this.refs['objective-count'].textContent = { ready: 'AIRCRAFT READY', occupied: 'IN USE', away: 'AWAY FROM PAD', unavailable: 'UNAVAILABLE' }[status];
+      this.refs['objective-count'].classList.remove('urgent', 'stroke-ready');
+    }
     if (this.screen === 'businesses') this.businesses.render(state);
-    this.refs['mission-progress'].style.width = `${objective.progress * 100}%`;
+    this.refs['mission-progress'].style.width = `${helipadWaypoint ? 0 : objective.progress * 100}%`;
     const speed = Math.round(Math.abs(vehicle?.speed ?? 0) * 3.6);
     this.refs.speed.textContent = String(speed).padStart(2, '0');
     const driving = vehicle ? vehicleFeedback(vehicle) : undefined;
@@ -650,12 +669,23 @@ export class GameUI {
     this.refs['engine-tach'].setAttribute('aria-valuemax', String(driving?.redline ?? 6800));
     this.refs['flight-instruments'].hidden = !flight;
     if (flight) {
-      this.refs['flight-altitude'].firstChild!.textContent = `${Math.max(0, Math.round(flight.altitude))} `;
-      this.refs['flight-vertical'].firstChild!.textContent = `${flight.verticalSpeed > .05 ? '+' : ''}${flight.verticalSpeed.toFixed(1)} `;
-      this.refs['flight-rotor'].firstChild!.textContent = `${Math.round(flight.rotor * 100)} `;
-      this.refs['flight-phase'].textContent = vehicle!.health <= 0 ? 'EMERGENCY DESCENT'
-        : flight.grounded ? flight.rotor < .75 ? 'ROTOR SPIN-UP' : flight.altitude > 1 ? 'ROOFTOP · READY TO LIFT' : 'LANDED · READY TO LIFT'
-          : flight.verticalSpeed < -3.5 ? 'FAST DESCENT · EASE OFF' : Math.abs(flight.verticalSpeed) < .6 ? 'ALTITUDE HOLD' : flight.verticalSpeed > 0 ? 'CLIMBING' : 'DESCENDING';
+      const clearance = Math.max(0, flight.clearance ?? flight.altitude - flight.supportHeight);
+      const heading = (Math.round(vehicle!.heading * 180 / Math.PI) % 360 + 360) % 360;
+      const bearing = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'][Math.round(heading / 45) % 8];
+      this.refs['flight-heading'].textContent = `${bearing} · ${String(heading).padStart(3, '0')}°`;
+      this.refs['flight-altitude'].textContent = String(Math.max(0, Math.round(flight.altitude)));
+      this.refs['flight-clearance'].textContent = clearance < 10 ? clearance.toFixed(1) : String(Math.round(clearance));
+      this.refs['flight-vertical'].textContent = `${flight.verticalSpeed > .05 ? '+' : ''}${Math.abs(flight.verticalSpeed) < .05 ? '0.0' : flight.verticalSpeed.toFixed(1)}`;
+      this.refs['flight-rotor'].textContent = String(Math.round(flight.rotor * 100));
+      let phase: string, tone = 'normal';
+      if (vehicle!.health <= 0) { phase = flight.grounded ? 'AIRFRAME DISABLED' : 'EMERGENCY DESCENT'; tone = 'danger'; }
+      else if (flight.grounded) phase = flight.rotor < .75 ? 'ROTOR SPIN-UP · WAIT' : flight.altitude > .15 ? 'ROOFTOP · EXIT AT STREET LEVEL' : 'READY TO LIFT';
+      else if (clearance < 6 && vehicle!.speed > 10) { phase = 'LOW CLEARANCE · CLIMB'; tone = 'caution'; }
+      else if (flight.verticalSpeed < -3.5) { phase = 'FAST DESCENT · EASE OFF'; tone = 'caution'; }
+      else if (flight.altitude >= FLIGHT_CEILING - 1) { phase = 'FLIGHT CEILING · LEVEL OFF'; tone = 'caution'; }
+      else phase = Math.abs(flight.verticalSpeed) < .6 ? 'ALTITUDE HOLD' : flight.verticalSpeed > 0 ? 'CLIMBING' : 'DESCENDING';
+      this.refs['flight-phase'].textContent = phase;
+      this.refs['flight-instruments'].dataset.tone = tone;
     }
     const warning = !vehicle ? '' : vehicle.damage?.burning ? flight ? 'ENGINE FIRE · LAND NOW' : 'ENGINE FIRE · GET OUT'
       : vehicle.health <= 0 ? 'VEHICLE DISABLED'
@@ -712,7 +742,7 @@ export class GameUI {
       Math.hypot(actor.x - position.x, actor.z - position.z) < 42 &&
       (actor.pursuit.action === 'chase' || actor.mode === 'windup' || actor.pursuit.action === 'tackle'));
     const officerAiming = state.peds.some(actor => actor.pursuit?.action === 'aim' && actor.mode === 'windup');
-    const airSupport = state.vehicles.some(car => car.role === 'police' && car.health > 0 && !!car.flight);
+    const airSupport = state.vehicles.some(car => car.role === 'police' && car.driver === 'police' && car.health > 0 && car.flight && !car.flight.retiring);
     this.refs.wanted.classList.toggle('active', phase !== 'clear');
     this.refs.wanted.classList.toggle('searching', phase === 'search' || phase === 'cooldown');
     this.refs['wanted-status'].textContent = arrest ? state.recoveryReason === 'taken' ? 'TAKEN' : 'BUSTED' :
@@ -740,14 +770,15 @@ export class GameUI {
     if (this.mapFrame > .15) {
       this.mapFrame = 0;
       const destinationChanged = !!target !== !!this.routeDestination || !!target && !!this.routeDestination && Math.hypot(target.x - this.routeDestination.x, target.z - this.routeDestination.z) > 2;
-      if (destinationChanged || !!vehicle !== this.routeVehicle || this.routeAge > 1.25 || !this.routeOrigin || Math.hypot(position.x - this.routeOrigin.x, position.z - this.routeOrigin.z) > 7) {
+      const routeMode = flight ? 'air' : vehicle ? 'road' : 'walk';
+      if (destinationChanged || routeMode !== this.routeMode || this.routeAge > 1.25 || !this.routeOrigin || Math.hypot(position.x - this.routeOrigin.x, position.z - this.routeOrigin.z) > 7) {
         const world=countyOpen(state)?openCountyWorld(WORLD):WORLD;
         const localWalk=target && !vehicle && (position.x<=COUNTY_EDGE && target.x<=COUNTY_EDGE || Math.hypot(position.x-target.x,position.z-target.z)<100);
         this.cachedRoute = flight && target ? [{ x: position.x, z: position.z }, { x: target.x, z: target.z }]
           : storeWaypoint ? findRetailStoreRoute(position, storeWaypoint, world, !!vehicle)
           : target ? localWalk ? findFootRoute(position,target,world) : findStreetRoute(position,target,world) : [];
         this.routeOrigin = { ...position }; this.routeDestination = target ? { ...target } : null;
-        this.routeVehicle = !!vehicle; this.routeAge = 0;
+        this.routeMode = routeMode; this.routeAge = 0;
       }
       const path = this.cachedRoute;
       if (!footEncounter) this.refs['objective-distance'].textContent = target && path.length ? Math.max(0, Math.round(routeDistance(path))) + ' M' : '—';
@@ -755,6 +786,7 @@ export class GameUI {
       if (this.screen === 'map') {
         drawMap(this.refs['full-map'] as HTMLCanvasElement, state, path, true, storeWaypoint?.id ?? helipadWaypoint?.id);
         this.updateStoreDirectory(state);
+        this.updateHelipadDirectory(state);
       }
     }
   }
@@ -823,11 +855,12 @@ export class GameUI {
     const missionArt = this.refs['pause-art'] as HTMLImageElement;
     const source = interfaceArt('display/' + art + '.webp');
     if (missionArt.getAttribute('src') !== source) missionArt.setAttribute('src', source);
-    this.refs['pause-objective'].textContent = objective.title;
-    this.refs['journal-title'].textContent = objective.title;
-    const journal = objective.detail;
+    const routePad = this.helipadWaypoint;
+    this.refs['pause-objective'].textContent = routePad?.name ?? objective.title;
+    this.refs['journal-title'].textContent = routePad?.name ?? objective.title;
     const interactionKey = this.promptMode.startsWith('true:') ? 'Y' : keyLabel(this.settings.bindings.interact);
-    this.refs['journal-text'].textContent = journal.replace(/(\bpress\s+)E\b/gi, `$1${interactionKey}`);
+    const journal = objective.detail.replace(/(\bpress\s+)E\b/gi, `$1${interactionKey}`);
+    this.refs['journal-text'].textContent = routePad ? `${routePad.description} ${HELIPAD_STATUS_LABEL[helipadStatus(routePad, state.vehicles)]}.` : journal;
     this.refs['pause-detail'].textContent = this.refs['journal-text'].textContent;
     this.refs['pause-district'].textContent = this.refs.district.textContent;
     const last = this.log.at(-1);
@@ -842,7 +875,7 @@ export class GameUI {
     const record = missionJournal(state);
     this.refs['mission-state'].textContent = record.label;
     this.refs['campaign-next-title'].textContent = objective.title;
-    this.refs['campaign-next-detail'].textContent = this.refs['journal-text'].textContent;
+    this.refs['campaign-next-detail'].textContent = journal;
     this.refs['mission-contact'].textContent = record.contact;
     const activeJob = state.night.active && NIGHT_JOBS.find(job => job.id === state.night.active?.id);
     if (activeJob) {

@@ -30,6 +30,9 @@ export class InputController {
   continuousCommand = false;
   private touchForkAxis = 0;
   private touchLift = 0;
+  private touchLiftHeld = false;
+  /** A/B used to close a menu must be released before they command collective. */
+  private padCollectiveReleased = true;
   driveBy = false;
   /** Held while driving; read by the audio layer, not the simulation. */
   horn = false;
@@ -188,6 +191,7 @@ export class InputController {
     this.touch.sneak = held.has('sneak');
     this.touchForkAxis = Number(held.has('yard-raise')) - Number(held.has('yard-lower'));
     this.touchLift = Number(held.has('flight-rise')) - Number(held.has('flight-descend'));
+    this.touchLiftHeld = held.has('flight-rise') || held.has('flight-descend');
   }
 
   sample(): GameInput {
@@ -239,7 +243,10 @@ export class InputController {
       const rt = pad.buttons[7]?.value ?? 0;
       const lt = pad.buttons[6]?.value ?? 0;
       const buttons = pad.buttons.map(b => b.pressed);
-      if (up || down || left || right || mouseAttacking || this.aimHeld || this.inHelicopter && (lift !== 0 || k('sprint'))) this.controllerActive = false;
+      if (!buttons[0] && !buttons[1]) this.padCollectiveReleased = true;
+      const pointerCombat = !this.inVehicle || this.driveBy;
+      if (up || down || left || right || pointerCombat && (mouseAttacking || this.aimHeld)
+        || this.inHelicopter && (k('handbrake') || k('sneak') || k('sprint') || this.touchLiftHeld)) this.controllerActive = false;
       else if (Math.abs(ax) + Math.abs(ay) + Math.abs(rx) + Math.abs(ry) + rt + lt > .05 || buttons.some(Boolean)) this.controllerActive = true;
       if (this.controllerActive) {
         steer = ax;
@@ -247,7 +254,7 @@ export class InputController {
         moveX = ax;
         moveZ = ay;
         handbrake = this.inHelicopter ? !!buttons[10] : !!buttons[0];
-        if (this.inHelicopter) lift = Number(!!buttons[0]) - Number(!!buttons[1]);
+        if (this.inHelicopter) lift = this.padCollectiveReleased ? Number(!!buttons[0]) - Number(!!buttons[1]) : 0;
         sprint = !!buttons[0] || !!buttons[10];
         interact ||= !!buttons[3] && !this.lastButtons[3];
         if (this.yardControls) yardWork ||= !!buttons[1];
@@ -291,7 +298,7 @@ export class InputController {
     if (this.touch.throttle) { throttle = this.touch.throttle; moveZ = -throttle; }
     if (this.yardControls && this.touchForkAxis) throttle = this.touchForkAxis;
     if (this.touch.steer) { steer = this.touch.steer; moveX = steer; }
-    if (this.inHelicopter && this.touchLift) lift = this.touchLift;
+    if (this.inHelicopter && this.touchLiftHeld) lift = this.touchLift;
     handbrake ||= this.touch.handbrake;
     sprint ||= this.touch.handbrake;
     this.pressed.clear();
@@ -306,6 +313,8 @@ export class InputController {
     this.keys.clear(); this.pressed.clear(); this.pointers.clear();
     this.touchForkAxis = 0;
     this.touchLift = 0;
+    this.touchLiftHeld = false;
+    this.padCollectiveReleased = false;
     this.menuDirection = null;
     this.mouseAttack = false; this.mouseAttackPressed = false; this.mouseAimHeld = false; this.mousePosition = null;
     this.touchAim = null; this.touchAttackPressed = false;

@@ -22,7 +22,7 @@ import { nightView } from './core/night-work';
 import { nightAvailable } from './core/night-director';
 import { crimeActor, crimeMapMarkers } from './core/city-crime';
 import { streetRaceView } from './core/street-racing';
-import { HELIPADS } from './helicopter-content';
+import { HELIPADS, helipadStatus } from './helicopter-content';
 
 import { HOME, hasHomeKeys } from './safehouse';
 
@@ -63,6 +63,14 @@ function paintSign(ctx: CanvasRenderingContext2D, name: Sign, x: number, y: numb
 
 const coast=Array.from({length:100},(_,i)=>{const z=WORLD.bounds.minZ+(WORLD.bounds.maxZ-WORLD.bounds.minZ)*i/99;return {x:tidalEdge(z),z};});
 const poolOutlines=POOLS.map(q=>Array.from({length:40},(_,i)=>poolBank(q,i*Math.PI/20)));
+
+function paintAircraft(ctx: CanvasRenderingContext2D, x: number, z: number, heading: number, size: number, color: string): void {
+  ctx.save(); ctx.translate(x, z); ctx.rotate(heading);
+  ctx.strokeStyle = color; ctx.lineWidth = 2;
+  ctx.fillStyle = '#1c2527'; ctx.beginPath(); ctx.arc(0, 0, size, 0, Math.PI * 2); ctx.fill();
+  ctx.beginPath(); ctx.moveTo(-size * .8, -2); ctx.lineTo(size * .8, -2); ctx.moveTo(0, -size * .65); ctx.lineTo(0, size * .7);
+  ctx.moveTo(-size * .35, size * .55); ctx.lineTo(size * .35, size * .55); ctx.stroke(); ctx.restore();
+}
 
 export function drawMap(canvas: HTMLCanvasElement, state: GameState, route: WorldPoint[], full: boolean, storeId?: string): void {
   const ctx = canvas.getContext('2d'); if (!ctx) return;
@@ -222,16 +230,17 @@ export function drawMap(canvas: HTMLCanvasElement, state: GameState, route: Worl
     ctx.restore();
   }
   for (const vehicle of state.vehicles) {
-    if (vehicle.role !== 'police' || state.wanted.phase === 'clear') continue;
-    if (vehicle.flight && vehicle.health > 0) {
-      const sx = x(vehicle.x), sz = z(vehicle.z), size = (full ? 9 : 11) * symbolScale;
-      ctx.save(); ctx.translate(sx, sz); ctx.rotate(vehicle.heading);
-      ctx.strokeStyle = state.wanted.phase === 'search' ? '#dac5cc' : '#ff758d'; ctx.lineWidth = 2;
-      ctx.fillStyle = '#241a22'; ctx.beginPath(); ctx.arc(0, 0, size, 0, Math.PI * 2); ctx.fill();
-      ctx.beginPath(); ctx.moveTo(-size * .8, -2); ctx.lineTo(size * .8, -2); ctx.moveTo(0, -size * .65); ctx.lineTo(0, size * .7);
-      ctx.moveTo(-size * .35, size * .55); ctx.lineTo(size * .35, size * .55); ctx.stroke(); ctx.restore();
+    if (vehicle.flight) {
+      if (vehicle.health <= 0 || vehicle.id === state.player.vehicleId) continue;
+      const police = vehicle.role === 'police' && vehicle.driver === 'police' && !vehicle.flight.retiring && state.wanted.phase !== 'clear';
+      const parked = vehicle.role !== 'police' && vehicle.flight.claimed
+        && !HELIPADS.some(pad => Math.hypot(vehicle.x - pad.x, vehicle.z - pad.z) < pad.radius + 1);
+      if (!police && !parked) continue;
+      const color = police ? state.wanted.phase === 'search' ? '#dac5cc' : '#ff758d' : '#a6dfbf';
+      paintAircraft(ctx, x(vehicle.x), z(vehicle.z), vehicle.heading, (full ? 9 : 11) * symbolScale, color);
       continue;
     }
+    if (vehicle.role !== 'police' || state.wanted.phase === 'clear') continue;
     mapSign('beacon', x(vehicle.x), z(vehicle.z), full ? 15 : 19, state.wanted.phase === 'search' ? '#dac5cc' : '#f34a6a');
   }
   for (const ped of state.peds) {
@@ -418,7 +427,7 @@ export function drawMap(canvas: HTMLCanvasElement, state: GameState, route: Worl
   for (const pad of HELIPADS) {
     if (!full && Math.hypot(pad.x - p.x, pad.z - p.z) > span) continue;
     const sx = x(pad.x), sz = z(pad.z), selected = storeId === pad.id, radius = (selected ? 13 : full ? 10 : 11) * symbolScale;
-    const available = state.vehicles.some(car => car.id === `helicopter-${pad.id}` && car.health > 0 && car.driver === null && Math.hypot(car.x - pad.x, car.z - pad.z) < 12);
+    const available = helipadStatus(pad, state.vehicles) === 'ready';
     ctx.save(); ctx.fillStyle = '#182c29'; ctx.strokeStyle = selected ? '#ffe0a1' : available ? '#9ad8c2' : '#899b94'; ctx.lineWidth = selected ? 2.3 : 1.5;
     ctx.beginPath(); ctx.arc(sx, sz, radius, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
     ctx.fillStyle = selected ? '#ffe0a1' : available ? '#ccf0d8' : '#aab5ae'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';

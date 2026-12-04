@@ -83,12 +83,16 @@
 .mission-banner strong { font: italic bold clamp(28px, 3.7vw, 64px)/1.05 Georgia, serif; color: var(--highlight); }
 .speed-row > strong { font-style: italic; color: var(--paper); }
 .speed-row #engine-rpm { color: var(--muted); font-size: 10px; font-variant-numeric: tabular-nums; white-space: nowrap; }
-.flight-instruments { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; margin: 10px 0 2px; padding: 10px 0 7px; border-top: 1px solid var(--rule); }
+.flight-instruments { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px 14px; margin: 10px 0 2px; padding: 10px 0 7px; border-top: 1px solid var(--rule); }
+.flight-instruments > header { grid-column: 1 / -1; display: flex; justify-content: space-between; gap: 8px; color: var(--muted); font: 9px var(--typewriter); letter-spacing: .1em; }
+.flight-instruments > header > b { color: #cfdfd0; font-weight: 500; font-variant-numeric: tabular-nums; }
 .flight-instruments > div { display: flex; flex-direction: column; gap: 4px; }
 .flight-instruments > div > span { color: var(--muted); font-size: 7px; font-weight: 700; letter-spacing: .12em; }
 .flight-instruments strong { font-family: var(--typewriter); font-size: 21px; font-weight: 500; font-variant-numeric: tabular-nums; color: #c6e1ca; white-space: nowrap; }
 .flight-instruments strong small { font-size: 8px; color: var(--muted); }
-.flight-instruments > p { grid-column: 1 / -1; margin: 1px 0 0; color: #a5c8b5; font: 7px var(--typewriter); letter-spacing: .09em; }
+.flight-instruments > p { grid-column: 1 / -1; margin: 1px 0 0; color: #b8d7c4; font: 9px/1.4 var(--typewriter); letter-spacing: .04em; }
+.flight-instruments[data-tone="caution"] > p { color: #f0cc8c; }
+.flight-instruments[data-tone="danger"] > p { color: #ffac97; }
 .vehicle-cluster.in-helicopter .loadout-hud, .vehicle-cluster.in-helicopter .engine-tach, .vehicle-cluster.in-helicopter #engine-rpm { display: none; }
 .flying .driving-hint { max-width: min(660px, 65vw); flex-wrap: wrap; justify-content: center; row-gap: 7px; }
 .touch-flight-actions { position: absolute; right: 0; bottom: 65px; }
@@ -98,6 +102,9 @@
 .helipad-directory section { padding: 9px 0; border-bottom: 1px solid var(--rule); }
 .helipad-directory section h4 { margin: 0 0 5px; font-size: 12px; color: #c9dbbf; }
 .helipad-directory section p { margin: 0 0 6px; }
+.helipad-availability { display: block; margin: 0 0 7px; color: #a7afa8; font: 9px/1.4 var(--typewriter); letter-spacing: .04em; }
+.helipad-availability[data-state="ready"] { color: #a6dfbf; }
+.helipad-availability[data-state="occupied"] { color: #e9c890; }
 .engine-tach { height: 4px; background: rgb(var(--line-rgb) / .16); overflow: hidden; }
 .engine-tach > i { display: block; height: 100%; width: 0; background: linear-gradient(90deg, #e3d1a2 0%, #e3d1a2 76%, #eb7956 90%); transition: width .08s linear; }
 .vehicle-warning { padding: 8px 0; border-bottom: 1px solid #a8794d; color: #ffcf83; font-size: 12px; line-height: 1.4; font-weight: 700; letter-spacing: .035em; }
@@ -223,9 +230,9 @@
     grid-template-columns: minmax(110px, 1.1fr) minmax(70px, 1fr) auto;
   }
   .field-console .flight-instruments { grid-area: flight; grid-template-columns: 1fr 1fr; gap: 4px; margin: 0; padding: 0 8px 0 0; border: 0; border-right: 1px solid var(--rule); }
-  .field-console .flight-instruments strong { font-size: 16px; }
-  .field-console .flight-instruments > div > span, .field-console .flight-instruments > p { font-size: 6px; }
-  .field-console .flight-instruments > div:nth-child(3) { display: none; }
+  .field-console .flight-instruments strong { display: flex; align-items: baseline; flex-wrap: wrap; gap: 2px; font-size: 15px; }
+  .field-console .flight-instruments > div > span { font-size: 7px; letter-spacing: .04em; }
+  .field-console .flight-instruments > header, .field-console .flight-instruments > p { font-size: 8px; letter-spacing: 0; }
   .field-console .foot-controls { grid-area: weapon; margin: 0; }
   .field-console .weapon-panel { padding: 0; margin: 0; border: 0; }
   .field-console .weapon-heading { flex-wrap: nowrap; margin: 0; }

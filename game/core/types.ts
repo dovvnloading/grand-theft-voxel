@@ -35,10 +35,14 @@ export interface VehicleDamageState {
 export interface HelicopterState {
   altitude: number; previousAltitude: number; verticalSpeed: number;
   rotor: number; pitch: number; roll: number; grounded: boolean; supportHeight: number;
+  /** Vertical radar clearance beneath the center; narrow surfaces need not support landing. */
+  clearance?: number;
   /** Theft is reported once, and remains claimed across checkpoints. */
   claimed: boolean;
   /** Air support's transient targeting state; never persisted. */
   sightTimer: number; fireTimer: number; burstRemaining: number; burstTimer: number;
+  /** Warning/burst elevation is frozen with route[0], so climbing can evade it. */
+  aimAltitude?: number;
   orbit: number; retiring: boolean;
 }
 export interface VehicleState extends Vec2 {
@@ -176,6 +180,8 @@ export interface Flight extends Vec2 {
   phase: 'flying' | 'waiting' | 'well'; timer: number; lastHit?: string;
   /** Fired seeker identity is independent of whichever weapon the player draws next. */
   targetId?: string; speed?: number;
+  /** Seeker vertical velocity survives lock loss and drives projectile pitch. */
+  vy?: number;
 }
 export interface ArsenalState extends Loadout {
   inventoryRevision: number;

@@ -37,6 +37,7 @@ import { emergencyTone, engineFamilyFor, type EmergencyTone, type RideBody, type
 import { resolveVehicleModel } from './vehicle-catalog';
 import { nearestVehicleFire, vehicleFeedback } from './vehicle-feedback';
 import type { HelicopterSound } from './helicopter-audio';
+import { HELIPADS } from './helicopter-content';
 import { CITY_CONTRACTS } from './city-activities';
 import { BUSINESSES, businessDefinition, businessMission } from './business-content';
 import type { BusinessAction } from './business-types';
@@ -224,7 +225,7 @@ function startAudio(): void {
 function questSuccessSound(delay = 0): void {
   if (!audio.theme?.success(delay)) audio.play(settings.music > 0 ? 'interact' : 'complete', delay);
 }
-const BACK_ACTIONS = new Set(['close', 'resume', 'arsenal-close', 'clear-supply', 'store-close', 'clothing-close', 'store-clear-route', 'quit']);
+const BACK_ACTIONS = new Set(['close', 'resume', 'arsenal-close', 'clear-supply', 'store-close', 'clothing-close', 'store-clear-route', 'helipad-clear-route', 'quit']);
 // In-game buttons with their own sound, or none.
 const QUIET_ACTIONS = new Set(['radio', 'skip-line', 'weapon-slot', 'reload', 'cabinet-store', 'cabinet-take', 'store-buy', 'store-ammo', 'store-fill', 'store-equip', 'store-armor', 'store-health', 'clothing-buy', 'clothing-equip']);
 
@@ -416,6 +417,7 @@ function routeToClothingStore(id?: string): void {
   if (!started || !store || state.yard) return;
   const reason = storeRouteReason(state);
   if (reason) { ui.notify(reason, store.name.toUpperCase(), 6); return; }
+  ui.routeToHelipad();
   ui.storeWaypoint = store; ui.locker.waypoint = undefined; state.venueWaypoint = null;
   state.trackHome = false; state.city.trackedContractId = null;
   if (state.businesses.trackedId) { state.businesses.trackedId = null; state.businesses.revision++; }
@@ -431,6 +433,7 @@ function routeToWeaponStore(id?: string): void {
   const branch = id ? branches.find(item => item.id === id) : [...branches].sort((a, b) =>
     Math.hypot(a.position.x - state.player.x, a.position.z - state.player.z) - Math.hypot(b.position.x - state.player.x, b.position.z - state.player.z))[0];
   if (!branch) return;
+  ui.routeToHelipad();
   ui.storeWaypoint = branch; ui.locker.waypoint = undefined; state.venueWaypoint = null;
   state.trackHome = false; state.city.trackedContractId = null;
   if (state.businesses.trackedId) { state.businesses.trackedId = null; state.businesses.revision++; }
@@ -444,6 +447,20 @@ ui.onAction = (action, value) => {
   if (!QUIET_ACTIONS.has(action)) menuSound(BACK_ACTIONS.has(action) ? 'ui-back' : 'ui-select');
 };
 function handleAction(action: string, value?: string): void {
+  if (action === 'helipad-clear-route') { ui.routeToHelipad(); screen('game'); return; }
+  if (action === 'helipad-route') {
+    const pad = HELIPADS.find(site => site.id === value);
+    if (!started || !pad || state.yard) return;
+    const reason = storeRouteReason(state);
+    if (reason) { ui.notify(reason.replace(/\bstore\b/g, 'helipad'), 'FLIGHT ROUTE', 6); return; }
+    if (!ui.routeToHelipad(pad.id)) return;
+    ui.storeWaypoint = undefined; ui.locker.waypoint = undefined; state.venueWaypoint = null;
+    state.trackHome = false; state.city.trackedContractId = null;
+    if (state.businesses.trackedId) { state.businesses.trackedId = null; state.businesses.revision++; }
+    screen('game');
+    ui.notify(pad.description, pad.name.toUpperCase(), 6);
+    return;
+  }
   if (action === 'venues') {
     if (!started || state.yard) return;
     screen('venues'); ui.venues.directory(state); return;
@@ -455,6 +472,7 @@ function handleAction(action: string, value?: string): void {
     if (!started || !venue) return;
     const reason = venueAccessReason(state, true) ?? venueEntryReason(state, venue);
     if (reason) { ui.notify(reason, 'OPEN DOORS', 6); return; }
+    ui.routeToHelipad();
     state.venueWaypoint = venue.id;
     ui.storeWaypoint = undefined; ui.locker.waypoint = undefined;
     state.trackHome = false; state.city.trackedContractId = null;
@@ -531,6 +549,7 @@ function handleAction(action: string, value?: string): void {
         return;
       }
       state.businesses.trackedId = business.id; state.businesses.revision++;
+      ui.routeToHelipad();
       state.trackHome = false; state.city.trackedContractId = null; ui.locker.waypoint = undefined; ui.storeWaypoint = undefined; state.venueWaypoint = null;
       saveCheckpoint(); screen('game'); return;
     }
@@ -541,6 +560,7 @@ function handleAction(action: string, value?: string): void {
       ui.showBusinesses(state, business.id); return;
     }
     if (command === 'start' || command === 'repeat' || command === 'retry') {
+      ui.routeToHelipad();
       state.trackHome = false; state.city.trackedContractId = null; ui.locker.waypoint = undefined; ui.storeWaypoint = undefined; state.venueWaypoint = null;
       completionPending = null; ui.clearDialogue();
     }
@@ -550,6 +570,7 @@ function handleAction(action: string, value?: string): void {
     return;
   }
   if (ui.screen === 'map' && action === 'home-route') {
+    ui.routeToHelipad();
     state.trackHome = !state.trackHome; state.venueWaypoint = null;
     if (state.businesses.trackedId) { state.businesses.trackedId = null; state.businesses.revision++; }
     ui.locker.waypoint = undefined; ui.storeWaypoint = undefined; screen('game'); return;
@@ -562,6 +583,7 @@ function handleAction(action: string, value?: string): void {
     if (action === 'supply-route') {
       const lead = supplyLead(state, ui.locker.selected);
       if (!lead.site) return;
+      ui.routeToHelipad();
       ui.locker.waypoint = ui.locker.waypoint === lead.site ? undefined : lead.site;
       ui.storeWaypoint = undefined; state.venueWaypoint = null;
       if (state.businesses.trackedId) { state.businesses.trackedId = null; state.businesses.revision++; }
@@ -666,6 +688,7 @@ root.addEventListener('focusin', () => {
 function changeProtagonist(): void {
   if (!started || arsenal.opened) return;
   if (!switchProtagonist(state, WORLD)) return;
+  ui.routeToHelipad();
   input.clear(); ui.clearDialogue(); completionPending = null; syncHeldWeapon();
   renderer.snapToPlayer(state); saveCheckpoint(); screen('game');
 }
@@ -732,6 +755,7 @@ function handleEvent(event: GameEvent): void {
     if (event.type !== 'dialogue' && !['racing_countdown', 'racing_gate', 'racing_go', 'racing_clean_pass', 'racing_contact', 'racing_clean_bonus'].includes(event.key) && event.text)
       ui.notify(event.text, definition?.title.toUpperCase() ?? 'AFTER HOURS', ['racing_result', 'racing_disqualified', 'racing_violence'].includes(event.key) ? 8 : 5);
     if (event.key === 'racing_entered') {
+      ui.routeToHelipad();
       ui.locker.waypoint = undefined; ui.storeWaypoint = undefined; state.trackHome = false; state.venueWaypoint = null;
       state.city.trackedContractId = null; state.businesses.trackedId = null;
       completionPending = null; ui.clearDialogue(); renderer.snapToPlayer(state);
@@ -1198,6 +1222,7 @@ function handleEvent(event: GameEvent): void {
   if (event.key === 'courier_started' || event.key === 'courier_completed') saveCheckpoint();
   if (event.key === 'evidence_recovered') saveCheckpoint();
   if (event.key === 'checkpoint_recovered') {
+    ui.routeToHelipad();
     searchExchangeHeard = false; syncHeldWeapon();
     audio.clearRacing();
     audio.theme?.clear();
