@@ -112,6 +112,7 @@ let storyRain = 0;
 let warmStoryJob = '';
 let activeSavePrefix = restored.prefix;
 let storedHoldupReceipt = '';
+let checkpointSavePending = false;
 let storedInventoryRevision = 0, storedStreetRevision = 0, storedSupplyTime = 0, inventorySaveAt = 0, storedRareRevision = 0, storedAnimalRevision = 0;
 let storedBusinessRevision = 0, storedBusinessTime = 0, storedWardrobeRevision = 0;
 let availableWeapons: WeaponId[] = [];
@@ -239,7 +240,7 @@ function resumeInventory(loaded = false): void {
   if (loaded) storedHoldupReceipt = holdupReceipt();
   storedInventoryRevision = state.arsenal.inventoryRevision;
   storedStreetRevision = state.street.revision;
-  storedAnimalRevision = state.animals.revision;
+  if (loaded) storedAnimalRevision = state.animals.revision;
   storedRareRevision = state.rare.revision;
   storedBusinessRevision = state.businesses.revision;
   storedBusinessTime = state.time;
@@ -253,6 +254,7 @@ function businessIncomeRunning(): boolean {
   });
 }
 function inventoryNeedsSave(): boolean {
+  if (checkpointSavePending) return true;
   if (state.yard) return false;
   return state.animals.revision !== storedAnimalRevision || holdupReceipt() !== storedHoldupReceipt || !!activeVehicle(state)?.flight && !checkpointTravelReason(state) ||
     state.racing.active !== null || state.racing.meet !== null || state.businesses.active !== null || state.businesses.revision !== storedBusinessRevision || state.time > storedBusinessTime && businessIncomeRunning() ||
@@ -265,6 +267,7 @@ function saveCheckpoint(): boolean {
   try {
     if (state.racing.active || state.businesses.active || state.rare.active || !checkpointTravelReason(state)) captureCheckpoint(state, WORLD);
     storeCheckpoint(localStorage, state, WORLD, activeSavePrefix);
+    checkpointSavePending = false;
     if (state.retaliation && traceCheckpoints) performance.measure('m11.checkpoint.' + state.retaliation.stage, { start: inventorySaveAt });
     storedHoldupReceipt = holdupReceipt();
     storedInventoryRevision = state.arsenal.inventoryRevision;
@@ -279,6 +282,7 @@ function saveCheckpoint(): boolean {
     ui.clothing.confirmSaved();
     return true;
   } catch {
+    checkpointSavePending = true;
     ui.setSaveStatus('SAVE UNAVAILABLE');
     ui.notify('Your browser could not store this checkpoint. Keep this tab open to retain the session.', 'SAVE NOTICE', 9);
     return false;
@@ -335,6 +339,7 @@ function begin(continuing: boolean, yard = false): void {
     const loaded = readCheckpoint();
     if (!loaded.state) { ui.notify('The saved checkpoint could not be read. Start a new shift to play.', 'SAVE NOTICE', 8); return; }
     state = loaded.state; activeSavePrefix = loaded.prefix;
+    checkpointSavePending = false;
     if (loaded.recovered) ui.notify('Recovered your previous checkpoint. The unreadable save is preserved.', 'SAVE RECOVERED', 7);
   } else state = yard ? createYardRehearsal(WORLD) : rateChapter ? createRetaliationChapter(WORLD) : mercerChapter ? createMercerChapter(WORLD) : createGame(WORLD, 1998, crypto.getRandomValues(new Uint32Array(1))[0], 'starter');
   root.classList.toggle('yard-rehearsal', !!state.yard);
@@ -1416,7 +1421,8 @@ function frame(now: number): void {
     if (streetReloading && !reloading && hand === state.arsenal.equipped) audio.play('ready');
     heldWeapon = hand; streetReloading = reloading;
     lastRide = rideBody(activeVehicle(state));
-    if (((state.arsenal.inventoryRevision !== storedInventoryRevision || state.wardrobe.revision !== storedWardrobeRevision) && now - inventorySaveAt >= 10000) ||
+    if ((checkpointSavePending && now - inventorySaveAt >= 5000) ||
+      ((state.arsenal.inventoryRevision !== storedInventoryRevision || state.wardrobe.revision !== storedWardrobeRevision) && now - inventorySaveAt >= 10000) ||
       (now - inventorySaveAt >= 5000 && holdupReceipt() !== storedHoldupReceipt) ||
       (state.animals.revision !== storedAnimalRevision && now - inventorySaveAt >= 5000) ||
       (state.street.revision !== storedStreetRevision && now - inventorySaveAt >= 30000) ||
