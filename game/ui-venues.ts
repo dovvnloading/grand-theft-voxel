@@ -1,3 +1,4 @@
+import { HOLDUP_TARGETS } from './holdups';
 import { VENUES, venueById, venueEntrance, venueIsLive } from './venues';
 import { CITY_DISTRICTS } from './city-content';
 import { WORLD } from './world';
@@ -11,6 +12,7 @@ const escape = (value: string) => value.replace(/[&<>"']/g, c => ({ '&': '&amp;'
 const district = (venue: VenueDefinition) => CITY_DISTRICTS.find(item => item.id === venue.districtId)!.name;
 const group = (venue: VenueDefinition) => ['club', 'disco', 'pub', 'cocktail'].includes(venue.style) ? 'night'
   : ['diner', 'grocer', 'bakery', 'laundrette', 'barber', 'pawn', 'records', 'arcade'].includes(venue.style) ? 'shops' : 'city';
+const tills = new Map(HOLDUP_TARGETS.filter(target => target.venueId).map(target => [target.venueId, target]));
 const hours = (venue: VenueDefinition) => venue.liveHours?.map(hour => String(hour).padStart(2, '0') + ':00').join('–');
 
 /** A small plan of the actual room helps distinguish addresses in the directory. */
@@ -32,7 +34,7 @@ export const venuesDialog = `<section id="venues-screen" class="modal venues-pan
   <div class="venues-list" aria-label="Places to visit">${VENUES.map((venue, index) => `<article class="venue-card" data-venue-group="${group(venue)}" data-venue-id="${venue.id}">
     <div class="venue-card-plan"><span>${String(index + 1).padStart(2, '0')}</span>${plan(venue)}</div>
     <div class="venue-card-copy"><span class="venue-district">${escape(district(venue))}</span><h3>${escape(venue.name)}</h3><p class="venue-subtitle">${escape(venue.subtitle)}</p><p class="venue-description">${escape(venue.description)}</p>
-    <div class="venue-card-meta"><span id="venue-hours-${venue.id}">${venue.liveHours ? 'Live ' + hours(venue) : 'Public room · Open'}</span><span>${escape(venue.address)}</span></div>
+    <div class="venue-card-meta"><span id="venue-hours-${venue.id}">${venue.liveHours ? 'Live ' + hours(venue) : 'Public room · Open'}</span><span>${escape(venue.address)}</span>${tills.has(venue.id) ? '<span class="venue-till-note">Staffed cash counter / Police response</span>' : ''}</div>
     <button data-action="venue-route" data-value="${venue.id}" id="venue-route-${venue.id}" aria-pressed="false" aria-describedby="venue-route-note"><span id="venue-distance-${venue.id}">Route to entrance</span>${sign('right')}</button></div>
   </article>`).join('')}</div>
   <footer class="venues-footer"><p id="venue-route-note" role="status">Park nearby, walk to the lit doorway, and use the interact control to step inside.</p><button class="text-button" data-action="venue-clear-route" id="venue-clear-route" hidden>Clear place route</button></footer>
@@ -41,7 +43,7 @@ export const venuesDialog = `<section id="venues-screen" class="modal venues-pan
 export const venueHud = `<aside id="venue-hud" class="venue-hud" aria-label="Inside this venue" hidden>
   <div class="venue-hud-heading"><span id="venue-program"></span><span id="venue-health"></span></div>
   <canvas id="venue-floorplan" width="420" height="250" aria-label="Room plan with your position, interactions and exit"></canvas>
-  <p id="venue-room-note"></p><small>○ Explore &nbsp; · &nbsp; EXIT at the south door</small>
+  <p id="venue-room-note"></p><small id="venue-plan-legend">○ Explore &nbsp; · &nbsp; EXIT at the south door</small>
 </aside>
 <div id="venue-arcade" class="venue-arcade" hidden><div><strong>HARBOR RUN</strong><span id="venue-arcade-time"></span></div><p>Stop the needle in the gold zone.</p><div class="venue-arcade-track" aria-hidden="true"><span id="venue-arcade-target"></span><i id="venue-arcade-needle"></i></div><small id="venue-arcade-instruction"></small></div>`;
 
@@ -97,7 +99,9 @@ export class VenueUI {
     this.refs['venue-health'].textContent = `${Math.ceil(state.player.health)}% HEALTH`;
     this.refs['venue-room-note'].textContent = visit.activity === 'dance' ? 'On the floor. Move when you’re ready to leave.'
       : visit.activity === 'listen' ? 'Take a moment. Move to keep exploring.' : venue.subtitle;
-    const signature = `${venue.id}:${visit.x.toFixed(1)}:${visit.z.toFixed(1)}:${state.player.heading.toFixed(1)}`;
+    const till = tills.get(venue.id), reported = !!till && state.holdups.pending?.targetId === till.id;
+    this.refs['venue-plan-legend'].textContent = till ? 'Explore / $ Cash till / EXIT south' : 'Explore / EXIT at the south door';
+    const signature = `${venue.id}:${visit.x.toFixed(1)}:${visit.z.toFixed(1)}:${state.player.heading.toFixed(1)}:${reported}`;
     if (signature === this.lastPlan) return;
     this.lastPlan = signature;
     const canvas = this.refs['venue-floorplan'] as HTMLCanvasElement, ctx = canvas.getContext('2d');
@@ -117,6 +121,10 @@ export class VenueUI {
     }
     ctx.strokeStyle = '#dfc58e'; ctx.lineWidth = 1.7;
     for (const spot of venue.interactions) { ctx.beginPath(); ctx.arc(x(spot.x), z(spot.z), 4.4, 0, Math.PI * 2); ctx.stroke(); }
+    if (till) {
+      ctx.fillStyle = reported ? '#efaa93' : '#e3c47f'; ctx.font = 'bold 15px monospace'; ctx.textAlign = 'center';
+      ctx.fillText('$', x(till.position.x), z(till.position.z) + 5);
+    }
     ctx.fillStyle = '#f6e6c1'; ctx.font = 'bold 13px monospace'; ctx.textAlign = 'center';
     ctx.fillText('EXIT', x(venue.entry.x), z(venue.depth / 2) + 19);
     ctx.save(); ctx.translate(x(visit.x), z(visit.z)); ctx.rotate(state.player.heading);

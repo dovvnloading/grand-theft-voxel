@@ -8,6 +8,7 @@ import { cityCanStart } from './city-life';
 import { crimePlayerBusy } from './city-crime';
 import { combatOwns, hasCombatStatus } from './combat';
 import { clearFootSegment } from './foot-navigation';
+import { holdupServiceReason } from './holdups';
 import type { GameState, WorldDefinition } from './types';
 
 export type StoreAction = 'buy' | 'ammo' | 'fill' | 'equip' | 'armor' | 'health';
@@ -128,6 +129,7 @@ export function storeRouteReason(s: GameState): string | null {
 
 /** Physical access and encounter ownership are rechecked for every counter action. */
 export function storeAccessReason(s: GameState, store: WeaponStore): string | null {
+  const holdup = holdupServiceReason(s, `weapon:${store.id}`); if (holdup) return holdup;
   if (store.county && !countyOpen(s)) return 'The county branches open when your county pass is ready.';
   if (s.yard || s.recoveryTimer > 0 || s.player.health <= 0) return 'The counter is unavailable during recovery.';
   if (s.player.vehicleId) return 'Park and approach the counter on foot.';

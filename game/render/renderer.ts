@@ -1,6 +1,7 @@
 import { HomeArtLibrary } from './safehouse-art';
 import { SafehouseFrontage, SafehouseInterior } from './safehouse';
 import { VenueFrontages, VenueInterior } from './venues';
+import { poseHoldupPlayer } from './holdup-reactions';
 import { TEST_CAR, TEST_DONE, SHOP_RETURN, RELAY } from '../siren-test';
 import * as THREE from 'three';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
@@ -899,6 +900,8 @@ export class GameRenderer {
         sneaking: state.foot.sneaking, downed: state.player.health <= 0, subdued: inCustody, armed, recoil, reloading, weaponMode: equipment?.mode, equipmentAction, weaponPose: detailed ? pose : undefined });
       poseCharacterWeapon(this.player, equipped, recoil, reloading, detailed ? pose : equipmentAction);
     }
+    if (!titleMode && !vehicle && !armed && !inCustody && state.holdups.active)
+      poseHoldupPlayer(this.player, state.holdups.active.elapsed);
     const aimHeading = Math.atan2(state.foot.aimX, -state.foot.aimZ);
     this.strikeArc.visible = !vehicle && !titleMode && ((!armed && state.foot.attackTimer > 0) || equipment?.mode === 'melee' && state.combat.actionTimer > 0);
     this.strikeArc.scale.setScalar(equipment?.mode === 'melee' ? Math.min(1.35, equipment.range / 2.2) : 1);
@@ -922,7 +925,7 @@ export class GameRenderer {
     this.vehicleLighting.update(state, this.actors, displayedPosition, countyOpen(state) ? openCountyWorld(WORLD) : WORLD, dt, this.quality, titleMode);
     this.helicopterEffects.update(state, this.actors, countyOpen(state) ? openCountyWorld(WORLD) : WORLD, view, dt, this.reducedMotion, this.quality, titleMode, this.camera);
     this.streetLife.update(state, dt, this.focus, view, alpha, climateLevel(climate, 'rain'), this.reducedMotion);
-    this.activityMarkers.update(state, this.focus, titleMode || !!state.yard);
+    this.activityMarkers.update(state, this.focus, titleMode || !!state.yard, this.reducedMotion, this.reducedFlashes);
     this.nightProps.update(state, this.focus, titleMode, this.reducedMotion, dt);
     this.peopleProps.update(state, this.focus, titleMode, this.reducedMotion, dt);
     this.rareProps.update(state,this.focus,titleMode,this.reducedMotion,this.viewHeight/Math.max(1,this.container.clientHeight),this.camera);

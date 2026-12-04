@@ -19,6 +19,8 @@ import './weapon-store.css';
 import './weapon-store-atlas.css';
 import './clothing.css';
 import './venues.css';
+import './holdups.css';
+import { holdupStatus } from './core/holdups';
 import { venueById, venueIsLive } from './venues';
 import { venueAccessReason, venueEntryReason } from './core/venues';
 import { clothingStore } from './clothing-stores';
@@ -108,6 +110,7 @@ let pendingReload = false, pendingWeaponCycle = false, pendingWeaponSlot: number
 let storyRain = 0;
 let warmStoryJob = '';
 let activeSavePrefix = restored.prefix;
+let storedHoldupReceipt = '';
 let storedInventoryRevision = 0, storedStreetRevision = 0, storedSupplyTime = 0, inventorySaveAt = 0, storedRareRevision = 0;
 let storedBusinessRevision = 0, storedBusinessTime = 0, storedWardrobeRevision = 0;
 let availableWeapons: WeaponId[] = [];
@@ -229,7 +232,10 @@ const BACK_ACTIONS = new Set(['close', 'resume', 'arsenal-close', 'clear-supply'
 // In-game buttons with their own sound, or none.
 const QUIET_ACTIONS = new Set(['radio', 'skip-line', 'weapon-slot', 'reload', 'cabinet-store', 'cabinet-take', 'store-buy', 'store-ammo', 'store-fill', 'store-equip', 'store-armor', 'store-health', 'clothing-buy', 'clothing-equip']);
 
-function resumeInventory(): void {
+function holdupReceipt(): string { return JSON.stringify(state.checkpoint.holdups ?? null); }
+
+function resumeInventory(loaded = false): void {
+  if (loaded) storedHoldupReceipt = holdupReceipt();
   storedInventoryRevision = state.arsenal.inventoryRevision;
   storedStreetRevision = state.street.revision;
   storedRareRevision = state.rare.revision;
@@ -246,7 +252,7 @@ function businessIncomeRunning(): boolean {
 }
 function inventoryNeedsSave(): boolean {
   if (state.yard) return false;
-  return !!activeVehicle(state)?.flight && !checkpointTravelReason(state) ||
+  return holdupReceipt() !== storedHoldupReceipt || !!activeVehicle(state)?.flight && !checkpointTravelReason(state) ||
     state.racing.active !== null || state.racing.meet !== null || state.businesses.active !== null || state.businesses.revision !== storedBusinessRevision || state.time > storedBusinessTime && businessIncomeRunning() ||
     state.rare.active !== null || state.rare.revision !== storedRareRevision || state.wardrobe.revision !== storedWardrobeRevision || state.arsenal.inventoryRevision !== storedInventoryRevision || state.street.revision !== storedStreetRevision ||
     state.time - storedSupplyTime > 1 && Object.keys(state.arsenal.restockAt).length > 0;
@@ -258,6 +264,7 @@ function saveCheckpoint(): boolean {
     if (state.racing.active || state.businesses.active || state.rare.active || !checkpointTravelReason(state)) captureCheckpoint(state, WORLD);
     storeCheckpoint(localStorage, state, WORLD, activeSavePrefix);
     if (state.retaliation && traceCheckpoints) performance.measure('m11.checkpoint.' + state.retaliation.stage, { start: inventorySaveAt });
+    storedHoldupReceipt = holdupReceipt();
     storedInventoryRevision = state.arsenal.inventoryRevision;
     storedStreetRevision = state.street.revision;
     storedRareRevision = state.rare.revision;
@@ -330,7 +337,7 @@ function begin(continuing: boolean, yard = false): void {
   root.classList.toggle('yard-rehearsal', !!state.yard);
   input.yardControls = !!state.yard;
   yardHornUntil = 0;
-  resumeInventory(); syncHeldWeapon();
+  resumeInventory(true); syncHeldWeapon();
   // A loaded/new campaign starts clean; checkpoint recovery must retain a pending storage retry.
   storedWardrobeRevision = state.wardrobe.revision;
   started = true; searchExchangeHeard = false; homeQuietTime = 0; completionPending = null; confirmNewUntil = 0; lastEventId = state.eventSerial; radioPriority = 0;
@@ -733,6 +740,16 @@ function speakAtDock(cue: RateCue): void {
   ui.queueDialogue([rateLine(cue)],true,cue);
 }
 function handleEvent(event: GameEvent): void {
+  if (event.key.startsWith('holdup_')) {
+    if (event.key === 'holdup_reported') { audio.play('alert'); radioPriority = Math.max(radioPriority, 5); }
+    else if (event.key === 'holdup_paid') audio.play('cash');
+    else if (event.key === 'holdup_forfeited') audio.play('fail');
+    else if (event.key === 'holdup_started') audio.play('interact');
+    else if (event.key === 'holdup_escaped') audio.play('handoff');
+    if (['holdup_reported', 'holdup_paid', 'holdup_escaped', 'holdup_forfeited'].includes(event.key)) saveCheckpoint();
+    if (event.text) ui.notify(event.text, event.key === 'holdup_reported' ? 'POLICE DISPATCH' : 'CASH COUNTER', 5);
+    return;
+  }
   if (event.key.startsWith('venue_')) {
     const venue = venueById(event.ref);
     if (event.key === 'venue_enter') {
@@ -1305,6 +1322,8 @@ function frame(now: number): void {
   const equipped = state.arsenal.equipped;
   input.driveBy = !input.inHelicopter && equipped !== 'unarmed' && !!WEAPONS[equipped].oneHanded;
   input.continuousCommand = state.rare.active?.id === 'K03';
+  const till = holdupStatus(state, WORLD);
+  input.holdupControls = started && ui.screen === 'game' && !arsenal.opened && !!till?.canHold;
   const sampled = input.sample(); pendingInteract ||= sampled.interact;
   if (started && ui.screen === 'game' && !state.retaliation && state.yard?.outcome && pendingInteract) begin(false, true);
   if (state.yard?.lead === 'mara' && input.yardControls) pendingYardCall ||= !!sampled.yardWork || !!sampled.command;
@@ -1372,6 +1391,7 @@ function frame(now: number): void {
     heldWeapon = hand; streetReloading = reloading;
     lastRide = rideBody(activeVehicle(state));
     if (((state.arsenal.inventoryRevision !== storedInventoryRevision || state.wardrobe.revision !== storedWardrobeRevision) && now - inventorySaveAt >= 10000) ||
+      (now - inventorySaveAt >= 5000 && holdupReceipt() !== storedHoldupReceipt) ||
       (state.street.revision !== storedStreetRevision && now - inventorySaveAt >= 30000) ||
       (state.businesses.revision !== storedBusinessRevision && now - inventorySaveAt >= 5000) ||
       (state.businesses.active !== null && state.time - storedBusinessTime >= 5 && now - inventorySaveAt >= 5000) ||

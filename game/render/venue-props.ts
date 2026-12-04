@@ -63,13 +63,15 @@ export class VenueBatch {
 /** Fixture details stay within the plan's collision footprint. Fronts face local +Z. */
 export function dressVenueProp(kit:VenueBatch,p:VenueProp,v:VenueDefinition,index:number):void{
   // Long wall stock authored as a narrow X footprint faces the customer aisle.
-  if(['shelf','rack','filing'].includes(p.kind)&&p.d>p.w*2&&!p.rotation){
+  if((['shelf','rack','filing','partition'].includes(p.kind)||(p.kind==='display'&&['theater','laundrette','civic'].includes(v.style)))&&p.d>p.w*2&&!p.rotation){
     dressVenueProp(kit,{...p,w:p.d,d:p.w,rotation:p.x<0?Math.PI/2:-Math.PI/2},v,index);return;
   }
-  const turn=p.rotation??0,cs=Math.cos(turn),sn=Math.sin(turn),w=p.w,d=p.d,h=p.h,c=p.color??v.palette.accent,trim=v.palette.trim;
+  // A monitor authored inside a desk is desktop equipment, not a floor-standing sign.
+  const support=p.kind==='screen'&&p.solid===false?v.props.find(q=>q.kind==='desk'&&Math.abs(p.x-q.x)<q.w/2&&Math.abs(p.z-q.z)<q.d/2):undefined;
+  const turn=p.rotation??0,cs=Math.cos(turn),sn=Math.sin(turn),w=p.w,d=p.d,h=support?Math.min(p.h,.88):p.h,c=p.color??v.palette.accent,trim=v.palette.trim;
   // Raised platforms support the booth/table placed on them, as well as their performers.
   const platform=p.kind==='stage'||p.kind==='rug'||p.solid===false?undefined:v.props.find(q=>q.kind==='stage'&&Math.abs(p.x-q.x)<q.w/2&&Math.abs(p.z-q.z)<q.d/2);
-  const base=.065+(platform?.h??0);
+  const base=(p.kind==='rug'?.05:.065)+(support?.h??platform?.h??0);
   const b:RoomBox=(x,y,z,bw,bh,bd,color,yaw=0,finish='matte',lean=0)=>kit.box(p.x+x*cs+z*sn,y+base,p.z-x*sn+z*cs,bw,bh,bd,color,turn+yaw,finish,lean);
   const label=(text:string,x:number,y:number,z:number,lw:number,lh:number,sub?:string,flat=false,bg=ink)=>kit.sign({text,sub,x:p.x+x*cs+z*sn,y:y+base,z:p.z-x*sn+z*cs,w:lw,h:lh,turn,flat,color:bg});
   const legs=(height:number,spread=.39,color=trim)=>{for(const sx of [-1,1])for(const sz of [-1,1])b(sx*w*spread,height/2,sz*d*spread,.105,height,.105,color);};
@@ -96,7 +98,9 @@ export function dressVenueProp(kit:VenueBatch,p:VenueProp,v:VenueDefinition,inde
       }break;
     }
     case 'shelf':case 'rack':case 'filing':case 'tool-rack':{
-      const shelves=p.kind==='filing'?Math.max(3,Math.floor(h/.42)):Math.max(2,Math.floor(h/.65));b(0,h*.5,-d*.45,w,h,d*.10,trim);
+      const shelves=p.kind==='filing'?Math.max(3,Math.floor(h/.42)):Math.max(2,Math.floor(h/.65));
+      const mirroredBack=p.kind==='shelf'&&v.props.some(q=>q.kind==='mirror'&&Math.abs(p.x-q.x)<(w+q.w)/2&&Math.abs(p.z-q.z)<d*.75&&Math.abs(turn-(q.rotation??0))<.1);
+      if(!mirroredBack)b(0,h*.5,-d*.45,w,h,d*.10,trim);
       for(const x of [-w*.48,w*.48])b(x,h*.5,0,.09,h,d,trim,0,p.kind==='tool-rack'?'metal':'matte');
       if(p.kind==='filing'){
         const columns=Math.max(1,Math.floor(w/.8));for(let row=0;row<shelves;row++)for(let col=0;col<columns;col++){
@@ -113,18 +117,63 @@ export function dressVenueProp(kit:VenueBatch,p:VenueProp,v:VenueDefinition,inde
           b(x,y,0,w*.92/cols-.055,(h-.35)/4-.08,d*.91,0x514336);b(x,y,d*.47,w*.92/cols-.11,(h-.35)/4-.14,.02,0x302f2b);
           b(x-.07,y-.04,d*.50,.025,.15,.04,brass,0,'metal');b(x+.04,y+.09,d*.50,.1,.1,.02,paper);
         }
+      }else if(p.kind==='rack'&&v.style==='ferry'){
+        for(const y of [.12,h*.48,h*.94])b(0,y,0,w,.085,d,steel,0,'metal');
+        const count=Math.max(2,Math.floor(w/.75));
+        for(let row=0;row<2;row++)for(let i=0;i<count;i++){
+          const x=-w*.43+(i+.5)*w*.86/count,y=(row?h*.48:.12)+.047,hh=h*.29,pw=w*.80/count;
+          b(x,y+hh/2,0,pw,hh,d*.77,[0x8f7558,0x667e77,0x8b7a79][(i+row)%3]);
+          for(const side of [-1,1])b(x+side*pw*.27,y+hh/2,d*.40,.03,hh,.018,brass,0,'metal');chrome(x,y+hh+.025,0,pw*.35,.04,.07);
+        }
+      }else if(p.kind==='rack'&&v.style==='club'){
+        // Coat check has hanging garments, ticket tabs and an upper hat shelf.
+        chrome(0,h*.81,0,w*.91,.055,.055);b(0,h*.97,0,w,.09,d,trim);
+        const count=Math.max(3,Math.floor(w/.55));
+        for(let i=0;i<count;i++){
+          const x=-w*.40+i*w*.80/(count-1),shade=[0x655849,0x61716c,0x727185,0x9b8165][i%4];
+          chrome(x,h*.78,.01,.04,h*.11,.04);b(x,h*.69,.02,.38,.12,.14,shade);
+          b(x,h*.47,.03,.33,h*.42,.16,shade);b(x-.20,h*.54,.03,.10,h*.30,.13,tint(shade,.86));b(x+.20,h*.54,.03,.10,h*.30,.13,tint(shade,.86));
+          b(x+.07,h*.70,.12,.08,.11,.015,paper);
+        }
+      }else if(p.kind==='rack'&&v.style==='pub'){
+        // The pool corner stores cues on two fixed rails, not a second bottle wall.
+        for(const y of [.18,h*.78])b(0,y,0,w,.10,d*.65,0x805e41);
+        const count=Math.max(3,Math.floor(w/.4));
+        for(let i=0;i<count;i++){const x=-w*.4+i*w*.8/(count-1);b(x,h*.49,d*.10,.035,h*.91,.035,0xbea075);b(x,h*.18,d*.10,.055,h*.25,.055,0x655344);b(x,h*.94,d*.10,.035,.055,.035,0x9da99b);}
       }else for(let row=0;row<=shelves;row++){
-        const py=.1+row*(h-.16)/shelves;b(0,py,0,w,.09,d,trim);if(row===shelves)continue;const count=Math.max(3,Math.floor(w/.27));
+        const py=.1+row*(h-.16)/shelves;b(0,py,0,w,.09,d,trim);if(row===shelves)continue;
+        const pitch=v.style==='freight'?.66:v.style==='garage'?.50:.27,count=Math.max(3,Math.floor(w/pitch));
         for(let i=0;i<count;i++){const px=-w*.44+i*w*.88/(count-1),shade=[0x9b7551,0x607e71,0xb2aa87,0x856a78,0x966052][(i+row*3)%5];
           if(night)bottle(px,py+.05,d*.1,.34+(i%3)*.05,shade);
-          else if(v.style==='grocer'){b(px,py+.19,d*.06,.21,.27,d*.57,shade);b(px,py+.18,d*.36,.14,.08,.014,paper);}
+          else if(v.style==='freight'){
+            const ph=Math.min((h-.16)/shelves-.16,.28+(i%3)*.045),pw=w*.88/count*.91;
+            b(px,py+.05+ph/2,0,pw,ph,d*.74,[0xa68e65,0xb6a17c,0x8d805e][(i+row)%3]);
+            b(px,py+.053+ph,0,.025,.008,d*.75,paper);b(px,py+.06+ph*.52,d*.38,pw*.58,ph*.4,.012,paper);
+          }else if(v.style==='garage'){
+            const ph=Math.min(.30,(h-.16)/shelves-.16),pw=w*.88/count*.91;
+            b(px,py+.05+ph/2,0,pw,ph,d*.78,row%2?0x71877f:0x8e947e);b(px,py+.06+ph*.7,d*.40,pw*.55,.075,.015,paper);
+            if((i+row)%3===0)b(px,py+.06+ph,0,pw*.55,.07,d*.45,steel,0,'metal');
+          }else if(v.style==='clinic'){
+            if((i+row)%3===0){for(let fold=0;fold<3;fold++)b(px,py+.075+fold*.065,0,.20,.06,d*.63,fold===2?0xc6d6c4:paper);}
+            else{b(px,py+.18,0,.18,.26,d*.53,0xd9dfce);b(px,py+.325,0,.13,.035,d*.43,0x72988a);b(px,py+.19,d*.28,.12,.075,.012,0x8ba89a);}
+          }else if(v.style==='laundrette'){
+            b(px,py+.19,0,.19,.27,d*.59,[0xc7b778,0x799f95,0x9b8d9d][(i+row)%3]);b(px,py+.34,0,.09,.05,d*.26,trim);b(px,py+.20,d*.31,.13,.10,.012,paper);
+          }else if(v.style==='grocer'){b(px,py+.19,d*.06,.21,.27,d*.57,shade);b(px,py+.18,d*.36,.14,.08,.014,paper);}
           else{const bh=Math.min((h-.16)/shelves-.13,.37+(i%4)*.06);b(px,py+.05+bh/2,d*.02,.14+(i%3)*.027,bh,d*.62,shade);b(px,py+bh*.64,d*.34,.1,.025,.015,paper);}
         }
       }break;
     }
     case 'table':case 'desk':case 'workbench':{
-      legs(h*.85);b(0,h*.91,0,w,.14,d,p.kind==='workbench'?0x8c775a:c);b(0,h*.72,-d*.34,w*.88,.14,.11,trim);
-      if(p.kind==='desk'){
+      legs(h*.85);b(0,h*.91,0,w,.14,d,p.kind==='workbench'?(v.style==='grocer'?0xa9b7ae:0x8c775a):c,0,p.kind==='workbench'&&v.style==='grocer'?'metal':'matte');b(0,h*.72,-d*.34,w*.88,.14,.11,trim);
+      if(p.kind==='desk'&&v.style==='archive'&&p.label?.includes('MAP')){
+        b(0,h*.46,0,w*.94,h*.83,d*.88,trim);
+        for(let row=0;row<4;row++){
+          b(0,h*(.18+row*.19),d*.45,w*.90,.025,.025,tint(c,.72));
+          for(const x of [-w*.27,w*.27])chrome(x,h*(.24+row*.19),d*.48,.27,.035,.04);
+        }
+        b(0,h+.01,0,w*.83,.018,d*.75,paper);
+        for(let i=0;i<7;i++){const x=-w*.33+i*w*.11;b(x,h+.024,Math.sin(i*.8)*d*.17,w*.10,.006,d*.29,0x83a499);b(x,h+.032,-d*.25,w*.06,.006,.02,ink);}
+      }else if(p.kind==='desk'){
         b(-w*.31,h*.42,-d*.02,w*.30,h*.76,d*.82,tint(c,.8));for(let i=0;i<3;i++){b(-w*.31,h*(.22+i*.22),d*.41,w*.27,.02,.025,trim);chrome(-w*.31,h*(.30+i*.22),d*.44,.15,.035,.035);}
         b(w*.18,h+.11,-d*.16,.67,.13,.49,0x494d46);b(w*.18,h+.35,-d*.25,.58,.43,.32,0x616a60);b(w*.18,h+.36,-d*.073,.46,.30,.025,0x233d3b);b(w*.18,h+.36,-d*.053,.35,.10,.012,0x88ab80,0,'light');
         for(let i=0;i<6;i++)b(w*.01+i*.06,h+.19,.12,.045,.025,.035,paper);papers(-w*.28,h+.005,d*.17,.52,.44);cup(w*.36,h,d*.23);
@@ -137,10 +186,31 @@ export function dressVenueProp(kit:VenueBatch,p:VenueProp,v:VenueDefinition,inde
           }
           chrome(w*.34,h+.29,-d*.32,.045,.58,.045);chrome(w*.21,h+.59,-d*.32,w*.29,.045,.045);b(w*.08,h+.59,-d*.32,.20,.10,.10,ink);
         }
+      }else if(p.kind==='workbench'&&v.style==='grocer'){
+        // A washable packing bench carries a scale, paper roll and clean wrapping stock.
+        b(w*.24,h+.09,0,.82,.17,d*.64,trim);chrome(w*.24,h+.20,0,.91,.07,d*.71);
+        chrome(w*.24,h+.39,-d*.25,.06,.40,.06);b(w*.24,h+.59,-d*.25,.48,.31,.10,ink);b(w*.24,h+.60,-d*.188,.36,.18,.018,0xa9c5a6,0,'light');
+        b(-w*.24,h+.13,-d*.12,w*.31,.22,.37,paper);b(-w*.24,h+.015,d*.18,w*.31,.018,d*.40,paper);chrome(-w*.24,h+.05,d*.36,w*.34,.035,.055);
+        papers(0,h+.01,d*.15,.58,.32);
+      }else if(p.kind==='workbench'&&v.style==='diner'){
+        // Food preparation has a board, ingredient trays and a coffee urn, not a metalworker's vise.
+        b(-w*.22,h+.015,0,w*.36,.035,d*.67,0xb99a69);b(-w*.22,h+.055,0,.28,.05,.24,paper);
+        for(let i=0;i<3;i++){chrome(-.10+i*.33,h+.06,-d*.29,.28,.09,.25);b(-.10+i*.33,h+.11,-d*.29,.22,.022,.19,[0x9eae72,0xc69c62,0xa16f51][i]);}
+        chrome(w*.30,h+.25,d*.05,.43,.50,.41);chrome(w*.30,h+.52,d*.05,.49,.04,.45);b(w*.30,h+.27,d*.31,.08,.08,.12,trim);cup(w*.29,h,d*.35);
       }else if(p.kind==='workbench'){
         chrome(w*.29,h+.18,d*.25,.5,.28,.40);chrome(w*.29,h+.36,d*.25,.12,.15,.42);chrome(w*.29,h+.18,d*.42,.75,.04,.05);
         b(-w*.31,h+.1,-d*.20,.64,.21,.43,0x5c736b);b(-w*.31,h+.22,-d*.2,.41,.045,.06,steel,0,'metal');for(let i=0;i<5;i++)b(-.32+i*.17,h+.02,d*.09,.07,.045,.33,i%2?steel:brass,.18,'metal');
         if(w>3){b(-w*.2,.22,0,w*.34,.33,d*.7,0x444a44);b(-w*.2,.4,0,w*.36,.07,d*.73,steel,0,'metal');}
+      }else if(v.style==='laundrette'){
+        // Keep a usable folding surface between small, purposeful piles of laundry.
+        for(const side of [-1,1])for(let fold=0;fold<3;fold++){
+          const shade=side<0?0xbec8b2:0x879f95;
+          b(side*w*.28,h+.045+fold*.075,0,w*.23,.07,d*.56,tint(shade,1-fold*.035));
+          b(side*w*.28,h+.084+fold*.075,d*.21,w*.21,.009,.025,tint(shade,.81));
+        }
+        b(0,h+.006,0,.022,.012,d*.88,0xd9cca3);
+      }else if(v.style==='clinic'){
+        papers(-w*.23,h+.005,0,w*.29,d*.48);b(w*.23,h+.065,0,w*.26,.12,d*.48,0x829c91);b(w*.23,h+.13,0,w*.24,.012,d*.46,paper);
       }else if(p.label?.includes('CHART')){
         b(0,h+.01,0,w*.83,.018,d*.78,paper);
         for(let i=0;i<7;i++)b(-w*.29+i*w*.09,h+.024,Math.sin(i*.8)*d*.12,w*.12,.006,d*.32,0x759d9c);
@@ -220,10 +290,18 @@ export function dressVenueProp(kit:VenueBatch,p:VenueProp,v:VenueDefinition,inde
         if(p.kind==='dj-booth'){b(0,h*.93,0,w*.17,.13,d*.73,ink);for(let row=0;row<4;row++)for(let col=0;col<3;col++)b((col-1)*w*.045,h+.015,-d*.25+row*d*.15,.04,.025,.04,row===0?0xb0c78a:steel,0,row===0?'light':'metal');}break;
       }
       case 'washer':{
-        b(0,h*.48,0,w*.97,h*.94,d*.95,c,0,'metal');b(0,h*.96,0,w,.07,d,steel,0,'metal');b(0,h*.82,d*.485,w*.95,h*.18,.035,paper);b(w*.27,h*.82,d*.52,.15,.15,.05,ink);
-        b(-w*.24,h*.82,d*.51,.24,.065,.025,0x536f66);b(-w*.24,h*.82,d*.53,.16,.025,.01,0xb6c497,0,'light');const r=Math.min(w*.32,h*.26);b(0,h*.43,d*.49,r*1.78,r*1.78,.055,0x3d5558,0,'metal');
-        for(let n=0;n<16;n++){const a=n*Math.PI/8;b(Math.cos(a)*r,h*.43+Math.sin(a)*r,d*.53,.12,.12,.07,steel,0,'metal');}
-        b(-r*.2,h*.38,d*.54,r*.8,r*.55,.015,0x8b9d8a);b(r*.28,h*.51,d*.54,r*.5,r*.45,.015,0x5c7474);chrome(r*.92,h*.44,d*.60,.055,.16,.08);break;
+        const levels=h>1.8?2:1,unitHeight=h/levels;
+        for(let level=0;level<levels;level++){
+          const y=level*unitHeight,r=Math.min(w*.30,unitHeight*.26);
+          b(0,y+unitHeight*.48,0,w*.97,unitHeight*.94,d*.95,c,0,'metal');b(0,y+unitHeight*.96,0,w,.07,d,steel,0,'metal');
+          b(0,y+unitHeight*.82,d*.485,w*.95,unitHeight*.18,.035,paper);b(w*.27,y+unitHeight*.82,d*.52,.15,.15,.05,ink);
+          b(-w*.24,y+unitHeight*.82,d*.51,.24,.065,.025,0x536f66);b(-w*.24,y+unitHeight*.82,d*.53,.16,.025,.01,0xb6c497,0,'light');
+          b(0,y+unitHeight*.43,d*.49,r*1.78,r*1.78,.055,0x3d5558,0,'metal');
+          for(let n=0;n<16;n++){const a=n*Math.PI/8;b(Math.cos(a)*r,y+unitHeight*.43+Math.sin(a)*r,d*.53,.085,.085,.07,steel,0,'metal');}
+          b(-r*.2,y+unitHeight*.38,d*.54,r*.8,r*.55,.015,0x8b9d8a);b(r*.28,y+unitHeight*.51,d*.54,r*.5,r*.45,.015,0x5c7474);chrome(r*.92,y+unitHeight*.44,d*.58,.055,.13,.06);
+          label(`${p.label??String(index+1)}${level?' / DRY':''}`,0,y+unitHeight*.82,d*.54,w*.27,.13);
+        }
+        break;
       }
       case 'barber-chair':case 'examination':{
         b(0,.12,0,w*.66,.16,d*.65,steel,0,'metal');chrome(0,h*.28,0,.18,h*.42,.18);b(0,h*.48,0,w*.82,.19,d*.86,c);b(0,h*.76,-d*.38,w*.83,h*.48,.16,c);
@@ -245,6 +323,18 @@ export function dressVenueProp(kit:VenueBatch,p:VenueProp,v:VenueDefinition,inde
         for(let i=0;i<8;i++){const a=i*2.4,r=.23+(i%3)*.07;b(Math.cos(a)*w*r,h*(.57+(i%4)*.09),Math.sin(a)*d*r,w*.43,.10,d*.21,[0x5c7760,0x6c8769,0x7b946d][i%3],a);}break;
       }
       case 'luggage':{
+        if(v.style==='freight'||v.style==='grocer'){
+          // Packing areas use palletized stock; travel cases belong in passenger spaces.
+          for(const x of [-w*.36,0,w*.36])b(x,.07,0,w*.09,.14,d*.89,0x766246);
+          for(let plank=0;plank<5;plank++)b(0,.17,-d*.38+plank*d*.19,w,.055,d*.12,0xa18a61);
+          const cols=Math.max(2,Math.floor(w/.85)),rows=Math.max(1,Math.floor(d/.85)),cw=w*.86/cols,cd=d*.84/rows;
+          for(let row=0;row<rows;row++)for(let col=0;col<cols;col++){
+            const x=-w*.43+(col+.5)*cw,z=-d*.42+(row+.5)*cd,ch=Math.max(.25,h-.24-((col+row)%3)*.14);
+            b(x,.21+ch/2,z,cw-.055,ch,cd-.055,[0xb5a07b,0xa79069,0xc0aa80][(row+col)%3]);
+            b(x,.215+ch,z,.045,.012,cd-.055,paper);b(x,.21+ch*.6,z+cd/2-.022,cw*.36,.16,.012,paper);
+            if(v.style==='grocer')for(let slat=0;slat<3;slat++)b(x,.32+slat*ch*.25,z+cd/2-.01,cw-.03,.03,.015,0x786b4e);
+          }break;
+        }
         const count=Math.max(2,Math.floor(w/.65));for(let i=0;i<count;i++){const x=-w*.4+(i+.5)*w*.8/count,hh=h*(.65+(i%2)*.3),ww=w*.72/count;
           b(x,hh/2,0,ww,hh,d*.75,[c,0x7d5d44,0x64766c][i%3]);for(const side of [-1,1])b(x+side*ww*.29,hh/2,d*.39,.045,hh*.95,.035,brass,0,'metal');chrome(x,hh+.05,0,ww*.35,.06,.09);b(x,hh*.68,d*.405,ww*.2,.11,.025,paper);}break;
       }
@@ -271,6 +361,15 @@ export function dressVenueProp(kit:VenueBatch,p:VenueProp,v:VenueDefinition,inde
           for(const side of [-1,1]){b(side*w*.18,h*1.02,0,w*.18,.24,d*.49,0x9aa6a0,0,'metal');for(let i=0;i<4;i++){const z=-d*.18+i*d*.12;b(side*w*.19,h*1.17,z,.19,.13,.20,0x6c7c76,0,'metal');b(side*w*.30,h*.86,z,.22,.08,.09,0x45534d);}}
           b(0,h*1.08,0,w*.17,.32,d*.28,0x88948a,0,'metal');b(0,h*1.26,0,w*.24,.09,d*.32,0x434f49);
           for(let i=0;i<3;i++){const x=(i-1)*w*.14;b(x,h*.85,d*.26,.26,.26,.08,0x343f3b);b(x,h*.85,d*.31,.10,.10,.02,brass,0,'metal');}chrome(0,h*.70,d*.29,w*.43,.045,.045);
+        }else if(v.style==='laundrette'){
+          for(let i=0;i<3;i++){
+            const x=(i-1)*w*.29;b(x,h*.61+.15,0,w*.25,.20,d*.75,trim);b(x,h*.61+.25,0,w*.20,.06,d*.60,[0x9fae9a,0x799e91,0xc0ab86][i]);
+            b(x,h*.61+.30,d*.09,w*.17,.05,d*.31,[0xc1baa0,0x8c7e8b,0x6e8c8b][i]);
+          }
+        }else if(v.style==='theater'){
+          for(let i=0;i<4;i++){
+            const x=-w*.34+i*w*.23,y=h*.61+.05;b(x,y+.11,0,w*.20,.22,d*.66,paper);b(x,y+.227,0,w*.17,.015,d*.58,i%2?0x81575b:0x54736f);b(x,y+.239,0,w*.11,.008,.035,brass);
+          }
         }else if(v.style==='civic'){
           for(let row=0;row<3;row++){b(0,h*(.69+row*.12),0,w*.84,.045,d*.8,trim);for(let i=0;i<4;i++)papers((i-1.5)*w*.17,h*(.71+row*.12),0,w*.14,d*.48);}
         }
@@ -278,11 +377,18 @@ export function dressVenueProp(kit:VenueBatch,p:VenueProp,v:VenueDefinition,inde
       }
       case 'partition':{
         b(0,h*.5,0,w,h,d,c);b(0,h+.025,0,w+.06,.075,d+.06,trim);const posts=Math.max(2,Math.floor(w/1.6));for(let i=0;i<=posts;i++)b(-w/2+i*w/posts,h*.5,d*.52,.055,h,.035,trim);
-        if(v.style==='radio'){b(0,h*.65,d*.53,w*.83,h*.43,.035,0x567877,0,'metal');b(0,h*.66,d*.555,w*.035,h*.44,.035,trim);}else if(v.style==='clinic')for(let i=0;i<Math.floor(w/.16);i++)b(-w*.47+i*.16,h*.51,d*.52,.04,h*.84,.035,tint(c,1.08));break;
+        if(v.style==='radio'){for(let i=0;i<Math.floor(w/.23);i++)b(-w*.46+i*.23,h*.53,d*.53,.065,h*.62,.025,tint(c,.82));b(0,.16,d*.54,w*.92,.055,.035,trim);}else if(v.style==='clinic')for(let i=0;i<Math.floor(w/.16);i++)b(-w*.47+i*.16,h*.51,d*.52,.04,h*.84,.035,tint(c,1.08));break;
       }
       case 'rug':{
-        b(0,.018,0,w,.035,d,c);b(0,.038,0,w*.93,.014,d*.92,tint(c,.69));b(0,.049,0,w*.84,.009,d*.81,c);for(let i=0;i<Math.floor(w/.18);i++)for(const end of [-1,1])b(-w*.47+i*.18,.021,end*d*.51,.037,.014,.11,paper);
-        if(night)for(let i=0;i<3;i++)b(0,.056,0,w*(.6-i*.13),.006,.05,tint(c,1.45));break;
+        if(v.style==='garage'){
+          for(const x of [-w*.47,w*.47])b(x,.006,0,.07,.01,d,c);
+          for(const z of [-d*.47,d*.47])for(let i=0;i<Math.floor(w/.32);i++)b(-w*.42+i*.32,.008,z,.12,.01,.28,c,.55);
+          break;
+        }
+        // A rug has millimetres of depth, leaving feet and furniture grounded on it.
+        b(0,.005,0,w,.010,d,c);b(0,.013,0,w*.93,.004,d*.92,tint(c,.69));b(0,.017,0,w*.84,.004,d*.81,c);
+        for(let i=0;i<Math.floor(w/.18);i++)for(const end of [-1,1])b(-w*.47+i*.18,.006,end*d*.50,.037,.006,.08,paper);
+        if(night)for(let i=0;i<3;i++)b(0,.021,0,w*(.6-i*.13),.004,.05,tint(c,1.45));break;
       }
       case 'pool-table':{
         legs(h*.77,.35);b(0,h*.77,0,w,h*.28,d,0x604935);b(0,h*.94,0,w*.86,.04,d*.82,0x3f7763);for(const x of [-w*.47,w*.47])b(x,h*.98,0,w*.07,.12,d,trim);for(const z of [-d*.46,d*.46])b(0,h*.98,z,w,.12,d*.08,trim);
@@ -299,13 +405,14 @@ export function dressVenueProp(kit:VenueBatch,p:VenueProp,v:VenueDefinition,inde
           break;
         }
         const screen=p.kind==='screen';b(0,h*.55,0,w,h*.86,d,trim);b(0,h*.55,d*.51,w*.9,h*.76,.025,screen?0x335056:0x817456,0,screen?'light':'matte');
+        if(support){chrome(0,h*.08,0,.08,h*.16,.10);chrome(0,.025,0,w*.45,.05,d*.58);}
         if(screen)for(let row=0;row<5;row++){b(-w*.15,h*(.34+row*.09),d*.535,w*.53,.024,.014,[0xb4c6a1,0xc7c696,0x9ebcaa][row%3],0,'light');b(w*.31,h*(.34+row*.09),d*.535,w*.10,.025,.014,paper,0,'light');}
         else for(let i=0;i<6;i++){const x=-w*.29+(i%3)*w*.28,y=h*(.35+Math.floor(i/3)*.33);b(x,y,d*.54,w*.23,h*.24,.014,i%2?paper:0xbac5aa);b(x,y+h*.09,d*.56,.025,.025,.018,0xa34d3b);for(let line=0;line<3;line++)b(x,y+h*.04-line*h*.05,d*.56,w*.16,.012,.008,0x68746b);}break;
       }
       default:b(0,h/2,0,w,h,d,c);
     }
   }
-  if(p.label&&!['arcade','pinball','rug','stage','speaker','planter','lamp'].includes(p.kind)&&!(v.style==='theater'&&p.kind==='noticeboard')){
+  if(p.label&&!['arcade','pinball','washer','rug','stage','speaker','planter','lamp'].includes(p.kind)&&!(v.style==='theater'&&p.kind==='noticeboard')){
     const wall=['shelf','filing','tool-rack','mirror','screen','noticeboard','partition'].includes(p.kind);const y=wall?Math.max(.4,h*.91):Math.max(.35,h*.58);
     label(p.label,0,y,d/2+.045,Math.min(w*.80,2.6),Math.min(.30,w*.15));
   }

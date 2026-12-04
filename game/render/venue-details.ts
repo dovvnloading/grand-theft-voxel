@@ -3,14 +3,29 @@ import type { VenueDefinition } from '../venue-types';
 import { VenueBatch, tint, type RoomBox } from './venue-props';
 
 const brass=0xb99b65,paper=0xe1d6ba,ink=0x2c3838;
+
+/** Wall joinery must respect the authored cabinets and boards in front of it. */
+function rearFixtureHeight(v:VenueDefinition,x:number,width:number):number{
+  let height=0;
+  for(const prop of v.props){
+    if(['rug','stage','lamp'].includes(prop.kind))continue;
+    const turn=prop.rotation??0,hw=(Math.abs(Math.cos(turn))*prop.w+Math.abs(Math.sin(turn))*prop.d)/2;
+    const hd=(Math.abs(Math.sin(turn))*prop.w+Math.abs(Math.cos(turn))*prop.d)/2;
+    if(prop.z-hd>-v.depth/2+1||prop.z+hd<-v.depth/2||Math.abs(prop.x-x)>hw+width/2+.10)continue;
+    height=Math.max(height,prop.h+.065);
+  }
+  return height;
+}
+
 export function buildVenueShell(kit:VenueBatch,v:VenueDefinition):void{
   const b=kit.box,w=v.width,d=v.depth,back=-d/2,side=w/2,c=v.palette;
+  const titleWidth=Math.min(w*.50,8.3),titleY=Math.max(3.06,rearFixtureHeight(v,0,titleWidth)+.35),wallHeight=Math.max(3.58,titleY+.37);
   const formal=['hotel','civic','office','theater'].includes(v.style),industrial=['garage','freight','grocer','union'].includes(v.style),club=['club','disco'].includes(v.style);
   // The open camera side reads as a genuine cutaway, with a thick foundation and a door threshold.
   b(0,-.30,0,w+.55,.62,d+.56,0x202929);b(0,-.065,0,w+.28,.15,d+.24,c.trim);
   floor(kit,v);
-  b(0,1.79,back-.1,w+.28,3.58,.24,c.wall);b(0,.56,back+.045,w,1.12,.075,tint(c.wall,.72));
-  b(0,1.17,back+.12,w,.085,.17,c.trim);b(0,.13,back+.16,w,.22,.11,c.trim);b(0,3.58,back-.04,w+.45,.15,.39,c.trim);
+  b(0,wallHeight/2,back-.1,w+.28,wallHeight,.24,c.wall);b(0,.56,back+.045,w,1.12,.075,tint(c.wall,.72));
+  b(0,1.17,back+.12,w,.085,.17,c.trim);b(0,.13,back+.16,w,.22,.11,c.trim);b(0,wallHeight,back-.04,w+.45,.15,.39,c.trim);
   for(const sign of [-1,1]){
     b(sign*(side+.03),1.53,-d*.23,.22,3.06,d*.54,c.wall);
     b(sign*(side+.03),.24,d*.27,.22,.48,d*.46,c.wall);
@@ -43,13 +58,17 @@ export function buildVenueShell(kit:VenueBatch,v:VenueDefinition):void{
   for(const x of [-w*.30,w*.30]){
     const ww=Math.min(2.75,w*.18);
     if(!club&&v.style!=='theater'){
-      b(x,2.24,back+.10,ww+.19,1.62,.14,c.trim);b(x,2.24,back+.19,ww,1.43,.05,0x536e70,0,'metal');
-      b(x,2.25,back+.235,.07,1.44,.055,c.trim);b(x,2.24,back+.235,ww,.075,.055,c.trim);b(x,1.5,back+.33,ww+.28,.10,.43,c.trim);
-      for(let n=0;n<4;n++)b(x,2.82+n*.065,back+.27,ww-.08,.025,.045,0x989886);
+      const bottom=Math.max(1.44,rearFixtureHeight(v,x,ww+.28)+.15),top=wallHeight-.28,wh=top-bottom,cy=(top+bottom)/2;
+      // A stocked wall gets a clerestory; never put glazing through its noticeboards.
+      if(wh<.40||Math.abs(x)-ww/2<titleWidth/2+.16&&top>titleY-.35)continue;
+      b(x,cy,back+.10,ww+.19,wh+.16,.14,c.trim);b(x,cy,back+.19,ww,wh,.05,0x536e70,0,'metal');
+      b(x,cy,back+.235,.07,wh,.055,c.trim);if(wh>.85)b(x,cy,back+.235,ww,.075,.055,c.trim);b(x,bottom-.035,back+.33,ww+.28,.10,.43,c.trim);
+      if(wh>.85)for(let n=0;n<4;n++)b(x,top-.24+n*.065,back+.27,ww-.08,.025,.045,0x989886);
     }
   }
-  kit.sign({text:v.name.toUpperCase(),sub:v.subtitle,x:0,y:3.02,z:back+(v.style==='theater'?.64:.245),w:Math.min(w*.50,8.3),h:.72,color:club?tint(c.accent,.28):c.trim});
-  dressIdentity(kit,v);
+  b(0,titleY,back+.27,titleWidth+.12,.65,.13,c.trim);
+  kit.sign({text:v.name.toUpperCase(),sub:v.subtitle,x:0,y:titleY,z:back+(v.style==='theater'?.79:.345),w:titleWidth,h:.56,color:club?tint(c.accent,.28):c.trim});
+  dressIdentity(kit,v,titleY);
 }
 
 function floor(kit:VenueBatch,v:VenueDefinition):void{
@@ -82,13 +101,14 @@ function floor(kit:VenueBatch,v:VenueDefinition):void{
   for(const z of [-d/2+.31,d/2-.31])b(0,.055,z,w-.57,.012,.075,v.palette.trim);
 }
 
-function dressIdentity(kit:VenueBatch,v:VenueDefinition):void{
+function dressIdentity(kit:VenueBatch,v:VenueDefinition,titleY:number):void{
   const b=kit.box,w=v.width,d=v.depth,z=-d/2+.27,c=v.palette;
-  const plaque=(text:string,sub:string,x:number,y:number,pw:number,ph=.56)=>kit.sign({text,sub,x,y,z:z+.04,w:pw,h:ph,color:c.trim});
-  const frame=(x:number,y:number,pw:number,ph:number,color:number)=>{b(x,y,z,pw+.12,ph+.12,.07,c.trim);b(x,y,z+.05,pw,ph,.025,color);};
+  const plaque=(text:string,sub:string,x:number,y:number,pw:number,ph=.56)=>{if(rearFixtureHeight(v,x,pw)<y-ph/2-.06)kit.sign({text,sub,x,y,z:z+.04,w:pw,h:ph,color:c.trim});};
+  const frame=(x:number,y:number,pw:number,ph:number,color:number)=>{if(rearFixtureHeight(v,x,pw)>y-ph/2-.06)return false;b(x,y,z,pw+.12,ph+.12,.07,c.trim);b(x,y,z+.05,pw,ph,.025,color);return true;};
   switch(v.style){
     case 'diner':
       plaque('COFFEE  ·  CHOWDER  ·  PIE','THE HARBOR NEVER GOES HUNGRY',-w*.25,1.95,3.7);
+      b(w*.25,1.025,z+.17,2.65,.10,.44,c.trim);for(const x of [w*.25-1.0,w*.25+1.0]){b(x,.83,z+.03,.08,.39,.08,c.trim);b(x,.92,z+.18,.08,.08,.36,c.trim);}
       for(let i=0;i<5;i++){b(w*.25-1+i*.5,1.1,z+.15,.34,.08,.24,0xd5ccb0);b(w*.25-1+i*.5,1.25,z+.15,.22,.21,.20,0xe2d4b4);}
       break;
     case 'club':
@@ -100,8 +120,8 @@ function dressIdentity(kit:VenueBatch,v:VenueDefinition):void{
     case 'theater':
       for(let i=0;i<Math.floor(w/.35);i++){const x=-w/2+.22+i*.35;if(Math.abs(x)>w*.27)b(x,2.10,z+.13,.26,2.55,.22,tint(0x8b4650,i%2?.72:1.02));}
       for(const x of [-w*.27,w*.27]){b(x,1.98,z+.27,.20,2.99,.28,c.trim);b(x,2.03,z+.43,.065,2.88,.04,brass,0,'metal');}
-      b(0,3.42,z+.30,w-.55,.29,.36,0x773d47);b(0,3.56,z+.49,w-.57,.055,.06,brass,0,'metal');
-      for(let i=0;i<Math.floor(w/.46);i++)b(-w*.46+i*.46,3.24,z+.50,.055,.17,.07,brass,0,'metal');
+      b(0,titleY,z+.30,w-.55,.65,.36,0x773d47);b(0,titleY+.31,z+.49,w-.57,.055,.06,brass,0,'metal');
+      for(let i=0;i<Math.floor(w/.46);i++)b(-w*.46+i*.46,titleY-.37,z+.50,.055,.17,.07,brass,0,'metal');
       {
         // The house performer has a real instrument, on the already-solid stage.
         const stage=v.props.find(p=>p.kind==='stage'),performer=v.residents.find(r=>r.role==='musician');
@@ -116,11 +136,11 @@ function dressIdentity(kit:VenueBatch,v:VenueDefinition):void{
         }
       }break;
     case 'hotel':
-      frame(w*.28,1.95,2.6,1.2,0x6c5942);for(let row=0;row<4;row++)for(let col=0;col<8;col++){const x=w*.28-1.12+col*.32,y=1.48+row*.29;b(x,y,z+.12,.23,.18,.035,0x3c3830);b(x+.03,y-.02,z+.15,.025,.08,.03,brass,0,'metal');}
+      if(frame(w*.28,1.95,2.6,1.2,0x6c5942))for(let row=0;row<4;row++)for(let col=0;col<8;col++){const x=w*.28-1.12+col*.32,y=1.48+row*.29;b(x,y,z+.12,.23,.18,.035,0x3c3830);b(x+.03,y-.02,z+.15,.025,.08,.03,brass,0,'metal');}
       plaque('HARBOR HOTEL','ROOMS / MESSAGES / A LITTLE QUIET',-w*.28,1.89,3.4);break;
     case 'pub':
       plaque('UNION TAPROOM','GOOD COMPANY SINCE 1968',0,1.96,w*.65,.72);
-      for(const x of [-w*.34,w*.34]){frame(x,2.44,.73,1.07,0x9e8e6e);b(x,2.37,z+.08,.32,.36,.025,c.accent);}break;
+      for(const x of [-w*.34,w*.34])if(frame(x,2.44,.73,1.07,0x9e8e6e))b(x,2.37,z+.08,.32,.36,.025,c.accent);break;
     case 'cocktail':
       plaque('BLUE HOUR','A RECORD TURNS. THE NIGHT CAN WAIT.',0,1.82,w*.43);
       for(const x of [-w*.38,w*.38]){b(x,2.12,z+.1,.035,1.17,.07,brass,0,'metal');b(x,2.72,z+.22,.47,.17,.35,0xddc798);b(x,2.60,z+.22,.35,.035,.26,0xffd4a0,0,'light');}break;
@@ -129,9 +149,9 @@ function dressIdentity(kit:VenueBatch,v:VenueDefinition):void{
       for(const x of [-w*.32,w*.32]){b(x,.051,1.2,2.0,.01,.30,0x424e4c);for(let i=0;i<13;i++)b(x-.93+i*.15,.063,1.2,.035,.01,.27,0x93a4a0,0,'metal');}break;
     case 'laundrette':
       plaque('WASH  ·  DRY  ·  FOLD','LEAVE IT BETTER THAN YOU FOUND IT',0,1.91,5.1);
-      for(const x of [-w*.35,w*.35]){frame(x,2.1,1.0,1.0,paper);b(x,2.1,z+.09,.46,.46,.025,0x688d85);b(x,2.1,z+.12,.28,.28,.025,paper);}break;
+      for(const x of [-w*.35,w*.35])if(frame(x,2.1,1.0,1.0,paper)){b(x,2.1,z+.09,.46,.46,.025,0x688d85);b(x,2.1,z+.12,.28,.28,.025,paper);}break;
     case 'clinic':
-      frame(-w*.31,2.17,1.05,1.05,paper);b(-w*.31,2.17,z+.08,.17,.63,.025,0x607f6c);b(-w*.31,2.17,z+.08,.63,.17,.025,0x607f6c);
+      if(frame(-w*.31,2.17,1.05,1.05,paper)){b(-w*.31,2.17,z+.08,.17,.63,.025,0x607f6c);b(-w*.31,2.17,z+.08,.63,.17,.025,0x607f6c);}
       plaque('LOW WARD CLINIC','PLEASE CHECK IN AT RECEPTION',0,1.9,4.8);break;
     case 'garage':
       plaque('UNION GARAGE','REBUILD / REPAIR / KEEP GOING',0,1.96,4.8);
@@ -141,7 +161,7 @@ function dressIdentity(kit:VenueBatch,v:VenueDefinition):void{
       for(const x of [-w*.38,w*.38])for(let row=0;row<3;row++)for(let col=0;col<4;col++)b(x-.5+col*.33,1.57+row*.34,z+.1,.27,.28,.12,tint(c.wall,(row+col)%2?.60:.77));break;
     case 'ferry':
       plaque('DEPARTURES','SOUTH FERRY / KEEP YOUR TICKET',0,1.91,5.4);
-      for(const x of [-w*.36,w*.36]){frame(x,2.03,.85,.85,paper);b(x,2.03,z+.08,.04,.49,.035,ink);b(x+.15,2.23,z+.09,.31,.04,.035,ink);}
+      for(const x of [-w*.36,w*.36])if(frame(x,2.03,.85,.85,paper)){b(x,2.03,z+.08,.04,.49,.035,ink);b(x+.15,2.23,z+.09,.31,.04,.035,ink);}
       break;
     case 'civic':plaque('PUBLIC SERVICES','ONE CITY / EVERY NEIGHBORHOOD',0,1.86,5.3);break;
     case 'archive':plaque('MUNICIPAL DISPATCH ARCHIVE','EVERY STREET LEAVES A RECORD',0,1.89,5.7);break;
@@ -160,7 +180,7 @@ export function buildDanceFloor(v:VenueDefinition):THREE.InstancedMesh|undefined
   const mesh=new THREE.InstancedMesh(new THREE.BoxGeometry(),new THREE.MeshBasicMaterial({color:0xffffff}),nx*nz),pose=new THREE.Object3D(),color=new THREE.Color();
   const colors=v.style==='disco'?[0x9b7462,0x6b8991,0xab936c,0x776d95]:[0x4b7179,0x6e557a,0x697c83,0x4c565c];
   for(let x=0;x<nx;x++)for(let z=0;z<nz;z++){
-    const i=x*nz+z;pose.position.set(rug.x-rug.w/2+(x+.5)*rug.w/nx,.137,rug.z-rug.d/2+(z+.5)*rug.d/nz);pose.scale.set(rug.w/nx-.075,.014,rug.d/nz-.075);pose.updateMatrix();mesh.setMatrixAt(i,pose.matrix);mesh.setColorAt(i,color.setHex(colors[(x+z*3)%colors.length]));
+    const i=x*nz+z;pose.position.set(rug.x-rug.w/2+(x+.5)*rug.w/nx,.081,rug.z-rug.d/2+(z+.5)*rug.d/nz);pose.scale.set(rug.w/nx-.075,.012,rug.d/nz-.075);pose.updateMatrix();mesh.setMatrixAt(i,pose.matrix);mesh.setColorAt(i,color.setHex(colors[(x+z*3)%colors.length]));
   }
   mesh.name='venue-dance-floor';mesh.computeBoundingSphere();return mesh;
 }

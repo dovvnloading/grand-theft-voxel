@@ -32,11 +32,11 @@ export function createActivityMarkers(scene: THREE.Scene) {
   for (const find of CITY_FINDS) marker(find.id, 'find', find.position, 0x618c8b);
   const passenger = createCharacterMesh(0xa48da3, 'civilian'); passenger.scale.setScalar(.72); root.add(passenger);
   return {
-    update(state: GameState, focus: Vec2, titleMode: boolean) {
+    update(state: GameState, focus: Vec2, titleMode: boolean, reducedMotion = false, reducedFlashes = false) {
       supplies.update(state, focus, titleMode); opening.update(state, focus, titleMode);
       businesses.update(state, focus, titleMode);
-      weaponStores.update(state, focus, titleMode);
-      clothingStores.update(state, focus, titleMode);
+      weaponStores.update(state, focus, titleMode, reducedMotion, reducedFlashes);
+      clothingStores.update(state, focus, titleMode, reducedMotion, reducedFlashes);
       for (const item of markers) {
         item.group.visible = !titleMode && Math.hypot(item.position.x - focus.x, item.position.z - focus.z) < (item.kind === 'find' ? 32 : 150)
           && !(item.kind === 'find' && state.city.found.includes(item.id));

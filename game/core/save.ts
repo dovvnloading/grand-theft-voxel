@@ -36,8 +36,47 @@ import { BUSINESSES, businessDefinition, businessMission } from '../business-con
 import { BUSINESS_CUSTOMER_ID, BUSINESS_REPEAT_LIMIT, businessCustomerId } from './businesses';
 import { readBusinesses } from './business-save';
 import { readStreetRacing } from './street-racing-save';
+import { HOLDUP_COOLDOWN, HOLDUP_TARGETS, holdupTarget, type HoldupProgress } from '../holdups';
+import { venueById, venueEntrance } from '../venues';
 
 import { freshSafehouse, ROOM_BOUNDS, hasHomeKeys, atOpenHomeBay, type SafehouseState, type CabinetItem } from '../safehouse';
+
+/** Legacy checkpoints start with untouched tills; reported hold-ups survive reloads. */
+function readHoldups(value: unknown, time: number, world: WorldDefinition): HoldupProgress | undefined {
+  if (value === undefined) return;
+  const src = object(value, 'Hold-up progress');
+  if (Object.keys(src).some(key => key !== 'records' && key !== 'pending')) fail('Unknown hold-up progress.');
+  const entries = Object.entries(object(src.records, 'Till records'));
+  if (entries.length > HOLDUP_TARGETS.length) fail('Too many till records.');
+  const records: HoldupProgress['records'] = {};
+  for (const [id, value] of entries) {
+    if (!holdupTarget(id)) fail('Unknown hold-up counter.');
+    const record = object(value, 'Till record');
+    if (Object.keys(record).some(key => !['attempts', 'reportedAt', 'cooldownUntil'].includes(key))) fail('Unknown till record.');
+    const reportedAt = number(record.reportedAt, 'Hold-up report time', 0, time);
+    const cooldownUntil = number(record.cooldownUntil, 'Till lockout', 0, time + HOLDUP_COOLDOWN);
+    if (Math.abs(cooldownUntil - reportedAt - HOLDUP_COOLDOWN) > .001) fail('Inconsistent till lockout.');
+    records[id] = { attempts: number(record.attempts, 'Till attempts', 1, 1_000_000, true), reportedAt, cooldownUntil };
+  }
+  let pending: HoldupProgress['pending'] = null;
+  if (src.pending !== null) {
+    const report = object(src.pending, 'Outstanding hold-up report');
+    if (Object.keys(report).some(key => !['targetId', 'position', 'reportedAt', 'tier', 'cashTaken'].includes(key))) fail('Unknown hold-up report.');
+    const target = typeof report.targetId === 'string' ? holdupTarget(report.targetId) : undefined;
+    if (!target || !records[target.id]) return fail('The hold-up report has no matching till record.');
+    const reportedAt = number(report.reportedAt, 'Police report time', 0, time);
+    if (reportedAt !== records[target.id].reportedAt || report.tier !== target.tier) fail('Inconsistent hold-up police report.');
+    const position = object(report.position, 'Reported counter position');
+    const at = { x: number(position.x, 'Counter X', world.bounds.minX, world.bounds.maxX),
+      z: number(position.z, 'Counter Z', world.bounds.minZ, world.bounds.maxZ) };
+    const venue = target.venueId ? venueById(target.venueId) : undefined;
+    const expected = venue ? venueEntrance(venue, world) : target.position;
+    if (!expected || Math.hypot(at.x - expected.x, at.z - expected.z) > .001) fail('The report does not belong to its counter.');
+    pending = { targetId: target.id, position: at, reportedAt, tier: target.tier,
+      cashTaken: number(report.cashTaken, 'Unsecured take', 0, target.payout, true) };
+  }
+  return { records, pending };
+}
 
 /** Older version-1 saves predate shopping; explicit wardrobe data remains strict. */
 function readWardrobe(value: unknown): WardrobeState {
@@ -870,6 +909,7 @@ export function decodeSave(raw: string, world: WorldDefinition) {
     if (rare?.active && (city.active || sideJob?.active || county?.work || story.stage !== 'done' && !story.stage.endsWith('_offer') || retaliation && !['meeting','terms','done'].includes(retaliation.stage))) fail('The rare encounter overlaps another activity.');
   }
   const checkpoint: Checkpoint = {
+    holdups: readHoldups(cp.holdups, time, world),
     wardrobe: readWardrobe(cp.wardrobe), helicopters,
     protagonists, protagonistVehicles, rare, racing: readStreetRacing(cp.racing, paid, fail), businesses, businessVehicle, businessServiceVehicle,
     retaliation,freightTruck,
@@ -891,7 +931,7 @@ export function restoreSave(raw: string, world: WorldDefinition): GameState {
   const state = createGame(world, seed);
   state.street = newStreet(seed, history);
   state.checkpoint = checkpoint; state.stats = stats; state.time = time; state.tick = Math.floor(state.time * 60);
-  resetCheckpoint(state, world);
+  resetCheckpoint(state, world, false, true);
   state.mission.failures = failures; state.checkpoint.mission.failures = failures;
   return state;
 }

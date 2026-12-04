@@ -11,6 +11,8 @@ import { freshStory, PLACES, REPO_CAR, SUPPLIER_TRUCK, storyBusy, yardRepairRate
 import { resetStoryScene, stepStory, storyObjective, storyPrompt, repoGuardHoldsKeys, useStory } from './people-like-us';
 import { betweenJobs, canReceiveHomeCall, homeInteraction, homeObjective, moveIndoors, restoreIndoorFooting } from './safehouse';
 import { moveInVenue, useVenue, venueInteractionPrompt, venueObjective, type VenueHooks } from './venues';
+import { freshHoldups, snapshotHoldups } from '../holdups';
+import { forfeitHoldup, holdupObjective, secureHoldup, stepHoldup, type HoldupHooks } from './holdups';
 import { COACH_ID, COUNTY_EDGE, COUNTY_ROADS, countyDrivingSurface, countyOpen, countySurface, openCountyWorld, isCountyWorld } from '../bellwether';
 import { streamCountyResidents } from './county-residents';
 import { countyCruiseSpeed, COUNTY_FLEET_LIMIT, isCountyFleetCar } from './county-vehicles';
@@ -90,6 +92,11 @@ const snapshotVehicle = (car: VehicleState, minimumHealth = 0): VehicleSnapshot 
 function random(s: Pick<GameState, 'rng'>) { s.rng = (Math.imul(1664525, s.rng) + 1013904223) >>> 0; return s.rng / 4294967296; }
 function emit(s: GameState, type: GameEvent['type'], key: string, extra: Partial<GameEvent> = {}) {
   s.events.push({ ...extra, id: ++s.eventSerial, type, key });
+  // Arrest/injury is already committed when its recovery event is emitted.
+  // Settle the take now: reloading during the recovery animation must not undo
+  // the loss. The follow-up event persists the adjusted checkpoint immediately.
+  if (type === 'recovery' && s.recoveryTimer > 0 && s.holdups.pending)
+    forfeitHoldup(s, { emit: (key, extra) => emit(s, 'mission', key, extra) });
   if (s.events.length > 80) s.events.splice(0, s.events.length - 80);
 }
 function vehicle(id: string, kind: VehicleKind, role: VehicleRole, p: Vec2, heading = 0, modelId?: string): VehicleState {
@@ -299,7 +306,7 @@ function createBaseGame(w: WorldDefinition, seed: number, nightSeed: number, inv
     wanted: clearWanted(starter), street: newStreet(nightSeed), crime: createCrimeState(nightSeed),
     mission: { id: 'P00', stage: 'offer', completed: false, elapsed: 0, stageTime: 0, deliveryRewarded: false, rewarded: false, evidence: false, satchelRecovered: false, targetWrecked: false, failures: 0 },
     campaign: createCampaign(), story: freshStory(), city: createCityState(), businesses: createBusinessState(), night: createNightState(nightSeed), safehouse: freshSafehouse(), county: newCounty(),
-    venue: null, venueWaypoint: null,
+    venue: null, venueWaypoint: null, holdups: freshHoldups(),
     peds: [], foot: createFootState(), arsenal: createArsenal(), crowd: createCrowd(w, seed), combat: createCombatState(seed, inventory),
     sideJob: { active: false, carId: null, completed: 0, payout: 175 }, events: [], eventSerial: 0, rewardLedger: [], checkpoint: null as unknown as Checkpoint,
     stats: { distance: 0, collisions: 0, topSpeed: 0, pursuitsEscaped: 0, completedJobs: 0 }, interactHeld: false, recoveryTimer: 0, recoveryReason: null,
@@ -448,6 +455,7 @@ export function captureCheckpoint(s: GameState, w: WorldDefinition) {
   let spareId = 'starter';
   for (let index = 0; reserved.has(spareId); index++) spareId = index === 0 ? 'yard-spare' : `recovery-spare-${index}`;
   s.checkpoint = { mission: { ...s.mission }, cash: s.player.cash, health: s.player.health,
+    holdups: snapshotHoldups(s.holdups),
     protagonists: structuredClone(s.protagonists), wardrobe: structuredClone(s.wardrobe),
     helicopters: s.vehicles.filter(v => HELIPADS.some(pad => v.id === `helicopter-${pad.id}`)).map(v => snapshotVehicle(v, recoveryFloor(v))),
     protagonistVehicles,
@@ -499,7 +507,8 @@ function repairDockCheckpoint(cp: Checkpoint): void {
   }
 }
 /** Transaction boundaries preserve cash and evidence across retries. */
-export function resetCheckpoint(s: GameState, w: WorldDefinition, recoverFires = false) {
+export function resetCheckpoint(s: GameState, w: WorldDefinition, recoverFires = false, loadingSave = false) {
+  if (!loadingSave) forfeitHoldup(s, { emit: (key, extra) => emit(s, 'mission', key, extra) });
   if (s.racing?.active) abortStreetRace(s, w, racingHooks(s, w), 'You left the race to recover. Your stake stays with the pot.');
   const inventoryRevision = s.arsenal.inventoryRevision;
   const street = newStreet(s.seed, s.street.history); street.revision = s.street.revision;
@@ -514,6 +523,7 @@ export function resetCheckpoint(s: GameState, w: WorldDefinition, recoverFires =
   s.businesses = cp.businesses ? snapshotBusinesses(cp.businesses) : createBusinessState();
   if (cp.night) s.night = { ...snapshotNight(cp.night), active: null };
   s.crime = createCrimeState(s.seed, cp.crime);
+  s.holdups = freshHoldups(cp.holdups);
   s.crime.cooldown = Math.max(60, s.crime.cooldown);
   s.crime.victimCooldown = Math.max(150, s.crime.victimCooldown);
   if (cp.safehouse) restoreIndoorFooting(cp.safehouse);
@@ -595,6 +605,7 @@ export function resetCheckpoint(s: GameState, w: WorldDefinition, recoverFires =
   if(cp.freightTruck)ensureRateTruck(s);
   if(s.retaliation?.stage==='yard')enterRateYard(s);
   if(s.retaliation?.alarm && !s.retaliation.escaped && ['shops','clinic'].includes(s.retaliation.stage))beginPursuit(s,2);
+  if (s.holdups.pending) beginPursuit(s, s.holdups.pending.tier, s.holdups.pending.position);
   emit(s, 'recovery', 'checkpoint_recovered', { text: putOutFires
     ? 'Recovered. The active fires are out; your vehicle still needs repairs. Your progress is safe.'
     : 'Back on the road. Your progress is safe.' });
@@ -1698,6 +1709,7 @@ function updatePursuit(s: GameState, dt: number, w: WorldDefinition, stopped: bo
       s.wanted = clearWanted(p); s.stats.pursuitsEscaped++;
       for (const car of s.vehicles) if (car.role === 'police') car.siren = false;
       emit(s, 'pursuit', 'pursuit_cleared');
+      secureHoldup(s, holdupHooks(s, w));
       if (s.retaliation?.alarm && !s.retaliation.escaped && ['shops','clinic'].includes(s.retaliation.stage)) {
         s.retaliation.escaped = true;
         captureCheckpoint(s,w);
@@ -1920,6 +1932,16 @@ function venueHooks(s: GameState, w: WorldDefinition): VenueHooks {
   return { canCapture: () => canCaptureCheckpoint(s), capture: () => captureCheckpoint(s, w),
     emit: (key, extra) => emit(s, 'mission', key, extra) };
 }
+function holdupHooks(s: GameState, w: WorldDefinition): HoldupHooks {
+  return { canCapture: () => canCaptureCheckpoint(s), capture: () => captureCheckpoint(s, w),
+    reportCrime: (tier, at) => {
+      if (s.wanted.phase === 'clear') beginPursuit(s, tier, at);
+      else {
+        s.wanted.tier = Math.max(s.wanted.tier, tier); s.wanted.lastKnown = copyPoint(at);
+        s.wanted.lostTimer = 0; s.wanted.spawned = false;
+      }
+    }, emit: (key, extra) => emit(s, 'mission', key, extra) };
+}
 
 export function interactionPrompt(s: GameState, w: WorldDefinition): string | null {
   if (s.venue) return venueInteractionPrompt(s, w);
@@ -2076,6 +2098,7 @@ export function interact(s: GameState, w: WorldDefinition) {
   if (nearest) enterVehicle(s, nearest, w);
 }
 export function objectiveFor(s: GameState, w: WorldDefinition): Objective {
+  const holdup = holdupObjective(s, w); if (holdup) return holdup;
   const venue = venueObjective(s, w); if (venue) return venue;
   if (s.yard) return yardObjective(s.yard, s.vehicles);
   const racing = streetRaceObjective(s); if (racing) return racing;
@@ -2116,7 +2139,8 @@ export function stepGame(s: GameState, input: GameInput, dt: number, w: WorldDef
     dt = Math.min(dt, 1 / 20); s.time += dt; s.tick++;
     s.player.damageCooldown = Math.max(0, s.player.damageCooldown - dt);
     stepBusinessIncome(s, dt, businessHooks(s, w));
-    if (input.interact && !s.interactHeld) useVenue(s, w, venueHooks(s, w));
+    stepHoldup(s, input, dt, w, holdupHooks(s, w));
+    if (input.interact && !input.holdup && !s.interactHeld) useVenue(s, w, venueHooks(s, w));
     s.interactHeld = input.interact;
     if (s.venue) moveInVenue(s, input, dt, venueHooks(s, w));
     return;
@@ -2161,6 +2185,8 @@ export function stepGame(s: GameState, input: GameInput, dt: number, w: WorldDef
   s.disturbance.incidents = s.disturbance.incidents.filter(time => s.time - time <= 15);
   s.player.damageCooldown = Math.max(0, s.player.damageCooldown - dt);
   if (s.recoveryTimer > 0) {
+    // Also cover a restored/reconciled recovery state that did not emit an event.
+    forfeitHoldup(s, { emit: (key, extra) => emit(s, 'mission', key, extra) });
     if (s.racing.active) abortStreetRace(s, w, racingHooks(s, w), s.recoveryReason === 'arrested' ? 'Arrest ended your race. The stake is forfeited.' : 'You were taken out. The stake is forfeited.');
     if (s.businesses.active && !s.businesses.active.suspended) {
       const recovery = s.recoveryTimer; s.recoveryTimer = 0;
@@ -2181,6 +2207,12 @@ export function stepGame(s: GameState, input: GameInput, dt: number, w: WorldDef
   }
   if(isCountyWorld(w))streamCountyResidents(s);
   const wasInside = !!s.safehouse.inside, wasRiding = !!s.county.ride;
+  stepHoldup(s, input, dt, w, holdupHooks(s, w));
+  if (input.holdup || s.holdups.active) input = { ...input, interact: false, attack: false, command: false, reload: false,
+    equip: undefined, weaponCycle: false, weaponSlot: undefined,
+    // The held threat faces the selected clerk throughout the normal foot/combat
+    // update, which would otherwise turn back toward a stale mouse aim vector.
+    ...(s.holdups.active ? { aimX: Math.sin(s.player.heading), aimZ: -Math.cos(s.player.heading) } : {}) };
   if (input.interact && !s.interactHeld) interact(s, w); s.interactHeld = input.interact;
   if (s.venue) { moveInVenue(s, input, dt, venueHooks(s, w)); return; }
   if (s.safehouse.inside) { moveIndoors(s, input, dt); return; }

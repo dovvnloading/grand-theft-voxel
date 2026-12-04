@@ -11,6 +11,8 @@ import { createCharacterMesh, disposeModel, poseCharacter, type StreetWardrobe }
 import { frameCamera } from './camera';
 import { VenueBatch, dressVenueProp, disposeVenueGeometry } from './venue-props';
 import { buildDanceFloor, buildVenueShell } from './venue-details';
+import { HOLDUP_TARGETS, holdupTarget } from '../holdups';
+import { createHoldupAlarm, poseHoldupClerk, poseHoldupPlayer } from './holdup-reactions';
 
 type Rig={root:THREE.Bone;leftArm:THREE.Bone;rightArm:THREE.Bone;leftLeg:THREE.Bone;rightLeg:THREE.Bone};
 type Resident={body:THREE.Group;definition:VenueResident;floor:number;phase:number;seat:number;forward:number};
@@ -29,9 +31,10 @@ function wardrobe(v:VenueDefinition,r:VenueResident,index:number):StreetWardrobe
 function floorHeight(v:VenueDefinition,p:Vec2):number{
   let height=.075;
   for(const prop of v.props){
-    if(prop.kind!=='stage')continue;
+    const danceSurface=prop.kind==='rug'&&['club','disco'].includes(v.style);
+    if(prop.kind!=='stage'&&!danceSurface)continue;
     const angle=prop.rotation??0,dx=p.x-prop.x,dz=p.z-prop.z,localX=dx*Math.cos(angle)-dz*Math.sin(angle),localZ=dx*Math.sin(angle)+dz*Math.cos(angle);
-    if(Math.abs(localX)<prop.w/2&&Math.abs(localZ)<prop.d/2)height=Math.max(height,prop.h+.11);
+    if(Math.abs(localX)<prop.w/2&&Math.abs(localZ)<prop.d/2)height=Math.max(height,danceSurface?.095:prop.h+.11);
   }return height;
 }
 function studioGlazing(kit:VenueBatch,root:THREE.Group,p:VenueProp,color:number):void{
@@ -106,6 +109,10 @@ export class VenueInterior {
   private practicals:THREE.PointLight[]=[];
   private danceFloor?:THREE.InstancedMesh;
   private cues:THREE.Mesh[]=[];
+  private alarm?:ReturnType<typeof createHoldupAlarm>;
+  private cashCue?:THREE.Mesh;
+  private cashTargetId?:string;
+  private cashCueMaterial=new THREE.MeshBasicMaterial({color:0xe9ad60,transparent:true,opacity:.85,depthWrite:false});
   private cueMaterial=new THREE.MeshBasicMaterial({color:0xd6b77a,transparent:true,opacity:.8,depthWrite:false});
   private cueGeometry=new THREE.RingGeometry(.26,.31,4);
   private lastLive:boolean|undefined;
@@ -117,6 +124,15 @@ export class VenueInterior {
     this.clearRoom();this.definition=v;this.lastLive=undefined;this.scene.background=new THREE.Color(v.palette.trim).multiplyScalar(.31);
     const kit=new VenueBatch();buildVenueShell(kit,v);
     v.props.forEach((prop,i)=>{if(v.style==='radio'&&prop.kind==='mirror')studioGlazing(kit,this.shell,prop,v.palette.trim);else dressVenueProp(kit,prop,v,i);});
+    const till=HOLDUP_TARGETS.find(target=>target.venueId===v.id);
+    if(till){
+      const x=(Math.sign(till.position.x)||1)*(v.width/2-.65),z=-v.depth/2+.11;
+      kit.box(x,2.98,z,.38,.51,.18,0x454a43,0,'metal');
+      kit.sign({text:'ALARM',x,y:2.81,z:z+.097,w:.29,h:.07,color:0x454a43});
+      this.alarm=createHoldupAlarm(this.shell,x,3.05,z+.125);
+      this.cashTargetId=till.id;this.cashCue=new THREE.Mesh(this.cueGeometry,this.cashCueMaterial);this.cashCue.name='venue-cash-counter';
+      this.cashCue.rotation.x=-Math.PI/2;this.cashCue.scale.setScalar(1.25);this.cashCue.position.set(till.position.x,floorHeight(v,till.position)+.028,till.position.z);this.scene.add(this.cashCue);
+    }
     kit.finish(this.shell);
     this.danceFloor=buildDanceFloor(v);if(this.danceFloor)this.shell.add(this.danceFloor);
     this.roomBounds.setFromObject(this.shell);this.framingKey='';
@@ -147,22 +163,40 @@ export class VenueInterior {
       }
       this.residents.push({body,definition:resident,floor,phase:index*2.399,seat:poseHeight,forward});
     });
-    for(const action of v.interactions){const cue=new THREE.Mesh(this.cueGeometry,this.cueMaterial);cue.name=`venue-action-${action.id}`;cue.rotation.x=-Math.PI/2;cue.position.set(action.x,.164,action.z);this.scene.add(cue);this.cues.push(cue);}
+    for(const action of v.interactions){const cue=new THREE.Mesh(this.cueGeometry,this.cueMaterial);cue.name=`venue-action-${action.id}`;cue.rotation.x=-Math.PI/2;cue.position.set(action.x,floorHeight(v,action)+.024,action.z);this.scene.add(cue);this.cues.push(cue);}
   }
   draw(renderer:THREE.WebGLRenderer,s:GameState,width:number,height:number,zoom:number,reducedMotion=false,reducedFlashes=false):void{
     const p=s.venue;if(!p)return;const v=venueById(p.venueId);if(!v)return;if(this.definition?.id!==v.id)this.build(v);
+    const active=holdupTarget(s.holdups.active?.targetId),reported=holdupTarget(s.holdups.pending?.targetId);
+    const incident=active?.venueId===v.id?active:reported?.venueId===v.id?reported:undefined;
+    const demanding=active?.venueId===v.id&&s.holdups.active;
     const protagonist=activeProtagonist(s),outfit=s.wardrobe.equipped[protagonist],look=`${protagonist}/${outfit}`;
     if(look!==this.look){disposeModel(this.actor);this.actor=createOutfitCharacter(protagonist,outfit);this.look=look;this.scene.add(this.actor);}
     this.actor.position.set(p.x,floorHeight(v,p),p.z);this.actor.rotation.y=-s.player.heading;poseCharacter(this.actor,s.time*(s.player.sprinting?11:8),s.player.moving?1:0,s.player.sprinting);
-    if(p.activity==='dance')poseDancer(this.actor,s.time,.8,reducedMotion);
+    if(demanding&&incident){this.actor.rotation.y=-Math.atan2(incident.staffPosition.x-p.x,p.z-incident.staffPosition.z);poseHoldupPlayer(this.actor,reducedMotion?1:demanding.elapsed);}
+    else if(p.activity==='dance')poseDancer(this.actor,s.time,.8,reducedMotion);
     else if(p.activity==='listen'){const rig=this.actor.userData.characterRig as Rig|undefined;if(rig){rig.rightArm.rotation.set(1.85,0,.16);rig.root.rotation.z=reducedMotion?0:Math.sin(s.time*.6)*.025;}}
     const live=venueIsLive(v,s.time),night=worldClock(s.time).darkness;
     if(this.lastLive!==live){this.lastLive=live;this.ambient.intensity=v.liveHours?(live?.65:.98):.91;this.key.intensity=v.liveHours?(live?.78:1.18):1.23;}
-    this.residents.forEach(resident=>poseResident(resident,s.time,live,reducedMotion));
+    this.residents.forEach(resident=>{
+      poseResident(resident,s.time,live,reducedMotion);
+      if(!incident||!resident.body.visible)return;
+      // Stop dancing/working immediately; seated people keep their supported pose.
+      poseCharacter(resident.body,0,0);const rig=resident.body.userData.characterRig as Rig|undefined;if(!rig)return;
+      if(resident.definition.pose==='seated')rig.root.position.y=resident.seat;
+      if(resident.definition.name===incident.staff){
+        resident.body.rotation.y=-Math.atan2(p.x-resident.body.position.x,resident.body.position.z-p.z);
+        poseHoldupClerk(resident.body,reducedMotion?0:s.time,reducedMotion?1:demanding?demanding.elapsed:1);
+      }else{
+        rig.leftArm.rotation.set(1.72,-.2,-.22);rig.rightArm.rotation.set(2.14,.2,.23);rig.root.rotation.set(-.055,0,.025*Math.sin(resident.phase));
+      }
+    });
+    this.alarm?.update(s.time,reported?.venueId===v.id||!!(demanding&&demanding.reported),reducedFlashes||reducedMotion);
     this.accents.forEach((light,index)=>{const breathe=reducedFlashes||reducedMotion?1:.91+.09*Math.sin(s.time*.45+index*1.7);light.intensity=(index?58:75)*(live?1:.13)*breathe;if(!reducedMotion)light.position.z=-v.depth*.2+Math.sin(s.time*.15+index*2.5)*.8;});
     if(this.danceFloor){const material=this.danceFloor.material as THREE.MeshBasicMaterial;material.color.setScalar(live?(reducedFlashes?1:.92+.06*Math.sin(s.time*.44)):.33);}
     if(this.practicals[2])this.practicals[2].intensity=18*(1-night*.45);
-    for(let i=0;i<this.cues.length;i++){const action=v.interactions[i];this.cues[i].visible=Math.hypot(p.x-action.x,p.z-action.z)<3.6;}
+    if(this.cashCue&&this.cashTargetId)this.cashCue.visible=!s.holdups.pending&&!incident&&(s.holdups.records[this.cashTargetId]?.cooldownUntil??0)<=s.time&&Math.hypot(p.x-this.cashCue.position.x,p.z-this.cashCue.position.z)<3.6;
+    for(let i=0;i<this.cues.length;i++){const action=v.interactions[i],cashOverlap=this.cashCue?.visible&&Math.hypot(action.x-this.cashCue.position.x,action.z-this.cashCue.position.z)<.6;this.cues[i].visible=!incident&&!cashOverlap&&Math.hypot(p.x-action.x,p.z-action.z)<3.6;}
     this.frameRoom(p,width,height,zoom);
     renderer.setRenderTarget(null);renderer.render(this.scene,this.camera);
   }
@@ -194,10 +228,11 @@ export class VenueInterior {
   }
   private clearRoom():void{
     for(const resident of this.residents)disposeModel(resident.body);this.residents=[];
+    this.cashCue?.removeFromParent();this.cashCue=undefined;this.cashTargetId=undefined;
     for(const light of [...this.accents,...this.practicals]){light.removeFromParent();light.dispose();}this.accents=[];this.practicals=[];this.cues.forEach(cue=>cue.removeFromParent());this.cues=[];
-    for(const child of [...this.shell.children])disposeVenueGeometry(child);this.shell.clear();this.danceFloor=undefined;this.definition=undefined;
+    for(const child of [...this.shell.children])disposeVenueGeometry(child);this.shell.clear();this.danceFloor=undefined;this.alarm=undefined;this.definition=undefined;
   }
-  dispose():void{this.clearRoom();disposeModel(this.actor);this.key.shadow.dispose();this.cueMaterial.dispose();this.cueGeometry.dispose();}
+  dispose():void{this.clearRoom();disposeModel(this.actor);this.key.shadow.dispose();this.cueMaterial.dispose();this.cashCueMaterial.dispose();this.cueGeometry.dispose();}
 }
 
 /** A small permanent plaque and grounded threshold connect the room to its real street door. */

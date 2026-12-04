@@ -151,6 +151,7 @@ export function venueInteractionPrompt(s: GameState, world: WorldDefinition, veh
   const action = indoorAction(s);
   if (!action) return null;
   if (action.kind === 'exit') return `Leave ${action.venue.name}`;
+  if (s.holdups.active || s.holdups.pending) return 'Service suspended · leave through the marked exit';
   const { item, venue } = action, visit = s.venue;
   if (visit.arcade) return 'Stop the marker in the gold window';
   if (item.kind === 'dance') return !venueIsLive(venue, s.time) ? 'Dance floor opens with the night program'
@@ -174,6 +175,13 @@ function feedback(s: GameState, hooks: VenueHooks, text: string, key = 'venue_ac
 
 function useActivity(s: GameState, venue: VenueDefinition, item: VenueInteraction, hooks: VenueHooks): void {
   const visit = s.venue!;
+  if (s.holdups.active || s.holdups.pending) {
+    if (s.time >= visit.cooldownUntil) {
+      visit.cooldownUntil = s.time + 1;
+      feedback(s, hooks, 'Service is suspended. Leave through the marked exit.', 'venue_blocked');
+    }
+    return;
+  }
   if (s.time < visit.cooldownUntil) return;
   visit.cooldownUntil = s.time + .4;
   if (visit.arcade) {
