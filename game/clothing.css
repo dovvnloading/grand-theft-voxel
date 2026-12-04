@@ -318,11 +318,29 @@
   .clothing-inspection { flex: none; }
   .clothing-inspection-scroll { flex: none; height: 260px; }
 }
-@media (min-width: 941px) {
+@media (min-width: 941px), (max-height: 540px) and (min-width: 620px) {
   /* Keep the fitting mirror inside the space left by the heading and checkout. */
   .clothing-inspection-scroll { grid-template-rows: minmax(0,1fr); overflow: hidden; }
   .clothing-fitting { min-height: 0; }
   .clothing-story { min-height: 0; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: var(--cloth-muted) transparent; }
   .clothing-story > * { flex-shrink: 0; }
   .clothing-story:focus-visible, .menu-controller .clothing-story:focus { outline: 2px solid var(--cloth-accent); outline-offset: -3px; }
+}
+@media (max-height: 540px) and (min-width: 620px) {
+  .clothing-inspection-scroll { display: grid; grid-template-columns: minmax(0,1.08fr) minmax(0,.92fr); }
+  .clothing-fitting { border-right: 1px solid var(--cloth-line); border-bottom: 0; }
+  .clothing-stage-label { top: 8px; left: 10px; right: 10px; gap: 6px; font-size: 8px; }
+  .clothing-stage { inset: 25px 8px 4px; }
+  .clothing-mirror-rule { inset: 25px 23% 8px; }
+  .clothing-turn-controls { top: 50%; bottom: auto; left: 6px; right: 6px; transform: translateY(-50%); pointer-events: none; }
+  .clothing-turn-controls button { min-width: 44px; min-height: 44px; justify-content: center; gap: 0; font-size: 0; border: 1px solid var(--cloth-line); background: var(--cloth-card); pointer-events: auto; }
+  .clothing-drag-hint, .clothing-preview-note { display: none; }
+  .clothing-story { padding: 12px 14px; }
+  .clothing-story-top { flex-wrap: wrap; gap: 6px; margin-bottom: 10px; }
+  .clothing-specification { display: block; }
+  .clothing-palette { gap: 9px; }
+  .clothing-stage-fallback { inset: 22px 8px 5px; gap: 6px; }
+  .clothing-stage-fallback .clothing-symbol { width: 30px; height: 30px; }
+  .clothing-stage-fallback p { font-size: 12px; line-height: 1.25; }
+  .clothing-stage-fallback > span { font-size: 11px; line-height: 1.3; }
 }
