@@ -466,11 +466,13 @@ export class WeaponEffects {
       }
       (fx.traces ?? []).forEach((t, i) => {
         const len = Math.hypot(t.to.x - t.from.x, t.to.z - t.from.z);
+        const offset = Math.min(reach, len * .45);
+        const tracedFromY = t.from.y === undefined ? y : t.from.y + ((t.to.y ?? t.from.y) - t.from.y) * offset / Math.max(.001, len);
         const from =
           i === 0 || id !== 'relay'
-            ? new THREE.Vector3(t.from.x + dx * Math.min(reach, len * 0.45), y, t.from.z + dz * Math.min(reach, len * 0.45))
-            : new THREE.Vector3(t.from.x, 1.04, t.from.z);
-        const to = new THREE.Vector3(t.to.x, 1.04, t.to.z);
+            ? new THREE.Vector3(t.from.x + dx * offset, tracedFromY, t.from.z + dz * offset)
+            : new THREE.Vector3(t.from.x, t.from.y ?? 1.04, t.from.z);
+        const to = new THREE.Vector3(t.to.x, t.to.y ?? 1.04, t.to.z);
         if (id === 'relay') {
           let last = from;
           const steps = Math.max(3, Math.ceil(len / 1.8));

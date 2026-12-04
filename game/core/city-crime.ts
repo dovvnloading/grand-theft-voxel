@@ -9,6 +9,7 @@ import { climateAt } from '../climate';
 import { findStreetRoute } from '../navigation';
 import { createActor, damageNpc, walkTo as walkActorTo } from './actors';
 import { applyPlayerDamage, hasCombatStatus, rayActor, traceShot } from './combat';
+import { emitAnimalDamage } from './animal-targeting';
 import { damageCivilian, panicCrowd } from './crowd';
 import { cityCanStart } from './city-life';
 import { courtesyBusy, courtesyTalking } from './mission05';
@@ -341,11 +342,12 @@ function shoot(s: GameState, actor: NpcState, target: Vec2, w: WorldDefinition, 
   const end = hitPlayer ? s.player : trace;
   h.emit('combat', 'crime_shot', { x: actor.x, z: actor.z, ref: actor.id, shot: {
     weapon: 'sidearm', fromX: actor.x, fromZ: actor.z, toX: end.x, toZ: end.z,
-    hitKind: hitPlayer || trace.kind === 'npc' || trace.kind === 'civilian' ? 'flesh' : trace.kind === 'vehicle' ? 'metal' : trace.kind === 'world' ? 'concrete' : 'none',
+    hitKind: hitPlayer || trace.kind === 'npc' || trace.kind === 'civilian' || trace.kind === 'animal' ? 'flesh' : trace.kind === 'vehicle' ? 'metal' : trace.kind === 'world' ? 'concrete' : 'none',
   } });
   if (hitPlayer) playerHit(s, actor, 9, 'firearm', h);
   else if (trace.kind === 'npc') damageNpc(s, trace.target, 10, 'firearm', dx, dz, .35, h.emit, w, actor.id);
   else if (trace.kind === 'civilian') damageCivilian(s, trace.target, 9, 'firearm', dx, dz, .35, h.emit, actor.id, w);
+  else if (trace.kind === 'animal') emitAnimalDamage(s, trace.id, 9, 'firearm', h.emit, actor.id, { x: dx, z: dz });
   else if (trace.kind === 'vehicle') {
     const damage = Math.min(trace.target.health, 4); trace.target.health -= damage;
     recordVehicleDamage(trace.target, damage, dx, dz, 'firearm');

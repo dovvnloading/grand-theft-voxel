@@ -3,6 +3,7 @@ import { rareDistance as gap, rarePlayer, rareStage, type RareRun, type RareReco
 import { createActor, damageNpc, walkTo } from './actors';
 import { fight, frozen, setFightingStyle } from './night-combat';
 import { applyPlayerDamage, rayActor, traceShot } from './combat';
+import { emitAnimalDamage } from './animal-targeting';
 import { damageCivilian } from './crowd';
 import { recordVehicleDamage } from './vehicle-damage';
 import { clearFootSegment } from './foot-navigation';
@@ -331,7 +332,7 @@ function resolveDuelVolley(s:GameState,r:RareRun,w:WorldDefinition,h:RareHooks) 
     const target=shooter===a?b:a,d=Math.max(.01,gap(shooter,target)),dx=(target.x-shooter.x)/d,dz=(target.z-shooter.z)/d;
     const hit=traceShot(s,shooter,dx,dz,d+2,w,shooter.id),body=!s.player.vehicleId?rayActor(shooter,dx,dz,s.player,d+2):null;
     const playerHit=!!body&&body.distance<hit.distance,to=playerHit?{x:shooter.x+dx*body!.distance,z:shooter.z+dz*body!.distance}:hit;
-    const flesh=playerHit||hit.kind==='npc'||hit.kind==='civilian';
+    const flesh=playerHit||hit.kind==='npc'||hit.kind==='civilian'||hit.kind==='animal';
     h.emit('combat','rare_duel_shot',{ref:r.id,...point(shooter),shot:{weapon:'sidearm',fromX:shooter.x,fromZ:shooter.z,toX:to.x,toZ:to.z,hitKind:flesh?'flesh':hit.kind==='vehicle'?'metal':hit.kind==='world'?'concrete':'none'}});
     if(playerHit){
       r.flags.playerShot=true;
@@ -344,6 +345,7 @@ function resolveDuelVolley(s:GameState,r:RareRun,w:WorldDefinition,h:RareHooks) 
       damageCivilian(s,hit.target,WEAPONS.sidearm.damage,'firearm',dx,dz,.65,h.emit,shooter.id,w);
       r.flags.bystanderHit=true;if(hit.target.health<=0)r.flags.bystanderKilled=true;
     }
+    else if(hit.kind==='animal') emitAnimalDamage(s,hit.id,WEAPONS.sidearm.damage,'firearm',h.emit,shooter.id,{x:dx,z:dz});
     else if(hit.kind==='vehicle'){
       const damage=Math.min(hit.target.health,WEAPONS.sidearm.damage*.45/resolveVehicleModel(hit.target).damageResistance);
       hit.target.health=Math.max(0,hit.target.health-damage);recordVehicleDamage(hit.target,damage,dx,dz,'firearm');

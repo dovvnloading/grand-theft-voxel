@@ -41,6 +41,7 @@ export interface DrivingSound {
 }
 export type EmergencyTone = 'ambulance' | 'fire';
 export interface CityAudioFrame {
+  authoritativeWildlife?: boolean;
   listener: Vec2; inVehicle: boolean; vehicleKind?: VehicleKind; vehicleBody?: RideBody; vehicleHealth: number;
   speed: number; throttle: number; handbrake: boolean; horn?: boolean;
   braking?: number; puddle?: number;
@@ -754,6 +755,8 @@ export class CitySoundBank {
     const p = frame.listener;
     let best: { index: number; emitter: Emitter; level: number } | undefined;
     CITY_EMITTERS.forEach((emitter, index) => {
+      // Nearby gulls now own their calls and disappear when the birds leave.
+      if(frame.authoritativeWildlife&&emitter.id==='loc-quay-gulls')return;
       const distance = Math.hypot(emitter.at.x - p.x, emitter.at.z - p.z);
       const weather = emitter.when === 'rain' ? clamp(frame.rain * 1.4, 0, 1)
         : emitter.when === 'wind' ? clamp(frame.wind * 1.3, 0, 1)

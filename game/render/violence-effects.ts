@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { WEAPONS } from '../weapon-catalog';
 import { COUNTY_EDGE, countySurface, isCountyWorld, openCountyWorld } from '../bellwether';
 import { traceShot } from '../core/combat';
+import { ANIMAL_SPECIES } from '../core/animal-catalog';
 import type { GameEvent, GameState, Vec2, ViewBounds, WorldDefinition } from '../core/types';
 import { withWeaponEffectShape } from './weapon-effect-material';
 
@@ -33,7 +34,7 @@ interface Mark {
 }
 interface RocketWake { cursor: number; count: number; timer: number; x: number; y: number; z: number; samples: Float32Array }
 interface Trail {
-  active: boolean; targetId: string; x: number; z: number; health: number; remaining: number; timer: number; fatal: boolean;
+  active: boolean; targetId: string; x: number; z: number; health: number; remaining: number; timer: number; fatal: boolean; scale:number;
 }
 const defaults: ViolencePresentation = { bloodIntensity: 'full', quality: 'high', reducedMotion: false, reducedFlashes: false };
 const clamp = (value: number, low: number, high: number) => Math.max(low, Math.min(high, value));
@@ -116,7 +117,7 @@ export class ViolenceEffects {
     active: false, x: 0, y: 0, z: 0, width: 0, height: 0, length: 0, heading: 0, life: 0, duration: 0, color: 0, flash: false, spark: false, vx: 0, vy: 0, vz: 0, opacity: 1, shape: 0, seed: 0,
   }));
   private trails: Trail[] = Array.from({ length: VIOLENCE_EFFECT_LIMITS.high.trails }, () => ({
-    active: false, targetId: '', x: 0, z: 0, health: 0, remaining: 0, timer: 0, fatal: false,
+    active: false, targetId: '', x: 0, z: 0, health: 0, remaining: 0, timer: 0, fatal: false, scale:1,
   }));
   private texture = splatTexture();
   private particleMesh: THREE.InstancedMesh<THREE.BoxGeometry, THREE.MeshStandardMaterial>;
@@ -218,7 +219,8 @@ export class ViolenceEffects {
     }
     const road = this.world.roads.vertical.some(value => Math.abs(x - value) <= this.world.roads.width / 2)
       || this.world.roads.horizontal.some(value => Math.abs(z - value) <= this.world.roads.width / 2);
-    return road ? .091 : .166;
+    // Raised street paving now tops out at .18 m; decals must clear it.
+    return road ? .091 : .186;
   }
   private addStain(x: number, z: number, size: number, angle: number, shade: number, pool = false, targetId = '', wall?: WallHit & { y: number }, variant = pool ? 4 : wall ? 6 : 0, aspect = pool ? .86 : .7): void {
     const b = this.world.bounds;
@@ -384,6 +386,25 @@ export class ViolenceEffects {
     if (impact.targetKind === 'world' || impact.targetKind === 'vehicle' || impact.damage <= 0 || this.options.bloodIntensity === 'off') return;
     const full = this.options.bloodIntensity === 'full', severity = clamp(.25 + impact.damage / 100 + impact.strength * .6, .25, 1.75);
     const heading = Math.atan2(dx, dz);
+    if(impact.targetKind==='animal'){
+      const animal=this.presentationState?.animals?.actors.find(a=>a.id===impact.targetId);
+      const body=animal?ANIMAL_SPECIES[animal.speciesId]:undefined;
+      const scale=body?clamp(Math.sqrt(body.width*body.length),.12,1.5):clamp(y*.8,.15,1.4);
+      const count=Math.ceil((full?this.options.quality==='high'?10:5:2)*Math.min(1.4,scale+.2));
+      for(let i=0;i<count;i++){
+        const side=(random()-.5)*scale,force=(.5+random()*2.2)*severity*scale;
+        this.addParticle(x,y+random()*.12*scale,z,dx*force-dz*side,.2+random()*scale,dz*force+dx*side,
+          (.025+random()*.035)*Math.max(.4,scale),i%3?0x92252d:0x63232a,true);
+      }
+      if(y<2&&!body?.aquatic){
+        this.addStain(x,z,scale*(full?.46:.25),heading,.9,impact.fatal,impact.targetId,undefined,impact.fatal?4:7);
+        if(full&&scale>.25&&!impact.fatal){
+          const trail=this.trails.find(t=>t.active&&t.targetId===impact.targetId)??this.trails[this.trailCursor++%VIOLENCE_EFFECT_LIMITS[this.options.quality].trails];
+          Object.assign(trail,{active:true,targetId:impact.targetId,x,z,health:-1,remaining:5,timer:.55,fatal:false,scale});
+        }
+      }
+      return;
+    }
     if (impact.machinery === 'harvester') {
       // A low, wide fan follows the feeder. Reuse fixed particle/stain pools and comfort settings.
       const count = full ? this.options.quality === 'high' ? 34 : 14 : 4;
@@ -425,14 +446,14 @@ export class ViolenceEffects {
         { ...wall, y: splashHeight }, 6, 1.1);
       const trail = this.trails.find(item => item.active && item.targetId === impact.targetId)
         ?? this.trails[this.trailCursor++ % VIOLENCE_EFFECT_LIMITS[this.options.quality].trails];
-      Object.assign(trail, { active: true, targetId: impact.targetId, x, z, health: -1, remaining: impact.fatal ? 3 : 9, timer: .35, fatal: impact.fatal });
+      Object.assign(trail, { active: true, targetId: impact.targetId, x, z, health: -1, remaining: impact.fatal ? 3 : 9, timer: .35, fatal: impact.fatal, scale:1 });
     }
     if (impact.fatal && y < 2) this.addStain(x, z, full ? 1.6 + severity * .6 : .85, heading + .35, .83, true, impact.targetId, undefined, 4 + event.id % 2);
   }
 
   private actor(state: GameState, id: string): (Vec2 & { health: number; vehicleId?: string | null }) | undefined {
     if (id === 'player' || id === 'mara') return state.player;
-    return state.peds.find(actor => actor.id === id) ?? state.crowd.find(actor => actor.id === id);
+    return state.peds.find(actor => actor.id === id) ?? state.crowd.find(actor => actor.id === id) ?? state.animals?.actors.find(actor=>actor.id===id);
   }
   private visible(x: number, z: number, view?: ViewBounds, height = 0): boolean {
     const margin = 8 + Math.max(0, height) * .9;
@@ -449,7 +470,7 @@ export class ViolenceEffects {
       if (!actor || actor.vehicleId || trail.remaining <= 0 || trail.health >= 0 && actor.health > trail.health) { trail.active = false; continue; }
       trail.health = actor.health;
       if (dt > 0 && trail.timer <= 0 && Math.hypot(actor.x - trail.x, actor.z - trail.z) > .65) {
-        this.addStain(actor.x, actor.z, trail.fatal ? .52 : .24 + Math.sin(trail.remaining * 11) * .035,
+        this.addStain(actor.x, actor.z, (trail.fatal ? .52 : .24 + Math.sin(trail.remaining * 11) * .035)*trail.scale,
           Math.atan2(actor.x - trail.x, actor.z - trail.z) + Math.PI, .9, false, '', undefined, trail.fatal ? 3 : 7, trail.fatal ? 1.5 : 1.25);
         trail.x = actor.x; trail.z = actor.z; trail.timer = .4;
       }

@@ -1,5 +1,7 @@
 import { HomeSoundscape, type InteriorFrame } from './home-soundscape';
 import { HelicopterAudio, type HelicopterSound } from './helicopter-audio';
+import { AnimalAudio } from './animal-audio';
+import type { AnimalState } from './core/animals';
 import { VenueSoundscape, type VenueAudioFrame } from './venue-soundscape';
 import { HomeFoley, type HomeFoleyCue } from './home-foley';
 import { OpeningVoicePlayer } from './opening-voice';
@@ -59,6 +61,7 @@ const WEAPON_SOUND = {
 } as const;
 
 export interface AudioFrame {
+  animals?: readonly AnimalState[];
   helicopters?: readonly HelicopterSound[];
   helicopter?: boolean;
   listenerAltitude?: number;
@@ -129,6 +132,7 @@ const scores = {
 }>;
 
 export class AudioEngine {
+  private animalSounds?: AnimalAudio;
   opening?: OpeningVoicePlayer;
   theme?: ThemeScore;
   private racing = new RacingVoicePlayer(() => this.city?.streetVoices.silence());
@@ -261,6 +265,7 @@ export class AudioEngine {
         this.homeFoley = new HomeFoley(this.context, this.effects!, this.interface!);
         this.city = new CitySoundBank(this.context, { ambience: this.ambience!, vehicle: this.vehicle!, effects: this.effects!, interface: this.interface!, radio: this.radioOutput! });
         this.city.setMusicMuted(this.scorePlaying);
+        this.animalSounds = new AnimalAudio(this.context,this.effects!);
         void this.city.preload();
       } catch {
         // Audio is an enhancement: unavailable devices must not block play.
@@ -279,6 +284,7 @@ export class AudioEngine {
 
   setEnabled(enabled: boolean): void {
     this.enabled = enabled;
+    if(!enabled)this.animalSounds?.silence();
     this.racing.update(!!this.opening?.scene || !!this.testimony?.scene, enabled);
     this.theme?.setEnabled(enabled);
     if (!enabled) { this.homeRoom?.pause(); this.venueRoom?.pause(); this.clearCombatAudio(); this.arsenal?.silence(); this.city?.silence(); this.testimony?.stop(); }
@@ -339,6 +345,7 @@ export class AudioEngine {
   setPaused(paused: boolean): void {
     if (this.paused === paused) return;
     this.paused = paused;
+    if(paused)this.animalSounds?.silence();
     this.racing.setPaused(paused);
     this.theme?.setPaused(paused);
     if (paused) { this.clearCombatAudio(); this.sprintingOnFoot = false; }
@@ -416,6 +423,8 @@ export class AudioEngine {
     }
 
     const speaking = !!this.opening?.scene || !!this.testimony?.scene || this.racing.speaking;
+    this.animalSounds?.update(frame.animals??[],listener??{x:0,z:0},!this.enabled||frame.paused||!!frame.indoors||!listener,
+      frame.inVehicle,speaking||!!frame.dialogueBusy,frame.listenerAltitude??0);
     if (frame.helicopters?.length && !this.helicopters && this.effects) this.helicopters = new HelicopterAudio(context, this.effects);
     this.helicopters?.update(frame.helicopters ?? [], listener ?? { x: 0, z: 0 }, frame.listenerAltitude ?? 0,
       !this.enabled || frame.paused || !!frame.indoors, speaking ? .48 : 1 - clamp((frame.radioSpeech ?? 0) * .35, 0, .35));
@@ -427,6 +436,7 @@ export class AudioEngine {
       pursuit: frame.pursuit, patrol: frame.patrol, traffic: frame.traffic ?? [], station: frame.station, radioOn: !!frame.radioOn, speaking,
       flame: this.flame, spray: this.spray, panic: frame.panic, musician: frame.musician,
       crowd: frame.crowd, sidewalk: frame.sidewalk, dialogueBusy: frame.dialogueBusy || this.racing.busy,
+      authoritativeWildlife: frame.animals !== undefined,
     }, dt);
     // A decoded recording replaces its procedural stand-in; the stand-in stays if a file never arrives.
     const recordedEngine = !!city?.ready(engineFor(frame.vehicleKind, frame.vehicleBody)) || !!city?.engineLayersReady(frame.engineFamily);
@@ -1023,6 +1033,7 @@ export class AudioEngine {
     this.homeRoom?.dispose(); this.venueRoom?.dispose(); this.homeFoley?.dispose();
     this.arsenal?.dispose();
     this.city?.dispose();
+    this.animalSounds?.dispose();
     this.helicopters?.dispose();
     this.helicopters = undefined;
     for (const source of this.voices) this.stopVoice(source);

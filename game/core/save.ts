@@ -1,4 +1,6 @@
 import { HELIPADS } from '../helicopter-content';
+import { animalSnapshot, restoreAnimalState } from './animals';
+import { restoreAnimalInjury } from './animal-injuries';
 import { FLIGHT_CEILING } from './helicopters';
 import { CLOTHING_OUTFITS, clothingOutfit, freshWardrobe, type WardrobeState } from '../clothing-catalog';
 import { SURVEY_STAGES, type SurveyStage } from '../county-places';
@@ -683,7 +685,10 @@ function readStreet(value: unknown, seed: number): StreetHistory {
 }
 /** Street memories travel with play time while mission progress stays at the last committed checkpoint. */
 export function serializeSave(state: GameState): string {
-  return JSON.stringify({ version: SAVE_VERSION, seed: state.seed, checkpoint: structuredClone(state.checkpoint), stats: { ...state.stats }, time: state.time, street:state.street.history });
+  const checkpoint = structuredClone(state.checkpoint);
+  checkpoint.animals = animalSnapshot(state.animals);
+  checkpoint.animalInjury = structuredClone(state.animalInjury);
+  return JSON.stringify({ version: SAVE_VERSION, seed: state.seed, checkpoint, stats: { ...state.stats }, time: state.time, street:state.street.history });
 }
 /** Never deletes or replaces bad input. Callers can preserve it and offer another slot. */
 export function decodeSave(raw: string, world: WorldDefinition) {
@@ -909,6 +914,8 @@ export function decodeSave(raw: string, world: WorldDefinition) {
     if (rare?.active && (city.active || sideJob?.active || county?.work || story.stage !== 'done' && !story.stage.endsWith('_offer') || retaliation && !['meeting','terms','done'].includes(retaliation.stage))) fail('The rare encounter overlaps another activity.');
   }
   const checkpoint: Checkpoint = {
+    animals: animalSnapshot(restoreAnimalState(seed, cp.animals)),
+    animalInjury: restoreAnimalInjury(cp.animalInjury, 100, protagonists?.active ?? 'mara'),
     holdups: readHoldups(cp.holdups, time, world),
     wardrobe: readWardrobe(cp.wardrobe), helicopters,
     protagonists, protagonistVehicles, rare, racing: readStreetRacing(cp.racing, paid, fail), businesses, businessVehicle, businessServiceVehicle,

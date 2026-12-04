@@ -1,4 +1,5 @@
 import { worldCollisionIndex } from '../navigation';
+import { ANIMAL_SPECIES } from './animal-catalog';
 import { vehicleSpec } from '../vehicle-catalog';
 import { rectangleContact, type Rectangle } from './vehicle-footprint';
 import type { GameState, Vec2, VehicleState, WorldDefinition } from './types';
@@ -99,6 +100,13 @@ export function prepareTrafficFrame(s: GameState, cars: readonly VehicleState[] 
   };
   for (const person of s.crowd) if (person.health > 0 && person.mode !== 'dead') addPerson(person);
   for (const person of s.peds) if (person.health > 0 && person.mode !== 'riding' && person.mode !== 'safe' && !person.vehicleId) addPerson(person);
+  // Drivers yield to substantial ground animals using the same predictive lane
+  // model. Rodents and flying birds cannot hold an entire traffic lane hostage.
+  for (const animal of s.animals?.actors ?? []) {
+    const species = ANIMAL_SPECIES[animal.speciesId];
+    if (animal.health <= 0 || animal.y > .35 || species.radius < .3) continue;
+    addPerson({ ...animal, moving: animal.speed > .05 });
+  }
   if (!s.player.vehicleId && s.player.health > 0) {
     const vx = previous && elapsed > 0 && elapsed <= .1 ? (s.player.x - previous.player.x) / dt : 0;
     const vz = previous && elapsed > 0 && elapsed <= .1 ? (s.player.z - previous.player.z) / dt : 0;

@@ -181,8 +181,8 @@ function fireAtPlayer(s: GameState, officer: NpcState, w: WorldDefinition, emit:
   const dx = Math.sin(officer.heading), dz = -Math.cos(officer.heading);
   const trace = traceShot(s, officer, dx, dz, FIRE_RANGE, w, officer.id);
   const hit = rayActor(officer, dx, dz, s.player, trace.distance);
-  // A crossing pedestrian or another officer cancels the shot.
-  if (!hit && (trace.kind === 'civilian' || trace.kind === 'npc')) return;
+  // Crossing bystanders, animals or another officer cancel the shot.
+  if (!hit && (trace.kind === 'civilian' || trace.kind === 'npc' || trace.kind === 'animal')) return;
   const length = hit?.distance ?? trace.distance;
   const x = officer.x + dx * length, z = officer.z + dz * length;
   const muzzle = Math.min(.65, length);

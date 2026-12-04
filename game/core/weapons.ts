@@ -6,6 +6,7 @@ import { damageCivilian, type CrowdPedestrian } from './crowd';
 import { damageNpc, type ActorEmit } from './actors';
 import { applyPlayerDamage, clipProjectileHeight, hasCombatStatus, PROJECTILE_HEIGHT } from './combat';
 import { clearWeaponLock, createWeaponLock, guideRocket, seekerLineOfSight, stepWeaponLock } from './weapon-targeting';
+import { animalAimLine, animalBody, animalTargets, clearAnimalContact, clearBodyContact, emitAnimalDamage, isAnimalTarget, projectileCoverHeight, type AnimalTarget } from './animal-targeting';
 import type {
   ArsenalState,
   Flight,
@@ -64,7 +65,7 @@ interface Hooks {
   firearmTrace?: (weapon: WeaponId, from: Vec2 & { y?: number }, to: Vec2 & { y?: number }) => void;
   emit: ActorEmit;
 }
-type Target = VehicleState | NpcState | CrowdPedestrian;
+type Target = VehicleState | NpcState | CrowdPedestrian | AnimalTarget;
 type Hit = Vec2 & { length: number; nx: number; nz: number; solid: boolean; target?: Target };
 const surfaceOf = (target?: Target): NonNullable<ArsenalTrace['surface']> => target ? ('kind' in target ? 'metal' : 'actor') : 'stone';
 const position = (p: Vec2): Vec2 => ({ x: p.x, z: p.z });
@@ -78,6 +79,10 @@ function damage(s: GameState, w: WorldDefinition, h: Hooks, target: Target, amou
   source: DamageSource = 'firearm', origin: Vec2 = s.player, strength = .5): void {
   const before = target.health;
   const dx = target.x - origin.x, dz = target.z - origin.z, length = Math.hypot(dx, dz) || 1;
+  if (isAnimalTarget(target)) {
+    if (emitAnimalDamage(s, target.id, amount, source, h.emit, 'player', { x: dx / length, z: dz / length })) s.arsenal.hitMarker = .18;
+    return;
+  }
   if ('kind' in target) {
     h.hitCar(target, amount, dx / length, dz / length, source);
     if (target.health < before) s.arsenal.hitMarker = .18;
@@ -138,7 +143,7 @@ function wallHit(world: WorldDefinition, from: Vec2, dx: number, dz: number, lim
     Math.max(from.z, hit.z),
   );
   for (const b of boxes) {
-    const span = clipProjectileHeight(y, endY, limit, 0, b.height);
+    const span = clipProjectileHeight(y, endY, limit, 0, projectileCoverHeight(b));
     if (!span || span[0] > hit.length) continue;
     const face = slab(from.x + dx * span[0] - b.x, from.z + dz * span[0] - b.z,
       dx, dz, b.width, b.depth, Math.min(hit.length, span[1]) - span[0]);
@@ -152,6 +157,7 @@ function targets(s: GameState): Target[] {
   return [
     ...s.vehicles.filter((v) => v.id !== s.player.vehicleId),
     ...s.crowd.filter(p=>p.health>0),
+    ...animalTargets(s).filter(animal => animal.health > 0),
     ...s.peds.filter((p) => p.health > 0 && !['riding', 'safe', 'retreat'].includes(p.mode)),
   ];
 }
@@ -171,10 +177,11 @@ function trace(
   for (const t of targets(s)) {
     if (t.id === ignore) continue;
     const model = 'kind' in t ? resolveVehicleModel(t) : undefined,
-      size = model?.spec ?? { width: 1.05, length: 1.05 },
+      body = isAnimalTarget(t) ? animalBody(t) : undefined,
+      size = body ?? model?.spec ?? { width: 1.05, length: 1.05 },
       radius = Math.hypot(size.width, size.length) / 2;
-    const bottom = 'kind' in t ? t.flight?.altitude ?? 0 : 0;
-    const span = clipProjectileHeight(y, endY, limit, bottom, bottom + (model?.visual.height ?? 2));
+    const bottom = body?.bottom ?? ('kind' in t ? t.flight?.altitude ?? 0 : 0);
+    const span = clipProjectileHeight(y, endY, limit, bottom, body?.top ?? bottom + (model?.visual.height ?? 2));
     if (!span || span[0] > best.length || Math.abs(from.x - t.x) > limit + radius || Math.abs(from.z - t.z) > limit + radius) continue;
     const c = Math.cos(t.heading),
       n = Math.sin(t.heading),
@@ -206,9 +213,9 @@ function burst(s: GameState, w: WorldDefinition, h: Hooks, f: Flight, direct?: T
   const radius = f.weapon === 'depth-charge' ? 9.5 : f.weapon === 'eventide' ? 10 : 7.6;
   effect(h, f, f.weapon, 'blast');
   for (const t of targets(s)) {
-    const altitude = 'kind' in t ? t.flight?.altitude ?? 0 : 0;
-    const r = Math.hypot(f.x - t.x, f.z - t.z, altitude > 2 || f.y > 3 ? altitude - f.y : 0);
-    const receivesBlast = r < radius && exposed(w, f, t);
+    const altitude = isAnimalTarget(t) ? animalBody(t).centerY : 'kind' in t ? t.flight?.altitude ?? 0 : 0;
+    const r = Math.hypot(f.x - t.x, f.z - t.z, isAnimalTarget(t) || altitude > 2 || f.y > 3 ? altitude - f.y : 0);
+    const receivesBlast = r < radius && (isAnimalTarget(t) ? clearAnimalContact(s, w, f, t, Math.max(.12, f.y)) : exposed(w, f, t));
     const directDamage = t === direct ? 22 : 0;
     if (!receivesBlast && !directDamage) continue;
     const strength = receivesBlast ? 1 - r / radius : 0;
@@ -281,13 +288,17 @@ function advance(s: GameState, w: WorldDefinition, h: Hooks, f: Flight, dt: numb
   const t = (f.travel + step) / f.limit;
   if (thrown) f.y = 1.1 * (1 - t) + (t < 0.72 ? 4.2 * Math.sin((Math.PI * t) / 0.72) : 0.9 * Math.sin((Math.PI * (t - 0.72)) / 0.28)) + 0.2;
   else if (well) f.y = 1.45 + Math.sin(t * Math.PI) * 1.7;
+  else if (disc) f.y += (f.vy ?? 0) * dt;
   let horizontalStep = step * horizontalScale;
   if (f.weapon === 'roman-candle' && f.y < .12) {
     const groundFraction = (previousY - .12) / Math.max(.000001, previousY - f.y);
     horizontalStep *= Math.max(0, Math.min(1, groundFraction)); f.y = .12;
   }
-  const hit = trace(s, w, h, f, f.dx, f.dz, horizontalStep, f.weapon === 'roman-candle' ? previousY : f.y, f.lastHit, f.y);
-  if (f.weapon === 'roman-candle' && hit.solid && horizontalStep > .000001)
+  if (disc && f.y < .025) {
+    horizontalStep *= Math.max(0, Math.min(1, (previousY - .025) / Math.max(.000001, previousY - f.y))); f.y = .025;
+  }
+  const hit = trace(s, w, h, f, f.dx, f.dz, horizontalStep, f.weapon === 'roman-candle' || disc ? previousY : f.y, f.lastHit, f.y);
+  if ((f.weapon === 'roman-candle' || disc) && hit.solid && horizontalStep > .000001)
     f.y = previousY + (f.y - previousY) * hit.length / horizontalStep;
   if (f.weapon === 'roman-candle') h.firearmTrace?.(f.weapon, { x: f.x, z: f.z, y: previousY }, { ...hit, y: f.y });
   const traveled = Math.max(0, hit.length - (hit.solid ? 0.06 : 0));
@@ -304,7 +315,7 @@ function advance(s: GameState, w: WorldDefinition, h: Hooks, f: Flight, dt: numb
     f.lastHit = hit.target?.id;
     f.x += f.dx * 0.08;
     f.z += f.dz * 0.08;
-  } else if (hit.solid || f.travel >= f.limit - 0.0001 || f.weapon === 'roman-candle' && f.y <= .12) {
+  } else if (hit.solid || f.travel >= f.limit - 0.0001 || f.weapon === 'roman-candle' && f.y <= .12 || disc && f.y <= .025) {
     if (disc) {
       effect(h, f, f.weapon, 'impact');
       return false;
@@ -321,16 +332,20 @@ function advance(s: GameState, w: WorldDefinition, h: Hooks, f: Flight, dt: numb
   }
   return true;
 }
-function discharge(s: GameState, w: WorldDefinition, h: Hooks, id: WeaponId): void {
+function discharge(s: GameState, w: WorldDefinition, h: Hooks, id: WeaponId, pointerDistance?: number): void {
   const a = s.arsenal,
     spec = WEAPONS[id],
     from = position(s.player);
   const angle = Math.atan2(s.foot.aimX, -s.foot.aimZ),
     traces: ArsenalTrace[] = [];
   const projectile = id === 'dead-letter' || id === 'roman-candle' || id === 'depth-charge' || id === 'eventide';
+  const sourceY = id === 'roman-candle' ? PROJECTILE_HEIGHT : projectile ? 1.1 : 1.05;
+  const pitch = id === 'depth-charge' || id === 'eventide' || id === 'roman-candle' && a.lock.locked ? { range: spec.range, endHeight: sourceY, slope: 0 }
+    : animalAimLine(s, w, from, Math.sin(angle), -Math.cos(angle), spec.range, sourceY, pointerDistance);
   if (projectile && a.flights.length >= 24) { a.cooldown = .15; return; }
+  const clearanceY = id === 'roman-candle' ? PROJECTILE_HEIGHT : 1.05;
   const muzzleClearance = trace(s, w, h, from, Math.sin(angle), -Math.cos(angle), 2.5,
-    id === 'roman-candle' ? PROJECTILE_HEIGHT : 1.05).length;
+    clearanceY, undefined, clearanceY + pitch.slope * 2.5).length;
   a.loaded[id]--;
   a.shots++;
   commitInventory(s);
@@ -346,6 +361,7 @@ function discharge(s: GameState, w: WorldDefinition, h: Hooks, id: WeaponId): vo
       dx: Math.sin(angle),
       dz: -Math.cos(angle),
       y: id === 'roman-candle' ? PROJECTILE_HEIGHT : 1.1,
+      ...(pitch.slope ? { vy: id === 'dead-letter' ? pitch.slope * 32 : pitch.slope * 28 / Math.hypot(1, pitch.slope) } : {}),
       age: 0,
       travel: 0,
       limit,
@@ -362,9 +378,11 @@ function discharge(s: GameState, w: WorldDefinition, h: Hooks, id: WeaponId): vo
       const baseSpread =
         rays > 1 ? (i - 3) * 0.062 + Math.sin(a.shots * 1.5 + i) * 0.012 : id === 'switchback' ? Math.sin(a.shots * 2.51) * 0.047 : 0;
       const spread = baseSpread * (1 - a.aimBlend * .3) * (1 + a.bloom * .65 + (s.player.moving ? .4 : 0));
-      const hit = trace(s, w, h, from, Math.sin(angle + spread), -Math.cos(angle + spread), spec.range);
-      h.firearmTrace?.(id, from, hit);
-      traces.push({ from, to: position(hit), hit: hit.solid,
+      const hit = trace(s, w, h, from, Math.sin(angle + spread), -Math.cos(angle + spread), pitch.range, sourceY, undefined, pitch.endHeight);
+      const traceFrom = pitch.slope ? { ...from, y: sourceY } : from;
+      const traceTo = pitch.slope ? { ...position(hit), y: sourceY + pitch.slope * hit.length } : position(hit);
+      h.firearmTrace?.(id, traceFrom, traceTo);
+      traces.push({ from: traceFrom, to: traceTo, hit: hit.solid,
         surface: hit.solid ? surfaceOf(hit.target) : undefined, normal: hit.solid ? { x: hit.nx, z: hit.nz } : undefined });
       if (hit.target) hits.set(hit.target, (hits.get(hit.target) ?? 0) + spec.damage);
       if (id === 'relay' && hit.target) {
@@ -372,10 +390,13 @@ function discharge(s: GameState, w: WorldDefinition, h: Hooks, id: WeaponId): vo
         for (let j = 0; j < 2; j++) {
           const next = targets(s)
             .filter((t) => t.health > 0 && !hits.has(t) && (!('kind' in t) || (t.flight?.altitude ?? 0) < 2)
-              && distance(last, t) < 10 && exposed(w, last, t))
+              && distance(last, t) < 10 && (isAnimalTarget(t) || isAnimalTarget(last) ? clearBodyContact(s, w, last, t,
+                isAnimalTarget(last) ? animalBody(last).centerY : 1.05,
+                isAnimalTarget(t) ? animalBody(t).centerY : 1.05) : exposed(w, last, t)))
             .sort((a, b) => distance(last, a) - distance(last, b))[0];
           if (!next) break;
-          traces.push({ from: position(last), to: position(next), hit: true, surface: surfaceOf(next) });
+          traces.push({ from: isAnimalTarget(last) ? { ...position(last), y: animalBody(last).centerY } : position(last),
+            to: isAnimalTarget(next) ? { ...position(next), y: animalBody(next).centerY } : position(next), hit: true, surface: surfaceOf(next) });
           hits.set(next, spec.damage * (0.72 - j * 0.19));
           last = next;
         }
@@ -450,7 +471,7 @@ export function stepArsenal(s: GameState, input: GameInput, dt: number, w: World
     if (a.loaded[id] > 0) {
       a.emptyTriggerHeld = false;
       if (!hadCooldown) a.cooldown = 0;
-      discharge(s, w, h, id);
+      discharge(s, w, h, id, input.aimDistance);
     } else if (!a.emptyTriggerHeld) {
       a.emptyTriggerHeld = true;
       h.emit('combat', 'weapon_empty', { text: supplyLead(s, id).text });
