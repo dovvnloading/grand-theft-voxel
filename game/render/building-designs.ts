@@ -118,10 +118,11 @@ export const buildingDesigns = {
     k.entry(.18, .34, 'shop', zinc);
   },
   'corner-public-house'(k) {
-    k.hall(-.13, -.18, .64, .56, .68, .93, cross, tile, brick);
-    k.drum(.17, .16, .47, .48, k.base, .82, k.wall);
-    k.drum(.17, .16, .50, .51, .79, .84, ivory);
-    k.lantern(.17, .16, .35, .36, .84, 1.12, copper);
+    // Leave a reveal between the hall eave and the turret's projecting cornice.
+    k.hall(-.13, -.24, .64, .47, .68, .93, cross, tile, brick);
+    k.drum(.20, .235, .42, .38, k.base, .82, k.wall);
+    k.drum(.20, .235, .45, .41, .79, .84, ivory);
+    k.lantern(.20, .235, .33, .33, .84, 1.12, copper);
     k.solid(-.17, .24, .41, .24, k.base, .47, [0x486b56, Finish.weatherboard]);
     k.entry(.13, .43, 'shop', copper);
   },

@@ -13,8 +13,14 @@ export function dressCourt(box: CityBox, site: Collider, district: CityDistrictI
   const sideways = court.width < court.depth, long = Math.max(court.width, court.depth) - .32;
   const short = Math.min(court.width, court.depth) - .32, seed = addressSeed(site.id);
   function inlay(x: number, z: number, width: number, depth: number, top: number, color: number, finish: FinishId, angle = 0): void {
-    box(color, court!.x + (sideways ? z : x), top - .009, court!.z + (sideways ? -x : z),
-      width, .018, depth, 0, (sideways ? Math.PI / 2 : 0) + angle, finish);
+    // Measure the inlay after rotation so its corners stay within the paving.
+    const cos = Math.abs(Math.cos(angle)), sin = Math.abs(Math.sin(angle));
+    const span = width * cos + depth * sin, run = width * sin + depth * cos;
+    const fit = Math.min(1, long / span, short / run);
+    const maxX = Math.max(0, (long - span * fit) / 2), maxZ = Math.max(0, (short - run * fit) / 2);
+    const u = Math.max(-maxX, Math.min(maxX, x)), v = Math.max(-maxZ, Math.min(maxZ, z));
+    box(color, court!.x + (sideways ? v : u), top - .009, court!.z + (sideways ? -u : v),
+      width * fit, .018, depth * fit, 0, (sideways ? Math.PI / 2 : 0) + angle, finish);
   }
   const offset = (seed & 1 ? 1 : -1) * short * .24;
   if (district === 'crown-hill') {
@@ -32,7 +38,7 @@ export function dressCourt(box: CityBox, site: Collider, district: CityDistrictI
       inlay(-long * .19, s * short * .32, long * .54, .15, .162, 0xc5a375, Finish.copper);
       inlay(long * .08, s * short * .21, .15, short * .25, .163, 0xc5a375, Finish.copper);
     }
-    const tile = short * .62;
+    const tile = Math.min(short * .62, long * .23 * Math.SQRT2);
     inlay(long * .27, 0, tile, tile, .159, 0xc5ac8d, Finish.terrace, Math.PI / 4);
     inlay(long * .27, 0, tile * .65, tile * .65, .181, 0x627577, Finish.terrace, Math.PI / 4);
   } else if (district === 'municipal-core') {
