@@ -140,7 +140,9 @@ test('an old single-driver save with Kit already aboard transfers the same car a
 test('ordinary returning M05 save gets the real opportunity, and an M07 save keeps its existing receipts',()=>{
   const source=createMercerChapter(WORLD),record=JSON.parse(serializeSave(source));delete record.checkpoint.friday;
   const early=restoreSave(JSON.stringify(record),WORLD);assert.equal(early.campaign.m03Complete,true);onFoot(early,PLACES.apron);
-  assert.match(objectiveFor(early,WORLD).title,/diner phone/);assert.doesNotMatch(interactionPrompt(early,WORLD)??'',/Vince/);
+  const phone=objectiveFor(early,WORLD);
+  assert.match(phone.title,/diner phone/);assert.equal(phone.friday,true);
+  assert.match(phone.label,/MERCER/);assert.doesNotMatch(interactionPrompt(early,WORLD)??'',/Vince/);
   const later=earlyReviewState('m07');const legacy=JSON.parse(serializeSave(later));delete legacy.checkpoint.friday;
   const current=restoreSave(JSON.stringify(legacy),WORLD);assert.equal(current.story.stage,'m07_offer');assert.ok(current.rewardLedger.includes('m06_pay'));assert.equal(current.rewardLedger.includes('friday_pay'),false);
 });

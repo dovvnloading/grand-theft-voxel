@@ -107,10 +107,10 @@ export function fridayObjective(s:GameState):Objective|null {
   const f=s.friday;
   if(!quiet(s)){
     if(f&&['travel','load','settle','practice'].includes(f.stage)&&s.wanted.phase!=='clear')
-      return {title:'Lose the tail',detail:'Roz will keep the bay open. Return to your freight shift when the search clears.',target:null,label:'FRIDAY LIST',progress:.3};
+      return {friday:true,title:'Lose the tail',detail:'Roz will keep the bay open. Return to your freight shift when the search clears.',target:null,label:'FRIDAY LIST',progress:.3};
     return null;
   }
-  const make=(title:string,detail:string,target:Vec2,progress:number,label='FRIDAY LIST · FREIGHT EXCHANGE'):Objective=>({title,detail,target,label,progress});
+  const make=(title:string,detail:string,target:Vec2,progress:number,label='FRIDAY LIST · FREIGHT EXCHANGE'):Objective=>({friday:true,title,detail,target,label,progress});
   if(!f||f.stage==='offer'){
     if(!canAnswer(s)||!fridayDue(s)&&gap(s.player,fridayPhone(s))>6)return null;
     return make('Answer the diner phone',fridayDue(s)?'Kian promised Roz this shift before Mara takes Mercer’s next job.':'Roz is calling for Kian. Take the receiver, or come back after Mara’s next job.',fridayPhone(s),0,s.story.mercer==='moved'?'MERCER · NIGHT COUNTER':'MERCER · DINER PHONE');

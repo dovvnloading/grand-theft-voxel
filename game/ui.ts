@@ -687,11 +687,11 @@ export class GameUI {
     } else if (objective.county) {
       this.refs['objective-id'].textContent = objective.county === 'work' ? 'BELLWETHER COUNTY / WORK SLIP' : objective.county === 'waybill' ? 'LATCHFORD CO-OP / SHORT WEIGHT' : objective.county === 'survey' ? 'LATCHFORD GRANGE / THE OLD LINE' : 'BELLWETHER COUNTY / COUNTY 8';
       this.refs['objective-count'].textContent = objective.county === 'coach' ? 'PASSENGER' : objective.county === 'pass' ? 'COUNTY PASS' : Math.round(objective.progress*100)+'%';
-    } else if (homeObjective(state)) {
+    } else if (homeObjective(state)?.label === objective.label) {
       this.refs['objective-id'].textContent = inside ? 'WEST TENEMENTS' : 'TESS BELL / FLAT 4';
       this.refs['objective-count'].textContent = inside || state.safehouse.stage === 'home' ? 'SAFEHOUSE' : 'PERSONAL';
     }
-    if(objective.label.startsWith('FRIDAY LIST')){
+    if(objective.friday){
       this.refs['objective-id'].textContent='ACT I / FRIDAY LIST';
       this.refs['objective-count'].textContent='KIAN · FREIGHT';
     }

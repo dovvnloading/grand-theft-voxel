@@ -219,6 +219,7 @@ export interface GameEvent {
   };
 }
 export interface Objective {
+  friday?: true;
   business?: import('../business-types').BusinessId;
   mission?: 'M11' | import('../high-water').HighMission | import('../regions/chapter').RegionalMission | import('../regions/act-v').ActMission | import('../regions/act-vi').StormMission | import('../regions/finale').FinaleMission;
   crime?: number;
