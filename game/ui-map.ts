@@ -7,6 +7,7 @@ import { activePosition } from './core/simulation';
 import type { GameState } from './core/types';
 import { CITY_DISTRICTS } from './city-content';
 import { CITY_CONTRACTS, CITY_SERVICES, CITY_FINDS } from './city-activities';
+import { BUSINESS_PROPERTIES, VESPER_HOSPITAL } from './business-properties';
 import { CAMPAIGN_LOCATIONS } from './campaign-content';
 import { M03_ENCOUNTER } from './m03-content';
 import { SUPPLY_SITES, siteOffer } from './supplies';
@@ -170,6 +171,32 @@ export function drawMap(canvas: HTMLCanvasElement, state: GameState, route: Worl
     }
   }
   // Real pickup and service coordinates are shared with interaction and persistence.
+  for (const business of BUSINESS_PROPERTIES) {
+    if (!full && Math.hypot(business.desk.x - p.x, business.desk.z - p.z) > span) continue;
+    const selected = state.businesses?.trackedId === business.id || state.businesses?.active?.businessId === business.id;
+    const owned = state.businesses?.records[business.id]?.owned;
+    const sx = x(business.desk.x), sz = z(business.desk.z), color = selected ? '#ffbd93' : owned ? '#c8d6b9' : '#dcc69b';
+    ctx.save();
+    mapSign('key', sx, sz, selected ? 23 : 18, color);
+    ctx.strokeStyle = color; ctx.lineWidth = selected ? 2 : 1;
+    const frame = 12 * symbolScale; ctx.strokeRect(sx - frame, sz - frame, frame * 2, frame * 2);
+    if (full) {
+      const left = sx > w * .64, label = business.name.toUpperCase();
+      ctx.font = `600 ${Math.round(9 * symbolScale)}px monospace`; ctx.textAlign = left ? 'right' : 'left';
+      const width = ctx.measureText(label).width, offset = 17 * symbolScale, baseline = sz + 3 * symbolScale;
+      ctx.fillStyle = '#1b1b1eed'; ctx.fillRect(left ? sx - offset - width - 5 : sx + offset - 5, sz - 9 * symbolScale, width + 10, 17 * symbolScale);
+      ctx.fillStyle = color; ctx.fillText(label, sx + (left ? -offset : offset), baseline);
+    }
+    ctx.restore();
+  }
+  if (full || Math.hypot(VESPER_HOSPITAL.position.x - p.x, VESPER_HOSPITAL.position.z - p.z) <= span) {
+    const sx = x(VESPER_HOSPITAL.position.x), sz = z(VESPER_HOSPITAL.position.z);
+    mapSign('clinic', sx, sz, 17, '#b8d3cb');
+    if (full) {
+      ctx.save(); ctx.font = `600 ${Math.round(9 * symbolScale)}px monospace`; ctx.textAlign = 'left';
+      ctx.fillStyle = '#b8d3cb'; ctx.fillText('VESPER GENERAL', sx + 13 * symbolScale, sz + 3 * symbolScale); ctx.restore();
+    }
+  }
   for (const job of CITY_CONTRACTS) {
     const selected = state.city?.active?.contractId === job.id;
     if (!full && Math.hypot(job.start.x - p.x, job.start.z - p.z) > span) continue;

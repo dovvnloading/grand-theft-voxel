@@ -24,7 +24,7 @@ function parkedAster(s: GameState, w: WorldDefinition): boolean {
 }
 type Action = 'answer' | 'park' | 'ticket' | 'bag' | 'unload' | 'open' | 'blocked';
 export function prologueInteraction(s: GameState, w: WorldDefinition): { action: Action; prompt: string } | undefined {
-  if (s.city.freeRoam || s.city.active || s.night.active || s.mission.completed || s.recoveryTimer > 0 || s.player.health <= 0) return;
+  if (s.city.freeRoam || s.city.active || s.businesses?.active || s.night.active || s.mission.completed || s.recoveryTimer > 0 || s.player.health <= 0) return;
   const stage = s.mission.stage;
   if (stage === 'offer' && within(s, HARBOR_PHONE, w)) return s.wanted.phase === 'clear'
     ? { action: 'answer', prompt: 'Answer the harbor phone' } : { action: 'blocked', prompt: 'Lose the tail before answering' };

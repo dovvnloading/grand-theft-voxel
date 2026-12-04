@@ -185,6 +185,7 @@ export interface GameEvent {
   };
 }
 export interface Objective {
+  business?: import('../business-types').BusinessId;
   mission?: 'M11';
   crime?: number;
   title: string; detail: string; target: Vec2 | null; label: string; progress: number;
@@ -215,6 +216,10 @@ export interface Checkpoint {
   peds?: NpcSnapshot[];
   companionVehicle?: VehicleSnapshot;
   city?: CityState;
+  /** Additive business ownership and the current service shift for legacy save compatibility. */
+  businesses?: import('../business-types').BusinessState;
+  businessVehicle?: VehicleSnapshot;
+  businessServiceVehicle?: VehicleSnapshot;
   /** Re-enter a street scene from its contact after recovery. */
   night?: NightProgress;
   /** Settled city incidents only; their transient cast is rebuilt between visits. */
@@ -245,6 +250,7 @@ export interface GameState {
   safehouse: import('../safehouse').SafehouseState;
   trackHome?: boolean;
   mission: MissionState; campaign: CampaignState; city: CityState; night: NightState; sideJob: SideJobState; events: GameEvent[]; eventSerial: number;
+  businesses: import('../business-types').BusinessState;
   peds: NpcState[]; foot: FootState; arsenal: ArsenalState;
   story: import('../people-like-us').StoryProgress;
   county: import('./bellwether').CountyState;

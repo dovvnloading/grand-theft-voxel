@@ -24,6 +24,9 @@ import { emergencyTone, engineFamilyFor, type EmergencyTone, type RideBody, type
 import { resolveVehicleModel } from './vehicle-catalog';
 import { nearestVehicleFire, vehicleFeedback } from './vehicle-feedback';
 import { CITY_CONTRACTS } from './city-activities';
+import { BUSINESSES, businessDefinition, businessMission } from './business-content';
+import type { BusinessAction } from './business-types';
+import { businessIncomeRate } from './core/businesses';
 import { NIGHT_JOBS } from './night-work';
 import { nightBroadcast } from './core/night-work';
 import { GameRenderer } from './render/renderer';
@@ -33,12 +36,12 @@ import { neighborPerformance } from './neighbor-voice';
 import { ArsenalPicker } from './ui-encounter';
 import { WEAPON_ORDER } from './weapon-catalog';
 import { WORLD } from './world';
-import { createGame, createYardRehearsal, prepareSimulation, stepGame, deliverHomeCall, resetCheckpoint, captureCheckpoint, activeVehicle, objectiveFor, switchProtagonist, leaveCurrentActivity, FIXED_STEP, EMPTY_INPUT } from './core/simulation';
+import { createGame, createYardRehearsal, prepareSimulation, stepGame, deliverHomeCall, resetCheckpoint, captureCheckpoint, activeVehicle, objectiveFor, switchProtagonist, leaveCurrentActivity, businessCommand, FIXED_STEP, EMPTY_INPUT } from './core/simulation';
 import { protagonistSwitchReason } from './protagonists';
 import { rareDefinition } from './rare-events';
 import { createMercerChapter, createRetaliationChapter } from './core/chapter';
 import { loadCheckpoint, loadCurrentShift, storeCheckpoint, SAVE_PREFIX, MERCER_SAVE_PREFIX, RATE_SAVE_PREFIX } from './storage';
-import { cancelCityContract, type CityHooks } from './core/city-life';
+import { cancelCityContract, cityCanStart, type CityHooks } from './core/city-life';
 import type { GameEvent, GameInput, GameState } from './core/types';
 import { MISSION_BEATS, EVENT_DIALOGUE } from './content';
 import { CAMPAIGN_DIALOGUE } from './campaign-content';
@@ -90,6 +93,7 @@ let storyRain = 0;
 let warmStoryJob = '';
 let activeSavePrefix = restored.prefix;
 let storedInventoryRevision = 0, storedStreetRevision = 0, storedSupplyTime = 0, inventorySaveAt = 0, storedRareRevision = 0;
+let storedBusinessRevision = 0, storedBusinessTime = 0;
 let availableWeapons: WeaponId[] = [];
 let searchExchangeHeard = false;
 let homeQuietTime = 0;
@@ -212,24 +216,35 @@ function resumeInventory(): void {
   storedInventoryRevision = state.arsenal.inventoryRevision;
   storedStreetRevision = state.street.revision;
   storedRareRevision = state.rare.revision;
+  storedBusinessRevision = state.businesses.revision;
+  storedBusinessTime = state.time;
   storedSupplyTime = state.time;
   availableWeapons = WEAPON_IDS.filter(id => weaponReleased(state, id));
 }
+function businessIncomeRunning(): boolean {
+  return BUSINESSES.some(business => {
+    const record = state.businesses.records[business.id];
+    return businessIncomeRate(business, record) > 0 && record.treasury < business.incomeCap;
+  });
+}
 function inventoryNeedsSave(): boolean {
   if (state.yard) return false;
-  return state.rare.active !== null || state.rare.revision !== storedRareRevision || state.arsenal.inventoryRevision !== storedInventoryRevision || state.street.revision !== storedStreetRevision ||
+  return state.businesses.active !== null || state.businesses.revision !== storedBusinessRevision || state.time > storedBusinessTime && businessIncomeRunning() ||
+    state.rare.active !== null || state.rare.revision !== storedRareRevision || state.arsenal.inventoryRevision !== storedInventoryRevision || state.street.revision !== storedStreetRevision ||
     state.time - storedSupplyTime > 1 && Object.keys(state.arsenal.restockAt).length > 0;
 }
 function saveCheckpoint(): void {
   if (state.yard && !state.retaliation) return;
   inventorySaveAt = performance.now();
   try {
-    if (state.rare.active || !protagonistSwitchReason(state)) captureCheckpoint(state, WORLD);
+    if (state.businesses.active || state.rare.active || !protagonistSwitchReason(state)) captureCheckpoint(state, WORLD);
     storeCheckpoint(localStorage, state, WORLD, activeSavePrefix);
     if (state.retaliation && traceCheckpoints) performance.measure('m11.checkpoint.' + state.retaliation.stage, { start: inventorySaveAt });
     storedInventoryRevision = state.arsenal.inventoryRevision;
     storedStreetRevision = state.street.revision;
     storedRareRevision = state.rare.revision;
+    storedBusinessRevision = state.businesses.revision;
+    storedBusinessTime = state.time;
     storedSupplyTime = state.time;
     ui.setSaveStatus('CHECKPOINT SAVED'); ui.setHasSave();
   } catch { ui.setSaveStatus('SAVE UNAVAILABLE'); ui.notify('Your browser could not store this checkpoint. Keep this tab open to retain the session.', 'SAVE NOTICE', 9); }
@@ -258,7 +273,7 @@ function setArsenal(open: boolean): void {
 }
 
 function screen(next: Screen): void {
-  if (started && state.yard && (next === 'map' || next === 'campaign' || next === 'armory')) return;
+  if (started && state.yard && (next === 'map' || next === 'campaign' || next === 'armory' || next === 'businesses')) return;
   pendingYardCall = pendingCrewHorn = false;
   if (started && ui.screen === 'game' && next !== 'game' && inventoryNeedsSave()) saveCheckpoint();
   if (arsenal.opened) arsenal.close();
@@ -339,6 +354,12 @@ function openLocker(): void {
   ui.locker.inspect(equipped === 'unarmed' ? ui.locker.selected : equipped, state);
 }
 
+function openBusinesses(id?: string): void {
+  if (!started || state.yard) return;
+  ui.showBusinesses(state, id);
+  screen('businesses');
+}
+
 ui.onAction = (action, value) => {
   handleAction(action, value);
   // After the action, so a pause that silences gameplay sound does not cut the click.
@@ -359,8 +380,42 @@ function handleAction(action: string, value?: string): void {
     }
     return;
   }
+  if (action === 'businesses') { openBusinesses(value); return; }
+  if (action.startsWith('business-')) {
+    if (!started || state.yard || ui.screen !== 'businesses') return;
+    const business = businessDefinition(value ?? ui.businessSelection);
+    if (!business) return;
+    if (action === 'business-select') { ui.showBusinesses(state, business.id); return; }
+    if (action === 'business-route') {
+      const run = state.businesses.active;
+      if (state.city.active || !cityCanStart(state, true) || run && (run.businessId !== business.id || !run.suspended)) {
+        screen('game');
+        ui.notify('Finish or leave your current activity before routing to an office. Your current destination is still selected.', 'COMPANY DISPATCH', 6);
+        return;
+      }
+      state.businesses.trackedId = business.id; state.businesses.revision++;
+      state.trackHome = false; state.city.trackedContractId = null; ui.locker.waypoint = undefined;
+      saveCheckpoint(); screen('game'); return;
+    }
+    const command = action.slice('business-'.length) as BusinessAction;
+    if (!(['buy', 'start', 'repeat', 'collect', 'retry', 'abandon'] as BusinessAction[]).includes(command)) return;
+    // Paused menu input still goes through the core transaction and checkpoint gate.
+    if (!businessCommand(state, WORLD, business.id, command)) {
+      ui.showBusinesses(state, business.id); return;
+    }
+    if (command === 'start' || command === 'repeat' || command === 'retry') {
+      state.trackHome = false; state.city.trackedContractId = null; ui.locker.waypoint = undefined;
+      completionPending = null; ui.clearDialogue();
+    }
+    saveCheckpoint();
+    if (command === 'buy' || command === 'collect') ui.showBusinesses(state, business.id);
+    else screen('game');
+    return;
+  }
   if (ui.screen === 'map' && action === 'home-route') {
-    state.trackHome = !state.trackHome; ui.locker.waypoint = undefined; screen('game'); return;
+    state.trackHome = !state.trackHome;
+    if (state.businesses.trackedId) { state.businesses.trackedId = null; state.businesses.revision++; }
+    ui.locker.waypoint = undefined; screen('game'); return;
   }
   if (ui.screen === 'map' && action === 'home-replay' && state.safehouse.stage !== 'waiting') {
     screen('game'); ui.queueDialogue(HOME_CALL, false, 'home_call'); return;
@@ -371,6 +426,7 @@ function handleAction(action: string, value?: string): void {
       const lead = supplyLead(state, ui.locker.selected);
       if (!lead.site) return;
       ui.locker.waypoint = ui.locker.waypoint === lead.site ? undefined : lead.site;
+      if (state.businesses.trackedId) { state.businesses.trackedId = null; state.businesses.revision++; }
       screen('game'); return;
     }
     if (action === 'inspect-weapon' && isWeapon(value)) ui.locker.inspect(value, state);
@@ -421,6 +477,7 @@ function handleAction(action: string, value?: string): void {
   if (action === 'capture-export') downloadPerformance();
   if (action === 'close') screen(ui.back());
   if (action === 'quit') {
+    if (started && inventoryNeedsSave()) saveCheckpoint();
     stopCapture('Returned to main menu'); started = false; input.yardControls = false;
     root.classList.remove('yard-rehearsal');
     audio.theme?.clear(); ui.clearDialogue(!!state.yard); screen('title');
@@ -433,7 +490,7 @@ function handleAction(action: string, value?: string): void {
   }
   if (action === 'protagonist-switch') changeProtagonist();
   if (action === 'rare-leave' && leaveCurrentActivity(state, WORLD)) { ui.clearDialogue(); saveCheckpoint(); screen('game'); }
-  if (action === 'recover') { stopCapture('Checkpoint restored'); audio.theme?.clear(); if (state.rare.active) leaveCurrentActivity(state, WORLD); resetCheckpoint(state, WORLD, true); syncHeldWeapon(); renderer.snapToPlayer(state); completionPending = null; ui.clearDialogue(); screen('game'); }
+  if (action === 'recover') { stopCapture('Checkpoint restored'); audio.theme?.clear(); if (state.rare.active) leaveCurrentActivity(state, WORLD); resetCheckpoint(state, WORLD, true); resumeInventory(); syncHeldWeapon(); renderer.snapToPlayer(state); completionPending = null; ui.clearDialogue(); screen('game'); }
   if (action === 'skip-line') ui.skipLine();
   if (action === 'reload') location.reload();
   if (action === 'reset-bindings') { settings.bindings = { ...DEFAULT_BINDINGS }; ui.updateSettings(settings); applySettings(settings); }
@@ -518,6 +575,37 @@ function handleEvent(event: GameEvent): void {
   if (event.key === 'exit_vehicle' && event.ref) {
     const remembered = state.rare.wrecks.find(car => car.id === event.ref);
     if (remembered) remembered.radio = settings.radioEnabled ? activeRadioStation().name : 'Radio off';
+  }
+  if (event.key.startsWith('business_') && event.type !== 'reward') {
+    const business = event.ref ? businessDefinition(event.ref) : undefined;
+    if (event.key === 'business_open') { if (business) openBusinesses(business.id); return; }
+    const run = state.businesses.active;
+    const mission = run ? businessMission(run.businessId, run.missionId) : undefined;
+    const title = business?.name.toUpperCase() ?? 'COMPANY DISPATCH';
+    if (event.text) ui.notify(event.text, title, event.key === 'business_completed' || event.key === 'business_suspended' ? 9 : 6);
+    radioPriority = 1.4;
+    if (event.key === 'business_started') {
+      audio.play('pager');
+      ui.missionBanner(run?.repeat ? 'REGULAR DISPATCH' : 'BUSINESS CHAPTER', mission?.title ?? business?.name ?? 'Company work', business?.name ?? '');
+    } else if (event.key === 'business_resumed') audio.play('pager');
+    else if (event.key === 'business_bought') audio.play('forms');
+    else if (event.key === 'business_income') audio.play('cash');
+    else if (event.key === 'business_suspended') audio.play('fail');
+    else if (event.key === 'business_handoff') {
+      const handedOver = run && mission ? mission.steps[run.step - 1]?.action : undefined;
+      if (handedOver === 'pickup' || handedOver === 'dropoff') {
+        if (run?.businessId === 'medical') audio.streetFoley('door-van'); else audio.play('door');
+      } else audio.play(handedOver === 'repair' ? 'repair' : 'handoff');
+    } else if (event.key === 'business_completed') {
+      audio.play('handoff'); questSuccessSound(.25);
+      const chapterTitle = event.text?.split(' complete · ')[0] ?? business?.name ?? 'Company shift';
+      ui.missionBanner('SHIFT COMPLETE', chapterTitle, `${business?.name ?? 'Company work'} · $${event.value ?? 0}`);
+    }
+    // Menu transactions save immediately; street handoffs and failures save here.
+    if (['business_bought', 'business_income', 'business_started', 'business_resumed', 'business_handoff', 'business_completed', 'business_cancelled', 'business_suspended'].includes(event.key)
+      && state.businesses.revision !== storedBusinessRevision) saveCheckpoint();
+    if (ui.screen === 'businesses' && business) ui.showBusinesses(state, business.id);
+    return;
   }
   if (event.key === 'rare_checkpoint') { saveCheckpoint(); return; }
   if (event.key === 'protagonist_locked') { ui.notify(event.text ?? '', 'CHARACTER SWITCH', 4); return; }
@@ -1035,7 +1123,10 @@ function frame(now: number): void {
     heldWeapon = hand; streetReloading = reloading;
     lastRide = rideBody(activeVehicle(state));
     if ((state.arsenal.inventoryRevision !== storedInventoryRevision && now - inventorySaveAt >= 10000) ||
-      (state.street.revision !== storedStreetRevision && now - inventorySaveAt >= 30000)) saveCheckpoint();
+      (state.street.revision !== storedStreetRevision && now - inventorySaveAt >= 30000) ||
+      (state.businesses.revision !== storedBusinessRevision && now - inventorySaveAt >= 5000) ||
+      (state.businesses.active !== null && state.time - storedBusinessTime >= 5 && now - inventorySaveAt >= 5000) ||
+      (businessIncomeRunning() && state.time - storedBusinessTime >= 30 && now - inventorySaveAt >= 30000)) saveCheckpoint();
     if (!state.yard && !paused && !completionPending && !ui.dialogueBusy && canReceiveHomeCall(state)) {
       homeQuietTime += dt;
       if (homeQuietTime >= 2.5) deliverHomeCall(state, WORLD);

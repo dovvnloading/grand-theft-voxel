@@ -78,7 +78,7 @@ function spawn(s:GameState, name:CastId, p:Vec2, health:number, face:Vec2) {
 }
 export function storyVisible(s:GameState): boolean {
   return s.mission.completed && s.campaign.courtesy==='done' && !courtesyDebrief(s) && !s.city.freeRoam &&
-    !s.sideJob.active && !s.city.active && !s.night.active && !s.safehouse.inside && !s.county.ride && !s.county.work &&
+    !s.sideJob.active && !s.city.active && !s.businesses?.active && !s.night.active && !s.safehouse.inside && !s.county.ride && !s.county.work &&
     ['available','growers','buyer'].includes(s.county.stage) && s.campaign.testGate===TEST_DONE;
 }
 const doing = (s:GameState, stage:StoryStage) => s.story.stage===stage;

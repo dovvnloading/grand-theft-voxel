@@ -29,6 +29,9 @@ import type { CampaignState, Checkpoint, CityState, CourtesyStage, GameState, Mi
 import { VEHICLE_FIRE_SUPPRESSION_TIME, VEHICLE_WRECK_FIRE_TIME } from './vehicle-damage';
 import { readProtagonists, readRare } from './rare-save';
 import { rareDefinition } from '../rare-events';
+import { BUSINESSES, businessDefinition, businessMission } from '../business-content';
+import { BUSINESS_CUSTOMER_ID, BUSINESS_REPEAT_LIMIT } from './businesses';
+import { readBusinesses } from './business-save';
 
 import { freshSafehouse, ROOM_BOUNDS, hasHomeKeys, atOpenHomeBay, type SafehouseState, type CabinetItem } from '../safehouse';
 
@@ -627,7 +630,8 @@ export function decodeSave(raw: string, world: WorldDefinition) {
   if (missionState.evidence !== missionState.satchelRecovered || (missionState.completed && !missionState.evidence)) fail('Essential evidence is missing.');
   if (awaitingTicket(missionState.stage) && missionState.evidence || stage === 'debrief' && !missionState.evidence) fail('The evidence checkpoint is inconsistent.');
   const ledger = cp.rewardLedger;
-  if (!Array.isArray(ledger) || ledger.length > 30_114 + CITY_JOB_LIMIT * 2 + CITY_FINDS.length + NIGHT_JOBS.length || !ledger.every(id => typeof id === 'string' && /^(delivery_pay|p00_pay|m01_pay|m01_bonus|m02_pay|m02_cargo_bonus|m03_pay|m0[6-9]_pay|m1[01]_pay|repo_pay_\d+|city_(job|bonus)_[a-z0-9-]+_\d+|city_find_[a-z0-9-]+|night_pay_[a-z0-9-]+|rare_pay_[mk]\d{2}_[0-2]|county_short_weight|county_last_connection|county_(freight|recovery)_\d+)$/.test(id)) || new Set(ledger).size !== ledger.length) fail('The reward ledger is invalid.');
+  const businessReceiptLimit = BUSINESSES.reduce((count, definition) => count + (BUSINESS_REPEAT_LIMIT + definition.missions.length) * 2, 0);
+  if (!Array.isArray(ledger) || ledger.length > 30_114 + CITY_JOB_LIMIT * 2 + CITY_FINDS.length + NIGHT_JOBS.length + businessReceiptLimit || !ledger.every(id => typeof id === 'string' && /^(delivery_pay|p00_pay|m01_pay|m01_bonus|m02_pay|m02_cargo_bonus|m03_pay|m0[6-9]_pay|m1[01]_pay|repo_pay_\d+|city_(job|bonus)_[a-z0-9-]+_\d+|city_find_[a-z0-9-]+|night_pay_[a-z0-9-]+|rare_pay_[mk]\d{2}_[0-2]|county_short_weight|county_last_connection|county_(freight|recovery)_\d+|business_(job|bonus)_(taxi|medical|recovery|courier)_[a-z0-9-]+_\d+)$/.test(id)) || new Set(ledger).size !== ledger.length) fail('The reward ledger is invalid.');
   const rewards = ledger as string[], paid = new Set(rewards);
   if (paid.has('delivery_pay') !== missionState.deliveryRewarded || paid.has('p00_pay') !== missionState.rewarded) fail('Reward records do not match the checkpoint.');
   const sideCompleted = number(cp.sideCompleted, 'Repo count', 0, 10_000, true);
@@ -697,6 +701,20 @@ export function decodeSave(raw: string, world: WorldDefinition) {
     if (essential && !sameVehicle(transport, essential)) fail('The companion campaign vehicle snapshots disagree.');
   } else if (companionVehicle) fail('An unoccupied companion vehicle was attached to the checkpoint.');
   const city = readCity(cp.city, paid);
+  const businesses = readBusinesses(cp.businesses, paid), businessRun = businesses.active;
+  const businessVehicle = cp.businessVehicle === undefined ? undefined : readVehicle(cp.businessVehicle, world, 'Company vehicle', businessRun?.suspended ? 0 : 1);
+  const businessServiceVehicle = cp.businessServiceVehicle === undefined ? undefined : readVehicle(cp.businessServiceVehicle, world, 'Roadside customer vehicle', businessRun?.suspended ? 0 : 1);
+  if (businessRun) {
+    const definition = businessDefinition(businessRun.businessId)!;
+    const step = businessMission(businessRun.businessId, businessRun.missionId)!.steps[businessRun.step];
+    if ((!businessRun.suspended && !businessVehicle) || businessVehicle && (businessVehicle.id !== businessRun.vehicleId
+      || businessVehicle.modelId !== definition.modelId || businessVehicle.health !== businessRun.lastHealth))
+      fail('The company vehicle is missing or inconsistent with its dispatch.');
+    if ((businessServiceVehicle?.id ?? null) !== businessRun.serviceVehicleId || businessServiceVehicle &&
+      (businessServiceVehicle.id !== BUSINESS_CUSTOMER_ID || businessServiceVehicle.modelId !== (step.customerModelId ?? 'mica-lx')))
+      fail('The roadside customer vehicle does not match the current callout.');
+    if (!playerPose) fail('The business shift player position is missing.');
+  } else if (businessVehicle || businessServiceVehicle) fail('Company transport was saved without an active shift.');
   const cityVehicle = cp.cityVehicle === undefined ? undefined : readVehicle(cp.cityVehicle, world, 'City contract vehicle', 1);
   if (city.active?.vehicleId) {
     if (!cityVehicle || cityVehicle.id !== city.active.vehicleId || cityVehicle.health !== city.active.lastHealth) fail('The active city contract vehicle is missing or inconsistent.');
@@ -746,6 +764,12 @@ export function decodeSave(raw: string, world: WorldDefinition) {
   }
   // Only an accepted ticket is a job. A pending offer may coexist with others.
   if (sideJob?.active && sirenTestActive) fail('A city job overlaps the circuit or detour.');
+  if (businessRun && (city.active || sideJob?.active || rare?.active || county?.work || sirenTestActive
+    || ['seized', 'escape', 'return'].includes(campaign.courtesy)
+    || story.stage !== 'done' && !story.stage.endsWith('_offer')
+    || retaliation && !['meeting', 'terms', 'done'].includes(retaliation.stage)
+    || !city.freeRoam && stage !== 'offer' && (!missionState.completed || !['m01_offer', 'm02_offer', 'm03_offer', 'complete'].includes(campaign.stage))))
+    fail('The business shift overlaps another activity.');
   // The pre-model v1 writer saved the Crown's live condition separately from
   // recovery copies: 35% for ordinary P00, 1% for a retained city/actor vehicle,
   // and 1% for city/companion transport even when another vehicle was retained.
@@ -770,7 +794,7 @@ export function decodeSave(raw: string, world: WorldDefinition) {
   // Any saved role can refer to the same physical vehicle, including the Crown
   // used as a city/companion transport. Check the entire set symmetrically.
   const identities = new Map<string, VehicleSnapshot>();
-  for (const car of [playerVehicle, targetVehicle, deliveryVehicle, ...campaignVehicles, companionVehicle, storyVehicle, freightTruck, cityVehicle, sideVehicle, county?.truck, county?.wagon, county?.parked, county?.workCar, ...(protagonistVehicles ?? []), ...(rare?.vehicles ?? [])]) {
+  for (const car of [playerVehicle, targetVehicle, deliveryVehicle, ...campaignVehicles, companionVehicle, storyVehicle, freightTruck, cityVehicle, businessVehicle, businessServiceVehicle, sideVehicle, county?.truck, county?.wagon, county?.parked, county?.workCar, ...(protagonistVehicles ?? []), ...(rare?.vehicles ?? [])]) {
     if (!car) continue;
     const existing = identities.get(car.id);
     if (existing && !sameVehicle(existing, car)) fail('The shared vehicle snapshots disagree.');
@@ -784,6 +808,7 @@ export function decodeSave(raw: string, world: WorldDefinition) {
   if(!open && safehouse.garage && isCountyFleetCar(safehouse.garage.id))fail('The garaged county vehicle requires a pass.');
   if (playerVehicle.health < 1 && !atOpenHomeBay(safehouse, playerVehicle)) fail('Vehicle condition is out of range.');
   if (safehouse.inside && (!playerPose || playerPose.vehicleId !== null)) fail('An interior save requires an on-foot player.');
+  if (safehouse.inside && businessRun) fail('A company shift cannot resume inside the safehouse.');
   if (safehouse.garage && identities.has(safehouse.garage.id)) fail('A garaged car also appears on the street.');
   if (protagonists) {
     // The established checkpoint pose owns the controlled character. Its duplicated
@@ -801,7 +826,7 @@ export function decodeSave(raw: string, world: WorldDefinition) {
     if (rare?.active && (city.active || sideJob?.active || county?.work || story.stage !== 'done' && !story.stage.endsWith('_offer') || retaliation && !['meeting','terms','done'].includes(retaliation.stage))) fail('The rare encounter overlaps another activity.');
   }
   const checkpoint: Checkpoint = {
-    protagonists, protagonistVehicles, rare,
+    protagonists, protagonistVehicles, rare, businesses, businessVehicle, businessServiceVehicle,
     retaliation,freightTruck,
     mission: missionState, cash: number(cp.cash, 'Cash', 0, 10_000_000, true), health: number(cp.health, 'Health', 0, 100),
     vehicle: playerVehicle, targetVehicle, deliveryVehicle, loadout, safehouse,

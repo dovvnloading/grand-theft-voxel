@@ -212,7 +212,7 @@ function stepOfficer(officer: NpcState, s: GameState, dt: number, w: WorldDefini
 function pageReady(s: GameState): boolean {
   const c = s.campaign, at = position(s);
   return c.courtesy === 'locked' && c.stage === 'complete' && c.testGate === TEST_DONE && c.testBest > 0
-    && !s.sideJob.active && !s.city.active && !s.night.active && s.wanted.phase === 'clear'
+    && !s.sideJob.active && !s.city.active && !s.businesses?.active && !s.night.active && s.wanted.phase === 'clear'
     && distance(at, APRON) > R.pageFromBell && distance(at, M05_SITE.car) > R.pageFromSite;
 }
 
@@ -260,7 +260,7 @@ export function courtesyObjective(s: GameState): Objective | null {
       target: ride ? point(ride) : null, label: ride ? M05_SITE.labels.escape : 'OUTRUN THEM', progress: .4 };
   }
   if (c.courtesy === 'escape') return { title: 'Lose the unmarked cars', detail: 'Keep moving and break their line of sight. They’ll get out and chase if you stop.', target: null, label: M05_SITE.labels.pursuit, progress: .6 };
-  if (s.sideJob.active || s.city.active) return null;
+  if (s.sideJob.active || s.city.active || s.businesses?.active) return null;
   if (c.courtesy === 'return') return { title: 'Get back to Rook & Venn', detail: 'Denny is at the dispatch desk. Park and talk to him on foot.', target: DENNY_DESK, label: M05_SITE.labels.denny, progress: .85 };
   if (courtesyTalking(s)) return { title: 'Hear Marr out', detail: 'Stay by his car while he talks.', target: M05_SITE.car, label: M05_SITE.labels.talk, progress: .2 };
   return { title: 'Meet Marr at the Dispatch Archive', detail: 'Captain Leonard Marr paged you from the Municipal Core. Park nearby and walk up to his car.', target: M05_SITE.car, label: M05_SITE.labels.meet, progress: 0 };

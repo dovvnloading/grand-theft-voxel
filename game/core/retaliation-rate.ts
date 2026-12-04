@@ -23,7 +23,7 @@ interface RateHooks {
 const distance=(a:Vec2,b:Vec2)=>Math.hypot(a.x-b.x,a.z-b.z);
 const carOf=(s:GameState)=>s.vehicles.find(v=>v.id===s.player.vehicleId);
 const inTruck=(s:GameState)=>s.player.vehicleId===YARD.truck.id;
-const open=(s:GameState)=>rateAvailable(s) && !s.city.active && !s.night.active && !s.safehouse.inside && !s.sideJob.active;
+const open=(s:GameState)=>rateAvailable(s) && !s.city.active && !s.businesses?.active && !s.night.active && !s.safehouse.inside && !s.sideJob.active;
 const stageOf=(s:GameState)=>s.retaliation?.stage??'meeting';
 const onCrownProperty = (p:Vec2) => p.x>=DOCK.meeting.x-4 && p.x<=232 && p.z>=11 && p.z<=DOCK.south.z+3;
 
