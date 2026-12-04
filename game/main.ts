@@ -19,10 +19,12 @@ import './weapon-store.css';
 import './weapon-store-atlas.css';
 import './clothing.css';
 import './venues.css';
+import './restaurants.css';
 import './holdups.css';
 import { holdupStatus } from './core/holdups';
 import { venueById, venueIsLive } from './venues';
-import { venueAccessReason, venueEntryReason } from './core/venues';
+import { venueAccessReason, venueEntryReason, restaurantServiceReason } from './core/venues';
+import { restaurantCommand } from './core/simulation';
 import { clothingStore } from './clothing-stores';
 import { clothingAccessReason, type ClothingAction } from './core/clothing';
 import './combat-feedback.css';
@@ -112,6 +114,7 @@ let storyRain = 0;
 let warmStoryJob = '';
 let activeSavePrefix = restored.prefix;
 let storedHoldupReceipt = '';
+let storedNutrition = '';
 let storedInventoryRevision = 0, storedStreetRevision = 0, storedSupplyTime = 0, inventorySaveAt = 0, storedRareRevision = 0, storedAnimalRevision = 0;
 let storedBusinessRevision = 0, storedBusinessTime = 0, storedWardrobeRevision = 0;
 let availableWeapons: WeaponId[] = [];
@@ -229,14 +232,15 @@ function startAudio(): void {
 function questSuccessSound(delay = 0): void {
   if (!audio.theme?.success(delay)) audio.play(settings.music > 0 ? 'interact' : 'complete', delay);
 }
-const BACK_ACTIONS = new Set(['close', 'resume', 'arsenal-close', 'clear-supply', 'store-close', 'clothing-close', 'store-clear-route', 'helipad-clear-route', 'quit']);
+const BACK_ACTIONS = new Set(['close', 'resume', 'arsenal-close', 'clear-supply', 'store-close', 'clothing-close', 'restaurant-close', 'store-clear-route', 'helipad-clear-route', 'quit']);
 // In-game buttons with their own sound, or none.
-const QUIET_ACTIONS = new Set(['radio', 'skip-line', 'weapon-slot', 'reload', 'cabinet-store', 'cabinet-take', 'store-buy', 'store-ammo', 'store-fill', 'store-equip', 'store-armor', 'store-health', 'clothing-buy', 'clothing-equip']);
+const QUIET_ACTIONS = new Set(['radio', 'skip-line', 'weapon-slot', 'reload', 'cabinet-store', 'cabinet-take', 'store-buy', 'store-ammo', 'store-fill', 'store-equip', 'store-armor', 'store-health', 'clothing-buy', 'clothing-equip', 'restaurant-buy']);
 
 function holdupReceipt(): string { return JSON.stringify(state.checkpoint.holdups ?? null); }
 
 function resumeInventory(loaded = false): void {
   if (loaded) storedHoldupReceipt = holdupReceipt();
+  storedNutrition = JSON.stringify(state.nutrition);
   storedInventoryRevision = state.arsenal.inventoryRevision;
   storedStreetRevision = state.street.revision;
   storedAnimalRevision = state.animals.revision;
@@ -254,7 +258,8 @@ function businessIncomeRunning(): boolean {
 }
 function inventoryNeedsSave(): boolean {
   if (state.yard) return false;
-  return state.animals.revision !== storedAnimalRevision || holdupReceipt() !== storedHoldupReceipt || !!activeVehicle(state)?.flight && !checkpointTravelReason(state) ||
+  return JSON.stringify(state.nutrition) !== storedNutrition || state.animals.revision !== storedAnimalRevision ||
+    holdupReceipt() !== storedHoldupReceipt || !!activeVehicle(state)?.flight && !checkpointTravelReason(state) ||
     state.racing.active !== null || state.racing.meet !== null || state.businesses.active !== null || state.businesses.revision !== storedBusinessRevision || state.time > storedBusinessTime && businessIncomeRunning() ||
     state.rare.active !== null || state.rare.revision !== storedRareRevision || state.wardrobe.revision !== storedWardrobeRevision || state.arsenal.inventoryRevision !== storedInventoryRevision || state.street.revision !== storedStreetRevision ||
     state.time - storedSupplyTime > 1 && Object.keys(state.arsenal.restockAt).length > 0;
@@ -267,6 +272,7 @@ function saveCheckpoint(): boolean {
     storeCheckpoint(localStorage, state, WORLD, activeSavePrefix);
     if (state.retaliation && traceCheckpoints) performance.measure('m11.checkpoint.' + state.retaliation.stage, { start: inventorySaveAt });
     storedHoldupReceipt = holdupReceipt();
+    storedNutrition = JSON.stringify(state.nutrition);
     storedInventoryRevision = state.arsenal.inventoryRevision;
     storedStreetRevision = state.street.revision;
     storedAnimalRevision = state.animals.revision;
@@ -471,9 +477,22 @@ function handleAction(action: string, value?: string): void {
     ui.notify(pad.description, pad.name.toUpperCase(), 6);
     return;
   }
-  if (action === 'venues') {
+  if (ui.screen === 'restaurant' && action.startsWith('restaurant-')) {
+    if (action === 'restaurant-close') { screen('game'); return; }
+    if (action === 'restaurant-select' && value) { ui.restaurants.select(value, state); return; }
+    if (action === 'restaurant-category' && value) { ui.restaurants.category(value, state); return; }
+    if (action !== 'restaurant-buy' || !started) return;
+    const result = restaurantCommand(state, WORLD, ui.restaurants.venueId, value ?? ui.restaurants.selected);
+    const persisted = !result.ok || saveCheckpoint();
+    ui.restaurants.update(state);
+    ui.restaurants.receipt(result.message + (result.ok && !persisted
+      ? ' This order is kept in this session, but your browser could not save it. Keep this tab open.' : ''), result.ok);
+    startAudio(); audio.store(result.ok ? 'purchase' : 'decline');
+    return;
+  }
+  if (action === 'venues' || action === 'restaurants') {
     if (!started || state.yard) return;
-    screen('venues'); ui.venues.directory(state); return;
+    screen('venues'); ui.venues.filter(action === 'restaurants' ? 'food' : 'all'); ui.venues.directory(state); return;
   }
   if (action === 'venue-filter') { ui.venues.filter(value); return; }
   if (action === 'venue-clear-route') { state.venueWaypoint = null; screen('game'); return; }
@@ -745,6 +764,15 @@ function speakAtDock(cue: RateCue): void {
 function handleEvent(event: GameEvent): void {
   if (event.key === 'animal_injury') {
     if (event.text) ui.notify(event.text, 'ANIMAL ATTACK', 7);
+    return;
+  }
+  if (event.key === 'restaurant_open') {
+    if (!event.ref || ui.screen !== 'game' || restaurantServiceReason(state, event.ref)) return;
+    ui.restaurants.open(event.ref, state); screen('restaurant');
+    return;
+  }
+  if (event.key === 'restaurant_purchase') {
+    if (event.text) ui.notify(event.text, venueById(event.ref)?.name.toUpperCase() ?? 'ORDER SERVED', 7);
     return;
   }
   if (event.key.startsWith('holdup_')) {
@@ -1421,7 +1449,8 @@ function frame(now: number): void {
       (state.businesses.revision !== storedBusinessRevision && now - inventorySaveAt >= 5000) ||
       (state.businesses.active !== null && state.time - storedBusinessTime >= 5 && now - inventorySaveAt >= 5000) ||
       (businessIncomeRunning() && state.time - storedBusinessTime >= 30 && now - inventorySaveAt >= 30000) ||
-      (activeVehicle(state)?.flight && !checkpointTravelReason(state) && now - inventorySaveAt >= 30000)) saveCheckpoint();
+      (activeVehicle(state)?.flight && !checkpointTravelReason(state) && now - inventorySaveAt >= 30000) ||
+      (now - inventorySaveAt >= 30000 && JSON.stringify(state.nutrition) !== storedNutrition)) saveCheckpoint();
     if (!state.yard && !paused && !completionPending && !ui.dialogueBusy && canReceiveHomeCall(state)) {
       homeQuietTime += dt;
       if (homeQuietTime >= 2.5) deliverHomeCall(state, WORLD);

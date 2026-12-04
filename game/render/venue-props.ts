@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import type { VenueDefinition, VenueProp } from '../venue-types';
+import { dressRestaurantCounter, dressRestaurantTable } from './restaurant-details';
 
 type Finish = 'matte' | 'metal' | 'light';
 type Block = [number, number, number, number, number, number, number, number, number];
@@ -85,6 +86,7 @@ export function dressVenueProp(kit:VenueBatch,p:VenueProp,v:VenueDefinition,inde
       b(0,h*.44,0,w*.97,h*.85,d*.92,c);b(0,h*.94,0,w,.12,d,night?0x3a3231:paper,0,'metal');
       b(0,h*.16,d*.465,w*.97,.10,.06,trim);b(0,h*.78,d*.465,w*.98,.075,.05,trim);
       const panels=Math.max(2,Math.floor(w/1.3));for(let i=0;i<panels;i++){const x=(i+.5)*w/panels-w/2;b(x,h*.47,d*.472,w/panels-.13,h*.46,.035,tint(c,.79));b(x,h*.73,d*.5,.28,.05,.04,brass,0,'metal');}
+      if(p.kind==='counter'&&dressRestaurantCounter(kit,p,v))break;
       if(night){
         chrome(0,.19,d*.57,w*.94,.055,.055);for(const x of [-w*.36,w*.36])chrome(x,.19,d*.5,.05,.05,.17);
         for(let i=0;i<Math.min(7,Math.floor(w));i++)bottle(-w*.38+i*.64,h,-d*.24,.34,[0x587d66,0x9c7540,0x775d5f][i%3]);
@@ -159,12 +161,17 @@ export function dressVenueProp(kit:VenueBatch,p:VenueProp,v:VenueDefinition,inde
           }else if(v.style==='laundrette'){
             b(px,py+.19,0,.19,.27,d*.59,[0xc7b778,0x799f95,0x9b8d9d][(i+row)%3]);b(px,py+.34,0,.09,.05,d*.26,trim);b(px,py+.20,d*.31,.13,.10,.012,paper);
           }else if(v.style==='grocer'){b(px,py+.19,d*.06,.21,.27,d*.57,shade);b(px,py+.18,d*.36,.14,.08,.014,paper);}
+          else if(v.style==='diner'||v.style==='bakery'){
+            if((i+row)%3===0){for(let plate=0;plate<4;plate++)b(px,py+.065+plate*.038,0,.23,.03,d*.59,paper);}
+            else{b(px,py+.16,0,.19,.22,d*.48,shade);b(px,py+.29,0,.21,.04,d*.52,trim);b(px,py+.16,d*.25,.13,.09,.016,paper);}
+          }
           else{const bh=Math.min((h-.16)/shelves-.13,.37+(i%4)*.06);b(px,py+.05+bh/2,d*.02,.14+(i%3)*.027,bh,d*.62,shade);b(px,py+bh*.64,d*.34,.1,.025,.015,paper);}
         }
       }break;
     }
     case 'table':case 'desk':case 'workbench':{
       legs(h*.85);b(0,h*.91,0,w,.14,d,p.kind==='workbench'?(v.style==='grocer'?0xa9b7ae:0x8c775a):c,0,p.kind==='workbench'&&v.style==='grocer'?'metal':'matte');b(0,h*.72,-d*.34,w*.88,.14,.11,trim);
+      if(p.kind==='table'&&dressRestaurantTable(kit,p,v))break;
       if(p.kind==='desk'&&v.style==='archive'&&p.label?.includes('MAP')){
         b(0,h*.46,0,w*.94,h*.83,d*.88,trim);
         for(let row=0;row<4;row++){
@@ -192,7 +199,7 @@ export function dressVenueProp(kit:VenueBatch,p:VenueProp,v:VenueDefinition,inde
         chrome(w*.24,h+.39,-d*.25,.06,.40,.06);b(w*.24,h+.59,-d*.25,.48,.31,.10,ink);b(w*.24,h+.60,-d*.188,.36,.18,.018,0xa9c5a6,0,'light');
         b(-w*.24,h+.13,-d*.12,w*.31,.22,.37,paper);b(-w*.24,h+.015,d*.18,w*.31,.018,d*.40,paper);chrome(-w*.24,h+.05,d*.36,w*.34,.035,.055);
         papers(0,h+.01,d*.15,.58,.32);
-      }else if(p.kind==='workbench'&&v.style==='diner'){
+      }else if(p.kind==='workbench'&&(v.style==='diner'||v.style==='bakery')){
         // Food preparation has a board, ingredient trays and a coffee urn, not a metalworker's vise.
         b(-w*.22,h+.015,0,w*.36,.035,d*.67,0xb99a69);b(-w*.22,h+.055,0,.28,.05,.24,paper);
         for(let i=0;i<3;i++){chrome(-.10+i*.33,h+.06,-d*.29,.28,.09,.25);b(-.10+i*.33,h+.11,-d*.29,.22,.022,.19,[0x9eae72,0xc69c62,0xa16f51][i]);}

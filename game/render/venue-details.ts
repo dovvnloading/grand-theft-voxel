@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import type { VenueDefinition } from '../venue-types';
 import { VenueBatch, tint, type RoomBox } from './venue-props';
+import { dressRestaurantRoom } from './restaurant-details';
 
 const brass=0xb99b65,paper=0xe1d6ba,ink=0x2c3838;
 
@@ -69,6 +70,7 @@ export function buildVenueShell(kit:VenueBatch,v:VenueDefinition):void{
   b(0,titleY,back+.27,titleWidth+.12,.65,.13,c.trim);
   kit.sign({text:v.name.toUpperCase(),sub:v.subtitle,x:0,y:titleY,z:back+(v.style==='theater'?.79:.345),w:titleWidth,h:.56,color:club?tint(c.accent,.28):c.trim});
   dressIdentity(kit,v,titleY);
+  dressRestaurantRoom(kit,v);
 }
 
 function floor(kit:VenueBatch,v:VenueDefinition):void{
@@ -80,9 +82,10 @@ function floor(kit:VenueBatch,v:VenueDefinition):void{
       let x=-w/2;let col=0;while(x<w/2-.01){const length=Math.min(w/2-x,col===0?1.3+(row%3)*.63:3.2);b(x+length/2,.036,-d/2+(row+.5)*rowDepth,length-.012,.024,rowDepth-.012,tint(c,.86+((row*7+col*3)%7)*.045));x+=length;col++;}
     }
   }else if(v.floor==='tile'||v.floor==='marble'){
-    const size=v.floor==='marble'?1.48:v.style==='diner'?.76:1.06,nx=Math.ceil(w/size),nz=Math.ceil(d/size),tw=w/nx,td=d/nz;
+    const checker=v.style==='diner'&&v.id!=='lantern-noodle-bar';
+    const size=v.floor==='marble'?1.48:checker?.76:1.06,nx=Math.ceil(w/size),nz=Math.ceil(d/size),tw=w/nx,td=d/nz;
     for(let ix=0;ix<nx;ix++)for(let iz=0;iz<nz;iz++){
-      const alt=(ix+iz)%2,shade=v.style==='diner'?(alt?.61:1.15):v.floor==='marble'?(alt?.96:1.08):.92+((ix*3+iz)%4)*.035;
+      const alt=(ix+iz)%2,shade=checker?(alt?.61:1.15):v.floor==='marble'?(alt?.96:1.08):.92+((ix*3+iz)%4)*.035;
       b(-w/2+(ix+.5)*tw,.035,-d/2+(iz+.5)*td,tw-.017,.022,td-.017,tint(c,shade));
       if(v.floor==='marble'&&(ix+iz)%3===0)b(-w/2+(ix+.5)*tw,.049,-d/2+(iz+.5)*td,tw*.73,.003,.015,tint(c,.76),.38);
     }
@@ -107,9 +110,16 @@ function dressIdentity(kit:VenueBatch,v:VenueDefinition,titleY:number):void{
   const frame=(x:number,y:number,pw:number,ph:number,color:number)=>{if(rearFixtureHeight(v,x,pw)>y-ph/2-.06)return false;b(x,y,z,pw+.12,ph+.12,.07,c.trim);b(x,y,z+.05,pw,ph,.025,color);return true;};
   switch(v.style){
     case 'diner':
+      if(v.id==='lantern-noodle-bar'){
+        plaque('BROTH  ·  NOODLES  ·  TEA','MADE HERE / EAT HERE',-w*.25,2.3,3.7);
+        break;
+      }
       plaque('COFFEE  ·  CHOWDER  ·  PIE','THE HARBOR NEVER GOES HUNGRY',-w*.25,1.95,3.7);
       b(w*.25,1.025,z+.17,2.65,.10,.44,c.trim);for(const x of [w*.25-1.0,w*.25+1.0]){b(x,.83,z+.03,.08,.39,.08,c.trim);b(x,.92,z+.18,.08,.08,.36,c.trim);}
       for(let i=0;i<5;i++){b(w*.25-1+i*.5,1.1,z+.15,.34,.08,.24,0xd5ccb0);b(w*.25-1+i*.5,1.25,z+.15,.22,.21,.20,0xe2d4b4);}
+      break;
+    case 'bakery':
+      plaque('FROM THE MARKET TO THE OVEN','CANAL KITCHEN / EVERYBODY WELCOME',-w*.25,2.6,4.1);
       break;
     case 'club':
       for(let col=0;col<11;col++){const h=.35+(col%4)*.20;b(-2.6+col*.52,1.65+h/2,z+.1,.13,h,.035,[0x9a659b,0x82b9bd,0xc7a68c][col%3],0,'light');}

@@ -40,8 +40,27 @@ import { readBusinesses } from './business-save';
 import { readStreetRacing } from './street-racing-save';
 import { HOLDUP_COOLDOWN, HOLDUP_TARGETS, holdupTarget, type HoldupProgress } from '../holdups';
 import { venueById, venueEntrance } from '../venues';
+import { freshNutrition, NUTRITION, snapshotNutrition, type BodyCondition, type NutritionState } from '../nutrition';
 
 import { freshSafehouse, ROOM_BOUNDS, hasHomeKeys, atOpenHomeBay, type SafehouseState, type CabinetItem } from '../safehouse';
+
+/** Missing data is a legacy save. Explicit records remain bounded and strict. */
+function readNutrition(value: unknown): NutritionState {
+  if (value === undefined) return freshNutrition();
+  const source = object(value, 'Nutrition');
+  if (Object.keys(source).some(key => key !== 'mara' && key !== 'kian')) fail('Unknown nutrition owner.');
+  const read = (protagonist: 'mara' | 'kian'): BodyCondition => {
+    const body = object(source[protagonist], 'Body condition'), baseline = NUTRITION.baselineKg[protagonist];
+    if (Object.keys(body).some(key => !['weightKg', 'fullness', 'reserve', 'mealCooldown', 'mealsEaten', 'distanceWalked'].includes(key)))
+      fail('Unknown body condition.');
+    return { weightKg: number(body.weightKg, 'Body weight', baseline + NUTRITION.minimumOffsetKg, baseline + NUTRITION.maximumOffsetKg),
+      fullness: number(body.fullness, 'Fullness', 0, 100), reserve: number(body.reserve, 'Food energy', 0, NUTRITION.maximumReserve),
+      mealCooldown: number(body.mealCooldown, 'Meal cooldown', 0, NUTRITION.mealCooldown),
+      mealsEaten: number(body.mealsEaten, 'Meals eaten', 0, 1_000_000, true),
+      distanceWalked: number(body.distanceWalked, 'Distance walked', 0, 1e9) };
+  };
+  return { mara: read('mara'), kian: read('kian') };
+}
 
 /** Legacy checkpoints start with untouched tills; reported hold-ups survive reloads. */
 function readHoldups(value: unknown, time: number, world: WorldDefinition): HoldupProgress | undefined {
@@ -688,6 +707,8 @@ export function serializeSave(state: GameState): string {
   const checkpoint = structuredClone(state.checkpoint);
   checkpoint.animals = animalSnapshot(state.animals);
   checkpoint.animalInjury = structuredClone(state.animalInjury);
+  // Exercise and digestion belong to played time without moving a mission's retry point.
+  checkpoint.nutrition = snapshotNutrition(state.nutrition);
   return JSON.stringify({ version: SAVE_VERSION, seed: state.seed, checkpoint, stats: { ...state.stats }, time: state.time, street:state.street.history });
 }
 /** Never deletes or replaces bad input. Callers can preserve it and offer another slot. */
@@ -916,6 +937,7 @@ export function decodeSave(raw: string, world: WorldDefinition) {
   const checkpoint: Checkpoint = {
     animals: animalSnapshot(restoreAnimalState(seed, cp.animals)),
     animalInjury: restoreAnimalInjury(cp.animalInjury, 100, protagonists?.active ?? 'mara'),
+    nutrition: readNutrition(cp.nutrition),
     holdups: readHoldups(cp.holdups, time, world),
     wardrobe: readWardrobe(cp.wardrobe), helicopters,
     protagonists, protagonistVehicles, rare, racing: readStreetRacing(cp.racing, paid, fail), businesses, businessVehicle, businessServiceVehicle,

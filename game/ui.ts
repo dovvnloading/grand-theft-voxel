@@ -10,6 +10,7 @@ import { BusinessesView } from './ui-businesses';
 import { WeaponStoreView } from './ui-weapon-store';
 import { ClothingView } from './ui-clothing';
 import { VenueUI } from './ui-venues';
+import { RestaurantUI } from './ui-restaurants';
 import { updateHoldupUI } from './ui-holdups';
 import { venueById } from './venues';
 import { venueObjective } from './core/venues';
@@ -66,8 +67,8 @@ import { conditions, seasonMonths, seasonNames, weatherNames, type ClimateFrame,
 
 export interface Settings { master: number; music: number; radioStation: RadioStationId; radioEnabled: boolean; reducedMotion: boolean; reducedFlashes: boolean; bloodIntensity: 'full' | 'reduced' | 'off'; quality: 'high' | 'low'; season: SeasonSetting; weather: WeatherSetting; subtitleScale: number; sensitivity: number; bindings: Bindings }
 export const DEFAULT_SETTINGS: Settings = { master: .6, music: .48, radioStation: 'blue-hour', radioEnabled: true, reducedMotion: false, reducedFlashes: false, bloodIntensity: 'full', quality: 'high', season: 'auto', weather: 'auto', subtitleScale: 1, sensitivity: 1, bindings: { ...DEFAULT_BINDINGS } };
-export type Screen = 'title' | 'game' | 'pause' | 'map' | 'guide' | 'settings' | 'performance' | 'campaign' | 'radio' | 'armory' | 'cabinet' | 'businesses' | 'weapon-store' | 'clothing' | 'venues';
-const childScreens = ['settings', 'guide', 'performance', 'campaign', 'radio', 'armory', 'businesses', 'weapon-store', 'clothing', 'venues'];
+export type Screen = 'title' | 'game' | 'pause' | 'map' | 'guide' | 'settings' | 'performance' | 'campaign' | 'radio' | 'armory' | 'cabinet' | 'businesses' | 'weapon-store' | 'clothing' | 'venues' | 'restaurant';
+const childScreens = ['settings', 'guide', 'performance', 'campaign', 'radio', 'armory', 'businesses', 'weapon-store', 'clothing', 'venues', 'restaurant'];
 const money = (n: number) => '$' + Math.floor(n).toLocaleString('en-US');
 
 export class GameUI {
@@ -75,6 +76,7 @@ export class GameUI {
   readonly weaponStore: WeaponStoreView;
   readonly clothing: ClothingView;
   readonly venues: VenueUI;
+  readonly restaurants: RestaurantUI;
   storeWaypoint?: WeaponStore | ClothingStore;
   private helipadWaypoint?: Helipad;
   private rare: RareUI;
@@ -111,6 +113,7 @@ export class GameUI {
     this.weaponStore = new WeaponStoreView(this.refs);
     this.clothing = new ClothingView(this.refs);
     this.venues = new VenueUI(this.refs);
+    this.restaurants = new RestaurantUI(this.refs);
     this.businesses = new BusinessesView(this.refs);
     this.rare = new RareUI(root, {
       switchCharacter: () => this.onAction('protagonist-switch'),
@@ -226,7 +229,7 @@ export class GameUI {
     this.refs.hud.inert = modal;
     this.refs['title-screen'].inert = modal;
     this.refs['modal-backdrop'].hidden = !modal;
-    for (const name of ['pause', 'guide', 'settings', 'map', 'performance', 'campaign', 'radio', 'armory', 'cabinet', 'businesses', 'weapon-store', 'clothing', 'venues']) this.refs[name + '-screen'].hidden = screen !== name;
+    for (const name of ['pause', 'guide', 'settings', 'map', 'performance', 'campaign', 'radio', 'armory', 'cabinet', 'businesses', 'weapon-store', 'clothing', 'venues', 'restaurant']) this.refs[name + '-screen'].hidden = screen !== name;
     const journal = screen === 'campaign';
     this.refs['pause-screen'].hidden = screen !== 'pause' && !journal;
     this.refs['pause-screen'].classList.toggle('show-journal', journal);
@@ -240,7 +243,7 @@ export class GameUI {
       const controls = this.menuControls();
       // Store opening chooses its featured product; focusing an old row would
       // select that product again. Start this fresh counter visit on Leave.
-      const remembered = screen === 'weapon-store' || screen === 'clothing' ? undefined : this.focusMemory.get(screen);
+      const remembered = screen === 'weapon-store' || screen === 'clothing' || screen === 'restaurant' ? undefined : this.focusMemory.get(screen);
       (switchingTab ? this.refs[journal ? 'pause-journal-tab' : 'pause-overview-tab'] : remembered && controls.includes(remembered) ? remembered : controls[0])?.focus({ preventScroll: true });
     });
     else (document.activeElement as HTMLElement)?.blur();
@@ -540,6 +543,8 @@ export class GameUI {
     if (this.screen === 'weapon-store') this.weaponStore.render(state);
     if (this.screen === 'clothing') this.clothing.render(state);
     if (this.screen === 'venues') this.venues.directory(state);
+    if (this.screen === 'restaurant') this.restaurants.update(state);
+    this.restaurants.updateHud(state, this.screen === 'game');
     this.rare.update(state,this.screen);
     this.racing.update(state, this.screen, gamepad ? 'Y' : keyLabel(this.settings.bindings.interact), this.refs['arsenal-menu'].hidden);
     if (this.bannerTime > 0 && this.screen === 'game') {
@@ -909,5 +914,5 @@ export class GameUI {
       li.append(document.createTextNode(entry.text), status); return li;
     }));
   }
-  dispose(): void { this.locker.dispose(); this.weaponStore.dispose(); this.clothing.dispose(); this.rare.dispose(); this.racing.dispose(); this.businesses.dispose(); this.abort.abort(); }
+  dispose(): void { this.locker.dispose(); this.weaponStore.dispose(); this.clothing.dispose(); this.restaurants.dispose(); this.rare.dispose(); this.racing.dispose(); this.businesses.dispose(); this.abort.abort(); }
 }

@@ -6,6 +6,7 @@ const commands: [string, Sign, string][] = [
   ['armory', 'case', 'Street locker'],
   ['store-locations', 'pin', 'Stores & clothing'],
   ['venues', 'home', 'Open doors · Places'],
+  ['restaurants', 'pin', 'Restaurants & food'],
   ['radio-menu', 'radio', 'Radio dial'],
   ['guide', 'controller', 'Field guide'],
   ['settings', 'settings', 'Settings'],

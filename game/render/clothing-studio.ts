@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import type { Protagonist } from '../rare-types';
 import { clothingOutfit } from '../clothing-catalog';
-import { createOutfitCharacter } from './clothing-models';
+import { createOutfitCharacter, applyBodyShape } from './clothing-models';
 import { disposeModel } from './models';
 
 /** A fitting mirror using the same character and clothing geometry as the street. */
@@ -79,13 +79,14 @@ export class ClothingStudio {
     } catch (error) { this.dispose(); throw error; }
   }
 
-  show(protagonist: Protagonist, outfitId: string): void {
+  show(protagonist: Protagonist, outfitId: string, shape = 0): void {
     if (this.disposed) return;
     const key = `${protagonist}/${outfitId}`;
     if (key !== this.modelKey) {
       this.disposeCharacter();
       this.model = createOutfitCharacter(protagonist, outfitId);
       this.modelKey = key;
+      applyBodyShape(this.model, shape);
       this.model.updateMatrixWorld(true);
       const bounds = new THREE.Box3().setFromObject(this.model), size = bounds.getSize(new THREE.Vector3());
       const center = bounds.getCenter(new THREE.Vector3());
@@ -95,6 +96,7 @@ export class ClothingStudio {
       this.turntable.add(this.model);
       this.host.setAttribute('aria-label', `${protagonist === 'mara' ? 'Mara' : 'Kian'} wearing ${clothingOutfit(outfitId)?.name ?? 'the selected outfit'}. Drag to turn, or use the rotate buttons.`);
     }
+    if (this.model) applyBodyShape(this.model, shape);
     this.resize();
   }
 
