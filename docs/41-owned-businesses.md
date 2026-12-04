@@ -1,27 +1,148 @@
-# Owned businesses and working-city missions
+# Owned businesses: complete design and production plan
 
-## Goal
+Four purchasable establishments add 20 authored chapters and 12 rotating repeat shifts. Beacon is an independent, struggling ambulance contractor serving the hospital; buying it does not buy the hospital. Patchwork performs genuine on-foot inspection and repairs on actual customer cars, without pretend towing. All stories are original and grounded, with no required combat or clinical procedures.
 
-Add four purchasable businesses with longer, grounded mission arcs inspired by classic vehicle side jobs and asset progression. Buying an establishment is an investment: the player helps a struggling local operation, rebuilds its reputation through authored work, and unlocks repeatable contracts and business income.
+## Official inspiration
 
-## Production scope
+- [Rockstar GTA III manual](https://media-rockstargames-com.akamaized.net/rockstargames-newsite/img/manuals/en_us/GTATrilogy_GTAIII_PS2_Manual_M01.pdf): vehicle-specific side jobs.
+- [Rockstar Vice City asset progression](https://support.rockstargames.com/articles/1QdvJqnPDQLhcJIEYdvC17/running-out-of-missions-to-do-in-vice-city-for-ios-android): businesses such as Kaufman Cabs have their own authored mission strands.
+- [Rockstar Taxi Work introduction](https://www.rockstargames.com/newswire/article/17384a7312771k/take-on-a-new-side-hustle-with-the-taxi-at-the-downtown-cab-co/): recognizable company, vehicle and repeatable work.
+- [Rockstar title update 1.68, Salvage Yard section](https://support.rockstargames.com/articles/52mq4lkIYroqlliAhdcSb4/gtav-title-update-1-68-notes-ps5-ps4-xbox-series-x-s-xbox-one-pc): ownership unlocks work and active service supports income. This design borrows business progression rather than robbery missions.
 
-1. Taxi yard: neighborhood fares, reliable service, and a recurring dispatch operation.
-2. Independent ambulance dispatch company: a struggling private operator serving the hospital, with its own premises and staff; patient transport and supply work rather than hospital ownership.
-3. Roadside recovery garage: practical callouts, recoveries, and fleet service.
-4. Courier depot: multi-stop deliveries, local business contracts, and route planning.
+## Acquisitions
 
-Each business will receive a complete acquisition premise, a staged mission campaign, clear objectives and rewards, forgiving retries, persistent progression, and repeatable work. Names, routes, investment amounts, and mission mechanics will be finalized after inspecting the current game systems.
+| ID / business | Contact / premise | Price | Model / color | Income per 300 active seconds / treasury cap |
+| --- | --- | ---: | --- | --- |
+| taxi / Cross Town Cabs | Mina Cole needs investment to keep the yard open and win back regulars. | $2400 | regent-cab / 0xe8bd45 | $90 / $450 |
+| medical / Beacon Medical Dispatch | Len Ortiz needs help saving an independent ambulance contractor and its hospital agreement. | $3600 | vesper-ambulance / 0xe9e3d3 | $130 / $650 |
+| recovery / Patchwork Roadside | Jo Flint needs capital and a driver to turn a small garage into dependable roadside cover. | $3000 | grid-service / 0xd79449 | $110 / $550 |
+| courier / Harbor Parcel Co. | Ada Finch needs to clear returned parcels, restore routes and regain commercial customers. | $2000 | parcel-express / 0x64b9a9 | $80 / $400 |
 
-## Work sequence
+Properties are independently purchasable. Chapter 1 unlocks three repeat shifts in rotation. Chapter 3 starts half-rate income; chapter 5 enables full income. Treasury holds five full-rate periods and accrues only during active simulation. Collect it at the property. Ownership, chapters, rotation, treasury and active jobs persist. Purchase deducts once. Free retries preserve prior chapters. One active job cannot silently replace another mission. A company vehicle is supplied. Death, arrest, destruction or abandonment offers a clear retry. Completion pays and advances once, then saves. Missing a bonus never erases base pay.
 
-- Inspect current mission, vehicle, map, save, and economy systems.
-- Research classic GTA side jobs and business ownership; document references and original mission designs.
-- Finalize all four business arcs before production.
-- Implement the shared ownership and dispatch foundation, business-specific content, world presentation, and player interface.
-- Validate using the repository's existing checks and manual gameplay review. Do not add or expand tests or CI without explicit owner approval (AGENTS.md).
-- Keep this branch and its pull request updated with recoverable checkpoints.
+## Geometry and route dictionary
 
-## Status
+| Property | Reserved block x,z | Desk x,z | Fleet bay x,z | District |
+| --- | --- | --- | --- | --- |
+| Cross Town Cabs | -200,-200 | -200,-175 | -188,-181 | low-ward |
+| Beacon Medical Dispatch | -280,-440 | -280,-415 | -268,-421 | municipal-core |
+| Patchwork Roadside | 440,-280 | 440,-255 | 452,-261 | switchyard |
+| Harbor Parcel Co. | 360,-120 | 360,-95 | 372,-101 | breakwater |
+| Vesper General Hospital | -280,-520 | -280,-495 | Not owned | municipal-core |
 
-Design and implementation in progress. This initial document opens the reviewable, recoverable work stream before production begins.
+Fleet heading is Math.PI radians, facing the open southern apron. Hospital ID: vesper-general. These are separate reserved lots; existing landmark indices stay stable. Routes use accessible forecourts from game/city-content.ts, or business desk coordinates above.
+
+| Short name | Landmark ID | x,z |
+| --- | --- | --- |
+| Ferry | ferry-terminal | -360,65 |
+| Diner | mercer-diner | 43,45 |
+| Shipyard | ship-repair | 440,65 |
+| Clinic | low-ward-clinic | -360,-255 |
+| Memorial | long-night-memorial | -200,-255 |
+| Market | canal-market | -40,-175 |
+| Sutter | sutter-court | 40,-335 |
+| Union | union-garage | 200,-255 |
+| Freight | freight-exchange | 360,-335 |
+| Scrapworks | scrapworks | 520,-175 |
+| Civic | civic-hall | -200,-495 |
+| Archive | dispatch-archive | -360,-415 |
+| Radio | vesper-radio | 40,-495 |
+| Crown | crown-headquarters | -200,-655 |
+| Gardens | highwater-gardens | -360,-575 |
+| Title | title-office | 40,-655 |
+| Palace | blackglass-palace | 280,-575 |
+| Arcade | blue-hour-arcade | 440,-495 |
+| Lantern | lantern-court | 520,-655 |
+| Hospital | vesper-general | -280,-495 |
+
+## Stage rules
+
+P = passenger pickup, D = passenger drop-off, L = load goods, H = hand over goods, I = inspect customer car, F = fix customer car, R = return. Routes below list exact ordered stages. Each stage has a destination label, world marker, action prompt and contact message. Only the assigned company vehicle counts.
+
+| Action | Requirement | Dwell before explicit interaction |
+| --- | --- | ---: |
+| P/D | Player inside assigned stopped vehicle at marker. Medical feedback concerns fictional transport quality only. | 2s |
+| L/H | Player on foot at goods marker; assigned vehicle parked within 14m. | 3s |
+| I | Player on foot beside actual customer car; assigned service pickup within 14m. | 3s |
+| F | Player on foot beside actual customer car; assigned pickup within 14m. Moving away interrupts repair. | 6s |
+| R | Player inside assigned stopped vehicle at business return marker. | 2s |
+
+Inspection/repair pairs use the same spawned car, default mica-lx; Freight/Shipyard use union-panel vans. Repair changes that vehicle's damaged state. No towing. Campaign chapters contain 4–8 stops, target roughly 4–8 minutes at normal pace, and avoid artificial long waits. Par is seconds for a punctuality bonus; Clean is maximum cumulative company-vehicle damage. Both thresholds must hold for the bonus; completed routes always pay the base reward. All monetary values below are dollars.
+
+## Cross Town Cabs
+
+| ID / title | Exact ordered stages | Briefing / completion | Pay + bonus | Par / Clean |
+| --- | --- | --- | ---: | --- |
+| taxi-1 / Meter Running | P Ferry → D Market → P Sutter → D Diner → R Taxi | Two regulars are giving us another chance. / Both fares asked for our number. Open shifts are on the board. | 220 + 60 | 300 / 24 |
+| taxi-2 / The Regulars | P Sutter → D Freight → P Market → D Gardens → P Civic → D Diner → R Taxi | A dock worker, shopper and clerk need reliable rides. / Three repeat bookings. The yard is earning its name back. | 280 + 75 | 360 / 22 |
+| taxi-3 / The Scenic Route | P Ferry → D Memorial → P Memorial → D Gardens → P Gardens → D Palace → R Taxi | Let a visitor stretch their legs at the memorial and gardens before the theater. / The ferry desk recommends us. Sightseeing bookings and income begin. | 340 + 90 | 390 / 20 |
+| taxi-4 / Shift Change | P Hospital → D Sutter → P Shipyard → D Market → P Arcade → D Civic → R Taxi | The bus missed three shift changes. Their workers need us. / The late shift has a dependable ride. Employers want regular pickups. | 400 + 100 | 420 / 18 |
+| taxi-5 / Back in Business | P Ferry → D Crown → P Hospital → D Gardens → P Palace → D Lantern → R Taxi | Our contract trial combines a visitor, neighbor returning home and theater staff. / Contracts signed. Cross Town has full income and steady work. | 500 + 125 | 450 / 18 |
+| taxi-repeat-1 / Neighborhood Fares | P Market → D Sutter → P Clinic → D Diner → R Taxi | Shopping bags and a neighbor outside the clinic. / Local round complete. | 180 + 45 | 280 / 22 |
+| taxi-repeat-2 / Night Connections | P Arcade → D Lantern → P Palace → D Ferry → R Taxi | The late crowd needs connections across town. / Everyone made their connection. | 220 + 55 | 340 / 20 |
+| taxi-repeat-3 / Commuter Circuit | P Sutter → D Freight → P Civic → D Shipyard → P Radio → D Gardens → R Taxi | Three commuters on different shifts. / Tomorrow's bookings are coming in. | 260 + 65 | 390 / 20 |
+
+## Beacon Medical Dispatch
+
+All passengers are stable fictional transport cases. Quality and timeliness affect a bonus, not an implied medical outcome. The hospital is a separate customer and destination.
+
+| ID / title | Exact ordered stages | Briefing / completion | Pay + bonus | Par / Clean |
+| --- | --- | --- | ---: | --- |
+| medical-1 / Keeping the Lights On | L Clinic → H Medical → P Sutter → D Hospital → R Medical | Your investment keeps our independent dispatch yard open. Collect supplies and cover a transfer. / Supplies on shelves, transfer complete. Open shifts available. | 270 + 60 | 310 / 20 |
+| medical-2 / Gentle Hands | P Sutter → D Clinic → P Hospital → D Gardens → R Medical | One appointment and one trip home after discharge. Comfort comes first. / The clinic put us back on its transport list. | 330 + 75 | 340 / 16 |
+| medical-3 / Two Calls Holding | P Shipyard → D Hospital → P Gardens → D Hospital → L Clinic → H Medical → R Medical | Two stable patients need transport. Take each to hospital, then restock. / Both calls covered. Contract income begins. | 390 + 90 | 420 / 16 |
+| medical-4 / Covering the Event | L Clinic → H Palace → P Palace → D Hospital → L Hospital → H Medical → R Medical | Deliver the event kit, collect its waiting patient and bring replacement supplies home. / The event staff wants Beacon back. | 450 + 100 | 410 / 14 |
+| medical-5 / Contract Renewed | L Clinic → H Hospital → P Sutter → D Hospital → P Hospital → D Gardens → P Palace → D Hospital | Our review includes supplies and three scheduled transfers. Let careful work make our case. / Our independent hospital agreement is renewed. Full income begins. | 550 + 125 | 480 / 14 |
+| medical-repeat-1 / Appointment Round | P Sutter → D Clinic → P Gardens → D Hospital → R Medical | Two scheduled appointments; calm journeys. / Appointment round complete. | 230 + 55 | 330 / 16 |
+| medical-repeat-2 / Supply Cover | L Clinic → H Hospital → L Hospital → H Medical → R Medical | Move prepared supplies between clinic, hospital and our yard. / Supplies delivered, yard restocked. | 210 + 50 | 270 / 18 |
+| medical-repeat-3 / Evening Transfers | P Shipyard → D Hospital → P Palace → D Clinic → P Hospital → D Sutter → R Medical | Three stable transfers, one at a time. / The crew can hand over a clear board. | 300 + 70 | 440 / 14 |
+
+## Patchwork Roadside
+
+| ID / title | Exact ordered stages | Briefing / completion | Pay + bonus | Par / Clean |
+| --- | --- | --- | ---: | --- |
+| recovery-1 / Open Shutters | L Union → I Market → F Market → H Recovery → R Recovery | Collect parts, inspect the stranded market car and repair it on foot. / Driver moving, shelves stocked. Open callouts available. | 245 + 60 | 290 / 26 |
+| recovery-2 / Dead Batteries | I Sutter → F Sutter → I Ferry → F Ferry → I Arcade → F Arcade → R Recovery | Inspect and repair three cars that will not start. / Three drivers back on the road. Word is getting around. | 305 + 75 | 390 / 24 |
+| recovery-3 / The Right Parts | L Scrapworks → L Union → I Shipyard → F Shipyard → I Freight → F Freight → R Recovery | Collect both replacement kits before servicing two fleet vehicles. / Two finished repairs. Our maintenance account starts paying. | 365 + 90 | 410 / 24 |
+| recovery-4 / Fleet Day | L Union → I Freight → F Freight → I Shipyard → F Shipyard → I Civic → F Civic → R Recovery | Load the kit and cover three fleet customers. / The manager wants us on the regular rota. | 425 + 100 | 430 / 22 |
+| recovery-5 / Back on the Road | L Union → I Gardens → F Gardens → I Lantern → F Lantern → I Freight → F Freight → R Recovery | A private car, market vehicle and freight van form our final contract trial. / Maintenance contract signed. Full income begins. | 525 + 125 | 480 / 22 |
+| recovery-repeat-1 / Local Callouts | I Market → F Market → I Sutter → F Sutter → R Recovery | Two local breakdowns need proper repairs. / Both customers are back on the road. | 205 + 50 | 290 / 24 |
+| recovery-repeat-2 / Dockside Maintenance | L Union → I Shipyard → F Shipyard → I Freight → F Freight → R Recovery | Service kits for shipyard and freight vehicles. / The next shift has working vehicles. | 245 + 60 | 340 / 24 |
+| recovery-repeat-3 / Across the Bay | I Ferry → F Ferry → I Gardens → F Gardens → I Lantern → F Lantern → R Recovery | Three calls across the city; finish them all. / Nobody was left waiting for another truck. | 285 + 70 | 450 / 22 |
+
+## Harbor Parcel Co.
+
+On-foot goods handovers require the assigned van nearby. Fragile cargo uses the clean-driving bonus; damage does not delete the base reward. Multiple pickup points and returns distinguish parcel work from taxi work.
+
+| ID / title | Exact ordered stages | Briefing / completion | Pay + bonus | Par / Clean |
+| --- | --- | --- | ---: | --- |
+| courier-1 / Return to Sender | L Courier → H Market → H Sutter → L Sutter → H Civic → R Courier | Two deliveries and a corrected-address parcel for Civic Hall. / Returns pile smaller. Open shifts available. | 200 + 60 | 310 / 24 |
+| courier-2 / Handle with Care | L Union → H Gardens → H Palace → H Radio → L Radio → H Courier → R Courier | Fragile workshop pieces; bring the radio station's empty crates home. / Shipments arrived, crates returned. | 260 + 75 | 370 / 16 |
+| courier-3 / The Lunch Run | L Diner → L Market → H Shipyard → H Freight → H Radio → R Courier | Collect two orders before serving three workplaces. / Workplaces want weekly routes. Commercial income begins. | 320 + 90 | 390 / 22 |
+| courier-4 / A Full Manifest | L Courier → H Clinic → H Archive → H Title → H Arcade → L Arcade → H Freight → R Courier | Four deliveries plus arcade equipment returning through Freight. / Every signature accounted for. Customers trust us with more. | 380 + 100 | 440 / 20 |
+| courier-5 / Signed and Delivered | L Freight → H Hospital → H Civic → L Market → H Lantern → H Palace → H Crown → R Courier | Priority supplies, two shop orders and the contract packet. / Commercial agreement signed. Full income begins. | 480 + 125 | 480 / 18 |
+| courier-repeat-1 / Local Deliveries | L Courier → H Market → H Sutter → H Diner → R Courier | Load three local parcels and deliver on foot. / Local deliveries signed for. | 160 + 45 | 290 / 24 |
+| courier-repeat-2 / Careful Cargo | L Union → H Radio → H Palace → H Gardens → R Courier | Three fragile consignments; take the safe route. / Customers noticed the condition of their goods. | 200 + 55 | 350 / 16 |
+| courier-repeat-3 / Return Route | L Courier → H Clinic → L Archive → H Freight → L Shipyard → H Courier → R Courier | One outbound parcel, two return collections. / Nothing left riding around in the van. | 240 + 65 | 400 / 20 |
+
+## Stage dialogue
+
+Labels combine the action with the full place name. Medical labels say patient rather than passenger. These dispatch lines accompany stages, addressed by the company's contact:
+
+- Taxi pickup: “The customer is waiting at {place}. Stop close and let them board.”
+- Taxi drop-off: “{place} is the destination. Pull up gently for the passenger.”
+- Medical pickup: “The transport booking is ready at {place}. Stop for a calm handover.”
+- Medical drop-off: “Take the patient to {place}. Keep the ride comfortable and stop for handover.”
+- Load: “The prepared load is at {place}. Park close and collect it on foot.”
+- Deliver: “Hand over the load at {place}. Park close and finish the delivery on foot.”
+- Inspect: “The customer vehicle is at {place}. Park the service pickup nearby and inspect it on foot.”
+- Repair: “Stay beside the customer vehicle at {place} to finish the repair.”
+- Return: “Bring the company vehicle back to {place}. We will close the job together.”
+
+## Production and acceptance
+
+Static geometry lives in `game/business-properties.ts` with `BUSINESS_PROPERTIES` and `VESPER_HOSPITAL`; exact missions and lookups live in `game/business-content.ts`. Shared engine owns purchases, active-job exclusivity, conditions, payouts, income, rotation, save/load and retries. World integration provides company and actual customer vehicles. Presentation provides lots, desks, props, map markers, dispatch board and objective HUD.
+
+The board shows premise, purchase price, fleet vehicle, current chapter, rewards, optional bonus, ownership, treasury and income tier. Explain missing cash, other active jobs, assigned-vehicle requirements and on-foot handovers. Old saves receive empty business progress. Resumed jobs cannot charge or pay twice. Property status and presentation show progression.
+
+Follow AGENTS.md: no added or expanded tests, assertions, audits or CI. Use appropriate existing verification and manual gameplay review. Commit this complete design before production and keep recoverable PR checkpoints. Follow the repository's release instructions after validation, preserving concurrent work on main.
