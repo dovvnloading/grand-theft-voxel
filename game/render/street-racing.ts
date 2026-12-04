@@ -3,12 +3,19 @@ import type { GameState, Vec2 } from '../core/types';
 import { streetRaceDefinition } from '../street-racing-content';
 import type { StreetRaceDefinition } from '../street-racing-types';
 import { disposeModel } from './models';
+import { ROAD_TOP } from './street-network';
+
+function disposeScenery(group: THREE.Group): void {
+  group.traverse(object => { if (object instanceof THREE.InstancedMesh) object.dispose(); });
+  disposeModel(group);
+}
 
 /** Small, bounded road-side sets. All competing cars remain ordinary physical vehicles. */
 function blockSet(name: string) {
   const root = new THREE.Group(); root.name = name;
   const cube = new THREE.BoxGeometry(1, 1, 1);
   const materials = new Map<number, THREE.MeshStandardMaterial>();
+  const batches = new Map<string, { material: THREE.MeshStandardMaterial; shadow: boolean; matrices: THREE.Matrix4[] }>();
   const box = (x: number, y: number, z: number, w: number, h: number, d: number, color: number, glowing = false) => {
     const key = color + (glowing ? 0x1000000 : 0);
     let material = materials.get(key);
@@ -16,10 +23,21 @@ function blockSet(name: string) {
       material = new THREE.MeshStandardMaterial({ color, roughness: .88, emissive: glowing ? color : 0, emissiveIntensity: glowing ? .65 : 0 });
       materials.set(key, material);
     }
-    const mesh = new THREE.Mesh(cube, material); mesh.position.set(x, y, z); mesh.scale.set(w, h, d);
-    mesh.castShadow = h > .2; mesh.receiveShadow = true; root.add(mesh); return mesh;
+    const shadow = h > .2, batchKey = `${key}/${shadow}`;
+    let batch = batches.get(batchKey);
+    if (!batch) { batch = { material, shadow, matrices: [] }; batches.set(batchKey, batch); }
+    batch.matrices.push(new THREE.Matrix4().makeScale(w, h, d).setPosition(x, y, z));
   };
-  return { root, box };
+  const compile = () => {
+    for (const [key, batch] of batches) {
+      const mesh = new THREE.InstancedMesh(cube, batch.material, batch.matrices.length);
+      mesh.name = `${name}-blocks-${key}`;
+      batch.matrices.forEach((matrix, index) => mesh.setMatrixAt(index, matrix));
+      mesh.castShadow = batch.shadow; mesh.receiveShadow = true;
+      mesh.computeBoundingSphere(); root.add(mesh);
+    }
+  };
+  return { root, box, compile };
 }
 
 function cone(set: ReturnType<typeof blockSet>, x: number, z: number, accent = 0xc8814d): void {
@@ -31,18 +49,18 @@ function cone(set: ReturnType<typeof blockSet>, x: number, z: number, accent = 0
 
 function createMeet(race: StreetRaceDefinition) {
   const set = blockSet('street-race-meet-' + race.id), { box, root } = set;
-  root.position.set(race.start.x, .012, race.start.z); root.rotation.y = -race.heading;
+  root.position.set(race.start.x, ROAD_TOP, race.start.z); root.rotation.y = -race.heading;
   // Match the core's right-lane grid: centres 4, 11.5, 19 and 26.5 m back,
   // all 2.35 m right of the course. The opposing lane stays open and unmarked.
   const lane = 2.35;
   for (let row = 0; row < 2; row++) for (let cell = 0; cell < 6; cell++) {
     if ((row + cell) % 2) continue;
-    box(lane - 1.75 + cell * .7, .016, -.34 + row * .7, .66, .018, .66, 0xc6c2b1);
+    box(lane - 1.75 + cell * .7, .03, -.34 + row * .7, .66, .018, .66, 0xc6c2b1);
   }
   for (let slot = 0; slot < 4; slot++) {
     const centre = 4 + slot * 7.5, front = centre - 2.4;
-    box(lane, .016, front, 2.8, .02, .10, 0xbcb8a5);
-    for (const edge of [-1, 1]) box(lane + edge * 1.35, .016, front + .7, .10, .02, 1.4, 0xbcb8a5);
+    box(lane, .03, front, 2.8, .02, .10, 0xbcb8a5);
+    for (const edge of [-1, 1]) box(lane + edge * 1.35, .03, front + .7, .10, .02, 1.4, 0xbcb8a5);
   }
   for (const side of [-1, 1]) {
     for (const z of side > 0 ? [-3.5, 4, 11.5, 19, 26.5, 30] : [-3.5]) cone(set, side * 6.35, z);
@@ -79,6 +97,7 @@ function createMeet(race: StreetRaceDefinition) {
     const repeater = new THREE.Mesh(new THREE.BoxGeometry(.31, .035, .28), material);
     repeater.position.set(x, 3.55, -2); root.add(repeater); lamps.push(material);
   }
+  set.compile();
   return { root, lamps };
 }
 
@@ -98,9 +117,10 @@ function createGate(next: boolean) {
     const mesh = new THREE.Mesh(stripe, paint); mesh.scale.set(.85, .018, .12); mesh.position.set(-4.4 + index * 1.1, .035, 0); set.root.add(mesh);
   }
   for (const side of [-1, 1]) {
-    const mesh = new THREE.Mesh(stripe, paint); mesh.scale.set(1.5, .02, .23); mesh.rotation.y = side * .65;
+    const mesh = new THREE.Mesh(stripe, paint); mesh.scale.set(1.5, .02, .23); mesh.rotation.y = -side * .65;
     mesh.position.set(side * .58, .04, 2.7); set.root.add(mesh);
   }
+  set.compile();
   return set.root;
 }
 
@@ -122,11 +142,11 @@ export class StreetRacingSet {
     const definition = id && streetRaceDefinition(id);
     this.root.visible = !hidden && !!definition && !state.safehouse.inside && !state.recoveryTimer;
     if (!definition) {
-      if (this.meet) { disposeModel(this.meet.root); this.meet = null; this.raceId = ''; }
+      if (this.meet) { disposeScenery(this.meet.root); this.meet = null; this.raceId = ''; }
       this.next.visible = this.following.visible = false; return;
     }
     if (definition.id !== this.raceId) {
-      if (this.meet) disposeModel(this.meet.root);
+      if (this.meet) disposeScenery(this.meet.root);
       this.meet = createMeet(definition); this.root.add(this.meet.root); this.raceId = definition.id;
     }
     if (!this.root.visible) return;
@@ -146,15 +166,16 @@ export class StreetRacingSet {
     if (!run || !live) return;
     const gate = run.gate % definition.route.length;
     this.positionGate(this.next, definition, gate, focus);
-    this.positionGate(this.following, definition, (gate + 1) % definition.route.length, focus);
+    if (run.passed + 1 < definition.route.length * definition.laps) this.positionGate(this.following, definition, (gate + 1) % definition.route.length, focus);
+    else this.following.visible = false;
   }
 
   private positionGate(group: THREE.Group, race: StreetRaceDefinition, index: number, focus: Vec2): void {
     const position = race.route[index], previous = race.route[(index + race.route.length - 1) % race.route.length];
-    group.position.set(position.x, .018, position.z);
+    group.position.set(position.x, ROAD_TOP, position.z);
     group.rotation.y = -Math.atan2(position.x - previous.x, previous.z - position.z);
     group.visible = Math.hypot(focus.x - position.x, focus.z - position.z) < 165;
   }
 
-  dispose(): void { disposeModel(this.root); this.meet = null; }
+  dispose(): void { disposeScenery(this.root); this.meet = null; }
 }

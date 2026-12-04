@@ -43,11 +43,15 @@ export interface CombatState extends CombatSnapshot {
 }
 
 export type CombatEmit = (type: GameEventType, key: string, extra?: Partial<GameEvent>) => void;
+export interface CombatNoise {
+  weapon: FirearmId;
+  phase: 'swing' | 'throw' | 'discharge' | 'detonation';
+}
 export interface CombatHooks {
   damageNpc(ped: NpcState, damage: number, dx: number, dz: number, strength: number, source?: DamageSource): void;
   damageCivilian(ped: GameState['crowd'][number], damage: number, dx: number, dz: number, strength: number, source?: DamageSource): void;
   damageVehicle(car: VehicleState, damage: number, dx: number, dz: number, source?: DamageSource): void;
-  noise(position: Vec2, radius: number): void;
+  noise(position: Vec2, radius: number, incident?: CombatNoise): void;
   firearmTrace?(weapon: FirearmId, from: Vec2, to: Vec2): void;
 }
 
@@ -330,7 +334,7 @@ function detonate(s: GameState, projectile: CombatProjectile, world: WorldDefini
     effect(weapon, kind, projectile, emit, weapon.blastRadius, weapon.effectDuration ?? 6);
   } else effect(weapon, weapon.effect === 'stun' ? 'stun' : 'explosion', projectile, emit);
   if (weapon.effect !== 'smoke') area(s, weapon, projectile, world, emit, hooks);
-  hooks.noise(projectile, weapon.noiseRadius);
+  hooks.noise(projectile, weapon.noiseRadius, { weapon: weapon.id, phase: 'detonation' });
 }
 
 /** Swept movement prevents high-speed rockets tunneling between fixed steps. */
@@ -419,7 +423,7 @@ function melee(s: GameState, weapon: WeaponDefinition, world: WorldDefinition, e
     }
     if (++accepted >= (halfArc > .8 ? 3 : 1)) break;
   }
-  hooks.noise(s.player, weapon.noiseRadius);
+  hooks.noise(s.player, weapon.noiseRadius, { weapon: weapon.id, phase: 'swing' });
 }
 
 function useItem(s: GameState, weapon: WeaponDefinition, world: WorldDefinition, emit: CombatEmit): boolean {
@@ -507,7 +511,8 @@ function fire(s: GameState, world: WorldDefinition, emit: CombatEmit, hooks: Com
       y: PROJECTILE_HEIGHT, vx: direction.x * speed, vz: direction.z * speed, vy: weapon.mode === 'throwable' ? 4.2 : 0,
       remaining: (weapon.fuse ?? 0) > 0 ? weapon.fuse! : weapon.range / speed + .5, travelled: 0, owner: 'player' };
     combat.projectiles.push(p); effect(weapon, 'launch', p, emit, .4, .32, direction.x, direction.z);
-    hooks.noise(s.player, weapon.mode === 'throwable' ? 5 : weapon.noiseRadius);
+    hooks.noise(s.player, weapon.mode === 'throwable' ? 5 : weapon.noiseRadius,
+      { weapon: weapon.id, phase: weapon.mode === 'throwable' ? 'throw' : 'discharge' });
     return;
   }
   combat.ammo[weapon.id].magazine--;
@@ -592,7 +597,7 @@ function fire(s: GameState, world: WorldDefinition, emit: CombatEmit, hooks: Com
       effect(weapon, 'stun', hit, emit, .6, weapon.effectDuration); combat.hitMarker = .18;
     }
   }
-  hooks.noise(origin, weapon.noiseRadius);
+  hooks.noise(origin, weapon.noiseRadius, { weapon: weapon.id, phase: 'discharge' });
 }
 
 /** Called after foot aim updates, before actor movement, exactly once per simulation tick. */

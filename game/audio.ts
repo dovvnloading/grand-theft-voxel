@@ -121,11 +121,11 @@ const scores = {
 export class AudioEngine {
   opening?: OpeningVoicePlayer;
   theme?: ThemeScore;
-  private racing = new RacingVoicePlayer();
+  private racing = new RacingVoicePlayer(() => this.city?.streetVoices.silence());
   private lastRaceSignal = -Infinity;
   get racingBusy(): boolean { return this.racing.busy; }
   prepareRacing(): void { this.racing.prepare(); }
-  clearRacing(): void { this.racing.clear(); this.lastRaceSignal = -Infinity; }
+  clearRacing(): void { this.racing.clear(true); this.lastRaceSignal = -Infinity; }
   racingCue(event: GameEvent, caption: RacingCaption, at?: Vec2): boolean {
     const context = this.context, bus = this.effects;
     const signal = event.key === 'racing_light' || event.key === 'racing_start' || event.key === 'racing_gate';
@@ -140,7 +140,6 @@ export class AudioEngine {
       else this.tone(1318.5, now, .055, .026, 'triangle', bus, 988);
     }
     if (event.key === 'racing_discovered' || event.key === 'racing_grid') this.prepareRacing();
-    this.city?.streetVoices.silence();
     return this.racing.play(event, caption, at) || signal;
   }
   private testimony?: OpeningVoicePlayer;
@@ -254,7 +253,7 @@ export class AudioEngine {
         this.dispose();
         // The caption channel has no device dependency. Keep authored race
         // dialogue available even when Web Audio initialization itself fails.
-        this.racing = new RacingVoicePlayer();
+        this.racing = new RacingVoicePlayer(() => this.city?.streetVoices.silence());
         this.racing.setPaused(this.paused);
         return;
       }
