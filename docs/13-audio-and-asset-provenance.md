@@ -207,6 +207,10 @@ ElevenLabs Sound Effects v3 in integrated Chrome generated four takes per brief.
 
 ElevenLabs Sound Effects v3 in Google Chrome generated the wet-asphalt skid replacements. Game variants 1–3 use takes 04, 02 and 03 from the [generation history](https://elevenlabs.io/app/sound-effects/history?id=H7Iyy3KuBoYKFlhmPcvx). The original clips and the four source WAVs are archived locally. The three game files use mono 48 kHz Opus.
 
+### Vehicle puddle splashes
+
+The car puddle cue uses 8 new takes from [generation 1](https://elevenlabs.io/app/sound-effects/history?id=WcmfWLDPc8ZUQbnsrPrK) and [generation 2](https://elevenlabs.io/app/sound-effects/history?id=CJPdDqnN9egVYNKoxVWi) in ElevenLabs Sound Effects v3. Both used the prompt “Car tires drive through a puddle.” The original files and source WAVs are archived locally. The new one-shots use mono 48 kHz Opus.
+
 ## Vehicle fleet geometry
 
 The [vehicle expansion](24-vehicle-expansion.md) adds 172 models to the five original vehicles, for 177 fictional models across 29 procedural body families. Model names, specifications, paint, liveries, and availability rules are authored in `game/vehicle-roster.ts`; `game/render/models.ts` builds their geometry locally from voxel primitives. The fleet imports no vehicle meshes, image textures, manufacturer logos, franchise models, or external runtime assets. Its renderer uses the project's existing Three.js dependency.

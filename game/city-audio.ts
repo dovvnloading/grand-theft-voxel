@@ -803,7 +803,7 @@ export class CitySoundBank {
     for (const file of CITY_SFX[id].files) {
       if (this.buffers.has(file) || this.loading.has(file) || this.failed.has(file)) continue;
       this.loading.add(file);
-      const extension = id === 'car-wet-skid' ? '.ogg?v=2' : '.ogg';
+      const extension = id === 'car-wet-skid' || id === 'car-road-puddle' ? '.ogg?v=2' : '.ogg';
       void fetch(this.base + file + extension, { signal: this.loads.signal })
         .then(response => (response.ok ? response.arrayBuffer() : Promise.reject(new Error(response.statusText))))
         .then(data => this.context.decodeAudioData(data))

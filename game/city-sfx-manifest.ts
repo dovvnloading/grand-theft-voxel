@@ -85,7 +85,7 @@ export const CITY_SFX = {
   'ui-select': { files: ['ui-select'], loop: false, duration: 0.233, channels: 1 },
   'ui-back': { files: ['ui-back'], loop: false, duration: 0.392, channels: 1 },
   'foot-puddle': { files: ['foot-puddle-1', 'foot-puddle-2', 'foot-puddle-3'], loop: false, duration: 0.4671, channels: 1 },
-  'car-road-puddle': { files: ['car-road-puddle-1', 'car-road-puddle-2'], loop: false, duration: 1.2, channels: 1 },
+  'car-road-puddle': { files: ['car-road-puddle-1', 'car-road-puddle-2', 'car-road-puddle-3', 'car-road-puddle-4', 'car-road-puddle-5', 'car-road-puddle-6', 'car-road-puddle-7', 'car-road-puddle-8'], loop: false, duration: 1.2, channels: 1 },
   'foot-contact-heavy': { files: ['foot-contact-heavy-1', 'foot-contact-heavy-2', 'foot-contact-heavy-3'], loop: false, duration: 0.6699, channels: 1 },
   'voice-contact-oh': { files: ['voice-contact-oh-1', 'voice-contact-oh-2', 'voice-contact-oh-3'], loop: false, duration: 0.8065, channels: 1 },
   'voice-contact-pain': { files: ['voice-contact-pain-1', 'voice-contact-pain-2', 'voice-contact-pain-3'], loop: false, duration: 1.149, channels: 1 },
