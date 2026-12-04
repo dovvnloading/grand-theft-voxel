@@ -44,8 +44,11 @@ export const HOLDUP_TARGETS: readonly HoldupTarget[] = [
   counter('palace-dancehall', 'Lena', 7.3, -.1, 175),
   counter('harbor-hotel', 'Night porter', -5.9, -3.1, 210),
   counter('quay-fish-market', 'Mina', 5.8, -3.8, 85),
+  counter('canal-kitchen', 'Lina Sutter', 3.2, .1, 85),
   counter('union-taproom', 'Sol', -1.2, -.5, 70),
   counter('south-ferry', 'Ticket clerk', -7, -3.5, 130),
+  counter('freight-exchange', 'Jo Bell', 7.7, 4.5, 75),
+  counter('lantern-noodle-bar', 'Ren Lau', 1.4, -.25, 105),
   counter('grand-palace', 'Concession attendant', 7.7, 5.6, 110),
   counter('blue-hour-arcade', 'Jules', 5.4, 5.7, 135),
   ...WEAPON_STORES.map((store): HoldupTarget => ({

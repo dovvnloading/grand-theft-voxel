@@ -10,6 +10,8 @@ The subsequent `ac2688f` wildlife-guide/damage-cooldown follow-up was also integ
 
 The later `d90ce19` restaurant/body-condition release was integrated with its two additional public rooms, bringing the authored interior inventory to 36. Focused source review of that integration found two further corrections: Recover must not acknowledge nutrition that has not been stored, and the Dispatch Canteen counter must face its customer aisle. The existing pause-action fixture now includes the intentional restaurant directory. The final combined regression and deployed observations are recorded in PR #44; the earlier timings below retain their original revision scope.
 
+Canal Kitchen, Lantern Noodle Bar and the staffed Dispatch Canteen now join the same hold-up registry, bringing it from 22 to 25 tills. Their authored takes are $85, $105 and $75 respectively. The canteen uses Jo Bell's food-service counter, separate from the freight dispatch desk. All seven restaurant menus retain the same active/pending hold-up service suspension.
+
 The visible review browser successfully rendered the public game during this pass. Night Market Brass & Iron and Blue Hour Arcade & Records were inspected at gameplay zoom. This supersedes the earlier browser-access limitation for those visits; it does not turn the source review of every other room into a completed rendered walkthrough.
 
 ## Confirmed product defects and corrections
@@ -19,6 +21,7 @@ The visible review browser successfully rendered the public game during this pas
 | Clothing police response | All three clothing tills reported an indoor point that police vehicles could not route to. The alert timer stayed at 3.25 seconds with no dispatched patrols, including after the player left the store. | Use the authored storefront entrance as the report position. Actual patrols now dispatch; arrest, forfeiture and normal escape remain governed by the existing pursuit system. |
 | Existing clothing receipts | A saved report from the earlier release retained the unreachable indoor address. | Accept the exact legacy till address and normalize it to that store's entrance during load. Arbitrary offset addresses remain invalid. |
 | Brass & Iron counter reach | Standing directly in front of the clerk or register could show the shop prompt but no hold-up prompt. | Measure reach along the staffed customer edge, retaining the existing reach limit and collision/line clearance. Staff-side and out-of-range approaches remain blocked. |
+| Integrated restaurant coverage | Three new staffed cash counters were missing from the hold-up registry. | Register the actual customer points and named staff, using the existing reporting, payout, persistence and recovery rules. |
 | Hold-button input | A secondary mouse button could start a demand. Focused Space/Enter lacked held-button behavior, and Enter could also reach the separate dialogue-skip handler. | Accept enabled primary pointer presses; explicitly track and release focused Space/Enter holds and own their key event. Blur, focus loss and menu transitions clear the gesture. |
 | Save failure on quit | A failed required save was ignored by Quit. Mission-only progress could also leave every inventory revision unchanged, hiding a failed write from the quit/retry guards. | Track failed checkpoint writes explicitly, retry after five seconds, and keep the live session paused when Quit cannot persist it. Clear the pending write only after storage succeeds or an existing save is loaded. |
 | Integrated animal recovery | Manual Recover acknowledged the current animal revision without writing it. Reload could discard animal damage or restore a bite that recovery had cleared. | Acknowledge that revision only when loading a save or after a successful write. Recovery retains dirty state and the normal retry/quit protection. |
@@ -39,7 +42,7 @@ The weather change uses static uniform arrays and a bounded vertex loop. It does
 
 Manual rehearsals used the existing simulation and input code; no test cases, assertions, automated audit scripts or CI gates were added.
 
-- All 22 tills were exercised for availability, short release, committed reporting, one-time payout and retained cooldowns.
+- All 22 original tills were exercised for availability, short release, committed reporting, one-time payout and retained cooldowns. The three added restaurant counters receive the same focused transaction/report/recovery rehearsal; final results are recorded in PR #44.
 - Every Brass & Iron branch accepted its original counter point, clerk-facing point and register-facing point. Staff-side, endpoint-overreach and far-aisle approaches remained unavailable.
 - All three clothing stores dispatched actual patrols after a new report and after loading a legacy receipt. Normal pursuit clearance secured the authored take; arrest forfeited it. Storefront selection did not guarantee arrest for an idle player in every layout.
 - Legacy and current clothing receipts restored to the same authored entrance. A position displaced by 0.5 m remained rejected.
