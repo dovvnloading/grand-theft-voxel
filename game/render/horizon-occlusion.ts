@@ -14,7 +14,8 @@ export class HorizonOcclusionPass extends Pass {
     fragmentShader: `
       varying vec2 vUv; uniform sampler2D depthMap;
       uniform vec2 viewSize,sourceSize; uniform float depthSpan;
-      float zAt(vec2 uv){return texture2D(depthMap,uv).x*depthSpan;}
+      // The depth target has no mipmaps; edge branches must not require implicit derivatives.
+      float zAt(vec2 uv){return textureLod(depthMap,uv,0.).x*depthSpan;}
       float horizon(vec2 center, vec2 delta, float z, float base){
         vec2 sampleUv=(floor((center+delta/viewSize)*sourceSize)+.5)/sourceSize;
         if(min(sampleUv.x,sampleUv.y)<0. || max(sampleUv.x,sampleUv.y)>1.) return base;

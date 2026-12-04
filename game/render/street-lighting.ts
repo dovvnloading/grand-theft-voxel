@@ -53,22 +53,23 @@ export const streetLighting = {
     }
     vec3 reflection(vec3 start,vec2 ground,float finish){
       // March in UV/depth space. An orthographic projection has a constant step per world metre.
+      // Scene color/depth have no mipmaps; explicit LOD stays defined after ray-dependent exits.
       float lo=.25; vec3 stepRay=reflectedStep;
       vec2 ripple=vec2(filmGrain(ground*vec2(1.2,3.5)+time*.31),filmGrain(ground*.73+27.5-time*.67))-.5;
       stepRay.xy+=ripple*pixel*(.14+.46*finish+uRain*.75);
       for(int i=0;i<11;i++){
         float hi=lo+1.+float(i)*.43; vec3 ray=start+stepRay*hi;
         if(any(lessThan(ray.xy,vec2(.002))) || any(greaterThan(ray.xy,vec2(.998)))) break;
-        if(ray.z>texture2D(tDepth,ray.xy).x+.075/depthSpan){
+        if(ray.z>textureLod(tDepth,ray.xy,0.).x+.075/depthSpan){
           for(int j=0;j<3;j++){
             float mid=(lo+hi)*.5; vec3 probe=start+mid*stepRay;
-            if(probe.z>texture2D(tDepth,probe.xy).x) hi=mid; else lo=mid;
+            if(probe.z>textureLod(tDepth,probe.xy,0.).x) hi=mid; else lo=mid;
           }
           vec2 uv=(start+hi*stepRay).xy;
           vec2 blur=pixel*(1.1+hi*.26)*(1.+finish)*vec2(.93,1.45);
-          vec3 light=texture2D(tDiffuse,uv).rgb*.28;
-          light+=(texture2D(tDiffuse,uv+blur*vec2(.91,.34)).rgb+texture2D(tDiffuse,uv-blur*vec2(.91,.34)).rgb)*.17;
-          light+=(texture2D(tDiffuse,uv+blur*vec2(-.36,1.12)).rgb+texture2D(tDiffuse,uv-blur*vec2(-.36,1.12)).rgb)*.19;
+          vec3 light=textureLod(tDiffuse,uv,0.).rgb*.28;
+          light+=(textureLod(tDiffuse,uv+blur*vec2(.91,.34),0.).rgb+textureLod(tDiffuse,uv-blur*vec2(.91,.34),0.).rgb)*.17;
+          light+=(textureLod(tDiffuse,uv+blur*vec2(-.36,1.12),0.).rgb+textureLod(tDiffuse,uv-blur*vec2(-.36,1.12),0.).rgb)*.19;
           vec2 edge=smoothstep(vec2(0.),vec2(.045),min(uv,1.-uv));
           return min(light,vec3(2.8))*edge.x*edge.y*(1.-smoothstep(7.,34.,hi));
         }
