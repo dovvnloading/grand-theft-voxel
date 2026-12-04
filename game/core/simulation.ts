@@ -51,6 +51,9 @@ import { ensureVehicleDamage, extinguishVehicleFire, recordVehicleDamage, repair
 import { activeProtagonist, freshProtagonists, protagonistSwitchReason, rememberProtagonist } from '../protagonists';
 import { createRareState, interactRare, leaveRareActivity, rareAvailable, rareInteractionPrompt, rareObjective, recordRareVehicleDamage, rememberRareWreck, restoreRareActors, snapshotRare, stepRareDirector } from './rare-events';
 import type { RareDirectorHooks } from '../rare-types';
+import { frightenTraffic, hearPlayerHorn, trafficCollision, trafficInput } from './traffic';
+import { ensureTrafficDriver, isAmbientTrafficDriver, provokeTrafficDriver } from './traffic-personality';
+import { prepareTrafficFrame } from './traffic-perception';
 
 export const FIXED_STEP = 1 / 60;
 export const EMPTY_INPUT: GameInput = { throttle: 0, steer: 0, brake: 0, handbrake: false, moveX: 0, moveZ: 0, sprint: false, interact: false, attack: false, dodge: false, sneak: false, command: false, aimX: 0, aimZ: 0 };
@@ -88,6 +91,7 @@ function vehicle(id: string, kind: VehicleKind, role: VehicleRole, p: Vec2, head
 function restoreVehicle(car: VehicleState, snapshot: VehicleSnapshot): void {
   const model = resolveVehicleModel(snapshot);
   Object.assign(car, snapshot, { modelId: model.id, name: model.name, damage: snapshot.damage ? { ...snapshot.damage } : undefined,
+    traffic: undefined,
     previous: { x: snapshot.x, z: snapshot.z, heading: snapshot.heading } });
 }
 function clearWanted(p: Vec2): GameState['wanted'] { return { phase: 'clear', tier: 0, timer: 0, elapsed: 0, lostTimer: 0, captureTimer: 0, lastKnown: copyPoint(p), spawned: false }; }
@@ -143,6 +147,7 @@ function spawnTraffic(s: GameState, w: WorldDefinition) {
     if (i >= coreCount && s.vehicles.some(other => distance(car, other) < 8)) continue;
     if (!clearVehiclePlacement(car, s, w, index)) continue;
     if (model.visual.livery === 'none') car.color = civilianPaint(car.id, model);
+    ensureTrafficDriver(s, car);
     s.vehicles.push(car);
   }
   // Curbside cars outside the original mission cluster provide rides throughout the city.
@@ -240,6 +245,7 @@ function fillMovingTraffic(s: GameState, w: WorldDefinition): void {
       const car = movingCar(carId, model, point, route, leg);
       if (!clearVehiclePlacement(car, s, w, index)) continue;
       if (model.visual.livery === 'none') car.color = civilianPaint(car.id, model);
+      ensureTrafficDriver(s, car);
       s.vehicles.push(car);
       seen.add(model.id);
       legsByBlock.set(key, [...legs, leg]);
@@ -1038,6 +1044,7 @@ function damageVehicle(s: GameState, car: VehicleState, impulse: number, x: numb
 }
 function finishVehicleDamage(s: GameState, car: VehicleState, before: number): void {
   if (before > car.health) recordRareVehicleDamage(s, car);
+  if (car.health <= 0) car.traffic = undefined;
   // The moment a car is disabled is heard where it happens; it is presentation only.
   if (before > 0 && car.health <= 0) emit(s, 'vehicle', 'vehicle_wrecked', { x: car.x, z: car.z, ref: car.id });
   if (!s.city.freeRoam && before > 0 && car.health <= 0 && car.id === 'crown' && !s.mission.evidence) {
@@ -1081,7 +1088,7 @@ function explodeVehicle(s: GameState, car: VehicleState, w: WorldDefinition): vo
     s.recoveryTimer = 1.4; s.recoveryReason = 'worker_trapped';
     emit(s, 'recovery', 'worker_down', { text: 'No safe exit for Kian. Returning both of you to the checkpoint.' });
   }
-  car.driver = null;
+  car.driver = null; car.traffic = undefined;
   const spec = vehicleSpec(car), radius = clamp(7.5 + Math.sqrt(spec.mass) * 1.1, 7.5, 11);
   emit(s, 'vehicle', 'vehicle_exploded', { x: car.x, z: car.z, ref: car.id, value: radius });
   const explosionEmit = (type: GameEvent['type'], key: string, extra?: Partial<GameEvent>) => emit(s, type, key, extra);
@@ -1115,6 +1122,7 @@ function explodeVehicle(s: GameState, car: VehicleState, w: WorldDefinition): vo
       directionX: dx / (length || 1), directionZ: dz / (length || 1), damage: amount, fatal: s.player.health <= 0, strength } });
   }
   panicCrowd(s, car, radius * 4, w); alertActorsToNoise(s, car, radius * 5, explosionEmit, w);
+  frightenTraffic(s, car, radius * 4, w, car.id);
 }
 
 function stepVehicleFires(s: GameState, dt: number, w: WorldDefinition): void {
@@ -1127,7 +1135,7 @@ function stepVehicleFires(s: GameState, dt: number, w: WorldDefinition): void {
       emit(s, 'vehicle', 'vehicle_ignited', { x: car.x, z: car.z, ref: car.id,
         ...(occupied ? { text: 'ENGINE FIRE — stop, get out and use an extinguisher!' } : {}) });
       if (!occupied && car.driver) {
-        car.driver = null;
+        car.driver = null; car.traffic = undefined;
         if (car.role === 'traffic' || car.role === 'police') car.role = 'parked';
         car.siren = false;
       }
@@ -1358,6 +1366,7 @@ function resolveVehiclePairs(s: GameState, w: WorldDefinition, index: WorldColli
           const impulse = -closing * 1.1 / total;
           const sliding = Math.abs((a.vx - b.vx) * best.nz - (a.vz - b.vz) * best.nx);
           const glancing = sliding > 3.5 && -closing < sliding * .65;
+          trafficCollision(s, a, b, best.nx, best.nz, -closing);
           a.vx += best.nx * impulse * ia; a.vz += best.nz * impulse * ia; b.vx -= best.nx * impulse * ib; b.vz -= best.nz * impulse * ib;
           if (a.id === s.player.vehicleId || b.id === s.player.vehicleId) recordWitnessedCollision(s, -closing, { x: (a.x + b.x) / 2, z: (a.z + b.z) / 2 }, w);
           damageVehicle(s, a, impulse * ia, a.x, a.z, best.nx, best.nz, glancing);
@@ -1385,6 +1394,7 @@ export function routeTo(start: Vec2, end: Vec2, w: WorldDefinition): Vec2[] {
   return findStreetRoute(start, end, w).slice(1);
 }
 function aiInput(s: GameState, car: VehicleState, dt: number, w: WorldDefinition): GameInput {
+  if (isAmbientTrafficDriver(car)) return trafficInput(s, car, dt, w);
   const c = { ...EMPTY_INPUT }; if (car.health <= 0) return c; car.aiTimer -= dt;
   const rival = car.driver === 'rival', freight = s.vehicles.find(v => v.id === 'm02-freight');
   if (rival) {
@@ -1595,6 +1605,7 @@ function enterVehicle(s: GameState, car: VehicleState, w: WorldDefinition) {
   if (!s.city.freeRoam && car.id === 'crown' && s.mission.stage === 'collect') captureCheckpoint(s, w);
   const alreadyRunning = car.driver !== null;
   s.player.vehicleId = car.id; car.driver = 'player'; s.player.x = car.x; s.player.z = car.z; s.player.heading = car.heading;
+  car.traffic = undefined; car.stuckTimer = 0; car.reverseTimer = 0;
   if (car.role === 'traffic') car.role = 'parked';
   emit(s, 'vehicle', 'enter_vehicle', { text: car.name, ref: alreadyRunning ? 'engine-running' : undefined });
   if (car.id === YARD.truck.id && s.retaliation?.stage === 'cab') {
@@ -1894,6 +1905,8 @@ export function stepGame(s: GameState, input: GameInput, dt: number, w: WorldDef
     const index = worldCollisionIndex(w);
     const clear = new Set<VehicleState>();
     const rigs = [s.yard.truck, s.yard.lift, s.yard.van];
+    hearPlayerHorn(s, input, w);
+    prepareTrafficFrame(s, [...s.yard.street, ...rigs]);
     for (const car of s.yard.street) {
       if (!car.driver && car.speed === 0) {
         Object.assign(car.previous, {x: car.x, z: car.z, heading: car.heading});
@@ -1944,6 +1957,8 @@ export function stepGame(s: GameState, input: GameInput, dt: number, w: WorldDef
   if (s.county.ride) {
     const hooks=countyHooks(s,w), index=worldCollisionIndex(w);
     populateCounty(s,hooks);
+    hearPlayerHorn(s, EMPTY_INPUT, w);
+    prepareTrafficFrame(s);
     for(const car of s.vehicles) if(car.driver==='traffic' && distance(car,s.player)<150) {
       integrateCar(s,car,aiInput(s,car,dt,w),dt,w,index);
     }
@@ -1952,6 +1967,7 @@ export function stepGame(s: GameState, input: GameInput, dt: number, w: WorldDef
   }
   if (wasRiding) return;
   const physical=rateCollisionWorld(s,w);
+  hearPlayerHorn(s, input, physical);
   const combatEmit = (type: GameEvent['type'], key: string, extra?: Partial<GameEvent>) => {
     emit(s, type, key, extra);
     const hit = extra?.impact;
@@ -1979,7 +1995,15 @@ export function stepGame(s: GameState, input: GameInput, dt: number, w: WorldDef
   };
   const wasArmed = hasDrawnGun(s);
   const beforeFoot = { x: s.player.x, z: s.player.z };
-  const gunfire = (p: Vec2, radius: number) => { streetWitness(s,p,physical,combatEmit); panicCrowd(s,p,radius,physical); alertActorsToNoise(s,p,radius,combatEmit,physical); recordWitnessedViolence(s,p,physical,true,radius); };
+  const gunfire = (p: Vec2, radius: number) => { streetWitness(s,p,physical,combatEmit); panicCrowd(s,p,radius,physical); alertActorsToNoise(s,p,radius,combatEmit,physical); recordWitnessedViolence(s,p,physical,true,radius); frightenTraffic(s,p,radius,physical,'player'); };
+  // Only the player's weapon callbacks attribute a hit to the player. The shared
+  // damage helper also handles NPC fire and vehicle blasts with other sources.
+  const playerWeaponHit = (car: VehicleState, amount: number, dx?: number, dz?: number, source?: DamageSource) => {
+    const before = car.health;
+    damageVehicleByWeapon(s, car, amount, dx, dz, source);
+    if (car.health < before) provokeTrafficDriver(s, car, { kind: 'weapon', offenderId: 'player',
+      severity: clamp((before - car.health) / 35, .08, 1), at: activePosition(s) });
+  };
   const firearmTrace = (from: Vec2, to: Vec2) => {
     if (s.wanted.firedOnPeople || !firedOnPeople(s, from, to, physical)) return;
     if (s.wanted.phase === 'clear') {
@@ -2002,14 +2026,14 @@ export function stepGame(s: GameState, input: GameInput, dt: number, w: WorldDef
   else if (input.equip) s.combat.equipped = 'unarmed';
   stepFootActions(s, input, dt, physical, combatEmit);
   stepArsenal(s, input, dt, physical, { sizes: VEHICLE_SPECS, emit: combatEmit,
-    hitCar: (car, amount) => damageVehicleByWeapon(s, car, amount), report: () => gunfire(activePosition(s), 48),
+    hitCar: (car, amount) => playerWeaponHit(car, amount), report: () => gunfire(activePosition(s), 48),
     firearmTrace: (weapon, from, to) => { if (isStreetFirearm(weapon)) firearmTrace(from, to); },
   });
   const catalogBefore = s.combat.equipped;
   stepCombat(s, input, dt, physical, combatEmit, {
     damageNpc: (ped, damage, dx, dz, strength, source = 'firearm') => { damageNpc(s, ped, damage, source, dx, dz, strength, combatEmit, physical); },
     damageCivilian: (ped, damage, dx, dz, strength, source = 'firearm') => { damageCivilian(s, ped, damage, source, dx, dz, strength, combatEmit, 'player', physical); },
-    damageVehicle: (car, damage, dx, dz, source) => damageVehicleByWeapon(s, car, damage, dx, dz, source),
+    damageVehicle: playerWeaponHit,
     noise: gunfire,
     firearmTrace: (weapon, from, to) => { if (isCatalogFirearm(weapon)) firearmTrace(from, to); },
   });
@@ -2018,13 +2042,15 @@ export function stepGame(s: GameState, input: GameInput, dt: number, w: WorldDef
   if (s.arsenal.equipped !== 'unarmed' && (carriedSlot || s.combat.equipped !== catalogBefore)) equipWeapon(s, 'unarmed');
   const controlled = activeVehicle(s), collisionIndex = worldCollisionIndex(physical);
   const clearVehiclePoses = new Set<VehicleState>();
+  prepareTrafficFrame(s);
   for (const car of s.vehicles) {
     if (!car.driver && Math.abs(car.vx) + Math.abs(car.vz) < .025) {
       car.previous = { x: car.x, z: car.z, heading: car.heading }; car.speed = 0;
       car.damageCooldown = Math.max(0, car.damageCooldown - dt); continue;
     }
     const clearPose = integrateCar(s, car, hasCombatStatus(s, car.id, 'stun') ? { ...EMPTY_INPUT, brake: 1, handbrake: true }
-      : car === controlled ? input : car.driver === 'traffic' || car.driver === 'police' || car.driver === 'rival' ? aiInput(s, car, dt, w) : EMPTY_INPUT, dt, w, collisionIndex);
+      : car === controlled ? input : car.driver === 'traffic' || car.driver === 'police' || car.driver === 'rival'
+        ? aiInput(s, car, dt, isAmbientTrafficDriver(car) ? physical : w) : EMPTY_INPUT, dt, w, collisionIndex);
     if (clearPose) clearVehiclePoses.add(car);
   }
   resolveVehiclePairs(s, w, collisionIndex, clearVehiclePoses);

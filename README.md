@@ -45,6 +45,8 @@ Take the wheel. Follow the next call. Work a fare between jobs, cut through a di
 
 Thread an Aster hatchback through traffic, carry a load in a Union Panel, or feel the extra weight of a Crown Regent. Each vehicle has its own grip, acceleration and turning behavior. Bring it back straight and the job can pay better. Bring it back bent and you may be working for the repair bill.
 
+**The other drivers have their own temperaments.** Cautious locals, relaxed cruisers, commuters, assertive drivers, hotheads and professionals differ in speed, following distance, acceleration and patience. They anticipate crossing traffic and pedestrians, slow for corners, and attempt passes when the road is clear. Hit or repeatedly cut off the wrong driver and a short pursuit can follow; a hothead may brake-check or bump the offending car. Others get frightened and hurry away along the road. Their horns come from actual decisions, and grudges expire. [Traffic behavior and tuning](docs/traffic-drivers.md)
+
 **The car carries the consequences.** Front, rear and side impacts crumple the panels they hit, scrape the paint, shatter glass and break individual lamps. Severe engine damage costs acceleration. The chassis pitches under acceleration and braking, rolls through a turn, and settles on its suspension while the tires stay planted. Automatic gears, engine revs, lateral tire scrub and persistent skid marks give the driving more feedback.
 
 **Headlights light the street.** Dipped halogen beams project from the actual lamps onto road surfaces and nearby objects, with occlusion in high graphics mode. Parked cars shut their lights off; a crushed lamp loses its beam. No solid headlight wedges float over the asphalt.
