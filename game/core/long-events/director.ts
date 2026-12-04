@@ -209,7 +209,7 @@ export function longReady(s: GameState, id: RareId): boolean {
   if (record.long?.suspended) return true;
   return record.episode === 0 || record.leftSite && s.rare.eligibleTime >= record.nextAt;
 }
-/** Free-roam upkeep for long events. Never rolls RNG, spawns a scene, or advances a chapter. */
+/** Free-roam upkeep for long events. Never rolls RNG or advances a chapter; handlers may dress discovery. */
 export function stepLongWorld(s: GameState, w: WorldDefinition, h: RareDirectorHooks): void {
   const owner = activeProtagonist(s), at = rarePlayer(s), seen = memo(s);
   let retired = false;
@@ -227,6 +227,7 @@ export function stepLongWorld(s: GameState, w: WorldDefinition, h: RareDirectorH
     s.vehicles = s.vehicles.filter(v => !v.id.startsWith(tag) || ownedCars.has(v.id) || protectedCars.has(v.id)
       || s.peds.some(p => p.vehicleId === v.id) || gap(v, at) < 170);
     if (s.peds.length !== before || s.vehicles.length !== carsBefore) retired = true;
+    longHandler(def.id)?.world?.(s, w, h, record);
     if (!record) continue;
     if (longReady(s, def.id) && long && long.readyAt < 0) long.readyAt = s.rare.eligibleTime;
     if (def.owner !== owner) continue;
@@ -273,6 +274,9 @@ export function visitLongAftercare(s: GameState, id: RareId, h: Pick<RareHooks, 
   seen.add(key);
   const ending = record.long?.terminal || record.long?.ending || '';
   if (!record.flags.coda && sayCue(h, id, `${prefix(id)}.return.${ending}`, longAnchor(s, id))) { record.flags.coda = true; s.rare.revision++; return true; }
-  sayCue(h, id, `${prefix(id)}.shared.already-settled`, longAnchor(s, id));
+  // The dead do not greet anybody: a settled story whose speaker died answers with its silent image.
+  const def = rareDefinition(id)!, cue = `${prefix(id)}.shared.already-settled`, speaker = LONG_SCRIPT[cue]?.[0]?.speaker ?? '';
+  const silent = Object.entries(def.long!.cast).some(([slot, role]) => role.name.split(' ')[0] === speaker && record.text[`fate.${slot}`] === 'dead');
+  sayCue(h, id, silent ? `${prefix(id)}.shared.return-silent` : cue, longAnchor(s, id));
   return true;
 }

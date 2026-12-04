@@ -1,5 +1,7 @@
-import type { GameInput, GameState, Vec2 } from '../types';
-import type { LongChapter, LongId, LongMeta, RareCastView, RareDefinition, RarePropView, RareRecord, RareRun, RareTarget } from '../../rare-types';
+import type { GameInput, GameState, Vec2, WorldDefinition } from '../types';
+import type {
+  LongChapter, LongId, LongMeta, RareCastView, RareDefinition, RareDirectorHooks, RarePropView, RareRecord, RareRun, RareTarget,
+} from '../../rare-types';
 import type { LongCtx } from './kit';
 
 /**
@@ -35,6 +37,11 @@ export interface LongHandler {
   eligible?(s: GameState, record: RareRecord | undefined): boolean;
   /** Slot names of named adults whose fates the director tracks for this chapter. */
   cast(c: LongCtx): readonly string[];
+  /**
+   * Optional free-roam set dressing for discovery, before the story is accepted: deterministic,
+   * placed out of sight, never paying, recording a choice or starting a chapter.
+   */
+  world?(s: GameState, w: WorldDefinition, h: RareDirectorHooks, record: RareRecord | undefined): void;
 }
 
 const handlers = new Map<LongId, LongHandler>();

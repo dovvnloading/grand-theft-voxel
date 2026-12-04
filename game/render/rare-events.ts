@@ -211,7 +211,7 @@ function shape(kind:string,accent:number,variant=''):{base:Block[];moving:Block[
     case 'generator':{
       const wrecked=variant==='wrecked';
       for(const x of [-.75,.75])b(x,.13,0,.2,.22,1.2,iron);b(0,.62,0,1.75,.8,1.18,wrecked?0x4b4a46:accent,wrecked?.12:0);
-      b(0,1.08,0,1.6,.12,1.05,iron);b(-.5,1.24,.18,.42,.22,.42,steel);b(.38,.66,-.6,.62,.42,.04,ink);
+      b(0,1.08,0,1.6,.12,1.05,iron);b(-.5,1.24,.18,.42,.22,.42,steel);b(.38,.66,-.6,.62,.42,.04,rubber);
       // Load dial: a needle swings with the number of boards drawing power; tripped rigs show a red flag.
       b(.38,.66,-.63,.5,.05,.02,paper);moving.push([0,0,0,.05,.3,.025,variant==='tripped'?red:paper]);pivot[0]=.38;pivot[1]=.55;pivot[2]=-.64;
       b(-.55,.74,-.61,.18,.3,.06,red);if(variant==='running')b(-.15,1.35,0,.7,.08,.5,0x5a5e5f);
@@ -244,7 +244,7 @@ function shape(kind:string,accent:number,variant=''):{base:Block[];moving:Block[
       for(const x of [-.4,.4])b(x,.7,0,.08,1.4,.08,wood);
       b(0,1.45,0,1.1,.75,.05,kind==='lease-plate'?0x3c3f46:paper);
       if(kind==='lease-plate'){b(0,1.5,-.03,.85,.12,.02,0x9aa0a6);b(0,1.32,-.03,.6,.08,.02,0x9aa0a6);}
-      else for(let i=0;i<4;i++)b(-.12,1.68-i*.14,-.03,.7,.04,.02,ink);break;
+      else for(let i=0;i<4;i++)b(-.12,1.68-i*.14,-.03,.7,.04,.02,rubber);break;
     case 'folding-chair':
       if(variant==='folded'){b(0,.55,0,.5,1.1,.08,steel,.12);b(0,.6,.04,.44,.8,.04,accent,.12);}
       else{for(const x of [-.22,.22])for(const z of [-.2,.2])b(x,.22,z,.05,.44,.05,steel);b(0,.46,0,.5,.06,.48,accent);b(0,.78,.22,.5,.6,.05,accent);}break;
@@ -357,6 +357,77 @@ function shape(kind:string,accent:number,variant=''):{base:Block[];moving:Block[
     case 'intake-shelf':
       for(const x of [-.45,.45])b(x,.55,0,.05,1.1,.36,wood);for(const y of [.3,.75])b(0,y,0,.95,.04,.36,wood);
       b(0,1.02,-.17,.5,.14,.015,paper);b(0,1.02,-.18,.36,.04,.01,rubber);b(.1,.82,0,.3,.12,.22,0x9c8f7a);break;
+    case 'bus-bay':{
+      // Authored world-aligned (heading 0): the kerb runs along x, the pavement is at -z, the carriageway at +z.
+      b(-5.3,1.3,-1,.1,2.6,.1,steel);b(-5.3,2.45,-1,.06,.62,.52,paper);b(-5.34,2.66,-1,.02,.14,.52,red);b(-5.3,1.55,-1,.05,.55,.36,rubber);
+      for(const x of [6.4,2.4,-1.6,-5.6]){b(x,.015,-.25,.85,.012,.42,iron);for(let i=0;i<3;i++)b(x-.25+i*.25,.022,-.25,.06,.01,.36,rubber);}
+      for(let i=0;i<6;i++)b(-4.5+i*.95,.012,.9,.5,.008,.55,paper);
+      for(let i=0;i<8;i++)b(-7.4+i*2.1,.012,2.5,1.2,.008,.12,paper);break;}
+    case 'street-marker':
+      b(0,.04,0,.36,.08,.36,rubber);
+      if(variant==='upright'){b(0,.58,0,.16,1.02,.16,paper);for(const y of [.66,.9])b(0,y,0,.17,.1,.17,red);}
+      else{b(.56,.1,0,1.02,.16,.16,paper);for(const x of [.72,.95])b(x,.1,0,.1,.17,.17,red);b(.35,.012,.24,.75,.008,.2,rubber);}break;
+    case 'cleaning-cart':
+      for(const x of [-.36,.36])for(const z of [-.45,.45])b(x,.12,z,.08,.24,.24,rubber);b(0,.32,0,.72,.08,1.2,iron);
+      for(const z of [-.3,.28]){b(0,.76,z,.62,.82,.5,0x58654a);b(0,1.2,z,.66,.06,.54,rubber);}b(0,.82,-.56,.4,.12,.01,paper);
+      for(const x of [-.3,.3])b(x,.78,.62,.05,.9,.05,steel);b(0,1.2,.62,.66,.06,.06,steel);
+      b(.4,.95,.42,.05,1.5,.05,wood);b(.4,.2,.42,.36,.12,.12,0x3b3530);b(-.42,.62,.5,.05,.7,.05,steel);b(-.42,.26,.62,.32,.04,.26,iron);break;
+    case 'lay-by':
+      for(const z of [-1.25,1.25])b(0,.014,z,6.4,.008,.1,paper);for(const x of [-3.2,3.2])b(x,.014,0,.1,.008,2.6,paper);
+      b(0,.016,0,1.6,.008,.34,accent);b(-2.25,.016,0,.55,.008,.55,paper);b(-2.25,.018,0,.3,.008,.08,rubber);break;
+    case 'wheel-marks':{
+      // Two L-shaped chalk brackets at the kerb-side wheels; the faint variant has been half scrubbed.
+      const faint=variant.endsWith('-faint'),van=variant.startsWith('van'),col=faint?0xb9b5aa:0xe8e4d8,t=faint?.04:.06;
+      const side=van?1.2:1,axle=van?1.78:1.2;
+      for(const z of [-axle,axle]){b(side,.012,z,t,.008,.7,col);b(side-.25,.012,z-.35,.5,.008,t,col);b(side-.25,.012,z+.35,.5,.008,t,col);}break;}
+    case 'chalk-car':{
+      const [slot,q]=variant.split('-'),van=slot==='van',w=van?2.3:1.9,l=van?5.05:3.8;
+      const col=q==='form'?accent:0xe8e4d8,dashed=q==='unknown';
+      const line=(x:number,z:number,lw:number,ld:number)=>{
+        if(!dashed){b(x,.012,z,lw,.008,ld,col);return;}
+        const along=ld>lw,len=along?ld:lw,n=Math.max(2,Math.round(len/.6));
+        for(let i=0;i<n;i+=2){const o=-len/2+(i+.5)*len/n;b(along?x:x+o,.012,along?z+o:z,along?lw:len/n,.008,along?len/n:ld,col);}
+      };
+      line(-w/2,0,.07,l);line(w/2,0,.07,l);line(0,-l/2,w,.07);line(0,l/2,w,.07);
+      b(0,.012,-l/2+.4,.9,.008,.07,col);b(0,.012,-l/2+.25,.07,.008,.3,col);
+      if(q==='approximate'){b(0,.012,-.1,.55,.008,.06,col);b(0,.012,.12,.55,.008,.06,col);}
+      if(q==='unknown'){b(0,.025,0,.75,.03,.52,red);for(const z of [-.12,.08])b(0,.045,z,.5,.01,.06,paper);}
+      if(q==='form'){b(0,.025,0,.8,.03,.44,paper);b(0,.045,0,.55,.01,.08,accent);}break;}
+    case 'claim-cone':{
+      if(variant==='card'){for(const x of [-.28,.28])b(x,.22,0,.05,.44,.05,steel);b(0,.42,0,.66,.42,.05,paper);b(0,.42,-.03,.5,.08,.01,red);b(0,.3,-.03,.4,.04,.01,rubber);break;}
+      if(variant==='stack'){b(0,.08,0,.92,.13,.92,rubber);b(0,.48,0,.56,.76,.56,0xc77739);b(0,.66,0,.5,.12,.5,paper);b(0,.95,0,.25,.22,.25,0xc77739);break;}
+      b(0,.08,0,.92,.13,.92,rubber);b(0,.26,0,.56,.32,.56,0xc77739);b(0,.52,0,.38,.2,.38,paper);b(0,.75,0,.25,.29,.25,0xc77739);
+      const card=variant==='unknown'?red:variant==='reported'?0xd8cdb6:paper;
+      b(0,1.02,0,.03,.3,.03,steel);b(0,1.22,0,.46,.28,.03,card);b(0,1.25,-.02,.32,.04,.01,variant==='unknown'?paper:rubber);b(0,1.17,-.02,.24,.03,.01,variant==='unknown'?paper:rubber);break;}
+    case 'account-board':{
+      for(const x of [-1.05,1.05])b(x,.95,0,.12,1.9,.12,wood);b(0,1.6,0,2.3,1.35,.1,0x2c2f33);
+      b(-.72,2.14,-.06,.6,.1,.01,paper);b(0,2.14,-.06,.6,.1,.01,0xd8cdb6);b(.72,2.14,-.06,.6,.1,.01,red);
+      for(const x of [-.35,.35]){b(x-.25,1.55,-.06,.04,.42,.01,0xe8e4d8);b(x+.25,1.55,-.06,.04,.42,.01,0xe8e4d8);b(x,1.76,-.06,.54,.04,.01,0xe8e4d8);b(x,1.34,-.06,.54,.04,.01,0xe8e4d8);}
+      if(variant==='orla'||variant==='both'){b(-.52,1.5,-.075,.95,.9,.01,0xece6d6);for(let i=0;i<4;i++)b(-.55,1.78-i*.17,-.085,.7,.03,.01,rubber);}
+      if(variant==='galen'||variant==='both'){b(.52,1.5,-.075,.95,.9,.01,0xe4dcc6);for(let i=0;i<4;i++)b(.5,1.78-i*.17,-.085,.7,.03,.01,rubber);}break;}
+    case 'stop-line':
+      b(0,.014,0,.16,.008,2.7,paper);for(let i=0;i<4;i++)b(.75,.014,-.75+i*.5,.35,.008,.3,paper);break;
+    case 'claims-desk':
+      table(1.9,.85,.9);b(0,.5,-.4,1.9,.75,.04,accent);for(let i=0;i<3;i++)b(-.45+i*.45,.62,-.43,.3,.07,.01,paper);
+      b(-.5,.99,.05,.42,.04,.3,paper);b(-.5,1.02,.05,.3,.01,.2,rubber);b(.25,1.0,.1,.14,.1,.14,rubber);b(.25,1.07,.1,.1,.06,.1,accent);
+      b(.6,.98,0,.36,.05,.28,iron);b(.95,1.4,.25,.06,1.7,.06,steel);b(.95,2.18,.25,.72,.4,.04,accent);b(.95,2.2,.22,.5,.07,.01,paper);break;
+    case 'scene-sketch':
+      b(0,0,0,.32,.02,.42,wood);b(0,.015,0,.28,.01,.36,paper);b(0,.022,-.06,.18,.004,.02,rubber);b(-.04,.022,.05,.08,.004,.12,rubber);b(.06,.022,.08,.1,.004,.02,red);b(0,.025,-.19,.12,.02,.04,steel);break;
+    case 'bumper-planter':
+      for(const x of [-.72,.72])b(x,.1,0,.3,.2,.3,0x8c5a46);b(-.48,.33,0,.92,.24,.42,0x5c6066);b(.5,.335,0,.88,.24,.42,0x5c6066,.05);
+      b(0,.46,0,1.78,.04,.34,0x4a3a2e);
+      for(const [x,h,c] of [[-.62,.3,0x5f7d4a],[-.2,.22,0x6b8a52],[.24,.38,0x5f7d4a],[.68,.26,0x6b8a52]] as const)b(x,.48+h/2,0,.22,h,.2,c);
+      b(.24,.9,0,.12,.1,.12,red);b(-.62,.82,0,.1,.08,.1,paper);b(.68,.8,0,.1,.08,.1,red);
+      b(1.25,.15,.3,.3,.28,.18,steel);b(1.48,.22,.3,.24,.04,.05,steel);break;
+    case 'claims-notice':{
+      if(variant==='tag'){b(0,.5,0,.06,1,.06,steel);b(0,1.0,0,.42,.28,.03,paper);b(0,1.04,-.02,.3,.04,.01,red);b(0,.95,-.02,.24,.03,.01,rubber);break;}
+      b(0,.8,0,.1,1.6,.1,steel);
+      const face=variant==='polished'?0xf2efe8:variant==='unknown'?0xd8cdb6:paper;
+      b(0,1.55,0,.96,.7,.06,variant==='polished'?rubber:wood);b(0,1.55,-.035,.88,.62,.01,face);
+      if(variant==='polished'){b(0,1.78,-.045,.88,.12,.01,accent);for(let i=0;i<2;i++)b(0,1.56-i*.13,-.045,.66,.05,.01,rubber);}
+      else{for(let i=0;i<4;i++)b(-.05,1.74-i*.12,-.045,.66,.03,.01,rubber);}
+      if(variant==='public')b(0,1.32,-.045,.5,.07,.01,red);
+      if(variant==='incomplete')b(0,1.55,-.05,.9,.08,.01,red,.55);break;}
     default:table(1.35,.85,.75);b(0,.88,0,.91,.12,.56,paper);b(0,1.01,.1,.32,.18,.23,accent);
   }
   return {base,moving,motion,pivot};
