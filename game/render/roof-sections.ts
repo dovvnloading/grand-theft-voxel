@@ -6,6 +6,32 @@ export type WallSide = 'left' | 'right' | 'front' | 'back';
 const glazing: Surface = [0x86a8a7, Finish.skylight];
 const glazingBar = 0x435a5b;
 
+type RoofBay = { x: number; z: number; width: number; depth: number; yaw: number };
+
+/** Fit each rotated eave inside its support and keep neighboring bays apart. */
+export function fitRoofBays<T extends RoofBay>(bays: readonly T[], width: number, depth: number): T[] {
+  // Keep the splay from consuming the whole frontage on deep, narrow lots.
+  const splay = Math.min(1, width / depth);
+  const plans = bays.map(bay => ({ ...bay, yaw: Math.atan(Math.tan(bay.yaw) * splay) }));
+  return plans.map(bay => {
+    const fit = (axis: number, space: number) => {
+      const angle = bay.yaw - axis;
+      const span = bay.width * Math.abs(Math.cos(angle)) + bay.depth * Math.abs(Math.sin(angle));
+      return (space - Math.min(.30, space * .15)) / span;
+    };
+    let scale = Math.min(1, fit(0, width - 2 * Math.abs(bay.x)), fit(Math.PI / 2, depth - 2 * Math.abs(bay.z)));
+    for (const neighbor of plans) {
+      if (neighbor === bay) continue;
+      const dx = neighbor.x - bay.x, dz = neighbor.z - bay.z;
+      const axis = (bay.yaw + neighbor.yaw) / 2;
+      // Both roofs stay on their side of the same plane through the midpoint.
+      const space = Math.abs(dx * Math.cos(axis) - dz * Math.sin(axis));
+      scale = Math.min(scale, space < Math.abs(dx) / 2 ? fit(0, Math.abs(dx)) : fit(axis, space));
+    }
+    return { ...bay, width: bay.width * scale, depth: bay.depth * scale };
+  });
+}
+
 /** One weather-tight run, with opaque south slopes and glazing on the upright faces. */
 export function sawtoothRoof(part: Part, x: number, z: number, width: number, depth: number,
   eave: number, maxRise: number, north: WallSide, skin: Surface): void {

@@ -224,12 +224,19 @@ export function buildNamedExterior(o: Collider, district: CityDistrictId, b: Cit
   // Drains, service pipes and paint wear follow the building, never the drivable footprint.
   b(0x89917c, x - w / 2 - .055, h * .50, z + d / 2 - 2.1, .20, h, .20);
   if (o.kind === 'club') {
-    if (!individual) {
+    const front = z + d / 2;
+    if (individual) {
+      const doorX = x + entrance.offset, canopy = entrance.opening + 1.2;
+      // Put the neon on the fascia, above the door and close to the wall.
+      b(accent, x, h - .10, front + .08, w, .11, .06, 1.4);
+      b(0x454553, doorX, 4.55, front + .23, canopy, .28, .60, 0, 0, Finish.zinc);
+      b(accent, doorX, 4.55, front + .55, canopy - .18, .12, .06, .5);
+      pool(doorX, front + 2, accent, canopy + 8, .22, .75);
+    } else {
       b(accent, x, h + 0.9, z - d / 2 + 0.25, w, 0.08, 0.13, 1.6);
       for (const side of [-1, 1]) b(accent, x + side * (w / 2 - 0.25), h + 0.9, z, 0.13, 0.08, d, 1.4);
-    } else b(accent, x, h + .18, z + d / 2, w, .11, .13, 1.4);
-    b(accent, x, 3.8, z + d / 2 + 0.7, w - 3, 0.15, 1.5, 0.5);
-    pool(x, z + d / 2 + 3, accent, w + 10, 0.22, 0.55);
+      pool(x, front + 3, accent, w + 10, .22, .55);
+    }
   }
   if (o.kind === 'garage') {
     const doors = garageDoorOffsets(o);
