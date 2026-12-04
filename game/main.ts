@@ -931,8 +931,10 @@ function cityAudioContext(current: GameState, listener: { x: number; z: number }
     if ((car.role === 'traffic' || car.driver === 'mara' || car.driver === 'kian') && distance < 1764 && car.health > 0 && car.driver) {
       const model = resolveVehicleModel(car);
       const large = engineFamilyFor(model) === 'heavy-diesel';
+      const driver = car.driver === 'traffic' ? car.traffic : undefined;
       traffic.push({ id: car.id, x: car.x, z: car.z, speed: Math.abs(car.speed), vx: car.vx, vz: car.vz,
-        family: engineFamilyFor(model), body: model.visual.body, large, braking: car.brakeLight });
+        family: engineFamilyFor(model), body: model.visual.body, large, braking: car.brakeLight,
+        hornSerial: driver?.hornSerial, honking: !!driver && current.time < driver.hornUntil });
     }
     if (car.siren) {
       const tone = emergencyTone(resolveVehicleModel(car).visual.body);
