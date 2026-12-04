@@ -70,9 +70,13 @@ function readHoldups(value: unknown, time: number, world: WorldDefinition): Hold
     const at = { x: number(position.x, 'Counter X', world.bounds.minX, world.bounds.maxX),
       z: number(position.z, 'Counter Z', world.bounds.minZ, world.bounds.maxZ) };
     const venue = target.venueId ? venueById(target.venueId) : undefined;
-    const expected = venue ? venueEntrance(venue, world) : target.position;
-    if (!expected || Math.hypot(at.x - expected.x, at.z - expected.z) > .001) fail('The report does not belong to its counter.');
-    pending = { targetId: target.id, position: at, reportedAt, tier: target.tier,
+    const expected = venue ? venueEntrance(venue, world) : target.reportPosition ?? target.position;
+    // Earlier clothing receipts pointed at the indoor till, which police cars
+    // cannot route to. Accept that exact legacy address and move the response
+    // to its authored storefront entrance so existing saves can finish the pursuit.
+    const legacyTill = !!target.reportPosition && Math.hypot(at.x - target.position.x, at.z - target.position.z) <= .001;
+    if (!expected || !legacyTill && Math.hypot(at.x - expected.x, at.z - expected.z) > .001) return fail('The report does not belong to its counter.');
+    pending = { targetId: target.id, position: { ...expected }, reportedAt, tier: target.tier,
       cashTaken: number(report.cashTaken, 'Unsecured take', 0, target.payout, true) };
   }
   return { records, pending };

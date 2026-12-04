@@ -30,11 +30,23 @@ export interface HoldupStatus {
   canHold: boolean;
 }
 
+function customerPoint(target: HoldupTarget, position: Vec2): Vec2 {
+  if (!target.counterEnd) return target.position;
+  const dx = target.counterEnd.x - target.position.x, dz = target.counterEnd.z - target.position.z;
+  const lengthSquared = dx * dx + dz * dz;
+  const t = lengthSquared ? Math.max(0, Math.min(1,
+    ((position.x - target.position.x) * dx + (position.z - target.position.z) * dz) / lengthSquared)) : 0;
+  return { x: target.position.x + dx * t, z: target.position.z + dz * t };
+}
+
 function atCounter(s: GameState, target: HoldupTarget, world: WorldDefinition): boolean {
   if (s.player.vehicleId || s.safehouse.inside) return false;
-  if (target.kind !== 'venue') return !s.venue && (!target.county || countyOpen(s))
-    && distance(s.player, target.position) <= HOLDUP_REACH
-    && clearFootSegment(s.player, target.position, world, .28);
+  if (target.kind !== 'venue') {
+    const point = customerPoint(target, s.player);
+    return !s.venue && (!target.county || countyOpen(s))
+      && distance(s.player, point) <= HOLDUP_REACH
+      && clearFootSegment(s.player, point, world, .28);
+  }
   const visit = s.venue, venue = venueById(target.venueId);
   if (!visit || !venue || visit.venueId !== target.venueId || distance(visit, target.position) > HOLDUP_REACH) return false;
   // Proximity alone must not let the command reach through a booth or a partition.
@@ -50,7 +62,7 @@ function atCounter(s: GameState, target: HoldupTarget, world: WorldDefinition): 
 function nearestCounter(s: GameState, world: WorldDefinition): HoldupTarget | undefined {
   const position = s.venue ?? s.player;
   return HOLDUP_TARGETS.filter(target => atCounter(s, target, world))
-    .sort((a, b) => distance(position, a.position) - distance(position, b.position))[0];
+    .sort((a, b) => distance(position, customerPoint(a, position)) - distance(position, customerPoint(b, position)))[0];
 }
 
 function unavailable(s: GameState, target: HoldupTarget): string | null {
@@ -145,7 +157,9 @@ export function stepHoldup(s: GameState, input: GameInput, dt: number, world: Wo
   active.elapsed += Math.min(dt, .05);
   if (!active.reported && active.elapsed >= HOLDUP_REPORT_SECONDS) {
     const venue = target.venueId ? venueById(target.venueId) : undefined;
-    const reportAt = venue ? venueEntrance(venue, world) : target.position;
+    // Patrols need a drivable response point. A clothing till is reachable on
+    // foot but cannot be the endpoint of a vehicle route through its fixtures.
+    const reportAt = venue ? venueEntrance(venue, world) : target.reportPosition ?? target.position;
     if (!reportAt) { cancel(s, hooks, 'The counter is unavailable.'); return; }
     active.reported = true;
     const previous = s.holdups.records[target.id];

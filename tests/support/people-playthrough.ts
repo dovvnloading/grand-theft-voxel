@@ -104,23 +104,45 @@ function clearPedestrianBypass(s:GameState,car:VehicleState,target:Vec2):Vec2|un
 export function* driveDelivery(s:GameState,key:PlaceId):Inputs {
   const car=activeVehicle(s), stop=PLACES[key];
   requirePlay(car,'Expected the job vehicle',s);
-  const stage=s.story.stage, path=findStreetRoute(car,stop,WORLD);
+  const stage=s.story.stage, centerline=findStreetRoute(car,stop,WORLD), lane=Math.min(3,WORLD.roads.width*.23);
+  const right=(a:Vec2,b:Vec2):Vec2=>{
+    if(a.x===b.x && WORLD.roads.vertical.includes(a.x))return {x:-Math.sign(b.z-a.z),z:0};
+    if(a.z===b.z && WORLD.roads.horizontal.includes(a.z))return {x:0,z:Math.sign(b.x-a.x)};
+    return {x:0,z:0};
+  };
+  // Atlas guidance follows street centers; steer within the traffic lane and
+  // keep the actual driveway endpoints when entering or leaving public roads.
+  const path=centerline.map((p,i)=>{
+    if(!i || i===centerline.length-1)return p;
+    const a=right(centerline[i-1],p),b=right(p,centerline[i+1]),divisor=1+a.x*b.x+a.z*b.z;
+    return divisor>0?{x:p.x+(a.x+b.x)*lane/divisor,z:p.z+(a.z+b.z)*lane/divisor}:p;
+  });
   requirePlay(path.length>1,'Atlas has no road route to '+key,s);
   let waypoint=1, slow=0, reverse=0, yieldingFrames=0, bypass:Vec2|undefined;
   for(let frame=0;frame<16500;frame++) {
     if(bypass && dist(car,bypass)<2)bypass=undefined;
     const spec=vehicleSpec(car), direction=reverse?-1:1;
     const fx=Math.sin(car.heading)*direction, fz=-Math.cos(car.heading)*direction;
-    const yielding=[...s.crowd,...s.peds].some(person=>{
+    const yieldingForPerson=[...s.crowd,...s.peds].some(person=>{
       if(person.health<=0 || ['downed','dead','riding','safe'].includes(person.mode))return false;
       const x=person.x-car.x,z=person.z-car.z,ahead=x*fx+z*fz;
       return ahead>0 && ahead<spec.length/2+(bypass ? .6 : 2)+car.speed*(bypass ? .6 : 1.6) && Math.abs(x*-fz+z*fx)<spec.width/2+.8;
     });
-    // A passenger pickup can leave someone crossing the bonnet. Brake with the
-    // ordinary controls and keep a deliberate yield out of the stuck-car retry.
+    const yieldingForTraffic=s.vehicles.some(other=>{
+      if(other===car || (other.flight?.altitude??0)>1.8)return false;
+      const x=other.x-car.x,z=other.z-car.z,ahead=x*fx+z*fz;
+      if(ahead<=0)return false;
+      const body=vehicleSpec(other),angle=other.heading-car.heading;
+      const length=Math.abs(Math.cos(angle))*body.length/2+Math.abs(Math.sin(angle))*body.width/2;
+      const width=Math.abs(Math.sin(angle))*body.length/2+Math.abs(Math.cos(angle))*body.width/2;
+      return ahead<spec.length/2+length+2+car.speed*1.6 && Math.abs(x*-fz+z*fx)<spec.width/2+width+.45;
+    });
+    const yielding=yieldingForPerson || yieldingForTraffic;
+    // Share the live road with both pedestrians and traffic. A deliberate stop
+    // must not become a stuck-car reverse or another throttle into a bumper.
     if(yielding)slow=0;
     else if (frame%60===0) slow=frame>80 && Math.abs(car.speed)<.5?slow+1:0;
-    yieldingFrames=yielding && car.speed<.3?yieldingFrames+1:0;
+    yieldingFrames=yieldingForPerson && !yieldingForTraffic && car.speed<.3?yieldingFrames+1:0;
     if(yieldingFrames>=60 && !bypass && !reverse) {
       // Stationary diners need a clear forecourt bypass, not an endless wait or
       // a shove. Follow the selected space using normal low-speed steering.

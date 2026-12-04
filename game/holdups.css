@@ -2,14 +2,14 @@
 .holdup-hud[hidden],.holdup-hud [hidden]{display:none!important}
 .holdup-eyebrow{display:flex;justify-content:space-between;gap:12px;color:var(--till-accent);font:700 10px/1.3 var(--font-mono,monospace);letter-spacing:.12em}
 .holdup-eyebrow>span:last-child{font-variant-numeric:tabular-nums;letter-spacing:.02em;white-space:nowrap}
-.holdup-heading{display:flex;align-items:baseline;justify-content:space-between;gap:12px;margin-top:7px}
-.holdup-heading>strong{font-size:15px;line-height:1.3;font-weight:600;letter-spacing:-.02em}
+.holdup-heading{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:4px 12px;margin-top:7px}
+.holdup-heading>strong{min-width:0;overflow-wrap:anywhere;font-size:15px;line-height:1.3;font-weight:600;letter-spacing:-.02em}
 .holdup-heading>b{flex:none;color:var(--till-accent);font:600 12px/1.3 var(--font-mono,monospace);font-variant-numeric:tabular-nums}
 .holdup-hud p{font-size:11px;line-height:1.5;margin:7px 0;color:#d0cebd}
 .holdup-progress{height:5px;margin:10px 0;background:#bbaa802b;overflow:hidden}
 .holdup-progress>i{display:block;height:100%;background:var(--till-accent)}
-.holdup-controls{display:flex;align-items:center;justify-content:space-between;gap:10px;padding-top:7px;border-top:1px solid #a79f7c30}
-.holdup-controls>span{font:9px/1.5 var(--font-mono,monospace);color:#d8d2ba;letter-spacing:.03em}
+.holdup-controls{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;padding-top:7px;border-top:1px solid #a79f7c30}
+.holdup-controls>span{flex:1 1 140px;min-width:0;font:9px/1.5 var(--font-mono,monospace);color:#d8d2ba;letter-spacing:.03em}
 .holdup-controls kbd{font-size:10px;color:#f8ebcd;border-color:#d4b78280;min-width:25px;display:inline-grid;place-items:center;padding:3px 5px;margin-right:5px}
 .holdup-controls button{min-height:44px;min-width:86px;border:1px solid #d8bd8370;border-radius:2px;padding:8px 11px;background:#bfa16a20;color:#f0dbb0;font:700 10px/1.2 var(--font-mono,monospace);letter-spacing:.04em;touch-action:none;user-select:none;-webkit-user-select:none;cursor:pointer}
 .holdup-controls button:active{background:#d6b47c;color:#20231e}

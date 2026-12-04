@@ -32,6 +32,7 @@ export class InputController {
   holdupControls = false;
   private holdupHeld = false;
   private holdupGesture = false;
+  private holdupButtonKeys = new Set<string>();
   private touchForkAxis = 0;
   private touchLift = 0;
   private touchLiftHeld = false;
@@ -83,6 +84,15 @@ export class InputController {
       // Escape must still leave a menu while a range, checkbox or select has focus.
       if (e.code === 'Escape') { if (!e.repeat) this.onPause(); return; }
       if (target?.matches?.('input,select,textarea,[contenteditable="true"]')) return;
+      // The visible hold button follows keyboard button semantics without
+      // leaking Space into dodge or treating Enter as a one-shot click.
+      if (this.enabled && target?.closest?.('[data-drive="holdup"]') && (e.code === 'Space' || e.code === 'Enter')) {
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        if (!e.repeat) this.holdupButtonKeys.add(e.code);
+        this.controllerActive = false;
+        return;
+      }
       if (blocked.has(e.code) && this.enabled) e.preventDefault();
       if (!e.repeat) {
         this.controllerActive = false;
@@ -104,7 +114,7 @@ export class InputController {
         if (e.code === 'Minus' || e.code === 'NumpadSubtract') this.onZoom(1);
       }
     }, opts);
-    window.addEventListener('keyup', e => this.keys.delete(e.code), opts);
+    window.addEventListener('keyup', e => { this.keys.delete(e.code); this.holdupButtonKeys.delete(e.code); }, opts);
     window.addEventListener('mouseup', e => {
       if (e.button === 0) this.mouseAttack = false;
       if (e.button === 2) this.mouseAimHeld = false;
@@ -171,6 +181,7 @@ export class InputController {
         this.pointers.delete(event.pointerId); this.updateTouch();
       };
       button.addEventListener('pointerdown', e => {
+        if (!this.enabled || e.button > 0) return;
         e.preventDefault(); button.setPointerCapture(e.pointerId); this.controllerActive = false;
         this.pointers.set(e.pointerId, action); this.updateTouch();
         if (action === 'interact') this.touch.interact = true;
@@ -183,6 +194,7 @@ export class InputController {
       button.addEventListener('pointerup', release, { signal: this.abort.signal });
       button.addEventListener('pointercancel', release, { signal: this.abort.signal });
       button.addEventListener('lostpointercapture', release, { signal: this.abort.signal });
+      if (action === 'holdup') button.addEventListener('blur', () => this.holdupButtonKeys.clear(), { signal: this.abort.signal });
     });
   }
 
@@ -217,7 +229,7 @@ export class InputController {
     let sneak = k('sneak') || this.touch.sneak;
     let command = this.continuousCommand ? k('command') || [...this.pointers.values()].includes('command')
       : this.pressed.has(this.bindings.command) || this.touch.command;
-    let holdup = k('command') || [...this.pointers.values()].includes('holdup');
+    let holdup = k('command') || this.holdupButtonKeys.size > 0 || [...this.pointers.values()].includes('holdup');
     let yardWork = this.yardControls && (k('command') || this.touchForkAxis !== 0);
     let reload = this.pressed.has(this.bindings.reload) || this.touch.reload;
     let weaponCycle = this.pressed.has(this.bindings.weaponCycle) || this.touch.weaponCycle;
@@ -330,6 +342,7 @@ export class InputController {
     this.touchLiftHeld = false;
     this.padCollectiveReleased = false;
     this.holdupHeld = false; this.holdupGesture = false;
+    this.holdupButtonKeys.clear();
     this.menuDirection = null;
     this.mouseAttack = false; this.mouseAttackPressed = false; this.mouseAimHeld = false; this.mousePosition = null;
     this.touchAim = null; this.touchAttackPressed = false;

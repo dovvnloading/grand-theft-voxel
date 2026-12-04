@@ -1,0 +1,59 @@
+# Interior and hold-up adversarial QA
+
+## Scope
+
+This follow-up reviews the interior and hold-up release against `a8ad7309008b9767fbfec9db75ffd0e8e69c9bc8`, including its concurrent helicopter and puddle-audio changes. It covers counter reach, police dispatch, payout/persistence boundaries, input ownership, HUD layout, retail weather, fixture grounding/orientation, and the existing regression suites. The source/geometry inventory of all 34 authored interiors remains in [the initial review](47-interior-quality-and-holdups.md).
+
+The visible review browser successfully rendered the public game during this pass. Night Market Brass & Iron and Blue Hour Arcade & Records were inspected at gameplay zoom. This supersedes the earlier browser-access limitation for those visits; it does not turn the source review of every other room into a completed rendered walkthrough.
+
+## Confirmed product defects and corrections
+
+| Area | Reproduction / consequence | Correction |
+| --- | --- | --- |
+| Clothing police response | All three clothing tills reported an indoor point that police vehicles could not route to. The alert timer stayed at 3.25 seconds with no dispatched patrols, including after the player left the store. | Use the authored storefront entrance as the report position. Actual patrols now dispatch; arrest, forfeiture and normal escape remain governed by the existing pursuit system. |
+| Existing clothing receipts | A saved report from the earlier release retained the unreachable indoor address. | Accept the exact legacy till address and normalize it to that store's entrance during load. Arbitrary offset addresses remain invalid. |
+| Brass & Iron counter reach | Standing directly in front of the clerk or register could show the shop prompt but no hold-up prompt. | Measure reach along the staffed customer edge, retaining the existing reach limit and collision/line clearance. Staff-side and out-of-range approaches remain blocked. |
+| Hold-button input | A secondary mouse button could start a demand. Focused Space/Enter lacked held-button behavior, and Enter could also reach the separate dialogue-skip handler. | Accept enabled primary pointer presses; explicitly track and release focused Space/Enter holds and own their key event. Blur, focus loss and menu transitions clear the gesture. |
+| Save failure on quit | A failed required save was ignored by Quit. Returning to the title disabled the live retry path, so Continue could replace the session with the older disk checkpoint. | Leave the live session paused and retain retry eligibility when the write fails. Successful saves and clean exits still return to the title. |
+| Arsenal transitions | Queued equipment could survive the input reset while opening/closing the arsenal. | Clear the pending equipment action with the other queued controls. |
+| Narrow HUD layouts | Long counter names, at-risk amounts and a remapped command label could overflow the counter card. | Allow headings and controls to wrap, with shrinkable text and a stable 44-pixel minimum button target. |
+| Fixture direction | Grand Palace concessions and the arcade's front counter/back stock faced their staff/cutaway side. | Rotate their authored details by a half-turn while preserving their physical footprints. |
+| Clothing stock grounding | East-cabinet shoes, bags and folded stock floated roughly 2.5–2.75 cm above their supports. | Anchor each item to the actual shelf top. |
+| Cash floor cue | A nearby till could advertise an amber ready cue while the player already had police heat. | Show the cue only when the normal wanted state is clear, in addition to the existing report/cooldown checks. |
+| Rain/snow shelter | Visible rain crossed the exposed Night Market shop floor. Retail roofs were absent from the continuous city roof mask; county branches also lie beyond that baked grid. | Add the twelve authored retail roof footprints and camera-projected cutaway shelter to particle exposure. Use the same player-distance threshold as the shop cutaway. Preserve surrounding street precipitation and the existing particle budgets. |
+| Street access | A generated apron at Vesper General advertised a driveable opening into the helipad's windsock and base. | Distinguish generated street furniture from fixed authored aviation fixtures when deciding whether an apron is clear. |
+
+The weather change uses static uniform arrays and a bounded vertex loop. It does not create per-frame geometry or introduce a per-fragment shelter loop. The cutaway calculation follows the actual camera direction and clears its proximity flags on title screens.
+
+## Gameplay and persistence rehearsal
+
+Manual rehearsals used the existing simulation and input code; no test cases, assertions, automated audit scripts or CI gates were added.
+
+- All 22 tills were exercised for availability, short release, committed reporting, one-time payout and retained cooldowns.
+- Every Brass & Iron branch accepted its original counter point, clerk-facing point and register-facing point. Staff-side, endpoint-overreach and far-aisle approaches remained unavailable.
+- All three clothing stores dispatched actual patrols after a new report and after loading a legacy receipt. Normal pursuit clearance secured the authored take; arrest forfeited it. Storefront selection did not guarantee arrest for an idle player in every layout.
+- Legacy and current clothing receipts restored to the same authored entrance. A position displaced by 0.5 m remained rejected.
+- Q/context ownership, controller X, focus loss, release, disabled controls and shared helicopter/yard controls were reviewed. Focused HOLD UP Enter produced no dialogue skip; ordinary Enter retained its existing skip behavior.
+- The quit action was rehearsed with a failed write, a successful write, a clean exit and a failure followed by a successful retry. Failed writes retained the live paused session.
+- Native repeated E keydowns produced one venue entry. Leaving required a release and fresh press; the browser's earlier quick entry/exit observation did not reproduce as a game input defect.
+
+## Regression investigation
+
+The first complete run executed 645 existing tests: 639 passed and six failed. Each failure was reproduced against the unchanged baseline before deciding what to modify.
+
+| Initial failure | Finding and disposition |
+| --- | --- |
+| Street apron clearance | Actual source defect at the hospital windsock; corrected in the access generator. |
+| City dressing count | The old `>400` expectation predates authored reservations. The city had 414 props before clothing stores; Vale & Row reserved six and Second Shift eight, leaving 400. Breakwater Air reserved five more, leaving 395. No surviving props changed. Rebaseline the existing count assertion to the exact authored 395; retain every clearance, uniqueness, variety and determinism check. |
+| Handbook page count | The intentional Helicopters page made six pages. Correct the existing expected label list. |
+| Pause action list | The intentional Open doors / Places action was missing from the expected list. Correct that fixture. |
+| M06–M10 ordinary-controls drive | The helper braked for pedestrians but repeatedly accelerated into live traffic. Baseline and current failure coordinates and damage sequence matched. Maintain the existing driver so it yields to physical traffic; retain route objectives, collision behavior, vehicle health and the completion deadline. |
+| M11 gate traversal | The arm collider correctly disappeared. A passing resident delayed clearance to 1.2667 seconds; the test allowed exactly one second. Maintain the existing forward walk with a bounded two-second window, preserving the clearance and truck-body assertions. |
+
+These are repairs to existing fixtures/drivers. No new cases, assertions, suites, CI jobs or triggers are introduced, and no runtime damage, traffic or collision behavior is weakened to obtain a passing result.
+
+## Verification and release boundary
+
+TypeScript and the local production application bundle passed. The local bundle omits copying public assets because of workspace disk capacity; it is not a deployment artifact. The unchanged GitHub Pages workflow must perform the complete standard build, source packaging and public deployment.
+
+Final regression and public-release observations are recorded with the pull request. A passing suite establishes the checked behavior, not a universal zero-defect or AAA graphics certification. Rendered coverage must remain explicit, particularly for other rooms, other devices and weather/camera combinations not visited during this pass.

@@ -1,12 +1,24 @@
 import * as THREE from 'three';
+import { CLOTHING_STORES } from '../clothing-stores';
+import type { Vec2 } from '../core/types';
+import { WEAPON_STORES } from '../weapon-stores';
 import type { CityUniforms } from './city-surfaces';
 import { sampleDistrictIrradiance } from './district-irradiance';
 import type { TreeSite } from './seasonal-trees';
 import { sampleWeatherMap } from './weather-map';
 
+// Shop collision describes walls and furniture, not the continuous roof. These
+// shelters also cover the county branches outside the city's baked weather grid.
+const retailRoofs = [
+  ...WEAPON_STORES.map(store => ({ ...store.footprint, position: store.position, height: 5.165 })),
+  ...CLOTHING_STORES.map(store => ({ ...store.footprint, position: store.position, height: 5.275 })),
+];
+
 const fieldVertex = `
   uniform vec2 anchor, span;
   uniform float clock, wind, pixelScale, amount;
+  uniform vec4 retailRoofBounds[${retailRoofs.length}];
+  uniform vec2 retailRoofState[${retailRoofs.length}];
   ${sampleWeatherMap}
   ${sampleDistrictIrradiance}
   varying vec3 scatter;
@@ -19,7 +31,19 @@ const fieldVertex = `
     return vec3(xz.x,y,xz.y);
   }
   float exposure(vec3 p) {
-    return smoothstep(-.55,.65,p.y-roofHeight(weatherSite(p.xz)))*smoothstep(0.,.65,p.y);
+    float roof=roofHeight(weatherSite(p.xz));
+    // A cutaway is a camera convention, not an opening in the roof. Suppress
+    // overhead drops which would project onto its exposed floor as indoor rain.
+    vec3 towardCamera=vec3(viewMatrix[0][2],viewMatrix[1][2],viewMatrix[2][2]);
+    vec2 floorPoint=p.xz-towardCamera.xz*max(0.,p.y-.15)/max(.01,towardCamera.y);
+    for(int i=0;i<${retailRoofs.length};i++) {
+      vec4 bounds=retailRoofBounds[i];
+      if(abs(p.x-bounds.x)<=bounds.z && abs(p.z-bounds.y)<=bounds.w)
+        roof=max(roof,retailRoofState[i].x+.55);
+      if(retailRoofState[i].y>.5 && abs(floorPoint.x-bounds.x)<bounds.z-.25
+          && abs(floorPoint.y-bounds.y)<bounds.w-.25) return 0.;
+    }
+    return smoothstep(-.55,.65,p.y-roof)*smoothstep(0.,.65,p.y);
   }
   void lightDrop(vec3 p,vec3 sky) {
     vec3 lamps=districtIrradiance(p,vec3(0.)).rgb;
@@ -30,7 +54,9 @@ const fieldVertex = `
 export class Precipitation {
   readonly root = new THREE.Group();
   private readonly field = { anchor: { value: new THREE.Vector2() }, clock: { value: 0 }, wind: { value: .5 },
-    span: { value: new THREE.Vector2(350, 290) }, pixelScale: { value: 7 }, amount: { value: .6 } };
+    span: { value: new THREE.Vector2(350, 290) }, pixelScale: { value: 7 }, amount: { value: .6 },
+    retailRoofBounds: { value: retailRoofs.map(roof => new THREE.Vector4(roof.x, roof.z, roof.width / 2, roof.depth / 2)) },
+    retailRoofState: { value: retailRoofs.map(roof => new THREE.Vector2(roof.height, 0)) } };
   private readonly rain: THREE.LineSegments<THREE.BufferGeometry, THREE.ShaderMaterial>;
   private readonly snow: THREE.Points<THREE.BufferGeometry, THREE.ShaderMaterial>;
   private readonly leaves: THREE.Points<THREE.BufferGeometry, THREE.ShaderMaterial>;
@@ -58,8 +84,8 @@ export class Precipitation {
           float lean=.075+wind*(.23+.21*seed);
           vec3 p=field(position,26.+seed*14.,lean,.18);
           float length=(.54+seed*1.02)*(.78+.68*wind);
-          alpha=exposure(p)*mix(.9,.10,tip)*(.31+.34*seed)*(.55+.45*amount);
           p+=tip*vec3(-lean,1.,-lean*.29)*length;
+          alpha=exposure(p)*mix(.9,.10,tip)*(.31+.34*seed)*(.55+.45*amount);
           lightDrop(p,vec3(.33,.44,.55));
           gl_Position=projectionMatrix*viewMatrix*vec4(p,1.);
         }`,
@@ -117,9 +143,14 @@ export class Precipitation {
 
   resize(aspect: number): void { this.field.span.value.set(Math.max(200, 192 * aspect + 10), 290); }
 
-  update(focus: THREE.Vector3, clock: number, wind: number, scale: number, rain: number, snow: number, litter: number, low: boolean, still: boolean): void {
+  update(focus: THREE.Vector3, clock: number, wind: number, scale: number, rain: number, snow: number, litter: number, low: boolean, still: boolean, retailViewer?: Vec2): void {
     this.field.anchor.value.set(focus.x, focus.z); this.field.clock.value = clock;
     this.field.wind.value = wind; this.field.pixelScale.value = scale; this.field.amount.value = rain;
+    for (let i = 0; i < retailRoofs.length; i++) {
+      const position = retailRoofs[i].position;
+      this.field.retailRoofState.value[i].y = retailViewer
+        && Math.hypot(position.x - retailViewer.x, position.z - retailViewer.z) < 34 ? 1 : 0;
+    }
     const area = this.field.span.value.x * this.field.span.value.y / (225 * 225);
     const budget = low ? .39 : 1;
     this.rain.geometry.setDrawRange(0, 2 * Math.round(Math.min(6800, 3050 * area) * rain * budget));

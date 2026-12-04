@@ -298,7 +298,7 @@ function applySettings(next: Settings): void {
 
 function setArsenal(open: boolean): void {
   if (open && (!started || ui.screen !== 'game' || state.player.vehicleId || state.safehouse.inside || state.venue || state.recoveryTimer > 0)) return;
-  input.clear(); accumulator = 0; pendingInteract = false; pendingAttack = false; pendingDodge = false; pendingCommand = false;
+  input.clear(); accumulator = 0; pendingInteract = false; pendingAttack = false; pendingDodge = false; pendingCommand = false; pendingEquip = undefined;
   pendingReload = false; pendingWeaponCycle = false; pendingWeaponSlot = undefined;
   if (open) { arsenal.open(state); performanceCapture.interrupt(); } else arsenal.close();
   input.enabled = ui.screen === 'game' && !open; audio.setPaused(open || ui.screen !== 'game');
@@ -644,7 +644,9 @@ function handleAction(action: string, value?: string): void {
   if (action === 'capture-export') downloadPerformance();
   if (action === 'close') screen(ui.back());
   if (action === 'quit') {
-    if (started && inventoryNeedsSave()) saveCheckpoint();
+    // Keep the live session and its retry loop when storage is unavailable.
+    // Otherwise Continue would silently replace it with the older disk save.
+    if (started && inventoryNeedsSave() && !saveCheckpoint()) return;
     stopCapture('Returned to main menu'); started = false; input.yardControls = false;
     root.classList.remove('yard-rehearsal');
     audio.clearRacing(); audio.theme?.clear(); ui.clearDialogue(!!state.yard); screen('title');
