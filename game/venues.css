@@ -15,3 +15,5 @@
 .venue-symbol{width:1.35em;height:1.35em;flex:none;vertical-align:middle}.venues-atlas-link{color:#c5ddc9}
 
 @media(max-width:600px){.hud.in-venue .field-console .bottom-center{left:auto;width:100%;max-width:none;transform:none}}
+
+.venue-card .venue-dining-note{display:flex;align-items:center;gap:.6rem;margin:.75rem 0 .1rem;color:#ecc492;font:12px var(--font-mono,monospace)}.venue-dining-note small{display:block;color:#b9bca8;line-height:1.5;margin-top:.3rem;font-size:11px}.venue-dining-note .restaurant-symbol,.atlas-key .restaurant-symbol{color:#efbd83}

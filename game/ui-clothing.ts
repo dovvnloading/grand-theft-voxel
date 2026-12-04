@@ -3,6 +3,7 @@ import { CLOTHING_STORES, clothingStore } from './clothing-stores';
 import { clothingAccessReason, clothingOffer, clothingOwned } from './core/clothing';
 import type { GameState } from './core/types';
 import { activeProtagonist } from './protagonists';
+import { bodyShape } from './nutrition';
 import { ClothingStudio } from './render/clothing-studio';
 import { sign } from './ui-art';
 
@@ -263,10 +264,10 @@ export class ClothingView {
 
   private ensurePreview(state: GameState, outfit: ClothingOutfit): void {
     if (this.previewFailed || this.refs['clothing-screen'].hidden) return;
-    const lead = activeProtagonist(state), key = `${lead}/${outfit.id}`;
+    const lead = activeProtagonist(state), shape = bodyShape(state, lead), key = `${lead}/${outfit.id}/${shape.toFixed(3)}`;
     try {
       this.studio ??= new ClothingStudio(this.refs['clothing-stage'], () => this.previewUnavailable());
-      if (key !== this.lastPreview) { this.studio.show(lead, outfit.id); this.lastPreview = key; }
+      if (key !== this.lastPreview) { this.studio.show(lead, outfit.id, shape); this.lastPreview = key; }
     } catch { this.previewUnavailable(); }
   }
 

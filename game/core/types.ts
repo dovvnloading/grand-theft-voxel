@@ -237,6 +237,8 @@ export interface Checkpoint {
   animalInjury?: import('./animal-injuries').AnimalInjuryState;
   /** Sparse wildlife injuries and deaths survive streaming and checkpoint recovery. */
   animals?: ReturnType<typeof import('./animals').animalSnapshot>;
+  /** Additive v1 nutrition; older saves keep each protagonist's original build. */
+  nutrition?: import('../nutrition').NutritionState;
   /** Additive till lockouts and an unresolved police report; active gestures are transient. */
   holdups?: import('../holdups').HoldupProgress;
   /** Only the two authored pickup aircraft, including their relocated or wrecked state. */
@@ -288,6 +290,7 @@ export interface GameStats { distance: number; collisions: number; topSpeed: num
 export interface GameState {
   animalInjury: import('./animal-injuries').AnimalInjuryState;
   animals: import('./animals').AnimalWorldState;
+  nutrition: import('../nutrition').NutritionState;
   wardrobe: import('../clothing-catalog').WardrobeState;
   racing: import('../street-racing-types').StreetRacingState;
   protagonists: ProtagonistState;

@@ -1,5 +1,8 @@
 import { VENUES, venueById, venueDoor, venueEntrance, venueIsLive } from '../venues';
 import type { VenueDefinition, VenueInteraction } from '../venue-types';
+import { foodById, restaurantByVenue } from '../food';
+import { consumeFood, nutritionPurchaseReason } from '../nutrition';
+import { clearAnimalInjury } from './animal-injuries';
 import { betweenJobs } from './safehouse';
 import { cityCanStart } from './city-life';
 import { crimePlayerBusy } from './city-crime';
@@ -158,6 +161,8 @@ export function venueInteractionPrompt(s: GameState, world: WorldDefinition, veh
     : visit.activity === 'dance' ? 'Stop dancing' : item.label;
   if (item.kind === 'listen' && visit.activity === 'listen') return 'Stop listening';
   if (item.kind === 'arcade') return `${item.label} · free timing game`;
+  if ((item.kind === 'food' || item.kind === 'coffee') && restaurantByVenue(venue.id)
+    && (item.cost || item.heal)) return `Browse ${restaurantByVenue(venue.id)!.name} menu`;
   if (item.kind === 'food' || item.kind === 'coffee' || item.kind === 'care') {
     const cost = item.cost ?? 0, amount = Math.ceil(healthAmount(s, item));
     if (!cost && item.heal === 0) return `${item.label} · complimentary`;
@@ -183,6 +188,14 @@ function useActivity(s: GameState, venue: VenueDefinition, item: VenueInteractio
     return;
   }
   if (s.time < visit.cooldownUntil) return;
+  // Reading the menu is free. The paused counter screen submits one validated
+  // dish transaction; holding the world interaction control never buys food.
+  if ((item.kind === 'food' || item.kind === 'coffee') && (item.cost || item.heal)
+    && restaurantByVenue(venue.id)) {
+    visit.activity = null; visit.activityTime = 0; visit.arcade = undefined;
+    hooks.emit('restaurant_open', { ref: venue.id });
+    return;
+  }
   visit.cooldownUntil = s.time + .4;
   if (visit.arcade) {
     const meter = venueArcadeMeter(s)!;
@@ -222,6 +235,44 @@ function useActivity(s: GameState, venue: VenueDefinition, item: VenueInteractio
     return;
   }
   feedback(s, hooks, item.text);
+}
+
+/** The menu can preview anywhere, but money changes hands only at its live counter. */
+export function restaurantServiceReason(s: GameState, venueId: string): string | null {
+  const venue = venueById(venueId);
+  if (!venue || !restaurantByVenue(venueId) || s.venue?.venueId !== venueId)
+    return 'Visit the restaurant counter to place an order.';
+  if (s.player.health <= 0 || s.recoveryTimer > 0) return 'Wait until recovery is complete.';
+  if (s.wanted.phase !== 'clear') return 'Lose the pursuit before placing an order.';
+  if (s.holdups.active || s.holdups.pending) return 'Service is suspended. Leave through the marked exit.';
+  const action = indoorAction(s);
+  if (!action || action.kind !== 'activity' || !['food', 'coffee'].includes(action.item.kind)
+    || !(action.item.cost || action.item.heal)) return 'Walk up to the service counter to order.';
+  return venueEntryReason(s, venue);
+}
+
+/** Cash, healing, fullness and calories share one checkpoint transaction. */
+export function purchaseRestaurantFood(s: GameState, venueId: string, foodId: string, hooks: VenueHooks): { ok: boolean; message: string } {
+  const food = foodById(venueId, foodId);
+  const reason = restaurantServiceReason(s, venueId)
+    ?? (!food ? 'That dish is not on this menu.' : null)
+    ?? (food ? nutritionPurchaseReason(s, food) : null)
+    ?? (food && s.player.cash < food.price ? `You need $${food.price} for ${food.name.toLowerCase()}. No charge.` : null)
+    ?? (!hooks.canCapture() ? 'Finish the current job before ordering. No charge.' : null);
+  if (reason || !food) return { ok: false, message: reason ?? 'That dish is unavailable.' };
+  if (!consumeFood(s, food)) return { ok: false, message: nutritionPurchaseReason(s, food) ?? 'This order is unavailable. No charge.' };
+  const restored = Math.max(0, Math.min(100 - s.player.health, food.heal));
+  s.player.cash -= food.price;
+  s.player.health = Math.min(100, s.player.health + restored);
+  // Interior frames do not tick wildlife injuries; commit ordinary healing
+  // before the receipt is saved so reloading cannot restore the treated wound.
+  if (restored > .1) clearAnimalInjury(s);
+  s.venue!.activity = null; s.venue!.activityTime = 0;
+  s.venue!.cooldownUntil = s.time + .6;
+  const message = `${food.name} · $${food.price} · ${restored > 0 ? `+${Math.ceil(restored)} health` : 'Health already full'} · ${food.calories} cal`;
+  hooks.capture();
+  feedback(s, hooks, message, 'restaurant_purchase', food.price);
+  return { ok: true, message };
 }
 
 /** Returning true consumes the input, including empty floor inside a public room. */

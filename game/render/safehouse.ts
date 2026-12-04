@@ -2,7 +2,8 @@ import * as THREE from 'three';
 import { HOME, FURNITURE as F, garageParkingX } from '../safehouse';
 import type { GameState, Vec2, VehicleSnapshot } from '../core/types';
 import { createVehicleMesh, disposeModel, poseCharacter, poseGaragedVehicle } from './models';
-import { createOutfitCharacter } from './clothing-models';
+import { createOutfitCharacter, applyBodyShape } from './clothing-models';
+import { bodyShape } from '../nutrition';
 import { activeProtagonist } from '../protagonists';
 import { vehicleSpec } from '../vehicle-catalog';
 import { isAmbientVehicle, stableHash } from '../vehicle-paint';
@@ -261,6 +262,7 @@ export class SafehouseInterior {
     const p=s.safehouse.inside!; this.flat.visible=p.room==='flat'; this.garage.visible=!this.flat.visible;
     this.updateCar(s.safehouse.garage);
     this.actor.position.set(p.x,.09,p.z); this.actor.rotation.y=-s.player.heading;
+    applyBodyShape(this.actor, bodyShape(s, protagonist));
     poseCharacter(this.actor,s.time*(s.player.sprinting?11:8),s.player.moving?1:0,s.player.sprinting);
     const aspect=Math.max(.25,width/Math.max(1,height));
     const extent=p.room==='flat'?17.9:13.1;

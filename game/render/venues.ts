@@ -6,7 +6,10 @@ import { VENUES, venueById, venueDoor, venueEntrance, venueIsLive } from '../ven
 import { WORLD } from '../world';
 import { activeProtagonist } from '../protagonists';
 import { worldClock } from '../world-clock';
-import { createOutfitCharacter } from './clothing-models';
+import { createOutfitCharacter, applyBodyShape } from './clothing-models';
+import { bodyShape } from '../nutrition';
+import { restaurantByVenue } from '../food';
+import { venueEntryReason } from '../core/venues';
 import { createCharacterMesh, disposeModel, poseCharacter, type StreetWardrobe } from './models';
 import { frameCamera } from './camera';
 import { VenueBatch, dressVenueProp, disposeVenueGeometry } from './venue-props';
@@ -172,6 +175,7 @@ export class VenueInterior {
     const demanding=active?.venueId===v.id&&s.holdups.active;
     const protagonist=activeProtagonist(s),outfit=s.wardrobe.equipped[protagonist],look=`${protagonist}/${outfit}`;
     if(look!==this.look){disposeModel(this.actor);this.actor=createOutfitCharacter(protagonist,outfit);this.look=look;this.scene.add(this.actor);}
+    applyBodyShape(this.actor,bodyShape(s,protagonist));
     this.actor.position.set(p.x,floorHeight(v,p),p.z);this.actor.rotation.y=-s.player.heading;poseCharacter(this.actor,s.time*(s.player.sprinting?11:8),s.player.moving?1:0,s.player.sprinting);
     if(demanding&&incident){this.actor.rotation.y=-Math.atan2(incident.staffPosition.x-p.x,p.z-incident.staffPosition.z);poseHoldupPlayer(this.actor,reducedMotion?1:demanding.elapsed);}
     else if(p.activity==='dance')poseDancer(this.actor,s.time,.8,reducedMotion);
@@ -245,12 +249,19 @@ export class VenueFrontages {
       // Details are deliberately shallow: the original facade and collision remain authoritative.
       b(0,.05,.64,2.30,.055,1.12,0x5f695c);b(0,.079,1.15,2.16,.015,.07,0xc7b487);for(const x of [-1.07,1.07])b(x,.079,.64,.045,.015,1.07,0xc7b487);
       b(1.91,1.74,.20,.90,.60,.09,0x344c43);b(1.91,2.10,.24,1.02,.09,.30,0x675d47);
-      kit.sign({text:'OPEN',sub:'COME INSIDE',x:1.91,y:1.74,z:.255,w:.81,h:.49,color:0x35544a});kit.sign({text:'WELCOME',x:0,y:.085,z:.65,w:1.69,h:.34,flat:true,color:0x495c4f});kit.finish(root);
+      const restaurant=restaurantByVenue(venue.id),ink=restaurant?venue.palette.accent:0x35544a;
+      kit.sign({text:restaurant?'MENU':'OPEN',sub:restaurant?'FOOD SERVED':'COME INSIDE',x:1.91,y:1.74,z:.255,w:.81,h:.49,color:ink});
+      kit.sign({text:restaurant?'COME IN & EAT':'WELCOME',x:0,y:.085,z:.65,w:1.69,h:.34,flat:true,color:0x495c4f});
+      if(venue.id==='canal-kitchen'||venue.id==='lantern-noodle-bar'){
+        b(0,2.83,.17,4.6,.64,.15,venue.palette.trim);
+        kit.sign({text:venue.name.toUpperCase(),x:0,y:2.83,z:.255,w:4.4,h:.50,color:venue.palette.trim});
+      }
+      kit.finish(root);
       const lamp=new THREE.Mesh(new THREE.BoxGeometry(.63,.055,.17),new THREE.MeshBasicMaterial({color:0xffd99d}));lamp.position.set(1.91,2.04,.27);root.add(lamp);scene.add(root);this.entries.push({root,position,venue,lamp});
     }
   }
   update(s:GameState,focus:Vec2,title:boolean):void{
-    for(const entry of this.entries){entry.root.visible=!title&&Math.hypot(focus.x-entry.position.x,focus.z-entry.position.z)<105;if(entry.root.visible)(entry.lamp.material as THREE.MeshBasicMaterial).color.setHex(entry.venue.liveHours&&venueIsLive(entry.venue,s.time)?entry.venue.palette.accent:0xffd99d);}
+    for(const entry of this.entries){entry.root.visible=!title&&!venueEntryReason(s,entry.venue)&&Math.hypot(focus.x-entry.position.x,focus.z-entry.position.z)<105;if(entry.root.visible)(entry.lamp.material as THREE.MeshBasicMaterial).color.setHex(entry.venue.liveHours&&venueIsLive(entry.venue,s.time)?entry.venue.palette.accent:0xffd99d);}
   }
   dispose():void{for(const entry of this.entries)disposeVenueGeometry(entry.root);this.entries=[];}
 }
