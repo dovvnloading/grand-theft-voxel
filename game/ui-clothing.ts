@@ -43,7 +43,7 @@ export const clothingDialog = `<section id="clothing-screen" class="modal clothi
           <div class="clothing-turn-controls"><button type="button" data-action="clothing-turn-left" aria-label="Rotate outfit left">${sign('left')} TURN</button><span class="clothing-drag-hint">DRAG TO TURN</span><button type="button" data-action="clothing-turn-right" aria-label="Rotate outfit right">TURN ${sign('right')}</button></div>
           <p class="clothing-preview-note" id="clothing-preview-note">Try it on. Decide when you are ready.</p>
         </div>
-        <div class="clothing-story">
+        <div id="clothing-story" class="clothing-story" data-scroll-panel tabindex="0" role="region" aria-label="Outfit details">
           <div class="clothing-story-top"><span class="clothing-story-kicker">THE DETAILS</span><span id="clothing-owned-status" class="clothing-owned-status">IN STORE</span></div>
           <p id="clothing-outfit-description" class="clothing-outfit-description"></p>
           <dl class="clothing-specification"><div><dt>FABRIC</dt><dd id="clothing-fabric"></dd></div><div><dt>CUT &amp; FINISH</dt><dd id="clothing-cut"></dd></div><div><dt>COLORWAY</dt><dd id="clothing-colorway"></dd></div></dl>
@@ -112,7 +112,7 @@ export class ClothingView {
     this.compact = window.matchMedia('(max-width: 760px), (max-height: 540px)').matches;
     this.render(state);
     this.refs['clothing-products'].scrollTop = this.refs['clothing-products'].scrollLeft = 0;
-    this.refs['clothing-inspection-scroll'].scrollTop = 0;
+    this.refs['clothing-inspection-scroll'].scrollTop = this.refs['clothing-story'].scrollTop = 0;
     // Opening can precede the shared screen switch. Draw once it is visible.
     this.previewFrame = window.requestAnimationFrame(() => { this.previewFrame = 0; if (this.state) this.render(this.state); });
   }
@@ -121,7 +121,7 @@ export class ClothingView {
     if (!this.visibleOutfits(state).some(outfit => outfit.id === outfitId)) return;
     const changed = this.selected !== outfitId;
     this.selected = outfitId; this.signature = ''; this.render(state);
-    if (changed) this.refs['clothing-inspection-scroll'].scrollTop = 0;
+    if (changed) this.refs['clothing-inspection-scroll'].scrollTop = this.refs['clothing-story'].scrollTop = 0;
   }
 
   category(category: 'collection' | 'wardrobe', state: GameState): void {
@@ -134,7 +134,7 @@ export class ClothingView {
     }
     this.signature = ''; this.render(state);
     this.refs['clothing-products'].scrollTop = this.refs['clothing-products'].scrollLeft = 0;
-    this.refs['clothing-inspection-scroll'].scrollTop = 0;
+    this.refs['clothing-inspection-scroll'].scrollTop = this.refs['clothing-story'].scrollTop = 0;
     this.rows.get(this.selected)?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
   }
 
@@ -235,7 +235,7 @@ export class ClothingView {
     if (this.refs['clothing-screen'].hidden) return;
     const compact = window.matchMedia('(max-width: 760px), (max-height: 540px)').matches;
     if (compact !== this.compact) {
-      this.refs['clothing-inspection-scroll'].scrollTop = 0;
+      this.refs['clothing-inspection-scroll'].scrollTop = this.refs['clothing-story'].scrollTop = 0;
       this.refs['clothing-screen'].scrollTop = 0;
       this.compact = compact;
       this.rows.get(this.selected)?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
