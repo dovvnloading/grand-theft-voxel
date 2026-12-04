@@ -193,6 +193,12 @@
   .vehicle-subline, .radio-readout, .radio-readout small { font-size: 9px; }
   .location-lockup > div > span { font-size: 9px; }
 }
+@media (max-width: 1100px) {
+  .loadout-hud { grid-template-rows: auto auto auto; min-width: 0; }
+  .loadout-readout small { grid-column: 2 / -1; flex-wrap: wrap; row-gap: 2px; }
+  .loadout-readout b { grid-area: 3 / 1 / 4 / -1; white-space: normal; overflow-wrap: anywhere; }
+  .loadout-count { grid-area: 2 / 2 / 3 / -1; justify-self: start; }
+}
 @media (max-width: 600px) {
   .field-console {
     position: absolute; inset: auto 12px max(12px, env(safe-area-inset-bottom));
@@ -212,7 +218,7 @@
   .field-console .loadout-hud img { width: 28px; height: 24px; }
   .field-console .loadout-hud:not([data-weapon="unarmed"]) { grid-template-columns: 28px minmax(0,1fr) auto; }
   .field-console .loadout-readout b { font-size: 10px; white-space: normal; }
-  .field-console .loadout-count { font-size: 8px; }
+  .field-console .loadout-count { font-size: 10px; }
   .field-console .vehicle-name { grid-area: name; margin: 0; font-size: 9px; }
   .field-console .speed-row { grid-area: speed; gap: 5px; }
   .field-console .engine-tach, .field-console #engine-rpm { display: none; }

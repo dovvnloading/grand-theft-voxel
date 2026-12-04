@@ -77,3 +77,44 @@ The existing input/menu suites passed 24/24, city dressing/street network passed
 TypeScript and the local production application bundle passed. The local bundle omits copying public assets because of workspace disk capacity; it is not a deployment artifact. The unchanged GitHub Pages workflow must perform the complete standard build, source packaging and public deployment.
 
 Final regression and public-release observations are recorded with the pull request. A passing suite establishes the checked behavior, not a universal zero-defect or AAA graphics certification. Rendered coverage must remain explicit, particularly for other rooms, other devices and weather/camera combinations not visited during this pass.
+
+## Deployed review — December 4, 2026
+
+PR #44 merged as `d55eeba644985c29ff3bb012dc2ca30eadd096f7`. The complete standard production build, source archive and Pages deployment succeeded in [run 47425212922](https://github.com/dovvnloading/grand-theft-voxel/actions/runs/47425212922). The visible public browser loaded its matching `index-k3u8WJFR.js` and `index-D35M9Zrf.css` assets.
+
+The final complete regression with the animal/restaurant integration passed **645/645**, with no failures or skipped cases, in **508.66 seconds**. The subsequent exterior roof integration passed all **32 affected existing rendering cases**. The final three restaurant till entries and two support-height adjustments received their focused manual and geometry rehearsals. All **25 tills** and all **seven restaurant healing transactions** passed their stated checks.
+
+### Observed graphics and controls
+
+- Night Market Brass & Iron: rain remains visible on the surrounding streets while the exposed retail floor stays sheltered. Standing directly on the customer side of the clerk exposes the $220 hold-up prompt.
+- Focused Space and Enter taps release without a payout, police report or unintended dodge. Cash remained $54 and wanted level remained zero during these browser checks.
+- The hold-up card remains readable at 601 × 800 and 390 × 844. Its measured content width does not overflow; both layouts retain a 44-pixel-high hold button. Viewport changes require a settled rendered frame before judging the layout.
+- Blue Hour Arcade & Records: the entrance, customer aisle, counter approach, rotated fixtures and $135 hold-up prompt were inspected in the running room. Both Performance and High settings rendered the room successfully.
+- The console contained no captured errors or warnings after the retail and High-quality room checks.
+- Compact review exposed an older locker-card caption/ammunition overlap. [PR #78](https://github.com/dovvnloading/grand-theft-voxel/pull/78) separates those labels into distinct grid rows while retaining the weapon image and full name.
+
+These are actual public-build captures at normal gameplay zoom:
+
+![Night Market retail floor sheltered from surrounding rain, with the clerk-facing hold-up prompt](interior-qa-retail.jpg)
+
+![Blue Hour Arcade counter and room in High graphics with the ready hold-up prompt](interior-qa-arcade.jpg)
+
+### Performance validation remains open
+
+The existing in-game Performance capture exposed poor frame delivery in this review browser. No instrumentation or new checks were added. Each capture ran for approximately 60 active seconds, with every sampled frame reported visible and focused and no pauses.
+
+| Scenario | Viewport | Average FPS | Median frame interval | Mean measured game work |
+| --- | --- | ---: | ---: | ---: |
+| Outdoor Rain, held movement | 1913 × 854 | 2.0 | 533.3 ms | 39.6 ms |
+| Outdoor Rain, passive | 1913 × 854 | 1.9 | 533.3 ms | 39.0 ms |
+| Outdoor Clear, passive | 1913 × 854 | 1.9 | 533.3 ms | 38.2 ms |
+| Retail Rain, compact viewport | 390 × 844 | 1.9 | 533.3 ms | 38.4 ms |
+| Arcade interior, passive | 1913 × 854 | 2.0 | 533.3 ms | 1.6 ms |
+
+The arcade sample draws 19,396 triangles in 11 calls, with stable geometry/texture counts and a 2.0 ms 95th-percentile measured game-work time. Clear weather removes the new rain/snow shader loop from rendering entirely. Reducing viewport pixels by about five times and switching to the much simpler room did not remove the persistent frame cadence.
+
+Source review found no 500/533 ms application render throttle. The measured game-work interval includes simulation, events, saving, audio, rendering submission and UI updates. The 500 ms condition in the capture code updates only its progress label. These observations weigh against the new retail shader or normal scene pixel cost as the dominant cause, but they do not identify which browser scheduling, GPU completion or presentation mechanism is responsible.
+
+**A smooth-frame-rate/AAA performance sign-off is therefore not established by this session.** The low delivery rate is recorded rather than hidden or treated as a passing performance result; a native browser/GPU profile is still needed to identify its cause. The simulation's existing 100 ms-per-callback clamp explains the associated unadvanced simulation time and was not changed to conceal the symptom.
+
+![Existing Performance capture showing the arcade's 1.6 ms mean game work and unresolved 533.3 ms frame delivery](interior-qa-frame-delivery.jpg)
