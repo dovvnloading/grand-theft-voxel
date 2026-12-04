@@ -101,7 +101,8 @@ test('on-foot diagonal input is normalized and interacting is edge-triggered', (
   const world = openWorld(), s = createGame(world); s.vehicles = [activeVehicle(s)!];
   stepGame(s, { ...EMPTY_INPUT, interact: true }, FIXED_STEP, world); assert.equal(s.player.vehicleId, null);
   advance(s, 0.5, { interact: true }, world); assert.equal(s.player.vehicleId, null);
-  const p = { x: s.player.x, z: s.player.z }; advance(s, 1, { moveX: 1, moveZ: 1 }, world);
+  // The starter's body is solid and the exit is on its -x side, so walk the diagonal away from it.
+  const p = { x: s.player.x, z: s.player.z }; advance(s, 1, { moveX: -1, moveZ: 1 }, world);
   assert.ok(Math.abs(Math.hypot(s.player.x - p.x, s.player.z - p.z) - 4.5) < 0.001);
 });
 

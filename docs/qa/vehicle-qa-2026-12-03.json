@@ -1,0 +1,5071 @@
+{
+  "schemaVersion": 1,
+  "status": "passed",
+  "modelCount": 177,
+  "scope": "Deterministic simulation and interaction QA. Does not measure WebGL rendering or browser frame rates.",
+  "roadModels": [
+    {
+      "modelId": "aster-hatch",
+      "forwardDistanceM": 197.175,
+      "forwardSpeedMps": 29,
+      "stoppingDistanceM": 14.485,
+      "stoppingSeconds": 1.05,
+      "reverseSpeedMps": 8,
+      "exitHeadings": 8,
+      "coastingSpeedMps": 6.371,
+      "handbrakeSpeedMps": 2.165,
+      "normalTurnSlipMps": 1.017,
+      "handbrakeTurnSlipMps": 2.948
+    },
+    {
+      "modelId": "aster-city",
+      "forwardDistanceM": 177.422,
+      "forwardSpeedMps": 26,
+      "stoppingDistanceM": 11.774,
+      "stoppingSeconds": 0.95,
+      "reverseSpeedMps": 8,
+      "exitHeadings": 8,
+      "coastingSpeedMps": 6.371,
+      "handbrakeSpeedMps": 2.165,
+      "normalTurnSlipMps": 1.022,
+      "handbrakeTurnSlipMps": 2.951
+    },
+    {
+      "modelId": "finch-120",
+      "forwardDistanceM": 184.971,
+      "forwardSpeedMps": 27,
+      "stoppingDistanceM": 12.652,
+      "stoppingSeconds": 0.983,
+      "reverseSpeedMps": 8,
+      "exitHeadings": 8,
+      "coastingSpeedMps": 6.371,
+      "handbrakeSpeedMps": 2.165,
+      "normalTurnSlipMps": 0.972,
+      "handbrakeTurnSlipMps": 2.95
+    },
+    {
+      "modelId": "lark-runabout",
+      "forwardDistanceM": 169.83,
+      "forwardSpeedMps": 25,
+      "stoppingDistanceM": 10.923,
+      "stoppingSeconds": 0.917,
+      "reverseSpeedMps": 8,
+      "exitHeadings": 8,
+      "coastingSpeedMps": 6.371,
+      "handbrakeSpeedMps": 2.165,
+      "normalTurnSlipMps": 1.024,
+      "handbrakeTurnSlipMps": 2.953
+    },
+    {
+      "modelId": "mica-lx",
+      "forwardDistanceM": 209.219,
+      "forwardSpeedMps": 31,
+      "stoppingDistanceM": 16.418,
+      "stoppingSeconds": 1.117,
+      "reverseSpeedMps": 8,
+      "exitHeadings": 8,
+      "coastingSpeedMps": 6.371,
+      "handbrakeSpeedMps": 2.165,
+      "normalTurnSlipMps": 1.036,
+      "handbrakeTurnSlipMps": 2.945
+    },
+    {
+      "modelId": "orbit-five",
+      "forwardDistanceM": 188.982,
+      "forwardSpeedMps": 28,
+      "stoppingDistanceM": 13.556,
+      "stoppingSeconds": 1.017,
+      "reverseSpeedMps": 8,
+      "exitHeadings": 8,
+      "coastingSpeedMps": 6.371,
+      "handbrakeSpeedMps": 2.165,
+      "normalTurnSlipMps": 1.019,
+      "handbrakeTurnSlipMps": 2.949
+    },
+    {
+      "modelId": "pebble-mini",
+      "forwardDistanceM": 163.321,
+      "forwardSpeedMps": 24,
+      "stoppingDistanceM": 10.099,
+      "stoppingSeconds": 0.883,
+      "reverseSpeedMps": 8,
+      "exitHeadings": 8,
+      "coastingSpeedMps": 6.371,
+      "handbrakeSpeedMps": 2.165,
+      "normalTurnSlipMps": 0.993,
+      "handbrakeTurnSlipMps": 2.927
+    },
+    {
+      "modelId": "brio-club",
+      "forwardDistanceM": 217.951,
+      "forwardSpeedMps": 32,
+      "stoppingDistanceM": 17.419,
+      "stoppingSeconds": 1.15,
+      "reverseSpeedMps": 8,
+      "exitHeadings": 8,
+      "coastingSpeedMps": 6.371,
+      "handbrakeSpeedMps": 2.165,
+      "normalTurnSlipMps": 0.984,
+      "handbrakeTurnSlipMps": 2.944
+    },
+    {
+      "modelId": "comet-si",
+      "forwardDistanceM": 230.844,
+      "forwardSpeedMps": 34,
+      "stoppingDistanceM": 19.49,
+      "stoppingSeconds": 1.2,
+      "reverseSpeedMps": 8,
+      "exitHeadings": 8,
+      "coastingSpeedMps": 6.371,
+      "handbrakeSpeedMps": 2.165,
+      "normalTurnSlipMps": 0.956,
+      "handbrakeTurnSlipMps": 2.943
+    },
+    {
+      "modelId": "knot-deluxe",
+      "forwardDistanceM": 182.22,
+      "forwardSpeedMps": 27,
+      "stoppingDistanceM": 12.652,
+      "stoppingSeconds": 0.983,
+      "reverseSpeedMps": 8,
+      "exitHeadings": 8,
+      "coastingSpeedMps": 6.371,
+      "handbrakeSpeedMps": 2.165,
+      "normalTurnSlipMps": 1.02,
+      "handbrakeTurnSlipMps": 2.95
+    },
+    {
+      "modelId": "crown-regent",
+      "forwardDistanceM": 217.739,
+      "forwardSpeedMps": 34,
+      "stoppingDistanceM": 20.194,
+      "stoppingSeconds": 1.25,
+      "reverseSpeedMps": 8.5,
+      "exitHeadings": 8,
+      "coastingSpeedMps": 6.371,
+      "handbrakeSpeedMps": 2.165,
+      "normalTurnSlipMps": 1.148,
+      "handbrakeTurnSlipMps": 2.956
+    },
+    {
+      "modelId": "crown-envoy",
+      "forwardDistanceM": 209.946,
+      "forwardSpeedMps": 33,
+      "stoppingDistanceM": 19.113,
+      "stoppingSeconds": 1.217,
+      "reverseSpeedMps": 8.5,
+      "exitHeadings": 8,
+      "coastingSpeedMps": 6.371,
+      "handbrakeSpeedMps": 2.165,
+      "normalTurnSlipMps": 1.148,
+      "handbrakeTurnSlipMps": 2.956
+    },
+    {
+      "modelId": "crown-sovereign",
+      "forwardDistanceM": 233.155,
+      "forwardSpeedMps": 37,
+      "stoppingDistanceM": 23.566,
+      "stoppingSeconds": 1.35,
+      "reverseSpeedMps": 8.5,
+      "exitHeadings": 8,
+      "coastingSpeedMps": 6.371,
+      "handbrakeSpeedMps": 2.165,
+      "normalTurnSlipMps": 1.146,
+      "handbrakeTurnSlipMps": 2.955
+    },
+    {
+      "modelId": "harbor-diplomat",
+      "forwardDistanceM": 198.4,
+      "forwardSpeedMps": 31,
+      "stoppingDistanceM": 17.019,
+      "stoppingSeconds": 1.15,
+      "reverseSpeedMps": 8.5,
+      "exitHeadings": 8,
+      "coastingSpeedMps": 6.371,
+      "handbrakeSpeedMps": 2.165,
+      "normalTurnSlipMps": 1.149,
+      "handbrakeTurnSlipMps": 2.956
+    },
+    {
+      "modelId": "marlow-four",
+      "forwardDistanceM": 197.739,
+      "forwardSpeedMps": 30,
+      "stoppingDistanceM": 16.008,
+      "stoppingSeconds": 1.117,
+      "reverseSpeedMps": 8.5,
+      "exitHeadings": 8,
+      "coastingSpeedMps": 6.371,
+      "handbrakeSpeedMps": 2.165,
+      "normalTurnSlipMps": 1.15,
+      "handbrakeTurnSlipMps": 2.957
+    },
+    {
+      "modelId": "vesper-fleetline",
+      "forwardDistanceM": 206.622,
+      "forwardSpeedMps": 32,
+      "stoppingDistanceM": 18.055,
+      "stoppingSeconds": 1.183,
+      "reverseSpeedMps": 8.5,
+      "exitHeadings": 8,
+      "coastingSpeedMps": 6.371,
+      "handbrakeSpeedMps": 2.165,
+      "normalTurnSlipMps": 1.149,
+      "handbrakeTurnSlipMps": 2.956
+    },
+    {
+      "modelId": "sterling-sable",
+      "forwardDistanceM": 243.109,
+      "forwardSpeedMps": 38,
+      "stoppingDistanceM": 24.73,
+      "stoppingSeconds": 1.383,
+      "reverseSpeedMps": 8.5,
+      "exitHeadings": 8,
+      "coastingSpeedMps": 6.371,
+      "handbrakeSpeedMps": 2.165,
+      "normalTurnSlipMps": 1.145,
+      "handbrakeTurnSlipMps": 2.955
+    },
+    {
+      "modelId": "alder-executive",
+      "forwardDistanceM": 231.206,
+      "forwardSpeedMps": 36,
+      "stoppingDistanceM": 22.421,
+      "stoppingSeconds": 1.317,
+      "reverseSpeedMps": 8.5,
+      "exitHeadings": 8,
+      "coastingSpeedMps": 6.371,
+      "handbrakeSpeedMps": 2.165,
+      "normalTurnSlipMps": 1.067,
+      "handbrakeTurnSlipMps": 2.955
+    },
+    {
+      "modelId": "meridian-240",
+      "forwardDistanceM": 216.387,
+      "forwardSpeedMps": 33,
+      "stoppingDistanceM": 19.113,
+      "stoppingSeconds": 1.217,
+      "reverseSpeedMps": 8.5,
+      "exitHeadings": 8,
+      "coastingSpeedMps": 6.371,
+      "handbrakeSpeedMps": 2.165,
+      "normalTurnSlipMps": 1.148,
+      "handbrakeTurnSlipMps": 2.956
+    },
+    {
+      "modelId": "roan-classic",
+      "forwardDistanceM": 178.409,
+      "forwardSpeedMps": 28,
+      "stoppingDistanceM": 14.06,
+      "stoppingSeconds": 1.05,
+      "reverseSpeedMps": 8.5,
+      "exitHeadings": 8,
+      "coastingSpeedMps": 6.371,
+      "handbrakeSpeedMps": 2.165,
+      "normalTurnSlipMps": 1.248,
+      "handbrakeTurnSlipMps": 2.957
+    },
+    {
+      "modelId": "fable-s",
+      "forwardDistanceM": 230.983,
+      "forwardSpeedMps": 35,
+      "stoppingDistanceM": 21.297,
+      "stoppingSeconds": 1.283,
+      "reverseSpeedMps": 8.5,
+      "exitHeadings": 8,
+      "coastingSpeedMps": 6.371,
+      "handbrakeSpeedMps": 2.165,
+      "normalTurnSlipMps": 1.059,
+      "handbrakeTurnSlipMps": 2.955
+    },
+    {
+      "modelId": "senator-v8",
+      "forwardDistanceM": 251.263,
+      "forwardSpeedMps": 39,
+      "stoppingDistanceM": 25.912,
+      "stoppingSeconds": 1.417,
+      "reverseSpeedMps": 8.5,
+      "exitHeadings": 8,
+      "coastingSpeedMps": 6.371,
+      "handbrakeSpeedMps": 2.165,
+      "normalTurnSlipMps": 1.145,
+      "handbrakeTurnSlipMps": 2.954
+    },
+    {
+      "modelId": "aster-estate",
+      "forwardDistanceM": 192.102,
+      "forwardSpeedMps": 29,
+      "stoppingDistanceM": 15.021,
+      "stoppingSeconds": 1.083,
+      "reverseSpeedMps": 8,
+      "exitHeadings": 8,
+      "coastingSpeedMps": 6.371,
+      "handbrakeSpeedMps": 2.165,
+      "normalTurnSlipMps": 1.087,
+      "handbrakeTurnSlipMps": 2.951
+    },
+    {
+      "modelId": "harbor-longroof",
+      "forwardDistanceM": 192.087,
+      "forwardSpeedMps": 30,
+      "stoppingDistanceM": 16.008,
+      "stoppingSeconds": 1.117,
+      "reverseSpeedMps": 8,
+      "exitHeadings": 8,
+      "coastingSpeedMps": 6.371,
+      "handbrakeSpeedMps": 2.165,
+      "normalTurnSlipMps": 1.086,
+      "handbrakeTurnSlipMps": 2.951
+    },
+    {
+      "modelId": "meridian-touring",
+      "forwardDistanceM": 220.118,
+      "forwardSpeedMps": 34,
+      "stoppingDistanceM": 20.194,
+      "stoppingSeconds": 1.25,
+      "reverseSpeedMps": 8,
+      "exitHeadings": 8,
+      "coastingSpeedMps": 6.371,
+      "handbrakeSpeedMps": 2.165,
+      "normalTurnSlipMps": 1.022,
+      "handbrakeTurnSlipMps": 2.951
+    },
+    {
+      "modelId": "roan-family",
+      "forwardDistanceM": 172.557,
+      "forwardSpeedMps": 27,
+      "stoppingDistanceM": 13.124,
+      "stoppingSeconds": 1.017,
+      "reverseSpeedMps": 8,
+      "exitHeadings": 8,
+      "coastingSpeedMps": 6.371,
+      "handbrakeSpeedMps": 2.165,
+      "normalTurnSlipMps": 1.087,
+      "handbrakeTurnSlipMps": 2.951
+    },
+    {
+      "modelId": "alder-country",
+      "forwardDistanceM": 214.278,
+      "forwardSpeedMps": 33,
+      "stoppingDistanceM": 19.113,
+      "stoppingSeconds": 1.217,
+      "reverseSpeedMps": 8,
+      "exitHeadings": 8,
+      "coastingSpeedMps": 6.371,
+      "handbrakeSpeedMps": 2.165,
+      "normalTurnSlipMps": 1.085,
+      "handbrakeTurnSlipMps": 2.951
+    },
+    {
+      "modelId": "union-traveller",
+      "forwardDistanceM": 181.286,
+      "forwardSpeedMps": 28,
+      "stoppingDistanceM": 14.06,
+      "stoppingSeconds": 1.05,
+      "reverseSpeedMps": 8,
+      "exitHeadings": 8,
+      "coastingSpeedMps": 6.371,
+      "handbrakeSpeedMps": 2.165,
+      "normalTurnSlipMps": 1.087,
+      "handbrakeTurnSlipMps": 2.951
+    },
+    {
+      "modelId": "fable-trek",
+      "forwardDistanceM": 227.287,
+      "forwardSpeedMps": 35,
+      "stoppingDistanceM": 21.297,
+      "stoppingSeconds": 1.283,
+      "reverseSpeedMps": 8,
+      "exitHeadings": 8,
+      "coastingSpeedMps": 6.371,
+      "handbrakeSpeedMps": 2.165,
+      "normalTurnSlipMps": 0.997,
+      "handbrakeTurnSlipMps": 2.95
+    },
+    {
+      "modelId": "crown-wagon",
+      "forwardDistanceM": 203.674,
+      "forwardSpeedMps": 32,
+      "stoppingDistanceM": 18.055,
+      "stoppingSeconds": 1.183,
+      "reverseSpeedMps": 8,
+      "exitHeadings": 8,
+      "coastingSpeedMps": 6.371,
+      "handbrakeSpeedMps": 2.165,
+      "normalTurnSlipMps": 1.086,
+      "handbrakeTurnSlipMps": 2.951
+    },
+    {
+      "modelId": "vandal-gt",
+      "forwardDistanceM": 267.855,
+      "forwardSpeedMps": 40,
+      "stoppingDistanceM": 25.341,
+      "stoppingSeconds": 1.35,
+      "reverseSpeedMps": 10,
+      "exitHeadings": 8,
+      "coastingSpeedMps": 6.371,
+      "handbrakeSpeedMps": 2.165,
+      "normalTurnSlipMps": 1.319,
+      "handbrakeTurnSlipMps": 2.956
+    },
+    {
+      "modelId": "vandal-sport",
+      "forwardDistanceM": 248.205,
+      "forwardSpeedMps": 37,
+      "stoppingDistanceM": 22,
+      "stoppingSeconds": 1.25,
+      "reverseSpeedMps": 10,
+      "exitHeadings": 8,
+      "coastingSpeedMps": 6.371,
+      "handbrakeSpeedMps": 2.165,
+      "normalTurnSlipMps": 1.181,
+      "handbrakeTurnSlipMps": 2.958
+    },
+    {
+      "modelId": "revere-ss",
+      "forwardDistanceM": 273.473,
+      "forwardSpeedMps": 41,
+      "stoppingDistanceM": 28.333,
+      "stoppingSeconds": 1.467,
+      "reverseSpeedMps": 9,
+      "exitHeadings": 8,
+      "coastingSpeedMps": 6.371,
+      "handbrakeSpeedMps": 2.165,
+      "normalTurnSlipMps": 1.446,
+      "handbrakeTurnSlipMps": 2.946
+    },
+    {
+      "modelId": "outlaw-350",
+      "forwardDistanceM": 270.965,
+      "forwardSpeedMps": 40,
+      "stoppingDistanceM": 27.113,
+      "stoppingSeconds": 1.433,
+      "reverseSpeedMps": 9,
+      "exitHeadings": 8,
+      "coastingSpeedMps": 6.371,
+      "handbrakeSpeedMps": 2.165,
+      "normalTurnSlipMps": 1.486,
+      "handbrakeTurnSlipMps": 2.946
+    },
+    {
+      "modelId": "cinder-fastback",
+      "forwardDistanceM": 256.139,
+      "forwardSpeedMps": 38,
+      "stoppingDistanceM": 24.73,
+      "stoppingSeconds": 1.383,
+      "reverseSpeedMps": 9,
+      "exitHeadings": 8,
+      "coastingSpeedMps": 6.371,
+      "handbrakeSpeedMps": 2.165,
+      "normalTurnSlipMps": 1.448,
+      "handbrakeTurnSlipMps": 2.946
+    },
+    {
+      "modelId": "sabre-six",
+      "forwardDistanceM": 235.468,
+      "forwardSpeedMps": 35,
+      "stoppingDistanceM": 19.87,
+      "stoppingSeconds": 1.2,
+      "reverseSpeedMps": 10,
+      "exitHeadings": 8,
+      "coastingSpeedMps": 6.371,
+      "handbrakeSpeedMps": 2.165,
+      "normalTurnSlipMps": 1.218,
+      "handbrakeTurnSlipMps": 2.959
+    },
+    {
+      "modelId": "meridian-gt",
+      "forwardDistanceM": 261.535,
+      "forwardSpeedMps": 39,
+      "stoppingDistanceM": 24.209,
+      "stoppingSeconds": 1.317,
+      "reverseSpeedMps": 10,
+      "exitHeadings": 8,
+      "coastingSpeedMps": 6.371,
+      "handbrakeSpeedMps": 2.165,
+      "normalTurnSlipMps": 1.117,
+      "handbrakeTurnSlipMps": 2.957
+    },
+    {
+      "modelId": "marlow-coupe",
+      "forwardDistanceM": 219.755,
+      "forwardSpeedMps": 33,
+      "stoppingDistanceM": 17.82,
+      "stoppingSeconds": 1.133,
+      "reverseSpeedMps": 10,
+      "exitHeadings": 8,
+      "coastingSpeedMps": 6.371,
+      "handbrakeSpeedMps": 2.165,
+      "normalTurnSlipMps": 1.329,
+      "handbrakeTurnSlipMps": 2.96
+    },
+    {
+      "modelId": "roan-hardtop",
+      "forwardDistanceM": 221.01,
+      "forwardSpeedMps": 34,
+      "stoppingDistanceM": 20.194,
+      "stoppingSeconds": 1.25,
+      "reverseSpeedMps": 9,
+      "exitHeadings": 8,
+      "coastingSpeedMps": 6.371,
+      "handbrakeSpeedMps": 2.165,
+      "normalTurnSlipMps": 1.451,
+      "handbrakeTurnSlipMps": 2.946
+    },
+    {
+      "modelId": "bandit-rt",
+      "forwardDistanceM": 282.421,
+      "forwardSpeedMps": 42,
+      "stoppingDistanceM": 29.569,
+      "stoppingSeconds": 1.5,
+      "reverseSpeedMps": 9,
+      "exitHeadings": 8,
+      "coastingSpeedMps": 6.371,
+      "handbrakeSpeedMps": 2.165,
+      "normalTurnSlipMps": 1.505,
+      "handbrakeTurnSlipMps": 2.946
+    },
+    {
+      "modelId": "nova-club",
+      "forwardDistanceM": 241.844,
+      "forwardSpeedMps": 36,
+      "stoppingDistanceM": 20.925,
+      "stoppingSeconds": 1.233,
+      "reverseSpeedMps": 10,
+      "exitHeadings": 8,
+      "coastingSpeedMps": 6.371,
+      "handbrakeSpeedMps": 2.165,
+      "normalTurnSlipMps": 1.324,
+      "handbrakeTurnSlipMps": 2.958
+    },
+    {
+      "modelId": "copperhead",
+      "forwardDistanceM": 262.178,
+      "forwardSpeedMps": 39,
+      "stoppingDistanceM": 25.912,
+      "stoppingSeconds": 1.417,
+      "reverseSpeedMps": 9,
+      "exitHeadings": 8,
+      "coastingSpeedMps": 6.371,
+      "handbrakeSpeedMps": 2.165,
+      "normalTurnSlipMps": 1.359,
+      "handbrakeTurnSlipMps": 2.946
+    },
+    {
+      "modelId": "kestrel-rs",
+      "forwardDistanceM": 294.997,
+      "forwardSpeedMps": 44,
+      "stoppingDistanceM": 27.397,
+      "stoppingSeconds": 1.317,
+      "reverseSpeedMps": 10,
+      "exitHeadings": 8,
+      "coastingSpeedMps": 6.371,
+      "handbrakeSpeedMps": 2.165,
+      "normalTurnSlipMps": 1.05,
+      "handbrakeTurnSlipMps": 2.95
+    },
+    {
+      "modelId": "falcon-turbo",
+      "forwardDistanceM": 308.828,
+      "forwardSpeedMps": 46,
+      "stoppingDistanceM": 29.649,
+      "stoppingSeconds": 1.383,
+      "reverseSpeedMps": 10,
+      "exitHeadings": 8,
+      "coastingSpeedMps": 6.371,
+      "handbrakeSpeedMps": 2.165,
+      "normalTurnSlipMps": 1.074,
+      "handbrakeTurnSlipMps": 2.949
+    },
+    {
+      "modelId": "vireo-targa",
+      "forwardDistanceM": 288.719,
+      "forwardSpeedMps": 43,
+      "stoppingDistanceM": 27.089,
+      "stoppingSeconds": 1.333,
+      "reverseSpeedMps": 9.5,
+      "exitHeadings": 8,
+      "coastingSpeedMps": 6.371,
+      "handbrakeSpeedMps": 2.165,
+      "normalTurnSlipMps": 1.003,
+      "handbrakeTurnSlipMps": 2.944
+    },
+    {
+      "modelId": "radian-sport",
+      "forwardDistanceM": 301.255,
+      "forwardSpeedMps": 45,
+      "stoppingDistanceM": 28.517,
+      "stoppingSeconds": 1.35,
+      "reverseSpeedMps": 10,
+      "exitHeadings": 8,
+      "coastingSpeedMps": 6.371,
+      "handbrakeSpeedMps": 2.165,
+      "normalTurnSlipMps": 0.975,
+      "handbrakeTurnSlipMps": 2.95
+    },
+    {
+      "modelId": "solstice",
+      "forwardDistanceM": 274.492,
+      "forwardSpeedMps": 41,
+      "stoppingDistanceM": 24.869,
+      "stoppingSeconds": 1.283,
+      "reverseSpeedMps": 9.5,
+      "exitHeadings": 8,
+      "coastingSpeedMps": 6.371,
+      "handbrakeSpeedMps": 2.165,
+      "normalTurnSlipMps": 1.005,
+      "handbrakeTurnSlipMps": 2.945
+    },
+    {
+      "modelId": "mariner-spider",
+      "forwardDistanceM": 259.499,
+      "forwardSpeedMps": 39,
+      "stoppingDistanceM": 22.715,
+      "stoppingSeconds": 1.233,
+      "reverseSpeedMps": 9.5,
+      "exitHeadings": 8,
+      "coastingSpeedMps": 6.371,
+      "handbrakeSpeedMps": 2.165,
+      "normalTurnSlipMps": 1.007,
+      "handbrakeTurnSlipMps": 2.947
+    },
+    {
+      "modelId": "comet-r",
+      "forwardDistanceM": 282.737,
+      "forwardSpeedMps": 42,
+      "stoppingDistanceM": 25.203,
+      "stoppingSeconds": 1.267,
+      "reverseSpeedMps": 10,
+      "exitHeadings": 8,
+      "coastingSpeedMps": 6.371,
+      "handbrakeSpeedMps": 2.165,
+      "normalTurnSlipMps": 1.051,
+      "handbrakeTurnSlipMps": 2.951
+    },
+    {
+      "modelId": "zenith-8",
+      "forwardDistanceM": 320.94,
+      "forwardSpeedMps": 48,
+      "stoppingDistanceM": 31.956,
+      "stoppingSeconds": 1.417,
+      "reverseSpeedMps": 10,
+      "exitHeadings": 8,
+      "coastingSpeedMps": 6.371,
+      "handbrakeSpeedMps": 2.165,
+      "normalTurnSlipMps": 1.047,
+      "handbrakeTurnSlipMps": 2.949
+    },
+    {
+      "modelId": "revere-open",
+      "forwardDistanceM": 247.213,
+      "forwardSpeedMps": 37,
+      "stoppingDistanceM": 20.629,
+      "stoppingSeconds": 1.183,
+      "reverseSpeedMps": 9.5,
+      "exitHeadings": 8,
+      "coastingSpeedMps": 6.371,
+      "handbrakeSpeedMps": 2.165,
+      "normalTurnSlipMps": 1.209,
+      "handbrakeTurnSlipMps": 2.948
+    },
+    {
+      "modelId": "lark-roadster",
+      "forwardDistanceM": 243.676,
+      "forwardSpeedMps": 36,
+      "stoppingDistanceM": 19.615,
+      "stoppingSeconds": 1.15,
+      "reverseSpeedMps": 9.5,
+      "exitHeadings": 8,
+      "coastingSpeedMps": 6.371,
+      "handbrakeSpeedMps": 2.165,
+      "normalTurnSlipMps": 1.01,
+      "handbrakeTurnSlipMps": 2.949
+    },
+    {
+      "modelId": "trailhound",
+      "forwardDistanceM": 193.985,
+      "forwardSpeedMps": 30,
+      "stoppingDistanceM": 16.008,
+      "stoppingSeconds": 1.117,
+      "reverseSpeedMps": 7.5,
+      "exitHeadings": 8,
+      "coastingSpeedMps": 6.371,
+      "handbrakeSpeedMps": 2.165,
+      "normalTurnSlipMps": 1.071,
+      "handbrakeTurnSlipMps": 2.941
+    },
+    {
+      "modelId": "ridgeback",
+      "forwardDistanceM": 205.679,
+      "forwardSpeedMps": 32,
+      "stoppingDistanceM": 18.055,
+      "stoppingSeconds": 1.183,
+      "reverseSpeedMps": 7.5,
+      "exitHeadings": 8,
+      "coastingSpeedMps": 6.371,
+      "handbrakeSpeedMps": 2.165,
+      "normalTurnSlipMps": 1.025,
+      "handbrakeTurnSlipMps": 2.941
+    },
+    {
+      "modelId": "summit-xl",
+      "forwardDistanceM": 211.475,
+      "forwardSpeedMps": 33,
+      "stoppingDistanceM": 19.113,
+      "stoppingSeconds": 1.217,
+      "reverseSpeedMps": 7.5,
+      "exitHeadings": 8,
+      "coastingSpeedMps": 6.371,
+      "handbrakeSpeedMps": 2.165,
+      "normalTurnSlipMps": 1.071,
+      "handbrakeTurnSlipMps": 2.941
+    },
+    {
+      "modelId": "bramble-4x4",
+      "forwardDistanceM": 178.191,
+      "forwardSpeedMps": 27,
+      "stoppingDistanceM": 13.124,
+      "stoppingSeconds": 1.017,
+      "reverseSpeedMps": 7.5,
+      "exitHeadings": 8,
+      "coastingSpeedMps": 6.371,
+      "handbrakeSpeedMps": 2.165,
+      "normalTurnSlipMps": 1.082,
+      "handbrakeTurnSlipMps": 2.96
+    },
+    {
+      "modelId": "alder-overland",
+      "forwardDistanceM": 217.739,
+      "forwardSpeedMps": 34,
+      "stoppingDistanceM": 20.194,
+      "stoppingSeconds": 1.25,
+      "reverseSpeedMps": 7.5,
+      "exitHeadings": 8,
+      "coastingSpeedMps": 6.371,
+      "handbrakeSpeedMps": 2.165,
+      "normalTurnSlipMps": 1.071,
+      "handbrakeTurnSlipMps": 2.941
+    },
+    {
+      "modelId": "mesa-sport",
+      "forwardDistanceM": 225.452,
+      "forwardSpeedMps": 35,
+      "stoppingDistanceM": 21.297,
+      "stoppingSeconds": 1.283,
+      "reverseSpeedMps": 7.5,
+      "exitHeadings": 8,
+      "coastingSpeedMps": 6.371,
+      "handbrakeSpeedMps": 2.165,
+      "normalTurnSlipMps": 1.081,
+      "handbrakeTurnSlipMps": 2.941
+    },
+    {
+      "modelId": "grit-scout",
+      "forwardDistanceM": 168.969,
+      "forwardSpeedMps": 26,
+      "stoppingDistanceM": 12.216,
+      "stoppingSeconds": 0.983,
+      "reverseSpeedMps": 7.5,
+      "exitHeadings": 8,
+      "coastingSpeedMps": 6.371,
+      "handbrakeSpeedMps": 2.165,
+      "normalTurnSlipMps": 1.071,
+      "handbrakeTurnSlipMps": 2.94
+    },
+    {
+      "modelId": "northstar",
+      "forwardDistanceM": 200.311,
+      "forwardSpeedMps": 31,
+      "stoppingDistanceM": 17.019,
+      "stoppingSeconds": 1.15,
+      "reverseSpeedMps": 7.5,
+      "exitHeadings": 8,
+      "coastingSpeedMps": 6.371,
+      "handbrakeSpeedMps": 2.165,
+      "normalTurnSlipMps": 1.071,
+      "handbrakeTurnSlipMps": 2.941
+    },
+    {
+      "modelId": "union-half-ton",
+      "forwardDistanceM": 190.194,
+      "forwardSpeedMps": 29,
+      "stoppingDistanceM": 15.598,
+      "stoppingSeconds": 1.133,
+      "reverseSpeedMps": 7.5,
+      "exitHeadings": 8,
+      "coastingSpeedMps": 6.371,
+      "handbrakeSpeedMps": 2.165,
+      "normalTurnSlipMps": 1.226,
+      "handbrakeTurnSlipMps": 2.93
+    },
+    {
+      "modelId": "workhorse",
+      "forwardDistanceM": 176.21,
+      "forwardSpeedMps": 27,
+      "stoppingDistanceM": 13.632,
+      "stoppingSeconds": 1.05,
+      "reverseSpeedMps": 7.5,
+      "exitHeadings": 8,
+      "coastingSpeedMps": 6.371,
+      "handbrakeSpeedMps": 2.165,
+      "normalTurnSlipMps": 1.226,
+      "handbrakeTurnSlipMps": 2.929
+    },
+    {
+      "modelId": "longhorn",
+      "forwardDistanceM": 202.077,
+      "forwardSpeedMps": 31,
+      "stoppingDistanceM": 17.666,
+      "stoppingSeconds": 1.2,
+      "reverseSpeedMps": 7.5,
+      "exitHeadings": 8,
+      "coastingSpeedMps": 6.371,
+      "handbrakeSpeedMps": 2.165,
+      "normalTurnSlipMps": 1.225,
+      "handbrakeTurnSlipMps": 2.931
+    },
+    {
+      "modelId": "mesa-pickup",
+      "forwardDistanceM": 209.246,
+      "forwardSpeedMps": 32,
+      "stoppingDistanceM": 18.738,
+      "stoppingSeconds": 1.233,
+      "reverseSpeedMps": 7.5,
+      "exitHeadings": 8,
+      "coastingSpeedMps": 6.371,
+      "handbrakeSpeedMps": 2.165,
+      "normalTurnSlipMps": 1.225,
+      "handbrakeTurnSlipMps": 2.931
+    },
+    {
+      "modelId": "ridgeback-crew",
+      "forwardDistanceM": 196.151,
+      "forwardSpeedMps": 30,
+      "stoppingDistanceM": 16.62,
+      "stoppingSeconds": 1.167,
+      "reverseSpeedMps": 7.5,
+      "exitHeadings": 8,
+      "coastingSpeedMps": 6.371,
+      "handbrakeSpeedMps": 2.165,
+      "normalTurnSlipMps": 1.226,
+      "handbrakeTurnSlipMps": 2.931
+    },
+    {
+      "modelId": "bramble-ute",
+      "forwardDistanceM": 184.592,
+      "forwardSpeedMps": 28,
+      "stoppingDistanceM": 14.602,
+      "stoppingSeconds": 1.1,
+      "reverseSpeedMps": 7.5,
+      "exitHeadings": 8,
+      "coastingSpeedMps": 6.371,
+      "handbrakeSpeedMps": 2.165,
+      "normalTurnSlipMps": 1.226,
+      "handbrakeTurnSlipMps": 2.93
+    },
+    {
+      "modelId": "sundog",
+      "forwardDistanceM": 216.387,
+      "forwardSpeedMps": 33,
+      "stoppingDistanceM": 19.833,
+      "stoppingSeconds": 1.267,
+      "reverseSpeedMps": 7.5,
+      "exitHeadings": 8,
+      "coastingSpeedMps": 6.371,
+      "handbrakeSpeedMps": 2.165,
+      "normalTurnSlipMps": 1.296,
+      "handbrakeTurnSlipMps": 2.931
+    },
+    {
+      "modelId": "ironwood",
+      "forwardDistanceM": 168.084,
+      "forwardSpeedMps": 26,
+      "stoppingDistanceM": 12.691,
+      "stoppingSeconds": 1.017,
+      "reverseSpeedMps": 7.5,
+      "exitHeadings": 8,
+      "coastingSpeedMps": 6.371,
+      "handbrakeSpeedMps": 2.165,
+      "normalTurnSlipMps": 1.226,
+      "handbrakeTurnSlipMps": 2.929
+    },
+    {
+      "modelId": "union-panel",
+      "forwardDistanceM": 161.233,
+      "forwardSpeedMps": 25,
+      "stoppingDistanceM": 12.777,
+      "stoppingSeconds": 1.067,
+      "reverseSpeedMps": 7,
+      "exitHeadings": 8,
+      "coastingSpeedMps": 6.371,
+      "handbrakeSpeedMps": 2.165,
+      "normalTurnSlipMps": 1.128,
+      "handbrakeTurnSlipMps": 2.872
+    },
+    {
+      "modelId": "union-family",
+      "forwardDistanceM": 173.533,
+      "forwardSpeedMps": 27,
+      "stoppingDistanceM": 14.183,
+      "stoppingSeconds": 1.1,
+      "reverseSpeedMps": 6.5,
+      "exitHeadings": 8,
+      "coastingSpeedMps": 6.371,
+      "handbrakeSpeedMps": 2.165,
+      "normalTurnSlipMps": 1.075,
+      "handbrakeTurnSlipMps": 2.822
+    },
+    {
+      "modelId": "harbor-shuttle",
+      "forwardDistanceM": 165.679,
+      "forwardSpeedMps": 26,
+      "stoppingDistanceM": 13.206,
+      "stoppingSeconds": 1.067,
+      "reverseSpeedMps": 6.5,
+      "exitHeadings": 8,
+      "coastingSpeedMps": 6.371,
+      "handbrakeSpeedMps": 2.165,
+      "normalTurnSlipMps": 1.073,
+      "handbrakeTurnSlipMps": 2.82
+    },
+    {
+      "modelId": "alder-voyager",
+      "forwardDistanceM": 190.553,
+      "forwardSpeedMps": 30,
+      "stoppingDistanceM": 17.279,
+      "stoppingSeconds": 1.217,
+      "reverseSpeedMps": 6.5,
+      "exitHeadings": 8,
+      "coastingSpeedMps": 6.371,
+      "handbrakeSpeedMps": 2.165,
+      "normalTurnSlipMps": 1.079,
+      "handbrakeTurnSlipMps": 2.827
+    },
+    {
+      "modelId": "roam-camper",
+      "forwardDistanceM": 151.295,
+      "forwardSpeedMps": 24,
+      "stoppingDistanceM": 11.822,
+      "stoppingSeconds": 1.033,
+      "reverseSpeedMps": 7,
+      "exitHeadings": 8,
+      "coastingSpeedMps": 6.371,
+      "handbrakeSpeedMps": 2.165,
+      "normalTurnSlipMps": 1.127,
+      "handbrakeTurnSlipMps": 2.87
+    },
+    {
+      "modelId": "union-window",
+      "forwardDistanceM": 159.291,
+      "forwardSpeedMps": 25,
+      "stoppingDistanceM": 12.257,
+      "stoppingSeconds": 1.017,
+      "reverseSpeedMps": 6.5,
+      "exitHeadings": 8,
+      "coastingSpeedMps": 6.371,
+      "handbrakeSpeedMps": 2.165,
+      "normalTurnSlipMps": 1.071,
+      "handbrakeTurnSlipMps": 2.818
+    },
+    {
+      "modelId": "wren-50",
+      "forwardDistanceM": 144.217,
+      "forwardSpeedMps": 21,
+      "stoppingDistanceM": 8.77,
+      "stoppingSeconds": 0.867,
+      "reverseSpeedMps": 3,
+      "exitHeadings": 8,
+      "coastingSpeedMps": 6.371,
+      "handbrakeSpeedMps": 2.165,
+      "normalTurnSlipMps": 0.926,
+      "handbrakeTurnSlipMps": 2.901
+    },
+    {
+      "modelId": "wren-125",
+      "forwardDistanceM": 179.4,
+      "forwardSpeedMps": 26,
+      "stoppingDistanceM": 13.206,
+      "stoppingSeconds": 1.067,
+      "reverseSpeedMps": 3,
+      "exitHeadings": 8,
+      "coastingSpeedMps": 6.371,
+      "handbrakeSpeedMps": 2.165,
+      "normalTurnSlipMps": 0.908,
+      "handbrakeTurnSlipMps": 2.89
+    },
+    {
+      "modelId": "parcel-scooter",
+      "forwardDistanceM": 157.827,
+      "forwardSpeedMps": 23,
+      "stoppingDistanceM": 10.451,
+      "stoppingSeconds": 0.95,
+      "reverseSpeedMps": 3,
+      "exitHeadings": 8,
+      "coastingSpeedMps": 6.371,
+      "handbrakeSpeedMps": 2.165,
+      "normalTurnSlipMps": 0.918,
+      "handbrakeTurnSlipMps": 2.896
+    },
+    {
+      "modelId": "sparrow-250",
+      "forwardDistanceM": 236.857,
+      "forwardSpeedMps": 34,
+      "stoppingDistanceM": 17.643,
+      "stoppingSeconds": 1.1,
+      "reverseSpeedMps": 4,
+      "exitHeadings": 8,
+      "coastingSpeedMps": 6.371,
+      "handbrakeSpeedMps": 2.165,
+      "normalTurnSlipMps": 1.029,
+      "handbrakeTurnSlipMps": 2.913
+    },
+    {
+      "modelId": "nightrider",
+      "forwardDistanceM": 278.371,
+      "forwardSpeedMps": 40,
+      "stoppingDistanceM": 23.783,
+      "stoppingSeconds": 1.267,
+      "reverseSpeedMps": 4,
+      "exitHeadings": 8,
+      "coastingSpeedMps": 6.371,
+      "handbrakeSpeedMps": 2.165,
+      "normalTurnSlipMps": 1.019,
+      "handbrakeTurnSlipMps": 2.908
+    },
+    {
+      "modelId": "sidewinder",
+      "forwardDistanceM": 312.975,
+      "forwardSpeedMps": 45,
+      "stoppingDistanceM": 29.372,
+      "stoppingSeconds": 1.4,
+      "reverseSpeedMps": 4,
+      "exitHeadings": 8,
+      "coastingSpeedMps": 6.371,
+      "handbrakeSpeedMps": 2.165,
+      "normalTurnSlipMps": 0.942,
+      "handbrakeTurnSlipMps": 2.904
+    },
+    {
+      "modelId": "iron-mule",
+      "forwardDistanceM": 240.209,
+      "forwardSpeedMps": 35,
+      "stoppingDistanceM": 18.619,
+      "stoppingSeconds": 1.117,
+      "reverseSpeedMps": 4,
+      "exitHeadings": 8,
+      "coastingSpeedMps": 6.371,
+      "handbrakeSpeedMps": 2.165,
+      "normalTurnSlipMps": 1.092,
+      "handbrakeTurnSlipMps": 2.912
+    },
+    {
+      "modelId": "trailfox",
+      "forwardDistanceM": 231.999,
+      "forwardSpeedMps": 33,
+      "stoppingDistanceM": 16.688,
+      "stoppingSeconds": 1.067,
+      "reverseSpeedMps": 4,
+      "exitHeadings": 8,
+      "coastingSpeedMps": 6.371,
+      "handbrakeSpeedMps": 2.165,
+      "normalTurnSlipMps": 0.947,
+      "handbrakeTurnSlipMps": 2.914
+    },
+    {
+      "modelId": "regent-cab",
+      "forwardDistanceM": 206.622,
+      "forwardSpeedMps": 32,
+      "stoppingDistanceM": 18.055,
+      "stoppingSeconds": 1.183,
+      "reverseSpeedMps": 8.5,
+      "exitHeadings": 8,
+      "coastingSpeedMps": 6.371,
+      "handbrakeSpeedMps": 2.165,
+      "normalTurnSlipMps": 1.149,
+      "handbrakeTurnSlipMps": 2.956
+    },
+    {
+      "modelId": "fleetline-taxi",
+      "forwardDistanceM": 199.848,
+      "forwardSpeedMps": 31,
+      "stoppingDistanceM": 17.019,
+      "stoppingSeconds": 1.15,
+      "reverseSpeedMps": 8.5,
+      "exitHeadings": 8,
+      "coastingSpeedMps": 6.371,
+      "handbrakeSpeedMps": 2.165,
+      "normalTurnSlipMps": 1.149,
+      "handbrakeTurnSlipMps": 2.956
+    },
+    {
+      "modelId": "union-maxicab",
+      "forwardDistanceM": 173.051,
+      "forwardSpeedMps": 27,
+      "stoppingDistanceM": 14.183,
+      "stoppingSeconds": 1.1,
+      "reverseSpeedMps": 6.5,
+      "exitHeadings": 8,
+      "coastingSpeedMps": 6.371,
+      "handbrakeSpeedMps": 2.165,
+      "normalTurnSlipMps": 1.075,
+      "handbrakeTurnSlipMps": 2.822
+    },
+    {
+      "modelId": "union-courier",
+      "forwardDistanceM": 181.73,
+      "forwardSpeedMps": 28,
+      "stoppingDistanceM": 15.821,
+      "stoppingSeconds": 1.183,
+      "reverseSpeedMps": 7,
+      "exitHeadings": 8,
+      "coastingSpeedMps": 6.371,
+      "handbrakeSpeedMps": 2.165,
+      "normalTurnSlipMps": 1.131,
+      "handbrakeTurnSlipMps": 2.876
+    },
+    {
+      "modelId": "parcel-express",
+      "forwardDistanceM": 188.528,
+      "forwardSpeedMps": 29,
+      "stoppingDistanceM": 16.893,
+      "stoppingSeconds": 1.217,
+      "reverseSpeedMps": 7,
+      "exitHeadings": 8,
+      "coastingSpeedMps": 6.371,
+      "handbrakeSpeedMps": 2.165,
+      "normalTurnSlipMps": 1.132,
+      "handbrakeTurnSlipMps": 2.878
+    },
+    {
+      "modelId": "dockrunner",
+      "forwardDistanceM": 153.883,
+      "forwardSpeedMps": 24,
+      "stoppingDistanceM": 11.822,
+      "stoppingSeconds": 1.033,
+      "reverseSpeedMps": 7,
+      "exitHeadings": 8,
+      "coastingSpeedMps": 6.371,
+      "handbrakeSpeedMps": 2.165,
+      "normalTurnSlipMps": 1.127,
+      "handbrakeTurnSlipMps": 2.87
+    },
+    {
+      "modelId": "union-refrigerated",
+      "forwardDistanceM": 143.728,
+      "forwardSpeedMps": 23,
+      "stoppingDistanceM": 11.385,
+      "stoppingSeconds": 1.033,
+      "reverseSpeedMps": 6,
+      "exitHeadings": 8,
+      "coastingSpeedMps": 6.371,
+      "handbrakeSpeedMps": 2.165,
+      "normalTurnSlipMps": 1.045,
+      "handbrakeTurnSlipMps": 2.693
+    },
+    {
+      "modelId": "mercer-bakery",
+      "forwardDistanceM": 155.724,
+      "forwardSpeedMps": 24,
+      "stoppingDistanceM": 11.822,
+      "stoppingSeconds": 1.033,
+      "reverseSpeedMps": 7,
+      "exitHeadings": 8,
+      "coastingSpeedMps": 6.371,
+      "handbrakeSpeedMps": 2.165,
+      "normalTurnSlipMps": 1.127,
+      "handbrakeTurnSlipMps": 2.87
+    },
+    {
+      "modelId": "market-florist",
+      "forwardDistanceM": 162.994,
+      "forwardSpeedMps": 25,
+      "stoppingDistanceM": 12.777,
+      "stoppingSeconds": 1.067,
+      "reverseSpeedMps": 7,
+      "exitHeadings": 8,
+      "coastingSpeedMps": 6.371,
+      "handbrakeSpeedMps": 2.165,
+      "normalTurnSlipMps": 1.128,
+      "handbrakeTurnSlipMps": 2.872
+    },
+    {
+      "modelId": "union-box",
+      "forwardDistanceM": 144.097,
+      "forwardSpeedMps": 24,
+      "stoppingDistanceM": 12.346,
+      "stoppingSeconds": 1.067,
+      "reverseSpeedMps": 6,
+      "exitHeadings": 8,
+      "coastingSpeedMps": 6.371,
+      "handbrakeSpeedMps": 2.165,
+      "normalTurnSlipMps": 1.048,
+      "handbrakeTurnSlipMps": 2.697
+    },
+    {
+      "modelId": "atlas-mover",
+      "forwardDistanceM": 149.8,
+      "forwardSpeedMps": 25,
+      "stoppingDistanceM": 13.341,
+      "stoppingSeconds": 1.117,
+      "reverseSpeedMps": 6,
+      "exitHeadings": 8,
+      "coastingSpeedMps": 6.371,
+      "handbrakeSpeedMps": 2.165,
+      "normalTurnSlipMps": 1.051,
+      "handbrakeTurnSlipMps": 2.701
+    },
+    {
+      "modelId": "paper-route",
+      "forwardDistanceM": 158.476,
+      "forwardSpeedMps": 26,
+      "stoppingDistanceM": 14.366,
+      "stoppingSeconds": 1.15,
+      "reverseSpeedMps": 6,
+      "exitHeadings": 8,
+      "coastingSpeedMps": 6.371,
+      "handbrakeSpeedMps": 2.165,
+      "normalTurnSlipMps": 1.054,
+      "handbrakeTurnSlipMps": 2.704
+    },
+    {
+      "modelId": "harbor-flatbed",
+      "forwardDistanceM": 155.47,
+      "forwardSpeedMps": 26,
+      "stoppingDistanceM": 13.761,
+      "stoppingSeconds": 1.1,
+      "reverseSpeedMps": 6,
+      "exitHeadings": 8,
+      "coastingSpeedMps": 6.371,
+      "handbrakeSpeedMps": 2.165,
+      "normalTurnSlipMps": 1.079,
+      "handbrakeTurnSlipMps": 2.727
+    },
+    {
+      "modelId": "ironwood-stakeside",
+      "forwardDistanceM": 143.309,
+      "forwardSpeedMps": 24,
+      "stoppingDistanceM": 11.822,
+      "stoppingSeconds": 1.033,
+      "reverseSpeedMps": 6,
+      "exitHeadings": 8,
+      "coastingSpeedMps": 6.371,
+      "handbrakeSpeedMps": 2.165,
+      "normalTurnSlipMps": 1.074,
+      "handbrakeTurnSlipMps": 2.72
+    },
+    {
+      "modelId": "quay-fuel",
+      "forwardDistanceM": 134.183,
+      "forwardSpeedMps": 23,
+      "stoppingDistanceM": 11.916,
+      "stoppingSeconds": 1.083,
+      "reverseSpeedMps": 5.5,
+      "exitHeadings": 8,
+      "coastingSpeedMps": 6.371,
+      "handbrakeSpeedMps": 2.165,
+      "normalTurnSlipMps": 1.003,
+      "handbrakeTurnSlipMps": 2.534
+    },
+    {
+      "modelId": "vesper-citybus",
+      "forwardDistanceM": 141.468,
+      "forwardSpeedMps": 25,
+      "stoppingDistanceM": 12.257,
+      "stoppingSeconds": 1.017,
+      "reverseSpeedMps": 5.5,
+      "exitHeadings": 8,
+      "coastingSpeedMps": 6.371,
+      "handbrakeSpeedMps": 2.165,
+      "normalTurnSlipMps": 0.944,
+      "handbrakeTurnSlipMps": 2.575
+    },
+    {
+      "modelId": "crosstown-bus",
+      "forwardDistanceM": 143.309,
+      "forwardSpeedMps": 24,
+      "stoppingDistanceM": 11.339,
+      "stoppingSeconds": 0.983,
+      "reverseSpeedMps": 5.5,
+      "exitHeadings": 8,
+      "coastingSpeedMps": 6.371,
+      "handbrakeSpeedMps": 2.165,
+      "normalTurnSlipMps": 0.94,
+      "handbrakeTurnSlipMps": 2.571
+    },
+    {
+      "modelId": "ferry-connector",
+      "forwardDistanceM": 168.745,
+      "forwardSpeedMps": 27,
+      "stoppingDistanceM": 14.183,
+      "stoppingSeconds": 1.1,
+      "reverseSpeedMps": 6.5,
+      "exitHeadings": 8,
+      "coastingSpeedMps": 6.371,
+      "handbrakeSpeedMps": 2.165,
+      "normalTurnSlipMps": 1.075,
+      "handbrakeTurnSlipMps": 2.822
+    },
+    {
+      "modelId": "hotel-shuttle",
+      "forwardDistanceM": 173.886,
+      "forwardSpeedMps": 28,
+      "stoppingDistanceM": 15.187,
+      "stoppingSeconds": 1.133,
+      "reverseSpeedMps": 6.5,
+      "exitHeadings": 8,
+      "coastingSpeedMps": 6.371,
+      "handbrakeSpeedMps": 2.165,
+      "normalTurnSlipMps": 1.076,
+      "handbrakeTurnSlipMps": 2.824
+    },
+    {
+      "modelId": "rook-recovery",
+      "forwardDistanceM": 155.975,
+      "forwardSpeedMps": 25,
+      "stoppingDistanceM": 12.257,
+      "stoppingSeconds": 1.017,
+      "reverseSpeedMps": 6,
+      "exitHeadings": 8,
+      "coastingSpeedMps": 6.371,
+      "handbrakeSpeedMps": 2.165,
+      "normalTurnSlipMps": 1.06,
+      "handbrakeTurnSlipMps": 2.758
+    },
+    {
+      "modelId": "municipal-refuse",
+      "forwardDistanceM": 126.576,
+      "forwardSpeedMps": 22,
+      "stoppingDistanceM": 10.007,
+      "stoppingSeconds": 0.95,
+      "reverseSpeedMps": 5,
+      "exitHeadings": 8,
+      "coastingSpeedMps": 6.371,
+      "handbrakeSpeedMps": 2.165,
+      "normalTurnSlipMps": 0.891,
+      "handbrakeTurnSlipMps": 2.506
+    },
+    {
+      "modelId": "grid-service",
+      "forwardDistanceM": 177.027,
+      "forwardSpeedMps": 27,
+      "stoppingDistanceM": 13.632,
+      "stoppingSeconds": 1.05,
+      "reverseSpeedMps": 7.5,
+      "exitHeadings": 8,
+      "coastingSpeedMps": 6.371,
+      "handbrakeSpeedMps": 2.165,
+      "normalTurnSlipMps": 1.226,
+      "handbrakeTurnSlipMps": 2.929
+    },
+    {
+      "modelId": "waterworks-panel",
+      "forwardDistanceM": 155.724,
+      "forwardSpeedMps": 24,
+      "stoppingDistanceM": 11.822,
+      "stoppingSeconds": 1.033,
+      "reverseSpeedMps": 7,
+      "exitHeadings": 8,
+      "coastingSpeedMps": 6.371,
+      "handbrakeSpeedMps": 2.165,
+      "normalTurnSlipMps": 1.127,
+      "handbrakeTurnSlipMps": 2.87
+    },
+    {
+      "modelId": "vesper-patrol",
+      "forwardDistanceM": 214.382,
+      "forwardSpeedMps": 32,
+      "stoppingDistanceM": 16.273,
+      "stoppingSeconds": 1.067,
+      "reverseSpeedMps": 8,
+      "exitHeadings": 8,
+      "coastingSpeedMps": 6.371,
+      "handbrakeSpeedMps": 2.165,
+      "normalTurnSlipMps": 1.096,
+      "handbrakeTurnSlipMps": 2.96
+    },
+    {
+      "modelId": "regent-interceptor",
+      "forwardDistanceM": 226.808,
+      "forwardSpeedMps": 34,
+      "stoppingDistanceM": 18.22,
+      "stoppingSeconds": 1.133,
+      "reverseSpeedMps": 8,
+      "exitHeadings": 8,
+      "coastingSpeedMps": 6.371,
+      "handbrakeSpeedMps": 2.165,
+      "normalTurnSlipMps": 1.095,
+      "handbrakeTurnSlipMps": 2.959
+    },
+    {
+      "modelId": "fleetline-patrol",
+      "forwardDistanceM": 207.977,
+      "forwardSpeedMps": 31,
+      "stoppingDistanceM": 15.332,
+      "stoppingSeconds": 1.033,
+      "reverseSpeedMps": 8,
+      "exitHeadings": 8,
+      "coastingSpeedMps": 6.371,
+      "handbrakeSpeedMps": 2.165,
+      "normalTurnSlipMps": 1.097,
+      "handbrakeTurnSlipMps": 2.961
+    },
+    {
+      "modelId": "county-cruiser",
+      "forwardDistanceM": 219.755,
+      "forwardSpeedMps": 33,
+      "stoppingDistanceM": 17.236,
+      "stoppingSeconds": 1.1,
+      "reverseSpeedMps": 8,
+      "exitHeadings": 8,
+      "coastingSpeedMps": 6.371,
+      "handbrakeSpeedMps": 2.165,
+      "normalTurnSlipMps": 1.095,
+      "handbrakeTurnSlipMps": 2.96
+    },
+    {
+      "modelId": "harbor-patrol-suv",
+      "forwardDistanceM": 199.214,
+      "forwardSpeedMps": 30,
+      "stoppingDistanceM": 16.008,
+      "stoppingSeconds": 1.117,
+      "reverseSpeedMps": 7.5,
+      "exitHeadings": 8,
+      "coastingSpeedMps": 6.371,
+      "handbrakeSpeedMps": 2.165,
+      "normalTurnSlipMps": 1.071,
+      "handbrakeTurnSlipMps": 2.941
+    },
+    {
+      "modelId": "detective-unmarked",
+      "forwardDistanceM": 226.115,
+      "forwardSpeedMps": 34,
+      "stoppingDistanceM": 18.22,
+      "stoppingSeconds": 1.133,
+      "reverseSpeedMps": 8,
+      "exitHeadings": 8,
+      "coastingSpeedMps": 6.371,
+      "handbrakeSpeedMps": 2.165,
+      "normalTurnSlipMps": 1.095,
+      "handbrakeTurnSlipMps": 2.959
+    },
+    {
+      "modelId": "traffic-motorcycle",
+      "forwardDistanceM": 262.746,
+      "forwardSpeedMps": 38,
+      "stoppingDistanceM": 21.663,
+      "stoppingSeconds": 1.2,
+      "reverseSpeedMps": 4,
+      "exitHeadings": 8,
+      "coastingSpeedMps": 6.371,
+      "handbrakeSpeedMps": 2.165,
+      "normalTurnSlipMps": 1.022,
+      "handbrakeTurnSlipMps": 2.909
+    },
+    {
+      "modelId": "police-transport",
+      "forwardDistanceM": 174.004,
+      "forwardSpeedMps": 27,
+      "stoppingDistanceM": 14.777,
+      "stoppingSeconds": 1.15,
+      "reverseSpeedMps": 7,
+      "exitHeadings": 8,
+      "coastingSpeedMps": 6.371,
+      "handbrakeSpeedMps": 2.165,
+      "normalTurnSlipMps": 1.13,
+      "handbrakeTurnSlipMps": 2.875
+    },
+    {
+      "modelId": "vesper-pumper",
+      "forwardDistanceM": 173.901,
+      "forwardSpeedMps": 29,
+      "stoppingDistanceM": 14.485,
+      "stoppingSeconds": 1.05,
+      "reverseSpeedMps": 6,
+      "exitHeadings": 8,
+      "coastingSpeedMps": 6.371,
+      "handbrakeSpeedMps": 2.165,
+      "normalTurnSlipMps": 0.948,
+      "handbrakeTurnSlipMps": 2.656
+    },
+    {
+      "modelId": "vesper-ladder",
+      "forwardDistanceM": 156.687,
+      "forwardSpeedMps": 27,
+      "stoppingDistanceM": 12.652,
+      "stoppingSeconds": 0.983,
+      "reverseSpeedMps": 6,
+      "exitHeadings": 8,
+      "coastingSpeedMps": 6.371,
+      "handbrakeSpeedMps": 2.165,
+      "normalTurnSlipMps": 0.943,
+      "handbrakeTurnSlipMps": 2.65
+    },
+    {
+      "modelId": "fire-rescue-engine",
+      "forwardDistanceM": 181.782,
+      "forwardSpeedMps": 30,
+      "stoppingDistanceM": 15.439,
+      "stoppingSeconds": 1.083,
+      "reverseSpeedMps": 6,
+      "exitHeadings": 8,
+      "coastingSpeedMps": 6.371,
+      "handbrakeSpeedMps": 2.165,
+      "normalTurnSlipMps": 0.95,
+      "handbrakeTurnSlipMps": 2.659
+    },
+    {
+      "modelId": "fire-chief",
+      "forwardDistanceM": 213.379,
+      "forwardSpeedMps": 33,
+      "stoppingDistanceM": 19.113,
+      "stoppingSeconds": 1.217,
+      "reverseSpeedMps": 7.5,
+      "exitHeadings": 8,
+      "coastingSpeedMps": 6.371,
+      "handbrakeSpeedMps": 2.165,
+      "normalTurnSlipMps": 1.071,
+      "handbrakeTurnSlipMps": 2.941
+    },
+    {
+      "modelId": "brush-response",
+      "forwardDistanceM": 189.79,
+      "forwardSpeedMps": 29,
+      "stoppingDistanceM": 15.598,
+      "stoppingSeconds": 1.133,
+      "reverseSpeedMps": 7.5,
+      "exitHeadings": 8,
+      "coastingSpeedMps": 6.371,
+      "handbrakeSpeedMps": 2.165,
+      "normalTurnSlipMps": 1.226,
+      "handbrakeTurnSlipMps": 2.93
+    },
+    {
+      "modelId": "vesper-ambulance",
+      "forwardDistanceM": 204.697,
+      "forwardSpeedMps": 32,
+      "stoppingDistanceM": 16.827,
+      "stoppingSeconds": 1.1,
+      "reverseSpeedMps": 7,
+      "exitHeadings": 8,
+      "coastingSpeedMps": 6.371,
+      "handbrakeSpeedMps": 2.165,
+      "normalTurnSlipMps": 1.016,
+      "handbrakeTurnSlipMps": 2.83
+    },
+    {
+      "modelId": "mercer-paramedic",
+      "forwardDistanceM": 199.848,
+      "forwardSpeedMps": 31,
+      "stoppingDistanceM": 19.118,
+      "stoppingSeconds": 1.3,
+      "reverseSpeedMps": 7,
+      "exitHeadings": 8,
+      "coastingSpeedMps": 6.371,
+      "handbrakeSpeedMps": 2.165,
+      "normalTurnSlipMps": 1.134,
+      "handbrakeTurnSlipMps": 2.88
+    },
+    {
+      "modelId": "county-rescue-ambulance",
+      "forwardDistanceM": 192.087,
+      "forwardSpeedMps": 30,
+      "stoppingDistanceM": 14.909,
+      "stoppingSeconds": 1.05,
+      "reverseSpeedMps": 7,
+      "exitHeadings": 8,
+      "coastingSpeedMps": 6.371,
+      "handbrakeSpeedMps": 2.165,
+      "normalTurnSlipMps": 1.014,
+      "handbrakeTurnSlipMps": 2.827
+    },
+    {
+      "modelId": "rapid-medic",
+      "forwardDistanceM": 227.727,
+      "forwardSpeedMps": 35,
+      "stoppingDistanceM": 21.297,
+      "stoppingSeconds": 1.283,
+      "reverseSpeedMps": 8,
+      "exitHeadings": 8,
+      "coastingSpeedMps": 6.371,
+      "handbrakeSpeedMps": 2.165,
+      "normalTurnSlipMps": 1.085,
+      "handbrakeTurnSlipMps": 2.95
+    },
+    {
+      "modelId": "harbor-rescue",
+      "forwardDistanceM": 173.886,
+      "forwardSpeedMps": 28,
+      "stoppingDistanceM": 16.509,
+      "stoppingSeconds": 1.233,
+      "reverseSpeedMps": 6,
+      "exitHeadings": 8,
+      "coastingSpeedMps": 6.371,
+      "handbrakeSpeedMps": 2.165,
+      "normalTurnSlipMps": 1.058,
+      "handbrakeTurnSlipMps": 2.71
+    },
+    {
+      "modelId": "flood-responder",
+      "forwardDistanceM": 190.59,
+      "forwardSpeedMps": 29,
+      "stoppingDistanceM": 15.021,
+      "stoppingSeconds": 1.083,
+      "reverseSpeedMps": 7.5,
+      "exitHeadings": 8,
+      "coastingSpeedMps": 6.371,
+      "handbrakeSpeedMps": 2.165,
+      "normalTurnSlipMps": 1.071,
+      "handbrakeTurnSlipMps": 2.941
+    },
+    {
+      "modelId": "heavy-recovery",
+      "forwardDistanceM": 142.512,
+      "forwardSpeedMps": 23,
+      "stoppingDistanceM": 10.451,
+      "stoppingSeconds": 0.95,
+      "reverseSpeedMps": 6,
+      "exitHeadings": 8,
+      "coastingSpeedMps": 6.371,
+      "handbrakeSpeedMps": 2.165,
+      "normalTurnSlipMps": 1.055,
+      "handbrakeTurnSlipMps": 2.752
+    },
+    {
+      "modelId": "swat-carrier",
+      "forwardDistanceM": 158.476,
+      "forwardSpeedMps": 26,
+      "stoppingDistanceM": 12.216,
+      "stoppingSeconds": 0.983,
+      "reverseSpeedMps": 6,
+      "exitHeadings": 8,
+      "coastingSpeedMps": 6.371,
+      "handbrakeSpeedMps": 2.165,
+      "normalTurnSlipMps": 0.975,
+      "handbrakeTurnSlipMps": 2.727
+    },
+    {
+      "modelId": "swat-entry-van",
+      "forwardDistanceM": 179.411,
+      "forwardSpeedMps": 28,
+      "stoppingDistanceM": 15.821,
+      "stoppingSeconds": 1.183,
+      "reverseSpeedMps": 7,
+      "exitHeadings": 8,
+      "coastingSpeedMps": 6.371,
+      "handbrakeSpeedMps": 2.165,
+      "normalTurnSlipMps": 1.131,
+      "handbrakeTurnSlipMps": 2.876
+    },
+    {
+      "modelId": "swat-command",
+      "forwardDistanceM": 148.95,
+      "forwardSpeedMps": 24,
+      "stoppingDistanceM": 12.346,
+      "stoppingSeconds": 1.067,
+      "reverseSpeedMps": 6,
+      "exitHeadings": 8,
+      "coastingSpeedMps": 6.371,
+      "handbrakeSpeedMps": 2.165,
+      "normalTurnSlipMps": 1.048,
+      "handbrakeTurnSlipMps": 2.697
+    },
+    {
+      "modelId": "riot-control",
+      "forwardDistanceM": 145.595,
+      "forwardSpeedMps": 24,
+      "stoppingDistanceM": 10.482,
+      "stoppingSeconds": 0.917,
+      "reverseSpeedMps": 6,
+      "exitHeadings": 8,
+      "coastingSpeedMps": 6.371,
+      "handbrakeSpeedMps": 2.165,
+      "normalTurnSlipMps": 0.97,
+      "handbrakeTurnSlipMps": 2.72
+    },
+    {
+      "modelId": "riot-water-cannon",
+      "forwardDistanceM": 136.678,
+      "forwardSpeedMps": 22,
+      "stoppingDistanceM": 10.946,
+      "stoppingSeconds": 1.033,
+      "reverseSpeedMps": 5.5,
+      "exitHeadings": 8,
+      "coastingSpeedMps": 6.371,
+      "handbrakeSpeedMps": 2.165,
+      "normalTurnSlipMps": 0.999,
+      "handbrakeTurnSlipMps": 2.528
+    },
+    {
+      "modelId": "tactical-rescue",
+      "forwardDistanceM": 152.753,
+      "forwardSpeedMps": 25,
+      "stoppingDistanceM": 11.335,
+      "stoppingSeconds": 0.95,
+      "reverseSpeedMps": 5.5,
+      "exitHeadings": 8,
+      "coastingSpeedMps": 6.371,
+      "handbrakeSpeedMps": 2.165,
+      "normalTurnSlipMps": 0.777,
+      "handbrakeTurnSlipMps": 2.595
+    },
+    {
+      "modelId": "federal-armored",
+      "forwardDistanceM": 173.886,
+      "forwardSpeedMps": 28,
+      "stoppingDistanceM": 14.06,
+      "stoppingSeconds": 1.05,
+      "reverseSpeedMps": 6,
+      "exitHeadings": 8,
+      "coastingSpeedMps": 6.371,
+      "handbrakeSpeedMps": 2.165,
+      "normalTurnSlipMps": 0.979,
+      "handbrakeTurnSlipMps": 2.733
+    },
+    {
+      "modelId": "command-communications",
+      "forwardDistanceM": 141.875,
+      "forwardSpeedMps": 23,
+      "stoppingDistanceM": 11.385,
+      "stoppingSeconds": 1.033,
+      "reverseSpeedMps": 6,
+      "exitHeadings": 8,
+      "coastingSpeedMps": 6.371,
+      "handbrakeSpeedMps": 2.165,
+      "normalTurnSlipMps": 1.045,
+      "handbrakeTurnSlipMps": 2.693
+    },
+    {
+      "modelId": "bastion-tank",
+      "forwardDistanceM": 111.145,
+      "forwardSpeedMps": 19,
+      "stoppingDistanceM": 6.93,
+      "stoppingSeconds": 0.767,
+      "reverseSpeedMps": 4,
+      "exitHeadings": 8,
+      "coastingSpeedMps": 6.371,
+      "handbrakeSpeedMps": 2.165,
+      "normalTurnSlipMps": 0.505,
+      "handbrakeTurnSlipMps": 2.245
+    },
+    {
+      "modelId": "bulwark-tank",
+      "forwardDistanceM": 99.46,
+      "forwardSpeedMps": 17,
+      "stoppingDistanceM": 5.572,
+      "stoppingSeconds": 0.683,
+      "reverseSpeedMps": 4,
+      "exitHeadings": 8,
+      "coastingSpeedMps": 6.371,
+      "handbrakeSpeedMps": 2.165,
+      "normalTurnSlipMps": 0.496,
+      "handbrakeTurnSlipMps": 2.223
+    },
+    {
+      "modelId": "sentinel-apc",
+      "forwardDistanceM": 144.097,
+      "forwardSpeedMps": 24,
+      "stoppingDistanceM": 10.482,
+      "stoppingSeconds": 0.917,
+      "reverseSpeedMps": 5.5,
+      "exitHeadings": 8,
+      "coastingSpeedMps": 6.371,
+      "handbrakeSpeedMps": 2.165,
+      "normalTurnSlipMps": 0.774,
+      "handbrakeTurnSlipMps": 2.591
+    },
+    {
+      "modelId": "rampart-apc",
+      "forwardDistanceM": 155.47,
+      "forwardSpeedMps": 26,
+      "stoppingDistanceM": 12.216,
+      "stoppingSeconds": 0.983,
+      "reverseSpeedMps": 5.5,
+      "exitHeadings": 8,
+      "coastingSpeedMps": 6.371,
+      "handbrakeSpeedMps": 2.165,
+      "normalTurnSlipMps": 0.78,
+      "handbrakeTurnSlipMps": 2.599
+    },
+    {
+      "modelId": "garrison-transport",
+      "forwardDistanceM": 149,
+      "forwardSpeedMps": 25,
+      "stoppingDistanceM": 12.777,
+      "stoppingSeconds": 1.067,
+      "reverseSpeedMps": 6,
+      "exitHeadings": 8,
+      "coastingSpeedMps": 6.371,
+      "handbrakeSpeedMps": 2.165,
+      "normalTurnSlipMps": 1.077,
+      "handbrakeTurnSlipMps": 2.724
+    },
+    {
+      "modelId": "recon-scout",
+      "forwardDistanceM": 206.622,
+      "forwardSpeedMps": 32,
+      "stoppingDistanceM": 18.055,
+      "stoppingSeconds": 1.183,
+      "reverseSpeedMps": 7.5,
+      "exitHeadings": 8,
+      "coastingSpeedMps": 6.371,
+      "handbrakeSpeedMps": 2.165,
+      "normalTurnSlipMps": 1.071,
+      "handbrakeTurnSlipMps": 2.941
+    },
+    {
+      "modelId": "field-ambulance",
+      "forwardDistanceM": 172.557,
+      "forwardSpeedMps": 27,
+      "stoppingDistanceM": 12.211,
+      "stoppingSeconds": 0.95,
+      "reverseSpeedMps": 7,
+      "exitHeadings": 8,
+      "coastingSpeedMps": 6.371,
+      "handbrakeSpeedMps": 2.165,
+      "normalTurnSlipMps": 1.009,
+      "handbrakeTurnSlipMps": 2.822
+    },
+    {
+      "modelId": "garrison-fuel",
+      "forwardDistanceM": 126.576,
+      "forwardSpeedMps": 22,
+      "stoppingDistanceM": 10.946,
+      "stoppingSeconds": 1.033,
+      "reverseSpeedMps": 5.5,
+      "exitHeadings": 8,
+      "coastingSpeedMps": 6.371,
+      "handbrakeSpeedMps": 2.165,
+      "normalTurnSlipMps": 0.999,
+      "handbrakeTurnSlipMps": 2.528
+    },
+    {
+      "modelId": "crown-fleet",
+      "forwardDistanceM": 217.739,
+      "forwardSpeedMps": 34,
+      "stoppingDistanceM": 20.194,
+      "stoppingSeconds": 1.25,
+      "reverseSpeedMps": 8.5,
+      "exitHeadings": 8,
+      "coastingSpeedMps": 6.371,
+      "handbrakeSpeedMps": 2.165,
+      "normalTurnSlipMps": 1.148,
+      "handbrakeTurnSlipMps": 2.956
+    },
+    {
+      "modelId": "tess-hatch",
+      "forwardDistanceM": 197.175,
+      "forwardSpeedMps": 29,
+      "stoppingDistanceM": 14.485,
+      "stoppingSeconds": 1.05,
+      "reverseSpeedMps": 8,
+      "exitHeadings": 8,
+      "coastingSpeedMps": 6.371,
+      "handbrakeSpeedMps": 2.165,
+      "normalTurnSlipMps": 1.017,
+      "handbrakeTurnSlipMps": 2.948
+    },
+    {
+      "modelId": "breakwater-freight",
+      "forwardDistanceM": 161.233,
+      "forwardSpeedMps": 25,
+      "stoppingDistanceM": 12.777,
+      "stoppingSeconds": 1.067,
+      "reverseSpeedMps": 7,
+      "exitHeadings": 8,
+      "coastingSpeedMps": 6.371,
+      "handbrakeSpeedMps": 2.165,
+      "normalTurnSlipMps": 1.128,
+      "handbrakeTurnSlipMps": 2.872
+    },
+    {
+      "modelId": "rival-courier",
+      "forwardDistanceM": 267.855,
+      "forwardSpeedMps": 40,
+      "stoppingDistanceM": 25.341,
+      "stoppingSeconds": 1.35,
+      "reverseSpeedMps": 10,
+      "exitHeadings": 8,
+      "coastingSpeedMps": 6.371,
+      "handbrakeSpeedMps": 2.165,
+      "normalTurnSlipMps": 1.319,
+      "handbrakeTurnSlipMps": 2.956
+    },
+    {
+      "modelId": "lou-panel",
+      "forwardDistanceM": 161.233,
+      "forwardSpeedMps": 25,
+      "stoppingDistanceM": 12.777,
+      "stoppingSeconds": 1.067,
+      "reverseSpeedMps": 7,
+      "exitHeadings": 8,
+      "coastingSpeedMps": 6.371,
+      "handbrakeSpeedMps": 2.165,
+      "normalTurnSlipMps": 1.128,
+      "handbrakeTurnSlipMps": 2.872
+    },
+    {
+      "modelId": "crown-armored-cash",
+      "forwardDistanceM": 152.753,
+      "forwardSpeedMps": 25,
+      "stoppingDistanceM": 11.335,
+      "stoppingSeconds": 0.95,
+      "reverseSpeedMps": 6,
+      "exitHeadings": 8,
+      "coastingSpeedMps": 6.371,
+      "handbrakeSpeedMps": 2.165,
+      "normalTurnSlipMps": 0.972,
+      "handbrakeTurnSlipMps": 2.724
+    },
+    {
+      "modelId": "crown-limousine",
+      "forwardDistanceM": 191.244,
+      "forwardSpeedMps": 32,
+      "stoppingDistanceM": 18.738,
+      "stoppingSeconds": 1.233,
+      "reverseSpeedMps": 6.5,
+      "exitHeadings": 8,
+      "coastingSpeedMps": 6.371,
+      "handbrakeSpeedMps": 2.165,
+      "normalTurnSlipMps": 1.008,
+      "handbrakeTurnSlipMps": 2.742
+    },
+    {
+      "modelId": "prison-bus",
+      "forwardDistanceM": 132.276,
+      "forwardSpeedMps": 23,
+      "stoppingDistanceM": 10.451,
+      "stoppingSeconds": 0.95,
+      "reverseSpeedMps": 5.5,
+      "exitHeadings": 8,
+      "coastingSpeedMps": 6.371,
+      "handbrakeSpeedMps": 2.165,
+      "normalTurnSlipMps": 0.937,
+      "handbrakeTurnSlipMps": 2.565
+    },
+    {
+      "modelId": "blue-hour-broadcast",
+      "forwardDistanceM": 168.084,
+      "forwardSpeedMps": 26,
+      "stoppingDistanceM": 13.761,
+      "stoppingSeconds": 1.1,
+      "reverseSpeedMps": 7,
+      "exitHeadings": 8,
+      "coastingSpeedMps": 6.371,
+      "handbrakeSpeedMps": 2.165,
+      "normalTurnSlipMps": 1.129,
+      "handbrakeTurnSlipMps": 2.874
+    },
+    {
+      "modelId": "vesper-news",
+      "forwardDistanceM": 154.742,
+      "forwardSpeedMps": 25,
+      "stoppingDistanceM": 13.341,
+      "stoppingSeconds": 1.117,
+      "reverseSpeedMps": 6,
+      "exitHeadings": 8,
+      "coastingSpeedMps": 6.371,
+      "handbrakeSpeedMps": 2.165,
+      "normalTurnSlipMps": 1.051,
+      "handbrakeTurnSlipMps": 2.701
+    },
+    {
+      "modelId": "funeral-coach",
+      "forwardDistanceM": 181.73,
+      "forwardSpeedMps": 28,
+      "stoppingDistanceM": 14.06,
+      "stoppingSeconds": 1.05,
+      "reverseSpeedMps": 8,
+      "exitHeadings": 8,
+      "coastingSpeedMps": 6.371,
+      "handbrakeSpeedMps": 2.165,
+      "normalTurnSlipMps": 1.087,
+      "handbrakeTurnSlipMps": 2.951
+    },
+    {
+      "modelId": "union-service-cover",
+      "forwardDistanceM": 183.815,
+      "forwardSpeedMps": 28,
+      "stoppingDistanceM": 15.821,
+      "stoppingSeconds": 1.183,
+      "reverseSpeedMps": 7,
+      "exitHeadings": 8,
+      "coastingSpeedMps": 6.371,
+      "handbrakeSpeedMps": 2.165,
+      "normalTurnSlipMps": 1.131,
+      "handbrakeTurnSlipMps": 2.876
+    },
+    {
+      "modelId": "quay-forklift",
+      "forwardDistanceM": 86.745,
+      "forwardSpeedMps": 13,
+      "stoppingDistanceM": 3.567,
+      "stoppingSeconds": 0.583,
+      "reverseSpeedMps": 5,
+      "exitHeadings": 8,
+      "coastingSpeedMps": 6.371,
+      "handbrakeSpeedMps": 2.165,
+      "normalTurnSlipMps": 0.923,
+      "handbrakeTurnSlipMps": 2.977
+    },
+    {
+      "modelId": "warehouse-reach",
+      "forwardDistanceM": 74.543,
+      "forwardSpeedMps": 11,
+      "stoppingDistanceM": 2.554,
+      "stoppingSeconds": 0.483,
+      "reverseSpeedMps": 5,
+      "exitHeadings": 8,
+      "coastingSpeedMps": 6.371,
+      "handbrakeSpeedMps": 2.165,
+      "normalTurnSlipMps": 0.918,
+      "handbrakeTurnSlipMps": 2.978
+    },
+    {
+      "modelId": "ironwood-loader",
+      "forwardDistanceM": 97.502,
+      "forwardSpeedMps": 16,
+      "stoppingDistanceM": 5.153,
+      "stoppingSeconds": 0.667,
+      "reverseSpeedMps": 4.5,
+      "exitHeadings": 8,
+      "coastingSpeedMps": 6.371,
+      "handbrakeSpeedMps": 2.165,
+      "normalTurnSlipMps": 0.721,
+      "handbrakeTurnSlipMps": 2.673
+    },
+    {
+      "modelId": "quinn-scrap-loader",
+      "forwardDistanceM": 86.914,
+      "forwardSpeedMps": 14,
+      "stoppingDistanceM": 3.956,
+      "stoppingSeconds": 0.6,
+      "reverseSpeedMps": 4.5,
+      "exitHeadings": 8,
+      "coastingSpeedMps": 6.371,
+      "handbrakeSpeedMps": 2.165,
+      "normalTurnSlipMps": 0.706,
+      "handbrakeTurnSlipMps": 2.652
+    },
+    {
+      "modelId": "fieldhand-tractor",
+      "forwardDistanceM": 108.196,
+      "forwardSpeedMps": 17,
+      "stoppingDistanceM": 6.342,
+      "stoppingSeconds": 0.783,
+      "reverseSpeedMps": 4,
+      "exitHeadings": 8,
+      "coastingSpeedMps": 6.371,
+      "handbrakeSpeedMps": 2.165,
+      "normalTurnSlipMps": 0.89,
+      "handbrakeTurnSlipMps": 2.883
+    },
+    {
+      "modelId": "municipal-tractor",
+      "forwardDistanceM": 101.16,
+      "forwardSpeedMps": 16,
+      "stoppingDistanceM": 5.63,
+      "stoppingSeconds": 0.733,
+      "reverseSpeedMps": 4,
+      "exitHeadings": 8,
+      "coastingSpeedMps": 6.371,
+      "handbrakeSpeedMps": 2.165,
+      "normalTurnSlipMps": 0.886,
+      "handbrakeTurnSlipMps": 2.879
+    },
+    {
+      "modelId": "heavy-hauler",
+      "forwardDistanceM": 129.359,
+      "forwardSpeedMps": 22,
+      "stoppingDistanceM": 10.007,
+      "stoppingSeconds": 0.95,
+      "reverseSpeedMps": 6,
+      "exitHeadings": 8,
+      "coastingSpeedMps": 6.371,
+      "handbrakeSpeedMps": 2.165,
+      "normalTurnSlipMps": 1.068,
+      "handbrakeTurnSlipMps": 2.712
+    },
+    {
+      "modelId": "intercity-coach",
+      "forwardDistanceM": 148.976,
+      "forwardSpeedMps": 27.504,
+      "stoppingDistanceM": 14.686,
+      "stoppingSeconds": 1.117,
+      "reverseSpeedMps": 5.5,
+      "exitHeadings": 8,
+      "coastingSpeedMps": 6.371,
+      "handbrakeSpeedMps": 2.165,
+      "normalTurnSlipMps": 0.953,
+      "handbrakeTurnSlipMps": 2.587
+    },
+    {
+      "modelId": "vandal-circuit",
+      "forwardDistanceM": 315.724,
+      "forwardSpeedMps": 47,
+      "stoppingDistanceM": 30.797,
+      "stoppingSeconds": 1.4,
+      "reverseSpeedMps": 10,
+      "exitHeadings": 8,
+      "coastingSpeedMps": 6.371,
+      "handbrakeSpeedMps": 2.165,
+      "normalTurnSlipMps": 0.942,
+      "handbrakeTurnSlipMps": 2.949
+    },
+    {
+      "modelId": "kestrel-endurance",
+      "forwardDistanceM": 327.124,
+      "forwardSpeedMps": 49,
+      "stoppingDistanceM": 33.129,
+      "stoppingSeconds": 1.45,
+      "reverseSpeedMps": 10,
+      "exitHeadings": 8,
+      "coastingSpeedMps": 6.371,
+      "handbrakeSpeedMps": 2.165,
+      "normalTurnSlipMps": 0.96,
+      "handbrakeTurnSlipMps": 2.948
+    },
+    {
+      "modelId": "comet-rally",
+      "forwardDistanceM": 260.339,
+      "forwardSpeedMps": 38,
+      "stoppingDistanceM": 23.885,
+      "stoppingSeconds": 1.333,
+      "reverseSpeedMps": 8,
+      "exitHeadings": 8,
+      "coastingSpeedMps": 6.371,
+      "handbrakeSpeedMps": 2.165,
+      "normalTurnSlipMps": 0.906,
+      "handbrakeTurnSlipMps": 2.939
+    },
+    {
+      "modelId": "ridgeback-rally",
+      "forwardDistanceM": 237.672,
+      "forwardSpeedMps": 36,
+      "stoppingDistanceM": 22.421,
+      "stoppingSeconds": 1.317,
+      "reverseSpeedMps": 7.5,
+      "exitHeadings": 8,
+      "coastingSpeedMps": 6.371,
+      "handbrakeSpeedMps": 2.165,
+      "normalTurnSlipMps": 0.916,
+      "handbrakeTurnSlipMps": 2.941
+    },
+    {
+      "modelId": "outlaw-drag",
+      "forwardDistanceM": 355.855,
+      "forwardSpeedMps": 52,
+      "stoppingDistanceM": 42.723,
+      "stoppingSeconds": 1.783,
+      "reverseSpeedMps": 9,
+      "exitHeadings": 8,
+      "coastingSpeedMps": 6.371,
+      "handbrakeSpeedMps": 2.165,
+      "normalTurnSlipMps": 1.516,
+      "handbrakeTurnSlipMps": 2.846
+    },
+    {
+      "modelId": "revere-stock",
+      "forwardDistanceM": 302.567,
+      "forwardSpeedMps": 45,
+      "stoppingDistanceM": 33.372,
+      "stoppingSeconds": 1.583,
+      "reverseSpeedMps": 9,
+      "exitHeadings": 8,
+      "coastingSpeedMps": 6.371,
+      "handbrakeSpeedMps": 2.165,
+      "normalTurnSlipMps": 1.143,
+      "handbrakeTurnSlipMps": 2.946
+    },
+    {
+      "modelId": "roan-demolition",
+      "forwardDistanceM": 202.481,
+      "forwardSpeedMps": 30,
+      "stoppingDistanceM": 16.008,
+      "stoppingSeconds": 1.117,
+      "reverseSpeedMps": 8.5,
+      "exitHeadings": 8,
+      "coastingSpeedMps": 6.371,
+      "handbrakeSpeedMps": 2.165,
+      "normalTurnSlipMps": 1.15,
+      "handbrakeTurnSlipMps": 2.957
+    },
+    {
+      "modelId": "ironwood-monster",
+      "forwardDistanceM": 227.81,
+      "forwardSpeedMps": 34,
+      "stoppingDistanceM": 21.764,
+      "stoppingSeconds": 1.35,
+      "reverseSpeedMps": 6,
+      "exitHeadings": 8,
+      "coastingSpeedMps": 6.371,
+      "handbrakeSpeedMps": 2.165,
+      "normalTurnSlipMps": 1.36,
+      "handbrakeTurnSlipMps": 2.892
+    },
+    {
+      "modelId": "thunderjaw",
+      "forwardDistanceM": 241.844,
+      "forwardSpeedMps": 36,
+      "stoppingDistanceM": 24.145,
+      "stoppingSeconds": 1.417,
+      "reverseSpeedMps": 6,
+      "exitHeadings": 8,
+      "coastingSpeedMps": 6.371,
+      "handbrakeSpeedMps": 2.165,
+      "normalTurnSlipMps": 1.36,
+      "handbrakeTurnSlipMps": 2.894
+    },
+    {
+      "modelId": "dune-skipper",
+      "forwardDistanceM": 241.415,
+      "forwardSpeedMps": 35,
+      "stoppingDistanceM": 21.297,
+      "stoppingSeconds": 1.283,
+      "reverseSpeedMps": 6,
+      "exitHeadings": 8,
+      "coastingSpeedMps": 6.371,
+      "handbrakeSpeedMps": 2.165,
+      "normalTurnSlipMps": 1.07,
+      "handbrakeTurnSlipMps": 2.937
+    },
+    {
+      "modelId": "quarry-buggy",
+      "forwardDistanceM": 227.933,
+      "forwardSpeedMps": 33,
+      "stoppingDistanceM": 19.113,
+      "stoppingSeconds": 1.217,
+      "reverseSpeedMps": 6,
+      "exitHeadings": 8,
+      "coastingSpeedMps": 6.371,
+      "handbrakeSpeedMps": 2.165,
+      "normalTurnSlipMps": 1.073,
+      "handbrakeTurnSlipMps": 2.939
+    },
+    {
+      "modelId": "sidewinder-race",
+      "forwardDistanceM": 340.754,
+      "forwardSpeedMps": 49,
+      "stoppingDistanceM": 34.103,
+      "stoppingSeconds": 1.5,
+      "reverseSpeedMps": 4,
+      "exitHeadings": 8,
+      "coastingSpeedMps": 6.371,
+      "handbrakeSpeedMps": 2.165,
+      "normalTurnSlipMps": 0.901,
+      "handbrakeTurnSlipMps": 2.902
+    },
+    {
+      "modelId": "heritage-open",
+      "forwardDistanceM": 206.622,
+      "forwardSpeedMps": 32,
+      "stoppingDistanceM": 15.754,
+      "stoppingSeconds": 1.033,
+      "reverseSpeedMps": 9.5,
+      "exitHeadings": 8,
+      "coastingSpeedMps": 6.371,
+      "handbrakeSpeedMps": 2.165,
+      "normalTurnSlipMps": 1.014,
+      "handbrakeTurnSlipMps": 2.952
+    },
+    {
+      "modelId": "festival-float",
+      "forwardDistanceM": 95.672,
+      "forwardSpeedMps": 15,
+      "stoppingDistanceM": 4.738,
+      "stoppingSeconds": 0.667,
+      "reverseSpeedMps": 6,
+      "exitHeadings": 8,
+      "coastingSpeedMps": 6.371,
+      "handbrakeSpeedMps": 2.165,
+      "normalTurnSlipMps": 1.03,
+      "handbrakeTurnSlipMps": 2.663
+    },
+    {
+      "modelId": "ice-cream-van",
+      "forwardDistanceM": 150.96,
+      "forwardSpeedMps": 23,
+      "stoppingDistanceM": 10.898,
+      "stoppingSeconds": 0.983,
+      "reverseSpeedMps": 7,
+      "exitHeadings": 8,
+      "coastingSpeedMps": 6.371,
+      "handbrakeSpeedMps": 2.165,
+      "normalTurnSlipMps": 1.125,
+      "handbrakeTurnSlipMps": 2.868
+    },
+    {
+      "modelId": "track-support",
+      "forwardDistanceM": 169.903,
+      "forwardSpeedMps": 27,
+      "stoppingDistanceM": 14.183,
+      "stoppingSeconds": 1.1,
+      "reverseSpeedMps": 6,
+      "exitHeadings": 8,
+      "coastingSpeedMps": 6.371,
+      "handbrakeSpeedMps": 2.165,
+      "normalTurnSlipMps": 1.064,
+      "handbrakeTurnSlipMps": 2.764
+    }
+  ],
+  "wallImpacts": [
+    {
+      "modelId": "aster-hatch",
+      "heading": 0,
+      "health": 80.52
+    },
+    {
+      "modelId": "aster-hatch",
+      "heading": 0.524,
+      "health": 85.474
+    },
+    {
+      "modelId": "aster-hatch",
+      "heading": -0.524,
+      "health": 85.474
+    },
+    {
+      "modelId": "aster-city",
+      "heading": 0,
+      "health": 80.52
+    },
+    {
+      "modelId": "aster-city",
+      "heading": 0.524,
+      "health": 85.474
+    },
+    {
+      "modelId": "aster-city",
+      "heading": -0.524,
+      "health": 85.474
+    },
+    {
+      "modelId": "finch-120",
+      "heading": 0,
+      "health": 80.52
+    },
+    {
+      "modelId": "finch-120",
+      "heading": 0.524,
+      "health": 85.665
+    },
+    {
+      "modelId": "finch-120",
+      "heading": -0.524,
+      "health": 85.665
+    },
+    {
+      "modelId": "lark-runabout",
+      "heading": 0,
+      "health": 80.52
+    },
+    {
+      "modelId": "lark-runabout",
+      "heading": 0.524,
+      "health": 85.474
+    },
+    {
+      "modelId": "lark-runabout",
+      "heading": -0.524,
+      "health": 85.474
+    },
+    {
+      "modelId": "mica-lx",
+      "heading": 0,
+      "health": 80.52
+    },
+    {
+      "modelId": "mica-lx",
+      "heading": 0.524,
+      "health": 85.386
+    },
+    {
+      "modelId": "mica-lx",
+      "heading": -0.524,
+      "health": 85.386
+    },
+    {
+      "modelId": "orbit-five",
+      "heading": 0,
+      "health": 80.52
+    },
+    {
+      "modelId": "orbit-five",
+      "heading": 0.524,
+      "health": 85.474
+    },
+    {
+      "modelId": "orbit-five",
+      "heading": -0.524,
+      "health": 85.474
+    },
+    {
+      "modelId": "pebble-mini",
+      "heading": 0,
+      "health": 80.52
+    },
+    {
+      "modelId": "pebble-mini",
+      "heading": 0.524,
+      "health": 85.474
+    },
+    {
+      "modelId": "pebble-mini",
+      "heading": -0.524,
+      "health": 85.474
+    },
+    {
+      "modelId": "brio-club",
+      "heading": 0,
+      "health": 80.52
+    },
+    {
+      "modelId": "brio-club",
+      "heading": 0.524,
+      "health": 85.585
+    },
+    {
+      "modelId": "brio-club",
+      "heading": -0.524,
+      "health": 85.585
+    },
+    {
+      "modelId": "comet-si",
+      "heading": 0,
+      "health": 80.52
+    },
+    {
+      "modelId": "comet-si",
+      "heading": 0.524,
+      "health": 85.691
+    },
+    {
+      "modelId": "comet-si",
+      "heading": -0.524,
+      "health": 85.691
+    },
+    {
+      "modelId": "knot-deluxe",
+      "heading": 0,
+      "health": 80.52
+    },
+    {
+      "modelId": "knot-deluxe",
+      "heading": 0.524,
+      "health": 85.474
+    },
+    {
+      "modelId": "knot-deluxe",
+      "heading": -0.524,
+      "health": 85.474
+    },
+    {
+      "modelId": "crown-regent",
+      "heading": 0,
+      "health": 80.52
+    },
+    {
+      "modelId": "crown-regent",
+      "heading": 0.524,
+      "health": 85.099
+    },
+    {
+      "modelId": "crown-regent",
+      "heading": -0.524,
+      "health": 85.099
+    },
+    {
+      "modelId": "crown-envoy",
+      "heading": 0,
+      "health": 81.963
+    },
+    {
+      "modelId": "crown-envoy",
+      "heading": 0.524,
+      "health": 86.203
+    },
+    {
+      "modelId": "crown-envoy",
+      "heading": -0.524,
+      "health": 86.203
+    },
+    {
+      "modelId": "crown-sovereign",
+      "heading": 0,
+      "health": 81.963
+    },
+    {
+      "modelId": "crown-sovereign",
+      "heading": 0.524,
+      "health": 86.203
+    },
+    {
+      "modelId": "crown-sovereign",
+      "heading": -0.524,
+      "health": 86.203
+    },
+    {
+      "modelId": "harbor-diplomat",
+      "heading": 0,
+      "health": 81.963
+    },
+    {
+      "modelId": "harbor-diplomat",
+      "heading": 0.524,
+      "health": 86.203
+    },
+    {
+      "modelId": "harbor-diplomat",
+      "heading": -0.524,
+      "health": 86.203
+    },
+    {
+      "modelId": "marlow-four",
+      "heading": 0,
+      "health": 81.963
+    },
+    {
+      "modelId": "marlow-four",
+      "heading": 0.524,
+      "health": 86.203
+    },
+    {
+      "modelId": "marlow-four",
+      "heading": -0.524,
+      "health": 86.203
+    },
+    {
+      "modelId": "vesper-fleetline",
+      "heading": 0,
+      "health": 81.963
+    },
+    {
+      "modelId": "vesper-fleetline",
+      "heading": 0.524,
+      "health": 86.203
+    },
+    {
+      "modelId": "vesper-fleetline",
+      "heading": -0.524,
+      "health": 86.203
+    },
+    {
+      "modelId": "sterling-sable",
+      "heading": 0,
+      "health": 81.963
+    },
+    {
+      "modelId": "sterling-sable",
+      "heading": 0.524,
+      "health": 86.203
+    },
+    {
+      "modelId": "sterling-sable",
+      "heading": -0.524,
+      "health": 86.203
+    },
+    {
+      "modelId": "alder-executive",
+      "heading": 0,
+      "health": 81.963
+    },
+    {
+      "modelId": "alder-executive",
+      "heading": 0.524,
+      "health": 86.441
+    },
+    {
+      "modelId": "alder-executive",
+      "heading": -0.524,
+      "health": 86.441
+    },
+    {
+      "modelId": "meridian-240",
+      "heading": 0,
+      "health": 81.963
+    },
+    {
+      "modelId": "meridian-240",
+      "heading": 0.524,
+      "health": 86.203
+    },
+    {
+      "modelId": "meridian-240",
+      "heading": -0.524,
+      "health": 86.203
+    },
+    {
+      "modelId": "roan-classic",
+      "heading": 0,
+      "health": 81.963
+    },
+    {
+      "modelId": "roan-classic",
+      "heading": 0.524,
+      "health": 85.937
+    },
+    {
+      "modelId": "roan-classic",
+      "heading": -0.524,
+      "health": 85.937
+    },
+    {
+      "modelId": "fable-s",
+      "heading": 0,
+      "health": 81.963
+    },
+    {
+      "modelId": "fable-s",
+      "heading": 0.524,
+      "health": 86.469
+    },
+    {
+      "modelId": "fable-s",
+      "heading": -0.524,
+      "health": 86.469
+    },
+    {
+      "modelId": "senator-v8",
+      "heading": 0,
+      "health": 81.963
+    },
+    {
+      "modelId": "senator-v8",
+      "heading": 0.524,
+      "health": 86.203
+    },
+    {
+      "modelId": "senator-v8",
+      "heading": -0.524,
+      "health": 86.203
+    },
+    {
+      "modelId": "aster-estate",
+      "heading": 0,
+      "health": 82.607
+    },
+    {
+      "modelId": "aster-estate",
+      "heading": 0.524,
+      "health": 86.87
+    },
+    {
+      "modelId": "aster-estate",
+      "heading": -0.524,
+      "health": 86.87
+    },
+    {
+      "modelId": "harbor-longroof",
+      "heading": 0,
+      "health": 82.607
+    },
+    {
+      "modelId": "harbor-longroof",
+      "heading": 0.524,
+      "health": 86.87
+    },
+    {
+      "modelId": "harbor-longroof",
+      "heading": -0.524,
+      "health": 86.87
+    },
+    {
+      "modelId": "meridian-touring",
+      "heading": 0,
+      "health": 82.607
+    },
+    {
+      "modelId": "meridian-touring",
+      "heading": 0.524,
+      "health": 87.056
+    },
+    {
+      "modelId": "meridian-touring",
+      "heading": -0.524,
+      "health": 87.056
+    },
+    {
+      "modelId": "roan-family",
+      "heading": 0,
+      "health": 82.607
+    },
+    {
+      "modelId": "roan-family",
+      "heading": 0.524,
+      "health": 86.87
+    },
+    {
+      "modelId": "roan-family",
+      "heading": -0.524,
+      "health": 86.87
+    },
+    {
+      "modelId": "alder-country",
+      "heading": 0,
+      "health": 82.607
+    },
+    {
+      "modelId": "alder-country",
+      "heading": 0.524,
+      "health": 86.87
+    },
+    {
+      "modelId": "alder-country",
+      "heading": -0.524,
+      "health": 86.87
+    },
+    {
+      "modelId": "union-traveller",
+      "heading": 0,
+      "health": 82.607
+    },
+    {
+      "modelId": "union-traveller",
+      "heading": 0.524,
+      "health": 86.87
+    },
+    {
+      "modelId": "union-traveller",
+      "heading": -0.524,
+      "health": 86.87
+    },
+    {
+      "modelId": "fable-trek",
+      "heading": 0,
+      "health": 82.607
+    },
+    {
+      "modelId": "fable-trek",
+      "heading": 0.524,
+      "health": 87.13
+    },
+    {
+      "modelId": "fable-trek",
+      "heading": -0.524,
+      "health": 87.13
+    },
+    {
+      "modelId": "crown-wagon",
+      "heading": 0,
+      "health": 82.607
+    },
+    {
+      "modelId": "crown-wagon",
+      "heading": 0.524,
+      "health": 86.87
+    },
+    {
+      "modelId": "crown-wagon",
+      "heading": -0.524,
+      "health": 86.87
+    },
+    {
+      "modelId": "vandal-gt",
+      "heading": 0,
+      "health": 80.52
+    },
+    {
+      "modelId": "vandal-gt",
+      "heading": 0.524,
+      "health": 84.532
+    },
+    {
+      "modelId": "vandal-gt",
+      "heading": -0.524,
+      "health": 84.532
+    },
+    {
+      "modelId": "vandal-sport",
+      "heading": 0,
+      "health": 80.52
+    },
+    {
+      "modelId": "vandal-sport",
+      "heading": 0.524,
+      "health": 84.96
+    },
+    {
+      "modelId": "vandal-sport",
+      "heading": -0.524,
+      "health": 84.96
+    },
+    {
+      "modelId": "revere-ss",
+      "heading": 0,
+      "health": 82.761
+    },
+    {
+      "modelId": "revere-ss",
+      "heading": 0.524,
+      "health": 86.079
+    },
+    {
+      "modelId": "revere-ss",
+      "heading": -0.524,
+      "health": 86.079
+    },
+    {
+      "modelId": "outlaw-350",
+      "heading": 0,
+      "health": 82.761
+    },
+    {
+      "modelId": "outlaw-350",
+      "heading": 0.524,
+      "health": 85.997
+    },
+    {
+      "modelId": "outlaw-350",
+      "heading": -0.524,
+      "health": 85.997
+    },
+    {
+      "modelId": "cinder-fastback",
+      "heading": 0,
+      "health": 82.761
+    },
+    {
+      "modelId": "cinder-fastback",
+      "heading": 0.524,
+      "health": 86.079
+    },
+    {
+      "modelId": "cinder-fastback",
+      "heading": -0.524,
+      "health": 86.079
+    },
+    {
+      "modelId": "sabre-six",
+      "heading": 0,
+      "health": 80.52
+    },
+    {
+      "modelId": "sabre-six",
+      "heading": 0.524,
+      "health": 84.85
+    },
+    {
+      "modelId": "sabre-six",
+      "heading": -0.524,
+      "health": 84.85
+    },
+    {
+      "modelId": "meridian-gt",
+      "heading": 0,
+      "health": 80.52
+    },
+    {
+      "modelId": "meridian-gt",
+      "heading": 0.524,
+      "health": 85.166
+    },
+    {
+      "modelId": "meridian-gt",
+      "heading": -0.524,
+      "health": 85.166
+    },
+    {
+      "modelId": "marlow-coupe",
+      "heading": 0,
+      "health": 80.52
+    },
+    {
+      "modelId": "marlow-coupe",
+      "heading": 0.524,
+      "health": 84.532
+    },
+    {
+      "modelId": "marlow-coupe",
+      "heading": -0.524,
+      "health": 84.532
+    },
+    {
+      "modelId": "roan-hardtop",
+      "heading": 0,
+      "health": 82.761
+    },
+    {
+      "modelId": "roan-hardtop",
+      "heading": 0.524,
+      "health": 86.079
+    },
+    {
+      "modelId": "roan-hardtop",
+      "heading": -0.524,
+      "health": 86.079
+    },
+    {
+      "modelId": "bandit-rt",
+      "heading": 0,
+      "health": 82.761
+    },
+    {
+      "modelId": "bandit-rt",
+      "heading": 0.524,
+      "health": 85.955
+    },
+    {
+      "modelId": "bandit-rt",
+      "heading": -0.524,
+      "health": 85.955
+    },
+    {
+      "modelId": "nova-club",
+      "heading": 0,
+      "health": 80.52
+    },
+    {
+      "modelId": "nova-club",
+      "heading": 0.524,
+      "health": 84.532
+    },
+    {
+      "modelId": "nova-club",
+      "heading": -0.524,
+      "health": 84.532
+    },
+    {
+      "modelId": "copperhead",
+      "heading": 0,
+      "health": 82.761
+    },
+    {
+      "modelId": "copperhead",
+      "heading": 0.524,
+      "health": 86.274
+    },
+    {
+      "modelId": "copperhead",
+      "heading": -0.524,
+      "health": 86.274
+    },
+    {
+      "modelId": "kestrel-rs",
+      "heading": 0,
+      "health": 78.826
+    },
+    {
+      "modelId": "kestrel-rs",
+      "heading": 0.524,
+      "health": 84.083
+    },
+    {
+      "modelId": "kestrel-rs",
+      "heading": -0.524,
+      "health": 84.083
+    },
+    {
+      "modelId": "falcon-turbo",
+      "heading": 0,
+      "health": 78.826
+    },
+    {
+      "modelId": "falcon-turbo",
+      "heading": 0.524,
+      "health": 83.982
+    },
+    {
+      "modelId": "falcon-turbo",
+      "heading": -0.524,
+      "health": 83.982
+    },
+    {
+      "modelId": "vireo-targa",
+      "heading": 0,
+      "health": 78.356
+    },
+    {
+      "modelId": "vireo-targa",
+      "heading": 0.524,
+      "health": 83.892
+    },
+    {
+      "modelId": "vireo-targa",
+      "heading": -0.524,
+      "health": 83.892
+    },
+    {
+      "modelId": "radian-sport",
+      "heading": 0,
+      "health": 78.826
+    },
+    {
+      "modelId": "radian-sport",
+      "heading": 0.524,
+      "health": 84.39
+    },
+    {
+      "modelId": "radian-sport",
+      "heading": -0.524,
+      "health": 84.39
+    },
+    {
+      "modelId": "solstice",
+      "heading": 0,
+      "health": 78.356
+    },
+    {
+      "modelId": "solstice",
+      "heading": 0.524,
+      "health": 83.892
+    },
+    {
+      "modelId": "solstice",
+      "heading": -0.524,
+      "health": 83.892
+    },
+    {
+      "modelId": "mariner-spider",
+      "heading": 0,
+      "health": 78.356
+    },
+    {
+      "modelId": "mariner-spider",
+      "heading": 0.524,
+      "health": 83.892
+    },
+    {
+      "modelId": "mariner-spider",
+      "heading": -0.524,
+      "health": 83.892
+    },
+    {
+      "modelId": "comet-r",
+      "heading": 0,
+      "health": 78.826
+    },
+    {
+      "modelId": "comet-r",
+      "heading": 0.524,
+      "health": 84.083
+    },
+    {
+      "modelId": "comet-r",
+      "heading": -0.524,
+      "health": 84.083
+    },
+    {
+      "modelId": "zenith-8",
+      "heading": 0,
+      "health": 78.826
+    },
+    {
+      "modelId": "zenith-8",
+      "heading": 0.524,
+      "health": 84.083
+    },
+    {
+      "modelId": "zenith-8",
+      "heading": -0.524,
+      "health": 84.083
+    },
+    {
+      "modelId": "revere-open",
+      "heading": 0,
+      "health": 78.356
+    },
+    {
+      "modelId": "revere-open",
+      "heading": 0.524,
+      "health": 83.082
+    },
+    {
+      "modelId": "revere-open",
+      "heading": -0.524,
+      "health": 83.082
+    },
+    {
+      "modelId": "lark-roadster",
+      "heading": 0,
+      "health": 78.356
+    },
+    {
+      "modelId": "lark-roadster",
+      "heading": 0.524,
+      "health": 83.892
+    },
+    {
+      "modelId": "lark-roadster",
+      "heading": -0.524,
+      "health": 83.892
+    },
+    {
+      "modelId": "trailhound",
+      "heading": 0,
+      "health": 85.571
+    },
+    {
+      "modelId": "trailhound",
+      "heading": 0.524,
+      "health": 89.13
+    },
+    {
+      "modelId": "trailhound",
+      "heading": -0.524,
+      "health": 89.13
+    },
+    {
+      "modelId": "ridgeback",
+      "heading": 0,
+      "health": 85.571
+    },
+    {
+      "modelId": "ridgeback",
+      "heading": 0.524,
+      "health": 89.24
+    },
+    {
+      "modelId": "ridgeback",
+      "heading": -0.524,
+      "health": 89.24
+    },
+    {
+      "modelId": "summit-xl",
+      "heading": 0,
+      "health": 85.571
+    },
+    {
+      "modelId": "summit-xl",
+      "heading": 0.524,
+      "health": 89.13
+    },
+    {
+      "modelId": "summit-xl",
+      "heading": -0.524,
+      "health": 89.13
+    },
+    {
+      "modelId": "bramble-4x4",
+      "heading": 0,
+      "health": 85.571
+    },
+    {
+      "modelId": "bramble-4x4",
+      "heading": 0.524,
+      "health": 89.13
+    },
+    {
+      "modelId": "bramble-4x4",
+      "heading": -0.524,
+      "health": 89.13
+    },
+    {
+      "modelId": "alder-overland",
+      "heading": 0,
+      "health": 85.571
+    },
+    {
+      "modelId": "alder-overland",
+      "heading": 0.524,
+      "health": 89.13
+    },
+    {
+      "modelId": "alder-overland",
+      "heading": -0.524,
+      "health": 89.13
+    },
+    {
+      "modelId": "mesa-sport",
+      "heading": 0,
+      "health": 85.571
+    },
+    {
+      "modelId": "mesa-sport",
+      "heading": 0.524,
+      "health": 89.107
+    },
+    {
+      "modelId": "mesa-sport",
+      "heading": -0.524,
+      "health": 89.107
+    },
+    {
+      "modelId": "grit-scout",
+      "heading": 0,
+      "health": 85.571
+    },
+    {
+      "modelId": "grit-scout",
+      "heading": 0.524,
+      "health": 89.13
+    },
+    {
+      "modelId": "grit-scout",
+      "heading": -0.524,
+      "health": 89.13
+    },
+    {
+      "modelId": "northstar",
+      "heading": 0,
+      "health": 85.571
+    },
+    {
+      "modelId": "northstar",
+      "heading": 0.524,
+      "health": 89.13
+    },
+    {
+      "modelId": "northstar",
+      "heading": -0.524,
+      "health": 89.13
+    },
+    {
+      "modelId": "union-half-ton",
+      "heading": 0,
+      "health": 84.416
+    },
+    {
+      "modelId": "union-half-ton",
+      "heading": 0.524,
+      "health": 87.88
+    },
+    {
+      "modelId": "union-half-ton",
+      "heading": -0.524,
+      "health": 87.88
+    },
+    {
+      "modelId": "workhorse",
+      "heading": 0,
+      "health": 84.416
+    },
+    {
+      "modelId": "workhorse",
+      "heading": 0.524,
+      "health": 87.88
+    },
+    {
+      "modelId": "workhorse",
+      "heading": -0.524,
+      "health": 87.88
+    },
+    {
+      "modelId": "longhorn",
+      "heading": 0,
+      "health": 84.416
+    },
+    {
+      "modelId": "longhorn",
+      "heading": 0.524,
+      "health": 87.88
+    },
+    {
+      "modelId": "longhorn",
+      "heading": -0.524,
+      "health": 87.88
+    },
+    {
+      "modelId": "mesa-pickup",
+      "heading": 0,
+      "health": 84.416
+    },
+    {
+      "modelId": "mesa-pickup",
+      "heading": 0.524,
+      "health": 87.88
+    },
+    {
+      "modelId": "mesa-pickup",
+      "heading": -0.524,
+      "health": 87.88
+    },
+    {
+      "modelId": "ridgeback-crew",
+      "heading": 0,
+      "health": 84.416
+    },
+    {
+      "modelId": "ridgeback-crew",
+      "heading": 0.524,
+      "health": 87.88
+    },
+    {
+      "modelId": "ridgeback-crew",
+      "heading": -0.524,
+      "health": 87.88
+    },
+    {
+      "modelId": "bramble-ute",
+      "heading": 0,
+      "health": 84.416
+    },
+    {
+      "modelId": "bramble-ute",
+      "heading": 0.524,
+      "health": 87.88
+    },
+    {
+      "modelId": "bramble-ute",
+      "heading": -0.524,
+      "health": 87.88
+    },
+    {
+      "modelId": "sundog",
+      "heading": 0,
+      "health": 84.416
+    },
+    {
+      "modelId": "sundog",
+      "heading": 0.524,
+      "health": 87.724
+    },
+    {
+      "modelId": "sundog",
+      "heading": -0.524,
+      "health": 87.724
+    },
+    {
+      "modelId": "ironwood",
+      "heading": 0,
+      "health": 87.014
+    },
+    {
+      "modelId": "ironwood",
+      "heading": 0.524,
+      "health": 89.9
+    },
+    {
+      "modelId": "ironwood",
+      "heading": -0.524,
+      "health": 89.9
+    },
+    {
+      "modelId": "union-panel",
+      "heading": 0,
+      "health": 80.52
+    },
+    {
+      "modelId": "union-panel",
+      "heading": 0.524,
+      "health": 85.031
+    },
+    {
+      "modelId": "union-panel",
+      "heading": -0.524,
+      "health": 85.031
+    },
+    {
+      "modelId": "union-family",
+      "heading": 0,
+      "health": 85.571
+    },
+    {
+      "modelId": "union-family",
+      "heading": 0.524,
+      "health": 88.963
+    },
+    {
+      "modelId": "union-family",
+      "heading": -0.524,
+      "health": 88.963
+    },
+    {
+      "modelId": "harbor-shuttle",
+      "heading": 0,
+      "health": 85.571
+    },
+    {
+      "modelId": "harbor-shuttle",
+      "heading": 0.524,
+      "health": 88.963
+    },
+    {
+      "modelId": "harbor-shuttle",
+      "heading": -0.524,
+      "health": 88.963
+    },
+    {
+      "modelId": "alder-voyager",
+      "heading": 0,
+      "health": 85.571
+    },
+    {
+      "modelId": "alder-voyager",
+      "heading": 0.524,
+      "health": 88.963
+    },
+    {
+      "modelId": "alder-voyager",
+      "heading": -0.524,
+      "health": 88.963
+    },
+    {
+      "modelId": "roam-camper",
+      "heading": 0,
+      "health": 84.416
+    },
+    {
+      "modelId": "roam-camper",
+      "heading": 0.524,
+      "health": 88.024
+    },
+    {
+      "modelId": "roam-camper",
+      "heading": -0.524,
+      "health": 88.024
+    },
+    {
+      "modelId": "union-window",
+      "heading": 0,
+      "health": 85.571
+    },
+    {
+      "modelId": "union-window",
+      "heading": 0.524,
+      "health": 88.963
+    },
+    {
+      "modelId": "union-window",
+      "heading": -0.524,
+      "health": 88.963
+    },
+    {
+      "modelId": "wren-50",
+      "heading": 0,
+      "health": 61.041
+    },
+    {
+      "modelId": "wren-50",
+      "heading": 0.524,
+      "health": 71.277
+    },
+    {
+      "modelId": "wren-50",
+      "heading": -0.524,
+      "health": 71.277
+    },
+    {
+      "modelId": "wren-125",
+      "heading": 0,
+      "health": 61.041
+    },
+    {
+      "modelId": "wren-125",
+      "heading": 0.524,
+      "health": 71.277
+    },
+    {
+      "modelId": "wren-125",
+      "heading": -0.524,
+      "health": 71.277
+    },
+    {
+      "modelId": "parcel-scooter",
+      "heading": 0,
+      "health": 61.041
+    },
+    {
+      "modelId": "parcel-scooter",
+      "heading": 0.524,
+      "health": 71.277
+    },
+    {
+      "modelId": "parcel-scooter",
+      "heading": -0.524,
+      "health": 71.277
+    },
+    {
+      "modelId": "sparrow-250",
+      "heading": 0,
+      "health": 64.582
+    },
+    {
+      "modelId": "sparrow-250",
+      "heading": 0.524,
+      "health": 73.089
+    },
+    {
+      "modelId": "sparrow-250",
+      "heading": -0.524,
+      "health": 73.089
+    },
+    {
+      "modelId": "nightrider",
+      "heading": 0,
+      "health": 64.582
+    },
+    {
+      "modelId": "nightrider",
+      "heading": 0.524,
+      "health": 73.089
+    },
+    {
+      "modelId": "nightrider",
+      "heading": -0.524,
+      "health": 73.089
+    },
+    {
+      "modelId": "sidewinder",
+      "heading": 0,
+      "health": 64.582
+    },
+    {
+      "modelId": "sidewinder",
+      "heading": 0.524,
+      "health": 73.692
+    },
+    {
+      "modelId": "sidewinder",
+      "heading": -0.524,
+      "health": 73.692
+    },
+    {
+      "modelId": "iron-mule",
+      "heading": 0,
+      "health": 64.582
+    },
+    {
+      "modelId": "iron-mule",
+      "heading": 0.524,
+      "health": 72.588
+    },
+    {
+      "modelId": "iron-mule",
+      "heading": -0.524,
+      "health": 72.588
+    },
+    {
+      "modelId": "trailfox",
+      "heading": 0,
+      "health": 64.582
+    },
+    {
+      "modelId": "trailfox",
+      "heading": 0.524,
+      "health": 73.792
+    },
+    {
+      "modelId": "trailfox",
+      "heading": -0.524,
+      "health": 73.792
+    },
+    {
+      "modelId": "regent-cab",
+      "heading": 0,
+      "health": 81.963
+    },
+    {
+      "modelId": "regent-cab",
+      "heading": 0.524,
+      "health": 86.203
+    },
+    {
+      "modelId": "regent-cab",
+      "heading": -0.524,
+      "health": 86.203
+    },
+    {
+      "modelId": "fleetline-taxi",
+      "heading": 0,
+      "health": 81.963
+    },
+    {
+      "modelId": "fleetline-taxi",
+      "heading": 0.524,
+      "health": 86.203
+    },
+    {
+      "modelId": "fleetline-taxi",
+      "heading": -0.524,
+      "health": 86.203
+    },
+    {
+      "modelId": "union-maxicab",
+      "heading": 0,
+      "health": 85.571
+    },
+    {
+      "modelId": "union-maxicab",
+      "heading": 0.524,
+      "health": 88.963
+    },
+    {
+      "modelId": "union-maxicab",
+      "heading": -0.524,
+      "health": 88.963
+    },
+    {
+      "modelId": "union-courier",
+      "heading": 0,
+      "health": 84.416
+    },
+    {
+      "modelId": "union-courier",
+      "heading": 0.524,
+      "health": 88.024
+    },
+    {
+      "modelId": "union-courier",
+      "heading": -0.524,
+      "health": 88.024
+    },
+    {
+      "modelId": "parcel-express",
+      "heading": 0,
+      "health": 84.416
+    },
+    {
+      "modelId": "parcel-express",
+      "heading": 0.524,
+      "health": 88.024
+    },
+    {
+      "modelId": "parcel-express",
+      "heading": -0.524,
+      "health": 88.024
+    },
+    {
+      "modelId": "dockrunner",
+      "heading": 0,
+      "health": 84.416
+    },
+    {
+      "modelId": "dockrunner",
+      "heading": 0.524,
+      "health": 88.024
+    },
+    {
+      "modelId": "dockrunner",
+      "heading": -0.524,
+      "health": 88.024
+    },
+    {
+      "modelId": "union-refrigerated",
+      "heading": 0,
+      "health": 87.432
+    },
+    {
+      "modelId": "union-refrigerated",
+      "heading": 0.524,
+      "health": 90.297
+    },
+    {
+      "modelId": "union-refrigerated",
+      "heading": -0.524,
+      "health": 90.297
+    },
+    {
+      "modelId": "mercer-bakery",
+      "heading": 0,
+      "health": 84.416
+    },
+    {
+      "modelId": "mercer-bakery",
+      "heading": 0.524,
+      "health": 88.024
+    },
+    {
+      "modelId": "mercer-bakery",
+      "heading": -0.524,
+      "health": 88.024
+    },
+    {
+      "modelId": "market-florist",
+      "heading": 0,
+      "health": 84.416
+    },
+    {
+      "modelId": "market-florist",
+      "heading": 0.524,
+      "health": 88.024
+    },
+    {
+      "modelId": "market-florist",
+      "heading": -0.524,
+      "health": 88.024
+    },
+    {
+      "modelId": "union-box",
+      "heading": 0,
+      "health": 87.432
+    },
+    {
+      "modelId": "union-box",
+      "heading": 0.524,
+      "health": 90.297
+    },
+    {
+      "modelId": "union-box",
+      "heading": -0.524,
+      "health": 90.297
+    },
+    {
+      "modelId": "atlas-mover",
+      "heading": 0,
+      "health": 87.432
+    },
+    {
+      "modelId": "atlas-mover",
+      "heading": 0.524,
+      "health": 90.297
+    },
+    {
+      "modelId": "atlas-mover",
+      "heading": -0.524,
+      "health": 90.297
+    },
+    {
+      "modelId": "paper-route",
+      "heading": 0,
+      "health": 87.432
+    },
+    {
+      "modelId": "paper-route",
+      "heading": 0.524,
+      "health": 90.297
+    },
+    {
+      "modelId": "paper-route",
+      "heading": -0.524,
+      "health": 90.297
+    },
+    {
+      "modelId": "harbor-flatbed",
+      "heading": 0,
+      "health": 86.566
+    },
+    {
+      "modelId": "harbor-flatbed",
+      "heading": 0.524,
+      "health": 89.602
+    },
+    {
+      "modelId": "harbor-flatbed",
+      "heading": -0.524,
+      "health": 89.602
+    },
+    {
+      "modelId": "ironwood-stakeside",
+      "heading": 0,
+      "health": 86.566
+    },
+    {
+      "modelId": "ironwood-stakeside",
+      "heading": 0.524,
+      "health": 89.602
+    },
+    {
+      "modelId": "ironwood-stakeside",
+      "heading": -0.524,
+      "health": 89.602
+    },
+    {
+      "modelId": "quay-fuel",
+      "heading": 0,
+      "health": 88.194
+    },
+    {
+      "modelId": "quay-fuel",
+      "heading": 0.524,
+      "health": 90.795
+    },
+    {
+      "modelId": "quay-fuel",
+      "heading": -0.524,
+      "health": 90.795
+    },
+    {
+      "modelId": "vesper-citybus",
+      "heading": 0,
+      "health": 87.825
+    },
+    {
+      "modelId": "vesper-citybus",
+      "heading": 0.524,
+      "health": 90.666
+    },
+    {
+      "modelId": "vesper-citybus",
+      "heading": -0.524,
+      "health": 90.666
+    },
+    {
+      "modelId": "crosstown-bus",
+      "heading": 0,
+      "health": 87.825
+    },
+    {
+      "modelId": "crosstown-bus",
+      "heading": 0.524,
+      "health": 90.666
+    },
+    {
+      "modelId": "crosstown-bus",
+      "heading": -0.524,
+      "health": 90.666
+    },
+    {
+      "modelId": "ferry-connector",
+      "heading": 0,
+      "health": 85.571
+    },
+    {
+      "modelId": "ferry-connector",
+      "heading": 0.524,
+      "health": 88.963
+    },
+    {
+      "modelId": "ferry-connector",
+      "heading": -0.524,
+      "health": 88.963
+    },
+    {
+      "modelId": "hotel-shuttle",
+      "heading": 0,
+      "health": 85.571
+    },
+    {
+      "modelId": "hotel-shuttle",
+      "heading": 0.524,
+      "health": 88.963
+    },
+    {
+      "modelId": "hotel-shuttle",
+      "heading": -0.524,
+      "health": 88.963
+    },
+    {
+      "modelId": "rook-recovery",
+      "heading": 0,
+      "health": 87.014
+    },
+    {
+      "modelId": "rook-recovery",
+      "heading": 0.524,
+      "health": 90.02
+    },
+    {
+      "modelId": "rook-recovery",
+      "heading": -0.524,
+      "health": 90.02
+    },
+    {
+      "modelId": "municipal-refuse",
+      "heading": 0,
+      "health": 88.869
+    },
+    {
+      "modelId": "municipal-refuse",
+      "heading": 0.524,
+      "health": 91.485
+    },
+    {
+      "modelId": "municipal-refuse",
+      "heading": -0.524,
+      "health": 91.485
+    },
+    {
+      "modelId": "grid-service",
+      "heading": 0,
+      "health": 84.416
+    },
+    {
+      "modelId": "grid-service",
+      "heading": 0.524,
+      "health": 87.88
+    },
+    {
+      "modelId": "grid-service",
+      "heading": -0.524,
+      "health": 87.88
+    },
+    {
+      "modelId": "waterworks-panel",
+      "heading": 0,
+      "health": 84.416
+    },
+    {
+      "modelId": "waterworks-panel",
+      "heading": 0.524,
+      "health": 88.024
+    },
+    {
+      "modelId": "waterworks-panel",
+      "heading": -0.524,
+      "health": 88.024
+    },
+    {
+      "modelId": "vesper-patrol",
+      "heading": 0,
+      "health": 80.52
+    },
+    {
+      "modelId": "vesper-patrol",
+      "heading": 0.524,
+      "health": 85.263
+    },
+    {
+      "modelId": "vesper-patrol",
+      "heading": -0.524,
+      "health": 85.263
+    },
+    {
+      "modelId": "regent-interceptor",
+      "heading": 0,
+      "health": 84.416
+    },
+    {
+      "modelId": "regent-interceptor",
+      "heading": 0.524,
+      "health": 88.211
+    },
+    {
+      "modelId": "regent-interceptor",
+      "heading": -0.524,
+      "health": 88.211
+    },
+    {
+      "modelId": "fleetline-patrol",
+      "heading": 0,
+      "health": 84.416
+    },
+    {
+      "modelId": "fleetline-patrol",
+      "heading": 0.524,
+      "health": 88.211
+    },
+    {
+      "modelId": "fleetline-patrol",
+      "heading": -0.524,
+      "health": 88.211
+    },
+    {
+      "modelId": "county-cruiser",
+      "heading": 0,
+      "health": 84.416
+    },
+    {
+      "modelId": "county-cruiser",
+      "heading": 0.524,
+      "health": 88.211
+    },
+    {
+      "modelId": "county-cruiser",
+      "heading": -0.524,
+      "health": 88.211
+    },
+    {
+      "modelId": "harbor-patrol-suv",
+      "heading": 0,
+      "health": 85.571
+    },
+    {
+      "modelId": "harbor-patrol-suv",
+      "heading": 0.524,
+      "health": 89.13
+    },
+    {
+      "modelId": "harbor-patrol-suv",
+      "heading": -0.524,
+      "health": 89.13
+    },
+    {
+      "modelId": "detective-unmarked",
+      "heading": 0,
+      "health": 84.416
+    },
+    {
+      "modelId": "detective-unmarked",
+      "heading": 0.524,
+      "health": 88.211
+    },
+    {
+      "modelId": "detective-unmarked",
+      "heading": -0.524,
+      "health": 88.211
+    },
+    {
+      "modelId": "traffic-motorcycle",
+      "heading": 0,
+      "health": 64.582
+    },
+    {
+      "modelId": "traffic-motorcycle",
+      "heading": 0.524,
+      "health": 73.089
+    },
+    {
+      "modelId": "traffic-motorcycle",
+      "heading": -0.524,
+      "health": 73.089
+    },
+    {
+      "modelId": "police-transport",
+      "heading": 0,
+      "health": 84.416
+    },
+    {
+      "modelId": "police-transport",
+      "heading": 0.524,
+      "health": 88.024
+    },
+    {
+      "modelId": "police-transport",
+      "heading": -0.524,
+      "health": 88.024
+    },
+    {
+      "modelId": "vesper-pumper",
+      "heading": 0,
+      "health": 88.869
+    },
+    {
+      "modelId": "vesper-pumper",
+      "heading": 0.524,
+      "health": 91.542
+    },
+    {
+      "modelId": "vesper-pumper",
+      "heading": -0.524,
+      "health": 91.542
+    },
+    {
+      "modelId": "vesper-ladder",
+      "heading": 0,
+      "health": 88.869
+    },
+    {
+      "modelId": "vesper-ladder",
+      "heading": 0.524,
+      "health": 91.542
+    },
+    {
+      "modelId": "vesper-ladder",
+      "heading": -0.524,
+      "health": 91.542
+    },
+    {
+      "modelId": "fire-rescue-engine",
+      "heading": 0,
+      "health": 88.869
+    },
+    {
+      "modelId": "fire-rescue-engine",
+      "heading": 0.524,
+      "health": 91.542
+    },
+    {
+      "modelId": "fire-rescue-engine",
+      "heading": -0.524,
+      "health": 91.542
+    },
+    {
+      "modelId": "fire-chief",
+      "heading": 0,
+      "health": 85.571
+    },
+    {
+      "modelId": "fire-chief",
+      "heading": 0.524,
+      "health": 89.13
+    },
+    {
+      "modelId": "fire-chief",
+      "heading": -0.524,
+      "health": 89.13
+    },
+    {
+      "modelId": "brush-response",
+      "heading": 0,
+      "health": 84.416
+    },
+    {
+      "modelId": "brush-response",
+      "heading": 0.524,
+      "health": 87.88
+    },
+    {
+      "modelId": "brush-response",
+      "heading": -0.524,
+      "health": 87.88
+    },
+    {
+      "modelId": "vesper-ambulance",
+      "heading": 0,
+      "health": 85.571
+    },
+    {
+      "modelId": "vesper-ambulance",
+      "heading": 0.524,
+      "health": 89.107
+    },
+    {
+      "modelId": "vesper-ambulance",
+      "heading": -0.524,
+      "health": 89.107
+    },
+    {
+      "modelId": "mercer-paramedic",
+      "heading": 0,
+      "health": 84.416
+    },
+    {
+      "modelId": "mercer-paramedic",
+      "heading": 0.524,
+      "health": 88.024
+    },
+    {
+      "modelId": "mercer-paramedic",
+      "heading": -0.524,
+      "health": 88.024
+    },
+    {
+      "modelId": "county-rescue-ambulance",
+      "heading": 0,
+      "health": 85.571
+    },
+    {
+      "modelId": "county-rescue-ambulance",
+      "heading": 0.524,
+      "health": 89.107
+    },
+    {
+      "modelId": "county-rescue-ambulance",
+      "heading": -0.524,
+      "health": 89.107
+    },
+    {
+      "modelId": "rapid-medic",
+      "heading": 0,
+      "health": 82.607
+    },
+    {
+      "modelId": "rapid-medic",
+      "heading": 0.524,
+      "health": 86.87
+    },
+    {
+      "modelId": "rapid-medic",
+      "heading": -0.524,
+      "health": 86.87
+    },
+    {
+      "modelId": "harbor-rescue",
+      "heading": 0,
+      "health": 87.432
+    },
+    {
+      "modelId": "harbor-rescue",
+      "heading": 0.524,
+      "health": 90.297
+    },
+    {
+      "modelId": "harbor-rescue",
+      "heading": -0.524,
+      "health": 90.297
+    },
+    {
+      "modelId": "flood-responder",
+      "heading": 0,
+      "health": 85.571
+    },
+    {
+      "modelId": "flood-responder",
+      "heading": 0.524,
+      "health": 89.13
+    },
+    {
+      "modelId": "flood-responder",
+      "heading": -0.524,
+      "health": 89.13
+    },
+    {
+      "modelId": "heavy-recovery",
+      "heading": 0,
+      "health": 87.014
+    },
+    {
+      "modelId": "heavy-recovery",
+      "heading": 0.524,
+      "health": 90.02
+    },
+    {
+      "modelId": "heavy-recovery",
+      "heading": -0.524,
+      "health": 90.02
+    },
+    {
+      "modelId": "swat-carrier",
+      "heading": 0,
+      "health": 92.208
+    },
+    {
+      "modelId": "swat-carrier",
+      "heading": 0.524,
+      "health": 94.093
+    },
+    {
+      "modelId": "swat-carrier",
+      "heading": -0.524,
+      "health": 94.093
+    },
+    {
+      "modelId": "swat-entry-van",
+      "heading": 0,
+      "health": 90.26
+    },
+    {
+      "modelId": "swat-entry-van",
+      "heading": 0.524,
+      "health": 92.515
+    },
+    {
+      "modelId": "swat-entry-van",
+      "heading": -0.524,
+      "health": 92.515
+    },
+    {
+      "modelId": "swat-command",
+      "heading": 0,
+      "health": 89.178
+    },
+    {
+      "modelId": "swat-command",
+      "heading": 0.524,
+      "health": 91.644
+    },
+    {
+      "modelId": "swat-command",
+      "heading": -0.524,
+      "health": 91.644
+    },
+    {
+      "modelId": "riot-control",
+      "heading": 0,
+      "health": 92.208
+    },
+    {
+      "modelId": "riot-control",
+      "heading": 0.524,
+      "health": 94.093
+    },
+    {
+      "modelId": "riot-control",
+      "heading": -0.524,
+      "health": 94.093
+    },
+    {
+      "modelId": "riot-water-cannon",
+      "heading": 0,
+      "health": 92.785
+    },
+    {
+      "modelId": "riot-water-cannon",
+      "heading": 0.524,
+      "health": 94.375
+    },
+    {
+      "modelId": "riot-water-cannon",
+      "heading": -0.524,
+      "health": 94.375
+    },
+    {
+      "modelId": "tactical-rescue",
+      "heading": 0,
+      "health": 94.271
+    },
+    {
+      "modelId": "tactical-rescue",
+      "heading": 0.524,
+      "health": 95.776
+    },
+    {
+      "modelId": "tactical-rescue",
+      "heading": -0.524,
+      "health": 95.776
+    },
+    {
+      "modelId": "federal-armored",
+      "heading": 0,
+      "health": 92.208
+    },
+    {
+      "modelId": "federal-armored",
+      "heading": 0.524,
+      "health": 94.093
+    },
+    {
+      "modelId": "federal-armored",
+      "heading": -0.524,
+      "health": 94.093
+    },
+    {
+      "modelId": "command-communications",
+      "heading": 0,
+      "health": 87.432
+    },
+    {
+      "modelId": "command-communications",
+      "heading": 0.524,
+      "health": 90.297
+    },
+    {
+      "modelId": "command-communications",
+      "heading": -0.524,
+      "health": 90.297
+    },
+    {
+      "modelId": "bastion-tank",
+      "heading": 0,
+      "health": 96.104
+    },
+    {
+      "modelId": "bastion-tank",
+      "heading": 0.524,
+      "health": 97.22
+    },
+    {
+      "modelId": "bastion-tank",
+      "heading": -0.524,
+      "health": 97.22
+    },
+    {
+      "modelId": "bulwark-tank",
+      "heading": 0,
+      "health": 96.458
+    },
+    {
+      "modelId": "bulwark-tank",
+      "heading": 0.524,
+      "health": 97.472
+    },
+    {
+      "modelId": "bulwark-tank",
+      "heading": -0.524,
+      "health": 97.472
+    },
+    {
+      "modelId": "sentinel-apc",
+      "heading": 0,
+      "health": 94.271
+    },
+    {
+      "modelId": "sentinel-apc",
+      "heading": 0.524,
+      "health": 95.776
+    },
+    {
+      "modelId": "sentinel-apc",
+      "heading": -0.524,
+      "health": 95.776
+    },
+    {
+      "modelId": "rampart-apc",
+      "heading": 0,
+      "health": 94.271
+    },
+    {
+      "modelId": "rampart-apc",
+      "heading": 0.524,
+      "health": 95.776
+    },
+    {
+      "modelId": "rampart-apc",
+      "heading": -0.524,
+      "health": 95.776
+    },
+    {
+      "modelId": "garrison-transport",
+      "heading": 0,
+      "health": 90.26
+    },
+    {
+      "modelId": "garrison-transport",
+      "heading": 0.524,
+      "health": 92.462
+    },
+    {
+      "modelId": "garrison-transport",
+      "heading": -0.524,
+      "health": 92.462
+    },
+    {
+      "modelId": "recon-scout",
+      "heading": 0,
+      "health": 89.178
+    },
+    {
+      "modelId": "recon-scout",
+      "heading": 0.524,
+      "health": 91.848
+    },
+    {
+      "modelId": "recon-scout",
+      "heading": -0.524,
+      "health": 91.848
+    },
+    {
+      "modelId": "field-ambulance",
+      "heading": 0,
+      "health": 85.571
+    },
+    {
+      "modelId": "field-ambulance",
+      "heading": 0.524,
+      "health": 89.107
+    },
+    {
+      "modelId": "field-ambulance",
+      "heading": -0.524,
+      "health": 89.107
+    },
+    {
+      "modelId": "garrison-fuel",
+      "heading": 0,
+      "health": 88.194
+    },
+    {
+      "modelId": "garrison-fuel",
+      "heading": 0.524,
+      "health": 90.795
+    },
+    {
+      "modelId": "garrison-fuel",
+      "heading": -0.524,
+      "health": 90.795
+    },
+    {
+      "modelId": "crown-fleet",
+      "heading": 0,
+      "health": 80.52
+    },
+    {
+      "modelId": "crown-fleet",
+      "heading": 0.524,
+      "health": 85.099
+    },
+    {
+      "modelId": "crown-fleet",
+      "heading": -0.524,
+      "health": 85.099
+    },
+    {
+      "modelId": "tess-hatch",
+      "heading": 0,
+      "health": 80.52
+    },
+    {
+      "modelId": "tess-hatch",
+      "heading": 0.524,
+      "health": 85.474
+    },
+    {
+      "modelId": "tess-hatch",
+      "heading": -0.524,
+      "health": 85.474
+    },
+    {
+      "modelId": "breakwater-freight",
+      "heading": 0,
+      "health": 80.52
+    },
+    {
+      "modelId": "breakwater-freight",
+      "heading": 0.524,
+      "health": 85.031
+    },
+    {
+      "modelId": "breakwater-freight",
+      "heading": -0.524,
+      "health": 85.031
+    },
+    {
+      "modelId": "rival-courier",
+      "heading": 0,
+      "health": 80.52
+    },
+    {
+      "modelId": "rival-courier",
+      "heading": 0.524,
+      "health": 84.532
+    },
+    {
+      "modelId": "rival-courier",
+      "heading": -0.524,
+      "health": 84.532
+    },
+    {
+      "modelId": "lou-panel",
+      "heading": 0,
+      "health": 80.52
+    },
+    {
+      "modelId": "lou-panel",
+      "heading": 0.524,
+      "health": 85.031
+    },
+    {
+      "modelId": "lou-panel",
+      "heading": -0.524,
+      "health": 85.031
+    },
+    {
+      "modelId": "crown-armored-cash",
+      "heading": 0,
+      "health": 92.208
+    },
+    {
+      "modelId": "crown-armored-cash",
+      "heading": 0.524,
+      "health": 94.093
+    },
+    {
+      "modelId": "crown-armored-cash",
+      "heading": -0.524,
+      "health": 94.093
+    },
+    {
+      "modelId": "crown-limousine",
+      "heading": 0,
+      "health": 85.571
+    },
+    {
+      "modelId": "crown-limousine",
+      "heading": 0.524,
+      "health": 89.012
+    },
+    {
+      "modelId": "crown-limousine",
+      "heading": -0.524,
+      "health": 89.012
+    },
+    {
+      "modelId": "prison-bus",
+      "heading": 0,
+      "health": 90.26
+    },
+    {
+      "modelId": "prison-bus",
+      "heading": 0.524,
+      "health": 92.533
+    },
+    {
+      "modelId": "prison-bus",
+      "heading": -0.524,
+      "health": 92.533
+    },
+    {
+      "modelId": "blue-hour-broadcast",
+      "heading": 0,
+      "health": 84.416
+    },
+    {
+      "modelId": "blue-hour-broadcast",
+      "heading": 0.524,
+      "health": 88.024
+    },
+    {
+      "modelId": "blue-hour-broadcast",
+      "heading": -0.524,
+      "health": 88.024
+    },
+    {
+      "modelId": "vesper-news",
+      "heading": 0,
+      "health": 87.432
+    },
+    {
+      "modelId": "vesper-news",
+      "heading": 0.524,
+      "health": 90.297
+    },
+    {
+      "modelId": "vesper-news",
+      "heading": -0.524,
+      "health": 90.297
+    },
+    {
+      "modelId": "funeral-coach",
+      "heading": 0,
+      "health": 82.607
+    },
+    {
+      "modelId": "funeral-coach",
+      "heading": 0.524,
+      "health": 86.87
+    },
+    {
+      "modelId": "funeral-coach",
+      "heading": -0.524,
+      "health": 86.87
+    },
+    {
+      "modelId": "union-service-cover",
+      "heading": 0,
+      "health": 84.416
+    },
+    {
+      "modelId": "union-service-cover",
+      "heading": 0.524,
+      "health": 88.024
+    },
+    {
+      "modelId": "union-service-cover",
+      "heading": -0.524,
+      "health": 88.024
+    },
+    {
+      "modelId": "quay-forklift",
+      "heading": 0,
+      "health": 89.862
+    },
+    {
+      "modelId": "quay-forklift",
+      "heading": 0.524,
+      "health": 90.59
+    },
+    {
+      "modelId": "quay-forklift",
+      "heading": -0.524,
+      "health": 90.59
+    },
+    {
+      "modelId": "warehouse-reach",
+      "heading": 0,
+      "health": 92.317
+    },
+    {
+      "modelId": "warehouse-reach",
+      "heading": 0.524,
+      "health": 93.137
+    },
+    {
+      "modelId": "warehouse-reach",
+      "heading": -0.524,
+      "health": 93.137
+    },
+    {
+      "modelId": "ironwood-loader",
+      "heading": 0,
+      "health": 93.043
+    },
+    {
+      "modelId": "ironwood-loader",
+      "heading": 0.524,
+      "health": 94.975
+    },
+    {
+      "modelId": "ironwood-loader",
+      "heading": -0.524,
+      "health": 94.975
+    },
+    {
+      "modelId": "quinn-scrap-loader",
+      "heading": 0,
+      "health": 93.814
+    },
+    {
+      "modelId": "quinn-scrap-loader",
+      "heading": 0.524,
+      "health": 94.975
+    },
+    {
+      "modelId": "quinn-scrap-loader",
+      "heading": -0.524,
+      "health": 94.975
+    },
+    {
+      "modelId": "fieldhand-tractor",
+      "heading": 0,
+      "health": 88.541
+    },
+    {
+      "modelId": "fieldhand-tractor",
+      "heading": 0.524,
+      "health": 91.627
+    },
+    {
+      "modelId": "fieldhand-tractor",
+      "heading": -0.524,
+      "health": 91.627
+    },
+    {
+      "modelId": "municipal-tractor",
+      "heading": 0,
+      "health": 88.541
+    },
+    {
+      "modelId": "municipal-tractor",
+      "heading": 0.524,
+      "health": 91.627
+    },
+    {
+      "modelId": "municipal-tractor",
+      "heading": -0.524,
+      "health": 91.627
+    },
+    {
+      "modelId": "heavy-hauler",
+      "heading": 0,
+      "health": 86.566
+    },
+    {
+      "modelId": "heavy-hauler",
+      "heading": 0.524,
+      "health": 89.602
+    },
+    {
+      "modelId": "heavy-hauler",
+      "heading": -0.524,
+      "health": 89.602
+    },
+    {
+      "modelId": "intercity-coach",
+      "heading": 0,
+      "health": 87.825
+    },
+    {
+      "modelId": "intercity-coach",
+      "heading": 0.524,
+      "health": 90.666
+    },
+    {
+      "modelId": "intercity-coach",
+      "heading": -0.524,
+      "health": 90.666
+    },
+    {
+      "modelId": "vandal-circuit",
+      "heading": 0,
+      "health": 78.826
+    },
+    {
+      "modelId": "vandal-circuit",
+      "heading": 0.524,
+      "health": 84.528
+    },
+    {
+      "modelId": "vandal-circuit",
+      "heading": -0.524,
+      "health": 84.528
+    },
+    {
+      "modelId": "kestrel-endurance",
+      "heading": 0,
+      "health": 78.826
+    },
+    {
+      "modelId": "kestrel-endurance",
+      "heading": 0.524,
+      "health": 84.446
+    },
+    {
+      "modelId": "kestrel-endurance",
+      "heading": -0.524,
+      "health": 84.446
+    },
+    {
+      "modelId": "comet-rally",
+      "heading": 0,
+      "health": 80.52
+    },
+    {
+      "modelId": "comet-rally",
+      "heading": 0.524,
+      "health": 85.884
+    },
+    {
+      "modelId": "comet-rally",
+      "heading": -0.524,
+      "health": 85.884
+    },
+    {
+      "modelId": "ridgeback-rally",
+      "heading": 0,
+      "health": 85.571
+    },
+    {
+      "modelId": "ridgeback-rally",
+      "heading": 0.524,
+      "health": 89.51
+    },
+    {
+      "modelId": "ridgeback-rally",
+      "heading": -0.524,
+      "health": 89.51
+    },
+    {
+      "modelId": "outlaw-drag",
+      "heading": 0,
+      "health": 82.761
+    },
+    {
+      "modelId": "outlaw-drag",
+      "heading": 0.524,
+      "health": 85.87
+    },
+    {
+      "modelId": "outlaw-drag",
+      "heading": -0.524,
+      "health": 85.87
+    },
+    {
+      "modelId": "revere-stock",
+      "heading": 0,
+      "health": 86.566
+    },
+    {
+      "modelId": "revere-stock",
+      "heading": 0.524,
+      "health": 89.724
+    },
+    {
+      "modelId": "revere-stock",
+      "heading": -0.524,
+      "health": 89.724
+    },
+    {
+      "modelId": "roan-demolition",
+      "heading": 0,
+      "health": 91.146
+    },
+    {
+      "modelId": "roan-demolition",
+      "heading": 0.524,
+      "health": 93.227
+    },
+    {
+      "modelId": "roan-demolition",
+      "heading": -0.524,
+      "health": 93.227
+    },
+    {
+      "modelId": "ironwood-monster",
+      "heading": 0,
+      "health": 89.748
+    },
+    {
+      "modelId": "ironwood-monster",
+      "heading": 0.524,
+      "health": 91.814
+    },
+    {
+      "modelId": "ironwood-monster",
+      "heading": -0.524,
+      "health": 91.814
+    },
+    {
+      "modelId": "thunderjaw",
+      "heading": 0,
+      "health": 89.748
+    },
+    {
+      "modelId": "thunderjaw",
+      "heading": 0.524,
+      "health": 91.814
+    },
+    {
+      "modelId": "thunderjaw",
+      "heading": -0.524,
+      "health": 91.814
+    },
+    {
+      "modelId": "dune-skipper",
+      "heading": 0,
+      "health": 77.083
+    },
+    {
+      "modelId": "dune-skipper",
+      "heading": 0.524,
+      "health": 82.587
+    },
+    {
+      "modelId": "dune-skipper",
+      "heading": -0.524,
+      "health": 82.587
+    },
+    {
+      "modelId": "quarry-buggy",
+      "heading": 0,
+      "health": 82.291
+    },
+    {
+      "modelId": "quarry-buggy",
+      "heading": 0.524,
+      "health": 86.545
+    },
+    {
+      "modelId": "quarry-buggy",
+      "heading": -0.524,
+      "health": 86.545
+    },
+    {
+      "modelId": "sidewinder-race",
+      "heading": 0,
+      "health": 64.582
+    },
+    {
+      "modelId": "sidewinder-race",
+      "heading": 0.524,
+      "health": 74.029
+    },
+    {
+      "modelId": "sidewinder-race",
+      "heading": -0.524,
+      "health": 74.029
+    },
+    {
+      "modelId": "heritage-open",
+      "heading": 0,
+      "health": 78.356
+    },
+    {
+      "modelId": "heritage-open",
+      "heading": 0.524,
+      "health": 83.892
+    },
+    {
+      "modelId": "heritage-open",
+      "heading": -0.524,
+      "health": 83.892
+    },
+    {
+      "modelId": "festival-float",
+      "heading": 0,
+      "health": 86.566
+    },
+    {
+      "modelId": "festival-float",
+      "heading": 0.524,
+      "health": 89.602
+    },
+    {
+      "modelId": "festival-float",
+      "heading": -0.524,
+      "health": 89.602
+    },
+    {
+      "modelId": "ice-cream-van",
+      "heading": 0,
+      "health": 84.416
+    },
+    {
+      "modelId": "ice-cream-van",
+      "heading": 0.524,
+      "health": 88.024
+    },
+    {
+      "modelId": "ice-cream-van",
+      "heading": -0.524,
+      "health": 88.024
+    },
+    {
+      "modelId": "track-support",
+      "heading": 0,
+      "health": 87.014
+    },
+    {
+      "modelId": "track-support",
+      "heading": 0.524,
+      "health": 90.02
+    },
+    {
+      "modelId": "track-support",
+      "heading": -0.524,
+      "health": 90.02
+    }
+  ],
+  "reservedBoundaryCases": 1152,
+  "citySoaks": [
+    {
+      "seed": 1,
+      "simulatedSeconds": 180,
+      "frames": 10800,
+      "poseSamples": 68040,
+      "peakVehicles": 189,
+      "populationLimit": 205,
+      "trafficVehicles": 156,
+      "trafficTravelling20m": 156,
+      "trafficMovingInFinalMinute": 156,
+      "trafficAdvancingRouteInFinalMinute": 156,
+      "uniqueModels": 106,
+      "fingerprint": "df8d61a267ae60f2c07f3948900abfecaf422835cf0c57ca5388d18a5d20d76e"
+    },
+    {
+      "seed": 42,
+      "simulatedSeconds": 180,
+      "frames": 10800,
+      "poseSamples": 68400,
+      "peakVehicles": 190,
+      "populationLimit": 205,
+      "trafficVehicles": 156,
+      "trafficTravelling20m": 156,
+      "trafficMovingInFinalMinute": 156,
+      "trafficAdvancingRouteInFinalMinute": 156,
+      "uniqueModels": 106,
+      "fingerprint": "1cd04a2b3316d300896ce8291cbb4ed3b2ada960c2d421ab6babcb3a1ce91941"
+    },
+    {
+      "seed": 1998,
+      "simulatedSeconds": 180,
+      "frames": 10800,
+      "poseSamples": 68400,
+      "peakVehicles": 190,
+      "populationLimit": 205,
+      "trafficVehicles": 157,
+      "trafficTravelling20m": 157,
+      "trafficMovingInFinalMinute": 157,
+      "trafficAdvancingRouteInFinalMinute": 157,
+      "uniqueModels": 106,
+      "fingerprint": "03da1a0cef3ea5e5706a582c0d7f92cee0349d555488448b8d98eaa8ea29e037"
+    },
+    {
+      "seed": 2026,
+      "simulatedSeconds": 180,
+      "frames": 10800,
+      "poseSamples": 68400,
+      "peakVehicles": 190,
+      "populationLimit": 205,
+      "trafficVehicles": 156,
+      "trafficTravelling20m": 156,
+      "trafficMovingInFinalMinute": 156,
+      "trafficAdvancingRouteInFinalMinute": 156,
+      "uniqueModels": 106,
+      "fingerprint": "3700582d043d97555fc00924059193e929dd8f0f0c7741e9b69681a108ff727f"
+    },
+    {
+      "seed": 2147483647,
+      "simulatedSeconds": 180,
+      "frames": 10800,
+      "poseSamples": 68760,
+      "peakVehicles": 191,
+      "populationLimit": 205,
+      "trafficVehicles": 158,
+      "trafficTravelling20m": 158,
+      "trafficMovingInFinalMinute": 158,
+      "trafficAdvancingRouteInFinalMinute": 158,
+      "uniqueModels": 106,
+      "fingerprint": "225310d929deecbc1068d8d8feb8cb96d4bcc4efdc187c9bbef0dfca81916e2b"
+    },
+    {
+      "seed": 4294967295,
+      "simulatedSeconds": 180,
+      "frames": 10800,
+      "poseSamples": 68760,
+      "peakVehicles": 191,
+      "populationLimit": 205,
+      "trafficVehicles": 158,
+      "trafficTravelling20m": 158,
+      "trafficMovingInFinalMinute": 158,
+      "trafficAdvancingRouteInFinalMinute": 158,
+      "uniqueModels": 106,
+      "fingerprint": "f427e38d3b5102188c58ae0608d85a3dbbd0ed9aa4ce107a737fa975967df204"
+    }
+  ],
+  "deterministicReplay": {
+    "seed": 1998,
+    "simulatedSeconds": 180,
+    "fingerprint": "03da1a0cef3ea5e5706a582c0d7f92cee0349d555488448b8d98eaa8ea29e037",
+    "matches": true
+  },
+  "failures": [],
+  "elapsedMs": 690844,
+  "summary": {
+    "roadModels": 177,
+    "wallImpacts": 531,
+    "entryExitPairs": 1416,
+    "reservedBoundaryCases": 1152,
+    "citySeeds": 6,
+    "cityTicks": 64800,
+    "cityBodySamples": 410760,
+    "failures": 0
+  }
+}

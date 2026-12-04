@@ -1,6 +1,7 @@
 import { WEAPON_CATALOG, WEAPON_ORDER, WEAPONS, type FirearmId, type WeaponId, type WeaponDefinition } from '../weapon-catalog';
 import { vehicleSpec } from '../vehicle-catalog';
 import { extinguishVehicleFire, repairVehicleDamage } from './vehicle-damage';
+import { closestPointOnVehicle } from './vehicle-footprint';
 import type { DamageSource, GameEvent, GameEventType, GameInput, GameState, NpcState, Vec2, VehicleState, WorldDefinition } from './types';
 
 export type { FirearmId, WeaponId } from '../weapon-catalog';
@@ -385,13 +386,17 @@ function melee(s: GameState, weapon: WeaponDefinition, world: WorldDefinition, e
   const candidates = [...s.peds.filter(p => !protectedActor(p)).map(target => ({ kind: 'npc' as const, target })),
     ...s.crowd.filter(p => p.health > 0).map(target => ({ kind: 'civilian' as const, target })),
     ...s.vehicles.filter(p => p.health > 0).map(target => ({ kind: 'vehicle' as const, target }))]
-    .map(candidate => ({ ...candidate, distance: Math.hypot(candidate.target.x - s.player.x, candidate.target.z - s.player.z) }))
+    .map(candidate => {
+      const point = candidate.kind === 'vehicle' ? closestPointOnVehicle(s.player, candidate.target) : candidate.target;
+      return { ...candidate, point, distance: Math.hypot(point.x - s.player.x, point.z - s.player.z) };
+    })
     .sort((a, b) => a.distance - b.distance);
   let accepted = 0;
-  for (const { kind, target, distance } of candidates) {
-    const dx = target.x - s.player.x, dz = target.z - s.player.z, nx = dx / (distance || 1), nz = dz / (distance || 1);
-    const reach = weapon.range + (kind === 'vehicle' ? Math.min(vehicleSpec(target as VehicleState).width, vehicleSpec(target as VehicleState).length) / 2 : .3);
-    if (distance > reach || nx * direction.x + nz * direction.z < Math.cos(halfArc) || coverBlocks(s.player, target, world)) continue;
+  for (const { kind, target, point, distance } of candidates) {
+    const dx = point.x - s.player.x, dz = point.z - s.player.z;
+    const nx = distance > EPSILON ? dx / distance : direction.x, nz = distance > EPSILON ? dz / distance : direction.z;
+    const reach = weapon.range + (kind === 'vehicle' ? 0 : .3);
+    if (distance > reach || nx * direction.x + nz * direction.z < Math.cos(halfArc) || coverBlocks(s.player, point, world)) continue;
     const before = target.health;
     const source = weapon.effect === 'stun' ? 'electric' : 'melee';
     if (kind === 'npc') hooks.damageNpc(target as NpcState, weapon.damage, nx, nz, weapon.impactStrength, source);
@@ -416,9 +421,10 @@ function useItem(s: GameState, weapon: WeaponDefinition, world: WorldDefinition,
   if (weapon.effect === 'heal' && s.player.health < 100) { s.player.health = Math.min(100, s.player.health + weapon.damage); changed = true; }
   else if (weapon.effect === 'armor' && s.combat.armor < 100) { s.combat.armor = Math.min(100, s.combat.armor + weapon.damage); changed = true; }
   else if (weapon.effect === 'repair') {
-    const car = s.vehicles.filter(car => car.health > 0 && car.health < 100 && Math.hypot(car.x - s.player.x, car.z - s.player.z) <= weapon.range
-      && !coverBlocks(s.player, car, world) && Math.abs(car.speed) < 1 && Math.hypot(car.vx, car.vz) < 1)
-      .sort((a, b) => Math.hypot(a.x - s.player.x, a.z - s.player.z) - Math.hypot(b.x - s.player.x, b.z - s.player.z))[0];
+    const car = s.vehicles.filter(car => car.health > 0 && car.health < 100 && Math.abs(car.speed) < 1 && Math.hypot(car.vx, car.vz) < 1)
+      .map(car => { const point = closestPointOnVehicle(s.player, car); return { car, point, distance: Math.hypot(point.x - s.player.x, point.z - s.player.z) }; })
+      .filter(candidate => candidate.distance <= weapon.range && !coverBlocks(s.player, candidate.point, world))
+      .sort((a, b) => a.distance - b.distance)[0]?.car;
     if (car) { const before = car.health; car.health = Math.min(100, car.health + weapon.damage);
       repairVehicleDamage(car, car.health - before); position = car; changed = true; }
   } else if (weapon.effect === 'extinguish') {
@@ -429,9 +435,13 @@ function useItem(s: GameState, weapon: WeaponDefinition, world: WorldDefinition,
     };
     const before = s.combat.hazards.length + s.combat.statuses.length;
     s.combat.hazards = s.combat.hazards.filter(hazard => hazard.kind !== 'fire' || !inSpray(hazard));
-    s.combat.statuses = s.combat.statuses.filter(status => status.kind !== 'burn' || !inSpray(statusTarget(s, status) ?? { x: Infinity, z: Infinity }));
+    s.combat.statuses = s.combat.statuses.filter(status => {
+      if (status.kind !== 'burn') return true;
+      const target = statusTarget(s, status);
+      return !target || !inSpray(status.targetKind === 'vehicle' ? closestPointOnVehicle(s.player, target as VehicleState) : target);
+    });
     changed = before !== s.combat.hazards.length + s.combat.statuses.length;
-    for (const car of s.vehicles) if (inSpray(car) && extinguishVehicleFire(car)) {
+    for (const car of s.vehicles) if (inSpray(closestPointOnVehicle(s.player, car)) && extinguishVehicleFire(car)) {
       changed = true; emit('vehicle', 'vehicle_extinguished', { x: car.x, z: car.z, ref: car.id });
     }
     if (changed) position = { x: s.player.x + direction.x * 1.5, z: s.player.z + direction.z * 1.5 };

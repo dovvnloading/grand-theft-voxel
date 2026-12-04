@@ -1,0 +1,4 @@
+{"case":"Crown near-side approach","mission":"collect","start":{"x":258,"z":-580},"player":{"x":262.099,"z":-580},"bodyGap":0.5010000000000105,"overlap":null,"worldSegmentClear":true,"prompt":"Enter Crown fleet sedan","testRequestedPoint":{"x":267,"z":-580},"requestedPointInsideBody":true}
+{"case":"Crown near-side interaction","vehicle":"crown","mission":"escape","pursuit":"alert","failures":0}
+{"case":"diagonal into parked body (existing fixture)","start":{"x":-2.5,"z":500},"end":{"x":-0.32327131987408364,"z":503.23307661487127},"displacement":3.8975546365009635,"overlap":null}
+{"case":"diagonal away from parked body","start":{"x":-2.5,"z":500},"end":{"x":-5.681980515339458,"z":503.1819805153407},"displacement":4.500000000000858,"overlap":null}
