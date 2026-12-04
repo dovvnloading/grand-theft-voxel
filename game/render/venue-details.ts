@@ -48,7 +48,7 @@ export function buildVenueShell(kit:VenueBatch,v:VenueDefinition):void{
       for(let n=0;n<4;n++)b(x,2.82+n*.065,back+.27,ww-.08,.025,.045,0x989886);
     }
   }
-  kit.sign({text:v.name.toUpperCase(),sub:v.subtitle,x:0,y:3.02,z:back+.245,w:Math.min(w*.50,8.3),h:.72,color:club?tint(c.accent,.28):c.trim});
+  kit.sign({text:v.name.toUpperCase(),sub:v.subtitle,x:0,y:3.02,z:back+(v.style==='theater'?.64:.245),w:Math.min(w*.50,8.3),h:.72,color:club?tint(c.accent,.28):c.trim});
   dressIdentity(kit,v);
 }
 
@@ -98,8 +98,10 @@ function dressIdentity(kit:VenueBatch,v:VenueDefinition):void{
       for(let col=0;col<13;col++){const x=-w*.36+col*w*.06;b(x,2.02,z+.09,w*.045,1.47,.04,col%2?0x849da3:0xb0a39d,0,'metal');}
       for(const x of [-w*.39,w*.39]){b(x,2.1,z+.2,.12,2.18,.14,brass,0,'metal');b(x,3.12,z+.2,.38,.09,.23,paper);}break;
     case 'theater':
-      for(let i=0;i<Math.floor(w/.35);i++){const x=-w/2+.22+i*.35;b(x,2.10,z+.13,.26,2.55,.22,tint(c.accent,i%2?.68:.92));}
-      b(0,3.42,z+.30,w-.55,.29,.36,c.accent);for(let i=0;i<Math.floor(w/.46);i++)b(-w*.46+i*.46,3.24,z+.40,.055,.17,.07,brass,0,'metal');
+      for(let i=0;i<Math.floor(w/.35);i++){const x=-w/2+.22+i*.35;if(Math.abs(x)>w*.27)b(x,2.10,z+.13,.26,2.55,.22,tint(0x8b4650,i%2?.72:1.02));}
+      for(const x of [-w*.27,w*.27]){b(x,1.98,z+.27,.20,2.99,.28,c.trim);b(x,2.03,z+.43,.065,2.88,.04,brass,0,'metal');}
+      b(0,3.42,z+.30,w-.55,.29,.36,0x773d47);b(0,3.56,z+.49,w-.57,.055,.06,brass,0,'metal');
+      for(let i=0;i<Math.floor(w/.46);i++)b(-w*.46+i*.46,3.24,z+.50,.055,.17,.07,brass,0,'metal');
       {
         // The house performer has a real instrument, on the already-solid stage.
         const stage=v.props.find(p=>p.kind==='stage'),performer=v.residents.find(r=>r.role==='musician');

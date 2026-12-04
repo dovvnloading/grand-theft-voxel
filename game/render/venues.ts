@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import type { GameState, Vec2 } from '../core/types';
 import type { VenueDefinition, VenueProp, VenueResident } from '../venue-types';
 import { VENUES, venueById, venueDoor, venueEntrance, venueIsLive } from '../venues';
@@ -12,7 +13,7 @@ import { VenueBatch, dressVenueProp, disposeVenueGeometry } from './venue-props'
 import { buildDanceFloor, buildVenueShell } from './venue-details';
 
 type Rig={root:THREE.Bone;leftArm:THREE.Bone;rightArm:THREE.Bone;leftLeg:THREE.Bone;rightLeg:THREE.Bone};
-type Resident={body:THREE.Group;definition:VenueResident;floor:number;phase:number;seat:number};
+type Resident={body:THREE.Group;definition:VenueResident;floor:number;phase:number;seat:number;forward:number};
 const skinTones=[0xc69a79,0x986e51,0xd6aa89,0xad795b,0x815b43,0xbe9978];
 function wardrobe(v:VenueDefinition,r:VenueResident,index:number):StreetWardrobe{
   if(r.role==='staff'){
@@ -47,13 +48,40 @@ function poseDancer(body:THREE.Group,time:number,phase:number,still:boolean):voi
   rig.leftArm.rotation.set(.45+.42*Math.sin(t*.5),-.05,-.32-.18*sway);rig.rightArm.rotation.set(.8+.50*Math.sin(t*.5+.8),.08,.36+.13*sway);
   rig.leftLeg.rotation.set(.16*step,0,-.025);rig.rightLeg.rotation.set(-.16*step,0,.025);
 }
+/** These residents remain seated. Replace rigid walking legs with folded, floor-supported legs. */
+function fitSeatedCharacter(body:THREE.Group,surface:number,floor:number,scale:number):number{
+  const rig=body.userData.characterRig as Rig,hip=(surface-floor)/scale+.115;
+  body.traverse(object=>{
+    if(!(object instanceof THREE.SkinnedMesh))return;
+    const geometry=object.geometry,index=geometry.getIndex(),joints=geometry.getAttribute('skinIndex');if(!index||!joints)return;
+    const legs=[object.skeleton.bones.indexOf(rig.leftLeg),object.skeleton.bones.indexOf(rig.rightLeg)],retained:number[]=[];
+    for(let i=0;i<index.count;i+=3)if(!legs.includes(joints.getX(index.getX(i))))retained.push(index.getX(i),index.getX(i+1),index.getX(i+2));
+    geometry.setIndex(retained);
+  });
+  const parts:THREE.BufferGeometry[]=[];
+  const block=(x:number,y:number,z:number,w:number,h:number,d:number,hex:number)=>{
+    const geometry=new THREE.BoxGeometry(w,h,d).translate(x,y,z),color=new THREE.Color(hex),colors=new Float32Array(geometry.getAttribute('position').count*3);
+    for(let i=0;i<colors.length;i+=3){colors[i]=color.r;colors[i+1]=color.g;colors[i+2]=color.b;}
+    geometry.setAttribute('color',new THREE.BufferAttribute(colors,3));parts.push(geometry);
+  };
+  block(0,hip-.01,.02,.56,.21,.34,0x273b40);
+  for(const x of [-.18,.18]){
+    block(x,hip,-.15,.25,.23,.44,0x273b40);
+    block(x,(.16+hip-.02)/2,-.35,.25,hip-.18,.24,0x273b40);
+    block(x,.08,-.43,.28,.16,.44,0x111a20);
+  }
+  const geometry=mergeGeometries(parts,false)!;parts.forEach(part=>part.dispose());
+  const legs=new THREE.Mesh(geometry,new THREE.MeshStandardMaterial({vertexColors:true,roughness:.65,metalness:.18}));
+  legs.name='seated-legs';legs.castShadow=true;legs.receiveShadow=true;body.add(legs);
+  return hip-.78;
+}
 function poseResident(item:Resident,time:number,live:boolean,reducedMotion:boolean):void{
   const {body,definition:r,phase}=item;body.visible=!r.nightOnly||live;if(!body.visible)return;
-  const t=reducedMotion?phase:time;body.position.set(r.x,item.floor,r.z);body.rotation.y=-r.heading;poseCharacter(body,0,0);
+  const t=reducedMotion?phase:time;body.position.set(r.x+Math.sin(r.heading)*item.forward,item.floor,r.z-Math.cos(r.heading)*item.forward);body.rotation.y=-r.heading;poseCharacter(body,0,0);
   const rig=body.userData.characterRig as Rig|undefined;if(!rig)return;
   if(r.role==='dancer'&&live){poseDancer(body,t,phase,reducedMotion);return;}
   if(r.pose==='seated'){
-    rig.root.position.y=item.seat;rig.root.rotation.x=.035;rig.leftLeg.rotation.set(1.02,0,-.07);rig.rightLeg.rotation.set(.98,0,.08);rig.leftArm.rotation.set(.44,0,-.08);rig.rightArm.rotation.set(.53,0,.06);
+    rig.root.position.y=item.seat;rig.leftArm.rotation.set(.44,0,-.08);rig.rightArm.rotation.set(.53,0,.06);
   }else if(r.pose==='working'||r.role==='staff'||r.role==='musician'){
     const busy=Math.sin(t*.57+phase);rig.leftArm.rotation.set(.68+busy*.08,-.14,-.12);rig.rightArm.rotation.set(.83-busy*.10,.10,.09);rig.root.rotation.set(-.025,0,.012*busy);
   }else{const breathe=Math.sin(t*.65+phase);rig.root.rotation.z=.012*breathe;if(Math.sin(phase)>0){rig.rightArm.rotation.set(.62+breathe*.03,0,.12);rig.leftArm.rotation.z=-.055;}}
@@ -65,6 +93,9 @@ export class VenueInterior {
   private readonly camera=new THREE.OrthographicCamera();
   private readonly focus=new THREE.Vector3();
   private readonly shell=new THREE.Group();
+  private readonly roomBounds=new THREE.Box3();
+  private framingKey='';
+  private framing={span:18,centerX:0,centerZ:0,travelX:0,travelZ:0,tilt:0};
   private actor=createOutfitCharacter('mara');
   private look='mara/original';
   private residents:Resident[]=[];
@@ -88,6 +119,7 @@ export class VenueInterior {
     v.props.forEach((prop,i)=>{if(v.style==='radio'&&prop.kind==='mirror')studioGlazing(kit,this.shell,prop,v.palette.trim);else dressVenueProp(kit,prop,v,i);});
     kit.finish(this.shell);
     this.danceFloor=buildDanceFloor(v);if(this.danceFloor)this.shell.add(this.danceFloor);
+    this.roomBounds.setFromObject(this.shell);this.framingKey='';
     const extent=Math.max(v.width,v.depth)/2+2;Object.assign(this.key.shadow.camera,{left:-extent,right:extent,top:extent,bottom:-extent,near:.5,far:40});this.key.shadow.camera.updateProjectionMatrix();
     const colored=!!v.liveHours;this.ambient.intensity=colored?.65:.91;this.key.intensity=colored?.78:1.23;
     const addLight=(color:number,power:number,x:number,y:number,z:number,range:number)=>{const light=new THREE.PointLight(color,power,range,2);light.position.set(x,y,z);this.scene.add(light);return light;};
@@ -103,8 +135,17 @@ export class VenueInterior {
         const angle=prop.rotation??0,dx=resident.x-prop.x,dz=resident.z-prop.z;
         return Math.abs(dx*Math.cos(angle)-dz*Math.sin(angle))<prop.w/2+.2&&Math.abs(dx*Math.sin(angle)+dz*Math.cos(angle))<prop.d/2+.2;
       });
-      const seatY=seat?(seat.kind==='sofa'?seat.h*.565:seat.kind==='booth'?seat.h*.50:seat.h*.48+.055)+.065:.54;
-      this.residents.push({body,definition:resident,floor:floorHeight(v,resident),phase:index*2.399,seat:(seatY-.075)/scale-.78});
+      const floor=floorHeight(v,resident),seatY=(seat?(seat.kind==='sofa'?seat.h*.565:seat.kind==='booth'?seat.h*.50:v.style==='theater'&&seat.kind==='chair'?.535:seat.h*.48+.055)+.065:.54)+floor-.075;
+      let forward=0,poseHeight=0;
+      if(resident.pose==='seated'){
+        if(seat){
+          const turn=seat.rotation??0,localZ=(resident.x-seat.x)*Math.sin(turn)+(resident.z-seat.z)*Math.cos(turn);
+          const front=seat.d*(seat.kind==='booth'?-.025:seat.kind==='sofa'?.425:v.style==='theater'&&seat.kind==='chair'?.41:.455);
+          forward=Math.max(0,front-localZ-.22*scale);
+        }
+        poseHeight=fitSeatedCharacter(body,seatY,floor,scale);
+      }
+      this.residents.push({body,definition:resident,floor,phase:index*2.399,seat:poseHeight,forward});
     });
     for(const action of v.interactions){const cue=new THREE.Mesh(this.cueGeometry,this.cueMaterial);cue.name=`venue-action-${action.id}`;cue.rotation.x=-Math.PI/2;cue.position.set(action.x,.164,action.z);this.scene.add(cue);this.cues.push(cue);}
   }
@@ -122,11 +163,34 @@ export class VenueInterior {
     if(this.danceFloor){const material=this.danceFloor.material as THREE.MeshBasicMaterial;material.color.setScalar(live?(reducedFlashes?1:.92+.06*Math.sin(s.time*.44)):.33);}
     if(this.practicals[2])this.practicals[2].intensity=18*(1-night*.45);
     for(let i=0;i<this.cues.length;i++){const action=v.interactions[i];this.cues[i].visible=Math.hypot(p.x-action.x,p.z-action.z)<3.6;}
-    // Whole-room framing on wide displays; narrow viewports follow only where needed.
-    const aspect=Math.max(.32,width/Math.max(1,height)),verticalRoom=v.depth*.72+5.6,span=Math.max(13,Math.min(verticalRoom,19.5))*zoom;
-    const horizontalTravel=Math.max(0,(v.width+1.2-span*aspect)/2),verticalTravel=Math.max(0,(verticalRoom-span)/2);
-    this.focus.set(THREE.MathUtils.clamp(p.x,-horizontalTravel,horizontalTravel),.5,-.65+THREE.MathUtils.clamp(p.z*.46,-verticalTravel,verticalTravel));frameCamera(this.camera,this.focus,width,height,span,20,20.8,.65);
+    this.frameRoom(p,width,height,zoom);
     renderer.setRenderTarget(null);renderer.render(this.scene,this.camera);
+  }
+  private frameRoom(p:Vec2,width:number,height:number,zoom:number):void{
+    const key=`${width}/${height}/${zoom}`;
+    if(this.framingKey!==key){
+      this.framingKey=key;this.focus.set(0,.5,0);
+      frameCamera(this.camera,this.focus,width,height,1,20,20.8,1.8);
+      const corner=new THREE.Vector3(),bounds=this.roomBounds;
+      let left=Infinity,right=-Infinity,bottom=Infinity,top=-Infinity;
+      for(const x of [bounds.min.x,bounds.max.x])for(const y of [bounds.min.y,bounds.max.y])for(const z of [bounds.min.z,bounds.max.z]){
+        corner.set(x,y,z).applyMatrix4(this.camera.matrixWorldInverse);
+        left=Math.min(left,corner.x);right=Math.max(right,corner.x);bottom=Math.min(bottom,corner.y);top=Math.max(top,corner.y);
+      }
+      // Fit the actual architecture, including cornice and foundation, between the HUD and controls.
+      const viewportHeight=Math.max(1,height),aspect=Math.max(1,width)/viewportHeight;
+      const topMargin=Math.min(72,viewportHeight*.10),bottomMargin=Math.min(width<720?104:76,viewportHeight*.15);
+      const available=Math.max(.55,1-(topMargin+bottomMargin)/viewportHeight),span=Math.max(13,(top-bottom+.35)/available)*zoom;
+      const axes=this.camera.matrixWorld.elements,upX=axes[4],upZ=axes[6],rightX=axes[0],rightZ=axes[2];
+      const tilt=upX/upZ,centerZ=((top+bottom)/2-(bottomMargin-topMargin)*span/(2*viewportHeight))/upZ;
+      const horizontalScale=rightX-rightZ*tilt,centerX=((left+right)/2-rightZ*centerZ)/horizontalScale;
+      this.framing={span,centerX,centerZ,tilt,
+        travelX:Math.max(0,(right-left+.65-span*aspect)/(2*horizontalScale)),
+        travelZ:Math.max(0,(top-bottom+.35-span*available)/(2*Math.abs(upZ)))};
+    }
+    const f=this.framing,x=f.centerX+THREE.MathUtils.clamp(p.x-f.centerX,-f.travelX,f.travelX);
+    const z=f.centerZ-f.tilt*x+THREE.MathUtils.clamp((p.z-f.centerZ)*.65,-f.travelZ,f.travelZ);
+    this.focus.set(x,.5,z);frameCamera(this.camera,this.focus,width,height,f.span,20,20.8,1.8);
   }
   private clearRoom():void{
     for(const resident of this.residents)disposeModel(resident.body);this.residents=[];

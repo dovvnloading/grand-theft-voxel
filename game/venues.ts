@@ -421,7 +421,8 @@ export const VENUES: readonly VenueDefinition[] = [
     props: [
       P('stage', 0, -8.3, 15.2, 4.4, .48, { color: 0x806043 }), P('speaker', -10.1, -8.8, 1.8, 1.7, 2.7), P('speaker', 10.1, -8.8, 1.8, 1.7, 2.7),
       P('noticeboard', 0, -10.72, 13, .12, 3.2, { ...wall, label: 'THE GRAND PALACE / VESPER BAY' }),
-      ...[-3.5, .2].flatMap(z => [-8, -5.3, 5.3, 8].map(x => P('chair', x, z, 1.1, 1.1, 1.3, { color: 0x9a5757, rotation: halfTurn }))),
+      // Two banks of four seats: a broad center aisle and a 2 m cross aisle divide the four rows.
+      ...[-4.65, -2.9, .05, 1.8].flatMap(z => [-9, -7, -5, -3, 3, 5, 7, 9].map(x => P('chair', x, z, 1.25, .95, 1.45, { color: 0x9a5757, rotation: halfTurn }))),
       P('rug', 0, -1.2, 3.5, 11.7, .025, { ...wall, color: 0xb18a68 }),
       P('partition', -7.4, 3.3, 8.4, .25, 1.35), P('partition', 7.4, 3.3, 8.4, .25, 1.35),
       P('counter', 8, 7.3, 7.6, 1.4, 1.1, { label: 'INTERVAL / CONCESSIONS' }), P('shelf', 8, 9.8, 7.6, .7, 1.15),
@@ -437,7 +438,12 @@ export const VENUES: readonly VenueDefinition[] = [
     ],
     residents: [R('House musician', 'musician', 0, -8, halfTurn, 0xc0a06f, { nightOnly: true }), R('Stage hand', 'staff', -5.7, -9.4, quarterTurn, 0x6b7e78),
       R('Concession attendant', 'staff', 8.1, 8.8, 0, 0xb49a78, { pose: 'working' }), R('Usher', 'staff', 2.4, 6.4, -quarterTurn, 0x815c60),
-      R('Audience member', 'patron', -5.3, .2, 0, 0x849a91, { pose: 'seated', nightOnly: true }), R('Early arrival', 'patron', -7.5, 7.9, 0, 0x977c6e, { pose: 'seated' })],
+      R('Audience member', 'patron', -5, .05, 0, 0x849a91, { pose: 'seated', nightOnly: true }),
+      R('Theater regular', 'patron', -7, -4.65, 0, 0xa18b76, { pose: 'seated', nightOnly: true }),
+      R('Off-duty electrician', 'patron', 7, -2.9, 0, 0x718b8f, { pose: 'seated', nightOnly: true }),
+      R('Student', 'patron', 5, .05, 0, 0x99765d, { pose: 'seated', nightOnly: true }),
+      R('Late ticket holder', 'patron', -9, 1.8, 0, 0x856e97, { pose: 'seated', nightOnly: true }),
+      R('Early arrival', 'patron', -7.5, 7.9, 0, 0x977c6e, { pose: 'seated' })],
   },
   {
     id: 'blue-hour-arcade', name: 'Blue Hour Arcade & Records', districtId: 'blackglass', buildingId: 'city-blue-hour-arcade',
