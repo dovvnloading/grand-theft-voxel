@@ -255,11 +255,11 @@ export function cast(c: { def: RareDefinition; meta: LongMeta; s: GameState; run
   if (!role) return undefined;
   const id = slotId(c.def.id, slot), actor = c.s.peds.find(item => item.id === id);
   if (c.run?.text[`fate.${slot}`] === 'dead' || c.record?.text[`fate.${slot}`] === 'dead') return undefined;
-  return { id, name: role.name, color: role.color, wardrobe: role.wardrobe, ...p, ...extra,
+  return { id, name: role.name, color: role.color, wardrobe: role.wardrobe, x: p.x, z: p.z, ...extra,
     ...(actor ? { x: actor.x, z: actor.z, heading: actor.heading, pose: actor.health <= 0 ? 'down' as const : extra.pose } : {}) };
 }
 export const prop = (id: string, kind: string, label: string, p: Vec2, extra: Partial<RarePropView> = {}): RarePropView =>
-  ({ id, kind, label, status: 'idle', ...p, ...extra });
+  ({ id, kind, label, status: 'idle', x: p.x, z: p.z, ...extra });
 export const target = (id: string, label: string, p: Vec2, radius = 3.2, inVehicle = false): RareTarget =>
   ({ id, label, x: p.x, z: p.z, radius, inVehicle });
 export { gap, rarePlayer };

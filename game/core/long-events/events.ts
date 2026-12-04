@@ -1,3 +1,4 @@
 // Registers every implemented long event with the handler registry.
 import './le04';
+import './le03';
 import './le14';

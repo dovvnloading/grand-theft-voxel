@@ -1,4 +1,5 @@
 import type { RareDefinition } from '../rare-types';
+import { STORY_DEFINITIONS } from './stories';
 
 /**
  * Long events: three-chapter stories run by the rare-encounter director.
@@ -6,7 +7,7 @@ import type { RareDefinition } from '../rare-types';
  * Payouts are each event's stated totals, paid when the final chapter settles unless the
  * specification names an advance. Accents avoid the protected palette.
  */
-export const LONG_EVENTS: readonly RareDefinition[] = [
+const PILOTS: readonly RareDefinition[] = [
   {
     id: 'LE04', owner: 'mara', region: 'city', title: 'The Light We Owe', location: 'Sutter Court · shared courtyard',
     at: { x: 40, z: -338 }, radius: 60, episodes: 3, accent: 0xd27d4f, contact: 'Celia Rusk · caretaker',
@@ -89,3 +90,6 @@ export const LONG_EVENTS: readonly RareDefinition[] = [
     },
   },
 ];
+
+/** Every long event, in story order. */
+export const LONG_EVENTS: readonly RareDefinition[] = [...PILOTS, ...STORY_DEFINITIONS].sort((a, b) => a.id.localeCompare(b.id));

@@ -248,6 +248,38 @@ function shape(kind:string,accent:number,variant=''):{base:Block[];moving:Block[
     case 'folding-chair':
       if(variant==='folded'){b(0,.55,0,.5,1.1,.08,steel,.12);b(0,.6,.04,.44,.8,.04,accent,.12);}
       else{for(const x of [-.22,.22])for(const z of [-.2,.2])b(x,.22,z,.05,.44,.05,steel);b(0,.46,0,.5,.06,.48,accent);b(0,.78,.22,.5,.6,.05,accent);}break;
+    case 'armchair':{
+      // Tamsin's chair: upholstered, with one arm rebuilt in bare wood and screwed back on.
+      const cloth=variant==='worn'?0x6f4f4f:0x8c5a5a;
+      for(const x of [-.42,.42])for(const z of [-.34,.34])b(x,.12,z,.1,.24,.1,wood);
+      b(0,.36,0,1.0,.24,.86,cloth);b(0,.52,.02,.86,.1,.76,variant==='worn'?0x7d5f5c:0xa06c66);
+      if(variant==='patched')b(.18,.58,.08,.32,.02,.3,0x5d6b8a);
+      b(0,.86,.38,1.0,.76,.18,cloth);b(-.47,.66,0,.14,.36,.8,cloth);b(.47,.66,0,.14,.36,.8,0x6e4a35);b(.47,.86,-.1,.16,.04,.22,steel);
+      if(variant==='worn'){b(-.2,.9,.28,.3,.22,.02,0x4a3936);b(.3,.36,-.44,.25,.12,.02,0x4a3936);}break;}
+    case 'standard-lamp':
+      b(0,.04,0,.5,.08,.5,iron);b(0,.9,0,.06,1.7,.06,steel);b(0,1.82,0,.56,.36,.56,variant==='on'?0xf3dfb4:0xcdbf9e);
+      if(variant==='off'){b(.3,.03,.2,.5,.03,.04,rubber);b(.58,.04,.2,.08,.06,.12,iron);}break;
+    case 'bundle':{
+      const hurt=variant.endsWith('-worn');
+      if(variant.startsWith('sewing')){
+        b(0,.37,0,1.1,.06,.6,wood);for(const x of [-.48,.48])b(x,.18,0,.06,.36,.5,iron);
+        const body=hurt?0x6b6f6e:0xd8d2c2;b(-.05,.55,0,.62,.3,.3,body);b(.18,.78,0,.26,.18,.26,body);b(-.32,.62,0,.06,.16,.2,iron);b(.42,.45,.1,.16,.12,.16,red);
+        if(hurt){b(0,.6,-.16,.4,.03,.02,rubber);b(-.1,.7,.16,.04,.3,.04,rubber);}
+      }else{
+        b(-.3,.28,0,.7,.5,.6,0x7b6a8a);for(const z of [-.2,.2])b(-.3,.28,z,.72,.06,.06,0xd8c9a8);
+        b(.38,.2,0,.56,.4,.5,wood);b(.38,.44,0,.5,.08,.44,steel);b(.36,.58,0,.22,.2,.18,iron);b(.5,.6,0,.06,.1,.04,0xc77739);
+        if(hurt){b(.38,.25,-.26,.5,.03,.03,rubber);b(-.3,.5,.31,.4,.03,.02,0x4a3936);}
+      }break;}
+    case 'handcart':
+      for(const z of [-.4,.4])b(.3,.22,z,.42,.42,.08,rubber);
+      b(0,.34,0,1.2,.06,.8,steel);b(-.62,.85,0,.06,1.1,.06,steel);b(-.62,1.4,0,.06,.06,.8,rubber);break;
+    case 'tarp':
+      b(0,.08,0,5.2,.14,1.8,wood);b(0,.75,0,5,1.2,1.6,0x4f5a4a);for(const x of [-2.4,0,2.4])b(x,.5,-.82,.04,.9,.03,rubber);
+      if(variant==='labeled')b(-1.5,.9,-.83,.62,.32,.02,paper);break;
+    case 'chalk-layout':{
+      const chalk=0xe8e4d8;for(const [x,z,w,d] of [[0,-.9,7,.07],[0,.9,7,.07],[-3.5,0,.07,1.8],[3.5,0,.07,1.8]] as const)b(x,.02,z,w,.012,d,chalk);
+      b(-3.15,.02,.35,.07,.012,.5,chalk);b(-2.8,.02,.35,.07,.012,.5,chalk);b(-2.98,.02,.12,.4,.012,.07,chalk);
+      b(-2.98,.02,variant==='a'?.38:.6,.4,.012,.07,chalk);if(variant==='b')b(-2.98,.02,.36,.4,.012,.07,chalk);break;}
     case 'spare-unit':
       if(variant==='cart'){for(const x of [-.5,.5])b(x,.18,0,.08,.32,.32,rubber);b(0,.4,0,1.3,.1,.9,steel);b(-.75,.9,0,.06,1.1,.06,steel);}
       b(0,variant==='cart'?.95:.55,0,1.1,.9,.8,0xb5b9b2);b(-.2,variant==='cart'?1.0:.6,-.41,.62,.24,.02,red);b(-.2,variant==='cart'?1.0:.6,-.42,.52,.08,.02,paper);
@@ -255,7 +287,7 @@ function shape(kind:string,accent:number,variant=''):{base:Block[];moving:Block[
     case 'stop-board':{
       for(const x of [-.95,.95])b(x,1.1,0,.12,2.2,.12,iron);b(0,1.75,0,2.1,1.2,.1,variant==='operator_contract'?0x2e4a6b:paper);
       const lines=variant==='old'?6:variant==='limited_public_route'?4:variant==='community_lifts'?3:5;
-      for(let i=0;i<lines;i++)b(-.15,2.15-i*.15,-.06,1.4,.05,.02,variant==='operator_contract'?paper:ink);
+      for(let i=0;i<lines;i++)b(-.15,2.15-i*.15,-.06,1.4,.05,.02,variant==='operator_contract'?paper:iron);
       if(variant==='old'||variant==='ordered')b(.75,1.45,-.07,.3,.3,.02,accent);if(variant==='community_lifts')b(.6,1.3,-.07,.55,.35,.02,0x9a6b4c);break;}
     case 'stop-sign':
       b(0,1.2,0,.1,2.4,.1,steel);b(0,2.35,0,.7,.7,.06,accent);b(0,2.35,-.04,.5,.12,.02,paper);b(0,.06,0,.5,.1,.5,iron);break;

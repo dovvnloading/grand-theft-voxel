@@ -4,10 +4,9 @@
  * `leNN.return.<key>`, `leNN.shared.<group>`). Lines marked `written` are notices, never recorded.
  * Playback never awards money, moves people or decides a branch.
  */
-export interface LongLine { speaker: string; text: string; written?: boolean }
-type Script = Record<string, readonly LongLine[]>;
-const l = (speaker: string, text: string): LongLine => ({ speaker, text });
-const notice = (speaker: string, text: string): LongLine => ({ speaker, text, written: true });
+import { l, notice, type Script } from './lines';
+import { STORY_SCRIPTS } from './stories';
+export type { LongLine } from './lines';
 
 const LE04: Script = {
   'le04.v1.notice': [l('Nuri', 'There it goes again. Somebody plugs in a kettle and the whole court sews in the dark.'),
@@ -196,4 +195,4 @@ const LE14: Script = {
   'le14.shared.already-settled': [l('Etta', "Service is what it is now. The board's right there.")],
 };
 
-export const LONG_SCRIPT: Script = { ...LE04, ...LE14 };
+export const LONG_SCRIPT: Script = { ...LE04, ...LE14, ...STORY_SCRIPTS };
