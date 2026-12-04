@@ -42,11 +42,16 @@ export function actorSnapshots(s: GameState): NpcSnapshot[] {
     !actor.role.startsWith('incident-') && (actor.role !== 'officer' || officers && !actor.pursuit?.carId))
     .map(({ previous, moving, path, pathIndex, repathTimer, reaction, attention, pursuit, ...snapshot }) => ({ ...snapshot, lastKnown: point(snapshot.lastKnown) }));
   // M11 works a later shift at the same yard. Keep the extraction record for old saves.
-  if (!s.retaliation || active.some(actor => actor.id.startsWith('m03-'))) return active;
-  return active.concat(s.checkpoint.peds?.filter(actor => actor.id.startsWith('m03-')) ?? []);
+  if (s.protagonists?.companionRetired && !active.some(actor => actor.id === 'm03-worker')) {
+    const worker = s.checkpoint.peds?.find(actor => actor.id === 'm03-worker');
+    if (worker) active.push(structuredClone(worker));
+  }
+  if (!s.retaliation || active.some(actor => actor.id.startsWith('m03-guard'))) return active;
+  return active.concat(s.checkpoint.peds?.filter(actor => actor.id.startsWith('m03-') && !active.some(saved => saved.id === actor.id)) ?? []);
 }
 export function restoreActors(s: GameState, snapshots: readonly NpcSnapshot[]): void {
-  const shift = s.retaliation ? snapshots.filter(actor => !actor.id.startsWith('m03-')) : snapshots;
+  const shift = snapshots.filter(actor => !(s.retaliation && actor.id.startsWith('m03-'))
+    && !(s.protagonists?.companionRetired && actor.id === 'm03-worker'));
   s.peds = shift.map(snapshot => ({ ...structuredClone(snapshot), previous: { x: snapshot.x, z: snapshot.z, heading: snapshot.heading },
     moving: false, path: [], pathIndex: 0, repathTimer: 0 }));
 }

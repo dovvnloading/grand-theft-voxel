@@ -690,6 +690,22 @@ export class AudioEngine {
         break;
     } } finally { this.voiceGroup = null; }
   }
+  /** Three struck outdoor bells. The recorded player sequence uses these same pitches. */
+  rareBell(note: number, origin: Vec2, listener: Vec2): void {
+    const context = this.context;
+    if (!context || context.state !== 'running' || !this.effects || !this.enabled || this.paused || this.disposed) return;
+    const distance = Math.hypot(origin.x - listener.x, origin.z - listener.z);
+    if (distance > 100) return;
+    const frequency = [392, 493.88, 587.33][Math.abs(Math.round(note)) % 3], now = context.currentTime;
+    const gain = context.createGain(), pan = context.createStereoPanner();
+    gain.gain.value = .8 * Math.max(0, 1 - distance / 100);
+    pan.pan.value = Math.max(-.85, Math.min(.85, (origin.x - listener.x) / 35));
+    gain.connect(pan); pan.connect(this.effects);
+    this.tone(frequency, now, 2.6, .08, 'sine', gain);
+    this.tone(frequency * 2.76, now, 1.4, .025, 'sine', gain);
+    this.tone(frequency * 4.1, now, .65, .012, 'sine', gain);
+    setTimeout(() => { gain.disconnect(); pan.disconnect(); }, 3200);
+  }
 
   /** Each report has a transient, body, outdoor tail and quiet mechanical detail. */
   private weaponReport(weapon: keyof typeof WEAPON_SOUND, at: number): void {

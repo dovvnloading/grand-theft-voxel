@@ -33,7 +33,9 @@ import { neighborPerformance } from './neighbor-voice';
 import { ArsenalPicker } from './ui-encounter';
 import { WEAPON_ORDER } from './weapon-catalog';
 import { WORLD } from './world';
-import { createGame, createYardRehearsal, prepareSimulation, stepGame, deliverHomeCall, resetCheckpoint, captureCheckpoint, activeVehicle, objectiveFor, FIXED_STEP, EMPTY_INPUT } from './core/simulation';
+import { createGame, createYardRehearsal, prepareSimulation, stepGame, deliverHomeCall, resetCheckpoint, captureCheckpoint, activeVehicle, objectiveFor, switchProtagonist, leaveCurrentActivity, FIXED_STEP, EMPTY_INPUT } from './core/simulation';
+import { protagonistSwitchReason } from './protagonists';
+import { rareDefinition } from './rare-events';
 import { createMercerChapter, createRetaliationChapter } from './core/chapter';
 import { loadCheckpoint, loadCurrentShift, storeCheckpoint, SAVE_PREFIX, MERCER_SAVE_PREFIX, RATE_SAVE_PREFIX } from './storage';
 import { cancelCityContract, type CityHooks } from './core/city-life';
@@ -87,7 +89,7 @@ let pendingReload = false, pendingWeaponCycle = false, pendingWeaponSlot: number
 let storyRain = 0;
 let warmStoryJob = '';
 let activeSavePrefix = restored.prefix;
-let storedInventoryRevision = 0, storedStreetRevision = 0, storedSupplyTime = 0, inventorySaveAt = 0;
+let storedInventoryRevision = 0, storedStreetRevision = 0, storedSupplyTime = 0, inventorySaveAt = 0, storedRareRevision = 0;
 let availableWeapons: WeaponId[] = [];
 let searchExchangeHeard = false;
 let homeQuietTime = 0;
@@ -209,22 +211,25 @@ const QUIET_ACTIONS = new Set(['radio', 'skip-line', 'weapon-slot', 'reload', 'c
 function resumeInventory(): void {
   storedInventoryRevision = state.arsenal.inventoryRevision;
   storedStreetRevision = state.street.revision;
+  storedRareRevision = state.rare.revision;
   storedSupplyTime = state.time;
   availableWeapons = WEAPON_IDS.filter(id => weaponReleased(state, id));
 }
 function inventoryNeedsSave(): boolean {
   if (state.yard) return false;
-  return state.arsenal.inventoryRevision !== storedInventoryRevision || state.street.revision !== storedStreetRevision ||
+  return state.rare.active !== null || state.rare.revision !== storedRareRevision || state.arsenal.inventoryRevision !== storedInventoryRevision || state.street.revision !== storedStreetRevision ||
     state.time - storedSupplyTime > 1 && Object.keys(state.arsenal.restockAt).length > 0;
 }
 function saveCheckpoint(): void {
   if (state.yard && !state.retaliation) return;
   inventorySaveAt = performance.now();
   try {
+    if (state.rare.active || !protagonistSwitchReason(state)) captureCheckpoint(state, WORLD);
     storeCheckpoint(localStorage, state, WORLD, activeSavePrefix);
     if (state.retaliation && traceCheckpoints) performance.measure('m11.checkpoint.' + state.retaliation.stage, { start: inventorySaveAt });
     storedInventoryRevision = state.arsenal.inventoryRevision;
     storedStreetRevision = state.street.revision;
+    storedRareRevision = state.rare.revision;
     storedSupplyTime = state.time;
     ui.setSaveStatus('CHECKPOINT SAVED'); ui.setHasSave();
   } catch { ui.setSaveStatus('SAVE UNAVAILABLE'); ui.notify('Your browser could not store this checkpoint. Keep this tab open to retain the session.', 'SAVE NOTICE', 9); }
@@ -262,6 +267,7 @@ function screen(next: Screen): void {
   if (next !== 'settings' && input.onBinding) { input.onBinding = null; ui.updateSettings(settings); }
   input.clear(); accumulator = 0; pendingInteract = false; pendingAttack = false; pendingDodge = false; pendingCommand = false; pendingEquip = undefined; ui.setScreen(next); input.enabled = next === 'game';
   input.inVehicle = !!state.player.vehicleId;
+  input.continuousCommand = state.rare.active?.id === 'K03';
   pendingReload = false; pendingWeaponCycle = false; pendingWeaponSlot = undefined;
   audio.setPaused(next !== 'game');
   if (next === 'game') { startAudio(); carRadio.wake(); }
@@ -425,7 +431,9 @@ function handleAction(action: string, value?: string): void {
     const station = availableStations(true).find(item => item.id === value);
     if (station) { tuneRadio(station.id); screen('game'); }
   }
-  if (action === 'recover') { stopCapture('Checkpoint restored'); audio.theme?.clear(); resetCheckpoint(state, WORLD, true); syncHeldWeapon(); renderer.snapToPlayer(state); completionPending = null; ui.clearDialogue(); screen('game'); }
+  if (action === 'protagonist-switch') changeProtagonist();
+  if (action === 'rare-leave' && leaveCurrentActivity(state, WORLD)) { ui.clearDialogue(); saveCheckpoint(); screen('game'); }
+  if (action === 'recover') { stopCapture('Checkpoint restored'); audio.theme?.clear(); if (state.rare.active) leaveCurrentActivity(state, WORLD); resetCheckpoint(state, WORLD, true); syncHeldWeapon(); renderer.snapToPlayer(state); completionPending = null; ui.clearDialogue(); screen('game'); }
   if (action === 'skip-line') ui.skipLine();
   if (action === 'reload') location.reload();
   if (action === 'reset-bindings') { settings.bindings = { ...DEFAULT_BINDINGS }; ui.updateSettings(settings); applySettings(settings); }
@@ -460,6 +468,13 @@ root.addEventListener('focusin', () => {
   const now = performance.now();
   if ((ui.screen !== 'game' || arsenal.opened) && now - lastPointerDown > 400 && now - lastMenuSound > 250) menuSound('ui-move');
 }, { signal: lifecycle.signal });
+function changeProtagonist(): void {
+  if (!started || arsenal.opened) return;
+  if (!switchProtagonist(state, WORLD)) return;
+  input.clear(); ui.clearDialogue(); completionPending = null; syncHeldWeapon();
+  renderer.snapToPlayer(state); saveCheckpoint(); screen('game');
+}
+input.onProtagonist = changeProtagonist;
 input.onMap = () => { if (started && !state.yard && ['game', 'map'].includes(ui.screen)) { screen(ui.screen === 'map' ? 'game' : 'map'); return true; } return false; };
 input.onLocker = openLocker;
 input.onArsenal = () => setArsenal(!arsenal.opened);
@@ -500,6 +515,28 @@ function speakAtDock(cue: RateCue): void {
   ui.queueDialogue([rateLine(cue)],true,cue);
 }
 function handleEvent(event: GameEvent): void {
+  if (event.key === 'exit_vehicle' && event.ref) {
+    const remembered = state.rare.wrecks.find(car => car.id === event.ref);
+    if (remembered) remembered.radio = settings.radioEnabled ? activeRadioStation().name : 'Radio off';
+  }
+  if (event.key === 'rare_checkpoint') { saveCheckpoint(); return; }
+  if (event.key === 'protagonist_locked') { ui.notify(event.text ?? '', 'CHARACTER SWITCH', 4); return; }
+  if (event.key === 'protagonist_switched') { audio.play('radio-toggle'); ui.notify(event.text ?? '', 'ON YOUR OWN TIME', 4); return; }
+  if (event.key.startsWith('rare_') && event.type !== 'combat') {
+    const encounter = event.ref ? rareDefinition(event.ref) : undefined;
+    if (event.key.startsWith('rare_pay_')) return;
+    if (event.key === 'rare_line' && event.text) {
+      ui.queueDialogue([{ speaker: event.speaker ?? encounter?.contact ?? 'PASSERBY', text: event.text }]);
+    } else if (event.key === 'rare_bell') {
+      audio.rareBell(event.value ?? 0, { x: event.x ?? state.player.x, z: event.z ?? state.player.z }, state.player);
+      if (event.text) ui.streetCaption(event.text);
+    } else if (event.key === 'rare_started') {
+      ui.notify(encounter?.directions ?? event.text ?? '', encounter?.title.toUpperCase() ?? 'ENCOUNTER', 8);
+    } else if (event.key === 'rare_settled') {
+      ui.notify(event.text ?? '', encounter?.title.toUpperCase() ?? 'ENCOUNTER', 9); saveCheckpoint();
+    } else if (event.text) ui.notify(event.text, encounter?.title.toUpperCase() ?? 'ON THE STREET', event.key === 'rare_offer' ? 8 : 5);
+    return;
+  }
   if(event.key==='m11_checkpoint'){saveCheckpoint();return;}
   if(event.key==='m11_pay')return; // The proceeds go to the workers or the lease. Mara receives no cash.
   if(event.key==='m11_notice'){ui.notify(event.text!,'CROWN FREIGHT',5);return;}
@@ -676,7 +713,7 @@ function handleEvent(event: GameEvent): void {
   const audible = Math.hypot((event.shot?.fromX ?? event.x ?? state.player.x) - state.player.x, (event.shot?.fromZ ?? event.z ?? state.player.z) - state.player.z) < 70;
   // The procedural stand-in adds a surface hit only when the hit point itself is in earshot.
   const impactAudible = !event.shot || Math.hypot(event.shot.toX - state.player.x, event.shot.toZ - state.player.z) < 70;
-  if (audible) audio.combatEvent(event.key === 'story_guard_shot' || event.key === 'm11_pursuer_shot' || event.key === 'police_shot' || event.key === 'crime_shot'
+  if (audible) audio.combatEvent(event.key === 'story_guard_shot' || event.key === 'm11_pursuer_shot' || event.key === 'police_shot' || event.key === 'crime_shot' || event.key === 'rare_duel_shot'
     ? { ...event, key: 'weapon_fired' } : event.key === 'crime_damage' ? { ...event, key: 'damage_impact' } : event,
     state.player, state.combat.equipped, impactAudible);
   if (event.key === 'police_tackle_land') audio.play('hit');
@@ -940,6 +977,7 @@ function frame(now: number): void {
   }
   const equipped = state.arsenal.equipped;
   input.driveBy = equipped !== 'unarmed' && !!WEAPONS[equipped].oneHanded;
+  input.continuousCommand = state.rare.active?.id === 'K03';
   const sampled = input.sample(); pendingInteract ||= sampled.interact;
   if (started && ui.screen === 'game' && !state.retaliation && state.yard?.outcome && pendingInteract) begin(false, true);
   if (state.yard?.lead === 'mara' && input.yardControls) pendingYardCall ||= !!sampled.yardWork || !!sampled.command;
@@ -970,7 +1008,7 @@ function frame(now: number): void {
     accumulator += dt;
     while (accumulator >= FIXED_STEP && steps < 6) {
       renderer.capturePrevious(current);
-      const controls: GameInput = started ? { ...sampled, interact: pendingInteract, attack: pendingAttack || sampled.attack, dodge: pendingDodge, command: pendingCommand,
+      const controls: GameInput = started ? { ...sampled, interact: pendingInteract, attack: pendingAttack || sampled.attack, dodge: pendingDodge, command: input.continuousCommand ? sampled.command : pendingCommand,
         equip: pendingEquip, reload: pendingReload, weaponCycle: pendingWeaponCycle, weaponSlot: pendingWeaponSlot,
         yardWork: sampled.yardWork || pendingYardCall, horn: sampled.horn || pendingCrewHorn } : EMPTY_INPUT;
       stepGame(current, controls, FIXED_STEP, WORLD, renderer.groundViewBounds());

@@ -35,6 +35,11 @@ const playerPosition = (s: GameState) => s.vehicles.find(car => car.id === s.pla
 const isTheft = (family: CrimeFamily) => family === 'pickpocket' || family === 'snatch';
 const demandFamily = (family: CrimeFamily) => family === 'mugging' || family === 'extortion' || family === 'scam';
 const activeScenes = (s: GameState) => s.crime.scenes.filter(scene => scene.phase !== 'resolved');
+/** An involved lead must resolve or get clear before handing control to the other protagonist. */
+export function crimePlayerBusy(s: GameState): boolean {
+  return !!s.crime?.scenes.some(scene => scene.phase !== 'resolved' && (scene.engaged || scene.assisted
+    || scene.reportTime !== null || scene.playerTarget && scene.discovered));
+}
 const actorFor = (s: GameState, id: string) => s.peds.find(actor => actor.id === id);
 const members = (s: GameState, scene: CrimeScene, role?: CrimeCast['role']) => scene.cast
   .filter(cast => !role || cast.role === role).flatMap(cast => { const actor = actorFor(s, cast.id); return actor ? [{ cast, actor }] : []; });

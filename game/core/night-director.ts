@@ -1,4 +1,5 @@
 import { CITY_LANDMARKS } from '../city-content';
+import { activeProtagonist } from '../protagonists';
 import { NIGHT_JOBS, nightSite } from '../night-work';
 import { cityCanStart, type CityHooks } from './city-life';
 import { clearFootSegment } from './foot-navigation';
@@ -21,7 +22,7 @@ export function snapshotNight({ rng, cooldown, offer, completed }: NightProgress
 }
 
 export function nightAvailable(s: GameState): boolean {
-  return !s.night.active && !s.city.active && s.recoveryTimer <= 0 && s.player.health > 0 &&
+  return activeProtagonist(s) === 'mara' && !s.rare?.active && !s.night.active && !s.city.active && s.recoveryTimer <= 0 && s.player.health > 0 &&
     s.wanted.phase === 'clear' && !courtesyBusy(s) && !courtesyTalking(s) && cityCanStart(s);
 }
 

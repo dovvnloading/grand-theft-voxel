@@ -26,6 +26,7 @@ const jobCount = (s: GameState): number => Object.values(s.city.completed).reduc
 
 /** City jobs can coexist with story offers; active story encounters keep their inputs. */
 export function cityCanStart(s: GameState): boolean {
+  if (s.rare?.active) return false;
   if (storyBusy(s)) return false;
   if (farmWorking(s) || s.county.ride) return false;
   // Marr's seizure, chase and the drive back to Denny are one encounter.

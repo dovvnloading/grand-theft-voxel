@@ -1,0 +1,348 @@
+import * as THREE from 'three';
+import { physicalRareViews, rareView } from '../core/rare-events';
+import { maraRareView } from '../core/rare-mara';
+import { maraRareAnchor } from '../rare-mara';
+import { rareDefinition } from '../rare-events';
+import type { GameState, Vec2 } from '../core/types';
+import type { RareCastView, RareId, RareRun, RareView } from '../rare-types';
+import { createCharacterMesh, disposeModel, poseCharacter, poseCharacterAction, type StreetWardrobe } from './models';
+
+type Block = [number, number, number, number, number, number, number, number?];
+const iron=0x354044, steel=0x9ba7a5, rubber=0x25292c, paper=0xe1d3af, wood=0x84634c, brass=0xc19a54, red=0xa94e43, ink=0x33494f;
+const wardrobes:Record<RareId,StreetWardrobe>={
+  M01:'apron',M02:'overalls',M03:'coat',M04:'coat',M05:'overalls',M06:'coat',M07:'coat',M08:'apron',M09:'coat',M10:'coat',M11:'coat',M12:'overalls',M13:'apron',
+  K01:'overalls',K02:'overalls',K03:'coat',K04:'overalls',K05:'coat',K06:'slicker',K07:'overalls',K08:'coat',K09:'overalls',K10:'coat',K11:'coat',K12:'overalls',
+};
+const complexions=[0xbc8e68,0x946848,0xd0a183,0xa97b59,0x825a40,0xc2a083];
+export function rareAppearance(id:RareId,name:string){
+  const seed=Array.from(name).reduce((n,c)=>(Math.imul(n,31)+c.charCodeAt(0))>>>0,0);
+  return {wardrobe:wardrobes[id],skin:complexions[seed%complexions.length]};
+}
+type RareActorLook=RareCastView & {event:RareId};
+const actorCache=new WeakMap<GameState,{tick:number;revision:number;cast:Map<string,RareActorLook>}>();
+/** Cosmetic lookup for existing bodies; it does not stage an encounter or expose an interaction. */
+function physicalCast(state:GameState):Map<string,RareActorLook>{
+  const cast=new Map<string,RareActorLook>();
+  for(const view of physicalRareViews(state))for(const actor of view.actors??[])cast.set(actor.id,{...actor,event:view.id});
+  const events=new Set<RareId>();
+  const living=new Map(state.peds.map(actor=>[actor.id,actor]));
+  for(const actor of state.peds){
+    const match=/^rare-([mk]\d{2})-/.exec(actor.id),id=match?.[1].toUpperCase();
+    if(id&&rareDefinition(id))events.add(id as RareId);
+  }
+  for(const id of events){
+    // Actor meshes can be created while their scenery is outside the camera's radius.
+    // Resolve their identity directly so approaching later cannot reveal a generic LOCAL.
+    for(const actor of rareView(state,id).actors??[])if(living.has(actor.id))cast.set(actor.id,{...actor,event:id});
+    if(!id.startsWith('M'))continue;
+    const active=state.rare.active?.id===id?state.rare.active:null;
+    const record=state.rare.records[id],memory=active??record,definition=rareDefinition(id)!;
+    if(!memory)continue;
+    // Settled views change their set dressing. Read each authored visit using detached
+    // memory and keep only real matching IDs; no synthetic body or target is rendered.
+    for(let episode=0;episode<definition.episodes;episode++){
+      const presentation:RareRun={id,owner:definition.owner,episode,stage:3,elapsed:0,stageTime:0,progress:1,
+        origin:active?.origin??maraRareAnchor(id,episode,state.player),actors:[],vehicles:[],
+        flags:{...memory.flags},values:{...memory.values},text:{...memory.text}};
+      for(const authored of maraRareView(state,id,presentation,record).actors??[]){
+        const actor=living.get(authored.id);if(!actor)continue;
+        const existing=cast.get(actor.id);
+        cast.set(actor.id,{...authored,event:id,x:actor.x,z:actor.z,heading:actor.heading,
+          pose:actor.health<=0||actor.mode==='downed'?'down':existing?.pose??'standing'});
+      }
+    }
+  }
+  const ram=living.get('rare-k06-ram');
+  if(ram)cast.set(ram.id,{id:ram.id,name:'Ram',event:'K06',color:0xc3bb9f,x:ram.x,z:ram.z,heading:ram.heading,pose:ram.health>0?'standing':'down'});
+  return cast;
+}
+/** Live combat actors have one body. The set dresser only supplies their appearance. */
+export function rareActor(state:GameState,id:string){
+  if(!id.startsWith('rare-'))return undefined;
+  let cache=actorCache.get(state);
+  if(!cache||cache.tick!==state.tick||cache.revision!==state.rare.revision){
+    cache={tick:state.tick,revision:state.rare.revision,cast:physicalCast(state)};actorCache.set(state,cache);
+  }
+  return cache.cast.get(id);
+}
+export function dressRareActor(body:THREE.Group,event:RareId,id:string){
+  if(event!=='K12'||!id.startsWith('rare-k12-'))return;
+  const root=(body.userData.characterRig as {root:THREE.Bone}|undefined)?.root??body;
+  const helmet=new THREE.Mesh(new THREE.BoxGeometry(.76,.66,.69),new THREE.MeshStandardMaterial({color:paper,roughness:.75}));
+  helmet.name='rare-orbit-helmet';
+  helmet.position.set(0,1.79,0);helmet.castShadow=true;root.add(helmet);
+  const visor=new THREE.Mesh(new THREE.BoxGeometry(.59,.33,.035),new THREE.MeshStandardMaterial({color:0x668b98,roughness:.22,metalness:.4}));
+  visor.name='rare-orbit-visor';
+  visor.position.set(0,1.79,-.365);root.add(visor);
+  const pack=new THREE.Mesh(new THREE.BoxGeometry(.65,.73,.25),new THREE.MeshStandardMaterial({color:0xc4c0a9,roughness:.8}));
+  pack.position.set(0,1.05,.38);root.add(pack);
+}
+export function updateRareActorEquipment(body:THREE.Group,state:GameState,event:RareId){
+  if(event!=='K12')return;
+  const memory=state.rare.active?.id==='K12'?state.rare.active:state.rare.records.K12;
+  const visible=!memory?.flags.observing;
+  const helmet=body.getObjectByName('rare-orbit-helmet'),visor=body.getObjectByName('rare-orbit-visor');
+  if(helmet)helmet.visible=visible;if(visor)visor.visible=visible;
+}
+
+function sceneryWithRam(state:GameState):RareView[]{
+  const views=physicalRareViews(state),ram=state.peds.find(actor=>actor.id==='rare-k06-ram');
+  if(ram&&!views.some(view=>view.id==='K06'&&view.props.some(prop=>prop.kind==='ram'))){
+    const memory=state.rare.active?.id==='K06'?state.rare.active:state.rare.records.K06;
+    // The animal remains physical outside its original scene radius. This fallback
+    // body carries no offer, target or reward for either protagonist.
+    views.push({id:'K06',title:'',phase:'',accent:0xc3bb9f,progress:0,targets:[],props:[{
+      id:'ram',kind:'ram',label:'Ram',x:ram.x,z:ram.z,heading:ram.heading,status:'idle',
+      progress:ram.health/100,variant:memory?.flags.inPickup?'pickup':'ground'}]});
+  }
+  return views;
+}
+
+function shape(kind:string,accent:number,variant=''):{base:Block[];moving:Block[];motion?:string;pivot:[number,number,number]}{
+  const base:Block[]=[],moving:Block[]=[];let motion:string|undefined;
+  const pivot:[number,number,number]=[0,0,0];
+  const b=(...v:Block)=>base.push(v);
+  const table=(w=2.4,d=1.4,y=.95)=>{b(0,y,0,w,.13,d,wood);for(const x of [-w*.4,w*.4])for(const z of [-d*.36,d*.36])b(x,y/2,z,.11,y,.11,iron);};
+  const board=()=>{for(const x of [-.9,.9])b(x,.95,0,.12,1.9,.13,wood);b(0,1.65,0,2.1,1.3,.14,wood);b(0,1.66,-.08,1.95,1.15,.025,ink);for(let i=0;i<3;i++)b(-.16,1.94-i*.25,-.105,1.3,.055,.018,paper);b(.7,2.13,-.115,.25,.25,.02,accent);};
+  switch(kind){
+    case 'barber-chair':case 'chair':
+      b(0,.13,0,1.25,.23,1.2,iron);b(0,.5,0,.23,.66,.23,steel);b(0,.91,0,1.2,.2,1.05,accent);b(0,1.49,.43,1.22,1.05,.18,accent);
+      for(const x of [-.65,.65]){b(x,1.12,0,.12,.36,.72,steel);b(x,1.32,0,.2,.1,.83,rubber);}b(0,.53,-.68,.86,.09,.45,steel);b(0,1.98,.43,.69,.22,.24,rubber);break;
+    case 'work-light':case 'lamp':case 'light-stand':
+      b(0,.13,0,1.05,.18,.86,iron);b(0,1.2,0,.12,2.2,.12,steel);b(0,2.22,0,1.02,.56,.38,accent);b(0,2.22,-.21,.83,.4,.04,0xffe6a6);break;
+    case 'traffic-cone':case 'cone':
+      b(0,.08,0,.92,.13,.92,rubber);b(0,.26,0,.56,.32,.56,0xc77739);b(0,.52,0,.38,.2,.38,paper);b(0,.75,0,.25,.29,.25,0xc77739);break;
+    case 'barricade':case 'barrier':case 'cordon':
+      for(const x of [-1.25,1.25]){b(x,.1,0,.65,.14,.9,iron);b(x,.61,0,.13,1.1,.13,steel);}b(0,.98,0,2.92,.44,.18,paper);
+      for(let i=0;i<5;i++)b(-1.11+i*.55,.98,-.11,.28,.43,.025,accent,-.25);b(0,.41,0,2.55,.14,.14,steel);break;
+    case 'camera':
+      for(const x of [-.49,.49])b(x,.61,0,.11,1.18,.13,steel,x*.26);b(0,.62,.46,.1,1.2,.11,steel);b(0,1.43,0,.91,.66,.67,iron);
+      b(0,1.41,-.48,.55,.45,.41,rubber);b(0,1.41,-.71,.33,.31,.05,0x87b4ba);b(-.24,1.93,0,.39,.42,.22,iron);b(.24,1.93,0,.39,.42,.22,iron);break;
+    case 'clapper':
+      table(1.55,.9,.65);b(0,.94,0,1.2,.51,.09,ink);for(let i=0;i<4;i++)b(-.43+i*.29,1.25,0,.17,.14,.1,i%2?ink:paper);b(0,.98,-.052,.92,.045,.02,paper);break;
+    case 'screen':
+      for(const x of [-2.1,2.1])b(x,1.53,0,.14,3.05,.14,iron);b(0,2.1,0,4.5,2.55,.12,paper);b(0,2.1,-.075,4.17,2.24,.03,0x718782);
+      if(variant==='abandoned'){b(0,2.1,-.095,4.18,2.25,.03,ink);b(0,2.1,-.12,2.8,.12,.025,paper,.55);b(0,2.1,-.14,2.8,.12,.025,paper,-.55);break;}
+      b(-.9,1.65,-.1,1.2,.7,.025,ink);b(.7,1.43,-.11,1.65,.33,.025,variant==='messy'?0xa47659:accent);moving.push([0,2.85,-.115,4,.08,.03,0xb7c5ad]);motion='screen';break;
+    case 'sale-board':case 'auction-board':case 'noticeboard':case 'missionboard':case 'mission-board':case 'sign':board();break;
+    case 'inspection-mark':
+      b(0,.045,0,1.25,.03,.12,accent);b(-.59,.046,.28,.11,.03,.62,accent);b(.59,.046,.28,.11,.03,.62,accent);break;
+    case 'stretcher':
+      for(const x of [-.5,.5])for(const z of [-.87,.87]){b(x,.22,z,.23,.31,.23,rubber);b(x,.55,z,.09,.57,.09,steel);}
+      b(0,.88,0,1.13,.14,2.42,steel);b(0,1,0,.98,.17,2.14,0x708b80);b(0,1.12,-.72,.71,.1,.43,paper);
+      for(const x of [-.56,.56])b(x,1.14,0,.06,.07,2.5,steel);b(0,1.11,.2,.96,.03,.13,accent);break;
+    case 'phone':
+      b(0,.16,0,1.03,.21,.83,iron);b(0,1.02,0,.23,1.66,.22,steel);b(0,1.65,0,.86,.98,.48,accent);b(0,1.72,-.26,.61,.61,.03,steel);
+      b(-.23,1.73,-.32,.15,.61,.14,rubber);b(.13,1.9,-.29,.27,.13,.04,0x9db8a0);for(let i=0;i<6;i++)b(.07+(i%2)*.13,1.69-Math.floor(i/2)*.12,-.3,.07,.055,.04,ink);break;
+    case 'report':
+      table(1.3,.85,.8);b(0,.9,0,.87,.04,.64,paper);for(let i=0;i<4;i++)b(-.07,.925,-.2+i*.12,.56,.015,.025,ink);b(.44,.93,.12,.055,.035,.43,accent);break;
+    case 'radio':case 'pager':
+      table(1.15,.8,.76);b(0,1.01,0,.8,.38,.44,ink);b(-.2,1.03,-.25,.28,.21,.025,0xa7b99d);b(.21,1.04,-.26,.18,.18,.04,iron);
+      if(kind==='radio')b(.26,1.5,.06,.035,.66,.035,steel);break;
+    case 'queue-mark':
+      for(const z of [-.5,.5])b(0,.032,z,1.1,.025,.09,paper);b(0,.04,0,.4,.025,.21,accent);break;
+    case 'food-window':
+      table(2.6,1.1);b(0,1.18,0,2.1,.32,.83,accent);b(-.58,1.39,-.04,.48,.06,.44,paper);b(-.57,1.46,-.04,.34,.08,.29,0xa97946);b(.52,1.47,.08,.5,.27,.47,steel);b(.52,1.63,.08,.55,.08,.52,iron);break;
+    case 'cash-tin':
+      table(1.3,.88,.84);b(0,1.04,0,.93,.28,.64,accent);b(0,1.19,0,.84,.045,.55,steel);for(const x of [-.23,.2])b(x,1.23,0,.3,.04,.39,paper);break;
+    case 'appraisal-bench':
+      table(2.1,1.35);b(0,1.34,0,1.22,.63,.85,iron);b(0,1.69,0,1.31,.16,.92,steel);for(const x of [-.45,-.15,.15,.45])b(x,1.83,.03,.16,.19,.56,accent);b(.77,1.15,.24,.31,.04,.63,paper);break;
+    case 'key-board':case 'estate-keys':case 'keytray':
+      table(1.7,1,.89);b(0,1.5,.24,1.45,1.1,.13,wood);for(const x of [-.42,0,.42]){b(x,1.72,.12,.19,.19,.07,brass);b(x+.04,1.48,.12,.09,.35,.08,steel);}b(0,1,-.2,.83,.04,.36,paper);break;
+    case 'seat-cover':
+      b(0,1.63,.48,1.28,.12,.69,accent);b(0,1.71,.56,1.23,.06,.46,paper);for(const x of [-.42,0,.42])b(x,1.75,.56,.06,.025,.45,accent);break;
+    case 'miniature-table':
+      table(3.3,2.3,.82);b(0,.93,0,3.1,.12,2.1,0x748b79);b(0,1.005,0,2.94,.03,.29,0x495054);b(0,1.01,0,.3,.03,1.95,0x495054);
+      for(let i=0;i<8;i++){const x=(i%4-1.5)*.7,z=i<4?-.66:.66,h=.22+(i%3)*.17;b(x,1.02+h/2,z,.44,h,.45,i%2?0xae7c63:0xc4b18b);b(x,1.04+h,z,.5,.09,.51,ink);}
+      if(variant!=='pristine'){b(.62,1.12,.12,.49,.17,.41,accent);if(variant==='awning')b(.62,1.33,.15,.57,.06,.59,paper);if(variant==='gate')b(.62,1.4,.12,.09,.51,.09,wood);}break;
+    case 'miniature-ramp':case 'miniature-awning':case 'miniature-gate':
+      table(1.1,.8,.73);b(0,.86,0,.81,.11,.62,paper);b(0,1,0,.6,.2,.43,accent);if(kind==='miniature-awning')b(0,1.25,0,.76,.06,.65,accent);if(kind==='miniature-gate')for(const x of [-.32,.32])b(x,1.14,0,.08,.51,.09,wood);break;
+    case 'bonnet-grill':
+      for(const x of [-.86,.86])for(const z of [-.65,.65])b(x,.29,z,.26,.54,.39,rubber);b(0,.64,0,1.84,.45,1.78,accent);b(0,.91,0,1.49,.12,1.44,iron);
+      for(let i=0;i<8;i++)b(-.63+i*.18,.99,0,.055,.06,1.39,steel);b(0,1.67,.78,1.83,1.39,.1,accent);b(0,1.67,.715,1.54,1.1,.035,iron);
+      for(let i=0;i<4;i++)b(-.47+i*.32,1.06,-.15,.21,.08,.5,variant==='spoiled'?0xc8c5ad:0x996335);break;
+    case 'harvest-bin':
+      b(0,.31,0,1.18,.58,1.02,wood);for(let i=0;i<9;i++)b((i%3-1)*.3,.65+Math.floor(i/3)*.035,(Math.floor(i/3)-1)*.26,.27,.26,.26,i%3?0xa4a052:0xb75c39);break;
+    case 'produce':b(0,.2,0,.35,.35,.35,0xb75c39);b(0,.4,0,.13,.08,.14,0x6e8d54);motion='produce';break;
+    case 'crown':
+      b(0,.31,0,.78,.58,.73,0xd5c79b);b(0,.66,0,.39,.22,.33,0x6e8d54);b(0,.73,0,.79,.14,.79,brass);for(const x of [-.3,0,.3])b(x,.9,-.3,.13,.29,.13,brass);break;
+    case 'pallet':case 'crate':
+      for(const x of [-.68,0,.68])b(x,.13,0,.19,.23,1.55,wood);for(const z of [-.61,-.3,0,.3,.61])b(0,.29,z,1.7,.12,.19,wood);
+      b(0,.81,0,1.35,.91,1.14,accent);b(.43,1.23,.26,.39,.16,.51,steel);for(const x of [-.49,.49])b(x,.83,0,.095,1.01,1.21,iron);motion='pallet';break;
+    case 'reverse-bay':case 'parking-bay':
+      for(const x of [-1.9,1.9])b(x,.032,0,.12,.018,6.1,paper);b(0,.033,2.95,3.9,.02,.12,paper);b(0,.035,-1,1.3,.02,.13,accent);break;
+    case 'saw-machine':
+      for(const x of [-1.3,1.3])for(const z of [-.66,.66])b(x,.58,z,.18,1.15,.18,iron);b(0,1.18,0,3.1,.18,1.65,steel);b(.15,1.43,0,1.25,.61,.2,rubber);
+      for(let i=0;i<7;i++)moving.push([-.45+i*.2,1.57+(i%2)*.12,0,.15,.33,.23,steel]);b(1.16,1.58,.2,.64,.69,.66,accent);b(-.3,1.32,.5,2.25,.16,.42,wood);motion='saw';break;
+    case 'saw-control':
+      b(0,.17,0,.9,.24,.74,iron);b(0,.8,0,.17,1.2,.17,steel);b(0,1.34,0,.74,.61,.48,accent);b(0,1.43,-.28,.25,.24,.08,red);b(0,1.15,-.26,.48,.13,.04,paper);break;
+    case 'ram':
+      b(0,.9,0,.97,.9,1.6,0xd9d0b7);b(0,1.13,-.94,.59,.64,.61,0x8b7760);for(const x of [-.33,.33])for(const z of [-.53,.53])b(x,.32,z,.17,.6,.19,0x5a5144);
+      for(const x of [-.46,.46]){b(x,1.37,-.87,.3,.45,.37,brass);b(x,1.1,-1.01,.2,.22,.24,brass);}b(0,1.53,-.64,.54,.08,.12,accent);motion='ram';break;
+    case 'stock-gate':case 'allotment-gate':
+      for(const x of [-1.5,1.5])b(x,.86,0,.22,1.7,.22,wood);pivot[0]=-1.5;
+      for(const y of [.55,1.17])moving.push([1.5,y,0,2.85,.14,.14,steel]);for(const x of [-.96,0,.96])moving.push([x+1.5,.84,0,.1,.9,.1,steel]);motion='gate';break;
+    case 'barrel':
+      b(0,.66,0,.94,1.24,.94,accent);for(const y of [.25,.98])b(0,y,0,1,.09,1,iron);b(0,1.31,0,.88,.07,.88,0x718f94);b(.27,1.39,.18,.18,.12,.18,steel);break;
+    case 'picnic-seat':
+      table(2.8,1.18,.88);for(const z of [-1.04,1.04]){b(0,.53,z,2.83,.13,.4,wood);for(const x of [-1.05,1.05])b(x,.27,z,.13,.53,.14,iron);}
+      b(-.59,1.01,-.06,.65,.06,.56,paper);b(-.57,1.09,-.06,.41,.12,.31,0xb7925b);break;
+    case 'thermos':b(0,.3,0,.3,.55,.3,accent);b(0,.61,0,.32,.1,.32,steel);b(.48,.12,0,.23,.2,.24,paper);break;
+    case 'utility-cabinet':
+      b(0,.17,0,1.54,.24,1.04,iron);b(0,1.15,0,1.25,1.8,.82,accent);b(0,1.17,-.44,1.09,1.62,.05,steel);for(let i=0;i<6;i++)b(0,1.78-i*.13,-.48,.76,.035,.03,ink);
+      b(.35,.77,-.49,.07,.27,.08,brass);b(-.16,.64,-.48,.38,.29,.025,0xd5ac55);break;
+    case 'fen-bell':
+      for(const x of [-.72,.72])b(x,1.24,0,.16,2.48,.16,wood);b(0,2.49,0,1.68,.17,.19,wood);
+      pivot[1]=2.49;moving.push([0,-.55,0,.14,.78,.14,iron],[0,-.97,0,.68,.51,.65,brass],[0,-1.24,0,.91,.12,.84,brass],[0,-1.41,0,.11,.27,.11,steel]);motion='bell';break;
+    case 'listen-marker':case 'orbit-marker':
+      b(0,.04,0,1.2,.05,1.2,wood);b(0,.08,0,.93,.04,.93,accent);b(0,.11,0,.12,.03,.74,paper);b(0,.11,0,.74,.03,.12,paper);motion='pulse';break;
+    case 'duel-marker':
+      b(0,.04,0,.06,.035,4.8,paper);for(const z of [-2.5,2.5])b(0,.18,z,.21,.31,.2,wood);b(.72,.075,0,.93,.08,1.1,accent);break;
+    case 'pistol':
+      b(0,.16,0,.2,.18,.64,iron);b(0,.095,.18,.19,.16,.26,wood);b(0,.275,-.24,.1,.05,.06,steel);break;
+    case 'space-sled':
+      for(const x of [-.72,.72])b(x,.16,0,.15,.19,2.4,steel);b(0,.4,0,1.65,.35,1.95,paper);b(-.36,.79,-.34,.48,.57,.59,accent);b(.36,.79,-.34,.49,.57,.59,steel);b(0,.79,.45,1.19,.53,.55,paper);b(0,1.1,.45,.8,.12,.42,0x9cb5b7);break;
+    case 'telescope':
+      for(const x of [-.63,.63])b(x,.69,0,.11,1.35,.13,steel,x*.32);b(0,.69,.57,.11,1.35,.11,steel);b(0,1.36,0,.37,.42,.38,iron);b(0,1.68,0,.59,.52,1.65,paper);b(0,1.68,-.88,.63,.58,.16,iron);b(0,1.68,-.98,.44,.4,.04,0xa2c6c8);break;
+    default:table(1.35,.85,.75);b(0,.88,0,.91,.12,.56,paper);b(0,1.01,.1,.32,.18,.23,accent);
+  }
+  return {base,moving,motion,pivot};
+}
+
+export function poseRareActor(body:THREE.Group,pose:RareCastView['pose'],time:number,reduced:boolean,seatHeight=.53){
+  if(pose==='down'){poseCharacterAction(body,{downed:true});return;}
+  const rig=body.userData.characterRig as {root:THREE.Bone;leftArm:THREE.Bone;rightArm:THREE.Bone;leftLeg:THREE.Bone;rightLeg:THREE.Bone}|undefined;
+  if(!rig)return;
+  if(pose==='sitting'){
+    rig.root.position.y=seatHeight-.78;rig.leftLeg.rotation.x=rig.rightLeg.rotation.x=1.32;rig.leftArm.rotation.x=.48;rig.rightArm.rotation.x=.57;
+  }else if(pose==='working'){
+    rig.root.rotation.x=-.09;rig.leftArm.rotation.x=1;rig.rightArm.rotation.x=1.14+(reduced?0:Math.sin(time*2.2)*.13);
+  }
+}
+
+export class RareEventSet {
+  readonly root=new THREE.Group();
+  private unit=new THREE.BoxGeometry();
+  private material=new THREE.MeshStandardMaterial({roughness:.83,metalness:.14});
+  private live=new Map<string,{group:THREE.Group;moving:THREE.Group;signature:string;motion?:string;pivot:[number,number,number]}>();
+  private cast=new Map<string,{body:THREE.Group;signature:string}>();
+  private targets=new Map<string,{group:THREE.Group;ring:THREE.Mesh<THREE.RingGeometry,THREE.MeshBasicMaterial>;label:THREE.Sprite;signature:string}>();
+  private materials=new Map<string,THREE.SpriteMaterial>();
+  private matrix=new THREE.Object3D();
+  private color=new THREE.Color();
+  private cameraSpace=new THREE.Vector3();
+  constructor(scene:THREE.Scene){this.root.name='rare-encounters';scene.add(this.root);}
+  private blocks(pieces:Block[],parent:THREE.Group){
+    if(!pieces.length)return;
+    const mesh=new THREE.InstancedMesh(this.unit,this.material,pieces.length);
+    pieces.forEach(([x,y,z,w,h,d,color,angle=0],i)=>{
+      this.matrix.position.set(x,y,z);this.matrix.scale.set(w,h,d);this.matrix.rotation.set(0,0,angle);this.matrix.updateMatrix();
+      mesh.setMatrixAt(i,this.matrix.matrix);mesh.setColorAt(i,this.color.setHex(color));
+    });
+    mesh.castShadow=mesh.receiveShadow=true;parent.add(mesh);
+  }
+  private label(text:string,accent:number){
+    const key=text+'/'+accent;let material=this.materials.get(key);if(material)return material;
+    const canvas=document.createElement('canvas');canvas.width=512;canvas.height=80;
+    const ctx=canvas.getContext('2d')!;ctx.fillStyle='rgba(24,30,31,.94)';ctx.fillRect(0,0,512,80);
+    ctx.fillStyle='#'+accent.toString(16).padStart(6,'0');ctx.fillRect(0,0,6,80);
+    ctx.font='600 25px sans-serif';ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillStyle='#f3e9d4';ctx.fillText(text,260,40,476);
+    const texture=new THREE.CanvasTexture(canvas);texture.colorSpace=THREE.SRGBColorSpace;
+    material=new THREE.SpriteMaterial({map:texture,transparent:true,depthWrite:false,depthTest:false});this.materials.set(key,material);return material;
+  }
+  private removeProp(key:string){
+    const prop=this.live.get(key);if(!prop)return;
+    prop.group.traverse(object=>{if(object instanceof THREE.InstancedMesh)object.dispose();});
+    prop.group.removeFromParent();this.live.delete(key);
+  }
+  clear(){
+    for(const key of this.live.keys())this.removeProp(key);
+    for(const actor of this.cast.values())disposeModel(actor.body);this.cast.clear();
+    for(const target of this.targets.values()){target.ring.geometry.dispose();target.ring.material.dispose();target.group.removeFromParent();}this.targets.clear();
+  }
+  update(state:GameState,focus:Vec2,title:boolean,reduced:boolean,metresPerPixel:number,camera:THREE.Camera){
+    this.root.visible=!title&&!state.safehouse.inside;
+    if(!this.root.visible)return;
+    const seen=new Set<string>(),people=new Set<string>(),marks=new Set<string>(),livingIds=new Set(state.peds.map(p=>p.id));
+    const labelRects:{left:number;right:number;top:number;bottom:number}[]=[];
+    for(const actor of state.peds){
+      if(!actor.id.startsWith('rare-')||actor.health<=0)continue;
+      this.cameraSpace.set(actor.x,3.3,actor.z).applyMatrix4(camera.matrixWorldInverse);
+      const w=metresPerPixel*90,h=metresPerPixel*25;
+      labelRects.push({left:this.cameraSpace.x-w/2,right:this.cameraSpace.x+w/2,bottom:this.cameraSpace.y,top:this.cameraSpace.y+h});
+    }
+    for(const view of sceneryWithRam(state)){
+      for(const prop of view.props){
+        if(Math.hypot(prop.x-focus.x,prop.z-focus.z)>110)continue;
+        const key=view.id+'/'+prop.id;seen.add(key);
+        const kind=prop.kind.toLowerCase().replace(/[_\s]+/g,'-'),signature=[kind,prop.color??view.accent,prop.variant??''].join('/');
+        let mesh=this.live.get(key);
+        if(mesh?.signature!==signature){this.removeProp(key);mesh=undefined;}
+        if(!mesh){
+          const group=new THREE.Group(),moving=new THREE.Group(),model=shape(kind,prop.color??view.accent,prop.variant);
+          group.name=key;group.add(moving);this.blocks(model.base,group);this.blocks(model.moving,moving);this.root.add(group);
+          mesh={group,moving,signature,motion:model.motion,pivot:model.pivot};this.live.set(key,mesh);
+        }
+        mesh.group.position.set(prop.x,.045,prop.z);mesh.group.rotation.set(0,-(prop.heading??0),0);mesh.group.scale.setScalar(prop.scale??1);
+        mesh.moving.position.set(...mesh.pivot);mesh.moving.rotation.set(0,0,0);
+        const progress=THREE.MathUtils.clamp(prop.progress??(prop.status==='spent'?1:0),0,1),time=state.time;
+        if(mesh.motion==='gate')mesh.moving.rotation.y=-progress*Math.PI*.46;
+        else if(mesh.motion==='saw')mesh.moving.position.x=reduced||progress>=1?0:Math.sin(time*31)*.055;
+        else if(mesh.motion==='bell'&&!reduced)mesh.moving.rotation.z=Math.sin(time*7)*progress*.18;
+        else if(mesh.motion==='screen')mesh.moving.position.y=reduced?0:Math.sin(time*.7)*.26;
+        else if(mesh.motion==='pallet')mesh.group.position.y+=progress*.85;
+        else if(mesh.motion==='produce')mesh.group.position.y+=Math.sin(progress*Math.PI)*1.8;
+        else if(mesh.motion==='ram'){
+          if(prop.variant==='pickup')mesh.group.position.y+=1.05;
+          if(prop.progress===0){mesh.group.rotation.z=Math.PI/2;mesh.group.position.y+=.43;}
+        }
+      }
+      for(const actor of view.actors??[]){
+        if(livingIds.has(actor.id)||Math.hypot(actor.x-focus.x,actor.z-focus.z)>90)continue;
+        const key=view.id+'/'+actor.id;people.add(key);
+        const look=rareAppearance(view.id,actor.name),signature=actor.name+'/'+actor.color+'/'+look.wardrobe;
+        let rendered=this.cast.get(key);
+        if(rendered?.signature!==signature){if(rendered)disposeModel(rendered.body);rendered=undefined;}
+        if(!rendered){
+          const body=createCharacterMesh(actor.color,'civilian',look.wardrobe,look.skin);body.name=actor.id;dressRareActor(body,view.id,actor.id);this.root.add(body);
+          rendered={body,signature};this.cast.set(key,rendered);
+        }
+        const body=rendered.body;body.position.set(actor.x,0,actor.z);body.rotation.set(0,-(actor.heading??Math.atan2(state.player.x-actor.x,actor.z-state.player.z)),0);
+        poseCharacter(body,0,0);poseRareActor(body,actor.pose,state.time,reduced,view.id==='M01'?.91:.53);
+        updateRareActorEquipment(body,state,view.id);
+      }
+      if(state.rare.active?.id!==view.id)continue;
+      for(const target of view.targets){
+        const distance=Math.hypot(target.x-state.player.x,target.z-state.player.z);if(distance>34)continue;
+        const key=view.id+'/target/'+target.id;marks.add(key);
+        const signature=target.label+'/'+view.accent;let marker=this.targets.get(key);
+        if(!marker){
+          const group=new THREE.Group();group.name=key;
+          const ring=new THREE.Mesh(new THREE.RingGeometry(.76,.84,4),new THREE.MeshBasicMaterial({color:view.accent,transparent:true,opacity:.7,side:THREE.DoubleSide,depthWrite:false,toneMapped:false}));
+          ring.rotation.x=-Math.PI/2;ring.rotation.z=Math.PI/4;ring.position.y=.12;
+          const label=new THREE.Sprite(this.label(target.label,view.accent));label.center.set(.5,0);label.position.y=1.7;label.renderOrder=12;
+          group.add(ring,label);this.root.add(group);marker={group,ring,label,signature};this.targets.set(key,marker);
+        }
+        if(marker.signature!==signature){marker.label.material=this.label(target.label,view.accent);marker.signature=signature;}
+        marker.group.position.set(target.x,.05,target.z);marker.label.visible=distance<22;
+        marker.ring.scale.setScalar(target.inVehicle?2.1:1);marker.ring.material.opacity=distance<(target.radius??3.5)? .93:.48;
+        if(marker.label.visible){
+          const height=Math.max(.52,metresPerPixel*22),width=height*6.4;marker.label.scale.set(width,height,1);
+          this.cameraSpace.set(target.x,1.75,target.z).applyMatrix4(camera.matrixWorldInverse);
+          const rect={left:this.cameraSpace.x-width/2,right:this.cameraSpace.x+width/2,bottom:this.cameraSpace.y,top:this.cameraSpace.y+height};
+          labelRects.sort((a,b)=>a.bottom-b.bottom);
+          for(const other of labelRects){if(rect.left>=other.right||rect.right<=other.left||rect.bottom>=other.top||rect.top<=other.bottom)continue;rect.bottom=other.top+metresPerPixel*3;rect.top=rect.bottom+height;}
+          marker.label.center.y=(this.cameraSpace.y-rect.bottom)/height;labelRects.push(rect);
+        }
+      }
+    }
+    for(const key of this.live.keys())if(!seen.has(key))this.removeProp(key);
+    for(const [key,actor]of this.cast)if(!people.has(key)){disposeModel(actor.body);this.cast.delete(key);}
+    for(const [key,target]of this.targets)if(!marks.has(key)){target.ring.geometry.dispose();target.ring.material.dispose();target.group.removeFromParent();this.targets.delete(key);}
+    if(this.materials.size>80){
+      const used=new Set([...this.targets.values()].map(t=>t.label.material));
+      for(const [key,material]of this.materials)if(!used.has(material)){material.map?.dispose();material.dispose();this.materials.delete(key);}
+    }
+  }
+  dispose(){this.clear();for(const material of this.materials.values()){material.map?.dispose();material.dispose();}this.materials.clear();this.unit.dispose();this.material.dispose();this.root.removeFromParent();}
+}
