@@ -199,6 +199,8 @@ export interface VehicleSnapshot extends Vec2 {
   damage?: VehicleDamageState;
 }
 export interface Checkpoint {
+  /** Additive v1 state; absent legacy saves retain each lead’s original clothes. */
+  wardrobe?: import('../clothing-catalog').WardrobeState;
   racing?: import('../street-racing-types').StreetRacingProgress;
   protagonists?: ProtagonistState;
   protagonistVehicles?: VehicleSnapshot[];
@@ -242,6 +244,7 @@ export interface Checkpoint {
 }
 export interface GameStats { distance: number; collisions: number; topSpeed: number; pursuitsEscaped: number; completedJobs: number }
 export interface GameState {
+  wardrobe: import('../clothing-catalog').WardrobeState;
   racing: import('../street-racing-types').StreetRacingState;
   protagonists: ProtagonistState;
   rare: RareState;

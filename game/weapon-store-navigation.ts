@@ -1,10 +1,15 @@
 import { clearFootSegment, findFootRoute } from './core/foot-navigation';
 import type { Vec2, WorldDefinition } from './core/types';
 import { findStreetRoute, NAVIGATION_CLEARANCE } from './navigation';
-import type { WeaponStore } from './weapon-stores';
+
+export interface RetailRouteDestination {
+  readonly position: Readonly<Vec2>;
+  readonly approach: Readonly<Vec2>;
+  readonly approachPath: readonly Readonly<Vec2>[];
+}
 
 /** The road network reaches the driveway; the authored forecourt reaches the door. */
-export function findWeaponStoreRoute(from: Vec2, branch: WeaponStore, world: WorldDefinition, driving = false): Vec2[] {
+export function findRetailStoreRoute(from: Vec2, branch: RetailRouteDestination, world: WorldDefinition, driving = false): Vec2[] {
   const distance = Math.hypot(from.x - branch.position.x, from.z - branch.position.z);
   const radius = driving ? NAVIGATION_CLEARANCE : .58;
   if (distance <= 160) {
@@ -38,3 +43,6 @@ export function findWeaponStoreRoute(from: Vec2, branch: WeaponStore, world: Wor
   }
   return route;
 }
+
+/** Existing equipment routes share the same physical storefront navigation. */
+export const findWeaponStoreRoute = findRetailStoreRoute;

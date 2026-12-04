@@ -30,8 +30,9 @@ import { WeaponEffects } from './weapon-effects';
 import { VehicleLighting, vehicleIgnition } from './vehicle-lighting';
 import { VehicleSuspension } from './vehicle-suspension';
 import { WEAPONS as ARSENAL_WEAPONS } from '../arsenal';
-import { createVehicleMesh, createCharacterMesh, disposeModel, poseCharacter, poseCharacterAction, poseCharacterWeapon, poseVehicle, poseForkCarriage } from './models';
+import { createVehicleMesh, createCharacterMesh, disposeModel, poseCharacter, poseCharacterAction, poseCharacterWeapon, poseVehicle, poseForkCarriage, poseCharacterRiding, setVehicleRiderVisible } from './models';
 import { CrownYardSet } from './m11-yard';
+import { createOutfitCharacter } from './clothing-models';
 import { yardFloorFor } from '../retaliation-rate';
 import { activeProtagonist } from '../protagonists';
 import { RareEventSet, rareActor, rareAppearance, dressRareActor, poseRareActor, updateRareActorEquipment } from './rare-events';
@@ -124,8 +125,14 @@ export class GameRenderer {
   private actors = new Map<string, THREE.Group>();
   private previous = new Map<string, Pose>();
   private yardSet?: CrownYardSet;
-  private readonly mara = createCharacterMesh();
+  private mara = createOutfitCharacter('mara');
+  private maraOutfit = 'original';
   private kian?: THREE.Group;
+  private kianOutfit = '';
+  private ridingCharacter?: THREE.Group;
+  private ridingVehicle?: THREE.Group;
+  private ridingVehicleId = '';
+  private ridingLook = '';
   private player = this.mara;
   private playerStride = 0;
   private playerGait = 0;
@@ -675,6 +682,29 @@ export class GameRenderer {
     this.particlePool.push({ position: new THREE.Vector3(x, y, z), velocity: new THREE.Vector3((Math.random() - .5) * speed, Math.random() * speed, (Math.random() - .5) * speed), life, maxLife: life, size, color: new THREE.Color(color) });
   }
 
+  private clearClothingRider(): void {
+    if (this.ridingCharacter) disposeModel(this.ridingCharacter);
+    this.ridingCharacter = undefined; this.ridingVehicle = undefined;
+    this.ridingVehicleId = ''; this.ridingLook = '';
+  }
+
+  private updateClothingRider(state: GameState, vehicle: VehicleState, mesh: THREE.Group): void {
+    const lead = activeProtagonist(state), outfitId = state.wardrobe.equipped[lead], look = `${lead}/${outfitId}`;
+    if (!this.ridingCharacter || this.ridingLook !== look || this.ridingVehicle !== mesh) {
+      this.clearClothingRider();
+      this.ridingCharacter = createOutfitCharacter(lead, outfitId); this.ridingLook = look;
+      this.ridingVehicle = mesh; this.ridingVehicleId = vehicle.id;
+      // The existing sprung chassis supplies all steering lean and road movement.
+      (mesh.getObjectByName('sprung-chassis') ?? mesh).add(this.ridingCharacter);
+      this.lighting.apply(this.ridingCharacter);
+      const scale = .78, length = mesh.userData.length as number;
+      this.ridingCharacter.scale.setScalar(scale);
+      this.ridingCharacter.position.set(0, .99 - .78 * scale, length * .025);
+      poseCharacterRiding(this.ridingCharacter, length, mesh.userData.visualBody === 'scooter');
+    }
+    setVehicleRiderVisible(mesh, false);
+  }
+
   render(state: GameState, input: GameInput, dt: number, alpha: number, titleMode: boolean, paused: boolean, climate: ClimateFrame = climateAt(state.time, true)): void {
     this.renderer.info.reset();
     if (paused) dt = 0;
@@ -690,6 +720,7 @@ export class GameRenderer {
     }
     if (this.yardSet) this.yardSet.root.visible = !titleMode && !!(state.yard || yardFloor);
     if (!titleMode && state.safehouse.inside) {
+      this.clearClothingRider();
       this.homeInterior ??= new SafehouseInterior(this.homeArt);
       this.homeInterior.draw(this.renderer, state, this.container.clientWidth, this.container.clientHeight, this.zoom);
       return;
@@ -698,6 +729,8 @@ export class GameRenderer {
     this.time += dt;
     const time = this.time;
     const vehicle = state.vehicles.find(v => v.id === state.player.vehicleId);
+    const ridingBike = !!vehicle && ['motorcycle', 'scooter'].includes(resolveVehicleModel(vehicle).visual.body);
+    if (!ridingBike || this.ridingVehicleId && this.ridingVehicleId !== vehicle?.id) this.clearClothingRider();
     const pos = activePosition(state);
     if (!titleMode && !this.county && (pos.x>COUNTY_EDGE-140 || [COUNTY.municipal,COUNTY.switchyard].some(p=>Math.hypot(p.x-pos.x,p.z-pos.z)<110))) this.county=createBellwether(this.scene,map=>{this.grading.uniforms.countyReflectance.value=map;});
     this.county?.update(state,!!input.horn,windAt(climate,state.time),climate.season);
@@ -715,6 +748,7 @@ export class GameRenderer {
       const slip=state.county.work;
       const bedLoad=slip?.vehicleId===entity.id && slip.phase==='deliver' && (slip.kind==='fruit' || slip.kind==='milk')?slip.kind:countyBedLoad(entity.id);
       if (mesh && (mesh.userData.kind !== entity.kind || mesh.userData.modelId !== resolveVehicleModel(entity).id || mesh.userData.color !== entity.color || mesh.userData.bedLoad!==bedLoad)) {
+        if (this.ridingVehicle === mesh) this.clearClothingRider();
         disposeModel(mesh); this.actors.delete(entity.id); mesh = undefined;
       }
       if (!mesh) {
@@ -757,20 +791,32 @@ export class GameRenderer {
       }
       mesh.rotation.x = 0; mesh.rotation.z = 0;
       poseVehicle(mesh, entity, time, this.reducedFlashes, vehicleIgnition(entity));
+      if (entity === vehicle && ridingBike) this.updateClothingRider(state, entity, mesh);
       if (state.yard?.lift === entity) poseForkCarriage(mesh, THREE.MathUtils.lerp(state.yard.previousForkHeight, state.yard.forkHeight, alpha));
       this.vehicleSuspension.update(mesh, entity, dt, this.reducedMotion);
       if (entity.id === MARR_CAR) this.dressMarrCar(mesh, entity, state.campaign.courtesy === 'paged', dt);
     }
-    for (const [id, mesh] of this.actors) if (!alive.has(id)) { this.scene.remove(mesh); disposeModel(mesh); this.actors.delete(id); }
-    if(activeProtagonist(state) === 'kian'){
-      if(!this.kian){
-        this.kian=createCharacterMesh(0x70887e,'worker');
-        this.kian.name='Kian';this.scene.add(this.kian);this.lighting.apply(this.kian);
+    for (const [id, mesh] of this.actors) if (!alive.has(id)) {
+      if (this.ridingVehicle === mesh) this.clearClothingRider();
+      this.scene.remove(mesh); disposeModel(mesh); this.actors.delete(id);
+    }
+    const protagonist = activeProtagonist(state), outfitId = state.wardrobe.equipped[protagonist];
+    // Selection is view-only in the fitting room. Rebuild the street rig only when a look is worn.
+    if (protagonist === 'kian') {
+      if (!this.kian || this.kianOutfit !== outfitId) {
+        if (this.kian) disposeModel(this.kian);
+        this.kian = createOutfitCharacter('kian', outfitId); this.kianOutfit = outfitId;
+        this.kian.name = 'Kian'; this.scene.add(this.kian); this.lighting.apply(this.kian);
       }
-      this.mara.visible=false;this.player=this.kian;
-    }else{
-      if(this.kian)this.kian.visible=false;
-      this.player=this.mara;
+      this.mara.visible = false; this.player = this.kian;
+    } else {
+      if (this.maraOutfit !== outfitId) {
+        disposeModel(this.mara);
+        this.mara = createOutfitCharacter('mara', outfitId); this.maraOutfit = outfitId;
+        this.scene.add(this.mara); this.lighting.apply(this.mara);
+      }
+      if (this.kian) this.kian.visible = false;
+      this.player = this.mara;
     }
     this.player.visible = !vehicle;
     const prevPlayer = this.previous.get('player') ?? state.player;
@@ -944,6 +990,7 @@ export class GameRenderer {
   }
 
   dispose(): void {
+    this.clearClothingRider();
     this.yardSet?.dispose();
     this.vehicleLighting.dispose();
     this.homeInterior?.dispose(); this.homeFrontage.dispose(); this.homeArt.dispose();

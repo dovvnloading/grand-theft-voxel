@@ -1,3 +1,4 @@
+import { CLOTHING_OUTFITS, clothingOutfit, freshWardrobe, type WardrobeState } from '../clothing-catalog';
 import { SURVEY_STAGES, type SurveyStage } from '../county-places';
 import { countyOpen, FARM_STAGES, openCountyWorld, TRUCK_ID, WAGON_ID, COACH_ID, type FarmStage } from '../bellwether';
 import type { CountyRecord } from './bellwether';
@@ -35,6 +36,23 @@ import { readBusinesses } from './business-save';
 import { readStreetRacing } from './street-racing-save';
 
 import { freshSafehouse, ROOM_BOUNDS, hasHomeKeys, atOpenHomeBay, type SafehouseState, type CabinetItem } from '../safehouse';
+
+/** Older version-1 saves predate shopping; explicit wardrobe data remains strict. */
+function readWardrobe(value: unknown): WardrobeState {
+  if (value === undefined) return freshWardrobe();
+  const source = object(value, 'Wardrobe');
+  if (Object.keys(source).some(key => !['owned', 'equipped', 'revision'].includes(key))) fail('Unknown wardrobe state.');
+  const owned = source.owned;
+  if (!Array.isArray(owned) || owned.length > CLOTHING_OUTFITS.length || !owned.includes('original')
+    || owned.some(id => typeof id !== 'string' || !clothingOutfit(id)) || new Set(owned).size !== owned.length)
+    return fail('Invalid outfit ownership.');
+  const equipped = object(source.equipped, 'Worn outfits');
+  if (Object.keys(equipped).some(key => key !== 'mara' && key !== 'kian')) fail('Unknown wardrobe owner.');
+  if (typeof equipped.mara !== 'string' || typeof equipped.kian !== 'string'
+    || !owned.includes(equipped.mara) || !owned.includes(equipped.kian)) return fail('A worn outfit is not owned.');
+  return { owned: [...owned], equipped: { mara: equipped.mara, kian: equipped.kian },
+    revision: number(source.revision, 'Wardrobe revision', 0, Number.MAX_SAFE_INTEGER, true) };
+}
 
 function readSafehouse(value: unknown, world: WorldDefinition, complete: boolean, loadout: Loadout, combat?: CombatSnapshot): SafehouseState {
   const h = freshSafehouse();
@@ -833,6 +851,7 @@ export function decodeSave(raw: string, world: WorldDefinition) {
     if (rare?.active && (city.active || sideJob?.active || county?.work || story.stage !== 'done' && !story.stage.endsWith('_offer') || retaliation && !['meeting','terms','done'].includes(retaliation.stage))) fail('The rare encounter overlaps another activity.');
   }
   const checkpoint: Checkpoint = {
+    wardrobe: readWardrobe(cp.wardrobe),
     protagonists, protagonistVehicles, rare, racing: readStreetRacing(cp.racing, paid, fail), businesses, businessVehicle, businessServiceVehicle,
     retaliation,freightTruck,
     mission: missionState, cash: number(cp.cash, 'Cash', 0, 10_000_000, true), health: number(cp.health, 'Health', 0, 100),
