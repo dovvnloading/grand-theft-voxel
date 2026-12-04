@@ -25,6 +25,7 @@ export class InputController {
   steeringSensitivity = 1;
   inVehicle = true;
   yardControls = false;
+  continuousCommand = false;
   private touchForkAxis = 0;
   driveBy = false;
   /** Held while driving; read by the audio layer, not the simulation. */
@@ -37,6 +38,7 @@ export class InputController {
   onMap: () => boolean = () => false;
   onRadio: () => void = () => {};
   onArsenal: () => void = () => {};
+  onProtagonist: () => void = () => {};
   onTune: (direction: -1 | 1) => void = () => {};
   onZoom: (delta: number) => void = () => {};
   onNavigate: (direction: MenuDirection) => void = () => {};
@@ -81,6 +83,7 @@ export class InputController {
         if ((e.code === 'Tab' || e.code === 'KeyM') && this.onMap()) e.preventDefault();
         if (e.code === this.bindings.locker) this.onLocker();
         if (e.code === 'KeyR') this.onRadio();
+        if (e.code === 'KeyT' && this.enabled && !Object.values(this.bindings).includes('KeyT')) { e.preventDefault(); this.onProtagonist(); }
         if (e.code === 'KeyB' && !this.inVehicle && !Object.values(this.bindings).includes('KeyB')) { e.preventDefault(); this.onArsenal(); }
         if (this.enabled && this.inVehicle && (e.code === 'BracketLeft' || e.code === 'BracketRight')) {
           e.preventDefault(); this.onTune(e.code === 'BracketLeft' ? -1 : 1);
@@ -197,7 +200,8 @@ export class InputController {
     let attack = k('attack') || this.pressed.has(this.bindings.attack) || mouseAttacking || this.touch.attack || this.touchAttackPressed;
     let dodge = this.pressed.has(this.bindings.handbrake) || this.touch.dodge;
     let sneak = k('sneak') || this.touch.sneak;
-    let command = this.pressed.has(this.bindings.command) || this.touch.command;
+    let command = this.continuousCommand ? k('command') || [...this.pointers.values()].includes('command')
+      : this.pressed.has(this.bindings.command) || this.touch.command;
     let yardWork = this.yardControls && (k('command') || this.touchForkAxis !== 0);
     let reload = this.pressed.has(this.bindings.reload) || this.touch.reload;
     let weaponCycle = this.pressed.has(this.bindings.weaponCycle) || this.touch.weaponCycle;
@@ -243,7 +247,7 @@ export class InputController {
           attack = rt > .35;
           dodge ||= !!buttons[1] && !this.lastButtons[1];
           sneak = lt > .35;
-          command ||= !!buttons[2] && !this.lastButtons[2];
+          command ||= !!buttons[2] && (this.continuousCommand || !this.lastButtons[2]);
           reload ||= !!buttons[13] && !this.lastButtons[13];
           weaponCycle ||= !!buttons[15] && !this.lastButtons[15];
           if (buttons[14] && !this.lastButtons[14]) weaponSlot = 0;

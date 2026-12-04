@@ -2,6 +2,7 @@ import type { Equipment, Loadout, WeaponId } from '../arsenal';
 import type { CombatState, CombatSnapshot } from './combat';
 import type { CrowdPedestrian } from './crowd';
 import type { FirearmId } from '../weapon-catalog';
+import type { ProtagonistState, RareState } from '../rare-types';
 
 /** Renderer-independent contracts. Distances are metres; time is seconds. */
 export interface Vec2 { x: number; z: number }
@@ -42,6 +43,8 @@ export interface VehicleState extends Vec2 {
   reverseTimer: number; damageCooldown: number; wreckTimer: number;
   /** Optional for older saves and authored scene fixtures. */
   damage?: VehicleDamageState;
+  /** Parked work lights, independent of the engine and driver. */
+  workLights?: boolean;
 }
 export interface PlayerState extends Vec2 {
   heading: number; vehicleId: string | null; health: number; cash: number;
@@ -193,6 +196,9 @@ export interface VehicleSnapshot extends Vec2 {
   damage?: VehicleDamageState;
 }
 export interface Checkpoint {
+  protagonists?: ProtagonistState;
+  protagonistVehicles?: VehicleSnapshot[];
+  rare?: RareState;
   retaliation?: import('../retaliation-rate').RateProgress;
   freightTruck?: VehicleSnapshot;
   mission: MissionState; cash: number; health: number; vehicle: VehicleSnapshot;
@@ -228,6 +234,8 @@ export interface Checkpoint {
 }
 export interface GameStats { distance: number; collisions: number; topSpeed: number; pursuitsEscaped: number; completedJobs: number }
 export interface GameState {
+  protagonists: ProtagonistState;
+  rare: RareState;
   retaliation?: import('../retaliation-rate').RateProgress;
   yard?: import('./m11-yard').YardRehearsal;
   time: number; tick: number; seed: number; rng: number;

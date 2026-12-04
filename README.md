@@ -31,6 +31,12 @@
 
 Take the wheel. Follow the next call. Work a fare between jobs, cut through a district you haven’t seen, or find out how long you can keep a patrol out of sight. The docks keep working. The radio keeps talking. Your car still needs to make it home.
 
+### Two lives between the jobs
+
+**Mara and Kian are permanent playable leads.** Press **T**, or use the character button, to switch during free roam. Each keeps their position, health and vehicle. An activity holds its current lead until that visit ends; the pause menu lets you leave a rare encounter while keeping choices and damage already committed.
+
+**Twenty-five rare encounters belong to their own characters:** thirteen for Mara in Vesper Bay and twelve for Kian in Bellwether County. A haircut needs headlights, two drivers need somebody willing to reverse, a farm game takes its crown far too seriously, and three bells can become a tune the player composed. Some encounters end in minutes. Others return on later visits, leaving changed equipment, people, vehicles and personal memories. Discoveries appear in that character’s journal; undiscovered stories are never a completion checklist. [Encounter systems and controls](docs/rare-encounters.md)
+
 | Behind the wheel | Out on the street | Between the calls |
 | :--- | :--- | :--- |
 | Distinct cars, wet-road handling, handbrake turns and damage that matters. | Sneaking, melee, firearms, pedestrian collisions and an extraction where your passenger has to reach the car. | Repeatable contracts, local discoveries, repairs and six districts to learn. |
@@ -275,6 +281,7 @@ Walk over a loose case or ammunition tin on foot. Use **E** at an authorized hea
 | Enter, exit or interact | E | Y |
 | Companion follow / wait | Q | X on foot |
 | City atlas | M or Tab | View |
+| Switch Mara / Kian between activities | T or the character button | Character button in pause |
 | Pause | Esc | Menu |
 | Radio on / off | R | X while driving |
 | Previous / next station | [ / ] | D-pad left / right while driving |

@@ -32,7 +32,9 @@ import { VehicleSuspension } from './vehicle-suspension';
 import { WEAPONS as ARSENAL_WEAPONS } from '../arsenal';
 import { createVehicleMesh, createCharacterMesh, disposeModel, poseCharacter, poseCharacterAction, poseCharacterWeapon, poseVehicle, poseForkCarriage } from './models';
 import { CrownYardSet } from './m11-yard';
-import { rateOnFootKian, yardFloorFor } from '../retaliation-rate';
+import { yardFloorFor } from '../retaliation-rate';
+import { activeProtagonist } from '../protagonists';
+import { RareEventSet, rareActor, rareAppearance, dressRareActor, poseRareActor, updateRareActorEquipment } from './rare-events';
 import { ViolenceEffects, type BloodIntensity } from './violence-effects';
 import { VehicleEffects } from './vehicle-effects';
 import { ArchiveOverpassDeck } from './archive-overpass';
@@ -165,6 +167,7 @@ export class GameRenderer {
   private activityMarkers: ReturnType<typeof createActivityMarkers>;
   private nightProps = createNightProps(this.scene);
   private peopleProps = createNightProps(this.scene,true);
+  private rareProps = new RareEventSet(this.scene);
   private crimeProps = createCrimeProps(this.scene, model => this.lighting.apply(model));
   private storyContacts = new Map<keyof typeof CAMPAIGN_CONTACTS, THREE.Group>();
   private encounterActors = new Map<string, EncounterView>();
@@ -375,16 +378,18 @@ export class GameRenderer {
   private createEncounterActor(actor: NpcState, state: GameState): EncounterView {
     const group = new THREE.Group(); group.name = actor.id;
     const incident = actor.role === 'incident-hostile' || actor.role === 'incident-local';
-    const crime = crimeActor(state, actor.id);
+    const rare = rareActor(state, actor.id);
+    const crime = rare ? undefined : crimeActor(state, actor.id);
     const crimeLook = crime && crimeAppearance(crime, actor.id);
-    const cast = incident ? storyActor(actor.id) ?? nightActor(state, actor.id) : undefined;
+    const cast = rare ?? (incident ? storyActor(actor.id) ?? nightActor(state, actor.id) : undefined);
     const patrol = !!actor.pursuit?.carId;
     const docker = !!state.yard && actor.id.startsWith('m11-docker-');
     const dockWatch = actor.id.startsWith('m11-watch-');
     const outfit = crimeLook?.variant ?? (dockWatch ? 'guard' : docker ? 'worker' : patrol && !actor.pursuit?.plainclothes ? 'patrol' : actor.role === 'guard' || actor.role === 'officer' || actor.role === 'worker' ? actor.role : 'civilian');
-    const costume = cast && nightAppearance(state.night.active?.id ?? '',cast.name,actor.role==='incident-local');
+    const costume = rare ? rareAppearance(rare.event,rare.name) : cast && nightAppearance(state.night.active?.id ?? '',cast.name,actor.role==='incident-local');
     const storyLook = actor.id.startsWith('story-') && cast ? storyCostume(cast.name) : undefined;
     const body = createCharacterMesh(crime?.color ?? storyLook?.[0] ?? cast?.color ?? (docker ? actor.id.endsWith('1') ? 0xaa8152 : 0x568188 : actor.role === 'guard' ? 0x506270 : actor.role === 'officer' ? 0x2b3440 : 0x70887e), outfit, crimeLook?.wardrobe ?? storyLook?.[1] ?? costume?.wardrobe, crimeLook?.skin ?? storyLook?.[2] ?? costume?.skin);
+    if (rare) dressRareActor(body, rare.event, actor.id);
     group.add(body);
     const color = actor.role === 'guard' ? 0xe7b864 : actor.role === 'officer' ? 0x8fb4e6 : COMPANION_MARKER;
     const groundMaterial = (opacity: number) => new THREE.MeshBasicMaterial({ color, transparent: true, opacity, side: THREE.DoubleSide, depthWrite: false });
@@ -415,7 +420,7 @@ export class GameRenderer {
     const indicator = new THREE.Mesh(indicatorGeometry, overlay(color)); indicator.material.side = THREE.DoubleSide; indicator.position.y = 1.05; indicator.renderOrder = 10;
     status.add(backdrop, health, awareness, label, indicator); this.lighting.apply(body); this.scene.add(group);
     return { group, body, status, health, awareness, cone, ring, warning, indicator, labelTexture, label, gait: 0,
-      nightId: incident && !crime ? state.night.active?.id : undefined, maxHealth: crime?.maxHealth ?? (cast && 'hp' in cast ? cast.hp : actor.id.startsWith('story-') ? Math.max(1,actor.health) : undefined) ?? (actor.role==='worker' ? 100 : 60) };
+      nightId: incident && !crime && !rare ? state.night.active?.id : undefined, maxHealth: crime?.maxHealth ?? (cast && 'hp' in cast ? cast.hp : actor.id.startsWith('story-') ? Math.max(1,actor.health) : undefined) ?? (actor.role==='worker' ? 100 : 60) };
   }
 
   private updateEncounterActors(state: GameState, dt: number, alpha: number, titleMode: boolean): void {
@@ -436,7 +441,7 @@ export class GameRenderer {
       const z = vehicle?.position.z ?? THREE.MathUtils.lerp(previous.z, actor.z, alpha);
       const heading = angleLerp(previous.heading, actor.heading, alpha);
       view.group.position.set(x, 0, z); view.group.visible = !titleMode;
-      view.body.visible = !riding; view.body.rotation.y = -heading;
+      view.body.visible = !riding && actor.id !== 'rare-k06-ram'; view.body.rotation.y = -heading;
       view.gait += dt * (actor.moving ? actor.mode === 'chase' || actor.mode === 'following' ? 13 : 7 : 0);
       poseCharacter(view.body, view.gait, actor.moving ? 1 : 0, actor.mode === 'chase');
       const searching = actor.searchTimer > 0 && (actor.attention?.action === 'scan' || actor.attention?.action === 'investigate');
@@ -453,6 +458,10 @@ export class GameRenderer {
       if (actor.pursuit?.carId) poseCharacterWeapon(view.body, drawn ? 'service-pistol' : 'unarmed', recoil);
       if (crime) poseCharacterWeapon(view.body, crime.revealed && actor.health > 0 ? crime.weapon ?? 'unarmed' : 'unarmed', recoil);
       if (dockWatch) poseCharacterWeapon(view.body, state.retaliation?.alarm && actor.health > 0 ? 'sidearm' : 'unarmed');
+      const rare = rareActor(state,actor.id);
+      if (rare) updateRareActorEquipment(view.body,state,rare.event);
+      if (rare && actor.mode === 'waiting' && actor.health > 0 && actor.stunTimer <= 0)
+        poseRareActor(view.body, rare.pose, state.time, this.reducedMotion,rare.event==='M01'?.91:.53);
       if (actor.id==='story-foreman') {
         const drawn=actor.health>0 && actor.mode!=='retreat' && actor.mode!=='downed';
         const recoil=this.reducedMotion?0:THREE.MathUtils.clamp((actor.attackCooldown-3.24)/.16,0,1);
@@ -542,9 +551,9 @@ export class GameRenderer {
   }
 
   snapToPlayer(state: GameState): void {
-    this.nightProps.clear(); this.peopleProps.clear();
+    this.nightProps.clear(); this.peopleProps.clear(); this.rareProps.clear();
     for (const [id,view] of this.encounterActors) {
-      if (view.nightId) { view.labelTexture.dispose(); disposeModel(view.group); this.encounterActors.delete(id); }
+      if (view.nightId || id.startsWith('rare-')) { view.labelTexture.dispose(); disposeModel(view.group); this.encounterActors.delete(id); }
     }
     this.weapons.clear();
     this.tracks.clear();
@@ -791,7 +800,7 @@ export class GameRenderer {
       if (entity.id === MARR_CAR) this.dressMarrCar(mesh, entity, state.campaign.courtesy === 'paged', dt);
     }
     for (const [id, mesh] of this.actors) if (!alive.has(id)) { this.scene.remove(mesh); disposeModel(mesh); this.actors.delete(id); }
-    if(rateOnFootKian(state)){
+    if(activeProtagonist(state) === 'kian'){
       if(!this.kian){
         this.kian=createCharacterMesh(0x70887e,'worker');
         this.kian.name='Kian';this.scene.add(this.kian);this.lighting.apply(this.kian);
@@ -880,6 +889,7 @@ export class GameRenderer {
     this.activityMarkers.update(state, this.focus, titleMode || !!state.yard);
     this.nightProps.update(state, this.focus, titleMode, this.reducedMotion, dt, this.viewHeight/Math.max(1,this.container.clientHeight), this.camera);
     this.peopleProps.update(state,this.focus,titleMode,this.reducedMotion,dt,this.viewHeight/Math.max(1,this.container.clientHeight),this.camera);
+    this.rareProps.update(state,this.focus,titleMode,this.reducedMotion,this.viewHeight/Math.max(1,this.container.clientHeight),this.camera);
     this.crimeProps.update(state, titleMode || !!state.yard);
     this.updateStoryContacts(state);
     this.updateEncounterActors(state, dt, alpha, titleMode);
@@ -994,7 +1004,7 @@ export class GameRenderer {
     this.violenceEffects.dispose();
     this.vehicleEffects.dispose();
     this.actors.forEach(disposeModel); this.actors.clear();
-    this.streetLife.dispose(); this.activityMarkers.dispose(); this.nightProps.dispose(); this.peopleProps.dispose(); this.crimeProps.dispose(); this.weapons.dispose();
+    this.streetLife.dispose(); this.activityMarkers.dispose(); this.nightProps.dispose(); this.peopleProps.dispose(); this.rareProps.dispose(); this.crimeProps.dispose(); this.weapons.dispose();
     this.storyContacts.forEach(disposeModel); this.storyContacts.clear();
     this.chapterContacts.forEach(disposeModel); this.chapterContacts.clear();
     this.encounterActors.forEach(view => { view.labelTexture.dispose(); disposeModel(view.group); }); this.encounterActors.clear();

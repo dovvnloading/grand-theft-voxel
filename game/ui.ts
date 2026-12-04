@@ -7,7 +7,8 @@ import { homeObjective, betweenJobs } from './core/safehouse';
 import { TEST_DONE } from './siren-test';
 import { PEOPLE_JOBS,storyJob } from './people-like-us';
 import { storyVisible } from './core/people-like-us';
-import { rateOnFootKian } from './retaliation-rate';
+import { activeProtagonist } from './protagonists';
+import { RareUI } from './ui-rare';
 import { SCENE_TIMES, type OpeningScene } from './prologue-cues';
 import type { OpeningVoicePlayer } from './opening-voice';
 import { STREET_JOB_TURNS, STREET_TESTIMONY_TURNS, streetJobRecording, type StreetJobTurn } from './street-job-takes';
@@ -55,6 +56,7 @@ const money = (n: number) => '$' + Math.floor(n).toLocaleString('en-US');
 
 export class GameUI {
   readonly locker: LockerView;
+  private rare: RareUI;
   screen: Screen = 'title';
   onAction: (action: string, value?: string) => void = () => {};
   onSettings: (settings: Settings) => void = () => {};
@@ -83,6 +85,10 @@ export class GameUI {
     root.innerHTML = markup;
     root.querySelectorAll<HTMLElement>('[id]').forEach(el => this.refs[el.id] = el);
     this.locker = new LockerView(this.refs);
+    this.rare = new RareUI(root, {
+      switchCharacter: () => this.onAction('protagonist-switch'),
+      leaveActivity: () => this.onAction('rare-leave'),
+    });
     this.refs['cabinet-filter'].addEventListener('change', () => { if (this.lastState) this.showCabinet(this.lastState); }, { signal: this.abort.signal });
     const actions = { accelerate: 'ACCELERATE / FORWARD', reverse: 'BRAKE / BACK', left: 'STEER / MOVE LEFT', right: 'STEER / MOVE RIGHT', handbrake: 'HANDBRAKE / DODGE', interact: 'ENTER / INTERACT', sprint: 'SPRINT', attack: 'FIRE / STRIKE (ALSO LEFT CLICK)', sneak: 'HOLD TO SNEAK', command: 'COMPANION FOLLOW / WAIT', reload: 'RELOAD', weaponCycle: 'NEXT WEAPON', locker: 'STREET WEAPON LOCKER', horn: 'HORN' };
     this.refs['binding-list'].innerHTML = Object.entries(actions).map(([action, name]) => `<div><span id="bind-label-${action}">${name}</span><button data-action="bind" data-value="${action}" id="bind-${action}" aria-labelledby="bind-label-${action} bind-${action}">${keyLabel(settings.bindings[action as keyof Bindings])}</button></div>`).join('');
@@ -459,17 +465,18 @@ export class GameUI {
       this.mapFrame = 1;
     }
     this.lastState = state; this.updateDialogue(dt,broadcast);
+    this.rare.update(state,this.screen);
     if (this.bannerTime > 0 && this.screen === 'game') {
       this.bannerTime -= dt; if (this.bannerTime <= 0) this.refs['mission-banner'].hidden = true;
     }
     if (this.toastTime > 0 && this.screen === 'game') { this.toastTime -= dt; if (this.toastTime <= 0) this.refs.notification.hidden = true; }
     if (this.screen === 'title') return;
     const position = activePosition(state), vehicle = state.vehicles.find(v => v.id === state.player.vehicleId);
-    const kianOnFoot = !!rateOnFootKian(state);
+    const kianOnFoot = activeProtagonist(state) === 'kian';
     this.refs['map-lead'].textContent = kianOnFoot ? 'KIAN' : 'MARA';
     this.updateControlPrompts(gamepad, !!vehicle);
     updateEncounter(this.refs, state, this.settings.bindings, gamepad, project, mousePointer);
-    updateCrimeUI(this.refs, state, this.screen === 'game' && this.refs['arsenal-menu'].hidden, this.screen === 'map');
+    updateCrimeUI(this.refs, state, this.screen === 'game' && !state.rare.active && this.refs['arsenal-menu'].hidden, this.screen === 'map');
     const objective = objectiveFor(state, WORLD);
     const night = nightView(state);
     const pin = this.locker.waypoint;
@@ -522,7 +529,7 @@ export class GameUI {
       this.refs['objective-count'].classList.remove('urgent');
     } else this.refs['objective-count'].classList.remove('urgent');
     const nextStory=storyJob(state.story.stage);
-    const showingStory=!!nextStory && storyVisible(state) && objective.crime === undefined && !objective.county && !state.trackHome && !state.city.trackedContractId;
+    const showingStory=!!nextStory && storyVisible(state) && !state.rare.active && objective.crime === undefined && !objective.county && !state.trackHome && !state.city.trackedContractId;
     if (objective.crime !== undefined) {
       this.refs['objective-id'].textContent = 'ON THE STREET';
       this.refs['objective-count'].textContent = objective.label;
@@ -532,7 +539,7 @@ export class GameUI {
       this.refs['objective-count'].textContent = state.story.stage.endsWith('_offer')?'STORY LEAD':Math.round(objective.progress*100)+'%';
     } else if (objective.mission === 'M11') {
       this.refs['objective-id'].textContent = 'M11 / RETALIATION RATE';
-      this.refs['objective-count'].textContent = rateOnFootKian(state) ? 'KIAN' : 'MARA';
+      this.refs['objective-count'].textContent = activeProtagonist(state) === 'kian' ? 'KIAN' : 'MARA';
     } else if (objective.county) {
       this.refs['objective-id'].textContent = objective.county === 'work' ? 'BELLWETHER COUNTY / WORK SLIP' : objective.county === 'waybill' ? 'LATCHFORD CO-OP / SHORT WEIGHT' : objective.county === 'survey' ? 'LATCHFORD GRANGE / THE OLD LINE' : 'BELLWETHER COUNTY / COUNTY 8';
       this.refs['objective-count'].textContent = objective.county === 'coach' ? 'PASSENGER' : objective.county === 'pass' ? 'COUNTY PASS' : Math.round(objective.progress*100)+'%';
@@ -540,6 +547,7 @@ export class GameUI {
       this.refs['objective-id'].textContent = inside ? 'WEST TENEMENTS' : 'TESS BELL / FLAT 4';
       this.refs['objective-count'].textContent = inside || state.safehouse.stage === 'home' ? 'SAFEHOUSE' : 'PERSONAL';
     }
+    this.rare.updateHud(this.refs,state);
     this.refs['mission-progress'].style.width = `${objective.progress * 100}%`;
     const speed = Math.round(Math.abs(vehicle?.speed ?? 0) * 3.6);
     this.refs.speed.textContent = String(speed).padStart(2, '0');
@@ -594,7 +602,7 @@ export class GameUI {
       return;
     }
     const journalKey = `${state.safehouse.stage}:${state.safehouse.inside?.room}:${state.safehouse.stowed.length}:${state.safehouse.garage?.id}:${state.trackHome}:${state.mission.stage}:${state.campaign.stage}:${state.campaign.testGate}:${state.campaign.carefulDelivery}:${state.sideJob.active}:${state.sideJob.completed}:${state.city.active?.contractId}:${state.city.active?.step}:${state.city.trackedContractId}:${state.city.found.length}:${state.city.discovered.length}:${state.city.totalEarned}:${state.city.lastResult}`;
-    const recordKey = journalKey + '/' + (night?.id ?? '') + '/' + (night?.phase ?? '') + '/' + Object.keys(state.night.completed).length + '/' + (objective.crime ?? '') + '/' + (objective.crime === undefined ? '' : objective.label);
+    const recordKey = journalKey + '/' + (night?.id ?? '') + '/' + (night?.phase ?? '') + '/' + Object.keys(state.night.completed).length + '/' + (objective.crime ?? '') + '/' + (objective.crime === undefined ? '' : objective.label) + '/rare/' + state.rare.revision + '/' + state.rare.active?.stage;
     if (this.stage !== recordKey) { this.stage = recordKey; this.updateJournal(state); }
     const phase = state.wanted.phase;
     const arrest = state.recoveryReason === 'arrested' || state.recoveryReason === 'taken';
@@ -614,14 +622,14 @@ export class GameUI {
       phase === 'clear' ? 0 : phase === 'pursuit' ? 100 : Math.max(5, Math.min(100, state.wanted.timer / (phase === 'search' ? 11 : phase === 'cooldown' ? 2 : 3.25) * 100));
     this.refs['wanted-progress'].style.width = `${progress}%`;
     this.refs.wanted.querySelectorAll('.heat-blocks i').forEach((el, i) => el.classList.toggle('on', i < state.wanted.tier));
-    this.refs['destination-label'].hidden = !objective.target || !!waypoint || !!state.night.active || this.screen !== 'game';
-    if (objective.target && !waypoint && !state.night.active) {
+    this.refs['destination-label'].hidden = !objective.target || !!waypoint || !!state.night.active || !!state.rare.active || this.screen !== 'game';
+    if (objective.target && !waypoint && !state.night.active && !state.rare.active) {
       const screenPoint = project(objective.target.x, objective.target.z, 1);
       const nearActor = (['offer', 'ticket', 'debrief'].includes(state.mission.stage) || state.campaign.stage === 'm03_reach_worker' && !vehicle) && Math.hypot(position.x - objective.target.x, position.z - objective.target.z) < 12;
       this.refs['destination-label'].hidden = !screenPoint.visible || this.screen !== 'game' || nearActor || (showingStory && Math.hypot(position.x-objective.target.x,position.z-objective.target.z)<17);
       this.refs['destination-label'].style.transform = `translate(${screenPoint.x}px, ${screenPoint.y - 25}px) translate(-50%, -100%)`;
     }
-    const footEncounter = (!!state.night.active || objective.crime !== undefined) && !vehicle && !waypoint;
+    const footEncounter = (!!state.night.active || !!state.rare.active || objective.crime !== undefined) && !vehicle && !waypoint;
     if (footEncounter) this.refs['objective-distance'].textContent = target ? Math.round(Math.hypot(position.x-target.x,position.z-target.z)) + ' M' : '—';
     this.mapFrame += dt; this.routeAge += dt;
     if (this.mapFrame > .15) {
@@ -654,6 +662,7 @@ export class GameUI {
   }
 
   private updateJournal(state: GameState): void {
+    this.rare.update(state,this.screen);
     if (state.yard) {
       const objective = objectiveFor(state, WORLD);
       this.refs['pause-objective'].textContent = objective.title;
@@ -714,5 +723,5 @@ export class GameUI {
       li.append(document.createTextNode(entry.text), status); return li;
     }));
   }
-  dispose(): void { this.locker.dispose(); this.abort.abort(); }
+  dispose(): void { this.locker.dispose(); this.rare.dispose(); this.abort.abort(); }
 }

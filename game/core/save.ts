@@ -27,6 +27,8 @@ import { WEAPON_CATALOG, WEAPON_ORDER, type FirearmId, type WeaponId } from '../
 import { createCombatState, type CombatSnapshot, type WeaponAmmo } from './combat';
 import type { CampaignState, Checkpoint, CityState, CourtesyStage, GameState, MissionState, NightProgress, NpcSnapshot, SideJobState, VehicleDamageState, VehicleKind, VehicleSnapshot, WorldDefinition } from './types';
 import { VEHICLE_FIRE_SUPPRESSION_TIME, VEHICLE_WRECK_FIRE_TIME } from './vehicle-damage';
+import { readProtagonists, readRare } from './rare-save';
+import { rareDefinition } from '../rare-events';
 
 import { freshSafehouse, ROOM_BOUNDS, hasHomeKeys, atOpenHomeBay, type SafehouseState, type CabinetItem } from '../safehouse';
 
@@ -625,7 +627,7 @@ export function decodeSave(raw: string, world: WorldDefinition) {
   if (missionState.evidence !== missionState.satchelRecovered || (missionState.completed && !missionState.evidence)) fail('Essential evidence is missing.');
   if (awaitingTicket(missionState.stage) && missionState.evidence || stage === 'debrief' && !missionState.evidence) fail('The evidence checkpoint is inconsistent.');
   const ledger = cp.rewardLedger;
-  if (!Array.isArray(ledger) || ledger.length > 30_014 + CITY_JOB_LIMIT * 2 + CITY_FINDS.length + NIGHT_JOBS.length || !ledger.every(id => typeof id === 'string' && /^(delivery_pay|p00_pay|m01_pay|m01_bonus|m02_pay|m02_cargo_bonus|m03_pay|m0[6-9]_pay|m1[01]_pay|repo_pay_\d+|city_(job|bonus)_[a-z0-9-]+_\d+|city_find_[a-z0-9-]+|night_pay_[a-z0-9-]+|county_short_weight|county_last_connection|county_(freight|recovery)_\d+)$/.test(id)) || new Set(ledger).size !== ledger.length) fail('The reward ledger is invalid.');
+  if (!Array.isArray(ledger) || ledger.length > 30_114 + CITY_JOB_LIMIT * 2 + CITY_FINDS.length + NIGHT_JOBS.length || !ledger.every(id => typeof id === 'string' && /^(delivery_pay|p00_pay|m01_pay|m01_bonus|m02_pay|m02_cargo_bonus|m03_pay|m0[6-9]_pay|m1[01]_pay|repo_pay_\d+|city_(job|bonus)_[a-z0-9-]+_\d+|city_find_[a-z0-9-]+|night_pay_[a-z0-9-]+|rare_pay_[mk]\d{2}_[0-2]|county_short_weight|county_last_connection|county_(freight|recovery)_\d+)$/.test(id)) || new Set(ledger).size !== ledger.length) fail('The reward ledger is invalid.');
   const rewards = ledger as string[], paid = new Set(rewards);
   if (paid.has('delivery_pay') !== missionState.deliveryRewarded || paid.has('p00_pay') !== missionState.rewarded) fail('Reward records do not match the checkpoint.');
   const sideCompleted = number(cp.sideCompleted, 'Repo count', 0, 10_000, true);
@@ -640,6 +642,19 @@ export function decodeSave(raw: string, world: WorldDefinition) {
   const night = readNight(cp.night,paid);
   const open=countyOpen({mission:missionState,campaign,night:night??{completed:{}}});
   if(open) world=openCountyWorld(world);
+  const rare = readRare(cp.rare, world, readVehicle, fail), protagonists = readProtagonists(cp.protagonists, world, fail);
+  if (cp.protagonistVehicles !== undefined && (!Array.isArray(cp.protagonistVehicles) || cp.protagonistVehicles.length > 2)) fail('Invalid protagonist vehicles.');
+  const protagonistVehicles = cp.protagonistVehicles === undefined ? undefined : (cp.protagonistVehicles as unknown[]).map(v => readVehicle(v, world, 'Protagonist vehicle', 0));
+  for (const receipt of rewards.filter(key => key.startsWith('rare_pay_'))) {
+    const match = /^rare_pay_([mk]\d{2})_([0-2])$/.exec(receipt)!;
+    const def = rareDefinition(match[1].toUpperCase()), episode = Number(match[2]);
+    if (!def || !rare || episode >= def.episodes || episode >= (rare.records[def.id]?.episode ?? 0)) fail('An encounter reward has no completed visit.');
+  }
+  for (const [id, record] of Object.entries(rare?.records ?? {})) {
+    for (let episode = 0; episode < record!.visits; episode++) if (!paid.has(`rare_pay_${id.toLowerCase()}_${episode}`)) fail('A completed encounter visit is missing its receipt.');
+  }
+  if (rare?.active && (!protagonists || rare.active.owner !== protagonists.active)) fail('The active encounter belongs to a different protagonist.');
+  if (!open && Object.entries(rare?.records ?? {}).some(([id, record]) => id.startsWith('K') && record?.known)) fail('County encounters require county access.');
   const county=readCounty(cp.county,world,open,paid);
   const targetVehicle = cp.targetVehicle === undefined ? undefined : readVehicle(cp.targetVehicle, world, 'Crown', 0);
   if (targetVehicle && (targetVehicle.id !== 'crown' || targetVehicle.kind !== 'sedan')) fail('The mission vehicle is invalid.');
@@ -755,7 +770,7 @@ export function decodeSave(raw: string, world: WorldDefinition) {
   // Any saved role can refer to the same physical vehicle, including the Crown
   // used as a city/companion transport. Check the entire set symmetrically.
   const identities = new Map<string, VehicleSnapshot>();
-  for (const car of [playerVehicle, targetVehicle, deliveryVehicle, ...campaignVehicles, companionVehicle, storyVehicle, freightTruck, cityVehicle, sideVehicle, county?.truck, county?.wagon, county?.parked, county?.workCar]) {
+  for (const car of [playerVehicle, targetVehicle, deliveryVehicle, ...campaignVehicles, companionVehicle, storyVehicle, freightTruck, cityVehicle, sideVehicle, county?.truck, county?.wagon, county?.parked, county?.workCar, ...(protagonistVehicles ?? []), ...(rare?.vehicles ?? [])]) {
     if (!car) continue;
     const existing = identities.get(car.id);
     if (existing && !sameVehicle(existing, car)) fail('The shared vehicle snapshots disagree.');
@@ -770,7 +785,23 @@ export function decodeSave(raw: string, world: WorldDefinition) {
   if (playerVehicle.health < 1 && !atOpenHomeBay(safehouse, playerVehicle)) fail('Vehicle condition is out of range.');
   if (safehouse.inside && (!playerPose || playerPose.vehicleId !== null)) fail('An interior save requires an on-foot player.');
   if (safehouse.garage && identities.has(safehouse.garage.id)) fail('A garaged car also appears on the street.');
+  if (protagonists) {
+    // The established checkpoint pose owns the controlled character. Its duplicated
+    // bookmark follows legacy vehicle migration and authored recovery repairs.
+    // M11 temporarily controls Kian while Mara's permanent bookmark stays parked.
+    const temporaryKian = retaliation?.stage === 'gate' || retaliation?.stage === 'books'
+      || retaliation?.stage === 'done' && retaliation.handedBack === false;
+    if (!temporaryKian) protagonists.poses[protagonists.active] = {
+      ...(playerPose ?? { x: playerVehicle.x, z: playerVehicle.z, heading: playerVehicle.heading, vehicleId: playerVehicle.id }),
+      health: number(cp.health, 'Health', 0, 100),
+    };
+    if (protagonists.poses.mara.vehicleId && protagonists.poses.mara.vehicleId === protagonists.poses.kian.vehicleId)
+      fail('Both protagonists claim the same vehicle.');
+    for (const pose of Object.values(protagonists.poses)) if (pose.vehicleId && !identities.has(pose.vehicleId)) fail('A protagonist is attached to a missing vehicle.');
+    if (rare?.active && (city.active || sideJob?.active || county?.work || story.stage !== 'done' && !story.stage.endsWith('_offer') || retaliation && !['meeting','terms','done'].includes(retaliation.stage))) fail('The rare encounter overlaps another activity.');
+  }
   const checkpoint: Checkpoint = {
+    protagonists, protagonistVehicles, rare,
     retaliation,freightTruck,
     mission: missionState, cash: number(cp.cash, 'Cash', 0, 10_000_000, true), health: number(cp.health, 'Health', 0, 100),
     vehicle: playerVehicle, targetVehicle, deliveryVehicle, loadout, safehouse,

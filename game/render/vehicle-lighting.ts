@@ -6,7 +6,7 @@ import { vehicleHeadlightStrength } from './models';
 export const VEHICLE_LIGHT_LIMIT = 4;
 
 export function vehicleIgnition(car: VehicleState): boolean {
-  return car.health > 0 && !car.damage?.exploded && (!!car.driver || car.role === 'police' && car.siren || car.id === 'bellwether-coach');
+  return car.health > 0 && !car.damage?.exploded && (!!car.driver || car.workLights === true || car.role === 'police' && car.siren || car.id === 'bellwether-coach');
 }
 
 /** A wide low beam with a soft lateral falloff and an upper cutoff, in light space. */
