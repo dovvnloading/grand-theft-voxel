@@ -37,6 +37,7 @@ import { supplyLead } from '../supplies';
 import { claimNearbyLocker, lockerPrompt, nearbyLocker, stepSupplies } from './supplies';
 import { cancelCityContract, createCityState, snapshotCity, cityInteractionPrompt, interactCity, stepCity, cityObjective, recordCityVehicleDamage, type CityHooks } from './city-life';
 import { createNightState, interactNight, nightInteractionPrompt, snapshotNight, stepNightDirector } from './night-director';
+import { clearCityCrime, createCrimeState, crimeActor, crimeImpact, crimeObjective, crimePrompt, interactCrime, snapshotCrime, stepCityCrime } from './city-crime';
 import { newStreet, restoreResidents } from './street-memory';
 import { interactSamaritan, samaritanHit, samaritanPrompt } from './samaritan';
 import { nightObjective } from './night-work';
@@ -250,7 +251,7 @@ function createBaseGame(w: WorldDefinition, seed: number, nightSeed: number): Ga
     time: 0, tick: 0, seed: seed >>> 0, rng: seed >>> 0,
     vehicles: [starter, target, vehicle('parked-coupe', 'coupe', 'parked', { x: -90, z: 34 }), vehicle('parked-van', 'van', 'parked', { x: 15, z: 91 }, Math.PI / 2)],
     player: { ...copyPoint(starter), heading: 0, vehicleId: starter.id, health: 100, cash: 250, moving: false, sprinting: false, damageCooldown: 0 },
-    wanted: clearWanted(starter), street: newStreet(nightSeed),
+    wanted: clearWanted(starter), street: newStreet(nightSeed), crime: createCrimeState(nightSeed),
     mission: { id: 'P00', stage: 'offer', completed: false, elapsed: 0, stageTime: 0, deliveryRewarded: false, rewarded: false, evidence: false, satchelRecovered: false, targetWrecked: false, failures: 0 },
     campaign: createCampaign(), story: freshStory(), city: createCityState(), night: createNightState(nightSeed), safehouse: freshSafehouse(), county: newCounty(),
     peds: [], foot: createFootState(), arsenal: createArsenal(), crowd: createCrowd(w, seed), combat: createCombatState(seed),
@@ -384,7 +385,7 @@ export function captureCheckpoint(s: GameState, w: WorldDefinition) {
     playerPose: posePresent ? { ...copyPoint(car ?? s.player), heading: car?.heading ?? s.player.heading, vehicleId: car && car.health <= 0 ? null : s.player.vehicleId } : undefined,
     peds: actorsPresent ? actorSnapshots(s) : undefined,
     companionVehicle: companionCar ? snapshotVehicle(companionCar, recoveryFloor(companionCar)) : undefined,
-    city: citySnapshot, cityVehicle, night: snapshotNight(s.night), county: countySnapshot(s,recoveryFloor), combat: snapshotCombat(s.combat),
+    city: citySnapshot, cityVehicle, night: snapshotNight(s.night), crime: snapshotCrime(s.crime), county: countySnapshot(s,recoveryFloor), combat: snapshotCombat(s.combat),
     rewardLedger: [...s.rewardLedger], sideCompleted: s.sideJob.completed,
     sideJob: { ...s.sideJob, carId: sideCar?.id ?? null }, sideVehicle: sideCar ? snapshotVehicle(sideCar, recoveryFloor(sideCar)) : undefined };
   if (s.retaliation && s.peds.some(actor => actor.id.startsWith('m03-'))) {
@@ -419,6 +420,9 @@ export function resetCheckpoint(s: GameState, w: WorldDefinition, recoverFires =
   s.campaign = cp.campaign ? { ...cp.campaign } : createCampaign();
   s.city = cp.city ? snapshotCity(cp.city) : createCityState();
   if (cp.night) s.night = { ...snapshotNight(cp.night), active: null };
+  s.crime = createCrimeState(s.seed, cp.crime);
+  s.crime.cooldown = Math.max(60, s.crime.cooldown);
+  s.crime.victimCooldown = Math.max(150, s.crime.victimCooldown);
   if (cp.safehouse) restoreIndoorFooting(cp.safehouse);
   s.safehouse = cp.safehouse ? structuredClone(cp.safehouse) : freshSafehouse(); s.trackHome = false;
   s.county = { ...newCounty(), ...structuredClone(cp.county) };
@@ -547,6 +551,16 @@ function cityHooks(s: GameState, w: WorldDefinition): CityHooks {
     if (s.city.active?.vehicleId && !s.vehicles.some(v => v.id === s.city.active!.vehicleId && v.health > 0)) return;
     captureCheckpoint(s, w);
   } };
+}
+/** Ambient receipts commit their own money and memory without moving a story retry point. */
+function crimeHooks(s: GameState) {
+  return {
+    emit: (type: GameEvent['type'], key: string, extra?: Partial<GameEvent>) => emit(s, type, key, extra),
+    capture: () => {
+      s.checkpoint.crime = snapshotCrime(s.crime);
+      s.checkpoint.cash = s.player.cash;
+    },
+  };
 }
 function setStage(s: GameState, stage: MissionStage) { s.mission.stage = stage; s.mission.stageTime = 0; }
 function ensureCampaignVehicles(s: GameState, w: WorldDefinition, stage = s.campaign.stage, testGate = s.campaign.testGate, courtesy = s.campaign.courtesy): boolean {
@@ -1568,6 +1582,7 @@ export function interactionPrompt(s: GameState, w: WorldDefinition): string | nu
   // Marr's meeting outranks the archive's street find beside his sedan.
   const marr = courtesyFirst(s, w) ? campaignInteraction(s, w) : null; if (marr) return marr.prompt;
   const passerby = samaritanPrompt(s,w); if (passerby) return passerby;
+  const crime = crimePrompt(s, w); if (crime) return crime;
   const night = nightInteractionPrompt(s, w); if (night) return night;
   const city = cityInteractionPrompt(s, w); if (city) return city;
   if (!s.city.freeRoam && !s.city.active && !s.night.active) {
@@ -1612,6 +1627,7 @@ export function interact(s: GameState, w: WorldDefinition) {
   }
   if (courtesyFirst(s, w) && performCampaignInteraction(s, w)) return;
   if (interactSamaritan(s,w,(type,key,extra) => emit(s,type,key,extra))) return;
+  if (interactCrime(s, w, crimeHooks(s))) return;
   if (interactNight(s, w, cityHooks(s, w))) return;
   if (interactCity(s, w, cityHooks(s, w))) return;
   if (!s.city.freeRoam && !s.city.active && !s.night.active) {
@@ -1649,6 +1665,8 @@ export function objectiveFor(s: GameState, w: WorldDefinition): Objective {
   if (s.yard) return yardObjective(s.yard, s.vehicles);
   if (s.night.active) { const objective = nightObjective(s); if (objective) return objective; }
   const dock=rateObjective(s);if(dock)return {...dock,mission:'M11'};
+  const crime = crimeObjective(s);
+  if (crime && !storyBusy(s) && !s.city.active && !s.sideJob.active && !s.safehouse.inside) return crime;
   const nextStory = storyObjective(s);
   if (nextStory && (storyBusy(s) || s.player.x<=COUNTY_EDGE && !s.trackHome && !s.city.trackedContractId)) return nextStory;
   const rural = countyObjective(s);
@@ -1667,6 +1685,7 @@ export function objectiveFor(s: GameState, w: WorldDefinition): Objective {
 /** Mutates only its state argument. Run at FIXED_STEP; render previous/current transforms. */
 export function stepGame(s: GameState, input: GameInput, dt: number, w: WorldDefinition, viewBounds?: ViewBounds) {
   if (!Number.isFinite(dt) || dt <= 0) return;
+  if (s.safehouse.inside || s.county.ride || s.yard || s.recoveryTimer > 0) clearCityCrime(s);
   if (s.yard) {
     dt = Math.min(dt, 1 / 20); s.time += dt; s.tick++;
     const index = worldCollisionIndex(w);
@@ -1731,10 +1750,12 @@ export function stepGame(s: GameState, input: GameInput, dt: number, w: WorldDef
     emit(s, type, key, extra);
     const hit = extra?.impact;
     if(hit)rateImpact(s,hit,{x:extra?.x??s.player.x,z:extra?.z??s.player.z});
+    if (hit) crimeImpact(s, hit, physical);
+    const byPlayer = hit?.instigatorId === 'player' || !!s.player.vehicleId && hit?.instigatorId === s.player.vehicleId;
     const intervention = hit?.targetKind === 'civilian' && samaritanHit(s,hit.targetId,
-      hit.instigatorId === 'player' || hit.instigatorId === s.player.vehicleId,w,(t,k,e) => emit(s,t,k,e));
-    if (!intervention && hit?.targetKind === 'civilian' && (hit.source === 'melee' || hit.source === 'firearm' || hit.source === 'fire' || hit.source === 'electric' || hit.source === 'explosion'
-      || hit.source === 'vehicle' && hit.instigatorId === s.player.vehicleId))
+      !!byPlayer,w,(t,k,e) => emit(s,t,k,e));
+    const crimeLocal = hit?.targetKind === 'npc' ? crimeActor(s, hit.targetId) : undefined;
+    if (!intervention && byPlayer && hit && (hit.targetKind === 'civilian' || crimeLocal && crimeLocal.role !== 'offender'))
       recordWitnessedViolence(s, { x: extra?.x ?? s.player.x, z: extra?.z ?? s.player.z }, w);
   };
   const wasArmed = hasDrawnGun(s);
@@ -1849,6 +1870,7 @@ export function stepGame(s: GameState, input: GameInput, dt: number, w: WorldDef
   stepCity(s, dt, w, cityHooks(s, w));
   stepNightDirector(s, input, dt, w, cityHooks(s, w));
   stepCounty(s, dt, countyHooks(s,w));
+  stepCityCrime(s, input, dt, physical, crimeHooks(s), viewBounds);
   if (s.mission.completed && !s.sideJob.active && !s.sideJob.carId && s.tick % 60 === 0 && ensureSideVehicle(s, w)) captureCheckpoint(s, w);
   if (s.player.health <= 0 && s.recoveryTimer === 0) { s.recoveryTimer = 1.4; s.recoveryReason = 'hurt'; emit(s, 'recovery', 'hurt', { text: 'Back to the checkpoint. Essential evidence is safe.' }); }
   if (s.wanted.phase === 'clear') s.vehicles = s.vehicles.filter(car => car.role !== 'police' || distance(car, activePosition(s)) < 100 || (viewBounds && !outsideView(car, viewBounds)));

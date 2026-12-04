@@ -26,7 +26,7 @@ type Walk = (p: CrowdPedestrian, dx: number, dz: number) => boolean;
 const point = (p: Vec2) => ({x:p.x,z:p.z});
 const item = (scene: SamaritanScene) => scene.kind === 'mugging' ? 'pay envelope' : 'car keys';
 const canWalk = (p: CrowdPedestrian) => p.health > 0 && (p.mode === 'walk' || p.mode === 'idle');
-const betweenJobs = (s: GameState) => !s.safehouse.inside && !s.city.active && cityCanStart(s) &&
+const betweenJobs = (s: GameState) => !s.safehouse.inside && !s.city.active && !s.crime.scenes.length && cityCanStart(s) &&
   !s.recoveryTimer && s.player.health > 0 && (!s.palace || s.palace.phase === 'finished');
 const usableCar = (car: VehicleState) => car.role === 'parked' && !car.driver && car.health > 30 && car.speed < 1 &&
   (car.id.startsWith('city-parked-') || car.id === 'parked-coupe' || car.id === 'parked-van');

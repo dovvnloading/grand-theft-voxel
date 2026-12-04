@@ -1,6 +1,21 @@
 import { sign } from './ui-art';
 import { indexedMenu, menuHeading } from './ui-menu-print';
 
+const crownYardGuide = `<h3>CROWN YARD</h3><p id="yard-guide">Mara starts in the freight truck. The amber arrows swing around the rust stack to the west gate. The blue chevrons take a shorter turn through the pallet lane.</p>
+      <dl><dt><kbd data-binding="interact">E</kbd> / Y</dt><dd>Switch seats. Release the pedals as the other lead takes control.</dd>
+      <dt><kbd data-binding="command">Q</kbd> / B</dt><dd>As Mara, call Kian to work the prepared lift approach while you drive.</dd>
+      <dt><kbd data-binding="command">Q</kbd> + <kbd data-binding="accelerate">W</kbd> / <kbd data-binding="reverse">S</kbd></dt><dd>As Kian, stop with both tines in the pockets. Hold the first key and use the pedals to raise or lower. On a controller, hold B with RT or LT. Touch players can hold Raise or Lower.</dd>
+      <dt><kbd data-binding="horn">H</kbd> / L3</dt><dd>Reverse the pallet into receiving, lower it, then sound the horn to call the dockers to their van.</dd></dl>
+      <p>Loaded forks need more turning room and braking distance. A hard impact can shake the freight loose. Pick it up again from either open end. The truck finishes when the rear clears the west gate. You can restart the rehearsal from Pause.</p>`;
+
+const streetCrimeGuide = `<h3>STREET CRIME</h3><p>Crews work the same blocks you do. A collector leaning on a business, a hand in someone’s pocket, a stolen car or two rivals crossing paths can become your problem—or carry on without you.</p>
+      <h3>READ THE SITUATION</h3><p>The local incident card explains what Mara has noticed. Alerts on the map mark witnessed trouble; cases mark recoverable property. An ordinary passerby does not become a marked enemy before their intentions are revealed.</p>
+      <p>Use <kbd data-binding="interact">E</kbd> / Y / touch USE for the action shown: report from a safe distance, intervene nearby, comply with a demand, or recover property. Check the words and amount before you act. Walking away, finding cover and fighting use the normal movement and combat controls.</p>
+      <h3>WHEN YOU ARE THE TARGET</h3><p>Threats give you a warning. Keep moving to escape, resist, or pay the displayed demand. Money marked “at risk” is still yours while there is a chance to recover it. The street record confirms an actual loss or secured property once the encounter ends.</p>
+      <p>Follow a fleeing thief only if you want to take the risk. If property is dropped, get close and use the recovery prompt. Reporting an incident calls a response to that location; it does not give the police permission to ignore crimes you commit.</p>
+      <h3>THE BLOCK REMEMBERS</h3><p>Intervention changes neighborhood goodwill and a crew’s attention. The atlas keeps your recent outcomes, losses and secured property, together with the factions’ reactions. Crew hostility is separate from police pursuit. Secured property goes back to its owner. A crew’s grudge can outlast the encounter.</p>
+      <p>Story jobs and home take priority over random trouble. After a direct attack the city gives you breathing room before another crew can make you its target.</p>`;
+
 export const guideDialog = indexedMenu('guide', 'Field guide',
   menuHeading('wheel', 'guide-title', 'Field guide', 'Rook &amp; Venn / Driver handbook', 'Close field guide'), [
     { label: 'Behind the wheel', icon: 'car', content: `<dl>
@@ -8,7 +23,7 @@ export const guideDialog = indexedMenu('guide', 'Field guide',
       <dt><kbd data-binding="left">A</kbd> <kbd data-binding="right">D</kbd></dt><dd>Steer left / right</dd>
       <dt><kbd data-binding="handbrake">SPACE</kbd></dt><dd>Handbrake. Release to regain grip.</dd>
       <dt><kbd data-binding="interact">E</kbd></dt><dd>Enter / exit. Stop before getting out.</dd>
-      <dt><kbd data-binding="horn">H</kbd></dt><dd>Hold the horn</dd></dl>` },
+      <dt><kbd data-binding="horn">H</kbd></dt><dd>Hold the horn</dd></dl>${crownYardGuide}` },
     { label: 'On foot', icon: 'walk', content: `<dl>
       <dt><span class="movement-keys"><kbd data-binding="accelerate">W</kbd><kbd data-binding="left">A</kbd><kbd data-binding="reverse">S</kbd><kbd data-binding="right">D</kbd></span></dt><dd>Move around the city</dd>
       <dt><kbd data-binding="sprint">SHIFT</kbd></dt><dd>Sprint</dd>
@@ -34,15 +49,9 @@ export const guideDialog = indexedMenu('guide', 'Field guide',
       <dt><kbd>ESC</kbd></dt><dd>Pause / settings</dd>
       <dt><kbd>R</kbd></dt><dd>Radio on / off</dd>
       <dt><kbd>[</kbd> <kbd>]</kbd></dt><dd>Previous / next station while driving</dd>
-      <dt><kbd>+</kbd> <kbd>−</kbd></dt><dd>Camera zoom</dd></dl>` },
+      <dt><kbd>+</kbd> <kbd>−</kbd></dt><dd>Camera zoom</dd></dl>${streetCrimeGuide}` },
     { label: 'Controller', icon: 'controller', content: `<h4>Driving</h4>LS steer · RT accelerate · LT brake / reverse · A handbrake · Y interact · X radio · L3 horn<h4>On foot</h4>LS move · RS aim · RT fire / strike · LT sneak · B dodge · A sprint · X follow / wait · Y interact<br>D-pad right next weapon · D-pad left unarmed · D-pad down reload · D-pad up arsenal · R3 street locker<br>Menu pause · View map · LB / RB zoom<br>
       <h4>Menus</h4> D-pad / left stick move · A select · B back · Left / right adjust settings` },
-    { label: 'Crown yard', icon: 'companion', content: `<p id="yard-guide">Mara starts in the freight truck. The amber arrows swing around the rust stack to the west gate. The blue chevrons take a shorter turn through the pallet lane.</p>
-      <dl><dt><kbd data-binding="interact">E</kbd> / Y</dt><dd>Switch seats. Release the pedals as the other lead takes control.</dd>
-      <dt><kbd data-binding="command">Q</kbd> / B</dt><dd>As Mara, call Kian to work the prepared lift approach while you drive.</dd>
-      <dt><kbd data-binding="command">Q</kbd> + <kbd data-binding="accelerate">W</kbd> / <kbd data-binding="reverse">S</kbd></dt><dd>As Kian, stop with both tines in the pockets. Hold the first key and use the pedals to raise or lower. On a controller, hold B with RT or LT. Touch players can hold Raise or Lower.</dd>
-      <dt><kbd data-binding="horn">H</kbd> / L3</dt><dd>Reverse the pallet into receiving, lower it, then sound the horn to call the dockers to their van.</dd></dl>
-      <p>Loaded forks need more turning room and braking distance. A hard impact can shake the freight loose. Pick it up again from either open end. The truck finishes when the rear clears the west gate. You can restart the rehearsal from Pause.</p>` },
   ]);
 
 export const settingsDialog = indexedMenu('settings', 'Settings',

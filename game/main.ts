@@ -13,6 +13,7 @@ import './armory.css';
 import './interface.css';
 import './menu-print.css';
 import './yard.css';
+import './crime.css';
 import { freightValue, isRateCue, rateLine, type RateCue } from './retaliation-rate';
 import { isWeapon, WEAPONS, WEAPON_IDS, type Equipment, type WeaponId } from './arsenal';
 import { equipWeapon } from './core/weapons';
@@ -675,8 +676,37 @@ function handleEvent(event: GameEvent): void {
   const audible = Math.hypot((event.shot?.fromX ?? event.x ?? state.player.x) - state.player.x, (event.shot?.fromZ ?? event.z ?? state.player.z) - state.player.z) < 70;
   // The procedural stand-in adds a surface hit only when the hit point itself is in earshot.
   const impactAudible = !event.shot || Math.hypot(event.shot.toX - state.player.x, event.shot.toZ - state.player.z) < 70;
-  if (audible) audio.combatEvent(event.key === 'story_guard_shot' || event.key === 'm11_pursuer_shot' || event.key === 'police_shot' ? { ...event, key: 'weapon_fired' } : event, state.player, state.combat.equipped, impactAudible);
+  if (audible) audio.combatEvent(event.key === 'story_guard_shot' || event.key === 'm11_pursuer_shot' || event.key === 'police_shot' || event.key === 'crime_shot'
+    ? { ...event, key: 'weapon_fired' } : event.key === 'crime_damage' ? { ...event, key: 'damage_impact' } : event,
+    state.player, state.combat.equipped, impactAudible);
   if (event.key === 'police_tackle_land') audio.play('hit');
+  if (event.key.startsWith('crime_')) {
+    // The core has captured the complete consequence before either receipt.
+    // No interrupted chase can save a debit without its corresponding outcome.
+    if (event.key === 'crime_started' || event.key === 'crime_resolved') saveCheckpoint();
+    const incident = state.crime.scenes.find(scene => scene.definitionId === event.ref);
+    const offender = incident && state.peds.find(actor => incident.cast.some(cast => cast.role === 'offender' && cast.id === actor.id));
+    const at = (event.key === 'crime_dropped' ? incident?.drop : offender) ?? { x: event.x ?? state.player.x, z: event.z ?? state.player.z };
+    const record = event.key === 'crime_resolved' ? [...state.crime.history].reverse().find(record => record.definitionId === event.ref) : undefined;
+    const personalOutcome = event.key === 'crime_resolved' && (incident?.playerTarget || incident?.engaged || incident?.assisted ||
+      record && (record.cash !== 0 || record.outcome === 'escaped'));
+    const local = personalOutcome || Math.hypot(at.x - state.player.x, at.z - state.player.z) < 75;
+    if (!local) return;
+    if (event.key === 'crime_bark') {
+      if (event.text && !ui.dialogueBusy && !state.recoveryTimer && Math.hypot(at.x - state.player.x, at.z - state.player.z) < 32)
+        ui.queueDialogue([{ speaker: event.speaker ?? 'ON THE STREET', text: event.text }]);
+      return;
+    }
+    if (event.key === 'crime_warning') { audio.play('alert', 0, at, { strength: .55 }); radioPriority = Math.max(3, radioPriority); }
+    if (event.key === 'crime_reported') audio.play('pager');
+    if (event.key === 'crime_dropped') audio.play('pickup', 0, at, { strength: .45 });
+    const labels: Record<string, string> = {
+      crime_warning: 'STREET WARNING', crime_reported: 'INCIDENT REPORTED', crime_response: 'POLICE RESPONSE',
+      crime_dropped: 'PROPERTY RECOVERY', crime_resolved: 'STREET RECORD',
+    };
+    if (event.text && labels[event.key]) ui.notify(event.text, labels[event.key], event.key === 'crime_warning' ? 6 : 5);
+    return;
+  }
   if (event.key === 'supply_empty' || event.key === 'item_unneeded') ui.notify(event.text ?? '', 'EQUIPMENT', 4);
   let newLeads = '';
   if (['city_completed', 'city_find', 'p00_completed', 'm01_completed', 'm03_completed'].includes(event.key)) {
