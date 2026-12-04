@@ -318,7 +318,7 @@ export function createBellwether(scene:THREE.Scene, setReflectionMap:(map:THREE.
     const posted=sign('18,060 LB','PUBLIC WEIGHTS POSTED',1604.8,2.18,-342.8,4.4,'#725138');
     return {
       update(s:GameState,horn:boolean,wind:number,season:Season){
-        ground.clock.value=s.time;machines.update(s,wind);
+        ground.clock.value=s.time;machines.update(s,wind);grove.update(s.time,wind,season);
         covers.visible=(s.county.sheltering || season==='winter') && Math.hypot(s.player.x-917,s.player.z+620)<100;
         const waiting=s.county.connection==='caught'?{x:1544.6,z:-335.6}:s.county.connection==='missed'?{x:1032,z:-498}:COUNTY_WORK.millStop;
         rosa.position.set(waiting.x,0,waiting.z+.8);

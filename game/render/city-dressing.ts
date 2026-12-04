@@ -6,6 +6,8 @@ import { addressSeed, blockLanes } from '../urban-plan';
 import type { CityBox } from './district-architecture';
 import { Finish, type FinishId, type RoofProfile } from './city-surfaces';
 import { dressFurnitureGrain } from './street-grain';
+import type { Part } from './building-parts';
+import { mulchBed, perennialFlowers, plantedShrub, sedgeTuft } from './planting-details';
 
 const iron = 0x35464b, timber = 0x997455, cream = 0xd8c6a2, soil = 0x4d5140;
 const colors: Record<CityDistrictId, number[]> = {
@@ -189,18 +191,20 @@ export function dressCityStreets(root: THREE.Group, box: CityBox, details: reado
           .736, .09, .18, cap === (seed & 3) ? stone : coping, Finish.curb);
         p(s * (w / 2 - .09), .795, 0, .18, .09, d - .36, coping, Finish.curb);
       }
-      p(0, .75, 0, w - .30, .06, d - .30, soil);
-      for (let piece = 0; piece < 7; piece++) {
-        p(-1.16 + piece * .37, .786, -.27 + (piece % 3) * .20, .17, .018, .07,
-          piece % 2 ? 0x6a6049 : 0x797158, Finish.paint, undefined, 0, (piece % 2 ? 1 : -1) * .22);
-      }
+      const planting: Part = (u, v, width, depth, bottom, top, color, finish, profile, glow, angle) =>
+        p(u, (bottom + top) / 2, v, width, top - bottom, depth, color, finish, profile, glow, angle);
+      mulchBed(planting, 0, 0, w - .32, d - .32, .775, seed);
+      for (const side of [-1, 1]) p(side * .84, .22, d / 2 - .004,
+        .13, .045, .015, 0x4b5146, Finish.paint);
       for (let i = 0; i < 5; i++) {
-        const px = (i - 2) * .51, py = .90 + ((seed >>> i) & 1) * .06;
-        const leafy = [0x677b57, 0x7c8d62, 0x586c51][(seed + i) % 3];
-        p(px, .83, -.04 + i % 2 * .10, .08, .11, .08, 0x64694c);
-        p(px, py, -.06 + i % 2 * .12, .51, .24, .49, leafy, Finish.foliage, [.55, .71, .035, -.025]);
-        p(px + (i % 2 ? -.14 : .14), py - .045, .04, .29, .15, .40, leafy, Finish.foliage, [.46, .68, 0, 0]);
-        if (i % 2 === seed % 2) p(px + .07, py + .14, .04, .22, .10, .23, accent, Finish.flower, [.72, .70, 0, 0]);
+        const px = (i - 2) * .51, pz = i % 2 ? -.035 : .035, plantSeed = seed + i * 53;
+        if ((i + seed) % 3 === 0) {
+          sedgeTuft(planting, px, pz, .775, .28, .29, plantSeed);
+        } else {
+          plantedShrub(planting, px, pz, .775, .27, .29 + (i % 2) * .025, plantSeed, polished);
+          if (!polished && i % 2 === seed % 2)
+            perennialFlowers(planting, px, pz, .79, .21, .29, plantSeed, accent);
+        }
       }
     } else if (item.detailKind === 'bicycle') {
       // Voxel rims, open wheel centers, a triangular stepped frame and a front basket.

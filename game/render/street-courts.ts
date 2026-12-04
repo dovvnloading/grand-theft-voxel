@@ -1,8 +1,10 @@
 import type { CityDistrictId } from '../city-content';
 import type { Collider } from '../world';
 import { addressSeed } from '../urban-plan';
-import { Finish, type FinishId, type RoofProfile } from './city-surfaces';
+import { Finish, type FinishId } from './city-surfaces';
 import type { CityBox } from './district-architecture';
+import type { Part } from './building-parts';
+import { mulchBed, perennialFlowers, plantedShrub, sedgeTuft } from './planting-details';
 
 /** Flush surfaces occupy the bay that was taken out of this particular building. */
 export function dressCourt(box: CityBox, site: Collider, district: CityDistrictId): void {
@@ -84,10 +86,22 @@ export function gardenFeature(box: CityBox, o: Collider): void {
   const { x, z, width: w, depth: d, height: h } = o;
   const bx = Math.floor(x / 80), bz = Math.floor(z / 80);
   const side = x < bx * 80 + 40 ? 0 : 1;
-  const style = (addressSeed(bx + '/' + bz) + side * 2) % 5;
-  function piece(dx: number, dz: number, width: number, depth: number, bottom: number, top: number,
-    color: number, finish: FinishId = Finish.paint, profile?: RoofProfile): void {
-    box(color, x + dx, (top + bottom) / 2, z + dz, width, top - bottom, depth, 0, 0, finish, profile);
+  const seed = addressSeed(bx + '/' + bz) + side * 2, style = seed % 5;
+  const piece: Part = (dx, dz, width, depth, bottom, top, color, finish = Finish.paint, profile, glow = 0, yaw = 0) =>
+    box(color, x + dx, (top + bottom) / 2, z + dz, width, top - bottom, depth, glow, yaw, finish, profile);
+  function raisedBed(color: number, finish: FinishId): number {
+    // Planting has a real soil level below its coping. Returning this level
+    // keeps stems, mulch and stonework in contact on the taller troughs.
+    const edge = .23, ground = h - .08;
+    piece(0, 0, w - .08, d - .08, .05, .16, 0x6c7564, Finish.curb);
+    for (const sign of [-1, 1]) {
+      piece(0, sign * (d / 2 - edge / 2), w, edge, .15, h, color, finish);
+      piece(sign * (w / 2 - edge / 2), 0, edge, d - edge * 2, .15, h, color, finish);
+      piece(0, sign * (d / 2 - .145), w, .29, h, h + .10, 0xb6ad91, Finish.curb);
+      piece(sign * (w / 2 - .145), 0, .29, d - .58, h, h + .10, 0xb6ad91, Finish.curb);
+    }
+    mulchBed(piece, 0, 0, w - edge * 2, d - edge * 2, ground, seed);
+    return ground;
   }
   if (style === 0) {
     // An octagonal reflecting trough with a lip and a submerged central spillway.
@@ -100,19 +114,22 @@ export function gardenFeature(box: CityBox, o: Collider): void {
     basin(.86, h, h + .06, 0x4c8180, Finish.copper);
     piece(0, 0, w * .12, d * .55, h + .04, h + .40, 0x819a8f, Finish.copper);
   } else if (style === 1 || style === 3) {
-    piece(0, 0, w, d, .05, h, style === 1 ? 0x947562 : 0xa5a28c, style === 1 ? Finish.brick : Finish.limestone);
-    piece(0, 0, w - .55, d - .55, h, h + .09, 0x685f4a, Finish.lawn);
+    const ground = raisedBed(style === 1 ? 0x947562 : 0xa5a28c, style === 1 ? Finish.brick : Finish.limestone);
     if (style === 1) {
-      for (let i = 0; i < 3; i++) {
-        const dx = (i - 1) * w * .28, dz = (i === 1 ? -.13 : .13) * d;
-        piece(dx, dz, w * .22, d * .44, h + .08, h + .46 + i * .12, 0x687c5a, Finish.lawn);
-        piece(dx, dz, w * .165, d * .32, h + .44 + i * .12, h + .65 + i * .12, [0xae846d, 0xc7b38b, 0x857c94][i], Finish.flower);
+      for (let i = 0; i < 5; i++) {
+        const dx = (i - 2) * w * .155, dz = (i % 2 ? -.16 : .16) * d;
+        const radius = Math.min(w * .09, d * .19), plantSeed = seed + i * 59;
+        plantedShrub(piece, dx, dz, ground, radius, .47 + i % 2 * .13, plantSeed);
+        perennialFlowers(piece, dx, dz, ground + .04, radius * .72, .72 + i % 2 * .17,
+          plantSeed, [0xb99787, 0xc7b38b, 0xa39bac][i % 3]);
       }
+      for (const sign of [-1, 1]) sedgeTuft(piece, sign * w * .30, -sign * d * .22, ground,
+        Math.min(w * .10, d * .13), .61, seed + sign * 31);
     } else {
-      for (const s of [-1, 1]) {
-        const rise = s < 0 ? 1.7 : 2.45;
-        piece(s * w * .22, 0, .48, .48, h, h + rise, 0x78674e);
-        piece(s * w * .22, 0, w * .34, d * .58, h + .52, h + rise, 0x607957, Finish.foliage, [.67, .72, 0, 0]);
+      for (const sign of [-1, 1]) {
+        plantedShrub(piece, sign * w * .23, -sign * d * .055, ground,
+          Math.min(w * .18, d * .30), sign < 0 ? 1.65 : 2.15, seed + sign * 71, true);
+        sedgeTuft(piece, sign * w * .29, d * .30, ground, Math.min(.55, d * .12), .65, seed + sign * 41);
       }
     }
   } else if (style === 2) {
@@ -121,9 +138,20 @@ export function gardenFeature(box: CityBox, o: Collider): void {
     piece(0, 0, w * .85, d * .44, h + .22, h + .56, 0xaaa997, Finish.limestone);
     piece(0, -d * .15, w * .85, d * .09, h + .55, h + 1.12, 0x927962, Finish.weatherboard);
   } else {
-    piece(0, 0, w, d, .05, h, 0x949888, Finish.limestone);
-    piece(0, 0, w - .57, d - .57, h, h + .06, 0x728060, Finish.lawn);
-    piece(-w * .22, d * .06, w * .36, d * .52, h + .05, h + .83, 0x74846a, Finish.slate, [.46, .62, .14, 0]);
-    piece(w * .14, -d * .08, w * .32, d * .43, h + .05, h + 1.53, 0x92958b, Finish.limestone, [.52, .43, -.14, .09]);
+    const ground = raisedBed(0x949888, Finish.limestone);
+    // Faceted stones settle into mulch, with shaded basal fragments and plants
+    // around their feet. Roof-slate material previously put tile seams on rocks.
+    piece(-w * .22, d * .04, w * .31, d * .43, ground - .035, ground + .72,
+      0x7d8675, Finish.paint, [.46, .62, .14, 0], 0, -.14);
+    piece(w * .13, -d * .08, w * .28, d * .37, ground - .035, ground + 1.28,
+      0x92958b, Finish.paint, [.52, .43, -.14, .09], 0, .16);
+    piece(w * .22, d * .14, w * .16, d * .20, ground - .025, ground + .43,
+      0x737c6c, Finish.paint, [.69, .53, -.09, .03], 0, -.25);
+    for (const sign of [-1, 1]) {
+      sedgeTuft(piece, sign * w * .30, -sign * d * .28, ground,
+        Math.min(.58, d * .13), sign < 0 ? .73 : .57, seed + sign * 31);
+      plantedShrub(piece, sign * w * .11, sign * d * .30, ground,
+        Math.min(.52, d * .12), .39, seed + sign * 17, true);
+    }
   }
 }

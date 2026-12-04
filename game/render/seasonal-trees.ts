@@ -2,52 +2,34 @@ import { addressSeed } from '../urban-plan';
 import { CITY_LANDMARKS } from '../city-content';
 import { Finish } from './city-surfaces';
 import type { CityBox } from './district-architecture';
-import { member, partsAt } from './structural-members';
+import { partsAt } from './structural-members';
 
 export interface TreeSite { x: number; z: number; height: number; species: 'maple' | 'cherry' | 'spruce' }
 const gardens = CITY_LANDMARKS.find(site => site.id === 'highwater-gardens')!.block;
 
-/** Each crown grows from the same fork that remains visible after leaf fall. */
+/** The pit belongs to the paving batch; the living tree has its own shared botanical mesh. */
 export function plantStreetTree(box: CityBox, x: number, z: number, height: number): TreeSite {
-  const seed = addressSeed(`tree/${x}/${z}`), h = height;
+  const seed = addressSeed(`tree/${x}/${z}`);
   const gardenAvenue = Math.abs(x - gardens.x) < 26 && Math.abs(z - gardens.z) < 26;
   const species = gardenAvenue ? 'cherry' : seed % 7 === 0 ? 'spruce' : seed % 3 === 0 ? 'cherry' : 'maple';
-  const part = partsAt(box, x, z), twist = (seed % 360) * Math.PI / 180;
-  part(0, 0, 3.2, 3.2, .12, .21, 0x55554b, Finish.setts);
-  part(0, 0, 2.3, 2.3, .21, .23, 0x494137, Finish.paint);
-  const bark = species === 'cherry' ? 0x674e48 : 0x655645;
-  const wood = [bark, Finish.paint] as const;
-  part(0, 0, .56, .54, .22, h * .61, bark, Finish.paint, [.64, .78, .04, 0]);
-  if (species === 'spruce') {
-    for (let tier = 0; tier < 5; tier++) {
-      const span = h * (.77 - tier * .13);
-      part(0, 0, span, span * .94, h * (.31 + .14 * tier), h * (.58 + .13 * tier),
-        tier % 2 ? 0x476456 : 0x38554b, Finish.needles, [.17, .21, 0, 0], 0, twist + tier * .73);
+  const part = partsAt(box, x, z);
+  part(0, 0, 2.68, 2.68, .12, .205, 0x494135, Finish.paint);
+  for (const side of [-1, 1]) {
+    part(side * 1.47, 0, .26, 3.2, .12, .27, 0x727568, Finish.setts);
+    part(0, side * 1.47, 2.68, .26, .12, .27, 0x727568, Finish.setts);
+  }
+  if (!gardenAvenue && seed % 3 !== 0) {
+    // Split iron grates leave breathing space around the root flare.
+    for (const side of [-1, 1]) {
+      for (let i = 0; i < 9; i++) part(side * .94, -.99 + i * .25, .77, .072, .21, .235, 0x414e49, Finish.castIron);
+      part(side * 1.30, 0, .075, 2.2, .21, .24, 0x46524c, Finish.castIron);
+      part(side * .57, 0, .07, 2.2, .21, .24, 0x46524c, Finish.castIron);
     }
   } else {
-    const cherry = species === 'cherry', finish = cherry ? Finish.blossom : Finish.foliage;
-    const base = h * (cherry ? .31 : .41);
-    for (let i = 0; i < 7; i++) {
-      const angle = twist + i * 2.40, cs = Math.cos(angle), sn = Math.sin(angle);
-      const tier = i / 7, reach = h * ((cherry ? .44 : .38) - tier * .21);
-      const bx = cs * reach, bz = sn * reach, rise = h * (.64 + tier * .35);
-      const crotch = [bx * .70, rise - h * .15, bz * .70] as const;
-      member(part, [0, base + tier * h * .24, 0], crotch, .30, .32, wood);
-      member(part, crotch, [bx, rise, bz], .20, .19, wood);
-      for (const side of [-1, 1]) {
-        const tx = bx + (cs * .05 - side * sn * .13) * h;
-        const tz = bz + (sn * .05 + side * cs * .13) * h;
-        const ty = rise + h * (.12 + .035 * side);
-        member(part, [bx, rise, bz], [tx, ty, tz], .115, .13, wood);
-        member(part, [tx, ty, tz], [tx + cs * h * .075, ty + h * .07, tz + sn * h * .075], .075, .08, wood);
-        // Warm and cool individuals retain a coherent canopy color across all their lobes.
-        const shade = (seed & 8) ? 0xd0ae7c : 0x86a876;
-        const width = h * (.29 + .07 * Math.sin(i + twist));
-        part(tx * .90, tz * .90, width, width * .94, ty - h * .14, ty + h * (cherry ? .11 : .18),
-          shade, finish, [.69, .72, cs * .08, sn * .08], 0, angle + side * .25);
-      }
-      part(bx * .78, bz * .78, h * .40, h * .39, rise - h * .10, rise + h * .17,
-        (seed & 8) ? 0xb99c65 : 0x82926b, finish, [.80, .73, 0, 0], 0, angle);
+    for (let i = 0; i < 14; i++) {
+      const angle = i * 2.399 + seed * .01, r = .55 + (i % 4) * .19;
+      part(Math.cos(angle) * r, Math.sin(angle) * r, .10 + i % 3 * .04, .045,
+        .205, .222, i % 3 ? 0x6b5941 : 0x81704e, Finish.paint, undefined, 0, angle);
     }
   }
   return { x, z, height, species };

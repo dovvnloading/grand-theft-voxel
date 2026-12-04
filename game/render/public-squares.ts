@@ -3,6 +3,7 @@ import { concrete, copper, iron, ivory, type Surface } from './building-kit';
 import { Finish } from './city-surfaces';
 import { facetedCap, octagonalBand } from './roof-sections';
 import { member } from './structural-members';
+import { mulchBed, perennialFlowers, plantedShrub, sedgeTuft } from './planting-details';
 
 const enamel: Surface = [0xc6bd92, Finish.roadPaint], patina: Surface = [0x52877c, Finish.copper];
 
@@ -96,18 +97,34 @@ export function gardenFountain(p: Part, diameter: number): void {
 /** Four clipped planting quarters are set out from the fountain's two intersecting walks. */
 export function parterre(p: Part, sx: number, sz: number): void {
   const x = sx * 13, z = -10 + sz * 11;
-  const gravel: Surface = [0xb2a286, Finish.paving], hedge: Surface = [0x506c50, Finish.lawn];
+  const gravel: Surface = [0xb2a286, Finish.paving], hedge: Surface = [0x506c50, Finish.needles];
+  const seed = (sx + 2) * 79 + (sz + 2) * 173;
   p(x, z, 13, 8, .14, .24, ...gravel);
   for (const s of [-1, 1]) {
-    p(x, z + s * 3.24, 11.9, .47, .24, .58, ...hedge);
-    p(x + s * 5.72, z, .47, 6.43, .24, .58, ...hedge);
+    p(x, z + s * 3.24, 11.9, .47, .24, .54, ...hedge, [.91, .83, 0, 0]);
+    p(x + s * 5.72, z, .47, 6.43, .24, .54, ...hedge, [.83, .91, 0, 0]);
+    // Retain the formal layout, but let clipped shoots break its perfect ruler
+    // edges. The quieter dark core keeps the hedge dense in every season.
+    for (let n = 0; n < 13; n++) p(x - 5.34 + n * .89, z + s * 3.24, .63, .45,
+      .45, .58 + n % 3 * .023, 0x71865f, Finish.needles, [.58, .61, 0, 0]);
+    for (let n = 0; n < 7; n++) p(x + s * 5.72, z - 2.62 + n * .87, .45, .62,
+      .45, .58 + (n + 1) % 3 * .023, 0x71865f, Finish.needles, [.61, .58, 0, 0]);
     for (const t of [-1, 1]) {
-      member(p, [x + s * 4.95, .45, z + t * .18], [x + s * .25, .45, z + t * 2.59], .42, .37, hedge);
-      member(p, [x + s * 4.38, .36, z + t * .11], [x + s * .36, .36, z + t * 2.05], .56, .22, [0xa8856d, Finish.flower]);
+      member(p, [x + s * 4.95, .44, z + t * .18], [x + s * .25, .44, z + t * 2.59], .42, .34, hedge);
+      // Individual flower stalks occupy the old colored strip. Mulch between
+      // them exposes the planted rhythm and gives each plant a clear origin.
+      for (let n = 0; n < 2; n++) {
+        const u = x + s * (3.36 - n * 1.52), v = z + t * (.53 + n * .75);
+        mulchBed(p, u, v, .76, .67, .247, seed + n * 31 + s * 11 + t);
+        perennialFlowers(p, u, v, .25, .44, .46 + (n + sx + 1) % 2 * .13,
+          seed + n * 59 + s * 19 + t, sx === sz ? 0xbda790 : 0xaa8d9e);
+      }
     }
   }
   octagonalBand(p, x, z, 2.0, .24, .48, concrete);
-  octagonalBand(p, x, z, 1.53, .48, .91, hedge);
+  mulchBed(p, x, z, 1.19, 1.19, .49, seed);
+  plantedShrub(p, x, z, .49, .71, .78, seed, true);
+  for (const s of [-1, 1]) sedgeTuft(p, x + s * 4.58, z + sz * 2.20, .24, .34, .42, seed + s * 43);
 }
 
 /** The harbour survey rose is laid in stone directly below the civic portico. */

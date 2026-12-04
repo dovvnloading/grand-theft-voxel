@@ -34,6 +34,7 @@ import { basketballCourt, gardenFountain, parterre, surveyRose } from './public-
 import { dressPublicSpaceGrain } from './public-space-grain';
 import { partsAt } from './structural-members';
 import { plantStreetTree, type TreeSite } from './seasonal-trees';
+import { createCityTrees } from './city-trees';
 import { bakeWeatherMap } from './weather-map';
 import { serviceTank } from './industrial-towers';
 import { freightApron } from './freight-platform';
@@ -115,7 +116,7 @@ class CityBatch {
         mesh.setColorAt(i, color.setHex(b[7]));
       });
       mesh.castShadow = batch.castsShadow; mesh.receiveShadow = true;
-      if (mesh.castShadow && batch.boxes.some(b => b[9] || b[8] === Finish.foliage || b[8] === Finish.blossom || b[8] === Finish.needles)) {
+      if (mesh.castShadow && batch.boxes.some(b => b[9] || b[8] === Finish.foliage || b[8] === Finish.flower || b[8] === Finish.blossom || b[8] === Finish.needles)) {
         if (!shapedDepth) {
           shapedDepth = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking });
           shapedDepth.onBeforeCompile = shader => {
@@ -768,7 +769,7 @@ export function createCity(scene: THREE.Scene, uniforms = cityUniforms()): CityV
     b(0x77583c, x - 3.1, 0.65, z + 0.1, 0.85, 0.18, 0.25);
   }
   for (const [x, z] of HARBOR_STREET_FURNITURE) streetFurniture(x, z);
-  // Street trees stay on sidewalk strips; chunky silhouettes and tiny ground shadows.
+  // Street trees keep the authored sidewalk roots; crowns are pruned toward nearby façades.
   for (const [x, z] of HARBOR_STREET_TREES) {
     tree(x, z, 5.6);
   }
@@ -891,6 +892,8 @@ export function createCity(scene: THREE.Scene, uniforms = cityUniforms()): CityV
   const streetGrain = buildStreetGrain(b, namedExteriorParts);
   const helipads = buildHelipads(root, b, sign, pool);
   batch.build(root);
+  const livingTrees = createCityTrees(trees, uniforms);
+  root.add(livingTrees.group); textures.push(livingTrees.atlas);
   buildPools();
   const lightField = bakeDistrictIrradiance(WORLD.bounds, [...WORLD.obstacles.filter(o => !buildingLots.has(o)), ...buildingMasses], pools);
   uniforms.uDistrictLight.value = lightField.texture;
@@ -905,6 +908,7 @@ export function createCity(scene: THREE.Scene, uniforms = cityUniforms()): CityV
     signTextures: signMaterials.size, lightPools: pools.length,
     streetDetails: CITY_DRESSING.length, streetPrintAtlases: 1,
     streetGrain, streetFrontagePanels, publicSpaceGrain, streetMaintenance, streetContext,
+    foliage: livingTrees.stats,
   };
 
   return {
@@ -927,6 +931,7 @@ export function createCity(scene: THREE.Scene, uniforms = cityUniforms()): CityV
           geometries.add(object.geometry);
           for (const material of Array.isArray(object.material) ? object.material : [object.material]) materials.add(material);
           if (object.customDepthMaterial) materials.add(object.customDepthMaterial);
+          if (object.customDistanceMaterial) materials.add(object.customDistanceMaterial);
           if (object instanceof THREE.InstancedMesh) object.dispose();
         }
       });
