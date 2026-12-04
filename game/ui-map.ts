@@ -135,6 +135,12 @@ export function drawMap(canvas: HTMLCanvasElement, state: GameState, route: Worl
     if(full){ctx.font='bold '+Math.max(10,11*symbolScale)+'px sans-serif';ctx.textAlign='center';ctx.fillStyle='#ece4d2';ctx.fillText(r.name.toUpperCase(),x((b.minX+b.maxX)/2),z((b.minZ+b.maxZ)/2));ctx.textAlign='left';}
   }
   for(const gate of GATEWAYS.filter(g=>regions.some(r=>r.id===g.region))){ctx.lineWidth=Math.max(1,gate.road.width*scale);ctx.strokeStyle='#d3be8e';ctx.beginPath();gate.road.nodes.forEach((p,i)=>i?ctx.lineTo(x(p.x),z(p.z)):ctx.moveTo(x(p.x),z(p.z)));ctx.stroke();}
+  for(const gate of GATEWAYS){
+    if(regions.some(r=>r.id===gate.region)||!(gate.from==='vesper'||gate.from==='county'&&pass||regions.some(r=>r.id===gate.from)))continue;
+    if(!full&&Math.hypot(gate.limit.x-p.x,gate.limit.z-p.z)>span)continue;
+    const gx=x(gate.limit.x),gz=z(gate.limit.z),size=full?4:6;
+    ctx.strokeStyle='#e3a86d';ctx.lineWidth=2;ctx.beginPath();ctx.moveTo(gx-size,gz-size*.55);ctx.lineTo(gx+size,gz+size*.55);ctx.moveTo(gx-size,gz+size*.55);ctx.lineTo(gx+size,gz-size*.55);ctx.stroke();
+  }
   if (state.campaign.stage === 'm02_choice') {
     const receiving = CAMPAIGN_LOCATIONS.cargoDropoff;
     ctx.save(); ctx.translate(x(receiving.x), z(receiving.z));

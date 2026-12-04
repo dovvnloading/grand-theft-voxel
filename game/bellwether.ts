@@ -1,4 +1,4 @@
-import { regionWorld, regionalAccess, stageForChapter } from './regions/world';
+import { regionWorld, regionalAccess, stageForChapter, countyChannel, crossingAt } from './regions/world';
 import { chapterNumber, type RegionalProgress } from './regions/chapter';
 import { NIGHT_JOBS } from './night-work';
 import { COUNTY_HAMLETS, POOLS, countyPlantings, deepWater, poolStrips, tidalEdge } from './county-land';
@@ -166,7 +166,7 @@ export const COUNTY_BUILDINGS: CountyBuilding[]=[
 ];
 const obstacle=(id:string,x:number,z:number,width:number,depth:number,height:number):Collider=>({id,x,z,width,depth,height});
 export const COUNTY_PLANTS=countyPlantings().filter(p=>
-  p.x>tidalEdge(p.z)+3 && p.x<1812 && p.z>-817 && p.z<172 && !countyYard(p) && !deepWater(p) &&
+  !countyChannel(p.x,p.z) && !crossingAt(p) && p.x>tidalEdge(p.z)+3 && p.x<1812 && p.z>-817 && p.z<172 && !countyYard(p) && !deepWater(p) &&
   countySurface(p)==='field' && countySurface({x:p.x+2.5,z:p.z})==='field' && countySurface({x:p.x-2.5,z:p.z})==='field' &&
   countySurface({x:p.x,z:p.z+2.5})==='field' && countySurface({x:p.x,z:p.z-2.5})==='field' &&
   COUNTY_BUILDINGS.every(b=>Math.abs(b.x-p.x)>b.width/2+4 || Math.abs(b.z-p.z)>b.depth/2+4));
@@ -197,8 +197,8 @@ export const COUNTY_OBSTACLES:Collider[]=[...barriers,...COUNTY_BUILDINGS,
   ...CULVERT_MOUTHS.flatMap((m,i)=>[-3.35,0,3.35].map((t,j)=>
     obstacle('culvert-rail-'+i+'-'+j,m.x+t*m.tx,m.z+t*m.tz,.38,.38,1.2))),
   obstacle('kiln-draw-chamber',809,-702,8.85,5.9,4.5),obstacle('kiln-ledge',803,-706.8,20,2.2,1.7),
-  obstacle('fold-north',1676.5,58,25,.68,1.28),obstacle('fold-east',1689.6,69,.7,22,1.36),
-  obstacle('fold-south',1678,80,24,.69,1.17),obstacle('fold-west',1664.5,74.5,.68,9,1.16),
+  obstacle('fold-north',1680.5,58,17,.68,1.28),obstacle('fold-east',1689.6,69,.7,22,1.36),
+  obstacle('fold-south',1681.5,80,17,.69,1.17),obstacle('fold-west',1672.5,74.5,.68,9,1.16),
   obstacle('fold-shelter',1686,76,6.2,3.28,2.2),
   obstacle('middle-field-baler',1045,-389,5.0,3.45,2.5),obstacle('drove-trough',1067,-153,4.0,1.48,.78),
   ...COUNTY_PLANTS.filter(p=>p.kind!=='hedge').map((p,i)=>obstacle('county-tree-'+i,p.x,p.z,.52*p.size,.52*p.size,3*p.size)),

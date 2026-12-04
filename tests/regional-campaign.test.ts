@@ -12,6 +12,9 @@ import { countyOpen, playableWorld } from '../game/bellwether';
 import { findStreetRoute, worldCollisionIndex, NAVIGATION_CLEARANCE } from '../game/navigation';
 import { segmentMeetsLot } from '../game/regions/atlas';
 import { availableStations } from '../game/radio-content';
+import { cityContactPoint, cityContract, contractsForStage } from '../game/city-activities';
+import { canStoreCar } from '../game/core/safehouse';
+import { regionalPrompt } from '../game/core/regional-campaign';
 import { readFileSync } from 'node:fs';
 
 function initial(){
@@ -112,11 +115,58 @@ test('truck and bus approaches, road centerlines and boarding doors clear the ph
 test('regional checkpoints reject an inaccessible bank and retain a damaged passenger vehicle',()=>{
   let s=atBeat('residents');use(s,'residents');
   const car=activeVehicle(s)!;car.health=69;
+  assert.equal(canStoreCar(s,{...car,role:'parked'}),false);
+  assert.equal(canStoreCar(s,{...car,id:'borrowed-wagon',role:'parked'}),true);
   s=saveAgain(s);
   assert.equal(s.regional?.ride,car.id);assert.equal(s.regional?.cargo,'Market family');assert.equal(activeVehicle(s)?.health,69);
   const bad=JSON.parse(serializeSave(s));
   bad.checkpoint.playerPose={x:-200,z:-806,heading:0,vehicleId:null};
   assert.throws(()=>restoreSave(JSON.stringify(bad),WORLD),/accessible land/);
+});
+test('a disabled passenger car restores the same people and leaves the next crossing closed',()=>{
+  let s=atBeat('residents');use(s,'residents');s=saveAgain(s);
+  const id=s.regional!.ride!;const car=activeVehicle(s)!;car.health=0;
+  for(let i=0;i<150;i++)stepGame(s,EMPTY_INPUT,FIXED_STEP,WORLD);
+  assert.equal(s.regional?.beat,'home');assert.equal(s.regional?.ride,id);
+  assert.equal(s.regional?.cargo,'Market family');assert.ok(s.vehicles.find(v=>v.id===id)!.health>0);
+  assert.equal(inOpenLand(playableWorld(s,WORLD),PLACES.depot),false);
+});
+test('closed ramps stop the player before the river, and open gates do not join the two banks off the deck',()=>{
+  for(const [i,gate] of GATEWAYS.entries()){
+    const before=atBeat((['yard','home','paper','leave','leave'] as const)[i]);
+    const w=playableWorld(before,WORLD),bar=w.obstacles.find(o=>o.id==='gate-'+gate.name);
+    assert.ok(bar,gate.name+' closed');assert.equal(segmentMeetsLot(gate.limit,gate.limit,bar,.6),true);
+    const open=playableWorld(atBeat('sel'),WORLD);
+    assert.ok(!open.obstacles.some(o=>o.id===bar.id));
+  }
+  const w=playableWorld(atBeat('sel'),WORLD);
+  assert.equal(inOpenLand(w,{x:1884,z:350}),false);
+  assert.deepEqual(findStreetRoute(PLACES.ice,{x:1884,z:350},w),[]);
+  const curb={x:1201,z:-2718};
+  assert.deepEqual(findStreetRoute(curb,PLACES.goods,w),[curb,PLACES.goods]);
+  assert.equal(inOpenLand(w,{x:279,z:-816}),false);
+  assert.equal(inOpenLand(w,{x:761,z:-1830}),false);
+  assert.equal(inOpenLand(w,{x:837,z:-1898}),true);
+});
+test('either M21 outcome keeps the address and the buyer ticket can be won away from the freight shutter',()=>{
+  const s=atBeat('decide');position(s,PLACES.depot,false);
+  stepGame(s,EMPTY_INPUT,FIXED_STEP,WORLD);
+  const denny=s.peds.find(p=>p.id==='regional-denny');assert.ok(denny);denny.health=0;
+  stepGame(s,EMPTY_INPUT,FIXED_STEP,WORLD);assert.equal(saveAgain(s).regional?.denny,'killed');
+  const sale=initial();use(sale,'sale');
+  position(sale,PLACES.van,true);sale.regional!.buyerSeconds=30;
+  stepGame(sale,EMPTY_INPUT,FIXED_STEP,WORLD);
+  assert.match(regionalPrompt(sale)??'',/buyer's ticket|buyer’s ticket/i);
+  interact(sale,WORLD);assert.equal(saveAgain(sale).regional?.sale,'van');
+});
+test('district work retains the signed ticket and payment after a reload',()=>{
+ const s=atBeat('sel'),ticket=cityContract('gull-head-ice')!;
+ assert.equal(contractsForStage(2).some(c=>c.id===ticket.id),false);
+ position(s,cityContactPoint(ticket),true);
+ interact(s,WORLD);assert.equal(s.city.active?.contractId,ticket.id);
+ const back=saveAgain(s);position(back,ticket.stops[0].position,true);
+ interact(back,WORLD);assert.equal(back.city.active,null);
+ assert.equal(saveAgain(back).city.completed[ticket.id],1);
 });
 test('each local notice has a packaged recording and its own station allocation',()=>{
   const manifest=JSON.parse(readFileSync(new URL('../public/radio/manifest.json',import.meta.url),'utf8'));

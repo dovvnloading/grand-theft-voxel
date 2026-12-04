@@ -78,13 +78,17 @@ const restored = readCheckpoint();
 let state = restored.state ?? createGame(WORLD);
 let menuState = createGame(WORLD, 1998);
 const ui = new GameUI(root, settings, restored.state !== null, () => audio.opening);
-if(restored.state?.highWater && restored.state.highWater.beat!=='ride' && (restored.state.highWater.beat==='done'||BEATS[restored.state.highWater.beat].mission!=='M12')){
-  document.title='Rising Tides: Syndicate — High Water';
-  root.querySelector('.build-badge')!.innerHTML='<i></i> ACT III <b>HIGH WATER</b>';
-}else if(rateChapter || restored.state?.retaliation) {
-  document.title = 'Rising Tides: Syndicate — People Like Us';
-  root.querySelector('.build-badge')!.innerHTML='<i></i> ACT II <b>PEOPLE LIKE US</b>';
+function updateCampaignTitle(current: GameState | null){
+  const high=current?.highWater, regional=high?.beat==='done'?chapterNumber(current?.regional):0;
+  let act='I', title='Bad Debt';
+  if(regional>=25){act='V';title='All the King’s Horses';}
+  else if(regional>=19){act='IV';title='The Price of a Name';}
+  else if(high&&high.beat!=='ride'&&(high.beat==='done'||BEATS[high.beat].mission!=='M12')){act='III';title='High Water';}
+  else if(rateChapter||current?.retaliation){act='II';title='People Like Us';}
+  document.title='Rising Tides: Syndicate — '+title;
+  root.querySelector('.build-badge')!.innerHTML='<i></i> ACT '+act+' <b>'+title.toUpperCase()+'</b>';
 }
+updateCampaignTitle(restored.state);
 if (mercerChapter) root.querySelector('#start-btn span')!.textContent='START · A BAD INVESTMENT';
 const arsenal = new ArsenalPicker(root, slot => { setArsenal(false); pendingWeaponSlot = slot; }, () => setArsenal(false));
 let renderer: GameRenderer;
@@ -295,6 +299,7 @@ function begin(continuing: boolean, yard = false): void {
     state = loaded.state; activeSavePrefix = loaded.prefix;
     if (loaded.recovered) ui.notify('Recovered your previous checkpoint. The unreadable save is preserved.', 'SAVE RECOVERED', 7);
   } else state = yard ? createYardRehearsal(WORLD) : rateChapter ? createRetaliationChapter(WORLD) : mercerChapter ? createMercerChapter(WORLD) : createGame(WORLD, 1998, crypto.getRandomValues(new Uint32Array(1))[0]);
+  updateCampaignTitle(state);
   root.classList.toggle('yard-rehearsal', !!state.yard);
   input.yardControls = !!state.yard;
   yardHornUntil = 0;
@@ -532,7 +537,7 @@ function handleEvent(event: GameEvent): void {
   }
   if(event.key==='regional_checkpoint'){saveCheckpoint();return;}
   if(event.key==='regional_notice'){ui.notify(event.text??'','DISPATCH',5);return;}
-  if(event.key==='regional_complete'&&event.ref){ui.missionBanner('MISSION COMPLETE',REGIONAL_TITLES[event.ref as RegionalMission],'',event.ref);return;}
+  if(event.key==='regional_complete'&&event.ref){updateCampaignTitle(state);ui.missionBanner('MISSION COMPLETE',REGIONAL_TITLES[event.ref as RegionalMission],'',event.ref);return;}
   if (event.key === 'rare_checkpoint') { saveCheckpoint(); return; }
   if (event.key === 'protagonist_locked') { ui.notify(event.text ?? '', 'CHARACTER SWITCH', 4); return; }
   if (event.key === 'protagonist_switched') { audio.play('radio-toggle'); ui.notify(event.text ?? '', 'ON YOUR OWN TIME', 4); return; }

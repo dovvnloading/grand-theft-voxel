@@ -165,7 +165,7 @@ export function prepareStreetNavigation(world: WorldDefinition): void {
 
 /** Shared cached street graph for map guidance and responding vehicles. */
 export function findStreetRoute(from: Vec2, to: Vec2, world: WorldDefinition): Vec2[] {
-  const regional=routeAcrossRegion(from,to,world,(a,b)=>findStreetRoute(a,b,WORLD));
+  const regional=routeAcrossRegion(from,to,world,(a,b)=>findStreetRoute(a,b,WORLD),(a,b)=>clearRouteSegment(a,b,world));
   if(regional)return regional;
   if (world.bounds.maxX > COUNTY_EDGE && (from.x > COUNTY_EDGE || to.x > COUNTY_EDGE)) {
     if (from.x > COUNTY_EDGE && to.x > COUNTY_EDGE) return countyRoute(from,to);

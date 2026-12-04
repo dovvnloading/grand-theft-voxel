@@ -2,11 +2,13 @@
 
 **October 1998 · Revised regional campaign plan · Full spoilers**
 
+The regional worktree implements the crossings and campaign through M25. The gates, local broadcasts, tested routes and outstanding studio music are recorded in the [regional build and playtest notes](regional-production.md).
+
 Three new zones surround Vesper Bay and Bellwether County. Northbank is the industrial city on the west bank upriver. Charter City is the commercial city across the upper estuary. Saltmere Reach occupies the outer eastern headland. Upper Bellwether extends the existing county beyond its northern ridge. From South Ferry the player still looks out to open water.
 
 For a player who skipped Night Work, Kian’s first night sale in M17 now gives a proposed story route into *existing* Bellwether. His buyers already work across County 8. That gives the player time to learn the lower county before Denny asks for a private meeting farther inland.
 
-The story opens Northbank at **M19**, Upper Bellwether at **M21**, Saltmere at **M23** and Charter at **M25**. The first required Northbank drive belongs to Kian in M20. That leaves Mara’s first morning after the fire for Tess, her belongings and the drive past the place she lost. These are proposed placements for M17 onward. The playable geography through M16 is the starting point.
+The story opens Northbank at **M19**, Upper Bellwether at **M21**, Saltmere at **M23** and Charter at **M25**. The first required Northbank drive belongs to Kian in M20. That leaves Mara’s first morning after the fire for Tess, her belongings and the drive past the place she lost. The first regional build follows these placements through M25. The later chapters below describe their intended use.
 
 ## Crossings and first visits
 

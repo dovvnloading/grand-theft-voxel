@@ -1,9 +1,10 @@
 import type { Collider, Vec2, ViewBounds, WorldDefinition } from '../core/types';
 import { at, contains, gap, northbank, project, rect, road, upper, type Gateway, type Region, type RegionId, type Road } from './atlas';
-import { fixtures,fixtureBodies } from './streetscape';
+import { fixtures,fixtureBodies,reserveStreetFrontage } from './streetscape';
 import { charter, saltmere } from './coast-and-charter';
 
 export const REGIONS:Region[]=[northbank,upper,saltmere,charter];
+for(const region of REGIONS)reserveStreetFrontage(region);
 const gateways:Gateway[]=[];
 function crossing(region:RegionId,from:Gateway['from'],name:string,width:number,coords:number[][],limit:Vec2){
   const r=road(name,width,coords,'deck'),nodes=r.nodes;
@@ -26,6 +27,11 @@ export function nearestLane(p:Vec2,roads:readonly Road[]){
   }
   return {point,road:match,distance:best,a,b};
 }
+/** The old county's decorative fields extended into these waterways beyond the playable banks. */
+export function countyChannel(x:number,z:number){
+  return z< -772&&z>=upper.bounds.maxZ&&x>=upper.bounds.minX&&x<=upper.bounds.maxX
+    || z>112&&z<=saltmere.bounds.minZ&&x>=saltmere.bounds.minX&&x<=saltmere.bounds.maxX;
+}
 export function regionalDrivingSurface(region:Region,p:Vec2){
   const lane=nearestLane(p,region.roads);
   if(lane.road&&lane.distance<=lane.road.width/2+1)return lane.road.surface==='gravel'?'gravel':'paved';
@@ -39,11 +45,15 @@ export interface Access {stage:number;base:WorldDefinition}
 const roots=new WeakMap<WorldDefinition,Access>(), cache=new WeakMap<WorldDefinition,Map<number,WorldDefinition>>();
 export function inheritRegionalAccess(base:WorldDefinition,physical:WorldDefinition){const access=roots.get(base);if(access&&base!==physical)roots.set(physical,access);}
 export const regionalAccess=(w:WorldDefinition)=>roots.get(w);
+const waterBodies=new WeakMap<Region,Collider[]>();
 export function inOpenLand(w:WorldDefinition,p:Vec2){
   const owner=roots.get(w);
   if(!owner)return contains(w.bounds,p);
   if(contains(owner.base.bounds,p))return true;
-  if(REGIONS.slice(0,owner.stage).some(r=>contains(r.bounds,p)))return true;
+  const region=REGIONS.slice(0,owner.stage).find(r=>contains(r.bounds,p));
+  if(region){let water=waterBodies.get(region);if(!water){water=fixtures(region).filter(f=>f.kind==='tide'||f.kind==='stream');waterBodies.set(region,water);}
+    return !water.some(b=>Math.abs(p.x-b.x)<b.width/2&&Math.abs(p.z-b.z)<b.depth/2);
+  }
   return corridors(owner.stage).some(b=>contains(b,p));
 }
 const savedCorridors=new Map<number,ViewBounds[]>();

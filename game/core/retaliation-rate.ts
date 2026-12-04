@@ -1,5 +1,6 @@
 import { inheritRegionalAccess } from '../regions/world';
 import { highView, isBoardingHigh } from './high-water';
+import { PLACES } from '../regions/chapter';
 import { DOCK, RATE_STAGES, WATCH_POSTS, isCrownWatch, freightValue, gateStops, newRate, rateAvailable, yardFloorFor, type DockStop, type Gate, type RateStage } from '../retaliation-rate';
 import { atDockThreshold, YARD, YARD_RAILS } from '../m11-yard';
 import { clearFootSegment, FOOT_RADIUS } from './foot-navigation';
@@ -307,13 +308,19 @@ export function rateCollisionWorld(s: GameState, world: WorldDefinition): WorldD
   if (!rateAvailable(s)) return world;
   const q = s.retaliation;
   const floor=yardFloorFor(q);
-  const scene = [stageOf(s),s.highWater?.beat,s.highWater?.kitAt?.x,s.highWater?.kitAt?.z,isBoardingHigh(s),s.crownAccess?.kian,s.crownAccess?.support,s.crownAccess?.executive,s.crownAccess?.ticket, q?.gate, s.campaign.m03Approach, q?.alarm, q?.lane, q?.share,
+  const scene = [stageOf(s),s.regional?.beat,s.highWater?.beat,s.highWater?.kitAt?.x,s.highWater?.kitAt?.z,isBoardingHigh(s),s.crownAccess?.kian,s.crownAccess?.support,s.crownAccess?.executive,s.crownAccess?.ticket, q?.gate, s.campaign.m03Approach, q?.alarm, q?.lane, q?.share,
     q?.hurt.some(id => !isCrownWatch(id)), q?.maraWait.x, q?.maraWait.z, floor?.x,floor?.z,floor?.heading].join('|');
   const cached = dockWorlds.get(s);
   if (cached && world === cached.world) world = cached.source;
   const baseIndex = worldCollisionIndex(world);
   if (cached?.baseIndex === baseIndex && cached.scene === scene) return cached.world;
   const boxes: Collider[] = [];
+  const regional=s.regional?.beat;
+  if(regional&&['approach','satchel','winch','rescue','escape','driveby'].includes(regional)){
+    const moved=regional==='rescue'||regional==='escape'||regional==='driveby';
+    boxes.push({id:'regional-yard-wreck',x:PLACES.worker.x+4.8-(moved?1.7:0),z:PLACES.worker.z-2.4,width:2.6,depth:4.1,height:1.4},
+      {id:'regional-yard-beam',x:PLACES.worker.x+1.7+(moved?1.8:0),z:PLACES.worker.z+(moved?.8:0),width:1.3,depth:4,height:.86});
+  }
   if(floor){
     boxes.push(...YARD_RAILS);
     // While the lift is operating, stepYard moves the load and tests its oriented footprint.

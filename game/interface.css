@@ -230,6 +230,14 @@
 .station-print[data-station="iron-radio"] { --station-art: url('/interface/display/stations/iron.webp'); }
 .station-print[data-station="wvb-civic"] { --station-art: url('/interface/display/stations/civic.webp'); }
 .station-print[data-station="dead-air"] { --station-art: url('/interface/display/stations/dead.webp'); }
+.station-print:is([data-station="shift-change"],[data-station="cut-creek"],[data-station="soundings"],[data-station="charter-stereo"]) {
+  --station-art: url('/interface/display/stations/county-press.webp');
+  background-size: 200% 200%;
+}
+.station-print[data-station="shift-change"] { background-position: left top; }
+.station-print[data-station="cut-creek"] { background-position: right top; }
+.station-print[data-station="soundings"] { background-position: left bottom; }
+.station-print[data-station="charter-stereo"] { background-position: right bottom; }
 .radio-strip.muted .station-print { filter: grayscale(1); opacity: .65; }
 .radio-preset { grid-template-columns: 46px 68px minmax(0,1fr) auto; gap: 10px; }
 @media (max-width: 600px) {

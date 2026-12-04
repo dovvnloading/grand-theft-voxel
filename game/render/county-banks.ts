@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { DRAINS, POOLS, FIELD_PARCELS, deepWater, landNoise, poolBank, tidalEdge } from '../county-land';
 import { countySurface, COUNTY_BUILDINGS } from '../bellwether';
+import { countyChannel, crossingAt } from '../regions/world';
 import { countyYard } from '../county-places';
 
 function sedge(){
@@ -23,7 +24,7 @@ export function countyBanks(){
   const tiles=new Map<string,{isGrass:boolean;poses:THREE.Matrix4[];colors:number[]}>();
   const o=new THREE.Object3D(),tint=new THREE.Color(),meshes:THREE.InstancedMesh[]=[];
   function deposit(x:number,z:number,isGrass:boolean,i:number,shortGrass=false){
-    if(countySurface({x,z})!=='field' || Math.abs(z+43)<1.6 && x>871 && x<893 || Math.abs(x-1211)<1.4 && z<-665 && z>-682)return;
+    if(countyChannel(x,z) || crossingAt({x,z}) || countySurface({x,z})!=='field' || Math.abs(z+43)<1.6 && x>871 && x<893 || Math.abs(x-1211)<1.4 && z<-665 && z>-682)return;
     const key=[Math.floor(x/90),Math.floor(z/90),isGrass].join('/');
     let batch=tiles.get(key);if(!batch){batch={isGrass,poses:[],colors:[]};tiles.set(key,batch);}
     const v=landNoise(x,z),s=isGrass?.67+v*.76:.22+v*v*.98;

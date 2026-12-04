@@ -67,7 +67,7 @@ export function homeInteraction(s: GameState, w: WorldDefinition): { action: Hom
 export function canStoreCar(s: GameState, car: VehicleState): boolean {
   // Story and dispatch snapshots retain their own actors. The Crown is released after P00.
   return !car.damage?.burning && !car.damage?.exploded && (car.damage?.heat ?? 0) < .65
-    && car.id !== TRUCK_ID && car.id !== WAGON_ID && (car.role !== 'mission' || car.id === 'crown' && s.mission.completed)
+    && car.id !== s.regional?.ride && car.id !== TRUCK_ID && car.id !== WAGON_ID && (car.role !== 'mission' || car.id === 'crown' && s.mission.completed)
     && !/^(m0[1-9]-|side-|siren-|marr-)/.test(car.id) && s.sideJob.carId !== car.id
     && !s.peds.some(ped => ped.vehicleId === car.id);
 }

@@ -1,5 +1,5 @@
 /** Passively sample the real post-gain signals in the loopback regional review. */
-type Channel={meter:AnalyserNode;asset?:()=>string};
+type Channel={node:AudioNode;meter:AnalyserNode;asset?:()=>string};
 const contexts=new WeakMap<AudioContext,Map<string,Channel>>();
 export function observeRegionalMix(ctx:AudioContext,key:string,node:AudioNode,asset?:()=>string){
   if(!['localhost','127.0.0.1'].includes(location.hostname)||new URLSearchParams(location.search).get('review')!=='regional')return;
@@ -24,6 +24,6 @@ export function observeRegionalMix(ctx:AudioContext,key:string,node:AudioNode,as
       return frames;
     }}});
   }
-  const previous=channels.get(key);if(previous)previous.meter.disconnect();
-  const meter=ctx.createAnalyser();meter.fftSize=2048;node.connect(meter);channels.set(key,{meter,asset});
+  const previous=channels.get(key);if(previous){previous.node.disconnect(previous.meter);previous.meter.disconnect();}
+  const meter=ctx.createAnalyser();meter.fftSize=2048;node.connect(meter);channels.set(key,{node,meter,asset});
 }

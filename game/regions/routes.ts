@@ -1,7 +1,7 @@
 import { COUNTY_ROADS } from '../bellwether';
 import type { Vec2, WorldDefinition } from '../core/types';
 import { at, gap, project } from './atlas';
-import { GATEWAYS, REGIONS, lowerCounty, regionalAccess, regionAt, crossingAt } from './world';
+import { GATEWAYS, REGIONS, regionalAccess, inOpenLand } from './world';
 interface Edge {a:number;b:number}
 interface Network { points:Vec2[]; edges:Edge[]; neighbors:number[][] }
 const networks=new Map<number,Network>();
@@ -20,14 +20,19 @@ function build(stage:number):Network {
  }
  const network={points,edges,neighbors};networks.set(stage,network);return network;
 }
-function edgeRoute(from:Vec2,to:Vec2,net:Network):Vec2[]{
+type ClearSegment=(a:Vec2,b:Vec2)=>boolean;
+function edgeRoute(from:Vec2,to:Vec2,net:Network,clear:ClearSegment):Vec2[]{
  const near=(p:Vec2)=>{
    let cost=Infinity,edge=net.edges[0],v=p;
    for(const e of net.edges){const n=project(p,net.points[e.a],net.points[e.b]),c=gap(n,p);if(c<cost){cost=c;edge=e;v=n;}}
    return {edge,v};
  };
  const a=near(from),b=near(to);
- if(a.edge===b.edge)return [from,a.v,b.v,to];
+ // At a receiving door the last few metres often lie entirely on its loading apron.
+ if(a.edge===b.edge){
+   if(clear(from,to))return gap(from,to)<.01?[from]:[from,to];
+   return [from,a.v,b.v,to];
+ }
  const costs=new Map<number,number>(),prev=new Map<number,number>(),open=new Set([a.edge.a,a.edge.b]);
  for(const i of open)costs.set(i,gap(net.points[i],a.v));
  while(open.size){let here=-1,score=Infinity;for(const i of open){const v=costs.get(i)!;if(v<score){score=v;here=i;}}
@@ -42,20 +47,19 @@ function edgeRoute(from:Vec2,to:Vec2,net:Network):Vec2[]{
 }
 type CityRouter=(a:Vec2,b:Vec2)=>Vec2[];
 const length=(path:Vec2[])=>path.slice(1).reduce((n,p,i)=>n+gap(p,path[i]),0);
-export function routeAcrossRegion(from:Vec2,to:Vec2,w:WorldDefinition,city:CityRouter):Vec2[]|undefined{
+export function routeAcrossRegion(from:Vec2,to:Vec2,w:WorldDefinition,city:CityRouter,clear:ClearSegment):Vec2[]|undefined{
  const access=regionalAccess(w);if(!access?.stage)return undefined;
  const inCity=(p:Vec2)=>p.x>=-452&&p.x<=612&&p.z>=-772&&p.z<=112;
  if(inCity(from)&&inCity(to))return undefined;
- const allowed=(p:Vec2)=>inCity(p)||lowerCounty(p)||REGIONS.slice(0,access.stage).some(r=>regionAt(p)===r)||GATEWAYS.some(g=>g===crossingAt(p)&&REGIONS.indexOf(REGIONS.find(r=>r.id===g.region)!)<access.stage);
- if(!allowed(from)||!allowed(to))return [];
+ if(!inOpenLand(w,from)||!inOpenLand(w,to))return [];
  const net=build(access.stage),paths:Vec2[][]=[];
- if(!inCity(from)&&!inCity(to)){const p=edgeRoute(from,to,net);if(p.length)paths.push(p);}
+ if(!inCity(from)&&!inCity(to)){const p=edgeRoute(from,to,net,clear);if(p.length)paths.push(p);}
  const join=(...parts:Vec2[][])=>parts.every(p=>p.length)?parts.flat().filter((p,i,a)=>i===0||gap(p,a[i-1])>.06):[];
  for(const entry of [countyPort,vesperPort]){
-   if(inCity(from)){const p=join(city(from,entry),edgeRoute(entry,to,net));if(p.length)paths.push(p);}
-   else if(inCity(to)){const p=join(edgeRoute(from,entry,net),city(entry,to));if(p.length)paths.push(p);}
+   if(inCity(from)){const p=join(city(from,entry),edgeRoute(entry,to,net,clear));if(p.length)paths.push(p);}
+   else if(inCity(to)){const p=join(edgeRoute(from,entry,net,clear),city(entry,to));if(p.length)paths.push(p);}
    else {const other=entry===countyPort?vesperPort:countyPort;
-     const p=join(edgeRoute(from,entry,net),city(entry,other),edgeRoute(other,to,net));if(p.length)paths.push(p);}
+     const p=join(edgeRoute(from,entry,net,clear),city(entry,other),edgeRoute(other,to,net,clear));if(p.length)paths.push(p);}
  }
  return paths.sort((a,b)=>length(a)-length(b))[0]??[];
 }

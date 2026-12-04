@@ -61,6 +61,11 @@ export interface RegionalProgress {
 }
 export function freshRegional():RegionalProgress {return {beat:'copy',copies:false,sale:null,saleStarted:false,denny:null,tenants:null,pass:null,cargo:null,ride:null};}
 export function chapterNumber(q?:RegionalProgress){return q?.beat==='done'?26:q?Number(STEPS[q.beat].mission.slice(1)):17;}
+/** Tess's first morning and the school route on the morning Cut Creek reopens. */
+export function regionalMorning(q?:RegionalProgress){
+ const mission=q&&q.beat!=='done'?STEPS[q.beat].mission:undefined;
+ return mission==='M19'||mission==='M21';
+}
 export function regionalBeat(s:GameState):Beat|undefined{
  if(s.highWater?.beat!=='done'||s.rare.active||s.safehouse.inside||s.night.active||s.city.active||s.sideJob.active||s.city.freeRoam||s.county.ride||s.crownAccess?.ticket)return;
  const q=s.regional;if(q?.beat==='done')return;

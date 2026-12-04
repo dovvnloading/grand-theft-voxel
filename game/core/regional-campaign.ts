@@ -12,6 +12,7 @@ type Hooks={save():void;notice(text:string):void;door():void;banner(id:string):v
 const order=Object.keys(STEPS) as Beat[];
 const events=new WeakMap<GameState,{beat:Beat;time:number}>();
 const vanStart=at(365,-318),buyerRoad=[vanStart,at(398,-318),at(398,-392),PLACES.van];
+export const regionalWinchProgress=(s:GameState)=>events.get(s)?.beat==='winch'?Math.min(1,events.get(s)!.time/2.4):0;
 const getBuyer=(s:GameState)=>s.vehicles.find(v=>v.id==='second-set-buyer');
 const getCar=(s:GameState)=>s.vehicles.find(v=>v.id===s.player.vehicleId);
 function options(s:GameState,b:Beat):Vec2[] {
@@ -30,6 +31,7 @@ function actionable(s:GameState,b:Beat){
  if(b==='deliver'&&s.regional?.ride!==s.player.vehicleId)return false;
  if(mode==='foot'||mode==='winch')return !car&&dist<=3.6;
  if(!car||car.health<=0)return false;
+ if((b==='cases'||b==='deliver')&&resolveVehicleModel(car).seats<2)return false;
  if(mode==='pass')return dist<13;
  if(mode==='board'&&resolveVehicleModel(car).seats<2)return false;
  if(mode==='unload'&&s.regional?.ride!==car.id)return false;
@@ -50,6 +52,9 @@ export function regionalPrompt(s:GameState):string|null{
  if(b==='decide')return near===PLACES.depot?'Send Denny away':'Leave the depot';
  if(b==='paper')return near===PLACES.public?'Refuse the notice in public':'Arrange the move quietly';
  if(b==='shutter')return near!==PLACES.shutter?'Recover the buyer’s ticket':'Stay with Roz';
+ if(b==='venue')return s.regional?.pass==='invited'?'Give the steward your name':'Check in at goods in';
+ if(b==='cases')return 'Load the display cases';
+ if(b==='deliver')return 'Unload the display cases';
  return STEPS[b].mode==='pass'?null:STEPS[b].title;
 }
 function advance(s:GameState,b:Beat,h:Hooks){
@@ -58,7 +63,7 @@ function advance(s:GameState,b:Beat,h:Hooks){
  if(b==='copy'){q.copies=true;next=q.sale?'yard':'sale';h.notice('Ada files her copies. The Red Book and carbon go back in Mara’s satchel.');}
  if(b==='sale'){q.saleStarted=true;q.buyerSeconds=0;h.notice(s.retaliation?.share==='lease'?'Roz marks the lease claim against the till. The buyer’s van pulls away.':'Roz counts the crew’s wages. The buyer’s van pulls away.');}
  if(b==='shutter'||b==='chase'){q.sale=point===PLACES.shutter?'shutter':'van';delete q.buyerSeconds;next=q.copies?'yard':'copy';h.notice('Roz files the regular County 8 freight listing. The crossing is open.');}
- if(b==='winch')h.notice('Sonny is clear. The satchel and the shop inventory are accounted for.');
+ if(b==='winch')h.notice('Sonny is clear. Bring a car to the recovery lane.');
  if(b==='escape')h.notice('Tess takes the recovery calls. Works Bridge now accepts your dispatch slip.');
  if(b==='keys'){s.player.health=100;h.notice('Tess leaves the loaner on the street. Your belongings are in the shop.');}
  if(b==='confession')h.notice('Denny gave Marr the yard meeting. Baird works at Netmarket Ice, 14 Fish Market Row.');
@@ -118,10 +123,15 @@ export function useRegional(s:GameState,w:WorldDefinition,h:Hooks):boolean{
  advance(s,b,h);return true;
 }
 export function stepRegional(s:GameState,w:WorldDefinition,h:Hooks,dt:number){
- const b=regionalBeat(s);if(!b)return;const p=destination(s,b);
+ const b=regionalBeat(s);if(!b)return;
  const supply=provision[b];if(supply&&gap(s.player,supply[2])<105&&!s.vehicles.some(v=>v.id===supply[0]))h.spawn(...supply);
  if(!s.regional&&s.highWater?.beat==='done')s.regional=freshRegional();
  const q=s.regional!;
+ if((b==='wet'||b==='baird')&&gap(s.player,at(1752,238))<130){
+   for(const [id,model,x,z] of [['netmarket-weigh-van','union-refrigerated',1760,240],['netmarket-weigh-flat','harbor-flatbed',1770,246]] as const){
+     if(!s.vehicles.some(v=>v.id===id))h.spawn(id,model,at(x,z),-.97);
+   }
+ }
  if(b==='shutter')stepBuyer(s,h,dt);
  if(b==='decide'){
    const denny=s.peds.find(v=>v.id==='regional-denny');

@@ -9,8 +9,9 @@ import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { FXAAShader } from 'three/addons/shaders/FXAAShader.js';
 import { createCity } from './city';
+import { createRecoveryLane } from './recovery-lane';
 import { RegionalStreets } from './regional-streets';
-import { chapterNumber } from '../regions/chapter';
+import { chapterNumber, regionalMorning } from '../regions/chapter';
 import { stageForChapter } from '../regions/world';
 import { playableWorld } from '../bellwether';
 import { cityUniforms } from './city-surfaces';
@@ -169,6 +170,7 @@ export class GameRenderer {
   private weapons: WeaponEffects;
   private activityMarkers: ReturnType<typeof createActivityMarkers>;
   private nightProps = createNightProps(this.scene);
+  private recoveryLane = createRecoveryLane(this.scene);
   private peopleProps = createNightProps(this.scene,true);
   private rareProps = new RareEventSet(this.scene);
   private crimeProps = createCrimeProps(this.scene, model => this.lighting.apply(model));
@@ -704,6 +706,7 @@ export class GameRenderer {
     const time = this.time;
     const vehicle = state.vehicles.find(v => v.id === state.player.vehicleId);
     const pos = activePosition(state);
+    this.recoveryLane.update(state,pos,this.reducedMotion||this.reducedFlashes,titleMode);
     if(!titleMode)this.regionalStreets.update(pos,stageForChapter(chapterNumber(state.regional)));
     if (!titleMode && !this.county && (pos.x>COUNTY_EDGE-140 || [COUNTY.municipal,COUNTY.switchyard].some(p=>Math.hypot(p.x-pos.x,p.z-pos.z)<110))) this.county=createBellwether(this.scene,map=>{this.grading.uniforms.countyReflectance.value=map;});
     this.county?.update(state,!!input.horn,windAt(climate,state.time),climate.season);
@@ -834,7 +837,7 @@ export class GameRenderer {
     const shake = this.reducedMotion ? 0 : this.shake;
     this.shake = Math.max(0, this.shake - dt * 2);
     this.updateCamera(Math.sin(time * 74) * shake);
-    this.atmosphere.update(climate, state.time, this.focus, this.viewHeight, this.canvas.height, this.quality === 'low', this.reducedMotion, this.reducedFlashes);
+    this.atmosphere.update(climate, state.time, this.focus, this.viewHeight, this.canvas.height, this.quality === 'low', this.reducedMotion, this.reducedFlashes, !titleMode&&!state.city.freeRoam&&regionalMorning(state.regional));
     frameSun(this.sun, this.camera, this.focus, this.surfaceUniforms);
     this.lightNearestStreetLamp(displayedPosition);
     this.vehicleLighting.update(state, this.actors, displayedPosition, playableWorld(state,WORLD), dt, this.quality, titleMode);
@@ -952,7 +955,7 @@ export class GameRenderer {
     this.yardSet?.dispose();
     this.vehicleLighting.dispose();
     this.homeInterior?.dispose(); this.homeFrontage.dispose(); this.homeArt.dispose();
-    this.resizeObserver.disconnect(); this.county?.dispose(); this.regionalStreets.dispose(); this.city.dispose(); this.atmosphere.dispose(); this.overpass.dispose();
+    this.resizeObserver.disconnect(); this.county?.dispose(); this.regionalStreets.dispose();this.recoveryLane.dispose(); this.city.dispose(); this.atmosphere.dispose(); this.overpass.dispose();
     this.scene.remove(this.tracks.mesh); this.tracks.dispose();
     this.violenceEffects.dispose();
     this.vehicleEffects.dispose();

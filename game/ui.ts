@@ -8,7 +8,7 @@ import { TEST_DONE } from './siren-test';
 import { PEOPLE_JOBS,storyJob } from './people-like-us';
 import { storyVisible } from './core/people-like-us';
 import { availableStations } from './radio-content';
-import { REGIONAL_TITLES } from './regions/chapter';
+import { REGIONAL_TITLES, regionalMorning } from './regions/chapter';
 import { regionAt, regionById, crossingAt, regionalDrivingSurface } from './regions/world';
 import { districtIn } from './regions/atlas';
 import { playableWorld } from './bellwether';
@@ -505,6 +505,8 @@ export class GameUI {
     this.refs.district.textContent = district; this.refs['map-district'].textContent = district;
     const forecast = seasonNames[climate.season] + ' · ' + weatherNames[climate.weather];
     if (this.refs.forecast.textContent !== forecast) this.refs.forecast.textContent = forecast;
+    const morning=regionalMorning(state.regional)&&!state.city.freeRoam;
+    this.refs['shift-time'].textContent=morning?'MORNING':'23:18';
     this.refs['shift-date'].textContent = memoryBeat(state.highWater?.beat)?'OCTOBER 1989':seasonMonths[climate.season];
     this.refs.cash.textContent = money(state.player.cash);
     this.refs['objective-title'].textContent = objective.title; this.refs['objective-detail'].textContent = objective.detail.replace(/(\bpress\s+)E\b/gi, `$1${interactionKey}`);
@@ -650,7 +652,8 @@ export class GameUI {
       const destinationChanged = !!target !== !!this.routeDestination || !!target && !!this.routeDestination && Math.hypot(target.x - this.routeDestination.x, target.z - this.routeDestination.z) > 2;
       if (destinationChanged || !!vehicle !== this.routeVehicle || this.routeAge > 1.25 || !this.routeOrigin || Math.hypot(position.x - this.routeOrigin.x, position.z - this.routeOrigin.z) > 7) {
         const world=playableWorld(state,WORLD);
-        const localWalk=target && !vehicle && (position.x<=COUNTY_EDGE && target.x<=COUNTY_EDGE || Math.hypot(position.x-target.x,position.z-target.z)<100);
+        const onCityStreets=(p:Vec2)=>p.x<=COUNTY_EDGE&&p.z>=WORLD.bounds.minZ&&p.z<=WORLD.bounds.maxZ;
+        const localWalk=target && !vehicle && (onCityStreets(position)&&onCityStreets(target) || Math.hypot(position.x-target.x,position.z-target.z)<100);
         this.cachedRoute = target ? localWalk ? findFootRoute(position,target,world) : findStreetRoute(position,target,world) : [];
         this.routeOrigin = { ...position }; this.routeDestination = target ? { ...target } : null;
         this.routeVehicle = !!vehicle; this.routeAge = 0;
