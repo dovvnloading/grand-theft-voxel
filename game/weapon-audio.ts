@@ -2,6 +2,7 @@ import type { WeaponId } from './arsenal';
 import type { GameEvent, WeaponEffect, Vec2, WorldDefinition } from './core/types';
 import { WEAPONS as CATALOG } from './weapon-catalog';
 import { worldCollisionIndex } from './navigation';
+import { seekerLineOfSight } from './core/weapon-targeting';
 
 const reports: Record<WeaponId, string> = {
   kingfisher: 'pistol',
@@ -102,21 +103,21 @@ export class WeaponSoundBank {
         cue = weapon === 'depth-charge' ? 'bounce' : fx.surface === 'metal' ? 'metal' : 'stone';
     }
     if (fx.surface === 'actor' && (kind === 'impact' || kind === 'bounce')) return true;
-    const sounded = this.trigger(cue, origin, listener);
+    const sounded = this.trigger(cue, origin, listener, 0, false, 1, world);
     if (sounded && world && (kind === 'blast' || (kind === 'shot' && ['pistol', 'automatic', 'shotgun', 'launch'].includes(cue)))) {
       const wall = nearbyFacade(world, origin);
-      if (wall) this.trigger(cue, wall, listener, Math.hypot(wall.x - origin.x, wall.z - origin.z) / 340, true);
+      if (wall) this.trigger(cue, wall, listener, Math.hypot(wall.x - origin.x, wall.z - origin.z) / 340, true, 1, world);
     }
     if (kind === 'shot') {
       const contact = fx.traces?.find((t) => t.surface === 'metal') ?? fx.traces?.find((t) => t.surface === 'stone');
-      if (contact?.surface) this.trigger(contact.surface, contact.to, listener, 0.032);
+      if (contact?.surface) this.trigger(contact.surface, contact.to, listener, 0.032, false, 1, world);
     }
     return sounded;
   }
 
   /** Catalog weapons reuse the recorded takes where one fits: the report, launch, blast, stun arc,
    * reload and the bullet's stone or metal contact. Returns false to keep the synthesized cue. */
-  playCatalog(event: GameEvent, listener: Vec2): boolean {
+  playCatalog(event: GameEvent, listener: Vec2, world?: WorldDefinition): boolean {
     const shot = event.shot;
     if (event.key === 'weapon_fired' && shot) {
       const weapon = CATALOG[shot.weapon];
@@ -128,19 +129,31 @@ export class WeaponSoundBank {
       const cue = weapon.effect === 'stun' ? 'arc' : weapon.mode === 'projectile' ? 'launch' : boom ? 'shotgun'
         : weapon.automatic || weapon.burstCount ? 'automatic' : 'pistol';
       const muzzle = { x: shot.fromX, z: shot.fromZ };
-      const played = this.trigger(cue, muzzle, listener, 0, false, heavy && cue !== 'shotgun' ? .84 : 1);
-      if (played && shot.hitKind === 'metal') this.trigger('metal', { x: shot.toX, z: shot.toZ }, listener, .03);
-      else if (played && shot.hitKind === 'concrete') this.trigger('stone', { x: shot.toX, z: shot.toZ }, listener, .03);
+      const rate = weapon.id === 'heavy-sniper' ? .74 : weapon.silhouette === 'revolver' ? .81
+        : weapon.category === 'rifle' ? .91 : weapon.id === 'micro-smg' ? 1.13
+          : weapon.id === 'auto-shotgun' ? .94 : heavy && cue !== 'shotgun' ? .84 : 1;
+      const played = this.trigger(cue, muzzle, listener, 0, false, rate, world);
+      if (played && world && weapon.effect !== 'stun') {
+        const wall = nearbyFacade(world, muzzle);
+        if (wall) this.trigger(cue, wall, listener, Math.hypot(wall.x - muzzle.x, wall.z - muzzle.z) / 340, true, rate, world);
+      }
+      if (played && shot.hitKind === 'metal') this.trigger('metal', { x: shot.toX, z: shot.toZ }, listener, .03, false, 1, world);
+      else if (played && shot.hitKind === 'concrete') this.trigger('stone', { x: shot.toX, z: shot.toZ }, listener, .03, false, 1, world);
       return played;
     }
     const at = { x: event.x ?? listener.x, z: event.z ?? listener.z };
     if (event.key === 'weapon_reload') return this.trigger('reload', at, listener);
-    if (event.effect?.kind === 'explosion') return this.trigger('blast', at, listener);
+    if (event.effect?.kind === 'explosion') {
+      const played = this.trigger('blast', at, listener, 0, false, 1, world);
+      const wall = played && world ? nearbyFacade(world, at) : undefined;
+      if (wall) this.trigger('blast', wall, listener, Math.hypot(wall.x - at.x, wall.z - at.z) / 340, true, .91, world);
+      return played;
+    }
     if (event.effect?.kind === 'stun') return this.trigger('arc', at, listener);
     return false;
   }
 
-  private trigger(cue: string, at: Vec2, listener: Vec2, delay = 0, reflection = false, rate = 1): boolean {
+  private trigger(cue: string, at: Vec2, listener: Vec2, delay = 0, reflection = false, rate = 1, world?: WorldDefinition): boolean {
     const next = this.turns.get(cue) ?? 0;
     const turn = reflection ? Math.max(0, next - 1) : next;
     const group = takes[cue] ?? [cue];
@@ -150,6 +163,7 @@ export class WeaponSoundBank {
     if (!reflection) this.turns.set(cue, turn + 1);
     const dx = at.x - listener.x,
       distance = Math.hypot(dx, at.z - listener.z);
+    const muffled = !!world && distance > 2 && !seekerLineOfSight(at, listener, world, 1.5);
     const source = this.context.createBufferSource(),
       gain = this.context.createGain();
     const filter = this.context.createBiquadFilter(),
@@ -158,8 +172,8 @@ export class WeaponSoundBank {
     source.playbackRate.value = [1, 0.979, 1.016, 0.989, 1.027][turn % 5] * rate;
     filter.type = 'lowpass';
     filter.Q.value = 0.58;
-    filter.frequency.value = (reflection ? 2400 : 19000) / (1 + distance * 0.052);
-    gain.gain.value = (levels[cue] * (reflection ? 0.17 : 1)) / (1 + distance * 0.042);
+    filter.frequency.value = (muffled ? 1400 : reflection ? 2400 : 19000) / (1 + distance * 0.052);
+    gain.gain.value = (levels[cue] * (reflection ? 0.17 : 1) * (muffled ? .38 : 1)) / (1 + distance * 0.042);
     pan.pan.value = Math.max(-0.78, Math.min(0.78, dx / (11 + distance)));
     source.connect(filter);
     filter.connect(pan);

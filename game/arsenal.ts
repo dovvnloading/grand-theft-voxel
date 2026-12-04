@@ -97,7 +97,7 @@ export const WEAPONS: Record<WeaponId, WeaponSpec> = {
     name: 'Marlowe R4',
     category: 'Rocket launcher',
     imprint: 'Marlowe Ordnance',
-    description: 'A worn shoulder tube with a canvas sling. The rocket detonates on impact.',
+    description: 'A worn shoulder tube with a thermal seeker. Hold aim on a running vehicle until lock; fire early for a straight rocket. Cover breaks guidance.',
     finish: 'Olive laminate / woven canvas',
     color: 0xc9b997,
     capacity: 1,

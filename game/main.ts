@@ -20,6 +20,7 @@ import './weapon-store-atlas.css';
 import './clothing.css';
 import { clothingStore } from './clothing-stores';
 import { clothingAccessReason, type ClothingAction } from './core/clothing';
+import './combat-feedback.css';
 import { WEAPON_STORES, weaponStore } from './weapon-stores';
 import { storeAccessReason, storeRouteReason, type StoreAction } from './core/weapon-stores';
 import { countyOpen } from './bellwether';
@@ -926,8 +927,7 @@ function handleEvent(event: GameEvent): void {
     saveCheckpoint(); return;
   }
   if (event.key === 'weapon_wound') {
-    renderer.weaponEvent(event, false);
-    audio.play('bullet-hit', 0, { x: event.x ?? state.player.x, z: event.z ?? state.player.z });
+    // The authoritative damage_impact already supplies blood settings and one body-contact sound.
     return;
   }
   if(event.key==='palace_call' && (event.ref==='player' || event.ref==='bouncer')){
@@ -953,7 +953,7 @@ function handleEvent(event: GameEvent): void {
   const impactAudible = !event.shot || Math.hypot(event.shot.toX - state.player.x, event.shot.toZ - state.player.z) < 70;
   if (audible) audio.combatEvent(event.key === 'story_guard_shot' || event.key === 'm11_pursuer_shot' || event.key === 'police_shot' || event.key === 'crime_shot' || event.key === 'rare_duel_shot'
     ? { ...event, key: 'weapon_fired' } : event.key === 'crime_damage' ? { ...event, key: 'damage_impact' } : event,
-    state.player, state.combat.equipped, impactAudible);
+    state.player, state.combat.equipped, impactAudible, WORLD);
   if (event.key === 'police_tackle_land') audio.play('hit');
   if (event.key.startsWith('crime_')) {
     // The core has captured the complete consequence before either receipt.
@@ -1239,7 +1239,7 @@ function frame(now: number): void {
       if (length > .2) { sampled.aimX = dx / length; sampled.aimZ = dz / length; sampled.aimDistance = length; }
     }
   }
-  sampled.deliberateAim = input.controllerActive || input.aimHeld;
+  sampled.deliberateAim = input.aimHeld || input.controllerActive && Math.hypot(sampled.aimX ?? 0, sampled.aimZ ?? 0) > .12;
   const paused = ui.screen !== 'game' || arsenal.opened;
   const gameplayFrameMs = !paused && started && !document.hidden && gameplayFrameAt !== null ? now - gameplayFrameAt : null;
   gameplayFrameAt = !paused && started && !document.hidden ? now : null;
@@ -1347,7 +1347,12 @@ function frame(now: number): void {
         : (1 - vehicle.health / 100) * .85 } : undefined,
     vehicleFire: started && !current.safehouse.inside ? nearestVehicleFire(current.vehicles, listener) : undefined,
     // Reload handling follows the simulation clock, so a cancelled reload stays silent.
-    combat: current.combat, indoors: !!current.safehouse.inside,
+    combat: current.combat, arsenal: current.arsenal,
+    weaponLock: current.player.health > 0 && !current.recoveryTimer && !current.safehouse.inside
+      ? current.arsenal.equipped === 'roman-candle' ? current.arsenal.lock
+        : current.arsenal.equipped === 'unarmed' && current.combat.equipped === 'rocket-launcher' ? current.combat.lock : undefined
+      : undefined,
+    indoors: !!current.safehouse.inside,
     home: current.safehouse.inside ? {
       listener: current.safehouse.inside, music: settings.radioEnabled ? settings.music : 0,
       parked: !!current.safehouse.garage, speaking: ui.dialogueBusy,

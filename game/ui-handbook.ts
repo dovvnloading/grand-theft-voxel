@@ -34,6 +34,8 @@ export const guideDialog = indexedMenu('guide', 'Field guide',
       <dt><kbd data-binding="sprint">SHIFT</kbd></dt><dd>Sprint</dd>
       <dt><kbd data-binding="interact">E</kbd></dt><dd>Take the nearest car / interact</dd>
       <dt>MOUSE / RS</dt><dd>Aim independently of movement</dd>
+      <dt>STEADY AIM</dt><dd>Hold RMB, keep the right stick aimed, or hold a touch aim point to steady the weapon. Moving and sustained fire open the crosshair; let it settle between bursts for tighter shots.</dd>
+      <dt>HEAT SEEKERS</dt><dd>The Harbor Launcher and Marlowe R4 can track running or hot vehicles. Hold your aim on one until the brackets close and the lock tone sounds, then fire. An early shot flies straight. Buildings interrupt tracking; cold parked cars and wrecks do not attract the seeker.</dd>
       <dt><kbd data-binding="attack">F</kbd> / CLICK</dt><dd>Fire or strike in the aimed direction. Tap for the sidearm or scattergun; hold for the automatic. Solid cover and vehicles block shots.</dd>
       <dt><kbd>1</kbd>–<kbd>4</kbd> / <kbd data-binding="weaponCycle">V</kbd></dt><dd>Choose unarmed, sidearm, automatic or scattergun. V cycles the loadout. Rebound number keys keep their assigned action.</dd>
       <dt><kbd>B</kbd></dt><dd>Open the arsenal to browse your weapons and field gear. Buy additional equipment at Brass &amp; Iron.</dd>

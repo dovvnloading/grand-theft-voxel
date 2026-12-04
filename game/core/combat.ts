@@ -1,6 +1,7 @@
 import { WEAPON_CATALOG, WEAPON_ORDER, WEAPONS, type FirearmId, type WeaponId, type WeaponDefinition } from '../weapon-catalog';
 import { vehicleSpec } from '../vehicle-catalog';
 import { extinguishVehicleFire, repairVehicleDamage } from './vehicle-damage';
+import { clearWeaponLock, createWeaponLock, guideRocket, stepWeaponLock, type WeaponLock } from './weapon-targeting';
 import type { DamageSource, GameEvent, GameEventType, GameInput, GameState, NpcState, Vec2, VehicleState, WorldDefinition } from './types';
 
 export type { FirearmId, WeaponId } from '../weapon-catalog';
@@ -9,6 +10,7 @@ export interface CombatSnapshot { version?: 2; equipped: WeaponId; ammo: Record<
 export interface CombatProjectile extends Vec2 {
   id: number; weapon: FirearmId; y: number; vx: number; vz: number; vy: number;
   remaining: number; travelled: number; owner: 'player';
+  targetId?: string; age?: number;
 }
 export interface CombatHazard extends Vec2 {
   id: number; weapon: FirearmId; kind: 'fire' | 'smoke'; radius: number; remaining: number; tickTimer: number;
@@ -40,6 +42,10 @@ export interface CombatState extends CombatSnapshot {
   /** Never consume the city's RNG for spread or presentation. */
   rng: number;
   shotSerial: number;
+  /** Presentation and accuracy share the same recovering recoil bloom. Not part of saves. */
+  bloom: number;
+  aimBlend: number;
+  lock: WeaponLock;
 }
 
 export type CombatEmit = (type: GameEventType, key: string, extra?: Partial<GameEvent>) => void;
@@ -76,6 +82,7 @@ export function createCombatState(seed = 1998, profile: CombatInventoryProfile =
       { magazine: owned.includes(weapon.id) ? weapon.magazineSize : 0, reserve: owned.includes(weapon.id) ? weapon.startingReserve : 0 }])) as Record<FirearmId, WeaponAmmo>,
     cooldown: 0, reloadTimer: 0, reloadWeapon: null, attackHeld: false, reloadHeld: false, cycleHeld: false,
     muzzleTimer: 0, hitMarker: 0, rng: ((seed >>> 0) ^ 0xa17c9e3d) >>> 0 || 1, shotSerial: 0,
+    bloom: 0, aimBlend: 0, lock: createWeaponLock(),
   };
 }
 
@@ -109,6 +116,7 @@ export function refillCombat(combat: CombatState, stowed: readonly string[] = []
     ammo.reserve = Math.min(weapon.maxReserve, Math.max(ammo.reserve, weapon.startingReserve));
   }
   combat.reloadTimer = 0; combat.reloadWeapon = null;
+  clearWeaponLock(combat.lock);
 }
 
 function random(combat: CombatState): number {
@@ -341,7 +349,16 @@ function detonate(s: GameState, projectile: CombatProjectile, world: WorldDefini
 function stepOrdnance(s: GameState, dt: number, world: WorldDefinition, emit: CombatEmit, hooks: CombatHooks): void {
   for (let i = s.combat.projectiles.length - 1; i >= 0; i--) {
     const p = s.combat.projectiles[i], weapon = WEAPONS[p.weapon];
-    const distance = Math.hypot(p.vx, p.vz) * dt, hit = distance > EPSILON ? traceShot(s, p, p.vx, p.vz, distance, world) : null;
+    p.age = (p.age ?? 0) + dt;
+    if (weapon.mode === 'projectile') {
+      const velocity = Math.hypot(p.vx, p.vz), speed = (weapon.projectileSpeed ?? 32) * (1 + Math.min(1, p.age / .4) * .18);
+      if (velocity > EPSILON) {
+        const direction = guideRocket(s, world, p, { x: p.vx / velocity, z: p.vz / velocity }, p.targetId, speed, p.age, dt);
+        p.vx = direction.x * speed; p.vz = direction.z * speed; p.targetId = direction.targetId;
+      }
+    }
+    const distance = Math.min(Math.hypot(p.vx, p.vz) * dt, Math.max(0, weapon.range - p.travelled));
+    const hit = distance > EPSILON ? traceShot(s, p, p.vx, p.vz, distance, world) : null;
     if (hit && weapon.mode === 'projectile') hooks.firearmTrace?.(weapon.id, p, hit);
     if (hit && hit.kind !== 'none') {
       p.x = hit.x + hit.normalX * .045; p.z = hit.z + hit.normalZ * .045;
@@ -351,7 +368,7 @@ function stepOrdnance(s: GameState, dt: number, world: WorldDefinition, emit: Co
       // Fused ordnance settles at first contact; it cannot enter or cross cover.
       p.vx = 0; p.vz = 0;
     } else if (hit) { p.x = hit.x; p.z = hit.z; }
-    p.travelled += distance; p.remaining -= dt;
+    p.travelled += hit?.distance ?? distance; p.remaining -= dt;
     if (weapon.mode === 'throwable') {
       p.y = Math.max(.12, p.y + p.vy * dt); p.vy -= 12 * dt;
       if (p.y <= .12) { p.vy = 0; p.vx *= Math.exp(-10 * dt); p.vz *= Math.exp(-10 * dt); }
@@ -477,6 +494,7 @@ function beginReload(s: GameState, emit: CombatEmit): boolean {
   if (ammo.magazine >= weapon.magazineSize || ammo.reserve <= 0) return false;
   combat.reloadWeapon = weapon.id; combat.reloadTimer = weapon.reloadTime;
   combat.burstRemaining = 0; combat.burstWeapon = null;
+  clearWeaponLock(combat.lock);
   emit('combat', 'weapon_reload', { x: s.player.x, z: s.player.z, text: `Reloading ${weapon.name}`, value: weapon.reloadTime });
   return true;
 }
@@ -486,6 +504,7 @@ function equip(s: GameState, next: WeaponId, emit: CombatEmit): void {
   if (!combatOwns(combat, next) || combat.equipped === next) return;
   combat.equipped = next; combat.reloadTimer = 0; combat.reloadWeapon = null; combat.muzzleTimer = 0;
   combat.actionTimer = 0; combat.burstRemaining = 0; combat.burstWeapon = null;
+  combat.bloom = 0; combat.aimBlend = 0; clearWeaponLock(combat.lock);
   // A weapon swap never bypasses a previous shot's recovery interval.
   combat.cooldown = Math.max(combat.cooldown, .18);
   emit('combat', 'weapon_changed', { text: next === 'unarmed' ? 'Unarmed' : WEAPONS[next].name });
@@ -507,9 +526,17 @@ function fire(s: GameState, world: WorldDefinition, emit: CombatEmit, hooks: Com
     const direction = aim(s), speed = weapon.projectileSpeed ?? 16;
     combat.ammo[weapon.id].magazine--; combat.cooldown = weapon.interval; combat.actionTimer = .32; combat.shotSerial++;
     s.player.heading = Math.atan2(direction.x, -direction.z);
-    const p: CombatProjectile = { id: ++combat.entitySerial, weapon: weapon.id, x: s.player.x, z: s.player.z,
+    // Sweep to the nozzle before spawning so muzzle placement can never bypass close cover.
+    const clearance = traceShot(s, s.player, direction.x, direction.z, weapon.muzzleOffset, world);
+    const launchOffset = Math.max(0, Math.min(weapon.muzzleOffset, clearance.distance - .06));
+    const p: CombatProjectile = { id: ++combat.entitySerial, weapon: weapon.id,
+      x: s.player.x + direction.x * launchOffset, z: s.player.z + direction.z * launchOffset,
       y: PROJECTILE_HEIGHT, vx: direction.x * speed, vz: direction.z * speed, vy: weapon.mode === 'throwable' ? 4.2 : 0,
-      remaining: (weapon.fuse ?? 0) > 0 ? weapon.fuse! : weapon.range / speed + .5, travelled: 0, owner: 'player' };
+      remaining: (weapon.fuse ?? 0) > 0 ? weapon.fuse! : weapon.range / speed + .5, travelled: 0, owner: 'player', age: 0,
+      targetId: weapon.mode === 'projectile' && combat.lock.locked ? combat.lock.targetId ?? undefined : undefined };
+    if (weapon.mode === 'projectile') {
+      combat.muzzleTimer = .1; combat.bloom = Math.min(1, combat.bloom + .65); clearWeaponLock(combat.lock);
+    }
     combat.projectiles.push(p); effect(weapon, 'launch', p, emit, .4, .32, direction.x, direction.z);
     hooks.noise(s.player, weapon.mode === 'throwable' ? 5 : weapon.noiseRadius,
       { weapon: weapon.id, phase: weapon.mode === 'throwable' ? 'throw' : 'discharge' });
@@ -527,12 +554,16 @@ function fire(s: GameState, world: WorldDefinition, emit: CombatEmit, hooks: Com
   const origin = { x: s.player.x, z: s.player.z };
   s.player.heading = Math.atan2(aimX, -aimZ);
   const hits = new Map<string, AggregatedHit>();
+  const movement = s.player.moving ? 1 : 0;
+  const firingSpread = weapon.spread * (1 - combat.aimBlend * .32)
+    * (1 + combat.bloom * (weapon.pellets > 1 ? .35 : 1.1) + movement * .55 + (s.player.sprinting ? .6 : 0))
+    + (weapon.category === 'precision' ? movement * .004 + combat.bloom * .0015 : 0);
   for (let pellet = 0; pellet < weapon.pellets; pellet++) {
     // The central scatter pellet preserves aim readability; the outer fan is
     // stratified so one unlucky draw cannot place the whole pattern on one side.
     const spread = weapon.pellets > 1
-      ? pellet === 0 ? 0 : ((pellet - 1 + random(combat)) / (weapon.pellets - 1) * 2 - 1) * weapon.spread
-      : (random(combat) * 2 - 1) * weapon.spread;
+      ? pellet === 0 ? 0 : ((pellet - 1 + random(combat)) / (weapon.pellets - 1) * 2 - 1) * firingSpread
+      : (random(combat) * 2 - 1) * firingSpread;
     const cos = Math.cos(spread), sin = Math.sin(spread);
     const dx = aimX * cos - aimZ * sin, dz = aimX * sin + aimZ * cos;
     const hit = traceShot(s, origin, dx, dz, weapon.range, world);
@@ -598,6 +629,7 @@ function fire(s: GameState, world: WorldDefinition, emit: CombatEmit, hooks: Com
     }
   }
   hooks.noise(origin, weapon.noiseRadius, { weapon: weapon.id, phase: 'discharge' });
+  combat.bloom = Math.min(1, combat.bloom + (weapon.automatic ? .11 : Math.max(.08, weapon.impactStrength * .4)));
 }
 
 /** Called after foot aim updates, before actor movement, exactly once per simulation tick. */
@@ -605,6 +637,10 @@ export function stepCombat(s: GameState, input: GameInput, dt: number, world: Wo
   if (!Number.isFinite(dt) || dt <= 0) return;
   dt = Math.min(dt, 1 / 20);
   const combat = s.combat;
+  combat.lock ??= createWeaponLock();
+  combat.bloom = Math.max(0, (Number.isFinite(combat.bloom) ? combat.bloom : 0) - dt * (input.deliberateAim ? 1.15 : .78));
+  const aimBlend = Number.isFinite(combat.aimBlend) ? combat.aimBlend : 0;
+  combat.aimBlend = aimBlend + ((input.deliberateAim ? 1 : 0) - aimBlend) * (1 - Math.exp(-dt * 12));
   const attack = !!input.attack, reloadPressed = !!input.reload && !combat.reloadHeld;
   const cyclePressed = !!input.weaponCycle && !combat.cycleHeld;
   const attackPressed = attack && !combat.attackHeld;
@@ -619,7 +655,7 @@ export function stepCombat(s: GameState, input: GameInput, dt: number, world: Wo
 
   if (s.player.vehicleId || s.player.health <= 0 || s.recoveryTimer > 0) {
     combat.reloadTimer = 0; combat.reloadWeapon = null; combat.burstRemaining = 0; combat.burstWeapon = null;
-    combat.cooldown = Math.max(0, combat.cooldown); return;
+    combat.cooldown = Math.max(0, combat.cooldown); combat.aimBlend = 0; clearWeaponLock(combat.lock); return;
   }
   const slot = input.weaponSlot;
   const carried = cyclePressed ? WEAPON_ORDER.filter(id => combatOwns(combat, id) && (id === 'unarmed' || !s.safehouse.stowed.includes(id))) : WEAPON_ORDER;
@@ -643,8 +679,14 @@ export function stepCombat(s: GameState, input: GameInput, dt: number, world: Wo
     }
   }
   if (changed || combat.equipped === 'unarmed' || s.foot.dodgeTimer > 0 || hasCombatStatus(s, 'player', 'stun')) {
-    combat.burstRemaining = 0; combat.burstWeapon = null; combat.cooldown = Math.max(0, combat.cooldown); return;
+    combat.burstRemaining = 0; combat.burstWeapon = null; combat.cooldown = Math.max(0, combat.cooldown);
+    clearWeaponLock(combat.lock); return;
   }
+  const seeking = combat.equipped === 'rocket-launcher' && !!input.deliberateAim && combat.reloadTimer <= 0
+    && combat.ammo[combat.equipped].magazine > 0;
+  const lockChange = stepWeaponLock(s, world, combat.lock, aim(s), WEAPONS[combat.equipped].range, dt, seeking);
+  if (lockChange.acquired || lockChange.lost && seeking) emit('combat', lockChange.acquired ? 'weapon_lock_acquired' : 'weapon_lock_lost',
+    { ref: lockChange.targetId ?? undefined, x: combat.lock.x, z: combat.lock.z });
   if (reloadPressed) beginReload(s, emit);
   if (combat.burstRemaining > 0 && combat.burstWeapon === combat.equipped && combat.reloadTimer <= 0) {
     if (combat.burstTimer <= EPSILON) {

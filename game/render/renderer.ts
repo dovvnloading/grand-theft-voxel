@@ -543,6 +543,7 @@ export class GameRenderer {
 
   setQuality(quality: 'high' | 'low'): void {
     this.quality = quality;
+    this.weapons.configureQuality(quality);
     const high = quality === 'high';
     // Performance mode renders the scene at three-quarter scale (the HUD stays crisp) and drops the
     // per-pixel extras: sky reflections, the rim light and the moving street-lamp spot.
@@ -607,7 +608,10 @@ export class GameRenderer {
   weaponEvent(event:GameEvent,inVehicle:boolean):void {
     this.weapons.event(event,inVehicle,this.reducedMotion,this.reducedFlashes);
     // Crowd panic comes from the simulation's gunfire report; this is camera feedback only.
-    if (event.weaponFx?.kind === 'blast' && !this.reducedMotion) this.shake = Math.max(this.shake, .26);
+    if (event.weaponFx?.kind === 'blast' && !this.reducedMotion) {
+      const distance = Math.hypot((event.x ?? this.focus.x) - this.focus.x, (event.z ?? this.focus.z) - this.focus.z);
+      this.shake = Math.max(this.shake, .26 / (1 + distance * .065));
+    }
   }
 
   /** Presentation consumes authoritative events once; it never applies damage. */
@@ -635,12 +639,16 @@ export class GameRenderer {
     this.violenceEffects.configure({ bloodIntensity: this.bloodIntensity, quality: this.quality,
       reducedMotion: this.reducedMotion, reducedFlashes: this.reducedFlashes });
     this.violenceEffects.event(event);
+    this.weapons.combatLight(event, this.reducedFlashes);
     this.vehicleEffects.configure({ quality: this.quality, reducedMotion: this.reducedMotion, reducedFlashes: this.reducedFlashes });
     this.vehicleEffects.event(event);
     if (this.reducedMotion) return;
     if (event.key === 'weapon_fired' && event.shot) this.shake = Math.max(this.shake, WEAPONS[event.shot.weapon].impactStrength * .14);
     if (event.key === 'police_tackle_land') this.shake = Math.max(this.shake, .19);
-    if (event.effect?.kind === 'explosion') this.shake = Math.max(this.shake, Math.min(.28, event.effect.radius * .025));
+    if (event.effect?.kind === 'explosion') {
+      const distance = Math.hypot((event.x ?? this.focus.x) - this.focus.x, (event.z ?? this.focus.z) - this.focus.z);
+      this.shake = Math.max(this.shake, Math.min(.28, event.effect.radius * .025) / (1 + distance * .065));
+    }
     if (event.impact?.targetKind === 'player') this.shake = Math.max(this.shake, Math.min(.32, event.impact.strength * .32));
   }
 
@@ -827,6 +835,9 @@ export class GameRenderer {
     this.playerGait = damp(this.playerGait, !vehicle && state.player.moving ? 1 : 0, 12, dt);
     this.playerStride += dt * this.playerGait * (state.player.sprinting ? 16 : 10);
     poseCharacter(this.player, this.playerStride, this.playerGait, state.player.sprinting);
+    const displayedPosition = vehicle ? this.actors.get(vehicle.id)!.position : this.player.position;
+    // Sample the held street weapon first so arms and its moving mechanism share one pose.
+    this.weapons.update(state,displayedPosition,dt,titleMode,this.reducedMotion,this.reducedFlashes);
     // Exactly one arsenal is drawn at a time; each poses its own weapon.
     const inCustody = state.recoveryReason === 'arrested' || state.recoveryReason === 'taken';
     const arsenalWeapon = inCustody ? 'unarmed' : state.arsenal.equipped;
@@ -835,8 +846,9 @@ export class GameRenderer {
     const actionDuration = equipment?.mode === 'melee' ? Math.max(.22, Math.min(.5, equipment.interval * .65)) : equipment?.mode === 'utility' ? .55 : .32;
     const equipmentAction = this.reducedMotion || !equipment ? 0 : Math.min(1, state.combat.actionTimer / actionDuration);
     if (arsenalWeapon !== 'unarmed') {
+      const pose = this.weapons.currentPose;
       poseCharacterAction(this.player, { strike: state.foot.attackTimer / .22, dodge: state.foot.dodgeTimer / .24, sneaking: state.foot.sneaking, downed: state.player.health <= 0,
-        armed: true, oneHanded: ARSENAL_WEAPONS[arsenalWeapon].oneHanded || arsenalWeapon === 'depth-charge', recoil: this.reducedMotion ? 0 : state.arsenal.kick, reloading: state.arsenal.reloadLeft > 0 });
+        armed: true, oneHanded: ARSENAL_WEAPONS[arsenalWeapon].oneHanded || arsenalWeapon === 'depth-charge', recoil: pose.recoil, reloading: state.arsenal.reloadLeft > 0, weaponPose: pose });
       poseCharacterWeapon(this.player, 'unarmed', 0, false, 0);
       // The catalog hand is empty while a street weapon is out; drawing it again plays its equip.
       this.weaponPresentation.update({ equipped: 'unarmed', shotSerial: state.combat.shotSerial, reloadProgress: null, dt, time, reducedMotion: this.reducedMotion });
@@ -856,8 +868,6 @@ export class GameRenderer {
         sneaking: state.foot.sneaking, downed: state.player.health <= 0, subdued: inCustody, armed, recoil, reloading, weaponMode: equipment?.mode, equipmentAction, weaponPose: detailed ? pose : undefined });
       poseCharacterWeapon(this.player, equipped, recoil, reloading, detailed ? pose : equipmentAction);
     }
-    const displayedPosition = vehicle ? this.actors.get(vehicle.id)!.position : this.player.position;
-    this.weapons.update(state,displayedPosition,dt,titleMode,this.reducedMotion,this.reducedFlashes);
     const aimHeading = Math.atan2(state.foot.aimX, -state.foot.aimZ);
     this.strikeArc.visible = !vehicle && !titleMode && ((!armed && state.foot.attackTimer > 0) || equipment?.mode === 'melee' && state.combat.actionTimer > 0);
     this.strikeArc.scale.setScalar(equipment?.mode === 'melee' ? Math.min(1.35, equipment.range / 2.2) : 1);
