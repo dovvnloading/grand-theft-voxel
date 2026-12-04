@@ -12,7 +12,7 @@ export function installActMix(context:AudioContext,voice:AudioNode,engine:AudioN
     screen.textContent=take+' · voiced samples '+rows.length+' · voice '+vals[0]+' / engine '+vals[1]+' / street '+vals[2]+' dBFS';
   }
   window.setInterval(()=>{
-    const name=scene();if(!name || !(name.startsWith('av_') || name.startsWith('av6_') || name.startsWith('end_') || name.startsWith('m07_') || name==='friday_phone'))return;
+    const name=scene();if(!name || !(name.startsWith('av_') || name.startsWith('av6_') || name.startsWith('end_') || name.startsWith('witness_') || name.startsWith('m07_') || name==='friday_phone'))return;
     if(name!==take){take=name;rows=[];}
     const frame=sources.map(node=>{node.getFloatTimeDomainData(data);let p=0;for(const sample of data)p+=sample*sample;return 10*Math.log10(Math.max(1e-12,p/data.length));});
     if(frame[0]>-45){rows.push(frame);if(rows.length===1||rows.length%4===0)summary();}

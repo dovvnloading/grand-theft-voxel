@@ -69,6 +69,7 @@ import { CITY_SERVICES, CITY_FINDS, cityContract } from './city-activities';
 import { PROLOGUE_STAGES, type DialogueLine } from './content';
 import { findStreetRoute, routeDistance } from './navigation';
 import { DEFAULT_BINDINGS, keyLabel, type Bindings, type PointerPosition } from './input';
+import { mercerDeliveryRoute } from './core/mercer-lane';
 import { drawMap } from './ui-map';
 import { LockerView } from './ui-armory';
 import { AMMO, WEAPON_IDS } from './arsenal';
@@ -850,8 +851,9 @@ export class GameUI {
         const onCityStreets=(p:Vec2)=>p.x<=COUNTY_EDGE&&p.z>=WORLD.bounds.minZ&&p.z<=WORLD.bounds.maxZ;
         const localWalk=target && !vehicle && (onCityStreets(position)&&onCityStreets(target) || Math.hypot(position.x-target.x,position.z-target.z)<100);
         const bayRoute=!!target&&!waypoint&&!storeWaypoint&&!!state.friday&&['load','settle','practice'].includes(state.friday.stage);
-        this.cachedRoute = flight && target ? [position,target] : bayRoute?[position,target!]:storeWaypoint ? findRetailStoreRoute(position, storeWaypoint, world, !!vehicle)
-          : target ? localWalk ? findFootRoute(position,target,world) : findStreetRoute(position,target,world) : [];
+        const deliveryRoute=target && !waypoint && !storeWaypoint ? mercerDeliveryRoute(state,position,target,world) : undefined;
+        this.cachedRoute = deliveryRoute ?? (flight && target ? [position,target] : bayRoute?[position,target!]:storeWaypoint ? findRetailStoreRoute(position, storeWaypoint, world, !!vehicle)
+          : target ? localWalk ? findFootRoute(position,target,world) : findStreetRoute(position,target,world) : []);
         this.routeOrigin = { ...position }; this.routeDestination = target ? { ...target } : null;
         this.routeMode = routeMode; this.routeAge = 0;
       }

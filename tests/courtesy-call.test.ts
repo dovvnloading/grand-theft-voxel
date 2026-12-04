@@ -57,6 +57,14 @@ function paged(): GameState {
   assert.equal(s.campaign.courtesy, 'paged');
   return s;
 }
+test('an uncollected spare key leaves Marr’s page visible until the player tracks home', () => {
+  const s = paged();
+  s.safehouse.stage = 'keys';
+  assert.match(objectiveFor(s, WORLD).title, /Meet Marr/);
+  s.trackHome = true;
+  assert.match(objectiveFor(s, WORLD).title, /Tess’s keys/);
+});
+
 function atMarr(s: GameState): void {
   const car = marr(s)!;
   Object.assign(s.player, { x: car.x, z: car.z + 2.6, vehicleId: null });

@@ -2355,7 +2355,14 @@ export function objectiveFor(s: GameState, w: WorldDefinition): Objective {
   if (nextStory && (storyBusy(s) || s.player.x<=COUNTY_EDGE && !s.trackHome && !s.city.trackedContractId)) return nextStory;
   const rural = countyObjective(s);
   if(rural && (s.county.ride || s.player.x>COUNTY_EDGE || farmWorking(s)) && !s.safehouse.inside) return rural;
-  const home = homeObjective(s); if (home) return home;
+  const home = homeObjective(s);
+  if (home) {
+    if (s.safehouse.stage === 'keys' && !s.safehouse.inside && !s.trackHome && !s.city.trackedContractId) {
+      const job = campaignObjective(s, w);
+      if (job) return job;
+    }
+    return home;
+  }
   if(rural && !s.city.trackedContractId) return rural;
   const city = cityObjective(s, w); if (city) return city;
   const continuation = campaignObjective(s, w); if (continuation) return continuation;

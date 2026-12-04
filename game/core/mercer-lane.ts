@@ -1,6 +1,8 @@
-import type { GameInput, GameState, Vec2, VehicleState } from './types';
+import type { GameInput, GameState, Vec2, VehicleState, WorldDefinition } from './types';
 import type { NightPropView } from './night-work';
 import { pointRectangleContact, pointVehicleContact, rectangleContact, vehicleRectangle } from './vehicle-footprint';
+import { findStreetRoute } from '../navigation';
+import { PLACES, SUPPLIER_TRUCK } from '../people-like-us';
 import { PedestrianFlow } from './pedestrian-flow';
 
 const start = { x: 63.75, z: 46.4 };
@@ -10,6 +12,16 @@ const grips = new WeakSet<GameState>();
 
 export function mercerLaneOpen(s:GameState) {
   return s.story.mercer === 'protected' && (s.story.stage === 'm06_freight' || s.story.stage === 'm06_stock');
+}
+/** Use the open end of the receiving alley. The atlas otherwise always approaches from the east. */
+export function mercerDeliveryRoute(s:GameState,from:Vec2,to:Vec2,world:WorldDefinition):Vec2[]|undefined {
+  if(s.story.stage!=='m06_stock' || s.player.vehicleId!==SUPPLIER_TRUCK || Math.hypot(to.x-PLACES.stock.x,to.z-PLACES.stock.z)>1)return;
+  const west=from.x>=0 && from.x<=PLACES.stock.x && Math.abs(from.z-start.z)<4;
+  if(west || s.story.palletTravel===1)return west?[from,to]:findStreetRoute(from,to,world);
+  const entrance={x:0,z:start.z};
+  const road=findStreetRoute(from,entrance,world);
+  if(!road.length)return [];
+  return [...road,{x:24,z:start.z},to];
 }
 function pallet(s:GameState, progress=s.story.palletTravel??0) {
   return { x:start.x, z:start.z+travel*progress, width:3.04, length:2, heading:0 };

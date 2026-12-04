@@ -433,13 +433,14 @@ function readCampaignVehicles(value: unknown, world: WorldDefinition): VehicleSn
 }
 
 const validId = (value: unknown): value is string => typeof value === 'string' && /^[a-z0-9-]{1,40}$/.test(value);
-function readPlayerPose(value: unknown, world: WorldDefinition): Checkpoint['playerPose'] {
+function readPlayerPose(value: unknown, world: WorldDefinition, transport: VehicleSnapshot): Checkpoint['playerPose'] {
   if (value === undefined) return undefined;
   const pose = object(value, 'Player position');
   if (Object.keys(pose).some(key => !['x', 'z', 'heading', 'vehicleId'].includes(key))) fail('Unknown player position state.');
   if (pose.vehicleId !== null && !validId(pose.vehicleId)) fail('The player vehicle attachment is invalid.');
   const x=number(pose.x, 'Player X', world.bounds.minX, world.bounds.maxX), z=number(pose.z, 'Player Z', world.bounds.minZ, world.bounds.maxZ);
-  if(!inOpenLand(world,{x,z}))fail('Player is outside accessible land.');
+  const inFlight=pose.vehicleId===transport.id && (transport.flight?.altitude??0)>.15;
+  if(!inFlight && !inOpenLand(world,{x,z}))fail('Player is outside accessible land.');
   return {x,z,
     heading: number(pose.heading, 'Player heading', -Math.PI * 2, Math.PI * 2), vehicleId: pose.vehicleId as string | null };
 }
@@ -867,7 +868,6 @@ export function decodeSave(raw: string, world: WorldDefinition) {
   if (cp.helicopters !== undefined && (!Array.isArray(cp.helicopters) || cp.helicopters.length > HELIPADS.length)) fail('Invalid helipad fleet.');
   const helicopters = cp.helicopters === undefined ? undefined : (cp.helicopters as unknown[]).map(v => readVehicle(v, world, 'Helipad aircraft', 0));
   if (helicopters && (new Set(helicopters.map(v => v.id)).size !== helicopters.length || helicopters.some(v => !HELIPADS.some(pad => v.id === `helicopter-${pad.id}` && v.modelId === pad.modelId)))) fail('Unknown or duplicate helipad aircraft.');
-  if(protagonists&&Object.values(protagonists.poses).some(p=>!inOpenLand(world,p)))fail('Protagonist is outside accessible land.');
   if(isFarShore(regional?.finale)&&(!protagonists||protagonists.active!=='mara'||!atFarShore(protagonists.poses.mara)||protagonists.poses.mara.vehicleId||atFarShore(protagonists.poses.kian)))fail('Invalid far-shore walking checkpoint.');
   const protagonistVehicles = cp.protagonistVehicles === undefined ? undefined : (cp.protagonistVehicles as unknown[]).map(v => readVehicle(v, world, 'Protagonist vehicle', 0));
   for (const receipt of rewards.filter(key => key.startsWith('rare_pay_'))) {
@@ -904,7 +904,7 @@ export function decodeSave(raw: string, world: WorldDefinition) {
     const essential = campaignVehicles.find(car => car.id === playerVehicle.id);
     if (!essential || !sameVehicle(essential, playerVehicle)) fail('The active campaign vehicle snapshots disagree.');
   }
-  const playerPose = readPlayerPose(cp.playerPose, world);
+  const playerPose = readPlayerPose(cp.playerPose, world, playerVehicle);
   if(isFarShore(regional?.finale)&&(!playerPose||!atFarShore(playerPose)||playerPose.vehicleId!==null))fail('Far-shore arrival requires Mara on foot.');
   const peds = readActors(cp.peds, world, campaign, retaliation);
   const companionVehicle = cp.companionVehicle === undefined ? undefined : readVehicle(cp.companionVehicle, world, 'Companion vehicle', 1);
@@ -1045,7 +1045,12 @@ export function decodeSave(raw: string, world: WorldDefinition) {
     };
     if (protagonists.poses.mara.vehicleId && protagonists.poses.mara.vehicleId === protagonists.poses.kian.vehicleId)
       fail('Both protagonists claim the same vehicle.');
-    for (const pose of Object.values(protagonists.poses)) if (pose.vehicleId && !identities.has(pose.vehicleId)) fail('A protagonist is attached to a missing vehicle.');
+    for (const pose of Object.values(protagonists.poses)) {
+      const vehicle=pose.vehicleId ? identities.get(pose.vehicleId) : undefined;
+      if(pose.vehicleId && !vehicle)fail('A protagonist is attached to a missing vehicle.');
+      const inFlight=vehicle && (vehicle.flight?.altitude??0)>.15 && Math.hypot(pose.x-vehicle.x,pose.z-vehicle.z)<.02;
+      if(!inFlight && !inOpenLand(world,pose))fail('Protagonist is outside accessible land.');
+    }
     if (rare?.active && (city.active || sideJob?.active || county?.work || story.stage !== 'done' && !story.stage.endsWith('_offer') || retaliation && !['meeting','terms','done'].includes(retaliation.stage))) fail('The rare encounter overlaps another activity.');
   }
   const checkpoint: Checkpoint = {

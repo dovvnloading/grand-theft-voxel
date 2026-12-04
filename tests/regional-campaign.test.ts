@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { WORLD } from '../game/world';
 import { createRetaliationChapter } from '../game/core/chapter';
-import { activeVehicle, captureCheckpoint, EMPTY_INPUT, FIXED_STEP, interact, objectiveFor, stepGame, switchProtagonist } from '../game/core/simulation';
+import { activeVehicle, captureCheckpoint, completeWitnessStatement, EMPTY_INPUT, FIXED_STEP, interact, objectiveFor, stepGame, switchProtagonist } from '../game/core/simulation';
 import { restoreSave, serializeSave } from '../game/core/save';
 import { freshHighWater } from '../game/high-water';
 import { PLACES, destination, freshRegional, regionalBeat, STEPS, type Beat } from '../game/regions/chapter';
@@ -14,6 +14,9 @@ import { segmentMeetsLot } from '../game/regions/atlas';
 import { availableStations } from '../game/radio-content';
 import { cityContactPoint, cityContract, contractsForStage } from '../game/city-activities';
 import { canStoreCar } from '../game/core/safehouse';
+import { dispatchOffice, recoveryBay } from '../game/dispatch-office';
+import { interactionPrompt } from '../game/core/simulation';
+import { APRON } from '../game/siren-test';
 import { regionalPrompt } from '../game/core/regional-campaign';
 import { stoppedForPassengers, canteenServing } from '../game/core/county-vehicles';
 import { BUS_SERVICES } from '../game/regions/transit';
@@ -52,6 +55,11 @@ function use(s:GameState,beat:Beat,point=destination(s,beat)){
   if(st.mode==='pass'){stepGame(s,EMPTY_INPUT,FIXED_STEP,WORLD);return;}
   interact(s,WORLD);
   for(let i=0;i<420&&regionalBeat(s)===beat&&['winch','board','unload'].includes(st.mode);i++)stepGame(s,EMPTY_INPUT,FIXED_STEP,WORLD);
+  const cue=s.regional?.pendingStatement;
+  if(cue){
+    stepGame(s,EMPTY_INPUT,FIXED_STEP,WORLD);
+    assert.equal(completeWitnessStatement(s,WORLD,cue),true);
+  }
   assert.notEqual(s.regional?.beat,beat,'Failed to commit '+beat);
 }
 function atBeat(beat:Beat){
@@ -156,6 +164,71 @@ test('tenants, coastal escort and both exhibition entrances keep their chapter s
     assert.equal(s.regional?.tenants,quiet?'quiet':'public');
     assert.equal(s.regional?.pass,quiet?'invited':'service');
   }
+});
+test('a restored witness exchange plays before its choice or mission completion, exactly once',()=>{
+  for(const cue of ['depot','testimony'] as const){
+    const s=atBeat(cue==='depot'?'confession':'baird');
+    if(cue==='depot'){position(s,PLACES.depot,false);interact(s,WORLD);}
+    else{
+      use(s,'baird');use(s,'wet');position(s,PLACES.record,true);interact(s,WORLD);
+      for(let i=0;i<420&&!s.regional?.pendingStatement;i++)stepGame(s,EMPTY_INPUT,FIXED_STEP,WORLD);
+    }
+    assert.equal(s.regional?.pendingStatement,cue);
+    const resumed=saveAgain(s), jobs=resumed.stats.completedJobs;
+    assert.equal(resumed.regional?.pendingStatement,cue);
+    assert.equal(completeWitnessStatement(resumed,WORLD,cue),false);
+    assert.equal(regionalPrompt(resumed),null);
+    stepGame(resumed,EMPTY_INPUT,FIXED_STEP,WORLD);
+    assert.equal(completeWitnessStatement(resumed,WORLD,cue),true);
+    assert.equal(completeWitnessStatement(resumed,WORLD,cue),false);
+    const after=saveAgain(resumed);
+    assert.equal(after.regional?.pendingStatement,undefined);
+    assert.equal(after.regional?.beat,cue==='depot'?'decide':'refuse');
+    assert.equal(after.stats.completedJobs,jobs+(cue==='testimony'?1:0));
+  }
+});
+test('dispatch and repairs move from the evacuated yard to the Bell Auto counter and apron',()=>{
+  const s=atBeat('keys'),old=dispatchOffice().desk,newDesk=dispatchOffice(s.regional).desk;
+  assert.deepEqual(recoveryBay(s.regional,WORLD.locations.yard),APRON);
+  position(s,old,false);
+  assert.doesNotMatch(interactionPrompt(s,WORLD)??'',/dispatch slip/i);
+  position(s,newDesk,false);
+  assert.equal(interactionPrompt(s,WORLD),'Pick up Tess’s keys');
+  interact(s,WORLD);assert.equal(s.regional?.beat,'effects');
+  assert.match(interactionPrompt(s,WORLD)??'',/slip.*Tess|Tess.*slip/i);
+  interact(s,WORLD);assert.equal(s.sideJob.active,true);
+  const current=saveAgain(s);
+  assert.equal(current.sideJob.active,true);
+  assert.equal(dispatchOffice(current.regional).clerk,'Tess');
+
+  const ticket=current.vehicles.find(v=>v.id===current.sideJob.carId)!;
+  assert.ok(ticket);
+  position(current,{x:ticket.x+Math.cos(ticket.heading)*2.2,z:ticket.z+Math.sin(ticket.heading)*2.2},false);
+  assert.match(interactionPrompt(current,WORLD)??'',/^Enter /);
+  interact(current,WORLD); assert.equal(activeVehicle(current)?.id,ticket.id);
+  for(const p of [ticket,current.player])Object.assign(p,APRON);
+  assert.match(interactionPrompt(current,WORLD)??'',/Hand over/);
+  const cash=current.player.cash;
+  interact(current,WORLD);assert.equal(current.sideJob.active,false);
+  assert.ok(current.player.cash>cash);
+  const paid=current.player.cash;
+  ticket.health=60;
+  assert.match(interactionPrompt(current,WORLD)??'',/repair/i);
+  interact(current,WORLD);assert.equal(ticket.health,100);
+  assert.ok(current.player.cash<paid);
+  assert.equal(saveAgain(current).sideJob.completed,current.sideJob.completed);
+});
+test('Guest List admits a first Palace escort and supplies the service vehicle at zero cash',()=>{
+  const guest=atBeat('sel');guest.story.first='nia';guest.story.privacy='kept';use(guest,'sel');
+  assert.equal(guest.regional?.pass,'invited');
+  const s=atBeat('sel');s.story.first='kit';s.story.privacy='kept';s.player.cash=0;
+  use(s,'sel');assert.equal(s.regional?.pass,'service');
+  position(s,PLACES.goods,false);
+  stepGame(s,EMPTY_INPUT,FIXED_STEP,WORLD);
+  assert.ok(s.vehicles.some(v=>v.id==='exhibition-panel'));
+  interact(s,WORLD);assert.equal(s.regional?.beat,'cases');
+  use(s,'cases');use(s,'deliver');use(s,'pass');
+  assert.equal(saveAgain(s).regional?.beat,'done');assert.equal(s.player.cash,0);
 });
 test('both leads see the same permanent gates on each side, with no path to a future region',()=>{
   const checkpoints=['yard','keys','confession','baird','sel'] as const;

@@ -46,7 +46,6 @@ import { createVehicleMesh, createCharacterMesh, disposeModel, poseCharacter, po
 import { CrownYardSet } from './m11-yard';
 import { createOutfitCharacter, applyBodyShape } from './clothing-models';
 import { bodyShape } from '../nutrition';
-import { yardFloorFor } from '../retaliation-rate';
 import { FridayFreight } from './friday-freight';
 import { dispatchOffice, yardEvacuating } from '../dispatch-office';
 import { FRIDAY,drivingFridayLift } from '../friday-list';

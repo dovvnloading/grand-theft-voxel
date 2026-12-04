@@ -1,3 +1,4 @@
+import { courtesyBusy } from './mission05';
 import { FRIDAY as F, drivingFridayLift, freshFriday, fridayDue, fridayHandling, fridayPay, fridayPhone, fridayTicket, maraNextShift, type FridayState } from '../friday-list';
 import { YARD } from '../m11-yard';
 import { vehicleSpec } from '../vehicle-catalog';
@@ -21,7 +22,7 @@ const near=(s:GameState,p:Vec2,w:WorldDefinition)=>!s.player.vehicleId&&gap(s.pl
 const quiet=(s:GameState)=>s.campaign.m03Complete&&!s.city.freeRoam&&!s.city.active&&!s.safehouse.inside&&!s.regional?.storm&&!s.regional?.ride&&
   !s.racing.active&&!s.businesses.active&&!s.rare.active&&!s.night.active&&!s.sideJob.active&&!s.county.ride&&!s.county.work&&
   !s.wanted.tier&&!s.recoveryTimer;
-function canAnswer(s:GameState){return quiet(s)&&cityCanStart(s)&&!s.yard&&!s.retaliation?.alarm&&(!s.highWater||s.highWater.beat==='done');}
+function canAnswer(s:GameState){return quiet(s)&&!courtesyBusy(s)&&cityCanStart(s)&&!s.yard&&!s.retaliation?.alarm&&(!s.highWater||s.highWater.beat==='done');}
 function ensure(s:GameState,h:FridayHooks,id:string,model:string,point:Pose){
   return rig(s,id)??h.spawn(id,model,point,point.heading);
 }

@@ -10,6 +10,7 @@ import { canReceiveHomeCall } from '../game/core/safehouse';
 import { pocketAlignment } from '../game/core/fork-pockets';
 import { FRIDAY as F, fridayPay, fridayTicket } from '../game/friday-list';
 import { PLACES } from '../game/people-like-us';
+import { holdsMercerJack, mercerHandle } from '../game/core/mercer-lane';
 import { playStoryBeat } from './support/people-playthrough';
 import { WORLD } from '../game/world';
 import type { GameInput, GameState, Vec2 } from '../game/core/types';
@@ -17,6 +18,39 @@ import type { GameInput, GameState, Vec2 } from '../game/core/types';
 function tick(s:GameState,controls:Partial<GameInput>={},frames=1){for(let i=0;i<frames;i++)stepGame(s,{...EMPTY_INPUT,...controls},1/30,WORLD);}
 function onFoot(s:GameState,at:Vec2){assert.equal(s.player.vehicleId,null);Object.assign(s.player,at);}
 function reload(s:GameState){return restoreSave(serializeSave(s),WORLD);}
+test('Mercer’s supplier turn retains a partly moved pallet and lets Mara resume the truck',()=>{
+  let s=createMercerChapter(WORLD);
+  for(let i=0;i<12&&s.story.stage!=='m06_freight';i++){
+    for(const input of playStoryBeat(s,'mercer'))tick(s,input);
+  }
+  assert.equal(s.story.stage,'m06_freight');
+  assert.equal(switchProtagonist(s,WORLD),true);
+  assert.equal(s.protagonists.active,'kian');
+  onFoot(s,mercerHandle(s));
+  assert.match(interactionPrompt(s,WORLD)??'',/take the pallet jack/i);
+  interact(s,WORLD);tick(s,{moveZ:1},35);
+  const partial=s.story.palletTravel!;
+  assert.ok(partial>0 && partial<1);
+  captureCheckpoint(s,WORLD);s=reload(s);
+  assert.equal(s.story.palletTravel,partial);
+  assert.equal(holdsMercerJack(s),false);
+  assert.match(interactionPrompt(s,WORLD)??'',/take the pallet jack/i);
+  interact(s,WORLD);tick(s,{moveZ:1},140);
+  assert.equal(s.story.palletTravel,1);
+  assert.match(interactionPrompt(s,WORLD)??'',/return to mara/i);
+  interact(s,WORLD);assert.equal(s.protagonists.active,'mara');
+  assert.equal(reload(s).story.palletTravel,1);
+});
+test('an unfinished East Quay sign returns to Kian before the meal pays Mara',()=>{
+  let s=createMercerChapter(WORLD);
+  Object.assign(s.story,{stage:'m06_sign',mercer:'moved'});captureCheckpoint(s,WORLD);s=reload(s);
+  assert.match(interactionPrompt(s,WORLD)??'',/counter sign to Kian/);
+  interact(s,WORLD);assert.equal(s.protagonists.active,'kian');
+  onFoot(s,PLACES.counterSign);interact(s,WORLD);
+  assert.equal(s.story.stage,'m06_meal');s=reload(s);
+  assert.equal(s.rewardLedger.includes('m06_pay'),false);
+  interact(s,WORLD);assert.equal(s.protagonists.active,'mara');
+});
 function enterLift(s:GameState){
   const lift=s.vehicles.find(v=>v.id===F.lift.id)!;onFoot(s,{x:lift.x,z:lift.z-2.1});
   assert.match(interactionPrompt(s,WORLD)??'',/quay lift/i);interact(s,WORLD);assert.equal(s.player.vehicleId,lift.id);

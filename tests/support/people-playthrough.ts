@@ -1,4 +1,5 @@
 import { PLACES, REPO_CAR, SUPPLIER_TRUCK, dist, relayOwner, storyStops, type PlaceId } from '../../game/people-like-us';
+import { mercerDeliveryRoute } from '../../game/core/mercer-lane';
 import { clearFootSegment } from '../../game/core/foot-navigation';
 import { activeVehicle, interactionPrompt } from '../../game/core/simulation';
 import type { GameInput, GameState, Vec2, VehicleState } from '../../game/core/types';
@@ -105,7 +106,7 @@ function clearRoadBypass(s:GameState,car:VehicleState,target:Vec2,candidate?:Vec
 export function* driveDelivery(s:GameState,key:PlaceId):Inputs {
   const car=activeVehicle(s), stop=PLACES[key];
   requirePlay(car,'Expected the job vehicle',s);
-  const stage=s.story.stage, centerline=findStreetRoute(car,stop,WORLD), lane=Math.min(3,WORLD.roads.width*.23);
+  const stage=s.story.stage, centerline=mercerDeliveryRoute(s,car,stop,WORLD)??findStreetRoute(car,stop,WORLD), lane=Math.min(3,WORLD.roads.width*.23);
   const right=(a:Vec2,b:Vec2):Vec2=>{
     if(a.x===b.x && WORLD.roads.vertical.includes(a.x))return {x:-Math.sign(b.z-a.z),z:0};
     if(a.z===b.z && WORLD.roads.horizontal.includes(a.z))return {x:0,z:Math.sign(b.x-a.x)};
