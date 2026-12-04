@@ -245,7 +245,7 @@
   .store-brand small { display: none; }
   .store-wallet strong { font-size: 21px; }
   .store-wallet small { font-size: 12px; margin-bottom: 5px; }
-  .store-close { min-width: 40px; min-height: 44px; padding: 8px; }
+  .store-close { min-width: 44px; min-height: 44px; padding: 8px; }
   .store-close span { display: none; }
   .store-branch-strip { padding-inline: 16px; font-size: 12px; min-height: 43px; }
   .store-branch-strip > div { flex-wrap: wrap; gap: 5px 7px; }

@@ -20,6 +20,21 @@ export const STORE_REACH = 3.8;
 const money = (value: number) => '$' + Math.ceil(value).toLocaleString('en-US');
 const denied = (reason: string, label = 'Unavailable', price = 0, quantity = 0): StoreOffer => ({ allowed: false, reason, price, quantity, label });
 const interactionPoints = (store: WeaponStore) => [store.position, store.counter];
+const restockWording = {
+  ammunition: { action: 'Fill magazine & reserve', full: 'Magazine and reserve full.', reserve: 'Reserve', ready: 'Loaded and ready.' },
+  supplies: { action: 'Restock all supplies', full: 'Ready and spare supplies fully stocked.', reserve: 'Spare supplies', ready: 'Ready to use.' },
+  throwables: { action: 'Restock all throwables', full: 'Ready and spare throwables fully stocked.', reserve: 'Spare throwables', ready: 'Ready to throw.' },
+  spray: { action: 'Refill all spray charges', full: 'Spray and refill charges full.', reserve: 'Refill charges', ready: 'Filled and ready.' },
+  fuel: { action: 'Refill tank & reserve', full: 'Fuel tank and reserve full.', reserve: 'Fuel reserve', ready: 'Fueled and ready.' },
+} as const;
+function restockCopy(product: StoreProduct) {
+  if (product.kind === 'street') return product.weaponId === 'depth-charge' ? restockWording.throwables : restockWording.ammunition;
+  const definition = WEAPONS[product.weaponId as EquipmentId];
+  if (definition.effect === 'extinguish') return restockWording.spray;
+  if (definition.mode === 'beam') return restockWording.fuel;
+  if (definition.category === 'utility') return restockWording.supplies;
+  return definition.category === 'throwable' ? restockWording.throwables : restockWording.ammunition;
+}
 function priced(s: GameState, price: number, quantity: number, label: string): StoreOffer {
   if (!Number.isFinite(s.player.cash)) return denied('Your cash balance is unavailable.', label, price, quantity);
   if (s.player.cash < price)
@@ -53,7 +68,7 @@ export function storeOffer(s: GameState, product: StoreProduct, action: StorePro
   if (item.kind === 'street' && !weaponReleased(s, item.weaponId as StreetWeaponId))
     return denied('Earn this street weapon’s clearance through story progress or city contracts. Check the Street Locker for its supply lead.', 'Clearance required', action === 'buy' ? item.price : 0);
   if (action === 'buy') {
-    if (owned) return denied('You already own this item. Buy ammunition or equip it instead.', 'Owned');
+    if (owned) return denied('You already own this item. Restock or equip it instead.', 'Owned');
     return priced(s, item.price, 1, 'Purchase & equip');
   }
   if (!owned) return denied('Purchase this item first.', 'Purchase required');
@@ -66,9 +81,10 @@ export function storeOffer(s: GameState, product: StoreProduct, action: StorePro
   const ammo = storeAmmo(s, item), missingReserve = Math.max(0, ammo.maxReserve - ammo.reserve);
   const quantity = action === 'ammo' ? Math.min(item.ammoPack, missingReserve)
     : missingReserve + Math.max(0, ammo.capacity - ammo.loaded);
-  if (quantity <= 0) return denied(action === 'ammo' ? 'The reserve is full.' : 'The magazine and reserve are full.', action === 'ammo' ? 'Reserve full' : 'Fully stocked');
+  const copy = restockCopy(item);
+  if (quantity <= 0) return denied(action === 'ammo' ? `${copy.reserve} full.` : copy.full, action === 'ammo' ? `${copy.reserve} full` : 'Fully stocked');
   const price = Math.max(1, Math.ceil(item.ammoPrice * quantity / item.ammoPack));
-  return priced(s, price, quantity, action === 'ammo' ? `Buy ${quantity} ${storeAmmoNoun(item, quantity)}` : 'Fill magazine & reserve');
+  return priced(s, price, quantity, action === 'ammo' ? `Buy ${quantity} ${storeAmmoNoun(item, quantity)}` : copy.action);
 }
 
 export function storeAmmoNoun(product: StoreProduct, quantity: number): string {
@@ -79,8 +95,16 @@ export function storeAmmoNoun(product: StoreProduct, quantity: number): string {
   const definition = WEAPONS[product.weaponId as EquipmentId];
   if (definition.effect === 'extinguish') return quantity === 1 ? 'spray charge' : 'spray charges';
   if (definition.mode === 'beam') return quantity === 1 ? 'fuel unit' : 'fuel units';
-  return definition.category === 'utility' ? quantity === 1 ? 'supply' : 'supplies'
-    : definition.category === 'throwable' ? quantity === 1 ? 'throwable' : 'throwables' : quantity === 1 ? 'round' : 'rounds';
+  const plural = (unit: string) => unit + (quantity === 1 ? '' : 's');
+  if (definition.effect === 'heal') return plural('medkit');
+  if (definition.effect === 'armor') return plural('vest');
+  if (definition.effect === 'repair') return plural('repair kit');
+  if (definition.category === 'throwable') {
+    if (definition.id === 'molotov') return plural('bottle');
+    if (definition.id === 'shock-charge') return plural('charge');
+    return plural(definition.silhouette === 'canister' ? 'canister' : 'grenade');
+  }
+  return definition.category === 'utility' ? quantity === 1 ? 'supply' : 'supplies' : plural('round');
 }
 
 export function storeServiceOffer(s: GameState, service: 'armor' | 'health'): StoreOffer {
@@ -175,8 +199,9 @@ export function purchaseWeaponStore(s: GameState, storeId: string, productId: st
     if (s.combat.reloadWeapon === id) { s.combat.reloadTimer = 0; s.combat.reloadWeapon = null; }
   }
   s.arsenal.inventoryRevision++;
-  const message = action === 'buy' ? `${item.name} purchased and equipped. ${item.ammoPack ? 'Loaded and ready.' : 'Ready to use.'}`
+  const copy = restockCopy(item);
+  const message = action === 'buy' ? `${item.name} purchased and equipped. ${item.ammoPack ? copy.ready : 'Ready to use.'}`
     : action === 'equip' ? `${item.name} equipped.`
-      : `${item.name} · +${offer.quantity} ${storeAmmoNoun(item, offer.quantity)}. ${action === 'fill' ? 'Magazine and reserve full.' : 'Reserve replenished.'}`;
+      : `${item.name} · +${offer.quantity} ${storeAmmoNoun(item, offer.quantity)}. ${action === 'fill' ? copy.full : `${copy.reserve} replenished.`}`;
   return { ok: true, cost: offer.price, message: message + (offer.price ? ` ${money(offer.price)} paid.` : '') };
 }

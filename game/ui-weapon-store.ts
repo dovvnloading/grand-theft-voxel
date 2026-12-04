@@ -101,6 +101,21 @@ export class WeaponStoreView {
     this.render(state);
     this.refs['store-inspection-scroll'].scrollTop = 0;
     this.rows.get(this.selected)?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+    this.revealActiveCategory();
+  }
+
+  private revealActiveCategory(): void {
+    const list = this.refs['store-categories'];
+    const active = list.querySelector<HTMLElement>('[aria-pressed="true"]');
+    if (!active) return;
+    const viewport = list.getBoundingClientRect(), item = active.getBoundingClientRect();
+    const top = viewport.top + list.clientTop, left = viewport.left + list.clientLeft;
+    // Reveal within the department list/strip only; do not move the modal or inspection.
+    list.scrollBy({
+      top: item.top < top ? item.top - top : Math.max(0, item.bottom - top - list.clientHeight),
+      left: item.left < left ? item.left - left : Math.max(0, item.right - left - list.clientWidth),
+      behavior: 'instant',
+    });
   }
 
   select(productId: string, state: GameState): void {
@@ -180,7 +195,7 @@ export class WeaponStoreView {
     const offer = owned ? equipOffer : buyOffer;
     const ammoOffer = storeOffer(state, product, 'ammo');
     setText(this.refs['store-offer-note'], accessReason ?? (!offer.allowed && !equipped(state, product) ? offer.reason
-      : owned && !melee && !ammoOffer.allowed ? ammoOffer.reason : owned ? 'Select ammunition or equip this item before you leave.' : 'The displayed price is the total. Your receipt confirms the purchase and checkpoint save.'));
+      : owned && !melee && !ammoOffer.allowed ? ammoOffer.reason : owned ? 'Restock or equip this item before you leave.' : 'The displayed price is the total. Your receipt confirms the purchase and checkpoint save.'));
     this.renderService('armor', state, accessReason);
     this.renderService('health', state, accessReason);
     this.positionReceipt();

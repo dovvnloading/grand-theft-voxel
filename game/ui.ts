@@ -207,7 +207,10 @@ export class GameUI {
     }
     if (modal || screen === 'title') requestAnimationFrame(() => {
       if (this.screen !== screen) return;
-      const controls = this.menuControls(), remembered = this.focusMemory.get(screen);
+      const controls = this.menuControls();
+      // Store opening chooses its featured product; focusing an old row would
+      // select that product again. Start this fresh counter visit on Leave.
+      const remembered = screen === 'weapon-store' ? undefined : this.focusMemory.get(screen);
       (switchingTab ? this.refs[journal ? 'pause-journal-tab' : 'pause-overview-tab'] : remembered && controls.includes(remembered) ? remembered : controls[0])?.focus({ preventScroll: true });
     });
     else (document.activeElement as HTMLElement)?.blur();
