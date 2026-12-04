@@ -18,7 +18,7 @@ import './businesses.css';
 import './weapon-store.css';
 import './weapon-store-atlas.css';
 import { WEAPON_STORES, weaponStore } from './weapon-stores';
-import { storeAccessReason, type StoreAction } from './core/weapon-stores';
+import { storeAccessReason, storeRouteReason, type StoreAction } from './core/weapon-stores';
 import { countyOpen } from './bellwether';
 import { freightValue, isRateCue, rateLine, type RateCue } from './retaliation-rate';
 import { isWeapon, WEAPONS, WEAPON_IDS, type Equipment, type WeaponId } from './arsenal';
@@ -240,8 +240,8 @@ function inventoryNeedsSave(): boolean {
     state.rare.active !== null || state.rare.revision !== storedRareRevision || state.arsenal.inventoryRevision !== storedInventoryRevision || state.street.revision !== storedStreetRevision ||
     state.time - storedSupplyTime > 1 && Object.keys(state.arsenal.restockAt).length > 0;
 }
-function saveCheckpoint(): void {
-  if (state.yard && !state.retaliation) return;
+function saveCheckpoint(): boolean {
+  if (state.yard && !state.retaliation) return false;
   inventorySaveAt = performance.now();
   try {
     if (state.racing.active || state.businesses.active || state.rare.active || !protagonistSwitchReason(state)) captureCheckpoint(state, WORLD);
@@ -254,7 +254,12 @@ function saveCheckpoint(): void {
     storedBusinessTime = state.time;
     storedSupplyTime = state.time;
     ui.setSaveStatus('CHECKPOINT SAVED'); ui.setHasSave();
-  } catch { ui.setSaveStatus('SAVE UNAVAILABLE'); ui.notify('Your browser could not store this checkpoint. Keep this tab open to retain the session.', 'SAVE NOTICE', 9); }
+    return true;
+  } catch {
+    ui.setSaveStatus('SAVE UNAVAILABLE');
+    ui.notify('Your browser could not store this checkpoint. Keep this tab open to retain the session.', 'SAVE NOTICE', 9);
+    return false;
+  }
 }
 
 function applySettings(next: Settings): void {
@@ -381,7 +386,8 @@ function openWeaponStore(id: string): void {
 
 function routeToWeaponStore(id?: string): void {
   if (!started || state.yard) return;
-  if (state.racing.active) { ui.notify('Finish or retire from the race before routing to a store.', 'AFTER HOURS', 5); return; }
+  const reason = storeRouteReason(state);
+  if (reason) { ui.notify(reason, 'BRASS & IRON', 6); return; }
   const branches = WEAPON_STORES.filter(branch => !branch.county || countyOpen(state));
   const branch = id ? branches.find(item => item.id === id) : [...branches].sort((a, b) =>
     Math.hypot(a.position.x - state.player.x, a.position.z - state.player.z) - Math.hypot(b.position.x - state.player.x, b.position.z - state.player.z))[0];
@@ -413,8 +419,11 @@ function handleAction(action: string, value?: string): void {
     const command = action.slice('store-'.length) as StoreAction;
     if (!(['buy', 'ammo', 'fill', 'equip', 'armor', 'health'] as StoreAction[]).includes(command)) return;
     const result = weaponStoreCommand(state, WORLD, ui.weaponStore.branchId, ui.weaponStore.selected, command);
-    if (result.ok) { saveCheckpoint(); syncHeldWeapon(); }
-    ui.weaponStore.render(state); ui.weaponStore.receipt(result.message, result.ok);
+    let persisted = true;
+    if (result.ok) { persisted = saveCheckpoint(); syncHeldWeapon(); }
+    ui.weaponStore.render(state);
+    ui.weaponStore.receipt(result.message + (result.ok && !persisted
+      ? ' Session only: your browser could not save this purchase. Keep this tab open to retain your equipment and balance.' : ''), result.ok, persisted);
     startAudio(); audio.store(result.ok ? command === 'equip' ? 'equip' : 'purchase' : 'decline');
     return;
   }
@@ -1149,6 +1158,7 @@ function cityAudioContext(current: GameState, listener: { x: number; z: number }
 
 function frame(now: number): void {
   if (disposed) return;
+  const frameWorkStartedAt = performance.now();
   frameHandle = requestAnimationFrame(frame);
   const rawFrameMs = Math.max(0, now - lastTime);
   const dt = Math.min(rawFrameMs / 1000, .1); lastTime = now;
@@ -1313,7 +1323,8 @@ function frame(now: number): void {
     pointerActive ? input.mousePointer : null);
   if (performanceCapture.active) {
     if (gameplayFrameMs !== null && gameplayFrameAt !== null && ui.screen === 'game') {
-      performanceCapture.record({ frameMs: gameplayFrameMs, ...renderer.getStats(), entities: state.vehicles.length, simulationSteps: steps, droppedSimulationMs });
+      performanceCapture.record({ frameMs: gameplayFrameMs, ...renderer.getStats(), entities: state.vehicles.length, simulationSteps: steps, droppedSimulationMs,
+        frameWorkMs: Math.max(0, performance.now() - frameWorkStartedAt), context: { focused: document.hasFocus(), visible: !document.hidden } });
       if (!performanceCapture.active) {
         refreshPerformance();
         ui.notify('Your capture is ready. Open Performance check in the pause menu to review or download it.', 'PERFORMANCE', 7);

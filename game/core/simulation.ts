@@ -2113,6 +2113,10 @@ export function stepGame(s: GameState, input: GameInput, dt: number, w: WorldDef
     if (s.wanted.phase === 'clear') {
       if (!s.city.freeRoam && (!s.mission.completed && s.mission.stage !== 'offer' || courtesyOwnsHeat(s, from))) return;
       beginPursuit(s, 1, from);
+      // The trace reports before hit/noise callbacks. Record its incident now,
+      // so a recent collision cannot suppress it and those callbacks coalesce.
+      s.disturbance.lastIncidentAt = s.time;
+      s.disturbance.incidents.push(s.time);
       emit(s, 'pursuit', 'disturbance_reported', { text: 'Shots fired at people. A patrol is responding.' });
     }
     s.wanted.firedOnPeople = true;

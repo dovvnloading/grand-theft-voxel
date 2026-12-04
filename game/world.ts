@@ -76,6 +76,35 @@ const lotAreasOverlap = (a: LotArea, b: LotArea, gap = 0): boolean =>
   Math.abs(a.x - b.x) < (a.width + b.width) / 2 + gap
   && Math.abs(a.z - b.z) < (a.depth + b.depth) / 2 + gap;
 
+/** Retain neighboring addresses as side wings around a store. The clear strips
+ * keep their usable courts outside the showroom, sign and parking apron. */
+function storeNeighbor(original: Collider, block: CityBlock, shop: LotArea): Collider | undefined {
+  const side = original.x < shop.x ? -1 : 1;
+  const inner = shop.x + side * (shop.width / 2 + 4.5), outer = block.x + side * (block.width / 2 - .5);
+  const left = Math.min(inner, outer), right = Math.max(inner, outer), room = right - left;
+  if (room < 8) return;
+  const fitted = { ...original }, court = original.court ? { ...original.court } : undefined;
+  const fitX = (x: number, width: number) => Math.max(left + width / 2, Math.min(right - width / 2, x));
+  if (court && Math.abs(original.x - court.x) >= (original.width + court.width) / 2 - .00001) {
+    // A side court is a real passage; reserve its usable width before fitting the building.
+    court.width = Math.min(court.width, room - 8);
+    if (court.width < 2.75) return;
+    fitted.width = Math.min(original.width, room - court.width);
+    const courtLeft = court.x < original.x;
+    fitted.x = courtLeft ? right - fitted.width / 2 : left + fitted.width / 2;
+    court.x = courtLeft ? left + court.width / 2 : right - court.width / 2;
+  } else {
+    fitted.width = Math.min(original.width, room); fitted.x = fitX(original.x, fitted.width);
+    if (court) { court.width = Math.min(court.width, room); court.x = fitX(court.x, court.width); }
+  }
+  const north = Math.min(fitted.z - fitted.depth / 2, court ? court.z - court.depth / 2 : Infinity);
+  const south = Math.max(fitted.z + fitted.depth / 2, court ? court.z + court.depth / 2 : -Infinity);
+  const shift = Math.max(0, block.z - block.depth / 2 + .5 - north) - Math.max(0, south - block.z - block.depth / 2 + .5);
+  fitted.z += shift;
+  if (court) { court.z += shift; fitted.court = Object.freeze(court); }
+  return fitted;
+}
+
 /** Seeded block kits deliberately leave service courts and continuous back
  * alleys. Landmarks replace complete blocks so they remain readable destinations. */
 function cityExpansion(): Collider[] {
@@ -186,7 +215,13 @@ function cityExpansion(): Collider[] {
       for (const obstacle of originalFootprints) {
         if (isNeighborhoodBuilding(obstacle) && !access.some(area => lotAreasOverlap(obstacle, area, 1)
           || !!obstacle.court && lotAreasOverlap(obstacle.court, area, .5))) result.push(obstacle);
-        else replacedLotFootprints.push(obstacle);
+        else {
+          const fitted = isNeighborhoodBuilding(obstacle) ? storeNeighbor(obstacle, block, shop) : undefined;
+          if (fitted) { result.push(fitted); authoredSiteFootprintIds.add(fitted.id); }
+          // Keep the original envelope in the design assignment so fitting one
+          // storefront cannot redesign addresses elsewhere in the city.
+          replacedLotFootprints.push(obstacle);
+        }
       }
     }
     if (business || hospital) {

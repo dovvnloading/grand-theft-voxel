@@ -263,7 +263,7 @@ export function walkTo(ped: NpcState, target: Vec2, speed: number, dt: number, s
       const probeScale=Math.min(1,length)/Math.max(.001,Math.hypot(x-ped.x,z-ped.z));
       const ahead={x:ped.x+(x-ped.x)*probeScale,z:ped.z+(z-ped.z)*probeScale};
       return cars.every(car=>!pointVehicleContact({x,z},.6,car) && !pointVehicleContact(ahead,.6,car));
-    },Math.min(1,length/speed));
+    },Math.min(1,length/speed),1.08,true);
     if (step) {
       ped.heading = turnBody(ped.heading, Math.atan2(step.x,-step.z), dt, 4.8);
       movePoint(ped,step.x,step.z,world);

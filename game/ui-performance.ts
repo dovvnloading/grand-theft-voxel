@@ -22,7 +22,10 @@ export const performanceDialog = `
   <div><dt>Frames over 33.3 / 50 ms</dt><dd id="performance-slow">—</dd></div>
   <div><dt>Frames sampled / pauses</dt><dd id="performance-samples">—</dd></div>
   <div><dt>Simulation time not advanced</dt><dd id="performance-dropped">—</dd></div>
+  <div><dt>Game frame work · mean / 95th percentile</dt><dd id="performance-work">—</dd></div>
+  <div><dt>Visible / focused samples</dt><dd id="performance-focus">—</dd></div>
  </dl>
+ <p id="performance-work-note" class="performance-explainer">Frame work measures time spent running the game and submitting its draw commands. It excludes asynchronous GPU execution and display presentation. Compare it with the frame interval above to distinguish game work from time waiting between callbacks.</p>
  <div class="performance-table-wrap"><table class="performance-table"><caption>Rendering load during the sample</caption><thead><tr><th scope="col">Resource</th><th scope="col">Start</th><th scope="col">End</th><th scope="col">Peak</th></tr></thead><tbody id="performance-resources"></tbody></table></div>
  <p class="fine-print">Geometry and texture counts are allocated rendering resources, not memory in bytes. This measures browser frame delivery, not GPU execution time or a hardware certification. Add your device and browser details when sharing the report.</p>
  <div class="performance-actions"><button id="capture-start" class="primary-button compact" data-action="capture-start">START CAPTURE & DRIVE ${sign('right')}</button><button id="capture-stop" class="text-button" data-action="capture-stop" hidden>STOP CAPTURE</button><button id="capture-export" class="text-button" data-action="capture-export" disabled>DOWNLOAD REPORT ${sign('save')}</button></div>
@@ -73,6 +76,9 @@ export function updatePerformanceView(root: HTMLElement, snapshot: Snapshot): vo
   text('performance-slow', metrics ? `${count(metrics.over33Ms)} / ${count(metrics.over50Ms)}` : '—');
   text('performance-samples', `${count(snapshot.sampleCount)} / ${count(snapshot.interruptions)}`);
   text('performance-dropped', metrics ? ms(metrics.droppedSimulationMs) : '—');
+  const work = metrics?.frameWork, context = metrics?.context;
+  text('performance-work', work ? `${ms(work.meanMs)} / ${ms(work.p95Ms)} · ${count(work.sampleCount)} samples` : 'Not recorded');
+  text('performance-focus', context ? `${count(context.visibleFrames)} visible / ${count(context.focusedFrames)} focused of ${count(context.sampleCount)}` : 'Not recorded');
   const labels = { calls: 'Draw calls / frame', triangles: 'Triangles / frame', geometries: 'Geometries', textures: 'Textures', entities: 'Vehicles' };
   const rows = Object.entries(labels).map(([key, label]) => {
     const stat = key as keyof typeof labels;
