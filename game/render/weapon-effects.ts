@@ -5,6 +5,8 @@ import type { Flight, GameEvent, GameState, Vec2, WeaponEffect } from '../core/t
 import { createWeaponModel, disposeWeaponModel, poseArsenalWeapon } from './weapon-models';
 import { ArsenalWeaponPresentation, type ArsenalWeaponPose } from './weapon-presentation';
 import { withWeaponEffectShape } from './weapon-effect-material';
+import { poseCharacterHeldWeapon, type WeaponSockets } from './weapon-grip';
+import { PROJECTILE_HEIGHT } from '../core/combat';
 
 type Particle = {
   x: number;
@@ -46,26 +48,11 @@ const temp = new THREE.Object3D(),
   v = new THREE.Vector3(),
   color = new THREE.Color(),
   up = new THREE.Vector3(0, 1, 0);
-const scale: Record<WeaponId, number> = {
-  kingfisher: 0.38,
-  switchback: 0.35,
-  coachlight: 0.34,
-  relay: 0.41,
-  'dead-letter': 0.42,
-  'roman-candle': 0.41,
-  'depth-charge': 0.32,
-  eventide: 0.42,
-};
-const gripX: Record<WeaponId, number> = {
-  kingfisher: -0.72,
-  switchback: -0.36,
-  coachlight: -0.68,
-  relay: -1.04,
-  'dead-letter': -0.92,
-  'roman-candle': -0.55,
-  'depth-charge': 0,
-  eventide: -0.72,
-};
+type LaunchOffset = { weapon: WeaponId; offset: THREE.Vector3; origin: THREE.Vector3; clearance: number };
+interface WeaponCoverClipper {
+  clipMuzzle(socket: THREE.Vector3, originX: number, originZ: number, originY: number, clearance: number): THREE.Vector3;
+  forwardClearance(origin: THREE.Vector3, dx: number, dz: number, range: number): number;
+}
 function batch(geo: THREE.BufferGeometry, material: THREE.Material, max: number): THREE.InstancedMesh {
   const mesh = new THREE.InstancedMesh(geo, material, max);
   mesh.name = 'weapon-fx';
@@ -165,6 +152,16 @@ export class WeaponEffects {
   private prop?: THREE.Group;
   private equipped?: WeaponId;
   private props = new Map<WeaponId, THREE.Group>();
+  private onFoot = false;
+  private handSockets: WeaponSockets = { grip: new THREE.Vector3(), support: null, muzzle: new THREE.Vector3() };
+  private supportPoint = new THREE.Vector3();
+  private supportBone?: THREE.Bone;
+  private supportInverseBind?: THREE.Matrix4;
+  private reloadPoint = new THREE.Vector3();
+  private reloadBone?: THREE.Bone;
+  private reloadInverseBind?: THREE.Matrix4;
+  private socketMatrix = new THREE.Matrix4();
+  private gripOffset = new THREE.Vector3();
   private particles: Particle[] = [];
   private beams: Beam[] = [];
   private stains: Stain[] = [];
@@ -203,13 +200,17 @@ export class WeaponEffects {
   private lamp = new THREE.PointLight(0xffb668, 0, 16, 2);
   private flash = 0;
   private flights = new Map<number, THREE.Group>();
+  private launchOffsets = new Map<number, LaunchOffset>();
   private spent = new Map<Flight['weapon'], THREE.Group[]>();
   private trailClock = 0;
   constructor(
     scene: THREE.Scene,
     private shade: (model: THREE.Object3D) => void,
+    private cover?: WeaponCoverClipper,
   ) {
     this.root.name = 'vesper-weapon-effects';
+    this.hand.name = 'street-weapon-mount';
+    this.hand.userData.weaponSockets = this.handSockets;
     this.marks.renderOrder = 1;
     this.pools.renderOrder = 2;
     this.fire.renderOrder = 3;
@@ -221,6 +222,38 @@ export class WeaponEffects {
     this.flareMesh.renderOrder = 5;
     this.root.add(this.hand, this.smoke, this.pools, this.marks, this.fire, this.chips, this.streaks, this.sparks, this.flareMesh, this.lamp);
     scene.add(this.root);
+  }
+  /** Apply the same physical hand contacts as catalog weapons after the body's action pose. */
+  poseHeld(model: THREE.Group, aimYaw = 0): void {
+    if (!this.onFoot || !this.hand.visible || !this.prop || this.currentPose.weapon === 'unarmed') return;
+    this.refreshHeldSockets();
+    poseCharacterHeldWeapon(model, this.hand, this.currentPose, aimYaw);
+  }
+  private refreshHeldSockets(): void {
+    if (!this.prop) return;
+    const sockets = this.prop.userData.weaponSockets as WeaponSockets;
+    this.prop.updateMatrix();
+    this.handSockets.grip.copy(sockets.grip).applyMatrix4(this.prop.matrix);
+    this.handSockets.muzzle.copy(sockets.muzzle).applyMatrix4(this.prop.matrix);
+    this.handSockets.support = sockets.support ? this.supportPoint.copy(sockets.support) : null;
+    this.handSockets.reload = sockets.reload ? this.reloadPoint.copy(sockets.reload) : undefined;
+    if (this.supportBone && this.supportInverseBind || this.reloadBone && this.reloadInverseBind)
+      this.prop.updateWorldMatrix(true, true);
+    if (this.handSockets.support) {
+      // Fore-end contacts follow the actual weighted joint, including break-open reloads.
+      if (this.supportBone && this.supportInverseBind) {
+        this.socketMatrix.copy(this.prop.matrixWorld).invert().multiply(this.supportBone.matrixWorld).multiply(this.supportInverseBind);
+        this.handSockets.support.applyMatrix4(this.socketMatrix);
+      }
+      this.handSockets.support.applyMatrix4(this.prop.matrix);
+    }
+    if (this.handSockets.reload) {
+      if (this.reloadBone && this.reloadInverseBind) {
+        this.socketMatrix.copy(this.prop.matrixWorld).invert().multiply(this.reloadBone.matrixWorld).multiply(this.reloadInverseBind);
+        this.handSockets.reload.applyMatrix4(this.socketMatrix);
+      }
+      this.handSockets.reload.applyMatrix4(this.prop.matrix);
+    }
   }
   configureQuality(quality: 'high' | 'low'): void {
     if (this.quality === quality) return;
@@ -268,19 +301,21 @@ export class WeaponEffects {
     this.lamp.intensity = strength;
   }
   /** The main arsenal shares the same transient lamp; it adds no shader light slot. */
-  combatLight(event: GameEvent, reducedFlashes: boolean): void {
+  combatLight(event: GameEvent, reducedFlashes: boolean, muzzle?: THREE.Vector3): void {
     if (reducedFlashes) { this.flash = 0; this.lamp.intensity = 0; return; }
     const shot = event.shot;
     if (shot && event.key !== 'weapon_tracer') {
       const weapon = COMBAT_WEAPONS[shot.weapon];
       if (!Number.isFinite(shot.fromX) || !Number.isFinite(shot.fromZ)) return;
       const quiet = weapon.noiseRadius < 40, electric = weapon.effect === 'stun';
-      this.light(shot.fromX, shot.fromY ?? 1.45, shot.fromZ, electric ? 0x83dbea : 0xffba72,
+      const anchor = muzzle && [muzzle.x, muzzle.y, muzzle.z].every(Number.isFinite) ? muzzle : undefined;
+      this.light(anchor?.x ?? shot.fromX, anchor?.y ?? shot.fromY ?? 1.45, anchor?.z ?? shot.fromZ, electric ? 0x83dbea : 0xffba72,
         quiet ? 1.2 : electric ? 8 : weapon.category === 'shotgun' ? 21 : weapon.category === 'precision' ? 24 : weapon.automatic ? 7 : 11);
     } else if (event.effect && Number.isFinite(event.x) && Number.isFinite(event.z)) {
       if (event.effect.kind === 'explosion') this.light(event.x!, (event.y ?? 0) + 1.8, event.z!, 0xffb36a, Math.min(110, event.effect.radius * 15));
       else if (event.effect.kind === 'launch' && COMBAT_WEAPONS[event.effect.weapon].mode === 'projectile') {
-        this.light(event.x!, 1.4, event.z!, 0xffb76e, 24);
+        const anchor = muzzle && [muzzle.x, muzzle.y, muzzle.z].every(Number.isFinite) ? muzzle : undefined;
+        this.light(anchor?.x ?? event.x!, anchor?.y ?? 1.4, anchor?.z ?? event.z!, 0xffb76e, 24);
       }
     }
   }
@@ -401,7 +436,7 @@ export class WeaponEffects {
     }
     this.trimParticles();
   }
-  event(e: GameEvent, drive: boolean, reducedMotion: boolean, reducedFlashes: boolean): void {
+  event(e: GameEvent, drive: boolean, reducedMotion: boolean, reducedFlashes: boolean, muzzleAnchor?: THREE.Vector3): void {
     const fx = e.weaponFx;
     if (e.x === undefined || e.z === undefined) return;
     if (e.key === 'weapon_wound') {
@@ -421,12 +456,35 @@ export class WeaponEffects {
         clearance = (fx.traces ?? []).reduce((nearest, ray) =>
           Math.hypot(ray.from.x - at.x, ray.from.z - at.z) < .05
             ? Math.min(nearest, Math.hypot(ray.to.x - at.x, ray.to.z - at.z)) : nearest,
-        Number.isFinite(fx.muzzleClearance) ? Math.max(0, fx.muzzleClearance!) : Infinity),
-        reach = Math.min(drive ? 1.38 : id === 'depth-charge' ? .42 : 1.04, clearance * .45);
-      const y = drive ? 1.18 : 1.22,
-        muzzle = new THREE.Vector3(at.x + dx * reach, y, at.z + dz * reach);
+        Number.isFinite(fx.muzzleClearance) ? Math.max(0, fx.muzzleClearance!) : Infinity);
+      let reach = Math.min(drive ? 1.38 : id === 'depth-charge' ? .42 : 1.04, clearance * .45);
+      const muzzle = new THREE.Vector3(at.x + dx * reach, drive ? 1.18 : 1.22, at.z + dz * reach);
+      let attachedMuzzle = false;
+      if (muzzleAnchor && [muzzleAnchor.x, muzzleAnchor.y, muzzleAnchor.z].every(Number.isFinite)) {
+        const mx = muzzleAnchor.x - at.x, mz = muzzleAnchor.z - at.z;
+        const forward = mx * dx + mz * dz;
+        if (forward >= 0 && this.cover) {
+          const originY = fx.traces?.find(ray => Math.hypot(ray.from.x - at.x, ray.from.z - at.z) < .05)?.from.y
+            ?? (id === 'roman-candle' ? PROJECTILE_HEIGHT : 1.05);
+          muzzle.copy(this.cover.clipMuzzle(muzzleAnchor, at.x, at.z, originY, clearance));
+          reach = Math.max(0, (muzzle.x - at.x) * dx + (muzzle.z - at.z) * dz); attachedMuzzle = true;
+        } else if (forward >= 0 && Math.hypot(mx, mz) <= Math.max(0, clearance - .025)) {
+          muzzle.copy(muzzleAnchor); reach = forward; attachedMuzzle = true;
+        } else {
+          // A barrel can visually enter a nearby wall. Keep the flash on the
+          // authoritative ray before that contact rather than lighting its far side.
+          muzzle.y = muzzleAnchor.y;
+        }
+      }
+      const y = muzzle.y;
+      if (attachedMuzzle && Number.isSafeInteger(fx.projectileId) && this.launchOffsets.size < 24) {
+        const origin = new THREE.Vector3(at.x, id === 'roman-candle' ? PROJECTILE_HEIGHT : 1.1, at.z);
+        this.launchOffsets.set(fx.projectileId!, { weapon: id, origin, clearance,
+          offset: muzzle.clone().sub(origin).clampLength(0, 1.5) });
+      }
       if (id !== 'depth-charge') {
-        const length = Math.max(0, Math.min(clearance - reach, id === 'coachlight' ? 1.3 : id === 'roman-candle' ? .9 : .72));
+        const requestedLength = Math.max(0, Math.min(clearance - reach, id === 'coachlight' ? 1.3 : id === 'roman-candle' ? .9 : .72));
+        const length = this.cover ? this.cover.forwardClearance(muzzle, dx, dz, requestedLength) : requestedLength;
         if (length > .005 && !reducedFlashes && id !== 'dead-letter' && id !== 'eventide') {
           const heading = Math.atan2(dx, dz), width = id === 'coachlight' ? .68 : id === 'roman-candle' ? .48 : .32;
           this.flare(muzzle.x + dx * length * .5, y, muzzle.z + dz * length * .5,
@@ -436,18 +494,27 @@ export class WeaponEffects {
           this.flare(muzzle.x + dx * length * .45, y, muzzle.z + dz * length * .45,
             heading, width * 1.8, width * 1.3, length * .82, .09, tint, 1, .2);
         } else if (id === 'eventide' && !reducedFlashes) {
-          this.flare(muzzle.x, y, muzzle.z, 0, 1.2, .035, 1.2, .18, 0x8dcbdc, 3, .7);
+          let radius = Math.min(.6, Math.max(0, clearance - reach));
+          if (this.cover) for (const [x, z] of [[dx, dz], [-dx, -dz], [-dz, dx], [dz, -dx]])
+            radius = Math.min(radius, this.cover.forwardClearance(muzzle, x, z, radius));
+          const diameter = radius * 2;
+          if (diameter > .01) this.flare(muzzle.x, y, muzzle.z, 0, diameter, .035, diameter, .18, 0x8dcbdc, 3, .7);
         }
         if (!reducedFlashes) this.spray(muzzle.x, muzzle.y, muzzle.z, Math.round((id === 'dead-letter' ? 3 : 2) * n), tint, 2.7);
         if (['kingfisher', 'switchback', 'coachlight', 'roman-candle'].includes(id)) {
           this.spray(muzzle.x, y, muzzle.z, Math.round((id === 'coachlight' ? 4 : 2) * n), 0x8b8277, .7, true);
         }
-        if (id === 'kingfisher' || id === 'switchback' || id === 'coachlight') {
-          const offset = drive ? 0.9 : 0.32;
+        // Break-action shells stay in their chambers until the breech opens.
+        if (id === 'kingfisher' || id === 'switchback') {
+          const prop = this.props.get(id), sockets = prop?.userData.weaponSockets as WeaponSockets | undefined;
+          const port = sockets ? sockets.grip.distanceTo(sockets.muzzle) * prop!.userData.carryScale * .6 : .2;
+          let eject = new THREE.Vector3(muzzle.x - dx * port + Math.cos(angle) * .045, y - .025,
+            muzzle.z - dz * port + Math.sin(angle) * .045);
+          if (this.cover) eject = this.cover.clipMuzzle(eject, at.x, at.z, y, clearance);
           this.particles.push({
-            x: at.x + Math.cos(angle) * offset,
-            y,
-            z: at.z + Math.sin(angle) * offset,
+            x: eject.x,
+            y: eject.y,
+            z: eject.z,
             vx: Math.cos(angle) * 2.4,
             vy: 2.7,
             vz: Math.sin(angle) * 2.4,
@@ -470,7 +537,7 @@ export class WeaponEffects {
         const tracedFromY = t.from.y === undefined ? y : t.from.y + ((t.to.y ?? t.from.y) - t.from.y) * offset / Math.max(.001, len);
         const from =
           i === 0 || id !== 'relay'
-            ? new THREE.Vector3(t.from.x + dx * offset, tracedFromY, t.from.z + dz * offset)
+            ? attachedMuzzle ? muzzle.clone() : new THREE.Vector3(t.from.x + dx * offset, tracedFromY, t.from.z + dz * offset)
             : new THREE.Vector3(t.from.x, t.from.y ?? 1.04, t.from.z);
         const to = new THREE.Vector3(t.to.x, t.to.y ?? 1.04, t.to.z);
         if (id === 'relay') {
@@ -507,6 +574,11 @@ export class WeaponEffects {
     } else if (fx.kind !== 'reload') this.spray(at.x, (at.y ?? 0) + 0.45, at.z, Math.round(6 * n), 0x827a6c, 2.9, false, true);
   }
   update(s: GameState, body: THREE.Vector3, dt: number, title: boolean, reducedMotion: boolean, reducedFlashes: boolean): void {
+    this.updateHeld(s, body, dt, title, reducedMotion, reducedFlashes);
+    this.updateEffects(s, dt, title, reducedMotion, reducedFlashes);
+  }
+  /** Sample the hand before the character pose; effects are flushed after the grip is solved. */
+  updateHeld(s: GameState, body: THREE.Vector3, dt: number, title: boolean, reducedMotion: boolean, reducedFlashes: boolean): void {
     dt = Number.isFinite(dt) ? Math.max(0, Math.min(.1, dt)) : 0;
     const id = s.arsenal.equipped,
       drive = !!s.player.vehicleId;
@@ -516,10 +588,12 @@ export class WeaponEffects {
       && id !== 'unarmed' && (!drive || !!WEAPONS[id].oneHanded);
     this.currentPose = this.presentation.update({ equipped: visible ? id : 'unarmed', shotSerial: s.arsenal.shots,
       reloadProgress: id !== 'unarmed' && s.arsenal.reloadLeft > 0 ? 1 - s.arsenal.reloadLeft / WEAPONS[id].refill : null,
+      aimBlend: s.arsenal.aimBlend, discharging: s.arsenal.kick > 0,
       dt, time: s.time, movement: !drive && s.player.moving ? 1 : 0,
       gaitPhase: s.time * (s.foot.sneaking ? 6 : s.player.sprinting ? 16 : 10), sprinting: s.player.sprinting, reducedMotion });
     const pose = this.currentPose;
     this.hand.visible = visible;
+    this.onFoot = visible && !drive;
     if (visible) {
       if (id !== this.equipped) {
         this.prop?.removeFromParent();
@@ -527,32 +601,56 @@ export class WeaponEffects {
         if (!this.prop) { this.prop = createWeaponModel(id); this.shade(this.prop); this.props.set(id, this.prop); }
         this.hand.add(this.prop);
         this.equipped = id;
-        this.prop.scale.setScalar(scale[id]);
-        this.prop.rotation.y = Math.PI / 2;
-        this.prop.position.set(0, 0, gripX[id] * scale[id]);
+        this.prop.scale.setScalar(this.prop.userData.carryScale);
+        this.prop.rotation.set(0, Math.PI / 2, 0);
+        this.prop.position.set(0, 0, 0);
+        const sockets = this.prop.userData.weaponSockets as WeaponSockets;
+        this.supportBone = sockets.supportJoint ? this.prop.getObjectByName(sockets.supportJoint) as THREE.Bone : undefined;
+        this.reloadBone = sockets.reloadJoint ? this.prop.getObjectByName(sockets.reloadJoint) as THREE.Bone : undefined;
+        this.supportInverseBind = this.reloadInverseBind = undefined;
+        if (this.supportBone || this.reloadBone) this.prop.traverse(object => {
+          if (!(object instanceof THREE.SkinnedMesh)) return;
+          const supportIndex = this.supportBone ? object.skeleton.bones.indexOf(this.supportBone) : -1;
+          const reloadIndex = this.reloadBone ? object.skeleton.bones.indexOf(this.reloadBone) : -1;
+          if (supportIndex >= 0) this.supportInverseBind = object.skeleton.boneInverses[supportIndex];
+          if (reloadIndex >= 0) this.reloadInverseBind = object.skeleton.boneInverses[reloadIndex];
+        });
       }
-      const a = Math.atan2(s.foot.aimX, -s.foot.aimZ),
-        x = Math.sin(a),
-        z = -Math.cos(a),
-        kick = pose.recoil,
-        draw = 1 - pose.equip,
-        side = (drive ? .71 : .35) + pose.swayX;
       poseArsenalWeapon(this.prop!, pose);
-      this.hand.position.set(
-        body.x + Math.cos(a) * side + x * (drive ? .48 : .44),
-        (drive ? 1.3 : 1.18 - (s.foot.sneaking ? .18 : 0)) + pose.swayY - draw * .3 - pose.reload * .08,
-        body.z + Math.sin(a) * side + z * (drive ? .48 : .44),
-      );
-      this.hand.rotation.set(kick * (pose.grip === 'heavy' ? .065 : .12) - pose.reload * .57 + draw * .72
-        - (id === 'depth-charge' ? pose.action * .8 : 0), -a,
-        pose.roll + kick * .035 - pose.reload * (pose.mechanism === 'break' ? .24 : .13), 'YXZ');
-      this.hand.position.x -= x * kick * 0.12;
-      this.hand.position.z -= z * kick * 0.12;
-      if (s.foot.dodgeTimer > 0) this.hand.visible = false;
+      if (drive) {
+        // On-foot body shaping may preserve an affine grip matrix explicitly.
+        // Drive-by placement is world-authored and must resume ordinary updates.
+        this.hand.matrixAutoUpdate = true;
+        const a = Math.atan2(s.foot.aimX, -s.foot.aimZ),
+          x = Math.sin(a),
+          z = -Math.cos(a),
+          kick = pose.recoil,
+          draw = 1 - pose.equip,
+          side = .71 + pose.swayX;
+        this.hand.scale.setScalar(1);
+        this.refreshHeldSockets();
+        this.hand.position.set(
+          body.x + Math.cos(a) * side + x * .48,
+          1.3 + pose.swayY - draw * .3 - pose.reload * .08,
+          body.z + Math.sin(a) * side + z * .48,
+        );
+        this.hand.rotation.set(kick * .12 - pose.reload * .57 + draw * .72, -a,
+          pose.roll + kick * .035 - pose.reload * .13, 'YXZ');
+        this.hand.position.x -= x * kick * 0.12;
+        this.hand.position.z -= z * kick * 0.12;
+        this.gripOffset.copy(this.handSockets.grip).applyQuaternion(this.hand.quaternion);
+        this.hand.position.sub(this.gripOffset);
+      }
     }
+  }
+  /** Advance effect lifetimes and upload batches once, after this frame's shot events. */
+  updateEffects(s: GameState, dt: number, title: boolean, reducedMotion: boolean, reducedFlashes: boolean): void {
+    dt = Number.isFinite(dt) ? Math.max(0, Math.min(.1, dt)) : 0;
     this.trailClock += dt;
     const trail = this.trailClock >= .035;
     if (trail) this.trailClock %= .035;
+    for (const key of this.launchOffsets.keys())
+      if (!s.arsenal.flights.some(f => f.id === key)) this.launchOffsets.delete(key);
     for (const [key, mesh] of this.flights)
       if (!s.arsenal.flights.some((f) => f.id === key)) {
         const id = mesh.name as Flight['weapon'],
@@ -577,6 +675,20 @@ export class WeaponEffects {
         this.flights.set(f.id, mesh);
       }
       mesh.position.set(f.x, f.y, f.z);
+      const launch = this.launchOffsets.get(f.id);
+      if (launch) {
+        if (launch.weapon !== f.weapon || f.age >= .1 || f.phase !== 'flying' || f.bounces > 0) this.launchOffsets.delete(f.id);
+        else {
+          // Only presentation bridges the hand socket to the physical flight.
+          // Converge in 100 ms and stop leading at the authoritative near-cover contact.
+          mesh.position.addScaledVector(launch.offset, Math.max(0, 1 - f.age / .1));
+          const reach = Math.hypot(mesh.position.x - launch.origin.x, mesh.position.z - launch.origin.z);
+          const limit = Math.max(0, launch.clearance - .025, Math.hypot(f.x - launch.origin.x, f.z - launch.origin.z));
+          if (reach > limit) mesh.position.lerp(launch.origin, 1 - limit / reach);
+          if (this.cover) mesh.position.copy(this.cover.clipMuzzle(mesh.position, f.x, f.z, f.y, Infinity));
+        }
+      }
+      const x = mesh.position.x, y = mesh.position.y, z = mesh.position.z;
       const verticalSpeed = f.vy ?? 0, totalSpeed = f.speed ?? 28;
       const pitch = f.weapon === 'roman-candle' ? Math.atan2(verticalSpeed, Math.sqrt(Math.max(0, totalSpeed * totalSpeed - verticalSpeed * verticalSpeed))) : 0;
       const yaw = f.weapon === 'dead-letter' || f.phase === 'well' ? reducedMotion ? 0 : f.age * 9 : -Math.atan2(f.dx, -f.dz);
@@ -590,19 +702,19 @@ export class WeaponEffects {
           const dx = f.dx * Math.cos(pitch), dy = Math.sin(pitch), dz = f.dz * Math.cos(pitch);
           if (!reducedFlashes) {
             const heading = Math.atan2(-f.dx, -f.dz);
-            this.flare(f.x - dx * .82, f.y - dy * .82, f.z - dz * .82, heading, .36, .34, .88, .078, 0xffb456, 1, .9, pitch);
-            this.flare(f.x - dx * .53, f.y - dy * .53, f.z - dz * .53, heading, .14, .14, .3, .06, 0xffedc1, 1, 1.5, pitch);
+            this.flare(x - dx * .82, y - dy * .82, z - dz * .82, heading, .36, .34, .88, .078, 0xffb456, 1, .9, pitch);
+            this.flare(x - dx * .53, y - dy * .53, z - dz * .53, heading, .14, .14, .3, .06, 0xffedc1, 1, 1.5, pitch);
           }
           if (!reducedMotion) for (let i = 0; i < 2; i++) {
             const jitter = (Math.random() - .5) * .12;
-            this.particles.push({ x: f.x - dx * (.45 + i * .3), y: f.y - dy * (.45 + i * .3), z: f.z - dz * (.45 + i * .3),
+            this.particles.push({ x: x - dx * (.45 + i * .3), y: y - dy * (.45 + i * .3), z: z - dz * (.45 + i * .3),
               vx: -dx * .9 - f.dz * jitter, vy: .36 - dy * .9, vz: -dz * .9 + f.dx * jitter,
               size: .19 + Math.random() * .08, age: 0, life: 1.05, color: i ? 0xa5aaa1 : 0x858f88,
               smoke: true, spin: f.age * 7, drag: 1.6 });
           }
           this.trimParticles();
         } else if (f.phase === 'flying' && f.weapon === 'dead-letter' && !reducedFlashes) {
-          this.line(new THREE.Vector3(f.x, f.y, f.z), new THREE.Vector3(f.x - f.dx * .65, f.y, f.z - f.dz * .65), .035, .09, 0xa3c4c1);
+          this.line(new THREE.Vector3(x, y, z), new THREE.Vector3(x - f.dx * .65, y, z - f.dz * .65), .035, .09, 0xa3c4c1);
         }
       }
     }
@@ -732,12 +844,15 @@ export class WeaponEffects {
     this.glows = [];
     this.flares = [];
     this.presentation.reset();
+    this.onFoot = false;
+    this.hand.visible = false;
     this.currentPose = this.presentation.update({ equipped: 'unarmed', shotSerial: 0, reloadProgress: null, dt: 0, time: 0 });
     this.trailClock = 0;
     this.flash = 0;
     this.lamp.intensity = 0;
     for (const g of this.flights.values()) disposeWeaponModel(g);
     this.flights.clear();
+    this.launchOffsets.clear();
     this.draw(0);
   }
   dispose(): void {

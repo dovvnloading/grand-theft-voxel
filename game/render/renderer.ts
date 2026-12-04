@@ -145,6 +145,8 @@ export class GameRenderer {
   private playerStride = 0;
   private playerGait = 0;
   private weaponPresentation = new WeaponPresentation();
+  private pendingPresentationEvents: ({ kind: 'combat'; event: GameEvent }
+    | { kind: 'street'; event: GameEvent; inVehicle: boolean })[] = [];
   private focus = new THREE.Vector3(-8, 0, 20);
   private desiredFocus = new THREE.Vector3();
   private projected = new THREE.Vector3();
@@ -232,7 +234,10 @@ export class GameRenderer {
     this.vehicleEffects = new VehicleEffects(this.scene, WORLD);
     this.helicopterEffects = new HelicopterEffects(this.scene);
     this.scene.add(this.player);
-    this.weapons = new WeaponEffects(this.scene, model => this.lighting.apply(model));
+    this.weapons = new WeaponEffects(this.scene, model => this.lighting.apply(model), {
+      clipMuzzle: (socket, x, z, y, clearance) => this.violenceEffects.clipMuzzle(socket, x, z, y, clearance),
+      forwardClearance: (origin, dx, dz, range) => this.violenceEffects.weaponForwardClearance(origin, dx, dz, range),
+    });
 
     this.composer = new EffectComposer(this.renderer);
     for (const target of [this.composer.renderTarget1, this.composer.renderTarget2]) {
@@ -560,6 +565,7 @@ export class GameRenderer {
     this.shake = 0;
     this.violenceEffects.clear(); this.vehicleEffects.clear(); this.particlePool.length = 0;
     this.weaponPresentation.reset();
+    this.pendingPresentationEvents.length = 0;
     this.playerStride = 0; this.playerGait = 0;
     poseCharacter(this.player, 0, 0);
     this.updateCamera();
@@ -630,7 +636,8 @@ export class GameRenderer {
     for (let i = 0; i < Math.min(22, 4 + force); i++) this.spawnParticle(x, z, .4, 0xe4af6a, .7, .12 + Math.random() * .15, 3.5);
   }
   weaponEvent(event:GameEvent,inVehicle:boolean):void {
-    this.weapons.event(event,inVehicle,this.reducedMotion,this.reducedFlashes);
+    if (this.pendingPresentationEvents.length >= 512) this.pendingPresentationEvents.shift();
+    this.pendingPresentationEvents.push({ kind: 'street', event, inVehicle });
     // Crowd panic comes from the simulation's gunfire report; this is camera feedback only.
     if (event.weaponFx?.kind === 'blast' && !this.reducedMotion) {
       const distance = Math.hypot((event.x ?? this.focus.x) - this.focus.x, (event.z ?? this.focus.z) - this.focus.z);
@@ -660,10 +667,8 @@ export class GameRenderer {
   }
 
   combatEvent(event: GameEvent): void {
-    this.violenceEffects.configure({ bloodIntensity: this.bloodIntensity, quality: this.quality,
-      reducedMotion: this.reducedMotion, reducedFlashes: this.reducedFlashes });
-    this.violenceEffects.event(event);
-    this.weapons.combatLight(event, this.reducedFlashes);
+    if (this.pendingPresentationEvents.length >= 512) this.pendingPresentationEvents.shift();
+    this.pendingPresentationEvents.push({ kind: 'combat', event });
     this.vehicleEffects.configure({ quality: this.quality, reducedMotion: this.reducedMotion, reducedFlashes: this.reducedFlashes });
     this.vehicleEffects.event(event);
     if (this.reducedMotion) return;
@@ -876,7 +881,11 @@ export class GameRenderer {
     poseCharacter(this.player, this.playerStride, this.playerGait, state.player.sprinting);
     const displayedPosition = vehicle ? this.actors.get(vehicle.id)!.position : this.player.position;
     // Sample the held street weapon first so arms and its moving mechanism share one pose.
-    this.weapons.update(state,displayedPosition,dt,titleMode,this.reducedMotion,this.reducedFlashes);
+    this.weapons.updateHeld(state,displayedPosition,dt,titleMode,this.reducedMotion,this.reducedFlashes);
+    this.player.userData.weaponPresentedId = undefined;
+    const aimHeading = Math.atan2(state.foot.aimX, -state.foot.aimZ);
+    const weaponYaw = angleLerp(0, -aimHeading - this.player.rotation.y, 1);
+    const playerStunned = state.combat.statuses.some(status => status.targetKind === 'player' && status.kind === 'stun');
     // Exactly one arsenal is drawn at a time; each poses its own weapon.
     const inCustody = state.recoveryReason === 'arrested' || state.recoveryReason === 'taken';
     const arsenalWeapon = inCustody ? 'unarmed' : state.arsenal.equipped;
@@ -887,8 +896,9 @@ export class GameRenderer {
     if (arsenalWeapon !== 'unarmed') {
       const pose = this.weapons.currentPose;
       poseCharacterAction(this.player, { strike: state.foot.attackTimer / .22, dodge: state.foot.dodgeTimer / .24, sneaking: state.foot.sneaking, downed: state.player.health <= 0,
-        armed: true, oneHanded: ARSENAL_WEAPONS[arsenalWeapon].oneHanded || arsenalWeapon === 'depth-charge', recoil: pose.recoil, reloading: state.arsenal.reloadLeft > 0, weaponPose: pose });
+        stunned: playerStunned, armed: true, oneHanded: ARSENAL_WEAPONS[arsenalWeapon].oneHanded || arsenalWeapon === 'depth-charge', recoil: pose.recoil, reloading: state.arsenal.reloadLeft > 0, weaponPose: pose });
       poseCharacterWeapon(this.player, 'unarmed', 0, false, 0);
+      this.weapons.poseHeld(this.player, weaponYaw);
       // The catalog hand is empty while a street weapon is out; drawing it again plays its equip.
       this.weaponPresentation.update({ equipped: 'unarmed', shotSerial: state.combat.shotSerial, reloadProgress: null, dt, time, reducedMotion: this.reducedMotion });
     } else {
@@ -896,20 +906,39 @@ export class GameRenderer {
       const detailed = isDetailedWeapon(equipped);
       const reloading = equipped !== 'unarmed' && state.combat.reloadTimer > 0;
       const pose = this.weaponPresentation.update({
-        equipped, shotSerial: state.combat.shotSerial,
+        equipped, shotSerial: state.combat.shotSerial, discharging: state.combat.muzzleTimer > 0, aimBlend: state.combat.aimBlend,
         reloadProgress: reloading && equipment && equipment.reloadTime > 0 ? 1 - state.combat.reloadTimer / equipment.reloadTime : null,
         dt, time, movement: this.playerGait, gaitPhase: this.playerStride,
         sprinting: state.player.sprinting, reducedMotion: this.reducedMotion,
       });
       const recoil = detailed ? pose.recoil : this.reducedMotion ? 0 : state.combat.muzzleTimer / .09;
-      const playerStunned = state.combat.statuses.some(status => status.targetKind === 'player' && status.kind === 'stun');
       poseCharacterAction(this.player, { stunned: playerStunned, strike: armed ? 0 : state.foot.attackTimer / .22, dodge: state.foot.dodgeTimer / .24,
         sneaking: state.foot.sneaking, downed: state.player.health <= 0, subdued: inCustody, armed, recoil, reloading, weaponMode: equipment?.mode, equipmentAction, weaponPose: detailed ? pose : undefined });
-      poseCharacterWeapon(this.player, equipped, recoil, reloading, detailed ? pose : equipmentAction);
+      poseCharacterWeapon(this.player, equipped, recoil, reloading, detailed ? pose : equipmentAction, weaponYaw);
     }
     if (!titleMode && !vehicle && !armed && !inCustody && state.holdups.active)
       poseHoldupPlayer(this.player, state.holdups.active.elapsed);
-    const aimHeading = Math.atan2(state.foot.aimX, -state.foot.aimZ);
+    // Consume receipts after the current hands and barrel are posed, in event order.
+    const muzzle = this.player.userData.weaponMuzzle as THREE.Vector3 | undefined;
+    const presented = this.player.userData.weaponPresentedId as string | undefined;
+    this.violenceEffects.configure({ bloodIntensity: this.bloodIntensity, quality: this.quality,
+      reducedMotion: this.reducedMotion, reducedFlashes: this.reducedFlashes });
+    for (const receipt of this.pendingPresentationEvents) {
+      const event = receipt.event;
+      if (receipt.kind === 'street') {
+        const anchor = !receipt.inVehicle && event.weaponFx?.weapon === presented ? muzzle : undefined;
+        this.weapons.event(event, receipt.inVehicle, this.reducedMotion, this.reducedFlashes, anchor);
+      } else {
+        const playerShot = event.shot?.instigatorId === 'player' && event.shot.weapon === presented;
+        const playerLaunch = event.effect?.kind === 'launch' && event.effect.instigatorId === 'player'
+          && event.effect.weapon === presented;
+        const anchor = playerShot || playerLaunch ? muzzle : undefined;
+        const visual = this.violenceEffects.event(event, anchor);
+        this.weapons.combatLight(event, this.reducedFlashes, visual);
+      }
+    }
+    this.pendingPresentationEvents.length = 0;
+    this.weapons.updateEffects(state, dt, titleMode, this.reducedMotion, this.reducedFlashes);
     this.strikeArc.visible = !vehicle && !titleMode && ((!armed && state.foot.attackTimer > 0) || equipment?.mode === 'melee' && state.combat.actionTimer > 0);
     this.strikeArc.scale.setScalar(equipment?.mode === 'melee' ? Math.min(1.35, equipment.range / 2.2) : 1);
     this.strikeArc.position.set(displayedPosition.x, .29, displayedPosition.z); this.strikeArc.rotation.z = -aimHeading;

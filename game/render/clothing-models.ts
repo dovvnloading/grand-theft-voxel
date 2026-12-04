@@ -47,8 +47,13 @@ export function applyBodyShape(model: THREE.Group, value: number): void {
     if (!(mesh instanceof THREE.SkinnedMesh)) return;
     const bones = mesh.skeleton.bones;
     fit = { amount: NaN, mesh, positions: new Float32Array(mesh.geometry.getAttribute('position').array),
-      shoulders: bones.filter(bone => bone.name === 'left-arm' || bone.name === 'right-arm')
-        .map(bone => ({ x: bone.position.x, joint: bones.indexOf(bone) })),
+      shoulders: bones.flatMap((bone, joint) => {
+        let shoulder: THREE.Object3D | null = bone;
+        while (shoulder && shoulder.name !== 'left-arm' && shoulder.name !== 'right-arm') shoulder = shoulder.parent;
+        // Forearms and hands inherit shoulder tailoring coordinates rather
+        // than being mistaken for torso vertices when body shape changes.
+        return shoulder ? [{ x: shoulder.position.x, joint }] : [];
+      }),
       hips: bones.filter(bone => bone.name === 'left-leg' || bone.name === 'right-leg')
         .map(bone => ({ x: bone.position.x, joint: bones.indexOf(bone) })) };
     bodyFits.set(model, fit);
