@@ -1,3 +1,5 @@
+import { chapterNumber } from './regions/chapter';
+import { REGIONS,GATEWAYS,stageForChapter } from './regions/world';
 import { interfaceArt, signCell, type Sign } from './ui-art';
 import { COUNTY, COUNTY_EDGE, COUNTY_END, COUNTY_ROADS, COUNTY_BUILDINGS, EAST_BANK, countyOpen } from './bellwether';
 import { COUNTY_HAMLETS, DRAINS, FIELD_PARCELS, POOLS, poolBank, tidalEdge } from './county-land';
@@ -6,7 +8,7 @@ import { WORLD, type WorldPoint } from './world';
 import { activePosition } from './core/simulation';
 import type { GameState } from './core/types';
 import { CITY_DISTRICTS } from './city-content';
-import { CITY_CONTRACTS, CITY_SERVICES, CITY_FINDS } from './city-activities';
+import { contractsForStage, CITY_SERVICES, CITY_FINDS } from './city-activities';
 import { CAMPAIGN_LOCATIONS } from './campaign-content';
 import { M03_ENCOUNTER } from './m03-content';
 import { SUPPLY_SITES, siteOffer } from './supplies';
@@ -63,8 +65,10 @@ export function drawMap(canvas: HTMLCanvasElement, state: GameState, route: Worl
   const bounds = WORLD.bounds, worldWidth = bounds.maxX - bounds.minX, worldDepth = bounds.maxZ - bounds.minZ;
   const p = activePosition(state), span = state.player.vehicleId ? 160 : 76;
   const pass=countyOpen(state), east=pass?COUNTY_END:bounds.maxX;
-  const scale = full ? Math.min(w / (east-bounds.minX + 50), h / (worldDepth + 70)) : Math.min(w, h) / span;
-  const cx = full ? (bounds.minX + east) / 2 : p.x, cz = full ? (bounds.minZ + bounds.maxZ) / 2 : p.z;
+  const regions=REGIONS.slice(0,stageForChapter(chapterNumber(state.regional)));
+  const north=Math.min(bounds.minZ,...regions.map(r=>r.bounds.minZ)),south=Math.max(bounds.maxZ,...regions.map(r=>r.bounds.maxZ)),right=Math.max(east,...regions.map(r=>r.bounds.maxX));
+  const scale = full ? Math.min(w / (right-bounds.minX + 50), h / (south-north + 70)) : Math.min(w, h) / span;
+  const cx = full ? (bounds.minX + right) / 2 : p.x, cz = full ? (north + south) / 2 : p.z;
   const x = (v: number) => w / 2 + (v - cx) * scale, z = (v: number) => h / 2 + (v - cz) * scale;
   ctx.fillStyle = '#1e1e21'; ctx.fillRect(0, 0, w, h);
   ctx.fillStyle = '#2e2e31'; ctx.fillRect(0, z(bounds.maxZ + 1), w, h);
@@ -123,6 +127,14 @@ export function drawMap(canvas: HTMLCanvasElement, state: GameState, route: Worl
     const car=state.vehicles.find(v=>v.id===state.county.parked?.id);
     if (car) mapSign('car', x(car.x), z(car.z), 17);
   }
+  for(const r of regions){
+    const b=r.bounds;if(!full&&(p.x<b.minX-span||p.x>b.maxX+span||p.z<b.minZ-span||p.z>b.maxZ+span))continue;
+    ctx.fillStyle=r.id==='upper'?'#444a40':r.id==='saltmere'?'#4d524f':'#45464a';ctx.fillRect(x(b.minX),z(b.minZ),(b.maxX-b.minX)*scale,(b.maxZ-b.minZ)*scale);
+    for(const road of r.roads){ctx.strokeStyle=road.surface==='gravel'?'#8d8877':'#a1a4a0';ctx.lineWidth=Math.max(.75,road.width*scale);ctx.beginPath();road.nodes.forEach((pt,i)=>i?ctx.lineTo(x(pt.x),z(pt.z)):ctx.moveTo(x(pt.x),z(pt.z)));ctx.stroke();}
+    if(!full)for(const lot of r.lots){if(Math.abs(lot.x-p.x)>span||Math.abs(lot.z-p.z)>span)continue;ctx.fillStyle=lot.sign?'#827e71':'#606163';ctx.fillRect(x(lot.x-lot.width/2),z(lot.z-lot.depth/2),lot.width*scale,lot.depth*scale);}
+    if(full){ctx.font='bold '+Math.max(10,11*symbolScale)+'px sans-serif';ctx.textAlign='center';ctx.fillStyle='#ece4d2';ctx.fillText(r.name.toUpperCase(),x((b.minX+b.maxX)/2),z((b.minZ+b.maxZ)/2));ctx.textAlign='left';}
+  }
+  for(const gate of GATEWAYS.filter(g=>regions.some(r=>r.id===g.region))){ctx.lineWidth=Math.max(1,gate.road.width*scale);ctx.strokeStyle='#d3be8e';ctx.beginPath();gate.road.nodes.forEach((p,i)=>i?ctx.lineTo(x(p.x),z(p.z)):ctx.moveTo(x(p.x),z(p.z)));ctx.stroke();}
   if (state.campaign.stage === 'm02_choice') {
     const receiving = CAMPAIGN_LOCATIONS.cargoDropoff;
     ctx.save(); ctx.translate(x(receiving.x), z(receiving.z));
@@ -170,7 +182,7 @@ export function drawMap(canvas: HTMLCanvasElement, state: GameState, route: Worl
     }
   }
   // Real pickup and service coordinates are shared with interaction and persistence.
-  for (const job of CITY_CONTRACTS) {
+  for (const job of contractsForStage(regions.length)) {
     const selected = state.city?.active?.contractId === job.id;
     if (!full && Math.hypot(job.start.x - p.x, job.start.z - p.z) > span) continue;
     mapSign('cash', x(job.start.x), z(job.start.z), selected ? 22 : 16, selected ? '#ff98af' : '#dbdbde');

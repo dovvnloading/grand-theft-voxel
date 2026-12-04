@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import type { GameState, Vec2 } from '../core/types';
 import { storyView } from '../core/people-like-us';
+import { regionalView } from '../core/regional-campaign';
 import { highView } from '../core/high-water';
 import { rateView } from '../core/retaliation-rate';
 import { nightView } from '../core/night-work';
@@ -369,7 +370,7 @@ export function createNightProps(scene: THREE.Scene, story = false) {
       const chapter = story && !title ? storyView(state) : null;
       const dock = story && !title ? rateView(state) : null;
       const high=story && !title ? highView(state):null;
-      const encounter = high ?? (dock && chapter ? {...dock, props:[...dock.props,...chapter.props]} :
+      const encounter = (story && !title ? regionalView(state):null) ?? high ?? (dock && chapter ? {...dock, props:[...dock.props,...chapter.props]} :
         dock ?? chapter ?? (!title && !story && (state.night.active || nightAvailable(state)) ? nightView(state) : null));
       if (!encounter) {
         if (!title && sceneId && state.night.completed[sceneId] && live.size && aftermath < 1.85) {

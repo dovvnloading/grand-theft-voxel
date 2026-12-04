@@ -9,7 +9,10 @@ import { HOME, atOpenHomeBay, freshSafehouse, type HomeRoom } from '../safehouse
 import { freshStory, PLACES, REPO_CAR, SUPPLIER_TRUCK, storyBusy, yardRepairRate } from '../people-like-us';
 import { resetStoryScene, stepStory, storyObjective, storyPrompt, repoGuardHoldsKeys, useStory } from './people-like-us';
 import { betweenJobs, canReceiveHomeCall, homeInteraction, homeObjective, moveIndoors, restoreIndoorFooting } from './safehouse';
-import { COACH_ID, COUNTY_EDGE, COUNTY_ROADS, countyDrivingSurface, countyOpen, countySurface, openCountyWorld, isCountyWorld } from '../bellwether';
+import { lowerCounty, regionalDrivingSurface, regionAt, crossingAt, regionalAccess } from '../regions/world';
+import { regionalObjective, regionalPrompt, stepRegional, useRegional } from './regional-campaign';
+import { regionalBeat, freshRegional } from '../regions/chapter';
+import { playableWorld, COACH_ID, COUNTY_EDGE, COUNTY_ROADS, countyDrivingSurface, countyOpen, countySurface, openCountyWorld, isCountyWorld } from '../bellwether';
 import { streamCountyResidents } from './county-residents';
 import { countyCruiseSpeed, COUNTY_FLEET_LIMIT, isCountyFleetCar } from './county-vehicles';
 import { newCounty, countySnapshot, rememberParked, countyPrompt, countyInteract, countyObjective, farmWorking, stepCounty, stepCoach, populateCounty } from './bellwether';
@@ -340,12 +343,24 @@ function highHooks(s:GameState,w:WorldDefinition){
       return car;
     }};
 }
+function regionalHooks(s:GameState,w:WorldDefinition){
+  return {save:()=>{captureCheckpoint(s,w);emit(s,'mission','regional_checkpoint');},notice:(text:string)=>emit(s,'mission','regional_notice',{text}),
+    door:()=>emit(s,'vehicle','story_passenger_door',{x:s.player.x,z:s.player.z}),banner:(id:string)=>emit(s,'mission','regional_complete',{ref:id}),
+    spawn:(id:string,model:string,at:Vec2,heading:number)=>{
+      const spec=vehicleDefinition(model);if(!spec)return;
+      const v=vehicle(id,spec.kind,'mission',at,heading,model);
+      for(const [dx,dz] of [[0,0],[3,0],[-3,0],[0,5],[0,-5],[6,0]]){
+        Object.assign(v,{x:at.x+dx,z:at.z+dz});if(!clearVehiclePlacement(v,s,w))continue;
+        Object.assign(v.previous,{x:v.x,z:v.z,heading});s.vehicles.push(v);return v;
+      }
+    }};
+}
 export function activeVehicle(s: GameState): VehicleState | undefined { return s.vehicles.find(car => car.id === s.player.vehicleId); }
 export function activePosition(s: GameState): Vec2 { return activeVehicle(s) ?? s.player; }
 
 export function prepareSimulation(world: WorldDefinition, state: GameState): void {
   prepareStreetNavigation(world);
-  if (countyOpen(state)) prepareStreetNavigation(openCountyWorld(world));
+  if (countyOpen(state)) prepareStreetNavigation(playableWorld(state,world));
 }
 /** Shared, side-effect-free gate for checkpoint-backed transactions. */
 function canCaptureCheckpoint(s: GameState): boolean {
@@ -400,6 +415,7 @@ export function captureCheckpoint(s: GameState, w: WorldDefinition) {
   rememberProtagonist(s);
   const rareProgress = snapshotRare(s, v => snapshotVehicle(v, recoveryFloor(v)));
   const countyProgress = countySnapshot(s, recoveryFloor);
+  if(s.regional?.ride){const ride=s.vehicles.find(v=>v.id===s.regional!.ride);if(!ride||ride.health<=0)return;s.regional.transport=snapshotVehicle(ride,1);}
   // The current player's car already has a canonical recovery snapshot. Additional
   // character transport belongs only to the other lead, including M11's handoff.
   const controlling = activeProtagonist(s);
@@ -416,6 +432,7 @@ export function captureCheckpoint(s: GameState, w: WorldDefinition) {
   let spareId = 'starter';
   for (let index = 0; reserved.has(spareId); index++) spareId = index === 0 ? 'yard-spare' : `recovery-spare-${index}`;
   s.checkpoint = { mission: { ...s.mission }, cash: s.player.cash, health: s.player.health,
+    regional:s.regional && structuredClone(s.regional),
     protagonists: structuredClone(s.protagonists),
     protagonistVehicles,
     rare: rareProgress,
@@ -476,6 +493,7 @@ export function resetCheckpoint(s: GameState, w: WorldDefinition, recoverFires =
   s.street = street; restoreResidents(s);
   resetStoryScene(s); s.story = cp.story ? { ...cp.story } : freshStory();
   s.crownAccess=cp.crownAccess && structuredClone(cp.crownAccess);
+  s.regional=cp.regional && structuredClone(cp.regional);
   s.highWater=cp.highWater && structuredClone(cp.highWater);
   s.vehicles=s.vehicles.filter(v=>v.id!==sedanId && v.id!==poolId);
   s.yard=undefined;s.retaliation=cp.retaliation && structuredClone(cp.retaliation);
@@ -490,6 +508,7 @@ export function resetCheckpoint(s: GameState, w: WorldDefinition, recoverFires =
   s.county = { ...newCounty(), ...structuredClone(cp.county) };
   s.rare = cp.rare ? structuredClone(cp.rare) : createRareState(s.seed);
   s.protagonists = cp.protagonists ? structuredClone(cp.protagonists) : freshProtagonists(cp.playerPose ?? cp.vehicle, cp.playerPose?.heading ?? cp.vehicle.heading, cp.playerPose ? cp.playerPose.vehicleId : cp.vehicle.id);
+  w=playableWorld(s,w);
   s.arsenal = createArsenal(cp.loadout);
   s.arsenal.inventoryRevision = inventoryRevision;
   s.combat = restoreCombat(cp.combat, s.seed);
@@ -502,7 +521,7 @@ export function resetCheckpoint(s: GameState, w: WorldDefinition, recoverFires =
     const car = s.vehicles.find(v => v.id === snapshot.id);
     if (car) restoreVehicle(car, snapshot);
   }
-  for (const snapshot of [...(cp.crownFleet??[]),cp.inspectionCar,cp.highWater?.presentCar,cp.highRide, cp.deliveryVehicle, cp.companionVehicle, cp.storyVehicle, cp.freightTruck, cp.cityVehicle, cp.sideVehicle, cp.county?.truck, cp.county?.wagon, cp.county?.parked, cp.county?.workCar, ...(cp.protagonistVehicles ?? []), ...s.rare.vehicles].filter((v): v is VehicleSnapshot => !!v)) {
+  for (const snapshot of [...(cp.crownFleet??[]),cp.regional?.transport,cp.inspectionCar,cp.highWater?.presentCar,cp.highRide, cp.deliveryVehicle, cp.companionVehicle, cp.storyVehicle, cp.freightTruck, cp.cityVehicle, cp.sideVehicle, cp.county?.truck, cp.county?.wagon, cp.county?.parked, cp.county?.workCar, ...(cp.protagonistVehicles ?? []), ...s.rare.vehicles].filter((v): v is VehicleSnapshot => !!v)) {
     let car = s.vehicles.find(v => v.id === snapshot.id);
     if (!car) { car = vehicle(snapshot.id, snapshot.kind, snapshot === cp.sideVehicle ? 'mission' : 'parked', snapshot, snapshot.heading, snapshot.modelId); s.vehicles.push(car); }
     restoreVehicle(car, snapshot); Object.assign(car, { driver: null, vx: 0, vz: 0, speed: 0 });
@@ -585,13 +604,13 @@ function rareHooks(s: GameState, w: WorldDefinition): RareDirectorHooks {
     } };
 }
 export function leaveCurrentActivity(s: GameState, world: WorldDefinition): boolean {
-  const w = countyOpen(s) ? openCountyWorld(world) : world;
+  const w = playableWorld(s,world);
   return leaveRareActivity(s, w, rareHooks(s, w));
 }
 export function switchProtagonist(s: GameState, world: WorldDefinition): boolean {
   const reason = protagonistSwitchReason(s);
   if (reason) { emit(s, 'companion', 'protagonist_locked', { text: reason }); return false; }
-  const w = countyOpen(s) ? openCountyWorld(world) : world;
+  const w = playableWorld(s,world);
   const from = activeProtagonist(s), to = from === 'mara' ? 'kian' : 'mara';
   clearCityCrime(s);
   const companion = s.peds.find(actor => actor.id === 'm03-worker' && actor.mode === 'safe' && actor.health > 0);
@@ -1274,7 +1293,8 @@ function integrateCar(s: GameState, car: VehicleState, input: GameInput, dt: num
   const nx = Math.sin(car.heading), nz = -Math.cos(car.heading), rx = -nz, rz = nx;
   let longitudinal = car.vx * nx + car.vz * nz, lateral = car.vx * rx + car.vz * rz;
   const onWeighbridge = Math.abs(car.x + 200) <= 32 && Math.abs(car.z - 40) <= 32;
-  const rural = car.x > COUNTY_EDGE && isCountyWorld(w) ? countyDrivingSurface(car) : null;
+  const region=regionAt(car);
+  const rural = region ? regionalDrivingSurface(region,car) : lowerCounty(car) && isCountyWorld(w) ? countyDrivingSurface(car) : crossingAt(car)?'paved':null;
   const offroad = rural ? rural !== 'paved' : !onWeighbridge && !w.roads.vertical.some(x => Math.abs(car.x - x) < w.roads.width / 2) && !w.roads.horizontal.some(z => Math.abs(car.z - z) < w.roads.width / 2);
   lateral *= Math.exp(-(input.handbrake ? 1.45 : spec.grip * (car.id === TEST_CAR ? (s.campaign.testSport ? 1.05 : 1.25) : 1)) * (offroad ? 0.83 : 1) * dt);
   longitudinal = clamp(longitudinal, -spec.reverseSpeed, spec.topSpeed * (car.health < 20 ? 0.7 : 1));
@@ -1410,12 +1430,17 @@ function spawnPursuit(s: GameState, w: WorldDefinition, active: number, viewBoun
   const heightened=s.highWater?.officerDown && districtAt(s.player.x,s.player.z)?.id==='blackglass';
   const desired = Math.min(heightened || s.highWater?.beat==='clear' ? 3 : 2, s.wanted.tier+(heightened?1:0));
   if (active >= desired) { s.wanted.spawned = true; return; }
+  const district=regionAt(s.wanted.lastKnown);
+  if(district){for(const road of district.roads)for(let i=1;i<road.nodes.length;i++){
+    const a=road.nodes[i-1],b=road.nodes[i];candidates.push(a,{x:(a.x+b.x)/2,z:(a.z+b.z)/2});
+  }}else{
   for (const x of w.roads.vertical) candidates.push({ x: x + 3, z: w.bounds.minZ + 10 }, { x: x - 3, z: w.bounds.maxZ - 10 });
   for (const z of w.roads.horizontal) candidates.push({ x: w.bounds.minX + 10, z: z - 3 }, { x: w.bounds.maxX - 10, z: z + 3 });
   for (const x of w.roads.vertical) for (let z = w.bounds.minZ + 10; z < w.bounds.maxZ - 10; z += 16) candidates.push({ x: x + 3, z });
   for (const z of w.roads.horizontal) for (let x = w.bounds.minX + 10; x < w.bounds.maxX - 10; x += 16) candidates.push({ x, z: z + 3 });
-  if (s.wanted.lastKnown.x > COUNTY_EDGE && isCountyWorld(w)) for (const road of COUNTY_ROADS) candidates.push(...road.nodes);
-  const possible = candidates.filter(v => (v.x <= COUNTY_EDGE || !isCountyWorld(w) || countySurface(v) !== 'field') && offCamera(v) && !blocked(v, 2.5, w, index) && s.vehicles.every(car => distance(car, v) > 7))
+  if (lowerCounty(s.wanted.lastKnown) && isCountyWorld(w)) for (const road of COUNTY_ROADS) candidates.push(...road.nodes);
+  }
+  const possible = candidates.filter(v => (district || v.x <= COUNTY_EDGE || !isCountyWorld(w) || countySurface(v) !== 'field') && offCamera(v) && !blocked(v, 2.5, w, index) && s.vehicles.every(car => distance(car, v) > 7))
     .sort((a, b) => distance(a, s.wanted.lastKnown) - distance(b, s.wanted.lastKnown));
   let search = pursuitSearch.get(s);
   if (!search || search.wanted !== s.wanted) { search = { wanted: s.wanted, offset: 0 }; pursuitSearch.set(s, search); }
@@ -1707,6 +1732,7 @@ function interactHome(s: GameState, w: WorldDefinition): boolean {
 export function interactionPrompt(s: GameState, w: WorldDefinition): string | null {
   if (s.yard) return null;
   if (s.recoveryTimer > 0) return null;
+  const regional=regionalPrompt(s);if(regional)return regional;
   const access=crownUse(s);if(access)return access.prompt;
   const high=highPrompt(s);if(high)return high;
   if(memoryBeat(s.highWater?.beat)){
@@ -1714,13 +1740,14 @@ export function interactionPrompt(s: GameState, w: WorldDefinition): string | nu
     if(s.player.vehicleId===poolId)return 'Exit the dispatch car';
     return nearestEnterable(s,w)?.id===poolId?'Enter the dispatch pool car':null;
   }
-  const physicalWorld = countyOpen(s) ? openCountyWorld(w) : w;
+  const physicalWorld = playableWorld(s,w);
   const rare = rareInteractionPrompt(s, physicalWorld); if (rare) return rare;
   if (s.rare.active || activeProtagonist(s) === 'kian' && !storyBusy(s)) {
     if (!s.rare.active) {
       const crime = crimePrompt(s, physicalWorld); if (crime) return crime;
       const home = homeInteraction(s, physicalWorld); if (home || s.safehouse.inside) return home?.prompt ?? null;
       const county = countyPrompt(s); if (county) return county;
+      if(s.regional){const job=cityInteractionPrompt(s,physicalWorld);if(job)return job;}
     }
     const ride = activeVehicle(s);
     if (ride) return ride.speed > 8 ? 'Slow down to exit' : 'Exit vehicle';
@@ -1731,7 +1758,7 @@ export function interactionPrompt(s: GameState, w: WorldDefinition): string | nu
   const home = homeInteraction(s, w);
   if (home || s.safehouse.inside) return home?.prompt ?? null;
   const rural = countyPrompt(s); if (rural) return rural;
-  if (countyOpen(s)) w=openCountyWorld(w);
+  w=playableWorld(s,w);
   const opening = prologueInteraction(s, w); if (opening) return opening.prompt;
   if (atDispatchSlip(s, w)) return dispatchVehicleReady(s) || !s.sideJob.carId ? 'Take a dispatch slip from Denny' : 'Denny is lining up the next dispatch';
   // Marr's meeting outranks the archive's street find beside his sedan.
@@ -1765,6 +1792,7 @@ export function interactionPrompt(s: GameState, w: WorldDefinition): string | nu
 }
 export function interact(s: GameState, w: WorldDefinition) {
   if (s.recoveryTimer > 0) return;
+  if(useRegional(s,playableWorld(s,w),regionalHooks(s,w)))return;
   if(useCrown(s,highHooks(s,w)) || useHigh(s,w,highHooks(s,w)))return;
   if(memoryBeat(s.highWater?.beat)){
     if(s.highWater?.beat==='commute'){
@@ -1773,13 +1801,14 @@ export function interact(s: GameState, w: WorldDefinition) {
     }
     return;
   }
-  const physicalWorld = countyOpen(s) ? openCountyWorld(w) : w;
+  const physicalWorld = playableWorld(s,w);
   if (interactRare(s, physicalWorld, rareHooks(s, physicalWorld))) return;
   if (s.rare.active || activeProtagonist(s) === 'kian' && !storyBusy(s)) {
     if (!s.rare.active) {
       if (interactCrime(s, physicalWorld, crimeHooks(s))) return;
       if (interactHome(s, physicalWorld) || s.safehouse.inside) return;
       if (countyInteract(s, countyHooks(s, physicalWorld))) return;
+      if(s.regional&&interactCity(s,physicalWorld,cityHooks(s,physicalWorld)))return;
     }
     if (activeVehicle(s)) exitVehicle(s, physicalWorld);
     else { const nearby = nearestEnterable(s, physicalWorld); if (nearby) enterVehicle(s, nearby, physicalWorld); }
@@ -1788,7 +1817,7 @@ export function interact(s: GameState, w: WorldDefinition) {
   if(useRate(s,w,rateHooks(s,w)))return;
   if (useStory(s,w,peopleHooks(s,w))) return;
   if (interactHome(s, w) || s.safehouse.inside) return;
-  if (countyOpen(s)) w=openCountyWorld(w);
+  w=playableWorld(s,w);
   if (countyInteract(s,countyHooks(s,w))) return;
   if (interactPrologue(s, w, {
     checkpoint: () => captureCheckpoint(s, w), reward: (id, amount) => rewardOnce(s, id, amount), pursuit: () => beginPursuit(s),
@@ -1839,6 +1868,10 @@ export function interact(s: GameState, w: WorldDefinition) {
 export function objectiveFor(s: GameState, w: WorldDefinition): Objective {
   if (s.yard) return yardObjective(s.yard, s.vehicles);
   const rare = rareObjective(s); if (rare) return rare;
+  const access=crownObjective(s);if(access)return access;
+  if(s.city.active){const job=cityObjective(s,w);if(job)return job;}
+  const regional=regionalObjective(s);if(regional)return regional;
+  const activeHigh=s.highWater?.beat && s.highWater.beat!=='done' ? highObjective(s):null; if(activeHigh)return activeHigh;
   if (activeProtagonist(s) === 'kian' && !storyBusy(s)) {
     const crime = crimeObjective(s); if (crime && !s.safehouse.inside) return crime;
     const home = homeObjective(s); if (home) return home;
@@ -1846,7 +1879,6 @@ export function objectiveFor(s: GameState, w: WorldDefinition): Objective {
     return { title: 'Kian · on your own time', detail: countyOpen(s) ? 'Explore Bellwether County. Listen for people who need a moment. T switches to Mara between activities.' : 'Explore the city. T switches to Mara between activities. The county opens through the city story and Night Work.', target: null, label: 'FREE ROAM', progress: 1 };
   }
   if (s.night.active) { const objective = nightObjective(s); if (objective) return objective; }
-  const access=crownObjective(s);if(access)return access;
   const high=highObjective(s);if(high)return high;
   const dock=rateObjective(s);if(dock)return {...dock,mission:'M11'};
   const crime = crimeObjective(s);
@@ -1902,7 +1934,7 @@ export function stepGame(s: GameState, input: GameInput, dt: number, w: WorldDef
     stepCrowd(s, dt, w, (type, key, extra) => emit(s, type, key, extra), viewBounds);
     return;
   }
-  if (countyOpen(s)) w=openCountyWorld(w);
+  w=playableWorld(s,w);
   dt = Math.min(dt, 1 / 20); s.time += dt; s.tick++; s.mission.elapsed += s.mission.completed || s.mission.stage === 'offer' || s.city.freeRoam ? 0 : dt; s.mission.stageTime += dt;
   s.disturbance.incidents = s.disturbance.incidents.filter(time => s.time - time <= 15);
   s.player.damageCooldown = Math.max(0, s.player.damageCooldown - dt);
@@ -2077,6 +2109,7 @@ export function stepGame(s: GameState, input: GameInput, dt: number, w: WorldDef
   if (!s.rare.active && s.story.stage!=='done' && storyBusy(s)) stepStory(s,dt,w,peopleHooks(s,w));
   if(!s.rare.active && s.story.stage==='done' && (activeProtagonist(s) === 'mara' || storyBusy(s)))stepRate(s,physical,rateHooks(s,w));
   if (!s.rare.active && s.retaliation?.stage === 'done') stepHigh(s,physical,highHooks(s,w),dt);
+  if(s.highWater?.beat==='done')stepRegional(s,physical,regionalHooks(s,w),dt);
   stepCity(s, dt, w, cityHooks(s, w));
   stepNightDirector(s, input, dt, w, cityHooks(s, w));
   stepCounty(s, dt, countyHooks(s,w));

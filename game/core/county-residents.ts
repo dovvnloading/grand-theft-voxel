@@ -1,5 +1,6 @@
 import { dressCivilian, type CivilianRole } from '../civilian-cast';
 import { CROWD_LIMIT, crowdRandom, type CrowdPedestrian } from './crowd';
+import { REGIONS,regionAt } from '../regions/world';
 import { EAST_BANK } from '../bellwether';
 import type { SidewalkActivity } from './sidewalk-life';
 import { encounterCast } from './street-encounters';
@@ -41,7 +42,14 @@ export const COUNTY_REGULARS:readonly Regular[]=[
   regular('east-pump-hand','mechanic',0x688383,0xc19a7d,stop(1664,-508,'work',11),stop(1674,-508,'rest',6)),
   regular('hay-hand','gardener',0x8f774c,0xa07962,stop(1191,15,'work',12),stop(1201,17,'walk',6)),
 ];
-const duties=new Map(COUNTY_REGULARS.map(job=>[job.id,job]));
+const regionalJobs=REGIONS.flatMap(region=>region.lots.filter(l=>l.sign||l.variant%7===0).map(l=>{
+  const front=l.z+l.front*(l.depth/2+3.1),reach=Math.max(1.5,Math.min(6,l.width*.36));
+  const role:CivilianRole=l.form==='mill'||l.form==='ice'?'stevedore':l.form==='pump'||l.form==='depot'?'mechanic':l.form==='hospital'?'clerk':l.form==='market'?'shopper':l.form==='barn'?'gardener':'regular';
+  const a=stop(l.x-reach,front,role==='mechanic'?'kneel':'work',7,1,-l.front),b=stop(l.x+reach,front,role==='shopper'?'read':'rest',6,-1,-l.front);
+  return regular('region-'+l.id,role,[0x697d83,0xa97954,0x987c75,0x706d82][l.variant%4],[0xc29476,0xa77b5b,0x886451][l.variant%3],a,b);
+}));
+const duties=new Map([...COUNTY_REGULARS,...regionalJobs].map(job=>[job.id,job]));
+const regionalCrowds=new WeakMap<GameState['county'],{base:CrowdPedestrian[];at:Vec2;locals:Map<string,CrowdPedestrian>}>();
 const drained=stop(1424,-520,'read',12,0,-1);
 const distance=(a:Vec2,b:Vec2)=>Math.hypot(a.x-b.x,a.z-b.z);
 
@@ -58,6 +66,16 @@ type BankCast={city:CrowdPedestrian[];bridge:CrowdPedestrian[];rural:CrowdPedest
 const casts=new WeakMap<GameState['county'],BankCast>();
 /** Restore the exact city residents on the way back. Both banks share the ordinary crowd and its rendering budget. */
 export function streamCountyResidents(s:GameState) {
+  let memory=regionalCrowds.get(s.county);const region=regionAt(s.player);
+  if(region){
+    if(!memory){memory={base:s.crowd,at:{x:Infinity,z:Infinity},locals:new Map()};regionalCrowds.set(s.county,memory);}
+    if(distance(memory.at,s.player)<32)return;
+    memory.at={x:s.player.x,z:s.player.z};
+    const nearby=regionalJobs.filter(j=>distance(s.player,j.stops[0])<145).sort((a,b)=>distance(a.stops[0],s.player)-distance(b.stops[0],s.player)).slice(0,CROWD_LIMIT);
+    s.crowd=nearby.map(job=>{let ped=memory!.locals.get(job.id);if(!ped){ped=spawnLocal(job,regionalJobs.indexOf(job),s.time);ped.generation=s.street.history.lives[ped.id]??0;memory!.locals.set(ped.id,ped);}return ped;});
+    return;
+  }
+  if(memory){s.crowd=memory.base;regionalCrowds.delete(s.county);}
   let cast=casts.get(s.county);
   const x=s.player.x;
   if(x<500){if(cast)s.crowd=cast.city;return;}

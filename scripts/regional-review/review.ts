@@ -1,0 +1,29 @@
+import { createRetaliationChapter } from '../../game/core/chapter';
+import { captureCheckpoint } from '../../game/core/simulation';
+import { restoreSave,serializeSave } from '../../game/core/save';
+import { freshRegional, type Beat } from '../../game/regions/chapter';
+import { freshHighWater } from '../../game/high-water';
+import { REGIONAL_REVIEW_PREFIX,storeCheckpoint } from '../../game/storage';
+import { WORLD } from '../../game/world';
+if(!import.meta.env.DEV||!['127.0.0.1','localhost'].includes(location.hostname))throw Error('Local development only');
+const stops:[string,Beat,number,number,number][]=[
+ ['Works Bridge · Kian driving','home',400,-756,0],['Foundry Gate · clockhouse','home',400,-970,0],
+ ['Sisters Hill · passenger door','home',-261,-1524,Math.PI/2],['Cut Creek · bridge','confession',1394,-758,0],
+ ['Clay Cut · bus depot','confession',1328,-1117,0],['Netmarket · ice works','baird',1822,372,0],
+ ['Cannery Causeway · coastal return','wet',1662,181,0],['Exchange · Works ramp','venue',552,-1815,0],
+ ['Founders Market · viaduct','venue',868,-2018,0],['Exhibition · goods in','venue',1201,-2705,0],
+ ['Freight Exchange · both M17 threads open','copy',358,-320,0]];
+const select=document.querySelector('select')!;stops.forEach(([name],i)=>select.add(new Option(name,String(i))));
+document.querySelector('button')!.onclick=()=>{
+ try{const [,beat,x,z,heading]=stops[Number(select.value)],s=createRetaliationChapter(WORLD);
+ Object.assign(s.retaliation!,{stage:'done',lane:'wide',gate:'south',share:'wages',handedBack:true});s.rewardLedger.push('m11_pay');
+ s.highWater={...freshHighWater(),beat:'done',answer:'challenged'};
+ const late=beat!=='copy',family=beat==='home',r=s.regional=freshRegional(); Object.assign(r,{beat,copies:late,sale:late?'shutter':null,saleStarted:late,denny:['baird','wet','venue'].includes(beat)?'spared':null,tenants:['baird','wet','venue'].includes(beat)?'public':null,pass:beat==='venue'?'service':null});
+ const car=s.vehicles.find(v=>v.id==='starter')!;
+ Object.assign(car,{x,z,heading,driver:'player'});Object.assign(car.previous,{x,z,heading});
+ Object.assign(s.player,{x,z,heading,vehicleId:car.id});s.protagonists.active=family?'kian':'mara';s.protagonists.companionRetired=true;
+ if(family||beat==='wet'){r.cargo=family?'Market family':'Baird';r.ride=car.id;}
+ captureCheckpoint(s,WORLD);restoreSave(serializeSave(s),WORLD);storeCheckpoint(localStorage,s,WORLD,REGIONAL_REVIEW_PREFIX);
+ location.assign('/?review=regional');
+ }catch(e){document.querySelector('output')!.textContent=String(e);}
+};

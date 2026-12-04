@@ -1,3 +1,4 @@
+import { inheritRegionalAccess } from '../regions/world';
 import { highView, isBoardingHigh } from './high-water';
 import { DOCK, RATE_STAGES, WATCH_POSTS, isCrownWatch, freightValue, gateStops, newRate, rateAvailable, yardFloorFor, type DockStop, type Gate, type RateStage } from '../retaliation-rate';
 import { atDockThreshold, YARD, YARD_RAILS } from '../m11-yard';
@@ -341,6 +342,7 @@ export function rateCollisionWorld(s: GameState, world: WorldDefinition): WorldD
   // Navigation can reuse its spatial index only when every individual collider is immutable.
   for (const box of boxes) Object.freeze(box);
   const physical = boxes.length ? Object.freeze({...world, obstacles: Object.freeze([...world.obstacles, ...boxes]) as Collider[]}) : world;
+  inheritRegionalAccess(world,physical);
   dockWorlds.set(s, {source:world, baseIndex, scene, world:physical});
   return physical;
 }

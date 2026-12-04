@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { CITY_CONTRACTS, CITY_FINDS, CITY_SERVICES, cityContract, cityContactPoint } from '../city-activities';
+import { ALL_CONTRACTS, CITY_FINDS, CITY_SERVICES, cityContract, cityContactPoint } from '../city-activities';
 import type { GameState, Vec2 } from '../core/types';
 import { createCharacterMesh, disposeModel, poseCharacter } from './models';
 import { createPrologueSet } from './prologue-set';
@@ -27,7 +27,7 @@ export function createActivityMarkers(scene: THREE.Scene) {
     }
     markers.push({ id, kind, group, contact, position });
   }
-  for (const job of CITY_CONTRACTS) marker(job.id, 'job', cityContactPoint(job), 0xc5a16b);
+  for (const job of ALL_CONTRACTS) marker(job.id, 'job', cityContactPoint(job), 0xc5a16b);
   for (const service of CITY_SERVICES) marker(service.id, 'service', service.position, 0xe8dfce);
   for (const find of CITY_FINDS) marker(find.id, 'find', find.position, 0xf2eadc);
   const passenger = createCharacterMesh(0xa48da3, 'civilian'); passenger.scale.setScalar(.72); root.add(passenger);

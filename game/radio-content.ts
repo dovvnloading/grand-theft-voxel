@@ -78,13 +78,20 @@ export const RADIO_STATIONS = [
   },
 ] as const;
 
-export type RadioStation = (typeof RADIO_STATIONS)[number];
+export const REGIONAL_RADIO = [
+ { id:'shift-change',frequency:'91.7',band:'FM',name:'Shift Change',format:'Shop-floor rock & soul',color:'#cbaa72',description:'From the old pattern room above Foundry Gate.',tracks:[['mus-ir-02','Weighbridge'],['mus-wc-03','Carbon Copy'],['mus-ir-05','Cold Roll']],spot:{id:'at-the-desk-northbank',district:'northbank',text:'The Shift Canteen at Foundry Gate has a message for the night crew. Bring back one of those green mugs and the coffee is on the house.'}},
+ { id:'cut-creek',frequency:'830',band:'AM',name:'Cut Creek AM',format:'County service & late records',color:'#d1b08b',description:'Friday notices from Clay Cut Fire Hall.',tracks:[['mus-wc-02','Under Glass'],['mus-bh-01','Counter Slip'],['mus-wc-04','Public Stairwell']],spot:{id:'at-the-desk-upper',district:'upper',text:'Clay Cut Fire Hall. Fish fry on Friday. Bring a plate. If you need heating oil, leave your number with June at the door.'}},
+ { id:'soundings',frequency:'94.1',band:'FM',name:'Soundings',format:'Quay radio & downtempo',color:'#99c3bd',description:'The shore desk at Netmarket Ice.',tracks:[['mus-bh-03','Lights in the Slip'],['mus-da-01','Third Rail Dubplate'],['mus-bh-05','Low Tide on the Meter']],spot:{id:'at-the-desk-saltmere',district:'saltmere',text:'Netmarket Ice opens at four. Use the landward door. The gull on the scale weighs two pounds and he is not for sale.'}},
+ { id:'charter-stereo',frequency:'101.1',band:'FM',name:'Charter Stereo',format:'City jazz & after-hours club',color:'#bbadcf',description:'Broadcasting above the Exchange arcade.',tracks:[['mus-wc-01','Ferry Desk'],['mus-sf-03','One More at the Coat Check'],['mus-wc-05','Last Ferry Bulletin']],spot:{id:'at-the-desk-charter',district:'charter',text:'At Founders Market, Manny still puts new soles on old work boots. Under the third railway arch. Knock hard when the train goes over.'}}
+] as const;
+export const ALL_STATIONS=[...RADIO_STATIONS,...REGIONAL_RADIO] as const;
+export type RadioStation = (typeof ALL_STATIONS)[number];
 export type RadioStationId = RadioStation['id'];
 
 export function stationById(value: unknown): RadioStation | undefined {
-  return RADIO_STATIONS.find(station => station.id === value);
+  return ALL_STATIONS.find(station => station.id === value);
 }
 
-export function availableStations(freeRoam: boolean): readonly RadioStation[] {
-  return freeRoam ? RADIO_STATIONS : RADIO_STATIONS.slice(0, 4);
+export function availableStations(freeRoam: boolean, regionalStage=0): readonly RadioStation[] {
+  return regionalStage>0?[...(freeRoam?RADIO_STATIONS:RADIO_STATIONS.slice(0,4)),...REGIONAL_RADIO.slice(0,regionalStage)]:freeRoam?RADIO_STATIONS:RADIO_STATIONS.slice(0,4);
 }

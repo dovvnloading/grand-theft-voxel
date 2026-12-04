@@ -186,8 +186,8 @@ export function stepCounty(s:GameState,dt:number,h:Hooks) {
   if(!countyOpen(s) || c.ride) return;
   populateCounty(s,h);
   if(c.work)stepCountyWork(s,dt,{checkpoint:h.checkpoint,notify:text=>note(h,'slip',text)});
-  if(!c.announced){c.announced=true;h.checkpoint();note(h,'open','Vesper shift complete. County 8 is open. Drive east through Switchyard or board the county coach.');}
-  if((!c.east && s.player.x>=EAST_BANK) || (c.east && s.player.x<COUNTY_EDGE-5)) {
+  if(!c.announced){c.announced=true;h.checkpoint();if(!s.regional?.sale)note(h,'open','Vesper shift complete. County 8 is open. Drive east through Switchyard or board the county coach.');}
+  if(s.player.z>=-772 && s.player.z<=112 && ((!c.east && s.player.x>=EAST_BANK) || (c.east && s.player.x<COUNTY_EDGE-5))) {
     c.east=!c.east;c.visited ||= c.east; h.checkpoint();
     note(h,'bank',c.east?'Bellwether County · County 8 to Latchford':'Vesper Bay · Switchyard freight crossing');
   }

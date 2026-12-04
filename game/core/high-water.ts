@@ -33,7 +33,7 @@ const gap = (a: Vec2, b: Vec2) => Math.hypot(a.x - b.x, a.z - b.z);
 const carBy = (s: GameState, id?: string | null) => s.vehicles.find((v) => v.id === id);
 const enabled = (s: GameState) =>
   s.retaliation?.stage === 'done' &&
-  !s.city.freeRoam &&
+  !s.rare.active && !s.city.freeRoam &&
   !s.safehouse.inside &&
   !s.night.active &&
   !s.city.active &&

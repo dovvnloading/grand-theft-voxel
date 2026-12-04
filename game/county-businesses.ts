@@ -85,6 +85,11 @@ export const COUNTY_PARKING = [
   space('flats-shellfish','bramble-ute',747,-579,91,0xae895d),
   space('ridge-lineman','grid-service',1376,-721,-90),
   space('east-drain','waterworks-panel',1668,-498,12),
+  space('winter-service','bramble-ute',1370,-1682,92,0x99806d),
+  space('mill-wrecker','rook-recovery',496,-1768,85),
+  space('clay-stores','union-panel',1350,-1206,90),
+  space('netmarket-lorry','union-refrigerated',1797,374,88),
+  space('cedar-night-cab','crown-regent',1161,-2836,95),
   space('storm-watch','grid-service',1440,-525,-86),
 ];
 export type CountyBedLoad='sawlogs'|'feed'|'tools'|'fruit'|'milk';

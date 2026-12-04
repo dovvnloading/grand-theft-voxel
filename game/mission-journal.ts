@@ -1,3 +1,5 @@
+import { REGIONAL_TITLES } from './regions/chapter';
+import { regionalObjective } from './core/regional-campaign';
 import { BEATS, BEAT_ORDER, HIGH_WATER, type HighMission } from './high-water';
 import { highObjective } from './core/high-water';
 import { PEOPLE_JOBS, STAGES, storyEntries, storyJob } from './people-like-us';
@@ -111,7 +113,9 @@ export function missionJournal(s: GameState) {
     if(at>BEAT_ORDER.indexOf('keep'))entries.push({text:'E2 · June’s dispatch carbon. Mara signed a false completion. Engineer: Ruth Baird. Address unknown.',status:'EVIDENCE'});
     if(progress?.answer)entries.push({text:'Inez knew after the flood and took reconstruction contracts. '+(progress.answer==='challenged'?'Mara challenged her.':'Mara walked out.'),status:'ON RECORD'});
     if(progress?.beat==='done' && !s.city.active&&!s.night.active&&!s.trackHome&&!s.city.trackedContractId&&!s.crownAccess?.ticket)return {label:'HIGH WATER / PAID IN FULL',contact:'Crown Title · Union Garage',entries};
-    if(high?.mission && high.mission!=='M11')return {label:high.mission+' / '+HIGH_WATER[high.mission],contact:high.label,entries};
+    const region=regionalObjective(s);
+    if(region?.mission && region.mission in REGIONAL_TITLES)return {label:region.mission+' / '+region.label,contact:region.title,entries};
+    if(high?.mission && high.mission!=='M11')return {label:high.mission+' / '+({...HIGH_WATER,...REGIONAL_TITLES})[high.mission],contact:high.label,entries};
   }
   const next=storyObjective(s), job=storyJob(s.story.stage);
   if(next && job) {

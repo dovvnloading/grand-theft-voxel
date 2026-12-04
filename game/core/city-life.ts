@@ -1,7 +1,9 @@
 import { storyBusy } from '../people-like-us';
 import { farmWorking } from './bellwether';
 import { TEST_DONE } from '../siren-test';
-import { CITY_CONTRACTS, CITY_FINDS, CITY_JOB_LIMIT, CITY_SERVICES, cityContract, cityContactPoint, type CityContract, type CityFind, type CityService } from '../city-activities';
+import { contractsForStage, CITY_FINDS, CITY_JOB_LIMIT, CITY_SERVICES, cityContract, cityContactPoint, type CityContract, type CityFind, type CityService } from '../city-activities';
+import { chapterNumber } from '../regions/chapter';
+import { crossingAt, regionAt, stageForChapter } from '../regions/world';
 import { districtAt } from '../city-content';
 import { clearFootSegment } from './foot-navigation';
 import { resolveVehicleModel } from '../vehicle-catalog';
@@ -26,7 +28,7 @@ const jobCount = (s: GameState): number => Object.values(s.city.completed).reduc
 
 /** City jobs can coexist with story offers; active story encounters keep their inputs. */
 export function cityCanStart(s: GameState): boolean {
-  if (s.rare?.active) return false;
+  if (s.rare?.active || s.regional?.cargo) return false;
   if (storyBusy(s)) return false;
   if (farmWorking(s) || s.county.ride) return false;
   // Marr's seizure, chase and the drive back to Denny are one encounter.
@@ -74,7 +76,7 @@ function cityAction(s: GameState, w: WorldDefinition): CityAction | null {
     return { kind: 'service', service, prompt: `${service.kind === 'repair' ? 'Repair vehicle' : 'First aid'} · $${service.price}` };
   }
   if (active) return null;
-  const contract = CITY_CONTRACTS.find(item => reached(s, cityContactPoint(item), w, car ? 4.2 : 3.1));
+  const contract = contractsForStage(stageForChapter(chapterNumber(s.regional))).find(item => reached(s, cityContactPoint(item), w, car ? 4.2 : 3.1));
   if (!contract || moving) return null;
   if (s.wanted.phase !== 'clear') return { kind: 'blocked', prompt: 'Lose the tail before taking a contract' };
   if (jobCount(s) >= CITY_JOB_LIMIT) return { kind: 'blocked', prompt: 'City contract record complete' };
@@ -160,7 +162,8 @@ function failContract(s: GameState, reason: string, hooks: CityHooks): void {
 export function stepCity(s: GameState, dt: number, w: WorldDefinition, hooks: CityHooks): void {
   if (!Number.isFinite(dt) || dt <= 0 || s.recoveryTimer > 0) return;
   recordCityVehicleDamage(s);
-  const district = districtAt(position(s).x, position(s).z);
+  const p=position(s);
+  const district = regionAt(p) || crossingAt(p) ? undefined : districtAt(p.x,p.z);
   if (district && !s.city.discovered.includes(district.id)) {
     s.city.discovered.push(district.id);
     // Do not replace a story encounter's authored recovery point on district entry.

@@ -6,6 +6,7 @@ export const SAVE_PREFIX = 'low-water:checkpoint:';
 export const CHAPTER_SAVE_PREFIX = 'low-water:chapter-m03:';
 export const MERCER_SAVE_PREFIX = 'low-water:chapter-m06:';
 export const RATE_SAVE_PREFIX = 'low-water:chapter-m11:';
+export const REGIONAL_REVIEW_PREFIX = 'low-water:local-regional-review:';
 export const HIGH_WATER_REVIEW_PREFIX = 'low-water:local-high-water-review:';
 export const CITY_SAVE_PREFIX = 'low-water:city-shift:';
 export interface LoadedCheckpoint { state: GameState | null; recovered: boolean; corrupt: boolean; unavailable: boolean }

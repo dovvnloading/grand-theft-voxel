@@ -1,3 +1,5 @@
+import { at } from '../regions/atlas';
+import { REGIONS,regionAt } from '../regions/world';
 import { COUNTY_ROADS } from '../bellwether';
 import { COUNTY_PARKING } from '../county-businesses';
 import type { GameState, Vec2, VehicleState } from './types';
@@ -50,7 +52,18 @@ export const COUNTY_TRAFFIC = [
   local('bw-heron-runabout','mica-lx',west,1.65,false,.73,6.3),
   local('bw-cutting-tractor','fieldhand-tractor',cutting,0,false,.2,3.3),
 ];
-const duties=new Map(COUNTY_TRAFFIC.map(duty=>[duty.id,duty]));
+const urbanCircuits=[
+  ['north-works','intercity-coach',400,-980,552,-1194,8],['north-pattern','paper-route',286,-1080,400,-980,9],['north-market','alder-country',-284,-1524,-172,-1414,8],['north-belt','bramble-ute',-400,-1776,552,-884,11],
+  ['salt-fish','union-refrigerated',1570,258,1690,372,8],['salt-school','ferry-connector',1052,372,1300,594,8],['salt-strand','alder-country',1690,594,1784,824,9],
+  ['charter-fare','crown-regent',868,-2462,1140,-2120,10],['charter-hotel','hotel-shuttle',1140,-2840,1410,-2588,8],['charter-courts','mica-lx',1546,-2348,1690,-2120,9]
+] as const;
+const regionalTraffic=urbanCircuits.flatMap(([id,model,x,z,x2,z2,speed],i)=>{
+  const pts=[at(x,z),at(x2,z),at(x2,z2),at(x,z2)];return [local(id,model,pts,2.0,false,.18,speed),local(id+'-return',i%2?'crown-regent':'union-panel',pts,2,true,.62,speed*.88)];
+});
+const upperRoad=REGIONS[1].roads.find(r=>r.name==='School Bus Road')!;
+regionalTraffic.push(local('upper-school','ferry-connector',upperRoad.nodes,2,false,.23,7.2));
+const allTraffic=[...COUNTY_TRAFFIC,...regionalTraffic];
+const duties=new Map(allTraffic.map(duty=>[duty.id,duty]));
 export const countyCruiseSpeed=(id:string)=>duties.get(id)?.speed;
 const fleetIds=new Set([...duties.keys(),...COUNTY_PARKING.map(space=>space.id)]);
 export const isCountyFleetCar=(id:string)=>fleetIds.has(id);
@@ -72,14 +85,14 @@ export function releaseServicedCar(s:GameState,id:string) {
 export function streamCountyVehicles(s:GameState,spawn:Spawn) {
   let pool=pools.get(s.county);
   if(!pool) {
-    if(s.player.x<570)return;
+    if(s.player.x<570 && !regionAt(s.player))return;
     pool={next:0,last:{x:0,z:0},stored:new Map(),offsets:new Map(),collected:new Set()};
     pools.set(s.county,pool);
   }
   if(s.time<pool.next && distance(s.player,pool.last)<65)return;
   pool.last={x:s.player.x,z:s.player.z};pool.next=s.time+.45;
   const protectedIds=new Set([s.player.vehicleId,s.county.parked?.id,s.checkpoint.vehicle.id,
-    s.county.work?.vehicleId,s.city.active?.vehicleId,s.sideJob.carId,...s.peds.map(p=>p.vehicleId)]);
+    s.regional?.ride,...Object.values(s.protagonists.poses).map(p=>p.vehicleId),s.county.work?.vehicleId,s.city.active?.vehicleId,s.sideJob.carId,...s.peds.map(p=>p.vehicleId)]);
   const active=new Set<string>();
   for(let i=s.vehicles.length-1;i>=0;i--){
     const car=s.vehicles[i];
@@ -102,7 +115,7 @@ export function streamCountyVehicles(s:GameState,spawn:Spawn) {
     if(car){pool!.stored.delete(id);active.add(id);}
     return car;
   }
-  for(const duty of COUNTY_TRAFFIC){
+  for(const duty of allTraffic){
     if(!absent(duty.id))continue;
     const saved=pool.stored.get(duty.id);
     if(saved && (saved.driver!=='traffic' || saved.health<=0)){

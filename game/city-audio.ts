@@ -1,5 +1,7 @@
 import { CITY_SFX as CITY_RECORDINGS } from './city-sfx-manifest';
-const CITY_SFX = { ...CITY_RECORDINGS, 'amb-bellwether': { files:['amb-bellwether'], loop:true, duration:24, channels:2 } } as const;
+import { lowerCounty, regionAt, crossingAt, nearestLane } from './regions/world';
+const REGIONAL_BEDS={ 'regional-mill':{files:['regional-mill'],loop:true,duration:5,channels:2},'regional-pump':{files:['regional-pump'],loop:true,duration:5,channels:2},'regional-ice':{files:['regional-ice'],loop:true,duration:5,channels:2},'regional-rail':{files:['regional-rail'],loop:true,duration:5,channels:2} } as const;
+const CITY_SFX = { ...CITY_RECORDINGS,...REGIONAL_BEDS, 'amb-bellwether': { files:['amb-bellwether'], loop:true, duration:24, channels:2 } } as const;
 type CitySfxId=keyof typeof CITY_SFX;
 import { COUNTY, COUNTY_EDGE, EAST_BANK, countySurface } from './bellwether';
 import { CITY_LANDMARKS, districtAt, type CityDistrictId } from './city-content';
@@ -247,6 +249,8 @@ const BRIDGE_JOINTS = [COUNTY_EDGE, EAST_BANK].map(x => ({
 /** Recorded footsteps follow the real map: roadway, kerb and plaza, two
  * metal yards and the Highwater garden paths. */
 export function surfaceAt(p: Vec2): Surface {
+  const region=regionAt(p);if(region){const lane=nearestLane(p,region.roads);return lane.road&&lane.distance<=lane.road.width/2 ? lane.road.surface==='gravel'?'gravel':'asphalt':region.id==='upper'?'gravel':'concrete';}
+  if(crossingAt(p))return 'metal';
   if (p.x>COUNTY_EDGE) return p.x<EAST_BANK?'metal':countySurface(p)==='paved'?'asphalt':'gravel';
   if (METAL.some(at => near(p, at, 24))) return 'metal';
   if (GRAVEL.some(at => near(p, at, 28))) return 'gravel';
@@ -720,11 +724,14 @@ export class CitySoundBank {
       this.bedCandidateTime += dt;
       if (!this.bed || this.bedCandidateTime > .8) this.bed = here;
     } else this.bedCandidate = undefined;
-    const rural=clamp((p.x-COUNTY_EDGE)/(EAST_BANK-COUNTY_EDGE),0,1);
+    const region=regionAt(p);
+    const rural=region?.id==='upper'?1:lowerCounty(p)?clamp((p.x-COUNTY_EDGE)/(EAST_BANK-COUNTY_EDGE),0,1):0;
+    const sources=[['regional-mill',431,-956,86],['regional-pump',1025,-1364,52],['regional-ice',1822,348,62],['regional-rail',868,-2002,92]] as const;
+    for(const [id,x,z,reach] of sources){const at={x,z};this.loop('emitter:'+id,id,this.exterior,.58*falloff(Math.hypot(p.x-x,p.z-z),reach),1,panFor(at,p),.48);}
     this.loop('county-fields','amb-bellwether',this.exterior,rural*.54,1,0,.65);
     const memorial = this.bed === 'low-ward' ? .6 + .4 * clamp(Math.hypot(p.x + 200, p.z + 255) / 45, 0, 1) : 1;
     for (const [district, bed] of Object.entries(BEDS) as [CityDistrictId, { id: CitySfxId; level: number }][]) {
-      this.loop('bed:' + district, bed.id, this.exterior, district === this.bed ? bed.level * memorial * (1-rural) : 0, 1, 0, .55);
+      this.loop('bed:' + district, bed.id, this.exterior, district === this.bed ? bed.level * memorial * (region?0:1-rural) : 0, 1, 0, .55);
     }
   }
 
@@ -871,6 +878,7 @@ export class CitySoundBank {
       panner.connect(destination);
       voice = { gain, pan: panner, idle: 0 };
       this.loops.set(key, voice);
+      if(import.meta.env?.DEV && (key.startsWith('emitter:regional-')||key.startsWith('traffic-idle:')))void import('../scripts/regional-review/mix').then(m=>m.observeRegionalMix(this.context,key,gain));
     }
     if (audible && !voice.source && this.want(id)) {
       const buffer = this.pick(id)!;

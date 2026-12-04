@@ -1,3 +1,5 @@
+import { regionWorld, regionalAccess, stageForChapter } from './regions/world';
+import { chapterNumber, type RegionalProgress } from './regions/chapter';
 import { NIGHT_JOBS } from './night-work';
 import { COUNTY_HAMLETS, POOLS, countyPlantings, deepWater, poolStrips, tidalEdge } from './county-land';
 import { countyYard } from './county-places';
@@ -16,14 +18,14 @@ export const COACH_ID = 'bellwether-coach', TRUCK_ID = 'three-elms-truck', WAGON
 export type CityStop = 'switchyard' | 'municipal';
 export type FarmStage = 'available' | 'collect' | 'private' | 'public' | 'unload' | 'ticket' | 'growers' | 'buyer';
 export const FARM_STAGES: readonly FarmStage[] = ['available','collect','private','public','unload','ticket','growers','buyer'];
-export type CountyProgressSource = { mission: Pick<MissionState,'completed'>; campaign: Pick<CampaignState,'m01Complete'|'m02Complete'|'m03Complete'|'testBest'|'courtesy'>; night: Pick<NightProgress,'completed'> };
+export type CountyProgressSource = { regional?:RegionalProgress; mission: Pick<MissionState,'completed'>; campaign: Pick<CampaignState,'m01Complete'|'m02Complete'|'m03Complete'|'testBest'|'courtesy'>; night: Pick<NightProgress,'completed'> };
 export function countyProgress(s: CountyProgressSource) {
   const c = s.campaign;
   const missions = [s.mission.completed, c.m01Complete, c.m02Complete, c.m03Complete, c.testBest > 0, c.courtesy === 'done'].filter(Boolean).length;
   const tasks = NIGHT_JOBS.reduce((count, job) => count + Number(Object.hasOwn(s.night.completed, job.id)), 0);
   return { missions, tasks, open: missions === 6 && tasks === NIGHT_JOBS.length };
 }
-export const countyOpen = (s: CountyProgressSource) => s.campaign.courtesy === 'done' && countyProgress(s).open;
+export const countyOpen = (s: CountyProgressSource) => !!s.regional?.sale || (s.regional!==undefined && chapterNumber(s.regional)>17) || s.campaign.courtesy === 'done' && countyProgress(s).open;
 export const lockText = (s: CountyProgressSource) => {
   const { missions, tasks } = countyProgress(s);
   return 'County pass · ' + missions + '/6 opening missions · ' + tasks + '/10 Night Work stories';
@@ -34,6 +36,8 @@ const road = (name: string, width: number, surface: Road['surface'], coords: num
   ({ name, width, surface, nodes: coords.map(([x,z])=>pt(x,z)) });
 export const COUNTY_ROADS: Road[] = [
   road('County 8',13,'paved',[[560,-320],[612,-320],[724,-320],[809,-320],[859,-312],[926,-288],[989,-286],[1060,-306],[1138,-351],[1218,-374],[1290,-367],[1364,-342],[1420,-326],[1500,-326],[1540,-326],[1580,-326],[1620,-326],[1660,-326]]),
+  road('Heron Shore Road',8,'paved',[[859,-312],[872,-288],[888,-262],[930,-242],[956,-222]]),
+  road('Cannery feeder',9,'paved',[[1016,-184],[1021,-146],[1036,-109],[1092,-80],[1146,-74],[1214,-61],[1270,-47],[1320,-22],[1374,-6],[1474,20],[1576,38],[1620,52],[1662,65]]),
   road('Mill Road',9,'paved',[[809,-320],[828,-369],[872,-417],[951,-465],[1067,-491],[1186,-481],[1290,-495],[1388,-529],[1425,-542],[1470,-532],[1504,-494],[1516,-432],[1500,-372],[1500,-326]]),
   road('Drove Lane',7,'gravel',[[926,-288],[956,-222],[1016,-184],[1100,-170],[1160,-142],[1205,-142],[1270,-151],[1343,-181],[1402,-228],[1445,-265],[1476,-293],[1500,-326]]),
   road('Front gate',6,'gravel',[[1218,-374],[1196,-322],[1185,-269],[1180,-211],[1205,-142],[1205,-128]]),
@@ -212,7 +216,7 @@ export const COUNTY_OBSTACLES:Collider[]=[...barriers,...COUNTY_BUILDINGS,
 COUNTY_OBSTACLES.forEach(Object.freeze);
 const worlds=new WeakMap<WorldDefinition,WorldDefinition>();
 const expanded=new WeakSet<WorldDefinition>();
-export const isCountyWorld=(world:WorldDefinition)=>expanded.has(world);
+export const isCountyWorld=(world:WorldDefinition)=>expanded.has(regionalAccess(world)?.base??world);
 export function openCountyWorld(w:WorldDefinition):WorldDefinition {
   if(w.bounds.maxX!==COUNTY_EDGE || w.bounds.minZ!==-772) return w;
   let result=worlds.get(w);
@@ -221,6 +225,10 @@ export function openCountyWorld(w:WorldDefinition):WorldDefinition {
     worlds.set(w,result); expanded.add(result);
   }
   return result;
+}
+export function playableWorld(s:CountyProgressSource,w:WorldDefinition):WorldDefinition {
+  const base=regionalAccess(w)?.base??w;
+  return regionWorld(countyOpen(s)?openCountyWorld(base):base,stageForChapter(chapterNumber(s.regional)));
 }
 export function countyPlace(p:Vec2):string {
   if(p.x<EAST_BANK) return 'County 8 Bridge';

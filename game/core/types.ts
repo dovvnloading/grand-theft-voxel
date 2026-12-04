@@ -183,7 +183,7 @@ export interface GameEvent {
   };
 }
 export interface Objective {
-  mission?: 'M11' | import('../high-water').HighMission;
+  mission?: 'M11' | import('../high-water').HighMission | import('../regions/chapter').RegionalMission;
   crime?: number;
   title: string; detail: string; target: Vec2 | null; label: string; progress: number;
   county?: 'pass' | 'coach' | 'waybill' | 'survey' | 'work';
@@ -196,6 +196,7 @@ export interface VehicleSnapshot extends Vec2 {
   damage?: VehicleDamageState;
 }
 export interface Checkpoint {
+  regional?: import('../regions/chapter').RegionalProgress;
   protagonists?: ProtagonistState;
   protagonistVehicles?: VehicleSnapshot[];
   rare?: RareState;
@@ -239,6 +240,7 @@ export interface Checkpoint {
 }
 export interface GameStats { distance: number; collisions: number; topSpeed: number; pursuitsEscaped: number; completedJobs: number }
 export interface GameState {
+  regional?: import('../regions/chapter').RegionalProgress;
   protagonists: ProtagonistState;
   rare: RareState;
   crownAccess?: import('./crown-access').CrownAccess;

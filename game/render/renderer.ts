@@ -9,6 +9,10 @@ import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { FXAAShader } from 'three/addons/shaders/FXAAShader.js';
 import { createCity } from './city';
+import { RegionalStreets } from './regional-streets';
+import { chapterNumber } from '../regions/chapter';
+import { stageForChapter } from '../regions/world';
+import { playableWorld } from '../bellwether';
 import { cityUniforms } from './city-surfaces';
 import { Atmosphere } from './atmosphere';
 import { streetLighting } from './street-lighting';
@@ -114,6 +118,7 @@ export class GameRenderer {
   bloodIntensity: BloodIntensity = 'full';
   quality: 'high' | 'low' = 'high';
   zoom = 1;
+  private regionalStreets: RegionalStreets;
   private city: ReturnType<typeof createCity>;
   private county?: ReturnType<typeof createBellwether>;
   private overpass = new ArchiveOverpassDeck();
@@ -206,6 +211,7 @@ export class GameRenderer {
     this.streetLamp.shadow.camera.near = .4;
     this.streetLamp.shadow.bias = -.0004; this.streetLamp.shadow.normalBias = .035;
     this.scene.add(this.streetLamp, this.streetLamp.target);
+    this.regionalStreets=new RegionalStreets(this.scene,this.surfaceUniforms);
     this.city = createCity(this.scene, this.surfaceUniforms);
     this.atmosphere = new Atmosphere(this.scene, this.sun, this.surfaceUniforms, this.city.trees);
     this.scene.add(this.tracks.mesh);
@@ -564,7 +570,7 @@ export class GameRenderer {
     this.focus.set(p.x, 0, p.z);
     this.viewHeight = this.streetViewHeight(!!state.player.vehicleId, 0);
     this.cameraHeight = 150;
-    this.cameraDepth = streetCameraDepth(p, countyOpen(state)?openCountyWorld(WORLD):WORLD, this.cameraHeight, this.reducedMotion ? 48 : 78);
+    this.cameraDepth = streetCameraDepth(p, playableWorld(state,WORLD), this.cameraHeight, this.reducedMotion ? 48 : 78);
     this.previous.clear();
     this.shake = 0;
     this.violenceEffects.clear(); this.vehicleEffects.clear(); this.particlePool.length = 0;
@@ -739,6 +745,7 @@ export class GameRenderer {
     const time = this.time;
     const vehicle = state.vehicles.find(v => v.id === state.player.vehicleId);
     const pos = activePosition(state);
+    if(!titleMode)this.regionalStreets.update(pos,stageForChapter(chapterNumber(state.regional)));
     if (!titleMode && !this.county && (pos.x>COUNTY_EDGE-140 || [COUNTY.municipal,COUNTY.switchyard].some(p=>Math.hypot(p.x-pos.x,p.z-pos.z)<110))) this.county=createBellwether(this.scene,map=>{this.grading.uniforms.countyReflectance.value=map;});
     this.county?.update(state,!!input.horn,windAt(climate,state.time),climate.season);
     const speed = vehicle ? Math.abs(vehicle.speed) : 0;
@@ -872,12 +879,12 @@ export class GameRenderer {
     this.beacon.visible = !titleMode && !state.yard && objective.target !== null && !nearbyProp;
     if (objective.target) this.beacon.position.set(objective.target.x, 0, objective.target.z);
     this.beaconRing.scale.setScalar(this.reducedMotion ? 1 : 1 + Math.sin(time * 2.5) * .05);
-    this.city.update(dt, time, this.reducedMotion || this.reducedFlashes, state.campaign.yardProtected, state.campaign.testGate === SHOP_RETURN || state.campaign.testBest > 0, yardRepairRate(state)===15);
+    this.city.update(dt, time, this.reducedMotion || this.reducedFlashes, state.campaign.yardProtected, state.campaign.testGate === SHOP_RETURN || state.campaign.testBest > 0, yardRepairRate(state)===15,stageForChapter(chapterNumber(state.regional))>0);
     if (titleMode) this.desiredFocus.set(11 + (this.reducedMotion ? 0 : Math.sin(time * .035) * 3), 0, 5 + (this.reducedMotion ? 0 : Math.cos(time * .04) * 2));
     else this.desiredFocus.set(pos.x + (vehicle?.vx ?? 0) * .48, 0, pos.z + (vehicle?.vz ?? 0) * .48);
     this.focus.lerp(this.desiredFocus, 1 - Math.exp(-(titleMode ? .7 : this.reducedMotion ? 12 : 4.3) * dt));
     this.viewHeight = damp(this.viewHeight, titleMode ? 180 : this.streetViewHeight(!!vehicle, speed), 2.6, dt);
-    const depth = titleMode ? 96 : streetCameraDepth(displayedPosition, countyOpen(state)?openCountyWorld(WORLD):WORLD, this.cameraHeight, this.reducedMotion ? 48 : 78);
+    const depth = titleMode ? 96 : streetCameraDepth(displayedPosition, playableWorld(state,WORLD), this.cameraHeight, this.reducedMotion ? 48 : 78);
     this.cameraDepth = Math.min(depth, damp(this.cameraDepth, depth, 2.2, dt));
     const shake = this.reducedMotion ? 0 : this.shake;
     this.shake = Math.max(0, this.shake - dt * 2);
@@ -885,7 +892,7 @@ export class GameRenderer {
     this.atmosphere.update(climate, state.time, this.focus, this.viewHeight, this.canvas.height, this.quality === 'low', this.reducedMotion, this.reducedFlashes);
     frameSun(this.sun, this.camera, this.focus, this.surfaceUniforms);
     this.lightNearestStreetLamp(displayedPosition);
-    this.vehicleLighting.update(state, this.actors, displayedPosition, countyOpen(state) ? openCountyWorld(WORLD) : WORLD, dt, this.quality, titleMode);
+    this.vehicleLighting.update(state, this.actors, displayedPosition, playableWorld(state,WORLD), dt, this.quality, titleMode);
     this.streetLife.update(state, dt, this.focus, view, alpha, climateLevel(climate, 'rain'));
     this.activityMarkers.update(state, this.focus, titleMode || !!state.yard);
     this.nightProps.update(state, this.focus, titleMode, this.reducedMotion, dt, this.viewHeight/Math.max(1,this.container.clientHeight), this.camera);
@@ -1000,7 +1007,7 @@ export class GameRenderer {
     this.yardSet?.dispose();
     this.vehicleLighting.dispose();
     this.homeInterior?.dispose(); this.homeFrontage.dispose(); this.homeArt.dispose();
-    this.resizeObserver.disconnect(); this.county?.dispose(); this.city.dispose(); this.atmosphere.dispose(); this.overpass.dispose();
+    this.resizeObserver.disconnect(); this.county?.dispose(); this.regionalStreets.dispose(); this.city.dispose(); this.atmosphere.dispose(); this.overpass.dispose();
     this.scene.remove(this.tracks.mesh); this.tracks.dispose();
     this.violenceEffects.dispose();
     this.vehicleEffects.dispose();

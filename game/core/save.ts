@@ -1,5 +1,7 @@
 import { SURVEY_STAGES, type SurveyStage } from '../county-places';
-import { countyOpen, FARM_STAGES, openCountyWorld, TRUCK_ID, WAGON_ID, COACH_ID, type FarmStage } from '../bellwether';
+import { chapterNumber, STEPS, type RegionalProgress } from '../regions/chapter';
+import { inOpenLand } from '../regions/world';
+import { playableWorld, countyOpen, FARM_STAGES, openCountyWorld, TRUCK_ID, WAGON_ID, COACH_ID, type FarmStage } from '../bellwether';
 import type { CountyRecord } from './bellwether';
 import { WORK_KINDS, recoveryIds, type Connection, type CountyOrder, type WorkKind } from './county-work';
 import { COUNTY_TRAFFIC, isCountyFleetCar } from './county-vehicles';
@@ -15,7 +17,7 @@ import { PROLOGUE_STAGES } from '../content';
 import { awaitingTicket } from './prologue';
 import { M03_ENCOUNTER } from '../m03-content';
 import { COURTESY_RULES, OFFICER_IDS } from '../m05-content';
-import { CITY_CONTRACTS, CITY_FINDS, CITY_JOB_LIMIT, cityContract } from '../city-activities';
+import { ALL_CONTRACTS, CITY_FINDS, CITY_JOB_LIMIT, cityContract } from '../city-activities';
 import { CITY_DISTRICTS } from '../city-content';
 import { NIGHT_JOBS } from '../night-work';
 import { CRIME_GANGS, crimeDefinition } from '../city-crime-content';
@@ -202,8 +204,11 @@ function readVehicle(value: unknown, world: WorldDefinition, label: string, mini
   if (authored && !authored.includes(model.id)) fail(`${label} model does not match the authored vehicle.`);
   const health = number(car.health, `${label} condition`, minimumHealth, 100);
   const damage = readVehicleDamage(car.damage, health, label);
+  const x=number(car.x, `${label} X`, world.bounds.minX, world.bounds.maxX);
+  const z=number(car.z, `${label} Z`, world.bounds.minZ, world.bounds.maxZ);
+  if(!inOpenLand(world,{x,z}))fail(`${label} is outside accessible land.`);
   return { id: car.id as string, kind: car.kind as VehicleKind, modelId: model.id,
-    x: number(car.x, `${label} X`, world.bounds.minX, world.bounds.maxX), z: number(car.z, `${label} Z`, world.bounds.minZ, world.bounds.maxZ),
+    x,z,
     heading: number(car.heading, `${label} heading`, -Math.PI * 2, Math.PI * 2), health, color: number(car.color, `${label} paint`, 0, 0xffffff, true),
     ...(damage ? { damage } : {}) };
 }
@@ -318,8 +323,9 @@ function readPlayerPose(value: unknown, world: WorldDefinition): Checkpoint['pla
   const pose = object(value, 'Player position');
   if (Object.keys(pose).some(key => !['x', 'z', 'heading', 'vehicleId'].includes(key))) fail('Unknown player position state.');
   if (pose.vehicleId !== null && !validId(pose.vehicleId)) fail('The player vehicle attachment is invalid.');
-  return { x: number(pose.x, 'Player X', world.bounds.minX, world.bounds.maxX),
-    z: number(pose.z, 'Player Z', world.bounds.minZ, world.bounds.maxZ),
+  const x=number(pose.x, 'Player X', world.bounds.minX, world.bounds.maxX), z=number(pose.z, 'Player Z', world.bounds.minZ, world.bounds.maxZ);
+  if(!inOpenLand(world,{x,z}))fail('Player is outside accessible land.');
+  return {x,z,
     heading: number(pose.heading, 'Player heading', -Math.PI * 2, Math.PI * 2), vehicleId: pose.vehicleId as string | null };
 }
 function readActors(value: unknown, world: WorldDefinition, campaign: CampaignState, rate?:RateProgress): NpcSnapshot[] {
@@ -492,7 +498,7 @@ function readCity(value: unknown, paid: Set<string>): CityState {
     if (data.trackedContractId !== active.contractId) fail('The active city contract is not tracked.');
   }
   let earned = 0;
-  for (const contract of CITY_CONTRACTS) {
+  for (const contract of ALL_CONTRACTS) {
     for (let index = 0; index < (completed[contract.id] ?? 0); index++) {
       if (!paid.has(`city_job_${contract.id}_${index}`)) fail('A city contract payment is missing.');
       earned += contract.payout;
@@ -640,6 +646,23 @@ export function decodeSave(raw: string, world: WorldDefinition) {
   // Retain their original authored spawn while validating new snapshots strictly.
   const campaign = readCampaign(cp.campaign, missionState.completed, paid);
   const story = readStory(cp.story,campaign.courtesy,paid);
+  const night = readNight(cp.night,paid);
+  let regional:RegionalProgress|undefined;
+  if(cp.regional!==undefined){
+    const q=object(cp.regional,'Regional chapter'),v=q.beat;
+    if(typeof v!=='string'||v!=='done'&&!Object.hasOwn(STEPS,v))fail('Unknown regional checkpoint.');
+    const choice=<T extends string>(value:unknown,options:readonly T[]):T|null=>value===null?null:options.includes(value as T)?value as T:fail('Invalid regional decision.');
+    regional={beat:v as RegionalProgress['beat'],copies:boolean(q.copies,'Evidence copies'),saleStarted:boolean(q.saleStarted,'Freight shutter'),sale:choice(q.sale,['van','shutter']),denny:choice(q.denny,['spared','killed']),tenants:choice(q.tenants,['public','quiet']),pass:choice(q.pass,['invited','service']),ride:q.ride===null?null:validId(q.ride)?q.ride as string:fail('Invalid regional transport.'),cargo:choice(q.cargo,['Market family','Clinic tenants','Baird','Sonny DeWitt','Exhibition cases']),...(q.buyerSeconds===undefined?{}:{buyerSeconds:number(q.buyerSeconds,'Buyer journey',0,30)})};
+    if(chapterNumber(regional)>17&&(!regional.copies||!regional.sale)||regional.sale&&!regional.saleStarted)fail('Incomplete freight and evidence handoff.');
+    if(object(cp.highWater,'High Water').beat!=='done')fail('Regional work precedes High Water.');
+  }
+  const access={mission:missionState,campaign,night:night??{completed:{}},regional};
+  const open=countyOpen(access);world=playableWorld(access,world);
+  if(regional){
+    const stock=object(cp.regional,'Regional chapter').transport;
+    if(stock!==undefined)regional.transport=readVehicle(stock,world,'Regional transport',1);
+    if((regional.transport?.id??null)!==regional.ride||Boolean(regional.cargo)!==Boolean(regional.ride))fail('Regional passenger and vehicle disagree.');
+  }
   let crownAccess:CrownAccess|undefined;
   if(cp.crownAccess!==undefined){
     const a=object(cp.crownAccess,'Crown motor pool');
@@ -677,11 +700,10 @@ export function decodeSave(raw: string, world: WorldDefinition) {
     }
   }else if(highRide)fail('Unexpected chapter transport.');
   const retaliation=readRate(cp.retaliation,paid,campaign.m03Approach);
-  const night = readNight(cp.night,paid);
-  const open=countyOpen({mission:missionState,campaign,night:night??{completed:{}}});
-  if(open) world=openCountyWorld(world);
+
   const rare = readRare(cp.rare, world, readVehicle, fail), protagonists = readProtagonists(cp.protagonists, world, fail);
   if (cp.protagonistVehicles !== undefined && (!Array.isArray(cp.protagonistVehicles) || cp.protagonistVehicles.length > 2)) fail('Invalid protagonist vehicles.');
+  if(protagonists&&Object.values(protagonists.poses).some(p=>!inOpenLand(world,p)))fail('Protagonist is outside accessible land.');
   const protagonistVehicles = cp.protagonistVehicles === undefined ? undefined : (cp.protagonistVehicles as unknown[]).map(v => readVehicle(v, world, 'Protagonist vehicle', 0));
   for (const receipt of rewards.filter(key => key.startsWith('rare_pay_'))) {
     const match = /^rare_pay_([mk]\d{2})_([0-2])$/.exec(receipt)!;
@@ -809,7 +831,7 @@ export function decodeSave(raw: string, world: WorldDefinition) {
   // Any saved role can refer to the same physical vehicle, including the Crown
   // used as a city/companion transport. Check the entire set symmetrically.
   const identities = new Map<string, VehicleSnapshot>();
-  for (const car of [playerVehicle, targetVehicle, deliveryVehicle, ...campaignVehicles, companionVehicle, storyVehicle, freightTruck, cityVehicle, sideVehicle, county?.truck, county?.wagon, county?.parked, county?.workCar, ...(protagonistVehicles ?? []), ...(rare?.vehicles ?? [])]) {
+  for (const car of [playerVehicle, regional?.transport, targetVehicle, deliveryVehicle, ...campaignVehicles, companionVehicle, storyVehicle, freightTruck, cityVehicle, sideVehicle, county?.truck, county?.wagon, county?.parked, county?.workCar, ...(protagonistVehicles ?? []), ...(rare?.vehicles ?? [])]) {
     if (!car) continue;
     const existing = identities.get(car.id);
     if (existing && !sameVehicle(existing, car)) fail('The shared vehicle snapshots disagree.');
@@ -840,7 +862,7 @@ export function decodeSave(raw: string, world: WorldDefinition) {
     if (rare?.active && (city.active || sideJob?.active || county?.work || story.stage !== 'done' && !story.stage.endsWith('_offer') || retaliation && !['meeting','terms','done'].includes(retaliation.stage))) fail('The rare encounter overlaps another activity.');
   }
   const checkpoint: Checkpoint = {
-    protagonists, protagonistVehicles, rare,
+    regional, protagonists, protagonistVehicles, rare,
     inspectionCar,crownAccess,crownFleet,highWater,highRide,retaliation,freightTruck,
     mission: missionState, cash: number(cp.cash, 'Cash', 0, 10_000_000, true), health: number(cp.health, 'Health', 0, 100),
     vehicle: playerVehicle, targetVehicle, deliveryVehicle, loadout, safehouse,

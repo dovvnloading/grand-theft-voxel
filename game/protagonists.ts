@@ -17,6 +17,8 @@ export function activeProtagonist(s: GameState): Protagonist {
 }
 
 export function protagonistSwitchReason(s: GameState): string | null {
+  if(s.regional?.cargo)return s.regional.cargo==='Exhibition cases'?'Deliver the exhibition cases before switching.':'Drop off your passengers before switching.';
+  if(s.highWater&&s.highWater.beat!=='done')return 'Finish this chapter handoff before switching.';
   if (s.rare?.active) return 'Finish or leave this activity before switching characters.';
   if (crimePlayerBusy(s)) return 'Resolve the street incident before switching characters.';
   if (s.yard || s.night.active || s.city.active || s.sideJob.active || !cityCanStart(s))

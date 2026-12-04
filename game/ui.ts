@@ -7,6 +7,11 @@ import { homeObjective, betweenJobs } from './core/safehouse';
 import { TEST_DONE } from './siren-test';
 import { PEOPLE_JOBS,storyJob } from './people-like-us';
 import { storyVisible } from './core/people-like-us';
+import { availableStations } from './radio-content';
+import { REGIONAL_TITLES } from './regions/chapter';
+import { regionAt, regionById, crossingAt, regionalDrivingSurface } from './regions/world';
+import { districtIn } from './regions/atlas';
+import { playableWorld } from './bellwether';
 import { activeProtagonist } from './protagonists';
 import { RareUI } from './ui-rare';
 import { HIGH_WATER, memoryBeat } from './high-water';
@@ -282,9 +287,9 @@ export class GameUI {
     this.refs['interaction-key'].textContent = keyLabel(settings.bindings.interact);
   }
   waitingForBinding(action: string): void { this.refs['bind-' + action].textContent = 'PRESS KEY…'; }
-  setRadio(status: RadioStatus, enabled: boolean, inVehicle: boolean): void {
+  setRadio(status: RadioStatus, enabled: boolean, inVehicle: boolean,regionalStage=0): void {
     const { station, nowPlaying, caption } = status;
-    const display = `${station.id}/${nowPlaying}/${caption ?? ''}/${enabled}/${inVehicle}`;
+    const display = `${station.id}/${nowPlaying}/${caption ?? ''}/${enabled}/${inVehicle}/${regionalStage}`;
     if (this.radioDisplay === display) return;
     this.radioDisplay = display;
     this.refs['radio-hud'].hidden = !inVehicle;
@@ -307,6 +312,7 @@ export class GameUI {
     this.refs['radio-caption-station'].textContent = `${station.name} / ${station.frequency} ${station.band}`;
     this.refs['radio-caption-text'].textContent = caption ?? '';
     for (const button of this.refs['radio-screen'].querySelectorAll<HTMLButtonElement>('.radio-preset')) {
+      button.hidden=!availableStations(true,regionalStage).some(s=>s.id===button.dataset.value);
       const active = button.dataset.value === station.id;
       button.setAttribute('aria-pressed', String(active));
       button.querySelector('[data-radio-label]')!.innerHTML = active ? 'TUNED' : sign('right');
@@ -493,8 +499,9 @@ export class GameUI {
     const inside = state.safehouse.inside;
     this.refs.hud.classList.toggle('at-home', !!inside);
     const ruralBank = !inside && position.x >= EAST_BANK;
-    this.refs['region-name'].textContent = ruralBank ? 'BELLWETHER COUNTY' : 'VESPER BAY';
-    const district = inside ? (inside.room === 'flat' ? 'FLAT 4' : 'PRIVATE GARAGE') : (position.x > COUNTY_EDGE ? countyPlace(position) : districtAt(position.x, position.z)?.name ?? 'Vesper Bay').toUpperCase();
+    const region=regionAt(position), crossing=region?undefined:crossingAt(position);
+    this.refs['region-name'].textContent = (region?.name ?? (crossing ? regionById(crossing.region).name : ruralBank ? 'Bellwether County' : 'Vesper Bay')).toUpperCase();
+    const district = region ? districtIn(region,position).name.toUpperCase() : crossing ? crossing.name.toUpperCase() : inside ? (inside.room === 'flat' ? 'FLAT 4' : 'PRIVATE GARAGE') : (position.x > COUNTY_EDGE ? countyPlace(position) : districtAt(position.x, position.z)?.name ?? 'Vesper Bay').toUpperCase();
     this.refs.district.textContent = district; this.refs['map-district'].textContent = district;
     const forecast = seasonNames[climate.season] + ' · ' + weatherNames[climate.weather];
     if (this.refs.forecast.textContent !== forecast) this.refs.forecast.textContent = forecast;
@@ -540,7 +547,7 @@ export class GameUI {
       this.refs['objective-id'].textContent = nextStory.toUpperCase()+' / '+PEOPLE_JOBS[nextStory].title.toUpperCase();
       this.refs['objective-count'].textContent = state.story.stage.endsWith('_offer')?'STORY LEAD':Math.round(objective.progress*100)+'%';
     } else if (objective.mission && objective.mission!=='M11') {
-      this.refs['objective-id'].textContent=objective.mission+' / '+HIGH_WATER[objective.mission].toUpperCase();
+      this.refs['objective-id'].textContent=objective.mission+' / '+({...HIGH_WATER,...REGIONAL_TITLES})[objective.mission].toUpperCase();
       this.refs['objective-count'].textContent=kianOnFoot?'KIAN':'MARA';
     } else if (objective.mission === 'M11') {
       this.refs['objective-id'].textContent = 'M11 / RETALIATION RATE';
@@ -571,8 +578,8 @@ export class GameUI {
     this.refs['vehicle-cluster'].classList.toggle('vehicle-danger', !!vehicle?.damage?.burning);
     this.refs['vehicle-name'].textContent = vehicle?.name ?? (kianOnFoot ? 'KIAN' : 'MARA VENN');
     let roadCondition:string=conditions[climate.weather].road;
-    if(vehicle && ruralBank){
-      const surface=countySurface(position), wet=conditions[climate.weather].wet>.35;
+    if(vehicle && (region || ruralBank || crossing)){
+      const surface=region?regionalDrivingSurface(region,position):crossing?'paved':countySurface(position), wet=conditions[climate.weather].wet>.35;
       if([COUNTY.publicScale,COUNTY.privateScale].some(p=>Math.hypot(p.x-position.x,p.z-position.z)<5.2))roadCondition='WEIGHBRIDGE DECK';
       else if(conditions[climate.weather].snow<.35 && surface!=='paved')roadCondition=surface==='gravel'?(wet?'WET GRAVEL':'PACKED GRAVEL'):(wet?'SOFT GROUND':'FIELD TRACK');
     }
@@ -641,7 +648,7 @@ export class GameUI {
       this.mapFrame = 0;
       const destinationChanged = !!target !== !!this.routeDestination || !!target && !!this.routeDestination && Math.hypot(target.x - this.routeDestination.x, target.z - this.routeDestination.z) > 2;
       if (destinationChanged || !!vehicle !== this.routeVehicle || this.routeAge > 1.25 || !this.routeOrigin || Math.hypot(position.x - this.routeOrigin.x, position.z - this.routeOrigin.z) > 7) {
-        const world=countyOpen(state)?openCountyWorld(WORLD):WORLD;
+        const world=playableWorld(state,WORLD);
         const localWalk=target && !vehicle && (position.x<=COUNTY_EDGE && target.x<=COUNTY_EDGE || Math.hypot(position.x-target.x,position.z-target.z)<100);
         this.cachedRoute = target ? localWalk ? findFootRoute(position,target,world) : findStreetRoute(position,target,world) : [];
         this.routeOrigin = { ...position }; this.routeDestination = target ? { ...target } : null;

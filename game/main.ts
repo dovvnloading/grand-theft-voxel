@@ -14,6 +14,8 @@ import './interface.css';
 import './menu-print.css';
 import './yard.css';
 import './crime.css';
+import { stageForChapter,regionAt } from './regions/world';
+import { chapterNumber, REGIONAL_TITLES, type RegionalMission } from './regions/chapter';
 import chapterScript from './high-water-dialogue.json';
 import chapterTimes from './high-water-times.json';
 import { BEATS, HIGH_WATER, memoryBeat, unarmedBeat, type HighMission } from './high-water';
@@ -26,7 +28,7 @@ import { themeHeat } from './theme-score';
 import { emergencyTone, engineFamilyFor, type EmergencyTone, type RideBody, type TrafficSample } from './city-audio';
 import { resolveVehicleModel } from './vehicle-catalog';
 import { nearestVehicleFire, vehicleFeedback } from './vehicle-feedback';
-import { CITY_CONTRACTS } from './city-activities';
+import { cityContract } from './city-activities';
 import { NIGHT_JOBS } from './night-work';
 import { nightBroadcast } from './core/night-work';
 import { GameRenderer } from './render/renderer';
@@ -40,7 +42,7 @@ import { createGame, createYardRehearsal, prepareSimulation, stepGame, deliverHo
 import { protagonistSwitchReason } from './protagonists';
 import { rareDefinition } from './rare-events';
 import { createMercerChapter, createRetaliationChapter } from './core/chapter';
-import { loadCheckpoint, loadCurrentShift, storeCheckpoint, SAVE_PREFIX, HIGH_WATER_REVIEW_PREFIX, MERCER_SAVE_PREFIX, RATE_SAVE_PREFIX } from './storage';
+import { loadCheckpoint, loadCurrentShift, storeCheckpoint, SAVE_PREFIX, HIGH_WATER_REVIEW_PREFIX, REGIONAL_REVIEW_PREFIX, MERCER_SAVE_PREFIX, RATE_SAVE_PREFIX } from './storage';
 import { cancelCityContract, type CityHooks } from './core/city-life';
 import type { GameEvent, GameInput, GameState } from './core/types';
 import { MISSION_BEATS, EVENT_DIALOGUE } from './content';
@@ -68,8 +70,10 @@ const mercerChapter = new URLSearchParams(location.search).get('chapter') === 'p
 const rateChapter = new URLSearchParams(location.search).get('chapter') === 'm11';
 const yardLab = import.meta.env.DEV && new URLSearchParams(location.search).get('chapter') === 'm11-yard';
 const traceCheckpoints = rateChapter && new URLSearchParams(location.search).get('review') === 'mix';
-const highReview=import.meta.env.DEV && ['localhost','127.0.0.1'].includes(location.hostname) && new URLSearchParams(location.search).get('review')==='high-water-mix';
-const chapterPrefix = highReview ? HIGH_WATER_REVIEW_PREFIX : rateChapter ? RATE_SAVE_PREFIX : MERCER_SAVE_PREFIX;
+const localReview = import.meta.env.DEV && ['localhost','127.0.0.1'].includes(location.hostname) ? new URLSearchParams(location.search).get('review') : null;
+const regionalReview = localReview === 'regional';
+const highReview = localReview === 'high-water-mix';
+const chapterPrefix = regionalReview ? REGIONAL_REVIEW_PREFIX : highReview ? HIGH_WATER_REVIEW_PREFIX : rateChapter ? RATE_SAVE_PREFIX : MERCER_SAVE_PREFIX;
 const restored = readCheckpoint();
 let state = restored.state ?? createGame(WORLD);
 let menuState = createGame(WORLD, 1998);
@@ -173,7 +177,7 @@ function readSettings(): Settings {
 }
 
 function readCheckpoint(): ReturnType<typeof loadCurrentShift> {
-  try { return mercerChapter || rateChapter || highReview ? {...loadCheckpoint(localStorage,WORLD,chapterPrefix),prefix:chapterPrefix} : loadCurrentShift(localStorage, WORLD); }
+  try { return mercerChapter || rateChapter || highReview || regionalReview ? {...loadCheckpoint(localStorage,WORLD,chapterPrefix),prefix:chapterPrefix} : loadCurrentShift(localStorage, WORLD); }
   catch { return { prefix: SAVE_PREFIX, state: null, recovered: false, corrupt: false, unavailable: true }; }
 }
 
@@ -284,7 +288,7 @@ function screen(next: Screen): void {
 
 function begin(continuing: boolean, yard = false): void {
   stopCapture('Shift changed');
-  activeSavePrefix = mercerChapter || rateChapter || highReview ? chapterPrefix : SAVE_PREFIX;
+  activeSavePrefix = mercerChapter || rateChapter || highReview || regionalReview ? chapterPrefix : SAVE_PREFIX;
   if (continuing) {
     const loaded = readCheckpoint();
     if (!loaded.state) { ui.notify('The saved checkpoint could not be read. Start a new shift to play.', 'SAVE NOTICE', 8); return; }
@@ -317,7 +321,7 @@ function cityMenuHooks(): CityHooks {
 }
 
 function activeRadioStation() {
-  const stations = availableStations(true);
+  const stations = availableStations(true,stageForChapter(chapterNumber(state.regional)));
   return stations.find(station => station.id === settings.radioStation) ?? stations[0];
 }
 
@@ -435,7 +439,7 @@ function handleAction(action: string, value?: string): void {
   if (action === 'radio') toggleRadio();
   if (action === 'radio-menu' && started) screen('radio');
   if (action === 'radio-station') {
-    const station = availableStations(true).find(item => item.id === value);
+    const station = availableStations(true,stageForChapter(chapterNumber(state.regional))).find(item => item.id === value);
     if (station) { tuneRadio(station.id); screen('game'); }
   }
   if (action === 'protagonist-switch') changeProtagonist();
@@ -488,7 +492,7 @@ input.onArsenal = () => setArsenal(!arsenal.opened);
 input.onRadio = () => { if (started && ui.screen === 'game') toggleRadio(); };
 input.onTune = direction => {
   if (!started || ui.screen !== 'game' || !state.player.vehicleId) return;
-  const stations = availableStations(true);
+  const stations = availableStations(true,stageForChapter(chapterNumber(state.regional)));
   const index = stations.indexOf(activeRadioStation());
   tuneRadio(stations[(index + direction + stations.length) % stations.length].id);
 };
@@ -512,7 +516,7 @@ input.onBack = () => {
 input.attachTouch(ui.touchRoot);
 
 function hasStoredCheckpoint(): boolean {
-  try { return [0, 1, 2].some(slot => localStorage.getItem((mercerChapter || rateChapter || highReview ? chapterPrefix : SAVE_PREFIX) + slot) !== null); }
+  try { return [0, 1, 2].some(slot => localStorage.getItem((mercerChapter || rateChapter || highReview || regionalReview ? chapterPrefix : SAVE_PREFIX) + slot) !== null); }
   catch { return false; }
 }
 
@@ -526,6 +530,9 @@ function handleEvent(event: GameEvent): void {
     const remembered = state.rare.wrecks.find(car => car.id === event.ref);
     if (remembered) remembered.radio = settings.radioEnabled ? activeRadioStation().name : 'Radio off';
   }
+  if(event.key==='regional_checkpoint'){saveCheckpoint();return;}
+  if(event.key==='regional_notice'){ui.notify(event.text??'','DISPATCH',5);return;}
+  if(event.key==='regional_complete'&&event.ref){ui.missionBanner('MISSION COMPLETE',REGIONAL_TITLES[event.ref as RegionalMission],'',event.ref);return;}
   if (event.key === 'rare_checkpoint') { saveCheckpoint(); return; }
   if (event.key === 'protagonist_locked') { ui.notify(event.text ?? '', 'CHARACTER SWITCH', 4); return; }
   if (event.key === 'protagonist_switched') { audio.play('radio-toggle'); ui.notify(event.text ?? '', 'ON YOUR OWN TIME', 4); return; }
@@ -781,7 +788,7 @@ function handleEvent(event: GameEvent): void {
   if (event.type === 'mission' || event.type === 'pursuit' || event.type === 'recovery' || event.type === 'reward' || event.key === 'm03_alarm') radioPriority = 1.4;
   if (event.key.startsWith('city_') && event.text && event.type !== 'reward') {
     ui.notify(newLeads ? event.text + ' ' + newLeads : event.text, event.key === 'city_district' ? 'DISTRICT DISCOVERED' : event.key === 'city_find' ? 'CITY RECORD' : 'CITY DISPATCH', event.key === 'city_find' || newLeads ? 9 : 6);
-    const contract = CITY_CONTRACTS.find(item => item.id === event.ref);
+    const contract = cityContract(event.ref);
     if (event.key === 'city_started') audio.play('pager');
     // Taxi stops get the car door, deliveries and salvage a physical handoff.
     if (event.key === 'city_stop') audio.play(contract?.kind === 'taxi' ? 'door' : contract?.kind === 'circuit' ? 'pager' : 'handoff');
@@ -1083,7 +1090,7 @@ function frame(now: number): void {
   const vehicle = activeVehicle(current);
   const forecast = climateAt(current.time, current.city.freeRoam, settings.season, settings.weather);
   // Marr's meeting is set in the rain. With weather on auto, a front rolls in from his page until Mara breaks free.
-  const rainScene = started && settings.weather === 'auto' && !current.city.freeRoam && (current.campaign.courtesy === 'paged' || current.campaign.courtesy === 'seized');
+  const rainScene = started && settings.weather === 'auto' && !current.city.freeRoam && (current.campaign.courtesy === 'paged' || current.campaign.courtesy === 'seized' || current.regional?.beat==='wet' || current.regional?.beat==='testimony');
   if (!paused) storyRain = Math.max(0, Math.min(1, storyRain + (rainScene ? dt : -dt) / 8));
   const climate = storyRain > 0 && !['rain', 'storm', 'snow'].includes(forecast.weather)
     ? { ...forecast, previousSeason: forecast.season, previousWeather: forecast.weather, weather: 'rain' as const, blend: storyRain * storyRain * (3 - 2 * storyRain) }
@@ -1097,12 +1104,13 @@ function frame(now: number): void {
   audio.setScorePlaying(!started || scoreActive);
   if (!audioPaused) radioPriority = Math.max(0, radioPriority - dt);
   const radioStatus = carRadio.update({
-    dt, station: activeRadioStation(), volume: settings.music, enabled: settings.radioEnabled && !dispatchSilence, paused: audioPaused,
+    // Recorded broadcasts and the media element both advance on the wall clock.
+    dt: rawFrameMs / 1000, station: activeRadioStation(), volume: settings.music, enabled: settings.radioEnabled && !dispatchSilence, paused: audioPaused,
     inVehicle: !!vehicle && current.recoveryTimer <= 0, score: scoreActive,
     priority: !!broadcast?.live || ui.dialogueBusy || radioPriority > 0 || current.wanted.phase !== 'clear' || current.campaign.stage === 'm03_escort' || current.campaign.stage === 'm03_return',
-    district: vehicle ? districtAt(vehicle.x, vehicle.z)?.id : undefined,
+    district: vehicle ? regionAt(vehicle)?.id ?? districtAt(vehicle.x, vehicle.z)?.id : undefined,
   });
-  ui.setRadio(radioStatus, settings.radioEnabled, !!vehicle && started);
+  ui.setRadio(radioStatus, settings.radioEnabled, !!vehicle && started,stageForChapter(chapterNumber(current.regional)));
   const listener = vehicle ?? current.player;
   const drivingThrottle = current.yard?.lead === 'kian' && sampled.yardWork ? 0 : sampled.throttle;
   const driving = vehicle ? vehicleFeedback(vehicle, drivingThrottle, sampled.handbrake) : undefined;
