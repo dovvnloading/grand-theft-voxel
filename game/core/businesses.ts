@@ -14,7 +14,6 @@ const gap = (a: Vec2, b: Vec2): number => Math.hypot(a.x - b.x, a.z - b.z);
 const carFor = (s: GameState): VehicleState | undefined => s.vehicles.find(car => car.id === s.player.vehicleId);
 const position = (s: GameState): Vec2 => carFor(s) ?? s.player;
 const companyCar = (s: GameState): VehicleState | undefined => s.vehicles.find(car => car.id === s.businesses.active?.vehicleId);
-const clock = (seconds: number): string => `${Math.floor(Math.max(0, seconds) / 60)}:${String(Math.floor(Math.max(0, seconds)) % 60).padStart(2, '0')}`;
 const missionFor = (run: BusinessRun): BusinessMission | undefined => {
   const definition = businessDefinition(run.businessId);
   return (run.repeat ? definition?.repeatable : definition?.missions)?.find(mission => mission.id === run.missionId);
@@ -152,9 +151,13 @@ function stepTarget(s: GameState, run: BusinessRun, step: BusinessStep): Vec2 {
 
 const customerAttempts = new WeakMap<BusinessRun, number>();
 function ensureCustomer(s: GameState, run: BusinessRun, step: BusinessStep, hooks: BusinessHooks): void {
-  if (!customerStep(run, step) || gap(position(s), step.position) > 140) return;
+  if (!customerStep(run, step)) return;
   const existing = s.vehicles.find(car => car.id === BUSINESS_CUSTOMER_ID);
-  if (existing && run.serviceVehicleId === existing.id && gap(existing, step.position) < 20) return;
+  if (!existing) run.serviceVehicleId = null;
+  if (gap(position(s), step.position) > 140) return;
+  // A collision can move the assigned car. Keep its real pose rather than
+  // replacing it at the original marker (and losing its saved condition).
+  if (existing && run.serviceVehicleId === existing.id) return;
   if (s.time < (customerAttempts.get(run) ?? 0)) return;
   customerAttempts.set(run, s.time + 1);
   if (existing) {
@@ -162,6 +165,9 @@ function ensureCustomer(s: GameState, run: BusinessRun, step: BusinessStep, hook
       || s.peds.some(ped => ped.vehicleId === existing.id)) return;
     s.vehicles = s.vehicles.filter(car => car !== existing);
   }
+  // If placement is obstructed, the checkpoint remains a valid pending callout
+  // with no customer snapshot, instead of referring to a vehicle we removed.
+  run.serviceVehicleId = null;
   const car = hooks.spawn(BUSINESS_CUSTOMER_ID, step.customerModelId ?? 'mica-lx', step.position, step.customerHeading ?? 0);
   if (!car) return;
   car.name = 'Patchwork customer vehicle'; car.health = 32; car.damage = createVehicleDamage(32);
@@ -323,11 +329,9 @@ export function businessObjective(s: GameState, w: WorldDefinition): Objective |
     const instructions = reason ?? (remaining > .01
       ? `${step.action === 'repair' ? 'Stay beside the customer car' : step.onFoot ? 'Stand still for the handoff' : 'Remain parked'} · ${Math.ceil(remaining)}s, then press E.`
       : `${handoffText(step)}. Press E.`);
-    const bonus = run.elapsed <= mission.parSeconds && run.damageTaken <= mission.cleanDamage
-      ? `Service bonus: ${clock(run.elapsed)} / ${clock(mission.parSeconds)} · damage ${Math.ceil(run.damageTaken)} / ${mission.cleanDamage}.`
-      : 'Base pay is safe; the optional service bonus is no longer available.';
+    const missedBonus = run.elapsed > mission.parSeconds || run.damageTaken > mission.cleanDamage;
     const record = s.businesses.records[definition.id];
-    return { business: definition.id, title: mission.title, detail: `${instructions} ${bonus}`,
+    return { business: definition.id, title: mission.title, detail: instructions + (missedBonus ? ' The base payment remains available.' : ''),
       target: needsCar && car ? { x: car.x, z: car.z } : { x: target.x, z: target.z },
       label: `${run.repeat ? `OPEN SHIFT ${record.repeats + 1}` : `CHAPTER ${record.chapter + 1}/${definition.missions.length}`} · STOP ${run.step + 1}/${mission.steps.length}`,
       progress: run.step / mission.steps.length };

@@ -23,7 +23,7 @@ export const BUSINESS_PROPERTIES: readonly BusinessProperty[] = [
     id: 'recovery', name: 'Patchwork Roadside', contact: 'Jo Flint',
     premise: 'Jo has a garage and the skill to fix a stranded car, but needs capital and a driver. Buy the garage, work on customer vehicles and build dependable roadside cover for the city.',
     price: 3000, districtId: 'switchyard', block: { x: 440, z: -280 },
-    desk: { x: 440, z: -255 }, bay: { x: 452, z: -261 }, heading: Math.PI,
+    desk: { x: 440, z: -265 }, bay: { x: 452, z: -269 }, heading: Math.PI,
     modelId: 'grid-service', color: 0xd79449, incomePerPeriod: 110, incomeCap: 550,
   },
   {

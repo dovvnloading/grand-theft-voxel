@@ -13,7 +13,7 @@
 
 **Single-player · Voxel crime thriller · Keyboard or controller · WebGL 2**
 
-[The game](#welcome-to-the-night-shift) · [Vesper Bay](#six-districts-one-connected-city) · [First steps](#pick-up-the-keys) · [Controls](#controls-and-comfort) · [Run locally](#build-your-own-copy)
+[The game](#welcome-to-the-night-shift) · [Vesper Bay](#six-districts-one-connected-city) · [Businesses](#own-a-piece-of-the-working-city) · [First steps](#pick-up-the-keys) · [Controls](#controls-and-comfort) · [Run locally](#build-your-own-copy)
 
 </div>
 
@@ -39,7 +39,7 @@ Take the wheel. Follow the next call. Work a fare between jobs, cut through a di
 
 | Behind the wheel | Out on the street | Between the calls |
 | :--- | :--- | :--- |
-| Distinct cars, wet-road handling, handbrake turns and damage that matters. | Sneaking, melee, firearms, pedestrian collisions and an extraction where your passenger has to reach the car. | Repeatable contracts, local discoveries, repairs and six districts to learn. |
+| Distinct cars, wet-road handling, handbrake turns and damage that matters. | Sneaking, melee, firearms, pedestrian collisions and an extraction where your passenger has to reach the car. | Four purchasable businesses, repeatable contracts, local discoveries, repairs and six districts to learn. |
 
 ### Get away with the car
 
@@ -223,6 +223,29 @@ Walk the side streets for **12 finds**, each with a local story and a $60 payout
 
 [![In-game city atlas with the six districts, roadside contacts, service locations and the player’s route.](docs/showcase/atlas.jpg)](docs/showcase/atlas.jpg)
 
+### Own a piece of the working city
+
+**Four struggling businesses can become your next investment.** Each has its own premises, dispatcher, company vehicle and five-chapter campaign. Across the city that means **20 authored business chapters and 12 rotating regular shifts**, built around everyday driving, patient transport, roadside service and deliveries.
+
+| Business | Investment | Where to find it | The work |
+| --- | ---: | --- | --- |
+| **Cross Town Cabs** · Mina Cole | **$2,400** | Low Ward, east of the clinic and south of Long Night Memorial | Reopen the taxi yard, serve neighborhood regulars, work the closing-time queues and earn the citywide dispatch contract. |
+| **Beacon Medical Dispatch** · Len Ortiz | **$3,600** | Municipal Core, one block south of Vesper General | Help an independent ambulance company survive: cover booked patient transfers, restock supplies and rebuild its hospital transport agreement. |
+| **Patchwork Roadside** · Jo Flint | **$3,000** | Switchyard, east of Union Garage | Inspect and repair actual stranded customer vehicles on foot, collect parts and build reliable fleet cover. |
+| **Harbor Parcel Co.** · Ada Finch | **$2,000** | Breakwater, south of Vesper Freight Exchange | Clear returned parcels, reconnect local shops, handle fragile loads and win back commercial routes. |
+
+Beacon has its own dispatch yard, staff and ambulances. **You buy the independent company; Vesper General Hospital remains a separate destination.** Patchwork supplies a service pickup for hands-on roadside repairs.
+
+Open **Pause → Local businesses**, or the business link in the **Street atlas**, to compare investments and choose **Route to office**. Business premises use key markers on the map. Visit the named dispatcher **on foot**, press **E**, controller **Y**, or touch **USE**, then choose the button showing the exact purchase price. The money comes from your current cash balance. Story assignments and regular city jobs can fund the first purchase.
+
+After buying, take the next chapter from the same office. A company vehicle waits in the painted bay. Follow each stop in order; passenger handoffs require that assigned vehicle, while loads and roadside repairs require you to park nearby and step out. Remain still for the short handoff or service interval, then interact when the prompt is ready. Complete the final marked handoff to close the shift.
+
+The objective panel shows your current stop, the optional time target and accumulated damage. **Missing the service bonus does not fail the job or remove its base payment.** A disabled company vehicle suspends the shift; return to the office for a free replacement and continue from the unfinished stop. Completed chapters and ownership stay saved. The business sheet also lets you end a shift and restart that job later.
+
+Finish **chapter 1** to unlock three rotating regular routes for that company. Finish **chapter 3** to begin earning business income at half rate, then **chapter 5** to reach the full rate. Full-rate receipts are **$90 / $130 / $110 / $80 every five minutes of active play** for the taxi, medical, roadside and parcel businesses respectively. Each office holds five full-rate payments; collect them in person to make room for more. Paused menus and time away from the game do not generate income.
+
+Purchases, handoffs, completed chapters, retries and collected income are saved as they happen. An active shift also saves periodically while you travel. **Continue** restores the company job, its vehicle, the stop you reached and your business records. [Complete business arcs, routes and progression](docs/41-owned-businesses.md)
+
 ## The Vesper Bay campaign
 
 | Job | Who needs you tonight |
@@ -362,7 +385,7 @@ The shipped radio assets and their credits are documented in [`public/radio/READ
 
 ## Where the game stands
 
-**This is an actively developed, playable campaign build.** It includes the voiced opening and recovery assignment, the connected story through *Everybody Eats*, the six-district city, driving and police pursuit, on-foot firearms and melee, damageable pedestrians, blood effects, companion extraction, repeatable city work and exploration. Reserved vehicles are drivable and saveable wherever an authored scene places them, but they do not add missions of their own yet; vehicle weapons and machinery are future work. Later chapters and endings in the design bible describe the larger campaign in development.
+**This is an actively developed, playable campaign build.** It includes the voiced opening and recovery assignment, the connected story through *Everybody Eats*, the six-district city, driving and police pursuit, on-foot firearms and melee, damageable pedestrians, blood effects, companion extraction, repeatable city work, four purchasable businesses and exploration. The businesses add 20 authored chapters and 12 regular shifts, including assigned taxi, ambulance, service-pickup and delivery-van work. Other reserved vehicles are drivable and saveable wherever an authored scene places them; vehicle weapons and machinery are future work. Later chapters and endings in the design bible describe the larger campaign in development.
 
 <details>
 <summary><strong>Explore the design documents</strong> · story spoilers</summary>
@@ -370,6 +393,7 @@ The shipped radio assets and their credits are documented in [`public/radio/READ
 - **The vision:** [Creative direction](docs/01-creative-vision.md), [story bible](docs/02-story-bible.md), [characters](docs/03-characters.md), [city and factions](docs/04-world-and-factions.md).
 - **The play:** [Gameplay systems](docs/06-gameplay-systems.md), [campaign design](docs/05-campaign-and-missions.md), [implemented Act I](docs/16-act-i-campaign.md), [city expansion](docs/17-city-expansion.md).
 - **The street:** [City crime, crews and 48 random incidents](docs/40-city-crime-and-gangs.md), [ten Night Work stories](docs/35-night-work.md).
+- **The businesses:** [Four investments, 20 chapters and 12 rotating shifts](docs/41-owned-businesses.md).
 - **The craft:** [Art and audio](docs/07-art-audio-cinematics.md), [character voices](docs/23-character-voice-cast.md), [engine architecture](docs/14-engine-architecture.md), [Lived-in Streets expansion](docs/39-lived-in-streets.md), [validation history](docs/15-first-playable-validation.md).
 - **The fleet:** [Vehicle expansion and placement guide](docs/24-vehicle-expansion.md), [complete vehicle roster](docs/vehicle-roster.md), [vehicle QA record](docs/25-vehicle-qa.md), [offline geometry sheet](docs/screenshots/vehicle-fleet.svg) (not a gameplay capture).
 - **The impacts:** [Combat, blood and pedestrian systems](docs/26-combat-and-impact-system.md), [repeatable visual bench](scripts/combat-showcase/README.md).

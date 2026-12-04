@@ -65,6 +65,11 @@ const PALETTES: Record<CityDistrictId, { walls: number[]; accent: number }> = {
   blackglass: { walls: [0x554b5b, 0x66505a, 0x48565d, 0x60595e], accent: 0xca8eb4 },
 };
 
+// District forms/layouts depend on neighboring sites, not only their IDs.
+// Keep replaced lots in that assignment input without retaining their collision.
+const replacedLotFootprints: Collider[] = [];
+const authoredSiteFootprintIds = new Set<string>();
+
 /** Seeded block kits deliberately leave service courts and continuous back
  * alleys. Landmarks replace complete blocks so they remain readable destinations. */
 function cityExpansion(): Collider[] {
@@ -72,6 +77,9 @@ function cityExpansion(): Collider[] {
   let serial = 0;
   for (const block of CITY_BLOCKS) {
     const firstFootprint = result.length;
+    const business = BUSINESS_PROPERTIES.find(site => site.block.x === block.x && site.block.z === block.z);
+    const hospital = VESPER_HOSPITAL.block.x === block.x && VESPER_HOSPITAL.block.z === block.z;
+    let generatingOriginalLot = true;
     const weighbridge = block.x === -200 && block.z === 40;
     if (weighbridge) {
       result.push({id:'bell-infield', x:-200,z:40,width:25,depth:22,height:1.1,kind:'cover',color:0x6b7067});
@@ -100,7 +108,9 @@ function cityExpansion(): Collider[] {
           }
         }
       }
-      if (!block.landmarkId && isNeighborhoodBuilding(obstacle)) cutBuildingLot(obstacle, block.districtId);
+      if ((!block.landmarkId || (business || hospital) && generatingOriginalLot) && isNeighborhoodBuilding(obstacle)) {
+        cutBuildingLot(obstacle, block.districtId);
+      }
       result.push(obstacle);
     };
     const site = CITY_LANDMARKS.find(item => item.id === block.landmarkId);
@@ -156,12 +166,11 @@ function cityExpansion(): Collider[] {
       }
       add('dumpster', 0, -26, 4, 3, 2, undefined, 0x465d59);
     }
-    const business = BUSINESS_PROPERTIES.find(site => site.block.x === block.x && site.block.z === block.z);
-    const hospital = VESPER_HOSPITAL.block.x === block.x && VESPER_HOSPITAL.block.z === block.z;
     if (business || hospital) {
-      // Consume original address numbers before replacing this lot so other
-      // buildings retain their stable identities and procedural visual seeds.
-      result.splice(firstFootprint);
+      // Preserve the original parcel cuts and address numbers for appearance
+      // assignment; only the authored replacement enters the physical world.
+      replacedLotFootprints.push(...result.splice(firstFootprint));
+      generatingOriginalLot = false;
       if (business) {
         add(business.id === 'courier' ? 'warehouse' : 'garage', 0, -13, 50, 26, business.id === 'medical' ? 8.5 : 8,
           business.name.toUpperCase(), business.id === 'medical' ? 0x8a9c91 : business.id === 'taxi' ? 0x897b50 : business.id === 'courier' ? 0x557d77 : 0x7e6c54,
@@ -171,6 +180,13 @@ function cityExpansion(): Collider[] {
         add('office', 0, -12, 48, 28, 17, 'VESPER GENERAL', 0x91a395, 'city-vesper-general');
         add('office', -24, 12, 9, 11, 5, undefined, 0x6c8c81, 'city-vesper-general-admissions');
       }
+      for (const obstacle of result.slice(firstFootprint)) authoredSiteFootprintIds.add(obstacle.id);
+      // Compact staff offices have explicit forms so adding them cannot
+      // reshuffle the existing district's architecture or extension layouts.
+      const office = result[result.length - 1];
+      office.buildingForm = business?.id === 'recovery' ? 'signal-box'
+        : business?.id === 'courier' ? 'pilot-house' : business?.id === 'taxi' ? 'walk-ups' : 'terraced-office';
+      office.buildingLayout = 'street-house';
     }
   }
   return result;
@@ -331,8 +347,12 @@ export const WORLD: WorldDefinition = {
 export const CITY_DRESSING = createCityDressing(CITY_BLOCKS, WORLD.obstacles, WORLD.roads);
 WORLD.obstacles.push(...CITY_DRESSING);
 Object.freeze(CITY_DRESSING);
-const buildingForms = assignBuildingForms(WORLD.obstacles);
-const buildingLayouts = assignBuildingLayouts(WORLD.obstacles, buildingForms);
+const originalBuildingSites = [
+  ...WORLD.obstacles.filter(obstacle => !authoredSiteFootprintIds.has(obstacle.id)),
+  ...replacedLotFootprints,
+];
+const buildingForms = assignBuildingForms(originalBuildingSites);
+const buildingLayouts = assignBuildingLayouts(originalBuildingSites, buildingForms);
 for (const obstacle of WORLD.obstacles) {
   const form = buildingForms.get(obstacle.id);
   if (form) {

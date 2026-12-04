@@ -337,6 +337,7 @@ function canCaptureCheckpoint(s: GameState): boolean {
   // wrecked contract. Keep the last valid recovery point until failure commits.
   if (s.city.active?.vehicleId && !usable(s.city.active.vehicleId)) return false;
   if (s.businesses.active && !s.businesses.active.suspended && !usable(s.businesses.active.vehicleId)) return false;
+  if (s.businesses.active?.serviceVehicleId && !s.businesses.active.suspended && !usable(s.businesses.active.serviceVehicleId)) return false;
   if (s.story.ride && !usable(s.story.ride)) return false;
   if (s.sideJob.active && !usable(s.sideJob.carId)) return false;
   return true;

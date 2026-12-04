@@ -26,11 +26,11 @@ Properties are independently purchasable. Chapter 1 unlocks three repeat shifts 
 | --- | --- | --- | --- | --- |
 | Cross Town Cabs | -200,-200 | -200,-175 | -188,-181 | low-ward |
 | Beacon Medical Dispatch | -280,-440 | -280,-415 | -268,-421 | municipal-core |
-| Patchwork Roadside | 440,-280 | 440,-255 | 452,-261 | switchyard |
+| Patchwork Roadside | 440,-280 | 440,-265 | 452,-269 | switchyard |
 | Harbor Parcel Co. | 360,-120 | 360,-95 | 372,-101 | breakwater |
 | Vesper General Hospital | -280,-520 | -280,-495 | Not owned | municipal-core |
 
-Fleet heading is Math.PI radians, facing the open southern apron. Hospital ID: vesper-general. These are separate reserved lots; existing landmark indices stay stable. Routes use accessible forecourts from game/city-content.ts, or business desk coordinates above.
+Fleet heading is Math.PI radians, facing the open southern apron. Patchwork's desk and bay sit north of the siding's clear right of way, leaving its rail corridor unobstructed. Hospital ID: vesper-general. These are separate reserved lots; existing landmark indices stay stable. Routes use accessible forecourts from game/city-content.ts, or business desk coordinates above.
 
 | Short name | Landmark ID | x,z |
 | --- | --- | --- |
