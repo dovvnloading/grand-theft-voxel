@@ -20,6 +20,9 @@ The follow-up QA pass began on `db4bc5e` and integrated the concurrent racing ha
 | Preview failure | Late render/resize/context failures could leave a broken preview and allocated resources. | Isolate failures, dispose resources and keep counter service usable with an explicit fallback. |
 | Product information | Very short cycle times rounded to zero; some ammunition units and pellet labels were misleading. | Display precise cycle values and equipment-specific quantities and labels. |
 | Field-equipment economy | A depleted extinguisher refill could cost $3,750. | Sell 50-charge packs for $30; a full 250-charge refill costs $150. |
+| Restock wording | Field supplies and thrown items still referred to magazines in actions and receipts. | Use product-specific supply, throwable, spray-charge and fuel wording, including singular/plural quantities, without changing prices. |
+| Keyboard directory navigation | Tab could close the atlas before its focus trap handled navigation. | Tab opens the atlas from gameplay and navigates its controls while open; M and Escape retain their close behavior. |
+| Reopening the counter | A previously scrolled department list could hide the active category; remembered row focus could override the featured selection. | Reveal the active department within its own scroll container and begin each counter visit on Leave. |
 | Combat reports | A recent collision could suppress incident bookkeeping for the first shot at a person. | Record the initial trace report once, then coalesce its hit/noise callbacks. |
 
 ## World verification
@@ -52,7 +55,9 @@ An additional crowded-door regression reproduces a scripted passenger wedged bet
 
 The candidate incorporates `eb4607e` without overwriting its racing work. The 13 files changed only by that incoming update are byte-for-byte preserved. The shared simulation file also matches the incoming version; the first-shot incident is recorded once, with its new racing/combat noise distinctions retained.
 
-After integration, the focused combat, arsenal and store suites pass **72/72**, and all **11 night-work playthroughs** pass. The production TypeScript/Vite build succeeds. The detailed release result and published-build acceptance evidence are recorded on the QA pull request; the final live checks below remain separate from these code checks.
+The final complete manual regression run on the integrated candidate passes **606/606**, with **zero failed, cancelled or skipped tests** (424.5 seconds). After integration, separate focused combat, arsenal and store suites pass **72/72**, and all **11 night-work playthroughs** pass. The production TypeScript/Vite build succeeds. The existing TypeScript PR check and the Pages build/deployment both passed for the published QA release, `5100050` ([PR 29](https://github.com/dovvnloading/grand-theft-voxel/pull/29)).
+
+The final copy/focus refinements retain the numerical transaction behavior. Their focused verification passes the existing **11 transaction cases** and **24 input/menu cases**, with a manual wording/quantity sweep of all **46 refillable products**. Compact close targets are at least 44 × 44 pixels.
 
 ## Visible review and performance
 
@@ -62,4 +67,25 @@ The initial High-graphics performance capture at 1920 × 855 measured **1.4 FPS*
 
 The existing local Performance panel now also records mean/95th-percentile game-callback work and visible/focused sample counts. This separates elapsed work through render submission from the interval between animation callbacks. It does **not** measure asynchronous GPU execution, display presentation or certify a hardware performance target. Measurements remain local unless the player explicitly downloads them.
 
-Final acceptance must use the published build: verify the restored street composition, desktop action dock, portrait/landscape layouts, purchase/equip/resupply, save reload, and a new performance capture. Passing code checks alone is not an overall AAA performance approval.
+Published-build review confirmed the restored Night Market neighbors and entrance cutaway, the visible desktop action dock, 320- and 390-pixel portrait layouts, an 844 × 390 landscape layout, and a 1366 × 625 short desktop layout. Compact receipts remain in normal flow, separate from the transaction buttons. Layout checks were made after resize had settled rather than grading an intermediate frame.
+
+A live Mercer P9 purchase cost $140 ($248 → $108), included 9 loaded rounds and 24 reserve rounds, and equipped the item. A 24-round pack cost $18 ($108 → $90); filling the remaining 48 reserve rounds cost $36 ($90 → $54). Full-capacity actions were disabled. Reloading the page and continuing restored **$54, Mercer P9, and 9 / 96 ammunition**. Insufficient-cash and story-clearance restrictions displayed their distinct reasons. Re-equipping another weapon and returning to the P9 preserved its ammunition.
+
+The uninterrupted published-build High capture at **1913 × 854** measured:
+
+| Metric | Result |
+| --- | ---: |
+| Active sample | 60.0 seconds |
+| Average frame rate | 59.9 FPS |
+| Median / 95th / 99th percentile interval | 16.7 / 16.8 / 16.8 ms |
+| Frames over 33.3 / 50 ms | 2 / 0 |
+| Samples / menu pauses | 3,592 / 0 |
+| Game callback work, mean / 95th percentile | 9.8 / 13.5 ms |
+| Visible / focused samples | 3,592 / 3,592 |
+| Simulation time not advanced | 0.0 ms |
+
+This sample was at the Night Market forecourt after a clean reload, before first opening the equipment preview. Automatic weather progressed during the sample, so it is not a controlled comparison against the earlier storm capture. The earlier 1.4 FPS observation and the separate long interrupted baseline remain recorded above; they are not silently discarded or explained by an unproven browser diagnosis.
+
+Two later High captures after preview use measured **1.0 and 1.1 FPS**, with 1016.7 ms 95th-percentile intervals despite mean callback work of 42.2 and 57.3 ms. Both reported all samples visible/focused and no menu pauses. This is a failing gameplay observation and does not identify its cause. A subsequent fresh reload with fixed Clear weather, before opening any preview, was also slow; its capture stopped at 47.3 seconds because the viewport changed during measurement. It is not a completed or controlled passing sample.
+
+The remaining performance comparison therefore uses an explicit fixed viewport. The final repeated-preview and return-to-gameplay checks are separate acceptance gates. Passing code checks or one device's smooth capture alone is not a universal hardware performance certification.

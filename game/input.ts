@@ -80,7 +80,9 @@ export class InputController {
           this.keys.add(e.code);
           this.pressed.add(e.code);
         }
-        if ((e.code === 'Tab' || e.code === 'KeyM') && this.onMap()) e.preventDefault();
+        // Tab opens the atlas from gameplay, then belongs to its focus trap.
+        // M remains the map toggle while its directory controls have focus.
+        if ((e.code === 'Tab' && this.enabled || e.code === 'KeyM') && this.onMap()) e.preventDefault();
         if (e.code === this.bindings.locker) this.onLocker();
         if (e.code === 'KeyR') this.onRadio();
         if (e.code === 'KeyT' && this.enabled && !Object.values(this.bindings).includes('KeyT')) { e.preventDefault(); this.onProtagonist(); }
