@@ -18,6 +18,8 @@ import { COURTESY_RULES, OFFICER_IDS } from '../m05-content';
 import { CITY_CONTRACTS, CITY_FINDS, CITY_JOB_LIMIT, cityContract } from '../city-activities';
 import { CITY_DISTRICTS } from '../city-content';
 import { NIGHT_JOBS } from '../night-work';
+import { CRIME_GANGS, crimeDefinition } from '../city-crime-content';
+import type { CrimeOutcome, CrimeProgress } from './crime-types';
 import { DEEDS, VISITS, newStreet, type PersonalMemory, type StreetHistory } from './street-memory';
 import { createCityState } from './city-life';
 import { defaultVehicleModel, vehicleDefinition } from '../vehicle-catalog';
@@ -514,6 +516,59 @@ function readCity(value: unknown, paid: Set<string>): CityState {
     trackedContractId: active?.contractId ?? null, totalEarned, lastResult: data.lastResult as string | null };
 }
 
+/** Version-one saves gain bounded incident receipts; active actors are never trusted from disk. */
+function readCrime(value: unknown, time: number): CrimeProgress | undefined {
+  if (value === undefined) return undefined;
+  const source = object(value, 'City crime');
+  const fields = ['rng', 'serial', 'cooldown', 'victimCooldown', 'recent', 'gangHeat', 'districtPressure', 'communityGoodwill', 'history', 'stats'];
+  if (Object.keys(source).some(key => !fields.includes(key))) fail('Unknown city crime state.');
+  const serial = number(source.serial, 'Incident serial', 0, 1e8, true);
+  if (!Array.isArray(source.recent) || source.recent.length > 8 ||
+    !source.recent.every(id => typeof id === 'string' && crimeDefinition(id))) fail('Invalid recent incident catalog.');
+  const recent = [...source.recent as string[]];
+  const readScores = (raw: unknown, known: readonly string[], label: string, minimum: number) => {
+    const entries = object(raw, label), result: Record<string, number> = {};
+    if (Object.keys(entries).some(id => !known.includes(id))) fail(`Unknown ${label.toLowerCase()} identity.`);
+    for (const id of known) result[id] = number(entries[id] ?? 0, label, minimum, 100);
+    return result;
+  };
+  const gangHeat = readScores(source.gangHeat, CRIME_GANGS.map(gang => gang.id), 'Crew hostility', -100);
+  const districtPressure = readScores(source.districtPressure, CITY_DISTRICTS.map(district => district.id), 'District pressure', 0);
+  const outcomes: readonly CrimeOutcome[] = ['prevented', 'escaped', 'paid', 'lost', 'recovered', 'reported', 'dispersed'];
+  if (!Array.isArray(source.history) || source.history.length > 24) fail('Invalid incident journal.');
+  const seenSerials = new Set<number>();
+  let previousTime = 0;
+  const history: CrimeProgress['history'] = (source.history as unknown[]).map(raw => {
+    const record = object(raw, 'Incident receipt');
+    if (Object.keys(record).some(key => !['serial', 'definitionId', 'district', 'gangId', 'outcome', 'cash', 'at'].includes(key))) fail('Unknown incident receipt state.');
+    const id = number(record.serial, 'Recorded incident serial', 1, serial, true);
+    if (seenSerials.has(id)) fail('Incident receipts are duplicated.');
+    seenSerials.add(id);
+    if (typeof record.definitionId !== 'string' || !crimeDefinition(record.definitionId)) fail('Unknown recorded incident.');
+    const definitionId = record.definitionId as string;
+    const district = CITY_DISTRICTS.find(item => item.id === record.district);
+    const gang = CRIME_GANGS.find(item => item.id === record.gangId);
+    if (!district || !gang || !outcomes.includes(record.outcome as CrimeOutcome)) return fail('Invalid incident identity or outcome.');
+    const cash = number(record.cash, 'Incident cash', -10_000, 10_000, true);
+    const outcome = record.outcome as CrimeOutcome;
+    if (cash < 0 && outcome !== 'paid' && outcome !== 'lost') fail('An incident loss has no matching outcome.');
+    const at = number(record.at, 'Incident time', previousTime, time + .001);
+    previousTime = at;
+    return { serial: id, definitionId, district: district.id, gangId: gang.id, outcome, cash, at };
+  });
+  const rawStats = object(source.stats, 'City crime totals');
+  const stats: CrimeProgress['stats'] = { witnessed: 0, prevented: 0, escaped: 0, victimized: 0, cashLost: 0, cashRecovered: 0 };
+  if (Object.keys(rawStats).some(key => !Object.hasOwn(stats, key))) fail('Unknown city crime total.');
+  for (const key of Object.keys(stats) as (keyof typeof stats)[])
+    stats[key] = number(rawStats[key], 'City crime ' + key, 0, key.startsWith('cash') ? 1e12 : 1e8, true);
+  return {
+    rng: number(source.rng, 'Crime seed', 0, 0xffffffff, true), serial,
+    cooldown: number(source.cooldown, 'Incident cooldown', 0, 600),
+    victimCooldown: number(source.victimCooldown, 'Victim protection', 0, 600), recent, gangHeat, districtPressure,
+    communityGoodwill: number(source.communityGoodwill, 'Community goodwill', -100, 100), history, stats,
+  };
+}
+
 function readStreet(value: unknown, seed: number): StreetHistory {
   const h = newStreet(seed).history;
   if (value === undefined) return h;
@@ -719,7 +774,7 @@ export function decodeSave(raw: string, world: WorldDefinition) {
     retaliation,freightTruck,
     mission: missionState, cash: number(cp.cash, 'Cash', 0, 10_000_000, true), health: number(cp.health, 'Health', 0, 100),
     vehicle: playerVehicle, targetVehicle, deliveryVehicle, loadout, safehouse,
-    rewardLedger: [...rewards], sideCompleted, sideJob, sideVehicle, story, storyVehicle, campaign, campaignVehicles, playerPose, peds, companionVehicle, city, cityVehicle, night, county, combat,
+    rewardLedger: [...rewards], sideCompleted, sideJob, sideVehicle, story, storyVehicle, campaign, campaignVehicles, playerPose, peds, companionVehicle, city, cityVehicle, night, crime: readCrime(cp.crime, time), county, combat,
   };
   const st = object(data.stats, 'Statistics');
   const stats: GameState['stats'] = {

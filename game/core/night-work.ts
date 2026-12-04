@@ -73,7 +73,7 @@ for (const job of NIGHT_JOBS) {
 }
 const propAt = (job: NightJob, id: string) => geometry.get(job.id)!.get(id)!;
 const person = (s: GameState, job: NightJob, slot: string) => s.peds.find((p) => p.id === personId(job.id, slot))!;
-const livingEnemies = (s: GameState) => s.peds.filter((p) => p.role === 'incident-hostile' && p.health > 0);
+const livingEnemies = (s: GameState) => s.peds.filter((p) => bodies.has(p.id) && p.role === 'incident-hostile' && p.health > 0);
 export function nightActor(_s: GameState, id: string) {
   return bodies.get(id);
 }
@@ -122,8 +122,8 @@ export function startNightWork(s: GameState, id: string, _w: WorldDefinition, h:
   h.emit('dialogue', 'night_voice', { ref: id, speaker: job.contact, text: job.line, ...nightSite(job) });
 }
 export function clearNightWork(s: GameState) {
-  s.peds = s.peds.filter((p) => !p.role.startsWith('incident-'));
-  s.combat.statuses = s.combat.statuses.filter((effect) => !effect.targetId.startsWith('incident-'));
+  s.peds = s.peds.filter((p) => !bodies.has(p.id));
+  s.combat.statuses = s.combat.statuses.filter((effect) => !bodies.has(effect.targetId));
   s.night.active = null;
 }
 function advance(s: GameState, job: NightJob, run: NightRun, h: Hooks, ending?: NightPay) {
@@ -383,7 +383,7 @@ export function stepNightWork(s: GameState, input: GameInput, dt: number, w: Wor
     return failed(s, job, 'The cold stock spoiled before it reached the cart.', h);
   if (job.bareKnuckle && run.stage > 0 && (armed(s) || s.player.vehicleId))
     return failed(s, job, 'House rule broken. Mick calls the fight and keeps the purse.', h);
-  const casualty = s.peds.find((p) => p.role === 'incident-local' && p.health <= 0);
+  const casualty = s.peds.find((p) => bodies.has(p.id) && p.role === 'incident-local' && p.health <= 0);
   if (casualty) return failed(s, job, `${bodies.get(casualty.id)!.name} went down. The job is over.`, h);
   const cast = (stage.people ?? []).map((slot) => person(s, job, slot));
   const escorts = stage.action === 'escort' || stage.action === 'gate' ? cast : [];

@@ -1233,7 +1233,7 @@ export function createVehicleMesh(kind: VehicleMeshKind, color?: number, modelId
 }
 
 /** Mara's ochre jacket, dark hair and asymmetric shoulder bag remain legible from above. */
-export type StreetWardrobe = 'slicker' | 'clinic' | 'fighter' | 'headphones' | 'coat' | 'overalls' | 'apron';
+export type StreetWardrobe = 'slicker' | 'clinic' | 'fighter' | 'headphones' | 'coat' | 'overalls' | 'apron' | 'suit' | 'bomber' | 'hood';
 export function createCharacterMesh(color = 0xbda16b, variant: 'mara' | 'guard' | 'officer' | 'patrol' | 'worker' | 'civilian' = 'mara', wardrobe?: StreetWardrobe, skinTone = 0xc59a7d): THREE.Group {
   const g = new THREE.Group(); g.name = 'character';
   const cloth = new THREE.MeshStandardMaterial({ color, roughness: 0.92 });
@@ -1323,6 +1323,24 @@ export function createCharacterMesh(color = 0xbda16b, variant: 'mara' | 'guard' 
       box(g,cloth,0,.86,.015,.71,.31,.46);
       for(const x of [-.18,.18]) box(g,trim,x,1.40,-.215,.19,.11,.07);
       box(g,trim,.24,1.17,-.213,.135,.03,.033);
+    } else if (wardrobe === 'suit') {
+      box(g, trim, 0, 1.28, -.214, .24, .4, .04);
+      box(g, trousers, 0, 1.24, -.245, .065, .31, .035);
+      for (const x of [-.15, .15]) box(g, cloth, x, 1.31, -.235, .13, .31, .08);
+      box(g, trim, -.21, 1.32, -.28, .11, .035, .03);
+      box(g, trousers, 0, .83, 0, .68, .08, .43);
+    } else if (wardrobe === 'bomber') {
+      box(g, cloth, 0, 1.13, .025, .72, .67, .46);
+      box(g, trousers, 0, .82, .01, .72, .12, .46);
+      box(g, trousers, 0, 1.46, .045, .55, .12, .43);
+      box(g, trim, 0, 1.15, -.219, .035, .48, .03);
+      box(g, trim, -.2, 1.29, -.222, .13, .085, .025);
+    } else if (wardrobe === 'hood') {
+      box(g, cloth, 0, 1.71, .19, .56, .43, .22);
+      box(g, cloth, 0, 1.99, .04, .54, .16, .51);
+      for (const x of [-.255, .255]) box(g, cloth, x, 1.77, -.015, .075, .34, .40);
+      for (const x of [-.1, .1]) box(g, trim, x, 1.35, -.219, .025, .23, .025);
+      box(g, trousers, 0, 1.02, -.226, .36, .14, .035);
     } else if (wardrobe === 'apron') {
       box(g,trim,0,1.01,-.218,.56,.73,.052); box(g,cloth,0,.94,-.25,.33,.14,.024);
     } else {

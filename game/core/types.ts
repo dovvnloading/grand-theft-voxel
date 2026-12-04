@@ -181,6 +181,7 @@ export interface GameEvent {
 }
 export interface Objective {
   mission?: 'M11';
+  crime?: number;
   title: string; detail: string; target: Vec2 | null; label: string; progress: number;
   county?: 'pass' | 'coach' | 'waybill' | 'survey' | 'work';
 }
@@ -208,6 +209,8 @@ export interface Checkpoint {
   city?: CityState;
   /** Re-enter a street scene from its contact after recovery. */
   night?: NightProgress;
+  /** Settled city incidents only; their transient cast is rebuilt between visits. */
+  crime?: import('./crime-types').CrimeProgress;
   story?: import('../people-like-us').StoryProgress;
   storyVehicle?: VehicleSnapshot;
   county?: import('./bellwether').CountyRecord;
@@ -238,6 +241,7 @@ export interface GameState {
   palace?: import('./palace-witness').PalaceIncident;
   crowd: CrowdPedestrian[]; combat: CombatState;
   street: import('./street-memory').StreetState;
+  crime: import('./crime-types').CrimeState;
   rewardLedger: string[]; checkpoint: Checkpoint; stats: GameStats;
   interactHeld: boolean; recoveryTimer: number; recoveryReason: string | null;
   /** Ephemeral witnessed driving incidents; rebuilt rather than persisted across checkpoints. */

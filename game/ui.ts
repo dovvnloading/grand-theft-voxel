@@ -39,6 +39,7 @@ import { LockerView } from './ui-armory';
 import { AMMO, WEAPON_IDS } from './arsenal';
 import { siteOffer, supplyAmmo } from './supplies';
 import { updateEncounter } from './ui-encounter';
+import { updateCrimeUI } from './ui-crime';
 import { findFootRoute } from './core/foot-navigation';
 import { updatePerformanceView, updatePerformanceHud } from './ui-performance';
 import type { PerformanceCapture, PerformanceProgress } from './performance';
@@ -181,6 +182,7 @@ export class GameUI {
       if (screen === 'guide' && this.lastState.yard && this.root.classList.contains('yard-rehearsal')) {
         const page = this.refs['yard-guide'].closest('.book-page')!;
         openMenuPage(this.refs['guide-screen'].querySelector('[aria-controls="' + page.id + '"]')!);
+        this.refs['yard-guide'].scrollIntoView({ block: 'start' });
       }
       if (screen === 'pause') {
         const map = this.refs['pause-map'] as HTMLCanvasElement;
@@ -467,6 +469,7 @@ export class GameUI {
     this.refs['map-lead'].textContent = kianOnFoot ? 'KIAN' : 'MARA';
     this.updateControlPrompts(gamepad, !!vehicle);
     updateEncounter(this.refs, state, this.settings.bindings, gamepad, project, mousePointer);
+    updateCrimeUI(this.refs, state, this.screen === 'game' && this.refs['arsenal-menu'].hidden, this.screen === 'map');
     const objective = objectiveFor(state, WORLD);
     const night = nightView(state);
     const pin = this.locker.waypoint;
@@ -519,8 +522,12 @@ export class GameUI {
       this.refs['objective-count'].classList.remove('urgent');
     } else this.refs['objective-count'].classList.remove('urgent');
     const nextStory=storyJob(state.story.stage);
-    const showingStory=!!nextStory && storyVisible(state) && !objective.county && !state.trackHome && !state.city.trackedContractId;
-    if (nextStory && showingStory) {
+    const showingStory=!!nextStory && storyVisible(state) && objective.crime === undefined && !objective.county && !state.trackHome && !state.city.trackedContractId;
+    if (objective.crime !== undefined) {
+      this.refs['objective-id'].textContent = 'ON THE STREET';
+      this.refs['objective-count'].textContent = objective.label;
+      this.refs['objective-count'].classList.remove('urgent', 'stroke-ready');
+    } else if (nextStory && showingStory) {
       this.refs['objective-id'].textContent = nextStory.toUpperCase()+' / '+PEOPLE_JOBS[nextStory].title.toUpperCase();
       this.refs['objective-count'].textContent = state.story.stage.endsWith('_offer')?'STORY LEAD':Math.round(objective.progress*100)+'%';
     } else if (objective.mission === 'M11') {
@@ -587,7 +594,7 @@ export class GameUI {
       return;
     }
     const journalKey = `${state.safehouse.stage}:${state.safehouse.inside?.room}:${state.safehouse.stowed.length}:${state.safehouse.garage?.id}:${state.trackHome}:${state.mission.stage}:${state.campaign.stage}:${state.campaign.testGate}:${state.campaign.carefulDelivery}:${state.sideJob.active}:${state.sideJob.completed}:${state.city.active?.contractId}:${state.city.active?.step}:${state.city.trackedContractId}:${state.city.found.length}:${state.city.discovered.length}:${state.city.totalEarned}:${state.city.lastResult}`;
-    const recordKey = journalKey + '/' + (night?.id ?? '') + '/' + (night?.phase ?? '') + '/' + Object.keys(state.night.completed).length;
+    const recordKey = journalKey + '/' + (night?.id ?? '') + '/' + (night?.phase ?? '') + '/' + Object.keys(state.night.completed).length + '/' + (objective.crime ?? '') + '/' + (objective.crime === undefined ? '' : objective.label);
     if (this.stage !== recordKey) { this.stage = recordKey; this.updateJournal(state); }
     const phase = state.wanted.phase;
     const arrest = state.recoveryReason === 'arrested' || state.recoveryReason === 'taken';
@@ -614,7 +621,7 @@ export class GameUI {
       this.refs['destination-label'].hidden = !screenPoint.visible || this.screen !== 'game' || nearActor || (showingStory && Math.hypot(position.x-objective.target.x,position.z-objective.target.z)<17);
       this.refs['destination-label'].style.transform = `translate(${screenPoint.x}px, ${screenPoint.y - 25}px) translate(-50%, -100%)`;
     }
-    const footEncounter = !!state.night.active && !vehicle && !waypoint;
+    const footEncounter = (!!state.night.active || objective.crime !== undefined) && !vehicle && !waypoint;
     if (footEncounter) this.refs['objective-distance'].textContent = target ? Math.round(Math.hypot(position.x-target.x,position.z-target.z)) + ' M' : '—';
     this.mapFrame += dt; this.routeAge += dt;
     if (this.mapFrame > .15) {

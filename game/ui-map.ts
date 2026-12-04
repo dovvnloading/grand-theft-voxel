@@ -13,6 +13,7 @@ import { SUPPLY_SITES, siteOffer } from './supplies';
 import { storyView } from './core/people-like-us';
 import { nightView } from './core/night-work';
 import { nightAvailable } from './core/night-director';
+import { crimeActor, crimeMapMarkers } from './core/city-crime';
 
 import { HOME, hasHomeKeys } from './safehouse';
 
@@ -149,7 +150,10 @@ export function drawMap(canvas: HTMLCanvasElement, state: GameState, route: Worl
     if (ped.mode === 'riding') continue;
     if (ped.role === 'incident-hostile' || ped.role === 'incident-local') {
       if (ped.health <= 0 || full || Math.hypot(ped.x-p.x,ped.z-p.z)>48) continue;
-      mapSign('walk', x(ped.x), z(ped.z), 14, ped.role === 'incident-hostile' ? '#f34a6a' : '#dbdbde');
+      const crime = crimeActor(state, ped.id);
+      if (crime && !crime.revealed) continue;
+      mapSign(crime?.role === 'responder' ? 'beacon' : 'walk', x(ped.x), z(ped.z), 14,
+        crime?.role === 'responder' ? '#b2c6e6' : ped.role === 'incident-hostile' ? '#f34a6a' : '#dbdbde');
     } else if (ped.role === 'guard') {
       if (full || ped.mode === 'retreat' || ped.health <= 0 || Math.hypot(ped.x - p.x, ped.z - p.z) > 40) continue;
       ctx.save(); ctx.translate(x(ped.x), z(ped.z)); ctx.rotate(ped.heading);
@@ -212,6 +216,25 @@ export function drawMap(canvas: HTMLCanvasElement, state: GameState, route: Worl
     ctx.save(); ctx.translate(sx, sz);
     mapSign('home', 0, 0, 18, '#dbdbde');
     if(full){ctx.font='bold 10px monospace'; ctx.textAlign='left'; ctx.fillStyle='#e6e6e9';ctx.fillText('FLAT 4',9,4);}
+    ctx.restore();
+  }
+  // Only scenes actually noticed by Mara have a mark. Quiet offenders do not
+  // reveal themselves simply because the player has opened the atlas.
+  for (const marker of crimeMapMarkers(state)) {
+    const sx = x(marker.at.x), sz = z(marker.at.z);
+    const recovery = marker.kind === 'recovery';
+    const ink = marker.kind === 'threat' ? '#ffb09a' : recovery ? '#efdab1' : '#d8c3a2';
+    ctx.save();
+    ctx.strokeStyle = ink; ctx.lineWidth = marker.kind === 'threat' ? 2 : 1;
+    ctx.beginPath(); ctx.arc(sx, sz, (full ? 11 : 13) * symbolScale, 0, Math.PI * 2); ctx.stroke();
+    mapSign(recovery ? 'case' : 'alert', sx, sz, full ? 17 : 19, ink);
+    if (full) {
+      ctx.font = `600 ${Math.round(10 * symbolScale)}px monospace`; ctx.textAlign = 'left';
+      const label = recovery ? 'PROPERTY RECOVERY' : marker.label.toUpperCase();
+      const width = ctx.measureText(label).width;
+      ctx.fillStyle = '#1b1b1ef0'; ctx.fillRect(sx + 13 * symbolScale, sz - 10 * symbolScale, width + 10, 16 * symbolScale);
+      ctx.fillStyle = ink; ctx.fillText(label, sx + 18 * symbolScale, sz + 2 * symbolScale);
+    }
     ctx.restore();
   }
   if (full) {

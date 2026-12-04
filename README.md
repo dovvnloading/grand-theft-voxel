@@ -97,6 +97,27 @@ Across from the Latchford coach shelter, the growers’ chalkboard carries news 
 
 The work pays once per story. Open **Missions & Objectives** to see who got paid, who got home and what you decided. [All ten street stories](docs/35-night-work.md)
 
+### The city takes its cut
+
+**48 repeatable street incidents** give Vesper Bay a life between assignments. Pickpockets, bag snatchers, muggers, collectors, car thieves, frightened witnesses, disputed handoffs, rival crews, vandals and street hustlers share the streets with residents dealing with what happened after the trouble left. Twelve incident families have four authored situations each, with district, venue, weather, crew, cash demand, dialogue and recent-history variation.
+
+| Crew | Their business |
+| :--- | :--- |
+| **Hookline Collectors** | Breakwater muscle collecting from people coming off shift. |
+| **Velvet Ledger** | Glass Saints operators around nightlife, doors and favors. |
+| **Spur Dogs** | Switchyard criminals trading in stolen work and intimidation. |
+| **Gilt Security** | Crown Company enforcers making private pressure look official. |
+| **After-Hours Detail** | Blue Room operators turning corrupt authority into income. |
+| **Cutwater** | Unaffiliated thieves and opportunists who follow an easy opening. |
+
+Watch an incident unfold, intervene, report it, or keep moving. Walk close enough to understand the situation; the bottom interaction prompt shows the available action. **E**, controller **Y**, and touch **USE** all perform that same action. You can call out an approaching thief, catch a fleeing runner, recover a dropped parcel, help a resident out of danger, or call for a patrol response. Rival crews can fight each other, and a car thief can drive away in an actual parked vehicle.
+
+**Mara can be the victim.** Some thieves target her cash, and a collector may demand payment. Personal threats have a warning and a way to leave; money taken during a chase is shown as **at risk** until escape settles the loss. Catching the thief or securing the parcel prevents the loss. A personal incident cannot take more than **15% of current cash or $180**, and always leaves at least **$50**. New arrivals, injured players, active assignments and protected locations receive safeguards, with four minutes between personal threats.
+
+The atlas records crew attention, district pressure, community goodwill and the latest **24 resolved incidents**. Settled consequences survive a save; unfinished scenes clear on loading so an unseen attacker never resumes a forgotten demand. The director keeps its own seeded randomness and caps simultaneous incidents and actors. Existing Night Work stories retain their authored rewards and checkpoints.
+
+[Read the detailed crime design, all 48 situations and implementation record](docs/40-city-crime-and-gangs.md).
+
 **Twelve repeatable city contracts** give you reasons to keep driving after the next conversation ends. Visit a contact and press **E** to take the work. City jobs are available before the opening assignment and between story jobs.
 
 | Dispatch | Earn it |
@@ -341,6 +362,7 @@ The shipped radio assets and their credits are documented in [`public/radio/READ
 
 - **The vision:** [Creative direction](docs/01-creative-vision.md), [story bible](docs/02-story-bible.md), [characters](docs/03-characters.md), [city and factions](docs/04-world-and-factions.md).
 - **The play:** [Gameplay systems](docs/06-gameplay-systems.md), [campaign design](docs/05-campaign-and-missions.md), [implemented Act I](docs/16-act-i-campaign.md), [city expansion](docs/17-city-expansion.md).
+- **The street:** [City crime, crews and 48 random incidents](docs/40-city-crime-and-gangs.md), [ten Night Work stories](docs/35-night-work.md).
 - **The craft:** [Art and audio](docs/07-art-audio-cinematics.md), [character voices](docs/23-character-voice-cast.md), [engine architecture](docs/14-engine-architecture.md), [Lived-in Streets expansion](docs/39-lived-in-streets.md), [validation history](docs/15-first-playable-validation.md).
 - **The fleet:** [Vehicle expansion and placement guide](docs/24-vehicle-expansion.md), [complete vehicle roster](docs/vehicle-roster.md), [vehicle QA record](docs/25-vehicle-qa.md), [offline geometry sheet](docs/screenshots/vehicle-fleet.svg) (not a gameplay capture).
 - **The impacts:** [Combat, blood and pedestrian systems](docs/26-combat-and-impact-system.md), [repeatable visual bench](scripts/combat-showcase/README.md).

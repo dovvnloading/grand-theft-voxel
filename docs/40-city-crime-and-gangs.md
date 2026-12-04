@@ -8,11 +8,11 @@ The intended feeling is that Mara has entered somebody else's unfinished argumen
 
 ## 1. Scope and quality contract
 
-The first implementation delivers a working, bounded incident director; six criminal crew profiles within the existing faction fiction; 48 authored event definitions organized into 12 encounter families; contextual selection and seeded variation; explicit warnings and choices; physical participants; player victimization with counterplay; district and crew consequences; an encounter journal and map/HUD presentation; and save compatibility.
+The first implementation delivers a working, bounded incident director; six criminal crew profiles within the existing faction fiction; 48 authored event definitions organized into 12 encounter families; contextual selection and seeded variation; explicit warnings and contextual actions; physical participants; player victimization with counterplay; district and crew consequences; an encounter journal and map/HUD presentation; and save compatibility. The design catalog below preserves each situation's dramatic intent; the implementation notes identify the concrete verbs and distinguish further production goals.
 
 Forty-eight is the authored content count. Variants change the participants, stakes, preparation, response and aftermath within a supported family. We do not call every random number a separate mission. A family shares a simulation verb, while each definition supplies a different situation, victim, setting, demand, dialogue and outcome. No definition should promise a vehicle chase, fire simulation, interactive building interior or full police arrest scene unless the runtime actually supplies it.
 
-The premium quality target is visible causality, strong writing, readable silhouettes, good pacing, fair interruption rules and consistent persistence. Production goals beyond this slice include dedicated voice performances, bespoke criminal wardrobe assets, staged vehicle theft/chases, richer non-player combat choreography, animated props and radio callbacks. These are asset and feature goals, not claims about this pull request. The shipped section at the end of this document must be updated against the implemented behavior before release.
+The premium quality target is visible causality, strong writing, readable silhouettes, good pacing, fair interruption rules and consistent persistence. Production goals beyond this slice include dedicated voice performances, bespoke criminal wardrobe assets, cinematic vehicle-entry animation, more involved vehicle pursuits, richer non-player combat choreography, animated props and radio callbacks. These are asset and feature goals, not claims about this pull request. The shipped section at the end of this document must be updated against the implemented behavior before release.
 
 ### Non-negotiable experience rules
 
@@ -42,15 +42,15 @@ Each profile includes a display name, faction label, short description, accent c
 
 ### Relations and local memory
 
-Crew standing is a bounded measure of the crew's recent dealings with Mara, separate from the campaign's authored `breakwaterTrust`. Community goodwill records help given to residents independently from favor with a criminal crew. Helping a shopkeeper can improve community goodwill while angering the collector. Paying a demand is a survival choice, not a moral failure.
+Crew attention is a bounded measure of the crew's recent dealings with Mara, separate from the campaign's authored `breakwaterTrust`. The runtime stores this as `gangHeat`, from −100 to 100; higher values mean more hostile attention. Community goodwill records help given to residents independently from favor with a criminal crew. Helping a shopkeeper can improve community goodwill while angering the collector. Paying a demand is a survival choice, not a moral failure.
 
 District pressure describes recent street disturbance. An incident that succeeds can raise pressure; interruption or a report can reduce it. Pressure decays toward a baseline and modifies selection within bounds. It never silently closes a district or destroys a provider. A high-pressure district has a different mix of encounters, not an unavoidable firefight at every corner.
 
-Standing changes should be small enough that one mistaken interaction does not permanently sour the city. Narrative alliances and essential service access remain controlled by existing story flags. Display actual changes in the result, for example, “Hookline standing −2 · neighborhood goodwill +2,” rather than pretending a three-point change has toppled a faction.
+Attention changes should be small enough that one mistaken interaction does not permanently sour the city. Narrative alliances and essential service access remain controlled by existing story flags. The atlas uses descriptive bands such as “Watching you” and “Holding a grudge,” not claims that a small change has toppled a faction. Preventing a crime raises the offending crew's attention by five; a payment reduces it by three; a clean departure adds one. Successful help for a local adds three goodwill, while harming a local costs eight. These values are bounded and do not unlock story missions.
 
 ## 3. Spatial and temporal rules
 
-Use the existing six `CityDistrictId` values and public forecourts in `game/city-content.ts`. Spawn positions must be checked against world geometry and the foot navigation rules. A crime scene belongs on a traversable sidewalk or forecourt, with a usable route away. Do not spawn actors inside a building, water, an active vehicle footprint or a mission's protected space.
+Use the existing six `CityDistrictId` values and public forecourts in `game/city-content.ts`. Twenty-nine venue-specific definitions carry optional `sites` lists of real landmark IDs and must remain within 95 metres of a compatible landmark; nineteen general street situations supply broad district fallback. This prevents ferry, club, market and memorial stories from appearing at unrelated ends of a district. Spawn positions must also be checked against world geometry and the foot navigation rules. A crime scene belongs on a traversable sidewalk or forecourt, with a usable route away. Do not spawn actors inside a building, water, an active vehicle footprint or a mission's protected space.
 
 | District | Dominant situations | Counterpoint and ordinary life |
 | --- | --- | --- |
@@ -63,7 +63,7 @@ Use the existing six `CityDistrictId` values and public forecourts in `game/city
 
 1998 is binding: payphones, paper tickets, wage envelopes, cassettes, radios, CRT-era paperwork, car alarms and pagers. Do not introduce smartphones, app-based rides, drones, contactless cards or online-account theft.
 
-Time and weather may bias the mix only where the existing state exposes a reliable value. Until such a state is integrated, do not label a schedule “night only” while selecting it at any time. Rain-themed dialogue must be conditional or use wording that remains true without rain. Chapter progression can change the severity mix through known narrative flags; it must not invent support for all six planned acts when only a subset is implemented.
+The director reads the existing `climateAt` state: fog or rain slightly favors pocket/snatch theft, and storms favor aftermath encounters. None of the definitions falsely claims a mandatory night-only schedule. Rain-themed dialogue is conditional or uses wording that remains true without rain. Chapter progression does not yet supply a separate authored crime-table phase; active story flags protect missions without pretending that all six planned campaign acts have dedicated incident variants.
 
 ## 4. Director and randomness
 
@@ -85,30 +85,32 @@ These are initial implementation targets, to be adjusted through the existing ma
 
 | Budget | Starting target | Purpose |
 | --- | --- | --- |
-| Active incidents | One fully simulated incident | Avoid competing interaction prompts and uncontrolled combat. |
-| Incident actors | At most six total; normally two to four | Keep the overhead scene readable and cap AI work. |
+| Active incidents | At most two; only one can target Mara | Allow a nearby background situation while keeping personal threats exclusive. |
+| Incident actors | At most eight across both scenes; normally two to four per scene | Keep the overhead scene readable and cap AI work. |
 | Director evaluation | Approximately once per second while eligible | Avoid scanning content and geometry every frame. |
-| First opportunity | A short exploration grace period before the first incident | Let the player enter the world and read the HUD. |
-| Ordinary encounter spacing | Roughly 35–75 seconds after settlement, plus travel/site eligibility | Variety needs breathing room; a cooldown ending is not a guaranteed spawn. |
+| First opportunity | At least 45 seconds of exploration; targeted events have a separate 150-second initial grace | Let the player enter the world and read the HUD. |
+| Ordinary encounter spacing | A 22–42-second selection cooldown after a spawn and at least 18 seconds after settlement, plus travel/site eligibility | Variety needs breathing room; a cooldown ending is not a guaranteed spawn. |
 | Targeted victim protection | At least four minutes after any player-targeted loss or threat resolution | Prevent repeated punishment and cash farming loops. |
 | Repeat suppression | Recent 8 definitions excluded or strongly suppressed; family penalty across recent 3 | Encourage changes in both narrative and mechanical pattern. |
-| Warning before demand resolves | At least 4 seconds, normally 6–10 | The player needs time to read, move, refuse or respond. |
+| Warning before escalation | A 5–8-second warning; direct muggers wait an additional nine active seconds before attacking an uninvolved target | The player needs time to read, move, refuse or respond. |
 | Passive despawn | Distance and expiry based, never a permanent penalty for a distant unseen incident | Keep offscreen simulation bounded. |
-| Cash demand/loss | Small bounded fraction of current cash, with an absolute cap and a protected minimum | A victim event creates a story, not a soft lock. |
-| Reward | Small optional street amounts; no repeatable story-sized jackpots | Preserve authored jobs and money's existing value. |
+| Cash demand/loss | At most 15% of current cash and $180, always leaving at least $50; targeting requires a player on foot with at least 60 health; each eligible definition has at most a 20% personal-target roll | A victim event creates a story, not a soft lock. |
+| Reward | No generic crime cash bounty; securing Mara's property prevents a loss and helping locals affects goodwill | Preserve authored jobs and avoid farming spawned offenders. |
 | Journal | Latest 24 incidents plus bounded aggregate totals | Keep persistence and UI manageable. |
+| Placement | Roughly 28–90 metres away, outside the visible approach when possible; a 24-metre protected radius around home, services and story interaction pads | Make a scene discoverable without spawning an aggressor inside another interaction. |
+| Reports | An 8–14-second dispatch delay followed by a visible responder | Reporting is a paced alternative with a scene consequence, not instant damage. |
 
 An authored count of 48 supports repeated sessions. A supported combination space can be large, but all combinations must remain coherent: a polite club collector cannot be randomly assigned an unrelated freight script, an aftermath scene cannot start with a live hostage, and a theft cannot spawn without an object or money stake. Report the number of authored definitions separately from the number of possible combinations.
 
 ## 5. Encounter lifecycle and player agency
 
-The shared lifecycle is **offered → noticed/warning → involved → consequence → aftermath → cleared**. A fleeing thief and a confrontation use different involved substates. A scam requires explicit acceptance; a warning can be escaped; a report takes visible action; an investigation requires reaching its evidence. Duration, distance, incapacitation and story takeover all have explicit cleanup paths.
+The shared lifecycle is **approach → warning → active → fleeing/dropped/resolved → cleanup**. A fleeing thief and a confrontation use different active behavior. A scam requires explicit acceptance; a warning can be escaped; a bystander report takes visible action; an investigation requires reaching its evidence. Duration, distance, incapacitation and story takeover all have explicit cleanup paths.
 
 ### Victimization contract
 
 Mara can be targeted by a pocket thief, bag runner, mugger or coercive collector. Only player cash is eligible in this slice. If the fiction involves a bag, the stolen stake is discretionary street money, not her mission satchel. The demand or suspicious approach is visible and captioned. A cash transfer occurs only at a supported, readable point in the encounter; it cannot occur simply because a random roll selected a crime three streets away.
 
-The player can leave before commitment, keep distance, challenge the aggressor, pay a capped demand, report, or use the existing combat system. A fleeing thief carries the exact amount taken. Recovering it returns that amount once; it is not counted as a new reward. If a thief escapes, the result explains the actual loss and starts victim protection. Empty wallets, protected cash and already-down players are ineligible.
+The player can leave before commitment, keep distance, challenge the aggressor, pay a capped personal demand, or use the existing combat system. A bystander can report a witnessed incident from a safe distance. A fleeing thief places a specific amount **at risk**; it is not debited while the chase is unresolved. Securing the dropped property prevents that loss and records property secured, without adding cash. If the thief escapes, the result debits the final capped amount once and explains the actual loss. Empty wallets, protected cash and already-down players are ineligible.
 
 A random event must not kill Mara with a scripted cash-choice result. Any physical damage uses the combat system, including existing armor, hit reactions, cooldowns and recovery. Attacks require warning and a reachable/visible target. Cover and departure matter. No attacks through walls and no teleporting pursuer.
 
@@ -118,14 +120,14 @@ A random event must not kill Mara with a scripted cash-choice result. Any physic
 | --- | --- | --- |
 | Leave | Walk or drive beyond the scene's involvement range | No failure banner; targeted threats cannot follow forever. |
 | Intervene | Approach the threatened person or confront an explicitly identified offender | A family-specific demand, challenge, escort or recovery stage begins. |
-| Pay | Choose a clearly displayed capped amount | Resolve that demand once; avoid combat; record actual amount. |
+| Pay | Use the nearby interaction prompt for a personal demand or explicit dubious offer, with its actual capped amount displayed | Resolve that demand once; avoid combat; record actual amount. Paying on a local's behalf is a future choice, not a current action. |
 | Refuse / challenge | Reject the demand or expose a contradiction | The offender may retreat, flee with recoverable cash or visibly escalate according to the family. |
-| Report | Use the available report action while in a safe valid state | Apply a bounded interruption/report outcome; do not falsely claim a full simulated arrest if only abstract dispatch is implemented. |
+| Report | As a bystander on foot, use the available action 5–27 metres from a reachable witnessed scene | A delayed, visible patrol responder approaches and offenders disperse. This is a scene interruption, not a custody/arrest simulation. |
 | Recover / return | Reach the thief, dropped stake, victim or evidence point | Return the tracked amount or resolve the specified recovery; award only the actual authored reward. |
-| Exploit | Keep explicitly recoverable discretionary money in a supported choice | A small cash benefit with a clear goodwill/standing cost; no reward for attacking unrelated civilians. |
+| Exploit | Reserved for a future explicit keep/return choice | The current implementation returns local property and does not offer looting or a cash reward for attacking unrelated civilians. |
 | Fight | Existing movement, targeting and combat | Existing consequences apply; downed actors cannot keep attacking or collecting money. |
 
-The UI should offer only actions the current family supports. The generic “intervene” button must not falsely promise to drive a stolen vehicle, unlock a real building or take command of the police.
+The UI offers only the current family's contextual interaction. There is no separate multiple-choice conversation menu in this slice. The generic challenge action must not falsely promise to unlock a real building or take command of the police. Vehicle incidents do use an actual eligible parked vehicle and the existing vehicle-entry controls.
 
 ## 6. Authored encounter catalog
 
@@ -133,13 +135,13 @@ Each definition has a stable lowercase-hyphen ID, a title, family, eligible dist
 
 ### A. Pocket theft — approach, notice, recover
 
-The offender attempts to close distance; their readable approach and warning precede a capped cash loss. A detected or interrupted thief can flee. Catching the thief or recovering the dropped stake restores the tracked money. Leaving before contact prevents theft.
+The offender attempts to close distance; their readable approach and warning precede a capped cash loss. A detected or interrupted thief can flee. Catch the runner with the interaction action, then secure the dropped property with the same action to prevent the tracked loss. Leaving before contact prevents theft.
 
 | ID / title | Place and people | Immediate situation | Distinctive choice and aftermath |
 | --- | --- | --- | --- |
 | `ferry-crush` · Ferry Crush | Breakwater; Cutwater thief and a ferry commuter | A stranger uses the boarding crowd to edge toward Mara's coat. | Keep clear, confront or recover. The commuter identifies the runner rather than becoming a combatant. |
 | `market-elbow` · Market Elbow | Low Ward; market customer and opportunist | A practiced collision is followed by a hand near the wage pocket. | Break contact or stop the handoff. Successful recovery leaves a relieved stallholder's comment. |
-| `last-bus` · Last Bus | Municipal Core; stranded passenger and thief | Somebody offers to “help” with dropped change while reaching for a wallet. | Refuse the distraction or recover the exact missing cash. A missed bus remains flavor, not a forced transport mission. |
+| `last-bus` · Last Bus | Municipal Core; stranded passenger and thief | Somebody offers to “help” with dropped change while reaching for a wallet. | Refuse the distraction or secure the threatened property. A missed bus remains flavor, not a forced transport mission. |
 | `velvet-rope` · Velvet Rope | Blackglass; club queue and discreet pickpocket | An apparently friendly queue-mate keeps invading Mara's space. | Step away, call them out or pursue. Venue staff are witnesses, not gang members by default. |
 
 ### B. Snatch theft — interruption and pursuit on foot
@@ -148,7 +150,7 @@ An offender visibly has a small discretionary cash stake or has just taken it fr
 
 | ID / title | Place and people | Immediate situation | Distinctive choice and aftermath |
 | --- | --- | --- | --- |
-| `pay-envelope` · Pay Envelope | Breakwater; loader and Hookline runner | A week's envelope is being carried away after an argument about a debt. | Return the worker's money or keep the explicit recovered street stake; goodwill and crew standing diverge. |
+| `pay-envelope` · Pay Envelope | Breakwater; loader and Hookline runner | A week's envelope is being carried away after an argument about a debt. | Intercept and return the worker's property; goodwill improves while crew attention rises. A keep-the-money branch is future work. |
 | `record-bag` · Record Bag | Blackglass; record-shop worker and Cutwater runner | The runner has grabbed the night's small takings with a bag of sleeves. | Catch and return. The victim cares about a specific unpaid shift, not a generic “thanks.” |
 | `courier-satchel` · Courier Satchel | Municipal Core; temporary courier and Gilt runner | The courier's expense envelope has disappeared with a stack of irrelevant copies. | Return expenses; no main-plot evidence is created or lost. |
 | `pawn-ticket` · Pawn Ticket | Crown Hill; displaced resident and opportunist | A petty thief has taken the cash set aside for a pawn redemption. | Recover it before the runner leaves. The property itself remains outside the simulation. |
@@ -160,84 +162,84 @@ The aggressor faces Mara and states a specific demand. The timer belongs to the 
 | ID / title | Place and people | Immediate situation | Distinctive choice and aftermath |
 | --- | --- | --- | --- |
 | `pier-toll` · Pier Toll | Breakwater; Hookline collector | The collector invents a fee for using a public pier. | Pay a small demand, challenge the claim or leave. The city route never becomes physically impassable. |
-| `wrong-turn` · Wrong Turn | Low Ward / Switchyard; Cutwater pair | Two strangers try to make an ordinary side street feel private. | Read the warning and leave, resist or pay. No instant ambush damage. |
+| `wrong-turn` · Wrong Turn | Low Ward / Switchyard; street robber | A stranger tries to make an ordinary side street feel private. | Read the warning and leave, resist or pay. No instant ambush damage. |
 | `last-fare` · Last Fare | Municipal Core / Blackglass; supposed stranded rider | A plea for fare money turns into a coercive demand when Mara stops. | Recognize the change, decline and leave, or pay for peace. No forced passenger boarding. |
-| `pocket-tax` · Pocket Tax | Municipal Core; After-Hours collector | A plainclothes fixer calls a private demand a municipal charge. | Refuse or report without receiving automatic wanted status merely for challenging corruption. |
+| `pocket-tax` · Pocket Tax | Municipal Core; After-Hours collector | A plainclothes fixer calls a private demand a municipal charge. | Leave, comply or resist without receiving automatic wanted status merely for witnessing corruption. A bystander can report the scene. |
 
 ### D. Extortion — a local under pressure
 
-The scene centers on a local and an explicit collector. Mara can help, pay the displayed demand on their behalf, report or leave. The local's business is not permanently disabled by a missed ambient event.
+The scene centers on a local and a pair of explicit collectors. Mara can challenge the demand, report or leave. Personal demands can be paid through the nearby prompt; paying on a local's behalf remains a future extension. The local's business is not permanently disabled by a missed ambient event.
 
 | ID / title | Place and people | Immediate situation | Distinctive choice and aftermath |
 | --- | --- | --- | --- |
-| `shutter-money` · Shutter Money | Low Ward; shopkeeper and Hookline collector | Today's payment is demanded before the shopkeeper can finish closing. | Interrupt, help with the small demand or walk on. A temporary pressure change records the outcome. |
-| `stall-rental` · Stall Rental | Low Ward; market vendor and Cutwater impostor | A stranger claims to own the pavement under a stall. | Challenge the false authority or pay; the market itself remains accessible. |
+| `shutter-money` · Shutter Money | Low Ward; shopkeeper and Hookline collector | Today's payment is demanded before the shopkeeper can finish closing. | Interrupt, report or walk on. A temporary pressure change records the outcome. |
+| `stall-rental` · Stall Rental | Low Ward; market vendor and Cutwater impostor | A stranger claims to own the pavement under a stall. | Challenge the false authority or report; the market itself remains accessible. |
 | `loading-fee` · Loading Fee | Switchyard; loader and Spur Dogs | A worker is being charged to cross their own loading court. | Protect the worker's route or report. No blockade closes every road. |
-| `broken-window` · Broken Window | Blackglass; venue cleaner and Velvet Ledger | A collector calls damage a service that needs renewing. | Break the immediate pressure, settle or leave. No unimplemented destructible window is promised. |
+| `broken-window` · Broken Window | Blackglass; venue cleaner and Velvet Ledger | A collector calls damage a service that needs renewing. | Break the immediate pressure, report or leave. No unimplemented destructible window is promised. |
 
 ### E. Property and vehicle crime — stop the street theft
 
-This slice models a visible offender and a discretionary property/cash stake around a vehicle or business. It does not remove ownership of a saved player vehicle or implement carjackings through a text message. The wider production goal is dedicated vehicle-entry animation and escape driving.
+This slice models an offender approaching a real eligible ordinary parked vehicle, reaching its door and driving it away along the existing street route system. The owner remains a local actor. The player can interrupt the approach, report or use existing vehicle controls to recover the vehicle; destroying it is recorded as a loss for the owner. The selection excludes occupied cars, mission/contract cars, the checkpoint vehicle and the stored garage vehicle. A dedicated door-entry cinematic and longer pursuit objectives remain production goals.
 
 | ID / title | Place and people | Immediate situation | Distinctive choice and aftermath |
 | --- | --- | --- | --- |
-| `alarm-in-the-rain` · The Car Alarm | Crown Hill / Blackglass; owner and opportunist | An owner catches somebody taking loose valuables from a parked car. | Interrupt the thief or help recover the street stake. Rain is optional dressing, not a required claim. |
-| `borrowed-plates` · Borrowed Plates | Switchyard; mechanic and Spur Dogs runner | A mechanic has confronted a thief carrying a bundle from the shop's lot. | Recover the loss or report; the actual vehicle registration system is unchanged. |
-| `tool-van` · Tool Van | Breakwater / Switchyard; repair worker and collector | Tools have been taken as “security” for somebody else's debt. | Resolve the confrontation; a cash-equivalent stake represents the recoverable loss in this implementation. |
-| `lot-attendant` · Lot Attendant | Crown Hill; fake attendant and driver | The attendant demands a release fee for a car they do not control. | Challenge the fee, pay on the driver's behalf or report. No mission or player car is impounded. |
+| `alarm-in-the-rain` · The Car Alarm | Crown Hill / Blackglass; owner and opportunist | An owner catches somebody moving toward a parked car. | Interrupt the thief, recover the vehicle or report. Rain is optional dressing, not a required claim. |
+| `borrowed-plates` · Borrowed Plates | Switchyard; mechanic and Spur Dogs runner | A thief claims a friend authorized them to move a car from the lot. | Stop the theft or report; the actual vehicle registration system is unchanged. |
+| `tool-van` · Working Wheels | Breakwater / Switchyard; repair worker and collector | A collector claims an ordinary work vehicle as security for somebody else's debt. | Stop the vehicle theft or report; the existing parked vehicle may be a car or van. |
+| `lot-attendant` · Lot Attendant | Crown Hill / Municipal Core; fake attendant and driver | A private collection crew claims a vehicle over an invented release fee. | Interrupt the theft or report. No mission, occupied or stored garage car is impounded. |
 
 ### F. Threatened locals — create a route out
 
-Mara approaches a local, removes or distracts the immediate pressure, and stays close for a short on-foot departure when supported by the encounter runtime. If escort motion is not implemented, the action must be presented as securing their departure rather than escorting them across town.
+Mara approaches the local and accepts a short on-foot escort using the interaction action. The local walks to a validated escape point while Mara stays within 13 metres. Two pursuers threaten the resident or turn toward Mara after intervention. Reaching the safe point resolves the scene; a downed local cannot be counted as rescued. This is a short physical departure, not another cross-city mission.
 
 | ID / title | Place and people | Immediate situation | Distinctive choice and aftermath |
 | --- | --- | --- | --- |
 | `worker-walkout` · Worker Walkout | Blackglass; venue worker and Velvet Ledger | A worker is being told that leaving a shift creates a debt. | Help them disengage; the worker is an adult with a clear decision of their own. |
 | `witness-at-phone` · Witness at the Phone | Municipal Core; local witness and After-Hours | A person trying to call a friend is pressured to hang up. | Keep the pressure off or report. The witness is not a new campaign-critical source. |
-| `debt-runner` · Debt Runner | Low Ward / Breakwater; debtor and Hookline | A debtor has paid once and is being followed for another installment. | Make space for departure, settle the small demand or leave. No debt-clearing campaign unlock. |
+| `debt-runner` · Debt Runner | Low Ward / Breakwater; debtor and Hookline | A debtor has paid once and is being followed for another installment. | Help the resident leave or report. No debt-clearing campaign unlock. |
 | `locked-gate` · The Gate Argument | Switchyard; shift worker and Gilt guard | A worker at an open service entrance is being intimidated over access. | Clear the confrontation. The title does not promise a moving gate unless the final implementation supplies one. |
 
 ### G. Corruption and evidence — noncanonical local records
 
-These incidents concern local receipts and testimony, with explicit interaction and a report/return/keep choice. They do not generate the campaign's flood evidence or reveal knowledge Mara has not earned.
+These incidents concern local receipts and testimony, with a visible recovery parcel and an explicit secure-or-report action. A collector tries to remove the papers after the warning. They do not generate the campaign's flood evidence or reveal knowledge Mara has not earned. Keeping or selling the documents is a future branch.
 
 | ID / title | Place and people | Immediate situation | Distinctive choice and aftermath |
 | --- | --- | --- | --- |
 | `carbon-in-gutter` · Carbon in the Gutter | Municipal Core; clerk and Gilt fixer | Duplicate fee receipts have scattered during an intimidation attempt. | Help preserve the local record or let the fixer recover it. |
 | `envelope-drop` · Envelope Drop | Crown Hill; office courier and After-Hours intermediary | A discreet handoff becomes a loud dispute over who was paid. | Report or resolve the disturbance; Mara does not magically learn the contents of sealed evidence. |
-| `paid-silence` · Paid Silence | Blackglass; worker and Velvet Ledger | The worker is offered a small amount to withdraw a complaint. | Support their refusal or take the explicit compromised offer where implemented. |
-| `private-bailiff` · Private Bailiff | Low Ward / Crown Hill; resident and Gilt agent | A collection agent uses intimidating paperwork to demand an immediate fee. | Challenge, report or settle; this is fictional gameplay, not a real legal procedure. |
+| `paid-silence` · Paid Silence | Blackglass; worker and Velvet Ledger | The worker is offered a small amount to withdraw a complaint. | Secure the worker's record or report the pressure. Taking the compromised offer is future work. |
+| `private-bailiff` · Private Bailiff | Low Ward / Crown Hill; resident and Gilt agent | A collection agent uses intimidating paperwork to demand an immediate fee. | Secure the resident's copy or report; this is fictional gameplay, not a real legal procedure. |
 
 ### H. Criminal deals and disputes — decide whether to get involved
 
-Two culpable adults argue over a small exchange. The player can interrupt, report, recover a visible stake or leave. Dialogue does not teach real criminal methods; it establishes character and the immediate dramatic problem.
+Culpable adults argue over a small exchange, then can fight and break off. The player can interrupt, report or leave. These scenes do not award a loot stake. Dialogue does not teach real criminal methods; it establishes character and the immediate dramatic problem.
 
 | ID / title | Place and people | Immediate situation | Distinctive choice and aftermath |
 | --- | --- | --- | --- |
 | `short-weight` · Short Weight | Switchyard / Blackglass; buyer and dealer | One party claims the cash and goods do not match. | Defuse the street dispute or let it dissolve. Goods are generic props, with no preparation or distribution minigame. |
 | `counterfeit-pass` · Counterfeit Pass | Blackglass; promoter and ticket seller | Two adults discover that the same access pass was sold twice. | Expose the seller or decline involvement; the main venue access flags are untouched. |
-| `bad-collection` · Bad Collection | Breakwater; collector and former partner | Each person claims the other already took the payment. | Recover/return a visible stake or report. No arbitrary “correct” answer concealed in RNG. |
+| `bad-collection` · Bad Collection | Breakwater; collector and former partner | Each person claims the other already took the payment. | Challenge the group, report or leave. No arbitrary “correct” answer concealed in RNG. |
 | `broken-deal` · Broken Deal | Switchyard; Spur Dogs pair | An agreed cut has become a demand for everything. | Challenge the aggressor, help the threatened partner or keep moving. |
 
 ### I. Crew confrontation — sparse, readable faction pressure
 
-Two explicitly criminal groups face off. Their initial confrontation is a visible standoff. Intervention, departure and police interruption are valid outcomes. Full autonomous faction gun battles are a later choreography goal unless the implementation contains explicit opposing-target combat.
+Two explicitly criminal groups face off in a visible standoff, then fight each other using explicit opposing sides. Each clash has four actors, with two sidearms at the highest danger level; shots use the existing trace and damage paths. Their enemies are the opposing crew until Mara intervenes. Intervention, departure and police interruption are valid outcomes. Crew pairings come from the definition's authored gang list; the scene never substitutes an unrelated faction.
 
 | ID / title | Place and people | Immediate situation | Distinctive choice and aftermath |
 | --- | --- | --- | --- |
 | `dock-line` · Dock Line | Breakwater; Hookline versus Gilt | Contractors challenge a crew's claim to a working entrance. | Break the immediate confrontation, report or leave. No automatic switch of dock ownership. |
-| `scrap-boundary` · Scrap Boundary | Switchyard; Spur Dogs versus Hookline | Two crews argue over a marked pile and a missing payment. | Choose whom to confront or avoid the dispute. Community standing remains separate. |
+| `scrap-boundary` · Scrap Boundary | Switchyard; Spur Dogs versus Hookline | Two crews argue over a marked pile and a missing payment. | Interrupt, report or avoid the dispute. No alliance-selection menu is implied; community goodwill remains separate. |
 | `saints-back-door` · Saint's Back Door | Blackglass; Velvet Ledger versus After-Hours | Two collectors have arrived at the same service door. | Expose the double charge, report or step aside. Venue workers are not enemy reinforcements. |
 | `crown-survey` · Crown Survey | Low Ward / Crown Hill; Gilt versus Cutwater | A private intimidation crew and local opportunists compete to claim a forecourt. | Intervene without a permanent territorial conquest or main-plot change. |
 
 ### J. Damage and sabotage — interrupt pressure, support recovery
 
-The current slice represents the threat and aftermath through participants, props where supported and text. It must not claim permanent mesh destruction, real fires or a repair minigame. Crime consequences are bounded local disturbance and goodwill.
+The current slice represents the threat and aftermath through participants, props where supported and text, with real damage to an eligible ordinary parked vehicle when one belongs to the scene. It must not claim permanent building-mesh destruction, real fires or a repair minigame. Crime consequences are bounded local disturbance and goodwill.
 
 | ID / title | Place and people | Immediate situation | Distinctive choice and aftermath |
 | --- | --- | --- | --- |
 | `cut-sign` · Cut Sign | Blackglass; cleaner and Velvet Ledger | Somebody has damaged the venue's sign after a refused payment. | Stop the intimidator or help the cleaner's immediate loss. |
-| `ruined-stall` · Ruined Stall | Low Ward; vendor and Cutwater pair | A stall's contents have been thrown aside as a warning. | Intervene, settle or report. The vendor talks about lost stock rather than rewarding spectacle. |
+| `ruined-stall` · Ruined Stall | Low Ward; vendor and Cutwater offender | A vendor is threatened with damage to the property outside their stall. | Intervene or report. The vendor talks about lost stock rather than rewarding spectacle. |
 | `shop-shutter` · Shop Shutter | Switchyard; mechanic and Spur Dogs | Damage to a shutter is presented as a preview of tomorrow's trouble. | Interrupt the threat; the garage's real service remains available. |
 | `memorial-paint` · Memorial Paint | Low Ward; resident and unaffiliated vandal | A resident confronts someone defacing a public surface near the memorial. | Support the resident or report. Names, campaign memorial flags and actual memorial art are protected. |
 
@@ -254,12 +256,12 @@ A scam requires a clear offer and explicit player acceptance before cash moves. 
 
 ### L. Aftermath — quiet scenes with consequences
 
-These are deliberately lower-intensity recovery, listening and report interactions. They prevent the random pool from being exclusively combat. A small act of help, an informed report or a choice about recovered cash is enough.
+These are deliberately lower-intensity assistance, listening and report interactions. They prevent the random pool from being exclusively combat. A small act of help or an informed report is enough; the current interaction immediately secures the scene rather than beginning a separate escort or looting choice.
 
 | ID / title | Place and people | Immediate situation | Distinctive choice and aftermath |
 | --- | --- | --- | --- |
 | `empty-till` · Empty Till | Low Ward / Breakwater; shop worker | The offender has gone; the worker is deciding how to finish the shift. | Offer bounded assistance or record/report the loss. No enemy needs to spawn. |
-| `abandoned-bag` · Abandoned Bag | Municipal Core / Switchyard; nearby claimant | A bag holding a small street stake is left after a dispute. | Return or keep the explicit amount; do not create unidentified main-plot evidence. |
+| `abandoned-bag` · Abandoned Bag | Municipal Core / Switchyard; nearby claimant | A bag is left after a dispute and the claimant needs a moment of help. | Assist the claimant; do not create unidentified main-plot evidence or a cash award. |
 | `shaken-driver` · Shaken Driver | Crown Hill / Breakwater; vehicle owner | An owner is shaken by a confrontation near their car. | Help or report. Vehicle mechanics remain unchanged unless a real repair action is provided. |
 | `late-witness` · Late Witness | Blackglass / Municipal Core; bystander | Someone wants to explain what happened after the crowd moved on. | Listen and report; a small local pressure/goodwill change acknowledges the choice. |
 
@@ -282,9 +284,9 @@ The main view should present an optional nearby disturbance with a legible title
 
 The city map can show the active incident once discovered and distinguish crew-related events from neutral aftermath. Do not flood the map with all 48 definitions or reveal a thief as hostile before the intended warning. Use icon shape and text as well as accent color.
 
-An encounter panel or existing overlay should expose supported responses and the actual cash amount before a payment. Keyboard, pointer and touch should reach the same actions. Escape/back closes the panel without accepting a demand. Closing the panel does not freeze an already active threat unless the game's normal pause semantics apply; communicate this consistently.
+The in-world card exposes the current action and its actual cash amount before a payment. The existing interaction binding, controller action and touch interaction all reach the same simulation action. The atlas is read-only and cannot accept a demand. Opening and closing ordinary overlays follows the game's existing pause behavior; simply reading the atlas never advances an encounter or consumes random numbers.
 
-The journal keeps a bounded chronological record with title, district, crew, player role, outcome and money change. It includes the current local pressure and crew standing in plain language. It should not imply global territory conquest. Add a short handbook explanation covering warnings, leaving, returning stolen money and the protection period.
+The journal keeps a bounded chronological record with title, district, crew, outcome and money change. It includes the current local pressure and crew attention in plain language. It does not imply global territory conquest. The handbook explains warnings, leaving, securing property and the protection period.
 
 Dialogue is authored adult street writing: short, specific, sometimes profane, rarely theatrical. A loader cares about rent, a cleaner about a lost night's wage, a collector about being seen to back down. Do not use slurs, sexualized victimization or comic suffering as shortcuts to maturity. All sexual references remain non-explicit and all nightlife participants are adults. New text captions must not falsely claim newly recorded voice assets; existing sound cues may provide alert, motion and combat feedback.
 
@@ -292,9 +294,9 @@ Dialogue is authored adult street writing: short, specific, sometimes profane, r
 
 Persist the director's random state, next serial, cooldowns, recent selection history, per-district pressure, crew standing, community goodwill, bounded result log and aggregate statistics. Optional new fields must have safe defaults for version-one saves and chapter starts. Unknown, malformed or obsolete catalog IDs must not crash save loading.
 
-Active actors and combat timers should follow one explicit policy. The preferred first-slice policy is to persist settled outcomes and safely cancel/rebuild transient encounters at a recovery boundary, with no repeated reward and no additional theft. If mid-incident resumption is implemented, serialize the exact escrow amount, resolution state, stage, participant identity and timer so a reload cannot duplicate cash or erase a settled cost. Never combine “cash already removed” with “start the robbery again” on restore.
+Active actors and combat timers follow one explicit policy: settled outcomes persist, while unfinished scenes cancel on loading, recovery or a protected activity takeover. No live actor, pending grab or attack timer is restored. Loading starts with at least 60 seconds of ordinary grace and 150 seconds of victim grace. Since a grab has not debited cash, cancellation needs no refund and cannot duplicate money. A settled loss remains in the saved wallet and journal. Mid-incident resumption is a future feature that would require a complete transaction and actor snapshot.
 
-Stolen cash is escrow owned by one incident. The loss, return and abandonment paths are mutually exclusive. Payment, assistance, compensation and reward are separate ledger concepts. Returning Mara's own money is not earnings; recovering a local's stake is not a reward unless the final handoff supplies an explicit small tip.
+A threatened amount belongs to one incident. It is displayed as “at risk” while the chase is active. A final escape or explicit payment debits the affordable capped amount once. Securing property prevents the loss; it increases the secured-property statistic without crediting cash. The receipt and wallet update enter the same checkpoint transaction. Local assistance affects goodwill and does not issue a generic cash bounty.
 
 The director must not overwrite an authored checkpoint merely because a scene spawned or Mara saw a map marker. Checkpoint synchronization should copy crime metadata and settled economy changes through the existing safe save path. An active job's retry position, mission evidence and passenger state remain intact.
 
@@ -306,13 +308,13 @@ Recovery clears hostile actors and temporary combat effects owned by the inciden
 | --- | --- |
 | `game/city-crime-content.ts` | Crew definitions, authored 48-entry catalog, family descriptors, contextual weights, text and bounded stakes. Data only; no renderer or DOM imports. |
 | `game/core/crime-types.ts` | Renderer-independent state, incident, actor ownership, outcome, action and persistence contracts. |
-| `game/core/city-crime.ts` | Seeded director, eligibility, state transitions, NPC ownership, interaction, money escrow, resolution, cooldowns and snapshot/restore helpers. |
+| `game/core/city-crime.ts` | Seeded director, eligibility, state transitions, NPC ownership, interaction, threatened-cash accounting, resolution, cooldowns and snapshot/restore helpers. |
 | `game/core/types.ts` | Optional or initialized crime state and checkpoint extension; use existing geometry and event contracts. |
 | `game/core/simulation.ts` | Create/step/interaction/recovery wiring with explicit priority relative to campaign, Night Work, city jobs and combat. |
 | `game/core/save.ts` | Bounded validation and legacy defaults, restoration and safe persistence. |
-| `game/core/city-life.ts`, `game/core/night-director.ts` | Mutual exclusion only where required; preserve existing authored job priority. |
+| `game/core/night-work.ts`, `game/core/samaritan.ts` | Exact actor ownership and mutual exclusion; preserve existing authored job priority. |
 | `game/render/renderer.ts` and relevant NPC appearance helpers | Make crime participants visible, readable and correctly disposed; use existing models and animation capabilities. |
-| `game/ui-encounter.ts`, `game/ui.ts`, `game/ui-map.ts`, `game/ui-handbook.ts` | Current incident, meaningful response controls, journal/standing presentation, optional map marker and explanation. Exact placement follows the existing interface architecture. |
+| `game/ui-crime.ts`, `game/crime.css`, `game/ui.ts`, `game/ui-map.ts`, `game/ui-handbook.ts` | Current incident, journal/standing presentation, map markers and accessible explanation. The existing interaction prompt remains the authority for keyboard, controller and touch actions. |
 | `README.md` | Explain shipped behavior, controls, scope and where to read this plan. |
 
 Keep the gameplay module independent from Three.js and browser state. Site lookup and collision checks should be amortized; do not scan hundreds of obstacles for every actor every frame if the existing navigation helpers already supply the needed query. Do not add a new dependency for seeded randomness or a second combat system.
@@ -325,12 +327,40 @@ Review representative scenes from every family at normal gameplay zoom. For each
 
 Review interference boundaries: campaign start, Night Work acceptance, city contract, service interaction, vehicle exit, safehouse, county trip, recovery, pause and chapter reload. A protected state should either prevent spawning or cancel a transient crime cleanly. No incident should remove a main actor, reset another job's state or steal its prompt.
 
-Review persistence across settlement, save/load and recovery. Check that cash changes only once, recovered money equals stolen money, history stays bounded, standing remains in range, actor cleanup is complete, and legacy saves start with safe defaults. Use existing checks and manual observation; do not add new test files under the guise of “review helpers.”
+Review persistence across settlement, save/load and recovery. Check that cash changes only once, securing property prevents rather than duplicates a loss, history stays bounded, attention and goodwill remain in range, actor cleanup is complete, and legacy saves start with safe defaults. Use existing checks and manual observation; do not add new test files under the guise of “review helpers.”
 
 Before final release, integrate the latest `main` while preserving concurrent changes, finish the PR description with actual scope and verification, and follow the repository's authorized release workflow. If a deployment is performed, verify the public game URL and report its actual status. A plan or draft PR alone is not a playable feature.
 
 ## 12. Implementation record
 
-**At plan commit:** this document is the proposed contract. No new city crime runtime or assets are claimed as implemented by this commit.
+**Plan first:** the initial plan was committed separately as `836bb2a`, before the gameplay implementation. The implementation now supplies all **48 catalog definitions across 12 families**, six crew profiles and 144 authored catalog barks. Twenty-nine definitions require their named landmark neighborhood; nineteen provide broader street coverage. This record describes the implemented scope, not a claim of full production acceptance.
 
-Before review, replace this note with the exact implemented catalog count, supported family actions, persistence policy, pacing values, interface controls, verification completed and remaining production ambitions. If an ambitious mechanic is not present, describe the actual behavior and leave the wider feature in the future-work section.
+### Implemented behavior
+
+The independent seeded director selects contextual incidents, stages owned actors outside view or behind occlusion, and runs approach, warning, active, flight, recovery and aftermath phases. Pickpockets close slowly; snatchers run; demands allow leaving or explicit payment; extortion can include a second collector; ordinary parked vehicles can be stolen and driven away. Residents can be accompanied to a clear street, evidence can be secured, crews can fight rivals, property can be damaged, dubious offers can be declined, and shaken residents can be checked on. Reports dispatch a visible responder after an 8–14-second delay and a physical approach.
+
+Personal theft and demands address Mara directly. A close interaction or nonlethal stagger can interrupt a fleeing thief; dropped property has a visible parcel and a recovery window. Money remains at risk until a final escape/payment, obeying the 15%/$180/$50 safeguards. Recovery secures existing money without awarding it again. Unseen scenes do not fabricate journal knowledge, player credit or cash loss. A downed victim cannot produce a successful rescue. Violence against a resident is attributed to its actual instigator.
+
+The director allows two scenes and eight actors, reserves responder capacity, retains the latest eight selected definitions and 24 resolved receipts, and uses a 22–42-second opportunity cooldown with at least 18 seconds after resolution. Initial grace is 45 seconds for ambient incidents and 150 seconds for personal targeting; targeting requires health of at least 60 and has a maximum 20% roll. Personal threats trigger 240 seconds of protection. These timers advance during eligible street play, so they are not a promise of one event every fixed wall-clock interval.
+
+The main HUD, atlas, incident journal, crew attention, district pressure and goodwill displays are integrated. The existing E/controller Y/touch USE action handles the nearby response; payment amounts are shown before commitment. Crew wardrobes, concealed initial hostility, attack poses, existing combat feedback and property props accompany the simulation. Captions and existing procedural sound cues are included; no new recorded voice performances are claimed.
+
+Settled cash and crime metadata are captured together without moving an authored retry position. Legacy saves without crime data remain valid. Loading, recovery and protected activity takeover clear unfinished actors and property; live scenes are never deserialized. Night Work cleanup now removes only its own actors, and transient crime actors do not accumulate in long-term resident memory.
+
+### Verification at the implementation commit
+
+| Verification | Observed result |
+| --- | --- |
+| Existing TypeScript check | Passed during integration; the final production build also completed its TypeScript stage. |
+| Existing `npm run build` | Passed: Vite production assets and corresponding-source archive generated. Vite retained its non-fatal large-chunk warning. |
+| Existing full `npm test` | 587 tests executed: 579 passed and eight failed on the initial integrated run. |
+| Handbook correction | Existing `tests/menu-print.test.ts` rerun passed both tests after integrating crime guidance into City work and retaining Crown yard guidance under Behind the wheel. No test changed. |
+| Remaining seven failures | All seven reproduced on the unchanged starting revision `608c14f` in a detached worktree. They are pre-existing failures, not a green-suite claim. |
+| Source integration | Latest `main` was fetched and remained at `608c14f`; changes preserve that complete baseline. No dependencies, tests, check scripts or workflow definitions were added or changed. |
+| Visible local gameplay review | Blocked: the available browsers could not connect to the isolated local development server. No local screenshots or manual playthrough are claimed. Public deployment and any subsequent visible review are reported in the PR. |
+
+The seven baseline failures cover Courtesy Call capture/retry, the Red Tag and White Glove physical playthroughs, a P00 walking waypoint, diagonal movement distance, a patrol recovering beside fences, and the count of reports after a prior collision and a witnessed shot. They remain separate existing issues; this feature does not silently change their tests.
+
+### Remaining production work
+
+The implementation is a substantial systemic street-crime layer. Further production work includes playing representative scenes from every family in all six districts, long-session pacing and frame-time review, mobile/controller visual acceptance, additional bespoke animations and recorded dialogue, and richer branching social aftermath. A full territory war, persistent gang organization simulation, playable gang membership, multi-stage procedural heists, building destruction and mid-incident save restoration are not implemented here. They require separate authored systems rather than multiplying catalog labels.
