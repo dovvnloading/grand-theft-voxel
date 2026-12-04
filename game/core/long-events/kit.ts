@@ -147,12 +147,15 @@ export function chapterEnd(c: LongCtx, summary: string, payout = 0): void {
   c.run.text.outcomeKey = `c${c.run.episode + 1}`;
   c.h.finish(summary, payout, true);
 }
-/** Settles the final chapter with a principal ending, or any chapter with a terminal closure. */
-export function conclude(c: LongCtx, key: string, payout?: number): void {
+/**
+ * Settles the final chapter with a principal ending, or any chapter with a terminal closure.
+ * A summary built from the run's own facts replaces the authored default when the ending has variants.
+ */
+export function conclude(c: LongCtx, key: string, payout?: number, summary?: string): void {
   const outcome = c.meta.outcomes[key];
   if (!outcome) return;
   c.run.text.outcomeKey = key;
-  c.h.finish(outcome.summary, payout ?? outcome.payout, false);
+  c.h.finish(summary ?? outcome.summary, payout ?? outcome.payout, false);
 }
 
 // ── Escort and passengers ────────────────────────────────────────────────────
