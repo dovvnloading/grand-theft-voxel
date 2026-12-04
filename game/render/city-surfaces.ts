@@ -30,6 +30,8 @@ export const shapeCityVertex = `
     transformed.xz*=pack;
     transformed.y=-.5+(transformed.y+.5)*pack;
   }
+  // The woody stalk remains while annual flower heads close down for winter.
+  if(cityFinish==10.) transformed*=1.-.96*uBare;
   if(cityFinish==8. || cityFinish==26. || cityFinish==27.) {
     bool deciduous=cityFinish!=27.;
     if(deciduous) transformed*=1.-.993*uBare-.12*uSeason.x-.08*uSeason.z;
