@@ -35,7 +35,8 @@ import { VehicleSuspension } from './vehicle-suspension';
 import { WEAPONS as ARSENAL_WEAPONS } from '../arsenal';
 import { createVehicleMesh, createCharacterMesh, disposeModel, poseCharacter, poseCharacterAction, poseCharacterWeapon, poseVehicle, poseForkCarriage, poseCharacterRiding, setVehicleRiderVisible } from './models';
 import { CrownYardSet } from './m11-yard';
-import { createOutfitCharacter } from './clothing-models';
+import { createOutfitCharacter, applyBodyShape } from './clothing-models';
+import { bodyShape } from '../nutrition';
 import { yardFloorFor } from '../retaliation-rate';
 import { activeProtagonist } from '../protagonists';
 import { RareEventSet, rareActor, rareAppearance, dressRareActor, poseRareActor, updateRareActorEquipment } from './rare-events';
@@ -733,6 +734,7 @@ export class GameRenderer {
       this.ridingCharacter.position.set(0, .99 - .78 * scale, length * .025);
       poseCharacterRiding(this.ridingCharacter, length, mesh.userData.visualBody === 'scooter');
     }
+    applyBodyShape(this.ridingCharacter, bodyShape(state, lead));
     setVehicleRiderVisible(mesh, false);
   }
 
@@ -870,6 +872,7 @@ export class GameRenderer {
       this.tracks.contact('player-on-foot', this.player.position.x, this.player.position.z, -this.player.rotation.y, 0, true);
     this.playerGait = damp(this.playerGait, !vehicle && state.player.moving ? 1 : 0, 12, dt);
     this.playerStride += dt * this.playerGait * (state.player.sprinting ? 16 : 10);
+    applyBodyShape(this.player, bodyShape(state));
     poseCharacter(this.player, this.playerStride, this.playerGait, state.player.sprinting);
     const displayedPosition = vehicle ? this.actors.get(vehicle.id)!.position : this.player.position;
     // Sample the held street weapon first so arms and its moving mechanism share one pose.

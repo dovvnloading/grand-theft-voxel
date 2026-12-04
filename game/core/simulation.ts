@@ -15,7 +15,8 @@ import { HOME, atOpenHomeBay, freshSafehouse, type HomeRoom } from '../safehouse
 import { freshStory, PLACES, REPO_CAR, SUPPLIER_TRUCK, storyBusy, yardRepairRate } from '../people-like-us';
 import { resetStoryScene, stepStory, storyObjective, storyPrompt, repoGuardHoldsKeys, useStory } from './people-like-us';
 import { betweenJobs, canReceiveHomeCall, homeInteraction, homeObjective, moveIndoors, restoreIndoorFooting } from './safehouse';
-import { moveInVenue, useVenue, venueInteractionPrompt, venueObjective, type VenueHooks } from './venues';
+import { moveInVenue, purchaseRestaurantFood, useVenue, venueInteractionPrompt, venueObjective, type VenueHooks } from './venues';
+import { freshNutrition, nutritionFrame, snapshotNutrition, stepNutrition } from '../nutrition';
 import { freshHoldups, snapshotHoldups } from '../holdups';
 import { forfeitHoldup, holdupObjective, secureHoldup, stepHoldup, type HoldupHooks } from './holdups';
 import { COACH_ID, COUNTY_EDGE, COUNTY_ROADS, countyDrivingSurface, countyOpen, countySurface, openCountyWorld, isCountyWorld } from '../bellwether';
@@ -306,7 +307,7 @@ function createBaseGame(w: WorldDefinition, seed: number, nightSeed: number, inv
   const s: GameState = {
     animals: createAnimalState(seed),
     animalInjury: freshAnimalInjury(),
-    time: 0, tick: 0, seed: seed >>> 0, rng: seed >>> 0, wardrobe: freshWardrobe(),
+    time: 0, tick: 0, seed: seed >>> 0, rng: seed >>> 0, wardrobe: freshWardrobe(), nutrition: freshNutrition(),
     protagonists: freshProtagonists(starter, 0, starter.id), rare: createRareState(nightSeed), racing: createStreetRacing(nightSeed),
     vehicles: [starter, target, vehicle('parked-coupe', 'coupe', 'parked', { x: -90, z: 34 }), vehicle('parked-van', 'van', 'parked', { x: 15, z: 91 }, Math.PI / 2)],
     player: { ...copyPoint(starter), heading: 0, vehicleId: starter.id, health: 100, cash: 250, moving: false, sprinting: false, damageCooldown: 0 },
@@ -466,7 +467,7 @@ export function captureCheckpoint(s: GameState, w: WorldDefinition) {
     animals: animalSnapshot(s.animals),
     animalInjury: structuredClone(s.animalInjury),
     holdups: snapshotHoldups(s.holdups),
-    protagonists: structuredClone(s.protagonists), wardrobe: structuredClone(s.wardrobe),
+    protagonists: structuredClone(s.protagonists), wardrobe: structuredClone(s.wardrobe), nutrition: snapshotNutrition(s.nutrition),
     helicopters: s.vehicles.filter(v => HELIPADS.some(pad => v.id === `helicopter-${pad.id}`)).map(v => snapshotVehicle(v, recoveryFloor(v))),
     protagonistVehicles,
     rare: rareProgress,
@@ -528,6 +529,9 @@ export function resetCheckpoint(s: GameState, w: WorldDefinition, recoverFires =
   const inventoryRevision = s.arsenal.inventoryRevision;
   const street = newStreet(s.seed, s.street.history); street.revision = s.street.revision;
   const cp = structuredClone(s.checkpoint), events = s.events, serial = s.eventSerial, time = s.time, tick = s.tick, stats = s.stats, failures = s.mission.failures + 1;
+  // Body progress travels with played time. A failed job does not undo a meal,
+  // exercise or its cooldown; loading alone restores the persisted body snapshot.
+  const nutrition = snapshotNutrition(loadingSave ? cp.nutrition ?? freshNutrition() : s.nutrition);
   repairDockCheckpoint(cp);
   Object.assign(s, createBaseGame(w, s.seed, s.seed)); s.palace = undefined; s.mission = { ...cp.mission, failures }; s.rewardLedger = [...cp.rewardLedger];
   s.animals = restoreAnimalState(s.seed, cp.animals);
@@ -549,6 +553,7 @@ export function resetCheckpoint(s: GameState, w: WorldDefinition, recoverFires =
   s.racing = restoreStreetRacing(cp.racing, s.seed);
   s.protagonists = cp.protagonists ? structuredClone(cp.protagonists) : freshProtagonists(cp.playerPose ?? cp.vehicle, cp.playerPose?.heading ?? cp.vehicle.heading, cp.playerPose ? cp.playerPose.vehicleId : cp.vehicle.id);
   s.wardrobe = cp.wardrobe ? structuredClone(cp.wardrobe) : freshWardrobe();
+  s.nutrition = nutrition;
   s.arsenal = createArsenal(cp.loadout);
   s.arsenal.inventoryRevision = inventoryRevision;
   s.combat = restoreCombat(cp.combat, s.seed);
@@ -607,6 +612,7 @@ export function resetCheckpoint(s: GameState, w: WorldDefinition, recoverFires =
   if (cp.sideVehicle) setSideVehicleName(s, s.vehicles.find(car => car.id === cp.sideVehicle!.id)!);
   fillMovingTraffic(s, w);
   s.checkpoint = cp; s.checkpoint.mission.failures = failures; s.events = events; s.eventSerial = serial;
+  s.checkpoint.nutrition = snapshotNutrition(s.nutrition);
   s.checkpoint.racing = snapshotStreetRacing(s.racing);
   s.time = time; s.tick = tick; s.stats = stats; s.wanted = clearWanted(restored);
   syncAnimalInjury(s, activeProtagonist(s));
@@ -845,6 +851,11 @@ function businessHooks(s: GameState, w: WorldDefinition): BusinessHooks {
       }
     },
   };
+}
+
+/** Menu actions and street work share the same authoritative simulation. */
+export function restaurantCommand(s: GameState, world: WorldDefinition, venueId: string, foodId: string): { ok: boolean; message: string } {
+  return purchaseRestaurantFood(s, venueId, foodId, venueHooks(s, world));
 }
 
 /** Menu actions and street work share the same authoritative simulation. */
@@ -2157,6 +2168,13 @@ export function objectiveFor(s: GameState, w: WorldDefinition): Objective {
 export function stepGame(s: GameState, input: GameInput, dt: number, w: WorldDefinition, viewBounds?: ViewBounds) {
   if (!Number.isFinite(dt) || dt <= 0) return;
   syncAnimalInjury(s, activeProtagonist(s));
+  const before = nutritionFrame(s);
+  stepGameFrame(s, input, dt, w, viewBounds);
+  stepNutrition(s, s.time - before.time, before);
+}
+
+function stepGameFrame(s: GameState, input: GameInput, dt: number, w: WorldDefinition, viewBounds?: ViewBounds) {
+  if (!Number.isFinite(dt) || dt <= 0) return;
   if (s.venue || s.safehouse.inside || s.county.ride || s.yard || s.businesses.active || s.racing.active || s.recoveryTimer > 0) clearCityCrime(s);
   if (s.venue) {
     // The local room owns movement and interactions. Street scenes cannot use
@@ -2410,11 +2428,12 @@ export function stepGame(s: GameState, input: GameInput, dt: number, w: WorldDef
   }
   stepAnimalInjury(s, dt, amount => applyPlayerDamage(s, amount));
   for (const attack of stepAnimals(s, dt, physical, input)) {
-    if (s.player.vehicleId || s.player.health <= 0 || s.recoveryTimer > 0 || s.foot.dodgeTimer > 0) continue;
+    if (s.player.vehicleId || s.player.health <= 0 || s.recoveryTimer > 0 || s.foot.dodgeTimer > 0 || s.player.damageCooldown > 0) continue;
     const animal = s.animals.actors.find(actor => actor.id === attack.animalId);
     if (!animal || !clearAnimalContact(s, physical, s.player, animal, .75)) continue;
     const damage = applyPlayerDamage(s, attack.damage);
     if (damage <= 0) continue;
+    s.player.damageCooldown = .75;
     recordAnimalInjury(s, animal, damage, combatEmit);
     panicCrowd(s, animal, Math.min(14, ANIMAL_SPECIES[animal.speciesId].mass * .25 + 3), physical);
     combatEmit('combat', 'damage_impact', { x: s.player.x, z: s.player.z, value: damage,

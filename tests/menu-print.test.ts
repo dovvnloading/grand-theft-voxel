@@ -5,7 +5,7 @@ import { pausePanel } from '../game/ui-pause';
 
 test('each handbook index opens a unique labelled page and begins with one visible section', () => {
   for (const { html, id, labels } of [
-    { html: guideDialog, id: 'guide', labels: ['Behind the wheel', 'Helicopters', 'After hours', 'On foot', 'City work', 'Controller'] },
+    { html: guideDialog, id: 'guide', labels: ['Behind the wheel', 'Helicopters', 'After hours', 'On foot', 'Wildlife', 'City work', 'Controller'] },
     { html: settingsDialog, id: 'settings', labels: ['Audio', 'Picture & access', 'City weather', 'Key bindings'] },
   ]) {
     const buttons = [...html.matchAll(/data-menu-page aria-controls="([^"]+)" aria-pressed="(true|false)"/g)];
@@ -24,5 +24,5 @@ test('the pause overview keeps its current objective, local map and gameplay com
   const overview = pausePanel.slice(pausePanel.indexOf('id="pause-overview"'), pausePanel.indexOf('id="campaign-screen"'));
   for (const id of ['pause-objective', 'pause-detail', 'pause-map', 'pause-district']) assert.ok(overview.includes('id="' + id + '"'));
   const actions = [...overview.matchAll(/data-action="([^"]+)"/g)].map(button => button[1]);
-  assert.deepEqual(actions, ['resume', 'map', 'armory', 'store-locations', 'venues', 'radio-menu', 'guide', 'settings', 'performance', 'recover', 'quit']);
+  assert.deepEqual(actions, ['resume', 'map', 'armory', 'store-locations', 'venues', 'restaurants', 'radio-menu', 'guide', 'settings', 'performance', 'recover', 'quit']);
 });

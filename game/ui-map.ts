@@ -12,6 +12,8 @@ import { WEAPON_STORES } from './weapon-stores';
 import { CLOTHING_STORES } from './clothing-stores';
 import { CLOTHING_SYMBOL_PATH } from './clothing-sign';
 import { VENUE_SYMBOL_PATH } from './venue-sign';
+import { RESTAURANT_SYMBOL_PATH } from './restaurant-sign';
+import { restaurantByVenue } from './food';
 import { VENUES, venueEntrance, venueIsLive } from './venues';
 import { venueEntryReason } from './core/venues';
 import { CAMPAIGN_LOCATIONS } from './campaign-content';
@@ -31,6 +33,7 @@ let sheet: HTMLImageElement | undefined;
 const stamps = new Map<string, HTMLCanvasElement>();
 let garmentPath: Path2D | undefined;
 let venuePath: Path2D | undefined;
+let restaurantPath: Path2D | undefined;
 function paintSign(ctx: CanvasRenderingContext2D, name: Sign, x: number, y: number, size: number, ink = '#ffffff') {
   if (!sheet) {
     sheet = new Image();
@@ -271,14 +274,16 @@ export function drawMap(canvas: HTMLCanvasElement, state: GameState, route: Worl
     const at = venueEntrance(venue, WORLD);
     if (!at || venueEntryReason(state, venue) || !full && Math.hypot(at.x - p.x, at.z - p.z) > span) continue;
     const selected = state.venueWaypoint === venue.id, sx = x(at.x), sz = z(at.z);
-    const ink = selected ? '#ffe1a2' : venue.liveHours && venueIsLive(venue, state.time) ? '#c3bae9' : '#afd1b8';
+    const dining = !!restaurantByVenue(venue.id);
+    const ink = selected ? '#ffe1a2' : dining ? '#efbd83' : venue.liveHours && venueIsLive(venue, state.time) ? '#c3bae9' : '#afd1b8';
     const size = (selected ? 24 : full ? 16 : 19) * symbolScale;
     ctx.save();
     ctx.fillStyle = '#20332cf0'; ctx.strokeStyle = ink; ctx.lineWidth = selected ? 2 : 1;
     ctx.fillRect(sx - size / 2 - 2, sz - size / 2 - 2, size + 4, size + 4);
     ctx.strokeRect(sx - size / 2 - 2, sz - size / 2 - 2, size + 4, size + 4);
     ctx.save(); ctx.translate(sx - size / 2, sz - size / 2); ctx.scale(size / 32, size / 32);
-    venuePath ??= new Path2D(VENUE_SYMBOL_PATH); ctx.lineWidth = 2.5; ctx.stroke(venuePath); ctx.restore();
+    venuePath ??= new Path2D(VENUE_SYMBOL_PATH); restaurantPath ??= new Path2D(RESTAURANT_SYMBOL_PATH);
+    ctx.lineWidth = 2.5; ctx.stroke(dining ? restaurantPath : venuePath); ctx.restore();
     if (full && selected) {
       const label = venue.name.toUpperCase(), baseline = sz + 24 * symbolScale;
       ctx.font = `700 ${Math.round(10 * symbolScale)}px monospace`; ctx.textAlign = 'center';
