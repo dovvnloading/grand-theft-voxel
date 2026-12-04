@@ -36,7 +36,7 @@ import { snapshotLoadout } from '../arsenal';
 import { supplyLead } from '../supplies';
 import { claimNearbyLocker, lockerPrompt, nearbyLocker, stepSupplies } from './supplies';
 import { cancelCityContract, createCityState, snapshotCity, cityInteractionPrompt, interactCity, stepCity, cityObjective, recordCityVehicleDamage, type CityHooks } from './city-life';
-import { BUSINESS_CUSTOMER_ID, createBusinessState, snapshotBusinesses, businessInteractionPrompt, interactBusiness, businessObjective, stepBusinesses, recordBusinessVehicleDamage, performBusinessAction } from './businesses';
+import { BUSINESS_CUSTOMER_ID, createBusinessState, snapshotBusinesses, businessInteractionPrompt, interactBusiness, businessObjective, stepBusinesses, stepBusinessIncome, recordBusinessVehicleDamage, performBusinessAction } from './businesses';
 import type { BusinessAction, BusinessHooks, BusinessId } from '../business-types';
 import { createNightState, interactNight, nightInteractionPrompt, snapshotNight, stepNightDirector } from './night-director';
 import { clearCityCrime, createCrimeState, crimeActor, crimeImpact, crimeObjective, crimePrompt, interactCrime, snapshotCrime, stepCityCrime } from './city-crime';
@@ -1902,6 +1902,7 @@ export function stepGame(s: GameState, input: GameInput, dt: number, w: WorldDef
   if (s.safehouse.inside || s.county.ride || s.yard || s.businesses.active || s.recoveryTimer > 0) clearCityCrime(s);
   if (s.yard) {
     dt = Math.min(dt, 1 / 20); s.time += dt; s.tick++;
+    if (s.retaliation) stepBusinessIncome(s, dt, businessHooks(s, w));
     const index = worldCollisionIndex(w);
     const clear = new Set<VehicleState>();
     const rigs = [s.yard.truck, s.yard.lift, s.yard.van];
@@ -1942,6 +1943,7 @@ export function stepGame(s: GameState, input: GameInput, dt: number, w: WorldDef
     if (s.rare.active) { const recovery = s.recoveryTimer; s.recoveryTimer = 0; leaveCurrentActivity(s, w); s.recoveryTimer = recovery; }
     s.recoveryTimer = Math.max(0, s.recoveryTimer - dt); if (s.recoveryTimer === 0) resetCheckpoint(s, w, true); return;
   }
+  stepBusinessIncome(s, dt, businessHooks(s, w));
   if (activeProtagonist(s) === 'mara' && !s.rare.active && !s.city.freeRoam && !s.city.active && !s.businesses.active && !s.night.active && s.mission.stage === 'offer' && near(s.player, HARBOR_PHONE, 30) &&
     Math.floor((s.mission.stageTime + 3.7) / 4) !== Math.floor((s.mission.stageTime + 3.7 - dt) / 4)) emit(s, 'dialogue', 'harbor_phone_ring');
   const delivery = s.vehicles.find(v => v.id === 'starter');

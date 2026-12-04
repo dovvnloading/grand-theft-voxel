@@ -3,7 +3,6 @@ import { campaignDialog } from './ui-campaign';
 
 const commands: [string, Sign, string][] = [
   ['map', 'map', 'Street atlas'],
-  ['businesses', 'key', 'Local businesses'],
   ['armory', 'case', 'Street locker'],
   ['radio-menu', 'radio', 'Radio dial'],
   ['guide', 'controller', 'Field guide'],
@@ -12,7 +11,8 @@ const commands: [string, Sign, string][] = [
 ];
 
 export const pausePanel = `<section id="pause-screen" class="modal shift-menu" role="dialog" aria-modal="true" aria-label="Pause menu" hidden>
-  <header class="shift-header"><h2 id="pause-title">Paused</h2>
+  <header class="shift-header">
+    <div class="shift-heading"><h2 id="pause-title">Paused</h2><button type="button" class="shift-businesses" data-action="businesses" aria-controls="businesses-screen">${sign('key')}<span>Local businesses</span></button></div>
     <div class="pause-tabs" role="tablist" aria-label="Pause menu sections">
       <button type="button" role="tab" id="pause-overview-tab" data-action="pause" aria-controls="pause-overview" aria-selected="true">Overview</button>
       <button type="button" role="tab" id="pause-journal-tab" data-action="campaign" aria-controls="campaign-screen" aria-selected="false" tabindex="-1">Missions &amp; Objectives</button>

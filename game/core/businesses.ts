@@ -277,7 +277,9 @@ function suspendShift(s: GameState, hooks: BusinessHooks, reason: string): void 
   receipt(s, hooks, 'business_suspended', `${reason} Your completed stops are saved. Return to ${businessDefinition(run.businessId)!.name} for a free retry from this stop.`, run.businessId);
 }
 
-function accrueIncome(s: GameState, dt: number, hooks: BusinessHooks): void {
+/** Staff keep working during indoor visits and coach travel as well as street play. */
+export function stepBusinessIncome(s: GameState, dt: number, hooks: BusinessHooks): void {
+  if (!Number.isFinite(dt) || dt <= 0 || s.recoveryTimer > 0 || s.player.health <= 0) return;
   let changed = false, payment = false;
   for (const definition of BUSINESSES) {
     const record = s.businesses.records[definition.id], rate = businessIncomeRate(definition, record);
@@ -301,7 +303,6 @@ function accrueIncome(s: GameState, dt: number, hooks: BusinessHooks): void {
 
 export function stepBusinesses(s: GameState, dt: number, w: WorldDefinition, hooks: BusinessHooks): void {
   if (!Number.isFinite(dt) || dt <= 0 || s.recoveryTimer > 0 || s.player.health <= 0) return;
-  accrueIncome(s, dt, hooks);
   const run = s.businesses.active;
   if (!run || run.suspended) return;
   const mission = missionFor(run), step = mission?.steps[run.step]; if (!mission || !step) return;

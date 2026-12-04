@@ -162,7 +162,10 @@ export class GameUI {
   setScreen(screen: Screen): void {
     const focused = document.activeElement;
     if (focused instanceof HTMLElement && this.root.contains(focused)) this.focusMemory.set(this.screen, focused);
-    if (childScreens.includes(screen) && this.screen !== screen) this.returnScreen = this.screen;
+    if (childScreens.includes(screen) && this.screen !== screen) {
+      // The portfolio is a sibling of the pause journal, not another journal tab.
+      this.returnScreen = screen === 'businesses' && this.screen === 'campaign' ? 'pause' : this.screen;
+    }
     const switchingTab = (screen === 'pause' && this.screen === 'campaign') || (screen === 'campaign' && this.screen === 'pause');
     this.screen = screen;
     this.viewport.classList.remove('cursor-aiming');

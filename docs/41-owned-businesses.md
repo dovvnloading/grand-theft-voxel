@@ -32,6 +32,10 @@ Properties are independently purchasable. Chapter 1 unlocks three repeat shifts 
 
 Fleet heading is Math.PI radians, facing the open southern apron. Patchwork's desk and bay sit north of the siding's clear right of way, leaving its rail corridor unobstructed. Hospital ID: vesper-general. These are separate reserved lots; existing landmark indices stay stable. Routes use accessible forecourts from game/city-content.ts, or business desk coordinates above.
 
+The acquired premises occupy compact parts of their blocks, retaining compatible original neighborhood buildings around them. Cross Town uses a 16 by 20 m garage between the existing houses; Beacon uses a 28 by 22 m garage on the west side; Patchwork uses a 14 by 18 m workshop in the northeast corner; Harbor Parcel uses a 30 by 18 m warehouse at the rear. Vesper General's 28 by 24 m reception building occupies the western portion of its block. Dispatch offices are part of these signed buildings, with the existing outdoor desks, rather than additional freestanding wings.
+
+Retained buildings keep their original IDs, footprints, forms and layouts. Retention requires 2 m separation from the new premises, clear original side courts, and clearance from the dispatch props, fleet bay and direct approach to the south street. A separate pedestrian approach and the hospital handover area remain open. Existing railway setbacks still apply. Removed original footprints remain only in the architectural assignment baseline, so rebuilding these five sites does not redesign unrelated streets.
+
 | Short name | Landmark ID | x,z |
 | --- | --- | --- |
 | Ferry | ferry-terminal | -360,65 |
@@ -146,3 +150,19 @@ Static geometry lives in `game/business-properties.ts` with `BUSINESS_PROPERTIES
 The board shows premise, purchase price, fleet vehicle, current chapter, rewards, optional bonus, ownership, treasury and income tier. Explain missing cash, other active jobs, assigned-vehicle requirements and on-foot handovers. Old saves receive empty business progress. Resumed jobs cannot charge or pay twice. Property status and presentation show progression.
 
 Follow AGENTS.md: no added or expanded tests, assertions, audits or CI. Use appropriate existing verification and manual gameplay review. Commit this complete design before production and keep recoverable PR checkpoints. Follow the repository's release instructions after validation, preserving concurrent work on main.
+
+## Implementation and verification record
+
+Implemented in PR #25, opened before production and saved through incremental remote commits. The branch incorporates the traffic behavior changes from main / PR #26. Businesses use the existing input, navigation, vehicle physics, audio, checkpoint, map and objective systems. The portfolio is available in the pause header and Street atlas; physical desks remain authoritative for purchases, dispatch and income collection.
+
+Ownership, sequential chapter payments, repeat receipts, optional bonuses, income balances and active fleet/customer snapshots are validated when loading. Completed handoffs save immediately; active travel saves periodically. A disabled fleet or customer vehicle suspends work, and a free depot retry keeps completed stops while forfeiting the service bonus. Income advances during street play, indoor visits, coach travel and the live yard mission, but not paused menus, recovery waits or offline time. Income-only updates preserve an unrelated story's retry position.
+
+Existing verification performed during implementation:
+
+- TypeScript and the production build passed, including the corresponding-source archive. Vite reports its existing large-bundle advisory.
+- A 122-test selection covering save/storage migration, payment replay, campaign progression, city work, vehicles, safehouse, world and railway passed.
+- After integrating current main and adjusting the premises, all 39 existing architecture, world, city-world and railway tests passed.
+- A final 33-test selection covering the pause menu, city dressing/render details and city activities passed.
+- Existing input, vehicle-capacity, traffic and city-audio checks also passed during integration. No test files, assertions or CI workflows were added or changed.
+
+Visible gameplay review was attempted but could not be completed in this environment. The connected browser extension was unavailable; the cloud browser could not reach the local preview and the existing public game displayed its WebGL 2 requirement. No full playthrough of the 32 new routes or visual/audio acceptance is claimed. The design's service time targets remain authored targets, not measured playtest durations.

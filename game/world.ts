@@ -69,6 +69,10 @@ const PALETTES: Record<CityDistrictId, { walls: number[]; accent: number }> = {
 // Keep replaced lots in that assignment input without retaining their collision.
 const replacedLotFootprints: Collider[] = [];
 const authoredSiteFootprintIds = new Set<string>();
+type LotArea = Pick<Collider, 'x' | 'z' | 'width' | 'depth'>;
+const lotAreasOverlap = (a: LotArea, b: LotArea, gap = 0): boolean =>
+  Math.abs(a.x - b.x) < (a.width + b.width) / 2 + gap
+  && Math.abs(a.z - b.z) < (a.depth + b.depth) / 2 + gap;
 
 /** Seeded block kits deliberately leave service courts and continuous back
  * alleys. Landmarks replace complete blocks so they remain readable destinations. */
@@ -168,25 +172,42 @@ function cityExpansion(): Collider[] {
     }
     if (business || hospital) {
       // Preserve the original parcel cuts and address numbers for appearance
-      // assignment; only the authored replacement enters the physical world.
-      replacedLotFootprints.push(...result.splice(firstFootprint));
+      // assignment. Small operators share their block with compatible neighbors.
+      const originalFootprints = result.splice(firstFootprint);
       generatingOriginalLot = false;
       if (business) {
-        add(business.id === 'courier' ? 'warehouse' : 'garage', 0, -13, 50, 26, business.id === 'medical' ? 8.5 : 8,
+        const premises = business.id === 'taxi' ? { x: 0, z: -13, width: 16, depth: 20 }
+          : business.id === 'medical' ? { x: -10, z: -14, width: 28, depth: 22 }
+            : business.id === 'recovery' ? { x: 20, z: -18, width: 14, depth: 18 }
+              : { x: 0, z: -20, width: 30, depth: 18 };
+        add(business.id === 'courier' ? 'warehouse' : 'garage', premises.x, premises.z, premises.width, premises.depth, business.id === 'medical' ? 8.5 : 8,
           business.name.toUpperCase(), business.id === 'medical' ? 0x8a9c91 : business.id === 'taxi' ? 0x897b50 : business.id === 'courier' ? 0x557d77 : 0x7e6c54,
           `city-business-${business.id}`);
-        add('office', -22, 10, 9, 10, 4.5, undefined, 0x718077, `city-business-${business.id}-office`);
       } else {
-        add('office', 0, -12, 48, 28, 17, 'VESPER GENERAL', 0x91a395, 'city-vesper-general');
-        add('office', -24, 12, 9, 11, 5, undefined, 0x6c8c81, 'city-vesper-general-admissions');
+        add('office', -10, -14, 28, 24, 17, 'VESPER GENERAL', 0x91a395, 'city-vesper-general');
       }
-      for (const obstacle of result.slice(firstFootprint)) authoredSiteFootprintIds.add(obstacle.id);
-      // Compact staff offices have explicit forms so adding them cannot
-      // reshuffle the existing district's architecture or extension layouts.
-      const office = result[result.length - 1];
-      office.buildingForm = business?.id === 'recovery' ? 'signal-box'
-        : business?.id === 'courier' ? 'pilot-house' : business?.id === 'taxi' ? 'walk-ups' : 'terraced-office';
-      office.buildingLayout = 'street-house';
+      const premises = result.slice(firstFootprint);
+      for (const obstacle of premises) authoredSiteFootprintIds.add(obstacle.id);
+      const desk = business?.desk ?? VESPER_HOSPITAL.position, southStreet = block.z + 40;
+      // These reservations cover the real desk/crew/stock props, parked fleet
+      // and its straight exit to the southern street, plus a separate foot path.
+      const access: LotArea[] = business ? [
+        { x: desk.x - 1, z: desk.z - 1, width: 16, depth: 11 },
+        { x: business.bay.x, z: business.bay.z, width: 7, depth: 10 },
+        { x: business.bay.x, z: (business.bay.z + southStreet) / 2, width: 7, depth: southStreet - business.bay.z + 3 },
+        { x: desk.x, z: (desk.z + southStreet) / 2, width: 8, depth: southStreet - desk.z + 3 },
+      ] : [
+        { x: desk.x, z: desk.z, width: 16, depth: 12 },
+        { x: desk.x, z: (desk.z + southStreet) / 2, width: 12, depth: southStreet - desk.z + 3 },
+      ];
+      for (const obstacle of originalFootprints) {
+        const retained = isNeighborhoodBuilding(obstacle)
+          && !premises.some(site => lotAreasOverlap(obstacle, site, 2)
+            || !!obstacle.court && lotAreasOverlap(obstacle.court, site, .5))
+          && !access.some(area => lotAreasOverlap(obstacle, area, .5));
+        if (retained) result.push(obstacle);
+        else replacedLotFootprints.push(obstacle);
+      }
     }
   }
   return result;

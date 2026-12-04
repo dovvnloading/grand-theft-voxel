@@ -89,7 +89,7 @@ export function cutBuildingLot(box: Collider, district: CityDistrictId): void {
   box.height = Math.round(box.height * (.82 + ((seed >>> 21) % 10) * .045) * 2) / 2;
 }
 
-/** Start at the most constrained street and space repeated uses across the district. Stable IDs break ties. */
+/** Keep existing assignments on reload; space new uses across the district. Stable IDs break ties. */
 export function assignBuildingForms(obstacles: readonly Collider[]): Map<string, BuildingForm> {
   const result = new Map<string, BuildingForm>();
   for (const district of CITY_DISTRICTS) {
@@ -98,7 +98,13 @@ export function assignBuildingForms(obstacles: readonly Collider[]): Map<string,
     const forms: readonly BuildingForm[] = districtBuildings[district.id];
     const neighbors = sites.map(a => sites.filter(b => a !== b && Math.hypot(a.x - b.x, a.z - b.z) <= 88));
     const locations = new Map(forms.map(form => [form, [] as Collider[]]));
-    const pending = new Set(sites.keys());
+    const pending = new Set<number>();
+    for (const [index, site] of sites.entries()) {
+      if (!site.buildingForm) { pending.add(index); continue; }
+      result.set(site.id, site.buildingForm);
+      if (!locations.has(site.buildingForm)) locations.set(site.buildingForm, []);
+      locations.get(site.buildingForm)!.push(site);
+    }
     while (pending.size) {
       let chosen = -1, highest = -1;
       for (const i of pending) {
@@ -132,7 +138,19 @@ export function assignBuildingLayouts(obstacles: readonly Collider[], forms: Rea
   // Give the smallest site first pick of the unextended building plan.
   const sites = obstacles.filter(o => forms.has(o.id)).sort((a, b) =>
     a.width * a.depth - b.width * b.depth || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+  // Seed every retained plan before filling gaps in a partially assigned world.
+  // This keeps extensions stable and prevents new sites from ignoring old uses.
   for (const o of sites) {
+    if (!o.buildingLayout) continue;
+    const form = forms.get(o.id)!;
+    let layouts = uses.get(form);
+    if (!layouts) { layouts = new Map(); uses.set(form, layouts); }
+    if (!layouts.has(o.buildingLayout)) layouts.set(o.buildingLayout, []);
+    layouts.get(o.buildingLayout)!.push(o);
+    result.set(o.id, o.buildingLayout);
+  }
+  for (const o of sites) {
+    if (result.has(o.id)) continue;
     const form = forms.get(o.id)!;
     let layouts = uses.get(form);
     if (!layouts) { layouts = new Map(); uses.set(form, layouts); }
