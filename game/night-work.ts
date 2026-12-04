@@ -7,6 +7,7 @@ export type NightPropKind =
   | 'cashbox'
   | 'stretcher'
   | 'crate'
+  | 'palletjack' | 'provisionrack' | 'countersign'
   | 'bell'
   | 'console'
   | 'tape'

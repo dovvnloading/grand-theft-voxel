@@ -47,10 +47,10 @@ export class Atmosphere {
 
   resize(aspect: number): void { this.particles.resize(aspect); }
 
-  update(frame: ClimateFrame, time: number, focus: THREE.Vector3, viewHeight: number, pixelHeight: number, low: boolean, still: boolean, steady: boolean, morning = false): void {
+  update(frame: ClimateFrame, time: number, focus: THREE.Vector3, viewHeight: number, pixelHeight: number, low: boolean, still: boolean, steady: boolean, morning = false, winterMorning = false): void {
     const a = seasons[frame.previousSeason], b = seasons[frame.season], t = frame.blend;
     const from = fronts[frame.previousWeather], to = fronts[frame.weather], tint = lerp(from.tint, to.tint, t);
-    const darkness = worldClock(time).darkness;
+    const darkness = winterMorning ? 0 : worldClock(time).darkness;
     const clock = still ? 0 : time, wind = windAt(frame, clock);
     const rain = climateLevel(frame, 'rain'), snow = climateLevel(frame, 'snow'), haze = climateLevel(frame, 'haze');
     const u = this.city;

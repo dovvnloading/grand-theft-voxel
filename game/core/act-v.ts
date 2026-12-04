@@ -33,7 +33,7 @@ const curbs:Partial<Record<ActBeat,Vec2>> = {clinicBoard:A.iceBay,clinicUnload:A
 const carFor=(s:GameState)=>s.vehicles.find(car=>car.id===s.player.vehicleId);
 function available(s:GameState) {
   return s.highWater?.beat==='done' && !s.rare.active && !s.safehouse.inside && !s.city.active && !s.night.active
-    && !s.sideJob.active && !s.city.freeRoam && !s.county.ride && !s.county.work && !s.crownAccess?.ticket
+    && !s.sideJob.active && (!s.city.freeRoam||!!s.regional?.sandboxFerry) && !s.county.ride && !s.county.work && !s.crownAccess?.ticket
     && !s.businesses?.active && !s.racing?.active;
 }
 export function activeAct(s:GameState):ActBeat|undefined {
@@ -97,7 +97,7 @@ function passengerRoute(a:Vec2,b:Vec2,w:WorldDefinition,parked:VehicleState[]) {
   }
   return path;
 }
-function transfer(s:GameState,w:WorldDefinition,h:ActHooks,id:string,curb:Vec2,boarding:boolean,count:number,finish:()=>void) {
+export function transferPassengers(s:GameState,w:WorldDefinition,h:ActHooks,id:string,curb:Vec2,boarding:boolean,count:number,finish:()=>void) {
   if(transfers.has(s))return;
   const car=carFor(s)!;
   const nearby=s.vehicles.filter(v=>gap(v,car)<40&&Math.abs(v.speed)<1);
@@ -123,7 +123,7 @@ function transfer(s:GameState,w:WorldDefinition,h:ActHooks,id:string,curb:Vec2,b
   }
   s.peds.push(...walkers);transfers.set(s,{id,vehicle:car.id,pedIds:walkers.map(p=>p.id),finish});h.door();
 }
-function updateTransfer(s:GameState,dt:number) {
+export function updatePassengerTransfer(s:GameState,dt:number) {
   const run=transfers.get(s);if(!run)return false;
   const car=carFor(s);
   if(!car||car.health<=0||car.id!==run.vehicle||Math.abs(car.speed)>1||s.wanted.phase!=='clear'){clearTransfer(s);return false;}
@@ -198,6 +198,7 @@ function memorialStep(s:GameState):MemorialStep|undefined {
   };return steps[m.beat];
 }
 function sideOffer(s:GameState){
+  if(s.regional?.storm||s.regional?.stormPrep?.active)return;
   const r=s.regional;if(!r||chapterNumber(r)<20||!available(s)||s.player.vehicleId||s.protagonists.active!=='mara'||r.cargo||gap(s.player,A.memorial)>3||s.wanted.phase!=='clear')return;
   if(!r.memorial)return 'Take the memorial paint order';
   if(r.memorial.beat==='gathering'&&!r.memorial.active)return 'Join the remembrance gathering';
@@ -237,7 +238,7 @@ export function useAct(s:GameState,w:WorldDefinition,h:ActHooks):boolean {
   const side=sideUse(s);
   if(side){
     if((side.mode==='board'||side.mode==='unload')&&s.regional?.memorial?.beat!=='wall')
-      transfer(s,w,h,'memorial',side.at,side.mode==='board',1,()=>finishMemorial(s,h));
+      transferPassengers(s,w,h,'memorial',side.at,side.mode==='board',1,()=>finishMemorial(s,h));
     else finishMemorial(s,h);
     return true;
   }
@@ -245,7 +246,7 @@ export function useAct(s:GameState,w:WorldDefinition,h:ActHooks):boolean {
   if(b==='record'&&actPrompt(s)==='Read the four case exhibits'){h.notice('Red Book payments. June’s dispatch carbon. Baird’s signed order. Crown’s escrow exhibits.');return true;}
   if(!canUse(s,b))return false;
   const st=ACT_STEPS[b];
-  if(st.method==='board'||st.method==='unload')transfer(s,w,h,b,A[st.site],st.method==='board',loadCount(b),()=>advance(s,b,h));
+  if(st.method==='board'||st.method==='unload')transferPassengers(s,w,h,b,A[st.site],st.method==='board',loadCount(b),()=>advance(s,b,h));
   else {const options=choicesAt(b);advance(s,b,h,options.indexOf(nearest(s.player,options)));}
   return true;
 }
@@ -299,7 +300,7 @@ export function stepAct(s:GameState,w:WorldDefinition,h:ActHooks,dt:number) {
   if(r.ride){const ride=s.vehicles.find(v=>v.id===r.ride);if(!ride||ride.health<=0){
     clearTransfer(s);if(s.recoveryTimer<=0){s.recoveryReason='regional_transport';s.recoveryTimer=1.5;h.notice('Transport disabled. Returning to the last safe curb.');}return;
   }}
-  if(updateTransfer(s,dt))return;
+  if(updatePassengerTransfer(s,dt))return;
   if(b==='walkOut' && canUse(s,b)){advance(s,b,h);return;}
   if((b==='exitChoice'||b==='guardedExit'||b==='staffExit')&&gap(s.player,A.title)<70){
     for(const [id,x,z] of [['crown',52,-651],['blue',45,-641]] as const){
@@ -331,6 +332,7 @@ export function actObjective(s:GameState):Objective|null {
   const side=memorialStep(s);
   if(side)return {title:side.title,detail:side.detail,target:side.at,label:'NAMES ON THE WALL',progress:0};
   const b=activeAct(s),q=s.regional?.act;
+  if(!b&&s.regional?.sandboxFerry)return {title:'Pick up an unfinished shift',detail:'Visit a local contact or open Missions & Objectives for deferred work. Your South Ferry ending is saved separately.',target:null,label:'PRE-FINALE FREE ROAM',progress:0};
   if(!b)return q?.beat==='preparation'?{title:'Prepare for Founders’ Night',detail:'The gala pass is ready. Check the journal for the witness arrangements and Mara’s options at South Ferry.',target:null,label:'OCTOBER 30 · PREPARATION',progress:1}:null;
   const st=ACT_STEPS[b],owner=ACT_OWNER[st.mission],label=ACT_V_TITLES[st.mission],base={mission:st.mission,label,progress:0};
   if(s.protagonists.active!==owner)return {...base,title:'Switch to '+(owner==='kian'?'Kian':'Mara'),detail:st.title+'. Use character switch at a safe stop.',target:null};

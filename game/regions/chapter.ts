@@ -1,6 +1,9 @@
 import type { GameState, Vec2, VehicleSnapshot } from '../core/types';
 import { ACT_STEPS, type ActProgress, type Memorial } from './act-v';
+import { STORM_BEATS, type StormState } from './act-vi';
 import { at } from './atlas';
+import { CAMPAIGN_CONTACTS } from '../campaign-content';
+import { isDecember } from './finale';
 import { CLAY_DOOR, EXHIBITION_GOODS, EXHIBITION_GUEST, ICE_DOOR, MARKET_DOOR } from './coast-and-charter';
 export const REGIONAL_TITLES={M17:'The Second Set',M18:'Everything Burns',M19:'Spare Parts',M20:'No Saints Here',M21:'An Address',M22:'Back Rent',M23:'The Woman Who Said No',M24:'First Refusal',M25:'Guest List'} as const;
 export type RegionalMission=keyof typeof REGIONAL_TITLES;
@@ -13,7 +16,7 @@ function step(mission:RegionalMission,owner:Owner,at:Vec2,mode:Mode,title:string
 export const PLACES={
  ada:at(39,-492), sale:at(354,-329), shutter:at(348,-324), van:at(406,-398),
  yard:at(-42,45), approach:at(-75,46), satchel:at(-38,48), worker:at(-54,53), rescueCurb:at(-54,57), exit:at(-80,80),
- tess:at(-81,37), loaner:at(-80,46), effects:at(-74,37), ruin:at(-40,79), reva:at(204,-251),
+ tess:at(CAMPAIGN_CONTACTS.tess.x,CAMPAIGN_CONTACTS.tess.z), loaner:at(-105,73), effects:at(-112,62), ruin:at(-40,79), reva:at(204,-251),
  pickup:at(240,-253), market:MARKET_DOOR, depot:CLAY_DOOR, roadHome:at(185,-240),
  clinic:at(-360,-255), public:at(-355,-255), quiet:at(-365,-255), refuge:at(204,-248),
  ice:ICE_DOOR, causeway:at(1662,110), record:at(1540,-326), waterfront:at(162,59),
@@ -58,20 +61,26 @@ export const STEPS={
 export type Beat=keyof typeof STEPS;
 export interface RegionalProgress {
  beat:Beat|'done'; copies:boolean; sale:'shutter'|'van'|null; saleStarted:boolean; denny:'spared'|'killed'|null;
+ pendingStatement?:'depot'|'testimony';
  tenants:'public'|'quiet'|null; pass:'invited'|'service'|null; cargo:string|null; ride:string|null; transport?:VehicleSnapshot; buyerSeconds?:number;
- act?:ActProgress; memorial?:Memorial;
+ act?:ActProgress; memorial?:Memorial; storm?:StormState; stormPrep?:StormPreparation;
+ finale?:import('./finale').FinaleState; sandboxFerry?:string;
  charterClosingAt?:number;
 }
 /** Old saves made after Founders' Night are already past the office closing shift. */
 export function charterClosingAge(q:RegionalProgress|undefined,time:number){
  return q?.charterClosingAt===undefined?(q?.beat==='done'?Infinity:0):Math.max(0,time-q.charterClosingAt);
 }
+export interface StormPreparation { clinic:number; union:number; gate:boolean; lanterns?:boolean; active:'clinic'|'union'|'gate'|null }
 export function freshRegional():RegionalProgress {return {beat:'copy',copies:false,sale:null,saleStarted:false,denny:null,tenants:null,pass:null,cargo:null,ride:null};}
-export function chapterNumber(q?:RegionalProgress){return q?.beat==='done'?(q.act&&q.act.beat!=='preparation'?Number(ACT_STEPS[q.act.beat].mission.slice(1)):q.act?30:26):q?Number(STEPS[q.beat].mission.slice(1)):17;}
+export function chapterNumber(q?:RegionalProgress){
+ if(q?.finale)return 36;
+ if(q?.storm)return Number(STORM_BEATS[q.storm.beat].mission.slice(1));
+ return q?.beat==='done'?(q.act&&q.act.beat!=='preparation'?Number(ACT_STEPS[q.act.beat].mission.slice(1)):q.act?30:26):q?Number(STEPS[q.beat].mission.slice(1)):17;}
 /** Tess's first morning and the school route on the morning Cut Creek reopens. */
 export function regionalMorning(q?:RegionalProgress){
  const mission=q&&q.beat!=='done'?STEPS[q.beat].mission:undefined;
- return mission==='M19'||mission==='M21';
+ return isDecember(q?.finale)||mission==='M19'||mission==='M21';
 }
 export function regionalBeat(s:GameState):Beat|undefined{
  if(s.county.work||s.businesses?.active||s.racing?.active||s.regional?.memorial?.active||s.highWater?.beat!=='done'||s.rare.active||s.safehouse.inside||s.night.active||s.city.active||s.sideJob.active||s.city.freeRoam||s.county.ride||s.crownAccess?.ticket)return;

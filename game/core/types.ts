@@ -186,7 +186,7 @@ export interface GameEvent {
 }
 export interface Objective {
   business?: import('../business-types').BusinessId;
-  mission?: 'M11' | import('../high-water').HighMission | import('../regions/chapter').RegionalMission | import('../regions/act-v').ActMission;
+  mission?: 'M11' | import('../high-water').HighMission | import('../regions/chapter').RegionalMission | import('../regions/act-v').ActMission | import('../regions/act-vi').StormMission | import('../regions/finale').FinaleMission;
   crime?: number;
   title: string; detail: string; target: Vec2 | null; label: string; progress: number;
   county?: 'pass' | 'coach' | 'waybill' | 'survey' | 'work';
@@ -199,6 +199,7 @@ export interface VehicleSnapshot extends Vec2 {
   damage?: VehicleDamageState;
 }
 export interface Checkpoint {
+  friday?: import('../friday-list').FridayState;
   regional?: import('../regions/chapter').RegionalProgress;
   racing?: import('../street-racing-types').StreetRacingProgress;
   protagonists?: ProtagonistState;
@@ -248,6 +249,7 @@ export interface Checkpoint {
 }
 export interface GameStats { distance: number; collisions: number; topSpeed: number; pursuitsEscaped: number; completedJobs: number }
 export interface GameState {
+  friday?: import('../friday-list').FridayState;
   regional?: import('../regions/chapter').RegionalProgress;
   racing: import('../street-racing-types').StreetRacingState;
   protagonists: ProtagonistState;

@@ -489,11 +489,20 @@ export class AudioEngine {
     }
   }
 
-  playPhoneRing(listener: Vec2): void {
+  playStormSignal(parade:boolean):void{
+    const ctx=this.context,bus=this.ambience;
+    if(!ctx||ctx.state!=='running'||!this.enabled||this.paused||!bus)return;
+    const notes=parade?[196,246.94,293.66,246.94]:[587.33,440];
+    notes.forEach((pitch,i)=>{const start=ctx.currentTime+i*(parade ? .32 : .45);
+      this.tone(pitch,start,parade ? .25 : .37,parade ? .032 : .024,'triangle',bus);
+      if(parade)this.tone(pitch/2,start,.24,.017,'sine',bus);
+    });
+  }
+  playPhoneRing(listener:Vec2,source:Vec2=HARBOR_PHONE):void {
     const ctx = this.context;
     if (!ctx || ctx.state !== 'running' || !this.enabled || this.paused || !this.effects) return;
-    if (this.city?.play('payphone', 0, HARBOR_PHONE, 32)) return;
-    const level = .055 * Math.max(0, 1 - Math.hypot(listener.x - HARBOR_PHONE.x, listener.z - HARBOR_PHONE.z) / 32);
+    if (this.city?.play('payphone',0,source,32)) return;
+    const level = .055 * Math.max(0, 1 - Math.hypot(listener.x-source.x, listener.z-source.z) / 32);
     for (const offset of [0, .31]) {
       for (const frequency of [440, 480]) this.tone(frequency, ctx.currentTime + offset, .22, level, 'triangle', this.effects);
     }
@@ -980,7 +989,7 @@ export class AudioEngine {
     limiter.release.value = 0.21;
     limiter.connect(this.master); this.homeOutput=limiter;
     const review=import.meta.env?.DEV && ['localhost','127.0.0.1'].includes(location.hostname) && new URLSearchParams(location.search).get('review')==='high-water-mix';
-    const regionalMix=import.meta.env?.DEV && ['localhost','127.0.0.1'].includes(location.hostname) && new URLSearchParams(location.search).get('mix')==='act-v';
+    const regionalMix=import.meta.env?.DEV && ['localhost','127.0.0.1'].includes(location.hostname) && ['act-v','act-vi','finale','early-leads'].includes(new URLSearchParams(location.search).get('mix')??'');
     const dialogueBus=review||regionalMix?this.keep(context.createGain()):limiter;
     if(review||regionalMix)dialogueBus.connect(limiter);
     this.opening = new OpeningVoicePlayer(context, dialogueBus);

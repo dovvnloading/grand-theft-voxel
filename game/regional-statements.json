@@ -1,0 +1,17 @@
+{
+  "depot": {
+    "ends": [],
+    "turns": [
+      ["DENNY", "[quiet, precise]", "I told Marr when you'd be at the yard. He said he'd clear the payroll debt. Baird's at Netmarket Ice. Fourteen Fish Market Row. They told me you'd get a lawyer."],
+      ["MARA", "[flatly]", "They told me the pumps were fine."],
+      ["DENNY", "[under his breath]", "I thought I was fixing it."],
+      ["MARA", "[tired]", "You keep saying that like it's a different thing."]
+    ]
+  },
+  "testimony": {
+    "ends": [],
+    "turns": [
+      ["RUTH BAIRD", "[steady, close to the recorder]", "Pike put the commercial waterfront ahead of Low Ward. I filed an objection that night. That's my signature. Keep the copy."]
+    ]
+  }
+}

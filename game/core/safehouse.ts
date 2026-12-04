@@ -20,7 +20,7 @@ export function betweenJobs(s: GameState): boolean {
     && (c.testGate < 0 || c.testGate >= TEST_DONE) && !['seized', 'escape', 'return'].includes(c.courtesy);
 }
 export function canReceiveHomeCall(s: GameState): boolean {
-  return s.safehouse.stage === 'waiting' && betweenJobs(s) && s.wanted.phase === 'clear' && s.recoveryTimer <= 0 && s.player.health > 0;
+  return s.protagonists.active==='mara' && s.safehouse.stage === 'waiting' && betweenJobs(s) && s.wanted.phase === 'clear' && s.recoveryTimer <= 0 && s.player.health > 0;
 }
 export function homeObjective(s: GameState): Objective | undefined {
   const h = s.safehouse;

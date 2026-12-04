@@ -1,4 +1,7 @@
 import { SURVEY_STAGES, type SurveyStage } from '../county-places';
+import { readFinale } from './finale-save';
+import { atFarShore, isFarShore } from '../regions/finale';
+import { readStorm, readStormPrep, STORM_MODELS } from './act-vi-save';
 import { ACT_CARGO, ACT_STEPS, type ActProgress, type MemorialBeat } from '../regions/act-v';
 import { chapterNumber, STEPS, type RegionalProgress } from '../regions/chapter';
 import { inOpenLand } from '../regions/world';
@@ -30,6 +33,7 @@ import { WEAPON_CATALOG, WEAPON_ORDER, type FirearmId, type WeaponId } from '../
 import { createCombatState, type CombatSnapshot, type WeaponAmmo } from './combat';
 import type { CampaignState, Checkpoint, CityState, CourtesyStage, GameState, MissionState, NightProgress, NpcSnapshot, SideJobState, VehicleDamageState, VehicleKind, VehicleSnapshot, WorldDefinition } from './types';
 import { VEHICLE_FIRE_SUPPRESSION_TIME, VEHICLE_WRECK_FIRE_TIME } from './vehicle-damage';
+import { readFriday } from './friday-save';
 import { readProtagonists, readRare } from './rare-save';
 import { rareDefinition } from '../rare-events';
 import { BUSINESSES, businessDefinition, businessMission } from '../business-content';
@@ -308,14 +312,16 @@ function readStory(value:unknown, courtesy:CourtesyStage, paid:Set<string>):Stor
   const fares=number(p.fares,'Completed rides',0,2,true);
   const choseMercer=!['m06_offer','m06_choice'].includes(stage);
   if (choseMercer!==(p.mercer!==null) || ['m06_supplier','m06_hold','m06_freight','m06_stock'].includes(stage) && p.mercer!=='protected' ||
-      ['m06_repo','m06_keys','m06_drive'].includes(stage) && p.mercer!=='moved') fail('The Mercer order contradicts the route.');
+      ['m06_repo','m06_keys','m06_drive','m06_sign'].includes(stage) && p.mercer!=='moved') fail('The Mercer order contradicts the route.');
   if (passed('m09')!==(p.privacy!==null) || ((passed('m07') || stage==='m07_coat') !== (fares===2)) ||
-      (p.first!==null)!==(fares>0 || stage==='m07_ride') || fares===1 && !['m07_pick','m07_ride'].includes(stage)) fail('Invalid passenger or coat-check record.');
+      (stage!=='m07_pick' && (p.first!==null)!==(fares>0 || stage==='m07_ride')) || (fares>0&&p.first===null) || fares===1 && !['m07_pick','m07_ride'].includes(stage)) fail('Invalid passenger or coat-check record.');
   const supplierRide=['m06_hold','m06_freight','m06_stock'].includes(stage);
   const hasRide=supplierRide || ['m06_keys','m06_drive','m07_ride','m09_ride'].includes(stage);
   if (supplierRide && p.ride!==SUPPLIER_TRUCK || hasRide!== (p.ride!==null) || p.ride!==null && !validId(p.ride) ||
       (stage==='m06_drive'||stage==='m06_keys') && p.ride!==REPO_CAR) fail('Story transport is inconsistent.');
-  return {stage,mercer:p.mercer as StoryProgress['mercer'],first:p.first as StoryProgress['first'],fares,privacy:p.privacy as StoryProgress['privacy'],ride:p.ride as string|null};
+  const palletTravel=p.palletTravel===undefined?0:number(p.palletTravel,'Mercer’s pallet position',0,1);
+  if(palletTravel>0&&p.mercer!=='protected')fail('The consignment belongs to the supplier route.');
+  return {stage,mercer:p.mercer as StoryProgress['mercer'],palletTravel,first:p.first as StoryProgress['first'],fares,privacy:p.privacy as StoryProgress['privacy'],ride:p.ride as string|null};
 }
 function readCampaignVehicles(value: unknown, world: WorldDefinition): VehicleSnapshot[] {
   if (value === undefined) return [];
@@ -647,7 +653,7 @@ export function decodeSave(raw: string, world: WorldDefinition) {
   if (awaitingTicket(missionState.stage) && missionState.evidence || stage === 'debrief' && !missionState.evidence) fail('The evidence checkpoint is inconsistent.');
   const ledger = cp.rewardLedger;
   const businessReceiptLimit = BUSINESSES.reduce((count, definition) => count + (BUSINESS_REPEAT_LIMIT + definition.missions.length) * 2, 0);
-  if (!Array.isArray(ledger) || ledger.length > 40_114 + CITY_JOB_LIMIT * 2 + CITY_FINDS.length + NIGHT_JOBS.length + businessReceiptLimit || !ledger.every(id => typeof id === 'string' && /^(delivery_pay|p00_pay|m01_pay|m01_bonus|m02_pay|m02_cargo_bonus|m03_pay|m0[6-9]_pay|m1[01]_pay|repo_pay_\d+|city_(job|bonus)_[a-z0-9-]+_\d+|city_find_[a-z0-9-]+|night_pay_[a-z0-9-]+|race_pay_[1-9]\d{0,4}|rare_pay_[mk]\d{2}_[0-2]|county_short_weight|county_last_connection|county_(freight|recovery)_\d+|business_(job|bonus)_(taxi|medical|recovery|courier)_[a-z0-9-]+_\d+)$/.test(id)) || new Set(ledger).size !== ledger.length) fail('The reward ledger is invalid.');
+  if (!Array.isArray(ledger) || ledger.length > 40_114 + CITY_JOB_LIMIT * 2 + CITY_FINDS.length + NIGHT_JOBS.length + businessReceiptLimit || !ledger.every(id => typeof id === 'string' && /^(delivery_pay|p00_pay|m01_pay|m01_bonus|m02_pay|m02_cargo_bonus|m03_pay|friday_pay|m0[6-9]_pay|m1[01]_pay|repo_pay_\d+|city_(job|bonus)_[a-z0-9-]+_\d+|city_find_[a-z0-9-]+|night_pay_[a-z0-9-]+|race_pay_[1-9]\d{0,4}|rare_pay_[mk]\d{2}_[0-2]|county_short_weight|county_last_connection|county_(freight|recovery)_\d+|business_(job|bonus)_(taxi|medical|recovery|courier)_[a-z0-9-]+_\d+)$/.test(id)) || new Set(ledger).size !== ledger.length) fail('The reward ledger is invalid.');
   const rewards = ledger as string[], paid = new Set(rewards);
   if (paid.has('delivery_pay') !== missionState.deliveryRewarded || paid.has('p00_pay') !== missionState.rewarded) fail('Reward records do not match the checkpoint.');
   const sideCompleted = number(cp.sideCompleted, 'Repo count', 0, 10_000, true);
@@ -664,7 +670,11 @@ export function decodeSave(raw: string, world: WorldDefinition) {
     const q=object(cp.regional,'Regional chapter'),v=q.beat;
     if(typeof v!=='string'||v!=='done'&&!Object.hasOwn(STEPS,v))fail('Unknown regional checkpoint.');
     const choice=<T extends string>(value:unknown,options:readonly T[]):T|null=>value===null?null:options.includes(value as T)?value as T:fail('Invalid regional decision.');
-    regional={beat:v as RegionalProgress['beat'],copies:boolean(q.copies,'Evidence copies'),saleStarted:boolean(q.saleStarted,'Freight shutter'),sale:choice(q.sale,['van','shutter']),denny:choice(q.denny,['spared','killed']),tenants:choice(q.tenants,['public','quiet']),pass:choice(q.pass,['invited','service']),ride:q.ride===null?null:validId(q.ride)?q.ride as string:fail('Invalid regional transport.'),cargo:choice(q.cargo,['Market family','Clinic tenants','Baird','Sonny DeWitt','Exhibition cases',...ACT_CARGO]),...(q.buyerSeconds===undefined?{}:{buyerSeconds:number(q.buyerSeconds,'Buyer journey',0,30)})};
+    regional={beat:v as RegionalProgress['beat'],copies:boolean(q.copies,'Evidence copies'),saleStarted:boolean(q.saleStarted,'Freight shutter'),sale:choice(q.sale,['van','shutter']),denny:choice(q.denny,['spared','killed']),tenants:choice(q.tenants,['public','quiet']),pass:choice(q.pass,['invited','service']),ride:q.ride===null?null:validId(q.ride)?q.ride as string:fail('Invalid regional transport.'),cargo:choice(q.cargo,['Market family','Clinic tenants','Baird','Sonny DeWitt','Exhibition cases',...ACT_CARGO,'Both leads','Mill Row household','Company Row household','Market clinic worker','Storm volunteers','Storm supplies','Studio engineers','Portable transmitter','Ferry departures','Breakwater neighbors']),...(q.buyerSeconds===undefined?{}:{buyerSeconds:number(q.buyerSeconds,'Buyer journey',0,30)})};
+    if(q.pendingStatement!==undefined){
+      if(!(q.pendingStatement==='depot'&&v==='decide'||q.pendingStatement==='testimony'&&v==='testimony'))fail('The statement is outside its scene.');
+      regional.pendingStatement=q.pendingStatement as 'depot'|'testimony';
+    }
     if(q.memorial!==undefined){
       const m=object(q.memorial,'Memorial work');
       if(!['paint','wall','survivors','meeting','gathering','complete'].includes(String(m.beat))||chapterNumber(regional)<20)fail('Invalid memorial visit.');
@@ -681,16 +691,32 @@ export function decodeSave(raw: string, world: WorldDefinition) {
       if(act.copies&&!act.originals||act.upperLodged&&!act.millLodged||act.masterSealed&&(!act.upperLodged||!act.copies)||act.beat==='preparation'&&!act.masterSealed)fail('Inconsistent Act V custody or lodging.');
       regional.act=act;
     }
+    if(q.stormPrep!==undefined)regional.stormPrep=readStormPrep(q.stormPrep,fail);
+    if(q.storm!==undefined){
+      if(regional.act?.beat!=='preparation'||!regional.act.lease||!regional.act.masterSealed||regional.memorial?.active||regional.stormPrep?.active)fail('Storm precedes preparation.');
+      regional.storm=readStorm(q.storm,fail);
+    }
     if(q.charterClosingAt!==undefined){
       if(chapterNumber(regional)<25)fail('Charter closing shift precedes the city opening.');
       regional.charterClosingAt=number(q.charterClosingAt,'Charter closing shift',0,time);
     }
     if(chapterNumber(regional)>17&&(!regional.copies||!regional.sale)||regional.sale&&!regional.saleStarted)fail('Incomplete freight and evidence handoff.');
+    if(q.finale!==undefined)regional.finale=readFinale(q.finale,regional,fail);
+    if(q.sandboxFerry!==undefined){
+      if(typeof q.sandboxFerry!=='string'||!/^[a-z0-9-]{1,64}$/.test(q.sandboxFerry)||regional.storm||regional.finale||regional.act?.beat!=='preparation')fail('Invalid pre-finale free roam.');
+      regional.sandboxFerry=q.sandboxFerry as string;
+    }
     if(object(cp.highWater,'High Water').beat!=='done')fail('Regional work precedes High Water.');
   }
   const access={mission:missionState,campaign,night:night??{completed:{}},regional};
   const open=countyOpen(access);world=playableWorld(access,world);
   if(regional){
+    if(regional.storm){
+      const raw=object(object(cp.regional,'Regional chapter').storm,'Storm').vehicles;
+      if(!Array.isArray(raw)||raw.length>Object.keys(STORM_MODELS).length)fail('Invalid storm fleet.');
+      regional.storm.vehicles=(raw as unknown[]).map(v=>readVehicle(v,world,'Storm vehicle',1));
+      if(regional.storm.vehicles.some(v=>STORM_MODELS[v.id]!==v.modelId)||new Set(regional.storm.vehicles.map(v=>v.id)).size!==regional.storm.vehicles.length)fail('Unrecognized storm vehicle.');
+    }
     const stock=object(cp.regional,'Regional chapter').transport;
     if(stock!==undefined)regional.transport=readVehicle(stock,world,'Regional transport',1);
     if((regional.transport?.id??null)!==regional.ride||Boolean(regional.cargo)!==Boolean(regional.ride))fail('Regional passenger and vehicle disagree.');
@@ -736,6 +762,7 @@ export function decodeSave(raw: string, world: WorldDefinition) {
   const rare = readRare(cp.rare, world, readVehicle, fail), protagonists = readProtagonists(cp.protagonists, world, fail);
   if (cp.protagonistVehicles !== undefined && (!Array.isArray(cp.protagonistVehicles) || cp.protagonistVehicles.length > 2)) fail('Invalid protagonist vehicles.');
   if(protagonists&&Object.values(protagonists.poses).some(p=>!inOpenLand(world,p)))fail('Protagonist is outside accessible land.');
+  if(isFarShore(regional?.finale)&&(!protagonists||protagonists.active!=='mara'||!atFarShore(protagonists.poses.mara)||protagonists.poses.mara.vehicleId||atFarShore(protagonists.poses.kian)))fail('Invalid far-shore walking checkpoint.');
   const protagonistVehicles = cp.protagonistVehicles === undefined ? undefined : (cp.protagonistVehicles as unknown[]).map(v => readVehicle(v, world, 'Protagonist vehicle', 0));
   for (const receipt of rewards.filter(key => key.startsWith('rare_pay_'))) {
     const match = /^rare_pay_([mk]\d{2})_([0-2])$/.exec(receipt)!;
@@ -772,6 +799,7 @@ export function decodeSave(raw: string, world: WorldDefinition) {
     if (!essential || !sameVehicle(essential, playerVehicle)) fail('The active campaign vehicle snapshots disagree.');
   }
   const playerPose = readPlayerPose(cp.playerPose, world);
+  if(isFarShore(regional?.finale)&&(!playerPose||!atFarShore(playerPose)||playerPose.vehicleId!==null))fail('Far-shore arrival requires Mara on foot.');
   const peds = readActors(cp.peds, world, campaign, retaliation);
   const companionVehicle = cp.companionVehicle === undefined ? undefined : readVehicle(cp.companionVehicle, world, 'Companion vehicle', 1);
   if (peds.length && !playerPose) fail('The extraction player position is missing.');
@@ -915,7 +943,7 @@ export function decodeSave(raw: string, world: WorldDefinition) {
     if (rare?.active && (city.active || sideJob?.active || county?.work || story.stage !== 'done' && !story.stage.endsWith('_offer') || retaliation && !['meeting','terms','done'].includes(retaliation.stage))) fail('The rare encounter overlaps another activity.');
   }
   const checkpoint: Checkpoint = {
-    regional, protagonists, protagonistVehicles, rare, racing: readStreetRacing(cp.racing, paid, fail), businesses, businessVehicle, businessServiceVehicle,
+    friday:readFriday(cp.friday,paid.has('friday_pay'),campaign.m03Complete),regional, protagonists, protagonistVehicles, rare, racing: readStreetRacing(cp.racing, paid, fail), businesses, businessVehicle, businessServiceVehicle,
     inspectionCar,crownAccess,crownFleet,highWater,highRide,retaliation,freightTruck,
     mission: missionState, cash: number(cp.cash, 'Cash', 0, 10_000_000, true), health: number(cp.health, 'Health', 0, 100),
     vehicle: playerVehicle, targetVehicle, deliveryVehicle, loadout, safehouse,

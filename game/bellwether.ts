@@ -1,3 +1,4 @@
+import { withStormSites } from './regions/storm-sites';
 import { regionWorld, regionalAccess, stageForChapter, countyChannel, crossingAt } from './regions/world';
 import { chapterNumber, type RegionalProgress } from './regions/chapter';
 import { NIGHT_JOBS } from './night-work';
@@ -232,7 +233,8 @@ export function openCountyWorld(w:WorldDefinition):WorldDefinition {
 }
 export function playableWorld(s:CountyProgressSource,w:WorldDefinition):WorldDefinition {
   const base=regionalAccess(w)?.base??w;
-  return regionWorld(countyOpen(s)?openCountyWorld(base):base,stageForChapter(chapterNumber(s.regional)));
+  const world=regionWorld(countyOpen(s)?openCountyWorld(base):base,stageForChapter(chapterNumber(s.regional)));
+  return withStormSites(world,s.regional?.storm,s.regional?.finale);
 }
 export function countyPlace(p:Vec2):string {
   if(p.x<EAST_BANK) return 'County 8 Bridge';

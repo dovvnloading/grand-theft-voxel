@@ -1,4 +1,7 @@
+import earlyTimes from './early-leads-times.json';
 import actTimes from './act-v-times.json';
+import stormTimes from './act-vi-times.json';
+import finaleTimes from './finale-times.json';
 import highTimes from './high-water-times.json';
 import { PEOPLE_TIMES } from './people-cues';
 import dockDialogue from './retaliation-dialogue.json';
@@ -13,9 +16,15 @@ export function dockExcerpt(scene: string) {
   return Object.hasOwn(dockDialogue, scene) ? dockDialogue[scene as keyof typeof dockDialogue] : undefined;
 }
 
+export const shelterCurbEnd=stormTimes.av6_shelter[2];
+export function shelterExcerpt(scene:string){
+  if(scene==='av6_shelter_curb')return {start:0,end:shelterCurbEnd};
+  if(scene==='av6_shelter_desk')return {start:shelterCurbEnd,end:stormTimes.av6_shelter[3]};
+}
 /** Speaker boundaries in seconds, including the end of each mastered scene. */
 export const SCENE_TIMES = {
   ...PEOPLE_TIMES,
+  ...earlyTimes,
   home_call: [0, 1.55, 8.86, 13.12, 19.41, 23.02, 25.881],
   palace_player: [0,5.72,11.389],
   palace_bouncer: [0,5.60,11.389],
@@ -64,6 +73,10 @@ export const SCENE_TIMES = {
   ...dockTimes,
   ...highTimes,
   ...actTimes,
+  ...stormTimes,
+  ...finaleTimes,
+  av6_shelter_curb:[0,stormTimes.av6_shelter[1],shelterCurbEnd],
+  av6_shelter_desk:[0,stormTimes.av6_shelter[3]-shelterCurbEnd],
 } as const;
 export type OpeningScene = keyof typeof SCENE_TIMES;
 
@@ -72,6 +85,10 @@ export function isCampaignScene(key: string): key is Extract<OpeningScene, `m${n
 }
 
 export function dialogueFile(scene: OpeningScene): string {
+  if (Object.hasOwn(earlyTimes,scene))return 'audio/early-leads/'+scene+'.ogg';
+  if (Object.hasOwn(finaleTimes,scene))return 'audio/finale/'+scene+'.ogg';
+  if (shelterExcerpt(scene))return 'audio/act-vi/av6_shelter.ogg';
+  if (Object.hasOwn(stormTimes,scene)) return 'audio/act-vi/'+scene+'.ogg';
   if (Object.hasOwn(actTimes,scene)) return 'audio/act-v/'+scene+'.ogg';
   if (Object.hasOwn(highTimes,scene)) return 'audio/high-water/'+scene+'.ogg';
   if (dockExcerpt(scene)) return 'audio/retaliation-rate/dialogue/crown-night-shift.ogg';

@@ -9,9 +9,11 @@ import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { FXAAShader } from 'three/addons/shaders/FXAAShader.js';
 import { createCity } from './city';
+import {createStormSites} from './storm-sites';
 import { createActRooms } from './act-v-rooms';
 import { createRecoveryLane } from './recovery-lane';
 import { RegionalStreets } from './regional-streets';
+import { isDecember } from '../regions/finale';
 import { chapterNumber, charterClosingAge, regionalMorning } from '../regions/chapter';
 import { canteenServing } from '../core/county-vehicles';
 import { stageForChapter } from '../regions/world';
@@ -38,6 +40,9 @@ import { VehicleLighting, vehicleIgnition } from './vehicle-lighting';
 import { VehicleSuspension } from './vehicle-suspension';
 import { WEAPONS as ARSENAL_WEAPONS } from '../arsenal';
 import { createVehicleMesh, createCharacterMesh, disposeModel, poseCharacter, poseCharacterAction, poseCharacterWeapon, poseVehicle, poseForkCarriage } from './models';
+import { FridayFreight } from './friday-freight';
+import { dispatchOffice, yardEvacuating } from '../dispatch-office';
+import { FRIDAY,drivingFridayLift } from '../friday-list';
 import { CrownYardSet } from './m11-yard';
 import { activeProtagonist } from '../protagonists';
 import { RareEventSet, rareActor, rareAppearance, dressRareActor, poseRareActor, updateRareActorEquipment } from './rare-events';
@@ -133,6 +138,7 @@ export class GameRenderer {
   private actors = new Map<string, THREE.Group>();
   private previous = new Map<string, Pose>();
   private yardSet?: CrownYardSet;
+  private fridayFreight?:FridayFreight;
   private readonly mara = createCharacterMesh();
   private kian?: THREE.Group;
   private player = this.mara;
@@ -174,6 +180,7 @@ export class GameRenderer {
   private activityMarkers: ReturnType<typeof createActivityMarkers>;
   private nightProps = createNightProps(this.scene);
   private actRooms=createActRooms(this.scene);
+  private stormSites=createStormSites(this.scene);
   private recoveryLane = createRecoveryLane(this.scene);
   private peopleProps = createNightProps(this.scene,true);
   private rareProps = new RareEventSet(this.scene);
@@ -508,11 +515,11 @@ export class GameRenderer {
     }
     for (const [id, mesh] of this.chapterContacts) {
       if (id!=='yardCrew') {
-        const relocated=state.story.mercer==='moved' && (state.story.stage==='m06_meal'||state.rewardLedger.includes('m06_pay'));
+        const relocated=state.story.mercer==='moved' && (state.story.stage==='m06_sign'||state.story.stage==='m06_meal'||state.rewardLedger.includes('m06_pay'));
         const chairSide=state.campaign.courtesy==='done'?39.4:55;
         mesh.position.set(relocated ? PLACES.counter.x+(id==='inez'?3:-2) : id==='inez'?35:chairSide,0,relocated?PLACES.counter.z-1:40.8);
       }
-      mesh.visible = id === 'yardCrew' ? state.campaign.yardProtected : state.campaign.m02Complete;
+      mesh.visible = id === 'yardCrew' ? state.campaign.yardProtected && !yardEvacuating(state.regional) && dispatchOffice(state.regional).clerk==='Denny' : state.campaign.m02Complete;
       poseCharacter(mesh, 0, 0);
     }
   }
@@ -522,6 +529,8 @@ export class GameRenderer {
     for (const vehicle of state.vehicles) this.previous.set(vehicle.id, { x: vehicle.x, z: vehicle.z, heading: vehicle.heading });
     this.previous.set('player', { x: state.player.x, z: state.player.z, heading: state.player.heading });
   }
+
+  releaseFerryPapers(time:number):void {this.stormSites.releasePapers(time);}
 
   snapToPlayer(state: GameState): void {
     this.nightProps.clear(); this.peopleProps.clear(); this.rareProps.clear();
@@ -534,7 +543,7 @@ export class GameRenderer {
     this.vehicleSuspension.clear();
     const p = activePosition(state);
     this.focus.set(p.x, 0, p.z);
-    this.viewHeight = this.streetViewHeight(!!state.player.vehicleId, 0);
+    this.viewHeight = this.playViewHeight(state,0);
     this.cameraHeight = 150;
     this.cameraDepth = streetCameraDepth(p, playableWorld(state,WORLD), this.cameraHeight, this.reducedMotion ? 48 : 78);
     this.previous.clear();
@@ -700,6 +709,10 @@ export class GameRenderer {
       if(state.yard)this.yardSet.update(state.yard,alpha);
       else if(yardFloor)this.yardSet.place(yardFloor.x,yardFloor.z,yardFloor.heading,0,yardFloor.clear);
     }
+    if(!titleMode && state.friday && ['travel','load','settle','practice'].includes(state.friday.stage) && !this.fridayFreight){
+      this.fridayFreight=new FridayFreight();this.lighting.apply(this.fridayFreight.root);this.scene.add(this.fridayFreight.root);
+    }
+    if(this.fridayFreight){this.fridayFreight.update(state);if(titleMode)this.fridayFreight.root.visible=false;}
     if (this.yardSet) this.yardSet.root.visible = !titleMode && !!(state.yard || yardFloor);
     if (!titleMode && state.safehouse.inside) {
       this.homeInterior ??= new SafehouseInterior(this.homeArt);
@@ -712,6 +725,7 @@ export class GameRenderer {
     const vehicle = state.vehicles.find(v => v.id === state.player.vehicleId);
     const pos = activePosition(state);
     this.actRooms.update(pos,!titleMode&&!state.yard);
+    this.stormSites.update(pos,state,vehicle,!titleMode&&!state.yard?state.regional?.storm:undefined);
     this.recoveryLane.update(state,pos,this.reducedMotion||this.reducedFlashes,titleMode);
     if(!titleMode)this.regionalStreets.update(pos,stageForChapter(chapterNumber(state.regional)),{
       morning:!state.city.freeRoam&&regionalMorning(state.regional),canteenOpen:canteenServing(state),time:state.time,
@@ -733,13 +747,15 @@ export class GameRenderer {
       if (!visible) continue;
       const slip=state.county.work;
       const bedLoad=slip?.vehicleId===entity.id && slip.phase==='deliver' && (slip.kind==='fruit' || slip.kind==='milk')?slip.kind:countyBedLoad(entity.id);
-      if (mesh && (mesh.userData.kind !== entity.kind || mesh.userData.modelId !== resolveVehicleModel(entity).id || mesh.userData.color !== entity.color || mesh.userData.bedLoad!==bedLoad)) {
+      const fridayDriver=entity.id===FRIDAY.lift.id&&entity.driver==='player'?'kian':undefined;
+      if (mesh && (entity.id===FRIDAY.lift.id&&mesh.userData.fridayDriver!==fridayDriver || mesh.userData.kind !== entity.kind || mesh.userData.modelId !== resolveVehicleModel(entity).id || mesh.userData.color !== entity.color || mesh.userData.bedLoad!==bedLoad)) {
         disposeModel(mesh); this.actors.delete(entity.id); mesh = undefined;
       }
       if (!mesh) {
-        const operator = entity.driver === 'mara' || entity.driver === 'kian' ? entity.driver : undefined;
+        const operator = fridayDriver??(entity.driver === 'mara' || entity.driver === 'kian' ? entity.driver : undefined);
         mesh = createVehicleMesh(entity.kind, entity.color, entity.modelId, bedLoad, operator,
           isAmbientVehicle(entity.id) ? stableHash(entity.id) : undefined);
+        mesh.userData.fridayDriver=fridayDriver;
         if (entity.id === SUPPLIER_TRUCK) {
           const armband = new THREE.Group();
           armband.position.set(-(mesh.userData.width as number) * .49,1.71,-(mesh.userData.length as number) * .36);
@@ -776,6 +792,7 @@ export class GameRenderer {
       }
       mesh.rotation.x = 0; mesh.rotation.z = 0;
       poseVehicle(mesh, entity, time, this.reducedFlashes, vehicleIgnition(entity));
+      if(entity.id===FRIDAY.lift.id&&state.friday)poseForkCarriage(mesh,state.friday.forks);
       if (state.yard?.lift === entity) poseForkCarriage(mesh, THREE.MathUtils.lerp(state.yard.previousForkHeight, state.yard.forkHeight, alpha));
       this.vehicleSuspension.update(mesh, entity, dt, this.reducedMotion);
       if (entity.id === MARR_CAR) this.dressMarrCar(mesh, entity, state.campaign.courtesy === 'paged', dt);
@@ -841,13 +858,13 @@ export class GameRenderer {
     if (titleMode) this.desiredFocus.set(11 + (this.reducedMotion ? 0 : Math.sin(time * .035) * 3), 0, 5 + (this.reducedMotion ? 0 : Math.cos(time * .04) * 2));
     else this.desiredFocus.set(pos.x + (vehicle?.vx ?? 0) * .48, 0, pos.z + (vehicle?.vz ?? 0) * .48);
     this.focus.lerp(this.desiredFocus, 1 - Math.exp(-(titleMode ? .7 : this.reducedMotion ? 12 : 4.3) * dt));
-    this.viewHeight = damp(this.viewHeight, titleMode ? 180 : this.streetViewHeight(!!vehicle, speed), 2.6, dt);
+    this.viewHeight = damp(this.viewHeight, titleMode ? 180 : this.playViewHeight(state,speed), 2.6, dt);
     const depth = titleMode ? 96 : streetCameraDepth(displayedPosition, playableWorld(state,WORLD), this.cameraHeight, this.reducedMotion ? 48 : 78);
     this.cameraDepth = Math.min(depth, damp(this.cameraDepth, depth, 2.2, dt));
     const shake = this.reducedMotion ? 0 : this.shake;
     this.shake = Math.max(0, this.shake - dt * 2);
     this.updateCamera(Math.sin(time * 74) * shake);
-    this.atmosphere.update(climate, state.time, this.focus, this.viewHeight, this.canvas.height, this.quality === 'low', this.reducedMotion, this.reducedFlashes, !titleMode&&!state.city.freeRoam&&regionalMorning(state.regional));
+    this.atmosphere.update(climate, state.time, this.focus, this.viewHeight, this.canvas.height, this.quality === 'low', this.reducedMotion, this.reducedFlashes, !titleMode&&!state.city.freeRoam&&regionalMorning(state.regional), !titleMode&&isDecember(state.regional?.finale));
     frameSun(this.sun, this.camera, this.focus, this.surfaceUniforms);
     this.lightNearestStreetLamp(displayedPosition);
     this.vehicleLighting.update(state, this.actors, displayedPosition, playableWorld(state,WORLD), dt, this.quality, titleMode);
@@ -944,8 +961,12 @@ export class GameRenderer {
     frameCamera(this.camera, this.focus, this.container.clientWidth, this.container.clientHeight, this.viewHeight, this.cameraHeight, this.cameraDepth, shakeX);
   }
 
-  private streetViewHeight(driving: boolean, speed: number): number {
-    return (driving ? 77 + Math.min(speed, 34) * 1.20 : 51) * this.zoom;
+  private playViewHeight(state:GameState,speed:number):number {
+    if(drivingFridayLift(state)){
+      const aspect=this.container.clientWidth/Math.max(1,this.container.clientHeight);
+      return Math.max(24,40/aspect)*this.zoom;
+    }
+    return (state.player.vehicleId ? 77 + Math.min(speed, 34) * 1.20 : 51) * this.zoom;
   }
 
   private resize(): void {
@@ -963,10 +984,10 @@ export class GameRenderer {
   }
 
   dispose(): void {
-    this.yardSet?.dispose();
+    this.yardSet?.dispose();this.fridayFreight?.dispose();
     this.vehicleLighting.dispose();
     this.homeInterior?.dispose(); this.homeFrontage.dispose(); this.homeArt.dispose();
-    this.resizeObserver.disconnect(); this.county?.dispose(); this.regionalStreets.dispose();this.actRooms.dispose();this.recoveryLane.dispose(); this.city.dispose(); this.atmosphere.dispose(); this.overpass.dispose();
+    this.resizeObserver.disconnect(); this.county?.dispose(); this.regionalStreets.dispose();this.actRooms.dispose();this.stormSites.dispose();this.recoveryLane.dispose(); this.city.dispose(); this.atmosphere.dispose(); this.overpass.dispose();
     this.scene.remove(this.tracks.mesh); this.tracks.dispose();
     this.violenceEffects.dispose();
     this.vehicleEffects.dispose();

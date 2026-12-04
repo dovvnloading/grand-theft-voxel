@@ -1,0 +1,81 @@
+{
+  "M31": [
+    [
+      "av6_bay",
+      "Roz",
+      "[matter-of-fact]",
+      "Put your name where you can work.",
+      0.0
+    ],
+    [
+      "av6_bay",
+      "Kian",
+      "[dry]",
+      "Bottom line’s free.",
+      1.917
+    ]
+  ],
+  "M32": [
+    [
+      "av6_crane",
+      "Victor Crane",
+      "[at ease]",
+      "You remember what a shift paid when those slips were empty?",
+      0.0
+    ],
+    [
+      "av6_cross",
+      "Evelyn Cross",
+      "[low, to Mara]",
+      "Crane can lose his chair. The loan can still close.",
+      3.034
+    ],
+    [
+      "av6_challenge",
+      "Harlan Pike",
+      "[quietly correcting]",
+      "You weren't in the room when the decision was made.",
+      6.532
+    ],
+    [
+      "av6_challenge",
+      "Mara",
+      "[level, unhurried]",
+      "No. I was in the room where you had it written down.",
+      9.355
+    ]
+  ],
+  "M33": [
+    [
+      "av6_marr",
+      "Marr",
+      "[familiar, quietly]",
+      "Bring the file outside, kid. We can still write this up together.",
+      0.0
+    ]
+  ],
+  "M34": [
+    [
+      "av6_shelter",
+      "Tess",
+      "[quietly, at the curb]",
+      "Want me to park it?",
+      0.0
+    ],
+    [
+      "av6_shelter",
+      "Kian",
+      "[tired]",
+      "Yeah. I’ll walk them in.",
+      1.287
+    ],
+    [
+      "av6_shelter",
+      "Reva",
+      "[warm, practical]",
+      "Phone’s down the hall. Take as long as you need.",
+      3.447
+    ]
+  ],
+  "M35": []
+}

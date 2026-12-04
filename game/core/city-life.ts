@@ -1,3 +1,4 @@
+import { FRIDAY,fridayBusy } from '../friday-list';
 import { storyBusy } from '../people-like-us';
 import { farmWorking } from './bellwether';
 import { TEST_DONE } from '../siren-test';
@@ -26,8 +27,10 @@ const distance = (a: Vec2, b: Vec2): number => Math.hypot(a.x - b.x, a.z - b.z);
 const reached = (s: GameState, p: Vec2, w: WorldDefinition, radius = 6): boolean => distance(position(s), p) < radius && clearFootSegment(position(s), p, w, .15);
 const jobCount = (s: GameState): number => Object.values(s.city.completed).reduce((sum, count) => sum + count, 0);
 
+
 /** City jobs can coexist with story offers; active story encounters keep their inputs. */
 export function cityCanStart(s: GameState, allowBusiness = false): boolean {
+  if(fridayBusy(s)||s.regional?.pendingStatement)return false;
   if (s.racing?.active) return false;
   if (s.businesses?.active && !allowBusiness) return false;
   if (s.rare?.active || s.regional?.cargo || s.regional?.memorial?.active) return false;
@@ -84,7 +87,7 @@ function cityAction(s: GameState, w: WorldDefinition): CityAction | null {
   if (jobCount(s) >= CITY_JOB_LIMIT) return { kind: 'blocked', prompt: 'City contract record complete' };
   if (contract.kind === 'salvage' && car) return null;
   const seated = (v: VehicleState) => resolveVehicleModel(v).seats >= 2;
-  const nearby = car || contract.kind === 'salvage' ? [] : s.vehicles.filter(v => v.driver === null && v.health >= 25 && v.speed < 1 &&
+  const nearby = car || contract.kind === 'salvage' ? [] : s.vehicles.filter(v => v.id!==FRIDAY.van.id && v.id!==FRIDAY.lift.id && v.driver === null && v.health >= 25 && v.speed < 1 &&
     (v.id !== 'crown' || s.mission.completed) && v.id !== s.sideJob.carId &&
     distance(v, s.player) < 12 && clearFootSegment(v, s.player, w, .15)).sort((a, b) => distance(s.player, a) - distance(s.player, b));
   // A fare is accepted with the actual vehicle that will carry the passenger.

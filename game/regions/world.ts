@@ -46,7 +46,10 @@ const roots=new WeakMap<WorldDefinition,Access>(), cache=new WeakMap<WorldDefini
 export function inheritRegionalAccess(base:WorldDefinition,physical:WorldDefinition){const access=roots.get(base);if(access&&base!==physical)roots.set(physical,access);}
 export const regionalAccess=(w:WorldDefinition)=>roots.get(w);
 const waterBodies=new WeakMap<Region,Collider[]>();
+const islandWorlds=new WeakMap<WorldDefinition,ViewBounds>();
+export function allowIsland(w:WorldDefinition,area:ViewBounds){islandWorlds.set(w,area);}
 export function inOpenLand(w:WorldDefinition,p:Vec2){
+  const island=islandWorlds.get(w);if(island&&contains(island,p))return true;
   const owner=roots.get(w);
   if(!owner)return contains(w.bounds,p);
   if(contains(owner.base.bounds,p))return true;

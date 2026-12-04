@@ -62,6 +62,7 @@ export class RareUI {
     const reason=protagonistSwitchReason(state),run=state.rare.active,definition=run&&rareDefinition(run.id);
     this.header.hidden=screen==='title';this.headerName.textContent=name.toUpperCase();
     this.headerHint.textContent=run?'IN ACTIVITY':'T · SWITCH';
+    this.headerHint.hidden=!!state.regional?.finale&&!!reason;
     this.header.disabled=this.switchButton.disabled=!!reason;
     this.header.title=reason??'Switch to '+other+' (T)';this.header.setAttribute('aria-label',reason?name+'. '+reason:'Playing as '+name+'. Switch to '+other+' (T)');
     this.switchButton.textContent='Switch to '+other+' · T';

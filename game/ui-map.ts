@@ -1,4 +1,6 @@
 import { chapterNumber } from './regions/chapter';
+import { isFarShore, FAR_SHORE, END_SITES } from './regions/finale';
+import { stormSites } from './regions/storm-sites';
 import { REGIONS,GATEWAYS,stageForChapter } from './regions/world';
 import { interfaceArt, signCell, type Sign } from './ui-art';
 import { COUNTY, COUNTY_EDGE, COUNTY_END, COUNTY_ROADS, COUNTY_BUILDINGS, EAST_BANK, countyOpen } from './bellwether';
@@ -67,6 +69,30 @@ export function drawMap(canvas: HTMLCanvasElement, state: GameState, route: Worl
     paintSign(ctx, name, sx, sz, size * symbolScale, ink);
   const bounds = WORLD.bounds, worldWidth = bounds.maxX - bounds.minX, worldDepth = bounds.maxZ - bounds.minZ;
   const p = activePosition(state), span = state.player.vehicleId ? 160 : 76;
+  if(isFarShore(state.regional?.finale)){
+    const scale=full?Math.min(w/(FAR_SHORE.maxX-FAR_SHORE.minX+12),h/(FAR_SHORE.maxZ-FAR_SHORE.minZ+12)):Math.min(w,h)/span;
+    const midX=full?(FAR_SHORE.minX+FAR_SHORE.maxX)/2:p.x,midZ=full?(FAR_SHORE.minZ+FAR_SHORE.maxZ)/2:p.z;
+    const x=(v:number)=>w/2+(v-midX)*scale,z=(v:number)=>h/2+(v-midZ)*scale;
+    ctx.fillStyle='#292c35';ctx.fillRect(0,0,w,h);
+    for(const part of stormSites.island.parts){
+      if(part.bottom>.5||part.width*part.depth<5)continue;
+      ctx.fillStyle=part.solid?'#59545c':part.width>90&&part.depth>60?'#858184':'#b9ada7';
+      ctx.fillRect(x(part.x-part.width/2),z(part.z-part.depth/2),part.width*scale,part.depth*scale);
+    }
+    if(full){
+      ctx.font='bold '+Math.round(10*symbolScale)+'px monospace';ctx.textAlign='center';
+      for(const [name,site] of [['CROSSING HOUSE',END_SITES.room],['RADIO REPAIRS',END_SITES.islandRadio],['PASSENGER QUAY',END_SITES.pier]] as const){
+        const size=ctx.measureText(name).width;ctx.fillStyle='#29262d';ctx.fillRect(x(site.x)-size/2-3,z(site.z)-16*symbolScale,size+6,14*symbolScale);
+        ctx.fillStyle='#eee6df';ctx.fillText(name,x(site.x),z(site.z)-5*symbolScale);
+      }
+    }
+    if(route.length){
+      ctx.beginPath();route.forEach((n,i)=>i?ctx.lineTo(x(n.x),z(n.z)):ctx.moveTo(x(n.x),z(n.z)));
+      ctx.strokeStyle='#eb617c';ctx.lineWidth=3;ctx.stroke();const end=route.at(-1)!;mapSign('diamond',x(end.x),z(end.z),18,'#ff98af');
+    }
+    ctx.save();ctx.translate(x(p.x),z(p.z));ctx.rotate(state.player.heading);mapSign('heading',0,0,full?24:29);ctx.restore();
+    canvas.setAttribute('aria-label','Crossing House, radio repair shop and passenger quay. Walking route shown.');return;
+  }
   const pass=countyOpen(state), east=pass?COUNTY_END:bounds.maxX;
   const regions=REGIONS.slice(0,stageForChapter(chapterNumber(state.regional)));
   const north=Math.min(bounds.minZ,...regions.map(r=>r.bounds.minZ)),south=Math.max(bounds.maxZ,...regions.map(r=>r.bounds.maxZ)),right=Math.max(east,...regions.map(r=>r.bounds.maxX));

@@ -1,6 +1,9 @@
 import * as THREE from 'three';
 import type { GameState, Vec2 } from '../core/types';
-import { storyView } from '../core/people-like-us';
+import { FRIDAY, fridayPhone } from '../friday-list';
+import type { NightView, NightPropView } from '../core/night-work';
+import { mercerAftermath, storyView } from '../core/people-like-us';
+import { stormView } from '../core/act-vi';
 import { actView } from '../core/act-v';
 import { regionalView } from '../core/regional-campaign';
 import { highView } from '../core/high-water';
@@ -40,6 +43,23 @@ function assemblies(kind: NightPropKind, enamel: number) {
   const base: Block[] = [], moving: Block[] = [];
   const pivot = new THREE.Vector3();
   switch (kind) {
+    case 'palletjack':
+      for(const x of [-1.22,0,1.22])base.push([x,.17,0,.19,.22,1.92,walnut]);
+      for(const z of [-.8,-.4,0,.4,.8])base.push([0,.33,z,3.04,.12,.27,0xa7815f]);
+      for(const x of [-.74,.74])for(const z of [-.47,.47])base.push([x,.81,z,1.38,.83,.85,0x9a744d],[x,1.24,z,1.42,.06,.89,0xaf9168],[x,.83,z+.435,.58,.27,.02,paper]);
+      for(const x of [-.6,.6])base.push([x,.1,-.1,.16,.15,2.2,red],[x,.12,.61,.13,.18,.22,rubber]);
+      base.push([0,.18,-1.05,1.45,.23,.28,red],[0,.64,-1.27,.1,.87,.12,steel],[0,1.1,-1.3,.66,.13,.13,rubber]);
+      break;
+    case 'provisionrack':
+      for(const x of [-1.65,1.65])for(const z of [-1.95,1.95])base.push([x,.9,z,.11,1.8,.11,steel]);
+      for(const y of [.17,1.06,1.78])base.push([0,y,0,3.6,.12,4.2,0x786e64]);
+      for(const x of [-1,0,1])for(const z of [-1.45,-.48,.48,1.45])base.push([x,.52,z,.93,.6,.85,0x936e54]);
+      break;
+    case 'countersign':
+      base.push([-.88,1.12,.12,.14,2.24,.15,walnut],[.88,1.12,.12,.14,2.24,.15,walnut],[0,2.16,.12,2.15,.16,.16,walnut]);
+      moving.push([0,1.54,0,1.9,.77,.14,0x793e3d]);
+      for(const x of [-.66,.66])moving.push([x,1.99,0,.04,.27,.04,steel]);
+      break;
     case 'dispatchroom':
       base.push([0,.05,1.1,13,.1,7.6,0x727569],[0,1.22,-2.6,13,2.45,.30,0x989c85],[-6.35,.72,1.1,.28,1.44,7.6,0x868b7c],[6.35,.72,1.1,.28,1.44,7.6,0x868b7c]);
       for(const x of [-3.9,0,3.9])base.push([x,1.5,-2.37,2.9,1.15,.14,0x677a71],[x,1.5,-2.25,.06,1.15,.04,steel],[x,2.28,-2.28,2.4,.14,.12,paper]);
@@ -292,6 +312,21 @@ export function createNightProps(scene: THREE.Scene, story = false) {
       moving.name = 'platen';
     }
     group.name = kind; moving.position.copy(model.pivot); group.add(moving);
+    if(kind==='provisionrack'&&id==='market-rack-0'){
+      for(const x of [.08,3.42])model.base.push([x,.015,8.72,.075,.026,7.05,paper]);
+      model.base.push([1.75,.017,12.22,3.42,.03,.075,paper]);
+    }
+    if(kind==='countersign'){
+      const canvas=document.createElement('canvas');canvas.width=384;canvas.height=144;
+      const pen=canvas.getContext('2d')!;pen.fillStyle='#773d39';pen.fillRect(0,0,384,144);
+      pen.strokeStyle='#ded3b9';pen.lineWidth=4;pen.strokeRect(7,7,370,130);
+      pen.fillStyle='#f7efdb';pen.textAlign='center';pen.font='bold 54px Georgia';pen.fillText('MERCER’S',192,63);
+      pen.font='bold 40px Arial';pen.fillText('NIGHT COUNTER',192,118);
+      const texture=new THREE.CanvasTexture(canvas);texture.colorSpace=THREE.SRGBColorSpace;
+      const face=new THREE.Mesh(new THREE.PlaneGeometry(1.85,.72),new THREE.MeshBasicMaterial({map:texture,side:THREE.DoubleSide}));
+      face.name='counter lettering';face.position.set(0,1.54,.078);moving.add(face);
+      if(id==='counterSign'){moving.position.y=-.93;moving.rotation.z=-.12;}
+    }
     if(kind==='citymodel'){
       for(const x of [-2.27,2.27])for(const z of [-1.48,1.48])model.base.push([x,1.71,z,.045,1.13,.045,steel]);
       for(const z of [-1.48,1.48])model.base.push([0,2.28,z,4.58,.04,.045,steel]);
@@ -337,6 +372,8 @@ export function createNightProps(scene: THREE.Scene, story = false) {
   function remove(key: string) {
     const prop = live.get(key)!; if (prop.person) disposeModel(prop.person);
     prop.group.traverse(child => { if (child instanceof THREE.InstancedMesh) child.dispose(); else if(child instanceof THREE.Mesh && child.name==='exhibition glass')child.material.dispose(); });
+    const lettering=prop.group.getObjectByName('counter lettering');
+    if(lettering instanceof THREE.Mesh){lettering.material.map.dispose();lettering.material.dispose();lettering.geometry.dispose();}
     for (const ring of prop.circles) { ring.geometry.dispose(); ring.material.dispose(); }
     prop.group.removeFromParent(); live.delete(key);
   }
@@ -352,13 +389,35 @@ export function createNightProps(scene: THREE.Scene, story = false) {
       const chapter = story && !title ? storyView(state) : null;
       const dock = story && !title ? rateView(state) : null;
       const high=story && !title ? highView(state):null;
-      const regional = story && !title ? actView(state)??regionalView(state) : null;
+      const regional = story && !title ? stormView(state)??actView(state)??regionalView(state) : null;
       let encounter = regional ?? high ?? (dock && chapter ? {...dock, props:[...dock.props,...chapter.props]} :
         dock ?? chapter ?? (!title && !story && (state.night.active || nightAvailable(state)) ? nightView(state) : null));
       if(story && state.regional?.beat==='done' && encounter){
         const surroundings=freightStreetProps(dock,high).map(prop=>prop.label==='Reva'&&prop.id.startsWith('m11-clinic-')
           ? {...prop,label:'Night nurse'} : prop);
         encounter={...encounter,props:[...surroundings,...(regional?.props??[])]};
+      }
+      if(story&&!title&&encounter&&(regional||high)&&state.story.mercer==='moved'){
+        const market=mercerAftermath(state).filter(item=>!encounter!.props.some(prop=>prop.id===item.id));
+        if(market.length)encounter={...encounter,props:[...encounter.props,...market]};
+      }
+      if(story&&!title&&state.campaign.m03Complete&&!state.city.freeRoam){
+        const f=state.friday,props:NightPropView[]=[];
+        const prop=(id:string,kind:NightPropKind,label:string,point:Vec2,target=false)=>props.push({id:'friday-'+id,kind,label,...point,status:target?'target':'idle'});
+        if(!f||f.stage==='offer')prop('phone','phone','Mercer’s receiver',fridayPhone(state));
+        if(f&&f.stage!=='offer'&&(!state.regional||f.stage!=='done')){
+          if(f.stage==='travel'){
+            const lift=state.vehicles.find(v=>v.id===FRIDAY.lift.id)??f.lift;
+            props.push({id:'friday-roz-seated',kind:'contact',label:'Roz Harker',x:lift.x-Math.sin(lift.heading)*.55,z:lift.z+Math.cos(lift.heading)*.55,status:'target',seated:true,seatHeight:1});
+          }else prop('roz','contact','Roz Harker',FRIDAY.roz);
+          prop('hand','contact',f.payee==='worker'||f.iouPaid?'Early-shift docker':'Fourth worker',FRIDAY.worker,f.stage==='settle');
+          prop('wages','invoice',f.payee==='roz'&&!f.iouPaid?'Signed IOU':'Fourth pay envelope',FRIDAY.desk,f.stage==='settle');
+          if(f.payee)prop('key','keytray','Dispatch key and practice slip',FRIDAY.practiceCard);
+        }
+        if(props.length){
+          const base:NightView=encounter??{id:'friday-list',title:'Friday List',phase:'Freight shift',accent:0x986d70,progress:0,props:[]};
+          encounter={...base,props:[...base.props,...props]};
+        }
       }
       if (!encounter) {
         if (!title && sceneId && state.night.completed[sceneId] && live.size && aftermath < 1.85) {
@@ -391,7 +450,14 @@ export function createNightProps(scene: THREE.Scene, story = false) {
           prop.group.scale.setScalar(.60);
           prop.group.rotation.y = caseInHand ? -state.player.heading : 0;
         }
-        if (prop.person && item.kind === 'contact') prop.person.rotation.y = Math.atan2(item.x - focus.x, item.z - focus.z);
+        if(prop.person&&item.kind==='contact'){
+          if(item.seated){
+            prop.person.rotation.y=Math.PI;prop.person.position.y=item.seatHeight??-.34;
+            for(const limb of ['left-leg','right-leg','left-arm','right-arm']){
+              const joint=prop.person.getObjectByName(limb);if(joint)joint.rotation.x=limb.endsWith('leg')?1.1:.45;
+            }
+          }else prop.person.rotation.y=Math.atan2(item.x-focus.x,item.z-focus.z);
+        }
         let spent = item.progress ?? (item.status === 'spent' ? 1 : 0);
         for (const ring of prop.circles) ring.visible = stage?.action === 'broadcast';
         if (run && item.status === 'target') {

@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { dispatchOffice, yardEvacuating } from '../dispatch-office';
 import { DENNY_DESK, HARBOR_PHONE } from '../content';
 import { canRecoverBag, satchelDrop } from '../core/prologue';
 import type { GameState, Vec2 } from '../core/types';
@@ -70,12 +71,15 @@ export function createPrologueSet(scene: THREE.Scene) {
   return {
     update(s: GameState, focus: Vec2, title: boolean) {
       phone.visible = !title && Math.hypot(focus.x - phone.position.x, focus.z - phone.position.z) < 110;
-      desk.visible = !title && Math.hypot(focus.x - desk.position.x, focus.z - desk.position.z) < 115;
+      const office = dispatchOffice(s.regional);
+      desk.position.set(office.desk.x, 0, office.desk.z);
+      desk.visible = !title && !yardEvacuating(s.regional) && Math.hypot(focus.x - office.desk.x, focus.z - office.desk.z) < 115;
+      denny.visible = office.clerk === 'Denny';
       const ringing = s.mission.stage === 'offer' && !s.city.active && (s.mission.stageTime + 3.7) % 4 < .65;
       light.emissiveIntensity = ringing ? 2.5 : .42;
       if (desk.visible) poseCharacter(denny, s.time * .6, .035);
       ticket.visible = s.mission.stage === 'ticket' || s.mission.completed && !s.sideJob.active;
-      evidence.visible = s.mission.completed;
+      evidence.visible = s.mission.completed && office.clerk === 'Denny';
       const crown = s.vehicles.find(v => v.id === 'crown');
       const spilled = crown && crown.health <= 0 && !s.mission.satchelRecovered && canRecoverBag(s.mission.stage);
       bag.visible = !title && (!!spilled || s.mission.stage === 'debrief' && desk.visible);
