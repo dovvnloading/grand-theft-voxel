@@ -5,6 +5,7 @@ import { dialogs } from './ui-dialogs';
 import { version } from '../package.json';
 import { yardControls } from './ui-yard';
 import { crimeHudMarkup } from './ui-crime';
+import { venueHud } from './ui-venues';
 import { WEAPON_CATALOG, WEAPON_CATEGORIES } from './weapon-catalog';
 export const markup = `
 <div id="viewport" class="viewport"></div><div class="screen-texture" aria-hidden="true"></div>
@@ -20,6 +21,7 @@ export const markup = `
  <footer class="title-footer"><span>SINGLE PLAYER &nbsp; / &nbsp; ORIGINAL VOXEL NOIR</span><span>KEYBOARD OR CONTROLLER </span><span>CAMPAIGN BUILD ${version} &nbsp; / &nbsp; <a href="./low-water-source.tar.gz" download>SOURCE</a></span></footer>
 </section>
 <section id="hud" class="hud" hidden aria-label="Game status">
+ ${venueHud}
  <div id="mission-banner" class="mission-banner" role="status" hidden><span id="mission-banner-label"></span><strong id="mission-banner-title"></strong><small id="mission-banner-detail"></small></div>
  <div id="capture-hud" class="capture-hud" hidden></div>
  <header class="game-header"><div class="location-lockup">${sign('harbor', 'district-seal')}<div><span id="region-name">VESPER BAY</span><strong id="district">BREAKWATER</strong><small id="forecast" class="forecast">Autumn · Rain</small></div></div><div class="header-right"><span class="night-clock"><b id="world-clock">23:18</b> <span id="shift-date">OCT 16, 1998</span></span><span id="cash" class="cash">$250</span><button id="radio-header" class="icon-button radio-header" data-action="radio-menu" aria-label="Open radio dial" hidden>${sign('radio')}</button><button class="icon-button" data-action="map" aria-label="Open city map" title="City map (M)">${sign('map')}</button><button class="icon-button" data-action="pause" aria-label="Pause game" title="Pause (Esc)">${sign('pause')}</button></div></header>

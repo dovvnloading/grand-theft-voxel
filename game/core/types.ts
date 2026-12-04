@@ -262,6 +262,9 @@ export interface GameState {
   time: number; tick: number; seed: number; rng: number;
   vehicles: VehicleState[]; player: PlayerState; wanted: WantedState;
   safehouse: import('../safehouse').SafehouseState;
+  /** Local room visits are transient; checkpoints retain the clear street threshold. */
+  venue: import('../venue-types').VenueVisit | null;
+  venueWaypoint: string | null;
   trackHome?: boolean;
   mission: MissionState; campaign: CampaignState; city: CityState; night: NightState; sideJob: SideJobState; events: GameEvent[]; eventSerial: number;
   businesses: import('../business-types').BusinessState;

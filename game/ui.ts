@@ -6,6 +6,9 @@ import { homeRecord, renderCabinet } from './ui-safehouse';
 import { BusinessesView } from './ui-businesses';
 import { WeaponStoreView } from './ui-weapon-store';
 import { ClothingView } from './ui-clothing';
+import { VenueUI } from './ui-venues';
+import { venueById } from './venues';
+import { venueObjective } from './core/venues';
 import { CLOTHING_STORES, clothingStore, type ClothingStore } from './clothing-stores';
 import { WEAPON_STORES, type WeaponStore } from './weapon-stores';
 import { findRetailStoreRoute } from './weapon-store-navigation';
@@ -59,14 +62,15 @@ import { conditions, seasonMonths, seasonNames, weatherNames, type ClimateFrame,
 
 export interface Settings { master: number; music: number; radioStation: RadioStationId; radioEnabled: boolean; reducedMotion: boolean; reducedFlashes: boolean; bloodIntensity: 'full' | 'reduced' | 'off'; quality: 'high' | 'low'; season: SeasonSetting; weather: WeatherSetting; subtitleScale: number; sensitivity: number; bindings: Bindings }
 export const DEFAULT_SETTINGS: Settings = { master: .6, music: .48, radioStation: 'blue-hour', radioEnabled: true, reducedMotion: false, reducedFlashes: false, bloodIntensity: 'full', quality: 'high', season: 'auto', weather: 'auto', subtitleScale: 1, sensitivity: 1, bindings: { ...DEFAULT_BINDINGS } };
-export type Screen = 'title' | 'game' | 'pause' | 'map' | 'guide' | 'settings' | 'performance' | 'campaign' | 'radio' | 'armory' | 'cabinet' | 'businesses' | 'weapon-store' | 'clothing';
-const childScreens = ['settings', 'guide', 'performance', 'campaign', 'radio', 'armory', 'businesses', 'weapon-store', 'clothing'];
+export type Screen = 'title' | 'game' | 'pause' | 'map' | 'guide' | 'settings' | 'performance' | 'campaign' | 'radio' | 'armory' | 'cabinet' | 'businesses' | 'weapon-store' | 'clothing' | 'venues';
+const childScreens = ['settings', 'guide', 'performance', 'campaign', 'radio', 'armory', 'businesses', 'weapon-store', 'clothing', 'venues'];
 const money = (n: number) => '$' + Math.floor(n).toLocaleString('en-US');
 
 export class GameUI {
   readonly locker: LockerView;
   readonly weaponStore: WeaponStoreView;
   readonly clothing: ClothingView;
+  readonly venues: VenueUI;
   storeWaypoint?: WeaponStore | ClothingStore;
   private rare: RareUI;
   private racing: RacingUI;
@@ -101,6 +105,7 @@ export class GameUI {
     this.locker = new LockerView(this.refs);
     this.weaponStore = new WeaponStoreView(this.refs);
     this.clothing = new ClothingView(this.refs);
+    this.venues = new VenueUI(this.refs);
     this.businesses = new BusinessesView(this.refs);
     this.rare = new RareUI(root, {
       switchCharacter: () => this.onAction('protagonist-switch'),
@@ -201,7 +206,7 @@ export class GameUI {
     this.refs.hud.inert = modal;
     this.refs['title-screen'].inert = modal;
     this.refs['modal-backdrop'].hidden = !modal;
-    for (const name of ['pause', 'guide', 'settings', 'map', 'performance', 'campaign', 'radio', 'armory', 'cabinet', 'businesses', 'weapon-store', 'clothing']) this.refs[name + '-screen'].hidden = screen !== name;
+    for (const name of ['pause', 'guide', 'settings', 'map', 'performance', 'campaign', 'radio', 'armory', 'cabinet', 'businesses', 'weapon-store', 'clothing', 'venues']) this.refs[name + '-screen'].hidden = screen !== name;
     const journal = screen === 'campaign';
     this.refs['pause-screen'].hidden = screen !== 'pause' && !journal;
     this.refs['pause-screen'].classList.toggle('show-journal', journal);
@@ -220,6 +225,7 @@ export class GameUI {
     });
     else (document.activeElement as HTMLElement)?.blur();
     if (this.lastState) {
+      if (screen === 'venues') this.venues.directory(this.lastState);
       this.updateJournal(this.lastState);
       if (screen === 'guide' && this.lastState.yard && this.root.classList.contains('yard-rehearsal')) {
         const page = this.refs['yard-guide'].closest('.book-page')!;
@@ -505,6 +511,7 @@ export class GameUI {
     this.lastState = state; this.updateDialogue(dt,broadcast);
     if (this.screen === 'weapon-store') this.weaponStore.render(state);
     if (this.screen === 'clothing') this.clothing.render(state);
+    if (this.screen === 'venues') this.venues.directory(state);
     this.rare.update(state,this.screen);
     this.racing.update(state, this.screen, gamepad ? 'Y' : keyLabel(this.settings.bindings.interact), this.refs['arsenal-menu'].hidden);
     if (this.bannerTime > 0 && this.screen === 'game') {
@@ -533,12 +540,16 @@ export class GameUI {
     if (waypoint) this.refs['map-clear-supply'].textContent = 'Clear route to ' + waypoint.place;
     this.refs['map-clear-store'].hidden = !storeWaypoint;
     if (storeWaypoint) this.refs['map-clear-store'].textContent = 'Clear route to ' + storeWaypoint.name;
+    this.refs['map-clear-venue'].hidden = !state.venueWaypoint;
     const interactionKey = gamepad ? 'Y' : keyLabel(this.settings.bindings.interact);
     const inside = state.safehouse.inside;
+    const venue = venueById(state.venue?.venueId);
+    this.venues.update(state, this.screen === 'game', interactionKey);
     this.refs.hud.classList.toggle('at-home', !!inside);
-    const ruralBank = !inside && position.x >= EAST_BANK;
+    this.refs.hud.classList.toggle('in-venue', !!venue);
+    const ruralBank = !inside && !venue && position.x >= EAST_BANK;
     this.refs['region-name'].textContent = ruralBank ? 'BELLWETHER COUNTY' : 'VESPER BAY';
-    const district = inside ? (inside.room === 'flat' ? 'FLAT 4' : 'PRIVATE GARAGE') : (position.x > COUNTY_EDGE ? countyPlace(position) : districtAt(position.x, position.z)?.name ?? 'Vesper Bay').toUpperCase();
+    const district = venue ? venue.name.toUpperCase() : inside ? (inside.room === 'flat' ? 'FLAT 4' : 'PRIVATE GARAGE') : (position.x > COUNTY_EDGE ? countyPlace(position) : districtAt(position.x, position.z)?.name ?? 'Vesper Bay').toUpperCase();
     this.refs.district.textContent = district; this.refs['map-district'].textContent = district;
     const forecast = seasonNames[climate.season] + ' · ' + weatherNames[climate.weather];
     if (this.refs.forecast.textContent !== forecast) this.refs.forecast.textContent = forecast;
@@ -597,6 +608,11 @@ export class GameUI {
     }
     this.rare.updateHud(this.refs,state);
     this.businesses.updateHud(state, objective);
+    if (venueObjective(state, WORLD)) {
+      this.refs['objective-id'].textContent = 'OPEN DOORS / VESPER BAY';
+      this.refs['objective-count'].textContent = venue ? 'INSIDE' : 'ON FOOT TO ENTER';
+      this.refs['objective-count'].classList.remove('urgent', 'stroke-ready');
+    }
     if (this.screen === 'businesses') this.businesses.render(state);
     this.refs['mission-progress'].style.width = `${objective.progress * 100}%`;
     const speed = Math.round(Math.abs(vehicle?.speed ?? 0) * 3.6);
@@ -673,7 +689,7 @@ export class GameUI {
     this.refs['wanted-progress'].style.width = `${progress}%`;
     this.refs.wanted.querySelectorAll('.heat-blocks i').forEach((el, i) => el.classList.toggle('on', i < state.wanted.tier));
     const marker = this.refs['destination-marker'];
-    const screenPoint = target && !inside && !state.rare.active && this.screen === 'game' && this.refs['arsenal-menu'].hidden
+    const screenPoint = target && !inside && !venue && !state.rare.active && this.screen === 'game' && this.refs['arsenal-menu'].hidden
       ? project(target.x, target.z, 1)
       : null;
     marker.hidden = !screenPoint?.visible;
@@ -682,6 +698,7 @@ export class GameUI {
     }
     const footEncounter = (!!state.night.active || !!state.rare.active || objective.crime !== undefined) && !vehicle && !waypoint && !storeWaypoint;
     if (footEncounter) this.refs['objective-distance'].textContent = target ? Math.round(Math.hypot(position.x-target.x,position.z-target.z)) + ' M' : '—';
+    if (venue && this.screen === 'game') return;
     this.mapFrame += dt; this.routeAge += dt;
     if (this.mapFrame > .15) {
       this.mapFrame = 0;

@@ -13,7 +13,7 @@
 
 **Single-player · Voxel crime thriller · Keyboard or controller · WebGL 2**
 
-[The game](#welcome-to-the-night-shift) · [Vesper Bay](#six-districts-one-connected-city) · [Businesses](#own-a-piece-of-the-working-city) · [Weapon stores](#brass--iron-nine-counters-across-the-map) · [Clothing](#three-addresses-thirty-six-ways-to-wear-the-city) · [First steps](#pick-up-the-keys) · [Controls](#controls-and-comfort) · [Run locally](#build-your-own-copy)
+[The game](#welcome-to-the-night-shift) · [Vesper Bay](#six-districts-one-connected-city) · [Open doors](#twenty-open-doors) · [Businesses](#own-a-piece-of-the-working-city) · [Weapon stores](#brass--iron-nine-counters-across-the-map) · [Clothing](#three-addresses-thirty-six-ways-to-wear-the-city) · [First steps](#pick-up-the-keys) · [Controls](#controls-and-comfort) · [Run locally](#build-your-own-copy)
 
 </div>
 
@@ -82,6 +82,18 @@ Returns include the original stake; a clean-driving bonus can add to the payout.
 **Race hard, and own what you do.** A scrape is different from a deliberate ram. Repeated hostile contact brings penalties and retaliation from the rival you hit. Weapons break up the event, forfeit the pot and draw police attention. Crew reputation and individual grudges persist. Leaving the shift does not refund a paid entry. You can retire from the pause menu; discovered routes and results stay in the journal.
 
 [Street racing rules, systems and release notes](docs/street-racing.md) · [Dialogue and recording credits](docs/street-racing-audio.md)
+
+### Twenty open doors
+
+**Step inside twenty familiar city addresses.** Open **Pause → Open doors · Places**, or use **Open doors** in the street atlas, to browse the directory. Each card shows its actual floorplan, neighborhood, address and live program. Choose a route, park nearby, and use **E / controller Y / touch USE** at the green welcome threshold. A doorway symbol marks each address on the map.
+
+The two dance venues, **Saint Electric** and **The Palace**, have live programs from **20:00 to 05:00**: DJs, occupied dance floors, colored practical lighting and a quieter lounge. Daytime visits have calmer lighting and fewer patrons. **Blue Hour** is an intimate cocktail and listening room; **Union Taproom** has a timber bar and a rear pool room. **Mercer Diner** serves affordable food and coffee; **Quay Fish Market** has cold displays, stock aisles and a packing bench. Existing story outcomes still apply: a shuttered Mercer remains closed after his move to East Quay.
+
+Visit **Harbor Hotel**, **Breakwater Union Hall**, **Harbor Master's Office**, **South Ferry Terminal**, **Low Ward Clinic**, **Sutter Washhouse**, **Union Garage**, **Freight Exchange**, **Municipal Dispatch Archive**, **Civic Hall**, **Vesper Community Radio**, **Crown Development Lobby**, **Grand Palace**, and **Blue Hour Arcade & Records**. Each has a distinct floorplan, service or work area, seating, authored details and residents. The three clothing shops, nine weapon stores and Flat 4 keep their existing systems.
+
+Inside, walk up to the small gold activity marks and read the interaction prompt. Buy priced refreshments or first aid when you need health, dance while the program is live, listen to a local recording, or investigate the room's stories. At the arcade, **Harbor Run** is a free timing game: stop the needle in the gold window before eight seconds expire. Walking away cancels the round. Pool tables, laundry, office records and theater playbills have contextual observations; they do not charge for or promise a separate game or service.
+
+The room plan marks your position, activities and the **south entrance**, where the same use control returns you to the street. Public visits are available between jobs when pursuit and immediate danger are clear. The current character and outfit carry inside; reduced-motion and reduced-flash options also apply to the clubs. Purchases save health and cash together, and reloading returns to the safe street threshold. [Full roster, design plan and review record](docs/41-open-doors-plan.md).
 
 ### Step out and handle it
 
