@@ -14,6 +14,8 @@ Both arsenals, fists, melee weapons, projectiles, blasts, fire, electric damage,
 
 Severe bites can cause bounded bleeding and temporary limping. The HUD explains the injury and treatment. Medkits, first aid, rest and recovery treat wounds. Mara and Kian keep separate injury bookmarks. Badly injured animals slow and limp; zero health enters a persistent dead state. Nearby people react to attacks, and witnessed harm to owned animals can be reported through the existing street-witness rules. Drivers yield to substantial living ground animals; rodents and airborne birds cannot hold a traffic lane indefinitely.
 
+The in-game Field guide includes a Wildlife page with habitat directions, warnings, escape tactics and wound treatment. Accepted animal hits respect the player's existing damage grace period and start the same 0.75-second cooldown as guard melee.
+
 ## Roster and locations
 
 | Group | Species | Representative habitats |
@@ -78,3 +80,7 @@ Further production work includes extended hardware profiling, recorded species a
 ## Validation during implementation
 
 TypeScript and the production Vite bundle passed. Existing combat/arsenal/actor/weapon-targeting suites passed in the integration run (86 tests). Existing arsenal integration, campaign-save and vehicle-damage-save suites passed after injury/environment review (39 tests). No new tests, checks or CI triggers were added. The existing Pages workflow owns the complete public build and source archive.
+
+The existing Pages workflow successfully built and deployed commit `be5b6d8750e0ff4f981cbcf8adcadd10c80b8403` in [run 47419766353](https://github.com/dovvnloading/grand-theft-voxel/actions/runs/47419766353). The live browser loaded the matching production asset and continued an existing save without console errors or warnings.
+
+An existing in-game Performance check recorded 60 active seconds in the rainy Blackglass street scene: 1913 × 854 viewport, Performance graphics, 0.75 render scale, 3,592 visible and focused frames. Average delivery was 59.9 FPS; median frame 16.7 ms; 95th and 99th percentiles 16.8 ms. Game frame work averaged 10.5 ms, with a 13.4 ms 95th percentile. Three frames exceeded 33.3 ms and one exceeded 50 ms. Geometry and texture counts remained 303 and 71 throughout the sample. This is one warm street-scene browser sample, not a driving stress test, a hardware comparison, or a frame-rate guarantee for every habitat and graphics setting.

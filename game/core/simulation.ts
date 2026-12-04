@@ -2410,11 +2410,12 @@ export function stepGame(s: GameState, input: GameInput, dt: number, w: WorldDef
   }
   stepAnimalInjury(s, dt, amount => applyPlayerDamage(s, amount));
   for (const attack of stepAnimals(s, dt, physical, input)) {
-    if (s.player.vehicleId || s.player.health <= 0 || s.recoveryTimer > 0 || s.foot.dodgeTimer > 0) continue;
+    if (s.player.vehicleId || s.player.health <= 0 || s.recoveryTimer > 0 || s.foot.dodgeTimer > 0 || s.player.damageCooldown > 0) continue;
     const animal = s.animals.actors.find(actor => actor.id === attack.animalId);
     if (!animal || !clearAnimalContact(s, physical, s.player, animal, .75)) continue;
     const damage = applyPlayerDamage(s, attack.damage);
     if (damage <= 0) continue;
+    s.player.damageCooldown = .75;
     recordAnimalInjury(s, animal, damage, combatEmit);
     panicCrowd(s, animal, Math.min(14, ANIMAL_SPECIES[animal.speciesId].mass * .25 + 3), physical);
     combatEmit('combat', 'damage_impact', { x: s.player.x, z: s.player.z, value: damage,
