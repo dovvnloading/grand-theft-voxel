@@ -60,7 +60,9 @@ export function buildArrangement(lot: Lot, district: CityDistrictId, layout: Bui
     const eave=base+Math.min(3.2,lot.h*.28);
     lot.part(x,z,width,depth,base,eave,wall[0],wall[1]);
     const profile: RoofProfile=wide?[0,1,-lot.side*.5,0]:[1,0,0,.5];
-    lot.part(x,z,width+.16,depth+.16,eave,eave+Math.min(1.75,annex*.24),roofing[0],roofing[1],profile);
+    // The high edge meets the main building at the party wall.
+    lot.part(x, z, width + (wide ? 0 : .16), depth + (wide ? .16 : 0),
+      eave, eave + Math.min(1.75, annex * .24), ...roofing, profile);
     return;
   }
   const w = lot.w * (fractions[0] === 1 ? 1 : fractions[0] + variation);
@@ -76,11 +78,13 @@ export function buildArrangement(lot: Lot, district: CityDistrictId, layout: Bui
     lot.part(x * lot.w * lot.side, z * lot.d, width * lot.w, depth * lot.d, low * lot.h, high * lot.h, skin[0], skin[1], profile && lot.side < 0 && profile[2] ? [profile[0], profile[1], -profile[2], profile[3], profile[4]] : profile);
   }
   function wing(x: number, z: number, width: number, depth: number, eave: number, ridge: number, profile: RoofProfile = roofline, skin = roofing): void {
+    // The twin-gable ranges share an end wall. Their roof ends meet at that wall.
+    const sharedEnd = layout === 'twin-gables';
     solid(x, z, width, depth, podium, eave, wall);
-    solid(x, z, width + .008, depth + .008, eave - .025, eave, industrial ? iron : ivory);
+    solid(x, z, width + .008, depth + (sharedEnd ? 0 : .008), eave - .025, eave, industrial ? iron : ivory);
     const run = Math.min(profile[0] < .99 ? width * lot.w : Infinity, profile[1] < .99 ? depth * lot.d : Infinity);
     const rise = Math.min((ridge-eave)*lot.h, run*(profile === shed ? .28 : .47));
-    solid(x, z, width + .012, depth + .012, eave, eave + rise/lot.h, skin, profile);
+    solid(x, z, width + .012, depth + (sharedEnd ? 0 : .012), eave, eave + rise/lot.h, skin, profile);
   }
   function rotunda(x: number, z: number, width: number, depth: number, low: number, high: number, skin: Surface): void {
     octagonalBand(lot.part,x*lot.w*lot.side,z*lot.d,width*lot.w,low*lot.h,high*lot.h,skin,depth*lot.d);

@@ -2,7 +2,7 @@ import type { CityDistrictId } from '../city-content';
 import type { Collider } from '../world';
 import type { CityBox } from './district-architecture';
 import { Finish, type FinishId, type RoofProfile } from './city-surfaces';
-import { facetedCap, sawtoothRoof } from './roof-sections';
+import { facetedCap, fitRoofBays, sawtoothRoof } from './roof-sections';
 import { addressSeed, districtBuildings, type BuildingForm } from '../urban-plan';
 import { glazedEntrance, type Part, type Lot, type EntranceLight } from './building-parts';
 import { BuildingKit } from './building-kit';
@@ -96,8 +96,8 @@ function walkups(lot: Lot): void {
     const wallTop = h * (.70 + ((n + i) % 4) * .048), roofTop = wallTop + Math.min(3.3, pitch * .35);
     const brick = bricks[(n + i) % 4], covering = n % 3 === 0 ? slates[n % 4] : clay[(n + 1) % 4];
     part(x, z, pitch - .16, deep, base, wallTop, brick, Finish.brick);
-    part(x, z, pitch - .02, deep + .35, wallTop - .28, wallTop, 0xb49b83);
-    part(x, z, pitch + .03, deep + .37, wallTop, roofTop, covering, n % 3 === 0 ? Finish.slate : Finish.tile, n % 3 === 2 ? crossGable : gable);
+    part(x, z, pitch - .08, deep + .35, wallTop - .28, wallTop, 0xb49b83);
+    part(x, z, pitch - .04, deep + .37, wallTop, roofTop, covering, n % 3 === 0 ? Finish.slate : Finish.tile, n % 3 === 2 ? crossGable : gable);
     const rearW = pitch * (n % 2 ? .56 : .72), rearD = d - deep - setback, rx = x + side * (pitch - rearW) * .38;
     const rearTop = Math.min(wallTop - 1.2, h * .61 + (n % 2) * 1.2);
     part(rx, -d / 2 + rearD / 2, rearW, rearD, base, rearTop, bricks[(n + 1) % 4], Finish.brick);
@@ -269,12 +269,17 @@ function nightDistrict(lot: Lot): void {
     part(houseX, houseZ, w * .55, d * .51, podium + .15, top, wall, Finish.deco, backCut);
     part(houseX, houseZ, w * .56, d * .52, top, top + .25, band, Finish.paint, backCut);
     part(houseX, houseZ, w * .46, d * .39, top + .25, h * .94, wall, Finish.deco, backCut);
-    for (let i = 0; i < 5; i++) {
-      const spread = (i - 2) * .29, len = d * (.30 - .021 * Math.abs(i - 2));
-      const fx = houseX + Math.sin(spread) * len * .37, fz = houseZ + Math.cos(spread) * len * .37;
-      const peak = h + 1.78 - Math.abs(i - 2) * .44, width = Math.min(1.14, w * .044);
-      part(fx, fz, width, len, h * .94 - .10, peak, band, Finish.paint, undefined, 0, spread);
-      part(fx, fz, width * .44, len, peak, peak + .12, neon, Finish.paint, undefined, .45, spread);
+    // This rectangle sits entirely on the tapered upper roof of the projection house.
+    const fanWidth = w * .25, fanDepth = d * .29, fanZ = houseZ + d * .025;
+    const fins = [-2, -1, 0, 1, 2].map(i => ({
+      x: i * fanWidth * .18, z: Math.abs(i) * d * .013,
+      width: Math.min(1.14, w * .044), depth: d * (.30 - .021 * Math.abs(i)),
+      yaw: i * .29, peak: h + 1.78 - Math.abs(i) * .44,
+    }));
+    for (const fin of fitRoofBays(fins, fanWidth, fanDepth)) {
+      const x = houseX + fin.x, z = fanZ + fin.z;
+      part(x, z, fin.width, fin.depth, h * .94 - .10, fin.peak, band, Finish.paint, undefined, 0, fin.yaw);
+      part(x, z, fin.width * .44, fin.depth, fin.peak, fin.peak + .12, neon, Finish.paint, undefined, .45, fin.yaw);
     }
     const bladeX = -side * w * .29, bladeZ = d * .16, depth = d * .40;
     part(bladeX, bladeZ, w * .19, depth, podium + .15, h * .79, wall, Finish.deco, frontCut);

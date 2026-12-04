@@ -74,7 +74,6 @@ export function glazedEntrance(part: Part, x: number, streetEdge: number, width:
   for (let i = 0; i <= leaves; i++) {
     part(x - doorWidth / 2 + i * leafWidth, streetEdge + .31, .10, .08, .19, head + .07, frame);
   }
-  part(x, streetEdge + .31, doorWidth + .10, .08, head, head + .10, frame);
   const sideWidth = (width - doorWidth) / 2;
   if (sideWidth > .16) for (const side of [-1, 1]) {
     const count = Math.max(1, Math.ceil(sideWidth / 1.7)), pitch = sideWidth / count;
@@ -91,5 +90,5 @@ export function glazedEntrance(part: Part, x: number, streetEdge: number, width:
     part(cx, streetEdge + .25, pitch - .09, .085, head + .13, height - .015, 0xc4b28d, Finish.skylight, undefined, .10);
     if (i > 0) part(x - width / 2 + i * pitch, streetEdge + .31, .09, .08, head + .09, height + .04, frame);
   }
-  part(x, streetEdge + .31, width, .08, head, head + .10, frame);
+  part(x, streetEdge + .31, Math.max(width, doorWidth + .10), .08, head, head + .10, frame);
 }

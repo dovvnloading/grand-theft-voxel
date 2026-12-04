@@ -8,7 +8,9 @@ import { member } from './structural-members';
 export function siloBank(k: BuildingKit): void {
   const { part, h } = k.lot, bank = k.footprint(-.13, -.06, .63, .73);
   const count = bank.width > 14 ? 3 : 2, pitch = bank.width / count;
-  const diameter = Math.min(pitch * .92, bank.depth * .45), eave = .84 * h, ridge = eave + diameter * .21;
+  // Reserve room for the cap overhang between bins in both directions.
+  const space = Math.min(pitch, bank.depth * .488);
+  const diameter = Math.min(pitch * .92, bank.depth * .45, space - .24), eave = .84 * h, ridge = eave + diameter * .21;
   const house = k.footprint(.31, -.06, .25, .72), ends: number[] = [];
   for (let i = 0; i < count; i++) {
     const x = bank.x + (i + .5 - count / 2) * pitch;

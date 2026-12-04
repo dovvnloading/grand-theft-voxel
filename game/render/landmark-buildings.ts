@@ -114,11 +114,10 @@ const workshops: Record<string, (k: BuildingKit) => void> = {
     k.solid(-.32, .23, .10, .16, .63, 1.19, gold, frontCut);
   },
   'city-blue-hour-arcade'(k) {
-    for (let i = -2; i <= 2; i++) {
-      const yaw = i * .21;
-      k.solid(i * .137, -.12 + i * i * .041, .145, .59, k.base, .71, midnight, undefined, yaw);
-      k.solid(i * .137, -.12 + i * i * .041, .15, .60, .71, .93 - Math.abs(i) * .055, i % 2 ? glass : copper, gable, yaw);
-    }
+    k.splayedHalls([-2, -1, 0, 1, 2].map(i => ({
+      x: i * .137, z: -.12 + i * i * .041, width: .15, depth: .60,
+      yaw: i * .21, eave: .71, ridge: .93 - Math.abs(i) * .055, roofing: i % 2 ? glass : copper,
+    })), gable, midnight);
     k.deck(0, .31, .60, .15, .56, glass);
   },
   'city-lantern-court'(k) {
