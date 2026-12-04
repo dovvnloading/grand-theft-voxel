@@ -15,6 +15,12 @@ export interface BusinessStep {
   /** Recovery callouts place a real customer car at the service location. */
   customerModelId?: string;
   customerHeading?: number;
+  /** Named customer, consignment or repair case shown on the live manifest. */
+  subject?: string;
+  /** Authored acknowledgement for this specific completed handoff. */
+  completion?: string;
+  /** Dispatch beat revealed once when the current service stop comes into view. */
+  event?: { title: string; detail: string };
   message: string;
 }
 
@@ -79,6 +85,8 @@ export interface BusinessRun {
   lastHealth: number;
   dwell: number;
   suspended: boolean;
+  /** Last arrival briefing delivered; persisted so loading does not repeat it. */
+  announcedStep: number;
 }
 
 export interface BusinessState {

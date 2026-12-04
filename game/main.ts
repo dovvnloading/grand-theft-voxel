@@ -14,6 +14,7 @@ import './interface.css';
 import './menu-print.css';
 import './yard.css';
 import './crime.css';
+import './businesses.css';
 import { freightValue, isRateCue, rateLine, type RateCue } from './retaliation-rate';
 import { isWeapon, WEAPONS, WEAPON_IDS, type Equipment, type WeaponId } from './arsenal';
 import { equipWeapon } from './core/weapons';
@@ -582,12 +583,30 @@ function handleEvent(event: GameEvent): void {
     const run = state.businesses.active;
     const mission = run ? businessMission(run.businessId, run.missionId) : undefined;
     const title = business?.name.toUpperCase() ?? 'COMPANY DISPATCH';
-    if (event.text) ui.notify(event.text, title, event.key === 'business_completed' || event.key === 'business_suspended' ? 9 : 6);
+    if (event.text) ui.notify(event.text, title, event.key === 'business_arrival' || event.key === 'business_completed' || event.key === 'business_suspended' ? 9 : 6);
+    // Dispatch shares the dialogue journal so a fleeting pager notification
+    // never becomes the only place to read a customer's story or instructions.
+    if (business && event.text) {
+      const speaker = business.contact;
+      if (event.key === 'business_started' && mission) {
+        ui.queueDialogue([{ speaker, text: mission.briefing }, { speaker, text: mission.steps[0].message }], true);
+      } else if (event.key === 'business_handoff' && run && mission) {
+        const completed = mission.steps[run.step - 1], current = mission.steps[run.step];
+        ui.queueDialogue([
+          ...(completed?.completion ? [{ speaker, text: completed.completion }] : []),
+          ...(current ? [{ speaker, text: current.message }] : []),
+        ], true);
+      } else if (event.key === 'business_arrival') {
+        ui.queueDialogue([{ speaker, text: event.text }]);
+      } else if (['business_completed', 'business_resumed', 'business_suspended', 'business_cancelled'].includes(event.key)) {
+        ui.queueDialogue([{ speaker, text: event.text }], true);
+      }
+    }
     radioPriority = 1.4;
     if (event.key === 'business_started') {
       audio.play('pager');
       ui.missionBanner(run?.repeat ? 'REGULAR DISPATCH' : 'BUSINESS CHAPTER', mission?.title ?? business?.name ?? 'Company work', business?.name ?? '');
-    } else if (event.key === 'business_resumed') audio.play('pager');
+    } else if (event.key === 'business_resumed' || event.key === 'business_arrival') audio.play('pager');
     else if (event.key === 'business_bought') audio.play('forms');
     else if (event.key === 'business_income') audio.play('cash');
     else if (event.key === 'business_suspended') audio.play('fail');
@@ -602,7 +621,7 @@ function handleEvent(event: GameEvent): void {
       ui.missionBanner('SHIFT COMPLETE', chapterTitle, `${business?.name ?? 'Company work'} · $${event.value ?? 0}`);
     }
     // Menu transactions save immediately; street handoffs and failures save here.
-    if (['business_bought', 'business_income', 'business_started', 'business_resumed', 'business_handoff', 'business_completed', 'business_cancelled', 'business_suspended'].includes(event.key)
+    if (['business_bought', 'business_income', 'business_started', 'business_resumed', 'business_arrival', 'business_handoff', 'business_completed', 'business_cancelled', 'business_suspended'].includes(event.key)
       && state.businesses.revision !== storedBusinessRevision) saveCheckpoint();
     if (ui.screen === 'businesses' && business) ui.showBusinesses(state, business.id);
     return;

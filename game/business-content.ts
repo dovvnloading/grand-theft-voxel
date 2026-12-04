@@ -1,5 +1,6 @@
 import { CITY_LANDMARKS } from './city-content';
 import { BUSINESS_PROPERTIES, VESPER_HOSPITAL } from './business-properties';
+import { BUSINESS_STORIES } from './business-stories';
 import type { BusinessDefinition, BusinessId, BusinessMission, BusinessStep, BusinessStepAction } from './business-types';
 
 /** These public forecourts already have street access; no job targets a roof. */
@@ -44,12 +45,13 @@ const HOLD_SECONDS: Record<BusinessStepAction, number> = {
 
 function serviceStep(businessId: BusinessId, [action, destination]: RouteStop): BusinessStep {
   const place = DESTINATIONS[destination];
+  const returnBay = action === 'return' ? BUSINESS_PROPERTIES.find(property => property.id === businessId)?.bay : undefined;
   const patient = businessId === 'medical';
   const labels: Record<BusinessStepAction, string> = {
     pickup: `Pick up ${patient ? 'patient' : 'passenger'} at`,
     dropoff: `Drop off ${patient ? 'patient' : 'passenger'} at`,
     load: 'Load goods at', deliver: 'Deliver goods to', inspect: 'Inspect vehicle at',
-    repair: 'Repair vehicle at', return: 'Return to',
+    repair: 'Repair vehicle at', return: 'Park in the company bay at',
   };
   const messages: Record<BusinessStepAction, string> = {
     pickup: patient
@@ -66,7 +68,7 @@ function serviceStep(businessId: BusinessId, [action, destination]: RouteStop): 
   };
   const repair = action === 'inspect' || action === 'repair';
   return {
-    position: { ...place.position }, label: `${labels[action]} ${place.name}`,
+    position: { ...(returnBay ?? place.position) }, label: `${labels[action]} ${place.name}`,
     action, onFoot: action === 'load' || action === 'deliver' || repair,
     holdSeconds: HOLD_SECONDS[action], message: messages[action],
     ...(repair ? {
@@ -77,7 +79,16 @@ function serviceStep(businessId: BusinessId, [action, destination]: RouteStop): 
 }
 
 function mission(businessId: BusinessId, detail: Omit<BusinessMission, 'steps'>, route: readonly RouteStop[]): BusinessMission {
-  return { ...detail, steps: route.map(stop => serviceStep(businessId, stop)) };
+  const narrative = BUSINESS_STORIES[detail.id];
+  return {
+    ...detail,
+    briefing: narrative?.briefing ?? detail.briefing,
+    completion: narrative?.completion ?? detail.completion,
+    steps: route.map((stop, index) => {
+      const step = { ...serviceStep(businessId, stop), ...narrative?.steps[index] };
+      return step.action === 'return' ? { ...step, message: `Park in the marked company bay. ${step.message}` } : step;
+    }),
+  };
 }
 
 /** Exact chapter routes and service targets were planned in docs/41-owned-businesses.md. */

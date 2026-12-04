@@ -36,7 +36,8 @@ import { snapshotLoadout } from '../arsenal';
 import { supplyLead } from '../supplies';
 import { claimNearbyLocker, lockerPrompt, nearbyLocker, stepSupplies } from './supplies';
 import { cancelCityContract, createCityState, snapshotCity, cityInteractionPrompt, interactCity, stepCity, cityObjective, recordCityVehicleDamage, type CityHooks } from './city-life';
-import { BUSINESS_CUSTOMER_ID, createBusinessState, snapshotBusinesses, businessInteractionPrompt, interactBusiness, businessObjective, stepBusinesses, stepBusinessIncome, recordBusinessVehicleDamage, performBusinessAction } from './businesses';
+import { suspendBusinessShift, createBusinessState, snapshotBusinesses, businessInteractionPrompt, interactBusiness, businessObjective, stepBusinesses, stepBusinessIncome, recordBusinessVehicleDamage, performBusinessAction } from './businesses';
+import { businessDefinition, businessMission } from '../business-content';
 import type { BusinessAction, BusinessHooks, BusinessId } from '../business-types';
 import { createNightState, interactNight, nightInteractionPrompt, snapshotNight, stepNightDirector } from './night-director';
 import { clearCityCrime, createCrimeState, crimeActor, crimeImpact, crimeObjective, crimePrompt, interactCrime, snapshotCrime, stepCityCrime } from './city-crime';
@@ -376,9 +377,6 @@ export function captureCheckpoint(s: GameState, w: WorldDefinition) {
   recordBusinessVehicleDamage(s);
   const citySnapshot = snapshotCity(s.city), cityVehicle = jobCar ? snapshotVehicle(jobCar, 1) : undefined;
   const businesses = snapshotBusinesses(s.businesses);
-  const businessVehicle = businessCar ? snapshotVehicle(businessCar, 1) : undefined;
-  const businessServiceVehicle = serviceCar ? snapshotVehicle(serviceCar, 1) : undefined;
-  if (businesses.active && businessVehicle) businesses.active.lastHealth = businessVehicle.health;
   // Minimum viable checkpoint condition belongs only to the snapshot. Applying
   // it to live lastHealth would count the same sub-1 damage on every save.
   if (citySnapshot.active && cityVehicle) citySnapshot.active.lastHealth = cityVehicle.health;
@@ -391,6 +389,9 @@ export function captureCheckpoint(s: GameState, w: WorldDefinition) {
   const recoveryFloor = (vehicle: VehicleState): number => vehicle.health <= 0 || vehicle === bayDeparture ? 0
     : vehicle === retainedCar ? persistentPose || vehicle === starter || vehicle === crown || vehicle === sideCar && s.sideJob.active || campaignCar(vehicle.id) ? 1 : 35
       : vehicle === jobCar || vehicle === businessCar || vehicle === serviceCar || vehicle === storyCar || vehicle === companionCar || vehicle === deliveryCar || vehicle === sideCar && s.sideJob.active ? 1 : 0;
+  const businessVehicle = businessCar ? snapshotVehicle(businessCar, recoveryFloor(businessCar)) : undefined;
+  const businessServiceVehicle = serviceCar ? snapshotVehicle(serviceCar, recoveryFloor(serviceCar)) : undefined;
+  if (businesses.active && businessVehicle) businesses.active.lastHealth = businessVehicle.health;
   rememberProtagonist(s);
   const rareProgress = snapshotRare(s, v => snapshotVehicle(v, recoveryFloor(v)));
   const countyProgress = countySnapshot(s, recoveryFloor);
@@ -518,7 +519,16 @@ export function resetCheckpoint(s: GameState, w: WorldDefinition, recoverFires =
   restoreActors(s, cp.peds ?? []);
   restoreRareActors(s);
   for (const car of s.vehicles) if (car.id.startsWith('rare-')) car.role = 'mission';
-  for (const car of s.vehicles) if (car.id === s.businesses.active?.vehicleId || car.id === BUSINESS_CUSTOMER_ID) car.role = 'mission';
+  for (const car of s.vehicles) {
+    if (car.id === s.businesses.active?.vehicleId) {
+      car.role = 'mission';
+      const definition = businessDefinition(s.businesses.active.businessId);
+      if (definition) car.name = `${definition.name} · company vehicle`;
+    } else if (car.id === s.businesses.active?.serviceVehicleId) {
+      const run = s.businesses.active, subject = businessMission(run.businessId, run.missionId)?.steps[run.step]?.subject;
+      car.role = 'mission'; car.name = subject ? `${subject} · customer vehicle` : 'Patchwork customer vehicle';
+    }
+  }
   resetCourtesyScene(s);
   // New saves retain the exact ticket; only older saves reconstruct its model.
   // restoreSave migrates the dispatch-era active `sideVehicle` into `sideJob`.
@@ -694,19 +704,29 @@ function businessHooks(s: GameState, w: WorldDefinition): BusinessHooks {
       const model = vehicleDefinition(modelId);
       if (!model || !/^business-[a-z0-9-]{1,31}$/.test(id) || s.safehouse.garage?.id === id) return;
       const car = vehicle(id, model.kind, 'mission', at, heading, modelId);
-      const retained = new Set([s.player.vehicleId, s.checkpoint.vehicle.id, s.city.active?.vehicleId, s.sideJob.carId,
-        s.businesses.active?.vehicleId, s.businesses.active?.serviceVehicleId,
+      const attached = new Set([s.player.vehicleId, s.city.active?.vehicleId, s.sideJob.carId, s.story.ride,
+        s.county.work?.vehicleId, s.county.parked?.id,
+        ...s.rare.vehicles.map(snapshot => snapshot.id),
         ...Object.values(s.protagonists.poses).map(pose => pose.vehicleId), ...s.peds.map(ped => ped.vehicleId)]);
-      // Find an empty bay before retiring any ambient population slot.
+      const fleetPrefix = id.match(/^business-(taxi|medical|recovery|courier)-/)?.[0];
+      // Dispatch replaces its unattended fleet before consuming another slot.
+      // Occupied or borrowed vehicles keep their real positions.
+      const retired = fleetPrefix ? s.vehicles.filter(other => other.id.startsWith(fleetPrefix)
+        && other.driver === null && !attached.has(other.id)) : [];
+      const retained = new Set([...attached, s.checkpoint.vehicle.id, s.businesses.active?.vehicleId, s.businesses.active?.serviceVehicleId]);
+      const required = Math.max(0, s.vehicles.length - retired.length + 1 - vehiclePopulationLimit(w));
+      const disposable = required ? s.vehicles.filter(other => !retired.includes(other) && !retained.has(other.id)
+        && (/^(traffic|city-parked)-\d+$/.test(other.id) || other.id.startsWith('business-'))
+        && !builtInVehicleIds.has(other.id) && (other.driver === 'traffic' || other.driver === null)
+        && (other.role === 'traffic' || other.role === 'parked') && distance(other, activePosition(s)) > 160)
+        .sort((a, b) => distance(b, activePosition(s)) - distance(a, activePosition(s))).slice(0, required) : [];
+      if (disposable.length < required) return;
+      const removed = [...retired, ...disposable], index = worldCollisionIndex(w);
+      // Preflight clearance and capacity; a failed dispatch changes nothing.
       for (const [dx, dz] of [[0, 0], [-6, 0], [6, 0], [0, 6], [0, -6], [-10, 6], [10, 6], [-10, 0], [10, 0]]) {
         car.x = at.x + dx; car.z = at.z + dz;
-        if (!clearVehiclePlacement(car, s, w)) continue;
-        if (s.vehicles.length >= vehiclePopulationLimit(w)) {
-          const ambient = s.vehicles.find(other => other.role === 'traffic' && other.driver === 'traffic'
-            && !retained.has(other.id) && distance(other, activePosition(s)) > 160);
-          if (!ambient) return;
-          s.vehicles = s.vehicles.filter(other => other !== ambient);
-        }
+        if (!clearVehiclePlacement(car, s, w, index, undefined, removed)) continue;
+        if (removed.length) s.vehicles = s.vehicles.filter(other => !removed.includes(other));
         car.previous = { x: car.x, z: car.z, heading: car.heading };
         s.vehicles.push(car); return car;
       }
@@ -746,7 +766,7 @@ function ensureCampaignVehicles(s: GameState, w: WorldDefinition, stage = s.camp
   }
   const missing = requiredIds.filter(id => !s.vehicles.some(car => car.id === id));
   const requiredSlots = Math.max(0, s.vehicles.length + missing.length - vehiclePopulationLimit(w));
-  const protectedIds = new Set([s.story.ride, s.county.work?.vehicleId, s.county.parked?.id, s.player.vehicleId, s.checkpoint?.vehicle.id, s.sideJob.carId, s.city.active?.vehicleId, s.businesses.active?.vehicleId, BUSINESS_CUSTOMER_ID,
+  const protectedIds = new Set([s.story.ride, s.county.work?.vehicleId, s.county.parked?.id, s.player.vehicleId, s.checkpoint?.vehicle.id, s.sideJob.carId, s.city.active?.vehicleId, s.businesses.active?.vehicleId, s.businesses.active?.serviceVehicleId,
     ...s.peds.map(ped => ped.vehicleId)]);
   // Only generated ambient cars can yield their slots. Authored/reserved units,
   // story cars and attached transports remain intact, even with a parked role.
@@ -1564,7 +1584,7 @@ function nearestEnterable(s: GameState, w: WorldDefinition) {
   w = rateCollisionWorld(s, w);
   const returned=s.story.stage==='m06_meal' || s.rewardLedger.includes('m06_pay');
   const dockPrep=s.retaliation?.stage==='cab'||s.retaliation?.stage==='taking';
-  return s.vehicles.filter(car => car.id !== BUSINESS_CUSTOMER_ID && !(dockPrep && (car.id===YARD.lift.id||car.id===YARD.van.id)) && !(returned && (car.id===REPO_CAR || car.id===SUPPLIER_TRUCK)) && car.health > 0 && car.speed < 5 && car.driver !== 'police' && car.driver !== 'mara' && car.driver !== 'kian' && car.role !== 'police' && distanceToVehicle(s.player, car) < 3.8 && clearFootSegment(s.player, car, w, .1))
+  return s.vehicles.filter(car => car.id !== s.businesses.active?.serviceVehicleId && !(dockPrep && (car.id===YARD.lift.id||car.id===YARD.van.id)) && !(returned && (car.id===REPO_CAR || car.id===SUPPLIER_TRUCK)) && car.health > 0 && car.speed < 5 && car.driver !== 'police' && car.driver !== 'mara' && car.driver !== 'kian' && car.role !== 'police' && distanceToVehicle(s.player, car) < 3.8 && clearFootSegment(s.player, car, w, .1))
     .sort((a, b) => {
       const da=distanceToVehicle(s.player,a), db=distanceToVehicle(s.player,b);
       const ticketDoor=(car:VehicleState,d:number)=>car.id===s.story.ride && d<1.7 ? 1 : 0;
@@ -1634,7 +1654,7 @@ function ensureSideVehicle(s: GameState, w: WorldDefinition): boolean {
   const id = `side-${s.sideJob.completed}`, existing = s.vehicles.find(car => car.id === id);
   s.sideJob.carId = existing?.id ?? null;
   const attached = (car: VehicleState) => [s.county.work?.vehicleId,s.county.parked?.id,'three-elms-truck','coop-wagon','growers-pickup','bellwether-coach'].includes(car.id) || car.id === s.player.vehicleId || car.id === s.city.active?.vehicleId
-    || car.id === s.story.ride || car.id === s.businesses.active?.vehicleId || car.id === BUSINESS_CUSTOMER_ID || s.peds.some(ped => ped.vehicleId === car.id) || car.driver !== null;
+    || car.id === s.story.ride || car.id === s.businesses.active?.vehicleId || car.id === s.businesses.active?.serviceVehicleId || s.peds.some(ped => ped.vehicleId === car.id) || car.driver !== null;
   const context = { source: 'mission', tag: s.campaign.freightUnlocked ? 'freight' : 'recovery' } as const;
   // A collected or occupied car remains the same contract through unlocks.
   // Only an untouched, unattached offer can be replaced by a freight vehicle.
@@ -1940,6 +1960,12 @@ export function stepGame(s: GameState, input: GameInput, dt: number, w: WorldDef
   s.disturbance.incidents = s.disturbance.incidents.filter(time => s.time - time <= 15);
   s.player.damageCooldown = Math.max(0, s.player.damageCooldown - dt);
   if (s.recoveryTimer > 0) {
+    if (s.businesses.active && !s.businesses.active.suspended) {
+      const recovery = s.recoveryTimer; s.recoveryTimer = 0;
+      suspendBusinessShift(s, businessHooks(s, w), s.recoveryReason === 'arrested'
+        ? 'Dispatch paused the shift after your arrest.' : 'Dispatch paused the shift while you recover.');
+      s.recoveryTimer = recovery;
+    }
     if (s.rare.active) { const recovery = s.recoveryTimer; s.recoveryTimer = 0; leaveCurrentActivity(s, w); s.recoveryTimer = recovery; }
     s.recoveryTimer = Math.max(0, s.recoveryTimer - dt); if (s.recoveryTimer === 0) resetCheckpoint(s, w, true); return;
   }

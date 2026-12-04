@@ -30,7 +30,7 @@ import { VEHICLE_FIRE_SUPPRESSION_TIME, VEHICLE_WRECK_FIRE_TIME } from './vehicl
 import { readProtagonists, readRare } from './rare-save';
 import { rareDefinition } from '../rare-events';
 import { BUSINESSES, businessDefinition, businessMission } from '../business-content';
-import { BUSINESS_CUSTOMER_ID, BUSINESS_REPEAT_LIMIT } from './businesses';
+import { BUSINESS_CUSTOMER_ID, BUSINESS_REPEAT_LIMIT, businessCustomerId } from './businesses';
 import { readBusinesses } from './business-save';
 
 import { freshSafehouse, ROOM_BOUNDS, hasHomeKeys, atOpenHomeBay, type SafehouseState, type CabinetItem } from '../safehouse';
@@ -711,7 +711,7 @@ export function decodeSave(raw: string, world: WorldDefinition) {
       || businessVehicle.modelId !== definition.modelId || businessVehicle.health !== businessRun.lastHealth))
       fail('The company vehicle is missing or inconsistent with its dispatch.');
     if ((businessServiceVehicle?.id ?? null) !== businessRun.serviceVehicleId || businessServiceVehicle &&
-      (businessServiceVehicle.id !== BUSINESS_CUSTOMER_ID || businessServiceVehicle.modelId !== (step.customerModelId ?? 'mica-lx')))
+      (![BUSINESS_CUSTOMER_ID, businessCustomerId(businessRun)].includes(businessServiceVehicle.id) || businessServiceVehicle.modelId !== (step.customerModelId ?? 'mica-lx')))
       fail('The roadside customer vehicle does not match the current callout.');
     if (!playerPose) fail('The business shift player position is missing.');
   } else if (businessVehicle || businessServiceVehicle) fail('Company transport was saved without an active shift.');

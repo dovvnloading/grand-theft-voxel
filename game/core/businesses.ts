@@ -9,6 +9,8 @@ import type { GameState, Objective, Vec2, VehicleState, WorldDefinition } from '
 export const BUSINESS_REPEAT_LIMIT = 1000;
 export const BUSINESS_INCOME_PERIOD = 300;
 export const BUSINESS_CUSTOMER_ID = 'business-customer';
+/** Legacy saves used one customer identity for the entire city. */
+export const isBusinessCustomerId = (id: string): boolean => /^business-customer(?:-\d+-\d+)?$/.test(id);
 const MAX_CASH = 10_000_000;
 const gap = (a: Vec2, b: Vec2): number => Math.hypot(a.x - b.x, a.z - b.z);
 const carFor = (s: GameState): VehicleState | undefined => s.vehicles.find(car => car.id === s.player.vehicleId);
@@ -19,6 +21,17 @@ const missionFor = (run: BusinessRun): BusinessMission | undefined => {
   return (run.repeat ? definition?.repeatable : definition?.missions)?.find(mission => mission.id === run.missionId);
 };
 const customerStep = (run: BusinessRun, step: BusinessStep): boolean => run.businessId === 'recovery' && ['inspect', 'repair'].includes(step.action);
+const sameCustomerSteps = (before: BusinessStep | undefined, after: BusinessStep | undefined): boolean =>
+  !!before && !!after && before.action === 'inspect' && after.action === 'repair'
+  && before.position.x === after.position.x && before.position.z === after.position.z
+  && (before.customerModelId ?? 'mica-lx') === (after.customerModelId ?? 'mica-lx');
+
+/** A retained customer's car cannot prevent dispatch from placing another call. */
+export function businessCustomerId(run: BusinessRun, stepIndex = run.step): string {
+  const steps = missionFor(run)?.steps;
+  const inspection = sameCustomerSteps(steps?.[stepIndex - 1], steps?.[stepIndex]) ? stepIndex - 1 : stepIndex;
+  return `${BUSINESS_CUSTOMER_ID}-${run.vehicleId.slice('business-recovery-'.length)}-${inspection}`;
+}
 const freshRecord = (): BusinessRecord => ({ owned: false, chapter: 0, repeats: 0, treasury: 0, incomeSeconds: 0,
   totalEarned: 0, collections: 0, incomeCollected: 0, chapterBonuses: [], repeatBonuses: [], vehicleSerial: 0 });
 
@@ -89,15 +102,33 @@ function receipt(s: GameState, hooks: BusinessHooks, key: string, text: string, 
   hooks.capture(); hooks.emit('mission', key, { text, ref: id, ...(value === undefined ? {} : { value }) });
 }
 
+function releaseCustomer(s: GameState, run: BusinessRun): void {
+  const customer = serviceCar(s, run);
+  if (customer) { customer.role = 'parked'; customer.siren = false; }
+  run.serviceVehicleId = null;
+}
+
+function retireCustomerVehicles(s: GameState): void {
+  if (s.tick % 120 !== 0) return;
+  const retained = new Set([s.player.vehicleId, s.checkpoint.vehicle.id, s.businesses.active?.serviceVehicleId,
+    s.city.active?.vehicleId, s.story.ride, s.sideJob.carId, s.county.work?.vehicleId, s.county.parked?.id,
+    ...Object.values(s.protagonists.poses).map(pose => pose.vehicleId), ...s.peds.map(ped => ped.vehicleId),
+    ...s.rare.vehicles.map(car => car.id)]);
+  s.vehicles = s.vehicles.filter(car => !isBusinessCustomerId(car.id) || car.role !== 'parked'
+    || car.driver !== null || retained.has(car.id) || gap(position(s), car) <= 160);
+}
+
 function issueVehicle(s: GameState, definition: BusinessDefinition, hooks: BusinessHooks): VehicleState | undefined {
   const record = s.businesses.records[definition.id], serial = record.vehicleSerial + 1;
   const car = hooks.spawn(`business-${definition.id}-${serial}`, definition.modelId, definition.bay, definition.heading);
-  if (!car) { hooks.emit('vehicle', 'business_bay_blocked', { text: 'The company bay is blocked. Clear its entrance and try dispatch again.', ref: definition.id }); return; }
+  if (!car) { hooks.emit('vehicle', 'business_bay_blocked', { text: 'Dispatch cannot safely place the company vehicle yet. Clear the fleet bay and nearby parked cars, then try again.', ref: definition.id }); return; }
   record.vehicleSerial = serial;
   car.name = `${definition.name} · company vehicle`; car.color = definition.color; car.role = 'mission'; car.siren = false;
-  // Retire only unoccupied former fleet cars after the replacement exists. Never
-  // move a car belonging to the player, the other lead, or a riding story actor.
-  const reserved = new Set([s.player.vehicleId, ...Object.values(s.protagonists.poses).map(pose => pose.vehicleId), ...s.peds.map(ped => ped.vehicleId)]);
+  // Retire only unoccupied former fleet cars after the replacement exists.
+  // A borrowed car may still be someone's parked transport or story vehicle.
+  const reserved = new Set([s.player.vehicleId, s.city.active?.vehicleId, s.story.ride, s.sideJob.carId,
+    s.county.work?.vehicleId, s.county.parked?.id, ...Object.values(s.protagonists.poses).map(pose => pose.vehicleId),
+    ...s.peds.map(ped => ped.vehicleId), ...s.rare.vehicles.map(vehicle => vehicle.id)]);
   s.vehicles = s.vehicles.filter(other => other === car || !other.id.startsWith(`business-${definition.id}-`) || other.driver !== null || reserved.has(other.id));
   return car;
 }
@@ -117,21 +148,23 @@ export function performBusinessAction(s: GameState, w: WorldDefinition, hooks: B
   }
   if (action === 'abandon') {
     const car = companyCar(s); if (car) { car.role = 'parked'; car.siren = false; }
+    releaseCustomer(s, s.businesses.active!);
     s.businesses.active = null; s.businesses.trackedId = id;
     receipt(s, hooks, 'business_cancelled', `${definition.name}: shift left. Completed chapters and your investment are safe; restart this job at the desk.`, id); return true;
   }
   const car = issueVehicle(s, definition, hooks); if (!car) return false;
   if (action === 'retry') {
     const run = s.businesses.active!;
+    releaseCustomer(s, run);
     Object.assign(run, { vehicleId: car.id, serviceVehicleId: null, lastHealth: car.health, damageTaken: Math.max(100, run.damageTaken), dwell: 0, suspended: false });
     s.businesses.trackedId = id;
     receipt(s, hooks, 'business_resumed', `${definition.name}: replacement vehicle ready at no charge. Continue from stop ${run.step + 1}; completed handoffs are saved.`, id); return true;
   }
   const repeat = action === 'repeat', mission = repeat ? definition.repeatable[record.repeats % definition.repeatable.length] : definition.missions[record.chapter];
   s.businesses.active = { businessId: id, missionId: mission.id, repeat, step: 0, vehicleId: car.id, serviceVehicleId: null,
-    elapsed: 0, damageTaken: 0, lastHealth: car.health, dwell: 0, suspended: false };
+    elapsed: 0, damageTaken: 0, lastHealth: car.health, dwell: 0, suspended: false, announcedStep: -1 };
   s.businesses.trackedId = id;
-  receipt(s, hooks, 'business_started', `${mission.title} · ${definition.contact}: ${mission.briefing}`, id); return true;
+  receipt(s, hooks, 'business_started', `${mission.title} · ${definition.contact}: ${mission.briefing} ${mission.steps[0].message}`, id); return true;
 }
 
 export function recordBusinessVehicleDamage(s: GameState): void {
@@ -152,7 +185,8 @@ function stepTarget(s: GameState, run: BusinessRun, step: BusinessStep): Vec2 {
 const customerAttempts = new WeakMap<BusinessRun, number>();
 function ensureCustomer(s: GameState, run: BusinessRun, step: BusinessStep, hooks: BusinessHooks): void {
   if (!customerStep(run, step)) return;
-  const existing = s.vehicles.find(car => car.id === BUSINESS_CUSTOMER_ID);
+  const id = run.serviceVehicleId ?? businessCustomerId(run);
+  const existing = s.vehicles.find(car => car.id === id);
   if (!existing) run.serviceVehicleId = null;
   if (gap(position(s), step.position) > 140) return;
   // A collision can move the assigned car. Keep its real pose rather than
@@ -168,9 +202,9 @@ function ensureCustomer(s: GameState, run: BusinessRun, step: BusinessStep, hook
   // If placement is obstructed, the checkpoint remains a valid pending callout
   // with no customer snapshot, instead of referring to a vehicle we removed.
   run.serviceVehicleId = null;
-  const car = hooks.spawn(BUSINESS_CUSTOMER_ID, step.customerModelId ?? 'mica-lx', step.position, step.customerHeading ?? 0);
+  const car = hooks.spawn(businessCustomerId(run), step.customerModelId ?? 'mica-lx', step.position, step.customerHeading ?? 0);
   if (!car) return;
-  car.name = 'Patchwork customer vehicle'; car.health = 32; car.damage = createVehicleDamage(32);
+  car.name = step.subject ? `${step.subject} · customer vehicle` : 'Patchwork customer vehicle'; car.health = 32; car.damage = createVehicleDamage(32);
   car.role = 'mission'; car.driver = null; car.siren = false; car.vx = car.vz = car.speed = 0;
   run.serviceVehicleId = car.id;
 }
@@ -198,6 +232,16 @@ function handoffText(step: BusinessStep): string {
   return step.action === 'repair' ? 'Finish repair · customer vehicle' : step.label;
 }
 
+function shiftPayment(run: BusinessRun, mission: BusinessMission): number {
+  return mission.payout + (run.elapsed <= mission.parSeconds && run.damageTaken <= mission.cleanDamage ? mission.bonus : 0);
+}
+
+function paymentReason(s: GameState, run: BusinessRun, mission: BusinessMission): string | null {
+  if (run.step + 1 !== mission.steps.length) return null;
+  const excess = s.player.cash + shiftPayment(run, mission) - MAX_CASH;
+  return excess > 0 ? `Spend $${excess} before closing this shift. Your completed work and payment are waiting.` : null;
+}
+
 function activeInteraction(s: GameState, w: WorldDefinition): { prompt: string; ready: boolean } | null {
   const run = s.businesses.active, mission = run && missionFor(run), step = run && mission?.steps[run.step];
   if (!run || run.suspended || !step) return null;
@@ -205,7 +249,7 @@ function activeInteraction(s: GameState, w: WorldDefinition): { prompt: string; 
   // Leaving the car and getting into the assigned vehicle retain the ordinary E action.
   if (step.onFoot ? !!current : current?.id !== run.vehicleId) return null;
   if (gap(position(s), target) > (step.onFoot ? 5 : 8) || !car) return null;
-  const reason = handoffReason(s, w, run, step);
+  const reason = handoffReason(s, w, run, step) ?? paymentReason(s, run, mission!);
   if (reason) return { prompt: reason, ready: false };
   const remaining = (step.holdSeconds ?? 0) - run.dwell;
   if (remaining > .01) return { prompt: `${step.action === 'repair' ? 'Repair in progress' : step.onFoot ? 'Preparing the handoff' : 'Let the handoff finish'} · ${Math.ceil(remaining)}s`, ready: false };
@@ -222,6 +266,8 @@ export function businessInteractionPrompt(s: GameState, w: WorldDefinition): str
 function finishShift(s: GameState, definition: BusinessDefinition, mission: BusinessMission, hooks: BusinessHooks): void {
   const run = s.businesses.active!;
   recordBusinessVehicleDamage(s);
+  const unavailable = paymentReason(s, run, mission);
+  if (unavailable) { hooks.emit('mission', 'business_blocked', { text: unavailable, ref: definition.id }); return; }
   const record = s.businesses.records[definition.id], serial = run.repeat ? record.repeats : record.chapter;
   const baseKey = businessRewardKey('job', definition.id, mission.id, serial);
   if (!hooks.reward(baseKey, mission.payout)) return;
@@ -233,11 +279,13 @@ function finishShift(s: GameState, definition: BusinessDefinition, mission: Busi
   if (run.repeat) record.repeats++; else record.chapter++;
   record.totalEarned += amount; s.stats.completedJobs++;
   const car = companyCar(s); if (car) { car.role = 'parked'; car.siren = false; }
+  releaseCustomer(s, run);
   s.businesses.active = null; s.businesses.trackedId = definition.id;
   const milestone = !run.repeat && record.chapter === 1 ? ' Open shifts are now available.'
     : !run.repeat && record.chapter === 3 ? ' Business income has started at half rate.'
       : !run.repeat && record.chapter === definition.missions.length ? ' Business income is now at full rate.' : '';
-  receipt(s, hooks, 'business_completed', `${mission.title} complete · $${amount}${amount > mission.payout ? ' including service bonus' : ''}. ${mission.completion}${milestone}`, definition.id, amount);
+  const finalHandoff = mission.steps[run.step].completion;
+  receipt(s, hooks, 'business_completed', `${mission.title} complete · $${amount}${amount > mission.payout ? ' including service bonus' : ''}. ${finalHandoff ? finalHandoff + ' ' : ''}${mission.completion}${milestone}`, definition.id, amount);
 }
 
 export function interactBusiness(s: GameState, w: WorldDefinition, hooks: BusinessHooks): boolean {
@@ -254,14 +302,11 @@ export function interactBusiness(s: GameState, w: WorldDefinition, hooks: Busine
     else {
       run.step++; run.dwell = 0;
       const next = mission.steps[run.step];
-      const sameCustomer = customerStep(run, step) && customerStep(run, next)
-        && step.action === 'inspect' && next.action === 'repair'
-        && step.position.x === next.position.x && step.position.z === next.position.z
-        && (step.customerModelId ?? 'mica-lx') === (next.customerModelId ?? 'mica-lx');
-      if (!sameCustomer) run.serviceVehicleId = null;
+      const sameCustomer = customerStep(run, step) && customerStep(run, next) && sameCustomerSteps(step, next);
+      if (!sameCustomer) releaseCustomer(s, run);
       const confirmation = { pickup: 'Passenger aboard.', dropoff: 'Passenger dropped off.', load: 'Load collected.', deliver: 'Delivery signed for.',
         inspect: 'Inspection finished.', repair: 'Customer vehicle repaired.', return: 'Vehicle returned.' }[step.action];
-      receipt(s, hooks, 'business_handoff', `${definition.contact}: ${confirmation} ${mission.steps[run.step].message}`, definition.id);
+      receipt(s, hooks, 'business_handoff', `${definition.contact}: ${step.completion ?? confirmation} ${mission.steps[run.step].message}`, definition.id);
     }
     return true;
   }
@@ -270,7 +315,7 @@ export function interactBusiness(s: GameState, w: WorldDefinition, hooks: Busine
   hooks.emit('mission', 'business_open', { ref: definition.id, text: definition.name }); return true;
 }
 
-function suspendShift(s: GameState, hooks: BusinessHooks, reason: string): void {
+export function suspendBusinessShift(s: GameState, hooks: BusinessHooks, reason: string): void {
   const run = s.businesses.active; if (!run || run.suspended) return;
   const car = companyCar(s); run.lastHealth = car?.health ?? 0; run.dwell = 0; run.suspended = true;
   run.damageTaken = Math.max(100, run.damageTaken);
@@ -303,16 +348,21 @@ export function stepBusinessIncome(s: GameState, dt: number, hooks: BusinessHook
 
 export function stepBusinesses(s: GameState, dt: number, w: WorldDefinition, hooks: BusinessHooks): void {
   if (!Number.isFinite(dt) || dt <= 0 || s.recoveryTimer > 0 || s.player.health <= 0) return;
+  retireCustomerVehicles(s);
   const run = s.businesses.active;
   if (!run || run.suspended) return;
   const mission = missionFor(run), step = mission?.steps[run.step]; if (!mission || !step) return;
   recordBusinessVehicleDamage(s);
   const car = companyCar(s);
-  if (!car || car.health <= 0) { suspendShift(s, hooks, 'The company vehicle is disabled.'); return; }
+  if (!car || car.health <= 0) { suspendBusinessShift(s, hooks, 'The company vehicle is disabled.'); return; }
   run.elapsed = Math.min(100_000_000, run.elapsed + dt);
   ensureCustomer(s, run, step, hooks);
   const customer = serviceCar(s, run);
-  if (customerStep(run, step) && customer && customer.health <= 0) { suspendShift(s, hooks, 'Dispatch has paused the call after the customer vehicle was wrecked.'); return; }
+  if (customerStep(run, step) && customer && customer.health <= 0) { suspendBusinessShift(s, hooks, 'Dispatch has paused the call after the customer vehicle was wrecked.'); return; }
+  if (step.event && run.announcedStep !== run.step && gap(position(s), stepTarget(s, run, step)) <= 45) {
+    run.announcedStep = run.step;
+    receipt(s, hooks, 'business_arrival', `${step.event.title} · ${step.event.detail}`, run.businessId);
+  }
   run.dwell = handoffReason(s, w, run, step) === null ? Math.min(step.holdSeconds ?? 0, run.dwell + dt) : 0;
 }
 
@@ -326,10 +376,11 @@ export function businessObjective(s: GameState, w: WorldDefinition): Objective |
       target: { ...definition.desk }, label: 'FREE REPLACEMENT · CURRENT STOP SAVED', progress: run.step / mission.steps.length };
     const car = companyCar(s), target = stepTarget(s, run, step), wrongCar = s.player.vehicleId !== run.vehicleId;
     const needsCar = wrongCar && (!step.onFoot || !car || gap(car, target) > 14);
-    const reason = handoffReason(s, w, run, step), remaining = Math.max(0, (step.holdSeconds ?? 0) - run.dwell);
+    const reason = handoffReason(s, w, run, step) ?? paymentReason(s, run, mission), remaining = Math.max(0, (step.holdSeconds ?? 0) - run.dwell);
+    const handoffLabel = handoffText(step);
     const instructions = reason ?? (remaining > .01
       ? `${step.action === 'repair' ? 'Stay beside the customer car' : step.onFoot ? 'Stand still for the handoff' : 'Remain parked'} · ${Math.ceil(remaining)}s, then press E.`
-      : `${handoffText(step)}. Press E.`);
+      : `${handoffLabel}${/[.!?]$/.test(handoffLabel) ? '' : '.'} Press E.`);
     const missedBonus = run.elapsed > mission.parSeconds || run.damageTaken > mission.cleanDamage;
     const record = s.businesses.records[definition.id];
     return { business: definition.id, title: mission.title, detail: instructions + (missedBonus ? ' The base payment remains available.' : ''),
