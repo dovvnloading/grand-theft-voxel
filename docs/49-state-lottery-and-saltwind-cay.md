@@ -10,7 +10,7 @@ The feature belongs to Vesper Bay: printed receipts, worn counters, a bureaucrat
 
 The State Lottery Commission's terminal contract is caught in a procurement-fraud case. A court injunction suspends sales during an independent audit. Shops stay open, carry explanatory notices, and allow players to inspect the prize rules. Terminals cannot charge or issue tickets during the suspension.
 
-Completing **A Bad Investment**, the existing Act I finale (`rewardLedger.includes('m06_pay')`), authorizes recertified sales. A one-time Commission bulletin announces the reopening. This puts access after the prologue and substantial Act I progression; money, elapsed time, side jobs, or a chapter preview alone cannot unlock tickets. Both leads share the wallet and allowance. Main-story work remains the dependable source of income.
+Completing **A Bad Investment**, the existing Act I finale (`rewardLedger.includes('m06_pay')`), authorizes recertified sales. A one-time Commission bulletin announces the reopening. This puts access after the prologue and substantial Act I progression; money, elapsed time, side jobs, or early free-roam previews alone cannot unlock tickets. Authored later-act chapter saves retain their seeded campaign milestones and can use the lottery. Both leads share the wallet and allowance. Main-story work remains the dependable source of income.
 
 ## Products and exact odds
 

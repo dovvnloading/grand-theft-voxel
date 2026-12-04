@@ -233,6 +233,7 @@ export function stepRareDirector(s: GameState, input: GameInput, dt: number, w: 
 export function rememberRareWreck(s: GameState, car: VehicleState): void {
   const owner = activeProtagonist(s);
   if (car.role === 'mission' || car.health >= 85 || car.id.startsWith('rare-') || car.id === 'starter' || car.id === 'crown'
+    || s.lottery.ownedCars.includes(car.id)
     || s.safehouse.garage?.id === car.id || s.protagonists.poses[owner === 'mara' ? 'kian' : 'mara'].vehicleId === car.id) return;
   const damage = s.rare.records.M04?.text[`damage-${car.id}`];
   if (damage !== owner) return;

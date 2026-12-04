@@ -21,6 +21,10 @@ import './clothing.css';
 import './venues.css';
 import './restaurants.css';
 import './holdups.css';
+import './lottery.css';
+import { lotteryRetailer } from './lottery-retailers';
+import { lotteryServiceReason } from './core/venues';
+import { lotteryCommand } from './core/simulation';
 import { holdupStatus } from './core/holdups';
 import { venueById, venueIsLive } from './venues';
 import { venueAccessReason, venueEntryReason, restaurantServiceReason } from './core/venues';
@@ -116,6 +120,7 @@ let activeSavePrefix = restored.prefix;
 let storedHoldupReceipt = '';
 let checkpointSavePending = false;
 let storedNutrition = '';
+let storedLottery = '';
 let storedInventoryRevision = 0, storedStreetRevision = 0, storedSupplyTime = 0, inventorySaveAt = 0, storedRareRevision = 0, storedAnimalRevision = 0;
 let storedBusinessRevision = 0, storedBusinessTime = 0, storedWardrobeRevision = 0;
 let availableWeapons: WeaponId[] = [];
@@ -233,15 +238,16 @@ function startAudio(): void {
 function questSuccessSound(delay = 0): void {
   if (!audio.theme?.success(delay)) audio.play(settings.music > 0 ? 'interact' : 'complete', delay);
 }
-const BACK_ACTIONS = new Set(['close', 'resume', 'arsenal-close', 'clear-supply', 'store-close', 'clothing-close', 'restaurant-close', 'store-clear-route', 'helipad-clear-route', 'quit']);
+const BACK_ACTIONS = new Set(['close', 'resume', 'arsenal-close', 'clear-supply', 'store-close', 'clothing-close', 'restaurant-close', 'lottery-close', 'store-clear-route', 'helipad-clear-route', 'quit']);
 // In-game buttons with their own sound, or none.
-const QUIET_ACTIONS = new Set(['radio', 'skip-line', 'weapon-slot', 'reload', 'cabinet-store', 'cabinet-take', 'store-buy', 'store-ammo', 'store-fill', 'store-equip', 'store-armor', 'store-health', 'clothing-buy', 'clothing-equip', 'restaurant-buy']);
+const QUIET_ACTIONS = new Set(['radio', 'skip-line', 'weapon-slot', 'reload', 'cabinet-store', 'cabinet-take', 'store-buy', 'store-ammo', 'store-fill', 'store-equip', 'store-armor', 'store-health', 'clothing-buy', 'clothing-equip', 'restaurant-buy', 'lottery-buy', 'lottery-reveal', 'lottery-claim']);
 
 function holdupReceipt(): string { return JSON.stringify(state.checkpoint.holdups ?? null); }
 
 function resumeInventory(loaded = false): void {
   if (loaded) storedHoldupReceipt = holdupReceipt();
   if (loaded) storedNutrition = JSON.stringify(state.nutrition);
+  if (loaded) storedLottery = JSON.stringify(state.lottery);
   storedInventoryRevision = state.arsenal.inventoryRevision;
   storedStreetRevision = state.street.revision;
   if (loaded) storedAnimalRevision = state.animals.revision;
@@ -260,7 +266,7 @@ function businessIncomeRunning(): boolean {
 function inventoryNeedsSave(): boolean {
   if (checkpointSavePending) return true;
   if (state.yard) return false;
-  return JSON.stringify(state.nutrition) !== storedNutrition || state.animals.revision !== storedAnimalRevision ||
+  return JSON.stringify(state.lottery) !== storedLottery || JSON.stringify(state.nutrition) !== storedNutrition || state.animals.revision !== storedAnimalRevision ||
     holdupReceipt() !== storedHoldupReceipt || !!activeVehicle(state)?.flight && !checkpointTravelReason(state) ||
     state.racing.active !== null || state.racing.meet !== null || state.businesses.active !== null || state.businesses.revision !== storedBusinessRevision || state.time > storedBusinessTime && businessIncomeRunning() ||
     state.rare.active !== null || state.rare.revision !== storedRareRevision || state.wardrobe.revision !== storedWardrobeRevision || state.arsenal.inventoryRevision !== storedInventoryRevision || state.street.revision !== storedStreetRevision ||
@@ -270,12 +276,14 @@ function saveCheckpoint(): boolean {
   if (state.yard && !state.retaliation) return false;
   inventorySaveAt = performance.now();
   try {
-    if (state.racing.active || state.businesses.active || state.rare.active || !checkpointTravelReason(state)) captureCheckpoint(state, WORLD);
+    if (state.lottery.vacation.trip || state.racing.active || state.businesses.active || state.rare.active || !checkpointTravelReason(state)) captureCheckpoint(state, WORLD);
     storeCheckpoint(localStorage, state, WORLD, activeSavePrefix);
     checkpointSavePending = false;
     if (state.retaliation && traceCheckpoints) performance.measure('m11.checkpoint.' + state.retaliation.stage, { start: inventorySaveAt });
     storedHoldupReceipt = holdupReceipt();
     storedNutrition = JSON.stringify(state.nutrition);
+    storedLottery = JSON.stringify(state.lottery);
+    ui.lottery.setPersistenceBlocked(false);
     storedInventoryRevision = state.arsenal.inventoryRevision;
     storedStreetRevision = state.street.revision;
     storedAnimalRevision = state.animals.revision;
@@ -289,6 +297,7 @@ function saveCheckpoint(): boolean {
     return true;
   } catch {
     checkpointSavePending = true;
+    ui.lottery.setPersistenceBlocked(true);
     ui.setSaveStatus('SAVE UNAVAILABLE');
     ui.notify('Your browser could not store this checkpoint. Keep this tab open to retain the session.', 'SAVE NOTICE', 9);
     return false;
@@ -310,7 +319,7 @@ function applySettings(next: Settings): void {
 }
 
 function setArsenal(open: boolean): void {
-  if (open && (!started || ui.screen !== 'game' || state.player.vehicleId || state.safehouse.inside || state.venue || state.recoveryTimer > 0)) return;
+  if (open && (!started || ui.screen !== 'game' || state.player.vehicleId || state.safehouse.inside || state.venue || state.lottery.vacation.trip || state.recoveryTimer > 0)) return;
   input.clear(); accumulator = 0; pendingInteract = false; pendingAttack = false; pendingDodge = false; pendingCommand = false; pendingEquip = undefined;
   pendingReload = false; pendingWeaponCycle = false; pendingWeaponSlot = undefined;
   if (open) { arsenal.open(state); performanceCapture.interrupt(); } else arsenal.close();
@@ -319,6 +328,9 @@ function setArsenal(open: boolean): void {
 }
 
 function screen(next: Screen): void {
+  if (started && state.lottery.vacation.trip && ['armory', 'cabinet', 'businesses', 'weapon-store', 'clothing', 'venues', 'restaurant', 'radio'].includes(next)) {
+    ui.notify('Return to Vesper Bay before using city services.', 'ON HOLIDAY', 5); return;
+  }
   if (started && state.yard && (next === 'map' || next === 'campaign' || next === 'armory' || next === 'businesses' || next === 'weapon-store' || next === 'clothing')) return;
   pendingYardCall = pendingCrewHorn = false;
   if (started && ui.screen === 'game' && next !== 'game' && inventoryNeedsSave()) saveCheckpoint();
@@ -468,6 +480,51 @@ ui.onAction = (action, value) => {
   if (!QUIET_ACTIONS.has(action)) menuSound(BACK_ACTIONS.has(action) ? 'ui-back' : 'ui-select');
 };
 function handleAction(action: string, value?: string): void {
+  if (action === 'lottery') {
+    if (!started || state.yard) return;
+    const retailer = lotteryRetailer(state.venue?.venueId);
+    screen('lottery');
+    ui.lottery.open(state, retailer && !lotteryServiceReason(state, retailer.id) ? retailer.id : '');
+    ui.lottery.setPersistenceBlocked(checkpointSavePending);
+    return;
+  }
+  if (action === 'lottery-locations') {
+    if (!started || state.lottery.vacation.trip) return;
+    screen('venues'); ui.venues.filter('lottery'); ui.venues.directory(state); return;
+  }
+  if (action === 'lottery-ferry') {
+    if (!started || !state.lottery.vacation.vouchers || state.lottery.vacation.trip) return;
+    const routeReason = storeRouteReason(state);
+    if (routeReason) { ui.notify(routeReason.replace(/a store|the store/g, 'the ferry'), 'HOLIDAY ROUTE', 7); return; }
+    ui.routeToHelipad(); ui.storeWaypoint = undefined; ui.locker.waypoint = undefined;
+    state.venueWaypoint = 'saltwind-departure'; state.trackHome = false; state.city.trackedContractId = null;
+    if (state.businesses.trackedId) { state.businesses.trackedId = null; state.businesses.revision++; }
+    screen('game');
+    ui.notify(`${state.venue ? 'Leave the shop, then follow' : 'Follow'} your route to the outdoor ticket window at South Ferry. Park and board on foot.`, 'YOUR SALTWIND HOLIDAY', 9);
+    return;
+  }
+  if (ui.screen === 'lottery' && action.startsWith('lottery-')) {
+    if (action === 'lottery-close') { screen(ui.back()); return; }
+    if (action === 'lottery-product' && value) { ui.lottery.select(value, state); return; }
+    if (action === 'lottery-wallet') { ui.lottery.showWallet(state); return; }
+    if (action === 'lottery-ticket' && value) { ui.lottery.selectTicket(Number(value), state); return; }
+    if (!started || !value || !['lottery-buy', 'lottery-reveal', 'lottery-claim'].includes(action)) return;
+    if (checkpointSavePending && !saveCheckpoint()) {
+      ui.lottery.setPersistenceBlocked(true);
+      ui.lottery.receipt('The previous receipt is still waiting to save. Keep this session open; no further payment was taken.', false);
+      ui.lottery.render(state); return;
+    }
+    const command = action.slice('lottery-'.length) as 'buy' | 'reveal' | 'claim';
+    const result = lotteryCommand(state, WORLD, ui.lottery.retailerId, command, value);
+    const persisted = !result.ok || saveCheckpoint();
+    ui.lottery.setPersistenceBlocked(!persisted || checkpointSavePending);
+    ui.lottery.receipt(result.message + (result.ok && !persisted ? ' This receipt is held in this session while saving retries. Keep the tab open.' : ''), result.ok && persisted, result.ticketId);
+    ui.lottery.render(state);
+    startAudio();
+    if (command === 'reveal' && result.ok) audio.play('interact');
+    else audio.store(result.ok ? 'purchase' : 'decline');
+    return;
+  }
   if (action === 'helipad-clear-route') { ui.routeToHelipad(); screen('game'); return; }
   if (action === 'helipad-route') {
     const pad = HELIPADS.find(site => site.id === value);
@@ -769,6 +826,28 @@ function speakAtDock(cue: RateCue): void {
   ui.queueDialogue([rateLine(cue)],true,cue);
 }
 function handleEvent(event: GameEvent): void {
+  if (event.key === 'lottery_open') {
+    const retailer = lotteryRetailer(event.ref); if (!retailer) return;
+    screen('lottery'); ui.lottery.open(state, retailer.id); ui.lottery.setPersistenceBlocked(checkpointSavePending); return;
+  }
+  if (event.key.startsWith('lottery_')) {
+    if (event.text) ui.notify(event.text, event.key === 'lottery_reopened' ? 'STATE LOTTERY / SALES RESUME' : 'SALTWIND ESCAPES / DRAW RESULTS', 12);
+    saveCheckpoint(); audio.play('interact'); return;
+  }
+  if (event.key.startsWith('vacation_')) {
+    if (event.key === 'vacation_depart' || event.key === 'vacation_return') {
+      input.clear(); pendingAttack = pendingDodge = pendingCommand = pendingInteract = false;
+      pendingReload = false; pendingEquip = undefined; pendingWeaponSlot = undefined; pendingWeaponCycle = false;
+      ui.clearDialogue(); audio.theme?.clear(); carRadio.pause();
+      ui.locker.waypoint = undefined; ui.storeWaypoint = undefined; ui.routeToHelipad();
+      renderer.snapToPlayer(state);
+    }
+    if (event.key !== 'vacation_note') saveCheckpoint();
+    if (event.key === 'vacation_postcard') audio.play('interact');
+    else if (event.key === 'vacation_depart' || event.key === 'vacation_return') audio.play('door');
+    if (event.text) ui.notify(event.text, event.key === 'vacation_return' ? 'VESPER BAY / WELCOME BACK' : 'SALTWIND CAY', 12);
+    return;
+  }
   if (event.key === 'animal_injury') {
     if (event.text) ui.notify(event.text, 'ANIMAL ATTACK', 7);
     return;
@@ -1374,7 +1453,7 @@ function frame(now: number): void {
   pendingAttack ||= !!sampled.attack; pendingDodge ||= !!sampled.dodge; pendingCommand ||= !!sampled.command;
   pendingReload ||= !!sampled.reload; pendingWeaponCycle ||= !!sampled.weaponCycle;
   if (sampled.weaponSlot !== undefined) pendingWeaponSlot = sampled.weaponSlot;
-  const pointerActive = !state.safehouse.inside && !state.venue && input.enabled && !input.controllerActive;
+  const pointerActive = !state.safehouse.inside && !state.venue && !state.lottery.vacation.trip && input.enabled && !input.controllerActive;
   const pointer = pointerActive ? input.aimPointer : null;
   const pointerAiming = input.inVehicle ? input.driveBy
     : weaponInHand(state) !== 'unarmed' || input.aimHeld || pendingAttack;
@@ -1458,7 +1537,7 @@ function frame(now: number): void {
       (state.businesses.active !== null && state.time - storedBusinessTime >= 5 && now - inventorySaveAt >= 5000) ||
       (businessIncomeRunning() && state.time - storedBusinessTime >= 30 && now - inventorySaveAt >= 30000) ||
       (activeVehicle(state)?.flight && !checkpointTravelReason(state) && now - inventorySaveAt >= 30000) ||
-      (now - inventorySaveAt >= 30000 && JSON.stringify(state.nutrition) !== storedNutrition)) saveCheckpoint();
+      (now - inventorySaveAt >= 30000 && (JSON.stringify(state.nutrition) !== storedNutrition || JSON.stringify(state.lottery) !== storedLottery))) saveCheckpoint();
     if (!state.yard && !paused && !completionPending && !ui.dialogueBusy && canReceiveHomeCall(state)) {
       homeQuietTime += dt;
       if (homeQuietTime >= 2.5) deliverHomeCall(state, WORLD);
@@ -1483,7 +1562,7 @@ function frame(now: number): void {
   if(started && !paused && current.player.x>612)current.county.sheltering=climateLevel(climate,'rain')>.35 || climateLevel(climate,'snow')>.4;
   const audioPaused = paused || !started || document.hidden;
   const broadcast = started ? nightBroadcast(current) : undefined;
-  const scoreActive = !audioPaused && !!audio.theme?.update(dt, themeHeat(current),
+  const scoreActive = !audioPaused && !current.lottery.vacation.trip && !!audio.theme?.update(dt, themeHeat(current),
     ui.dialogueBusy || !!broadcast?.live, current.recoveryTimer > 0);
   audio.setScorePlaying(!started || scoreActive);
   if (!audioPaused) radioPriority = Math.max(0, radioPriority - dt);
@@ -1502,7 +1581,7 @@ function frame(now: number): void {
     / (1 + Math.hypot(lift.x - listener.x, lift.z - listener.z) * .095) : 0;
   const wet = surfaceLevel(climate, current.time, 'wet');
   let puddle = 0;
-  if (!audioPaused && !current.safehouse.inside && !current.venue && wet >= .35) {
+  if (!audioPaused && !current.safehouse.inside && !current.venue && !current.lottery.vacation.trip && wet >= .35) {
     if (vehicle && !vehicle.flight && vehicle.speed > 2) {
       const { width, length } = resolveVehicleModel(vehicle).spec;
       const sine = Math.sin(vehicle.heading), cosine = Math.cos(vehicle.heading);
@@ -1526,14 +1605,15 @@ function frame(now: number): void {
       steering: vehicle.steering, glassStress: vehicle.damage
         ? Math.max(vehicle.damage.front * .85, vehicle.damage.rear * .85, vehicle.damage.left * .95, vehicle.damage.right * .95)
         : (1 - vehicle.health / 100) * .85 } : undefined,
-    vehicleFire: started && !current.safehouse.inside && !current.venue ? nearestVehicleFire(current.vehicles, listener) : undefined,
+    vehicleFire: started && !current.safehouse.inside && !current.venue && !current.lottery.vacation.trip ? nearestVehicleFire(current.vehicles, listener) : undefined,
     // Reload handling follows the simulation clock, so a cancelled reload stays silent.
     combat: current.combat, arsenal: current.arsenal,
-    weaponLock: current.player.health > 0 && !current.recoveryTimer && !current.safehouse.inside && !current.venue
+    weaponLock: current.player.health > 0 && !current.recoveryTimer && !current.safehouse.inside && !current.venue && !current.lottery.vacation.trip
       ? current.arsenal.equipped === 'roman-candle' ? current.arsenal.lock
         : current.arsenal.equipped === 'unarmed' && current.combat.equipped === 'rocket-launcher' ? current.combat.lock : undefined
       : undefined,
-    indoors: !!current.safehouse.inside || !!current.venue,
+    indoors: !!current.safehouse.inside || !!current.venue || !!current.lottery.vacation.trip,
+    vacation: !!current.lottery.vacation.trip,
     venue: current.venue && venueById(current.venue.venueId) ? {
       venue: venueById(current.venue.venueId)!, listener: current.venue,
       live: venueIsLive(venueById(current.venue.venueId)!, current.time), music: settings.music,
@@ -1554,7 +1634,8 @@ function frame(now: number): void {
       canHear: ped => hearsAt(listener, ped, 18, WORLD),
       caption: text => ui.streetCaption(text),
     },
-    ...(current.safehouse.inside || current.venue ? { crowd: [], traffic: [], patrol: undefined, panic: undefined, musician: undefined, emergency: undefined, thunder: 0, snowCover: 0, rain: 0, wind: 0 } : {}),
+    ...(current.safehouse.inside || current.venue || current.lottery.vacation.trip ? { crowd: [], traffic: [], patrol: undefined, panic: undefined, musician: undefined, emergency: undefined, thunder: 0, snowCover: 0, rain: 0, wind: 0 } : {}),
+    ...(current.lottery.vacation.trip ? { x: current.lottery.vacation.trip.x, z: current.lottery.vacation.trip.z, helicopters: [], animals: [], broadcast: undefined, radioOn: false, vehicleFire: undefined, sidewalk: undefined, pursuit: 'clear' as const } : {}),
   });
   renderer.holdYardVisitor = ui.yardVisitorSpeaking;
   // The fitting mirror renders separately; retain the paused city behind it.
