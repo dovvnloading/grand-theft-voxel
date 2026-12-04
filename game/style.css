@@ -123,9 +123,8 @@ a { color: var(--highlight); }
 .notification { position: absolute; top: 19%; left: 50%; transform: translateX(-50%); width: min(460px, calc(100vw - 40px)); padding: 15px 20px; border: 1px solid rgb(var(--accent-rgb) / .25); border-left: 3px solid var(--accent); background: rgb(var(--ink-rgb) / .95); box-shadow: 0 10px 36px rgba(0, 0, 2, .2); }
 .notification > span { display: block; color: var(--accent); font-size: 7px; font-weight: 700; letter-spacing: .18em; margin-bottom: 7px; }
 .notification > strong { display: block; font-size: 13px; line-height: 1.5; font-weight: 500; letter-spacing: .01em; }
-.destination-label { position: absolute; left: 0; top: 0; display: grid; place-items: center; color: var(--highlight); }
+.destination-marker { position: absolute; left: 0; top: 0; display: grid; color: var(--highlight); pointer-events: none; filter: drop-shadow(0 1px 2px var(--ink)); }
 .neighbor-mark { position: absolute; top: 0; left: 0; pointer-events: none; white-space: nowrap; color: #dedee1; background: #1a1a1de8; border-bottom: 2px solid #8e8e91; padding: 3px 6px; font-size: 10px; font-weight: 650; }
-.destination-diamond { font-size: 32px; font-weight: 400; line-height: 1; }
 .map-cluster { position: absolute; left: 28px; bottom: 27px; width: 210px; border: 1px solid rgb(var(--line-rgb) / .23); background: rgb(var(--ink-rgb) / .91); box-shadow: 0 6px 24px rgba(0, 0, 2, .14); }
 .minimap-top, .minimap-bottom { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 0 10px; }
 .minimap-top { height: 29px; border-bottom: 1px solid var(--rule); font-size: 6px; font-weight: 700; letter-spacing: .1em; }

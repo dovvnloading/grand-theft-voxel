@@ -26,7 +26,6 @@ const costumes:Record<string,[number,StreetWardrobe,number]> = {
   Mara:[0xbda16b,'coat',0xc59a7d], Kian:[0x70887e,'overalls',0xc59a7d],
 };
 export const storyCostume=(name:string)=>costumes[name.split(' ')[0]];
-export const nightNameScale = (metresPerPixel:number) => Math.max(1,metresPerPixel * 19 / .58);
 
 type Block = [x: number, y: number, z: number, width: number, height: number, depth: number, color: number, angle?: number];
 const iron = 0x354044, steel = 0x909999, rubber = 0x26292b, paper = 0xd2c7ae;
@@ -168,21 +167,9 @@ function advanceProp(kind: NightPropKind, part: THREE.Group, spent: number, seco
   }
 }
 
-function caption(text: string, color: number) {
-  const canvas = document.createElement('canvas'), ctx = canvas.getContext('2d')!;
-  const name = text.toUpperCase(), font = 'bold 32px Arial';
-  ctx.font = font; canvas.width = Math.ceil(ctx.measureText(name).width) + 32; canvas.height = 53;
-  ctx.fillStyle = 'rgba(18,20,21,.93)'; ctx.fillRect(0, 0, canvas.width, canvas.height);
-  ctx.fillStyle = '#' + color.toString(16).padStart(6, '0'); ctx.fillRect(0, 0, 5, canvas.height);
-  ctx.fillStyle = '#fff2db'; ctx.font = font; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(name, canvas.width / 2 + 2, 28);
-  const map = new THREE.CanvasTexture(canvas); map.colorSpace = THREE.SRGBColorSpace;
-  return new THREE.SpriteMaterial({ map, transparent: true, depthWrite: false, toneMapped: false });
-}
-
 export function createNightProps(scene: THREE.Scene, story = false) {
   const unit = new THREE.BoxGeometry(), painted = new THREE.MeshStandardMaterial({ roughness: .72, metalness: .20 });
   const colors = new THREE.Color(), transform = new THREE.Object3D();
-  const labels = new Map<string, THREE.SpriteMaterial>();
   const root = new THREE.Group(); root.name = story ? 'people-like-us' : 'night-work'; scene.add(root);
   function blocks(pieces: Block[], owner: THREE.Group) {
     if (!pieces.length) return;
@@ -193,7 +180,6 @@ export function createNightProps(scene: THREE.Scene, story = false) {
     });
     mesh.castShadow = mesh.receiveShadow = true; owner.add(mesh);
   }
-  const blank = new THREE.SpriteMaterial();
   function build(kind: NightPropKind, accent: number, id: string, label: string, job: string) {
     const group = new THREE.Group(), moving = new THREE.Group(), model = assemblies(kind, accent);
     if (job === 'dead-air' && id === 'mic') {
@@ -283,8 +269,6 @@ export function createNightProps(scene: THREE.Scene, story = false) {
       }
       group.add(person);
     }
-    const halo = new THREE.Mesh(new THREE.RingGeometry(1.2, 1.33, 4), new THREE.MeshBasicMaterial({ color: accent, transparent: true, opacity: .92, depthWrite: false, toneMapped: false, side: THREE.DoubleSide }));
-    halo.rotation.x = -Math.PI / 2; halo.position.y = .12; group.add(halo);
     const circles: THREE.Mesh<THREE.RingGeometry, THREE.MeshBasicMaterial>[] = [];
     if (job === 'dead-air' && id === 'mic') {
       for (const [radius, color] of [[4.4, 0xe98665], [8, 0x98ccb9]]) {
@@ -292,18 +276,15 @@ export function createNightProps(scene: THREE.Scene, story = false) {
         ring.rotation.x = -Math.PI / 2; ring.position.y = .10; group.add(ring); circles.push(ring);
       }
     }
-    const sign = new THREE.Sprite(blank); sign.center.set(.5, 0); sign.position.set(0, kind === 'shutter' ? 3.1 : kind === 'lamp' || kind === 'press' ? 2.65 : 2.35, 0);
-    group.add(sign); root.add(group);
-    return { group, moving, person, halo, sign, kind, circles, restHeight:model.pivot.y, amount: 0, labelKey: '' };
+    root.add(group);
+    return { group, moving, person, kind, circles, restHeight:model.pivot.y, amount: 0 };
   }
   const live = new Map<string, ReturnType<typeof build>>();
-  const cameraSpace = new THREE.Vector3();
-  const captionRects: { left:number; right:number; top:number; bottom:number }[] = [];
   let sceneId: string | undefined, aftermath = 0;
   function remove(key: string) {
     const prop = live.get(key)!; if (prop.person) disposeModel(prop.person);
     prop.group.traverse(child => { if (child instanceof THREE.InstancedMesh) child.dispose(); });
-    for (const ring of [prop.halo, ...prop.circles]) { ring.geometry.dispose(); ring.material.dispose(); }
+    for (const ring of prop.circles) { ring.geometry.dispose(); ring.material.dispose(); }
     prop.group.removeFromParent(); live.delete(key);
   }
   function clear() {
@@ -314,7 +295,7 @@ export function createNightProps(scene: THREE.Scene, story = false) {
   }
   return {
     clear,
-    update(state: GameState, focus: Vec2, title: boolean, reduced: boolean, dt: number, metresPerPixel: number, camera: THREE.Camera) {
+    update(state: GameState, focus: Vec2, title: boolean, reduced: boolean, dt: number) {
       const chapter = story && !title ? storyView(state) : null;
       const dock = story && !title ? rateView(state) : null;
       const encounter = dock && chapter ? {...dock, props:[...dock.props,...chapter.props]} :
@@ -323,7 +304,6 @@ export function createNightProps(scene: THREE.Scene, story = false) {
         if (!title && sceneId && state.night.completed[sceneId] && live.size && aftermath < 1.85) {
           aftermath += dt;
           for (const prop of live.values()) {
-            prop.sign.visible = prop.halo.visible = false;
             for (const ring of prop.circles) ring.visible = false;
           }
           const opacity = 1 - THREE.MathUtils.smoothstep(aftermath,.65,1.85);
@@ -337,14 +317,6 @@ export function createNightProps(scene: THREE.Scene, story = false) {
       if (sceneId !== encounter.id || aftermath > 0) clear();
       sceneId = encounter.id;
       const visible = new Set<string>();
-      captionRects.length = 0;
-      const plateScale = nightNameScale(metresPerPixel);
-      for (const actor of state.peds) {
-        if (!actor.role.startsWith('incident-') || actor.health <= 0 || actor.mode === 'downed') continue;
-        cameraSpace.set(actor.x,3.2,actor.z).applyMatrix4(camera.matrixWorldInverse);
-        const halfWidth=1.55*plateScale;
-        captionRects.push({left:cameraSpace.x-halfWidth,right:cameraSpace.x+halfWidth,bottom:cameraSpace.y-.24,top:cameraSpace.y+.89+.58*plateScale});
-      }
       const run = state.night.active;
       const stage = run && NIGHT_JOBS.find(job => job.id === run.id)?.stages[run.stage];
       for (const item of encounter.props) {
@@ -371,37 +343,12 @@ export function createNightProps(scene: THREE.Scene, story = false) {
         }
         prop.amount = reduced ? spent : THREE.MathUtils.damp(prop.amount, spent, 9, dt);
         advanceProp(prop.kind, prop.moving, prop.amount, state.time, reduced,prop.restHeight);
-        const action = item.status === 'target' || item.status === 'choice';
-        prop.halo.visible = action; prop.halo.scale.setScalar(item.status === 'choice' ? 1.23 : 1);
-        prop.sign.visible = action && distance < 17;
-        const labelKey = encounter.id + '/' + item.label;
-        if (prop.sign.visible && prop.labelKey !== labelKey) {
-          let mat = labels.get(labelKey); if (!mat) { mat = caption(item.label, encounter.accent); labels.set(labelKey, mat); }
-          prop.sign.material = mat; prop.labelKey = labelKey;
-        }
-        if (prop.sign.visible) {
-          const image = prop.sign.material.map!.image;
-          const height = Math.max(.95, metresPerPixel * 23);
-          const width = image.width / image.height * height;
-          prop.sign.scale.set(width, height, 1);
-          cameraSpace.set(item.x, prop.group.position.y + prop.sign.position.y, item.z).applyMatrix4(camera.matrixWorldInverse);
-          const rect = {left:cameraSpace.x-width/2, right:cameraSpace.x+width/2, bottom:cameraSpace.y, top:cameraSpace.y+height};
-          captionRects.sort((a,b)=>a.bottom-b.bottom);
-          for (const occupied of captionRects) {
-            if (rect.left >= occupied.right || rect.right <= occupied.left || rect.bottom >= occupied.top || rect.top <= occupied.bottom) continue;
-            rect.bottom = occupied.top + metresPerPixel * 2;
-            rect.top = rect.bottom + height;
-          }
-          prop.sign.center.y = (cameraSpace.y - rect.bottom) / height;
-          captionRects.push(rect);
-        }
       }
       for (const key of live.keys()) if (!visible.has(key)) remove(key);
     },
     dispose() {
       for (const key of live.keys()) remove(key);
-      for (const material of labels.values()) { material.map?.dispose(); material.dispose(); }
-      blank.dispose(); unit.dispose(); painted.dispose(); root.removeFromParent();
+      unit.dispose(); painted.dispose(); root.removeFromParent();
     },
   };
 }

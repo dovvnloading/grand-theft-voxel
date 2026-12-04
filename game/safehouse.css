@@ -1,4 +1,4 @@
-.hud.at-home .wanted,.hud.at-home .map-cluster,.hud.at-home .vehicle-cluster,.hud.at-home .objective-panel,.hud.at-home #destination-label,.hud.at-home #encounter-panel,.hud.at-home .touch-foot-actions,.hud.at-home #driving-hint,.hud.at-home #forecast{display:none}
+.hud.at-home .wanted,.hud.at-home .map-cluster,.hud.at-home .vehicle-cluster,.hud.at-home .objective-panel,.hud.at-home #destination-marker,.hud.at-home #encounter-panel,.hud.at-home .touch-foot-actions,.hud.at-home #driving-hint,.hud.at-home #forecast{display:none}
 .hud.at-home .location-lockup .tiny-logo{color:#cbcbce}
 .hud.at-home .bottom-center{left:50%;width:min(440px,82vw);max-width:none;transform:translateX(-50%)}
 .cabinet-panel{width:min(790px,92vw);max-height:88dvh;display:flex;flex-direction:column}

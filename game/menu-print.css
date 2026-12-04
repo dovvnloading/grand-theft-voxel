@@ -185,7 +185,7 @@
 .book-page .range-setting output, .shift-label { color: #82263b; }
 .shift-menu .campaign-next { border-left-color: #a9364e; }
 .objective-panel { border-top-color: #ed637f; }
-.objective-pin, .destination-diamond { color: #ff98af; }
+.objective-pin { color: #ff98af; }
 .title-screen button:focus-visible, .modal button:focus-visible, .arsenal-dialog button:focus-visible { outline: 2px solid #f58ba1; outline-offset: 2px; }
 
 .modal-backdrop, .arsenal-backdrop { backdrop-filter: grayscale(1) blur(12px); }
