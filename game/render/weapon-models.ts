@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { type WeaponId } from '../arsenal';
 import { engravedMark } from './weapon-engraving';
+import type { ArsenalWeaponPose } from './weapon-presentation';
 
 // Props use a common art space, facing +X. Each silhouette is authored from solid, beveled profiles.
 type Point = readonly [number, number];
@@ -80,12 +81,24 @@ function propMaterial(id: Finish): THREE.MeshStandardMaterial {
 
 class Casting {
   private parts = new Map<Finish, THREE.BufferGeometry[]>();
-  private labels: THREE.Mesh[] = [];
+  private labels: { mesh: THREE.Mesh; joint: number }[] = [];
+  private joints: { name: string; pivot: V3 }[] = [];
+  private activeJoint = 0;
+  joint(name: string, pivot: V3 = [0, 0, 0]): void {
+    let index = this.joints.findIndex(joint => joint.name === name);
+    if (index < 0) { index = this.joints.length; this.joints.push({ name, pivot }); }
+    this.activeJoint = index + 1;
+  }
+  fixed(): void { this.activeJoint = 0; }
   add(material: Finish, geometry: THREE.BufferGeometry): void {
     const geo = geometry.index ? geometry.toNonIndexed() : geometry;
     if (geo !== geometry) geometry.dispose();
     if (!geo.hasAttribute('lipWear'))
       geo.setAttribute('lipWear', new THREE.Float32BufferAttribute(new Float32Array(geo.getAttribute('position').count), 1));
+    const count = geo.getAttribute('position').count, joints = new Uint16Array(count * 4), weights = new Float32Array(count * 4);
+    for (let i = 0; i < count * 4; i += 4) { joints[i] = this.activeJoint; weights[i] = 1; }
+    geo.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(joints, 4));
+    geo.setAttribute('skinWeight', new THREE.Float32BufferAttribute(weights, 4));
     if (!this.parts.has(material)) this.parts.set(material, []);
     this.parts.get(material)!.push(geo);
   }
@@ -251,21 +264,34 @@ class Casting {
       const plate = new THREE.Mesh(new THREE.PlaneGeometry(w, h), material);
       plate.position.set(x, y, side * z);
       plate.rotation.y = side > 0 ? tilt : Math.PI - tilt;
-      this.labels.push(plate);
+      this.labels.push({ mesh: plate, joint: this.activeJoint });
     }
   }
   finish(id: WeaponId): THREE.Group {
     const g = new THREE.Group();
     g.name = id;
-    for (const [mat, geos] of this.parts) {
-      const merged = mergeGeometries(geos);
-      geos.forEach((geo) => geo.dispose());
-      const m = new THREE.Mesh(merged, propMaterial(mat));
-      m.castShadow = true;
-      m.receiveShadow = true;
-      g.add(m);
+    const root = new THREE.Bone(); root.name = 'arsenal-root'; g.add(root);
+    const bones = [root], rig = new Map<string, THREE.Bone>();
+    for (const joint of this.joints) {
+      const bone = new THREE.Bone(); bone.name = `arsenal-${joint.name}`; bone.position.set(...joint.pivot);
+      bone.userData.rest = bone.position.clone(); root.add(bone); bones.push(bone); rig.set(joint.name, bone);
     }
-    g.add(...this.labels);
+    g.updateMatrixWorld(true);
+    const skeleton = new THREE.Skeleton(bones);
+    for (const [mat, geos] of this.parts) {
+      const merged = mergeGeometries(geos)!;
+      geos.forEach((geo) => geo.dispose());
+      const m = new THREE.SkinnedMesh(merged, propMaterial(mat));
+      m.castShadow = true; m.receiveShadow = true;
+      g.add(m); m.bind(skeleton);
+      merged.computeBoundingSphere();
+      if (merged.boundingSphere) { m.boundingSphere = merged.boundingSphere.clone(); m.boundingSphere.radius += 1.8; }
+    }
+    for (const label of this.labels) {
+      const parent = bones[label.joint]; label.mesh.position.sub(parent.position); parent.add(label.mesh);
+    }
+    g.userData.arsenalRig = rig;
+    const shell = rig.get('shell'); if (shell) shell.scale.setScalar(0);
     return g;
   }
 }
@@ -358,6 +384,7 @@ function kingfisher(k: Casting): void {
     'dark',
   );
   // The top of the slide steps down around an exposed section of burnished metal.
+  k.joint('mechanism');
   k.plate(
     [
       [-1.04, 0.17],
@@ -374,11 +401,14 @@ function kingfisher(k: Casting): void {
     0.48,
     'blue',
   );
+  k.fixed();
   k.shaft(-0.25, 0.31, 0.32, 0, 0.135, 'steel');
+  k.joint('mechanism');
   for (const side of [-1, 1]) k.block(1.185, 0.304, side * 0.187, 0.24, 0.24, 0.09, 'blue', 0.013);
   k.block(1.185, 0.427, 0, 0.24, 0.075, 0.4, 'blue', 0.014);
   k.block(1.185, 0.197, 0, 0.24, 0.073, 0.41, 'blue', 0.014);
   k.muzzleFace(1.307, 0.311, 0.236, 0.162, 0.106);
+  k.fixed();
   k.bore(1.102, 1.32, 0.311, 0, 0.11, 0.084, 'steel');
   k.shaft(1.123, 1.176, 0.087, 0, 0.048, 'dark');
   k.plate(
@@ -409,6 +439,7 @@ function kingfisher(k: Casting): void {
     'steel',
   );
   for (const side of [-1, 1]) {
+    k.joint('mechanism');
     for (let i = 0; i < 6; i++)
       k.rod([-0.94 + i * 0.069, 0.21, side * 0.248], [-0.86 + i * 0.069, 0.398, side * 0.248], 0.013, 'dark', 0.013, 5);
     k.block(0.64, 0.183, side * 0.237, 0.79, 0.026, 0.023, 'steel', 0.004);
@@ -417,6 +448,10 @@ function kingfisher(k: Casting): void {
   k.block(1.07, 0.494, 0, 0.102, 0.085, 0.07, 'steel');
 
   k.mark('kingfisher', 0.55, 0.319, 0.246, 0.61, 0.15);
+  k.joint('magazine');
+  k.block(-.82, -.82, 0, .37, .42, .27, 'blue');
+  k.block(-.82, -1.075, 0, .54, .065, .42, 'steel');
+  k.fixed();
 }
 
 function switchback(k: Casting): void {
@@ -438,6 +473,7 @@ function switchback(k: Casting): void {
     'graphite',
   );
   k.block(-0.04, 0.514, 0, 1.99, 0.073, 0.34, 'dark');
+  k.joint('magazine');
   k.plate(
     [
       [0.36, -0.09],
@@ -460,12 +496,15 @@ function switchback(k: Casting): void {
     0.355,
     'rubber',
   );
+  k.fixed();
   for (const s of [-1, 1]) {
     k.rod([-0.85, 0.31, s * 0.195], [-1.94, 0.26, s * 0.245], 0.048, 'steel');
     k.rod([-1.94, 0.26, s * 0.245], [-2.02, -0.39, s * 0.245], 0.06, 'rubber');
     k.rod([-2.02, -0.39, s * 0.245], [-1.04, 0.04, s * 0.2], 0.049, 'dark');
     k.rod([-0.9, 0.12, s * 0.246], [-0.02, 0.12, s * 0.246], 0.022, 'steel', 0.022, 7);
+    k.joint('magazine');
     k.rod([0.53, -0.25, s * 0.163], [0.61, -0.88, s * 0.163], 0.017, 'dark', 0.017, 5);
+    k.fixed();
   }
   k.block(-1.975, -0.13, 0, 0.114, 0.38, 0.57, 'rubber');
   k.shaft(1.09, 1.62, 0.23, 0, 0.187, 'blue');
@@ -474,8 +513,10 @@ function switchback(k: Casting): void {
   k.block(-0.76, 0.57, 0, 0.17, 0.12, 0.27, 'dark');
   k.block(0.91, 0.57, 0, 0.1, 0.14, 0.17, 'dark');
   k.block(-0.31, 0.39, 0.251, 0.67, 0.115, 0.026, 'dark', 0.017);
+  k.joint('mechanism');
   k.block(-0.2, 0.39, 0.272, 0.31, 0.047, 0.038, 'steel', 0.009);
   k.rod([-0.28, 0.4, 0.27], [-0.34, 0.46, 0.385], 0.034, 'dark', 0.05, 8);
+  k.fixed();
   k.stud(-0.8, 0.36, 0.247, 0.041, 'steel');
   k.stud(0.82, 0.09, 0.247, 0.034, 'steel');
   k.mark('switchback', 0.19, 0.31, 0.247, 0.52, 0.19);
@@ -528,11 +569,14 @@ function coachlight(k: Casting): void {
   );
   guard(k, -0.71, -0.12, 0.76, 0.3);
   for (const s of [-1, 1]) {
+    k.joint('mechanism', [.1, .1, 0]);
     k.shaft(0.1, 2.38, 0.25, 0.164 * s, 0.168, 'blue', 0.143, 18);
     k.bore(2.36, 2.7, 0.25, 0.164 * s, 0.144, 0.113, 'blue');
+    k.fixed();
     k.rod([-1.36, -0.08, s * 0.266], [-1.44, 0.105, s * 0.266], 0.026, 'leather', 0.026, 6);
     k.rod([-1.43, -0.11, s * 0.266], [-1.51, 0.125, s * 0.266], 0.026, 'leather', 0.026, 6);
   }
+  k.joint('mechanism', [.1, .1, 0]);
   k.block(1.36, 0.383, 0, 2.61, 0.035, 0.082, 'dark', 0.006);
   k.plate(
     [
@@ -551,9 +595,12 @@ function coachlight(k: Casting): void {
   for (const s of [-1, 1])
     for (let i = 0; i < 7; i++)
       k.rod([0.74 + i * 0.102, -0.091, s * 0.283], [0.83 + i * 0.102, 0.046, s * 0.283], 0.009, 'leather', 0.009, 5);
+  k.fixed();
   k.stud(-0.66, 0.084, 0.317, 0.057, 'dark');
   k.stud(0.126, 0.087, 0.314, 0.072, 'dark');
+  k.joint('mechanism', [.1, .1, 0]);
   k.block(2.53, 0.404, 0, 0.07, 0.052, 0.055, 'brass', 0.008);
+  k.fixed();
   k.plate(
     [
       [-0.71, 0.269],
@@ -572,6 +619,9 @@ function coachlight(k: Casting): void {
     k.rod([-0.46, 0.24, side * 0.32], [-0.03, 0.235, side * 0.32], 0.009, 'silver', 0.009, 5);
   }
   k.mark('coachlight', -0.26, 0.091, 0.317, 0.56, 0.21);
+  k.joint('shell');
+  for (const z of [-.164, .164]) { k.shaft(-.34, .06, .25, z, .107, 'brass'); k.shaft(-.39, -.32, .25, z, .116, 'silver'); }
+  k.fixed();
 }
 
 function relay(k: Casting): void {
@@ -609,9 +659,11 @@ function relay(k: Casting): void {
     k.rod([-0.41, 0.23, s * 0.365], [0.02, 0.65, s * 0.37], 0.037, 'copper');
     k.rod([0.02, 0.65, s * 0.37], [1.35, 0.65, s * 0.27], 0.043, 'steel');
     k.rod([1.35, 0.65, s * 0.27], [1.68, 0.4, s * 0.23], 0.045, 'steel');
+    k.joint(s < 0 ? 'coil-left' : 'coil-right');
     k.shaft(0.51, 1.65, 0.23, s * 0.223, 0.112, 'copper', 0.089);
     for (let i = 0; i < 6; i++) k.shaft(0.63 + i * 0.142, 0.706 + i * 0.142, 0.23, s * 0.223, 0.173, 'ceramic', 0.144, 12);
     k.shaft(1.48, 1.86, 0.23, s * 0.223, 0.092, 'steel', 0.051);
+    k.fixed();
     k.rod([-0.39, -0.06, s * 0.35], [-0.22, -0.55, s * 0.35], 0.057, 'rubber');
     k.rod([-0.22, -0.55, s * 0.35], [0.52, -0.32, s * 0.31], 0.057, 'rubber');
     k.rod([0.52, -0.32, s * 0.31], [0.7, -0.02, s * 0.265], 0.057, 'rubber');
@@ -621,6 +673,10 @@ function relay(k: Casting): void {
   k.rod([0.14, 0.09, 0.441], [0.21, 0.18, 0.441], 0.012, 'ink', 0.007, 6);
   k.block(-1.51, 0.685, 0, 0.21, 0.1, 0.57, 'rubber');
   k.stud(-1.39, 0.39, 0.418, 0.028, 'steel');
+  k.joint('magazine');
+  k.block(-.16, -.28, 0, .58, .31, .45, 'ceramic');
+  k.block(-.16, -.46, 0, .61, .06, .48, 'copper');
+  k.fixed();
 }
 
 function deadLetter(k: Casting): void {
@@ -649,7 +705,9 @@ function deadLetter(k: Casting): void {
       radius = i % 4 === 0 ? r : r * 0.922;
     teeth.push([cx + Math.cos(a) * radius, cy + Math.sin(a) * radius]);
   }
+  k.joint('rotor', [.8, .14, .045]);
   k.plate(teeth, 0.097, 'steel', 0.045, 0.007);
+  k.fixed();
   const cover: Point[] = [[cx - r - 0.05, cy - 0.04]];
   for (let i = 0; i <= 14; i++) {
     const a = Math.PI - (i * Math.PI) / 14;
@@ -678,14 +736,18 @@ function deadLetter(k: Casting): void {
   k.rod([-0.1, 0.92, -0.25], [0.18, 0.49, -0.12], 0.054, 'steel');
   k.stud(-1.32, 0.17, 0.377, 0.071, 'steel');
   k.mark('dead-letter', 0.73, 0.65, 0.284, 0.54, 0.2);
+  k.joint('magazine'); k.block(-1.08, .16, -.43, .68, .42, .14, 'olive');
+  k.hoop([-1.08, .16, -.51], .13, .026, 'steel'); k.fixed();
 }
 
 function romanCandle(k: Casting): void {
   k.shaft(-1.97, 2.08, 0.27, 0, 0.376, 'olive', 0.37, 20);
   k.bore(1.98, 2.28, 0.27, 0, 0.416, 0.305, 'dark');
   k.hoop([2.27, 0.27, 0], 0.367, 0.042, 'rubber', 'x', 24);
+  k.joint('mechanism', [-1.96, .27, .32]);
   k.bore(-2.18, -1.96, 0.27, 0, 0.405, 0.313, 'rubber');
   k.hoop([-2.17, 0.27, 0], 0.359, 0.053, 'rubber', 'x', 20);
+  k.fixed();
   for (const x of [-1.62, -0.12, 1.57]) {
     k.shaft(x, x + 0.073, 0.27, 0, 0.399, 'dark', 0.399, 16);
   }
@@ -751,6 +813,14 @@ function romanCandle(k: Casting): void {
     0.376,
   );
   k.mark('roman-candle', 0.68, 0.29, 0.389, 0.72, 0.24);
+  // Reload round stays concealed in the tube until the breech is opened.
+  k.joint('magazine');
+  k.shaft(-1.9, -.78, .27, 0, .23, 'olive'); k.shaft(-.78, -.45, .27, 0, .23, 'steel', .03);
+  k.shaft(-1.94, -1.84, .27, 0, .25, 'steel'); k.fixed();
+  // Compact optical tracker above the tube, readable from gameplay zoom.
+  k.block(.42, .75, -.36, .75, .24, .27, 'dark');
+  k.bore(.65, .85, .75, -.36, .12, .087, 'steel');
+  k.block(-.01, .73, -.36, .08, .18, .21, 'steel');
 }
 
 function depthBell(k: Casting): void {
@@ -803,7 +873,9 @@ function depthBell(k: Casting): void {
     -0.08,
     0.022,
   );
+  k.joint('mechanism', [-.3, .51, .31]);
   k.block(-0.014, 0.51, 0.31, 0.58, 0.07, 0.14, 'rubber', 0.01);
+  k.fixed();
   k.stud(-0.6, 0.27, 0.539, 0.04, 'steel');
   k.stud(0.48, 0.26, 0.539, 0.04, 'steel');
   for (const x of [-0.32, -0.08, 0.16]) k.block(x, -0.348, 0.493, 0.138, 0.034, 0.045, 'olive', 0.007);
@@ -845,10 +917,14 @@ function eventide(k: Casting): void {
     0.84,
     'rubber',
   );
+  k.joint('mechanism');
   k.shaft(0.81, 1.59, 0.12, 0, 0.408, 'dark', 0.432, 12);
   k.bore(1.49, 1.83, 0.12, 0, 0.472, 0.31, 'steel');
   k.hoop([1.76, 0.12, 0], 0.432, 0.047, 'dark', 'x', 16);
+  k.fixed();
+  k.joint('magazine');
   for (let i = 0; i < 7; i++) k.block(-0.33 + i * 0.162, 0.105, 0, 0.056, 0.79, 0.875, 'dark', 0.015);
+  k.fixed();
   for (const s of [-1, 1]) {
     k.rod([-0.27, -0.39, s * 0.24], [0.08, -0.73, s * 0.27], 0.052, 'steel');
     k.rod([0.08, -0.73, s * 0.27], [0.66, -0.73, s * 0.27], 0.069, 'rubber');
@@ -889,14 +965,58 @@ export function createWeaponModel(id: WeaponId): THREE.Group {
   designs[id](k);
   return k.finish(id);
 }
+/** Articulate the real rigid parts; the shared palette stays at the original draw-call count. */
+export function poseArsenalWeapon(group: THREE.Group, pose: ArsenalWeaponPose): void {
+  const rig = group.userData.arsenalRig as Map<string, THREE.Bone> | undefined;
+  if (!rig || pose.weapon === 'unarmed' || group.name !== pose.weapon) return;
+  for (const bone of rig.values()) {
+    bone.position.copy(bone.userData.rest as THREE.Vector3);
+    bone.rotation.set(0, 0, 0); bone.scale.setScalar(1);
+  }
+  const mechanism = rig.get('mechanism'), magazine = rig.get('magazine'), shell = rig.get('shell');
+  if (shell) shell.scale.setScalar(pose.shell > 0 ? 1 : 0);
+  if (magazine) { magazine.position.y -= pose.magazine * .80; magazine.rotation.z = pose.magazine * -.12; }
+  if (pose.weapon === 'kingfisher' || pose.weapon === 'switchback') {
+    if (mechanism) mechanism.position.x -= Math.max(pose.cycle, pose.chamber) * (pose.weapon === 'kingfisher' ? .27 : .23);
+  } else if (pose.weapon === 'coachlight') {
+    if (mechanism) mechanism.rotation.z = -pose.open * .48;
+    if (shell) {
+      shell.position.set(-(1 - pose.shell) * .63, -.12 * pose.open, 0);
+      shell.rotation.z = -pose.open * .48;
+    }
+  } else if (pose.weapon === 'relay') {
+    for (const [name, side] of [['coil-left', -1], ['coil-right', 1]] as const) {
+      const coil = rig.get(name); if (!coil) continue;
+      coil.position.z += side * (pose.cycle * .085 + pose.open * .065);
+      coil.position.x -= pose.cycle * .10;
+    }
+  } else if (pose.weapon === 'dead-letter') {
+    const rotor = rig.get('rotor'); if (rotor) rotor.rotation.z = -pose.spin;
+    if (magazine) { magazine.position.set(-pose.magazine * .16, 0, -pose.magazine * .65); magazine.rotation.set(0, pose.magazine * .2, 0); }
+  } else if (pose.weapon === 'roman-candle') {
+    if (mechanism) mechanism.rotation.y = -pose.open * 1.15;
+    if (magazine) { magazine.position.set(-pose.magazine * 1.45, -pose.magazine * .11, 0); magazine.rotation.set(0, 0, pose.magazine * .07); }
+  } else if (pose.weapon === 'depth-charge') {
+    if (mechanism) mechanism.rotation.z = -.55 * Math.max(pose.cycle, pose.chamber);
+  } else if (pose.weapon === 'eventide') {
+    if (mechanism) { mechanism.position.x -= pose.cycle * .19; mechanism.rotation.x = pose.cycle * .14; }
+    if (magazine) { magazine.position.y -= pose.magazine * .30; magazine.rotation.z = pose.magazine * -.18; }
+  }
+}
+const disposedWeapons = new WeakSet<THREE.Group>();
 export function disposeWeaponModel(group: THREE.Group): void {
+  if (disposedWeapons.has(group)) return;
+  disposedWeapons.add(group);
+  const skeletons = new Set<THREE.Skeleton>();
   const materials = new Set<THREE.MeshStandardMaterial>();
   group.traverse((o) => {
     if (o instanceof THREE.Mesh) {
       o.geometry.dispose();
-      materials.add(o.material);
+      if (o instanceof THREE.SkinnedMesh) skeletons.add(o.skeleton);
+      for (const material of Array.isArray(o.material) ? o.material : [o.material]) materials.add(material);
     }
   });
+  skeletons.forEach(skeleton => skeleton.dispose());
   materials.forEach((m) => {
     m.map?.dispose();
     m.dispose();

@@ -2158,7 +2158,7 @@ export function stepGame(s: GameState, input: GameInput, dt: number, w: WorldDef
   else if (input.equip) s.combat.equipped = 'unarmed';
   stepFootActions(s, input, dt, physical, combatEmit);
   stepArsenal(s, input, dt, physical, { sizes: VEHICLE_SPECS, emit: combatEmit,
-    hitCar: (car, amount) => playerWeaponHit(car, amount), report: () => weaponNoise(activePosition(s), 48, isStreetFirearm(s.arsenal.equipped)),
+    hitCar: (car, amount, dx, dz, source) => playerWeaponHit(car, amount, dx, dz, source), report: () => weaponNoise(activePosition(s), 48, isStreetFirearm(s.arsenal.equipped)),
     firearmTrace: (weapon, from, to) => { if (isStreetFirearm(weapon)) firearmTrace(from, to); },
   });
   const catalogBefore = s.combat.equipped;

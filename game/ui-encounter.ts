@@ -7,6 +7,8 @@ import { weaponImage } from './ui-armory';
 import { WEAPON_ORDER, WEAPON_CATEGORIES, weaponDefinition, weaponActionLabel, weaponsInCategory, type WeaponId, type WeaponCategory, type WeaponDefinition } from './weapon-catalog';
 import type { MenuDirection } from './input';
 import { combatOwns } from './core/combat';
+import { arsenalReloadStage, catalogReloadStage } from './weapon-feedback';
+import { updateWeaponFeedback } from './ui-weapon-feedback';
 
 type Projection = (x: number, z: number, y?: number) => { x: number; y: number; visible: boolean };
 
@@ -82,11 +84,15 @@ export function updateEncounter(refs: Record<string, HTMLElement>, state: GameSt
   refs['armor-progress'].style.width = `${combat.armor}%`;
   refs['arsenal-key'].textContent = gamepad ? 'D-PAD ↑' : Object.values(bindings).includes('KeyB') ? 'OPEN' : 'B';
   refs['weapon-ammo'].classList.toggle('empty', !street && !!ammo && ammo.magazine === 0);
-  refs['weapon-status'].textContent = street ? `${gamepad ? 'D-PAD →' : key('weaponCycle')} SWITCH TO CATALOG · ${gamepad ? 'D-PAD ←' : '0'} HOLSTERS`
-    : combat.reloadTimer > 0 ? `RELOADING · ${combat.reloadTimer.toFixed(1)} S`
+  refs['weapon-ammo'].classList.toggle('low', !street && !!ammo && !!weapon && ammo.magazine > 0 && ammo.magazine <= Math.max(1, Math.ceil(weapon.magazineSize * .2)));
+  const reloadTime = street ? arsenal.reloadLeft : combat.reloadTimer;
+  const reloadProgress = street ? 1 - arsenal.reloadLeft / street.refill : weapon ? 1 - combat.reloadTimer / weapon.reloadTime : 0;
+  refs['weapon-name'].closest('.weapon-panel')?.classList.toggle('is-reloading', reloadTime > 0);
+  refs['weapon-status'].textContent = reloadTime > 0 ? `${street ? arsenalReloadStage(streetId, reloadProgress) : catalogReloadStage(combat.equipped, reloadProgress)} · ${reloadTime.toFixed(1)} S`
+    : street ? `${gamepad ? 'D-PAD →' : key('weaponCycle')} SWITCH TO CATALOG · ${gamepad ? 'D-PAD ←' : '0'} HOLSTERS`
       : ammo && ammo.magazine === 0 && ammo.reserve === 0 ? `${weapon?.mode === 'utility' ? 'OUT OF SUPPLIES' : 'OUT OF AMMO'} · VISIT A WEAPON STORE`
         : `${gamepad ? 'D-PAD →' : key('weaponCycle')} NEXT${ammo ? ` · ${gamepad ? 'D-PAD ↓' : key('reload')} RELOAD` : ' · CLOSE QUARTERS'}`;
-  refs['reload-progress'].style.width = !street && weapon && combat.reloadTimer > 0 ? `${(1 - combat.reloadTimer / weapon.reloadTime) * 100}%` : '0%';
+  refs['reload-progress'].style.width = reloadTime > 0 ? `${Math.max(0, Math.min(1, reloadProgress)) * 100}%` : '0%';
   refs['weapon-slots'].querySelectorAll<HTMLButtonElement>('button').forEach((button, index) => {
     const slot = WEAPON_ORDER[index];
     button.disabled = !combatOwns(state.combat, slot) || slot !== 'unarmed' && state.safehouse.stowed.includes(slot);
@@ -103,6 +109,9 @@ export function updateEncounter(refs: Record<string, HTMLElement>, state: GameSt
   refs['dodge-ready'].style.opacity = state.foot.dodgeCooldown > 0 ? '.2' : '1';
   refs['foot-help'].textContent = street ? gamepad ? 'RS aim · D↓ reload' : `Hold RMB to threaten · ${key('reload')} reload`
     : gamepad ? 'RS aim · LT sneak · A sprint' : `Hold RMB to threaten · ${key('sneak')} sneak · ${key('sprint')} sprint`;
+  if (streetId === 'roman-candle' || !street && combat.equipped === 'rocket-launcher')
+    refs['foot-help'].textContent = gamepad ? 'Hold RS on a running vehicle · RT fires' : 'Hold RMB on a running vehicle · Click fires';
+  updateWeaponFeedback(refs, state, playing, gamepad, project);
   const reticle = refs['aim-reticle'];
   const canAim = foot || (!!street?.oneHanded && (!!mousePointer || arsenal.aiming));
   reticle.hidden = !playing || state.recoveryTimer > 0 || !canAim;
@@ -114,7 +123,7 @@ export function updateEncounter(refs: Record<string, HTMLElement>, state: GameSt
   reticle.hidden = !aim.visible;
   reticle.classList.toggle('armed', !!street || !!weapon);
   reticle.classList.toggle('striking', street ? arsenal.kick > .5 : state.foot.attackTimer > 0 || combat.muzzleTimer > 0 || combat.actionTimer > 0);
-  reticle.classList.toggle('hit-confirmed', !street && combat.hitMarker > 0);
+  reticle.classList.toggle('hit-confirmed', street ? arsenal.hitMarker > 0 : combat.hitMarker > 0);
   reticle.style.transform = `translate(${aim.x}px, ${aim.y}px) translate(-50%, -50%)`;
 }
 
@@ -138,7 +147,7 @@ function equipmentSummary(weapon: WeaponDefinition | undefined): string {
     return weapon.fuse ? `Timed blast · ${weapon.fuse} s fuse` : `Impact blast · ${weapon.blastRadius} m radius`;
   }
   if (weapon.effect === 'stun') return `Stun ${weapon.effectDuration} s · ${weapon.range} m reach`;
-  if (weapon.mode === 'projectile') return `Impact blast · ${weapon.blastRadius} m radius`;
+  if (weapon.mode === 'projectile') return `Heat-seeking lock · ${weapon.blastRadius} m blast`;
   if (weapon.mode === 'beam') return `Flame stream · ${weapon.range} m reach`;
   if (weapon.burstCount) return `${weapon.burstCount}-round burst · ${weapon.range} m reach`;
   if (weapon.pellets > 1) return `${weapon.automatic ? 'Automatic spread' : 'Spread shot'} · ${weapon.pellets} pellets`;

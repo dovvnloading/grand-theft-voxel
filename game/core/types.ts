@@ -157,15 +157,24 @@ export interface Flight extends Vec2 {
   id: number; weapon: 'dead-letter' | 'roman-candle' | 'depth-charge' | 'eventide';
   dx: number; dz: number; y: number; age: number; travel: number; limit: number; bounces: number;
   phase: 'flying' | 'waiting' | 'well'; timer: number; lastHit?: string;
+  /** Fired seeker identity is independent of whichever weapon the player draws next. */
+  targetId?: string; speed?: number;
 }
 export interface ArsenalState extends Loadout {
   inventoryRevision: number;
   emptyTriggerHeld: boolean;
   aiming: boolean; aimDistance: number; cooldown: number; reloadLeft: number; kick: number; shots: number; flights: Flight[];
+  bloom: number; aimBlend: number; hitMarker: number;
+  lock: import('./weapon-targeting').WeaponLock;
 }
 export type ImpactSurface = 'stone' | 'metal' | 'actor';
 export interface ArsenalTrace { from: Vec2; to: Vec2; hit?: boolean; surface?: ImpactSurface; normal?: Vec2 }
-export interface WeaponEffect { weapon: WeaponId; kind: 'shot' | 'impact' | 'bounce' | 'well' | 'blast' | 'reload'; traces?: ArsenalTrace[]; heading?: number; surface?: ImpactSurface }
+export interface WeaponEffect {
+  weapon: WeaponId; kind: 'shot' | 'impact' | 'bounce' | 'well' | 'blast' | 'reload';
+  traces?: ArsenalTrace[]; heading?: number; surface?: ImpactSurface;
+  /** Exact-aim physical clearance from the actor center, including projectile launches. */
+  muzzleClearance?: number;
+}
 export type GameEventType = 'dialogue' | 'mission' | 'collision' | 'pursuit' | 'reward' | 'repair' | 'recovery' | 'vehicle' | 'combat' | 'companion';
 export type VehicleCollisionSurface = 'bollard' | 'fence' | 'crate' | 'bin';
 export interface GameEvent {

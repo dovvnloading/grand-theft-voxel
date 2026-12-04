@@ -1,8 +1,11 @@
 import { freshLoadout, snapshotLoadout, WEAPON_AMMO, WEAPONS, type Equipment, type Loadout, type WeaponId } from '../arsenal';
 import { supplyLead } from '../supplies';
 import { worldCollisionIndex } from '../navigation';
+import { resolveVehicleModel } from '../vehicle-catalog';
 import { damageCivilian, type CrowdPedestrian } from './crowd';
-import { damageGuard, damageNpc, type ActorEmit } from './actors';
+import { damageNpc, type ActorEmit } from './actors';
+import { applyPlayerDamage, hasCombatStatus, PROJECTILE_HEIGHT } from './combat';
+import { clearWeaponLock, createWeaponLock, guideRocket, stepWeaponLock } from './weapon-targeting';
 import type {
   ArsenalState,
   Flight,
@@ -15,6 +18,7 @@ import type {
   VehicleState,
   WeaponEffect,
   WorldDefinition,
+  DamageSource,
 } from './types';
 
 export function createArsenal(loadout: Loadout = freshLoadout()): ArsenalState {
@@ -29,6 +33,10 @@ export function createArsenal(loadout: Loadout = freshLoadout()): ArsenalState {
     kick: 0,
     shots: 0,
     flights: [],
+    bloom: 0,
+    aimBlend: 0,
+    hitMarker: 0,
+    lock: createWeaponLock(),
   };
 }
 /** Inventory follows the player even when a retry restores an earlier mission position. */
@@ -43,13 +51,15 @@ export function equipWeapon(s: GameState, id: Equipment): boolean {
   s.arsenal.reloadLeft = 0;
   s.arsenal.emptyTriggerHeld = false;
   s.arsenal.kick = 0;
+  s.arsenal.bloom = 0; s.arsenal.aimBlend = 0;
+  clearWeaponLock(s.arsenal.lock);
   s.foot.attackTimer = 0;
   commitInventory(s);
   return true;
 }
 interface Hooks {
   sizes: Record<VehicleKind, { width: number; length: number }>;
-  hitCar: (car: VehicleState, amount: number) => void;
+  hitCar: (car: VehicleState, amount: number, dx?: number, dz?: number, source?: DamageSource) => void;
   report: () => void;
   firearmTrace?: (weapon: WeaponId, from: Vec2, to: Vec2) => void;
   emit: ActorEmit;
@@ -59,16 +69,25 @@ type Hit = Vec2 & { length: number; nx: number; nz: number; solid: boolean; targ
 const surfaceOf = (target?: Target): NonNullable<ArsenalTrace['surface']> => target ? ('kind' in target ? 'metal' : 'actor') : 'stone';
 const position = (p: Vec2): Vec2 => ({ x: p.x, z: p.z });
 const distance = (a: Vec2, b: Vec2) => Math.hypot(a.x - b.x, a.z - b.z);
-function effect(h: Hooks, at: Vec2, weapon: WeaponId, kind: WeaponEffect['kind'], traces?: ArsenalTrace[], heading?: number, surface?: ArsenalTrace['surface']): void {
-  h.emit('combat', 'weapon_' + kind, { ...position(at), weaponFx: { weapon, kind, traces, heading, surface } });
+function effect(h: Hooks, at: Vec2, weapon: WeaponId, kind: WeaponEffect['kind'], traces?: ArsenalTrace[], heading?: number,
+  surface?: ArsenalTrace['surface'], muzzleClearance?: number): void {
+  h.emit('combat', 'weapon_' + kind, { ...position(at), weaponFx: { weapon, kind, traces, heading, surface, muzzleClearance } });
 }
-function damage(s: GameState, w: WorldDefinition, h: Hooks, target: Target, amount: number): void {
-  if ('kind' in target) { h.hitCar(target, amount); return; }
+function damage(s: GameState, w: WorldDefinition, h: Hooks, target: Target, amount: number,
+  source: DamageSource = 'firearm', origin: Vec2 = s.player, strength = .5): void {
   const before = target.health;
-  if ('route' in target) damageCivilian(s, target, amount, 'firearm', target.x-s.player.x, target.z-s.player.z, .5, h.emit, 'player', w);
-  else if (target.role === 'guard') damageGuard(s, target, amount, h.emit, true, w);
-  else damageNpc(s, target, amount, 'firearm', target.x - s.player.x, target.z - s.player.z, .5, h.emit, w);
-  if (target.health < before) h.emit('combat', 'weapon_wound', { ...position(target), value: target.health === 0 ? 1 : 0 });
+  const dx = target.x - origin.x, dz = target.z - origin.z, length = Math.hypot(dx, dz) || 1;
+  if ('kind' in target) {
+    h.hitCar(target, amount, dx / length, dz / length, source);
+    if (target.health < before) s.arsenal.hitMarker = .18;
+    return;
+  }
+  if ('route' in target) damageCivilian(s, target, amount, source, dx, dz, strength, h.emit, 'player', w);
+  else damageNpc(s, target, amount, source, dx, dz, strength, h.emit, w);
+  if (target.health < before) {
+    s.arsenal.hitMarker = .18;
+    h.emit('combat', 'weapon_wound', { ...position(target), value: target.health === 0 ? 1 : 0 });
+  }
 }
 
 /** Entry distance and outward face normal in the collider's local frame. */
@@ -135,7 +154,7 @@ function targets(s: GameState): Target[] {
 function trace(
   s: GameState,
   w: WorldDefinition,
-  h: Hooks,
+  _h: Hooks,
   from: Vec2,
   dx: number,
   dz: number,
@@ -145,12 +164,13 @@ function trace(
 ): Hit {
   let best = wallHit(w, from, dx, dz, limit, y);
   for (const t of targets(s)) {
-    if (t.id === ignore || Math.abs(from.x - t.x) > limit + 4 || Math.abs(from.z - t.z) > limit + 4) continue;
-    const car = 'kind' in t,
-      c = Math.cos(t.heading),
-      n = Math.sin(t.heading);
-    if (y > (car && t.kind === 'van' ? 2.7 : 2.0)) continue;
-    const size = car ? h.sizes[t.kind] : { width: 1.05, length: 1.05 },
+    if (t.id === ignore) continue;
+    const model = 'kind' in t ? resolveVehicleModel(t) : undefined,
+      size = model?.spec ?? { width: 1.05, length: 1.05 },
+      radius = Math.hypot(size.width, size.length) / 2;
+    if (y > (model?.visual.height ?? 2) || Math.abs(from.x - t.x) > limit + radius || Math.abs(from.z - t.z) > limit + radius) continue;
+    const c = Math.cos(t.heading),
+      n = Math.sin(t.heading),
       x = from.x - t.x,
       z = from.z - t.z;
     const face = slab(c * x + n * z, -n * x + c * z, c * dx + n * dz, -n * dx + c * dz, size.width, size.length, best.length);
@@ -171,15 +191,20 @@ function exposed(w: WorldDefinition, a: Vec2, b: Vec2): boolean {
   const len = distance(a, b);
   return len < 0.05 || !wallHit(w, a, (b.x - a.x) / len, (b.z - a.z) / len, Math.max(0, len - 0.05), 1).solid;
 }
-function burst(s: GameState, w: WorldDefinition, h: Hooks, f: Flight): void {
+function burst(s: GameState, w: WorldDefinition, h: Hooks, f: Flight, direct?: Target): void {
   const radius = f.weapon === 'depth-charge' ? 9.5 : f.weapon === 'eventide' ? 10 : 7.6;
   effect(h, f, f.weapon, 'blast');
   for (const t of targets(s)) {
     const r = distance(f, t);
-    if (r >= radius || !exposed(w, f, t)) continue;
-    const strength = 1 - r / radius;
+    const receivesBlast = r < radius && exposed(w, f, t);
+    const directDamage = t === direct ? 22 : 0;
+    if (!receivesBlast && !directDamage) continue;
+    const strength = receivesBlast ? 1 - r / radius : 0;
     if (f.weapon === 'roman-candle') h.firearmTrace?.(f.weapon, f, t);
-    damage(s, w, h, t, WEAPONS[f.weapon].damage * (0.24 + 0.76 * strength));
+    // A confirmed hull impact still lands when its center is beyond the splash
+    // radius or occluded. Aggregate both portions so actor immunity applies once.
+    const blastDamage = receivesBlast ? WEAPONS[f.weapon].damage * (0.24 + 0.76 * strength) : 0;
+    damage(s, w, h, t, blastDamage + directDamage, 'explosion', f, strength);
     if ('kind' in t) {
       t.vx += ((t.x - f.x) / Math.max(0.6, r)) * strength * 10;
       t.vz += ((t.z - f.z) / Math.max(0.6, r)) * strength * 10;
@@ -189,8 +214,14 @@ function burst(s: GameState, w: WorldDefinition, h: Hooks, f: Flight): void {
   if (self < radius && exposed(w, f, s.player)) {
     const amount = (1 - self / radius) * 32;
     const car = s.vehicles.find((v) => v.id === s.player.vehicleId);
-    if (car) h.hitCar(car, amount);
-    else if (!s.foot.dodgeTimer) s.player.health = Math.max(0, s.player.health - amount);
+    const dx = (s.player.x - f.x) / Math.max(.1, self), dz = (s.player.z - f.z) / Math.max(.1, self);
+    if (car) h.hitCar(car, amount, dx, dz, 'explosion');
+    else if (!s.foot.dodgeTimer && s.recoveryTimer <= 0) {
+      const lost = applyPlayerDamage(s, amount);
+      if (lost > 0) h.emit('combat', 'damage_impact', { ...position(s.player), value: lost,
+        impact: { source: 'explosion', targetId: 'player', targetKind: 'player', instigatorId: 'player',
+          directionX: dx, directionZ: dz, damage: lost, fatal: s.player.health <= 0, strength: 1 - self / radius } });
+    }
   }
 }
 function advance(s: GameState, w: WorldDefinition, h: Hooks, f: Flight, dt: number): boolean {
@@ -216,7 +247,12 @@ function advance(s: GameState, w: WorldDefinition, h: Hooks, f: Flight, dt: numb
   const thrown = f.weapon === 'depth-charge',
     well = f.weapon === 'eventide',
     disc = f.weapon === 'dead-letter';
-  const step = Math.min(f.limit - f.travel, dt * (disc ? 32 : thrown ? 15 : well ? 19 : 28));
+  if (f.weapon === 'roman-candle') {
+    f.speed = 28 * (1 + Math.min(1, f.age / .4) * .18);
+    const direction = guideRocket(s, w, f, { x: f.dx, z: f.dz }, f.targetId, f.speed, f.age, dt);
+    f.dx = direction.x; f.dz = direction.z; f.targetId = direction.targetId;
+  }
+  const step = Math.min(Math.max(0, f.limit - f.travel), dt * (disc ? 32 : thrown ? 15 : well ? 19 : f.speed ?? 28));
   const t = (f.travel + step) / f.limit;
   if (thrown) f.y = 1.1 * (1 - t) + (t < 0.72 ? 4.2 * Math.sin((Math.PI * t) / 0.72) : 0.9 * Math.sin((Math.PI * (t - 0.72)) / 0.28)) + 0.2;
   else if (well) f.y = 1.45 + Math.sin(t * Math.PI) * 1.7;
@@ -248,8 +284,7 @@ function advance(s: GameState, w: WorldDefinition, h: Hooks, f: Flight, dt: numb
       effect(h, f, f.weapon, well ? 'well' : 'bounce');
       return true;
     }
-    if (hit.target) damage(s, w, h, hit.target, 22);
-    burst(s, w, h, f);
+    burst(s, w, h, f, hit.target);
     return false;
   }
   return true;
@@ -260,10 +295,14 @@ function discharge(s: GameState, w: WorldDefinition, h: Hooks, id: WeaponId): vo
     from = position(s.player);
   const angle = Math.atan2(s.foot.aimX, -s.foot.aimZ),
     traces: ArsenalTrace[] = [];
+  const projectile = id === 'dead-letter' || id === 'roman-candle' || id === 'depth-charge' || id === 'eventide';
+  if (projectile && a.flights.length >= 24) { a.cooldown = .15; return; }
+  const muzzleClearance = trace(s, w, h, from, Math.sin(angle), -Math.cos(angle), 2.5,
+    id === 'roman-candle' ? PROJECTILE_HEIGHT : 1.05).length;
   a.loaded[id]--;
   a.shots++;
   commitInventory(s);
-  a.cooldown = spec.cycle;
+  a.cooldown = Math.max(-1 / 20, a.cooldown) + spec.cycle;
   a.kick = 1;
   if (id === 'dead-letter' || id === 'roman-candle' || id === 'depth-charge' || id === 'eventide') {
     const aimed = id === 'depth-charge' || id === 'eventide';
@@ -274,20 +313,23 @@ function discharge(s: GameState, w: WorldDefinition, h: Hooks, id: WeaponId): vo
       weapon: id,
       dx: Math.sin(angle),
       dz: -Math.cos(angle),
-      y: 1.1,
+      y: id === 'roman-candle' ? PROJECTILE_HEIGHT : 1.1,
       age: 0,
       travel: 0,
       limit,
       bounces: 0,
       phase: 'flying',
       timer: 0,
+      targetId: id === 'roman-candle' && a.lock.locked ? a.lock.targetId ?? undefined : undefined,
     });
+    if (id === 'roman-candle') clearWeaponLock(a.lock);
   } else {
     const hits = new Map<Target, number>(),
       rays = id === 'coachlight' ? 7 : 1;
     for (let i = 0; i < rays; i++) {
-      const spread =
+      const baseSpread =
         rays > 1 ? (i - 3) * 0.062 + Math.sin(a.shots * 1.5 + i) * 0.012 : id === 'switchback' ? Math.sin(a.shots * 2.51) * 0.047 : 0;
+      const spread = baseSpread * (1 - a.aimBlend * .3) * (1 + a.bloom * .65 + (s.player.moving ? .4 : 0));
       const hit = trace(s, w, h, from, Math.sin(angle + spread), -Math.cos(angle + spread), spec.range);
       h.firearmTrace?.(id, from, hit);
       traces.push({ from, to: position(hit), hit: hit.solid,
@@ -306,23 +348,45 @@ function discharge(s: GameState, w: WorldDefinition, h: Hooks, id: WeaponId): vo
         }
       }
     }
-    for (const [target, amount] of hits) damage(s, w, h, target, amount);
+    for (const [target, amount] of hits) damage(s, w, h, target, amount, id === 'relay' ? 'electric' : 'firearm');
   }
-  effect(h, from, id, 'shot', traces, angle);
+  a.bloom = Math.min(1, a.bloom + (id === 'switchback' ? .12 : id === 'coachlight' ? .36 : .22));
+  effect(h, from, id, 'shot', traces, angle, undefined, muzzleClearance);
   h.report();
 }
 export function stepArsenal(s: GameState, input: GameInput, dt: number, w: WorldDefinition, h: Hooks): void {
+  if (!Number.isFinite(dt) || dt <= 0) return;
+  dt = Math.min(dt, 1 / 20);
   const a = s.arsenal,
     id = a.equipped;
+  a.lock ??= createWeaponLock();
+  a.bloom = Math.max(0, (Number.isFinite(a.bloom) ? a.bloom : 0) - dt * (input.deliberateAim ? 1.15 : .78));
+  const aimBlend = Number.isFinite(a.aimBlend) ? a.aimBlend : 0;
+  a.aimBlend = aimBlend + ((input.deliberateAim ? 1 : 0) - aimBlend) * (1 - Math.exp(-dt * 12));
+  a.hitMarker = Math.max(0, (a.hitMarker ?? 0) - dt);
   if (!input.attack) a.emptyTriggerHeld = false;
   a.aiming = Math.hypot(input.aimX ?? 0, input.aimZ ?? 0) > 0.12 || !!input.attack;
-  a.cooldown = Math.max(0, a.cooldown - dt);
+  const hadCooldown = a.cooldown > 0;
+  a.cooldown = Math.max(-dt, a.cooldown - dt);
   a.kick = Math.max(0, a.kick - dt * 5.8);
   if (a.flights.length) a.flights = a.flights.filter((f) => advance(s, w, h, f, dt));
   if (id === 'unarmed') {
     a.aimDistance = 2.8;
+    clearWeaponLock(a.lock);
     return;
   }
+  if (s.player.health <= 0 || s.recoveryTimer > 0) {
+    a.reloadLeft = 0; a.aimBlend = 0; clearWeaponLock(a.lock); return;
+  }
+  const blocked = s.player.health <= 0 || s.recoveryTimer > 0 || s.foot.dodgeTimer > 0 || hasCombatStatus(s, 'player', 'stun')
+    || !!s.player.vehicleId && !WEAPONS[id].oneHanded || input.weaponSlot !== undefined || !!input.weaponCycle;
+  const aimLength = Math.hypot(s.foot.aimX, s.foot.aimZ);
+  const direction = aimLength > .001 ? { x: s.foot.aimX / aimLength, z: s.foot.aimZ / aimLength }
+    : { x: Math.sin(s.player.heading), z: -Math.cos(s.player.heading) };
+  const seeking = id === 'roman-candle' && !!input.deliberateAim && !blocked && a.reloadLeft <= 0 && a.loaded[id] > 0;
+  const lockChange = stepWeaponLock(s, w, a.lock, direction, WEAPONS[id].range, dt, seeking);
+  if (lockChange.acquired || lockChange.lost && seeking) h.emit('combat', lockChange.acquired ? 'weapon_lock_acquired' : 'weapon_lock_lost',
+    { ref: lockChange.targetId ?? undefined, x: a.lock.x, z: a.lock.z });
   const range = WEAPONS[id].range;
   const pointerRange = input.aimDistance;
   a.aimDistance =
@@ -341,15 +405,17 @@ export function stepArsenal(s: GameState, input: GameInput, dt: number, w: World
     }
     return;
   }
-  if ((s.player.vehicleId && !WEAPONS[id].oneHanded) || s.foot.dodgeTimer > 0) return;
-  if ((input.reload || (a.loaded[id] === 0 && !a.cooldown)) && a.loaded[id] < WEAPONS[id].capacity && a.reserve[WEAPON_AMMO[id]] > 0) {
+  if (blocked) return;
+  if ((input.reload || (a.loaded[id] === 0 && a.cooldown <= 0)) && a.loaded[id] < WEAPONS[id].capacity && a.reserve[WEAPON_AMMO[id]] > 0) {
     a.reloadLeft = WEAPONS[id].refill;
+    clearWeaponLock(a.lock);
     effect(h, s.player, id, 'reload');
     return;
   }
-  if (input.attack && !a.cooldown) {
+  if (input.attack && a.cooldown <= 0) {
     if (a.loaded[id] > 0) {
       a.emptyTriggerHeld = false;
+      if (!hadCooldown) a.cooldown = 0;
       discharge(s, w, h, id);
     } else if (!a.emptyTriggerHeld) {
       a.emptyTriggerHeld = true;

@@ -115,7 +115,9 @@ The fitting room lets you turn the actual voxel character model, inspect the fab
 
 Trying on clothes never spends cash or changes the outfit you leave in. Ownership, worn clothes and cash save together; existing saves receive the original appearances. Clothing is cosmetic and does not clear a police pursuit. [Store design, placement and wardrobe architecture](docs/44-clothing-retail.md).
 
-The three original firearms now have distinct mechanical handling, staged reloads and spring recoil. Richer bounded impact effects supplement the full arsenal, and a layered procedural stand-in covers any weapon recording that has not loaded. See the [presentation notes](docs/29-combat-presentation-polish.md) for details and the visual bench.
+**Every firearm now has mechanical handling.** Pistols cycle their slides, revolvers open their cylinders, shotguns pump or break open, and rotary weapons spin up and coast down. Both inventories share recovering recoil, steadier deliberate aim, staged reload feedback and articulated handling. Hot-core muzzle flashes, smoke, pressure waves, curved missile wakes and surface-aware sound give each weapon family its own response.
+
+**The Harbor Launcher and Marlowe R4 acquire engine heat.** Hold aim on a running or burning vehicle until the bracket turns green and the lock tone sounds, then fire. Early shots remain unguided; cover interrupts tracking, and missiles have a limited turn rate and travel distance. Keyboard and mouse use held right-click to aim; controller uses the right stick, and touch uses the aim pad. [Weapon overhaul, controls and implementation notes](docs/45-weapon-overhaul.md).
 
 <div align="center">
 

@@ -1,7 +1,10 @@
 import * as THREE from 'three';
 import { WEAPONS, WEAPON_IDS, type WeaponId } from '../arsenal';
+import { WEAPONS as COMBAT_WEAPONS } from '../weapon-catalog';
 import type { Flight, GameEvent, GameState, Vec2, WeaponEffect } from '../core/types';
-import { createWeaponModel, disposeWeaponModel } from './weapon-models';
+import { createWeaponModel, disposeWeaponModel, poseArsenalWeapon } from './weapon-models';
+import { ArsenalWeaponPresentation, type ArsenalWeaponPose } from './weapon-presentation';
+import { withWeaponEffectShape } from './weapon-effect-material';
 
 type Particle = {
   x: number;
@@ -18,6 +21,8 @@ type Particle = {
   spin: number;
   solid?: boolean;
   drag?: number;
+  casing?: boolean;
+  settled?: boolean;
 };
 type Beam = { a: THREE.Vector3; b: THREE.Vector3; width: number; age: number; life: number; color: number };
 type Stain = { x: number; z: number; size: number; rotation: number; age: number; life: number; blood: boolean };
@@ -35,6 +40,8 @@ type FirePocket = {
   cold: boolean;
 };
 type Glow = { x: number; y: number; z: number; radius: number; age: number; life: number; color: number };
+type Flare = { x: number; y: number; z: number; heading: number; width: number; height: number; length: number;
+  age: number; life: number; color: number; shape: number; seed: number; strength: number };
 const temp = new THREE.Object3D(),
   v = new THREE.Vector3(),
   color = new THREE.Color(),
@@ -76,6 +83,10 @@ const luminous = () =>
     blending: THREE.AdditiveBlending,
     toneMapped: false,
   });
+const EFFECT_BUDGET = {
+  high: { particles: 550, beams: 256, flares: 48, pockets: 48, glows: 32 },
+  low: { particles: 220, beams: 96, flares: 24, pockets: 20, glows: 16 },
+} as const;
 function softLayer(capacity: number, floor: boolean): THREE.InstancedMesh {
   const geometry = new THREE.PlaneGeometry(2, 2);
   if (floor) geometry.rotateX(-Math.PI / 2);
@@ -148,6 +159,7 @@ function combustionLayer(): THREE.InstancedMesh {
 }
 
 export class WeaponEffects {
+  private quality: 'high' | 'low' = 'high';
   private root = new THREE.Group();
   private hand = new THREE.Group();
   private prop?: THREE.Group;
@@ -157,6 +169,11 @@ export class WeaponEffects {
   private beams: Beam[] = [];
   private stains: Stain[] = [];
   private glows: Glow[] = [];
+  private flares: Flare[] = [];
+  private flareShape = new THREE.InstancedBufferAttribute(new Float32Array(48 * 4), 4).setUsage(THREE.DynamicDrawUsage);
+  private flareMesh = batch(new THREE.BoxGeometry(1, 1, 1), withWeaponEffectShape(luminous()), 48);
+  private presentation = new ArsenalWeaponPresentation();
+  currentPose: ArsenalWeaponPose = this.presentation.update({ equipped: 'unarmed', shotSerial: 0, reloadProgress: null, dt: 0, time: 0 });
   private sparks = batch(new THREE.BoxGeometry(1, 1, 1), luminous(), 420);
   private smoke = softLayer(170, false);
   private marks = softLayer(64, true);
@@ -199,8 +216,21 @@ export class WeaponEffects {
     this.smoke.renderOrder = 4;
     this.streaks.renderOrder = 5;
     this.sparks.renderOrder = 5;
-    this.root.add(this.hand, this.smoke, this.pools, this.marks, this.fire, this.chips, this.streaks, this.sparks, this.lamp);
+    this.flareMesh.name = 'arsenal-muzzle-pressure-effects';
+    this.flareMesh.geometry.setAttribute('instanceShape', this.flareShape);
+    this.flareMesh.renderOrder = 5;
+    this.root.add(this.hand, this.smoke, this.pools, this.marks, this.fire, this.chips, this.streaks, this.sparks, this.flareMesh, this.lamp);
     scene.add(this.root);
+  }
+  configureQuality(quality: 'high' | 'low'): void {
+    if (this.quality === quality) return;
+    this.quality = quality;
+    const budget = EFFECT_BUDGET[quality];
+    this.trimParticles();
+    if (this.beams.length > budget.beams) this.beams.splice(0, this.beams.length - budget.beams);
+    if (this.flares.length > budget.flares) this.flares.splice(0, this.flares.length - budget.flares);
+    if (this.pockets.length > budget.pockets) this.pockets.splice(0, this.pockets.length - budget.pockets);
+    if (this.glows.length > budget.glows) this.glows.splice(0, this.glows.length - budget.glows);
   }
   /** Compile against the gameplay lights and HDR target while the title is loading. */
   prepare(renderer: THREE.WebGLRenderer, camera: THREE.Camera, scene: THREE.Scene, target: THREE.WebGLRenderTarget): void {
@@ -216,7 +246,7 @@ export class WeaponEffects {
       stage.add(prop);
     }
     this.shade(stage);
-    const batches = [this.smoke, this.pools, this.marks, this.fire, this.chips, this.streaks, this.sparks];
+    const batches = [this.smoke, this.pools, this.marks, this.fire, this.chips, this.streaks, this.sparks, this.flareMesh];
     stage.add(...batches);
     const previous = renderer.getRenderTarget();
     renderer.setRenderTarget(target);
@@ -230,13 +260,38 @@ export class WeaponEffects {
     }
   }
   private light(x: number, y: number, z: number, c: number, strength: number): void {
+    if (![x, y, z, strength].every(Number.isFinite)) return;
+    if (strength < this.flash * .55) return;
     this.lamp.position.set(x, y, z);
     this.lamp.color.setHex(c);
     this.flash = strength;
     this.lamp.intensity = strength;
   }
+  /** The main arsenal shares the same transient lamp; it adds no shader light slot. */
+  combatLight(event: GameEvent, reducedFlashes: boolean): void {
+    if (reducedFlashes) { this.flash = 0; this.lamp.intensity = 0; return; }
+    const shot = event.shot;
+    if (shot && event.key !== 'weapon_tracer') {
+      const weapon = COMBAT_WEAPONS[shot.weapon];
+      if (!Number.isFinite(shot.fromX) || !Number.isFinite(shot.fromZ)) return;
+      const quiet = weapon.noiseRadius < 40, electric = weapon.effect === 'stun';
+      this.light(shot.fromX, 1.45, shot.fromZ, electric ? 0x83dbea : 0xffba72,
+        quiet ? 1.2 : electric ? 8 : weapon.category === 'shotgun' ? 21 : weapon.category === 'precision' ? 24 : weapon.automatic ? 7 : 11);
+    } else if (event.effect && Number.isFinite(event.x) && Number.isFinite(event.z)) {
+      if (event.effect.kind === 'explosion') this.light(event.x!, 1.8, event.z!, 0xffb36a, Math.min(110, event.effect.radius * 15));
+      else if (event.effect.kind === 'launch' && COMBAT_WEAPONS[event.effect.weapon].mode === 'projectile') {
+        this.light(event.x!, 1.4, event.z!, 0xffb76e, 24);
+      }
+    }
+  }
+  private flare(x: number, y: number, z: number, heading: number, width: number, height: number, length: number,
+    life: number, tint: number, shape = 1, strength = 1): void {
+    if (this.flares.length >= EFFECT_BUDGET[this.quality].flares) this.flares.shift();
+    this.flares.push({ x, y, z, heading, width, height, length, age: 0, life, color: tint, shape,
+      seed: (x * .73 + z * 1.17 + this.flares.length * .618) % 19, strength });
+  }
   private line(a: THREE.Vector3, b: THREE.Vector3, width: number, life: number, tint: number): void {
-    if (this.beams.length >= 256) this.beams.shift();
+    if (this.beams.length >= EFFECT_BUDGET[this.quality].beams) this.beams.shift();
     this.beams.push({ a, b, width, age: 0, life, color: tint });
   }
   private stain(at: Vec2, size: number, blood = false): void {
@@ -244,7 +299,7 @@ export class WeaponEffects {
     this.stains.push({ ...at, size, rotation: Math.random() * Math.PI, age: 0, life: blood ? 95 : 65, blood });
   }
   private glow(at: Vec2, radius: number, life: number, tint: number): void {
-    if (this.glows.length >= 32) this.glows.shift();
+    if (this.glows.length >= EFFECT_BUDGET[this.quality].glows) this.glows.shift();
     this.glows.push({ ...at, y: 0.23, radius, life, age: 0, color: tint });
   }
   private burst(at: Vec2, id: WeaponId, detail: number, reducedFlashes: boolean): void {
@@ -271,7 +326,7 @@ export class WeaponEffects {
         cold: gravity,
       });
     }
-    if (this.pockets.length > 48) this.pockets.splice(0, this.pockets.length - 48);
+    if (this.pockets.length > EFFECT_BUDGET[this.quality].pockets) this.pockets.splice(0, this.pockets.length - EFFECT_BUDGET[this.quality].pockets);
     this.dust(at, Math.round((charge ? 32 : 23) * detail), charge ? 10 : 7.5, false);
     this.spray(at.x, 0.65, at.z, Math.round(16 * detail), 0x514e47, charge ? 10 : 8, false, true);
     if (gravity) {
@@ -289,6 +344,8 @@ export class WeaponEffects {
     }
     const light = gravity ? 0xd5e8ea : 0xffb975;
     this.glow(at, reducedFlashes ? 2.3 : 5.9, gravity ? 0.16 : 0.28, light);
+    this.flare(at.x, .23, at.z, 0, gravity ? 10 : charge ? 17 : 14, .035, gravity ? 10 : charge ? 17 : 14,
+      gravity ? .32 : .48, gravity ? 0x91c4d5 : 0xc7ab80, 3, reducedFlashes ? .12 : .38);
     if (!reducedFlashes) this.light(at.x, 2.1, at.z, light, gravity ? 34 : 87);
   }
   private dust(at: Vec2, count: number, speed: number, inward: boolean): void {
@@ -317,7 +374,8 @@ export class WeaponEffects {
     this.trimParticles();
   }
   private trimParticles(): void {
-    if (this.particles.length > 550) this.particles.splice(0, this.particles.length - 550);
+    const limit = EFFECT_BUDGET[this.quality].particles;
+    if (this.particles.length > limit) this.particles.splice(0, this.particles.length - limit);
   }
   private spray(x: number, y: number, z: number, n: number, tint: number, strength: number, smoke = false, solid = false): void {
     for (let i = 0; i < n; i++) {
@@ -346,35 +404,43 @@ export class WeaponEffects {
     const fx = e.weaponFx;
     if (e.x === undefined || e.z === undefined) return;
     if (e.key === 'weapon_wound') {
-      this.stain({ x: e.x, z: e.z }, e.value ? 1.05 : 0.49, true);
-      this.spray(e.x, 0.82, e.z, reducedMotion ? 2 : 5, 0x602725, 2, false, true);
+      // Special-arsenal damage already emits damage_impact. The shared impact
+      // renderer owns blood intensity and cannot be bypassed by this legacy cue.
       return;
     }
     if (!fx) return;
     const at = { x: e.x, z: e.z },
       id = fx.weapon,
       tint = id === 'relay' || id === 'eventide' ? 0xc7dcec : 0xf4be7b,
-      n = reducedMotion ? 0.42 : 1;
+      n = (reducedMotion ? .42 : 1) * (this.quality === 'low' ? .55 : 1);
     if (fx.kind === 'shot') {
       const angle = fx.heading ?? 0,
         dx = Math.sin(angle),
         dz = -Math.cos(angle),
-        reach = drive ? 1.38 : id === 'depth-charge' ? 0.42 : 1.04;
+        clearance = (fx.traces ?? []).reduce((nearest, ray) =>
+          Math.hypot(ray.from.x - at.x, ray.from.z - at.z) < .05
+            ? Math.min(nearest, Math.hypot(ray.to.x - at.x, ray.to.z - at.z)) : nearest,
+        Number.isFinite(fx.muzzleClearance) ? Math.max(0, fx.muzzleClearance!) : Infinity),
+        reach = Math.min(drive ? 1.38 : id === 'depth-charge' ? .42 : 1.04, clearance * .45);
       const y = drive ? 1.18 : 1.22,
         muzzle = new THREE.Vector3(at.x + dx * reach, y, at.z + dz * reach);
       if (id !== 'depth-charge') {
-        const length = id === 'coachlight' ? 1.3 : id === 'relay' ? 0.78 : 0.62;
-        for (let i = 0; i < (reducedFlashes ? 1 : 3); i++) {
-          const spread = (i - 1.5) * 0.22,
-            tip = muzzle
-              .clone()
-              .add(
-                new THREE.Vector3(Math.sin(angle + spread) * length, 0.04 + Math.random() * 0.18, -Math.cos(angle + spread) * length),
-              );
-          this.line(muzzle, tip, 0.11, reducedFlashes ? 0.035 : 0.06, i === 1 ? 0xffecc9 : tint);
+        const length = Math.max(0, Math.min(clearance - reach, id === 'coachlight' ? 1.3 : id === 'roman-candle' ? .9 : .72));
+        if (length > .005 && !reducedFlashes && id !== 'dead-letter' && id !== 'eventide') {
+          const heading = Math.atan2(dx, dz), width = id === 'coachlight' ? .68 : id === 'roman-candle' ? .48 : .32;
+          this.flare(muzzle.x + dx * length * .5, y, muzzle.z + dz * length * .5,
+            heading, width, width * .72, length, .082, tint, 1, 1.35);
+          this.flare(muzzle.x + dx * length * .2, y, muzzle.z + dz * length * .2,
+            heading, width * .4, width * .32, length * .4, .05, 0xfff2ce, 1, 1.65);
+          this.flare(muzzle.x + dx * length * .45, y, muzzle.z + dz * length * .45,
+            heading, width * 1.8, width * 1.3, length * .82, .09, tint, 1, .2);
+        } else if (id === 'eventide' && !reducedFlashes) {
+          this.flare(muzzle.x, y, muzzle.z, 0, 1.2, .035, 1.2, .18, 0x8dcbdc, 3, .7);
         }
-        this.spray(muzzle.x, muzzle.y, muzzle.z, Math.round(5 * n), tint, 2.7);
-        if (id === 'coachlight') this.spray(muzzle.x, y, muzzle.z, Math.round(5 * n), 0x8b8277, 2.0, true);
+        if (!reducedFlashes) this.spray(muzzle.x, muzzle.y, muzzle.z, Math.round((id === 'dead-letter' ? 3 : 2) * n), tint, 2.7);
+        if (['kingfisher', 'switchback', 'coachlight', 'roman-candle'].includes(id)) {
+          this.spray(muzzle.x, y, muzzle.z, Math.round((id === 'coachlight' ? 4 : 2) * n), 0x8b8277, .7, true);
+        }
         if (id === 'kingfisher' || id === 'switchback' || id === 'coachlight') {
           const offset = drive ? 0.9 : 0.32;
           this.particles.push({
@@ -384,14 +450,16 @@ export class WeaponEffects {
             vx: Math.cos(angle) * 2.4,
             vy: 2.7,
             vz: Math.sin(angle) * 2.4,
-            life: 0.56,
+            life: 2.2,
             age: 0,
             size: 0.09,
             color: 0xdaa462,
             smoke: false,
             solid: true,
+            casing: true,
             spin: angle,
           });
+          this.trimParticles();
         }
         if (!reducedFlashes) this.light(muzzle.x, y + 0.55, muzzle.z, tint, id === 'coachlight' ? 16 : 8);
       }
@@ -436,14 +504,23 @@ export class WeaponEffects {
     } else if (fx.kind !== 'reload') this.spray(at.x, 0.45, at.z, Math.round(6 * n), 0x827a6c, 2.9, false, true);
   }
   update(s: GameState, body: THREE.Vector3, dt: number, title: boolean, reducedMotion: boolean, reducedFlashes: boolean): void {
+    dt = Number.isFinite(dt) ? Math.max(0, Math.min(.1, dt)) : 0;
     const id = s.arsenal.equipped,
       drive = !!s.player.vehicleId;
-    const visible = !title && id !== 'unarmed' && (!drive || !!WEAPONS[id].oneHanded);
+    const visible = !title && s.player.health > 0 && s.recoveryTimer <= 0
+      && s.recoveryReason !== 'arrested' && s.recoveryReason !== 'taken'
+      && id !== 'unarmed' && (!drive || !!WEAPONS[id].oneHanded);
+    this.currentPose = this.presentation.update({ equipped: visible ? id : 'unarmed', shotSerial: s.arsenal.shots,
+      reloadProgress: id !== 'unarmed' && s.arsenal.reloadLeft > 0 ? 1 - s.arsenal.reloadLeft / WEAPONS[id].refill : null,
+      dt, time: s.time, movement: !drive && s.player.moving ? 1 : 0,
+      gaitPhase: s.time * (s.foot.sneaking ? 6 : s.player.sprinting ? 16 : 10), sprinting: s.player.sprinting, reducedMotion });
+    const pose = this.currentPose;
     this.hand.visible = visible;
     if (visible) {
       if (id !== this.equipped) {
         this.prop?.removeFromParent();
-        this.prop = this.props.get(id)!;
+        this.prop = this.props.get(id);
+        if (!this.prop) { this.prop = createWeaponModel(id); this.shade(this.prop); this.props.set(id, this.prop); }
         this.hand.add(this.prop);
         this.equipped = id;
         this.prop.scale.setScalar(scale[id]);
@@ -453,20 +530,25 @@ export class WeaponEffects {
       const a = Math.atan2(s.foot.aimX, -s.foot.aimZ),
         x = Math.sin(a),
         z = -Math.cos(a),
-        kick = reducedMotion ? 0 : s.arsenal.kick;
+        kick = pose.recoil,
+        draw = 1 - pose.equip,
+        side = (drive ? .71 : .35) + pose.swayX;
+      poseArsenalWeapon(this.prop!, pose);
       this.hand.position.set(
-        body.x + Math.cos(a) * (drive ? 0.71 : 0.35) + x * (drive ? 0.48 : 0.44),
-        drive ? 1.3 : 1.18 - (s.foot.sneaking ? 0.18 : 0),
-        body.z + Math.sin(a) * (drive ? 0.71 : 0.35) + z * (drive ? 0.48 : 0.44),
+        body.x + Math.cos(a) * side + x * (drive ? .48 : .44),
+        (drive ? 1.3 : 1.18 - (s.foot.sneaking ? .18 : 0)) + pose.swayY - draw * .3 - pose.reload * .08,
+        body.z + Math.sin(a) * side + z * (drive ? .48 : .44),
       );
-      this.hand.rotation.set(kick * 0.095 - (s.arsenal.reloadLeft > 0 ? 0.57 : 0), -a, kick * 0.035, 'YXZ');
+      this.hand.rotation.set(kick * (pose.grip === 'heavy' ? .065 : .12) - pose.reload * .57 + draw * .72
+        - (id === 'depth-charge' ? pose.action * .8 : 0), -a,
+        pose.roll + kick * .035 - pose.reload * (pose.mechanism === 'break' ? .24 : .13), 'YXZ');
       this.hand.position.x -= x * kick * 0.12;
       this.hand.position.z -= z * kick * 0.12;
       if (s.foot.dodgeTimer > 0) this.hand.visible = false;
     }
     this.trailClock += dt;
-    const trail = this.trailClock > 0.047;
-    if (trail) this.trailClock = 0;
+    const trail = this.trailClock >= .035;
+    if (trail) this.trailClock %= .035;
     for (const [key, mesh] of this.flights)
       if (!s.arsenal.flights.some((f) => f.id === key)) {
         const id = mesh.name as Flight['weapon'],
@@ -491,48 +573,67 @@ export class WeaponEffects {
         this.flights.set(f.id, mesh);
       }
       mesh.position.set(f.x, f.y, f.z);
-      mesh.rotation.y = f.weapon === 'dead-letter' || f.phase === 'well' ? f.age * 9 : -Math.atan2(f.dx, -f.dz);
-      if (f.weapon === 'depth-charge') mesh.rotation.z = f.phase === 'waiting' ? 0.15 : Math.sin(f.age * 5) * 0.55;
+      mesh.rotation.y = f.weapon === 'dead-letter' || f.phase === 'well' ? reducedMotion ? 0 : f.age * 9 : -Math.atan2(f.dx, -f.dz);
+      if (f.weapon === 'depth-charge') mesh.rotation.z = f.phase === 'waiting' ? .15 : reducedMotion ? 0 : Math.sin(f.age * 5) * .55;
       if (trail) {
         if (f.phase === 'well') {
           this.dust(f, reducedMotion ? 1 : 3, 4, true);
+          if (!reducedFlashes && !reducedMotion) this.flare(f.x, .24, f.z, 0, 7.5, .035, 7.5, .26, 0x81b7c9, 3, -.32);
         } else if (f.phase === 'flying' && f.weapon === 'roman-candle') {
-          this.line(
-            new THREE.Vector3(f.x, f.y, f.z),
-            new THREE.Vector3(f.x - f.dx * 0.83, f.y, f.z - f.dz * 0.83),
-            0.12,
-            0.075,
-            0xe6a05a,
-          );
-          this.spray(f.x, f.y, f.z, reducedMotion ? 1 : 3, 0x8b8982, 0.55, true);
+          if (!reducedFlashes) {
+            const heading = Math.atan2(-f.dx, -f.dz);
+            this.flare(f.x - f.dx * .82, f.y, f.z - f.dz * .82, heading, .36, .34, .88, .078, 0xffb456, 1, .9);
+            this.flare(f.x - f.dx * .53, f.y, f.z - f.dz * .53, heading, .14, .14, .3, .06, 0xffedc1, 1, 1.5);
+          }
+          if (!reducedMotion) for (let i = 0; i < 2; i++) {
+            const jitter = (Math.random() - .5) * .12;
+            this.particles.push({ x: f.x - f.dx * (.45 + i * .3), y: f.y, z: f.z - f.dz * (.45 + i * .3),
+              vx: -f.dx * .9 - f.dz * jitter, vy: .36, vz: -f.dz * .9 + f.dx * jitter,
+              size: .19 + Math.random() * .08, age: 0, life: 1.05, color: i ? 0xa5aaa1 : 0x858f88,
+              smoke: true, spin: f.age * 7, drag: 1.6 });
+          }
+          this.trimParticles();
+        } else if (f.phase === 'flying' && f.weapon === 'dead-letter' && !reducedFlashes) {
+          this.line(new THREE.Vector3(f.x, f.y, f.z), new THREE.Vector3(f.x - f.dx * .65, f.y, f.z - f.dz * .65), .035, .09, 0xa3c4c1);
         }
       }
     }
-    this.flash *= Math.exp(-dt * 14);
-    this.lamp.intensity = reducedFlashes ? 0 : this.flash;
-    this.draw(dt);
+    if (reducedMotion) { this.particles = []; this.pockets = []; }
+    if (reducedFlashes) {
+      this.flash = 0;
+      this.flares = this.flares.filter(f => f.shape === 3);
+      this.particles = this.particles.filter(p => p.smoke || p.solid);
+      for (const pocket of this.pockets) pocket.intensity = Math.min(pocket.intensity, .28);
+    }
+    this.flash *= Math.exp(-dt * 20);
+    this.lamp.intensity = reducedFlashes || title ? 0 : this.flash;
+    this.draw(dt, reducedMotion, reducedFlashes);
   }
-  private draw(dt: number): void {
+  private draw(dt: number, reducedMotion = false, reducedFlashes = false): void {
     this.particles = this.particles.filter((p) => (p.age += dt) < p.life);
     let spark = 0,
       smoke = 0,
       chips = 0;
     for (const p of this.particles) {
       const fade = 1 - p.age / p.life;
-      p.vy += dt * (p.smoke ? 0.32 : -12);
-      const drag = Math.exp(-dt * (p.drag ?? 0.45));
-      p.vx *= drag;
-      p.vz *= drag;
-      p.x += p.vx * dt;
-      p.z += p.vz * dt;
-      p.y = Math.max(0.18, p.y + p.vy * dt);
+      if (!p.settled) {
+        p.vy += dt * (p.smoke ? .32 : -12);
+        const drag = Math.exp(-dt * (p.drag ?? .45));
+        p.vx *= drag; p.vz *= drag; p.x += p.vx * dt; p.z += p.vz * dt; p.y += p.vy * dt;
+        if (p.y < .18) {
+          p.y = .18;
+          if (p.casing && Math.abs(p.vy) > 1) { p.vy *= -.28; p.vx *= .42; p.vz *= .42; }
+          else if (p.solid) { p.vx = p.vy = p.vz = 0; p.settled = true; }
+        }
+        p.spin += dt * Math.min(12, Math.hypot(p.vx, p.vy, p.vz) * 1.7);
+      }
       const mesh = p.smoke ? this.smoke : p.solid ? this.chips : this.sparks,
         index = p.smoke ? smoke++ : p.solid ? chips++ : spark++;
       if (index >= mesh.instanceMatrix.count) continue;
-      const size = p.size * (p.smoke ? 0.52 + p.age * 2.6 : fade + 0.18);
+      const size = p.size * (p.smoke ? .52 + p.age * 2.6 : p.casing ? 1 : fade + .18);
       temp.position.set(p.x, p.y, p.z);
-      temp.rotation.set(p.spin + p.age * 1.7, p.spin + p.age * 2.4, p.spin);
-      temp.scale.set(size, size * (p.smoke ? 0.83 : p.solid ? 0.64 : 1.9), size);
+      temp.rotation.set(p.spin, p.spin * .65, p.spin * .8);
+      temp.scale.set(size * (p.casing ? .65 : 1), size * (p.smoke ? .83 : p.solid ? .64 : 1.9), size * (p.casing ? 2.1 : 1));
       temp.updateMatrix();
       mesh.setMatrixAt(index, temp.matrix);
       if (p.smoke) this.smoke.geometry.getAttribute('density').setX(index, Math.min(1, p.age * 10, fade * 2) * 0.78);
@@ -552,7 +653,7 @@ export class WeaponEffects {
       temp.scale.set(b.width * (0.25 + fade), len, b.width * (0.25 + fade));
       temp.updateMatrix();
       this.streaks.setMatrixAt(i, temp.matrix);
-      this.streaks.setColorAt(i, color.setHex(b.color).multiplyScalar(fade * 2.35));
+      this.streaks.setColorAt(i, color.setHex(b.color).multiplyScalar(fade * (reducedFlashes ? .4 : 2.35)));
     });
     this.streaks.count = this.beams.length;
     this.pockets = this.pockets.filter((p) => (p.age += dt) < p.life);
@@ -590,10 +691,24 @@ export class WeaponEffects {
       temp.scale.setScalar(g.radius * (0.64 + 0.36 * t));
       temp.updateMatrix();
       this.pools.setMatrixAt(i, temp.matrix);
-      this.pools.setColorAt(i, color.setHex(g.color).multiplyScalar((1 - t) * 0.79));
+      this.pools.setColorAt(i, color.setHex(g.color).multiplyScalar((1 - t) * (reducedFlashes ? .15 : .79)));
     });
     this.pools.count = this.glows.length;
-    for (const m of [this.smoke, this.sparks, this.streaks, this.marks, this.fire, this.chips, this.pools]) {
+    this.flares = this.flares.filter(f => (f.age += dt) < f.life);
+    this.flares.forEach((f, i) => {
+      const age = f.age / f.life, fade = 1 - age;
+      const growth = f.shape === 3 ? reducedMotion ? 1 : f.strength < 0 ? 1.3 - age * 1.1 : .25 + age * 1.2
+        : .72 + .28 * fade;
+      temp.position.set(f.x, f.y, f.z); temp.rotation.set(0, f.heading, 0);
+      temp.scale.set(f.width * growth, f.height * (f.shape === 3 ? 1 : growth), f.length * growth);
+      temp.updateMatrix(); this.flareMesh.setMatrixAt(i, temp.matrix);
+      const strength = Math.min(Math.abs(f.strength), reducedFlashes ? .12 : 4);
+      this.flareMesh.setColorAt(i, color.setHex(f.color).multiplyScalar(f.shape === 3 ? fade * strength : 1));
+      this.flareShape.setXYZW(i, f.shape, reducedMotion ? .35 : age, f.seed, fade * strength);
+    });
+    this.flareMesh.count = this.flares.length;
+    this.flareShape.needsUpdate = true;
+    for (const m of [this.smoke, this.sparks, this.streaks, this.marks, this.fire, this.chips, this.pools, this.flareMesh]) {
       m.visible = m.count > 0;
       if (m.visible) {
         m.instanceMatrix.needsUpdate = true;
@@ -607,6 +722,10 @@ export class WeaponEffects {
     this.stains = [];
     this.pockets = [];
     this.glows = [];
+    this.flares = [];
+    this.presentation.reset();
+    this.currentPose = this.presentation.update({ equipped: 'unarmed', shotSerial: 0, reloadProgress: null, dt: 0, time: 0 });
+    this.trailClock = 0;
     this.flash = 0;
     this.lamp.intensity = 0;
     for (const g of this.flights.values()) disposeWeaponModel(g);
@@ -617,7 +736,7 @@ export class WeaponEffects {
     this.clear();
     for (const prop of this.props.values()) disposeWeaponModel(prop);
     for (const pool of this.spent.values()) for (const g of pool) disposeWeaponModel(g);
-    for (const m of [this.smoke, this.sparks, this.streaks, this.marks, this.fire, this.chips, this.pools]) {
+    for (const m of [this.smoke, this.sparks, this.streaks, this.marks, this.fire, this.chips, this.pools, this.flareMesh]) {
       m.geometry.dispose();
       (m.material as THREE.Material).dispose();
       m.dispose();
