@@ -484,7 +484,7 @@ export function createCity(scene: THREE.Scene, uniforms = cityUniforms()): CityV
   }
   function building(o: Collider): void {
     // These open showrooms have authored walls, glazing and cutaway roofs.
-    if (o.id.startsWith('weapon-store-')) return;
+    if (o.id.startsWith('weapon-store-') || o.id.startsWith('clothing-store-')) return;
     if (o.kind === 'street-detail') return;
     if (o.id === 'bell-infield') return;
     if (o.id.startsWith('railway-buffer-')) return;

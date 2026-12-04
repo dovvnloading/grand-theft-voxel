@@ -9,6 +9,8 @@ import { CITY_DISTRICTS } from './city-content';
 import { CITY_CONTRACTS, CITY_SERVICES, CITY_FINDS } from './city-activities';
 import { BUSINESS_PROPERTIES, VESPER_HOSPITAL } from './business-properties';
 import { WEAPON_STORES } from './weapon-stores';
+import { CLOTHING_STORES } from './clothing-stores';
+import { CLOTHING_SYMBOL_PATH } from './clothing-sign';
 import { CAMPAIGN_LOCATIONS } from './campaign-content';
 import { M03_ENCOUNTER } from './m03-content';
 import { SUPPLY_SITES, siteOffer } from './supplies';
@@ -23,6 +25,7 @@ import { HOME, hasHomeKeys } from './safehouse';
 // Cache small tinted stamps once. Both map scales use the same source silhouettes.
 let sheet: HTMLImageElement | undefined;
 const stamps = new Map<string, HTMLCanvasElement>();
+let garmentPath: Path2D | undefined;
 function paintSign(ctx: CanvasRenderingContext2D, name: Sign, x: number, y: number, size: number, ink = '#ffffff') {
   if (!sheet) {
     sheet = new Image();
@@ -256,6 +259,30 @@ export function drawMap(canvas: HTMLCanvasElement, state: GameState, route: Worl
       const width = ctx.measureText(label).width;
       ctx.fillStyle = '#221d1bf2'; ctx.fillRect(sx - width / 2 - 5, baseline - 11 * symbolScale, width + 10, 16 * symbolScale);
       ctx.fillStyle = '#ffe3b9'; ctx.fillText(label, sx, baseline);
+    }
+    ctx.restore();
+  }
+  for (const store of CLOTHING_STORES) {
+    if (!full && Math.hypot(store.position.x - p.x, store.position.z - p.z) > span) continue;
+    const sx = x(store.position.x), sz = z(store.position.z), selected = store.id === storeId;
+    const ink = store.style === 'workwear' ? '#dfcc9c' : store.style === 'streetwear' ? '#d9c4ff' : '#f1d7a5';
+    const radius = (selected ? 14 : 11) * symbolScale;
+    ctx.save();
+    ctx.fillStyle = '#211f29'; ctx.strokeStyle = ink; ctx.lineWidth = (selected ? 2 : 1.4) * symbolScale;
+    ctx.beginPath(); ctx.arc(sx, sz, radius, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    if (selected) { ctx.beginPath(); ctx.arc(sx, sz, radius + 3 * symbolScale, 0, Math.PI * 2); ctx.stroke(); }
+    ctx.save();
+    const size = (selected ? 22 : 17) * symbolScale;
+    ctx.translate(sx - size / 2, sz - size / 2); ctx.scale(size / 32, size / 32);
+    garmentPath ??= new Path2D(CLOTHING_SYMBOL_PATH);
+    ctx.lineWidth = 2.4; ctx.lineJoin = 'round'; ctx.stroke(garmentPath);
+    ctx.restore();
+    if (full && selected) {
+      const label = store.name.toUpperCase(), baseline = sz + 23 * symbolScale;
+      ctx.font = `700 ${Math.round(10 * symbolScale)}px monospace`; ctx.textAlign = 'center';
+      const width = ctx.measureText(label).width;
+      ctx.fillStyle = '#211f29f2'; ctx.fillRect(sx - width / 2 - 5, baseline - 11 * symbolScale, width + 10, 16 * symbolScale);
+      ctx.fillStyle = ink; ctx.fillText(label, sx, baseline);
     }
     ctx.restore();
   }

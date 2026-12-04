@@ -1,4 +1,6 @@
 import { WEAPON_ORDER } from '../weapon-catalog';
+import { freshWardrobe } from '../clothing-catalog';
+import { nearbyClothingStore, purchaseClothing, clothingAccessReason, type ClothingAction } from './clothing';
 import { atDockThreshold, inLoadingBay, YARD } from '../m11-yard';
 import { constrainSouthGate, finishRateYard, rateCollisionWorld, rateImpact, rateObjective, ratePrompt, stepRate, useRate, yardWatch } from './retaliation-rate';
 import { stageYard, stepYard, yardObjective, yieldToYardVehicles } from './m11-yard';
@@ -263,7 +265,7 @@ function createBaseGame(w: WorldDefinition, seed: number, nightSeed: number, inv
   const starter = vehicle('starter', 'compact', 'parked', w.locations.starter); starter.driver = 'player';
   const target = vehicle('crown', 'sedan', 'mission', w.locations.target, Math.PI / 2, 'crown-fleet'); target.name = 'Crown fleet sedan';
   const s: GameState = {
-    time: 0, tick: 0, seed: seed >>> 0, rng: seed >>> 0,
+    time: 0, tick: 0, seed: seed >>> 0, rng: seed >>> 0, wardrobe: freshWardrobe(),
     protagonists: freshProtagonists(starter, 0, starter.id), rare: createRareState(nightSeed), racing: createStreetRacing(nightSeed),
     vehicles: [starter, target, vehicle('parked-coupe', 'coupe', 'parked', { x: -90, z: 34 }), vehicle('parked-van', 'van', 'parked', { x: 15, z: 91 }, Math.PI / 2)],
     player: { ...copyPoint(starter), heading: 0, vehicleId: starter.id, health: 100, cash: 250, moving: false, sprinting: false, damageCooldown: 0 },
@@ -417,7 +419,7 @@ export function captureCheckpoint(s: GameState, w: WorldDefinition) {
   let spareId = 'starter';
   for (let index = 0; reserved.has(spareId); index++) spareId = index === 0 ? 'yard-spare' : `recovery-spare-${index}`;
   s.checkpoint = { mission: { ...s.mission }, cash: s.player.cash, health: s.player.health,
-    protagonists: structuredClone(s.protagonists),
+    protagonists: structuredClone(s.protagonists), wardrobe: structuredClone(s.wardrobe),
     protagonistVehicles,
     rare: rareProgress,
     racing: snapshotStreetRacing(s.racing),
@@ -488,6 +490,7 @@ export function resetCheckpoint(s: GameState, w: WorldDefinition, recoverFires =
   s.rare = cp.rare ? structuredClone(cp.rare) : createRareState(s.seed);
   s.racing = restoreStreetRacing(cp.racing, s.seed);
   s.protagonists = cp.protagonists ? structuredClone(cp.protagonists) : freshProtagonists(cp.playerPose ?? cp.vehicle, cp.playerPose?.heading ?? cp.vehicle.heading, cp.playerPose ? cp.playerPose.vehicleId : cp.vehicle.id);
+  s.wardrobe = cp.wardrobe ? structuredClone(cp.wardrobe) : freshWardrobe();
   s.arsenal = createArsenal(cp.loadout);
   s.arsenal.inventoryRevision = inventoryRevision;
   s.combat = restoreCombat(cp.combat, s.seed);
@@ -799,6 +802,16 @@ export function weaponStoreCommand(s: GameState, world: WorldDefinition, id: str
   const branch = nearbyWeaponStore(s, physicalWorld);
   if (!branch || branch.id !== id) return { ok: false, message: 'Visit the store counter on foot to trade.' };
   const result = purchaseWeaponStore(s, id, productId, action);
+  if (result.ok) captureCheckpoint(s, physicalWorld);
+  return result;
+}
+/** Outfit ownership, the worn look and cash commit to the same recovery point. */
+export function clothingStoreCommand(s: GameState, world: WorldDefinition, storeId: string, outfitId: string, action: ClothingAction): ReturnType<typeof purchaseClothing> {
+  if (!canCaptureCheckpoint(s)) return { ok: false, message: 'Finish the current job or recovery before changing clothes.' };
+  const physicalWorld = countyOpen(s) ? openCountyWorld(world) : world;
+  const store = nearbyClothingStore(s, physicalWorld);
+  if (!store || store.id !== storeId) return { ok: false, message: 'Visit the clothing store on foot to use the fitting room.' };
+  const result = purchaseClothing(s, storeId, outfitId, action);
   if (result.ok) captureCheckpoint(s, physicalWorld);
   return result;
 }
@@ -1835,6 +1848,9 @@ export function interactionPrompt(s: GameState, w: WorldDefinition): string | nu
   const racing = streetRacePrompt(s, physicalWorld); if (racing) return racing;
   const rare = rareInteractionPrompt(s, physicalWorld); if (rare) return rare;
   const business = businessInteractionPrompt(s, physicalWorld); if (business) return business;
+  const clothing = s.racing.active ? null : nearbyClothingStore(s, physicalWorld);
+  if (clothing) return clothingAccessReason(s, clothing) ?? (!canCaptureCheckpoint(s)
+    ? `${clothing.name} · finish the current job first` : `Browse ${clothing.name} · clothing & fitting room`);
   const store = s.racing.active ? null : nearbyWeaponStore(s, physicalWorld);
   if (store) return storeAccessReason(s, store) ?? (!canCaptureCheckpoint(s)
     ? 'Brass & Iron · finish the current job first' : `Browse Brass & Iron · ${store.name}`);
@@ -1891,6 +1907,12 @@ export function interact(s: GameState, w: WorldDefinition) {
   if (interactStreetRace(s, physicalWorld, racingHooks(s, physicalWorld))) return;
   if (interactRare(s, physicalWorld, rareHooks(s, physicalWorld))) return;
   if (interactBusiness(s, physicalWorld, businessHooks(s, physicalWorld))) return;
+  const clothing = s.racing.active ? null : nearbyClothingStore(s, physicalWorld);
+  if (clothing) {
+    const reason = clothingAccessReason(s, clothing) ?? (!canCaptureCheckpoint(s) ? 'Finish the current job or recovery before using the fitting room.' : null);
+    emit(s, 'mission', reason ? 'clothing_store_blocked' : 'clothing_store_open', { ref: clothing.id, ...(reason ? { text: reason } : {}) });
+    return;
+  }
   const store = s.racing.active ? null : nearbyWeaponStore(s, physicalWorld);
   if (store) {
     const reason = storeAccessReason(s, store) ?? (!canCaptureCheckpoint(s) ? 'Finish the current job or recovery before visiting the counter.' : null);

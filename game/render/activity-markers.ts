@@ -6,6 +6,7 @@ import { createPrologueSet } from './prologue-set';
 import { createSupplyMarkers } from './supply-markers';
 import { createBusinessMarkers } from './businesses';
 import { createWeaponStores } from './weapon-stores';
+import { createClothingStores } from './clothing-stores';
 
 /** The atlas and world share job starts, service bays and on-foot finds. */
 export function createActivityMarkers(scene: THREE.Scene) {
@@ -13,6 +14,7 @@ export function createActivityMarkers(scene: THREE.Scene) {
   const supplies = createSupplyMarkers(scene);
   const businesses = createBusinessMarkers(scene);
   const weaponStores = createWeaponStores(scene);
+  const clothingStores = createClothingStores(scene);
   const root = new THREE.Group(); root.name = 'city-activities'; scene.add(root);
   const markers: { id: string; kind: 'job' | 'find'; group: THREE.Group; contact?: THREE.Group; position: Vec2 }[] = [];
   function marker(id: string, kind: 'job' | 'find', position: Vec2, color: number) {
@@ -34,6 +36,7 @@ export function createActivityMarkers(scene: THREE.Scene) {
       supplies.update(state, focus, titleMode); opening.update(state, focus, titleMode);
       businesses.update(state, focus, titleMode);
       weaponStores.update(state, focus, titleMode);
+      clothingStores.update(state, focus, titleMode);
       for (const item of markers) {
         item.group.visible = !titleMode && Math.hypot(item.position.x - focus.x, item.position.z - focus.z) < (item.kind === 'find' ? 32 : 150)
           && !(item.kind === 'find' && state.city.found.includes(item.id));
@@ -51,6 +54,6 @@ export function createActivityMarkers(scene: THREE.Scene) {
         passenger.rotation.y = -car.heading; poseCharacter(passenger, 0, 0);
       }
     },
-    dispose() { supplies.dispose(); opening.dispose(); businesses.dispose(); weaponStores.dispose(); disposeModel(root); },
+    dispose() { supplies.dispose(); opening.dispose(); businesses.dispose(); weaponStores.dispose(); clothingStores.dispose(); disposeModel(root); },
   };
 }

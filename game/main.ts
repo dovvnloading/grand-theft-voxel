@@ -17,6 +17,9 @@ import './crime.css';
 import './businesses.css';
 import './weapon-store.css';
 import './weapon-store-atlas.css';
+import './clothing.css';
+import { clothingStore } from './clothing-stores';
+import { clothingAccessReason, type ClothingAction } from './core/clothing';
 import { WEAPON_STORES, weaponStore } from './weapon-stores';
 import { storeAccessReason, storeRouteReason, type StoreAction } from './core/weapon-stores';
 import { countyOpen } from './bellwether';
@@ -42,7 +45,7 @@ import { neighborPerformance } from './neighbor-voice';
 import { ArsenalPicker } from './ui-encounter';
 import { WEAPON_ORDER } from './weapon-catalog';
 import { WORLD } from './world';
-import { createGame, createYardRehearsal, prepareSimulation, stepGame, deliverHomeCall, resetCheckpoint, captureCheckpoint, activeVehicle, objectiveFor, switchProtagonist, leaveCurrentActivity, businessCommand, weaponStoreCommand, FIXED_STEP, EMPTY_INPUT } from './core/simulation';
+import { createGame, createYardRehearsal, prepareSimulation, stepGame, deliverHomeCall, resetCheckpoint, captureCheckpoint, activeVehicle, objectiveFor, switchProtagonist, leaveCurrentActivity, businessCommand, weaponStoreCommand, clothingStoreCommand, FIXED_STEP, EMPTY_INPUT } from './core/simulation';
 import { protagonistSwitchReason } from './protagonists';
 import { rareDefinition } from './rare-events';
 import { createMercerChapter, createRetaliationChapter } from './core/chapter';
@@ -100,7 +103,7 @@ let storyRain = 0;
 let warmStoryJob = '';
 let activeSavePrefix = restored.prefix;
 let storedInventoryRevision = 0, storedStreetRevision = 0, storedSupplyTime = 0, inventorySaveAt = 0, storedRareRevision = 0;
-let storedBusinessRevision = 0, storedBusinessTime = 0;
+let storedBusinessRevision = 0, storedBusinessTime = 0, storedWardrobeRevision = 0;
 let availableWeapons: WeaponId[] = [];
 let searchExchangeHeard = false;
 let homeQuietTime = 0;
@@ -215,9 +218,9 @@ function startAudio(): void {
 function questSuccessSound(delay = 0): void {
   if (!audio.theme?.success(delay)) audio.play(settings.music > 0 ? 'interact' : 'complete', delay);
 }
-const BACK_ACTIONS = new Set(['close', 'resume', 'arsenal-close', 'clear-supply', 'store-close', 'store-clear-route', 'quit']);
+const BACK_ACTIONS = new Set(['close', 'resume', 'arsenal-close', 'clear-supply', 'store-close', 'clothing-close', 'store-clear-route', 'quit']);
 // In-game buttons with their own sound, or none.
-const QUIET_ACTIONS = new Set(['radio', 'skip-line', 'weapon-slot', 'reload', 'cabinet-store', 'cabinet-take', 'store-buy', 'store-ammo', 'store-fill', 'store-equip', 'store-armor', 'store-health']);
+const QUIET_ACTIONS = new Set(['radio', 'skip-line', 'weapon-slot', 'reload', 'cabinet-store', 'cabinet-take', 'store-buy', 'store-ammo', 'store-fill', 'store-equip', 'store-armor', 'store-health', 'clothing-buy', 'clothing-equip']);
 
 function resumeInventory(): void {
   storedInventoryRevision = state.arsenal.inventoryRevision;
@@ -237,7 +240,7 @@ function businessIncomeRunning(): boolean {
 function inventoryNeedsSave(): boolean {
   if (state.yard) return false;
   return state.racing.active !== null || state.racing.meet !== null || state.businesses.active !== null || state.businesses.revision !== storedBusinessRevision || state.time > storedBusinessTime && businessIncomeRunning() ||
-    state.rare.active !== null || state.rare.revision !== storedRareRevision || state.arsenal.inventoryRevision !== storedInventoryRevision || state.street.revision !== storedStreetRevision ||
+    state.rare.active !== null || state.rare.revision !== storedRareRevision || state.wardrobe.revision !== storedWardrobeRevision || state.arsenal.inventoryRevision !== storedInventoryRevision || state.street.revision !== storedStreetRevision ||
     state.time - storedSupplyTime > 1 && Object.keys(state.arsenal.restockAt).length > 0;
 }
 function saveCheckpoint(): boolean {
@@ -251,9 +254,11 @@ function saveCheckpoint(): boolean {
     storedStreetRevision = state.street.revision;
     storedRareRevision = state.rare.revision;
     storedBusinessRevision = state.businesses.revision;
+    storedWardrobeRevision = state.wardrobe.revision;
     storedBusinessTime = state.time;
     storedSupplyTime = state.time;
     ui.setSaveStatus('CHECKPOINT SAVED'); ui.setHasSave();
+    ui.clothing.confirmSaved();
     return true;
   } catch {
     ui.setSaveStatus('SAVE UNAVAILABLE');
@@ -285,7 +290,7 @@ function setArsenal(open: boolean): void {
 }
 
 function screen(next: Screen): void {
-  if (started && state.yard && (next === 'map' || next === 'campaign' || next === 'armory' || next === 'businesses' || next === 'weapon-store')) return;
+  if (started && state.yard && (next === 'map' || next === 'campaign' || next === 'armory' || next === 'businesses' || next === 'weapon-store' || next === 'clothing')) return;
   pendingYardCall = pendingCrewHorn = false;
   if (started && ui.screen === 'game' && next !== 'game' && inventoryNeedsSave()) saveCheckpoint();
   if (arsenal.opened) arsenal.close();
@@ -316,6 +321,8 @@ function begin(continuing: boolean, yard = false): void {
   input.yardControls = !!state.yard;
   yardHornUntil = 0;
   resumeInventory(); syncHeldWeapon();
+  // A loaded/new campaign starts clean; checkpoint recovery must retain a pending storage retry.
+  storedWardrobeRevision = state.wardrobe.revision;
   started = true; searchExchangeHeard = false; homeQuietTime = 0; completionPending = null; confirmNewUntil = 0; lastEventId = state.eventSerial; radioPriority = 0;
   carRadio.newShift();
   ui.clearDialogue(!!state.yard); renderer.snapToPlayer(state); screen('game');
@@ -384,6 +391,29 @@ function openWeaponStore(id: string): void {
   startAudio(); audio.store('door');
 }
 
+function openClothingStore(id: string): void {
+  const store = clothingStore(id);
+  if (!started || !store || state.yard) return;
+  const reason = clothingAccessReason(state, store);
+  if (reason) { ui.notify(reason, store.name.toUpperCase(), 5); return; }
+  if (ui.storeWaypoint?.id === store.id) ui.storeWaypoint = undefined;
+  screen('clothing');
+  ui.clothing.open(store.id, state);
+  startAudio(); audio.store('door');
+}
+
+function routeToClothingStore(id?: string): void {
+  const store = clothingStore(id);
+  if (!started || !store || state.yard) return;
+  const reason = storeRouteReason(state);
+  if (reason) { ui.notify(reason, store.name.toUpperCase(), 6); return; }
+  ui.storeWaypoint = store; ui.locker.waypoint = undefined;
+  state.trackHome = false; state.city.trackedContractId = null;
+  if (state.businesses.trackedId) { state.businesses.trackedId = null; state.businesses.revision++; }
+  screen('game');
+  ui.notify(`${store.address} · ${store.district}. Visit on foot to try on the collection.`, store.name.toUpperCase(), 6);
+}
+
 function routeToWeaponStore(id?: string): void {
   if (!started || state.yard) return;
   const reason = storeRouteReason(state);
@@ -407,7 +437,23 @@ ui.onAction = (action, value) => {
 function handleAction(action: string, value?: string): void {
   if (action === 'store-locations') {
     if (!started || state.yard) return;
-    screen('map'); ui.showStoreDirectory(); return;
+    screen('map'); ui.showStoreDirectory(value === 'weapons'); return;
+  }
+  if (action === 'clothing-route') { routeToClothingStore(value); return; }
+  if (ui.screen === 'clothing' && action.startsWith('clothing-')) {
+    if (action === 'clothing-close') { screen('game'); return; }
+    if (action === 'clothing-select' && value) { ui.clothing.select(value, state); return; }
+    if (action === 'clothing-category' && (value === 'collection' || value === 'wardrobe')) { ui.clothing.category(value, state); return; }
+    if (action === 'clothing-turn-left' || action === 'clothing-turn-right') { ui.clothing.rotate(action === 'clothing-turn-left' ? -.4 : .4); return; }
+    const command = action.slice('clothing-'.length) as ClothingAction;
+    if (command !== 'buy' && command !== 'equip') return;
+    const result = clothingStoreCommand(state, WORLD, ui.clothing.storeId, ui.clothing.selected, command);
+    const persisted = !result.ok || saveCheckpoint();
+    ui.clothing.render(state);
+    ui.clothing.receipt(result.message + (result.ok && !persisted
+      ? ' Session only: your browser could not save this wardrobe change. Keep this tab open to retain your clothes and balance.' : ''), result.ok, persisted);
+    startAudio(); audio.store(result.ok ? command === 'equip' ? 'equip' : 'purchase' : 'decline');
+    return;
   }
   if (action === 'store-nearest' || action === 'store-route') { routeToWeaponStore(action === 'store-route' ? value : undefined); return; }
   if (action === 'store-clear-route') { ui.storeWaypoint = undefined; screen('game'); return; }
@@ -656,6 +702,8 @@ function handleEvent(event: GameEvent): void {
   }
   if (event.key === 'weapon_store_open') { if (event.ref) openWeaponStore(event.ref); return; }
   if (event.key === 'weapon_store_blocked') { ui.notify(event.text ?? 'The counter is unavailable right now.', 'BRASS & IRON', 5); return; }
+  if (event.key === 'clothing_store_open') { if (event.ref) openClothingStore(event.ref); return; }
+  if (event.key === 'clothing_store_blocked') { ui.notify(event.text ?? 'The fitting room is unavailable right now.', clothingStore(event.ref)?.name.toUpperCase() ?? 'CLOTHING', 5); return; }
   if (event.key === 'exit_vehicle' && event.ref) {
     const remembered = state.rare.wrecks.find(car => car.id === event.ref);
     if (remembered) remembered.radio = settings.radioEnabled ? activeRadioStation().name : 'Radio off';
@@ -1226,7 +1274,7 @@ function frame(now: number): void {
     if (streetReloading && !reloading && hand === state.arsenal.equipped) audio.play('ready');
     heldWeapon = hand; streetReloading = reloading;
     lastRide = rideBody(activeVehicle(state));
-    if ((state.arsenal.inventoryRevision !== storedInventoryRevision && now - inventorySaveAt >= 10000) ||
+    if (((state.arsenal.inventoryRevision !== storedInventoryRevision || state.wardrobe.revision !== storedWardrobeRevision) && now - inventorySaveAt >= 10000) ||
       (state.street.revision !== storedStreetRevision && now - inventorySaveAt >= 30000) ||
       (state.businesses.revision !== storedBusinessRevision && now - inventorySaveAt >= 5000) ||
       (state.businesses.active !== null && state.time - storedBusinessTime >= 5 && now - inventorySaveAt >= 5000) ||

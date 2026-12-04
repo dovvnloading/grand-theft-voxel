@@ -13,7 +13,7 @@
 
 **Single-player · Voxel crime thriller · Keyboard or controller · WebGL 2**
 
-[The game](#welcome-to-the-night-shift) · [Vesper Bay](#six-districts-one-connected-city) · [Businesses](#own-a-piece-of-the-working-city) · [Weapon stores](#brass--iron-nine-counters-across-the-map) · [First steps](#pick-up-the-keys) · [Controls](#controls-and-comfort) · [Run locally](#build-your-own-copy)
+[The game](#welcome-to-the-night-shift) · [Vesper Bay](#six-districts-one-connected-city) · [Businesses](#own-a-piece-of-the-working-city) · [Weapon stores](#brass--iron-nine-counters-across-the-map) · [Clothing](#three-addresses-eighteen-ways-to-wear-the-city) · [First steps](#pick-up-the-keys) · [Controls](#controls-and-comfort) · [Run locally](#build-your-own-copy)
 
 </div>
 
@@ -99,7 +99,21 @@ Visit **Brass & Iron** for weapons, ammunition, body armor and first aid. Six st
 
 The open-front showrooms have illuminated signs, stocked racks, weapon displays, a glass counter and roofs that cut away as you approach. Inside the shopping menu, browse **53 weapons and field items**, rotate their actual voxel models, compare gameplay specifications and see the exact total before buying. New equipment arrives loaded with a reserve pack; ammunition and services charge only for what you need. Purchases save your balance and equipment together. Street specials retain their existing clearance requirements, and the counter closes during pursuit.
 
-Open **Pause → Weapon stores** or use **Find a weapon store** from the field inventory. [Branch directory, shopping rules and save compatibility](docs/42-brass-and-iron.md).
+Open **Pause → Stores & clothing** or use **Find a weapon store** from the field inventory. [Branch directory, shopping rules and save compatibility](docs/42-brass-and-iron.md).
+
+### Three addresses. Eighteen ways to wear the city.
+
+Vesper Bay has three independent clothing stores, each with its own walkable shop, window displays, staffed counter and collection. Find the garment symbols in the atlas or open **Pause → Stores & clothing**, set a route, park, and use **E / Y / USE** at the entrance or counter.
+
+| Store | Address | Collection |
+| --- | --- | --- |
+| **Second Shift** | **88 Canal Row · Low Ward** | Chore coats, denim, fisherman knits, utility layers, shearling and waxed canvas. Six complete looks, **$45–$180**. |
+| **STATIC** | **36 Marquee Street · Blackglass** | Track sets, varsity jackets, hoodies, leather, color-block shells and satin flight jackets. Six complete looks, **$160–$420**. |
+| **Vale & Row** | **23 Highwater Terrace · Crown Hill** | Tailored suits, trenches, roll-necks, evening wear and long coats. Six complete looks, **$480–$1,200**. |
+
+The fitting room lets you turn the actual voxel character model, inspect the fabric, cut and colorway, and see the full price before buying. **Purchase & wear** adds the complete outfit to the shared wardrobe and dresses the current lead. **Mara and Kian remember their own looks.** Use **Your wardrobe** at any clothing counter to wear a previous purchase or return to your original clothes for free.
+
+Trying on clothes never spends cash or changes the outfit you leave in. Ownership, worn clothes and cash save together; existing saves receive the original appearances. Clothing is cosmetic and does not clear a police pursuit. [Store design, placement and wardrobe architecture](docs/44-clothing-retail.md).
 
 The three original firearms now have distinct mechanical handling, staged reloads and spring recoil. Richer bounded impact effects supplement the full arsenal, and a layered procedural stand-in covers any weapon recording that has not loaded. See the [presentation notes](docs/29-combat-presentation-polish.md) for details and the visual bench.
 

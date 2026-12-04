@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import type { ClothingOutfit } from '../clothing-catalog';
 import type { CountyBedLoad } from '../county-businesses';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { resolveVehicleModel } from '../vehicle-catalog';
@@ -217,6 +218,31 @@ export function poseCharacter(model: THREE.Group, phase: number, amount: number,
   rig.leftArm.rotation.set(-stride * .72, 0, 0); rig.rightArm.rotation.set(stride * .72, 0, 0);
   rig.root.rotation.set(sprinting ? -.08 * blend : 0, 0, Math.sin(phase) * .025 * blend);
   rig.root.position.y = Math.abs(Math.sin(phase * 2)) * .035 * blend;
+}
+
+/** A seated two-wheel pose for the exact wardrobe rig; only the active rider uses it. */
+export function poseCharacterRiding(model: THREE.Group, length: number, scooter: boolean): void {
+  const rig = model.userData.characterRig as CharacterRig | undefined;
+  if (!rig) return;
+  const lean = scooter ? .045 : .16;
+  rig.root.rotation.set(-lean, 0, 0);
+  // Lean around the hips so the rider stays on the saddle rather than moving through it.
+  rig.root.position.set(0, .78 * (1 - Math.cos(lean)), .78 * Math.sin(lean));
+  const reach = THREE.MathUtils.clamp(length / 2.35 * 1.45, 1.25, 1.65);
+  for (const [arm, side] of [[rig.leftArm, -1], [rig.rightArm, 1]] as const) {
+    arm.rotation.set(scooter ? 1.14 : 1.25, side * .045, side * -.04);
+    arm.scale.set(1, reach, 1);
+  }
+  for (const [leg, side] of [[rig.leftLeg, -1], [rig.rightLeg, 1]] as const) {
+    leg.rotation.set(scooter ? .31 : .20, 0, side * (scooter ? .20 : .34));
+    leg.scale.set(1, .82, 1);
+  }
+}
+
+/** Called after the ordinary vehicle pose when a full protagonist replaces its generic occupant. */
+export function setVehicleRiderVisible(model: THREE.Group, visible: boolean): void {
+  const rig = model.userData.vehicleRig as VehicleRig | undefined;
+  rig?.rider?.scale.setScalar(visible ? 1 : 0);
 }
 
 /** Action silhouettes on the same rigid rig; call after the base gait. */
@@ -1409,12 +1435,237 @@ export function createVehicleMesh(kind: VehicleMeshKind, color?: number, modelId
   return g;
 }
 
+/** Garment seams and panels are baked into the original rig, including moving cuffs and coat tails. */
+function dressRetailOutfit(g: THREE.Group, outfit: ClothingOutfit, pivots: THREE.Group[],
+  cloth: THREE.MeshStandardMaterial, trousers: THREE.MeshStandardMaterial, shoes: THREE.MeshStandardMaterial): void {
+  const accent = new THREE.MeshStandardMaterial({ color: outfit.colors.trim, roughness: .88 });
+  const shade = new THREE.MeshStandardMaterial({ color: new THREE.Color(outfit.colors.top).multiplyScalar(.68), roughness: .95 });
+  const stitch = new THREE.MeshStandardMaterial({ color: new THREE.Color(outfit.colors.top).lerp(new THREE.Color(0xf3e4c9), .38), roughness: .95 });
+  const ivory = new THREE.MeshStandardMaterial({ color: 0xdfdac8, roughness: .92 });
+  const metal = new THREE.MeshStandardMaterial({ color: 0xb6ac91, roughness: .6 });
+  const [leftArm, leftLeg, rightArm, rightLeg] = pivots;
+  const arms = [leftArm, rightArm], legs = [leftLeg, rightLeg];
+  const p = (material: THREE.Material, x: number, y: number, z: number, w: number, h: number, d: number, tilt = 0) => {
+    const part = box(g, material, x, y, z, w, h, d); part.rotation.z = tilt; return part;
+  };
+  const collar = (material: THREE.Material, width = .19, height = .13) => {
+    p(material, -.15, 1.43, -.225, width, height, .075, -.26);
+    p(material, .15, 1.43, -.225, width, height, .075, .26);
+    p(material, 0, 1.455, .09, .48, .12, .31);
+  };
+  const cuffs = (material: THREE.Material, height = .10, width = .22) => {
+    for (const arm of arms) box(arm, material, 0, -.405, 0, width, height, .29);
+  };
+  const pocket = (x: number, y: number, width = .18, height = .17, material: THREE.Material = cloth) => {
+    p(material, x, y, -.235, width, height, .065);
+    p(stitch, x, y + height / 2 - .016, -.274, width, .024, .014);
+  };
+  const placket = (material: THREE.Material = shade) => p(material, 0, 1.12, -.225, .047, .58, .035);
+  const buttons = (x = .015, count = 3, y = 1.31, material: THREE.Material = metal) => {
+    for (let i = 0; i < count; i++) p(material, x, y - i * .13, -.27, .035, .035, .025);
+  };
+  const hem = (material: THREE.Material, y = .82, h = .09, width = .70) => p(material, 0, y, 0, width, h, .43);
+  const lapels = (material: THREE.Material, wide = .17, length = .30, open = .12) => {
+    for (const side of [-1, 1]) p(material, side * open, 1.29, -.255, wide, length, .065, side * .35);
+  };
+  const tails = (length: number, width = .34) => {
+    // One panel per hip keeps the walking vent open through every existing gait pose.
+    for (const leg of legs) {
+      box(leg, cloth, 0, -.03 - length / 2, -.015, width, length, .49);
+      box(leg, shade, 0, -.03 - length, -.015, width, .025, .49);
+    }
+  };
+  const sideStripe = (material: THREE.Material, width = .025) => {
+    legs.forEach((leg, i) => box(leg, material, i === 0 ? -.135 : .135, -.32, 0, width, .58, .10));
+  };
+  const sole = outfit.storeId === 'vale-row' ? .025 : .045;
+  for (const leg of legs) {
+    box(leg, shade, 0, -.735, -.075, .285, sole, .45);
+    // Toe seams and a heel make footwear read as footwear in the fitting room.
+    box(leg, shoes, 0, -.64, -.255, .25, .045, .065);
+    if (outfit.storeId === 'second-shift') {
+      box(leg, shoes, 0, -.53, 0, .27, .23, .33);
+      for (let i = 0; i < 3; i++) {
+        box(leg, accent, 0, -.49 - i * .045, -.172, .12, .017, .018);
+        box(leg, shade, 0, -.758, -.22 + i * .145, .285, .025, .085);
+      }
+    }
+  }
+  switch (outfit.silhouette) {
+    case 'chore':
+      collar(accent); placket(); buttons();
+      pocket(-.19, 1.29, .20, .17); pocket(-.20, .96, .23, .20); pocket(.20, .96, .23, .20);
+      p(accent, 0, 1.40, -.22, .14, .13, .035); cuffs(accent, .09);
+      hem(shade, .805, .04);
+      break;
+    case 'denim':
+      collar(cloth); placket(stitch); buttons(0, 4, 1.36);
+      p(stitch, 0, 1.35, -.215, .65, .025, .025);
+      p(stitch, 0, 1.34, .215, .65, .025, .025);
+      for (const x of [-.18, .18]) {
+        pocket(x, 1.22, .18, .18);
+        p(accent, x, 1.29, -.278, .18, .055, .025, x < 0 ? -.08 : .08);
+        p(stitch, x, 1.02, -.216, .022, .24, .025);
+      }
+      hem(shade); cuffs(stitch, .08);
+      for (const leg of legs) box(leg, stitch, 0, -.57, 0, .26, .10, .31);
+      break;
+    case 'fisherman':
+      p(cloth, 0, 1.48, 0, .46, .19, .39); p(accent, 0, 1.53, -.205, .47, .045, .045);
+      for (const x of [-.24, -.12, 0, .12, .24]) p(stitch, x, 1.13, -.211, .022, .47, .025);
+      for (const arm of arms) {
+        box(arm, stitch, 0, .015, 0, .215, .085, .28);
+        box(arm, accent, 0, -.40, 0, .225, .13, .29);
+      }
+      hem(accent, .82, .11);
+      p(cloth, 0, 1.995, .015, .51, .20, .49);
+      p(accent, 0, 1.935, .015, .53, .08, .51);
+      p(cloth, 0, 2.115, .025, .40, .07, .39);
+      break;
+    case 'utility':
+      p(cloth, 0, 1.10, -.01, .72, .73, .46); collar(shade, .15, .09); placket(accent);
+      for (const x of [-.22, .22]) {
+        pocket(x, 1.27, .23, .20, shade); pocket(x, .95, .25, .22);
+        p(accent, x, 1.36, -.278, .23, .035, .035);
+      }
+      legs.forEach((leg, index) => {
+        box(leg, trousers, index === 0 ? -.17 : .17, -.22, .02, .10, .23, .28);
+        box(leg, accent, index === 0 ? -.18 : .18, -.13, -.01, .12, .045, .29);
+      });
+      cuffs(shade, .06); hem(shade, .77, .055, .73);
+      break;
+    case 'shearling':
+      collar(accent, .25, .20);
+      p(accent, 0, 1.09, -.221, .075, .55, .05); buttons(.015, 3);
+      cuffs(accent, .14, .24); hem(accent, .81, .13);
+      for (const side of [-1, 1]) p(shade, side * .21, 1.03, -.225, .16, .035, .045, side * .35);
+      break;
+    case 'waxed':
+      collar(accent, .20, .13); tails(.19); placket(cloth); buttons();
+      p(shade, .16, 1.31, -.23, .32, .24, .065);
+      p(shade, 0, 1.32, .245, .69, .22, .05);
+      for (const x of [-.21, .21]) { pocket(x, .93, .24, .22); p(accent, x, 1.035, -.277, .24, .045, .035); }
+      cuffs(accent, .08); p(metal, .25, 1.36, -.279, .07, .035, .02);
+      break;
+    case 'track':
+      p(cloth, 0, 1.48, 0, .43, .17, .37); placket(ivory); hem(accent, .82, .075);
+      arms.forEach((arm, index) => {
+        box(arm, accent, index === 0 ? -.105 : .105, -.18, 0, .045, .47, .28);
+        box(arm, ivory, index === 0 ? -.129 : .129, -.18, .055, .018, .47, .045);
+      });
+      sideStripe(accent, .035); cuffs(accent, .08);
+      p(ivory, -.18, 1.31, -.219, .13, .055, .025);
+      break;
+    case 'varsity':
+      p(cloth, 0, 1.13, .012, .73, .70, .45); collar(shade, .15, .10);
+      hem(shade, .82, .13, .74); hem(accent, .83, .028, .75);
+      cuffs(shade, .13, .235); for (const arm of arms) box(arm, accent, 0, -.41, 0, .24, .025, .30);
+      placket(accent); buttons(0, 4, 1.35, ivory);
+      // An embroidered S built from three bars remains readable without a decal texture.
+      for (const y of [1.34, 1.26, 1.18]) p(accent, -.21, y, -.248, .15, .037, .025);
+      p(accent, -.267, 1.30, -.248, .035, .08, .025); p(accent, -.153, 1.22, -.248, .035, .08, .025);
+      break;
+    case 'hoodie':
+      p(cloth, 0, 1.12, .015, .76, .79, .48);
+      p(shade, 0, 1.49, .19, .61, .24, .30); p(cloth, 0, 1.53, .20, .54, .25, .26);
+      for (const x of [-.12, .12]) { p(accent, x, 1.35, -.255, .027, .29, .025); p(ivory, x, 1.19, -.256, .036, .055, .029); }
+      for (const side of [-1, 1]) p(shade, side * .12, .95, -.253, .22, .18, .07, side * -.07);
+      p(accent, 0, 1.24, -.255, .21, .065, .02); hem(shade, .735, .085, .76); cuffs(shade, .13, .245);
+      break;
+    case 'biker':
+      p(cloth, 0, 1.12, 0, .70, .69, .45);
+      p(shade, -.07, 1.19, -.242, .33, .49, .045, -.20);
+      p(accent, .065, 1.16, -.277, .026, .57, .022, -.27);
+      lapels(shade, .21, .30, .16); collar(cloth, .20, .12);
+      for (const side of [-1, 1]) { p(accent, side * .21, .99, -.26, .17, .024, .025, side * .30); p(accent, side * .23, 1.37, -.282, .045, .045, .025); }
+      hem(shade, .81, .095); p(accent, -.12, .81, -.235, .12, .09, .035); cuffs(shade, .085);
+      break;
+    case 'colorblock':
+      p(cloth, 0, 1.12, .015, .73, .73, .47);
+      p(ivory, 0, 1.19, -.239, .73, .13, .025); p(ivory, 0, 1.19, .254, .73, .13, .025);
+      p(accent, -.18, 1.34, -.239, .37, .16, .025); p(accent, -.18, 1.34, .254, .37, .16, .025);
+      p(cloth, 0, 1.49, 0, .46, .19, .39); p(ivory, 0, 1.39, -.246, .035, .24, .025);
+      arms.forEach((arm, index) => box(arm, index === 0 ? accent : ivory, 0, -.14, -.005, .225, .18, .285));
+      p(shade, 0, .98, -.25, .45, .035, .035); cuffs(shade, .09); hem(shade, .78, .08, .74);
+      for (const leg of legs) { box(leg, trousers, 0, -.26, -.165, .20, .19, .06); box(leg, ivory, 0, -.64, -.20, .28, .065, .12); }
+      break;
+    case 'flight':
+      p(cloth, 0, 1.16, .02, .75, .65, .49); p(shade, 0, 1.46, .04, .56, .14, .43);
+      hem(shade, .83, .14, .75); cuffs(shade, .14, .24); placket(accent);
+      for (const x of [-.23, .23]) p(shade, x, 1.02, -.242, .17, .035, .045, x < 0 ? -.3 : .3);
+      box(leftArm, shade, -.135, -.11, 0, .09, .23, .23); box(leftArm, accent, -.184, -.11, 0, .025, .18, .03);
+      p(accent, -.2, 1.31, -.241, .16, .11, .025); p(ivory, -.2, 1.31, -.257, .10, .025, .015);
+      for (const leg of legs) { box(leg, shoes, 0, -.54, 0, .27, .19, .33); box(leg, accent, 0, -.52, -.173, .12, .025, .02); }
+      break;
+    case 'tailored':
+      p(accent, 0, 1.25, -.218, .29, .43, .035); lapels(cloth, .15, .34, .15);
+      p(shade, 0, 1.25, -.257, .052, .28, .025); p(shade, 0, 1.40, -.257, .075, .065, .035);
+      p(accent, -.23, 1.30, -.25, .11, .035, .025); buttons(.045, 2, 1.06, shade);
+      for (const x of [-.23, .23]) p(shade, x, .94, -.22, .15, .025, .03);
+      tails(.10); cuffs(cloth, .08);
+      for (const arm of arms) box(arm, accent, 0, -.455, -.01, .205, .04, .28);
+      break;
+    case 'trench':
+      tails(.40, .35); collar(cloth, .25, .15); lapels(cloth, .20, .30, .15);
+      p(shade, .16, 1.31, -.24, .34, .23, .065); p(shade, 0, 1.31, .25, .72, .23, .055);
+      p(accent, 0, .97, 0, .71, .075, .47); p(metal, .025, .97, -.255, .115, .095, .025);
+      for (const side of [-1, 1]) {
+        buttons(side * .12, 2, 1.24, shade); p(shade, side * .23, .82, -.25, .17, .028, .035, side * .18);
+        box(arms[side < 0 ? 0 : 1], accent, 0, .055, 0, .22, .045, .29);
+      }
+      cuffs(accent, .075);
+      break;
+    case 'turtleneck':
+      p(accent, 0, 1.21, -.22, .31, .48, .045); p(accent, 0, 1.49, 0, .36, .17, .34);
+      lapels(cloth, .17, .36, .19); tails(.13); cuffs(cloth, .07);
+      for (const x of [-.25, .25]) p(shade, x, .94, -.232, .13, .035, .035);
+      p(ivory, -.23, 1.30, -.25, .10, .028, .025);
+      for (const leg of legs) box(leg, accent, 0, -.64, -.23, .25, .035, .07);
+      break;
+    case 'double-breasted':
+      p(cloth, 0, 1.10, -.015, .73, .75, .45); p(shade, .07, 1.08, -.245, .37, .56, .035);
+      p(ivory, 0, 1.38, -.24, .19, .18, .035); lapels(cloth, .22, .34, .15);
+      for (const side of [-1, 1]) {
+        buttons(side * .125, 3, 1.19, accent);
+        p(cloth, side * .22, 1.43, -.265, .17, .10, .07, side * -.30);
+      }
+      p(accent, -.25, 1.30, -.27, .09, .029, .025); tails(.13, .35); cuffs(cloth, .09);
+      break;
+    case 'evening':
+      p(accent, 0, 1.22, -.221, .28, .46, .035); lapels(trousers, .17, .39, .16);
+      p(trousers, 0, .94, -.222, .54, .105, .045);
+      for (const side of [-1, 1]) p(trousers, side * .064, 1.40, -.27, .12, .065, .035, side * .14);
+      p(shoes, 0, 1.40, -.29, .045, .055, .03);
+      buttons(0, 3, 1.29, trousers); sideStripe(shoes, .035);
+      for (const arm of arms) { box(arm, accent, 0, -.448, 0, .21, .05, .285); box(arm, metal, .105, -.44, -.06, .025, .035, .035); }
+      tails(.08);
+      break;
+    case 'overcoat':
+      p(cloth, 0, 1.10, .015, .76, .79, .49); tails(.48, .37);
+      collar(shade, .25, .22); lapels(cloth, .23, .37, .19);
+      p(accent, 0, 1.47, -.02, .47, .11, .43);
+      p(accent, -.095, 1.12, -.283, .16, .59, .055);
+      p(accent, .12, 1.22, -.279, .135, .39, .05);
+      for (const x of [-.14, -.09, -.04]) p(shade, x, .81, -.284, .025, .065, .055);
+      for (const side of [-1, 1]) p(shade, side * .27, .91, -.257, .14, .035, .035, side * .24);
+      cuffs(shade, .08, .235); p(shade, 0, .94, .265, .54, .05, .03);
+      break;
+  }
+  // Construction-only materials without a used panel have no baked owner.
+  const used = new Set<THREE.Material>();
+  g.traverse(object => { if (object instanceof THREE.Mesh) used.add(object.material as THREE.Material); });
+  for (const material of [accent, shade, stitch, ivory, metal]) if (!used.has(material)) material.dispose();
+}
+
 /** Mara's ochre jacket, dark hair and asymmetric shoulder bag remain legible from above. */
 export type StreetWardrobe = 'slicker' | 'clinic' | 'fighter' | 'headphones' | 'coat' | 'overalls' | 'apron' | 'suit' | 'bomber' | 'hood';
-export function createCharacterMesh(color = 0xbda16b, variant: 'mara' | 'guard' | 'officer' | 'patrol' | 'worker' | 'civilian' = 'mara', wardrobe?: StreetWardrobe, skinTone = 0xc59a7d): THREE.Group {
+export function createCharacterMesh(color = 0xbda16b, variant: 'mara' | 'guard' | 'officer' | 'patrol' | 'worker' | 'civilian' = 'mara', wardrobe?: StreetWardrobe, skinTone = 0xc59a7d, outfit?: ClothingOutfit): THREE.Group {
   const g = new THREE.Group(); g.name = 'character';
-  const cloth = new THREE.MeshStandardMaterial({ color, roughness: 0.92 });
-  const trousers = new THREE.MeshStandardMaterial({ color: 0x273b40, roughness: 0.9 });
+  const cloth = new THREE.MeshStandardMaterial({ color: outfit?.colors.top ?? color, roughness: 0.92 });
+  const trousers = new THREE.MeshStandardMaterial({ color: outfit?.colors.trousers ?? 0x273b40, roughness: 0.9 });
+  const footwear = outfit ? new THREE.MeshStandardMaterial({ color: outfit.colors.shoes, roughness: .8 }) : rubber;
+  const sleeve = outfit && (outfit.silhouette === 'utility' || outfit.silhouette === 'varsity')
+    ? new THREE.MeshStandardMaterial({ color: outfit.colors.trim, roughness: .9 }) : cloth;
   const skin = new THREE.MeshStandardMaterial({ color: skinTone, roughness: 0.94 });
   const hair = new THREE.MeshStandardMaterial({ color: 0x302b2a, roughness: 0.95 });
   const pivots: THREE.Group[] = [];
@@ -1428,7 +1679,7 @@ export function createCharacterMesh(color = 0xbda16b, variant: 'mara' | 'guard' 
   box(g, skin, 0, 1.67, -0.26, 0.15, 0.12, 0.1);
   for (const side of [-1, 1]) {
     const arm = new THREE.Group(); arm.position.set(side * 0.42, 1.32, 0); arm.name = side < 0 ? 'left-arm' : 'right-arm';
-    box(arm, cloth, 0, -0.2, 0, 0.2, 0.53, 0.27);
+    box(arm, sleeve, 0, -0.2, 0, outfit?.silhouette === 'hoodie' ? .23 : .2, 0.53, 0.27);
     box(arm, skin, 0, -0.5, -0.02, 0.19, 0.15, 0.2); g.add(arm);
     if (wardrobe === 'fighter') {
       const wrap = new THREE.MeshStandardMaterial({color:0xdbcba9,roughness:.95});
@@ -1437,14 +1688,15 @@ export function createCharacterMesh(color = 0xbda16b, variant: 'mara' | 'guard' 
     }
     pivots.push(arm);
     const leg = new THREE.Group(); leg.position.set(side * 0.18, 0.78, 0); leg.name = side < 0 ? 'left-leg' : 'right-leg';
-    box(leg, trousers, 0, -0.32, 0, 0.25, 0.62, 0.3);
-    box(leg, rubber, 0, -0.67, -0.075, 0.28, 0.16, 0.44); g.add(leg);
+    box(leg, trousers, 0, -0.32, 0, outfit?.silhouette === 'hoodie' ? .30 : outfit?.silhouette === 'utility' ? .28 : .25, 0.62, 0.3);
+    box(leg, footwear, 0, -0.67, -0.075, 0.28, 0.16, 0.44); g.add(leg);
     pivots.push(leg);
   }
   if (variant === 'mara') {
     const bag = new THREE.MeshStandardMaterial({ color: 0x61483c, roughness: 0.9 });
-    box(g, bag, 0.4, 0.88, 0.09, 0.26, 0.4, 0.42);
-    box(g, bag, 0.13, 1.18, -0.212, 0.08, 0.66, 0.045);
+    box(g, bag, outfit ? .43 : .4, .88, .09, .26, .4, .42);
+    if (outfit) box(g, bag, .025, 1.15, -.32, .065, .88, .04).rotation.z = .58;
+    else box(g, bag, .13, 1.18, -.212, .08, .66, .045);
   } else if (variant === 'guard') {
     const vest = new THREE.MeshStandardMaterial({ color: 0x253a45, roughness: .9 });
     const badge = new THREE.MeshStandardMaterial({ color: 0xd8bd75, roughness: .65 });
@@ -1524,6 +1776,7 @@ export function createCharacterMesh(color = 0xbda16b, variant: 'mara' | 'guard' 
       box(g,trim,0,.86,0,.68,.115,.41); box(g,cloth,-.18,.83,-.225,.095,.14,.04);
     }
   }
+  if (outfit) dressRetailOutfit(g, outfit, pivots, cloth, trousers, footwear);
   const [root, leftArm, leftLeg, rightArm, rightLeg] = bakeModel(g, new Set(), pivots);
   g.userData.characterRig = { root, leftArm, rightArm, leftLeg, rightLeg } satisfies CharacterRig;
   return g;

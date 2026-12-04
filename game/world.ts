@@ -5,6 +5,7 @@ import { createCityDressing } from './city-dressing';
 import { ARCHIVE_OVERPASS, OVERPASS_PILLAR_PREFIX } from './archive-overpass';
 import { BUSINESS_PROPERTIES, VESPER_HOSPITAL } from './business-properties';
 import { WEAPON_STORES, weaponStoreObstacles } from './weapon-stores';
+import { CLOTHING_STORES, clothingStoreObstacles } from './clothing-stores';
 
 /** The original mission blocks and the wider city share collision and art footprints. */
 export interface WorldPoint { x: number; z: number }
@@ -50,8 +51,10 @@ function blockPlan(): CityBlock[] {
     const business = BUSINESS_PROPERTIES.find(site => site.block.x === x && site.block.z === z);
     const hospital = VESPER_HOSPITAL.block.x === x && VESPER_HOSPITAL.block.z === z;
     const weaponStore = WEAPON_STORES.find(store => store.block?.x === x && store.block.z === z);
+    const clothingShop = CLOTHING_STORES.find(store => store.block.x === x && store.block.z === z);
     blocks.push({ id: `block-${ix}-${iz}`, x, z, width, depth, districtId: district.id, layout: (ix * 17 + iz * 7) % 5,
-      landmarkId: landmark?.id ?? (business ? `business-${business.id}` : hospital ? VESPER_HOSPITAL.id : weaponStore ? `weapon-store-${weaponStore.id}` : undefined) });
+      landmarkId: landmark?.id ?? (business ? `business-${business.id}` : hospital ? VESPER_HOSPITAL.id : weaponStore ? `weapon-store-${weaponStore.id}`
+        : clothingShop ? `clothing-store-${clothingShop.id}` : undefined) });
   }
   return blocks;
 }
@@ -115,6 +118,7 @@ function cityExpansion(): Collider[] {
     const business = BUSINESS_PROPERTIES.find(site => site.block.x === block.x && site.block.z === block.z);
     const hospital = VESPER_HOSPITAL.block.x === block.x && VESPER_HOSPITAL.block.z === block.z;
     const weaponStore = WEAPON_STORES.find(store => store.block?.x === block.x && store.block.z === block.z);
+    const clothingShop = CLOTHING_STORES.find(store => store.block.x === block.x && store.block.z === block.z);
     let generatingOriginalLot = true;
     const weighbridge = block.x === -200 && block.z === 40;
     if (weighbridge) {
@@ -144,7 +148,7 @@ function cityExpansion(): Collider[] {
           }
         }
       }
-      if ((!block.landmarkId || (business || hospital || weaponStore) && generatingOriginalLot) && isNeighborhoodBuilding(obstacle)) {
+      if ((!block.landmarkId || (business || hospital || weaponStore || clothingShop) && generatingOriginalLot) && isNeighborhoodBuilding(obstacle)) {
         cutBuildingLot(obstacle, block.districtId);
       }
       result.push(obstacle);
@@ -202,16 +206,18 @@ function cityExpansion(): Collider[] {
       }
       add('dumpster', 0, -26, 4, 3, 2, undefined, 0x465d59);
     }
-    if (weaponStore) {
+    if (weaponStore || clothingShop) {
       // Author the shop over its own parcel while preserving neighboring street
       // addresses and the original form-assignment input for every replaced lot.
-      const originalFootprints = result.splice(firstFootprint), shop = weaponStore.footprint;
+      const retailer = weaponStore ?? clothingShop!;
+      const originalFootprints = result.splice(firstFootprint), shop = retailer.footprint;
       const access: LotArea[] = [
         { x: shop.x, z: shop.z + 3, width: shop.width + 7, depth: shop.depth + 10 },
-        { x: weaponStore.position.x, z: (weaponStore.position.z + block.z + 40) / 2,
-          width: 35, depth: block.z + 40 - weaponStore.position.z + 2 },
+        { x: retailer.position.x, z: (retailer.position.z + block.z + 40) / 2,
+          width: 35, depth: block.z + 40 - retailer.position.z + 2 },
       ];
-      for (const obstacle of weaponStoreObstacles(weaponStore)) { result.push(obstacle); authoredSiteFootprintIds.add(obstacle.id); }
+      const premises = weaponStore ? weaponStoreObstacles(weaponStore) : clothingStoreObstacles(clothingShop!);
+      for (const obstacle of premises) { result.push(obstacle); authoredSiteFootprintIds.add(obstacle.id); }
       for (const obstacle of originalFootprints) {
         if (isNeighborhoodBuilding(obstacle) && !access.some(area => lotAreasOverlap(obstacle, area, 1)
           || !!obstacle.court && lotAreasOverlap(obstacle.court, area, .5))) result.push(obstacle);

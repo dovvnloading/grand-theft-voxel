@@ -5,8 +5,10 @@ import { vehicleFeedback } from './vehicle-feedback';
 import { homeRecord, renderCabinet } from './ui-safehouse';
 import { BusinessesView } from './ui-businesses';
 import { WeaponStoreView } from './ui-weapon-store';
+import { ClothingView } from './ui-clothing';
+import { CLOTHING_STORES, clothingStore, type ClothingStore } from './clothing-stores';
 import { WEAPON_STORES, type WeaponStore } from './weapon-stores';
-import { findWeaponStoreRoute } from './weapon-store-navigation';
+import { findRetailStoreRoute } from './weapon-store-navigation';
 import { storeRouteReason } from './core/weapon-stores';
 import { homeObjective, betweenJobs } from './core/safehouse';
 import { TEST_DONE } from './siren-test';
@@ -57,14 +59,15 @@ import { conditions, seasonMonths, seasonNames, weatherNames, type ClimateFrame,
 
 export interface Settings { master: number; music: number; radioStation: RadioStationId; radioEnabled: boolean; reducedMotion: boolean; reducedFlashes: boolean; bloodIntensity: 'full' | 'reduced' | 'off'; quality: 'high' | 'low'; season: SeasonSetting; weather: WeatherSetting; subtitleScale: number; sensitivity: number; bindings: Bindings }
 export const DEFAULT_SETTINGS: Settings = { master: .6, music: .48, radioStation: 'blue-hour', radioEnabled: true, reducedMotion: false, reducedFlashes: false, bloodIntensity: 'full', quality: 'high', season: 'auto', weather: 'auto', subtitleScale: 1, sensitivity: 1, bindings: { ...DEFAULT_BINDINGS } };
-export type Screen = 'title' | 'game' | 'pause' | 'map' | 'guide' | 'settings' | 'performance' | 'campaign' | 'radio' | 'armory' | 'cabinet' | 'businesses' | 'weapon-store';
-const childScreens = ['settings', 'guide', 'performance', 'campaign', 'radio', 'armory', 'businesses', 'weapon-store'];
+export type Screen = 'title' | 'game' | 'pause' | 'map' | 'guide' | 'settings' | 'performance' | 'campaign' | 'radio' | 'armory' | 'cabinet' | 'businesses' | 'weapon-store' | 'clothing';
+const childScreens = ['settings', 'guide', 'performance', 'campaign', 'radio', 'armory', 'businesses', 'weapon-store', 'clothing'];
 const money = (n: number) => '$' + Math.floor(n).toLocaleString('en-US');
 
 export class GameUI {
   readonly locker: LockerView;
   readonly weaponStore: WeaponStoreView;
-  storeWaypoint?: WeaponStore;
+  readonly clothing: ClothingView;
+  storeWaypoint?: WeaponStore | ClothingStore;
   private rare: RareUI;
   private racing: RacingUI;
   private businesses: BusinessesView;
@@ -97,6 +100,7 @@ export class GameUI {
     root.querySelectorAll<HTMLElement>('[id]').forEach(el => this.refs[el.id] = el);
     this.locker = new LockerView(this.refs);
     this.weaponStore = new WeaponStoreView(this.refs);
+    this.clothing = new ClothingView(this.refs);
     this.businesses = new BusinessesView(this.refs);
     this.rare = new RareUI(root, {
       switchCharacter: () => this.onAction('protagonist-switch'),
@@ -155,13 +159,13 @@ export class GameUI {
 
   showCabinet(s: GameState, moved?: string): void { renderCabinet(this.root, s, moved); }
   showBusinesses(s: GameState, selectedId?: string): void { this.businesses.select(selectedId); this.businesses.render(s); }
-  showStoreDirectory(): void {
-    const directory = this.refs['store-directory'] as HTMLDetailsElement;
-    directory.open = true;
+  showStoreDirectory(weaponsOnly = false): void {
+    const directory = this.refs[weaponsOnly ? 'store-directory' : 'clothing-directory'];
+    (this.refs['store-directory'] as HTMLDetailsElement).open = weaponsOnly;
     if (this.lastState) this.updateStoreDirectory(this.lastState);
     requestAnimationFrame(() => {
       directory.scrollIntoView({ block: 'nearest' });
-      directory.querySelector<HTMLElement>('summary')?.focus({ preventScroll: true });
+      directory.querySelector<HTMLElement>('summary,button')?.focus({ preventScroll: true });
     });
   }
   get businessSelection(): string { return this.businesses.selected; }
@@ -180,6 +184,7 @@ export class GameUI {
     requestAnimationFrame(() => this.menuControls()[0]?.focus());
   }
   setScreen(screen: Screen): void {
+    if (this.screen === 'clothing' && screen !== 'clothing') this.clothing.close();
     const focused = document.activeElement;
     if (focused instanceof HTMLElement && this.root.contains(focused)) this.focusMemory.set(this.screen, focused);
     if (childScreens.includes(screen) && this.screen !== screen) {
@@ -196,7 +201,7 @@ export class GameUI {
     this.refs.hud.inert = modal;
     this.refs['title-screen'].inert = modal;
     this.refs['modal-backdrop'].hidden = !modal;
-    for (const name of ['pause', 'guide', 'settings', 'map', 'performance', 'campaign', 'radio', 'armory', 'cabinet', 'businesses', 'weapon-store']) this.refs[name + '-screen'].hidden = screen !== name;
+    for (const name of ['pause', 'guide', 'settings', 'map', 'performance', 'campaign', 'radio', 'armory', 'cabinet', 'businesses', 'weapon-store', 'clothing']) this.refs[name + '-screen'].hidden = screen !== name;
     const journal = screen === 'campaign';
     this.refs['pause-screen'].hidden = screen !== 'pause' && !journal;
     this.refs['pause-screen'].classList.toggle('show-journal', journal);
@@ -210,7 +215,7 @@ export class GameUI {
       const controls = this.menuControls();
       // Store opening chooses its featured product; focusing an old row would
       // select that product again. Start this fresh counter visit on Leave.
-      const remembered = screen === 'weapon-store' ? undefined : this.focusMemory.get(screen);
+      const remembered = screen === 'weapon-store' || screen === 'clothing' ? undefined : this.focusMemory.get(screen);
       (switchingTab ? this.refs[journal ? 'pause-journal-tab' : 'pause-overview-tab'] : remembered && controls.includes(remembered) ? remembered : controls[0])?.focus({ preventScroll: true });
     });
     else (document.activeElement as HTMLElement)?.blur();
@@ -499,6 +504,7 @@ export class GameUI {
     }
     this.lastState = state; this.updateDialogue(dt,broadcast);
     if (this.screen === 'weapon-store') this.weaponStore.render(state);
+    if (this.screen === 'clothing') this.clothing.render(state);
     this.rare.update(state,this.screen);
     this.racing.update(state, this.screen, gamepad ? 'Y' : keyLabel(this.settings.bindings.interact), this.refs['arsenal-menu'].hidden);
     if (this.bannerTime > 0 && this.screen === 'game') {
@@ -519,7 +525,7 @@ export class GameUI {
       const offer = siteOffer(state, pin), ammo = supplyAmmo(pin);
       if (!offer || offer === 'ammo' && state.arsenal.reserve[ammo] >= AMMO[ammo].cap) this.locker.waypoint = undefined;
     }
-    if (this.storeWaypoint && (this.storeWaypoint.county && !countyOpen(state) || storeRouteReason(state))) this.storeWaypoint = undefined;
+    if (this.storeWaypoint && ('county' in this.storeWaypoint && this.storeWaypoint.county && !countyOpen(state) || storeRouteReason(state))) this.storeWaypoint = undefined;
     const waypoint = state.racing.active ? undefined : this.locker.waypoint;
     const storeWaypoint = state.racing.active ? undefined : this.storeWaypoint;
     const target = storeWaypoint?.position ?? waypoint ?? objective.target;
@@ -540,7 +546,7 @@ export class GameUI {
     this.refs['world-clock'].textContent = worldClock(state.time).label;
     this.refs.cash.textContent = money(state.player.cash);
     this.refs['objective-title'].textContent = objective.title; this.refs['objective-detail'].textContent = objective.detail.replace(/(\bpress\s+)E\b/gi, `$1${interactionKey}`);
-    this.refs['objective-destination'].textContent = storeWaypoint ? 'BRASS & IRON · ' + storeWaypoint.name.toUpperCase()
+    this.refs['objective-destination'].textContent = storeWaypoint ? (clothingStore(storeWaypoint.id) ? 'CLOTHING · ' : 'BRASS & IRON · ') + storeWaypoint.name.toUpperCase()
       : waypoint ? 'SUPPLY · ' + waypoint.place.toUpperCase() : objective.label;
     const stageIndex = PROLOGUE_STAGES.indexOf(state.mission.stage);
     const sirenActive = state.campaign.m03Complete && state.campaign.testGate < TEST_DONE;
@@ -683,7 +689,7 @@ export class GameUI {
       if (destinationChanged || !!vehicle !== this.routeVehicle || this.routeAge > 1.25 || !this.routeOrigin || Math.hypot(position.x - this.routeOrigin.x, position.z - this.routeOrigin.z) > 7) {
         const world=countyOpen(state)?openCountyWorld(WORLD):WORLD;
         const localWalk=target && !vehicle && (position.x<=COUNTY_EDGE && target.x<=COUNTY_EDGE || Math.hypot(position.x-target.x,position.z-target.z)<100);
-        this.cachedRoute = storeWaypoint ? findWeaponStoreRoute(position, storeWaypoint, world, !!vehicle)
+        this.cachedRoute = storeWaypoint ? findRetailStoreRoute(position, storeWaypoint, world, !!vehicle)
           : target ? localWalk ? findFootRoute(position,target,world) : findStreetRoute(position,target,world) : [];
         this.routeOrigin = { ...position }; this.routeDestination = target ? { ...target } : null;
         this.routeVehicle = !!vehicle; this.routeAge = 0;
@@ -706,6 +712,17 @@ export class GameUI {
   private updateStoreDirectory(state: GameState): void {
     const position = activePosition(state), county = countyOpen(state);
     const reason = storeRouteReason(state);
+    this.refs['map-clothing-route-note'].textContent = reason
+      ?? 'Visit on foot to try on and buy. Your owned wardrobe is available at every clothing counter.';
+    for (const store of CLOTHING_STORES) {
+      const button = this.refs['clothing-route-' + store.id] as HTMLButtonElement;
+      const selected = this.storeWaypoint?.id === store.id;
+      button.disabled = !!reason;
+      button.title = reason ?? store.address;
+      button.setAttribute('aria-pressed', String(selected));
+      this.refs['clothing-distance-' + store.id].textContent = selected ? 'Route selected · ' + store.address
+        : Math.round(Math.hypot(position.x - store.position.x, position.z - store.position.z)) + ' m · Set route';
+    }
     (this.refs['map-store-nearest'] as HTMLButtonElement).disabled = !!reason;
     this.refs['map-store-route-note'].hidden = false;
     this.refs['map-store-route-note'].textContent = reason
@@ -793,5 +810,5 @@ export class GameUI {
       li.append(document.createTextNode(entry.text), status); return li;
     }));
   }
-  dispose(): void { this.locker.dispose(); this.weaponStore.dispose(); this.rare.dispose(); this.racing.dispose(); this.businesses.dispose(); this.abort.abort(); }
+  dispose(): void { this.locker.dispose(); this.weaponStore.dispose(); this.clothing.dispose(); this.rare.dispose(); this.racing.dispose(); this.businesses.dispose(); this.abort.abort(); }
 }

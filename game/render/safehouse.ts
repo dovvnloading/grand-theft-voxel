@@ -1,7 +1,9 @@
 import * as THREE from 'three';
 import { HOME, FURNITURE as F, garageParkingX } from '../safehouse';
 import type { GameState, Vec2, VehicleSnapshot } from '../core/types';
-import { createVehicleMesh, createCharacterMesh, disposeModel, poseCharacter, poseGaragedVehicle } from './models';
+import { createVehicleMesh, disposeModel, poseCharacter, poseGaragedVehicle } from './models';
+import { createOutfitCharacter } from './clothing-models';
+import { activeProtagonist } from '../protagonists';
 import { vehicleSpec } from '../vehicle-catalog';
 import { isAmbientVehicle, stableHash } from '../vehicle-paint';
 import { frameCamera } from './camera';
@@ -216,7 +218,8 @@ export class SafehouseInterior {
   private camera = new THREE.OrthographicCamera();
   private flat = new THREE.Group();
   private garage = new THREE.Group();
-  private actor = createCharacterMesh();
+  private actor = createOutfitCharacter('mara');
+  private actorLook = 'mara/original';
   private parked?: THREE.Group;
   private lastCar?: string;
   private focus = new THREE.Vector3();
@@ -250,6 +253,11 @@ export class SafehouseInterior {
     }
   }
   draw(renderer: THREE.WebGLRenderer, s: GameState, width:number,height:number,zoom:number) {
+    const protagonist = activeProtagonist(s), outfitId = s.wardrobe.equipped[protagonist], look = `${protagonist}/${outfitId}`;
+    if (look !== this.actorLook) {
+      disposeModel(this.actor); this.actor = createOutfitCharacter(protagonist, outfitId);
+      this.actorLook = look; this.scene.add(this.actor);
+    }
     const p=s.safehouse.inside!; this.flat.visible=p.room==='flat'; this.garage.visible=!this.flat.visible;
     this.updateCar(s.safehouse.garage);
     this.actor.position.set(p.x,.09,p.z); this.actor.rotation.y=-s.player.heading;
