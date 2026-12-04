@@ -3,6 +3,7 @@ import { drawYardMap, updateYardControls } from './ui-yard';
 import { sign, interfaceArt } from './ui-art';
 import { vehicleFeedback } from './vehicle-feedback';
 import { homeRecord, renderCabinet } from './ui-safehouse';
+import { BusinessesView } from './ui-businesses';
 import { homeObjective, betweenJobs } from './core/safehouse';
 import { TEST_DONE } from './siren-test';
 import { PEOPLE_JOBS,storyJob } from './people-like-us';
@@ -50,13 +51,14 @@ import { conditions, seasonMonths, seasonNames, weatherNames, type ClimateFrame,
 
 export interface Settings { master: number; music: number; radioStation: RadioStationId; radioEnabled: boolean; reducedMotion: boolean; reducedFlashes: boolean; bloodIntensity: 'full' | 'reduced' | 'off'; quality: 'high' | 'low'; season: SeasonSetting; weather: WeatherSetting; subtitleScale: number; sensitivity: number; bindings: Bindings }
 export const DEFAULT_SETTINGS: Settings = { master: .6, music: .48, radioStation: 'blue-hour', radioEnabled: true, reducedMotion: false, reducedFlashes: false, bloodIntensity: 'full', quality: 'high', season: 'auto', weather: 'auto', subtitleScale: 1, sensitivity: 1, bindings: { ...DEFAULT_BINDINGS } };
-export type Screen = 'title' | 'game' | 'pause' | 'map' | 'guide' | 'settings' | 'performance' | 'campaign' | 'radio' | 'armory' | 'cabinet';
-const childScreens = ['settings', 'guide', 'performance', 'campaign', 'radio', 'armory'];
+export type Screen = 'title' | 'game' | 'pause' | 'map' | 'guide' | 'settings' | 'performance' | 'campaign' | 'radio' | 'armory' | 'cabinet' | 'businesses';
+const childScreens = ['settings', 'guide', 'performance', 'campaign', 'radio', 'armory', 'businesses'];
 const money = (n: number) => '$' + Math.floor(n).toLocaleString('en-US');
 
 export class GameUI {
   readonly locker: LockerView;
   private rare: RareUI;
+  private businesses: BusinessesView;
   screen: Screen = 'title';
   onAction: (action: string, value?: string) => void = () => {};
   onSettings: (settings: Settings) => void = () => {};
@@ -85,6 +87,7 @@ export class GameUI {
     root.innerHTML = markup;
     root.querySelectorAll<HTMLElement>('[id]').forEach(el => this.refs[el.id] = el);
     this.locker = new LockerView(this.refs);
+    this.businesses = new BusinessesView(this.refs);
     this.rare = new RareUI(root, {
       switchCharacter: () => this.onAction('protagonist-switch'),
       leaveActivity: () => this.onAction('rare-leave'),
@@ -140,6 +143,8 @@ export class GameUI {
   }
 
   showCabinet(s: GameState, moved?: string): void { renderCabinet(this.root, s, moved); }
+  showBusinesses(s: GameState, selectedId?: string): void { this.businesses.select(selectedId); this.businesses.render(s); }
+  get businessSelection(): string { return this.businesses.selected; }
   get viewport(): HTMLElement { return this.refs.viewport; }
   get touchRoot(): HTMLElement { return this.refs.hud; }
   ready(): void {
@@ -168,7 +173,7 @@ export class GameUI {
     this.refs.hud.inert = modal;
     this.refs['title-screen'].inert = modal;
     this.refs['modal-backdrop'].hidden = !modal;
-    for (const name of ['pause', 'guide', 'settings', 'map', 'performance', 'campaign', 'radio', 'armory', 'cabinet']) this.refs[name + '-screen'].hidden = screen !== name;
+    for (const name of ['pause', 'guide', 'settings', 'map', 'performance', 'campaign', 'radio', 'armory', 'cabinet', 'businesses']) this.refs[name + '-screen'].hidden = screen !== name;
     const journal = screen === 'campaign';
     this.refs['pause-screen'].hidden = screen !== 'pause' && !journal;
     this.refs['pause-screen'].classList.toggle('show-journal', journal);
@@ -548,6 +553,8 @@ export class GameUI {
       this.refs['objective-count'].textContent = inside || state.safehouse.stage === 'home' ? 'SAFEHOUSE' : 'PERSONAL';
     }
     this.rare.updateHud(this.refs,state);
+    this.businesses.updateHud(state, objective);
+    if (this.screen === 'businesses') this.businesses.render(state);
     this.refs['mission-progress'].style.width = `${objective.progress * 100}%`;
     const speed = Math.round(Math.abs(vehicle?.speed ?? 0) * 3.6);
     this.refs.speed.textContent = String(speed).padStart(2, '0');
@@ -664,6 +671,7 @@ export class GameUI {
 
   private updateJournal(state: GameState): void {
     this.rare.update(state,this.screen);
+    if (this.screen === 'businesses') this.businesses.render(state);
     if (state.yard) {
       const objective = objectiveFor(state, WORLD);
       this.refs['pause-objective'].textContent = objective.title;
@@ -724,5 +732,5 @@ export class GameUI {
       li.append(document.createTextNode(entry.text), status); return li;
     }));
   }
-  dispose(): void { this.locker.dispose(); this.rare.dispose(); this.abort.abort(); }
+  dispose(): void { this.locker.dispose(); this.rare.dispose(); this.businesses.dispose(); this.abort.abort(); }
 }

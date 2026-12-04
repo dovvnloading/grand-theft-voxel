@@ -3,6 +3,7 @@ import { campaignDialog } from './ui-campaign';
 
 const commands: [string, Sign, string][] = [
   ['map', 'map', 'Street atlas'],
+  ['businesses', 'key', 'Local businesses'],
   ['armory', 'case', 'Street locker'],
   ['radio-menu', 'radio', 'Radio dial'],
   ['guide', 'controller', 'Field guide'],

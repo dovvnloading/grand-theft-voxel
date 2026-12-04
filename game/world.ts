@@ -3,6 +3,7 @@ import { assignBuildingForms, assignBuildingLayouts, cutBuildingLot, isNeighborh
 import { RAILWAY_TERMINALS, railwayLotLimits } from './rail-network';
 import { createCityDressing } from './city-dressing';
 import { ARCHIVE_OVERPASS, OVERPASS_PILLAR_PREFIX } from './archive-overpass';
+import { BUSINESS_PROPERTIES, VESPER_HOSPITAL } from './business-properties';
 
 /** The original mission blocks and the wider city share collision and art footprints. */
 export interface WorldPoint { x: number; z: number }
@@ -45,7 +46,10 @@ function blockPlan(): CityBlock[] {
     if (originalSlice(x, z, width, depth)) continue;
     const district = districtAt(x, z)!;
     const landmark = CITY_LANDMARKS.find(site => site.site !== 'existing' && site.block.x === x && site.block.z === z);
-    blocks.push({ id: `block-${ix}-${iz}`, x, z, width, depth, districtId: district.id, layout: (ix * 17 + iz * 7) % 5, landmarkId: landmark?.id });
+    const business = BUSINESS_PROPERTIES.find(site => site.block.x === x && site.block.z === z);
+    const hospital = VESPER_HOSPITAL.block.x === x && VESPER_HOSPITAL.block.z === z;
+    blocks.push({ id: `block-${ix}-${iz}`, x, z, width, depth, districtId: district.id, layout: (ix * 17 + iz * 7) % 5,
+      landmarkId: landmark?.id ?? (business ? `business-${business.id}` : hospital ? VESPER_HOSPITAL.id : undefined) });
   }
   return blocks;
 }
@@ -67,6 +71,7 @@ function cityExpansion(): Collider[] {
   const result: Collider[] = [];
   let serial = 0;
   for (const block of CITY_BLOCKS) {
+    const firstFootprint = result.length;
     const weighbridge = block.x === -200 && block.z === 40;
     if (weighbridge) {
       result.push({id:'bell-infield', x:-200,z:40,width:25,depth:22,height:1.1,kind:'cover',color:0x6b7067});
@@ -150,6 +155,22 @@ function cityExpansion(): Collider[] {
         for (const dx of [-18, 18]) for (const dz of [-18, 18]) add(block.layout === 2 && dx < 0 ? 'club' : 'rowhouse', dx, dz, 23, 22, 12 + ((serial * 7) % 6) * 2);
       }
       add('dumpster', 0, -26, 4, 3, 2, undefined, 0x465d59);
+    }
+    const business = BUSINESS_PROPERTIES.find(site => site.block.x === block.x && site.block.z === block.z);
+    const hospital = VESPER_HOSPITAL.block.x === block.x && VESPER_HOSPITAL.block.z === block.z;
+    if (business || hospital) {
+      // Consume original address numbers before replacing this lot so other
+      // buildings retain their stable identities and procedural visual seeds.
+      result.splice(firstFootprint);
+      if (business) {
+        add(business.id === 'courier' ? 'warehouse' : 'garage', 0, -13, 50, 26, business.id === 'medical' ? 8.5 : 8,
+          business.name.toUpperCase(), business.id === 'medical' ? 0x8a9c91 : business.id === 'taxi' ? 0x897b50 : business.id === 'courier' ? 0x557d77 : 0x7e6c54,
+          `city-business-${business.id}`);
+        add('office', -22, 10, 9, 10, 4.5, undefined, 0x718077, `city-business-${business.id}-office`);
+      } else {
+        add('office', 0, -12, 48, 28, 17, 'VESPER GENERAL', 0x91a395, 'city-vesper-general');
+        add('office', -24, 12, 9, 11, 5, undefined, 0x6c8c81, 'city-vesper-general-admissions');
+      }
     }
   }
   return result;
