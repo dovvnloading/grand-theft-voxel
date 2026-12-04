@@ -4,6 +4,8 @@
 
 This follow-up reviews the interior and hold-up release against `a8ad7309008b9767fbfec9db75ffd0e8e69c9bc8`, including its concurrent helicopter and puddle-audio changes. It covers counter reach, police dispatch, payout/persistence boundaries, input ownership, HUD layout, retail weather, fixture grounding/orientation, and the existing regression suites. The source/geometry inventory of all 34 authored interiors remains in [the initial review](47-interior-quality-and-holdups.md).
 
+During release preparation, `main` advanced to `be5b6d8750e0ff4f981cbcf8adcadd10c80b8403`, introducing the animal ecosystem. That work was merged intact, including its simulation, save, injury, audio and renderer hooks. The regression timings below describe the preceding QA revision; the complete integrated rerun and deployed-browser observations are recorded in [PR #44](https://github.com/dovvnloading/grand-theft-voxel/pull/44).
+
 The visible review browser successfully rendered the public game during this pass. Night Market Brass & Iron and Blue Hour Arcade & Records were inspected at gameplay zoom. This supersedes the earlier browser-access limitation for those visits; it does not turn the source review of every other room into a completed rendered walkthrough.
 
 ## Confirmed product defects and corrections
@@ -54,7 +56,7 @@ These are repairs to existing fixtures/drivers. No new cases, assertions, suites
 
 ## Verification and release boundary
 
-The complete follow-up run executed 645 cases in 575.17 seconds: 643 passed, with only the two campaign-driver routes still failing. After the isolated driver repair, the full existing `people-like-us.test.ts` suite passed all three cases in 191.75 seconds, including both complete M06–M10 routes. That file is the only importer of the repaired helper. Taken together, the complete run and final targeted rerun account for all **645 existing cases passing** on the final source; this is not presented as a single all-green invocation. No cases were skipped or removed.
+Before the animal-system integration, the complete follow-up run executed 645 cases in 575.17 seconds: 643 passed, with only the two campaign-driver routes still failing. After the isolated driver repair, the full existing `people-like-us.test.ts` suite passed all three cases in 191.75 seconds, including both complete M06–M10 routes. That file is the only importer of the repaired helper. Taken together, the complete run and final targeted rerun account for all **645 existing cases passing** on that reviewed revision; this is not presented as a single all-green invocation. No cases were skipped or removed.
 
 The existing input/menu suites passed 24/24, city dressing/street network passed 13/13, and the complete M11 retaliation suite passed 16/16. The local blocked-state maneuver was also replayed with its retained route: the truck completed the receiving-door handoff in 88 ordinary-control frames without changing gameplay collision or damage.
 

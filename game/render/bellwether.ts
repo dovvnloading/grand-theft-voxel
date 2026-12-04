@@ -324,7 +324,10 @@ export function createBellwether(scene:THREE.Scene, setReflectionMap:(map:THREE.
         rosa.position.set(waiting.x,0,waiting.z+.8);
         rosa.visible=!(s.county.work?.kind==='lift' && s.county.work.phase==='deliver') && Math.hypot(s.player.x-waiting.x,s.player.z-waiting.z)<90;
         if(rosa.visible)poseCharacter(rosa,s.time*.62,.08);
-        herd.update(s,horn);flock.update(s);wildlife.update(s,horn);
+        // Authoritative animal actors now own these habitats, including their
+        // injuries and deaths. Keep the old art only for legacy scene fixtures.
+        if(s.animals){herd.mesh.visible=false;flock.mesh.visible=false;wildlife.group.visible=false;}
+        else{herd.update(s,horn);flock.update(s);wildlife.update(s,horn);}
         for(const board of pathSigns)board.visible=s.county.survey==='filed';
         const truck=s.vehicles.find(v=>v.id===TRUCK_ID);
         cargo.visible=!!truck && ['collect','private','public','unload'].includes(s.county.stage);

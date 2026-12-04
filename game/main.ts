@@ -60,6 +60,7 @@ import { createMercerChapter, createRetaliationChapter } from './core/chapter';
 import { loadCheckpoint, loadCurrentShift, storeCheckpoint, SAVE_PREFIX, MERCER_SAVE_PREFIX, RATE_SAVE_PREFIX } from './storage';
 import { cancelCityContract, cityCanStart, type CityHooks } from './core/city-life';
 import type { GameEvent, GameInput, GameState } from './core/types';
+import { ANIMAL_SPECIES } from './core/animal-catalog';
 import { MISSION_BEATS, EVENT_DIALOGUE } from './content';
 import { CAMPAIGN_DIALOGUE } from './campaign-content';
 import { M03_DIALOGUE } from './m03-content';
@@ -111,7 +112,7 @@ let storyRain = 0;
 let warmStoryJob = '';
 let activeSavePrefix = restored.prefix;
 let storedHoldupReceipt = '';
-let storedInventoryRevision = 0, storedStreetRevision = 0, storedSupplyTime = 0, inventorySaveAt = 0, storedRareRevision = 0;
+let storedInventoryRevision = 0, storedStreetRevision = 0, storedSupplyTime = 0, inventorySaveAt = 0, storedRareRevision = 0, storedAnimalRevision = 0;
 let storedBusinessRevision = 0, storedBusinessTime = 0, storedWardrobeRevision = 0;
 let availableWeapons: WeaponId[] = [];
 let searchExchangeHeard = false;
@@ -238,6 +239,7 @@ function resumeInventory(loaded = false): void {
   if (loaded) storedHoldupReceipt = holdupReceipt();
   storedInventoryRevision = state.arsenal.inventoryRevision;
   storedStreetRevision = state.street.revision;
+  storedAnimalRevision = state.animals.revision;
   storedRareRevision = state.rare.revision;
   storedBusinessRevision = state.businesses.revision;
   storedBusinessTime = state.time;
@@ -252,7 +254,7 @@ function businessIncomeRunning(): boolean {
 }
 function inventoryNeedsSave(): boolean {
   if (state.yard) return false;
-  return holdupReceipt() !== storedHoldupReceipt || !!activeVehicle(state)?.flight && !checkpointTravelReason(state) ||
+  return state.animals.revision !== storedAnimalRevision || holdupReceipt() !== storedHoldupReceipt || !!activeVehicle(state)?.flight && !checkpointTravelReason(state) ||
     state.racing.active !== null || state.racing.meet !== null || state.businesses.active !== null || state.businesses.revision !== storedBusinessRevision || state.time > storedBusinessTime && businessIncomeRunning() ||
     state.rare.active !== null || state.rare.revision !== storedRareRevision || state.wardrobe.revision !== storedWardrobeRevision || state.arsenal.inventoryRevision !== storedInventoryRevision || state.street.revision !== storedStreetRevision ||
     state.time - storedSupplyTime > 1 && Object.keys(state.arsenal.restockAt).length > 0;
@@ -267,6 +269,7 @@ function saveCheckpoint(): boolean {
     storedHoldupReceipt = holdupReceipt();
     storedInventoryRevision = state.arsenal.inventoryRevision;
     storedStreetRevision = state.street.revision;
+    storedAnimalRevision = state.animals.revision;
     storedRareRevision = state.rare.revision;
     storedBusinessRevision = state.businesses.revision;
     storedWardrobeRevision = state.wardrobe.revision;
@@ -742,6 +745,10 @@ function speakAtDock(cue: RateCue): void {
   ui.queueDialogue([rateLine(cue)],true,cue);
 }
 function handleEvent(event: GameEvent): void {
+  if (event.key === 'animal_injury') {
+    if (event.text) ui.notify(event.text, 'ANIMAL ATTACK', 7);
+    return;
+  }
   if (event.key.startsWith('holdup_')) {
     if (event.key === 'holdup_reported') { audio.play('alert'); radioPriority = Math.max(radioPriority, 5); }
     else if (event.key === 'holdup_paid') audio.play('cash');
@@ -1340,8 +1347,25 @@ function frame(now: number): void {
     : weaponInHand(state) !== 'unarmed' || input.aimHeld || pendingAttack;
   if (pointer && pointerAiming) {
     let target = renderer.groundAtScreen(pointer.x, pointer.y);
+    const seeker = equipped === 'roman-candle' || equipped === 'unarmed' && state.combat.equipped === 'rocket-launcher';
+    if (!seeker) {
+      const viewport = ui.viewport.getBoundingClientRect();
+      let closest = Infinity;
+      // The cursor picks the visible body. Ground-plane projection alone aims
+      // behind elevated birds and above tiny rodents in the overhead camera.
+      for (const animal of state.animals.actors) {
+        if (animal.health <= 0 || Math.abs(animal.x - state.player.x) > 110 || Math.abs(animal.z - state.player.z) > 110) continue;
+        const body = ANIMAL_SPECIES[animal.speciesId], y = animal.y + body.height * .55;
+        const point = renderer.project(animal.x, animal.z, y);
+        if (!point.visible) continue;
+        const edge = renderer.project(animal.x + body.width * .6, animal.z + body.length * .4, y);
+        const radius = Math.max(4, Math.min(16, Math.hypot(edge.x - point.x, edge.y - point.y)));
+        const distance = Math.hypot(point.x + viewport.left - pointer.x, point.y + viewport.top - pointer.y);
+        if (distance <= radius && distance < closest) { target = animal; closest = distance; }
+      }
+    }
     // Seekers can acquire the visible aircraft, instead of the pavement behind it.
-    if (!input.inVehicle && (equipped === 'roman-candle' || equipped === 'unarmed' && state.combat.equipped === 'rocket-launcher')) {
+    if (!input.inVehicle && seeker) {
       const viewport = ui.viewport.getBoundingClientRect();
       let closest = 38;
       for (const aircraft of state.vehicles) {
@@ -1394,6 +1418,7 @@ function frame(now: number): void {
     lastRide = rideBody(activeVehicle(state));
     if (((state.arsenal.inventoryRevision !== storedInventoryRevision || state.wardrobe.revision !== storedWardrobeRevision) && now - inventorySaveAt >= 10000) ||
       (now - inventorySaveAt >= 5000 && holdupReceipt() !== storedHoldupReceipt) ||
+      (state.animals.revision !== storedAnimalRevision && now - inventorySaveAt >= 5000) ||
       (state.street.revision !== storedStreetRevision && now - inventorySaveAt >= 30000) ||
       (state.businesses.revision !== storedBusinessRevision && now - inventorySaveAt >= 5000) ||
       (state.businesses.active !== null && state.time - storedBusinessTime >= 5 && now - inventorySaveAt >= 5000) ||
@@ -1456,6 +1481,7 @@ function frame(now: number): void {
     ? Math.max(sampled.brake, driving?.gear !== 'R' ? -drivingThrottle : 0) : 0;
   audio.update({
     broadcast,
+    animals: started && !current.yard ? current.animals.actors : [],
     speed: vehicle?.speed ?? 0, throttle: drivingThrottle, yardPump, handbrake: sampled.handbrake, inVehicle: !!vehicle && started, pursuit: current.wanted.phase === 'search' ? 'searching' : current.wanted.phase, paused: audioPaused, walking: current.player.moving, sprinting: current.player.sprinting, sneaking: current.foot.sneaking,
     rain: climateLevel(climate, 'rain'), wind: windAt(climate, current.time), wet, puddle, braking,
     snowCover: surfaceLevel(climate, current.time, 'snow'), thunder: stormPulse(climate, current.time, 1.8),

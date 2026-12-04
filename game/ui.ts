@@ -1,4 +1,5 @@
 import { openMenuPage } from './ui-menu-print';
+import { ANIMAL_SPECIES } from './core/animal-catalog';
 import { drawYardMap, updateYardControls } from './ui-yard';
 import { sign, interfaceArt } from './ui-art';
 import { vehicleFeedback } from './vehicle-feedback';
@@ -689,13 +690,21 @@ export class GameUI {
       this.refs['flight-phase'].textContent = phase;
       this.refs['flight-instruments'].dataset.tone = tone;
     }
-    const warning = !vehicle ? '' : vehicle.damage?.burning ? flight ? 'ENGINE FIRE · LAND NOW' : 'ENGINE FIRE · GET OUT'
+    const animalThreat = !vehicle && !inside && !venue && !state.yard ? state.animals.actors
+      .filter(animal => animal.health > 0 && ['threat', 'threaten', 'stalk', 'chase', 'windup', 'attack'].includes(animal.mode)
+        && Math.hypot(animal.x - position.x, animal.z - position.z) < 24)
+      .sort((a, b) => Number(b.mode === 'windup' || b.mode === 'attack') - Number(a.mode === 'windup' || a.mode === 'attack')
+        || Math.hypot(a.x - position.x, a.z - position.z) - Math.hypot(b.x - position.x, b.z - position.z))[0] : undefined;
+    const animalWarning = animalThreat ? `${animalThreat.rabid ? 'RABID ' : ''}${ANIMAL_SPECIES[animalThreat.speciesId].name.toUpperCase()} · ${animalThreat.mode === 'windup' ? 'DODGE NOW' : 'KEEP YOUR DISTANCE'}` : '';
+    const injuryWarning = state.animalInjury.bleedRemaining > 0 ? 'BLEEDING · USE A MEDKIT'
+      : state.animalInjury.limpRemaining > 0 ? 'LEG INJURY · MOVEMENT SLOWED' : '';
+    const warning = !vehicle ? animalWarning || injuryWarning : vehicle.damage?.burning ? flight ? 'ENGINE FIRE · LAND NOW' : 'ENGINE FIRE · GET OUT'
       : vehicle.health <= 0 ? 'VEHICLE DISABLED'
         : (vehicle.damage?.heat ?? 0) >= .65 ? 'ENGINE OVERHEATING'
-          : vehicle.health < 25 ? 'ENGINE DAMAGE · REPAIR NEEDED' : '';
+          : vehicle.health < 25 ? 'ENGINE DAMAGE · REPAIR NEEDED' : injuryWarning;
     this.refs['vehicle-warning'].hidden = !warning;
     if (this.refs['vehicle-warning'].textContent !== warning) this.refs['vehicle-warning'].textContent = warning;
-    this.refs['vehicle-cluster'].classList.toggle('vehicle-danger', !!vehicle?.damage?.burning);
+    this.refs['vehicle-cluster'].classList.toggle('vehicle-danger', !!vehicle?.damage?.burning || !!animalThreat);
     this.refs['vehicle-name'].textContent = vehicle?.name ?? (kianOnFoot ? 'KIAN' : 'MARA VENN');
     let roadCondition:string=conditions[climate.weather].road;
     if(vehicle && ruralBank){

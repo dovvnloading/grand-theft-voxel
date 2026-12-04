@@ -163,7 +163,7 @@ export interface DamageImpact {
   machinery?: 'harvester';
   targetId: string;
   instigatorId?: string;
-  targetKind: 'player' | 'npc' | 'civilian' | 'vehicle' | 'world';
+  targetKind: 'player' | 'npc' | 'civilian' | 'animal' | 'vehicle' | 'world';
   directionX: number; directionZ: number;
   /** Strength is normalized to [0, 1]; damage remains health points. */
   damage: number; fatal: boolean; strength: number;
@@ -193,7 +193,7 @@ export interface ArsenalState extends Loadout {
   lock: import('./weapon-targeting').WeaponLock;
 }
 export type ImpactSurface = 'stone' | 'metal' | 'actor';
-export interface ArsenalTrace { from: Vec2; to: Vec2; hit?: boolean; surface?: ImpactSurface; normal?: Vec2 }
+export interface ArsenalTrace { from: Vec2 & { y?: number }; to: Vec2 & { y?: number }; hit?: boolean; surface?: ImpactSurface; normal?: Vec2 }
 export interface WeaponEffect {
   weapon: WeaponId; kind: 'shot' | 'impact' | 'bounce' | 'well' | 'blast' | 'reload';
   traces?: ArsenalTrace[]; heading?: number; surface?: ImpactSurface;
@@ -234,6 +234,9 @@ export interface VehicleSnapshot extends Vec2 {
   damage?: VehicleDamageState;
 }
 export interface Checkpoint {
+  animalInjury?: import('./animal-injuries').AnimalInjuryState;
+  /** Sparse wildlife injuries and deaths survive streaming and checkpoint recovery. */
+  animals?: ReturnType<typeof import('./animals').animalSnapshot>;
   /** Additive till lockouts and an unresolved police report; active gestures are transient. */
   holdups?: import('../holdups').HoldupProgress;
   /** Only the two authored pickup aircraft, including their relocated or wrecked state. */
@@ -283,6 +286,8 @@ export interface Checkpoint {
 }
 export interface GameStats { distance: number; collisions: number; topSpeed: number; pursuitsEscaped: number; completedJobs: number }
 export interface GameState {
+  animalInjury: import('./animal-injuries').AnimalInjuryState;
+  animals: import('./animals').AnimalWorldState;
   wardrobe: import('../clothing-catalog').WardrobeState;
   racing: import('../street-racing-types').StreetRacingState;
   protagonists: ProtagonistState;

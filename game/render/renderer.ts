@@ -20,6 +20,7 @@ import { climateAt, climateLevel, surfaceLevel, windAt, type ClimateFrame } from
 import { WeatherTracks } from './weather-tracks';
 import { roadWaterDepth } from './weather-surfaces';
 import { createStreetLife } from './street-life';
+import { createAnimals } from './animals';
 import { createActivityMarkers } from './activity-markers';
 import { createNightProps, nightAppearance, storyCostume } from './night-props';
 import { storyActor } from '../core/people-like-us';
@@ -175,6 +176,7 @@ export class GameRenderer {
   private readonly preparedImpacts = new Set<GameRenderer['quality']>();
   private matrix = new THREE.Object3D();
   private streetLife: ReturnType<typeof createStreetLife>;
+  private animals: ReturnType<typeof createAnimals>;
   private weapons: WeaponEffects;
   private activityMarkers: ReturnType<typeof createActivityMarkers>;
   private nightProps = createNightProps(this.scene);
@@ -262,6 +264,7 @@ export class GameRenderer {
     this.particleMesh.frustumCulled = false;
     this.scene.add(this.particleMesh);
     this.streetLife = createStreetLife(this.scene);
+    this.animals = createAnimals(this.scene);
     this.activityMarkers = createActivityMarkers(this.scene);
     this.createStoryContacts();
     this.createChapterContacts();
@@ -536,6 +539,7 @@ export class GameRenderer {
   }
 
   snapToPlayer(state: GameState): void {
+    this.animals.clear();
     this.nightProps.clear(); this.peopleProps.clear(); this.rareProps.clear();
     for (const [id,view] of this.encounterActors) {
       if (view.nightId || id.startsWith('rare-')) { disposeModel(view.group); this.encounterActors.delete(id); }
@@ -925,6 +929,8 @@ export class GameRenderer {
     this.vehicleLighting.update(state, this.actors, displayedPosition, countyOpen(state) ? openCountyWorld(WORLD) : WORLD, dt, this.quality, titleMode);
     this.helicopterEffects.update(state, this.actors, countyOpen(state) ? openCountyWorld(WORLD) : WORLD, view, dt, this.reducedMotion, this.quality, titleMode, this.camera);
     this.streetLife.update(state, dt, this.focus, view, alpha, climateLevel(climate, 'rain'), this.reducedMotion);
+    this.animals.update(state,this.groundViewBounds(),this.focus,alpha,{quality:this.quality,bloodIntensity:this.bloodIntensity,reducedMotion:this.reducedMotion,
+      hidden:titleMode||!!state.venue||!!state.yard||!!state.safehouse.inside,rain:climateLevel(climate,'rain')});
     this.activityMarkers.update(state, this.focus, titleMode || !!state.yard, this.reducedMotion, this.reducedFlashes);
     this.nightProps.update(state, this.focus, titleMode, this.reducedMotion, dt);
     this.peopleProps.update(state, this.focus, titleMode, this.reducedMotion, dt);
@@ -1048,6 +1054,7 @@ export class GameRenderer {
     this.vehicleEffects.dispose();
     this.actors.forEach(disposeModel); this.actors.clear();
     this.streetLife.dispose(); this.activityMarkers.dispose(); this.nightProps.dispose(); this.peopleProps.dispose(); this.rareProps.dispose(); this.racingProps.dispose(); this.crimeProps.dispose(); this.weapons.dispose();
+    this.animals.dispose();
     this.storyContacts.forEach(disposeModel); this.storyContacts.clear();
     this.chapterContacts.forEach(disposeModel); this.chapterContacts.clear();
     this.encounterActors.forEach(view => disposeModel(view.group)); this.encounterActors.clear();

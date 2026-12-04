@@ -9,6 +9,7 @@ import { damageCivilian, panicCrowd } from './crowd';
 import { sweptVehiclePedestrianContact } from './pedestrian-impact';
 import { captureHarvesterVictim, harvesterImpact, touchesHarvesterHeader } from './farm-machinery';
 import { applyPlayerDamage, hasCombatStatus } from './combat';
+import { animalBody, animalTargets, clearAnimalContact, emitAnimalDamage } from './animal-targeting';
 import { hearOpponent, partnerPosition, searchWaypoint, seeOpponent, seesOpponent } from './enemy-attention';
 import { hearsAt, streetLineOfSight } from './street-senses';
 import { remember, recognizedOpponent, identifiesMara } from './street-memory';
@@ -193,7 +194,14 @@ export function stepFootActions(s: GameState, input: GameInput, dt: number, worl
     const civilian = s.crowd.filter(ped => ped.health > 0 && distance(s.player, ped) < 2.45
       && ((ped.x - s.player.x) * foot.aimX + (ped.z - s.player.z) * foot.aimZ) / Math.max(.1, distance(s.player, ped)) > .25
       && clearFootSegment(s.player, ped, world, 0)).sort((a, b) => distance(s.player, a) - distance(s.player, b))[0];
-    if (civilian && (!target || distance(s.player, civilian) < distance(s.player, target)))
+    const animal = animalTargets(s).filter(candidate => candidate.health > 0 && animalBody(candidate).bottom < 1.8
+      && distance(s.player, candidate) < 2.45
+      && ((candidate.x - s.player.x) * foot.aimX + (candidate.z - s.player.z) * foot.aimZ) / Math.max(.1, distance(s.player, candidate)) > .25
+      && clearAnimalContact(s, world, s.player, candidate)).sort((a, b) => distance(s.player, a) - distance(s.player, b))[0];
+    if (animal && (!target || distance(s.player, animal) < distance(s.player, target))
+      && (!civilian || distance(s.player, animal) < distance(s.player, civilian)))
+      emitAnimalDamage(s, animal.id, 22, 'melee', emit, 'player', { x: foot.aimX, z: foot.aimZ });
+    else if (civilian && (!target || distance(s.player, civilian) < distance(s.player, target)))
       damageCivilian(s, civilian, 22, 'melee', foot.aimX, foot.aimZ, .35, emit, 'player', world);
     else if (target) damageNpc(s, target, 22, 'melee', foot.aimX, foot.aimZ, .35, emit, world);
   }

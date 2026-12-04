@@ -22,24 +22,25 @@ export interface PedestrianVehicleImpact {
  */
 export function sweptVehiclePedestrianContact(
   point: Vec2, radius: number, car: VehicleState,
-  pedestrianVelocity: Vec2 = { x: 0, z: 0 }, dt = 1 / 60,
+  pedestrianVelocity: Vec2 = { x: 0, z: 0 }, dt = 1 / 60, bodyHeight = 1.8,
 ): PedestrianVehicleImpact | null {
   if (!Number.isFinite(radius) || radius <= 0 || !Number.isFinite(dt) || dt <= 0) return null;
-  if (car.flight && Math.min(car.flight.altitude, car.flight.previousAltitude) > 1.8) return null;
-  if (car.flight && Math.max(car.flight.altitude, car.flight.previousAltitude) > 1.8) {
+  if (!Number.isFinite(bodyHeight) || bodyHeight <= 0) return null;
+  if (car.flight && Math.min(car.flight.altitude, car.flight.previousAltitude) > bodyHeight) return null;
+  if (car.flight && Math.max(car.flight.altitude, car.flight.previousAltitude) > bodyHeight) {
     // A climbing aircraft can cross a pedestrian's horizontal path only after
     // its skids clear their head. Restrict the sweep to the height overlap;
     // testing either endpoint alone invents impacts during takeoff/descent.
     const before = car.flight.previousAltitude, after = car.flight.altitude;
-    const crossing = (1.8 - before) / (after - before);
-    const start = before > 1.8 ? crossing : 0, end = after > 1.8 ? crossing : 1;
+    const crossing = (bodyHeight - before) / (after - before);
+    const start = before > bodyHeight ? crossing : 0, end = after > bodyHeight ? crossing : 1;
     if (end - start < 1e-7) return null;
     const turn = Math.atan2(Math.sin(car.heading - car.previous.heading), Math.cos(car.heading - car.previous.heading));
     const pose = (time: number) => ({ x: car.previous.x + (car.x - car.previous.x) * time,
       z: car.previous.z + (car.z - car.previous.z) * time, heading: car.previous.heading + turn * time });
     const clipped = { ...car, ...pose(end), previous: pose(start), flight: undefined };
     const atEnd = { x: point.x - pedestrianVelocity.x * dt * (1 - end), z: point.z - pedestrianVelocity.z * dt * (1 - end) };
-    const hit = sweptVehiclePedestrianContact(atEnd, radius, clipped, pedestrianVelocity, dt * (end - start));
+    const hit = sweptVehiclePedestrianContact(atEnd, radius, clipped, pedestrianVelocity, dt * (end - start), bodyHeight);
     return hit ? { ...hit, time: start + hit.time * (end - start) } : null;
   }
   const spec = vehicleSpec(car), halfW = spec.width / 2, halfL = spec.length / 2;

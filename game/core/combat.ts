@@ -3,6 +3,8 @@ import { resolveVehicleModel, vehicleSpec } from '../vehicle-catalog';
 import { worldCollisionIndex } from '../navigation';
 import { extinguishVehicleFire, repairVehicleDamage } from './vehicle-damage';
 import { clearWeaponLock, createWeaponLock, guideRocket, seekerLineOfSight, stepWeaponLock, type WeaponLock } from './weapon-targeting';
+import { animalAimLine, animalBody, animalTargets, clearAnimalContact, emitAnimalDamage, isAnimalTarget, projectileCoverHeight, rayAnimal, type AnimalTarget } from './animal-targeting';
+import { clearAnimalInjury } from './animal-injuries';
 import type { DamageSource, GameEvent, GameEventType, GameInput, GameState, NpcState, Vec2, VehicleState, WorldDefinition } from './types';
 
 export type { FirearmId, WeaponId } from '../weapon-catalog';
@@ -17,7 +19,7 @@ export interface CombatHazard extends Vec2 {
   id: number; weapon: FirearmId; kind: 'fire' | 'smoke'; radius: number; remaining: number; tickTimer: number;
 }
 export interface CombatStatus {
-  targetId: string; targetKind: 'npc' | 'civilian' | 'player' | 'vehicle'; weapon: FirearmId;
+  targetId: string; targetKind: 'npc' | 'civilian' | 'player' | 'vehicle' | 'animal'; weapon: FirearmId;
   kind: 'burn' | 'stun'; remaining: number; tickTimer: number;
 }
 export const COMBAT_LIMITS = Object.freeze({ projectiles: 24, hazards: 16, statuses: 64 });
@@ -177,6 +179,7 @@ export type ShotTarget =
   | { kind: 'world'; id: string; target?: undefined }
   | { kind: 'vehicle'; id: string; target: VehicleState }
   | { kind: 'npc'; id: string; target: NpcState }
+  | { kind: 'animal'; id: string; target: AnimalTarget }
   | { kind: 'civilian'; id: string; target: GameState['crowd'][number] };
 export type ShotTrace = ShotTarget & RayHit & Vec2;
 
@@ -220,7 +223,7 @@ export function traceShot(s: GameState, origin: Vec2, dx: number, dz: number, ra
   const obstacles = worldCollisionIndex(world).query(Math.min(origin.x, endX), Math.min(origin.z, endZ),
     Math.max(origin.x, endX), Math.max(origin.z, endZ));
   for (const obstacle of obstacles) {
-    accept({ kind: 'world', id: obstacle.id }, atHeight(0, obstacle.height,
+    accept({ kind: 'world', id: obstacle.id }, atHeight(0, projectileCoverHeight(obstacle),
       (from, limit) => rayBox(from, dx, dz, obstacle.x, obstacle.z, obstacle.width / 2, obstacle.depth / 2, limit)));
   }
   for (const car of s.vehicles) {
@@ -235,6 +238,12 @@ export function traceShot(s: GameState, origin: Vec2, dx: number, dz: number, ra
   for (const ped of s.crowd) {
     if (ped.health <= 0) continue;
     accept({ kind: 'civilian', id: ped.id, target: ped }, atHeight(0, 2.1, (from, limit) => rayActor(from, dx, dz, ped, limit)));
+  }
+  for (const animal of animalTargets(s)) {
+    if (animal.id === ignoreActorId || animal.health <= 0) continue;
+    const body = animalBody(animal);
+    accept({ kind: 'animal', id: animal.id, target: animal }, atHeight(body.bottom, body.top,
+      (from, limit) => rayAnimal(from, dx, dz, animal, limit)));
   }
   return nearest;
 }
@@ -282,7 +291,8 @@ function effect(weapon: WeaponDefinition, kind: NonNullable<GameEvent['effect']>
 }
 function statusTarget(s: GameState, status: CombatStatus): (Vec2 & { health: number }) | undefined {
   return status.targetKind === 'player' ? s.player : status.targetKind === 'npc' ? s.peds.find(p => p.id === status.targetId)
-    : status.targetKind === 'civilian' ? s.crowd.find(p => p.id === status.targetId) : s.vehicles.find(p => p.id === status.targetId);
+    : status.targetKind === 'civilian' ? s.crowd.find(p => p.id === status.targetId)
+    : status.targetKind === 'animal' ? animalTargets(s).find(p => p.id === status.targetId) : s.vehicles.find(p => p.id === status.targetId);
 }
 function addStatus(s: GameState, weapon: WeaponDefinition, targetId: string, targetKind: CombatStatus['targetKind'], kind: CombatStatus['kind']): void {
   const duration = weapon.effectDuration ?? (kind === 'stun' ? 3 : 4);
@@ -326,19 +336,23 @@ function area(s: GameState, weapon: WeaponDefinition, origin: Vec2, world: World
   const source: DamageSource = weapon.effect === 'burn' ? 'fire' : weapon.effect === 'stun' ? 'electric' : 'explosion';
   const actors = [...s.peds.filter(ped => !protectedActor(ped)).map(target => ({ kind: 'npc' as const, target })),
     ...s.crowd.filter(ped => ped.health > 0).map(target => ({ kind: 'civilian' as const, target })),
+    ...animalTargets(s).filter(animal => animal.health > 0).map(target => ({ kind: 'animal' as const, target })),
     ...s.vehicles.filter(car => car.health > 0).map(target => ({ kind: 'vehicle' as const, target }))];
   for (const { kind, target } of actors) {
-    const targetY = kind === 'vehicle' ? (target as VehicleState).flight?.altitude ?? 0 : 0;
+    const targetY = kind === 'animal' ? animalBody(target as AnimalTarget).centerY
+      : kind === 'vehicle' ? (target as VehicleState).flight?.altitude ?? 0 : 0;
     const air = targetY > 2 || blastY > 3;
-    const dx = target.x - origin.x, dz = target.z - origin.z, distance = Math.hypot(dx, dz, air ? targetY - blastY : 0);
+    const dx = target.x - origin.x, dz = target.z - origin.z, distance = Math.hypot(dx, dz, air || kind === 'animal' ? targetY - blastY : 0);
     const reach = radius + (kind === 'vehicle' ? Math.min(vehicleSpec(target as VehicleState).width, vehicleSpec(target as VehicleState).length) / 2 : .3);
-    if (distance > reach || (air ? !seekerLineOfSight({ ...origin, y: blastY } as Vec2, target, world) : coverBlocks(origin, target, world))) continue;
+    if (distance > reach || (kind === 'animal' ? !clearAnimalContact(s, world, origin, target as AnimalTarget, Math.max(.12, blastY))
+      : air ? !seekerLineOfSight({ ...origin, y: blastY } as Vec2, target, world) : coverBlocks(origin, target, world))) continue;
     const falloff = Math.max(.2, 1 - distance / reach), nx = distance > EPSILON ? dx / distance : 0, nz = distance > EPSILON ? dz / distance : -1;
     const damage = (kind === 'vehicle' ? weapon.vehicleDamage : weapon.damage) * falloff * damageScale;
     const before = target.health;
     if (damage > 0 && weapon.mode === 'projectile') hooks.firearmTrace?.(weapon.id, origin, target);
     if (kind === 'npc') hooks.damageNpc(target as NpcState, damage, nx, nz, weapon.impactStrength * falloff, source);
     else if (kind === 'civilian') hooks.damageCivilian(target as GameState['crowd'][number], damage, nx, nz, weapon.impactStrength * falloff, source);
+    else if (kind === 'animal') emitAnimalDamage(s, target.id, damage, source, emit, 'player', { x: nx, z: nz });
     else {
       hooks.damageVehicle(target as VehicleState, damage, nx, nz, source);
       if (damage > 0) emit('combat', 'damage_impact', { x: target.x, z: target.z, y: targetY > 2 ? targetY + 1 : undefined,
@@ -452,6 +466,7 @@ function stepOrdnance(s: GameState, dt: number, world: WorldDefinition, emit: Co
     const damage = 3, strength = .12;
     if (status.targetKind === 'npc') hooks.damageNpc(target as NpcState, damage, 0, -1, strength, 'fire');
     else if (status.targetKind === 'civilian') hooks.damageCivilian(target as GameState['crowd'][number], damage, 0, -1, strength, 'fire');
+    else if (status.targetKind === 'animal') emitAnimalDamage(s, status.targetId, damage, 'fire', emit);
     else if (status.targetKind === 'vehicle') hooks.damageVehicle(target as VehicleState, damage, 0, -1, 'fire');
     else damagePlayer(s, damage, 0, -1, 'fire', strength, emit);
   }
@@ -470,6 +485,7 @@ function melee(s: GameState, weapon: WeaponDefinition, world: WorldDefinition, e
   effect(weapon, 'melee', s.player, emit, weapon.range, s.combat.actionTimer, direction.x, direction.z);
   const candidates = [...s.peds.filter(p => !protectedActor(p)).map(target => ({ kind: 'npc' as const, target })),
     ...s.crowd.filter(p => p.health > 0).map(target => ({ kind: 'civilian' as const, target })),
+    ...animalTargets(s).filter(p => p.health > 0 && animalBody(p).bottom < 1.8).map(target => ({ kind: 'animal' as const, target })),
     ...s.vehicles.filter(p => p.health > 0 && (p.flight?.altitude ?? 0) < 1.8).map(target => ({ kind: 'vehicle' as const, target }))]
     .map(candidate => ({ ...candidate, distance: Math.hypot(candidate.target.x - s.player.x, candidate.target.z - s.player.z) }))
     .sort((a, b) => a.distance - b.distance);
@@ -477,11 +493,13 @@ function melee(s: GameState, weapon: WeaponDefinition, world: WorldDefinition, e
   for (const { kind, target, distance } of candidates) {
     const dx = target.x - s.player.x, dz = target.z - s.player.z, nx = dx / (distance || 1), nz = dz / (distance || 1);
     const reach = weapon.range + (kind === 'vehicle' ? Math.min(vehicleSpec(target as VehicleState).width, vehicleSpec(target as VehicleState).length) / 2 : .3);
-    if (distance > reach || nx * direction.x + nz * direction.z < Math.cos(halfArc) || coverBlocks(s.player, target, world)) continue;
+    if (distance > reach || nx * direction.x + nz * direction.z < Math.cos(halfArc)
+      || (kind === 'animal' ? !clearAnimalContact(s, world, s.player, target as AnimalTarget) : coverBlocks(s.player, target, world))) continue;
     const before = target.health;
     const source = weapon.effect === 'stun' ? 'electric' : 'melee';
     if (kind === 'npc') hooks.damageNpc(target as NpcState, weapon.damage, nx, nz, weapon.impactStrength, source);
     else if (kind === 'civilian') hooks.damageCivilian(target as GameState['crowd'][number], weapon.damage, nx, nz, weapon.impactStrength, source);
+    else if (kind === 'animal') emitAnimalDamage(s, target.id, weapon.damage, source, emit, 'player', { x: nx, z: nz });
     else {
       hooks.damageVehicle(target as VehicleState, weapon.vehicleDamage, nx, nz, source);
       emit('combat', 'damage_impact', { x: target.x, z: target.z, impact: { source: 'melee', targetId: target.id, targetKind: 'vehicle',
@@ -499,7 +517,9 @@ function melee(s: GameState, weapon: WeaponDefinition, world: WorldDefinition, e
 
 function useItem(s: GameState, weapon: WeaponDefinition, world: WorldDefinition, emit: CombatEmit): boolean {
   let changed = false, position: Vec2 = s.player;
-  if (weapon.effect === 'heal' && s.player.health < 100) { s.player.health = Math.min(100, s.player.health + weapon.damage); changed = true; }
+  if (weapon.effect === 'heal' && (s.player.health < 100 || s.animalInjury.bleedRemaining > 0 || s.animalInjury.limpRemaining > 0)) {
+    s.player.health = Math.min(100, s.player.health + weapon.damage); clearAnimalInjury(s); changed = true;
+  }
   else if (weapon.effect === 'armor' && s.combat.armor < 100) { s.combat.armor = Math.min(100, s.combat.armor + weapon.damage); changed = true; }
   else if (weapon.effect === 'repair') {
     const car = s.vehicles.filter(car => car.health > 0 && car.health < 100 && (car.flight?.altitude ?? 0) < .35 && Math.hypot(car.x - s.player.x, car.z - s.player.z) <= weapon.range
@@ -510,9 +530,10 @@ function useItem(s: GameState, weapon: WeaponDefinition, world: WorldDefinition,
   } else if (weapon.effect === 'extinguish') {
     const direction = aim(s);
     const inSpray = (p: Vec2) => {
-      if (((p as Vec2 & { flight?: { altitude: number } }).flight?.altitude ?? 0) > 2) return false;
+      if ((isAnimalTarget(p) ? animalBody(p).bottom : (p as Vec2 & { flight?: { altitude: number } }).flight?.altitude ?? 0) > 2) return false;
       const dx = p.x - s.player.x, dz = p.z - s.player.z, distance = Math.hypot(dx, dz);
-      return distance <= weapon.range && (distance < 1 || (dx * direction.x + dz * direction.z) / distance > .35) && !coverBlocks(s.player, p, world);
+      return distance <= weapon.range && (distance < 1 || (dx * direction.x + dz * direction.z) / distance > .35)
+        && (isAnimalTarget(p) ? clearAnimalContact(s, world, s.player, p) : !coverBlocks(s.player, p, world));
     };
     const before = s.combat.hazards.length + s.combat.statuses.length;
     s.combat.hazards = s.combat.hazards.filter(hazard => hazard.kind !== 'fire' || !inSpray(hazard));
@@ -566,7 +587,7 @@ function equip(s: GameState, next: WeaponId, emit: CombatEmit): void {
 }
 
 interface AggregatedHit { hit: ShotTrace; damage: number; dx: number; dz: number; pellets: number }
-function fire(s: GameState, world: WorldDefinition, emit: CombatEmit, hooks: CombatHooks): void {
+function fire(s: GameState, world: WorldDefinition, emit: CombatEmit, hooks: CombatHooks, pointerDistance?: number): void {
   const combat = s.combat;
   if (combat.equipped === 'unarmed' || !combatOwns(combat, combat.equipped)) return;
   const weapon = WEAPONS[combat.equipped];
@@ -579,14 +600,20 @@ function fire(s: GameState, world: WorldDefinition, emit: CombatEmit, hooks: Com
   if (weapon.mode === 'projectile' || weapon.mode === 'throwable') {
     if (combat.projectiles.length >= COMBAT_LIMITS.projectiles) { combat.cooldown = .25; return; }
     const direction = aim(s), speed = weapon.projectileSpeed ?? 16;
+    const pitch = weapon.mode === 'projectile' && !combat.lock.locked
+      ? animalAimLine(s, world, s.player, direction.x, direction.z, weapon.range, PROJECTILE_HEIGHT, pointerDistance)
+      : { slope: 0 };
     combat.ammo[weapon.id].magazine--; combat.cooldown = weapon.interval; combat.actionTimer = .32; combat.shotSerial++;
     s.player.heading = Math.atan2(direction.x, -direction.z);
     // Sweep to the nozzle before spawning so muzzle placement can never bypass close cover.
-    const clearance = traceShot(s, s.player, direction.x, direction.z, weapon.muzzleOffset, world);
+    const clearance = traceShot(s, s.player, direction.x, direction.z, weapon.muzzleOffset, world, undefined,
+      PROJECTILE_HEIGHT, PROJECTILE_HEIGHT + pitch.slope * weapon.muzzleOffset);
     const launchOffset = Math.max(0, Math.min(weapon.muzzleOffset, clearance.distance - .06));
+    const horizontalSpeed = speed / Math.hypot(1, pitch.slope);
     const p: CombatProjectile = { id: ++combat.entitySerial, weapon: weapon.id,
       x: s.player.x + direction.x * launchOffset, z: s.player.z + direction.z * launchOffset,
-      y: PROJECTILE_HEIGHT, vx: direction.x * speed, vz: direction.z * speed, vy: weapon.mode === 'throwable' ? 4.2 : 0,
+      y: PROJECTILE_HEIGHT + pitch.slope * launchOffset, vx: direction.x * horizontalSpeed, vz: direction.z * horizontalSpeed,
+      vy: weapon.mode === 'throwable' ? 4.2 : pitch.slope * horizontalSpeed,
       remaining: (weapon.fuse ?? 0) > 0 ? weapon.fuse! : weapon.range / speed + .5, travelled: 0, owner: 'player', age: 0,
       targetId: weapon.mode === 'projectile' && combat.lock.locked ? combat.lock.targetId ?? undefined : undefined };
     if (weapon.mode === 'projectile') {
@@ -607,6 +634,7 @@ function fire(s: GameState, world: WorldDefinition, emit: CombatEmit, hooks: Com
   const aimX = aimLength > EPSILON ? s.foot.aimX / aimLength : Math.sin(s.player.heading);
   const aimZ = aimLength > EPSILON ? s.foot.aimZ / aimLength : -Math.cos(s.player.heading);
   const origin = { x: s.player.x, z: s.player.z };
+  const pitch = animalAimLine(s, world, origin, aimX, aimZ, weapon.range, PROJECTILE_HEIGHT, pointerDistance);
   s.player.heading = Math.atan2(aimX, -aimZ);
   const hits = new Map<string, AggregatedHit>();
   const movement = s.player.moving ? 1 : 0;
@@ -621,8 +649,10 @@ function fire(s: GameState, world: WorldDefinition, emit: CombatEmit, hooks: Com
       : (random(combat) * 2 - 1) * firingSpread;
     const cos = Math.cos(spread), sin = Math.sin(spread);
     const dx = aimX * cos - aimZ * sin, dz = aimX * sin + aimZ * cos;
-    const hit = traceShot(s, origin, dx, dz, weapon.range, world);
-    hooks.firearmTrace?.(weapon.id, origin, hit);
+    const hit = traceShot(s, origin, dx, dz, pitch.range, world, undefined, PROJECTILE_HEIGHT, pitch.endHeight);
+    const hitY = PROJECTILE_HEIGHT + pitch.slope * hit.distance;
+    hooks.firearmTrace?.(weapon.id, pitch.slope ? { ...origin, y: PROJECTILE_HEIGHT } : origin,
+      pitch.slope ? { ...hit, y: hitY } : hit);
     if (weapon.mode === 'beam' && pellet === 0) {
       const patch = { x: hit.x + hit.normalX * .05, z: hit.z + hit.normalZ * .05 };
       effect(weapon, 'fire', { x: (origin.x + hit.x) / 2, z: (origin.z + hit.z) / 2 }, emit, Math.min(2, hit.distance / 3), .16, dx, dz);
@@ -640,7 +670,8 @@ function fire(s: GameState, world: WorldDefinition, emit: CombatEmit, hooks: Com
     emit('combat', pellet === 0 ? 'weapon_fired' : 'weapon_tracer', {
       x: hit.x, z: hit.z, value: weapon.impactStrength,
       shot: { weapon: weapon.id, fromX: origin.x + dx * muzzleOffset, fromZ: origin.z + dz * muzzleOffset,
-        toX: hit.x, toZ: hit.z, hitKind: hit.kind === 'npc' || hit.kind === 'civilian' ? 'flesh'
+        ...(pitch.slope ? { fromY: PROJECTILE_HEIGHT + pitch.slope * muzzleOffset, toY: hitY } : {}),
+        toX: hit.x, toZ: hit.z, hitKind: hit.kind === 'npc' || hit.kind === 'civilian' || hit.kind === 'animal' ? 'flesh'
           : hit.kind === 'vehicle' ? 'metal' : hit.kind === 'world' ? 'concrete' : 'none' },
     });
     if (hit.kind === 'none') continue;
@@ -665,6 +696,8 @@ function fire(s: GameState, world: WorldDefinition, emit: CombatEmit, hooks: Com
       const before = hit.target.health;
       hooks.damageCivilian(hit.target, damage, directionX, directionZ, strength, source);
       if (hit.target.health < before) combat.hitMarker = .18;
+    } else if (hit.kind === 'animal') {
+      if (emitAnimalDamage(s, hit.id, damage, source, emit, 'player', { x: directionX, z: directionZ })) combat.hitMarker = .18;
     } else if (hit.kind === 'vehicle' || hit.kind === 'world') {
       const before = hit.kind === 'vehicle' ? hit.target.health : 0;
       if (hit.kind === 'vehicle' && before > 0) hooks.damageVehicle(hit.target, damage, directionX, directionZ, source);
@@ -747,7 +780,7 @@ export function stepCombat(s: GameState, input: GameInput, dt: number, world: Wo
     if (combat.burstTimer <= EPSILON) {
       const weapon = WEAPONS[combat.equipped];
       if (combat.ammo[weapon.id].magazine > 0) {
-        combat.cooldown = 0; fire(s, world, emit, hooks);
+        combat.cooldown = 0; fire(s, world, emit, hooks, input.aimDistance);
         combat.burstRemaining--; combat.burstTimer += weapon.burstInterval ?? .08;
       } else { combat.burstRemaining = 0; combat.burstWeapon = null; }
     }
@@ -764,7 +797,7 @@ export function stepCombat(s: GameState, input: GameInput, dt: number, world: Wo
   // A fresh press should receive a full cadence interval; only continuous fire
   // carries the small overshoot from the preceding simulation tick.
   if (!hadCooldown || !weapon.automatic) combat.cooldown = 0;
-  fire(s, world, emit, hooks);
+  fire(s, world, emit, hooks, input.aimDistance);
   if ((weapon.burstCount ?? 1) > 1) {
     combat.burstRemaining = weapon.burstCount! - 1; combat.burstTimer = weapon.burstInterval ?? .08; combat.burstWeapon = weapon.id;
   }
