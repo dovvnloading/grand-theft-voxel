@@ -12,7 +12,19 @@ import { applyPlayerDamage } from './combat';
 import { WEAPONS } from '../weapon-catalog';
 import type { NightPropView, NightView } from './night-work';
 import type { Collider, GameEvent, GameState, Objective, Vec2, VehicleState, WorldDefinition } from './types';
-import { worldCollisionIndex, type WorldCollisionIndex } from '../navigation';
+import { findStreetRoute, worldCollisionIndex, type WorldCollisionIndex } from '../navigation';
+
+/** Stay in the vehicle lane until the truck can pull alongside the clinic. */
+export function clinicDeliveryRoute(s:GameState, from:Vec2, to:Vec2, world:WorldDefinition) {
+  if (s.retaliation?.stage!=='clinic' || s.player.vehicleId!==YARD.truck.id ||
+      distance(to,LOW_WARD_CLINIC_CURB)>.1) return;
+  if (distance(from,to)<12) return findStreetRoute(from,to,world);
+  const approach={x:to.x+(from.x>=to.x?16:-16),z:-240};
+  const road=findStreetRoute(from,approach,world);
+  return road.length ? [...road,to] : [];
+}
+
+const FREIGHT_EXCHANGE_CURB={x:DOCK.exchange.x,z:-324};
 
 interface RateHooks {
   capture():void;
@@ -104,7 +116,7 @@ export function rateObjective(s:GameState):Objective|null {
   }
   const alternative:readonly DockStop[]=stage==='gate' ? gateStops(s) : stage==='books' ? ['wages','lease'] : [key];
   const nearest=alternative.reduce<DockStop>((best,k)=>distance(s.player,DOCK[k])<distance(s.player,DOCK[best])?k:best,alternative[0]);
-  return {title,detail,target:stage==='cab' && truck?truck:stage==='clinic'?LOW_WARD_CLINIC_CURB:DOCK[nearest],label:DOCK[nearest].label,progress};
+  return {title,detail,target:stage==='cab' && truck?truck:stage==='clinic'?LOW_WARD_CLINIC_CURB:stage==='exchange'?FREIGHT_EXCHANGE_CURB:DOCK[nearest],label:DOCK[nearest].label,progress};
 }
 function availableStop(s:GameState,w:WorldDefinition):DockStop|undefined {
   if(!open(s))return;

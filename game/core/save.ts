@@ -150,8 +150,8 @@ function readSafehouse(value: unknown, world: WorldDefinition, complete: boolean
 }
 
 import { EXECUTIVE, type CrownAccess } from './crown-access';
-import { BEATS, type Beat, type HighWaterProgress } from '../high-water';
-import { isCrownWatch, RATE_STAGES, WATCH_POSTS, watchOnDuty, type RateProgress } from '../retaliation-rate';
+import { BEATS, isInspectionDeputy, type Beat, type HighWaterProgress } from '../high-water';
+import { isCrownWatch, rateOnFootKian, RATE_STAGES, WATCH_POSTS, watchOnDuty, type RateProgress } from '../retaliation-rate';
 import { YARD } from '../m11-yard';
 
 function readRate(value:unknown,paid:Set<string>,approach:string|null):RateProgress|undefined {
@@ -709,7 +709,7 @@ function readStreet(value: unknown, seed: number): StreetHistory {
     h.lives[id] = number(life,'Resident generation',1,1e7,true);
   }
   for (const [id,entry] of people) {
-    if (!/^(civilian-\d{1,5}|resident-\d{1,5}|county-[a-z][a-z-]{0,38}|m03-guard-[12]|m05-officer-[12]|m11-watch-(?:gate|bay)|incident-[a-z0-9-]{1,64})$/.test(id) && !storyActor(id)) fail('Unknown personal memory.');
+    if (!/^(civilian-\d{1,5}|resident-\d{1,5}|county-[a-z][a-z-]{0,38}|m03-guard-[12]|m05-officer-[12]|m11-watch-(?:gate|bay)|incident-[a-z0-9-]{1,64})$/.test(id) && !storyActor(id) && !isInspectionDeputy(id) && !/^rare-[mk]\d{2}-[a-z][a-z0-9-]{0,35}$/.test(id)) fail('Unknown personal memory.');
     const r = object(entry,'Personal memory');
     const deed = DEEDS.find(v => v === r.deed), visit = VISITS.find(v => v === r.visit);
     if (!deed || !visit) return fail('Unknown remembered encounter.');
@@ -852,7 +852,7 @@ export function decodeSave(raw: string, world: WorldDefinition) {
       officerDown:boolean(q.officerDown,'Officer report'),intervened:boolean(q.intervened,'Inspection'),
       kitAt:at && {x:number(at.x,'Kit x',world.bounds.minX,world.bounds.maxX),z:number(at.z,'Kit z',world.bounds.minZ,world.bounds.maxZ)}};
     if(q.lostOfficers!==undefined){
-      const ids=q.lostOfficers;if(!Array.isArray(ids)||ids.some(id=>!['m14-deputy-inspector','m14-deputy--1','m14-deputy-1'].includes(id))||new Set(ids).size!==ids.length)fail('Invalid inspection crew.');
+      const ids=q.lostOfficers;if(!Array.isArray(ids)||ids.some(id=>!isInspectionDeputy(id))||new Set(ids).size!==ids.length)fail('Invalid inspection crew.');
       highWater.lostOfficers=[...(ids as string[])];
     }
     if(q.presentCar!==undefined)highWater.presentCar=readVehicle(q.presentCar,world,'Present day transport',1);
@@ -1036,9 +1036,8 @@ export function decodeSave(raw: string, world: WorldDefinition) {
   if (protagonists) {
     // The established checkpoint pose owns the controlled character. Its duplicated
     // bookmark follows legacy vehicle migration and authored recovery repairs.
-    // M11 temporarily controls Kian while Mara's permanent bookmark stays parked.
-    const temporaryKian = retaliation?.stage === 'gate' || retaliation?.stage === 'books'
-      || retaliation?.stage === 'done' && retaliation.handedBack === false;
+    // Scripted Kian scenes borrow control without moving the permanent lead's bookmark.
+    const temporaryKian = rateOnFootKian({retaliation,highWater,crownAccess});
     if (!temporaryKian) protagonists.poses[protagonists.active] = {
       ...(playerPose ?? { x: playerVehicle.x, z: playerVehicle.z, heading: playerVehicle.heading, vehicleId: playerVehicle.id }),
       health: number(cp.health, 'Health', 0, 100),

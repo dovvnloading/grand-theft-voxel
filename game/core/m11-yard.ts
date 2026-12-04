@@ -300,7 +300,9 @@ function boardCrew(s: GameState, y: YardRehearsal, dt: number, w: WorldDefinitio
     const path = [{ x: 229.85, z: 53.7 }, { x: 229.85, z: 64.7 }, { x: 227.3, z: 67.1 }, door];
     const next = path[member.pathIndex];
     actor.repathTimer = Math.max(0, actor.repathTimer - dt);
-    walkTo(actor, next, 2.4, dt, s, w, .26);
+    // The horn calls the crew to a departing van. Jog the aisle, then approach the door on foot.
+    const speed = member.pathIndex < path.length - 1 ? 3.6 : 2.4;
+    walkTo(actor, next, speed, dt, s, w, .26);
     if (gap(actor, next) > .38) continue;
     if (++member.pathIndex < path.length) continue;
     actor.mode = 'riding'; actor.vehicleId = y.van.id; actor.moving = false;

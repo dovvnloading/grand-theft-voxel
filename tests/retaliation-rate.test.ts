@@ -257,8 +257,12 @@ test('Kian moves and lowers the load, the crew boards, and Mara drives the short
   assert.ok(gateStops(s).includes('south'));
   takeTruck(s,'south');
   workLift(s);
+  const crew=s.yard!.crew;
+  // Mara can leave as soon as the pallet is clear. Wait for both workers to enter the van on this run.
+  for(let i=0;i<15/FIXED_STEP && crew.some(({actor})=>!actor.vehicleId);i++)tick(s);
+  assert.ok(crew.every(({actor})=>actor.vehicleId===YARD.van.id));
   driveExit(s,'short');
-  assert.equal(s.retaliation!.crewAboard,2);
+  assert.equal(s.retaliation!.crewAboard,2,JSON.stringify(crew.map(({actor,pathIndex})=>({id:actor.id,x:actor.x,z:actor.z,pathIndex}))));
   assert.equal(s.retaliation!.cargo,100);
   sale(s,'lease');
 });

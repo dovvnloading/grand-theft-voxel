@@ -323,8 +323,9 @@ test('city progress does not block the next story briefing and free roam never s
   assert.deepEqual(free.rewardLedger, []);
 });
 
-test('Explore City responds to repeated witnessed collisions without requiring campaign completion', () => {
+test('Explore City leaves street collisions unreported when only motorists see them', () => {
   const world = { ...WORLD, obstacles: [] }, s = createCityExplorationState(world);
+  s.crowd=[];s.peds=[];
   const player = activeVehicle(s)!, template = structuredClone(s.vehicles.find(car => car.id !== player.id)!);
   for (let i = 0; i < 3; i++) {
     Object.assign(player, { x: 0, z: 100, heading: 0, vx: 0, vz: -24, speed: 24, health: 100, damageCooldown: 0, driver: 'player' });
@@ -333,7 +334,7 @@ test('Explore City responds to repeated witnessed collisions without requiring c
     s.vehicles = [player, witness]; s.player.health = 100; s.time += 2;
     stepGame(s, EMPTY_INPUT, FIXED_STEP, world, world.bounds);
   }
-  assert.equal(s.wanted.phase, 'alert'); assert.equal(s.wanted.tier, 1);
+  assert.equal(s.wanted.phase,'clear'); assert.equal(s.disturbance.call,undefined);
   assert.equal(s.mission.completed, false); assert.equal(s.mission.stage, 'offer');
 });
 

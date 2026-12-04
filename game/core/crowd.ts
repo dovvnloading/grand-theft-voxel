@@ -6,6 +6,7 @@ import { aimedPedestrian, streetInteraction, type StreetMemory } from './street-
 import { sidewalkDetour } from './sidewalk-detour';
 import { PedestrianFlow, steerStep, turnBody, entersRoad, type Neighbors } from './pedestrian-flow';
 import { WORLD } from '../world';
+import { moveCaller } from './street-report';
 import { CLUBGOER } from './palace-witness';
 import { vehicleSpec } from '../vehicle-catalog';
 import { clearFootSegment, findFootRoute } from './foot-navigation';
@@ -537,6 +538,8 @@ export function stepCrowd(state: GameState, dt: number, world: WorldDefinition, 
     }
     ped.damageCooldown = Math.max(0, ped.damageCooldown - dt); ped.idleTimer = Math.max(0, ped.idleTimer - dt);
     ped.panicTimer = Math.max(0, ped.panicTimer - dt); ped.knockdownTimer = Math.max(0, ped.knockdownTimer - dt);
+    const call = state.disturbance.call;
+    if (call?.witness === ped.id && (call.generation !== ped.generation || ped.health <= 0 || ped.mode === 'downed')) state.disturbance.call = undefined;
     if (ped.health <= 0) {
       ped.mode = 'dead'; ped.bodyTimer += dt; ped.downTime += dt; settle(ped, dt, world);
       if (ped.bodyTimer >= CROWD_BODY_SECONDS && distanceSq(ped, state.player) >= ACTIVE_RADIUS ** 2 && !insideView(ped, view)) respawn(ped, state, view);
@@ -591,11 +594,18 @@ export function stepCrowd(state: GameState, dt: number, world: WorldDefinition, 
       }
     }
     if (ped.mode === 'downed' || ped.health <= 0) {
+      if (state.disturbance.call?.witness === ped.id) state.disturbance.call = undefined;
       ped.encounter = undefined;
       ped.downTime += dt;
       settle(ped, dt, world);
       if (ped.health <= 0) ped.mode = 'dead';
       else if (ped.knockdownTimer === 0) { ped.mode = 'panic'; ped.panicTimer = Math.max(2.5, ped.panicTimer); }
+      continue;
+    }
+    if (state.disturbance.call?.witness === ped.id) {
+      const call = state.disturbance.call;
+      moveCaller(call, ped, dt, emit, (dx,dz)=>walkAmong(ped,dx,dz,traffic,world,neighbors,3.6));
+      if (call.stalled > 5) state.disturbance.call = undefined;
       continue;
     }
     if (ped.id === CLUBGOER && state.palace && state.palace.phase !== 'finished') { ped.mode = 'idle'; ped.idleTimer = .3; continue; }

@@ -230,6 +230,8 @@ export const freshHighWater = (): HighWaterProgress => ({
   intervened: false,
   answer: null,
 });
+const INSPECTION_CREW = new Set(['m14-deputy-inspector','m14-deputy--1','m14-deputy-1']);
+export const isInspectionDeputy = (id: unknown) => typeof id === 'string' && INSPECTION_CREW.has(id);
 export const poolId = 'm15-dispatch-pool',
   sedanId = 'm14-inspection-sedan';
 export const memoryBeat = (b?: string) => b === 'phone' || b === 'signature' || b === 'commute';

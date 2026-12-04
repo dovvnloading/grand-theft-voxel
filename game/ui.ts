@@ -6,7 +6,7 @@ import { FERRY_OPTIONS } from './regions/act-vi';
 import {knownStormPlace} from './core/storm-staging';
 import { STORM_TITLES } from './regions/act-vi';
 import { ACT_V_TITLES, insideActRoom } from './regions/act-v';
-import { rateCollisionWorld } from './core/retaliation-rate';
+import { clinicDeliveryRoute, rateCollisionWorld } from './core/retaliation-rate';
 import { openMenuPage } from './ui-menu-print';
 import { ANIMAL_SPECIES } from './core/animal-catalog';
 import { drawYardMap, updateYardControls } from './ui-yard';
@@ -69,6 +69,7 @@ import { CITY_SERVICES, CITY_FINDS, cityContract } from './city-activities';
 import { PROLOGUE_STAGES, type DialogueLine } from './content';
 import { findStreetRoute, routeDistance } from './navigation';
 import { DEFAULT_BINDINGS, keyLabel, type Bindings, type PointerPosition } from './input';
+import { missionCurbRoute } from './core/mission-curb';
 import { mercerDeliveryRoute } from './core/mercer-lane';
 import { drawMap } from './ui-map';
 import { LockerView } from './ui-armory';
@@ -847,14 +848,14 @@ export class GameUI {
       const routeMode = flight ? 'air' : vehicle ? 'road' : 'walk';
       if (destinationChanged || routeMode !== this.routeMode || this.routeAge > 1.25 || !this.routeOrigin || Math.hypot(position.x - this.routeOrigin.x, position.z - this.routeOrigin.z) > 7) {
         const regionWorld=playableWorld(state,WORLD);
-        const dockApproach=state.retaliation?.stage==='cab'||state.retaliation?.stage==='clinic';
-        const world=state.regional?.beat==='done'||dockApproach?rateCollisionWorld(state,regionWorld):regionWorld;
+        const dockApproach=state.retaliation?.stage==='cab'||state.retaliation?.stage==='clinic'||state.retaliation?.stage==='exchange';
+        const world=state.regional || state.highWater || dockApproach ?rateCollisionWorld(state,regionWorld):regionWorld;
         const onCityStreets=(p:Vec2)=>p.x<=COUNTY_EDGE&&p.z>=WORLD.bounds.minZ&&p.z<=WORLD.bounds.maxZ;
         const localWalk=target && !vehicle && (onCityStreets(position)&&onCityStreets(target) || Math.hypot(position.x-target.x,position.z-target.z)<100);
         const bayRoute=!!target&&!waypoint&&!storeWaypoint&&!!state.friday&&['load','settle','practice'].includes(state.friday.stage);
-        const deliveryRoute=target && !waypoint && !storeWaypoint ? mercerDeliveryRoute(state,position,target,world) : undefined;
+        const deliveryRoute=target && !waypoint && !storeWaypoint ? clinicDeliveryRoute(state,position,target,world) ?? mercerDeliveryRoute(state,position,target,world) : undefined;
         this.cachedRoute = deliveryRoute ?? (flight && target ? [position,target] : bayRoute?[position,target!]:storeWaypoint ? findRetailStoreRoute(position, storeWaypoint, world, !!vehicle)
-          : target ? localWalk ? findFootRoute(position,target,world) : findStreetRoute(position,target,world) : []);
+          : target ? localWalk ? findFootRoute(position,target,world) : vehicle && !waypoint && !storeWaypoint && (state.regional || state.highWater) ? missionCurbRoute(position,target,world) : findStreetRoute(position,target,world) : []);
         this.routeOrigin = { ...position }; this.routeDestination = target ? { ...target } : null;
         this.routeMode = routeMode; this.routeAge = 0;
       }

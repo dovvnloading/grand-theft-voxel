@@ -70,6 +70,7 @@ export interface PlayerState extends Vec2 {
 export type WantedPhase = 'clear' | 'alert' | 'pursuit' | 'search' | 'cooldown';
 export interface WantedState {
   sightedAt?: number; travelHeading?: number;
+  dispatchIn?: number; civilianReport?: boolean;
   firedOnPeople?: boolean;
   arrestingOfficerId?: string;
   phase: WantedPhase; tier: number; timer: number;
@@ -329,5 +330,5 @@ export interface GameState {
   rewardLedger: string[]; checkpoint: Checkpoint; stats: GameStats;
   interactHeld: boolean; recoveryTimer: number; recoveryReason: string | null;
   /** Ephemeral witnessed driving incidents; rebuilt rather than persisted across checkpoints. */
-  disturbance: { incidents: number[]; lastIncidentAt: number };
+  disturbance: { incidents: number[]; lastIncidentAt: number; lastViolenceAt?: number; call?: import('./street-report').WitnessCall };
 }

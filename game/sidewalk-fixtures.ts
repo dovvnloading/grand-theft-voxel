@@ -50,7 +50,7 @@ export function sidewalkFixtures(roads: WorldDefinition['roads']) {
       lamp(x+8.6,z-17,-1,cool); lamp(x-8.6,z+17,1,cool);
       prop('bin',x+9.1,z+7,.4,.78,1.48);
       prop('hydrant',x-9.1,z-8,.2,.4,1.1);
-      if ((Math.abs(x+z)/80)%3===0) prop('phone',x-9.1,z+10,.4,.75,2.8);
+      if (Math.abs(Math.round(x/80) + Math.round((z+680)/80))%3===0) prop('phone',x-9.1,z+10,.4,.75,2.8);
     }
   }
   return {lamps,props,bases};

@@ -118,7 +118,8 @@ export function highObjective(s: GameState): Objective | null {
     ...base,
     title: def.title,
     detail: def.detail,
-    target: b === 'clear' ? null : target,
+    target: b === 'clear' ? null : b === 'ride' && s.player.vehicleId && s.story.mercer !== 'moved'
+      ? {x:43,z:51} : b==='shutters' ? {x:target.x,z:-160} : target,
     label: b === 'clear' ? 'POLICE SEARCH' : b === 'case' ? 'Broadcast kit' : SITES[nearestSite].label,
   };
 }

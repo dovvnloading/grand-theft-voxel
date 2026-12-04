@@ -40,7 +40,8 @@ import { newCounty, countySnapshot, rememberParked, countyPrompt, countyInteract
 import { APRON, CIRCUIT, PUMP_STOP, RELAY, SHOP_RETURN, TEST_CAR, TEST_DONE } from '../siren-test';
 import type { Checkpoint, Collider, DamageSource, GameEvent, GameInput, GameState, MissionStage, Objective, Vec2, VehicleKind, VehicleCollisionSurface, VehicleRole, VehicleSnapshot, VehicleSpec, VehicleState, ViewBounds, WorldDefinition } from './types';
 import { NAVIGATION_CLEARANCE, clearRouteSegment, clearIndexedRouteSegment, findStreetRoute, prepareStreetNavigation, routeDistance, worldCollisionIndex, type WorldCollisionIndex } from '../navigation';
-import { hearsAt, streetLineOfSight } from './street-senses';
+import { seekWitness, DISPATCH_SECONDS, RESPONSE_DISTANCE, type Incident } from './street-report';
+import { streetLineOfSight } from './street-senses';
 import { patrolDestination, recordPatrolSighting } from './patrol-search';
 import { availableOfficer, deployFootOfficer, firedOnPeople, isCatalogFirearm, isStreetFirearm, patrolCanSee, patrolExitForPursuit, stepFootOfficer } from './police-pursuit';
 import { campaignDestination, campaignObjective, CAMPAIGN_VEHICLE_IDS, createCampaign, currentCampaignVehicle } from './campaign';
@@ -729,11 +730,7 @@ function racingHooks(s: GameState, w: WorldDefinition): StreetRaceHooks {
       s.checkpoint.rewardLedger = [...s.rewardLedger];
     },
     reportCrime: (tier, at) => {
-      if (s.wanted.phase === 'clear') beginPursuit(s, tier, at);
-      else {
-        s.wanted.tier = Math.max(s.wanted.tier, tier);
-        s.wanted.lastKnown = { ...at };
-      }
+      requestStreetReport(s,{kind:'violence',tier,at:copyPoint(at),armed:false},w,42);
     },
     spawn: ({ id, modelId, context, position, heading = 0 }) => {
       const existing = s.vehicles.find(car => car.id === id);
@@ -1467,69 +1464,68 @@ function stepVehicleFires(s: GameState, dt: number, w: WorldDefinition): void {
   for (const car of explosions) explodeVehicle(s, car, w);
 }
 
-function recordWitnessedViolence(s: GameState, p: Vec2, w: WorldDefinition, gunshot = false, noiseRadius = 52, reportAsGunfire = gunshot): void {
-  // A minor collision can use the shared coalescing timer without raising heat.
-  // It must never suppress the first witnessed assault or gunshot that follows.
-  const reacquiring = s.wanted.phase === 'search' || s.wanted.phase === 'cooldown';
-  // Near Marr, a scene springs his trap rather than calling an ordinary patrol.
-  if (!s.city.freeRoam && courtesyOwnsHeat(s, p)) { alarmCourtesy(s); return; }
-  if ((!s.city.freeRoam && !s.mission.completed && s.mission.stage !== 'offer')
-    || s.wanted.phase !== 'clear' && !reacquiring && s.time - s.disturbance.lastIncidentAt < 1.2) return;
-  const observers: Vec2[] = [];
-  for (const ped of s.crowd) if (ped.health > 0 && ped.mode !== 'downed' && distance(ped, p) < (gunshot ? noiseRadius : 32)) observers.push(ped);
-  for (const officer of s.peds) if (availableOfficer(s, officer) && distance(officer, p) < (gunshot ? noiseRadius : 42)) observers.push(officer);
-  for (const car of s.vehicles) if (car.health > 0 && (car.driver === 'traffic' || car.driver === 'police') &&
-    distance(car, p) < (gunshot ? Math.min(42, noiseRadius) : 42)) observers.push(car);
-  const witnesses = observers.filter(o => gunshot ? hearsAt(o, p, noiseRadius, w) : streetLineOfSight(s, o, p, w));
-  if (!witnesses.length) return;
-  const suspect = activePosition(s);
-  const report = witnesses.some(o => distance(o, suspect) < 42 && streetLineOfSight(s, o, suspect, w)) ? suspect : p;
-  s.disturbance.lastIncidentAt = s.time; s.disturbance.incidents.push(s.time);
+function dispatchIncident(s: GameState, incident: Incident, civilian: boolean) {
+  const report = incident.at;
   if (s.wanted.phase === 'clear') {
-    beginPursuit(s, 1, report);
-    emit(s, 'pursuit', 'disturbance_reported', { text: reportAsGunfire ? 'Gunfire reported. A patrol is responding.' : 'A violent incident was reported. A patrol is responding.' });
+    beginPursuit(s, incident.tier, report);
+    if (civilian) { s.wanted.dispatchIn = DISPATCH_SECONDS; s.wanted.civilianReport = true; }
+    const text = incident.kind === 'gunfire' ? 'Gunfire' : incident.kind === 'collisions' ? 'Repeated collisions' : 'An injury';
+    emit(s,'pursuit','disturbance_reported',{text:text+' reported. A patrol is responding.',x:report.x,z:report.z});
+  } else {
+    s.wanted.lastKnown=copyPoint(report); s.wanted.lostTimer=0;
+    s.wanted.sightedAt=undefined; s.wanted.travelHeading=undefined;
+    if (s.wanted.phase==='search' || s.wanted.phase==='cooldown') {
+      s.wanted.phase='pursuit'; s.wanted.timer=0; s.wanted.captureTimer=0; s.wanted.spawned=false;
+      for (const car of s.vehicles) if (car.role==='police' && car.health>0) {car.siren=true;car.aiTimer=0;}
+      emit(s,'pursuit','pursuit_reacquired');
+    }
+    if (incident.tier>s.wanted.tier) {
+      s.wanted.tier=incident.tier;s.wanted.spawned=false;
+      emit(s,'pursuit','pursuit_escalated',{text:'Additional units dispatched.',value:incident.tier});
+    }
+  }
+  if (incident.armed) s.wanted.firedOnPeople=true;
+}
+function requestStreetReport(s: GameState, incident: Incident, w: WorldDefinition, radius: number) {
+  return seekWitness(s,incident,w,radius,(t,k,e)=>emit(s,t,k,e),(i,c)=>dispatchIncident(s,i,c));
+}
+function recordWitnessedViolence(s: GameState, p: Vec2, w: WorldDefinition, gunshot = false, noiseRadius = 52, reportAsGunfire = gunshot, armed = false) {
+  if (!s.city.freeRoam && courtesyOwnsHeat(s,p)) { alarmCourtesy(s); return; }
+  if (!s.city.freeRoam && !s.mission.completed && s.mission.stage !== 'offer') return;
+  const pending = s.disturbance.call;
+  const lostCaller = pending && !s.crowd.some(p=>p.id===pending.witness && p.generation===pending.generation && p.health>0 && p.mode!=='downed');
+  if (lostCaller) s.disturbance.call=undefined;
+  if (!lostCaller && s.time - (s.disturbance.lastViolenceAt ?? -10) < 1.2) {
+    // The weapon trace and impact callbacks can arrive in either order in the same frame.
+    if (armed && s.disturbance.lastViolenceAt === s.time) {
+      if (s.disturbance.call) s.disturbance.call.armed = true;
+      else if (s.wanted.phase !== 'clear') s.wanted.firedOnPeople = true;
+    }
     return;
   }
-  // A fresh report updates the location even when no higher tier exists.
-  s.wanted.lastKnown = copyPoint(report); s.wanted.lostTimer = 0; s.wanted.sightedAt = undefined; s.wanted.travelHeading = undefined;
-  if (reacquiring) {
-    s.wanted.phase = 'pursuit'; s.wanted.timer = 0; s.wanted.captureTimer = 0;
-    s.wanted.spawned = false; // Recount surviving patrols after the cooldown.
-    for (const car of s.vehicles) if (car.role === 'police' && car.health > 0) {
-      car.siren = true; car.aiTimer = 0;
-    }
-    emit(s, 'pursuit', 'pursuit_reacquired');
-  }
-  const escalation = s.disturbance.incidents.length >= 14 ? 5 : s.disturbance.incidents.length >= 10 ? 4 : s.disturbance.incidents.length >= 6 ? 3 : s.disturbance.incidents.length >= 3 ? 2 : 1;
-  if (s.wanted.tier < escalation) {
-    s.wanted.tier = escalation; s.wanted.spawned = false;
-    emit(s, 'pursuit', 'pursuit_escalated', { text: escalation >= 3 ? 'Armed air support authorized. Break their line of sight.' : 'Continued violence reported. A second patrol is responding.', value: escalation });
+  const sameIncident=s.disturbance.lastViolenceAt===s.time;
+  const count=s.disturbance.incidents.length+Number(!sameIncident);
+  const tier=count>=14?5:count>=10?4:count>=6?3:count>=3?2:1;
+  if (requestStreetReport(s,{kind:reportAsGunfire?'gunfire':'violence',at:copyPoint(p),tier,armed:armed||!!(lostCaller&&pending.armed)},w,gunshot?noiseRadius:32)) {
+    s.disturbance.lastIncidentAt=s.disturbance.lastViolenceAt=s.time;
+    if (!sameIncident) s.disturbance.incidents.push(s.time);
   }
 }
 
 function recordWitnessedCollision(s: GameState, impulse: number, point: Vec2, w: WorldDefinition) {
-  // P00 teaches driving without punishment for exploratory collisions. Sandbox heat
-  // requires three separate, hard vehicle impacts, each observed by a living driver.
-  if ((!s.city.freeRoam && !s.mission.completed && s.mission.stage !== 'offer') || impulse <= 9 || s.time - s.disturbance.lastIncidentAt < 1.2) return;
-  if (!s.city.freeRoam && courtesyOwnsHeat(s, point)) return;
-  const witnessed = s.vehicles.some(car => car.id !== s.player.vehicleId && car.health > 0
-    && (car.driver === 'traffic' || car.driver === 'police') && distance(car, point) < 42 && hasLineOfSight(car, point, w));
-  if (!witnessed) return;
-  s.disturbance.lastIncidentAt = s.time;
-  s.disturbance.incidents = s.disturbance.incidents.filter(time => s.time - time <= 15);
+  if ((!s.city.freeRoam && (!s.mission.completed && s.mission.stage!=='offer' || courtesyOwnsHeat(s,point)))
+    || impulse<=9 || s.time-s.disturbance.lastIncidentAt<1.2) return;
+  const suspect=activeVehicle(s)??s.player;
+  const sees=(p:Vec2)=>distance(p,point)<42 && streetLineOfSight(s,p,suspect,w);
+  if (!s.crowd.some(p=>p.health>0 && p.mode!=='downed' && sees(p)) &&
+      !s.vehicles.some(car=>car.driver==='police' && car.health>0 && sees(car))) return;
+  s.disturbance.lastIncidentAt=s.time;
   s.disturbance.incidents.push(s.time);
-  if (s.disturbance.incidents.length < 3) return;
-  s.disturbance.incidents = [];
-  if (s.wanted.phase === 'clear') {
-    beginPursuit(s, 1);
-    emit(s, 'pursuit', 'disturbance_reported', { text: 'Repeated collisions reported. A patrol is responding.' });
-  } else if (s.wanted.tier < 2) {
-    s.wanted.tier = 2; s.wanted.spawned = false; s.wanted.lastKnown = copyPoint(activePosition(s));
-    s.wanted.lostTimer = 0;
-    if (s.wanted.phase === 'search' || s.wanted.phase === 'cooldown') { s.wanted.phase = 'pursuit'; s.wanted.timer = 0; }
-    emit(s, 'pursuit', 'pursuit_escalated', { text: 'Second patrol dispatched.', value: 2 });
-  }
+  if(s.disturbance.incidents.length<3) return;
+  if(requestStreetReport(s,{kind:'collisions',at:copyPoint(point),tier:s.wanted.tier?2:1,armed:false},w,42))
+    s.disturbance.incidents=[];
 }
+
 /** Apply this after both integration and pair separation: contact corrections
  * can move a stationary vehicle that did not run the integration step. */
 function constrainVehicleToWorld(car: VehicleState, w: WorldDefinition): number {
@@ -1800,7 +1796,7 @@ function spawnPursuit(s: GameState, w: WorldDefinition, active: number, viewBoun
   for (const z of w.roads.horizontal) for (let x = w.bounds.minX + 10; x < w.bounds.maxX - 10; x += 16) candidates.push({ x, z: z + 3 });
   if (lowerCounty(s.wanted.lastKnown) && isCountyWorld(w)) for (const road of COUNTY_ROADS) candidates.push(...road.nodes);
   }
-  const possible = candidates.filter(v => (district || v.x <= COUNTY_EDGE || !isCountyWorld(w) || countySurface(v) !== 'field') && offCamera(v) && !blocked(v, 2.5, w, index) && s.vehicles.every(car => distance(car, v) > 7))
+  const possible = candidates.filter(v => (district || v.x <= COUNTY_EDGE || !isCountyWorld(w) || countySurface(v) !== 'field') && offCamera(v) && (!s.wanted.civilianReport || distance(v,s.wanted.lastKnown)>=RESPONSE_DISTANCE && distance(v,p)>=RESPONSE_DISTANCE) && !blocked(v, 2.5, w, index) && s.vehicles.every(car => distance(car, v) > 7))
     .sort((a, b) => distance(a, s.wanted.lastKnown) - distance(b, s.wanted.lastKnown));
   let search = pursuitSearch.get(s);
   if (!search || search.wanted !== s.wanted) { search = { wanted: s.wanted, offset: 0 }; pursuitSearch.set(s, search); }
@@ -1857,6 +1853,10 @@ function updatePursuit(s: GameState, dt: number, w: WorldDefinition, stopped: bo
   }
   if (gone.size) s.peds = s.peds.filter(actor => !gone.has(actor));
   if (s.recoveryTimer > 0 || s.player.health <= 0 || wanted.phase === 'clear') return;
+  if ((wanted.dispatchIn ?? 0) > 0) {
+    wanted.dispatchIn = Math.max(0, wanted.dispatchIn! - dt);
+    return;
+  }
   const police = s.vehicles.filter(car => car.role === 'police' && car.health > 0 && car.driver === 'police' && !isHelicopter(car));
   const aerialSight = s.vehicles.some(car => isHelicopter(car) && helicopterCanSee(s, car, w));
   const footUnits = officers.filter(actor => !gone.has(actor) && actor.health > 0);
@@ -2337,6 +2337,8 @@ export function objectiveFor(s: GameState, w: WorldDefinition): Objective {
   const storm=stormObjective(s);if(storm)return storm;
   const prep=prepObjective(s);if(prep)return prep;
   const late=actObjective(s);if(late)return late;
+  if (s.retaliation?.stage==='done' && s.retaliation.handedBack===false)
+    return {mission:'M11',title:'Switch to Mara',detail:'Lot four is settled. Return to Mara in the freight truck.',label:'FREIGHT EXCHANGE',target:null,progress:1};
   const regional=regionalObjective(s);if(regional)return regional;
   const activeHigh=s.highWater?.beat && s.highWater.beat!=='done' ? highObjective(s):null; if(activeHigh)return activeHigh;
   if (activeProtagonist(s) === 'kian' && !storyBusy(s)) {
@@ -2531,8 +2533,8 @@ function stepGameFrame(s: GameState, input: GameInput, dt: number, w: WorldDefin
     const intervention = hit?.targetKind === 'civilian' && samaritanHit(s,hit.targetId,
       !!byPlayer,w,(t,k,e) => emit(s,t,k,e));
     const crimeLocal = hit?.targetKind === 'npc' ? crimeActor(s, hit.targetId) : undefined;
-    if (!intervention && byPlayer && hit && (hit.targetKind === 'civilian' || crimeLocal && crimeLocal.role !== 'offender'))
-      recordWitnessedViolence(s, { x: extra?.x ?? s.player.x, z: extra?.z ?? s.player.z }, w);
+    if (!intervention && byPlayer && hit && (hit.source !== 'vehicle' || hit.fatal || hit.damage >= 20) && (hit.targetKind === 'civilian' || crimeLocal && crimeLocal.role !== 'offender'))
+      recordWitnessedViolence(s, { x: extra?.x ?? s.player.x, z: extra?.z ?? s.player.z }, physical);
   };
   const flying = isHelicopter(activeVehicle(s));
   // Aircraft controls own the trigger and collective; street attacks stay holstered in flight.
@@ -2552,18 +2554,8 @@ function stepGameFrame(s: GameState, input: GameInput, dt: number, w: WorldDefin
       severity: clamp((before - car.health) / 35, .08, 1), at: activePosition(s) });
   };
   const firearmTrace = (from: Vec2, to: Vec2) => {
-    if (s.wanted.firedOnPeople || !firedOnPeople(s, from, to, physical)) return;
-    if (s.wanted.phase === 'clear') {
-      if (!s.city.freeRoam && (!s.mission.completed && s.mission.stage !== 'offer' || courtesyOwnsHeat(s, from))) return;
-      // This trace owns the first report before damage/noise callbacks run.
-      // Commit it now so an earlier fender-bender cannot swallow the shot,
-      // while the ordinary coalescing window still counts it only once.
-      s.disturbance.lastIncidentAt = s.time;
-      s.disturbance.incidents.push(s.time);
-      beginPursuit(s, 1, from);
-      emit(s, 'pursuit', 'disturbance_reported', { text: 'Shots fired at people. A patrol is responding.' });
-    }
-    s.wanted.firedOnPeople = true;
+    if (!s.wanted.firedOnPeople && firedOnPeople(s,from,to,physical))
+      recordWitnessedViolence(s,from,physical,true,52,true,true);
   };
   // Marr's men are taking her alive and Mara has no gun yet: the seizure holsters anything in hand and refuses a draw.
   if(unarmedBeat(s.highWater?.beat)) {
@@ -2691,8 +2683,15 @@ function stepGameFrame(s: GameState, input: GameInput, dt: number, w: WorldDefin
   if (!isHelicopter(activeVehicle(s))) stepSupplies(s, w, (text, weapon) => supplyPickedUp(s, w, text, weapon));
   if (!isHelicopter(controlled) && activeProtagonist(s) === 'mara' && !s.racing.active && !s.rare.active && !s.city.freeRoam && !s.city.active && !s.businesses.active && !s.night.active) updateCampaign(s, dt, w);
   stepCrowd(s, dt, physical, combatEmit, viewBounds, input, {x:s.player.x-beforeFoot.x,z:s.player.z-beforeFoot.z}, true);
+  const call=s.disturbance.call;
+  if (call?.stage==='reported') {
+    s.disturbance.call=undefined;
+    dispatchIncident(s,call,true);
+  }
   if (activeProtagonist(s) === 'mara' && !s.racing.active && !s.rare.active && !s.businesses.active && !s.night.active) stepPalace(s, dt, w, wasArmed, combatEmit, (ped,dx,dz)=>safeWalk(ped,dx,dz,s,w), suspect=>{
-    if(suspect==='player' && s.wanted.phase==='clear' && (s.city.freeRoam || s.mission.completed || s.mission.stage==='offer')) beginPursuit(s,1);
+    if(suspect==='player' && s.wanted.phase==='clear' && (s.city.freeRoam || s.mission.completed || s.mission.stage==='offer')) {
+      beginPursuit(s,1,{x:291,z:-575}); s.wanted.dispatchIn=DISPATCH_SECONDS;s.wanted.civilianReport=true;
+    }
     emit(s,'pursuit','palace_report',{ref:suspect,text:suspect==='player'
       ? 'Grand Palace bartender reports a woman drew on the doorman.'
       : 'Grand Palace bartender identifies the doorman as the armed suspect.'});

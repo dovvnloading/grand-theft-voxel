@@ -88,7 +88,9 @@ test('M12 starts on a settled M11 save, carries Kofi past the shutters and chang
   s = reload(s, 'hall');
   carAt(s, 'exhibit');
   use(s);
+  const parkedMara=structuredClone(s.protagonists.poses.mara);
   s = reload(s, 'model');
+  assert.deepEqual(s.protagonists.poses.mara,parkedMara);
   assert.ok(rateCollisionWorld(s, WORLD).obstacles.some((o) => o.id === 'hw-bay'));
   foot(s, 'bay');
   use(s);
@@ -258,7 +260,11 @@ test('M14 officer report requires a fatal player hit and a living witness', () =
   assert.equal(highImpact(s, { ...hit, fatal: true }, WORLD), true);
   assert.equal(highImpact(s, { ...hit, fatal: true }, WORLD), false);
   captureCheckpoint(s, WORLD);
-  assert.ok(reload(s, 'pursuit').highWater?.officerDown);
+  for(const id of ['m14-deputy-inspector','m14-deputy--1','m14-deputy-1'])
+    s.street.history.people[id]={deed:'hurt',visit:'away',after:s.time+45,repaid:false};
+  const back=reload(s,'pursuit');
+  assert.ok(back.highWater?.officerDown);
+  assert.deepEqual(back.street.history.people,s.street.history.people);
 });
 test('Crown Hill prices the second bay and executive at the campaign economy thresholds', () => {
   let s = start('radio');

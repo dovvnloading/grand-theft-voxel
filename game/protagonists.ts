@@ -25,6 +25,7 @@ export function activeProtagonist(s: GameState): Protagonist {
  * Flight is valid saved transport; it does not permit handing control to another lead. */
 export function checkpointTravelReason(s: GameState): string | null {
   if(s.regional?.pendingStatement)return s.regional.pendingStatement==='depot'?'Hear Denny out at the depot.':'Baird is still on the recorder.';
+  if (s.disturbance.call) return 'Wait for the witness report to resolve before switching.';
   const relay=relayOwner(s.story);
   if(relay||fridayBusy(s)||mercerLaneOpen(s)){
     if(!mercerLaneOpen(s)&&s.protagonists.active===(relay??'kian'))return relay?(s.story.stage.startsWith('m06_')?'Finish this part of Mercer’s order before handing over.':'Finish this part of Cover Charge before handing over.'):'Finish this freight shift before switching.';
