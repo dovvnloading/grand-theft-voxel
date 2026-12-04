@@ -22,6 +22,7 @@ import { nightView } from './core/night-work';
 import { nightAvailable } from './core/night-director';
 import { crimeActor, crimeMapMarkers } from './core/city-crime';
 import { streetRaceView } from './core/street-racing';
+import { HELIPADS } from './helicopter-content';
 
 import { HOME, hasHomeKeys } from './safehouse';
 
@@ -71,7 +72,8 @@ export function drawMap(canvas: HTMLCanvasElement, state: GameState, route: Worl
   const mapSign = (name: Sign, sx: number, sz: number, size: number, ink?: string) =>
     paintSign(ctx, name, sx, sz, size * symbolScale, ink);
   const bounds = WORLD.bounds, worldWidth = bounds.maxX - bounds.minX, worldDepth = bounds.maxZ - bounds.minZ;
-  const p = activePosition(state), span = state.player.vehicleId ? 160 : 76;
+  const aircraft = state.vehicles.find(vehicle => vehicle.id === state.player.vehicleId)?.flight;
+  const p = activePosition(state), span = aircraft ? Math.min(330, 200 + aircraft.altitude * 1.3) : state.player.vehicleId ? 160 : 76;
   const pass=countyOpen(state), east=pass?COUNTY_END:bounds.maxX;
   const scale = full ? Math.min(w / (east-bounds.minX + 50), h / (worldDepth + 70)) : Math.min(w, h) / span;
   const cx = full ? (bounds.minX + east) / 2 : p.x, cz = full ? (bounds.minZ + bounds.maxZ) / 2 : p.z;
@@ -158,7 +160,7 @@ export function drawMap(canvas: HTMLCanvasElement, state: GameState, route: Worl
     : racing.run.phase === 'escape' ? `${racing.definition.title}. The race has ended. Exclamation marks identify hostile rival cars.`
       : racing.run.phase === 'finished' ? `${racing.definition.title}. ${racing.result ? 'Official result recorded.' : 'Official timing pending.'}`
         : `${racing.definition.title}. Position ${racing.position} of ${racing.total}. Next gate ${(racing.run.passed % racing.definition.route.length) + 1} of ${racing.definition.route.length}. Numbered circles identify rivals by place.` : '';
-  const mapLabel = `${full ? 'City street atlas' : 'Streets near your position'}. ${racingDescription || 'Current objective route shown.'}`;
+  const mapLabel = `${full ? 'City street atlas. H marks Hospital Helipad and Harbor Heliport' : 'Streets near your position'}. ${racingDescription || 'Current objective route shown.'}`;
   if (canvas.getAttribute('aria-label') !== mapLabel) canvas.setAttribute('aria-label', mapLabel);
   if (racing) {
     const race = racing.definition, run = racing.run;
@@ -221,6 +223,15 @@ export function drawMap(canvas: HTMLCanvasElement, state: GameState, route: Worl
   }
   for (const vehicle of state.vehicles) {
     if (vehicle.role !== 'police' || state.wanted.phase === 'clear') continue;
+    if (vehicle.flight && vehicle.health > 0) {
+      const sx = x(vehicle.x), sz = z(vehicle.z), size = (full ? 9 : 11) * symbolScale;
+      ctx.save(); ctx.translate(sx, sz); ctx.rotate(vehicle.heading);
+      ctx.strokeStyle = state.wanted.phase === 'search' ? '#dac5cc' : '#ff758d'; ctx.lineWidth = 2;
+      ctx.fillStyle = '#241a22'; ctx.beginPath(); ctx.arc(0, 0, size, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.moveTo(-size * .8, -2); ctx.lineTo(size * .8, -2); ctx.moveTo(0, -size * .65); ctx.lineTo(0, size * .7);
+      ctx.moveTo(-size * .35, size * .55); ctx.lineTo(size * .35, size * .55); ctx.stroke(); ctx.restore();
+      continue;
+    }
     mapSign('beacon', x(vehicle.x), z(vehicle.z), full ? 15 : 19, state.wanted.phase === 'search' ? '#dac5cc' : '#f34a6a');
   }
   for (const ped of state.peds) {
@@ -401,6 +412,23 @@ export function drawMap(canvas: HTMLCanvasElement, state: GameState, route: Worl
       const width = ctx.measureText(label).width;
       ctx.fillStyle = '#1b1b1ef0'; ctx.fillRect(sx + 13 * symbolScale, sz - 10 * symbolScale, width + 10, 16 * symbolScale);
       ctx.fillStyle = ink; ctx.fillText(label, sx + 18 * symbolScale, sz + 2 * symbolScale);
+    }
+    ctx.restore();
+  }
+  for (const pad of HELIPADS) {
+    if (!full && Math.hypot(pad.x - p.x, pad.z - p.z) > span) continue;
+    const sx = x(pad.x), sz = z(pad.z), selected = storeId === pad.id, radius = (selected ? 13 : full ? 10 : 11) * symbolScale;
+    const available = state.vehicles.some(car => car.id === `helicopter-${pad.id}` && car.health > 0 && car.driver === null && Math.hypot(car.x - pad.x, car.z - pad.z) < 12);
+    ctx.save(); ctx.fillStyle = '#182c29'; ctx.strokeStyle = selected ? '#ffe0a1' : available ? '#9ad8c2' : '#899b94'; ctx.lineWidth = selected ? 2.3 : 1.5;
+    ctx.beginPath(); ctx.arc(sx, sz, radius, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = selected ? '#ffe0a1' : available ? '#ccf0d8' : '#aab5ae'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.font = `bold ${Math.round(13 * symbolScale)}px monospace`; ctx.fillText('H', sx, sz + .3);
+    if (full) {
+      const label = pad.shortName, baseline = sz + 20 * symbolScale;
+      ctx.font = `700 ${Math.round(9 * symbolScale)}px monospace`;
+      const labelWidth = ctx.measureText(label).width;
+      ctx.fillStyle = '#182c29ee'; ctx.fillRect(sx - labelWidth / 2 - 5, baseline - 7 * symbolScale, labelWidth + 10, 14 * symbolScale);
+      ctx.fillStyle = selected ? '#ffe0a1' : '#bddecf'; ctx.fillText(label, sx, baseline);
     }
     ctx.restore();
   }

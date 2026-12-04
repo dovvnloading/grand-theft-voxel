@@ -40,6 +40,7 @@ import { RareEventSet, rareActor, rareAppearance, dressRareActor, poseRareActor,
 import { StreetRacingSet } from './street-racing';
 import { ViolenceEffects, type BloodIntensity } from './violence-effects';
 import { VehicleEffects } from './vehicle-effects';
+import { HelicopterEffects, poseHelicopter } from './helicopters';
 import { ArchiveOverpassDeck } from './archive-overpass';
 import { frameCamera, groundViewBounds, streetCameraDepth } from './camera';
 import { COUNTY, COUNTY_EDGE, countyOpen, openCountyWorld } from '../bellwether';
@@ -57,7 +58,7 @@ import { MARR_CAR } from '../m05-content';
 import { activePosition } from '../core/simulation';
 import { harvesterIntake } from '../core/farm-machinery';
 
-interface Pose { x: number; z: number; heading: number }
+interface Pose { x: number; z: number; heading: number; altitude?: number }
 interface Particle { position: THREE.Vector3; velocity: THREE.Vector3; life: number; maxLife: number; size: number; color: THREE.Color }
 interface EncounterView {
   group: THREE.Group; body: THREE.Group; status: THREE.Group;
@@ -164,6 +165,7 @@ export class GameRenderer {
   private readonly reflectedRay = new THREE.Vector4();
   private strikeArc: THREE.Mesh<THREE.RingGeometry, THREE.MeshBasicMaterial>;
   private vehicleLighting: VehicleLighting;
+  private helicopterEffects: HelicopterEffects;
   private readonly vehicleSuspension = new VehicleSuspension();
   private particlePool: Particle[] = [];
   private particleMesh: THREE.InstancedMesh;
@@ -224,6 +226,7 @@ export class GameRenderer {
     this.lighting = new CityLighting(this.scene, this.renderer, this.surfaceUniforms);
     this.violenceEffects = new ViolenceEffects(this.scene, WORLD);
     this.vehicleEffects = new VehicleEffects(this.scene, WORLD);
+    this.helicopterEffects = new HelicopterEffects(this.scene);
     this.scene.add(this.player);
     this.weapons = new WeaponEffects(this.scene, model => this.lighting.apply(model));
 
@@ -527,7 +530,7 @@ export class GameRenderer {
 
   capturePrevious(state: GameState): void {
     this.previous.clear();
-    for (const vehicle of state.vehicles) this.previous.set(vehicle.id, { x: vehicle.x, z: vehicle.z, heading: vehicle.heading });
+    for (const vehicle of state.vehicles) this.previous.set(vehicle.id, { x: vehicle.x, z: vehicle.z, heading: vehicle.heading, altitude: vehicle.flight?.altitude });
     this.previous.set('player', { x: state.player.x, z: state.player.z, heading: state.player.heading });
   }
 
@@ -539,10 +542,12 @@ export class GameRenderer {
     this.weapons.clear();
     this.tracks.clear();
     this.vehicleLighting.clear();
+    this.helicopterEffects.clear();
     this.vehicleSuspension.clear();
     const p = activePosition(state);
-    this.focus.set(p.x, 0, p.z);
-    this.viewHeight = this.streetViewHeight(!!state.player.vehicleId, 0);
+    const aircraft = state.vehicles.find(car => car.id === state.player.vehicleId)?.flight;
+    this.focus.set(p.x, (aircraft?.altitude ?? 0) * .70, p.z);
+    this.viewHeight = this.streetViewHeight(!!state.player.vehicleId, 0) + (aircraft?.altitude ?? 0) * .32;
     this.cameraHeight = 150;
     this.cameraDepth = streetCameraDepth(p, countyOpen(state)?openCountyWorld(WORLD):WORLD, this.cameraHeight, this.reducedMotion ? 48 : 78);
     this.previous.clear();
@@ -771,7 +776,9 @@ export class GameRenderer {
     for (const entity of state.vehicles) {
       alive.add(entity.id);
       let mesh = this.actors.get(entity.id);
-      const visible = entity.id === state.player.vehicleId || entity.x >= view.minX - 32 && entity.x <= view.maxX + 32 && entity.z >= view.minZ - 32 && entity.z <= view.maxZ + 32;
+      // An airborne aircraft can project into the frame with its ground point outside it.
+      const margin = 32 + (entity.flight?.altitude ?? 0) * .8;
+      const visible = entity.id === state.player.vehicleId || entity.x >= view.minX - margin && entity.x <= view.maxX + margin && entity.z >= view.minZ - margin && entity.z <= view.maxZ + margin;
       if (mesh) mesh.visible = visible;
       if (!visible) continue;
       const slip=state.county.work;
@@ -796,10 +803,12 @@ export class GameRenderer {
         }
         this.lighting.apply(mesh); this.actors.set(entity.id, mesh); this.scene.add(mesh);
       }
-      const previous = this.previous.get(entity.id) ?? entity;
-      mesh.position.set(THREE.MathUtils.lerp(previous.x, entity.x, alpha), .035, THREE.MathUtils.lerp(previous.z, entity.z, alpha));
+      const previous: Pose = this.previous.get(entity.id) ?? entity;
+      const altitude = entity.flight ? THREE.MathUtils.lerp(previous.altitude ?? entity.flight.previousAltitude, entity.flight.altitude, alpha) : 0;
+      // Apron paving tops out at .18m; keep the thin skid shoes on that surface.
+      mesh.position.set(THREE.MathUtils.lerp(previous.x, entity.x, alpha), (entity.flight ? .18 : .035) + altitude, THREE.MathUtils.lerp(previous.z, entity.z, alpha));
       mesh.rotation.y = -angleLerp(previous.heading, entity.heading, alpha);
-      if (dt > 0 && !titleMode && Math.abs(entity.speed) > .2 && Math.abs(entity.x-pos.x) < 50 && Math.abs(entity.z-pos.z) < 50
+      if (!entity.flight && dt > 0 && !titleMode && Math.abs(entity.speed) > .2 && Math.abs(entity.x-pos.x) < 50 && Math.abs(entity.z-pos.z) < 50
           && (wetSurface > .52 || snowSurface > .08)) {
         const heading = -mesh.rotation.y, rightX = Math.cos(heading), rightZ = Math.sin(heading);
         const width = mesh.userData.width as number, rear = (mesh.userData.length as number) * .32;
@@ -819,10 +828,11 @@ export class GameRenderer {
         }
       }
       mesh.rotation.x = 0; mesh.rotation.z = 0;
-      poseVehicle(mesh, entity, time, this.reducedFlashes, vehicleIgnition(entity));
+      if (entity.flight) poseHelicopter(mesh, entity, time, this.reducedFlashes, this.reducedMotion);
+      else poseVehicle(mesh, entity, time, this.reducedFlashes, vehicleIgnition(entity));
       if (entity === vehicle && ridingBike) this.updateClothingRider(state, entity, mesh);
       if (state.yard?.lift === entity) poseForkCarriage(mesh, THREE.MathUtils.lerp(state.yard.previousForkHeight, state.yard.forkHeight, alpha));
-      this.vehicleSuspension.update(mesh, entity, dt, this.reducedMotion);
+      if (!entity.flight) this.vehicleSuspension.update(mesh, entity, dt, this.reducedMotion);
       if (entity.id === MARR_CAR) this.dressMarrCar(mesh, entity, state.campaign.courtesy === 'paged', dt);
     }
     for (const [id, mesh] of this.actors) if (!alive.has(id)) {
@@ -897,10 +907,10 @@ export class GameRenderer {
 
     this.city.update(dt, time, this.reducedMotion || this.reducedFlashes, state.campaign.yardProtected, state.campaign.testGate === SHOP_RETURN || state.campaign.testBest > 0, yardRepairRate(state)===15);
     if (titleMode) this.desiredFocus.set(11 + (this.reducedMotion ? 0 : Math.sin(time * .035) * 3), 0, 5 + (this.reducedMotion ? 0 : Math.cos(time * .04) * 2));
-    else this.desiredFocus.set(pos.x + (vehicle?.vx ?? 0) * .48, 0, pos.z + (vehicle?.vz ?? 0) * .48);
+    else this.desiredFocus.set(pos.x + (vehicle?.vx ?? 0) * .48, (vehicle?.flight?.altitude ?? 0) * .70, pos.z + (vehicle?.vz ?? 0) * .48);
     this.focus.lerp(this.desiredFocus, 1 - Math.exp(-(titleMode ? .7 : this.reducedMotion ? 12 : 4.3) * dt));
-    this.viewHeight = damp(this.viewHeight, titleMode ? 180 : this.streetViewHeight(!!vehicle, speed), 2.6, dt);
-    const depth = titleMode ? 96 : streetCameraDepth(displayedPosition, countyOpen(state)?openCountyWorld(WORLD):WORLD, this.cameraHeight, this.reducedMotion ? 48 : 78);
+    this.viewHeight = damp(this.viewHeight, titleMode ? 180 : this.streetViewHeight(!!vehicle, speed) + (vehicle?.flight?.altitude ?? 0) * .32, 2.6, dt);
+    const depth = titleMode ? 96 : vehicle?.flight && vehicle.flight.altitude > 4 ? 78 : streetCameraDepth(displayedPosition, countyOpen(state)?openCountyWorld(WORLD):WORLD, this.cameraHeight, this.reducedMotion ? 48 : 78);
     this.cameraDepth = Math.min(depth, damp(this.cameraDepth, depth, 2.2, dt));
     const shake = this.reducedMotion ? 0 : this.shake;
     this.shake = Math.max(0, this.shake - dt * 2);
@@ -909,6 +919,7 @@ export class GameRenderer {
     frameSun(this.sun, this.camera, this.focus, this.surfaceUniforms);
     this.lightNearestStreetLamp(displayedPosition);
     this.vehicleLighting.update(state, this.actors, displayedPosition, countyOpen(state) ? openCountyWorld(WORLD) : WORLD, dt, this.quality, titleMode);
+    this.helicopterEffects.update(state, this.actors, countyOpen(state) ? openCountyWorld(WORLD) : WORLD, view, dt, this.reducedMotion, this.quality, titleMode);
     this.streetLife.update(state, dt, this.focus, view, alpha, climateLevel(climate, 'rain'), this.reducedMotion);
     this.activityMarkers.update(state, this.focus, titleMode || !!state.yard);
     this.nightProps.update(state, this.focus, titleMode, this.reducedMotion, dt);
@@ -1024,6 +1035,7 @@ export class GameRenderer {
     this.clearClothingRider();
     this.yardSet?.dispose();
     this.vehicleLighting.dispose();
+    this.helicopterEffects.dispose();
     this.homeInterior?.dispose(); this.homeFrontage.dispose(); this.homeArt.dispose();
     this.venueInterior?.dispose(); this.venueFrontages.dispose();
     this.resizeObserver.disconnect(); this.county?.dispose(); this.city.dispose(); this.atmosphere.dispose(); this.overpass.dispose();

@@ -6,6 +6,7 @@ import { ARCHIVE_OVERPASS, OVERPASS_PILLAR_PREFIX } from './archive-overpass';
 import { BUSINESS_PROPERTIES, VESPER_HOSPITAL } from './business-properties';
 import { WEAPON_STORES, weaponStoreObstacles } from './weapon-stores';
 import { CLOTHING_STORES, clothingStoreObstacles } from './clothing-stores';
+import { HELIPADS, HARBOR_AIR_BLOCK, inHelipadClearance } from './helicopter-content';
 
 /** The original mission blocks and the wider city share collision and art footprints. */
 export interface WorldPoint { x: number; z: number }
@@ -50,10 +51,11 @@ function blockPlan(): CityBlock[] {
     const landmark = CITY_LANDMARKS.find(site => site.site !== 'existing' && site.block.x === x && site.block.z === z);
     const business = BUSINESS_PROPERTIES.find(site => site.block.x === x && site.block.z === z);
     const hospital = VESPER_HOSPITAL.block.x === x && VESPER_HOSPITAL.block.z === z;
+    const heliport = HARBOR_AIR_BLOCK.x === x && HARBOR_AIR_BLOCK.z === z;
     const weaponStore = WEAPON_STORES.find(store => store.block?.x === x && store.block.z === z);
     const clothingShop = CLOTHING_STORES.find(store => store.block.x === x && store.block.z === z);
     blocks.push({ id: `block-${ix}-${iz}`, x, z, width, depth, districtId: district.id, layout: (ix * 17 + iz * 7) % 5,
-      landmarkId: landmark?.id ?? (business ? `business-${business.id}` : hospital ? VESPER_HOSPITAL.id : weaponStore ? `weapon-store-${weaponStore.id}`
+      landmarkId: landmark?.id ?? (business ? `business-${business.id}` : hospital ? VESPER_HOSPITAL.id : heliport ? 'breakwater-air' : weaponStore ? `weapon-store-${weaponStore.id}`
         : clothingShop ? `clothing-store-${clothingShop.id}` : undefined) });
   }
   return blocks;
@@ -117,6 +119,7 @@ function cityExpansion(): Collider[] {
     const firstFootprint = result.length;
     const business = BUSINESS_PROPERTIES.find(site => site.block.x === block.x && site.block.z === block.z);
     const hospital = VESPER_HOSPITAL.block.x === block.x && VESPER_HOSPITAL.block.z === block.z;
+    const heliport = HARBOR_AIR_BLOCK.x === block.x && HARBOR_AIR_BLOCK.z === block.z;
     const weaponStore = WEAPON_STORES.find(store => store.block?.x === block.x && store.block.z === block.z);
     const clothingShop = CLOTHING_STORES.find(store => store.block.x === block.x && store.block.z === block.z);
     let generatingOriginalLot = true;
@@ -148,7 +151,7 @@ function cityExpansion(): Collider[] {
           }
         }
       }
-      if ((!block.landmarkId || (business || hospital || weaponStore || clothingShop) && generatingOriginalLot) && isNeighborhoodBuilding(obstacle)) {
+      if ((!block.landmarkId || (business || hospital || heliport || weaponStore || clothingShop) && generatingOriginalLot) && isNeighborhoodBuilding(obstacle)) {
         cutBuildingLot(obstacle, block.districtId);
       }
       result.push(obstacle);
@@ -259,6 +262,9 @@ function cityExpansion(): Collider[] {
       ] : [
         { x: desk.x, z: desk.z, width: 16, depth: 12 },
         { x: desk.x, z: (desk.z + southStreet) / 2, width: 12, depth: southStreet - desk.z + 3 },
+        // The hospital's east apron and separate street entrance must remain clear.
+        { x: HELIPADS[0].x, z: HELIPADS[0].z, width: 23, depth: 23 },
+        { x: HELIPADS[0].x, z: (HELIPADS[0].z + southStreet) / 2, width: 8, depth: southStreet - HELIPADS[0].z + 3 },
       ];
       for (const obstacle of originalFootprints) {
         const retained = isNeighborhoodBuilding(obstacle)
@@ -268,6 +274,17 @@ function cityExpansion(): Collider[] {
         if (retained) result.push(obstacle);
         else replacedLotFootprints.push(obstacle);
       }
+    }
+    if (heliport) {
+      // Preserve the replaced addresses for deterministic neighboring facades,
+      // then reserve one working waterfront parcel for offshore air services.
+      replacedLotFootprints.push(...result.splice(firstFootprint));
+      generatingOriginalLot = false;
+      add('warehouse', -2, -19, 44, 16, 7.4, 'BREAKWATER AIR SERVICES', 0x647d76, 'city-breakwater-air-hangar');
+      add('office', 23, -6, 8, 12, 3.8, 'OPERATIONS', 0xc0ad88, 'city-breakwater-air-office');
+      add('utility', 23, 18, 5.6, 6.5, 2.1, undefined, 0x8d8c76, 'heliport-fuel-cabinet');
+      for (const side of [-1, 1]) add('fence', side * 28, 10, .22, 36, 1.8, undefined, 0x687973, `heliport-fence-${side}`);
+      for (const obstacle of result.slice(firstFootprint)) authoredSiteFootprintIds.add(obstacle.id);
     }
   }
   return result;
@@ -425,7 +442,8 @@ export const WORLD: WorldDefinition = {
 
 // The shared spatial index can safely cache this authored world. Tests and
 // editor experiments that need mutations should use structuredClone(WORLD).
-export const CITY_DRESSING = createCityDressing(CITY_BLOCKS, WORLD.obstacles, WORLD.roads);
+export const CITY_DRESSING = createCityDressing(CITY_BLOCKS, WORLD.obstacles, WORLD.roads)
+  .filter(piece => !inHelipadClearance(piece.x, piece.z, piece.width, piece.depth));
 WORLD.obstacles.push(...CITY_DRESSING);
 Object.freeze(CITY_DRESSING);
 const originalBuildingSites = [

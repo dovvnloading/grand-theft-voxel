@@ -24,9 +24,12 @@ export class InputController {
   controllerActive = false;
   steeringSensitivity = 1;
   inVehicle = true;
+  /** Flight shares the remappable movement keys, with a separate vertical axis. */
+  inHelicopter = false;
   yardControls = false;
   continuousCommand = false;
   private touchForkAxis = 0;
+  private touchLift = 0;
   driveBy = false;
   /** Held while driving; read by the audio layer, not the simulation. */
   horn = false;
@@ -184,6 +187,7 @@ export class InputController {
     this.touch.attack = held.has('attack');
     this.touch.sneak = held.has('sneak');
     this.touchForkAxis = Number(held.has('yard-raise')) - Number(held.has('yard-lower'));
+    this.touchLift = Number(held.has('flight-rise')) - Number(held.has('flight-descend'));
   }
 
   sample(): GameInput {
@@ -195,7 +199,8 @@ export class InputController {
     const right = k('right') || this.keys.has('ArrowRight');
     let throttle = Number(up) - Number(down);
     let steer = Number(right) - Number(left);
-    let handbrake = k('handbrake');
+    let handbrake = this.inHelicopter ? k('sprint') : k('handbrake');
+    let lift = this.inHelicopter ? Number(k('handbrake')) - Number(k('sneak')) : 0;
     let interact = this.pressed.has(this.bindings.interact) || this.touch.interact;
     let sprint = k('sprint');
     const mouseAttacking = this.mouseAttackPressed || (this.mouseAttack && !!this.mousePosition);
@@ -207,7 +212,7 @@ export class InputController {
     let yardWork = this.yardControls && (k('command') || this.touchForkAxis !== 0);
     let reload = this.pressed.has(this.bindings.reload) || this.touch.reload;
     let weaponCycle = this.pressed.has(this.bindings.weaponCycle) || this.touch.weaponCycle;
-    let horn = this.inVehicle && k('horn');
+    let horn = this.inVehicle && !this.inHelicopter && k('horn');
     // Existing custom number-key bindings retain priority over quick slots.
     const bound = new Set(Object.values(this.bindings));
     // 1-4 select catalog slots; Shift+1-8 draws a street-supply weapon; 0 holsters everything.
@@ -234,14 +239,15 @@ export class InputController {
       const rt = pad.buttons[7]?.value ?? 0;
       const lt = pad.buttons[6]?.value ?? 0;
       const buttons = pad.buttons.map(b => b.pressed);
-      if (up || down || left || right || mouseAttacking || this.aimHeld) this.controllerActive = false;
+      if (up || down || left || right || mouseAttacking || this.aimHeld || this.inHelicopter && (lift !== 0 || k('sprint'))) this.controllerActive = false;
       else if (Math.abs(ax) + Math.abs(ay) + Math.abs(rx) + Math.abs(ry) + rt + lt > .05 || buttons.some(Boolean)) this.controllerActive = true;
       if (this.controllerActive) {
         steer = ax;
         throttle = rt - lt;
         moveX = ax;
         moveZ = ay;
-        handbrake = !!buttons[0];
+        handbrake = this.inHelicopter ? !!buttons[10] : !!buttons[0];
+        if (this.inHelicopter) lift = Number(!!buttons[0]) - Number(!!buttons[1]);
         sprint = !!buttons[0] || !!buttons[10];
         interact ||= !!buttons[3] && !this.lastButtons[3];
         if (this.yardControls) yardWork ||= !!buttons[1];
@@ -256,7 +262,7 @@ export class InputController {
           aimX = rx; aimZ = ry;
         }
         else if(this.driveBy){attack ||= !!buttons[11];aimX=rx;aimZ=ry;}
-        if (this.inVehicle) horn ||= !!buttons[10];
+        if (this.inVehicle && !this.inHelicopter) horn ||= !!buttons[10];
       }
       if (buttons[9] && !this.lastButtons[9]) this.onPause();
       if (buttons[8] && !this.lastButtons[8]) this.onMap();
@@ -285,19 +291,21 @@ export class InputController {
     if (this.touch.throttle) { throttle = this.touch.throttle; moveZ = -throttle; }
     if (this.yardControls && this.touchForkAxis) throttle = this.touchForkAxis;
     if (this.touch.steer) { steer = this.touch.steer; moveX = steer; }
+    if (this.inHelicopter && this.touchLift) lift = this.touchLift;
     handbrake ||= this.touch.handbrake;
     sprint ||= this.touch.handbrake;
     this.pressed.clear();
     this.touch.interact = false; this.touch.dodge = false; this.touch.command = false; this.touch.reload = false; this.touch.weaponCycle = false; this.mouseAttackPressed = false; this.touchAttackPressed = false;
     this.horn = wasEnabled && this.enabled && horn;
     if (!wasEnabled || !this.enabled) return { throttle: 0, steer: 0, brake: 0, handbrake: false, moveX: 0, moveZ: 0, sprint: false, interact: false, attack: false, dodge: false, sneak: false, command: false, aimX: 0, aimZ: 0 };
-    return { throttle, steer: Math.max(-1, Math.min(1, steer * this.steeringSensitivity)), brake, handbrake, horn, moveX, moveZ, sprint, interact, attack, dodge, sneak, command, yardWork, aimX, aimZ, equip, reload, weaponCycle, weaponSlot };
+    return { throttle, steer: Math.max(-1, Math.min(1, steer * this.steeringSensitivity)), brake, handbrake, lift, horn, moveX, moveZ, sprint, interact, attack, dodge, sneak, command, yardWork, aimX, aimZ, equip, reload, weaponCycle, weaponSlot };
   }
 
   clear(): void {
     this.horn = false;
     this.keys.clear(); this.pressed.clear(); this.pointers.clear();
     this.touchForkAxis = 0;
+    this.touchLift = 0;
     this.menuDirection = null;
     this.mouseAttack = false; this.mouseAttackPressed = false; this.mouseAimHeld = false; this.mousePosition = null;
     this.touchAim = null; this.touchAttackPressed = false;

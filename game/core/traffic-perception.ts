@@ -85,6 +85,7 @@ export function prepareTrafficFrame(s: GameState, cars: readonly VehicleState[] 
   const frame: TrafficFrame = { tick: s.tick, time: s.time, cars: new Map(), vehicleCells: new Map(),
     peopleCells: new Map(), player: { x: s.player.x, z: s.player.z } };
   for (const car of cars) {
+    if ((car.flight?.altitude ?? 0) > 4) continue;
     const snapshot = sampleCar(car);
     frame.cars.set(car.id, snapshot); insert(frame.vehicleCells, snapshot);
   }

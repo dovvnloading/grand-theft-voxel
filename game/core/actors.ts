@@ -71,6 +71,7 @@ function clearOfCars(p: Vec2, s: GameState, except?: VehicleState): boolean {
 }
 export function companionExitVehicle(s: GameState, car: VehicleState, world: WorldDefinition, emit?: ActorEmit): boolean {
   const worker = workerFor(s); if (!worker || worker.mode !== 'riding' || worker.vehicleId !== car.id) return true;
+  if (car.flight && (!car.flight.grounded || car.flight.altitude > .35)) return false;
   const candidates = vehicleExitPositions(car, 2.8, 4);
   // The companion prefers the passenger side, opposite Mara's first exit.
   [candidates[0], candidates[1]] = [candidates[1], candidates[0]];
@@ -300,7 +301,7 @@ function updateGuard(guard: NpcState, s: GameState, dt: number, world: WorldDefi
   }
   if (guard.mode === 'stunned') { if (guard.stunTimer === 0) guard.mode = 'chase'; else return; }
   const player = playerPosition(s), worker = workerFor(s);
-  const candidates: Vec2[] = [player];
+  const candidates: Vec2[] = 'flight' in player && (player.flight?.altitude ?? 0) > 1.8 ? [] : [player];
   if (s.campaign.workerRecruited && worker && worker.health > 0 && !['riding', 'safe'].includes(worker.mode)) candidates.push(worker);
   const seen = candidates.filter(target => inEncounterRange(target) && seesOpponent(guard, target, s, world, M03_ENCOUNTER.guardSightRange, M03_ENCOUNTER.guardHalfAngle)).sort((a, b) => distance(guard, a) - distance(guard, b))[0];
   const subject = seen === worker && worker ? worker.id : 'player';
@@ -371,6 +372,7 @@ function updateWorker(worker: NpcState, s: GameState, dt: number, world: WorldDe
   if (worker.mode !== 'following' || worker.stunTimer > 0) return;
   const car = s.vehicles.find(v => v.id === s.player.vehicleId);
   if (car) {
+    if (car.flight && (!car.flight.grounded || car.flight.altitude > .35)) { worker.moving = false; worker.path = []; return; }
     if (resolveVehicleModel(car).seats < 2) {
       if (passengerSeatWarnings.get(worker) !== car.id) {
         passengerSeatWarnings.set(worker, car.id);

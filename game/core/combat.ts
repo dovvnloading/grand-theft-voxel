@@ -1,7 +1,7 @@
 import { WEAPON_CATALOG, WEAPON_ORDER, WEAPONS, type FirearmId, type WeaponId, type WeaponDefinition } from '../weapon-catalog';
-import { vehicleSpec } from '../vehicle-catalog';
+import { resolveVehicleModel, vehicleSpec } from '../vehicle-catalog';
 import { extinguishVehicleFire, repairVehicleDamage } from './vehicle-damage';
-import { clearWeaponLock, createWeaponLock, guideRocket, stepWeaponLock, type WeaponLock } from './weapon-targeting';
+import { clearWeaponLock, createWeaponLock, guideRocket, seekerLineOfSight, stepWeaponLock, type WeaponLock } from './weapon-targeting';
 import type { DamageSource, GameEvent, GameEventType, GameInput, GameState, NpcState, Vec2, VehicleState, WorldDefinition } from './types';
 
 export type { FirearmId, WeaponId } from '../weapon-catalog';
@@ -58,7 +58,7 @@ export interface CombatHooks {
   damageCivilian(ped: GameState['crowd'][number], damage: number, dx: number, dz: number, strength: number, source?: DamageSource): void;
   damageVehicle(car: VehicleState, damage: number, dx: number, dz: number, source?: DamageSource): void;
   noise(position: Vec2, radius: number, incident?: CombatNoise): void;
-  firearmTrace?(weapon: FirearmId, from: Vec2, to: Vec2): void;
+  firearmTrace?(weapon: FirearmId, from: Vec2 & { y?: number }, to: Vec2 & { y?: number }): void;
 }
 
 export const PROJECTILE_HEIGHT = 1.25;
@@ -179,8 +179,17 @@ export type ShotTarget =
   | { kind: 'civilian'; id: string; target: GameState['crowd'][number] };
 export type ShotTrace = ShotTarget & RayHit & Vec2;
 
+/** Clip the horizontal distance interval to a projectile's continuous height sweep. */
+export function clipProjectileHeight(fromY: number, toY: number, range: number, bottom: number, top: number): [number, number] | null {
+  const rise = toY - fromY;
+  if (Math.abs(rise) < EPSILON) return fromY >= bottom && fromY <= top ? [0, range] : null;
+  const a = (bottom - fromY) / rise, b = (top - fromY) / rise;
+  const near = Math.max(0, Math.min(a, b)), far = Math.min(1, Math.max(a, b));
+  return near <= far ? [near * range, far * range] : null;
+}
+
 /** The same first physical contact drives damage, decals, tracers and hit feedback. */
-export function traceShot(s: GameState, origin: Vec2, dx: number, dz: number, range: number, world: WorldDefinition, ignoreActorId?: string): ShotTrace {
+export function traceShot(s: GameState, origin: Vec2, dx: number, dz: number, range: number, world: WorldDefinition, ignoreActorId?: string, height = PROJECTILE_HEIGHT, endHeight = height): ShotTrace {
   const length = Math.hypot(dx, dz);
   if (!Number.isFinite(length) || length < EPSILON || !Number.isFinite(range) || range <= 0) {
     return { kind: 'none', id: '', distance: 0, normalX: 0, normalZ: 0, ...origin };
@@ -199,18 +208,29 @@ export function traceShot(s: GameState, origin: Vec2, dx: number, dz: number, ra
     if (!hit || hit.distance >= nearest.distance - EPSILON && nearest.kind !== 'none') return;
     nearest = { ...target, ...hit, x: origin.x + dx * hit.distance, z: origin.z + dz * hit.distance };
   };
+  const atHeight = (bottom: number, top: number, intersect: (from: Vec2, limit: number) => RayHit | null): RayHit | null => {
+    const span = clipProjectileHeight(height, endHeight, range, bottom, top);
+    if (!span || span[0] > nearest.distance) return null;
+    const from = { x: origin.x + dx * span[0], z: origin.z + dz * span[0] };
+    const hit = intersect(from, Math.min(nearest.distance, span[1]) - span[0]);
+    return hit ? { ...hit, distance: hit.distance + span[0] } : null;
+  };
   for (const obstacle of world.obstacles) {
-    if (obstacle.height < PROJECTILE_HEIGHT) continue;
-    accept({ kind: 'world', id: obstacle.id }, rayBox(origin, dx, dz, obstacle.x, obstacle.z, obstacle.width / 2, obstacle.depth / 2, nearest.distance));
+    accept({ kind: 'world', id: obstacle.id }, atHeight(0, obstacle.height,
+      (from, limit) => rayBox(from, dx, dz, obstacle.x, obstacle.z, obstacle.width / 2, obstacle.depth / 2, limit)));
   }
-  for (const car of s.vehicles) accept({ kind: 'vehicle', id: car.id, target: car }, rayVehicle(origin, dx, dz, car, nearest.distance));
+  for (const car of s.vehicles) {
+    const bottom = car.flight?.altitude ?? 0;
+    const top = !car.flight && height === PROJECTILE_HEIGHT && endHeight === height ? Infinity : bottom + resolveVehicleModel(car).visual.height;
+    accept({ kind: 'vehicle', id: car.id, target: car }, atHeight(bottom, top, (from, limit) => rayVehicle(from, dx, dz, car, limit)));
+  }
   for (const ped of s.peds) {
     if (ped.id === ignoreActorId || ped.health <= 0 || ped.mode === 'riding' || ped.mode === 'safe' || ped.mode === 'downed') continue;
-    accept({ kind: 'npc', id: ped.id, target: ped }, rayActor(origin, dx, dz, ped, nearest.distance));
+    accept({ kind: 'npc', id: ped.id, target: ped }, atHeight(0, 2.1, (from, limit) => rayActor(from, dx, dz, ped, limit)));
   }
   for (const ped of s.crowd) {
     if (ped.health <= 0) continue;
-    accept({ kind: 'civilian', id: ped.id, target: ped }, rayActor(origin, dx, dz, ped, nearest.distance));
+    accept({ kind: 'civilian', id: ped.id, target: ped }, atHeight(0, 2.1, (from, limit) => rayActor(from, dx, dz, ped, limit)));
   }
   return nearest;
 }
@@ -252,7 +272,8 @@ function protectedActor(actor: NpcState): boolean {
 }
 function effect(weapon: WeaponDefinition, kind: NonNullable<GameEvent['effect']>['kind'],
   p: Vec2, emit: CombatEmit, radius = weapon.blastRadius ?? .8, duration = .45, dx?: number, dz?: number): void {
-  emit('combat', `weapon_${kind}`, { x: p.x, z: p.z, effect: { kind, weapon: weapon.id, radius, duration, directionX: dx, directionZ: dz } });
+  emit('combat', `weapon_${kind}`, { x: p.x, z: p.z, y: (p as Vec2 & { y?: number }).y,
+    effect: { kind, weapon: weapon.id, radius, duration, directionX: dx, directionZ: dz } });
 }
 function statusTarget(s: GameState, status: CombatStatus): (Vec2 & { health: number }) | undefined {
   return status.targetKind === 'player' ? s.player : status.targetKind === 'npc' ? s.peds.find(p => p.id === status.targetId)
@@ -296,14 +317,17 @@ function damagePlayer(s: GameState, amount: number, dx: number, dz: number, sour
 
 function area(s: GameState, weapon: WeaponDefinition, origin: Vec2, world: WorldDefinition, emit: CombatEmit, hooks: CombatHooks,
   damageScale = 1, radius = weapon.blastRadius ?? 4, applyStatuses = true, includePlayer = true): void {
+  const blastY = (origin as Vec2 & { y?: number }).y ?? 0;
   const source: DamageSource = weapon.effect === 'burn' ? 'fire' : weapon.effect === 'stun' ? 'electric' : 'explosion';
   const actors = [...s.peds.filter(ped => !protectedActor(ped)).map(target => ({ kind: 'npc' as const, target })),
     ...s.crowd.filter(ped => ped.health > 0).map(target => ({ kind: 'civilian' as const, target })),
     ...s.vehicles.filter(car => car.health > 0).map(target => ({ kind: 'vehicle' as const, target }))];
   for (const { kind, target } of actors) {
-    const dx = target.x - origin.x, dz = target.z - origin.z, distance = Math.hypot(dx, dz);
+    const targetY = kind === 'vehicle' ? (target as VehicleState).flight?.altitude ?? 0 : 0;
+    const air = targetY > 2 || blastY > 3;
+    const dx = target.x - origin.x, dz = target.z - origin.z, distance = Math.hypot(dx, dz, air ? targetY - blastY : 0);
     const reach = radius + (kind === 'vehicle' ? Math.min(vehicleSpec(target as VehicleState).width, vehicleSpec(target as VehicleState).length) / 2 : .3);
-    if (distance > reach || coverBlocks(origin, target, world)) continue;
+    if (distance > reach || (air ? !seekerLineOfSight({ ...origin, y: blastY } as Vec2, target, world) : coverBlocks(origin, target, world))) continue;
     const falloff = Math.max(.2, 1 - distance / reach), nx = distance > EPSILON ? dx / distance : 0, nz = distance > EPSILON ? dz / distance : -1;
     const damage = (kind === 'vehicle' ? weapon.vehicleDamage : weapon.damage) * falloff * damageScale;
     const before = target.health;
@@ -312,7 +336,7 @@ function area(s: GameState, weapon: WeaponDefinition, origin: Vec2, world: World
     else if (kind === 'civilian') hooks.damageCivilian(target as GameState['crowd'][number], damage, nx, nz, weapon.impactStrength * falloff, source);
     else {
       hooks.damageVehicle(target as VehicleState, damage, nx, nz, source);
-      if (damage > 0) emit('combat', 'damage_impact', { x: target.x, z: target.z,
+      if (damage > 0) emit('combat', 'damage_impact', { x: target.x, z: target.z, y: targetY > 2 ? targetY + 1 : undefined,
         impact: { source, targetId: target.id, targetKind: 'vehicle', instigatorId: 'player', directionX: nx, directionZ: nz,
           damage: before - target.health, fatal: before > 0 && target.health <= 0, strength: weapon.impactStrength * falloff } });
     }
@@ -322,8 +346,10 @@ function area(s: GameState, weapon: WeaponDefinition, origin: Vec2, world: World
     }
   }
   if (includePlayer && s.player.health > 0) {
-    const dx = s.player.x - origin.x, dz = s.player.z - origin.z, distance = Math.hypot(dx, dz);
-    if (distance < radius && !coverBlocks(origin, s.player, world)) {
+    const car = s.vehicles.find(vehicle => vehicle.id === s.player.vehicleId);
+    const targetY = car?.flight?.altitude ?? 0, air = targetY > 2 || blastY > 3;
+    const dx = s.player.x - origin.x, dz = s.player.z - origin.z, distance = Math.hypot(dx, dz, air ? targetY - blastY : 0);
+    if (distance < radius && (air ? seekerLineOfSight({ ...origin, y: blastY } as Vec2, car ?? s.player, world) : !coverBlocks(origin, s.player, world))) {
       damagePlayer(s, weapon.damage * damageScale * Math.max(.2, 1 - distance / radius), dx / (distance || 1), dz / (distance || 1), source, weapon.impactStrength, emit);
       if (applyStatuses && (weapon.effect === 'burn' || weapon.effect === 'stun') && s.player.health > 0)
         addStatus(s, weapon, 'player', 'player', weapon.effect);
@@ -349,18 +375,25 @@ function detonate(s: GameState, projectile: CombatProjectile, world: WorldDefini
 function stepOrdnance(s: GameState, dt: number, world: WorldDefinition, emit: CombatEmit, hooks: CombatHooks): void {
   for (let i = s.combat.projectiles.length - 1; i >= 0; i--) {
     const p = s.combat.projectiles[i], weapon = WEAPONS[p.weapon];
+    const previousY = p.y, remainingRange = Math.max(0, weapon.range - p.travelled);
     p.age = (p.age ?? 0) + dt;
     if (weapon.mode === 'projectile') {
-      const velocity = Math.hypot(p.vx, p.vz), speed = (weapon.projectileSpeed ?? 32) * (1 + Math.min(1, p.age / .4) * .18);
+      const velocity = Math.hypot(p.vx, p.vz), speed = Math.min(remainingRange / dt,
+        (weapon.projectileSpeed ?? 32) * (1 + Math.min(1, p.age / .4) * .18));
       if (velocity > EPSILON) {
         const direction = guideRocket(s, world, p, { x: p.vx / velocity, z: p.vz / velocity }, p.targetId, speed, p.age, dt);
-        p.vx = direction.x * speed; p.vz = direction.z * speed; p.targetId = direction.targetId;
+        const horizontalSpeed = speed * (direction.horizontalScale ?? 1);
+        p.vx = direction.x * horizontalSpeed; p.vz = direction.z * horizontalSpeed; p.targetId = direction.targetId;
+        if (direction.altitude !== undefined) p.y = direction.altitude;
       }
     }
     const distance = Math.min(Math.hypot(p.vx, p.vz) * dt, Math.max(0, weapon.range - p.travelled));
-    const hit = distance > EPSILON ? traceShot(s, p, p.vx, p.vz, distance, world) : null;
-    if (hit && weapon.mode === 'projectile') hooks.firearmTrace?.(weapon.id, p, hit);
+    const hit = distance > EPSILON ? traceShot(s, p, p.vx, p.vz, distance, world, undefined,
+      weapon.mode === 'projectile' ? previousY : PROJECTILE_HEIGHT, weapon.mode === 'projectile' ? p.y : PROJECTILE_HEIGHT) : null;
+    if (hit && weapon.mode === 'projectile') hooks.firearmTrace?.(weapon.id, { x: p.x, z: p.z, y: previousY },
+      { ...hit, y: previousY + (p.y - previousY) * hit.distance / distance });
     if (hit && hit.kind !== 'none') {
+      if (weapon.mode === 'projectile' && distance > EPSILON) p.y = previousY + (p.y - previousY) * hit.distance / distance;
       p.x = hit.x + hit.normalX * .045; p.z = hit.z + hit.normalZ * .045;
       if (weapon.mode === 'projectile' || weapon.fuse === 0 || weapon.effect === 'burn') {
         detonate(s, p, world, emit, hooks); s.combat.projectiles.splice(i, 1); continue;
@@ -368,7 +401,9 @@ function stepOrdnance(s: GameState, dt: number, world: WorldDefinition, emit: Co
       // Fused ordnance settles at first contact; it cannot enter or cross cover.
       p.vx = 0; p.vz = 0;
     } else if (hit) { p.x = hit.x; p.z = hit.z; }
-    p.travelled += hit?.distance ?? distance; p.remaining -= dt;
+    p.travelled += Math.min(remainingRange, weapon.mode === 'projectile'
+      ? Math.hypot(hit?.distance ?? distance, p.y - previousY) : hit?.distance ?? distance);
+    p.remaining -= dt;
     if (weapon.mode === 'throwable') {
       p.y = Math.max(.12, p.y + p.vy * dt); p.vy -= 12 * dt;
       if (p.y <= .12) { p.vy = 0; p.vx *= Math.exp(-10 * dt); p.vz *= Math.exp(-10 * dt); }
@@ -416,7 +451,7 @@ function melee(s: GameState, weapon: WeaponDefinition, world: WorldDefinition, e
   effect(weapon, 'melee', s.player, emit, weapon.range, s.combat.actionTimer, direction.x, direction.z);
   const candidates = [...s.peds.filter(p => !protectedActor(p)).map(target => ({ kind: 'npc' as const, target })),
     ...s.crowd.filter(p => p.health > 0).map(target => ({ kind: 'civilian' as const, target })),
-    ...s.vehicles.filter(p => p.health > 0).map(target => ({ kind: 'vehicle' as const, target }))]
+    ...s.vehicles.filter(p => p.health > 0 && (p.flight?.altitude ?? 0) < 1.8).map(target => ({ kind: 'vehicle' as const, target }))]
     .map(candidate => ({ ...candidate, distance: Math.hypot(candidate.target.x - s.player.x, candidate.target.z - s.player.z) }))
     .sort((a, b) => a.distance - b.distance);
   let accepted = 0;
@@ -448,7 +483,7 @@ function useItem(s: GameState, weapon: WeaponDefinition, world: WorldDefinition,
   if (weapon.effect === 'heal' && s.player.health < 100) { s.player.health = Math.min(100, s.player.health + weapon.damage); changed = true; }
   else if (weapon.effect === 'armor' && s.combat.armor < 100) { s.combat.armor = Math.min(100, s.combat.armor + weapon.damage); changed = true; }
   else if (weapon.effect === 'repair') {
-    const car = s.vehicles.filter(car => car.health > 0 && car.health < 100 && Math.hypot(car.x - s.player.x, car.z - s.player.z) <= weapon.range
+    const car = s.vehicles.filter(car => car.health > 0 && car.health < 100 && (car.flight?.altitude ?? 0) < .35 && Math.hypot(car.x - s.player.x, car.z - s.player.z) <= weapon.range
       && !coverBlocks(s.player, car, world) && Math.abs(car.speed) < 1 && Math.hypot(car.vx, car.vz) < 1)
       .sort((a, b) => Math.hypot(a.x - s.player.x, a.z - s.player.z) - Math.hypot(b.x - s.player.x, b.z - s.player.z))[0];
     if (car) { const before = car.health; car.health = Math.min(100, car.health + weapon.damage);
@@ -456,6 +491,7 @@ function useItem(s: GameState, weapon: WeaponDefinition, world: WorldDefinition,
   } else if (weapon.effect === 'extinguish') {
     const direction = aim(s);
     const inSpray = (p: Vec2) => {
+      if (((p as Vec2 & { flight?: { altitude: number } }).flight?.altitude ?? 0) > 2) return false;
       const dx = p.x - s.player.x, dz = p.z - s.player.z, distance = Math.hypot(dx, dz);
       return distance <= weapon.range && (distance < 1 || (dx * direction.x + dz * direction.z) / distance > .35) && !coverBlocks(s.player, p, world);
     };

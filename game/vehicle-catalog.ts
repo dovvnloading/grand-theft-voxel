@@ -1,22 +1,29 @@
 import type { VehicleKind, VehicleSpec } from './core/types';
 import type { VehicleDefinition, VehicleSpawnContext } from './vehicle-types';
 import { VEHICLE_ROSTER } from './vehicle-roster';
+import { HELICOPTER_ROSTER } from './helicopter-roster';
 
 export type { VehicleAvailability, VehicleBody, VehicleCategory, VehicleDefinition, VehicleSpawnContext, VehicleTrafficZone, VehicleVisual, EmergencyService } from './vehicle-types';
 
-/** Data only: no meshes, timers, spawned entities, or random calls at module load. */
-export const VEHICLE_CATALOG: readonly VehicleDefinition[] = Object.freeze(VEHICLE_ROSTER.map(model => {
-  Object.freeze(model.spec); Object.freeze(model.visual);
-  Object.freeze(model.availability.districts); Object.freeze(model.availability.missions); Object.freeze(model.availability.events);
-  if (model.availability.regional) {
-    Object.values(model.availability.regional).forEach(Object.freeze);
-    Object.freeze(model.availability.regional);
-  }
-  if (model.availability.emergency) Object.freeze(model.availability.emergency);
-  Object.freeze(model.availability); return Object.freeze(model);
-}));
-const models = new Map(VEHICLE_CATALOG.map(model => [model.id, model]));
-if (models.size !== VEHICLE_CATALOG.length) throw new Error('Duplicate vehicle model identity.');
+function freezeModels(roster: readonly VehicleDefinition[]): readonly VehicleDefinition[] {
+  return Object.freeze(roster.map(model => {
+    Object.freeze(model.spec); Object.freeze(model.visual);
+    Object.freeze(model.availability.districts); Object.freeze(model.availability.missions); Object.freeze(model.availability.events);
+    if (model.availability.regional) {
+      Object.values(model.availability.regional).forEach(Object.freeze);
+      Object.freeze(model.availability.regional);
+    }
+    if (model.availability.emergency) Object.freeze(model.availability.emergency);
+    Object.freeze(model.availability); return Object.freeze(model);
+  }));
+}
+/** Street fleet: road handling, traffic allocation and the vehicle showroom share this catalogue. */
+export const VEHICLE_CATALOG = freezeModels(VEHICLE_ROSTER);
+/** Aircraft use their own flight simulation and never enter a road-driving pool. */
+export const AIRCRAFT_CATALOG = freezeModels(HELICOPTER_ROSTER);
+const allModels = [...VEHICLE_CATALOG, ...AIRCRAFT_CATALOG];
+const models = new Map(allModels.map(model => [model.id, model]));
+if (models.size !== allModels.length) throw new Error('Duplicate vehicle model identity.');
 const LEGACY_MODELS: Readonly<Record<VehicleKind, string>> = {
   compact: 'aster-hatch', sedan: 'crown-regent', coupe: 'vandal-gt', van: 'union-panel', patrol: 'vesper-patrol',
 };
@@ -52,7 +59,8 @@ export function canSpawnVehicle(modelId: string, context: VehicleSpawnContext): 
   const model = models.get(modelId); return !!model && weight(model, context) > 0;
 }
 export function vehicleCandidates(context: VehicleSpawnContext): readonly VehicleDefinition[] {
-  return VEHICLE_CATALOG.filter(model => weight(model, context) > 0);
+  const catalogue = context.source === 'event' ? allModels : VEHICLE_CATALOG;
+  return catalogue.filter(model => weight(model, context) > 0);
 }
 /** The caller supplies seeded randomness. Selection consumes no hidden RNG state. */
 export function selectVehicleModel(context: VehicleSpawnContext, roll: number, fits?: (model: VehicleDefinition) => boolean): VehicleDefinition | undefined {

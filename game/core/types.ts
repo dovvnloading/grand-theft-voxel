@@ -31,6 +31,16 @@ export interface VehicleDamageState {
   /** Tracks repairs performed by older service/mission code. */
   lastHealth: number;
 }
+/** Helicopter skids are measured above the same world-zero as collider heights. */
+export interface HelicopterState {
+  altitude: number; previousAltitude: number; verticalSpeed: number;
+  rotor: number; pitch: number; roll: number; grounded: boolean; supportHeight: number;
+  /** Theft is reported once, and remains claimed across checkpoints. */
+  claimed: boolean;
+  /** Air support's transient targeting state; never persisted. */
+  sightTimer: number; fireTimer: number; burstRemaining: number; burstTimer: number;
+  orbit: number; retiring: boolean;
+}
 export interface VehicleState extends Vec2 {
   id: string; kind: VehicleKind; modelId: string; role: VehicleRole; name: string;
   /** 0 faces north (-Z), positive angles turn clockwise. */
@@ -47,6 +57,7 @@ export interface VehicleState extends Vec2 {
   traffic?: import('./traffic-personality').TrafficDriverState;
   /** Parked work lights, independent of the engine and driver. */
   workLights?: boolean;
+  flight?: HelicopterState;
 }
 export interface PlayerState extends Vec2 {
   heading: number; vehicleId: string | null; health: number; cash: number;
@@ -129,6 +140,8 @@ export interface FootState {
 }
 export interface GameInput {
   horn?: boolean;
+  /** Helicopter collective: positive ascends, negative descends, zero holds altitude. */
+  lift?: number;
   /** In the yard, the command binding operates the lift or signals the partner. */
   yardWork?: boolean;
   /** Forward/reverse in [-1, 1]. Negative throttle brakes before reversing. */
@@ -153,6 +166,8 @@ export interface DamageImpact {
 export interface ShotTrace {
   weapon: FirearmId;
   fromX: number; fromZ: number; toX: number; toZ: number;
+  /** Optional absolute heights; legacy street shots remain at their presentation defaults. */
+  fromY?: number; toY?: number;
   hitKind: 'flesh' | 'metal' | 'concrete' | 'none';
 }
 export interface Flight extends Vec2 {
@@ -181,7 +196,7 @@ export type GameEventType = 'dialogue' | 'mission' | 'collision' | 'pursuit' | '
 export type VehicleCollisionSurface = 'bollard' | 'fence' | 'crate' | 'bin';
 export interface GameEvent {
   id: number; type: GameEventType; key: string;
-  text?: string; speaker?: string; value?: number; x?: number; z?: number;
+  text?: string; speaker?: string; value?: number; x?: number; z?: number; y?: number;
   /** Contract, service kind or street find behind a city event. */
   ref?: string;
   collisionSurface?: VehicleCollisionSurface;
@@ -206,10 +221,13 @@ export interface VehicleSnapshot extends Vec2 {
   id: string; kind: VehicleKind;
   /** Absent in older version 1 checkpoints; resolved to the legacy kind's model. */
   modelId?: string;
+  flight?: { altitude: number; claimed: boolean };
   heading: number; health: number; color: number;
   damage?: VehicleDamageState;
 }
 export interface Checkpoint {
+  /** Only the two authored pickup aircraft, including their relocated or wrecked state. */
+  helicopters?: VehicleSnapshot[];
   /** Additive v1 state; absent legacy saves retain each lead’s original clothes. */
   wardrobe?: import('../clothing-catalog').WardrobeState;
   racing?: import('../street-racing-types').StreetRacingProgress;

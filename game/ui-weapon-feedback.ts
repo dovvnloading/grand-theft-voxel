@@ -34,13 +34,13 @@ export function updateWeaponFeedback(refs: Record<string, HTMLElement>, state: G
   bracket.hidden = !seeker || !playing || !lock?.targetId || reloading || !!state.player.vehicleId
     || state.player.health <= 0 || state.recoveryTimer > 0 || !!state.safehouse.inside;
   if (bracket.hidden) return;
-  const point = project(lock.x, lock.z, 1.15);
+  const point = project(lock.x, lock.z, lock.altitude ?? 1.15);
   bracket.hidden = !point.visible;
   if (!point.visible) return;
   const target = state.vehicles.find(car => car.id === lock.targetId);
   const size = target ? vehicleSpec(target) : { width: 2, length: 4 };
   // Only the last visible center is read when occluded: the HUD never tracks through cover.
-  const corner = project(lock.x + size.width * .65, lock.z + size.length * .55, 1.15);
+  const corner = project(lock.x + size.width * .65, lock.z + size.length * .55, lock.altitude ?? 1.15);
   const width = clamp(Math.abs(corner.x - point.x) * 2 + 14, 32, 100);
   const height = clamp(Math.abs(corner.y - point.y) * 2 + 20, 32, 90);
   bracket.style.transform = `translate(${point.x}px, ${point.y}px) translate(-50%, -50%)`;

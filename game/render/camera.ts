@@ -21,7 +21,7 @@ export function streetCameraDepth(p: Vec2, world: WorldDefinition, elevation: nu
 /** Commit a complete camera frame before simulation can ask where the player can see. */
 export function frameCamera(camera: THREE.OrthographicCamera, focus: THREE.Vector3, width: number, height: number, viewHeight: number, elevation: number, depth: number, shakeX = 0): void {
   const aspect = Math.max(1, width) / Math.max(1, height);
-  camera.position.set(focus.x + shakeX, elevation, focus.z + depth);
+  camera.position.set(focus.x + shakeX, focus.y + elevation, focus.z + depth);
   camera.lookAt(focus);
   camera.left = -viewHeight * aspect / 2; camera.right = viewHeight * aspect / 2;
   camera.top = viewHeight / 2; camera.bottom = -viewHeight / 2;

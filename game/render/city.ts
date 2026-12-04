@@ -37,6 +37,7 @@ import { plantStreetTree, type TreeSite } from './seasonal-trees';
 import { bakeWeatherMap } from './weather-map';
 import { serviceTank } from './industrial-towers';
 import { freightApron } from './freight-platform';
+import { buildHelipads } from './helipads';
 
 export interface CityView {
   streetLamps: readonly CityLamp[];
@@ -881,6 +882,7 @@ export function createCity(scene: THREE.Scene, uniforms = cityUniforms()): CityV
   textures.push(dressCityStreets(root, b, CITY_DRESSING));
   const streetContext = buildStreetContext(b, CITY_DRESSING);
   const streetGrain = buildStreetGrain(b, namedExteriorParts);
+  const helipads = buildHelipads(root, b, sign, pool);
   batch.build(root);
   buildPools();
   const lightField = bakeDistrictIrradiance(WORLD.bounds, [...WORLD.obstacles.filter(o => !buildingLots.has(o)), ...buildingMasses], pools);
@@ -901,6 +903,7 @@ export function createCity(scene: THREE.Scene, uniforms = cityUniforms()): CityV
   return {
     streetLamps, trees,
     update(dt, time, reducedMotion, yardProtected = false, relayReset = false, mercerSupplies = false) {
+      helipads.update(time, uniforms.uWind.value, reducedMotion);
       relayLamp.material.color.setHex(relayReset ? 0x86fca5 : 0xf3a343);
       ship.position.y = reducedMotion ? 0 : Math.sin(time * .35) * (.035 + .15 * uniforms.uWind.value);
       ship.rotation.z = reducedMotion ? 0 : Math.sin(time * .31 + .6) * .008 * uniforms.uWind.value;

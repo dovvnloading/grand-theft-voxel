@@ -140,7 +140,7 @@ export class VehicleEffects {
   private markMesh = surfaceBatch(VEHICLE_EFFECT_LIMITS.high.marks, false);
   private waveMesh = surfaceBatch(VEHICLE_EFFECT_LIMITS.high.waves, true);
   private lights = [new THREE.PointLight(0xffa044, 0, 18, 1.8), new THREE.PointLight(0xff9b39, 0, 15, 1.8)];
-  private burst = { x: 0, z: 0, life: 0 };
+  private burst = { x: 0, y: 0, z: 0, life: 0 };
   private transform = new THREE.Object3D();
   private color = new THREE.Color();
 
@@ -192,32 +192,34 @@ export class VehicleEffects {
     if (this.disposed || !Number.isFinite(event.id) || event.id <= this.lastEvent) return;
     if (event.key !== 'vehicle_exploded' && event.impact?.targetKind !== 'vehicle') return;
     this.lastEvent = event.id;
-    const x = event.x, z = event.z;
-    if (x === undefined || z === undefined || !Number.isFinite(x) || !Number.isFinite(z) || !this.nearby(x, z)) return;
+    const x = event.x, z = event.z, y = event.y ?? 0;
+    if (x === undefined || z === undefined || !Number.isFinite(x) || !Number.isFinite(z) || !this.nearby(x, z, 24 + y * .8)) return;
     const random = sequence(event.id * 7919 + 0x56455850);
     if (event.key === 'vehicle_exploded') {
       const radius = clamp(event.value ?? 7, 3, 12);
-      this.mark(x, z, random() * Math.PI, radius * .48, radius * .8, true);
+      if (y < 2) this.mark(x, z, random() * Math.PI, radius * .48, radius * .8, true);
       if (this.options.reducedMotion) return;
       if (!this.options.reducedFlashes) {
-        const wave = this.waves[this.cursors.waves++ % VEHICLE_EFFECT_LIMITS[this.options.quality].waves];
-        Object.assign(wave, { active: true, x, z, age: 0, radius });
-        Object.assign(this.burst, { x, z, life: .48 });
+        if (y < 2) {
+          const wave = this.waves[this.cursors.waves++ % VEHICLE_EFFECT_LIMITS[this.options.quality].waves];
+          Object.assign(wave, { active: true, x, z, age: 0, radius });
+        }
+        Object.assign(this.burst, { x, y, z, life: .48 });
       }
       const quality = this.options.quality === 'low' ? .45 : 1;
       for (let i = 0; i < Math.ceil(16 * quality); i++) {
         const angle = random() * Math.PI * 2, speed = .5 + random() * 3.1;
-        this.particle('fire', x + Math.sin(angle) * .6, .8 + random() * .9, z + Math.cos(angle) * .6,
+        this.particle('fire', x + Math.sin(angle) * .6, y + .8 + random() * .9, z + Math.cos(angle) * .6,
           Math.sin(angle) * speed, 1.2 + random() * 3, Math.cos(angle) * speed, .95 + random() * 1.1, .65 + random() * .7, 0xffb64c, 1, .9);
       }
       for (let i = 0; i < Math.ceil(20 * quality); i++) {
         const angle = random() * Math.PI * 2, speed = random() * 3;
-        this.particle('smoke', x, .8 + random() * 1.6, z, Math.sin(angle) * speed, 1.4 + random() * 2.4,
+        this.particle('smoke', x, y + .8 + random() * 1.6, z, Math.sin(angle) * speed, 1.4 + random() * 2.4,
           Math.cos(angle) * speed, .7 + random() * 1.25, 3.4 + random() * 2.6, 0x3e4244, 1, .65);
       }
       for (let i = 0; i < Math.ceil(44 * quality); i++) {
         const angle = random() * Math.PI * 2, speed = 3 + random() * 11, fragment = i % 3 === 0;
-        this.particle(fragment ? 'debris' : 'sparks', x, .9, z, Math.sin(angle) * speed, 2 + random() * 7,
+        this.particle(fragment ? 'debris' : 'sparks', x, y + .9, z, Math.sin(angle) * speed, 2 + random() * 7,
           Math.cos(angle) * speed, fragment ? .13 + random() * .30 : .04 + random() * .05,
           fragment ? 2.8 + random() * 2 : .7 + random() * 1.4, fragment ? (i % 2 ? 0x252b2c : 0x7b8585) : 0xffbc54, fragment ? 1 + random() * 3 : 2.8);
       }
@@ -228,7 +230,7 @@ export class VehicleEffects {
     const severity = clamp(Math.max(impact.strength, impact.damage / 35)), count = Math.ceil((3 + severity * 14) * (this.options.quality === 'low' ? .45 : 1));
     for (let i = 0; i < count; i++) {
       const speed = 1.5 + random() * (3 + severity * 6), angle = random() * Math.PI * 2, fragment = severity > .25 && i % 4 === 0;
-      this.particle(fragment ? 'debris' : 'sparks', x, .65 + random() * .35, z,
+      this.particle(fragment ? 'debris' : 'sparks', x, y + .65 + random() * .35, z,
         impact.directionX * speed * .45 + Math.sin(angle) * speed * .5, 1 + random() * 3,
         impact.directionZ * speed * .45 + Math.cos(angle) * speed * .5,
         fragment ? .07 + random() * .16 : .025 + random() * .035, fragment ? 1.8 + random() : .24 + random() * .48,
@@ -237,7 +239,7 @@ export class VehicleEffects {
   }
 
   private collect(car: VehicleState, state: GameState, dt: number, environment: VehicleEffectsEnvironment): void {
-    if (!this.nearby(car.x, car.z, 8)) return;
+    if (!this.nearby(car.x, car.z, 8 + (car.flight?.altitude ?? 0) * .8)) return;
     const definition = resolveVehicleModel(car), spec = definition.spec;
     const sin = Math.sin(car.heading), cos = Math.cos(car.heading), speed = Math.hypot(car.vx, car.vz);
     let track = this.tracks.get(car.id);
@@ -252,8 +254,9 @@ export class VehicleEffects {
     else track.sootTime = 0;
     const heat = burning ? wreck ? clamp(1 - ((damage?.fireTime ?? 8) - 8) / 19, .26, 1) : clamp(.58 + (damage?.fireTime ?? 0) / 16)
       : wreck ? clamp(1 - track.sootTime / 35) : clamp((58 - car.health) / 48);
-    const engineX = car.x + sin * spec.length * .27, engineZ = car.z - cos * spec.length * .27;
-    const engineY = Math.max(.65, Math.min(definition.visual.height * .68, 1.6));
+    const engineOffset = car.flight ? .75 : spec.length * .27;
+    const engineX = car.x + sin * engineOffset, engineZ = car.z - cos * engineOffset;
+    const engineY = car.flight ? car.flight.altitude + 2.7 : Math.max(.65, Math.min(definition.visual.height * .68, 1.6));
     const max = VEHICLE_EFFECT_LIMITS[this.options.quality].sources;
     if (heat > .03 && this.sources.length < max) {
       const seed = hash(car.id) % 1000;
@@ -278,6 +281,7 @@ export class VehicleEffects {
         }
       }
     }
+    if (car.flight) { track.x = car.x; track.z = car.z; track.speed = speed; return; }
     const lateral = Math.abs(car.vx * cos + car.vz * sin), deceleration = dt > 0 ? (track.speed - speed) / dt : 0;
     const slipping = speed > 5 && (lateral > 3.4 || car.brakeLight && deceleration > 7
       || car.id === state.player.vehicleId && !!environment.handbrake);
@@ -306,7 +310,7 @@ export class VehicleEffects {
     const player = state.vehicles.find(car => car.id === state.player.vehicleId);
     if (player) this.collect(player, state, dt, environment);
     const priority = (car: VehicleState) => car.damage?.burning ? 0 : car.damage?.exploded ? 1 : 2;
-    const nearby = state.vehicles.filter(car => car !== player && this.nearby(car.x, car.z, 8));
+    const nearby = state.vehicles.filter(car => car !== player && this.nearby(car.x, car.z, 8 + (car.flight?.altitude ?? 0) * .8));
     nearby.sort((a, b) => priority(a) - priority(b)
       || (a.x - state.player.x) ** 2 + (a.z - state.player.z) ** 2 - (b.x - state.player.x) ** 2 - (b.z - state.player.z) ** 2);
     for (const car of nearby) this.collect(car, state, dt, environment);
@@ -365,12 +369,12 @@ export class VehicleEffects {
         smokeData.setXYZW(smokeCount++, .3, source.seed + i * 3, (.44 - i * .09) * source.heat, 1);
       }
     }
-    for (const particle of this.smoke) if (particle.active && this.nearby(particle.x, particle.z)) {
+    for (const particle of this.smoke) if (particle.active && this.nearby(particle.x, particle.z, 24 + particle.y * .8)) {
       const age = particle.age / particle.life, size = particle.size * (1 + age * 2.3);
       this.place(this.smokeMesh, smokeCount, particle.x, particle.y, particle.z, size, size, 1, particle.color);
       smokeData.setXYZW(smokeCount++, age, particle.seed, particle.shade * Math.min(1, .15 + age * 8) * (1 - age) ** 1.3, 1);
     }
-    for (const particle of this.fire) if (particle.active && this.nearby(particle.x, particle.z)) {
+    for (const particle of this.fire) if (particle.active && this.nearby(particle.x, particle.z, 24 + particle.y * .8)) {
       const age = particle.age / particle.life, size = particle.size * (.5 + Math.min(1, age * 5) * 1.4);
       this.place(this.fireMesh, fireCount, particle.x, particle.y, particle.z, size, size, 1, particle.color);
       fireData.setXYZW(fireCount++, age * 2, particle.seed, (1 - age) * .87, this.options.reducedFlashes ? .55 : .95);
@@ -380,7 +384,7 @@ export class VehicleEffects {
   private writeSolids(mesh: THREE.InstancedMesh, particles: Particle[], sparks: boolean): void {
     const opacity = mesh.geometry.getAttribute('opacity') as THREE.InstancedBufferAttribute;
     let count = 0;
-    for (const particle of particles) if (particle.active && this.nearby(particle.x, particle.z)) {
+    for (const particle of particles) if (particle.active && this.nearby(particle.x, particle.z, 24 + particle.y * .8)) {
       const age = particle.age / particle.life;
       this.transform.rotation.set(particle.seed + particle.age * 3, particle.seed * .3 + particle.age * 2, particle.age * 4);
       this.place(mesh, count, particle.x, particle.y, particle.z, particle.size, particle.size * particle.stretch, particle.size * (sparks ? .7 : .35), particle.color);
@@ -413,7 +417,7 @@ export class VehicleEffects {
     for (let i = 0; i < this.lights.length; i++) {
       const light = this.lights[i]; light.intensity = 0;
       if (i === 0 && this.burst.life > 0 && !this.options.reducedFlashes) {
-        light.position.set(this.burst.x, 2.2, this.burst.z); light.intensity = 145 * (this.burst.life / .48) ** 2;
+        light.position.set(this.burst.x, this.burst.y + 2.2, this.burst.z); light.intensity = 145 * (this.burst.life / .48) ** 2;
         continue;
       }
       if (i === 1 && this.options.quality === 'low') continue;
