@@ -1,4 +1,9 @@
 import { HELIPADS } from '../helicopter-content';
+import { animalSnapshot, createAnimalState, restoreAnimalState, signalAnimalNoise, stepAnimals } from './animals';
+import { ANIMAL_SPECIES } from './animal-catalog';
+import { blastAnimals, burnAnimals, stepAnimalVehicleContacts } from './animal-impacts';
+import { clearAnimalContact } from './animal-targeting';
+import { clearAnimalInjury, freshAnimalInjury, recordAnimalInjury, restoreAnimalInjury, stepAnimalInjury, syncAnimalInjury } from './animal-injuries';
 import { ensureHelicopter, helicopterAltitude, helicopterCanSee, helicopterLineOfSight, isAirborne, isHelicopter, resolveHelicopterWorld, spawnHelipadAircraft, stepAirSupport, stepHelicopter, type HelicopterHooks } from './helicopters';
 import { WEAPON_ORDER } from '../weapon-catalog';
 import { freshWardrobe } from '../clothing-catalog';
@@ -299,6 +304,8 @@ function createBaseGame(w: WorldDefinition, seed: number, nightSeed: number, inv
   const starter = vehicle('starter', 'compact', 'parked', w.locations.starter); starter.driver = 'player';
   const target = vehicle('crown', 'sedan', 'mission', w.locations.target, Math.PI / 2, 'crown-fleet'); target.name = 'Crown fleet sedan';
   const s: GameState = {
+    animals: createAnimalState(seed),
+    animalInjury: freshAnimalInjury(),
     time: 0, tick: 0, seed: seed >>> 0, rng: seed >>> 0, wardrobe: freshWardrobe(),
     protagonists: freshProtagonists(starter, 0, starter.id), rare: createRareState(nightSeed), racing: createStreetRacing(nightSeed),
     vehicles: [starter, target, vehicle('parked-coupe', 'coupe', 'parked', { x: -90, z: 34 }), vehicle('parked-van', 'van', 'parked', { x: 15, z: 91 }, Math.PI / 2)],
@@ -396,6 +403,7 @@ function canCaptureCheckpoint(s: GameState): boolean {
 
 export function captureCheckpoint(s: GameState, w: WorldDefinition) {
   if (!canCaptureCheckpoint(s)) return;
+  syncAnimalInjury(s, activeProtagonist(s));
   const car = activeVehicle(s), crown = s.vehicles.find(v => v.id === 'crown');
   const starter = s.vehicles.find(v => v.id === 'starter');
   const jobCar = s.city.active?.vehicleId ? s.vehicles.find(v => v.id === s.city.active!.vehicleId) : undefined;
@@ -455,6 +463,8 @@ export function captureCheckpoint(s: GameState, w: WorldDefinition) {
   let spareId = 'starter';
   for (let index = 0; reserved.has(spareId); index++) spareId = index === 0 ? 'yard-spare' : `recovery-spare-${index}`;
   s.checkpoint = { mission: { ...s.mission }, cash: s.player.cash, health: s.player.health,
+    animals: animalSnapshot(s.animals),
+    animalInjury: structuredClone(s.animalInjury),
     holdups: snapshotHoldups(s.holdups),
     protagonists: structuredClone(s.protagonists), wardrobe: structuredClone(s.wardrobe),
     helicopters: s.vehicles.filter(v => HELIPADS.some(pad => v.id === `helicopter-${pad.id}`)).map(v => snapshotVehicle(v, recoveryFloor(v))),
@@ -510,11 +520,17 @@ function repairDockCheckpoint(cp: Checkpoint): void {
 export function resetCheckpoint(s: GameState, w: WorldDefinition, recoverFires = false, loadingSave = false) {
   if (!loadingSave) forfeitHoldup(s, { emit: (key, extra) => emit(s, 'mission', key, extra) });
   if (s.racing?.active) abortStreetRace(s, w, racingHooks(s, w), 'You left the race to recover. Your stake stays with the pot.');
+  if (!loadingSave) {
+    // Late NPC shots and a manual retry can occur after this tick's ordinary wildlife commit.
+    s.checkpoint.animals = animalSnapshot(s.animals);
+    s.checkpoint.animalInjury = structuredClone(s.animalInjury);
+  }
   const inventoryRevision = s.arsenal.inventoryRevision;
   const street = newStreet(s.seed, s.street.history); street.revision = s.street.revision;
   const cp = structuredClone(s.checkpoint), events = s.events, serial = s.eventSerial, time = s.time, tick = s.tick, stats = s.stats, failures = s.mission.failures + 1;
   repairDockCheckpoint(cp);
   Object.assign(s, createBaseGame(w, s.seed, s.seed)); s.palace = undefined; s.mission = { ...cp.mission, failures }; s.rewardLedger = [...cp.rewardLedger];
+  s.animals = restoreAnimalState(s.seed, cp.animals);
   s.street = street; restoreResidents(s);
   resetStoryScene(s); s.story = cp.story ? { ...cp.story } : freshStory();
   s.yard=undefined;s.retaliation=cp.retaliation && structuredClone(cp.retaliation);
@@ -551,6 +567,7 @@ export function resetCheckpoint(s: GameState, w: WorldDefinition, recoverFires =
     restoreVehicle(car, snapshot); Object.assign(car, { driver: null, vx: 0, vz: 0, speed: 0 });
   }
   s.player.cash = cp.cash; s.player.health = Math.max(60, cp.health);
+  s.animalInjury = restoreAnimalInjury(cp.animalInjury, s.player.health, activeProtagonist(s));
   if (cp.targetVehicle) {
     const crown = s.vehicles.find(car => car.id === 'crown')!;
     restoreVehicle(crown, cp.targetVehicle);
@@ -592,6 +609,9 @@ export function resetCheckpoint(s: GameState, w: WorldDefinition, recoverFires =
   s.checkpoint = cp; s.checkpoint.mission.failures = failures; s.events = events; s.eventSerial = serial;
   s.checkpoint.racing = snapshotStreetRacing(s.racing);
   s.time = time; s.tick = tick; s.stats = stats; s.wanted = clearWanted(restored);
+  syncAnimalInjury(s, activeProtagonist(s));
+  if (!loadingSave) clearAnimalInjury(s);
+  s.checkpoint.animalInjury = structuredClone(s.animalInjury);
   s.rare.offer = s.rare.offers[activeProtagonist(s)];
   // Loading resumes the exact fuse. Failure recovery must not repeatedly restore
   // a nearly exploded car with obstructed doors and trap the player in retries.
@@ -699,6 +719,7 @@ export function switchProtagonist(s: GameState, world: WorldDefinition): boolean
   const pose = s.protagonists.poses[to];
   const car = pose.vehicleId ? s.vehicles.find(v => v.id === pose.vehicleId && v.health > 0) : undefined;
   Object.assign(s.player, pose, { vehicleId: car?.id ?? null, moving: false, sprinting: false, damageCooldown: .5 });
+  syncAnimalInjury(s, to);
   if (car) { car.driver = 'player'; Object.assign(s.player, copyPoint(car), { heading: car.heading }); }
   else resolveFoot(s.player, w);
   s.protagonists.switchedAt = s.time;
@@ -1012,7 +1033,7 @@ function performCampaignInteraction(s: GameState, w: WorldDefinition): boolean {
       performCourtesy(s, interaction.action, courtesyHooks(s, w)); break;
     case 'workshop': {
       recordCityVehicleDamage(s); recordBusinessVehicleDamage(s);
-      const cost = Math.min(35, s.player.cash); s.player.cash -= cost; car!.health = 100; s.player.health = 100;
+      const cost = Math.min(35, s.player.cash); s.player.cash -= cost; car!.health = 100; s.player.health = 100; clearAnimalInjury(s);
       captureCheckpoint(s, w); emit(s, 'repair', 'workshop_repaired', { value: cost }); break;
     }
   }
@@ -1235,6 +1256,7 @@ function explodeVehicle(s: GameState, car: VehicleState, w: WorldDefinition): vo
   const spec = vehicleSpec(car), radius = clamp(7.5 + Math.sqrt(spec.mass) * 1.1, 7.5, 11);
   emit(s, 'vehicle', 'vehicle_exploded', { x: car.x, z: car.z, ...(car.flight ? { y: car.flight.altitude } : {}), ref: car.id, value: radius });
   const explosionEmit = (type: GameEvent['type'], key: string, extra?: Partial<GameEvent>) => emit(s, type, key, extra);
+  blastAnimals(s, car, radius, w, explosionEmit);
   // Preserve the street blast's cover policy; height-aware rays are needed only across elevations.
   const blastVisible = (target: Vec2, altitude = 0) => helicopterAltitude(car) > 0 || altitude > 0
     ? helicopterLineOfSight(car, helicopterAltitude(car) + 1, target, altitude + 1, w) : hasLineOfSight(car, target, w);
@@ -1271,6 +1293,7 @@ function explodeVehicle(s: GameState, car: VehicleState, w: WorldDefinition): vo
   }
   panicCrowd(s, car, radius * 4, w); alertActorsToNoise(s, car, radius * 5, explosionEmit, w);
   frightenTraffic(s, car, radius * 4, w, car.id);
+  signalAnimalNoise(s, car, radius * 5);
 }
 
 function stepVehicleFires(s: GameState, dt: number, w: WorldDefinition): void {
@@ -1292,6 +1315,7 @@ function stepVehicleFires(s: GameState, dt: number, w: WorldDefinition): void {
     finishVehicleDamage(s, car, before);
     if (thermal.explode) explosions.push(car);
     if (!thermal.fireTick || !car.damage?.burning || car.damage.fireTime < 2) continue;
+    burnAnimals(s, car, w, (type, key, extra) => emit(s, type, key, extra));
     // Close flames are dangerous, with a grace period for an occupied car's exit.
     const player = activePosition(s), occupied = s.player.vehicleId === car.id;
     const playerAltitude = helicopterAltitude(activeVehicle(s)), fireAltitude = helicopterAltitude(car);
@@ -1899,7 +1923,7 @@ function interactHome(s: GameState, w: WorldDefinition): boolean {
       h.inside = null; break;
     case 'record': emit(s, 'vehicle', 'home_record'); return true;
     case 'cabinet': emit(s, 'vehicle', 'home_cabinet'); return true;
-    case 'rest': s.player.health = 100; text = 'Rested. Health restored.'; break;
+    case 'rest': s.player.health = 100; clearAnimalInjury(s); text = 'Rested. Health restored.'; break;
     case 'park': {
       const car = activeVehicle(s)!;
       h.garage = snapshotVehicle(car);
@@ -2079,7 +2103,7 @@ export function interact(s: GameState, w: WorldDefinition) {
   if (car) {
     if (near(p, w.locations.repair, 10) && car.speed < 3.5 && s.wanted.phase === 'clear' && car.health < 98) {
       recordCityVehicleDamage(s); recordBusinessVehicleDamage(s);
-      const cost = s.mission.completed || s.city.freeRoam ? Math.min(yardRepairRate(s), s.player.cash) : 0; s.player.cash -= cost; car.health = 100; s.player.health = 100;
+      const cost = s.mission.completed || s.city.freeRoam ? Math.min(yardRepairRate(s), s.player.cash) : 0; s.player.cash -= cost; car.health = 100; s.player.health = 100; clearAnimalInjury(s);
       captureCheckpoint(s, w); emit(s, 'repair', 'vehicle_repaired', { value: cost }); return;
     }
     exitVehicle(s, w); return;
@@ -2132,6 +2156,7 @@ export function objectiveFor(s: GameState, w: WorldDefinition): Objective {
 /** Mutates only its state argument. Run at FIXED_STEP; render previous/current transforms. */
 export function stepGame(s: GameState, input: GameInput, dt: number, w: WorldDefinition, viewBounds?: ViewBounds) {
   if (!Number.isFinite(dt) || dt <= 0) return;
+  syncAnimalInjury(s, activeProtagonist(s));
   if (s.venue || s.safehouse.inside || s.county.ride || s.yard || s.businesses.active || s.racing.active || s.recoveryTimer > 0) clearCityCrime(s);
   if (s.venue) {
     // The local room owns movement and interactions. Street scenes cannot use
@@ -2230,6 +2255,7 @@ export function stepGame(s: GameState, input: GameInput, dt: number, w: WorldDef
   }
   if (wasRiding) return;
   const physical=rateCollisionWorld(s,w);
+  const animalRevision = s.animals.revision;
   hearPlayerHorn(s, input, physical);
   const combatEmit = (type: GameEvent['type'], key: string, extra?: Partial<GameEvent>) => {
     emit(s, type, key, extra);
@@ -2251,6 +2277,11 @@ export function stepGame(s: GameState, input: GameInput, dt: number, w: WorldDef
     if(hit)rateImpact(s,hit,{x:extra?.x??s.player.x,z:extra?.z??s.player.z});
     if (hit) crimeImpact(s, hit, physical);
     const byPlayer = hit?.instigatorId === 'player' || !!s.player.vehicleId && hit?.instigatorId === s.player.vehicleId;
+    if (byPlayer && hit?.targetKind === 'animal') {
+      const animal = s.animals.actors.find(actor => actor.id === hit.targetId);
+      if (animal?.ownerId && hit.source !== 'vehicle') recordWitnessedViolence(s, animal, physical);
+      if (animal) panicCrowd(s, animal, animal.ownerId ? 12 : 6, physical);
+    }
     const intervention = hit?.targetKind === 'civilian' && samaritanHit(s,hit.targetId,
       !!byPlayer,w,(t,k,e) => emit(s,t,k,e));
     const crimeLocal = hit?.targetKind === 'npc' ? crimeActor(s, hit.targetId) : undefined;
@@ -2262,7 +2293,7 @@ export function stepGame(s: GameState, input: GameInput, dt: number, w: WorldDef
   if (flying) input = { ...input, attack: false, dodge: false, command: false, reload: false, equip: undefined, weaponCycle: false, weaponSlot: undefined };
   const wasArmed = hasDrawnGun(s);
   const beforeFoot = { x: s.player.x, z: s.player.z };
-  const weaponNoise = (p: Vec2, radius: number, gun = true) => { streetRaceGunfire(s, p, racingHooks(s, physical), gun); streetWitness(s,p,physical,combatEmit); panicCrowd(s,p,radius,physical); alertActorsToNoise(s,p,radius,combatEmit,physical); recordWitnessedViolence(s,p,physical,true,radius,gun); frightenTraffic(s,p,radius,physical,'player'); };
+  const weaponNoise = (p: Vec2, radius: number, gun = true) => { streetRaceGunfire(s, p, racingHooks(s, physical), gun); streetWitness(s,p,physical,combatEmit); panicCrowd(s,p,radius,physical); alertActorsToNoise(s,p,radius,combatEmit,physical); recordWitnessedViolence(s,p,physical,true,radius,gun); frightenTraffic(s,p,radius,physical,'player'); signalAnimalNoise(s,p,radius); };
   // Only the player's weapon callbacks attribute a hit to the player. The shared
   // damage helper also handles NPC fire and vehicle blasts with other sources.
   const playerWeaponHit = (car: VehicleState, amount: number, dx?: number, dz?: number, source?: DamageSource) => {
@@ -2357,7 +2388,8 @@ export function stepGame(s: GameState, input: GameInput, dt: number, w: WorldDef
   } else {
     const length = Math.hypot(input.moveX, input.moveZ), dodging = s.foot.dodgeTimer > 0;
     const magnitude = dodging ? 1 : Math.min(1, length), mx = dodging ? s.foot.dodgeX : length ? input.moveX / length : 0, mz = dodging ? s.foot.dodgeZ : length ? input.moveZ / length : 0;
-    const speed = hasCombatStatus(s, 'player', 'stun') ? 0 : dodging ? 13 : s.foot.sneaking ? 2.6 : input.sprint ? 8 : 4.5;
+    const injuryPace = s.animalInjury.limpRemaining > 0 ? .78 : 1;
+    const speed = hasCombatStatus(s, 'player', 'stun') ? 0 : dodging ? 13 : (s.foot.sneaking ? 2.6 : input.sprint ? 8 : 4.5) * injuryPace;
     const oldZ=s.player.z;
     s.player.x += mx * speed * magnitude * dt; s.player.z += mz * speed * magnitude * dt;
     if(s.retaliation)constrainSouthGate(s,oldZ);
@@ -2376,7 +2408,25 @@ export function stepGame(s: GameState, input: GameInput, dt: number, w: WorldDef
           damage, fatal: s.player.health === 0, strength: Math.min(1, hit.closingSpeed / 22) } });
     }
   }
+  stepAnimalInjury(s, dt, amount => applyPlayerDamage(s, amount));
+  for (const attack of stepAnimals(s, dt, physical, input)) {
+    if (s.player.vehicleId || s.player.health <= 0 || s.recoveryTimer > 0 || s.foot.dodgeTimer > 0) continue;
+    const animal = s.animals.actors.find(actor => actor.id === attack.animalId);
+    if (!animal || !clearAnimalContact(s, physical, s.player, animal, .75)) continue;
+    const damage = applyPlayerDamage(s, attack.damage);
+    if (damage <= 0) continue;
+    recordAnimalInjury(s, animal, damage, combatEmit);
+    panicCrowd(s, animal, Math.min(14, ANIMAL_SPECIES[animal.speciesId].mass * .25 + 3), physical);
+    combatEmit('combat', 'damage_impact', { x: s.player.x, z: s.player.z, value: damage,
+      impact: { source: 'melee', targetId: 'player', targetKind: 'player', instigatorId: attack.animalId,
+        directionX: attack.directionX, directionZ: attack.directionZ, damage, fatal: s.player.health <= 0, strength: attack.strength } });
+  }
+  stepAnimalVehicleContacts(s, dt, physical, combatEmit);
   stepVehicleFires(s, dt, physical);
+  if (s.animals.revision !== animalRevision) {
+    s.checkpoint.animals = animalSnapshot(s.animals);
+    s.checkpoint.animalInjury = structuredClone(s.animalInjury);
+  }
   if (!isHelicopter(activeVehicle(s))) stepSupplies(s, w, (text, weapon) => supplyPickedUp(s, w, text, weapon));
   if (!isHelicopter(controlled) && activeProtagonist(s) === 'mara' && !s.racing.active && !s.rare.active && !s.city.freeRoam && !s.city.active && !s.businesses.active && !s.night.active) updateCampaign(s, dt, w);
   stepCrowd(s, dt, physical, combatEmit, viewBounds, input, {x:s.player.x-beforeFoot.x,z:s.player.z-beforeFoot.z}, true);

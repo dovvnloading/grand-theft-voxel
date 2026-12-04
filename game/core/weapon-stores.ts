@@ -9,6 +9,7 @@ import { crimePlayerBusy } from './city-crime';
 import { combatOwns, hasCombatStatus } from './combat';
 import { clearFootSegment } from './foot-navigation';
 import { holdupServiceReason } from './holdups';
+import { clearAnimalInjury } from './animal-injuries';
 import type { GameState, WorldDefinition } from './types';
 
 export type StoreAction = 'buy' | 'ammo' | 'fill' | 'equip' | 'armor' | 'health';
@@ -168,7 +169,7 @@ export function purchaseWeaponStore(s: GameState, storeId: string, productId: st
     const offer = storeServiceOffer(s, action);
     if (!offer.allowed) return { ok: false, message: offer.reason };
     s.player.cash -= offer.price;
-    if (action === 'armor') s.combat.armor = 100; else s.player.health = 100;
+    if (action === 'armor') s.combat.armor = 100; else { s.player.health = 100; clearAnimalInjury(s); }
     s.arsenal.inventoryRevision++;
     return { ok: true, cost: offer.price, message: `${action === 'armor' ? 'Armor fitted' : 'First aid complete'} · ${money(offer.price)} paid. ${action === 'armor' ? 'Armor' : 'Health'} restored to 100%.` };
   }
