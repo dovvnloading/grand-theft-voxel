@@ -165,11 +165,12 @@ export function dressVenueProp(kit:VenueBatch,p:VenueProp,v:VenueDefinition,inde
     case 'chair':case 'bench':{
       if(v.style==='theater'&&p.kind==='chair'){
         // Upholstered house seats have a substantial back, armrests and anchored steel feet.
-        for(const x of [-w*.32,w*.32]){b(x,h*.22,0,.095,h*.43,.11,0x39383a,0,'metal');b(x,.065,0,.18,.075,d*.70,0x39383a,0,'metal');}
-        b(0,h*.43,0,w*.86,.14,d*.84,trim);b(0,h*.50,d*.03,w*.79,.15,d*.76,tint(c,1.08));
-        b(0,h*.72,-d*.34,w*.89,h*.56,.22,tint(c,.70));b(0,h*.76,-d*.20,w*.73,h*.41,.10,c);
-        for(const x of [-w*.44,w*.44]){b(x,h*.52,0,.085,h*.34,.09,trim);b(x,h*.68,d*.04,.14,.085,d*.75,trim);b(x,h*.70,d*.11,.105,.045,d*.54,tint(c,.86));}
-        b(0,h*.86,-d*.46,.17,.10,.018,brass,0,'metal');break;
+        const seatTop=.535;
+        for(const x of [-w*.32,w*.32]){b(x,.20,0,.095,.40,.11,0x39383a,0,'metal');b(x,.065,0,.18,.075,d*.70,0x39383a,0,'metal');}
+        b(0,seatTop-.125,0,w*.86,.14,d*.84,trim);b(0,seatTop-.075,d*.03,w*.79,.15,d*.76,tint(c,1.08));
+        b(0,(seatTop+h)/2,-d*.38,w*.89,h-seatTop,.20,tint(c,.70));b(0,(seatTop+h)/2,-d*.27,w*.73,h-seatTop-.16,.08,c);
+        for(const x of [-w*.44,w*.44]){b(x,seatTop-.02,0,.085,.44,.09,trim);b(x,seatTop+.24,d*.04,.14,.085,d*.75,trim);b(x,seatTop+.27,d*.11,.105,.045,d*.54,tint(c,.86));}
+        b(0,h*.86,-d*.485,.17,.10,.018,brass,0,'metal');break;
       }
       legs(h*.46,.35,p.kind==='bench'?steel:trim);b(0,h*.48,0,w,.11,d*.91,c);for(const x of [-w*.42,w*.42])b(x,h*.69,-d*.38,.075,h*.57,.085,trim);b(0,h*.86,-d*.38,w,h*.29,.09,c);
       if(p.kind==='bench'){for(let i=0;i<Math.max(3,Math.floor(w/.42));i++)b(-w*.44+i*w*.88/Math.max(2,Math.floor(w/.42)-1),h*.49,.025,.035,.12,d*.89,trim);}else for(const x of [-w*.17,w*.17])b(x,h*.69,-d*.38,.055,h*.22,.06,trim);break;

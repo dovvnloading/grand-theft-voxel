@@ -71,10 +71,23 @@ Manual simulation inspection of all twenty exact thresholds in both the opening 
 
 ## Rendered critique in progress
 
-The live desktop directory, 540-pixel mobile controls, Grand Palace and Quay Fish Market have been inspected in the running public game. Grand Palace's program and the market's produce-label interactions displayed their authored responses; both entered from their real facade thresholds. Indoor controls remove combat while keeping movement, USE and the exit prompt.
+The live desktop directory, 540-pixel mobile controls, Grand Palace, Quay Fish Market, The Palace, Blue Hour and Saint Electric have been inspected in the running public game. Grand Palace's program and the market's produce-label interactions displayed their authored responses. The Palace's dance action entered and exited the player's dance pose. Blue Hour's record action entered its listening state, then the room changed from live hours to quiet hours at 04:00 without trapping the player; movement ended listening and the street exit remained usable. Both dance venues were observed during their live night programs. All five rooms were entered from their real facade thresholds. Indoor controls remove combat while keeping movement, USE and the exit prompt.
 
 The first theater frame did not pass the visual bar. It exposed a cropped backwall, a title hidden behind the curtain dressing, and an auditorium with too few generic chairs. The refinement replaces the capped camera estimate with the actual projected room bounds and reserved HUD margins. It adds four rows of upholstered theater seats, keeps the center and cross aisles clear, and frames the stage with burgundy curtains, gold trim and a painted harbor backdrop. The room contains 32 seats with five night audience members.
 
 The directory critique also aligned the metadata and route actions at the bottom of adjacent cards. Repeated punctuation was removed from route and indoor objective text.
 
-These refinements require a new rendered pass. Remaining priorities include the narrow Union Taproom, shallow Sutter Washhouse, night dance floors, larger-room framing, street-door alignment, counter staff visibility, and the arcade activity. Source review and a successful deployment do not replace that acceptance work.
+A second independent source review identified the old rigid-legged seated pose as a poor match for the theater cushion. Theater cushions now sit 0.60 m above the room origin, and permanent seated residents have folded thigh, shin and shoe geometry with floor-supported soles. The existing torso, head, outerwear, standing character factory and active player's model remain intact. Geometry changes are local to each resident; temporary geometry and the final resident resources retain their disposal paths. The camera projection, clear aisles and folded-leg geometry received an independent source review.
+
+The connected gameplay browser became unavailable during the approach to Union Taproom, reporting that the originating browser context was missing. The in-app fallback still reports that WebGL 2 is unavailable. The remaining fifteen rooms and the revised framing/seating therefore have not received a final rendered acceptance pass. The initial theater and directory images in `docs/reviews/interiors/` document the critique rather than the final refined appearance.
+
+These refinements require a new rendered pass. Remaining priorities include the narrow Union Taproom, shallow Sutter Washhouse, revised larger-room framing, street-door alignment at the other addresses, counter staff visibility, and the arcade activity. Source review and a successful deployment do not replace that acceptance work.
+
+### First-pass evidence
+
+These captures were inspected in memory before being saved. They show the initial deployed appearance, before the framing and theater corrections described above.
+
+- [Desktop directory](reviews/interiors/directory-desktop.png)
+- [Grand Palace, desktop](reviews/interiors/grand-palace-desktop.png)
+- [Grand Palace, mobile controls](reviews/interiors/grand-palace-mobile.png)
+- [Quay Fish Market](reviews/interiors/quay-fish-market-desktop.png)
