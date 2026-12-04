@@ -13,7 +13,7 @@
 
 **Single-player · Voxel crime thriller · Keyboard or controller · WebGL 2**
 
-[The game](#welcome-to-the-night-shift) · [Vesper Bay](#six-districts-one-connected-city) · [Businesses](#own-a-piece-of-the-working-city) · [Weapon stores](#brass--iron-nine-counters-across-the-map) · [Clothing](#three-addresses-eighteen-ways-to-wear-the-city) · [First steps](#pick-up-the-keys) · [Controls](#controls-and-comfort) · [Run locally](#build-your-own-copy)
+[The game](#welcome-to-the-night-shift) · [Vesper Bay](#six-districts-one-connected-city) · [Businesses](#own-a-piece-of-the-working-city) · [Weapon stores](#brass--iron-nine-counters-across-the-map) · [Clothing](#three-addresses-thirty-six-ways-to-wear-the-city) · [First steps](#pick-up-the-keys) · [Controls](#controls-and-comfort) · [Run locally](#build-your-own-copy)
 
 </div>
 
@@ -101,17 +101,19 @@ The open-front showrooms have illuminated signs, stocked racks, weapon displays,
 
 Open **Pause → Stores & clothing** or use **Find a weapon store** from the field inventory. [Branch directory, shopping rules and save compatibility](docs/42-brass-and-iron.md).
 
-### Three addresses. Eighteen ways to wear the city.
+### Three addresses. Thirty-six ways to wear the city.
 
-Vesper Bay has three independent clothing stores, each with its own walkable shop, window displays, staffed counter and collection. Find the garment symbols in the atlas or open **Pause → Stores & clothing**, set a route, park, and use **E / Y / USE** at the entrance or counter.
+Vesper Bay has three independent clothing stores, each with its own walkable shop, women's and men's window displays, staffed counter and collection. Find the garment symbols in the atlas or open **Pause → Stores & clothing**, set a route, park, and use **E / Y / USE** at the entrance, counter or fitting alcove.
 
 | Store | Address | Collection |
 | --- | --- | --- |
-| **Second Shift** | **88 Canal Row · Low Ward** | Chore coats, denim, fisherman knits, utility layers, shearling and waxed canvas. Six complete looks, **$45–$180**. |
-| **STATIC** | **36 Marquee Street · Blackglass** | Track sets, varsity jackets, hoodies, leather, color-block shells and satin flight jackets. Six complete looks, **$160–$420**. |
-| **Vale & Row** | **23 Highwater Terrace · Crown Hill** | Tailored suits, trenches, roll-necks, evening wear and long coats. Six complete looks, **$480–$1,200**. |
+| **Second Shift** | **88 Canal Row · Low Ward** | Corduroy pinafores, utility wrap skirts, cardigan dresses, checked overshirts, mechanic coveralls and pea coats alongside the original workwear. Twelve complete looks, **$45–$205**. |
+| **STATIC** | **36 Marquee Street · Blackglass** | Cropped track sets, checked club skirts, layered slip dresses, rugby shirts, coach jackets and bowling shirts alongside the original streetwear. Twelve complete looks, **$160–$420**. |
+| **Vale & Row** | **23 Highwater Terrace · Crown Hill** | Wrap dresses, skirt suits, satin eveningwear, knit polos, waistcoat suits and car coats alongside the original tailoring. Twelve complete looks, **$480–$1,200**. |
 
-The fitting room lets you turn the actual voxel character model, inspect the fabric, cut and colorway, and see the full price before buying. **Purchase & wear** adds the complete outfit to the shared wardrobe and dresses the current lead. **Mara and Kian remember their own looks.** Use **Your wardrobe** at any clothing counter to wear a previous purchase or return to your original clothes for free.
+Choose **Mara's edit**, **Kian's edit** or **All styles** in the fitting room. Each shop has three new women's looks, three new men's looks and six shared essentials; every look can be worn by either lead. Turn the actual voxel character model, inspect it from the front or back, read its construction details, fabric, cut and colorway, and see the full price before buying. **Purchase & wear** adds the complete outfit to the shared wardrobe and dresses the current lead. **Mara and Kian remember their own looks.** Use **Your wardrobe** at any clothing counter to wear a previous purchase or return to your original clothes for free.
+
+The shops carry the same collection into their windows: product tickets name the displayed looks, rails mix garment shapes, and shoe shelves, shopping bags and accessories fill out the stock. Second Shift's repair bench has working tools; STATIC has cassette stock and a turntable; Vale & Row has cloth books, shears and fitting details. The numbered fitting mat inside each shop is another place to open the wardrobe.
 
 Trying on clothes never spends cash or changes the outfit you leave in. Ownership, worn clothes and cash save together; existing saves receive the original appearances. Clothing is cosmetic and does not clear a police pursuit. [Store design, placement and wardrobe architecture](docs/44-clothing-retail.md).
 

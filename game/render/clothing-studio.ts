@@ -103,6 +103,13 @@ export class ClothingStudio {
     this.yaw += delta; this.requestRender();
   }
 
+  view(side: 'front' | 'back'): void {
+    if (side !== 'front' && side !== 'back') return;
+    // The rig faces -Z; align its front with the fitting camera's horizontal angle.
+    this.yaw = -Math.atan2(2.8, 6) + (side === 'back' ? Math.PI : 0);
+    this.requestRender();
+  }
+
   private requestRender(): void {
     if (this.disposed || this.frame) return;
     this.frame = window.requestAnimationFrame(() => { this.frame = 0; this.render(); });
