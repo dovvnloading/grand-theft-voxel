@@ -1,3 +1,4 @@
+import { isInspectionDeputy } from '../high-water';
 import { HARBOR_PHONE } from '../content';
 import { COUNTY_WORK } from '../county-businesses';
 import { worldCollisionIndex } from '../navigation';
@@ -8,8 +9,8 @@ import type { CrowdPedestrian } from './crowd';
 import type { GameEvent, GameState, Vec2, WorldDefinition } from './types';
 
 type Emit = (type: GameEvent['type'], key: string, detail?: Partial<GameEvent>) => void;
-export type IncidentKind = 'violence' | 'gunfire' | 'collisions';
-export interface Incident { kind: IncidentKind; at: Vec2; tier: number; armed: boolean }
+export type IncidentKind = 'violence' | 'gunfire' | 'collisions' | 'aircraft';
+export interface Incident { kind: IncidentKind; at: Vec2; tier: number; armed: boolean; officerDown?: boolean }
 export interface WitnessCall extends Incident {
   witness: string; generation: number; path: Vec2[]; phone: Vec2;
   stage: 'running' | 'calling' | 'reported'; speaking: number; stalled: number;
@@ -37,7 +38,7 @@ export function seekWitness(s: GameState, incident: Incident, world: WorldDefini
   const scene=incident.kind==='collisions'?suspect:incident.at;
   const sees = (p: Vec2) => gap(p,incident.at)<=radius && streetLineOfSight(s,p,scene,world)
     && streetLineOfSight(s,p,suspect,world);
-  if (s.peds.some(p=>availableOfficer(s,p)&&sees(p)) ||
+  if (s.peds.some(p=>(availableOfficer(s,p) || isInspectionDeputy(p.id) && p.health>0 && p.stunTimer<=0 && p.mode!=='downed')&&sees(p)) ||
       s.vehicles.some(car=>patrolCanSee(s,car,suspect,world)&&sees(car))) {
     s.disturbance.call = undefined;
     report(incident,false);
@@ -51,6 +52,7 @@ export function seekWitness(s: GameState, incident: Incident, world: WorldDefini
       if (pending.stage!=='running' || !sees(caller)) return false;
       pending.tier = Math.max(pending.tier,incident.tier);
       pending.armed ||= incident.armed;
+      pending.officerDown ||= incident.officerDown;
       if (incident.kind==='gunfire') pending.kind='gunfire';
       return true;
     }

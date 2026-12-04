@@ -174,7 +174,7 @@ function advance(s: GameState, b: Beat, h: Hooks) {
   if (b === 'ada') {
     if (q.officerDown) h.signal('hw_press');
     else if (!q.lostOfficers?.length) h.signal('hw_restraint');
-    h.pursuit(3);
+    h.pursuit(q.officerDown ? 3 : Math.max(2,s.wanted.tier));
   }
   if (!next || BEATS[next].mission !== mission) {
     q.ride = null;
@@ -224,7 +224,7 @@ export function resumeHigh(s: GameState, w: WorldDefinition, h: Hooks) {
     if (s.highWater?.intervened) spawnInspector(s);
   }
   if (b === 'case' && s.highWater?.kitAt) flee(s, s.highWater.kitAt);
-  if (b === 'cordon' || b === 'clear') h.pursuit(3);
+  if (b === 'cordon' || b === 'clear') h.pursuit(s.highWater?.officerDown ? 3 : 2);
 }
 export function useHigh(s: GameState, w: WorldDefinition, h: Hooks): boolean {
   if (boarding.has(s)) return true;
@@ -415,7 +415,8 @@ export function stepHigh(s: GameState, w: WorldDefinition, h: Hooks, dt: number)
   }
   if (!car || car.id !== q.ride) return;
   if (BEATS[b].mode === 'drive' && gap(car, destination(s,b,BEATS[b].site)) < 14) {
-    if (b === 'cordon' && (s.wanted.phase === 'clear' || s.wanted.tier < 3)) h.pursuit(3);
+    const cordonTier=q.officerDown ? 3 : 2;
+    if (b === 'cordon' && (s.wanted.phase === 'clear' || s.wanted.tier < cordonTier)) h.pursuit(cordonTier);
     advance(s, b, h);
   } else if (b === 'depart' && gap(car, SITES.valet) > 20) advance(s, b, h);
   else if (b === 'clear' && s.wanted.phase === 'clear') advance(s, b, h);
@@ -432,7 +433,8 @@ export function highImpact(s: GameState, hit: NonNullable<GameEvent['impact']>, 
   )
     return false;
   const lost = (q.lostOfficers ??= []);
-  if (!lost.includes(hit.targetId)) lost.push(hit.targetId);
+  if (lost.includes(hit.targetId)) return false;
+  lost.push(hit.targetId);
   if (q.officerDown) return false;
   const victim = s.peds.find((p) => p.id === hit.targetId);
   if (
@@ -442,7 +444,6 @@ export function highImpact(s: GameState, hit: NonNullable<GameEvent['impact']>, 
     )
   )
     return false;
-  q.officerDown = true;
   return true;
 }
 export function highView(s: GameState): NightView | null {

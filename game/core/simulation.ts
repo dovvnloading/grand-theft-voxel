@@ -709,7 +709,12 @@ export function resetCheckpoint(s: GameState, w: WorldDefinition, recoverFires =
   if(cp.freightTruck)ensureRateTruck(s);
   if(s.retaliation?.stage==='yard')enterRateYard(s);
   if(s.retaliation?.alarm && !s.retaliation.escaped && ['shops','clinic'].includes(s.retaliation.stage))beginPursuit(s,2);
-  if (s.holdups.pending) beginPursuit(s, s.holdups.pending.tier, s.holdups.pending.position);
+  if (s.holdups.pending) {
+    const alarm = s.holdups.pending;
+    beginPursuit(s, alarm.tier, alarm.position);
+    s.wanted.dispatchIn = Math.max(0, DISPATCH_SECONDS - (s.time - alarm.reportedAt));
+    s.wanted.civilianReport = true;
+  }
   emit(s, 'recovery', 'checkpoint_recovered', { text: putOutFires
     ? 'Recovered. The active fires are out; your vehicle still needs repairs. Your progress is safe.'
     : 'Back on the road. Your progress is safe.' });
@@ -1465,11 +1470,17 @@ function stepVehicleFires(s: GameState, dt: number, w: WorldDefinition): void {
 }
 
 function dispatchIncident(s: GameState, incident: Incident, civilian: boolean) {
+  if (incident.officerDown && s.highWater && !s.highWater.officerDown) {
+    s.highWater.officerDown=true;
+    if (s.checkpoint?.highWater) s.checkpoint.highWater.officerDown = true;
+    emit(s,'mission','hw_officer_down');
+    emit(s,'mission','hw_checkpoint');
+  }
   const report = incident.at;
   if (s.wanted.phase === 'clear') {
     beginPursuit(s, incident.tier, report);
     if (civilian) { s.wanted.dispatchIn = DISPATCH_SECONDS; s.wanted.civilianReport = true; }
-    const text = incident.kind === 'gunfire' ? 'Gunfire' : incident.kind === 'collisions' ? 'Repeated collisions' : 'An injury';
+    const text = {gunfire:'Gunfire', collisions:'Repeated collisions', aircraft:'Aircraft theft', violence:'An injury'}[incident.kind];
     emit(s,'pursuit','disturbance_reported',{text:text+' reported. A patrol is responding.',x:report.x,z:report.z});
   } else {
     s.wanted.lastKnown=copyPoint(report); s.wanted.lostTimer=0;
@@ -1965,8 +1976,7 @@ function enterVehicle(s: GameState, car: VehicleState, w: WorldDefinition) {
   if (helicopter) {
     emit(s, 'vehicle', 'helicopter_boarded', { text: 'Spin up, then lift off. Space climbs · C descends · W/S fly · A/D turn · Shift stabilizes.', ref: car.id });
     if (reportTheft) {
-      beginPursuit(s, Math.max(3, s.wanted.tier));
-      emit(s, 'pursuit', 'helicopter_theft', { text: 'Aircraft theft reported. Vesper Air Support is responding.' });
+      requestStreetReport(s, {kind:'aircraft', tier:3, at:copyPoint(car), armed:false}, playableWorld(s,w), 42);
     }
   }
   if (car.id === YARD.truck.id && s.retaliation?.stage === 'cab') {
@@ -2117,8 +2127,11 @@ function venueHooks(s: GameState, w: WorldDefinition): VenueHooks {
 function holdupHooks(s: GameState, w: WorldDefinition): HoldupHooks {
   return { canCapture: () => canCaptureCheckpoint(s), capture: () => captureCheckpoint(s, w),
     reportCrime: (tier, at) => {
-      if (s.wanted.phase === 'clear') beginPursuit(s, tier, at);
-      else {
+      if (s.wanted.phase === 'clear') {
+        beginPursuit(s, tier, at);
+        s.wanted.dispatchIn = DISPATCH_SECONDS;
+        s.wanted.civilianReport = true;
+      } else {
         s.wanted.tier = Math.max(s.wanted.tier, tier); s.wanted.lastKnown = copyPoint(at);
         s.wanted.lostTimer = 0; s.wanted.spawned = false;
       }
@@ -2521,7 +2534,11 @@ function stepGameFrame(s: GameState, input: GameInput, dt: number, w: WorldDefin
         }
       }
     }
-    if(hit && highImpact(s,hit,physical)){emit(s,'mission','hw_officer_down');beginPursuit(s,3);highHooks(s,w).save();}
+    if (hit && highImpact(s,hit,physical)) {
+      const at={x:extra?.x??s.player.x,z:extra?.z??s.player.z};
+      requestStreetReport(s,{kind:'violence',tier:3,at,armed:hit.source==='firearm',officerDown:true},physical,35);
+      highHooks(s,w).save();
+    }
     if(hit)rateImpact(s,hit,{x:extra?.x??s.player.x,z:extra?.z??s.player.z});
     if (hit) crimeImpact(s, hit, physical);
     const byPlayer = hit?.instigatorId === 'player' || !!s.player.vehicleId && hit?.instigatorId === s.player.vehicleId;

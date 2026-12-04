@@ -153,7 +153,7 @@ for (const approach of ['badge', 'exit'] as const)
     carAt(s, 'barrier');
     tick(s);
     s = reload(s, 'clear');
-    assert.ok(s.wanted.tier >= 3);
+    assert.equal(s.wanted.tier, s.highWater?.officerDown ? 3 : 2);
     s.wanted.phase = 'clear';
     tick(s);
     s = reload(s, 'reva');
@@ -256,14 +256,18 @@ test('M14 officer report requires a fatal player hit and a living witness', () =
   s.crowd = [];
   s.peds = [officer];
   assert.equal(highImpact(s, { ...hit, fatal: true }, WORLD), false);
-  s.peds.push({ ...officer, id: 'bystander', x: officer.x + 1, z: officer.z + 1, health: 80 });
-  assert.equal(highImpact(s, { ...hit, fatal: true }, WORLD), true);
-  assert.equal(highImpact(s, { ...hit, fatal: true }, WORLD), false);
+  const partner={...officer,id:'m14-deputy-1',x:officer.x+1,z:officer.z+1,health:80};
+  s.peds.push(partner);
+  const reportedHit={...hit,targetId:partner.id,fatal:true};
+
+  assert.equal(highImpact(s, reportedHit, WORLD), true);
+  assert.equal(highImpact(s, reportedHit, WORLD), false);
+  assert.equal(s.highWater?.officerDown,false,'a witness still has to report the incident');
   captureCheckpoint(s, WORLD);
   for(const id of ['m14-deputy-inspector','m14-deputy--1','m14-deputy-1'])
     s.street.history.people[id]={deed:'hurt',visit:'away',after:s.time+45,repaid:false};
   const back=reload(s,'pursuit');
-  assert.ok(back.highWater?.officerDown);
+  assert.deepEqual(back.highWater?.lostOfficers,['m14-deputy-inspector','m14-deputy-1']);
   assert.deepEqual(back.street.history.people,s.street.history.people);
 });
 test('Crown Hill prices the second bay and executive at the campaign economy thresholds', () => {

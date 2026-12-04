@@ -390,7 +390,7 @@ export function stepAirSupport(state: GameState, dt: number, world: WorldDefinit
   const desired = wanted.tier >= 5 ? 2 : wanted.tier >= 3 ? 1 : 0;
   const airframes = state.vehicles.filter(car => car.id.startsWith('air-support-')).length;
   if (aircraft.length < 2 && airframes < 6 && state.vehicles.length < maxVehicles
-    && desired > aircraft.filter(car => !car.flight?.retiring).length && wanted.phase !== 'clear' && wanted.phase !== 'cooldown' && state.time >= dispatch.next) {
+    && !wanted.dispatchIn && desired > aircraft.filter(car => !car.flight?.retiring).length && wanted.phase !== 'clear' && wanted.phase !== 'cooldown' && state.time >= dispatch.next) {
     const candidates: Vec2[] = [];
     for (let i = 0; i < 16; i++) {
       const bearing = i * Math.PI / 8;
