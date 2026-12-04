@@ -1,3 +1,5 @@
+import { BEATS, BEAT_ORDER, HIGH_WATER, type HighMission } from './high-water';
+import { highObjective } from './core/high-water';
 import { PEOPLE_JOBS, STAGES, storyEntries, storyJob } from './people-like-us';
 import { storyObjective } from './core/people-like-us';
 import { rateObjective } from './core/retaliation-rate';
@@ -14,6 +16,9 @@ const firstJob = [
   'Answer the Harbor Master payphone', 'Bring the Aster to Rook & Venn', 'Take Denny’s signed repo ticket',
   'Collect the Crown fleet sedan', 'Lose the tail', 'Bring the satchel back to the yard', 'Open the satchel with Denny',
 ];
+
+
+
 export function missionJournal(s: GameState) {
   const entries: { text: string; status: string }[] = [];
   const c = s.campaign, stage = s.mission.stage;
@@ -93,6 +98,21 @@ export function missionJournal(s: GameState) {
   if(s.rewardLedger.includes('m06_pay')) entries.push({text:s.story.mercer==='moved'?'Kofi’s night counter · hot plates $12 at East Quay':'Mercer Diner · the house feeds Mara. Yard repairs $15',status:'CONTACT'});
   if(s.rewardLedger.includes('m07_pay')) entries.push({text:'Reva · Union Garage repairs $'+(s.story.first==='kit'?10:30)+' / Sel · Saint Electric stage door',status:'CONTACTS'});
   if(s.story.stage==='done') entries.push({text:'Ada Kline · replay the Low Street archive at the Dead Air booth',status:'EVIDENCE'});
+  const high=highObjective(s),progress=s.highWater;
+  if(progress || high){
+    const at=progress?.beat==='done'?BEAT_ORDER.length:BEAT_ORDER.indexOf(progress?.beat??'ride');
+    for(const mission of Object.keys(HIGH_WATER) as HighMission[]){
+      if(at>BEAT_ORDER.map(b=>BEATS[b].mission).lastIndexOf(mission))entries.push({text:HIGH_WATER[mission],status:'COMPLETE'});
+    }
+    if(at>BEAT_ORDER.indexOf('parcel'))entries.push({text:'Crown Title · access waybills. The motor pool offers a second bay for $400.',status:'ACCESS'});
+    if(at>BEAT_ORDER.indexOf('depart'))entries.push({text:'Highwater Gardens · Alder Executive available for $5,000.'+(at<=BEAT_ORDER.indexOf('reva')?' Roz has Kian’s shift at Freight Exchange.':''),status:'ACCESS'});
+    if(at>BEAT_ORDER.indexOf('reva'))entries.push({text:'Union Garage · Reva can arrange relief transport.',status:'CREW'});
+    if(s.crownAccess?.kian==='settled')entries.push({text:s.retaliation?.share==='lease'?'Roz posted the lease credit to the bay.':'Both dockers signed the pay sheet.',status:'KIAN'});
+    if(at>BEAT_ORDER.indexOf('keep'))entries.push({text:'E2 · June’s dispatch carbon. Mara signed a false completion. Engineer: Ruth Baird. Address unknown.',status:'EVIDENCE'});
+    if(progress?.answer)entries.push({text:'Inez knew after the flood and took reconstruction contracts. '+(progress.answer==='challenged'?'Mara challenged her.':'Mara walked out.'),status:'ON RECORD'});
+    if(progress?.beat==='done' && !s.city.active&&!s.night.active&&!s.trackHome&&!s.city.trackedContractId&&!s.crownAccess?.ticket)return {label:'HIGH WATER / PAID IN FULL',contact:'Crown Title · Union Garage',entries};
+    if(high?.mission && high.mission!=='M11')return {label:high.mission+' / '+HIGH_WATER[high.mission],contact:high.label,entries};
+  }
   const next=storyObjective(s), job=storyJob(s.story.stage);
   if(next && job) {
     entries.push({text:STAGES[s.story.stage][0]+' · '+next.detail,status:'CURRENT'});

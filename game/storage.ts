@@ -6,6 +6,7 @@ export const SAVE_PREFIX = 'low-water:checkpoint:';
 export const CHAPTER_SAVE_PREFIX = 'low-water:chapter-m03:';
 export const MERCER_SAVE_PREFIX = 'low-water:chapter-m06:';
 export const RATE_SAVE_PREFIX = 'low-water:chapter-m11:';
+export const HIGH_WATER_REVIEW_PREFIX = 'low-water:local-high-water-review:';
 export const CITY_SAVE_PREFIX = 'low-water:city-shift:';
 export interface LoadedCheckpoint { state: GameState | null; recovered: boolean; corrupt: boolean; unavailable: boolean }
 
@@ -81,5 +82,5 @@ export function storeCheckpoint(storage: SaveStorage, state: GameState, world: W
   }
   storage.setItem(prefix + '0', snapshot);
   recentCheckpoints.set(world,[snapshot,...valid.slice(0,2)]);
-  if (prefix !== MERCER_SAVE_PREFIX && prefix !== RATE_SAVE_PREFIX) storage.setItem(LAST_SHIFT_KEY, prefix);
+  if (prefix !== MERCER_SAVE_PREFIX && prefix !== RATE_SAVE_PREFIX && prefix !== HIGH_WATER_REVIEW_PREFIX) storage.setItem(LAST_SHIFT_KEY, prefix);
 }

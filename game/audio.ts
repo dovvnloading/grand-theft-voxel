@@ -124,6 +124,20 @@ export class AudioEngine {
   private homeFoley?: HomeFoley;
   private homeRoom?:HomeSoundscape;
   private homeOutput?:AudioNode;
+  private chapterEffects=new Map<string,Promise<AudioBuffer>>();
+  async chapterEffect(cue:'paper'|'case'):Promise<void>{
+    const ctx=this.context, bus=this.effects;
+    if(!ctx||!bus||!this.enabled||this.paused)return;
+    let pending=this.chapterEffects.get(cue);
+    if(!pending){
+      pending=fetch((import.meta.env.BASE_URL??'./')+'audio/high-water/'+cue+'.ogg')
+        .then(r=>{if(!r.ok)throw Error('Missing Foley');return r.arrayBuffer();}).then(b=>ctx.decodeAudioData(b));
+      this.chapterEffects.set(cue,pending);
+    }
+    try{const buffer=await pending;if(this.context!==ctx||this.paused||!this.enabled)return;
+      const sound=ctx.createBufferSource();sound.buffer=buffer;sound.connect(bus);sound.onended=()=>sound.disconnect();sound.start();
+    }catch{this.chapterEffects.delete(cue);}
+  }
   home(cue: HomeFoleyCue): void { if (this.enabled && (!this.paused || cue === 'cabinet')) this.homeFoley?.play(cue); }
   tuneHome() { return this.homeRoom?.tune(); }
   private arsenal?: WeaponSoundBank;
@@ -909,7 +923,10 @@ export class AudioEngine {
     limiter.attack.value = 0.006;
     limiter.release.value = 0.21;
     limiter.connect(this.master); this.homeOutput=limiter;
-    this.opening = new OpeningVoicePlayer(context, limiter);
+    const review=import.meta.env?.DEV && ['localhost','127.0.0.1'].includes(location.hostname) && new URLSearchParams(location.search).get('review')==='high-water-mix';
+    const dialogueBus=review?this.keep(context.createGain()):limiter;
+    if(review)dialogueBus.connect(limiter);
+    this.opening = new OpeningVoicePlayer(context, dialogueBus);
     this.opening.setPaused(this.paused);
     const microphone = this.keep(context.createGain());
     microphone.gain.value = 1;
@@ -923,6 +940,8 @@ export class AudioEngine {
     this.vehicle = this.keep(context.createGain());
     this.vehicle.gain.value = 0;
     this.vehicle.connect(limiter);
+    if(review){const nodes={voice:dialogueBus,engine:this.vehicle,street:this.ambience,mix:this.master};
+      void import('../scripts/high-water-qa/mix').then(({installMixReview})=>installMixReview(context,nodes));}
     this.effects = this.keep(context.createGain());
     this.effects.gain.value = 0.7;
     // Control rapid-fire/impact overlap before it reaches the shared mix, preserving dialogue and radio headroom.

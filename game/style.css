@@ -1,5 +1,7 @@
 @charset "UTF-8";
 @import "./ui-palette.css";
+.weapons-checked [data-action="arsenal"] { display: none; }
+.dispatch-memory canvas { filter: sepia(.56) saturate(.65) contrast(.94); }
 
 :root {
   color-scheme: dark;

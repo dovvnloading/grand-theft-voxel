@@ -183,7 +183,7 @@ export interface GameEvent {
   };
 }
 export interface Objective {
-  mission?: 'M11';
+  mission?: 'M11' | import('../high-water').HighMission;
   crime?: number;
   title: string; detail: string; target: Vec2 | null; label: string; progress: number;
   county?: 'pass' | 'coach' | 'waybill' | 'survey' | 'work';
@@ -199,6 +199,11 @@ export interface Checkpoint {
   protagonists?: ProtagonistState;
   protagonistVehicles?: VehicleSnapshot[];
   rare?: RareState;
+  crownAccess?: import('./crown-access').CrownAccess;
+  highWater?: import('../high-water').HighWaterProgress;
+  highRide?: VehicleSnapshot;
+  inspectionCar?: VehicleSnapshot;
+  crownFleet?: VehicleSnapshot[];
   retaliation?: import('../retaliation-rate').RateProgress;
   freightTruck?: VehicleSnapshot;
   mission: MissionState; cash: number; health: number; vehicle: VehicleSnapshot;
@@ -236,6 +241,8 @@ export interface GameStats { distance: number; collisions: number; topSpeed: num
 export interface GameState {
   protagonists: ProtagonistState;
   rare: RareState;
+  crownAccess?: import('./crown-access').CrownAccess;
+  highWater?: import('../high-water').HighWaterProgress;
   retaliation?: import('../retaliation-rate').RateProgress;
   yard?: import('./m11-yard').YardRehearsal;
   time: number; tick: number; seed: number; rng: number;
