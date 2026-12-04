@@ -58,7 +58,7 @@ function stopAt(s:GameState):CityStop|'latchford'|undefined {
   if(bus && !s.county.ride && at(s,bus,6.4))return 'latchford';
 }
 
-function busy(s:GameState) { return !!(storyBusy(s) || s.night.active || s.city.active || s.sideJob.active || (s.campaign.testBest>0 && s.campaign.testGate>=0 && s.campaign.testGate<TEST_DONE)); }
+function busy(s:GameState) { return !!(s.businesses?.active || storyBusy(s) || s.night.active || s.city.active || s.sideJob.active || (s.campaign.testBest>0 && s.campaign.testGate>=0 && s.campaign.testGate<TEST_DONE)); }
 type Act={tag:'blocked'|'coach'|'skip'|'accept'|'weigh'|'unload'|'growers'|'buyer'; text:string};
 type CountyAction=Act|{tag:'neighbor';text:string;choice:NeighborAction}|{tag:'work';text:string;job:WorkAction};
 function action(s:GameState):CountyAction|null {

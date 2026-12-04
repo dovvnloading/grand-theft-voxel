@@ -38,11 +38,13 @@ export interface VehicleState extends Vec2 {
   vx: number; vz: number; speed: number; health: number;
   previous: { x: number; z: number; heading: number };
   color: number; steering: number; wheelSpin: number;
-  brakeLight: boolean; siren: boolean; driver: 'player' | 'traffic' | 'police' | 'rival' | 'mara' | 'kian' | null;
+  brakeLight: boolean; siren: boolean; driver: 'player' | 'traffic' | 'police' | 'rival' | 'racer' | 'mara' | 'kian' | null;
   route: Vec2[]; routeIndex: number; aiTimer: number; stuckTimer: number;
   reverseTimer: number; damageCooldown: number; wreckTimer: number;
   /** Optional for older saves and authored scene fixtures. */
   damage?: VehicleDamageState;
+  /** A living ambient driver's temperament and short-term memory; never saved as vehicle ownership. */
+  traffic?: import('./traffic-personality').TrafficDriverState;
   /** Parked work lights, independent of the engine and driver. */
   workLights?: boolean;
 }
@@ -183,6 +185,7 @@ export interface GameEvent {
   };
 }
 export interface Objective {
+  business?: import('../business-types').BusinessId;
   mission?: 'M11' | import('../high-water').HighMission | import('../regions/chapter').RegionalMission;
   crime?: number;
   title: string; detail: string; target: Vec2 | null; label: string; progress: number;
@@ -197,6 +200,7 @@ export interface VehicleSnapshot extends Vec2 {
 }
 export interface Checkpoint {
   regional?: import('../regions/chapter').RegionalProgress;
+  racing?: import('../street-racing-types').StreetRacingProgress;
   protagonists?: ProtagonistState;
   protagonistVehicles?: VehicleSnapshot[];
   rare?: RareState;
@@ -219,6 +223,10 @@ export interface Checkpoint {
   peds?: NpcSnapshot[];
   companionVehicle?: VehicleSnapshot;
   city?: CityState;
+  /** Additive business ownership and the current service shift for legacy save compatibility. */
+  businesses?: import('../business-types').BusinessState;
+  businessVehicle?: VehicleSnapshot;
+  businessServiceVehicle?: VehicleSnapshot;
   /** Re-enter a street scene from its contact after recovery. */
   night?: NightProgress;
   /** Settled city incidents only; their transient cast is rebuilt between visits. */
@@ -241,6 +249,7 @@ export interface Checkpoint {
 export interface GameStats { distance: number; collisions: number; topSpeed: number; pursuitsEscaped: number; completedJobs: number }
 export interface GameState {
   regional?: import('../regions/chapter').RegionalProgress;
+  racing: import('../street-racing-types').StreetRacingState;
   protagonists: ProtagonistState;
   rare: RareState;
   crownAccess?: import('./crown-access').CrownAccess;
@@ -252,6 +261,7 @@ export interface GameState {
   safehouse: import('../safehouse').SafehouseState;
   trackHome?: boolean;
   mission: MissionState; campaign: CampaignState; city: CityState; night: NightState; sideJob: SideJobState; events: GameEvent[]; eventSerial: number;
+  businesses: import('../business-types').BusinessState;
   peds: NpcState[]; foot: FootState; arsenal: ArsenalState;
   story: import('../people-like-us').StoryProgress;
   county: import('./bellwether').CountyState;

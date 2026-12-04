@@ -3,6 +3,7 @@ import { WEAPONS as STREET, WEAPON_AMMO } from './arsenal';
 import { WEAPON_CATEGORIES, WEAPON_CATALOG } from './weapon-catalog';
 import { resolveVehicleModel } from './vehicle-catalog';
 import type { GameState } from './core/types';
+import { combatOwns } from './core/combat';
 
 export const cabinetDialog = `<section id="cabinet-screen" class="modal cabinet-panel" role="dialog" aria-modal="true" aria-labelledby="cabinet-title" hidden>
   ${menuHeading('cabinet', 'cabinet-title', 'Steel cabinet', 'West Tenements / Flat 4', 'Close steel cabinet')}
@@ -14,7 +15,7 @@ export function renderCabinet(root: HTMLElement, s: GameState, focusItem?: strin
   const category = root.querySelector<HTMLSelectElement>('#cabinet-filter')!.value;
   const rows = [
     ...s.arsenal.owned.map(id => ({ id, name: STREET[id].name, kind: 'street', detail: s.arsenal.loaded[id]+' loaded · '+s.arsenal.reserve[WEAPON_AMMO[id]]+' shared reserve' })),
-    ...WEAPON_CATALOG.map(w => ({ id: w.id, name: w.name, kind: w.category, detail: w.mode==='melee' ? 'Melee' : s.combat.ammo[w.id].magazine+' loaded · '+s.combat.ammo[w.id].reserve+' reserve' })),
+    ...WEAPON_CATALOG.filter(w => combatOwns(s.combat, w.id)).map(w => ({ id: w.id, name: w.name, kind: w.category, detail: w.mode==='melee' ? 'Melee' : s.combat.ammo[w.id].magazine+' loaded · '+s.combat.ammo[w.id].reserve+' reserve' })),
   ].filter(r=>category==='all' || category===r.kind);
   for(const stored of [false,true]) {
     const prefix=stored?'stowed':'carried', list=root.querySelector<HTMLElement>('#'+prefix+'-items')!;

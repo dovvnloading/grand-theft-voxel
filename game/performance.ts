@@ -26,6 +26,10 @@ export interface RenderCounters {
 
 export interface PerformanceFrame extends RenderCounters {
   frameMs: number;
+  /** Wall time inside the game callback through render submission and UI.
+   * This excludes asynchronous GPU execution and display-present time. */
+  frameWorkMs?: number;
+  context?: { focused: boolean; visible: boolean };
   simulationSteps?: number;
   droppedSimulationMs?: number;
 }
@@ -44,6 +48,8 @@ export interface PerformanceMetrics {
   over50Ms: number;
   simulationSteps: number;
   droppedSimulationMs: number;
+  frameWork: { sampleCount: number; meanMs: number; p95Ms: number; maximumMs: number } | null;
+  context: { sampleCount: number; focusedFrames: number; visibleFrames: number } | null;
   start: RenderCounters;
   end: RenderCounters;
   peak: RenderCounters;
@@ -105,6 +111,11 @@ export class PerformanceCapture {
   private phase: PerformanceCaptureStatus = 'idle';
   private metadata: PerformanceMetadata | null = null;
   private frameTimes: number[] = [];
+  private frameWorkTimes: number[] = [];
+  private frameWorkTotalMs = 0;
+  private contextSamples = 0;
+  private focusedFrames = 0;
+  private visibleFrames = 0;
   private warmupElapsedMs = 0;
   private sampleDurationMs = 0;
   private interruptions = 0;
@@ -152,6 +163,8 @@ export class PerformanceCapture {
     this.metadata = copyMetadata(metadata);
     this.phase = this.warmupTargetMs === 0 ? 'recording' : 'warming';
     this.frameTimes = [];
+    this.frameWorkTimes = [];
+    this.frameWorkTotalMs = this.contextSamples = this.focusedFrames = this.visibleFrames = 0;
     this.warmupElapsedMs = this.sampleDurationMs = 0;
     this.interruptions = this.rejectedFrames = 0;
     this.interruptionPending = false;
@@ -167,6 +180,8 @@ export class PerformanceCapture {
     const steps = frame.simulationSteps ?? 0;
     const dropped = frame.droppedSimulationMs ?? 0;
     if (!validDuration(frame.frameMs) || frame.frameMs < Number.EPSILON
+      || (frame.frameWorkMs !== undefined && !validDuration(frame.frameWorkMs))
+      || (frame.context !== undefined && (!frame.context || typeof frame.context.focused !== 'boolean' || typeof frame.context.visible !== 'boolean'))
       || counterKeys.some(key => !validCount(frame[key])) || !validCount(steps) || !validDuration(dropped)) {
       this.rejectedFrames++;
       return;
@@ -179,6 +194,12 @@ export class PerformanceCapture {
       return;
     }
     this.frameTimes.push(frame.frameMs);
+    if (frame.frameWorkMs !== undefined) { this.frameWorkTimes.push(frame.frameWorkMs); this.frameWorkTotalMs += frame.frameWorkMs; }
+    if (frame.context) {
+      this.contextSamples++;
+      this.focusedFrames += Number(frame.context.focused);
+      this.visibleFrames += Number(frame.context.visible);
+    }
     this.sampleDurationMs += frame.frameMs;
     this.over33Ms += Number(frame.frameMs > 1000 / 30);
     this.over50Ms += Number(frame.frameMs > 50);
@@ -225,12 +246,18 @@ export class PerformanceCapture {
   snapshot(): PerformanceSnapshot {
     if (this.metricsDirty) {
       const sorted = [...this.frameTimes].sort((a, b) => a - b);
+      const workSorted = [...this.frameWorkTimes].sort((a, b) => a - b);
       const percentile = (p: number) => sorted[Math.max(0, Math.ceil(sorted.length * p) - 1)];
       this.cachedMetrics = {
         averageFps: this.frameTimes.length * 1000 / this.sampleDurationMs,
         medianMs: percentile(.5), p95Ms: percentile(.95), p99Ms: percentile(.99),
         over33Ms: this.over33Ms, over50Ms: this.over50Ms,
         simulationSteps: this.simulationSteps, droppedSimulationMs: this.droppedSimulationMs,
+        frameWork: workSorted.length ? {
+          sampleCount: workSorted.length, meanMs: this.frameWorkTotalMs / workSorted.length,
+          p95Ms: workSorted[Math.ceil(workSorted.length * .95) - 1], maximumMs: workSorted[workSorted.length - 1],
+        } : null,
+        context: this.contextSamples ? { sampleCount: this.contextSamples, focusedFrames: this.focusedFrames, visibleFrames: this.visibleFrames } : null,
         start: { ...this.first! }, end: { ...this.last! }, peak: { ...this.peak! },
       };
       this.metricsDirty = false;
@@ -245,7 +272,9 @@ export class PerformanceCapture {
       minimumSampleReached: this.sampleDurationMs >= this.minimumSampleMs,
       sampleCount: this.frameTimes.length, interruptions: this.interruptions,
       rejectedFrames: this.rejectedFrames, stopReason: this.stopReason,
-      metrics: metrics ? { ...metrics, start: { ...metrics.start }, end: { ...metrics.end }, peak: { ...metrics.peak } } : null,
+      metrics: metrics ? { ...metrics, frameWork: metrics.frameWork ? { ...metrics.frameWork } : null,
+        context: metrics.context ? { ...metrics.context } : null,
+        start: { ...metrics.start }, end: { ...metrics.end }, peak: { ...metrics.peak } } : null,
     };
   }
 }

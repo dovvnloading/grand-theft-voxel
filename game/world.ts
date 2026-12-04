@@ -3,6 +3,8 @@ import { assignBuildingForms, assignBuildingLayouts, cutBuildingLot, isNeighborh
 import { RAILWAY_TERMINALS, railwayLotLimits } from './rail-network';
 import { createCityDressing } from './city-dressing';
 import { ARCHIVE_OVERPASS, OVERPASS_PILLAR_PREFIX } from './archive-overpass';
+import { BUSINESS_PROPERTIES, VESPER_HOSPITAL } from './business-properties';
+import { WEAPON_STORES, weaponStoreObstacles } from './weapon-stores';
 
 /** The original mission blocks and the wider city share collision and art footprints. */
 export interface WorldPoint { x: number; z: number }
@@ -45,7 +47,11 @@ function blockPlan(): CityBlock[] {
     if (originalSlice(x, z, width, depth)) continue;
     const district = districtAt(x, z)!;
     const landmark = CITY_LANDMARKS.find(site => site.site !== 'existing' && site.block.x === x && site.block.z === z);
-    blocks.push({ id: `block-${ix}-${iz}`, x, z, width, depth, districtId: district.id, layout: (ix * 17 + iz * 7) % 5, landmarkId: landmark?.id });
+    const business = BUSINESS_PROPERTIES.find(site => site.block.x === x && site.block.z === z);
+    const hospital = VESPER_HOSPITAL.block.x === x && VESPER_HOSPITAL.block.z === z;
+    const weaponStore = WEAPON_STORES.find(store => store.block?.x === x && store.block.z === z);
+    blocks.push({ id: `block-${ix}-${iz}`, x, z, width, depth, districtId: district.id, layout: (ix * 17 + iz * 7) % 5,
+      landmarkId: landmark?.id ?? (business ? `business-${business.id}` : hospital ? VESPER_HOSPITAL.id : weaponStore ? `weapon-store-${weaponStore.id}` : undefined) });
   }
   return blocks;
 }
@@ -61,12 +67,55 @@ const PALETTES: Record<CityDistrictId, { walls: number[]; accent: number }> = {
   blackglass: { walls: [0x554b5b, 0x66505a, 0x48565d, 0x60595e], accent: 0xca8eb4 },
 };
 
+// District forms/layouts depend on neighboring sites, not only their IDs.
+// Keep replaced lots in that assignment input without retaining their collision.
+const replacedLotFootprints: Collider[] = [];
+const authoredSiteFootprintIds = new Set<string>();
+type LotArea = Pick<Collider, 'x' | 'z' | 'width' | 'depth'>;
+const lotAreasOverlap = (a: LotArea, b: LotArea, gap = 0): boolean =>
+  Math.abs(a.x - b.x) < (a.width + b.width) / 2 + gap
+  && Math.abs(a.z - b.z) < (a.depth + b.depth) / 2 + gap;
+
+/** Retain neighboring addresses as side wings around a store. The clear strips
+ * keep their usable courts outside the showroom, sign and parking apron. */
+function storeNeighbor(original: Collider, block: CityBlock, shop: LotArea): Collider | undefined {
+  const side = original.x < shop.x ? -1 : 1;
+  const inner = shop.x + side * (shop.width / 2 + 4.5), outer = block.x + side * (block.width / 2 - .5);
+  const left = Math.min(inner, outer), right = Math.max(inner, outer), room = right - left;
+  if (room < 8) return;
+  const fitted = { ...original }, court = original.court ? { ...original.court } : undefined;
+  const fitX = (x: number, width: number) => Math.max(left + width / 2, Math.min(right - width / 2, x));
+  if (court && Math.abs(original.x - court.x) >= (original.width + court.width) / 2 - .00001) {
+    // A side court is a real passage; reserve its usable width before fitting the building.
+    court.width = Math.min(court.width, room - 8);
+    if (court.width < 2.75) return;
+    fitted.width = Math.min(original.width, room - court.width);
+    const courtLeft = court.x < original.x;
+    fitted.x = courtLeft ? right - fitted.width / 2 : left + fitted.width / 2;
+    court.x = courtLeft ? left + court.width / 2 : right - court.width / 2;
+  } else {
+    fitted.width = Math.min(original.width, room); fitted.x = fitX(original.x, fitted.width);
+    if (court) { court.width = Math.min(court.width, room); court.x = fitX(court.x, court.width); }
+  }
+  const north = Math.min(fitted.z - fitted.depth / 2, court ? court.z - court.depth / 2 : Infinity);
+  const south = Math.max(fitted.z + fitted.depth / 2, court ? court.z + court.depth / 2 : -Infinity);
+  const shift = Math.max(0, block.z - block.depth / 2 + .5 - north) - Math.max(0, south - block.z - block.depth / 2 + .5);
+  fitted.z += shift;
+  if (court) { court.z += shift; fitted.court = Object.freeze(court); }
+  return fitted;
+}
+
 /** Seeded block kits deliberately leave service courts and continuous back
  * alleys. Landmarks replace complete blocks so they remain readable destinations. */
 function cityExpansion(): Collider[] {
   const result: Collider[] = [];
   let serial = 0;
   for (const block of CITY_BLOCKS) {
+    const firstFootprint = result.length;
+    const business = BUSINESS_PROPERTIES.find(site => site.block.x === block.x && site.block.z === block.z);
+    const hospital = VESPER_HOSPITAL.block.x === block.x && VESPER_HOSPITAL.block.z === block.z;
+    const weaponStore = WEAPON_STORES.find(store => store.block?.x === block.x && store.block.z === block.z);
+    let generatingOriginalLot = true;
     const weighbridge = block.x === -200 && block.z === 40;
     if (weighbridge) {
       result.push({id:'bell-infield', x:-200,z:40,width:25,depth:22,height:1.1,kind:'cover',color:0x6b7067});
@@ -95,7 +144,9 @@ function cityExpansion(): Collider[] {
           }
         }
       }
-      if (!block.landmarkId && isNeighborhoodBuilding(obstacle)) cutBuildingLot(obstacle, block.districtId);
+      if ((!block.landmarkId || (business || hospital || weaponStore) && generatingOriginalLot) && isNeighborhoodBuilding(obstacle)) {
+        cutBuildingLot(obstacle, block.districtId);
+      }
       result.push(obstacle);
     };
     const site = CITY_LANDMARKS.find(item => item.id === block.landmarkId);
@@ -150,6 +201,67 @@ function cityExpansion(): Collider[] {
         for (const dx of [-18, 18]) for (const dz of [-18, 18]) add(block.layout === 2 && dx < 0 ? 'club' : 'rowhouse', dx, dz, 23, 22, 12 + ((serial * 7) % 6) * 2);
       }
       add('dumpster', 0, -26, 4, 3, 2, undefined, 0x465d59);
+    }
+    if (weaponStore) {
+      // Author the shop over its own parcel while preserving neighboring street
+      // addresses and the original form-assignment input for every replaced lot.
+      const originalFootprints = result.splice(firstFootprint), shop = weaponStore.footprint;
+      const access: LotArea[] = [
+        { x: shop.x, z: shop.z + 3, width: shop.width + 7, depth: shop.depth + 10 },
+        { x: weaponStore.position.x, z: (weaponStore.position.z + block.z + 40) / 2,
+          width: 35, depth: block.z + 40 - weaponStore.position.z + 2 },
+      ];
+      for (const obstacle of weaponStoreObstacles(weaponStore)) { result.push(obstacle); authoredSiteFootprintIds.add(obstacle.id); }
+      for (const obstacle of originalFootprints) {
+        if (isNeighborhoodBuilding(obstacle) && !access.some(area => lotAreasOverlap(obstacle, area, 1)
+          || !!obstacle.court && lotAreasOverlap(obstacle.court, area, .5))) result.push(obstacle);
+        else {
+          const fitted = isNeighborhoodBuilding(obstacle) ? storeNeighbor(obstacle, block, shop) : undefined;
+          if (fitted) { result.push(fitted); authoredSiteFootprintIds.add(fitted.id); }
+          // Keep the original envelope in the design assignment so fitting one
+          // storefront cannot redesign addresses elsewhere in the city.
+          replacedLotFootprints.push(obstacle);
+        }
+      }
+    }
+    if (business || hospital) {
+      // Preserve the original parcel cuts and address numbers for appearance
+      // assignment. Small operators share their block with compatible neighbors.
+      const originalFootprints = result.splice(firstFootprint);
+      generatingOriginalLot = false;
+      if (business) {
+        const premises = business.id === 'taxi' ? { x: 0, z: -13, width: 16, depth: 20 }
+          : business.id === 'medical' ? { x: -10, z: -14, width: 28, depth: 22 }
+            : business.id === 'recovery' ? { x: 20, z: -18, width: 14, depth: 18 }
+              : { x: 0, z: -20, width: 30, depth: 18 };
+        add(business.id === 'courier' ? 'warehouse' : 'garage', premises.x, premises.z, premises.width, premises.depth, business.id === 'medical' ? 8.5 : 8,
+          business.name.toUpperCase(), business.id === 'medical' ? 0x8a9c91 : business.id === 'taxi' ? 0x897b50 : business.id === 'courier' ? 0x557d77 : 0x7e6c54,
+          `city-business-${business.id}`);
+      } else {
+        add('office', -10, -14, 28, 24, 17, 'VESPER GENERAL', 0x91a395, 'city-vesper-general');
+      }
+      const premises = result.slice(firstFootprint);
+      for (const obstacle of premises) authoredSiteFootprintIds.add(obstacle.id);
+      const desk = business?.desk ?? VESPER_HOSPITAL.position, southStreet = block.z + 40;
+      // These reservations cover the real desk/crew/stock props, parked fleet
+      // and its straight exit to the southern street, plus a separate foot path.
+      const access: LotArea[] = business ? [
+        { x: desk.x - 1, z: desk.z - 1, width: 16, depth: 11 },
+        { x: business.bay.x, z: business.bay.z, width: 7, depth: 10 },
+        { x: business.bay.x, z: (business.bay.z + southStreet) / 2, width: 7, depth: southStreet - business.bay.z + 3 },
+        { x: desk.x, z: (desk.z + southStreet) / 2, width: 8, depth: southStreet - desk.z + 3 },
+      ] : [
+        { x: desk.x, z: desk.z, width: 16, depth: 12 },
+        { x: desk.x, z: (desk.z + southStreet) / 2, width: 12, depth: southStreet - desk.z + 3 },
+      ];
+      for (const obstacle of originalFootprints) {
+        const retained = isNeighborhoodBuilding(obstacle)
+          && !premises.some(site => lotAreasOverlap(obstacle, site, 2)
+            || !!obstacle.court && lotAreasOverlap(obstacle.court, site, .5))
+          && !access.some(area => lotAreasOverlap(obstacle, area, .5));
+        if (retained) result.push(obstacle);
+        else replacedLotFootprints.push(obstacle);
+      }
     }
   }
   return result;
@@ -310,8 +422,12 @@ export const WORLD: WorldDefinition = {
 export const CITY_DRESSING = createCityDressing(CITY_BLOCKS, WORLD.obstacles, WORLD.roads);
 WORLD.obstacles.push(...CITY_DRESSING);
 Object.freeze(CITY_DRESSING);
-const buildingForms = assignBuildingForms(WORLD.obstacles);
-const buildingLayouts = assignBuildingLayouts(WORLD.obstacles, buildingForms);
+const originalBuildingSites = [
+  ...WORLD.obstacles.filter(obstacle => !authoredSiteFootprintIds.has(obstacle.id)),
+  ...replacedLotFootprints,
+];
+const buildingForms = assignBuildingForms(originalBuildingSites);
+const buildingLayouts = assignBuildingLayouts(originalBuildingSites, buildingForms);
 for (const obstacle of WORLD.obstacles) {
   const form = buildingForms.get(obstacle.id);
   if (form) {

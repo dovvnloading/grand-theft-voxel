@@ -13,7 +13,7 @@
 
 **Single-player · Voxel crime thriller · Keyboard or controller · WebGL 2**
 
-[The game](#welcome-to-the-night-shift) · [Vesper Bay](#six-districts-one-connected-city) · [First steps](#pick-up-the-keys) · [Controls](#controls-and-comfort) · [Run locally](#build-your-own-copy)
+[The game](#welcome-to-the-night-shift) · [Vesper Bay](#six-districts-one-connected-city) · [Businesses](#own-a-piece-of-the-working-city) · [Weapon stores](#brass--iron-nine-counters-across-the-map) · [First steps](#pick-up-the-keys) · [Controls](#controls-and-comfort) · [Run locally](#build-your-own-copy)
 
 </div>
 
@@ -39,11 +39,13 @@ Take the wheel. Follow the next call. Work a fare between jobs, cut through a di
 
 | Behind the wheel | Out on the street | Between the calls |
 | :--- | :--- | :--- |
-| Distinct cars, wet-road handling, handbrake turns and damage that matters. | Sneaking, melee, firearms, pedestrian collisions and an extraction where your passenger has to reach the car. | Repeatable contracts, local discoveries, repairs and six districts to learn. |
+| Distinct cars, wet-road handling, handbrake turns and damage that matters. | Sneaking, melee, firearms, pedestrian collisions and an extraction where your passenger has to reach the car. | Four purchasable businesses, repeatable contracts, local discoveries, repairs and six districts to learn. |
 
 ### Get away with the car
 
 Thread an Aster hatchback through traffic, carry a load in a Union Panel, or feel the extra weight of a Crown Regent. Each vehicle has its own grip, acceleration and turning behavior. Bring it back straight and the job can pay better. Bring it back bent and you may be working for the repair bill.
+
+**The other drivers have their own temperaments.** Cautious locals, relaxed cruisers, commuters, assertive drivers, hotheads and professionals differ in speed, following distance, acceleration and patience. They anticipate crossing traffic and pedestrians, slow for corners, and attempt passes when the road is clear. Hit or repeatedly cut off the wrong driver and a short pursuit can follow; a hothead may brake-check or bump the offending car. Others get frightened and hurry away along the road. Their horns come from actual decisions, and grudges expire. [Traffic behavior and tuning](docs/traffic-drivers.md)
 
 **The car carries the consequences.** Front, rear and side impacts crumple the panels they hit, scrape the paint, shatter glass and break individual lamps. Severe engine damage costs acceleration. The chassis pitches under acceleration and braking, rolls through a turn, and settles on its suspension while the tires stay planted. Automatic gears, engine revs, lateral tire scrub and persistent skid marks give the driving more feedback.
 
@@ -63,6 +65,24 @@ Thread an Aster hatchback through traffic, carry a load in a Union Panel, or fee
 
 </div>
 
+### After hours: find the racing crew
+
+**The city now has a running day and night clock.** After 21:00, rare crews gather under work lamps in Breakwater, Switchyard and Blackglass. Find the actual cars and the painted line; the atlas only marks a meet after you discover it nearby. They will not wait all night.
+
+Bring a working road car and stop beside the grid. Press **E**, controller **Y**, or touch **USE** to hear the stakes, then use again to enter. Three named rivals take the same streets, traffic, body damage and collisions as you. Follow every gate in order, read the next turn on the race timing slip, and make the finish.
+
+| Course | Distance | Entry | First-place return |
+| :--- | ---: | ---: | ---: |
+| **Last Ferry** · Breakwater | 640 m | $75 | $225 |
+| **Shift Change** · Switchyard | 960 m | $125 | $375 |
+| **Afterimage** · Blackglass | 1,280 m | $200 | $600 |
+
+Returns include the original stake; a clean-driving bonus can add to the payout. The receipt separates entry cost, cash returned and net result.
+
+**Race hard, and own what you do.** A scrape is different from a deliberate ram. Repeated hostile contact brings penalties and retaliation from the rival you hit. Weapons break up the event, forfeit the pot and draw police attention. Crew reputation and individual grudges persist. Leaving the shift does not refund a paid entry. You can retire from the pause menu; discovered routes and results stay in the journal.
+
+[Street racing rules, systems and release notes](docs/street-racing.md) · [Dialogue and recording credits](docs/street-racing-audio.md)
+
 ### Step out and handle it
 
 Park, get out and meet people where they are. Answer the harbor phone. Walk up to a contact. Collect salvage yourself. Some jobs take you past a guarded gate: move behind cover, watch suspicion build, strike when there’s an opening and dodge the reply.
@@ -71,7 +91,15 @@ When someone needs a way out, **getting to the car is part of the job**. Tell yo
 
 **An arsenal with consequences.** Carry **45 weapons and field items**, plus unarmed combat: seven melee implements, seven handguns, five compact automatics, five rifles, four shotguns, three precision weapons, four heavy weapons, six throwables and four utility items. Burst weapons commit separate rounds, rockets travel and explode, grenades use contact or timed fuses, fire burns, smoke interrupts sightlines, and electricity stuns people and temporarily disables vehicles. Medkits, armor, repair kits and extinguishers perform real actions. Street pedestrians panic, stagger, fall and recover; impacts leave directional voxel feedback and witnessed violence brings police attention. Restock at the Rook & Venn repair bay for **$35** once pursuit is clear.
 
-You start **unarmed**, with the complete arsenal available. Press **B** or click **Arsenal** to browse nine equipment categories while the game is paused. **1–4** retain the original quick slots, **V** cycles and **X** reloads. Every item has a distinct voxel model, an action pose and feedback. Blood intensity can be set to **Full, Reduced or Off** without changing damage or mission behavior. See the [arsenal guide and acceptance record](docs/27-arsenal-expansion.md) for the complete roster and behavior.
+New campaigns start **unarmed**, carrying the original three firearms, a knife, a bat and essential field gear. Buy additional equipment at **Brass & Iron**; existing saves retain their previous arsenal. Press **B** or click **Arsenal** to browse nine equipment categories while the game is paused. **1–4** retain the original quick slots, **V** cycles and **X** reloads. Every item has a distinct voxel model, an action pose and feedback. Blood intensity can be set to **Full, Reduced or Off** without changing damage or mission behavior. See the [arsenal guide and acceptance record](docs/27-arsenal-expansion.md) for the complete roster and behavior.
+
+### Brass & Iron: nine counters across the map
+
+Visit **Brass & Iron** for weapons, ammunition, body armor and first aid. Six stores cover every city district; three more serve County 8, Mill Road and Pinebreak Wood after Bellwether County opens. Find their red handgun markers in the atlas, choose a branch or route to the nearest store, park and use **E / Y / USE** at the entrance or staffed counter.
+
+The open-front showrooms have illuminated signs, stocked racks, weapon displays, a glass counter and roofs that cut away as you approach. Inside the shopping menu, browse **53 weapons and field items**, rotate their actual voxel models, compare gameplay specifications and see the exact total before buying. New equipment arrives loaded with a reserve pack; ammunition and services charge only for what you need. Purchases save your balance and equipment together. Street specials retain their existing clearance requirements, and the counter closes during pursuit.
+
+Open **Pause → Weapon stores** or use **Find a weapon store** from the field inventory. [Branch directory, shopping rules and save compatibility](docs/42-brass-and-iron.md).
 
 The three original firearms now have distinct mechanical handling, staged reloads and spring recoil. Richer bounded impact effects supplement the full arsenal, and a layered procedural stand-in covers any weapon recording that has not loaded. See the [presentation notes](docs/29-combat-presentation-polish.md) for details and the visual bench.
 
@@ -223,6 +251,29 @@ Walk the side streets for **12 finds**, each with a local story and a $60 payout
 
 [![In-game city atlas with the six districts, roadside contacts, service locations and the player’s route.](docs/showcase/atlas.jpg)](docs/showcase/atlas.jpg)
 
+### Own a piece of the working city
+
+**Four struggling businesses can become your next investment.** Each has its own premises, dispatcher, company vehicle and five-chapter campaign. Across the city that means **20 authored business chapters and 12 rotating regular shifts**, built around everyday driving, patient transport, roadside service and deliveries.
+
+| Business | Investment | Where to find it | The work |
+| --- | ---: | --- | --- |
+| **Cross Town Cabs** · Mina Cole | **$2,400** | Low Ward, east of the clinic and south of Long Night Memorial | Reopen the taxi yard, serve neighborhood regulars, work the closing-time queues and earn the citywide dispatch contract. |
+| **Beacon Medical Dispatch** · Len Ortiz | **$3,600** | Municipal Core, one block south of Vesper General | Help an independent ambulance company survive: cover booked patient transfers, restock supplies and rebuild its hospital transport agreement. |
+| **Patchwork Roadside** · Jo Flint | **$3,000** | Switchyard, east of Union Garage | Inspect and repair actual stranded customer vehicles on foot, collect parts and build reliable fleet cover. |
+| **Harbor Parcel Co.** · Ada Finch | **$2,000** | Breakwater, south of Vesper Freight Exchange | Clear returned parcels, reconnect local shops, handle fragile loads and win back commercial routes. |
+
+Beacon has its own dispatch yard, staff and ambulances. **You buy the independent company; Vesper General Hospital remains a separate destination.** Patchwork supplies a service pickup for hands-on roadside repairs.
+
+Open **Pause → Local businesses**, or the business link in the **Street atlas**, to compare investments and choose **Route to office**. Business premises use key markers on the map. Visit the named dispatcher **on foot**, press **E**, controller **Y**, or touch **USE**, then choose the button showing the exact purchase price. The money comes from your current cash balance. Story assignments and regular city jobs can fund the first purchase.
+
+After buying, take the next chapter from the same office. A company vehicle waits in the painted bay. Follow each stop in order; passenger handoffs require that assigned vehicle, while loads and roadside repairs require you to park nearby and step out. Remain still for the short handoff or service interval, then interact when the prompt is ready. Complete the final marked handoff to close the shift.
+
+The objective panel shows your current stop, the optional time target and accumulated damage. **Missing the service bonus does not fail the job or remove its base payment.** A disabled company vehicle suspends the shift; return to the office for a free replacement and continue from the unfinished stop. Completed chapters and ownership stay saved. The business sheet also lets you end a shift and restart that job later.
+
+Finish **chapter 1** to unlock three rotating regular routes for that company. Finish **chapter 3** to begin earning business income at half rate, then **chapter 5** to reach the full rate. Full-rate receipts are **$90 / $130 / $110 / $80 every five minutes of active play** for the taxi, medical, roadside and parcel businesses respectively. Each office holds five full-rate payments; collect them in person to make room for more. Paused menus and time away from the game do not generate income.
+
+Purchases, handoffs, completed chapters, retries and collected income are saved as they happen. An active shift also saves periodically while you travel. **Continue** restores the company job, its vehicle, the stop you reached and your business records. [Complete business arcs, routes and progression](docs/41-owned-businesses.md)
+
 ## The Vesper Bay campaign
 
 | Job | Who needs you tonight |
@@ -362,7 +413,7 @@ The shipped radio assets and their credits are documented in [`public/radio/READ
 
 ## Where the game stands
 
-**This is an actively developed, playable campaign build.** It includes the voiced opening and recovery assignment, the connected story through *Everybody Eats*, the six-district city, driving and police pursuit, on-foot firearms and melee, damageable pedestrians, blood effects, companion extraction, repeatable city work and exploration. Reserved vehicles are drivable and saveable wherever an authored scene places them, but they do not add missions of their own yet; vehicle weapons and machinery are future work. Later chapters and endings in the design bible describe the larger campaign in development.
+**This is an actively developed, playable campaign build.** It includes the voiced opening and recovery assignment, the connected story through *Everybody Eats*, the six-district city, driving and police pursuit, on-foot firearms and melee, damageable pedestrians, blood effects, companion extraction, repeatable city work, four purchasable businesses and exploration. The businesses add 20 authored chapters and 12 regular shifts, including assigned taxi, ambulance, service-pickup and delivery-van work. Other reserved vehicles are drivable and saveable wherever an authored scene places them; vehicle weapons and machinery are future work. Later chapters and endings in the design bible describe the larger campaign in development.
 
 <details>
 <summary><strong>Explore the design documents</strong> · story spoilers</summary>
@@ -370,6 +421,7 @@ The shipped radio assets and their credits are documented in [`public/radio/READ
 - **The vision:** [Creative direction](docs/01-creative-vision.md), [story bible](docs/02-story-bible.md), [characters](docs/03-characters.md), [city and factions](docs/04-world-and-factions.md).
 - **The play:** [Gameplay systems](docs/06-gameplay-systems.md), [campaign design](docs/05-campaign-and-missions.md), [implemented Act I](docs/16-act-i-campaign.md), [city expansion](docs/17-city-expansion.md).
 - **The street:** [City crime, crews and 48 random incidents](docs/40-city-crime-and-gangs.md), [ten Night Work stories](docs/35-night-work.md).
+- **The businesses:** [Four investments, 20 chapters and 12 rotating shifts](docs/41-owned-businesses.md).
 - **The craft:** [Art and audio](docs/07-art-audio-cinematics.md), [character voices](docs/23-character-voice-cast.md), [engine architecture](docs/14-engine-architecture.md), [Lived-in Streets expansion](docs/39-lived-in-streets.md), [validation history](docs/15-first-playable-validation.md).
 - **The fleet:** [Vehicle expansion and placement guide](docs/24-vehicle-expansion.md), [complete vehicle roster](docs/vehicle-roster.md), [vehicle QA record](docs/25-vehicle-qa.md), [offline geometry sheet](docs/screenshots/vehicle-fleet.svg) (not a gameplay capture).
 - **The impacts:** [Combat, blood and pedestrian systems](docs/26-combat-and-impact-system.md), [repeatable visual bench](scripts/combat-showcase/README.md).

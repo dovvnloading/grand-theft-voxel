@@ -9,6 +9,8 @@ import { activePosition } from './core/simulation';
 import type { GameState } from './core/types';
 import { CITY_DISTRICTS } from './city-content';
 import { contractsForStage, CITY_SERVICES, CITY_FINDS } from './city-activities';
+import { BUSINESS_PROPERTIES, VESPER_HOSPITAL } from './business-properties';
+import { WEAPON_STORES } from './weapon-stores';
 import { CAMPAIGN_LOCATIONS } from './campaign-content';
 import { M03_ENCOUNTER } from './m03-content';
 import { SUPPLY_SITES, siteOffer } from './supplies';
@@ -16,6 +18,7 @@ import { storyView } from './core/people-like-us';
 import { nightView } from './core/night-work';
 import { nightAvailable } from './core/night-director';
 import { crimeActor, crimeMapMarkers } from './core/city-crime';
+import { streetRaceView } from './core/street-racing';
 
 import { HOME, hasHomeKeys } from './safehouse';
 
@@ -55,7 +58,7 @@ function paintSign(ctx: CanvasRenderingContext2D, name: Sign, x: number, y: numb
 const coast=Array.from({length:100},(_,i)=>{const z=WORLD.bounds.minZ+(WORLD.bounds.maxZ-WORLD.bounds.minZ)*i/99;return {x:tidalEdge(z),z};});
 const poolOutlines=POOLS.map(q=>Array.from({length:40},(_,i)=>poolBank(q,i*Math.PI/20)));
 
-export function drawMap(canvas: HTMLCanvasElement, state: GameState, route: WorldPoint[], full: boolean): void {
+export function drawMap(canvas: HTMLCanvasElement, state: GameState, route: WorldPoint[], full: boolean, storeId?: string): void {
   const ctx = canvas.getContext('2d'); if (!ctx) return;
   const { width: w, height: h } = canvas;
   // The atlas canvas scales down in narrow dialogs. Keep its legend readable.
@@ -160,6 +163,73 @@ export function drawMap(canvas: HTMLCanvasElement, state: GameState, route: Worl
     const end = route.at(-1)!;
     mapSign('diamond', x(end.x), z(end.z), 19, '#ff98af');
   }
+  // The director reveals a meet through proximity, never through opening the atlas.
+  const racing = streetRaceView(state);
+  const racingDescription = racing ? !racing.run ? `${racing.definition.title}, discovered night meet.`
+    : racing.run.phase === 'escape' ? `${racing.definition.title}. The race has ended. Exclamation marks identify hostile rival cars.`
+      : racing.run.phase === 'finished' ? `${racing.definition.title}. ${racing.result ? 'Official result recorded.' : 'Official timing pending.'}`
+        : `${racing.definition.title}. Position ${racing.position} of ${racing.total}. Next gate ${(racing.run.passed % racing.definition.route.length) + 1} of ${racing.definition.route.length}. Numbered circles identify rivals by place.` : '';
+  const mapLabel = `${full ? 'City street atlas' : 'Streets near your position'}. ${racingDescription || 'Current objective route shown.'}`;
+  if (canvas.getAttribute('aria-label') !== mapLabel) canvas.setAttribute('aria-label', mapLabel);
+  if (racing) {
+    const race = racing.definition, run = racing.run;
+    const color = '#' + race.accent.toString(16).padStart(6, '0');
+    ctx.save();
+    if (run && run.phase !== 'escape' && run.phase !== 'finished') {
+      ctx.strokeStyle = color; ctx.lineWidth = full ? 2 : 3; ctx.globalAlpha = .65;
+      ctx.setLineDash(full ? [5 * symbolScale, 3 * symbolScale] : [5, 3]);
+      ctx.beginPath();
+      race.route.forEach((point, index) => index ? ctx.lineTo(x(point.x), z(point.z)) : ctx.moveTo(x(point.x), z(point.z)));
+      ctx.closePath(); ctx.stroke(); ctx.setLineDash([]); ctx.globalAlpha = 1;
+      if (full) {
+        ctx.fillStyle = color;
+        race.route.forEach((from, index) => {
+          const to = race.route[(index + 1) % race.route.length], length = Math.hypot(to.x - from.x, to.z - from.z);
+          const dx = (to.x - from.x) / Math.max(1, length), dz = (to.z - from.z) / Math.max(1, length);
+          const sx = x((from.x + to.x) / 2), sz = z((from.z + to.z) / 2), size = 4 * symbolScale;
+          ctx.beginPath(); ctx.moveTo(sx + dx * size, sz + dz * size);
+          ctx.lineTo(sx - dx * size - dz * size * .7, sz - dz * size + dx * size * .7);
+          ctx.lineTo(sx - dx * size + dz * size * .7, sz - dz * size - dx * size * .7); ctx.closePath(); ctx.fill();
+        });
+      }
+      const gate = racing.nextGate;
+      if (gate) {
+        const sx = x(gate.x), sz = z(gate.z), radius = (full ? 8 : 10) * symbolScale;
+        ctx.fillStyle = '#17151bed'; ctx.strokeStyle = color; ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.arc(sx, sz, radius, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+        ctx.fillStyle = '#fff1d7'; ctx.font = `bold ${Math.round(11 * symbolScale)}px monospace`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+        ctx.fillText(run.passed === race.route.length * race.laps - 1 ? 'F' : String((run.passed % race.route.length) + 1), sx, sz);
+      }
+    }
+    if (run && (run.phase !== 'finished' || !run.result)) {
+      for (const rival of run.rivals) {
+        const car = state.vehicles.find(vehicle => vehicle.id === rival.vehicleId);
+        if (!car || rival.retired) continue;
+        const standing = racing.standings.find(driver => driver.id === rival.id);
+        const sx = x(car.x), sz = z(car.z);
+        ctx.fillStyle = '#17151b'; ctx.strokeStyle = rival.anger >= .68 ? '#ffab88' : color; ctx.lineWidth = 1.5;
+        ctx.beginPath(); ctx.arc(sx, sz, (full ? 6 : 7) * symbolScale, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+        ctx.fillStyle = '#f2e8d7'; ctx.font = `bold ${Math.round(9 * symbolScale)}px monospace`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+        ctx.fillText(run.phase === 'escape' ? rival.anger >= .68 ? '!' : '·' : String(standing?.place ?? ''), sx, sz);
+      }
+    }
+    if (!run || run.phase === 'countdown') {
+      const sx = x(race.meet.x), sz = z(race.meet.z), size = (full ? 18 : 22) * symbolScale;
+      ctx.fillStyle = '#1a171bed'; ctx.fillRect(sx - size / 2 - 3, sz - size / 2 - 3, size + 6, size + 6);
+      ctx.strokeStyle = color; ctx.lineWidth = 1.5; ctx.strokeRect(sx - size / 2 - 3, sz - size / 2 - 3, size + 6, size + 6);
+      for (let row = 0; row < 4; row++) for (let column = 0; column < 4; column++) {
+        if ((row + column) % 2 !== 0) continue;
+        ctx.fillStyle = color; ctx.fillRect(sx - size / 2 + column * size / 4, sz - size / 2 + row * size / 4, size / 4, size / 4);
+      }
+      if (full) {
+        ctx.font = `bold ${Math.round(10 * symbolScale)}px monospace`; ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+        const label = race.title.toUpperCase(), labelWidth = ctx.measureText(label).width;
+        ctx.fillStyle = '#18151bf0'; ctx.fillRect(sx + size / 2 + 8, sz - 11 * symbolScale, labelWidth + 10, 22 * symbolScale);
+        ctx.fillStyle = color; ctx.fillText(label, sx + size / 2 + 13, sz);
+      }
+    }
+    ctx.restore();
+  }
   for (const vehicle of state.vehicles) {
     if (vehicle.role !== 'police' || state.wanted.phase === 'clear') continue;
     mapSign('beacon', x(vehicle.x), z(vehicle.z), full ? 15 : 19, state.wanted.phase === 'search' ? '#dac5cc' : '#f34a6a');
@@ -188,6 +258,51 @@ export function drawMap(canvas: HTMLCanvasElement, state: GameState, route: Worl
     }
   }
   // Real pickup and service coordinates are shared with interaction and persistence.
+  for (const branch of WEAPON_STORES) {
+    if (branch.county && !pass) continue;
+    if (!full && Math.hypot(branch.position.x - p.x, branch.position.z - p.z) > span) continue;
+    const sx = x(branch.position.x), sz = z(branch.position.z), selected = branch.id === storeId;
+    ctx.save();
+    const radius = (selected ? 14 : 11) * symbolScale;
+    ctx.fillStyle = selected ? '#dfb175' : '#a8503f';
+    ctx.beginPath(); ctx.arc(sx, sz, radius, 0, Math.PI * 2); ctx.fill();
+    mapSign('handgun', sx, sz, selected ? 24 : 19, selected ? '#ffe3b9' : '#f2ddbb');
+    if (selected) { ctx.strokeStyle = '#ffe3b9'; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(sx, sz, radius + 3 * symbolScale, 0, Math.PI * 2); ctx.stroke(); }
+    if (full && selected) {
+      const label = branch.name.toUpperCase(), baseline = sz + 22 * symbolScale;
+      ctx.font = `700 ${Math.round(10 * symbolScale)}px monospace`; ctx.textAlign = 'center';
+      const width = ctx.measureText(label).width;
+      ctx.fillStyle = '#221d1bf2'; ctx.fillRect(sx - width / 2 - 5, baseline - 11 * symbolScale, width + 10, 16 * symbolScale);
+      ctx.fillStyle = '#ffe3b9'; ctx.fillText(label, sx, baseline);
+    }
+    ctx.restore();
+  }
+  for (const business of BUSINESS_PROPERTIES) {
+    if (!full && Math.hypot(business.desk.x - p.x, business.desk.z - p.z) > span) continue;
+    const selected = state.businesses?.trackedId === business.id || state.businesses?.active?.businessId === business.id;
+    const owned = state.businesses?.records[business.id]?.owned;
+    const sx = x(business.desk.x), sz = z(business.desk.z), color = selected ? '#ffbd93' : owned ? '#c8d6b9' : '#dcc69b';
+    ctx.save();
+    mapSign('key', sx, sz, selected ? 23 : 18, color);
+    ctx.strokeStyle = color; ctx.lineWidth = selected ? 2 : 1;
+    const frame = 12 * symbolScale; ctx.strokeRect(sx - frame, sz - frame, frame * 2, frame * 2);
+    if (full) {
+      const left = sx > w * .64, label = business.name.toUpperCase();
+      ctx.font = `600 ${Math.round(9 * symbolScale)}px monospace`; ctx.textAlign = left ? 'right' : 'left';
+      const width = ctx.measureText(label).width, offset = 17 * symbolScale, baseline = sz + 3 * symbolScale;
+      ctx.fillStyle = '#1b1b1eed'; ctx.fillRect(left ? sx - offset - width - 5 : sx + offset - 5, sz - 9 * symbolScale, width + 10, 17 * symbolScale);
+      ctx.fillStyle = color; ctx.fillText(label, sx + (left ? -offset : offset), baseline);
+    }
+    ctx.restore();
+  }
+  if (full || Math.hypot(VESPER_HOSPITAL.position.x - p.x, VESPER_HOSPITAL.position.z - p.z) <= span) {
+    const sx = x(VESPER_HOSPITAL.position.x), sz = z(VESPER_HOSPITAL.position.z);
+    mapSign('clinic', sx, sz, 17, '#b8d3cb');
+    if (full) {
+      ctx.save(); ctx.font = `600 ${Math.round(9 * symbolScale)}px monospace`; ctx.textAlign = 'left';
+      ctx.fillStyle = '#b8d3cb'; ctx.fillText('VESPER GENERAL', sx + 13 * symbolScale, sz + 3 * symbolScale); ctx.restore();
+    }
+  }
   for (const job of contractsForStage(regions.length)) {
     const selected = state.city?.active?.contractId === job.id;
     if (!full && Math.hypot(job.start.x - p.x, job.start.z - p.z) > span) continue;

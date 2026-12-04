@@ -6,6 +6,7 @@ import { WEAPONS, WEAPON_AMMO } from './arsenal';
 import { weaponImage } from './ui-armory';
 import { WEAPON_ORDER, WEAPON_CATEGORIES, weaponDefinition, weaponActionLabel, weaponsInCategory, type WeaponId, type WeaponCategory, type WeaponDefinition } from './weapon-catalog';
 import type { MenuDirection } from './input';
+import { combatOwns } from './core/combat';
 
 type Projection = (x: number, z: number, y?: number) => { x: number; y: number; visible: boolean };
 
@@ -83,12 +84,12 @@ export function updateEncounter(refs: Record<string, HTMLElement>, state: GameSt
   refs['weapon-ammo'].classList.toggle('empty', !street && !!ammo && ammo.magazine === 0);
   refs['weapon-status'].textContent = street ? `${gamepad ? 'D-PAD →' : key('weaponCycle')} SWITCH TO CATALOG · ${gamepad ? 'D-PAD ←' : '0'} HOLSTERS`
     : combat.reloadTimer > 0 ? `RELOADING · ${combat.reloadTimer.toFixed(1)} S`
-      : ammo && ammo.magazine === 0 && ammo.reserve === 0 ? `${weapon?.mode === 'utility' ? 'OUT OF SUPPLIES' : 'OUT OF AMMO'} · RESTOCK AT YARD`
+      : ammo && ammo.magazine === 0 && ammo.reserve === 0 ? `${weapon?.mode === 'utility' ? 'OUT OF SUPPLIES' : 'OUT OF AMMO'} · VISIT A WEAPON STORE`
         : `${gamepad ? 'D-PAD →' : key('weaponCycle')} NEXT${ammo ? ` · ${gamepad ? 'D-PAD ↓' : key('reload')} RELOAD` : ' · CLOSE QUARTERS'}`;
   refs['reload-progress'].style.width = !street && weapon && combat.reloadTimer > 0 ? `${(1 - combat.reloadTimer / weapon.reloadTime) * 100}%` : '0%';
   refs['weapon-slots'].querySelectorAll<HTMLButtonElement>('button').forEach((button, index) => {
     const slot = WEAPON_ORDER[index];
-    button.disabled = slot !== 'unarmed' && state.safehouse.stowed.includes(slot);
+    button.disabled = !combatOwns(state.combat, slot) || slot !== 'unarmed' && state.safehouse.stowed.includes(slot);
     const selected = !street && slot === combat.equipped;
     button.classList.toggle('selected', selected); button.setAttribute('aria-pressed', String(selected));
   });
@@ -211,22 +212,28 @@ export class ArsenalPicker {
     this.list.innerHTML = weaponsInCategory(this.currentCategory).map(id => {
       const weapon = weaponDefinition(id), ammo = weapon ? this.state!.combat.ammo[weapon.id] : null;
       const selected = id === this.state!.combat.equipped;
+      const owned = combatOwns(this.state!.combat, id);
       const stored = weapon && this.state!.safehouse.stowed.includes(weapon.id);
-      const rounds = stored ? 'At Flat 4' : !weapon || weapon.mode === 'melee' ? '∞' : `${ammo!.magazine} / ${ammo!.reserve}`;
-      return `<button ${stored ? 'disabled' : ''} class="arsenal-item${selected ? ' selected' : ''}" data-action="arsenal-equip" data-value="${WEAPON_ORDER.indexOf(id)}" aria-pressed="${selected}"><span class="arsenal-item-mark" aria-hidden="true">${sign(weapon?.category ?? 'melee')}</span><span class="arsenal-item-copy"><span class="arsenal-item-title"><strong>${weapon?.name ?? 'Unarmed'}</strong>${selected ? '<em class="arsenal-equipped">Equipped</em>' : ''}</span><small>${equipmentSummary(weapon)}</small></span><b>${rounds}</b></button>`;
+      const rounds = !owned ? 'IN STORE' : stored ? 'At Flat 4' : !weapon || weapon.mode === 'melee' ? '∞' : `${ammo!.magazine} / ${ammo!.reserve}`;
+      const summary = !owned ? 'Purchase at Brass & Iron · weapon stores marked on the map' : equipmentSummary(weapon);
+      return `<button ${stored ? 'disabled' : ''} class="arsenal-item${selected ? ' selected' : ''}${!owned ? ' arsenal-unowned' : ''}" data-action="arsenal-equip" data-value="${WEAPON_ORDER.indexOf(id)}" aria-pressed="${selected}" aria-disabled="${!owned || !!stored}"><span class="arsenal-item-mark" aria-hidden="true">${sign(weapon?.category ?? 'melee')}</span><span class="arsenal-item-copy"><span class="arsenal-item-title"><strong>${weapon?.name ?? 'Unarmed'}</strong>${selected ? '<em class="arsenal-equipped">Equipped</em>' : ''}</span><small>${summary}</small></span><b>${rounds}</b></button>`;
     }).join('');
     this.describe(weaponsInCategory(this.currentCategory)[0]);
     if (focus) this.focusControl(this.list.querySelector<HTMLButtonElement>('button:enabled') ?? this.categories.querySelector<HTMLButtonElement>('[aria-pressed="true"]'));
   }
   equip(value: string | undefined): void {
     const slot = Number(value);
-    if (this.opened && Number.isInteger(slot) && slot >= 0 && slot < WEAPON_ORDER.length) this.select(slot);
+    if (!this.opened || !this.state || !Number.isInteger(slot) || slot < 0 || slot >= WEAPON_ORDER.length) return;
+    const id = WEAPON_ORDER[slot];
+    if (!combatOwns(this.state.combat, id) || id !== 'unarmed' && this.state.safehouse.stowed.includes(id)) { this.describe(id); return; }
+    this.select(slot);
   }
   private describe(id: WeaponId): void {
     const weapon = weaponDefinition(id);
     this.list.querySelectorAll<HTMLButtonElement>('button').forEach(button => button.classList.toggle('preview', WEAPON_ORDER[Number(button.dataset.value)] === id));
     this.detailName.textContent = weapon?.name ?? 'Unarmed';
-    this.detail.textContent = weapon?.description ?? 'Empty hands. Use the original close-range strike; defeated guards can retreat.';
+    this.detail.textContent = (weapon?.description ?? 'Empty hands. Use the original close-range strike; defeated guards can retreat.')
+      + (this.state && !combatOwns(this.state.combat, id) ? ' Available for purchase at Brass & Iron. Open the city map to find a weapon store.' : '');
   }
   private focusControl(button: HTMLButtonElement | null | undefined): void {
     button?.focus();
@@ -241,7 +248,8 @@ export class ArsenalPicker {
       else this.focusControl(this.list.querySelector<HTMLButtonElement>('button:enabled'));
       return;
     }
-    const buttons = Array.from((inCategories ? this.categories : this.list).querySelectorAll<HTMLButtonElement>('button:enabled'));
+    const buttons = inCategories ? Array.from(this.categories.querySelectorAll<HTMLButtonElement>('button:enabled'))
+      : [...this.list.querySelectorAll<HTMLButtonElement>('button:enabled'), ...this.panel.querySelectorAll<HTMLButtonElement>('footer button:enabled')];
     const current = buttons.indexOf(document.activeElement as HTMLButtonElement);
     this.focusControl(buttons[current < 0 ? direction === 'up' ? buttons.length - 1 : 0 : (current + (direction === 'up' ? -1 : 1) + buttons.length) % buttons.length]);
   }

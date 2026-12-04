@@ -24,6 +24,11 @@ export const guideDialog = indexedMenu('guide', 'Field guide',
       <dt><kbd data-binding="handbrake">SPACE</kbd></dt><dd>Handbrake. Release to regain grip.</dd>
       <dt><kbd data-binding="interact">E</kbd></dt><dd>Enter / exit. Stop before getting out.</dd>
       <dt><kbd data-binding="horn">H</kbd></dt><dd>Hold the horn</dd></dl>${crownYardGuide}` },
+    { label: 'After hours', icon: 'car', content: `<h3>FIND THE LINE</h3><p>Between 21:00 and 05:30, rare racing crews gather in Breakwater, Switchyard and Blackglass. Look for the cars, work lamps and painted starting line. A meet appears on the atlas only after you discover it nearby. The crew moves on if you leave them waiting.</p>
+      <h3>PUT YOUR MONEY DOWN</h3><p>Bring a working road car, lose any police tail, and stop beside the grid. Press <kbd data-binding="interact">E</kbd> / Y / touch USE to hear the terms. Use again to pay the displayed entry. The money goes into the pot before the lights; leaving or reloading does not return it.</p>
+      <h3>DRIVE THE WHOLE COURSE</h3><p>Take every marked gate in order. The timing slip shows position, the next turn, lap and penalties. A missed gate must be recovered. Clean finishes earn respect and an extra payment. Other drivers race with real cars: contact, damage and traffic still matter.</p>
+      <h3>THEY DRIVE HOME TOO</h3><p>A scrape gets a warning. Repeated deliberate rams bring time penalties and aggressive blocking or counter-bumps from the driver you hit. Gunfire or serious violence forfeits the race, scatters the meet and brings police attention. Crews remember trouble between visits, and may refuse another entry.</p>
+      <p>Use Retire from race in Pause to withdraw. The result slip shows your stake, cash returned and net result. Discovered routes, records and crew standing remain in Missions &amp; Objectives.</p>` },
     { label: 'On foot', icon: 'walk', content: `<dl>
       <dt><span class="movement-keys"><kbd data-binding="accelerate">W</kbd><kbd data-binding="left">A</kbd><kbd data-binding="reverse">S</kbd><kbd data-binding="right">D</kbd></span></dt><dd>Move around the city</dd>
       <dt><kbd data-binding="sprint">SHIFT</kbd></dt><dd>Sprint</dd>
@@ -31,7 +36,7 @@ export const guideDialog = indexedMenu('guide', 'Field guide',
       <dt>MOUSE / RS</dt><dd>Aim independently of movement</dd>
       <dt><kbd data-binding="attack">F</kbd> / CLICK</dt><dd>Fire or strike in the aimed direction. Tap for the sidearm or scattergun; hold for the automatic. Solid cover and vehicles block shots.</dd>
       <dt><kbd>1</kbd>–<kbd>4</kbd> / <kbd data-binding="weaponCycle">V</kbd></dt><dd>Choose unarmed, sidearm, automatic or scattergun. V cycles the loadout. Rebound number keys keep their assigned action.</dd>
-      <dt><kbd>B</kbd></dt><dd>Open the arsenal to browse and equip all 45 weapons and field items.</dd>
+      <dt><kbd>B</kbd></dt><dd>Open the arsenal to browse your weapons and field gear. Buy additional equipment at Brass &amp; Iron.</dd>
       <dt><kbd data-binding="locker">L</kbd> / SHIFT+1–8</dt><dd>Street weapon locker: inspect supply leads or draw a street weapon you have found. 0 holsters everything. Mercer P9 and Quay M12 can also fire from a car with click or R3.</dd>
       <dt><kbd data-binding="reload">X</kbd></dt><dd>Reload from your reserve. Restock on foot at the yard repair bay for $35 when the heat is clear.</dd>
       <dt><kbd data-binding="handbrake">SPACE</kbd></dt><dd>Dodge in your movement direction. Wait for the ready indicator between dodges.</dd>
@@ -39,6 +44,9 @@ export const guideDialog = indexedMenu('guide', 'Field guide',
       <dt><kbd data-binding="command">Q</kbd></dt><dd>Ask Kian to wait or follow within earshot.</dd></dl>` },
     { label: 'City work', icon: 'map', content: `<p>Use the atlas to navigate to 12 repeatable courier, taxi, circuit and salvage tickets. You accept jobs at their pickup, using your own vehicle. Watch the clock and condition; a wreck or a missed deadline ends the ticket.</p>
       <p>Case icons mark street weapons. Cartridges mark ammunition. Walk over loose supplies on foot and use the interact button at secured lockers.</p>
+      <h4>Brass &amp; Iron weapon stores</h4>
+      <p>Red handgun icons mark nine staffed stores: one in every city district and three across Bellwether County. Open the Street atlas or choose Weapon stores from Pause to route to a branch. County branches open with your county pass.</p>
+      <p>Leave your vehicle and press the interact button at the doorway or counter. Browse, rotate the equipment, buy weapons, replenish ammunition, fit armor or receive first aid. All branches share your inventory. New purchases include ammunition and are equipped immediately; the receipt saves both your cash and equipment. Street specials keep their story requirements. Lose any police pursuit before shopping.</p>
       <p>Wrenches mark repairs. Crosses mark first aid. Outlined diamonds mark records you can collect on foot. Discover all six districts and spend your earnings keeping your ride on the road.</p>
       <h3>READ THE NIGHT</h3>
       <p><span class="inline-diamond">${sign('right', 'destination-chevron')}</span> Follow the chevron to your destination. Stop in the delivery bay and press <kbd data-binding="interact">E</kbd> to finish a job.</p>

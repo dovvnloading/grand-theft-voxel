@@ -27,7 +27,9 @@ const reached = (s: GameState, p: Vec2, w: WorldDefinition, radius = 6): boolean
 const jobCount = (s: GameState): number => Object.values(s.city.completed).reduce((sum, count) => sum + count, 0);
 
 /** City jobs can coexist with story offers; active story encounters keep their inputs. */
-export function cityCanStart(s: GameState): boolean {
+export function cityCanStart(s: GameState, allowBusiness = false): boolean {
+  if (s.racing?.active) return false;
+  if (s.businesses?.active && !allowBusiness) return false;
   if (s.rare?.active || s.regional?.cargo) return false;
   if (storyBusy(s)) return false;
   if (farmWorking(s) || s.county.ride) return false;

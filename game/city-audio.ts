@@ -35,6 +35,8 @@ export type Surface = 'asphalt' | 'concrete' | 'metal' | 'gravel';
 export interface TrafficSample extends Vec2 {
   id: string; speed: number; vx?: number; vz?: number; family?: EngineFamily; large?: boolean;
   body?: VehicleBody; braking?: boolean;
+  /** Simulation-owned horn decisions; an expired cue must never replay on approach. */
+  hornSerial?: number; honking?: boolean;
 }
 export interface DrivingSound {
   id: string; body: VehicleBody; gear: string; steering: number; glassStress?: number;
@@ -307,6 +309,7 @@ export class CitySoundBank {
   private nextAirBrake = 0;
   private pastDrive?: { id: string; gear: string; running: boolean; lever: boolean; glassStress: number; horn: boolean };
   private readonly trafficSpeeds = new Map<string, { speed: number; at: number }>();
+  private readonly trafficHorns = new Map<string, { serial: number; at: number }>();
   private nextReaction = 0;
   private nextWiper = 0;
   private nextGust = 0;
@@ -439,16 +442,6 @@ export class CitySoundBank {
     if (!this.want(id)) return false;
     const level = heavy ? clamp(.55 + (impulse - 12) * .02, .55, .85) : clamp(.32 + impulse * .025, .35, .6);
     this.shot(id, this.buses.effects, level, { rate: .96 + this.random() * .08 });
-    const now = this.context.currentTime, frame = this.frame;
-    if (frame && now >= this.nextHorn && this.random() < .45) {
-      const witness = frame.traffic.find(car => near(car, at, 14));
-      const reaction = witness?.large ? 'traffic-horn-heavy' : heavy ? 'traffic-horn-double' : 'car-horn';
-      const horn = this.want(reaction) ? reaction : 'car-horn';
-      if (witness && this.want(horn)) {
-        this.nextHorn = now + 12;
-        this.shot(horn, this.exterior, .42 * falloff(Math.hypot(witness.x - frame.listener.x, witness.z - frame.listener.z), 60), { pan: panFor(witness, frame.listener), delay: .35 + this.random() * .3 });
-      }
-    }
     return true;
   }
 
@@ -608,6 +601,7 @@ export class CitySoundBank {
     }
     this.panicCount = count;
 
+    this.updateTrafficHorns(frame, now);
     let slow: TrafficSample | undefined, slowDistance = 20;
     for (const car of frame.traffic) {
       const distance = Math.hypot(car.x - p.x, car.z - p.z);
@@ -644,6 +638,29 @@ export class CitySoundBank {
     }
     if (this.passed.size > 64) for (const [id, at] of this.passed) if (at < now - 30) this.passed.delete(id);
     if (this.trafficSpeeds.size > 36) for (const [id, sample] of this.trafficSpeeds) if (sample.at < now - 2) this.trafficSpeeds.delete(id);
+  }
+
+  /** Drivers sound their own horns. Competing cues are consumed instead of
+   * building a delayed chorus, and the nearest actual response gets the mix. */
+  private updateTrafficHorns(frame: CityAudioFrame, now: number): void {
+    let nearest: TrafficSample | undefined, nearestDistance = 60;
+    for (const car of frame.traffic) {
+      if (car.hornSerial === undefined) continue;
+      const previous = this.trafficHorns.get(car.id);
+      this.trafficHorns.set(car.id, { serial: car.hornSerial, at: now });
+      if (!car.honking || car.hornSerial <= 0 || previous?.serial === car.hornSerial || now < this.nextHorn) continue;
+      const distance = Math.hypot(car.x - frame.listener.x, car.z - frame.listener.z);
+      if (distance < nearestDistance) { nearest = car; nearestDistance = distance; }
+    }
+    if (nearest) {
+      const sample = nearest.large ? 'traffic-horn-heavy' : 'traffic-horn-double';
+      const horn = this.want(sample) ? sample : 'car-horn';
+      if (this.want(horn) && this.shot(horn, this.exterior, .52 * falloff(nearestDistance, 60),
+        { pan: panFor(nearest, frame.listener) })) this.nextHorn = now + .9;
+    }
+    if (this.trafficHorns.size > 64) for (const [id, heard] of this.trafficHorns) {
+      if (heard.at < now - 30) this.trafficHorns.delete(id);
+    }
   }
 
   private updateDrivingFoley(frame: CityAudioFrame, speed: number, now: number): void {

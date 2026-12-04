@@ -177,3 +177,47 @@ test('HUD progress tracks active warmup and samples while previously returned va
   assert.equal(warming.sampleCount, 0);
   assert.equal(capture.snapshot().metrics?.medianMs, 60);
 });
+
+test('frame work distinguishes delayed callbacks from long game work without relabelling frame intervals', () => {
+  const capture = new PerformanceCapture({ warmupMs: 1000, sampleDurationMs: 25_000 });
+  capture.start(metadata);
+  capture.record(frame(1000, { frameWorkMs: 900, context: { visible: false, focused: false } }));
+  for (let n = 1; n <= 20; n++) capture.record(frame(1000, {
+    frameWorkMs: n, context: { visible: true, focused: n <= 15 },
+  }));
+  const result = capture.snapshot();
+  assert.equal(result.metrics?.averageFps, 1);
+  assert.equal(result.metrics?.medianMs, 1000);
+  assert.deepEqual(result.metrics?.frameWork, { sampleCount: 20, meanMs: 10.5, p95Ms: 19, maximumMs: 20 });
+  assert.deepEqual(result.metrics?.context, { sampleCount: 20, visibleFrames: 20, focusedFrames: 15 });
+  capture.record(frame(1000, { frameWorkMs: 800, context: { visible: true, focused: true } }));
+  assert.equal(capture.snapshot().metrics?.frameWork?.maximumMs, 800, 'real callback stalls remain visible');
+  assert.equal(capture.snapshot().metrics?.frameWork?.meanMs, 1010 / 21);
+});
+
+test('optional work/context samples remain bounded, validated, resettable and detached', () => {
+  const capture = new PerformanceCapture({ warmupMs: 0, maxSamples: 3 });
+  capture.start(metadata);
+  for (const invalid of [
+    frame(20, { frameWorkMs: NaN }), frame(20, { frameWorkMs: Infinity }), frame(20, { frameWorkMs: -1 }),
+    frame(20, { context: { visible: true, focused: 'yes' as unknown as boolean } }),
+  ]) capture.record(invalid);
+  capture.record(frame(20));
+  capture.record(frame(20, { frameWorkMs: 0, context: { visible: true, focused: false } }));
+  capture.record(frame(20, { frameWorkMs: 12, context: { visible: true, focused: true } }));
+  const result = capture.snapshot();
+  assert.equal(result.rejectedFrames, 4);
+  assert.equal(result.status, 'stopped');
+  assert.equal(result.sampleCount, 3);
+  assert.deepEqual(result.metrics?.frameWork, { sampleCount: 2, meanMs: 6, p95Ms: 12, maximumMs: 12 });
+  assert.deepEqual(result.metrics?.context, { sampleCount: 2, visibleFrames: 2, focusedFrames: 1 });
+  result.metrics!.frameWork!.meanMs = 999;
+  result.metrics!.context!.focusedFrames = 999;
+  capture.record(frame(20, { frameWorkMs: 500 }));
+  assert.equal(capture.snapshot().metrics?.frameWork?.meanMs, 6);
+  assert.equal(capture.snapshot().metrics?.context?.focusedFrames, 1);
+  capture.start(metadata);
+  capture.record(frame(20));
+  assert.equal(capture.snapshot().metrics?.frameWork, null);
+  assert.equal(capture.snapshot().metrics?.context, null);
+});

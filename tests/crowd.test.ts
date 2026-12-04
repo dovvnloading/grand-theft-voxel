@@ -405,6 +405,39 @@ test('a mission actor passes an occupied sidewalk on the way to its waypoint', (
   assert.ok(closest>.93 && actor.z>28.5,'clearance '+closest+' endpoint '+actor.z);
 });
 
+test('a passenger escapes an occupied arrival and physically reaches the car door', () => {
+  const {state,ped,world,emit}=fixture(), car=carFixture();
+  // The two stationary residents reproduce Kit's crowded M07 arrival, translated
+  // into the small world so this regression survives future city layout changes.
+  const standing=[{x:19.37577121621575,z:21.02},{x:20.4482486220313,z:19.65}];
+  state.crowd=standing.map((p,i)=>Object.assign(structuredClone(ped),p,{
+    id:'door-resident-'+i,previous:{...p,heading:0},moving:false,routineAfter:1000,
+    post:{...p,heading:0,activity:'browse' as const},idleTimer:100,
+  }));
+  Object.assign(car,{x:20.7936482170725,z:25.5,heading:Math.PI/2,vx:0,vz:0,speed:0});
+  car.previous={x:car.x,z:car.z,heading:car.heading};
+  state.vehicles=[car];
+  Object.assign(state.player,{x:car.x,z:car.z,vehicleId:car.id});
+  const actor=createActor('boarding-passenger','incident-local',{x:20,z:20},0);
+  actor.mode='following'; state.peds=[actor];
+  const door={x:car.x,z:car.z-vehicleSpec(car).width/2-.88}, speed=4.2;
+  for(let tick=0;tick<480;tick++) {
+    stepCrowd(state,FIXED_STEP,world,emit);
+    const from={x:actor.x,z:actor.z};
+    const gaps=state.crowd.map(p=>Math.hypot(actor.x-p.x,actor.z-p.z));
+    actor.previous={...from,heading:actor.heading};
+    walkTo(actor,door,speed,FIXED_STEP,state,world,.45);
+    const dx=actor.x-from.x,dz=actor.z-from.z;
+    assert.ok(Math.hypot(dx,dz)<=speed*FIXED_STEP+1e-6,'escape keeps ordinary walking speed');
+    assert.ok(clearFootSegment(from,actor,world),'escape stays in walkable space');
+    assert.equal(pointVehicleContact(actor,.6,car),null,'passenger cannot clip through the car');
+    state.crowd.forEach((p,i)=>assert.ok(Math.hypot(actor.x-p.x,actor.z-p.z)>=Math.min(.98,gaps[i])-1e-5,
+      'escape cannot deepen an existing body overlap or push through a resident'));
+  }
+  assert.ok(Math.hypot(actor.x-door.x,actor.z-door.z)<.5,'passenger physically reaches the door');
+  assert.deepEqual(state.crowd.map(({x,z})=>({x,z})),standing,'residents retain their occupied marks');
+});
+
 test('the cast fits the batch in all body shapes and resumes the clear sidewalk around a corner', () => {
   const state = createGame(WORLD), scene = new THREE.Scene(), view = createStreetLife(scene);
   const mesh = scene.getObjectByName('vesper-sidewalk-crowd') as THREE.InstancedMesh;

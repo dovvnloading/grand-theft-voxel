@@ -1,6 +1,7 @@
 import { storyBusy } from '../people-like-us';
 import { isWeapon } from '../arsenal';
 import { WEAPON_IDS } from '../weapon-catalog';
+import { combatOwns } from './combat';
 import { resolveVehicleModel } from '../vehicle-catalog';
 import { TEST_DONE } from '../siren-test';
 import { farmWorking } from './bellwether';
@@ -11,6 +12,8 @@ import type { GameInput, GameState, Objective, Vec2, VehicleState, WorldDefiniti
 
 const near = (a: Vec2, b: Vec2, reach = 1.55) => Math.hypot(a.x - b.x, a.z - b.z) <= reach;
 export function betweenJobs(s: GameState): boolean {
+  if (s.racing?.active) return false;
+  if (s.businesses?.active) return false;
   if (s.rare?.active) return false;
   const c = s.campaign;
   return s.mission.completed && !storyBusy(s) && !farmWorking(s) && !s.county.ride && !s.city.active && !s.sideJob.active && !s.night.active && (c.stage.endsWith('_offer') || c.stage === 'complete')
@@ -68,7 +71,7 @@ export function canStoreCar(s: GameState, car: VehicleState): boolean {
   // Story and dispatch snapshots retain their own actors. The Crown is released after P00.
   return !car.damage?.burning && !car.damage?.exploded && (car.damage?.heat ?? 0) < .65
     && car.id !== s.regional?.ride && car.id !== TRUCK_ID && car.id !== WAGON_ID && (car.role !== 'mission' || car.id === 'crown' && s.mission.completed)
-    && !/^(m0[1-9]-|side-|siren-|marr-)/.test(car.id) && s.sideJob.carId !== car.id
+    && !/^(m0[1-9]-|side-|siren-|marr-|business-)/.test(car.id) && s.sideJob.carId !== car.id
     && !s.peds.some(ped => ped.vehicleId === car.id);
 }
 function canStand(home: SafehouseState, room: HomeRoom, x: number, z: number): boolean {
@@ -109,7 +112,7 @@ export function moveIndoors(s: GameState, input: GameInput, dt: number): void {
 export function transferCabinetItem(s: GameState, item: string, store: boolean): boolean {
   const h = s.safehouse;
   if (h.inside?.room !== 'flat' || !near(h.inside, HOME.cabinet) || !hasHomeKeys(h)) return false;
-  if (isWeapon(item) ? !s.arsenal.owned.includes(item) : !WEAPON_IDS.some(id => id === item)) return false;
+  if (isWeapon(item) ? !s.arsenal.owned.includes(item) : !WEAPON_IDS.some(id => id === item && combatOwns(s.combat, id))) return false;
   const id = item as CabinetItem;
   if (h.stowed.includes(id) === store) return false;
   if (store) {
