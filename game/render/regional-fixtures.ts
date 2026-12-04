@@ -1,9 +1,88 @@
 import type { CityBatch } from './city';
 import { Finish } from './city-surfaces';
 import type { Fixture } from '../regions/streetscape';
+import { ICE_CHUTE } from '../regions/coast-and-charter';
+import { member, partsAt } from './structural-members';
+
+function fishingBoat(batch:CityBatch,f:Fixture){
+  const {x,z,width:w,depth:d,ink}=f,part=partsAt(batch.box.bind(batch),x,z);
+  const loading=Math.abs(x-ICE_CHUTE.hold.x)<w/2&&Math.abs(z-ICE_CHUTE.hold.z)<d/2;
+  const hull=loading?0x426f6a:0x70675b,deck=0xa18b69;
+  const stations=[[-.50,.045],[-.425,.53],[-.29,.84],[-.11,.99],[.25,1],[.465,.91],[.5,.74]];
+  for(let i=1;i<stations.length;i++){
+    const [a,aw]=stations[i-1],[b,bw]=stations[i],width=w*Math.max(aw,bw),length=(b-a)*d,center=(a+b)*d/2;
+    const taper=[Math.min(aw,bw)/Math.max(aw,bw),1,0,0,aw<bw?'back':'front'] as const;
+    part(0,center,width*.97,length,.0,.45,0x8b5445,Finish.paint,taper);
+    part(0,center,width,length,.45,1.39,hull,Finish.paint,taper);
+    part(0,center,width*1.02,length,1.22,1.38,0xc8bda0,Finish.paint,taper);
+    part(0,center,width*.92,length,1.38,1.49,deck,Finish.weatherboard,taper);
+    for(const side of [-1,1]){
+      member(part,[side*aw*w*.49,1.64,a*d],[side*bw*w*.49,1.64,b*d],.14,.22,[0x966d49,Finish.paint]);
+      if(i<=3){
+        part(side*aw*w*.45,a*d,.12,.12,1.58,2.26,0x738780,Finish.steel);
+        member(part,[side*aw*w*.45,2.21,a*d],[side*bw*w*.45,2.21,b*d],.10,.10,[0xbdbd9f,Finish.steel]);
+      }
+    }
+  }
+  const cabin=d*.24;
+  part(0,cabin,w*.66,d*.24,1.49,3.75,0xc2bda1,Finish.weatherboard);
+  for(const side of [-1,1]){
+    part(side*w*.336,cabin,.09,d*.185,2.55,3.35,0x516b6c,Finish.glass);
+    part(side*w*.342,cabin,.11,.12,2.52,3.37,0xb1a582,Finish.paint);
+    for(let i=0;i<3;i++)part(side*w*.162*(i-1),cabin+side*d*.122,w*.14,.12,2.54,3.43,0x536f70,Finish.glass);
+    for(const dz of [-.22,.08,.32])part(side*w*.51,d*dz,.38,.83,.60,1.43,0x36423e,Finish.paint,[.69,.84,0,0]);
+  }
+  part(0,cabin,w*.76,d*.275,3.70,3.99,ink,Finish.zinc);
+  part(-w*.11,cabin,w*.25,d*.086,4,4.19,0x626f65,Finish.paint);
+  part(-w*.11,cabin,w*.21,d*.065,4.18,4.26,0x95a9a4,Finish.glass);
+  for(let j=0;j<10;j++){
+    const a=j*Math.PI/5,b=(j+1)*Math.PI/5,cx=w*.20,cz=cabin+d*.023;
+    member(part,[cx+.60*Math.cos(a),4.10,cz+.60*Math.sin(a)],
+      [cx+.60*Math.cos(b),4.10,cz+.60*Math.sin(b)],.22,.18,[j%3===0?0xe8dbb5:0xb56841,Finish.paint]);
+  }
+  const mast=d*.075;
+  part(0,mast,.22,.23,1.5,6.5,0xa28b66,Finish.paint);
+  part(0,mast,2.3,.16,5.67,5.88,0xb89d75,Finish.paint);
+  for(const side of [-1,1])member(part,[0,6.27,mast],[side*w*.41,1.65,d*.28],.065,.07,[0x5b6259,Finish.steel]);
+  part(0,-d*.34,1.45,1.12,1.5,1.9,0x64716a,Finish.steel);
+  for(const side of [-1,1])part(side*.59,-d*.34,.28,1.24,1.72,2.15,0x8a6d51,Finish.paint);
+  if(loading){
+    for(const station of [-.32,.36])member(part,[-w*.42,1.63,d*station],[1856.5-x,.84,d*station*1.44],.10,.10,[0xa09173,Finish.paint]);
+  }else{
+    part(0,-d*.06,w*.45,d*.21,1.49,1.88,0x555f53,Finish.paint);
+    for(let i=0;i<4;i++)part(0,-d*.13+i*.78,w*.39,.17,1.81,1.94,0xb29b76,Finish.paint);
+    part(0,-d*.70,.90,.90,.16,.91,0xb77c51,Finish.paint,[.55,.55,0,0]);
+    member(part,[0,1.67,-d*.44],[0,.64,-d*.70],.09,.09,[0x8f8668,Finish.paint]);
+  }
+}
 export function dressFixture(batch:CityBatch,f:Fixture,plate:(text:string,x:number,y:number,z:number,w:number)=>void){
  const b=batch.box.bind(batch),{x,z,width:w,depth:d,height:h,ink:c}=f;
  switch(f.kind){
+ case 'loading-dock':
+   b(c,x,h/2,z,w,h,d,0,0,Finish.civicStone);
+   b(0xbda56d,x,h+.02,z+d/2-.13,w-.16,.055,.21,0,0,Finish.roadPaint);
+   for(const side of [-1,1])b(0x404b48,x+side*w*.31,h*.52,z+d/2,.56,h*.69,.12,0,0,Finish.steel);
+   break;
+ case 'lodging-stairs':{
+   const part=partsAt(b,x,z),count=18;
+   for(let i=0;i<count;i++)part(0,d/2-(i+.5)*d/count,w,d/count+.03,0,(i+1)*h/count,c,Finish.weatherboard);
+   for(const side of [-1,1]){
+     for(let i=0;i<=count;i+=3){
+       const y=Math.min(h,(i+1)*h/count);
+       part(side*w*.47,d/2-i*d/count,.10,.12,y,y+.91,0x687a73,Finish.steel);
+     }
+     member(part,[side*w*.47,1.14,d/2],[side*w*.47,h+.91,-d/2],.13,.13,[0x76897e,Finish.steel]);
+   }
+   break;
+ }
+ case 'trestle':
+   for(const a of [-1,1])for(const e of [-1,1]){
+     const px=x+a*w*.43,pz=z+e*d*.43;
+     b(0xa2987e,px,.16,pz,.67,.32,.67,0,0,Finish.civicStone);
+     b(c,px,h/2,pz,.37,h,.37,0,0,Finish.steel);
+   }
+   for(const side of [-1,1])b(c,x,h-.23,z+side*d*.43,w+.45,.36,.41,0,0,Finish.steel);
+   b(c,x,h-.04,z,w+.45,.2,d+.18,0,0,Finish.steel);break;
  case 'market-stall':
    b(c,x,h*.51,z,w*.96,h*.92,d*.93,0,0,Finish.weatherboard);
    b(0x565b4e,x,h,z,w,.13,d,0,0,Finish.steel);break;
@@ -65,7 +144,7 @@ export function dressFixture(batch:CityBatch,f:Fixture,plate:(text:string,x:numb
  case 'beach':b(c,x,-.12,z,w,.26,d+.04,0,0,Finish.setts);break;
  case 'tide':b(c,x,.008,z,w,.08,d+.04);for(let i=0;i<4;i++)b(0x8aa4a0,x-w*.37+i*1.2,.056,z-7+i*4,.17,.05,2.3);break;
  case 'jetty':b(c,x,-.02,z,w,.38,d,0,0,Finish.weatherboard);for(let dz=-d/2+2;dz<d/2;dz+=7)for(const side of [-1,1])b(0x615e52,x+side*w*.48,.4,z+dz,.47,1.05,.47);break;
- case 'boat':b(0x485a60,x,.54,z,w,1.2,d,0,0,Finish.steel,[.7,.83,0,0]);b(c,x,1.35,z,w*.82,.42,d*.84);b(0xe1d4b5,x,2.64,z+d*.19,w*.65,2.5,d*.26,0,0,Finish.weatherboard);b(0x526e70,x,4,z+d*.19,w*.72,.36,d*.29);b(0x716a59,x,4.2,z-d*.2,.23,5.8,.23);break;
+ case 'boat':fishingBoat(batch,f);break;
  case 'crate':b(c,x,h/2,z,w,h,d,0,0,Finish.weatherboard);for(const k of [-1,1])b(0x93856b,x+k*w*.37,h+.05,z,.23,.08,d);break;
  case 'arch':for(const k of [-1,1]){b(c,x,h*.39,z+k*d*.45,w,h*.78,2.2,0,0,Finish.brick);for(let i=0;i<3;i++)b(c,x,h*(.76+i*.07),z+k*d*(.4-i*.08),w,h*.1, d*.19,0,0,Finish.brick);}b(0x796759,x,h,z,w+.6,.8,d+5.9);for(const k of [-1,1])b(0x535953,x+k*1.22,h+.52,z,.18,.25,d+5.9);break;
  case 'tram':b(0x484a42,x,.55,z,w-1,.8,d-1);b(c,x,1.4,z,w,1.46,d);b(0xb3b4a0,x,2.47,z,w-.1,.9,d-.44,0,0,Finish.sash);b(0x8f826d,x,h,z,w+.19,.3,d+.13);break;

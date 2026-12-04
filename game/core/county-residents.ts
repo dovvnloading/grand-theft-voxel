@@ -9,6 +9,8 @@ import { clearFootSegment } from './foot-navigation';
 import { stoppedForPassengers } from './county-vehicles';
 import { pointVehicleContact } from './vehicle-footprint';
 import { WORKS_CURB } from '../regions/transit';
+import { charterClosingAge, chapterNumber } from '../regions/chapter';
+import { EXCHANGE_PAVEMENT, FOUNDERS_PAVEMENT, strandShop } from '../regions/coast-and-charter';
 import type { GameState, Vec2, WorldDefinition } from './types';
 
 type Pose=SidewalkActivity['settled'];
@@ -46,7 +48,7 @@ export const COUNTY_REGULARS:readonly Regular[]=[
   regular('hay-hand','gardener',0x8f774c,0xa07962,stop(1191,15,'work',12),stop(1201,17,'walk',6)),
 ];
 const regionalJobs=REGIONS.flatMap(region=>region.lots.filter(l=>l.sign||l.variant%7===0).map(l=>{
-  const front=l.z+l.front*(l.depth/2+3.1),reach=Math.max(1.5,Math.min(6,l.width*.36));
+  const front=l.z+l.front*(l.depth/2+(strandShop(l)?4.7:3.1)),reach=Math.max(1.5,Math.min(6,l.width*.36));
   const role:CivilianRole=l.form==='mill'||l.form==='ice'?'stevedore':l.form==='pump'||l.form==='depot'?'mechanic':l.form==='hospital'?'clerk':l.form==='market'?'shopper':l.form==='barn'?'gardener':'regular';
   const a=stop(l.x-reach,front,role==='mechanic'?'kneel':'work',7,1,-l.front),b=stop(l.x+reach,front,role==='shopper'?'read':'rest',6,-1,-l.front);
   return regular('region-'+l.id,role,[0x697d83,0xa97954,0x987c75,0x706d82][l.variant%4],[0xc29476,0xa77b5b,0x886451][l.variant%3],a,b);
@@ -55,7 +57,14 @@ const clockhouseCrew=[
   regular('clockhouse-fitter','mechanic',0x986e4d,0x9c765c,stop(381,-971.65,'rest',18),stop(383,-972.2,'talk',12)),
   regular('clockhouse-patternmaker','stevedore',0x526c71,0xc89772,stop(376,-971.65,'work',16),stop(378,-971.8,'rest',14)),
 ];
-const duties=new Map([...COUNTY_REGULARS,...regionalJobs,...clockhouseCrew].map(job=>[job.id,job]));
+const supperGuests=[
+  {door:{x:892,z:-2131.95},departure:4,
+    job:regular('charter-machinist','mechanic',0x596f72,0xb58c6f,stop(884.7,-2126.35,'rest',20),stop(883.5,-2125.7,'listen',14))},
+  {door:{x:892.8,z:-2131.95},departure:8,
+    job:regular('charter-delegate','clerk',0x976863,0x916d52,stop(886.1,-2126.4,'talk',16),stop(887.4,-2126.0,'rest',15))},
+];
+const shiftWorkers=[...clockhouseCrew,...supperGuests.map(g=>g.job)];
+const duties=new Map([...COUNTY_REGULARS,...regionalJobs,...shiftWorkers].map(job=>[job.id,job]));
 const regionalCrowds=new WeakMap<GameState['county'],{base:CrowdPedestrian[];at:Vec2;locals:Map<string,CrowdPedestrian>}>();
 const drained=stop(1424,-520,'read',12,0,-1);
 const distance=(a:Vec2,b:Vec2)=>Math.hypot(a.x-b.x,a.z-b.z);
@@ -88,6 +97,30 @@ function unloadWorksCoach(s:GameState,world:WorldDefinition,locals:Map<string,Cr
   ped.generation=s.street.history.lives[ped.id]??0;
   countyDuty(ped,s,world,s.time);locals.set(ped.id,ped);s.crowd.push(ped);
 }
+function charterEvening(s:GameState,world:WorldDefinition,locals:Map<string,CrowdPedestrian>){
+  const q=s.regional;
+  if(!q||chapterNumber(q)<25)return;
+  const atMarket=distance(s.player,FOUNDERS_PAVEMENT)<52;
+  if(q.beat!=='done'&&q.charterClosingAt===undefined&&(atMarket||distance(s.player,EXCHANGE_PAVEMENT)<52)){
+    q.charterClosingAt=s.time;
+    // Returning to the last story checkpoint must not restart a closing shift. Keep its saved pose and haul.
+    if(s.checkpoint.regional&&chapterNumber(s.checkpoint.regional)>=25)s.checkpoint.regional.charterClosingAt=s.time;
+  }
+  if(!atMarket)return;
+  const age=charterClosingAge(q,s.time);
+  for(const [i,{door,departure,job}] of supperGuests.entries()){
+    if(age<departure||locals.has(job.id)||s.crowd.length>=CROWD_LIMIT)continue;
+    const ped=spawnLocal(job,regionalJobs.length+clockhouseCrew.length+i,s.time);
+    const curb=job.stops[0],length=distance(door,curb),t=Math.min(1,(age-departure)*ped.walkSpeed/length);
+    const origin={x:door.x+(curb.x-door.x)*t,z:door.z+(curb.z-door.z)*t};
+    if(!clearFootSegment(origin,curb,world,.48)||distance(origin,s.player)<1.1||
+      s.vehicles.some(v=>pointVehicleContact(origin,.48,v))||s.crowd.some(p=>distance(p,origin)<.95))continue;
+    const heading=Math.atan2(curb.x-door.x,door.z-curb.z);
+    Object.assign(ped,origin,{heading,previous:{...origin,heading}});
+    ped.generation=s.street.history.lives[ped.id]??0;
+    countyDuty(ped,s,world,s.time);locals.set(job.id,ped);s.crowd.push(ped);
+  }
+}
 /** Restore the exact city residents on the way back. Both banks share the ordinary crowd and its rendering budget. */
 export function streamCountyResidents(s:GameState,world?:WorldDefinition) {
   let memory=regionalCrowds.get(s.county);const region=regionAt(s.player);
@@ -95,11 +128,12 @@ export function streamCountyResidents(s:GameState,world?:WorldDefinition) {
     if(!memory){memory={base:s.crowd,at:{x:Infinity,z:Infinity},locals:new Map()};regionalCrowds.set(s.county,memory);}
     if(distance(memory.at,s.player)>=32){
       memory.at={x:s.player.x,z:s.player.z};
-      const jobs=[...regionalJobs,...clockhouseCrew.filter(job=>memory!.locals.has(job.id))];
+      const jobs=[...regionalJobs,...shiftWorkers.filter(job=>memory!.locals.has(job.id))];
       const nearby=jobs.filter(j=>distance(s.player,j.stops[0])<145).sort((a,b)=>distance(a.stops[0],s.player)-distance(b.stops[0],s.player)).slice(0,CROWD_LIMIT);
       s.crowd=nearby.map(job=>{let ped=memory!.locals.get(job.id);if(!ped){ped=spawnLocal(job,regionalJobs.indexOf(job),s.time);ped.generation=s.street.history.lives[ped.id]??0;memory!.locals.set(ped.id,ped);}return ped;});
     }
     if(world && region.id==='northbank' && distance(s.player,WORKS_CURB)<95)unloadWorksCoach(s,world,memory.locals);
+    if(world && region.id==='charter')charterEvening(s,world,memory.locals);
     return;
   }
   if(memory){s.crowd=memory.base;regionalCrowds.delete(s.county);}

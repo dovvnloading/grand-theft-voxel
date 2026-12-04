@@ -26,8 +26,10 @@ const stops:[string,Beat,number,number,number,number?][]=[
  ['Company Row · morning bus','confession',1380,-1056.7,Math.PI/2,schoolArrival(0)],
  ['District School · gate turnout','confession',1495,-1624.8,Math.PI/2,schoolArrival(1)],
  ['Clay Cut · bus depot','confession',1328,-1117,0],['Drain Board Row · pump bench','confession',1027,-1376,0],['Netmarket · ice works','baird',1822,372,0],
+ ['Netmarket · ice berth','baird',1848,354,0],['Palace Strand · weekly rooms','baird',1760,704,0],
  ['Cannery Causeway · coastal return','wet',1662,181,0],['Exchange · Works ramp','venue',552,-1815,0],
  ['Exchange · Ridge ramp','venue',1100,-1754,0],['Founders Market · viaduct','venue',868,-2072,0],['Exhibition · goods in','venue',1201,-2705,0],
+ ['Charter Exchange · closing time','venue',1044,-2465,0],['Founders Market · union supper','cases',900,-2121,0],
  ['Freight Exchange · both M17 threads open','copy',358,-320,0]];
 const select=document.querySelector('select')!;stops.forEach(([name],i)=>select.add(new Option(name,String(i))));
 document.querySelector('button')!.onclick=()=>{
@@ -35,7 +37,8 @@ document.querySelector('button')!.onclick=()=>{
  if(time!==undefined)s.time=time;
  Object.assign(s.retaliation!,{stage:'done',lane:'wide',gate:'south',share:'wages',handedBack:true});s.rewardLedger.push('m11_pay');
  s.highWater={...freshHighWater(),beat:'done',answer:'challenged'};
- const late=beat!=='copy',family=beat==='home',r=s.regional=freshRegional(); Object.assign(r,{beat,copies:late,sale:late?'shutter':null,saleStarted:late,denny:['baird','wet','venue'].includes(beat)?'spared':null,tenants:['baird','wet','venue'].includes(beat)?'public':null,pass:beat==='venue'?'service':null});
+ const late=beat!=='copy',family=beat==='home',charter=beat==='venue'||beat==='cases',coast=beat==='baird'||beat==='wet'||charter;
+ const r=s.regional=freshRegional();Object.assign(r,{beat,copies:late,sale:late?'shutter':null,saleStarted:late,denny:coast?'spared':null,tenants:coast?'public':null,pass:charter?'service':null});
  s.county.announced=late;s.county.visited=late;s.county.east=late&&x>=724;
  const car=s.vehicles.find(v=>v.id==='starter')!;
  Object.assign(car,{x,z,heading,driver:'player'});Object.assign(car.previous,{x,z,heading});

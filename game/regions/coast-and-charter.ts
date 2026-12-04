@@ -1,4 +1,4 @@
-import { at, district, fillBlocks, grid, lot, rect, road, type Region } from './atlas';
+import { at, district, fillBlocks, grid, lot, rect, road, type Lot, type Region } from './atlas';
 
 const shoreX=[938,1052,1170,1300,1436,1570,1690,1784];
 const shoreZ=[258,372,474,594,706,824,944];
@@ -37,3 +37,11 @@ fillBlocks(charter,charterX,charterZ);
 export const MARKET_DOOR=at(-262,-1521), MARKET_LOADING=at(-280,-1489);
 export const CLAY_DOOR=at(1328,-1122), ICE_DOOR=at(1822,365);
 export const EXHIBITION_GUEST=at(1183,-2833),EXHIBITION_GOODS=at(1201,-2719);
+export const EXCHANGE_PAVEMENT=at(1044,-2468),FOUNDERS_PAVEMENT=at(900,-2127);
+export const ICE_CHUTE={outlet:at(1843,343),hold:at(1868,343),trestleX:1853};
+export const strandShop=(l:Lot)=>l.form==='arcade'&&l.district==='Palace Strand';
+export function strandBooths(l:Lot){
+ const count=Math.max(2,Math.floor(l.width/6.7)),pitch=(l.width-1.7)/count;
+ return Array.from({length:count},(_,i)=>({x:l.x-l.width/2+.85+(i+.5)*pitch,
+   z:l.z+l.front*(l.depth/2+1.74),width:pitch-.46,depth:3.28}));
+}

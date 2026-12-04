@@ -58,6 +58,11 @@ export type Beat=keyof typeof STEPS;
 export interface RegionalProgress {
  beat:Beat|'done'; copies:boolean; sale:'shutter'|'van'|null; saleStarted:boolean; denny:'spared'|'killed'|null;
  tenants:'public'|'quiet'|null; pass:'invited'|'service'|null; cargo:string|null; ride:string|null; transport?:VehicleSnapshot; buyerSeconds?:number;
+ charterClosingAt?:number;
+}
+/** Old saves made after Founders' Night are already past the office closing shift. */
+export function charterClosingAge(q:RegionalProgress|undefined,time:number){
+ return q?.charterClosingAt===undefined?(q?.beat==='done'?Infinity:0):Math.max(0,time-q.charterClosingAt);
 }
 export function freshRegional():RegionalProgress {return {beat:'copy',copies:false,sale:null,saleStarted:false,denny:null,tenants:null,pass:null,cargo:null,ride:null};}
 export function chapterNumber(q?:RegionalProgress){return q?.beat==='done'?26:q?Number(STEPS[q.beat].mission.slice(1)):17;}

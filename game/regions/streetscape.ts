@@ -1,6 +1,7 @@
 import { at, gap, project, type RegionId, type Region } from './atlas';
+import { ICE_CHUTE, strandBooths, strandShop } from './coast-and-charter';
 import type { Collider } from '../core/types';
-export type FixtureKind='wall'|'tree'|'crate'|'boiler'|'canopy'|'shelter'|'pen'|'pumpjack'|'jetty'|'boat'|'clock'|'arch'|'kiosk'|'tram'|'field'|'beach'|'tide'|'hedge'|'steps'|'apron'|'bench'|'fence'|'trolley'|'stream'|'parcel'|'board'|'clothesline'|'oil-tank'|'mailbox'|'schoolyard'|'flagpole'|'market-stall';
+export type FixtureKind='wall'|'tree'|'crate'|'boiler'|'canopy'|'shelter'|'pen'|'pumpjack'|'jetty'|'boat'|'clock'|'arch'|'kiosk'|'tram'|'field'|'beach'|'tide'|'hedge'|'steps'|'apron'|'bench'|'fence'|'trolley'|'stream'|'parcel'|'board'|'clothesline'|'oil-tank'|'mailbox'|'schoolyard'|'flagpole'|'market-stall'|'trestle'|'lodging-stairs'|'loading-dock';
 export interface Fixture extends Collider {region:RegionId;kind:FixtureKind;ink:number;solid:boolean;caption?:string}
 const items:Fixture[]=[];
 function add(region:RegionId,kind:FixtureKind,x:number,z:number,width:number,depth:number,height:number,ink:number,solid:boolean,caption?:string){
@@ -69,6 +70,11 @@ add('northbank','board',389,-942,10.8,1.6,4.8,0x6c685c,false);
 add('upper','board',1337,-1175,10.8,1.6,4.8,0x6c685c,false);
 add('saltmere','board',1845,378,10.8,1.6,4.8,0x6c685c,false);
 add('charter','board',886,-2051,10.8,1.6,4.8,0x6c685c,false);
+add('charter','bench',881.2,-2127.3,3.55,.8,.94,0x708078,true);
+add('charter','market-stall',924.6,-2130.9,5.3,1.65,1.0,0x80664c,true);
+add('saltmere','trestle',ICE_CHUTE.trestleX,ICE_CHUTE.outlet.z,2.6,3.7,5.8,0x737c73,false);
+add('saltmere','lodging-stairs',1742.8,687.5,1.8,10.5,5.0,0x9a8b75,true);
+add('charter','loading-dock',914.50,-2131.79,4.4,2.5,.56,0x9c9787,true);
 export function reserveStreetFrontage(region:Region){
  const furniture=items.filter(f=>f.region===region.id&&['boiler','arch','shelter','kiosk','canopy','board','tram','market-stall'].includes(f.kind));
  region.lots=region.lots.filter(l=>l.sign||!/^\w+-\d+-/.test(l.id)||!furniture.some(f=>Math.abs(l.x-f.x)<(l.width+f.width)/2+1&&Math.abs(l.z-f.z)<(l.depth+f.depth)/2+1));
@@ -99,6 +105,9 @@ export function fixtures(region:Region):Fixture[]{
 function plantDistrict(region:Region){
   const margin=(x:number,z:number,r:number)=>region.roads.every(road=>road.nodes.slice(1).every((b,i)=>gap(at(x,z),project(at(x,z),road.nodes[i],b))>road.width/2+r))
     &&region.lots.every(l=>Math.abs(x-l.x)>l.width/2+r||Math.abs(z-l.z)>l.depth/2+r);
+  if(region.id==='saltmere')for(const l of region.lots.filter(strandShop)){
+    for(const counter of strandBooths(l))add('saltmere','market-stall',counter.x,counter.z,counter.width,counter.depth,.94,0x7c7768,true);
+  }
   if(region.id==='upper'){
     for(const house of region.lots.filter(l=>/^upper-(clay|company)\d+$/.test(l.id))){
       const {x,z,variant}=house;
@@ -132,6 +141,7 @@ export function fixtureBodies(f:Fixture):Collider[]{
  if(f.solid)return [f.kind==='tide'?{...f,height:.6}:f];
  const post=(x:number,z:number,t=.42,h=f.height):Collider=>({id:f.id+'-'+x+'-'+z,x,z,width:t,depth:t,height:h});
  if(f.kind==='board')return [-1,1].map(s=>post(f.x+s*f.width*.34,f.z,.4));
+ if(f.kind==='trestle')return [-1,1].flatMap(a=>[-1,1].map(b=>post(f.x+a*f.width*.43,f.z+b*f.depth*.43,.47)));
  if(f.kind==='clothesline')return [-1,1].map(s=>post(f.x+s*f.width*.48,f.z,.14));
  if(f.kind==='schoolyard')return [-1,1].map(s=>post(f.x,f.z+s*(f.depth/2-.7),.22));
  if(f.kind==='arch')return [-1,1].map(s=>({...post(f.x,f.z+s*f.depth*.45,2.2),width:f.width}));

@@ -653,6 +653,10 @@ export function decodeSave(raw: string, world: WorldDefinition) {
     if(typeof v!=='string'||v!=='done'&&!Object.hasOwn(STEPS,v))fail('Unknown regional checkpoint.');
     const choice=<T extends string>(value:unknown,options:readonly T[]):T|null=>value===null?null:options.includes(value as T)?value as T:fail('Invalid regional decision.');
     regional={beat:v as RegionalProgress['beat'],copies:boolean(q.copies,'Evidence copies'),saleStarted:boolean(q.saleStarted,'Freight shutter'),sale:choice(q.sale,['van','shutter']),denny:choice(q.denny,['spared','killed']),tenants:choice(q.tenants,['public','quiet']),pass:choice(q.pass,['invited','service']),ride:q.ride===null?null:validId(q.ride)?q.ride as string:fail('Invalid regional transport.'),cargo:choice(q.cargo,['Market family','Clinic tenants','Baird','Sonny DeWitt','Exhibition cases']),...(q.buyerSeconds===undefined?{}:{buyerSeconds:number(q.buyerSeconds,'Buyer journey',0,30)})};
+    if(q.charterClosingAt!==undefined){
+      if(chapterNumber(regional)<25)fail('Charter closing shift precedes the city opening.');
+      regional.charterClosingAt=number(q.charterClosingAt,'Charter closing shift',0,time);
+    }
     if(chapterNumber(regional)>17&&(!regional.copies||!regional.sale)||regional.sale&&!regional.saleStarted)fail('Incomplete freight and evidence handoff.');
     if(object(cp.highWater,'High Water').beat!=='done')fail('Regional work precedes High Water.');
   }
