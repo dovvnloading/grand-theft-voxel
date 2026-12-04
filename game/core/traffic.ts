@@ -1,6 +1,7 @@
 import { clearIndexedRouteSegment, worldCollisionIndex } from '../navigation';
 import { vehicleSpec } from '../vehicle-catalog';
 import { countyCruiseSpeed } from './county-vehicles';
+import { regionalRouteAllowed } from './regional-traffic';
 import { streetLineOfSight, hearsAt } from './street-senses';
 import { distanceToVehicle } from './vehicle-footprint';
 import { ensureTrafficDriver, isAmbientTrafficDriver, provokeTrafficDriver, requestTrafficHorn, tickTrafficTemper } from './traffic-personality';
@@ -102,6 +103,7 @@ function varyCircuit(s: GameState, car: VehicleState, w: WorldDefinition, memory
   const z = zs[Math.min(zs.length - 1, phase % 7 === 0 ? 2 : phase % 4 === 0 ? 1 : 0)] - 3;
   if (x === b.x && z === c.z) return;
   const route = [{ ...a }, { x, z: a.z }, { x, z }, { x: a.x, z }];
+  if (!regionalRouteAllowed(car.modelId, route)) return;
   const index = worldCollisionIndex(w), clearance = vehicleSpec(car).width / 2 + .35;
   if (!route.every((p, i) => clearIndexedRouteSegment(p, route[(i + 1) % 4], w, index, clearance))) return;
   car.route = route; memory.source = route; memory.path = buildTrafficPath(car, route, true, w); memory.cursor = undefined;

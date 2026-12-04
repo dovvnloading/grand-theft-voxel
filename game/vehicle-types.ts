@@ -5,11 +5,13 @@ import type { VehicleKind, VehicleSpec } from './core/types';
 export type VehicleBody = 'hatchback' | 'sedan' | 'wagon' | 'coupe' | 'fastback' | 'convertible'
   | 'pickup' | 'suv' | 'van' | 'box-truck' | 'flatbed' | 'tanker' | 'bus' | 'minibus'
   | 'motorcycle' | 'scooter' | 'tow-truck' | 'garbage-truck' | 'fire-engine' | 'ambulance'
-  | 'armored' | 'apc' | 'tank' | 'buggy' | 'tractor' | 'forklift' | 'loader' | 'monster' | 'limousine';
+  | 'armored' | 'apc' | 'tank' | 'buggy' | 'tractor' | 'combine' | 'forklift' | 'loader' | 'monster' | 'limousine';
 export type VehicleCategory = 'compact' | 'sedan' | 'estate' | 'coupe' | 'sports' | 'offroad'
   | 'pickup' | 'van' | 'motorcycle' | 'taxi' | 'commercial' | 'transit' | 'utility'
   | 'police' | 'fire' | 'medical' | 'rescue' | 'tactical' | 'military' | 'mission' | 'event';
 export type EmergencyService = 'police' | 'fire' | 'medical' | 'rescue' | 'tactical' | 'military';
+/** Regional traffic is deliberately opt-in, including the county's different road duties. */
+export type VehicleTrafficZone = CityDistrictId | 'bellwether-farms' | 'bellwether-roads' | 'bellwether-village';
 export interface VehicleVisual {
   body: VehicleBody;
   /** Overall roof height in metres, before removable equipment. */
@@ -23,11 +25,13 @@ export interface VehicleVisual {
   lightbar: 'none' | 'red-blue' | 'red' | 'amber';
 }
 export interface VehicleAvailability {
-  /** Zero explicitly excludes a model from this ambient pool. */
+  /** Legacy ambient weights. Regional models instead require an explicitly named local pool. */
   trafficWeight: number;
   parkedWeight: number;
   /** Per-district multipliers; omitted districts use one. Zero excludes that district. */
   districts: Partial<Record<CityDistrictId, number>>;
+  /** Absolute local weights. Unlisted zones, and requests without a zone, fail closed. */
+  regional?: Partial<Record<VehicleTrafficZone, { traffic: number; parked: number }>>;
   missions: readonly string[];
   events: readonly string[];
   emergency?: { service: EmergencyService; minTier: number; maxTier: number };
@@ -46,6 +50,6 @@ export interface VehicleDefinition {
   availability: VehicleAvailability;
 }
 export type VehicleSpawnContext =
-  | { source: 'traffic' | 'parked'; district?: CityDistrictId }
+  | { source: 'traffic' | 'parked'; district?: CityDistrictId; zone?: VehicleTrafficZone }
   | { source: 'mission' | 'event'; tag: string }
   | { source: 'emergency'; service: EmergencyService; tier: number };

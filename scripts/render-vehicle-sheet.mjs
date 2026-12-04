@@ -64,7 +64,7 @@ function rasterize(faces, scale, minX, maxX, minY, maxY) {
 }
 const svg = [
   `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}">`,
-  '<title>LOW WATER vehicle fleet: 29 body families</title>',
+  `<title>LOW WATER vehicle fleet: ${representatives.length} body families</title>`,
   '<desc>Offline orthographic projections of production vehicle meshes, one representative per body family. This is geometry evidence, not a gameplay screenshot.</desc>',
   `<rect width="${width}" height="${height}" fill="#101e22"/>`,
   '<style>text{font-family:Arial,Helvetica,sans-serif}.over{font-size:12px;letter-spacing:2px;fill:#b8a272}.title{font-size:36px;font-weight:700;fill:#e8e5d2}.sub{font-size:14px;fill:#9cb2ae}.name{font-size:16px;font-weight:700;fill:#e1e4d5}.body{font-size:11px;letter-spacing:1px;fill:#8da9a3}.badge{font-size:9px;letter-spacing:.8px}.stats{font-size:11px;fill:#a7b7b0}</style>',
@@ -111,17 +111,18 @@ for (const [index, definition] of representatives.entries()) {
   const scale = Math.min(265 / (maxX - minX), 145 / (maxY - minY), 39);
   const x = margin + index % columns * tileW, y = header + Math.floor(index / columns) * tileH;
   const centerX = x + tileW / 2, centerY = y + 102;
-  const ambient = definition.availability.trafficWeight > 0 || definition.availability.parkedWeight > 0;
+  const regional = Object.values(definition.availability.regional ?? {}).some(weights => weights.traffic > 0 || weights.parked > 0);
+  const ambient = regional || definition.availability.trafficWeight > 0 || definition.availability.parkedWeight > 0;
   svg.push(`<rect x="${x + 5}" y="${y + 5}" width="${tileW - 10}" height="${tileH - 10}" rx="8" fill="#172b2e" stroke="#294043"/>`);
   svg.push(`<text x="${x + 20}" y="${y + 27}" class="body">${escape(definition.visual.body.toUpperCase().replaceAll('-', ' '))}</text>`);
   svg.push(`<ellipse cx="${centerX}" cy="${y + 160}" rx="${Math.min(118, (maxX - minX) * scale * .39)}" ry="14" fill="#0b181b" opacity=".7"/>`);
   svg.push(`<image x="${centerX - 150}" y="${centerY - 82.5}" width="300" height="165" href="data:image/png;base64,${rasterize(faces, scale, minX, maxX, minY, maxY)}"/>`);
   svg.push(`<text x="${x + 20}" y="${y + 202}" class="name">${escape(definition.name)}</text>`);
   svg.push(`<text x="${x + 20}" y="${y + 222}" class="stats">${definition.spec.length.toFixed(2)} × ${definition.spec.width.toFixed(2)} m · ${Math.round(definition.spec.topSpeed * 3.6)} km/h · ${definition.seats} seats</text>`);
-  svg.push(`<text x="${x + 20}" y="${y + 240}" class="badge" fill="${ambient ? '#80bda5' : '#d4b16c'}">${ambient ? 'CIVILIAN POOL' : 'RESERVED / AUTHORED ACCESS'}</text>`);
+  svg.push(`<text x="${x + 20}" y="${y + 240}" class="badge" fill="${ambient ? '#80bda5' : '#d4b16c'}">${regional ? 'REGIONAL TRAFFIC' : ambient ? 'CIVILIAN POOL' : 'RESERVED / AUTHORED ACCESS'}</text>`);
   disposeModel(mesh);
 }
-svg.push(`<text x="${margin}" y="${height - 24}" class="sub">Scale fitted per tile. Vehicle equipment is visual; spawn eligibility and driving specifications come from the live catalogue.</text></svg>`);
+svg.push(`<text x="${margin}" y="${height - 24}" class="sub">Scale fitted per tile. Regional availability, handling and working machinery use the production catalogue and simulation.</text></svg>`);
 mkdirSync(new URL('../docs/screenshots/', import.meta.url), { recursive: true });
 writeFileSync(new URL('../docs/screenshots/vehicle-fleet.svg', import.meta.url), svg.join('\n') + '\n');
 console.log(`Rendered ${representatives.length} production body families to docs/screenshots/vehicle-fleet.svg`);

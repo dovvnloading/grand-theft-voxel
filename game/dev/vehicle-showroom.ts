@@ -1,6 +1,6 @@
 /** Development-only inspector. Deliberately absent from the production HTML entry. */
 import * as THREE from 'three';
-import { VEHICLE_CATALOG, canSpawnVehicle, vehicleDefinition, type VehicleDefinition } from '../vehicle-catalog';
+import { VEHICLE_CATALOG, canSpawnVehicle, vehicleDefinition, type VehicleDefinition, type VehicleTrafficZone } from '../vehicle-catalog';
 import { CITY_DISTRICTS } from '../city-content';
 import { createVehicleMesh, disposeModel, poseVehicle } from '../render/models';
 import { civilianPaint, stableHash } from '../vehicle-paint';
@@ -16,7 +16,7 @@ if (!import.meta.env.DEV) {
 function startShowroom(): void {
   app.innerHTML = `
     <header class="topbar">
-      <div class="brand"><span class="monogram">LW</span><div><strong>LOW WATER / FLEET ARCHIVE</strong><small>VESPER BAY · ORIGINAL VEHICLES · 1998</small></div></div>
+      <div class="brand"><span class="monogram">LW</span><div><strong>LOW WATER / FLEET ARCHIVE</strong><small>VESPER BAY & BELLWETHER COUNTY · 1998</small></div></div>
       <div class="top-links"><span class="dev-tag">DEVELOPMENT REVIEW</span><a href="../">Back to game</a></div>
     </header>
     <div class="workspace">
@@ -25,7 +25,7 @@ function startShowroom(): void {
         <div class="filters">
           <label class="field">Search the catalogue<input id="search" type="search" placeholder="Name, model ID, body or tag…" autocomplete="off" /></label>
           <label class="field">Category<select id="category"><option value="">All categories</option></select></label>
-          <label class="field">Availability<select id="access"><option value="">All availability</option><option value="traffic">Ambient traffic</option><option value="parked">Ambient parking</option><option value="reserved">Reserved only</option><option value="mission">Mission pool</option><option value="event">Event pool</option><option value="emergency">Emergency response</option></select></label>
+          <label class="field">Availability<select id="access"><option value="">All availability</option><option value="traffic">Moving traffic</option><option value="parked">Parking eligibility</option><option value="regional">Regional fleet</option><option value="reserved">Reserved only</option><option value="mission">Mission pool</option><option value="event">Event pool</option><option value="emergency">Emergency response</option></select></label>
         </div>
         <p class="result-count" id="result-count" aria-live="polite"></p>
         <nav class="model-nav" aria-label="Vehicle models"><ul id="model-list"></ul><p class="no-results" id="no-results" hidden>No matching vehicles. Try a different search or availability filter.</p></nav>
@@ -50,7 +50,7 @@ function startShowroom(): void {
         <section class="details" id="details">
           <div><h2>Vehicle specification</h2><dl class="specs" id="specs"></dl><p class="details-note">Handling uses the game's arcade simulation units. Mass is relative to the baseline compact; resistance scales collision damage. Height describes the body before rooftop equipment.</p></div>
           <div><h2>Placement & availability</h2><div class="availability-badges" id="badges"></div><p class="access-note" id="access-note"></p><dl class="pools" id="pools"></dl>
-            <table class="districts"><caption class="eyebrow">Ambient pool weights by district</caption><thead><tr><th scope="col">District</th><th scope="col">Traffic</th><th scope="col">Parked</th></tr></thead><tbody id="districts"></tbody></table>
+            <table class="districts"><caption class="eyebrow">Traffic and parking eligibility by area</caption><thead><tr><th scope="col">Area</th><th scope="col">Traffic</th><th scope="col">Parked</th></tr></thead><tbody id="districts"></tbody></table>
             <p class="details-note">Weights are relative within each eligible pool. An em dash means excluded. Current pursuit dispatch requests police tiers 1–2; other response services and reserved tags require an explicit authored request.</p>
           </div>
         </section>
@@ -69,7 +69,10 @@ function startShowroom(): void {
   const title = el<HTMLHeadingElement>('model-title'), subtitle = el<HTMLParagraphElement>('model-subtitle');
   const human = (value: string) => value.split('-').map(word => word[0]?.toUpperCase() + word.slice(1)).join(' ');
   const fmt = (value: number) => Number(value.toFixed(2)).toString();
-  const reserved = (model: VehicleDefinition) => model.availability.trafficWeight === 0 && model.availability.parkedWeight === 0;
+  const eligible = (model: VehicleDefinition, source: 'traffic' | 'parked') => model.availability.regional
+    ? Object.values(model.availability.regional).some(weights => weights[source] > 0)
+    : (source === 'traffic' ? model.availability.trafficWeight : model.availability.parkedWeight) > 0;
+  const reserved = (model: VehicleDefinition) => !eligible(model, 'traffic') && !eligible(model, 'parked');
   const representatives = [...new Set(VEHICLE_CATALOG.map(model => model.visual.body))].map(body => VEHICLE_CATALOG.find(model => model.visual.body === body)!);
   for (const name of [...new Set(VEHICLE_CATALOG.map(model => model.category))].sort()) {
     const option = new Option(human(name), name); category.add(option);
@@ -112,8 +115,9 @@ function startShowroom(): void {
     const needle = search.value.trim().toLowerCase();
     return VEHICLE_CATALOG.filter(model => {
       const a = model.availability;
-      const haystack = [model.id, model.name, model.category, model.visual.body, ...a.missions, ...a.events, a.emergency?.service ?? ''].join(' ').toLowerCase();
-      const allowed = !access.value || access.value === 'traffic' && a.trafficWeight > 0 || access.value === 'parked' && a.parkedWeight > 0
+      const haystack = [model.id, model.name, model.category, model.visual.body, ...Object.keys(a.regional ?? {}), ...a.missions, ...a.events, a.emergency?.service ?? ''].join(' ').toLowerCase();
+      const allowed = !access.value || access.value === 'traffic' && eligible(model, 'traffic') || access.value === 'parked' && eligible(model, 'parked')
+        || access.value === 'regional' && !!a.regional
         || access.value === 'reserved' && reserved(model) || access.value === 'mission' && a.missions.length > 0
         || access.value === 'event' && a.events.length > 0 || access.value === 'emergency' && !!a.emergency;
       return (!needle || haystack.includes(needle)) && (!category.value || model.category === category.value) && allowed;
@@ -138,7 +142,7 @@ function startShowroom(): void {
       const li = document.createElement('li'), button = document.createElement('button'); button.type = 'button'; button.className = 'model-button';
       button.setAttribute('aria-current', String(!sheetMode && model.id === selected?.id));
       const name = document.createElement('strong'); name.textContent = model.name;
-      const meta = document.createElement('small'); meta.textContent = `${human(model.visual.body)} · ${reserved(model) ? 'Reserved' : 'Ambient'}`;
+      const meta = document.createElement('small'); meta.textContent = `${human(model.visual.body)} · ${model.availability.regional ? 'Regional' : reserved(model) ? 'Reserved' : 'Ambient'}`;
       button.append(name, meta); button.addEventListener('click', () => choose(model)); li.append(button); list.append(li);
     }
     previous.disabled = sheetMode || models.length < 2; next.disabled = previous.disabled;
@@ -154,10 +158,13 @@ function startShowroom(): void {
     const specs = el('specs'); specs.replaceChildren();
     for (const [label, value] of values) { const dt = document.createElement('dt'), dd = document.createElement('dd'); dt.textContent = label; dd.textContent = value; const pair = document.createElement('div'); pair.append(dt, dd); specs.append(pair); }
     const badges = el('badges'); badges.replaceChildren();
-    const entries = [a.trafficWeight > 0 ? 'Traffic' : '', a.parkedWeight > 0 ? 'Parked' : '', a.missions.length ? 'Mission' : '', a.events.length ? 'Event' : '', a.emergency ? `${human(a.emergency.service)} response` : ''].filter(Boolean);
+    const entries = [a.regional ? 'Regional fleet' : '', eligible(model, 'traffic') ? 'Traffic' : '', eligible(model, 'parked') ? 'Parking eligible' : '', a.missions.length ? 'Mission' : '', a.events.length ? 'Event' : '', a.emergency ? `${human(a.emergency.service)} response` : ''].filter(Boolean);
     if (reserved(model)) entries.unshift('Reserved only');
     for (const text of entries) { const badge = document.createElement('span'); badge.className = `badge${text === 'Reserved only' ? ' reserved' : ''}`; badge.textContent = text; badges.append(badge); }
-    el('access-note').textContent = reserved(model) ? 'Excluded from all ambient traffic and random curbside parking. An allowed mission, event or response request must explicitly select this vehicle.' : 'Eligible for the ambient pools shown below. District weights control how often it appears; adding models does not raise the active vehicle budget.';
+    el('access-note').textContent = a.regional
+      ? 'Local traffic requires one of the listed areas. Vesper Bay renews district stock offscreen; Bellwether uses farm and road duties with authored parking. Parking weights describe eligibility, not extra curbside spawns.'
+        + (model.id === 'threshing-king' ? ' The cutter engages in occupied forward drive; its front header is lethal. It stops when reversing, empty or wrecked.' : '')
+      : reserved(model) ? 'Excluded from all ambient traffic and random curbside parking. An allowed mission, event or response request must explicitly select this vehicle.' : 'Eligible for the ambient pools shown below. District weights control how often it appears; adding models does not raise the active vehicle budget.';
     const response = a.emergency;
     const tiers = response ? [1, 2, 3, 4, 5].filter(tier => canSpawnVehicle(model.id, { source: 'emergency', service: response.service, tier })) : [];
     const pools: [string, string][] = [['Missions', a.missions.join(' · ') || 'None'], ['Events', a.events.join(' · ') || 'None'],
@@ -165,11 +172,16 @@ function startShowroom(): void {
     el('pools').replaceChildren();
     for (const [label, value] of pools) { const dt = document.createElement('dt'), dd = document.createElement('dd'); dt.textContent = label; dd.textContent = value; el('pools').append(dt, dd); }
     el('districts').replaceChildren();
-    for (const district of CITY_DISTRICTS) {
-      const row = document.createElement('tr'), name = document.createElement('th'); name.scope = 'row'; name.textContent = district.name; row.append(name);
+    const areas: { id: VehicleTrafficZone; name: string }[] = [...CITY_DISTRICTS];
+    if (a.regional) areas.push({ id: 'bellwether-farms', name: 'Bellwether · farms' },
+      { id: 'bellwether-roads', name: 'Bellwether · county roads' }, { id: 'bellwether-village', name: 'Bellwether · village' });
+    for (const area of areas) {
+      const row = document.createElement('tr'), name = document.createElement('th'); name.scope = 'row'; name.textContent = area.name; row.append(name);
       for (const source of ['traffic', 'parked'] as const) {
-        const value = document.createElement('td'); const weight = (source === 'traffic' ? a.trafficWeight : a.parkedWeight) * (a.districts[district.id] ?? 1);
-        value.textContent = canSpawnVehicle(model.id, { source, district: district.id }) ? fmt(weight) : '—'; row.append(value);
+        const district = CITY_DISTRICTS.find(item => item.id === area.id)?.id;
+        const value = document.createElement('td'); const weight = a.regional ? a.regional[area.id]?.[source] ?? 0
+          : (source === 'traffic' ? a.trafficWeight : a.parkedWeight) * (district ? a.districts[district] ?? 1 : 1);
+        value.textContent = canSpawnVehicle(model.id, { source, district, zone: area.id }) ? fmt(weight) : '—'; row.append(value);
       }
       el('districts').append(row);
     }
@@ -205,7 +217,7 @@ function startShowroom(): void {
       renderer?.domElement.setAttribute('aria-label', `Contact sheet of ${representatives.length} voxel vehicle body families`);
     } else if (selected) {
       title.textContent = selected.name; subtitle.textContent = `${selected.id} · ${human(selected.category)} · ${human(selected.visual.body)}`;
-      el('eyebrow').textContent = reserved(selected) ? 'Reserved vehicle record' : 'City fleet record';
+      el('eyebrow').textContent = selected.availability.regional ? 'Regional fleet record' : reserved(selected) ? 'Reserved vehicle record' : 'City fleet record';
       renderer?.domElement.setAttribute('aria-label', `Live voxel model of ${selected.name}. Rotate it using the angle control.`);
       if (renderer) {
         // Street look previews what an ambient city car of this model can look like.
@@ -266,7 +278,8 @@ function startShowroom(): void {
     if (rotate.checked) { yaw = (yaw + dt * .28) % (Math.PI * 2); angle.value = String(Math.round(yaw * 180 / Math.PI)); }
     if (wheels.checked) wheelSpin += dt * 6;
     currentModel.rotation.y = yaw;
-    poseVehicle(currentModel, { steering: wheels.checked ? .35 : 0, wheelSpin, brakeLight: lamps.checked, siren: lamps.checked, driver: occupied.checked ? 'player' : null }, elapsed, steady.checked);
+    poseVehicle(currentModel, { steering: wheels.checked ? .35 : 0, wheelSpin, vx: 0, vz: wheels.checked ? -2 : 0, heading: 0,
+      brakeLight: lamps.checked, siren: lamps.checked, driver: occupied.checked ? 'player' : null }, elapsed, steady.checked);
     frameCamera(selected, Math.max(.1, preview.clientWidth / Math.max(1, preview.clientHeight)));
     renderer.setScissorTest(false); renderer.setViewport(0, 0, preview.clientWidth, preview.clientHeight); renderer.render(scene, camera); dirty = false;
   }

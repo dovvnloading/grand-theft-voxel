@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { CIVILIAN_CAST } from '../civilian-cast';
 import { buskerPulse } from '../busker';
 import { FIXED_STEP } from '../core/simulation';
+import { harvesterIntake } from '../core/farm-machinery';
 import { CROWD_VISIBLE_LIMIT, streetActivity, type CrowdPedestrian } from '../core/crowd';
 import type { GameState, Vec2, ViewBounds } from '../core/types';
 import { belongings, headwear, outerwear, umbrella, type VoxelPart } from './civilian-costume';
@@ -37,7 +38,9 @@ export function createStreetLife(scene: THREE.Scene) {
   };
 
   const gaits = new WeakMap<CrowdPedestrian, { x:number; z:number; time:number; phase:number; weight:number }>();
-  function body(ped: CrowdPedestrian, time: number, alpha: number, rain: number) {
+  function body(ped: CrowdPedestrian, time: number, alpha: number, rain: number, reducedMotion: boolean) {
+    const intake = harvesterIntake(ped, time);
+    if (intake && (intake.progress >= 1 || reducedMotion)) return;
     const outfit = CIVILIAN_CAST[ped.role], activity = streetActivity(ped);
     const panic = ped.mode === 'panic', fallen = ped.mode === 'downed' || ped.mode === 'dead';
     const x = THREE.MathUtils.lerp(ped.previous.x, ped.x, alpha), z = THREE.MathUtils.lerp(ped.previous.z, ped.z, alpha);
@@ -74,7 +77,13 @@ export function createStreetLife(scene: THREE.Scene) {
     const seatOffset = seated * .99, seatHeading = ped.post?.heading ?? heading;
     root.position.set(x - seatOffset * Math.sin(seatHeading), .095 + fall * .28, z + seatOffset * Math.cos(seatHeading));
     root.rotation.set(-fall * 1.53 - (kneel ? .19 : work ? .12 + beat * .045 : panic ? .12 : 0), -heading, fallen ? Math.sin(ped.phase) * fall * .12 : sway, 'YXZ');
-    root.scale.set(ped.build, ped.stature, .94 + ped.build * .06); root.updateMatrix();
+    root.scale.set(ped.build, ped.stature, .94 + ped.build * .06);
+    if (intake) {
+      const p = intake.progress * intake.progress * (3 - 2 * intake.progress);
+      root.position.set(intake.x + intake.dx * p * 1.1, .1 + Math.sin(p * Math.PI) * .18, intake.z + intake.dz * p * 1.1);
+      root.scale.multiplyScalar(1 - p);
+    }
+    root.updateMatrix();
     const crouch = kneel ? .42 : brace ? .29 : work ? .09 : 0;
     const waist = THREE.MathUtils.lerp(.84 + Math.abs(stride) * .05 - crouch, .61 / ped.stature, seated);
     part(0, waist + .30, 0, .66, .70, .42, ped.cloth);
@@ -135,7 +144,7 @@ export function createStreetLife(scene: THREE.Scene) {
   }
   return {
     get population() { return population; },
-    update(state: GameState, _dt: number, focus: Vec2, view: ViewBounds, alpha = 1, rain = 0) {
+    update(state: GameState, _dt: number, focus: Vec2, view: ViewBounds, alpha = 1, rain = 0, reducedMotion = false) {
       const incident = state.street.scene;
       property.visible = incident?.phase === 'dropped' && !!incident.drop;
       if (property.visible && incident?.drop) {
@@ -157,7 +166,7 @@ export function createStreetLife(scene: THREE.Scene) {
         (a.x - focus.x) ** 2 + (a.z - focus.z) ** 2 - (b.x - focus.x) ** 2 - (b.z - focus.z) ** 2);
       const count = Math.min(CROWD_VISIBLE_LIMIT, visible.length), blend = THREE.MathUtils.clamp(alpha, 0, 1);
       const poseTime = state.time + (blend-1)*FIXED_STEP;
-      for (let i = 0; i < count; i++) body(visible[i], poseTime, blend, rain);
+      for (let i = 0; i < count; i++) body(visible[i], poseTime, blend, rain, reducedMotion);
       mesh.count = written;
       if (written && mesh.instanceColor) {
         mesh.instanceMatrix.clearUpdateRanges(); mesh.instanceMatrix.addUpdateRange(0, written * 16);

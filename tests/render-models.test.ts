@@ -184,7 +184,7 @@ test('the complete fleet renders finite geometry within its physical footprint a
     styles.add(definition.visual.body);
     disposeModel(model);
   }
-  assert.equal(styles.size, 29, 'the fleet must exercise all authored body families');
+  assert.equal(styles.size, 30, 'the fleet must exercise all authored body families');
 });
 
 test('two-wheel, multi-axle and tracked running gear moves visible geometry without steering rear wheels', () => {

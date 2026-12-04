@@ -55,6 +55,7 @@ import { isDetailedWeapon, WeaponPresentation } from './weapon-presentation';
 import type { GameEvent, GameState, GameInput, NpcState, Vec2, VehicleState } from '../core/types';
 import { MARR_CAR } from '../m05-content';
 import { activePosition } from '../core/simulation';
+import { harvesterIntake } from '../core/farm-machinery';
 
 interface Pose { x: number; z: number; heading: number }
 interface Particle { position: THREE.Vector3; velocity: THREE.Vector3; life: number; maxLife: number; size: number; color: THREE.Color }
@@ -419,6 +420,7 @@ export class GameRenderer {
       const heading = angleLerp(previous.heading, actor.heading, alpha);
       view.group.position.set(x, 0, z); view.group.visible = !titleMode;
       view.body.visible = !riding && actor.id !== 'rare-k06-ram'; view.body.rotation.y = -heading;
+      view.body.scale.setScalar(1);
       view.gait += dt * (actor.moving ? actor.mode === 'chase' || actor.mode === 'following' ? 13 : 7 : 0);
       poseCharacter(view.body, view.gait, actor.moving ? 1 : 0, actor.mode === 'chase');
       const searching = actor.searchTimer > 0 && (actor.attention?.action === 'scan' || actor.attention?.action === 'investigate');
@@ -454,6 +456,13 @@ export class GameRenderer {
       const healthColor = health < .3 || incidentHostile ? 0xff7860 : officer || responder ? 0x9fc0ef : COMPANION_MARKER;
       view.health.material.color.setHex(statusColor ?? healthColor);
       const downed = actor.mode === 'downed';
+      const intake = harvesterIntake(actor, state.time);
+      if (intake) {
+        const p = intake.progress * intake.progress * (3 - 2 * intake.progress);
+        view.body.visible = !this.reducedMotion && p < 1;
+        view.body.scale.setScalar(1 - p);
+        view.group.position.set(intake.x + intake.dx * p * 1.1, Math.sin(p * Math.PI) * .18, intake.z + intake.dz * p * 1.1);
+      }
       view.status.visible = !state.yard && !downed && !lurking && (!crime || crime.revealed) && (!dockWatch || !!state.retaliation?.alarm);
       view.awareness.visible = guard && actor.awareness > .08 && actor.mode !== 'retreat' && !downed;
       view.awareness.scale.x = Math.max(.001, actor.awareness); view.awareness.position.x = -1.2 + actor.awareness * 1.2;
@@ -900,7 +909,7 @@ export class GameRenderer {
     frameSun(this.sun, this.camera, this.focus, this.surfaceUniforms);
     this.lightNearestStreetLamp(displayedPosition);
     this.vehicleLighting.update(state, this.actors, displayedPosition, countyOpen(state) ? openCountyWorld(WORLD) : WORLD, dt, this.quality, titleMode);
-    this.streetLife.update(state, dt, this.focus, view, alpha, climateLevel(climate, 'rain'));
+    this.streetLife.update(state, dt, this.focus, view, alpha, climateLevel(climate, 'rain'), this.reducedMotion);
     this.activityMarkers.update(state, this.focus, titleMode || !!state.yard);
     this.nightProps.update(state, this.focus, titleMode, this.reducedMotion, dt);
     this.peopleProps.update(state, this.focus, titleMode, this.reducedMotion, dt);

@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { WEAPONS } from '../weapon-catalog';
+import { COUNTY_EDGE, countySurface, isCountyWorld, openCountyWorld } from '../bellwether';
 import { traceShot } from '../core/combat';
 import type { GameEvent, GameState, Vec2, ViewBounds, WorldDefinition } from '../core/types';
 import { withWeaponEffectShape } from './weapon-effect-material';
@@ -139,6 +140,9 @@ export class ViolenceEffects {
   private obstacleStamps: Uint32Array; private querySerial = 0;
 
   constructor(scene: THREE.Scene, private world: WorldDefinition) {
+    // County effects use the same physical extent and facades as county driving.
+    // Access remains controlled by the simulation; presentation must not clip at the city border.
+    this.world = world = openCountyWorld(world);
     this.root.name = 'violence-effects';
     this.obstacleStamps = new Uint32Array(world.obstacles.length);
     // Collision queries touch nearby cells instead of scanning the entire city for every droplet.
@@ -208,6 +212,10 @@ export class ViolenceEffects {
     if (this.options.reducedMotion) this.rocketWakes.clear();
   }
   private floorAt(x: number, z: number): number {
+    if (x > COUNTY_EDGE && isCountyWorld(this.world)) {
+      const surface = countySurface({ x, z });
+      return surface === 'field' ? -.078 : surface === 'gravel' ? .081 : .098;
+    }
     const road = this.world.roads.vertical.some(value => Math.abs(x - value) <= this.world.roads.width / 2)
       || this.world.roads.horizontal.some(value => Math.abs(z - value) <= this.world.roads.width / 2);
     return road ? .091 : .166;
@@ -371,6 +379,24 @@ export class ViolenceEffects {
     if (impact.targetKind === 'world' || impact.targetKind === 'vehicle' || impact.damage <= 0 || this.options.bloodIntensity === 'off') return;
     const full = this.options.bloodIntensity === 'full', severity = clamp(.25 + impact.damage / 100 + impact.strength * .6, .25, 1.75);
     const heading = Math.atan2(dx, dz);
+    if (impact.machinery === 'harvester') {
+      // A low, wide fan follows the feeder. Reuse fixed particle/stain pools and comfort settings.
+      const count = full ? this.options.quality === 'high' ? 34 : 14 : 4;
+      for (let i = 0; i < count; i++) {
+        const lateral = (random() - .5) * 5.4, force = 1.1 + random() * 3;
+        this.addParticle(x, .38 + random() * .52, z, dx * force - dz * lateral,
+          .2 + random() * 1.7, dz * force + dx * lateral,
+          full && i % 5 === 0 ? .14 + random() * .08 : .035 + random() * .055,
+          i % 3 ? 0x961c29 : 0x561820, true);
+      }
+      this.addStain(x, z, full ? 2.2 : .85, heading, .88, true, impact.targetId, undefined, full ? 5 : 7, full ? .55 : .75);
+      if (full) for (let i = 0; i < 5; i++) {
+        const side = (i - 2) * .35, travel = .25 + random() * .6;
+        this.addStain(x + dx * travel - dz * side, z + dz * travel + dx * side,
+          .4 + random() * .3, heading, .9, false, '', undefined, 3, 1.8);
+      }
+      return;
+    }
     this.addStain(x + dx * .15, z + dz * .15, (full ? .7 : .4) + severity * (full ? .45 : .2), heading + Math.PI + (random() - .5) * .35,
       .88 + random() * .2, false, '', undefined, full ? event.id % 2 : 7, full ? 1.05 + severity * .18 : .75);
     const count = Math.ceil((full ? this.options.quality === 'high' ? 15 : 7 : 3) * severity);

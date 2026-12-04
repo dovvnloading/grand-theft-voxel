@@ -53,7 +53,9 @@ Thread an Aster hatchback through traffic, carry a load in a Union Panel, or fee
 
 **Smoke is a warning; fire is a reason to get out.** Critical impacts or incendiary hits can start an engine fire. There is an eight-second escape window before the blast, with a visible dashboard warning. Exit with **E** or controller **Y**, move clear, or use the **extinguisher** from the arsenal. An explosion throws debris, scorches the road, damages nearby vehicles and people, and can ignite another car with its own escape window. Buildings block blast damage. Wrecks burn down into blackened shells. Repair kits and garages restore damage; saved games retain the dents and any fire already in progress. [Vehicle systems and validation](docs/38-vehicle-overhaul.md)
 
-**Vesper Bay runs on 177 original vehicles** across 29 body families: hatchbacks and estates, muscle and sports cars, SUVs and pickups, vans, bikes, scooters, taxis, trucks and buses. Each model has its own speed, grip, braking, mass, damage resistance and seating, and each district favors its own mix. Some rides only seat one—so a fare or a passenger needs a car with room. Police variants, fire engines, ambulances, armored and military vehicles, racing specials and festival rides are reserved for the scenes that call for them; they never appear in ordinary traffic.
+**Vesper Bay and Bellwether County have 187 original vehicles across 30 body families:** 105 models in the original ambient pools, ten additional local models and 72 reserved for authored work and events. Hatchbacks and estates share the roads with muscle and sports cars, SUVs and pickups, vans, bikes, scooters, taxis, trucks and buses. Each model has its own speed, grip, braking, mass, damage resistance and seating. Some rides only seat one, so a fare or a passenger needs a car with room. Police variants, fire engines, ambulances, armored and military vehicles, racing specials and festival rides retain their explicit placement rules.
+
+**The cars change with the neighborhood.** Switchyard's timber flatbeds give way to newer estates in Municipal Core, executive saloons and rarer grand tourers on Crown Hill, and tuned coupes and open sports cars in Blackglass. These local traffic duties refresh away from the camera while keeping acquired vehicles intact. Bellwether adds a farm pickup, open-station and narrow-cab tractors, and the Threshing King combine on a broad working field circuit. The combine has a moving reel and auger and a working front header that can strike pedestrians during occupied forward travel; blood settings still control the presentation. [Local vehicle placement, machinery and critique record](docs/40-regional-vehicles.md).
 
 **A pursuit is about being seen.** Put a building between you and the patrol, break contact, then stay out of sight while the search runs. Reckless collisions can bring police attention even when you aren’t following a story lead.
 
@@ -409,7 +411,7 @@ Open the local address printed by Vite.
 | `npm run build` | Validate types, build the game and package its corresponding source. |
 | `npm run preview` | Serve the production build locally. |
 | `npm run vehicles:qa` | Drive, board, crash and place every vehicle model, then soak six seeded city simulations. Add `-- --json <path>` for a report. |
-| `npm run vehicles:sheet` | Re-render the offline 29-family geometry sheet from the production vehicle meshes. |
+| `npm run vehicles:sheet` | Re-render the offline 30-family geometry sheet from the production vehicle meshes. |
 | `npm run city:review -- --output artifacts/city-review` | Render nine deterministic city geometry views for inspecting crossings, entrances, roofs and the harbor without WebGL. This does not validate shaders or gameplay. |
 | `npm run arsenal:qa` | Run Chromium acceptance for arsenal controls and nine production city views, including railway crossings and the waterfront. Requires Playwright Chromium. Evidence goes to `artifacts/arsenal-qa/`. |
 | `npm run combat:showcase` | Build the standalone combat visual bench at `artifacts/combat-showcase.html`. |
@@ -425,7 +427,7 @@ The game uses **TypeScript, Three.js and Vite**, with browser audio and local ch
 | [`game/core/`](game/core) | Driving, pursuit, firearms, crowd impacts, actors, story progression and save state. |
 | [`game/render/`](game/render) | The voxel city, vehicles, characters, camera and effects. |
 | [`game/city-content.ts`](game/city-content.ts) · [`game/city-activities.ts`](game/city-activities.ts) | Districts, landmarks, contracts, discoveries and services. |
-| [`game/vehicle-roster.ts`](game/vehicle-roster.ts) · [`game/vehicle-catalog.ts`](game/vehicle-catalog.ts) | The 177-model fleet, handling specifications and restricted spawn pools. |
+| [`game/vehicle-roster.ts`](game/vehicle-roster.ts) · [`game/vehicle-catalog.ts`](game/vehicle-catalog.ts) | The 187-model fleet, handling specifications and original, regional and reserved spawn pools. |
 | [`game/input.ts`](game/input.ts) | Keyboard, mouse, touch and standard gamepad input. |
 | [`public/`](public) | Shipped audio and browser assets. |
 | [`tests/`](tests) | Simulation and persistence coverage, including an input-driven opening playthrough. |
@@ -455,7 +457,7 @@ The shipped radio assets and their credits are documented in [`public/radio/READ
 - **The street:** [City crime, crews and 48 random incidents](docs/40-city-crime-and-gangs.md), [ten Night Work stories](docs/35-night-work.md).
 - **The businesses:** [Four investments, 20 chapters and 12 rotating shifts](docs/41-owned-businesses.md).
 - **The craft:** [Art and audio](docs/07-art-audio-cinematics.md), [character voices](docs/23-character-voice-cast.md), [engine architecture](docs/14-engine-architecture.md), [Lived-in Streets expansion](docs/39-lived-in-streets.md), [validation history](docs/15-first-playable-validation.md).
-- **The fleet:** [Vehicle expansion and placement guide](docs/24-vehicle-expansion.md), [complete vehicle roster](docs/vehicle-roster.md), [vehicle QA record](docs/25-vehicle-qa.md), [offline geometry sheet](docs/screenshots/vehicle-fleet.svg) (not a gameplay capture).
+- **The fleet:** [Vehicle expansion and placement guide](docs/24-vehicle-expansion.md), [complete vehicle roster](docs/vehicle-roster.md), [local vehicles and working farm machinery](docs/40-regional-vehicles.md), [vehicle QA record](docs/25-vehicle-qa.md), [offline geometry sheet](docs/screenshots/vehicle-fleet.svg) (not a gameplay capture).
 - **The impacts:** [Combat, blood and pedestrian systems](docs/26-combat-and-impact-system.md), [repeatable visual bench](scripts/combat-showcase/README.md).
 - **The next chapter:** [Production roadmap](docs/08-production-roadmap.md), [side stories](docs/10-rivalries-and-side-stories.md), [progression and narrative state](docs/11-progression-and-narrative-state.md).
 

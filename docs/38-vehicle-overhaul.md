@@ -1,6 +1,6 @@
 # Vehicle systems — 0.5.0
 
-This release upgrades the shared vehicle systems across the existing 177-model fleet. It keeps the game's overhead camera, rigid vehicle footprints, authored missions and version-one save format.
+This release upgraded the shared vehicle systems across the then-existing 177-model fleet. The later [regional-vehicle addition](40-regional-vehicles.md) brings the catalogue to 187 models and 30 body families using the same lighting, damage and save systems. The game keeps its overhead camera, rigid vehicle footprints, authored missions and version-one save format.
 
 ## Lighting and bodywork
 
@@ -38,7 +38,7 @@ The optional `VehicleSnapshot.damage` record is additive to save version one. It
 
 - `npm test`: the existing campaign, county, save, collision, fleet, audio and rendering contracts, plus targeted damage/fire, persistence, presentation, suspension and bounded-effects tests.
 - `npm run build`: TypeScript compilation and the production bundle/source archive.
-- `npm run vehicles:qa`: the deterministic 177-model road/impact/entry-exit matrix, reserved spawn boundaries and seeded city traffic soak.
+- `npm run vehicles:qa`: the deterministic catalogue-wide road/impact/entry-exit matrix, reserved spawn boundaries and seeded city traffic soak. The original overhaul covered 177 models; the command reads the current catalogue.
 - `npm run vehicles:render-qa` exercises production headlight, model and effects shaders in Chromium WebGL, lighting and occlusion probes, normal-scale game frames, high/low and comfort settings, and repeated effect cycles. Select `vehicle-rendering` in Manual game QA to generate the report and frames. They are available in that run’s `vehicle-rendering` artifact.
 
 The simulation remains a planar arcade driving model with authored deformation, not a soft-body vehicle solver. The graphics budgets intentionally prioritize the player's vehicle and nearby traffic. These limits keep the improvements suitable for the browser game without changing its rendering architecture or adding a new runtime dependency.

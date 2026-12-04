@@ -6,6 +6,8 @@ import { resolveVehicleModel } from '../vehicle-catalog';
 import { YARD } from '../m11-yard';
 import { WEAPONS, type WeaponId } from '../weapon-catalog';
 import { isDetailedWeapon, weaponMechanism, type WeaponPose, type ArsenalWeaponPose } from './weapon-presentation';
+import { addRegionalVehicleDetails, hasRegionalVehicleDetails } from './regional-vehicle-details';
+import { buildFarmVehicle } from './farm-vehicles';
 
 export type VehicleMeshKind = 'compact' | 'sedan' | 'coupe' | 'van' | 'patrol';
 
@@ -17,6 +19,10 @@ interface VehicleRig {
   suspensionInverse: THREE.Quaternion;
   rider?: THREE.Bone;
   forkCarriage?: THREE.Bone;
+  headerReel?: THREE.Bone;
+  headerAuger?: THREE.Bone;
+  machineryPhase?: number;
+  machineryTime?: number;
   brake: THREE.MeshStandardMaterial;
   marker?: THREE.MeshStandardMaterial;
   headlights: THREE.Mesh<THREE.BufferGeometry, THREE.MeshStandardMaterial>[];
@@ -36,6 +42,7 @@ interface CharacterRig { root: THREE.Bone; leftArm: THREE.Bone; rightArm: THREE.
 export interface VehiclePoseState {
   steering: number; wheelSpin: number; brakeLight: boolean; siren: boolean;
   health?: number; driver?: string | null;
+  vx?: number; vz?: number; heading?: number;
   damage?: { front: number; rear: number; left: number; right: number; heat?: number; burning?: boolean; exploded?: boolean };
 }
 
@@ -130,9 +137,21 @@ function poseDamage(rig: VehicleRig, state: VehiclePoseState, length: number, wi
 export function poseVehicle(model: THREE.Group, state: VehiclePoseState, time: number, reducedFlashes = false, ignition=true): void {
   const rig = model.userData.vehicleRig as VehicleRig | undefined;
   if (!rig) return;
-  for (const [index, wheel] of rig.wheels.entries()) wheel.rotation.set(-((state.wheelSpin * .36 / rig.wheelRadii[index]) % (Math.PI * 2)), wheel.name === 'wheel-front' ? -state.steering * .48 : 0, 0, 'YXZ');
+  for (const [index, wheel] of rig.wheels.entries()) wheel.rotation.set(-((state.wheelSpin * .36 / rig.wheelRadii[index]) % (Math.PI * 2)),
+    wheel.name === 'wheel-front' ? -state.steering * .48 : wheel.name === 'wheel-rear-steer' ? state.steering * .48 : 0, 0, 'YXZ');
   if (rig.rider) rig.rider.scale.setScalar(state.driver ? 1 : 0);
   const health = state.health ?? 100;
+  if (rig.headerReel) {
+    const elapsed = Math.max(0, Math.min(.1, time - (rig.machineryTime ?? time)));
+    const forward = state.vx !== undefined && state.vz !== undefined
+      ? state.vx * Math.sin(state.heading ?? 0) - state.vz * Math.cos(state.heading ?? 0)
+      : 0;
+    const running = ignition && !!state.driver && health > 0 && !state.damage?.exploded && forward > 1.1;
+    rig.machineryTime = time;
+    rig.machineryPhase = ((rig.machineryPhase ?? 0) + (running ? elapsed * 3.8 : 0)) % (Math.PI * 2);
+    rig.headerReel.rotation.x = rig.machineryPhase;
+    if (rig.headerAuger) rig.headerAuger.rotation.x = -rig.machineryPhase * 2;
+  }
   poseDamage(rig, state, model.userData.length, model.userData.width, model.userData.height);
   for (let index = 0; index < rig.headlights.length; index++) {
     const lamp = rig.headlights[index], side = rig.headlights.length === 1 ? 0 : index === 0 ? -1 : 1;
@@ -740,20 +759,26 @@ function bakeModel(group: THREE.Group, preserve: Set<string> = new Set(), pivots
   const others = new Map<THREE.Material, { geometry: THREE.BufferGeometry[]; name: string }>();
   const remove: THREE.Mesh[] = [];
   const sourceMaterials = new Set<THREE.Material>();
+  const sourceGeometries = new Set<THREE.BufferGeometry>();
+  let flatShading = false;
   const jointIndices = new Map<THREE.Object3D, number>(pivots.map((pivot, index) => [pivot, index + 1]));
   group.traverse(object => {
-    if (!(object instanceof THREE.Mesh) || object.geometry !== cube) return;
+    if (!(object instanceof THREE.Mesh) || object.geometry !== cube && object.userData.fleetGeometry !== true) return;
+    const source = object.geometry;
+    if (source !== cube) sourceGeometries.add(source);
     const material = object.material as THREE.MeshStandardMaterial;
     sourceMaterials.add(material);
     if (preserve.has(object.name)) {
       // Independently animated lamps also own their geometry; despawning a patrol must not
       // dispose the construction cube or any resource used by another live model.
-      object.geometry = cube.clone();
+      object.geometry = source.clone();
       if (paletteMaterials.has(material)) object.material = material.clone();
       return;
     }
-    const geometry = cube.clone(); geometry.applyMatrix4(object.matrixWorld);
+    const geometry = source.clone(); geometry.applyMatrix4(object.matrixWorld);
     if (material.emissiveIntensity === 0 || material.emissive.getHex() === 0) {
+      // Indexed farm blocks share eight corners while preserving every crisp voxel face.
+      flatShading ||= object.userData.fleetFlatShading === true;
       const colors = new Float32Array(geometry.attributes.position.count * 3);
       for (let i = 0; i < colors.length; i += 3) { colors[i] = material.color.r; colors[i + 1] = material.color.g; colors[i + 2] = material.color.b; }
       geometry.setAttribute('color', new THREE.BufferAttribute(colors, 3)); neutral.push(geometry);
@@ -778,7 +803,7 @@ function bakeModel(group: THREE.Group, preserve: Set<string> = new Set(), pivots
   if (neutral.length) {
     const merged = mergeGeometries(neutral, false)!;
     neutral.forEach(geometry => geometry.dispose());
-    const material = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.65, metalness: 0.18 });
+    const material = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.65, metalness: 0.18, flatShading });
     let mesh: THREE.Mesh;
     if (pivots.length) {
       const root = new THREE.Bone(); root.name = 'body-root'; bones.push(root);
@@ -808,6 +833,7 @@ function bakeModel(group: THREE.Group, preserve: Set<string> = new Set(), pivots
   for (const material of sourceMaterials) {
     if (!paletteMaterials.has(material) && !retainedMaterials.has(material)) material.dispose();
   }
+  for (const geometry of sourceGeometries) geometry.dispose();
   // The geometry is baked. Remove empty construction pivots rather than expose animation
   // handles which no longer control visible wheels or limbs.
   const removeEmptyGroups = (parent: THREE.Object3D): void => {
@@ -875,7 +901,7 @@ export function createVehicleMesh(kind: VehicleMeshKind, color?: number, modelId
   const glassTint = street ? pick(GLASS_TINTS) : VEHICLE_GLASS;
   const extras = new Set<StreetExtra>();
   if (street) {
-    const options = [...(STREET_EXTRAS[style] ?? [])].filter(extra =>
+    const options = [...(hasRegionalVehicleDetails(definition.id) ? [] : STREET_EXTRAS[style] ?? [])].filter(extra =>
       !(ROOF_EXTRAS.has(extra) && visual.roof !== 'plain') && !(BED_EXTRAS.has(extra) && bedLoad));
     for (let count = pick([0, 1, 1, 2, 2, 3]); count > 0 && options.length; count--) {
       const extra = options.splice(Math.floor(roll() * options.length), 1)[0];
@@ -892,7 +918,7 @@ export function createVehicleMesh(kind: VehicleMeshKind, color?: number, modelId
   let bikeBrakeMount: THREE.Mesh | undefined;
   const twoWheels = style === 'motorcycle' || style === 'scooter';
   const tracked = style === 'tank';
-  const industrial = ['tank', 'tractor', 'forklift', 'loader'].includes(style);
+  const industrial = ['tank', 'tractor', 'combine', 'forklift', 'loader'].includes(style);
   const heavy = ['box-truck', 'flatbed', 'tanker', 'bus', 'tow-truck', 'garbage-truck', 'fire-engine', 'ambulance', 'armored', 'apc', 'loader'].includes(style);
   const radius = style === 'monster' ? .74 : style === 'tractor' ? .58 : style === 'forklift' ? .28 : twoWheels ? .33 : heavy ? .44 : .34;
   const deck = twoWheels ? .68 : style === 'monster' ? 1.46 : style === 'tractor' ? 1.02 : heavy ? 1.04 : .86;
@@ -992,7 +1018,12 @@ export function createVehicleMesh(kind: VehicleMeshKind, color?: number, modelId
     }
     g.add(pivot); wheelPivots.push(pivot); wheelRadii.push(r);
   };
-  if (twoWheels) {
+  const farm = buildFarmVehicle({ group: g, modelId: definition.id, width: w, length: l, height: h,
+    materials: { paint, darker, accent, trim, rubber, cabin, glass, headlight, brakeLamp, amber }, box });
+  if (farm) {
+    wheelPivots.push(...farm.wheelPivots); wheelRadii.push(...farm.wheelRadii);
+    riderPivot = farm.riderPivot; roofY = farm.roofY; roofZ = farm.roofZ;
+  } else if (twoWheels) {
     // Exposed engine, saddle, fork and handlebars give bikes a narrow silhouette.
     part(trim, 0, .57, 0, w * .22, .18, l * .57);
     part(paint, 0, .84, -l * .08, w * .55, .35, l * .31);
@@ -1349,7 +1380,7 @@ export function createVehicleMesh(kind: VehicleMeshKind, color?: number, modelId
       }
     }
   }
-  if (operator) {
+  if (operator && !farm) {
     riderPivot = new THREE.Group(); riderPivot.name = 'rider';
     const mara = operator === 'mara', seatX = mara ? -w * .22 : 0, seatZ = l * (mara ? -.29 : .13);
     const coat = new THREE.MeshStandardMaterial({ color: mara ? 0x99582e : 0x41787a });
@@ -1398,7 +1429,7 @@ export function createVehicleMesh(kind: VehicleMeshKind, color?: number, modelId
     }
     if(bedLoad!=='tools')for(const end of [-1,1])part(trim,0,floor+(bedLoad==='sawlogs'?.86:.54),centre+end*span*.29,w*.77,.06,.078);
   }
-  if (!twoWheels && visual.livery !== 'none') {
+  if (!farm && !twoWheels && visual.livery !== 'none') {
     if (!industrial) for (const side of [-1, 1]) {
       const x = side * w * .478;
       const y = visual.body === 'bus' ? h * .44 : deck - .03;
@@ -1440,20 +1471,22 @@ export function createVehicleMesh(kind: VehicleMeshKind, color?: number, modelId
     part(rubber, 0, roofY + .16, roofZ + l * .12, w * .4, .24, w * .4);
     part(trim, 0, roofY + .29, roofZ + l * .12, w * .22, .035, w * .22);
   }
+  addRegionalVehicleDetails({ definition, part, paint, darker, accent, trim, rubber, cabin, glass, brakeLamp,
+    deck, roofY, roofZ, bedLoad });
   // Lamps keep a fixed material budget, independent of fleet size or voxel count.
-  const lampY = twoWheels ? 1.06 : style === 'tank' ? h * .58 : style === 'tractor' ? 1.3
-    : style === 'forklift' ? h * .7 : style === 'loader' ? h * .65 : deck - .06;
+  const lampY = farm?.headlightY ?? (twoWheels ? 1.06 : style === 'tank' ? h * .58 : style === 'tractor' ? 1.3
+    : style === 'forklift' ? h * .7 : style === 'loader' ? h * .65 : deck - .06);
   // Fit the bike lenses to their housing faces, with a small overlap at the mount.
-  const lampFront = bikeHeadlightMount
+  const lampFront = farm?.headlightFront ?? (bikeHeadlightMount
     ? -bikeHeadlightMount.position.z + bikeHeadlightMount.scale.z / 2 + .02
-    : l * (style === 'tank' ? .435 : style === 'tractor' ? .455 : style === 'forklift' ? .055 : style === 'loader' ? .035 : .5) - (industrial ? 0 : .025);
+    : l * (style === 'tank' ? .435 : style === 'tractor' ? .455 : style === 'forklift' ? .055 : style === 'loader' ? .035 : .5) - (industrial ? 0 : .025));
   const brakeY = bikeBrakeMount?.position.y ?? deck - .07;
   const brakeZ = bikeBrakeMount
     ? bikeBrakeMount.position.z + bikeBrakeMount.scale.z / 2 + .02
     : l * (industrial ? .44 : .5) - .025;
   const lampWidth = industrial ? .16 : twoWheels ? w * .36 : w * .21;
-  const lampSide = industrial ? w * .25 : w * .33;
-  for (const side of (twoWheels ? [0] : [-1, 1])) {
+  const lampSide = farm?.headlightSide ?? (industrial ? w * .25 : w * .33);
+  for (const side of (farm ? [] : twoWheels ? [0] : [-1, 1])) {
     if (industrial) part(rubber, side * lampSide, lampY, -lampFront + .03, .25, .26, .13);
     part(headlight, side * lampSide, lampY, -lampFront - (industrial ? .045 : 0), lampWidth, industrial ? .14 : .19, .06, side > 0 ? 'headlight-right' : 'headlight');
     part(brakeLamp, side * w * (industrial ? .27 : .34), brakeY, brakeZ,
@@ -1464,7 +1497,7 @@ export function createVehicleMesh(kind: VehicleMeshKind, color?: number, modelId
     for (const end of [1, -1]) part(white, 0, radius * 1.23, end * (l / 2 + (end > 0 ? .025 : .03)), Math.min(.5, w * .3), .15, .025);
     if (!heavy) part(trim, -w * .3, radius * .78, l / 2 - .02, .09, .08, .16);
   }
-  if (visual.lightbar !== 'none') {
+  if (!farm && visual.lightbar !== 'none') {
     const redColor = visual.lightbar === 'amber' ? 0xffad35 : 0xff4039;
     const blueColor = visual.lightbar === 'red-blue' ? 0x3caaff : redColor;
     const red = new THREE.MeshStandardMaterial({ color: redColor, emissive: redColor, emissiveIntensity: .5 });
@@ -1479,9 +1512,13 @@ export function createVehicleMesh(kind: VehicleMeshKind, color?: number, modelId
   Object.assign(g.userData, { kind, modelId: definition.id, color: color ?? spec.color, length: l, width: w, height: h, visualBody: style, lightbar: visual.lightbar, headlightY: lampY, headlightFront: lampFront, headlightSide: twoWheels ? 0 : lampSide });
   const pivots = [...wheelPivots];
   if (carriagePivot) pivots.push(carriagePivot);
+  if (farm?.headerReel) pivots.push(farm.headerReel);
+  if (farm?.headerAuger) pivots.push(farm.headerAuger);
   if (riderPivot) pivots.push(riderPivot);
   const bones = bakeModel(g, new Set(['siren-red', 'siren-blue', 'headlight', 'headlight-right']), pivots);
   const forkCarriage = carriagePivot ? bones.find(bone => bone.name === carriagePivot.name) : undefined;
+  const headerReel = farm?.headerReel ? bones.find(bone => bone.name === farm.headerReel!.name) : undefined;
+  const headerAuger = farm?.headerAuger ? bones.find(bone => bone.name === farm.headerAuger!.name) : undefined;
   if (operator === 'kian' && forkCarriage) paintYardTines(forkCarriage, l);
   const lampMaterial = (name: string): THREE.MeshStandardMaterial | undefined => (g.getObjectByName(name) as THREE.Mesh<THREE.BufferGeometry, THREE.MeshStandardMaterial> | undefined)?.material;
   const rider = riderPivot ? bones.at(-1) : undefined;
@@ -1496,7 +1533,7 @@ export function createVehicleMesh(kind: VehicleMeshKind, color?: number, modelId
   for (const child of [...g.children]) chassis.add(child);
   g.add(chassis);
   const wheels = bones.slice(1, 1 + wheelPivots.length);
-  g.userData.vehicleRig = { wheels, wheelRadii, wheelOrigins: wheels.map(wheel => wheel.position.clone()), chassis, suspensionInverse: new THREE.Quaternion(), rider, forkCarriage, brake: lampMaterial('brake-light')!, marker: lampMaterial('side-marker'), red: lampMaterial('siren-red'), blue: lampMaterial('siren-blue'),
+  g.userData.vehicleRig = { wheels, wheelRadii, wheelOrigins: wheels.map(wheel => wheel.position.clone()), chassis, suspensionInverse: new THREE.Quaternion(), rider, forkCarriage, headerReel, headerAuger, brake: lampMaterial('brake-light')!, marker: lampMaterial('side-marker'), red: lampMaterial('siren-red'), blue: lampMaterial('siren-blue'),
     headlights, lamps: headlights.map(mesh => ({ mesh, position: mesh.position.clone(), rotation: mesh.rotation.clone() })),
     glass: glassMesh, glassColor: glassTint, body: body.geometry, damageKey: '' } satisfies VehicleRig;
   return g;

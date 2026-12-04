@@ -2,12 +2,16 @@ import type { VehicleKind, VehicleSpec } from './core/types';
 import type { VehicleDefinition, VehicleSpawnContext } from './vehicle-types';
 import { VEHICLE_ROSTER } from './vehicle-roster';
 
-export type { VehicleAvailability, VehicleBody, VehicleCategory, VehicleDefinition, VehicleSpawnContext, VehicleVisual, EmergencyService } from './vehicle-types';
+export type { VehicleAvailability, VehicleBody, VehicleCategory, VehicleDefinition, VehicleSpawnContext, VehicleTrafficZone, VehicleVisual, EmergencyService } from './vehicle-types';
 
 /** Data only: no meshes, timers, spawned entities, or random calls at module load. */
 export const VEHICLE_CATALOG: readonly VehicleDefinition[] = Object.freeze(VEHICLE_ROSTER.map(model => {
   Object.freeze(model.spec); Object.freeze(model.visual);
   Object.freeze(model.availability.districts); Object.freeze(model.availability.missions); Object.freeze(model.availability.events);
+  if (model.availability.regional) {
+    Object.values(model.availability.regional).forEach(Object.freeze);
+    Object.freeze(model.availability.regional);
+  }
   if (model.availability.emergency) Object.freeze(model.availability.emergency);
   Object.freeze(model.availability); return Object.freeze(model);
 }));
@@ -29,6 +33,7 @@ function weight(model: VehicleDefinition, context: VehicleSpawnContext): number 
   const access = model.availability;
   switch (context.source) {
     case 'traffic': case 'parked': {
+      if (access.regional) return context.zone ? access.regional[context.zone]?.[context.source] ?? 0 : 0;
       const base = context.source === 'traffic' ? access.trafficWeight : access.parkedWeight;
       return base * (context.district ? access.districts[context.district] ?? 1 : 1);
     }
