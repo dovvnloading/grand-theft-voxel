@@ -47,12 +47,16 @@ The first complete run executed 645 existing tests: 639 passed and six failed. E
 | City dressing count | The old `>400` expectation predates authored reservations. The city had 414 props before clothing stores; Vale & Row reserved six and Second Shift eight, leaving 400. Breakwater Air reserved five more, leaving 395. No surviving props changed. Rebaseline the existing count assertion to the exact authored 395; retain every clearance, uniqueness, variety and determinism check. |
 | Handbook page count | The intentional Helicopters page made six pages. Correct the existing expected label list. |
 | Pause action list | The intentional Open doors / Places action was missing from the expected list. Correct that fixture. |
-| M06–M10 ordinary-controls drive | The helper braked for pedestrians but repeatedly accelerated into live traffic. Baseline and current failure coordinates and damage sequence matched. Maintain the existing driver so it yields to physical traffic; retain route objectives, collision behavior, vehicle health and the completion deadline. |
+| M06–M10 ordinary-controls drive | The helper braked for pedestrians but repeatedly accelerated into live traffic. Baseline and current failure coordinates and damage sequence matched. Repair the existing driver to use traffic lanes, brake before bends and select/revalidate low-speed paths around stationary vehicles. Retain route objectives, collision behavior, vehicle health and the completion deadline. |
 | M11 gate traversal | The arm collider correctly disappeared. A passing resident delayed clearance to 1.2667 seconds; the test allowed exactly one second. Maintain the existing forward walk with a bounded two-second window, preserving the clearance and truck-body assertions. |
 
 These are repairs to existing fixtures/drivers. No new cases, assertions, suites, CI jobs or triggers are introduced, and no runtime damage, traffic or collision behavior is weakened to obtain a passing result.
 
 ## Verification and release boundary
+
+The complete follow-up run executed 645 cases in 575.17 seconds: 643 passed, with only the two campaign-driver routes still failing. After the isolated driver repair, the full existing `people-like-us.test.ts` suite passed all three cases in 191.75 seconds, including both complete M06–M10 routes. That file is the only importer of the repaired helper. Taken together, the complete run and final targeted rerun account for all **645 existing cases passing** on the final source; this is not presented as a single all-green invocation. No cases were skipped or removed.
+
+The existing input/menu suites passed 24/24, city dressing/street network passed 13/13, and the complete M11 retaliation suite passed 16/16. The local blocked-state maneuver was also replayed with its retained route: the truck completed the receiving-door handoff in 88 ordinary-control frames without changing gameplay collision or damage.
 
 TypeScript and the local production application bundle passed. The local bundle omits copying public assets because of workspace disk capacity; it is not a deployment artifact. The unchanged GitHub Pages workflow must perform the complete standard build, source packaging and public deployment.
 
