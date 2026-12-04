@@ -35,7 +35,7 @@ export const CITY_SFX = {
   'car-engine-petrol': { files: ['car-engine-petrol'], loop: true, duration: 7.52, channels: 1 },
   'car-engine-diesel': { files: ['car-engine-diesel'], loop: true, duration: 7.52, channels: 1 },
   'car-wet-roll': { files: ['car-wet-roll'], loop: true, duration: 9.4, channels: 1 },
-  'car-wet-skid': { files: ['car-wet-skid-1', 'car-wet-skid-2', 'car-wet-skid-3'], loop: false, duration: 1.2274, channels: 1 },
+  'car-wet-skid': { files: ['car-wet-skid-1', 'car-wet-skid-2', 'car-wet-skid-3'], loop: false, duration: 1.4272, channels: 1 },
   'car-impact-light': { files: ['car-impact-light-1', 'car-impact-light-2', 'car-impact-light-3'], loop: false, duration: 0.8865, channels: 1 },
   'car-impact-heavy': { files: ['car-impact-heavy-1', 'car-impact-heavy-2', 'car-impact-heavy-3'], loop: false, duration: 1.3097, channels: 1 },
   'car-damage-rattle': { files: ['car-damage-rattle'], loop: true, duration: 7.52, channels: 1 },
