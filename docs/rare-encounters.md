@@ -54,3 +54,11 @@ The director counts eligible, peaceful free-roam time. New opportunities have a 
 Encounter actors and vehicles are real simulation entities. The renderer consumes state and creates presentation; it never awards money or advances a choice. Actor identities use a dedicated namespace so another Night Work scene cannot erase the cast. Follow-ups retain episode memory and authored vehicle identities. A separate history records vehicle damage attributed to the controlled protagonist, so Still Listening cannot invent an incident or use Kian’s history.
 
 The renderer has authored voxel props for the 25 scenes, bounded scene distance, disposal for removed geometry, and reduced-motion handling. The UI keeps the current objective and local action labels in the existing HUD, with owner-specific discoveries in the journal.
+
+## Release verification · 0.6.0
+
+The integrated production build, TypeScript compilation and source packaging passed. The existing full simulation suite completed with 580 of 587 tests passing. All seven remaining failures were reproduced on the unchanged starting commit `608c14f`: Courtesy Call capture/retry, Red Tag, White Glove, P00 walking, diagonal movement, patrol recovery and witnessed-shot reporting. Five save/capture regressions introduced during implementation were corrected; eight existing focused checkpoint and legacy-save cases passed afterward.
+
+Manual simulation rehearsals covered useful headlight positioning, the ambulance approach and patient transfer, committed duel shots, the estate gift/loan/return/sale, model suspension and resumption across character switches, all three bell visits with mid-composition and mid-playback saves, and all three Orbit visits with actual crew boarding and pathfinding. Post-merge rehearsals also covered Kian's crime interaction and mutual exclusion between street incidents, rare activities and character switching. Long-distance travel and appointment waits were repositioned or advanced during these rehearsals; they were not complete route-driving reviews.
+
+Visual gameplay signoff remains outstanding: the available visible browser could not create a WebGL2 context even for the previously published build. No headless substitute was used. No tests, assertions, audit scripts, dependencies or workflow triggers were added for this release.
