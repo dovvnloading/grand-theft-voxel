@@ -44,7 +44,15 @@ The diagonal-motion case now walks away from the parked starter instead of throu
 
 Courtesy Call now waits for the actual responding officer's approach and hold instead of assigning the derived HUD capture timer. The night-work controller avoids ambient bystanders as well as mission contacts before swinging. These changes preserve the original mission deadlines, stage sequences, cash/reward checks and save restoration, with every actor and normal collision consequence present.
 
+The M03 and Mercer delivery controllers brake for living pedestrians in their intended direction of travel. A stopped Mercer delivery can choose a bounded, low-speed forecourt bypass, checked against rotated vehicle footprints and pedestrian clearance. Deliberate yielding does not trigger the stuck-car reverse routine. These are rehearsal-input corrections: the original route outcomes and assertions remain, and the production world, crowds and police consequences are unchanged by them. Both complete M06–M10 routes and the continuation/save-compatibility case pass with the final controller (**3/3**).
+
 An additional crowded-door regression reproduces a scripted passenger wedged between two residents. Scripted actors can now take a physically clear backward step after their forward steering choices fail. The check enforces ordinary movement speed, no worsening body overlap, no vehicle clipping, and unchanged resident positions; ambient pedestrians keep their previous steering candidates.
+
+## Integrated verification
+
+The candidate incorporates `eb4607e` without overwriting its racing work. The 13 files changed only by that incoming update are byte-for-byte preserved. The shared simulation file also matches the incoming version; the first-shot incident is recorded once, with its new racing/combat noise distinctions retained.
+
+After integration, the focused combat, arsenal and store suites pass **72/72**, and all **11 night-work playthroughs** pass. The production TypeScript/Vite build succeeds. The detailed release result and published-build acceptance evidence are recorded on the QA pull request; the final live checks below remain separate from these code checks.
 
 ## Visible review and performance
 
