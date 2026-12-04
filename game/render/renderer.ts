@@ -9,6 +9,7 @@ import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { FXAAShader } from 'three/addons/shaders/FXAAShader.js';
 import { createCity } from './city';
+import { createActRooms } from './act-v-rooms';
 import { createRecoveryLane } from './recovery-lane';
 import { RegionalStreets } from './regional-streets';
 import { chapterNumber, charterClosingAge, regionalMorning } from '../regions/chapter';
@@ -172,6 +173,7 @@ export class GameRenderer {
   private weapons: WeaponEffects;
   private activityMarkers: ReturnType<typeof createActivityMarkers>;
   private nightProps = createNightProps(this.scene);
+  private actRooms=createActRooms(this.scene);
   private recoveryLane = createRecoveryLane(this.scene);
   private peopleProps = createNightProps(this.scene,true);
   private rareProps = new RareEventSet(this.scene);
@@ -709,6 +711,7 @@ export class GameRenderer {
     const time = this.time;
     const vehicle = state.vehicles.find(v => v.id === state.player.vehicleId);
     const pos = activePosition(state);
+    this.actRooms.update(pos,!titleMode&&!state.yard);
     this.recoveryLane.update(state,pos,this.reducedMotion||this.reducedFlashes,titleMode);
     if(!titleMode)this.regionalStreets.update(pos,stageForChapter(chapterNumber(state.regional)),{
       morning:!state.city.freeRoam&&regionalMorning(state.regional),canteenOpen:canteenServing(state),time:state.time,
@@ -963,7 +966,7 @@ export class GameRenderer {
     this.yardSet?.dispose();
     this.vehicleLighting.dispose();
     this.homeInterior?.dispose(); this.homeFrontage.dispose(); this.homeArt.dispose();
-    this.resizeObserver.disconnect(); this.county?.dispose(); this.regionalStreets.dispose();this.recoveryLane.dispose(); this.city.dispose(); this.atmosphere.dispose(); this.overpass.dispose();
+    this.resizeObserver.disconnect(); this.county?.dispose(); this.regionalStreets.dispose();this.actRooms.dispose();this.recoveryLane.dispose(); this.city.dispose(); this.atmosphere.dispose(); this.overpass.dispose();
     this.scene.remove(this.tracks.mesh); this.tracks.dispose();
     this.violenceEffects.dispose();
     this.vehicleEffects.dispose();

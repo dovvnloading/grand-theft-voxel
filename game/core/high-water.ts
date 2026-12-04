@@ -1,3 +1,4 @@
+import { PLACES as MERCER } from '../people-like-us';
 import {
   BEATS,
   BEAT_ORDER,
@@ -53,6 +54,7 @@ const passengerNames = { ride: 'Kofi Mercer', ada: 'Ada Kline', matriarch: 'Inez
 const choices = (b: Beat): Site[] =>
   b === 'response' ? ['speak', 'leave'] : b === 'inspection' ? ['badge', 'exit'] : [BEATS[b].site];
 function destination(s: GameState, b: Beat, site: Site): Vec2 {
+  if (b === 'ride' && site === 'diner' && s.story.mercer === 'moved') return MERCER.counter;
   if (b === 'pursuit') return carBy(s, sedanId) ?? SITES.getaway;
   if (b === 'case') return s.highWater?.kitAt ?? SITES.getaway;
   return SITES[site];
@@ -63,7 +65,7 @@ const needsRide = (b: Beat) =>
   ['shutters', 'hall', 'depart', 'cordon', 'clear', 'reva', 'commute', 'waterfront', 'wages'].includes(b);
 export function highObjective(s: GameState): Objective | null {
   if (
-    s.highWater?.beat === 'done' &&
+    s.highWater?.beat === 'done' && !s.regional &&
     enabled(s) &&
     !s.crownAccess?.ticket &&
     !s.trackHome &&
@@ -133,7 +135,7 @@ function usable(s: GameState, b: Beat): Site | undefined {
   if (!car || car.health <= 0 || Math.abs(car.speed) > 2.8 || (mode !== 'pickup' && mode !== 'park')) return;
   if (needsRide(b) && car.id !== s.highWater?.ride) return;
   if (mode === 'pickup' && resolveVehicleModel(car).seats < 2) return;
-  if (gap(car, SITES[BEATS[b].site]) < 12) return BEATS[b].site;
+  if (gap(car, destination(s,b,BEATS[b].site)) < 12) return BEATS[b].site;
 }
 export function highPrompt(s: GameState) {
   if (boarding.has(s)) return 'Hold for your passenger';
@@ -232,7 +234,7 @@ export function useHigh(s: GameState, w: WorldDefinition, h: Hooks): boolean {
   const q = (s.highWater ??= freshHighWater());
   if (b === 'ride' || b === 'ada' || b === 'matriarch') {
     const car = carBy(s, s.player.vehicleId)!;
-    const origin = b === 'ada' ? { x: 37, z: -493.8 } : SITES[site];
+    const origin = b === 'ada' ? { x: 37, z: -493.8 } : destination(s,b,site);
     const doors = vehicleExitPositions(car, 1.65, 3)
       .filter(
         (p) =>
@@ -411,7 +413,7 @@ export function stepHigh(s: GameState, w: WorldDefinition, h: Hooks, dt: number)
     if (d < 30) walkTo(p, { x: p.x + (dx / d) * 5, z: p.z + (dz / d) * 5 }, 3.2, dt, s, w);
   }
   if (!car || car.id !== q.ride) return;
-  if (BEATS[b].mode === 'drive' && gap(car, SITES[BEATS[b].site]) < 14) {
+  if (BEATS[b].mode === 'drive' && gap(car, destination(s,b,BEATS[b].site)) < 14) {
     if (b === 'cordon' && (s.wanted.phase === 'clear' || s.wanted.tier < 3)) h.pursuit(3);
     advance(s, b, h);
   } else if (b === 'depart' && gap(car, SITES.valet) > 20) advance(s, b, h);
@@ -480,7 +482,7 @@ export function highView(s: GameState): NightView | null {
         (BEATS[b].mode !== 'drive' || k === 'barrier' || k === 'market')
     )
     .map((k) => {
-      const at = b === 'case' ? destination(s, b, k) : SITES[k];
+      const at = destination(s,b,k);
       return {
         id: 'hw-' + k,
         kind: b === 'case' ? 'broadcastcase' : SITES[k].kind,

@@ -980,8 +980,9 @@ export class AudioEngine {
     limiter.release.value = 0.21;
     limiter.connect(this.master); this.homeOutput=limiter;
     const review=import.meta.env?.DEV && ['localhost','127.0.0.1'].includes(location.hostname) && new URLSearchParams(location.search).get('review')==='high-water-mix';
-    const dialogueBus=review?this.keep(context.createGain()):limiter;
-    if(review)dialogueBus.connect(limiter);
+    const regionalMix=import.meta.env?.DEV && ['localhost','127.0.0.1'].includes(location.hostname) && new URLSearchParams(location.search).get('mix')==='act-v';
+    const dialogueBus=review||regionalMix?this.keep(context.createGain()):limiter;
+    if(review||regionalMix)dialogueBus.connect(limiter);
     this.opening = new OpeningVoicePlayer(context, dialogueBus);
     this.opening.setPaused(this.paused);
     this.racing.attach(context, limiter);
@@ -998,6 +999,7 @@ export class AudioEngine {
     this.vehicle.gain.value = 0;
     this.vehicle.connect(limiter);
     if(import.meta.env?.DEV)void import('../scripts/regional-review/mix').then(m=>{m.observeRegionalMix(context,'engine',this.vehicle!);m.observeRegionalMix(context,'street',this.ambience!);m.observeRegionalMix(context,'master',this.master!);});
+    if(regionalMix)void import('../scripts/regional-review/act-v-mix').then(m=>m.installActMix(context,dialogueBus,this.vehicle!,this.ambience!,()=>this.opening?.scene));
     if(review){const nodes={voice:dialogueBus,engine:this.vehicle,street:this.ambience,mix:this.master};
       void import('../scripts/high-water-qa/mix').then(({installMixReview})=>installMixReview(context,nodes));}
     this.effects = this.keep(context.createGain());

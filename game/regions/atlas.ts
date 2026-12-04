@@ -8,6 +8,7 @@ export interface District extends Vec2 { name: string; form: Form; accent: numbe
 export interface Gateway { name: string; region: RegionId; from: 'vesper' | 'county' | RegionId; start: Vec2; end: Vec2; road: Road; limit: Vec2; horizontal: boolean }
 export interface Region { id: RegionId; name: string; bounds: ViewBounds; roads: Road[]; lots: Lot[]; districts: District[]; ground: number; shoulder: number }
 export const at = (x: number, z: number): Vec2 => ({ x, z });
+export const frontDoorX = (lot: Lot): number => lot.x + (lot.variant % 2 ? 1 : -1) * Math.min(2.5, lot.width * .15);
 export const rect = (minX:number,minZ:number,maxX:number,maxZ:number):ViewBounds => ({minX,minZ,maxX,maxZ});
 export const contains = (b: ViewBounds, p: Vec2) => p.x >= b.minX && p.x <= b.maxX && p.z >= b.minZ && p.z <= b.maxZ;
 export const road = (name: string, width: number, coords: number[][], surface: Road['surface'] = 'paved'): Road =>

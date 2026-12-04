@@ -78,6 +78,7 @@ const regionalStages=new Map(regionalTraffic.map(duty=>{
 }));
 const allTraffic=[...COUNTY_TRAFFIC,...regionalTraffic];
 const duties=new Map(allTraffic.map(duty=>[duty.id,duty]));
+export const scheduledRegionalBus=(id:string)=>serviceCards.has(id);
 export const countyCruiseSpeed=(id:string)=>duties.get(id)?.speed;
 const layovers=new WeakMap<VehicleState,{index:number;started:number;until:number}>();
 /** A stopped bus keeps its lane, brake lamps and collision body while its passengers use the curb. */

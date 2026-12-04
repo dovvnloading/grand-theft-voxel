@@ -186,7 +186,7 @@ export interface GameEvent {
 }
 export interface Objective {
   business?: import('../business-types').BusinessId;
-  mission?: 'M11' | import('../high-water').HighMission | import('../regions/chapter').RegionalMission;
+  mission?: 'M11' | import('../high-water').HighMission | import('../regions/chapter').RegionalMission | import('../regions/act-v').ActMission;
   crime?: number;
   title: string; detail: string; target: Vec2 | null; label: string; progress: number;
   county?: 'pass' | 'coach' | 'waybill' | 'survey' | 'work';

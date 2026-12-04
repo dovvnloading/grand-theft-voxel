@@ -1,4 +1,5 @@
 import type { GameState, Vec2, VehicleSnapshot } from '../core/types';
+import { ACT_STEPS, type ActProgress, type Memorial } from './act-v';
 import { at } from './atlas';
 import { CLAY_DOOR, EXHIBITION_GOODS, EXHIBITION_GUEST, ICE_DOOR, MARKET_DOOR } from './coast-and-charter';
 export const REGIONAL_TITLES={M17:'The Second Set',M18:'Everything Burns',M19:'Spare Parts',M20:'No Saints Here',M21:'An Address',M22:'Back Rent',M23:'The Woman Who Said No',M24:'First Refusal',M25:'Guest List'} as const;
@@ -14,7 +15,7 @@ export const PLACES={
  yard:at(-42,45), approach:at(-75,46), satchel:at(-38,48), worker:at(-54,53), rescueCurb:at(-54,57), exit:at(-80,80),
  tess:at(-81,37), loaner:at(-80,46), effects:at(-74,37), ruin:at(-40,79), reva:at(204,-251),
  pickup:at(240,-253), market:MARKET_DOOR, depot:CLAY_DOOR, roadHome:at(185,-240),
- clinic:at(-79,-322), public:at(-75,-325), quiet:at(-84,-325), refuge:at(204,-248),
+ clinic:at(-360,-255), public:at(-355,-255), quiet:at(-365,-255), refuge:at(204,-248),
  ice:ICE_DOOR, causeway:at(1662,110), record:at(1540,-326), waterfront:at(162,59),
  quayEscape:at(240,80),railEscape:at(320,-240), sel:at(32,-9),guest:EXHIBITION_GUEST,goods:EXHIBITION_GOODS,cases:at(910,-2128)
 };
@@ -36,8 +37,8 @@ export const STEPS={
  truth:step('M20','mara',p.reva,'foot','Tell Reva about the signature','Meet Reva and Kian at Union Garage.','Reva'),
  residents:step('M20','kian',p.pickup,'board','Pick up the market family','Stop at the waiting family with a passenger vehicle. Their hosts live above Sisters Covered Market.','Market family'),
  home:step('M20','kian',p.market,'unload','Bring the family to Sisters Hill','Cross Works Bridge. Use the Market Street passenger door under the striped awning.'),
- confession:step('M21','mara',p.depot,'foot','Meet Denny at Clay Cut','Follow County 8 to Ridge Exchange, then cross Cut Creek alone.','Denny Venn'),
- decide:step('M21','mara',p.depot,'foot','Answer Denny','The address is in your pocket. Send him away at the depot door. His life is in your hands.','Denny Venn'),
+ confession:step('M21','mara',p.depot,'foot','Meet Denny at Clay Cut','Follow County 8 to Ridge Exchange, then cross Cut Creek alone.','Denny Rook'),
+ decide:step('M21','mara',p.depot,'foot','Answer Denny','The address is in your pocket. Send him away at the depot door. His life is in your hands.','Denny Rook'),
  return:step('M21','mara',p.roadHome,'park','Return to the garage','Drive back by the ridge or the clay road.'),
  tenants:step('M22','kian',p.clinic,'foot','Meet the clinic tenants','The tenants have a notice and two receiving doors. Hear them out.','Clinic tenants'),
  paper:step('M22','kian',p.public,'foot','Answer the agent','Refuse the paper at the front door, or arrange the move at the side entrance.'),
@@ -48,7 +49,7 @@ export const STEPS={
  testimony:step('M23','mara',p.record,'unload','Bring Baird to the recording','Stop by the Latchford counter. Ada takes the master and Mara keeps the signed order.'),
  refuse:step('M24','mara',p.waterfront,'foot','Meet Inez on the waterfront','Inez asks for the physical book. Keep it.','Inez'),
  leave:step('M24','mara',p.quayEscape,'pass','Leave the waterfront','Take the waterfront ring or escape through the rail blocks.'),
- sel:step('M25','mara',p.sel,'foot','Meet Sel in Blackglass','Sel can put your name through to the exhibition office.','Sel'),
+ sel:step('M25','mara',p.sel,'foot','Meet Sel at Saint Electric in Breakwater','Sel can put your name through to the exhibition office.','Sel'),
  venue:step('M25','mara',p.goods,'park','Reach the exhibition office','Follow the Exchange Viaduct. Freight uses the loading street. Guests use the north canopy.'),
  cases:step('M25','mara',p.cases,'park','Collect the exhibition cases','The steward has two display cases at Founders Market. Stop on the loading apron.'),
  deliver:step('M25','mara',p.goods,'park','Return the cases to goods in','Bring the load to the receiving clerk. The handling fee covers your pass.'),
@@ -58,6 +59,7 @@ export type Beat=keyof typeof STEPS;
 export interface RegionalProgress {
  beat:Beat|'done'; copies:boolean; sale:'shutter'|'van'|null; saleStarted:boolean; denny:'spared'|'killed'|null;
  tenants:'public'|'quiet'|null; pass:'invited'|'service'|null; cargo:string|null; ride:string|null; transport?:VehicleSnapshot; buyerSeconds?:number;
+ act?:ActProgress; memorial?:Memorial;
  charterClosingAt?:number;
 }
 /** Old saves made after Founders' Night are already past the office closing shift. */
@@ -65,14 +67,14 @@ export function charterClosingAge(q:RegionalProgress|undefined,time:number){
  return q?.charterClosingAt===undefined?(q?.beat==='done'?Infinity:0):Math.max(0,time-q.charterClosingAt);
 }
 export function freshRegional():RegionalProgress {return {beat:'copy',copies:false,sale:null,saleStarted:false,denny:null,tenants:null,pass:null,cargo:null,ride:null};}
-export function chapterNumber(q?:RegionalProgress){return q?.beat==='done'?26:q?Number(STEPS[q.beat].mission.slice(1)):17;}
+export function chapterNumber(q?:RegionalProgress){return q?.beat==='done'?(q.act&&q.act.beat!=='preparation'?Number(ACT_STEPS[q.act.beat].mission.slice(1)):q.act?30:26):q?Number(STEPS[q.beat].mission.slice(1)):17;}
 /** Tess's first morning and the school route on the morning Cut Creek reopens. */
 export function regionalMorning(q?:RegionalProgress){
  const mission=q&&q.beat!=='done'?STEPS[q.beat].mission:undefined;
  return mission==='M19'||mission==='M21';
 }
 export function regionalBeat(s:GameState):Beat|undefined{
- if(s.highWater?.beat!=='done'||s.rare.active||s.safehouse.inside||s.night.active||s.city.active||s.sideJob.active||s.city.freeRoam||s.county.ride||s.crownAccess?.ticket)return;
+ if(s.county.work||s.businesses?.active||s.racing?.active||s.regional?.memorial?.active||s.highWater?.beat!=='done'||s.rare.active||s.safehouse.inside||s.night.active||s.city.active||s.sideJob.active||s.city.freeRoam||s.county.ride||s.crownAccess?.ticket)return;
  const q=s.regional;if(q?.beat==='done')return;
  if(!q||chapterNumber(q)===17){
    if(q?.saleStarted&&!q.sale && (s.protagonists.active==='kian'||q.copies))return 'shutter';

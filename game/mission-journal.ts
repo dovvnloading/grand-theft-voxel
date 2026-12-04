@@ -1,4 +1,6 @@
-import { REGIONAL_TITLES } from './regions/chapter';
+import { actObjective, prepNotes } from './core/act-v';
+import { ACT_V_TITLES } from './regions/act-v';
+import { REGIONAL_TITLES, chapterNumber } from './regions/chapter';
 import { regionalObjective } from './core/regional-campaign';
 import { BEATS, BEAT_ORDER, HIGH_WATER, type HighMission } from './high-water';
 import { highObjective } from './core/high-water';
@@ -6,7 +8,7 @@ import { PEOPLE_JOBS, STAGES, storyEntries, storyJob } from './people-like-us';
 import { storyObjective } from './core/people-like-us';
 import { rateObjective } from './core/retaliation-rate';
 import { freightValue } from './retaliation-rate';
-import { countyProgress, lockText } from './bellwether';
+import { countyProgress, countyOpen, lockText } from './bellwether';
 import { countyObjective } from './core/bellwether';
 import { TEST_DONE, PUMP_STOP, SHOP_RETURN } from './siren-test';
 import { cityContract } from './city-activities';
@@ -24,8 +26,8 @@ const firstJob = [
 export function missionJournal(s: GameState) {
   const entries: { text: string; status: string }[] = [];
   const c = s.campaign, stage = s.mission.stage;
-  const county=countyProgress(s);
-  if (s.mission.completed || county.tasks) entries.push({text:county.open?'Bellwether County · County 8 and shift coach open':lockText(s),status:county.open?'OPEN':'LOCKED'});
+  const county=countyProgress(s), open=countyOpen(s);
+  if (s.mission.completed || county.tasks) entries.push({text:open?'Bellwether County · County 8 and shift coach open':lockText(s),status:open?'OPEN':'LOCKED'});
   const work = cityContract(s.city.active?.contractId);
   const lead = !work && !s.sideJob.active && (stage === 'offer' || s.mission.completed && (c.stage.endsWith('_offer') || c.stage === 'complete' && (c.testGate < 0 || c.testGate === TEST_DONE)));
   let contact = 'Denny Rook · Rook & Venn';
@@ -110,12 +112,34 @@ export function missionJournal(s: GameState) {
     if(at>BEAT_ORDER.indexOf('depart'))entries.push({text:'Highwater Gardens · Alder Executive available for $5,000.'+(at<=BEAT_ORDER.indexOf('reva')?' Roz has Kian’s shift at Freight Exchange.':''),status:'ACCESS'});
     if(at>BEAT_ORDER.indexOf('reva'))entries.push({text:'Union Garage · Reva can arrange relief transport.',status:'CREW'});
     if(s.crownAccess?.kian==='settled')entries.push({text:s.retaliation?.share==='lease'?'Roz posted the lease credit to the bay.':'Both dockers signed the pay sheet.',status:'KIAN'});
-    if(at>BEAT_ORDER.indexOf('keep'))entries.push({text:'E2 · June’s dispatch carbon. Mara signed a false completion. Engineer: Ruth Baird. Address unknown.',status:'EVIDENCE'});
+    if(at>BEAT_ORDER.indexOf('keep')){
+      const addressKnown=s.regional?.denny||s.regional?.beat==='decide';
+      entries.push({text:'E2 · June’s dispatch carbon. Mara signed a false completion. Engineer Ruth Baird.'+(addressKnown?'':' Address unknown.'),status:'EVIDENCE'});
+    }
     if(progress?.answer)entries.push({text:'Inez knew after the flood and took reconstruction contracts. '+(progress.answer==='challenged'?'Mara challenged her.':'Mara walked out.'),status:'ON RECORD'});
-    if(progress?.beat==='done' && !s.city.active&&!s.night.active&&!s.trackHome&&!s.city.trackedContractId&&!s.crownAccess?.ticket)return {label:'HIGH WATER / PAID IN FULL',contact:'Crown Title · Union Garage',entries};
+    const act=actObjective(s);
+    const actProgress=s.regional?.act;
+    if(actProgress){
+      const chapter=chapterNumber(s.regional);
+      for(const [mission,title] of Object.entries(ACT_V_TITLES)){
+        if(actProgress.beat==='preparation'||Number(mission.slice(1))<chapter)entries.push({text:mission+' · '+title,status:'COMPLETE'});
+      }
+    }
+    if(s.regional?.act?.beat==='preparation'){
+      const briefing=[{text:'South Ferry · Take the papers to Ada, deal with Cross or leave on the ferry. Mara can still choose any route.',status:'AHEAD'}];
+      if(s.regional.memorial?.beat!=='complete')briefing.push({text:'The Long Night families are still gathering names. Visit the memorial before Founders’ Night.',status:'STILL OPEN'});
+      briefing.push(...prepNotes(s.regional.act).map(text=>({text,status:'ON RECORD'})));
+      entries.unshift(...briefing);
+      if(act && !s.regional.memorial?.active){
+        const pass=s.regional.pass==='invited'?'Sel’s invitation · Guest entrance':'Sel’s service pass · Staff entrance';
+        return {label:act.label,contact:pass,entries};
+      }
+    }
+    if(s.regional&&chapterNumber(s.regional)>=20)entries.push({text:'Long Night Memorial · Families are collecting paint and accounts from the flood.',status:s.regional.memorial?.beat==='complete'?'COMPLETE':'LOCAL LEAD'});
+    if(act){entries.push({text:act.detail,status:'CURRENT'});return {label:(act.mission?act.mission+' / ':'')+act.label,contact:act.title,entries};}
     const region=regionalObjective(s);
     if(region?.mission && region.mission in REGIONAL_TITLES)return {label:region.mission+' / '+region.label,contact:region.title,entries};
-    if(high?.mission && high.mission!=='M11')return {label:high.mission+' / '+({...HIGH_WATER,...REGIONAL_TITLES})[high.mission],contact:high.label,entries};
+    if(high?.mission && high.mission in HIGH_WATER)return {label:high.mission+' / '+HIGH_WATER[high.mission as HighMission],contact:high.label,entries};
   }
   const next=storyObjective(s), job=storyJob(s.story.stage);
   if(next && job) {

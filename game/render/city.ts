@@ -483,6 +483,7 @@ export function createCity(scene: THREE.Scene, uniforms = cityUniforms()): CityV
     return true;
   }
   function building(o: Collider): void {
+    if (o.id.startsWith('act-furniture-')) return; // The room renderer draws the matching desks, seats and stand.
     // These open showrooms have authored walls, glazing and cutaway roofs.
     if (o.id.startsWith('weapon-store-')) return;
     if (o.kind === 'street-detail') return;

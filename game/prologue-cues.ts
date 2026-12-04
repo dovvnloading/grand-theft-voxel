@@ -1,3 +1,4 @@
+import actTimes from './act-v-times.json';
 import highTimes from './high-water-times.json';
 import { PEOPLE_TIMES } from './people-cues';
 import dockDialogue from './retaliation-dialogue.json';
@@ -62,6 +63,7 @@ export const SCENE_TIMES = {
   m05_denny: [0, 2.68, 4.26, 6.24, 10.35, 15.72, 17.26, 20.819],
   ...dockTimes,
   ...highTimes,
+  ...actTimes,
 } as const;
 export type OpeningScene = keyof typeof SCENE_TIMES;
 
@@ -70,6 +72,7 @@ export function isCampaignScene(key: string): key is Extract<OpeningScene, `m${n
 }
 
 export function dialogueFile(scene: OpeningScene): string {
+  if (Object.hasOwn(actTimes,scene)) return 'audio/act-v/'+scene+'.ogg';
   if (Object.hasOwn(highTimes,scene)) return 'audio/high-water/'+scene+'.ogg';
   if (dockExcerpt(scene)) return 'audio/retaliation-rate/dialogue/crown-night-shift.ogg';
   const mission = Object.hasOwn(PEOPLE_TIMES,scene) ? 'people-like-us' : scene === 'home_call' ? 'safehouse' : scene.startsWith('palace_') ? 'blackglass' : scene.startsWith('m05_') ? 'courtesy-call'

@@ -24,7 +24,7 @@ export class OpeningVoicePlayer {
   constructor(private context: AudioContext, private output: AudioNode, preloadCampaign = true) {
     if (!context.decodeAudioData || !preloadCampaign) return;
     for (const scene of Object.keys(SCENE_TIMES) as OpeningScene[]) {
-      if (!Object.hasOwn(PEOPLE_TIMES,scene) && !scene.startsWith('m11_') && !scene.startsWith('hw_')) this.prepare(scene, dialogueFile(scene));
+      if (!Object.hasOwn(PEOPLE_TIMES,scene) && !scene.startsWith('m11_') && !scene.startsWith('hw_') && !scene.startsWith('av_')) this.prepare(scene, dialogueFile(scene));
     }
   }
 
@@ -43,7 +43,7 @@ export class OpeningVoicePlayer {
       if (this.abort.signal.aborted) return;
       this.buffers.set(scene, buffer);
       if (scene === this.scene && !this.paused) {
-        if (excerpt || scene.startsWith('hw_')) this.origin = this.context.currentTime - this.offset;
+        if (excerpt || (scene.startsWith('hw_')||scene.startsWith('av_'))) this.origin = this.context.currentTime - this.offset;
         this.startSource();
       }
     }).catch(() => {
@@ -54,7 +54,7 @@ export class OpeningVoicePlayer {
 
   get time(): number | undefined {
     if (!this.scene || this.context.state !== 'running') return undefined;
-    if (this.paused || (dockExcerpt(this.scene) || this.scene.startsWith('hw_') && this.requested.has(this.scene)) && !this.buffers.has(this.scene)) return this.offset;
+    if (this.paused || (dockExcerpt(this.scene) || (this.scene.startsWith('hw_')||this.scene.startsWith('av_')) && this.requested.has(this.scene)) && !this.buffers.has(this.scene)) return this.offset;
     return this.context.currentTime - this.origin;
   }
 

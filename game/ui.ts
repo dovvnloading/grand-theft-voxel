@@ -1,3 +1,5 @@
+import { ACT_V_TITLES, insideActRoom } from './regions/act-v';
+import { rateCollisionWorld } from './core/retaliation-rate';
 import { openMenuPage } from './ui-menu-print';
 import { drawYardMap, updateYardControls } from './ui-yard';
 import { sign, interfaceArt } from './ui-art';
@@ -13,7 +15,7 @@ import { TEST_DONE } from './siren-test';
 import { PEOPLE_JOBS,storyJob } from './people-like-us';
 import { storyVisible } from './core/people-like-us';
 import { availableStations } from './radio-content';
-import { REGIONAL_TITLES, regionalMorning } from './regions/chapter';
+import { REGIONAL_TITLES, regionalMorning, chapterNumber } from './regions/chapter';
 import { regionAt, regionById, crossingAt, regionalDrivingSurface } from './regions/world';
 import { districtIn } from './regions/atlas';
 import { playableWorld } from './bellwether';
@@ -465,6 +467,10 @@ export class GameUI {
   get workerRecoveryPlaying(): boolean {
     return this.currentLine?.scene === 'm03_worker_downed' || this.dialogue[0]?.scene === 'm03_worker_downed';
   }
+  get boothRecordingPlaying(): boolean {
+    const isTape = (caption: Caption) => caption.scene === 'av_statement' || caption.scene === 'av_playback';
+    return !!(this.currentLine && isTape(this.currentLine)) || this.dialogue.some(isTape);
+  }
   get dialogueBusy(): boolean {
     const freightBanner = this.bannerTime > 0 && this.refs['mission-banner'].dataset.mission === 'M11';
     return this.testimonyLive || !!this.currentLine || this.dialogue.length > 0 || freightBanner;
@@ -509,7 +515,11 @@ export class GameUI {
     if (this.bannerTime > 0 && this.screen === 'game') {
       this.bannerTime -= dt; if (this.bannerTime <= 0) this.refs['mission-banner'].hidden = true;
     }
-    if (this.toastTime > 0 && this.screen === 'game') { this.toastTime -= dt; if (this.toastTime <= 0) this.refs.notification.hidden = true; }
+    if (this.toastTime > 0 && this.screen === 'game') {
+      const quietRoom = state.regional?.act && insideActRoom(state.player) && this.refs['notification-label'].textContent === 'DISTRICT DISCOVERED';
+      this.toastTime = quietRoom ? 0 : this.toastTime - dt;
+      if (this.toastTime <= 0) this.refs.notification.hidden = true;
+    }
     if (this.screen === 'title') return;
     const position = activePosition(state), vehicle = state.vehicles.find(v => v.id === state.player.vehicleId);
     const kianOnFoot = activeProtagonist(state) === 'kian';
@@ -544,7 +554,7 @@ export class GameUI {
     if (this.refs.forecast.textContent !== forecast) this.refs.forecast.textContent = forecast;
     const morning=regionalMorning(state.regional)&&!state.city.freeRoam;
     this.refs['world-clock'].textContent=morning?'MORNING':worldClock(state.time).label;
-    this.refs['shift-date'].textContent = memoryBeat(state.highWater?.beat)?'OCTOBER 1989':seasonMonths[climate.season];
+    this.refs['shift-date'].textContent = memoryBeat(state.highWater?.beat)?'OCTOBER 1989':state.regional?.act&&!state.city.freeRoam?(chapterNumber(state.regional)<=27?'OCT 28, 1998':chapterNumber(state.regional)<=29?'OCT 29, 1998':'OCT 30, 1998'):seasonMonths[climate.season];
     this.refs.cash.textContent = money(state.player.cash);
     this.refs['objective-title'].textContent = objective.title; this.refs['objective-detail'].textContent = objective.detail.replace(/(\bpress\s+)E\b/gi, `$1${interactionKey}`);
     this.refs['objective-destination'].textContent = storeWaypoint ? 'BRASS & IRON · ' + storeWaypoint.name.toUpperCase()
@@ -587,8 +597,8 @@ export class GameUI {
       this.refs['objective-id'].textContent = nextStory.toUpperCase()+' / '+PEOPLE_JOBS[nextStory].title.toUpperCase();
       this.refs['objective-count'].textContent = state.story.stage.endsWith('_offer')?'STORY LEAD':Math.round(objective.progress*100)+'%';
     } else if (objective.mission && objective.mission!=='M11') {
-      this.refs['objective-id'].textContent=objective.mission+' / '+({...HIGH_WATER,...REGIONAL_TITLES})[objective.mission].toUpperCase();
-      this.refs['objective-count'].textContent=kianOnFoot?'KIAN':'MARA';
+      this.refs['objective-id'].textContent=objective.mission+' / '+({...HIGH_WATER,...REGIONAL_TITLES,...ACT_V_TITLES})[objective.mission].toUpperCase();
+      this.refs['objective-count'].textContent=activeProtagonist(state)==='kian'?'KIAN':'MARA';
     } else if (objective.mission === 'M11') {
       this.refs['objective-id'].textContent = 'M11 / RETALIATION RATE';
       this.refs['objective-count'].textContent = activeProtagonist(state) === 'kian' ? 'KIAN' : 'MARA';
@@ -656,7 +666,7 @@ export class GameUI {
       return;
     }
     const journalKey = `${state.safehouse.stage}:${state.safehouse.inside?.room}:${state.safehouse.stowed.length}:${state.safehouse.garage?.id}:${state.trackHome}:${state.mission.stage}:${state.campaign.stage}:${state.campaign.testGate}:${state.campaign.carefulDelivery}:${state.sideJob.active}:${state.sideJob.completed}:${state.city.active?.contractId}:${state.city.active?.step}:${state.city.trackedContractId}:${state.city.found.length}:${state.city.discovered.length}:${state.city.totalEarned}:${state.city.lastResult}`;
-    const recordKey = journalKey + '/' + (night?.id ?? '') + '/' + (night?.phase ?? '') + '/' + Object.keys(state.night.completed).length + '/' + (objective.crime ?? '') + '/' + (objective.crime === undefined ? '' : objective.label) + '/rare/' + state.rare.revision + '/' + state.rare.active?.stage;
+    const recordKey = journalKey + '/' + (state.regional?.act?.beat??state.regional?.beat??'') + '/' + (state.regional?.memorial?.beat??'') + '/' + (night?.id ?? '') + '/' + (night?.phase ?? '') + '/' + Object.keys(state.night.completed).length + '/' + (objective.crime ?? '') + '/' + (objective.crime === undefined ? '' : objective.label) + '/rare/' + state.rare.revision + '/' + state.rare.active?.stage;
     if (this.stage !== recordKey) { this.stage = recordKey; this.updateJournal(state); }
     const phase = state.wanted.phase;
     const arrest = state.recoveryReason === 'arrested' || state.recoveryReason === 'taken';
@@ -691,7 +701,8 @@ export class GameUI {
       this.mapFrame = 0;
       const destinationChanged = !!target !== !!this.routeDestination || !!target && !!this.routeDestination && Math.hypot(target.x - this.routeDestination.x, target.z - this.routeDestination.z) > 2;
       if (destinationChanged || !!vehicle !== this.routeVehicle || this.routeAge > 1.25 || !this.routeOrigin || Math.hypot(position.x - this.routeOrigin.x, position.z - this.routeOrigin.z) > 7) {
-        const world=playableWorld(state,WORLD);
+        const regionWorld=playableWorld(state,WORLD);
+        const world=state.regional?.beat==='done'?rateCollisionWorld(state,regionWorld):regionWorld;
         const onCityStreets=(p:Vec2)=>p.x<=COUNTY_EDGE&&p.z>=WORLD.bounds.minZ&&p.z<=WORLD.bounds.maxZ;
         const localWalk=target && !vehicle && (onCityStreets(position)&&onCityStreets(target) || Math.hypot(position.x-target.x,position.z-target.z)<100);
         this.cachedRoute = storeWaypoint ? findWeaponStoreRoute(position, storeWaypoint, world, !!vehicle)

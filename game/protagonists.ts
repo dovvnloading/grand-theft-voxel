@@ -17,6 +17,7 @@ export function activeProtagonist(s: GameState): Protagonist {
 }
 
 export function protagonistSwitchReason(s: GameState): string | null {
+  if(s.regional?.memorial?.active)return 'Finish the memorial visit before switching.';
   if(s.regional?.cargo)return s.regional.cargo==='Exhibition cases'?'Deliver the exhibition cases before switching.':'Drop off your passengers before switching.';
   if(s.highWater&&s.highWater.beat!=='done')return 'Finish this chapter handoff before switching.';
   if (s.racing?.active) return 'Finish or leave the street race before switching characters.';

@@ -303,6 +303,10 @@ const dockFootprints: Partial<Record<NightPropView['kind'], readonly [number, nu
   stretcher: [1.17, 2.55, 1.28], shutter: [3.47, .58, 2.8],
 };
 
+/** The clinic, freight desk and motor pool remain on the street in later chapters. */
+export function freightStreetProps(dock:NightView|null, high:NightView|null):NightPropView[]{
+  return [...(dock?.props??[]),...(high?.props??[])];
+}
 const dockWorlds = new WeakMap<GameState, {source: WorldDefinition; baseIndex: WorldCollisionIndex; scene: string; world: WorldDefinition}>();
 export function rateCollisionWorld(s: GameState, world: WorldDefinition): WorldDefinition {
   if (!rateAvailable(s)) return world;
@@ -331,7 +335,7 @@ export function rateCollisionWorld(s: GameState, world: WorldDefinition): WorldD
         depth:YARD.pallet.length*cos+YARD.pallet.width*sin,height:1.25});
     }
   }
-  for (const p of [...(rateView(s)?.props ?? []),...(highView(s)?.props ?? [])]) {
+  for (const p of freightStreetProps(rateView(s),highView(s))) {
     const box = (part: string, dx: number, width: number, depth: number, height: number) =>
       boxes.push({id: p.id + part, x: p.x + dx, z: p.z, width, depth, height});
     if(p.kind==='dispatchroom'){

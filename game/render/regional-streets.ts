@@ -6,7 +6,7 @@ import { strandShop } from '../regions/coast-and-charter';
 import { exchangeWater, viaductDirections, viaductTurn } from './exchange-viaduct';
 import { CityBatch, glowTexture } from './city';
 import { Finish, type CityUniforms } from './city-surfaces';
-import { at, gap, type Lot, type Region, type Road } from '../regions/atlas';
+import { at, frontDoorX, gap, type Lot, type Region, type Road } from '../regions/atlas';
 import { REGIONS, GATEWAYS, regionById } from '../regions/world';
 import type { Vec2 } from '../core/types';
 
@@ -68,7 +68,7 @@ function frontage(batch:CityBatch,g:THREE.Group,l:Lot,r:Region):StreetActivity|u
   b(0x666358,x,.11,z,w+1,.28,d+1,0,0,Finish.paving);
   b(paint,x,h/2+.18,z,w,h,d,0,0,facade,undefined,l.id!=='charter-cross');
   b(0x6d6d62,x,h+.2,z,w+.72,.52,d+.72,0,0,wood?Finish.zinc:Finish.roof);
-  const doorX=x+(n%2?1:-1)*Math.min(2.5,w*.15),doorZ=face+f*.15;
+  const doorX=frontDoorX(l),doorZ=face+f*.15;
   b(0x443e37,doorX,1.32,doorZ,1.55,2.5,.24);b(accent,doorX,1.23,doorZ+f*.13,1.24,2.24,.14);
   b(0xa6b4a6,doorX,1.62,doorZ+f*.21,.86,.74,.07);
   b(0xb4a38b,doorX,.15,face+f*.82,2.2,.25,1.5,0,0,Finish.limestone);

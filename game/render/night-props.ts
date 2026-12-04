@@ -1,9 +1,10 @@
 import * as THREE from 'three';
 import type { GameState, Vec2 } from '../core/types';
 import { storyView } from '../core/people-like-us';
+import { actView } from '../core/act-v';
 import { regionalView } from '../core/regional-campaign';
 import { highView } from '../core/high-water';
-import { rateView } from '../core/retaliation-rate';
+import { freightStreetProps, rateView } from '../core/retaliation-rate';
 import { nightView } from '../core/night-work';
 import { nightAvailable } from '../core/night-director';
 import { NIGHT_JOBS, type NightPropKind } from '../night-work';
@@ -351,8 +352,14 @@ export function createNightProps(scene: THREE.Scene, story = false) {
       const chapter = story && !title ? storyView(state) : null;
       const dock = story && !title ? rateView(state) : null;
       const high=story && !title ? highView(state):null;
-      const encounter = (story && !title ? regionalView(state):null) ?? high ?? (dock && chapter ? {...dock, props:[...dock.props,...chapter.props]} :
+      const regional = story && !title ? actView(state)??regionalView(state) : null;
+      let encounter = regional ?? high ?? (dock && chapter ? {...dock, props:[...dock.props,...chapter.props]} :
         dock ?? chapter ?? (!title && !story && (state.night.active || nightAvailable(state)) ? nightView(state) : null));
+      if(story && state.regional?.beat==='done' && encounter){
+        const surroundings=freightStreetProps(dock,high).map(prop=>prop.label==='Reva'&&prop.id.startsWith('m11-clinic-')
+          ? {...prop,label:'Night nurse'} : prop);
+        encounter={...encounter,props:[...surroundings,...(regional?.props??[])]};
+      }
       if (!encounter) {
         if (!title && sceneId && state.night.completed[sceneId] && live.size && aftermath < 1.85) {
           aftermath += dt;

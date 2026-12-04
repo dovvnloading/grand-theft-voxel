@@ -30,7 +30,7 @@ const jobCount = (s: GameState): number => Object.values(s.city.completed).reduc
 export function cityCanStart(s: GameState, allowBusiness = false): boolean {
   if (s.racing?.active) return false;
   if (s.businesses?.active && !allowBusiness) return false;
-  if (s.rare?.active || s.regional?.cargo) return false;
+  if (s.rare?.active || s.regional?.cargo || s.regional?.memorial?.active) return false;
   if (storyBusy(s)) return false;
   if (farmWorking(s) || s.county.ride) return false;
   // Marr's seizure, chase and the drive back to Denny are one encounter.

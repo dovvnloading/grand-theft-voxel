@@ -10,11 +10,12 @@ import { freshStory, PLACES, REPO_CAR, SUPPLIER_TRUCK, storyBusy, yardRepairRate
 import { resetStoryScene, stepStory, storyObjective, storyPrompt, repoGuardHoldsKeys, useStory } from './people-like-us';
 import { betweenJobs, canReceiveHomeCall, homeInteraction, homeObjective, moveIndoors, restoreIndoorFooting } from './safehouse';
 import { lowerCounty, regionalDrivingSurface, regionAt, crossingAt, regionalAccess } from '../regions/world';
+import { actPrompt, actObjective, useAct, stepAct, resetActTransient } from './act-v';
 import { regionalObjective, regionalPrompt, stepRegional, useRegional } from './regional-campaign';
 import { regionalBeat, freshRegional } from '../regions/chapter';
 import { playableWorld, COACH_ID, COUNTY_EDGE, COUNTY_ROADS, countyDrivingSurface, countyOpen, countySurface, openCountyWorld, isCountyWorld } from '../bellwether';
 import { streamCountyResidents } from './county-residents';
-import { busStopSpeed, countyCruiseSpeed, COUNTY_FLEET_LIMIT, isCountyFleetCar } from './county-vehicles';
+import { busStopSpeed, scheduledRegionalBus, countyCruiseSpeed, COUNTY_FLEET_LIMIT, isCountyFleetCar } from './county-vehicles';
 import { newCounty, countySnapshot, rememberParked, countyPrompt, countyInteract, countyObjective, farmWorking, stepCounty, stepCoach, populateCounty } from './bellwether';
 import { APRON, CIRCUIT, PUMP_STOP, RELAY, SHOP_RETURN, TEST_CAR, TEST_DONE } from '../siren-test';
 import type { Checkpoint, Collider, DamageSource, GameEvent, GameInput, GameState, MissionStage, Objective, Vec2, VehicleKind, VehicleCollisionSurface, VehicleRole, VehicleSnapshot, VehicleSpec, VehicleState, ViewBounds, WorldDefinition } from './types';
@@ -357,7 +358,7 @@ function highHooks(s:GameState,w:WorldDefinition){
     }};
 }
 function regionalHooks(s:GameState,w:WorldDefinition){
-  return {save:()=>{captureCheckpoint(s,w);emit(s,'mission','regional_checkpoint');},notice:(text:string)=>emit(s,'mission','regional_notice',{text}),
+  return {cue:(id:string)=>emit(s,'mission','av_'+id),save:()=>{captureCheckpoint(s,w);emit(s,'mission','regional_checkpoint');},notice:(text:string)=>emit(s,'mission','regional_notice',{text}),
     door:()=>emit(s,'vehicle','story_passenger_door',{x:s.player.x,z:s.player.z}),banner:(id:string)=>emit(s,'mission','regional_complete',{ref:id}),
     spawn:(id:string,model:string,at:Vec2,heading:number)=>{
       const spec=vehicleDefinition(model);if(!spec)return;
@@ -386,6 +387,7 @@ function canCaptureCheckpoint(s: GameState): boolean {
   if (s.city.active?.vehicleId && !usable(s.city.active.vehicleId)) return false;
   if (s.businesses.active && !s.businesses.active.suspended && !usable(s.businesses.active.vehicleId)) return false;
   if (s.businesses.active?.serviceVehicleId && !s.businesses.active.suspended && !usable(s.businesses.active.serviceVehicleId)) return false;
+  if (s.regional?.ride && !usable(s.regional.ride)) return false;
   if (s.story.ride && !usable(s.story.ride) || s.highWater?.ride && !usable(s.highWater.ride)) return false;
   if (s.sideJob.active && !usable(s.sideJob.carId)) return false;
   if (s.retaliation && ['cab', 'taking', 'yard', 'shops', 'clinic', 'exchange', 'books'].includes(s.retaliation.stage)
@@ -446,7 +448,7 @@ export function captureCheckpoint(s: GameState, w: WorldDefinition) {
   const protagonistVehicles = s.vehicles.filter(v => Object.entries(s.protagonists.poses)
     .some(([owner, pose]) => owner !== controlling && pose.vehicleId === v.id)).map(v => snapshotVehicle(v, recoveryFloor(v)));
   const reserved = new Set([
-    ...rareProgress.vehicles.map(v => v.id), ...protagonistVehicles.map(v => v.id),
+    s.regional?.ride, ...rareProgress.vehicles.map(v => v.id), ...protagonistVehicles.map(v => v.id),
     ...s.vehicles.filter(v => campaignCar(v.id)).map(v => v.id),
     crown?.id, deliveryCar?.id, jobCar?.id, businessCar?.id, serviceCar?.id, storyCar?.id, companionCar?.id, freightTruck?.id, sideCar?.id,
     countyProgress?.truck?.id, countyProgress?.wagon?.id, countyProgress?.parked?.id, countyProgress?.workCar?.id,
@@ -520,6 +522,7 @@ export function resetCheckpoint(s: GameState, w: WorldDefinition, recoverFires =
   s.street = street; restoreResidents(s);
   resetStoryScene(s); s.story = cp.story ? { ...cp.story } : freshStory();
   s.crownAccess=cp.crownAccess && structuredClone(cp.crownAccess);
+  resetActTransient(s);
   s.regional=cp.regional && structuredClone(cp.regional);
   s.highWater=cp.highWater && structuredClone(cp.highWater);
   s.vehicles=s.vehicles.filter(v=>v.id!==sedanId && v.id!==poolId);
@@ -838,7 +841,7 @@ export function businessCommand(s: GameState, world: WorldDefinition, id: Busine
     emit(s, 'mission', 'business_blocked', { text: 'Return to the street and resolve the current recovery before changing company work.', ref: id });
     return false;
   }
-  const w = countyOpen(s) ? openCountyWorld(world) : world;
+  const w=playableWorld(s,world);
   const changed = performBusinessAction(s, w, businessHooks(s, w), id, action);
   if (changed && ['start', 'repeat', 'retry'].includes(action)) clearCityCrime(s);
   return changed;
@@ -847,7 +850,7 @@ export function businessCommand(s: GameState, world: WorldDefinition, id: Busine
 /** A counter receipt commits money, both inventories and the recovery point together. */
 export function weaponStoreCommand(s: GameState, world: WorldDefinition, id: string, productId: string, action: StoreAction): ReturnType<typeof purchaseWeaponStore> {
   if (!canCaptureCheckpoint(s)) return { ok: false, message: 'Finish the current job or recovery before making a purchase.' };
-  const physicalWorld = countyOpen(s) ? openCountyWorld(world) : world;
+  const physicalWorld=playableWorld(s,world);
   const branch = nearbyWeaponStore(s, physicalWorld);
   if (!branch || branch.id !== id) return { ok: false, message: 'Visit the store counter on foot to trade.' };
   const result = purchaseWeaponStore(s, id, productId, action);
@@ -1527,7 +1530,7 @@ export function routeTo(start: Vec2, end: Vec2, w: WorldDefinition): Vec2[] {
 }
 function aiInput(s: GameState, car: VehicleState, dt: number, w: WorldDefinition): GameInput {
   const racing = streetRaceInput(s, car, dt, w); if (racing) return racing;
-  if (isAmbientTrafficDriver(car)) return trafficInput(s, car, dt, w);
+  if (isAmbientTrafficDriver(car) && !scheduledRegionalBus(car.id)) return trafficInput(s, car, dt, w);
   const c = { ...EMPTY_INPUT }; if (car.health <= 0) return c; car.aiTimer -= dt;
   const rival = car.driver === 'rival', freight = s.vehicles.find(v => v.id === 'm02-freight');
   if (rival) {
@@ -1905,6 +1908,7 @@ function interactHome(s: GameState, w: WorldDefinition): boolean {
 export function interactionPrompt(s: GameState, w: WorldDefinition): string | null {
   if (s.yard) return null;
   if (s.recoveryTimer > 0) return null;
+  const act=actPrompt(s);if(act)return act;
   const regional=regionalPrompt(s);if(regional)return regional;
   const access=crownUse(s);if(access)return access.prompt;
   const high=highPrompt(s);if(high)return high;
@@ -1970,7 +1974,9 @@ export function interactionPrompt(s: GameState, w: WorldDefinition): string | nu
 }
 export function interact(s: GameState, w: WorldDefinition) {
   if (s.recoveryTimer > 0) return;
-  if(useRegional(s,playableWorld(s,w),regionalHooks(s,w)))return;
+  const regionalWorld=playableWorld(s,w);
+  if(s.regional && useAct(s,rateCollisionWorld(s,regionalWorld),regionalHooks(s,regionalWorld)))return;
+  if(useRegional(s,regionalWorld,regionalHooks(s,w)))return;
   if(useCrown(s,highHooks(s,w)) || useHigh(s,w,highHooks(s,w)))return;
   if(memoryBeat(s.highWater?.beat)){
     if(s.highWater?.beat==='commute'){
@@ -2058,6 +2064,8 @@ export function objectiveFor(s: GameState, w: WorldDefinition): Objective {
   const business = businessObjective(s, w); if (business) return business;
   const access=crownObjective(s);if(access)return access;
   if(s.city.active){const job=cityObjective(s,w);if(job)return job;}
+  if(farmWorking(s)){const trip=countyObjective(s);if(trip)return trip;}
+  const late=actObjective(s);if(late)return late;
   const regional=regionalObjective(s);if(regional)return regional;
   const activeHigh=s.highWater?.beat && s.highWater.beat!=='done' ? highObjective(s):null; if(activeHigh)return activeHigh;
   if (activeProtagonist(s) === 'kian' && !storyBusy(s)) {
@@ -2340,7 +2348,11 @@ export function stepGame(s: GameState, input: GameInput, dt: number, w: WorldDef
   if (!s.rare.active && s.story.stage!=='done' && storyBusy(s)) stepStory(s,dt,w,peopleHooks(s,w));
   if(!s.rare.active && s.story.stage==='done' && (activeProtagonist(s) === 'mara' || storyBusy(s)))stepRate(s,physical,rateHooks(s,w));
   if (!s.rare.active && s.retaliation?.stage === 'done') stepHigh(s,physical,highHooks(s,w),dt);
-  if(s.highWater?.beat==='done')stepRegional(s,physical,regionalHooks(s,w),dt);
+  if(s.highWater?.beat==='done'){
+    const hooks=regionalHooks(s,physical);
+    stepRegional(s,physical,hooks,dt);
+    stepAct(s,physical,hooks,dt);
+  }
   stepBusinesses(s, dt, w, businessHooks(s, w));
   stepCity(s, dt, w, cityHooks(s, w));
   stepNightDirector(s, input, dt, w, cityHooks(s, w));

@@ -1,0 +1,131 @@
+{
+  "M26": [
+    [
+      "av_clinic",
+      "Reva",
+      "[concerned]",
+      "Kian? That’s her mother in the coat. She won’t leave her at the clinic on her own.",
+      0
+    ],
+    [
+      "av_clinic",
+      "Kian",
+      "[gently]",
+      "Then they both go. I can move the boxes.",
+      5.48
+    ]
+  ],
+  "M27": [
+    [
+      "av_cross",
+      "Evelyn Cross",
+      "[quietly]",
+      "Crown Title. Ask for the escrow exhibits. If Crane rings, you never got my number.",
+      0
+    ],
+    [
+      "av_price",
+      "Ada",
+      "[serious]",
+      "This is the story.",
+      6.28
+    ],
+    [
+      "av_price",
+      "Mara",
+      "[dryly]",
+      "This is the price.",
+      8.02
+    ],
+    [
+      "av_price",
+      "Ada",
+      "[quietly]",
+      "That’s a different word.",
+      9.86
+    ]
+  ],
+  "M28": [
+    [
+      "av_chairs",
+      "Inez",
+      "[weary]",
+      "Look at all these chairs, Mara. Used to be I couldn’t get a seat in here.",
+      0
+    ],
+    [
+      "av_cooperate",
+      "Mara",
+      "[firmly]",
+      "Say it in public and I’ll get you to your driver. That’s the whole deal.",
+      5.34
+    ],
+    [
+      "av_exclude",
+      "Mara",
+      "[quietly]",
+      "Keep the chairs, Inez. I’ll see myself out.",
+      9.54
+    ]
+  ],
+  "M29": [
+    [
+      "av_books",
+      "Roz",
+      "[matter-of-fact]",
+      "You want the key, Kian? Tell me whose name goes on the door.",
+      0
+    ],
+    [
+      "av_books",
+      "Kian",
+      "[thoughtful]",
+      "Let me see the books, Roz. All of them.",
+      3.68
+    ],
+    [
+      "av_denny",
+      "Denny",
+      "[hesitant]",
+      "Kian? It’s Denny. Got a wagon up at Heron. Room for one more, if you’ll have me.",
+      6.68
+    ]
+  ],
+  "M30": [
+    [
+      "av_statement",
+      "Mara",
+      "[measured]",
+      "My name is Mara Venn. I worked dispatch. September of eighty-nine.",
+      0
+    ],
+    [
+      "av_statement",
+      "Mara",
+      "[short pause]",
+      "I took money to sign a piece of paper I knew was wrong.",
+      5.94
+    ],
+    [
+      "av_statement",
+      "Mara",
+      "[quietly]",
+      "I told myself I was getting paid for shutting up. That’s not what they paid me for.",
+      9.68
+    ],
+    [
+      "av_statement",
+      "Ada",
+      "[gently]",
+      "Do you want a minute?",
+      14.7
+    ],
+    [
+      "av_statement",
+      "Mara",
+      "[steadily]",
+      "No. Keep going.",
+      16.36
+    ]
+  ]
+}

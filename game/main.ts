@@ -16,6 +16,10 @@ import './yard.css';
 import './crime.css';
 import { stageForChapter,regionAt } from './regions/world';
 import { chapterNumber, REGIONAL_TITLES, type RegionalMission } from './regions/chapter';
+import { ACT_STEPS, ACT_V_TITLES, insideActRoom, type ActMission } from './regions/act-v';
+import actScript from './act-v-dialogue.json';
+import actTimes from './act-v-times.json';
+import { activeAct, quietActExchange } from './core/act-v';
 import chapterScript from './high-water-dialogue.json';
 import chapterTimes from './high-water-times.json';
 import { BEATS, HIGH_WATER, memoryBeat, unarmedBeat, type HighMission } from './high-water';
@@ -82,6 +86,12 @@ const yardLab = import.meta.env.DEV && new URLSearchParams(location.search).get(
 const traceCheckpoints = rateChapter && new URLSearchParams(location.search).get('review') === 'mix';
 const localReview = import.meta.env.DEV && ['localhost','127.0.0.1'].includes(location.hostname) ? new URLSearchParams(location.search).get('review') : null;
 const regionalReview = localReview === 'regional';
+let reviewRoadControls: ((s:GameState, controls:GameInput, dt:number)=>GameInput)|undefined;
+if (import.meta.env.DEV && regionalReview && new URLSearchParams(location.search).has('roadReview')) {
+  void import('../scripts/regional-review/act-v-road-panel').then(module=>{ reviewRoadControls=module.roadPanel(()=>state); });
+}
+const reviewFps = regionalReview ? Number(new URLSearchParams(location.search).get('limitFps')) : 0;
+const reviewFramePeriod = reviewFps >= 10 && reviewFps <= 30 ? 1000 / reviewFps : 0;
 const highReview = localReview === 'high-water-mix';
 const chapterPrefix = regionalReview ? REGIONAL_REVIEW_PREFIX : highReview ? HIGH_WATER_REVIEW_PREFIX : rateChapter ? RATE_SAVE_PREFIX : MERCER_SAVE_PREFIX;
 const restored = readCheckpoint();
@@ -120,6 +130,7 @@ let availableWeapons: WeaponId[] = [];
 let searchExchangeHeard = false;
 let homeQuietTime = 0;
 let completionPending: 'P00' | 'M01' | 'M02' | 'M03' | 'M04' | 'M05' | Uppercase<JobId> | null = null;
+let preparationAfterTape = false;
 let radioPriority = 0, frames = 0, fps = 60;
 let frameHandle = 0;
 let confirmNewUntil = 0;
@@ -318,6 +329,7 @@ function screen(next: Screen): void {
 }
 
 function begin(continuing: boolean, yard = false): void {
+  preparationAfterTape = false;
   stopCapture('Shift changed');
   audio.clearRacing();
   activeSavePrefix = mercerChapter || rateChapter || highReview || regionalReview ? chapterPrefix : SAVE_PREFIX;
@@ -676,9 +688,17 @@ function handleEvent(event: GameEvent): void {
     const remembered = state.rare.wrecks.find(car => car.id === event.ref);
     if (remembered) remembered.radio = settings.radioEnabled ? activeRadioStation().name : 'Radio off';
   }
+  if(event.key==='av_preparation'){preparationAfterTape = true;return;}
+  if(Object.hasOwn(actTimes,event.key)){
+    const key=event.key as keyof typeof actTimes;
+    const lines=key==='av_playback'?[{speaker:'MARA · TAPE',text:'I took money to sign a piece of paper I knew was wrong.'}]:
+      Object.values(actScript).flat().filter(row=>row[0]===key).map(row=>({speaker:String(row[1]),text:String(row[3])}));
+    audio.opening?.prepare(key,'audio/act-v/'+key+'.ogg');
+    ui.queueDialogue(lines,false,key);return;
+  }
   if(event.key==='regional_checkpoint'){saveCheckpoint();return;}
   if(event.key==='regional_notice'){ui.notify(event.text??'','DISPATCH',5);return;}
-  if(event.key==='regional_complete'&&event.ref){updateCampaignTitle(state);ui.missionBanner('MISSION COMPLETE',REGIONAL_TITLES[event.ref as RegionalMission],'',event.ref);return;}
+  if(event.key==='regional_complete'&&event.ref){updateCampaignTitle(state);ui.missionBanner('MISSION COMPLETE',({...REGIONAL_TITLES,...ACT_V_TITLES})[event.ref as RegionalMission|ActMission],'',event.ref);return;}
   if (event.key.startsWith('business_') && event.type !== 'reward') {
     const business = event.ref ? businessDefinition(event.ref) : undefined;
     if (event.key === 'business_open') { if (business) openBusinesses(business.id); return; }
@@ -824,7 +844,7 @@ function handleEvent(event: GameEvent): void {
   if (event.key.startsWith('neighbor_')) {
     if (event.text) ui.notify(event.text, event.speaker ?? 'ON THE STREET', 5);
     const performance = neighborPerformance(state, event);
-    if (performance && !ui.dialogueBusy && !state.recoveryTimer) {
+    if (performance && !ui.dialogueBusy && !state.recoveryTimer && !quietActExchange(state) && !insideActRoom(state.player)) {
       const { ped, line } = performance;
       audio.streetReaction(ped, line, active => ui.streetCaption(active ? line.text : undefined, event.speaker));
     }
@@ -1186,13 +1206,25 @@ function cityAudioContext(current: GameState, listener: { x: number; z: number }
     x: listener.x, z: listener.z, vehicleKind: vehicle?.kind, vehicleBody: rideBody(vehicle), vehicleHealth: vehicle?.health ?? 100,
     engineFamily: vehicle ? engineFamilyFor(resolveVehicleModel(vehicle)) : undefined,
     patrol, emergency, traffic, sidewalkDensity, station: activeRadioStation().id,
-    musician, crowd: current.crowd, dialogueBusy: ui.dialogueBusy || current.recoveryTimer > 0,
+    musician, crowd: current.crowd, dialogueBusy: ui.dialogueBusy || current.recoveryTimer > 0 || quietActExchange(current),
     panic: count ? { count, x: px / count, z: pz / count } : undefined,
   };
 }
 
+let warmActMission: ActMission|undefined;
 let warmHighMission: string|undefined;
 function frame(now: number): void {
+  if (disposed) return;
+  frameHandle = requestAnimationFrame(frame);
+  if (reviewFramePeriod && now - lastTime < reviewFramePeriod) return;
+  const actBeat=state.regional?.beat==='done'?activeAct(state):undefined;
+  const actMission=actBeat?ACT_STEPS[actBeat].mission:undefined;
+  if(actMission&&actMission!==warmActMission&&audio.opening){
+    const ids=new Set(actScript[actMission].map(row=>String(row[0])));
+    if(actMission==='M30')ids.add('av_playback');
+    for(const id of ids)audio.opening.prepare(id,'audio/act-v/'+id+'.ogg');
+    warmActMission=actMission;
+  }
   const highBeat=state.highWater?.beat;
   const nextHigh=highBeat==='done'?null:highBeat?BEATS[highBeat].mission:state.retaliation?.stage==='done'?'M12':null;
   if(nextHigh && nextHigh!==warmHighMission && audio.opening){
@@ -1202,9 +1234,7 @@ function frame(now: number): void {
   }
   root.classList.toggle('dispatch-memory',memoryBeat(state.highWater?.beat));
   root.classList.toggle('weapons-checked',unarmedBeat(state.highWater?.beat));
-  if (disposed) return;
   const frameWorkStartedAt = performance.now();
-  frameHandle = requestAnimationFrame(frame);
   const rawFrameMs = Math.max(0, now - lastTime);
   const dt = Math.min(rawFrameMs / 1000, .1); lastTime = now;
   elapsedRender += rawFrameMs / 1000; frames++;
@@ -1250,7 +1280,8 @@ function frame(now: number): void {
       const controls: GameInput = started ? { ...sampled, interact: pendingInteract, attack: pendingAttack || sampled.attack, dodge: pendingDodge, command: input.continuousCommand ? sampled.command : pendingCommand,
         equip: pendingEquip, reload: pendingReload, weaponCycle: pendingWeaponCycle, weaponSlot: pendingWeaponSlot,
         yardWork: sampled.yardWork || pendingYardCall, horn: sampled.horn || pendingCrewHorn } : EMPTY_INPUT;
-      stepGame(current, controls, FIXED_STEP, WORLD, renderer.groundViewBounds());
+      const drivingInput = started && reviewRoadControls ? reviewRoadControls(current, controls, FIXED_STEP) : controls;
+      stepGame(current, drivingInput, FIXED_STEP, WORLD, renderer.groundViewBounds());
       pendingYardCall = pendingCrewHorn = false;
       pendingInteract = false; pendingAttack = false; pendingDodge = false; pendingCommand = false; pendingEquip = undefined; accumulator -= FIXED_STEP; steps++;
       pendingReload = false; pendingWeaponCycle = false; pendingWeaponSlot = undefined;
@@ -1265,6 +1296,10 @@ function frame(now: number): void {
   }
   if (started) {
     for (const event of state.events) if (event.id > lastEventId) { handleEvent(event); lastEventId = event.id; }
+    if (preparationAfterTape && !ui.boothRecordingPlaying && ui.screen === 'game') {
+      preparationAfterTape = false;
+      if (state.regional?.act?.beat === 'preparation') screen('campaign');
+    }
     // Both arsenals draw, holster and finish a reload through the same hand.
     const hand = weaponInHand(state), reloading = state.arsenal.reloadLeft > 0;
     if (hand !== heldWeapon) audio.play(hand === 'unarmed' ? 'holster' : 'draw');
@@ -1292,7 +1327,7 @@ function frame(now: number): void {
   const vehicle = activeVehicle(current);
   const forecast = climateAt(current.time, current.city.freeRoam, settings.season, settings.weather);
   // Marr's meeting is set in the rain. With weather on auto, a front rolls in from his page until Mara breaks free.
-  const rainScene = started && settings.weather === 'auto' && !current.city.freeRoam && (current.campaign.courtesy === 'paged' || current.campaign.courtesy === 'seized' || current.regional?.beat==='wet' || current.regional?.beat==='testimony');
+  const rainScene = started && settings.weather === 'auto' && !current.city.freeRoam && (current.campaign.courtesy === 'paged' || current.campaign.courtesy === 'seized' || current.regional?.act?.beat==='walkOut' || current.regional?.act?.beat==='preparation' || current.regional?.beat==='wet' || current.regional?.beat==='testimony');
   if (!paused) storyRain = Math.max(0, Math.min(1, storyRain + (rainScene ? dt : -dt) / 8));
   const climate = storyRain > 0 && !['rain', 'storm', 'snow'].includes(forecast.weather)
     ? { ...forecast, previousSeason: forecast.season, previousWeather: forecast.weather, weather: 'rain' as const, blend: storyRain * storyRain * (3 - 2 * storyRain) }
@@ -1346,7 +1381,7 @@ function frame(now: number): void {
         : (1 - vehicle.health / 100) * .85 } : undefined,
     vehicleFire: started && !current.safehouse.inside ? nearestVehicleFire(current.vehicles, listener) : undefined,
     // Reload handling follows the simulation clock, so a cancelled reload stays silent.
-    combat: current.combat, indoors: !!current.safehouse.inside,
+    combat: current.combat, indoors: !!current.safehouse.inside||insideActRoom(listener),
     home: current.safehouse.inside ? {
       listener: current.safehouse.inside, music: settings.radioEnabled ? settings.music : 0,
       parked: !!current.safehouse.garage, speaking: ui.dialogueBusy,
@@ -1362,6 +1397,8 @@ function frame(now: number): void {
       canHear: ped => hearsAt(listener, ped, 18, WORLD),
       caption: text => ui.streetCaption(text),
     },
+    ...(current.regional?.act?.beat === 'walkOut' || preparationAfterTape ? {crowd:[]} : {}),
+    ...(insideActRoom(listener) ? {crowd:[],traffic:[],patrol:undefined,panic:undefined,thunder:0,rain:0,wind:0} : {}),
     ...(current.safehouse.inside ? { crowd: [], traffic: [], patrol: undefined, panic: undefined, thunder: 0, snowCover: 0, rain: 0, wind: 0 } : {}),
   });
   renderer.holdYardVisitor = ui.yardVisitorSpeaking;

@@ -1,4 +1,5 @@
 import { SURVEY_STAGES, type SurveyStage } from '../county-places';
+import { ACT_CARGO, ACT_STEPS, type ActProgress, type MemorialBeat } from '../regions/act-v';
 import { chapterNumber, STEPS, type RegionalProgress } from '../regions/chapter';
 import { inOpenLand } from '../regions/world';
 import { playableWorld, countyOpen, FARM_STAGES, openCountyWorld, TRUCK_ID, WAGON_ID, COACH_ID, type FarmStage } from '../bellwether';
@@ -663,7 +664,23 @@ export function decodeSave(raw: string, world: WorldDefinition) {
     const q=object(cp.regional,'Regional chapter'),v=q.beat;
     if(typeof v!=='string'||v!=='done'&&!Object.hasOwn(STEPS,v))fail('Unknown regional checkpoint.');
     const choice=<T extends string>(value:unknown,options:readonly T[]):T|null=>value===null?null:options.includes(value as T)?value as T:fail('Invalid regional decision.');
-    regional={beat:v as RegionalProgress['beat'],copies:boolean(q.copies,'Evidence copies'),saleStarted:boolean(q.saleStarted,'Freight shutter'),sale:choice(q.sale,['van','shutter']),denny:choice(q.denny,['spared','killed']),tenants:choice(q.tenants,['public','quiet']),pass:choice(q.pass,['invited','service']),ride:q.ride===null?null:validId(q.ride)?q.ride as string:fail('Invalid regional transport.'),cargo:choice(q.cargo,['Market family','Clinic tenants','Baird','Sonny DeWitt','Exhibition cases']),...(q.buyerSeconds===undefined?{}:{buyerSeconds:number(q.buyerSeconds,'Buyer journey',0,30)})};
+    regional={beat:v as RegionalProgress['beat'],copies:boolean(q.copies,'Evidence copies'),saleStarted:boolean(q.saleStarted,'Freight shutter'),sale:choice(q.sale,['van','shutter']),denny:choice(q.denny,['spared','killed']),tenants:choice(q.tenants,['public','quiet']),pass:choice(q.pass,['invited','service']),ride:q.ride===null?null:validId(q.ride)?q.ride as string:fail('Invalid regional transport.'),cargo:choice(q.cargo,['Market family','Clinic tenants','Baird','Sonny DeWitt','Exhibition cases',...ACT_CARGO]),...(q.buyerSeconds===undefined?{}:{buyerSeconds:number(q.buyerSeconds,'Buyer journey',0,30)})};
+    if(q.memorial!==undefined){
+      const m=object(q.memorial,'Memorial work');
+      if(!['paint','wall','survivors','meeting','gathering','complete'].includes(String(m.beat))||chapterNumber(regional)<20)fail('Invalid memorial visit.');
+      regional.memorial={beat:m.beat as MemorialBeat,active:boolean(m.active,'Memorial visit')};
+    }
+    if(q.act!==undefined){
+      const a=object(q.act,'Act V');
+      if(v!=='done'||!regional.pass||typeof a.beat!=='string'||a.beat!=='preparation'&&!Object.hasOwn(ACT_STEPS,a.beat))fail('Act V precedes delivery of the pass.');
+      const act:ActProgress={beat:a.beat as ActProgress['beat'],extra:choice(a.extra,['delivered','off-shift']),titleExit:choice(a.titleExit,['staff','guard']),
+        originals:boolean(a.originals,'Original exhibits'),copies:boolean(a.copies,'Working copies'),inez:choice(a.inez,['cooperating','excluded']),
+        lease:choice(a.lease,['financed','crew']),bairdPublic:a.bairdPublic===null?null:boolean(a.bairdPublic,'Baird willingness'),
+        denny:choice(a.denny,['absent','accepted','declined']),millLodged:boolean(a.millLodged,'Mill Row lodging'),
+        upperLodged:boolean(a.upperLodged,'Company Row lodging'),masterSealed:boolean(a.masterSealed,'Statement master')};
+      if(act.copies&&!act.originals||act.upperLodged&&!act.millLodged||act.masterSealed&&(!act.upperLodged||!act.copies)||act.beat==='preparation'&&!act.masterSealed)fail('Inconsistent Act V custody or lodging.');
+      regional.act=act;
+    }
     if(q.charterClosingAt!==undefined){
       if(chapterNumber(regional)<25)fail('Charter closing shift precedes the city opening.');
       regional.charterClosingAt=number(q.charterClosingAt,'Charter closing shift',0,time);

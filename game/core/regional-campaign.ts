@@ -85,7 +85,7 @@ function advance(s:GameState,b:Beat,h:Hooks){
 const provision:Partial<Record<Beat,[string,string,Vec2,number]>>={
  winch:['recovery-winch','rook-recovery',at(-58,51),Math.PI/2],
  rescue:['recovery-winch','rook-recovery',at(-58,51),Math.PI/2],keys:['tess-loaner','aster-hatch',PLACES.loaner,0],residents:['market-family-van','union-panel',at(240,-250),0],
- move:['clinic-relief','union-panel',at(-80,-317),0],baird:['cooperative-wagon','crown-regent',at(1826,372),Math.PI/2],
+ move:['clinic-relief','union-window',at(-360,-247),0],baird:['cooperative-wagon','crown-regent',at(1826,372),Math.PI/2],
 };
 function stepBuyer(s:GameState,h:Hooks,dt:number){
  const q=s.regional!;q.buyerSeconds=Math.min(30,(q.buyerSeconds??0)+dt);
