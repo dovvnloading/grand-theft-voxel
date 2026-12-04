@@ -1,5 +1,6 @@
 /* Brass & Iron: a working gun counter, with one live model and no idle render loop. */
 .modal.weapon-store-panel {
+  position: relative;
   --store-paper: #f3eadb;
   --store-muted: #b9b3a9;
   --store-line: #ffffff18;
@@ -90,7 +91,7 @@
 .store-stock-heading { display: flex; flex-shrink: 0; justify-content: space-between; align-items: center; padding: 16px 20px 12px; font-size: 12px; color: var(--store-brass); }
 .store-stock-heading strong { font-size: 12px; color: #aaa99e; }
 .store-categories { display: flex; flex-wrap: wrap; flex-shrink: 0; max-height: min(210px, 28dvh); overflow-y: auto; overflow-x: hidden; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: #6e7265 #171a17; gap: 5px; padding: 0 16px 14px; border-bottom: 1px solid var(--store-line); }
-.store-categories button { min-height: 40px; display: flex; align-items: center; gap: 6px; padding: 8px; border: 1px solid #fff1; color: #c0c1b6; font-size: 13px; line-height: 1.15; background: #141715; text-transform: uppercase; letter-spacing: 0; }
+.store-categories button { min-height: 44px; display: flex; align-items: center; gap: 6px; padding: 8px; border: 1px solid #fff1; color: #c0c1b6; font-size: 14px; line-height: 1.15; background: #141715; text-transform: uppercase; letter-spacing: 0; }
 .store-categories button .ui-sign { width: 14px; height: 14px; opacity: .8; }
 .store-categories button small { font: 12px/1 "Courier New", monospace; color: #a5aa9f; }
 .store-categories button:hover { color: #f3e4cd; border-color: #b596664f; }
@@ -108,14 +109,17 @@
 .store-row-copy strong { display: block; font-size: 15px; line-height: 1.25; font-weight: 600; }
 .store-row-copy small { display: flex; align-items: center; gap: 5px; margin-top: 6px; font: 700 12px/1.25 "Courier New", monospace; color: #aeb6a2; letter-spacing: .025em; }
 .store-row-copy small .ui-sign { width: 12px; height: 12px; }
+.store-row-lock { display: inline-flex; }
 .store-product-locked .store-row-copy small { color: #bdaca3; }
 .store-product-row > b { font: 700 14px/1.2 "Courier New", monospace; color: #d8c3a0; flex: none; margin-left: auto; }
 .store-stock-note { display: flex; align-items: center; gap: 11px; padding: 13px 20px; border-top: 1px solid #ffffff0c; color: #b9baab; flex: none; background: #171a16; }
 .store-stock-note > .ui-sign { width: 24px; height: 24px; opacity: .6; }
 .store-stock-note p { font-size: 12px; line-height: 1.5; }
 .store-stock-note p span { color: #888e7f; }
-.store-inspection { min-width: 0; min-height: 0; display: flex; flex-direction: column; overflow: auto; overscroll-behavior: contain; background: #21241f; scrollbar-width: thin; scrollbar-color: #6e7265 transparent; }
-.store-product-heading { display: flex; justify-content: space-between; align-items: center; gap: 22px; padding: 20px 28px 0; flex: none; z-index: 2; }
+.store-inspection { min-width: 0; min-height: 0; display: flex; flex-direction: column; overflow: hidden; background: #21241f; }
+.store-inspection-scroll { display: flex; flex-direction: column; flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: #6e7265 transparent; scroll-padding-block: 12px; }
+.store-inspection-scroll:focus-visible, .menu-controller .store-inspection-scroll:focus { outline: 2px solid var(--store-brass); outline-offset: -3px; }
+.store-product-heading { display: flex; justify-content: space-between; align-items: center; gap: 22px; padding: 20px 28px 12px; flex: none; z-index: 2; border-bottom: 1px solid #ffffff0b; }
 .store-product-heading > div { min-width: 0; }
 .store-product-meta { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; font-size: 12px; color: #c2b49b; letter-spacing: .035em; }
 .store-owned { display: inline-flex; padding: 4px 6px; border: 1px solid #cec2ac33; font-size: 12px; letter-spacing: .025em; color: #c9c0ae; }
@@ -126,11 +130,11 @@
 .store-product-price.store-price-owned { font-size: 17px; color: #b4bba7; letter-spacing: .04em; }
 .store-showcase { position: relative; min-height: 190px; flex: 1 0 200px; background: radial-gradient(ellipse at 50% 58%, #7e826030, transparent 60%), linear-gradient(#21241f00 80%, #1d201bdd), repeating-linear-gradient(0deg, #d4d3a700 0 31px, #d4d3a707 31px 32px), repeating-linear-gradient(90deg, #d4d3a700 0 31px, #d4d3a707 31px 32px); overflow: hidden; }
 .store-showcase::before { content: ''; position: absolute; width: 290px; height: 290px; left: 50%; top: 46%; border: 1px solid #d7d0b408; border-radius: 50%; box-shadow: 0 0 0 30px #d7d0b403, 0 0 0 60px #d7d0b402; transform: translate(-50%, -50%); }
-.store-stage { position: absolute; inset: 0 20px 25px; }
+.store-stage { position: absolute; inset: 28px 20px 50px; }
 .store-stage canvas { display: block; width: 100%; height: 100%; cursor: grab; }
 .store-stage canvas.store-inspecting { cursor: grabbing; }
 .store-stage-mark { position: absolute; left: 50%; top: 47%; transform: translate(-50%, -50%); color: #e3d8bd06; font: 900 180px/1 Impact, "Arial Narrow", Arial, sans-serif; letter-spacing: -.035em; pointer-events: none; }
-.store-stage-caption { display: flex; justify-content: space-between; position: absolute; left: 28px; right: 28px; bottom: 15px; color: #999e8e; font-size: 12px; pointer-events: none; letter-spacing: .025em; }
+.store-stage-caption { display: flex; justify-content: space-between; position: absolute; left: 28px; right: 28px; top: 10px; color: #999e8e; font-size: 12px; line-height: 1.2; pointer-events: none; letter-spacing: .025em; }
 .store-stage-caption > span:first-child { color: #92977e; }
 .store-turn-controls { position: absolute; left: 50%; bottom: 4px; display: flex; gap: 1px; transform: translateX(-50%); font-size: 12px; letter-spacing: .015em; }
 .store-turn-controls button { padding: 10px; min-height: 40px; color: #c6c9b8; background: #15191280; }
@@ -138,6 +142,7 @@
 .store-stage-fallback { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 15px; color: #c3baa5; text-align: center; }
 .store-stage-fallback .ui-sign { width: 70px; height: 70px; }
 .store-stage-fallback p { font-size: 16px; line-height: 1.6; }
+.weapon-store-panel[data-preview="unavailable"] .store-drag-hint { display: none; }
 .store-product-detail { background: #171b16; border-top: 1px solid #a7ae7b20; padding: 18px 28px 15px; flex: none; }
 .store-product-copy { color: #d5d5c7; font-size: 16px; line-height: 1.55; max-width: 68ch; }
 .store-stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 22px; margin-top: 17px; }
@@ -151,8 +156,9 @@
 .store-inventory > div { flex: none; }
 .store-inventory > div > span { display: block; color: #a2aa95; font-size: 12px; letter-spacing: .015em; }
 .store-inventory > div > strong { display: block; color: #e0dcc8; font: 700 16px/1.2 "Courier New", monospace; margin-top: 5px; }
-.store-inventory > p { margin-left: auto; color: #b8c2ac; font-size: 13px; line-height: 1.5; max-width: 29ch; }
-.store-purchase-actions { display: flex; flex-wrap: wrap; gap: 7px; margin-top: 16px; }
+.store-inventory > p { margin-left: auto; color: #b8c2ac; font-size: 14px; line-height: 1.5; max-width: 29ch; }
+.store-action-dock { flex: none; padding: 14px 28px 12px; background: #171b16; border-top: 1px solid #b7a47c45; box-shadow: 0 -5px 14px #0002; }
+.store-purchase-actions { display: flex; flex-wrap: wrap; gap: 7px; }
 .store-purchase-actions button { min-height: 48px; display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 13px 16px; border: 1px solid transparent; font-size: 14px; text-align: left; flex: 1 0 auto; }
 .store-purchase-actions button strong { font: 700 15px/1.2 "Courier New", monospace; white-space: nowrap; }
 .store-purchase-actions .store-primary { background: #ae4231; border-color: #ca5943; color: #fff0dc; }
@@ -160,7 +166,7 @@
 .store-purchase-actions .store-primary strong { color: #fff3d7; }
 .store-purchase-actions .store-secondary { background: #d4c6a911; border-color: #c9c6a832; color: #e2dcc6; }
 .store-purchase-actions .store-secondary:hover:enabled { background: #d4c6a924; border-color: #c9c6a865; }
-.store-offer-note { color: #c0c5af; font-size: 13px; line-height: 1.5; margin-top: 9px !important; min-height: 20px; }
+.store-offer-note { color: #c0c5af; font-size: 14px; line-height: 1.5; margin-top: 9px !important; min-height: 20px; }
 .store-service-strip { display: flex; align-items: stretch; min-height: 65px; background: #20231d; border-top: 1px solid #ffffff18; border-bottom: 1px solid #ffffff0d; flex: none; }
 .store-service-title { width: 330px; padding: 17px 20px; border-right: 1px solid #ffffff12; display: flex; align-items: center; gap: 10px; color: #bcbd9e; font-size: 12px; letter-spacing: .025em; }
 .store-service-title > .ui-sign { width: 20px; height: 20px; }
@@ -177,18 +183,20 @@
 .store-clerk span { font-size: 13px; color: #adb69d; font-style: italic; }
 .store-footer-controls { color: #a9ae99; font-size: 12px; white-space: nowrap; flex: none; }
 .store-footer-controls kbd { border: 1px solid #d2d2b640; padding: 4px 5px; color: #d6d4bc; background: none; border-radius: 1px; box-shadow: none; font: inherit; letter-spacing: .04em; }
-.store-receipt { position: absolute; right: 22px; bottom: 138px; width: min(400px, calc(100% - 44px)); padding: 17px 20px 17px 24px; border: 1px solid #c1c99b77; border-left: 4px solid #b9c487; background: #252d21f7; box-shadow: 0 12px 38px #0008; pointer-events: none; z-index: 5; animation: store-receipt-arrival .2s ease-out; }
+.store-receipt { position: absolute; right: 22px; bottom: var(--store-receipt-bottom, 248px); width: min(400px, calc(100% - 44px)); padding: 17px 20px 17px 24px; border: 1px solid #c1c99b77; border-left: 4px solid #b9c487; background: #252d21f7; box-shadow: 0 12px 38px #0008; pointer-events: none; z-index: 5; animation: store-receipt-arrival .2s ease-out; }
 .store-receipt[data-result="declined"] { background: #35251ff7; border-color: #dc9f7c88; border-left-color: #d38a63; }
+.store-receipt[data-result="warning"] { background: #342c1ef7; border-color: #e4be7388; border-left-color: #e4be73; }
 .store-receipt > span { display: block; color: #d4dda9; font-size: 12px; margin-bottom: 7px; }
 .store-receipt[data-result="declined"] > span { color: #e7b18e; }
+.store-receipt[data-result="warning"] > span { color: #f1cf8c; }
 .store-receipt p { color: #eee9d7; font-size: 16px; line-height: 1.5; }
+.store-announcement { position: absolute; width: 1px; height: 1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 @keyframes store-receipt-arrival { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
 
 @media (min-width: 1050px) and (min-height: 800px) {
   .store-showcase { flex-basis: 240px; }
   .store-product-copy { font-size: 16px; }
   .store-product-detail { padding-top: 20px; padding-bottom: 20px; }
-  .store-purchase-actions { margin-top: 19px; }
 }
 @media (max-height: 760px) and (min-width: 761px) {
   .store-masthead { min-height: 78px; padding-block: 12px; }
@@ -198,6 +206,7 @@
   .store-product-heading { padding-top: 15px; }
   .store-showcase { min-height: 140px; flex-basis: 150px; }
   .store-product-detail { padding-block: 13px; }
+  .store-action-dock { padding-block: 11px; }
   .store-stats { margin-top: 12px; }
   .store-inventory { margin-top: 13px; padding-top: 9px; }
   .store-inventory > p { display: none; }
@@ -212,6 +221,7 @@
   .store-masthead { gap: 16px; padding-inline: 20px; }
   .store-product-heading { padding-inline: 22px; gap: 12px; }
   .store-product-detail { padding-inline: 22px; }
+  .store-action-dock { padding-inline: 22px; }
   .store-stock-heading, .store-list-heading { padding-inline: 16px; }
   .store-product-row { padding-inline: 12px; gap: 8px; }
   .store-row-picture { width: 37px; }
@@ -225,8 +235,8 @@
   .store-service-strip button { padding-inline: 20px; }
   .store-footer-controls { display: none; }
 }
-@media (max-width: 760px) {
-  .modal.weapon-store-panel { width: min(100%, 620px); height: calc(100dvh - 24px); max-height: calc(100dvh - 24px); overflow-y: auto; }
+@media (max-width: 760px), (max-height: 600px) {
+  .modal.weapon-store-panel { width: min(100%, 620px); height: calc(100dvh - 24px); max-height: calc(100dvh - 24px); overflow-y: auto; scroll-padding-block: 104px 24px; }
   .store-masthead { min-height: 90px; padding: 14px 16px; gap: 12px; position: sticky; top: 0; z-index: 8; }
   .store-brand { gap: 10px; }
   .store-seal { width: 39px; height: 39px; }
@@ -258,7 +268,8 @@
   .store-product-row > b { position: absolute; bottom: 12px; right: 12px; font-size: 14px; }
   .store-stock-note { display: none; }
   .store-inspection { display: flex; min-height: unset; overflow: visible; }
-  .store-product-heading { padding: 18px 19px 0; gap: 10px; }
+  .store-inspection-scroll { flex: none; min-height: unset; overflow: visible; }
+  .store-product-heading { padding: 18px 19px 12px; gap: 10px; }
   .store-product-meta { font-size: 12px; gap: 8px; }
   .store-owned { font-size: 12px; }
   .weapon-store-panel .store-product-heading h3 { font-size: 28px; }
@@ -266,20 +277,21 @@
   .store-product-price { font-size: 24px; }
   .store-product-price.store-price-owned { font-size: 14px; }
   .store-showcase { min-height: 190px; flex: 0 0 210px; }
-  .store-stage { inset: 0 10px 24px; }
+  .store-stage { inset: 30px 10px 54px; }
   .store-stage-mark { font-size: 140px; }
-  .store-stage-caption { left: 19px; bottom: 54px; font-size: 12px; }
+  .store-stage-caption { left: 19px; right: 19px; top: 10px; font-size: 12px; }
   .store-turn-controls { bottom: 5px; right: 12px; font-size: 12px; }
   .store-turn-controls button { min-height: 44px; padding: 10px 12px; }
   .store-product-detail { padding: 17px 19px 19px; }
+  .store-action-dock { padding: 16px 19px 18px; box-shadow: none; }
   .store-product-copy { font-size: 16px; }
   .store-stat > div > span { font-size: 12px; }
   .store-stat strong { font-size: 14px; }
   .store-inventory { gap: 15px 23px; flex-wrap: wrap; }
-  .store-inventory > p { max-width: none; flex-basis: 100%; margin-left: 0; font-size: 13px; }
+  .store-inventory > p { max-width: none; flex-basis: 100%; margin-left: 0; font-size: 14px; }
   .store-purchase-actions button { min-height: 48px; padding: 13px; font-size: 14px; }
   .store-purchase-actions .store-primary { flex-basis: 100%; }
-  .store-offer-note { font-size: 13px; }
+  .store-offer-note { font-size: 14px; }
   .store-service-strip { display: grid; grid-template-columns: 1fr 1fr; min-height: 93px; }
   .store-service-title { width: auto; grid-column: 1 / -1; padding: 10px 19px 0; border-right: 0; font-size: 12px; gap: 7px; }
   .store-service-title .ui-sign { width: 16px; height: 16px; }
@@ -291,22 +303,31 @@
   .store-clerk p { display: block; }
   .store-clerk strong { display: block; margin-bottom: 4px; }
   .store-clerk span { display: block; font-size: 13px; line-height: 1.45; }
-  .store-receipt { position: sticky; bottom: 12px; right: auto; margin: -95px 14px 14px auto; width: calc(100% - 28px); flex: none; z-index: 10; }
+  .store-receipt { position: static; inset: auto; margin: 14px 0 0; width: 100%; overflow-wrap: anywhere; box-shadow: none; pointer-events: auto; z-index: auto; animation: none; }
 }
 @media (max-width: 420px) {
-  .store-masthead { gap: 9px; padding-inline: 12px; }
+  .store-masthead { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 9px; padding-inline: 12px; }
+  .store-brand { grid-column: 1; grid-row: 1; }
+  .store-wallet { grid-column: 1; grid-row: 2; display: flex; align-items: center; gap: 8px; margin: 0; text-align: left; }
+  .store-wallet small { margin: 0; }
+  .store-close { grid-column: 2; grid-row: 1 / span 2; align-self: stretch; }
   .store-seal { display: none; }
-  .store-brand h2 { font-size: 26px; }
+  .weapon-store-panel .store-brand h2 { font-size: clamp(21px, 6.3vw, 25px); }
   .store-wallet strong { font-size: 19px; }
   .store-product-heading { padding-inline: 16px; }
   .weapon-store-panel .store-product-heading h3 { font-size: 25px; }
   .store-product-price { font-size: 21px; }
   .store-product-detail { padding-inline: 16px; }
+  .store-action-dock { padding-inline: 16px; }
   .store-inventory > p { display: none; }
   .store-stats { gap: 10px; }
 }
+@media (max-height: 600px) and (min-width: 761px) {
+  .modal.weapon-store-panel { width: min(1100px, 96vw); }
+  .store-purchase-actions .store-primary { flex-basis: auto; }
+}
 @media (max-height: 470px) and (min-width: 761px) {
-  .modal.weapon-store-panel { height: calc(100dvh - 16px); max-height: calc(100dvh - 16px); }
+  .modal.weapon-store-panel { width: 96vw; height: calc(100dvh - 16px); max-height: calc(100dvh - 16px); }
   .store-masthead { min-height: 66px; }
   .store-brand small { display: none; }
   .store-branch-strip { min-height: 31px; padding-block: 6px; }

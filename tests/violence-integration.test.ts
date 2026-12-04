@@ -171,6 +171,7 @@ test('combat checkpoints round-trip ammunition and equipment while discarding tr
   captureCheckpoint(s, WORLD);
   const expected = snapshotCombat(s.combat), raw = serializeSave(s), saved = JSON.parse(raw);
   assert.deepEqual(Object.keys(saved.checkpoint.combat).sort(), ['ammo', 'armor', 'equipped', 'owned', 'version']);
+  assert.deepEqual(saved.checkpoint.combat.owned, expected.owned);
   assert.equal(saved.checkpoint.combat.version, 2);
   assert.equal('crowd' in saved.checkpoint, false);
   const loaded = restoreSave(raw, WORLD);

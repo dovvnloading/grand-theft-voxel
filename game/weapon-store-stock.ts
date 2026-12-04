@@ -37,6 +37,9 @@ const streetAmmo: Record<keyof typeof AMMO, readonly [number, number]> = {
 
 function ammunition(weapon: WeaponDefinition): readonly [number, number] {
   if (weapon.mode === 'melee') return [0, 0];
+  // A continuous spray consumes many simulation charges per canister. Pricing
+  // each charge as an individual field kit makes a refill cost more than a gun.
+  if (weapon.effect === 'extinguish') return [weapon.magazineSize, 30];
   if (weapon.category === 'utility') return [1, weapon.effect === 'armor' ? 60 : weapon.effect === 'repair' ? 35 : weapon.effect === 'heal' ? 25 : 15];
   if (weapon.category === 'throwable') return [3, weapon.id === 'molotov' ? 30 : weapon.id === 'shock-charge' ? 105 : 60];
   if (weapon.id === 'rocket-launcher') return [1, 140];

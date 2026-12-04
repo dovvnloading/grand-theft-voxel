@@ -4,6 +4,7 @@ import { activeVehicle, interactionPrompt } from '../../game/core/simulation';
 import type { GameInput, GameState, Vec2, VehicleState } from '../../game/core/types';
 import { vehicleContact, vehicleObstacleContact } from '../../game/core/vehicle-footprint';
 import { findStreetRoute } from '../../game/navigation';
+import { vehicleSpec } from '../../game/vehicle-catalog';
 import { WORLD } from '../../game/world';
 
 export type Route = 'mercer' | 'palace';
@@ -77,22 +78,61 @@ function* roadStop(s:GameState,key:PlaceId,pick:boolean):Inputs {
   yield* press();
   for(let i=0;i<480 && s.story.stage===before;i++)yield {};
 }
+function clearPedestrianBypass(s:GameState,car:VehicleState,target:Vec2):Vec2|undefined {
+  const spec=vehicleSpec(car), radius=Math.hypot(spec.length/2,spec.width/2)+.6;
+  const people=[...s.crowd,...s.peds].filter(p=>p.health>0 && !['downed','dead','riding','safe'].includes(p.mode) && dist(p,car)<22);
+  const clear=(to:Vec2)=>{
+    if(!clearFootSegment(car,to,WORLD,spec.width/2+.2))return false;
+    const dx=to.x-car.x,dz=to.z-car.z,length=dx*dx+dz*dz;
+    const heading=Math.atan2(dx,-dz),turn=Math.atan2(Math.sin(heading-car.heading),Math.cos(heading-car.heading));
+    const steps=Math.ceil(Math.sqrt(length)/.4);
+    for(let step=1;step<=steps;step++) {
+      const t=step/steps,pose={...car,x:car.x+dx*t,z:car.z+dz*t,heading:car.heading+turn*Math.min(1,t*2)};
+      if(WORLD.obstacles.some(b=>vehicleObstacleContact(pose,b,.2)))return false;
+    }
+    return people.every(p=>{
+      const t=Math.max(0,Math.min(1,((p.x-car.x)*dx+(p.z-car.z)*dz)/length));
+      return Math.hypot(p.x-car.x-dx*t,p.z-car.z-dz*t)>=Math.min(radius,dist(p,car))-.001;
+    });
+  };
+  const candidates=[6,9,13].flatMap(length=>[.75,-.75,1.05,-1.05,1.3,-1.3].map(turn=>({
+    x:car.x+Math.sin(car.heading+turn)*length,z:car.z-Math.cos(car.heading+turn)*length,
+  }))).filter(clear);
+  return candidates.sort((a,b)=>dist(a,target)-dist(b,target))[0];
+}
 /** Follow the actual atlas streets under the ordinary player steering, throttle and brake. */
 export function* driveDelivery(s:GameState,key:PlaceId):Inputs {
   const car=activeVehicle(s), stop=PLACES[key];
   requirePlay(car,'Expected the job vehicle',s);
   const stage=s.story.stage, path=findStreetRoute(car,stop,WORLD);
   requirePlay(path.length>1,'Atlas has no road route to '+key,s);
-  let waypoint=1, slow=0, reverse=0;
+  let waypoint=1, slow=0, reverse=0, yieldingFrames=0, bypass:Vec2|undefined;
   for(let frame=0;frame<16500;frame++) {
-    if (frame%60===0) slow=frame>80 && Math.abs(car.speed)<.5?slow+1:0;
+    if(bypass && dist(car,bypass)<2)bypass=undefined;
+    const spec=vehicleSpec(car), direction=reverse?-1:1;
+    const fx=Math.sin(car.heading)*direction, fz=-Math.cos(car.heading)*direction;
+    const yielding=[...s.crowd,...s.peds].some(person=>{
+      if(person.health<=0 || ['downed','dead','riding','safe'].includes(person.mode))return false;
+      const x=person.x-car.x,z=person.z-car.z,ahead=x*fx+z*fz;
+      return ahead>0 && ahead<spec.length/2+(bypass ? .6 : 2)+car.speed*(bypass ? .6 : 1.6) && Math.abs(x*-fz+z*fx)<spec.width/2+.8;
+    });
+    // A passenger pickup can leave someone crossing the bonnet. Brake with the
+    // ordinary controls and keep a deliberate yield out of the stuck-car retry.
+    if(yielding)slow=0;
+    else if (frame%60===0) slow=frame>80 && Math.abs(car.speed)<.5?slow+1:0;
+    yieldingFrames=yielding && car.speed<.3?yieldingFrames+1:0;
+    if(yieldingFrames>=60 && !bypass && !reverse) {
+      // Stationary diners need a clear forecourt bypass, not an endless wait or
+      // a shove. Follow the selected space using normal low-speed steering.
+      bypass=clearPedestrianBypass(s,car,path[waypoint]); yieldingFrames=0;
+    }
     if(slow>1 && !reverse){reverse=60;slow=0;}
-    while(waypoint<path.length-1 && dist(car,path[waypoint])<5)waypoint++;
-    const next=path[waypoint], gap=dist(car,stop);
+    while(!bypass && waypoint<path.length-1 && dist(car,path[waypoint])<5)waypoint++;
+    const next=bypass??path[waypoint], gap=dist(car,stop);
     const relative=Math.atan2(next.x-car.x,car.z-next.z)-car.heading;
     const turn=Math.atan2(Math.sin(relative),Math.cos(relative));
     const braking=gap<7.3 && clearFootSegment(car,stop,WORLD,.12);
-    const speed=Math.max(3,Math.min(15,15-Math.abs(turn)*6));
+    const speed=bypass?2.5:Math.max(3,Math.min(15,15-Math.abs(turn)*6));
     const steer=Math.max(-1,Math.min(1,turn*1.7));
     if (gap<8.9 && Math.abs(car.speed)<2 && /Unload|Hand over the Meridian|Let your passenger out/.test(interactionPrompt(s,WORLD)??'')) {
       yield* press();
@@ -101,8 +141,8 @@ export function* driveDelivery(s:GameState,key:PlaceId):Inputs {
       continue;
     }
     requirePlay(car.health>0 && !s.recoveryTimer,'Vehicle lost on the trip to '+key,s);
-    yield {steer:reverse?-steer:steer,throttle:reverse?-.8:braking?0:car.speed<speed?.85:0,brake:braking&&!reverse?1:0};
-    if(reverse)reverse--;
+    yield {steer:reverse?-steer:steer,throttle:yielding?0:reverse?-.8:braking?0:car.speed<speed?.85:0,brake:yielding || braking&&!reverse?1:0};
+    if(reverse && !yielding)reverse--;
   }
   throw new Error('Road trip stalled before '+key+' at waypoint '+waypoint+' '+JSON.stringify(path[waypoint])+' '+describe(s));
 }

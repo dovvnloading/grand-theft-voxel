@@ -80,12 +80,13 @@ export function countySurface(p:Vec2) {
     if (p.x<Math.min(a.x,b.x)-r.width || p.x>Math.max(a.x,b.x)+r.width || p.z<Math.min(a.z,b.z)-r.width || p.z>Math.max(a.z,b.z)+r.width) continue;
     if(dist(p,project(p,a,b))<=r.width/2) return r.surface;
   }
-  return 'field';
+  // Retail forecourts are land reservations too: grass, rocks, field clutter
+  // and verge dressing must respect the same paving that vehicles drive on.
+  return weaponStoreLotAt(p) ? 'gravel' : 'field';
 }
 export function countyDrivingSurface(p:Vec2){
   const lane=countySurface(p);
   if(lane!=='field')return lane;
-  if(weaponStoreLotAt(p))return 'gravel';
   const yard=workingLotAt(p);
   return yard ? (yard.surface==='asphalt'?'paved':'gravel') : 'field';
 }

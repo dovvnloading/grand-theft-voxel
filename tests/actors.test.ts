@@ -6,6 +6,7 @@ import { activeVehicle, EMPTY_INPUT, FIXED_STEP, interactionPrompt, resetCheckpo
 import { restoreSave, serializeSave } from '../game/core/save';
 import type { GameInput, GameState, Vec2 } from '../game/core/types';
 import { M03_ENCOUNTER } from '../game/m03-content';
+import { vehicleSpec } from '../game/vehicle-catalog';
 import { WORLD } from '../game/world';
 
 const distance = (a: Vec2, b: Vec2) => Math.hypot(a.x - b.x, a.z - b.z);
@@ -38,7 +39,16 @@ function drive(s: GameState, points: Vec2[], limit = 11) {
       if (gap < (last ? 3 : 6)) { reached = true; break; }
       const heading = Math.atan2(dx, -dz), turn = Math.atan2(Math.sin(heading - car.heading), Math.cos(heading - car.heading));
       const speed = Math.min(limit, last ? Math.max(3, gap) : limit) * (Math.abs(turn) > 1 ? .4 : Math.abs(turn) > .5 ? .65 : 1);
-      step(s, { throttle: car.speed < speed ? .7 : 0, brake: car.speed > speed + .5 ? .7 : 0, steer: Math.max(-1, Math.min(1, turn * 2)) });
+      const spec = vehicleSpec(car), fx = Math.sin(car.heading), fz = -Math.cos(car.heading);
+      // Read the live sidewalk traffic while turning out of the pickup. An
+      // otherwise quiet extraction must not rely on driving through a resident.
+      const yielding = [...s.crowd, ...s.peds].some(person => {
+        if (person.health <= 0 || ['downed', 'dead', 'riding', 'safe'].includes(person.mode)) return false;
+        const x = person.x - car.x, z = person.z - car.z, ahead = x * fx + z * fz;
+        return ahead > 0 && ahead < spec.length / 2 + 2 + car.speed * 1.6
+          && Math.abs(x * -fz + z * fx) < spec.width / 2 + .8;
+      });
+      step(s, { throttle: !yielding && car.speed < speed ? .7 : 0, brake: yielding ? 1 : car.speed > speed + .5 ? .7 : 0, steer: Math.max(-1, Math.min(1, turn * 2)) });
       assert.equal(s.recoveryTimer, 0, 'drive must not rely on recovery');
     }
     assert.ok(reached, `car must physically reach ${point.x}, ${point.z}`);

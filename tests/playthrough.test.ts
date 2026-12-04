@@ -3,6 +3,8 @@ import assert from 'node:assert/strict';
 import { activeVehicle, createGame, EMPTY_INPUT, FIXED_STEP, stepGame } from '../game/core/simulation';
 import { restoreSave, serializeSave } from '../game/core/save';
 import type { GameInput } from '../game/core/types';
+import { clearFootSegment, FOOT_RADIUS } from '../game/core/foot-navigation';
+import { crossesVehicle, vehicleExitPositions } from '../game/core/vehicle-footprint';
 import { DENNY_DESK, HARBOR_PHONE } from '../game/content';
 import { streetRoute } from '../game/navigation';
 import { WORLD } from '../game/world';
@@ -57,7 +59,15 @@ test('P00 is completable through driving, walking and interaction inputs without
   const walkTo = (p: { x: number; z: number }) => walk([[p.x, p.z]]);
   const board = (id: string) => {
     const car = state.vehicles.find(v => v.id === id)!;
-    walkTo({ x: car.x + 2, z: car.z }); pressInteract(); assert.equal(state.player.vehicleId, id);
+    // Use a clear side door in the vehicle's own orientation. A world-space
+    // x offset can land inside a car parked east–west, across its solid body.
+    const door = vehicleExitPositions(car).slice(0, 2)
+      .filter(p => clearFootSegment(state.player, p, WORLD)
+        && state.vehicles.every(other => !crossesVehicle(state.player, p, other, FOOT_RADIUS)))
+      .sort((a, b) => Math.hypot(a.x - state.player.x, a.z - state.player.z)
+        - Math.hypot(b.x - state.player.x, b.z - state.player.z))[0];
+    assert.ok(door, `${id} must have a physically clear side-door approach`);
+    walkTo(door); pressInteract(); assert.equal(state.player.vehicleId, id);
   };
   assert.equal(state.mission.stage, 'offer'); pressInteract(); walkTo(HARBOR_PHONE);
   pressInteract(); assert.equal(state.mission.stage, 'delivery'); board('starter');

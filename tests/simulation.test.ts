@@ -101,7 +101,9 @@ test('on-foot diagonal input is normalized and interacting is edge-triggered', (
   const world = openWorld(), s = createGame(world); s.vehicles = [activeVehicle(s)!];
   stepGame(s, { ...EMPTY_INPUT, interact: true }, FIXED_STEP, world); assert.equal(s.player.vehicleId, null);
   advance(s, 0.5, { interact: true }, world); assert.equal(s.player.vehicleId, null);
-  const p = { x: s.player.x, z: s.player.z }; advance(s, 1, { moveX: 1, moveZ: 1 }, world);
+  // Walk away from the west-side exit: crossing back through the parked car
+  // measures physical collision response instead of diagonal input speed.
+  const p = { x: s.player.x, z: s.player.z }; advance(s, 1, { moveX: -1, moveZ: 1 }, world);
   assert.ok(Math.abs(Math.hypot(s.player.x - p.x, s.player.z - p.z) - 4.5) < 0.001);
 });
 
@@ -239,7 +241,7 @@ test('every routine patrol holds a stopped visible target instead of reversing b
   }
 });
 
-test('a nearby patrol separated by low or sight-blocking fences retains navigation recovery and cannot arrest through them', () => {
+test('a nearby patrol separated by low or sight-blocking fences dismounts behind the barrier and cannot arrest through it', () => {
   for (const height of [1, 4]) {
     const world = openWorld(); world.obstacles = [{ id: 'containment-fence', x: 0, z: 2.55, width: 20, depth: .2, height }];
     const state = createGame(world), target = activeVehicle(state)!;
@@ -251,7 +253,10 @@ test('a nearby patrol separated by low or sight-blocking fences retains navigati
     Object.assign(state.wanted, { phase: 'pursuit', tier: 1, spawned: true, lastKnown: { x: 0, z: 0 } });
     assert.equal(hasLineOfSight(patrol, target, world), height < 1.6);
     stepGame(state, EMPTY_INPUT, FIXED_STEP, world);
-    assert.ok(patrol.reverseTimer > 0, 'a physically separated patrol still backs away to recover');
+    assert.equal(patrol.driver, null, 'the blocked patrol deploys its officer from a clear door');
+    const officer = state.peds.find(actor => actor.pursuit?.carId === patrol.id);
+    assert.ok(officer && officer.z > 3.15, 'the officer must start on the patrol side of the physical fence');
+    assert.equal(patrol.reverseTimer, 0, 'an empty patrol car does not attempt a reversing maneuver');
     assert.equal(state.wanted.captureTimer, 0); assert.equal(state.events.some(event => event.key === 'arrested'), false);
   }
 });

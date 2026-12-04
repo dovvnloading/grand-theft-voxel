@@ -25,7 +25,7 @@ class Fixtures {
       const geometry = mergeGeometries(pieces, false); pieces.forEach(piece => piece.dispose());
       if (!geometry) return;
       const material = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: index ? .55 : .82,
-        metalness: .08, emissive: index ? 0xffffff : 0, emissiveIntensity: index ? .75 : 0 });
+        metalness: .08, emissive: index ? C.lamp : 0, emissiveIntensity: index ? .75 : 0 });
       const mesh = new THREE.Mesh(geometry, material); mesh.name = index ? 'shop-lit-fixtures' : 'shop-furniture';
       mesh.castShadow = !index; mesh.receiveShadow = true; group.add(mesh);
     });
@@ -93,7 +93,8 @@ function buildShop(store: WeaponStore, textures: THREE.Texture[]) {
   group.position.set(store.footprint.x, .025, store.footprint.z);
   const f = new Fixtures(), accent = store.color;
   const brick = store.style === 'dock' ? 0x735649 : store.style === 'rural' ? 0x787e63 : store.id === 'crown-hill' ? 0xaaa18a : 0x82796b;
-  const roof = new THREE.Group(); group.add(roof);
+  const roof = new THREE.Group(); roof.name = 'store-roof'; group.add(roof);
+  const canopy = new THREE.Group(); canopy.name = 'store-entrance-canopy'; group.add(canopy);
   // Main structural shell agrees with weaponStoreObstacles. The middle remains walkable.
   f.box(0, .035, 0, 24.15, .12, 18.2, C.tile);
   f.box(0, .095, 14.4, 29.7, .04, 10.6, store.county ? 0x89857a : 0x585d58);
@@ -128,12 +129,15 @@ function buildShop(store: WeaponStore, textures: THREE.Texture[]) {
     f.box(side * 10.65, 2.22, 5.3, 1, .16, 1.4, C.steel);
     for (const y of [.5, .95, 1.4, 1.85]) f.box(side * 10.2, y, 5.3, .07, .045, 1.1, C.brass);
   }
-  // A hood and chunky parapet carry the chain identity, legible from the road.
-  f.box(0, 4.53, 8.8, 24.5, 1.1, .7, C.iron);
-  f.box(0, 5.14, 8.9, 24.8, .16, 1.05, accent);
-  f.box(0, 4.06, 8.82, 24.3, .13, .9, C.brass);
-  f.box(0, 3.94, 9.16, 21.7, .085, .15, C.lamp, true);
-  label(group, textures, ['BRASS & IRON', 'ARMS  /  AMMUNITION  /  FIELD GEAR'], 0, 4.56, 9.18, 17.4, .92, -.22, true);
+  // The road-facing fascia cuts away independently when entering: a hidden
+  // roof alone still leaves this high strip across the normal camera's ray.
+  const hood = new Fixtures();
+  hood.box(0, 4.53, 8.8, 24.5, 1.1, .7, C.iron);
+  hood.box(0, 5.14, 8.9, 24.8, .16, 1.05, accent);
+  hood.box(0, 4.06, 8.82, 24.3, .13, .9, C.brass);
+  hood.box(0, 3.94, 9.16, 21.7, .085, .15, C.lamp, true);
+  label(canopy, textures, ['BRASS & IRON', 'ARMS  /  AMMUNITION  /  FIELD GEAR'], 0, 4.56, 9.18, 17.4, .92, -.22, true);
+  hood.finish(canopy);
   label(group, textures, [store.name.toUpperCase()], 0, .129, 11.3, 6.8, 1.4, -Math.PI / 2);
   const openSign = label(group, textures, ['OPEN', 'ASK AT THE COUNTER'], -8, 2.2, 9.02, 4.1, 1.2, -.16, true);
   const closedSign = label(group, textures, ['COUNTER CLOSED', 'POLICE IN THE AREA'], -8, 2.2, 9.02, 4.1, 1.2, -.16);
@@ -212,17 +216,20 @@ function buildShop(store: WeaponStore, textures: THREE.Texture[]) {
   const glowTexture = new THREE.CanvasTexture(canvas); glowTexture.colorSpace = THREE.SRGBColorSpace; textures.push(glowTexture);
   const glow = new THREE.Mesh(new THREE.PlaneGeometry(20, 22), new THREE.MeshBasicMaterial({ map: glowTexture, transparent: true, depthWrite: false, toneMapped: false }));
   glow.rotation.x = -Math.PI / 2; glow.position.set(0, .143, 3.1); group.add(glow);
-  const apron = new Fixtures(), from = store.position, to = store.approach;
-  const dx = to.x - from.x, dz = to.z - from.z, length = Math.hypot(dx, dz), sections = Math.ceil(length / 1.5);
-  for (let i = 0; i < sections; i++) {
-    const t = (i + .5) / sections, x = from.x + dx * t, z = from.z + dz * t;
-    // Leave the Switchyard siding's existing ballast and rails exposed through this foot crossing.
-    if (!store.county && railwayAt(x, z, 1.2)) continue;
-    apron.box(x - store.footprint.x, .087, z - store.footprint.z, 8.5, .025, length / sections + .02,
-      store.county ? 0x89857a : 0x656b62, false, Math.atan2(dx, dz));
+  const apron = new Fixtures();
+  for (let segment = 1; segment < store.approachPath.length; segment++) {
+    const from = store.approachPath[segment - 1], to = store.approachPath[segment];
+    const dx = to.x - from.x, dz = to.z - from.z, length = Math.hypot(dx, dz), sections = Math.ceil(length / 1.5);
+    for (let i = 0; i < sections; i++) {
+      const t = (i + .5) / sections, x = from.x + dx * t, z = from.z + dz * t;
+      // Leave the Switchyard siding's existing ballast and rails exposed through this foot crossing.
+      if (!store.county && railwayAt(x, z, 1.2)) continue;
+      apron.box(x - store.footprint.x, .087, z - store.footprint.z, 8.5, .025, length / sections + .02,
+        store.county ? 0x89857a : 0x656b62, false, Math.atan2(dx, dz));
+    }
   }
   apron.finish(group);
-  return { store, group, roof, clerk, openSign, closedSign };
+  return { store, group, roof, canopy, clerk, openSign, closedSign };
 }
 
 /** Branches share permanent map addresses. Only nearby showrooms render and animate. */
@@ -239,6 +246,9 @@ export function createWeaponStores(scene: THREE.Scene) {
         branch.group.visible = distance < 185 && (!branch.store.county || ruralOpen);
         if (!branch.group.visible) continue;
         branch.roof.visible = Math.hypot(branch.store.position.x - state.player.x, branch.store.position.z - state.player.z) >= 34;
+        const f = branch.store.footprint, player = state.player;
+        branch.canopy.visible = !(Math.abs(player.x - f.x) < f.width / 2 + 1
+          && player.z > f.z - f.depth / 2 - 1 && player.z < f.z + f.depth / 2 + 1);
         branch.openSign.visible = state.wanted.phase === 'clear'; branch.closedSign.visible = !branch.openSign.visible;
         poseCharacter(branch.clerk, state.time * .45, .018);
       }

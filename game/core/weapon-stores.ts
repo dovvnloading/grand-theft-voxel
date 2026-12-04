@@ -68,15 +68,17 @@ export function storeOffer(s: GameState, product: StoreProduct, action: StorePro
     : missingReserve + Math.max(0, ammo.capacity - ammo.loaded);
   if (quantity <= 0) return denied(action === 'ammo' ? 'The reserve is full.' : 'The magazine and reserve are full.', action === 'ammo' ? 'Reserve full' : 'Fully stocked');
   const price = Math.max(1, Math.ceil(item.ammoPrice * quantity / item.ammoPack));
-  return priced(s, price, quantity, action === 'ammo' ? `Buy ${quantity} ${ammoNoun(item, quantity)}` : 'Fill magazine & reserve');
+  return priced(s, price, quantity, action === 'ammo' ? `Buy ${quantity} ${storeAmmoNoun(item, quantity)}` : 'Fill magazine & reserve');
 }
 
-function ammoNoun(product: StoreProduct, quantity: number): string {
+export function storeAmmoNoun(product: StoreProduct, quantity: number): string {
   if (product.kind === 'street') {
     const ammo = WEAPON_AMMO[product.weaponId as StreetWeaponId];
     return quantity === 1 ? AMMO[ammo].unit : AMMO[ammo].name.toLowerCase();
   }
   const definition = WEAPONS[product.weaponId as EquipmentId];
+  if (definition.effect === 'extinguish') return quantity === 1 ? 'spray charge' : 'spray charges';
+  if (definition.mode === 'beam') return quantity === 1 ? 'fuel unit' : 'fuel units';
   return definition.category === 'utility' ? quantity === 1 ? 'supply' : 'supplies'
     : definition.category === 'throwable' ? quantity === 1 ? 'throwable' : 'throwables' : quantity === 1 ? 'round' : 'rounds';
 }
@@ -89,6 +91,15 @@ export function storeServiceOffer(s: GameState, service: 'armor' | 'health'): St
   if (!quantity) return denied(service === 'armor' ? 'Your armor is already full.' : 'Your health is already full.', service === 'armor' ? 'Armor full' : 'Health full');
   const price = Math.max(1, Math.ceil((100 - value) * (service === 'armor' ? 1.2 : .35)));
   return priced(s, price, quantity, service === 'armor' ? 'Fit full armor' : 'First aid');
+}
+
+/** Directions never take ownership of a mission's destination or payment record. */
+export function storeRouteReason(s: GameState): string | null {
+  if (s.yard || s.recoveryTimer > 0 || s.player.health <= 0) return 'Wait until recovery is complete before setting a store route.';
+  if (s.racing?.active) return 'Finish or retire from the race before routing to a store.';
+  if (s.city.active || !cityCanStart(s) || crimePlayerBusy(s))
+    return 'Finish or leave your current assignment before routing to a store. Your current destination is still selected.';
+  return null;
 }
 
 /** Physical access and encounter ownership are rechecked for every counter action. */
@@ -164,8 +175,8 @@ export function purchaseWeaponStore(s: GameState, storeId: string, productId: st
     if (s.combat.reloadWeapon === id) { s.combat.reloadTimer = 0; s.combat.reloadWeapon = null; }
   }
   s.arsenal.inventoryRevision++;
-  const message = action === 'buy' ? `${item.name} purchased and equipped. Loaded and ready.`
+  const message = action === 'buy' ? `${item.name} purchased and equipped. ${item.ammoPack ? 'Loaded and ready.' : 'Ready to use.'}`
     : action === 'equip' ? `${item.name} equipped.`
-      : `${item.name} · +${offer.quantity} ${ammoNoun(item, offer.quantity)}. ${action === 'fill' ? 'Magazine and reserve full.' : 'Reserve replenished.'}`;
+      : `${item.name} · +${offer.quantity} ${storeAmmoNoun(item, offer.quantity)}. ${action === 'fill' ? 'Magazine and reserve full.' : 'Reserve replenished.'}`;
   return { ok: true, cost: offer.price, message: message + (offer.price ? ` ${money(offer.price)} paid.` : '') };
 }

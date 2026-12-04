@@ -49,9 +49,11 @@ function controls(s: GameState, job: NightJob, dodgeCounters: boolean): GameInpu
     const gap = Math.hypot(dx, dz) || 1;
     input.aimX = dx/gap; input.aimZ = dz/gap;
     if (gap > stopAt) { input.moveX = input.aimX; input.moveZ = input.aimZ; }
-    // Step around a waiting contact or protected local before swinging past them.
-    for (const actor of s.peds) {
-      if (actor === goal || actor.role !== 'incident-local' || actor.health <= 0) continue;
+    // Contacts and ambient residents share the same physical space and melee
+    // targeting. Step around either before swinging past them.
+    const bystanders = [...s.peds.filter(actor => actor.role === 'incident-local'), ...s.crowd];
+    for (const actor of bystanders) {
+      if (actor === goal || actor.health <= 0) continue;
       const ax = actor.x - s.player.x, az = actor.z - s.player.z;
       const forward = ax * input.aimX + az * input.aimZ;
       const side = -ax * input.aimZ + az * input.aimX;

@@ -66,6 +66,8 @@ City branches replace their own parcels while preserving generated address numbe
 
 ## Verification
 
+The original delivery record below is retained for provenance. See [the severe QA record](43-weapon-store-qa.md) for the subsequent fixes, expanded owner-authorized coverage and live-browser findings.
+
 Production build and TypeScript pass. **82 existing tests pass:** 54 combat, dual-arsenal, arsenal-integration, safehouse and storage cases, plus 28 world, city, county, navigation and railway cases. The county suite caught a Mill Road footprint intersecting Fen track; the branch was moved and the unchanged suite passed. No tests, assertions, fixtures, CI jobs or QA tools were added or expanded.
 
 Visual gameplay review could not be completed: the managed preview relay is unavailable, and the review browser cannot initialize WebGL 2. The unchanged public build reproduces the same graphics-support notice. This records a verification limit, not a completed visual or performance acceptance pass.

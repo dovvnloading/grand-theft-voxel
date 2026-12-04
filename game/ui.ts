@@ -6,6 +6,8 @@ import { homeRecord, renderCabinet } from './ui-safehouse';
 import { BusinessesView } from './ui-businesses';
 import { WeaponStoreView } from './ui-weapon-store';
 import { WEAPON_STORES, type WeaponStore } from './weapon-stores';
+import { findWeaponStoreRoute } from './weapon-store-navigation';
+import { storeRouteReason } from './core/weapon-stores';
 import { homeObjective, betweenJobs } from './core/safehouse';
 import { TEST_DONE } from './siren-test';
 import { PEOPLE_JOBS,storyJob } from './people-like-us';
@@ -514,7 +516,7 @@ export class GameUI {
       const offer = siteOffer(state, pin), ammo = supplyAmmo(pin);
       if (!offer || offer === 'ammo' && state.arsenal.reserve[ammo] >= AMMO[ammo].cap) this.locker.waypoint = undefined;
     }
-    if (this.storeWaypoint?.county && !countyOpen(state)) this.storeWaypoint = undefined;
+    if (this.storeWaypoint && (this.storeWaypoint.county && !countyOpen(state) || storeRouteReason(state))) this.storeWaypoint = undefined;
     const waypoint = state.racing.active ? undefined : this.locker.waypoint;
     const storeWaypoint = state.racing.active ? undefined : this.storeWaypoint;
     const target = storeWaypoint?.position ?? waypoint ?? objective.target;
@@ -678,7 +680,8 @@ export class GameUI {
       if (destinationChanged || !!vehicle !== this.routeVehicle || this.routeAge > 1.25 || !this.routeOrigin || Math.hypot(position.x - this.routeOrigin.x, position.z - this.routeOrigin.z) > 7) {
         const world=countyOpen(state)?openCountyWorld(WORLD):WORLD;
         const localWalk=target && !vehicle && (position.x<=COUNTY_EDGE && target.x<=COUNTY_EDGE || Math.hypot(position.x-target.x,position.z-target.z)<100);
-        this.cachedRoute = target ? localWalk ? findFootRoute(position,target,world) : findStreetRoute(position,target,world) : [];
+        this.cachedRoute = storeWaypoint ? findWeaponStoreRoute(position, storeWaypoint, world, !!vehicle)
+          : target ? localWalk ? findFootRoute(position,target,world) : findStreetRoute(position,target,world) : [];
         this.routeOrigin = { ...position }; this.routeDestination = target ? { ...target } : null;
         this.routeVehicle = !!vehicle; this.routeAge = 0;
       }
@@ -699,10 +702,17 @@ export class GameUI {
   }
   private updateStoreDirectory(state: GameState): void {
     const position = activePosition(state), county = countyOpen(state);
+    const reason = storeRouteReason(state);
+    (this.refs['map-store-nearest'] as HTMLButtonElement).disabled = !!reason;
+    this.refs['map-store-route-note'].hidden = false;
+    this.refs['map-store-route-note'].textContent = reason
+      ?? 'Visit a counter on foot. All branches share your inventory. Lose any police pursuit before trading.';
     for (const branch of WEAPON_STORES) {
       const button = this.refs['store-route-' + branch.id] as HTMLButtonElement;
       const available = !branch.county || county, selected = this.storeWaypoint?.id === branch.id;
-      button.disabled = !available;
+      button.disabled = !available || !!reason;
+      button.title = !available ? 'County pass required' : reason ?? '';
+      button.setAttribute('aria-describedby', 'map-store-route-note');
       button.setAttribute('aria-pressed', String(selected));
       this.refs['store-distance-' + branch.id].textContent = !available ? 'County pass required' : selected ? 'Route selected'
         : Math.round(Math.hypot(position.x - branch.position.x, position.z - branch.position.z)) + ' m · Set route';

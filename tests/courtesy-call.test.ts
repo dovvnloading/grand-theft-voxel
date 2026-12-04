@@ -289,9 +289,12 @@ test('if the unmarked cars box her in she is taken, and the retry resumes the ch
   assert.ok(unit, 'a unit responds');
   Object.assign(unit, { x: ride.x + 4.2, z: ride.z, vx: 0, vz: 0, speed: 0 });
   Object.assign(ride, { vx: 0, vz: 0, speed: 0 });
-  Object.assign(s.wanted, { phase: 'pursuit', captureTimer: 3.15 });
-  for (let i = 0; i < 12 && s.recoveryTimer === 0; i++) step(s, { brake: 1 });
+  // The HUD capture timer is derived from each officer's hold. Let dispatch
+  // finish and the responding officer dismount, reach the door and take her.
+  for (let i = 0; i < Math.ceil(10 / FIXED_STEP) && s.recoveryTimer === 0; i++) step(s, { brake: 1 });
   assert.equal(s.recoveryReason, 'taken');
+  assert.ok(s.peds.some(actor => actor.id === s.wanted.arrestingOfficerId && actor.pursuit?.carId === unit.id),
+    'the responding car’s officer completes the physical arrest');
   assert.ok(heard(s).includes('m05_taken'));
   advance(s, 2);
   assert.equal(s.campaign.courtesy, 'escape');

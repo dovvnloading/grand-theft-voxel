@@ -60,6 +60,7 @@ export class PedestrianFlow {
 
 export type Neighbors = readonly Body[];
 const choices = [0, .48, -.48, .88, -.88, 1.28, -1.28, 1.62, -1.62].map(a=>[Math.cos(a),Math.sin(a)]);
+const escapeChoices = [...choices, ...[2.10, -2.10, 2.65, -2.65, Math.PI].map(a=>[Math.cos(a),Math.sin(a)])];
 interface Pass { x: number; z: number; side: number; remaining: number }
 const passes = new WeakMap<Vec2, Pass>();
 
@@ -75,7 +76,7 @@ export function turnBody(current: number, goal: number, dt: number, rate: number
 
 /** Candidate velocities must leave shoulder room both now and at closest approach. */
 export function steerStep(p: Vec2, dx: number, dz: number, speed: number, bodies: Neighbors,
-  clear: (x: number,z: number, divert: boolean) => boolean, horizon = 1.05, spacing = 1.08): Vec2 | undefined {
+  clear: (x: number,z: number, divert: boolean) => boolean, horizon = 1.05, spacing = 1.08, canBacktrack = false): Vec2 | undefined {
   const stride = Math.hypot(dx,dz);
   if (!stride) return {x:0,z:0};
   const ux=dx/stride, uz=dz/stride;
@@ -99,7 +100,9 @@ export function steerStep(p: Vec2, dx: number, dz: number, speed: number, bodies
     return { x:pass.x*stride, z:pass.z*stride };
   }
   const preferred=pass?.side ?? 1;
-  for (const [c,s] of choices) {
+  // A scripted arrival can begin inside an occupied sidewalk mark. Only after
+  // every forward option fails may it step back through the same clearance checks.
+  for (const [c,s] of canBacktrack ? escapeChoices : choices) {
     const turn=s*preferred, x=ux*c-uz*turn, z=uz*c+ux*turn;
     // A straight follower can match the front walker's pace without stopping.
     for (const pace of (s===0 ? straightPaces : turnPaces)) {
