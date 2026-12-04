@@ -47,7 +47,7 @@ function plate(b: RoomBox, x: number, y: number, z: number, variant: 'fish' | 'p
 }
 
 function cup(b: RoomBox, x: number, y: number, z: number, color: number): void {
-  b(x, y + .025, z, .32, .035, .30, ceramic);
+  b(x, y + .0175, z, .32, .035, .30, ceramic);
   b(x, y + .15, z, .20, .23, .20, color);
   b(x, y + .27, z, .145, .015, .145, 0x514432);
   b(x + .14, y + .15, z, .07, .12, .09, color);
@@ -149,7 +149,7 @@ export function dressRestaurantRoom(kit: VenueBatch, v: VenueDefinition): void {
     // Herb pots occupy the otherwise empty top shelf, clear of the preparation trays.
     const shelf = v.props.find(prop => prop.kind === 'shelf')!;
     for (let index = 0; index < 3; index++) {
-      const x = shelf.x + 1.1 + index * .46, z = shelf.z, y = shelf.h + .065;
+      const x = shelf.x + 1.1 + index * .46, z = shelf.z, y = shelf.h + .05;
       b(x, y + .11, z, .26, .22, .26, 0x9e7151);
       for (let leaf = 0; leaf < 3; leaf++) b(x - .1 + leaf * .1, y + .29 + leaf * .035, z, .20, .065, .14, 0x73905e, leaf * .7);
     }

@@ -114,6 +114,7 @@ let storyRain = 0;
 let warmStoryJob = '';
 let activeSavePrefix = restored.prefix;
 let storedHoldupReceipt = '';
+let checkpointSavePending = false;
 let storedNutrition = '';
 let storedInventoryRevision = 0, storedStreetRevision = 0, storedSupplyTime = 0, inventorySaveAt = 0, storedRareRevision = 0, storedAnimalRevision = 0;
 let storedBusinessRevision = 0, storedBusinessTime = 0, storedWardrobeRevision = 0;
@@ -240,10 +241,10 @@ function holdupReceipt(): string { return JSON.stringify(state.checkpoint.holdup
 
 function resumeInventory(loaded = false): void {
   if (loaded) storedHoldupReceipt = holdupReceipt();
-  storedNutrition = JSON.stringify(state.nutrition);
+  if (loaded) storedNutrition = JSON.stringify(state.nutrition);
   storedInventoryRevision = state.arsenal.inventoryRevision;
   storedStreetRevision = state.street.revision;
-  storedAnimalRevision = state.animals.revision;
+  if (loaded) storedAnimalRevision = state.animals.revision;
   storedRareRevision = state.rare.revision;
   storedBusinessRevision = state.businesses.revision;
   storedBusinessTime = state.time;
@@ -257,6 +258,7 @@ function businessIncomeRunning(): boolean {
   });
 }
 function inventoryNeedsSave(): boolean {
+  if (checkpointSavePending) return true;
   if (state.yard) return false;
   return JSON.stringify(state.nutrition) !== storedNutrition || state.animals.revision !== storedAnimalRevision ||
     holdupReceipt() !== storedHoldupReceipt || !!activeVehicle(state)?.flight && !checkpointTravelReason(state) ||
@@ -270,6 +272,7 @@ function saveCheckpoint(): boolean {
   try {
     if (state.racing.active || state.businesses.active || state.rare.active || !checkpointTravelReason(state)) captureCheckpoint(state, WORLD);
     storeCheckpoint(localStorage, state, WORLD, activeSavePrefix);
+    checkpointSavePending = false;
     if (state.retaliation && traceCheckpoints) performance.measure('m11.checkpoint.' + state.retaliation.stage, { start: inventorySaveAt });
     storedHoldupReceipt = holdupReceipt();
     storedNutrition = JSON.stringify(state.nutrition);
@@ -285,6 +288,7 @@ function saveCheckpoint(): boolean {
     ui.clothing.confirmSaved();
     return true;
   } catch {
+    checkpointSavePending = true;
     ui.setSaveStatus('SAVE UNAVAILABLE');
     ui.notify('Your browser could not store this checkpoint. Keep this tab open to retain the session.', 'SAVE NOTICE', 9);
     return false;
@@ -307,7 +311,7 @@ function applySettings(next: Settings): void {
 
 function setArsenal(open: boolean): void {
   if (open && (!started || ui.screen !== 'game' || state.player.vehicleId || state.safehouse.inside || state.venue || state.recoveryTimer > 0)) return;
-  input.clear(); accumulator = 0; pendingInteract = false; pendingAttack = false; pendingDodge = false; pendingCommand = false;
+  input.clear(); accumulator = 0; pendingInteract = false; pendingAttack = false; pendingDodge = false; pendingCommand = false; pendingEquip = undefined;
   pendingReload = false; pendingWeaponCycle = false; pendingWeaponSlot = undefined;
   if (open) { arsenal.open(state); performanceCapture.interrupt(); } else arsenal.close();
   input.enabled = ui.screen === 'game' && !open; audio.setPaused(open || ui.screen !== 'game');
@@ -341,6 +345,7 @@ function begin(continuing: boolean, yard = false): void {
     const loaded = readCheckpoint();
     if (!loaded.state) { ui.notify('The saved checkpoint could not be read. Start a new shift to play.', 'SAVE NOTICE', 8); return; }
     state = loaded.state; activeSavePrefix = loaded.prefix;
+    checkpointSavePending = false;
     if (loaded.recovered) ui.notify('Recovered your previous checkpoint. The unreadable save is preserved.', 'SAVE RECOVERED', 7);
   } else state = yard ? createYardRehearsal(WORLD) : rateChapter ? createRetaliationChapter(WORLD) : mercerChapter ? createMercerChapter(WORLD) : createGame(WORLD, 1998, crypto.getRandomValues(new Uint32Array(1))[0], 'starter');
   root.classList.toggle('yard-rehearsal', !!state.yard);
@@ -666,7 +671,9 @@ function handleAction(action: string, value?: string): void {
   if (action === 'capture-export') downloadPerformance();
   if (action === 'close') screen(ui.back());
   if (action === 'quit') {
-    if (started && inventoryNeedsSave()) saveCheckpoint();
+    // Keep the live session and its retry loop when storage is unavailable.
+    // Otherwise Continue would silently replace it with the older disk save.
+    if (started && inventoryNeedsSave() && !saveCheckpoint()) return;
     stopCapture('Returned to main menu'); started = false; input.yardControls = false;
     root.classList.remove('yard-rehearsal');
     audio.clearRacing(); audio.theme?.clear(); ui.clearDialogue(!!state.yard); screen('title');
@@ -1442,7 +1449,8 @@ function frame(now: number): void {
     if (streetReloading && !reloading && hand === state.arsenal.equipped) audio.play('ready');
     heldWeapon = hand; streetReloading = reloading;
     lastRide = rideBody(activeVehicle(state));
-    if (((state.arsenal.inventoryRevision !== storedInventoryRevision || state.wardrobe.revision !== storedWardrobeRevision) && now - inventorySaveAt >= 10000) ||
+    if ((checkpointSavePending && now - inventorySaveAt >= 5000) ||
+      ((state.arsenal.inventoryRevision !== storedInventoryRevision || state.wardrobe.revision !== storedWardrobeRevision) && now - inventorySaveAt >= 10000) ||
       (now - inventorySaveAt >= 5000 && holdupReceipt() !== storedHoldupReceipt) ||
       (state.animals.revision !== storedAnimalRevision && now - inventorySaveAt >= 5000) ||
       (state.street.revision !== storedStreetRevision && now - inventorySaveAt >= 30000) ||

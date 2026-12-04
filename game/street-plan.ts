@@ -56,8 +56,9 @@ function entranceClear(entrance: StreetEntrance): boolean {
   const z = entrance.axis === 'x' ? across : entrance.along;
   const w = entrance.axis === 'z' ? inner - outer : entrance.width + .3;
   const d = entrance.axis === 'x' ? inner - outer : entrance.width + .3;
-  // Street furniture is placed around the lanes, so it never decides whether one opens.
-  return !WORLD.obstacles.some(o => o.kind !== 'street-detail' && Math.abs(o.x - x) < (o.width + w) / 2
+  // Generated furniture already follows the lanes. Authored fixtures such as
+  // helipad windsocks also use street-detail, but still obstruct an apron.
+  return !WORLD.obstacles.some(o => (o.kind !== 'street-detail' || !('detailKind' in o)) && Math.abs(o.x - x) < (o.width + w) / 2
     && Math.abs(o.z - z) < (o.depth + d) / 2);
 }
 

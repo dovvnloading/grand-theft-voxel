@@ -926,7 +926,7 @@ export class GameRenderer {
     const shake = this.reducedMotion ? 0 : this.shake;
     this.shake = Math.max(0, this.shake - dt * 2);
     this.updateCamera(Math.sin(time * 74) * shake);
-    this.atmosphere.update(climate, state.time, this.focus, this.viewHeight, this.canvas.height, this.quality === 'low', this.reducedMotion, this.reducedFlashes);
+    this.atmosphere.update(climate, state.time, this.focus, this.viewHeight, this.canvas.height, this.quality === 'low', this.reducedMotion, this.reducedFlashes, titleMode ? undefined : state.player);
     frameSun(this.sun, this.camera, this.focus, this.surfaceUniforms);
     this.lightNearestStreetLamp(displayedPosition);
     this.vehicleLighting.update(state, this.actors, displayedPosition, countyOpen(state) ? openCountyWorld(WORLD) : WORLD, dt, this.quality, titleMode);

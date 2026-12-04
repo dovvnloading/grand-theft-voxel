@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { climateLevel, seasonWeight, stormPulse, surfaceLevel, windAt, type ClimateFrame, type Season, type Weather } from '../climate';
+import type { Vec2 } from '../core/types';
 import type { CityUniforms } from './city-surfaces';
 import { Precipitation } from './precipitation';
 import type { TreeSite } from './seasonal-trees';
@@ -45,7 +46,7 @@ export class Atmosphere {
 
   resize(aspect: number): void { this.particles.resize(aspect); }
 
-  update(frame: ClimateFrame, time: number, focus: THREE.Vector3, viewHeight: number, pixelHeight: number, low: boolean, still: boolean, steady: boolean): void {
+  update(frame: ClimateFrame, time: number, focus: THREE.Vector3, viewHeight: number, pixelHeight: number, low: boolean, still: boolean, steady: boolean, retailViewer?: Vec2): void {
     const a = seasons[frame.previousSeason], b = seasons[frame.season], t = frame.blend;
     const from = fronts[frame.previousWeather], to = fronts[frame.weather], tint = lerp(from.tint, to.tint, t);
     const darkness = worldClock(time).darkness;
@@ -78,7 +79,7 @@ export class Atmosphere {
     this.sun.intensity = lerp(lerp(from.sun, to.sun, t), .68 - climateLevel(frame, 'cloud') * .22, darkness) + 1.05 * flash;
     this.sky.intensity += flash * .30;
     this.rim.visible = !low; this.rim.intensity = lerp(.50, .32, darkness) + flash * .56;
-    this.particles.update(focus, clock, wind, pixelHeight / viewHeight, rain, snow, u.uLitter.value, low, still);
+    this.particles.update(focus, clock, wind, pixelHeight / viewHeight, rain, snow, u.uLitter.value, low, still, retailViewer);
   }
 
   dispose(): void {

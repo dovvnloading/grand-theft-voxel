@@ -289,9 +289,10 @@ function shopInterior(f: Fixtures, store: ClothingStore, p: Palette): void {
     f.box(9.45, y + .045, -.6, .045, .10, 7.6, p.trim);
   }
   for (const z of [-3.25, -.8, 1.65]) for (const y of [.38, 1.12, 1.86]) {
-    if (y < .5) footwearDisplay(f, 10.04, y + .06, z, p.dark, tailored ? p.trim : p.pale, store.style === 'workwear');
-    else if (y > 1.5 && z > 0) displayBag(f, 10.04, y + .06, z, p);
-    else for (const dz of [-.65, .42]) folded(f, 10.04, y + .12, z + dz, p.stock[(Math.round(y * 4) + Math.round(z * 4) + 24) % p.stock.length], p.pale, 2);
+    const surface = y + .045;
+    if (y < .5) footwearDisplay(f, 10.04, surface - .01, z, p.dark, tailored ? p.trim : p.pale, store.style === 'workwear');
+    else if (y > 1.5 && z > 0) displayBag(f, 10.04, surface - .01, z, p);
+    else for (const dz of [-.65, .42]) folded(f, 10.04, surface + .0475, z + dz, p.stock[(Math.round(y * 4) + Math.round(z * 4) + 24) % p.stock.length], p.pale, 2);
   }
   // Low central display: stock and tickets remain readable from the overhead camera.
   for (const x of [-2.25, 1.45]) for (const z of [-.85, 1.25]) f.box(x, .46, z, .18, .82, .18, p.dark);

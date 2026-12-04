@@ -163,7 +163,8 @@ test('Kian stops at the shut gate and Mara can enter the parked truck from outsi
   assert.ok(s.player.z < DOCK.staffed.z - .65);
   use(s, /watchman/);
   walkTo(s, {x: DOCK.staffed.x, z: DOCK.staffed.z - 2.3});
-  tick(s, {moveZ: 1}, 1);
+  // A passing resident may need a moment to yield in the opened pedestrian gate.
+  for (let frame = 0; frame < 120 && s.player.z <= DOCK.staffed.z + .65; frame++) tick(s, {moveZ: 1});
   assert.ok(s.player.z > DOCK.staffed.z + .65, 'raised gate opens between its posts');
   const truck = s.vehicles.find(v => v.id === YARD.truck.id)!;
   walkTo(s, {x: truck.x, z: truck.z + 4.5});
