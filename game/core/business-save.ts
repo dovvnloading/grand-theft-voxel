@@ -1,6 +1,6 @@
 import { BUSINESSES } from '../business-content';
 import type { BusinessId, BusinessRecord, BusinessRun, BusinessState } from '../business-types';
-import { BUSINESS_CUSTOMER_ID, BUSINESS_INCOME_PERIOD, BUSINESS_REPEAT_LIMIT, businessRewardKey, createBusinessState } from './businesses';
+import { BUSINESS_CUSTOMER_ID, BUSINESS_INCOME_PERIOD, BUSINESS_REPEAT_LIMIT, businessCustomerId, businessRewardKey, createBusinessState } from './businesses';
 
 const fail = (message: string): never => { throw new Error(message); };
 function object(value: unknown, label: string): Record<string, unknown> {
@@ -98,7 +98,8 @@ export function readBusinesses(value: unknown, paid: Set<string>): BusinessState
 
 function readActive(value: unknown, state: BusinessState): BusinessRun {
   const active = object(value, 'Active business shift');
-  fields(active, ['businessId', 'missionId', 'repeat', 'step', 'vehicleId', 'serviceVehicleId', 'elapsed', 'damageTaken', 'lastHealth', 'dwell', 'suspended'], 'Active business shift');
+  fields(active, ['businessId', 'missionId', 'repeat', 'step', 'vehicleId', 'serviceVehicleId', 'elapsed', 'damageTaken', 'lastHealth', 'dwell', 'suspended',
+    ...(Object.hasOwn(active, 'announcedStep') ? ['announcedStep'] : [])], 'Active business shift');
   const definition = BUSINESSES.find(item => item.id === active.businessId);
   if (!definition) fail('The active business is unknown.');
   const id = definition!.id, record = state.records[id];
@@ -109,8 +110,6 @@ function readActive(value: unknown, state: BusinessState): BusinessRun {
   const suspended = boolean(active.suspended, 'Suspended business shift');
   if (record.vehicleSerial < 1 || active.vehicleId !== `business-${id}-${record.vehicleSerial}`) fail('The company vehicle does not match its dispatch.');
   const step = number(active.step, 'Business stop', 0, mission!.steps.length - 1, true);
-  if (active.serviceVehicleId !== null && (active.serviceVehicleId !== BUSINESS_CUSTOMER_ID || id !== 'recovery'
-    || !['inspect', 'repair'].includes(mission!.steps[step].action))) fail('The roadside customer does not match the current stop.');
   const run: BusinessRun = {
     businessId: id, missionId: mission!.id, repeat, step, vehicleId: active.vehicleId as string,
     serviceVehicleId: active.serviceVehicleId as string | null,
@@ -118,7 +117,11 @@ function readActive(value: unknown, state: BusinessState): BusinessRun {
     damageTaken: number(active.damageTaken, 'Business damage', 0, 1_000_000),
     lastHealth: number(active.lastHealth, 'Company vehicle condition', suspended ? 0 : 1, 100),
     dwell: number(active.dwell, 'Business handoff clock', 0, mission!.steps[step].holdSeconds ?? 0), suspended,
+    announcedStep: number(active.announcedStep === undefined ? step - 1 : active.announcedStep, 'Business arrival briefing', -1, step, true),
   };
+  if (run.serviceVehicleId !== null && (id !== 'recovery' || !['inspect', 'repair'].includes(mission!.steps[step].action)
+    || run.serviceVehicleId !== BUSINESS_CUSTOMER_ID && run.serviceVehicleId !== businessCustomerId(run)))
+    fail('The roadside customer does not match the current stop.');
   if (suspended && run.dwell !== 0) fail('A suspended shift is still handing over a load.');
   return run;
 }

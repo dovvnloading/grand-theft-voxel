@@ -30,7 +30,7 @@ Properties are independently purchasable. Chapter 1 unlocks three repeat shifts 
 | Harbor Parcel Co. | 360,-120 | 360,-95 | 372,-101 | breakwater |
 | Vesper General Hospital | -280,-520 | -280,-495 | Not owned | municipal-core |
 
-Fleet heading is Math.PI radians, facing the open southern apron. Patchwork's desk and bay sit north of the siding's clear right of way, leaving its rail corridor unobstructed. Hospital ID: vesper-general. These are separate reserved lots; existing landmark indices stay stable. Routes use accessible forecourts from game/city-content.ts, or business desk coordinates above.
+Fleet heading is Math.PI radians, facing the open southern apron. Patchwork's desk and bay sit north of the siding's clear right of way, leaving its rail corridor unobstructed. Hospital ID: vesper-general. These are separate reserved lots; existing landmark indices stay stable. Routes use accessible forecourts from game/city-content.ts, or business desk coordinates above. The 31 depot-return stages use the **fleet bay**, with an explicit parking instruction; the medical finale finishes at the hospital.
 
 The acquired premises occupy compact parts of their blocks, retaining compatible original neighborhood buildings around them. Cross Town uses a 16 by 20 m garage between the existing houses; Beacon uses a 28 by 22 m garage on the west side; Patchwork uses a 14 by 18 m workshop in the northeast corner; Harbor Parcel uses a 30 by 18 m warehouse at the rear. Vesper General's 28 by 24 m reception building occupies the western portion of its block. Dispatch offices are part of these signed buildings, with the existing outdoor desks, rather than additional freestanding wings.
 
@@ -69,7 +69,7 @@ P = passenger pickup, D = passenger drop-off, L = load goods, H = hand over good
 | L/H | Player on foot at goods marker; assigned vehicle parked within 14m. | 3s |
 | I | Player on foot beside actual customer car; assigned service pickup within 14m. | 3s |
 | F | Player on foot beside actual customer car; assigned pickup within 14m. Moving away interrupts repair. | 6s |
-| R | Player inside assigned stopped vehicle at business return marker. | 2s |
+| R | Player inside assigned stopped vehicle at the painted company bay. | 2s |
 
 Inspection/repair pairs use the same spawned car, default mica-lx; Freight/Shipyard use union-panel vans. Repair changes that vehicle's damaged state. No towing. Campaign chapters contain 4–8 stops, target roughly 4–8 minutes at normal pace, and avoid artificial long waits. Par is seconds for a punctuality bonus; Clean is maximum cumulative company-vehicle damage. Both thresholds must hold for the bonus; completed routes always pay the base reward. All monetary values below are dollars.
 
@@ -129,19 +129,28 @@ On-foot goods handovers require the assigned van nearby. Fragile cargo uses the 
 | courier-repeat-2 / Careful Cargo | L Union → H Radio → H Palace → H Gardens → R Courier | Three fragile consignments; take the safe route. / Customers noticed the condition of their goods. | 200 + 55 | 350 / 16 |
 | courier-repeat-3 / Return Route | L Courier → H Clinic → L Archive → H Freight → L Shipyard → H Courier → R Courier | One outbound parcel, two return collections. / Nothing left riding around in the van. | 240 + 65 | 400 / 20 |
 
-## Stage dialogue
+## Authored customers, manifests and arrival events
 
-Labels combine the action with the full place name. Medical labels say patient rather than passenger. These dispatch lines accompany stages, addressed by the company's contact:
+`game/business-stories.ts` supplies the current narrative for all 32 routes: **204 subjects, dispatch instructions and handoff acknowledgements**, plus **33 arrival events**. The route tables above retain concise route/economy summaries. The story overlay is authoritative for the fuller briefings, named customers, inspection findings, receiving contacts and conclusions shown in game.
 
-- Taxi pickup: “The customer is waiting at {place}. Stop close and let them board.”
-- Taxi drop-off: “{place} is the destination. Pull up gently for the passenger.”
-- Medical pickup: “The transport booking is ready at {place}. Stop for a calm handover.”
-- Medical drop-off: “Take the patient to {place}. Keep the ride comfortable and stop for handover.”
-- Load: “The prepared load is at {place}. Park close and collect it on foot.”
-- Deliver: “Hand over the load at {place}. Park close and finish the delivery on foot.”
-- Inspect: “The customer vehicle is at {place}. Park the service pickup nearby and inspect it on foot.”
-- Repair: “Stay beside the customer vehicle at {place} to finish the repair.”
-- Return: “Bring the company vehicle back to {place}. We will close the job together.”
+| Business | Authored steps | Arrival events | Continuity |
+| --- | ---: | ---: | --- |
+| Cross Town Cabs | 50 | 8 | Rosa's market work, Ellis's diner shifts, Ruth's return to the city, shift workers and standing accounts. |
+| Beacon Medical Dispatch | 49 | 9 | Stable scheduled transfers, individual receiving handovers, distinct supply manifests, event cover and hospital renewal. |
+| Patchwork Roadside | 53 | 8 | Named callers, reported faults, inspection findings, repair acknowledgements and fleet maintenance records. |
+| Harbor Parcel Co. | 52 | 8 | Corrected addresses, labelled multi-drop loads, fragile consignments, reusable crates, returns and account paperwork. |
+
+An arrival event is a written dispatch/customer beat revealed within 45 m of the current service target. Roadside events follow the physical customer's car if a collision moves it. `announcedStep` persists the last delivered arrival briefing, preventing replays on save/load. These beats supply context for the existing work; they do not claim additional combat, road closures or simulated medical outcomes.
+
+The live manifest shows the current subject and instructions. Completed route entries show the specific handoff acknowledgement. Dispatch transmissions also enter the existing session dialogue journal so a brief pager toast is not the only way to read them. Mission IDs, ordered step indices, payment amounts, service targets and dwell durations remain compatible with existing progress.
+
+## Premises and service presentation
+
+Cross Town has a passenger shelter, bench and radio/key locker. Beacon has clean-equipment storage, supply cases and a stretcher. Patchwork has a parts bench, tool trolley, spare stock and workshop jack. Harbor Parcel has separate outbound and returns shelves, labelled parcels and a hand truck. Vesper General has a signed patient-transfer area, waiting bench, staff and painted handover bay.
+
+Office boards reflect ownership, chapters, contract tier, dispatch and a full safe. Crew and supplies appear with progress. Equipment stays within the existing cleared desk reservations; the fleet lane and pedestrian approach retain their geometry. Static boxes are merged by visibility group to limit draw calls.
+
+Passenger and cargo presentation derives from confirmed handoffs. Taxi boarding follows the assigned vehicle's passenger door, and a drop-off no longer shows a duplicate waiting customer before arrival. These decorative figures do not create independent actors or alter the mission's authoritative state.
 
 ## Production and acceptance
 
@@ -166,3 +175,27 @@ Existing verification performed during implementation:
 - Existing input, vehicle-capacity, traffic and city-audio checks also passed during integration. No test files, assertions or CI workflows were added or changed.
 
 Visible gameplay review was attempted but could not be completed in this environment. The connected browser extension was unavailable; the cloud browser could not reach the local preview and the existing public game displayed its WebGL 2 requirement. No full playthrough of the 32 new routes or visual/audio acceptance is claimed. The design's service time targets remain authored targets, not measured playtest durations.
+
+## Follow-up refinement after PR #25
+
+The follow-up review expands the authored content and premises described above and addresses these concrete integration problems:
+
+- Depot-return stages previously sent the player to the dispatch desk rather than the marked vehicle bay. All 31 depot returns now use their business's bay.
+- Death and arrest previously restored the last business checkpoint without committing an interrupted shift. Recovery now preserves completed handoffs, suspends the shift and forfeits its optional service bonus. The depot offers a free replacement from the saved stop.
+- Fleet dispatch previously required a spare population slot before retiring its previous unattended vehicle, so replacement could fail at capacity. Placement and available slots are now considered together before anything is removed.
+- The fleet retirement filter omitted persistent borrowed-vehicle references, including county parking. Dispatch now preserves protagonist, actor, story, county, city, side-job and rare-event transport. Permanent county and authored vehicles cannot be reclaimed as ambient population slots.
+- A business payout could take cash above the save decoder's $10 million maximum. The last handoff now waits with an explicit explanation until the full payment fits; neither the receipt nor chapter progression advances prematurely.
+- Abandoned or replaced roadside customers could remain in mission roles. Callouts now release completed/abandoned customer cars, use individual dispatch/inspection identities, and reclaim unreserved historical customers away from the player. A repaired car can be retained without taking the identity needed by the next callout. Original singleton-customer saves remain supported.
+- The business stylesheet was imported through a UI module used by the existing Node prologue tests. Moving the stylesheet import to the browser entry point restores that module's portability without changing any tests.
+
+The refinement also reconstructs company/customer vehicle names after load, delivers the final stop's authored acknowledgement, retains dispatch text in the session journal, and explains service targets, saved stops, treasury capacity and contract milestones in the portfolio.
+
+### Verification and limits
+
+- TypeScript and the production build pass, including corresponding-source packaging.
+- Existing focused selections covering saves, storage, city activities, vehicles, safehouse, architecture, world, rail, rendering structure, menus and input: **127 passed**.
+- The existing prologue suite after the stylesheet fix: **8 passed**.
+- Manual in-memory simulation rehearsal completed all **20 chapters and 12 repeat routes**, using the game's simulation and interaction APIs. All **204 handoffs** produced loadable checkpoints; the final state held chapter 5 and three repeat completions for each business. This rehearsal positions vehicles/players at the service stops, so it does **not** validate driving routes, traffic feel, service target times or rendered animation.
+- The initial complete existing suite reported **573 passes and 7 failures**. One failure was the stylesheet import fixed above. The remaining six cases reproduce with matching assertions both on merged PR #25 (`c06422b`) and before businesses were introduced (`80c77e9`): Courtesy Call capture, Red Tag's physical playthrough, P00's physical boarding path, diagonal foot displacement, patrol recovery behind a fence, and collision/shot incident accounting. These are existing game/test discrepancies outside the purchased-business changes; the full suite is not claimed green.
+- No test files, assertions, suites or CI workflows were added or modified.
+- Visual gameplay acceptance is still blocked by the environment: the managed preview relay is unavailable, the connected Browser context is unavailable, and the cloud browser cannot initialize WebGL 2 on the public game. A sustained human playthrough at normal gameplay zoom and measured service timings remain necessary before an AAA quality claim.
