@@ -708,11 +708,16 @@ export class CitySoundBank {
     if (this.guitarGain) setMusicMuted(this.guitarGain.gain, this.context.currentTime, muted);
   }
 
-  silence(): void {
+  silence(stopLoops = false): void {
     this.silenceSerial++;
     this.previousSpeed = 0; this.braking = false; this.inPuddle = false; this.lastPosition = undefined; this.handbrake = false;
     this.pastDrive = undefined; this.trafficSpeeds.clear();
     this.streetVoices.silence();
+    if (stopLoops) for (const voice of this.loops.values()) {
+      this.release(voice);
+      voice.gain.gain.cancelScheduledValues(this.context.currentTime);
+      voice.gain.gain.setValueAtTime(0, this.context.currentTime);
+    }
     for (const source of this.shots) {
       try { source.stop(); } catch { /* Already stopped. */ }
     }

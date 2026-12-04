@@ -8,6 +8,7 @@ import { HOME, atOpenHomeBay, freshSafehouse, type HomeRoom } from '../safehouse
 import { freshStory, PLACES, REPO_CAR, SUPPLIER_TRUCK, storyBusy, yardRepairRate } from '../people-like-us';
 import { resetStoryScene, stepStory, storyObjective, storyPrompt, repoGuardHoldsKeys, useStory } from './people-like-us';
 import { betweenJobs, canReceiveHomeCall, homeInteraction, homeObjective, moveIndoors, restoreIndoorFooting } from './safehouse';
+import { moveInVenue, useVenue, venueInteractionPrompt, venueObjective, type VenueHooks } from './venues';
 import { COACH_ID, COUNTY_EDGE, COUNTY_ROADS, countyDrivingSurface, countyOpen, countySurface, openCountyWorld, isCountyWorld } from '../bellwether';
 import { streamCountyResidents } from './county-residents';
 import { countyCruiseSpeed, COUNTY_FLEET_LIMIT, isCountyFleetCar } from './county-vehicles';
@@ -272,6 +273,7 @@ function createBaseGame(w: WorldDefinition, seed: number, nightSeed: number, inv
     wanted: clearWanted(starter), street: newStreet(nightSeed), crime: createCrimeState(nightSeed),
     mission: { id: 'P00', stage: 'offer', completed: false, elapsed: 0, stageTime: 0, deliveryRewarded: false, rewarded: false, evidence: false, satchelRecovered: false, targetWrecked: false, failures: 0 },
     campaign: createCampaign(), story: freshStory(), city: createCityState(), businesses: createBusinessState(), night: createNightState(nightSeed), safehouse: freshSafehouse(), county: newCounty(),
+    venue: null, venueWaypoint: null,
     peds: [], foot: createFootState(), arsenal: createArsenal(), crowd: createCrowd(w, seed), combat: createCombatState(seed, inventory),
     sideJob: { active: false, carId: null, completed: 0, payout: 175 }, events: [], eventSerial: 0, rewardLedger: [], checkpoint: null as unknown as Checkpoint,
     stats: { distance: 0, collisions: 0, topSpeed: 0, pursuitsEscaped: 0, completedJobs: 0 }, interactHeld: false, recoveryTimer: 0, recoveryReason: null,
@@ -434,6 +436,8 @@ export function captureCheckpoint(s: GameState, w: WorldDefinition) {
     retaliation: s.retaliation && structuredClone(s.retaliation), freightTruck: freightTruck && snapshotVehicle(freightTruck,1),
     campaign: { ...s.campaign },
     campaignVehicles: s.vehicles.filter(v => campaignCar(v.id)).map(v => snapshotVehicle(v, recoveryFloor(v))),
+    // Public venue visits keep s.player at the validated exterior threshold.
+    // Their local room pose and temporary activity never enter the save format.
     playerPose: posePresent ? { ...copyPoint(car ?? s.player), heading: car?.heading ?? s.player.heading, vehicleId: car && car.health <= 0 ? null : s.player.vehicleId } : undefined,
     peds: actorsPresent ? actorSnapshots(s) : undefined,
     companionVehicle: companionCar ? snapshotVehicle(companionCar, recoveryFloor(companionCar)) : undefined,
@@ -785,7 +789,7 @@ function businessHooks(s: GameState, w: WorldDefinition): BusinessHooks {
 
 /** Menu actions and street work share the same authoritative simulation. */
 export function businessCommand(s: GameState, world: WorldDefinition, id: BusinessId, action: BusinessAction): boolean {
-  if (!canCaptureCheckpoint(s)) {
+  if (s.venue || !canCaptureCheckpoint(s)) {
     emit(s, 'mission', 'business_blocked', { text: 'Return to the street and resolve the current recovery before changing company work.', ref: id });
     return false;
   }
@@ -797,6 +801,7 @@ export function businessCommand(s: GameState, world: WorldDefinition, id: Busine
 
 /** A counter receipt commits money, both inventories and the recovery point together. */
 export function weaponStoreCommand(s: GameState, world: WorldDefinition, id: string, productId: string, action: StoreAction): ReturnType<typeof purchaseWeaponStore> {
+  if (s.venue) return { ok: false, message: 'Return to the street before visiting the weapon counter.' };
   if (!canCaptureCheckpoint(s)) return { ok: false, message: 'Finish the current job or recovery before making a purchase.' };
   const physicalWorld = countyOpen(s) ? openCountyWorld(world) : world;
   const branch = nearbyWeaponStore(s, physicalWorld);
@@ -807,6 +812,7 @@ export function weaponStoreCommand(s: GameState, world: WorldDefinition, id: str
 }
 /** Outfit ownership, the worn look and cash commit to the same recovery point. */
 export function clothingStoreCommand(s: GameState, world: WorldDefinition, storeId: string, outfitId: string, action: ClothingAction): ReturnType<typeof purchaseClothing> {
+  if (s.venue) return { ok: false, message: 'Return to the street before visiting the fitting room.' };
   if (!canCaptureCheckpoint(s)) return { ok: false, message: 'Finish the current job or recovery before changing clothes.' };
   const physicalWorld = countyOpen(s) ? openCountyWorld(world) : world;
   const store = nearbyClothingStore(s, physicalWorld);
@@ -1841,7 +1847,13 @@ function interactHome(s: GameState, w: WorldDefinition): boolean {
   captureCheckpoint(s, w); emit(s, 'vehicle', 'home_' + use.action, { text });
   return true;
 }
+function venueHooks(s: GameState, w: WorldDefinition): VenueHooks {
+  return { canCapture: () => canCaptureCheckpoint(s), capture: () => captureCheckpoint(s, w),
+    emit: (key, extra) => emit(s, 'mission', key, extra) };
+}
+
 export function interactionPrompt(s: GameState, w: WorldDefinition): string | null {
+  if (s.venue) return venueInteractionPrompt(s, w);
   if (s.yard) return null;
   if (s.recoveryTimer > 0) return null;
   const physicalWorld = countyOpen(s) ? openCountyWorld(w) : w;
@@ -1862,7 +1874,9 @@ export function interactionPrompt(s: GameState, w: WorldDefinition): string | nu
     }
     const ride = activeVehicle(s);
     if (ride) return ride.speed > 8 ? 'Slow down to exit' : 'Exit vehicle';
-    const nearby = nearestEnterable(s, physicalWorld); return nearby ? `Enter ${nearby.name}` : null;
+    const nearby = nearestEnterable(s, physicalWorld);
+    const venue = venueInteractionPrompt(s, physicalWorld, !!nearby); if (venue) return venue;
+    return nearby ? `Enter ${nearby.name}` : null;
   }
   const dock=ratePrompt(s,w);if(dock)return dock;
   const nextStory = storyPrompt(s,w); if (nextStory) return nextStory;
@@ -1895,6 +1909,7 @@ export function interactionPrompt(s: GameState, w: WorldDefinition): string | nu
     return s.player.cash >= 35 ? 'Restock ammunition at the yard · $35' : 'Ammunition restock · need $35';
   }
   const nearest = nearestEnterable(s, w);
+  const venue = venueInteractionPrompt(s, w, !!nearest); if (venue) return venue;
   if (!nearest) return null;
   if (nearest.id === REPO_CAR && repoGuardHoldsKeys(s)) return 'Meridian locked · drive off the bodyguard';
   if (!s.city.freeRoam && nearest.id === 'crown' && awaitingTicket(s.mission.stage) && s.city.active?.vehicleId !== 'crown') return 'Get the signed ticket from Denny';
@@ -1902,6 +1917,7 @@ export function interactionPrompt(s: GameState, w: WorldDefinition): string | nu
   return `Enter ${nearest.name}`;
 }
 export function interact(s: GameState, w: WorldDefinition) {
+  if (s.venue) { useVenue(s, w, venueHooks(s, w)); return; }
   if (s.recoveryTimer > 0) return;
   const physicalWorld = countyOpen(s) ? openCountyWorld(w) : w;
   if (interactStreetRace(s, physicalWorld, racingHooks(s, physicalWorld))) return;
@@ -1926,7 +1942,11 @@ export function interact(s: GameState, w: WorldDefinition) {
       if (countyInteract(s, countyHooks(s, physicalWorld))) return;
     }
     if (activeVehicle(s)) exitVehicle(s, physicalWorld);
-    else { const nearby = nearestEnterable(s, physicalWorld); if (nearby) enterVehicle(s, nearby, physicalWorld); }
+    else {
+      const nearby = nearestEnterable(s, physicalWorld);
+      if (useVenue(s, physicalWorld, venueHooks(s, physicalWorld), !!nearby)) return;
+      if (nearby) enterVehicle(s, nearby, physicalWorld);
+    }
     return;
   }
   if(useRate(s,w,rateHooks(s,w)))return;
@@ -1978,9 +1998,12 @@ export function interact(s: GameState, w: WorldDefinition) {
     s.player.cash -= 35; refillCombat(s.combat, s.safehouse.stowed); captureCheckpoint(s, w);
     emit(s, 'combat', 'supply_ammo', { text: 'Ammunition restocked · $35.' }); return;
   }
-  const nearest = nearestEnterable(s, w); if (nearest) enterVehicle(s, nearest, w);
+  const nearest = nearestEnterable(s, w);
+  if (useVenue(s, w, venueHooks(s, w), !!nearest)) return;
+  if (nearest) enterVehicle(s, nearest, w);
 }
 export function objectiveFor(s: GameState, w: WorldDefinition): Objective {
+  const venue = venueObjective(s, w); if (venue) return venue;
   if (s.yard) return yardObjective(s.yard, s.vehicles);
   const racing = streetRaceObjective(s); if (racing) return racing;
   const rare = rareObjective(s); if (rare) return rare;
@@ -2013,7 +2036,18 @@ export function objectiveFor(s: GameState, w: WorldDefinition): Objective {
 /** Mutates only its state argument. Run at FIXED_STEP; render previous/current transforms. */
 export function stepGame(s: GameState, input: GameInput, dt: number, w: WorldDefinition, viewBounds?: ViewBounds) {
   if (!Number.isFinite(dt) || dt <= 0) return;
-  if (s.safehouse.inside || s.county.ride || s.yard || s.businesses.active || s.racing.active || s.recoveryTimer > 0) clearCityCrime(s);
+  if (s.venue || s.safehouse.inside || s.county.ride || s.yard || s.businesses.active || s.racing.active || s.recoveryTimer > 0) clearCityCrime(s);
+  if (s.venue) {
+    // The local room owns movement and interactions. Street scenes cannot use
+    // the retained exterior position while the player is behind its doorway.
+    dt = Math.min(dt, 1 / 20); s.time += dt; s.tick++;
+    s.player.damageCooldown = Math.max(0, s.player.damageCooldown - dt);
+    stepBusinessIncome(s, dt, businessHooks(s, w));
+    if (input.interact && !s.interactHeld) useVenue(s, w, venueHooks(s, w));
+    s.interactHeld = input.interact;
+    if (s.venue) moveInVenue(s, input, dt, venueHooks(s, w));
+    return;
+  }
   if (s.yard) {
     dt = Math.min(dt, 1 / 20); s.time += dt; s.tick++;
     if (s.retaliation) stepBusinessIncome(s, dt, businessHooks(s, w));
@@ -2075,6 +2109,7 @@ export function stepGame(s: GameState, input: GameInput, dt: number, w: WorldDef
   if(isCountyWorld(w))streamCountyResidents(s);
   const wasInside = !!s.safehouse.inside, wasRiding = !!s.county.ride;
   if (input.interact && !s.interactHeld) interact(s, w); s.interactHeld = input.interact;
+  if (s.venue) { moveInVenue(s, input, dt, venueHooks(s, w)); return; }
   if (s.safehouse.inside) { moveIndoors(s, input, dt); return; }
   if (wasInside) return;
   if (s.county.ride) {

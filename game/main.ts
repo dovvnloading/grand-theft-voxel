@@ -18,6 +18,9 @@ import './businesses.css';
 import './weapon-store.css';
 import './weapon-store-atlas.css';
 import './clothing.css';
+import './venues.css';
+import { venueById, venueIsLive } from './venues';
+import { venueAccessReason, venueEntryReason } from './core/venues';
 import { clothingStore } from './clothing-stores';
 import { clothingAccessReason, type ClothingAction } from './core/clothing';
 import './combat-feedback.css';
@@ -284,7 +287,7 @@ function applySettings(next: Settings): void {
 }
 
 function setArsenal(open: boolean): void {
-  if (open && (!started || ui.screen !== 'game' || state.player.vehicleId || state.safehouse.inside || state.recoveryTimer > 0)) return;
+  if (open && (!started || ui.screen !== 'game' || state.player.vehicleId || state.safehouse.inside || state.venue || state.recoveryTimer > 0)) return;
   input.clear(); accumulator = 0; pendingInteract = false; pendingAttack = false; pendingDodge = false; pendingCommand = false;
   pendingReload = false; pendingWeaponCycle = false; pendingWeaponSlot = undefined;
   if (open) { arsenal.open(state); performanceCapture.interrupt(); } else arsenal.close();
@@ -370,7 +373,7 @@ function toggleRadio(): void {
 
 function openLocker(): void {
   if (!started || state.yard) return;
-  if (state.safehouse.inside) return;
+  if (state.safehouse.inside || state.venue) return;
   if (ui.screen === 'armory') { screen(ui.back()); return; }
   if (ui.screen !== 'game' && ui.screen !== 'pause') return;
   screen('armory');
@@ -411,7 +414,7 @@ function routeToClothingStore(id?: string): void {
   if (!started || !store || state.yard) return;
   const reason = storeRouteReason(state);
   if (reason) { ui.notify(reason, store.name.toUpperCase(), 6); return; }
-  ui.storeWaypoint = store; ui.locker.waypoint = undefined;
+  ui.storeWaypoint = store; ui.locker.waypoint = undefined; state.venueWaypoint = null;
   state.trackHome = false; state.city.trackedContractId = null;
   if (state.businesses.trackedId) { state.businesses.trackedId = null; state.businesses.revision++; }
   screen('game');
@@ -426,7 +429,7 @@ function routeToWeaponStore(id?: string): void {
   const branch = id ? branches.find(item => item.id === id) : [...branches].sort((a, b) =>
     Math.hypot(a.position.x - state.player.x, a.position.z - state.player.z) - Math.hypot(b.position.x - state.player.x, b.position.z - state.player.z))[0];
   if (!branch) return;
-  ui.storeWaypoint = branch; ui.locker.waypoint = undefined;
+  ui.storeWaypoint = branch; ui.locker.waypoint = undefined; state.venueWaypoint = null;
   state.trackHome = false; state.city.trackedContractId = null;
   if (state.businesses.trackedId) { state.businesses.trackedId = null; state.businesses.revision++; }
   screen('game');
@@ -439,6 +442,25 @@ ui.onAction = (action, value) => {
   if (!QUIET_ACTIONS.has(action)) menuSound(BACK_ACTIONS.has(action) ? 'ui-back' : 'ui-select');
 };
 function handleAction(action: string, value?: string): void {
+  if (action === 'venues') {
+    if (!started || state.yard) return;
+    screen('venues'); ui.venues.directory(state); return;
+  }
+  if (action === 'venue-filter') { ui.venues.filter(value); return; }
+  if (action === 'venue-clear-route') { state.venueWaypoint = null; screen('game'); return; }
+  if (action === 'venue-route') {
+    const venue = venueById(value);
+    if (!started || !venue) return;
+    const reason = venueAccessReason(state, true) ?? venueEntryReason(state, venue);
+    if (reason) { ui.notify(reason, 'OPEN DOORS', 6); return; }
+    state.venueWaypoint = venue.id;
+    ui.storeWaypoint = undefined; ui.locker.waypoint = undefined;
+    state.trackHome = false; state.city.trackedContractId = null;
+    if (state.businesses.trackedId) { state.businesses.trackedId = null; state.businesses.revision++; }
+    screen('game');
+    ui.notify(`${venue.address}. Look for the lit doorway and enter on foot.`, venue.name.toUpperCase(), 6);
+    return;
+  }
   if (action === 'store-locations') {
     if (!started || state.yard) return;
     screen('map'); ui.showStoreDirectory(value === 'weapons'); return;
@@ -507,7 +529,7 @@ function handleAction(action: string, value?: string): void {
         return;
       }
       state.businesses.trackedId = business.id; state.businesses.revision++;
-      state.trackHome = false; state.city.trackedContractId = null; ui.locker.waypoint = undefined; ui.storeWaypoint = undefined;
+      state.trackHome = false; state.city.trackedContractId = null; ui.locker.waypoint = undefined; ui.storeWaypoint = undefined; state.venueWaypoint = null;
       saveCheckpoint(); screen('game'); return;
     }
     const command = action.slice('business-'.length) as BusinessAction;
@@ -517,7 +539,7 @@ function handleAction(action: string, value?: string): void {
       ui.showBusinesses(state, business.id); return;
     }
     if (command === 'start' || command === 'repeat' || command === 'retry') {
-      state.trackHome = false; state.city.trackedContractId = null; ui.locker.waypoint = undefined; ui.storeWaypoint = undefined;
+      state.trackHome = false; state.city.trackedContractId = null; ui.locker.waypoint = undefined; ui.storeWaypoint = undefined; state.venueWaypoint = null;
       completionPending = null; ui.clearDialogue();
     }
     saveCheckpoint();
@@ -526,7 +548,7 @@ function handleAction(action: string, value?: string): void {
     return;
   }
   if (ui.screen === 'map' && action === 'home-route') {
-    state.trackHome = !state.trackHome;
+    state.trackHome = !state.trackHome; state.venueWaypoint = null;
     if (state.businesses.trackedId) { state.businesses.trackedId = null; state.businesses.revision++; }
     ui.locker.waypoint = undefined; ui.storeWaypoint = undefined; screen('game'); return;
   }
@@ -539,7 +561,7 @@ function handleAction(action: string, value?: string): void {
       const lead = supplyLead(state, ui.locker.selected);
       if (!lead.site) return;
       ui.locker.waypoint = ui.locker.waypoint === lead.site ? undefined : lead.site;
-      ui.storeWaypoint = undefined;
+      ui.storeWaypoint = undefined; state.venueWaypoint = null;
       if (state.businesses.trackedId) { state.businesses.trackedId = null; state.businesses.revision++; }
       screen('game'); return;
     }
@@ -686,6 +708,18 @@ function speakAtDock(cue: RateCue): void {
   ui.queueDialogue([rateLine(cue)],true,cue);
 }
 function handleEvent(event: GameEvent): void {
+  if (event.key.startsWith('venue_')) {
+    const venue = venueById(event.ref);
+    if (event.key === 'venue_enter') {
+      audio.theme?.clear(); ui.storeWaypoint = undefined; ui.locker.waypoint = undefined;
+      audio.play('door'); saveCheckpoint();
+    } else if (event.key === 'venue_exit') {
+      audio.play('door'); renderer.snapToPlayer(state); saveCheckpoint();
+    } else if (event.key === 'venue_purchase') { audio.play('cash'); saveCheckpoint(); }
+    else if (event.key === 'venue_activity') audio.play('interact');
+    if (event.text) ui.notify(event.text, venue?.name.toUpperCase() ?? 'OPEN DOORS', event.key === 'venue_activity' || event.key === 'venue_purchase' ? 9 : 5);
+    return;
+  }
   if (event.key.startsWith('race_pay_')) return;
   if (event.key.startsWith('racing_')) {
     if (event.key === 'racing_checkpoint') { saveCheckpoint(); return; }
@@ -696,7 +730,7 @@ function handleEvent(event: GameEvent): void {
     if (event.type !== 'dialogue' && !['racing_countdown', 'racing_gate', 'racing_go', 'racing_clean_pass', 'racing_contact', 'racing_clean_bonus'].includes(event.key) && event.text)
       ui.notify(event.text, definition?.title.toUpperCase() ?? 'AFTER HOURS', ['racing_result', 'racing_disqualified', 'racing_violence'].includes(event.key) ? 8 : 5);
     if (event.key === 'racing_entered') {
-      ui.locker.waypoint = undefined; ui.storeWaypoint = undefined; state.trackHome = false;
+      ui.locker.waypoint = undefined; ui.storeWaypoint = undefined; state.trackHome = false; state.venueWaypoint = null;
       state.city.trackedContractId = null; state.businesses.trackedId = null;
       completionPending = null; ui.clearDialogue(); renderer.snapToPlayer(state);
     }
@@ -1233,7 +1267,7 @@ function frame(now: number): void {
   pendingAttack ||= !!sampled.attack; pendingDodge ||= !!sampled.dodge; pendingCommand ||= !!sampled.command;
   pendingReload ||= !!sampled.reload; pendingWeaponCycle ||= !!sampled.weaponCycle;
   if (sampled.weaponSlot !== undefined) pendingWeaponSlot = sampled.weaponSlot;
-  const pointerActive = !state.safehouse.inside && input.enabled && !input.controllerActive;
+  const pointerActive = !state.safehouse.inside && !state.venue && input.enabled && !input.controllerActive;
   const pointer = pointerActive ? input.aimPointer : null;
   const pointerAiming = input.inVehicle ? input.driveBy
     : weaponInHand(state) !== 'unarmed' || input.aimHeld || pendingAttack;
@@ -1327,7 +1361,7 @@ function frame(now: number): void {
     / (1 + Math.hypot(lift.x - listener.x, lift.z - listener.z) * .095) : 0;
   const wet = surfaceLevel(climate, current.time, 'wet');
   let puddle = 0;
-  if (!audioPaused && !current.safehouse.inside && wet >= .35) {
+  if (!audioPaused && !current.safehouse.inside && !current.venue && wet >= .35) {
     if (vehicle && vehicle.speed > 2) {
       const { width, length } = resolveVehicleModel(vehicle).spec;
       const sine = Math.sin(vehicle.heading), cosine = Math.cos(vehicle.heading);
@@ -1350,14 +1384,19 @@ function frame(now: number): void {
       steering: vehicle.steering, glassStress: vehicle.damage
         ? Math.max(vehicle.damage.front * .85, vehicle.damage.rear * .85, vehicle.damage.left * .95, vehicle.damage.right * .95)
         : (1 - vehicle.health / 100) * .85 } : undefined,
-    vehicleFire: started && !current.safehouse.inside ? nearestVehicleFire(current.vehicles, listener) : undefined,
+    vehicleFire: started && !current.safehouse.inside && !current.venue ? nearestVehicleFire(current.vehicles, listener) : undefined,
     // Reload handling follows the simulation clock, so a cancelled reload stays silent.
     combat: current.combat, arsenal: current.arsenal,
-    weaponLock: current.player.health > 0 && !current.recoveryTimer && !current.safehouse.inside
+    weaponLock: current.player.health > 0 && !current.recoveryTimer && !current.safehouse.inside && !current.venue
       ? current.arsenal.equipped === 'roman-candle' ? current.arsenal.lock
         : current.arsenal.equipped === 'unarmed' && current.combat.equipped === 'rocket-launcher' ? current.combat.lock : undefined
       : undefined,
-    indoors: !!current.safehouse.inside,
+    indoors: !!current.safehouse.inside || !!current.venue,
+    venue: current.venue && venueById(current.venue.venueId) ? {
+      venue: venueById(current.venue.venueId)!, listener: current.venue,
+      live: venueIsLive(venueById(current.venue.venueId)!, current.time), music: settings.music,
+      listening: current.venue.activity === 'listen', speaking: ui.dialogueBusy,
+    } : undefined,
     home: current.safehouse.inside ? {
       listener: current.safehouse.inside, music: settings.radioEnabled ? settings.music : 0,
       parked: !!current.safehouse.garage, speaking: ui.dialogueBusy,
@@ -1373,7 +1412,7 @@ function frame(now: number): void {
       canHear: ped => hearsAt(listener, ped, 18, WORLD),
       caption: text => ui.streetCaption(text),
     },
-    ...(current.safehouse.inside ? { crowd: [], traffic: [], patrol: undefined, panic: undefined, thunder: 0, snowCover: 0, rain: 0, wind: 0 } : {}),
+    ...(current.safehouse.inside || current.venue ? { crowd: [], traffic: [], patrol: undefined, panic: undefined, musician: undefined, emergency: undefined, thunder: 0, snowCover: 0, rain: 0, wind: 0 } : {}),
   });
   renderer.holdYardVisitor = ui.yardVisitorSpeaking;
   // The fitting mirror renders separately; retain the paused city behind it.

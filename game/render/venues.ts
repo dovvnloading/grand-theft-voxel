@@ -1,0 +1,157 @@
+import * as THREE from 'three';
+import type { GameState, Vec2 } from '../core/types';
+import type { VenueDefinition, VenueProp, VenueResident } from '../venue-types';
+import { VENUES, venueById, venueDoor, venueEntrance, venueIsLive } from '../venues';
+import { WORLD } from '../world';
+import { activeProtagonist } from '../protagonists';
+import { worldClock } from '../world-clock';
+import { createOutfitCharacter } from './clothing-models';
+import { createCharacterMesh, disposeModel, poseCharacter, type StreetWardrobe } from './models';
+import { frameCamera } from './camera';
+import { VenueBatch, dressVenueProp, disposeVenueGeometry } from './venue-props';
+import { buildDanceFloor, buildVenueShell } from './venue-details';
+
+type Rig={root:THREE.Bone;leftArm:THREE.Bone;rightArm:THREE.Bone;leftLeg:THREE.Bone;rightLeg:THREE.Bone};
+type Resident={body:THREE.Group;definition:VenueResident;floor:number;phase:number;seat:number};
+const skinTones=[0xc69a79,0x986e51,0xd6aa89,0xad795b,0x815b43,0xbe9978];
+function wardrobe(v:VenueDefinition,r:VenueResident,index:number):StreetWardrobe{
+  if(r.role==='staff'){
+    if(v.style==='clinic')return 'clinic';
+    if(['garage','freight','grocer'].includes(v.style))return 'overalls';
+    if(['club','disco','radio','arcade'].includes(v.style))return 'headphones';
+    if(['civic','office','hotel','archive','ferry'].includes(v.style))return 'suit';
+    return 'apron';
+  }
+  if(r.role==='musician')return 'headphones';
+  return (['coat','bomber','suit','hood'] as StreetWardrobe[])[index%4];
+}
+function floorHeight(v:VenueDefinition,p:Vec2):number{
+  let height=.075;
+  for(const prop of v.props){
+    if(prop.kind!=='stage')continue;
+    const angle=prop.rotation??0,dx=p.x-prop.x,dz=p.z-prop.z,localX=dx*Math.cos(angle)-dz*Math.sin(angle),localZ=dx*Math.sin(angle)+dz*Math.cos(angle);
+    if(Math.abs(localX)<prop.w/2&&Math.abs(localZ)<prop.d/2)height=Math.max(height,prop.h+.11);
+  }return height;
+}
+function studioGlazing(kit:VenueBatch,root:THREE.Group,p:VenueProp,color:number):void{
+  const turn=p.rotation??0,cs=Math.cos(turn),sn=Math.sin(turn),bottom=1.20,top=p.h,center=(bottom+top)/2;
+  for(const x of [-p.w/2,0,p.w/2])kit.box(p.x+x*cs,center,p.z-x*sn,.065,top-bottom+.12,.11,color,turn,'metal');
+  for(const y of [bottom,top])kit.box(p.x,y,p.z,p.w,.085,.11,color,turn,'metal');
+  const glass=new THREE.Mesh(new THREE.PlaneGeometry(p.w-.13,top-bottom-.10),new THREE.MeshStandardMaterial({color:0x9fc0bb,transparent:true,opacity:.16,roughness:.22,metalness:.1,depthWrite:false,side:THREE.DoubleSide}));
+  glass.name='studio-glazing';glass.position.set(p.x,center,p.z);glass.rotation.y=turn;root.add(glass);
+}
+function poseDancer(body:THREE.Group,time:number,phase:number,still:boolean):void{
+  const rig=body.userData.characterRig as Rig|undefined;if(!rig)return;
+  const t=still?phase:time*2.3+phase,sway=Math.sin(t),step=Math.sin(t*.5);
+  rig.root.position.y=.035*Math.abs(sway);rig.root.rotation.set(.025,.06*step,.055*sway);
+  rig.leftArm.rotation.set(.45+.42*Math.sin(t*.5),-.05,-.32-.18*sway);rig.rightArm.rotation.set(.8+.50*Math.sin(t*.5+.8),.08,.36+.13*sway);
+  rig.leftLeg.rotation.set(.16*step,0,-.025);rig.rightLeg.rotation.set(-.16*step,0,.025);
+}
+function poseResident(item:Resident,time:number,live:boolean,reducedMotion:boolean):void{
+  const {body,definition:r,phase}=item;body.visible=!r.nightOnly||live;if(!body.visible)return;
+  const t=reducedMotion?phase:time;body.position.set(r.x,item.floor,r.z);body.rotation.y=-r.heading;poseCharacter(body,0,0);
+  const rig=body.userData.characterRig as Rig|undefined;if(!rig)return;
+  if(r.role==='dancer'&&live){poseDancer(body,t,phase,reducedMotion);return;}
+  if(r.pose==='seated'){
+    rig.root.position.y=item.seat;rig.root.rotation.x=.035;rig.leftLeg.rotation.set(1.02,0,-.07);rig.rightLeg.rotation.set(.98,0,.08);rig.leftArm.rotation.set(.44,0,-.08);rig.rightArm.rotation.set(.53,0,.06);
+  }else if(r.pose==='working'||r.role==='staff'||r.role==='musician'){
+    const busy=Math.sin(t*.57+phase);rig.leftArm.rotation.set(.68+busy*.08,-.14,-.12);rig.rightArm.rotation.set(.83-busy*.10,.10,.09);rig.root.rotation.set(-.025,0,.012*busy);
+  }else{const breathe=Math.sin(t*.65+phase);rig.root.rotation.z=.012*breathe;if(Math.sin(phase)>0){rig.rightArm.rotation.set(.62+breathe*.03,0,.12);rig.leftArm.rotation.z=-.055;}}
+}
+
+/** The scene is scoped to one room and released on departure, including all map textures. */
+export class VenueInterior {
+  private readonly scene=new THREE.Scene();
+  private readonly camera=new THREE.OrthographicCamera();
+  private readonly focus=new THREE.Vector3();
+  private readonly shell=new THREE.Group();
+  private actor=createOutfitCharacter('mara');
+  private look='mara/original';
+  private residents:Resident[]=[];
+  private definition?:VenueDefinition;
+  private key=new THREE.DirectionalLight(0xffe4bf,1.35);
+  private ambient=new THREE.HemisphereLight(0xc9d7d3,0x69614d,.92);
+  private accents:THREE.PointLight[]=[];
+  private practicals:THREE.PointLight[]=[];
+  private danceFloor?:THREE.InstancedMesh;
+  private cues:THREE.Mesh[]=[];
+  private cueMaterial=new THREE.MeshBasicMaterial({color:0xd6b77a,transparent:true,opacity:.8,depthWrite:false});
+  private cueGeometry=new THREE.RingGeometry(.26,.31,4);
+  private lastLive:boolean|undefined;
+  constructor(){
+    this.scene.background=new THREE.Color(0x182322);this.scene.add(this.shell,this.actor,this.key,this.key.target,this.ambient);
+    this.key.position.set(-8,15,7);this.key.target.position.set(0,0,-1);this.key.castShadow=true;this.key.shadow.mapSize.set(1536,1536);this.key.shadow.bias=-.00045;this.key.shadow.normalBias=.025;
+  }
+  private build(v:VenueDefinition):void{
+    this.clearRoom();this.definition=v;this.lastLive=undefined;this.scene.background=new THREE.Color(v.palette.trim).multiplyScalar(.31);
+    const kit=new VenueBatch();buildVenueShell(kit,v);
+    v.props.forEach((prop,i)=>{if(v.style==='radio'&&prop.kind==='mirror')studioGlazing(kit,this.shell,prop,v.palette.trim);else dressVenueProp(kit,prop,v,i);});
+    kit.finish(this.shell);
+    this.danceFloor=buildDanceFloor(v);if(this.danceFloor)this.shell.add(this.danceFloor);
+    const extent=Math.max(v.width,v.depth)/2+2;Object.assign(this.key.shadow.camera,{left:-extent,right:extent,top:extent,bottom:-extent,near:.5,far:40});this.key.shadow.camera.updateProjectionMatrix();
+    const colored=!!v.liveHours;this.ambient.intensity=colored?.65:.91;this.key.intensity=colored?.78:1.23;
+    const addLight=(color:number,power:number,x:number,y:number,z:number,range:number)=>{const light=new THREE.PointLight(color,power,range,2);light.position.set(x,y,z);this.scene.add(light);return light;};
+    this.practicals.push(addLight(v.palette.light,colored?40:55,-v.width*.25,3.5,-v.depth*.13,Math.max(10,v.width*.70)));
+    this.practicals.push(addLight(0xffd8a1,36,v.width*.29,3.25,v.depth*.19,Math.max(9,v.width*.61)));
+    this.practicals.push(addLight(0x9fc7cd,18,0,2.65,-v.depth*.44,9));
+    if(colored){this.accents.push(addLight(v.palette.accent,75,-v.width*.31,3.0,-v.depth*.26,Math.max(9,v.width*.6)));this.accents.push(addLight(v.style==='disco'?0xe7a36e:0x68bfc9,58,v.width*.31,3.0,-v.depth*.11,Math.max(9,v.width*.6)));}
+    v.residents.forEach((resident,index)=>{
+      const body=createCharacterMesh(resident.color,'civilian',wardrobe(v,resident,index),resident.skin??skinTones[index%skinTones.length]);body.name=`venue-resident-${resident.name.toLowerCase().replace(/[^a-z0-9]+/g,'-')}`;
+      const scale=.95+(index%4)*.025;body.scale.setScalar(scale);this.scene.add(body);
+      const seat=v.props.find(prop=>{
+        if(!['chair','bench','sofa','booth'].includes(prop.kind))return false;
+        const angle=prop.rotation??0,dx=resident.x-prop.x,dz=resident.z-prop.z;
+        return Math.abs(dx*Math.cos(angle)-dz*Math.sin(angle))<prop.w/2+.2&&Math.abs(dx*Math.sin(angle)+dz*Math.cos(angle))<prop.d/2+.2;
+      });
+      const seatY=seat?(seat.kind==='sofa'?seat.h*.565:seat.kind==='booth'?seat.h*.50:seat.h*.48+.055)+.065:.54;
+      this.residents.push({body,definition:resident,floor:floorHeight(v,resident),phase:index*2.399,seat:(seatY-.075)/scale-.78});
+    });
+    for(const action of v.interactions){const cue=new THREE.Mesh(this.cueGeometry,this.cueMaterial);cue.name=`venue-action-${action.id}`;cue.rotation.x=-Math.PI/2;cue.position.set(action.x,.164,action.z);this.scene.add(cue);this.cues.push(cue);}
+  }
+  draw(renderer:THREE.WebGLRenderer,s:GameState,width:number,height:number,zoom:number,reducedMotion=false,reducedFlashes=false):void{
+    const p=s.venue;if(!p)return;const v=venueById(p.venueId);if(!v)return;if(this.definition?.id!==v.id)this.build(v);
+    const protagonist=activeProtagonist(s),outfit=s.wardrobe.equipped[protagonist],look=`${protagonist}/${outfit}`;
+    if(look!==this.look){disposeModel(this.actor);this.actor=createOutfitCharacter(protagonist,outfit);this.look=look;this.scene.add(this.actor);}
+    this.actor.position.set(p.x,floorHeight(v,p),p.z);this.actor.rotation.y=-s.player.heading;poseCharacter(this.actor,s.time*(s.player.sprinting?11:8),s.player.moving?1:0,s.player.sprinting);
+    if(p.activity==='dance')poseDancer(this.actor,s.time,.8,reducedMotion);
+    else if(p.activity==='listen'){const rig=this.actor.userData.characterRig as Rig|undefined;if(rig){rig.rightArm.rotation.set(1.85,0,.16);rig.root.rotation.z=reducedMotion?0:Math.sin(s.time*.6)*.025;}}
+    const live=venueIsLive(v,s.time),night=worldClock(s.time).darkness;
+    if(this.lastLive!==live){this.lastLive=live;this.ambient.intensity=v.liveHours?(live?.65:.98):.91;this.key.intensity=v.liveHours?(live?.78:1.18):1.23;}
+    this.residents.forEach(resident=>poseResident(resident,s.time,live,reducedMotion));
+    this.accents.forEach((light,index)=>{const breathe=reducedFlashes||reducedMotion?1:.91+.09*Math.sin(s.time*.45+index*1.7);light.intensity=(index?58:75)*(live?1:.13)*breathe;if(!reducedMotion)light.position.z=-v.depth*.2+Math.sin(s.time*.15+index*2.5)*.8;});
+    if(this.danceFloor){const material=this.danceFloor.material as THREE.MeshBasicMaterial;material.color.setScalar(live?(reducedFlashes?1:.92+.06*Math.sin(s.time*.44)):.33);}
+    if(this.practicals[2])this.practicals[2].intensity=18*(1-night*.45);
+    for(let i=0;i<this.cues.length;i++){const action=v.interactions[i];this.cues[i].visible=Math.hypot(p.x-action.x,p.z-action.z)<3.6;}
+    // Whole-room framing on wide displays; narrow viewports follow only where needed.
+    const aspect=Math.max(.32,width/Math.max(1,height)),verticalRoom=v.depth*.72+5.6,span=Math.max(13,Math.min(verticalRoom,19.5))*zoom;
+    const horizontalTravel=Math.max(0,(v.width+1.2-span*aspect)/2),verticalTravel=Math.max(0,(verticalRoom-span)/2);
+    this.focus.set(THREE.MathUtils.clamp(p.x,-horizontalTravel,horizontalTravel),.5,-.65+THREE.MathUtils.clamp(p.z*.46,-verticalTravel,verticalTravel));frameCamera(this.camera,this.focus,width,height,span,20,20.8,.65);
+    renderer.setRenderTarget(null);renderer.render(this.scene,this.camera);
+  }
+  private clearRoom():void{
+    for(const resident of this.residents)disposeModel(resident.body);this.residents=[];
+    for(const light of [...this.accents,...this.practicals]){light.removeFromParent();light.dispose();}this.accents=[];this.practicals=[];this.cues.forEach(cue=>cue.removeFromParent());this.cues=[];
+    for(const child of [...this.shell.children])disposeVenueGeometry(child);this.shell.clear();this.danceFloor=undefined;this.definition=undefined;
+  }
+  dispose():void{this.clearRoom();disposeModel(this.actor);this.key.shadow.dispose();this.cueMaterial.dispose();this.cueGeometry.dispose();}
+}
+
+/** A small permanent plaque and grounded threshold connect the room to its real street door. */
+export class VenueFrontages {
+  private entries:{root:THREE.Group;position:Vec2;venue:VenueDefinition;lamp:THREE.Mesh}[]=[];
+  constructor(scene:THREE.Scene){
+    for(const venue of VENUES){
+      const door=venueDoor(venue,WORLD),position=venueEntrance(venue,WORLD);if(!door||!position)continue;
+      const root=new THREE.Group();root.name=`venue-door-${venue.id}`;root.position.set(door.x,0,door.z);const kit=new VenueBatch(),b=kit.box;
+      // Details are deliberately shallow: the original facade and collision remain authoritative.
+      b(0,.05,.64,2.30,.055,1.12,0x5f695c);b(0,.079,1.15,2.16,.015,.07,0xc7b487);for(const x of [-1.07,1.07])b(x,.079,.64,.045,.015,1.07,0xc7b487);
+      b(1.91,1.74,.20,.90,.60,.09,0x344c43);b(1.91,2.10,.24,1.02,.09,.30,0x675d47);
+      kit.sign({text:'OPEN',sub:'COME INSIDE',x:1.91,y:1.74,z:.255,w:.81,h:.49,color:0x35544a});kit.sign({text:'WELCOME',x:0,y:.085,z:.65,w:1.69,h:.34,flat:true,color:0x495c4f});kit.finish(root);
+      const lamp=new THREE.Mesh(new THREE.BoxGeometry(.63,.055,.17),new THREE.MeshBasicMaterial({color:0xffd99d}));lamp.position.set(1.91,2.04,.27);root.add(lamp);scene.add(root);this.entries.push({root,position,venue,lamp});
+    }
+  }
+  update(s:GameState,focus:Vec2,title:boolean):void{
+    for(const entry of this.entries){entry.root.visible=!title&&Math.hypot(focus.x-entry.position.x,focus.z-entry.position.z)<105;if(entry.root.visible)(entry.lamp.material as THREE.MeshBasicMaterial).color.setHex(entry.venue.liveHours&&venueIsLive(entry.venue,s.time)?entry.venue.palette.accent:0xffd99d);}
+  }
+  dispose():void{for(const entry of this.entries)disposeVenueGeometry(entry.root);this.entries=[];}
+}

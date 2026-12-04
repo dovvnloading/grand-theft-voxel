@@ -24,7 +24,7 @@ export function protagonistSwitchReason(s: GameState): string | null {
     return 'Finish the current activity before switching characters.';
   if (s.recoveryTimer > 0 || s.player.health <= 0) return 'Wait until recovery is complete.';
   if (s.wanted.phase !== 'clear') return 'Lose the pursuit before switching characters.';
-  if (s.safehouse.inside) return 'Step outside before switching characters.';
+  if (s.safehouse.inside || s.venue) return 'Step outside before switching characters.';
   return null;
 }
 

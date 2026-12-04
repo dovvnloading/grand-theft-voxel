@@ -1,4 +1,5 @@
 import { HomeSoundscape, type InteriorFrame } from './home-soundscape';
+import { VenueSoundscape, type VenueAudioFrame } from './venue-soundscape';
 import { HomeFoley, type HomeFoleyCue } from './home-foley';
 import { OpeningVoicePlayer } from './opening-voice';
 import { RacingVoicePlayer, type RacingCaption } from './racing-voice';
@@ -57,6 +58,7 @@ const WEAPON_SOUND = {
 } as const;
 
 export interface AudioFrame {
+  venue?: VenueAudioFrame;
   home?:InteriorFrame;
   broadcast?: ReturnType<typeof nightBroadcast>;
   speed: number;
@@ -149,6 +151,8 @@ export class AudioEngine {
   private testimony?: OpeningVoicePlayer;
   private homeFoley?: HomeFoley;
   private homeRoom?:HomeSoundscape;
+  private venueRoom?: VenueSoundscape;
+  private indoor = false;
   private homeOutput?:AudioNode;
   home(cue: HomeFoleyCue): void { if (this.enabled && (!this.paused || cue === 'cabinet')) this.homeFoley?.play(cue); }
   tuneHome() { return this.homeRoom?.tune(); }
@@ -272,7 +276,7 @@ export class AudioEngine {
     this.enabled = enabled;
     this.racing.update(!!this.opening?.scene || !!this.testimony?.scene, enabled);
     this.theme?.setEnabled(enabled);
-    if (!enabled) { this.homeRoom?.pause(); this.clearCombatAudio(); this.arsenal?.silence(); this.city?.silence(); this.testimony?.stop(); }
+    if (!enabled) { this.homeRoom?.pause(); this.venueRoom?.pause(); this.clearCombatAudio(); this.arsenal?.silence(); this.city?.silence(); this.testimony?.stop(); }
     this.refreshMaster();
     if (enabled && this.context?.state === 'suspended') {
       void this.context.resume().catch(() => undefined);
@@ -335,7 +339,7 @@ export class AudioEngine {
     if (paused) { this.clearCombatAudio(); this.sprintingOnFoot = false; }
     this.opening?.setPaused(paused);
     if (paused) this.testimony?.stop();
-    if (paused) { this.homeRoom?.pause(); this.arsenal?.silence(); this.city?.silence(); this.homeFoley?.silence(); }
+    if (paused) { this.homeRoom?.pause(); this.venueRoom?.pause(); this.arsenal?.silence(); this.city?.silence(); this.homeFoley?.silence(); }
     this.refreshMaster();
     if (this.context) this.nextStep = this.context.currentTime + 0.07;
   }
@@ -370,9 +374,15 @@ export class AudioEngine {
       this.homeRoom ??= new HomeSoundscape(context, this.homeOutput, this.radioOutput!);
       this.homeRoom.update(frame.home);
     } else if(this.homeRoom) this.homeRoom.pause();
+    if (frame.venue && this.enabled && !frame.paused && this.homeOutput && this.radioOutput && typeof context.createMediaElementSource === 'function') {
+      this.venueRoom ??= new VenueSoundscape(context, this.homeOutput, this.radioOutput);
+      this.venueRoom.update(frame.venue);
+    } else this.venueRoom?.pause();
     const dt = clamp(now - (this.lastUpdate || now), 0, .1);
     this.lastUpdate = now;
-    const city = listener && this.enabled && !frame.paused ? this.city : undefined;
+    const city = listener && this.enabled && !frame.paused && !frame.indoors ? this.city : undefined;
+    if (frame.indoors && !this.indoor) this.city?.silence(true);
+    this.indoor = !!frame.indoors;
     const thunder = (frame.thunder ?? 0) > .12;
     if (thunder && !this.thunderActive && this.enabled && !frame.paused && this.ambience && !city?.thunder(.6 + (frame.rain ?? .6) * .4)) {
       this.noiseHit(now, 1.9, .25, 150, 'lowpass', this.ambience);
@@ -1002,7 +1012,7 @@ export class AudioEngine {
     this.theme?.dispose();
     this.opening?.dispose();
     this.testimony?.dispose();
-    this.homeRoom?.dispose(); this.homeFoley?.dispose();
+    this.homeRoom?.dispose(); this.venueRoom?.dispose(); this.homeFoley?.dispose();
     this.arsenal?.dispose();
     this.city?.dispose();
     for (const source of this.voices) this.stopVoice(source);

@@ -1,5 +1,6 @@
 import { HomeArtLibrary } from './safehouse-art';
 import { SafehouseFrontage, SafehouseInterior } from './safehouse';
+import { VenueFrontages, VenueInterior } from './venues';
 import { TEST_CAR, TEST_DONE, SHOP_RETURN, RELAY } from '../siren-test';
 import * as THREE from 'three';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
@@ -122,6 +123,8 @@ export class GameRenderer {
   private homeArt = new HomeArtLibrary();
   private homeFrontage: SafehouseFrontage;
   private homeInterior?: SafehouseInterior;
+  private venueFrontages: VenueFrontages;
+  private venueInterior?: VenueInterior;
   private actors = new Map<string, THREE.Group>();
   private previous = new Map<string, Pose>();
   private yardSet?: CrownYardSet;
@@ -216,6 +219,7 @@ export class GameRenderer {
     this.scene.add(this.tracks.mesh);
     this.scene.add(this.overpass.root);
     this.homeFrontage = new SafehouseFrontage(this.scene,this.homeArt);
+    this.venueFrontages = new VenueFrontages(this.scene);
     this.lighting = new CityLighting(this.scene, this.renderer, this.surfaceUniforms);
     this.violenceEffects = new ViolenceEffects(this.scene, WORLD);
     this.vehicleEffects = new VehicleEffects(this.scene, WORLD);
@@ -727,6 +731,13 @@ export class GameRenderer {
       else if(yardFloor)this.yardSet.place(yardFloor.x,yardFloor.z,yardFloor.heading,0,yardFloor.clear);
     }
     if (this.yardSet) this.yardSet.root.visible = !titleMode && !!(state.yard || yardFloor);
+    if (!titleMode && state.venue) {
+      this.clearClothingRider();
+      this.venueInterior ??= new VenueInterior();
+      this.venueInterior.draw(this.renderer,state,this.container.clientWidth,this.container.clientHeight,this.zoom,this.reducedMotion,this.reducedFlashes);
+      return;
+    }
+    if (this.venueInterior) { this.venueInterior.dispose(); this.venueInterior = undefined; }
     if (!titleMode && state.safehouse.inside) {
       this.clearClothingRider();
       this.homeInterior ??= new SafehouseInterior(this.homeArt);
@@ -734,6 +745,7 @@ export class GameRenderer {
       return;
     }
     this.homeFrontage.update(state, this.focus, dt, titleMode);
+    this.venueFrontages.update(state,this.focus,titleMode);
     this.time += dt;
     const time = this.time;
     const vehicle = state.vehicles.find(v => v.id === state.player.vehicleId);
@@ -1004,6 +1016,7 @@ export class GameRenderer {
     this.yardSet?.dispose();
     this.vehicleLighting.dispose();
     this.homeInterior?.dispose(); this.homeFrontage.dispose(); this.homeArt.dispose();
+    this.venueInterior?.dispose(); this.venueFrontages.dispose();
     this.resizeObserver.disconnect(); this.county?.dispose(); this.city.dispose(); this.atmosphere.dispose(); this.overpass.dispose();
     this.scene.remove(this.tracks.mesh); this.tracks.dispose();
     this.violenceEffects.dispose();
