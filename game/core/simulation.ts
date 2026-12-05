@@ -3038,6 +3038,11 @@ function updatePursuit(s: GameState, dt: number, w: WorldDefinition, stopped: bo
   const knownWaterSuspect = report
     ? report.subject.kind === 'vehicle' && report.subject.body === 'watercraft' || !!marineWaterAt(report.at)
     : policeIdentifies(s) ? isWatercraft(playerCar) || !!s.player.swimming : !!marineWaterAt(wanted.lastKnown);
+  // Ground response is a maintained count, not a finite dispatch: every alert or
+  // pursuit tick recounts live assignments against the tier's complement, so a
+  // disabled patrol or removed crew reopens its slot. Replacement stays bounded
+  // by backupInterval, off-camera placement and the four-vehicle cap; search and
+  // cooldown dispatch nothing, and wanted.spawned only reports a full complement.
   if ((wanted.phase === 'alert' || wanted.phase === 'pursuit') && !knownWaterSuspect) {
     spawnPursuit(s, w, units, viewBounds);
     police = s.vehicles.filter(activeGroundPatrol);
