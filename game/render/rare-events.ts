@@ -1097,6 +1097,91 @@ function shape(kind:string,accent:number,variant=''):{base:Block[];moving:Block[
       b(0,.03,0,.36,.06,.3,leg);b(0,.5,0,.05,1.0,.05,leg);b(0,1.12,0,.62,.46,.03,card);b(0,1.12,.018,.64,.48,.01,leg);
       b(0,1.29,-.017,.46,.05,.004,plum);for(let i=0;i<4;i++)b(-.02+(i%2)*.04,1.2-i*.07,-.017,.5-(i%2)*.1,.02,.004,pip);
       break;}
+    case 'approach-lamp':{
+      // LE13: one of Cora Fenwick's three approach lamps on Salt Lane, its lens facing the way the prop is headed (local -z).
+      // Variant shape|state: post (the lane bends), hood (go the way it points) or low (swinging slow: pull in and stop);
+      // dark, steady, slow, broken, or empty (the low lamp's bracket with nothing on the hook).
+      const [form='post',state='dark']=variant.split('|'),on=state==='steady'||state==='slow';
+      const post=0x5e4a38,postDark=0x3f342b,housing=0x2f3133,trim=0x5a5d5f,band=0xe8e2d4;
+      const lens=on?0xf7efd9:0x4a4d4d,shard=0x8f9597,beam=0xe6dcc2,beamFar=0xd4ccb6;
+      if(form==='post'){
+        b(0,.05,0,.46,.1,.46,postDark);b(0,1.3,0,.16,2.6,.16,post);b(0,1.12,0,.17,.1,.17,band);b(0,1.42,0,.17,.1,.17,band);
+        b(0,2.5,-.13,.07,.07,.26,housing);
+        if(state==='broken'){b(0,2.46,-.3,.28,.3,.28,housing,.5);for(const [x,z] of [[-.25,-.4],[.18,-.55],[.05,-.2]] as const)b(x,.02,z,.08,.02,.06,shard);}
+        else{b(0,2.56,-.3,.28,.34,.28,housing);b(0,2.76,-.3,.34,.06,.34,trim);b(0,2.56,-.445,.2,.22,.02,lens);}
+        // The chevron board under the lantern: the lane bends here.
+        b(0,2.08,-.09,.42,.24,.02,band);b(-.03,2.13,-.102,.2,.05,.012,rubber,-.5);b(-.03,2.03,-.102,.2,.05,.012,rubber,.5);
+      }else if(form==='hood'){
+        b(0,.03,0,.62,.06,.62,housing);for(const x of [-.22,.22])b(x,.1,0,.08,.08,.5,trim);b(0,.9,0,.08,1.74,.08,trim);
+        if(state==='broken'){b(0,1.7,-.1,.36,.3,.48,housing,.35);for(const [x,z] of [[-.3,-.5],[.25,-.7],[.1,-.35]] as const)b(x,.02,z,.08,.02,.06,shard);}
+        else{
+          b(0,1.76,-.05,.36,.3,.46,housing);b(0,1.93,-.33,.42,.05,.26,housing);for(const x of [-.2,.2])b(x,1.8,-.33,.03,.22,.26,housing);
+          b(0,1.74,-.29,.28,.2,.02,lens);b(0,1.76,.19,.2,.14,.03,trim);
+          // Its throw along the ground, so the way it points reads from the lane.
+          if(on){b(0,.012,-1.45,.7,.008,1.5,beam);b(0,.012,-3.1,1.1,.008,1.8,beamFar);}
+        }
+      }else{
+        b(.36,.62,0,.1,1.24,.1,post);b(.36,.05,0,.34,.1,.34,postDark);b(.18,1.2,0,.46,.06,.06,post);b(.02,1.16,0,.04,.08,.04,trim);
+        if(state==='broken'){b(.05,.1,-.2,.2,.2,.2,housing,.9);for(const [x,z] of [[-.15,-.35],[.18,-.5]] as const)b(x,.02,z,.07,.02,.05,shard);}
+        else if(state!=='empty'){
+          // The lantern hangs from the hook and swings from it when it is set slow.
+          pivot[0]=.02;pivot[1]=1.13;
+          moving.push([0,-.06,0,.02,.12,.02,trim],[0,-.13,0,.22,.04,.22,housing],[0,-.31,0,.15,.2,.15,lens],[0,-.43,0,.2,.04,.2,housing]);
+          for(const x of [-.09,.09])for(const z of [-.09,.09])moving.push([x,-.28,z,.03,.26,.03,housing]);
+          motion='swing';
+        }
+      }
+      break;}
+    case 'route-diagram':{
+      // LE13: Cora's route diagram on its easel by the turnout: the three lamp shapes and what each one tells a stranger.
+      const ply=0x6b5a47,leg=0x3f342b,mark=0xa94e43;
+      for(const x of [-.46,.46])b(x,.62,.04,.06,1.24,.06,leg);b(0,.55,.36,.05,1.1,.05,leg);b(0,.3,.2,.9,.04,.04,leg);
+      b(0,1.24,0,1.12,.76,.04,ply);b(0,1.24,-.024,1.0,.66,.008,paper);
+      b(-.32,1.36,-.03,.035,.3,.004,rubber);b(-.32,1.53,-.03,.09,.07,.004,mark);
+      b(0,1.42,-.03,.16,.1,.004,rubber);b(.13,1.42,-.03,.1,.025,.004,mark);b(.17,1.44,-.03,.04,.025,.004,mark,.7);b(.17,1.4,-.03,.04,.025,.004,mark,-.7);
+      b(.32,1.52,-.03,.12,.02,.004,rubber);b(.32,1.4,-.03,.07,.1,.004,mark);b(.24,1.38,-.03,.02,.07,.004,rubber,.4);b(.4,1.38,-.03,.02,.07,.004,rubber,-.4);
+      for(const x of [-.32,0,.32])for(let i=0;i<2;i++)b(x,1.12-i*.07,-.03,.24-i*.06,.018,.004,rubber);
+      break;}
+    case 'covered-machine':{
+      // LE13: the machines Joss brings into the landing yard. Variant type|cover|plate: a Varn 300 compact track loader or a
+      // Brennan plate compactor; under a roped tarp or open; its maker's plate ground off (stripped) or carrying a return tag.
+      const [type='loader',cover='covered',plate='stripped']=variant.split('|');
+      const grey=0x6d706c,greyDark=0x4b4e4c,blue=0x3e5c8c,tarp=0x58564a,fold=0x4a483e,rope=0x7d776d,bare=0xc3c7c8,hire=0xb5552e,tag=0xe8e2d4;
+      if(type==='loader'){
+        for(const x of [-.62,.62])b(x,.2,.05,.36,.4,2.3,rubber);
+        if(cover==='covered'){
+          b(0,1.02,.05,1.78,1.64,2.7,tarp);b(.9,.62,.3,.03,.8,2.1,fold);b(-.9,.7,-.2,.03,.9,1.8,fold);b(0,1.85,.05,1.5,.04,2.4,fold);
+          for(const z of [-.75,.85]){b(0,1.85,z,1.82,.03,.05,rope);for(const x of [-.905,.905])b(x,1.1,z,.03,1.5,.05,rope);}
+          b(0,.22,-1.45,1.72,.32,.32,greyDark);b(0,.08,-1.62,1.72,.06,.1,steel);
+        }else{
+          for(const x of [-.63,.63])for(const z of [-.8,.05,.9])b(x,.2,z,.3,.24,.24,greyDark);
+          // Grey over the factory blue: the stripe shows where the new paint is thin.
+          b(0,.78,.3,1.2,.76,1.7,grey);b(0,.86,.3,1.214,.07,1.714,blue);b(0,1.0,1.12,1.1,.5,.18,greyDark);
+          for(const x of [-.5,.5])for(const z of [-.5,.4])b(x,1.6,z,.06,.86,.06,greyDark);b(0,2.05,-.05,1.12,.06,1.04,greyDark);
+          b(0,1.24,.05,.5,.1,.5,rubber);b(0,1.5,.28,.5,.5,.08,rubber);
+          for(const x of [-.7,.7])b(x,1.12,-.4,.12,.16,1.9,grey);b(0,.36,-1.42,1.74,.48,.5,greyDark);b(0,.13,-1.66,1.74,.06,.12,steel);
+          // The maker's plate on the right flank: ground back to bright metal, or carrying a paper return tag.
+          if(plate==='stripped')b(.606,.92,.6,.012,.16,.26,bare);else{b(.606,.92,.6,.012,.16,.26,0x2f3133);b(.615,.74,.6,.006,.13,.09,tag);}
+        }
+      }else if(cover==='covered'){b(0,.42,.05,.68,.8,1.05,tarp);b(0,.83,.05,.7,.03,.05,rope);b(0,.42,.05,.7,.03,1.07,rope);b(.345,.3,.2,.02,.5,.6,fold);}
+      else{
+        // Plate, engine and handle; the hire firm's stencil along both sides of the frame.
+        b(0,.06,0,.56,.08,.86,0x5b5f60);b(0,.3,.02,.48,.34,.56,hire);b(0,.5,.06,.3,.22,.32,greyDark);b(.1,.64,.1,.08,.05,.08,rubber);
+        for(const x of [-.243,.243])b(x,.3,.02,.006,.07,.42,tag);
+        for(const x of [-.18,.18])b(x,.62,.58,.04,.6,.04,iron);b(0,.94,.6,.44,.05,.05,rubber);
+        if(plate==='tagged'){b(.2,.8,.6,.006,.11,.08,red);b(.2,.87,.6,.01,.03,.01,rope);}
+      }
+      break;}
+    case 'hitch-pin':
+      // LE13: a Varn 300 quick-hitch pin on an oily rag by the hood lamp's stand.
+      b(0,.012,0,.5,.016,.36,0x7a3a30);b(0,.05,0,.06,.06,.42,steel);b(0,.05,-.23,.13,.13,.04,iron);b(.07,.04,.2,.12,.02,.12,steel);break;
+    case 'chalk-pad':{
+      // LE13: a return pad chalked in the corner of the landing yard: an outline, a centre cross and a tick at each corner.
+      const chalk=0xe4dfd4;
+      for(const z of [-1.2,1.2])b(0,.02,z,3.0,.012,.07,chalk);for(const x of [-1.5,1.5])b(x,.02,0,.07,.012,2.4,chalk);
+      b(0,.02,0,.6,.012,.07,chalk);b(0,.02,0,.07,.012,.6,chalk);
+      for(const x of [-1.25,1.25])for(const z of [-.95,.95])b(x,.02,z,.25,.012,.06,chalk);
+      break;}
     default:table(1.35,.85,.75);b(0,.88,0,.91,.12,.56,paper);b(0,1.01,.1,.32,.18,.23,accent);
   }
   return {base,moving,motion,pivot};
@@ -1187,6 +1272,7 @@ export class RareEventSet {
         else if(mesh.motion==='dial')mesh.moving.rotation.z=(.5-progress)*1.6+(prop.variant==='tripped'&&!reduced?Math.sin(time*9)*.05:0);
         else if(mesh.motion==='produce')mesh.group.position.y+=Math.sin(progress*Math.PI)*1.8;
         else if(mesh.motion==='press')mesh.moving.position.y-=(prop.variant==='pressed'?1:progress)*1.6;
+        else if(mesh.motion==='swing')mesh.moving.rotation.x=reduced?0:Math.sin(time*1.6)*.36*progress;
         else if(mesh.motion==='ram'){
           if(prop.variant==='pickup')mesh.group.position.y+=1.05;
           if(prop.progress===0){mesh.group.rotation.z=Math.PI/2;mesh.group.position.y+=.43;}
