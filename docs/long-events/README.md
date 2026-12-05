@@ -1,12 +1,12 @@
 # Fifteen long events for LOW WATER
 
-**Design and implementation plan · 4 December 2026 · Proposed, not implemented.**
+**Design and implementation plan · 4 December 2026 · Implemented: all fifteen events and their recorded dialogue shipped on 5 December 2026 in [#180](https://github.com/dovvnloading/grand-theft-voxel/pull/180).**
 
 The expansion adds **15 original, three-chapter stories** to the game's existing random encounter ecosystem: **two beginning in each of Vesper Bay's six districts, plus three for Kian in Bellwether County**. Target **30–45 minutes of active play per story**, usually in 8–15 minute visits. That is 45 authored chapters and approximately **7½–11¼ hours of new story activity**, before ordinary exploration. These are design targets to validate, not measured playtime or a commitment to pad shorter successful scenes.
 
 The goal is a street the player remembers differently afterward: a chair in another doorway, a car missing from a workshop, a table with an unexpected guest, a stop board that no longer promises everybody the same journey. Each story earns that image through actions, relationships and consequences.
 
-**This package plans the work. It does not add gameplay, change the live game, generate VO, or claim that new mechanics already exist.** The original repository inspection is pinned to [`5eaefd9f41d81e52081f60ebc556c9e129bfeec3`](https://github.com/dovvnloading/grand-theft-voxel/commit/5eaefd9f41d81e52081f60ebc556c9e129bfeec3), with a second source review through [`a8ad7309008b9767fbfec9db75ffd0e8e69c9bc8`](https://github.com/dovvnloading/grand-theft-voxel/commit/a8ad7309008b9767fbfec9db75ffd0e8e69c9bc8) covering the newly added hold-up system. [Current systems](current-systems.md) distinguishes those snapshots. Later implementation must reconcile subsequent changes.
+**This package planned the work.** The implementation lives in [`game/long-events/`](../../game/long-events) and [`game/core/long-events/`](../../game/core/long-events), and the code is the reference wherever it differs from these documents. The fifteen event specifications keep their original "Proposed" status lines and unmeasured design targets. [Recording status](vo-and-dialogue.md#recording-status) tracks the dialogue. The original repository inspection is pinned to [`5eaefd9f41d81e52081f60ebc556c9e129bfeec3`](https://github.com/dovvnloading/grand-theft-voxel/commit/5eaefd9f41d81e52081f60ebc556c9e129bfeec3), with a second source review through [`a8ad7309008b9767fbfec9db75ffd0e8e69c9bc8`](https://github.com/dovvnloading/grand-theft-voxel/commit/a8ad7309008b9767fbfec9db75ffd0e8e69c9bc8) covering the newly added hold-up system. [Current systems](current-systems.md) distinguishes those snapshots. Later implementation must reconcile subsequent changes.
 
 ## Read the plan
 

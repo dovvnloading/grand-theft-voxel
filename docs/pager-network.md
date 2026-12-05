@@ -1,7 +1,7 @@
 # The Pager Network
 
-**Status:** design and implementation plan. Nothing in this document is implemented yet.
-**Planned against:** `origin/main` at `63629e6` (December 5, 2026). File paths refer to that tree. The `codex/night-work` checkout that holds this file is 232 commits behind it.
+**Status:** implemented on `main` in `62ad336` (December 5, 2026). Sections 1–18 are the original design and implementation plan. [Appendix C · As built](#appendix-c--as-built) records the settled decisions, the shipped tunables and what was not built, and is current where they differ. Recorded pager thoughts for Mara and Kian were added after that appendix was written.
+**Planned against:** `origin/main` at `63629e6` (December 5, 2026). File paths refer to that tree.
 **Scope:** the owner’s brief: a persistent, optional communications network built around the pager, with the six example invitations and the design rule below. The owner sets the number of senders, messages, recorded lines and every tuning value. This plan names those choices (§17, §18) and does not fill them in.
 
 > Missed pages shouldn't routinely punish players. The pager is an invitation to live in the city, not an obligation manager. *(owner’s design rule)*
