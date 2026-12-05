@@ -449,11 +449,13 @@ const rare: PagerSourceSpec = {
     const episode = num(m.data, 'episode');
     const ambitionCue = isAmbition(id) ? `amb_${id === 'K13' ? 'k' : 'm'}_callback_${episode === 0 ? 'offer' : episode === 1 ? 'session' : 'next'}` : null;
     const lines = ambitionCue ? AMBITION_DIALOGUE[ambitionCue]?.map(line => ({ ...line })) : undefined;
+    const directionsData: PagerData = {};
+    if (isAmbition(id)) directionsData.event = id;
     return {
       lines: lines ?? rareCall(event.contact, event.title, event.location, phase), answer: 'person', rings: 3,
       note: `${isAmbition(id) && episode === 0 ? 'GO TO' : 'GO BACK'} · ${event.location.split(' · ')[0].toUpperCase()}`.slice(0, 40), resolve: false,
       arrangement: { kind: 'directions', place: { ...rareAnchor(s, id), label: event.location.toUpperCase(), radius: event.radius },
-        opens: s.time, closes: s.time + T.offerWindow, data: isAmbition(id) ? { event: id } : {} },
+        opens: s.time, closes: s.time + T.offerWindow, data: directionsData },
     };
   },
 };
