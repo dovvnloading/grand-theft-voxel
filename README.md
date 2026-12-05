@@ -198,6 +198,8 @@ Let the file cool through quiet free roam. Trace an unmarked Marlow, follow its 
 
 **Emergencies get a response.** Badly injured residents and burning vehicles bring a real ambulance or fire engine through traffic. Their crews walk to the scene, treat the survivors and put out the fire. [Emergency response](docs/emergency-response.md)
 
+**The working city.** Refuse crews collect bags over successive curb stops and load the truck's hopper. Utility crews attend failed traffic signals while drivers use all-way-stop rules, then restore power after a clear junction. Patrols pull over ordinary NPC drivers, check their details, and release them. Occasional ambulances travel through with sirens. Building-fire crews connect hoses, suppress the actual flames, and check for hot spots before leaving. These services have physical arrivals, work, boarding and departures, with quiet intervals between them. [Street services and event design](docs/street-services.md)
+
 **Roadside trouble.** Fender benders, cars that won't start and storefront fires happen on their own. Tow trucks, roadside mechanics, paramedics and fire crews drive in, work the scene and leave. Help, take advantage, or keep driving. [The City Has Problems](docs/53-the-city-has-problems.md)
 
 **Street crime.** **48 repeatable incidents** in twelve families bring pickpockets, muggers, car thieves, collectors and six rival crews onto the street. Intervene, report it or keep moving. Some thieves target Mara herself, within strict limits on what they can take. [City crime and crews](docs/40-city-crime-and-gangs.md)

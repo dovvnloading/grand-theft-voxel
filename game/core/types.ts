@@ -407,6 +407,8 @@ export interface Checkpoint {
   /** Settled city incidents only; their transient cast is rebuilt between visits. */
   crime?: import('./crime-types').CrimeProgress;
   worldIncidents?: import('./world-incident-types').WorldIncidentProgress;
+  /** Municipal director progress only; live crews and signal overrides are transient. */
+  civic?: import('./civic-types').CivicProgress;
   story?: import('../people-like-us').StoryProgress;
   storyVehicle?: VehicleSnapshot;
   county?: import('./bellwether').CountyRecord;
@@ -477,6 +479,7 @@ export interface GameState {
   mission: MissionState; campaign: CampaignState; city: CityState; night: NightState; sideJob: SideJobState; events: GameEvent[]; eventSerial: number;
   /** Doc 53. Optional so authored fixtures need not carry it. */
   worldIncidents?: import('./world-incident-types').WorldIncidentState;
+  civic?: import('./civic-types').CivicState;
   businesses: import('../business-types').BusinessState;
   peds: NpcState[]; foot: FootState; arsenal: ArsenalState;
   story: import('../people-like-us').StoryProgress;

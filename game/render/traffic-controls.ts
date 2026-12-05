@@ -1,6 +1,6 @@
 import * as THREE from 'three';
-import { trafficApproaches, trafficJunctions, trafficSignal, type TrafficApproach, type TrafficJunction } from '../traffic-controls';
-import type { Vec2, ViewBounds, WorldDefinition } from '../core/types';
+import { trafficApproaches, trafficJunctions, trafficSignal, trafficSignalOutage, type TrafficApproach, type TrafficJunction } from '../traffic-controls';
+import type { GameState, Vec2, ViewBounds, WorldDefinition } from '../core/types';
 import { worldCollisionIndex } from '../navigation';
 import { registerPracticalLights, unregisterPracticalLights, type PracticalLamp } from './practical-lighting';
 import { SIGNAL_COLORS, SIGNAL_DIM, SIGNAL_LIT, TrafficSignalMaterials, type TrafficSignalEnvironment } from './traffic-signal-materials';
@@ -61,7 +61,8 @@ export class TrafficControlSet {
     applyLighting(materials);
   }
 
-  update(world: WorldDefinition, time: number, view: ViewBounds, hidden: boolean, environment: TrafficSignalEnvironment = {}): void {
+  update(world: WorldDefinition, time: number, view: ViewBounds, hidden: boolean, environment: TrafficSignalEnvironment = {},
+    state?: Pick<GameState, 'civic'>): void {
     this.root.visible = !hidden;
     if (hidden) return;
     this.optics.update(environment);
@@ -82,7 +83,9 @@ export class TrafficControlSet {
       let changed = false, poolsChanged = false;
       for (let index = 0; index < chunk.aspects.length; index++) {
         const lamp = chunk.aspects[index];
-        const on = trafficSignal(lamp.junction, lamp.axis, time) === ASPECTS[lamp.aspect];
+        const outage = trafficSignalOutage(state, lamp.junction.id);
+        const on = outage === 'failed' ? false : outage === 'testing' ? lamp.aspect === 0
+          : trafficSignal(lamp.junction, lamp.axis, time) === ASPECTS[lamp.aspect];
         const key = on ? 1 : 0;
         if (lamp.color === key) continue;
         lamp.color = key;
@@ -93,13 +96,16 @@ export class TrafficControlSet {
       if (changed && chunk.lamps.instanceColor) chunk.lamps.instanceColor.needsUpdate = true;
       if (changed && chunk.halos?.instanceColor) chunk.halos.instanceColor.needsUpdate = true;
       for (let index = 0; index < chunk.pools.length; index++) {
-        const pool = chunk.pools[index], aspect = ASPECTS.indexOf(trafficSignal(pool.junction, pool.axis, time));
+        const pool = chunk.pools[index], outage = trafficSignalOutage(state, pool.junction.id);
+        const aspect = outage === 'failed' ? -1 : outage === 'testing' ? 0
+          : ASPECTS.indexOf(trafficSignal(pool.junction, pool.axis, time));
         // Mutable sources reuse the city's fixed practical-light pool. Color
         // switches with the lens, including the all-red clearance interval.
-        pool.light.strength = .038 + darkness * .17;
+        pool.light.strength = aspect < 0 ? 0 : .038 + darkness * .17;
         if (pool.color === aspect) continue;
-        pool.color = aspect; pool.light.color = SIGNAL_COLORS[aspect];
-        chunk.spill?.setColorAt(index, this.color.setHex(SIGNAL_COLORS[aspect])); poolsChanged = true;
+        const color = aspect < 0 ? 0 : SIGNAL_COLORS[aspect];
+        pool.color = aspect; pool.light.color = color;
+        chunk.spill?.setColorAt(index, this.color.setHex(color)); poolsChanged = true;
       }
       if (poolsChanged && chunk.spill?.instanceColor) chunk.spill.instanceColor.needsUpdate = true;
     }

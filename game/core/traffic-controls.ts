@@ -1,5 +1,5 @@
 import { resolveVehicleModel, vehicleSpec } from '../vehicle-catalog';
-import { nearbyTrafficApproaches, trafficApproaches, trafficJunctions, trafficSignal, trafficSignalRemaining, trafficSpeedLimit,
+import { nearbyTrafficApproaches, trafficApproaches, trafficJunctions, trafficSignal, trafficSignalOutage, trafficSignalRemaining, trafficSpeedLimit,
   TRAFFIC_STOP_DWELL, TRAFFIC_STOP_SPEED, type TrafficApproach, type TrafficJunction } from '../traffic-controls';
 import type { GameState, Vec2, VehicleState, WorldDefinition } from './types';
 
@@ -228,7 +228,8 @@ export function prepareTrafficControls(s: GameState, w: WorldDefinition, dt: num
       // A dilemma-zone decision is not a permanent permission slip. If a queue
       // or pedestrian stops the driver before entry, the current lamp owns it again.
       if (memory.committed && !memory.entered && (gap > .1 && body.speed < .8
-        || junction.kind === 'signal' && trafficSignal(junction, memory.approach.axis, s.time) === 'red')) memory.committed = false;
+        || junction.kind === 'signal' && (trafficSignalOutage(s, junction.id)
+          || trafficSignal(junction, memory.approach.axis, s.time) === 'red'))) memory.committed = false;
       // A right turn exits before the old approach axis reaches the junction
       // centre. Once entered, release by physical body clearance in any direction.
       const cleared = memory.entered && Math.hypot(car.x - junction.x, car.z - junction.z) > radius;
@@ -269,7 +270,8 @@ export function prepareTrafficControls(s: GameState, w: WorldDefinition, dt: num
   const waiting = new Map<string, Body[]>();
   for (const body of frame.bodies.values()) {
     const memory = frame.memory.get(body.car), approach = body.sample?.approach;
-    if (!approach || approach.junction.kind !== 'stop' || !memory || memory.stopped < TRAFFIC_STOP_DWELL
+    if (!approach || (approach.junction.kind !== 'stop' && trafficSignalOutage(s, approach.junction.id) !== 'failed')
+      || !memory || memory.stopped < TRAFFIC_STOP_DWELL
       || body.sample!.distance > 2.8 || body.sample!.distance < -.35 || body.car.health <= 0) continue;
     const list = waiting.get(approach.junction.id);
     if (list) list.push(body); else waiting.set(approach.junction.id, [body]);
@@ -299,11 +301,14 @@ export function prepareTrafficControls(s: GameState, w: WorldDefinition, dt: num
     if (body.siren || memory.entered) continue;
     let reason: TrafficControlReason = 'clear';
     let clearAmber = false;
-    if (approach.junction.kind === 'stop') {
+    const outage = trafficSignalOutage(s, approach.junction.id);
+    if (approach.junction.kind === 'stop' || outage === 'failed') {
       if (memory.stopped < TRAFFIC_STOP_DWELL) reason = 'stop-sign';
       else if (frame.grants.get(approach.junction.id)?.car !== body.car) reason = 'right-of-way';
     } else {
-      const signal = trafficSignal(approach.junction, approach.axis, s.time);
+      // Restoration holds new approaches. Bodies already across their bar
+      // skipped this branch above and keep clearing the physical junction.
+      const signal = outage === 'testing' ? 'red' : trafficSignal(approach.junction, approach.axis, s.time);
       if (signal === 'red') reason = 'signal';
       else if (signal === 'amber') {
         const brake = body.car.traffic?.profile.comfortableBrake ?? 3.8;
@@ -335,15 +340,18 @@ export function trafficControlDecision(s: GameState, car: VehicleState, w: World
 }
 
 /** Read the prepared authority without rebuilding against a physics wrapper.
- * This guard belongs only to ordinary traffic, routine patrols and departing
- * responders. Players, siren responses and authored pursuits retain control. */
+ * This guard covers ordinary traffic, municipal work, routine patrols and
+ * departing responders. Players, siren responses and authored pursuits retain control. */
 export function trafficStopBarrier(s: GameState, car: VehicleState): TrafficApproach | undefined {
   if (car.siren || car.health <= 0 || car.driver === 'player') return;
   const patrol = car.driver === 'police' && car.role === 'police' && !!s.trafficLaw?.patrolRoutes[car.id]
     && s.trafficLaw?.stop?.patrolId !== car.id && !car.policeCrew?.detached
     && (!car.policeCrew || car.policeCrew.mode === 'aboard')
     && (s.wanted.phase === 'clear' || s.wanted.phase === 'cooldown');
-  const lawful = car.driver === 'traffic' && car.role === 'traffic'
+  const service = s.worldIncidents?.scene?.vehicles.some(entry => entry.id === car.id && !entry.taken)
+    || s.civic?.scenes.some(scene => scene.vehicleId === car.id
+      || scene.stop?.vehicleId === car.id && !scene.stop.released);
+  const lawful = car.driver === 'traffic' && (car.role === 'traffic' || service)
     || car.driver === 'emergency' && car.role === 'emergency' || patrol;
   if (!lawful) return;
   const frame = frames.get(s), decision = frame?.decisions.get(car.id);

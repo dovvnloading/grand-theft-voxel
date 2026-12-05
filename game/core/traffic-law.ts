@@ -1,5 +1,5 @@
 import { policeUnitProfile } from '../police-fleet';
-import { nearbyTrafficApproaches, TRAFFIC_STOP_DWELL, TRAFFIC_STOP_SPEED, trafficRoadPosition, trafficSignal, trafficSpeedLimit,
+import { nearbyTrafficApproaches, TRAFFIC_STOP_DWELL, TRAFFIC_STOP_SPEED, trafficRoadPosition, trafficSignal, trafficSignalOutage, trafficSpeedLimit,
   type TrafficApproach } from '../traffic-controls';
 import { vehicleSpec } from '../vehicle-catalog';
 import type { SuspectObservation } from '../police-identification';
@@ -168,10 +168,13 @@ function observeDriving(s: GameState, car: VehicleState, input: GameInput, dt: n
     if (seen.crossedAt !== undefined || before < 0 || gap >= 0 || forwardTravel <= .005) continue;
     seen.crossedAt = s.time;
     const crossedAt = s.time - dt + dt * Math.max(0, Math.min(1, before / Math.max(.0001, before - gap)));
-    if (approach.junction.kind === 'signal' && trafficSignal(approach.junction, approach.axis, crossedAt) === 'red')
+    const outage = trafficSignalOutage(s, approach.junction.id);
+    if (approach.junction.kind === 'signal' && (outage === 'testing'
+      || !outage && trafficSignal(approach.junction, approach.axis, crossedAt) === 'red'))
       recordViolation(s, car, 'red-light', 'Red light violation', 180, `red:${approach.id}:${s.tick}`, crossedAt, w, hooks);
-    else if (approach.junction.kind === 'stop' && !seen.stopped)
-      recordViolation(s, car, 'stop-sign', 'Failure to stop at a stop sign', 120, `stop:${approach.id}:${s.tick}`, crossedAt, w, hooks);
+    else if ((approach.junction.kind === 'stop' || outage === 'failed') && !seen.stopped)
+      recordViolation(s, car, 'stop-sign', outage ? 'Failure to stop at a signal outage' : 'Failure to stop at a stop sign',
+        120, `stop:${approach.id}:${s.tick}`, crossedAt, w, hooks);
   }
   for (const [id, seen] of memory.approaches) if (s.time - seen.seenAt > 6) memory.approaches.delete(id);
   const limit = trafficSpeedLimit(car, w), patrol = car.speed > limit + 3 ? witness(s, car, w) : undefined;

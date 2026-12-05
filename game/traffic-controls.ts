@@ -1,6 +1,6 @@
 import { COUNTY_ROADS, isCountyWorld } from './bellwether';
 import { REGIONS, regionalAccess } from './regions/world';
-import type { Vec2, WorldDefinition } from './core/types';
+import type { GameState, Vec2, WorldDefinition } from './core/types';
 
 /** The street furniture, drivers and police all read this same road authority. */
 export type TrafficAxis = 'x' | 'z';
@@ -51,6 +51,17 @@ export const TRAFFIC_AMBER_SECONDS = 3.2;
 export const TRAFFIC_CLEARANCE_SECONDS = 2.4;
 const HALF_CYCLE = TRAFFIC_GREEN_SECONDS + TRAFFIC_AMBER_SECONDS + TRAFFIC_CLEARANCE_SECONDS;
 export const TRAFFIC_SIGNAL_CYCLE = HALF_CYCLE * 2;
+
+/** A failed controller belongs to a live service scene, never to the cached
+ * road catalogue. Separate game states and checkpoint restores stay isolated. */
+export function trafficSignalOutage(state: Pick<GameState, 'civic'> | undefined,
+  junctionId: string): 'failed' | 'testing' | undefined {
+  for (const scene of state?.civic?.scenes ?? []) {
+    const signal = scene.signal;
+    if (signal?.junctionId === junctionId && signal.state !== 'restored') return signal.state;
+  }
+  return undefined;
+}
 
 /** Amber and an explicit all-red clearance separate incompatible movements. */
 export function trafficSignal(junction: TrafficJunction, axis: TrafficAxis, time: number): TrafficSignal {

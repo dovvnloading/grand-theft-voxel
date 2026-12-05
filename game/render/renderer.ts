@@ -1,5 +1,7 @@
 import { HomeArtLibrary } from './safehouse-art';
 import { EmergencyResponseSet } from './emergency-response';
+import { CivicServiceSet } from './civic-services';
+import { civicActorLook, civicCrew, dressCivicActor, dressIncidentFirefighter, poseCivicActor, poseIncidentSpray } from './civic-actors';
 import { SafehouseFrontage, SafehouseInterior } from './safehouse';
 import { VenueFrontages, VenueInterior } from './venues';
 import { poolPortrait } from './pool-table';
@@ -308,6 +310,7 @@ export class GameRenderer {
   private classifiedProps = new ClassifiedStreetSet(this.scene);
   private rampageProps = new RampageSet(this.scene);
   private emergencyProps: EmergencyResponseSet;
+  private civicProps: CivicServiceSet;
   private containmentProps = createPoliceContainment(this.scene);
   private noScriptProps: NoScriptSet;
   private industrialProps: ReturnType<typeof createIndustrialSet>;
@@ -360,6 +363,7 @@ export class GameRenderer {
     this.lighting.apply(this.overpass.root);
     this.noScriptProps = new NoScriptSet(this.scene, model => this.lighting.apply(model));
     this.emergencyProps = new EmergencyResponseSet(this.scene, WORLD, object => this.lighting.apply(object));
+    this.civicProps = new CivicServiceSet(this.scene, object => this.lighting.apply(object));
     this.trafficControls = new TrafficControlSet(this.scene, root => this.lighting.apply(root));
     this.workshopFrontage = new WorkshopFrontage(this.scene, model => this.lighting.apply(model));
     this.trains = new TrainFleet(this.scene, model => this.lighting.apply(model));
@@ -520,7 +524,7 @@ export class GameRenderer {
     const incident = actor.role === 'incident-hostile' || actor.role === 'incident-local';
     const rare = rareActor(state, actor.id);
     const crime = rare ? undefined : crimeActor(state, actor.id);
-    const incidentLook = crime ? undefined : worldIncidentLook(state, actor.id);
+    const incidentLook = crime ? undefined : worldIncidentLook(state, actor.id) ?? civicActorLook(state, actor.id);
     const crimeLook = crime ? crimeAppearance(crime, actor.id) : incidentLook;
     const hired = rampageActor(state, actor.id);
     const industrial = industrialActor(state, actor.id);
@@ -540,6 +544,9 @@ export class GameRenderer {
     const body = partner ? createOutfitCharacter(partner, state.wardrobe.equipped[partner])
       : createCharacterMesh((recordsLiaison ? 0x52545c : undefined) ?? robberyLook?.color ?? seller?.color ?? hired?.color ?? crime?.color ?? incidentLook?.color ?? storyLook?.[0] ?? cast?.color ?? (crownGuard ? 0x3a4450 : docker ? actor.id.endsWith('1') ? 0xaa8152 : 0x568188 : actor.role === 'guard' ? 0x506270 : actor.role === 'officer' ? 0x2b3440 : 0x70887e), outfit, robberyLook?.wardrobe ?? seller?.wardrobe ?? crimeLook?.wardrobe ?? storyLook?.[1] ?? costume?.wardrobe, robberyLook?.skin ?? seller?.skin ?? crimeLook?.skin ?? storyLook?.[2] ?? costume?.skin, undefined, undefined, actor.pursuit?.agency);
     if (rare) dressRareActor(body, rare.event, actor.id);
+    const civic = civicCrew(state, actor.id);
+    if (civic) dressCivicActor(body, civic);
+    if (worldIncidentActor(state, actor.id)?.role === 'firefighter') dressIncidentFirefighter(body);
     group.add(body);
     const color = hired?.color ?? (recordsLiaison ? 0xd67972 : actor.role === 'officer' ? 0x8fb4e6 : COMPANION_MARKER);
     const groundMaterial = (opacity: number) => new THREE.MeshBasicMaterial({ color, transparent: true, opacity, side: THREE.DoubleSide, depthWrite: false });
@@ -639,6 +646,11 @@ export class GameRenderer {
         poseRareActor(view.body, rare.pose, state.time, this.reducedMotion,rare.event==='M01'?.91:.53);
       const incidentPose = actor.role === 'incident-local' && actor.health > 0 && !riding ? worldIncidentActor(state, actor.id)?.pose : undefined;
       if (incidentPose) poseRareActor(view.body, incidentPose, state.time, this.reducedMotion, .34);
+      const civic = civicCrew(state, actor.id);
+      if (civic) poseCivicActor(view.body, actor, civic, state.time, this.reducedMotion,
+        state.civic?.scenes.find(scene => scene.crew.includes(civic))?.signal?.cabinet);
+      const spraying = state.worldIncidents?.scene?.cast.find(cast => cast.id === actor.id)?.spray;
+      if (spraying && actor.health > 0 && actor.stunTimer <= 0 && !actor.reaction && !riding) poseIncidentSpray(view.body);
       poseNoScriptActor(view.body, actor, state, this.reducedMotion);
       poseNoScriptOfficer(view.body, actor);
       if (actor.id==='story-foreman') {
@@ -1308,7 +1320,7 @@ export class GameRenderer {
       !!state.yard || !!yardFloor || farShore, {
         darkness: !titleMode && december ? 0 : worldClock(state.time).darkness,
         wetness: wetSurface, snowCover: snowSurface, quality: this.quality,
-      });
+      }, state);
     this.practicalLighting.update(this.focus, dt, this.quality, !!state.yard || !!yardFloor);
     this.vehicleLighting.update(state, this.actors, displayedPosition, playableWorld(state,WORLD), dt, this.quality,
       titleMode || !!state.yard || !!yardFloor, this.reducedFlashes, this.reducedMotion);
@@ -1337,6 +1349,8 @@ export class GameRenderer {
     this.openFileProps.update(state, titleMode || !!state.yard);
     this.updateStoryContacts(state);
     this.updateEncounterActors(state, dt, alpha, titleMode);
+    this.civicProps.update(state, this.actors, this.encounterActors, this.focus, titleMode || !!state.yard || !!state.safehouse.inside
+      || !!state.venue || !!state.rail?.ride || !!state.lottery.vacation.trip, this.reducedMotion, this.reducedFlashes);
     this.noScriptProps.updateCarriers(state, this.player, this.encounterActors.get('partner-mara')?.body,
       this.encounterActors.get('partner-kian')?.body, titleMode || !!state.yard, this.reducedMotion);
     this.overpass.update(displayedPosition, dt);
@@ -1474,6 +1488,7 @@ export class GameRenderer {
     this.scene.remove(this.weatherWakes.mesh); this.weatherWakes.dispose();
     this.violenceEffects.dispose();
     this.emergencyProps.dispose();
+    this.civicProps.dispose();
     this.vehicleEffects.dispose();
     this.actors.forEach(disposeModel); this.actors.clear();
     this.streetLife.dispose(); this.activityMarkers.dispose(); this.nightProps.dispose(); this.peopleProps.dispose(); this.rareProps.dispose(); this.racingProps.dispose(); this.rampageProps.dispose(); this.heistProps.dispose(); this.classifiedProps.dispose(); this.industrialProps.dispose(); this.crimeProps.dispose(); this.weapons.dispose();

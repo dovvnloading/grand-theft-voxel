@@ -15,10 +15,11 @@ import { hasCombatStatus } from './combat';
 import { clearFootSegment } from './foot-navigation';
 import { streetLineOfSight } from './street-senses';
 import { senseTraffic, trafficManeuverClear, type TrafficObservation } from './traffic-perception';
+import { rememberTrafficPath, trafficControlDecision } from './traffic-controls';
 import { buildTrafficPath, sampleTrafficPath, trafficAngle, trafficRoadRoute, type TrafficPath } from './traffic-routing';
 import { vehicleDamageHandling } from './vehicle-damage';
 import { pointVehicleContact, vehicleBounds, vehicleContact, vehicleObstacleContact, type VehiclePose } from './vehicle-footprint';
-import type { IncidentRoad, WorldIncidentState } from './world-incident-types';
+import type { IncidentRoad } from './world-incident-types';
 import type { GameInput, GameState, NpcState, Vec2, VehicleKind, VehicleState, ViewBounds, WorldDefinition } from './types';
 
 /** Shared geometry, sites, routing and driving for doc 53. Owns no scene state. */
@@ -29,13 +30,15 @@ export const gap = (a: Vec2, b: Vec2) => Math.hypot(a.x - b.x, a.z - b.z);
 export const point = (p: Vec2): Vec2 => ({ x: p.x, z: p.z });
 export const playerPosition = (s: GameState): Vec2 => s.vehicles.find(car => car.id === s.player.vehicleId) ?? s.player;
 
-export function roll(state: WorldIncidentState): number {
+/** Only this stream is consumed; ambient services never perturb combat/story randomness. */
+export interface IncidentRandom { rng: number }
+export function roll(state: IncidentRandom): number {
   state.rng = (Math.imul(state.rng, 1664525) + 1013904223) >>> 0;
   return state.rng / 4294967296;
 }
-export const between = (state: WorldIncidentState, low: number, high: number) => low + roll(state) * (high - low);
-export function choose<T>(state: WorldIncidentState, values: readonly T[]): T { return values[Math.floor(roll(state) * values.length)]; }
-export function weighted<T>(state: WorldIncidentState, values: readonly T[], weight: (value: T) => number): T | undefined {
+export const between = (state: IncidentRandom, low: number, high: number) => low + roll(state) * (high - low);
+export function choose<T>(state: IncidentRandom, values: readonly T[]): T { return values[Math.floor(roll(state) * values.length)]; }
+export function weighted<T>(state: IncidentRandom, values: readonly T[], weight: (value: T) => number): T | undefined {
   const weights = values.map(value => Math.max(0, weight(value))), total = weights.reduce((sum, n) => sum + n, 0);
   if (!total) return undefined;
   let cursor = roll(state) * total;
@@ -125,7 +128,7 @@ export function junctionClearance(road: Pick<IncidentRoad, 'axis'>, along: numbe
 }
 export interface RoadSite { road: IncidentRoad; district: CityDistrictId }
 /** A straight stretch between junctions, near the player, ahead of their travel when driving. */
-export function findRoadSite(s: GameState, state: WorldIncidentState, w: WorldDefinition, view: ViewBounds | undefined, span: number,
+export function findRoadSite(s: GameState, state: IncidentRandom, w: WorldDefinition, view: ViewBounds | undefined, span: number,
   avoid: readonly Vec2[] = []): RoadSite | undefined {
   const p = playerPosition(s), car = s.vehicles.find(v => v.id === s.player.vehicleId);
   const speed = car ? Math.hypot(car.vx, car.vz) : 0;
@@ -205,7 +208,7 @@ function shopSites(w: WorldDefinition): ShopSite[] {
   shopCache.set(w, result);
   return result;
 }
-export function findShopSite(s: GameState, state: WorldIncidentState, w: WorldDefinition, view: ViewBounds | undefined, avoid: readonly Vec2[] = []): ShopSite | undefined {
+export function findShopSite(s: GameState, state: IncidentRandom, w: WorldDefinition, view: ViewBounds | undefined, avoid: readonly Vec2[] = []): ShopSite | undefined {
   const p = playerPosition(s);
   const options = shopSites(w).filter(site => {
     const distance = gap(site.door, p);
@@ -244,7 +247,7 @@ export function roadFrame(car: Pose, w: WorldDefinition): IncidentRoad {
 }
 export interface Approach { at: Vec2; heading: number; route: Vec2[] }
 /** A lane-correct start out of sight whose route reaches `approach` heading into the stand. */
-export function findApproach(s: GameState, state: WorldIncidentState, w: WorldDefinition, view: ViewBounds | undefined,
+export function findApproach(s: GameState, state: IncidentRandom, w: WorldDefinition, view: ViewBounds | undefined,
   modelId: string, approach: Vec2, finish: readonly Vec2[]): Approach | undefined {
   const g = grid(w), player = playerPosition(s), candidates: { at: Vec2; heading: number; score: number }[] = [];
   for (const [axis, lines] of [['x', g.zs], ['z', g.xs]] as const) for (const line of lines) {
@@ -321,6 +324,7 @@ export function incidentDriveInput(s: GameState, car: VehicleState, dt: number, 
   if (sample && sample.distanceFromPath > 9) sample = sampleTrafficPath(drive.path, car, undefined, lookahead, 1);
   if (!sample) { controls.brake = 1; return controls; }
   drive.cursor = sample.cursor;
+  rememberTrafficPath(s, car, drive.path, sample.cursor);
   const spec = vehicleSpec(car), condition = vehicleDamageHandling(car, s.time);
   let desired = Math.min(drive.cruise, spec.topSpeed * .62, sample.cornerSpeed) * Math.max(.22, Math.min(condition.grip, condition.topSpeed));
   if (sample.distanceFromPath > 3) desired = Math.min(desired, 5.5);
@@ -331,6 +335,10 @@ export function incidentDriveInput(s: GameState, car: VehicleState, dt: number, 
     desired = Math.min(desired, Math.sqrt(2 * 3.2 * Math.max(0, sample.remaining - .5)));
     if (sample.remaining < 1.1 && car.speed < .8) { drive.arrived = true; controls.brake = 1; return controls; }
   } else if (sample.remaining < 8) desired = Math.min(desired, Math.sqrt(2 * 3.2 * Math.max(0, sample.remaining - 1)));
+  // The public road authority also owns municipal work routes and returning
+  // responders. An active siren bypasses the lamps, never body-contact sensing.
+  const authority = car.siren ? undefined : trafficControlDecision(s, car, w, dt);
+  desired = Math.min(desired, authority?.speedLimit ?? Infinity);
   if (!drive.hazard || s.time >= drive.nextSense) {
     drive.nextSense = s.time + .12;
     drive.hazard = senseTraffic(s, car, w, { desiredSpeed: desired, headway: .95, minGap: 1.5, comfortableBrake: 4.2, reactionTime: .3, intent: aim });
@@ -343,8 +351,10 @@ export function incidentDriveInput(s: GameState, car: VehicleState, dt: number, 
   else if (error < -.2) controls.brake = clamp(-error * .38, .08, 1);
   else if (error > .05) controls.throttle = clamp(error * .25 + .07, 0, .9);
   if (hazard.emergency) { controls.throttle = 0; controls.brake = 1; }
-  const unintended = car.speed < .45 && (desired > 2 && hazard.reason === 'clear' || hazard.reason === 'obstacle' && drive.waiting > 6);
+  const unintended = !authority?.holding && car.speed < .45
+    && (desired > 2 && hazard.reason === 'clear' || hazard.reason === 'obstacle' && drive.waiting > 6);
   car.stuckTimer = unintended ? car.stuckTimer + dt : 0;
+  if (authority?.holding) car.reverseTimer = 0;
   const rear = { x: car.x - Math.sin(car.heading) * 4.5, z: car.z + Math.cos(car.heading) * 4.5, heading: car.heading };
   if (car.stuckTimer > 3 && s.time >= drive.recoverAfter) {
     car.stuckTimer = 0; drive.recoverAfter = s.time + 5; drive.cursor = undefined;
@@ -354,6 +364,9 @@ export function incidentDriveInput(s: GameState, car: VehicleState, dt: number, 
     car.reverseTimer = Math.max(0, car.reverseTimer - dt);
     if (trafficManeuverClear(s, car, w, rear, 1)) { controls.throttle = -.48; controls.brake = 0; controls.steer *= -.65; }
     else { controls.throttle = 0; controls.brake = 1; car.reverseTimer = 0; }
+  }
+  if (authority?.holding && authority.speedLimit < .35) {
+    controls.throttle = 0; controls.brake = 1; controls.handbrake = true;
   }
   return controls;
 }

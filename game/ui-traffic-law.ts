@@ -1,7 +1,7 @@
 import { setSign, sign } from './ui-art';
 import type { GameState } from './core/types';
 import { trafficApproach } from './core/traffic-controls';
-import { trafficSignal, trafficSpeedLimitKph } from './traffic-controls';
+import { trafficSignal, trafficSignalOutage, trafficSpeedLimitKph } from './traffic-controls';
 import { playableWorld } from './bellwether';
 import { WORLD } from './world';
 import './traffic-law.css';
@@ -98,7 +98,8 @@ export class TrafficLawUI {
     this.road.hidden = !playing || !car || speedLimit === undefined;
     if (!this.road.hidden && car && speedLimit !== undefined) {
       const next = trafficApproach(car, world, 75);
-      const signal = next?.approach.junction.kind === 'signal'
+      const outage = next && trafficSignalOutage(state, next.approach.junction.id);
+      const signal = outage === 'testing' ? 'red' : outage === 'failed' ? 'stop' : next?.approach.junction.kind === 'signal'
         ? trafficSignal(next.approach.junction, next.approach.axis, state.time) : next ? 'stop' : 'road';
       this.road.dataset.control = signal;
       this.signalMark.hidden = signal === 'road';
@@ -106,7 +107,8 @@ export class TrafficLawUI {
         : signal === 'red' ? 'signal-stop' : signal === 'amber' ? 'signal-wait' : 'signal-go');
       this.road.classList.toggle('over-limit', Math.abs(car.speed) * 3.6 > speedLimit + 1);
       setText(this.limit, String(speedLimit));
-      setText(this.control, signal === 'red' ? 'RED LIGHT' : signal === 'amber' ? 'AMBER LIGHT'
+      setText(this.control, outage ? outage === 'testing' ? 'SIGNAL TEST · RED LIGHT' : 'SIGNAL OUT · ALL-WAY STOP'
+        : signal === 'red' ? 'RED LIGHT' : signal === 'amber' ? 'AMBER LIGHT'
         : signal === 'green' ? 'GREEN LIGHT' : signal === 'stop' ? 'ALL-WAY STOP' : 'KEEP RIGHT');
       setText(this.distance, next ? `${Math.max(0, Math.ceil(next.distance))} M TO STOP LINE` : 'KM/H · POSTED LIMIT');
       this.road.setAttribute('aria-label', `Speed limit ${speedLimit} kilometres per hour. ${this.control.textContent}. ${this.distance.textContent}.`);

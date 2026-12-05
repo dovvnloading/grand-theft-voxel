@@ -84,6 +84,8 @@ export interface IncidentCast {
   /** Family-specific step for this person. */
   task: string;
   timer: number;
+  /** A live, geometrically valid hose stream. Presentation never invents suppression. */
+  spray?: { target: Vec2; hose: Vec2[] };
 }
 export type IncidentVehicleRole = 'struck' | 'striking' | 'stranded' | ResponderService;
 export interface IncidentVehicle {
@@ -136,7 +138,9 @@ export interface WorldIncidentScene {
   lift?: { offered: boolean; boarded: boolean; done: boolean; failed: boolean; destination: Vec2; name: string;
     vehicleId: string | null; seatWarned: boolean; waiting: number };
   wander?: { out: boolean; until: number; target: Vec2 };
-  fire?: { patches: FirePatch[]; door: Vec2; normal: Vec2; removed: number; player: number; burnTick: number; out: boolean; outAt: number };
+  fire?: { patches: FirePatch[]; door: Vec2; normal: Vec2; removed: number; player: number; burnTick: number; out: boolean; outAt: number;
+    /** Attended inspection time after knockdown, not an unattended countdown. */
+    overhaul?: number };
   evacuation?: { rescued: boolean; by?: 'player' | 'crew' };
   taken: { glovebox?: boolean; toolRoll?: boolean; till?: boolean };
   /** Counter for scene people ids; the cast list shrinks as people leave. */

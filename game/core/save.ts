@@ -32,6 +32,7 @@ import { NIGHT_JOBS } from '../night-work';
 import { CRIME_GANGS, crimeDefinition } from '../city-crime-content';
 import type { CrimeOutcome, CrimeProgress } from './crime-types';
 import type { WorldIncidentDeed, WorldIncidentFamily, WorldIncidentOutcome, WorldIncidentProgress, WorldIncidentRecord } from './world-incident-types';
+import { readCivicServices } from './civic-save';
 import { DEEDS, VISITS, newStreet, type PersonalMemory, type StreetHistory } from './street-memory';
 import { createCityState } from './city-life';
 import { defaultVehicleModel, vehicleDefinition } from '../vehicle-catalog';
@@ -1277,7 +1278,7 @@ export function decodeSave(raw: string, world: WorldDefinition) {
     inspectionCar,crownAccess,crownFleet,highWater,highRide,retaliation,freightTruck,
     mission: missionState, cash: number(cp.cash, 'Cash', 0, 100_000_000, true), health: number(cp.health, 'Health', 0, 100),
     vehicle: playerVehicle, targetVehicle, deliveryVehicle, loadout, safehouse,
-    rewardLedger: [...rewards], sideCompleted, sideJob, sideVehicle, story, storyVehicle, campaign, campaignVehicles, playerPose, peds, companionVehicle, city, cityVehicle, night, crime: readCrime(cp.crime, time), worldIncidents: readWorldIncidents(cp.worldIncidents), county, combat,
+    rewardLedger: [...rewards], sideCompleted, sideJob, sideVehicle, story, storyVehicle, campaign, campaignVehicles, playerPose, peds, companionVehicle, city, cityVehicle, night, crime: readCrime(cp.crime, time), worldIncidents: readWorldIncidents(cp.worldIncidents), civic: readCivicServices(cp.civic), county, combat,
   };
   const st = object(data.stats, 'Statistics');
   const stats: GameState['stats'] = {

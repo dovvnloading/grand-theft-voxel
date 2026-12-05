@@ -1742,6 +1742,7 @@ function classifiedsEvent(event: GameEvent): void {
 }
 function handleEvent(event: GameEvent): void {
   if (!campaignSelectionCurrent()) return;
+  if (event.key.startsWith('civic_')) { audio.civicEvent(event); return; }
   if (event.key.startsWith('no_script_')) {
     if (event.key === 'no_script_saved') { saveCheckpoint(); return; }
     const at = event.x !== undefined && event.z !== undefined ? { x: event.x, z: event.z } : undefined;
@@ -2697,6 +2698,13 @@ function cityAudioContext(current: GameState, listener: { x: number; z: number }
     const distance = (actor.x - listener.x) ** 2 + (actor.z - listener.z) ** 2;
     if (distance < sprayDistance) { serviceSpray = actor; sprayDistance = distance; }
   }
+  for (const cast of current.worldIncidents?.scene?.cast ?? []) {
+    if (!cast.spray) continue;
+    const actor = current.peds.find(actor => actor.id === cast.id);
+    if (!actor || actor.health <= 0 || actor.stunTimer > 0 || actor.reaction || actor.mode === 'riding') continue;
+    const distance = (actor.x - listener.x) ** 2 + (actor.z - listener.z) ** 2;
+    if (distance < sprayDistance) { serviceSpray = actor; sprayDistance = distance; }
+  }
   const marinePaused = isDecember(current.regional?.finale);
   let patrol: { x: number; z: number } | undefined, patrolDistance = Infinity;
   for (const car of current.vehicles) {
@@ -2716,7 +2724,9 @@ function cityAudioContext(current: GameState, listener: { x: number; z: number }
     }
     if (car === vehicle) continue;
     const dx = car.x - listener.x, dz = car.z - listener.z, distance = dx * dx + dz * dz;
-    if ((car.role === 'traffic' || car.role === 'emergency' || car.driver === 'racer' || car.driver === 'mara' || car.driver === 'kian') && distance < 1764 && car.health > 0 && car.driver) {
+    const service = car.role === 'emergency' || car.id.startsWith('civic-') || car.id.startsWith('world-incident-');
+    if ((car.role === 'traffic' || service || car.driver === 'racer' || car.driver === 'mara' || car.driver === 'kian')
+      && distance < 1764 && car.health > 0 && (car.driver || service && car.workLights)) {
       const model = resolveVehicleModel(car);
       const large = engineFamilyFor(model) === 'heavy-diesel';
       const driver = car.driver === 'traffic' ? car.traffic : undefined;
@@ -2753,6 +2763,18 @@ function cityAudioContext(current: GameState, listener: { x: number; z: number }
     musician, crowd: current.crowd, dialogueBusy: ui.dialogueBusy || current.recoveryTimer > 0 || quietActExchange(current),
     panic: count ? { count, x: px / count, z: pz / count } : undefined,
   };
+}
+
+/** Both roadside and building fires belong to the same restrained exterior mix. */
+function nearestStreetFire(current: GameState, listener: { x: number; z: number }, december: boolean) {
+  let nearest = nearestVehicleFire(december ? current.vehicles.filter(car => !isWatercraft(car)) : current.vehicles, listener);
+  let distance = nearest ? (nearest.x - listener.x) ** 2 + (nearest.z - listener.z) ** 2 : 50 * 50;
+  for (const patch of current.worldIncidents?.scene?.fire?.patches ?? []) {
+    if (patch.heat <= .01) continue;
+    const next = (patch.x - listener.x) ** 2 + (patch.z - listener.z) ** 2;
+    if (next < distance) { nearest = { x: patch.x, z: patch.z, intensity: Math.min(1, patch.heat) }; distance = next; }
+  }
+  return nearest;
 }
 
 let warmActMission: ActMission|undefined;
@@ -3052,7 +3074,7 @@ function frame(now: number): void {
         ? Math.max(vehicle.damage.front * .85, vehicle.damage.rear * .85, vehicle.damage.left * .95, vehicle.damage.right * .95)
         : (1 - vehicle.health / 100) * .85 } : undefined,
     vehicleFire: started && !current.safehouse.inside && !current.venue && !current.lottery.vacation.trip
-      ? nearestVehicleFire(december ? current.vehicles.filter(car => !isWatercraft(car)) : current.vehicles, listener) : undefined,
+      ? nearestStreetFire(current, listener, december) : undefined,
     // Reload handling follows the simulation clock, so a cancelled reload stays silent.
     combat: current.combat, arsenal: current.arsenal,
     weaponLock: current.player.health > 0 && !current.recoveryTimer && !current.safehouse.inside && !current.venue && !current.lottery.vacation.trip

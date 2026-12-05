@@ -130,8 +130,9 @@ import { createOpenFile, recordOpenFileReport, observeOpenFileEvidence, stepOpen
   interruptOpenFile, openFileBusy, openFileAvailable, openFileActionReason, performOpenFileAction,
   openFilePrompt, interactOpenFile, openFileObjective, openFileVehicleInput } from './open-file';
 import type { OpenFileAction, OpenFileHooks } from '../open-file-types';
-import { clearWorldIncidents, createWorldIncidentState, interactWorldIncident, snapshotWorldIncidents, stepWorldIncidents, worldIncidentImpact,
+import { claimWorldIncidentVehicle, clearWorldIncidents, createWorldIncidentState, interactWorldIncident, snapshotWorldIncidents, stepWorldIncidents, worldIncidentImpact,
   worldIncidentObjective, worldIncidentPrompt, worldIncidentVehicleInput, type WorldIncidentHooks } from './world-incidents';
+import { claimCivicVehicle, clearCivicServices, civicImpact, civicVehicleInput, createCivicState, snapshotCivicServices, stepCivicServices } from './civic-services';
 import { newStreet, restoreResidents } from './street-memory';
 import { createPagerState, payphonePrompt, placePagerCall, stepPager, usePayphone, type PagerHooks } from './pager';
 import type { PagerCallResult } from '../pager-types';
@@ -422,7 +423,7 @@ function createBaseGame(w: WorldDefinition, seed: number, nightSeed: number, inv
   const s: GameState = {
     rivals: createRivals(seed),
     openFile: createOpenFile(seed),
-    emergency: createEmergencyResponse(),
+    emergency: createEmergencyResponse(), civic: createCivicState(nightSeed),
     workshop: freshWorkshop(),
     classifieds: freshClassifieds(),
     rail: createRailTransit(),
@@ -645,6 +646,19 @@ function canCaptureCheckpoint(s: GameState): boolean {
   return true;
 }
 
+/** A nearby working vehicle is not automatically a saved car or contract transport. */
+function unclaimedStreetService(s: GameState, car: VehicleState): boolean {
+  if (car.id === s.player.vehicleId || ['player', 'mara', 'kian'].includes(car.driver ?? '')
+    || car.id === s.checkpoint?.vehicle?.id || s.checkpoint?.protagonistVehicles?.some(vehicle => vehicle.id === car.id)
+    || car.id === s.safehouse.garage?.id || car.id === s.crownAccess?.stored?.id
+    || s.workshop.cars.some(record => record.id === car.id)
+    || Object.values(s.protagonists.poses).some(pose => pose.vehicleId === car.id)) return false;
+  return !!(s.civic?.scenes.some(scene => scene.vehicleId === car.id && !scene.claimed
+      || scene.stop?.vehicleId === car.id && !scene.stop.released)
+    || s.worldIncidents?.scene?.vehicles.some(entry => entry.id === car.id && !entry.taken)
+    || s.emergency?.incidents.some(call => call.vehicleId === car.id && !call.claimed));
+}
+
 export function captureCheckpoint(s: GameState, w: WorldDefinition) {
   if (!canCaptureCheckpoint(s)||retainGetawayCheckpoint(s)) return;
   syncNoScriptActors(s);
@@ -679,7 +693,8 @@ export function captureCheckpoint(s: GameState, w: WorldDefinition) {
   // Minimum viable checkpoint condition belongs only to the snapshot. Applying
   // it to live lastHealth would count the same sub-1 damage on every save.
   if (citySnapshot.active && cityVehicle) citySnapshot.active.lastHealth = cityVehicle.health;
-  const retainedCar = car ?? (posePresent ? s.vehicles.filter(v => v.id!==COACH_ID && v.health > 0 && v.driver === null && !listedCar(s, v.id))
+  // Saving beside a crew does not grant ownership of its parked apparatus.
+  const retainedCar = car ?? (posePresent ? s.vehicles.filter(v => v.id!==COACH_ID && v.health > 0 && v.driver === null && !listedCar(s, v.id) && !unclaimedStreetService(s, v))
     .sort((a, b) => distance(a, s.player) - distance(b, s.player))[0] : undefined);
   const passenger = s.peds.find(ped => ped.role === 'worker' && ped.mode === 'riding'), companionCar = passenger ? s.vehicles.find(v => v.id === passenger.vehicleId) : undefined;
   // A car can be both cargo and a city/companion transport. Apply one recovery
@@ -764,7 +779,8 @@ export function captureCheckpoint(s: GameState, w: WorldDefinition) {
     playerPose: railCheckpointPose(s) ?? (posePresent ? { ...copyPoint(car ?? s.player), heading: car?.heading ?? s.player.heading, vehicleId: car && car.health <= 0 ? null : s.player.vehicleId } : undefined),
     peds: actorsPresent ? actorSnapshots(s) : undefined,
     companionVehicle: companionCar ? snapshotVehicle(companionCar, recoveryFloor(companionCar)) : undefined,
-    city: citySnapshot, cityVehicle, night: snapshotNight(s.night), crime: snapshotCrime(s.crime), worldIncidents: s.worldIncidents && snapshotWorldIncidents(s.worldIncidents), county: countyProgress, combat: snapshotCombat(s.combat),
+    city: citySnapshot, cityVehicle, night: snapshotNight(s.night), crime: snapshotCrime(s.crime), worldIncidents: s.worldIncidents && snapshotWorldIncidents(s.worldIncidents),
+    civic: s.civic && snapshotCivicServices(s.civic), county: countyProgress, combat: snapshotCombat(s.combat),
     businesses, businessVehicle, businessServiceVehicle,
     rewardLedger: [...s.rewardLedger], sideCompleted: s.sideJob.completed,
     sideJob: { ...s.sideJob, carId: sideCar?.id ?? null }, sideVehicle: sideCar ? snapshotVehicle(sideCar, recoveryFloor(sideCar)) : undefined };
@@ -849,6 +865,7 @@ export function resetCheckpoint(s: GameState, w: WorldDefinition, recoverFires =
   if (cp.night) s.night = { ...snapshotNight(cp.night), active: null };
   s.crime = createCrimeState(s.seed, cp.crime);
   s.worldIncidents = createWorldIncidentState(s.seed, cp.worldIncidents);
+  s.civic = createCivicState(s.seed, cp.civic);
   s.holdups = freshHoldups(cp.holdups);
   s.noScript = freshNoScript(cp.noScript);
   s.armored = freshArmored(cp.armored);
@@ -1445,7 +1462,7 @@ export function clothingStoreCommand(s: GameState, world: WorldDefinition, store
 }
 /** Ambient receipts commit their own money and memory without moving a story retry point. */
 /** Crime scenes and world incidents leave together whenever the street must be quiet. */
-function clearStreetScenes(s: GameState): void { clearCityCrime(s); clearWorldIncidents(s); }
+function clearStreetScenes(s: GameState): void { clearCityCrime(s); clearWorldIncidents(s); clearCivicServices(s); }
 function worldIncidentHooks(s: GameState, w: WorldDefinition): WorldIncidentHooks {
   return {
     emit: (type, key, extra) => emit(s, type, key, extra),
@@ -2523,6 +2540,7 @@ function huntTurnaroundInput(s: GameState, car: VehicleState, order: Readonly<Po
 }
 
 function aiInput(s: GameState, car: VehicleState, dt: number, w: WorldDefinition): GameInput {
+  const civic = civicVehicleInput(s, car, dt, w); if (civic) return civic;
   const emergency = emergencyVehicleInput(s, car, dt, w);
   if (emergency) {
     // Released crews rejoin ordinary road rules; an active response retains
@@ -3117,7 +3135,8 @@ function boardingAllowed(s: GameState, car: VehicleState): boolean {
 }
 /** Road contracts run on wheels: no aircraft or boats, and nothing boarding would refuse. */
 const roadContractVehicle = (s: GameState) => (car: VehicleState) =>
-  !isHelicopter(car) && !isWatercraft(car) && (car.id === s.player.vehicleId || boardingAllowed(s, car));
+  !isHelicopter(car) && !isWatercraft(car) && !unclaimedStreetService(s, car)
+    && (car.id === s.player.vehicleId || boardingAllowed(s, car));
 function nearestEnterable(s: GameState, w: WorldDefinition, groundOnly = false) {
   w = rateCollisionWorld(s, w);
   const vessel = groundOnly ? undefined : nearbyBoardableWatercraft(s, w);
@@ -3231,7 +3250,8 @@ function enterVehicle(s: GameState, car: VehicleState, w: WorldDefinition) {
   if (helicopter) helicopter.claimed = true;
   const alreadyRunning = car.driver !== null;
   const transfer = observeTransfer(s, w);
-  if (car.role === 'emergency' && !claimEmergencyVehicle(s, car, playableWorld(s, w))) {
+  if (!claimCivicVehicle(s, car, playableWorld(s, w)) || !claimWorldIncidentVehicle(s, car, playableWorld(s, w))
+    || car.role === 'emergency' && !claimEmergencyVehicle(s, car, playableWorld(s, w))) {
     emit(s, 'vehicle', 'exit_blocked', { text: 'Clear a door for the crew before taking this vehicle.' });
     return;
   }
@@ -3944,7 +3964,7 @@ export function stepGame(s: GameState, input: GameInput, dt: number, w: WorldDef
     s.recoveryTimer > 0 || s.player.health <= 0 ? s.recoveryReason === 'arrested' ? 'arrested' : 'defeated' : 'interrupted',
     noScriptHooks(s, playableWorld(s, w)));
   if (s.recoveryTimer > 0 || s.player.health <= 0 || s.safehouse.inside || s.venue || s.yard
-    || s.rail?.ride || s.county.ride || s.lottery.vacation.trip) resetEmergencyResponse(s);
+    || s.rail?.ride || s.county.ride || s.lottery.vacation.trip) { resetEmergencyResponse(s); clearCivicServices(s); }
   if (s.trafficLaw?.stop && !trafficLawEnabled(s))
     stepTrafficLaw(s, input, 0, playableWorld(s, w), trafficLawHooks(s, playableWorld(s, w)));
   // A clear record or an interior transition disarms equipment before any
@@ -3969,6 +3989,8 @@ export function stepGame(s: GameState, input: GameInput, dt: number, w: WorldDef
   stepRivalEscape(s, rivalHooks(s));
   const aftermathWorld = playableWorld(s, w);
   stepStreetDamage(s, Math.max(0, s.time - before.time), aftermathWorld, viewBounds);
+  // Ground-only early returns must not strand a crew or a failed junction.
+  stepCivicServices(s, Math.min(dt, Math.max(0, s.time - before.time)), aftermathWorld, worldIncidentHooks(s, aftermathWorld), viewBounds);
   validatePlayerCover(s, undefined, aftermathWorld);
   stepNutrition(s, s.time - before.time, before);
   stepLottery(s, Math.min(dt, Math.max(0, s.time - before.time)), { emit: (type, key, extra) => emit(s, type, key, extra) });
@@ -4210,7 +4232,7 @@ function stepGameFrame(s: GameState, input: GameInput, dt: number, w: WorldDefin
     }
     if(hit)rateImpact(s,hit,{x:extra?.x??s.player.x,z:extra?.z??s.player.z});
     if (hit) crimeImpact(s, hit, physical);
-    if (hit) worldIncidentImpact(s, hit);
+    if (hit) { worldIncidentImpact(s, hit); civicImpact(s, hit); }
     const byPlayer = hit?.instigatorId === 'player' || !!s.player.vehicleId && hit?.instigatorId === s.player.vehicleId;
     // The partner's fire on police is the crew's violence: it draws the same response as the player's own.
     const byCrew = !!hit && isPartnerActor(hit.instigatorId ?? '');
@@ -4507,6 +4529,9 @@ function stepGameFrame(s: GameState, input: GameInput, dt: number, w: WorldDefin
     // All damage, witness reports and arrest decisions precede contract settlement.
     stepRampage(s, dt, physical, rampageHooks(s, physical));
     stepNoScript(s, incidentInput, dt, physical, noScriptHooks(s, physical));
+  } else if (s.worldIncidents?.scene) {
+    // A crew already fighting a fire keeps working when the player leaves the road.
+    stepWorldIncidents(s, dt, physical, worldIncidentHooks(s, physical), viewBounds);
   }
   if (!s.player.swimming) rememberProtagonist(s);
   // A missing, wrecked or blocked offer is retried every second until a drivable one is placed.
