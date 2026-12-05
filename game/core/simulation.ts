@@ -2744,9 +2744,21 @@ function aiInput(s: GameState, car: VehicleState, dt: number, w: WorldDefinition
     c.brake = error < -.15 ? clamp(-error * .38, .08, 1) : 0;
     if (desiredSpeed < .15) { c.throttle = 0; c.brake = 1; }
   }
-  car.stuckTimer = car.speed < 1 && !yielding ? car.stuckTimer + dt : 0;
-  if (yielding) car.reverseTimer = 0;
-  if (car.stuckTimer > 2.4) { car.reverseTimer = 1.15; car.stuckTimer = 0; }
+  // Stuck means the driver wants to move and cannot. Queuing or a commanded stop is not failed navigation (#129).
+  const queued = desiredSpeed < 1;
+  car.stuckTimer = car.speed < 1 && !yielding && !queued ? car.stuckTimer + dt : 0;
+  if (yielding || queued) car.reverseTimer = 0;
+  if (car.stuckTimer > 2.4) {
+    car.stuckTimer = 0;
+    // Back out only along a swept, clear path to a valid pose, as civilian and race recovery do.
+    const reach = spec.length / 2 + 2.6, steer = -c.steer * .7;
+    for (const yaw of [0, -steer * spec.turnRate * (2.4 / 6.5) * 1.15]) {
+      const middle = car.heading + yaw / 2;
+      const rear = { x: car.x - Math.sin(middle) * reach, z: car.z + Math.cos(middle) * reach, heading: car.heading + yaw };
+      if (!trafficManeuverClear(s, car, w, rear, 1.15)) { car.reverseTimer = 0; break; }
+      car.reverseTimer = 1.15;
+    }
+  }
   if (car.reverseTimer > 0) { car.reverseTimer -= dt; c.throttle = -0.7; c.brake = 0; c.steer *= -0.7; }
   return c;
 }
