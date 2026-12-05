@@ -243,6 +243,23 @@ export class AudioEngine {
       const sound=ctx.createBufferSource();sound.buffer=buffer;sound.connect(bus);sound.onended=()=>sound.disconnect();sound.start();
     }catch{this.chapterEffects.delete(cue);}
   }
+  /** One Slack Water mission recording (public/audio/slack-water/sfx), played once on the effects bus. */
+  async slackEffect(name: string, level = 1): Promise<void> {
+    const ctx = this.context, bus = this.effects;
+    if (!ctx || !bus || !this.enabled || this.paused) return;
+    const key = 'slack-water/sfx/' + name;
+    let pending = this.chapterEffects.get(key);
+    if (!pending) {
+      pending = fetch((import.meta.env.BASE_URL ?? './') + 'audio/' + key + '.ogg')
+        .then(r => { if (!r.ok) throw Error('Missing Foley'); return r.arrayBuffer(); }).then(b => ctx.decodeAudioData(b));
+      this.chapterEffects.set(key, pending);
+    }
+    try {
+      const buffer = await pending; if (this.context !== ctx || this.paused || !this.enabled) return;
+      const sound = ctx.createBufferSource(), gain = ctx.createGain(); gain.gain.value = level;
+      sound.buffer = buffer; sound.connect(gain).connect(bus); sound.onended = () => { sound.disconnect(); gain.disconnect(); }; sound.start();
+    } catch { this.chapterEffects.delete(key); }
+  }
   home(cue: HomeFoleyCue): void { if (this.enabled && (!this.paused || cue === 'cabinet')) this.homeFoley?.play(cue); }
   tuneHome() { return this.homeRoom?.tune(); }
   private arsenal?: WeaponSoundBank;

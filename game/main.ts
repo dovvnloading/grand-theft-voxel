@@ -147,7 +147,7 @@ import { HEIST_SCRIPT, HEIST_TAKES, heistRecording } from './heist-dialogue';
 import { HEIST } from './heist';
 import { heistThemeHot } from './core/heist';
 import { freshSlack, restoreSlack, slackKey, slackThemeHot } from './core/slack';
-import { SLACK_TAKES, slackRecording, slackScene } from './slack-dialogue';
+import { slackScene, slackTakes } from './slack-dialogue';
 import { money as slackMoney } from './slack';
 import { freshLedger, type SlackLedger } from './slack-types';
 import type { AudioCue } from './audio';
@@ -1598,21 +1598,33 @@ function scoreHeat(current: GameState): WantedPhase {
   return heat === 'clear' && (heistThemeHot(current) || armoredThemeHot(current) || slackThemeHot(current) || !!current.noScript?.active) ? 'pursuit' : heat;
 }
 /** Slack Water (docs/54): Nettie's pages, spoken scenes, instrument sounds and the split. */
-const SLACK_CUES: Record<string, AudioCue> = { tick: 'interact', trunk: 'door', page: 'pager', siren: 'alert', boom: 'explosion', shot: 'gunshot', fire: 'flame' };
+const SLACK_CUES: Record<string, readonly [file: string, level: number]> = { tick: ['knock', .7], trunk: ['boot', .9], siren: ['siren', .8], boom: ['safe-blast', 1], shot: ['shot', 1], fire: ['petrol-fire', .9] };
+/** A recording that opens a spoken scene: the place the scene happens in, under the first line. */
+const SLACK_SCENE_SFX: Record<string, readonly [file: string, level: number]> = {
+  sw2_pole: ['pole', .55], sw2_wire: ['tap', .55], sw3_dial: ['modem', .5], sw4_quay: ['quay', .5], sw4_found: ['pipe', .5],
+  sw6_start: ['crane', .5], sw6_stranger: ['container-open', .8], sw6_dale: ['container-open', .8], sw6_left: ['container-shut', .9], sw6_luis: ['clinic', .5],
+  sw7_ambush: ['ambush', .9], sw7_ambush_warned: ['ambush', .9], sw7_drive_1: ['skid', .6], sw7_luis: ['clinic', .5],
+  sw8_sit: ['terminal', .5], sw8_raid: ['ransacked', .5],
+  sw9_blow: ['fuel-dock', .9], sw9_room_hand: ['hook-chain', .5], sw9_room_cards: ['hook-chain', .5], sw9_room_debt: ['hook-chain', .5], sw9_cut: ['chain-cut', .8],
+  sw10_start: ['fireworks', .5], sw10_wire: ['alarm-hum', .5], sw10_found: ['fireworks', .5], sw10_choice: ['flood', .7],
+  sw10_sluice_milo: ['sluice', .7], sw10_sluice_iggy: ['sluice', .7], sw10_sluice_alone: ['sluice', .7],
+  sw10_door_milo: ['door-night', .6], sw10_door_dale: ['door-night', .6], sw10_door_nettie: ['radio-room', .5],
+};
 function slackEvent(event: GameEvent): void {
   const text = event.text ?? '', ref = event.ref ?? '';
   switch (event.key) {
     case 'sw_paged': audio.play('pager'); ui.notify(text, 'PAGER', 9); saveCheckpoint(); break;
     case 'sw_open': audio.theme?.queue('opening', 1.2); ui.missionBanner('SLACK WATER', text, 'Job ' + ref + ' of 10'); break;
     case 'sw_say': {
-      const takes = SLACK_TAKES[ref];
-      if (takes?.length) { ui.queueRecordedDialogue('slack-water-' + ref, slackRecording(ref), takes); break; }
+      const place = SLACK_SCENE_SFX[ref]; if (place) void audio.slackEffect(place[0], place[1]);
+      const takes = slackTakes(ref, state.slack.ledger);
+      if (takes.length) { for (const take of takes) ui.queueRecordedDialogue('slack-water-' + take.name, take.file, take.turns); break; }
       const lines = slackScene(ref, state.slack.ledger);
       if (lines.length) ui.queueDialogue(lines);
       break;
     }
     case 'sw_note': audio.play('notice'); ui.notify(text, ref || 'SLACK WATER', 7); break;
-    case 'sw_fx': { const cue = SLACK_CUES[ref]; if (cue) audio.play(cue, 0, event.x !== undefined && event.z !== undefined ? { x: event.x, z: event.z } : undefined); break; }
+    case 'sw_fx': { const cue = SLACK_CUES[ref]; if (cue) void audio.slackEffect(cue[0], cue[1]); else if (ref === 'page') audio.play('pager'); break; }
     case 'sw_done': audio.play('cash', .2); questSuccessSound(.6); ui.missionBanner('SLACK WATER', text, event.value ? slackMoney(event.value) + ' split' : 'No money in it'); saveCheckpoint(); break;
   }
 }

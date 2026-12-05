@@ -301,3 +301,25 @@ Recorded December 5, 2026, in Chrome using ElevenLabs Text to Speech in Dialogue
 | LE15 | Dev Ravel (`Dev`) | Evan - Calm, Grounded & Reflective | `TWutjvRaJqAX89preB4e` |
 | LE15 | Marta Quill (`Marta`) | Lauren - Friendly, Comforting and Soft | `DODLEQrClDo8wCz460ld` |
 | LE15 | Odile Senn (`Odile`) | Emma - Professional Commercial | `9HBoEQ8LqyvVZFYDodnr` |
+
+## Slack Water (docs/54)
+
+Claude-cast, unreviewed. Eleven v4, stability 50%, similarity 75%.
+
+| Role | Voice | Voice ID |
+|---|---|---|
+| Nettie | Harriet - British Actress | `aAsWcN5jdLdiYG7Hq0YL` |
+| Mara | Emma - Wry, Gritty Hero | `dmWfLQZJq7wNPv9WmtiM` |
+| Kian | Jesse - Animation Character, Friendly | `rLl4PSDTzX3VHL4wjSFI` |
+| Iggy | J Thomas - Warm, Raspy & Real | `f5gk6ENs9vgDBvfkTj7e` |
+| Milo | Dylan Malc – Authentic Social Voice | `aKUMgdkpitgitOAQ9gZN` |
+| Dale Finch | Odd Todd - Nervous Professor | `SDARFhQygpPvpLh7Ad1B` |
+| Luis | Jeremy B. - Casual, Warm, Natural | `btaSeNTVh1pGx4pjFzub` |
+| Mr. Dunn | Declan - Horror, Narrator | `1BfrkuYXmEwp8AWqSLWk` |
+| Crown counter | Marv | `3HVqMrtg7gWyWkIQWUAC` |
+| Crown guard, Dunn’s man | Rusty Malone | `507tTFX0IPtqFzGd1CAL` |
+| Courier | Zane Wild | `Fa7xv08ZtH6IacqgMGLh` |
+| Freight foreman | David - Documentary | `ppLqTilh7rH7fbUVlXsf` |
+| Man in the box | wisdom | `JCXxkK4PSaz3Hm0bg0RY` |
+| Milo’s mother | Dawn - Straightforward and Relatable | `0IdiDzv8s1u4MJX5rxvj` |
+| Mrs. Finch | Savvy - Warm, Grounded & Natural | `ogwqBH5bbF03DSbNiRNN` |

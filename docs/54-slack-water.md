@@ -214,10 +214,17 @@ Standard mission length for the genre: a call of 4 to 8 lines, working chatter o
 aftermath of 2 to 6 lines. No line longer than two sentences while the player has their hands full. These people
 swear, and they do not explain themselves.
 
-The complete line catalogue is `game/slack-dialogue.ts`; it is the subtitle text and the recording script. Scenes
-play as timed captions until a master exists. Recording follows the repository rules: read the scene, check the
-takes on disk, one tab, auto-tag, keep originals in `artifacts/audio/raw/elevenlabs/vo-slack-water`, publish edited
-copies to `public/audio/slack-water/`. New roles are cast at recording and listed as Claude-cast, unreviewed.
+The complete line catalogue is `game/slack-dialogue.ts`; it is the subtitle text and the recording script. Every
+spoken line is recorded (pager pages stay text). A scene is one or more takes: lines that share a ledger condition
+are one take, so each branch plays only what that crew's history says. `scripts/master-slack-water.py` masters the
+originals in `artifacts/audio/raw/elevenlabs/vo-slack-water` to `public/audio/slack-water/` and writes the line
+times to `game/slack-takes.ts`. Jobs 1 to 5 were recorded in the ElevenLabs editor (two variations kept, the first
+used); jobs 6 to 10 through the same dialogue endpoint with per-line timestamps (`takes-all.json`, `timings.json`).
+Tags from job 4 on are hand-written. The cast is in docs/23 and is Claude-cast, unreviewed.
+
+Mission sound: 29 recordings in `public/audio/slack-water/sfx/` (originals in
+`artifacts/audio/raw/elevenlabs/sfx-slack-water`). The job instruments use six of them (`SLACK_CUES` in
+`game/main.ts`); the rest open the scene they belong to (`SLACK_SCENE_SFX`).
 
 ## 8. Build
 
@@ -226,6 +233,8 @@ copies to `public/audio/slack-water/`. New roles are cast at recording and liste
 | `game/slack-types.ts` | Saved progress, runtime state, ledger, instrument state |
 | `game/slack.ts` | Job table, places, gates, tuning |
 | `game/slack-dialogue.ts` | Line catalogue |
+| `game/slack-takes.ts` | Generated take files and line times |
+| `scripts/master-slack-water.py` | Masters the voice and sound, writes the take data |
 | `game/core/slack.ts` | Job runner: beats, prompts, objectives, props, ledger |
 | `game/core/slack-kit.ts` | Beat vocabulary: places, cast, props, cars, stealth, bleeding, retry, the split |
 | `game/core/slack-jobs.ts` | The ten jobs as beat lists |

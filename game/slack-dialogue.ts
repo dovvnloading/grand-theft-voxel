@@ -1,10 +1,11 @@
 import type { SlackLedger } from './slack-types';
 import type { StreetJobTurn } from './street-job-takes';
+import { SLACK_TAKE_DATA } from './slack-takes';
 
 /* Slack Water's spoken scenes (docs/54 §7), keyed by the scene the job runner asks for. This is
  * the subtitle text and the recording script. A line with `when` is only spoken if the crew's
- * ledger says so: that is how a later job knows what an earlier one cost. Scenes play as timed
- * captions until a master exists; SLACK_TAKES then carries each turn on that master's clock. */
+ * ledger says so: that is how a later job knows what an earlier one cost. A scene without a
+ * master plays as timed captions; slackTakes carries each recorded turn on its master's clock. */
 
 export interface SlackLine { speaker: string; text: string; when?: (L: SlackLedger) => boolean }
 const N = 'NETTIE', NP = 'NETTIE · PAYPHONE', NR = 'NETTIE · RADIO', NH = 'NETTIE · PHONE';
@@ -613,6 +614,10 @@ export function slackScene(scene: string, ledger: SlackLedger): { speaker: strin
   return (SLACK_SCRIPT[scene] ?? []).filter(line => !line.when || line.when(ledger)).map(({ speaker, text }) => ({ speaker, text }));
 }
 
-/** Recorded masters, by scene. Empty until a scene is recorded; captions carry it until then. */
-export const SLACK_TAKES: Readonly<Record<string, readonly StreetJobTurn[]>> = {};
-export function slackRecording(scene: string): string { return 'audio/slack-water/' + scene.replace(/_/g, '-') + '.ogg'; }
+/** The recorded takes of a scene that this crew's history speaks, in order (scripts/master-slack-water.py). */
+export function slackTakes(scene: string, ledger: SlackLedger): { name: string; file: string; turns: StreetJobTurn[] }[] {
+  const lines = SLACK_SCRIPT[scene] ?? [];
+  return (SLACK_TAKE_DATA[scene] ?? []).filter(([, first]) => { const when = lines[first]?.when; return !!lines[first] && (!when || when(ledger)); })
+    .map(([name, first, ...times]) => ({ name, file: 'audio/slack-water/' + name + '.ogg',
+      turns: Array.from({ length: times.length / 2 }, (_, i) => ({ speaker: lines[first + i].speaker, text: lines[first + i].text, start: times[2 * i], end: times[2 * i + 1] })) }));
+}
