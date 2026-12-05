@@ -14,13 +14,86 @@ const signNames = [
   'phone', 'tape', 'gauge', 'time',
 ] as const;
 
-export type Sign = typeof signNames[number];
+const cityNames = [
+  'hanger', 'dining', 'door', 'ticket',
+  'train', 'anchor', 'helicopter', 'flag',
+  'hoist', 'till', 'taxi', 'tow',
+  'parcel', 'lighthouse', 'vinyl', 'medic',
+  'stitch', 'static-record', 'shears', 'anvil',
+  'wildlife', 'squall', 'ferry', 'witness',
+  'bell-auto', 'contract', 'cover', 'pier',
+] as const;
+
+const serviceNames = [
+  'motor-ads', 'eight-ball', 'car-title', 'inspection',
+  'belt-pager', 'citation', 'emergency', 'plate-id',
+] as const;
+
+const surveyNames = [
+  'turn-left', 'continue-straight', 'turn-around', 'rejoin-route',
+  'locate', 'itinerary', 'map-key', 'compass',
+  'boat-bearing', 'aircraft-bearing', 'map-search', 'arrival',
+] as const;
+
+export type Sign = typeof signNames[number] | typeof cityNames[number] | typeof serviceNames[number] | typeof surveyNames[number];
 export const interfaceArt = (name: string) => (import.meta.env?.BASE_URL ?? './') + 'interface/' + name;
 
-const cells = new Map<Sign, number>(signNames.map((name, i) => [name, i]));
-export const signCell = (name: Sign) => cells.get(name)!;
+interface SignPlate { file: string; cell: number; rows: number; }
+const plates = new Map<Sign, SignPlate>();
+for (const [names, file] of [[signNames, 'signs.webp'], [cityNames, 'display/city-signs.webp'], [serviceNames, 'display/motor-and-city-signs.webp'], [surveyNames, 'display/survey-signs.webp']] as const) {
+  names.forEach((name, cell) => plates.set(name, { file, cell, rows: names.length / 4 }));
+}
+
+export const signPlate = (name: Sign) => plates.get(name)!;
 
 export function sign(name: Sign, extraClass = ''): string {
-  const cell = signCell(name);
-  return `<i aria-hidden="true" class="ui-sign ${extraClass}" style="--sign-x:${cell % 4 * 100 / 3}%;--sign-y:${Math.floor(cell / 4) * 100 / 11}%"></i>`;
+  const { cell, rows, file } = signPlate(name);
+  const x = cell % 4 * 100 / 3, y = Math.floor(cell / 4) * 100 / (rows - 1);
+  const art = interfaceArt(file);
+  // A URL inside a custom property resolves from the consuming stylesheet.
+  // Pin DOM masks to the document so built CSS under assets/ uses the same sheet.
+  const sheet = typeof document === 'undefined' ? art : new URL(art, document.baseURI).href;
+  return `<i aria-hidden="true" class="ui-sign ${extraClass}" style="--sign-sheet:url('${sheet}');--sign-height:${rows * 100}%;--sign-x:${x}%;--sign-y:${y}%"></i>`;
+}
+
+// Cache small tinted stamps once. Both map scales use the same source silhouettes.
+const sheets = new Map<string, HTMLImageElement>();
+const stamps = new Map<string, HTMLCanvasElement>();
+let arrived = 0;
+/** Counts sign sheets as they load, so a map painted once knows when its placeholders are stale. */
+export const signArtEpoch = (): number => arrived;
+export function paintSign(ctx: CanvasRenderingContext2D, name: Sign, x: number, y: number, size: number, ink = '#ffffff', backing: string | null = '#1e1e21') {
+  const { file, cell } = signPlate(name);
+  let sheet = sheets.get(file);
+  if (!sheet) {
+    sheet = new Image();
+    sheet.addEventListener('load', () => { arrived++; }, { once: true });
+    sheet.src = interfaceArt(file);
+    sheets.set(file, sheet);
+  }
+  if (backing) {
+    ctx.fillStyle = backing;
+    ctx.beginPath();
+    ctx.arc(x, y, size / 2, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  if (!sheet.naturalWidth) {
+    ctx.fillStyle = ink;
+    ctx.fillRect(x - 2, y - 2, 4, 4);
+    return;
+  }
+  const key = name + ink;
+  let stamp = stamps.get(key);
+  if (!stamp) {
+    stamp = document.createElement('canvas');
+    stamp.width = stamp.height = 48;
+    const brush = stamp.getContext('2d')!;
+    const side = sheet.naturalWidth / 4;
+    brush.drawImage(sheet, cell % 4 * side, Math.floor(cell / 4) * side, side, side, 0, 0, 48, 48);
+    brush.globalCompositeOperation = 'source-in';
+    brush.fillStyle = ink;
+    brush.fillRect(0, 0, 48, 48);
+    stamps.set(key, stamp);
+  }
+  ctx.drawImage(stamp, x - size / 2, y - size / 2, size, size);
 }

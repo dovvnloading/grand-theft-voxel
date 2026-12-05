@@ -1,3 +1,4 @@
+import { forkSocket, pocketAlignment as alignment } from './fork-pockets';
 import { PALLET_LANDING_SECONDS, YARD, YARD_RAILS } from '../m11-yard';
 import { vehicleSpec } from '../vehicle-catalog';
 import type { WorldCollisionIndex } from '../navigation';
@@ -74,17 +75,7 @@ function loadAt(p: Pose): Rectangle {
   return { x: p.x, z: p.z, heading: p.heading, width: YARD.pallet.width, length: YARD.pallet.length };
 }
 function socket(lift: Pose): Rectangle {
-  return loadAt({ x: lift.x + Math.sin(lift.heading) * YARD.forkReach,
-    z: lift.z - Math.cos(lift.heading) * YARD.forkReach, heading: lift.heading });
-}
-function alignment(lift: Pose, pallet: Pose) {
-  const dx = pallet.x - lift.x, dz = pallet.z - lift.z;
-  const sin = Math.sin(lift.heading), cos = Math.cos(lift.heading);
-  const along = dx * sin - dz * cos;
-  // The skid has pockets at both ends. Its long side is solid.
-  const square = Math.abs(Math.cos(lift.heading - pallet.heading)) > .973
-    && Math.abs(dx * cos + dz * sin) < .31 && along > 0;
-  return { square, seated: square && Math.abs(along - YARD.forkReach) < .26 };
+  return loadAt(forkSocket(lift));
 }
 const railBoxes: Rectangle[] = YARD_RAILS.map(r => ({ ...r, length: r.depth, heading: 0 }));
 const onMark = (p: Vec2) => [YARD.cradle, YARD.overflow].some(mark => gap(p, mark) < 1.5);
@@ -309,7 +300,9 @@ function boardCrew(s: GameState, y: YardRehearsal, dt: number, w: WorldDefinitio
     const path = [{ x: 229.85, z: 53.7 }, { x: 229.85, z: 64.7 }, { x: 227.3, z: 67.1 }, door];
     const next = path[member.pathIndex];
     actor.repathTimer = Math.max(0, actor.repathTimer - dt);
-    walkTo(actor, next, 2.4, dt, s, w, .26);
+    // The horn calls the crew to a departing van. Jog the aisle, then approach the door on foot.
+    const speed = member.pathIndex < path.length - 1 ? 3.6 : 2.4;
+    walkTo(actor, next, speed, dt, s, w, .26);
     if (gap(actor, next) > .38) continue;
     if (++member.pathIndex < path.length) continue;
     actor.mode = 'riding'; actor.vehicleId = y.van.id; actor.moving = false;

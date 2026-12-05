@@ -1,0 +1,102 @@
+/* Ride Together uses the shared menu system (menu-mast, plate buttons, text buttons)
+   and the street HUD's condition meters. Only layout lives here. */
+.modal.partner-panel { width: min(560px, 100%); background: linear-gradient(#1e1e21e0,#1e1e21e0),url('/interface/display/menus/steel.webp') center / 290px; }
+.partner-panel [hidden], .partner-hud[hidden], .partner-hud [hidden] { display: none !important; }
+.partner-panel p { margin: 0; }
+.partner-panel button { touch-action: manipulation; }
+.partner-panel button:focus-visible, .menu-controller .partner-panel button:focus { outline: 2px solid var(--paper); outline-offset: 2px; }
+
+.partner-card { padding: 14px 16px 15px; border: 1px solid #909093; background: #27272a; }
+.partner-card-head { display: flex; align-items: center; gap: 12px; }
+.partner-card-head > .ui-sign { width: 24px; height: 24px; color: var(--highlight); }
+.partner-card-head > div { min-width: 0; }
+.partner-card-head strong { display: block; color: var(--paper); font: 400 28px/1 var(--display); letter-spacing: .03em; text-transform: uppercase; }
+.partner-card-head span { display: block; margin-top: 4px; color: var(--muted); font: bold 11px/1.3 var(--typewriter); letter-spacing: .06em; text-transform: uppercase; }
+.partner-card-head > b { margin-left: auto; color: var(--silver); font: bold 12px/1.3 var(--typewriter); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.partner-panel .partner-card .condition-label { margin: 13px 0 6px; font-size: 10px; }
+.partner-panel .partner-card .condition-track { height: 4px; }
+.partner-detail { margin-top: 11px !important; color: var(--muted); font-size: 13px; line-height: 1.5; }
+.partner-rescue > i { background: var(--alert); }
+.partner-panel .partner-rescue { height: 5px; margin-top: 10px; }
+.partner-panel[data-urgent=true] .partner-card { border-color: var(--alert); }
+.partner-panel[data-urgent=true] #partner-status, .partner-panel[data-urgent=true] #partner-health-value { color: var(--alert); }
+
+.partner-availability { margin-top: 12px !important; padding: 9px 12px; border-left: 2px solid var(--accent); background: #1c1c1fd9; color: var(--muted); font-size: 12px; line-height: 1.5; }
+.partner-options { display: grid; gap: 8px; margin-top: 14px; }
+.partner-panel .partner-option { display: flex; align-items: center; gap: 11px; width: 100%; min-height: 50px; padding: 5px 10px; text-align: left; font: bold 14px/1.25 var(--typewriter); }
+.partner-panel .partner-option .ui-sign { width: 20px; height: 20px; }
+.partner-panel .partner-choice { min-height: 60px; }
+.partner-choice > span { flex: 1; min-width: 0; }
+.partner-choice strong { display: block; }
+.partner-choice small { display: block; margin-top: 3px; color: var(--muted); font: 12px/1.35 Arial, sans-serif; }
+.partner-choice > .ui-sign:last-child { width: 13px; height: 13px; color: var(--dim); }
+.partner-panel .partner-option:hover:not(:disabled):not([aria-pressed=true]) { filter: brightness(1.22); }
+.partner-panel .partner-option:disabled { cursor: default; opacity: .5; }
+/* The selected order is the current one: it keeps the selection plate at full strength. */
+.partner-panel .partner-option[aria-pressed=true]:disabled { opacity: 1; }
+#partner-orders h3 { margin: 18px 0 7px; }
+.partner-segments { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.partner-panel .partner-segment { justify-content: center; font-size: 13px; }
+.partner-message { margin-top: 14px !important; padding: 9px 12px; border-left: 2px solid var(--alert); background: #1c1c1fd9; color: var(--paper); font-size: 12px; line-height: 1.5; }
+.partner-links { display: flex; justify-content: space-between; gap: 16px; margin-top: 16px; padding-top: 6px; border-top: 1px solid var(--rule); }
+.partner-panel .partner-links .text-button { min-height: 40px; font-size: 11px; }
+.partner-panel .partner-links .text-button[aria-pressed=true] { color: var(--paper); }
+.partner-panel .partner-help { margin-top: 12px !important; font-size: 11px; line-height: 1.6; }
+.partner-panel .partner-help + .partner-help { margin-top: 4px !important; }
+
+/* The street card is a sibling of the vehicle readout: same frame, width and right edge. */
+.partner-hud {
+  position: absolute; right: var(--partner-vehicle-right, 28px);
+  bottom: calc(var(--partner-vehicle-bottom, 29px) + var(--partner-vehicle-height, 255px) + 8px);
+  width: var(--partner-vehicle-width, 215px); padding: 6px 13px 8px;
+  border: 1px solid rgb(var(--line-rgb) / .23); border-top: 2px solid #b6b6b9; background: rgb(var(--ink-rgb) / .91);
+  color: var(--paper); font-variant-numeric: tabular-nums; pointer-events: auto;
+}
+.partner-hud-open { display: flex; align-items: center; gap: 7px; width: 100%; min-height: 30px; padding: 0; text-align: left; color: var(--paper); }
+.partner-hud-open b { font: 400 18px/1 var(--display); letter-spacing: .05em; text-transform: uppercase; }
+.partner-hud-open span { margin-left: auto; color: var(--silver); font: bold 9px/1.3 var(--typewriter); }
+.partner-hud .ui-sign { width: 15px; height: 15px; }
+.partner-hud-open > .ui-sign:last-child { width: 10px; height: 10px; color: var(--dim); }
+.partner-hud .condition-label { margin-top: 4px; text-transform: uppercase; }
+.partner-hud-detail { margin: 7px 0 0; color: var(--muted); font: 10px/1.45 var(--typewriter); }
+.partner-hud .partner-rescue { height: 4px; margin-top: 7px; }
+.partner-hud-actions { display: flex; justify-content: space-between; gap: 9px; margin-top: 5px; }
+.partner-hud-actions:not(:has(> button:not([hidden]))) { display: none; }
+.partner-hud-actions button { display: flex; align-items: center; gap: 4px; min-height: 26px; padding: 4px 0; color: var(--silver); font: bold 9px/1.1 var(--typewriter); text-decoration: underline; text-underline-offset: 3px; }
+.partner-hud-actions button:last-child { margin-left: auto; }
+.partner-hud-actions .ui-sign { width: 12px; height: 12px; }
+.partner-hud button:hover:not(:disabled) { color: var(--paper); }
+.partner-hud button:disabled { opacity: .4; cursor: default; }
+.partner-hud button:focus-visible { outline: 2px solid var(--paper); outline-offset: 2px; }
+.partner-hud[data-urgent=true] { border-color: var(--alert); border-top-color: var(--alert); }
+.partner-hud[data-urgent=true] .condition-label, .partner-hud[data-urgent=true] .partner-hud-detail { color: var(--alert); }
+.partner-hud[data-urgent=true] .condition-label b { color: var(--alert); }
+.partner-announcement { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
+@media (pointer: coarse) {
+  .partner-hud-actions button { min-height: 36px; }
+}
+@media (max-width: 600px) {
+  .modal.partner-panel { width: 100%; }
+  .partner-card { padding: 12px; }
+  .partner-card-head strong { font-size: 24px; }
+  .partner-panel .partner-option { font-size: 13px; }
+  .field-console > .partner-hud {
+    position: static; width: 100%; padding: 6px 10px; display: grid;
+    grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 3px 12px;
+  }
+  .field-console > .partner-hud .partner-hud-open { grid-area: 1 / 1; min-height: 26px; }
+  .field-console > .partner-hud .condition-label { grid-area: 2 / 1; margin: 0; }
+  .field-console > .partner-hud .condition-track { grid-area: 3 / 1; }
+  .field-console > .partner-hud .partner-hud-actions { grid-area: 1 / 2 / 4 / 3; flex-direction: column; align-items: flex-end; gap: 0; margin: 0; }
+  .field-console > .partner-hud .partner-hud-actions button { margin: 0; min-height: 28px; }
+  .field-console > .partner-hud .partner-hud-detail, .field-console > .partner-hud .partner-rescue { grid-column: 1 / -1; grid-row: auto; margin-top: 3px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .partner-panel *, .partner-hud * { transition: none !important; animation: none !important; }
+}
+@media (forced-colors: active) {
+  .partner-card, .partner-hud { background: Canvas; color: CanvasText; border-color: CanvasText; }
+  .partner-panel .partner-option[aria-pressed=true] { border: 3px solid Highlight; }
+  .partner-panel .condition-track > i, .partner-hud .condition-track > i { background: Highlight !important; forced-color-adjust: none; }
+}

@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import type { VenueDefinition, VenueProp } from '../venue-types';
+import { dressRestaurantCounter, dressRestaurantTable } from './restaurant-details';
 
 type Finish = 'matte' | 'metal' | 'light';
 type Block = [number, number, number, number, number, number, number, number, number];
@@ -8,6 +9,8 @@ type Sign = { text:string; sub?:string; x:number;y:number;z:number;w:number;h:nu
 const ink=0x243034, steel=0xadb6b1, paper=0xe5d9bc, brass=0xb99b65, rubber=0x24272b;
 const hex=(n:number)=>`#${n.toString(16).padStart(6,'0')}`;
 export const tint=(n:number,amount:number)=>new THREE.Color(n).multiplyScalar(amount).getHex();
+/** The strongroom doorway inside a vault fixture, shared with the swinging door the room renders. */
+export const vaultOpening=(p:{w:number})=>({dx:-p.w*.27,ow:Math.min(2.1,p.w*.36),sill:.12});
 
 /** One room produces three instanced surface batches and one label atlas. */
 export class VenueBatch {
@@ -85,6 +88,7 @@ export function dressVenueProp(kit:VenueBatch,p:VenueProp,v:VenueDefinition,inde
       b(0,h*.44,0,w*.97,h*.85,d*.92,c);b(0,h*.94,0,w,.12,d,night?0x3a3231:paper,0,'metal');
       b(0,h*.16,d*.465,w*.97,.10,.06,trim);b(0,h*.78,d*.465,w*.98,.075,.05,trim);
       const panels=Math.max(2,Math.floor(w/1.3));for(let i=0;i<panels;i++){const x=(i+.5)*w/panels-w/2;b(x,h*.47,d*.472,w/panels-.13,h*.46,.035,tint(c,.79));b(x,h*.73,d*.5,.28,.05,.04,brass,0,'metal');}
+      if(p.kind==='counter'&&dressRestaurantCounter(kit,p,v))break;
       if(night){
         chrome(0,.19,d*.57,w*.94,.055,.055);for(const x of [-w*.36,w*.36])chrome(x,.19,d*.5,.05,.05,.17);
         for(let i=0;i<Math.min(7,Math.floor(w));i++)bottle(-w*.38+i*.64,h,-d*.24,.34,[0x587d66,0x9c7540,0x775d5f][i%3]);
@@ -159,12 +163,17 @@ export function dressVenueProp(kit:VenueBatch,p:VenueProp,v:VenueDefinition,inde
           }else if(v.style==='laundrette'){
             b(px,py+.19,0,.19,.27,d*.59,[0xc7b778,0x799f95,0x9b8d9d][(i+row)%3]);b(px,py+.34,0,.09,.05,d*.26,trim);b(px,py+.20,d*.31,.13,.10,.012,paper);
           }else if(v.style==='grocer'){b(px,py+.19,d*.06,.21,.27,d*.57,shade);b(px,py+.18,d*.36,.14,.08,.014,paper);}
+          else if(v.style==='diner'||v.style==='bakery'){
+            if((i+row)%3===0){for(let plate=0;plate<4;plate++)b(px,py+.065+plate*.038,0,.23,.03,d*.59,paper);}
+            else{b(px,py+.16,0,.19,.22,d*.48,shade);b(px,py+.29,0,.21,.04,d*.52,trim);b(px,py+.16,d*.25,.13,.09,.016,paper);}
+          }
           else{const bh=Math.min((h-.16)/shelves-.13,.37+(i%4)*.06);b(px,py+.05+bh/2,d*.02,.14+(i%3)*.027,bh,d*.62,shade);b(px,py+bh*.64,d*.34,.1,.025,.015,paper);}
         }
       }break;
     }
     case 'table':case 'desk':case 'workbench':{
       legs(h*.85);b(0,h*.91,0,w,.14,d,p.kind==='workbench'?(v.style==='grocer'?0xa9b7ae:0x8c775a):c,0,p.kind==='workbench'&&v.style==='grocer'?'metal':'matte');b(0,h*.72,-d*.34,w*.88,.14,.11,trim);
+      if(p.kind==='table'&&dressRestaurantTable(kit,p,v))break;
       if(p.kind==='desk'&&v.style==='archive'&&p.label?.includes('MAP')){
         b(0,h*.46,0,w*.94,h*.83,d*.88,trim);
         for(let row=0;row<4;row++){
@@ -192,7 +201,7 @@ export function dressVenueProp(kit:VenueBatch,p:VenueProp,v:VenueDefinition,inde
         chrome(w*.24,h+.39,-d*.25,.06,.40,.06);b(w*.24,h+.59,-d*.25,.48,.31,.10,ink);b(w*.24,h+.60,-d*.188,.36,.18,.018,0xa9c5a6,0,'light');
         b(-w*.24,h+.13,-d*.12,w*.31,.22,.37,paper);b(-w*.24,h+.015,d*.18,w*.31,.018,d*.40,paper);chrome(-w*.24,h+.05,d*.36,w*.34,.035,.055);
         papers(0,h+.01,d*.15,.58,.32);
-      }else if(p.kind==='workbench'&&v.style==='diner'){
+      }else if(p.kind==='workbench'&&(v.style==='diner'||v.style==='bakery')){
         // Food preparation has a board, ingredient trays and a coffee urn, not a metalworker's vise.
         b(-w*.22,h+.015,0,w*.36,.035,d*.67,0xb99a69);b(-w*.22,h+.055,0,.28,.05,.24,paper);
         for(let i=0;i<3;i++){chrome(-.10+i*.33,h+.06,-d*.29,.28,.09,.25);b(-.10+i*.33,h+.11,-d*.29,.22,.022,.19,[0x9eae72,0xc69c62,0xa16f51][i]);}
@@ -408,6 +417,43 @@ export function dressVenueProp(kit:VenueBatch,p:VenueProp,v:VenueDefinition,inde
         if(support){chrome(0,h*.08,0,.08,h*.16,.10);chrome(0,.025,0,w*.45,.05,d*.58);}
         if(screen)for(let row=0;row<5;row++){b(-w*.15,h*(.34+row*.09),d*.535,w*.53,.024,.014,[0xb4c6a1,0xc7c696,0x9ebcaa][row%3],0,'light');b(w*.31,h*(.34+row*.09),d*.535,w*.10,.025,.014,paper,0,'light');}
         else for(let i=0;i<6;i++){const x=-w*.29+(i%3)*w*.28,y=h*(.35+Math.floor(i/3)*.33);b(x,y,d*.54,w*.23,h*.24,.014,i%2?paper:0xbac5aa);b(x,y+h*.09,d*.56,.025,.025,.018,0xa34d3b);for(let line=0;line<3;line++)b(x,y+h*.04-line*h*.05,d*.56,w*.16,.012,.008,0x68746b);}break;
+      }
+      case 'vault':{
+        // A strongroom front. The room renders the round door separately so it can swing open;
+        // this is the casing, the strongroom behind the doorway, the dual-control pad and the cash cage.
+        const plate=0x5b6064,frame=0x8e969b,bars=0x9aa2a6,cash=0x7f8f6c,strap=0xd8d0bd,dark=0x23272a;
+        const {dx,ow,sill}=vaultOpening(p),left=dx-ow/2,right=dx+ow/2,top=sill+ow,front=d/2;
+        b((left-w/2)/2,h/2,0,left+w/2,h,d,plate);b(dx,(top+h)/2,0,ow,h-top,d,plate);b(dx,sill/2,0,ow,sill,d,tint(plate,.8));
+        b(right+.25,h/2,0,.5,h,d,plate);b(0,h+.04,0,w+.08,.08,d+.08,tint(plate,.8));
+        // A stepped seat rounds the square opening to the door's circle.
+        for(const [sx,sy] of [[-1,-1],[1,-1],[-1,1],[1,1]])for(const [sw,sh] of [[.55,.13],[.3,.32],[.12,.56]])
+          b(dx+sx*(ow/2-sw/2),sill+ow/2+sy*(ow/2-sh/2),front-.06,sw,sh,.12,frame,0,'metal');
+        b(left-.1,top/2,front+.04,.2,top,.12,frame,0,'metal');b(right+.1,top/2,front+.04,.2,top,.12,frame,0,'metal');b(dx,top+.1,front+.04,ow+.4,.2,.12,frame,0,'metal');
+        // Strongroom: deposit boxes on the back wall, strapped bricks on steel shelving either side.
+        b(dx,sill+.01,0,ow,.02,d,dark);b(dx,top/2,-front+.06,ow,top,.12,tint(plate,.55));
+        for(let row=0;row<4;row++)for(let col=0;col<6;col++)b(dx-ow*.42+col*ow*.168,sill+.4+row*.42,-front+.14,ow*.15,.34,.04,(row+col)%3?0x7c8388:0x90979b,0,'metal');
+        for(const side of [-1,1]){const sx=dx+side*(ow/2-.2);
+          for(let row=0;row<3;row++){const y=sill+.3+row*.6;b(sx,y,-.1,.36,.04,d*.72,tint(plate,.9),0,'metal');
+            for(let i=0;i<4;i++){const z=-d*.32+i*d*.17;b(sx,y+.08,z,.28,.12,.22,cash);b(sx,y+.08,z,.29,.125,.05,strap);}}}
+        // Dual control: two key slots above the code pad.
+        const kx=right+.25;b(kx,1.36,front+.03,.3,.44,.05,ink);
+        for(let row=0;row<4;row++)for(let col=0;col<3;col++)b(kx-.08+col*.08,1.22+row*.065,front+.06,.05,.04,.012,frame,0,'light');
+        for(const sx of [-.07,.07])b(kx+sx,1.66,front+.04,.06,.06,.02,steel,0,'metal');b(kx,1.55,front+.06,.05,.05,.012,0xb5483b,0,'light');
+        // The cash cage is recessed into the strongroom wall.
+        const cx0=right+.5,cw=w/2-cx0,cx=cx0+cw/2,recess=Math.min(.9,d*.4),rz=front-recess/2;
+        b(cx,h/2,-recess/2,cw,h,d-recess,plate);b(cx,h-.15,rz,cw,.3,recess,plate);b(cx,.06,rz,cw,.12,recess,tint(plate,.72));
+        for(let row=0;row<3;row++){const y=.42+row*.62;b(cx,y,rz,cw,.04,recess*.9,tint(plate,.9),0,'metal');
+          for(let i=0;i<Math.floor((cw-.2)/.34);i++){const x=cx0+.27+i*.34;b(x,y+.08,rz-.05,.28,.12,.24,cash);b(x,y+.08,rz-.05,.06,.125,.25,strap);}}
+        for(let i=0;i<=Math.floor(cw/.16);i++)b(cx0+.04+i*.16,h*.46,front+.02,.04,h*.86,.04,bars,0,'metal');
+        for(const y of [.1,h*.46,h*.86])b(cx,y,front+.02,cw,.05,.05,bars,0,'metal');
+        b(w/2-.04,h/2,front+.04,.08,h,.08,frame,0,'metal');break;
+      }
+      case 'cash-cart':{
+        // An empty Crown delivery cart: steel frame, rubber casters and a tagged handle.
+        for(const sx of [-1,1])for(const sz of [-1,1]){chrome(sx*w*.42,h*.48,sz*d*.44,.05,h*.86,.05);b(sx*w*.38,.06,sz*d*.4,.09,.12,.14,rubber);}
+        for(const y of [h*.18,h*.55,h*.86])b(0,y,0,w*.9,.04,d*.92,steel,0,'metal');
+        chrome(0,h*1.02,-d*.5,w*.86,.05,.05);for(const sx of [-1,1])chrome(sx*w*.42,h*.96,-d*.5,.05,.14,.05);
+        b(w*.47,h*.72,-d*.3,.015,.18,.13,paper);b(w*.475,h*.75,-d*.3,.008,.03,.1,0xb5483b);break;
       }
       default:b(0,h/2,0,w,h,d,c);
     }

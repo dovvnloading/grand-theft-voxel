@@ -82,7 +82,8 @@ export function bakeDistrictIrradiance(bounds: CityBounds, obstacles: readonly L
   }
 
   const color = new THREE.Color();
-  for (const lamp of lamps) {
+  const lampPower = new Map(lamps.map(lamp => [lamp, { strength: lamp.strength, enabled: true }]));
+  function addLamp(lamp: CityLamp, strength: number, direction: 1 | -1, refresh = false): void {
     color.setHex(lamp.color);
     const radius = Math.min(26, Math.max(9, lamp.size * .8));
     const cx = (lamp.x - x0) / cell - .5, cz = (lamp.z - z0) / cell - .5;
@@ -105,13 +106,17 @@ export function bakeDistrictIrradiance(bounds: CityBounds, obstacles: readonly L
             visibility = Math.min(visibility, THREE.MathUtils.clamp(.5 + clearance * .45, .045, 1));
           }
           const falloff = 1 - dist2 / (radius * radius);
-          const flux = lamp.strength * 12 * falloff * falloff * visibility / (1 + dist2 * .038);
+          const flux = strength * 12 * falloff * falloff * visibility / (1 + dist2 * .038) * direction;
           const index = (k * area + z * width + x) * 3;
           energy[index] += color.r * flux; energy[index + 1] += color.g * flux; energy[index + 2] += color.b * flux;
+          if (refresh) for (let c = 0; c < 3; c++) {
+            data[(k * area + z * width + x) * 4 + c] = Math.round(255 * Math.sqrt(Math.min(1, Math.max(0, energy[index + c]) / 4)));
+          }
         }
       }
     }
   }
+  for (const lamp of lamps) addLamp(lamp, lamp.strength, 1);
   for (let i = 0; i < area * levels.length; i++) for (let c = 0; c < 3; c++) {
     data[i * 4 + c] = Math.round(255 * Math.sqrt(Math.min(1, energy[i * 3 + c] / 4)));
   }
@@ -119,7 +124,18 @@ export function bakeDistrictIrradiance(bounds: CityBounds, obstacles: readonly L
   texture.name = 'Vesper sky visibility and lamp irradiance';
   texture.magFilter = texture.minFilter = THREE.LinearFilter;
   texture.needsUpdate = true;
-  return { texture, heights, bounds: new THREE.Vector4(x0, z0, width * cell, depth * cell) };
+  return { texture, heights, bounds: new THREE.Vector4(x0, z0, width * cell, depth * cell),
+    /** Remove just this fixture's contribution, preserving overlapping lamps
+     * and the sky field. Checkpoint restoration can add that same energy back. */
+    setLampEnabled(lamp: CityLamp, enabled: boolean): void {
+      const power = lampPower.get(lamp);
+      if (!power || power.enabled === enabled) return;
+      power.enabled = enabled;
+      lamp.strength = enabled ? power.strength : 0;
+      addLamp(lamp, power.strength, enabled ? 1 : -1, true);
+      texture.needsUpdate = true;
+    },
+  };
 }
 
 export const sampleDistrictIrradiance = `
@@ -128,6 +144,10 @@ export const sampleDistrictIrradiance = `
   vec4 districtIrradiance(vec3 point, vec3 face) {
     // Read just outside the supporting wall. Roofs and actors use their actual elevation.
     vec2 uv = (point.xz + face.xz * 1.45 - uDistrictBounds.xy) / uDistrictBounds.zw;
+    // The city bake has no data for county roads or later regions. Fade to open sky,
+    // rather than stretching the last row of colored city lamps across the world.
+    vec2 border=smoothstep(vec2(0.),vec2(.008),uv)*smoothstep(vec2(0.),vec2(.008),1.-uv);
+    float coverage=border.x*border.y;
     uv = clamp(uv, vec2(.002), vec2(.998));
     float y = point.y + max(face.y, 0.) * .22;
     float level = clamp((y-.5)/4.,0.,1.) + clamp((y-4.5)/6.,0.,1.)
@@ -136,5 +156,5 @@ export const sampleDistrictIrradiance = `
     vec4 a = texture2D(uDistrictLight, vec2(uv.x, (uv.y+lower)/5.));
     vec4 b = texture2D(uDistrictLight, vec2(uv.x, (uv.y+min(4.,lower+1.))/5.));
     a.rgb *= a.rgb*4.; b.rgb *= b.rgb*4.;
-    return mix(a,b,fract(level));
+    return mix(vec4(0.,0.,0.,1.),mix(a,b,fract(level)),coverage);
   }`;

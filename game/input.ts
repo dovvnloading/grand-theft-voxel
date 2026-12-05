@@ -1,14 +1,14 @@
 import type { GameInput } from './core/types';
 import { WEAPON_IDS, type Equipment } from './arsenal';
 
-export type BindingAction = 'accelerate' | 'reverse' | 'left' | 'right' | 'handbrake' | 'interact' | 'sprint' | 'attack' | 'sneak' | 'command' | 'reload' | 'weaponCycle' | 'locker' | 'horn';
+export type BindingAction = 'accelerate' | 'reverse' | 'left' | 'right' | 'handbrake' | 'interact' | 'sprint' | 'attack' | 'sneak' | 'command' | 'reload' | 'weaponCycle' | 'locker' | 'horn' | 'pager';
 export type Bindings = Record<BindingAction, string>;
 export type MenuDirection = 'up' | 'down' | 'left' | 'right';
 export type PointerPosition = { x: number; y: number };
 export const DEFAULT_BINDINGS: Bindings = {
   accelerate: 'KeyW', reverse: 'KeyS', left: 'KeyA', right: 'KeyD',
   handbrake: 'Space', interact: 'KeyE', sprint: 'ShiftLeft',
-  attack: 'KeyF', sneak: 'KeyC', command: 'KeyQ', reload: 'KeyX', weaponCycle: 'KeyV', locker: 'KeyL', horn: 'KeyH',
+  attack: 'KeyF', sneak: 'KeyC', command: 'KeyQ', reload: 'KeyX', weaponCycle: 'KeyV', locker: 'KeyL', horn: 'KeyH', pager: 'KeyP',
 };
 const blocked = new Set(['Tab', 'Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight']);
 const deadzone = (n: number, threshold = .16) => Math.abs(n) < threshold ? 0 : Math.sign(n) * (Math.abs(n) - threshold) / (1 - threshold);
@@ -30,8 +30,14 @@ export class InputController {
   continuousCommand = false;
   /** Cash-counter context gives the command binding a deliberate held action. */
   holdupControls = false;
+  /** NO SCRIPT uses command + USE as a deliberate surrender chord. */
+  noScriptControls = false;
+  private noScriptButtonKeys = new Map<string, string>();
+  /** The citation's secondary action uses Q / X, with radio and companion commands suspended. */
+  trafficStopControls = false;
   private holdupHeld = false;
   private holdupGesture = false;
+  private holdupButtonKeys = new Set<string>();
   private touchForkAxis = 0;
   private touchLift = 0;
   private touchLiftHeld = false;
@@ -41,9 +47,25 @@ export class InputController {
   /** Held while driving; read by the audio layer, not the simulation. */
   horn = false;
   onLocker: () => void = () => {};
+  onPager: () => void = () => {};
+  /** View is the atlas on a tap and the pager on a hold. */
+  private viewPressedAt = -1;
+  /** A short buzz on controllers that support it, when a page arrives. */
+  rumble(duration = 220): void {
+    for (const pad of navigator.getGamepads?.() ?? []) {
+      const actuator = (pad as unknown as { vibrationActuator?: { playEffect?: (type: string, params: object) => Promise<unknown> } } | null)?.vibrationActuator;
+      void actuator?.playEffect?.('dual-rumble', { duration, strongMagnitude: .2, weakMagnitude: .55 })?.catch(() => undefined);
+    }
+  }
   get mousePointer(): PointerPosition | null { return this.touchAim ? null : this.mousePosition; }
   get aimHeld(): boolean { return !!this.touchAim || (this.mouseAimHeld && !!this.mousePosition); }
   get aimPointer(): PointerPosition | null { return this.touchAim?.position ?? this.mousePosition; }
+  /** Left mouse button held over the game surface. */
+  get mouseHeld(): boolean { return this.mouseAttack && !!this.mousePosition && !this.touchAim; }
+  get touchActive(): boolean { return !!this.touchAim; }
+  /** Mouse presses on the game surface since load. */
+  get mouseClicks(): number { return this.clickCount; }
+  private clickCount = 0;
   onPause: () => void = () => {};
   onMap: () => boolean = () => false;
   onRadio: () => void = () => {};
@@ -54,6 +76,8 @@ export class InputController {
   onNavigate: (direction: MenuDirection) => void = () => {};
   onActivate: () => void = () => {};
   onBack: () => void = () => {};
+  /** Atlas camera controls are independent of ordinary menu focus traversal. */
+  onAtlasInput: (panX: number, panY: number, zoom: number, center: boolean, pin: boolean) => boolean = () => false;
   onBinding: ((code: string) => void) | null = null;
   private keys = new Set<string>();
   private pressed = new Set<string>();
@@ -83,6 +107,26 @@ export class InputController {
       // Escape must still leave a menu while a range, checkbox or select has focus.
       if (e.code === 'Escape') { if (!e.repeat) this.onPause(); return; }
       if (target?.matches?.('input,select,textarea,[contenteditable="true"]')) return;
+      const incidentButton = target?.closest?.<HTMLElement>('.no-script-hud [data-drive]');
+      if (this.enabled && incidentButton && (e.code === 'Space' || e.code === 'Enter')) {
+        e.preventDefault(); e.stopImmediatePropagation();
+        const action = incidentButton.dataset.drive!;
+        if (!e.repeat) {
+          this.noScriptButtonKeys.set(e.code, action);
+          if (action === 'interact') this.touch.interact = true;
+          if (action === 'command') this.touch.command = true;
+        }
+        this.controllerActive = false; return;
+      }
+      // The visible hold button follows keyboard button semantics without
+      // leaking Space into dodge or treating Enter as a one-shot click.
+      if (this.enabled && target?.closest?.('[data-drive="holdup"]') && (e.code === 'Space' || e.code === 'Enter')) {
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        if (!e.repeat) this.holdupButtonKeys.add(e.code);
+        this.controllerActive = false;
+        return;
+      }
       if (blocked.has(e.code) && this.enabled) e.preventDefault();
       if (!e.repeat) {
         this.controllerActive = false;
@@ -94,6 +138,7 @@ export class InputController {
         // M remains the map toggle while its directory controls have focus.
         if ((e.code === 'Tab' && this.enabled || e.code === 'KeyM') && this.onMap()) e.preventDefault();
         if (e.code === this.bindings.locker) this.onLocker();
+        if (e.code === this.bindings.pager) { e.preventDefault(); this.onPager(); }
         if (e.code === 'KeyR') this.onRadio();
         if (e.code === 'KeyT' && this.enabled && !Object.values(this.bindings).includes('KeyT')) { e.preventDefault(); this.onProtagonist(); }
         if (e.code === 'KeyB' && !this.inVehicle && !Object.values(this.bindings).includes('KeyB')) { e.preventDefault(); this.onArsenal(); }
@@ -104,7 +149,7 @@ export class InputController {
         if (e.code === 'Minus' || e.code === 'NumpadSubtract') this.onZoom(1);
       }
     }, opts);
-    window.addEventListener('keyup', e => this.keys.delete(e.code), opts);
+    window.addEventListener('keyup', e => { this.keys.delete(e.code); this.holdupButtonKeys.delete(e.code); this.noScriptButtonKeys.delete(e.code); }, opts);
     window.addEventListener('mouseup', e => {
       if (e.button === 0) this.mouseAttack = false;
       if (e.button === 2) this.mouseAimHeld = false;
@@ -160,6 +205,7 @@ export class InputController {
       else if (!this.inVehicle || this.driveBy) {
         this.mouseAttack = true;
         this.mouseAttackPressed = true;
+        this.clickCount++;
       }
     }, opts);
   }
@@ -171,6 +217,7 @@ export class InputController {
         this.pointers.delete(event.pointerId); this.updateTouch();
       };
       button.addEventListener('pointerdown', e => {
+        if (!this.enabled || e.button > 0) return;
         e.preventDefault(); button.setPointerCapture(e.pointerId); this.controllerActive = false;
         this.pointers.set(e.pointerId, action); this.updateTouch();
         if (action === 'interact') this.touch.interact = true;
@@ -183,6 +230,8 @@ export class InputController {
       button.addEventListener('pointerup', release, { signal: this.abort.signal });
       button.addEventListener('pointercancel', release, { signal: this.abort.signal });
       button.addEventListener('lostpointercapture', release, { signal: this.abort.signal });
+      if (action === 'holdup') button.addEventListener('blur', () => this.holdupButtonKeys.clear(), { signal: this.abort.signal });
+      if (button.closest('.no-script-hud')) button.addEventListener('blur', () => this.noScriptButtonKeys.clear(), { signal: this.abort.signal });
     });
   }
 
@@ -210,6 +259,7 @@ export class InputController {
     let handbrake = this.inHelicopter ? k('sprint') : k('handbrake');
     let lift = this.inHelicopter ? Number(k('handbrake')) - Number(k('sneak')) : 0;
     let interact = this.pressed.has(this.bindings.interact) || this.touch.interact;
+    let interactDown = k('interact') || [...this.pointers.values()].includes('interact');
     let sprint = k('sprint');
     const mouseAttacking = this.mouseAttackPressed || (this.mouseAttack && !!this.mousePosition);
     let attack = k('attack') || this.pressed.has(this.bindings.attack) || mouseAttacking || this.touch.attack || this.touchAttackPressed;
@@ -217,7 +267,9 @@ export class InputController {
     let sneak = k('sneak') || this.touch.sneak;
     let command = this.continuousCommand ? k('command') || [...this.pointers.values()].includes('command')
       : this.pressed.has(this.bindings.command) || this.touch.command;
-    let holdup = k('command') || [...this.pointers.values()].includes('holdup');
+    let holdup = k('command') || this.holdupButtonKeys.size > 0 || [...this.pointers.values()].includes('holdup');
+    let incidentCommandHeld = k('command') || [...this.pointers.values()].includes('command') || [...this.noScriptButtonKeys.values()].includes('command');
+    interactDown ||= [...this.noScriptButtonKeys.values()].includes('interact');
     let yardWork = this.yardControls && (k('command') || this.touchForkAxis !== 0);
     let reload = this.pressed.has(this.bindings.reload) || this.touch.reload;
     let weaponCycle = this.pressed.has(this.bindings.weaponCycle) || this.touch.weaponCycle;
@@ -259,9 +311,12 @@ export class InputController {
         moveX = ax;
         moveZ = ay;
         handbrake = this.inHelicopter ? !!buttons[10] : !!buttons[0];
-        if (this.inHelicopter) lift = this.padCollectiveReleased ? Number(!!buttons[0]) - Number(!!buttons[1]) : 0;
+        // A/B remain digital climb/descend; the right stick adds a proportional collective.
+        if (this.inHelicopter) lift = Math.max(-1, Math.min(1, (this.padCollectiveReleased ? Number(!!buttons[0]) - Number(!!buttons[1]) : 0) - ry));
         sprint = !!buttons[0] || !!buttons[10];
         interact ||= !!buttons[3] && !this.lastButtons[3];
+        interactDown ||= !!buttons[3];
+        if (this.trafficStopControls) command ||= !!buttons[2] && !this.lastButtons[2];
         if (this.yardControls) yardWork ||= !!buttons[1];
         if (!this.inVehicle) {
           attack = rt > .35;
@@ -269,6 +324,7 @@ export class InputController {
           sneak = lt > .35;
           command ||= !!buttons[2] && (this.continuousCommand || !this.lastButtons[2]);
           holdup ||= !!buttons[2];
+          incidentCommandHeld ||= !!buttons[2];
           reload ||= !!buttons[13] && !this.lastButtons[13];
           weaponCycle ||= !!buttons[15] && !this.lastButtons[15];
           if (buttons[14] && !this.lastButtons[14]) weaponSlot = 0;
@@ -278,10 +334,12 @@ export class InputController {
         if (this.inVehicle && !this.inHelicopter) horn ||= !!buttons[10];
       }
       if (buttons[9] && !this.lastButtons[9]) this.onPause();
-      if (buttons[8] && !this.lastButtons[8]) this.onMap();
+      if (buttons[8] && !this.lastButtons[8]) this.viewPressedAt = performance.now();
+      if (buttons[8] && this.viewPressedAt >= 0 && performance.now() - this.viewPressedAt > 450) { this.viewPressedAt = -1; this.onPager(); }
+      if (!buttons[8] && this.lastButtons[8] && this.viewPressedAt >= 0) { this.viewPressedAt = -1; this.onMap(); }
       if (wasEnabled && this.enabled) {
         if (!this.inVehicle && buttons[11] && !this.lastButtons[11]) this.onLocker();
-        if (this.inVehicle && buttons[2] && !this.lastButtons[2]) this.onRadio();
+        if (this.inVehicle && !this.trafficStopControls && buttons[2] && !this.lastButtons[2]) this.onRadio();
         if (this.inVehicle && buttons[14] && !this.lastButtons[14]) this.onTune(-1);
         if (this.inVehicle && buttons[15] && !this.lastButtons[15]) this.onTune(1);
         if (buttons[4] && !this.lastButtons[4]) this.onZoom(1);
@@ -289,6 +347,9 @@ export class InputController {
         if (!this.inVehicle && buttons[12] && !this.lastButtons[12]) { this.onArsenal(); this.menuDirection = 'up'; this.menuRepeatAt = this.now() + 360; }
       }
       if (!wasEnabled && !this.enabled) {
+        if (!this.onBinding) this.onAtlasInput(rx, ry,
+          Number(!!buttons[5] && !this.lastButtons[5]) - Number(!!buttons[4] && !this.lastButtons[4]),
+          !!buttons[3] && !this.lastButtons[3], !!buttons[2] && !this.lastButtons[2]);
         const direction: MenuDirection | null = buttons[12] ? 'up' : buttons[13] ? 'down' : buttons[14] ? 'left' : buttons[15] ? 'right' :
           Math.abs(ay) > .55 ? ay < 0 ? 'up' : 'down' : Math.abs(ax) > .55 ? ax < 0 ? 'left' : 'right' : null;
         const now = this.now();
@@ -312,14 +373,19 @@ export class InputController {
     this.horn = wasEnabled && this.enabled && horn;
     if (!wasEnabled || !this.enabled) {
       this.holdupHeld = holdup; this.holdupGesture = false;
-      return { throttle: 0, steer: 0, brake: 0, handbrake: false, moveX: 0, moveZ: 0, sprint: false, interact: false, attack: false, dodge: false, sneak: false, command: false, aimX: 0, aimZ: 0 };
+      return { throttle: 0, steer: 0, brake: 0, handbrake: false, moveX: 0, moveZ: 0, sprint: false, interact: false, attack: false, dodge: false, sneak: false, command: false, aimX: 0, aimZ: 0, deliberateAim: false };
     }
     if (!holdup) this.holdupGesture = false;
     else if (!this.holdupHeld && this.holdupControls) this.holdupGesture = true;
     this.holdupHeld = holdup;
     holdup &&= this.holdupGesture;
     if (this.holdupGesture) command = false;
-    return { throttle, steer: Math.max(-1, Math.min(1, steer * this.steeringSensitivity)), brake, handbrake, lift, horn, moveX, moveZ, sprint, interact, attack, dodge, sneak, command, holdup, yardWork, aimX, aimZ, equip, reload, weaponCycle, weaponSlot };
+    const noScriptSurrender = this.noScriptControls && (incidentCommandHeld && interactDown
+      || [...this.pointers.values()].includes('no-script-surrender') || [...this.noScriptButtonKeys.values()].includes('no-script-surrender'));
+    if (noScriptSurrender) { command = false; interact = false; holdup = false; }
+    // A hover is not a threat: use the held pointer gesture or directed stick.
+    const deliberateAim = this.aimHeld || this.controllerActive && Math.hypot(aimX, aimZ) > .12;
+    return { throttle, steer: Math.max(-1, Math.min(1, steer * this.steeringSensitivity)), brake, handbrake, lift, horn, moveX, moveZ, sprint, interact, interactDown, attack, dodge, sneak, command, holdup, noScriptSurrender, yardWork, aimX, aimZ, deliberateAim, equip, reload, weaponCycle, weaponSlot };
   }
 
   clear(): void {
@@ -330,6 +396,8 @@ export class InputController {
     this.touchLiftHeld = false;
     this.padCollectiveReleased = false;
     this.holdupHeld = false; this.holdupGesture = false;
+    this.holdupButtonKeys.clear();
+    this.noScriptButtonKeys.clear();
     this.menuDirection = null;
     this.mouseAttack = false; this.mouseAttackPressed = false; this.mouseAimHeld = false; this.mousePosition = null;
     this.touchAim = null; this.touchAttackPressed = false;

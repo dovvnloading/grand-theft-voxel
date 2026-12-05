@@ -45,49 +45,49 @@ export function updateYardControls(refs: Record<string, HTMLElement>, y: YardReh
 }
 
 const structures = WORLD.obstacles.filter(b => /^(crown-(yard-|cover-)|worker-shelter-)/.test(b.id));
-const gold = '#efb465', cyan = '#8dd2de';
+const wideRoute = '#f08ba2', shortRoute = '#ebe9ee';
 /** A fixed, north-up loading plan. World space is shared with the painted arrows and the colliders. */
 export function drawYardMap(canvas: HTMLCanvasElement, y: YardRehearsal) {
   const ctx = canvas.getContext('2d');
   if (!ctx) return;
   ctx.save();
-  ctx.fillStyle = '#20292a'; ctx.fillRect(0, 0, canvas.width, canvas.height);
+  ctx.fillStyle = '#252428'; ctx.fillRect(0, 0, canvas.width, canvas.height);
   const scale = Math.min(canvas.width / 76, canvas.height / 65);
   ctx.translate(canvas.width / 2, canvas.height / 2); ctx.scale(scale, scale); ctx.translate(-198, -40);
-  ctx.strokeStyle = '#35423f'; ctx.lineWidth = .14; ctx.beginPath();
+  ctx.strokeStyle = '#424145'; ctx.lineWidth = .14; ctx.beginPath();
   for (let x = 154; x <= 243; x += 5) { ctx.moveTo(x, 3); ctx.lineTo(x, 78); }
   for (let z = 5; z < 78; z += 5) { ctx.moveTo(152, z); ctx.lineTo(244, z); }
   ctx.stroke();
   for (const b of structures) {
-    ctx.fillStyle = b.id === 'crown-cover-middle' ? '#9a805c' : b.height > 2.8 ? '#6b7b75' : '#91a09a';
+    ctx.fillStyle = b.id === 'crown-cover-middle' ? '#868589' : b.height > 2.8 ? '#737276' : '#97969a';
     ctx.fillRect(b.x - b.width / 2, b.z - b.depth / 2, b.width, b.depth);
   }
   for (const rail of YARD_RAILS) {
-    ctx.fillStyle = '#a39573'; ctx.fillRect(rail.x - rail.width / 2, rail.z - rail.depth / 2, rail.width, rail.depth);
+    ctx.fillStyle = '#97969a'; ctx.fillRect(rail.x - rail.width / 2, rail.z - rail.depth / 2, rail.width, rail.depth);
   }
   const line = (points: readonly Vec2[], color: string, dash: number[]) => {
     ctx.beginPath(); ctx.lineWidth = .53; ctx.strokeStyle = color; ctx.setLineDash(dash);
     points.forEach((p, i) => i ? ctx.lineTo(p.x, p.z) : ctx.moveTo(p.x, p.z));
     ctx.stroke(); ctx.setLineDash([]);
   };
-  line(WIDE_LINE, gold, []); line(SHORT_LINE, cyan, [1.1, .6]);
-  ctx.strokeStyle = cyan; ctx.lineWidth = .35;
+  line(WIDE_LINE, wideRoute, []); line(SHORT_LINE, shortRoute, [1.1, .6]);
+  ctx.strokeStyle = shortRoute; ctx.lineWidth = .35;
   for (const mark of [YARD.cradle, YARD.overflow]) ctx.strokeRect(mark.x - 1.3, mark.z - 1.9, 2.6, 3.8);
-  ctx.fillStyle = '#fbefcd'; ctx.fillRect(167.2, 28, .45, 6); ctx.fillRect(168, 28, .45, 6);
+  ctx.fillStyle = '#efeef2'; ctx.fillRect(167.2, 28, .45, 6); ctx.fillRect(168, 28, .45, 6);
   const vehicle = (car: VehicleState, color: string, active: boolean) => {
     const { width, length } = vehicleSpec(car);
     ctx.save(); ctx.translate(car.x, car.z); ctx.rotate(car.heading);
     ctx.fillStyle = color; ctx.fillRect(-width / 2, -length / 2, width, length);
     if (active) {
-      ctx.strokeStyle = '#f8f4df'; ctx.lineWidth = .32; ctx.beginPath(); ctx.arc(0, 0, length / 2 + .8, 0, Math.PI * 2); ctx.stroke();
-      ctx.fillStyle = '#f8f4df'; ctx.beginPath(); ctx.moveTo(0, -length / 2 - 1.8);
+      ctx.strokeStyle = '#efeef2'; ctx.lineWidth = .32; ctx.beginPath(); ctx.arc(0, 0, length / 2 + .8, 0, Math.PI * 2); ctx.stroke();
+      ctx.fillStyle = '#efeef2'; ctx.beginPath(); ctx.moveTo(0, -length / 2 - 1.8);
       ctx.lineTo(-.65, -length / 2 - .6); ctx.lineTo(.65, -length / 2 - .6); ctx.fill();
     }
     ctx.restore();
   };
-  vehicle(y.van, '#929990', false); vehicle(y.truck, gold, y.lead === 'mara'); vehicle(y.lift, cyan, y.lead === 'kian');
+  vehicle(y.van, '#97969a', false); vehicle(y.truck, wideRoute, y.lead === 'mara'); vehicle(y.lift, shortRoute, y.lead === 'kian');
   ctx.save(); ctx.translate(y.pallet.x, y.pallet.z); ctx.rotate(y.pallet.heading);
-  ctx.fillStyle = y.pallet.attached ? '#ebd8a3' : '#edb99a';
+  ctx.fillStyle = y.pallet.attached ? '#dad9dd' : '#bcbbbf';
   ctx.fillRect(-YARD.pallet.width / 2, -YARD.pallet.length / 2, YARD.pallet.width, YARD.pallet.length);
   ctx.restore(); ctx.restore();
 }

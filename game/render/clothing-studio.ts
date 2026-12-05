@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import type { Protagonist } from '../rare-types';
 import { clothingOutfit } from '../clothing-catalog';
-import { createOutfitCharacter } from './clothing-models';
+import { createOutfitCharacter, applyBodyShape } from './clothing-models';
 import { disposeModel } from './models';
 
 /** A fitting mirror using the same character and clothing geometry as the street. */
@@ -12,7 +12,7 @@ export class ClothingStudio {
   private readonly camera = new THREE.OrthographicCamera(-2, 2, 2, -2, .01, 40);
   private readonly turntable = new THREE.Group();
   private readonly floor = new THREE.Mesh(new THREE.PlaneGeometry(20, 20), new THREE.ShadowMaterial({ opacity: .23 }));
-  private readonly key = new THREE.DirectionalLight(0xfff1dc, 3.4);
+  private readonly key = new THREE.DirectionalLight(0xfffcfa, 3.4);
   private environment?: THREE.WebGLRenderTarget;
   private observer?: ResizeObserver;
   private readonly abort = new AbortController();
@@ -46,12 +46,12 @@ export class ClothingStudio {
       this.key.shadow.normalBias = .015;
       this.key.shadow.bias = -.0001;
       this.key.shadow.radius = 4;
-      const rim = new THREE.DirectionalLight(0xe3eaf4, 2.2); rim.position.set(4, 4, 3);
+      const rim = new THREE.DirectionalLight(0xe7e7ef, 2.2); rim.position.set(4, 4, 3);
       const fill = new THREE.DirectionalLight(0xffffff, .7); fill.position.set(4, 2, -5);
       this.floor.rotation.x = -Math.PI / 2;
       this.floor.position.y = -.015;
       this.floor.receiveShadow = true;
-      this.scene.add(this.turntable, this.floor, this.key, rim, fill, new THREE.HemisphereLight(0xf2efe9, 0x6a625c, .65));
+      this.scene.add(this.turntable, this.floor, this.key, rim, fill, new THREE.HemisphereLight(0xf3f1f3, 0x68656a, .65));
       const canvas = this.renderer.domElement;
       canvas.setAttribute('aria-hidden', 'true');
       canvas.style.touchAction = 'pan-y';
@@ -79,13 +79,14 @@ export class ClothingStudio {
     } catch (error) { this.dispose(); throw error; }
   }
 
-  show(protagonist: Protagonist, outfitId: string): void {
+  show(protagonist: Protagonist, outfitId: string, shape = 0): void {
     if (this.disposed) return;
     const key = `${protagonist}/${outfitId}`;
     if (key !== this.modelKey) {
       this.disposeCharacter();
       this.model = createOutfitCharacter(protagonist, outfitId);
       this.modelKey = key;
+      applyBodyShape(this.model, shape);
       this.model.updateMatrixWorld(true);
       const bounds = new THREE.Box3().setFromObject(this.model), size = bounds.getSize(new THREE.Vector3());
       const center = bounds.getCenter(new THREE.Vector3());
@@ -95,6 +96,7 @@ export class ClothingStudio {
       this.turntable.add(this.model);
       this.host.setAttribute('aria-label', `${protagonist === 'mara' ? 'Mara' : 'Kian'} wearing ${clothingOutfit(outfitId)?.name ?? 'the selected outfit'}. Drag to turn, or use the rotate buttons.`);
     }
+    if (this.model) applyBodyShape(this.model, shape);
     this.resize();
   }
 

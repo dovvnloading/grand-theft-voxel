@@ -135,3 +135,145 @@ One complete square album cover, to the edges. Fictional 1998 pirate radio sleev
 The interface uses two print inks over paper white. Graphite carries navigation, equipment and map geometry. Crimson identifies the title accent, selected section, mission route and alerts. The title grade includes feathered corrections for Mara’s face and hands. The source portrait and original icon atlas are retained.
 
 The production artwork in `public/interface/display` is graded before lossless encoding. A 33-point RGB lookup table maps the original illustration luminance and applies a selective crimson overprint. Button faces have individual grayscale transfer curves. The renderer draws interface text and focus rings separately so their contrast is independent of the illustration. The minimap and atlas draw the same route and marker colors from live game state.
+
+## Retail and city service artwork
+
+The built-in ImageGen tool supplied the original print masters. Each garment and dish corresponds to an item already in the game. The fitting room shows the playable character wearing the actual outfit. Window posters, the catalog and the mirror fallback use the same illustrated garment. The restaurant uses the selected dish’s print on its guest check. Shop names, addresses, prices, route lengths, departure times and state labels remain live text.
+
+| Production art | Local path |
+| --- | --- |
+| Retail garment cuts | `public/interface/display/catalog/garments/<silhouette>.webp` |
+| Menu illustrations | `public/interface/display/catalog/dishes/<food-id>.webp` |
+| Saltwind Cay keepsakes | `public/interface/display/catalog/postcards/{lighthouse,tide-pools,sunset}.webp` |
+| Clothiers’ mastheads | `public/interface/display/menus/{second-shift,static,vale-row}.webp` |
+| Shops, services and activities | `public/interface/display/menus/{open-doors,dispatch,diner-counter,trade-counter,fortune,saltwind,night-grid,deadweight,baylink}.webp` |
+| Street and field signs | `public/interface/display/city-signs.webp` |
+
+The four-column sign sheet has 96 px cells. The HTML masks, atlas stamps and clothier fascias share the cell definitions in `game/ui-art.ts`. The poster and fascia canvases keep lettering separate from the artwork so wide shopfront signs and upright window prints retain their natural proportions. Catalog plates use neutral stock. The city covers use graphite shadow, paper highlights and a selective crimson overprint.
+
+### Generation prompts
+
+<details>
+<summary>Second Shift garments</summary>
+
+Use case: illustration-story. Deliver one production garment sample atlas for Rising Tides: Syndicate, a 1998 industrial harbor noir game. Landscape page in exactly FOUR COLUMNS by THREE ROWS, 12 different isolated garments in invisible equal cells, each optically centered at the mathematical cell center, consistent 12 percent empty margin within each cell. Straight-on fashion trade-catalog woodcuts of EMPTY clothes in natural three-dimensional folds, cropped to the defining garment or ensemble, no mannequin, heads or bodies. Bold controlled thick black contour, carved paper-white reverse cuts, graphite shadows, a few touches of deep crimson thread. Strictly neutral paper white (#eeedef) background, consistent across the whole sheet, no vignette. Each silhouette distinct and legible when reduced to 44px. Hand-printed 1990s supply catalog, expertly drawn restrained hatching, high contrast, no labels, words, numbers, boxes, borders, grids, props or extra art. No other ink colors, no gold or teal. Layout left-to-right then top-to-bottom EXACTLY:
+Row 1: utilitarian boxy cotton chore jacket with THREE patch pockets; pointed-collar denim trucker with flap chest pockets; ribbed fisherman rollneck wool pullover; workman's sleeveless canvas field vest with bellows pockets. Row 2: shearling trucker jacket with broad white fleece collar and cuffs; waxed field coat with dark cord collar and storm flap; bib-front work pinafore over a ribbed shirt; side-tie utility wrap skirt with chambray button-up shirt. Row 3: knit cardigan over a pleated day dress; large plaid flannel overshirt; zip-front full-length mechanic coverall; double-breasted pea coat with a single crimson scarf. Render as the workshop's period sample card.
+
+</details>
+
+<details>
+<summary>STATIC garments</summary>
+
+Use case: illustration-story. Deliver one production garment sample atlas for Rising Tides: Syndicate, a 1998 industrial harbor noir game. Landscape page in exactly FOUR COLUMNS by THREE ROWS, 12 different isolated garments in invisible equal cells, each optically centered at the mathematical cell center, consistent 12 percent empty margin within each cell. Straight-on fashion trade-catalog woodcuts of EMPTY clothes in natural three-dimensional folds, cropped to the defining garment or ensemble, no mannequin, heads or bodies. Bold controlled thick black contour, carved paper-white reverse cuts, graphite shadows, a few touches of deep crimson thread. Strictly neutral paper white (#eeedef) background, consistent across the whole sheet, no vignette. Each silhouette distinct and legible when reduced to 44px. Hand-printed 1990s supply catalog, expertly drawn restrained hatching, high contrast, no labels, words, numbers, boxes, borders, grids, props or extra art. No other ink colors, no gold or teal. Layout left-to-right then top-to-bottom EXACTLY:
+Row 1: zipped track jacket with twin sleeve stripes; varsity letter jacket with contrasting leather sleeves, no words; drawcord pullover hoodie with a kangaroo pocket; black leather biker jacket with diagonal metal zipper. Row 2: high-collar half-zip windbreaker with bold block panels; satin bomber with sleeve zipper pocket and ribbed hem; cropped athletic track top with contrasting stripe and wide-leg trousers; cropped leather jacket over plaid short club skirt. Row 3: narrow strap slip dress layered over pale short sleeve tee; collared rugby shirt with broad horizontal stripe; lightweight snap-front coach jacket with angled pockets; short-sleeved bowling shirt, twin vertical contrast panels. Late-90s independent record-shop fashion.
+
+</details>
+
+<details>
+<summary>Vale & Row garments</summary>
+
+Use case: illustration-story. Deliver one production garment sample atlas for Rising Tides: Syndicate, a 1998 industrial harbor noir game. Landscape page in exactly FOUR COLUMNS by THREE ROWS, 12 different isolated garments in invisible equal cells, each optically centered at the mathematical cell center, consistent 12 percent empty margin within each cell. Straight-on fashion trade-catalog woodcuts of EMPTY clothes in natural three-dimensional folds, cropped to the defining garment or ensemble, no mannequin, heads or bodies. Bold controlled thick black contour, carved paper-white reverse cuts, graphite shadows, a few touches of deep crimson thread. Strictly neutral paper white (#eeedef) background, consistent across the whole sheet, no vignette. Each silhouette distinct and legible when reduced to 44px. Hand-printed 1990s supply catalog, expertly drawn restrained hatching, high contrast, no labels, words, numbers, boxes, borders, grids, props or extra art. No other ink colors, no gold or teal. Layout left-to-right then top-to-bottom EXACTLY:
+Row 1: single-breasted business jacket with narrow tie and folded square; double storm flap trench coat belted at the waist; soft unstructured blazer over a rollneck; broad peak-lapel double-breasted six-button suit jacket. Row 2: formal dinner jacket with satin shawl collar and bow tie; high collar cashmere overcoat with fringed scarf; belted wrap dress with diagonal overlap; fitted skirt suit with small tailored jacket and pencil skirt. Row 3: elegant sleeveless full-length satin dress with draped shoulder wrap; short-sleeved fine knit polo with three-button placket; fitted waistcoat with tiny curved silver pocket chain over shirt sleeves; roomy single-breasted car coat and folded check scarf. Court tailor's beautifully economical cut-block illustrations.
+
+</details>
+
+<details>
+<summary>Clothier mastheads</summary>
+
+Use case: illustration-story. A production artwork sheet of THREE separate horizontal landscape illustrations, stacked vertically, each the FULL WIDTH and exactly one third of a square image. Invisible horizontal cuts at 1/3 and 2/3, no borders or gutters. These are three independent boutique mastheads for an original Vesper Bay harbor noir game set in 1998. Match a hand-cut paperback jacket illustration, clear paper-white highlights and deeply graphic graphite shapes, selectively overprinted pure crimson red, subtle analog offset texture, dark backgrounds. Same master illustrator, distinct businesses. Top band: industrial garment repair shop, dramatic close-up side view of the cast-iron head and presser foot of a vintage black sewing machine, a crimson length of thread on heavy folded denim and a stitched seam. Middle band: cropped leather jacket sleeve, chrome record player tonearm and single black vinyl record with a solid crimson center beside a clothes rack in a 1998 independent after-hours record & streetwear shop. Bottom band: a tailor's heavy open silver shears over folded charcoal pinstripe cloth, chalk pattern lines and loose tailor's measuring tape, light paper pattern underneath. Each scene concentrates the main object in the central or right two thirds of its panel, quieter near the far left. Full bleed, handsome severe shapes, plausible machinery and fabric. No letters, numbers, labels, panels inside the strips or typography. No gold, yellow, brown, teal or green.
+
+</details>
+
+<details>
+<summary>Retail, service and activity signs</summary>
+
+A clean black-and-white municipal wayfinding symbol proof, exactly FOUR columns x FIVE rows. Portrait sheet. Jet BLACK solid vector-like pictograms on a pure opaque WHITE sheet. All interior voids have broad white negative space. No shades of gray or decorative elements; no texture, halftones, printing imperfections, labels, numbers, letters, grid lines or boxes. This is an optical master for 18px game menu icons, stout solid shapes, centered uniformly, at least 15 percent clear white margin each side in every equal cell. Row ONE (left to right): thick wire clothes hanger with a visible hook; upright fork and table knife side by side; one open door in its doorway; raffle ticket stub with a large white star cut out. Row TWO: front face of metro train with white windshields; anchor; side profile helicopter with rotor; small black-and-white checkered flag waving on pole, bold big checks. Row THREE: heavy crane pulley hook; chunky 1990s mechanical cash register; side silhouette taxi with a roof light; side silhouette tow truck with boom. Row FOUR: sealed cardboard parcel; lighthouse with a few strong light rays; vinyl record with center hole; doctor's bag with white cross. Row FIVE: angular S emblem made of two overlapping stitched strips; split vinyl disc with a big white lightning bolt cutout; elegant dressmaker shears open in V position, bold round finger loops; blacksmith anvil with a simple four-point sparkle. All exactly ONE symbol per grid cell, all solid black on a solid white background. Original municipal pictograms, flawless precise cuts. No branding wordmarks.
+
+</details>
+
+<details>
+<summary>Wildlife, squall, ferry and witness marks</summary>
+
+Make a clean original four-symbol municipal wayfinding proof for a late-1990s harbor city's game interface. Exactly TWO columns x TWO rows in a square image. Four separate jet-black solid pictograms on one pure opaque white background. Center each in its own equal square quadrant with generous identical white margins. No borders, gridlines, color, text, small detailing, shadows or texture. Broad white cutouts and compact bold optical silhouettes legible at 18 pixels. Upper left: the single track of an animal's paw, one broad central pad and four toe pads. Upper right: one squall cloud with two diagonal slashes of falling rain visibly separated below. Lower left: a squat side view of a small passenger harbor ferry, with its cabin and one big white window, blunt bow and one short wave below. Lower right: a public street payphone handset beside two short radiating signal arcs for a witness reporting to dispatch. One distinct, unapologetically simple black sign in each quadrant, consistent stroke weight, broad white gaps. Fill each about sixty percent of its own square. No labels, letters or digits.
+
+</details>
+
+<details>
+<summary>City counters and activities</summary>
+
+Use case: illustration-story. Production sheet of EIGHT separate wide-format illustrated vignettes for a 1998 industrial harbor game, on a PORTRAIT 1:1.15 or square canvas, exactly TWO equal COLUMNS and FOUR equal ROWS. Each cell is a complete 2:1 landscape composition, crop cleanly, full bleed, straight joins, no grid lines, absolutely no text or characters. Highly art-directed economic woodcut: graphite-black, paper white, gray, one restrained deep crimson accent. Vintage crime paperback shadow design, moderate hatching, individual objects large and recognizable, good print craft. Row 1 left: illuminated transom of a rain-dark downtown nightclub entrance seen from the sidewalk; row 1 right: dispatcher desk with a red corded telephone, dispatch slips and a keyring. Row 2 left: period diner counter, chrome trim, heavy ceramic coffee cup, order spike and a folded receipt; row 2 right: a cast-iron bench vise and a closed black equipment case on a workshop counter, red blank inventory tag. Row 3 left: a vintage mechanical lottery draw drum with white numbered-looking but UNLETTERED balls above a ticket stub; row 3 right: a coastal travel postcard of Saltwind Cay, slender striped lighthouse, palm, curving beach and a small ferry moored offshore; crimson sun. Row 4 left: two 1990s street racing coupes head-on at a waterfront start line at night, graphic red taillight reflections; row 4 right: a strong straight steel cargo gantry hook and hanging block above pier rails and stacked cargo. Each illustration individually composed with the clear principal object in its middle. Include no lettering, digits, captions, borders or logos. Absolutely no teal, gold, brown or extra spot colors.
+
+</details>
+
+<details>
+<summary>Restaurant menu cuts, first sheet</summary>
+
+Use case: illustration-story. Create one production sprite atlas of distinct food illustrations for a 1998 working harbor game. Printed diner menu cuts: confidently drawn three-quarter still lifes, individual realistic dishes in clear thick black contours, screenprinted graphite hatching and paper-white highlights, small selective crimson touches (a cup rim, wrapper, jam or inking). Neutral pale gray-white paper (#eeedef) everywhere, no other ink colors; no gold, teal, tan or green. An invisible equal grid with one centered dish per cell and plenty of empty margin between items; every complete plate contained within its given cell. No shadows beyond the object, no panels, labels, captions, words, or decorations. Clean concise craft, appetizing and readable when reduced. Exactly FIVE COLUMNS with the ordered rows below, one dish at each intersection. FOUR ROWS, landscape 5:4 sheet. Row 1 (diner), left to right: cup of chunky fish chowder and slice of bread; roast chicken on mashed potato with greens; breakfast plate of two fried eggs, sausage, potato and toast; deep slice of apple pie with cream; stout enamel mug of black coffee. Row 2 (fish market): paper pot of sliced pear and apples; fish sandwich with slaw and lemon in paper; single grilled fish fillet with green vegetables and small potatoes; battered fish and chips in a paper tray; takeaway paper cup of hot tea with a lemon wheel. Row 3 (neighborhood kitchen): a small bowl of lentil and tomato soup; rice bowl topped with market vegetables and beans; split jacket potato loaded with cheese and beans; shallow ramekin of apple crumble with cream; stout ceramic cup of mint tea with a mint sprig. Row 4 (noodle bar): small soup bowl of distinct tofu cubes with greens; large chicken noodle bowl with chopsticks; divided takeout carton with crispy chicken, fried rice and spring rolls; one domed sesame bun on wax paper; small handleless porcelain jasmine teacup. Exact 20 engravings, evenly centered in 5 columns x 4 rows, different objects and varying silhouettes.
+
+</details>
+
+<details>
+<summary>Restaurant menu cuts, second sheet</summary>
+
+Use case: illustration-story. Create one production sprite atlas of distinct food illustrations for a 1998 working harbor game. Printed diner menu cuts: confidently drawn three-quarter still lifes, individual realistic dishes in clear thick black contours, screenprinted graphite hatching and paper-white highlights, small selective crimson touches (a cup rim, wrapper, jam or inking). Neutral pale gray-white paper (#eeedef) everywhere, no other ink colors; no gold, teal, tan or green. An invisible equal grid with one centered dish per cell and plenty of empty margin between items; every complete plate contained within its given cell. No shadows beyond the object, no panels, labels, captions, words, or decorations. Clean concise craft, appetizing and readable when reduced. Exactly FIVE COLUMNS with the ordered rows below, one dish at each intersection. THREE ROWS, landscape 5:3 sheet. Row 1 (theater foyer), left to right: handled cup of smooth tomato soup with basil; folded savory cheese pastry in a paper sleeve; roast chicken and lettuce in a bread roll; theater snack box with small bag of popcorn, a pastry and caramel slice; low burgundy china cup of cocoa with foamy milk. Row 2 (freight canteen): short bowl of white bean soup and cabbage; three-section steel tray of chicken stew, rice and pickle; plate of sausages with egg, chips and beans; compact baker’s oat square on folded greaseproof paper; steel thermos and small cap cup of black coffee. Row 3 (union taproom): rustic enamel bowl with barley and sliced mushroom soup; flat bread and cheese board with apple and pickles; individual round beef pot pie with a pastry lid and a scoop of mash; slice of bread-and-butter pudding with raisins and custard; tall glass of homemade ginger beer with citrus peel. Exact 15 engravings in mathematical 5 by 3 grid, subjects large, separated and legible, each composition a unique plate.
+
+</details>
+
+<details>
+<summary>Baylink and Saltwind Cay</summary>
+
+Use case: illustration-story. A square sheet of four impeccably composed scenes for the original Vesper Bay 1998 harbor noir game: a TWO by TWO grid with no borders, no gutters and no text. Independent vignettes will be cropped for transport badges, atlas and holiday keepsakes. Strict ink palette of neutral graphite, neutral paper white, soft gray and a single deep crimson spot color. Match the game's grainy relief-printed paperback cover: big expressive shadow masses, strong foreshortening and carved edge highlights, limited etched detail. Top LEFT: a front three-quarter portrait of a 1990s elevated metro train emerging around a curve on dark steel girders above a brick harbor street, a tiny red signal. Top RIGHT: the rocky foot of a striped coastal lighthouse, seen dramatically from below, lonely gulls and a brilliant white sky with tiny crimson pennant, coastal postcard. Bottom LEFT: shallow glassy tide pools on a dark rocky shore, low-angle sweeping perspective, one small crimson starfish in foreground and a distant sand bar. Bottom RIGHT: a crimson disk of setting sun on a coastal horizon, palm fronds and the outbound ferry in silhouette, broad reflected light across dark water. Each of the four cells a complete consistently scaled illustration, no cell bleeds imagery across its neighbor, principal subject easy to identify at 60 px. No letters, numbers, banners, captions, or logos. No teal, cyan, yellow, gold, brown or green.
+
+</details>
+
+## Player interface coverage
+
+Source review against main at `73ab159`. The screen router exposes the title, game HUD, pause, atlas, field guide, settings, performance, campaign, radio, armory, cabinet, businesses, equipment store, clothing, venue directory, restaurant, lottery and workshop. The arsenal overlay has its own entry point. The review also covered the Boardwalk title variant, boot error, touch controls, notifications and dialogue, transit and activity overlays, delivery and industrial instruments, encounter and pursuit readouts, Rampage map marks, and cover guidance.
+
+The radio retains each station's illustrated sleeve. The cabinet uses the street locker's item renders and equipment category signs. Bell Auto shares its service mark across the title of its ledger, the pause menu and both map scales. The named finish selection changes the vehicle model in the inspection bay. The contract sign follows Rampage between the offer, live HUD and map. The cover indicator shares its mark with the touch control, and the Ferris wheel identifies the seaside visit.
+
+Built-in ImageGen supplied the appended row of `public/interface/display/city-signs.webp` and the `bell-auto.webp`, `contract-broadside.webp` and `palace-pier.webp` plates in `public/interface/display/menus/`. Verification covered source integration and production images. In-game rendering was not observed.
+
+<details>
+<summary>Service and activity marks</summary>
+
+A square optical proof for 4 stark wayfinding icons. Two equal columns, two equal rows. Solid black shapes centered on opaque pure white, broad white counters, generous uniform 17% padding in each square. Top left mechanical service bell crossed with a single spanner, distinctive maker's mark. Top right a simple angular skull with two eye cutouts and three teeth, no jaw, graphic arcade contract emblem. Bottom left a crouched human silhouette next to a short solid upright rectangular barrier, unarmed, side view, an accessible shelter symbol. Bottom right a Ferris wheel with six gondolas and a sturdy triangular stand, clear silhouette. Each distinct and optically legible at 18px, bold and simple, no hairlines. No colors, text, border, frames, shadows or texture.
+
+</details>
+
+<details>
+<summary>Garage and arcade print plates</summary>
+
+A square production sheet of exactly TWO full-width panoramic press illustrations, stacked edge to edge, each occupies exactly half the sheet. Original Vesper Bay game, 1998 American port noir. Neutral graphite, neutral paper-white and just a small crimson spot ink. Top panorama: inside a neighborhood motor garage, a period square sedan on a shop lift, chrome tool trolley and hand tools in foreground, sparse dark space at left for live typography, light from side windows on the right. Bottom panorama: a torn black-and-crimson screen-printed underground arcade contract broadside, part of a stark white skull stencil on right, stapled tickets, empty paper edges and halftone on left. Both confident hand-cut engraving with restrained fine hatching, filmic silhouettes, no letters, no numbers, no signs, no typography, no frames, no other colors. Both independently cropped as menu headers.
+
+</details>
+
+<details>
+<summary>Palace Pier welcome art</summary>
+
+Full-bleed 16:9 illustrated title-screen art for Palace Boardwalk, Saltmere, 1998. View walking along a weathered wooden pleasure pier in an American port. On the RIGHT two-thirds, a large elegant Ferris wheel and a low striped carousel pavilion above the water, rows of arcade windows and practical lamps leading the eye into the distance. LEFT third quiet dark timber structures in shadow, room for live title and menu. Rich graphic noir lithograph, hand-inked sharply cut planes, believable perspective, fine engraved textures, reflective water, evocative seaside evening. Palette solely neutral graphite, paper-white highlights and restrained deep crimson lamps and canopy stripes. No letters, no text, no lettering or logos, no border, no theme park castle. Period paperback production illustration.
+
+</details>
+
+<details>
+<summary>Evening Register, Union Taproom and Vesper Telecom mastheads</summary>
+
+A square production art sheet consisting of THREE very wide separate panoramic illustrations stacked vertically, each fills exactly one third of the canvas, clean horizontal cuts, no gutters. Original 1998 working harbor noir newspaper engravings. Top third: late-1990s secondhand boxy sedan in profile beside a newspaper vendor's rack, garage rooftops and port cranes in distance, chromium and halftone shadows, editorial woodcut on WHITE paper; no words anywhere. Middle third: a dim workingman's back room pool hall, strong pendant light over the billiard table, striped eight ball and crossed cues in foreground, full bleed graphite/dark with crimson felt. Bottom third: a 1990s chunky belt pager lying on a telephone technician's desk next to a coiled cord and folded service map, blank display, dramatic charcoal shadows. Strong cut-paper forms, finely engraved hatch, restricted solely to neutral graphite, neutral white and selective crimson. No borders, typography, numbers or logos. Each vignette independently usable in shallow menu headers.
+
+</details>
+
+<details>
+<summary>Motor trade, eight-ball, pager and public service signs</summary>
+
+Original municipal wayfinding proofs for a 1998 dock city videogame. Exactly FOUR columns by TWO rows, landscape, strictly opaque white background, centered black silhouette on each imaginary equal square with ample white margins and broad white cutouts. Top row left to right: folded newspaper with small sedan silhouette on its front page (motor classifieds); bold round eight ball with white central circle containing a bold black 8; a folded paper automobile title with an ignition key; mechanic inspection clipboard with a large checkmark. Bottom row left to right: chunky horizontal belt pager with small white display and two buttons; traffic citation ticket with a large punched hole and three lines; rotating emergency beacon with two rays each side; front of a sedan with a large license plate rectangle underneath. Flat black shapes only, readable at 18 px, 1 symbol per cell, no borders, gridlines, text or letters, no shading or texture.
+
+</details>
+
+<details>
+<summary>Survey signs for the atlas, pause map, minimap and navigation slip</summary>
+
+The built-in ImageGen master supplies the masks in `public/interface/display/survey-signs.webp`. The right-turn sign mirrors the left-turn stamp. The atlas uses the existing chart illustration, paper stock, and charcoal and selected button plates.
+
+Production asset, original Rising Tides: Syndicate, a 1998 port city's printed survey office and road-sign vocabulary. Deliver ONE typesetter's sheet of exactly twelve distinct bold black pictograms on unbroken solid white paper, landscape 4:3, precise 4-column by 3-row grid. Invisible equal square cells, every symbol optically centered in its cell with a clear white margin. No lettering, numerals, grids, borders, scenery, shadows, tile backgrounds, color or texture. Big, simple black silhouettes, occasional white cutouts, the notched geometry of a hand-cut municipal sign. Readable at 16px. Row one from left: a single road direction arrow coming from bottom and TURNING LEFT at ninety degrees, pointing left; a single broad straight-ahead arrow pointing UP; a U-TURN arrow arching around at the top with downward arrowhead at left; a broken side lane joining a straight main arrow diagonally, for returning to route. Row two from left: locator reticle with a big central dot and four cut index marks; a bent map itinerary joining a circular start and flag finish; a map legend card with three solid geometric swatches followed by horizontal ink lines; a classic four-point survey compass rose, upper needle tall. Row three from left: a small pilot boat seen vertically from above, pointed bow toward top; a helicopter seen vertically from above, nose upward, narrow tail downward, clearly visible rotor; a single vintage search magnifier at a slight angle; a checkered finish flag on its pole. The left turn, forward and U-turn must be unmistakable at a glance. Every motif isolated, consistent visual weight across the sheet. Pure black print on pure white for extracting masks.
+
+</details>

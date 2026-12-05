@@ -1,4 +1,5 @@
 import type { VehicleDefinition } from './vehicle-types';
+import type { VehicleBuild } from './workshop';
 
 /** Stable 32-bit FNV-1a hash. Street variety must never consume the simulation's RNG. */
 export function stableHash(text: string): number {
@@ -10,6 +11,18 @@ export function stableHash(text: string): number {
 /** Ambient street cars, as opposed to authored mission, player and service vehicles. */
 const AMBIENT_ID = /^(traffic|city-parked)-\d+$/;
 export function isAmbientVehicle(id: string): boolean { return AMBIENT_ID.test(id); }
+
+/** An Evening Register car carries its street-trim seed in its identity until it is bought. */
+const CLASSIFIED_ID = /^classified-([0-9a-f]{8})$/;
+export function classifiedSeed(id: string): number | undefined {
+  const match = CLASSIFIED_ID.exec(id);
+  return match ? parseInt(match[1], 16) >>> 0 : undefined;
+}
+
+/** Registration changes ownership identity, not the street car's original physical details. */
+export function vehicleAppearanceSeed(car: { id: string; workshop?: VehicleBuild }): number | undefined {
+  return car.workshop?.appearanceSeed ?? (isAmbientVehicle(car.id) ? stableHash(car.id) : classifiedSeed(car.id));
+}
 
 // Period street paints. Teal and gold are deliberately absent.
 const EVERYDAY = [

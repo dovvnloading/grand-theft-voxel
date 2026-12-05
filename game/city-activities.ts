@@ -1,10 +1,13 @@
+import { DISTRICT_SHIFTS } from './regions/shifts';
+import type { RegionId } from './regions/atlas';
+import { REGIONS } from './regions/world';
 import { CITY_LANDMARKS, type CityDistrictId } from './city-content';
 import type { Vec2 } from './core/types';
 
 export type CityContractKind = 'courier' | 'taxi' | 'circuit' | 'salvage';
 export interface CityStop { position: Vec2; label: string; onFoot?: boolean }
 export interface CityContract {
-  id: string; title: string; kind: CityContractKind; districtId: CityDistrictId;
+  id: string; title: string; kind: CityContractKind; districtId: CityDistrictId | RegionId;
   contact: string; description: string; start: Vec2; stops: readonly CityStop[];
   timeLimit: number; payout: number; bonus: number; bonusRule: 'clean' | 'fast';
 }
@@ -121,7 +124,9 @@ export const CITY_FINDS: readonly CityFind[] = [
 ];
 
 export const CITY_JOB_LIMIT = 1000;
-export const cityContract = (id: string | null | undefined): CityContract | undefined => CITY_CONTRACTS.find(contract => contract.id === id);
+export const ALL_CONTRACTS = [...CITY_CONTRACTS,...DISTRICT_SHIFTS];
+export function contractsForStage(stage:number):readonly CityContract[]{return stage>0?ALL_CONTRACTS.filter(job=>REGIONS.findIndex(r=>r.id===job.districtId)<stage):CITY_CONTRACTS;}
+export const cityContract = (id: string | null | undefined): CityContract | undefined => ALL_CONTRACTS.find(contract => contract.id === id);
 
 /** The curbside position of the person who signs out the work. */
 export function cityContactPoint(job: CityContract): Vec2 {

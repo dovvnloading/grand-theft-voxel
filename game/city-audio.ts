@@ -1,5 +1,7 @@
 import { CITY_SFX as CITY_RECORDINGS } from './city-sfx-manifest';
-const CITY_SFX = { ...CITY_RECORDINGS, 'amb-bellwether': { files:['amb-bellwether'], loop:true, duration:24, channels:2 } } as const;
+import { lowerCounty, regionAt, crossingAt, nearestLane } from './regions/world';
+const REGIONAL_BEDS={ 'regional-mill':{files:['regional-mill'],loop:true,duration:5,channels:2},'regional-pump':{files:['regional-pump'],loop:true,duration:5,channels:2},'regional-ice':{files:['regional-ice'],loop:true,duration:5,channels:2},'regional-rail':{files:['regional-rail'],loop:true,duration:5,channels:2} } as const;
+const CITY_SFX = { ...CITY_RECORDINGS,...REGIONAL_BEDS, 'amb-bellwether': { files:['amb-bellwether'], loop:true, duration:24, channels:2 } } as const;
 type CitySfxId=keyof typeof CITY_SFX;
 import { COUNTY, COUNTY_EDGE, EAST_BANK, countySurface } from './bellwether';
 import { CITY_LANDMARKS, districtAt, type CityDistrictId } from './city-content';
@@ -51,6 +53,7 @@ export interface CityAudioFrame {
   vehicleFire?: Vec2 & { intensity: number };
   rain: number; wind: number; wet: number;
   snowCover?: number;
+  storm?: number; blizzard?: number; gust?: number;
   pursuit: 'clear' | 'alert' | 'pursuit' | 'searching' | 'cooldown';
   patrol?: Vec2; traffic: readonly TrafficSample[];
   station?: RadioStationId; radioOn: boolean; speaking: boolean;
@@ -250,6 +253,8 @@ const BRIDGE_JOINTS = [COUNTY_EDGE, EAST_BANK].map(x => ({
 /** Recorded footsteps follow the real map: roadway, kerb and plaza, two
  * metal yards and the Highwater garden paths. */
 export function surfaceAt(p: Vec2): Surface {
+  const region=regionAt(p);if(region){const lane=nearestLane(p,region.roads);return lane.road&&lane.distance<=lane.road.width/2 ? lane.road.surface==='gravel'?'gravel':'asphalt':region.id==='upper'?'gravel':'concrete';}
+  if(crossingAt(p))return 'metal';
   if (p.x>COUNTY_EDGE) return p.x<EAST_BANK?'metal':countySurface(p)==='paved'?'asphalt':'gravel';
   if (METAL.some(at => near(p, at, 24))) return 'metal';
   if (GRAVEL.some(at => near(p, at, 28))) return 'gravel';
@@ -478,15 +483,17 @@ export class CitySoundBank {
     this.playBusker(this.musicMuted || frame.dialogueBusy || frame.speaking ? undefined : frame.musician, p, now);
 
     const rain = clamp(frame.rain, 0, 1), wind = clamp(frame.wind, 0, 1);
+    const severe = clamp(frame.storm ?? 0, 0, 1), gust = clamp(frame.gust ?? .5, 0, 1);
     const storm = clamp((rain - .61) / .35, 0, 1);
     if (storm > .02) this.want('wx-rain-heavy');
     const stormMix = this.ready('wx-rain-heavy') ? storm : 0;
     this.loop('street-rain', 'wx-street-rain', this.exterior, rain > .04 ? rain * .62 * (1 - stormMix) : 0);
-    this.loop('heavy-rain', 'wx-rain-heavy', this.exterior, stormMix * .70, 1, 0, .7);
+    this.loop('heavy-rain', 'wx-rain-heavy', this.exterior, stormMix * (.70 + severe * gust * .10), 1, (gust - .5) * severe * .24, .7);
     this.loop('windshield-rain', 'wx-windshield-rain', this.buses.vehicle, inside && rain > .04 ? rain * .5 : 0);
-    if (inside && rain > .2 && now >= this.nextWiper && this.want('car-wiper-pass')) {
-      this.shot('car-wiper-pass', this.buses.vehicle, .16 + rain * .1);
-      this.nextWiper = now + 2.7 - rain * 1.2;
+    const windshield = Math.max(rain, (frame.blizzard ?? 0) * .65);
+    if (inside && windshield > .2 && now >= this.nextWiper && this.want('car-wiper-pass')) {
+      this.shot('car-wiper-pass', this.buses.vehicle, .16 + windshield * .1);
+      this.nextWiper = now + 2.7 - windshield * 1.2 - severe * .45;
     }
     if (districtAt(p.x, p.z)?.id === 'breakwater' && wind > .35 && now >= this.nextGust) {
       if (this.nextGust && this.want('wx-dock-gust')) this.shot('wx-dock-gust', this.exterior, .22 + wind * .2, { pan: (this.random() - .5) * 1.2 });
@@ -743,11 +750,14 @@ export class CitySoundBank {
       this.bedCandidateTime += dt;
       if (!this.bed || this.bedCandidateTime > .8) this.bed = here;
     } else this.bedCandidate = undefined;
-    const rural=clamp((p.x-COUNTY_EDGE)/(EAST_BANK-COUNTY_EDGE),0,1);
+    const region=regionAt(p);
+    const rural=region?.id==='upper'?1:lowerCounty(p)?clamp((p.x-COUNTY_EDGE)/(EAST_BANK-COUNTY_EDGE),0,1):0;
+    const sources=[['regional-mill',431,-956,86],['regional-pump',1025,-1364,52],['regional-ice',1822,348,62],['regional-rail',868,-2002,92]] as const;
+    for(const [id,x,z,reach] of sources){const at={x,z};this.loop('emitter:'+id,id,this.exterior,.58*falloff(Math.hypot(p.x-x,p.z-z),reach),1,panFor(at,p),.48);}
     this.loop('county-fields','amb-bellwether',this.exterior,rural*.54,1,0,.65);
     const memorial = this.bed === 'low-ward' ? .6 + .4 * clamp(Math.hypot(p.x + 200, p.z + 255) / 45, 0, 1) : 1;
     for (const [district, bed] of Object.entries(BEDS) as [CityDistrictId, { id: CitySfxId; level: number }][]) {
-      this.loop('bed:' + district, bed.id, this.exterior, district === this.bed ? bed.level * memorial * (1-rural) : 0, 1, 0, .55);
+      this.loop('bed:' + district, bed.id, this.exterior, district === this.bed ? bed.level * memorial * (region?0:1-rural) : 0, 1, 0, .55);
     }
   }
 
@@ -897,6 +907,7 @@ export class CitySoundBank {
       panner.connect(destination);
       voice = { gain, pan: panner, idle: 0 };
       this.loops.set(key, voice);
+      if(import.meta.env?.DEV && (key.startsWith('emitter:regional-')||key.startsWith('traffic-idle:')))void import('../scripts/regional-review/mix').then(m=>m.observeRegionalMix(this.context,key,gain));
     }
     if (audible && !voice.source && this.want(id)) {
       const buffer = this.pick(id)!;

@@ -1,6 +1,8 @@
+import { routeAcrossRegion } from './regions/routes';
 import { COUNTY_EDGE, countyRoute, pt } from './bellwether';
 import { WORLD } from './world';
 import { sidewalkFixtures } from './sidewalk-fixtures';
+import { brokenStreetPropIds, streetDamageWorldMetadata, type StreetDamageState } from './street-damage';
 import type { Collider, Vec2, WorldDefinition } from './core/types';
 
 const distance = (a: Vec2, b: Vec2) => Math.hypot(a.x - b.x, a.z - b.z);
@@ -16,9 +18,46 @@ export interface WorldCollisionIndex {
 }
 const collisionIndexes = new WeakMap<WorldDefinition, WorldCollisionIndex>();
 const immutableWorlds = new WeakSet<WorldDefinition>();
+const liveCollisionIndexes = new WeakMap<WorldDefinition, { base: WorldCollisionIndex; state: StreetDamageState; index: WorldCollisionIndex }>();
 const CELL_SIZE = 64;
 /** Reused by navigation and each simulation tick. Mutable test worlds invalidate it. */
 export function worldCollisionIndex(world: WorldDefinition): WorldCollisionIndex {
+  const base = staticWorldCollisionIndex(world), metadata = streetDamageWorldMetadata(world);
+  if (!metadata) return base;
+  const cached = liveCollisionIndexes.get(world);
+  if (cached?.base === base && cached.state === metadata.state) return cached.index;
+  const state = metadata.state, active = new Map(base.byId);
+  let revision = -1, signatureRevision = -1, signature = '';
+  const refresh = () => {
+    if (revision === state.collisionRevision) return;
+    const broken = brokenStreetPropIds(state);
+    // Retained map and index handles both observe a newly broken piece within
+    // the current collision pass, rather than retaining an invisible wall.
+    active.clear(); for (const [id, box] of base.byId) if (!broken.has(id)) active.set(id, box);
+    revision = state.collisionRevision;
+  };
+  const byId = new Proxy(active, { get(target, key) {
+    refresh(); const value = Reflect.get(target, key, target);
+    return typeof value === 'function' ? value.bind(target) : value;
+  } });
+  const index: WorldCollisionIndex = {
+    get signature() {
+      if (signatureRevision !== state.collisionRevision) {
+        signature = `${base.signature}|street-damage:${state.collisionRevision}`;
+        signatureRevision = state.collisionRevision;
+      }
+      return signature;
+    },
+    byId,
+    query(minX, minZ, maxX, maxZ) {
+      const broken = brokenStreetPropIds(state);
+      return base.query(minX, minZ, maxX, maxZ).filter(box => !broken.has(box.id));
+    },
+  };
+  liveCollisionIndexes.set(world, { base, state, index });
+  return index;
+}
+function staticWorldCollisionIndex(world: WorldDefinition): WorldCollisionIndex {
   const cached = collisionIndexes.get(world);
   if (cached && immutableWorlds.has(world)) return cached;
   const signature = [!!world.streetFixtures, world.bounds.minX, world.bounds.maxX, world.bounds.minZ, world.bounds.maxZ,
@@ -135,7 +174,13 @@ function streetAttachments(p: Vec2, world: WorldDefinition, index: WorldCollisio
   const clearance = endpointClearance(p, world, index);
   if (clearance < .55) return [];
   const candidates = [...world.roads.vertical.map(x => ({ x, z: p.z })), ...world.roads.horizontal.map(z => ({ x: p.x, z }))];
-  return candidates.filter(anchor => clearIndexedRouteSegment(p, anchor, world, index, clearance)).map(anchor => ({ anchor, path: compact([copy(p), anchor]) }));
+  // A point already on a street must join that street, not take a shorter
+  // attachment across the pavement to the next parallel road. Driveways above
+  // retain their authored gates; off-road destinations still find clear access.
+  const containing = candidates.filter(anchor => distance(p, anchor) + clearance <= world.roads.width / 2);
+  return (containing.length ? containing : candidates)
+    .filter(anchor => clearIndexedRouteSegment(p, anchor, world, index, clearance))
+    .map(anchor => ({ anchor, path: compact([copy(p), anchor]) }));
 }
 interface Edge { to: number; path: Vec2[]; cost: number }
 interface StreetGraph { signature: string; nodes: Vec2[]; edges: Edge[][] }
@@ -164,17 +209,33 @@ export function prepareStreetNavigation(world: WorldDefinition): void {
 
 /** Shared cached street graph for map guidance and responding vehicles. */
 export function findStreetRoute(from: Vec2, to: Vec2, world: WorldDefinition): Vec2[] {
+  const regional=routeAcrossRegion(from,to,world,(a,b)=>findCityRoute(a,b,world),(a,b)=>clearRouteSegment(a,b,world));
+  if(regional)return regional;
   if (world.bounds.maxX > COUNTY_EDGE && (from.x > COUNTY_EDGE || to.x > COUNTY_EDGE)) {
     if (from.x > COUNTY_EDGE && to.x > COUNTY_EDGE) return countyRoute(from,to);
     const gateway=pt(560,-320);
     const outward=to.x>COUNTY_EDGE;
-    const city=findStreetRoute(outward?from:to,gateway,WORLD);
+    const city=findCityRoute(outward?from:to,gateway,world);
     if (!city.length) return [];
     const route=[...city,...countyRoute(gateway,outward?to:from).slice(1)];
     return outward?route:route.reverse();
   }
+  return findCityRoute(from,to,world);
+}
+function findCityRoute(from:Vec2,to:Vec2,world:WorldDefinition):Vec2[]{
+  const index=worldCollisionIndex(world);
+  if(index.byId.has('storm-flood-0')){
+    const east=from.x>to.x?from:to,west=east===from?to:from;
+    if(west.x<=430&&east.x>=450&&Math.min(Math.abs(west.z+320),Math.abs(east.z+320))<=12&&Math.max(Math.abs(west.z+320),Math.abs(east.z+320))<=130){
+      const high=[{x:400,z:-400},{x:480,z:-400}];if(east===from)high.reverse();
+      const before=findCityStreetPath(from,high[0],world,index),after=findCityStreetPath(high[1],to,world,index);
+      if(before.length&&after.length&&clearIndexedRouteSegment(high[0],high[1],world,index))return simplify([...before,...after]);
+    }
+  }
+  return findCityStreetPath(from,to,world,index);
+}
+function findCityStreetPath(from:Vec2,to:Vec2,world:WorldDefinition,index:WorldCollisionIndex):Vec2[]{
   if (same(from, to)) return [copy(from)];
-  const index = worldCollisionIndex(world);
   const fromDriveway = drivewayAt(from, world, index), toDriveway = drivewayAt(to, world, index);
   if (fromDriveway && fromDriveway.id === toDriveway?.id) {
     const local = orthogonalPaths(from, to, world, index);

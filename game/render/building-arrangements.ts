@@ -60,7 +60,9 @@ export function buildArrangement(lot: Lot, district: CityDistrictId, layout: Bui
     const eave=base+Math.min(3.2,lot.h*.28);
     lot.part(x,z,width,depth,base,eave,wall[0],wall[1]);
     const profile: RoofProfile=wide?[0,1,-lot.side*.5,0]:[1,0,0,.5];
-    lot.part(x,z,width+.16,depth+.16,eave,eave+Math.min(1.75,annex*.24),roofing[0],roofing[1],profile);
+    // The high edge meets the main building at the party wall.
+    lot.part(x, z, width + (wide ? 0 : .16), depth + (wide ? .16 : 0),
+      eave, eave + Math.min(1.75, annex * .24), ...roofing, profile);
     return;
   }
   const w = lot.w * (fractions[0] === 1 ? 1 : fractions[0] + variation);
@@ -76,11 +78,15 @@ export function buildArrangement(lot: Lot, district: CityDistrictId, layout: Bui
     lot.part(x * lot.w * lot.side, z * lot.d, width * lot.w, depth * lot.d, low * lot.h, high * lot.h, skin[0], skin[1], profile && lot.side < 0 && profile[2] ? [profile[0], profile[1], -profile[2], profile[3], profile[4]] : profile);
   }
   function wing(x: number, z: number, width: number, depth: number, eave: number, ridge: number, profile: RoofProfile = roofline, skin = roofing): void {
+    // A party wall has no overhang into the adjoining range.
+    const sharedEnd = layout === 'twin-gables', sharedSide = layout === 'side-hall';
     solid(x, z, width, depth, podium, eave, wall);
-    solid(x, z, width + .008, depth + .008, eave - .025, eave, industrial ? iron : ivory);
+    solid(x + (sharedSide ? .002 : 0), z, width + (sharedSide ? .004 : .008),
+      depth + (sharedEnd ? 0 : .008), eave - .025, eave, industrial ? iron : ivory);
     const run = Math.min(profile[0] < .99 ? width * lot.w : Infinity, profile[1] < .99 ? depth * lot.d : Infinity);
     const rise = Math.min((ridge-eave)*lot.h, run*(profile === shed ? .28 : .47));
-    solid(x, z, width + .012, depth + .012, eave, eave + rise/lot.h, skin, profile);
+    solid(x + (sharedSide ? .003 : 0), z, width + (sharedSide ? .006 : .012),
+      depth + (sharedEnd ? 0 : .012), eave, eave + rise/lot.h, skin, profile);
   }
   function rotunda(x: number, z: number, width: number, depth: number, low: number, high: number, skin: Surface): void {
     octagonalBand(lot.part,x*lot.w*lot.side,z*lot.d,width*lot.w,low*lot.h,high*lot.h,skin,depth*lot.d);
@@ -101,8 +107,11 @@ export function buildArrangement(lot: Lot, district: CityDistrictId, layout: Bui
       break;
     }
     case 'corner-pavilion': {
-      const x = .25, z = -.28;
-      const radius = Math.min(.35, .34 * lot.d / lot.w), depth = radius * lot.w / lot.d;
+      // Fit the cornice in the side strip before placing the taller rotunda.
+      const x = sideX, z = -.28;
+      const clearance = Math.min(gap * .16, .60 / lot.w);
+      const radius = Math.min((gap - clearance) / 1.065, .35, .34 * lot.d / lot.w);
+      const depth = radius * lot.w / lot.d;
       rotunda(x, z, radius, depth, podium, .74, civic ? ivory : wall);
       rotunda(x, z, radius * 1.065, depth * 1.065, .72, .77, industrial ? iron : ivory);
       rotunda(x, z, radius * .84, depth * .84, .77, .86, industrial ? zinc : glass);
@@ -114,13 +123,17 @@ export function buildArrangement(lot: Lot, district: CityDistrictId, layout: Bui
     case 'side-gallery': {
       const columns = Math.max(3, Math.min(6, Math.round(lot.d / 5)));
       const outer = .5-gap*.13, inner = .5-gap*.98;
+      // Terminate the gallery roof at the service room rather than inside it.
+      const back = -.305, front = .37, middle = (back + front) / 2;
+      const postInset = .16 / lot.d;
       for (const line of [inner, outer]) {
         for (let i = 0; i < columns; i++) {
-          solid(line, -.31 + i*.65/(columns-1), .28/lot.w, .28/lot.d, podium, .40, industrial ? iron : ivory);
+          const z = back + postInset + i * (front - back - 2 * postInset) / (columns - 1);
+          solid(line, z, .28/lot.w, .28/lot.d, podium, .40, industrial ? iron : ivory);
         }
-        solid(line, .015, .33/lot.w, .70, .40, .42, wood);
+        solid(line, middle, .33/lot.w, front - back, .40, .42, wood);
       }
-      solid((inner+outer)/2, .015, outer-inner+.024, .71, .42, .47, industrial ? zinc : roofing, [0,1,-.5,0]);
+      solid((inner+outer)/2, middle, outer-inner+.024, front - back, .42, .47, industrial ? zinc : roofing, [0,1,-.5,0]);
       solid(sideX, -.39, gap*.94, .16, podium, .55, wall);
       solid(sideX, -.39, gap*.96, .17, .55, .58, roofing);
       break;

@@ -45,6 +45,8 @@ export interface TrafficDriverState {
   behavior?: 'cruise' | 'following' | 'yielding' | 'passing' | 'recovering' | 'pursuing' | 'fleeing';
   desiredSpeed?: number;
   blockedBy?: string;
+  controlId?: string;
+  controlReason?: import('./traffic-controls').TrafficControlReason;
 }
 
 export interface TrafficProvocation {

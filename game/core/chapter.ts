@@ -1,3 +1,4 @@
+import { freshFriday } from '../friday-list';
 import { PLACES } from '../people-like-us';
 import { DOCK, newRate } from '../retaliation-rate';
 import { APRON, TEST_DONE, TEST_CAR } from '../siren-test';
@@ -8,6 +9,8 @@ import { M03_ENCOUNTER } from '../m03-content';
 import { createCampaign } from './campaign';
 import { createGame, resetCheckpoint, captureCheckpoint } from './simulation';
 import { createCityState } from './city-life';
+import { freshRegional } from '../regions/chapter';
+import { freshHighWater } from '../high-water';
 import { defaultVehicleModel, vehicleDefinition } from '../vehicle-catalog';
 import type { GameState, VehicleSnapshot, WorldDefinition } from './types';
 
@@ -63,6 +66,7 @@ export function createMercerChapter(world:WorldDefinition):GameState {
   cp.campaignVehicles!.push({id:TEST_CAR,modelId:tuned.id,kind:tuned.kind,x:APRON.x,z:APRON.z,heading:Math.PI/2,color:tuned.spec.color,health:100});
   cp.playerPose={x:PLACES.apron.x+1.3,z:PLACES.apron.z+1.4,vehicleId:null,heading:0};
   resetCheckpoint(s,world);
+  s.friday=freshFriday(true);
   s.safehouse.stage = 'home';
   s.combat.ammo.sidearm.magazine=WEAPONS.sidearm.magazineSize;
   s.combat.ammo.sidearm.reserve=WEAPONS.sidearm.startingReserve;
@@ -86,6 +90,31 @@ export function createCityExplorationState(world: WorldDefinition): GameState {
   const state = createGame(world);
   state.city = createCityState(true);
   state.events = []; state.eventSerial = 0;
+  captureCheckpoint(state, world);
+  return state;
+}
+
+/** An independent seaside visit, using the normal simulation and its own save slot. */
+export function createBoardwalkVisit(world: WorldDefinition): GameState {
+  // Regional saves retain their prerequisite settlements even while story
+  // activity is suspended. These belong only to this independent visit slot.
+  const state = createRetaliationChapter(world);
+  Object.assign(state.retaliation!, { stage: 'done', lane: 'wide', gate: 'south', share: 'wages', handedBack: true });
+  state.rewardLedger.push('m11_pay');
+  state.highWater = { ...freshHighWater(), beat: 'done', answer: 'challenged' };
+  state.city = createCityState(true);
+  state.regional = { ...freshRegional(), beat: 'baird', copies: true, sale: 'shutter', saleStarted: true,
+    denny: 'spared', tenants: 'public' };
+  state.county.announced = true; state.county.visited = true; state.county.east = true;
+  state.lottery.announced = true;
+  state.protagonists.companionRetired = true;
+  Object.assign(state.player, { x: 1806, z: 712, heading: Math.PI, vehicleId: null });
+  const car = state.vehicles.find(vehicle => vehicle.id === 'starter');
+  if (car) {
+    Object.assign(car, { x: 1784, z: 712, heading: 0, driver: null, speed: 0, vx: 0, vz: 0 });
+    Object.assign(car.previous, { x: car.x, z: car.z, heading: car.heading });
+  }
+  state.time = 2280; // Arrive at golden hour; the saved clock continues into evening.
   captureCheckpoint(state, world);
   return state;
 }

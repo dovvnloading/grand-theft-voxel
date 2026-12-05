@@ -1,7 +1,16 @@
 import { HomeArtLibrary } from './safehouse-art';
+import { EmergencyResponseSet } from './emergency-response';
 import { SafehouseFrontage, SafehouseInterior } from './safehouse';
 import { VenueFrontages, VenueInterior } from './venues';
+import { poolPortrait } from './pool-table';
+import type { PoolPresentation, PoolSide } from '../pool-types';
+import { WorkshopFrontage } from './workshop';
+import { applyVehicleWorkshop } from './vehicle-workshop';
+import { VacationIsland } from './vacation-island';
 import { poseHoldupPlayer } from './holdup-reactions';
+import { NoScriptSet, noScriptActorLook, noScriptFloorAt, noScriptHandsBusy,
+  poseNoScriptActor, poseNoScriptOfficer, poseNoScriptPlayer } from './no-script';
+import { isNoScriptActor } from '../no-script';
 import { TEST_CAR, TEST_DONE, SHOP_RETURN, RELAY } from '../siren-test';
 import * as THREE from 'three';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
@@ -11,17 +20,29 @@ import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { FXAAShader } from 'three/addons/shaders/FXAAShader.js';
 import { createCity } from './city';
+import {createStormSites} from './storm-sites';
+import { createActRooms } from './act-v-rooms';
+import { createRecoveryLane } from './recovery-lane';
+import { RegionalStreets } from './regional-streets';
+import { isDecember, isFarShore } from '../regions/finale';
+import { chapterNumber, charterClosingAge, regionalMorning } from '../regions/chapter';
+import { canteenServing } from '../core/county-vehicles';
+import { stageForChapter } from '../regions/world';
+import { playableWorld } from '../bellwether';
 import { cityUniforms } from './city-surfaces';
 import { Atmosphere } from './atmosphere';
 import { streetLighting } from './street-lighting';
 import { CityLighting, frameSun } from './city-lighting';
+import { PracticalLighting } from './practical-lighting';
 import { HorizonOcclusionPass } from './horizon-occlusion';
-import { climateAt, climateLevel, surfaceLevel, windAt, type ClimateFrame } from '../climate';
+import { climateAt, climateLevel, stormGust, surfaceLevel, windAt, type ClimateFrame } from '../climate';
 import { WeatherTracks } from './weather-tracks';
+import { WeatherWakes } from './weather-wakes';
 import { roadWaterDepth } from './weather-surfaces';
 import { createStreetLife } from './street-life';
 import { createAnimals } from './animals';
 import { createActivityMarkers } from './activity-markers';
+import { createCoverGuidance } from './cover-guidance';
 import { createNightProps, nightAppearance, storyCostume } from './night-props';
 import { storyActor } from '../core/people-like-us';
 import { PLACES, SUPPLIER_TRUCK, yardRepairRate } from '../people-like-us';
@@ -30,7 +51,11 @@ import { BED_Y, BED_Z, LE10_FLAT, le10Look } from '../core/long-events/le10-load
 import { sculptureBlocks } from './le10-sculpture';
 import { nightActor } from '../core/night-work';
 import { crimeActor } from '../core/city-crime';
+import { rampageActor } from '../core/rampage';
+import { combatTacticsPose } from '../core/combat-tactics';
 import { crimeAppearance } from './crime-actors';
+import { worldIncidentLook } from './world-incident-actors';
+import { worldIncidentActor, worldIncidentFires } from '../core/world-incidents';
 import { createCrimeProps } from './crime-props';
 import { WeaponEffects } from './weapon-effects';
 import { VehicleLighting, vehicleIgnition } from './vehicle-lighting';
@@ -38,14 +63,32 @@ import { VehicleSuspension } from './vehicle-suspension';
 import { WEAPONS as ARSENAL_WEAPONS } from '../arsenal';
 import { createVehicleMesh, createCharacterMesh, disposeModel, poseCharacter, poseCharacterAction, poseCharacterWeapon, poseVehicle, poseForkCarriage, poseCharacterRiding, setVehicleRiderVisible } from './models';
 import { CrownYardSet } from './m11-yard';
-import { createOutfitCharacter } from './clothing-models';
-import { yardFloorFor } from '../retaliation-rate';
+import { createOutfitCharacter, applyBodyShape } from './clothing-models';
+import { bodyShape } from '../nutrition';
+import { FridayFreight } from './friday-freight';
+import { dispatchOffice, yardEvacuating } from '../dispatch-office';
+import { FRIDAY,drivingFridayLift } from '../friday-list';
 import { activeProtagonist } from '../protagonists';
 import { RareEventSet, rareActor, rareAppearance, dressRareActor, poseRareActor, updateRareActorEquipment } from './rare-events';
+import { HeistStreetSet } from './heist-set';
+import { ClassifiedStreetSet, classifiedSellerLook } from './classifieds-props';
+import { ARMORED_RESPONDER_PREFIX } from '../heist-types';
+import { highActor } from '../core/high-water';
+import { rateOnFootKian, yardFloorFor } from '../retaliation-rate';
 import { StreetRacingSet } from './street-racing';
+import { RampageSet } from './rampages';
+import { createPoliceContainment } from './police-containment';
+import { createIndustrialSet } from './industrial';
+import { industrialActor, industrialOperating, industrialView } from '../core/industrial';
+import { INDUSTRIAL_CRANE } from '../industrial-world';
 import { ViolenceEffects, type BloodIntensity } from './violence-effects';
 import { VehicleEffects } from './vehicle-effects';
+import { StreetDamageEffects } from './street-damage';
 import { HelicopterEffects, poseHelicopter } from './helicopters';
+import { createMarineWaterfront, poseMarineWaterfront, WatercraftEffects, WATERCRAFT_SURFACE_Y } from './watercraft';
+import { poseCharacterHelm, poseCharacterSwimming } from './models';
+import { watercraftProfile } from '../watercraft-roster';
+import { marineWaveHeight } from '../core/watercraft';
 import { ArchiveOverpassDeck } from './archive-overpass';
 import { frameCamera, groundViewBounds, streetCameraDepth } from './camera';
 import { COUNTY, COUNTY_EDGE, countyOpen, openCountyWorld } from '../bellwether';
@@ -54,7 +97,7 @@ import { WORLD } from '../world';
 import { CAMPAIGN_CONTACTS } from '../campaign-content';
 import { M03_ENCOUNTER } from '../m03-content';
 import { resolveVehicleModel } from '../vehicle-catalog';
-import { isAmbientVehicle, stableHash } from '../vehicle-paint';
+import { vehicleAppearanceSeed } from '../vehicle-paint';
 import { countyBedLoad } from '../county-businesses';
 import { WEAPONS, weaponDefinition } from '../weapon-catalog';
 import { isDetailedWeapon, WeaponPresentation } from './weapon-presentation';
@@ -62,8 +105,12 @@ import type { GameEvent, GameState, GameInput, NpcState, Vec2, VehicleState } fr
 import { MARR_CAR } from '../m05-content';
 import { activePosition } from '../core/simulation';
 import { harvesterIntake } from '../core/farm-machinery';
+import { railRidePose, railTrain } from '../core/rail-transit';
+import { nearestTransitDistance, sampleTransitPose, TRANSIT_RAIL_HEIGHT } from '../rail-transit';
+import { TrainFleet } from './trains';
+import { TrafficControlSet } from './traffic-controls';
 
-interface Pose { x: number; z: number; heading: number; altitude?: number }
+interface Pose { x: number; z: number; heading: number; altitude?: number; pitch?: number; roll?: number }
 interface Particle { position: THREE.Vector3; velocity: THREE.Vector3; life: number; maxLife: number; size: number; color: THREE.Color }
 interface EncounterView {
   group: THREE.Group; body: THREE.Group; status: THREE.Group;
@@ -74,6 +121,9 @@ interface EncounterView {
   warning: THREE.Mesh<THREE.RingGeometry, THREE.MeshBasicMaterial>;
   indicator: THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>;
   gait: number; maxHealth: number;
+  partnerLook?: string;
+  partnerRing?: THREE.Mesh<THREE.RingGeometry, THREE.MeshBasicMaterial>;
+  partnerAid?: THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>;
   nightId?: string;
   aftermath?: {elapsed: number; materials: THREE.Material[]};
 }
@@ -150,6 +200,14 @@ function sightDistance(x: number, z: number, dx: number, dz: number, limit: numb
   return closest;
 }
 
+/** Shop-fire patches draw with the combat fire voxels; they never enter the simulation's hazard list. */
+function withIncidentFires(state: GameState): GameState {
+  const fires = worldIncidentFires(state);
+  if (!fires.length) return state;
+  return { ...state, combat: { ...state.combat, hazards: [...state.combat.hazards, ...fires.map(fire => ({ id: -1 - fire.seed, weapon: 'extinguisher' as const,
+    kind: 'fire' as const, x: fire.x, z: fire.z, radius: .7 + fire.heat * 1.5, remaining: 5, tickTimer: 0 }))] } };
+}
+
 export class GameRenderer {
   readonly scene = new THREE.Scene();
   readonly camera = new THREE.OrthographicCamera();
@@ -161,6 +219,7 @@ export class GameRenderer {
   bloodIntensity: BloodIntensity = 'full';
   quality: 'high' | 'low' = 'high';
   zoom = 1;
+  private regionalStreets: RegionalStreets;
   private city: ReturnType<typeof createCity>;
   private county?: ReturnType<typeof createBellwether>;
   private overpass = new ArchiveOverpassDeck();
@@ -168,10 +227,13 @@ export class GameRenderer {
   private homeFrontage: SafehouseFrontage;
   private homeInterior?: SafehouseInterior;
   private venueFrontages: VenueFrontages;
+  private workshopFrontage: WorkshopFrontage;
   private venueInterior?: VenueInterior;
+  private vacationIsland?: VacationIsland;
   private actors = new Map<string, THREE.Group>();
   private previous = new Map<string, Pose>();
   private yardSet?: CrownYardSet;
+  private fridayFreight?:FridayFreight;
   private mara = createOutfitCharacter('mara');
   private maraOutfit = 'original';
   private kian?: THREE.Group;
@@ -184,6 +246,8 @@ export class GameRenderer {
   private playerStride = 0;
   private playerGait = 0;
   private weaponPresentation = new WeaponPresentation();
+  private pendingPresentationEvents: ({ kind: 'combat'; event: GameEvent }
+    | { kind: 'street'; event: GameEvent; inVehicle: boolean })[] = [];
   private focus = new THREE.Vector3(-8, 0, 20);
   private desiredFocus = new THREE.Vector3();
   private projected = new THREE.Vector3();
@@ -199,30 +263,48 @@ export class GameRenderer {
   private grading: ShaderPass;
   private occlusion: HorizonOcclusionPass;
   private lighting: CityLighting;
-  private streetLamp = new THREE.SpotLight(0xffd096, 0, 24, 1.17, .60, 2);
+  private practicalLighting: PracticalLighting;
   private antialias: ShaderPass;
   private atmosphere: Atmosphere;
   private readonly surfaceUniforms = cityUniforms();
   private readonly tracks = new WeatherTracks(this.surfaceUniforms);
+  private readonly weatherWakes = new WeatherWakes(this.surfaceUniforms);
   private readonly reflectedRay = new THREE.Vector4();
   private strikeArc: THREE.Mesh<THREE.RingGeometry, THREE.MeshBasicMaterial>;
   private vehicleLighting: VehicleLighting;
   private helicopterEffects: HelicopterEffects;
+  private watercraftEffects: WatercraftEffects;
+  private marineWaterfront: THREE.Group;
+  private farShorePresentation = false;
+  private trains: TrainFleet;
+  private trafficControls: TrafficControlSet;
   private readonly vehicleSuspension = new VehicleSuspension();
   private particlePool: Particle[] = [];
   private particleMesh: THREE.InstancedMesh;
   private violenceEffects: ViolenceEffects;
   private vehicleEffects: VehicleEffects;
+  private streetDamage: StreetDamageEffects;
   private readonly preparedImpacts = new Set<GameRenderer['quality']>();
   private matrix = new THREE.Object3D();
   private streetLife: ReturnType<typeof createStreetLife>;
   private animals: ReturnType<typeof createAnimals>;
   private weapons: WeaponEffects;
   private activityMarkers: ReturnType<typeof createActivityMarkers>;
+  private coverGuidance = createCoverGuidance(this.scene);
   private nightProps = createNightProps(this.scene);
+  private actRooms=createActRooms(this.scene);
+  private stormSites=createStormSites(this.scene);
+  private recoveryLane = createRecoveryLane(this.scene);
   private peopleProps = createNightProps(this.scene,true);
   private rareProps = new RareEventSet(this.scene);
   private racingProps = new StreetRacingSet(this.scene);
+  private heistProps = new HeistStreetSet(this.scene);
+  private classifiedProps = new ClassifiedStreetSet(this.scene);
+  private rampageProps = new RampageSet(this.scene);
+  private emergencyProps: EmergencyResponseSet;
+  private containmentProps = createPoliceContainment(this.scene);
+  private noScriptProps: NoScriptSet;
+  private industrialProps: ReturnType<typeof createIndustrialSet>;
   private crimeProps = createCrimeProps(this.scene, model => this.lighting.apply(model));
   private storyContacts = new Map<keyof typeof CAMPAIGN_CONTACTS, THREE.Group>();
   private encounterActors = new Map<string, EncounterView>();
@@ -254,24 +336,37 @@ export class GameRenderer {
     this.sun.shadow.bias = -.00013;
     this.sun.shadow.normalBias = .063;
     this.scene.add(this.sun, this.sun.target);
-    this.streetLamp.castShadow = true;
-    this.streetLamp.shadow.autoUpdate = false;
-    this.streetLamp.shadow.mapSize.set(512, 512);
-    this.streetLamp.shadow.camera.near = .4;
-    this.streetLamp.shadow.bias = -.0004; this.streetLamp.shadow.normalBias = .035;
-    this.scene.add(this.streetLamp, this.streetLamp.target);
+    this.practicalLighting = new PracticalLighting(this.scene);
+    // WebGL 2 guarantees only 16 fragment samplers. Reserve room for the sky,
+    // street atlas, weather and district maps before allocating projected shadows.
+    const limitedTextureUnits = this.renderer.capabilities.maxTextures < 24;
+    this.regionalStreets=new RegionalStreets(this.scene,this.surfaceUniforms);
     this.city = createCity(this.scene, this.surfaceUniforms);
     this.atmosphere = new Atmosphere(this.scene, this.sun, this.surfaceUniforms, this.city.trees);
     this.scene.add(this.tracks.mesh);
+    this.scene.add(this.weatherWakes.mesh);
     this.scene.add(this.overpass.root);
     this.homeFrontage = new SafehouseFrontage(this.scene,this.homeArt);
     this.venueFrontages = new VenueFrontages(this.scene);
     this.lighting = new CityLighting(this.scene, this.renderer, this.surfaceUniforms);
+    this.noScriptProps = new NoScriptSet(this.scene, model => this.lighting.apply(model));
+    this.emergencyProps = new EmergencyResponseSet(this.scene, WORLD, object => this.lighting.apply(object));
+    this.trafficControls = new TrafficControlSet(this.scene, root => this.lighting.apply(root));
+    this.workshopFrontage = new WorkshopFrontage(this.scene, model => this.lighting.apply(model));
+    this.trains = new TrainFleet(this.scene, model => this.lighting.apply(model));
+    this.industrialProps = createIndustrialSet(this.scene, model => this.lighting.apply(model));
     this.violenceEffects = new ViolenceEffects(this.scene, WORLD);
     this.vehicleEffects = new VehicleEffects(this.scene, WORLD);
-    this.helicopterEffects = new HelicopterEffects(this.scene);
+    this.streetDamage = new StreetDamageEffects(this.scene, WORLD, this.city.streetFixtures, this.surfaceUniforms);
+    this.helicopterEffects = new HelicopterEffects(this.scene, !limitedTextureUnits);
+    this.watercraftEffects = new WatercraftEffects(this.scene);
+    this.marineWaterfront = createMarineWaterfront(); this.scene.add(this.marineWaterfront);
+    this.lighting.apply(this.marineWaterfront);
     this.scene.add(this.player);
-    this.weapons = new WeaponEffects(this.scene, model => this.lighting.apply(model));
+    this.weapons = new WeaponEffects(this.scene, model => this.lighting.apply(model), {
+      clipMuzzle: (socket, x, z, y, clearance) => this.violenceEffects.clipMuzzle(socket, x, z, y, clearance),
+      forwardClearance: (origin, dx, dz, range) => this.violenceEffects.weaponForwardClearance(origin, dx, dz, range),
+    });
 
     this.composer = new EffectComposer(this.renderer);
     for (const target of [this.composer.renderTarget1, this.composer.renderTarget2]) {
@@ -281,7 +376,7 @@ export class GameRenderer {
     this.occlusion = new HorizonOcclusionPass(this.camera);
     this.composer.addPass(this.occlusion);
     this.grading = new ShaderPass(streetLighting);
-    for (const key of ['uCloudNoise', 'uCloudOffset', 'uHarborSky', 'uWeatherMap', 'uWeatherBounds', 'uRain'] as const)
+    for (const key of ['uCloudNoise', 'uCloudOffset', 'uHarborSky', 'uWeatherMap', 'uWeatherBounds', 'uRain', 'uStorm', 'uBlizzard', 'uSnowCover'] as const)
       this.grading.uniforms[key] = this.surfaceUniforms[key];
     this.grading.uniforms.tVisibility.value = this.occlusion.target.texture;
     this.grading.uniforms.uDistrictLight.value = this.surfaceUniforms.uDistrictLight.value;
@@ -296,7 +391,7 @@ export class GameRenderer {
     this.strikeArc = new THREE.Mesh(new THREE.RingGeometry(1.6, 2.15, 24, 1, Math.PI / 2 - .85, 1.7), new THREE.MeshBasicMaterial({ color: COMPANION_MARKER, transparent: true, opacity: .8, side: THREE.DoubleSide, depthWrite: false }));
     this.strikeArc.rotation.x = -Math.PI / 2;
     this.scene.add(this.strikeArc);
-    this.vehicleLighting = new VehicleLighting(this.scene);
+    this.vehicleLighting = new VehicleLighting(this.scene, limitedTextureUnits);
     this.particleMesh = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: .65 }), 180);
     this.particleMesh.setColorAt(0, new THREE.Color(0xffffff));
     this.particleMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
@@ -412,21 +507,31 @@ export class GameRenderer {
 
   private createEncounterActor(actor: NpcState, state: GameState): EncounterView {
     const group = new THREE.Group(); group.name = actor.id;
+    const partner = actor.id === 'partner-mara' ? 'mara' : actor.id === 'partner-kian' ? 'kian' : undefined;
     const incident = actor.role === 'incident-hostile' || actor.role === 'incident-local';
     const rare = rareActor(state, actor.id);
     const crime = rare ? undefined : crimeActor(state, actor.id);
-    const crimeLook = crime && crimeAppearance(crime, actor.id);
-    const cast = rare ?? (incident ? storyActor(actor.id) ?? nightActor(state, actor.id) : undefined);
+    const incidentLook = crime ? undefined : worldIncidentLook(state, actor.id);
+    const crimeLook = crime ? crimeAppearance(crime, actor.id) : incidentLook;
+    const hired = rampageActor(state, actor.id);
+    const industrial = industrialActor(state, actor.id);
+    const cast = rare ?? industrial ?? (incident ? highActor(actor.id) ?? storyActor(actor.id) ?? nightActor(state, actor.id) : undefined);
     const patrol = !!actor.pursuit?.carId;
     const docker = !!state.yard && actor.id.startsWith('m11-docker-');
     const dockWatch = actor.id.startsWith('m11-watch-');
-    const outfit = crimeLook?.variant ?? (dockWatch ? 'guard' : docker ? 'worker' : patrol && !actor.pursuit?.plainclothes ? 'patrol' : actor.role === 'guard' || actor.role === 'officer' || actor.role === 'worker' ? actor.role : 'civilian');
+    // Crown Armored's response crew wear the company's slate guard uniform.
+    const crownGuard = actor.id.startsWith(ARMORED_RESPONDER_PREFIX);
+    // A private seller from the Evening Register keeps their own coat and complexion.
+    const seller = actor.id.startsWith('classified-seller-') ? classifiedSellerLook(state, actor.id) : undefined;
+    const robberyLook = noScriptActorLook(actor.id);
+    const outfit = hired ? 'guard' : crimeLook?.variant ?? (industrial ? industrial.behavior === 'local' ? 'worker' : 'guard' : dockWatch || crownGuard ? 'guard' : docker ? 'worker' : patrol && !actor.pursuit?.plainclothes ? 'patrol' : actor.role === 'guard' || actor.role === 'officer' || actor.role === 'worker' ? actor.role : 'civilian');
     const costume = rare ? rareAppearance(rare.event,rare.name,rare.wardrobe) : cast && nightAppearance(state.night.active?.id ?? '',cast.name,actor.role==='incident-local');
-    const storyLook = actor.id.startsWith('story-') && cast ? storyCostume(cast.name) : undefined;
-    const body = createCharacterMesh(crime?.color ?? storyLook?.[0] ?? cast?.color ?? (docker ? actor.id.endsWith('1') ? 0xaa8152 : 0x568188 : actor.role === 'guard' ? 0x506270 : actor.role === 'officer' ? 0x2b3440 : 0x70887e), outfit, crimeLook?.wardrobe ?? storyLook?.[1] ?? costume?.wardrobe, crimeLook?.skin ?? storyLook?.[2] ?? costume?.skin);
+    const storyLook = (actor.id.startsWith('story-') || actor.id.startsWith('hw-rider-')) && cast ? storyCostume(cast.name) : undefined;
+    const body = partner ? createOutfitCharacter(partner, state.wardrobe.equipped[partner])
+      : createCharacterMesh(robberyLook?.color ?? seller?.color ?? hired?.color ?? crime?.color ?? incidentLook?.color ?? storyLook?.[0] ?? cast?.color ?? (crownGuard ? 0x3a4450 : docker ? actor.id.endsWith('1') ? 0xaa8152 : 0x568188 : actor.role === 'guard' ? 0x506270 : actor.role === 'officer' ? 0x2b3440 : 0x70887e), outfit, robberyLook?.wardrobe ?? seller?.wardrobe ?? crimeLook?.wardrobe ?? storyLook?.[1] ?? costume?.wardrobe, robberyLook?.skin ?? seller?.skin ?? crimeLook?.skin ?? storyLook?.[2] ?? costume?.skin, undefined, undefined, actor.pursuit?.agency);
     if (rare) dressRareActor(body, rare.event, actor.id);
     group.add(body);
-    const color = actor.role === 'officer' ? 0x8fb4e6 : COMPANION_MARKER;
+    const color = hired?.color ?? (actor.role === 'officer' ? 0x8fb4e6 : COMPANION_MARKER);
     const groundMaterial = (opacity: number) => new THREE.MeshBasicMaterial({ color, transparent: true, opacity, side: THREE.DoubleSide, depthWrite: false });
     const warning = new THREE.Mesh(new THREE.RingGeometry(1.8, 2.2, 28, 1, Math.PI / 2 - 1.1, 2.2), groundMaterial(.9));
     warning.material.color.setHex(0xf06b50); warning.rotation.x = -Math.PI / 2; warning.position.y = .29; group.add(warning);
@@ -443,19 +548,41 @@ export class GameRenderer {
     const awareness = new THREE.Mesh(new THREE.PlaneGeometry(2.4, .09), overlay(0xd6d5df)); awareness.position.set(0, -.22, .01); awareness.renderOrder = 10;
     const indicatorGeometry = new THREE.BufferGeometry(); indicatorGeometry.setAttribute('position', new THREE.Float32BufferAttribute([0, .35, 0, -.29, -.22, 0, .29, -.22, 0], 3));
     const indicator = new THREE.Mesh(indicatorGeometry, overlay(color)); indicator.material.side = THREE.DoubleSide; indicator.position.y = .55; indicator.renderOrder = 10;
+    let partnerRing: EncounterView['partnerRing'], partnerAid: EncounterView['partnerAid'];
+    if (partner) {
+      partnerRing = new THREE.Mesh(new THREE.RingGeometry(.94, 1.04, 28), groundMaterial(.7));
+      partnerRing.rotation.x = -Math.PI / 2; partnerRing.position.y = .29;
+      group.add(partnerRing);
+      const aidGeometry = new THREE.BufferGeometry();
+      aidGeometry.setAttribute('position', new THREE.Float32BufferAttribute([
+        -.09,-.31,0, .09,-.31,0, .09,.31,0, -.09,-.31,0, .09,.31,0, -.09,.31,0,
+        -.31,-.09,0, .31,-.09,0, .31,.09,0, -.31,-.09,0, .31,.09,0, -.31,.09,0,
+      ], 3));
+      partnerAid = new THREE.Mesh(aidGeometry, overlay(0xf2bdcb));
+      partnerAid.material.side = THREE.DoubleSide; partnerAid.position.y = .55; partnerAid.renderOrder = 11; partnerAid.visible = false;
+      status.add(partnerAid);
+    }
     status.add(backdrop, health, awareness, indicator); this.lighting.apply(body); this.scene.add(group);
     return { group, body, status, backdrop, health, awareness, cone, warning, indicator, gait: 0,
-      nightId: incident && !crime && !rare ? state.night.active?.id : undefined, maxHealth: crime?.maxHealth ?? (cast && 'hp' in cast ? cast.hp : actor.id.startsWith('story-') ? Math.max(1,actor.health) : undefined) ?? (actor.role==='worker' ? 100 : 60) };
+      partnerLook: partner ? `${partner}/${state.wardrobe.equipped[partner]}` : undefined, partnerRing, partnerAid,
+      nightId: incident && !crime && !rare && !hired && !partner ? state.night.active?.id : undefined,
+      maxHealth: partner ? 100 : hired?.maxHealth ?? crime?.maxHealth ?? (cast && 'hp' in cast ? cast.hp : actor.id.startsWith('story-') ? Math.max(1,actor.health) : undefined) ?? (actor.role==='worker' ? 100 : 60) };
   }
 
   private updateEncounterActors(state: GameState, dt: number, alpha: number, titleMode: boolean): void {
     const ids = new Set<string>();
     for (const actor of state.peds) {
+      if (actor.id.startsWith('emergency-crew-')) continue;
       ids.add(actor.id);
+      const partner = actor.id === 'partner-mara' ? 'mara' : actor.id === 'partner-kian' ? 'kian' : undefined;
       let view = this.encounterActors.get(actor.id);
+      if (view && partner && view.partnerLook !== `${partner}/${state.wardrobe.equipped[partner]}`) {
+        disposeModel(view.group); this.encounterActors.delete(actor.id); view = undefined;
+      }
       if (!view) { view = this.createEncounterActor(actor,state); this.encounterActors.set(actor.id, view); }
       const incidentHostile = actor.role === 'incident-hostile';
       const crime = crimeActor(state, actor.id);
+      const hired = rampageActor(state, actor.id), rangedWeapon = hired?.weapon ?? crime?.weapon;
       const dockWatch = actor.id.startsWith('m11-watch-');
       const riding = actor.mode === 'riding', guard = actor.role === 'guard', officer = actor.role === 'officer', hostile = guard || officer || incidentHostile;
       // Marr's men read as two figures under the frontage until the trap springs.
@@ -465,29 +592,45 @@ export class GameRenderer {
       const x = vehicle?.position.x ?? THREE.MathUtils.lerp(previous.x, actor.x, alpha);
       const z = vehicle?.position.z ?? THREE.MathUtils.lerp(previous.z, actor.z, alpha);
       const heading = angleLerp(previous.heading, actor.heading, alpha);
-      view.group.position.set(x, 0, z); view.group.visible = !titleMode;
+      view.group.position.set(x, noScriptFloorAt(actor), z); view.group.visible = !titleMode;
       view.body.visible = !riding && actor.id !== 'rare-k06-ram'; view.body.rotation.y = -heading;
+      if (partner) { view.body.rotation.set(0, -heading, 0); view.body.position.set(0, 0, 0); }
       view.body.scale.setScalar(1);
+      if (partner) applyBodyShape(view.body, bodyShape(state, partner));
       view.gait += dt * (actor.moving ? actor.mode === 'chase' || actor.mode === 'following' ? 13 : 7 : 0);
       poseCharacter(view.body, view.gait, actor.moving ? 1 : 0, actor.mode === 'chase');
       const searching = actor.searchTimer > 0 && (actor.attention?.action === 'scan' || actor.attention?.action === 'investigate');
-      const aiming = actor.pursuit?.action === 'aim' || !!crime?.weapon && actor.mode === 'windup';
-      const recoil = this.reducedMotion ? 0 : crime?.weapon
-        ? THREE.MathUtils.clamp((actor.attackCooldown - 2.24) / .16, 0, 1) : (actor.pursuit?.recoil ?? 0) / .16;
-      const drawn = actor.health > 0 && (aiming || recoil > 0 || !!crime?.weapon);
+      const partnerTarget = partner && state.partner?.threatId ? state.peds.find(ped => ped.id === state.partner!.threatId) : undefined;
+      const partnerMelee = !!partnerTarget && Math.hypot(partnerTarget.x - actor.x, partnerTarget.z - actor.z) <= 2.2;
+      const partnerArmed = !!partner && !partnerMelee && state.partner?.status === 'defending' && actor.health > 0 && !riding;
+      const aiming = partnerArmed || actor.pursuit?.action === 'aim' || actor.pursuit?.action === 'contain' || !!rangedWeapon && actor.mode === 'windup';
+      const recoil = this.reducedMotion ? 0 : partnerArmed ? THREE.MathUtils.clamp(actor.actionTimer / .2, 0, 1) : rangedWeapon
+        ? THREE.MathUtils.clamp((actor.attackCooldown - (hired ? 2.44 : 2.24)) / .16, 0, 1) : (actor.pursuit?.recoil ?? 0) / .16;
+      const drawn = actor.health > 0 && (aiming || recoil > 0 || !!rangedWeapon);
       const windupDuration = crime ? crime.weapon ? 1.1 : .8 : .6;
       const strikeStart = crime ? 1.17 : .72;
+      const tactics = combatTacticsPose(actor);
+      const tacticalCover = tactics?.inCover ? { low: tactics.low, exposure: tactics.exposed ? 1 : 0, peekSide: 0 } : undefined;
       const restraining = actor.id === state.wanted.arrestingOfficerId && (actor.pursuit?.action === 'restrain' || state.wanted.captureTimer > 0);
-      poseCharacterAction(view.body, { windup: !aiming && actor.mode === 'windup' ? actor.actionTimer / windupDuration : 0, stunned: actor.mode === 'stunned' || actor.stunTimer > 0, downed: actor.mode === 'downed', retreating: actor.mode === 'retreat', strike: !actor.pursuit && !crime?.weapon && actor.mode === 'chase' && actor.attackCooldown > strikeStart ? (actor.attackCooldown - strikeStart) / .18 : 0,
-        tackling: actor.pursuit?.action === 'tackle', restraining, armed: drawn, weaponMode: drawn ? 'hitscan' : undefined, recoil,
+      poseCharacterAction(view.body, { windup: !aiming && actor.mode === 'windup' ? actor.actionTimer / windupDuration : 0, stunned: actor.mode === 'stunned' || actor.stunTimer > 0, downed: actor.mode === 'downed', retreating: actor.mode === 'retreat', strike: partnerMelee ? actor.actionTimer / .2 : !partner && !actor.pursuit && !rangedWeapon && actor.mode === 'chase' && actor.attackCooldown > strikeStart ? (actor.attackCooldown - strikeStart) / .18 : 0,
+        tackling: actor.pursuit?.action === 'tackle', restraining, cover: tacticalCover, armed: drawn, weaponMode: drawn ? 'hitscan' : undefined, recoil,
+        reloading: partnerArmed && (state.partner?.reloadUntil ?? 0) > state.time,
+        sneaking: !!partner && !riding && state.foot.sneaking && !partnerArmed && state.partner?.order === 'follow',
         searching: searching && !actor.moving, circling: actor.mode === 'chase' && actor.attention?.action === 'circle' });
+      if (partner) poseCharacterWeapon(view.body, partnerArmed ? 'sidearm' : 'unarmed', recoil,
+        partnerArmed && (state.partner?.reloadUntil ?? 0) > state.time);
       if (actor.pursuit?.carId) poseCharacterWeapon(view.body, drawn ? 'service-pistol' : 'unarmed', recoil);
       if (crime) poseCharacterWeapon(view.body, crime.revealed && actor.health > 0 ? crime.weapon ?? 'unarmed' : 'unarmed', recoil);
+      if (hired) poseCharacterWeapon(view.body, actor.health > 0 ? hired.weapon ?? 'unarmed' : 'unarmed', recoil);
       if (dockWatch) poseCharacterWeapon(view.body, state.retaliation?.alarm && actor.health > 0 ? 'sidearm' : 'unarmed');
       const rare = rareActor(state,actor.id);
       if (rare) updateRareActorEquipment(view.body,state,rare.event);
       if (rare && actor.mode === 'waiting' && actor.health > 0 && actor.stunTimer <= 0)
         poseRareActor(view.body, rare.pose, state.time, this.reducedMotion,rare.event==='M01'?.91:.53);
+      const incidentPose = actor.role === 'incident-local' && actor.health > 0 && !riding ? worldIncidentActor(state, actor.id)?.pose : undefined;
+      if (incidentPose) poseRareActor(view.body, incidentPose, state.time, this.reducedMotion, .34);
+      poseNoScriptActor(view.body, actor, state, this.reducedMotion);
+      poseNoScriptOfficer(view.body, actor);
       if (actor.id==='story-foreman') {
         const drawn=actor.health>0 && actor.mode!=='retreat' && actor.mode!=='downed';
         const recoil=this.reducedMotion?0:THREE.MathUtils.clamp((actor.attackCooldown-3.24)/.16,0,1);
@@ -503,6 +646,28 @@ export class GameRenderer {
       const healthColor = health < .3 || incidentHostile ? 0xff7860 : officer || responder ? 0x9fc0ef : COMPANION_MARKER;
       view.health.material.color.setHex(statusColor ?? healthColor);
       const downed = actor.mode === 'downed';
+      if (partner && riding && vehicle) {
+        const body = vehicle.userData.visualBody as string | undefined;
+        const bike = body === 'motorcycle' || body === 'scooter', convertible = body === 'convertible';
+        // Open vehicles show the actual partner in the rear saddle or passenger seat.
+        // Closed cabins retain the same hidden-occupant presentation as story passengers.
+        if (bike || convertible) {
+          const length = Number(vehicle.userData.length), width = Number(vehicle.userData.width);
+          const scale = .78, localX = bike ? 0 : width * .2, localZ = bike ? length * .25 : length * .08;
+          const seatY = bike ? .99 : Number(vehicle.userData.height) * .43 + .17;
+          view.body.visible = true; view.body.scale.setScalar(scale);
+          view.body.position.set(Math.cos(heading) * localX - Math.sin(heading) * localZ,
+            seatY - .78 * scale, Math.sin(heading) * localX + Math.cos(heading) * localZ);
+          if (bike) poseCharacterRiding(view.body, length, body === 'scooter');
+          else poseCharacterHelm(view.body, false, 0);
+          const rig = view.body.userData.characterRig as { leftArm: THREE.Bone; rightArm: THREE.Bone; leftForearm: THREE.Bone; rightForearm: THREE.Bone } | undefined;
+          if (rig) {
+            // A passenger rests their hands instead of reaching for a second steering wheel.
+            for (const arm of [rig.leftArm, rig.rightArm]) { arm.rotation.x = .32; arm.scale.setScalar(1); }
+            for (const forearm of [rig.leftForearm, rig.rightForearm]) forearm.rotation.x = -.45;
+          }
+        }
+      }
       const intake = harvesterIntake(actor, state.time);
       if (intake) {
         const p = intake.progress * intake.progress * (3 - 2 * intake.progress);
@@ -510,18 +675,32 @@ export class GameRenderer {
         view.body.scale.setScalar(1 - p);
         view.group.position.set(intake.x + intake.dx * p * 1.1, Math.sin(p * Math.PI) * .18, intake.z + intake.dz * p * 1.1);
       }
-      view.status.visible = !state.yard && !downed && !lurking && (!crime || crime.revealed) && (!dockWatch || !!state.retaliation?.alarm);
+      view.status.visible = !state.yard && (!downed || !!partner) && !lurking && (!crime || crime.revealed) && (!dockWatch || !!state.retaliation?.alarm);
+      if (partner) {
+        view.status.position.y = downed ? 1.5 : riding ? 3.7 + (state.vehicles.find(car => car.id === actor.vehicleId)?.flight?.altitude ?? 0) : 2.8;
+        view.backdrop.visible = view.health.visible = !downed;
+        if (view.partnerAid) view.partnerAid.visible = downed;
+        if (view.partnerRing) {
+          view.partnerRing.visible = !riding;
+          view.partnerRing.material.color.setHex(downed ? 0xe9b0be : COMPANION_MARKER);
+          view.partnerRing.scale.setScalar(downed ? 1.25 : 1);
+        }
+      }
       view.awareness.visible = guard && actor.awareness > .08 && actor.mode !== 'retreat' && !downed;
       view.awareness.scale.x = Math.max(.001, actor.awareness); view.awareness.position.x = -1.2 + actor.awareness * 1.2;
       const alert = !searching && (actor.mode === 'chase' || actor.mode === 'windup');
-      view.indicator.visible = responder || actor.role === 'worker' || (hostile && (alert || searching || aiming));
+      view.indicator.visible = !!partner && !downed || responder || actor.role === 'worker' || (hostile && (alert || searching || aiming));
       view.indicator.material.color.setHex(responder ? 0x8fb4e6 : hostile ? alert || aiming ? 0xf26a4b : 0x8fb4e6 : COMPANION_MARKER);
       view.indicator.rotation.z = !hostile && actor.mode === 'waiting' ? Math.PI : 0;
-      view.warning.visible = actor.mode === 'windup' && (!crime || crime.revealed); view.warning.rotation.z = -heading;
-      const committed = incidentHostile && actor.mode === 'windup' && actor.actionTimer <= .32 && nightActor(state,actor.id)?.behavior === 'bruiser';
+      view.warning.visible = !partner && actor.mode === 'windup' && (!crime || crime.revealed); view.warning.rotation.z = -heading;
+      const committed = incidentHostile && actor.mode === 'windup' && actor.actionTimer <= .32 && (industrialActor(state,actor.id) ?? nightActor(state,actor.id))?.behavior === 'bruiser';
       view.warning.material.color.setHex(aiming || committed ? 0xffa193 : 0xf06b50);
       view.warning.scale.setScalar(committed ? 1.08 : .75 + (1 - Math.min(1, actor.actionTimer / windupDuration)) * .25);
       view.cone.visible = guard && !['stunned', 'retreat', 'downed'].includes(actor.mode);
+      if (isNoScriptActor(actor.id)) {
+        view.status.visible = actor.health > 0 && (health < 1 || statusColor !== undefined);
+        view.indicator.visible = view.warning.visible = view.cone.visible = false;
+      }
       if (view.cone.visible) {
         view.cone.material.color.setHex(alert ? 0xf0855c : 0xd6d5df); view.cone.material.opacity = .07 + actor.awareness * .08;
         const data = view.cone.geometry.attributes.position as THREE.BufferAttribute;
@@ -563,42 +742,64 @@ export class GameRenderer {
     }
     for (const [id, mesh] of this.chapterContacts) {
       if (id!=='yardCrew') {
-        const relocated=state.story.mercer==='moved' && (state.story.stage==='m06_meal'||state.rewardLedger.includes('m06_pay'));
+        const relocated=state.story.mercer==='moved' && (state.story.stage==='m06_sign'||state.story.stage==='m06_meal'||state.rewardLedger.includes('m06_pay'));
         const chairSide=state.campaign.courtesy==='done'?39.4:55;
         mesh.position.set(relocated ? PLACES.counter.x+(id==='inez'?3:-2) : id==='inez'?35:chairSide,0,relocated?PLACES.counter.z-1:40.8);
       }
-      mesh.visible = id === 'yardCrew' ? state.campaign.yardProtected : state.campaign.m02Complete;
+      mesh.visible = id === 'yardCrew' ? state.campaign.yardProtected && !yardEvacuating(state.regional) && dispatchOffice(state.regional).clerk==='Denny' : state.campaign.m02Complete;
       poseCharacter(mesh, 0, 0);
     }
   }
 
   capturePrevious(state: GameState): void {
     this.previous.clear();
-    for (const vehicle of state.vehicles) this.previous.set(vehicle.id, { x: vehicle.x, z: vehicle.z, heading: vehicle.heading, altitude: vehicle.flight?.altitude });
+    for (const vehicle of state.vehicles) this.previous.set(vehicle.id, { x: vehicle.x, z: vehicle.z, heading: vehicle.heading,
+      altitude: vehicle.flight?.altitude, pitch: vehicle.flight?.pitch, roll: vehicle.flight?.roll });
     this.previous.set('player', { x: state.player.x, z: state.player.z, heading: state.player.heading });
+    this.venueInterior?.capturePool(state);
   }
+
+  private poolView: PoolPresentation | null = null;
+  /** The pool controller's presentation for the coming frames. */
+  setPoolView(view: PoolPresentation | null): void { this.poolView = view; }
+  /** Pointer to the Taproom table frame, once the table fills the view. */
+  poolTableAt(clientX: number, clientY: number): { x: number; y: number } | null {
+    return this.venueInterior?.poolTableAt(clientX, clientY, this.renderer.domElement.getBoundingClientRect()) ?? null;
+  }
+  poolScreen(x: number, y: number): { x: number; y: number } | null {
+    return this.venueInterior?.poolScreen(x, y, this.renderer.domElement.getBoundingClientRect()) ?? null;
+  }
+  poolReady(side: PoolSide, state: GameState): boolean { return this.venueInterior?.poolReady(side, state) ?? false; }
+  get poolPortrait(): boolean { return poolPortrait(this.container.clientWidth, this.container.clientHeight); }
+
+  releaseFerryPapers(time:number):void {this.stormSites.releasePapers(time);}
 
   snapToPlayer(state: GameState): void {
     this.animals.clear();
     this.nightProps.clear(); this.peopleProps.clear(); this.rareProps.clear();
     for (const [id,view] of this.encounterActors) {
-      if (view.nightId || id.startsWith('rare-')) { disposeModel(view.group); this.encounterActors.delete(id); }
+      if (view.nightId || id.startsWith('rare-') || id.startsWith('industrial-')) { disposeModel(view.group); this.encounterActors.delete(id); }
     }
     this.weapons.clear();
     this.tracks.clear();
     this.vehicleLighting.clear();
+    this.practicalLighting.clear();
     this.helicopterEffects.clear();
+    this.watercraftEffects.clear();
     this.vehicleSuspension.clear();
-    const p = activePosition(state);
+    const ride = this.railwayExterior(state) ? railRidePose(state) : undefined;
+    const p = ride ?? activePosition(state);
     const aircraft = state.vehicles.find(car => car.id === state.player.vehicleId)?.flight;
-    this.focus.set(p.x, (aircraft?.altitude ?? 0) * .70, p.z);
-    this.viewHeight = this.streetViewHeight(!!state.player.vehicleId, 0) + (aircraft?.altitude ?? 0) * .32;
+    this.focus.set(p.x, ride ? ride.y + .8 : (aircraft?.altitude ?? 0) * .70, p.z);
+    this.viewHeight = this.playViewHeight(state,railTrain(state)?.speed ?? 0) + (aircraft?.altitude ?? 0) * .32;
     this.cameraHeight = 150;
-    this.cameraDepth = aircraft && aircraft.altitude > 4 ? 78 : streetCameraDepth(p, countyOpen(state)?openCountyWorld(WORLD):WORLD, this.cameraHeight, this.reducedMotion ? 48 : 78);
+    this.cameraDepth = ride || aircraft && aircraft.altitude > 4 ? 78 : this.railAwareCameraDepth(p,
+      streetCameraDepth(p, playableWorld(state,WORLD), this.cameraHeight, this.reducedMotion ? 48 : 78));
     this.previous.clear();
     this.shake = 0;
-    this.violenceEffects.clear(); this.vehicleEffects.clear(); this.particlePool.length = 0;
+    this.violenceEffects.clear(); this.vehicleEffects.clear(); this.streetDamage.clear(); this.particlePool.length = 0;
     this.weaponPresentation.reset();
+    this.pendingPresentationEvents.length = 0;
     this.playerStride = 0; this.playerGait = 0;
     poseCharacter(this.player, 0, 0);
     this.updateCamera();
@@ -609,10 +810,10 @@ export class GameRenderer {
     this.weapons.configureQuality(quality);
     const high = quality === 'high';
     // Performance mode renders the scene at three-quarter scale (the HUD stays crisp) and drops the
-    // per-pixel extras: sky reflections, the rim light and the moving street-lamp spot.
+    // per-pixel extras: sky reflections, the rim light and moving shadow maps.
+    // Nearby practical lamps and vehicle signals keep casting real light in both modes.
     this.renderer.setPixelRatio(high ? Math.min(devicePixelRatio, 1.75) : Math.min(devicePixelRatio, 1) * .75);
     this.lighting.setReflections(high);
-    this.streetLamp.visible = high;
     this.composer.setPixelRatio(this.renderer.getPixelRatio());
     this.renderer.shadowMap.enabled = quality === 'high';
     this.bloom.enabled = quality === 'high';
@@ -669,7 +870,8 @@ export class GameRenderer {
     for (let i = 0; i < Math.min(22, 4 + force); i++) this.spawnParticle(x, z, .4, 0xe4af6a, .7, .12 + Math.random() * .15, 3.5);
   }
   weaponEvent(event:GameEvent,inVehicle:boolean):void {
-    this.weapons.event(event,inVehicle,this.reducedMotion,this.reducedFlashes);
+    if (this.pendingPresentationEvents.length >= 512) this.pendingPresentationEvents.shift();
+    this.pendingPresentationEvents.push({ kind: 'street', event, inVehicle });
     // Crowd panic comes from the simulation's gunfire report; this is camera feedback only.
     if (event.weaponFx?.kind === 'blast' && !this.reducedMotion) {
       const distance = Math.hypot((event.x ?? this.focus.x) - this.focus.x, (event.z ?? this.focus.z) - this.focus.z);
@@ -699,10 +901,8 @@ export class GameRenderer {
   }
 
   combatEvent(event: GameEvent): void {
-    this.violenceEffects.configure({ bloodIntensity: this.bloodIntensity, quality: this.quality,
-      reducedMotion: this.reducedMotion, reducedFlashes: this.reducedFlashes });
-    this.violenceEffects.event(event);
-    this.weapons.combatLight(event, this.reducedFlashes);
+    if (this.pendingPresentationEvents.length >= 512) this.pendingPresentationEvents.shift();
+    this.pendingPresentationEvents.push({ kind: 'combat', event });
     this.vehicleEffects.configure({ quality: this.quality, reducedMotion: this.reducedMotion, reducedFlashes: this.reducedFlashes });
     this.vehicleEffects.event(event);
     if (this.reducedMotion) return;
@@ -766,19 +966,41 @@ export class GameRenderer {
       this.ridingCharacter = createOutfitCharacter(lead, outfitId); this.ridingLook = look;
       this.ridingVehicle = mesh; this.ridingVehicleId = vehicle.id;
       // The existing sprung chassis supplies all steering lean and road movement.
-      (mesh.getObjectByName('sprung-chassis') ?? mesh).add(this.ridingCharacter);
+      (mesh.getObjectByName('watercraft-hull') ?? mesh.getObjectByName('sprung-chassis') ?? mesh).add(this.ridingCharacter);
       this.lighting.apply(this.ridingCharacter);
       const scale = .78, length = mesh.userData.length as number;
       this.ridingCharacter.scale.setScalar(scale);
-      this.ridingCharacter.position.set(0, .99 - .78 * scale, length * .025);
-      poseCharacterRiding(this.ridingCharacter, length, mesh.userData.visualBody === 'scooter');
+      const vessel = watercraftProfile(vehicle.modelId);
+      const driverSeat = mesh.userData.driverSeat as { x: number; y: number; z: number } | undefined;
+      if (vessel) this.ridingCharacter.position.set(vessel.helm[0], vessel.helm[1] - .78 * scale, vessel.helm[2]);
+      else if (driverSeat) this.ridingCharacter.position.set(driverSeat.x, driverSeat.y - .78 * scale, driverSeat.z);
+      else this.ridingCharacter.position.set(0, .99 - .78 * scale, length * .025);
+      if (driverSeat) poseCharacterHelm(this.ridingCharacter, false, 0);
+      else if (!vessel) poseCharacterRiding(this.ridingCharacter, length, mesh.userData.visualBody === 'scooter');
     }
-    setVehicleRiderVisible(mesh, false);
+    applyBodyShape(this.ridingCharacter, bodyShape(state, lead));
+    const vessel = watercraftProfile(vehicle.modelId);
+    if (vessel) {
+      poseCharacterHelm(this.ridingCharacter, vessel.hull === 'jet-ski', this.reducedMotion ? 0 : vehicle.steering);
+      const operator = mesh.getObjectByName('watercraft-operator'); if (operator) operator.visible = false;
+    } else setVehicleRiderVisible(mesh, false);
   }
 
   render(state: GameState, input: GameInput, dt: number, alpha: number, titleMode: boolean, paused: boolean, climate: ClimateFrame = climateAt(state.time, true)): void {
     this.renderer.info.reset();
     if (paused) dt = 0;
+    this.trafficControls.root.visible = titleMode || !state.venue && !state.safehouse.inside && !state.lottery?.vacation.trip;
+    this.coverGuidance.update(state, !titleMode && !paused);
+    const railExterior = titleMode || this.railwayExterior(state);
+    this.trains.setVisible(railExterior && !!state.rail);
+    if (!titleMode && state.lottery?.vacation.trip) {
+      this.clearClothingRider();
+      this.vacationIsland ??= new VacationIsland();
+      this.vacationIsland.draw(this.renderer, state, this.container.clientWidth, this.container.clientHeight, this.zoom, dt,
+        this.reducedMotion, this.reducedFlashes, this.quality);
+      return;
+    }
+    if (this.vacationIsland) { this.vacationIsland.dispose(); this.vacationIsland = undefined; }
     const yardFloor=yardFloorFor(state.retaliation);
     if (!titleMode && (state.yard || yardFloor)) {
       if (!this.yardSet) {
@@ -789,11 +1011,16 @@ export class GameRenderer {
       if(state.yard)this.yardSet.update(state.yard,alpha);
       else if(yardFloor)this.yardSet.place(yardFloor.x,yardFloor.z,yardFloor.heading,0,yardFloor.clear);
     }
+    if(!titleMode && state.friday && ['travel','load','settle','practice'].includes(state.friday.stage) && !this.fridayFreight){
+      this.fridayFreight=new FridayFreight();this.lighting.apply(this.fridayFreight.root);this.scene.add(this.fridayFreight.root);
+    }
+    if(this.fridayFreight){this.fridayFreight.update(state);if(titleMode)this.fridayFreight.root.visible=false;}
     if (this.yardSet) this.yardSet.root.visible = !titleMode && !!(state.yard || yardFloor);
     if (!titleMode && state.venue) {
       this.clearClothingRider();
       this.venueInterior ??= new VenueInterior();
-      this.venueInterior.draw(this.renderer,state,this.container.clientWidth,this.container.clientHeight,this.zoom,this.reducedMotion,this.reducedFlashes);
+      this.venueInterior.poolView=this.poolView;
+      this.venueInterior.draw(this.renderer,state,this.container.clientWidth,this.container.clientHeight,this.zoom,this.reducedMotion,this.reducedFlashes,alpha);
       return;
     }
     if (this.venueInterior) { this.venueInterior.dispose(); this.venueInterior = undefined; }
@@ -805,17 +1032,35 @@ export class GameRenderer {
     }
     this.homeFrontage.update(state, this.focus, dt, titleMode);
     this.venueFrontages.update(state,this.focus,titleMode);
+    this.workshopFrontage.update(state,this.focus,titleMode);
     this.time += dt;
     const time = this.time;
+    const december = isDecember(state.regional?.finale), farShore = isFarShore(state.regional?.finale);
+    // The epilogue island replaces part of the harbor. Hide presentation, never delete saved hulls.
+    if (farShore && !this.farShorePresentation) this.vehicleEffects.clear();
+    this.farShorePresentation = farShore;
+    this.marineWaterfront.visible = !farShore;
     const vehicle = state.vehicles.find(v => v.id === state.player.vehicleId);
-    const ridingBike = !!vehicle && ['motorcycle', 'scooter'].includes(resolveVehicleModel(vehicle).visual.body);
+    const railRide = !titleMode && railExterior ? railRidePose(state, alpha) : undefined;
+    const ridingTrain = railRide ? railTrain(state) : undefined;
+    const ridingBike = !!vehicle && !(farShore && vehicle.marine) && (['motorcycle', 'scooter', 'watercraft'].includes(resolveVehicleModel(vehicle).visual.body)
+      || vehicle.modelId === 'garrison-jeep' || vehicle.modelId === 'garrison-recon');
     if (!ridingBike || this.ridingVehicleId && this.ridingVehicleId !== vehicle?.id) this.clearClothingRider();
     const pos = activePosition(state);
-    if (!titleMode && !this.county && (pos.x>COUNTY_EDGE-140 || [COUNTY.municipal,COUNTY.switchyard].some(p=>Math.hypot(p.x-pos.x,p.z-pos.z)<110))) this.county=createBellwether(this.scene,map=>{this.grading.uniforms.countyReflectance.value=map;});
-    this.county?.update(state,!!input.horn,windAt(climate,state.time),climate.season);
-    const speed = vehicle ? Math.abs(vehicle.speed) : 0;
+    this.actRooms.update(pos,!titleMode&&!state.yard);
+    this.stormSites.update(pos,state,vehicle,!titleMode&&!state.yard?state.regional?.storm:undefined);
+    this.recoveryLane.update(state,pos,this.reducedMotion||this.reducedFlashes,titleMode);
+    if(!titleMode)this.regionalStreets.update(pos,stageForChapter(chapterNumber(state.regional)),{
+      morning:!state.city.freeRoam&&regionalMorning(state.regional),canteenOpen:canteenServing(state),time:state.time,
+      summer:climate.season==='summer',closingAge:charterClosingAge(state.regional,state.time),
+      still:this.reducedMotion,steady:this.reducedFlashes,casesReady:state.regional?.beat==='cases',
+    });
+    if (!titleMode && !this.county && (pos.x>COUNTY_EDGE-140 || [COUNTY.municipal,COUNTY.switchyard].some(p=>Math.hypot(p.x-pos.x,p.z-pos.z)<110))) this.county=createBellwether(this.scene,map=>{this.grading.uniforms.countyReflectance.value=map;},this.surfaceUniforms);
+    this.county?.update(state,!!input.horn,this.reducedMotion ? 0 : windAt(climate,state.time),climate.season);
+    const speed = vehicle ? Math.abs(vehicle.speed) : ridingTrain?.speed ?? 0;
     const wetSurface = surfaceLevel(climate, state.time, 'wet'), snowSurface = surfaceLevel(climate, state.time, 'snow');
     this.tracks.begin(state.time, wetSurface, snowSurface);
+    this.weatherWakes.begin(state.time, wetSurface, snowSurface, windAt(climate, state.time), this.quality === 'low', this.reducedMotion || titleMode);
     const view = this.groundViewBounds();
     const alive = new Set<string>();
     for (const entity of state.vehicles) {
@@ -823,7 +1068,8 @@ export class GameRenderer {
       let mesh = this.actors.get(entity.id);
       // An airborne aircraft can project into the frame with its ground point outside it.
       const margin = 32 + (entity.flight?.altitude ?? 0) * .8;
-      const visible = entity.id === state.player.vehicleId || entity.x >= view.minX - margin && entity.x <= view.maxX + margin && entity.z >= view.minZ - margin && entity.z <= view.maxZ + margin;
+      const visible = !(farShore && entity.marine) && (entity.id === state.player.vehicleId
+        || entity.x >= view.minX - margin && entity.x <= view.maxX + margin && entity.z >= view.minZ - margin && entity.z <= view.maxZ + margin);
       if (mesh) mesh.visible = visible;
       if (!visible) continue;
       const slip=state.county.work;
@@ -831,15 +1077,19 @@ export class GameRenderer {
       // Petra's Roan wears its donated parts, and they change as the story fits or strips them.
       // LE10's flatbed carries Veda's piece as the story has it configured, marked by the road.
       const look = entity.id === LE05_CAR ? le05Look(state) : entity.id.startsWith(LE10_FLAT) ? le10Look(state) : '';
-      if (mesh && (mesh.userData.kind !== entity.kind || mesh.userData.modelId !== resolveVehicleModel(entity).id || mesh.userData.color !== entity.color || mesh.userData.bedLoad!==bedLoad
-          || (mesh.userData.look ?? '') !== look)) {
+      const fridayDriver=entity.id===FRIDAY.lift.id&&entity.driver==='player'?'kian':undefined;
+      const appearanceSeed = vehicleAppearanceSeed(entity), exactPaint = !!entity.workshop && entity.workshop.paint !== 'original';
+      if (mesh && (entity.id===FRIDAY.lift.id&&mesh.userData.fridayDriver!==fridayDriver || mesh.userData.kind !== entity.kind || mesh.userData.modelId !== resolveVehicleModel(entity).id || mesh.userData.color !== entity.color || mesh.userData.bedLoad!==bedLoad
+        || mesh.userData.variation !== appearanceSeed || !!mesh.userData.exactPaint !== exactPaint || (mesh.userData.look ?? '') !== look)) {
         if (this.ridingVehicle === mesh) this.clearClothingRider();
         disposeModel(mesh); this.actors.delete(entity.id); mesh = undefined;
       }
       if (!mesh) {
-        const operator = entity.driver === 'mara' || entity.driver === 'kian' ? entity.driver : undefined;
+        // Owned road cars retain their standard cabin and trim when the other lead keeps the keys.
+        const operator = fridayDriver??(!entity.workshop && (entity.driver === 'mara' || entity.driver === 'kian') ? entity.driver : undefined);
         mesh = createVehicleMesh(entity.kind, entity.color, entity.modelId, bedLoad, operator,
-          isAmbientVehicle(entity.id) ? stableHash(entity.id) : undefined);
+          appearanceSeed, exactPaint);
+        mesh.userData.fridayDriver=fridayDriver;
         if (entity.id === SUPPLIER_TRUCK) {
           const armband = new THREE.Group();
           armband.position.set(-(mesh.userData.width as number) * .49,1.71,-(mesh.userData.length as number) * .36);
@@ -857,9 +1107,10 @@ export class GameRenderer {
       const previous: Pose = this.previous.get(entity.id) ?? entity;
       const altitude = entity.flight ? THREE.MathUtils.lerp(previous.altitude ?? entity.flight.previousAltitude, entity.flight.altitude, alpha) : 0;
       // Apron paving tops out at .18m; keep the thin skid shoes on that surface.
-      mesh.position.set(THREE.MathUtils.lerp(previous.x, entity.x, alpha), (entity.flight ? .18 : .035) + altitude, THREE.MathUtils.lerp(previous.z, entity.z, alpha));
+      const waterHeight = entity.marine ? WATERCRAFT_SURFACE_Y + (this.reducedMotion ? 0 : THREE.MathUtils.lerp(entity.marine.previousBob, entity.marine.bob, alpha)) : 0;
+      mesh.position.set(THREE.MathUtils.lerp(previous.x, entity.x, alpha), entity.marine ? waterHeight : (entity.flight ? .18 : .035) + altitude, THREE.MathUtils.lerp(previous.z, entity.z, alpha));
       mesh.rotation.y = -angleLerp(previous.heading, entity.heading, alpha);
-      if (!entity.flight && dt > 0 && !titleMode && Math.abs(entity.speed) > .2 && Math.abs(entity.x-pos.x) < 50 && Math.abs(entity.z-pos.z) < 50
+      if (!entity.flight && !entity.marine && dt > 0 && !titleMode && Math.abs(entity.speed) > .2 && Math.abs(entity.x-pos.x) < 50 && Math.abs(entity.z-pos.z) < 50
           && (wetSurface > .52 || snowSurface > .08)) {
         const heading = -mesh.rotation.y, rightX = Math.cos(heading), rightZ = Math.sin(heading);
         const width = mesh.userData.width as number, rear = (mesh.userData.length as number) * .32;
@@ -867,25 +1118,21 @@ export class GameRenderer {
         const axle = single ? 0 : Math.max(.24, width / 2 - .15);
         const x = mesh.position.x - rightZ * rear, z = mesh.position.z + rightX * rear;
         this.tracks.contact(entity.id, x, z, heading, axle);
-        const velocity = Math.abs(entity.speed), spray = Math.max(wetSurface * wetSurface, snowSurface);
-        if (!this.reducedMotion && velocity > 6 && Math.random() < dt * Math.min(21, velocity * .7) * spray
-            * (entity === vehicle ? 1 : .34) * (this.quality === 'low' ? .4 : 1)) {
-          const side = Math.random() < .5 ? -1 : 1, kick = side * (1.4 + velocity * .09);
-          if (this.particlePool.length < 180) this.particlePool.push({
-            position: new THREE.Vector3(x + rightX * axle * side, .21, z + rightZ * axle * side),
-            velocity: new THREE.Vector3(rightX * kick + entity.vx * .15, 1.1 + Math.random() * 1.2, rightZ * kick + entity.vz * .15),
-            color: new THREE.Color(snowSurface > .4 ? 0xccd8dd : 0x849eaa), size: .060 + Math.random() * .085,
-            life: .48, maxLife: .48 });
-        }
+        this.weatherWakes.contact(entity.id, x, z, heading, axle, entity.vx, entity.vz, Math.abs(entity.speed), entity === vehicle);
       }
       mesh.rotation.x = 0; mesh.rotation.z = 0;
-      if (entity.flight) poseHelicopter(mesh, entity, time, this.reducedFlashes, this.reducedMotion);
-      else poseVehicle(mesh, entity, time, this.reducedFlashes, vehicleIgnition(entity));
+      if (applyVehicleWorkshop(mesh, entity)) this.lighting.apply(mesh);
+      if (entity.flight) poseHelicopter(mesh, entity, time, this.reducedFlashes, this.reducedMotion, {
+        pitch: THREE.MathUtils.lerp(previous.pitch ?? entity.flight.pitch, entity.flight.pitch, alpha),
+        roll: THREE.MathUtils.lerp(previous.roll ?? entity.flight.roll, entity.flight.roll, alpha) });
+      else poseVehicle(mesh, entity, time, this.reducedFlashes, vehicleIgnition(entity), this.reducedMotion);
       if (entity === vehicle && ridingBike) this.updateClothingRider(state, entity, mesh);
+      if(entity.id===FRIDAY.lift.id&&state.friday)poseForkCarriage(mesh,state.friday.forks);
       if (state.yard?.lift === entity) poseForkCarriage(mesh, THREE.MathUtils.lerp(state.yard.previousForkHeight, state.yard.forkHeight, alpha));
-      if (!entity.flight) this.vehicleSuspension.update(mesh, entity, dt, this.reducedMotion);
+      if (!entity.flight && !entity.marine) this.vehicleSuspension.update(mesh, entity, dt, this.reducedMotion);
       if (entity.id === MARR_CAR) this.dressMarrCar(mesh, entity, state.campaign.courtesy === 'paged', dt);
     }
+    this.weatherWakes.end();
     for (const [id, mesh] of this.actors) if (!alive.has(id)) {
       if (this.ridingVehicle === mesh) this.clearClothingRider();
       this.scene.remove(mesh); disposeModel(mesh); this.actors.delete(id);
@@ -910,70 +1157,144 @@ export class GameRenderer {
     }
     this.player.visible = !vehicle;
     const prevPlayer = this.previous.get('player') ?? state.player;
-    this.player.position.set(THREE.MathUtils.lerp(prevPlayer.x, state.player.x, alpha), 0, THREE.MathUtils.lerp(prevPlayer.z, state.player.z, alpha));
-    this.player.rotation.y = -angleLerp(prevPlayer.heading, state.player.heading, alpha);
-    if (!vehicle && dt > 0 && state.player.moving && !titleMode)
+    if (railRide) {
+      // The selected character and clothes occupy a real left-side seat in the
+      // middle saloon. The fleet opens that car's roof while the rider is aboard.
+      this.player.position.set(railRide.x - Math.cos(railRide.heading) * .94,
+        railRide.y - .30, railRide.z - Math.sin(railRide.heading) * .94);
+      this.player.rotation.y = -railRide.heading;
+    } else {
+      this.player.position.set(THREE.MathUtils.lerp(prevPlayer.x, state.player.x, alpha), state.player.swimming ? WATERCRAFT_SURFACE_Y + (this.reducedMotion ? 0 : marineWaveHeight(state.player.x, state.player.z, time)) : noScriptFloorAt(state.player), THREE.MathUtils.lerp(prevPlayer.z, state.player.z, alpha));
+      this.player.rotation.y = -angleLerp(prevPlayer.heading, state.player.heading, alpha);
+    }
+    if (!railRide && !vehicle && !state.player.swimming && dt > 0 && state.player.moving && !titleMode)
       this.tracks.contact('player-on-foot', this.player.position.x, this.player.position.z, -this.player.rotation.y, 0, true);
-    this.playerGait = damp(this.playerGait, !vehicle && state.player.moving ? 1 : 0, 12, dt);
+    this.playerGait = damp(this.playerGait, !railRide && !vehicle && state.player.moving ? 1 : 0, 12, dt);
     this.playerStride += dt * this.playerGait * (state.player.sprinting ? 16 : 10);
+    applyBodyShape(this.player, bodyShape(state));
     poseCharacter(this.player, this.playerStride, this.playerGait, state.player.sprinting);
     const displayedPosition = vehicle ? this.actors.get(vehicle.id)!.position : this.player.position;
     // Sample the held street weapon first so arms and its moving mechanism share one pose.
-    this.weapons.update(state,displayedPosition,dt,titleMode,this.reducedMotion,this.reducedFlashes);
+    const handsBusy = noScriptHandsBusy(state);
+    this.weapons.updateHeld(state,displayedPosition,dt,titleMode || !!railRide || handsBusy,this.reducedMotion,this.reducedFlashes);
+    this.player.userData.weaponPresentedId = undefined;
+    const aimHeading = Math.atan2(state.foot.aimX, -state.foot.aimZ);
+    const weaponYaw = angleLerp(0, -aimHeading - this.player.rotation.y, 1);
+    const playerStunned = state.combat.statuses.some(status => status.targetKind === 'player' && status.kind === 'stun');
     // Exactly one arsenal is drawn at a time; each poses its own weapon.
     const inCustody = state.recoveryReason === 'arrested' || state.recoveryReason === 'taken';
-    const arsenalWeapon = inCustody ? 'unarmed' : state.arsenal.equipped;
-    const equipment = arsenalWeapon !== 'unarmed' || inCustody ? undefined : weaponDefinition(state.combat.equipped);
+    const arsenalWeapon = inCustody || railRide || state.player.swimming || handsBusy ? 'unarmed' : state.arsenal.equipped;
+    const equipment = arsenalWeapon !== 'unarmed' || inCustody || railRide || handsBusy ? undefined : weaponDefinition(state.combat.equipped);
     const armed = arsenalWeapon !== 'unarmed' || !!equipment;
+    const heldCover = !vehicle && !railRide && !inCustody && !playerStunned && state.player.health > 0 ? state.foot.cover : undefined;
+    const coverLean = heldCover ? (heldCover.peek.x - heldCover.anchor.x) * Math.cos(state.player.heading)
+      + (heldCover.peek.z - heldCover.anchor.z) * Math.sin(state.player.heading) : 0;
+    const coverPose = heldCover ? { low: heldCover.low, exposure: heldCover.exposure, peekSide: Math.sign(coverLean),
+      weaponLift: Math.max(0, heldCover.surface.height + .35 - 1.25) * heldCover.exposure } : undefined;
     const actionDuration = equipment?.mode === 'melee' ? Math.max(.22, Math.min(.5, equipment.interval * .65)) : equipment?.mode === 'utility' ? .55 : .32;
     const equipmentAction = this.reducedMotion || !equipment ? 0 : Math.min(1, state.combat.actionTimer / actionDuration);
     if (arsenalWeapon !== 'unarmed') {
       const pose = this.weapons.currentPose;
-      poseCharacterAction(this.player, { strike: state.foot.attackTimer / .22, dodge: state.foot.dodgeTimer / .24, sneaking: state.foot.sneaking, downed: state.player.health <= 0,
-        armed: true, oneHanded: ARSENAL_WEAPONS[arsenalWeapon].oneHanded || arsenalWeapon === 'depth-charge', recoil: pose.recoil, reloading: state.arsenal.reloadLeft > 0, weaponPose: pose });
+      poseCharacterAction(this.player, { strike: state.foot.attackTimer / .22, dodge: state.foot.dodgeTimer / .24, sneaking: state.foot.sneaking, cover: coverPose, downed: state.player.health <= 0,
+        stunned: playerStunned, armed: true, oneHanded: ARSENAL_WEAPONS[arsenalWeapon].oneHanded || arsenalWeapon === 'depth-charge', recoil: pose.recoil, reloading: state.arsenal.reloadLeft > 0, weaponPose: pose });
       poseCharacterWeapon(this.player, 'unarmed', 0, false, 0);
+      this.weapons.poseHeld(this.player, weaponYaw);
       // The catalog hand is empty while a street weapon is out; drawing it again plays its equip.
       this.weaponPresentation.update({ equipped: 'unarmed', shotSerial: state.combat.shotSerial, reloadProgress: null, dt, time, reducedMotion: this.reducedMotion });
     } else {
-      const equipped = vehicle || state.player.health <= 0 || inCustody ? 'unarmed' : state.combat.equipped;
+      const equipped = vehicle || railRide || state.player.swimming || state.player.health <= 0 || inCustody || handsBusy ? 'unarmed' : state.combat.equipped;
       const detailed = isDetailedWeapon(equipped);
       const reloading = equipped !== 'unarmed' && state.combat.reloadTimer > 0;
       const pose = this.weaponPresentation.update({
-        equipped, shotSerial: state.combat.shotSerial,
+        equipped, shotSerial: state.combat.shotSerial, discharging: state.combat.muzzleTimer > 0, aimBlend: state.combat.aimBlend,
         reloadProgress: reloading && equipment && equipment.reloadTime > 0 ? 1 - state.combat.reloadTimer / equipment.reloadTime : null,
         dt, time, movement: this.playerGait, gaitPhase: this.playerStride,
         sprinting: state.player.sprinting, reducedMotion: this.reducedMotion,
       });
       const recoil = detailed ? pose.recoil : this.reducedMotion ? 0 : state.combat.muzzleTimer / .09;
-      const playerStunned = state.combat.statuses.some(status => status.targetKind === 'player' && status.kind === 'stun');
       poseCharacterAction(this.player, { stunned: playerStunned, strike: armed ? 0 : state.foot.attackTimer / .22, dodge: state.foot.dodgeTimer / .24,
-        sneaking: state.foot.sneaking, downed: state.player.health <= 0, subdued: inCustody, armed, recoil, reloading, weaponMode: equipment?.mode, equipmentAction, weaponPose: detailed ? pose : undefined });
-      poseCharacterWeapon(this.player, equipped, recoil, reloading, detailed ? pose : equipmentAction);
+        sneaking: state.foot.sneaking, cover: coverPose, downed: state.player.health <= 0, subdued: inCustody, armed, recoil, reloading, weaponMode: equipment?.mode, equipmentAction, weaponPose: detailed ? pose : undefined });
+      poseCharacterWeapon(this.player, equipped, recoil, reloading, detailed ? pose : equipmentAction, weaponYaw);
     }
-    if (!titleMode && !vehicle && !armed && !inCustody && state.holdups.active)
+    if (!titleMode && !railRide && !vehicle && !armed && !inCustody && state.holdups.active)
       poseHoldupPlayer(this.player, state.holdups.active.elapsed);
-    const aimHeading = Math.atan2(state.foot.aimX, -state.foot.aimZ);
-    this.strikeArc.visible = !vehicle && !titleMode && ((!armed && state.foot.attackTimer > 0) || equipment?.mode === 'melee' && state.combat.actionTimer > 0);
+    if (!titleMode && !railRide && !inCustody) poseNoScriptPlayer(this.player, state, this.reducedMotion);
+    if (state.player.swimming) poseCharacterSwimming(this.player, time, state.player.moving, state.player.sprinting, this.reducedMotion);
+    if (railRide) {
+      poseCharacterHelm(this.player, false, 0);
+      const rig = this.player.userData.characterRig as {
+        root: THREE.Bone; leftLeg: THREE.Bone; rightLeg: THREE.Bone;
+        leftArm: THREE.Bone; rightArm: THREE.Bone; leftForearm: THREE.Bone; rightForearm: THREE.Bone;
+      } | undefined;
+      if (rig) {
+        for (const leg of [rig.leftLeg, rig.rightLeg]) { leg.rotation.x = .90; leg.scale.y = .88; }
+        for (const arm of [rig.leftArm, rig.rightArm]) arm.rotation.x = .45;
+        for (const forearm of [rig.leftForearm, rig.rightForearm]) forearm.rotation.x = -.55;
+        rig.root.rotation.z = this.reducedMotion ? 0 : Math.max(-.022, Math.min(.022, railRide.bank));
+      }
+    }
+    // Consume receipts after the current hands and barrel are posed, in event order.
+    const muzzle = this.player.userData.weaponMuzzle as THREE.Vector3 | undefined;
+    const presented = this.player.userData.weaponPresentedId as string | undefined;
+    this.violenceEffects.configure({ bloodIntensity: this.bloodIntensity, quality: this.quality,
+      reducedMotion: this.reducedMotion, reducedFlashes: this.reducedFlashes });
+    for (const receipt of this.pendingPresentationEvents) {
+      const event = receipt.event;
+      if (receipt.kind === 'street') {
+        const anchor = !receipt.inVehicle && event.weaponFx?.weapon === presented ? muzzle : undefined;
+        this.weapons.event(event, receipt.inVehicle, this.reducedMotion, this.reducedFlashes, anchor);
+      } else {
+        const playerShot = event.shot?.instigatorId === 'player' && event.shot.weapon === presented;
+        const playerLaunch = event.effect?.kind === 'launch' && event.effect.instigatorId === 'player'
+          && event.effect.weapon === presented;
+        const anchor = playerShot || playerLaunch ? muzzle : undefined;
+        const visual = this.violenceEffects.event(event, anchor);
+        this.weapons.combatLight(event, this.reducedFlashes, visual);
+      }
+    }
+    this.pendingPresentationEvents.length = 0;
+    this.weapons.updateEffects(state, dt, titleMode, this.reducedMotion, this.reducedFlashes);
+    this.strikeArc.visible = !railRide && !vehicle && !titleMode && ((!armed && state.foot.attackTimer > 0) || equipment?.mode === 'melee' && state.combat.actionTimer > 0);
     this.strikeArc.scale.setScalar(equipment?.mode === 'melee' ? Math.min(1.35, equipment.range / 2.2) : 1);
     this.strikeArc.position.set(displayedPosition.x, .29, displayedPosition.z); this.strikeArc.rotation.z = -aimHeading;
     this.strikeArc.material.opacity = this.reducedFlashes ? .4 : .35 + Math.min(1, Math.max(state.foot.attackTimer / .22, equipmentAction)) * .4;
 
-    this.city.update(dt, time, this.reducedMotion || this.reducedFlashes, state.campaign.yardProtected, state.campaign.testGate === SHOP_RETURN || state.campaign.testBest > 0, yardRepairRate(state)===15);
+    this.city.update(dt, time, this.reducedMotion || this.reducedFlashes, state.campaign.yardProtected, state.campaign.testGate === SHOP_RETURN || state.campaign.testBest > 0, yardRepairRate(state)===15,stageForChapter(chapterNumber(state.regional))>0,
+      titleMode ? undefined : displayedPosition);
+    this.streetDamage.update(titleMode ? undefined : state.streetDamage, view,
+      { quality: this.quality, reducedMotion: this.reducedMotion, reducedFlashes: this.reducedFlashes },
+      titleMode || !!state.yard || !!yardFloor || farShore);
     const displayedAltitude = vehicle?.flight ? Math.max(0, displayedPosition.y - .18) : 0;
     if (titleMode) this.desiredFocus.set(11 + (this.reducedMotion ? 0 : Math.sin(time * .035) * 3), 0, 5 + (this.reducedMotion ? 0 : Math.cos(time * .04) * 2));
-    else this.desiredFocus.set(pos.x + (vehicle?.vx ?? 0) * .48, displayedAltitude * .70, pos.z + (vehicle?.vz ?? 0) * .48);
-    this.focus.lerp(this.desiredFocus, 1 - Math.exp(-(titleMode ? .7 : this.reducedMotion ? 12 : 4.3) * dt));
-    this.viewHeight = damp(this.viewHeight, titleMode ? 180 : this.streetViewHeight(!!vehicle, speed) + displayedAltitude * .32, 2.6, dt);
-    const depth = titleMode ? 96 : displayedAltitude > 4 ? 78 : streetCameraDepth(displayedPosition, countyOpen(state)?openCountyWorld(WORLD):WORLD, this.cameraHeight, this.reducedMotion ? 48 : 78);
+    else if (industrialOperating(state)) this.desiredFocus.set((INDUSTRIAL_CRANE.bounds.minX + INDUSTRIAL_CRANE.bounds.maxX) / 2, 0, (INDUSTRIAL_CRANE.bounds.minZ + INDUSTRIAL_CRANE.bounds.maxZ) / 2);
+    else if (railRide) this.desiredFocus.set(railRide.x + Math.sin(railRide.heading) * speed * .22,
+      railRide.y + .8, railRide.z - Math.cos(railRide.heading) * speed * .22);
+    else {
+      // In a slow hover the camera looks ahead of the nose, so a pedal turn reveals where it points.
+      const nose = !this.reducedMotion && vehicle?.flight && displayedAltitude > 2 ? 6 * (1 - THREE.MathUtils.smoothstep(speed, 0, 14)) : 0;
+      this.desiredFocus.set(pos.x + (vehicle?.vx ?? 0) * .48 + Math.sin(vehicle?.heading ?? 0) * nose, displayedAltitude * .70,
+        pos.z + (vehicle?.vz ?? 0) * .48 - Math.cos(vehicle?.heading ?? 0) * nose);
+    }
+    const flying = !!vehicle?.flight && displayedAltitude > 2;
+    this.focus.lerp(this.desiredFocus, 1 - Math.exp(-(titleMode ? .7 : this.reducedMotion ? 12 : flying ? 3.4 : 4.3) * dt));
+    this.viewHeight = damp(this.viewHeight, titleMode ? 180 : industrialOperating(state) ? Math.max(64, this.playViewHeight(state, 0)) : this.playViewHeight(state,speed) + displayedAltitude * .32, 2.6, dt);
+    const depth = titleMode ? 96 : railRide || displayedAltitude > 4 ? 78 : this.railAwareCameraDepth(displayedPosition,
+      streetCameraDepth(displayedPosition, playableWorld(state,WORLD), this.cameraHeight, this.reducedMotion ? 48 : 78));
     this.cameraDepth = Math.min(depth, damp(this.cameraDepth, depth, 2.2, dt));
     const shake = this.reducedMotion ? 0 : this.shake;
     this.shake = Math.max(0, this.shake - dt * 2);
     this.updateCamera(Math.sin(time * 74) * shake);
-    this.atmosphere.update(climate, state.time, this.focus, this.viewHeight, this.canvas.height, this.quality === 'low', this.reducedMotion, this.reducedFlashes);
+    this.atmosphere.update(climate, state.time, this.focus, this.viewHeight, this.canvas.height, this.quality === 'low', this.reducedMotion, this.reducedFlashes, titleMode ? undefined : state.player, !titleMode&&!state.city.freeRoam&&regionalMorning(state.regional), !titleMode&&isDecember(state.regional?.finale));
     frameSun(this.sun, this.camera, this.focus, this.surfaceUniforms);
-    this.lightNearestStreetLamp(displayedPosition);
-    this.vehicleLighting.update(state, this.actors, displayedPosition, countyOpen(state) ? openCountyWorld(WORLD) : WORLD, dt, this.quality, titleMode);
-    this.helicopterEffects.update(state, this.actors, countyOpen(state) ? openCountyWorld(WORLD) : WORLD, view, dt, this.reducedMotion, this.quality, titleMode, this.camera);
+    this.practicalLighting.update(this.focus, dt, this.quality, !!state.yard || !!yardFloor);
+    this.vehicleLighting.update(state, this.actors, displayedPosition, playableWorld(state,WORLD), dt, this.quality,
+      titleMode || !!state.yard || !!yardFloor, this.reducedFlashes, this.reducedMotion);
+    this.trafficControls.update(playableWorld(state, WORLD), state.time, this.groundViewBounds(), !!state.yard || !!yardFloor || farShore);
+    if (railExterior && state.rail) this.trains.update(state.rail, displayedPosition, state.time, alpha,
+      { quality: this.quality, reducedMotion: this.reducedMotion, reducedFlashes: this.reducedFlashes });
+    this.helicopterEffects.update(state, this.actors, playableWorld(state,WORLD), view, dt, this.reducedMotion, this.quality, titleMode, this.camera);
+    this.watercraftEffects.update(state, this.actors, view, dt, this.reducedMotion, this.quality, titleMode || december);
+    poseMarineWaterfront(this.marineWaterfront, time, this.reducedMotion, this.reducedFlashes);
     this.streetLife.update(state, dt, this.focus, view, alpha, climateLevel(climate, 'rain'), this.reducedMotion);
     this.animals.update(state,this.groundViewBounds(),this.focus,alpha,{quality:this.quality,bloodIntensity:this.bloodIntensity,reducedMotion:this.reducedMotion,
       hidden:titleMode||!!state.venue||!!state.yard||!!state.safehouse.inside,rain:climateLevel(climate,'rain')});
@@ -982,17 +1303,28 @@ export class GameRenderer {
     this.peopleProps.update(state, this.focus, titleMode, this.reducedMotion, dt);
     this.rareProps.update(state,this.focus,titleMode,this.reducedMotion,this.viewHeight/Math.max(1,this.container.clientHeight),this.camera);
     this.racingProps.update(state, this.focus, titleMode || !!state.yard);
+    this.heistProps.update(state, this.focus, titleMode || !!state.yard, this.reducedMotion, this.camera);
+    this.classifiedProps.update(state, this.actors, this.focus, titleMode || !!state.yard || !!state.safehouse.inside || !!state.venue || !!state.lottery.vacation.trip, this.reducedMotion);
+    this.rampageProps.update(state, this.focus, titleMode || !!state.yard, this.reducedMotion);
+    this.emergencyProps.update(state, alpha, this.focus, titleMode || !!state.yard || !!state.safehouse.inside
+      || !!state.venue || !!state.rail?.ride || !!state.lottery.vacation.trip, this.reducedMotion, this.reducedFlashes);
+    this.containmentProps.update(state, this.focus, titleMode || !!state.yard || !!state.safehouse.inside || !!state.venue || !!state.lottery.vacation.trip, this.reducedMotion, this.reducedFlashes);
+    this.noScriptProps.update(state, this.focus, titleMode || !!state.yard, this.reducedMotion);
+    this.industrialProps.update(industrialView(state), this.focus, this.bloodIntensity, this.reducedMotion, titleMode || !!state.yard || !!state.safehouse.inside || !!state.venue);
     this.crimeProps.update(state, titleMode || !!state.yard);
     this.updateStoryContacts(state);
     this.updateEncounterActors(state, dt, alpha, titleMode);
+    this.noScriptProps.updateCarriers(state, this.player, this.encounterActors.get('partner-mara')?.body,
+      this.encounterActors.get('partner-kian')?.body, titleMode || !!state.yard, this.reducedMotion);
     this.overpass.update(displayedPosition, dt);
     this.violenceEffects.configure({ bloodIntensity: this.bloodIntensity, quality: this.quality,
       reducedMotion: this.reducedMotion, reducedFlashes: this.reducedFlashes });
     this.violenceEffects.root.visible = !titleMode;
-    this.violenceEffects.update(state, dt, view);
+    this.violenceEffects.update(withIncidentFires(state), dt, view);
     this.vehicleEffects.configure({ quality: this.quality, reducedMotion: this.reducedMotion, reducedFlashes: this.reducedFlashes });
     this.vehicleEffects.root.visible = !titleMode;
-    this.vehicleEffects.update(state, titleMode ? 0 : dt, view, { wind: windAt(climate, state.time), wetness: wetSurface, handbrake: input.handbrake });
+    const effectState = farShore ? { ...state, vehicles: state.vehicles.filter(entity => !entity.marine) } : state;
+    this.vehicleEffects.update(effectState, titleMode ? 0 : dt, view, { wind: windAt(climate, state.time), wetness: wetSurface, handbrake: input.handbrake });
     if (this.reducedMotion) this.particlePool.length = 0;
     let particleIndex = 0;
     this.particlePool = this.particlePool.filter(p => {
@@ -1013,6 +1345,8 @@ export class GameRenderer {
     const u = this.grading.uniforms, c = this.camera, axis = c.matrixWorld.elements;
     u.tDepth.value = this.composer.readBuffer.depthTexture;
     u.airDensity.value = this.atmosphere.mist;
+    u.stormFocus.value.copy(this.focus);
+    u.weatherGust.value = this.reducedMotion ? .35 : stormGust(climate, state.time);
     u.toEye.value.set(axis[8], axis[9], axis[10]);
     u.clipToWorld.value.multiplyMatrices(c.matrixWorld, c.projectionMatrixInverse);
     if (this.quality === 'high') {
@@ -1024,26 +1358,6 @@ export class GameRenderer {
     }
     if (!this.preparedImpacts.has(this.quality)) this.prepareImpactEffects();
     this.composer.render(dt);
-  }
-
-  private lightNearestStreetLamp(position: Vec2): void {
-    let nearest = Infinity, second = Infinity, fixture;
-    const lamp = this.streetLamp;
-    lamp.intensity = 0;
-    if (this.quality !== 'high') return;
-    for (const source of this.city.streetLamps) {
-      const dist2 = (source.x - position.x) ** 2 + (source.z - position.z) ** 2;
-      if (dist2 < nearest) { second = nearest; nearest = dist2; fixture = source; }
-      else if (dist2 < second) second = dist2;
-    }
-    if (!fixture || nearest > 21 * 21) return;
-    const distance = Math.sqrt(nearest);
-    // The baked lights overlap. Fade the additional moving shadow to zero where two fixtures exchange priority.
-    const weight = (1 - THREE.MathUtils.smoothstep(distance, 12, 21)) * THREE.MathUtils.smoothstep(Math.sqrt(second) - distance, 0, 5);
-    lamp.position.set(fixture.x, fixture.height, fixture.z);
-    lamp.target.position.set(fixture.x, .05, fixture.z);
-    lamp.color.setHex(fixture.color); lamp.intensity = 112 * weight;
-    lamp.shadow.needsUpdate = weight > .004;
   }
 
   project(x: number, z: number, y = 0): { x: number; y: number; visible: boolean } {
@@ -1069,8 +1383,29 @@ export class GameRenderer {
     frameCamera(this.camera, this.focus, this.container.clientWidth, this.container.clientHeight, this.viewHeight, this.cameraHeight, this.cameraDepth, shakeX);
   }
 
-  private streetViewHeight(driving: boolean, speed: number): number {
-    return (driving ? 77 + Math.min(speed, 34) * 1.20 : 51) * this.zoom;
+  private playViewHeight(state:GameState,speed:number):number {
+    if (state.rail?.ride && this.railwayExterior(state)) return (76 + Math.min(speed, 22) * .35) * this.zoom;
+    if(drivingFridayLift(state)){
+      const aspect=this.container.clientWidth/Math.max(1,this.container.clientHeight);
+      return Math.max(24,40/aspect)*this.zoom;
+    }
+    return (state.player.vehicleId ? 77 + Math.min(speed, 34) * 1.20 : 51) * this.zoom;
+  }
+
+  private railwayExterior(state: GameState): boolean {
+    return !state.venue && !state.safehouse.inside && !state.yard && !state.lottery?.vacation.trip
+      && !isDecember(state.regional?.finale);
+  }
+
+  /** Above east/west streets the camera's southward lean can project a girder
+   * onto the northern driving lane. Steepen just that view; the open sleepers
+   * and clear central aisle retain sight of traffic on the pavement below. */
+  private railAwareCameraDepth(position: Vec2, preferred: number): number {
+    const rail = sampleTransitPose(nearestTransitDistance(position.x, position.z));
+    if (Math.abs(Math.sin(rail.heading)) < .85 || Math.hypot(rail.x - position.x, rail.z - position.z) > 14) return preferred;
+    const gap = rail.z - position.z, projectedGap = gap - TRANSIT_RAIL_HEIGHT * preferred / this.cameraHeight;
+    if (gap <= 0 || Math.abs(projectedGap) > 4.2) return preferred;
+    return Math.min(preferred, Math.max(12, this.cameraHeight * Math.max(0, gap - 4.2) / (TRANSIT_RAIL_HEIGHT + 1.1)));
   }
 
   private resize(): void {
@@ -1089,17 +1424,35 @@ export class GameRenderer {
 
   dispose(): void {
     this.clearClothingRider();
+    this.coverGuidance.dispose();
+    this.containmentProps.dispose();
+    this.noScriptProps.dispose();
     this.yardSet?.dispose();
+    this.fridayFreight?.dispose();
     this.vehicleLighting.dispose();
+    this.practicalLighting.dispose();
     this.helicopterEffects.dispose();
+    this.watercraftEffects.dispose();
+    this.trains.dispose();
+    this.trafficControls.dispose();
+    this.marineWaterfront.traverse(object => {
+      if (object instanceof THREE.Mesh) for (const material of Array.isArray(object.material) ? object.material : [object.material])
+        (material as THREE.MeshStandardMaterial).map?.dispose();
+    });
+    disposeModel(this.marineWaterfront);
     this.homeInterior?.dispose(); this.homeFrontage.dispose(); this.homeArt.dispose();
     this.venueInterior?.dispose(); this.venueFrontages.dispose();
-    this.resizeObserver.disconnect(); this.county?.dispose(); this.city.dispose(); this.atmosphere.dispose(); this.overpass.dispose();
+    this.workshopFrontage.dispose();
+    this.vacationIsland?.dispose();
+    this.streetDamage.dispose();
+    this.resizeObserver.disconnect(); this.county?.dispose(); this.regionalStreets.dispose();this.actRooms.dispose();this.stormSites.dispose();this.recoveryLane.dispose(); this.city.dispose(); this.atmosphere.dispose(); this.overpass.dispose();
     this.scene.remove(this.tracks.mesh); this.tracks.dispose();
+    this.scene.remove(this.weatherWakes.mesh); this.weatherWakes.dispose();
     this.violenceEffects.dispose();
+    this.emergencyProps.dispose();
     this.vehicleEffects.dispose();
     this.actors.forEach(disposeModel); this.actors.clear();
-    this.streetLife.dispose(); this.activityMarkers.dispose(); this.nightProps.dispose(); this.peopleProps.dispose(); this.rareProps.dispose(); this.racingProps.dispose(); this.crimeProps.dispose(); this.weapons.dispose();
+    this.streetLife.dispose(); this.activityMarkers.dispose(); this.nightProps.dispose(); this.peopleProps.dispose(); this.rareProps.dispose(); this.racingProps.dispose(); this.rampageProps.dispose(); this.heistProps.dispose(); this.classifiedProps.dispose(); this.industrialProps.dispose(); this.crimeProps.dispose(); this.weapons.dispose();
     this.animals.dispose();
     this.storyContacts.forEach(disposeModel); this.storyContacts.clear();
     this.chapterContacts.forEach(disposeModel); this.chapterContacts.clear();
@@ -1107,7 +1460,7 @@ export class GameRenderer {
     disposeModel(this.mara);
     if(this.kian)disposeModel(this.kian);
     for (const pass of this.composer.passes) pass.dispose();
-    this.composer.dispose(); this.sun.shadow.dispose(); this.streetLamp.shadow.dispose(); this.lighting.dispose();
+    this.composer.dispose(); this.sun.shadow.dispose(); this.lighting.dispose();
     const geometries = new Set<THREE.BufferGeometry>(), materials = new Set<THREE.Material>();
     this.scene.traverse(obj => { if (obj instanceof THREE.Mesh || obj instanceof THREE.LineSegments) { geometries.add(obj.geometry); (Array.isArray(obj.material) ? obj.material : [obj.material]).forEach(m => materials.add(m)); } });
     geometries.forEach(geometry => geometry.dispose()); materials.forEach(material => material.dispose());

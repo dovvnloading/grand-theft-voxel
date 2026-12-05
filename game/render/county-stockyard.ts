@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { STOCK_PEN } from '../county-places';
 import type { GameState } from '../core/types';
+import { registerPracticalLights, unregisterPracticalLights } from './practical-lighting';
 
 const STOCK=[
   {x:1263,z:-121,dx:12,dz:2,hide:0x98654a,face:0xd6c4a7},
@@ -56,15 +57,15 @@ export function createStockyard(geo:THREE.BoxGeometry,material:THREE.Material) {
   return {mesh:herd,update,dispose:()=>herd.dispose()};
 }
 
-export function countyPracticalLights() {
-  // Warm porch and work lamps share a soft falloff texture. No shadow maps or per-lamp passes.
+export function countyPracticalLights(scene: THREE.Scene) {
+  // Distant warm pools remain batched; the nearest fixtures also light actors and cast shadows.
   const canvas=document.createElement('canvas');canvas.width=canvas.height=64;
   const ctx=canvas.getContext('2d')!,gradient=ctx.createRadialGradient(32,32,0,32,32,32);
   for(const [at,alpha] of [[0,.71],[.21,.43],[.58,.16],[1,0]])gradient.addColorStop(at,'rgba(255,255,255,'+alpha+')');
   ctx.fillStyle=gradient;ctx.fillRect(0,0,64,64);
   const tex=new THREE.CanvasTexture(canvas),geo=new THREE.PlaneGeometry(1,1);
   const material=new THREE.MeshBasicMaterial({map:tex,transparent:true,blending:THREE.AdditiveBlending,depthWrite:false,opacity:.37,toneMapped:false});
-  const lights=[
+  const lights: (readonly [number, number, number, number, number?])[]=[
     [779,-338,7,0xffc07a],[755,-304,6,0xffbf78],[852,-331,7,0xddd0a5],[1042,-502,8,0xd5c18d],
     [1217,-122,13,0xffb95c],[1189,-116,8,0xe3d4a1],[1262,-122,8,0xf6c879],
     [1517,-331,12,0xffb06b],[1539,-335,8,0xffda91],[1561,-331,10,0xf4ce87],[1524,-308,14,0xfac27d],
@@ -73,11 +74,13 @@ export function countyPracticalLights() {
     [918,-323,15,0xffca78],[935,-329,8,0xc1d6c4],[1351,-83,14,0xf0d29d],[1373,-83,8,0xffb772],
     [1528,-408,13,0xeab374],[1548,-408,8,0xd8dec0],[1585,-408,14,0xb4d9ca],
     [1373,-731,8,0xe5b473],[1668,-508,8,0xb5cbc8],[745,-590,7,0xe3b67c],[922,-617,8,0xffcd82],
+    ...[1530,1552,1575,1602,1640].map(x=>[x+1.9,-318,18,0xf7d597,4.85] as const),
   ];
   const mesh=new THREE.InstancedMesh(geo,material,lights.length),o=new THREE.Object3D();
   lights.forEach(([x,z,size,color],i)=>{o.position.set(x,.17,z);o.rotation.x=-Math.PI/2;o.scale.set(size*1.26,size,.98);o.updateMatrix();mesh.setMatrixAt(i,o.matrix);mesh.setColorAt(i,new THREE.Color(color));});
   mesh.computeBoundingSphere();mesh.renderOrder=1;
-  return {mesh,dispose(){mesh.dispose();geo.dispose();material.dispose();tex.dispose();}};
+  registerPracticalLights(scene, mesh, lights.map(([x,z,size,color,height=3.4])=>({x,z,size,color,height,strength:.20})));
+  return {mesh,dispose(){unregisterPracticalLights(scene,mesh);mesh.dispose();geo.dispose();material.dispose();tex.dispose();}};
 }
 
 export function foldFlock(geo:THREE.BoxGeometry,material:THREE.Material) {

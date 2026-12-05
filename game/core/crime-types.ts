@@ -43,6 +43,13 @@ export interface CrimeCast {
   maxHealth: number;
   armed: boolean;
   attackTarget: string | null;
+  /** One persistent identity may be bound to only one live street actor. */
+  rivalId?: string;
+  rivalObserved?: boolean;
+  rivalMethod?: import('../rival-types').RivalMethod;
+  rivalFatal?: boolean;
+  rivalInjured?: boolean;
+  rivalSettled?: boolean;
 }
 export interface CrimeScene {
   id: number;
@@ -75,6 +82,8 @@ export interface CrimeScene {
   outcome?: CrimeOutcome;
   lastBark: number;
   lastDamage: number;
+  /** Collection meetings use the same capped actor and property lifecycle. */
+  rivalOperationId?: number;
 }
 export interface CrimeState extends CrimeProgress {
   scenes: CrimeScene[];
@@ -82,6 +91,7 @@ export interface CrimeState extends CrimeProgress {
 }
 
 export interface CrimeActorView {
+  rivalId?: string;
   name: string;
   color: number;
   maxHealth: number;

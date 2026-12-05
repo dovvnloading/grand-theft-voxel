@@ -2,6 +2,8 @@ import type { CrowdPedestrian } from './crowd';
 import type { GameEvent, GameState, WorldDefinition } from './types';
 import { WEAPONS } from '../weapon-catalog';
 import { streetLineOfSight } from './street-encounters';
+import { snapshotSuspect } from './police-identification';
+import type { SuspectObservation } from '../police-identification';
 
 export const DOORMAN = 'civilian-488', CLUBGOER = 'civilian-572';
 const entrance = { x: 291, z: -575 };
@@ -10,6 +12,7 @@ export interface PalaceIncident {
   phase: 'watching' | 'running' | 'calling' | 'finished';
   first?: Suspect;
   observed?: Suspect;
+  suspect?: SuspectObservation;
   since: number;
   brandishUntil: number;
 }
@@ -29,7 +32,7 @@ export function hasDrawnGun(s: GameState) {
   return s.arsenal.equipped!=='unarmed' || id!=='unarmed' && ['hitscan','beam','projectile'].includes(WEAPONS[id].mode);
 }
 export function stepPalace(s: GameState,dt:number,w:WorldDefinition,wasArmed:boolean,emit:Emit,
-  move:(p:CrowdPedestrian,dx:number,dz:number)=>boolean,report:(suspect:Suspect)=>void) {
+  move:(p:CrowdPedestrian,dx:number,dz:number)=>boolean,report:(suspect:Suspect,observation?:SuspectObservation)=>void) {
   let scene=s.palace;
   if(!scene && (s.player.vehicleId || Math.hypot(s.player.x-entrance.x,s.player.z-entrance.z)>17))return;
   const b=s.crowd.find(p=>p.id===DOORMAN), witness=s.crowd.find(p=>p.id===CLUBGOER);
@@ -58,6 +61,7 @@ export function stepPalace(s: GameState,dt:number,w:WorldDefinition,wasArmed:boo
     const actor=drawn==='player'?s.player:b;
     if(Math.hypot(witness.x-actor.x,witness.z-actor.z)>16 || !streetLineOfSight(s,witness,actor,w))return;
     scene.observed=drawn;scene.phase='running';scene.since=s.time;
+    if (drawn === 'player') scene.suspect = snapshotSuspect(s);
   }
   if(scene.phase==='running'){
     const dx=entrance.x-witness.x,dz=entrance.z-witness.z,d=Math.hypot(dx,dz);
@@ -70,6 +74,6 @@ export function stepPalace(s: GameState,dt:number,w:WorldDefinition,wasArmed:boo
     emit('dialogue','palace_call',{ref:scene.observed,x:witness.x,z:witness.z});
   }
   if(scene.phase==='calling' && s.time-scene.since>=11.4){
-    scene.phase='finished';scene.since=s.time;report(scene.observed!);
+    scene.phase='finished';scene.since=s.time;report(scene.observed!,scene.suspect);
   }
 }

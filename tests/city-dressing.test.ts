@@ -20,7 +20,8 @@ test('street scenes keep stable addresses when world data is reordered or alread
   assert.deepEqual(createCityDressing([...CITY_BLOCKS].reverse(), [...original].reverse(), WORLD.roads), CITY_DRESSING);
   assert.deepEqual(createCityDressing(CITY_BLOCKS, WORLD.obstacles, WORLD.roads), CITY_DRESSING);
   assert.equal(new Set(CITY_DRESSING.map(piece => piece.id)).size, CITY_DRESSING.length);
-  assert.ok(CITY_DRESSING.length > 400 && CITY_DRESSING.length < 550, 'composed scenes fill safe courts with a bounded prop budget');
+  // 414 original pieces minus 14 for clothing, 5 for Breakwater Air, and 28 for lottery retailers.
+  assert.equal(CITY_DRESSING.length, 367, 'composed scenes match the authored parcel reservations');
   assert.equal(new Set(CITY_DRESSING.map(piece => piece.districtId)).size, 6);
   assert.equal(new Set(CITY_DRESSING.map(piece => piece.detailKind)).size, Object.keys(STREET_DETAIL_DIMENSIONS).length);
 });

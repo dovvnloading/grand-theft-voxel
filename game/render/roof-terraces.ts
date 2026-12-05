@@ -9,7 +9,7 @@ export function roofTerrace(p: Part, district: CityDistrictId, w: number, d: num
   const side = (seed & 1) ? 1 : -1, end = -side * w * .31, long = Math.min(w * .29, 4.6), deep = Math.min(d - .68, 2.65);
   for (const s of [-1, 1]) {
     p(0, s * (d / 2 - .09), w, .18, floor, floor + .56, ...concrete);
-    p(s * (w / 2 - .09), 0, .18, d - .25, floor, floor + .56, ...concrete);
+    p(s * (w / 2 - .09), 0, .18, d - .36, floor, floor + .56, ...concrete);
   }
   if (d < 3.15 || w < 9.2) {
     p(0, 0, Math.min(w * .57, 3.8), Math.min(d * .55, 1.4), floor, floor + .20, ...iron);

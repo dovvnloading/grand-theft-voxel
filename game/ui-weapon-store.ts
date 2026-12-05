@@ -17,10 +17,10 @@ const equipped = (state: GameState, product: StoreProduct) => product.kind === '
   ? state.arsenal.equipped === product.weaponId
   : state.arsenal.equipped === 'unarmed' && state.combat.equipped === product.weaponId;
 
-const seal = `<svg class="store-seal" viewBox="0 0 64 64" aria-hidden="true"><path d="M8 8h48v48H8zM4 4h56v56H4z" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M16 22h32M16 42h32M22 16v32M42 16v32" fill="none" stroke="currentColor" stroke-width="1.2" opacity=".45"/><circle cx="32" cy="32" r="10" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="32" cy="32" r="3" fill="currentColor"/></svg>`;
+const seal = sign('anvil', 'store-seal');
 
 export const weaponStoreDialog = `<section id="weapon-store-screen" class="modal weapon-store-panel" role="dialog" aria-modal="true" aria-labelledby="weapon-store-title" hidden>
-  <header class="store-masthead">
+  <header class="store-masthead counter-mast">
     <div class="store-brand">${seal}<div><p>VESPER BAY &amp; BELLWETHER COUNTY</p><h2 id="weapon-store-title">BRASS <span>&amp;</span> IRON</h2><small>FIREARMS &nbsp; / &nbsp; AMMUNITION &nbsp; / &nbsp; FIELD GEAR</small></div></div>
     <div class="store-wallet"><small>YOUR CASH</small><strong id="store-cash">$0</strong></div>
     <button type="button" data-action="store-close" class="store-close" aria-label="Leave Brass and Iron">${sign('close')}<span>LEAVE</span></button>

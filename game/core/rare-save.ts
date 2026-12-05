@@ -1,5 +1,6 @@
 import { rareDefinition, RARE_EVENTS } from '../rare-events';
 import { isLongId } from '../rare-types';
+import { MARINE_BOUNDS, supportsMarineWorld } from '../marine-world';
 import type { LongRecord, LongRunNotes, Protagonist, ProtagonistState, RareId, RareMemory, RareRecord, RareRun, RareState } from '../rare-types';
 import type { NpcSnapshot, Vec2, VehicleSnapshot, WorldDefinition } from './types';
 
@@ -170,7 +171,7 @@ export function readProtagonists(value: unknown, w: WorldDefinition, fail: Rejec
   const pose = (owner: Protagonist) => {
     const p = obj(poses[owner]);
     if (p.vehicleId !== null && (typeof p.vehicleId !== 'string' || !idPattern.test(p.vehicleId))) fail('Invalid protagonist vehicle.');
-    return { x: num(p.x, w.bounds.minX, w.bounds.maxX), z: num(p.z, w.bounds.minZ, w.bounds.maxZ),
+    return { x: num(p.x, w.bounds.minX, w.bounds.maxX), z: num(p.z, w.bounds.minZ, p.vehicleId && supportsMarineWorld(w) ? Math.max(w.bounds.maxZ, MARINE_BOUNDS.maxZ) : w.bounds.maxZ),
       heading: num(p.heading, -Math.PI * 2, Math.PI * 2), health: num(p.health, 0, 100), vehicleId: p.vehicleId as string | null };
   };
   const mara = pose('mara'), kian = pose('kian');

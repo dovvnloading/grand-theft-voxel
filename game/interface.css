@@ -1,11 +1,11 @@
-/* Hand-printed harbor signage. The HUD and the map share their original alpha atlas. */
+/* The street atlas and HUD use the same original and city-service sign sheets. */
 .ui-sign {
   display: inline-block;
   width: 1.25rem;
   height: 1.25rem;
   flex: none;
   background-color: currentColor;
-  mask: url('/interface/signs.webp') var(--sign-x) var(--sign-y) / 400% 1200% no-repeat;
+  mask: var(--sign-sheet) var(--sign-x) var(--sign-y) / 400% var(--sign-height) no-repeat;
   vertical-align: middle;
   pointer-events: none;
 }
@@ -18,7 +18,7 @@
   overflow-y: auto;
   background: linear-gradient(90deg, #111114ef, #131316a8 28%, transparent 66%),
     linear-gradient(0deg, #111114e6, transparent 22%, transparent 84%, #14141770),
-    url('/interface/display/breakwater.webp') 65% center / cover no-repeat #1e1e21;
+    var(--title-illustration, url('/interface/display/breakwater.webp')) 65% center / cover no-repeat #1e1e21;
 }
 .title-header, .title-content, .title-footer {
   position: relative;
@@ -79,37 +79,64 @@
 .notification .pager-heading { display: flex; align-items: center; gap: 7px; font-size: 10px; }
 .pager-heading .ui-sign { width: 17px; height: 17px; }
 .map-cluster, .vehicle-cluster { border-top: 2px solid #b6b6b9; }
-.minimap-top { background: #313134; }
+.hud .map-cluster { background: var(--surface); border-color: #99959f; border-top: 2px solid var(--accent); }
+.minimap-top { background: linear-gradient(#201f25db,#201f25e8), var(--menu-stock) center / 280px; }
+.minimap-top > span:first-child, .minimap-top button { display:inline-flex; align-items:center; gap:4px; }
+.minimap-top > span:first-child .ui-sign { width:15px; height:15px; color:var(--accent); }
+.minimap-top #map-district { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.minimap-bottom { color:var(--silver); background:var(--ink); }
+.minimap-bottom > span:last-child .ui-sign { color:var(--accent); }
 .mission-banner strong { font: italic bold clamp(28px, 3.7vw, 64px)/1.05 Georgia, serif; color: var(--highlight); }
 .speed-row > strong { font-style: italic; color: var(--paper); }
 .speed-row #engine-rpm { color: var(--muted); font-size: 10px; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .flight-instruments { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px 14px; margin: 10px 0 2px; padding: 10px 0 7px; border-top: 1px solid var(--rule); }
+.flight-instruments header .ui-sign, .marine-instruments header .ui-sign { width: 14px; height: 14px; color: var(--accent); }
 .flight-instruments > header { grid-column: 1 / -1; display: flex; justify-content: space-between; gap: 8px; color: var(--muted); font: 9px var(--typewriter); letter-spacing: .1em; }
-.flight-instruments > header > b { color: #cfdfd0; font-weight: 500; font-variant-numeric: tabular-nums; }
+.flight-instruments > header > b { color: #dad9dd; font-weight: 500; font-variant-numeric: tabular-nums; }
 .flight-instruments > div { display: flex; flex-direction: column; gap: 4px; }
 .flight-instruments > div > span { color: var(--muted); font-size: 7px; font-weight: 700; letter-spacing: .12em; }
-.flight-instruments strong { font-family: var(--typewriter); font-size: 21px; font-weight: 500; font-variant-numeric: tabular-nums; color: #c6e1ca; white-space: nowrap; }
+.flight-instruments strong { font-family: var(--typewriter); font-size: 21px; font-weight: 500; font-variant-numeric: tabular-nums; color: #dad9dd; white-space: nowrap; }
 .flight-instruments strong small { font-size: 8px; color: var(--muted); }
-.flight-instruments > p { grid-column: 1 / -1; margin: 1px 0 0; color: #b8d7c4; font: 9px/1.4 var(--typewriter); letter-spacing: .04em; }
-.flight-instruments[data-tone="caution"] > p { color: #f0cc8c; }
-.flight-instruments[data-tone="danger"] > p { color: #ffac97; }
+.flight-instruments > p { grid-column: 1 / -1; margin: 1px 0 0; color: #cccbcf; font: 9px/1.4 var(--typewriter); letter-spacing: .04em; }
+.flight-instruments[data-tone="caution"] > p { color: var(--paper); font-weight: bold; }
+.flight-instruments[data-tone="danger"] > p { color: var(--alert); }
 .vehicle-cluster.in-helicopter .loadout-hud, .vehicle-cluster.in-helicopter .engine-tach, .vehicle-cluster.in-helicopter #engine-rpm { display: none; }
+.marine-instruments, .swim-instruments { margin: 9px 0 5px; padding-top: 9px; border-top: 1px solid #86858990; }
+.marine-instruments > header, .swim-instruments > header { display: flex; justify-content: space-between; gap: 8px; color: #a9a8ac; font: 9px var(--typewriter); letter-spacing: .07em; }
+.marine-instruments > header > b, .swim-instruments > header > b { color: #dad9dd; font-weight: 500; font-variant-numeric: tabular-nums; }
+.marine-berth { display: flex; flex-direction: column; gap: 4px; margin-top: 9px; }
+.marine-berth > span { font-size: 7px; font-weight: 700; letter-spacing: .12em; color: var(--muted); }
+.marine-berth > strong { color: #dad9dd; font: 11px/1.4 var(--typewriter); letter-spacing: .025em; }
+.marine-berth > small { color: #bcbbbf; font: 9px var(--typewriter); font-variant-numeric: tabular-nums; }
+.marine-instruments > p, .swim-instruments > p { margin: 7px 0 0; color: #cccbcf; font: 9px/1.5 var(--typewriter); }
+.marine-instruments[data-tone="caution"] > p, .swim-instruments[data-tone="caution"] > p { color: #cccbcf; }
+.marine-instruments[data-tone="danger"] > p, .swim-instruments[data-tone="danger"] > p { color: var(--alert); }
+.vehicle-cluster.in-watercraft { border-top-color: #bcbbbf; }
+.vehicle-cluster.in-watercraft .loadout-hud, .vehicle-cluster.swimming .loadout-hud, .vehicle-cluster.swimming .foot-controls { display: none; }
+.swim-stamina { height: 4px; margin-top: 8px; overflow: hidden; background: #61606470; }
+.swim-stamina > i { display: block; height: 100%; background: #cccbcf; transition: width .12s linear; }
+.swim-instruments[data-tone="caution"] .swim-stamina > i { background: #cccbcf; }
+.swim-instruments[data-tone="danger"] .swim-stamina > i { background: var(--alert); }
 .flying .driving-hint { max-width: min(660px, 65vw); flex-wrap: wrap; justify-content: center; row-gap: 7px; }
 .touch-flight-actions { position: absolute; right: 0; bottom: 65px; }
 .touch-controls .touch-flight-actions button { width: 66px; color: #d7edcc; font-size: 9px; font-weight: 700; border-color: #718a75; }
-.helipad-symbol { display: inline-grid; width: 19px; height: 19px; place-items: center; flex: none; border: 1px solid #9abbaa; border-radius: 50%; color: #bdddc8; font: 700 13px var(--typewriter); }
 .helipad-directory { margin: 12px 0; }
 .helipad-directory section { padding: 9px 0; border-bottom: 1px solid var(--rule); }
 .helipad-directory section h4 { margin: 0 0 5px; font-size: 12px; color: #c9dbbf; }
 .helipad-directory section p { margin: 0 0 6px; }
-.helipad-availability { display: block; margin: 0 0 7px; color: #a7afa8; font: 9px/1.4 var(--typewriter); letter-spacing: .04em; }
-.helipad-availability[data-state="ready"] { color: #a6dfbf; }
-.helipad-availability[data-state="occupied"] { color: #e9c890; }
+.helipad-availability { display: block; margin: 0 0 7px; color: var(--dim); font: 9px/1.4 var(--typewriter); letter-spacing: .04em; }
+.helipad-availability[data-state="ready"] { color: var(--paper); }
+.helipad-availability[data-state="occupied"] { color: var(--accent); }
 .engine-tach { height: 4px; background: rgb(var(--line-rgb) / .16); overflow: hidden; }
-.engine-tach > i { display: block; height: 100%; width: 0; background: linear-gradient(90deg, #e3d1a2 0%, #e3d1a2 76%, #eb7956 90%); transition: width .08s linear; }
-.vehicle-warning { padding: 8px 0; border-bottom: 1px solid #a8794d; color: #ffcf83; font-size: 12px; line-height: 1.4; font-weight: 700; letter-spacing: .035em; }
-.vehicle-danger { border-color: #e68152; }
-.vehicle-danger .vehicle-warning { color: #ffbc94; border-color: #e68152; }
+.engine-tach > i { display: block; height: 100%; width: 0; background: linear-gradient(90deg, var(--silver) 0%, var(--silver) 76%, var(--alert) 90%); transition: width .08s linear; }
+.vehicle-warning { padding: 8px 0; border-bottom: 1px solid var(--rule); color: var(--paper); font-size: 12px; line-height: 1.4; font-weight: 700; letter-spacing: .035em; }
+.vehicle-warning:not([hidden]), .wanted-heading { display: inline-flex; align-items: center; gap: 7px; }
+.vehicle-warning .ui-sign { display: none; width: 17px; height: 17px; flex: none; }
+.vehicle-warning[data-kind="general"] .warning-mark, .vehicle-warning[data-kind="wildlife"] .wildlife-mark,
+.vehicle-warning[data-kind="injury"] .injury-mark { display: inline-block; }
+#wanted-report-mark .ui-sign { display: block; width: 16px; height: 16px; color: var(--alert); }
+.vehicle-danger { border-color: var(--accent); }
+.vehicle-danger .vehicle-warning { color: var(--alert); border-color: var(--accent); }
 .vehicle-cluster.on-foot .engine-tach { display: none; }
 .subtitle { border-left: 3px solid var(--accent); }
 .subtitle button .ui-sign { width: 14px; height: 14px; }
@@ -155,7 +182,7 @@
   .night-clock span, .vehicle-subline { font-size: 8px; }
 }
 @media (max-width: 700px) {
-  .title-screen { background-position: center, center, 74% center; background-image: linear-gradient(0deg,#141417 4%,#141417e8 28%,#141417b8 47%,transparent 78%), linear-gradient(180deg,#0f0f127a,transparent 16%), url('/interface/display/breakwater.webp'); }
+  .title-screen { background-position: center, center, 74% center; background-image: linear-gradient(0deg,#141417 4%,#141417e8 28%,#141417b8 47%,transparent 78%), linear-gradient(180deg,#0f0f127a,transparent 16%), var(--title-illustration, url('/interface/display/breakwater.webp')); }
   .title-content { width: auto; margin-top: auto; margin-bottom: 0; padding-block: clamp(100px, 25vh, 310px) 16px; }
   .title-content h1 { width: min(440px, 100%); }
   .title-header { padding-top: max(18px, env(safe-area-inset-top)); }
@@ -193,6 +220,12 @@
   .vehicle-subline, .radio-readout, .radio-readout small { font-size: 9px; }
   .location-lockup > div > span { font-size: 9px; }
 }
+@media (max-width: 1100px) {
+  .loadout-hud { grid-template-rows: auto auto auto; min-width: 0; }
+  .loadout-readout small { grid-column: 2 / -1; flex-wrap: wrap; row-gap: 2px; }
+  .loadout-readout b { grid-area: 3 / 1 / 4 / -1; white-space: normal; overflow-wrap: anywhere; }
+  .loadout-count { grid-area: 2 / 2 / 3 / -1; justify-self: start; }
+}
 @media (max-width: 600px) {
   .field-console {
     position: absolute; inset: auto 12px max(12px, env(safe-area-inset-bottom));
@@ -212,7 +245,7 @@
   .field-console .loadout-hud img { width: 28px; height: 24px; }
   .field-console .loadout-hud:not([data-weapon="unarmed"]) { grid-template-columns: 28px minmax(0,1fr) auto; }
   .field-console .loadout-readout b { font-size: 10px; white-space: normal; }
-  .field-console .loadout-count { font-size: 8px; }
+  .field-console .loadout-count { font-size: 10px; }
   .field-console .vehicle-name { grid-area: name; margin: 0; font-size: 9px; }
   .field-console .speed-row { grid-area: speed; gap: 5px; }
   .field-console .engine-tach, .field-console #engine-rpm { display: none; }
@@ -233,6 +266,16 @@
   .field-console .flight-instruments strong { display: flex; align-items: baseline; flex-wrap: wrap; gap: 2px; font-size: 15px; }
   .field-console .flight-instruments > div > span { font-size: 7px; letter-spacing: .04em; }
   .field-console .flight-instruments > header, .field-console .flight-instruments > p { font-size: 8px; letter-spacing: 0; }
+  .field-console .vehicle-cluster.in-watercraft, .field-console .vehicle-cluster.swimming {
+    grid-template-areas: "marine name speed" "marine condition speed" "marine track speed";
+    grid-template-columns: minmax(120px, 1.2fr) minmax(70px, 1fr) auto;
+  }
+  .field-console .vehicle-cluster.swimming { grid-template-columns: minmax(140px, 1.4fr) minmax(70px, 1fr); grid-template-areas: "marine name" "marine condition" "marine track"; }
+  .field-console .marine-instruments, .field-console .swim-instruments { grid-area: marine; margin: 0; padding: 0 8px 0 0; border: 0; border-right: 1px solid var(--rule); }
+  .field-console .marine-instruments > header, .field-console .swim-instruments > header { font-size: 8px; letter-spacing: 0; }
+  .field-console .marine-berth { margin-top: 5px; gap: 2px; }
+  .field-console .marine-berth > strong { font-size: 9px; }
+  .field-console .marine-berth > span, .field-console .marine-berth > small, .field-console .marine-instruments > p, .field-console .swim-instruments > p { font-size: 7px; }
   .field-console .foot-controls { grid-area: weapon; margin: 0; }
   .field-console .weapon-panel { padding: 0; margin: 0; border: 0; }
   .field-console .weapon-heading { flex-wrap: nowrap; margin: 0; }
@@ -262,6 +305,14 @@
 .station-print[data-station="iron-radio"] { --station-art: url('/interface/display/stations/iron.webp'); }
 .station-print[data-station="wvb-civic"] { --station-art: url('/interface/display/stations/civic.webp'); }
 .station-print[data-station="dead-air"] { --station-art: url('/interface/display/stations/dead.webp'); }
+.station-print:is([data-station="shift-change"],[data-station="cut-creek"],[data-station="soundings"],[data-station="charter-stereo"]) {
+  --station-art: url('/interface/display/stations/county-press.webp');
+  background-size: 200% 200%;
+}
+.station-print[data-station="shift-change"] { background-position: left top; }
+.station-print[data-station="cut-creek"] { background-position: right top; }
+.station-print[data-station="soundings"] { background-position: left bottom; }
+.station-print[data-station="charter-stereo"] { background-position: right bottom; }
 .radio-strip.muted .station-print { filter: grayscale(1); opacity: .65; }
 .radio-preset { grid-template-columns: 46px 68px minmax(0,1fr) auto; gap: 10px; }
 @media (max-width: 600px) {
@@ -274,3 +325,9 @@
   .radio-preset-copy { grid-area: copy; }
   .radio-preset-state { grid-area: state; }
 }
+
+.title-screen.pier-title { --title-illustration: url('/interface/display/menus/palace-pier.webp'); }
+#touch-cover .ui-sign { width: 15px; height: 15px; }
+
+.radio-preset, .radio-strip { --station-color: var(--silver); }
+.radio-preset[aria-pressed=true] { --station-color: var(--print-type); }

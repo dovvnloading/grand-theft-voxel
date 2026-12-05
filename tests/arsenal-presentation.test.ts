@@ -38,7 +38,7 @@ test('all equipment has finite, individually distinct voxel geometry within a on
       assert.ok(vertices >= 72 && vertices < (['sidearm', 'automatic', 'scattergun'].includes(weapon.id) ? 1500 : 1000), `${weapon.id}: empty or excessive geometry`);
       const bounds = new THREE.Box3().setFromObject(model), size = bounds.getSize(new THREE.Vector3());
       assert.ok(size.x <= .9 && size.y <= .9 && size.z <= 2, `${weapon.id}: held silhouette outside player scale`);
-      if (['hitscan', 'beam', 'projectile'].includes(weapon.mode)) assert.ok(Math.abs(.57 - bounds.min.z - weapon.muzzleOffset) < .001, `${weapon.id}: muzzle feedback disagrees with the rendered barrel`);
+      if (['hitscan', 'beam', 'projectile'].includes(weapon.mode)) assert.ok(Math.abs((model.userData.muzzle as THREE.Vector3).z - bounds.min.z) < .001, `${weapon.id}: authored muzzle disagrees with the rendered barrel`);
       const signature = signaturesForModel.join(';');
       assert.ok(!signatures.has(signature), `${weapon.id} duplicates ${signatures.get(signature)}`);
       signatures.set(signature, weapon.id);
@@ -126,7 +126,7 @@ test('audio uses distinct reports for equipment families, no pellet duplication 
   audio.combatEvent(explosion); audio.combatEvent(explosion); assert.equal(audio.cues.filter(cue => cue === 'explosion').length, 1);
 });
 
-test('held equipment follows the body frame through stun, dodge and crouch without drift or neutral muzzle changes', () => {
+test('held equipment follows the right-palm frame through stun, dodge and crouch without drift or neutral muzzle changes', () => {
   const actor = createCharacterMesh();
   const closeMatrix = (actual: THREE.Matrix4, expected: THREE.Matrix4, label: string) => actual.elements.forEach((value, i) => {
     assert.ok(Math.abs(value - expected.elements[i]) < 1e-6, `${label}: transform component ${i}`);
@@ -135,17 +135,19 @@ test('held equipment follows the body frame through stun, dodge and crouch witho
     poseCharacter(actor, 0, 0); poseCharacterAction(actor, { armed: true, weaponMode: 'hitscan' });
     poseCharacterWeapon(actor, 'sidearm'); actor.updateMatrixWorld(true);
     const held = actor.getObjectByName('held-sidearm')!;
-    const root = actor.getObjectByName('body-root') as THREE.Bone;
-    assert.ok(root instanceof THREE.Bone);
-    closeMatrix(held.matrix, new THREE.Matrix4().makeTranslation(.27, 1.22, -.57), 'neutral grip');
-    const neutralBounds = new THREE.Box3().setFromObject(held);
-    assert.ok(Math.abs(-neutralBounds.min.z - WEAPONS.sidearm.muzzleOffset) < 1e-6, 'normal muzzle alignment must remain exact');
-    const gripFrame = root.matrixWorld.clone().invert().multiply(held.matrixWorld);
+    const hand = actor.getObjectByName('right-hand') as THREE.Bone;
+    assert.ok(hand instanceof THREE.Bone);
+    const grip = held.userData.weaponSockets.grip as THREE.Vector3;
+    const gripFrame = new THREE.Matrix4().makeTranslation(-grip.x, -grip.y, -grip.z);
+    closeMatrix(hand.matrixWorld.clone().invert().multiply(held.matrixWorld), gripFrame, 'neutral grip');
+    const neutralBody = held.getObjectByName('voxel-body') as THREE.SkinnedMesh;
+    neutralBody.geometry.computeBoundingBox();
+    assert.ok(Math.abs(neutralBody.geometry.boundingBox!.min.z - (held.userData.muzzle as THREE.Vector3).z) < 1e-6, 'authored muzzle alignment must remain exact');
     actor.position.set(8, .2, -5); actor.rotation.y = .72; actor.scale.setScalar(1.1);
     for (const reaction of [{ stunned: true }, { dodge: .7 }, { sneaking: true }]) {
       poseCharacter(actor, 0, 0); poseCharacterAction(actor, { armed: true, weaponMode: 'hitscan', ...reaction });
       poseCharacterWeapon(actor, 'sidearm'); actor.updateMatrixWorld(true);
-      const frame = root.matrixWorld.clone().invert().multiply(held.matrixWorld);
+      const frame = hand.matrixWorld.clone().invert().multiply(held.matrixWorld);
       closeMatrix(frame, gripFrame, JSON.stringify(reaction));
       const stable = held.matrixWorld.clone();
       for (let i = 0; i < 8; i++) {
@@ -156,7 +158,7 @@ test('held equipment follows the body frame through stun, dodge and crouch witho
     }
     poseCharacter(actor, 0, 0); poseCharacterAction(actor, { armed: true, weaponMode: 'hitscan' });
     poseCharacterWeapon(actor, 'sidearm'); actor.updateMatrixWorld(true);
-    closeMatrix(held.matrix, new THREE.Matrix4().makeTranslation(.27, 1.22, -.57), 'restored neutral grip');
+    closeMatrix(hand.matrixWorld.clone().invert().multiply(held.matrixWorld), gripFrame, 'restored neutral grip');
   } finally { disposeModel(actor); }
 });
 
@@ -172,12 +174,19 @@ test('throwables and field gear use the reload arm pose before their throw or us
     for (const id of ['grenade', 'medkit', 'extinguisher'] as const) {
       const mode = WEAPONS[id].mode;
       poseCharacter(actor, 0, 0); poseCharacterAction(actor, { armed: true, weaponMode: mode, equipmentAction: .5 });
+      poseCharacterWeapon(actor, id, 0, false, .5);
       assert.notDeepEqual(arms(), reloading, `${id}: fixture must exercise a different family pose`);
+      poseCharacter(actor, 0, 0); poseCharacterAction(actor, { armed: true, weaponMode: mode, equipmentAction: 0, reloading: true });
+      poseCharacterWeapon(actor, id, 0, true, 0);
+      const left = actor.getObjectByName('left-arm') as THREE.Bone, right = actor.getObjectByName('right-arm') as THREE.Bone;
+      const familyReload = [left.rotation.x, left.rotation.y, left.rotation.z, right.rotation.x, right.rotation.y, right.rotation.z];
       poseCharacter(actor, 0, 0); poseCharacterAction(actor, { armed: true, weaponMode: mode, equipmentAction: .5, reloading: true });
       poseCharacterWeapon(actor, id, 0, true, .5);
-      assert.deepEqual(arms(), reloading, `${id}: family action must not override reload`);
+      assert.deepEqual(arms(), familyReload, `${id}: family action must not override reload`);
       const held = actor.getObjectByName(`held-${id}`)!;
-      assert.equal(held.position.y, 1.05, `${id}: hands and equipment lower together for reload`);
+      actor.updateMatrixWorld(true);
+      const grip = held.localToWorld((held.userData.weaponSockets.grip as THREE.Vector3).clone());
+      assert.ok(grip.distanceTo(actor.getObjectByName('right-hand')!.getWorldPosition(new THREE.Vector3())) < 1e-8, `${id}: equipment stays in the firing palm during reload`);
     }
   } finally { disposeModel(actor); }
 });

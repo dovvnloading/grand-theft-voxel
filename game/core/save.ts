@@ -4,7 +4,13 @@ import { restoreAnimalInjury } from './animal-injuries';
 import { FLIGHT_CEILING } from './helicopters';
 import { CLOTHING_OUTFITS, clothingOutfit, freshWardrobe, type WardrobeState } from '../clothing-catalog';
 import { SURVEY_STAGES, type SurveyStage } from '../county-places';
-import { countyOpen, FARM_STAGES, openCountyWorld, TRUCK_ID, WAGON_ID, COACH_ID, type FarmStage } from '../bellwether';
+import { readFinale } from './finale-save';
+import { atFarShore, isFarShore } from '../regions/finale';
+import { readStorm, readStormPrep, STORM_MODELS } from './act-vi-save';
+import { ACT_CARGO, ACT_STEPS, type ActProgress, type MemorialBeat } from '../regions/act-v';
+import { chapterNumber, STEPS, type RegionalProgress } from '../regions/chapter';
+import { inOpenLand } from '../regions/world';
+import { playableWorld, countyOpen, FARM_STAGES, openCountyWorld, TRUCK_ID, WAGON_ID, COACH_ID, type FarmStage } from '../bellwether';
 import type { CountyRecord } from './bellwether';
 import { WORK_KINDS, recoveryIds, type Connection, type CountyOrder, type WorkKind } from './county-work';
 import { COUNTY_TRAFFIC, isCountyFleetCar } from './county-vehicles';
@@ -20,28 +26,91 @@ import { PROLOGUE_STAGES } from '../content';
 import { awaitingTicket } from './prologue';
 import { M03_ENCOUNTER } from '../m03-content';
 import { COURTESY_RULES, OFFICER_IDS } from '../m05-content';
-import { CITY_CONTRACTS, CITY_FINDS, CITY_JOB_LIMIT, cityContract } from '../city-activities';
+import { ALL_CONTRACTS, CITY_FINDS, CITY_JOB_LIMIT, cityContract } from '../city-activities';
 import { CITY_DISTRICTS } from '../city-content';
 import { NIGHT_JOBS } from '../night-work';
 import { CRIME_GANGS, crimeDefinition } from '../city-crime-content';
 import type { CrimeOutcome, CrimeProgress } from './crime-types';
+import type { WorldIncidentDeed, WorldIncidentFamily, WorldIncidentOutcome, WorldIncidentProgress, WorldIncidentRecord } from './world-incident-types';
 import { DEEDS, VISITS, newStreet, type PersonalMemory, type StreetHistory } from './street-memory';
 import { createCityState } from './city-life';
 import { defaultVehicleModel, vehicleDefinition } from '../vehicle-catalog';
 import { WEAPON_CATALOG, WEAPON_ORDER, type FirearmId, type WeaponId } from '../weapon-catalog';
 import { createCombatState, type CombatSnapshot, type WeaponAmmo } from './combat';
 import type { CampaignState, Checkpoint, CityState, CourtesyStage, GameState, MissionState, NightProgress, NpcSnapshot, SideJobState, VehicleDamageState, VehicleKind, VehicleSnapshot, WorldDefinition } from './types';
-import { VEHICLE_FIRE_SUPPRESSION_TIME, VEHICLE_WRECK_FIRE_TIME } from './vehicle-damage';
+import { VEHICLE_FIRE_SUPPRESSION_TIME, VEHICLE_WRECK_FIRE_TIME, VEHICLE_ODOMETER_LIMIT, vehicleWheelLayout } from './vehicle-damage';
+import { readFriday } from './friday-save';
 import { readProtagonists, readRare } from './rare-save';
+import { MARINE_BOUNDS, MARINAS, supportsMarineWorld } from '../marine-world';
+import { isWatercraftModel } from '../watercraft-roster';
+import { marineHullFits } from './marine-navigation';
 import { rareDefinition } from '../rare-events';
 import { BUSINESSES, businessDefinition, businessMission } from '../business-content';
 import { BUSINESS_CUSTOMER_ID, BUSINESS_REPEAT_LIMIT, businessCustomerId } from './businesses';
 import { readBusinesses } from './business-save';
 import { readStreetRacing } from './street-racing-save';
+import { readRampage } from './rampage-save';
+import { RAMPAGE_LIMIT } from '../rampage-content';
+import { readIndustrial } from './industrial-save';
+import { readVehicleBuild, readWorkshop, validateWorkshopOwnership } from './workshop-save';
+import { readClassifieds, validateClassifiedsOwnership } from './classifieds-save';
+import { readLottery } from './lottery-save';
+import { readPager, snapshotPager } from './pager-save';
+import { readPartner, savePartner } from './partner-save';
+import { readNoScript, saveNoScript } from './no-script-save';
+import { createStreetDamage, snapshotStreetDamage } from './street-damage';
+import { readStreetDamage } from './street-damage-save';
+import { createRivals, snapshotRivals } from './rivals';
+import { readRivals } from './rival-save';
+import { LOTTERY_PRIZE_CARS, isLotteryPrizeVehicle } from '../lottery';
+import { ferryBoardingWindow } from '../city-content';
 import { HOLDUP_COOLDOWN, HOLDUP_TARGETS, holdupTarget, type HoldupProgress } from '../holdups';
+import { readArmored, readHeist } from './heist-save';
 import { venueById, venueEntrance } from '../venues';
+import { freshNutrition, NUTRITION, snapshotNutrition, type BodyCondition, type NutritionState } from '../nutrition';
+import { freshNightlife, NIGHTLIFE_LIMITS, type NightlifeProgress } from '../nightlife';
+import { POOL_REGULAR_IDS, type PoolRegularId } from '../pool-types';
 
 import { freshSafehouse, ROOM_BOUNDS, hasHomeKeys, atOpenHomeBay, type SafehouseState, type CabinetItem } from '../safehouse';
+
+/** Missing data is a legacy save. Explicit records remain bounded and strict. */
+function readNutrition(value: unknown): NutritionState {
+  if (value === undefined) return freshNutrition();
+  const source = object(value, 'Nutrition');
+  if (Object.keys(source).some(key => key !== 'mara' && key !== 'kian')) fail('Unknown nutrition owner.');
+  const read = (protagonist: 'mara' | 'kian'): BodyCondition => {
+    const body = object(source[protagonist], 'Body condition'), baseline = NUTRITION.baselineKg[protagonist];
+    if (Object.keys(body).some(key => !['weightKg', 'fullness', 'reserve', 'mealCooldown', 'mealsEaten', 'distanceWalked'].includes(key)))
+      fail('Unknown body condition.');
+    return { weightKg: number(body.weightKg, 'Body weight', baseline + NUTRITION.minimumOffsetKg, baseline + NUTRITION.maximumOffsetKg),
+      fullness: number(body.fullness, 'Fullness', 0, 100), reserve: number(body.reserve, 'Food energy', 0, NUTRITION.maximumReserve),
+      mealCooldown: number(body.mealCooldown, 'Meal cooldown', 0, NUTRITION.mealCooldown),
+      mealsEaten: number(body.mealsEaten, 'Meals eaten', 0, 1_000_000, true),
+      distanceWalked: number(body.distanceWalked, 'Distance walked', 0, 1e9) };
+  };
+  return { mara: read('mara'), kian: read('kian') };
+}
+
+/** Missing data is a legacy save. Present pool records name known regulars and stay bounded. */
+function readNightlife(value: unknown): NightlifeProgress {
+  if (value === undefined) return freshNightlife();
+  const source = object(value, 'Nightlife');
+  if (Object.keys(source).some(key => key !== 'pool')) fail('Unknown nightlife record.');
+  const pool = object(source.pool, 'Pool record');
+  if (Object.keys(pool).some(key => !['records', 'practice', 'ireneSerious'].includes(key))) fail('Unknown pool record.');
+  const result = freshNightlife();
+  for (const [id, entry] of Object.entries(object(pool.records, 'Pool opponents'))) {
+    if (!(POOL_REGULAR_IDS as readonly string[]).includes(id)) fail('Unknown pool opponent.');
+    const record = object(entry, 'Pool opponent record');
+    if (Object.keys(record).some(key => !['racks', 'won', 'net'].includes(key))) fail('Unknown pool opponent record.');
+    const racks = number(record.racks, 'Racks played', 0, NIGHTLIFE_LIMITS.racks, true);
+    result.pool.records[id as PoolRegularId] = { racks, won: number(record.won, 'Racks won', 0, racks, true),
+      net: number(record.net, 'Pool winnings', -NIGHTLIFE_LIMITS.net, NIGHTLIFE_LIMITS.net, true) };
+  }
+  result.pool.practice = number(pool.practice, 'Practice racks', 0, NIGHTLIFE_LIMITS.practice, true);
+  result.pool.ireneSerious = boolean(pool.ireneSerious, 'Pool hustle');
+  return result;
+}
 
 /** Legacy checkpoints start with untouched tills; reported hold-ups survive reloads. */
 function readHoldups(value: unknown, time: number, world: WorldDefinition): HoldupProgress | undefined {
@@ -72,9 +141,13 @@ function readHoldups(value: unknown, time: number, world: WorldDefinition): Hold
     const at = { x: number(position.x, 'Counter X', world.bounds.minX, world.bounds.maxX),
       z: number(position.z, 'Counter Z', world.bounds.minZ, world.bounds.maxZ) };
     const venue = target.venueId ? venueById(target.venueId) : undefined;
-    const expected = venue ? venueEntrance(venue, world) : target.position;
-    if (!expected || Math.hypot(at.x - expected.x, at.z - expected.z) > .001) fail('The report does not belong to its counter.');
-    pending = { targetId: target.id, position: at, reportedAt, tier: target.tier,
+    const expected = venue ? venueEntrance(venue, world) : target.reportPosition ?? target.position;
+    // Earlier clothing receipts pointed at the indoor till, which police cars
+    // cannot route to. Accept that exact legacy address and move the response
+    // to its authored storefront entrance so existing saves can finish the pursuit.
+    const legacyTill = !!target.reportPosition && Math.hypot(at.x - target.position.x, at.z - target.position.z) <= .001;
+    if (!expected || !legacyTill && Math.hypot(at.x - expected.x, at.z - expected.z) > .001) return fail('The report does not belong to its counter.');
+    pending = { targetId: target.id, position: { ...expected }, reportedAt, tier: target.tier,
       cashTaken: number(report.cashTaken, 'Unsecured take', 0, target.payout, true) };
   }
   return { records, pending };
@@ -119,7 +192,9 @@ function readSafehouse(value: unknown, world: WorldDefinition, complete: boolean
   return h;
 }
 
-import { isCrownWatch, RATE_STAGES, WATCH_POSTS, watchOnDuty, type RateProgress } from '../retaliation-rate';
+import { EXECUTIVE, type CrownAccess } from './crown-access';
+import { BEATS, isInspectionDeputy, type Beat, type HighWaterProgress } from '../high-water';
+import { isCrownWatch, rateOnFootKian, RATE_STAGES, WATCH_POSTS, watchOnDuty, type RateProgress } from '../retaliation-rate';
 import { YARD } from '../m11-yard';
 
 function readRate(value:unknown,paid:Set<string>,approach:string|null):RateProgress|undefined {
@@ -153,6 +228,8 @@ function readRate(value:unknown,paid:Set<string>,approach:string|null):RateProgr
     maraWait:{x:number(wait.x,'Muster X',157,172),z:number(wait.z,'Muster Z',49,64)}};
 }
 export const SAVE_VERSION = 1;
+/** Regulars’ envelopes, one per open shift, and one thank-you per resident. */
+const PAGER_LEDGER_LIMIT = 4 * (BUSINESS_REPEAT_LIMIT + 1) + 3450;
 export const SAVE_KEY = 'low-water.save.v1';
 export class SaveValidationError extends Error {
   constructor(message: string) { super(message); this.name = 'SaveValidationError'; }
@@ -228,7 +305,9 @@ function readCombat(value: unknown): CombatSnapshot | undefined {
   return { version: 2, equipped: data.equipped as WeaponId, ammo, armor: legacy ? 0 : number(data.armor, 'Armor', 0, 100), owned };
 }
 const authoredModels = new Map<string, readonly string[]>([
+  ...LOTTERY_PRIZE_CARS.map(car => [car.id, [car.modelId]] as const),
   ...HELIPADS.map(pad => [`helicopter-${pad.id}`, [pad.modelId]] as const),
+  ...MARINAS.map(dock => [`marine-${dock.id}`, [dock.modelId]] as const),
   ...[...COUNTY_PARKING,...COUNTY_TRAFFIC].map(v=>[v.id,[v.model]] as const),
   // Existing county slots retain the model a player acquired before the regional fleet.
   ['bw-drove-pickup', ['ridgeback-crew', 'bramble-farmstead']],
@@ -244,11 +323,12 @@ const authoredModels = new Map<string, readonly string[]>([
   ['m02-partner', ['union-panel', 'lou-panel']],
   [TEST_CAR, ['vandal-gt']],
 ]);
-function readVehicleDamage(value: unknown, health: number, label: string): VehicleDamageState | undefined {
+function readVehicleDamage(value: unknown, health: number, label: string, car: { kind: VehicleKind; modelId: string }): VehicleDamageState | undefined {
   // Version-one saves remain valid without the additive damage record.
   if (value === undefined) return undefined;
   const source = object(value, `${label} damage`);
-  const keys = ['front', 'rear', 'left', 'right', 'heat', 'burning', 'fireTime', 'exploded', 'suppression', 'lastHealth'];
+  const keys = ['front', 'rear', 'left', 'right', 'heat', 'burning', 'fireTime', 'exploded', 'suppression', 'lastHealth',
+    'wheels', 'lamps', 'engine', 'grime', 'odometer'];
   if (Object.keys(source).some(key => !keys.includes(key))) fail(`${label} damage has unknown fields.`);
   const damage: VehicleDamageState = {
     front: number(source.front, `${label} front panel`, 0, 1), rear: number(source.rear, `${label} rear panel`, 0, 1),
@@ -261,6 +341,38 @@ function readVehicleDamage(value: unknown, health: number, label: string): Vehic
   };
   if (damage.lastHealth !== health || damage.exploded && health > 0 || damage.burning && damage.heat !== 1)
     fail(`${label} damage disagrees with its condition.`);
+  for (const key of ['engine', 'grime'] as const) if (source[key] !== undefined)
+    damage[key] = number(source[key], `${label} ${key}`, 0, 1);
+  if (source.odometer !== undefined) damage.odometer = number(source.odometer, `${label} distance`, 0, VEHICLE_ODOMETER_LIMIT);
+  if (source.lamps !== undefined) {
+    const lamps = object(source.lamps, `${label} lamps`), lampKeys = ['frontLeft', 'frontRight', 'rearLeft', 'rearRight'] as const;
+    if (Object.keys(lamps).some(key => !(lampKeys as readonly string[]).includes(key))) fail(`${label} lamps have unknown fields.`);
+    damage.lamps = { frontLeft: number(lamps.frontLeft, `${label} left headlight`, 0, 1),
+      frontRight: number(lamps.frontRight, `${label} right headlight`, 0, 1),
+      rearLeft: number(lamps.rearLeft, `${label} left tail light`, 0, 1),
+      rearRight: number(lamps.rearRight, `${label} right tail light`, 0, 1) };
+  }
+  if (source.wheels !== undefined) {
+    const layout = vehicleWheelLayout(car), wheelKeys = ['id', 'integrity', 'pressure', 'tread', 'temperature', 'rubber', 'rim', 'suspension', 'punctured', 'blown'];
+    if (!Array.isArray(source.wheels) || source.wheels.length !== layout.length) fail(`${label} wheel layout does not match its model.`);
+    const seen = new Set<string>();
+    damage.wheels = (source.wheels as unknown[]).map((value, index) => {
+      const wheel = object(value, `${label} wheel ${index + 1}`);
+      const location = layout.find(item => item.id === wheel.id) ?? fail(`${label} wheel identity is invalid.`);
+      if (seen.has(location.id)) fail(`${label} wheel identity is invalid.`);
+      if (Object.keys(wheel).some(key => !wheelKeys.includes(key))) fail(`${label} wheel has unknown fields.`);
+      seen.add(location.id);
+      const condition = { id: location.id,
+        integrity: number(wheel.integrity, `${label} tire integrity`, 0, 1), pressure: number(wheel.pressure, `${label} tire pressure`, 0, 1),
+        tread: number(wheel.tread, `${label} tire tread`, 0, 1), temperature: number(wheel.temperature, `${label} tire heat`, 0, 1),
+        rubber: number(wheel.rubber, `${label} tire rubber`, 0, 1), rim: number(wheel.rim, `${label} rim condition`, 0, 1),
+        suspension: number(wheel.suspension, `${label} suspension condition`, 0, 1),
+        punctured: boolean(wheel.punctured, `${label} puncture`), blown: boolean(wheel.blown, `${label} blowout`) };
+      if (condition.blown && (!condition.punctured || condition.pressure !== 0)
+        || location.solid && (condition.punctured || condition.blown || condition.pressure !== 1)) fail(`${label} tire state is inconsistent.`);
+      return condition;
+    });
+  }
   return damage;
 }
 
@@ -276,8 +388,10 @@ function readVehicle(value: unknown, world: WorldDefinition, label: string, mini
   if (model.kind !== car.kind) fail(`${label} model does not match its type.`);
   const authored = authoredModels.get(car.id as string);
   if (authored && !authored.includes(model.id)) fail(`${label} model does not match the authored vehicle.`);
-  const health = number(car.health, `${label} condition`, minimumHealth, 100);
-  const damage = readVehicleDamage(car.damage, health, label);
+  // Personal cars preserve fractional condition; collection storage is not a free repair.
+  const health = number(car.health, `${label} condition`, (car.id as string).startsWith('personal-')
+    ? Math.min(minimumHealth, Number.MIN_VALUE) : minimumHealth, 100);
+  const damage = readVehicleDamage(car.damage, health, label, { kind: model.kind, modelId: model.id });
   let flight: VehicleSnapshot['flight'];
   if (car.flight !== undefined) {
     if (model.visual.body !== 'helicopter') fail(`${label} cannot carry flight state.`);
@@ -285,10 +399,26 @@ function readVehicle(value: unknown, world: WorldDefinition, label: string, mini
     if (Object.keys(data).some(key => key !== 'altitude' && key !== 'claimed')) fail(`${label} flight has unknown fields.`);
     flight = { altitude: number(data.altitude, `${label} altitude`, 0, FLIGHT_CEILING), claimed: boolean(data.claimed, `${label} ownership`) };
   } else if (model.visual.body === 'helicopter') flight = { altitude: 0, claimed: false };
+  let marine: VehicleSnapshot['marine'];
+  if (car.marine !== undefined) {
+    if (!isWatercraftModel(model.id)) fail(`${label} cannot carry marine state.`);
+    const data = object(car.marine, `${label} marine state`);
+    if (Object.keys(data).some(key => key !== 'claimed' && key !== 'moored' && key !== 'temporary')) fail(`${label} marine state has unknown fields.`);
+    marine = { claimed: boolean(data.claimed, `${label} ownership`), moored: boolean(data.moored, `${label} mooring`) };
+    if (data.temporary !== undefined) marine.temporary = boolean(data.temporary, `${label} temporary use`);
+    if (marine.claimed && marine.temporary) fail(`${label} cannot be retained and temporary.`);
+  } else if (isWatercraftModel(model.id)) marine = { claimed: false, moored: true };
+  if (marine && !supportsMarineWorld(world)) fail(`${label} requires harbor water.`);
+  const bounds = marine ? MARINE_BOUNDS : world.bounds;
+  const x = number(car.x, `${label} X`, bounds.minX, bounds.maxX), z = number(car.z, `${label} Z`, bounds.minZ, bounds.maxZ);
+  const heading = number(car.heading, `${label} heading`, -Math.PI * 2, Math.PI * 2);
+  if (marine && !marineHullFits({ x, z, heading, width: model.spec.width, length: model.spec.length })) fail(`${label} hull is outside navigable water.`);
+  if(!marine && !(flight && flight.altitude > .15) && !inOpenLand(world,{x,z}))fail(`${label} is outside accessible land.`);
+  const color = number(car.color, `${label} paint`, 0, 0xffffff, true);
+  const workshop = readVehicleBuild(car.workshop, model.id, car.id as string, color, fail);
   return { id: car.id as string, kind: car.kind as VehicleKind, modelId: model.id,
-    x: number(car.x, `${label} X`, world.bounds.minX, world.bounds.maxX), z: number(car.z, `${label} Z`, world.bounds.minZ, world.bounds.maxZ),
-    heading: number(car.heading, `${label} heading`, -Math.PI * 2, Math.PI * 2), health, color: number(car.color, `${label} paint`, 0, 0xffffff, true),
-    ...(damage ? { damage } : {}), ...(flight ? { flight } : {}) };
+    x, z, heading, health, color,
+    ...(workshop ? { workshop } : {}), ...(damage ? { damage } : {}), ...(flight ? { flight } : {}), ...(marine ? { marine } : {}) };
 }
 
 function readCampaign(value: unknown, prologueComplete: boolean, paid: Set<string>): CampaignState {
@@ -375,14 +505,16 @@ function readStory(value:unknown, courtesy:CourtesyStage, paid:Set<string>):Stor
   const fares=number(p.fares,'Completed rides',0,2,true);
   const choseMercer=!['m06_offer','m06_choice'].includes(stage);
   if (choseMercer!==(p.mercer!==null) || ['m06_supplier','m06_hold','m06_freight','m06_stock'].includes(stage) && p.mercer!=='protected' ||
-      ['m06_repo','m06_keys','m06_drive'].includes(stage) && p.mercer!=='moved') fail('The Mercer order contradicts the route.');
+      ['m06_repo','m06_keys','m06_drive','m06_sign'].includes(stage) && p.mercer!=='moved') fail('The Mercer order contradicts the route.');
   if (passed('m09')!==(p.privacy!==null) || ((passed('m07') || stage==='m07_coat') !== (fares===2)) ||
-      (p.first!==null)!==(fares>0 || stage==='m07_ride') || fares===1 && !['m07_pick','m07_ride'].includes(stage)) fail('Invalid passenger or coat-check record.');
+      (stage!=='m07_pick' && (p.first!==null)!==(fares>0 || stage==='m07_ride')) || (fares>0&&p.first===null) || fares===1 && !['m07_pick','m07_ride'].includes(stage)) fail('Invalid passenger or coat-check record.');
   const supplierRide=['m06_hold','m06_freight','m06_stock'].includes(stage);
   const hasRide=supplierRide || ['m06_keys','m06_drive','m07_ride','m09_ride'].includes(stage);
   if (supplierRide && p.ride!==SUPPLIER_TRUCK || hasRide!== (p.ride!==null) || p.ride!==null && !validId(p.ride) ||
       (stage==='m06_drive'||stage==='m06_keys') && p.ride!==REPO_CAR) fail('Story transport is inconsistent.');
-  return {stage,mercer:p.mercer as StoryProgress['mercer'],first:p.first as StoryProgress['first'],fares,privacy:p.privacy as StoryProgress['privacy'],ride:p.ride as string|null};
+  const palletTravel=p.palletTravel===undefined?0:number(p.palletTravel,'Mercer’s pallet position',0,1);
+  if(palletTravel>0&&p.mercer!=='protected')fail('The consignment belongs to the supplier route.');
+  return {stage,mercer:p.mercer as StoryProgress['mercer'],palletTravel,first:p.first as StoryProgress['first'],fares,privacy:p.privacy as StoryProgress['privacy'],ride:p.ride as string|null};
 }
 function readCampaignVehicles(value: unknown, world: WorldDefinition): VehicleSnapshot[] {
   if (value === undefined) return [];
@@ -396,13 +528,17 @@ function readCampaignVehicles(value: unknown, world: WorldDefinition): VehicleSn
 }
 
 const validId = (value: unknown): value is string => typeof value === 'string' && /^[a-z0-9-]{1,40}$/.test(value);
-function readPlayerPose(value: unknown, world: WorldDefinition): Checkpoint['playerPose'] {
+function readPlayerPose(value: unknown, world: WorldDefinition, transport: VehicleSnapshot): Checkpoint['playerPose'] {
   if (value === undefined) return undefined;
   const pose = object(value, 'Player position');
   if (Object.keys(pose).some(key => !['x', 'z', 'heading', 'vehicleId'].includes(key))) fail('Unknown player position state.');
   if (pose.vehicleId !== null && !validId(pose.vehicleId)) fail('The player vehicle attachment is invalid.');
-  return { x: number(pose.x, 'Player X', world.bounds.minX, world.bounds.maxX),
-    z: number(pose.z, 'Player Z', world.bounds.minZ, world.bounds.maxZ),
+  const aboard=!!transport.marine && pose.vehicleId===transport.id;
+  const bounds=aboard ? MARINE_BOUNDS : world.bounds;
+  const x=number(pose.x, 'Player X', bounds.minX, bounds.maxX), z=number(pose.z, 'Player Z', bounds.minZ, bounds.maxZ);
+  const inFlight=pose.vehicleId===transport.id && (transport.flight?.altitude??0)>.15;
+  if(!aboard && !inFlight && !inOpenLand(world,{x,z}))fail('Player is outside accessible land.');
+  return {x,z,
     heading: number(pose.heading, 'Player heading', -Math.PI * 2, Math.PI * 2), vehicleId: pose.vehicleId as string | null };
 }
 function readActors(value: unknown, world: WorldDefinition, campaign: CampaignState, rate?:RateProgress): NpcSnapshot[] {
@@ -459,7 +595,8 @@ function readActors(value: unknown, world: WorldDefinition, campaign: CampaignSt
 }
 const vehicleFields = ['id', 'kind', 'modelId', 'x', 'z', 'heading', 'health', 'color'] as const;
 const sameVehicle = (a: VehicleSnapshot, b: VehicleSnapshot) => vehicleFields.every(key => a[key] === b[key])
-  && JSON.stringify(a.damage) === JSON.stringify(b.damage) && JSON.stringify(a.flight) === JSON.stringify(b.flight);
+  && JSON.stringify(a.damage) === JSON.stringify(b.damage) && JSON.stringify(a.flight) === JSON.stringify(b.flight)
+  && JSON.stringify(a.marine) === JSON.stringify(b.marine) && JSON.stringify(a.workshop) === JSON.stringify(b.workshop);
 
 function readNight(value: unknown, paid: Set<string>): NightProgress | undefined {
   const receipts = [...paid].filter(id => id.startsWith('night_pay_'));
@@ -575,7 +712,7 @@ function readCity(value: unknown, paid: Set<string>): CityState {
     if (data.trackedContractId !== active.contractId) fail('The active city contract is not tracked.');
   }
   let earned = 0;
-  for (const contract of CITY_CONTRACTS) {
+  for (const contract of ALL_CONTRACTS) {
     for (let index = 0; index < (completed[contract.id] ?? 0); index++) {
       if (!paid.has(`city_job_${contract.id}_${index}`)) fail('A city contract payment is missing.');
       earned += contract.payout;
@@ -604,6 +741,32 @@ function readCity(value: unknown, paid: Set<string>): CityState {
 }
 
 /** Version-one saves gain bounded incident receipts; active actors are never trusted from disk. */
+const INCIDENT_FAMILIES: readonly WorldIncidentFamily[] = ['collision', 'breakdown', 'shop-fire'];
+const INCIDENT_OUTCOMES: readonly WorldIncidentOutcome[] = ['assisted', 'exploited', 'cleared', 'passed'];
+const INCIDENT_DEEDS: readonly WorldIncidentDeed[] = ['first-aid', 'comfort', 'lane', 'recovery', 'glovebox', 'repair', 'patch', 'lift',
+  'tool-roll', 'evacuation', 'extinguished', 'helped-fire', 'till', 'vehicle-theft', 'harm'];
+/** Doc 53 director progress. Anything malformed starts the director fresh rather than failing the load. */
+function readWorldIncidents(value: unknown): WorldIncidentProgress | undefined {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return undefined;
+  const v = value as Record<string, unknown>, count = (n: unknown, max: number) => typeof n === 'number' && Number.isFinite(n) && n >= 0 && n <= max;
+  const stats = v.stats as Record<string, unknown> | undefined, keys = ['witnessed', 'assisted', 'exploited', 'cleared', 'passed', 'earned'] as const;
+  if (!count(v.rng, 4294967295) || !Number.isInteger(v.rng) || !count(v.serial, 999_999) || !Number.isInteger(v.serial) || !count(v.cooldown, 10_000)) return undefined;
+  if (!Array.isArray(v.recent) || v.recent.length > 8 || !v.recent.every(f => INCIDENT_FAMILIES.includes(f as WorldIncidentFamily))) return undefined;
+  if (!stats || typeof stats !== 'object' || !keys.every(key => count(stats[key], 1e9))) return undefined;
+  if (!Array.isArray(v.history) || v.history.length > 24) return undefined;
+  const history: WorldIncidentRecord[] = [];
+  for (const item of v.history as unknown[]) {
+    const r = item as Record<string, unknown> | null;
+    if (!r || typeof r !== 'object' || !count(r.serial, 999_999) || !INCIDENT_FAMILIES.includes(r.family as WorldIncidentFamily)
+      || typeof r.title !== 'string' || r.title.length > 120 || !CITY_DISTRICTS.some(district => district.id === r.district)
+      || !INCIDENT_OUTCOMES.includes(r.outcome as WorldIncidentOutcome) || !Array.isArray(r.deeds) || r.deeds.length > 16
+      || !r.deeds.every(deed => INCIDENT_DEEDS.includes(deed as WorldIncidentDeed)) || !count(r.cash, 1e6) || !count(r.at, 1e9)) return undefined;
+    history.push({ serial: r.serial as number, family: r.family as WorldIncidentFamily, title: r.title, district: r.district as WorldIncidentRecord['district'],
+      outcome: r.outcome as WorldIncidentOutcome, deeds: [...r.deeds] as WorldIncidentDeed[], cash: r.cash as number, at: r.at as number });
+  }
+  return { rng: v.rng as number, serial: v.serial as number, cooldown: v.cooldown as number, recent: [...v.recent] as WorldIncidentFamily[], history,
+    stats: Object.fromEntries(keys.map(key => [key, stats[key] as number])) as unknown as WorldIncidentProgress['stats'] };
+}
 function readCrime(value: unknown, time: number): CrimeProgress | undefined {
   if (value === undefined) return undefined;
   const source = object(value, 'City crime');
@@ -670,7 +833,7 @@ function readStreet(value: unknown, seed: number): StreetHistory {
     h.lives[id] = number(life,'Resident generation',1,1e7,true);
   }
   for (const [id,entry] of people) {
-    if (!/^(civilian-\d{1,5}|resident-\d{1,5}|county-[a-z][a-z-]{0,38}|m03-guard-[12]|m05-officer-[12]|m11-watch-(?:gate|bay)|incident-[a-z0-9-]{1,64})$/.test(id) && !storyActor(id)) fail('Unknown personal memory.');
+    if (!/^(civilian-\d{1,5}|resident-\d{1,5}|county-[a-z][a-z-]{0,38}|m03-guard-[12]|m05-officer-[12]|m11-watch-(?:gate|bay)|incident-[a-z0-9-]{1,64})$/.test(id) && !storyActor(id) && !isInspectionDeputy(id) && !/^rare-[mk]\d{2}-[a-z][a-z0-9-]{0,35}$/.test(id)) fail('Unknown personal memory.');
     const r = object(entry,'Personal memory');
     const deed = DEEDS.find(v => v === r.deed), visit = VISITS.find(v => v === r.visit);
     if (!deed || !visit) return fail('Unknown remembered encounter.');
@@ -686,9 +849,19 @@ function readStreet(value: unknown, seed: number): StreetHistory {
 /** Street memories travel with play time while mission progress stays at the last committed checkpoint. */
 export function serializeSave(state: GameState): string {
   const checkpoint = structuredClone(state.checkpoint);
+  saveNoScript(state, checkpoint);
+  checkpoint.partner = savePartner(state, checkpoint);
   checkpoint.animals = animalSnapshot(state.animals);
   checkpoint.animalInjury = structuredClone(state.animalInjury);
-  return JSON.stringify({ version: SAVE_VERSION, seed: state.seed, checkpoint, stats: { ...state.stats }, time: state.time, street:state.street.history });
+  // Exercise and digestion belong to played time without moving a mission's retry point.
+  checkpoint.nutrition = snapshotNutrition(state.nutrition);
+  // An island stroll has no mainland mission retry point to advance. Preserve the
+  // local footing whenever an already-committed holiday is saved or auto-saved.
+  if (checkpoint.lottery?.vacation.trip && state.lottery.vacation.trip)
+    checkpoint.lottery.vacation.trip = { ...state.lottery.vacation.trip };
+  return JSON.stringify({ version: SAVE_VERSION, seed: state.seed, checkpoint, stats: { ...state.stats }, time: state.time,
+    street: state.street.history, pager: snapshotPager(state.pager), streetDamage: snapshotStreetDamage(state.streetDamage),
+    rivals: snapshotRivals(state.rivals) });
 }
 /** Never deletes or replaces bad input. Callers can preserve it and offer another slot. */
 export function decodeSave(raw: string, world: WorldDefinition) {
@@ -716,7 +889,7 @@ export function decodeSave(raw: string, world: WorldDefinition) {
   if (awaitingTicket(missionState.stage) && missionState.evidence || stage === 'debrief' && !missionState.evidence) fail('The evidence checkpoint is inconsistent.');
   const ledger = cp.rewardLedger;
   const businessReceiptLimit = BUSINESSES.reduce((count, definition) => count + (BUSINESS_REPEAT_LIMIT + definition.missions.length) * 2, 0);
-  if (!Array.isArray(ledger) || ledger.length > 40_114 + CITY_JOB_LIMIT * 2 + CITY_FINDS.length + NIGHT_JOBS.length + businessReceiptLimit || !ledger.every(id => typeof id === 'string' && /^(delivery_pay|p00_pay|m01_pay|m01_bonus|m02_pay|m02_cargo_bonus|m03_pay|m0[6-9]_pay|m1[01]_pay|repo_pay_\d+|city_(job|bonus)_[a-z0-9-]+_\d+|city_find_[a-z0-9-]+|night_pay_[a-z0-9-]+|race_pay_[1-9]\d{0,4}|rare_pay_(?:[mk]|le)\d{2}_[0-2]|county_short_weight|county_last_connection|county_(freight|recovery)_\d+|business_(job|bonus)_(taxi|medical|recovery|courier)_[a-z0-9-]+_\d+)$/.test(id)) || new Set(ledger).size !== ledger.length) fail('The reward ledger is invalid.');
+  if (!Array.isArray(ledger) || ledger.length > 60_123 + RAMPAGE_LIMIT + CITY_JOB_LIMIT * 2 + CITY_FINDS.length + NIGHT_JOBS.length + businessReceiptLimit + PAGER_LEDGER_LIMIT || !ledger.every(id => typeof id === 'string' && /^(pager_tip_(?:taxi|medical|recovery|courier)_\d{1,4}|pager_favor_(?:civilian|resident)-\d{1,5}|delivery_pay|p00_pay|m01_pay|m01_bonus|m02_pay|m02_cargo_bonus|m03_pay|friday_pay|m0[6-9]_pay|m1[01]_pay|repo_pay_\d+|city_(job|bonus)_[a-z0-9-]+_\d+|city_find_[a-z0-9-]+|night_pay_[a-z0-9-]+|industrial_pay_[a-z0-9-]+_\d+|race_pay_[1-9]\d{0,4}|rampage_pay_[1-9]\d{0,4}|rare_pay_(?:[mk]|le)\d{2}_[0-2]|county_short_weight|county_last_connection|county_(freight|recovery)_\d+|business_(job|bonus)_(taxi|medical|recovery|courier)_[a-z0-9-]+_\d+)$/.test(id)) || new Set(ledger).size !== ledger.length) fail('The reward ledger is invalid.');
   const rewards = ledger as string[], paid = new Set(rewards);
   if (paid.has('delivery_pay') !== missionState.deliveryRewarded || paid.has('p00_pay') !== missionState.rewarded) fail('Reward records do not match the checkpoint.');
   const sideCompleted = number(cp.sideCompleted, 'Repo count', 0, 10_000, true);
@@ -727,15 +900,116 @@ export function decodeSave(raw: string, world: WorldDefinition) {
   // Retain their original authored spawn while validating new snapshots strictly.
   const campaign = readCampaign(cp.campaign, missionState.completed, paid);
   const story = readStory(cp.story,campaign.courtesy,paid);
-  const retaliation=readRate(cp.retaliation,paid,campaign.m03Approach);
   const night = readNight(cp.night,paid);
-  const open=countyOpen({mission:missionState,campaign,night:night??{completed:{}}});
-  if(open) world=openCountyWorld(world);
+  let regional:RegionalProgress|undefined;
+  if(cp.regional!==undefined){
+    const q=object(cp.regional,'Regional chapter'),v=q.beat;
+    if(typeof v!=='string'||v!=='done'&&!Object.hasOwn(STEPS,v))fail('Unknown regional checkpoint.');
+    const choice=<T extends string>(value:unknown,options:readonly T[]):T|null=>value===null?null:options.includes(value as T)?value as T:fail('Invalid regional decision.');
+    regional={beat:v as RegionalProgress['beat'],copies:boolean(q.copies,'Evidence copies'),saleStarted:boolean(q.saleStarted,'Freight shutter'),sale:choice(q.sale,['van','shutter']),denny:choice(q.denny,['spared','killed']),tenants:choice(q.tenants,['public','quiet']),pass:choice(q.pass,['invited','service']),ride:q.ride===null?null:validId(q.ride)?q.ride as string:fail('Invalid regional transport.'),cargo:choice(q.cargo,['Market family','Clinic tenants','Baird','Sonny DeWitt','Exhibition cases',...ACT_CARGO,'Both leads','Mill Row household','Company Row household','Market clinic worker','Storm volunteers','Storm supplies','Studio engineers','Portable transmitter','Ferry departures','Breakwater neighbors']),...(q.buyerSeconds===undefined?{}:{buyerSeconds:number(q.buyerSeconds,'Buyer journey',0,30)})};
+    if(q.pendingStatement!==undefined){
+      if(!(q.pendingStatement==='depot'&&v==='decide'||q.pendingStatement==='testimony'&&v==='testimony'))fail('The statement is outside its scene.');
+      regional.pendingStatement=q.pendingStatement as 'depot'|'testimony';
+    }
+    if(q.memorial!==undefined){
+      const m=object(q.memorial,'Memorial work');
+      if(!['paint','wall','survivors','meeting','gathering','complete'].includes(String(m.beat))||chapterNumber(regional)<20)fail('Invalid memorial visit.');
+      regional.memorial={beat:m.beat as MemorialBeat,active:boolean(m.active,'Memorial visit')};
+    }
+    if(q.act!==undefined){
+      const a=object(q.act,'Act V');
+      if(v!=='done'||!regional.pass||typeof a.beat!=='string'||a.beat!=='preparation'&&!Object.hasOwn(ACT_STEPS,a.beat))fail('Act V precedes delivery of the pass.');
+      const act:ActProgress={beat:a.beat as ActProgress['beat'],extra:choice(a.extra,['delivered','off-shift']),titleExit:choice(a.titleExit,['staff','guard']),
+        originals:boolean(a.originals,'Original exhibits'),copies:boolean(a.copies,'Working copies'),inez:choice(a.inez,['cooperating','excluded']),
+        lease:choice(a.lease,['financed','crew']),bairdPublic:a.bairdPublic===null?null:boolean(a.bairdPublic,'Baird willingness'),
+        denny:choice(a.denny,['absent','accepted','declined']),millLodged:boolean(a.millLodged,'Mill Row lodging'),
+        upperLodged:boolean(a.upperLodged,'Company Row lodging'),masterSealed:boolean(a.masterSealed,'Statement master')};
+      if(act.copies&&!act.originals||act.upperLodged&&!act.millLodged||act.masterSealed&&(!act.upperLodged||!act.copies)||act.beat==='preparation'&&!act.masterSealed)fail('Inconsistent Act V custody or lodging.');
+      regional.act=act;
+    }
+    if(q.stormPrep!==undefined)regional.stormPrep=readStormPrep(q.stormPrep,fail);
+    if(q.storm!==undefined){
+      if(regional.act?.beat!=='preparation'||!regional.act.lease||!regional.act.masterSealed||regional.memorial?.active||regional.stormPrep?.active)fail('Storm precedes preparation.');
+      regional.storm=readStorm(q.storm,fail);
+    }
+    if(q.charterClosingAt!==undefined){
+      if(chapterNumber(regional)<25)fail('Charter closing shift precedes the city opening.');
+      regional.charterClosingAt=number(q.charterClosingAt,'Charter closing shift',0,time);
+    }
+    if(chapterNumber(regional)>17&&(!regional.copies||!regional.sale)||regional.sale&&!regional.saleStarted)fail('Incomplete freight and evidence handoff.');
+    if(q.finale!==undefined)regional.finale=readFinale(q.finale,regional,fail);
+    if(q.sandboxFerry!==undefined){
+      if(typeof q.sandboxFerry!=='string'||!/^[a-z0-9-]{1,64}$/.test(q.sandboxFerry)||regional.storm||regional.finale||regional.act?.beat!=='preparation')fail('Invalid pre-finale free roam.');
+      regional.sandboxFerry=q.sandboxFerry as string;
+    }
+    if(object(cp.highWater,'High Water').beat!=='done')fail('Regional work precedes High Water.');
+  }
+  const access={mission:missionState,campaign,night:night??{completed:{}},regional};
+  const open=countyOpen(access);world=playableWorld(access,world);
+  if(regional){
+    if(regional.storm){
+      const raw=object(object(cp.regional,'Regional chapter').storm,'Storm').vehicles;
+      if(!Array.isArray(raw)||raw.length>Object.keys(STORM_MODELS).length)fail('Invalid storm fleet.');
+      regional.storm.vehicles=(raw as unknown[]).map(v=>readVehicle(v,world,'Storm vehicle',1));
+      if(regional.storm.vehicles.some(v=>STORM_MODELS[v.id]!==v.modelId)||new Set(regional.storm.vehicles.map(v=>v.id)).size!==regional.storm.vehicles.length)fail('Unrecognized storm vehicle.');
+    }
+    const stock=object(cp.regional,'Regional chapter').transport;
+    if(stock!==undefined)regional.transport=readVehicle(stock,world,'Regional transport',1);
+    if((regional.transport?.id??null)!==regional.ride||Boolean(regional.cargo)!==Boolean(regional.ride))fail('Regional passenger and vehicle disagree.');
+  }
+  let crownAccess:CrownAccess|undefined;
+  if(cp.crownAccess!==undefined){
+    const a=object(cp.crownAccess,'Crown motor pool');
+    if(a.ticket!==null && a.ticket!=='pickup' && a.ticket!=='deliver' || a.kian!==null && a.kian!=='work' && a.kian!=='settled')fail('Invalid optional shift.');
+    crownAccess={bay:boolean(a.bay,'Second bay'),stored:a.stored===null?null:readVehicle(a.stored,world,'Second bay vehicle',1),
+      executive:boolean(a.executive,'Executive purchase'), jobs:number(a.jobs,'Crown shifts',0,1e9,true),
+      kian:a.kian as CrownAccess['kian'],ticket:a.ticket as CrownAccess['ticket'],support:boolean(a.support,'Crew dispatch')};
+    if(crownAccess.stored&&!crownAccess.bay)fail('Unleased motor pool bay.');
+  }
+  const fleet=cp.crownFleet;
+  if(fleet!==undefined&&(!crownAccess || !Array.isArray(fleet)||fleet.length>2))fail('Invalid motor pool cars.');
+  const crownFleet=Array.isArray(fleet)?fleet.map(v=>readVehicle(v,world,'Motor pool car',1)):undefined;
+  if(crownFleet?.some(v=>v.id===EXECUTIVE?!crownAccess?.executive||v.modelId!=='alder-executive':v.id!=='reva-relief'||!crownAccess?.support||v.modelId!=='crown-regent'))fail('Invalid motor pool assignment.');
+  let highWater:HighWaterProgress|undefined;
+  const inspectionCar=cp.inspectionCar===undefined?undefined:readVehicle(cp.inspectionCar,world,'Inspection sedan',0);
+  if(inspectionCar && (inspectionCar.id!=='m14-inspection-sedan'||inspectionCar.modelId!=='detective-unmarked'))fail('Invalid inspection sedan.');
+  const highRide=cp.highRide===undefined?undefined:readVehicle(cp.highRide,world,'Chapter transport',1);
+  if(cp.highWater!==undefined){
+    const q=object(cp.highWater,'High Water'),b=q.beat;
+    if(typeof b!=='string'||b!=='done'&&!Object.hasOwn(BEATS,b))fail('Unknown High Water checkpoint.');
+    if(q.ride!==(highRide?.id??null))fail('Chapter transport is missing.');
+    if(q.answer!==null && q.answer!=='challenged' && q.answer!=='walked' || (q.answer!==null)!==(b==='done'))fail('Invalid payroll decision.');
+    const at=q.kitAt===null?null:object(q.kitAt,'Broadcast kit');
+    highWater={beat:b as Beat|'done',ride:highRide?.id??null,answer:q.answer as HighWaterProgress['answer'],
+      officerDown:boolean(q.officerDown,'Officer report'),intervened:boolean(q.intervened,'Inspection'),
+      kitAt:at && {x:number(at.x,'Kit x',world.bounds.minX,world.bounds.maxX),z:number(at.z,'Kit z',world.bounds.minZ,world.bounds.maxZ)}};
+    if(q.lostOfficers!==undefined){
+      const ids=q.lostOfficers;if(!Array.isArray(ids)||ids.some(id=>!isInspectionDeputy(id))||new Set(ids).size!==ids.length)fail('Invalid inspection crew.');
+      highWater.lostOfficers=[...(ids as string[])];
+    }
+    if(q.presentCar!==undefined)highWater.presentCar=readVehicle(q.presentCar,world,'Present day transport',1);
+    if(q.maraAtShow!==undefined){
+      const m=object(q.maraAtShow,'Civic Hall');
+      highWater.maraAtShow={x:number(m.x,'Exhibition x',world.bounds.minX,world.bounds.maxX),z:number(m.z,'Exhibition z',world.bounds.minZ,world.bounds.maxZ)};
+    }
+  }else if(highRide)fail('Unexpected chapter transport.');
+  const retaliation=readRate(cp.retaliation,paid,campaign.m03Approach);
+
+  const industrial = readIndustrial(cp.industrial, paid, fail);
+  const lottery = readLottery(cp.lottery, seed, paid, time, world, readVehicle, fail);
   const rare = readRare(cp.rare, world, readVehicle, fail), protagonists = readProtagonists(cp.protagonists, world, fail);
+  const partner = readPartner(cp.partner, world, time, fail);
+  if (partner && partner.phase !== 'idle' && (!protagonists || partner.leader !== protagonists.active))
+    fail('The partnership belongs to another active protagonist.');
   if (cp.protagonistVehicles !== undefined && (!Array.isArray(cp.protagonistVehicles) || cp.protagonistVehicles.length > 2)) fail('Invalid protagonist vehicles.');
   if (cp.helicopters !== undefined && (!Array.isArray(cp.helicopters) || cp.helicopters.length > HELIPADS.length)) fail('Invalid helipad fleet.');
   const helicopters = cp.helicopters === undefined ? undefined : (cp.helicopters as unknown[]).map(v => readVehicle(v, world, 'Helipad aircraft', 0));
+  if (cp.watercraft !== undefined && (!Array.isArray(cp.watercraft) || cp.watercraft.length > 32)) fail('Invalid retained watercraft fleet.');
+  const watercraft = cp.watercraft === undefined ? undefined : (cp.watercraft as unknown[]).map(v => readVehicle(v, world, 'Watercraft', 0));
+  if (watercraft && (new Set(watercraft.map(v => v.id)).size !== watercraft.length || watercraft.some(v => !isWatercraftModel(v.modelId))))
+    fail('Unknown or duplicate retained watercraft.');
   if (helicopters && (new Set(helicopters.map(v => v.id)).size !== helicopters.length || helicopters.some(v => !HELIPADS.some(pad => v.id === `helicopter-${pad.id}` && v.modelId === pad.modelId)))) fail('Unknown or duplicate helipad aircraft.');
+  if(isFarShore(regional?.finale)&&(!protagonists||protagonists.active!=='mara'||!atFarShore(protagonists.poses.mara)||protagonists.poses.mara.vehicleId||atFarShore(protagonists.poses.kian)))fail('Invalid far-shore walking checkpoint.');
   const protagonistVehicles = cp.protagonistVehicles === undefined ? undefined : (cp.protagonistVehicles as unknown[]).map(v => readVehicle(v, world, 'Protagonist vehicle', 0));
   for (const receipt of rewards.filter(key => key.startsWith('rare_pay_'))) {
     const match = /^rare_pay_((?:[mk]|le)\d{2})_([0-2])$/.exec(receipt)!;
@@ -764,6 +1038,7 @@ export function decodeSave(raw: string, world: WorldDefinition) {
   if (!!freightVan !== needsFreightVan) fail('The freight vehicle checkpoint is missing or premature.');
   if (recoveryCar && !campaign.m01Complete && recoveryCar.health < 57 && campaign.carefulDelivery) fail('The careful delivery record contradicts vehicle damage.');
   const storyVehicle=cp.storyVehicle===undefined?undefined:readVehicle(cp.storyVehicle,world,'Story transport',1);
+  if(highWater && retaliation?.stage!=='done')fail('High Water precedes the freight settlement.');
   const freightTruck=cp.freightTruck===undefined?undefined:readVehicle(cp.freightTruck,world,'Disputed truck',1);
   if(!!freightTruck!==!!(retaliation && ['cab','taking','yard','shops','clinic','exchange','books'].includes(retaliation.stage)) ||
     freightTruck && (freightTruck.id!==YARD.truck.id || freightTruck.modelId!==YARD.truck.model || freightTruck.kind!=='van'))fail('Invalid disputed truck.');
@@ -775,7 +1050,8 @@ export function decodeSave(raw: string, world: WorldDefinition) {
     const essential = campaignVehicles.find(car => car.id === playerVehicle.id);
     if (!essential || !sameVehicle(essential, playerVehicle)) fail('The active campaign vehicle snapshots disagree.');
   }
-  const playerPose = readPlayerPose(cp.playerPose, world);
+  const playerPose = readPlayerPose(cp.playerPose, world, playerVehicle);
+  if(isFarShore(regional?.finale)&&(!playerPose||!atFarShore(playerPose)||playerPose.vehicleId!==null))fail('Far-shore arrival requires Mara on foot.');
   const peds = readActors(cp.peds, world, campaign, retaliation);
   const companionVehicle = cp.companionVehicle === undefined ? undefined : readVehicle(cp.companionVehicle, world, 'Companion vehicle', 1);
   if (peds.length && !playerPose) fail('The extraction player position is missing.');
@@ -887,7 +1163,7 @@ export function decodeSave(raw: string, world: WorldDefinition) {
   // Any saved role can refer to the same physical vehicle, including the Crown
   // used as a city/companion transport. Check the entire set symmetrically.
   const identities = new Map<string, VehicleSnapshot>();
-  for (const car of [...(helicopters ?? []), playerVehicle, targetVehicle, deliveryVehicle, ...campaignVehicles, companionVehicle, storyVehicle, freightTruck, cityVehicle, businessVehicle, businessServiceVehicle, sideVehicle, county?.truck, county?.wagon, county?.parked, county?.workCar, ...(protagonistVehicles ?? []), ...(rare?.vehicles ?? [])]) {
+  for (const car of [...lottery.vehicles, ...(helicopters ?? []), ...(watercraft ?? []), playerVehicle, regional?.transport, highRide, targetVehicle, deliveryVehicle, ...campaignVehicles, companionVehicle, storyVehicle, freightTruck, cityVehicle, businessVehicle, businessServiceVehicle, sideVehicle, county?.truck, county?.wagon, county?.parked, county?.workCar, ...(protagonistVehicles ?? []), ...(rare?.vehicles ?? [])]) {
     if (!car) continue;
     const existing = identities.get(car.id);
     if (existing && !sameVehicle(existing, car)) fail('The shared vehicle snapshots disagree.');
@@ -898,52 +1174,129 @@ export function decodeSave(raw: string, world: WorldDefinition) {
   if (sideJob?.carId === null && identities.has(`side-${sideCompleted}`)) fail('An unissued repo ticket has a retained vehicle.');
   const loadout = readLoadout(cp.loadout, { city, campaign, mission: missionState }, time), combat = readCombat(cp.combat);
   const safehouse = readSafehouse(cp.safehouse, world, missionState.completed, loadout, combat);
+  const workshop = readWorkshop(cp.workshop, (value, label, minimumHealth) => readVehicle(value, world, label, minimumHealth), fail);
+  if (!missionState.completed && (workshop.cars.length || workshop.slots !== 2 || workshop.serial || workshop.revision))
+    fail('Personal garage purchases cannot precede the opening assignment.');
+  validateWorkshopOwnership(workshop, identities,
+    [safehouse.garage, crownAccess?.stored].filter((car): car is VehicleSnapshot => !!car), sameVehicle, fail);
+  // The present-day transport is an intentional historical pose during the flashback,
+  // but a personal identity still requires its current ownership ledger.
+  if (highWater?.presentCar?.workshop && !workshop.cars.some(car => car.id === highWater.presentCar!.id && car.status === 'out'))
+    fail('The present-day transport has no active personal ownership record.');
+  const classifieds = readClassifieds(cp.classifieds, { time, missionComplete: missionState.completed, countyOpen: open },
+    (value, label, minimumHealth) => readVehicle(value, world, label, minimumHealth), fail);
+  validateClassifiedsOwnership(classifieds, workshop, identities,
+    [safehouse.garage, crownAccess?.stored].filter((car): car is VehicleSnapshot => !!car), fail);
+  const racing = readStreetRacing(cp.racing, paid, fail), holdups = readHoldups(cp.holdups, time, world);
+  const noScript = readNoScript(cp.noScript, time, world, fail);
+  const rivals = readRivals(data.rivals, time, fail);
+  const armored = readArmored(cp.armored, time, fail), heist = readHeist(cp.heist, time, armored, fail);
+  const rampage = readRampage(cp.rampage, paid, fail);
+  if (noScript?.active && (!protagonists || !noScript.active.participants.includes(protagonists.active)
+    || city.active || businessRun || sideJob?.active || rare?.active || county?.work || racing?.entry || rampage?.entry
+    || industrial?.active || lottery.vacation.trip || safehouse.inside || holdups?.pending
+    || rivals?.operation && rivals.operation.phase !== 'marked'
+    || sirenTestActive || ['seized', 'escape', 'return'].includes(campaign.courtesy)
+    || story.stage !== 'done' && !story.stage.endsWith('_offer')
+    || retaliation && !['meeting', 'terms', 'done'].includes(retaliation.stage)))
+    fail('The NO SCRIPT incident overlaps an owned assignment or has no active participant.');
+  if (noScript?.active && noScript.active.participants.length > 1 &&
+    (!partner || partner.phase === 'idle' || !partner.lead || !noScript.active.participants.includes(partner.lead)))
+    fail('A shared NO SCRIPT incident is missing its physical partner.');
+  if (industrial?.active && (city.active || businessRun || sideJob?.active || rare?.active || county?.work || racing?.entry
+    || safehouse.inside || lottery.vacation.trip || protagonists?.active === 'kian'
+    || sirenTestActive || ['seized', 'escape', 'return'].includes(campaign.courtesy)
+    || story.stage !== 'done' && !story.stage.endsWith('_offer')
+    || retaliation && !['meeting', 'terms', 'done'].includes(retaliation.stage)))
+    fail('The industrial assignment overlaps another activity.');
   if(!open && safehouse.garage && isCountyFleetCar(safehouse.garage.id))fail('The garaged county vehicle requires a pass.');
-  if (playerVehicle.health < 1 && !atOpenHomeBay(safehouse, playerVehicle)) fail('Vehicle condition is out of range.');
+  if (playerVehicle.health < 1 && !atOpenHomeBay(safehouse, playerVehicle)
+    && !(playerVehicle.health > 0 && workshop.cars.some(car => car.id === playerVehicle.id && car.status === 'out')))
+    fail('Vehicle condition is out of range.');
   if (safehouse.inside && (!playerPose || playerPose.vehicleId !== null)) fail('An interior save requires an on-foot player.');
   if (safehouse.inside && businessRun) fail('A company shift cannot resume inside the safehouse.');
   if (safehouse.garage && identities.has(safehouse.garage.id)) fail('A garaged car also appears on the street.');
+  for (const id of lottery.ownedCars) {
+    if (!lottery.vehicles.some(car => car.id === id) && safehouse.garage?.id !== id)
+      fail('An owned lottery car has no street or garage snapshot.');
+  }
+  for (const car of [...identities.values(), ...(safehouse.garage ? [safehouse.garage] : [])]) {
+    if (isLotteryPrizeVehicle(car.id) && (!lottery.ownedCars.includes(car.id)
+      || safehouse.garage?.id !== car.id && !lottery.vehicles.some(prize => prize.id === car.id)))
+      fail('A lottery vehicle has no matching prize ownership.');
+  }
+  if (lottery.vacation.trip) {
+    const ferry = world.obstacles.find(box => box.id === 'city-ferry-terminal');
+    const boarding = ferry && ferryBoardingWindow(ferry);
+    if (!playerPose || playerPose.vehicleId !== null || safehouse.inside || !boarding
+      || Math.hypot(playerPose.x - boarding.x, playerPose.z - boarding.z) > 26)
+      fail('The island visit has no valid mainland ferry landing.');
+    if (city.active || businessRun || sideJob?.active || rare?.active || county?.work || racing?.entry || holdups?.pending
+      || sirenTestActive || ['seized', 'escape', 'return'].includes(campaign.courtesy)
+      || story.stage !== 'done' && !story.stage.endsWith('_offer')
+      || retaliation && !['meeting', 'terms', 'done'].includes(retaliation.stage))
+      fail('The island visit overlaps an active assignment.');
+  }
   if (protagonists) {
     // The established checkpoint pose owns the controlled character. Its duplicated
     // bookmark follows legacy vehicle migration and authored recovery repairs.
-    // M11 temporarily controls Kian while Mara's permanent bookmark stays parked.
-    const temporaryKian = retaliation?.stage === 'gate' || retaliation?.stage === 'books'
-      || retaliation?.stage === 'done' && retaliation.handedBack === false;
+    // Scripted Kian scenes borrow control without moving the permanent lead's bookmark.
+    const temporaryKian = rateOnFootKian({retaliation,highWater,crownAccess});
     if (!temporaryKian) protagonists.poses[protagonists.active] = {
       ...(playerPose ?? { x: playerVehicle.x, z: playerVehicle.z, heading: playerVehicle.heading, vehicleId: playerVehicle.id }),
       health: number(cp.health, 'Health', 0, 100),
     };
     if (protagonists.poses.mara.vehicleId && protagonists.poses.mara.vehicleId === protagonists.poses.kian.vehicleId)
       fail('Both protagonists claim the same vehicle.');
-    for (const pose of Object.values(protagonists.poses)) if (pose.vehicleId && !identities.has(pose.vehicleId)) fail('A protagonist is attached to a missing vehicle.');
+    for (const pose of Object.values(protagonists.poses)) {
+      const vehicle=pose.vehicleId ? identities.get(pose.vehicleId) : undefined;
+      if(pose.vehicleId && !vehicle)fail('A protagonist is attached to a missing vehicle.');
+      const inFlight=vehicle && (vehicle.flight?.altitude??0)>.15 && Math.hypot(pose.x-vehicle.x,pose.z-vehicle.z)<.02;
+      const aboard=vehicle?.marine && Math.hypot(pose.x-vehicle.x,pose.z-vehicle.z)<=.05;
+      if(!aboard && !inFlight && !inOpenLand(world,pose))fail('Protagonist is outside accessible land.');
+    }
     if (rare?.active && (city.active || sideJob?.active || county?.work || story.stage !== 'done' && !story.stage.endsWith('_offer') || retaliation && !['meeting','terms','done'].includes(retaliation.stage))) fail('The rare encounter overlaps another activity.');
   }
   const checkpoint: Checkpoint = {
+    partner,
+    workshop,
+    classifieds,
+    industrial,
+    rampage,
+    lottery,
     animals: animalSnapshot(restoreAnimalState(seed, cp.animals)),
     animalInjury: restoreAnimalInjury(cp.animalInjury, 100, protagonists?.active ?? 'mara'),
-    holdups: readHoldups(cp.holdups, time, world),
-    wardrobe: readWardrobe(cp.wardrobe), helicopters,
-    protagonists, protagonistVehicles, rare, racing: readStreetRacing(cp.racing, paid, fail), businesses, businessVehicle, businessServiceVehicle,
-    retaliation,freightTruck,
-    mission: missionState, cash: number(cp.cash, 'Cash', 0, 10_000_000, true), health: number(cp.health, 'Health', 0, 100),
+    nutrition: readNutrition(cp.nutrition),
+    nightlife: readNightlife(cp.nightlife),
+    holdups, armored, heist, noScript,
+    wardrobe: readWardrobe(cp.wardrobe), helicopters, watercraft,
+    friday:readFriday(cp.friday,paid.has('friday_pay'),campaign.m03Complete),regional, protagonists, protagonistVehicles, rare, racing, businesses, businessVehicle, businessServiceVehicle,
+    inspectionCar,crownAccess,crownFleet,highWater,highRide,retaliation,freightTruck,
+    mission: missionState, cash: number(cp.cash, 'Cash', 0, 100_000_000, true), health: number(cp.health, 'Health', 0, 100),
     vehicle: playerVehicle, targetVehicle, deliveryVehicle, loadout, safehouse,
-    rewardLedger: [...rewards], sideCompleted, sideJob, sideVehicle, story, storyVehicle, campaign, campaignVehicles, playerPose, peds, companionVehicle, city, cityVehicle, night, crime: readCrime(cp.crime, time), county, combat,
+    rewardLedger: [...rewards], sideCompleted, sideJob, sideVehicle, story, storyVehicle, campaign, campaignVehicles, playerPose, peds, companionVehicle, city, cityVehicle, night, crime: readCrime(cp.crime, time), worldIncidents: readWorldIncidents(cp.worldIncidents), county, combat,
   };
   const st = object(data.stats, 'Statistics');
   const stats: GameState['stats'] = {
     distance: number(st.distance, 'Distance', 0, 1e9), collisions: number(st.collisions, 'Collisions', 0, 1e8, true), topSpeed: number(st.topSpeed, 'Top speed', 0, 300),
     pursuitsEscaped: number(st.pursuitsEscaped, 'Pursuits', 0, 1e8, true), completedJobs: number(st.completedJobs, 'Completed jobs', 0, 1e8, true),
   };
-  return {seed,time,checkpoint,stats,history:readStreet(data.street,seed)};
+  return {seed,time,checkpoint,stats,history:readStreet(data.street,seed),pager:readPager(data.pager,seed),
+    streetDamage:readStreetDamage(data.streetDamage,world,fail), rivals};
 }
 
 export function restoreSave(raw: string, world: WorldDefinition): GameState {
-  const {seed,time,checkpoint,stats,history}=decodeSave(raw,world);
+  const {seed,time,checkpoint,stats,history,pager,streetDamage,rivals}=decodeSave(raw,world);
   const failures=checkpoint.mission.failures;
   const state = createGame(world, seed);
   state.street = newStreet(seed, history);
+  state.streetDamage = createStreetDamage(streetDamage);
+  // Rival identities and settled outcomes belong to the played city. Restoring
+  // mission footing must not resurrect an old captain or repay a spent ledger.
+  state.rivals = createRivals(seed, rivals);
   state.checkpoint = checkpoint; state.stats = stats; state.time = time; state.tick = Math.floor(state.time * 60);
   resetCheckpoint(state, world, false, true);
+  state.pager = pager;
   state.mission.failures = failures; state.checkpoint.mission.failures = failures;
   return state;
 }

@@ -13,7 +13,7 @@
 
 **Single-player · Voxel crime thriller · Keyboard or controller · WebGL 2**
 
-[The game](#welcome-to-the-night-shift) · [Vesper Bay](#six-districts-one-connected-city) · [Open doors](#twenty-open-doors) · [Businesses](#own-a-piece-of-the-working-city) · [Weapon stores](#brass--iron-nine-counters-across-the-map) · [Clothing](#three-addresses-thirty-six-ways-to-wear-the-city) · [First steps](#pick-up-the-keys) · [Controls](#controls-and-comfort) · [Run locally](#build-your-own-copy)
+[The game](#welcome-to-the-night-shift) · [Interactive atlas](#your-city-your-next-stop) · [Vesper Bay](#six-districts-one-connected-city) · [City rail](#baylink-six-districts-one-city) · [Open doors](#twenty-open-doors) · [Businesses](#own-a-piece-of-the-working-city) · [Weapon stores](#brass--iron-nine-counters-across-the-map) · [Clothing](#three-addresses-thirty-six-ways-to-wear-the-city) · [First steps](#pick-up-the-keys) · [Controls](#controls-and-comfort) · [Run locally](#build-your-own-copy)
 
 </div>
 
@@ -35,19 +35,57 @@ Take the wheel. Follow the next call. Work a fare between jobs, cut through a di
 
 **Mara and Kian are permanent playable leads.** Press **T**, or use the character button, to switch during free roam. Each keeps their position, health and vehicle. An activity holds its current lead until that visit ends; the pause menu lets you leave a rare encounter while keeping choices and damage already committed.
 
+**Ride Together gives the other lead a place beside you.** Open **Pause → Ride Together · Partner**, arrange a meeting and join up on foot. Your partner follows through the streets, takes a real passenger seat when you stop, and can hold position or help defend you. Injuries matter: reach a downed partner and hold **E**, controller **Y** or touch **USE** for three seconds to help them up. A live partner card and map marker keep their actual position, condition and orders clear; outings, assists and rescues survive saving. [Companion controls and behavior](docs/ride-together.md)
+
+**NO SCRIPT adds free-roam robberies and hostage standoffs.** Second Shift, STATIC and Vale & Row contain physical valuables and a responding adult cast. Make a demand, collect reachable goods, release someone or offer surrender while the city and police stay live. Loot is secured only after departure and pursuit clearance; damage and depleted stock persist through active checkpoints. A participating Ride Together partner can take control through a dedicated on-foot handoff. [Rules, venues and controls](docs/no-script.md) · [Delivery plan and pending acceptance](docs/no-script-delivery-plan.md)
+
 **Twenty-five rare encounters belong to their own characters:** thirteen for Mara in Vesper Bay and twelve for Kian in Bellwether County. A haircut needs headlights, two drivers need somebody willing to reverse, a farm game takes its crown far too seriously, and three bells can become a tune the player composed. Some encounters end in minutes. Others return on later visits, leaving changed equipment, people, vehicles and personal memories. Discoveries appear in that character’s journal; undiscovered stories are never a completion checklist. [Encounter systems and controls](docs/rare-encounters.md)
 
 | Behind the wheel | Out on the street | Between the calls |
 | :--- | :--- | :--- |
 | Distinct cars, wet-road handling, handbrake turns and damage that matters. | Sneaking, melee, firearms, pedestrian collisions and an extraction where your passenger has to reach the car. | Four purchasable businesses, repeatable contracts, local discoveries, repairs and six districts to learn. |
 
+### Save, load and take your game with you
+
+**A standard save screen.** Open **Load Game** on the title screen or **Pause → Save / Load** while playing. One list shows your **Autosave**, **eight save slots** and automatic **Backups**, each with its mission, objective, location, cash and play time. Save to a slot in one click, overwrite or delete with a confirmation, and rename under **More**.
+
+**Every switch keeps a way back.** Loading a save or starting a new game first backs up the game you leave. Earlier autosaves and your previous game stay under Backups, and returning to a game already on this device switches to it in place.
+
+**Your endings travel together.** Export any save as a file and import it in another browser. The original South Ferry decision, earned endings and the separate postgame free-roam copy travel with the campaign.
+
+[Open saved games without WebGL](https://dovvnloading.github.io/grand-theft-voxel/?saves=1) · [Save, load, transfer and recovery guide](docs/campaign-archive.md)
+
+### Your city. Your next stop.
+
+**The street atlas is a place to plan your next move.** Press **M**, **Tab** during gameplay, or controller **View / Select** to open a map you can drag, zoom and search. Find a repair shop, a late meal, a train platform, a business office or your own parked car. Filter by what you need, select a map symbol, and inspect the destination's current status and actual route before you leave. Distant markers gather into numbered groups; selecting one opens up the neighborhood.
+
+**Choose a destination and follow the journey.** Between assignments, **Set route** brings the same destination to the minimap, world marker and navigation slip. Turn directions show the next maneuver and remaining distance. Road, walking and harbor routes use the world's existing paths and physical clearance. A narrow entrance can mean parking nearby and following the dotted walking leg; a land destination reached by boat includes a berth and an onward walk. Helicopters receive a clearly labeled flight bearing. Missions keep their own objectives and resume control during an assignment.
+
+**Keep the places that matter to you.** Favorite useful addresses or drop a pin, give it a name, and return to it from **Saved**. The notebook keeps up to 24 personal pins separately from campaign checkpoints. Regional access and discovered encounters still govern what appears, and Saltwind Cay and the Far Shore have their own maps. The original mission journal and specialist directories remain below the atlas.
+
+Mouse, keyboard, touch gestures and controller controls share the same map. Use **/** to search, drag or the controller's **right stick** to pan, and the wheel, pinch or **LB / RB** to zoom.
+
+[Browse the visitor atlas without WebGL](https://dovvnloading.github.io/grand-theft-voxel/?atlas=1) · [Complete atlas and navigation guide](docs/interactive-atlas.md)
+
+The visitor edition previews the opening city's public places without loading a campaign. Favorites and pins share the same browser notebook as the game; live player navigation is available while playing.
+
 ### Get away with the car
 
 Thread an Aster hatchback through traffic, carry a load in a Union Panel, or feel the extra weight of a Crown Regent. Each vehicle has its own grip, acceleration and turning behavior. Bring it back straight and the job can pay better. Bring it back bent and you may be working for the repair bill.
 
+**The street gives way under the impact.** Bins, newspaper boxes, benches, café furniture, bicycles and working-yard stock can break beneath the car. A lamp or hydrant takes considerably more force. The car loses momentum and takes damage when it pushes through; glancing scrapes can leave the object standing. Gunfire, melee and explosions use the same structural damage, including opponents' shots. Broken cover leaves a real opening for movement and subsequent shots.
+
+**The aftermath belongs to the city.** Lamps topple and extinguish their light; hydrants throw a pressure spray that spreads a wet patch under the tires. Authored furniture tumbles with its small details, wood sheds splinters, and metal, glass and scattered paper have their own sounds. Damage survives saving, loading and mission retries. Maintenance restores old fixtures only after you leave and the space is clear. [Reactive streets: behavior, scope and implementation](docs/reactive-streets.md)
+
 **The other drivers have their own temperaments.** Cautious locals, relaxed cruisers, commuters, assertive drivers, hotheads and professionals differ in speed, following distance, acceleration and patience. They anticipate crossing traffic and pedestrians, slow for corners, and attempt passes when the road is clear. Hit or repeatedly cut off the wrong driver and a short pursuit can follow; a hothead may brake-check or bump the offending car. Others get frightened and hurry away along the road. Their horns come from actual decisions, and grudges expire. [Traffic behavior and tuning](docs/traffic-drivers.md)
 
+**The roads have rules.** Working traffic lights, all-way stop signs, white stop bars and posted speed limits share the same intersection definitions as the drivers. NPCs brake for red and amber, stop before entering minor junctions, queue behind one another and wait for crossing traffic. Signals include a clearance interval between conflicting greens. Your driving instruments show the posted limit and the next control.
+
+**A traffic stop begins with a witness.** A patrol that sees you run a red light or stop sign, speed persistently or drive against traffic can signal you to pull over. Stop safely and remain still while the officer approaches. The citation lists the offences, fine and your available cash. Pay with **E / controller Y / USE** or the on-screen button to be released. **Q / controller X / Refuse fine** refuses payment. Refusal or inability to pay offers custody; surrender accepts arrest, while fleeing or fighting can escalate into a criminal pursuit. The ordinary citation itself does not create wanted heat. [Traffic controls and roadside enforcement](docs/traffic-law-enforcement.md)
+
 **The car carries the consequences.** Front, rear and side impacts crumple the panels they hit, scrape the paint, shatter glass and break individual lamps. Severe engine damage costs acceleration. The chassis pitches under acceleration and braking, rolls through a turn, and settles on its suspension while the tires stay planted. Automatic gears, engine revs, lateral tire scrub and persistent skid marks give the driving more feedback.
+
+**Every tire has a condition of its own.** Punctures lose pressure, flats pull the car off line, and blowouts tear away rubber until exposed rims scrape sparks from the road. Grip, braking, wheel alignment and the car's stance change with the damage; ease off and countersteer to recover. Independent headlight and tail-light failures, broken lens fragments, road grime and persistent component wear carry across the fleet and saved vehicles. [Tire failures, component aiming and repairs](docs/50-vehicle-damage-and-wear.md).
 
 **Headlights light the street.** Dipped halogen beams project from the actual lamps onto road surfaces and nearby objects, with occlusion in high graphics mode. Parked cars shut their lights off; a crushed lamp loses its beam. No solid headlight wedges float over the asphalt.
 
@@ -59,6 +97,10 @@ Thread an Aster hatchback through traffic, carry a load in a Union Panel, or fee
 
 **A pursuit is about being seen.** Put a building between you and the patrol, break contact, then stay out of sight while the search runs. Reckless collisions can bring police attention even when you aren’t following a story lead.
 
+**At three stars, watch the road ahead.** Sustained vehicle pursuits can bring a physical police roadblock on the street where you were last seen heading. A real patrol car holds the line, using one of the existing response slots. Dispatch announces its location; the wanted display and atlas show the cordon and the compass side of its open lane. Take another turn, thread the opening, or push through the car and accept the impact.
+
+**At four stars, the tires are at stake.** A reflective scissor strip unfolds ahead of the blocking car. Only the wheels that actually cross it are punctured; pressure loss, pulling, grip and later tire failure use the car's existing damage system. Brake early and aim for the marked opening. The strip can catch other vehicles too. Roadblocks need a wide, clear stretch of road, appear outside the camera with room to react, and never follow a hidden player. The equipment retracts when the pursuit clears; any damaged tires still need repairs. [Police containment rules and controls](docs/police-containment.md).
+
 <div align="center">
 
 ![A Crown Regent turns through Blackglass with a police patrol in pursuit, then breaks contact around the next block.](docs/showcase/gameplay/after-hours.gif)
@@ -66,6 +108,60 @@ Thread an Aster hatchback through traffic, carry a load in a Union Panel, or fee
 <p align="center"><sub>Lose the line of sight. Then lose the tail.</sub></p>
 
 </div>
+
+### Change the car they are looking for
+
+**Police search from a real description.** In ordinary street pursuits, witnesses and officers report the vehicle they actually saw: its model and broad paint color. The wanted panel shows whether your current car is already reported, still unconfirmed, or attracting scrutiny. A delayed witness call retains the description seen at the incident.
+
+**A clean vehicle switch can change the escape.** Break visual contact, leave the reported car and take another without being seen. The new vehicle can remain unconfirmed while the search continues. Keep your distance and drive calmly: officers can examine the driver, similar cars attract attention sooner, and open cabins expose you. A separate **Driver Recognition** bar shows that scrutiny building; breaking the sightline lets it fade.
+
+**The old car is still on record.** Return to a reported vehicle and police can recognize it again. A witnessed switch or fresh crime can identify the new one. Changing cars does not erase wanted levels, make you invisible, or rewrite a scripted story escape. [Police descriptions, recognition and escape rules](docs/police-identification.md).
+
+### Read the police search
+
+**The pursuit now has a shared picture of the evidence.** The wanted panel distinguishes a witness report from police visual contact, shows how old the report is, and describes the current search tactic. The map marks the actual report and the uncertainty around it. That search area stays anchored to police evidence while the player moves through the city.
+
+**Patrols have different jobs.** A lead unit follows contact, backup covers the observed route, and other units search separate streets, corners and exits. A place counts as checked only after a unit arrives and examines it. Blocked routes release unfinished assignments. A heard gunshot can draw an investigation without revealing a hidden driver, while armed foot encounters use physical cover, peeking and flanking.
+
+**A search has visible decisions.** Brief dispatch notices describe meaningful changes without taking over story dialogue. The search countdown, vehicle recognition and physical roadblocks remain separate and readable. An uncertainty outline is an estimate of the search area; crossing it does not automatically clear the pursuit.
+
+[Police tracking, coordinated searches and presentation](docs/police-hunt.md)
+
+### Emergency response: the city comes back for its people
+
+**An accident now has an aftermath.** Severely injured street residents and burning road vehicles can bring a real ambulance or fire engine. Dispatch sends a two-person crew through the existing traffic. Drivers make room for approaching sirens; the unit stops at a clear approach, and its crew gets out and walks to the scene.
+
+**Help has to arrive.** Medics treat surviving casualties at close range; fatal injuries stay fatal. Firefighters use a visible hose stream to suppress an actual vehicle fire. Extinguishing preserves the car's dents, damaged components and wreck state. The original eight-second escape window still applies, so a distant engine may arrive to a burning wreck.
+
+The nearby **City Services** slip and atlas show the real response and its progress. Working crews keep their warning lights on after silencing the siren, then pack up and depart. Blocked access, renewed violence, injured responders or a stolen service vehicle can interrupt the work. Calls and crews have fixed limits and respect the existing story scenes and checkpoint system.
+
+[Emergency response, scene behavior and implementation](docs/emergency-response.md)
+
+### Bell Auto: keep a car worth coming back to
+
+**Build a personal collection, then make each car your own.** Bell Auto now offers a persistent garage with two included spaces and room to expand to six. Register an eligible civilian road car for **$150**, or buy one of six cars ranging from the **$950 Aster Hatch** to the **$6,200 Kestrel RS**. Stored cars wait for you; deployed cars keep their identity, fitted parts, damage and mileage.
+
+Open **Pause → Bell Auto · Personal garage** and choose the route to the workshop. Enter the garage's existing southern driveway, park in the marked handover bay, then step out and use **E / controller Y / touch USE** at the signed service counter. The ledger is available anywhere; purchases and services require a visit between assignments, with pursuit clear. Personal cars also retain their identity and setup in Flat 4's private bay and the later Crown motor pool.
+
+**Inspect the actual car before spending.** Rotate its production model, compare its condition and setup, and preview twelve named paint finishes. Choose short-ratio or long-leg gearing, touring grip or a loose-tail setup, stronger brakes, and reinforced or lightweight bodywork. Each package has a real mechanical tradeoff: more grip can mean calmer steering, and more impact resistance adds weight. Original and previously purchased parts refit free on that car. Graphite or bronze rims and fitted lower body hardware carry into the street and your home garage.
+
+**Damage remains part of the story.** Paint and tuning preserve dents, worn tires, failed lamps and the odometer. Repair has its own quote. An unattended personal car can be recovered into storage for **$175**, or **$350** for a wreck, then repaired. Taking delivery requires a clear bay; an obstruction never consumes a stored car. Purchases and services save the car and cash together.
+
+Ready for something different? A stored car can be permanently released after a separate confirmation, freeing its space. The car and its purchased parts leave together, without a refund.
+
+[Complete workshop guide, prices, setup tradeoffs and persistence](docs/workshop.md)
+
+### Baylink: six districts, one city
+
+**Vesper Bay has a working elevated railway.** Two three-car Baylink sets run the **Vesper Circle**, a 2.8 km route through **Breakwater, Low Ward, Municipal, Crown Hill, Blackglass and Switchyard**. Watch them cross the streets, slow for the curves and pull into the platforms, or leave the car behind and ride across the city. Traffic continues below the open steel viaduct.
+
+Open **Pause → Baylink · City rail** for the station directory and live arrival estimates. Choose **Route to station**, park nearby and walk to the illuminated lift entrance. When a train is boarding, press **E / controller Y / touch USE** to take a seat. Travel is free between assignments, with pursuit clear. The original city missions and regional travel gates still apply.
+
+**Ride as your current character, in your current outfit.** The middle coach opens its roof to reveal the saloon. Your service card shows the next district, speed, open-door countdown and stop request. Use **E / Y / USE** underway to request the next station; use it again to cancel. At an open platform, the same control returns you to the street. Checkpoints retain a safe station entrance, and your parked car stays where you left it.
+
+Baylink's cream-and-teal trains have articulated bogies, rolling wheels, sliding platform doors, connected gangways, occupied interiors, cab controls, roof equipment and working lamps. Motor load, wheel joints, curve squeal, brake air and departure chimes follow the actual service. Each district's station has its own colors, signs, sheltered platform, tactile edge, benches, stairs and glazed lift. The harbor alignment bends around the original mission blocks, while the old freight sidings remain in place.
+
+[Station directory, construction and service notes](docs/51-baylink-circle.md)
 
 ### After hours: find the racing crew
 
@@ -85,6 +181,42 @@ Returns include the original stake; a clean-driving bonus can add to the payout.
 
 [Street racing rules, systems and release notes](docs/street-racing.md) · [Dialogue and recording credits](docs/street-racing-audio.md)
 
+### Rampage: one life, dirty money
+
+**Six repeatable chaos contracts rotate across twelve street locations.** Look for the **R** badges on the city atlas and the illuminated contract beacons. Three offers circulate at a time between assignments; a contract expires after four to five minutes of eligible free-roam time. Walk up on foot and press **E / controller Y / touch USE** to accept. Each briefing shows the rules, time limit, issued weapon and completion fee before the three-second countdown begins.
+
+| Contract | District | Terms | Completion fee |
+| :--- | :--- | :--- | ---: |
+| Dockside Debt | Breakwater | Twelve hostile kills in 105 seconds. | $1,800 |
+| No Loose Ends | Low Ward | Chain six kills, with no more than eight seconds between kills. | $2,200 |
+| Scrap Dividend | Switchyard | Wreck four marked fleet cars and kill four hostile guards. | $2,600 |
+| Public Liability | Municipal Core | Bank sixty seconds at three-star heat or above and score five hostile kills. | $3,000 |
+| Hostile Takeover | Crown Hill | Clear three security waves of three, four and five enemies. | $3,400 |
+| Last Call | Blackglass | Eight kills with the issued scattergun, on foot. Entering a vehicle voids the contract. | $2,400 |
+
+**Finish alive and the fixer burns your wanted record.** Every successful contract pays its stated fee and clears the full pursuit, including a pending witness report and outstanding damaging fire or projectiles from the run. Fresh crimes still bring the police back. Finish within 75% of the time limit with at least 50 health for an additional **$500–$950** performance bonus; the offer shows the exact deadline. The live card tracks objectives, remaining time, kill chains, deathless streaks and the return-to-zone warning. Every mode has an eight-second chain window and a chaos multiplier that rises to **×4**. The map marks demolition targets and the 95-metre contract boundary.
+
+Hired crews search from what they see and hear. Cover and smoke can break their sight, and stunning a gunman cancels his pending shot. A car offers protection, but the crew can shoot its bodywork or close in and strike it. Contracts wait until scripted story scenes are finished, and an accepted Rampage reserves its countdown and combat time against competing activities.
+
+Death, arrest, timeout or abandonment means no payout. Leaving the zone gives you eight seconds to return. The pause menu lets you abandon deliberately, keeping your existing heat. Contract weapons are loans: their ammunition and ownership return to the pre-entry state on every exit. Other equipment you spend remains spent. Reloading ends an unfinished attempt without a reward; settled cash, contract records and personal bests survive recovery. Residents, wildlife, story actors and unrelated third-party kills do not advance a contract.
+
+### Deadweight: clock in, then count the cost
+
+**Eight playable industrial story assignments and two repeatable legal jobs** give Mara a working route through Brine Ship Repair, Vesper Freight Exchange, Quinn Scrapworks and Union Garage. Start with inspection rounds and paid lifting work. A short manifest leads to an off-book heroin shipment, a murdered freight checker, a witness extraction and a final choice about a ledger that carries Mara's own signature. Ordinary crane and maintenance shifts stay available after qualification.
+
+Open **Pause → Industrial work · Deadweight**, choose **Route to the next shift**, then sign on **on foot at Brine's ochre work board** in eastern Breakwater. Industrial work is available to Mara between ordinary assignments, with pursuit clear. The opening job teaches the machinery; each later job adds actual inspection, carrying, combat, escort or decision objectives. The work record retains completed jobs, pay, best cargo condition and the final outcome. Continuing a saved assignment restarts its current stage from the recorded checkpoint.
+
+**Gantry 04 is playable.** Its bridge and trolley move over an open apron, the hook raises and lowers, and suspended freight swings as the operator accelerates and brakes. Center the hook, attach the load, lift clear, control the swing and land inside the marked receiving area. Hard drops damage the cargo and reduce repeatable shift pay. The work ticket shows the hook, cargo, destination, height, swing and condition.
+
+| Default gantry control | Action |
+| --- | --- |
+| **WASD / left stick** | Move the trolley and travelling bridge. |
+| **Hold Q + W/S / controller X + forward/back / touch SIGNAL + direction** | Raise or lower the hook. |
+| **E / controller Y / touch USE** | Take the console, then attach or release a load. |
+| **Space / controller B / touch DODGE** | Leave the controls; the brake holds the unfinished lift. |
+
+The working yards now have bolted crane supports, a maintenance rack, manifest desk, bottle cage, welding bench, dispatch booth, time clock, hydraulic scrap press, worn loading paint and drainage. The murder scene uses covered remains and blood governed by **Full / Reduced / Off**. Mission dialogue ships as subtitles with stable recording IDs and performance directions for later voiceover. [Mission guide and complete recording script](docs/50-industrial-deadweight.md).
+
 ### Twenty open doors
 
 **Step inside twenty familiar city addresses.** Open **Pause → Open doors · Places**, or use **Open doors** in the street atlas, to browse the directory. Each card shows its actual floorplan, neighborhood, address and live program. Choose a route, park nearby, and use **E / controller Y / touch USE** at the green welcome threshold. A doorway symbol marks each address on the map.
@@ -97,6 +229,21 @@ Inside, walk up to the small gold activity marks and read the interaction prompt
 
 The room plan marks your position, activities and the **south entrance**, where the same use control returns you to the street. Public visits are available between jobs when pursuit and immediate danger are clear. The current character and outfit carry inside; reduced-motion and reduced-flash options also apply to the clubs. Purchases save health and cash together, and reloading returns to the safe street threshold. [Full roster, design plan and review record](docs/41-open-doors-plan.md).
 
+### State of Fortune: a ticket out of town
+
+**The state lottery reopens after A Bad Investment, the Act I finale.** Until then, a procurement-fraud injunction keeps the terminals suspended while an independent audit examines the Commission's contract. You can visit the shops and read the rules, but they cannot sell tickets early.
+
+Six new licensed retailers join the city: the gas stations **West Quay Fuel**, **Harbor Light Service** and **Blackglass Motors**, plus **Canal Corner**, **Civic Late Shop** and **Marquee Mini Mart**. Find them in **Open doors · Places**, enter on foot, and walk to the lottery desk beside the checkout. Use **E / controller Y / touch USE** to open the terminal. **Pause → Lottery & island holidays** shows your wallet and rules anywhere; buying, revealing and collecting require a physical licensed counter.
+
+| Product | Entry price | Allowance per five minutes of active play | Results |
+| --- | --- | --- | --- |
+| **Fortune** | **$50** | **6 tickets** | Reveal after the purchase is saved. Cash tiers reach **$15,000**; other prizes include usable supply packs and real **Comet Si** or **Vandal GT** cars. |
+| **Saltwind Escapes** | **$150** | **2 entries** | Reveal after the current Commission round closes. Prizes include a travel rebate, supplies and a **Saltwind Cay holiday**. |
+
+Allowances are shared across all retailers and both leads. Menus, sleep, store-hopping and reloading do not reset the round. The terminal publishes every prize's odds. Each outcome is fixed at purchase and saved with its receipt; revealing it or continuing a saved game keeps that result. Medkits, armor and repair kits enter your actual equipment inventory, and prize cars wait on the retailer's marked handover apron. A full inventory or occupied delivery area leaves the winning receipt available to claim later.
+
+**One winning holiday grants one trip, with no time limit on the island and a free return crossing.** Take the voucher to **South Ferry** between jobs, with pursuit clear. Explore Saltwind Cay's beach, café, bungalow, lighthouse and overlooks, collect three postcard keepsakes, and return from the island pier whenever you choose. Saving and continuing preserves an active visit. [Lottery rules, exact odds, retailer design and island travel](docs/49-state-lottery-and-saltwind-cay.md).
+
 ### Step out and handle it
 
 Park, get out and meet people where they are. Answer the harbor phone. Walk up to a contact. Collect salvage yourself. Some jobs take you past a guarded gate: move behind cover, watch suspicion build, strike when there’s an opening and dodge the reply.
@@ -106,6 +253,14 @@ When someone needs a way out, **getting to the car is part of the job**. Tell yo
 **An arsenal with consequences.** Carry **45 weapons and field items**, plus unarmed combat: seven melee implements, seven handguns, five compact automatics, five rifles, four shotguns, three precision weapons, four heavy weapons, six throwables and four utility items. Burst weapons commit separate rounds, rockets travel and explode, grenades use contact or timed fuses, fire burns, smoke interrupts sightlines, and electricity stuns people and temporarily disables vehicles. Medkits, armor, repair kits and extinguishers perform real actions. Street pedestrians panic, stagger, fall and recover; impacts leave directional voxel feedback and witnessed violence brings police attention. Restock at the Rook & Venn repair bay for **$35** once pursuit is clear.
 
 New campaigns start **unarmed**, carrying the original three firearms, a knife, a bat and essential field gear. Buy additional equipment at **Brass & Iron**; existing saves retain their previous arsenal. Press **B** or click **Arsenal** to browse nine equipment categories while the game is paused. **1–4** retain the original quick slots, **V** cycles and **X** reloads. Every item has a distinct voxel model, an action pose and feedback. Blood intensity can be set to **Full, Reduced or Off** without changing damage or mission behavior. See the [arsenal guide and acceptance record](docs/27-arsenal-expansion.md) for the complete roster and behavior.
+
+### Take cover. Choose the opening.
+
+**Make the street part of the fight.** With a firearm or throwable drawn, hold **C**, controller **LT**, or touch **COVER** beside a broad wall or stopped, unattended car to brace against it. Move along its face, aim or fire to expose a shooting position, then stop aiming or reload to return to shelter. Low obstacles let you duck and rise; tall walls require an opening near a corner. The cover readout and ground marker show your position and whether the opening is blocked.
+
+**Protection comes from the object in front of you.** Your body and muzzle move into the firing line together, and incoming rounds follow the actual geometry. A side angle can still expose you. Sprint, dodge, interact, move away or release the held action to leave. A car that moves, catches fire or becomes a wreck stops being usable cover. Unarmed sneaking keeps its original free movement.
+
+Armed street-crime opponents and rampage gunmen can use nearby cover too, withdrawing between shots and stepping out through their existing attack warnings. When they lose sight, they work from the last position they observed. Existing saves keep their progress. [Controls, physical rules and tactical scope](docs/52-tactical-cover.md).
 
 ### Brass & Iron: nine counters across the map
 
@@ -150,6 +305,14 @@ At Harbor Master, listen to the phone and watch the two locals a few steps down 
 Between jobs you might walk into a hold-up or catch someone pulling a driver away from a parked car. Approach on foot, step in, and get the pay envelope or keys back to their owner. You can also keep walking. If you meet that resident again, they recognize you. On a rare later encounter they may dress a wound or draw an attacker’s attention long enough for you to get clear. A person you threatened, an eyewitness, and an enemy you fought also remember your face. These memories stay with the shift when you save and return.
 
 Crown guards can pass a sighting to someone within earshot. Break their view and you can watch them reach the spot where they last saw you, stop and look around. In street fights, the second collector gives the first room to swing, then steps in while their partner recovers.
+
+### Underworld Rivals: the next time you meet
+
+**The street crews have people who can come back.** Recurring collectors keep their names, appearances, injuries and memories of your encounters. Surviving gunfire can teach one to use cover; a beating can teach another to counter your fists. A collector who gets away with the take can rise through the crew. Fatal damage ends that identity, and somebody else may take the empty chair.
+
+**Go after the business behind the person.** Open **Pause → Underworld Rivals**, build intelligence through actual street encounters, then mark a crew's collection meeting. Slip past the lookouts or fight through them, take the physical ledger and escape its police alarm. At the handoff, choose **Augie's $2,600** or **Community Radio**, which exposes the accounts and suppresses that crew's street activity. Both decisions leave a lasting record.
+
+The dossier shows who you know, how they have adapted, the crew's grip and your active operation. Its routes lead to real places; its buttons never replace the street encounter. Rival history and settled outcomes survive mission retries. [Underworld Rivals: controls, consequences and save behavior](docs/underworld-rivals.md)
 
 ### Make the next repair bill
 
@@ -208,6 +371,8 @@ Follow the freight road out of Breakwater and the container stacks give way to f
 | **Crown Hill** | Pale terraces, formal gardens and quiet money above the flood line. |
 | **Blackglass** | Theater marquees, neon hotels, late-night courts and rain-dark streets. |
 
+The city has problems of its own. A fender bender blocks a lane, a car dies at the curb, or a storefront catches fire. Paramedics, tow trucks, roadside mechanics and fire crews drive in, work the scene and drive away, whether or not you stop. Help, take advantage, or keep driving.
+
 Use **M** or **Tab** to open the atlas: learn the streets, locate work and services, and check your current destination. The city record keeps track of districts, discoveries and completed work.
 
 **Lived-in Streets** adds a closer layer of outdoor detail across Vesper Bay and Bellwether County: service fittings on ground-floor walls, traces of use on street furniture, repaired paving, and roadside signs of local work. Each district and county destination keeps its own materials and patterns. The [expansion plan and coverage map](docs/39-lived-in-streets.md) trace the gaps, the placement rules, the implementation and its validation limits.
@@ -245,6 +410,47 @@ On *Public Nuisance*, a city complaint line starts charging by the call. An unde
 
 ## Controls and comfort
 
+### Living Waterfront: take the helm
+
+The water south of Breakwater is now a playable harbor, with seven distinct vessels,
+working skippers, leisure traffic and marine police. Walk to a marked landing on the
+southern quay and press **E** to board a nearby slow boat. The **Street atlas** shows
+the landings, vessels, channel buoys and a water route to your destination's nearest berth.
+
+| Vessel | Home landing | Character |
+| :--- | :--- | :--- |
+| **Needle 90 · Jet Ski** | Breakwater Slip | Quick acceleration, tight turns and a straddled riding position |
+| **Mako 24 · Speedboat** | Blue Hour Marina | Fast planing hull with a broad wake |
+| **Pelican 18 · Fishing Skiff** | Netters' Steps | Compact outboard fishing boat with a working skipper |
+| **Skipper 28 · Cabin Cruiser** | South Ferry Landing | Heavier leisure cruiser with cabin and passengers |
+| **Breakwater 32 · Workboat** | Brine Service Dock | Slow diesel harbor boat with substantial momentum |
+| **Beacon 26 · Rescue RIB** | Lifeboat Station | Responsive inflatable rescue launch |
+| **Vesper Marine · Interceptor** | Harbor Patrol | Fast police launch, also used by roaming marine units |
+
+**W/S** controls throttle and reverse, **A/D** turns the helm, and **Space** slows
+the hull. On a standard controller, use **RT/LT**, the **left stick** and **A**.
+The helm display shows speed in knots, heading and the nearest landing. Boats have
+their own water resistance, turning authority, reverse thrust and wave motion;
+their wakes, engine notes, occupants and navigation lights follow their actual movement.
+
+Slow below **6 knots** and press **E** (**Y** on a controller) to step ashore near a
+landing or enter the water offshore. Swim with **WASD**, hold **Shift** for faster
+strokes, and tread water to recover stamina. On a controller use the **left stick**
+and **A**. Press **E/Y** alongside a slow vessel to board, or by a landing to climb
+its ladder. Required companion extractions stay on the road; other following
+companions can wait safely ashore.
+
+Occupied civilian craft can be hijacked. The displaced skipper remains in the water
+and heads for a landing; the theft brings a marine response. Police launches patrol,
+pursue, hail and board stopped suspects, with armed escalation tied to serious wanted
+heat. Returning to the quay does not instantly end their search. Your acquired boats
+retain their identity, paint, condition and position through checkpoints, including
+an offshore save from the helm. Swimming uses the last safe checkpoint. The fleet
+retains up to **32 vessels**, including the seven authored landing boats. Further
+boats are clearly marked **Temporary use**: your active boat is still saved, while
+an abandoned temporary boat can be reclaimed once you leave the area. Existing
+retained boats are preserved, and marine police keep reserved response capacity.
+
 ### Helicopters and police air support
 
 Vesper Bay now has flyable Kestrel helicopters and armed police air support. Find the two permanent pickup locations under **Street atlas → Helicopters / Two landing sites**; both are marked **H** and accessible on foot:
@@ -266,9 +472,15 @@ Follow the freight road out of Breakwater and the container stacks give way to f
 
 ![Highwater Gardens in spring bloom, summer green, autumn rain and winter snow, captured in the game.](docs/showcase/vesper-seasons.webp)
 
-While exploring Vesper Bay, a weather front moves through every 90 seconds of play. Four fronts take you into the next season. The campaign opens on its rainy October night. Open **Settings → City Weather** to hold a season or choose clear skies, overcast, harbor fog, rain, a thunderstorm or snow. The district readout shows the current forecast.
+While exploring Vesper Bay, a weather front moves through every 90 seconds of play. Four fronts take you into the next season. The campaign opens on its rainy October night. Open **Settings → City Weather** to hold a season or choose clear skies, overcast, harbor fog, rain, a thunderstorm, snow, a **Superstorm** or a **Blizzard**. The district readout shows the current forecast.
+
+**The weather changes the drive.** Superstorms bring dense slanting rain, moving spray banks, branching lightning, rolling thunder and wind-driven films across the pavement. Standing water reduces tire grip and steering authority at speed. Winter blizzards bring layered flakes, ice needles, ground-hugging spindrift, packed snow, blue ice and rapidly buried tire tracks. Snow lengthens braking distances and allows the car to slide across its heading; hard throttle gives up more grip, and crosswinds push moving cars sideways. Brake before the corner and feed in power gently. Civilian traffic slows its approaches too.
+
+Water and snow linger as the front clears. Tires throw separate water fans and soft powder plumes; the dashboard reports low grip and aquaplaning. **Reduced motion** removes the animated weather and **Reduced flashes** suppresses lightning, while both keep the same driving conditions. Performance graphics trims the effect budgets. [Severe weather design and verification](docs/severe-weather.md)
 
 With **Settings → Graphics** on **High**, streetlamps cast moving shadows across passing cars. Watch the shadows open out across the snow at Highwater Gardens, or follow the Palace marquee's reflection across the wet paving. [Compare the in-game lighting](docs/showcase/vesper-lighting.webp)
+
+Emergency beacons cast synchronized red, blue or amber light onto nearby roads, vehicles and walls, including police and rescue boats. Braking strengthens the red spill behind a vehicle, and damaged lamps lose their illumination. Nearby street, county and regional fixtures share overlapping shadowed lights. Wet paving and harbor water retain bright reflected flashes, while paint, chrome and rubber keep distinct finishes. On High, venues and the safehouse also use reflections captured from their own rooms and shadowed ceiling lights. [Lighting implementation and limits](docs/reactive-lighting.md)
 
 <p>
   <a href="docs/showcase/streets/breakwater.webp"><img src="docs/showcase/streets/breakwater.webp" width="245" alt="Bell Auto’s ribbed barrel roof across the street from Rook &amp; Venn"></a>
@@ -370,6 +582,9 @@ Walk over a loose case or ammunition tin on foot. Use **E** at an authorized hea
 | Accelerate / brake / reverse | W / S | RT / LT |
 | Steer | A / D | Left stick |
 | Handbrake | Space | A |
+| Boat throttle / reverse and helm | W / S and A / D | RT / LT and left stick |
+| Water brake | Space | A |
+| Swim / fast stroke | WASD / Shift | Left stick / A |
 | Helicopter climb / descend | Space / C | A / B |
 | Helicopter hover brake | Shift | Click left stick |
 | Walk / sprint | WASD / Shift | Left stick / A |
@@ -381,10 +596,13 @@ Walk over a loose case or ammunition tin on foot. Use **E** at an authorized hea
 | Street weapon locker | L | Click right stick on foot |
 | Draw street weapons 1–8 / holster everything | Shift+1–8 / 0 | Select in the locker |
 | Fire a street sidearm while driving | Mouse / left click or F | Click right stick |
-| Dodge / sneak | Space / hold C | B / hold LT |
+| Dodge / sneak or brace with a ranged weapon | Space / hold C | B / hold LT |
+| Peek from cover | Hold right mouse or fire | Right stick or RT |
 | Enter, exit or interact | E | Y |
 | Companion follow / wait | Q | X on foot |
 | City atlas | M or Tab | View |
+| Pager: read pages and follow what you arranged | P or the pager button | Hold View |
+| Call back a page | E at any payphone, on foot | Y at any payphone |
 | Switch Mara / Kian between activities | T or the character button | Character button in pause |
 | Pause | Esc | Menu |
 | Radio on / off | R | X while driving |

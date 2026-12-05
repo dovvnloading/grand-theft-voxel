@@ -1,9 +1,10 @@
 .rare-character-button {
-  display: flex; flex-direction: column; align-items: flex-start; justify-content: center;
-  gap: 4px; min-height: 37px; min-width: 76px; padding: 5px 10px;
+  display: grid; grid-template-columns: 18px auto; align-content: center; align-items: center; justify-content: start;
+  gap: 3px 7px; min-height: 37px; min-width: 76px; padding: 5px 10px;
   border: 1px solid rgb(var(--line-rgb) / .35); background: rgb(var(--ink-rgb) / .5);
   text-align: left; color: var(--paper);
 }
+.rare-character-button > .ui-sign { grid-row: span 2; width: 18px; height: 18px; color: var(--silver); }
 .rare-character-button strong { font-size: 10px; letter-spacing: .13em; }
 .rare-character-button small { font-size: 8px; letter-spacing: .08em; color: var(--muted); }
 .rare-character-button:disabled { opacity: .85; border-color: rgb(var(--accent-rgb) / .5); }
@@ -11,6 +12,8 @@
 .rare-character-button:not(:disabled):hover { border-color: var(--highlight); background: rgb(var(--accent-rgb) / .13); }
 .rare-pause-controls { padding: 12px 0; border-top: 1px solid var(--rule); border-bottom: 1px solid var(--rule); margin: 12px 0; }
 .rare-switch-button,.rare-leave-button { display: block; min-height: 38px; padding: 8px 11px; border: 1px solid var(--rule); text-align: left; width: 100%; font-size: 11px; }
+.rare-switch-button:has(.ui-sign) { display: flex; align-items: center; gap: 9px; background: var(--menu-charcoal) center / 100% 100% var(--ink); }
+.rare-switch-button .ui-sign { width: 18px; height: 18px; }
 .rare-switch-button:not(:disabled):hover,.rare-leave-button:hover { color: var(--highlight); border-color: var(--accent); }
 .rare-switch-reason { margin: 8px 2px; font-size: 11px; line-height: 1.45; color: var(--muted); }
 .rare-active-label { font-size: 10px; letter-spacing: .05em; line-height: 1.45; color: var(--highlight); margin: 0 0 9px; }
@@ -36,7 +39,8 @@
 @media (max-width: 560px) {
   .game-header { gap: 8px; }
   .game-header .header-right { gap: 5px; }
-  .rare-character-button { min-width: 41px; padding: 4px 5px; min-height: 36px; }
+  .rare-character-button > .ui-sign { display: none; }
+  .rare-character-button { grid-template-columns: 1fr; min-width: 41px; padding: 4px 5px; min-height: 36px; }
   .rare-character-button small { display: none; }
   .game-header .radio-header { display: none; }
 }

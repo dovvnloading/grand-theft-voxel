@@ -1,4 +1,5 @@
-import { PLACES, REPO_CAR, SUPPLIER_TRUCK, dist, storyStops, type PlaceId } from '../../game/people-like-us';
+import { PLACES, REPO_CAR, SUPPLIER_TRUCK, dist, relayOwner, storyStops, type PlaceId } from '../../game/people-like-us';
+import { mercerDeliveryRoute } from '../../game/core/mercer-lane';
 import { clearFootSegment } from '../../game/core/foot-navigation';
 import { activeVehicle, interactionPrompt } from '../../game/core/simulation';
 import type { GameInput, GameState, Vec2, VehicleState } from '../../game/core/types';
@@ -60,7 +61,7 @@ function* fight(s:GameState):Inputs {
   requirePlay(!actors(s).length,'Combat did not resolve',s);
 }
 function* roadStop(s:GameState,key:PlaceId,pick:boolean):Inputs {
-  const car=activeVehicle(s)??s.vehicles.find(v=>v.id==='m01-recovery')!;
+  const car=activeVehicle(s)??s.vehicles.find(v=>v.id===(s.protagonists.active==='kian'?'m07-reva-wagon':'m01-recovery')&&!v.driver)??s.vehicles.find(v=>v.id==='m07-house-car'&&!v.driver);
   requirePlay(car,'No suitable story transport',s);
   parkAtCurb(s,car,PLACES[key]);
   if (!activeVehicle(s)) yield* enter(s,car);
@@ -78,7 +79,7 @@ function* roadStop(s:GameState,key:PlaceId,pick:boolean):Inputs {
   yield* press();
   for(let i=0;i<480 && s.story.stage===before;i++)yield {};
 }
-function clearPedestrianBypass(s:GameState,car:VehicleState,target:Vec2):Vec2|undefined {
+function clearRoadBypass(s:GameState,car:VehicleState,target:Vec2,candidate?:Vec2):Vec2|undefined {
   const spec=vehicleSpec(car), radius=Math.hypot(spec.length/2,spec.width/2)+.6;
   const people=[...s.crowd,...s.peds].filter(p=>p.health>0 && !['downed','dead','riding','safe'].includes(p.mode) && dist(p,car)<22);
   const clear=(to:Vec2)=>{
@@ -88,51 +89,84 @@ function clearPedestrianBypass(s:GameState,car:VehicleState,target:Vec2):Vec2|un
     const steps=Math.ceil(Math.sqrt(length)/.4);
     for(let step=1;step<=steps;step++) {
       const t=step/steps,pose={...car,x:car.x+dx*t,z:car.z+dz*t,heading:car.heading+turn*Math.min(1,t*2)};
-      if(WORLD.obstacles.some(b=>vehicleObstacleContact(pose,b,.2)))return false;
+      if(WORLD.obstacles.some(b=>vehicleObstacleContact(pose,b,.2)) ||
+        s.vehicles.some(v=>v!==car && (v.flight?.altitude??0)<=1.8 && vehicleContact(pose,v,.2)))return false;
     }
     return people.every(p=>{
       const t=Math.max(0,Math.min(1,((p.x-car.x)*dx+(p.z-car.z)*dz)/length));
       return Math.hypot(p.x-car.x-dx*t,p.z-car.z-dz*t)>=Math.min(radius,dist(p,car))-.001;
     });
   };
-  const candidates=[6,9,13].flatMap(length=>[.75,-.75,1.05,-1.05,1.3,-1.3].map(turn=>({
+  const candidates=(candidate?[candidate]:[6,9,13].flatMap(length=>[.45,-.45,.75,-.75,1.05,-1.05,1.3,-1.3].map(turn=>({
     x:car.x+Math.sin(car.heading+turn)*length,z:car.z-Math.cos(car.heading+turn)*length,
-  }))).filter(clear);
+  })))).filter(clear);
   return candidates.sort((a,b)=>dist(a,target)-dist(b,target))[0];
 }
 /** Follow the actual atlas streets under the ordinary player steering, throttle and brake. */
 export function* driveDelivery(s:GameState,key:PlaceId):Inputs {
   const car=activeVehicle(s), stop=PLACES[key];
   requirePlay(car,'Expected the job vehicle',s);
-  const stage=s.story.stage, path=findStreetRoute(car,stop,WORLD);
+  const stage=s.story.stage, centerline=mercerDeliveryRoute(s,car,stop,WORLD)??findStreetRoute(car,stop,WORLD), lane=Math.min(3,WORLD.roads.width*.23);
+  const right=(a:Vec2,b:Vec2):Vec2=>{
+    if(a.x===b.x && WORLD.roads.vertical.includes(a.x))return {x:-Math.sign(b.z-a.z),z:0};
+    if(a.z===b.z && WORLD.roads.horizontal.includes(a.z))return {x:0,z:Math.sign(b.x-a.x)};
+    return {x:0,z:0};
+  };
+  // Atlas guidance follows street centers; steer within the traffic lane and
+  // keep the actual driveway endpoints when entering or leaving public roads.
+  const path=centerline.map((p,i)=>{
+    if(!i || i===centerline.length-1)return p;
+    const a=right(centerline[i-1],p),b=right(p,centerline[i+1]),divisor=1+a.x*b.x+a.z*b.z;
+    return divisor>0?{x:p.x+(a.x+b.x)*lane/divisor,z:p.z+(a.z+b.z)*lane/divisor}:p;
+  });
   requirePlay(path.length>1,'Atlas has no road route to '+key,s);
   let waypoint=1, slow=0, reverse=0, yieldingFrames=0, bypass:Vec2|undefined;
   for(let frame=0;frame<16500;frame++) {
     if(bypass && dist(car,bypass)<2)bypass=undefined;
     const spec=vehicleSpec(car), direction=reverse?-1:1;
     const fx=Math.sin(car.heading)*direction, fz=-Math.cos(car.heading)*direction;
-    const yielding=[...s.crowd,...s.peds].some(person=>{
+    const yieldingForPerson=[...s.crowd,...s.peds].some(person=>{
       if(person.health<=0 || ['downed','dead','riding','safe'].includes(person.mode))return false;
       const x=person.x-car.x,z=person.z-car.z,ahead=x*fx+z*fz;
-      return ahead>0 && ahead<spec.length/2+(bypass ? .6 : 2)+car.speed*(bypass ? .6 : 1.6) && Math.abs(x*-fz+z*fx)<spec.width/2+.8;
+      return ahead>0 && ahead<spec.length/2+(bypass ? .6 : 2)+Math.abs(car.speed)*(bypass ? .6 : 1.6) && Math.abs(x*-fz+z*fx)<spec.width/2+.8;
     });
-    // A passenger pickup can leave someone crossing the bonnet. Brake with the
-    // ordinary controls and keep a deliberate yield out of the stuck-car retry.
-    if(yielding)slow=0;
+    const clearBypass=!!bypass && !!clearRoadBypass(s,car,path[waypoint],bypass);
+    const trafficAhead=s.vehicles.filter(other=>{
+      if(other===car || (other.flight?.altitude??0)>1.8)return false;
+      if(clearBypass && Math.abs(other.speed)<.3)return false;
+      const x=other.x-car.x,z=other.z-car.z,ahead=x*fx+z*fz;
+      if(ahead<=0)return false;
+      const body=vehicleSpec(other),angle=other.heading-car.heading;
+      const length=Math.abs(Math.cos(angle))*body.length/2+Math.abs(Math.sin(angle))*body.width/2;
+      const width=Math.abs(Math.sin(angle))*body.length/2+Math.abs(Math.cos(angle))*body.width/2;
+      return ahead<spec.length/2+length+2+Math.abs(car.speed)*1.6 &&
+        Math.abs(x*-fz+z*fx)<spec.width/2+width+.45;
+    }).sort((a,b)=>(a.x-b.x)*fx+(a.z-b.z)*fz)[0];
+    const yieldingForTraffic=!!trafficAhead;
+    const yielding=yieldingForPerson || yieldingForTraffic;
+    // Wait for people and moving traffic. When two stationary vehicles block
+    // each other, the existing reverse maneuver makes room for one to pass.
+    if(yielding && (!trafficAhead || Math.abs(trafficAhead.speed)>.3))slow=0;
     else if (frame%60===0) slow=frame>80 && Math.abs(car.speed)<.5?slow+1:0;
-    yieldingFrames=yielding && car.speed<.3?yieldingFrames+1:0;
-    if(yieldingFrames>=60 && !bypass && !reverse) {
-      // Stationary diners need a clear forecourt bypass, not an endless wait or
-      // a shove. Follow the selected space using normal low-speed steering.
-      bypass=clearPedestrianBypass(s,car,path[waypoint]); yieldingFrames=0;
+    const stoppedAhead=trafficAhead && Math.abs(trafficAhead.speed)<.3;
+    yieldingFrames=(yieldingForPerson && !yieldingForTraffic || stoppedAhead) && Math.abs(car.speed)<.3?yieldingFrames+1:0;
+    if((yieldingFrames>=60 || trafficAhead?.driver===null && Math.abs(car.speed)<1) && !bypass && !reverse) {
+      // Pass stationary forecourt obstructions through clear space with normal
+      // low-speed steering; moving traffic retains the right of way.
+      bypass=clearRoadBypass(s,car,path[waypoint]); yieldingFrames=0;
     }
     if(slow>1 && !reverse){reverse=60;slow=0;}
-    while(!bypass && waypoint<path.length-1 && dist(car,path[waypoint])<5)waypoint++;
+    while(!bypass && waypoint<path.length-1 && dist(car,path[waypoint])<Math.max(5,6.5/spec.turnRate+1))waypoint++;
     const next=bypass??path[waypoint], gap=dist(car,stop);
     const relative=Math.atan2(next.x-car.x,car.z-next.z)-car.heading;
     const turn=Math.atan2(Math.sin(relative),Math.cos(relative));
     const braking=gap<7.3 && clearFootSegment(car,stop,WORLD,.12);
-    const speed=bypass?2.5:Math.max(3,Math.min(15,15-Math.abs(turn)*6));
+    // Brake before the bend so the steering arc stays inside the selected lane.
+    const after=path[waypoint+1],before=path[waypoint-1];
+    const bend=after?Math.atan2(after.x-next.x,next.z-after.z)-Math.atan2(next.x-before.x,before.z-next.z):0;
+    const cornerSpeed=Math.abs(Math.atan2(Math.sin(bend),Math.cos(bend)))>.5?Math.sqrt(25+6*Math.max(0,dist(car,next)-6)):15;
+    const speed=bypass?2.5:Math.min(cornerSpeed,Math.max(3,15-Math.abs(turn)*6));
+    const slowing=!reverse && car.speed>speed+.4;
     const steer=Math.max(-1,Math.min(1,turn*1.7));
     if (gap<8.9 && Math.abs(car.speed)<2 && /Unload|Hand over the Meridian|Let your passenger out/.test(interactionPrompt(s,WORLD)??'')) {
       yield* press();
@@ -141,7 +175,7 @@ export function* driveDelivery(s:GameState,key:PlaceId):Inputs {
       continue;
     }
     requirePlay(car.health>0 && !s.recoveryTimer,'Vehicle lost on the trip to '+key,s);
-    yield {steer:reverse?-steer:steer,throttle:yielding?0:reverse?-.8:braking?0:car.speed<speed?.85:0,brake:yielding || braking&&!reverse?1:0};
+    yield {steer:reverse?-steer:steer,throttle:yielding || slowing?0:reverse?-.8:braking?0:car.speed<speed?.85:0,brake:yielding || slowing || braking&&!reverse?1:0};
     if(reverse && !yielding)reverse--;
   }
   throw new Error('Road trip stalled before '+key+' at waypoint '+waypoint+' '+JSON.stringify(path[waypoint])+' '+describe(s));
@@ -149,9 +183,16 @@ export function* driveDelivery(s:GameState,key:PlaceId):Inputs {
 export function* playStoryBeat(s:GameState,route:Route):Inputs {
   const before=s.story.stage;
   if (before==='done')return;
+  const owner=relayOwner(s.story);
+  if(owner&&owner!==s.protagonists.active){
+    for(let i=0;i<120&&Math.abs(activeVehicle(s)?.speed??0)>.65;i++)yield {brake:1};
+    yield* press();
+    requirePlay(s.protagonists.active===owner,'Driver handoff failed: '+s.wanted.phase+' / '+(s.events.at(-1)?.text??''),s);
+  }
   let key=storyStops(s.story)[0];
   switch(before){
     case 'm06_choice': key=route==='mercer'?'order':'lease';break;
+    case 'm07_priority':key=route==='mercer'?'singerSlip':'workerSlip';break;
     case 'm07_pick': if (!s.story.fares)key=route==='mercer'?'nia':'kit';break;
     case 'm09_rack': key=route==='mercer'?'key':'ticket';break;
     case 'm09_choice': key=route==='mercer'?'niaDoor':'selDoor';break;

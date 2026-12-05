@@ -1,3 +1,15 @@
-/** The same open-door silhouette identifies public rooms on the atlas and in menus. */
-export const VENUE_SYMBOL_PATH = 'M7 27V5h17v22M7 27h19M12 25V9l8-2v20l-8-2ZM16 17h1';
-export const venueSign = `<svg class="venue-symbol" viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${VENUE_SYMBOL_PATH}"/></svg>`;
+import { sign, type Sign } from './ui-art';
+import { restaurantByVenue } from './food';
+import { lotteryRetailer } from './lottery-retailers';
+import { POOL_VENUE_ID } from './pool-types';
+import type { VenueDefinition } from './venue-types';
+
+export const venueSign = sign('door', 'venue-symbol');
+
+/** The counter, directory and street maps identify a venue with the same stamp. */
+export function venueEmblem(venue: VenueDefinition): Sign {
+  if (venue.id === POOL_VENUE_ID) return 'eight-ball';
+  if (restaurantByVenue(venue.id)) return 'dining';
+  if (lotteryRetailer(venue.id)) return 'ticket';
+  return ['club', 'disco', 'pub', 'cocktail'].includes(venue.style) ? 'vinyl' : 'door';
+}

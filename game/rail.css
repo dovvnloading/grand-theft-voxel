@@ -1,0 +1,35 @@
+.rail-roundel { width: 23px; height: 23px; color: var(--paper); }
+.rail-ticket{position:absolute;left:28px;top:98px;width:310px;border:1px solid #bcbbbf66;background:#252428f5;color:#e5e4e8;box-shadow:0 10px 30px #0005;font-variant-numeric:tabular-nums}
+.rail-ticket>header{display:flex;align-items:center;gap:10px;padding:13px 16px;border-bottom:1px solid #a9a8ac4d;background:#363539}
+.rail-ticket header>.rail-roundel{width:35px;height:35px;color:var(--paper)}
+.rail-ticket header>span{font:800 15px/1.15 var(--typewriter);letter-spacing:.13em}
+.rail-ticket header small{display:block;margin-top:4px;color:#bcbbbf;font:600 8px/1.3 var(--typewriter);letter-spacing:.16em}
+.rail-ticket header>strong{margin-left:auto;max-width:80px;text-align:right;font:700 9px/1.45 var(--typewriter);letter-spacing:.05em;color:#bcbbbf}
+.rail-ticket-body{padding:15px 17px 12px}.rail-eyebrow{font:600 9px/1.5 var(--typewriter);letter-spacing:.15em;color:#bcbbbf}
+.rail-ticket h2{margin:5px 0 9px;font:700 28px/1.08 Georgia,serif;letter-spacing:-.025em}
+.rail-ticket p{margin:0;min-height:34px;font:400 12px/1.5 var(--sans,Arial,sans-serif);color:#cccbcf}
+.rail-ticket-readout{display:flex;justify-content:space-between;align-items:center;gap:8px;border-top:1px solid #bcbbbf2f;padding-top:10px;margin-top:12px;font:600 9px/1.5 var(--typewriter);color:#cccbcf}
+.rail-ticket-readout>strong{font-size:11px;letter-spacing:.04em;color:#dad9dd}
+.rail-strip{display:flex;list-style:none;padding:0;margin:18px 2px 10px;gap:0}.rail-strip li{position:relative;flex:1;border-top:2px solid #97969a;text-align:center;font:600 8px/1 var(--typewriter);color:#bcbbbf}
+.rail-strip li:first-child{margin-left:9px}.rail-strip li:last-child{margin-right:9px}.rail-strip i{display:block;position:relative;left:50%;width:8px;height:8px;margin-top:-5px;margin-left:-4px;background:#363539;border:2px solid #bcbbbf;border-radius:50%}.rail-strip li span{display:block;padding-top:7px}.rail-strip .current i{background:var(--accent);border-color:var(--accent);box-shadow:0 0 0 3px #ee6f8226}.rail-strip .current span{color:var(--accent)}
+.rail-ticket button{display:block;width:100%;padding:10px 11px;margin-top:12px;border:1px solid #cccbcf7a;background:#424145;color:#efeef2;text-align:left;font:600 11px/1.4 var(--typewriter);cursor:pointer}
+.rail-ticket button:hover,.rail-ticket button:focus-visible{background:#515054;border-color:#e5e4e8;outline:2px solid #e5e4e8;outline-offset:2px}
+
+.rail-ticket[data-requested=true]{border-color:var(--accent)}.rail-ticket[data-requested=true] header>strong{color:#dad9dd}
+.hud.has-rail-view .objective-panel{display:none}.hud.riding-rail .vehicle-cluster,.hud.riding-rail #driving-hint,.hud.riding-rail #aim-reticle,.hud.riding-rail #weapon-lock{display:none}
+.rail-directory{border-top:2px solid #a9a8ac;padding-top:9px}.rail-directory>summary{display:flex;align-items:center;gap:9px;color:#e5e4e8}.rail-directory-intro{line-height:1.55}.rail-directory-meta{display:flex;justify-content:space-between;gap:8px;padding:9px 0;border-block:1px solid #a9a8ac35;font:600 9px/1.4 var(--typewriter);color:#cccbcf}.rail-directory-note{font-size:12px;color:#cccbcf}
+.rail-station-list{list-style:none;padding:0 0 0 10px;margin:16px 0}.rail-station-list li{display:flex;gap:14px;position:relative;border-left:2px solid #a9a8ac;padding:0 0 23px 20px}.rail-station-list li:last-child{border-left-color:transparent;padding-bottom:4px}.rail-station-number{position:absolute;left:-12px;top:0;width:22px;height:22px;display:grid;place-items:center;border:2px solid var(--silver);border-radius:50%;background:#363539;color:#e5e4e8;font:700 9px/1 var(--typewriter)}
+.rail-station-list h4{margin:0 0 5px!important;color:#e5e4e8!important;font-size:16px!important}.rail-station-list small{display:block;font:500 9px/1.4 var(--typewriter);letter-spacing:.05em;color:#bcbbbf}.rail-station-list .rail-departure{margin:8px 0 3px;color:#cccbcf;font:700 10px/1.5 var(--typewriter)}.rail-station-list button{margin-top:3px!important}.rail-directory-fine{font-size:11px;line-height:1.6;color:#bcbbbf}.atlas-key .rail-roundel{width:18px;height:18px}
+.rail-ticket > header {
+  background: linear-gradient(90deg,#19181ded 20%,#19181db8 54%,#19181dbf), url('/interface/display/menus/baylink.webp') 60% 39% / cover;
+  border-bottom: 2px solid var(--accent);
+}
+.rail-ticket header > strong { color: var(--paper); }
+.rail-directory-intro { border-left: 2px solid var(--accent); padding-left: 10px; }
+.rail-station-list button .ui-sign { width: 13px; height: 13px; }
+.rail-directory .rail-departure { color: var(--paper); }
+
+@media(max-width:900px){.rail-ticket{left:20px;top:89px;width:280px}.rail-ticket h2{font-size:25px}}
+@media(max-width:600px){.rail-ticket{left:14px;top:128px;width:244px}.rail-ticket>header{padding:9px 12px}.rail-ticket-body{padding:10px 12px}.rail-ticket h2{font-size:23px}.rail-ticket p{font-size:11px}.rail-strip{margin-top:14px}}
+@media(max-height:640px){.rail-ticket{top:72px;width:260px}.rail-ticket>header{padding:8px 12px}.rail-ticket-body{padding:10px 12px}.rail-ticket p{min-height:0}.rail-ticket h2{font-size:23px}.rail-strip{display:none}.rail-ticket-readout{margin-top:8px;padding-top:8px}}
+@media(prefers-reduced-motion:reduce){.rail-ticket *{transition:none!important}}

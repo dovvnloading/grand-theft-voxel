@@ -1,0 +1,62 @@
+/* A small addition to the existing pursuit instrument, never a modal or new task. */
+.containment-card {
+  --containment-ink: #edcc93;
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px solid #e7c89d36;
+  color: #eae2d5;
+  text-align: left;
+  font-family: var(--typewriter, monospace);
+  pointer-events: none;
+}
+.containment-card[hidden] { display: none; }
+.wanted.has-containment:not(.active) { width: 223px; max-width: none; }
+.containment-heading { display: flex; align-items: center; gap: 6px; }
+.containment-symbol { display: block; width: 19px; height: 17px; flex: 0 0 19px; color: var(--containment-ink); }
+.containment-symbol svg { display: block; width: 100%; height: 100%; stroke: currentColor; stroke-width: 1.6; stroke-linejoin: round; stroke-linecap: square; }
+.containment-label { min-width: 0; font-size: 8px; font-weight: 700; line-height: 1.35; letter-spacing: .055em; color: var(--containment-ink); }
+.containment-range { margin-left: auto; white-space: nowrap; color: #f2e9dc; font-size: 10px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.containment-route { display: grid; grid-template-columns: 14px minmax(0,1fr); column-gap: 4px; margin-top: 4px; align-items: center; }
+.containment-bearing { display: inline-block; grid-column: 1; grid-row: 1; justify-self: center; width: 12px; height: 12px; text-align: center; color: #dbd3c3; font: 700 12px/1 monospace; }
+.containment-direction { grid-column: 2; grid-row: 1; font-size: 8px; font-weight: 600; color: #bed5c4; line-height: 1.4; letter-spacing: .04em; }
+.containment-detail { grid-column: 1 / -1; font-size: 8px; line-height: 1.5; margin-top: 2px; color: #d0c7bb; }
+.containment-card[data-state="spikes"] { --containment-ink: #f2ae90; border-color: #f2ae904d; }
+.containment-card[data-state="withdrawing"] { --containment-ink: #c6d0ca; border-color: #c6d0ca36; }
+.containment-card[data-placement="console"] {
+  width: 100%;
+  margin: 0;
+  padding: 7px 10px;
+  border: 1px solid #e7c89d45;
+  border-left: 2px solid var(--containment-ink);
+  border-radius: 2px;
+  background: #191b21f2;
+  box-shadow: 0 2px 8px #0004;
+}
+.containment-announcement { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; white-space: nowrap; clip-path: inset(50%); }
+@media (min-width: 901px) {
+  .containment-label { font-size: 9px; }
+  .containment-direction, .containment-detail { font-size: 9px; }
+}
+@media (min-width: 601px) and (max-width: 900px) {
+  .wanted.has-containment:not(.active) { width: 180px; }
+}
+@media (max-width: 600px) {
+  .containment-heading { gap: 7px; }
+  .containment-symbol { width: 17px; height: 15px; flex-basis: 17px; }
+  .containment-label { font-size: 10px; }
+  .containment-range { margin-left: auto; font-size: 11px; }
+  .containment-route { display: flex; gap: 5px; margin-top: 3px; }
+  .containment-direction { font-size: 9px; white-space: nowrap; }
+  .containment-detail { font-size: 9px; margin: 0 0 0 auto; max-width: 56%; text-align: right; overflow-wrap: anywhere; }
+}
+@media (max-width: 370px) {
+  .field-console > .containment-card { padding-inline: 7px; }
+  .containment-label { font-size: 9px; }
+  .containment-detail { max-width: 51%; }
+}
+@media (max-height: 500px) and (min-width: 601px) {
+  .bottom-center > .containment-card { margin-bottom: 5px; padding-block: 5px; }
+  .containment-label { font-size: 9px; }
+  .containment-route { margin-top: 2px; }
+  .containment-detail { display: none; }
+}

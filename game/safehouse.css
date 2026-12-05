@@ -17,3 +17,12 @@
 .cabinet-items b{font-size:.7rem;letter-spacing:.05em;color:#bcbcbf}.cabinet-items p{padding:0 .45rem}
 .map-home{margin-block:.7rem 1rem;border-left:2px solid #aeaeb1;padding-left:.65rem}.map-home .text-button{margin-right:.8rem}
 @media(max-width:560px){.cabinet-columns{gap:.45rem}.cabinet-items button{align-items:flex-start;flex-direction:column}.cabinet-panel{padding:1rem}}
+
+.cabinet-items .cabinet-item-key { display: flex; align-items: center; gap: 9px; min-width: 0; }
+.cabinet-item-key > i { display: grid; place-items: center; flex: none; width: 32px; height: 30px; color: var(--silver); }
+.cabinet-item-key img { width: 100%; height: 100%; object-fit: contain; filter: grayscale(1); }
+.cabinet-item-key .ui-sign { width: 22px; height: 22px; }
+@media (max-width: 560px) {
+  .cabinet-items .cabinet-item-key { gap: 5px; }
+  .cabinet-item-key > i { width: 21px; height: 22px; }
+}

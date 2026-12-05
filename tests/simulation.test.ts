@@ -273,12 +273,17 @@ test('police spawning respects a camera envelope and waits when every lane is vi
   assert.equal(s.wanted.spawned, true);
 });
 
-function stagedImpact(s: GameState, world: WorldDefinition, strength: number, witness: 'driver' | 'none' | 'hidden', delay = 2) {
+function stagedImpact(s: GameState, world: WorldDefinition, strength: number, witness: 'driver' | 'none' | 'hidden' | 'officer', delay = 2) {
   const player = activeVehicle(s)!;
   const victim = structuredClone(s.vehicles.find(car => car.id !== player.id)!);
   Object.assign(player, { x: 0, z: 100, heading: 0, vx: 0, vz: -strength, speed: strength, health: 100, damageCooldown: 0, driver: 'player' });
   Object.assign(victim, { id: 'impact-target', x: 0, z: 96.8, heading: 0, vx: 0, vz: 0, speed: 0, health: 100, damageCooldown: 0, role: witness === 'driver' ? 'traffic' : 'parked', driver: witness === 'driver' ? 'traffic' : null, route: [] });
   s.vehicles = [player, victim];
+  if (witness === 'officer') {
+    const unit=structuredClone(victim);
+    Object.assign(unit,{id:'observing-unit',x:12,z:100,driver:'police',role:'police'});
+    s.vehicles.push(unit);
+  } else s.crowd=[];
   if (witness === 'hidden') {
     const observer = structuredClone(victim);
     Object.assign(observer, { id: 'observer', x: 20, z: 99, driver: 'traffic', role: 'traffic' }); s.vehicles.push(observer);
@@ -290,15 +295,17 @@ function stagedImpact(s: GameState, world: WorldDefinition, strength: number, wi
 
 test('post-prologue hard witnessed impacts trigger tier one, then tier two within fixed budgets', () => {
   const s = finishP00(), world = openWorld();
-  stagedImpact(s, world, 24, 'driver'); stagedImpact(s, world, 24, 'driver');
+  stagedImpact(s, world, 24, 'officer'); stagedImpact(s, world, 24, 'officer');
   assert.equal(s.wanted.phase, 'clear');
-  stagedImpact(s, world, 24, 'driver'); assert.equal(s.wanted.phase, 'alert'); assert.equal(s.wanted.tier, 1);
-  stagedImpact(s, world, 24, 'driver'); stagedImpact(s, world, 24, 'driver'); stagedImpact(s, world, 24, 'driver');
+  stagedImpact(s, world, 24, 'officer'); assert.equal(s.wanted.phase, 'alert'); assert.equal(s.wanted.tier, 1);
+  stagedImpact(s, world, 24, 'officer'); stagedImpact(s, world, 24, 'officer'); stagedImpact(s, world, 24, 'officer');
   assert.equal(s.wanted.tier, 2); assert.equal(s.wanted.spawned, false);
   while (s.vehicles.length < vehiclePopulationLimit(world)) {
     const parked = structuredClone(s.vehicles[1]);
     Object.assign(parked, { id: `parked-extra-${s.vehicles.length}`, role: 'parked', driver: null, x: -400 + s.vehicles.length * 8, z: -400 }); s.vehicles.push(parked);
   }
+  // The capacity check runs when the scheduled backup is eligible to arrive.
+  s.time = Math.max(s.time, s.wanted.nextDispatchAt ?? s.time);
   stepGame(s, EMPTY_INPUT, FIXED_STEP, world);
   assert.equal(s.vehicles.filter(car => car.role === 'police' && car.health > 0).length, 2);
   assert.ok(s.vehicles.length <= vehiclePopulationLimit(WORLD));

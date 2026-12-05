@@ -1,7 +1,7 @@
 import type { CityDistrictId } from '../city-content';
 import { accessGallery, glazedEntrance, type Lot } from './building-parts';
 import { Finish, type FinishId, type RoofProfile } from './city-surfaces';
-import { facetedCap, octagonalBand, sawtoothRoof } from './roof-sections';
+import { facetedCap, fitRoofBays, octagonalBand, sawtoothRoof } from './roof-sections';
 
 export type Surface = readonly [number, FinishId];
 export const gable: RoofProfile = [0, 1, 0, 0], cross: RoofProfile = [1, 0, 0, 0];
@@ -24,6 +24,11 @@ const districtWalls: Record<CityDistrictId, Surface[]> = {
   blackglass: [[0x6d5567, Finish.deco], [0x526172, Finish.deco], [0x78645c, Finish.deco], [0x655666, Finish.brick]],
 };
 const neonColors = [0xe4ac85, 0x83c7c1, 0xd696ad, 0xc3a6cf];
+
+interface SplayedHall {
+  x: number; z: number; width: number; depth: number; yaw: number;
+  eave: number; ridge: number; roofing: Surface;
+}
 
 /** Stretch bays around an interior seam, keeping both boundary walls fixed. Neighboring pieces still join. */
 function bayPosition(value: number, split: number): number {
@@ -75,9 +80,12 @@ export class BuildingKit {
   }
 
   hall(x: number, z: number, w: number, d: number, eave: number, ridge: number,
-    profile: RoofProfile = gable, roofing = this.roof, wall = this.wall, start = this.base): void {
+    profile: RoofProfile = gable, roofing = this.roof, wall = this.wall, start = this.base, pitch?: number): void {
     const r = this.footprint(x, z, w, d), h = this.lot.h;
-    const width = r.width + .30, depth = r.depth + .30;
+    // Adjacent gables get a bay each, including the gutters and pipe collars.
+    const bay = pitch === undefined ? undefined : this.footprint(x, z, pitch, d);
+    const width = bay ? Math.min(r.width + .30, bay.width - 2 * Math.abs(r.x - bay.x) - .28) : r.width + .30;
+    const wallWidth = Math.min(r.width, width - .22), depth = r.depth + .30;
     const shape: RoofProfile = [profile[0], profile[1], profile[2] * this.lot.side, profile[3]];
     // Set pitch after the lot has its final width. A narrow wing can gain wall
     // height to keep its intended ridge without growing a spike in the skyline.
@@ -88,7 +96,7 @@ export class BuildingKit {
       : roofing[1] === Finish.zinc || roofing[1] === Finish.skylight ? .68 : 1.02;
     const peak = ridge*h, edge = Math.max(eave*h, peak-Math.min(...runs)*maxPitch);
     const part = this.lot.part;
-    part(r.x,r.z,r.width,r.depth,start*h,edge,...wall);
+    part(r.x,r.z,wallWidth,r.depth,start*h,edge,...wall);
     part(r.x,r.z,width-.08,depth-.08,edge-.17,edge,...(roofing[1]===Finish.zinc ? iron : ivory));
     part(r.x,r.z,width,depth,edge,peak,...roofing,shape);
 
@@ -100,7 +108,7 @@ export class BuildingKit {
       part(cx,cz,shape[0]*width,.23,peak-.09,peak+.065,...roofing);
     }
 
-    if (Math.min(r.width,r.depth) < 3.8) return;
+    if (Math.min(wallWidth,r.depth) < 3.8) return;
     const across = shape[0] === 1 && shape[1] < 1;
     const offset = across ? shape[3] : shape[2];
     const lowSide = offset > 0 ? -1 : 1;
@@ -109,10 +117,20 @@ export class BuildingKit {
       const gx = r.x + (across ? 0 : side*width/2), gz = r.z + (across ? side*depth/2 : 0);
       part(gx,gz,across?width:.17,across?.17:depth,edge-.14,edge+.02,...iron);
       if (side === lowSide && edge-start*h>1.5) {
-        const px = gx+(across?r.width*.37:0), pz = gz+(across?0:-r.depth*.37);
+        const px = gx+(across?wallWidth*.37:0), pz = gz+(across?0:-r.depth*.37);
         part(px,pz,.13,.13,start*h,edge,...iron);
         for (const y of [start*h+.26,edge-.28]) part(px,pz,.22,.22,y,y+.10,...zinc);
       }
+    }
+  }
+
+  splayedHalls(halls: readonly SplayedHall[], profile: RoofProfile, wall = this.wall): void {
+    const { w, d, h, side, part } = this.lot;
+    const plans = halls.map(hall => ({ ...hall, ...this.footprint(hall.x, hall.z, hall.width, hall.depth), yaw: hall.yaw * side }));
+    for (const { x, z, width, depth, yaw, eave, ridge, roofing } of fitRoofBays(plans, w, d)) {
+      const inset = Math.min(.24, width * .08, depth * .08);
+      part(x, z, width - inset, depth - inset, this.base * h, eave * h, ...wall, undefined, 0, yaw);
+      part(x, z, width, depth, eave * h, ridge * h, ...roofing, profile, 0, yaw);
     }
   }
 
@@ -198,8 +216,9 @@ export class BuildingKit {
     const edge = (lot.w - span - .55) / 2, px = Math.max(-edge, Math.min(edge, target));
     const y = Math.min(lot.h * .43, kind === 'loading' ? 4.85 : 3.48);
     const front = lot.d / 2, awning = lot.wideCanopy ? 2.55 : kind === 'porch' ? 1.9 : 1.38;
-    // A shallow street wing carries the canopy and side bays even where the taller hall steps back.
-    lot.part(0, front - .61, lot.w - .16, 1.22, 0, y + .12, this.wall[0], this.wall[1]);
+    // Extend the street wall only above the podium that already forms its lower face.
+    const podium = lot.h * this.base;
+    if (y + .12 > podium) lot.part(0, front - .61, lot.w - .16, 1.22, podium, y + .12, ...this.wall);
     if (kind === 'loading') {
       const opening = span * .86, bays = opening > 6.5 ? 2 : 1, pitch = opening / bays;
       lot.part(px, front + .08, opening + .28, .22, .16, y + .05, iron[0]);

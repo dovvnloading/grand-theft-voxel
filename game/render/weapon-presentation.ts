@@ -6,6 +6,8 @@ export type WeaponGrip = 'one-hand' | 'long-gun' | 'heavy' | 'thrown';
 interface PoseChannels {
   recoil: number; cycle: number; reload: number; magazine: number; chamber: number;
   support: number; shell: number; equip: number; swayX: number; swayY: number; roll: number;
+  /** Shared carry-to-aim weight, including the brief ready hold after a shot. */
+  aim: number;
   /** Normalized opening and bounded, continuous rotor phase. */
   open: number; spin: number; action: number;
   mechanism: WeaponMechanism; grip: WeaponGrip;
@@ -17,6 +19,10 @@ interface PresentationFrame {
   shotSerial: number;
   /** null when not reloading; otherwise 0 at the start and 1 at completion. */
   reloadProgress: number | null;
+  /** The simulation's smoothed deliberate aim. Omitted by legacy ready-pose callers. */
+  aimBlend?: number;
+  /** Current weapon's discharge timer; disambiguates a shot and switch between render frames. */
+  discharging?: boolean;
   dt: number; time: number; movement?: number; gaitPhase?: number; sprinting?: boolean; reducedMotion?: boolean;
 }
 export interface WeaponPresentationFrame extends PresentationFrame { equipped: WeaponId }
@@ -51,6 +57,13 @@ const RESPONSES = {
   charge: { frequency: 24, damping: .8, impulse: 10, cycle: .34, draw: .28, mechanism: 'charge', grip: 'thrown' },
   field: { frequency: 18, damping: .72, impulse: 35, cycle: .43, draw: .48, mechanism: 'field', grip: 'heavy' },
 } as const satisfies Record<string, Response>;
+// Mechanism and grip are independent: a powered pistol is still a pistol,
+// and a tank-fed projector needs a supported heavy stance rather than a rifle pose.
+const COMPACT_AUTOMATIC: Response = { ...RESPONSES.automatic, grip: 'one-hand' };
+const AUTOMATIC_PISTOL: Response = { ...COMPACT_AUTOMATIC, mechanism: 'slide' };
+const HANDHELD_CELL: Response = { ...RESPONSES.cell, grip: 'one-hand' };
+const HEAVY_CELL: Response = { ...RESPONSES.cell, grip: 'heavy' };
+const SUPPORT_WEAPON: Response = { ...RESPONSES.rifle, grip: 'heavy' };
 function responseFor(weapon: WeaponId): Response {
   if (weapon === 'unarmed' || !isDetailedWeapon(weapon)) return RESPONSES.none;
   if (weapon === 'sidearm' || weapon === 'automatic' || weapon === 'scattergun') return RESPONSES[weapon];
@@ -58,15 +71,18 @@ function responseFor(weapon: WeaponId): Response {
   if (definition.silhouette === 'minigun') return RESPONSES.rotary;
   if (definition.silhouette === 'launcher') return RESPONSES.launcher;
   if (definition.silhouette === 'revolver') return RESPONSES.revolver;
-  if (definition.effect === 'stun' || definition.mode === 'beam') return RESPONSES.cell;
-  if (definition.silhouette === 'pistol') return definition.damage >= 48 ? RESPONSES.heavy : RESPONSES.sidearm;
+  if (definition.effect === 'stun') return HANDHELD_CELL;
+  if (definition.mode === 'beam') return HEAVY_CELL;
+  if (definition.silhouette === 'pistol') return definition.automatic ? AUTOMATIC_PISTOL
+    : definition.damage >= 48 ? RESPONSES.heavy : RESPONSES.sidearm;
   if (definition.silhouette === 'shotgun') return definition.magazineSize <= 2 ? RESPONSES.break : definition.automatic ? RESPONSES.rifle : RESPONSES.scattergun;
   if (definition.silhouette === 'sniper' && !definition.automatic && definition.interval >= .9) return RESPONSES.precision;
   if (definition.silhouette === 'smg') return RESPONSES.automatic;
+  if (definition.silhouette === 'lmg') return SUPPORT_WEAPON;
   return RESPONSES.rifle;
 }
 const ARSENAL_RESPONSES: Readonly<Record<ArsenalWeaponId, Response>> = {
-  kingfisher: RESPONSES.sidearm, switchback: RESPONSES.automatic, coachlight: RESPONSES.break,
+  kingfisher: RESPONSES.sidearm, switchback: COMPACT_AUTOMATIC, coachlight: RESPONSES.break,
   relay: RESPONSES.cell, 'dead-letter': RESPONSES.disc, 'roman-candle': RESPONSES.launcher,
   'depth-charge': RESPONSES.charge, eventide: RESPONSES.field,
 };
@@ -76,7 +92,7 @@ export function arsenalWeaponMechanism(weapon: ArsenalEquipment): WeaponMechanis
   return weapon === 'unarmed' ? 'none' : ARSENAL_RESPONSES[weapon].mechanism;
 }
 function sampleChannels(response: Response, shotAge: number, recoil: number, equip: number,
-  reloadProgress: number | null, time: number, movement: number, gaitPhase: number, reducedMotion: boolean, spin = 0): PoseChannels {
+  reloadProgress: number | null, time: number, movement: number, gaitPhase: number, reducedMotion: boolean, spin = 0, aimBlend = 1): PoseChannels {
   const isReloading = reloadProgress !== null, progress = clamp(reloadProgress ?? 0), kind = response.mechanism;
   const pump = kind === 'pump', hinged = kind === 'break' || kind === 'revolver';
   const reload = isReloading ? smooth(0, .14, progress) * (1 - smooth(.88, 1, progress)) : 0;
@@ -98,6 +114,7 @@ function sampleChannels(response: Response, shotAge: number, recoil: number, equ
     magazine: reducedMotion ? 0 : magazine, chamber: reducedMotion ? 0 : chamber,
     support: reducedMotion ? 0 : pump || hinged ? shell : magazine,
     shell: reducedMotion ? 0 : shell, equip: reducedMotion ? 1 : clamp(equip),
+    aim: clamp(aimBlend),
     swayX: reducedMotion ? 0 : Math.sin(clock * 1.7) * .004 + walking * .013 * moving,
     swayY: reducedMotion ? 0 : Math.sin(clock * 2.2) * .004 + Math.cos(gait * 2) * .008 * moving,
     roll: reducedMotion ? 0 : walking * .025 * moving,
@@ -108,8 +125,10 @@ function sampleChannels(response: Response, shotAge: number, recoil: number, equ
 }
 /** Reload audio shares these normalized phase landmarks. No simulation state is changed. */
 export function sampleWeaponPose(weapon: WeaponId, shotAge: number, recoil: number, equip: number,
-  reloadProgress: number | null, time: number, movement = 0, gaitPhase = 0, reducedMotion = false): WeaponPose {
-  return { weapon, ...sampleChannels(responseFor(weapon), shotAge, recoil, equip, reloadProgress, time, movement, gaitPhase, reducedMotion) };
+  reloadProgress: number | null, time: number, movement = 0, gaitPhase = 0, reducedMotion = false, aimBlend = 1): WeaponPose {
+  const response = responseFor(weapon);
+  const aim = Math.max(clamp(aimBlend), response.mechanism === 'none' ? 0 : 1 - smooth(.12, .38, shotAge));
+  return { weapon, ...sampleChannels(response, shotAge, recoil, equip, reloadProgress, time, movement, gaitPhase, reducedMotion, 0, aim) };
 }
 
 /** Exact damped spring and rotor inertia keep handling stable across refresh rates. */
@@ -120,30 +139,42 @@ class PresentationMotion {
   private displacement = 0;
   private velocity = 0;
   private shotAge = 10;
+  private readyAge = 10;
   private equipAge = 10;
   private rotorSpeed = 0;
   private rotorAngle = 0;
   reset(): void {
     this.initialized = false; this.equipped = 'unarmed'; this.serial = 0;
-    this.displacement = 0; this.velocity = 0; this.shotAge = 10; this.equipAge = 10;
+    this.displacement = 0; this.velocity = 0; this.shotAge = 10; this.readyAge = 10; this.equipAge = 10;
     this.rotorSpeed = 0; this.rotorAngle = 0;
   }
   update(frame: PresentationFrame & { equipped: string }, response: Response): PoseChannels {
     const dt = clamp(frame.dt, 0, .1), changed = this.initialized && frame.equipped !== this.equipped;
+    const newShots = this.initialized
+      ? (!changed || frame.discharging ? Math.max(0, frame.shotSerial - this.serial) : 0)
+      // A live discharge may precede the first rendered frame. Saved shot
+      // counters alone still cannot replay recoil when loading a checkpoint.
+      : frame.discharging && frame.shotSerial > 0 ? 1 : 0;
     if (!this.initialized || changed || frame.shotSerial < this.serial) {
-      this.displacement = 0; this.velocity = 0; this.shotAge = 10; this.rotorSpeed = 0; this.rotorAngle = 0;
+      this.displacement = 0; this.velocity = 0; this.shotAge = 10; this.readyAge = 10; this.rotorSpeed = 0; this.rotorAngle = 0;
       this.equipAge = changed ? 0 : 10;
       this.serial = frame.shotSerial; this.equipped = frame.equipped; this.initialized = true;
+    }
+    if (newShots > 0 && response.mechanism !== 'none') {
+      this.readyAge = 0;
+      // A real discharge has already cleared the draw. Do not depict a shot
+      // coming from a lowered prop when several fixed steps preceded this frame.
+      this.equipAge = Math.max(this.equipAge, response.draw);
     }
     if (frame.reducedMotion || response.mechanism === 'none') {
       this.displacement = 0; this.velocity = 0; this.shotAge = 10; this.rotorSpeed = 0; this.rotorAngle = 0;
       if (frame.reducedMotion) this.equipAge = 10;
-    } else if (frame.shotSerial > this.serial) {
-      this.velocity += response.impulse * Math.min(3, frame.shotSerial - this.serial);
+    } else if (newShots > 0) {
+      this.velocity += response.impulse * Math.min(3, newShots);
       this.shotAge = 0;
     }
     this.serial = frame.shotSerial;
-    this.shotAge += dt; this.equipAge += dt;
+    this.shotAge += dt; this.readyAge += dt; this.equipAge += dt;
     if (response.mechanism !== 'none' && !frame.reducedMotion && dt > 0) {
       const { frequency, damping } = response;
       const decay = damping * frequency, oscillation = frequency * Math.sqrt(1 - damping * damping);
@@ -157,8 +188,9 @@ class PresentationMotion {
       this.rotorSpeed = target + (before - target) * fade;
       this.rotorAngle = (this.rotorAngle + target * dt + (before - target) * (1 - fade) / rate) % (Math.PI * 2);
     }
+    const aim = Math.max(clamp(frame.aimBlend ?? 1), response.mechanism === 'none' ? 0 : 1 - smooth(.12, .38, this.readyAge));
     return sampleChannels(response, this.shotAge, this.displacement, smooth(0, response.draw, this.equipAge), frame.reloadProgress,
-      frame.time, (frame.movement ?? 0) * (frame.sprinting ? 1.25 : 1), frame.gaitPhase ?? 0, frame.reducedMotion ?? false, this.rotorAngle);
+      frame.time, (frame.movement ?? 0) * (frame.sprinting ? 1.25 : 1), frame.gaitPhase ?? 0, frame.reducedMotion ?? false, this.rotorAngle, aim);
   }
 }
 export class WeaponPresentation {

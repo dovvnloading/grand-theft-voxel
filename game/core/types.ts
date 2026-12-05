@@ -3,6 +3,7 @@ import type { CombatState, CombatSnapshot } from './combat';
 import type { CrowdPedestrian } from './crowd';
 import type { FirearmId } from '../weapon-catalog';
 import type { ProtagonistState, RareState } from '../rare-types';
+import type { PoliceAgency } from '../police-fleet';
 
 /** Renderer-independent contracts. Distances are metres; time is seconds. */
 export interface Vec2 { x: number; z: number }
@@ -16,13 +17,25 @@ export interface WorldDefinition {
   locations: { yard: Vec2; starter: Vec2; target: Vec2; repair: Vec2; sideJob: Vec2; sideDrop: Vec2 };
 }
 export type VehicleKind = 'compact' | 'sedan' | 'coupe' | 'van' | 'patrol';
-export type VehicleRole = 'parked' | 'traffic' | 'police' | 'mission';
+export type VehicleRole = 'parked' | 'traffic' | 'police' | 'marine-police' | 'emergency' | 'mission';
 export interface VehicleSpec {
   name: string; acceleration: number; topSpeed: number; reverseSpeed: number;
   grip: number; turnRate: number; brakeForce: number; mass: number;
   width: number; length: number; color: number;
 }
-/** Persistent bodywork and thermal state. All panel values and heat are normalized. */
+export type VehicleWheelId = 'front-left' | 'front-right' | 'middle-left' | 'middle-right'
+  | 'rear-left' | 'rear-right' | 'front' | 'rear';
+/** Per-wheel condition: one is sound/full; temperature alone is zero when cold. */
+export interface VehicleWheelDamage {
+  id: VehicleWheelId;
+  integrity: number; pressure: number; tread: number; temperature: number;
+  rubber: number; rim: number; suspension: number;
+  punctured: boolean; blown: boolean;
+}
+export interface VehicleLampDamage {
+  frontLeft: number; frontRight: number; rearLeft: number; rearRight: number;
+}
+/** Persistent bodywork and thermal state. Panel damage and heat are normalized. */
 export interface VehicleDamageState {
   front: number; rear: number; left: number; right: number;
   heat: number; burning: boolean; fireTime: number; exploded: boolean;
@@ -30,11 +43,31 @@ export interface VehicleDamageState {
   suppression: number;
   /** Tracks repairs performed by older service/mission code. */
   lastHealth: number;
+  /** Additive fields keep older saves and authored scenes valid. */
+  wheels?: VehicleWheelDamage[];
+  lamps?: VehicleLampDamage;
+  /** Mechanical integrity is separate from the shell's global health. */
+  engine?: number;
+  grime?: number;
+  /** Lifetime distance in metres, retained by a workshop repair. */
+  odometer?: number;
 }
 /** Helicopter skids are measured above the same world-zero as collider heights. */
 export interface HelicopterState {
   altitude: number; previousAltitude: number; verticalSpeed: number;
+  /** Airframe attitude in radians: pitch is nose-down positive, roll is right-bank positive.
+   * Forward acceleration is derived from the actual pitch, so the visible tilt is the thrust. */
   rotor: number; pitch: number; roll: number; grounded: boolean; supportHeight: number;
+  /** Transient flight dynamics; never persisted. */
+  pitchRate?: number; rollRate?: number; yawRate?: number;
+  /** Smoothed lateral assist acceleration (m/s²) used by the hover hold and stabilizer. */
+  lateral?: number;
+  /** Rotor power demand, 0–1, for blade slap, turbine pitch and rotor wash. */
+  load?: number;
+  /** Skid-gear compression in metres (negative is compressed) and its rate. */
+  squash?: number; squashRate?: number;
+  /** The stabilizer is actively braking the aircraft into a hover. */
+  stabilizing?: boolean;
   /** Vertical radar clearance beneath the center; narrow surfaces need not support landing. */
   clearance?: number;
   /** Theft is reported once, and remains claimed across checkpoints. */
@@ -45,14 +78,46 @@ export interface HelicopterState {
   aimAltitude?: number;
   orbit: number; retiring: boolean;
 }
+/** Water motion and skipper intent are transient; ownership and mooring survive saves. */
+export interface MarineState {
+  bob: number; previousBob: number; pitch: number; roll: number; throttle: number;
+  moored: boolean; claimed: boolean; routeId: string;
+  /** At the retention limit, a borrowed hull remains saved while actively used. */
+  temporary?: boolean;
+  panicTimer: number; stuckTimer: number; fireTimer: number; retiring: boolean;
+  targetId?: string; berthTimer?: number; repathTimer?: number; signalTimer?: number;
+}
+export interface MarineCastaway extends Vec2 {
+  id: string; heading: number; kind: 'civilian' | 'police'; ttl: number; target: Vec2;
+}
+/** Response crews are an encounter roster, never a source of replacement officers. */
+export interface PoliceCrewMember {
+  seat: number;
+  station: 'driver' | 'front' | 'rear';
+  officerId: string;
+  health: number;
+  state: 'aboard' | 'deployed' | 'returning' | 'dead' | 'missing';
+}
+export interface PoliceCrewState {
+  agency: PoliceAgency;
+  members: PoliceCrewMember[];
+  mode: 'aboard' | 'deploying' | 'deployed' | 'regrouping';
+  nextDeployAt: number;
+  /** A stolen or reassigned vehicle can never reclaim its former crew. */
+  detached?: boolean;
+}
 export interface VehicleState extends Vec2 {
+  /** Personal workshop setup belongs to this physical car, never its shared model. */
+  workshop?: import('../workshop').VehicleBuild;
   id: string; kind: VehicleKind; modelId: string; role: VehicleRole; name: string;
   /** 0 faces north (-Z), positive angles turn clockwise. */
   heading: number;
   vx: number; vz: number; speed: number; health: number;
   previous: { x: number; z: number; heading: number };
   color: number; steering: number; wheelSpin: number;
-  brakeLight: boolean; siren: boolean; driver: 'player' | 'traffic' | 'police' | 'rival' | 'racer' | 'mara' | 'kian' | null;
+  brakeLight: boolean; siren: boolean; driver: 'player' | 'traffic' | 'police' | 'emergency' | 'rival' | 'racer' | 'mara' | 'kian' | null;
+  /** Scene warning lights can remain on after the audible siren is silenced. */
+  beacons?: boolean;
   route: Vec2[]; routeIndex: number; aiTimer: number; stuckTimer: number;
   reverseTimer: number; damageCooldown: number; wreckTimer: number;
   /** Optional for older saves and authored scene fixtures. */
@@ -61,15 +126,31 @@ export interface VehicleState extends Vec2 {
   traffic?: import('./traffic-personality').TrafficDriverState;
   /** Parked work lights, independent of the engine and driver. */
   workLights?: boolean;
+  /** The recovery truck this car is hooked to; it trails the truck and skips their pair contact. */
+  towedBy?: string;
   flight?: HelicopterState;
+  marine?: MarineState;
+  /** Per-seat response occupants; deliberately excluded from VehicleSnapshot. */
+  policeCrew?: PoliceCrewState;
 }
 export interface PlayerState extends Vec2 {
   heading: number; vehicleId: string | null; health: number; cash: number;
   moving: boolean; sprinting: boolean; damageCooldown: number;
+  /** Swimming is transient. Checkpoints resume aboard a vessel or on safe ground. */
+  swimming?: boolean; swimStamina?: number;
 }
 export type WantedPhase = 'clear' | 'alert' | 'pursuit' | 'search' | 'cooldown';
 export interface WantedState {
+  /** Transient evidence for systemic pursuits. Authored chases retain their own rules. */
+  identity?: import('../police-identification').PoliceIdentificationState;
+  /** Per-pursuit evidence, coordinated assignments and reactive behavior execution. */
+  hunt?: import('../police-hunt').PoliceHuntState;
   sightedAt?: number; travelHeading?: number;
+  dispatchIn?: number; civilianReport?: boolean;
+  /** Dispatch/search clocks are transient and belong to this pursuit only. */
+  dispatchTotal?: number; nextDispatchAt?: number;
+  alertDuration?: number; searchDuration?: number;
+  sightTimer?: number; reportedAt?: number;
   firedOnPeople?: boolean;
   arrestingOfficerId?: string;
   phase: WantedPhase; tier: number; timer: number;
@@ -138,11 +219,17 @@ export interface NpcState extends NpcSnapshot {
   reaction?: { vx: number; vz: number; time: number };
 }
 export interface FootState {
+  cover?: import('./cover').PlayerCover;
+  coverCandidate?: import('./cover').CoverCandidate;
   aimX: number; aimZ: number; attackCooldown: number; attackTimer: number;
   dodgeCooldown: number; dodgeTimer: number; dodgeX: number; dodgeZ: number;
   attackHeld: boolean; commandHeld: boolean; sneaking: boolean;
 }
 export interface GameInput {
+  /** Contextual surrender chord shared by keyboard, controller and touch. */
+  noScriptSurrender?: boolean;
+  /** Continuous USE state for deliberate held interactions; ordinary interact remains an edge. */
+  interactDown?: boolean;
   /** Deliberate held command at a staffed cash counter; independent of attack and interact. */
   holdup?: boolean;
   horn?: boolean;
@@ -171,6 +258,10 @@ export interface DamageImpact {
 }
 export interface ShotTrace {
   weapon: FirearmId;
+  /** Presentation provenance. Only the matching player weapon may reanchor this receipt. */
+  instigatorId?: string;
+  /** Original firing position, before the physical muzzle is clipped against cover. */
+  originX?: number; originZ?: number;
   fromX: number; fromZ: number; toX: number; toZ: number;
   /** Optional absolute heights; legacy street shots remain at their presentation defaults. */
   fromY?: number; toY?: number;
@@ -184,6 +275,8 @@ export interface Flight extends Vec2 {
   targetId?: string; speed?: number;
   /** Seeker vertical velocity survives lock loss and drives projectile pitch. */
   vy?: number;
+  /** A low-cover throw begins at the same height as the animated hand. */
+  launchHeight?: number;
 }
 export interface ArsenalState extends Loadout {
   inventoryRevision: number;
@@ -199,6 +292,8 @@ export interface WeaponEffect {
   traces?: ArsenalTrace[]; heading?: number; surface?: ImpactSurface;
   /** Exact-aim physical clearance from the actor center, including projectile launches. */
   muzzleClearance?: number;
+  /** Authoritative flight identity for a short cosmetic transition from the held socket. */
+  projectileId?: number;
 }
 export type GameEventType = 'dialogue' | 'mission' | 'collision' | 'pursuit' | 'reward' | 'repair' | 'recovery' | 'vehicle' | 'combat' | 'companion';
 export type VehicleCollisionSurface = 'bollard' | 'fence' | 'crate' | 'bin';
@@ -218,37 +313,75 @@ export interface GameEvent {
   effect?: {
     kind: 'explosion' | 'fire' | 'smoke' | 'stun' | 'heal' | 'armor' | 'repair' | 'extinguish' | 'melee' | 'launch';
     weapon: FirearmId; radius: number; duration: number; directionX?: number; directionZ?: number;
+    /** Launch presentation may follow the held socket without moving the physical projectile. */
+    instigatorId?: string; originX?: number; originZ?: number; muzzleClearance?: number; projectileId?: number;
   };
 }
 export interface Objective {
+  friday?: true;
+  industrial?: string;
   business?: import('../business-types').BusinessId;
-  mission?: 'M11';
+  mission?: 'M11' | import('../high-water').HighMission | import('../regions/chapter').RegionalMission | import('../regions/act-v').ActMission | import('../regions/act-vi').StormMission | import('../regions/finale').FinaleMission;
   crime?: number;
+  incident?: number;
   title: string; detail: string; target: Vec2 | null; label: string; progress: number;
   county?: 'pass' | 'coach' | 'waybill' | 'survey' | 'work';
 }
 export interface VehicleSnapshot extends Vec2 {
+  workshop?: import('../workshop').VehicleBuild;
   id: string; kind: VehicleKind;
   /** Absent in older version 1 checkpoints; resolved to the legacy kind's model. */
   modelId?: string;
   flight?: { altitude: number; claimed: boolean };
+  marine?: { claimed: boolean; moored: boolean; temporary?: boolean };
   heading: number; health: number; color: number;
   damage?: VehicleDamageState;
 }
 export interface Checkpoint {
+  /** Additive robbery receipts, merchandise and incident state. */
+  noScript?: import('../no-script').NoScriptProgress;
+  /** Additive free-roam partnership. Older checkpoints begin without an outing. */
+  partner?: import('../partner-types').PartnerProgress;
+  /** Additive personal ownership; older saves begin with two empty collection bays. */
+  workshop?: import('../workshop').WorkshopState;
+  /** Additive Evening Register state: the current page, your ads and the provenance of cars bought through it. */
+  classifieds?: import('../classifieds').ClassifiedsState;
+  /** Industrial work resumes at the current stage's safe setup. */
+  industrial?: import('../industrial-types').IndustrialProgress;
+  /** Additive receipts, allowance, prize ownership and an optional island visit. */
+  lottery?: import('../lottery').LotteryProgress;
   animalInjury?: import('./animal-injuries').AnimalInjuryState;
   /** Sparse wildlife injuries and deaths survive streaming and checkpoint recovery. */
   animals?: ReturnType<typeof import('./animals').animalSnapshot>;
+  /** Additive v1 nutrition; older saves keep each protagonist's original build. */
+  nutrition?: import('../nutrition').NutritionState;
+  /** Additive after-hours records: pool racks, winnings and the regulars' memory of the player. */
+  nightlife?: import('../nightlife').NightlifeProgress;
   /** Additive till lockouts and an unresolved police report; active gestures are transient. */
   holdups?: import('../holdups').HoldupProgress;
+  /** Crown Armored robbery record, the Route Nine badge and the fence’s outstanding installments. */
+  armored?: import('../heist-types').ArmoredProgress;
+  /** The one-time Vesper Mutual job resumes from its last safe stage; the night itself is never saved. */
+  heist?: import('../heist-types').HeistProgress;
   /** Only the two authored pickup aircraft, including their relocated or wrecked state. */
   helicopters?: VehicleSnapshot[];
+  /** Authored moorings plus a bounded set of acquired hulls. Ambient skippers rebuild. */
+  watercraft?: VehicleSnapshot[];
   /** Additive v1 state; absent legacy saves retain each lead’s original clothes. */
   wardrobe?: import('../clothing-catalog').WardrobeState;
+  friday?: import('../friday-list').FridayState;
+  regional?: import('../regions/chapter').RegionalProgress;
   racing?: import('../street-racing-types').StreetRacingProgress;
+  /** Settled Rampage records and an unfinished entry receipt; combat is transient. */
+  rampage?: import('../rampage-types').RampageProgress;
   protagonists?: ProtagonistState;
   protagonistVehicles?: VehicleSnapshot[];
   rare?: RareState;
+  crownAccess?: import('./crown-access').CrownAccess;
+  highWater?: import('../high-water').HighWaterProgress;
+  highRide?: VehicleSnapshot;
+  inspectionCar?: VehicleSnapshot;
+  crownFleet?: VehicleSnapshot[];
   retaliation?: import('../retaliation-rate').RateProgress;
   freightTruck?: VehicleSnapshot;
   mission: MissionState; cash: number; health: number; vehicle: VehicleSnapshot;
@@ -271,6 +404,7 @@ export interface Checkpoint {
   night?: NightProgress;
   /** Settled city incidents only; their transient cast is rebuilt between visits. */
   crime?: import('./crime-types').CrimeProgress;
+  worldIncidents?: import('./world-incident-types').WorldIncidentProgress;
   story?: import('../people-like-us').StoryProgress;
   storyVehicle?: VehicleSnapshot;
   county?: import('./bellwether').CountyRecord;
@@ -288,23 +422,57 @@ export interface Checkpoint {
 }
 export interface GameStats { distance: number; collisions: number; topSpeed: number; pursuitsEscaped: number; completedJobs: number }
 export interface GameState {
+  /** One shared incident, independent of the controlled protagonist. */
+  noScript?: import('../no-script').NoScriptState;
+  /** One independently owned sandbox partner; authored mission companions keep their own cast. */
+  partner?: import('../partner-types').PartnerState;
+  /** The street keeps impact damage across mission retries; debris remains presentation-only. */
+  streetDamage: import('../street-damage').StreetDamageState;
+  /** Rival identities, crew power and committed memories travel with played time, across retries. */
+  rivals: import('../rival-types').RivalState;
+  /** Dispatched crews and calls are transient; acquired vehicles save normally. */
+  emergency?: import('../emergency-response').EmergencyResponseState;
+  workshop: import('../workshop').WorkshopState;
+  classifieds: import('../classifieds').ClassifiedsState;
+  /** Inspection and test-drive progress at a private seller. Transient. */
+  classifiedVisit?: import('./classifieds').ClassifiedVisit;
+  /** City rail service is transient; saves retain a safe station entrance. */
+  rail?: import('./rail-transit').RailTransitState;
+  industrial: import('../industrial-types').IndustrialState;
+  lottery: import('../lottery').LotteryProgress;
   animalInjury: import('./animal-injuries').AnimalInjuryState;
   animals: import('./animals').AnimalWorldState;
+  nutrition: import('../nutrition').NutritionState;
+  nightlife: import('../nightlife').NightlifeProgress;
   wardrobe: import('../clothing-catalog').WardrobeState;
+  friday?: import('../friday-list').FridayState;
+  regional?: import('../regions/chapter').RegionalProgress;
   racing: import('../street-racing-types').StreetRacingState;
+  rampage: import('../rampage-types').RampageState;
   protagonists: ProtagonistState;
   rare: RareState;
+  crownAccess?: import('./crown-access').CrownAccess;
+  highWater?: import('../high-water').HighWaterProgress;
   retaliation?: import('../retaliation-rate').RateProgress;
   yard?: import('./m11-yard').YardRehearsal;
   time: number; tick: number; seed: number; rng: number;
   vehicles: VehicleState[]; player: PlayerState; wanted: WantedState;
+  /** Civil road enforcement is separate from violent-crime wanted state and is never a vehicle save field. */
+  trafficLaw?: import('./traffic-law').TrafficLawState;
+  /** Physical interception equipment is transient; damaged tires persist with their car. */
+  containment: import('../police-containment').PoliceContainmentState;
+  marinePeople?: MarineCastaway[];
   safehouse: import('../safehouse').SafehouseState;
   /** Local room visits are transient; checkpoints retain the clear street threshold. */
   venue: import('../venue-types').VenueVisit | null;
   venueWaypoint: string | null;
   holdups: import('../holdups').HoldupState;
+  armored: import('../heist-types').ArmoredState;
+  heist: import('../heist-types').HeistState;
   trackHome?: boolean;
   mission: MissionState; campaign: CampaignState; city: CityState; night: NightState; sideJob: SideJobState; events: GameEvent[]; eventSerial: number;
+  /** Doc 53. Optional so authored fixtures need not carry it. */
+  worldIncidents?: import('./world-incident-types').WorldIncidentState;
   businesses: import('../business-types').BusinessState;
   peds: NpcState[]; foot: FootState; arsenal: ArsenalState;
   story: import('../people-like-us').StoryProgress;
@@ -315,6 +483,9 @@ export interface GameState {
   crime: import('./crime-types').CrimeState;
   rewardLedger: string[]; checkpoint: Checkpoint; stats: GameStats;
   interactHeld: boolean; recoveryTimer: number; recoveryReason: string | null;
-  /** Ephemeral witnessed driving incidents; rebuilt rather than persisted across checkpoints. */
-  disturbance: { incidents: number[]; lastIncidentAt: number };
+  /** Ephemeral witnessed incidents; traffic offences never count as violent acts. */
+  disturbance: { incidents: number[]; collisionIncidents?: number[]; lastCollisionAt?: number;
+    lastIncidentAt: number; lastViolenceAt?: number; call?: import('./street-report').WitnessCall };
+  /** Mara’s and Kian’s pagers. Pages travel with played time, like street memory. */
+  pager: import('../pager-types').PagerState;
 }

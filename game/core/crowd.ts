@@ -1,4 +1,5 @@
 import { districtAt } from '../city-content';
+import { emergencyHoldsPatient } from './emergency-response';
 import { dressCivilian } from '../civilian-cast';
 import { sidewalkPlans, type CrowdRoute, type WalkPlan } from './crowd-routes';
 import { streetPosts, type StreetPost, type StreetMark } from './crowd-venues';
@@ -6,6 +7,7 @@ import { aimedPedestrian, streetInteraction, type StreetMemory } from './street-
 import { sidewalkDetour } from './sidewalk-detour';
 import { PedestrianFlow, steerStep, turnBody, entersRoad, type Neighbors } from './pedestrian-flow';
 import { WORLD } from '../world';
+import { moveCaller } from './street-report';
 import { CLUBGOER } from './palace-witness';
 import { vehicleSpec } from '../vehicle-catalog';
 import { clearFootSegment, findFootRoute } from './foot-navigation';
@@ -46,6 +48,8 @@ export interface CrowdPedestrian extends Vec2, Wardrobe {
   missingFriend?: boolean;
   glance?: {at: Vec2; until: number; wave: boolean; keepsake?: 'mugging' | 'carjacking'};
   streetPose?: 'work' | 'guard' | 'surrender' | 'kneel' | 'beckon';
+  /** Only a live, safe medical assignment may temporarily hold a casualty. */
+  receivingAid?: boolean;
 }
 
 const clamp = (n: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, n));
@@ -523,7 +527,7 @@ function respawn(ped: CrowdPedestrian, state: GameState, view?: ViewBounds): boo
 export function stepCrowd(state: GameState, dt: number, world: WorldDefinition, emit: CrowdEmit, view?: ViewBounds, input?: GameInput, motion: Vec2 = {x:0,z:0}, withStreetEvents = false): void {
   if (!Number.isFinite(dt) || dt <= 0) return;
   const neighborhood = thinkNeighborhood(state, world, dt, !!input?.horn);
-  const localTraffic = indexTraffic(state.vehicles), onFoot = state.player.vehicleId ? undefined : state.player;
+  const localTraffic = indexTraffic(state.vehicles), onFoot = state.player.vehicleId || state.rail?.ride ? undefined : state.player;
   const target = input && aimedPedestrian(state, input, world);
   const occupied: Reservations = new Map();
   reserveMarks(state.crowd, occupied);
@@ -537,6 +541,8 @@ export function stepCrowd(state: GameState, dt: number, world: WorldDefinition, 
     }
     ped.damageCooldown = Math.max(0, ped.damageCooldown - dt); ped.idleTimer = Math.max(0, ped.idleTimer - dt);
     ped.panicTimer = Math.max(0, ped.panicTimer - dt); ped.knockdownTimer = Math.max(0, ped.knockdownTimer - dt);
+    const call = state.disturbance.call;
+    if (call?.witness === ped.id && (call.generation !== ped.generation || ped.health <= 0 || ped.mode === 'downed')) state.disturbance.call = undefined;
     if (ped.health <= 0) {
       ped.mode = 'dead'; ped.bodyTimer += dt; ped.downTime += dt; settle(ped, dt, world);
       if (ped.bodyTimer >= CROWD_BODY_SECONDS && distanceSq(ped, state.player) >= ACTIVE_RADIUS ** 2 && !insideView(ped, view)) respawn(ped, state, view);
@@ -590,12 +596,28 @@ export function stepCrowd(state: GameState, dt: number, world: WorldDefinition, 
         if (approaching && gap < 5.2) { ped.alarm = undefined; ped.panicFrom = { x: car.x, z: car.z }; ped.panicTimer = Math.max(ped.panicTimer, 2.4); ped.mode = 'panic'; }
       }
     }
+    const receivingAid = emergencyHoldsPatient(state, ped);
+    if (ped.receivingAid && !receivingAid && ped.streetPose === 'kneel') ped.streetPose = undefined;
+    ped.receivingAid = receivingAid;
+    if (receivingAid && ped.mode === 'downed') ped.knockdownTimer = Math.max(.25, ped.knockdownTimer);
     if (ped.mode === 'downed' || ped.health <= 0) {
+      if (state.disturbance.call?.witness === ped.id) state.disturbance.call = undefined;
       ped.encounter = undefined;
       ped.downTime += dt;
       settle(ped, dt, world);
       if (ped.health <= 0) ped.mode = 'dead';
       else if (ped.knockdownTimer === 0) { ped.mode = 'panic'; ped.panicTimer = Math.max(2.5, ped.panicTimer); }
+      continue;
+    }
+    if (receivingAid) {
+      ped.mode = 'idle'; ped.streetPose = 'kneel'; ped.activity = undefined;
+      ped.vx = 0; ped.vz = 0; ped.encounter = undefined;
+      continue;
+    }
+    if (state.disturbance.call?.witness === ped.id) {
+      const call = state.disturbance.call;
+      moveCaller(call, ped, dt, emit, (dx,dz)=>walkAmong(ped,dx,dz,traffic,world,neighbors,3.6));
+      if (call.stalled > 5) state.disturbance.call = undefined;
       continue;
     }
     if (ped.id === CLUBGOER && state.palace && state.palace.phase !== 'finished') { ped.mode = 'idle'; ped.idleTimer = .3; continue; }

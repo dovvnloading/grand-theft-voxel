@@ -1,5 +1,5 @@
 import { storyBusy } from '../people-like-us';
-import { COUNTY, COUNTY_EDGE, EAST_BANK, COACH_ID, COUNTY_ROADS, TRUCK_ID, WAGON_ID, countyOpen, lockText, pt, type CityStop, type FarmStage } from '../bellwether';
+import { COUNTY, COUNTY_EDGE, EAST_BANK, COACH_ID, COUNTY_ROADS, TRUCK_ID, WAGON_ID, countyOpen, countyPlace, lockText, pt, type CityStop, type FarmStage } from '../bellwether';
 import { TEST_DONE } from '../siren-test';
 import type { SurveyStage } from '../county-places';
 import { neighborAction, useNeighborAction, surveyObjective, type NeighborAction } from './county-neighbors';
@@ -32,9 +32,12 @@ export const farmWorking=(s:GameState)=>shortWeight(s) || !!s.county.work;
 const carrying=(s:GameState)=>shortWeight(s)&&s.county.stage!=='ticket';
 const note=(h:Hooks,key:string,text:string)=>h.emit('mission','county_'+key,{text});
 const record=(v:VehicleState,health=v.health):VehicleSnapshot=>{
+  // County transport can be an owned car. Its second snapshot must retain the same build and condition.
+  if(v.workshop)health=v.health;
   if(v.damage && v.health>v.damage.lastHealth)repairVehicleDamage(v,v.health-v.damage.lastHealth);
   return {id:v.id,kind:v.kind,modelId:v.modelId,heading:v.heading,x:v.x,z:v.z,color:v.color,health,
-    ...(v.damage?{damage:{...v.damage,lastHealth:health}}:{})};
+    ...(v.damage?{damage:{...structuredClone(v.damage),lastHealth:health}}:{}),
+    ...(v.workshop?{workshop:structuredClone(v.workshop)}:{})};
 };
 export function countySnapshot(s:GameState, floor:(v:VehicleState)=>number):CountyRecord|undefined {
   if(!countyOpen(s)) return;
@@ -186,10 +189,11 @@ export function stepCounty(s:GameState,dt:number,h:Hooks) {
   if(!countyOpen(s) || c.ride) return;
   populateCounty(s,h);
   if(c.work)stepCountyWork(s,dt,{checkpoint:h.checkpoint,notify:text=>note(h,'slip',text)});
-  if(!c.announced){c.announced=true;h.checkpoint();note(h,'open','Vesper shift complete. County 8 is open. Drive east through Switchyard or board the county coach.');}
-  if((!c.east && s.player.x>=EAST_BANK) || (c.east && s.player.x<COUNTY_EDGE-5)) {
+  if(!c.announced){c.announced=true;h.checkpoint();if(!s.regional?.sale)note(h,'open','Vesper shift complete. County 8 is open. Drive east through Switchyard or board the county coach.');}
+  if(s.player.z>=-772 && s.player.z<=112 && ((!c.east && s.player.x>=EAST_BANK) || (c.east && s.player.x<COUNTY_EDGE-5))) {
     c.east=!c.east;c.visited ||= c.east; h.checkpoint();
-    note(h,'bank',c.east?'Bellwether County · County 8 to Latchford':'Vesper Bay · Switchyard freight crossing');
+    const county8=Math.abs(s.player.z-COUNTY.bridge.z)<20&&s.player.x<EAST_BANK+44;
+    note(h,'bank',c.east?(county8?'Bellwether County · County 8 to Latchford':'Bellwether County · '+countyPlace(s.player)):'Vesper Bay · Switchyard freight crossing');
   }
   const truck=carBy(s,TRUCK_ID);
   if(carrying(s) && truck && truck.health<=0 && !(truck.damage?.burning && !truck.damage.exploded)) {

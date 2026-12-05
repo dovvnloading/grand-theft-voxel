@@ -81,7 +81,8 @@ function model(id: string, name: string, profile: Profile, tune: Tune, options: 
 }
 const road = (id: string, name: string, profile: Profile, tune: Tune, options: Options = {}) => model(id, name, profile, tune, options, false);
 const reserved = (id: string, name: string, profile: Profile, tune: Tune, options: Options) => model(id, name, profile, tune, options, true);
-const police = { service: 'police', minTier: 1, maxTier: 2 } as const;
+// Local patrols remain the supporting fleet as specialist responses escalate.
+const police = { service: 'police', minTier: 1, maxTier: 5 } as const;
 const fire = { service: 'fire', minTier: 1, maxTier: 5 } as const;
 const medical = { service: 'medical', minTier: 1, maxTier: 5 } as const;
 const rescue = { service: 'rescue', minTier: 1, maxTier: 5 } as const;
@@ -98,7 +99,7 @@ export const VEHICLE_ROSTER: VehicleDefinition[] = [
   road('orbit-five', 'Orbit Five', 'hatch', [28, 13.5, 4.05], { variant: 5, seats: 5, height: 1.8 }),
   road('pebble-mini', 'Pebble Mini', 'hatch', [24, 12, 3.2], { width: 1.65, variant: 1, mass: .75, turnRate: 2.8 }),
   road('brio-club', 'Brio Club', 'hatch', [32, 16.2, 3.7], { variant: 3, grip: 9.8, color: 0xb7ac58 }),
-  road('comet-si', 'Comet Si', 'hatch', [34, 17, 3.85], { variant: 4, height: 1.6, grip: 10.2, traffic: .55 }),
+  road('comet-si', 'Comet Si', 'hatch', [34, 17, 3.85], { variant: 4, height: 1.6, grip: 10.2, traffic: .55, events: ['state-lottery'] }),
   road('knot-deluxe', 'Knot Deluxe', 'hatch', [27, 13, 3.65], { variant: 2, roof: 'rack', color: 0x889284 }),
   // Sedans span tired family cars, big domestic cruisers and executive saloons.
   road('crown-regent', 'Crown Regent', 'sedan', [34, 13.5, 4.8], { color: 0xd7d4c3, resistance: 1, traffic: 1.8 }),
@@ -123,7 +124,7 @@ export const VEHICLE_ROSTER: VehicleDefinition[] = [
   road('fable-trek', 'Fable Trek', 'estate', [35, 14.6, 4.65], { variant: 1, grip: 9.8, mass: 1.42 }),
   road('crown-wagon', 'Crown Wagon', 'estate', [32, 12.4, 5.25], { variant: 2, width: 2.16, seats: 6, color: 0x928477 }),
   // Coupes and muscle cars reward throttle control with deliberately different grip.
-  road('vandal-gt', 'Vandal GT', 'coupe', [40, 19, 4.25], { color: 0x9a3f35, traffic: .65, districts: NIGHTLIFE }),
+  road('vandal-gt', 'Vandal GT', 'coupe', [40, 19, 4.25], { color: 0x9a3f35, traffic: .65, districts: NIGHTLIFE, events: ['state-lottery'] }),
   road('vandal-sport', 'Vandal Sport', 'coupe', [37, 17.6, 4.15], { variant: 1, grip: 7.8, color: 0x677b94 }),
   road('revere-ss', 'Revere SS', 'muscle', [41, 19.2, 4.95], { variant: 2, color: 0x803e38, districts: NIGHTLIFE }),
   road('outlaw-350', 'Outlaw 350', 'muscle', [40, 20, 5.1], { variant: 3, grip: 5.9, width: 2.2 }),
@@ -207,7 +208,10 @@ export const VEHICLE_ROSTER: VehicleDefinition[] = [
   reserved('regent-interceptor', 'Regent Interceptor', 'patrol', [34, 15.7, 4.95], { variant: 1, color: 0x263e49, livery: 'police', roof: 'lightbar', lightbar: 'red-blue', emergency: police, missions: ['police-operation'] }),
   reserved('fleetline-patrol', 'Fleetline Patrol', 'patrol', [31, 14.6, 4.75], { variant: 2, color: 0x2a4047, livery: 'police', roof: 'lightbar', lightbar: 'red-blue', emergency: police }),
   reserved('county-cruiser', 'County Cruiser', 'patrol', [33, 15.1, 5.05], { variant: 3, color: 0x7e7961, livery: 'sheriff', roof: 'lightbar', lightbar: 'red-blue', emergency: police }),
-  reserved('harbor-patrol-suv', 'Harbor Patrol SUV', 'suv', [30, 13.5, 4.9], { kind: 'patrol', category: 'police', variant: 1, color: 0x375b59, livery: 'police', roof: 'lightbar', lightbar: 'red-blue', emergency: { ...police, minTier: 2 } }),
+  reserved('county-interceptor', 'County Highway Interceptor', 'patrol', [35, 15.4, 5.15], { variant: 5, width: 2.14, height: 1.8, mass: 1.75, color: 0xc4b894, accent: 0x4e6049, livery: 'sheriff', roof: 'lightbar', lightbar: 'red-blue', emergency: police, missions: ['county-patrol', 'police-operation'] }),
+  reserved('county-trailwarden', 'Bellwether Trailwarden 4×4', 'suv', [30, 12.8, 4.55], { kind: 'patrol', category: 'police', variant: 5, width: 2.18, height: 2.16, seats: 4, mass: 2, grip: 9.3, turnRate: 2.05, brakeForce: 28, resistance: 1.35, color: 0x876c45, accent: 0xe0d2b1, livery: 'sheriff', roof: 'lightbar', lightbar: 'red-blue', emergency: police, missions: ['county-patrol', 'police-operation'] }),
+  reserved('harbor-patrol-suv', 'Harbor Patrol SUV', 'suv', [30, 13.5, 4.9], { kind: 'patrol', category: 'police', variant: 1, color: 0x375b59, livery: 'police', roof: 'lightbar', lightbar: 'red-blue', emergency: police }),
+  reserved('metro-patrol-suv', 'Vesper Metro Patrol SUV', 'suv', [32, 13.8, 5.05], { kind: 'patrol', category: 'police', variant: 4, width: 2.24, height: 2.18, mass: 2.3, brakeForce: 28, color: 0x233d4c, accent: 0xd8dfdf, livery: 'police', roof: 'lightbar', lightbar: 'red-blue', emergency: police, missions: ['police-operation'] }),
   reserved('detective-unmarked', 'Detective Unmarked', 'patrol', [34, 15.5, 4.9], { variant: 4, color: 0x495258, lightbar: 'red-blue', emergency: { ...police, minTier: 2 }, missions: ['surveillance'] }),
   reserved('traffic-motorcycle', 'Traffic Motorcycle', 'bike', [38, 21, 2.55], { kind: 'patrol', category: 'police', variant: 3, color: 0xd0d1bc, livery: 'police', lightbar: 'red-blue', missions: ['motorcade'], events: ['civic-parade'] }),
   reserved('police-transport', 'Police Transport Van', 'van', [27, 10.8, 5.8], { kind: 'patrol', category: 'police', variant: 2, seats: 8, color: 0x354650, livery: 'police', roof: 'lightbar', lightbar: 'red-blue', missions: ['prisoner-transfer'] }),
@@ -223,9 +227,10 @@ export const VEHICLE_ROSTER: VehicleDefinition[] = [
   reserved('harbor-rescue', 'Harbor Rescue Truck', 'box', [28, 10, 6.4], { category: 'rescue', variant: 2, seats: 4, color: 0xc99443, livery: 'utility', roof: 'lightbar', lightbar: 'amber', emergency: rescue, missions: ['disaster-relief'] }),
   reserved('flood-responder', 'Flood Responder', 'suv', [29, 12.5, 5.2], { category: 'rescue', variant: 4, color: 0xb48c4a, livery: 'utility', roof: 'rack', lightbar: 'amber', emergency: rescue, missions: ['disaster-relief'] }),
   reserved('heavy-recovery', 'Heavy Recovery', 'tow', [23, 8.1, 7.5], { category: 'rescue', variant: 3, axles: 3, mass: 4.8, color: 0xb89443, livery: 'utility', roof: 'beacon', lightbar: 'amber', emergency: rescue, missions: ['heavy-recovery'] }),
-  // Tactical and military equipment is explicitly reserved; current pursuit stops at tier two.
+  // Specialist dispatch has separate escalation and crew budgets in police-fleet.
+  // Equipment without a response-pool entry remains reserved for authored scenes.
   reserved('swat-carrier', 'SWAT Carrier', 'armored', [26, 8.8, 6.25], { color: 0x2d3a3e, livery: 'police', roof: 'lightbar', lightbar: 'red-blue', emergency: tactical, missions: ['swat-operation'] }),
-  reserved('swat-entry-van', 'SWAT Entry Van', 'van', [28, 11, 6.1], { category: 'tactical', variant: 3, seats: 8, resistance: 2, color: 0x2c363a, livery: 'police', roof: 'lightbar', lightbar: 'red-blue', emergency: tactical, missions: ['swat-operation'] }),
+  reserved('swat-entry-van', 'SWAT Entry Van', 'van', [28, 11, 6.1], { category: 'tactical', variant: 3, seats: 8, brakeForce: 27, resistance: 2, color: 0x2c363a, livery: 'police', roof: 'lightbar', lightbar: 'red-blue', emergency: { ...tactical, minTier: 3 }, missions: ['swat-operation'] }),
   reserved('swat-command', 'SWAT Command', 'box', [24, 8.5, 7.2], { category: 'tactical', variant: 4, seats: 6, resistance: 1.8, color: 0x303c42, livery: 'police', roof: 'rack', lightbar: 'red-blue', emergency: tactical, missions: ['swat-operation'] }),
   reserved('riot-control', 'Riot Control Carrier', 'armored', [24, 8, 6.7], { variant: 2, color: 0x394a54, livery: 'police', roof: 'lightbar', lightbar: 'red-blue', emergency: tactical, missions: ['riot-response'], events: ['civic-lockdown'] }),
   reserved('riot-water-cannon', 'Riot Water Cannon', 'tanker', [22, 7.8, 7.4], { category: 'tactical', variant: 3, resistance: 2.7, color: 0x40565f, livery: 'police', roof: 'lightbar', lightbar: 'red-blue', emergency: tactical, missions: ['riot-response'] }),
@@ -236,11 +241,15 @@ export const VEHICLE_ROSTER: VehicleDefinition[] = [
   reserved('bulwark-tank', 'Bulwark Tank', 'tank', [17, 5.2, 8.7], { variant: 2, width: 3.5, mass: 14, resistance: 5.5, color: 0x8b805b, livery: 'military', emergency: military, missions: ['military-convoy', 'armored-assault'] }),
   reserved('sentinel-apc', 'Sentinel APC', 'apc', [24, 7.8, 7], { variant: 0, color: 0x73784e, livery: 'military', emergency: military, missions: ['military-convoy'] }),
   reserved('rampart-apc', 'Rampart APC', 'apc', [26, 8.4, 7.4], { variant: 3, axles: 3, width: 2.95, color: 0x91815f, livery: 'military', emergency: military, missions: ['military-convoy'] }),
-  reserved('garrison-transport', 'Garrison Transport', 'flatbed', [25, 8, 7.8], { category: 'military', variant: 4, axles: 3, seats: 10, mass: 5.5, resistance: 2, color: 0x6f754f, livery: 'military', roof: 'rack', emergency: military, missions: ['military-convoy', 'disaster-relief'] }),
+  reserved('garrison-transport', 'Garrison Transport', 'flatbed', [25, 8, 7.8], { category: 'military', variant: 4, axles: 3, height: 3.05, seats: 8, mass: 5.5, turnRate: 1.15, brakeForce: 27, resistance: 2, color: 0x6f754f, livery: 'military', roof: 'rack', emergency: military, missions: ['military-convoy', 'disaster-relief'] }),
+  reserved('garrison-jeep', 'Garrison Field Jeep', 'suv', [30, 13.2, 4.05], { category: 'military', variant: 0, width: 1.98, height: 2.02, seats: 4, mass: 1.75, grip: 9.6, turnRate: 2.15, brakeForce: 28, reverseSpeed: 6.5, resistance: 1.6, color: 0x66744a, accent: 0x89926b, livery: 'military', roof: 'spare', emergency: military, missions: ['military-convoy', 'reconnaissance'] }),
+  reserved('garrison-recon', 'Garrison Recon 4×4', 'suv', [32, 13, 4.65], { category: 'military', variant: 2, width: 2.14, height: 2.2, seats: 4, mass: 2.35, grip: 9.3, turnRate: 1.94, brakeForce: 28, resistance: 1.85, color: 0x8a805a, accent: 0x5c6846, livery: 'military', roof: 'rack', emergency: military, missions: ['military-convoy', 'reconnaissance'] }),
+  reserved('garrison-command', 'Garrison Command 4×4', 'suv', [30, 11.8, 4.95], { category: 'military', variant: 4, width: 2.25, height: 2.24, seats: 4, mass: 2.65, grip: 9.4, turnRate: 1.76, brakeForce: 29, resistance: 2, color: 0x53624a, accent: 0xa2a684, livery: 'military', roof: 'rack', emergency: military, missions: ['military-convoy', 'command-post'] }),
   reserved('recon-scout', 'Recon Scout', 'suv', [32, 13, 4.8], { category: 'military', variant: 5, resistance: 1.8, color: 0x727650, livery: 'military', roof: 'spare', emergency: military, missions: ['reconnaissance'] }),
   reserved('field-ambulance', 'Field Ambulance', 'ambulance', [27, 10.5, 6.5], { category: 'military', variant: 3, color: 0x79815a, accent: 0xd8d6bb, livery: 'medical', lightbar: 'red', missions: ['military-medical', 'disaster-relief'] }),
   reserved('garrison-fuel', 'Garrison Fuel Truck', 'tanker', [22, 6.5, 8.1], { category: 'military', variant: 2, axles: 3, color: 0x71764e, livery: 'military', missions: ['military-convoy'] }),
   // Authored story identities retain their original handling and checkpoint kinds.
+  reserved('dispatch-pool-89', 'Vesper Dispatch Pool Car', 'sedan', [29, 10.5, 4.8], { category:'mission', variant:1, color:0x9e916d, livery:'utility', missions:['carbon-copy'] }),
   reserved('crown-fleet', 'Crown Fleet Sedan', 'sedan', [34, 13.5, 4.8], { category: 'mission', color: 0xd7d4c3, resistance: 1, livery: 'security', missions: ['p00'] }),
   reserved('tess-hatch', 'Tess’s Customer Car', 'hatch', [29, 14.5, 3.8], { category: 'mission', color: 0xcfb369, missions: ['m01'] }),
   reserved('breakwater-freight', 'Breakwater Freight Van', 'van', [25, 10, 5.05], { category: 'mission', color: 0x557b78, resistance: 1, livery: 'utility', missions: ['m02'] }),
@@ -262,6 +271,7 @@ export const VEHICLE_ROSTER: VehicleDefinition[] = [
   reserved('municipal-tractor', 'Municipal Tractor', 'tractor', [16, 6, 4.4], { color: 0xb49b4c, variant: 2, livery: 'utility', roof: 'beacon', lightbar: 'amber', missions: ['groundskeeping'] }),
   reserved('heavy-hauler', 'Heavy Hauler', 'flatbed', [22, 6.8, 9.4], { category: 'mission', variant: 5, axles: 3, width: 2.65, mass: 6.5, color: 0x8d7152, missions: ['heavy-haul', 'military-convoy'] }),
   reserved('intercity-coach', 'Intercity Coach', 'bus', [28, 7.4, 10], { category: 'mission', variant: 4, axles: 3, seats: 40, mass: 6.3, color: 0x9aa5a0, livery: 'transit', missions: ['transit-charter'], events: ['festival'] }),
+  reserved('bellwether-school-bus', 'Bellwether District Bus', 'minibus', [23, 7.6, 6.6], { color: 0xd9a037, accent: 0x3e3933, livery: 'transit', width: 2.32, height: 2.74, seats: 16, missions: ['school-route'] }),
   // Closed-course/event fleet. No event activates itself merely because its assets exist.
   reserved('vandal-circuit', 'Vandal Circuit', 'sport', [47, 23, 4.3], { category: 'event', variant: 2, color: 0xa94433, livery: 'racing', grip: 10.5, events: ['street-circuit', 'track-day'] }),
   reserved('kestrel-endurance', 'Kestrel Endurance', 'sport', [49, 23.5, 4.5], { category: 'event', variant: 4, color: 0x598e82, livery: 'racing', grip: 10.2, events: ['track-day', 'street-circuit'] }),

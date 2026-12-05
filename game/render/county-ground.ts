@@ -2,6 +2,8 @@ import * as THREE from 'three';
 import { WORK_YARDS, COUNTY_PARKING, workingLotAt, type CountyLot } from '../county-businesses';
 import { COUNTY_BUILDINGS, COUNTY_ROADS, CULVERT_MOUTHS } from '../bellwether';
 import { DRAINS, FIELD_PARCELS, LAND_EXTENT as extent, POOLS, landNoise, poolBank, tidalEdge, type LandUse, type Point } from '../county-land';
+import type { CityUniforms } from './city-surfaces';
+import { applyCountyWeather } from './county-materials';
 
 type Brush = CanvasRenderingContext2D;
 const colors:Record<LandUse,readonly [string,string,string]>={
@@ -238,7 +240,7 @@ function yards(c:Brush){
   }
 }
 /** One baked land-cover map and a small repeatable detail texture serve the entire county. */
-export function countyGround() {
+export function countyGround(climate?:CityUniforms) {
   const width=extent.east-extent.west,depth=extent.south-extent.north;
   const canvas=document.createElement('canvas');canvas.width=2048;canvas.height=Math.round(2048*depth/width);
   const c=canvas.getContext('2d')!,px=canvas.width/width;
@@ -291,13 +293,15 @@ export function countyGround() {
   const material=new THREE.MeshStandardMaterial({map,roughness:.96}),clock={value:0};
   material.onBeforeCompile=shader=>{
     shader.uniforms.countyGrain={value:grain};
+    shader.uniforms.countySurfaceMask={value:reflectance};
     shader.uniforms.bankTime=clock;
     shader.vertexShader='varying vec2 countyGroundUV;\n'+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\ncountyGroundUV=position.xy;');
-    shader.fragmentShader='uniform sampler2D countyGrain; uniform float bankTime; varying vec2 countyGroundUV;\n'+shader.fragmentShader
+    shader.fragmentShader='uniform sampler2D countyGrain,countySurfaceMask; uniform float bankTime; varying vec2 countyGroundUV;\n'+shader.fragmentShader
       .replace('#include <map_fragment>',`#include <map_fragment>
         vec3 turf=texture2D(countyGrain,countyGroundUV/9.6).rgb;
         float coarse=texture2D(countyGrain,countyGroundUV.yx/27.3).b;
-        float water=smoothstep(-.015,.045,diffuseColor.b-diffuseColor.r);
+        float water=max(smoothstep(-.015,.045,diffuseColor.b-diffuseColor.r),
+          smoothstep(.48,.62,texture2D(countySurfaceMask,vMapUv).r));
         float green=smoothstep(.008,.065,diffuseColor.g-diffuseColor.r)*(1.-water);
         float blade=(turf.b-.49)*1.28+(coarse-.49)*.75;
         diffuseColor.rgb*=1.+blade*mix(vec3(.89),vec3(1.34,.96,.71),green)*(1.-.85*water);
@@ -312,6 +316,7 @@ export function countyGround() {
         normal=normalize(normal+mat3(viewMatrix)*vec3(slope.x,0.,slope.y));
       `);
   };
+  applyCountyWeather(material,climate,'ground');
   // Shape the mud shelf down through the existing animated sea. Inland remains a single surface.
   const geo=new THREE.BufferGeometry(),positions:number[]=[],uv:number[]=[],indices:number[]=[];
   const rows=Math.ceil(depth/3.8),cx=extent.west+width/2,cz=extent.north+depth/2;

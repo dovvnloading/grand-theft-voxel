@@ -13,6 +13,10 @@ export interface HoldupTarget {
   staff: string;
   /** Local room coordinates for venues; world coordinates for open shops. */
   position: Vec2;
+  /** Far end of a staffed customer edge; reach follows this segment instead of one floor spot. */
+  counterEnd?: Vec2;
+  /** Vehicle-reachable response point when the till is inside a pedestrian-only shop. */
+  reportPosition?: Vec2;
   staffPosition: Vec2;
   payout: number;
   tier: number;
@@ -40,18 +44,23 @@ export const HOLDUP_TARGETS: readonly HoldupTarget[] = [
   counter('palace-dancehall', 'Lena', 7.3, -.1, 175),
   counter('harbor-hotel', 'Night porter', -5.9, -3.1, 210),
   counter('quay-fish-market', 'Mina', 5.8, -3.8, 85),
+  counter('canal-kitchen', 'Lina Sutter', 3.2, .1, 85),
   counter('union-taproom', 'Sol', -1.2, -.5, 70),
   counter('south-ferry', 'Ticket clerk', -7, -3.5, 130),
+  counter('freight-exchange', 'Jo Bell', 7.7, 4.5, 75),
+  counter('lantern-noodle-bar', 'Ren Lau', 1.4, -.25, 105),
   counter('grand-palace', 'Concession attendant', 7.7, 5.6, 110),
   counter('blue-hour-arcade', 'Jules', 5.4, 5.7, 135),
   ...WEAPON_STORES.map((store): HoldupTarget => ({
     id: `weapon:${store.id}`, kind: 'weapon', storeId: store.id, name: `Brass & Iron · ${store.name}`,
-    staff: store.clerk, position: store.counter, staffPosition: { x: store.footprint.x + 1.7, z: store.footprint.z - 5.8 },
+    staff: store.clerk, position: store.counter, counterEnd: { x: store.counter.x + 5.5, z: store.counter.z },
+    staffPosition: { x: store.footprint.x + 1.7, z: store.footprint.z - 5.8 },
     payout: store.county ? 145 : store.style === 'dock' ? 180 : 220, tier: 2, county: store.county,
   })),
   ...CLOTHING_STORES.map((store): HoldupTarget => ({
     id: `clothing:${store.id}`, kind: 'clothing', storeId: store.id, name: store.name,
-    staff: store.clerk, position: store.counter, staffPosition: { x: store.footprint.x + 5.8, z: store.footprint.z - 6.8 },
+    staff: store.clerk, position: store.counter, reportPosition: store.position,
+    staffPosition: { x: store.footprint.x + 5.8, z: store.footprint.z - 6.8 },
     payout: store.style === 'tailoring' ? 225 : store.style === 'streetwear' ? 165 : 120, tier: 2,
   })),
 ];

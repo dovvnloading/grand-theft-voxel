@@ -1,9 +1,13 @@
+import { coverAimLine, coverCanFire, playerFireHeight } from './cover';
+import { impactStreetProp, blastStreetProps, meleeStreetProps } from './street-damage';
 import { WEAPON_CATALOG, WEAPON_ORDER, WEAPONS, type FirearmId, type WeaponId, type WeaponDefinition } from '../weapon-catalog';
 import { resolveVehicleModel, vehicleSpec } from '../vehicle-catalog';
 import { worldCollisionIndex } from '../navigation';
-import { extinguishVehicleFire, repairVehicleDamage } from './vehicle-damage';
+import { extinguishVehicleFire, repairVehicleDamage, vehicleNeedsRepair } from './vehicle-damage';
+import { vehicleComponentAimLine } from './vehicle-component-targeting';
+import { streetPropAimLine } from './street-prop-targeting';
 import { clearWeaponLock, createWeaponLock, guideRocket, seekerLineOfSight, stepWeaponLock, type WeaponLock } from './weapon-targeting';
-import { animalAimLine, animalBody, animalTargets, clearAnimalContact, emitAnimalDamage, isAnimalTarget, projectileCoverHeight, rayAnimal, type AnimalTarget } from './animal-targeting';
+import { animalAimLine, animalBody, animalTargets, clearAnimalContact, emitAnimalDamage, isAnimalTarget, projectileCoverHeight, projectileCoverDimensions, rayAnimal, type AnimalTarget } from './animal-targeting';
 import { clearAnimalInjury } from './animal-injuries';
 import type { DamageSource, GameEvent, GameEventType, GameInput, GameState, NpcState, Vec2, VehicleState, WorldDefinition } from './types';
 
@@ -59,7 +63,7 @@ export interface CombatNoise {
 export interface CombatHooks {
   damageNpc(ped: NpcState, damage: number, dx: number, dz: number, strength: number, source?: DamageSource): void;
   damageCivilian(ped: GameState['crowd'][number], damage: number, dx: number, dz: number, strength: number, source?: DamageSource): void;
-  damageVehicle(car: VehicleState, damage: number, dx: number, dz: number, source?: DamageSource): void;
+  damageVehicle(car: VehicleState, damage: number, dx: number, dz: number, source?: DamageSource, hit?: Vec2 & { y?: number }): void;
   noise(position: Vec2, radius: number, incident?: CombatNoise): void;
   firearmTrace?(weapon: FirearmId, from: Vec2 & { y?: number }, to: Vec2 & { y?: number }): void;
 }
@@ -223,8 +227,9 @@ export function traceShot(s: GameState, origin: Vec2, dx: number, dz: number, ra
   const obstacles = worldCollisionIndex(world).query(Math.min(origin.x, endX), Math.min(origin.z, endZ),
     Math.max(origin.x, endX), Math.max(origin.z, endZ));
   for (const obstacle of obstacles) {
+    const [width, depth] = projectileCoverDimensions(obstacle, height, endHeight);
     accept({ kind: 'world', id: obstacle.id }, atHeight(0, projectileCoverHeight(obstacle),
-      (from, limit) => rayBox(from, dx, dz, obstacle.x, obstacle.z, obstacle.width / 2, obstacle.depth / 2, limit)));
+      (from, limit) => rayBox(from, dx, dz, obstacle.x, obstacle.z, width / 2, depth / 2, limit)));
   }
   for (const car of s.vehicles) {
     const bottom = car.flight?.altitude ?? 0;
@@ -285,9 +290,10 @@ function protectedActor(actor: NpcState): boolean {
   return actor.health <= 0 || actor.mode === 'safe' || actor.mode === 'riding' || actor.mode === 'downed';
 }
 function effect(weapon: WeaponDefinition, kind: NonNullable<GameEvent['effect']>['kind'],
-  p: Vec2, emit: CombatEmit, radius = weapon.blastRadius ?? .8, duration = .45, dx?: number, dz?: number): void {
+  p: Vec2, emit: CombatEmit, radius = weapon.blastRadius ?? .8, duration = .45, dx?: number, dz?: number,
+  receipt?: Pick<NonNullable<GameEvent['effect']>, 'instigatorId' | 'originX' | 'originZ' | 'muzzleClearance' | 'projectileId'>): void {
   emit('combat', `weapon_${kind}`, { x: p.x, z: p.z, y: (p as Vec2 & { y?: number }).y,
-    effect: { kind, weapon: weapon.id, radius, duration, directionX: dx, directionZ: dz } });
+    effect: { kind, weapon: weapon.id, radius, duration, directionX: dx, directionZ: dz, ...receipt } });
 }
 function statusTarget(s: GameState, status: CombatStatus): (Vec2 & { health: number }) | undefined {
   return status.targetKind === 'player' ? s.player : status.targetKind === 'npc' ? s.peds.find(p => p.id === status.targetId)
@@ -374,6 +380,9 @@ function area(s: GameState, weapon: WeaponDefinition, origin: Vec2, world: World
         addStatus(s, weapon, 'player', 'player', weapon.effect);
     }
   }
+  // Evaluate actor cover before the blast changes the street. The prop layer
+  // also snapshots its visible targets before removing any of their bodies.
+  if (source === 'explosion') blastStreetProps(s, world, origin, radius, weapon.damage * damageScale, emit, 'player');
   for (const status of s.combat.statuses) reactToStatus(s, status);
 }
 
@@ -512,6 +521,8 @@ function melee(s: GameState, weapon: WeaponDefinition, world: WorldDefinition, e
     }
     if (++accepted >= (halfArc > .8 ? 3 : 1)) break;
   }
+  if (weapon.effect !== 'stun') meleeStreetProps(s, world, s.player, direction, weapon.range,
+    weapon.vehicleDamage, emit);
   hooks.noise(s.player, weapon.noiseRadius, { weapon: weapon.id, phase: 'swing' });
 }
 
@@ -522,11 +533,11 @@ function useItem(s: GameState, weapon: WeaponDefinition, world: WorldDefinition,
   }
   else if (weapon.effect === 'armor' && s.combat.armor < 100) { s.combat.armor = Math.min(100, s.combat.armor + weapon.damage); changed = true; }
   else if (weapon.effect === 'repair') {
-    const car = s.vehicles.filter(car => car.health > 0 && car.health < 100 && (car.flight?.altitude ?? 0) < .35 && Math.hypot(car.x - s.player.x, car.z - s.player.z) <= weapon.range
+    const car = s.vehicles.filter(car => car.health > 0 && vehicleNeedsRepair(car) && (car.flight?.altitude ?? 0) < .35 && Math.hypot(car.x - s.player.x, car.z - s.player.z) <= weapon.range
       && !coverBlocks(s.player, car, world) && Math.abs(car.speed) < 1 && Math.hypot(car.vx, car.vz) < 1)
       .sort((a, b) => Math.hypot(a.x - s.player.x, a.z - s.player.z) - Math.hypot(b.x - s.player.x, b.z - s.player.z))[0];
     if (car) { const before = car.health; car.health = Math.min(100, car.health + weapon.damage);
-      repairVehicleDamage(car, car.health - before); position = car; changed = true; }
+      repairVehicleDamage(car, Math.max(car.health - before, weapon.damage)); position = car; changed = true; }
   } else if (weapon.effect === 'extinguish') {
     const direction = aim(s);
     const inSpray = (p: Vec2) => {
@@ -586,11 +597,13 @@ function equip(s: GameState, next: WeaponId, emit: CombatEmit): void {
   emit('combat', 'weapon_changed', { text: next === 'unarmed' ? 'Unarmed' : WEAPONS[next].name });
 }
 
-interface AggregatedHit { hit: ShotTrace; damage: number; dx: number; dz: number; pellets: number }
+interface AggregatedHit { hit: ShotTrace; hitY: number; damage: number; dx: number; dz: number; pellets: number }
 function fire(s: GameState, world: WorldDefinition, emit: CombatEmit, hooks: CombatHooks, pointerDistance?: number): void {
   const combat = s.combat;
   if (combat.equipped === 'unarmed' || !combatOwns(combat, combat.equipped)) return;
   const weapon = WEAPONS[combat.equipped];
+  const fireHeight = playerFireHeight(s);
+  if (!coverCanFire(s) && weapon.mode !== 'utility') return;
   if (weapon.mode === 'utility') {
     combat.cooldown = weapon.interval;
     if (useItem(s, weapon, world, emit)) { combat.ammo[weapon.id].magazine--; combat.shotSerial++; }
@@ -601,25 +614,27 @@ function fire(s: GameState, world: WorldDefinition, emit: CombatEmit, hooks: Com
     if (combat.projectiles.length >= COMBAT_LIMITS.projectiles) { combat.cooldown = .25; return; }
     const direction = aim(s), speed = weapon.projectileSpeed ?? 16;
     const pitch = weapon.mode === 'projectile' && !combat.lock.locked
-      ? animalAimLine(s, world, s.player, direction.x, direction.z, weapon.range, PROJECTILE_HEIGHT, pointerDistance)
+      ? (() => { const animal = animalAimLine(s, world, s.player, direction.x, direction.z, weapon.range, fireHeight, pointerDistance);
+          return animal.slope ? animal : coverAimLine(s, direction.x, direction.z, weapon.range, pointerDistance); })()
       : { slope: 0 };
     combat.ammo[weapon.id].magazine--; combat.cooldown = weapon.interval; combat.actionTimer = .32; combat.shotSerial++;
     s.player.heading = Math.atan2(direction.x, -direction.z);
     // Sweep to the nozzle before spawning so muzzle placement can never bypass close cover.
     const clearance = traceShot(s, s.player, direction.x, direction.z, weapon.muzzleOffset, world, undefined,
-      PROJECTILE_HEIGHT, PROJECTILE_HEIGHT + pitch.slope * weapon.muzzleOffset);
+      fireHeight, fireHeight + pitch.slope * weapon.muzzleOffset);
     const launchOffset = Math.max(0, Math.min(weapon.muzzleOffset, clearance.distance - .06));
     const horizontalSpeed = speed / Math.hypot(1, pitch.slope);
     const p: CombatProjectile = { id: ++combat.entitySerial, weapon: weapon.id,
       x: s.player.x + direction.x * launchOffset, z: s.player.z + direction.z * launchOffset,
-      y: PROJECTILE_HEIGHT + pitch.slope * launchOffset, vx: direction.x * horizontalSpeed, vz: direction.z * horizontalSpeed,
+      y: fireHeight + pitch.slope * launchOffset, vx: direction.x * horizontalSpeed, vz: direction.z * horizontalSpeed,
       vy: weapon.mode === 'throwable' ? 4.2 : pitch.slope * horizontalSpeed,
       remaining: (weapon.fuse ?? 0) > 0 ? weapon.fuse! : weapon.range / speed + .5, travelled: 0, owner: 'player', age: 0,
       targetId: weapon.mode === 'projectile' && combat.lock.locked ? combat.lock.targetId ?? undefined : undefined };
     if (weapon.mode === 'projectile') {
       combat.muzzleTimer = .1; combat.bloom = Math.min(1, combat.bloom + .65); clearWeaponLock(combat.lock);
     }
-    combat.projectiles.push(p); effect(weapon, 'launch', p, emit, .4, .32, direction.x, direction.z);
+    combat.projectiles.push(p); effect(weapon, 'launch', p, emit, .4, .32, direction.x, direction.z,
+      { instigatorId: 'player', originX: s.player.x, originZ: s.player.z, muzzleClearance: clearance.distance, projectileId: p.id });
     hooks.noise(s.player, weapon.mode === 'throwable' ? 5 : weapon.noiseRadius,
       { weapon: weapon.id, phase: weapon.mode === 'throwable' ? 'throw' : 'discharge' });
     return;
@@ -634,7 +649,13 @@ function fire(s: GameState, world: WorldDefinition, emit: CombatEmit, hooks: Com
   const aimX = aimLength > EPSILON ? s.foot.aimX / aimLength : Math.sin(s.player.heading);
   const aimZ = aimLength > EPSILON ? s.foot.aimZ / aimLength : -Math.cos(s.player.heading);
   const origin = { x: s.player.x, z: s.player.z };
-  const pitch = animalAimLine(s, world, origin, aimX, aimZ, weapon.range, PROJECTILE_HEIGHT, pointerDistance);
+  const animalPitch = animalAimLine(s, world, origin, aimX, aimZ, weapon.range, fireHeight, pointerDistance);
+  const targetPitch = vehicleComponentAimLine(s, world, origin, aimX, aimZ, weapon.range, fireHeight, pointerDistance,
+    animalPitch.slope ? animalPitch : coverAimLine(s, aimX, aimZ, weapon.range, pointerDistance));
+  const pitch = streetPropAimLine(world, origin, aimX, aimZ, weapon.range, fireHeight, pointerDistance, targetPitch, line => {
+    const hit = traceShot(s, origin, aimX, aimZ, line.range, world, undefined, fireHeight, line.endHeight);
+    return { distance: hit.distance, body: hit.kind !== 'world' && hit.kind !== 'none', worldId: hit.kind === 'world' ? hit.id : undefined };
+  });
   s.player.heading = Math.atan2(aimX, -aimZ);
   const hits = new Map<string, AggregatedHit>();
   const movement = s.player.moving ? 1 : 0;
@@ -649,9 +670,9 @@ function fire(s: GameState, world: WorldDefinition, emit: CombatEmit, hooks: Com
       : (random(combat) * 2 - 1) * firingSpread;
     const cos = Math.cos(spread), sin = Math.sin(spread);
     const dx = aimX * cos - aimZ * sin, dz = aimX * sin + aimZ * cos;
-    const hit = traceShot(s, origin, dx, dz, pitch.range, world, undefined, PROJECTILE_HEIGHT, pitch.endHeight);
-    const hitY = PROJECTILE_HEIGHT + pitch.slope * hit.distance;
-    hooks.firearmTrace?.(weapon.id, pitch.slope ? { ...origin, y: PROJECTILE_HEIGHT } : origin,
+    const hit = traceShot(s, origin, dx, dz, pitch.range, world, undefined, fireHeight, pitch.endHeight);
+    const hitY = fireHeight + pitch.slope * hit.distance;
+    hooks.firearmTrace?.(weapon.id, pitch.slope || s.foot.cover?.low ? { ...origin, y: fireHeight } : origin,
       pitch.slope ? { ...hit, y: hitY } : hit);
     if (weapon.mode === 'beam' && pellet === 0) {
       const patch = { x: hit.x + hit.normalX * .05, z: hit.z + hit.normalZ * .05 };
@@ -669,22 +690,25 @@ function fire(s: GameState, world: WorldDefinition, emit: CombatEmit, hooks: Com
     const muzzleOffset = Math.min(weapon.muzzleOffset, hit.distance);
     emit('combat', pellet === 0 ? 'weapon_fired' : 'weapon_tracer', {
       x: hit.x, z: hit.z, value: weapon.impactStrength,
-      shot: { weapon: weapon.id, fromX: origin.x + dx * muzzleOffset, fromZ: origin.z + dz * muzzleOffset,
-        ...(pitch.slope ? { fromY: PROJECTILE_HEIGHT + pitch.slope * muzzleOffset, toY: hitY } : {}),
+      shot: { weapon: weapon.id, instigatorId: 'player', originX: origin.x, originZ: origin.z,
+        fromX: origin.x + dx * muzzleOffset, fromZ: origin.z + dz * muzzleOffset,
+        ...(pitch.slope || s.foot.cover?.low ? { fromY: fireHeight + pitch.slope * muzzleOffset, toY: hitY } : {}),
         toX: hit.x, toZ: hit.z, hitKind: hit.kind === 'npc' || hit.kind === 'civilian' || hit.kind === 'animal' ? 'flesh'
           : hit.kind === 'vehicle' ? 'metal' : hit.kind === 'world' ? 'concrete' : 'none' },
     });
     if (hit.kind === 'none') continue;
-    const key = `${hit.kind}:${hit.id}`;
+    // People aggregate pellets around their immunity windows. Vehicle parts
+    // keep the individual contact so a spread cannot all damage its first tire.
+    const key = `${hit.kind}:${hit.id}${hit.kind === 'vehicle' ? `:${pellet}` : ''}`;
     const existing = hits.get(key);
     // Scatter loses effectiveness at its outer range; each victim receives one
     // aggregated hit, so actor immunity windows cannot swallow later pellets.
     const falloff = weapon.pellets > 1 ? 1 - .65 * Math.min(1, hit.distance / weapon.range) : 1 - .2 * Math.min(1, hit.distance / weapon.range);
     const damage = (hit.kind === 'vehicle' ? weapon.vehicleDamage : weapon.damage) * falloff;
     if (existing) { existing.damage += damage; existing.dx += dx; existing.dz += dz; existing.pellets++; }
-    else hits.set(key, { hit, damage, dx, dz, pellets: 1 });
+    else hits.set(key, { hit, hitY, damage, dx, dz, pellets: 1 });
   }
-  for (const { hit, damage, dx, dz, pellets } of hits.values()) {
+  for (const { hit, hitY, damage, dx, dz, pellets } of hits.values()) {
     const directionLength = Math.hypot(dx, dz), directionX = dx / directionLength, directionZ = dz / directionLength;
     const strength = Math.min(1, weapon.impactStrength * (1 + (pellets - 1) * .12));
     const source: DamageSource = weapon.effect === 'stun' ? 'electric' : weapon.effect === 'burn' ? 'fire' : 'firearm';
@@ -700,7 +724,9 @@ function fire(s: GameState, world: WorldDefinition, emit: CombatEmit, hooks: Com
       if (emitAnimalDamage(s, hit.id, damage, source, emit, 'player', { x: directionX, z: directionZ })) combat.hitMarker = .18;
     } else if (hit.kind === 'vehicle' || hit.kind === 'world') {
       const before = hit.kind === 'vehicle' ? hit.target.health : 0;
-      if (hit.kind === 'vehicle' && before > 0) hooks.damageVehicle(hit.target, damage, directionX, directionZ, source);
+      if (hit.kind === 'vehicle' && before > 0) hooks.damageVehicle(hit.target, damage, directionX, directionZ, source, { x: hit.x, z: hit.z, y: hitY });
+      if (hit.kind === 'world') impactStreetProp(s, world, hit.id, { source, damage,
+        dx: directionX, dz: directionZ, strength, instigatorId: 'player' }, emit);
       emit('combat', 'damage_impact', {
         x: hit.x, z: hit.z,
         impact: { source, targetId: hit.id, targetKind: hit.kind, instigatorId: 'player',
@@ -776,6 +802,9 @@ export function stepCombat(s: GameState, input: GameInput, dt: number, world: Wo
   if (lockChange.acquired || lockChange.lost && seeking) emit('combat', lockChange.acquired ? 'weapon_lock_acquired' : 'weapon_lock_lost',
     { ref: lockChange.targetId ?? undefined, x: combat.lock.x, z: combat.lock.z });
   if (reloadPressed) beginReload(s, emit);
+  if (!coverCanFire(s)) {
+    combat.burstRemaining = 0; combat.burstWeapon = null; clearWeaponLock(combat.lock); return;
+  }
   if (combat.burstRemaining > 0 && combat.burstWeapon === combat.equipped && combat.reloadTimer <= 0) {
     if (combat.burstTimer <= EPSILON) {
       const weapon = WEAPONS[combat.equipped];

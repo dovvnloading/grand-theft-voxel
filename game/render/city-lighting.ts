@@ -15,12 +15,21 @@ const sunShadow = `
   #if defined(USE_SHADOWMAP) && NUM_DIR_LIGHT_SHADOWS > 0
   uniform vec2 uShadowScale;
   uniform float uSunSpread;
+  float cityShadowCompare(sampler2D map,vec2 uv,float reference){
+    // Shadow maps have one mip level; explicit LOD is defined inside divergent filter loops.
+    float depth=unpackRGBAToDepth(textureLod(map,uv,0.));
+    #ifdef USE_REVERSED_DEPTH_BUFFER
+      return step(depth,reference);
+    #else
+      return step(reference,depth);
+    #endif
+  }
   float filteredSunTap(sampler2D map,vec2 uv,vec2 size,float reference,vec2 slope){
     vec2 grid=uv*size-.5, f=fract(grid), base=(floor(grid)+.5)/size;
     float z=reference+dot(base-uv,slope);
     vec2 texel=1./size;
-    return mix(mix(texture2DCompare(map,base,z),texture2DCompare(map,base+vec2(texel.x,0.),z+slope.x*texel.x),f.x),
-      mix(texture2DCompare(map,base+vec2(0.,texel.y),z+slope.y*texel.y),texture2DCompare(map,base+texel,z+dot(slope,texel)),f.x),f.y);
+    return mix(mix(cityShadowCompare(map,base,z),cityShadowCompare(map,base+vec2(texel.x,0.),z+slope.x*texel.x),f.x),
+      mix(cityShadowCompare(map,base+vec2(0.,texel.y),z+slope.y*texel.y),cityShadowCompare(map,base+texel,z+dot(slope,texel)),f.x),f.y);
   }
   float citySunShadow(sampler2D map, vec2 size, float strength, float bias, float radius, vec4 coord) {
     vec3 p = coord.xyz/coord.w;
@@ -34,11 +43,11 @@ const sunShadow = `
     float reach = max(1.8/size.x, uShadowScale.x*(.60+13.*uSunSpread));
     for(int i=0;i<8;i++){
       vec2 offset=search[i]*reach;
-      float gap=receiver+dot(offset,slope)-unpackRGBAToDepth(texture2D(map,p.xy+offset));
+      float gap=receiver+dot(offset,slope)-unpackRGBAToDepth(textureLod(map,p.xy+offset,0.));
       if(gap>0.){blockers+=gap;count+=1.;}
     }
     // A contact narrower than the search disk can still block the central ray.
-    float center=unpackRGBAToDepth(texture2D(map,p.xy));
+    float center=unpackRGBAToDepth(textureLod(map,p.xy,0.));
     if(center<receiver){blockers+=receiver-center;count+=1.;}
     if(count<.5) return mix(1.,filteredSunTap(map,p.xy,size,receiver,slope),strength);
     float separation=blockers/count*uShadowScale.y;
@@ -103,7 +112,7 @@ export class CityLighting {
         if (!(material instanceof THREE.MeshStandardMaterial) || this.applied.has(material)) continue;
         this.applied.add(material);
         const original = material.onBeforeCompile, key = material.customProgramCacheKey();
-        material.customProgramCacheKey = () => key + '/district-light-v2';
+        material.customProgramCacheKey = () => key + '/district-light-v3';
         material.onBeforeCompile = (shader, renderer) => {
           original.call(material, shader, renderer);
           Object.assign(shader.uniforms, this.uniforms);

@@ -5,11 +5,22 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { resolveVehicleModel } from '../vehicle-catalog';
 import { YARD } from '../m11-yard';
 import { WEAPONS, type WeaponId } from '../weapon-catalog';
-import { isDetailedWeapon, weaponMechanism, type WeaponPose, type ArsenalWeaponPose } from './weapon-presentation';
-import { addRegionalVehicleDetails, hasRegionalVehicleDetails } from './regional-vehicle-details';
+import { isDetailedWeapon, sampleWeaponPose, weaponMechanism, type WeaponPose, type ArsenalWeaponPose } from './weapon-presentation';
+import { poseCharacterHeldWeapon } from './weapon-grip';
+export { poseCharacterHeldWeapon } from './weapon-grip';
+import { addRegionalVehicleDetails } from './regional-vehicle-details';
+import { PRIMERS, STREET_FINISHES, streetRoller, streetTrim, VEHICLE_GLASS, type StreetExtra } from '../vehicle-trim';
 import { buildFarmVehicle } from './farm-vehicles';
+import { buildPoliceVehicle, dressPoliceCharacter, policeUniformPalette } from './police-vehicles';
+import type { PoliceAgency } from '../police-fleet';
 import { createHelicopterMesh, poseHelicopter } from './helicopters';
-import type { HelicopterState } from '../core/types';
+import { createWatercraftMesh, poseWatercraft } from './watercraft';
+import type { HelicopterState, MarineState, PoliceCrewState } from '../core/types';
+import { vehicleLampStrength } from '../core/vehicle-damage';
+import { applyVehicleFinish, bakeVehicleFinish } from './vehicle-reflections';
+import { BEACON_LENS_INTENSITY, vehicleBeaconPulse } from './vehicle-light-signals';
+import { createLampDamageVisuals, createWheelDamageVisuals, poseLampDamage, poseWheelDamage, ribbedVehicleLens,
+  VEHICLE_SURFACE, type LampDamageVisuals, type WheelDamageVisuals, type VisibleVehicleDamage } from './vehicle-damage-visuals';
 
 export type VehicleMeshKind = 'compact' | 'sedan' | 'coupe' | 'van' | 'patrol';
 
@@ -17,9 +28,12 @@ interface VehicleRig {
   wheels: THREE.Bone[];
   wheelRadii: number[];
   wheelOrigins: THREE.Vector3[];
+  wheelDamage: WheelDamageVisuals;
+  lensDamage: LampDamageVisuals[];
   chassis: THREE.Group;
   suspensionInverse: THREE.Quaternion;
   rider?: THREE.Bone;
+  policeCrew?: { seat: number; bone: THREE.Bone }[];
   forkCarriage?: THREE.Bone;
   headerReel?: THREE.Bone;
   headerAuger?: THREE.Bone;
@@ -39,14 +53,23 @@ interface VehicleRig {
   red?: THREE.MeshStandardMaterial;
   blue?: THREE.MeshStandardMaterial;
 }
-interface CharacterRig { root: THREE.Bone; leftArm: THREE.Bone; rightArm: THREE.Bone; leftLeg: THREE.Bone; rightLeg: THREE.Bone }
+interface CharacterRig {
+  root: THREE.Bone;
+  leftArm: THREE.Bone; rightArm: THREE.Bone;
+  leftForearm: THREE.Bone; rightForearm: THREE.Bone;
+  /** Hand origins are palm centers, matching the held equipment's grip sockets. */
+  leftHand: THREE.Bone; rightHand: THREE.Bone;
+  leftLeg: THREE.Bone; rightLeg: THREE.Bone;
+}
 
 export interface VehiclePoseState {
-  steering: number; wheelSpin: number; brakeLight: boolean; siren: boolean;
+  steering: number; wheelSpin: number; brakeLight: boolean; siren: boolean; beacons?: boolean;
   health?: number; driver?: string | null;
   vx?: number; vz?: number; heading?: number;
   flight?: HelicopterState;
-  damage?: { front: number; rear: number; left: number; right: number; heat?: number; burning?: boolean; exploded?: boolean };
+  marine?: MarineState;
+  policeCrew?: PoliceCrewState;
+  damage?: VisibleVehicleDamage;
 }
 
 /** Shared by real projected lamps and visible lenses: a crushed corner loses its own light. */
@@ -54,9 +77,7 @@ export function vehicleHeadlightStrength(state: Pick<VehiclePoseState, 'health' 
   if ((state.health ?? 100) <= 0 || state.damage?.exploded) return 0;
   const damage = state.damage;
   if (!damage) return (state.health ?? 100) < 32 ? .55 : 1;
-  const corner = side === 0 ? Math.max(damage.left, damage.right) * .25 : side < 0 ? damage.left : damage.right;
-  const impact = damage.front * .7 + corner * .65;
-  return 1 - THREE.MathUtils.smoothstep(impact, .40, .77);
+  return vehicleLampStrength(damage, true, side);
 }
 
 /** Permanent, directional crumpling is applied only when a damage bucket changes. */
@@ -68,11 +89,13 @@ function poseDamage(rig: VehicleRig, state: VehiclePoseState, length: number, wi
   const frontDamage = quantize(damage.front), rearDamage = quantize(damage.rear);
   const leftDamage = quantize(damage.left), rightDamage = quantize(damage.right);
   const heat = quantize(state.damage?.heat ?? 0);
-  const key = `${frontDamage}/${rearDamage}/${leftDamage}/${rightDamage}/${heat}/${wreck}/${burned}`;
+  const grime = quantize(state.damage?.grime ?? 0);
+  const key = `${frontDamage}/${rearDamage}/${leftDamage}/${rightDamage}/${heat}/${grime}/${wreck}/${burned}`;
   if (rig.damageKey === key) return;
   rig.damageKey = key;
   const positions = rig.body.getAttribute('position'), colors = rig.body.getAttribute('color');
   const joints = rig.body.getAttribute('skinIndex');
+  const surfaces = rig.body.getAttribute('vehicleSurface');
   rig.original ??= { positions: new Float32Array(positions.array), colors: new Float32Array(colors.array) };
   const original = rig.original;
   for (let i = 0; i < positions.count; i++) {
@@ -91,15 +114,19 @@ function poseDamage(rig: VehicleRig, state: VehiclePoseState, length: number, wi
       x * (1 - side * .23) + (front - rear) * .075 * Math.sign(x),
       Math.max(.08, y - roof * height - side * upper * .14 + hood * (.22 + crease * .14) - rear * upper * .10),
       z + front * Math.min(.68, length * .14) - rear * Math.min(.55, length * .12));
-    else positions.setXYZ(i, x, y, z);
+    else if (!surfaces || surfaces.getX(i) === VEHICLE_SURFACE.body) positions.setXYZ(i, x, y, z);
     // Scraped bare metal and dark creases remain readable without painting an intact car black.
-    const scuff = fixed ? dent * THREE.MathUtils.smoothstep(Math.sin(x * 17 + z * 12 + y * 5), .1, .8) * .54 : 0;
+    const scrapeLines = Math.max(0, Math.sin(y * 57 + z * .7)) ** 12;
+    const scuff = fixed ? dent * Math.max(THREE.MathUtils.smoothstep(Math.sin(x * 17 + z * 12 + y * 5), .1, .8) * .54,
+      scrapeLines * .86) : 0;
     const soot = burned ? .86 : wreck ? .48 : heat * .31 * Math.max(front, .18);
     const shade = Math.max(.07, 1 - soot - dent * .26);
-    colors.setXYZ(i,
-      (original.colors[j] * (1 - scuff) + .16 * scuff) * shade,
-      (original.colors[j + 1] * (1 - scuff) + .19 * scuff) * shade,
-      (original.colors[j + 2] * (1 - scuff) + .20 * scuff) * shade);
+    const roadFilm = fixed ? grime * (1 - THREE.MathUtils.smoothstep(y, .35, Math.max(1.3, height * .8)))
+      * (.35 + Math.max(0, Math.sin(x * 19 + z * 7 + y * 31)) * .42) : 0;
+    if (fixed || !surfaces || surfaces.getX(i) === VEHICLE_SURFACE.body) colors.setXYZ(i,
+      ((original.colors[j] * (1 - scuff) + .16 * scuff) * (1 - roadFilm) + .14 * roadFilm) * shade,
+      ((original.colors[j + 1] * (1 - scuff) + .19 * scuff) * (1 - roadFilm) + .105 * roadFilm) * shade,
+      ((original.colors[j + 2] * (1 - scuff) + .20 * scuff) * (1 - roadFilm) + .075 * roadFilm) * shade);
   }
   positions.needsUpdate = true; colors.needsUpdate = true; rig.body.computeVertexNormals();
   if (rig.glass) {
@@ -131,19 +158,27 @@ function poseDamage(rig: VehicleRig, state: VehiclePoseState, length: number, wi
     const rear = lamp.position.z > 0, side = lamp.position.x < 0 ? leftDamage : rightDamage;
     const damage = rear ? rearDamage : frontDamage;
     lamp.mesh.position.copy(lamp.position); lamp.mesh.rotation.copy(lamp.rotation);
+    lamp.mesh.position.x *= 1 - side * .23;
+    lamp.mesh.position.x += Math.sign(lamp.position.x) * (rear ? -rearDamage : frontDamage) * .075;
     lamp.mesh.position.z += (rear ? -1 : 1) * damage * Math.min(.4, length * .09);
     lamp.mesh.rotation.z += Math.sign(lamp.position.x) * Math.max(damage, side) * .22;
     lamp.mesh.position.y -= Math.max(damage, side) * .10;
   }
 }
 
-export function poseVehicle(model: THREE.Group, state: VehiclePoseState, time: number, reducedFlashes = false, ignition=true): void {
-  if (model.userData.helicopterRig) { poseHelicopter(model, state, time, reducedFlashes); return; }
+export function poseVehicle(model: THREE.Group, state: VehiclePoseState, time: number, reducedFlashes = false, ignition=true, reducedMotion = false): void {
+  if (model.userData.helicopterRig) { poseHelicopter(model, state, time, reducedFlashes, reducedMotion); return; }
+  if (model.userData.watercraftRig) { poseWatercraft(model, state, time, reducedFlashes, reducedMotion); return; }
   const rig = model.userData.vehicleRig as VehicleRig | undefined;
   if (!rig) return;
   for (const [index, wheel] of rig.wheels.entries()) wheel.rotation.set(-((state.wheelSpin * .36 / rig.wheelRadii[index]) % (Math.PI * 2)),
     wheel.name === 'wheel-front' ? -state.steering * .48 : wheel.name === 'wheel-rear-steer' ? state.steering * .48 : 0, 0, 'YXZ');
   if (rig.rider) rig.rider.scale.setScalar(state.driver ? 1 : 0);
+  if (rig.policeCrew) for (const seat of rig.policeCrew) {
+    const member = state.policeCrew?.members.find(member => member.seat === seat.seat);
+    seat.bone.scale.setScalar(member?.state === 'aboard' && member.health > 0 && !state.damage?.exploded
+      && !(seat.seat === 0 && state.driver === 'player') ? 1 : 0);
+  }
   const health = state.health ?? 100;
   if (rig.headerReel) {
     const elapsed = Math.max(0, Math.min(.1, time - (rig.machineryTime ?? time)));
@@ -157,22 +192,26 @@ export function poseVehicle(model: THREE.Group, state: VehiclePoseState, time: n
     if (rig.headerAuger) rig.headerAuger.rotation.x = -rig.machineryPhase * 2;
   }
   poseDamage(rig, state, model.userData.length, model.userData.width, model.userData.height);
+  poseWheelDamage(rig.wheelDamage, state.damage, state.wheelSpin, Math.hypot(state.vx ?? 0, state.vz ?? 0), time, reducedMotion);
+  for (const lamp of rig.lensDamage) poseLampDamage(lamp, state.damage, model.userData.length, !!state.damage?.exploded);
   for (let index = 0; index < rig.headlights.length; index++) {
     const lamp = rig.headlights[index], side = rig.headlights.length === 1 ? 0 : index === 0 ? -1 : 1;
     const integrity = vehicleHeadlightStrength(state, side), strength = ignition ? integrity : 0;
     lamp.material.emissiveIntensity = strength * 2.2;
     lamp.material.color.setHex(integrity > .05 ? 0xf4efbf : 0x26302c);
   }
-  const rearLampStrength = 1 - THREE.MathUtils.smoothstep(state.damage?.rear ?? 0, .65, .95);
-  rig.brake.emissiveIntensity = !ignition || health <= 0 ? 0 : (state.brakeLight ? 5 : 1.3) * rearLampStrength;
-  rig.brake.color.setHex(state.damage?.exploded ? 0x272320 : rearLampStrength < .05 ? 0x362725 : 0xda4c38);
+  // Each rear corner has its own geometry color and electrical state in the shared material batch.
+  const rearLampStrength = Math.max(vehicleLampStrength(state.damage, false, -1), vehicleLampStrength(state.damage, false, 1));
+  rig.brake.emissiveIntensity = !ignition || health <= 0 || rearLampStrength <= 0 ? 0 : (state.brakeLight ? 5 : 1.3);
+  rig.brake.color.setHex(state.damage?.exploded ? 0x272320 : 0xda4c38);
   if (rig.marker) {
     rig.marker.emissiveIntensity = ignition && health > 0 ? 1.4 : 0;
     rig.marker.color.setHex(state.damage?.exploded ? 0x272820 : 0xf1b341);
   }
-  for (const [lamp, phase] of [[rig.red, 0], [rig.blue, Math.PI]] as const) {
+  for (const [lamp, side] of [[rig.red, -1], [rig.blue, 1]] as const) {
     if (lamp) {
-      lamp.emissiveIntensity = health <= 0 || !ignition ? 0 : state.siren ? (reducedFlashes || Math.sin(time * 9 + phase) > 0 ? 5 : .4) : .5;
+      lamp.emissiveIntensity = health <= 0 || !ignition || state.damage?.exploded ? 0 : state.siren || state.beacons
+        ? BEACON_LENS_INTENSITY * vehicleBeaconPulse(time, side, reducedFlashes) : .5;
       if (state.damage?.exploded) lamp.color.setHex(0x252626); else lamp.color.copy(lamp.emissive);
     }
   }
@@ -211,11 +250,13 @@ function paintYardTines(carriage: THREE.Bone, length: number): void {
 export function poseVehicleSuspension(model: THREE.Group, pitch: number, roll: number, heave: number): void {
   const rig = model.userData.vehicleRig as VehicleRig | undefined;
   if (!rig) return;
-  rig.chassis.rotation.set(pitch, 0, roll, 'YXZ'); rig.chassis.position.y = heave;
+  rig.chassis.rotation.set(pitch + rig.wheelDamage.pitch, 0, roll + rig.wheelDamage.roll, 'YXZ');
+  rig.chassis.position.y = heave + rig.wheelDamage.heave;
   rig.suspensionInverse.copy(rig.chassis.quaternion).invert();
   for (let i = 0; i < rig.wheels.length; i++) {
     const wheel = rig.wheels[i];
-    wheel.position.copy(rig.wheelOrigins[i]).sub(rig.chassis.position).applyQuaternion(rig.suspensionInverse);
+    wheel.position.copy(rig.wheelOrigins[i]); wheel.position.y -= rig.wheelDamage.wheels[i].drop;
+    wheel.position.sub(rig.chassis.position).applyQuaternion(rig.suspensionInverse);
     // poseVehicle has already written this frame's roll/steer rotation.
     wheel.quaternion.premultiply(rig.suspensionInverse);
   }
@@ -236,18 +277,50 @@ export function poseGaragedVehicle(model: THREE.Group, health: number, damage?: 
 export function poseCharacter(model: THREE.Group, phase: number, amount: number, sprinting = false): void {
   const rig = model.userData.characterRig as CharacterRig | undefined;
   if (!rig) return;
+  model.userData.weaponPoseInterrupted = false;
+  model.userData.coverWeaponLift = 0;
+  model.userData.coverAimBlend = 1;
   const blend = THREE.MathUtils.clamp(amount, 0, 1);
   const stride = Math.sin(phase) * blend * (sprinting ? .75 : .52);
+  for (const limb of [rig.leftArm, rig.rightArm, rig.leftLeg, rig.rightLeg,
+    rig.leftForearm, rig.rightForearm, rig.leftHand, rig.rightHand]) limb.scale.setScalar(1);
+  for (const joint of [rig.leftForearm, rig.rightForearm, rig.leftHand, rig.rightHand]) joint.rotation.set(0, 0, 0);
   rig.leftLeg.rotation.set(stride, 0, 0); rig.rightLeg.rotation.set(-stride, 0, 0);
   rig.leftArm.rotation.set(-stride * .72, 0, 0); rig.rightArm.rotation.set(stride * .72, 0, 0);
   rig.root.rotation.set(sprinting ? -.08 * blend : 0, 0, Math.sin(phase) * .025 * blend);
-  rig.root.position.y = Math.abs(Math.sin(phase * 2)) * .035 * blend;
+  rig.root.position.set(0, Math.abs(Math.sin(phase * 2)) * .035 * blend, 0);
+}
+
+/** Swimming retains the chosen protagonist and outfit. */
+export function poseCharacterSwimming(model: THREE.Group, time: number, moving: boolean, sprinting: boolean, reducedMotion = false): void {
+  const rig = model.userData.characterRig as CharacterRig | undefined; if (!rig) return;
+  poseCharacter(model, 0, 0);
+  const phase = reducedMotion ? .4 : time * (sprinting ? 5.5 : 3.8), stroke = Math.sin(phase);
+  rig.root.rotation.set(moving ? -1.18 : -.30, 0, 0);
+  rig.root.position.set(0, moving ? -.38 : -1.02, moving ? .56 : 0);
+  rig.leftArm.rotation.set(.65 + stroke * .65, -.4, -.48 - stroke * .25);
+  rig.rightArm.rotation.set(.65 + stroke * .65, .4, .48 + stroke * .25);
+  rig.leftForearm.rotation.x = rig.rightForearm.rotation.x = -.5 + stroke * .3;
+  rig.leftLeg.rotation.x = moving ? .18 + Math.sin(phase * 2) * .16 : -.15;
+  rig.rightLeg.rotation.x = moving ? .18 - Math.sin(phase * 2) * .16 : .15;
+}
+
+export function poseCharacterHelm(model: THREE.Group, jetSki: boolean, steering: number): void {
+  const rig = model.userData.characterRig as CharacterRig | undefined; if (!rig) return;
+  poseCharacter(model, 0, 0);
+  rig.root.rotation.set(jetSki ? -.12 : -.035, 0, jetSki ? -steering * .1 : 0);
+  rig.leftLeg.rotation.set(jetSki ? .40 : 1.05, 0, jetSki ? -.3 : -.07);
+  rig.rightLeg.rotation.set(jetSki ? .40 : 1.05, 0, jetSki ? .3 : .07);
+  rig.leftLeg.scale.y = rig.rightLeg.scale.y = jetSki ? .78 : .65;
+  rig.leftArm.rotation.set(1.10, -.06, -.08); rig.rightArm.rotation.set(1.10, .06, .08);
+  rig.leftForearm.rotation.x = rig.rightForearm.rotation.x = -.25;
 }
 
 /** A seated two-wheel pose for the exact wardrobe rig; only the active rider uses it. */
 export function poseCharacterRiding(model: THREE.Group, length: number, scooter: boolean): void {
   const rig = model.userData.characterRig as CharacterRig | undefined;
   if (!rig) return;
+  poseCharacter(model, 0, 0);
   const lean = scooter ? .045 : .16;
   rig.root.rotation.set(-lean, 0, 0);
   // Lean around the hips so the rider stays on the saddle rather than moving through it.
@@ -255,7 +328,8 @@ export function poseCharacterRiding(model: THREE.Group, length: number, scooter:
   const reach = THREE.MathUtils.clamp(length / 2.35 * 1.45, 1.25, 1.65);
   for (const [arm, side] of [[rig.leftArm, -1], [rig.rightArm, 1]] as const) {
     arm.rotation.set(scooter ? 1.14 : 1.25, side * .045, side * -.04);
-    arm.scale.set(1, reach, 1);
+    // Handlebar reach was authored against the original .50 m palm distance.
+    arm.scale.set(1, reach / 1.28, 1);
   }
   for (const [leg, side] of [[rig.leftLeg, -1], [rig.rightLeg, 1]] as const) {
     leg.rotation.set(scooter ? .31 : .20, 0, side * (scooter ? .20 : .34));
@@ -272,6 +346,8 @@ export function setVehicleRiderVisible(model: THREE.Group, visible: boolean): vo
 /** Action silhouettes on the same rigid rig; call after the base gait. */
 export function poseCharacterAction(model: THREE.Group, action: {
   strike?: number; dodge?: number; sneaking?: boolean; windup?: number;
+  /** Physics owns the lean position; the rig only articulates the body at that position. */
+  cover?: { low: boolean; exposure: number; peekSide: number; weaponLift?: number };
   stunned?: boolean; downed?: boolean; retreating?: boolean; searching?: boolean; circling?: boolean;
   tackling?: boolean; restraining?: boolean; subdued?: boolean;
   armed?: boolean; oneHanded?: boolean; recoil?: number; reloading?: boolean; weaponMode?: string; equipmentAction?: number;
@@ -279,6 +355,8 @@ export function poseCharacterAction(model: THREE.Group, action: {
 }): void {
   const rig = model.userData.characterRig as CharacterRig | undefined;
   if (!rig) return;
+  model.userData.weaponPoseInterrupted = !!(action.downed || action.subdued || action.stunned
+    || action.tackling || action.restraining || (action.dodge ?? 0) > 0);
   if (action.downed) {
     rig.root.rotation.set(0, 0, Math.PI / 2); rig.root.position.y = .58;
     rig.leftArm.rotation.set(.35, 0, -.4); rig.rightArm.rotation.set(-.2, 0, .3); return;
@@ -293,7 +371,21 @@ export function poseCharacterAction(model: THREE.Group, action: {
     rig.root.position.y -= action.tackling ? .19 : .1;
     rig.leftArm.rotation.set(1.46, .16, -.28); rig.rightArm.rotation.set(1.6, -.13, .28); return;
   }
-  if (action.sneaking) {
+  if (action.cover && !action.stunned && !(action.dodge ?? 0)) {
+    const exposed = THREE.MathUtils.clamp(action.cover.exposure, 0, 1);
+    const crouch = (action.cover.low ? .43 : .25) * (1 - exposed);
+    // Rigid voxel legs shorten their vertical reach as the hips settle,
+    // keeping the feet on the street instead of sinking them through it.
+    rig.root.position.y -= crouch;
+    rig.leftLeg.scale.y = rig.rightLeg.scale.y = Math.max(.42, 1 - crouch / .74);
+    rig.leftLeg.rotation.x *= .42; rig.rightLeg.rotation.x *= .42;
+    rig.root.rotation.x -= .06 * (1 - exposed);
+    rig.root.rotation.z -= action.cover.peekSide * exposed * .12;
+    rig.leftArm.rotation.x += .24 * (1 - exposed);
+    rig.rightArm.rotation.x += .24 * (1 - exposed);
+    model.userData.coverWeaponLift = action.cover.low ? action.cover.weaponLift ?? 0 : 0;
+    model.userData.coverAimBlend = exposed;
+  } else if (action.sneaking) {
     rig.root.position.y -= .18; rig.root.rotation.x -= .16;
     rig.leftArm.rotation.x += .28; rig.rightArm.rotation.x += .28;
   }
@@ -327,19 +419,15 @@ export function poseCharacterAction(model: THREE.Group, action: {
   } else if (action.armed) {
     const movement = Math.sin(THREE.MathUtils.clamp(action.equipmentAction ?? 0, 0, 1) * Math.PI);
     if (action.weaponPose) {
-      const pose = action.weaponPose, longGun = pose.grip !== 'one-hand', heavy = pose.grip === 'heavy';
+      const pose = action.weaponPose, heavy = pose.grip === 'heavy';
       const lowered = pose.reload + (1 - pose.equip) * .7;
-      const pumping = pose.mechanism === 'pump' ? Math.max(pose.cycle, pose.chamber) : 0;
-      rig.rightArm.rotation.set((heavy ? 1.20 : longGun ? 1.05 : 1.23) - lowered * .55 + pose.recoil * .14,
-        lowered * -.2, -.63 + lowered * .25);
-      rig.leftArm.rotation.set((heavy ? 1.45 : longGun ? 1.35 : 1.2) - lowered * .25 - pose.support * .7 - pumping * .2,
-        -.12 + pose.support * .48, .62 + lowered * .1 + pose.support * .24);
+      // Hands are solved against the final animated sockets after mechanisms are posed.
+      // Keep the ordinary gait here for the relaxed, unoccupied support arm.
       rig.root.rotation.x += pose.recoil * (heavy ? .045 : .025);
       rig.root.rotation.y -= lowered * .045;
       if (heavy) { rig.root.position.y -= .035; rig.leftLeg.rotation.x += .08; }
       if (pose.grip === 'thrown' && !action.reloading) {
-        rig.rightArm.rotation.set(.65 + pose.action * 1.5, -.12 + pose.action * .22, -.13);
-        rig.leftArm.rotation.set(.62, .18, .08); rig.root.rotation.y -= pose.action * .13;
+        rig.root.rotation.y -= pose.action * .13;
       }
     } else if (action.reloading) {
       rig.rightArm.rotation.set(.9, -.2, -.2); rig.leftArm.rotation.set(.7, .6, -.15);
@@ -370,6 +458,17 @@ interface WeaponRig {
   magazine: THREE.Bone;
   shell: THREE.Bone;
   muzzleZ: number;
+}
+
+/** Authored contact points in the model's own space; -Z is the firing axis. */
+function weaponSockets(group: THREE.Group, grip: readonly [number, number, number],
+  support: readonly [number, number, number] | null, muzzle: readonly [number, number, number], supportJoint?: string,
+  reload?: readonly [number, number, number], reloadJoint?: string): void {
+  group.userData.weaponSockets = { grip: new THREE.Vector3(...grip),
+    support: support ? new THREE.Vector3(...support) : null, muzzle: new THREE.Vector3(...muzzle), supportJoint,
+    reload: reload ? new THREE.Vector3(...reload) : undefined, reloadJoint };
+  group.userData.muzzle = group.userData.weaponSockets.muzzle;
+  group.userData.carryScale = 1;
 }
 
 /** Original fictional mechanisms, rigidly articulated in one owned skinned draw call. */
@@ -458,28 +557,42 @@ function createDetailedWeapon(kind: 'sidearm' | 'automatic' | 'scattergun'): THR
   const mesh = group.getObjectByName('voxel-body') as THREE.SkinnedMesh;
   const material = mesh.material as THREE.MeshStandardMaterial;
   material.roughness = .48; material.metalness = .38;
-  // Keep the authoritative arsenal muzzle offset, despite the richer silhouette.
-  mesh.geometry.computeBoundingBox();
-  const alignedMuzzle = .57 - WEAPONS[kind].muzzleOffset;
-  mesh.geometry.translate(0, 0, alignedMuzzle - mesh.geometry.boundingBox!.min.z);
+  // Art dimensions are independent of range, damage and the collision muzzle.
+  // A handgun must stay a handgun when its gameplay tuning changes.
+  const dimensions = kind === 'sidearm' ? new THREE.Vector3(.56, .70, .65)
+    : kind === 'automatic' ? new THREE.Vector3(.68, .76, .78) : new THREE.Vector3(.72, .82, .90);
+  mesh.geometry.scale(dimensions.x, dimensions.y, dimensions.z);
+  mesh.geometry.computeBoundingBox(); mesh.geometry.computeBoundingSphere();
+  mesh.boundingSphere = mesh.geometry.boundingSphere!.clone(); mesh.boundingSphere.radius += .4;
+  const alignedMuzzle = mesh.geometry.boundingBox!.min.z;
   group.userData.weaponId = kind;
   group.userData.silhouette = WEAPONS[kind].silhouette;
   group.userData.weaponRig = { mechanism: mechanismBone, magazine: magazineBone, shell: shellBone, muzzleZ: alignedMuzzle } satisfies WeaponRig;
-  group.userData.muzzle = new THREE.Vector3(0, 0, alignedMuzzle);
+  const main = new THREE.Vector3(0, kind === 'scattergun' ? -.055 : -.15,
+    kind === 'scattergun' ? .15 : .075).multiply(dimensions);
+  const support = kind === 'sidearm' ? new THREE.Vector3(-.09, -.14, .065).multiply(dimensions)
+    : new THREE.Vector3(0, kind === 'automatic' ? -.085 : -.09, kind === 'automatic' ? -.295 : -.337).multiply(dimensions);
+  const reload = (kind === 'sidearm' ? new THREE.Vector3(-.055, -.185, .078)
+    : kind === 'automatic' ? new THREE.Vector3(-.066, -.23, -.10) : new THREE.Vector3(-.055, -.13, -.04)).multiply(dimensions);
+  weaponSockets(group, main.toArray() as [number, number, number], support.toArray() as [number, number, number],
+    [0, kind === 'scattergun' ? .024 * dimensions.y : kind === 'automatic' ? .014 * dimensions.y : 0, alignedMuzzle],
+    kind === 'scattergun' ? 'weapon-pump' : undefined, reload.toArray() as [number, number, number],
+    kind === 'scattergun' ? undefined : 'weapon-magazine');
   shellBone.scale.setScalar(0);
   return group;
 }
 
-/** Authored family geometry. Barrel, magazine and stock shapes follow the weapon's role. */
+/** Meter-scale silhouettes and contact points, authored by identity rather than combat tuning. */
 export function createCharacterWeapon(kind: Exclude<CharacterWeapon, 'unarmed'>): THREE.Group {
   if (kind === 'sidearm' || kind === 'automatic' || kind === 'scattergun') return createDetailedWeapon(kind);
   const definition = WEAPONS[kind];
   const group = new THREE.Group(); group.name = `held-${kind}`;
   group.userData.weaponId = kind; group.userData.silhouette = definition.silhouette;
-  const steel = new THREE.MeshStandardMaterial({ color: 0x32464c, roughness: .5, metalness: .35 });
-  const grip = new THREE.MeshStandardMaterial({ color: 0x705644, roughness: .85 });
+  const steel = new THREE.MeshStandardMaterial({ color: 0x344047, roughness: .5, metalness: .35 });
+  const dark = new THREE.MeshStandardMaterial({ color: 0x1e2527, roughness: .73 });
+  const grip = new THREE.MeshStandardMaterial({ color: 0x70513a, roughness: .85 });
   const accent = new THREE.MeshStandardMaterial({ color: definition.color, roughness: .55 });
-  const edge = new THREE.MeshStandardMaterial({ color: 0xc1d2cf, roughness: .4, metalness: .6 });
+  const edge = new THREE.MeshStandardMaterial({ color: 0x94a3a4, roughness: .4, metalness: .6 });
   const usedMaterials = new Set<THREE.Material>();
   const articulated = isDetailedWeapon(kind), mechanism = new THREE.Group(), magazine = new THREE.Group(), shell = new THREE.Group();
   mechanism.name = `weapon-${weaponMechanism(kind)}`; magazine.name = 'weapon-magazine'; shell.name = 'weapon-shell';
@@ -487,170 +600,308 @@ export function createCharacterWeapon(kind: Exclude<CharacterWeapon, 'unarmed'>)
   const b = (material: THREE.MeshStandardMaterial, x: number, y: number, z: number, w: number, h: number, l: number, parent: THREE.Group = group) => {
     usedMaterials.add(material); return box(parent, material, x, y, z, w, h, l);
   };
+  const cylinder = (material: THREE.MeshStandardMaterial, x: number, y: number, z: number, radius: number, length: number,
+    axis: 'x' | 'y' | 'z' = 'z', parent: THREE.Group = group, endRadius = radius) => {
+    usedMaterials.add(material);
+    const geometry = new THREE.CylinderGeometry(endRadius, radius, length, 8, 1);
+    if (axis === 'z') geometry.rotateX(Math.PI / 2);
+    if (axis === 'x') geometry.rotateZ(Math.PI / 2);
+    const mesh = new THREE.Mesh(geometry, material); mesh.position.set(x, y, z); mesh.userData.fleetGeometry = true;
+    parent.add(mesh); return mesh;
+  };
+  const guard = (z: number, y = -.06, width = .075, length = .105) => {
+    b(steel, 0, y - .055, z, width, .018, length);
+    b(steel, 0, y - .025, z - length * .46, .025, .065, .02);
+    b(dark, 0, y - .025, z + .013, .018, .045, .025).rotation.x = -.22;
+  };
+  const sights = (front: number, rear: number, height: number, width = .07, parent: THREE.Group = group,
+    frontBase = height - .016, frontParent = parent) => {
+    const frontTop = height + .016;
+    b(dark, 0, (frontTop + frontBase) * .5, front, .018, frontTop - frontBase, .025, frontParent);
+    for (const x of [-width * .34, width * .34]) b(edge, x, height, rear, .016, .026, .022, parent);
+  };
+  const scope = (length: number, center: number, height = .15, radius = .034) => {
+    for (const z of [center - length * .27, center + length * .27]) b(dark, 0, height * .5, z, .045, height, .035);
+    cylinder(dark, 0, height, center, radius, length);
+    cylinder(steel, 0, height, center - length * .48, radius * 1.4, .055);
+    cylinder(accent, 0, height, center - length * .51 - .029, radius * 1.04, .004);
+    cylinder(steel, 0, height, center + length * .47, radius * 1.2, .045);
+  };
+  type Point = readonly [number, number, number];
+  let main: Point = [0, -.10, .025], support: Point | null = null, muzzle: Point = [0, 0, -.2], supportJoint: string | undefined;
+  let reload: Point | undefined, reloadJoint: string | undefined;
   const shape = definition.silhouette;
   if (definition.mode === 'melee') {
-    b(grip, 0, 0, .04, .12, .12, .34);
-    if (shape === 'knife' || shape === 'machete') {
-      const length = shape === 'machete' ? .78 : .43;
-      b(edge, 0, .015, -.19 - length / 2, shape === 'machete' ? .19 : .11, .055, length);
-      b(edge, -.025, .015, -.22 - length, .06, .055, .14);
-      b(steel, 0, 0, -.16, .28, .1, .07);
-    } else if (shape === 'bat') {
-      b(grip, 0, 0, -.47, .17, .17, .78); b(grip, 0, 0, -.87, .22, .22, .18);
-      b(accent, 0, 0, .22, .19, .19, .07);
-    } else if (shape === 'crowbar') {
-      b(steel, 0, 0, -.46, .1, .1, .82); b(edge, 0, -.08, -.88, .11, .23, .1);
-      b(edge, 0, -.17, -.81, .14, .07, .2); b(accent, 0, 0, -.18, .12, .12, .2);
-    } else if (shape === 'baton') {
-      b(steel, 0, 0, -.44, .13, .13, .73); b(steel, .19, 0, -.14, .35, .13, .13);
-      b(accent, 0, 0, -.79, .15, .15, .055);
-    } else if (shape === 'hammer') {
-      b(grip, 0, 0, -.43, .12, .14, .8); b(steel, 0, 0, -.83, .63, .26, .26);
-      b(edge, -.33, 0, -.83, .09, .29, .29); b(edge, .33, 0, -.83, .09, .29, .29);
-    } else if (shape === 'hatchet') {
-      b(grip, 0, 0, -.38, .11, .12, .66); b(steel, .14, 0, -.69, .37, .16, .22);
-      b(edge, .35, 0, -.69, .13, .18, .38);
+    b(dark, 0, 0, .015, .065, .07, .17); main = [0, 0, .015];
+    if (kind === 'knife' || kind === 'machete') {
+      const blade = kind === 'machete' ? .47 : .23, width = kind === 'machete' ? .085 : .045;
+      b(edge, 0, 0, -.08 - blade * .43, width, .018, blade * .86);
+      const tip = b(edge, width * .15, 0, -.08 - blade * .92, width * .64, .018, blade * .18); tip.rotation.y = -.23;
+      b(steel, 0, 0, -.075, kind === 'machete' ? .115 : .095, .035, .035);
+      b(accent, 0, 0, .106, .073, .08, .022);
+    } else if (kind === 'bat') {
+      cylinder(grip, 0, 0, -.31, .045, .65, 'z', group, .074);
+      cylinder(grip, 0, 0, -.67, .074, .08, 'z', group, .06);
+      cylinder(grip, 0, 0, .11, .045, .025);
+      for (const z of [-.04, .015, .07]) b(dark, 0, 0, z, .07, .075, .016);
+    } else if (kind === 'crowbar') {
+      b(steel, 0, 0, -.25, .034, .04, .58);
+      b(steel, 0, -.04, -.54, .034, .11, .035).rotation.x = -.3;
+      b(edge, 0, -.09, -.50, .05, .018, .11); b(edge, 0, 0, .14, .055, .018, .12).rotation.x = .17;
+    } else if (kind === 'baton') {
+      cylinder(dark, 0, 0, -.24, .038, .57); cylinder(dark, .08, 0, -.05, .032, .18, 'x'); cylinder(accent, 0, 0, -.53, .042, .025);
+    } else if (kind === 'hammer') {
+      b(grip, 0, 0, -.24, .065, .065, .64); b(steel, 0, 0, -.57, .31, .14, .14);
+      for (const x of [-.175, .175]) b(edge, x, 0, -.57, .055, .17, .17);
+      b(accent, 0, 0, -.13, .072, .075, .09); support = [0, 0, -.13];
+    } else if (kind === 'hatchet') {
+      b(grip, 0, 0, -.16, .055, .065, .43).rotation.x = .05;
+      b(steel, .055, 0, -.39, .20, .08, .13); b(edge, .17, 0, -.40, .07, .09, .21).rotation.y = .1;
+      b(steel, -.073, 0, -.39, .04, .09, .10);
     }
   } else if (shape === 'pistol' || shape === 'revolver') {
-    const heavy = definition.damage >= 48, suppressed = definition.noiseRadius < 35;
-    const length = heavy ? .61 : .45;
-    b(steel, 0, .045, -.08, heavy ? .19 : .15, .16, length, shape === 'revolver' ? group : mechanism);
-    b(grip, 0, -.13, .075, .13, .28, .17); b(accent, 0, .14, -.19, .055, .04, .045);
-    if (shape === 'revolver') {
-      b(steel, 0, .025, .035, .23, .17, .19, mechanism); b(steel, 0, -.14, -.09, .18, .05, .22);
+    const art = {
+      'service-pistol': { nose: -.215, rear: .078, width: .083, slide: .081, handle: .17 },
+      'pocket-pistol': { nose: -.159, rear: .063, width: .071, slide: .064, handle: .137 },
+      'heavy-pistol': { nose: -.274, rear: .09, width: .098, slide: .097, handle: .19 },
+      'burst-pistol': { nose: -.225, rear: .081, width: .086, slide: .082, handle: .174 },
+      'machine-pistol': { nose: -.224, rear: .092, width: .104, slide: .119, handle: .176 },
+      'stun-pistol': { nose: -.165, rear: .076, width: .117, slide: .091, handle: .16 },
+      revolver: { nose: -.285, rear: .10, width: .079, slide: .075, handle: .185 },
+    }[kind as 'service-pistol'];
+    const height = .034, length = art.rear - art.nose;
+    const handle = b(kind === 'revolver' ? grip : dark, 0, -.084, .034, .074, art.handle, .092); handle.rotation.x = -.16;
+    main = [0, -.09, .035]; support = [-.057, -.092, .025]; muzzle = [0, height, art.nose - .0085];
+    guard(-.054, -.028, .073, .112);
+    if (kind === 'revolver') {
+      b(steel, 0, -.018, .009, .085, .073, .148); cylinder(steel, 0, height, -.003, .071, .108, 'z', mechanism);
       for (let i = 0; i < 6; i++) { const angle = i * Math.PI / 3;
-        b(edge, Math.cos(angle) * .09, .025 + Math.sin(angle) * .085, .035, .05, .05, .195, mechanism); }
-      b(edge, 0, -.025, .16, .055, .07, .055); b(edge, 0, .025, -.045, .16, .12, .08, shell);
-      b(steel, 0, .035, -.44, .12, .12, heavy ? .35 : .2);
-    } else if (definition.effect === 'stun') {
-      b(accent, -.055, .04, -.36, .045, .075, .16); b(accent, .055, .04, -.36, .045, .075, .16);
-      b(accent, 0, -.08, -.12, .2, .09, .13);
-    } else if (definition.burstCount) {
-      b(steel, 0, -.25, .025, .12, .16, .16); b(accent, .085, .04, -.05, .025, .07, .13);
-    }
-    if (suppressed && definition.effect !== 'stun') b(steel, 0, .045, -.54, .16, .16, .4);
-    if (shape !== 'revolver') {
-      b(steel, 0, -.26, .075, .115, .13, .15, magazine);
-      b(edge, 0, -.325, .075, .145, .022, .18, magazine);
-      b(edge, .083, .075, -.015, .014, .032, .09, mechanism);
-      for (let i = 0; i < 3; i++) b(edge, -.079, .075, .035 + i * .027, .008, .07, .008, mechanism);
-    }
-    if (definition.magazineSize > 16) b(grip, 0, -.29, .075, .14, .12, .18, magazine);
-    if (kind === 'machine-pistol') { b(steel, 0, .015, .36, .09, .09, .43); b(grip, 0, -.08, -.22, .11, .24, .12); }
-  } else if (shape === 'grenade' || shape === 'canister' || shape === 'bottle') {
-    const canister = shape === 'canister', bottle = shape === 'bottle';
-    b(canister ? steel : accent, 0, 0, -.05, bottle ? .18 : .25, bottle ? .18 : .26, canister ? .5 : .32);
-    b(steel, 0, .12, .06, .13, .07, .27);
-    if (bottle) { b(accent, 0, 0, -.31, .09, .09, .2); b(grip, 0, .035, -.43, .06, .12, .12); }
-    else { b(accent, 0, .005, -.06, .27, .28, .07); b(edge, .12, .1, .1, .13, .05, .12); }
-    if (kind === 'impact-grenade') { b(edge, 0, 0, -.25, .21, .21, .16); b(accent, 0, 0, .18, .3, .3, .055); }
-    if (kind === 'flashbang') for (const offset of [-.18, -.04, .1]) { b(edge, 0, 0, offset, .29, .29, .045); }
-    if (kind === 'shock-charge') { b(steel, 0, -.14, -.06, .38, .09, .43); b(accent, -.17, .1, -.06, .07, .14, .37); b(accent, .17, .1, -.06, .07, .14, .37); }
-  } else if (shape === 'medkit') {
-    b(accent, 0, 0, -.06, .47, .27, .37); b(grip, 0, .18, -.06, .22, .1, .09);
-    b(edge, 0, .15, -.09, .07, .025, .25); b(edge, 0, .15, -.09, .25, .025, .07);
-  } else if (shape === 'armor') {
-    b(steel, 0, 0, -.05, .47, .14, .62); b(accent, -.19, .01, -.39, .11, .1, .18); b(accent, .19, .01, -.39, .11, .1, .18);
-    for (let i = 0; i < 3; i++) b(accent, 0, .085, -.22 + i * .17, .36, .04, .08);
-  } else if (shape === 'toolkit') {
-    b(accent, 0, 0, -.05, .47, .31, .43); b(grip, 0, .2, -.05, .22, .1, .08);
-    b(edge, -.15, .04, .175, .06, .15, .04); b(edge, .15, .04, .175, .06, .15, .04);
-  } else if (shape === 'extinguisher') {
-    b(accent, 0, -.05, -.03, .3, .43, .34); b(steel, 0, .22, -.03, .16, .12, .16);
-    b(grip, 0, .28, -.16, .16, .07, .34); b(steel, .2, .05, -.2, .08, .12, .49);
-    b(edge, .2, .05, -.48, .14, .14, .12);
-  } else if (shape === 'launcher') {
-    const length = definition.range > 50 ? 1.24 : .82;
-    b(steel, 0, .08, -.2, .32, .32, length); b(accent, 0, .08, -.24 - length / 2, .41, .41, .13);
-    b(grip, 0, -.19, .07, .15, .33, .19); b(grip, 0, -.13, -.48, .16, .22, .17);
-    b(edge, -.21, .23, -.1, .06, .25, .08); b(steel, 0, .08, .46, .36, .36, .16, mechanism);
-    b(grip, 0, .08, .64 - definition.muzzleOffset, .28, .28, .14);
-    b(edge, -.21, .32, -.19, .12, .08, .24); b(accent, -.21, .32, -.32, .08, .055, .025);
-    b(accent, 0, .08, .38, .22, .22, .35, magazine);
-    if (definition.magazineSize > 1) b(accent, 0, -.18, -.12, .42, .33, .36);
-  } else if (shape === 'minigun') {
-    b(steel, 0, 0, .04, .43, .37, .4); b(grip, 0, .3, .1, .34, .11, .14);
-    for (const [x, y] of [[-.13, -.13], [.13, -.13], [-.13, .13], [.13, .13]]) b(edge, x, y, -.63, .095, .095, 1.05, mechanism);
-    b(accent, 0, 0, -.93, .4, .4, .1, mechanism); b(accent, .3, -.11, .05, .2, .38, .38, magazine);
-    b(steel, 0, 0, -.24, .37, .37, .08, mechanism);
-    for (const y of [-.13, .13]) for (const x of [-.13, .13]) b(grip, x, y, -1.151, .045, .045, .008, mechanism);
-    b(edge, .23, .12, .03, .25, .055, .16);
-  } else if (shape === 'flamethrower') {
-    b(steel, 0, 0, -.22, .2, .2, .9); b(accent, 0, -.19, .12, .34, .3, .5, magazine);
-    b(grip, 0, -.16, -.24, .13, .25, .15); b(edge, 0, 0, -.77, .3, .29, .2, mechanism); b(accent, 0, -.15, -.76, .07, .07, .27);
-  } else {
-    const sniper = shape === 'sniper', shotgun = shape === 'shotgun', compact = shape === 'smg', lmg = shape === 'lmg';
-    const longRange = Math.max(0, Math.min(1, (definition.range - 35) / 65));
-    const barrel = compact ? .32 : shotgun ? .47 : .4 + longRange * .3;
-    const shortStock = definition.magazineSize <= 2 && shotgun;
-    b(steel, 0, .025, -.16, compact ? .23 : .19, lmg ? .26 : .19, compact ? .53 : .72);
-    b(edge, 0, .03, -.48 - barrel / 2, shotgun && definition.magazineSize <= 2 ? .22 : .105, .105, barrel, shortStock ? mechanism : group);
-    b(grip, 0, -.015, .3, .16, .21, shortStock ? .17 : sniper ? .44 : .32);
-    b(grip, 0, -.12, .025, .13, .25, .16); b(grip, 0, -.035, -.36, shotgun ? .23 : .19, .16, shotgun ? .3 : .2, shotgun && !definition.automatic ? mechanism : group);
-    const drum = definition.magazineSize >= 50 || lmg;
-    if (!shotgun || definition.automatic) b(drum ? accent : steel, 0, -.23, kind === 'bullpup' ? .18 : compact ? -.04 : -.21, drum ? .39 : .14, drum ? .31 : .25 + Math.min(.13, definition.magazineSize / 250), drum ? .31 : .19, magazine);
-    if (sniper || definition.burstCount || definition.range >= 70 || kind === 'slug-shotgun') {
-      b(steel, 0, .23, -.1, .13, .14, sniper ? .5 : .24); b(edge, 0, .23, sniper ? -.38 : -.25, sniper ? .19 : .15, sniper ? .19 : .15, .07); b(grip, 0, .15, -.1, .075, .12, .09);
-    } else b(accent, 0, .145, -.24, .07, .045, .07);
-    if (definition.noiseRadius < 40) b(steel, 0, .03, -.61 - barrel, .17, .17, .3);
-    if (lmg) { b(grip, -.17, -.28, -.58, .08, .42, .08); b(grip, .17, -.28, -.58, .08, .42, .08); }
-    if (definition.effect === 'stun') { b(accent, -.14, .07, -.52, .08, .18, .48); b(accent, .14, .07, -.52, .08, .18, .48); }
-    if (!shotgun || definition.automatic) {
-      b(grip, .101, .03, -.13, .009, .07, .19);
-      b(edge, .112, .045, -.12, .021, .055, .13, mechanism);
-      b(steel, .16, .085, -.07, .08, .035, .045, mechanism);
+        b(dark, Math.cos(angle) * .062, height + Math.sin(angle) * .062, -.003, .021, .018, .08, mechanism).rotation.z = angle; }
+      b(steel, 0, height, -.176, .063, .071, .22); b(steel, 0, .002, -.183, .055, .035, .19);
+      b(edge, 0, .081, .074, .025, .055, .026).rotation.x = -.23;
+      cylinder(dark, 0, height, art.nose - .005, .022, .007); cylinder(edge, 0, height, -.003, .052, .095, 'z', shell);
+      sights(art.nose + .022, .067, .086);
+      reload = [-.065, height, -.003]; reloadJoint = mechanism.name;
+    } else if (kind === 'stun-pistol') {
+      b(steel, 0, .017, -.025, .116, .106, .205); b(accent, 0, .025, -.125, .125, .09, .075, mechanism);
+      for (const x of [-.038, .038]) b(edge, x, .036, -.17, .024, .026, .018);
+      b(dark, 0, .077, -.033, .078, .02, .115); b(accent, .06, .025, -.015, .008, .065, .09);
+      b(accent, 0, -.155, .035, .07, .07, .085, magazine); muzzle = [0, .036, -.179]; sights(-.115, .059, .089, .095);
+      reload = [-.038, -.155, .035]; reloadJoint = magazine.name;
     } else {
-      b(accent, -.025, -.16, -.16, .065, .065, .16, shell);
-      b(edge, -.025, -.16, -.075, .07, .07, .015, shell);
+      b(steel, 0, -.014, (art.nose + art.rear) * .5, art.width * .88, .055, length * .91);
+      b(steel, 0, height, (art.nose + art.rear) * .5, art.width, art.slide, length, mechanism);
+      b(edge, 0, height + art.slide * .5, (art.nose + art.rear) * .5, art.width * .63, .009, length * .94, mechanism);
+      cylinder(dark, 0, height, art.nose - .004, art.width * .21, .009);
+      b(dark, art.width * .51, height + .015, -.035, .007, .031, .062, mechanism);
+      for (let i = 0; i < 3; i++) for (const x of [-1, 1]) b(edge, x * art.width * .51, height, art.rear - .025 - i * .018, .005, art.slide * .65, .006, mechanism);
+      const extension = kind === 'machine-pistol' ? .095 : kind === 'burst-pistol' ? .055 : .015;
+      b(dark, 0, -.08 - art.handle * .5 - extension * .38, .035, .065, .105 + extension, .078, magazine);
+      b(edge, 0, -.09 - art.handle * .5 - extension, .035, .083, .017, .103, magazine);
+      reload = [-.038, -.08 - art.handle * .5 - extension * .38, .035]; reloadJoint = magazine.name;
+      sights(art.nose + .025, art.rear - .018, height + art.slide * .5 + .017, art.width, mechanism);
+      if (kind === 'heavy-pistol') b(dark, 0, .094, art.nose + .027, .074, .012, .033, mechanism);
+      if (kind === 'burst-pistol') b(accent, art.width * .51, -.015, .013, .012, .021, .041);
+      if (kind === 'machine-pistol') { b(dark, 0, height - .027, art.nose + .03, .114, .049, .071); b(edge, -.071, .075, -.02, .043, .025, .028, mechanism); }
     }
-    for (const z of [-.32, -.02]) b(edge, -.10, .045, z, .008, .025, .035);
-    b(grip, 0, .03, .57 - definition.muzzleOffset + .005, shortStock ? .15 : .055, .055, .01, shortStock ? mechanism : group);
+  } else if (shape === 'grenade' || shape === 'canister' || shape === 'bottle') {
+    main = [0, 0, 0];
+    if (kind === 'molotov') {
+      cylinder(accent, 0, -.045, 0, .058, .21, 'y', group, .052); cylinder(accent, 0, .086, 0, .052, .055, 'y', group, .023);
+      cylinder(accent, 0, .138, 0, .023, .06, 'y'); b(grip, .011, .186, -.009, .026, .055, .032).rotation.z = -.3;
+      b(dark, 0, -.012, 0, .117, .07, .119);
+    } else if (kind === 'shock-charge') {
+      b(dark, 0, 0, 0, .15, .10, .17); b(accent, 0, .055, 0, .135, .025, .15);
+      for (const x of [-.071, .071]) for (const z of [-.06, .06]) b(edge, x, .069, z, .027, .036, .029);
+      b(edge, 0, .07, 0, .045, .018, .055);
+    } else {
+      const canister = kind === 'smoke-grenade' || kind === 'flashbang';
+      const radius = canister ? .043 : kind === 'impact-grenade' ? .058 : .065, length = canister ? .20 : .15;
+      cylinder(canister ? steel : accent, 0, 0, 0, radius, length, 'y'); b(dark, 0, length * .5 + .025, 0, .05, .04, .045);
+      b(edge, radius * .67, .025, 0, .025, length + .065, .037).rotation.z = -.14; b(edge, -.032, length * .5 + .025, 0, .07, .015, .02);
+      if (kind === 'flashbang') for (const y of [-.07, 0, .07]) cylinder(dark, 0, y, 0, radius * 1.11, .018, 'y');
+      else if (kind === 'smoke-grenade') cylinder(accent, 0, -.025, 0, radius * 1.02, .07, 'y');
+      else if (kind === 'impact-grenade') { cylinder(edge, 0, -.07, 0, .061, .025, 'y'); b(edge, 0, .11, 0, .06, .025, .065); }
+      else for (const y of [-.045, .015]) cylinder(dark, 0, y, 0, radius * 1.015, .013, 'y');
+    }
+  } else if (shape === 'medkit') {
+    b(accent, 0, 0, 0, .30, .20, .23); b(dark, 0, -.088, 0, .31, .025, .24);
+    b(dark, 0, .143, 0, .13, .025, .035); for (const x of [-.067, .067]) b(dark, x, .12, 0, .025, .055, .035);
+    b(edge, 0, .015, -.118, .045, .13, .008); b(edge, 0, .015, -.118, .13, .045, .008);
+    main = [0, .14, 0]; support = [-.13, -.04, 0];
+  } else if (shape === 'armor') {
+    b(steel, 0, 0, 0, .36, .38, .10); for (const x of [-.132, .132]) b(accent, x, .218, 0, .075, .13, .07);
+    for (const y of [-.11, 0, .11]) b(accent, 0, y, -.061, .30, .055, .035);
+    b(dark, 0, -.19, 0, .38, .04, .12); main = [.132, .225, 0]; support = [-.13, .10, 0];
+  } else if (shape === 'toolkit') {
+    b(accent, 0, 0, 0, .31, .17, .20);
+    for (const x of [-.10, .10]) { b(dark, x, 0, 0, .035, .175, .207); b(edge, x, .01, -.108, .045, .055, .017); }
+    b(dark, 0, .13, 0, .13, .025, .035); for (const x of [-.068, .068]) b(dark, x, .105, 0, .023, .06, .035);
+    main = [0, .13, 0]; support = [-.13, -.04, 0];
+  } else if (shape === 'extinguisher') {
+    cylinder(accent, 0, -.10, .02, .085, .34, 'y'); cylinder(steel, 0, .105, .02, .039, .075, 'y');
+    b(dark, 0, .158, -.005, .075, .03, .14); b(edge, 0, .18, -.003, .07, .015, .12);
+    cylinder(dark, -.105, .035, .025, .018, .16, 'x'); cylinder(dark, -.18, -.009, -.06, .019, .17);
+    cylinder(steel, -.18, -.009, -.173, .038, .09, 'z', group, .027);
+    b(edge, 0, -.075, -.068, .065, .13, .007); main = [0, .158, -.005]; support = [-.18, -.009, -.06]; muzzle = [-.18, -.009, -.218];
+  } else if (shape === 'launcher') {
+    cylinder(accent, 0, .09, -.13, .116, .95); cylinder(dark, 0, .09, -.625, .137, .075);
+    cylinder(dark, 0, .09, .36, .139, .07, 'z', mechanism);
+    cylinder(steel, 0, .09, -.663, .112, .008); cylinder(dark, 0, .09, -.668, .091, .006);
+    b(dark, 0, -.12, .06, .075, .23, .105); b(dark, 0, -.115, -.31, .077, .20, .10); b(dark, 0, -.025, .20, .18, .12, .25);
+    b(steel, -.17, .18, -.13, .045, .19, .11); b(dark, -.17, .265, -.18, .075, .065, .19); b(accent, -.17, .265, -.281, .055, .042, .012);
+    cylinder(accent, 0, .09, .245, .085, .23, 'z', magazine); main = [0, -.14, .06]; support = [0, -.13, -.31]; muzzle = [0, .09, -.671];
+    reload = [0, .01, .28]; reloadJoint = magazine.name;
+  } else if (shape === 'minigun') {
+    b(steel, 0, .015, .055, .26, .25, .33); cylinder(steel, 0, .015, -.19, .16, .11, 'z', mechanism);
+    for (let i = 0; i < 6; i++) { const angle = i * Math.PI / 3, x = Math.cos(angle) * .101, y = .015 + Math.sin(angle) * .101;
+      cylinder(edge, x, y, -.50, .025, .63, 'z', mechanism); cylinder(dark, x, y, -.819, .018, .009, 'z', mechanism); }
+    cylinder(steel, 0, .015, -.72, .145, .05, 'z', mechanism); b(dark, 0, .05, .25, .073, .19, .08);
+    b(dark, 0, .25, -.12, .22, .055, .07); for (const x of [-.11, .11]) b(steel, x, .19, -.12, .03, .12, .045);
+    b(accent, -.22, -.055, .04, .15, .28, .26, magazine); b(dark, -.14, .06, .02, .12, .05, .13);
+    main = [0, .05, .25]; support = [0, .25, -.12]; muzzle = [0, .015, -.8235];
+    reload = [-.29, -.065, .04]; reloadJoint = magazine.name;
+  } else if (shape === 'flamethrower') {
+    b(steel, 0, .015, -.13, .105, .11, .54); cylinder(steel, 0, .015, -.48, .045, .30); cylinder(dark, 0, .015, -.64, .071, .055, 'z', mechanism);
+    cylinder(accent, 0, -.145, .075, .105, .24, 'z', magazine); b(dark, 0, -.105, -.065, .073, .20, .10); b(dark, 0, -.065, -.34, .085, .11, .19);
+    cylinder(edge, .065, -.045, -.54, .015, .22); b(accent, .065, -.045, -.649, .024, .035, .034);
+    b(dark, .104, -.095, -.09, .035, .08, .15); b(dark, .104, -.045, -.25, .035, .035, .20);
+    main = [0, -.12, -.065]; support = [0, -.075, -.34]; muzzle = [0, .015, -.6675];
+    reload = [-.10, -.145, .075]; reloadJoint = magazine.name;
+  } else {
+    // Each stock, barrel and receiver is intentional. Quietness, damage and magazine capacity never resize the mesh.
+    const designs: Record<string, { nose: number; rear: number; receiver: number; fore: number; foreLength: number; width: number; wood?: boolean; scope?: number }> = {
+      'micro-smg': { nose: -.32, rear: .13, receiver: .26, fore: -.205, foreLength: .13, width: .117 },
+      'suppressed-smg': { nose: -.55, rear: .24, receiver: .32, fore: -.24, foreLength: .16, width: .115 },
+      'drum-smg': { nose: -.56, rear: .28, receiver: .34, fore: -.29, foreLength: .20, width: .116, wood: true },
+      carbine: { nose: -.63, rear: .28, receiver: .36, fore: -.34, foreLength: .25, width: .103 },
+      'assault-rifle': { nose: -.69, rear: .31, receiver: .39, fore: -.34, foreLength: .23, width: .109, wood: true },
+      'burst-rifle': { nose: -.65, rear: .29, receiver: .37, fore: -.35, foreLength: .25, width: .112 },
+      bullpup: { nose: -.46, rear: .28, receiver: .52, fore: -.32, foreLength: .16, width: .135 },
+      'battle-rifle': { nose: -.73, rear: .31, receiver: .41, fore: -.36, foreLength: .26, width: .114, wood: true },
+      'sawn-off': { nose: -.46, rear: .12, receiver: .20, fore: -.25, foreLength: .17, width: .136, wood: true },
+      'auto-shotgun': { nose: -.66, rear: .25, receiver: .36, fore: -.35, foreLength: .25, width: .125 },
+      'slug-shotgun': { nose: -.73, rear: .31, receiver: .30, fore: -.37, foreLength: .24, width: .113, wood: true, scope: .20 },
+      marksman: { nose: -.76, rear: .33, receiver: .38, fore: -.37, foreLength: .27, width: .110, scope: .29 },
+      'scout-rifle': { nose: -.80, rear: .34, receiver: .36, fore: -.37, foreLength: .28, width: .105, wood: true, scope: .30 },
+      'heavy-sniper': { nose: -.93, rear: .35, receiver: .45, fore: -.40, foreLength: .27, width: .135, scope: .35 },
+      lmg: { nose: -.83, rear: .32, receiver: .44, fore: -.39, foreLength: .24, width: .153 },
+    };
+    const art = designs[kind], shotgun = shape === 'shotgun', short = kind === 'sawn-off', bullpup = kind === 'bullpup', micro = kind === 'micro-smg';
+    const stock = art.wood ? grip : dark, height = .025;
+    const gripZ = bullpup ? -.095 : short ? .045 : micro ? -.012 : .035;
+    const gripPart = b(stock, 0, -.105, gripZ, .075, short ? .17 : .19, .108); gripPart.rotation.x = short ? -.28 : -.15;
+    main = [0, -.115, gripZ]; support = [0, -.065, art.fore]; muzzle = [0, height, art.nose - (short ? .0055 : .006)];
+    b(steel, 0, height, bullpup ? -.005 : -.075, art.width, kind === 'lmg' ? .18 : .132, art.receiver);
+    b(dark, 0, .099, bullpup ? -.05 : -.08, art.width * .75, .022, art.receiver * .86); guard(gripZ - .085, -.035, .075, .115);
+    if (!short && !micro) {
+      const front = bullpup ? .12 : .09, stockLength = art.rear - front;
+      if (kind === 'suppressed-smg') {
+        for (const x of [-.04, .04]) b(steel, x, .023, (front + art.rear) * .5, .02, .025, stockLength);
+        b(dark, 0, -.015, art.rear, .09, .17, .035);
+      } else {
+        b(stock, 0, -.008, (front + art.rear) * .5, bullpup ? .134 : .105, .135, stockLength);
+        b(dark, 0, -.018, art.rear, bullpup ? .14 : .115, .19, .026);
+        if (shape === 'sniper') b(stock, 0, .074, art.rear - .09, .11, .035, .17);
+      }
+    }
+    const pump = kind === 'slug-shotgun';
+    b(stock, 0, -.028, art.fore, shotgun ? .126 : .113, .106, art.foreLength, pump || short ? mechanism : group);
+    if (pump || short) supportJoint = mechanism.name;
+    const barrelRear = art.fore - art.foreLength * .18;
+    if (short) {
+      for (const x of [-.04, .04]) {
+        cylinder(steel, x, height, (art.nose + barrelRear) * .5, .039, barrelRear - art.nose, 'z', mechanism);
+        cylinder(dark, x, height, art.nose - .002, .027, .007, 'z', mechanism); cylinder(accent, x, height, barrelRear - .025, .027, .095, 'z', shell);
+      }
+      b(edge, 0, .095, -.05, .025, .027, .095); b(edge, .04, .10, .01, .045, .016, .025);
+      reload = [0, height, barrelRear]; reloadJoint = mechanism.name;
+    } else {
+      const suppressor = kind === 'suppressed-smg', radius = shotgun ? .034 : kind === 'heavy-sniper' ? .032 : .024;
+      cylinder(steel, 0, height, (barrelRear + art.nose) * .5, radius, barrelRear - art.nose);
+      if (suppressor) cylinder(dark, 0, height, art.nose + .099, .047, .198);
+      else if (kind === 'heavy-sniper') {
+        b(steel, 0, height, art.nose + .05, .125, .074, .10);
+        for (const z of [art.nose + .025, art.nose + .067]) for (const x of [-.063, .063]) b(dark, x, height, z, .004, .043, .023);
+      } else cylinder(steel, 0, height, art.nose + .026, radius * 1.3, .052);
+      cylinder(dark, 0, height, art.nose - .002, suppressor ? .027 : radius * .65, .008);
+    }
+    if (!shotgun || kind === 'auto-shotgun') {
+      const magazineZ = bullpup ? .174 : micro ? -.012 : -.17;
+      if (kind === 'drum-smg') {
+        cylinder(dark, 0, -.15, magazineZ, .105, .133, 'x', magazine); cylinder(accent, -.069, -.15, magazineZ, .078, .009, 'x', magazine);
+        reload = [-.074, -.15, magazineZ];
+      } else if (kind === 'lmg') {
+        b(accent, -.10, -.14, -.15, .20, .21, .19, magazine); b(dark, -.14, -.025, -.13, .14, .04, .14);
+        reload = [-.20, -.15, -.15];
+      } else {
+        const magazineHeight = micro ? .20 : kind === 'battle-rifle' ? .125 : shape === 'sniper' ? .105 : .225;
+        const mag = b(dark, 0, -.07 - magazineHeight * .5, magazineZ, .076, magazineHeight, kind === 'auto-shotgun' ? .145 : .105, magazine);
+        if (kind === 'assault-rifle') mag.rotation.x = -.14;
+        b(accent, 0, -.074 - magazineHeight, magazineZ + (kind === 'assault-rifle' ? .018 : 0), .085, .018, kind === 'auto-shotgun' ? .15 : .115, magazine);
+        reload = [-.042, -.074 - magazineHeight * .55, magazineZ + (kind === 'assault-rifle' ? .002 : 0)];
+      }
+      reloadJoint = magazine.name;
+    }
+    if (pump) {
+      cylinder(dark, 0, -.026, -.46, .024, .40);
+      for (const z of [-.46, -.42, -.38, -.34, -.30]) b(dark, 0, -.025, z, .13, .112, .013, mechanism);
+      cylinder(accent, -.025, -.10, -.075, .023, .085, 'z', shell);
+      reload = [-.055, -.075, -.075];
+    } else if (!short) {
+      b(dark, art.width * .51, .033, -.085, .006, .053, .107); b(edge, art.width * .54, .033, -.075, .012, .031, .072, mechanism);
+      b(steel, art.width * .70, .065, -.035, .04, .023, .025, mechanism);
+    }
+    if (art.scope) scope(art.scope, -.11, shape === 'sniper' ? .18 : .15, kind === 'heavy-sniper' ? .042 : .032);
+    else if (kind === 'burst-rifle') {
+      for (const z of [-.18, .01]) b(dark, 0, .145, z, .045, .09, .025);
+      b(dark, 0, .189, -.085, .055, .023, .23); sights(-.43, .035, .115, .07, group, .039);
+    } else sights(art.fore - art.foreLength * .45, .055, .115, art.width, group, .039, short ? mechanism : group);
+    if (kind === 'lmg' || kind === 'heavy-sniper') {
+      for (const x of [-.073, .073]) b(dark, x, -.048, art.fore - .13, .025, .03, .27);
+      if (kind === 'lmg') { b(dark, .055, .18, -.16, .04, .045, .18); b(steel, .055, .13, -.25, .03, .10, .03); }
+    }
+    if (bullpup) b(accent, .069, .025, .10, .012, .09, .16);
+    if (micro) b(edge, -.078, .095, -.015, .044, .025, .025, mechanism);
   }
   const bones = bakeModel(group, new Set(), articulated ? [mechanism, magazine, shell] : []);
   if (articulated) {
     const body = group.getObjectByName('voxel-body') as THREE.SkinnedMesh;
-    (body.material as THREE.MeshStandardMaterial).roughness = .48;
-    (body.material as THREE.MeshStandardMaterial).metalness = .38;
-    group.userData.weaponRig = { mechanism: bones[1], magazine: bones[2], shell: bones[3], muzzleZ: .57 - definition.muzzleOffset } satisfies WeaponRig;
-    group.userData.muzzle = new THREE.Vector3(0, 0, .57 - definition.muzzleOffset);
+    (body.material as THREE.MeshStandardMaterial).roughness = .53; (body.material as THREE.MeshStandardMaterial).metalness = .33;
+    group.userData.weaponRig = { mechanism: bones[1], magazine: bones[2], shell: bones[3], muzzleZ: muzzle[2] } satisfies WeaponRig;
     bones[3].scale.setScalar(0);
   }
-  // Unused palette entries need cleanup too; baked meshes own replacement materials.
-  for (const material of [steel, grip, accent, edge]) if (!usedMaterials.has(material)) material.dispose();
+  weaponSockets(group, main, support, muzzle, supportJoint, reload, reloadJoint);
+  for (const material of [steel, dark, grip, accent, edge]) if (!usedMaterials.has(material)) material.dispose();
   return group;
 }
 
 /** Lazy ownership: NPCs do not pay for the player's arsenal and hidden equipment adds no draw calls. */
-export function poseCharacterWeapon(model: THREE.Group, equipped: CharacterWeapon, recoil = 0, reloading = false, action: number | WeaponPose = 0): void {
+export function poseCharacterWeapon(model: THREE.Group, equipped: CharacterWeapon, recoil = 0, reloading = false, action: number | WeaponPose = 0, aimYaw = 0): void {
   let weapons = model.userData.heldWeapons as Map<CharacterWeapon, THREE.Group> | undefined;
+  if (equipped === 'unarmed') model.userData.weaponPresentedId = undefined;
   if (!weapons && equipped === 'unarmed') return;
   if (!weapons) { weapons = new Map(); model.userData.heldWeapons = weapons; }
   let held = weapons.get(equipped);
   if (!held && equipped !== 'unarmed') { held = createCharacterWeapon(equipped); weapons.set(equipped, held); model.add(held); }
   for (const [kind, mesh] of weapons) mesh.visible = kind === equipped;
   if (held && equipped !== 'unarmed') {
-    const weapon = WEAPONS[equipped], pose = typeof action === 'number' ? undefined : action;
-    const kick = THREE.MathUtils.clamp(recoil, 0, 1), swing = Math.sin(THREE.MathUtils.clamp(typeof action === 'number' ? action : 0, 0, 1) * Math.PI);
-    const melee = weapon.mode === 'melee', throwable = weapon.mode === 'throwable', utility = weapon.mode === 'utility';
+    const weapon = WEAPONS[equipped];
+    const pose = typeof action === 'number'
+      ? sampleWeaponPose(equipped, 10, recoil, 1, reloading ? .5 : null, 0) : action;
+    if (typeof action === 'number') pose.action = Math.sin(THREE.MathUtils.clamp(action, 0, 1) * Math.PI);
     if (isDetailedWeapon(equipped)) {
       const mechanismRig = held.userData.weaponRig as WeaponRig;
       const kick = pose?.recoil ?? THREE.MathUtils.clamp(recoil, 0, 1);
-      const lower = pose?.reload ?? (reloading ? 1 : 0), draw = 1 - (pose?.equip ?? 1);
       const mechanism = pose?.mechanism ?? weaponMechanism(equipped);
-      const longGun = pose ? pose.grip !== 'one-hand' : weapon.category !== 'handgun', cycle = pose?.cycle ?? Math.max(0, kick);
-      const heavy = pose?.grip === 'heavy', open = pose?.open ?? (reloading ? 1 : 0);
+      const cycle = pose.cycle, open = pose.open;
       const rack = pose?.chamber ?? 0, magazine = pose?.magazine ?? 0;
-      held.position.set((pose ? pose.swayX : .27) + lower * .065 + draw * .1,
-        1.22 + (pose?.swayY ?? 0) - lower * .18 - draw * .34,
-        -.57 + kick * (longGun ? .07 : .055) + lower * .12 + draw * .20);
-      held.rotation.set(kick * (mechanism === 'pump' || mechanism === 'break' ? .17 : heavy ? .07 : .10) - lower * .38 - draw * .72,
-        lower * -.4 + draw * -.28, (pose?.roll ?? 0) - lower * (longGun ? .48 : .28) - draw * .15);
-      mechanismRig.mechanism.position.set(0, 0, Math.max(cycle, rack) * (mechanism === 'slide' ? .09 : mechanism === 'pump' ? .15 : .065));
+      mechanismRig.mechanism.position.set(0, 0, Math.max(cycle, rack) * (mechanism === 'slide' ? .04 : mechanism === 'pump' ? .10 : .05));
       mechanismRig.mechanism.rotation.set(0, 0, 0);
       mechanismRig.magazine.position.set(-magazine * .075, -magazine * .33, magazine * .10);
       mechanismRig.magazine.rotation.set(magazine * -.18, 0, magazine * -.18);
       if (mechanism === 'revolver') {
-        mechanismRig.mechanism.position.set(-open * .24, 0, 0);
+        mechanismRig.mechanism.position.set(-open * .11, 0, 0);
         mechanismRig.mechanism.rotation.z = cycle * Math.PI / 3;
       } else if (mechanism === 'break') {
         mechanismRig.mechanism.position.set(0, 0, 0);
@@ -670,25 +921,12 @@ export function poseCharacterWeapon(model: THREE.Group, equipped: CharacterWeapo
       }
       const shellLoad = pose?.shell ?? 0;
       mechanismRig.shell.scale.setScalar(shellLoad && ['pump', 'break', 'revolver'].includes(mechanism) ? 1 : 0);
-      mechanismRig.shell.position.set(-(1 - shellLoad) * .15 - (mechanism === 'revolver' ? open * .24 : 0),
+      mechanismRig.shell.position.set(-(1 - shellLoad) * .15 - (mechanism === 'revolver' ? open * .11 : 0),
         -(1 - shellLoad) * .13, mechanism === 'break' ? (1 - shellLoad) * .18 : 0);
-      mechanismRig.shell.rotation.set(0, 0, -(1 - shellLoad) * .35);
-    } else {
-    held.position.set(melee ? .35 : utility ? .15 : .27, reloading ? 1.05 : throwable ? 1.1 + swing * .28 : 1.22,
-      melee ? -.38 - swing * .16 : utility ? -.4 - swing * .07 : -.57 + kick * .12);
-    held.rotation.set(reloading ? -.45 : throwable ? -swing * .8 : utility ? -.2 : 0,
-      reloading ? -.6 : melee ? -.9 + swing * 1.8 : 0, reloading ? -.25 : utility ? -.12 : 0);
+      mechanismRig.shell.rotation.set(mechanism === 'break' ? mechanismRig.mechanism.rotation.x : 0, 0, -(1 - shellLoad) * .35);
+      if (mechanism === 'break') mechanismRig.shell.position.applyQuaternion(mechanismRig.mechanism.quaternion);
     }
-    // Apply the body's reaction frame after the authored grip pose. Resetting
-    // the grip above prevents accumulation and preserves the neutral muzzle.
-    // Sibling meshes retain their lazy ownership and independent disposal.
-    const rig = model.userData.characterRig as CharacterRig | undefined;
-    if (rig) {
-      rig.root.updateMatrix();
-      held.position.applyMatrix4(rig.root.matrix);
-      held.quaternion.premultiply(rig.root.quaternion);
-      held.scale.copy(rig.root.scale);
-    }
+    poseCharacterHeldWeapon(model, held, pose, aimYaw);
   }
 }
 
@@ -696,7 +934,6 @@ const cube = new THREE.BoxGeometry(1, 1, 1);
 const rubber = new THREE.MeshStandardMaterial({ color: 0x111a20, roughness: 0.95 });
 const trim = new THREE.MeshStandardMaterial({ color: 0x8caaa6, metalness: 0.65, roughness: 0.36 });
 // Vehicle chrome, smoked glass and interiors stay neutral: no teal cast (AGENTS.md).
-const VEHICLE_GLASS = 0x1b2a3a;
 const vehicleTrim = new THREE.MeshStandardMaterial({ color: 0xa4a8ab, metalness: 0.65, roughness: 0.36 });
 const glass = new THREE.MeshStandardMaterial({ color: VEHICLE_GLASS, emissive: 0x111b27, emissiveIntensity: 0.4, metalness: 0.55, roughness: 0.22 });
 const cabin = new THREE.MeshStandardMaterial({ color: 0x2b2e31, roughness: 0.9 });
@@ -711,50 +948,8 @@ const galvanized = new THREE.MeshStandardMaterial({ color: 0xb6c4bf, roughness: 
 // Construction palettes never escape into a returned model. Keep them reusable between spawns.
 const paletteMaterials = new Set<THREE.Material>([rubber, trim, vehicleTrim, glass, cabin, headlight, taillight, amber, white, logBark, crateWood, burlap, galvanized]);
 
-/** Per-car street variety. Catalogue, mission and service vehicles keep their reference look. */
-interface StreetFinish { roughness: number; metalness: number; weathered?: boolean }
-const STREET_FINISHES: readonly StreetFinish[] = [
-  { roughness: .48, metalness: .29 }, { roughness: .34, metalness: .5 }, { roughness: .4, metalness: .36 },
-  { roughness: .7, metalness: .1, weathered: true },
-];
-const ROOF_TONES = [0xe4e2da, 0x1f2124, 0xc9ccce, 0x6e4a35] as const;
-const GLASS_TINTS = [VEHICLE_GLASS, VEHICLE_GLASS, 0x12161b, 0x1c2d4a] as const;
-const PRIMERS = [0x8b8d89, 0x6f6f6c, 0x8e4234] as const;
-const TWO_TONE_BODIES = new Set(['hatchback', 'sedan', 'wagon', 'coupe', 'suv', 'limousine', 'pickup', 'van']);
+/** Per-car street variety lives in vehicle-trim.ts. Catalogue, mission and service vehicles keep their reference look. */
 const DOORS: Partial<Record<string, number>> = { hatchback: 2, sedan: 2, wagon: 2, suv: 2, limousine: 2, coupe: 1, fastback: 1, pickup: 1, van: 1 };
-type StreetExtra = 'rack' | 'roof-box' | 'roof-lamps' | 'roof-ladder' | 'roof-spoiler' | 'trunk-spoiler' | 'stripes' | 'pinstripe'
-  | 'band' | 'antenna' | 'primer' | 'visor' | 'mud-flaps' | 'bull-bar' | 'side-steps' | 'tonneau' | 'bed-box';
-const STREET_EXTRAS: Partial<Record<string, readonly StreetExtra[]>> = {
-  hatchback: ['rack', 'roof-box', 'roof-spoiler', 'stripes', 'pinstripe', 'antenna', 'primer'],
-  sedan: ['rack', 'trunk-spoiler', 'stripes', 'pinstripe', 'antenna', 'primer'],
-  wagon: ['rack', 'roof-box', 'pinstripe', 'antenna', 'primer', 'mud-flaps'],
-  limousine: ['pinstripe', 'antenna'],
-  coupe: ['stripes', 'pinstripe', 'primer'],
-  fastback: ['stripes', 'pinstripe', 'primer'],
-  convertible: ['stripes', 'pinstripe'],
-  suv: ['rack', 'roof-box', 'roof-lamps', 'bull-bar', 'side-steps', 'mud-flaps', 'pinstripe'],
-  pickup: ['bull-bar', 'side-steps', 'mud-flaps', 'tonneau', 'bed-box', 'visor'],
-  van: ['rack', 'roof-ladder', 'band', 'mud-flaps', 'visor'],
-  minibus: ['band', 'mud-flaps'],
-  bus: ['band', 'mud-flaps'],
-  'box-truck': ['band', 'mud-flaps', 'visor'],
-  'garbage-truck': ['mud-flaps', 'visor'],
-  flatbed: ['mud-flaps', 'visor'],
-  'tow-truck': ['mud-flaps', 'visor'],
-  tanker: ['mud-flaps', 'visor'],
-};
-const ROOF_EXTRAS = new Set<StreetExtra>(['rack', 'roof-box', 'roof-lamps', 'roof-ladder']);
-const BED_EXTRAS = new Set<StreetExtra>(['tonneau', 'bed-box']);
-
-/** Small deterministic generator, so a parked car looks the same every time it is rebuilt. */
-function streetRoller(seed: number): () => number {
-  let state = seed >>> 0;
-  return () => {
-    state = (state + 0x6d2b79f5) >>> 0;
-    let t = state; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
-}
 const disposedModels = new WeakSet<THREE.Group>();
 
 /** Bake boxes into a handful of material groups. Preserve lamps that animate independently. */
@@ -767,6 +962,7 @@ function bakeModel(group: THREE.Group, preserve: Set<string> = new Set(), pivots
   const sourceGeometries = new Set<THREE.BufferGeometry>();
   let flatShading = false;
   const jointIndices = new Map<THREE.Object3D, number>(pivots.map((pivot, index) => [pivot, index + 1]));
+  const vehicleSurfaces = pivots.some(pivot => pivot.name.startsWith('wheel-'));
   group.traverse(object => {
     if (!(object instanceof THREE.Mesh) || object.geometry !== cube && object.userData.fleetGeometry !== true) return;
     const source = object.geometry;
@@ -787,6 +983,11 @@ function bakeModel(group: THREE.Group, preserve: Set<string> = new Set(), pivots
       const colors = new Float32Array(geometry.attributes.position.count * 3);
       for (let i = 0; i < colors.length; i += 3) { colors[i] = material.color.r; colors[i + 1] = material.color.g; colors[i + 2] = material.color.b; }
       geometry.setAttribute('color', new THREE.BufferAttribute(colors, 3)); neutral.push(geometry);
+      if (vehicleSurfaces) {
+        geometry.setAttribute('vehicleSurface', new THREE.Uint8BufferAttribute(
+          new Uint8Array(geometry.attributes.position.count).fill(object.userData.vehicleSurface ?? VEHICLE_SURFACE.body), 1));
+        bakeVehicleFinish(geometry, material);
+      }
       if (pivots.length) {
         let parent: THREE.Object3D | null = object.parent;
         while (parent && !jointIndices.has(parent)) parent = parent.parent;
@@ -809,13 +1010,24 @@ function bakeModel(group: THREE.Group, preserve: Set<string> = new Set(), pivots
     const merged = mergeGeometries(neutral, false)!;
     neutral.forEach(geometry => geometry.dispose());
     const material = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.65, metalness: 0.18, flatShading });
+    if (vehicleSurfaces) applyVehicleFinish(material);
     let mesh: THREE.Mesh;
     if (pivots.length) {
       const root = new THREE.Bone(); root.name = 'body-root'; bones.push(root);
+      const pivotBones = new Map<THREE.Group, THREE.Bone>();
       for (const pivot of pivots) {
         const bone = new THREE.Bone(); bone.name = pivot.name;
-        pivot.matrixWorld.decompose(bone.position, bone.quaternion, bone.scale);
-        root.add(bone); bones.push(bone);
+        pivotBones.set(pivot, bone); bones.push(bone);
+      }
+      for (const pivot of pivots) {
+        const bone = pivotBones.get(pivot)!;
+        let parent: THREE.Object3D | null = pivot.parent;
+        while (parent && !pivotBones.has(parent as THREE.Group)) parent = parent.parent;
+        const parentBone = parent ? pivotBones.get(parent as THREE.Group)! : root;
+        const bind = pivot.matrixWorld.clone();
+        if (parent) bind.premultiply(parent.matrixWorld.clone().invert());
+        bind.decompose(bone.position, bone.quaternion, bone.scale);
+        parentBone.add(bone);
       }
       const skinned = new THREE.SkinnedMesh(merged, material);
       skinned.add(root); skinned.bind(new THREE.Skeleton(bones));
@@ -882,39 +1094,37 @@ function box(parent: THREE.Object3D, material: THREE.Material, x: number, y: num
 }
 
 /** Original, texture-free fleet; physical dimensions come directly from the catalogue.
- * A `variation` seed gives an ambient civilian car its own finish, trim and accessories. */
-export function createVehicleMesh(kind: VehicleMeshKind, color?: number, modelId?: string,bedLoad?:CountyBedLoad, operator?: 'mara' | 'kian', variation?: number): THREE.Group {
+ * A `variation` seed gives a civilian car its own finish, trim and accessories.
+ * An explicit respray uses the exact palette color while retaining those seeded details. */
+export function createVehicleMesh(kind: VehicleMeshKind, color?: number, modelId?: string,bedLoad?:CountyBedLoad, operator?: 'mara' | 'kian', variation?: number, exactPaint = false): THREE.Group {
   const definition = resolveVehicleModel({ kind, modelId });
   if (definition.visual.body === 'helicopter') return createHelicopterMesh(definition, color);
+  if (definition.visual.body === 'watercraft') return createWatercraftMesh(definition, color);
   const { spec, visual } = definition;
   const w = spec.width, l = spec.length, h = visual.height;
   const style = visual.body, variant = visual.variant;
   const trim = vehicleTrim;
   const g = new THREE.Group(); g.name = `vehicle-${definition.id}`;
   const street = variation !== undefined && visual.livery === 'none' && !operator;
-  const roll = streetRoller(variation ?? 0);
+  // The shared trim roll, so the Evening Register describes exactly the car the street draws.
+  const streetLook = street && variation !== undefined ? streetTrim(variation, definition, !!bedLoad) : undefined;
+  const roll = streetLook?.roll ?? streetRoller(0);
   const pick = <T>(items: readonly T[]): T => items[Math.floor(roll() * items.length)];
   const solid = (hex: number) => new THREE.MeshStandardMaterial({ color: hex, roughness: .6 });
-  const finish = street ? pick(STREET_FINISHES) : STREET_FINISHES[0];
+  const finish = streetLook?.finish ?? STREET_FINISHES[0];
   const paint = new THREE.MeshStandardMaterial({ color: color ?? spec.color, metalness: .32, roughness: .4 });
+  paint.userData.vehiclePaint = true;
   // Two cars from one palette entry still differ slightly, as real paint and fading do.
-  if (street) paint.color.offsetHSL(0, (roll() - .5) * .06 - (finish.weathered ? .08 : 0), (roll() - .5) * .07);
+  // A respray keeps the seeded draws, so every later trim and accessory choice stays identical.
+  if (streetLook && !exactPaint) paint.color.offsetHSL(0, streetLook.saturation, streetLook.lightness);
   const darker = paint.clone(); darker.color.multiplyScalar(.68); darker.roughness = .55;
+  darker.userData.vehiclePaint = false;
   const accent = new THREE.MeshStandardMaterial({ color: visual.accent, metalness: .2, roughness: .6 });
-  const rimStyle = street ? pick(['steel', 'steel', 'chrome', 'black', 'body'] as const) : 'steel';
+  const rimStyle = streetLook?.rimStyle ?? 'steel';
   const rim = rimStyle === 'chrome' ? solid(0xd4d7d9) : rimStyle === 'black' ? solid(0x26282b) : rimStyle === 'body' ? paint : trim;
-  const roofPaint = street && TWO_TONE_BODIES.has(style) && roll() < .22 ? solid(pick(ROOF_TONES)) : paint;
-  const glassTint = street ? pick(GLASS_TINTS) : VEHICLE_GLASS;
-  const extras = new Set<StreetExtra>();
-  if (street) {
-    const options = [...(hasRegionalVehicleDetails(definition.id) ? [] : STREET_EXTRAS[style] ?? [])].filter(extra =>
-      !(ROOF_EXTRAS.has(extra) && visual.roof !== 'plain') && !(BED_EXTRAS.has(extra) && bedLoad));
-    for (let count = pick([0, 1, 1, 2, 2, 3]); count > 0 && options.length; count--) {
-      const extra = options.splice(Math.floor(roll() * options.length), 1)[0];
-      const clash = [ROOF_EXTRAS, BED_EXTRAS].some(group => group.has(extra) && [...extras].some(chosen => group.has(chosen)));
-      if (!clash) extras.add(extra);
-    }
-  }
+  const roofPaint = streetLook && streetLook.roofTone !== null ? solid(streetLook.roofTone) : paint;
+  const glassTint = streetLook?.glassTint ?? VEHICLE_GLASS;
+  const extras = streetLook?.extras ?? new Set<StreetExtra>();
   const brakeLamp = taillight.clone();
   const wheelPivots: THREE.Group[] = [];
   const wheelRadii: number[] = [];
@@ -930,7 +1140,7 @@ export function createVehicleMesh(kind: VehicleMeshKind, color?: number, modelId
   const deck = twoWheels ? .68 : style === 'monster' ? 1.46 : style === 'tractor' ? 1.02 : heavy ? 1.04 : .86;
   let roofY = h, roofZ = 0;
   // Recorded by cab() and cargoBox() for later detail. The casts keep control flow from narrowing them to undefined.
-  let cabInfo = undefined as { z: number; length: number; width: number; top: number } | undefined;
+  let cabInfo = undefined as { z: number; length: number; width: number; top: number; center: number; height: number } | undefined;
   let cargoInfo = undefined as { z: number; length: number; top: number } | undefined;
   const part = (material: THREE.Material, x: number, y: number, z: number, width: number, height: number, depth: number, name?: string): THREE.Mesh => {
     if (material !== glass) return box(g, material, x, y, z, width, height, depth, name);
@@ -969,7 +1179,7 @@ export function createVehicleMesh(kind: VehicleMeshKind, color?: number, modelId
           z - length / 2 + length * pillar / windows, .045, height * .84, .085);
       }
       roofY = top + .07; roofZ = z;
-      cabInfo ??= { z, length, width, top };
+      cabInfo ??= { z, length, width, top, center, height };
       // Wiper arms rest on the windscreen base.
       if (!industrial) for (const side of [-1, 1]) part(rubber, side * width * .2, center + .035 - height * .3, z - length / 2 - .055, width * .34, .025, .03);
     } else {
@@ -1019,16 +1229,27 @@ export function createVehicleMesh(kind: VehicleMeshKind, color?: number, modelId
       box(pivot, rubber, 0, 0, bandZ, width, halfHeight * 2, r * .36);
     }
     for (const side of (twoWheels ? [-1, 1] : [Math.sign(x) || 1])) {
-      box(pivot, rim, side * (width / 2 + .012), 0, 0, .025, r * 1.1, r * 1.1);
+      // A circular steel wheel remains plausible when the surrounding tire is torn away.
+      const rimRadius = r * .56;
+      for (let band = -1; band <= 1; band++) {
+        const bandZ = band * rimRadius * .60, edge = Math.abs(bandZ) + rimRadius * .30;
+        box(pivot, rim, side * (width / 2 + .012), 0, bandZ, .025,
+          Math.sqrt(rimRadius * rimRadius - edge * edge) * 2, rimRadius * .60);
+      }
       box(pivot, darker, side * (width / 2 + .03), 0, 0, .025, r * .37, r * .37);
     }
     g.add(pivot); wheelPivots.push(pivot); wheelRadii.push(r);
   };
   const farm = buildFarmVehicle({ group: g, modelId: definition.id, width: w, length: l, height: h,
     materials: { paint, darker, accent, trim, rubber, cabin, glass, headlight, brakeLamp, amber }, box });
+  const police = buildPoliceVehicle({ group: g, definition,
+    materials: { paint, darker, accent, trim, rubber, cabin, glass, headlight, brakeLamp, amber }, box });
   if (farm) {
     wheelPivots.push(...farm.wheelPivots); wheelRadii.push(...farm.wheelRadii);
     riderPivot = farm.riderPivot; roofY = farm.roofY; roofZ = farm.roofZ;
+  } else if (police) {
+    wheelPivots.push(...police.wheelPivots); wheelRadii.push(...police.wheelRadii);
+    roofY = police.roofY; roofZ = police.roofZ;
   } else if (twoWheels) {
     // Exposed engine, saddle, fork and handlebars give bikes a narrow silhouette.
     part(trim, 0, .57, 0, w * .22, .18, l * .57);
@@ -1147,7 +1368,18 @@ export function createVehicleMesh(kind: VehicleMeshKind, color?: number, modelId
           part(trim, side * (w * .465 + .03), h * .66, -l * .455, .06, .05, .05);
           part(darker, side * (w * .465 + .08), h * .6, -l * .455, .07, .32, .1);
         }
-        part(darker, 0, h + .04, 0, w * .92, .1, l * .91);
+        const school = definition.id === 'bellwether-school-bus';
+        part(school ? white : darker, 0, h + .04, 0, w * .92, .1, l * .91);
+        if (school) {
+          for (const side of [-1, 1]) {
+            part(rubber, side * w * .48, h * .57, 0, .055, .09, l * .88);
+            part(rubber, side * w * .48, h * .39, 0, .055, .10, l * .88);
+            for (const end of [-1, 1]) {
+              part(taillight, side * w * .38, h * .93, end * l * .478, .16, .14, .09);
+              part(amber, side * w * .27, h * .93, end * l * .478, .16, .14, .09);
+            }
+          }
+        }
         for (let vent = -1; vent <= 1; vent++) part(accent, 0, h + .12, vent * l * .23, w * .48, .12, l * .1);
         roofY = h + .2;
         break;
@@ -1265,8 +1497,8 @@ export function createVehicleMesh(kind: VehicleMeshKind, color?: number, modelId
         for (const side of [-1, 1]) {
           part(darker, side * mastX, h * .52, mastZ, .12, h, .13);
           part(amber, side * (mastX + .08), deck - .13, mastZ, .06, .1, .13, 'side-marker');
-          const tineX = side * (operator === 'kian' ? YARD.tineHalfSpacing : w * .24);
-          const tineWidth = operator === 'kian' ? YARD.tineWidth : .16;
+          const tineX = side * (modelId==='quay-forklift'||operator==='kian' ? YARD.tineHalfSpacing : w * .24);
+          const tineWidth = modelId==='quay-forklift'||operator==='kian' ? YARD.tineWidth : .16;
           box(carriagePivot, trim, tineX, .17, -l * .38, tineWidth, .12, l * .23);
           if (operator !== 'kian') box(carriagePivot, accent, tineX, .17, -l * .485, .16, .105, .12);
           box(carriagePivot, darker, side * mastX, .55, mastZ - .09, .11, .82, .12);
@@ -1435,7 +1667,7 @@ export function createVehicleMesh(kind: VehicleMeshKind, color?: number, modelId
     }
     if(bedLoad!=='tools')for(const end of [-1,1])part(trim,0,floor+(bedLoad==='sawlogs'?.86:.54),centre+end*span*.29,w*.77,.06,.078);
   }
-  if (!farm && !twoWheels && visual.livery !== 'none') {
+  if (!farm && !police && !twoWheels && visual.livery !== 'none') {
     if (!industrial) for (const side of [-1, 1]) {
       const x = side * w * .478;
       const y = visual.body === 'bus' ? h * .44 : deck - .03;
@@ -1466,24 +1698,24 @@ export function createVehicleMesh(kind: VehicleMeshKind, color?: number, modelId
     for (const side of [-1, 1]) part(trim, side * w * .3, deck + .16, l * .39, .07, .25, .12);
     part(darker, 0, deck + .3, l * .39, w * .91, .11, l * .07);
   }
-  if (visual.roof === 'rack') {
+  if (!police && visual.roof === 'rack') {
     for (const side of [-1, 1]) part(trim, side * w * .3, roofY + .08, roofZ, .065, .12, l * .34);
     for (const z of [-1, 1]) part(trim, 0, roofY + .14, roofZ + z * l * .13, w * .66, .07, .08);
-  } else if (visual.roof === 'taxi') {
+  } else if (!police && visual.roof === 'taxi') {
     part(rubber, 0, roofY + .06, roofZ, w * .45, .08, .35);
     part(accent, 0, roofY + .19, roofZ, w * .38, .2, .26);
-  } else if (visual.roof === 'ladder' && style !== 'fire-engine') ladder(roofY + .13, roofZ, l * .61);
-  else if (visual.roof === 'spare') {
+  } else if (!police && visual.roof === 'ladder' && style !== 'fire-engine') ladder(roofY + .13, roofZ, l * .61);
+  else if (!police && visual.roof === 'spare') {
     part(rubber, 0, roofY + .16, roofZ + l * .12, w * .4, .24, w * .4);
     part(trim, 0, roofY + .29, roofZ + l * .12, w * .22, .035, w * .22);
   }
   addRegionalVehicleDetails({ definition, part, paint, darker, accent, trim, rubber, cabin, glass, brakeLamp,
     deck, roofY, roofZ, bedLoad });
   // Lamps keep a fixed material budget, independent of fleet size or voxel count.
-  const lampY = farm?.headlightY ?? (twoWheels ? 1.06 : style === 'tank' ? h * .58 : style === 'tractor' ? 1.3
+  const lampY = farm?.headlightY ?? police?.headlightY ?? (twoWheels ? 1.06 : style === 'tank' ? h * .58 : style === 'tractor' ? 1.3
     : style === 'forklift' ? h * .7 : style === 'loader' ? h * .65 : deck - .06);
   // Fit the bike lenses to their housing faces, with a small overlap at the mount.
-  const lampFront = farm?.headlightFront ?? (bikeHeadlightMount
+  const lampFront = farm?.headlightFront ?? police?.headlightFront ?? (bikeHeadlightMount
     ? -bikeHeadlightMount.position.z + bikeHeadlightMount.scale.z / 2 + .02
     : l * (style === 'tank' ? .435 : style === 'tractor' ? .455 : style === 'forklift' ? .055 : style === 'loader' ? .035 : .5) - (industrial ? 0 : .025));
   const brakeY = bikeBrakeMount?.position.y ?? deck - .07;
@@ -1491,15 +1723,15 @@ export function createVehicleMesh(kind: VehicleMeshKind, color?: number, modelId
     ? bikeBrakeMount.position.z + bikeBrakeMount.scale.z / 2 + .02
     : l * (industrial ? .44 : .5) - .025;
   const lampWidth = industrial ? .16 : twoWheels ? w * .36 : w * .21;
-  const lampSide = farm?.headlightSide ?? (industrial ? w * .25 : w * .33);
-  for (const side of (farm ? [] : twoWheels ? [0] : [-1, 1])) {
+  const lampSide = farm?.headlightSide ?? police?.headlightSide ?? (industrial ? w * .25 : w * .33);
+  for (const side of (farm || police ? [] : twoWheels ? [0] : [-1, 1])) {
     if (industrial) part(rubber, side * lampSide, lampY, -lampFront + .03, .25, .26, .13);
     part(headlight, side * lampSide, lampY, -lampFront - (industrial ? .045 : 0), lampWidth, industrial ? .14 : .19, .06, side > 0 ? 'headlight-right' : 'headlight');
     part(brakeLamp, side * w * (industrial ? .27 : .34), brakeY, brakeZ,
       industrial ? .15 : lampWidth, .17, .055, 'brake-light');
     if (style !== 'forklift') part(amber, side * w * .45, twoWheels ? .95 : deck - .13, -l * (industrial ? .22 : .38), .06, .1, .13, 'side-marker');
   }
-  if (!twoWheels && !industrial) {
+  if (!police && !twoWheels && !industrial) {
     for (const end of [1, -1]) part(white, 0, radius * 1.23, end * (l / 2 + (end > 0 ? .025 : .03)), Math.min(.5, w * .3), .15, .025);
     if (!heavy) part(trim, -w * .3, radius * .78, l / 2 - .02, .09, .08, .16);
   }
@@ -1508,40 +1740,90 @@ export function createVehicleMesh(kind: VehicleMeshKind, color?: number, modelId
     const blueColor = visual.lightbar === 'red-blue' ? 0x3caaff : redColor;
     const red = new THREE.MeshStandardMaterial({ color: redColor, emissive: redColor, emissiveIntensity: .5 });
     const blue = new THREE.MeshStandardMaterial({ color: blueColor, emissive: blueColor, emissiveIntensity: .5 });
-    const barWidth = w * (twoWheels ? .7 : .63);
-    const barBaseY = roofY + (style === 'forklift' ? .045 : .1);
-    part(rubber, 0, barBaseY, roofZ, barWidth, .1, .27);
-    const left = part(red, -barWidth * .32, barBaseY + .14, roofZ, barWidth * .34, .18, .25, 'siren-red');
-    const right = part(blue, barWidth * .32, barBaseY + .14, roofZ, barWidth * .34, .18, .25, 'siren-blue');
+    const unmarked = definition.id === 'detective-unmarked';
+    const barWidth = w * (unmarked ? .36 : twoWheels ? .7 : .63);
+    const barBaseY = unmarked ? h * .64 : roofY + (style === 'forklift' ? .045 : .1);
+    const barZ = unmarked ? -l * .19 : roofZ;
+    part(rubber, 0, barBaseY, barZ, barWidth, .1, .27);
+    const left = part(red, -barWidth * .32, barBaseY + .14, barZ, barWidth * .34, .18, .25, 'siren-red');
+    const right = part(blue, barWidth * .32, barBaseY + .14, barZ, barWidth * .34, .18, .25, 'siren-blue');
     g.userData.sirenRed = left; g.userData.sirenBlue = right;
   }
-  Object.assign(g.userData, { kind, modelId: definition.id, color: color ?? spec.color, length: l, width: w, height: h, visualBody: style, lightbar: visual.lightbar, headlightY: lampY, headlightFront: lampFront, headlightSide: twoWheels ? 0 : lampSide });
+  Object.assign(g.userData, { kind, modelId: definition.id, color: color ?? spec.color, variation, exactPaint, length: l, width: w, height: h, visualBody: style, cabin: cabInfo, lightbar: visual.lightbar, headlightY: lampY, headlightFront: lampFront, headlightSide: twoWheels ? 0 : lampSide });
+  for (let i = 0; i < wheelPivots.length; i++) {
+    const pivot = wheelPivots[i], r = wheelRadii[i];
+    if (pivot.name === 'wheel-track') continue;
+    let tireWidth = twoWheels ? .2 : .28;
+    for (const child of [...pivot.children]) {
+      if (!(child instanceof THREE.Mesh)) continue;
+      const tire = child.material === rubber || child.material === cabin && Math.hypot(child.position.y, child.position.z) > r * .6;
+      child.userData.vehicleSurface = tire ? VEHICLE_SURFACE.tire : VEHICLE_SURFACE.rim;
+      if (child.material === rubber) tireWidth = Math.max(tireWidth, child.scale.x);
+    }
+    // Carcass ribbons are hidden inside the wheel until a blowout opens the tire.
+    for (const side of [-1, 1]) {
+      const strip = box(pivot, rubber, side * tireWidth * .22, r * .53, side * r * .18,
+        tireWidth * .29, r * .50, .035);
+      strip.rotation.x = side * .35;
+      strip.userData.vehicleSurface = VEHICLE_SURFACE.tornRubber;
+    }
+  }
+  const lensParts: THREE.Mesh[] = [];
+  g.traverse(object => {
+    if (object instanceof THREE.Mesh && ['headlight', 'headlight-right', 'brake-light'].includes(object.name)) lensParts.push(object);
+  });
+  for (const lens of lensParts) {
+    const rear = lens.name === 'brake-light';
+    // The recess and reflector become visible through the fractured lens.
+    const socket = box(lens.parent!, cabin, lens.position.x, lens.position.y,
+      lens.position.z + (rear ? -.035 : .035), lens.scale.x * .97, lens.scale.y * .94, .055);
+    socket.rotation.copy(lens.rotation);
+    ribbedVehicleLens(lens);
+  }
   const pivots = [...wheelPivots];
   if (carriagePivot) pivots.push(carriagePivot);
   if (farm?.headerReel) pivots.push(farm.headerReel);
   if (farm?.headerAuger) pivots.push(farm.headerAuger);
   if (riderPivot) pivots.push(riderPivot);
+  if (police) pivots.push(...police.crewPivots);
   const bones = bakeModel(g, new Set(['siren-red', 'siren-blue', 'headlight', 'headlight-right']), pivots);
   const forkCarriage = carriagePivot ? bones.find(bone => bone.name === carriagePivot.name) : undefined;
   const headerReel = farm?.headerReel ? bones.find(bone => bone.name === farm.headerReel!.name) : undefined;
   const headerAuger = farm?.headerAuger ? bones.find(bone => bone.name === farm.headerAuger!.name) : undefined;
-  if (operator === 'kian' && forkCarriage) paintYardTines(forkCarriage, l);
+  if ((operator==='kian'||modelId==='quay-forklift') && forkCarriage) paintYardTines(forkCarriage, l);
   const lampMaterial = (name: string): THREE.MeshStandardMaterial | undefined => (g.getObjectByName(name) as THREE.Mesh<THREE.BufferGeometry, THREE.MeshStandardMaterial> | undefined)?.material;
-  const rider = riderPivot ? bones.at(-1) : undefined;
+  const rider = riderPivot ? bones.find(bone => bone.name === riderPivot.name) : undefined;
   if (rider) rider.scale.setScalar(0);
+  const policeCrew = police?.crewPivots.map(pivot => ({ seat: Number(pivot.name.slice('police-crew-'.length)),
+    bone: bones.find(bone => bone.name === pivot.name)! }));
+  policeCrew?.forEach(seat => seat.bone.scale.setScalar(0));
   const headlights = ['headlight', 'headlight-right'].map(name => g.getObjectByName(name))
     .filter((lamp): lamp is THREE.Mesh<THREE.BufferGeometry, THREE.MeshStandardMaterial> => lamp instanceof THREE.Mesh);
   const body = g.getObjectByName('voxel-body') as THREE.Mesh<THREE.BufferGeometry, THREE.MeshStandardMaterial>;
-  body.material.roughness = finish.roughness; body.material.metalness = finish.metalness;
+  const fieldVehicle = police && (g.userData.policeAgency === 'military' || g.userData.policeAgency === 'swat');
+  body.material.roughness = fieldVehicle ? .76 : finish.roughness; body.material.metalness = fieldVehicle ? .12 : finish.metalness;
   const glassMesh = g.getObjectByName('vehicle-glass') as VehicleRig['glass'];
   glassMesh?.material.color.setHex(glassTint);
+  if (police && glassMesh) {
+    glassMesh.material.transparent = true; glassMesh.material.opacity = .43; glassMesh.material.depthWrite = false;
+  }
   const chassis = new THREE.Group(); chassis.name = 'sprung-chassis';
   for (const child of [...g.children]) chassis.add(child);
   g.add(chassis);
   const wheels = bones.slice(1, 1 + wheelPivots.length);
-  g.userData.vehicleRig = { wheels, wheelRadii, wheelOrigins: wheels.map(wheel => wheel.position.clone()), chassis, suspensionInverse: new THREE.Quaternion(), rider, forkCarriage, headerReel, headerAuger, brake: lampMaterial('brake-light')!, marker: lampMaterial('side-marker'), red: lampMaterial('siren-red'), blue: lampMaterial('siren-blue'),
+  const wheelOrigins = wheels.map(wheel => wheel.position.clone());
+  const wheelDamage = createWheelDamageVisuals(body.geometry, wheels, wheelOrigins, wheelRadii, l, visual.axles, twoWheels);
+  const brakeMesh = g.getObjectByName('brake-light') as THREE.Mesh<THREE.BufferGeometry, THREE.MeshStandardMaterial>;
+  brakeMesh.geometry.computeBoundingBox();
+  const rearLensBounds = brakeMesh.geometry.boundingBox!;
+  // Rear lenses share a baked draw. Preserve their actual anchor for the pooled rear projector.
+  g.userData.rearLampPosition = new THREE.Vector3((rearLensBounds.min.x + rearLensBounds.max.x) * .5,
+    (rearLensBounds.min.y + rearLensBounds.max.y) * .5, rearLensBounds.max.z + .09);
+  const lensDamage = [...headlights.map(mesh => createLampDamageVisuals(mesh, true)), createLampDamageVisuals(brakeMesh, false)];
+  poseWheelDamage(wheelDamage, undefined, 0, 0, 0);
+  g.userData.vehicleRig = { wheels, wheelRadii, wheelOrigins, wheelDamage, lensDamage, chassis, suspensionInverse: new THREE.Quaternion(), rider, policeCrew, forkCarriage, headerReel, headerAuger, brake: lampMaterial('brake-light')!, marker: lampMaterial('side-marker'), red: lampMaterial('siren-red'), blue: lampMaterial('siren-blue'),
     headlights, lamps: headlights.map(mesh => ({ mesh, position: mesh.position.clone(), rotation: mesh.rotation.clone() })),
-    glass: glassMesh, glassColor: glassTint, body: body.geometry, damageKey: '' } satisfies VehicleRig;
+    glass: glassMesh, glassColor: glassTint, body: body.geometry, original: wheelDamage.original, damageKey: '' } satisfies VehicleRig;
   return g;
 }
 
@@ -2116,12 +2398,57 @@ function dressRetailOutfit(g: THREE.Group, outfit: ClothingOutfit, pivots: THREE
 }
 
 export type StreetWardrobe = 'slicker' | 'clinic' | 'fighter' | 'headphones' | 'coat' | 'overalls' | 'apron' | 'suit' | 'bomber' | 'hood';
+
+/** Segment finished sleeves, trims and gloves together before baking them.
+ * Preserve the original four limb indices and keep every voxel panel rigid.
+ * Arm proportions provide .32 m per segment without enlarging the hands. */
+function articulateCharacterArms(pivots: THREE.Group[]): void {
+  const armLengthScale = 1.28, elbowY = -.25, palmY = -.50;
+  for (const index of [0, 2]) {
+    const arm = pivots[index], side = index === 0 ? 'left' : 'right';
+    const parts = arm.children.filter((part): part is THREE.Mesh => part instanceof THREE.Mesh);
+    const palmZ = parts.find(part => Math.abs(part.position.y - palmY) < .001)?.position.z ?? -.02;
+    const forearm = new THREE.Group(); forearm.name = `${side}-forearm`; forearm.position.y = elbowY * armLengthScale;
+    const hand = new THREE.Group(); hand.name = `${side}-hand`; hand.position.set(0, (palmY - elbowY) * armLengthScale, palmZ);
+    arm.add(forearm); forearm.add(hand); pivots.push(forearm, hand);
+    for (const part of parts) {
+      const { x, y, z } = part.position;
+      // Palms and gloves keep their volume and turn around the grip center.
+      if (y <= -.485) {
+        hand.add(part); part.position.set(x, (y - palmY) * armLengthScale, z - palmZ);
+        continue;
+      }
+      // All authored sleeve panels are axis-aligned construction cubes. Keep
+      // future custom accessories rigid instead of clipping arbitrary geometry.
+      if (part.geometry !== cube || part.rotation.x || part.rotation.y || part.rotation.z) {
+        if (y < elbowY) {
+          forearm.add(part); part.position.set(x, (y - elbowY) * armLengthScale, z);
+        } else part.position.y *= armLengthScale;
+        continue;
+      }
+      const bottom = y - part.scale.y / 2, top = y + part.scale.y / 2;
+      const addSegment = (low: number, high: number, lower: boolean) => {
+        if (high - low < 1e-6) return;
+        const segment = part.clone(false);
+        segment.scale.y = (high - low) * armLengthScale;
+        segment.position.set(x, ((high + low) / 2 - (lower ? elbowY : 0)) * armLengthScale, z);
+        (lower ? forearm : arm).add(segment);
+      };
+      addSegment(bottom, Math.min(top, elbowY), true);
+      addSegment(Math.max(bottom, elbowY), top, false);
+      part.removeFromParent();
+    }
+  }
+}
+
 /** Identity is explicit: legacy contacts also use the default costume variant. */
-export function createCharacterMesh(color = 0xbda16b, variant: 'mara' | 'guard' | 'officer' | 'patrol' | 'worker' | 'civilian' = 'mara', wardrobe?: StreetWardrobe, skinTone = 0xc59a7d, outfit?: ClothingOutfit, identity?: 'mara' | 'kian'): THREE.Group {
+export function createCharacterMesh(color = 0xbda16b, variant: 'mara' | 'guard' | 'officer' | 'patrol' | 'worker' | 'civilian' = 'mara', wardrobe?: StreetWardrobe, skinTone = 0xc59a7d, outfit?: ClothingOutfit, identity?: 'mara' | 'kian', policeAgency?: PoliceAgency): THREE.Group {
   const g = new THREE.Group(); g.name = 'character';
   const maraFit = identity === 'mara' ? maraGarmentFit(outfit) : undefined;
-  const cloth = new THREE.MeshStandardMaterial({ color: outfit?.colors.top ?? color, roughness: 0.92 });
-  const trousers = new THREE.MeshStandardMaterial({ color: outfit?.colors.trousers ?? (maraFit ? 0x2a3337 : 0x273b40), roughness: 0.9 });
+  const uniformAgency = variant === 'patrol' ? policeAgency ?? 'city' : undefined;
+  const uniform = uniformAgency ? policeUniformPalette(uniformAgency) : undefined;
+  const cloth = new THREE.MeshStandardMaterial({ color: uniform?.shirt ?? outfit?.colors.top ?? color, roughness: 0.92 });
+  const trousers = new THREE.MeshStandardMaterial({ color: uniform?.trousers ?? outfit?.colors.trousers ?? (maraFit ? 0x2a3337 : 0x273b40), roughness: 0.9 });
   const footwear = outfit || maraFit ? new THREE.MeshStandardMaterial({ color: outfit?.colors.shoes ?? 0x302c29, roughness: .8 }) : rubber;
   const sleeve = outfit && ['utility', 'varsity', 'pinafore', 'slip-dress', 'waistcoat'].includes(outfit.silhouette)
     ? new THREE.MeshStandardMaterial({ color: outfit.colors.trim, roughness: .9 }) : cloth;
@@ -2200,14 +2527,7 @@ export function createCharacterMesh(color = 0xbda16b, variant: 'mara' | 'guard' 
     box(g, badge, -.19, 1.3, -.27, .13, .16, .035);
     box(g, badge, 0, .84, -.235, .13, .09, .045);
   } else if (variant === 'patrol') {
-    const navy = new THREE.MeshStandardMaterial({ color: 0x253c56, roughness: .86 });
-    const silver = new THREE.MeshStandardMaterial({ color: 0xa0bacb, roughness: .65 });
-    box(g, navy, 0, 1.13, 0, .72, .66, .46);
-    box(g, navy, 0, 2.04, -.01, .6, .21, .55);
-    box(g, navy, 0, 1.98, -.31, .58, .06, .24);
-    box(g, silver, -.21, 1.33, -.245, .13, .16, .03);
-    box(g, silver, 0, 1.28, .24, .44, .105, .025);
-    box(g, silver, 0, 2.04, -.29, .16, .09, .025);
+    dressPoliceCharacter(g, uniformAgency!, pivots, box);
   } else if (variant === 'officer') {
     // Blue Room plain clothes: a rain coat over a municipal-blue shirt, the badge on the belt.
     const coat = new THREE.MeshStandardMaterial({ color, roughness: .86 });
@@ -2283,7 +2603,8 @@ export function createCharacterMesh(color = 0xbda16b, variant: 'mara' | 'guard' 
     }
   }
   if (identity) g.userData.characterIdentity = identity;
-  const [root, leftArm, leftLeg, rightArm, rightLeg] = bakeModel(g, new Set(), pivots);
-  g.userData.characterRig = { root, leftArm, rightArm, leftLeg, rightLeg } satisfies CharacterRig;
+  articulateCharacterArms(pivots);
+  const [root, leftArm, leftLeg, rightArm, rightLeg, leftForearm, leftHand, rightForearm, rightHand] = bakeModel(g, new Set(), pivots);
+  g.userData.characterRig = { root, leftArm, rightArm, leftForearm, rightForearm, leftHand, rightHand, leftLeg, rightLeg } satisfies CharacterRig;
   return g;
 }

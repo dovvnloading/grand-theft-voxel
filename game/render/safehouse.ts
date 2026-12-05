@@ -2,13 +2,16 @@ import * as THREE from 'three';
 import { HOME, FURNITURE as F, garageParkingX } from '../safehouse';
 import type { GameState, Vec2, VehicleSnapshot } from '../core/types';
 import { createVehicleMesh, disposeModel, poseCharacter, poseGaragedVehicle } from './models';
-import { createOutfitCharacter } from './clothing-models';
+import { applyVehicleWorkshop } from './vehicle-workshop';
+import { createOutfitCharacter, applyBodyShape } from './clothing-models';
+import { bodyShape } from '../nutrition';
 import { activeProtagonist } from '../protagonists';
 import { vehicleSpec } from '../vehicle-catalog';
-import { isAmbientVehicle, stableHash } from '../vehicle-paint';
+import { vehicleAppearanceSeed } from '../vehicle-paint';
 import { frameCamera } from './camera';
 import { HomeArtLibrary } from './safehouse-art';
 import { dressFlat, dressFrontage, dressGarage } from './safehouse-dressing';
+import { InteriorReflections, roomProjector } from './interior-reflections';
 
 const wood = 0x79513d, trim = 0x47382e, enamel = 0xd3cbb5, iron = 0x414b47, brass = 0xb49057;
 type Block = [number, number, number, number, number, number, number, number];
@@ -215,6 +218,8 @@ function roomLight(root: THREE.Group, color:number, power:number,x:number,y:numb
 
 export class SafehouseInterior {
   readonly scene = new THREE.Scene();
+  private readonly reflections = new InteriorReflections(this.scene);
+  private readonly reflectionPosition = new THREE.Vector3(0, 1.6, 0);
   private camera = new THREE.OrthographicCamera();
   private flat = new THREE.Group();
   private garage = new THREE.Group();
@@ -228,11 +233,13 @@ export class SafehouseInterior {
     this.scene.add(this.flat,this.garage,this.actor,new THREE.HemisphereLight(0xc3d0d3,0x786957,.97));
     buildFlat(this.flat); dressFlat(this.flat,art); buildGarage(this.garage); dressGarage(this.garage,art);
     roomLight(this.flat,0xffae6a,23,-4.14,1.87,-3.97,8);
-    roomLight(this.flat,0xffd6a1,20,2.1,3.29,-1.75,10);
+    const ceiling = roomProjector(0xffd6a1,38,2.1,3.29,-1.75,10);
+    this.flat.add(ceiling,ceiling.target);
     roomLight(this.flat,0x91b5cd,10,-5.9,2.6,-4.02,7);
     roomLight(this.flat,0x9fbdd0,8,1.45,2.65,-4.25,7);
     roomLight(this.flat,0xabc3cb,8,-5.3,2.65,2.9,7);
-    roomLight(this.garage,0xc5e3db,49,-2.15,3.28,-2.98,12);
+    const workshop = roomProjector(0xc5e3db,82,-2.15,3.28,-2.98,12);
+    this.garage.add(workshop,workshop.target);
     roomLight(this.garage,0xf9b072,19,4.12,2.95,3.58,10);
     const key = new THREE.DirectionalLight(0xebe0cb,.97); key.position.set(-5,11,5);
     key.castShadow=true; key.shadow.mapSize.set(1024,1024);
@@ -241,14 +248,16 @@ export class SafehouseInterior {
   }
   private key: THREE.DirectionalLight;
   private updateCar(saved: VehicleSnapshot | null) {
-    const identity=saved ? [saved.id,saved.modelId,saved.color,saved.health,JSON.stringify(saved.damage ?? null)].join('/') : undefined;
+    const identity=saved ? [saved.id,saved.modelId,saved.color,saved.health,JSON.stringify(saved.damage ?? null),JSON.stringify(saved.workshop ?? null)].join('/') : undefined;
     if(identity===this.lastCar) return;
     if(this.parked) { disposeModel(this.parked); this.parked=undefined; }
     this.lastCar=identity;
     if(saved) {
       // A garaged street car keeps the accessories it had on the road.
-      this.parked=createVehicleMesh(saved.kind,saved.color,saved.modelId,undefined,undefined,isAmbientVehicle(saved.id)?stableHash(saved.id):undefined); this.garage.add(this.parked);
+      this.parked=createVehicleMesh(saved.kind,saved.color,saved.modelId,undefined,undefined,
+        vehicleAppearanceSeed(saved),!!saved.workshop && saved.workshop.paint !== 'original'); this.garage.add(this.parked);
       this.parked.position.set(garageParkingX(vehicleSpec(saved)),.055,0);
+      applyVehicleWorkshop(this.parked,saved);
       poseGaragedVehicle(this.parked,saved.health,saved.damage);
     }
   }
@@ -261,6 +270,7 @@ export class SafehouseInterior {
     const p=s.safehouse.inside!; this.flat.visible=p.room==='flat'; this.garage.visible=!this.flat.visible;
     this.updateCar(s.safehouse.garage);
     this.actor.position.set(p.x,.09,p.z); this.actor.rotation.y=-s.player.heading;
+    applyBodyShape(this.actor, bodyShape(s, protagonist));
     poseCharacter(this.actor,s.time*(s.player.sprinting?11:8),s.player.moving?1:0,s.player.sprinting);
     const aspect=Math.max(.25,width/Math.max(1,height));
     const extent=p.room==='flat'?17.9:13.1;
@@ -269,12 +279,17 @@ export class SafehouseInterior {
     const travel=Math.max(0,(extent-span*aspect)/2);
     this.focus.set(THREE.MathUtils.clamp(p.x,-travel,travel),.42,-.62);
     frameCamera(this.camera,this.focus,width,height,span,16.5,17.4,1.95);
+    this.reflections.update(renderer,p.room,this.reflectionPosition,[this.actor,...(this.parked?[this.parked]:[])]);
     renderer.setRenderTarget(null); renderer.render(this.scene,this.camera);
   }
   dispose() {
+    this.reflections.dispose();
     if(this.parked) disposeModel(this.parked);
     disposeModel(this.actor); this.key.shadow.dispose();
-    for(const group of [this.flat,this.garage]) { disposePlates(group); disposeModel(group); }
+    for(const group of [this.flat,this.garage]) {
+      group.traverse(object=>{if(object instanceof THREE.PointLight||object instanceof THREE.SpotLight)object.dispose();});
+      disposePlates(group); disposeModel(group);
+    }
   }
 }
 function disposePlates(group: THREE.Group) {

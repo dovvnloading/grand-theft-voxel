@@ -2,6 +2,7 @@ import { worldCollisionIndex } from '../navigation';
 import { ANIMAL_SPECIES } from './animal-catalog';
 import { vehicleSpec } from '../vehicle-catalog';
 import { rectangleContact, type Rectangle } from './vehicle-footprint';
+import { trafficControlWillYield } from './traffic-controls';
 import type { GameState, Vec2, VehicleState, WorldDefinition } from './types';
 
 export type TrafficHazard = 'clear' | 'vehicle' | 'junction' | 'pedestrian' | 'obstacle' | 'emergency';
@@ -107,7 +108,7 @@ export function prepareTrafficFrame(s: GameState, cars: readonly VehicleState[] 
     if (animal.health <= 0 || animal.y > .35 || species.radius < .3) continue;
     addPerson({ ...animal, moving: animal.speed > .05 });
   }
-  if (!s.player.vehicleId && s.player.health > 0) {
+  if (!s.player.vehicleId && !s.rail?.ride && s.player.health > 0) {
     const vx = previous && elapsed > 0 && elapsed <= .1 ? (s.player.x - previous.player.x) / dt : 0;
     const vz = previous && elapsed > 0 && elapsed <= .1 ? (s.player.z - previous.player.z) / dt : 0;
     const scale = Math.min(1, 13 / (Math.hypot(vx, vz) || 1));
@@ -222,7 +223,7 @@ export function senseTraffic(s: GameState, car: VehicleState, w: WorldDefinition
 
     // Solve where the two intended centre lines meet. Stable arrival priority
     // prevents the symmetric stop/go dance of two equally cautious drivers.
-    if (!crossingCar) continue;
+    if (!crossingCar || trafficControlWillYield(s, other.id)) continue;
     const determinant = cross(fx, fz, ofx, ofz);
     if (Math.abs(determinant) < .25) continue;
     const toCrossing = cross(dx, dz, ofx, ofz) / determinant;

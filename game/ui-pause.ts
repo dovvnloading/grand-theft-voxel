@@ -2,10 +2,19 @@ import { sign, type Sign, interfaceArt } from './ui-art';
 import { campaignDialog } from './ui-campaign';
 
 const commands: [string, Sign, string][] = [
+  ['save-archive', 'journal', 'Save / Load'],
   ['map', 'map', 'Street atlas'],
+  ['pager', 'belt-pager', 'Pager · messages'],
+  ['partner', 'companion', 'Ride Together · Partner'],
+  ['rivals', 'journal', 'Underworld Rivals · Crew dossiers'],
+  ['workshop', 'bell-auto', 'Bell Auto · Personal garage'],
+  ['classifieds', 'motor-ads', 'Evening Register · Motor classifieds'],
+  ['rail-directory', 'train', 'Baylink · City rail'],
   ['armory', 'case', 'Street locker'],
-  ['store-locations', 'pin', 'Stores & clothing'],
-  ['venues', 'home', 'Open doors · Places'],
+  ['store-locations', 'hanger', 'Stores & clothing'],
+  ['venues', 'door', 'Open doors · Places'],
+  ['restaurants', 'dining', 'Restaurants & food'],
+  ['lottery', 'ticket', 'Lottery & island holidays'],
   ['radio-menu', 'radio', 'Radio dial'],
   ['guide', 'controller', 'Field guide'],
   ['settings', 'settings', 'Settings'],
@@ -30,7 +39,7 @@ export const pausePanel = `<section id="pause-screen" class="modal shift-menu" r
       <div class="shift-links">${commands.map(([action, icon, label]) => `<button data-action="${action}">${sign(icon)}<span>${label}</span></button>`).join('')}</div>
       <div class="shift-exits"><button data-action="recover">${sign('reset')} <span id="recover-label">Restore checkpoint</span></button><button data-action="quit">${sign('left')} Main menu</button></div>
     </nav>
-    <figure class="shift-map"><canvas id="pause-map" width="600" height="250" aria-label="Streets and route near your position"></canvas><figcaption>${sign('heading')} <span id="pause-district"></span></figcaption></figure>
+    <figure class="shift-map"><canvas id="pause-map" width="600" height="250" aria-label="Streets and route near your position"></canvas><figcaption>${sign('compass')} <span id="pause-district"></span></figcaption></figure>
   </div>
   ${campaignDialog}
 </section>`;

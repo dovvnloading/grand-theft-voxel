@@ -4,7 +4,7 @@
 
 This reference is generated from `game/vehicle-catalog.ts`. Authored data lives in `game/vehicle-roster.ts`, `game/regional-vehicle-roster.ts` and `game/farm-vehicle-roster.ts`. The TypeScript catalogue is the source of truth; update this reference when the roster changes.
 
-The fleet contains **187 models**, **105 models in the original ambient pools**, **10 regional models**, **72 reserved models**, **30 body families**, and **21 categories**. Of the original ambient fleet, 101 models can appear in ordinary parking.
+The fleet contains **189 models**, **105 models in the original ambient pools**, **10 regional models**, **74 reserved models**, **30 body families**, and **21 categories**. Of the original ambient fleet, 101 models can appear in ordinary parking.
 
 ## Reading the tables
 
@@ -35,7 +35,7 @@ Traffic-only models in the original ambient pool: Quay Fuel Tanker (`quay-fuel`)
 | Motorcycle | 8 | 8 | 0 | 0 |
 | Taxi | 3 | 3 | 0 | 0 |
 | Commercial | 8 | 7 | 1 | 0 |
-| Transit | 4 | 4 | 0 | 0 |
+| Transit | 5 | 4 | 0 | 1 |
 | Utility | 11 | 2 | 3 | 6 |
 | Police | 8 | 0 | 0 | 8 |
 | Fire | 5 | 0 | 0 | 5 |
@@ -43,9 +43,9 @@ Traffic-only models in the original ambient pool: Quay Fuel Tanker (`quay-fuel`)
 | Rescue | 3 | 0 | 0 | 3 |
 | Tactical | 8 | 0 | 0 | 8 |
 | Military | 8 | 0 | 0 | 8 |
-| Mission | 14 | 0 | 0 | 14 |
+| Mission | 15 | 0 | 0 | 15 |
 | Event | 16 | 0 | 0 | 16 |
-| **Total** | **187** | **105** | **10** | **72** |
+| **Total** | **189** | **105** | **10** | **74** |
 
 ## Compact — 10 models
 
@@ -208,7 +208,7 @@ Traffic-only models in the original ambient pool: Quay Fuel Tanker (`quay-fuel`)
 | `quay-fuel` | Quay Fuel Tanker | `tanker` | Traffic only | 23 / 82.8 | 2 | `fuel-run` | — | — |
 | `ironwood-millrunner` | Ironwood Millrunner | `flatbed` | **Regional** · Switchyard | 23 / 82.8 | 2 | — | `regional-traffic` | — |
 
-## Transit — 4 models
+## Transit — 5 models
 
 | Model ID | Name | Body | Ambient | Top speed (m/s / km/h) | Seats | Mission tags | Event tags | Response |
 | --- | --- | --- | --- | ---: | ---: | --- | --- | --- |
@@ -216,6 +216,7 @@ Traffic-only models in the original ambient pool: Quay Fuel Tanker (`quay-fuel`)
 | `crosstown-bus` | Crosstown Bus | `bus` | Traffic only | 24 / 86.4 | 24 | `transit` | — | — |
 | `ferry-connector` | Ferry Connector | `minibus` | Traffic + parking | 27 / 97.2 | 12 | `transit`, `escort` | — | — |
 | `hotel-shuttle` | Hotel Shuttle | `minibus` | Traffic + parking | 28 / 100.8 | 12 | `transit`, `escort` | — | — |
+| `bellwether-school-bus` | Bellwether District Bus | `minibus` | **Reserved** | 23 / 82.8 | 16 | `school-route` | — | — |
 
 ## Utility — 11 models
 
@@ -299,7 +300,7 @@ Traffic-only models in the original ambient pool: Quay Fuel Tanker (`quay-fuel`)
 | `field-ambulance` | Field Ambulance | `ambulance` | **Reserved** | 27 / 97.2 | 4 | `military-medical`, `disaster-relief` | — | — |
 | `garrison-fuel` | Garrison Fuel Truck | `tanker` | **Reserved** | 22 / 79.2 | 2 | `military-convoy` | — | — |
 
-## Mission — 14 models
+## Mission — 15 models
 
 | Model ID | Name | Body | Ambient | Top speed (m/s / km/h) | Seats | Mission tags | Event tags | Response |
 | --- | --- | --- | --- | ---: | ---: | --- | --- | --- |
@@ -308,6 +309,7 @@ Traffic-only models in the original ambient pool: Quay Fuel Tanker (`quay-fuel`)
 | `breakwater-freight` | Breakwater Freight Van | `van` | **Reserved** | 25 / 90.0 | 2 | `m02` | — | — |
 | `rival-courier` | Rival Courier | `coupe` | **Reserved** | 40 / 144.0 | 2 | `m02` | — | — |
 | `lou-panel` | Lou’s Panel Van | `van` | **Reserved** | 25 / 90.0 | 2 | `m02` | — | — |
+| `dispatch-pool-89` | Vesper Dispatch Pool Car | `sedan` | **Reserved** | 29 / 104.4 | 4 | `carbon-copy` | — | — |
 | `crown-armored-cash` | Crown Armored Cash Truck | `armored` | **Reserved** | 25 / 90.0 | 3 | `cash-transfer`, `heist` | — | — |
 | `crown-limousine` | Crown Limousine | `limousine` | **Reserved** | 32 / 115.2 | 8 | `motorcade`, `vip-escort` | — | — |
 | `prison-bus` | County Prison Bus | `bus` | **Reserved** | 23 / 82.8 | 28 | `prisoner-transfer` | — | — |
