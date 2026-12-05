@@ -4,7 +4,7 @@ import { isWatercraftModel, watercraftProfile } from '../watercraft-roster';
 import { clearMarineSegment, marineDockAt, marineHullFits, marineWaterAt, nearestMarineWater, nearestMarina } from './marine-navigation';
 import { distanceToVehicle, pointVehicleContact } from './vehicle-footprint';
 import { stepVehicleWear, vehicleDamageHandling } from './vehicle-damage';
-import { actorLineOfSight } from './foot-navigation';
+import { streetLineOfSight } from './street-senses';
 import { sweptVehiclePedestrianContact } from './pedestrian-impact';
 import type { GameEvent, GameInput, GameState, MarineState, Vec2, VehicleState, WorldDefinition } from './types';
 
@@ -120,7 +120,7 @@ export function marineCanSee(state: GameState, car: VehicleState, world: WorldDe
   const target = state.vehicles.find(v => v.id === state.player.vehicleId) ?? state.player;
   if (target.z < MARINE_BOUNDS.minZ - 13 || distance(car, target) > 115) return false;
   const water = marineWaterAt(target) ? target : nearestMarineWater(target, .2);
-  return distance(water, target) < 18 && clearMarineSegment(car, water, .15) && actorLineOfSight(car, target, world);
+  return distance(water, target) < 18 && clearMarineSegment(car, water, .15) && streetLineOfSight(state, car, target, world);
 }
 
 function clearSwimmingPosition(state: GameState, point: Vec2): boolean {

@@ -106,6 +106,10 @@ export type WantedPhase = 'clear' | 'alert' | 'pursuit' | 'search' | 'cooldown';
 export interface WantedState {
   sightedAt?: number; travelHeading?: number;
   dispatchIn?: number; civilianReport?: boolean;
+  /** Dispatch/search clocks are transient and belong to this pursuit only. */
+  dispatchTotal?: number; nextDispatchAt?: number;
+  alertDuration?: number; searchDuration?: number;
+  sightTimer?: number; reportedAt?: number;
   firedOnPeople?: boolean;
   arrestingOfficerId?: string;
   phase: WantedPhase; tier: number; timer: number;
@@ -383,6 +387,7 @@ export interface GameState {
   crime: import('./crime-types').CrimeState;
   rewardLedger: string[]; checkpoint: Checkpoint; stats: GameStats;
   interactHeld: boolean; recoveryTimer: number; recoveryReason: string | null;
-  /** Ephemeral witnessed driving incidents; rebuilt rather than persisted across checkpoints. */
-  disturbance: { incidents: number[]; lastIncidentAt: number; lastViolenceAt?: number; call?: import('./street-report').WitnessCall };
+  /** Ephemeral witnessed incidents; traffic offences never count as violent acts. */
+  disturbance: { incidents: number[]; collisionIncidents?: number[]; lastCollisionAt?: number;
+    lastIncidentAt: number; lastViolenceAt?: number; call?: import('./street-report').WitnessCall };
 }

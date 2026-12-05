@@ -71,6 +71,8 @@ import { districtAt } from './city-content';
 import { missionJournal } from './mission-journal';
 import { courtesyDebrief, courtesyTalking } from './core/mission05';
 import { ARREST_HOLD } from './core/police-pursuit';
+import { MARINE_ARREST_HOLD } from './core/marine-traffic';
+import { responseProfile } from './core/police-response';
 import { CITY_SERVICES, CITY_FINDS, cityContract } from './city-activities';
 import { PROLOGUE_STAGES, type DialogueLine } from './content';
 import { findStreetRoute, routeDistance } from './navigation';
@@ -897,6 +899,8 @@ export class GameUI {
     const recordKey = journalKey + '/' + (state.friday?.stage??'')+'/'+(state.friday?.payee??'')+'/'+!!state.friday?.iouPaid+'/'+(state.regional?.pendingStatement??'')+'/'+state.story.stage+'/'+state.story.fares+'/'+state.protagonists.active+'/' + (state.regional?.finale?.beat??state.regional?.storm?.beat??state.regional?.act?.beat??state.regional?.beat??'')+'/'+(state.regional?.storm?.heard??'')+'/'+(state.regional?.stormPrep?.active??'') + '/' + (state.regional?.memorial?.beat??'') + '/' + (night?.id ?? '') + '/' + (night?.phase ?? '') + '/' + Object.keys(state.night.completed).length + '/' + (objective.crime ?? '') + '/' + (objective.crime === undefined ? '' : objective.label) + '/rare/' + state.rare.revision + '/' + state.rare.active?.stage;
     if (this.stage !== recordKey) { this.stage = recordKey; this.updateJournal(state); }
     const phase = state.wanted.phase;
+    const dispatchRemaining = Math.max(0, state.wanted.dispatchIn ?? 0);
+    const responsePending = phase === 'alert' && dispatchRemaining > 0;
     const arrest = state.recoveryReason === 'arrested' || state.recoveryReason === 'taken';
     const contact = state.wanted.captureTimer > 0;
     const footPursuit = state.peds.find(actor => actor.pursuit?.carId && actor.health > 0 &&
@@ -904,16 +908,23 @@ export class GameUI {
       (actor.pursuit.action === 'chase' || actor.mode === 'windup' || actor.pursuit.action === 'tackle'));
     const officerAiming = state.peds.some(actor => actor.pursuit?.action === 'aim' && actor.mode === 'windup');
     const airSupport = state.vehicles.some(car => car.role === 'police' && car.driver === 'police' && car.health > 0 && car.flight && !car.flight.retiring);
-    const marineSupport = onWater && state.vehicles.some(car => car.driver === 'police' && car.health > 0 && isWatercraft(car) && !car.marine?.retiring);
+    const marineSupport = onWater && state.vehicles.some(car => car.driver === 'police' && car.siren && car.health > 0 && isWatercraft(car) && !car.marine?.retiring);
+    const marineContact = contact && state.vehicles.some(car => car.id === state.wanted.arrestingOfficerId && isWatercraft(car));
     this.refs.wanted.classList.toggle('active', phase !== 'clear');
     this.refs.wanted.classList.toggle('searching', phase === 'search' || phase === 'cooldown');
     this.refs['wanted-status'].textContent = arrest ? state.recoveryReason === 'taken' ? 'TAKEN' : 'BUSTED' :
-      contact ? 'OFFICER IN REACH' : ({ clear: 'NO ACTIVE PURSUIT', alert: marineSupport ? 'MARINE PATROL DISPATCHED' : 'PATROL DISPATCHED', pursuit: marineSupport ? airSupport ? 'AIR & MARINE PURSUIT' : 'MARINE PURSUIT' : airSupport ? 'AIR & GROUND PURSUIT' : footPursuit ? 'FOOT PURSUIT' : 'ACTIVE PURSUIT', search: 'SEARCHING FOR YOU', cooldown: 'LOSING THE TAIL' })[phase];
+      contact ? marineContact ? 'PATROL BOARDING' : 'OFFICER IN REACH' : responsePending ? 'REPORT RECEIVED' :
+      ({ clear: 'NO ACTIVE PURSUIT', alert: marineSupport ? 'MARINE PATROL RESPONDING' : 'PATROL RESPONDING', pursuit: marineSupport ? airSupport ? 'AIR & MARINE PURSUIT' : 'MARINE PURSUIT' : airSupport ? 'AIR & GROUND PURSUIT' : footPursuit ? 'FOOT PURSUIT' : 'ACTIVE PURSUIT', search: 'SEARCHING LAST SEEN AREA', cooldown: 'LOSING THE TAIL' })[phase];
     this.refs['wanted-detail'].textContent = arrest ? 'RETURNING TO CHECKPOINT' : contact ? marine ? 'POWER AWAY FROM THE PATROL' : swimming ? 'SWIM OUT OF REACH' : vehicle ? 'DRIVE TO BREAK AWAY' : 'MOVE OUT OF REACH' :
       officerAiming ? 'OFFICER AIMING · GET TO COVER' : phase === 'clear' ? 'KEEP THE NIGHT QUIET' :
-      phase === 'pursuit' ? airSupport ? 'AIR SUPPORT · BREAK VISUAL CONTACT' : 'BREAK THEIR LINE OF SIGHT' : phase === 'alert' ? 'GET MOVING' : `${Math.max(0, Math.ceil(state.wanted.timer))} SEC / STAY OUT OF SIGHT`;
-    const progress = arrest ? 100 : contact ? Math.min(100, state.wanted.captureTimer / ARREST_HOLD * 100) :
-      phase === 'clear' ? 0 : phase === 'pursuit' ? 100 : Math.max(5, Math.min(100, state.wanted.timer / (phase === 'search' ? 11 : phase === 'cooldown' ? 2 : 3.25) * 100));
+      phase === 'pursuit' ? airSupport ? 'AIR SUPPORT · BREAK VISUAL CONTACT' : 'BREAK THEIR LINE OF SIGHT' :
+      responsePending ? `RESPONSE PENDING · ${Math.ceil(dispatchRemaining)} SEC` : phase === 'alert' ? 'BREAK SIGHTLINES BEFORE THEY ARRIVE' : `${Math.max(0, Math.ceil(state.wanted.timer))} SEC / STAY OUT OF SIGHT`;
+    const duration = phase === 'search' ? state.wanted.searchDuration ?? responseProfile(state.wanted.tier).searchDuration
+      : phase === 'cooldown' ? 2 : responsePending ? state.wanted.dispatchTotal ?? Math.max(dispatchRemaining, responseProfile(state.wanted.tier).dispatchDelay)
+        : state.wanted.alertDuration ?? 3.25;
+    const remaining = responsePending ? dispatchRemaining : state.wanted.timer;
+    const progress = arrest ? 100 : contact ? Math.min(100, state.wanted.captureTimer / (marineContact ? MARINE_ARREST_HOLD : ARREST_HOLD) * 100) :
+      phase === 'clear' ? 0 : phase === 'pursuit' ? 100 : Math.max(0, Math.min(100, remaining / Math.max(.01, duration) * 100));
     this.refs['wanted-progress'].style.width = `${progress}%`;
     this.refs['wanted-level'].setAttribute('aria-label', `Wanted level ${state.wanted.tier} of 5`);
     this.refs.wanted.querySelectorAll('.heat-blocks i').forEach((el, i) => el.classList.toggle('on', i < state.wanted.tier));

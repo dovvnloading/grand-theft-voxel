@@ -3,7 +3,7 @@ import { resolveVehicleModel } from '../vehicle-catalog';
 import { MARR_MODEL } from '../m05-content';
 import { createActor, walkTo, type ActorEmit } from './actors';
 import { applyPlayerDamage, hasCombatStatus, rayActor, traceShot } from './combat';
-import { hearOpponent, searchWaypoint, seeOpponent } from './enemy-attention';
+import { hearOpponent, partnerPosition, searchWaypoint, seeOpponent } from './enemy-attention';
 import { clearFootSegment } from './foot-navigation';
 import { streetLineOfSight } from './street-senses';
 import { seekerLineOfSight } from './weapon-targeting';
@@ -31,10 +31,12 @@ export interface FootPursuit {
   timeStopped: number;
   holdTarget: string | null;
   recoil: number;
+  /** Acquisition progress before an officer commits to a new approach. */
+  sightProgress?: number;
 }
 
 export function footPursuit(carId?: string): FootPursuit {
-  return { carId, action: 'chase', timeClose: 0, timeStopped: 0, holdTarget: null, recoil: 0 };
+  return { carId, action: 'chase', timeClose: 0, timeStopped: 0, holdTarget: null, recoil: 0, sightProgress: 0 };
 }
 
 export function isStreetFirearm(id: Equipment): boolean {
@@ -46,8 +48,11 @@ export function isCatalogFirearm(id: GameState['combat']['equipped']): boolean {
 }
 
 export function policeMayFire(s: GameState): boolean {
-  return s.wanted.tier >= 2 || !!s.wanted.firedOnPeople ||
-    (!s.player.vehicleId && (isStreetFirearm(s.arsenal.equipped) || isCatalogFirearm(s.combat.equipped)));
+  const firing = !s.player.vehicleId && (s.foot.attackHeld || s.combat.attackHeld) &&
+    (isStreetFirearm(s.arsenal.equipped) || isCatalogFirearm(s.combat.equipped));
+  // An ordinary two-star stop remains an arrest. A weapon in hand is not,
+  // by itself, permission for every responding officer to open fire.
+  return s.wanted.tier >= 3 || !!s.wanted.firedOnPeople || firing;
 }
 
 /** A shot at a person counts even if it narrowly misses. Sound by itself is a dispatch report. */
@@ -86,14 +91,34 @@ export function firedOnPeople(s: GameState, from: Vec2, to: Vec2, world: WorldDe
 }
 
 export function availableOfficer(s: GameState, officer: NpcState): boolean {
-  return !!officer.pursuit && officer.health > 0 && officer.mode !== 'retreat' && officer.stunTimer <= 0 &&
+  return !!officer.pursuit && officer.health > 0 &&
+    !['retreat', 'downed', 'riding', 'safe'].includes(officer.mode) && officer.stunTimer <= 0 &&
     !hasCombatStatus(s, officer.id, 'stun');
+}
+
+function withinPoliceView(observer: Vec2 & { heading: number }, target: Vec2, range: number, halfAngle: number): boolean {
+  const gap = distance(observer, target);
+  if (gap >= range) return false;
+  // Peripheral awareness is reliable at conversational distance; farther away,
+  // officers must actually be looking toward the suspect.
+  if (gap < 5) return true;
+  const facing = (target.x - observer.x) * Math.sin(observer.heading) - (target.z - observer.z) * Math.cos(observer.heading);
+  return facing > Math.cos(halfAngle) * gap;
+}
+
+export function officerCanSee(s: GameState, officer: NpcState, target: Vec2, w: WorldDefinition): boolean {
+  if (!availableOfficer(s, officer) || (s.vehicles.find(ride => ride.id === s.player.vehicleId)?.flight?.altitude ?? 0) > 1.8) return false;
+  const tracking = officer.attention?.cue === 'sight' && s.time - officer.attention.observedAt < 1.2;
+  const range = s.wanted.tier <= 1 ? 36 : s.wanted.tier === 2 ? 40 : 46;
+  return withinPoliceView(officer, target, range, tracking ? 2.05 : 1.55) && streetLineOfSight(s, officer, target, w);
 }
 
 export function patrolCanSee(s: GameState, car: VehicleState, target: Vec2, w: WorldDefinition): boolean {
   if (car.flight || (s.vehicles.find(ride => ride.id === s.player.vehicleId)?.flight?.altitude ?? 0) > 5) return false;
+  const range = s.wanted.tier <= 1 ? 38 : s.wanted.tier === 2 ? 42 : 46;
   return car.role === 'police' && car.driver === 'police' && car.health > 0 && !car.damage?.burning &&
-    distance(car, target) < 46 && !hasCombatStatus(s, car.id, 'stun') && streetLineOfSight(s, car, target, w);
+    !hasCombatStatus(s, car.id, 'stun') && withinPoliceView(car, target, range, s.wanted.phase === 'pursuit' ? 2.05 : 1.7) &&
+    streetLineOfSight(s, car, target, w);
 }
 
 function clearExit(s: GameState, car: VehicleState, p: Vec2, w: WorldDefinition): boolean {
@@ -110,8 +135,11 @@ export function patrolExitForPursuit(s: GameState, car: VehicleState, target: Ve
   if ((ride?.flight?.altitude ?? 0) > 1.8) return;
   const report = s.wanted.lastKnown;
   const closeToReport = distance(car, report) < 17;
-  const seesTarget = distance(car, target) < 18 && patrolCanSee(s, car, target, w);
-  if (ride && ride.speed >= PATROL_STOP_SPEED || !seesTarget && !closeToReport) return;
+  // A crowded pavement or stopped queue can block the final car approach.
+  // Once safely stopped, let the officer cover that short distance on foot.
+  const approachRange = car.speed <= .8 ? 32 : 18;
+  const seesTarget = distance(car, target) < approachRange && patrolCanSee(s, car, target, w);
+  if (seesTarget && ride && ride.speed >= PATROL_STOP_SPEED || !seesTarget && !closeToReport) return;
   const destination = seesTarget ? target : report;
   return vehicleExitPositions(car).filter(p => clearExit(s, car, p, w) && distance(p, destination) > ARREST_RANGE &&
     !s.peds.some(ped => ped.health > 0 && distance(ped, p) < 1.2))
@@ -200,11 +228,13 @@ function fireAtPlayer(s: GameState, officer: NpcState, w: WorldDefinition, emit:
 
 function returnToCar(s: GameState, officer: NpcState, car: VehicleState | undefined, dt: number, w: WorldDefinition): boolean {
   officer.pursuit!.action = 'return'; officer.mode = 'patrol';
-  if (!car || car.health <= 0 || car.damage?.burning || car.role !== 'police') return false;
+  if (!car || car.health <= 0 || car.damage?.burning || car.role !== 'police' || car.driver !== null ||
+    car.id === s.player.vehicleId || car.speed >= PATROL_STOP_SPEED) return false;
   const door = approachDoor(s, officer, car, w);
   if (!door) return false;
   if (distance(officer, door) <= .65 && reachable(s, officer, door, w)) {
     car.driver = 'police'; car.aiTimer = 0; car.stuckTimer = 0; car.reverseTimer = 0;
+    car.siren = s.wanted.phase !== 'clear' && s.wanted.phase !== 'cooldown';
     return true;
   }
   walkTo(officer, door, 4.1, dt, s, w, .5);
@@ -217,26 +247,29 @@ export function stepFootOfficer(s: GameState, officer: NpcState, playerCar: Vehi
   foot.recoil = Math.max(0, foot.recoil - dt);
   if (!availableOfficer(s, officer)) {
     if (officer.health > 0) { foot.action = 'chase'; officer.actionTimer = 0; }
-    resetHold(foot);
+    resetHold(foot); foot.sightProgress = 0;
     return false;
   }
   const car = s.vehicles.find(candidate => candidate.id === foot.carId);
   const target = playerCar ?? s.player;
   if ((playerCar?.flight?.altitude ?? 0) > 1.8) {
-    resetHold(foot);
+    resetHold(foot); foot.sightProgress = 0;
     return returnToCar(s, officer, car, dt, w);
   }
   const active = s.wanted.phase === 'pursuit' || s.wanted.phase === 'search' || s.wanted.phase === 'alert';
   if (!active || playerCar && playerCar.speed > 8 && car && distance(officer, car) < 23 && distance(officer, target) > 12) {
-    resetHold(foot);
+    resetHold(foot); foot.sightProgress = 0;
     return returnToCar(s, officer, car, dt, w);
   }
-  const gap = distance(officer, target), visible = gap < 46 && streetLineOfSight(s, officer, target, w);
-  const door = playerCar && playerCar.speed < PATROL_STOP_SPEED && gap < 21 &&
-    (visible || distance(target, officer.lastKnown) < 2.25) ? approachDoor(s, officer, playerCar, w) : undefined;
+  const gap = distance(officer, target), visible = officerCanSee(s, officer, target, w);
+  const acquisition = gap < 5 ? .28 : s.wanted.tier <= 2 ? .7 : .45;
+  foot.sightProgress = visible ? Math.min(1, (foot.sightProgress ?? 0) + dt / acquisition) : Math.max(0, (foot.sightProgress ?? 0) - dt * 2);
+  const acquired = visible && foot.sightProgress >= 1;
+  const door = playerCar && visible && playerCar.speed < PATROL_STOP_SPEED
+    ? approachDoor(s, officer, playerCar, w) : undefined;
   if (visible) seeOpponent(officer, target, 'player', s, w, false);
   const dodging = s.foot.dodgeTimer > 0;
-  const canFire = !playerCar && visible && gap >= 3.5 && gap < FIRE_RANGE && policeMayFire(s);
+  const canFire = !playerCar && acquired && gap >= 3.5 && gap < FIRE_RANGE && policeMayFire(s);
   if (foot.action === 'aim') {
     if (canFire && s.wanted.phase === 'pursuit') {
       if (officer.actionTimer > .24) officer.heading = headingTo(officer, target);
@@ -247,7 +280,7 @@ export function stepFootOfficer(s: GameState, officer: NpcState, playerCar: Vehi
     foot.action = 'chase';
   }
   if (foot.action === 'tackle-windup' || foot.action === 'tackle') {
-    if (!playerCar && visible && !canFire && s.wanted.phase === 'pursuit') {
+    if (!playerCar && acquired && !canFire && s.wanted.phase === 'pursuit') {
       if (foot.action === 'tackle-windup' && officer.actionTimer > 0) return false;
       if (foot.action === 'tackle-windup') { foot.action = 'tackle'; officer.actionTimer = TACKLE_TIME; }
       if (officer.actionTimer > 0) {
@@ -257,14 +290,24 @@ export function stepFootOfficer(s: GameState, officer: NpcState, playerCar: Vehi
     }
     foot.action = 'chase'; officer.attackCooldown = 1.35;
   }
-  if (!visible && !door) {
+  if (!acquired) {
     resetHold(foot);
     foot.action = 'search'; officer.mode = 'suspicious';
+    if (visible) { officer.heading = headingTo(officer, target); return false; }
     const goal = searchWaypoint(officer, s, w, dt);
-    if (goal) walkTo(officer, goal, 5.2, dt, s, w, .55);
+    if (goal) walkTo(officer, goal, 3.8, dt, s, w, .55);
     return false;
   }
   officer.mode = 'chase';
+  // One officer makes contact while a partner contains the approach. This also
+  // stops two arrest timers from advancing as officers crowd the same doorway.
+  const support = !canFire && s.wanted.tier <= 2 ? partnerPosition(officer, target, 'player', s, w) : undefined;
+  if (support) {
+    resetHold(foot); foot.action = 'chase';
+    walkTo(officer, support, 5.2, dt, s, w, .7);
+    officer.heading = headingTo(officer, target);
+    return false;
+  }
   // A car can be surrounded by geometry. Without a usable exit the officer can only track it.
   const contact = playerCar ? door : target;
   const close = !!contact && distance(officer, contact) <= (playerCar ? 1.05 : ARREST_RANGE) && reachable(s, officer, contact, w);
@@ -296,8 +339,9 @@ export function stepFootOfficer(s: GameState, officer: NpcState, playerCar: Vehi
     return false;
   }
   foot.action = 'chase';
-  if (door) walkTo(officer, door, 6.5, dt, s, w, .65);
-  else if (!playerCar && (!canFire || gap > 16)) walkTo(officer, target, 8.55, dt, s, w, 1.4);
+  const pace = s.wanted.tier <= 1 ? 6.2 : s.wanted.tier === 2 ? 6.8 : 7.4;
+  if (door) walkTo(officer, door, Math.min(pace, 6.2), dt, s, w, .65);
+  else if (!playerCar && (!canFire || gap > 16)) walkTo(officer, target, pace, dt, s, w, 1.4);
   if (!officer.moving) officer.heading = headingTo(officer, contact ?? target);
   return false;
 }
