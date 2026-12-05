@@ -38,7 +38,11 @@ export const signPlate = (name: Sign) => plates.get(name)!;
 export function sign(name: Sign, extraClass = ''): string {
   const { cell, rows, file } = signPlate(name);
   const x = cell % 4 * 100 / 3, y = Math.floor(cell / 4) * 100 / (rows - 1);
-  return `<i aria-hidden="true" class="ui-sign ${extraClass}" style="--sign-sheet:url('${interfaceArt(file)}');--sign-height:${rows * 100}%;--sign-x:${x}%;--sign-y:${y}%"></i>`;
+  const art = interfaceArt(file);
+  // A URL inside a custom property resolves from the consuming stylesheet.
+  // Pin DOM masks to the document so built CSS under assets/ uses the same sheet.
+  const sheet = typeof document === 'undefined' ? art : new URL(art, document.baseURI).href;
+  return `<i aria-hidden="true" class="ui-sign ${extraClass}" style="--sign-sheet:url('${sheet}');--sign-height:${rows * 100}%;--sign-x:${x}%;--sign-y:${y}%"></i>`;
 }
 
 // Cache small tinted stamps once. Both map scales use the same source silhouettes.

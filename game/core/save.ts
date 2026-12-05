@@ -31,6 +31,7 @@ import { CITY_DISTRICTS } from '../city-content';
 import { NIGHT_JOBS } from '../night-work';
 import { CRIME_GANGS, crimeDefinition } from '../city-crime-content';
 import type { CrimeOutcome, CrimeProgress } from './crime-types';
+import type { WorldIncidentDeed, WorldIncidentFamily, WorldIncidentOutcome, WorldIncidentProgress, WorldIncidentRecord } from './world-incident-types';
 import { DEEDS, VISITS, newStreet, type PersonalMemory, type StreetHistory } from './street-memory';
 import { createCityState } from './city-life';
 import { defaultVehicleModel, vehicleDefinition } from '../vehicle-catalog';
@@ -710,6 +711,32 @@ function readCity(value: unknown, paid: Set<string>): CityState {
 }
 
 /** Version-one saves gain bounded incident receipts; active actors are never trusted from disk. */
+const INCIDENT_FAMILIES: readonly WorldIncidentFamily[] = ['collision', 'breakdown', 'shop-fire'];
+const INCIDENT_OUTCOMES: readonly WorldIncidentOutcome[] = ['assisted', 'exploited', 'cleared', 'passed'];
+const INCIDENT_DEEDS: readonly WorldIncidentDeed[] = ['first-aid', 'comfort', 'lane', 'recovery', 'glovebox', 'repair', 'patch', 'lift',
+  'tool-roll', 'evacuation', 'extinguished', 'helped-fire', 'till', 'vehicle-theft', 'harm'];
+/** Doc 53 director progress. Anything malformed starts the director fresh rather than failing the load. */
+function readWorldIncidents(value: unknown): WorldIncidentProgress | undefined {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return undefined;
+  const v = value as Record<string, unknown>, count = (n: unknown, max: number) => typeof n === 'number' && Number.isFinite(n) && n >= 0 && n <= max;
+  const stats = v.stats as Record<string, unknown> | undefined, keys = ['witnessed', 'assisted', 'exploited', 'cleared', 'passed', 'earned'] as const;
+  if (!count(v.rng, 4294967295) || !Number.isInteger(v.rng) || !count(v.serial, 999_999) || !Number.isInteger(v.serial) || !count(v.cooldown, 10_000)) return undefined;
+  if (!Array.isArray(v.recent) || v.recent.length > 8 || !v.recent.every(f => INCIDENT_FAMILIES.includes(f as WorldIncidentFamily))) return undefined;
+  if (!stats || typeof stats !== 'object' || !keys.every(key => count(stats[key], 1e9))) return undefined;
+  if (!Array.isArray(v.history) || v.history.length > 24) return undefined;
+  const history: WorldIncidentRecord[] = [];
+  for (const item of v.history as unknown[]) {
+    const r = item as Record<string, unknown> | null;
+    if (!r || typeof r !== 'object' || !count(r.serial, 999_999) || !INCIDENT_FAMILIES.includes(r.family as WorldIncidentFamily)
+      || typeof r.title !== 'string' || r.title.length > 120 || !CITY_DISTRICTS.some(district => district.id === r.district)
+      || !INCIDENT_OUTCOMES.includes(r.outcome as WorldIncidentOutcome) || !Array.isArray(r.deeds) || r.deeds.length > 16
+      || !r.deeds.every(deed => INCIDENT_DEEDS.includes(deed as WorldIncidentDeed)) || !count(r.cash, 1e6) || !count(r.at, 1e9)) return undefined;
+    history.push({ serial: r.serial as number, family: r.family as WorldIncidentFamily, title: r.title, district: r.district as WorldIncidentRecord['district'],
+      outcome: r.outcome as WorldIncidentOutcome, deeds: [...r.deeds] as WorldIncidentDeed[], cash: r.cash as number, at: r.at as number });
+  }
+  return { rng: v.rng as number, serial: v.serial as number, cooldown: v.cooldown as number, recent: [...v.recent] as WorldIncidentFamily[], history,
+    stats: Object.fromEntries(keys.map(key => [key, stats[key] as number])) as unknown as WorldIncidentProgress['stats'] };
+}
 function readCrime(value: unknown, time: number): CrimeProgress | undefined {
   if (value === undefined) return undefined;
   const source = object(value, 'City crime');
@@ -1185,7 +1212,7 @@ export function decodeSave(raw: string, world: WorldDefinition) {
     inspectionCar,crownAccess,crownFleet,highWater,highRide,retaliation,freightTruck,
     mission: missionState, cash: number(cp.cash, 'Cash', 0, 100_000_000, true), health: number(cp.health, 'Health', 0, 100),
     vehicle: playerVehicle, targetVehicle, deliveryVehicle, loadout, safehouse,
-    rewardLedger: [...rewards], sideCompleted, sideJob, sideVehicle, story, storyVehicle, campaign, campaignVehicles, playerPose, peds, companionVehicle, city, cityVehicle, night, crime: readCrime(cp.crime, time), county, combat,
+    rewardLedger: [...rewards], sideCompleted, sideJob, sideVehicle, story, storyVehicle, campaign, campaignVehicles, playerPose, peds, companionVehicle, city, cityVehicle, night, crime: readCrime(cp.crime, time), worldIncidents: readWorldIncidents(cp.worldIncidents), county, combat,
   };
   const st = object(data.stats, 'Statistics');
   const stats: GameState['stats'] = {

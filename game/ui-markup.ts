@@ -54,5 +54,5 @@ export const markup = `
  </section></div>
 </section>
 <div id="modal-backdrop" class="modal-backdrop" hidden>${dialogs}</div>
-<div id="error-screen" class="error-screen" role="alertdialog" aria-modal="true" aria-labelledby="error-title" aria-describedby="error-message" hidden><span class="modal-eyebrow">RISING TIDES: SYNDICATE / ENGINE NOTICE</span><h2 id="error-title">The city couldn’t start.</h2><p id="error-message"></p><button class="primary-button" data-action="reload">TRY AGAIN ${sign('reset')}</button></div>
+<div id="error-screen" class="error-screen" role="alertdialog" aria-modal="true" aria-labelledby="error-title" aria-describedby="error-message" hidden><span class="modal-eyebrow">RISING TIDES: SYNDICATE / ENGINE NOTICE</span><h2 id="error-title">The city couldn’t start.</h2><p id="error-message"></p><button class="primary-button" data-action="reload">TRY AGAIN ${sign('reset')}</button><p><a href="?atlas=1">Explore the visitor atlas</a> · A map you can browse without 3D graphics.</p></div>
 `;

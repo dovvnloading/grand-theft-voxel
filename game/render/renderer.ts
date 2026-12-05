@@ -28,6 +28,7 @@ import { cityUniforms } from './city-surfaces';
 import { Atmosphere } from './atmosphere';
 import { streetLighting } from './street-lighting';
 import { CityLighting, frameSun } from './city-lighting';
+import { PracticalLighting } from './practical-lighting';
 import { HorizonOcclusionPass } from './horizon-occlusion';
 import { climateAt, climateLevel, stormGust, surfaceLevel, windAt, type ClimateFrame } from '../climate';
 import { WeatherTracks } from './weather-tracks';
@@ -45,6 +46,8 @@ import { crimeActor } from '../core/city-crime';
 import { rampageActor } from '../core/rampage';
 import { combatTacticsPose } from '../core/combat-tactics';
 import { crimeAppearance } from './crime-actors';
+import { worldIncidentLook } from './world-incident-actors';
+import { worldIncidentActor, worldIncidentFires } from '../core/world-incidents';
 import { createCrimeProps } from './crime-props';
 import { WeaponEffects } from './weapon-effects';
 import { VehicleLighting, vehicleIgnition } from './vehicle-lighting';
@@ -97,7 +100,7 @@ import { nearestTransitDistance, sampleTransitPose, TRANSIT_RAIL_HEIGHT } from '
 import { TrainFleet } from './trains';
 import { TrafficControlSet } from './traffic-controls';
 
-interface Pose { x: number; z: number; heading: number; altitude?: number }
+interface Pose { x: number; z: number; heading: number; altitude?: number; pitch?: number; roll?: number }
 interface Particle { position: THREE.Vector3; velocity: THREE.Vector3; life: number; maxLife: number; size: number; color: THREE.Color }
 interface EncounterView {
   group: THREE.Group; body: THREE.Group; status: THREE.Group;
@@ -145,6 +148,14 @@ function sightDistance(x: number, z: number, dx: number, dz: number, limit: numb
     closest = Math.min(closest, Math.max(0, projection - Math.sqrt(discriminant)));
   }
   return closest;
+}
+
+/** Shop-fire patches draw with the combat fire voxels; they never enter the simulation's hazard list. */
+function withIncidentFires(state: GameState): GameState {
+  const fires = worldIncidentFires(state);
+  if (!fires.length) return state;
+  return { ...state, combat: { ...state.combat, hazards: [...state.combat.hazards, ...fires.map(fire => ({ id: -1 - fire.seed, weapon: 'extinguisher' as const,
+    kind: 'fire' as const, x: fire.x, z: fire.z, radius: .7 + fire.heat * 1.5, remaining: 5, tickTimer: 0 }))] } };
 }
 
 export class GameRenderer {
@@ -202,7 +213,7 @@ export class GameRenderer {
   private grading: ShaderPass;
   private occlusion: HorizonOcclusionPass;
   private lighting: CityLighting;
-  private streetLamp = new THREE.SpotLight(0xffd096, 0, 24, 1.17, .60, 2);
+  private practicalLighting: PracticalLighting;
   private antialias: ShaderPass;
   private atmosphere: Atmosphere;
   private readonly surfaceUniforms = cityUniforms();
@@ -272,12 +283,10 @@ export class GameRenderer {
     this.sun.shadow.bias = -.00013;
     this.sun.shadow.normalBias = .063;
     this.scene.add(this.sun, this.sun.target);
-    this.streetLamp.castShadow = true;
-    this.streetLamp.shadow.autoUpdate = false;
-    this.streetLamp.shadow.mapSize.set(512, 512);
-    this.streetLamp.shadow.camera.near = .4;
-    this.streetLamp.shadow.bias = -.0004; this.streetLamp.shadow.normalBias = .035;
-    this.scene.add(this.streetLamp, this.streetLamp.target);
+    this.practicalLighting = new PracticalLighting(this.scene);
+    // WebGL 2 guarantees only 16 fragment samplers. Reserve room for the sky,
+    // street atlas, weather and district maps before allocating projected shadows.
+    const limitedTextureUnits = this.renderer.capabilities.maxTextures < 24;
     this.regionalStreets=new RegionalStreets(this.scene,this.surfaceUniforms);
     this.city = createCity(this.scene, this.surfaceUniforms);
     this.atmosphere = new Atmosphere(this.scene, this.sun, this.surfaceUniforms, this.city.trees);
@@ -294,7 +303,7 @@ export class GameRenderer {
     this.industrialProps = createIndustrialSet(this.scene, model => this.lighting.apply(model));
     this.violenceEffects = new ViolenceEffects(this.scene, WORLD);
     this.vehicleEffects = new VehicleEffects(this.scene, WORLD);
-    this.helicopterEffects = new HelicopterEffects(this.scene);
+    this.helicopterEffects = new HelicopterEffects(this.scene, !limitedTextureUnits);
     this.watercraftEffects = new WatercraftEffects(this.scene);
     this.marineWaterfront = createMarineWaterfront(); this.scene.add(this.marineWaterfront);
     this.lighting.apply(this.marineWaterfront);
@@ -312,7 +321,7 @@ export class GameRenderer {
     this.occlusion = new HorizonOcclusionPass(this.camera);
     this.composer.addPass(this.occlusion);
     this.grading = new ShaderPass(streetLighting);
-    for (const key of ['uCloudNoise', 'uCloudOffset', 'uHarborSky', 'uWeatherMap', 'uWeatherBounds', 'uRain', 'uStorm', 'uBlizzard'] as const)
+    for (const key of ['uCloudNoise', 'uCloudOffset', 'uHarborSky', 'uWeatherMap', 'uWeatherBounds', 'uRain', 'uStorm', 'uBlizzard', 'uSnowCover'] as const)
       this.grading.uniforms[key] = this.surfaceUniforms[key];
     this.grading.uniforms.tVisibility.value = this.occlusion.target.texture;
     this.grading.uniforms.uDistrictLight.value = this.surfaceUniforms.uDistrictLight.value;
@@ -327,7 +336,7 @@ export class GameRenderer {
     this.strikeArc = new THREE.Mesh(new THREE.RingGeometry(1.6, 2.15, 24, 1, Math.PI / 2 - .85, 1.7), new THREE.MeshBasicMaterial({ color: COMPANION_MARKER, transparent: true, opacity: .8, side: THREE.DoubleSide, depthWrite: false }));
     this.strikeArc.rotation.x = -Math.PI / 2;
     this.scene.add(this.strikeArc);
-    this.vehicleLighting = new VehicleLighting(this.scene);
+    this.vehicleLighting = new VehicleLighting(this.scene, limitedTextureUnits);
     this.particleMesh = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: .65 }), 180);
     this.particleMesh.setColorAt(0, new THREE.Color(0xffffff));
     this.particleMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
@@ -446,7 +455,8 @@ export class GameRenderer {
     const incident = actor.role === 'incident-hostile' || actor.role === 'incident-local';
     const rare = rareActor(state, actor.id);
     const crime = rare ? undefined : crimeActor(state, actor.id);
-    const crimeLook = crime && crimeAppearance(crime, actor.id);
+    const incidentLook = crime ? undefined : worldIncidentLook(state, actor.id);
+    const crimeLook = crime ? crimeAppearance(crime, actor.id) : incidentLook;
     const hired = rampageActor(state, actor.id);
     const industrial = industrialActor(state, actor.id);
     const cast = rare ?? industrial ?? (incident ? highActor(actor.id) ?? storyActor(actor.id) ?? nightActor(state, actor.id) : undefined);
@@ -458,7 +468,7 @@ export class GameRenderer {
     const outfit = hired ? 'guard' : crimeLook?.variant ?? (industrial ? industrial.behavior === 'local' ? 'worker' : 'guard' : dockWatch || crownGuard ? 'guard' : docker ? 'worker' : patrol && !actor.pursuit?.plainclothes ? 'patrol' : actor.role === 'guard' || actor.role === 'officer' || actor.role === 'worker' ? actor.role : 'civilian');
     const costume = rare ? rareAppearance(rare.event,rare.name) : cast && nightAppearance(state.night.active?.id ?? '',cast.name,actor.role==='incident-local');
     const storyLook = (actor.id.startsWith('story-') || actor.id.startsWith('hw-rider-')) && cast ? storyCostume(cast.name) : undefined;
-    const body = createCharacterMesh(hired?.color ?? crime?.color ?? storyLook?.[0] ?? cast?.color ?? (crownGuard ? 0x3a4450 : docker ? actor.id.endsWith('1') ? 0xaa8152 : 0x568188 : actor.role === 'guard' ? 0x506270 : actor.role === 'officer' ? 0x2b3440 : 0x70887e), outfit, crimeLook?.wardrobe ?? storyLook?.[1] ?? costume?.wardrobe, crimeLook?.skin ?? storyLook?.[2] ?? costume?.skin, undefined, undefined, actor.pursuit?.agency);
+    const body = createCharacterMesh(hired?.color ?? crime?.color ?? incidentLook?.color ?? storyLook?.[0] ?? cast?.color ?? (crownGuard ? 0x3a4450 : docker ? actor.id.endsWith('1') ? 0xaa8152 : 0x568188 : actor.role === 'guard' ? 0x506270 : actor.role === 'officer' ? 0x2b3440 : 0x70887e), outfit, crimeLook?.wardrobe ?? storyLook?.[1] ?? costume?.wardrobe, crimeLook?.skin ?? storyLook?.[2] ?? costume?.skin, undefined, undefined, actor.pursuit?.agency);
     if (rare) dressRareActor(body, rare.event, actor.id);
     group.add(body);
     const color = hired?.color ?? (actor.role === 'officer' ? 0x8fb4e6 : COMPANION_MARKER);
@@ -528,6 +538,8 @@ export class GameRenderer {
       if (rare) updateRareActorEquipment(view.body,state,rare.event);
       if (rare && actor.mode === 'waiting' && actor.health > 0 && actor.stunTimer <= 0)
         poseRareActor(view.body, rare.pose, state.time, this.reducedMotion,rare.event==='M01'?.91:.53);
+      const incidentPose = actor.role === 'incident-local' && actor.health > 0 && !riding ? worldIncidentActor(state, actor.id)?.pose : undefined;
+      if (incidentPose) poseRareActor(view.body, incidentPose, state.time, this.reducedMotion, .34);
       if (actor.id==='story-foreman') {
         const drawn=actor.health>0 && actor.mode!=='retreat' && actor.mode!=='downed';
         const recoil=this.reducedMotion?0:THREE.MathUtils.clamp((actor.attackCooldown-3.24)/.16,0,1);
@@ -614,7 +626,8 @@ export class GameRenderer {
 
   capturePrevious(state: GameState): void {
     this.previous.clear();
-    for (const vehicle of state.vehicles) this.previous.set(vehicle.id, { x: vehicle.x, z: vehicle.z, heading: vehicle.heading, altitude: vehicle.flight?.altitude });
+    for (const vehicle of state.vehicles) this.previous.set(vehicle.id, { x: vehicle.x, z: vehicle.z, heading: vehicle.heading,
+      altitude: vehicle.flight?.altitude, pitch: vehicle.flight?.pitch, roll: vehicle.flight?.roll });
     this.previous.set('player', { x: state.player.x, z: state.player.z, heading: state.player.heading });
   }
 
@@ -629,6 +642,7 @@ export class GameRenderer {
     this.weapons.clear();
     this.tracks.clear();
     this.vehicleLighting.clear();
+    this.practicalLighting.clear();
     this.helicopterEffects.clear();
     this.watercraftEffects.clear();
     this.vehicleSuspension.clear();
@@ -655,10 +669,10 @@ export class GameRenderer {
     this.weapons.configureQuality(quality);
     const high = quality === 'high';
     // Performance mode renders the scene at three-quarter scale (the HUD stays crisp) and drops the
-    // per-pixel extras: sky reflections, the rim light and the moving street-lamp spot.
+    // per-pixel extras: sky reflections, the rim light and moving shadow maps.
+    // Nearby practical lamps and vehicle signals keep casting real light in both modes.
     this.renderer.setPixelRatio(high ? Math.min(devicePixelRatio, 1.75) : Math.min(devicePixelRatio, 1) * .75);
     this.lighting.setReflections(high);
-    this.streetLamp.visible = high;
     this.composer.setPixelRatio(this.renderer.getPixelRatio());
     this.renderer.shadowMap.enabled = quality === 'high';
     this.bloom.enabled = quality === 'high';
@@ -961,7 +975,9 @@ export class GameRenderer {
       }
       mesh.rotation.x = 0; mesh.rotation.z = 0;
       if (applyVehicleWorkshop(mesh, entity)) this.lighting.apply(mesh);
-      if (entity.flight) poseHelicopter(mesh, entity, time, this.reducedFlashes, this.reducedMotion);
+      if (entity.flight) poseHelicopter(mesh, entity, time, this.reducedFlashes, this.reducedMotion, {
+        pitch: THREE.MathUtils.lerp(previous.pitch ?? entity.flight.pitch, entity.flight.pitch, alpha),
+        roll: THREE.MathUtils.lerp(previous.roll ?? entity.flight.roll, entity.flight.roll, alpha) });
       else poseVehicle(mesh, entity, time, this.reducedFlashes, vehicleIgnition(entity), this.reducedMotion);
       if (entity === vehicle && ridingBike) this.updateClothingRider(state, entity, mesh);
       if(entity.id===FRIDAY.lift.id&&state.friday)poseForkCarriage(mesh,state.friday.forks);
@@ -1101,8 +1117,14 @@ export class GameRenderer {
     else if (industrialOperating(state)) this.desiredFocus.set((INDUSTRIAL_CRANE.bounds.minX + INDUSTRIAL_CRANE.bounds.maxX) / 2, 0, (INDUSTRIAL_CRANE.bounds.minZ + INDUSTRIAL_CRANE.bounds.maxZ) / 2);
     else if (railRide) this.desiredFocus.set(railRide.x + Math.sin(railRide.heading) * speed * .22,
       railRide.y + .8, railRide.z - Math.cos(railRide.heading) * speed * .22);
-    else this.desiredFocus.set(pos.x + (vehicle?.vx ?? 0) * .48, displayedAltitude * .70, pos.z + (vehicle?.vz ?? 0) * .48);
-    this.focus.lerp(this.desiredFocus, 1 - Math.exp(-(titleMode ? .7 : this.reducedMotion ? 12 : 4.3) * dt));
+    else {
+      // In a slow hover the camera looks ahead of the nose, so a pedal turn reveals where it points.
+      const nose = !this.reducedMotion && vehicle?.flight && displayedAltitude > 2 ? 6 * (1 - THREE.MathUtils.smoothstep(speed, 0, 14)) : 0;
+      this.desiredFocus.set(pos.x + (vehicle?.vx ?? 0) * .48 + Math.sin(vehicle?.heading ?? 0) * nose, displayedAltitude * .70,
+        pos.z + (vehicle?.vz ?? 0) * .48 - Math.cos(vehicle?.heading ?? 0) * nose);
+    }
+    const flying = !!vehicle?.flight && displayedAltitude > 2;
+    this.focus.lerp(this.desiredFocus, 1 - Math.exp(-(titleMode ? .7 : this.reducedMotion ? 12 : flying ? 3.4 : 4.3) * dt));
     this.viewHeight = damp(this.viewHeight, titleMode ? 180 : industrialOperating(state) ? Math.max(64, this.playViewHeight(state, 0)) : this.playViewHeight(state,speed) + displayedAltitude * .32, 2.6, dt);
     const depth = titleMode ? 96 : railRide || displayedAltitude > 4 ? 78 : this.railAwareCameraDepth(displayedPosition,
       streetCameraDepth(displayedPosition, playableWorld(state,WORLD), this.cameraHeight, this.reducedMotion ? 48 : 78));
@@ -1112,8 +1134,9 @@ export class GameRenderer {
     this.updateCamera(Math.sin(time * 74) * shake);
     this.atmosphere.update(climate, state.time, this.focus, this.viewHeight, this.canvas.height, this.quality === 'low', this.reducedMotion, this.reducedFlashes, titleMode ? undefined : state.player, !titleMode&&!state.city.freeRoam&&regionalMorning(state.regional), !titleMode&&isDecember(state.regional?.finale));
     frameSun(this.sun, this.camera, this.focus, this.surfaceUniforms);
-    this.lightNearestStreetLamp(displayedPosition);
-    this.vehicleLighting.update(state, this.actors, displayedPosition, playableWorld(state,WORLD), dt, this.quality, titleMode);
+    this.practicalLighting.update(this.focus, dt, this.quality, !!state.yard || !!yardFloor);
+    this.vehicleLighting.update(state, this.actors, displayedPosition, playableWorld(state,WORLD), dt, this.quality,
+      titleMode || !!state.yard || !!yardFloor, this.reducedFlashes, this.reducedMotion);
     this.trafficControls.update(playableWorld(state, WORLD), state.time, this.groundViewBounds(), !!state.yard || !!yardFloor || farShore);
     if (railExterior && state.rail) this.trains.update(state.rail, displayedPosition, state.time, alpha,
       { quality: this.quality, reducedMotion: this.reducedMotion, reducedFlashes: this.reducedFlashes });
@@ -1141,7 +1164,7 @@ export class GameRenderer {
     this.violenceEffects.configure({ bloodIntensity: this.bloodIntensity, quality: this.quality,
       reducedMotion: this.reducedMotion, reducedFlashes: this.reducedFlashes });
     this.violenceEffects.root.visible = !titleMode;
-    this.violenceEffects.update(state, dt, view);
+    this.violenceEffects.update(withIncidentFires(state), dt, view);
     this.vehicleEffects.configure({ quality: this.quality, reducedMotion: this.reducedMotion, reducedFlashes: this.reducedFlashes });
     this.vehicleEffects.root.visible = !titleMode;
     const effectState = farShore ? { ...state, vehicles: state.vehicles.filter(entity => !entity.marine) } : state;
@@ -1179,26 +1202,6 @@ export class GameRenderer {
     }
     if (!this.preparedImpacts.has(this.quality)) this.prepareImpactEffects();
     this.composer.render(dt);
-  }
-
-  private lightNearestStreetLamp(position: Vec2): void {
-    let nearest = Infinity, second = Infinity, fixture;
-    const lamp = this.streetLamp;
-    lamp.intensity = 0;
-    if (this.quality !== 'high') return;
-    for (const source of this.city.streetLamps) {
-      const dist2 = (source.x - position.x) ** 2 + (source.z - position.z) ** 2;
-      if (dist2 < nearest) { second = nearest; nearest = dist2; fixture = source; }
-      else if (dist2 < second) second = dist2;
-    }
-    if (!fixture || nearest > 21 * 21) return;
-    const distance = Math.sqrt(nearest);
-    // The baked lights overlap. Fade the additional moving shadow to zero where two fixtures exchange priority.
-    const weight = (1 - THREE.MathUtils.smoothstep(distance, 12, 21)) * THREE.MathUtils.smoothstep(Math.sqrt(second) - distance, 0, 5);
-    lamp.position.set(fixture.x, fixture.height, fixture.z);
-    lamp.target.position.set(fixture.x, .05, fixture.z);
-    lamp.color.setHex(fixture.color); lamp.intensity = 112 * weight;
-    lamp.shadow.needsUpdate = weight > .004;
   }
 
   project(x: number, z: number, y = 0): { x: number; y: number; visible: boolean } {
@@ -1270,6 +1273,7 @@ export class GameRenderer {
     this.yardSet?.dispose();
     this.fridayFreight?.dispose();
     this.vehicleLighting.dispose();
+    this.practicalLighting.dispose();
     this.helicopterEffects.dispose();
     this.watercraftEffects.dispose();
     this.trains.dispose();
@@ -1298,7 +1302,7 @@ export class GameRenderer {
     disposeModel(this.mara);
     if(this.kian)disposeModel(this.kian);
     for (const pass of this.composer.passes) pass.dispose();
-    this.composer.dispose(); this.sun.shadow.dispose(); this.streetLamp.shadow.dispose(); this.lighting.dispose();
+    this.composer.dispose(); this.sun.shadow.dispose(); this.lighting.dispose();
     const geometries = new Set<THREE.BufferGeometry>(), materials = new Set<THREE.Material>();
     this.scene.traverse(obj => { if (obj instanceof THREE.Mesh || obj instanceof THREE.LineSegments) { geometries.add(obj.geometry); (Array.isArray(obj.material) ? obj.material : [obj.material]).forEach(m => materials.add(m)); } });
     geometries.forEach(geometry => geometry.dispose()); materials.forEach(material => material.dispose());

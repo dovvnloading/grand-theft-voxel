@@ -71,6 +71,7 @@ import { clothingAccessReason, type ClothingAction } from './core/clothing';
 import './combat-feedback.css';
 import './cover.css';
 import './counter-print.css';
+import './atlas.css';
 import { WEAPON_STORES, weaponStore } from './weapon-stores';
 import { storeAccessReason, storeRouteReason, type StoreAction } from './core/weapon-stores';
 import { countyOpen } from './bellwether';
@@ -618,6 +619,7 @@ function openClothingStore(id: string): void {
 }
 
 function clearActivityRoutes(): void {
+  ui.atlas.clearRoute();
   ui.workshopWaypoint = false;
   if (state.rail) state.rail.waypoint = null;
   if (!state.industrial.tracked || !trackIndustrial(state, null)) return;
@@ -663,6 +665,7 @@ ui.onAction = (action, value) => {
 };
 function handleAction(action: string, value?: string): void {
   if (action === 'pager' || action.startsWith('pager-')) { pagerAction(action, value); return; }
+  if (action === 'atlas-follow') { if (started && ui.screen === 'map') screen('game'); return; }
   if (action === 'traffic_pay' || action === 'traffic_refuse' || action === 'traffic_surrender') {
     if (!started || ui.screen !== 'game' || arsenal.opened) return;
     performTrafficStopAction(state, action === 'traffic_pay' ? 'pay' : action === 'traffic_refuse' ? 'refuse' : 'surrender', WORLD);
@@ -1063,6 +1066,7 @@ function handleAction(action: string, value?: string): void {
     const offers = industrialOffers(state);
     const id = action === 'industrial-clear' ? null : action === 'industrial-track' ? value ?? null : offers.find(job => !job.repeatable)?.id ?? offers[0]?.id ?? null;
     if (trackIndustrial(state, id)) {
+      ui.atlas.clearRoute();
       if (state.rail) state.rail.waypoint = null;
       ui.routeToHelipad(); ui.locker.waypoint = undefined; ui.storeWaypoint = undefined;
       state.trackHome = false; state.venueWaypoint = null; state.city.trackedContractId = null; state.businesses.trackedId = null;
@@ -1131,6 +1135,7 @@ input.onTune = direction => {
   tuneRadio(stations[(index + direction + stations.length) % stations.length].id);
 };
 input.onZoom = delta => { if (renderer && ui.screen === 'game') renderer.zoom = Math.max(.72, Math.min(1.55, renderer.zoom + delta * .07)); };
+input.onAtlasInput = (x, y, zoom, center, pin) => ui.screen === 'map' && ui.atlas.gamepad(x, y, zoom, center, pin);
 input.onNavigate = direction => {
   const focused = document.activeElement;
   if (arsenal.opened) arsenal.navigate(direction); else ui.navigateMenu(direction);
@@ -1831,6 +1836,22 @@ function handleEvent(event: GameEvent): void {
     if (event.text && labels[event.key]) ui.notify(event.text, labels[event.key], event.key === 'crime_warning' ? 6 : 5);
     return;
   }
+  if (event.key.startsWith('incident_')) {
+    // Doc 53 receipts. The director has captured progress and cash before these.
+    if (event.key === 'incident_started' || event.key === 'incident_resolved') saveCheckpoint();
+    const at = { x: event.x ?? state.player.x, z: event.z ?? state.player.z };
+    if (event.key === 'incident_bark') {
+      if (event.text && !ui.dialogueBusy && !state.recoveryTimer && Math.hypot(at.x - state.player.x, at.z - state.player.z) < 32)
+        ui.queueDialogue([{ speaker: event.speaker ?? 'ON THE STREET', text: event.text }]);
+      return;
+    }
+    if (event.key === 'incident_started') audio.play('alert', 0, at, { strength: .4 });
+    if (event.key === 'incident_arrived') audio.play('pager');
+    const labels: Record<string, string> = { incident_started: 'CITY INCIDENT', incident_arrived: 'CITY SERVICES', incident_deed: 'CITY INCIDENT',
+      incident_job: 'CITY INCIDENT', incident_resolved: 'STREET RECORD' };
+    if (event.text && labels[event.key]) ui.notify(event.text, labels[event.key], 5);
+    return;
+  }
   if (event.key === 'supply_empty' || event.key === 'item_unneeded') ui.notify(event.text ?? '', 'EQUIPMENT', 4);
   let newLeads = '';
   if (['city_completed', 'city_find', 'p00_completed', 'm01_completed', 'm03_completed'].includes(event.key)) {
@@ -2075,7 +2096,7 @@ function cityAudioContext(current: GameState, listener: { x: number; z: number }
     }
     if (car.flight) {
       if (car.flight.rotor > .01) helicopters.push({ id: car.id, x: car.x, z: car.z, altitude: car.flight.altitude,
-        rotor: car.flight.rotor, speed: Math.hypot(car.vx, car.vz), lift: car.flight.verticalSpeed, occupied: car === vehicle });
+        rotor: car.flight.rotor, speed: Math.hypot(car.vx, car.vz), lift: car.flight.verticalSpeed, load: car.flight.load, occupied: car === vehicle });
       continue;
     }
     if (car === vehicle) continue;

@@ -6,6 +6,7 @@ import { HOME } from '../safehouse';
 import { PLACES } from '../people-like-us';
 import { DENNY_DESK, HARBOR_PHONE } from '../content';
 import { climateAt } from '../climate';
+import { worldIncidentJob } from './world-incident-types';
 import { findStreetRoute } from '../navigation';
 import { createActor, damageNpc, walkTo as walkActorTo } from './actors';
 import { applyPlayerDamage, hasCombatStatus, rayActor, traceShot } from './combat';
@@ -40,7 +41,7 @@ const demandFamily = (family: CrimeFamily) => family === 'mugging' || family ===
 const activeScenes = (s: GameState) => s.crime.scenes.filter(scene => scene.phase !== 'resolved');
 /** An involved lead must resolve or get clear before handing control to the other protagonist. */
 export function crimePlayerBusy(s: GameState): boolean {
-  return !!s.crime?.scenes.some(scene => scene.phase !== 'resolved' && (scene.engaged || scene.assisted
+  return !!worldIncidentJob(s.worldIncidents?.scene) || !!s.crime?.scenes.some(scene => scene.phase !== 'resolved' && (scene.engaged || scene.assisted
     || scene.reportTime !== null || scene.playerTarget && scene.discovered));
 }
 const actorFor = (s: GameState, id: string) => s.peds.find(actor => actor.id === id);
@@ -633,7 +634,7 @@ export function stepCityCrime(s: GameState, input: GameInput, dt: number, w: Wor
   const district = districtAt(s.player.x, s.player.z);
   if (district) s.crime.districtPressure[district.id] = Math.max(0, (s.crime.districtPressure[district.id] ?? 30) - .015);
   if (s.crime.cooldown > 0 || s.crime.scenes.length >= CRIME_LIMITS.scenes || s.wanted.phase !== 'clear' ||
-    s.street.scene || s.street.ride || s.street.aid || !district || s.crime.serial >= 999_999) return;
+    s.street.scene || s.street.ride || s.street.aid || !district || s.crime.serial >= 999_999 || !!s.worldIncidents?.scene) return;
   s.crime.cooldown = 4;
   spawnScene(s, w, h, view);
 }

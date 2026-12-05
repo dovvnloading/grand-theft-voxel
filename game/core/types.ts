@@ -55,7 +55,19 @@ export interface VehicleDamageState {
 /** Helicopter skids are measured above the same world-zero as collider heights. */
 export interface HelicopterState {
   altitude: number; previousAltitude: number; verticalSpeed: number;
+  /** Airframe attitude in radians: pitch is nose-down positive, roll is right-bank positive.
+   * Forward acceleration is derived from the actual pitch, so the visible tilt is the thrust. */
   rotor: number; pitch: number; roll: number; grounded: boolean; supportHeight: number;
+  /** Transient flight dynamics; never persisted. */
+  pitchRate?: number; rollRate?: number; yawRate?: number;
+  /** Smoothed lateral assist acceleration (m/s²) used by the hover hold and stabilizer. */
+  lateral?: number;
+  /** Rotor power demand, 0–1, for blade slap, turbine pitch and rotor wash. */
+  load?: number;
+  /** Skid-gear compression in metres (negative is compressed) and its rate. */
+  squash?: number; squashRate?: number;
+  /** The stabilizer is actively braking the aircraft into a hover. */
+  stabilizing?: boolean;
   /** Vertical radar clearance beneath the center; narrow surfaces need not support landing. */
   clearance?: number;
   /** Theft is reported once, and remains claimed across checkpoints. */
@@ -114,6 +126,8 @@ export interface VehicleState extends Vec2 {
   traffic?: import('./traffic-personality').TrafficDriverState;
   /** Parked work lights, independent of the engine and driver. */
   workLights?: boolean;
+  /** The recovery truck this car is hooked to; it trails the truck and skips their pair contact. */
+  towedBy?: string;
   flight?: HelicopterState;
   marine?: MarineState;
   /** Per-seat response occupants; deliberately excluded from VehicleSnapshot. */
@@ -301,6 +315,7 @@ export interface Objective {
   business?: import('../business-types').BusinessId;
   mission?: 'M11' | import('../high-water').HighMission | import('../regions/chapter').RegionalMission | import('../regions/act-v').ActMission | import('../regions/act-vi').StormMission | import('../regions/finale').FinaleMission;
   crime?: number;
+  incident?: number;
   title: string; detail: string; target: Vec2 | null; label: string; progress: number;
   county?: 'pass' | 'coach' | 'waybill' | 'survey' | 'work';
 }
@@ -373,6 +388,7 @@ export interface Checkpoint {
   night?: NightProgress;
   /** Settled city incidents only; their transient cast is rebuilt between visits. */
   crime?: import('./crime-types').CrimeProgress;
+  worldIncidents?: import('./world-incident-types').WorldIncidentProgress;
   story?: import('../people-like-us').StoryProgress;
   storyVehicle?: VehicleSnapshot;
   county?: import('./bellwether').CountyRecord;
@@ -427,6 +443,8 @@ export interface GameState {
   heist: import('../heist-types').HeistState;
   trackHome?: boolean;
   mission: MissionState; campaign: CampaignState; city: CityState; night: NightState; sideJob: SideJobState; events: GameEvent[]; eventSerial: number;
+  /** Doc 53. Optional so authored fixtures need not carry it. */
+  worldIncidents?: import('./world-incident-types').WorldIncidentState;
   businesses: import('../business-types').BusinessState;
   peds: NpcState[]; foot: FootState; arsenal: ArsenalState;
   story: import('../people-like-us').StoryProgress;

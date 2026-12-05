@@ -16,6 +16,8 @@ import { createHelicopterMesh, poseHelicopter } from './helicopters';
 import { createWatercraftMesh, poseWatercraft } from './watercraft';
 import type { HelicopterState, MarineState, PoliceCrewState } from '../core/types';
 import { vehicleLampStrength } from '../core/vehicle-damage';
+import { applyVehicleFinish, bakeVehicleFinish } from './vehicle-reflections';
+import { BEACON_LENS_INTENSITY, vehicleBeaconPulse } from './vehicle-light-signals';
 import { createLampDamageVisuals, createWheelDamageVisuals, poseLampDamage, poseWheelDamage, ribbedVehicleLens,
   VEHICLE_SURFACE, type LampDamageVisuals, type WheelDamageVisuals, type VisibleVehicleDamage } from './vehicle-damage-visuals';
 
@@ -205,9 +207,10 @@ export function poseVehicle(model: THREE.Group, state: VehiclePoseState, time: n
     rig.marker.emissiveIntensity = ignition && health > 0 ? 1.4 : 0;
     rig.marker.color.setHex(state.damage?.exploded ? 0x272820 : 0xf1b341);
   }
-  for (const [lamp, phase] of [[rig.red, 0], [rig.blue, Math.PI]] as const) {
+  for (const [lamp, side] of [[rig.red, -1], [rig.blue, 1]] as const) {
     if (lamp) {
-      lamp.emissiveIntensity = health <= 0 || !ignition ? 0 : state.siren || state.beacons ? (reducedFlashes || Math.sin(time * 9 + phase) > 0 ? 5 : .4) : .5;
+      lamp.emissiveIntensity = health <= 0 || !ignition || state.damage?.exploded ? 0 : state.siren || state.beacons
+        ? BEACON_LENS_INTENSITY * vehicleBeaconPulse(time, side, reducedFlashes) : .5;
       if (state.damage?.exploded) lamp.color.setHex(0x252626); else lamp.color.copy(lamp.emissive);
     }
   }
@@ -1022,8 +1025,11 @@ function bakeModel(group: THREE.Group, preserve: Set<string> = new Set(), pivots
       const colors = new Float32Array(geometry.attributes.position.count * 3);
       for (let i = 0; i < colors.length; i += 3) { colors[i] = material.color.r; colors[i + 1] = material.color.g; colors[i + 2] = material.color.b; }
       geometry.setAttribute('color', new THREE.BufferAttribute(colors, 3)); neutral.push(geometry);
-      if (vehicleSurfaces) geometry.setAttribute('vehicleSurface', new THREE.Uint8BufferAttribute(
-        new Uint8Array(geometry.attributes.position.count).fill(object.userData.vehicleSurface ?? VEHICLE_SURFACE.body), 1));
+      if (vehicleSurfaces) {
+        geometry.setAttribute('vehicleSurface', new THREE.Uint8BufferAttribute(
+          new Uint8Array(geometry.attributes.position.count).fill(object.userData.vehicleSurface ?? VEHICLE_SURFACE.body), 1));
+        bakeVehicleFinish(geometry, material);
+      }
       if (pivots.length) {
         let parent: THREE.Object3D | null = object.parent;
         while (parent && !jointIndices.has(parent)) parent = parent.parent;
@@ -1046,6 +1052,7 @@ function bakeModel(group: THREE.Group, preserve: Set<string> = new Set(), pivots
     const merged = mergeGeometries(neutral, false)!;
     neutral.forEach(geometry => geometry.dispose());
     const material = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.65, metalness: 0.18, flatShading });
+    if (vehicleSurfaces) applyVehicleFinish(material);
     let mesh: THREE.Mesh;
     if (pivots.length) {
       const root = new THREE.Bone(); root.name = 'body-root'; bones.push(root);
@@ -1146,6 +1153,7 @@ export function createVehicleMesh(kind: VehicleMeshKind, color?: number, modelId
   const solid = (hex: number) => new THREE.MeshStandardMaterial({ color: hex, roughness: .6 });
   const finish = street ? pick(STREET_FINISHES) : STREET_FINISHES[0];
   const paint = new THREE.MeshStandardMaterial({ color: color ?? spec.color, metalness: .32, roughness: .4 });
+  paint.userData.vehiclePaint = true;
   // Two cars from one palette entry still differ slightly, as real paint and fading do.
   if (street) {
     // Consume both draws even after respraying, so every later trim/accessory choice stays identical.
@@ -1153,6 +1161,7 @@ export function createVehicleMesh(kind: VehicleMeshKind, color?: number, modelId
     if (!exactPaint) paint.color.offsetHSL(0, saturation, lightness);
   }
   const darker = paint.clone(); darker.color.multiplyScalar(.68); darker.roughness = .55;
+  darker.userData.vehiclePaint = false;
   const accent = new THREE.MeshStandardMaterial({ color: visual.accent, metalness: .2, roughness: .6 });
   const rimStyle = street ? pick(['steel', 'steel', 'chrome', 'black', 'body'] as const) : 'steel';
   const rim = rimStyle === 'chrome' ? solid(0xd4d7d9) : rimStyle === 'black' ? solid(0x26282b) : rimStyle === 'body' ? paint : trim;
@@ -1857,6 +1866,11 @@ export function createVehicleMesh(kind: VehicleMeshKind, color?: number, modelId
   const wheelOrigins = wheels.map(wheel => wheel.position.clone());
   const wheelDamage = createWheelDamageVisuals(body.geometry, wheels, wheelOrigins, wheelRadii, l, visual.axles, twoWheels);
   const brakeMesh = g.getObjectByName('brake-light') as THREE.Mesh<THREE.BufferGeometry, THREE.MeshStandardMaterial>;
+  brakeMesh.geometry.computeBoundingBox();
+  const rearLensBounds = brakeMesh.geometry.boundingBox!;
+  // Rear lenses share a baked draw. Preserve their actual anchor for the pooled rear projector.
+  g.userData.rearLampPosition = new THREE.Vector3((rearLensBounds.min.x + rearLensBounds.max.x) * .5,
+    (rearLensBounds.min.y + rearLensBounds.max.y) * .5, rearLensBounds.max.z + .09);
   const lensDamage = [...headlights.map(mesh => createLampDamageVisuals(mesh, true)), createLampDamageVisuals(brakeMesh, false)];
   poseWheelDamage(wheelDamage, undefined, 0, 0, 0);
   g.userData.vehicleRig = { wheels, wheelRadii, wheelOrigins, wheelDamage, lensDamage, chassis, suspensionInverse: new THREE.Quaternion(), rider, policeCrew, forkCarriage, headerReel, headerAuger, brake: lampMaterial('brake-light')!, marker: lampMaterial('side-marker'), red: lampMaterial('siren-red'), blue: lampMaterial('siren-blue'),

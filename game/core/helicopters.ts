@@ -14,10 +14,30 @@ export const HELICOPTER_ROTOR_HEIGHT = 3.54;
 const ROTOR_FORWARD_OFFSET = 1.47;
 const AIR_RESPONSE_DELAY = 18;
 const AIR_BACKUP_INTERVAL = 25;
+/** Full forward cyclic tilts the nose down about 17 degrees; full aft cyclic flares it up about 14. */
+export const HELICOPTER_MAX_PITCH = .29;
+export const HELICOPTER_MAX_FLARE = .25;
+/** Bank limit for coordinated turns and lateral corrections, about 29 degrees. */
+export const HELICOPTER_MAX_BANK = .5;
+const ATTITUDE_FREQUENCY = 7.5;
+const ATTITUDE_DAMPING = .8;
+const CLIMB_RATE = 9;
+const DESCENT_RATE = 7.5;
+/** Shift's hover brake: the velocity gain of the automatic flare. */
+const HOVER_BRAKE = 2.4;
+/** Aft cyclic stops adding rearward speed here. */
+const REVERSE_LIMIT = 13;
 const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v));
 const distance = (a: Vec2, b: Vec2) => Math.hypot(a.x - b.x, a.z - b.z);
 const angle = (v: number) => Math.atan2(Math.sin(v), Math.cos(v));
 const damp = (a: number, b: number, rate: number, dt: number) => b + (a - b) * Math.exp(-rate * dt);
+const smoothstep = (low: number, high: number, v: number) => { const t = clamp((v - low) / (high - low), 0, 1); return t * t * (3 - 2 * t); };
+/** A stable per-airframe phase, so damage wander differs between aircraft but stays deterministic. */
+function airframeSeed(id: string): number {
+  let hash = 2166136261;
+  for (let i = 0; i < id.length; i++) hash = Math.imul(hash ^ id.charCodeAt(i), 16777619);
+  return (hash >>> 0) / 0x100000000 * Math.PI * 2;
+}
 
 export function isHelicopter(car: Pick<VehicleState, 'kind' | 'modelId'> | undefined): boolean {
   return !!car && resolveVehicleModel(car).visual.body === 'helicopter';
@@ -28,6 +48,7 @@ export function isAirborne(car: Pick<VehicleState, 'flight'> | undefined): boole
 export function ensureHelicopter(car: VehicleState): HelicopterState {
   return car.flight ??= {
     altitude: 0, previousAltitude: 0, verticalSpeed: 0, rotor: 0, pitch: 0, roll: 0,
+    pitchRate: 0, rollRate: 0, yawRate: 0, lateral: 0, load: 0, squash: 0, squashRate: 0, stabilizing: false,
     grounded: true, supportHeight: 0, claimed: false,
     sightTimer: 0, fireTimer: 5, burstRemaining: 0, burstTimer: 0, orbit: 0, retiring: false,
   };
@@ -135,7 +156,17 @@ function surfaceHeights(car: VehicleState, world: WorldDefinition, fromAltitude:
   return { support, surface };
 }
 
-/** Collective holds altitude when released. Hover brake arrests drift; yaw works at a standstill. */
+/**
+ * Arcade flight with a physical spine.
+ * - Cyclic (W/S) commands an attitude. The airframe springs toward it, and forward
+ *   acceleration comes from the pitch it actually holds, so the visible tilt is the thrust.
+ * - At speed the tail fin and rotor carve: sideslip becomes airspeed instead of a sideways
+ *   slide, and the airframe banks with airspeed times turn rate.
+ * - In a hover the pedals (A/D) turn in place. With the cyclic released, the aircraft trims
+ *   level and holds its position over the ground. Shift flares and brakes into a steady hover.
+ * - Collective (Space/C) has inertia, holds altitude when released, and cushions the last
+ *   metres above any landing surface.
+ */
 export function stepHelicopter(state: GameState, car: VehicleState, input: GameInput, dt: number,
   world: WorldDefinition, hooks: HelicopterHooks): void {
   const h = ensureHelicopter(car), spec = resolveVehicleModel(car).spec;
@@ -144,50 +175,151 @@ export function stepHelicopter(state: GameState, car: VehicleState, input: GameI
   car.previous = { x: car.x, z: car.z, heading: car.heading };
   h.previousAltitude = h.altitude;
   car.damageCooldown = Math.max(0, car.damageCooldown - dt);
+  let pitchRate = h.pitchRate ?? 0, rollRate = h.rollRate ?? 0, yawRate = h.yawRate ?? 0, lateral = h.lateral ?? 0;
+  let squash = h.squash ?? 0, squashRate = h.squashRate ?? 0;
   const running = !!car.driver && car.health > 0 && !car.damage?.exploded;
   h.rotor = damp(h.rotor, running ? 1 : 0, running ? 1.45 : .7, dt);
   if (h.rotor < .001) h.rotor = 0;
   const ready = running && h.rotor > .75;
-  const lift = ready ? clamp(input.lift ?? 0, -1, 1) : 0;
-  const pitch = ready ? clamp(input.throttle, -1, 1) : 0;
-  const yaw = ready ? clamp(input.steer, -1, 1) : 0;
-  const oldVerticalSpeed = h.verticalSpeed;
+  // Climb authority builds over the last few percent of spool-up, so the first lift is gentle.
+  const authority = ready ? .35 + .65 * smoothstep(.75, .93, h.rotor) : 0;
+  const collective = ready ? clamp(input.lift ?? 0, -1, 1) : 0;
+  const cyclic = ready ? clamp(input.throttle, -1, 1) : 0;
+  const pedal = ready ? clamp(input.steer, -1, 1) : 0;
+  const stabilize = ready && !!input.handbrake && !h.grounded;
+  const falling = !ready && !h.grounded;
+  const seed = airframeSeed(car.id), wounded = running && car.health < 40 ? 1 - car.health / 40 : 0;
+
+  // Collective: vertical speed eases toward the commanded rate and settles into altitude hold.
+  const wasGrounded = h.grounded, oldVerticalSpeed = h.verticalSpeed;
   h.supportHeight = surfaceHeights(car, world, h.altitude).support;
   const clearance = h.altitude - h.supportHeight;
-  let desiredVertical = lift * (lift >= 0 ? 9 : 7);
-  if (desiredVertical > 0) desiredVertical *= condition.acceleration;
-  if (lift < 0 && clearance < 8 && running) desiredVertical = Math.max(desiredVertical, -2.4 - clearance * .22);
+  let desiredVertical = collective >= 0 ? collective * CLIMB_RATE * condition.acceleration * authority : collective * DESCENT_RATE;
+  // Ground cushion: descent slows over the last dozen metres to a firm, survivable touchdown.
+  if (desiredVertical < 0 && clearance < 12 && running) desiredVertical = Math.max(desiredVertical, -(1.9 + clearance * .48));
   if (h.altitude > FLIGHT_CEILING - 8 && desiredVertical > 0) desiredVertical *= clamp((FLIGHT_CEILING - h.altitude) / 8, 0, 1);
-  if (ready) h.verticalSpeed = damp(h.verticalSpeed, desiredVertical, 3.5, dt);
-  else if (!h.grounded) h.verticalSpeed = Math.max(-19, h.verticalSpeed - 9.5 * dt);
+  if (ready) h.verticalSpeed = damp(h.verticalSpeed, desiredVertical, collective !== 0 ? 2.9 : 4.4, dt);
+  // A spinning-down rotor still cushions a powerless descent a little.
+  else if (!h.grounded) h.verticalSpeed = Math.max(-(19 - h.rotor * 8), h.verticalSpeed - 9.5 * (1 - h.rotor * .45) * dt);
   else h.verticalSpeed = 0;
   h.altitude = clamp(h.altitude + h.verticalSpeed * dt, 0, FLIGHT_CEILING);
   h.grounded = h.altitude <= h.supportHeight + .015 && h.verticalSpeed <= 0;
   if (h.grounded) {
     const impact = Math.max(-oldVerticalSpeed, -h.verticalSpeed);
     h.altitude = h.supportHeight; h.verticalSpeed = 0;
+    if (!wasGrounded) squashRate -= Math.min(impact, 9) * .9;
     if (impact > 4.8) hooks.collision(car, impact * 2.6, -car.vx, -car.vz);
     if (car.health <= 0 && h.previousAltitude > h.altitude + .02) hooks.crash(car);
     else if (h.previousAltitude > h.altitude + .02 && impact > 1.4)
       hooks.emit('vehicle', 'helicopter_landed', { ref: car.id, x: car.x, z: car.z, y: h.altitude, value: impact });
   }
-  car.steering = damp(car.steering, yaw, 5, dt);
-  car.heading = angle(car.heading + car.steering * spec.turnRate * dt * (h.grounded ? .45 : 1));
-  const fx = Math.sin(car.heading), fz = -Math.cos(car.heading);
-  const forwardSpeed = car.vx * fx + car.vz * fz;
-  // Reverse input brakes existing momentum. It must not instantly replace the
-  // aircraft's forward speed with the lower reverse-flight limit.
-  const reverseLimited = pitch < 0 && forwardSpeed <= -spec.reverseSpeed;
-  const thrust = !h.grounded && ready && !reverseLimited ? pitch * spec.acceleration * condition.acceleration * (.55 + Math.min(1, car.health / 65) * .45) : 0;
-  car.vx += fx * thrust * dt; car.vz += fz * thrust * dt;
-  const drag = h.grounded ? 8 : input.handbrake ? 3.6 : .26;
-  car.vx *= Math.exp(-drag * dt); car.vz *= Math.exp(-drag * dt);
-  const speed = Math.hypot(car.vx, car.vz), cap = spec.topSpeed;
-  if (speed > cap) { car.vx *= cap / speed; car.vz *= cap / speed; }
+  // The skid gear is a lightly damped spring: a touchdown settles with a short, readable bounce.
+  squashRate += (-196 * squash - 11 * squashRate) * dt;
+  squash = clamp(squash + squashRate * dt, -.3, .08);
+
+  // Pedals: yaw rate has inertia. Turns are quick in a hover and widen with airspeed.
+  const headingX = Math.sin(car.heading), headingZ = -Math.cos(car.heading);
+  const forward0 = car.vx * headingX + car.vz * headingZ, side0 = car.vx * -headingZ + car.vz * headingX;
+  car.steering = damp(car.steering, pedal, pedal === 0 ? 14 : 9, dt);
+  const cruise = smoothstep(10, 42, forward0);
+  let targetYaw = car.steering * spec.turnRate * (1.5 - .72 * cruise);
+  if (h.grounded) targetYaw *= .4;
+  // The tail fin weathervanes the nose into the relative wind once there is airflow over it.
+  else if (forward0 > 0) targetYaw += Math.atan2(side0, Math.max(4, forward0)) * 1.1 * smoothstep(6, 20, forward0);
+  if (falling && car.health <= 0) targetYaw = (yawRate >= 0 ? 1 : -1) * 2.7; // Tail rotor lost: the airframe spins.
+  else if (wounded && !h.grounded) targetYaw += Math.sin(state.time * 1.9 + seed) * .32 * wounded;
+  yawRate = damp(yawRate, targetYaw, h.grounded ? 9 : falling ? 1.2 : pedal !== 0 ? 6.5 : 7.5, dt);
+  car.heading = angle(car.heading + yawRate * dt);
+
+  // Body axes after the yaw. Rotating the nose under existing momentum is what creates sideslip.
+  const fx = Math.sin(car.heading), fz = -Math.cos(car.heading), rx = -fz, rz = fx;
+  let forward = car.vx * fx + car.vz * fz, side = car.vx * rx + car.vz * rz;
+  const speed = Math.hypot(forward, side);
+  const thrust = spec.acceleration * condition.acceleration * (.55 + Math.min(1, car.health / 65) * .45);
+  // A flare loads the disc harder than a dive: braking is stronger than acceleration.
+  const flareThrust = thrust * 1.15, topSpeed = spec.topSpeed * condition.topSpeed;
+  const airborne = ready && !h.grounded;
+  const command = (acceleration: number) => acceleration / (acceleration >= 0 ? thrust : flareThrust);
+
+  // Cyclic: command an attitude (+1 is full nose-down, -1 a full flare).
+  let pitchCommand = 0, sideWant = 0;
+  if (airborne) {
+    if (stabilize) {
+      pitchCommand = command(-forward * HOVER_BRAKE);
+      sideWant = -side * HOVER_BRAKE;
+    } else {
+      if (cyclic > 0) pitchCommand = cyclic;
+      // Aft cyclic flares against forward speed, then backs up to the reverse limit.
+      else if (cyclic < 0) pitchCommand = cyclic * (forward > 0 ? 1 : clamp((forward + REVERSE_LIMIT) / 5, 0, 1));
+      // Released cyclic trims level: a gentle coast at speed, a position hold near a hover.
+      else pitchCommand = command(-forward * (.11 + .79 * (1 - smoothstep(5, 16, speed))));
+      sideWant = -side * 1.1 * (1 - smoothstep(6, 18, speed));
+    }
+  }
+  pitchCommand = clamp(pitchCommand, -1, 1);
+  lateral = damp(lateral, airborne ? clamp(sideWant, -thrust * .8, thrust * .8) : 0, 6, dt);
+  let targetPitch = 0, targetRoll = 0;
+  if (airborne) {
+    targetPitch = pitchCommand >= 0 ? pitchCommand * HELICOPTER_MAX_PITCH : pitchCommand * HELICOPTER_MAX_FLARE;
+    // Coordinated bank follows airspeed times turn rate; lateral corrections lean the disc too.
+    targetRoll = clamp(Math.max(0, forward) * yawRate / 38, -1, 1) * HELICOPTER_MAX_BANK
+      + lateral / thrust * HELICOPTER_MAX_BANK * .8 + yawRate * .035 * (1 - cruise);
+    targetRoll = clamp(targetRoll, -HELICOPTER_MAX_BANK * 1.1, HELICOPTER_MAX_BANK * 1.1);
+    if (wounded) {
+      targetPitch += Math.sin(state.time * 2.3 + seed) * .05 * wounded;
+      targetRoll += Math.sin(state.time * 3.1 + seed * 1.7) * .08 * wounded;
+    }
+  } else if (falling) {
+    targetPitch = .16 + Math.sin(state.time * 2.1 + seed) * .1;
+    targetRoll = Math.sin(state.time * 1.4 + seed) * .34;
+  }
+  // Attitude is a slightly underdamped spring: weight and a settle, without wobble.
+  const frequency = h.grounded ? 12 : ATTITUDE_FREQUENCY, dampingRatio = h.grounded ? 1 : ATTITUDE_DAMPING;
+  pitchRate += (frequency * frequency * (targetPitch - h.pitch) - 2 * dampingRatio * frequency * pitchRate) * dt;
+  rollRate += (frequency * frequency * (targetRoll - h.roll) - 2 * dampingRatio * frequency * rollRate) * dt;
+  h.pitch = clamp(h.pitch + pitchRate * dt, -.6, .6);
+  h.roll = clamp(h.roll + rollRate * dt, -.7, .7);
+
+  const tilt = clamp(h.pitch >= 0 ? h.pitch / HELICOPTER_MAX_PITCH : h.pitch / HELICOPTER_MAX_FLARE, -1.15, 1.15);
+  if (airborne) {
+    // Near top speed the rotor runs out of thrust margin.
+    const margin = Math.max(0, 1 - .65 * (Math.max(0, forward) / topSpeed) ** 2);
+    forward += (tilt >= 0 ? thrust * tilt * margin : flareThrust * tilt) * dt;
+    side += lateral * dt;
+  }
+  if (h.grounded) {
+    const friction = Math.exp(-8 * dt); forward *= friction; side *= friction;
+  } else {
+    // Parasite drag rises with airspeed.
+    forward *= Math.exp(-(.06 + .000625 * Math.abs(forward)) * dt);
+    // The fuselage side is draggy, and at speed the tail and rotor carve:
+    // sideslip is converted into airspeed instead of scrubbing the aircraft sideways.
+    const carve = ready ? smoothstep(4, 18, forward) : 0;
+    const settled = side * Math.exp(-(.55 + carve * 3.6) * dt);
+    if (carve > 0) forward = Math.sqrt(forward * forward + (side * side - settled * settled) * .85 * carve);
+    side = settled;
+  }
+  car.vx = fx * forward + rx * side; car.vz = fz * forward + rz * side;
+  const cap = spec.topSpeed * 1.08, total = Math.hypot(car.vx, car.vz);
+  if (total > cap) { car.vx *= cap / total; car.vz *= cap / total; }
   car.x += car.vx * dt; car.z += car.vz * dt;
+  const beforeX = car.vx, beforeZ = car.vz;
   resolveHelicopterWorld(car, world, hooks);
-  h.pitch = damp(h.pitch, h.grounded ? 0 : pitch * .18 + (input.handbrake ? -.035 : 0), 4.5, dt);
-  h.roll = damp(h.roll, h.grounded ? 0 : -car.steering * clamp(Math.hypot(car.vx, car.vz) / 35, .15, 1) * .25, 4, dt);
+  // A strike jolts the airframe away from whatever it hit.
+  const joltX = car.vx - beforeX, joltZ = car.vz - beforeZ;
+  if (joltX || joltZ) {
+    pitchRate = clamp(pitchRate + (joltX * fx + joltZ * fz) * .07, -1.6, 1.6);
+    rollRate = clamp(rollRate + (joltX * rx + joltZ * rz) * .07, -1.6, 1.6);
+  }
+
+  // Rotor power demand drives blade slap, turbine pitch and rotor wash.
+  const demand = airborne ? clamp(.4 + collective * .3 + Math.max(0, h.verticalSpeed) / CLIMB_RATE * .1
+    + Math.abs(tilt) * .18 + Math.max(0, -tilt) * .14 + Math.abs(h.roll) / HELICOPTER_MAX_BANK * .16 + speed / topSpeed * .1, 0, 1)
+    : ready ? .2 : running ? .1 : 0;
+  h.load = damp(h.load ?? 0, demand, 3.5, dt);
+  h.pitchRate = pitchRate; h.rollRate = rollRate; h.yawRate = yawRate; h.lateral = lateral;
+  h.squash = squash; h.squashRate = squashRate;
+  h.stabilizing = stabilize && speed > .6;
   car.speed = Math.hypot(car.vx, car.vz); car.brakeLight = false;
 }
 
@@ -278,9 +410,12 @@ function airInput(state: GameState, car: VehicleState, dt: number, world: WorldD
   const climbingClear = h.altitude >= desiredHeight - 10;
   const desiredSpeed = Math.min(climbingClear ? 39 : 7, range * .85) * headingFactor;
   const forward = car.vx * Math.sin(car.heading) - car.vz * Math.cos(car.heading);
-  return { throttle: forward < desiredSpeed ? .9 * headingFactor : 0, steer: clamp(difference * 1.7, -1, 1),
+  // Proportional cyclic: an on/off throttle makes an attitude-driven airframe pump its nose.
+  return { throttle: clamp((desiredSpeed - forward) * .14, -.8, .9), steer: clamp(difference * 1.7, -1, 1),
     lift: clamp((desiredHeight - h.altitude) * .2, -1, 1), brake: 0,
-    handbrake: range < 13 || Math.abs(difference) > 1.2 || forward > desiredSpeed + 4,
+    // Close in, the proportional cyclic already eases onto the orbit point; a binary
+    // hover brake there made the airframe rock between flare and dive.
+    handbrake: Math.abs(difference) > 1.2,
     moveX: 0, moveZ: 0, sprint: false, interact: false };
 }
 

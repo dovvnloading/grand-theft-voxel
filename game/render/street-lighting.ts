@@ -1,8 +1,9 @@
 import * as THREE from 'three';
 import { sampleDistrictIrradiance } from './district-irradiance';
 import { sampleWeatherMap } from './weather-map';
-import { roadWater, weatherNoise } from './weather-surfaces';
+import { roadWater, stormRunoff, weatherNoise } from './weather-surfaces';
 import { LAND_EXTENT } from '../county-land';
+import { MARINE_WATER_LEVEL } from '../marine-world';
 
 /** Depth and color both come from the opaque city render. Postprocessing never renders a second city. */
 export const streetLighting = {
@@ -14,7 +15,7 @@ export const streetLighting = {
     uDistrictLight: { value: null }, uDistrictBounds: { value: new THREE.Vector4() },
     toEye: { value: new THREE.Vector3() }, airDensity: { value: 0 },
     uCloudNoise: { value: null }, uCloudOffset: { value: new THREE.Vector2() }, uHarborSky: { value: new THREE.Color() },
-    uWeatherMap: { value: null }, uWeatherBounds: { value: new THREE.Vector4() }, uRain: { value: 0 },
+    uWeatherMap: { value: null }, uWeatherBounds: { value: new THREE.Vector4() }, uRain: { value: 0 }, uSnowCover: { value: 0 },
     uStorm: { value: 0 }, uBlizzard: { value: 0 }, weatherGust: { value: 0 }, stormFocus: { value: new THREE.Vector3() },
     reflectedStep: { value: new THREE.Vector3() }, depthSpan: { value: 600 },
     wet: { value: 0 }, time: { value: 0 }, grain: { value: .004 },
@@ -24,12 +25,13 @@ export const streetLighting = {
     uniform mat4 clipToWorld; uniform vec3 reflectedStep; uniform vec2 pixel,viewSize; uniform float occlusionStrength;
     uniform float depthSpan,wet,time,grain; uniform bool detailed;
     uniform vec3 toEye; uniform float airDensity;
-    uniform sampler2D uCloudNoise; uniform vec2 uCloudOffset; uniform vec3 uHarborSky; uniform float uRain;
+    uniform sampler2D uCloudNoise; uniform vec2 uCloudOffset; uniform vec3 uHarborSky; uniform float uRain,uSnowCover;
     uniform float uStorm,uBlizzard,weatherGust; uniform vec3 stormFocus;
     ${sampleDistrictIrradiance}
     ${sampleWeatherMap}
     ${weatherNoise}
     ${roadWater}
+    ${stormRunoff}
 
     float visibility(float z,vec2 slope){
       vec2 size=vec2(textureSize(tVisibility,0)), lattice=vUv*size-.5, f=fract(lattice);
@@ -53,27 +55,50 @@ export const streetLighting = {
       vec4 k=fract(sin(dot(i,vec2(37.17,97.13))+vec4(0.,37.17,97.13,134.30))*17381.7);
       return mix(mix(k.x,k.y,f.x),mix(k.z,k.w,f.x),f.y);
     }
+    vec3 reflectionTap(vec2 uv,float surfaceDepth,float tolerance,inout float weight){
+      float gap=abs(textureLod(tDepth,uv,0.).x-surfaceDepth)*depthSpan;
+      weight*=1.-smoothstep(tolerance,tolerance*2.,gap);
+      return textureLod(tDiffuse,uv,0.).rgb*weight;
+    }
     vec3 reflection(vec3 start,vec2 ground,float finish){
       // March in UV/depth space. An orthographic projection has a constant step per world metre.
       // Scene color/depth have no mipmaps; explicit LOD stays defined after ray-dependent exits.
-      float lo=.25; vec3 stepRay=reflectedStep;
+      vec3 stepRay=reflectedStep;
       vec2 ripple=vec2(filmGrain(ground*vec2(1.2,3.5)+time*.31),filmGrain(ground*.73+27.5-time*.67))-.5;
       stepRay.xy+=ripple*pixel*(.14+.46*finish+uRain*.75);
-      for(int i=0;i<11;i++){
-        float hi=lo+1.+float(i)*.43; vec3 ray=start+stepRay*hi;
+      float lo=max(.16,length(pixel)*.60/max(.00001,length(stepRay.xy)));
+      // Short initial steps resolve a lightbar and a bumper within the first few metres.
+      // The fixed budget still reaches the opposite side of the street without a second scene draw.
+      for(int i=0;i<20;i++){
+        float hi=lo+.32+float(i)*.13; vec3 ray=start+stepRay*hi;
         if(any(lessThan(ray.xy,vec2(.002))) || any(greaterThan(ray.xy,vec2(.998)))) break;
-        if(ray.z>textureLod(tDepth,ray.xy,0.).x+.075/depthSpan){
-          for(int j=0;j<3;j++){
+        if(ray.z>textureLod(tDepth,ray.xy,0.).x+.035/depthSpan){
+          for(int j=0;j<5;j++){
             float mid=(lo+hi)*.5; vec3 probe=start+mid*stepRay;
             if(probe.z>textureLod(tDepth,probe.xy,0.).x) hi=mid; else lo=mid;
           }
-          vec2 uv=(start+hi*stepRay).xy;
-          vec2 blur=pixel*(1.1+hi*.26)*(1.+finish)*vec2(.93,1.45);
-          vec3 light=textureLod(tDiffuse,uv,0.).rgb*.28;
-          light+=(textureLod(tDiffuse,uv+blur*vec2(.91,.34),0.).rgb+textureLod(tDiffuse,uv-blur*vec2(.91,.34),0.).rgb)*.17;
-          light+=(textureLod(tDiffuse,uv+blur*vec2(-.36,1.12),0.).rgb+textureLod(tDiffuse,uv-blur*vec2(-.36,1.12),0.).rgb)*.19;
-          vec2 edge=smoothstep(vec2(0.),vec2(.045),min(uv,1.-uv));
-          return min(light,vec3(2.8))*edge.x*edge.y*(1.-smoothstep(7.,34.,hi));
+          vec3 hit=start+hi*stepRay; vec2 uv=hit.xy;
+          float surfaceDepth=textureLod(tDepth,uv,0.).x;
+          float thickness=.16+hi*.018+length(pixel*viewSize)*.65;
+          float gap=max(0.,(hit.z-surfaceDepth)*depthSpan);
+          // A silhouette crossing is not necessarily a reflection hit. Reject rays which
+          // jump behind an unrelated foreground roof instead of smearing it across the road.
+          float confidence=1.-smoothstep(thickness*.35,thickness,gap);
+          if(confidence<=0.) return vec3(0.);
+          vec2 blur=pixel*(.38+hi*.065+finish*(1.15+hi*.16))*vec2(.83,1.38);
+          float center=mix(.64,.32,finish), side=(1.-center)*.25;
+          vec3 light=textureLod(tDiffuse,uv,0.).rgb*center;
+          float weights=center,a=side,b=side,c=side,d=side;
+          float tolerance=.28+hi*.035;
+          light+=reflectionTap(uv+blur*vec2(.91,.34),surfaceDepth,tolerance,a);
+          light+=reflectionTap(uv-blur*vec2(.91,.34),surfaceDepth,tolerance,b);
+          light+=reflectionTap(uv+blur*vec2(-.36,1.12),surfaceDepth,tolerance,c);
+          light+=reflectionTap(uv-blur*vec2(-.36,1.12),surfaceDepth,tolerance,d);
+          light/=weights+a+b+c+d;
+          vec2 edge=smoothstep(vec2(0.),vec2(.035),min(uv,1.-uv));
+          // Keep the source's HDR radiance and current flash phase. Bloom and tone mapping
+          // happen afterwards, so a small red/blue lamp keeps its bright core and its color.
+          return light*confidence*edge.x*edge.y*(1.-smoothstep(12.,34.,hi));
         }
         lo=hi;
       }
@@ -88,20 +113,34 @@ export const streetLighting = {
         float ao=visibility(depth*depthSpan,slope), luma=dot(col.rgb,vec3(.2126,.7152,.0722));
         float shade=(1.-pow(ao,1.45))*occlusionStrength*(1.-.80*smoothstep(.35,1.6,luma));
         col.rgb*=1.-shade*vec3(1.,.95,.84);
-        if(wet>.02 && world.y>-.09 && world.y<.22 && abs(reflectedStep.y)>.0008){
-          float strength,pool;
-          if(world.x>=${LAND_EXTENT.west.toFixed(1)}){
+        vec3 surfaceNormal=normalize(cross(dFdx(world),dFdy(world)));
+        bool harbor=abs(world.y-(${MARINE_WATER_LEVEL.toFixed(2)}))<.045;
+        bool pavement=world.y>-.10 && world.y<.22;
+        if((harbor || pavement) && abs(surfaceNormal.y)>.88 && abs(reflectedStep.y)>.0008){
+          float strength=0.,pool=0.;
+          float clearRoad=1.-smoothstep(.08,.75,uSnowCover);
+          if(harbor){
+            // Water remains reflective in dry weather; passing boats and emergency lamps
+            // now appear alongside the harbor's existing distant sky and mooring shimmer.
+            pool=clamp(.80-uRain*.22-uStorm*.24,.25,.80); strength=.40;
+          }else if(world.x>=${LAND_EXTENT.west.toFixed(1)}){
             vec2 countyUV=(world.xz-vec2(${LAND_EXTENT.west}.0,${LAND_EXTENT.north}.0))/vec2(${LAND_EXTENT.east-LAND_EXTENT.west}.0,${LAND_EXTENT.south-LAND_EXTENT.north}.0);
-            pool=texture2D(countyReflectance,vec2(countyUV.x,1.-countyUV.y)).r;
-            strength=pool*.65;
-          }else{
+            if(all(greaterThanEqual(countyUV,vec2(0.))) && all(lessThanEqual(countyUV,vec2(1.)))){
+              float surface=texture2D(countyReflectance,vec2(countyUV.x,1.-countyUV.y)).r;
+              float water=smoothstep(.48,.65,surface),road=smoothstep(.14,.34,surface);
+              float basin=smoothstep(.30,.84,stormRoadPatch(world.xz));
+              pool=mix(wet*smoothstep(.48,.88,basin),.83,water);
+              strength=mix(road*wet*(.12+.52*pool)*clearRoad,.43,water);
+            }
+          }else if(wet>.02){
             vec2 road=streetAxes(world.xz);
             float roadFilm=1.-smoothstep(6.7,9.6,min(road.x,road.y));
             vec4 site=weatherSite(world.xz);
-            pool=standingWater(world.xz,wet,site.a)*smoothstep(-2.5,.15,world.y-roofHeight(site));
-            strength=.055+.09*roadFilm+.62*pool;
+            float exposed=smoothstep(-2.5,.15,world.y-roofHeight(site));
+            pool=standingWater(world.xz,wet,site.a)*exposed;
+            strength=(.035+.10*roadFilm+.67*pool)*wet*exposed*clearRoad;
           }
-          if(strength>.01)col.rgb+=reflection(vec3(vUv,depth),world.xz,1.-pool)*wet*strength;
+          if(strength>.01)col.rgb+=reflection(vec3(vUv,depth),world.xz,1.-pool)*strength;
         }
       }
       if(airDensity>.015 && world.y<40. && depth<.999){

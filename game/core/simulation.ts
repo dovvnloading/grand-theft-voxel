@@ -110,6 +110,8 @@ import { nearbyWeaponStore, purchaseWeaponStore, storeAccessReason, type StoreAc
 import type { BusinessAction, BusinessHooks, BusinessId } from '../business-types';
 import { createNightState, interactNight, nightInteractionPrompt, snapshotNight, stepNightDirector } from './night-director';
 import { clearCityCrime, createCrimeState, crimeActor, crimeImpact, crimeObjective, crimePrompt, interactCrime, snapshotCrime, stepCityCrime } from './city-crime';
+import { clearWorldIncidents, createWorldIncidentState, interactWorldIncident, snapshotWorldIncidents, stepWorldIncidents, worldIncidentImpact,
+  worldIncidentObjective, worldIncidentPrompt, worldIncidentVehicleInput, type WorldIncidentHooks } from './world-incidents';
 import { newStreet, restoreResidents } from './street-memory';
 import { createPagerState, payphonePrompt, placePagerCall, stepPager, usePayphone, type PagerHooks } from './pager';
 import type { PagerCallResult } from '../pager-types';
@@ -391,7 +393,7 @@ function createBaseGame(w: WorldDefinition, seed: number, nightSeed: number, inv
     protagonists: freshProtagonists(starter, 0, starter.id), rare: createRareState(nightSeed), racing: createStreetRacing(nightSeed), rampage: createRampage(nightSeed), industrial: createIndustrialState(),
     vehicles: [starter, target, vehicle('parked-coupe', 'coupe', 'parked', { x: -90, z: 34 }), vehicle('parked-van', 'van', 'parked', { x: 15, z: 91 }, Math.PI / 2)],
     player: { ...copyPoint(starter), heading: 0, vehicleId: starter.id, health: 100, cash: 250, moving: false, sprinting: false, damageCooldown: 0 },
-    wanted: clearWanted(starter), trafficLaw: createTrafficLaw(), containment: createPoliceContainment(), street: newStreet(nightSeed), crime: createCrimeState(nightSeed),
+    wanted: clearWanted(starter), trafficLaw: createTrafficLaw(), containment: createPoliceContainment(), street: newStreet(nightSeed), crime: createCrimeState(nightSeed), worldIncidents: createWorldIncidentState(nightSeed),
     mission: { id: 'P00', stage: 'offer', completed: false, elapsed: 0, stageTime: 0, deliveryRewarded: false, rewarded: false, evidence: false, satchelRecovered: false, targetWrecked: false, failures: 0 },
     campaign: createCampaign(), story: freshStory(), city: createCityState(), businesses: createBusinessState(), night: createNightState(nightSeed), safehouse: freshSafehouse(), county: newCounty(),
     venue: null, venueWaypoint: null, holdups: freshHoldups(), armored: freshArmored(), heist: freshHeist(),
@@ -679,7 +681,7 @@ export function captureCheckpoint(s: GameState, w: WorldDefinition) {
     playerPose: railCheckpointPose(s) ?? (posePresent ? { ...copyPoint(car ?? s.player), heading: car?.heading ?? s.player.heading, vehicleId: car && car.health <= 0 ? null : s.player.vehicleId } : undefined),
     peds: actorsPresent ? actorSnapshots(s) : undefined,
     companionVehicle: companionCar ? snapshotVehicle(companionCar, recoveryFloor(companionCar)) : undefined,
-    city: citySnapshot, cityVehicle, night: snapshotNight(s.night), crime: snapshotCrime(s.crime), county: countyProgress, combat: snapshotCombat(s.combat),
+    city: citySnapshot, cityVehicle, night: snapshotNight(s.night), crime: snapshotCrime(s.crime), worldIncidents: s.worldIncidents && snapshotWorldIncidents(s.worldIncidents), county: countyProgress, combat: snapshotCombat(s.combat),
     businesses, businessVehicle, businessServiceVehicle,
     rewardLedger: [...s.rewardLedger], sideCompleted: s.sideJob.completed,
     sideJob: { ...s.sideJob, carId: sideCar?.id ?? null }, sideVehicle: sideCar ? snapshotVehicle(sideCar, recoveryFloor(sideCar)) : undefined };
@@ -748,6 +750,7 @@ export function resetCheckpoint(s: GameState, w: WorldDefinition, recoverFires =
   s.businesses = cp.businesses ? snapshotBusinesses(cp.businesses) : createBusinessState();
   if (cp.night) s.night = { ...snapshotNight(cp.night), active: null };
   s.crime = createCrimeState(s.seed, cp.crime);
+  s.worldIncidents = createWorldIncidentState(s.seed, cp.worldIncidents);
   s.holdups = freshHoldups(cp.holdups);
   s.armored = freshArmored(cp.armored);
   s.heist = freshHeist(cp.heist);
@@ -1016,7 +1019,7 @@ export function switchProtagonist(s: GameState, world: WorldDefinition): boolean
   if (reason) { emit(s, 'companion', 'protagonist_locked', { text: reason }); return false; }
   const w = playableWorld(s,world);
   const from = activeProtagonist(s), to = from === 'mara' ? 'kian' : 'mara';
-  clearCityCrime(s);
+  clearStreetScenes(s);
   const companion = s.peds.find(actor => actor.id === 'm03-worker' && actor.mode === 'safe' && actor.health > 0);
   if (to === 'kian' && companion && !s.protagonists.companionRetired) {
     s.checkpoint.peds = actorSnapshots(s);
@@ -1254,7 +1257,7 @@ export function businessCommand(s: GameState, world: WorldDefinition, id: Busine
   }
   const w=playableWorld(s,world);
   const changed = performBusinessAction(s, w, businessHooks(s, w), id, action);
-  if (changed && ['start', 'repeat', 'retry'].includes(action)) clearCityCrime(s);
+  if (changed && ['start', 'repeat', 'retry'].includes(action)) clearStreetScenes(s);
   return changed;
 }
 
@@ -1281,6 +1284,19 @@ export function clothingStoreCommand(s: GameState, world: WorldDefinition, store
   return result;
 }
 /** Ambient receipts commit their own money and memory without moving a story retry point. */
+/** Crime scenes and world incidents leave together whenever the street must be quiet. */
+function clearStreetScenes(s: GameState): void { clearCityCrime(s); clearWorldIncidents(s); }
+function worldIncidentHooks(s: GameState, w: WorldDefinition): WorldIncidentHooks {
+  return {
+    emit: (type, key, extra) => emit(s, type, key, extra),
+    capture: () => {
+      if (s.worldIncidents) s.checkpoint.worldIncidents = snapshotWorldIncidents(s.worldIncidents);
+      s.checkpoint.crime = snapshotCrime(s.crime); s.checkpoint.cash = s.player.cash;
+    },
+    spawnVehicle: request => spawnReservedVehicle(s, w, request),
+    report: (tier, at, delayed) => { reportHeat(s, tier, at, delayed); },
+  };
+}
 function crimeHooks(s: GameState) {
   return {
     emit: (type: GameEvent['type'], key: string, extra?: Partial<GameEvent>) => emit(s, type, key, extra),
@@ -2025,7 +2041,7 @@ function integrateCar(s: GameState, car: VehicleState, input: GameInput, dt: num
   let brake = clamp(input.brake, 0, 1);
   const exposure = roadExposureAt(car.x, car.z, !!s.yard);
   const road = sampleRoadConditions(climate, car.x, car.z, Math.hypot(car.vx, car.vz), offroad, exposure);
-  if (road.grip < 1 && (car.driver === 'traffic' || car.driver === 'police' || car.driver === 'rival' || car.driver === 'racer')) {
+  if (road.grip < 1 && (car.driver === 'traffic' || car.driver === 'police' || car.driver === 'emergency' || car.driver === 'rival' || car.driver === 'racer')) {
     // The route follower still owns direction. Give it a longer approach to a
     // corner on ice, instead of letting every civilian hit it at dry-road speed.
     const hazard = 1 - road.grip;
@@ -2102,6 +2118,7 @@ function resolveVehiclePairs(s: GameState, w: WorldDefinition, index: WorldColli
       }
       for (const j of [...candidates].sort((a, b) => a - b)) {
         const a = cars[i], b = cars[j], as = vehicleSpec(a), bs = vehicleSpec(b);
+        if (a.towedBy === b.id || b.towedBy === a.id) continue;
         if (isWatercraft(a) !== isWatercraft(b)) continue;
         const best = vehicleContact(a, b);
         if (!best || best.depth <= 1e-7) continue;
@@ -2179,6 +2196,7 @@ function aiInput(s: GameState, car: VehicleState, dt: number, w: WorldDefinition
     return emergency;
   }
   const containment = containmentVehicleInput(s, car); if (containment) return containment;
+  const incident = worldIncidentVehicleInput(s, car, dt, w); if (incident) return incident;
   const racing = streetRaceInput(s, car, dt, w); if (racing) return racing;
   if (isAmbientTrafficDriver(car) && !scheduledRegionalBus(car.id)) return trafficInput(s, car, dt, w);
   const c = { ...EMPTY_INPUT }; if (car.health <= 0) return c; car.aiTimer -= dt;
@@ -3024,7 +3042,7 @@ function heistHooks(s: GameState, w: WorldDefinition): HeistHooks {
       s.protagonists.active = 'mara'; rememberProtagonist(s);
       Object.assign(s.protagonists.poses.mara, { x: door.x, z: door.z, heading: Math.PI, vehicleId: null });
       s.venue = null;
-      clearCityCrime(s);
+      clearStreetScenes(s);
       let car = carId ? s.vehicles.find(v => v.id === carId && v.health > 0) : undefined;
       car ??= spawnJobVehicle(s, w, 'heist-getaway', HEIST.coldCar.modelId, { x: door.x + 8, z: door.z + 8 }, Math.PI / 2);
       s.protagonists.active = 'kian';
@@ -3118,6 +3136,7 @@ export function interactionPrompt(s: GameState, w: WorldDefinition): string | nu
   if (s.industrial.active || s.racing.active || s.rare.active || activeProtagonist(s) === 'kian' && !storyBusy(s)) {
     if (!s.industrial.active && !s.rare.active && !s.racing.active) {
       const crime = crimePrompt(s, physicalWorld); if (crime) return crime;
+      const incident = worldIncidentPrompt(s, physicalWorld); if (incident) return incident;
       const home = homeInteraction(s, physicalWorld); if (home || s.safehouse.inside) return home?.prompt ?? null;
       const county = countyPrompt(s); if (county) return county;
       if(s.regional||s.friday?.payee){const job=cityInteractionPrompt(s,physicalWorld);if(job)return job;}
@@ -3144,6 +3163,7 @@ export function interactionPrompt(s: GameState, w: WorldDefinition): string | nu
   const marr = courtesyFirst(s, w) ? campaignInteraction(s, w) : null; if (marr) return marr.prompt;
   const passerby = samaritanPrompt(s,w); if (passerby) return passerby;
   const crime = crimePrompt(s, w); if (crime) return crime;
+  const incident = worldIncidentPrompt(s, w); if (incident) return incident;
   const night = nightInteractionPrompt(s, w); if (night) return night;
   const city = cityInteractionPrompt(s, w); if (city) return city;
   if (!s.city.freeRoam && !s.city.active && !s.businesses.active && !s.night.active) {
@@ -3273,6 +3293,7 @@ export function interact(s: GameState, w: WorldDefinition) {
   if (s.industrial.active || s.racing.active || s.rare.active || activeProtagonist(s) === 'kian' && !storyBusy(s)) {
     if (!s.industrial.active && !s.rare.active && !s.racing.active) {
       if (interactCrime(s, physicalWorld, crimeHooks(s))) return;
+      if (interactWorldIncident(s, physicalWorld, worldIncidentHooks(s, physicalWorld))) return;
       if (interactHome(s, physicalWorld) || s.safehouse.inside) return;
       if (countyInteract(s, countyHooks(s, physicalWorld))) return;
       if((s.regional||s.friday?.payee)&&interactCity(s,physicalWorld,cityHooks(s,physicalWorld)))return;
@@ -3304,6 +3325,7 @@ export function interact(s: GameState, w: WorldDefinition) {
   if (courtesyFirst(s, w) && performCampaignInteraction(s, w)) return;
   if (interactSamaritan(s,w,(type,key,extra) => emit(s,type,key,extra))) return;
   if (interactCrime(s, w, crimeHooks(s))) return;
+  if (interactWorldIncident(s, w, worldIncidentHooks(s, w))) return;
   if (interactNight(s, w, cityHooks(s, w))) return;
   if (interactCity(s, w, cityHooks(s, w))) return;
   if (!s.city.freeRoam && !s.city.active && !s.businesses.active && !s.night.active) {
@@ -3378,7 +3400,7 @@ export function objectiveFor(s: GameState, w: WorldDefinition): Objective {
   }
   if (s.city.freeRoam && onBoardwalk(s.player) && cityCanStart(s) && !s.city.active
     && !s.safehouse.inside && !s.venue && !s.city.trackedContractId && !industrial && !racing
-    && !crimeObjective(s) && !homeObjective(s)
+    && !crimeObjective(s) && !worldIncidentObjective(s) && !homeObjective(s)
     && (s.county.survey === 'available' || s.county.survey === 'filed')) {
     return { title: 'Welcome to Palace Boardwalk',
       detail: 'Follow the timber promenade past the seaside shops. The wheel and carousel wait at Palace Pier.',
@@ -3386,6 +3408,7 @@ export function objectiveFor(s: GameState, w: WorldDefinition): Objective {
   }
   if (activeProtagonist(s) === 'kian' && !storyBusy(s)) {
     const crime = crimeObjective(s); if (crime && !s.safehouse.inside) return crime;
+    const incident = worldIncidentObjective(s); if (incident && !s.safehouse.inside) return incident;
     const home = homeObjective(s); if (home) return home;
     const rural = countyOpen(s) ? countyObjective(s) : null; if (rural) return rural;
     return { title: 'Kian · on your own time', detail: countyOpen(s) ? 'Explore Bellwether County. Listen for people who need a moment. T switches to Mara between activities.' : 'Explore the city. T switches to Mara between activities. The county opens through the city story and Night Work.', target: null, label: 'FREE ROAM', progress: 1 };
@@ -3395,6 +3418,8 @@ export function objectiveFor(s: GameState, w: WorldDefinition): Objective {
   const dock=rateObjective(s);if(dock)return {...dock,mission:'M11'};
   const crime = crimeObjective(s);
   if (crime && !storyBusy(s) && !s.city.active && !s.sideJob.active && !s.safehouse.inside) return crime;
+  const incident = worldIncidentObjective(s);
+  if (incident && !storyBusy(s) && !s.city.active && !s.sideJob.active && !s.safehouse.inside) return incident;
   const nextStory = storyObjective(s);
   if (nextStory && (storyBusy(s) || s.player.x<=COUNTY_EDGE && !s.trackHome && !s.city.trackedContractId)) return nextStory;
   if (industrial && cityCanStart(s)) return industrial;
@@ -3479,7 +3504,7 @@ function stepGameFrame(s: GameState, input: GameInput, dt: number, w: WorldDefin
   if (railRiding(s)) {
     dt = Math.min(dt, 1 / 20); s.time += dt; s.tick++;
     s.player.damageCooldown = Math.max(0, s.player.damageCooldown - dt);
-    clearCityCrime(s);
+    clearStreetScenes(s);
     stepBusinessIncome(s, dt, businessHooks(s, w));
     if (input.interact && !s.interactHeld) interactRail(s, railHooks(s, playableWorld(s, w)));
     s.interactHeld = input.interact;
@@ -3507,14 +3532,14 @@ function stepGameFrame(s: GameState, input: GameInput, dt: number, w: WorldDefin
   }
   if (s.lottery.vacation.trip) {
     dt = Math.min(dt, 1 / 20); s.time += dt; s.tick++;
-    clearCityCrime(s);
+    clearStreetScenes(s);
     stepBusinessIncome(s, dt, businessHooks(s, w));
     if (input.interact && !s.interactHeld) vacationInteract(s, w, venueHooks(s, w));
     s.interactHeld = input.interact;
     if (s.lottery.vacation.trip) moveOnVacation(s, input, dt);
     return;
   }
-  if (s.venue || s.safehouse.inside || s.county.ride || s.yard || s.industrial.active || s.businesses.active || s.racing.active || s.recoveryTimer > 0) clearCityCrime(s);
+  if (s.venue || s.safehouse.inside || s.county.ride || s.yard || s.industrial.active || s.businesses.active || s.racing.active || s.recoveryTimer > 0) clearStreetScenes(s);
   if (s.venue) {
     // The local room owns movement and interactions. Street scenes cannot use
     // the retained exterior position while the player is behind its doorway.
@@ -3673,6 +3698,7 @@ function stepGameFrame(s: GameState, input: GameInput, dt: number, w: WorldDefin
     }
     if(hit)rateImpact(s,hit,{x:extra?.x??s.player.x,z:extra?.z??s.player.z});
     if (hit) crimeImpact(s, hit, physical);
+    if (hit) worldIncidentImpact(s, hit);
     const byPlayer = hit?.instigatorId === 'player' || !!s.player.vehicleId && hit?.instigatorId === s.player.vehicleId;
     if (byPlayer && hit?.targetKind === 'animal') {
       const animal = s.animals.actors.find(actor => actor.id === hit.targetId);
@@ -3930,6 +3956,7 @@ function stepGameFrame(s: GameState, input: GameInput, dt: number, w: WorldDefin
   stepNightDirector(s, input, dt, w, cityHooks(s, w));
   stepCounty(s, dt, countyHooks(s,w));
   stepCityCrime(s, input, dt, physical, crimeHooks(s), viewBounds);
+  stepWorldIncidents(s, dt, physical, worldIncidentHooks(s, physical), viewBounds);
   // All damage, witness reports and arrest decisions precede contract settlement.
   stepRampage(s, dt, physical, rampageHooks(s, physical));
   rememberProtagonist(s);

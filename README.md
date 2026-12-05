@@ -13,7 +13,7 @@
 
 **Single-player · Voxel crime thriller · Keyboard or controller · WebGL 2**
 
-[The game](#welcome-to-the-night-shift) · [Vesper Bay](#six-districts-one-connected-city) · [City rail](#baylink-six-districts-one-city) · [Open doors](#twenty-open-doors) · [Businesses](#own-a-piece-of-the-working-city) · [Weapon stores](#brass--iron-nine-counters-across-the-map) · [Clothing](#three-addresses-thirty-six-ways-to-wear-the-city) · [First steps](#pick-up-the-keys) · [Controls](#controls-and-comfort) · [Run locally](#build-your-own-copy)
+[The game](#welcome-to-the-night-shift) · [Interactive atlas](#your-city-your-next-stop) · [Vesper Bay](#six-districts-one-connected-city) · [City rail](#baylink-six-districts-one-city) · [Open doors](#twenty-open-doors) · [Businesses](#own-a-piece-of-the-working-city) · [Weapon stores](#brass--iron-nine-counters-across-the-map) · [Clothing](#three-addresses-thirty-six-ways-to-wear-the-city) · [First steps](#pick-up-the-keys) · [Controls](#controls-and-comfort) · [Run locally](#build-your-own-copy)
 
 </div>
 
@@ -40,6 +40,20 @@ Take the wheel. Follow the next call. Work a fare between jobs, cut through a di
 | Behind the wheel | Out on the street | Between the calls |
 | :--- | :--- | :--- |
 | Distinct cars, wet-road handling, handbrake turns and damage that matters. | Sneaking, melee, firearms, pedestrian collisions and an extraction where your passenger has to reach the car. | Four purchasable businesses, repeatable contracts, local discoveries, repairs and six districts to learn. |
+
+### Your city. Your next stop.
+
+**The street atlas is a place to plan your next move.** Press **M**, **Tab** during gameplay, or controller **View / Select** to open a map you can drag, zoom and search. Find a repair shop, a late meal, a train platform, a business office or your own parked car. Filter by what you need, select a map symbol, and inspect the destination's current status and actual route before you leave. Distant markers gather into numbered groups; selecting one opens up the neighborhood.
+
+**Choose a destination and follow the journey.** Between assignments, **Set route** brings the same destination to the minimap, world marker and navigation slip. Turn directions show the next maneuver and remaining distance. Road, walking and harbor routes use the world's existing paths and physical clearance. A narrow entrance can mean parking nearby and following the dotted walking leg; a land destination reached by boat includes a berth and an onward walk. Helicopters receive a clearly labeled flight bearing. Missions keep their own objectives and resume control during an assignment.
+
+**Keep the places that matter to you.** Favorite useful addresses or drop a pin, give it a name, and return to it from **Saved**. The notebook keeps up to 24 personal pins separately from campaign checkpoints. Regional access and discovered encounters still govern what appears, and Saltwind Cay and the Far Shore have their own maps. The original mission journal and specialist directories remain below the atlas.
+
+Mouse, keyboard, touch gestures and controller controls share the same map. Use **/** to search, drag or the controller's **right stick** to pan, and the wheel, pinch or **LB / RB** to zoom.
+
+[Browse the visitor atlas without WebGL](https://dovvnloading.github.io/grand-theft-voxel/?atlas=1) · [Complete atlas and navigation guide](docs/interactive-atlas.md)
+
+The visitor edition previews the opening city's public places without loading a campaign. Favorites and pins share the same browser notebook as the game; live player navigation is available while playing.
 
 ### Get away with the car
 
@@ -321,6 +335,8 @@ Follow the freight road out of Breakwater and the container stacks give way to f
 | **Crown Hill** | Pale terraces, formal gardens and quiet money above the flood line. |
 | **Blackglass** | Theater marquees, neon hotels, late-night courts and rain-dark streets. |
 
+The city has problems of its own. A fender bender blocks a lane, a car dies at the curb, or a storefront catches fire. Paramedics, tow trucks, roadside mechanics and fire crews drive in, work the scene and drive away, whether or not you stop. Help, take advantage, or keep driving.
+
 Use **M** or **Tab** to open the atlas: learn the streets, locate work and services, and check your current destination. The city record keeps track of districts, discoveries and completed work.
 
 **Lived-in Streets** adds a closer layer of outdoor detail across Vesper Bay and Bellwether County: service fittings on ground-floor walls, traces of use on street furniture, repaired paving, and roadside signs of local work. Each district and county destination keeps its own materials and patterns. The [expansion plan and coverage map](docs/39-lived-in-streets.md) trace the gaps, the placement rules, the implementation and its validation limits.
@@ -427,6 +443,8 @@ While exploring Vesper Bay, a weather front moves through every 90 seconds of pl
 Water and snow linger as the front clears. Tires throw separate water fans and soft powder plumes; the dashboard reports low grip and aquaplaning. **Reduced motion** removes the animated weather and **Reduced flashes** suppresses lightning, while both keep the same driving conditions. Performance graphics trims the effect budgets. [Severe weather design and verification](docs/severe-weather.md)
 
 With **Settings → Graphics** on **High**, streetlamps cast moving shadows across passing cars. Watch the shadows open out across the snow at Highwater Gardens, or follow the Palace marquee's reflection across the wet paving. [Compare the in-game lighting](docs/showcase/vesper-lighting.webp)
+
+Emergency beacons cast synchronized red, blue or amber light onto nearby roads, vehicles and walls, including police and rescue boats. Braking strengthens the red spill behind a vehicle, and damaged lamps lose their illumination. Nearby street, county and regional fixtures share overlapping shadowed lights. Wet paving and harbor water retain bright reflected flashes, while paint, chrome and rubber keep distinct finishes. On High, venues and the safehouse also use reflections captured from their own rooms and shadowed ceiling lights. [Lighting implementation and limits](docs/reactive-lighting.md)
 
 <p>
   <a href="docs/showcase/streets/breakwater.webp"><img src="docs/showcase/streets/breakwater.webp" width="245" alt="Bell Auto’s ribbed barrel roof across the street from Rook &amp; Venn"></a>
