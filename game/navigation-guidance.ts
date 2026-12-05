@@ -146,6 +146,10 @@ export function getNavigationGuidance(position: Vec2, route: readonly Vec2[], mo
     maneuverPoint: copy(destination), segmentIndex: geometry.points.length > 1 ? geometry.originalSegments[projection.segment] : null,
   };
   if (arrived || mode === 'air') return result;
+  // Close in, the arrow follows the lead's facing: a destination behind reads as one.
+  if (Number.isFinite(options.heading) && remaining <= profile.nearDestination && directDistance > 1
+    && Math.abs(headingAngle(options.heading!, position, destination)) > 120 * RADIANS)
+    return { ...result, cue: 'uturn', instruction: 'Destination behind you' };
   if (projection.distance > profile.offRoute) {
     return { ...result, cue: 'offroute', offRoute: true, maneuverPoint: copy(projection.point),
       distanceToTurn: projection.distance,
