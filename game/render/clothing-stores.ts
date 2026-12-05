@@ -3,17 +3,19 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { CLOTHING_STORES, type ClothingStore } from '../clothing-stores';
 import { CLOTHING_OUTFITS, type ClothingOutfit } from '../clothing-catalog';
 import type { GameState, Vec2 } from '../core/types';
+import { clothierEmblems, garmentArt } from '../clothing-sign';
+import { interfaceArt, signPlate } from '../ui-art';
 import { createCharacterMesh, disposeModel, poseCharacter } from './models';
 import { createHoldupAlarm, poseHoldupClerk } from './holdup-reactions';
 
 interface Palette { wall: number; dark: number; timber: number; trim: number; floor: number; pale: number; light: number; stock: readonly number[] }
 const palettes: Record<ClothingStore['style'], Palette> = {
-  workwear: { wall: 0x876b58, dark: 0x314a43, timber: 0x8d6747, trim: 0xc9a575, floor: 0x777165,
-    pale: 0xe1d4b5, light: 0xffdab1, stock: [0x4d6572, 0x867957, 0xa97748, 0x596c5c, 0xaaa18b] },
-  streetwear: { wall: 0x524957, dark: 0x252b36, timber: 0x53535d, trim: 0xb49ac9, floor: 0x55525d,
-    pale: 0xe0d8e1, light: 0xd7b8ff, stock: [0x383d4a, 0xa36078, 0x637f93, 0xb694bf, 0xd6c9ae] },
-  tailoring: { wall: 0xb7ad95, dark: 0x304943, timber: 0x785945, trim: 0xc4ad72, floor: 0x9e9786,
-    pale: 0xe9dfc4, light: 0xffe4bc, stock: [0x414c58, 0x8e8677, 0x61544d, 0x758181, 0xb9aa8c] },
+  workwear: { wall: 0x8b7870, dark: 0x39363a, timber: 0x866951, trim: 0xab5466, floor: 0x797472,
+    pale: 0xded9d3, light: 0xfff1e7, stock: [0x4d6572, 0x867957, 0xa97748, 0x596c5c, 0xaaa18b] },
+  streetwear: { wall: 0x514e58, dark: 0x25232b, timber: 0x56525b, trim: 0xbe5772, floor: 0x59555e,
+    pale: 0xe5dfe4, light: 0xf7e6ec, stock: [0x383d4a, 0xa36078, 0x637f93, 0xb694bf, 0xd6c9ae] },
+  tailoring: { wall: 0xbab4af, dark: 0x373037, timber: 0x795d50, trim: 0xa49da5, floor: 0xa19b98,
+    pale: 0xeae5e4, light: 0xfff7f5, stock: [0x414c58, 0x8e8677, 0x61544d, 0x758181, 0xb9aa8c] },
 };
 
 /** Hundreds of small pieces become a few culled meshes, not a draw call per hanger. */
@@ -43,61 +45,90 @@ class Fixtures {
 }
 
 const css = (color: number) => `#${color.toString(16).padStart(6, '0')}`;
-type SignKind = 'brand' | 'label' | 'poster' | 'women' | 'men';
-function makeLettering(store: ClothingStore, lines: readonly string[], kind: SignKind): THREE.CanvasTexture {
-  const p = palettes[store.style], canvas = document.createElement('canvas');
-  const campaign = kind === 'poster' || kind === 'women' || kind === 'men';
-  canvas.width = 1024; canvas.height = campaign ? 1024 : 256;
-  const ctx = canvas.getContext('2d')!, h = canvas.height, tailor = store.style === 'tailoring', street = store.style === 'streetwear';
-  ctx.fillStyle = css(p.dark); ctx.fillRect(0, 0, 1024, h);
-  ctx.strokeStyle = css(p.trim); ctx.lineWidth = tailor ? 3 : 5;
-  if (!street) ctx.strokeRect(18, 18, 988, h - 36);
-  else {
-    ctx.fillStyle = css(p.trim); ctx.fillRect(0, 0, 16, h); ctx.fillRect(1008, 0, 16, h);
-    for (let i = 0; i < 5; i++) ctx.fillRect(32 + i * 18, 28, 9, 36);
-    for (let i = 0; i < 5; i++) ctx.fillRect(910 + i * 18, h - 64, 9, 36);
-  }
+type SignKind = 'brand' | 'label' | 'women' | 'men';
+
+function addPrint(texture: THREE.CanvasTexture, url: string, draw: (image: HTMLImageElement) => void): void {
+  const image = new Image();
+  const release = () => {
+    image.onload = null;
+    image.onerror = null;
+    texture.removeEventListener('dispose', release);
+  };
+  image.onload = () => { draw(image); texture.needsUpdate = true; release(); };
+  image.onerror = release;
+  texture.addEventListener('dispose', release);
+  image.src = url;
+}
+
+function makeLettering(store: ClothingStore, lines: readonly string[], kind: SignKind, aspect: number): THREE.CanvasTexture {
+  // Match the sign's physical proportions so the maker's seal stays round on both fascia and blade.
+  const canvas = document.createElement('canvas');
+  canvas.width = Math.round(1024 * Math.min(1, aspect));
+  canvas.height = Math.round(1024 * Math.min(1, 1 / aspect));
+  const ctx = canvas.getContext('2d')!, w = canvas.width, h = canvas.height;
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  texture.anisotropy = 4;
+  const tailor = store.style === 'tailoring', street = store.style === 'streetwear';
+  const face = tailor ? 'Georgia, serif' : 'Arial, sans-serif';
+  const ink = street ? '#19181e' : tailor ? '#2a282f' : '#312c31';
+  const paper = '#f2f1f3', silver = '#d0ccd2', crimson = '#be435f';
+  const edge = Math.max(2, Math.round(Math.min(w, h) * .025));
+
+  ctx.fillStyle = ink; ctx.fillRect(0, 0, w, h);
+  ctx.strokeStyle = tailor ? silver : crimson;
+  ctx.lineWidth = Math.max(1, edge * (tailor ? .23 : .45));
+  if (store.style === 'workwear') ctx.setLineDash([edge * 1.6, edge * .8]);
+  if (!street) ctx.strokeRect(edge, edge, w - edge * 2, h - edge * 2);
+  else { ctx.fillStyle = crimson; ctx.fillRect(0, 0, edge, h); ctx.fillRect(w - edge, 0, edge, h); }
+  ctx.setLineDash([]);
   ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-  if (campaign) {
-    ctx.fillStyle = css(p.trim); ctx.font = tailor ? '42px Georgia, serif' : '700 38px Arial, sans-serif';
-    ctx.fillText(store.name.toUpperCase(), 512, 105, 870);
-    // Paired 1998 collection prints have different silhouettes, not a recolored men's coat.
-    const feminine = kind === 'women', dress = feminine && !street, coat = tailor || !street;
-    const featured = kind === 'women' || kind === 'men' ? windowLook(store, feminine ? 'mara' : 'kian') : undefined;
-    ctx.fillStyle = css(featured?.colors.top ?? p.stock[street ? 1 : 0]);
-    ctx.beginPath(); ctx.moveTo(380, 265); ctx.lineTo(285, 310); ctx.lineTo(210, 570);
-    ctx.lineTo(302, 600); ctx.lineTo(350, 442); ctx.lineTo(dress ? 395 : coat ? 320 : 352, dress ? 492 : feminine ? 550 : 736);
-    if (dress) { ctx.lineTo(296, 736); ctx.lineTo(728, 736); ctx.lineTo(629, 492); }
-    else ctx.lineTo(coat ? 704 : 672, feminine ? 550 : 736);
-    ctx.lineTo(674, 442); ctx.lineTo(722, 600);
-    ctx.lineTo(814, 570); ctx.lineTo(739, 310); ctx.lineTo(644, 265); ctx.closePath(); ctx.fill();
-    ctx.fillStyle = css(p.pale); ctx.beginPath(); ctx.moveTo(449, 274); ctx.lineTo(512, 386); ctx.lineTo(574, 274); ctx.closePath(); ctx.fill();
-    ctx.strokeStyle = css(p.trim); ctx.lineWidth = 10; ctx.beginPath(); ctx.moveTo(512, 384); ctx.lineTo(512, 730); ctx.stroke();
-    if (dress) {
-      ctx.fillStyle = css(p.trim); ctx.fillRect(393, 485, 238, 20);
-      ctx.strokeStyle = css(p.pale); ctx.lineWidth = 5; ctx.strokeRect(489, 478, 46, 32);
-      for (const x of [385, 442, 582, 639]) { ctx.beginPath(); ctx.moveTo(512 + (x - 512) * .62, 516); ctx.lineTo(x, 714); ctx.stroke(); }
-    } else if (street) {
-      ctx.fillStyle = css(featured?.colors.trim ?? p.pale); ctx.fillRect(351, 488, 325, 32);
-      if (feminine) {
-        ctx.fillStyle = css(featured?.colors.trousers ?? p.dark);
-        ctx.fillRect(354, 570, 143, 166); ctx.fillRect(527, 570, 143, 166);
-        ctx.fillStyle = css(p.pale); ctx.fillRect(365, 572, 8, 160); ctx.fillRect(651, 572, 8, 160);
-      }
+
+  if (kind === 'women' || kind === 'men') {
+    const featured = windowLook(store, kind === 'women' ? 'mara' : 'kian');
+    ctx.font = `${tailor ? 400 : 800} ${h * .061}px ${face}`; ctx.fillStyle = paper;
+    ctx.fillText(store.name.toUpperCase(), w / 2, h * .091, w * .88);
+    const mountY = Math.round(h * .164), mountH = Math.round(h * .557);
+    const size = Math.min(mountH, Math.floor(w * .86));
+    ctx.fillStyle = '#fff'; ctx.fillRect(w * .055, mountY, w * .89, mountH);
+    if (featured && featured.silhouette !== 'original') {
+      addPrint(texture, garmentArt(featured.silhouette), image => {
+        ctx.drawImage(image, (w - size) / 2, mountY + (mountH - size) / 2, size, size);
+      });
     }
-    else for (const x of [378, 568]) { ctx.strokeStyle = css(p.trim); ctx.strokeRect(x, 487, 83, 78); }
-    lines.forEach((line, i) => { ctx.fillStyle = css(p.pale); ctx.font = `${i ? 500 : 800} ${i ? 30 : 45}px ${tailor ? 'Georgia, serif' : 'Arial, sans-serif'}`;
-      ctx.fillText(line, 512, 840 + i * 60, 860); });
-  } else {
     lines.forEach((line, i) => {
-      ctx.fillStyle = css(i ? p.trim : p.pale);
-      const size = i ? 30 : kind === 'brand' ? tailor ? 90 : 104 : 74;
-      ctx.font = `${tailor ? 400 : i ? 600 : 900} ${size}px ${tailor ? 'Georgia, serif' : 'Arial, sans-serif'}`;
-      ctx.fillText(line, 512, lines.length === 1 ? 130 : i ? 198 : 100, 914);
+      ctx.fillStyle = i ? silver : paper;
+      ctx.font = `${i ? 600 : tailor ? 400 : 800} ${h * (i ? .031 : .056)}px ${i ? 'monospace' : face}`;
+      ctx.fillText(line, w / 2, h * (i ? .89 : .815), w * .88);
     });
-    if (kind === 'brand' && tailor) { ctx.fillStyle = css(p.trim); ctx.fillRect(365, 151, 294, 2); }
+    return texture;
   }
-  const texture = new THREE.CanvasTexture(canvas); texture.colorSpace = THREE.SRGBColorSpace; texture.anisotropy = 4;
+
+  const brand = kind === 'brand', blade = brand && aspect < 1;
+  const titleSize = blade ? w * .52 : h * (brand ? .52 : .43);
+  ctx.font = `${tailor ? 400 : 900} ${titleSize}px ${face}`;
+  const markSize = blade ? w * .74 : h * .72;
+  const gutter = h * .19;
+  const textLimit = brand && !blade ? w * .9 - markSize - gutter : w * .86;
+  const titleWidth = Math.min(textLimit, ctx.measureText(lines[0]).width);
+  const center = brand && !blade ? (w + markSize + gutter) / 2 : w / 2;
+  ctx.fillStyle = paper;
+  ctx.fillText(lines[0], center, h * (blade ? .4 : lines.length > 1 ? .41 : .5), textLimit);
+  if (lines[1]) {
+    ctx.fillStyle = silver;
+    ctx.font = `600 ${blade ? w * .28 : h * .20}px ${tailor ? face : 'monospace'}`;
+    ctx.fillText(lines[1], center, h * (blade ? .76 : .79), textLimit);
+  }
+  if (brand) {
+    const plate = signPlate(clothierEmblems[store.id]);
+    const left = blade ? (w - markSize) / 2 : center - titleWidth / 2 - gutter - markSize;
+    const top = blade ? h * .4 - markSize / 2 : (h - markSize) / 2;
+    addPrint(texture, interfaceArt(plate.file), image => {
+      if (blade) { ctx.fillStyle = ink; ctx.fillRect(edge, top - edge, w - edge * 2, markSize + edge * 2); }
+      const cellSize = image.naturalWidth / 4;
+      ctx.drawImage(image, plate.cell % 4 * cellSize, Math.floor(plate.cell / 4) * cellSize, cellSize, cellSize, left, top, markSize, markSize);
+    });
+  }
   return texture;
 }
 
@@ -110,9 +141,10 @@ function signage(store: ClothingStore, textures: THREE.Texture[]) {
   const cache = new Map<string, THREE.CanvasTexture>();
   return (group: THREE.Group, lines: readonly string[], kind: SignKind, x: number, y: number, z: number,
     width: number, height: number, pitch = 0, yaw = 0) => {
-    const key = `${kind}:${lines.join('\n')}`;
+    const aspect = width / height;
+    const key = `${kind}:${aspect}:${lines.join('\n')}`;
     let map = cache.get(key);
-    if (!map) { map = makeLettering(store, lines, kind); cache.set(key, map); textures.push(map); }
+    if (!map) { map = makeLettering(store, lines, kind, aspect); cache.set(key, map); textures.push(map); }
     const plane = new THREE.Mesh(new THREE.PlaneGeometry(width, height), new THREE.MeshBasicMaterial({ map, side: THREE.DoubleSide, toneMapped: false }));
     plane.name = `${store.id}-lettering`; plane.position.set(x, y, z); plane.rotation.set(pitch, yaw, 0); group.add(plane); return plane;
   };

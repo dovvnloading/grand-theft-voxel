@@ -16,6 +16,9 @@ import { VenueBatch, dressVenueProp, disposeVenueGeometry } from './venue-props'
 import { buildDanceFloor, buildVenueShell } from './venue-details';
 import { HOLDUP_TARGETS, holdupTarget } from '../holdups';
 import { createHoldupAlarm, poseHoldupClerk, poseHoldupPlayer } from './holdup-reactions';
+import { heistVenueScene } from '../core/heist';
+import { HEIST_VENUE_ID } from '../heist-types';
+import { BankSet, dressBank } from './bank-interior';
 
 type Rig={root:THREE.Bone;leftArm:THREE.Bone;rightArm:THREE.Bone;leftLeg:THREE.Bone;rightLeg:THREE.Bone};
 type Resident={body:THREE.Group;definition:VenueResident;floor:number;phase:number;seat:number;forward:number};
@@ -53,6 +56,12 @@ function poseDancer(body:THREE.Group,time:number,phase:number,still:boolean):voi
   rig.root.position.y=.035*Math.abs(sway);rig.root.rotation.set(.025,.06*step,.055*sway);
   rig.leftArm.rotation.set(.45+.42*Math.sin(t*.5),-.05,-.32-.18*sway);rig.rightArm.rotation.set(.8+.50*Math.sin(t*.5+.8),.08,.36+.13*sway);
   rig.leftLeg.rotation.set(.16*step,0,-.025);rig.rightLeg.rotation.set(-.16*step,0,.025);
+}
+/** Mara works bricks out of the strongroom into an open duffel. */
+function poseFilling(body:THREE.Group,time:number):void{
+  const rig=body.userData.characterRig as Rig|undefined;if(!rig)return;
+  const reach=Math.sin(time*7.5);
+  rig.root.rotation.set(.16,0,.03*reach);rig.leftArm.rotation.set(1.15+.3*reach,-.1,-.12);rig.rightArm.rotation.set(1.15-.3*reach,.1,.12);
 }
 /** These residents remain seated. Replace rigid walking legs with folded, floor-supported legs. */
 function fitSeatedCharacter(body:THREE.Group,surface:number,floor:number,scale:number):number{
@@ -113,6 +122,7 @@ export class VenueInterior {
   private danceFloor?:THREE.InstancedMesh;
   private cues:THREE.Mesh[]=[];
   private alarm?:ReturnType<typeof createHoldupAlarm>;
+  private bank?:BankSet;
   private cashCue?:THREE.Mesh;
   private cashTargetId?:string;
   private cashCueMaterial=new THREE.MeshBasicMaterial({color:0xe9ad60,transparent:true,opacity:.85,depthWrite:false});
@@ -135,6 +145,14 @@ export class VenueInterior {
       this.alarm=createHoldupAlarm(this.shell,x,3.05,z+.125);
       this.cashTargetId=till.id;this.cashCue=new THREE.Mesh(this.cueGeometry,this.cashCueMaterial);this.cashCue.name='venue-cash-counter';
       this.cashCue.rotation.x=-Math.PI/2;this.cashCue.scale.setScalar(1.25);this.cashCue.position.set(till.position.x,floorHeight(v,till.position)+.028,till.position.z);this.scene.add(this.cashCue);
+    }
+    if(v.id===HEIST_VENUE_ID){
+      dressBank(kit,v);
+      const x=-v.width/2+.65,z=-v.depth/2+.11;
+      kit.box(x,2.98,z,.38,.51,.18,0x454a43,0,'metal');
+      kit.sign({text:'ALARM',x,y:2.81,z:z+.097,w:.29,h:.07,color:0x454a43});
+      this.alarm=createHoldupAlarm(this.shell,x,3.05,z+.125);
+      this.bank=new BankSet(this.scene,v,this.cueGeometry,this.cashCueMaterial);
     }
     kit.finish(this.shell);
     this.danceFloor=buildDanceFloor(v);if(this.danceFloor)this.shell.add(this.danceFloor);
@@ -173,34 +191,42 @@ export class VenueInterior {
     const active=holdupTarget(s.holdups.active?.targetId),reported=holdupTarget(s.holdups.pending?.targetId);
     const incident=active?.venueId===v.id?active:reported?.venueId===v.id?reported:undefined;
     const demanding=active?.venueId===v.id&&s.holdups.active;
+    const bankScene=v.id===HEIST_VENUE_ID?heistVenueScene(s):undefined,bankIncident=!!bankScene?.incident;
     const protagonist=activeProtagonist(s),outfit=s.wardrobe.equipped[protagonist],look=`${protagonist}/${outfit}`;
     if(look!==this.look){disposeModel(this.actor);this.actor=createOutfitCharacter(protagonist,outfit);this.look=look;this.scene.add(this.actor);}
     applyBodyShape(this.actor,bodyShape(s,protagonist));
     this.actor.position.set(p.x,floorHeight(v,p),p.z);this.actor.rotation.y=-s.player.heading;poseCharacter(this.actor,s.time*(s.player.sprinting?11:8),s.player.moving?1:0,s.player.sprinting);
     if(demanding&&incident){this.actor.rotation.y=-Math.atan2(incident.staffPosition.x-p.x,p.z-incident.staffPosition.z);poseHoldupPlayer(this.actor,reducedMotion?1:demanding.elapsed);}
+    else if(bankScene&&bankScene.filling>0){this.actor.rotation.y=0;poseFilling(this.actor,reducedMotion?0:s.time);}
+    else if(bankIncident&&!s.player.moving)poseHoldupPlayer(this.actor,1);
     else if(p.activity==='dance')poseDancer(this.actor,s.time,.8,reducedMotion);
     else if(p.activity==='listen'){const rig=this.actor.userData.characterRig as Rig|undefined;if(rig){rig.rightArm.rotation.set(1.85,0,.16);rig.root.rotation.z=reducedMotion?0:Math.sin(s.time*.6)*.025;}}
     const live=venueIsLive(v,s.time),night=worldClock(s.time).darkness;
     if(this.lastLive!==live){this.lastLive=live;this.ambient.intensity=v.liveHours?(live?.65:.98):.91;this.key.intensity=v.liveHours?(live?.78:1.18):1.23;}
     this.residents.forEach(resident=>{
       poseResident(resident,s.time,live,reducedMotion);
-      if(!incident||!resident.body.visible)return;
+      if(!(incident||bankIncident)||!resident.body.visible)return;
       // Stop dancing/working immediately; seated people keep their supported pose.
       poseCharacter(resident.body,0,0);const rig=resident.body.userData.characterRig as Rig|undefined;if(!rig)return;
       if(resident.definition.pose==='seated')rig.root.position.y=resident.seat;
-      if(resident.definition.name===incident.staff){
+      if(incident&&resident.definition.name===incident.staff){
         resident.body.rotation.y=-Math.atan2(p.x-resident.body.position.x,resident.body.position.z-p.z);
         poseHoldupClerk(resident.body,reducedMotion?0:s.time,reducedMotion?1:demanding?demanding.elapsed:1);
+      }else if(bankScene?.stage==='code'&&resident.definition.name==='Lorraine Hatch'){
+        // Dual control: Lorraine turns to face Mara and waits to see how real this has to look.
+        resident.body.rotation.y=-Math.atan2(p.x-resident.body.position.x,resident.body.position.z-p.z);
+        poseHoldupClerk(resident.body,reducedMotion?0:s.time,1);
       }else{
         rig.leftArm.rotation.set(1.72,-.2,-.22);rig.rightArm.rotation.set(2.14,.2,.23);rig.root.rotation.set(-.055,0,.025*Math.sin(resident.phase));
       }
     });
-    this.alarm?.update(s.time,reported?.venueId===v.id||!!(demanding&&demanding.reported),reducedFlashes||reducedMotion);
+    this.alarm?.update(s.time,reported?.venueId===v.id||!!(demanding&&demanding.reported)||!!bankScene?.alarm,reducedFlashes||reducedMotion);
+    this.bank?.update(s.time,bankScene,reducedMotion);
     this.accents.forEach((light,index)=>{const breathe=reducedFlashes||reducedMotion?1:.91+.09*Math.sin(s.time*.45+index*1.7);light.intensity=(index?58:75)*(live?1:.13)*breathe;if(!reducedMotion)light.position.z=-v.depth*.2+Math.sin(s.time*.15+index*2.5)*.8;});
     if(this.danceFloor){const material=this.danceFloor.material as THREE.MeshBasicMaterial;material.color.setScalar(live?(reducedFlashes?1:.92+.06*Math.sin(s.time*.44)):.33);}
     if(this.practicals[2])this.practicals[2].intensity=18*(1-night*.45);
     if(this.cashCue&&this.cashTargetId)this.cashCue.visible=s.wanted.phase==='clear'&&!s.holdups.pending&&!incident&&(s.holdups.records[this.cashTargetId]?.cooldownUntil??0)<=s.time&&Math.hypot(p.x-this.cashCue.position.x,p.z-this.cashCue.position.z)<3.6;
-    for(let i=0;i<this.cues.length;i++){const action=v.interactions[i],cashOverlap=this.cashCue?.visible&&Math.hypot(action.x-this.cashCue.position.x,action.z-this.cashCue.position.z)<.6;this.cues[i].visible=!incident&&!cashOverlap&&Math.hypot(p.x-action.x,p.z-action.z)<3.6;}
+    for(let i=0;i<this.cues.length;i++){const action=v.interactions[i],cashOverlap=this.cashCue?.visible&&Math.hypot(action.x-this.cashCue.position.x,action.z-this.cashCue.position.z)<.6;this.cues[i].visible=!incident&&!bankIncident&&!cashOverlap&&Math.hypot(p.x-action.x,p.z-action.z)<3.6;}
     this.frameRoom(p,width,height,zoom);
     renderer.setRenderTarget(null);renderer.render(this.scene,this.camera);
   }
@@ -232,7 +258,7 @@ export class VenueInterior {
   }
   private clearRoom():void{
     for(const resident of this.residents)disposeModel(resident.body);this.residents=[];
-    this.cashCue?.removeFromParent();this.cashCue=undefined;this.cashTargetId=undefined;
+    this.cashCue?.removeFromParent();this.cashCue=undefined;this.cashTargetId=undefined;this.bank?.dispose();this.bank=undefined;
     for(const light of [...this.accents,...this.practicals]){light.removeFromParent();light.dispose();}this.accents=[];this.practicals=[];this.cues.forEach(cue=>cue.removeFromParent());this.cues=[];
     for(const child of [...this.shell.children])disposeVenueGeometry(child);this.shell.clear();this.danceFloor=undefined;this.alarm=undefined;this.definition=undefined;
   }

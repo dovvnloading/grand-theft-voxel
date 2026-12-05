@@ -3,6 +3,7 @@ import type { CombatState, CombatSnapshot } from './combat';
 import type { CrowdPedestrian } from './crowd';
 import type { FirearmId } from '../weapon-catalog';
 import type { ProtagonistState, RareState } from '../rare-types';
+import type { PoliceAgency } from '../police-fleet';
 
 /** Renderer-independent contracts. Distances are metres; time is seconds. */
 export interface Vec2 { x: number; z: number }
@@ -77,7 +78,25 @@ export interface MarineState {
 export interface MarineCastaway extends Vec2 {
   id: string; heading: number; kind: 'civilian' | 'police'; ttl: number; target: Vec2;
 }
+/** Response crews are an encounter roster, never a source of replacement officers. */
+export interface PoliceCrewMember {
+  seat: number;
+  station: 'driver' | 'front' | 'rear';
+  officerId: string;
+  health: number;
+  state: 'aboard' | 'deployed' | 'returning' | 'dead' | 'missing';
+}
+export interface PoliceCrewState {
+  agency: PoliceAgency;
+  members: PoliceCrewMember[];
+  mode: 'aboard' | 'deploying' | 'deployed' | 'regrouping';
+  nextDeployAt: number;
+  /** A stolen or reassigned vehicle can never reclaim its former crew. */
+  detached?: boolean;
+}
 export interface VehicleState extends Vec2 {
+  /** Personal workshop setup belongs to this physical car, never its shared model. */
+  workshop?: import('../workshop').VehicleBuild;
   id: string; kind: VehicleKind; modelId: string; role: VehicleRole; name: string;
   /** 0 faces north (-Z), positive angles turn clockwise. */
   heading: number;
@@ -95,6 +114,8 @@ export interface VehicleState extends Vec2 {
   workLights?: boolean;
   flight?: HelicopterState;
   marine?: MarineState;
+  /** Per-seat response occupants; deliberately excluded from VehicleSnapshot. */
+  policeCrew?: PoliceCrewState;
 }
 export interface PlayerState extends Vec2 {
   heading: number; vehicleId: string | null; health: number; cash: number;
@@ -178,6 +199,8 @@ export interface NpcState extends NpcSnapshot {
   reaction?: { vx: number; vz: number; time: number };
 }
 export interface FootState {
+  cover?: import('./cover').PlayerCover;
+  coverCandidate?: import('./cover').CoverCandidate;
   aimX: number; aimZ: number; attackCooldown: number; attackTimer: number;
   dodgeCooldown: number; dodgeTimer: number; dodgeX: number; dodgeZ: number;
   attackHeld: boolean; commandHeld: boolean; sneaking: boolean;
@@ -228,6 +251,8 @@ export interface Flight extends Vec2 {
   targetId?: string; speed?: number;
   /** Seeker vertical velocity survives lock loss and drives projectile pitch. */
   vy?: number;
+  /** A low-cover throw begins at the same height as the animated hand. */
+  launchHeight?: number;
 }
 export interface ArsenalState extends Loadout {
   inventoryRevision: number;
@@ -276,6 +301,7 @@ export interface Objective {
   county?: 'pass' | 'coach' | 'waybill' | 'survey' | 'work';
 }
 export interface VehicleSnapshot extends Vec2 {
+  workshop?: import('../workshop').VehicleBuild;
   id: string; kind: VehicleKind;
   /** Absent in older version 1 checkpoints; resolved to the legacy kind's model. */
   modelId?: string;
@@ -285,6 +311,8 @@ export interface VehicleSnapshot extends Vec2 {
   damage?: VehicleDamageState;
 }
 export interface Checkpoint {
+  /** Additive personal ownership; older saves begin with two empty collection bays. */
+  workshop?: import('../workshop').WorkshopState;
   /** Industrial work resumes at the current stage's safe setup. */
   industrial?: import('../industrial-types').IndustrialProgress;
   /** Additive receipts, allowance, prize ownership and an optional island visit. */
@@ -296,6 +324,10 @@ export interface Checkpoint {
   nutrition?: import('../nutrition').NutritionState;
   /** Additive till lockouts and an unresolved police report; active gestures are transient. */
   holdups?: import('../holdups').HoldupProgress;
+  /** Crown Armored robbery record, the Route Nine badge and the fence’s outstanding installments. */
+  armored?: import('../heist-types').ArmoredProgress;
+  /** The one-time Vesper Mutual job resumes from its last safe stage; the night itself is never saved. */
+  heist?: import('../heist-types').HeistProgress;
   /** Only the two authored pickup aircraft, including their relocated or wrecked state. */
   helicopters?: VehicleSnapshot[];
   /** Authored moorings plus a bounded set of acquired hulls. Ambient skippers rebuild. */
@@ -305,6 +337,8 @@ export interface Checkpoint {
   friday?: import('../friday-list').FridayState;
   regional?: import('../regions/chapter').RegionalProgress;
   racing?: import('../street-racing-types').StreetRacingProgress;
+  /** Settled Rampage records and an unfinished entry receipt; combat is transient. */
+  rampage?: import('../rampage-types').RampageProgress;
   protagonists?: ProtagonistState;
   protagonistVehicles?: VehicleSnapshot[];
   rare?: RareState;
@@ -352,6 +386,7 @@ export interface Checkpoint {
 }
 export interface GameStats { distance: number; collisions: number; topSpeed: number; pursuitsEscaped: number; completedJobs: number }
 export interface GameState {
+  workshop: import('../workshop').WorkshopState;
   /** City rail service is transient; saves retain a safe station entrance. */
   rail?: import('./rail-transit').RailTransitState;
   industrial: import('../industrial-types').IndustrialState;
@@ -363,6 +398,7 @@ export interface GameState {
   friday?: import('../friday-list').FridayState;
   regional?: import('../regions/chapter').RegionalProgress;
   racing: import('../street-racing-types').StreetRacingState;
+  rampage: import('../rampage-types').RampageState;
   protagonists: ProtagonistState;
   rare: RareState;
   crownAccess?: import('./crown-access').CrownAccess;
@@ -371,12 +407,16 @@ export interface GameState {
   yard?: import('./m11-yard').YardRehearsal;
   time: number; tick: number; seed: number; rng: number;
   vehicles: VehicleState[]; player: PlayerState; wanted: WantedState;
+  /** Physical interception equipment is transient; damaged tires persist with their car. */
+  containment: import('../police-containment').PoliceContainmentState;
   marinePeople?: MarineCastaway[];
   safehouse: import('../safehouse').SafehouseState;
   /** Local room visits are transient; checkpoints retain the clear street threshold. */
   venue: import('../venue-types').VenueVisit | null;
   venueWaypoint: string | null;
   holdups: import('../holdups').HoldupState;
+  armored: import('../heist-types').ArmoredState;
+  heist: import('../heist-types').HeistState;
   trackHome?: boolean;
   mission: MissionState; campaign: CampaignState; city: CityState; night: NightState; sideJob: SideJobState; events: GameEvent[]; eventSerial: number;
   businesses: import('../business-types').BusinessState;

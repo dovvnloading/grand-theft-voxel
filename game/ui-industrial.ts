@@ -1,3 +1,4 @@
+import { sign } from './ui-art';
 import type { GameState } from './core/types';
 import type { Bindings } from './input';
 import { keyLabel } from './input';
@@ -24,7 +25,7 @@ export class IndustrialUI {
     this.hud = root.querySelector<HTMLElement>('#hud')!;
     this.ticket.className = 'industrial-ticket'; this.ticket.hidden = true;
     this.ticket.setAttribute('aria-labelledby', 'industrial-ticket-title');
-    this.ticket.innerHTML = `<div class="industrial-ticket-head"><span>BRINE / WORK ORDER</span><span id="industrial-ticket-number"></span></div>
+    this.ticket.innerHTML = `<div class="industrial-ticket-head"><span>${sign('hoist')} BRINE / WORK ORDER</span><span id="industrial-ticket-number"></span></div>
       <h2 id="industrial-ticket-title"></h2><p id="industrial-ticket-stage" class="industrial-stage"></p><p id="industrial-ticket-detail"></p>
       <div id="industrial-crane-instruments" hidden><canvas id="industrial-crane-plan" width="520" height="256" role="img" aria-label="Gantry plan: hook, load and receiving bay"></canvas>
         <dl class="industrial-instruments"><div><dt>HOOK</dt><dd id="industrial-height"></dd></div><div><dt>LOAD</dt><dd id="industrial-integrity"></dd></div><div><dt>SWING</dt><dd id="industrial-sway"></dd></div></dl>
@@ -81,7 +82,7 @@ export class IndustrialUI {
     const canRoute = industrialAvailable(state);
     setText(this.refs['industrial-board-total'], `${finished.length}/${story.length} · ${money(progress.totalEarned)}`);
     const selected = industrialMission(active?.id ?? progress.tracked ?? '');
-    setText(this.refs['industrial-board-current'], active && selected ? `${selected.title} · ${selected.stages[active.stage]?.title ?? 'Assignment active'}` : selected ? `ROUTE SET · ${selected.title}` : 'Find the ochre work board at Brine Ship Repair in eastern Breakwater.');
+    setText(this.refs['industrial-board-current'], active && selected ? `${selected.title} · ${selected.stages[active.stage]?.title ?? 'Assignment active'}` : selected ? `ROUTE SET · ${selected.title}` : 'Find the dispatch board at Brine Ship Repair in eastern Breakwater.');
     (this.refs['industrial-next'] as HTMLButtonElement).disabled = !canRoute; this.refs['industrial-next'].hidden = !!active;
     this.refs['industrial-clear'].hidden = !!active || !progress.tracked; this.refs['industrial-leave'].hidden = !active;
     setText(this.refs['industrial-board-note'], active ? 'Leaving ends this assignment without a payout. Completed jobs and choices stay recorded. Restore checkpoint retries the current stage.' : activeProtagonist(state) !== 'mara' ? 'Switch to Mara between activities to take industrial work.' : !canRoute ? 'Finish the current activity and step outside to set a work route.' : 'Accept work on foot at the site. The first shift teaches the crane. Every scene has subtitles.');
@@ -107,15 +108,15 @@ export class IndustrialUI {
     const canvas = this.refs['industrial-crane-plan'] as HTMLCanvasElement, ctx = canvas.getContext('2d'); if (!ctx) return;
     const b = INDUSTRIAL_CRANE.bounds, left = 26, top = 24, width = 468, height = 200;
     const x = (value: number) => left + (value - b.minX) / (b.maxX - b.minX) * width, z = (value: number) => top + (value - b.minZ) / (b.maxZ - b.minZ) * height;
-    ctx.clearRect(0, 0, canvas.width, canvas.height); ctx.fillStyle = '#141b1b'; ctx.fillRect(0, 0, canvas.width, canvas.height);
-    ctx.strokeStyle = '#4b5c57'; ctx.lineWidth = 2; ctx.strokeRect(left, top, width, height);
-    ctx.strokeStyle = '#83918a'; ctx.setLineDash([6, 6]); ctx.beginPath(); ctx.moveTo(left, z(crane.z)); ctx.lineTo(left + width, z(crane.z)); ctx.stroke(); ctx.setLineDash([]);
-    ctx.fillStyle = '#b9d8b22c'; ctx.strokeStyle = '#c0dab3'; ctx.lineWidth = 2;
+    ctx.clearRect(0, 0, canvas.width, canvas.height); ctx.fillStyle = '#1a191d'; ctx.fillRect(0, 0, canvas.width, canvas.height);
+    ctx.strokeStyle = '#515054'; ctx.lineWidth = 2; ctx.strokeRect(left, top, width, height);
+    ctx.strokeStyle = '#868589'; ctx.setLineDash([6, 6]); ctx.beginPath(); ctx.moveTo(left, z(crane.z)); ctx.lineTo(left + width, z(crane.z)); ctx.stroke(); ctx.setLineDash([]);
+    ctx.fillStyle = '#cccbcf2c'; ctx.strokeStyle = '#cccbcf'; ctx.lineWidth = 2;
     const bayWidth = (load.width ?? 2.2) * width / (b.maxX - b.minX) + 24, bayHeight = (load.depth ?? 2.2) * height / (b.maxZ - b.minZ) + 18;
     ctx.fillRect(x(load.to.x) - bayWidth / 2, z(load.to.z) - bayHeight / 2, bayWidth, bayHeight); ctx.strokeRect(x(load.to.x) - bayWidth / 2, z(load.to.z) - bayHeight / 2, bayWidth, bayHeight);
-    ctx.fillStyle = crane.cargo.attached ? '#e3bb6e' : '#a79576'; ctx.fillRect(x(crane.cargo.x) - 13, z(crane.cargo.z) - 10, 26, 20);
-    ctx.strokeStyle = '#f7ead2'; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(x(crane.x) - 9, z(crane.z)); ctx.lineTo(x(crane.x) + 9, z(crane.z)); ctx.moveTo(x(crane.x), z(crane.z) - 9); ctx.lineTo(x(crane.x), z(crane.z) + 9); ctx.stroke();
-    ctx.font = 'bold 16px monospace'; ctx.fillStyle = '#d3dbc9'; ctx.fillText('N ↑', 8, 18); ctx.fillText('BAY', Math.min(450, x(load.to.x) + 17), Math.max(18, z(load.to.z) - bayHeight / 2 - 5));
+    ctx.fillStyle = crane.cargo.attached ? '#f08ba2' : '#97969a'; ctx.fillRect(x(crane.cargo.x) - 13, z(crane.cargo.z) - 10, 26, 20);
+    ctx.strokeStyle = '#e5e4e8'; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(x(crane.x) - 9, z(crane.z)); ctx.lineTo(x(crane.x) + 9, z(crane.z)); ctx.moveTo(x(crane.x), z(crane.z) - 9); ctx.lineTo(x(crane.x), z(crane.z) + 9); ctx.stroke();
+    ctx.font = 'bold 16px monospace'; ctx.fillStyle = '#dad9dd'; ctx.fillText('N ↑', 8, 18); ctx.fillText('BAY', Math.min(450, x(load.to.x) + 17), Math.max(18, z(load.to.z) - bayHeight / 2 - 5));
   }
 
   dispose(): void { this.hud.classList.remove('has-industrial-view', 'industrial-operating'); this.ticket.remove(); this.board.remove(); this.record.remove(); }

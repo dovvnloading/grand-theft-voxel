@@ -66,7 +66,7 @@ function requireCar(s: GameState, run: RareRun, h: RareHooks, slot: string, mode
 }
 function availableWreck(s: GameState): RareWreck | undefined {
   return s.rare.wrecks.find(wreck => wreck.owner === 'mara' && wreck.health > 0 && wreck.health < 85 && !wreck.damage?.exploded &&
-    !s.lottery.ownedCars.includes(wreck.id) &&
+    !wreck.workshop && !s.workshop.cars.some(owned => owned.id === wreck.id) && !s.lottery.ownedCars.includes(wreck.id) &&
     wreck.id !== s.player.vehicleId && wreck.id !== s.safehouse.garage?.id && wreck.id !== s.checkpoint.vehicle?.id &&
     !Object.values(s.protagonists.poses).some(pose => pose.vehicleId === wreck.id) &&
     !wreck.id.startsWith('rare-') && !wreck.id.startsWith('m0') && !wreck.id.startsWith('m11') &&

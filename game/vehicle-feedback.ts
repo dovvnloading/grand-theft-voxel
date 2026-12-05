@@ -1,6 +1,6 @@
 import type { VehicleState } from './core/types';
 import { vehicleWheelLayout } from './core/vehicle-damage';
-import { resolveVehicleModel } from './vehicle-catalog';
+import { resolveVehicleModel, vehicleSpec } from './vehicle-catalog';
 import { watercraftProfile } from './watercraft-roster';
 
 const clamp = (n: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, n));
@@ -72,7 +72,7 @@ export interface VehicleFeedback {
  * rather than steering input, so a slide sounds different from a clean turn.
  * It owns no simulation state and cannot affect deterministic driving or saves. */
 export function vehicleFeedback(car: VehicleState, throttle = 0, handbrake = false): VehicleFeedback {
-  const model = resolveVehicleModel(car), body = model.visual.body;
+  const model = resolveVehicleModel(car), body = model.visual.body, spec = vehicleSpec(car);
   const speed = Math.hypot(car.vx, car.vz), condition = vehicleCondition(car, speed);
   if (body === 'helicopter') {
     const rotor = clamp(car.flight?.rotor ?? 0, 0, 1);
@@ -85,7 +85,7 @@ export function vehicleFeedback(car: VehicleState, throttle = 0, handbrake = fal
     const running = car.health > 0 && !car.damage?.exploded && car.driver !== null;
     const signed = car.vx * Math.sin(car.heading) - car.vz * Math.cos(car.heading);
     const load = clamp(Math.abs(car.marine?.throttle ?? throttle), 0, 1);
-    const revs = running ? clamp((diesel ? .19 : .14) + load * .57 + speed / model.spec.topSpeed * .19, 0, .97) : 0;
+    const revs = running ? clamp((diesel ? .19 : .14) + load * .57 + speed / spec.topSpeed * .19, 0, .97) : 0;
     condition.tireFlap = condition.rimScrape = condition.wheelHz = 0;
     condition.puncturedMask = condition.blownMask = 0;
     condition.warning = car.damage?.burning ? 'ENGINE FIRE — LEAVE THE VESSEL'
@@ -105,7 +105,7 @@ export function vehicleFeedback(car: VehicleState, throttle = 0, handbrake = fal
   const tireSlip = speed < 3 ? 0 : clamp((lateral - .65) / 6 + (handbrake ? speed / 65 : 0), 0, 1);
   if (!running) return { gear: '—', rpm: 0, redline, revs: 0, tireSlip, running, condition };
   if (forward < -.7) {
-    const revs = clamp(.18 + Math.abs(forward) / model.spec.reverseSpeed * .62 + load * .04, 0, .92);
+    const revs = clamp(.18 + Math.abs(forward) / spec.reverseSpeed * .62 + load * .04, 0, .92);
     return { gear: 'R', rpm: Math.round(redline * revs), redline, revs, tireSlip, running, condition };
   }
   if (Math.abs(forward) < .7) {
@@ -114,11 +114,11 @@ export function vehicleFeedback(car: VehicleState, throttle = 0, handbrake = fal
   }
   // A scooter's continuously variable transmission settles into its power band.
   if (scooter) {
-    const revs = clamp(.35 + forward / model.spec.topSpeed * .43 + load * .1, .2, .94);
+    const revs = clamp(.35 + forward / spec.topSpeed * .43 + load * .1, .2, .94);
     return { gear: 'D', rpm: Math.round(redline * revs), redline, revs, tireSlip, running, condition };
   }
   const limits = bike ? [0, .16, .29, .43, .59, .78, 1.1] : [0, .19, .35, .53, .75, 1.1];
-  const ratio = clamp(forward / model.spec.topSpeed, 0, 1.1);
+  const ratio = clamp(forward / spec.topSpeed, 0, 1.1);
   let gear = 1;
   while (gear < limits.length - 1 && ratio > limits[gear]) gear++;
   const progress = (ratio - limits[gear - 1]) / (limits[gear] - limits[gear - 1]);

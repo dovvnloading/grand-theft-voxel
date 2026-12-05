@@ -9,6 +9,8 @@ type Sign = { text:string; sub?:string; x:number;y:number;z:number;w:number;h:nu
 const ink=0x243034, steel=0xadb6b1, paper=0xe5d9bc, brass=0xb99b65, rubber=0x24272b;
 const hex=(n:number)=>`#${n.toString(16).padStart(6,'0')}`;
 export const tint=(n:number,amount:number)=>new THREE.Color(n).multiplyScalar(amount).getHex();
+/** The strongroom doorway inside a vault fixture, shared with the swinging door the room renders. */
+export const vaultOpening=(p:{w:number})=>({dx:-p.w*.27,ow:Math.min(2.1,p.w*.36),sill:.12});
 
 /** One room produces three instanced surface batches and one label atlas. */
 export class VenueBatch {
@@ -415,6 +417,43 @@ export function dressVenueProp(kit:VenueBatch,p:VenueProp,v:VenueDefinition,inde
         if(support){chrome(0,h*.08,0,.08,h*.16,.10);chrome(0,.025,0,w*.45,.05,d*.58);}
         if(screen)for(let row=0;row<5;row++){b(-w*.15,h*(.34+row*.09),d*.535,w*.53,.024,.014,[0xb4c6a1,0xc7c696,0x9ebcaa][row%3],0,'light');b(w*.31,h*(.34+row*.09),d*.535,w*.10,.025,.014,paper,0,'light');}
         else for(let i=0;i<6;i++){const x=-w*.29+(i%3)*w*.28,y=h*(.35+Math.floor(i/3)*.33);b(x,y,d*.54,w*.23,h*.24,.014,i%2?paper:0xbac5aa);b(x,y+h*.09,d*.56,.025,.025,.018,0xa34d3b);for(let line=0;line<3;line++)b(x,y+h*.04-line*h*.05,d*.56,w*.16,.012,.008,0x68746b);}break;
+      }
+      case 'vault':{
+        // A strongroom front. The room renders the round door separately so it can swing open;
+        // this is the casing, the strongroom behind the doorway, the dual-control pad and the cash cage.
+        const plate=0x5b6064,frame=0x8e969b,bars=0x9aa2a6,cash=0x7f8f6c,strap=0xd8d0bd,dark=0x23272a;
+        const {dx,ow,sill}=vaultOpening(p),left=dx-ow/2,right=dx+ow/2,top=sill+ow,front=d/2;
+        b((left-w/2)/2,h/2,0,left+w/2,h,d,plate);b(dx,(top+h)/2,0,ow,h-top,d,plate);b(dx,sill/2,0,ow,sill,d,tint(plate,.8));
+        b(right+.25,h/2,0,.5,h,d,plate);b(0,h+.04,0,w+.08,.08,d+.08,tint(plate,.8));
+        // A stepped seat rounds the square opening to the door's circle.
+        for(const [sx,sy] of [[-1,-1],[1,-1],[-1,1],[1,1]])for(const [sw,sh] of [[.55,.13],[.3,.32],[.12,.56]])
+          b(dx+sx*(ow/2-sw/2),sill+ow/2+sy*(ow/2-sh/2),front-.06,sw,sh,.12,frame,0,'metal');
+        b(left-.1,top/2,front+.04,.2,top,.12,frame,0,'metal');b(right+.1,top/2,front+.04,.2,top,.12,frame,0,'metal');b(dx,top+.1,front+.04,ow+.4,.2,.12,frame,0,'metal');
+        // Strongroom: deposit boxes on the back wall, strapped bricks on steel shelving either side.
+        b(dx,sill+.01,0,ow,.02,d,dark);b(dx,top/2,-front+.06,ow,top,.12,tint(plate,.55));
+        for(let row=0;row<4;row++)for(let col=0;col<6;col++)b(dx-ow*.42+col*ow*.168,sill+.4+row*.42,-front+.14,ow*.15,.34,.04,(row+col)%3?0x7c8388:0x90979b,0,'metal');
+        for(const side of [-1,1]){const sx=dx+side*(ow/2-.2);
+          for(let row=0;row<3;row++){const y=sill+.3+row*.6;b(sx,y,-.1,.36,.04,d*.72,tint(plate,.9),0,'metal');
+            for(let i=0;i<4;i++){const z=-d*.32+i*d*.17;b(sx,y+.08,z,.28,.12,.22,cash);b(sx,y+.08,z,.29,.125,.05,strap);}}}
+        // Dual control: two key slots above the code pad.
+        const kx=right+.25;b(kx,1.36,front+.03,.3,.44,.05,ink);
+        for(let row=0;row<4;row++)for(let col=0;col<3;col++)b(kx-.08+col*.08,1.22+row*.065,front+.06,.05,.04,.012,frame,0,'light');
+        for(const sx of [-.07,.07])b(kx+sx,1.66,front+.04,.06,.06,.02,steel,0,'metal');b(kx,1.55,front+.06,.05,.05,.012,0xb5483b,0,'light');
+        // The cash cage is recessed into the strongroom wall.
+        const cx0=right+.5,cw=w/2-cx0,cx=cx0+cw/2,recess=Math.min(.9,d*.4),rz=front-recess/2;
+        b(cx,h/2,-recess/2,cw,h,d-recess,plate);b(cx,h-.15,rz,cw,.3,recess,plate);b(cx,.06,rz,cw,.12,recess,tint(plate,.72));
+        for(let row=0;row<3;row++){const y=.42+row*.62;b(cx,y,rz,cw,.04,recess*.9,tint(plate,.9),0,'metal');
+          for(let i=0;i<Math.floor((cw-.2)/.34);i++){const x=cx0+.27+i*.34;b(x,y+.08,rz-.05,.28,.12,.24,cash);b(x,y+.08,rz-.05,.06,.125,.25,strap);}}
+        for(let i=0;i<=Math.floor(cw/.16);i++)b(cx0+.04+i*.16,h*.46,front+.02,.04,h*.86,.04,bars,0,'metal');
+        for(const y of [.1,h*.46,h*.86])b(cx,y,front+.02,cw,.05,.05,bars,0,'metal');
+        b(w/2-.04,h/2,front+.04,.08,h,.08,frame,0,'metal');break;
+      }
+      case 'cash-cart':{
+        // An empty Crown delivery cart: steel frame, rubber casters and a tagged handle.
+        for(const sx of [-1,1])for(const sz of [-1,1]){chrome(sx*w*.42,h*.48,sz*d*.44,.05,h*.86,.05);b(sx*w*.38,.06,sz*d*.4,.09,.12,.14,rubber);}
+        for(const y of [h*.18,h*.55,h*.86])b(0,y,0,w*.9,.04,d*.92,steel,0,'metal');
+        chrome(0,h*1.02,-d*.5,w*.86,.05,.05);for(const sx of [-1,1])chrome(sx*w*.42,h*.96,-d*.5,.05,.14,.05);
+        b(w*.47,h*.72,-d*.3,.015,.18,.13,paper);b(w*.475,h*.75,-d*.3,.008,.03,.1,0xb5483b);break;
       }
       default:b(0,h/2,0,w,h,d,c);
     }

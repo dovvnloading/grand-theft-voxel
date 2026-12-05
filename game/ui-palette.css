@@ -17,5 +17,12 @@
   --rule: rgb(var(--line-rgb) / .24);
   --panel: rgb(var(--ink-rgb) / .94);
   --display: Impact, Haettenschweiler, "Arial Narrow", sans-serif;
+  --print-sheet: #f0eef0;
+  --print-stock: #e3e1e4;
+  --print-line: #b5b1b9;
+  --print-type: #27252c;
+  --print-note: #535059;
+  --print-red: #962a44;
+  --print-tint: #efdee3;
   --typewriter: "Courier New", monospace;
 }

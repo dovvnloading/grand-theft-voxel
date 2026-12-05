@@ -4,6 +4,7 @@ import { watercraftProfile } from '../watercraft-roster';
 import { clearMarineSegment, findMarineRoute, marineHullFits, marineWaterAt, nearestMarineWater } from './marine-navigation';
 import { ensureWatercraft, isWatercraft, marineCanSee, type WatercraftHooks } from './watercraft';
 import { responseProfile } from './police-response';
+import { policeAgencyMayRespond, policeUnitProfile } from '../police-fleet';
 import type { GameInput, GameState, Vec2, VehicleState, ViewBounds, WorldDefinition } from './types';
 
 // Retained hulls leave room for civilian activity, temporary transport and police responses.
@@ -306,10 +307,14 @@ function nearbyGroundResponse(state: GameState): number {
   // A confirmed move into water hands the reachable response to harbor units.
   // A street officer holding the quay cannot occupy a boat's assignment forever.
   if (marineWaterAt(scene)) return 0;
-  for (const car of state.vehicles) if (car.role === 'police' && car.driver === 'police' && car.health > 0
+  for (const car of state.vehicles) if (car.role === 'police' && car.health > 0 && !car.damage?.burning && !car.policeCrew?.detached
+    && (car.driver === 'police' || car.policeCrew?.members.some(member => member.state === 'aboard' && member.health > 0))
+    && policeAgencyMayRespond(policeUnitProfile(car.modelId).agency, state.wanted.tier)
     && !car.flight && !isWatercraft(car) && distance(car, scene) < 180) assigned.add(car.id);
   for (const officer of state.peds) if (officer.pursuit?.carId && officer.pursuit.action !== 'return'
-    && officer.health > 0 && officer.mode !== 'retreat' && distance(officer, scene) < 180) assigned.add(officer.pursuit.carId);
+    && policeAgencyMayRespond(officer.pursuit.agency ?? policeUnitProfile(officer.pursuit.modelId).agency, state.wanted.tier)
+    && officer.health > 0 && officer.mode !== 'retreat' && officer.mode !== 'downed' && distance(officer, scene) < 180)
+    assigned.add(officer.pursuit.carId);
   return assigned.size;
 }
 

@@ -10,7 +10,15 @@ Use existing regression suites where a concrete risk warrants them. Per `AGENTS.
 
 ## Review record
 
-Status: integrated with `main` at `1c164ee`. Source review is complete. The typecheck and the targeted existing tests ran locally with owner approval on 2026-12-04. Three failures are in data this branch doesn't touch. The visual review has not been run.
+Status: integrated with `main` at `63629e6` for release. The owner approved publishing to the public GitHub Pages game on 2026-12-05. Source review is complete. The typecheck and the targeted existing tests ran locally with owner approval on 2026-12-04, against `main` at `1c164ee`. Three failures are in data this branch doesn't touch. The visual review has not been run.
+
+The second integration rebuilt the lottery changes on `main`'s restyle of the counter (print palette, Saltwind art and postcard faces). This branch adds back:
+
+- the scrolling page wrapper, now using `main`'s scrollbar colours
+- the receipt status messages
+- the island-only counter note
+
+The pause-overview expectation now also includes `main`'s new `workshop` entry. No world or city-dressing input changed between `1c164ee` and `63629e6`.
 
 ### Fixes in this branch
 

@@ -15,6 +15,7 @@ export const streetLighting = {
     toEye: { value: new THREE.Vector3() }, airDensity: { value: 0 },
     uCloudNoise: { value: null }, uCloudOffset: { value: new THREE.Vector2() }, uHarborSky: { value: new THREE.Color() },
     uWeatherMap: { value: null }, uWeatherBounds: { value: new THREE.Vector4() }, uRain: { value: 0 },
+    uStorm: { value: 0 }, uBlizzard: { value: 0 }, weatherGust: { value: 0 }, stormFocus: { value: new THREE.Vector3() },
     reflectedStep: { value: new THREE.Vector3() }, depthSpan: { value: 600 },
     wet: { value: 0 }, time: { value: 0 }, grain: { value: .004 },
   },
@@ -24,6 +25,7 @@ export const streetLighting = {
     uniform float depthSpan,wet,time,grain; uniform bool detailed;
     uniform vec3 toEye; uniform float airDensity;
     uniform sampler2D uCloudNoise; uniform vec2 uCloudOffset; uniform vec3 uHarborSky; uniform float uRain;
+    uniform float uStorm,uBlizzard,weatherGust; uniform vec3 stormFocus;
     ${sampleDistrictIrradiance}
     ${sampleWeatherMap}
     ${weatherNoise}
@@ -118,6 +120,25 @@ export const streetLighting = {
         vec3 lamps=districtIrradiance(world+toEye*3.4,vec3(0.)).rgb;
         if(detailed) lamps=lamps*.62+districtIrradiance(world+toEye*8.2,vec3(0.)).rgb*.38;
         col.rgb=mix(col.rgb,inscatter+min(lamps,vec3(1.65))*.41,fog);
+      }
+      if(uStorm>.01 && depth<.999){
+        // World-space banks move through the streets. The clear near-field
+        // preserves the car silhouette while distant turns disappear in gusts.
+        vec2 drift=uCloudOffset*vec2(3.4,4.1);
+        vec2 bank=texture2D(uCloudNoise,world.xz*vec2(.014,.026)+drift).gb;
+        float billow=smoothstep(.23,.82,bank.x*.67+bank.y*.33);
+        float distanceFade=smoothstep(12.,88.,length(world.xz-stormFocus.xz));
+        float heightFade=1.-smoothstep(12.,58.,world.y);
+        vec2 weatherUv=(world.xz-uWeatherBounds.xy)/uWeatherBounds.zw;
+        float roof=all(greaterThanEqual(weatherUv,vec2(0.)))&&all(lessThanEqual(weatherUv,vec2(1.)))
+          ? roofHeight(weatherSite(world.xz)) : 0.;
+        float hasRoof=smoothstep(.75,1.5,roof);
+        float shelteredFloor=1.-hasRoof*(1.-smoothstep(-.5,.5,world.y-roof))*(1.-smoothstep(.3,1.5,world.y));
+        float veil=(uStorm*uRain*(.035+.14*billow)+uBlizzard*(.09+.27*billow))
+          *(.38+.62*distanceFade)*(.60+.65*weatherGust)*heightFade*shelteredFloor;
+        vec3 light=min(districtIrradiance(world+toEye*2.,vec3(0.)).rgb,vec3(1.4));
+        vec3 scatter=mix(uHarborSky*.62,uHarborSky*1.12+vec3(.06,.075,.09),uBlizzard)+light*.28;
+        col.rgb=mix(col.rgb,scatter,clamp(veil,0.,.46));
       }
       float n=fract(sin(dot(vUv+fract(time),vec2(12.9898,78.233)))*43758.5453)-.5;
       col.rgb*=1.-.24*dot(p*1.15,p*1.15);

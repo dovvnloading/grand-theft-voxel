@@ -1,3 +1,4 @@
+import { sign } from './ui-art';
 import { holdupStatus } from './core/holdups';
 import type { GameState } from './core/types';
 import { WORLD } from './world';
@@ -8,7 +9,7 @@ const labels = {
 };
 
 export const holdupHud = `<aside id="holdup-hud" class="holdup-hud" aria-label="Cash counter" hidden>
-  <div class="holdup-eyebrow"><span id="holdup-state" role="status" aria-live="polite"></span><span id="holdup-time"></span></div>
+  <div class="holdup-eyebrow"><span class="till-readout">${sign('till')}<span id="holdup-state" role="status" aria-live="polite"></span></span><span id="holdup-time"></span></div>
   <div class="holdup-heading"><strong id="holdup-title"></strong><b id="holdup-amount"></b></div>
   <p id="holdup-detail"></p>
   <div id="holdup-progress" class="holdup-progress" role="progressbar" aria-label="Cash collection" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" hidden><i id="holdup-fill"></i></div>

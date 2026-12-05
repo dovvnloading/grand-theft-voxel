@@ -1,15 +1,21 @@
 import { WEAPONS } from '../weapon-catalog';
 import { resolveVehicleModel } from '../vehicle-catalog';
 import { MARR_MODEL } from '../m05-content';
+import { policeAgencyMayRespond, policeUnitProfile, type PoliceAgency } from '../police-fleet';
 import { createActor, walkTo, type ActorEmit } from './actors';
+import { incomingFireHeights, playerCombatTarget } from './cover';
 import { applyPlayerDamage, hasCombatStatus, rayActor, traceShot } from './combat';
 import { hearOpponent, partnerPosition, searchWaypoint, seeOpponent } from './enemy-attention';
 import { clearFootSegment } from './foot-navigation';
 import { streetLineOfSight } from './street-senses';
 import { seekerLineOfSight } from './weapon-targeting';
+import { activeFootResponders, assignCrewDriver, crewExitPositions, crewMayPursue, crewMemberFor, ensurePoliceCrew,
+  holdCrewVehicle, MAX_FOOT_RESPONDERS, nextCrewMember } from './police-crew';
 import type { Equipment } from '../arsenal';
 import type { GameState, NpcState, Vec2, VehicleState, WorldDefinition } from './types';
 import { crossesVehicle, distanceToVehicle, pointVehicleContact, vehicleExitPositions } from './vehicle-footprint';
+
+export { ensurePoliceCrew } from './police-crew';
 
 export const ARREST_RANGE = 2.15;
 export const ARREST_HOLD = 3.2;
@@ -25,6 +31,9 @@ const headingTo = (from: Vec2, to: Vec2) => Math.atan2(to.x - from.x, from.z - t
 /** An officer's assignment stays live when their patrol car is empty or wrecked. */
 export interface FootPursuit {
   carId?: string;
+  modelId?: string;
+  agency?: PoliceAgency;
+  crewSeat?: number;
   plainclothes?: boolean;
   action: 'chase' | 'search' | 'aim' | 'tackle-windup' | 'tackle' | 'restrain' | 'return';
   timeClose: number;
@@ -123,14 +132,31 @@ export function patrolCanSee(s: GameState, car: VehicleState, target: Vec2, w: W
 
 function clearExit(s: GameState, car: VehicleState, p: Vec2, w: WorldDefinition): boolean {
   return clearFootSegment(car, p, w, .18) && clearFootSegment(p, p, w, .65) &&
-    !s.vehicles.some(other => pointVehicleContact(p, .65, other));
+    !s.vehicles.some(other => pointVehicleContact(p, .65, other) || other !== car && crossesVehicle(car, p, other, .65));
+}
+
+function exitHasRoom(s: GameState, p: Vec2): boolean {
+  return !s.peds.some(ped => ped.health > 0 && !['riding', 'safe'].includes(ped.mode) && distance(ped, p) < 1.3) &&
+    !s.crowd.some(ped => ped.health > 0 && distance(ped, p) < 1.3) &&
+    (s.player.vehicleId !== null || distance(s.player, p) > 1.3);
+}
+
+function crewExitForPursuit(s: GameState, car: VehicleState, target: Vec2, w: WorldDefinition): Vec2 | undefined {
+  const member = nextCrewMember(car);
+  const positions = member && (car.policeCrew?.members.length ?? 0) > 1 ? crewExitPositions(car, member) : vehicleExitPositions(car);
+  return positions.filter(p => clearExit(s, car, p, w) && distance(p, target) > ARREST_RANGE && exitHasRoom(s, p))
+    .sort((a, b) => Number(clearFootSegment(b, target, w, .3)) - Number(clearFootSegment(a, target, w, .3)) ||
+      distance(a, target) - distance(b, target))[0];
 }
 
 /** Brake only when the officer has a safe place to get out. Foot routing handles the next leg. */
 export function patrolExitForPursuit(s: GameState, car: VehicleState, target: Vec2, w: WorldDefinition): Vec2 | undefined {
-  if (car.flight) return;
+  if (car.flight || car.marine || activeFootResponders(s) >= MAX_FOOT_RESPONDERS) return;
   if (s.wanted.phase !== 'pursuit' && s.wanted.phase !== 'search' || car.driver !== 'police' ||
     car.health <= 0 || car.damage?.burning || hasCombatStatus(s, car.id, 'stun')) return;
+  const crew = ensurePoliceCrew(car);
+  if (crew && (crew.detached || crew.mode !== 'aboard' || !crewMayPursue(s, crew) ||
+    s.time < crew.nextDeployAt || !nextCrewMember(car))) return;
   const ride = s.vehicles.find(candidate => candidate.id === s.player.vehicleId);
   if ((ride?.flight?.altitude ?? 0) > 1.8) return;
   const report = s.wanted.lastKnown;
@@ -141,22 +167,93 @@ export function patrolExitForPursuit(s: GameState, car: VehicleState, target: Ve
   const seesTarget = distance(car, target) < approachRange && patrolCanSee(s, car, target, w);
   if (seesTarget && ride && ride.speed >= PATROL_STOP_SPEED || !seesTarget && !closeToReport) return;
   const destination = seesTarget ? target : report;
-  return vehicleExitPositions(car).filter(p => clearExit(s, car, p, w) && distance(p, destination) > ARREST_RANGE &&
-    !s.peds.some(ped => ped.health > 0 && distance(ped, p) < 1.2))
-    .sort((a, b) => Number(clearFootSegment(b, destination, w, .3)) - Number(clearFootSegment(a, destination, w, .3)) ||
-      distance(a, destination) - distance(b, destination))[0];
+  return crewExitForPursuit(s, car, destination, w);
 }
 
 export function deployFootOfficer(s: GameState, car: VehicleState, door: Vec2, emit: ActorEmit): void {
-  const officer = createActor(`officer-${car.id}`, 'officer', door, headingTo(door, s.wanted.lastKnown));
+  if (car.role !== 'police' || car.driver === 'player' || car.id === s.player.vehicleId || car.flight || car.marine) return;
+  const crew = ensurePoliceCrew(car), member = nextCrewMember(car);
+  if (!crew || !member || crew.detached || crew.mode === 'regrouping' || !crewMayPursue(s, crew) ||
+    s.time < crew.nextDeployAt || (crew.members.length > 1 && car.speed > .8) || car.health <= 0 || car.damage?.burning ||
+    activeFootResponders(s) >= MAX_FOOT_RESPONDERS || !exitHasRoom(s, door)) return;
+  // Repeated callers cannot recreate a casualty or deploy an already assigned person.
+  const existing = s.peds.find(actor => actor.id === member.officerId);
+  if (existing) {
+    member.health = existing.health; member.state = existing.health > 0 ? 'deployed' : 'dead';
+    crew.mode = nextCrewMember(car) ? 'deploying' : 'deployed';
+    crew.nextDeployAt = s.time + policeUnitProfile(car.modelId).deployInterval;
+    holdCrewVehicle(car);
+    return;
+  }
+  const officer = createActor(member.officerId, 'officer', door, headingTo(door, s.wanted.lastKnown));
+  officer.health = member.health;
   officer.pursuit = footPursuit(car.id);
+  officer.pursuit.modelId = car.modelId; officer.pursuit.agency = crew.agency; officer.pursuit.crewSeat = member.seat;
   officer.pursuit.plainclothes = car.modelId === MARR_MODEL;
   officer.mode = 'chase';
   hearOpponent(officer, s.wanted.lastKnown, s.time, 'call');
+  if (crew.members.length > 1) officer.searchTimer = 10;
   s.peds.push(officer);
-  car.driver = null;
-  car.vx = 0; car.vz = 0; car.speed = 0;
+  member.state = 'deployed';
+  crew.mode = nextCrewMember(car) ? 'deploying' : 'deployed';
+  crew.nextDeployAt = s.time + policeUnitProfile(car.modelId).deployInterval;
+  holdCrewVehicle(car);
   emit('vehicle', 'police_dismount', { x: door.x, z: door.z, ref: car.id });
+}
+
+/** Continue a fixed roster after its driver dismounts; reconcile before any new release. */
+export function updatePoliceCrews(s: GameState, _dt: number, w: WorldDefinition, emit: ActorEmit): void {
+  if (s.recoveryTimer > 0 || s.player.health <= 0) return;
+  for (const car of s.vehicles) {
+    const crew = car.policeCrew;
+    if (!crew) continue;
+    for (const member of crew.members) {
+      if (member.state === 'deployed' || member.state === 'returning') {
+        const officer = s.peds.find(actor => actor.id === member.officerId);
+        if (!officer) { member.state = 'missing'; member.health = 0; }
+        else if (officer.health <= 0 || officer.mode === 'downed' || officer.mode === 'retreat') {
+          member.state = 'dead'; member.health = 0;
+        } else {
+          member.health = officer.health;
+          member.state = officer.pursuit?.action === 'return' ? 'returning' : 'deployed';
+        }
+      } else if (member.state === 'aboard' && (car.health <= 0 || car.damage?.exploded)) {
+        member.state = 'dead'; member.health = 0;
+      }
+    }
+    // An ownership change cannot carry a hidden responder pool into another scene.
+    if (car.role !== 'police' || car.driver === 'player' || car.id === s.player.vehicleId) {
+      crew.detached = true;
+      for (const member of crew.members) if (member.state === 'aboard') { member.state = 'missing'; member.health = 0; }
+      continue;
+    }
+    if (crew.detached) continue;
+    const outside = crew.members.some(member => member.state === 'deployed' || member.state === 'returning');
+    if (!crewMayPursue(s, crew)) {
+      car.siren = false;
+      if (crew.mode !== 'aboard') crew.mode = 'regrouping';
+    }
+    if (car.health <= 0) { holdCrewVehicle(car); continue; }
+    if (crew.mode === 'aboard') continue;
+    holdCrewVehicle(car);
+    if (car.damage?.burning) continue;
+    if (crew.mode === 'regrouping') {
+      if (!outside) {
+        crew.mode = 'aboard'; crew.nextDeployAt = s.time + 2;
+        if (assignCrewDriver(car)) {
+          car.driver = 'police'; car.aiTimer = 0;
+          car.siren = crewMayPursue(s, crew);
+        }
+      }
+      continue;
+    }
+    if (!nextCrewMember(car)) { crew.mode = 'deployed'; continue; }
+    if (!crewMayPursue(s, crew) || s.wanted.phase === 'alert' || s.time < crew.nextDeployAt ||
+      activeFootResponders(s) >= MAX_FOOT_RESPONDERS || hasCombatStatus(s, car.id, 'stun')) continue;
+    const door = crewExitForPursuit(s, car, s.wanted.lastKnown, w);
+    if (door) deployFootOfficer(s, car, door, emit);
+    else crew.nextDeployAt = s.time + .2;
+  }
 }
 
 function reachable(s: GameState, a: Vec2, b: Vec2, w: WorldDefinition): boolean {
@@ -207,8 +304,9 @@ export function subduePlayer(s: GameState, officer: NpcState, tackled: boolean, 
 
 function fireAtPlayer(s: GameState, officer: NpcState, w: WorldDefinition, emit: ActorEmit): void {
   const dx = Math.sin(officer.heading), dz = -Math.cos(officer.heading);
-  const trace = traceShot(s, officer, dx, dz, FIRE_RANGE, w, officer.id);
-  const hit = rayActor(officer, dx, dz, s.player, trace.distance);
+  const heights = incomingFireHeights(s, officer, FIRE_RANGE);
+  const trace = traceShot(s, officer, dx, dz, heights.range, w, officer.id, heights.height, heights.endHeight);
+  const hit = rayActor(officer, dx, dz, playerCombatTarget(s), Math.max(0, trace.distance - .001));
   // Crossing bystanders, animals or another officer cancel the shot.
   if (!hit && (trace.kind === 'civilian' || trace.kind === 'npc' || trace.kind === 'animal')) return;
   const length = hit?.distance ?? trace.distance;
@@ -217,6 +315,8 @@ function fireAtPlayer(s: GameState, officer: NpcState, w: WorldDefinition, emit:
   officer.pursuit!.recoil = .16;
   emit('combat', 'police_shot', { x, z, ref: officer.id,
     shot: { weapon: 'service-pistol', fromX: officer.x + dx * muzzle, fromZ: officer.z + dz * muzzle, toX: x, toZ: z,
+      fromY: heights.height + (heights.endHeight - heights.height) * muzzle / heights.range,
+      toY: heights.height + (heights.endHeight - heights.height) * length / heights.range,
       hitKind: hit ? 'flesh' : trace.kind === 'world' ? 'concrete' : trace.kind === 'vehicle' ? 'metal' : 'none' } });
   if (!hit) return;
   const damage = applyPlayerDamage(s, 15);
@@ -230,15 +330,76 @@ function returnToCar(s: GameState, officer: NpcState, car: VehicleState | undefi
   officer.pursuit!.action = 'return'; officer.mode = 'patrol';
   if (!car || car.health <= 0 || car.damage?.burning || car.role !== 'police' || car.driver !== null ||
     car.id === s.player.vehicleId || car.speed >= PATROL_STOP_SPEED) return false;
-  const door = approachDoor(s, officer, car, w);
+  const crew = car.policeCrew, member = crewMemberFor(car, officer);
+  if (crew && (crew.detached || !member || member.state === 'dead' || member.state === 'missing')) return false;
+  if (crew && member) { crew.mode = 'regrouping'; member.state = 'returning'; holdCrewVehicle(car); }
+  const door = member && crew!.members.length > 1 ? crewExitPositions(car, member)
+    .filter(p => clearExit(s, car, p, w))
+    .sort((a, b) => Number(reachable(s, officer, b, w)) - Number(reachable(s, officer, a, w)) ||
+      distance(officer, a) - distance(officer, b))[0] : approachDoor(s, officer, car, w);
   if (!door) return false;
   if (distance(officer, door) <= .65 && reachable(s, officer, door, w)) {
-    car.driver = 'police'; car.aiTimer = 0; car.stuckTimer = 0; car.reverseTimer = 0;
-    car.siren = s.wanted.phase !== 'clear' && s.wanted.phase !== 'cooldown';
+    if (member) { member.state = 'aboard'; member.health = officer.health; }
+    else {
+      car.driver = 'police'; car.aiTimer = 0; car.stuckTimer = 0; car.reverseTimer = 0;
+      car.siren = s.wanted.phase !== 'clear' && s.wanted.phase !== 'cooldown';
+    }
     return true;
   }
   walkTo(officer, door, 4.1, dt, s, w, .5);
   return false;
+}
+
+/** A small contact team acts while the rest of the squad contains nearby approaches. */
+function hasEngagementSlot(s: GameState, officer: NpcState, target: Vec2, ranged: boolean): boolean {
+  const committed = (actor: NpcState) => actor.pursuit!.action === 'aim' || actor.pursuit!.action === 'tackle' ||
+    actor.pursuit!.action === 'tackle-windup' || actor.pursuit!.timeClose > 0;
+  const candidates = s.peds.filter(actor => availableOfficer(s, actor) && actor.pursuit!.action !== 'return' &&
+    (actor === officer || (actor.pursuit!.sightProgress ?? 0) >= 1 && actor.attention?.cue === 'sight' &&
+      s.time - actor.attention.observedAt < .5) && distance(actor, target) < (ranged ? FIRE_RANGE : 45) &&
+    (!ranged || distance(actor, target) >= 3.5))
+    .sort((a, b) => Number(committed(b)) - Number(committed(a)) || distance(a, target) - distance(b, target) || a.id.localeCompare(b.id));
+  const capacity = ranged ? 3 : 1, perUnit = new Map<string, number>();
+  let chosen = 0;
+  for (const candidate of candidates) {
+    const unit = candidate.pursuit!.carId ?? candidate.id, assigned = perUnit.get(unit) ?? 0;
+    if (ranged && assigned >= 2) continue;
+    if (candidate === officer) return true;
+    perUnit.set(unit, assigned + 1);
+    if (++chosen >= capacity) return false;
+  }
+  return false;
+}
+
+function containmentPosition(s: GameState, officer: NpcState, target: Vec2, ranged: boolean, w: WorldDefinition): Vec2 {
+  const partners = s.peds.filter(actor => availableOfficer(s, actor) && actor.pursuit!.action !== 'return' &&
+    distance(actor, target) < 46).sort((a, b) => a.id.localeCompare(b.id));
+  const slot = Math.max(0, partners.indexOf(officer));
+  const ring = Math.floor(slot / 8), radius = (ranged ? 11 : 4.2) + ring * 3.2;
+  const yaw = slot * Math.PI * 2 / Math.min(8, Math.max(1, partners.length)) + ring * .4;
+  let routed: Vec2 | undefined;
+  for (const turn of [0, .35, -.35, .7, -.7]) {
+    const point = { x: target.x + Math.sin(yaw + turn) * radius, z: target.z - Math.cos(yaw + turn) * radius };
+    if (!clearFootSegment(point, point, w, .65) || s.vehicles.some(car => pointVehicleContact(point, .65, car)) ||
+      s.peds.some(other => other !== officer && other.health > 0 && distance(other, point) < 1.3)) continue;
+    if (reachable(s, officer, point, w)) return point;
+    routed ??= point;
+  }
+  // Rear passengers must be allowed to route around their own truck rather than
+  // standing at the tailgate because no direct segment reaches the perimeter.
+  return routed ?? officer;
+}
+
+function squadSearchWaypoint(officer: NpcState, s: GameState, w: WorldDefinition, dt: number): Vec2 | undefined {
+  const seat = officer.pursuit?.crewSeat ?? 0, mind = officer.attention;
+  if (seat > 0 && mind && !mind.waypoint && officer.searchTimer > 0) {
+    const radius = 3.5 + (seat % 3) * 2;
+    const yaw = mind.bearing + seat * 2.4 + mind.stop * .8;
+    const point = { x: officer.lastKnown.x + Math.sin(yaw) * radius, z: officer.lastKnown.z - Math.cos(yaw) * radius };
+    if (clearFootSegment(officer.lastKnown, point, w) && clearFootSegment(point, point, w, .65) &&
+      !s.vehicles.some(car => pointVehicleContact(point, .65, car))) mind.waypoint = point;
+  }
+  return searchWaypoint(officer, s, w, dt);
 }
 
 export function stepFootOfficer(s: GameState, officer: NpcState, playerCar: VehicleState | undefined, stopped: boolean, dt: number,
@@ -257,7 +418,9 @@ export function stepFootOfficer(s: GameState, officer: NpcState, playerCar: Vehi
     return returnToCar(s, officer, car, dt, w);
   }
   const active = s.wanted.phase === 'pursuit' || s.wanted.phase === 'search' || s.wanted.phase === 'alert';
-  if (!active || playerCar && playerCar.speed > 8 && car && distance(officer, car) < 23 && distance(officer, target) > 12) {
+  const agencyEligible = policeAgencyMayRespond(foot.agency ?? 'city', s.wanted.tier);
+  if (!active || !agencyEligible || car?.policeCrew?.mode === 'regrouping' ||
+    playerCar && playerCar.speed > 8 && car && distance(officer, car) < 23 && distance(officer, target) > 12) {
     resetHold(foot); foot.sightProgress = 0;
     return returnToCar(s, officer, car, dt, w);
   }
@@ -270,6 +433,13 @@ export function stepFootOfficer(s: GameState, officer: NpcState, playerCar: Vehi
   if (visible) seeOpponent(officer, target, 'player', s, w, false);
   const dodging = s.foot.dodgeTimer > 0;
   const canFire = !playerCar && acquired && gap >= 3.5 && gap < FIRE_RANGE && policeMayFire(s);
+  const coordinated = (foot.crewSeat !== undefined && policeUnitProfile(foot.modelId).crewSize > 1) || s.wanted.tier >= 3;
+  if (acquired && coordinated && !hasEngagementSlot(s, officer, target, canFire)) {
+    resetHold(foot); foot.action = 'chase'; officer.mode = 'chase'; officer.actionTimer = 0;
+    walkTo(officer, containmentPosition(s, officer, target, canFire, w), 5.2, dt, s, w, .7);
+    officer.heading = headingTo(officer, target);
+    return false;
+  }
   if (foot.action === 'aim') {
     if (canFire && s.wanted.phase === 'pursuit') {
       if (officer.actionTimer > .24) officer.heading = headingTo(officer, target);
@@ -294,7 +464,7 @@ export function stepFootOfficer(s: GameState, officer: NpcState, playerCar: Vehi
     resetHold(foot);
     foot.action = 'search'; officer.mode = 'suspicious';
     if (visible) { officer.heading = headingTo(officer, target); return false; }
-    const goal = searchWaypoint(officer, s, w, dt);
+    const goal = squadSearchWaypoint(officer, s, w, dt);
     if (goal) walkTo(officer, goal, 3.8, dt, s, w, .55);
     return false;
   }

@@ -4,6 +4,7 @@ import { fixtures, type Fixture } from '../regions/streetscape';
 import type { CityBatch } from './city';
 import { Finish } from './city-surfaces';
 import { member, partsAt } from './structural-members';
+import { BOARDWALK_DECKS } from '../boardwalk';
 
 type Draw = (batch: CityBatch, group: THREE.Group) => void;
 type Add = (x: number, z: number, draw: Draw) => void;
@@ -143,6 +144,7 @@ function shoreLife(batch: CityBatch, f: Fixture, furniture: readonly Fixture[]):
       const x = f.x + (noise(seed, i) - .5) * (f.width - 2);
       const z = f.z + (noise(seed, i + 17) - .5) * (f.depth - 2);
       const patch = { x, z, width: 2.7, depth: 1.1 };
+      if (BOARDWALK_DECKS.some(deck => intersects(patch, deck, .35))) continue;
       if (furniture.some(other => !['beach', 'tide'].includes(other.kind) && intersects(patch, other, 1.3))) continue;
       b(workingQuay ? 0x757c6a : 0x9e956d, x, .027, z, 1.1 + noise(seed, i + 24) * 1.5,
         .025, .23 + noise(seed, i + 37) * .47, 0, .15 + noise(seed, i + 41), Finish.grime);
@@ -158,6 +160,7 @@ function shoreLife(batch: CityBatch, f: Fixture, furniture: readonly Fixture[]):
       const z = f.z + (noise(seed, i + 9) - .5) * (f.depth - 5);
       const width = 1.35 + noise(seed, i + 18) * 1.35;
       const patch = { x, z, width: width + 2, depth: width + 2 };
+      if (BOARDWALK_DECKS.some(deck => intersects(patch, deck, .35))) continue;
       if (furniture.some(other => !['beach', 'tide'].includes(other.kind) && intersects(patch, other, 3))) continue;
       if (!workingQuay && (seed + i) % 3 !== 0) {
         b(0x7b8273, x, .19, z, width, .45 + noise(seed, i + 24) * .38, width * .75,

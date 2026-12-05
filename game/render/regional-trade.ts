@@ -7,7 +7,7 @@ import { Finish } from './city-surfaces';
 type Lettering = (group:THREE.Group,text:string,x:number,y:number,z:number,width:number,ink?:string,ground?:string,front?:number,pitch?:number)=>void;
 type Piece = [x:number,y:number,z:number,w:number,h:number,d:number,color:number];
 export interface RegionalStreetShift {
-  time:number;summer:boolean;closingAge:number;still:boolean;casesReady:boolean;morning:boolean;canteenOpen:boolean;
+  time:number;summer:boolean;closingAge:number;still:boolean;steady?:boolean;casesReady:boolean;morning:boolean;canteenOpen:boolean;
 }
 export type StreetActivity = (shift:RegionalStreetShift)=>void;
 
