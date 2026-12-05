@@ -828,6 +828,69 @@ function shape(kind:string,accent:number,variant=''):{base:Block[];moving:Block[
       // LE05 aftermath: where the car stood. Tyre-worn concrete and a small plaque, or one that says TAKEN, NOT SOLD.
       b(0,.1,0,2.6,.2,5,0x8d8a84);b(0,.205,0,2.5,.01,4.9,0x9a968f);for(const x of [-.8,.8])for(const z of [-1.4,1.5])b(x,.212,z,.3,.006,.6,0x5f5c58);
       b(0,.45,-2.62,.7,.42,.08,0x8d8a84);b(0,.5,-2.67,.5,.22,.01,variant==='taken'?red:paper);break;
+    case 'dispatch-board':{
+      // LE06: Rhea's wheeled dispatch whiteboard. Its face shows what the forecourt agreed, and in whose hand.
+      const white=0xeceae2,ghost=0xd2cfc5,fz=-.048;
+      for(const x of [-1.08,1.08]){b(x,.07,0,.1,.08,.66,iron);for(const z of [-.28,.28])b(x,.04,z,.08,.08,.1,rubber);b(x,.98,0,.07,1.8,.07,steel);}
+      b(0,1.58,0,2.26,1.3,.06,steel);b(0,1.58,-.036,2.16,1.2,.012,white);b(0,.93,-.07,2,.04,.12,steel);
+      for(const [x,c] of [[-.55,red],[-.35,rubber],[-.15,accent]] as const)b(x,.965,-.09,.15,.03,.03,c);
+      const ln=(x:number,y:number,w:number,c:number=rubber,tilt=0)=>b(x,y,fz,w,.03,.006,c,tilt);
+      const up=(x:number,y:number,h:number,c:number=rubber)=>b(x,y,fz,.03,h,.006,c);
+      const box=(x:number,y:number,w:number,h:number,c:number=rubber)=>{ln(x,y+h/2,w,c);ln(x,y-h/2,w,c);up(x-w/2,y,h,c);up(x+w/2,y,h,c);};
+      // Every face keeps the faint ghost of earlier wiping.
+      for(const [x,y,w] of [[-.55,2.02,.7],[.42,1.8,.9],[-.18,1.32,1.1],[.6,1.12,.5]] as const)b(x,y,fz+.004,w,.08,.004,ghost);
+      if(variant==='grey'||!variant)break;
+      ln(-.62,2.08,.7);
+      switch(variant){
+        case 'order':for(const [i,y] of [[0,1.82],[1,1.42]] as const){up(-.88,y,.2,accent);if(i)ln(-.84,y+.08,.08,accent);ln(-.2,y+.05,1.05);ln(-.34,y-.06,.75);b(.68,y,fz,.24,.05,.006,accent);b(.8,y+.04,fz,.08,.05,.006,accent,.8);b(.8,y-.04,fz,.08,.05,.006,accent,-.8);}break;
+        case 'tokens':for(const [i,x] of [[0,.3],[1,.58],[2,.86]] as const){b(x,2.06,-.07,.04,.04,.06,steel);b(x,1.93,-.06,.15,.15,.012,paper);up(x,1.93,.08,i===2?ghost:rubber);if(i===2){ln(x,1.93,.24,red,.75);ln(x,1.93,.24,red,-.75);}}for(let i=0;i<4;i++)ln(-.45,1.75-i*.14,.9-(i%2)*.3);break;
+        case 'redrawn':box(-.6,1.55,.42,.75);box(-.1,1.55,.42,.75,red);for(let i=0;i<4;i++)ln(-.1,1.3+i*.17,.34,red);box(.45,1.55,.42,.75,accent);for(let i=0;i<5;i++)ln(.86,1.3+i*.12,.16);ln(-.1,1.06,.9);break;
+        case 'rota':for(let r=0;r<5;r++)for(let k=0;k<4;k++)ln(-.72+k*.48,1.88-r*.17,r?.3+((r+k)%3)*.04:.36,r?rubber:accent);up(-.48,1.55,.8,ghost);break;
+        case 'printed':b(0,1.52,fz+.002,1.5,.92,.004,paper);for(let i=0;i<6;i++){b(-.25,1.86-i*.13,fz-.002,.85,.025,.004,iron);b(.55,1.86-i*.13,fz-.002,.22,.025,.004,red);}b(0,1.97,fz-.002,1.3,.06,.004,accent);for(const x of [-.72,.72])for(const y of [1.08,1.96])b(x,y,fz-.004,.06,.06,.01,accent);break;
+        case 'contract':b(0,1.5,fz+.002,1.4,.95,.004,paper);b(0,1.86,fz-.002,1.2,.14,.004,accent);for(let i=0;i<4;i++)b(-.1,1.66-i*.12,fz-.002,1.05,.025,.004,iron);box(.75,1.3,.22,.32,ghost);break;
+        case 'actual':up(0,1.55,.95);ln(-.5,1.94,.5);ln(.5,1.94,.5,red);for(let i=0;i<3;i++){ln(-.5,1.74-i*.2,.75);ln(.5,1.74-i*.2,.75,red);}ln(.5,1.54,.85,red,.18);break;
+        case 'closed':ln(0,1.58,1.9,red,.5);ln(0,1.58,1.9,red,-.5);ln(0,1.06,1.4,red);ln(.62,2.08,.5);break;
+      }
+      break;}
+    case 'lane-bay':{
+      // LE06 forecourt bays, long side along the vehicle: chalk to wait in, paint to load in, a stop line at the door, bumpers at the dock.
+      const chalk=0xe8e4d8,paint=0xf1eee6,faded=0xbab6aa,painted=variant==='loading'||variant==='kept'||variant==='dock';
+      const [w,l]=variant==='door'?[3,6]:variant==='dock'||variant==='kept'?[3.3,7.4]:variant==='mark'?[3,1]:[3.3,8];
+      const line=variant==='outline'?faded:painted?paint:chalk,t=painted?.14:.09;
+      if(variant==='pad'){for(const x of [-1,1])b(x,.02,0,.1,.012,1.6,paint);for(const z of [-.8,.8])b(0,.02,z,2.1,.012,.1,paint);b(0,.021,-.5,1.5,.012,.14,accent);for(const x of [-.3,.3])b(x,.022,.2,.24,.012,.5,paint);break;}
+      if(variant==='mark'){b(0,.02,-.4,w,.012,.12,chalk);b(0,.02,.1,.1,.012,1,chalk);for(const x of [-w/2,w/2])b(x,.02,-.25,.1,.012,.4,chalk);break;}
+      if(painted||variant==='door'){for(const x of [-w/2,w/2])b(x,.02,0,t,.012,l,line);b(0,.02,-l/2,w,.012,t*1.6,line);if(variant!=='door')b(0,.02,l/2,w,.012,t,line);}
+      else{const n=Math.round(l/.9);for(const x of [-w/2,w/2])for(let i=0;i<n;i++)b(x,.02,-l/2+(i+.5)*l/n,t,.012,l/n*.6,line);for(const z of [-l/2,l/2])for(let i=0;i<3;i++)b(-w/2+(i+.5)*w/3,.02,z,w/3*.6,.012,t,line);}
+      if(variant==='loading'){for(let i=0;i<5;i++)b(0,.021,-l/2+1.2+i*1.4,w-.5,.012,.14,red);b(0,.022,.5,2.1,.012,.42,paint);for(let i=0;i<7;i++)b(-.78+i*.26,.024,.5,.14,.012,.28,rubber);}
+      if(variant==='dock'||variant==='kept')for(const x of [-.8,.8])b(x,.16,-l/2-.3,.46,.3,.24,rubber);
+      if(variant==='kept')b(0,.022,l/2-.7,.9,.012,.5,accent);
+      if(variant==='shared')b(0,.021,0,.16,.012,l*.7,accent);
+      if(variant==='reserved'){b(0,.18,-l/2+.6,.6,.32,.04,paper);b(0,.2,-l/2+.578,.5,.07,.01,accent);b(0,.03,-l/2+.6,.5,.06,.24,iron);}
+      if(variant==='door')b(0,.022,-l/2-.25,.9,.012,.12,red);
+      break;}
+    case 'lane-crossing':{
+      // LE06: Joy's zebra from the canteen hatch to the kerb. Stripes run with the traffic, across the walk.
+      const n=15,len=14.4;for(let i=0;i<n;i++)b(0,.018,-len/2+.25+i*(len-.5)/(n-1),2.3,.012,.5,0xefece4);break;}
+    case 'steel-stillage':{
+      // LE06: Pike Steel's stillage, the welded rack the forklift loads rebar from; fuller before Lenny loads.
+      const rust=0x6e4a3a,n=variant==='full'?3:variant==='empty'?0:1;
+      for(const x of [-1.1,1.1])for(const z of [-.45,.45])b(x,.55,z,.1,1.1,.1,iron);
+      for(const x of [-1.1,1.1])b(x,.1,0,.12,.1,1,iron);b(0,.1,0,2.3,.1,.12,iron);for(const z of [-.45,.45])b(0,1.08,z,2.3,.08,.08,iron);
+      for(let k=0;k<n;k++){for(let j=0;j<5;j++)b(0,.24+k*.17,-.32+j*.16,2.6,.07,.07,rust);for(const x of [-.6,.6])b(x,.25+k*.17,0,.06,.1,.86,red);}
+      b(.9,.72,-.505,.36,.2,.012,paper);b(.9,.75,-.512,.26,.03,.004,rubber);break;}
+    case 'rebar':{
+      // LE06: Lenny's rebar on the flatbed, on timber bearers; half-strapped when it leaves early.
+      const rust=0x6e4a3a,n=variant==='part'?2:3;
+      for(const z of [-1.4,0,1.4])b(0,.05,z,1.9,.1,.16,wood);
+      for(let k=0;k<n;k++)for(let j=0;j<6;j++)b(-.45+j*.18,.15+k*.1,0,.08,.08,3.9,rust);
+      for(let i=0;i<(variant==='part'?1:3);i++)b(0,.08+n*.06,-1.2+i*1.2,1.16,.06+n*.11,.05,red);
+      if(variant==='part'){b(.62,.12,.7,.04,.02,.9,red);b(.66,.06,1.2,.05,.1,.04,red);}
+      break;}
+    case 'tile-boxes':{
+      // LE06: Pascal's tiles, carried in by hand through the tile door: boxes stacked on a pallet.
+      for(const x of [-.5,.5])b(x,.06,0,.14,.12,1,wood);b(0,.14,0,1.2,.05,1,wood);
+      for(let k=0;k<3;k++)for(const x of [-.28,.28])for(const z of [-.22,.22])b(x,.27+k*.2,z,.52,.18,.4,0xa8977f);
+      b(0,.86,0,.4,.012,.3,paper);break;}
     default:table(1.35,.85,.75);b(0,.88,0,.91,.12,.56,paper);b(0,1.01,.1,.32,.18,.23,accent);
   }
   return {base,moving,motion,pivot};
