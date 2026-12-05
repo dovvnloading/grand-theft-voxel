@@ -1,5 +1,5 @@
 import { ARCHIVE_NAME_LIMIT, type ArchiveSummary } from './save-archive';
-import { sign } from './ui-art';
+import { setSign, sign, type Sign } from './ui-art';
 import { menuHeading } from './ui-menu-print';
 
 /** Presentation models only. Reading, validating and writing saves belongs to the caller. */
@@ -80,16 +80,33 @@ const placeOf = (entry: SaveArchiveEntry): string => entry.kind === 'manual' ? '
 const copyOf = (entry: SaveArchiveEntry): SaveArchiveEntry => ({ ...entry,
   summary: entry.summary ? { ...entry.summary, completedEndings: [...entry.summary.completedEndings] } : undefined });
 
-const heading = menuHeading('cabinet', 'save-archive-title', 'Save / Load', 'Vesper Bay / Saved games', 'Close saved games')
+const actionSigns = {
+  load: 'save-open', save: 'save-disk', more: 'save-options', delete: 'save-delete', rename: 'save-rename',
+  import: 'save-import', export: 'save-export', overwrite: 'save-replace',
+} as const satisfies Record<string, Sign>;
+
+const recordTime = (timestamp: number): string => {
+  const label = savedDate(timestamp);
+  return label ? `<time class="save-row-time" datetime="${new Date(timestamp).toISOString()}">${sign('time')}${escape(label)}</time>` : '';
+};
+
+const noticeLine = (id: string, style: string) => `<p id="${id}" class="${style}" role="status" aria-live="polite" aria-atomic="true" hidden><span data-notice-sign aria-hidden="true"></span><span data-notice-copy></span></p>`;
+function writeNotice(node: HTMLElement, value: string, tone: NoticeTone): void {
+  node.dataset.tone = tone;
+  text(node.querySelector<HTMLElement>('[data-notice-copy]')!, value);
+  if (value) setSign(node.querySelector<HTMLElement>('[data-notice-sign]')!, tone === 'error' ? 'alert' : tone === 'success' ? 'inspection' : 'save-index');
+}
+
+const heading = menuHeading('saved-games', 'save-archive-title', 'Save / Load', 'Vesper Bay / Saved games', 'Close saved games')
   .replace('data-action="close"', 'data-archive-action="close"');
 export const saveArchivePanel = `<section id="save-archive-screen" class="modal save-archive-panel" role="dialog" aria-modal="true" aria-labelledby="save-archive-title" hidden>
   <div id="archive-content" class="archive-content">${heading}
-    <p id="archive-status" class="archive-status" role="status" aria-live="polite" hidden></p>
-    <div id="archive-list" class="archive-list"></div>
-    <footer class="archive-footer"><button type="button" class="archive-button" data-archive-action="choose-import">${sign('case')}<span>Import save file</span></button><p>Saves are kept in this browser. Use Export to keep a copy anywhere else.</p></footer>
+    ${noticeLine('archive-status', 'archive-status')}
+    <div id="archive-list" class="archive-list" role="region" aria-label="Save slots and backups" data-scroll-panel tabindex="-1"></div>
+    <footer class="archive-footer"><button type="button" class="archive-button" data-archive-action="choose-import">${sign('save-import')}<span>Import save file</span></button><p>Saves are kept in this browser. Use Export to keep a copy anywhere else.</p></footer>
   </div>
-  <p id="archive-notice" class="archive-toast" role="status" aria-live="polite" aria-atomic="true" hidden></p>
-  <div id="archive-sheet-layer" class="archive-sheet-layer" hidden><section id="archive-sheet" class="archive-sheet" role="alertdialog" aria-modal="true" aria-labelledby="archive-sheet-title"><div id="archive-sheet-body"></div><p id="archive-sheet-notice" class="archive-sheet-notice" role="status" aria-live="polite" hidden></p></section></div>
+  ${noticeLine('archive-notice', 'archive-toast')}
+  <div id="archive-sheet-layer" class="archive-sheet-layer" hidden><section id="archive-sheet" class="archive-sheet" role="alertdialog" aria-modal="true" aria-labelledby="archive-sheet-title"><div id="archive-sheet-body"></div>${noticeLine('archive-sheet-notice', 'archive-sheet-notice')}</section></div>
   <input id="archive-import-file" type="file" accept=".gtvsave,.json,application/json" aria-label="Choose a save file" hidden>
 </section>`;
 
@@ -117,9 +134,11 @@ export class SaveArchiveView {
       this.handle(button.dataset.archiveAction!, button.dataset.value ?? '');
     }, { signal: this.abort.signal });
     root.addEventListener('keydown', event => this.keydown(event), { signal: this.abort.signal });
-    root.addEventListener('change', event => {
+    const destinationChanged = (event: Event) => {
       if ((event.target as HTMLElement).id === 'archive-destination') this.destinationWarning();
-    }, { signal: this.abort.signal });
+    };
+    root.addEventListener('input', destinationChanged, { signal: this.abort.signal });
+    root.addEventListener('change', destinationChanged, { signal: this.abort.signal });
     this.el<HTMLInputElement>('archive-import-file').addEventListener('change', event => {
       const input = event.target as HTMLInputElement, file = input.files?.[0];
       input.value = '';
@@ -154,7 +173,7 @@ export class SaveArchiveView {
     this.root.dataset.context = model.context ?? 'pause';
     text(this.el('save-archive-title'), pause ? 'Save / Load' : model.context === 'standalone' ? 'Saved games' : 'Load game');
     const status = this.el('archive-status'), reason = model.storageError || (pause && !model.canSave ? model.saveReason : '') || '';
-    status.hidden = !reason; status.dataset.tone = model.storageError ? 'error' : 'info'; text(status, reason);
+    status.hidden = !reason; writeNotice(status, reason, model.storageError ? 'error' : 'info');
     this.renderList(model, pause);
     const fresh = model.importPreview && (!previousImport || previousImport.fileName !== model.importPreview.fileName
       || previousImport.summary.savedAt !== model.importPreview.summary.savedAt);
@@ -185,7 +204,7 @@ export class SaveArchiveView {
     if (tone === 'success') { this.busy = false; this.hideSheet(); }
     const target = this.sheet ? this.el('archive-sheet-notice') : this.el('archive-notice');
     for (const element of [this.el('archive-notice'), this.el('archive-sheet-notice')]) element.hidden = element !== target || !message;
-    text(target, message); target.dataset.tone = tone;
+    writeNotice(target, message, tone);
     clearTimeout(this.toastTimer);
     if (target.id === 'archive-notice' && message) this.toastTimer = setTimeout(() => { target.hidden = true; }, tone === 'error' ? 9000 : 4500);
     this.applyBusy();
@@ -205,36 +224,41 @@ export class SaveArchiveView {
     const autosave = model.entries.find(entry => entry.kind === 'continue' && entry.status !== 'empty');
     const slots = model.entries.filter(entry => entry.kind === 'manual');
     const backups = model.entries.filter(entry => (entry.kind === 'safety' || entry.kind === 'recovery') && entry.status !== 'empty');
-    const group = (id: string, title: string, body: string) => `<section class="save-group" aria-labelledby="save-group-${id}"><h3 id="save-group-${id}" class="save-group-title">${title}</h3>${body}</section>`;
-    const markup = group('auto', 'Autosave', autosave ? this.row(autosave, pause)
+    const group = (id: string, title: string, mark: Sign, body: string, count = '') =>
+      `<section class="save-group" aria-labelledby="save-group-${id}"><h3 id="save-group-${id}" class="save-group-title">${sign(mark)}<span>${title}</span>${count ? `<small>${count}</small>` : ''}</h3>${body}</section>`;
+    const markup = group('auto', 'Autosave', 'save-auto', autosave ? this.row(autosave, pause)
       : `<p class="save-empty">${pause ? 'Your game has not autosaved yet.' : 'No autosave yet. Your game saves automatically as you play.'}</p>`)
-      + group('slots', 'Saved games', slots.map(entry => this.row(entry, pause)).join(''))
-      + group('backups', 'Backups', backups.map(entry => this.row(entry, pause)).join('')
+      + group('slots', 'Saved games', 'save-index', slots.map(entry => this.row(entry, pause)).join(''), `${slots.filter(entry => entry.status !== 'empty').length} / ${slots.length} used`)
+      + group('backups', 'Backups', 'save-backup', backups.map(entry => this.row(entry, pause)).join('')
         || '<p class="save-empty">The game backs up your current game automatically before you load a save or start a new game.</p>');
     if (markup === this.listMarkup) return;
     const focused = this.activeKey();
     this.listMarkup = markup;
-    this.el('archive-list').innerHTML = markup;
+    const list = this.el('archive-list');
+    list.innerHTML = markup;
+    // An empty or read-only register can still be scrolled with a keyboard or controller.
+    list.tabIndex = list.querySelector('button:not(:disabled)') ? -1 : 0;
     if (focused && !this.sheet) this.focusKey(focused);
   }
 
   private row(entry: SaveArchiveEntry, pause: boolean): string {
     const summary = entry.status === 'ready' ? entry.summary : undefined, title = titleOf(entry);
-    const label = entry.kind === 'manual' ? slotNumber(entry).padStart(2, '0') : entry.kind === 'continue' ? 'AUTO' : '';
+    const number = slotNumber(entry);
+    const rowSign: Sign = entry.status === 'corrupt' ? 'save-damaged' : entry.kind === 'continue' ? 'save-auto' : entry.kind === 'manual' ? 'save-disk' : 'save-backup';
     const detail = summary ? (title.startsWith(summary.title) ? summary.objective : [summary.title, summary.objective].filter(Boolean).join(' · ')) : entry.status === 'corrupt' ? entry.error ?? 'This save could not be read.'
       : pause && entry.canWrite ? 'Save your game here.' : '';
-    const meta = summary ? [summary.protagonist, summary.location, money(summary.cash), playTime(summary.playTime), savedDate(summary.savedAt),
+    const meta = summary ? [summary.protagonist, summary.location, money(summary.cash), playTime(summary.playTime),
       summary.mode === 'free-roam' ? 'Free roam' : '', summary.completedEndings.length ? summary.completedEndings.length + (summary.completedEndings.length === 1 ? ' ending' : ' endings') : '']
       .filter(Boolean).join(' · ') : '';
-    const button = (action: string, caption: string, aria: string, primary = false, disabled = false) =>
-      `<button type="button" class="archive-button${primary ? ' primary-button' : ''}" data-archive-action="${action}" data-value="${escape(entry.id)}" aria-label="${escape(aria)}"${disabled ? ' disabled' : ''}>${caption}</button>`;
+    const button = (action: 'load' | 'save' | 'more', caption: string, aria: string, primary = false, disabled = false) =>
+      `<button type="button" class="archive-button${primary ? ' primary-button' : ''}" data-archive-action="${action}" data-value="${escape(entry.id)}" aria-label="${escape(aria)}"${disabled ? ' disabled' : ''}>${sign(actionSigns[action])}<span>${caption}</span></button>`;
     const actions: string[] = [];
     if (entry.status === 'ready' && entry.canLoad) actions.push(button('load', entry.kind === 'continue' && pause ? 'Reload' : 'Load', (entry.kind === 'continue' && pause ? 'Reload ' : 'Load ') + placeOf(entry), true));
     if (pause && entry.kind === 'manual' && entry.canWrite) actions.push(button('save', entry.status === 'empty' ? 'Save here' : 'Save', 'Save to slot ' + slotNumber(entry), entry.status === 'empty', !this.model?.canSave || !this.model.current));
     if (entry.status !== 'empty' && (entry.canExport || entry.canRename || entry.canDelete)) actions.push(button('more', 'More', 'More options for ' + placeOf(entry)));
-    return `<article class="save-row" data-status="${entry.status}" data-kind="${entry.kind}" data-row="${escape(entry.id)}">`
-      + `<span class="save-row-label" aria-hidden="true">${label || sign(entry.status === 'corrupt' ? 'alert' : 'lock')}</span>`
-      + `<div class="save-row-info"><strong>${escape(title)}</strong>${detail ? `<span>${escape(detail)}</span>` : ''}${meta ? `<small>${escape(meta)}</small>` : ''}`
+    return `<article class="save-row" data-status="${entry.status}" data-kind="${entry.kind}" data-row="${escape(entry.id)}" aria-label="${escape(number ? 'Slot ' + number + ' · ' + title : title)}">`
+      + `<span class="save-row-label" aria-hidden="true">${number ? `<b>${escape(number.padStart(2, '0'))}</b>` : sign(rowSign)}${number && entry.status === 'corrupt' ? sign('save-damaged') : ''}</span>`
+      + `<div class="save-row-info"><strong>${escape(title)}</strong>${detail ? `<span>${escape(detail)}</span>` : ''}${summary ? `<small class="save-row-meta">${escape(meta)} ${recordTime(summary.savedAt)}</small>` : ''}`
       + `${entry.note && entry.kind !== 'continue' ? `<small class="save-row-note">${escape(entry.note)}</small>` : ''}</div>`
       + `<div class="save-row-actions">${actions.join('')}</div></article>`;
   }
@@ -253,7 +277,7 @@ export class SaveArchiveView {
       return;
     }
     if (this.sheet) return;
-    if (action === 'choose-import') { this.returnKey = ''; this.el<HTMLInputElement>('archive-import-file').click(); return; }
+    if (action === 'choose-import') { this.returnKey = 'choose-import'; this.el<HTMLInputElement>('archive-import-file').click(); return; }
     if (action === 'refresh') { this.callback({ type: 'refresh' }); return; }
     const entry = this.entry(value);
     if (!model || !entry) return;
@@ -291,6 +315,7 @@ export class SaveArchiveView {
     this.sheet = sheet;
     this.el('archive-content').inert = true; this.el('archive-sheet-layer').hidden = false;
     this.el('archive-notice').hidden = true; this.el('archive-sheet-notice').hidden = true;
+    this.el('archive-sheet').dataset.kind = sheet.kind;
     this.el('archive-sheet-body').innerHTML = this.sheetMarkup(sheet);
     if (sheet.kind === 'import') this.destinationWarning();
     this.applyBusy();
@@ -309,9 +334,10 @@ export class SaveArchiveView {
     const compact = (summary: ArchiveSummary, heading = '') => `<p class="save-sheet-summary"><strong>${escape(
       summary.title && heading.includes(summary.title) ? summary.objective : summary.title)}</strong><span>${escape(
       [summary.protagonist, summary.location, money(summary.cash), playTime(summary.playTime), savedDate(summary.savedAt)].filter(Boolean).join(' · '))}</span></p>`;
+    const mark = actionSigns[sheet.kind];
     const actions = (confirm: string, danger = false, cancel = 'Cancel') => `<div class="archive-sheet-actions"><button type="button" id="archive-sheet-cancel" class="archive-button" data-archive-action="cancel">${cancel}</button>`
-      + `<button type="button" id="archive-sheet-confirm" class="archive-button ${danger ? 'archive-button-danger' : 'primary-button'}" data-archive-action="confirm">${confirm}</button></div>`;
-    const title = (value: string) => `<h3 id="archive-sheet-title">${escape(value)}</h3>`;
+      + `<button type="button" id="archive-sheet-confirm" class="archive-button ${danger ? 'archive-button-danger' : 'primary-button'}" data-archive-action="confirm">${sign(mark)}<span>${confirm}</span></button></div>`;
+    const title = (value: string) => `<h3 id="archive-sheet-title"><span class="archive-sheet-mark">${sign(mark)}</span><span>${escape(value)}</span></h3>`;
     const copy = (value: string) => `<p class="archive-sheet-copy">${escape(value)}</p>`;
     if (sheet.kind === 'overwrite') return title(`Overwrite slot ${slotNumber(sheet.entry)}?`)
       + copy(`“${sheet.entry.name}” will be replaced by your current game.`) + (this.model?.current ? compact(this.model.current) : '') + actions('Overwrite', true);
@@ -322,8 +348,8 @@ export class SaveArchiveView {
         + (sheet.entry.summary ? compact(sheet.entry.summary, reload ? '' : titleOf(sheet.entry)) : '') + actions(reload ? 'Reload' : 'Load');
     }
     if (sheet.kind === 'more') {
-      const entry = sheet.entry, item = (action: string, caption: string, danger = false) =>
-        `<button type="button" class="archive-button${danger ? ' archive-button-danger' : ''}" data-archive-action="${action}">${caption}</button>`;
+      const entry = sheet.entry, item = (action: 'rename' | 'export' | 'delete', caption: string, danger = false) =>
+        `<button type="button" class="archive-button${danger ? ' archive-button-danger' : ''}" data-archive-action="${action}">${sign(actionSigns[action])}<span>${caption}</span></button>`;
       return title(entry.kind === 'manual' ? `Slot ${slotNumber(entry)} · ${titleOf(entry)}` : titleOf(entry))
         + (entry.status === 'corrupt' ? copy((entry.error ?? 'This save could not be read.') + ' Export keeps its original data.') : entry.summary ? compact(entry.summary, titleOf(entry)) : '')
         + `<div class="archive-sheet-menu">${[entry.canRename && entry.status === 'ready' ? item('rename', 'Rename') : '',
@@ -391,8 +417,13 @@ export class SaveArchiveView {
   private focusReturn(): void {
     if (!this.active) return;
     const key = this.returnKey; this.returnKey = '';
+    if (key === 'choose-import') {
+      this.root.querySelector<HTMLButtonElement>('[data-archive-action="choose-import"]')?.focus();
+      return;
+    }
     if (key && (this.focusKey(key) || this.focusRow(key.slice(key.indexOf(':') + 1)))) return;
-    this.el('archive-list').querySelector<HTMLButtonElement>('button:not(:disabled)')?.focus({ preventScroll: true });
+    const first = this.el('archive-list').querySelector<HTMLButtonElement>('button:not(:disabled)');
+    (first ?? this.el('archive-list')).focus({ preventScroll: true });
   }
 
   private focusSheet(): void {
@@ -416,7 +447,7 @@ export class SaveArchiveView {
     if (event.target instanceof HTMLInputElement && event.target.id === 'archive-name') event.target.setCustomValidity('');
     if (event.key !== 'Tab') return;
     const scope = this.sheet ? this.el('archive-sheet') : this.el('archive-content');
-    const controls = [...scope.querySelectorAll<HTMLElement>('button,input,select')]
+    const controls = [...scope.querySelectorAll<HTMLElement>('button,input,select,[data-scroll-panel]')]
       .filter(element => !element.closest('[hidden],[inert]') && !(element as HTMLButtonElement).disabled && element.tabIndex >= 0);
     const first = controls[0], last = controls[controls.length - 1];
     if (!first) { event.preventDefault(); return; }

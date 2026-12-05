@@ -2,11 +2,11 @@ import { sign, type Sign, interfaceArt } from './ui-art';
 import { campaignDialog } from './ui-campaign';
 
 const commands: [string, Sign, string][] = [
-  ['save-archive', 'journal', 'Save / Load'],
+  ['save-archive', 'save-index', 'Save / Load'],
   ['map', 'map', 'Street atlas'],
   ['pager', 'belt-pager', 'Pager · messages'],
   ['partner', 'ride-crew', 'Ride Together · Partner'],
-  ['rivals', 'journal', 'Underworld Rivals · Crew dossiers'],
+  ['rivals', 'rival-ledger', 'Underworld Rivals · Crew dossiers'],
   ['workshop', 'bell-auto', 'Bell Auto · Personal garage'],
   ['classifieds', 'motor-ads', 'Evening Register · Motor classifieds'],
   ['rail-directory', 'train', 'Baylink · City rail'],

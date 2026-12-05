@@ -2,7 +2,8 @@ import { activeProtagonist, protagonistSwitchReason } from './protagonists';
 import { rareDefinition, RARE_EVENTS } from './rare-events';
 import type { GameState } from './core/types';
 import './rare-events.css';
-import { sign } from './ui-art';
+import { setSign, sign } from './ui-art';
+import { encounterSign } from './chapter-sign';
 
 export interface RareUICallbacks {
   switchCharacter():void; leaveActivity():void; pauseActivity():void;
@@ -23,6 +24,8 @@ export class RareUI {
   private switchButton=button('rare-switch-button','Switch character');
   private switchLabel=document.createElement('span');
   private leaveButton=button('rare-leave-button','Leave activity');
+  private leaveLabel=document.createElement('span');
+  private confirmLabel=document.createElement('span');
   private pauseButton=button('rare-switch-button','Pause this chapter');
   private pauseNote=document.createElement('p');
   private leaveConfirmation=document.createElement('div');
@@ -32,12 +35,20 @@ export class RareUI {
   private leaveRun='';
   private reason=document.createElement('p');
   private activeLabel=document.createElement('p');
+  private activeMark=document.createElement('span');
+  private activeCopy=document.createElement('span');
   private recordSection=document.createElement('section');
   private recordHeading=document.createElement('h3');
+  private recordTitle=document.createElement('span');
   private recordList=document.createElement('ol');
   private recordKey='';
   constructor(root:HTMLElement,private callbacks:RareUICallbacks){
     this.header.insertAdjacentHTML('afterbegin',sign('companion'));
+    this.pauseButton.insertAdjacentHTML('afterbegin',sign('pause'));
+    this.keepActivity.insertAdjacentHTML('afterbegin',sign('right'));
+    this.leaveButton.innerHTML=sign('incident-exit');this.leaveButton.append(this.leaveLabel);
+    this.confirmLeave.innerHTML=sign('incident-exit');this.confirmLeave.append(this.confirmLabel);
+    this.activeLabel.append(this.activeMark,this.activeCopy);
     this.switchButton.innerHTML=sign('companion');this.switchButton.append(this.switchLabel);
     this.header.append(this.headerName,this.headerHint);this.header.id='rare-character-switch';this.header.hidden=true;
     root.querySelector('.header-right')?.prepend(this.header);
@@ -45,6 +56,7 @@ export class RareUI {
     this.reason.className='rare-switch-reason';this.reason.id='rare-switch-reason';
     this.activeLabel.className='rare-active-label';this.switchButton.setAttribute('aria-describedby',this.reason.id);
     this.leaveButton.id='rare-leave-activity';this.leaveButton.hidden=true;
+    this.leaveConfirmation.id='rare-leave-confirmation';this.leaveButton.setAttribute('aria-controls',this.leaveConfirmation.id);
     this.pauseButton.id='rare-pause-activity';this.pauseButton.hidden=true;
     this.pauseNote.className='rare-switch-reason';this.pauseNote.id='rare-pause-note';this.pauseNote.hidden=true;
     this.pauseButton.setAttribute('aria-describedby',this.pauseNote.id);
@@ -55,7 +67,9 @@ export class RareUI {
     this.controls.append(this.activeLabel,this.switchButton,this.reason,this.pauseButton,this.pauseNote,this.leaveButton,this.leaveConfirmation);
     root.querySelector('.shift-links')?.after(this.controls);
     this.recordSection.className='rare-record-section';this.recordSection.hidden=true;
-    this.recordHeading.className='modal-eyebrow';this.recordHeading.id='rare-record-heading';
+    this.recordHeading.className='rare-record-heading';this.recordHeading.id='rare-record-heading';
+    this.recordHeading.innerHTML=sign('chapter-notebook');this.recordHeading.append(this.recordTitle);
+    this.recordSection.setAttribute('aria-labelledby',this.recordHeading.id);
     this.recordList.className='job-record rare-record';this.recordList.tabIndex=0;this.recordList.dataset.scrollPanel='';
     this.recordList.setAttribute('aria-labelledby',this.recordHeading.id);
     this.recordSection.append(this.recordHeading,this.recordList);
@@ -63,13 +77,13 @@ export class RareUI {
     for(const b of [this.header,this.switchButton])b.addEventListener('click',()=>callbacks.switchCharacter(),{signal:this.abort.signal});
     this.pauseButton.addEventListener('click',()=>callbacks.pauseActivity(),{signal:this.abort.signal});
     this.leaveButton.addEventListener('click',()=>{
-      this.leaveConfirmation.hidden=false;this.leaveButton.hidden=true;this.keepActivity.focus();
+      this.leaveConfirmation.hidden=false;this.leaveButton.hidden=true;this.leaveButton.setAttribute('aria-expanded','true');this.keepActivity.focus();
     },{signal:this.abort.signal});
     this.confirmLeave.addEventListener('click',()=>{
       this.leaveConfirmation.hidden=true;callbacks.leaveActivity();
     },{signal:this.abort.signal});
     this.keepActivity.addEventListener('click',()=>{
-      this.leaveConfirmation.hidden=true;this.leaveButton.hidden=false;this.leaveButton.focus();
+      this.leaveConfirmation.hidden=true;this.leaveButton.hidden=false;this.leaveButton.setAttribute('aria-expanded','false');this.leaveButton.focus();
     },{signal:this.abort.signal});
   }
   update(state:GameState,screen:string){
@@ -82,18 +96,25 @@ export class RareUI {
     this.header.title=reason??'Switch to '+other+' (T)';this.header.setAttribute('aria-label',reason?name+'. '+reason:'Playing as '+name+'. Switch to '+other+' (T)');
     this.switchLabel.textContent='Switch to '+other+' · T';
     this.reason.textContent=reason??'Switch freely between activities. Each character keeps their own encounters.';
-    this.activeLabel.hidden=!run;this.activeLabel.textContent=definition?name+' · '+definition.title:'';
+    this.activeLabel.hidden=!definition;
+    if(definition&&run){
+      setSign(this.activeMark,encounterSign(run.id));
+      const chapter=definition.long?.chapters[run.episode];
+      const label=chapter?definition.title+' · '+name+' · Chapter '+(run.episode+1)+'/3 · '+chapter.title:name+' · '+definition.title;
+      if(this.activeCopy.textContent!==label)this.activeCopy.textContent=label;
+    }
     const leaveRun=run?run.id+'/'+run.episode:'';
     if(this.leaveRun!==leaveRun||screen!=='pause')this.leaveConfirmation.hidden=true;
     this.leaveRun=leaveRun;
     this.leaveButton.hidden=!run||!this.leaveConfirmation.hidden;
+    this.leaveButton.setAttribute('aria-expanded',String(!this.leaveConfirmation.hidden));
     const long=!!definition&&!!definition.long,controls=long&&screen==='pause'?this.callbacks.activityControls():null;
-    this.leaveButton.textContent=long?'Leave this situation':definition?'Leave '+definition.title:'Leave activity';
+    this.leaveLabel.textContent=long?'Leave this situation':definition?'Leave '+definition.title:'Leave activity';
     this.pauseButton.hidden=this.pauseNote.hidden=!long||!run||!this.leaveConfirmation.hidden;
     this.pauseButton.disabled=!controls?.pause;this.pauseNote.textContent=controls?.pause??NO_PAUSE;
     this.pauseButton.title=this.pauseNote.textContent;
     const canShelf=run?.id==='M12'&&!run.actors.some(id=>state.peds.some(actor=>actor.id===id&&actor.health<=0));
-    this.confirmLeave.textContent=long?'Leave for good':canShelf?'Keep the model for later':'End this encounter';
+    this.confirmLabel.textContent=long?'Leave for good':canShelf?'Keep the model for later':'End this encounter';
     this.leaveWarning.textContent=long?controls?.warning??'Leaving ends this chapter. What is already settled stays settled.':
       canShelf?'Oren will keep the unfinished model. Mara can return to resume her work.':
       'This encounter will end. Choices, damage and payments already made remain.';
@@ -102,7 +123,8 @@ export class RareUI {
     const key=[owner,state.rare.revision,run?.id,run?.stage,run?.episode,state.rare.offer,screen,Math.floor(state.rare.eligibleTime/15)].join('/');
     if(key===this.recordKey)return;this.recordKey=key;
     const known=RARE_EVENTS.filter(event=>event.owner===owner&&state.rare.records[event.id]?.known);
-    this.recordSection.hidden=!known.length;this.recordHeading.textContent=name.toUpperCase()+"’S ENCOUNTERS";
+    this.recordSection.hidden=!known.length;this.recordTitle.textContent=name+'’s encounters';
+    this.recordSection.classList.toggle('has-chapters',known.some(event=>!!event.long));
     this.recordList.replaceChildren(...known.map(event=>{
       const record=state.rare.records[event.id]!;
       const li=document.createElement('li'),title=document.createElement('strong'),place=document.createElement('span'),outcome=document.createElement('p'),status=document.createElement('small');
@@ -116,7 +138,11 @@ export class RareUI {
           record.completed?'CLOSED · '+(closed||'SETTLED').toUpperCase():record.episode>0?'CHAPTER '+(record.episode+1)+'/3 · '+(state.rare.eligibleTime>=record.nextAt?'READY':'RETURN LATER'):'MET · '+event.contact;
         const recap=document.createElement('ul');recap.className='rare-record-recap';
         recap.replaceChildren(...(record.long?.recap??[]).slice(-3).map(text=>{const item=document.createElement('li');item.textContent=text;return item;}));
-        li.append(title,place,outcome,status);if(recap.childElementCount)li.append(recap);return li;
+        li.className='rare-chapter-entry';
+        const heading=document.createElement('div');heading.className='rare-chapter-heading';
+        heading.innerHTML=sign(encounterSign(event.id));heading.append(title);
+        li.dataset.state=run?.id===event.id?'active':paused?'paused':record.completed?'closed':'known';
+        li.append(heading,place,outcome,status);if(recap.childElementCount)li.append(recap);return li;
       }
       status.textContent=run?.id===event.id?'IN PROGRESS · VISIT '+(run.episode+1):record.completed?'CLOSED':record.episode>0?'ANOTHER VISIT · '+event.contact:'MET · '+event.contact;
       li.append(title,place,outcome,status);return li;

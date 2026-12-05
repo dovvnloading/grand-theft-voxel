@@ -1,11 +1,18 @@
+import saveOpeningStyle from './save-opening.css?inline';
+
 /** Recovery and the visitor atlas open before the graphics or audio engine. */
 if (new URLSearchParams(location.search).get('saves') === '1') {
   const root = document.querySelector<HTMLElement>('#app')!;
   document.title = 'Rising Tides: Syndicate — Saved games';
-  root.innerHTML = '<main role="status" style="padding:2rem;font-family:system-ui;color:#edf0f5;background:#111c30;min-height:100vh"><p>RISING TIDES: SYNDICATE</p><h1>Opening your saved games…</h1></main>';
+  // This shell is bundled into the boot entry so the retry link works even if the viewer chunk fails.
+  const opening = (failed = false) => `<style>${saveOpeningStyle}</style><main class="save-opening" role="${failed ? 'alert' : 'status'}">
+    <div class="save-opening-card"><header><img src="${import.meta.env.BASE_URL}interface/display/menus/saved-games.webp" alt=""><span>Vesper Bay / Saved games</span></header>
+    <section><h1>${failed ? 'Saved games could not open.' : 'Opening saved games…'}</h1>${failed ? '<p>Your saves are safe. Check your connection and try again.</p><nav><button type="button">Try again</button><a href="./">Return to the game</a></nav>' : ''}</section></div></main>`;
+  root.innerHTML = opening();
   void import('./archive-viewer').catch(error => {
     console.error('Saved games initialization failed', error);
-    root.innerHTML = '<main role="alert" style="padding:2rem;font-family:system-ui;color:#edf0f5;background:#111c30;min-height:100vh"><h1>Saved games could not open.</h1><p>Your saves have not been changed. Check your connection and retry.</p><button type="button">Try again</button> <a href="./">Return to the game</a></main>';
+    root.classList.remove('archive-standalone');
+    root.innerHTML = opening(true);
     root.querySelector('button')!.addEventListener('click', () => location.reload());
   });
 } else if (new URLSearchParams(location.search).get('atlas') === '1') {

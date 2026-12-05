@@ -4,7 +4,8 @@ import { RIVAL_EXPOSE, RIVAL_FENCE, RIVAL_LIMITS, RIVAL_METHODS, RIVAL_RANKS, ri
 import { rivalActionReason } from './core/rivals';
 import type { GameState, Vec2, WorldDefinition } from './core/types';
 import type { RivalAction, RivalCaptain, RivalRecord } from './rival-types';
-import { sign, paintSign } from './ui-art';
+import { interfaceArt, paintSign, setSign, sign, type Sign } from './ui-art';
+import { menuHeading } from './ui-menu-print';
 import './rivals.css';
 
 const setText = (node: HTMLElement, value: string) => { if (node.textContent !== value) node.textContent = value; };
@@ -18,22 +19,22 @@ const recordLabels: Record<RivalRecord['kind'], string> = {
   promoted: 'MOVING UP', marked: 'COLLECTION MARKED', stolen: 'BOOKS TAKEN', sold: 'PAID IN CASH', exposed: 'RACKET EXPOSED', lost: 'OPERATION LOST',
 };
 
+const crewSigns: Record<string, Sign> = {
+  hookline: 'crew-hookline', 'velvet-ledger': 'crew-velvet', 'spur-dogs': 'crew-spur',
+  'gilt-security': 'crew-security', 'after-hours': 'crew-after-hours', cutwater: 'crew-cutwater',
+};
+
 export const rivalsDialog = `<section id="rivals-screen" class="modal rivals-panel" role="dialog" aria-modal="true" aria-labelledby="rivals-title" hidden>
-  <header class="rivals-mast">
-    <div class="rivals-imprint"><span>VESPER BAY / PRIVATE STREET RECORD</span><strong>PEOPLE CHANGE. DEBTS REMAIN.</strong></div>
-    <div class="rivals-mast-copy"><h2 id="rivals-title">Underworld rivals</h2><p>The face you leave behind can be the one waiting around the next corner.</p></div>
-    <button type="button" class="rivals-close" data-action="close" aria-label="Close Underworld Rivals">${sign('close')}<span>Close</span></button>
-  </header>
+  ${menuHeading('crew-files', 'rivals-title', 'Underworld Rivals', 'Vesper Bay / Crew files', 'Close Underworld Rivals')}
   <div class="rivals-pages" data-scroll-panel tabindex="0" aria-label="Crew files, rival history and collection operation">
     <nav class="rivals-index" aria-label="Choose a crew dossier">
-      <div class="rivals-section-label"><span>THE PEOPLE IN CHARGE</span><b id="rivals-known-count">0 / 6</b></div>
-      <div class="rivals-roster">${CRIME_GANGS.map((gang, i) => `<button type="button" class="rivals-crew" data-rivals-select="${gang.id}" aria-pressed="false" aria-controls="rivals-dossier" data-known="false"><span class="rivals-crew-number" aria-hidden="true">${String(i + 1).padStart(2, '0')}</span><span class="rivals-crew-copy"><small>${gang.crew}</small><strong data-rivals-crew-name>Not identified</strong><span data-rivals-crew-status>Find them on the street</span></span></button>`).join('')}</div>
-      <p class="rivals-index-note">Names come from encounters. Information comes from getting involved. A dead captain leaves an empty chair, not an empty racket.</p>
-      <span class="rivals-index-signature" aria-hidden="true">Follow the books.</span>
+      <div class="rivals-section-label"><span>CREW INDEX</span><b id="rivals-known-count">0 / 6</b></div>
+      <div class="rivals-roster">${CRIME_GANGS.map(gang => `<button type="button" class="rivals-crew" data-rivals-select="${gang.id}" aria-pressed="false" aria-controls="rivals-dossier" data-known="false">${sign(crewSigns[gang.id] ?? 'rival-ledger', 'rivals-crew-mark')}<span class="rivals-crew-copy"><small>${gang.crew}</small><strong data-rivals-crew-name>Not identified</strong><span data-rivals-crew-status>Find them on the street</span></span></button>`).join('')}</div>
+      <p class="rivals-index-note">Meet a captain to identify them. Former captains stay in the crew’s history.</p>
     </nav>
     <article id="rivals-dossier" class="rivals-dossier" aria-labelledby="rivals-name">
       <div class="rivals-file-heading"><span id="rivals-file-number">FILE 01</span><strong id="rivals-crew-name"></strong></div>
-      <div class="rivals-identity"><div class="rivals-portrait" aria-hidden="true"><span id="rivals-portrait-id" class="rivals-portrait-id">UNIDENTIFIED</span></div><div class="rivals-identity-copy"><span id="rivals-epithet" class="rivals-alias">A NAME TO FIND</span><h3 id="rivals-name">Not identified</h3><div class="rivals-rank"><span id="rivals-rank-pips" class="rivals-rank-pips" aria-hidden="true"><i></i><i></i><i></i><i></i></span><span id="rivals-rank">Rank unknown</span></div><p id="rivals-scars"></p></div></div>
+      <div class="rivals-identity"><figure class="rivals-portrait" aria-hidden="true">${sign('rival-sealed', 'rivals-seal')}<img id="rivals-crew-print" alt="" loading="lazy" hidden><figcaption id="rivals-portrait-id" class="rivals-portrait-id">UNIDENTIFIED</figcaption></figure><div class="rivals-identity-copy"><span id="rivals-epithet" class="rivals-alias">A NAME TO FIND</span><h3 id="rivals-name">Not identified</h3><div class="rivals-rank"><span id="rivals-rank-pips" class="rivals-rank-pips" aria-hidden="true"><i></i><i></i><i></i><i></i></span><span id="rivals-rank">Rank unknown</span></div><p id="rivals-scars"></p></div></div>
       <div class="rivals-statusline"><span id="rivals-status" class="rivals-status"></span><span id="rivals-encounters"></span></div>
       <div class="rivals-measures">
         <div><div class="rivals-measure-title"><span>CREW GRIP</span><strong id="rivals-power-value">—</strong></div><div id="rivals-power" class="rivals-meter" role="meter" aria-label="Crew power" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><i></i></div><p id="rivals-power-note"></p></div>
@@ -41,20 +42,20 @@ export const rivalsDialog = `<section id="rivals-screen" class="modal rivals-pan
       </div>
       <section class="rivals-tactic" aria-labelledby="rivals-tactic-title"><span>${sign('witness')}<b id="rivals-tactic-title">WHAT THEY REMEMBER</b></span><p id="rivals-tactic"></p></section>
       <p id="rivals-background" class="rivals-background"></p>
-      <section class="rivals-memory" aria-labelledby="rivals-memory-heading"><h4 id="rivals-memory-heading">The history between you.</h4><p id="rivals-memory-empty" class="rivals-memory-empty"></p><ol id="rivals-memory-list" class="rivals-memory-list" aria-label="Recent encounters with this crew, newest first"></ol></section>
+      <section class="rivals-memory" aria-labelledby="rivals-memory-heading"><h4 id="rivals-memory-heading">Encounter history</h4><p id="rivals-memory-empty" class="rivals-memory-empty"></p><ol id="rivals-memory-list" class="rivals-memory-list" aria-label="Recent encounters with this crew, newest first"></ol></section>
       <details id="rivals-archive" class="rivals-history"><summary>THE EMPTY CHAIRS <span id="rivals-archive-count">0</span></summary><ol id="rivals-archive-list" aria-label="Former captains"></ol></details>
     </article>
     <aside class="rivals-operation" aria-labelledby="rivals-operation-title">
-      <div class="rivals-section-label"><span>HIT THE RACKET</span><b id="rivals-operation-state">YOUR MOVE</b></div>
-      <div class="rivals-operation-heading">${sign('journal')}<h3 id="rivals-operation-title">Take their books.</h3></div>
+      <div class="rivals-section-label"><span>COLLECTION</span><b id="rivals-operation-state">YOUR MOVE</b></div>
+      <div class="rivals-operation-heading">${sign('rival-ledger')}<h3 id="rivals-operation-title">Take their books.</h3></div>
       <p id="rivals-operation-detail" class="rivals-operation-deck"></p>
       <div class="rivals-operation-place"><small id="rivals-place-kicker">COLLECTION MEETING</small><strong id="rivals-place-name"></strong><p id="rivals-place-detail"></p><span id="rivals-place-distance"></span></div>
       <button type="button" id="rivals-mark" class="rivals-primary" data-action="rival-command" aria-describedby="rivals-mark-note"><span>Mark the collection</span>${sign('right')}</button><p id="rivals-mark-note" class="rivals-action-note"></p>
-      <ol id="rivals-steps" class="rivals-operation-steps" aria-label="Collection operation progress"><li><b>01</b>LOCATE</li><li><b>02</b>LIFT</li><li><b>03</b>GET CLEAR</li><li><b>04</b>DECIDE</li></ol>
+      <ol id="rivals-steps" class="rivals-operation-steps" aria-label="Collection operation progress"><li><b>${sign('locate')}</b>LOCATE</li><li><b>${sign('rival-ledger')}</b>LIFT</li><li><b>${sign('incident-exit')}</b>GET CLEAR</li><li><b>${sign('itinerary')}</b>DECIDE</li></ol>
       <section id="rivals-settlement" class="rivals-settlement" aria-label="Choose what happens to the stolen ledger">
-        <div class="rivals-section-label"><span>ONE LEDGER. YOUR CHOICE.</span></div><p id="rivals-choice-intro"></p>
-        <div class="rivals-decision"><div class="rivals-decision-heading"><span>${sign('cash')}SELL</span><strong id="rivals-price">${money(RIVAL_LIMITS.payout)}</strong></div><p id="rivals-sell-copy"></p><button type="button" id="rivals-route-sell" data-action="rival-command"><span>Route to the buyer</span>${sign('heading')}</button><button type="button" id="rivals-sell" data-action="rival-command" aria-describedby="rivals-sell-note"><span>Sell the ledger</span>${sign('right')}</button><p id="rivals-sell-note"></p></div>
-        <div class="rivals-decision"><div class="rivals-decision-heading"><span>${sign('radio')}EXPOSE</span><strong>BREAK THE RACKET</strong></div><p id="rivals-expose-copy"></p><button type="button" id="rivals-route-expose" data-action="rival-command"><span>Route to the radio</span>${sign('heading')}</button><button type="button" id="rivals-expose" data-action="rival-command" aria-describedby="rivals-expose-note"><span>Expose the ledger</span>${sign('right')}</button><p id="rivals-expose-note"></p></div>
+        <div class="rivals-section-label"><span>LEDGER HANDOFF</span></div><p id="rivals-choice-intro"></p>
+        <div class="rivals-decision"><div class="rivals-decision-heading"><span>${sign('rival-buyer')}SELL</span><strong id="rivals-price">${money(RIVAL_LIMITS.payout)}</strong></div><p id="rivals-sell-copy"></p><button type="button" id="rivals-route-sell" data-action="rival-command"><span>Route to the buyer</span>${sign('heading')}</button><button type="button" id="rivals-sell" data-action="rival-command" aria-describedby="rivals-sell-note"><span>Sell the ledger</span>${sign('right')}</button><p id="rivals-sell-note"></p></div>
+        <div class="rivals-decision"><div class="rivals-decision-heading"><span>${sign('rival-radio')}EXPOSE</span><strong>BREAK THE RACKET</strong></div><p id="rivals-expose-copy"></p><button type="button" id="rivals-route-expose" data-action="rival-command"><span>Route to the radio</span>${sign('heading')}</button><button type="button" id="rivals-expose" data-action="rival-command" aria-describedby="rivals-expose-note"><span>Expose the ledger</span>${sign('right')}</button><p id="rivals-expose-note"></p></div>
         <p id="rivals-settle-reason" class="rivals-settle-reason"></p>
       </section>
       <p id="rivals-message" class="rivals-message" role="status" aria-live="polite" aria-atomic="true" hidden></p>
@@ -62,7 +63,7 @@ export const rivalsDialog = `<section id="rivals-screen" class="modal rivals-pan
       <div id="rivals-confirm" class="rivals-confirm" hidden><p id="rivals-confirm-copy"></p><div><button type="button" id="rivals-cancel" data-action="rival-command">Abandon</button><button type="button" data-rivals-stay>Keep going</button></div></div>
     </aside>
   </div>
-  <footer class="rivals-footer"><span id="rivals-footer-note">THE STREET KEEPS ITS OWN RECORD.</span><span>GAME PAUSED &nbsp;/&nbsp; <kbd>ESC</kbd> BACK</span></footer>
+  <footer class="rivals-footer"><span id="rivals-footer-note"></span><span>GAME PAUSED &nbsp;/&nbsp; <kbd>ESC</kbd> BACK</span></footer>
 </section>`;
 
 /** Presentation only. Lasting changes pass through the game's action router. */
@@ -101,7 +102,8 @@ export class RivalsUI {
     }, {signal:this.abort.signal});
     this.hud.type = 'button'; this.hud.className = 'rivals-hud'; this.hud.hidden = true;
     this.hud.dataset.action = 'rivals'; this.hud.setAttribute('aria-controls', 'rivals-screen'); this.hud.setAttribute('aria-haspopup', 'dialog');
-    this.hud.innerHTML = `${sign('journal')}<span><small>UNDERWORLD RIVALS</small><strong id="rivals-hud-status"></strong></span>${sign('right')}`;
+    this.hud.innerHTML = `<span id="rivals-hud-mark" aria-hidden="true"></span><span class="rivals-hud-copy"><small>UNDERWORLD RIVALS</small><strong id="rivals-hud-status"></strong></span>${sign('right')}`;
+    this.nodes['rivals-hud-mark'] = this.hud.querySelector<HTMLElement>('#rivals-hud-mark')!;
     this.nodes['rivals-hud-status'] = this.hud.querySelector<HTMLElement>('#rivals-hud-status')!;
     root.querySelector('.objective-panel')?.append(this.hud);
     this.announcement.className = 'rivals-announcement'; this.announcement.setAttribute('role', 'status');
@@ -144,6 +146,12 @@ export class RivalsUI {
     const at = state.vehicles.find(car => car.id === state.player.vehicleId) ?? state.player;
     const identified = Object.values(rivals.crews).filter(item => item.captain.discovered).length;
     this.panel.dataset.known = String(known);
+    const print = this.nodes['rivals-crew-print'] as HTMLImageElement;
+    print.hidden = !known;
+    if (known) {
+      const source = interfaceArt('display/rivals/' + gang.id + '.webp');
+      if (print.getAttribute('src') !== source) print.src = source;
+    }
     this.set('rivals-known-count', `${identified} / ${CRIME_GANGS.length}`);
     for (const item of CRIME_GANGS) {
       const rival = rivals.crews[item.id]?.captain, button = this.roster.get(item.id)!;
@@ -156,7 +164,7 @@ export class RivalsUI {
     this.set('rivals-crew-name', gang.crew.toUpperCase());
     this.set('rivals-epithet', known ? `“${captain.epithet}”` : 'A NAME TO FIND');
     this.set('rivals-name', known ? captain.name : 'Not identified');
-    this.set('rivals-portrait-id', known ? `VB-${String(index + 1).padStart(2, '0')}/${String(captain.generation + 1).padStart(2, '0')}` : 'NO IDENTIFICATION');
+    this.set('rivals-portrait-id', known ? `VB-${String(index + 1).padStart(2, '0')}/${String(captain.generation + 1).padStart(2, '0')}` : 'FILE SEALED');
     this.set('rivals-rank', known ? RIVAL_RANKS[captain.rank] ?? RIVAL_RANKS[0] : 'Rank unknown');
     [...this.nodes['rivals-rank-pips'].children].forEach((pip, i) => pip.classList.toggle('is-filled', known && i <= captain.rank));
     this.set('rivals-scars', known ? captain.scars.length ? captain.scars.join(' · ') : 'No recorded injuries.' : 'See who is giving the orders.');
@@ -179,7 +187,7 @@ export class RivalsUI {
     this.set('rivals-background', gang.description);
     this.renderHistory(state, gang.id);
     this.renderOperation(state, gang.id, crewKnown, at);
-    this.set('rivals-footer-note', `${identified} KNOWN ${identified === 1 ? 'FACE' : 'FACES'} / ${rivals.archive.filter(item => item.discovered).length} EMPTY CHAIRS / THE STREET KEEPS SCORE`);
+    this.set('rivals-footer-note', `${identified} KNOWN ${identified === 1 ? 'FACE' : 'FACES'} / ${rivals.archive.filter(item => item.discovered).length} EMPTY CHAIRS`);
     const focused = document.activeElement;
     if (focused instanceof HTMLElement && this.panel.contains(focused) &&
       (focused.matches(':disabled') || focused.closest('[hidden]'))) {
@@ -276,6 +284,10 @@ export class RivalsUI {
     if (!op) { this.announcementKey = ''; setText(this.announcement, ''); return; }
     const phase = op.phase === 'marked' ? 'Collection marked · Open dossier' : op.phase === 'meeting' ? 'Take the ledger · Open dossier'
       : op.secured ? 'Sell or expose · Choose your handoff' : 'Ledger in hand · Lose the police';
+    if (!this.hud.hidden) {
+      const mark = op.phase === 'carried' && op.secured ? (op.handoff === 'sell' ? 'rival-buyer' : 'rival-radio') : 'rival-ledger';
+      setSign(this.nodes['rivals-hud-mark'], mark);
+    }
     this.set('rivals-hud-status', phase); this.hud.setAttribute('aria-label', `${phase}. Open Underworld Rivals.`);
     const key = `${op.id}/${op.phase}/${op.secured}`;
     if (!this.hud.hidden && key !== this.announcementKey) {
@@ -292,9 +304,9 @@ export function drawRivalsMap(ctx: CanvasRenderingContext2D, state: GameState, x
   const op = state.rivals?.operation;
   if (!op || state.safehouse.inside || state.venue) return;
   const markers = op.phase === 'carried' ? [
-    { at:RIVAL_FENCE.at, label:'SELL LEDGER', icon:'cash' as const, selected:op.handoff === 'sell' },
-    { at:RIVAL_EXPOSE.at, label:'EXPOSE LEDGER', icon:'radio' as const, selected:op.handoff === 'expose' },
-  ] : [{ at:op.meeting, label:'CREW COLLECTION', icon:'journal' as const, selected:true }];
+    { at:RIVAL_FENCE.at, label:'SELL LEDGER', icon:'rival-buyer' as const, selected:op.handoff === 'sell' },
+    { at:RIVAL_EXPOSE.at, label:'EXPOSE LEDGER', icon:'rival-radio' as const, selected:op.handoff === 'expose' },
+  ] : [{ at:op.meeting, label:'CREW COLLECTION', icon:'rival-ledger' as const, selected:true }];
   for (const marker of markers) {
     const sx = x(marker.at.x), sz = z(marker.at.z);
     ctx.save(); ctx.strokeStyle = marker.selected ? '#df98ac' : '#a996a4'; ctx.fillStyle = '#28232bf0'; ctx.lineWidth = (marker.selected ? 2 : 1) * scale;
@@ -311,6 +323,6 @@ export function drawRivalsMap(ctx: CanvasRenderingContext2D, state: GameState, x
 
 export function rivalsMapDescription(state: GameState): string {
   const op = state.rivals?.operation;
-  return !op ? '' : op.phase === 'carried' ? ' The cash symbol marks the ledger buyer; the radio symbol marks the public letter slot. Reach either on foot to choose the ledger’s outcome.'
-    : ' The red notebook marks the selected crew’s collection meeting.';
+  return !op ? '' : op.phase === 'carried' ? ' The hand holding a banknote marks the ledger buyer. The microphone marks the public letter slot. Reach either on foot to choose the ledger’s outcome.'
+    : ' The ledger marks the selected crew’s collection meeting.';
 }

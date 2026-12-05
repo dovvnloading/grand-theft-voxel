@@ -128,6 +128,7 @@ import { acknowledgeLongTransaction, revertLongTransaction } from './core/long-e
 import { createGame, createYardRehearsal, prepareSimulation, stepGame, deliverHomeCall, resetCheckpoint, captureCheckpoint, activeVehicle, objectiveFor, switchProtagonist, leaveCurrentActivity, pauseCurrentActivity, longActivityControls, businessCommand, weaponStoreCommand, clothingStoreCommand, FIXED_STEP, EMPTY_INPUT } from './core/simulation';
 import { checkpointTravelReason, protagonistSwitchReason } from './protagonists';
 import { rareDefinition } from './rare-events';
+import { encounterSign } from './chapter-sign';
 import { createMercerChapter, createRetaliationChapter, createBoardwalkVisit } from './core/chapter';
 import { loadCheckpoint, loadCurrentShift, storeCheckpoint, SAVE_PREFIX, HIGH_WATER_REVIEW_PREFIX, REGIONAL_REVIEW_PREFIX, MERCER_SAVE_PREFIX, RATE_SAVE_PREFIX, BOARDWALK_SAVE_PREFIX } from './storage';
 import { cancelCityContract, cityCanStart, type CityHooks } from './core/city-life';
@@ -358,7 +359,7 @@ window.addEventListener('storage', event => {
   try { if (getArchiveSelectionToken(localStorage) === sessionSelectionToken) return; } catch { return; }
   externalSaveConflict = true;
   if (ui.screen === 'game') screen('pause');
-  ui.setSaveStatus('CONTINUE CHANGED IN ANOTHER TAB');
+  ui.setSaveStatus('CONTINUE CHANGED IN ANOTHER TAB', 'save-index');
   ui.saveNotice('Another tab changed Continue. This tab has stopped saving. Continue from the main menu to use the selected campaign.');
   if (ui.screen === 'save-archive') archive.refresh();
 }, { signal: lifecycle.signal });
@@ -372,7 +373,7 @@ function campaignSelectionCurrent(): boolean {
     catch { return true; } // Unavailable storage follows the existing save-error paths.
   }
   externalSaveConflict = true;
-  ui.setSaveStatus('CONTINUE CHANGED IN ANOTHER TAB');
+  ui.setSaveStatus('CONTINUE CHANGED IN ANOTHER TAB', 'save-index');
   ui.saveNotice('Another tab changed Continue. Return to the main menu to use the selected campaign.');
   if (ui.screen === 'game') screen('pause');
   return false;
@@ -552,7 +553,7 @@ function saveCheckpoint(): boolean {
     if (sessionOnlySave) throw new Error('Session-only play.');
     if (!separateChapter() && (externalSaveConflict || getArchiveSelectionToken(localStorage) !== sessionSelectionToken)) {
       externalSaveConflict = true;
-      ui.setSaveStatus('CONTINUE CHANGED IN ANOTHER TAB');
+      ui.setSaveStatus('CONTINUE CHANGED IN ANOTHER TAB', 'save-index');
       return false;
     }
     if (state.noScript?.active || state.lottery.vacation.trip || state.industrial.active || state.racing.active || state.businesses.active || state.rare.active || workshopTravelNeedsSave() || !checkpointTravelReason(state)) captureCheckpoint(state, WORLD);
@@ -586,10 +587,10 @@ function saveCheckpoint(): boolean {
   } catch (error) {
     checkpointSavePending = true;
     ui.lottery.setPersistenceBlocked(true);
-    ui.setSaveStatus(isQuotaError(error) ? 'STORAGE FULL' : 'SAVE UNAVAILABLE');
+    ui.setSaveStatus(isQuotaError(error) ? 'STORAGE FULL' : 'SAVE UNAVAILABLE', 'save-damaged');
     ui.notify(isQuotaError(error)
       ? 'Browser storage is full, so this checkpoint was not saved. Open Save / Load from the pause menu, export saves you want to keep, then delete some.'
-      : 'Your browser could not store this checkpoint. Keep this tab open to retain the session.', 'SAVE NOTICE', 9);
+      : 'Your browser could not store this checkpoint. Keep this tab open to retain the session.', 'SAVE NOTICE', 9, 'save-damaged');
     return false;
   }
 }
@@ -939,7 +940,7 @@ function classifiedsSelection(action: string, value?: string): void {
 function handleAction(action: string, value?: string): void {
   campaignSelectionCurrent();
   if (started && externalSaveConflict && !['quit', 'save-archive', 'close', 'pause', 'guide', 'settings', 'performance', 'capture-export', 'capture-stop', 'reload'].includes(action)) {
-    ui.setSaveStatus('CONTINUE CHANGED IN ANOTHER TAB');
+    ui.setSaveStatus('CONTINUE CHANGED IN ANOTHER TAB', 'save-index');
     ui.saveNotice('Another tab changed Continue. Return to the main menu to choose the current campaign. This tab cannot overwrite it.');
     return;
   }
@@ -995,7 +996,7 @@ function handleAction(action: string, value?: string): void {
         screen('game');
       }
       saveCheckpoint();
-    } else ui.notify(result.message, 'UNDERWORLD RIVALS', 6);
+    } else ui.notify(result.message, 'UNDERWORLD RIVALS', 6, 'rival-ledger');
     ui.rivals.render(state); return;
   }
   if (action === 'classifieds') { openClassifieds(); return; }
@@ -1297,8 +1298,8 @@ function handleAction(action: string, value?: string): void {
     if (!yardLab && hasStoredCheckpoint() && performance.now() > confirmNewUntil) {
       confirmNewUntil = performance.now() + 5000;
       const button = document.querySelector<HTMLElement>('#start-btn')!;
-      button.innerHTML = `<span>${separateChapter() ? 'START A NEW GAME? CLICK AGAIN' : 'KEEP COPY &amp; START NEW GAME'}</span>${sign('reset')}`;
-      if (!separateChapter()) ui.saveNotice('Your current game will be backed up under Load Game → Backups.');
+      button.innerHTML = `<span>${separateChapter() ? 'START A NEW GAME? CLICK AGAIN' : 'KEEP COPY &amp; START NEW GAME'}</span>${sign(separateChapter() ? 'reset' : 'save-backup')}`;
+      if (!separateChapter()) ui.saveNotice('Your current game will be backed up under Load Game → Backups.', 'save-backup');
       setTimeout(() => { if (ui.screen === 'title') ui.setHasSave(); }, 5000);
       return;
     }
@@ -1709,7 +1710,10 @@ function handleEvent(event: GameEvent): void {
         radioPriority = Math.max(radioPriority, take.seconds);
       }
     }
-    if (event.text) ui.notify(event.text, event.key === 'no_script_reported' ? 'POLICE DISPATCH' : 'NO SCRIPT', 5);
+    if (event.text) {
+      const reported = event.key === 'no_script_reported';
+      ui.notify(event.text, reported ? 'POLICE DISPATCH' : 'NO SCRIPT', 5, reported ? 'citation' : 'incident-register');
+    }
     return;
   }
   if (event.key.startsWith('rival_') && !event.shot && !event.impact && !event.effect) {
@@ -1720,7 +1724,7 @@ function handleEvent(event: GameEvent): void {
     if (event.type === 'dialogue') {
       if (event.text) ui.streetCaption(event.text, event.speaker ?? 'UNDERWORLD RIVALS');
     } else {
-      if (event.text) ui.notify(event.text, 'UNDERWORLD RIVALS', 7);
+      if (event.text) ui.notify(event.text, 'UNDERWORLD RIVALS', 7, 'rival-ledger');
       audio.play(event.key === 'rival_sold' ? 'cash' : event.key === 'rival_stolen' ? 'alert' : 'notice');
       saveCheckpoint();
     }
@@ -2070,6 +2074,7 @@ function handleEvent(event: GameEvent): void {
   }
   if (event.key.startsWith('rare_') && event.type !== 'combat') {
     const encounter = event.ref ? rareDefinition(event.ref) : undefined;
+    const noticeSign = encounter?.long ? encounterSign(encounter.id) : 'pager';
     if (event.key.startsWith('rare_pay_')) return;
     if (event.key === 'rare_line' && event.cue && ui.queueLongCue(event.cue, event.value === 1)) {
       // Long-event cues carry their whole exchange; the event text is only the first line.
@@ -2080,12 +2085,12 @@ function handleEvent(event: GameEvent): void {
       if (event.text) ui.streetCaption(event.text);
     } else if (event.key === 'rare_started' && encounter?.long) {
       const chapter = Math.min(2, state.rare.active?.episode ?? 0), plan = encounter.long.chapters[chapter];
-      ui.notify(plan.title + ' · ' + plan.directions, encounter.title.toUpperCase() + ' · CHAPTER ' + (chapter + 1) + '/3', 9);
+      ui.notify(plan.title + ' · ' + plan.directions, encounter.title.toUpperCase() + ' · CHAPTER ' + (chapter + 1) + '/3', 9, noticeSign);
     } else if (event.key === 'rare_started') {
       ui.notify(encounter?.directions ?? event.text ?? '', encounter?.title.toUpperCase() ?? 'ENCOUNTER', 8);
     } else if (event.key === 'rare_settled') {
-      ui.notify(event.text ?? '', encounter?.title.toUpperCase() ?? 'ENCOUNTER', 9); saveCheckpoint();
-    } else if (event.text) ui.notify(event.text, encounter?.title.toUpperCase() ?? 'ON THE STREET', event.key === 'rare_offer' ? 8 : 5);
+      ui.notify(event.text ?? '', encounter?.title.toUpperCase() ?? 'ENCOUNTER', 9, noticeSign); saveCheckpoint();
+    } else if (event.text) ui.notify(event.text, encounter?.title.toUpperCase() ?? 'ON THE STREET', event.key === 'rare_offer' ? 8 : 5, noticeSign);
     return;
   }
   if(event.key.startsWith('hw_')){
@@ -2540,7 +2545,7 @@ function handleEvent(event: GameEvent): void {
     audio.theme?.clear();
     stopCapture('Checkpoint restored'); completionPending = null; renderer.snapToPlayer(state);
     if (!ui.workerRecoveryPlaying) ui.queueDialogue([], true);
-    ui.notify(event.text ?? objectiveFor(state, WORLD).title, 'CHECKPOINT RESTORED', 5);
+    ui.notify(event.text ?? objectiveFor(state, WORLD).title, 'CHECKPOINT RESTORED', 5, 'save-backup');
   }
   if (event.key === 'target_wrecked' || event.key === 'evidence_recovered' || event.key === 'arrested' || event.key === 'hurt' || event.key === 'vehicle_stranded') ui.notify(event.text ?? 'Return to the checkpoint.', 'NIGHT SHIFT', 7);
   if (event.key === 'pursuit_searching') ui.notify('Contact lost. Stay out of sight.', 'PURSUIT', 4);

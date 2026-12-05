@@ -41,12 +41,38 @@ const partnerNames = [
   'ride-board', 'ride-seat', 'ride-rescue', 'ride-standby',
 ] as const;
 
-export type Sign = typeof signNames[number] | typeof cityNames[number] | typeof serviceNames[number] | typeof surveyNames[number] | typeof partnerNames[number];
+const archiveNames = [
+  'save-index', 'save-disk', 'save-open', 'save-auto',
+  'save-backup', 'save-import', 'save-export', 'save-rename',
+  'save-delete', 'save-damaged', 'save-replace', 'save-options',
+] as const;
+
+const streetFileNames = [
+  'crew-hookline', 'crew-velvet', 'crew-spur', 'crew-security',
+  'crew-after-hours', 'crew-cutwater', 'rival-ledger', 'rival-sealed',
+  'rival-buyer', 'rival-radio', 'incident-register', 'incident-surrender',
+  'incident-standoff', 'incident-exit', 'incident-shutter', 'incident-takings',
+] as const;
+
+const chapterNames = [
+  'chapter-ribbon', 'chapter-pier', 'chapter-chair', 'chapter-bulb',
+  'chapter-garage', 'chapter-freight', 'chapter-bell', 'chapter-hazard',
+  'chapter-table', 'chapter-monument', 'chapter-stage', 'chapter-jackpot',
+  'chapter-lantern', 'chapter-coach', 'chapter-orchard', 'chapter-notebook',
+] as const;
+
+export type Sign = typeof signNames[number] | typeof cityNames[number] | typeof serviceNames[number] | typeof surveyNames[number] | typeof partnerNames[number]
+  | typeof archiveNames[number] | typeof streetFileNames[number] | typeof chapterNames[number];
 export const interfaceArt = (name: string) => (import.meta.env?.BASE_URL ?? './') + 'interface/' + name;
 
 interface SignPlate { file: string; cell: number; rows: number; }
 const plates = new Map<Sign, SignPlate>();
-for (const [names, file] of [[signNames, 'signs.webp'], [cityNames, 'display/city-signs.webp'], [serviceNames, 'display/motor-and-city-signs.webp'], [surveyNames, 'display/survey-signs.webp'], [partnerNames, 'display/ride-together-signs.webp']] as const) {
+for (const [names, file] of [
+  [signNames, 'signs.webp'], [cityNames, 'display/city-signs.webp'],
+  [serviceNames, 'display/motor-and-city-signs.webp'], [surveyNames, 'display/survey-signs.webp'],
+  [partnerNames, 'display/ride-together-signs.webp'], [archiveNames, 'display/save-signs.webp'],
+  [streetFileNames, 'display/street-file-signs.webp'], [chapterNames, 'display/chapter-signs.webp'],
+] as const) {
   names.forEach((name, cell) => plates.set(name, { file, cell, rows: names.length / 4 }));
 }
 

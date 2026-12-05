@@ -8,7 +8,7 @@ import { clearFootSegment } from './foot-navigation';
 import { vehicleExitPositions, pointVehicleContact } from './vehicle-footprint';
 import { startMaraRare, stepMaraRare, stepMaraRareWorld, suspendMaraRare, useMaraRare, maraRareView, maraRareEligible } from './rare-mara';
 import { startCountyRare, stepCountyRare, useCountyRare, countyRareView, countyRareEligible } from './rare-county';
-import { rareDistance, rarePlayer, rareRecord, rareTargetAt } from '../rare-types';
+import { isLongId, rareDistance, rarePlayer, rareRecord, rareTargetAt } from '../rare-types';
 import {
   announceLongOffer, declineLongOffer, interruptLong, isLong, longAftercarePrompt, longAnchor, longDepartureAnchor, longEligible,
   longInvitation, longOfferCue, longReady, longView, resumeLong, settleLongRecord, startLong, stepLong, stepLongWorld, suspendLong,
@@ -214,7 +214,7 @@ export function rareObjective(s: GameState): Objective | null {
   if (!run) return null;
   const view = rareView(s, run.id), at = rarePlayer(s);
   const next = [...view.targets].sort((a, b) => rareDistance(at, a) - rareDistance(at, b))[0];
-  return { title: view.title, detail: view.phase + (view.pressure ? ` ${view.pressure}` : ''),
+  return { chapter: isLongId(run.id) ? run.id : undefined, title: view.title, detail: view.phase + (view.pressure ? ` ${view.pressure}` : ''),
     target: next ? { x: next.x, z: next.z } : null, label: next?.label ?? 'ACTIVITY IN PROGRESS', progress: view.progress };
 }
 export function stepRareDirector(s: GameState, input: GameInput, dt: number, w: WorldDefinition, h: RareDirectorHooks): void {

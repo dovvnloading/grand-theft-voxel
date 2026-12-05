@@ -318,6 +318,7 @@ export interface GameEvent {
   };
 }
 export interface Objective {
+  chapter?: import('../rare-types').LongId;
   partner?: 'meet' | 'return' | 'rescue';
   friday?: true;
   industrial?: string;

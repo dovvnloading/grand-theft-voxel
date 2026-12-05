@@ -1,3 +1,4 @@
+import { encounterSign } from './chapter-sign';
 import { PagerPanel } from './ui-pager';
 import { PartnerUI } from './ui-partner';
 import { PARTNER_PROMPTS } from './partner-content';
@@ -505,8 +506,15 @@ export class GameUI {
       button.querySelector('[data-radio-label]')!.innerHTML = active ? 'TUNED' : sign('right');
     }
   }
-  setSaveStatus(message: string): void { this.refs['save-status'].textContent = message; }
-  saveNotice(message: string): void { this.refs['save-notice'].textContent = message; this.refs['save-notice'].hidden = false; }
+  setSaveStatus(message: string, icon: Sign = 'save-auto'): void {
+    setSign(this.refs['save-status-mark'], icon);
+    this.refs['save-status-copy'].textContent = message;
+  }
+  saveNotice(message: string, icon: Sign = 'save-index'): void {
+    setSign(this.refs['save-notice-mark'], icon);
+    this.refs['save-notice-copy'].textContent = message;
+    this.refs['save-notice'].hidden = false;
+  }
   setHasSave(): void {
     this.refs['continue-btn'].hidden = false;
     this.refs['start-btn'].className = 'text-button new-shift';
@@ -810,8 +818,11 @@ export class GameUI {
     const waterLanding = atlasPlan ? undefined : swimming ? nearestMarina(position)
       : marine && (!target || !marineWaterAt(target)) ? nearestMarina(target ?? position) : undefined;
     const navigationTarget = waterLanding?.berth ?? target;
-    const partnerDestination = navigationTarget === objective.target ? objective.partner : undefined;
-    setSign(this.refs['objective-destination-mark'], partnerDestination === 'rescue' ? 'ride-rescue' : partnerDestination === 'meet' ? 'ride-meet' : partnerDestination ? 'ride-crew' : 'diamond');
+    const showingObjective = navigationTarget === objective.target;
+    const partnerDestination = showingObjective ? objective.partner : undefined;
+    const destinationSign = showingObjective && objective.chapter ? encounterSign(objective.chapter)
+      : partnerDestination === 'rescue' ? 'ride-rescue' : partnerDestination === 'meet' ? 'ride-meet' : partnerDestination ? 'ride-crew' : 'diamond';
+    setSign(this.refs['objective-destination-mark'], destinationSign);
     this.refs['map-clear-helipad'].hidden = !helipadWaypoint;
     this.refs['map-clear-supply'].hidden = !waypoint;
     if (waypoint) this.refs['map-clear-supply'].textContent = 'Clear route to ' + waypoint.place;
@@ -1261,9 +1272,11 @@ export class GameUI {
     this.refs['home-route'].textContent = state.trackHome ? 'Clear route home' : 'Route home';
     const objective = objectiveFor(state, WORLD);
     const partnerBrief = !!objective.partner && !this.helipadWaypoint;
-    const art = partnerBrief ? 'menus/ride-together' : state.safehouse.inside ? 'menus/cabinet' : state.mission.stage === 'offer' ? 'payphone' : 'ledger';
+    const chapterBrief = !!objective.chapter && !this.helipadWaypoint;
+    const art = chapterBrief ? 'menus/encounter-journal' : partnerBrief ? 'menus/ride-together' : state.safehouse.inside ? 'menus/cabinet' : state.mission.stage === 'offer' ? 'payphone' : 'ledger';
     const missionArt = this.refs['pause-art'] as HTMLImageElement;
     missionArt.classList.toggle('partner-shot', partnerBrief);
+    missionArt.classList.toggle('chapter-shot', chapterBrief);
     const source = interfaceArt('display/' + art + '.webp');
     if (missionArt.getAttribute('src') !== source) missionArt.setAttribute('src', source);
     const routePad = this.helipadWaypoint;
