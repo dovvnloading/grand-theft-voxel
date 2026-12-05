@@ -361,7 +361,7 @@ function sceneReason(s: GameState): string | null {
   if (s.rail?.ride || s.county.ride) return 'Your partner stays behind for the trip and rejoins when you are back on the street.';
   if (s.lottery.vacation.trip) return 'Your partner stays on the mainland and rejoins when you are back.';
   if (s.yard || s.rampage?.active || s.racing?.active || s.rare.active || s.night.active || s.sideJob.active ||
-    s.businesses.active || s.county.work || s.industrial?.active || !cityCanStart(s, false, true))
+    s.businesses.active || s.county.work || s.industrial?.active || !cityCanStart(s, false, true, true))
     return 'Your partner gives you room for the job and rejoins when it is finished.';
   return null;
 }

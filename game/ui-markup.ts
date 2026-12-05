@@ -4,6 +4,7 @@ import { sign, interfaceArt } from './ui-art';
 import { lockerHud } from './ui-armory';
 import { dialogs } from './ui-dialogs';
 import { rivalsDialog } from './ui-rivals';
+import { openFileDialog } from './ui-open-file';
 import { version } from '../package.json';
 import { yardControls } from './ui-yard';
 import { crimeHudMarkup } from './ui-crime';
@@ -55,6 +56,6 @@ export const markup = `
   <footer><div class="arsenal-detail-heading"><span>PREVIEW</span><strong id="arsenal-detail-name"></strong></div><span id="arsenal-detail">Inspect your loadout or find a store for new equipment.</span><button class="arsenal-store-link" data-action="store-locations" data-value="weapons">${sign('handgun')} Find a weapon store</button><small class="arsenal-keyboard-hint">Arrows / D-pad to browse · Enter / A to equip · Esc / B to close</small><small class="arsenal-touch-hint">Tap a category to browse · Tap equipment to equip</small></footer>
  </section></div>
 </section>
-<div id="modal-backdrop" class="modal-backdrop" hidden>${dialogs}${rivalsDialog}</div>
+<div id="modal-backdrop" class="modal-backdrop" hidden>${dialogs}${rivalsDialog}${openFileDialog}</div>
 <div id="error-screen" class="error-screen" role="alertdialog" aria-modal="true" aria-labelledby="error-title" aria-describedby="error-message" hidden><span class="modal-eyebrow">RISING TIDES: SYNDICATE / ENGINE NOTICE</span><h2 id="error-title">The city couldn’t start.</h2><p id="error-message"></p><button class="primary-button" data-action="reload">TRY AGAIN ${sign('reset')}</button><p><a href="?saves=1">${sign('save-index')} Open saved games</a> · Export, back up or load your saves without 3D graphics.</p><p><a href="?atlas=1">Explore the visitor atlas</a> · A map you can browse without 3D graphics.</p></div>
 `;

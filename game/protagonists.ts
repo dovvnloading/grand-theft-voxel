@@ -34,6 +34,7 @@ export function checkpointTravelReason(s: GameState): string | null {
 /** Incident control can change without discarding a report or pursuit. Every
  * story/activity ownership gate remains authoritative for both protagonists. */
 function travelReason(s: GameState, incidentHandoff = false): string | null {
+  if (s.openFile?.operation && s.openFile.operation.phase !== 'marked') return 'Finish or leave the evidence transfer before switching characters.';
   if (s.rivals?.operation && s.rivals.operation.phase !== 'marked') return 'Finish or abandon the crew operation before switching characters.';
   if (s.trafficLaw?.stop) return 'Resolve the traffic stop before saving travel or switching characters.';
   if (s.rampage?.active) return 'Finish or abandon the Rampage before switching characters.';

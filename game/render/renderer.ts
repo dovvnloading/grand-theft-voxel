@@ -57,6 +57,8 @@ import { crimeAppearance } from './crime-actors';
 import { worldIncidentLook } from './world-incident-actors';
 import { worldIncidentActor, worldIncidentFires } from '../core/world-incidents';
 import { createCrimeProps } from './crime-props';
+import { createOpenFileProps } from './open-file';
+import { OPEN_FILE_INVESTIGATOR_ID } from '../core/open-file';
 import { WeaponEffects } from './weapon-effects';
 import { VehicleLighting, vehicleIgnition } from './vehicle-lighting';
 import { VehicleSuspension } from './vehicle-suspension';
@@ -306,6 +308,7 @@ export class GameRenderer {
   private noScriptProps: NoScriptSet;
   private industrialProps: ReturnType<typeof createIndustrialSet>;
   private crimeProps = createCrimeProps(this.scene, model => this.lighting.apply(model));
+  private openFileProps = createOpenFileProps(this.scene, model => this.lighting.apply(model));
   private storyContacts = new Map<keyof typeof CAMPAIGN_CONTACTS, THREE.Group>();
   private encounterActors = new Map<string, EncounterView>();
   private chapterContacts = new Map<'inez' | 'mercer' | 'yardCrew', THREE.Group>();
@@ -524,14 +527,15 @@ export class GameRenderer {
     // A private seller from the Evening Register keeps their own coat and complexion.
     const seller = actor.id.startsWith('classified-seller-') ? classifiedSellerLook(state, actor.id) : undefined;
     const robberyLook = noScriptActorLook(actor.id);
+    const recordsLiaison = actor.id.startsWith(OPEN_FILE_INVESTIGATOR_ID);
     const outfit = hired ? 'guard' : crimeLook?.variant ?? (industrial ? industrial.behavior === 'local' ? 'worker' : 'guard' : dockWatch || crownGuard ? 'guard' : docker ? 'worker' : patrol && !actor.pursuit?.plainclothes ? 'patrol' : actor.role === 'guard' || actor.role === 'officer' || actor.role === 'worker' ? actor.role : 'civilian');
     const costume = rare ? rareAppearance(rare.event,rare.name,rare.wardrobe) : cast && nightAppearance(state.night.active?.id ?? '',cast.name,actor.role==='incident-local');
     const storyLook = (actor.id.startsWith('story-') || actor.id.startsWith('hw-rider-')) && cast ? storyCostume(cast.name) : undefined;
     const body = partner ? createOutfitCharacter(partner, state.wardrobe.equipped[partner])
-      : createCharacterMesh(robberyLook?.color ?? seller?.color ?? hired?.color ?? crime?.color ?? incidentLook?.color ?? storyLook?.[0] ?? cast?.color ?? (crownGuard ? 0x3a4450 : docker ? actor.id.endsWith('1') ? 0xaa8152 : 0x568188 : actor.role === 'guard' ? 0x506270 : actor.role === 'officer' ? 0x2b3440 : 0x70887e), outfit, robberyLook?.wardrobe ?? seller?.wardrobe ?? crimeLook?.wardrobe ?? storyLook?.[1] ?? costume?.wardrobe, robberyLook?.skin ?? seller?.skin ?? crimeLook?.skin ?? storyLook?.[2] ?? costume?.skin, undefined, undefined, actor.pursuit?.agency);
+      : createCharacterMesh((recordsLiaison ? 0x52545c : undefined) ?? robberyLook?.color ?? seller?.color ?? hired?.color ?? crime?.color ?? incidentLook?.color ?? storyLook?.[0] ?? cast?.color ?? (crownGuard ? 0x3a4450 : docker ? actor.id.endsWith('1') ? 0xaa8152 : 0x568188 : actor.role === 'guard' ? 0x506270 : actor.role === 'officer' ? 0x2b3440 : 0x70887e), outfit, robberyLook?.wardrobe ?? seller?.wardrobe ?? crimeLook?.wardrobe ?? storyLook?.[1] ?? costume?.wardrobe, robberyLook?.skin ?? seller?.skin ?? crimeLook?.skin ?? storyLook?.[2] ?? costume?.skin, undefined, undefined, actor.pursuit?.agency);
     if (rare) dressRareActor(body, rare.event, actor.id);
     group.add(body);
-    const color = hired?.color ?? (actor.role === 'officer' ? 0x8fb4e6 : COMPANION_MARKER);
+    const color = hired?.color ?? (recordsLiaison ? 0xd67972 : actor.role === 'officer' ? 0x8fb4e6 : COMPANION_MARKER);
     const groundMaterial = (opacity: number) => new THREE.MeshBasicMaterial({ color, transparent: true, opacity, side: THREE.DoubleSide, depthWrite: false });
     const warning = new THREE.Mesh(new THREE.RingGeometry(1.8, 2.2, 28, 1, Math.PI / 2 - 1.1, 2.2), groundMaterial(.9));
     warning.material.color.setHex(0xf06b50); warning.rotation.x = -Math.PI / 2; warning.position.y = .29; group.add(warning);
@@ -1312,6 +1316,7 @@ export class GameRenderer {
     this.noScriptProps.update(state, this.focus, titleMode || !!state.yard, this.reducedMotion);
     this.industrialProps.update(industrialView(state), this.focus, this.bloodIntensity, this.reducedMotion, titleMode || !!state.yard || !!state.safehouse.inside || !!state.venue);
     this.crimeProps.update(state, titleMode || !!state.yard);
+    this.openFileProps.update(state, titleMode || !!state.yard);
     this.updateStoryContacts(state);
     this.updateEncounterActors(state, dt, alpha, titleMode);
     this.noScriptProps.updateCarriers(state, this.player, this.encounterActors.get('partner-mara')?.body,
@@ -1427,6 +1432,7 @@ export class GameRenderer {
     this.coverGuidance.dispose();
     this.containmentProps.dispose();
     this.noScriptProps.dispose();
+    this.openFileProps.dispose();
     this.yardSet?.dispose();
     this.fridayFreight?.dispose();
     this.vehicleLighting.dispose();

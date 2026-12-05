@@ -62,6 +62,8 @@ import { createStreetDamage, snapshotStreetDamage } from './street-damage';
 import { readStreetDamage } from './street-damage-save';
 import { createRivals, snapshotRivals } from './rivals';
 import { readRivals } from './rival-save';
+import { createOpenFile, snapshotOpenFile } from './open-file';
+import { readOpenFile } from './open-file-save';
 import { LOTTERY_PRIZE_CARS, isLotteryPrizeVehicle } from '../lottery';
 import { ferryBoardingWindow } from '../city-content';
 import { HOLDUP_COOLDOWN, HOLDUP_TARGETS, holdupTarget, type HoldupProgress } from '../holdups';
@@ -861,7 +863,7 @@ export function serializeSave(state: GameState): string {
     checkpoint.lottery.vacation.trip = { ...state.lottery.vacation.trip };
   return JSON.stringify({ version: SAVE_VERSION, seed: state.seed, checkpoint, stats: { ...state.stats }, time: state.time,
     street: state.street.history, pager: snapshotPager(state.pager), streetDamage: snapshotStreetDamage(state.streetDamage),
-    rivals: snapshotRivals(state.rivals) });
+    rivals: snapshotRivals(state.rivals), openFile: snapshotOpenFile(state.openFile) });
 }
 /** Never deletes or replaces bad input. Callers can preserve it and offer another slot. */
 export function decodeSave(raw: string, world: WorldDefinition) {
@@ -1190,6 +1192,7 @@ export function decodeSave(raw: string, world: WorldDefinition) {
   const racing = readStreetRacing(cp.racing, paid, fail), holdups = readHoldups(cp.holdups, time, world);
   const noScript = readNoScript(cp.noScript, time, world, fail);
   const rivals = readRivals(data.rivals, time, fail);
+  const openFile = readOpenFile(data.openFile, time, world, fail);
   const armored = readArmored(cp.armored, time, fail), heist = readHeist(cp.heist, time, armored, fail);
   const rampage = readRampage(cp.rampage, paid, fail);
   if (noScript?.active && (!protagonists || !noScript.active.participants.includes(protagonists.active)
@@ -1282,11 +1285,11 @@ export function decodeSave(raw: string, world: WorldDefinition) {
     pursuitsEscaped: number(st.pursuitsEscaped, 'Pursuits', 0, 1e8, true), completedJobs: number(st.completedJobs, 'Completed jobs', 0, 1e8, true),
   };
   return {seed,time,checkpoint,stats,history:readStreet(data.street,seed),pager:readPager(data.pager,seed),
-    streetDamage:readStreetDamage(data.streetDamage,world,fail), rivals};
+    streetDamage:readStreetDamage(data.streetDamage,world,fail), rivals, openFile};
 }
 
 export function restoreSave(raw: string, world: WorldDefinition): GameState {
-  const {seed,time,checkpoint,stats,history,pager,streetDamage,rivals}=decodeSave(raw,world);
+  const {seed,time,checkpoint,stats,history,pager,streetDamage,rivals,openFile}=decodeSave(raw,world);
   const failures=checkpoint.mission.failures;
   const state = createGame(world, seed);
   state.street = newStreet(seed, history);
@@ -1294,6 +1297,7 @@ export function restoreSave(raw: string, world: WorldDefinition): GameState {
   // Rival identities and settled outcomes belong to the played city. Restoring
   // mission footing must not resurrect an old captain or repay a spent ledger.
   state.rivals = createRivals(seed, rivals);
+  state.openFile = createOpenFile(seed, openFile);
   state.checkpoint = checkpoint; state.stats = stats; state.time = time; state.tick = Math.floor(state.time * 60);
   resetCheckpoint(state, world, false, true);
   state.pager = pager;

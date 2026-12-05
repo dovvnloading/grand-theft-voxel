@@ -7,6 +7,7 @@ const commands: [string, Sign, string][] = [
   ['pager', 'belt-pager', 'Pager · messages'],
   ['partner', 'ride-crew', 'Ride Together · Partner'],
   ['rivals', 'rival-ledger', 'Underworld Rivals · Crew dossiers'],
+  ['open-file', 'journal', 'OPEN FILE · Criminal investigations'],
   ['workshop', 'bell-auto', 'Bell Auto · Personal garage'],
   ['classifieds', 'motor-ads', 'Evening Register · Motor classifieds'],
   ['rail-directory', 'train', 'Baylink · City rail'],

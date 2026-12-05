@@ -1,5 +1,6 @@
 import type { GameState, Vec2 } from './core/types';
 import { partnerView } from './core/partner';
+import { openFileMapMarkers } from './core/open-file';
 import { RIVAL_EXPOSE, RIVAL_FENCE, RIVAL_LIMITS, rivalMeeting } from './rival-content';
 import type { Sign } from './ui-art';
 import { clothierEmblems } from './clothing-sign';
@@ -118,8 +119,17 @@ export function atlasPlaces(state: GameState, rememberedPlaces: readonly string[
   const currentPosition = activePosition(state);
   const owner = activeProtagonist(state);
 
-  // These addresses enter the catalogue only after the player spends a real
-  // lead. Inspecting a symbol never chooses a handoff or starts an operation.
+  // Case locations contain only known public addresses and acquired sightings.
+  // Inspecting a symbol never spends intelligence or commits a handoff.
+  for (const marker of openFileMapMarkers(state)) add({ id: `open-file:${marker.id}`,
+    name: marker.label, category: 'activities', position: marker.at, icon: 'journal',
+    status: marker.selected ? 'OPEN FILE · SELECTED LEAD' : 'OPEN FILE · KNOWN ADDRESS',
+    description: marker.kind === 'deal'
+      ? 'The investigator’s liaison meets on the Archive steps. Arrive on foot with pursuit clear, then use the contact or open the dossier to review a deal. Trading a crew’s intelligence has a lasting cost; choosing a route commits nothing.'
+      : marker.kind === 'packet'
+        ? 'The field copy is physically here. Reach it on foot and use the shown interaction, then leave and clear the police search.'
+        : 'The evidence transfer’s known position. Follow the unmarked car through real traffic and stay within sight. An unseen vehicle is marked only where you last observed it.' });
+  // Crew addresses require the corresponding earned intelligence lead.
   const collection = state.rivals?.operation;
   if (collection && !state.safehouse.inside && !state.venue) {
     if (collection.phase !== 'carried') add({ id:'rival:collection',

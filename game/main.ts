@@ -23,6 +23,8 @@ import { activeProtagonist } from './protagonists';
 import { pagerCall } from './core/simulation';
 import { partnerOrder } from './core/simulation';
 import { rivalOrder } from './core/simulation';
+import { openFileOrder } from './core/simulation';
+import type { OpenFileAction } from './open-file-types';
 import type { RivalAction } from './rival-types';
 import type { PartnerAction } from './partner-types';
 import { erasePagerMessage, markPagerRead, pagerMeetingLines, pagerUnread, trackPagerMessage } from './core/pager';
@@ -279,6 +281,7 @@ let storedBusinessRevision = 0, storedBusinessTime = 0, storedWardrobeRevision =
 let storedWorkshopRevision = 0, storedPagerRevision = 0;
 let storedClassifiedsRevision = 0;
 let storedRivalRevision = 0;
+let storedOpenFileRevision = 0;
 let storedPartner = '';
 let availableWeapons: WeaponId[] = [];
 let searchExchangeHeard = false;
@@ -483,6 +486,7 @@ const QUIET_ACTIONS = new Set(['radio', 'skip-line', 'weapon-slot', 'reload', 'c
 // checkpoint. They must not bypass a live roadside encounter.
 const TRAFFIC_STOP_BLOCKED_ACTIONS = new Set([
   'rival-command',
+  'open-file-command',
   'workshop-commit', 'cabinet-store', 'cabinet-take', 'restaurant-buy',
   'lottery-buy', 'lottery-reveal', 'lottery-claim', 'clothing-buy', 'clothing-equip',
   'store-buy', 'store-ammo', 'store-fill', 'store-equip', 'store-armor', 'store-health',
@@ -513,6 +517,7 @@ function resumeInventory(loaded = false): void {
   storedPagerRevision = state.pager.revision;
   storedStreetRevision = state.street.revision;
   storedRivalRevision = state.rivals.revision;
+  storedOpenFileRevision = state.openFile.revision;
   if (loaded) storedAnimalRevision = state.animals.revision;
   storedRareRevision = state.rare.revision;
   storedBusinessRevision = state.businesses.revision;
@@ -532,7 +537,7 @@ function businessIncomeRunning(): boolean {
 function inventoryNeedsSave(): boolean {
   if (checkpointSavePending) return true;
   if (state.yard) return false;
-  return (state.noScript?.revision ?? 0) !== storedNoScriptRevision || state.rivals.revision !== storedRivalRevision || partnerReceipt() !== storedPartner || state.streetDamage.revision !== storedStreetDamageRevision || state.streetDamage.records.length > 0 && state.streetDamage.time - storedStreetDamageTime > 1 ||
+  return state.openFile.revision !== storedOpenFileRevision || (state.noScript?.revision ?? 0) !== storedNoScriptRevision || state.rivals.revision !== storedRivalRevision || partnerReceipt() !== storedPartner || state.streetDamage.revision !== storedStreetDamageRevision || state.streetDamage.records.length > 0 && state.streetDamage.time - storedStreetDamageTime > 1 ||
     state.pager.revision !== storedPagerRevision || JSON.stringify(state.lottery) !== storedLottery || JSON.stringify(state.nutrition) !== storedNutrition || state.animals.revision !== storedAnimalRevision ||
     state.workshop.revision !== storedWorkshopRevision || state.classifieds.revision !== storedClassifiedsRevision || workshopTravelNeedsSave() ||
     holdupReceipt() !== storedHoldupReceipt || (!!activeVehicle(state)?.flight || isWatercraft(activeVehicle(state))) && !checkpointTravelReason(state) ||
@@ -569,6 +574,7 @@ function saveCheckpoint(): boolean {
     storedPagerRevision = state.pager.revision;
     storedStreetRevision = state.street.revision;
     storedRivalRevision = state.rivals.revision;
+    storedOpenFileRevision = state.openFile.revision;
     storedStreetDamageRevision = state.streetDamage.revision;
     storedStreetDamageTime = state.streetDamage.time;
     storedAnimalRevision = state.animals.revision;
@@ -842,8 +848,15 @@ function clearPartnerRoute(): void {
   state.partner.tracked = false;
   checkpointSavePending = true;
 }
-function clearActivityRoutes(keepPartner = false): void {
+function clearOpenFileContactRoute(): void {
+  if (state.openFile.tracked !== 'deal') return;
+  state.openFile.tracked = null;
+  state.openFile.revision = Math.min(1_000_000_000, state.openFile.revision + 1);
+  checkpointSavePending = true;
+}
+function clearActivityRoutes(keepPartner = false, keepOpenFile = false): void {
   if (!keepPartner) clearPartnerRoute();
+  if (!keepOpenFile) clearOpenFileContactRoute();
   ui.atlas.clearRoute();
   ui.workshopWaypoint = false;
   ui.classifiedsWaypoint = false;
@@ -951,6 +964,10 @@ function handleAction(action: string, value?: string): void {
     if (!started || state.yard) return;
     screen('rivals'); ui.rivals.open(state); return;
   }
+  if (action === 'open-file') {
+    if (!started || state.yard) return;
+    screen('open-file'); ui.openFile.open(state); return;
+  }
   if (action === 'partner-command') {
     const actions: readonly string[] = ['invite', 'summon', 'follow', 'hold', 'defensive', 'passive', 'dismiss', 'track'];
     if (!value || !actions.includes(value)) return;
@@ -969,7 +986,15 @@ function handleAction(action: string, value?: string): void {
     } else ui.notify(result.message, 'RIDE TOGETHER', 5, 'ride-crew');
     ui.partner.render(state); return;
   }
-  if (action === 'atlas-follow') { if (started && ui.screen === 'map') { clearPartnerRoute(); screen('game'); } return; }
+  if (action === 'atlas-follow') {
+    if (started && ui.screen === 'map') {
+      clearPartnerRoute();
+      const destination = ui.atlas.routeSelection;
+      if (destination && !destination.id.startsWith('open-file:')) clearOpenFileContactRoute();
+      screen('game');
+    }
+    return;
+  }
   if (action === 'traffic_pay' || action === 'traffic_refuse' || action === 'traffic_surrender') {
     if (!started || ui.screen !== 'game' || arsenal.opened) return;
     performTrafficStopAction(state, action === 'traffic_pay' ? 'pay' : action === 'traffic_refuse' ? 'refuse' : 'surrender', WORLD);
@@ -980,6 +1005,26 @@ function handleAction(action: string, value?: string): void {
     screen('game');
     ui.notify('Resolve the traffic stop before starting work, travelling, or using a service.', 'TRAFFIC STOP', 6);
     return;
+  }
+  if (action === 'open-file-command') {
+    if (!started || !value || ui.screen !== 'open-file') return;
+    const [command, gangId, extra] = value.split(':');
+    if (extra !== undefined || !['trace', 'cancel', 'route-deal', 'inform'].includes(command)
+      || command === 'inform' && !gangId || command !== 'inform' && gangId !== undefined) return;
+    const result = openFileOrder(state, WORLD, command as OpenFileAction, gangId);
+    ui.openFile.feedback(result.ok ? '' : result.message);
+    if (result.ok) {
+      if (command === 'trace' || command === 'route-deal') {
+        clearActivityRoutes(true, true); ui.routeToHelipad();
+        ui.storeWaypoint = undefined; ui.locker.waypoint = undefined;
+        ui.pager.phoneTarget = null; state.pager.tracked = null;
+        state.trackHome = false; state.venueWaypoint = null;
+        state.city.trackedContractId = null; state.businesses.trackedId = null;
+        screen('game');
+      }
+      saveCheckpoint();
+    } else ui.notify(result.message, 'OPEN FILE', 6);
+    ui.openFile.render(state); return;
   }
   if (action === 'rival-command') {
     if (!started || !value || ui.screen !== 'rivals') return;
@@ -1713,6 +1758,22 @@ function handleEvent(event: GameEvent): void {
     if (event.text) {
       const reported = event.key === 'no_script_reported';
       ui.notify(event.text, reported ? 'POLICE DISPATCH' : 'NO SCRIPT', 5, reported ? 'citation' : 'incident-register');
+    }
+    return;
+  }
+  if (event.key.startsWith('open_file_') && !event.shot && !event.impact && !event.effect) {
+    if (event.key === 'open_file_deal') {
+      if (ui.screen === 'game') { screen('open-file'); ui.openFile.open(state); audio.play('forms'); }
+      return;
+    }
+    if (event.type === 'dialogue') {
+      if (event.text) ui.streetCaption(event.text, event.speaker ?? 'OPEN FILE');
+    } else {
+      if (event.text) ui.notify(event.text, 'OPEN FILE', 7);
+      audio.play(event.key === 'open_file_warning' || event.key === 'open_file_taken' ? 'alert' : 'notice');
+      // Warnings have no durable transaction. Saves acknowledge revisions only
+      // after the existing storage layer succeeds.
+      if (event.key !== 'open_file_warning') saveCheckpoint();
     }
     return;
   }
@@ -2795,6 +2856,7 @@ function frame(now: number): void {
       (state.animals.revision !== storedAnimalRevision && now - inventorySaveAt >= 5000) ||
       (state.street.revision !== storedStreetRevision && now - inventorySaveAt >= 30000) ||
       (state.rivals.revision !== storedRivalRevision && now - inventorySaveAt >= 5000) ||
+      (state.openFile.revision !== storedOpenFileRevision && now - inventorySaveAt >= 5000) ||
       (state.streetDamage.revision !== storedStreetDamageRevision && now - inventorySaveAt >= 10000) ||
       (state.businesses.revision !== storedBusinessRevision && now - inventorySaveAt >= 5000) ||
       (state.workshop.revision !== storedWorkshopRevision && now - inventorySaveAt >= 5000) ||

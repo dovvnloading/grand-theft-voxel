@@ -397,7 +397,14 @@ export class AtlasController {
       if (!place.id.startsWith('pin-')) save.setAttribute('aria-pressed', String(saved));
       save.type = 'button'; save.dataset.atlasAction = 'save'; save.setAttribute('aria-label', place.id.startsWith('pin-') ? `Save label for ${place.name}` : saved ? `Unsave ${place.name}` : `Save ${place.name}`);
       if (place.id === 'objective' || place.id === 'custom-pin' && !place.available) save.disabled = true;
-      actions.append(follow, save); this.detail.append(actions);
+      actions.append(follow, save);
+      if (place.id.startsWith('open-file:') && !this.config.browseOnly) {
+        const dossier = text('button', 'atlas-save', 'Open dossier') as HTMLButtonElement;
+        dossier.type = 'button'; dossier.dataset.action = 'open-file';
+        dossier.insertAdjacentHTML('afterbegin', sign('journal'));
+        actions.append(dossier);
+      }
+      this.detail.append(actions);
       if (place.id.startsWith('pin-')) {
         const remove = text('button', 'atlas-remove', 'Remove saved pin') as HTMLButtonElement; remove.type = 'button'; remove.dataset.atlasAction = 'remove'; this.detail.append(remove);
       }

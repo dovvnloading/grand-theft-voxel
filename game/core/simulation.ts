@@ -126,6 +126,10 @@ import { createNightState, interactNight, nightInteractionPrompt, snapshotNight,
 import { clearCityCrime, createCrimeState, crimeActor, crimeImpact, crimeObjective, crimePrompt, interactCrime, snapshotCrime, stepCityCrime } from './city-crime';
 import { createRivals, forfeitRivalOperation, interactRivals, performRivalAction, recordRivalImpact, rivalActionReason, rivalObjective, rivalPrompt, stepRivalEscape } from './rivals';
 import type { RivalAction, RivalHooks } from '../rival-types';
+import { createOpenFile, recordOpenFileReport, observeOpenFileEvidence, stepOpenFile, restoreOpenFilePending,
+  interruptOpenFile, openFileBusy, openFileAvailable, openFileActionReason, performOpenFileAction,
+  openFilePrompt, interactOpenFile, openFileObjective, openFileVehicleInput } from './open-file';
+import type { OpenFileAction, OpenFileHooks } from '../open-file-types';
 import { clearWorldIncidents, createWorldIncidentState, interactWorldIncident, snapshotWorldIncidents, stepWorldIncidents, worldIncidentImpact,
   worldIncidentObjective, worldIncidentPrompt, worldIncidentVehicleInput, type WorldIncidentHooks } from './world-incidents';
 import { newStreet, restoreResidents } from './street-memory';
@@ -208,6 +212,8 @@ function emit(s: GameState, type: GameEvent['type'], key: string, extra: Partial
     forfeitArmored(s, { emit: (type, key, extra) => emit(s, type, key, extra) });
   if (type === 'recovery' && s.recoveryTimer > 0 && s.rivals?.operation)
     forfeitRivalOperation(s, rivalHooks(s), 'Recovery ended the crew operation.');
+  if (type === 'recovery' && s.recoveryTimer > 0 && s.openFile?.active)
+    interruptOpenFile(s, openFileHooks(s), s.recoveryReason === 'arrested' ? 'custody' : 'recovery');
   if (s.events.length > 80) s.events.splice(0, s.events.length - 80);
 }
 function vehicle(id: string, kind: VehicleKind, role: VehicleRole, p: Vec2, heading = 0, modelId?: string): VehicleState {
@@ -413,6 +419,7 @@ function createBaseGame(w: WorldDefinition, seed: number, nightSeed: number, inv
   const target = vehicle('crown', 'sedan', 'mission', w.locations.target, Math.PI / 2, 'crown-fleet'); target.name = 'Crown fleet sedan';
   const s: GameState = {
     rivals: createRivals(seed),
+    openFile: createOpenFile(seed),
     emergency: createEmergencyResponse(),
     workshop: freshWorkshop(),
     classifieds: freshClassifieds(),
@@ -784,6 +791,7 @@ function repairDockCheckpoint(cp: Checkpoint): void {
 }
 /** Transaction boundaries preserve cash and evidence across retries. */
 export function resetCheckpoint(s: GameState, w: WorldDefinition, recoverFires = false, loadingSave = false) {
+  if (!loadingSave && s.openFile?.active) interruptOpenFile(s, openFileHooks(s, w), 'retry');
   if (!loadingSave) interruptNoScript(s, 'interrupted', noScriptHooks(s, playableWorld(s, w)));
   if (!loadingSave && s.rivals?.operation)
     forfeitRivalOperation(s, rivalHooks(s), 'Returning to the checkpoint ended the crew operation.');
@@ -809,6 +817,7 @@ export function resetCheckpoint(s: GameState, w: WorldDefinition, recoverFires =
   const pager = s.pager;
   // Captains, deaths and dismantled rackets belong to the played city, not a mission retry.
   const rivals = s.rivals;
+  const openFile = s.openFile;
   // Environmental damage belongs to the played world, including loaded saves;
   // rebuilding checkpoint traffic must not repair the street around the player.
   const streetDamage = s.streetDamage;
@@ -821,6 +830,7 @@ export function resetCheckpoint(s: GameState, w: WorldDefinition, recoverFires =
   s.street = street; restoreResidents(s);
   s.pager = pager ?? createPagerState(s.seed);
   s.rivals = rivals ?? createRivals(s.seed);
+  s.openFile = openFile ?? createOpenFile(s.seed);
   resetStoryScene(s); s.story = cp.story ? { ...cp.story } : freshStory();
   s.friday=cp.friday&&structuredClone(cp.friday);
   s.crownAccess=cp.crownAccess && structuredClone(cp.crownAccess);
@@ -964,6 +974,7 @@ export function resetCheckpoint(s: GameState, w: WorldDefinition, recoverFires =
     s.wanted.civilianReport = true;
   }
   restoreNoScript(s, w, noScriptHooks(s, w));
+  restoreOpenFilePending(s, openFileHooks(s, playableWorld(s, w)));
   emit(s, 'recovery', 'checkpoint_recovered', { text: putOutFires
     ? 'Recovered. The active fires are out; your vehicle still needs repairs. Your progress is safe.'
     : 'Back on the road. Your progress is safe.' });
@@ -1099,6 +1110,7 @@ function rareHooks(s: GameState, w: WorldDefinition): RareDirectorHooks {
 }
 export function leaveCurrentActivity(s: GameState, world: WorldDefinition): boolean {
   const w = playableWorld(s,world);
+  if (openFileBusy(s)) { interruptOpenFile(s, openFileHooks(s, w), 'abandoned'); return true; }
   if (s.rivals?.operation && s.rivals.operation.phase !== 'marked') { forfeitRivalOperation(s, rivalHooks(s), 'You walked away. Your history with the crew remains.'); return true; }
   if (s.rampage?.active) { abortRampage(s, rampageHooks(s, w), 'You walked away from the contract. No payout. Your heat remains.'); return true; }
   if (s.industrial.active) return leaveIndustrial(s, industrialHooks(s, w));
@@ -1461,6 +1473,32 @@ function rivalHooks(s: GameState): RivalHooks {
     },
     reportCrime: (tier, at) => reportRivalCrime(s, tier, at),
   };
+}
+
+/** Case outcomes and the crew cost are one durable transaction; a case never
+ * moves a story retry point or pays for clearing a live police search. */
+function openFileHooks(s: GameState, world?: WorldDefinition): OpenFileHooks {
+  return {
+    emit: (type, key, extra) => emit(s, type, key, extra),
+    capture: () => { if (s.checkpoint) s.checkpoint.crime = snapshotCrime(s.crime); },
+    reportCrime: (tier, at, suspect) => dispatchIncident(s, {
+      kind: 'robbery', tier, at: copyPoint(at), observedAt: suspect?.observedAt ?? s.time,
+      armed: false, suspect: suspect ?? snapshotSuspect(s),
+    }, true, 'An open-file report reached dispatch. Patrols are responding to the recorded sighting.', false),
+    spawn: (id, modelId, at, heading) => world ? spawnJobVehicle(s, world, id, modelId, at, heading) : undefined,
+  };
+}
+
+/** The dossier uses exactly the same reach, activity and evidence rules as USE. */
+export function openFileOrder(s: GameState, world: WorldDefinition, action: OpenFileAction,
+  gangId?: string): { ok: boolean; message: string } {
+  const physical = playableWorld(s, world);
+  if (action === 'inform' && (!canCaptureCheckpoint(s) || retainGetawayCheckpoint(s)))
+    return { ok: false, message: 'Finish the current encounter before making a deal.' };
+  const reason = openFileActionReason(s, physical, action, gangId);
+  if (reason) return { ok: false, message: reason };
+  const ok = performOpenFileAction(s, physical, openFileHooks(s, physical), action, gangId);
+  return { ok, message: ok ? '' : 'The case changed. Review the file before choosing again.' };
 }
 
 /** The collection alarm captures the thief on foot, never a later getaway car. */
@@ -2015,7 +2053,7 @@ function stepVehicleFires(s: GameState, dt: number, w: WorldDefinition): void {
   for (const car of explosions) explodeVehicle(s, car, w);
 }
 
-function dispatchIncident(s: GameState, incident: Incident, civilian: boolean, reportMessage?: string) {
+function dispatchIncident(s: GameState, incident: Incident, civilian: boolean, reportMessage?: string, trackFile = true) {
   if (incident.officerDown && s.highWater && !s.highWater.officerDown) {
     s.highWater.officerDown=true;
     if (s.checkpoint?.highWater) s.checkpoint.highWater.officerDown = true;
@@ -2026,7 +2064,7 @@ function dispatchIncident(s: GameState, incident: Incident, civilian: boolean, r
   const observedAt = Math.min(s.time, incident.observedAt ?? s.time);
   if (s.wanted.phase === 'clear') {
     beginPursuit(s, incident.tier, report, 'observed');
-    if (incident.suspect && cityCanStart(s, false, true) && !s.city.active)
+    if (incident.suspect && cityCanStart(s, false, true, true) && !s.city.active)
       s.wanted.identity = createPoliceIdentification(incident.suspect, civilian ? 'witness' : 'crime');
     s.wanted.reportedAt = observedAt;
     if (civilian) {
@@ -2076,6 +2114,7 @@ function dispatchIncident(s: GameState, incident: Incident, civilian: boolean, r
   }
   if (incident.suspect) recordSuspectEvidence(s, incident.suspect, civilian ? 'witness' : 'crime');
   if (incident.armed) s.wanted.firedOnPeople=true;
+  if (trackFile) recordOpenFileReport(s, incident, civilian ? 'witness' : 'police');
 }
 function requestStreetReport(s: GameState, incident: Incident, w: WorldDefinition, radius: number, subject?: WitnessSubject) {
   return seekWitness(s,incident,w,radius,(t,k,e)=>emit(s,t,k,e),(i,c)=>dispatchIncident(s,i,c),subject);
@@ -2462,6 +2501,7 @@ function aiInput(s: GameState, car: VehicleState, dt: number, w: WorldDefinition
     return emergency;
   }
   const containment = containmentVehicleInput(s, car); if (containment) return containment;
+  const caseTransfer = openFileVehicleInput(s, car, dt, w); if (caseTransfer) return caseTransfer;
   const incident = worldIncidentVehicleInput(s, car, dt, w); if (incident) return incident;
   const racing = streetRaceInput(s, car, dt, w); if (racing) return racing;
   if (isAmbientTrafficDriver(car) && !scheduledRegionalBus(car.id)) return trafficInput(s, car, dt, w);
@@ -3114,7 +3154,7 @@ function enterVehicle(s: GameState, car: VehicleState, w: WorldDefinition) {
       text: `Temporary use · Your ${MARINE_RETAINED_LIMIT} retained vessels are safe. This boat is saved while you use it and reclaimed after you leave it behind.` });
     if (hijacked || police && firstClaim) {
       const tier = Math.max(police ? 2 : 1, s.wanted.tier);
-      const systemic = s.wanted.phase === 'clear' && cityCanStart(s, false, true) && !s.city.active;
+      const systemic = s.wanted.phase === 'clear' && cityCanStart(s, false, true, true) && !s.city.active;
       if (s.wanted.phase === 'clear' || tier > s.wanted.tier) beginPursuit(s, tier, activePosition(s), 'observed');
       else { s.wanted.lastKnown = copyPoint(car); s.wanted.lostTimer = 0; }
       const evidence = snapshotSuspect(s);
@@ -3469,6 +3509,7 @@ export function interactionPrompt(s: GameState, w: WorldDefinition): string | nu
     return nearestEnterable(s,w)?.id===poolId?'Enter the dispatch pool car':null;
   }
   const physicalWorld = playableWorld(s,w);
+  const filePrompt = openFilePrompt(s, physicalWorld); if (filePrompt) return filePrompt;
   const rival = rivalPrompt(s, physicalWorld); if (rival) return rival;
   const robbery = heistPrompt(s) ?? armoredPrompt(s); if (robbery) return robbery;
   const rampage = rampagePrompt(s, physicalWorld); if (rampage) return rampage;
@@ -3629,6 +3670,7 @@ export function interact(s: GameState, w: WorldDefinition) {
     return;
   }
   const physicalWorld = playableWorld(s,w);
+  if (interactOpenFile(s, physicalWorld, openFileHooks(s, physicalWorld))) return;
   if (interactRivals(s, physicalWorld, rivalHooks(s))) return;
   if (heistInteract(s, heistHooks(s, physicalWorld)) || armoredInteract(s, armoredHooks(s, physicalWorld))) return;
   if (interactRampage(s, physicalWorld, rampageHooks(s, physicalWorld))) return;
@@ -3736,6 +3778,8 @@ export function objectiveFor(s: GameState, w: WorldDefinition): Objective {
     if (boarding) return { title: 'A boat out of town', detail: 'Park at South Ferry and walk to the outdoor ticket window. Your holiday includes the return crossing.', target: boarding, label: 'SOUTH FERRY · SALTWIND DEPARTURE', progress: 0 };
   }
   const holdup = holdupObjective(s, w); if (holdup) return holdup;
+  const caseObjective = openFileObjective(s);
+  if (caseObjective && openFileAvailable(s) && !s.noScript?.active && !s.trafficLaw?.stop) return caseObjective;
   const rival = rivalObjective(s);
   if (rival && cityCanStart(s, false, true) && !s.city.active && !s.safehouse.inside && !s.venue && !s.trafficLaw?.stop
     && (s.rivals.operation?.phase !== 'marked' || !crimeObjective(s) && !worldIncidentObjective(s))) return rival;
@@ -3826,6 +3870,8 @@ function dispatchObjective(s:GameState,w:WorldDefinition):Objective {
  * vehicle rehearsals on their original dry baseline without reading UI settings. */
 export function stepGame(s: GameState, input: GameInput, dt: number, w: WorldDefinition, viewBounds?: ViewBounds, climate?: ClimateFrame) {
   if (!Number.isFinite(dt) || dt <= 0) return;
+  // A clearance inside this frame must not erase the last genuine observation.
+  observeOpenFileEvidence(s);
   // Scene ownership is resolved before any interior/transit early return.
   if (s.noScript?.active && (s.recoveryTimer > 0 || s.player.health <= 0 || !noScriptAvailable(s, true))) interruptNoScript(s,
     s.recoveryTimer > 0 || s.player.health <= 0 ? s.recoveryReason === 'arrested' ? 'arrested' : 'defeated' : 'interrupted',
@@ -3852,6 +3898,7 @@ export function stepGame(s: GameState, input: GameInput, dt: number, w: WorldDef
     input = { ...EMPTY_INPUT, interact: input.interact };
   }
   stepGameFrame(s, input, dt, w, viewBounds, climate ? roadClimateAt(climate, s.time) : undefined);
+  stepOpenFile(s, Math.min(dt, Math.max(0, s.time - before.time)), playableWorld(s, w), openFileHooks(s, playableWorld(s, w)), viewBounds);
   stepRivalEscape(s, rivalHooks(s));
   const aftermathWorld = playableWorld(s, w);
   stepStreetDamage(s, Math.max(0, s.time - before.time), aftermathWorld, viewBounds);
@@ -4305,7 +4352,7 @@ function stepGameFrame(s: GameState, input: GameInput, dt: number, w: WorldDefin
   if (activeProtagonist(s) === 'mara' && !s.rampage.active && !s.industrial.active && !s.racing.active && !s.rare.active && !s.businesses.active && !s.night.active) stepPalace(s, dt, w, wasArmed, combatEmit, (ped,dx,dz)=>safeWalk(ped,dx,dz,s,w), (suspect,evidence)=>{
     if(suspect==='player' && s.wanted.phase==='clear' && (s.city.freeRoam || s.mission.completed || s.mission.stage==='offer')) {
       beginPursuit(s,1,{x:291,z:-575},'observed'); s.wanted.dispatchIn=DISPATCH_SECONDS;s.wanted.civilianReport=true;
-      if (evidence && cityCanStart(s, false, true) && !s.city.active) s.wanted.identity = createPoliceIdentification(evidence, 'witness');
+      if (evidence && cityCanStart(s, false, true, true) && !s.city.active) s.wanted.identity = createPoliceIdentification(evidence, 'witness');
     }
     if (suspect === 'player' && evidence) recordSuspectEvidence(s, evidence, 'witness');
     emit(s,'pursuit','palace_report',{ref:suspect,text:suspect==='player'

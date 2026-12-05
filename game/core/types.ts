@@ -432,6 +432,8 @@ export interface GameState {
   streetDamage: import('../street-damage').StreetDamageState;
   /** Rival identities, crew power and committed memories travel with played time, across retries. */
   rivals: import('../rival-types').RivalState;
+  /** Acquired police evidence and case outcomes survive a cleared chase and mission retries. */
+  openFile: import('../open-file-types').OpenFileState;
   /** Dispatched crews and calls are transient; acquired vehicles save normally. */
   emergency?: import('../emergency-response').EmergencyResponseState;
   workshop: import('../workshop').WorkshopState;

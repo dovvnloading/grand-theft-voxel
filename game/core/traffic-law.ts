@@ -67,7 +67,7 @@ export function trafficLawEnabled(s: GameState): boolean {
   return s.recoveryTimer <= 0 && s.player.health > 0 && !s.safehouse.inside && !s.venue && !s.yard &&
     !s.player.swimming && !s.rail?.ride && !s.lottery.vacation.trip && !s.county.ride &&
     (s.city.freeRoam || !s.regional?.storm && !s.regional?.finale && !s.regional?.act) &&
-    (!s.highWater || s.highWater.beat === 'done') && cityCanStart(s, true, true);
+    (!s.highWater || s.highWater.beat === 'done') && cityCanStart(s, true, true, true);
 }
 
 interface ApproachMemory { stoppedFor: number; stopped: boolean; seenAt: number; crossedAt?: number }

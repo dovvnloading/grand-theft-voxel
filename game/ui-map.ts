@@ -1,5 +1,6 @@
 import { chapterNumber } from './regions/chapter';
 import { partnerView } from './core/partner';
+import { openFileMapMarkers } from './core/open-file';
 import { drawRivalsMap, rivalsMapDescription } from './ui-rivals';
 import { RIVAL_EXPOSE, RIVAL_FENCE } from './rival-content';
 import { isFarShore } from './regions/finale';
@@ -187,6 +188,7 @@ export function drawMap(canvas: HTMLCanvasElement, state: GameState, route: Worl
   const mapLabel = `${full ? 'Harbor and street atlas. Anchors mark seven boardable marinas and dock ladders. Boat silhouettes mark water traffic; crimson silhouettes identify police boats in pursuit. Helicopters mark landing sites. Crane hooks mark industrial dispatch boards' : marine || swimming ? 'Navigable harbor near your position. Anchors mark dock ladders and berths' : 'Streets near your position'}. ${state.industrial.active && work ? work.title + '. ' + work.stage : racingDescription || (marine || swimming ? 'A dashed route leads through navigable water to a landing.' : 'Current objective route shown.')}`;
   const accessibleMapLabel = mapLabel + (partner?.active ? ` The companion marker locates ${partner.name}: ${partner.statusLabel}.` : '')
     + rivalsMapDescription(state)
+    + (state.openFile?.tracked ? ' Paper-file symbols mark the selected investigation lead and its known locations.' : '')
     + (state.rampage?.offers.length || state.rampage?.active ? ' Skull badges mark rotating Rampage contracts. The dashed ring marks an active contract zone. Diamonds mark demolition targets.' : '') + policeHuntMapDescription(state);
   if (canvas.getAttribute('aria-label') !== accessibleMapLabel) canvas.setAttribute('aria-label', accessibleMapLabel);
   if (racing && (places || racing.run)) {
@@ -472,6 +474,17 @@ export function drawMap(canvas: HTMLCanvasElement, state: GameState, route: Worl
     ctx.restore();
   }
   drawRivalsMap(ctx, state, x, z, full, symbolScale);
+  for (const marker of openFileMapMarkers(state)) {
+    const sx = x(marker.at.x), sz = z(marker.at.z), ink = marker.selected ? '#f2a69a' : '#dad7d1';
+    if (!full && Math.hypot(marker.at.x - p.x, marker.at.z - p.z) > span) continue;
+    ctx.save();
+    ctx.fillStyle = '#24252aee'; ctx.strokeStyle = ink; ctx.lineWidth = 1.5 * symbolScale;
+    ctx.beginPath(); ctx.rect(sx - 11 * symbolScale, sz - 11 * symbolScale, 22 * symbolScale, 22 * symbolScale); ctx.fill(); ctx.stroke();
+    paintSign(ctx, 'journal', sx, sz, 16 * symbolScale, ink);
+    if (full) tag(marker.label.toUpperCase(), sx + 15 * symbolScale, sz, ink);
+    if (still) mark(sx, sz, 24 * symbolScale);
+    ctx.restore();
+  }
   const rivalOperation = state.rivals?.operation;
   if (still && rivalOperation && !state.safehouse.inside && !state.venue) {
     const positions = rivalOperation.phase === 'carried' ? [RIVAL_FENCE.at, RIVAL_EXPOSE.at] : [rivalOperation.meeting];

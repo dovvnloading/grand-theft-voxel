@@ -31,7 +31,8 @@ const jobCount = (s: GameState): number => Object.values(s.city.completed).reduc
 
 
 /** City jobs can coexist with story offers; active story encounters keep their inputs. */
-export function cityCanStart(s: GameState, allowBusiness = false, allowRivals = false): boolean {
+export function cityCanStart(s: GameState, allowBusiness = false, allowRivals = false, allowOpenFile = false): boolean {
+  if (!allowOpenFile && s.openFile?.operation && s.openFile.operation.phase !== 'marked') return false;
   if (!allowRivals && s.rivals?.operation && s.rivals.operation.phase !== 'marked') return false;
   if (s.rampage?.active) return false;
   if (s.rail?.ride) return false;
