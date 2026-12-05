@@ -328,6 +328,7 @@ let performanceUiAt = 0;
 let captureConditions = '';
 let captureObserver: ResizeObserver | undefined;
 let clothingBackdropKey = '';
+let backdropState: GameState | null = null;
 // The weapon in hand across both arsenals, and whether the street weapon is mid-reload.
 let heldWeapon = '', streetReloading = false;
 let lastRide: RideBody | undefined;
@@ -3150,7 +3151,9 @@ function frame(now: number): void {
   renderer.holdYardVisitor = ui.yardVisitorSpeaking;
   // The fitting mirror and vehicle studio render separately; retain the paused city behind them.
   // Include the backing size because a canvas resize clears its previous image.
-  const freezeClothingBackdrop = started && (ui.screen === 'clothing' || ui.screen === 'workshop');
+  // Behind any menu the world is frozen (dt 0), so the backdrop renders once per change, not every frame (#98).
+  // The arsenal overlay stays live: it poses the held weapon on the player.
+  const freezeClothingBackdrop = started && (ui.screen === 'clothing' || ui.screen === 'workshop' || paused && ui.screen !== 'game');
   if (!started) poolView = null;
   else if (!paused) {
     const pointer = input.aimPointer;
@@ -3158,9 +3161,10 @@ function frame(now: number): void {
   }
   renderer.setPoolView(poolView);
   const backdropKey = freezeClothingBackdrop
-    ? `${ui.viewport.clientWidth}/${ui.viewport.clientHeight}/${renderer.canvas.width}/${renderer.canvas.height}/${window.devicePixelRatio || 1}`
+    ? `${ui.screen}/${ui.viewport.clientWidth}/${ui.viewport.clientHeight}/${renderer.canvas.width}/${renderer.canvas.height}/${window.devicePixelRatio || 1}`
     : '';
-  if (!freezeClothingBackdrop || clothingBackdropKey !== backdropKey) {
+  if (!freezeClothingBackdrop || clothingBackdropKey !== backdropKey || backdropState !== current) {
+    backdropState = current;
     renderer.render(current, sampled, dt, paused && started || holdResumePose ? 1 : accumulator / FIXED_STEP, !started, paused && started, climate);
     clothingBackdropKey = freezeClothingBackdrop ? backdropKey : '';
   }

@@ -77,7 +77,9 @@ export function createAnimals(scene:THREE.Scene){
       if(options.hidden||!state.animals){upload(box,0);upload(ears,0);upload(contact,0);return;}
       const blend=THREE.MathUtils.clamp(alpha,0,1),time=state.time;
       for(const animal of state.animals.actors){
-        if(animal.x<view.minX-6||animal.x>view.maxX+6||animal.z<view.minZ-6||animal.z>view.maxZ+6)continue;
+        // An elevated bird or bat projects away from its ground point; widen its margin with height (#97).
+        const m=6+Math.max(0,animal.y);
+        if(animal.x<view.minX-m||animal.x>view.maxX+m||animal.z<view.minZ-m||animal.z>view.maxZ+m)continue;
         visible.push(animal);
       }
       const danger=(a:AnimalState)=>a.mode==='attack'||a.mode==='windup'||a.mode==='threaten';

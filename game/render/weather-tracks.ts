@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { WORLD } from '../world';
+import { renderSurface, surfaceTop } from './surface-height';
 import type { CityUniforms } from './city-surfaces';
 import { sampleWeatherMap } from './weather-map';
 import { roadSnow, roadWater, weatherNoise } from './weather-surfaces';
@@ -127,8 +128,8 @@ export class WeatherTracks {
       this.starts.setXYZW(i, ax, az, (boot ? rightX : last.rightX) * extent, (boot ? rightZ : last.rightZ) * extent);
       this.ends.setXYZW(i, bx, bz, rightX * extent, rightZ * extent);
       this.distances.setXYZW(i, last.travel, last.travel + distance, 0, 0);
-      const onRoad = WORLD.roads.vertical.some(r => Math.abs(x-r) < 7) || WORLD.roads.horizontal.some(r => Math.abs(z-r) < 7);
-      this.prints.setXYZW(i, time, axle / extent, onRoad ? .086 : .195, Number(boot));
+      // County prints sit on the authored county surface, not the city grid's paving heights (#104).
+      this.prints.setXYZW(i, time, axle / extent, surfaceTop(renderSurface(WORLD.roads, x, z, 7), [.086, .195], .006), Number(boot));
       this.starts.needsUpdate = this.ends.needsUpdate = this.prints.needsUpdate = this.distances.needsUpdate = true;
       this.cursor = (i + 1) % CAPACITY; this.geom.instanceCount = Math.min(CAPACITY, this.geom.instanceCount + 1);
       this.latest = time; this.mesh.visible = true; last.side = -last.side;

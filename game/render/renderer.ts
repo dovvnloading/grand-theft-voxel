@@ -795,6 +795,7 @@ export class GameRenderer {
   }
 
   // Interior local pose at the last fixed step; rooms draw at the display rate like the street (#118).
+  private viewShift = 0;
   private interiorPrevious: { key: string; x: number; z: number; heading: number } | null = null;
   private interiorPose(state: GameState, key: string, x: number, z: number, alpha: number): { x: number; z: number; heading: number } {
     const before = this.interiorPrevious, heading = state.player.heading;
@@ -1109,7 +1110,10 @@ export class GameRenderer {
     const wetSurface = surfaceLevel(climate, state.time, 'wet'), snowSurface = surfaceLevel(climate, state.time, 'snow');
     this.tracks.begin(state.time, wetSurface, snowSurface);
     this.weatherWakes.begin(state.time, wetSurface, snowSurface, windAt(climate, state.time), this.quality === 'low', this.reducedMotion || titleMode);
-    const view = this.groundViewBounds();
+    // Vehicles are culled before the camera moves this frame. Pad by last frame's camera travel,
+    // then widen to the moved camera below, so every pass shares one conservative envelope (#97).
+    const before = this.groundViewBounds(), pad = .5 + this.viewShift * 1.5;
+    const view = { minX: before.minX - pad, maxX: before.maxX + pad, minZ: before.minZ - pad, maxZ: before.maxZ + pad };
     const alive = new Set<string>();
     for (const entity of state.vehicles) {
       alive.add(entity.id);
@@ -1343,11 +1347,18 @@ export class GameRenderer {
     const shake = this.reducedMotion ? 0 : this.shake;
     this.shake = Math.max(0, this.shake - dt * 2);
     this.updateCamera(Math.sin(time * 74) * shake);
+    {
+      const after = this.groundViewBounds();
+      this.viewShift = Math.min(40, Math.max(Math.abs(after.minX - before.minX), Math.abs(after.maxX - before.maxX),
+        Math.abs(after.minZ - before.minZ), Math.abs(after.maxZ - before.maxZ)));
+      view.minX = Math.min(view.minX, after.minX); view.maxX = Math.max(view.maxX, after.maxX);
+      view.minZ = Math.min(view.minZ, after.minZ); view.maxZ = Math.max(view.maxZ, after.maxZ);
+    }
     this.atmosphere.update(climate, state.time, this.focus, this.viewHeight, this.canvas.height, this.quality === 'low', this.reducedMotion, this.reducedFlashes, titleMode ? undefined : state.player, !titleMode&&!state.city.freeRoam&&regionalMorning(state.regional), !titleMode&&isDecember(state.regional?.finale));
     frameSun(this.sun, this.camera, this.focus, this.surfaceUniforms);
     // Update the lenses and their registered light sources together before the
     // practical pool selects this frame's illumination. Pauses keep the phase.
-    this.trafficControls.update(playableWorld(state, WORLD), state.time, this.groundViewBounds(),
+    this.trafficControls.update(playableWorld(state, WORLD), state.time, view,
       !!state.yard || !!yardFloor || farShore, {
         darkness: !titleMode && december ? 0 : worldClock(state.time).darkness,
         wetness: wetSurface, snowCover: snowSurface, quality: this.quality,
@@ -1365,7 +1376,7 @@ export class GameRenderer {
     this.watercraftEffects.update(state, this.actors, view, dt, this.reducedMotion, this.quality, titleMode || december);
     poseMarineWaterfront(this.marineWaterfront, time, this.reducedMotion, this.reducedFlashes);
     this.streetLife.update(state, dt, this.focus, view, alpha, climateLevel(climate, 'rain'), this.reducedMotion);
-    this.animals.update(state,this.groundViewBounds(),this.focus,alpha,{quality:this.quality,bloodIntensity:this.bloodIntensity,reducedMotion:this.reducedMotion,
+    this.animals.update(state,view,this.focus,alpha,{quality:this.quality,bloodIntensity:this.bloodIntensity,reducedMotion:this.reducedMotion,
       hidden:titleMode||!!state.venue||!!state.yard||!!state.safehouse.inside,rain:climateLevel(climate,'rain')});
     this.activityMarkers.update(state, this.focus, titleMode || !!state.yard, this.reducedMotion, this.reducedFlashes);
     this.nightProps.update(state, this.focus, titleMode, this.reducedMotion, dt);
