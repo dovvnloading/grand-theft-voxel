@@ -1,17 +1,17 @@
 /* A quiet, in-world instrument: state is written in words as well as color. */
 .cover-guidance {
-  --cover-color: #d6d3c9;
+  --cover-color: #d3d2d5;
   position: absolute;
   inset: 0 auto auto 0;
   z-index: 4;
   width: max-content;
   max-width: min(268px, calc(100vw - 28px));
   padding: 7px 10px 6px;
-  border: 1px solid #d5d8ce42;
+  border: 1px solid #d7d6d942;
   border-left: 2px solid var(--cover-color);
   border-radius: 3px;
-  background: #151a20ed;
-  color: #f0eee5;
+  background: #19181bed;
+  color: #eeedf0;
   box-shadow: 0 3px 12px #0005;
   pointer-events: none;
   font-family: var(--typewriter, monospace);
@@ -25,31 +25,25 @@
   margin-left: auto;
   padding: 1px 4px;
   min-width: 20px;
-  border: 1px solid #d9dacb50;
+  border: 1px solid #d9d8db50;
   border-radius: 2px;
-  color: #ede8d7;
+  color: #e8e7ea;
   font: 600 9px/1.35 var(--typewriter, monospace);
   text-align: center;
 }
 .cover-detail { display: block; margin-top: 4px; color: #d4d6d3; font-size: 9px; line-height: 1.4; letter-spacing: .015em; }
 .cover-emblem { position: relative; display: block; flex: 0 0 16px; width: 16px; height: 15px; color: var(--cover-color); }
-.cover-emblem::before { content: ''; position: absolute; left: 0; right: 0; top: 1px; height: 3px; border: 1px solid currentColor; border-bottom-width: 2px; }
-.cover-emblem i { position: absolute; width: 4px; height: 4px; left: 6px; top: 7px; border-radius: 50%; background: currentColor; }
-.cover-emblem b { position: absolute; width: 8px; height: 3px; left: 4px; top: 12px; border-radius: 3px 3px 0 0; background: currentColor; }
-.cover-exposure { display: block; height: 2px; margin-top: 6px; overflow: hidden; background: #dae2cb1a; }
+.cover-exposure { display: block; height: 2px; margin-top: 6px; overflow: hidden; background: #dfdee11a; }
 .cover-exposure i { display: block; height: 100%; width: 100%; background: var(--cover-color); transform: scaleX(0); transform-origin: left; }
 .cover-guidance[data-state="available"] { padding: 6px 9px; border-left-width: 1px; }
 .cover-guidance[data-state="available"] .cover-exposure { display: none; }
-.cover-guidance[data-state="secured"] { --cover-color: #c2d9b0; border-color: #bdd5a84a; }
-.cover-guidance[data-state="exposed"] { --cover-color: #f0c88a; border-color: #e0bd8957; }
-.cover-guidance[data-state="exposed"] .cover-emblem i { top: 4px; }
-.cover-guidance[data-state="exposed"] .cover-emblem b { top: 9px; }
-.cover-guidance[data-state="blocked"] { --cover-color: #efb2a1; border-color: #efb2a159; }
-.cover-guidance[data-state="blocked"] .cover-emblem::after { content: ''; position: absolute; inset: 7px -1px auto; height: 1px; background: currentColor; transform: rotate(-38deg); }
+.cover-guidance[data-state="secured"] { --cover-color: var(--paper); border-color: #cdcccf4a; }
+.cover-guidance[data-state="exposed"] { --cover-color: var(--accent); border-color: #c1c0c357; }
+.cover-guidance[data-state="blocked"] { --cover-color: var(--alert); border-color: #bebdc059; }
 .cover-announcement { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; clip-path: inset(50%); overflow: hidden; white-space: nowrap; }
-#aim-reticle.cover-blocked .aim-cross { color: #efb2a1; opacity: .65; }
+#aim-reticle.cover-blocked .aim-cross { color: #bebdc0; opacity: .65; }
 #aim-reticle.cover-blocked .aim-cross b { width: 8px; height: 2px; transform: translate(-50%, -50%) rotate(-45deg); }
-.touch-controls #touch-cover.active { background: #c2d9b0; color: #18251b; border-color: #d8e6c5; }
+.touch-controls #touch-cover.active { background: #d1d0d3; color: #222124; border-color: #e1e0e3; }
 @media (max-width: 600px) {
   .cover-guidance { max-width: min(248px, calc(100vw - 24px)); padding: 6px 8px; }
   .cover-heading strong { font-size: 9px; letter-spacing: .08em; }

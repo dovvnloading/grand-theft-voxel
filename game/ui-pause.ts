@@ -3,7 +3,7 @@ import { campaignDialog } from './ui-campaign';
 
 const commands: [string, Sign, string][] = [
   ['map', 'map', 'Street atlas'],
-  ['workshop', 'repair', 'Bell Auto · Personal garage'],
+  ['workshop', 'bell-auto', 'Bell Auto · Personal garage'],
   ['rail-directory', 'train', 'Baylink · City rail'],
   ['armory', 'case', 'Street locker'],
   ['store-locations', 'hanger', 'Stores & clothing'],

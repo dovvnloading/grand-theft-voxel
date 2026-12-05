@@ -1,3 +1,4 @@
+import { sign } from './ui-art';
 import type { GameState } from './core/types';
 import { rampagePrompt, rampageView } from './core/rampage';
 import { RAMPAGES, RAMPAGE_COMBO_WINDOW, rampageDefinition } from './rampage-content';
@@ -8,7 +9,6 @@ import './rampage.css';
 
 const money = (value: number) => '$' + Math.round(Math.max(0, value)).toLocaleString('en-US');
 const number = (value: number) => Math.round(value).toLocaleString('en-US');
-const hex = (value: number) => '#' + value.toString(16).padStart(6, '0');
 const text = (node: HTMLElement, value: string) => { if (node.textContent !== value) node.textContent = value; };
 function clock(seconds: number): string {
   const value = Math.ceil(Math.max(0, Number.isFinite(seconds) ? seconds : 0));
@@ -20,7 +20,7 @@ function preciseTime(seconds: number): string {
   return `${Math.floor(value / 6000)}:${remainder}`;
 }
 const chainMultiplier = (combo: number) => Math.min(4, 1 + Math.floor(Math.max(0, combo - 1) / 3));
-const emblem = '<svg class="rampage-emblem" viewBox="0 0 24 28" aria-hidden="true"><path d="M6 2h12l4 5v11l-4 3v5H6v-5l-4-3V7Z M7 21h10 M9 21v5m6-5v5 M7 10l3 3-3 1m10-4-3 3 3 1m-6 4 1-2 1 2"/></svg>';
+const emblem = sign('contract', 'rampage-emblem');
 const loanName = (definition: RampageDefinition) => WEAPON_CATALOG.find(weapon => weapon.id === definition.weapon)?.name ?? 'Contract weapon';
 function rule(definition: RampageDefinition): string {
   switch (definition.mode) {
@@ -117,7 +117,6 @@ export class RampageUI {
     this.updateRecords(state, screen);
     if (!visible || !view) { this.hud.classList.remove('rampage-can-accept'); this.lastAnnouncement = this.lastUrgent = ''; text(this.announcement, ''); text(this.urgent, ''); return; }
     const { definition, result } = view;
-    this.card.style.setProperty('--rampage-accent', hex(definition.accent));
     const phase = result ? 'result' : run?.phase ?? 'offer';
     if (this.card.dataset.phase !== phase) this.card.scrollTop = 0;
     this.card.dataset.phase = phase;

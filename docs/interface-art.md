@@ -225,3 +225,32 @@ Use case: illustration-story. Create one production sprite atlas of distinct foo
 Use case: illustration-story. A square sheet of four impeccably composed scenes for the original Vesper Bay 1998 harbor noir game: a TWO by TWO grid with no borders, no gutters and no text. Independent vignettes will be cropped for transport badges, atlas and holiday keepsakes. Strict ink palette of neutral graphite, neutral paper white, soft gray and a single deep crimson spot color. Match the game's grainy relief-printed paperback cover: big expressive shadow masses, strong foreshortening and carved edge highlights, limited etched detail. Top LEFT: a front three-quarter portrait of a 1990s elevated metro train emerging around a curve on dark steel girders above a brick harbor street, a tiny red signal. Top RIGHT: the rocky foot of a striped coastal lighthouse, seen dramatically from below, lonely gulls and a brilliant white sky with tiny crimson pennant, coastal postcard. Bottom LEFT: shallow glassy tide pools on a dark rocky shore, low-angle sweeping perspective, one small crimson starfish in foreground and a distant sand bar. Bottom RIGHT: a crimson disk of setting sun on a coastal horizon, palm fronds and the outbound ferry in silhouette, broad reflected light across dark water. Each of the four cells a complete consistently scaled illustration, no cell bleeds imagery across its neighbor, principal subject easy to identify at 60 px. No letters, numbers, banners, captions, or logos. No teal, cyan, yellow, gold, brown or green.
 
 </details>
+
+## Player interface coverage
+
+Source review against main at `73ab159`. The screen router exposes the title, game HUD, pause, atlas, field guide, settings, performance, campaign, radio, armory, cabinet, businesses, equipment store, clothing, venue directory, restaurant, lottery and workshop. The arsenal overlay has its own entry point. The review also covered the Boardwalk title variant, boot error, touch controls, notifications and dialogue, transit and activity overlays, delivery and industrial instruments, encounter and pursuit readouts, Rampage map marks, and cover guidance.
+
+The radio retains each station's illustrated sleeve. The cabinet uses the street locker's item renders and equipment category signs. Bell Auto shares its service mark across the title of its ledger, the pause menu and both map scales. The named finish selection changes the vehicle model in the inspection bay. The contract sign follows Rampage between the offer, live HUD and map. The cover indicator shares its mark with the touch control, and the Ferris wheel identifies the seaside visit.
+
+Built-in ImageGen supplied the appended row of `public/interface/display/city-signs.webp` and the `bell-auto.webp`, `contract-broadside.webp` and `palace-pier.webp` plates in `public/interface/display/menus/`. Verification covered source integration and production images. In-game rendering was not observed.
+
+<details>
+<summary>Service and activity marks</summary>
+
+A square optical proof for 4 stark wayfinding icons. Two equal columns, two equal rows. Solid black shapes centered on opaque pure white, broad white counters, generous uniform 17% padding in each square. Top left mechanical service bell crossed with a single spanner, distinctive maker's mark. Top right a simple angular skull with two eye cutouts and three teeth, no jaw, graphic arcade contract emblem. Bottom left a crouched human silhouette next to a short solid upright rectangular barrier, unarmed, side view, an accessible shelter symbol. Bottom right a Ferris wheel with six gondolas and a sturdy triangular stand, clear silhouette. Each distinct and optically legible at 18px, bold and simple, no hairlines. No colors, text, border, frames, shadows or texture.
+
+</details>
+
+<details>
+<summary>Garage and arcade print plates</summary>
+
+A square production sheet of exactly TWO full-width panoramic press illustrations, stacked edge to edge, each occupies exactly half the sheet. Original Vesper Bay game, 1998 American port noir. Neutral graphite, neutral paper-white and just a small crimson spot ink. Top panorama: inside a neighborhood motor garage, a period square sedan on a shop lift, chrome tool trolley and hand tools in foreground, sparse dark space at left for live typography, light from side windows on the right. Bottom panorama: a torn black-and-crimson screen-printed underground arcade contract broadside, part of a stark white skull stencil on right, stapled tickets, empty paper edges and halftone on left. Both confident hand-cut engraving with restrained fine hatching, filmic silhouettes, no letters, no numbers, no signs, no typography, no frames, no other colors. Both independently cropped as menu headers.
+
+</details>
+
+<details>
+<summary>Palace Pier welcome art</summary>
+
+Full-bleed 16:9 illustrated title-screen art for Palace Boardwalk, Saltmere, 1998. View walking along a weathered wooden pleasure pier in an American port. On the RIGHT two-thirds, a large elegant Ferris wheel and a low striped carousel pavilion above the water, rows of arcade windows and practical lamps leading the eye into the distance. LEFT third quiet dark timber structures in shadow, room for live title and menu. Rich graphic noir lithograph, hand-inked sharply cut planes, believable perspective, fine engraved textures, reflective water, evocative seaside evening. Palette solely neutral graphite, paper-white highlights and restrained deep crimson lamps and canopy stripes. No letters, no text, no lettering or logos, no border, no theme park castle. Period paperback production illustration.
+
+</details>

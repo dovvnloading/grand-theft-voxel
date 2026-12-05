@@ -18,7 +18,7 @@
   overflow-y: auto;
   background: linear-gradient(90deg, #111114ef, #131316a8 28%, transparent 66%),
     linear-gradient(0deg, #111114e6, transparent 22%, transparent 84%, #14141770),
-    url('/interface/display/breakwater.webp') 65% center / cover no-repeat #1e1e21;
+    var(--title-illustration, url('/interface/display/breakwater.webp')) 65% center / cover no-repeat #1e1e21;
 }
 .title-header, .title-content, .title-footer {
   position: relative;
@@ -176,7 +176,7 @@
   .night-clock span, .vehicle-subline { font-size: 8px; }
 }
 @media (max-width: 700px) {
-  .title-screen { background-position: center, center, 74% center; background-image: linear-gradient(0deg,#141417 4%,#141417e8 28%,#141417b8 47%,transparent 78%), linear-gradient(180deg,#0f0f127a,transparent 16%), url('/interface/display/breakwater.webp'); }
+  .title-screen { background-position: center, center, 74% center; background-image: linear-gradient(0deg,#141417 4%,#141417e8 28%,#141417b8 47%,transparent 78%), linear-gradient(180deg,#0f0f127a,transparent 16%), var(--title-illustration, url('/interface/display/breakwater.webp')); }
   .title-content { width: auto; margin-top: auto; margin-bottom: 0; padding-block: clamp(100px, 25vh, 310px) 16px; }
   .title-content h1 { width: min(440px, 100%); }
   .title-header { padding-top: max(18px, env(safe-area-inset-top)); }
@@ -319,3 +319,9 @@
   .radio-preset-copy { grid-area: copy; }
   .radio-preset-state { grid-area: state; }
 }
+
+.title-screen.pier-title { --title-illustration: url('/interface/display/menus/palace-pier.webp'); }
+#touch-cover .ui-sign { width: 15px; height: 15px; }
+
+.radio-preset, .radio-strip { --station-color: var(--silver); }
+.radio-preset[aria-pressed=true] { --station-color: var(--print-type); }

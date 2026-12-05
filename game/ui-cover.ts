@@ -1,3 +1,4 @@
+import { sign } from './ui-art';
 import type { GameState } from './core/types';
 import { keyLabel, type Bindings } from './input';
 
@@ -5,7 +6,7 @@ type Projection = (x: number, z: number, y?: number) => { x: number; y: number; 
 
 export const coverHud = `
  <div id="cover-guidance" class="cover-guidance" data-state="available" hidden>
-  <div class="cover-heading"><span class="cover-emblem" aria-hidden="true"><i></i><b></b></span><strong id="cover-label">TAKE COVER</strong><kbd id="cover-key">C</kbd></div>
+  <div class="cover-heading">${sign('cover','cover-emblem')}<strong id="cover-label">TAKE COVER</strong><kbd id="cover-key">C</kbd></div>
   <span id="cover-detail" class="cover-detail">Hold beside solid cover</span>
   <span class="cover-exposure" aria-hidden="true"><i id="cover-exposure-fill"></i></span>
  </div>

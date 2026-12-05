@@ -1,3 +1,5 @@
+import { sign } from './ui-art';
+import { weaponImage } from './ui-armory';
 import { menuHeading } from './ui-menu-print';
 import { WEAPONS as STREET, WEAPON_AMMO } from './arsenal';
 import { WEAPON_CATEGORIES, WEAPON_CATALOG } from './weapon-catalog';
@@ -14,14 +16,14 @@ export const cabinetDialog = `<section id="cabinet-screen" class="modal cabinet-
 export function renderCabinet(root: HTMLElement, s: GameState, focusItem?: string) {
   const category = root.querySelector<HTMLSelectElement>('#cabinet-filter')!.value;
   const rows = [
-    ...s.arsenal.owned.map(id => ({ id, name: STREET[id].name, kind: 'street', detail: s.arsenal.loaded[id]+' loaded · '+s.arsenal.reserve[WEAPON_AMMO[id]]+' shared reserve' })),
-    ...WEAPON_CATALOG.filter(w => combatOwns(s.combat, w.id)).map(w => ({ id: w.id, name: w.name, kind: w.category, detail: w.mode==='melee' ? 'Melee' : s.combat.ammo[w.id].magazine+' loaded · '+s.combat.ammo[w.id].reserve+' reserve' })),
+    ...s.arsenal.owned.map(id => ({ id, name: STREET[id].name, art: `<img src="${weaponImage(id)}" alt="" loading="lazy" decoding="async">`, kind: 'street', detail: s.arsenal.loaded[id]+' loaded · '+s.arsenal.reserve[WEAPON_AMMO[id]]+' shared reserve' })),
+    ...WEAPON_CATALOG.filter(w => combatOwns(s.combat, w.id)).map(w => ({ id: w.id, name: w.name, art: sign(w.category), kind: w.category, detail: w.mode==='melee' ? 'Melee' : s.combat.ammo[w.id].magazine+' loaded · '+s.combat.ammo[w.id].reserve+' reserve' })),
   ].filter(r=>category==='all' || category===r.kind);
   for(const stored of [false,true]) {
     const prefix=stored?'stowed':'carried', list=root.querySelector<HTMLElement>('#'+prefix+'-items')!;
     const visible=rows.filter(item=>s.safehouse.stowed.includes(item.id)===stored);
     root.querySelector('#'+prefix+'-count')!.textContent=String(visible.length);
-    list.innerHTML=visible.map(r=>`<button data-action="${stored?'cabinet-take':'cabinet-store'}" data-value="${r.id}" aria-label="${stored?'Take':'Store'} ${r.name}"><span><strong>${r.name}</strong><small>${r.detail}</small></span><b>${stored?'Take':'Store'}</b></button>`).join('') || '<p>No equipment here.</p>';
+    list.innerHTML=visible.map(r=>`<button data-action="${stored?'cabinet-take':'cabinet-store'}" data-value="${r.id}" aria-label="${stored?'Take':'Store'} ${r.name}"><span class="cabinet-item-key"><i aria-hidden="true">${r.art}</i><span><strong>${r.name}</strong><small>${r.detail}</small></span></span><b>${stored?'Take':'Store'}</b></button>`).join('') || '<p>No equipment here.</p>';
   }
   if(focusItem) {
     const moved=root.querySelector<HTMLButtonElement>(`#cabinet-screen [data-value="${focusItem}"]`);

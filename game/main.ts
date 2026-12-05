@@ -166,10 +166,11 @@ function updateCampaignTitle(current: GameState | null){
 updateCampaignTitle(restored.state);
 if (mercerChapter) root.querySelector('#start-btn span')!.textContent='START · A BAD INVESTMENT';
 if (boardwalkVisit) {
+  root.querySelector('.title-screen')!.classList.add('pier-title');
   root.querySelector('#start-btn span')!.textContent='TAKE A SEASIDE WALK';
   (root.querySelector('#start-btn') as HTMLButtonElement).dataset.newGameLabel='START A NEW WALK';
   root.querySelector('.title-deck')!.innerHTML='Salt air. Warm lights.<br>An evening on Palace Pier.';
-  root.querySelector('#boardwalk-btn')!.textContent='Return to the story';
+  root.querySelector('#boardwalk-btn')!.innerHTML = `${sign('left')}<span>Return to the story</span>`;
 }
 const arsenal = new ArsenalPicker(root, slot => { setArsenal(false); pendingWeaponSlot = slot; }, () => setArsenal(false));
 let renderer: GameRenderer;

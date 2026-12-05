@@ -3,10 +3,10 @@ import { coverSurfaceValid } from '../core/cover';
 import type { GameState } from '../core/types';
 
 const PALETTE = {
-  available: { color: 0xc9bea6, opacity: .38 },
-  secured: { color: 0x85b8ac, opacity: .58 },
-  exposed: { color: 0xdca962, opacity: .70 },
-  blocked: { color: 0xd17c6f, opacity: .68 },
+  available: { color: 0xc9c6cf, opacity: .38 },
+  secured: { color: 0xf0edf2, opacity: .58 },
+  exposed: { color: 0xe69aaf, opacity: .70 },
+  blocked: { color: 0xe95678, opacity: .68 },
 } as const;
 
 /** A physical stance guide: one draw call, with walls and vehicles still occluding it. */

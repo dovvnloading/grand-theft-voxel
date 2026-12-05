@@ -21,6 +21,7 @@ const cityNames = [
   'parcel', 'lighthouse', 'vinyl', 'medic',
   'stitch', 'static-record', 'shears', 'anvil',
   'wildlife', 'squall', 'ferry', 'witness',
+  'bell-auto', 'contract', 'cover', 'pier',
 ] as const;
 
 export type Sign = typeof signNames[number] | typeof cityNames[number];

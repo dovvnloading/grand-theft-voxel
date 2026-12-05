@@ -401,7 +401,6 @@ export class GameUI {
     this.radioDisplay = display;
     this.refs['radio-hud'].hidden = !inVehicle;
     this.refs['radio-header'].hidden = !inVehicle;
-    this.refs['radio-hud'].style.setProperty('--station-color', station.color);
     this.refs['radio-hud'].classList.toggle('muted', !enabled);
     this.refs['tuned-art'].dataset.station = station.id;
     this.refs['radio-station-name'].textContent = station.name;

@@ -199,6 +199,7 @@ export function drawMap(canvas: HTMLCanvasElement, state: GameState, route: Worl
       for(const ride of [BOARDWALK_WHEEL,BOARDWALK_CAROUSEL]){
         ctx.strokeStyle='#e4dfe7';ctx.lineWidth=1.4;ctx.beginPath();ctx.arc(x(ride.x),z(ride.z),ride.radius*scale,0,Math.PI*2);ctx.stroke();
       }
+      mapSign('pier', x(BOARDWALK_WHEEL.x), z(BOARDWALK_WHEEL.z), 17, '#f2eff3');
       ctx.textAlign='right';ctx.font='bold 10px sans-serif';ctx.fillStyle='#f1edf3';ctx.fillText('PALACE PIER',x(1887),z(718));
     }
     ctx.restore();
@@ -250,7 +251,7 @@ export function drawMap(canvas: HTMLCanvasElement, state: GameState, route: Worl
       : racing.run.phase === 'finished' ? `${racing.definition.title}. ${racing.result ? 'Official result recorded.' : 'Official timing pending.'}`
         : `${racing.definition.title}. Position ${racing.position} of ${racing.total}. Next gate ${(racing.run.passed % racing.definition.route.length) + 1} of ${racing.definition.route.length}. Numbered circles identify rivals by place.` : '';
   const mapLabel = `${full ? 'Harbor and street atlas. Anchors mark seven boardable marinas and dock ladders. Boat silhouettes mark water traffic; crimson silhouettes identify police boats in pursuit. Helicopters mark landing sites. Crane hooks mark industrial dispatch boards' : marine || swimming ? 'Navigable harbor near your position. Anchors mark dock ladders and berths' : 'Streets near your position'}. ${state.industrial.active && work ? work.title + '. ' + work.stage : racingDescription || (marine || swimming ? 'A dashed route leads through navigable water to a landing.' : 'Current objective route shown.')}`;
-  const accessibleMapLabel = mapLabel + (state.rampage?.offers.length || state.rampage?.active ? ' R badges mark rotating Rampage contracts. The dashed ring marks an active contract zone. Diamonds mark demolition targets.' : '');
+  const accessibleMapLabel = mapLabel + (state.rampage?.offers.length || state.rampage?.active ? ' Skull badges mark rotating Rampage contracts. The dashed ring marks an active contract zone. Diamonds mark demolition targets.' : '');
   if (canvas.getAttribute('aria-label') !== accessibleMapLabel) canvas.setAttribute('aria-label', accessibleMapLabel);
   if (racing) {
     const race = racing.definition, run = racing.run;
@@ -461,13 +462,13 @@ export function drawMap(canvas: HTMLCanvasElement, state: GameState, route: Worl
   if (full || Math.hypot(WORKSHOP_LOCATION.bay.x - p.x, WORKSHOP_LOCATION.bay.z - p.z) <= span) {
     const selected = storeId === 'personal-workshop';
     const sx = x(WORKSHOP_LOCATION.bay.x), sz = z(WORKSHOP_LOCATION.bay.z);
-    mapSign('repair', sx, sz, selected ? 24 : 18, selected ? '#ff98af' : '#d9b577');
+    mapSign('bell-auto', sx, sz, selected ? 24 : 18, selected ? '#ff98af' : '#e2dfe4');
     if (full && selected) {
       ctx.save(); ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
       ctx.font = `bold ${Math.round(10 * symbolScale)}px monospace`;
       const label = 'BELL AUTO', width = ctx.measureText(label).width;
       ctx.fillStyle = '#202829'; ctx.fillRect(sx + 14 * symbolScale, sz - 9 * symbolScale, width + 12, 18 * symbolScale);
-      ctx.fillStyle = '#f0d39b'; ctx.fillText(label, sx + 14 * symbolScale + 6, sz); ctx.restore();
+      ctx.fillStyle = '#eeeaf1'; ctx.fillText(label, sx + 14 * symbolScale + 6, sz); ctx.restore();
     }
   }
   for (const find of CITY_FINDS) {
