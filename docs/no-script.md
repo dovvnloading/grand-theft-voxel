@@ -20,7 +20,7 @@ Venue data, adult cast, loot identities, interaction footing, reporting points a
 
 ## Start a confrontation
 
-Ordinary entry does not begin a robbery. While on foot inside an eligible shop, the player can use the contextual command to make a demand at an occupant who is actually visible and within hearing distance. Holding deliberate aim on a living occupant for 0.55 seconds also starts a confrontation. Relevant gunfire or an impact on an authored occupant can initiate the same shared incident.
+Ordinary entry does not begin a robbery. While on foot inside an eligible shop with a firearm drawn, the player can use the contextual command to make a demand at an occupant who is actually visible and within hearing distance. Walking in unarmed is an ordinary shopping visit: no incident card appears and Q stays the companion shortcut. Holding deliberate aim on a living occupant for 0.55 seconds also starts a confrontation. Relevant gunfire or an impact on an authored occupant can initiate the same shared incident.
 
 The director refuses a new attempt during incompatible activities, recovery, a pre-existing pursuit, or venue recovery. Story actors and another activity's cast are never recruited into the encounter. Existing rival cargo retains its own ownership and state; a marked rival collection waits to stage its meeting until the confrontation ends. The authored shops contain staff and adult customers; Vale & Row also has a store attendant who initially resists. Courage, role, aim, time since the threat and available movement determine whether someone freezes, surrenders or flees. Injuries continue through the ordinary actor damage path.
 
@@ -33,7 +33,7 @@ Custom keyboard bindings remain authoritative. The keyboard labels below are the
 | Action | Keyboard / mouse | Standard controller | Touch |
 | --- | --- | --- | --- |
 | Threaten an occupant with a drawn weapon | Hold the right mouse button and aim at them | Aim with the right stick | Hold the aim surface |
-| Make a contextual demand | Press Q | Press X | Make a demand |
+| Make a contextual demand (weapon drawn) | Press Q | Press X | Make a demand |
 | Collect reachable stock or register cash | Press E | Press Y | Contextual USE button |
 | Break an intact display, then collect exposed contents | Press E for each separate action | Press Y for each separate action | Contextual USE button |
 | Take hold of an eligible surrendering adult nearby | Press Q once | Press X once | Named hold action |
@@ -59,7 +59,7 @@ Simulation and settlement are in [core/no-script.ts](../game/core/no-script.ts).
 
 Only living, explicitly authored adult staff or customers who are frozen or surrendering can be held. Security, police, partners, story actors and unrelated ambient pedestrians are not eligible. The target must be nearby, visible, on foot and free of an active injury reaction, stun or burn effect.
 
-The grab and release transitions are short. While held, both bodies keep physical positions and the director checks their shared movement against the world, vehicles and other actors. Movement slows; sprint, dodge, attack, weapon changes and reloading are suppressed. A blocked move retains the last valid footing rather than moving the hostage through a wall. Player or hostage injury, relevant status effects, loss of the body, swimming, vehicle state or recovery interrupts the attachment and releases control cleanly.
+The grab and release transitions are short. While held, both bodies keep physical positions and the director checks their shared movement against the world, vehicles and other actors. Movement slows; sprint, dodge, attack, weapon changes and reloading are suppressed. Turning is limited to 4.5 radians per second, so the held person swings around the lead instead of snapping through their body when the aim flicks. A blocked move retains the last valid footing rather than moving the hostage through a wall. Player or hostage injury, relevant status effects, loss of the body, swimming, vehicle state or recovery interrupts the attachment and releases control cleanly.
 
 A released person is free to move away. There is no requirement to injure them, complete a loot quota, or reach a mandatory hostage phase before leaving. The actor remains subject to the game's normal damage system; the feature does not add an invulnerability shield.
 
@@ -73,7 +73,7 @@ Responding officers continue to use their own perception and target-acquisition 
 
 Containment does not erase wanted evidence, stop traffic, summon an unlimited special force, or prevent ordinary damage. It is distinct from the game's existing vehicle roadblocks. Relevant officers change behavior; the entire police system is not globally frozen.
 
-When responding police can see the player on foot, holding the surrender control completes a deliberate hands-up transition. Completion releases any hostage and puts away weapons. An officer must then physically approach and use the existing arrest path. Moving or attacking withdraws the offer. There is no instant teleport into custody and no automatic wanted reset.
+When responding police can see the player on foot, holding the surrender control completes a deliberate hands-up transition. Completion releases any hostage and puts away weapons. An officer must then physically approach and use the existing arrest path. Moving or attacking withdraws the offer, and a notice says so. There is no instant teleport into custody and no automatic wanted reset.
 
 Police lines share a throttled dialogue channel, so a group of arriving officers does not all speak over itself. Existing mastered shopkeeper reactions provide the opening and a context-appropriate release fallback at the living nearby clerk. Mara's existing “Go! Go!” turn can accompany release, and Kian's “I think we lost them” can accompany a successfully cleared escape, only when that character is actually present. Busy dialogue and the shared cooldown suppress overlap. Cold audio decoding waits before advancing the short cue.
 
@@ -104,11 +104,11 @@ Implementation: [core/partner.ts](../game/core/partner.ts), [protagonists.ts](..
 | Surrendered | A completed surrender offer ends through the ordinary arrest path. Carried goods are lost. |
 | Arrested | An ordinary arrest ends the incident. Carried goods are lost. |
 | Defeated | Player defeat ends the incident. Carried goods are lost. |
-| Interrupted | Manual recovery or an incompatible scene/activity ends the incident. Carried goods are lost. |
+| Interrupted | Manual recovery or an incompatible scene/activity ends the incident. Carried goods are lost. Swimming away or passing an unrelated street crime during the escape does not interrupt it. |
 
 The additive version-1 save record contains the incident serial, venue aftermath, per-item states, adult actor positions and health, per-lead carried value, reporting state, and a bounded history of 24 completed receipts. The most recent incident/outcome also stays with its venue. Legacy saves without the field begin with untouched venues.
 
-An active save uses the same checkpoint sample for player, partner, incident and retained vehicles. On load, the incident, depleted goods, carried value, injuries and report persist. The temporary physical hostage attachment is deliberately **released**; surrender progress and stale live police observation are cleared. The person can recover into their normal response instead of being reattached through a wall. Actual recorded suspect/vehicle descriptions and last-known evidence persist through [no-script-evidence.ts](../game/core/no-script-evidence.ts); a pursuit already cleared before saving stays cleared. Transient police crews, animation timers, navigation paths and target acquisition rebuild through existing checkpoint behavior. Historical evidence does not become a fabricated live sighting.
+An active save uses the same checkpoint sample for player, partner, incident and retained vehicles. The incident refreshes that sample in memory every two seconds. It writes browser storage at each beat (start, collection, break, hold, release, report, settlement) and otherwise no more than every 15 seconds, so a long pursuit does not stall frames on storage writes. On load, the incident, depleted goods, carried value, injuries and report persist. The temporary physical hostage attachment is deliberately **released**; surrender progress and stale live police observation are cleared. The person can recover into their normal response instead of being reattached through a wall. Actual recorded suspect/vehicle descriptions and last-known evidence persist through [no-script-evidence.ts](../game/core/no-script-evidence.ts); a pursuit already cleared before saving stays cleared. Transient police crews, animation timers, navigation paths and target acquisition rebuild through existing checkpoint behavior. Historical evidence does not become a fabricated live sighting.
 
 Settlement commits the outcome and depleted goods together with the cash change, and refuses a repeated settlement for the same incident. An active reload therefore cannot recollect the same recorded stock. Browser storage still has to accept the write; the main save flow retains revision-based retries rather than acknowledging a failed write. The standard **Save / Load** screen preserves that behavior and reports storage capacity errors; adding stored saves also checks room for future autosaves. Imported or intentionally restored older campaign timelines retain the existing archive semantics.
 

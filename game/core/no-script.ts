@@ -26,14 +26,17 @@ const stateFor = (s: GameState) => s.noScript ??= freshNoScript();
 const gunDrawn = (s: GameState) => s.arsenal.equipped !== 'unarmed' || !['unarmed', 'bat', 'crowbar'].includes(s.combat.equipped);
 const actorFor = (s: GameState, id: string) => s.peds.find(actor => actor.id === id);
 const venueAt = (s: GameState) => !s.venue && !s.safehouse.inside ? NO_SCRIPT_VENUES.find(venue => insideNoScriptVenue(venue, s.player)) : undefined;
-/** Never steal a story actor, reward or checkpoint from another activity. */
-export function noScriptAvailable(s: GameState): boolean {
-  return !s.yard && !s.venue && !s.safehouse.inside && !s.player.swimming && s.recoveryTimer <= 0 && s.player.health > 0
+/** Never steal a story actor, reward or checkpoint from another activity. A
+ * running incident only ends for real scene ownership: swimming away or passing
+ * an unrelated street crime during the escape must not erase the carried take. */
+export function noScriptAvailable(s: GameState, continuing = false): boolean {
+  return !s.yard && !s.venue && !s.safehouse.inside
+    && (continuing || !s.player.swimming && s.recoveryTimer <= 0 && s.player.health > 0 && !crimePlayerBusy(s))
     && !s.rail?.ride && !s.county.ride && !s.county.work && !s.lottery.vacation.trip
     && !s.city.active && !s.sideJob.active && !s.businesses.active && !s.night.active && !s.rare.active
     && !s.racing.active && !s.rampage.active && !s.industrial.active && !s.classifiedVisit
     && !s.holdups.active && !s.holdups.pending && (!s.armored.run || s.armored.run.phase === 'route') && !s.armored.bags.length
-    && !s.trafficLaw?.stop && !crimePlayerBusy(s) && cityCanStart(s)
+    && !s.trafficLaw?.stop && cityCanStart(s)
     && (!s.palace || s.palace.phase === 'finished');
 }
 function freshRecord(venue: NoScriptVenue): NoScriptVenueRecord {
@@ -62,8 +65,10 @@ function venueRecovering(record: NoScriptVenueRecord | undefined, time: number):
   return !!record && (record.cooldownUntil > time || !!record.outcome &&
     (record.actors.some(actor => actor.behavior !== 'ambient') || Object.values(record.items).some(phase => phase !== 'available')));
 }
-function commit(s: GameState, h: NoScriptHooks, announce = false): void {
-  const ns = stateFor(s); syncNoScriptActors(s); ns.revision = Math.min(1_000_000_000, ns.revision + 1); ns.lastCaptureAt = s.time;
+/** announce writes browser storage now; persist lets the ordinary autosave cadence pick it up. */
+function commit(s: GameState, h: NoScriptHooks, announce = false, persist = true): void {
+  const ns = stateFor(s); syncNoScriptActors(s); ns.lastCaptureAt = s.time;
+  if (persist) { ns.revision = Math.min(1_000_000_000, ns.revision + 1); ns.lastPersistAt = s.time; }
   h.capture(); if (s.checkpoint) s.checkpoint.noScript = snapshotNoScript(ns);
   if (announce) h.emit('mission', 'no_script_saved');
 }
@@ -150,7 +155,7 @@ function visiblePolice(s: GameState, w: WorldDefinition): NpcState[] {
   return s.peds.filter(actor => actor.role === 'officer' && officerCanSee(s, actor, s.player, w));
 }
 function canSurrender(s: GameState, w: WorldDefinition): boolean {
-  return !!s.noScript?.active && !s.player.vehicleId && s.player.health > 0 && s.recoveryTimer <= 0
+  return !!s.noScript?.active && !s.player.vehicleId && !s.player.swimming && s.player.health > 0 && s.recoveryTimer <= 0
     && s.wanted.phase !== 'clear' && visiblePolice(s, w).length > 0;
 }
 export function releaseNoScriptHostage(s: GameState, h: NoScriptHooks, immediate = false, interrupted = false): boolean {
@@ -202,13 +207,13 @@ export function prepareNoScript(s: GameState, input: GameInput, dt: number, w: W
     const threatened = targets.find(actor => pointedAt(s, actor, input, w));
     if (threatened) { ns.threatSeconds = ns.threatActorId === threatened.id ? ns.threatSeconds + dt : dt; ns.threatActorId = threatened.id; }
     else { ns.threatActorId = null; ns.threatSeconds = 0; }
-    const demanded = pressed && targets.some(actor => gap(actor, s.player) < 9 && streetLineOfSight(s, s.player, actor, w));
+    const demanded = pressed && gunDrawn(s) && targets.some(actor => gap(actor, s.player) < 9 && streetLineOfSight(s, s.player, actor, w));
     if ((demanded || ns.threatSeconds >= T.threatSeconds) && start(s, venue, h)) {
       incident = ns.active; input = { ...input, command: false, holdup: false, interact: false };
     } else return input;
   }
   if (!incident) return input;
-  if (!noScriptAvailable(s)) { interruptNoScript(s, 'interrupted', h); return input; }
+  if (!noScriptAvailable(s, true)) { interruptNoScript(s, 'interrupted', h); return input; }
   let consumedCommand = false;
   const moving = Math.hypot(input.moveX, input.moveZ) > .05 || !!input.dodge || !!s.player.vehicleId;
   if (incident.surrenderSeconds >= T.surrenderSeconds && !moving && !input.attack) {
@@ -216,6 +221,8 @@ export function prepareNoScript(s: GameState, input: GameInput, dt: number, w: W
     return { ...input, moveX: 0, moveZ: 0, command: false, holdup: false, interact: false, attack: false, dodge: false, sprint: false,
       reload: false, equip: undefined, weaponSlot: undefined, weaponCycle: false };
   }
+  if ((moving || input.attack) && incident.surrenderSeconds >= T.surrenderSeconds)
+    say(s, h, 'surrender_withdrawn', 'Surrender withdrawn. Officers will treat you as an active threat again.');
   if (moving || input.attack) incident.surrenderSeconds = 0;
   if (input.noScriptSurrender && !moving && !input.attack && canSurrender(s, w)) {
     incident.surrenderSeconds = Math.min(T.surrenderSeconds, incident.surrenderSeconds + dt);
@@ -275,7 +282,9 @@ export function interactNoScript(s: GameState, w: WorldDefinition, h: NoScriptHo
 function settle(s: GameState, outcome: NoScriptOutcome, h: NoScriptHooks): void {
   const ns = s.noScript, active = ns?.active, venue = noScriptVenue(active?.venueId); if (!ns || !active || !venue) return;
   const record = recordFor(s, venue);
-  if (record.lastIncidentId !== active.id || record.outcome !== null || ns.history.some(receipt => receipt.id === active.id)) return;
+  if (record.lastIncidentId !== active.id || record.outcome !== null || ns.history.some(receipt => receipt.id === active.id)) {
+    ns.active = null; return; // Already settled or inconsistent: close it without paying twice.
+  }
   const id = active.id, carried = active.carried;
   const value = outcome === 'escaped' ? Math.max(0, Math.min(carried, 10_000_000 - Math.floor(s.player.cash))) : 0;
   // Install the terminal guard before any save or presentation callback can re-enter.
@@ -310,7 +319,12 @@ function stepHeld(s: GameState, dt: number, w: WorldDefinition, h: NoScriptHooks
     if (s.time - held.since >= T.releaseSeconds) releaseNoScriptHostage(s, h, true, true);
     return;
   }
-  const desired = heldPosition(s.player, s.player.heading), old = ns.previousPlayer ?? { ...point(s.player), heading: s.player.heading };
+  const old = ns.previousPlayer ?? { ...point(s.player), heading: s.player.heading };
+  // Aim and movement set heading instantly; a held person swings at a bounded rate instead of orbiting through the lead.
+  const turn = Math.atan2(Math.sin(s.player.heading - old.heading), Math.cos(s.player.heading - old.heading));
+  const maxTurn = T.heldTurnRate * dt;
+  if (Math.abs(turn) > maxTurn) s.player.heading = old.heading + Math.sign(turn) * maxTurn;
+  const desired = heldPosition(s.player, s.player.heading);
   const canMove = clearFootSegment(actor, desired, w, .42) && clearFootSegment(s.player, desired, w, .2)
     && !s.vehicles.some(car => pointVehicleContact(desired, .48, car))
     && !s.peds.some(other => other !== actor && other.health > 0 && other.mode !== 'riding' && gap(other, desired) < .65);
@@ -431,7 +445,7 @@ export function stepNoScript(s: GameState, input: GameInput, dt: number, w: Worl
   }
   stepHeld(s, dt, w, h); stepCast(s, input, dt, w); report(s, w, h);
   const active = ns.active, venue = noScriptVenue(active?.venueId); if (!active || !venue) return;
-  if (!noScriptAvailable(s)) { interruptNoScript(s, 'interrupted', h); return; }
+  if (!noScriptAvailable(s, true)) { interruptNoScript(s, 'interrupted', h); return; }
   const partner = partnerActor(s), partnerLead = s.partner?.lead;
   if (active.participants.length > 1 && (!partner || !partnerLead || !active.participants.includes(partnerLead))) {
     interruptNoScript(s, 'interrupted', h); return;
@@ -455,11 +469,11 @@ export function stepNoScript(s: GameState, input: GameInput, dt: number, w: Worl
       settle(s, active.carried > 0 ? 'escaped' : 'abandoned', h); return;
     }
   } else active.outsideSince = -1;
-  if (s.time - ns.lastCaptureAt >= 2) commit(s, h, true);
+  if (s.time - ns.lastCaptureAt >= 2) commit(s, h, false, s.time - (ns.lastPersistAt ?? 0) >= T.persistSeconds);
 }
 /** Restored attachments are released; goods, injuries and the report retain their receipt. */
 export function restoreNoScript(s: GameState, w: WorldDefinition, h: NoScriptHooks): void {
-  const ns = stateFor(s); ns.lastEvent = s.eventSerial; ns.nextCastAt = 0; ns.lastCaptureAt = s.time;
+  const ns = stateFor(s); ns.lastEvent = s.eventSerial; ns.nextCastAt = 0; ns.lastCaptureAt = ns.lastPersistAt = s.time;
   const active = ns.active;
   if (active) {
     const partner = partnerActor(s);
@@ -484,15 +498,18 @@ export function noScriptStatus(s: GameState, w: WorldDefinition): NoScriptStatus
   if (!venue || !active && (!noScriptAvailable(s) || s.player.vehicleId)) return null;
   const record = ns?.records[venue.id], legacyLock = s.holdups.records[`clothing:${venue.id}`]?.cooldownUntil ?? 0;
   const recovering = !active && (venueRecovering(record, s.time) || legacyLock > s.time);
+  // An unarmed shopping visit is ordinary: no robbery card, and Q stays the companion shortcut.
+  if (!active && !recovering && !gunDrawn(s)) return null;
   const hostage = active?.hostage ? noScriptActorDefinition(active.hostage.actorId) : undefined;
   const target = active ? nearbyHostage(s, w) : undefined;
   const surrendering = (active?.surrenderSeconds ?? 0) >= T.surrenderSeconds;
   return { venueId: venue.id, title: venue.name, phase: recovering ? 'recovering' : active?.phase ?? 'ready',
     detail: recovering ? 'Staff are recovering. The stock and damage remain until the shop reopens.'
-      : !active ? 'An ordinary shop. Point a drawn weapon at an adult occupant or make a demand to start a confrontation.'
+      : !active ? 'An ordinary shop. Aim at an occupant or make a demand to start a confrontation.'
       : surrendering ? 'Stay still. An officer must approach to take you into custody. Move to withdraw your surrender.'
       : hostage ? active.phase === 'standoff' ? 'Police are containing the scene. Let them go or surrender.' : 'Move carefully. Release is available at any time.'
-      : active.phase === 'escape' ? 'Leave with your partner and lose any pursuit to secure carried goods.'
+      : active.phase === 'escape' ? `${active.participants.length > 1 ? 'Leave with your partner' : 'Get clear of the shop'}${
+        active.carried > 0 ? ' and lose any pursuit to secure the carried goods.' : ' and lose any pursuit to walk away.'}`
       : active.report === 'reported' ? 'Police are responding. Goods stay at risk until you get away.'
       : 'People are reacting. Take reachable valuables, let people go, or walk away.',
     carried: active?.carried ?? 0, interaction: active ? noScriptInteractionPrompt(s, w) : null,

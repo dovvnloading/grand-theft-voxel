@@ -55,7 +55,7 @@ export interface NoScriptProgress {
   active: NoScriptIncident | null; history: NoScriptReceipt[];
 }
 export interface NoScriptState extends NoScriptProgress {
-  commandHeld: boolean; lastEvent: number; nextCastAt: number; lastCaptureAt: number;
+  commandHeld: boolean; lastEvent: number; nextCastAt: number; lastCaptureAt: number; lastPersistAt?: number;
   threatActorId: string | null; threatSeconds: number;
   playerAction: { kind: 'collect' | 'break' | 'grab' | 'release' | 'surrender'; since: number } | null;
   previousPlayer: (Vec2 & { heading: number }) | null;
@@ -69,10 +69,10 @@ export interface NoScriptStatus {
 export const NO_SCRIPT = Object.freeze({
   grabReach: 1.6, lootReach: 1.7, threatRange: 12, threatSeconds: .55,
   grabSeconds: .32, releaseSeconds: .35, surrenderSeconds: 1.25,
-  heldForward: .72, heldSide: .16, heldSpeed: 2.1,
+  heldForward: .72, heldSide: .16, heldSpeed: 2.1, heldTurnRate: 4.5,
   departureDistance: 42, unreportedDepartureSeconds: 3,
   castDistance: 125, unloadDistance: 185, policeMemorySeconds: 2,
-  dialogueGap: 8, maxHistory: 24,
+  dialogueGap: 8, maxHistory: 24, persistSeconds: 15,
 });
 /** Existing accessible interiors with distinct merchandise, casts and reporting pace. */
 export const NO_SCRIPT_VENUES: readonly NoScriptVenue[] = CLOTHING_STORES.map(shop => {
@@ -122,7 +122,7 @@ export function insideNoScriptVenue(venue: NoScriptVenue, at: Vec2, margin = 0):
 }
 export function freshNoScript(progress?: NoScriptProgress): NoScriptState {
   const saved = progress ? structuredClone(progress) : { version: 1 as const, serial: 0, revision: 0, records: {}, active: null, history: [] };
-  return { ...saved, commandHeld: false, lastEvent: 0, nextCastAt: 0, lastCaptureAt: 0,
+  return { ...saved, commandHeld: false, lastEvent: 0, nextCastAt: 0, lastCaptureAt: 0, lastPersistAt: 0,
     threatActorId: null, threatSeconds: 0, playerAction: null, previousPlayer: null, initiationTick: -1 };
 }
 export function snapshotNoScript(state: NoScriptState): NoScriptProgress {

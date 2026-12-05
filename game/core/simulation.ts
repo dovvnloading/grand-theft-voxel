@@ -3827,7 +3827,7 @@ function dispatchObjective(s:GameState,w:WorldDefinition):Objective {
 export function stepGame(s: GameState, input: GameInput, dt: number, w: WorldDefinition, viewBounds?: ViewBounds, climate?: ClimateFrame) {
   if (!Number.isFinite(dt) || dt <= 0) return;
   // Scene ownership is resolved before any interior/transit early return.
-  if (s.noScript?.active && !noScriptAvailable(s)) interruptNoScript(s,
+  if (s.noScript?.active && (s.recoveryTimer > 0 || s.player.health <= 0 || !noScriptAvailable(s, true))) interruptNoScript(s,
     s.recoveryTimer > 0 || s.player.health <= 0 ? s.recoveryReason === 'arrested' ? 'arrested' : 'defeated' : 'interrupted',
     noScriptHooks(s, playableWorld(s, w)));
   if (s.recoveryTimer > 0 || s.player.health <= 0 || s.safehouse.inside || s.venue || s.yard

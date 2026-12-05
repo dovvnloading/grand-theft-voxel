@@ -50,7 +50,7 @@ function doorway(venue: NoScriptVenue, shared = false): GameState {
 function knownVehicleEscape(): GameState {
   const venue = noScriptVenue('vale-row')!, s = doorway(venue, true);
   placeOnFoot(s, venue.loot[1].interaction);
-  frame(s, { command: true }); frame(s);
+  s.combat.equipped = 'sidearm'; frame(s, { command: true }); s.combat.equipped = 'unarmed'; frame(s);
   assert.ok(s.noScript?.active, 'the normal contextual demand starts the encounter');
   assert.deepEqual(s.noScript.active.participants, ['mara', 'kian']);
   interact(s, WORLD);

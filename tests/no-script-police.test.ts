@@ -28,7 +28,9 @@ function scene(world = openWorld()) {
   Object.assign(s.player, venue.center, { vehicleId: null, heading: 0 });
   const h: NoScriptHooks = { capture: () => {}, reportCrime: () => {},
     emit: (type, key, extra) => { s.events.push({ id: ++s.eventSerial, type, key, ...extra }); } };
+  s.combat.equipped = 'sidearm';
   prepareNoScript(s, { ...EMPTY_INPUT, command: true }, FIXED_STEP, world, h);
+  s.combat.equipped = 'unarmed';
   assert.ok(s.noScript?.active, 'fixture starts through the ordinary contextual command');
   const incident = s.noScript.active;
   incident.report = 'reported'; incident.reportAt = s.time; incident.nextDialogueAt = 0;

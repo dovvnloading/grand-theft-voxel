@@ -12,6 +12,7 @@ function scene(index = 0, world: WorldDefinition = WORLD) {
   const s = createCityExplorationState(world), venue = NO_SCRIPT_VENUES[index];
   s.peds = []; s.crowd = []; s.vehicles = []; s.events = []; s.eventSerial = 0;
   Object.assign(s.player, venue.loot[1].interaction, { vehicleId: null, heading: 0 });
+  s.combat.equipped = 'sidearm'; // A demand needs a drawn weapon; unarmed Q stays the companion shortcut.
   const reports: { at: { x: number; z: number }; observedAt: number; tier: number }[] = [];
   const h: NoScriptHooks = { capture: () => captureCheckpoint(s, world),
     reportCrime: (tier, at, observedAt) => { reports.push({ at: { ...at }, observedAt, tier }); },
@@ -187,7 +188,9 @@ test('a blocked hostage turn restores heading as well as footing in the complete
   Object.assign(s.player, { x: venue.center.x, z: venue.center.z + 4, heading: 0 });
   Object.assign(actor, { x: s.player.x + NO_SCRIPT.heldSide, z: s.player.z - NO_SCRIPT.heldForward, heading: 0 });
   const before = { x: s.player.x, z: s.player.z, heading: s.player.heading };
-  stepGame(s, { ...EMPTY_INPUT, aimX: 1, aimZ: 0 }, FIXED_STEP, world);
-  assert.equal(s.player.heading, before.heading); assert.equal(s.player.x, before.x); assert.equal(s.player.z, before.z);
+  // The held turn is rate-limited, so it advances until the wall blocks it and then holds its last valid heading.
+  for (let i = 0; i < 90; i++) stepGame(s, { ...EMPTY_INPUT, aimX: 1, aimZ: 0 }, FIXED_STEP, world);
+  assert.ok(s.player.heading > before.heading && s.player.heading < Math.PI / 2, `held turn stops at the wall: ${s.player.heading}`);
+  assert.equal(s.player.x, before.x); assert.equal(s.player.z, before.z);
   assert.equal(s.noScript!.active!.hostage?.actorId, actor.id);
 });
