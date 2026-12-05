@@ -16,7 +16,7 @@ export interface WorldDefinition {
   locations: { yard: Vec2; starter: Vec2; target: Vec2; repair: Vec2; sideJob: Vec2; sideDrop: Vec2 };
 }
 export type VehicleKind = 'compact' | 'sedan' | 'coupe' | 'van' | 'patrol';
-export type VehicleRole = 'parked' | 'traffic' | 'police' | 'mission';
+export type VehicleRole = 'parked' | 'traffic' | 'police' | 'marine-police' | 'mission';
 export interface VehicleSpec {
   name: string; acceleration: number; topSpeed: number; reverseSpeed: number;
   grip: number; turnRate: number; brakeForce: number; mass: number;
@@ -65,6 +65,18 @@ export interface HelicopterState {
   aimAltitude?: number;
   orbit: number; retiring: boolean;
 }
+/** Water motion and skipper intent are transient; ownership and mooring survive saves. */
+export interface MarineState {
+  bob: number; previousBob: number; pitch: number; roll: number; throttle: number;
+  moored: boolean; claimed: boolean; routeId: string;
+  /** At the retention limit, a borrowed hull remains saved while actively used. */
+  temporary?: boolean;
+  panicTimer: number; stuckTimer: number; fireTimer: number; retiring: boolean;
+  targetId?: string; berthTimer?: number; repathTimer?: number; signalTimer?: number;
+}
+export interface MarineCastaway extends Vec2 {
+  id: string; heading: number; kind: 'civilian' | 'police'; ttl: number; target: Vec2;
+}
 export interface VehicleState extends Vec2 {
   id: string; kind: VehicleKind; modelId: string; role: VehicleRole; name: string;
   /** 0 faces north (-Z), positive angles turn clockwise. */
@@ -82,10 +94,13 @@ export interface VehicleState extends Vec2 {
   /** Parked work lights, independent of the engine and driver. */
   workLights?: boolean;
   flight?: HelicopterState;
+  marine?: MarineState;
 }
 export interface PlayerState extends Vec2 {
   heading: number; vehicleId: string | null; health: number; cash: number;
   moving: boolean; sprinting: boolean; damageCooldown: number;
+  /** Swimming is transient. Checkpoints resume aboard a vessel or on safe ground. */
+  swimming?: boolean; swimStamina?: number;
 }
 export type WantedPhase = 'clear' | 'alert' | 'pursuit' | 'search' | 'cooldown';
 export interface WantedState {
@@ -261,6 +276,7 @@ export interface VehicleSnapshot extends Vec2 {
   /** Absent in older version 1 checkpoints; resolved to the legacy kind's model. */
   modelId?: string;
   flight?: { altitude: number; claimed: boolean };
+  marine?: { claimed: boolean; moored: boolean; temporary?: boolean };
   heading: number; health: number; color: number;
   damage?: VehicleDamageState;
 }
@@ -278,7 +294,9 @@ export interface Checkpoint {
   holdups?: import('../holdups').HoldupProgress;
   /** Only the two authored pickup aircraft, including their relocated or wrecked state. */
   helicopters?: VehicleSnapshot[];
-  /** Additive v1 state; absent legacy saves retain each leadâ€™s original clothes. */
+  /** Authored moorings plus a bounded set of acquired hulls. Ambient skippers rebuild. */
+  watercraft?: VehicleSnapshot[];
+  /** Additive v1 state; absent legacy saves retain each lead’s original clothes. */
   wardrobe?: import('../clothing-catalog').WardrobeState;
   friday?: import('../friday-list').FridayState;
   regional?: import('../regions/chapter').RegionalProgress;
@@ -347,6 +365,7 @@ export interface GameState {
   yard?: import('./m11-yard').YardRehearsal;
   time: number; tick: number; seed: number; rng: number;
   vehicles: VehicleState[]; player: PlayerState; wanted: WantedState;
+  marinePeople?: MarineCastaway[];
   safehouse: import('../safehouse').SafehouseState;
   /** Local room visits are transient; checkpoints retain the clear street threshold. */
   venue: import('../venue-types').VenueVisit | null;

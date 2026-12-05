@@ -1,0 +1,77 @@
+# Living Waterfront
+
+## Expansion intent
+
+Make Vesper's waterways a playable part of the city: a varied aquatic fleet,
+civilian skippers, opportunistic boarding and hijacking, and a marine police
+response that follows the same wanted rules as the streets.
+
+The expansion is being developed on `feat/living-waterfront`, with incremental
+commits preserved in its pull request.
+
+## Implementation goals
+
+- Distinct jet ski, leisure, working and police vessels with readable silhouettes,
+  individual handling, visible occupants, water motion, wakes and navigation lights.
+- Water-only navigation, shoreline and dock collision, sensible boarding access,
+  safe disembarkation, and bounded ambient traffic.
+- Civilian cruising and reactions to theft; police patrol and pursuit on water.
+- Integration with vehicle condition, interaction prompts, map markers, audio,
+  checkpoints and recovery. Road and aircraft populations remain independently
+  allocated.
+- Verification through the existing TypeScript, build and relevant simulation
+  checks plus a visible gameplay review. No new automated checks or test suites
+  are introduced.
+
+## Delivery notes
+
+### Implemented
+
+- Seven authored hulls: jet ski, speedboat, fishing skiff, cabin cruiser, diesel
+  workboat, rescue RIB and marine interceptor. The fleet stays outside road
+  selection pools and uses full hull footprints, water drag, reverse thrust,
+  speed-dependent rudder authority and wave response.
+- Seven signed shore access points, dock ladders, navigation buoys, pier and
+  freighter collision, and cached water navigation. Civilian skippers cruise,
+  call at berths, depart, yield and recover from traffic blockages.
+- Shore, swimmer and alongside boarding; occupied-boat hijacking; visible
+  displaced skippers; swimming stamina, hull contact and safe ladder clearance.
+- Dedicated marine-police role and bounded dispatch, pursuit, warnings, boarding
+  arrests and conditional armed escalation. Quay targets remain visible only
+  with clear sightlines. Road missions keep their existing patrol allocation.
+- Handcrafted voxel vessels and seated occupants, the player's actual clothing,
+  animated drives and helm, damage-aware navigation lamps, emergency lights,
+  pooled wakes and swimmer visuals. Audio has a bounded four-voice marine mixer.
+- Marine chart, berth routing, knots and compass HUD, and compatible saves.
+  Up to 32 authored/acquired vessels are retained per checkpoint; total marine
+  population is capped at 48 and also obeys the global vehicle ceiling. At the
+  retention limit, new acquisitions have explicit temporary-use status, remain
+  saved while active, and can be reclaimed only after abandonment offscreen.
+  Civilian replenishment reserves three marine-police slots.
+- Road dispatch cannot remove acquired watercraft. Required companion extractions
+  stay on land. Swimming cannot overwrite a safe recovery checkpoint.
+
+### Verification record
+
+The first implementation passed the production build and all 37 existing vehicle
+presentation, catalog, effects and feedback cases. The six existing simulation,
+save, capacity, destruction and storage suites ran 73 cases: 69 passed initially.
+Three failures identified road/harbor patrol role coupling and led to a dedicated
+marine-police role and an explicit water-response gate. All three now pass their
+focused reruns. The final capacity suite passes all five cases, and the final
+presentation/catalog/effects/feedback rerun again passes all 37 cases. The integrated
+production build passes after preserving main's PR #148 crane-control improvements.
+
+The fourth case, `legacy low-health cold car`, also fails unchanged on the original
+main commit `0abf99fa5b4e26b91412529c4e6b62681c628b16`: it expects an absent burning
+flag while the existing wear path creates `burning: false`. No test was modified.
+
+A manual core-simulation rehearsal covered boarding the jet ski, departure,
+turning, braking, offshore checkpoint round-trip, swimming, hijacking an occupied
+fishing boat and dispatch into marine pursuit. A stationary stolen skiff was hailed
+and arrested at 23.05 seconds; a moving stolen jet ski broke sight, entered search
+and cleared pursuit at 24.02 seconds with full health. Ambient-vessel save/reload,
+blocked-ladder clearance and swimmer/hull contact were also rehearsed.
+Browser visual review of localhost
+was blocked by the browser URL policy; hosted gameplay review is tracked separately.
+No new automated checks, assertions, test cases or CI jobs were added.

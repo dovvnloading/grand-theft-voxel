@@ -40,6 +40,9 @@ import type { CampaignState, Checkpoint, CityState, CourtesyStage, GameState, Mi
 import { VEHICLE_FIRE_SUPPRESSION_TIME, VEHICLE_WRECK_FIRE_TIME, VEHICLE_ODOMETER_LIMIT, vehicleWheelLayout } from './vehicle-damage';
 import { readFriday } from './friday-save';
 import { readProtagonists, readRare } from './rare-save';
+import { MARINE_BOUNDS, MARINAS, supportsMarineWorld } from '../marine-world';
+import { isWatercraftModel } from '../watercraft-roster';
+import { marineHullFits } from './marine-navigation';
 import { rareDefinition } from '../rare-events';
 import { BUSINESSES, businessDefinition, businessMission } from '../business-content';
 import { BUSINESS_CUSTOMER_ID, BUSINESS_REPEAT_LIMIT, businessCustomerId } from './businesses';
@@ -266,6 +269,7 @@ function readCombat(value: unknown): CombatSnapshot | undefined {
 const authoredModels = new Map<string, readonly string[]>([
   ...LOTTERY_PRIZE_CARS.map(car => [car.id, [car.modelId]] as const),
   ...HELIPADS.map(pad => [`helicopter-${pad.id}`, [pad.modelId]] as const),
+  ...MARINAS.map(dock => [`marine-${dock.id}`, [dock.modelId]] as const),
   ...[...COUNTY_PARKING,...COUNTY_TRAFFIC].map(v=>[v.id,[v.model]] as const),
   // Existing county slots retain the model a player acquired before the regional fleet.
   ['bw-drove-pickup', ['ridgeback-crew', 'bramble-farmstead']],
@@ -355,13 +359,24 @@ function readVehicle(value: unknown, world: WorldDefinition, label: string, mini
     if (Object.keys(data).some(key => key !== 'altitude' && key !== 'claimed')) fail(`${label} flight has unknown fields.`);
     flight = { altitude: number(data.altitude, `${label} altitude`, 0, FLIGHT_CEILING), claimed: boolean(data.claimed, `${label} ownership`) };
   } else if (model.visual.body === 'helicopter') flight = { altitude: 0, claimed: false };
-  const x=number(car.x, `${label} X`, world.bounds.minX, world.bounds.maxX);
-  const z=number(car.z, `${label} Z`, world.bounds.minZ, world.bounds.maxZ);
-  if(!(flight && flight.altitude > .15) && !inOpenLand(world,{x,z}))fail(`${label} is outside accessible land.`);
+  let marine: VehicleSnapshot['marine'];
+  if (car.marine !== undefined) {
+    if (!isWatercraftModel(model.id)) fail(`${label} cannot carry marine state.`);
+    const data = object(car.marine, `${label} marine state`);
+    if (Object.keys(data).some(key => key !== 'claimed' && key !== 'moored' && key !== 'temporary')) fail(`${label} marine state has unknown fields.`);
+    marine = { claimed: boolean(data.claimed, `${label} ownership`), moored: boolean(data.moored, `${label} mooring`) };
+    if (data.temporary !== undefined) marine.temporary = boolean(data.temporary, `${label} temporary use`);
+    if (marine.claimed && marine.temporary) fail(`${label} cannot be retained and temporary.`);
+  } else if (isWatercraftModel(model.id)) marine = { claimed: false, moored: true };
+  if (marine && !supportsMarineWorld(world)) fail(`${label} requires harbor water.`);
+  const bounds = marine ? MARINE_BOUNDS : world.bounds;
+  const x = number(car.x, `${label} X`, bounds.minX, bounds.maxX), z = number(car.z, `${label} Z`, bounds.minZ, bounds.maxZ);
+  const heading = number(car.heading, `${label} heading`, -Math.PI * 2, Math.PI * 2);
+  if (marine && !marineHullFits({ x, z, heading, width: model.spec.width, length: model.spec.length })) fail(`${label} hull is outside navigable water.`);
+  if(!marine && !(flight && flight.altitude > .15) && !inOpenLand(world,{x,z}))fail(`${label} is outside accessible land.`);
   return { id: car.id as string, kind: car.kind as VehicleKind, modelId: model.id,
-    x,z,
-    heading: number(car.heading, `${label} heading`, -Math.PI * 2, Math.PI * 2), health, color: number(car.color, `${label} paint`, 0, 0xffffff, true),
-    ...(damage ? { damage } : {}), ...(flight ? { flight } : {}) };
+    x, z, heading, health, color: number(car.color, `${label} paint`, 0, 0xffffff, true),
+    ...(damage ? { damage } : {}), ...(flight ? { flight } : {}), ...(marine ? { marine } : {}) };
 }
 
 function readCampaign(value: unknown, prologueComplete: boolean, paid: Set<string>): CampaignState {
@@ -455,7 +470,7 @@ function readStory(value:unknown, courtesy:CourtesyStage, paid:Set<string>):Stor
   const hasRide=supplierRide || ['m06_keys','m06_drive','m07_ride','m09_ride'].includes(stage);
   if (supplierRide && p.ride!==SUPPLIER_TRUCK || hasRide!== (p.ride!==null) || p.ride!==null && !validId(p.ride) ||
       (stage==='m06_drive'||stage==='m06_keys') && p.ride!==REPO_CAR) fail('Story transport is inconsistent.');
-  const palletTravel=p.palletTravel===undefined?0:number(p.palletTravel,'Mercerâ€™s pallet position',0,1);
+  const palletTravel=p.palletTravel===undefined?0:number(p.palletTravel,'Mercer’s pallet position',0,1);
   if(palletTravel>0&&p.mercer!=='protected')fail('The consignment belongs to the supplier route.');
   return {stage,mercer:p.mercer as StoryProgress['mercer'],palletTravel,first:p.first as StoryProgress['first'],fares,privacy:p.privacy as StoryProgress['privacy'],ride:p.ride as string|null};
 }
@@ -476,9 +491,11 @@ function readPlayerPose(value: unknown, world: WorldDefinition, transport: Vehic
   const pose = object(value, 'Player position');
   if (Object.keys(pose).some(key => !['x', 'z', 'heading', 'vehicleId'].includes(key))) fail('Unknown player position state.');
   if (pose.vehicleId !== null && !validId(pose.vehicleId)) fail('The player vehicle attachment is invalid.');
-  const x=number(pose.x, 'Player X', world.bounds.minX, world.bounds.maxX), z=number(pose.z, 'Player Z', world.bounds.minZ, world.bounds.maxZ);
+  const aboard=!!transport.marine && pose.vehicleId===transport.id;
+  const bounds=aboard ? MARINE_BOUNDS : world.bounds;
+  const x=number(pose.x, 'Player X', bounds.minX, bounds.maxX), z=number(pose.z, 'Player Z', bounds.minZ, bounds.maxZ);
   const inFlight=pose.vehicleId===transport.id && (transport.flight?.altitude??0)>.15;
-  if(!inFlight && !inOpenLand(world,{x,z}))fail('Player is outside accessible land.');
+  if(!aboard && !inFlight && !inOpenLand(world,{x,z}))fail('Player is outside accessible land.');
   return {x,z,
     heading: number(pose.heading, 'Player heading', -Math.PI * 2, Math.PI * 2), vehicleId: pose.vehicleId as string | null };
 }
@@ -536,7 +553,8 @@ function readActors(value: unknown, world: WorldDefinition, campaign: CampaignSt
 }
 const vehicleFields = ['id', 'kind', 'modelId', 'x', 'z', 'heading', 'health', 'color'] as const;
 const sameVehicle = (a: VehicleSnapshot, b: VehicleSnapshot) => vehicleFields.every(key => a[key] === b[key])
-  && JSON.stringify(a.damage) === JSON.stringify(b.damage) && JSON.stringify(a.flight) === JSON.stringify(b.flight);
+  && JSON.stringify(a.damage) === JSON.stringify(b.damage) && JSON.stringify(a.flight) === JSON.stringify(b.flight)
+  && JSON.stringify(a.marine) === JSON.stringify(b.marine);
 
 function readNight(value: unknown, paid: Set<string>): NightProgress | undefined {
   const receipts = [...paid].filter(id => id.startsWith('night_pay_'));
@@ -911,6 +929,10 @@ export function decodeSave(raw: string, world: WorldDefinition) {
   if (cp.protagonistVehicles !== undefined && (!Array.isArray(cp.protagonistVehicles) || cp.protagonistVehicles.length > 2)) fail('Invalid protagonist vehicles.');
   if (cp.helicopters !== undefined && (!Array.isArray(cp.helicopters) || cp.helicopters.length > HELIPADS.length)) fail('Invalid helipad fleet.');
   const helicopters = cp.helicopters === undefined ? undefined : (cp.helicopters as unknown[]).map(v => readVehicle(v, world, 'Helipad aircraft', 0));
+  if (cp.watercraft !== undefined && (!Array.isArray(cp.watercraft) || cp.watercraft.length > 32)) fail('Invalid retained watercraft fleet.');
+  const watercraft = cp.watercraft === undefined ? undefined : (cp.watercraft as unknown[]).map(v => readVehicle(v, world, 'Watercraft', 0));
+  if (watercraft && (new Set(watercraft.map(v => v.id)).size !== watercraft.length || watercraft.some(v => !isWatercraftModel(v.modelId))))
+    fail('Unknown or duplicate retained watercraft.');
   if (helicopters && (new Set(helicopters.map(v => v.id)).size !== helicopters.length || helicopters.some(v => !HELIPADS.some(pad => v.id === `helicopter-${pad.id}` && v.modelId === pad.modelId)))) fail('Unknown or duplicate helipad aircraft.');
   if(isFarShore(regional?.finale)&&(!protagonists||protagonists.active!=='mara'||!atFarShore(protagonists.poses.mara)||protagonists.poses.mara.vehicleId||atFarShore(protagonists.poses.kian)))fail('Invalid far-shore walking checkpoint.');
   const protagonistVehicles = cp.protagonistVehicles === undefined ? undefined : (cp.protagonistVehicles as unknown[]).map(v => readVehicle(v, world, 'Protagonist vehicle', 0));
@@ -994,7 +1016,7 @@ export function decodeSave(raw: string, world: WorldDefinition) {
   if (city.active && !city.freeRoam && stage !== 'offer' && (!missionState.completed || !['m01_offer', 'm02_offer', 'm03_offer', 'complete'].includes(campaign.stage))) fail('The city contract overlaps an active story encounter.');
   const sirenTestActive = campaign.testGate >= 0 && campaign.testGate < TEST_DONE;
   if (city.active && sirenTestActive) fail('A city job overlaps the circuit or detour.');
-  if (city.active && ['seized', 'escape', 'return'].includes(campaign.courtesy)) fail('A city job overlaps Marrâ€™s seizure.');
+  if (city.active && ['seized', 'escape', 'return'].includes(campaign.courtesy)) fail('A city job overlaps Marr’s seizure.');
   if ((city.freeRoam || city.active || city.trackedContractId || city.found.length || Object.keys(city.completed).length) && !playerPose) fail('The city checkpoint player position is missing.');
   // Version 1 originally persisted only the completed ticket count. When the
   // additive fields are present, restore the issued ticket rather than rolling
@@ -1061,7 +1083,7 @@ export function decodeSave(raw: string, world: WorldDefinition) {
   // Any saved role can refer to the same physical vehicle, including the Crown
   // used as a city/companion transport. Check the entire set symmetrically.
   const identities = new Map<string, VehicleSnapshot>();
-  for (const car of [...lottery.vehicles, ...(helicopters ?? []), playerVehicle, regional?.transport, targetVehicle, deliveryVehicle, ...campaignVehicles, companionVehicle, storyVehicle, freightTruck, cityVehicle, businessVehicle, businessServiceVehicle, sideVehicle, county?.truck, county?.wagon, county?.parked, county?.workCar, ...(protagonistVehicles ?? []), ...(rare?.vehicles ?? [])]) {
+  for (const car of [...lottery.vehicles, ...(helicopters ?? []), ...(watercraft ?? []), playerVehicle, regional?.transport, targetVehicle, deliveryVehicle, ...campaignVehicles, companionVehicle, storyVehicle, freightTruck, cityVehicle, businessVehicle, businessServiceVehicle, sideVehicle, county?.truck, county?.wagon, county?.parked, county?.workCar, ...(protagonistVehicles ?? []), ...(rare?.vehicles ?? [])]) {
     if (!car) continue;
     const existing = identities.get(car.id);
     if (existing && !sameVehicle(existing, car)) fail('The shared vehicle snapshots disagree.');
@@ -1120,7 +1142,8 @@ export function decodeSave(raw: string, world: WorldDefinition) {
       const vehicle=pose.vehicleId ? identities.get(pose.vehicleId) : undefined;
       if(pose.vehicleId && !vehicle)fail('A protagonist is attached to a missing vehicle.');
       const inFlight=vehicle && (vehicle.flight?.altitude??0)>.15 && Math.hypot(pose.x-vehicle.x,pose.z-vehicle.z)<.02;
-      if(!inFlight && !inOpenLand(world,pose))fail('Protagonist is outside accessible land.');
+      const aboard=vehicle?.marine && Math.hypot(pose.x-vehicle.x,pose.z-vehicle.z)<=.05;
+      if(!aboard && !inFlight && !inOpenLand(world,pose))fail('Protagonist is outside accessible land.');
     }
     if (rare?.active && (city.active || sideJob?.active || county?.work || story.stage !== 'done' && !story.stage.endsWith('_offer') || retaliation && !['meeting','terms','done'].includes(retaliation.stage))) fail('The rare encounter overlaps another activity.');
   }
@@ -1131,7 +1154,7 @@ export function decodeSave(raw: string, world: WorldDefinition) {
     animalInjury: restoreAnimalInjury(cp.animalInjury, 100, protagonists?.active ?? 'mara'),
     nutrition: readNutrition(cp.nutrition),
     holdups,
-    wardrobe: readWardrobe(cp.wardrobe), helicopters,
+    wardrobe: readWardrobe(cp.wardrobe), helicopters, watercraft,
     friday:readFriday(cp.friday,paid.has('friday_pay'),campaign.m03Complete),regional, protagonists, protagonistVehicles, rare, racing, businesses, businessVehicle, businessServiceVehicle,
     inspectionCar,crownAccess,crownFleet,highWater,highRide,retaliation,freightTruck,
     mission: missionState, cash: number(cp.cash, 'Cash', 0, 10_000_000, true), health: number(cp.health, 'Health', 0, 100),

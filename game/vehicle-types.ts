@@ -5,10 +5,10 @@ import type { VehicleKind, VehicleSpec } from './core/types';
 export type VehicleBody = 'hatchback' | 'sedan' | 'wagon' | 'coupe' | 'fastback' | 'convertible'
   | 'pickup' | 'suv' | 'van' | 'box-truck' | 'flatbed' | 'tanker' | 'bus' | 'minibus'
   | 'motorcycle' | 'scooter' | 'tow-truck' | 'garbage-truck' | 'fire-engine' | 'ambulance'
-  | 'armored' | 'apc' | 'tank' | 'buggy' | 'tractor' | 'combine' | 'forklift' | 'loader' | 'monster' | 'limousine' | 'helicopter';
+  | 'armored' | 'apc' | 'tank' | 'buggy' | 'tractor' | 'combine' | 'forklift' | 'loader' | 'monster' | 'limousine' | 'helicopter' | 'watercraft';
 export type VehicleCategory = 'compact' | 'sedan' | 'estate' | 'coupe' | 'sports' | 'offroad'
   | 'pickup' | 'van' | 'motorcycle' | 'taxi' | 'commercial' | 'transit' | 'utility'
-  | 'police' | 'fire' | 'medical' | 'rescue' | 'tactical' | 'military' | 'mission' | 'event';
+  | 'police' | 'fire' | 'medical' | 'rescue' | 'tactical' | 'military' | 'mission' | 'event' | 'marine';
 export type EmergencyService = 'police' | 'fire' | 'medical' | 'rescue' | 'tactical' | 'military';
 /** Regional traffic is deliberately opt-in, including the county's different road duties. */
 export type VehicleTrafficZone = CityDistrictId | 'bellwether-farms' | 'bellwether-roads' | 'bellwether-village';

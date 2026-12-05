@@ -61,6 +61,10 @@ import { INDUSTRIAL_CRANE } from '../industrial-world';
 import { ViolenceEffects, type BloodIntensity } from './violence-effects';
 import { VehicleEffects } from './vehicle-effects';
 import { HelicopterEffects, poseHelicopter } from './helicopters';
+import { createMarineWaterfront, poseMarineWaterfront, WatercraftEffects, WATERCRAFT_SURFACE_Y } from './watercraft';
+import { poseCharacterHelm, poseCharacterSwimming } from './models';
+import { watercraftProfile } from '../watercraft-roster';
+import { marineWaveHeight } from '../core/watercraft';
 import { ArchiveOverpassDeck } from './archive-overpass';
 import { frameCamera, groundViewBounds, streetCameraDepth } from './camera';
 import { COUNTY, COUNTY_EDGE, countyOpen, openCountyWorld } from '../bellwether';
@@ -191,6 +195,8 @@ export class GameRenderer {
   private strikeArc: THREE.Mesh<THREE.RingGeometry, THREE.MeshBasicMaterial>;
   private vehicleLighting: VehicleLighting;
   private helicopterEffects: HelicopterEffects;
+  private watercraftEffects: WatercraftEffects;
+  private marineWaterfront: THREE.Group;
   private readonly vehicleSuspension = new VehicleSuspension();
   private particlePool: Particle[] = [];
   private particleMesh: THREE.InstancedMesh;
@@ -259,6 +265,9 @@ export class GameRenderer {
     this.violenceEffects = new ViolenceEffects(this.scene, WORLD);
     this.vehicleEffects = new VehicleEffects(this.scene, WORLD);
     this.helicopterEffects = new HelicopterEffects(this.scene);
+    this.watercraftEffects = new WatercraftEffects(this.scene);
+    this.marineWaterfront = createMarineWaterfront(); this.scene.add(this.marineWaterfront);
+    this.lighting.apply(this.marineWaterfront);
     this.scene.add(this.player);
     this.weapons = new WeaponEffects(this.scene, model => this.lighting.apply(model), {
       clipMuzzle: (socket, x, z, y, clearance) => this.violenceEffects.clipMuzzle(socket, x, z, y, clearance),
@@ -583,6 +592,7 @@ export class GameRenderer {
     this.tracks.clear();
     this.vehicleLighting.clear();
     this.helicopterEffects.clear();
+    this.watercraftEffects.clear();
     this.vehicleSuspension.clear();
     const p = activePosition(state);
     const aircraft = state.vehicles.find(car => car.id === state.player.vehicleId)?.flight;
@@ -761,15 +771,21 @@ export class GameRenderer {
       this.ridingCharacter = createOutfitCharacter(lead, outfitId); this.ridingLook = look;
       this.ridingVehicle = mesh; this.ridingVehicleId = vehicle.id;
       // The existing sprung chassis supplies all steering lean and road movement.
-      (mesh.getObjectByName('sprung-chassis') ?? mesh).add(this.ridingCharacter);
+      (mesh.getObjectByName('watercraft-hull') ?? mesh.getObjectByName('sprung-chassis') ?? mesh).add(this.ridingCharacter);
       this.lighting.apply(this.ridingCharacter);
       const scale = .78, length = mesh.userData.length as number;
       this.ridingCharacter.scale.setScalar(scale);
-      this.ridingCharacter.position.set(0, .99 - .78 * scale, length * .025);
-      poseCharacterRiding(this.ridingCharacter, length, mesh.userData.visualBody === 'scooter');
+      const vessel = watercraftProfile(vehicle.modelId);
+      if (vessel) this.ridingCharacter.position.set(vessel.helm[0], vessel.helm[1] - .78 * scale, vessel.helm[2]);
+      else this.ridingCharacter.position.set(0, .99 - .78 * scale, length * .025);
+      if (!vessel) poseCharacterRiding(this.ridingCharacter, length, mesh.userData.visualBody === 'scooter');
     }
     applyBodyShape(this.ridingCharacter, bodyShape(state, lead));
-    setVehicleRiderVisible(mesh, false);
+    const vessel = watercraftProfile(vehicle.modelId);
+    if (vessel) {
+      poseCharacterHelm(this.ridingCharacter, vessel.hull === 'jet-ski', this.reducedMotion ? 0 : vehicle.steering);
+      const operator = mesh.getObjectByName('watercraft-operator'); if (operator) operator.visible = false;
+    } else setVehicleRiderVisible(mesh, false);
   }
 
   render(state: GameState, input: GameInput, dt: number, alpha: number, titleMode: boolean, paused: boolean, climate: ClimateFrame = climateAt(state.time, true)): void {
@@ -816,7 +832,7 @@ export class GameRenderer {
     this.time += dt;
     const time = this.time;
     const vehicle = state.vehicles.find(v => v.id === state.player.vehicleId);
-    const ridingBike = !!vehicle && ['motorcycle', 'scooter'].includes(resolveVehicleModel(vehicle).visual.body);
+    const ridingBike = !!vehicle && ['motorcycle', 'scooter', 'watercraft'].includes(resolveVehicleModel(vehicle).visual.body);
     if (!ridingBike || this.ridingVehicleId && this.ridingVehicleId !== vehicle?.id) this.clearClothingRider();
     const pos = activePosition(state);
     this.actRooms.update(pos,!titleMode&&!state.yard);
@@ -869,9 +885,10 @@ export class GameRenderer {
       const previous: Pose = this.previous.get(entity.id) ?? entity;
       const altitude = entity.flight ? THREE.MathUtils.lerp(previous.altitude ?? entity.flight.previousAltitude, entity.flight.altitude, alpha) : 0;
       // Apron paving tops out at .18m; keep the thin skid shoes on that surface.
-      mesh.position.set(THREE.MathUtils.lerp(previous.x, entity.x, alpha), (entity.flight ? .18 : .035) + altitude, THREE.MathUtils.lerp(previous.z, entity.z, alpha));
+      const waterHeight = entity.marine ? WATERCRAFT_SURFACE_Y + (this.reducedMotion ? 0 : THREE.MathUtils.lerp(entity.marine.previousBob, entity.marine.bob, alpha)) : 0;
+      mesh.position.set(THREE.MathUtils.lerp(previous.x, entity.x, alpha), entity.marine ? waterHeight : (entity.flight ? .18 : .035) + altitude, THREE.MathUtils.lerp(previous.z, entity.z, alpha));
       mesh.rotation.y = -angleLerp(previous.heading, entity.heading, alpha);
-      if (!entity.flight && dt > 0 && !titleMode && Math.abs(entity.speed) > .2 && Math.abs(entity.x-pos.x) < 50 && Math.abs(entity.z-pos.z) < 50
+      if (!entity.flight && !entity.marine && dt > 0 && !titleMode && Math.abs(entity.speed) > .2 && Math.abs(entity.x-pos.x) < 50 && Math.abs(entity.z-pos.z) < 50
           && (wetSurface > .52 || snowSurface > .08)) {
         const heading = -mesh.rotation.y, rightX = Math.cos(heading), rightZ = Math.sin(heading);
         const width = mesh.userData.width as number, rear = (mesh.userData.length as number) * .32;
@@ -896,7 +913,7 @@ export class GameRenderer {
       if (entity === vehicle && ridingBike) this.updateClothingRider(state, entity, mesh);
       if(entity.id===FRIDAY.lift.id&&state.friday)poseForkCarriage(mesh,state.friday.forks);
       if (state.yard?.lift === entity) poseForkCarriage(mesh, THREE.MathUtils.lerp(state.yard.previousForkHeight, state.yard.forkHeight, alpha));
-      if (!entity.flight) this.vehicleSuspension.update(mesh, entity, dt, this.reducedMotion);
+      if (!entity.flight && !entity.marine) this.vehicleSuspension.update(mesh, entity, dt, this.reducedMotion);
       if (entity.id === MARR_CAR) this.dressMarrCar(mesh, entity, state.campaign.courtesy === 'paged', dt);
     }
     for (const [id, mesh] of this.actors) if (!alive.has(id)) {
@@ -923,9 +940,9 @@ export class GameRenderer {
     }
     this.player.visible = !vehicle;
     const prevPlayer = this.previous.get('player') ?? state.player;
-    this.player.position.set(THREE.MathUtils.lerp(prevPlayer.x, state.player.x, alpha), 0, THREE.MathUtils.lerp(prevPlayer.z, state.player.z, alpha));
+    this.player.position.set(THREE.MathUtils.lerp(prevPlayer.x, state.player.x, alpha), state.player.swimming ? WATERCRAFT_SURFACE_Y + (this.reducedMotion ? 0 : marineWaveHeight(state.player.x, state.player.z, time)) : 0, THREE.MathUtils.lerp(prevPlayer.z, state.player.z, alpha));
     this.player.rotation.y = -angleLerp(prevPlayer.heading, state.player.heading, alpha);
-    if (!vehicle && dt > 0 && state.player.moving && !titleMode)
+    if (!vehicle && !state.player.swimming && dt > 0 && state.player.moving && !titleMode)
       this.tracks.contact('player-on-foot', this.player.position.x, this.player.position.z, -this.player.rotation.y, 0, true);
     this.playerGait = damp(this.playerGait, !vehicle && state.player.moving ? 1 : 0, 12, dt);
     this.playerStride += dt * this.playerGait * (state.player.sprinting ? 16 : 10);
@@ -940,7 +957,7 @@ export class GameRenderer {
     const playerStunned = state.combat.statuses.some(status => status.targetKind === 'player' && status.kind === 'stun');
     // Exactly one arsenal is drawn at a time; each poses its own weapon.
     const inCustody = state.recoveryReason === 'arrested' || state.recoveryReason === 'taken';
-    const arsenalWeapon = inCustody ? 'unarmed' : state.arsenal.equipped;
+    const arsenalWeapon = inCustody || state.player.swimming ? 'unarmed' : state.arsenal.equipped;
     const equipment = arsenalWeapon !== 'unarmed' || inCustody ? undefined : weaponDefinition(state.combat.equipped);
     const armed = arsenalWeapon !== 'unarmed' || !!equipment;
     const actionDuration = equipment?.mode === 'melee' ? Math.max(.22, Math.min(.5, equipment.interval * .65)) : equipment?.mode === 'utility' ? .55 : .32;
@@ -954,7 +971,7 @@ export class GameRenderer {
       // The catalog hand is empty while a street weapon is out; drawing it again plays its equip.
       this.weaponPresentation.update({ equipped: 'unarmed', shotSerial: state.combat.shotSerial, reloadProgress: null, dt, time, reducedMotion: this.reducedMotion });
     } else {
-      const equipped = vehicle || state.player.health <= 0 || inCustody ? 'unarmed' : state.combat.equipped;
+      const equipped = vehicle || state.player.swimming || state.player.health <= 0 || inCustody ? 'unarmed' : state.combat.equipped;
       const detailed = isDetailedWeapon(equipped);
       const reloading = equipped !== 'unarmed' && state.combat.reloadTimer > 0;
       const pose = this.weaponPresentation.update({
@@ -970,6 +987,7 @@ export class GameRenderer {
     }
     if (!titleMode && !vehicle && !armed && !inCustody && state.holdups.active)
       poseHoldupPlayer(this.player, state.holdups.active.elapsed);
+    if (state.player.swimming) poseCharacterSwimming(this.player, time, state.player.moving, state.player.sprinting, this.reducedMotion);
     // Consume receipts after the current hands and barrel are posed, in event order.
     const muzzle = this.player.userData.weaponMuzzle as THREE.Vector3 | undefined;
     const presented = this.player.userData.weaponPresentedId as string | undefined;
@@ -1013,6 +1031,8 @@ export class GameRenderer {
     this.lightNearestStreetLamp(displayedPosition);
     this.vehicleLighting.update(state, this.actors, displayedPosition, playableWorld(state,WORLD), dt, this.quality, titleMode);
     this.helicopterEffects.update(state, this.actors, playableWorld(state,WORLD), view, dt, this.reducedMotion, this.quality, titleMode, this.camera);
+    this.watercraftEffects.update(state, this.actors, view, dt, this.reducedMotion, this.quality, titleMode);
+    poseMarineWaterfront(this.marineWaterfront, time, this.reducedMotion, this.reducedFlashes);
     this.streetLife.update(state, dt, this.focus, view, alpha, climateLevel(climate, 'rain'), this.reducedMotion);
     this.animals.update(state,this.groundViewBounds(),this.focus,alpha,{quality:this.quality,bloodIntensity:this.bloodIntensity,reducedMotion:this.reducedMotion,
       hidden:titleMode||!!state.venue||!!state.yard||!!state.safehouse.inside,rain:climateLevel(climate,'rain')});
@@ -1137,6 +1157,12 @@ export class GameRenderer {
     this.fridayFreight?.dispose();
     this.vehicleLighting.dispose();
     this.helicopterEffects.dispose();
+    this.watercraftEffects.dispose();
+    this.marineWaterfront.traverse(object => {
+      if (object instanceof THREE.Mesh) for (const material of Array.isArray(object.material) ? object.material : [object.material])
+        (material as THREE.MeshStandardMaterial).map?.dispose();
+    });
+    disposeModel(this.marineWaterfront);
     this.homeInterior?.dispose(); this.homeFrontage.dispose(); this.homeArt.dispose();
     this.venueInterior?.dispose(); this.venueFrontages.dispose();
     this.vacationIsland?.dispose();
