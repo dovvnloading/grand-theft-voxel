@@ -1,6 +1,6 @@
 import type { Weather } from '../climate';
 import { dressCivilian, type CivilianRole } from '../civilian-cast';
-import { NIGHTLIFE_SPOTS, nightlifeFrame, type NightlifeSpot, type NightlifeSpotFrame } from '../nightlife-events';
+import { NIGHTLIFE_SPOTS, nightlifeFrame, severeNightlifeWeather, type NightlifeSpot, type NightlifeSpotFrame } from '../nightlife-events';
 import { venueById, venueDoor, venueEntrance } from '../venues';
 import { CROWD_LIMIT, crowdRandom, type CrowdPedestrian } from './crowd';
 import type { StreetActivity, StreetMark, StreetPost } from './crowd-venues';
@@ -258,7 +258,10 @@ export function stepNightlifeCrowd(state: GameState, world: WorldDefinition, vie
   for (const place of frame.spots) {
     if (!enabled || closedForNight(place, state) || place.energy <= .015 || gap(place, state.player) > STREAM_RADIUS) continue;
     const slots = layout(place, world);
-    const desired = Math.min(slots.length, Math.round(place.crowd * place.energy + (place.event?.intensity ?? 0) * place.crowd * .35));
+    // Indoor rooms can stay busy through a storm while their pavement queues
+    // retreat to the doorway. Boardwalk energy already includes its weather limit.
+    const shelter = !place.outdoors && severeNightlifeWeather(memory.weather) ? .16 : 1;
+    const desired = Math.min(slots.length, Math.round((place.crowd * place.energy + (place.event?.intensity ?? 0) * place.crowd * .35) * shelter));
     const firstVisit = !memory.seen.has(place.id); memory.seen.add(place.id);
     let arrivals = 0;
     for (const slot of slots.slice(0, desired)) {

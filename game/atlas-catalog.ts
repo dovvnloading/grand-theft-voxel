@@ -178,7 +178,7 @@ export function atlasPlaces(state: GameState, rememberedPlaces: readonly string[
       description: `${store.address}. ${store.description}`, status: reason ? 'SERVICE SUSPENDED' : 'CLOTHING & FITTING ROOM',
       available: !reason, ...(reason ? { unavailableReason: reason } : {}) });
   }
-  const night = nightlifeFrame(state.time, weather);
+  const afterHoursBill = nightlifeFrame(state.time, weather);
   const nightlifeEnabled = venueNightlifeEnabled(state);
   for (const venue of VENUES) {
     const position = venueEntrance(venue, WORLD);
@@ -186,7 +186,7 @@ export function atlasPlaces(state: GameState, rememberedPlaces: readonly string[
     const restaurant = restaurantByVenue(venue.id), retailer = lotteryRetailer(venue.id);
     const reason = venueNightlifeReason(state, venue);
     const hours = venue.liveHours?.map(hour => `${String(hour).padStart(2, '0')}:00`).join('–');
-    const afterHours = nightlifeEnabled ? night.spots.find(spot => spot.venueId === venue.id) : undefined;
+    const afterHours = nightlifeEnabled ? afterHoursBill.spots.find(spot => spot.venueId === venue.id) : undefined;
     const show = afterHours?.event;
     const nightStatus = afterHours ? show && show.phase !== 'finished'
       ? `${nightlifeEventStatus(show)} · ${show.title} · ${nightlifeHoursLabel(show.hours)}`
@@ -198,7 +198,7 @@ export function atlasPlaces(state: GameState, rememberedPlaces: readonly string[
       available: !reason, ...(reason ? { unavailableReason: reason } : {}) });
   }
 
-  for (const spot of night.spots) {
+  for (const spot of afterHoursBill.spots) {
     if (spot.venueId) continue;
     const reason = nightlifeSpotClosedReason(state, spot);
     const show = nightlifeEnabled && !reason ? spot.event : undefined;
