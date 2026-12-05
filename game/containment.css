@@ -1,10 +1,11 @@
 /* A small addition to the existing pursuit instrument, never a modal or new task. */
 .containment-card {
-  --containment-ink: #edcc93;
+  background-image: linear-gradient(#1b1a20e6,#201f24df), var(--menu-stock); background-size: auto, 300px;
+  --containment-ink: var(--accent);
   margin-top: 8px;
   padding-top: 8px;
-  border-top: 1px solid #e7c89d36;
-  color: #eae2d5;
+  border-top: 1px solid var(--rule);
+  color: var(--paper);
   text-align: left;
   font-family: var(--typewriter, monospace);
   pointer-events: none;
@@ -13,20 +14,20 @@
 .wanted.has-containment:not(.active) { width: 223px; max-width: none; }
 .containment-heading { display: flex; align-items: center; gap: 6px; }
 .containment-symbol { display: block; width: 19px; height: 17px; flex: 0 0 19px; color: var(--containment-ink); }
-.containment-symbol svg { display: block; width: 100%; height: 100%; stroke: currentColor; stroke-width: 1.6; stroke-linejoin: round; stroke-linecap: square; }
+.containment-symbol .ui-sign,.containment-bearing .ui-sign { display: block; width: 100%; height: 100%; }
 .containment-label { min-width: 0; font-size: 8px; font-weight: 700; line-height: 1.35; letter-spacing: .055em; color: var(--containment-ink); }
-.containment-range { margin-left: auto; white-space: nowrap; color: #f2e9dc; font-size: 10px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.containment-range { margin-left: auto; white-space: nowrap; color: var(--paper); font-size: 10px; font-weight: 700; font-variant-numeric: tabular-nums; }
 .containment-route { display: grid; grid-template-columns: 14px minmax(0,1fr); column-gap: 4px; margin-top: 4px; align-items: center; }
-.containment-bearing { display: inline-block; grid-column: 1; grid-row: 1; justify-self: center; width: 12px; height: 12px; text-align: center; color: #dbd3c3; font: 700 12px/1 monospace; }
-.containment-direction { grid-column: 2; grid-row: 1; font-size: 8px; font-weight: 600; color: #bed5c4; line-height: 1.4; letter-spacing: .04em; }
-.containment-detail { grid-column: 1 / -1; font-size: 8px; line-height: 1.5; margin-top: 2px; color: #d0c7bb; }
-.containment-card[data-state="spikes"] { --containment-ink: #f2ae90; border-color: #f2ae904d; }
-.containment-card[data-state="withdrawing"] { --containment-ink: #c6d0ca; border-color: #c6d0ca36; }
+.containment-bearing { display: inline-block; grid-column: 1; grid-row: 1; justify-self: center; width: 12px; height: 12px; text-align: center; color: var(--silver); font: 700 12px/1 monospace; }
+.containment-direction { grid-column: 2; grid-row: 1; font-size: 8px; font-weight: 600; color: var(--paper); line-height: 1.4; letter-spacing: .04em; }
+.containment-detail { grid-column: 1 / -1; font-size: 8px; line-height: 1.5; margin-top: 2px; color: var(--muted); }
+.containment-card[data-state="spikes"] { --containment-ink: var(--alert); border-color: var(--rule); }
+.containment-card[data-state="withdrawing"] { --containment-ink: var(--silver); border-color: var(--rule); }
 .containment-card[data-placement="console"] {
   width: 100%;
   margin: 0;
   padding: 7px 10px;
-  border: 1px solid #e7c89d45;
+  border: 1px solid var(--rule);
   border-left: 2px solid var(--containment-ink);
   border-radius: 2px;
   background: #191b21f2;

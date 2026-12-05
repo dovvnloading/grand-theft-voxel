@@ -1,5 +1,9 @@
+import { encounterSign } from './chapter-sign';
 import { PagerPanel } from './ui-pager';
 import { PartnerUI } from './ui-partner';
+import { PARTNER_PROMPTS } from './partner-content';
+import { RivalsUI } from './ui-rivals';
+import { OpenFileUI } from './ui-open-file';
 import { pocketAlignment } from './core/fork-pockets';
 import { drivingFridayLift, FRIDAY } from './friday-list';
 import { isDecember, isFarShore } from './regions/finale';
@@ -12,7 +16,7 @@ import { clinicDeliveryRoute, rateCollisionWorld } from './core/retaliation-rate
 import { openMenuPage } from './ui-menu-print';
 import { ANIMAL_SPECIES } from './core/animal-catalog';
 import { drawYardMap, updateYardControls } from './ui-yard';
-import { sign, interfaceArt } from './ui-art';
+import { sign, setSign, type Sign, interfaceArt, signArtEpoch } from './ui-art';
 import { vehicleFeedback } from './vehicle-feedback';
 import { HELIPADS, HELIPAD_STATUS_LABEL, helipadStatus, type Helipad } from './helicopter-content';
 import { FLIGHT_CEILING } from './core/helicopters';
@@ -66,6 +70,8 @@ import { SCENE_TIMES, type OpeningScene } from './prologue-cues';
 import { dispatchOffice } from './dispatch-office';
 import type { OpeningVoicePlayer } from './opening-voice';
 import { STREET_JOB_TURNS, STREET_TESTIMONY_TURNS, streetJobRecording, type StreetJobTurn } from './street-job-takes';
+import { LONG_SCRIPT } from './long-events/script';
+import { LONG_VOICE } from './long-events/voice-manifest';
 import { nightView, type nightBroadcast } from './core/night-work';
 import { NIGHT_JOBS } from './night-work';
 
@@ -75,6 +81,8 @@ interface Caption {
   scene?: string;
   at?: Vec2;
   start: number;
+  long?: boolean;
+  sequence?: number;
 }
 import { markup } from './ui-markup';
 import { COUNTY, COUNTY_EDGE, EAST_BANK, countyPlace, countyOpen, countySurface, openCountyWorld } from './bellwether';
@@ -94,7 +102,7 @@ import { findStreetRoute, routeDistance } from './navigation';
 import { DEFAULT_BINDINGS, keyLabel, type Bindings, type PointerPosition } from './input';
 import { missionCurbRoute } from './core/mission-curb';
 import { mercerDeliveryRoute } from './core/mercer-lane';
-import { drawMap } from './ui-map';
+import { drawMap, drawStillMap, fitCanvasToBox } from './ui-map';
 import { AtlasController } from './ui-atlas';
 import { RailUI } from './ui-rail-transit';
 import { LockerView } from './ui-armory';
@@ -113,8 +121,8 @@ import { roadConditionsAt, roadExposureAt } from './core/weather-driving';
 
 export interface Settings { master: number; music: number; radioStation: RadioStationId; radioEnabled: boolean; reducedMotion: boolean; reducedFlashes: boolean; bloodIntensity: 'full' | 'reduced' | 'off'; quality: 'high' | 'low'; season: SeasonSetting; weather: WeatherSetting; subtitleScale: number; sensitivity: number; bindings: Bindings }
 export const DEFAULT_SETTINGS: Settings = { master: .6, music: .48, radioStation: 'blue-hour', radioEnabled: true, reducedMotion: false, reducedFlashes: false, bloodIntensity: 'full', quality: 'high', season: 'auto', weather: 'auto', subtitleScale: 1, sensitivity: 1, bindings: { ...DEFAULT_BINDINGS } };
-export type Screen = 'title' | 'game' | 'pause' | 'pager' | 'partner' | 'map' | 'guide' | 'settings' | 'performance' | 'campaign' | 'radio' | 'armory' | 'cabinet' | 'businesses' | 'weapon-store' | 'clothing' | 'venues' | 'restaurant' | 'lottery' | 'workshop' | 'pool' | 'classifieds';
-const childScreens = ['pager', 'partner', 'settings', 'guide', 'performance', 'campaign', 'radio', 'armory', 'businesses', 'weapon-store', 'clothing', 'venues', 'restaurant', 'lottery', 'workshop', 'pool', 'classifieds'];
+export type Screen = 'title' | 'game' | 'pause' | 'pager' | 'partner' | 'rivals' | 'open-file' | 'map' | 'guide' | 'settings' | 'performance' | 'campaign' | 'radio' | 'armory' | 'cabinet' | 'businesses' | 'weapon-store' | 'clothing' | 'venues' | 'restaurant' | 'lottery' | 'workshop' | 'pool' | 'classifieds' | 'save-archive';
+const childScreens = ['pager', 'partner', 'rivals', 'open-file', 'settings', 'guide', 'performance', 'campaign', 'radio', 'armory', 'businesses', 'weapon-store', 'clothing', 'venues', 'restaurant', 'lottery', 'workshop', 'pool', 'classifieds', 'save-archive'];
 const money = (n: number) => '$' + Math.floor(n).toLocaleString('en-US');
 
 export class GameUI {
@@ -147,20 +155,28 @@ export class GameUI {
   private businesses: BusinessesView;
   screen: Screen = 'title';
   onAction: (action: string, value?: string) => void = () => {};
+  /** Supplied by the game loop: whether the running long chapter can pause, and what leaving it costs. */
+  activityControls: () => { pause: string | null; warning: string } | null = () => null;
   onSettings: (settings: Settings) => void = () => {};
   private refs: Record<string, HTMLElement> = {};
   /** Mara’s and Kian’s pagers: device, dial screen and HUD glance. */
   readonly pager = new PagerPanel();
   readonly partner: PartnerUI;
+  readonly rivals: RivalsUI;
+  readonly openFile: OpenFileUI;
   private dialogue: Caption[] = [];
   private currentLine: Caption | null = null;
   private dialogueTime = 0;
+  private dialogueRevision = 0;
+  private captionSequence = 0;
   private toastTime = 0;
   private huntNoticeAt = -Infinity;
   private huntNotice = '';
   private bannerTime = 0;
   private stage = '';
   private mapFrame = 0;
+  private pauseMapArt = -1;
+  private readonly pauseMapBox: ResizeObserver;
   private routeAge = 0;
   private cachedRoute: Vec2[] = [];
   private routeOrigin: Vec2 | null = null;
@@ -178,6 +194,8 @@ export class GameUI {
     root.innerHTML = markup;
     root.querySelectorAll<HTMLElement>('[id]').forEach(el => this.refs[el.id] = el);
     this.partner = new PartnerUI(root);
+    this.rivals = new RivalsUI(root, WORLD);
+    this.openFile = new OpenFileUI(root, WORLD);
     this.locker = new LockerView(this.refs);
     this.weaponStore = new WeaponStoreView(this.refs);
     this.clothing = new ClothingView(this.refs);
@@ -191,6 +209,8 @@ export class GameUI {
     this.rare = new RareUI(root, {
       switchCharacter: () => this.onAction('protagonist-switch'),
       leaveActivity: () => this.onAction('rare-leave'),
+      pauseActivity: () => this.onAction('rare-pause'),
+      activityControls: () => this.activityControls(),
     });
     this.racing = new RacingUI(root, () => this.onAction('race-leave'));
     this.rampage = new RampageUI(root, () => this.onAction('rampage-leave'));
@@ -202,6 +222,9 @@ export class GameUI {
     this.industrial = new IndustrialUI(root);
     this.slack = new SlackUI(root);
     this.rail = new RailUI(root);
+    // The pause map is as large as its column, so it is redrawn at the size the layout gives it.
+    this.pauseMapBox = new ResizeObserver(() => { if (this.screen === 'pause') this.drawPauseMap(); });
+    this.pauseMapBox.observe(this.refs['pause-map']);
     this.atlas = new AtlasController(root, {
       changed: () => {
         this.routeOrigin = this.routeDestination = null; this.cachedRoute = []; this.routeAge = 2; this.mapFrame = 1;
@@ -212,7 +235,7 @@ export class GameUI {
         }
         this.onAction('atlas-follow');
       },
-      notify: message => this.notify(message, 'STREET ATLAS', 5),
+      notify: message => this.notify(message, 'STREET ATLAS', 5, 'map'),
     });
     this.refs['cabinet-filter'].addEventListener('change', () => { if (this.lastState) this.showCabinet(this.lastState); }, { signal: this.abort.signal });
     const actions = { pager: 'PAGER', accelerate: 'ACCELERATE / FORWARD', reverse: 'BRAKE / BACK', left: 'STEER / MOVE LEFT', right: 'STEER / MOVE RIGHT', handbrake: 'HANDBRAKE / DODGE / CLIMB', interact: 'ENTER / INTERACT', sprint: 'SPRINT / FLIGHT HOVER', attack: 'FIRE / STRIKE (ALSO LEFT CLICK)', sneak: 'COVER / SNEAK / FLIGHT DESCEND', command: 'FOLLOW / WAIT / HOLD UP COUNTER', reload: 'RELOAD', weaponCycle: 'NEXT WEAPON', locker: 'STREET WEAPON LOCKER', horn: 'HORN' };
@@ -280,6 +303,9 @@ export class GameUI {
   showStoreDirectory(weaponsOnly = false): void {
     const directory = this.refs[weaponsOnly ? 'store-directory' : 'clothing-directory'];
     (this.refs['store-directory'] as HTMLDetailsElement).open = weaponsOnly;
+    // Both directories live inside the atlas's collapsed records drawer.
+    const records = directory.closest<HTMLDetailsElement>('details.atlas-records');
+    if (records) records.open = true;
     if (this.lastState) this.updateStoreDirectory(this.lastState);
     requestAnimationFrame(() => {
       directory.scrollIntoView({ block: 'nearest' });
@@ -346,7 +372,7 @@ export class GameUI {
     this.refs.hud.inert = modal;
     this.refs['title-screen'].inert = modal;
     this.refs['modal-backdrop'].hidden = !modal;
-    for (const name of ['pager', 'partner', 'pause', 'guide', 'settings', 'map', 'performance', 'campaign', 'radio', 'armory', 'cabinet', 'businesses', 'weapon-store', 'clothing', 'venues', 'restaurant', 'lottery', 'workshop', 'pool', 'classifieds']) this.refs[name + '-screen'].hidden = screen !== name;
+    for (const name of ['pager', 'partner', 'rivals', 'open-file', 'pause', 'guide', 'settings', 'map', 'performance', 'campaign', 'radio', 'armory', 'cabinet', 'businesses', 'weapon-store', 'clothing', 'venues', 'restaurant', 'lottery', 'workshop', 'pool', 'classifieds', 'save-archive']) this.refs[name + '-screen'].hidden = screen !== name;
     const journal = screen === 'campaign';
     this.refs['pause-screen'].hidden = screen !== 'pause' && !journal;
     this.refs['pause-screen'].classList.toggle('show-journal', journal);
@@ -373,11 +399,7 @@ export class GameUI {
         openMenuPage(this.refs['guide-screen'].querySelector('[aria-controls="' + page.id + '"]')!);
         this.refs['yard-guide'].scrollIntoView({ block: 'start' });
       }
-      if (screen === 'pause') {
-        const map = this.refs['pause-map'] as HTMLCanvasElement;
-        if (this.lastState.yard) drawYardMap(map, this.lastState.yard);
-        else drawMap(map, this.lastState, this.cachedRoute, false, this.workshopWaypoint ? 'personal-workshop' : this.storeWaypoint?.id ?? this.helipadWaypoint?.id);
-      }
+      if (screen === 'pause') this.drawPauseMap();
       if (screen === 'map') {
         this.atlas.show(this.lastState, this.cachedRoute, this.workshopWaypoint ? 'personal-workshop' : this.storeWaypoint?.id ?? this.helipadWaypoint?.id);
         this.updateStoreDirectory(this.lastState);
@@ -390,6 +412,7 @@ export class GameUI {
   updatePerformance(snapshot: ReturnType<PerformanceCapture['snapshot']>): void { updatePerformanceView(this.root, snapshot); }
   updateCaptureProgress(progress: PerformanceProgress): void { updatePerformanceHud(this.root, progress); }
   missionBanner(label: string, title: string, detail = '', missionId = ''): void {
+    setSign(this.refs['mission-banner-mark'], missionId === 'M11' ? 'yard-load' : 'city-edition');
     this.refs['mission-banner-label'].textContent = label;
     this.refs['mission-banner-title'].textContent = title;
     this.refs['mission-banner-detail'].textContent = detail;
@@ -485,7 +508,7 @@ export class GameUI {
       button.setAttribute('aria-pressed', String(enabled));
       button.setAttribute('aria-label', enabled ? 'Turn radio off' : 'Turn radio on');
     }
-    this.refs['radio-dial-power'].textContent = enabled ? 'Switch off' : 'Switch on';
+    this.refs['radio-dial-power-label'].textContent = enabled ? 'Switch off' : 'Switch on';
     this.refs['radio-caption'].hidden = !caption;
     this.refs['radio-caption-station'].textContent = `${station.name} / ${station.frequency} ${station.band}`;
     this.refs['radio-caption-text'].textContent = caption ?? '';
@@ -496,21 +519,34 @@ export class GameUI {
       button.querySelector('[data-radio-label]')!.innerHTML = active ? 'TUNED' : sign('right');
     }
   }
-  setSaveStatus(message: string): void { this.refs['save-status'].textContent = message; }
-  saveNotice(message: string): void { this.refs['save-notice'].textContent = message; this.refs['save-notice'].hidden = false; }
+  setSaveStatus(message: string, icon: Sign = 'save-auto'): void {
+    setSign(this.refs['save-status-mark'], icon);
+    this.refs['save-status-copy'].textContent = message;
+  }
+  saveNotice(message: string, icon: Sign = 'save-index'): void {
+    setSign(this.refs['save-notice-mark'], icon);
+    this.refs['save-notice-copy'].textContent = message;
+    this.refs['save-notice'].hidden = false;
+  }
   setHasSave(): void {
     this.refs['continue-btn'].hidden = false;
     this.refs['start-btn'].className = 'text-button new-shift';
     this.refs['start-btn'].innerHTML = `<span>${this.refs['start-btn'].dataset.newGameLabel ?? 'NEW GAME'}</span>${sign('right')}`;
   }
-  notify(text: string, label = 'PAGER', duration = 5): void { this.refs['notification-label'].textContent = label; this.refs['notification-text'].textContent = text; this.refs.notification.hidden = false; this.toastTime = duration; }
+  notify(text: string, label = 'PAGER', duration = 5, icon: Sign = 'pager'): void {
+    setSign(this.refs['notification-sign'], icon);
+    this.refs['notification-label'].textContent = label;
+    this.refs['notification-text'].textContent = text;
+    this.refs.notification.hidden = false;
+    this.toastTime = duration;
+  }
   /** Routine search traffic must not overwrite a story, an arrest warning or a physical hazard. */
   notifyPoliceHunt(text: string, simulationTime: number): boolean {
     if (this.screen !== 'game' || this.dialogueBusy || this.toastTime > 0 && this.refs['notification-label'].textContent !== 'POLICE SEARCH') return false;
     const elapsed = simulationTime - this.huntNoticeAt;
     if (elapsed >= 0 && (elapsed < 4 || text === this.huntNotice && elapsed < 12)) return false;
     this.huntNoticeAt = simulationTime; this.huntNotice = text;
-    this.notify(text, 'POLICE SEARCH', 5);
+    this.notify(text, 'POLICE SEARCH', 5, 'field-report');
     return true;
   }
   clearYardNotice(): void {
@@ -519,7 +555,7 @@ export class GameUI {
     this.refs.notification.hidden = true;
   }
   queueDialogue(lines: readonly DialogueLine[], replace = false, scene?: OpeningScene): void {
-    if (replace) { this.voice()?.stop(); this.dialogue = []; this.currentLine = null; }
+    if (replace) { this.dialogueRevision++; this.voice()?.stop(); this.dialogue = []; this.currentLine = null; }
     let index = 0;
     for (const line of lines) {
       const voiced = scene && !line.speaker.startsWith('PAGER') ? scene : undefined;
@@ -532,6 +568,25 @@ export class GameUI {
       this.log.push(line);
     }
     if (this.log.length > 60) this.log.splice(0, this.log.length - 60);
+  }
+  /** A scene finishes with its own last caption, even when another call is queued behind it. */
+  queueSceneCaptions(lines: readonly DialogueLine[]): number {
+    const sequence = ++this.captionSequence, first = this.dialogue.length;
+    this.queueDialogue(lines);
+    for (let i = first; i < this.dialogue.length; i++) this.dialogue[i].sequence = sequence;
+    return sequence;
+  }
+  sceneCaptionsPending(sequence: number): boolean {
+    return this.currentLine?.sequence === sequence || this.dialogue.some(caption => caption.sequence === sequence);
+  }
+  /** A departed scene cannot keep speaking over its replacement; unrelated speech is preserved. */
+  cancelSceneCaptions(sequence: number): void {
+    this.dialogue = this.dialogue.filter(caption => caption.sequence !== sequence);
+    if (this.currentLine?.sequence === sequence) {
+      if (this.currentLine.scene) this.voice()?.stop();
+      this.currentLine = null;
+      this.refs.subtitle.hidden = true;
+    }
   }
   queueNightDialogue(id: string, fallback: DialogueLine, at: Vec2): void {
     const turns = STREET_JOB_TURNS[id];
@@ -547,6 +602,33 @@ export class GameUI {
     }
     if (this.log.length > 60) this.log.splice(0, this.log.length - 60);
   }
+  /** Long-event cues are voiced when a mastered take exists and captioned either way. Urgent cues cut in. */
+  queueLongCue(cue: string, urgent = false): boolean {
+    const lines = LONG_SCRIPT[cue];
+    if (!lines?.length) return false;
+    if (urgent) this.cancelLongDialogue();
+    const take = LONG_VOICE[cue], scene = take ? 'le:' + cue : undefined;
+    if (take && scene) {
+      this.voice()?.prepare(scene, take.file);
+      this.longScenes = [...this.longScenes.filter(key => key !== scene), scene];
+      while (this.longScenes.length > 10) this.voice()?.discard(this.longScenes.shift()!);
+    }
+    let turn = 0;
+    for (const { speaker, text, written } of lines) {
+      const line = { speaker, text }, timing = take && !written ? take.turns[turn++] : undefined;
+      if (timing) this.dialogue.push({ line, scene, start: timing[0], duration: timing[1] - timing[0], long: true });
+      else this.dialogue.push({ line, start: 0, duration: Math.max(3, Math.min(6.5, 1.8 + text.length * .052)), long: true });
+      this.log.push(line);
+    }
+    if (this.log.length > 60) this.log.splice(0, this.log.length - 60);
+    return true;
+  }
+  /** Drops queued long-event speech, for example when the protagonist changes or a cue cuts in. */
+  cancelLongDialogue(): void {
+    this.dialogue = this.dialogue.filter(entry => !entry.long);
+    if (this.currentLine?.long) { if (this.currentLine.scene) this.voice()?.stop(); this.currentLine = null; }
+  }
+  private longScenes: string[] = [];
   skipLine(): void {
     if (this.currentLine?.scene) {
       const next = this.dialogue[0];
@@ -556,6 +638,7 @@ export class GameUI {
     this.currentLine = null;
   }
   clearDialogue(clearNotice = false): void {
+    this.dialogueRevision++;
     this.voice()?.stop(); this.dialogue = []; this.currentLine = null; this.lastTestimonyTurn = undefined;
     this.testimonyLive = false; this.log = []; this.bannerTime = 0;
     this.refs['mission-banner'].hidden = true; this.refs.subtitle.hidden = true;
@@ -635,6 +718,8 @@ export class GameUI {
     if(!cue||!(this.currentLine?.scene===cue||this.dialogue.some(line=>line.scene===cue)))return null;
     return beat==='cGangway'?'The clerk is clearing the gangway':beat==='bLeave'?'Reva is still on the line':'Mara’s statement is on air';
   }
+  /** Clears and replacements advance this token; ordinary playback and manual skips do not. */
+  get dialogueInterruptionRevision(): number { return this.dialogueRevision; }
   get dialogueBusy(): boolean {
     const freightBanner = this.bannerTime > 0 && this.refs['mission-banner'].dataset.mission === 'M11';
     return this.testimonyLive || !!this.currentLine || this.dialogue.length > 0 || freightBanner;
@@ -662,7 +747,8 @@ export class GameUI {
     this.refs['hint-hover-key'].textContent = gamepad ? 'L3' : binding('sprint');
     this.refs['touch-flight-actions'].hidden = !inHelicopter;
     const brakeButton = this.root.querySelector<HTMLElement>('[data-drive="brake"]')!;
-    brakeButton.textContent = inHelicopter ? 'HOVER' : inWatercraft ? 'BRAKE' : inVehicle ? 'H.BRAKE' : swimming ? 'SWIM+' : 'SPRINT';
+    setSign(this.refs['touch-brake-sign'], inHelicopter ? 'air-hover' : inWatercraft ? 'anchor' : inVehicle ? 'field-brake' : swimming ? 'swim-fast' : 'foot-sprint');
+    this.refs['touch-brake-label'].textContent = inHelicopter ? 'HOVER' : inWatercraft ? 'BRAKE' : inVehicle ? 'H.BRAKE' : swimming ? 'SWIM+' : 'SPRINT';
     brakeButton.setAttribute('aria-label', inHelicopter ? 'Hold to brake into a hover' : inWatercraft ? 'Hold the water brake' : inVehicle ? 'Hold handbrake' : swimming ? 'Hold to swim faster' : 'Hold to sprint');
   }
 
@@ -684,6 +770,8 @@ export class GameUI {
       this.mapFrame = 1;
     }
     this.lastState = state; this.updateDialogue(dt,broadcast);
+    // Symbols painted before their artwork arrived are placeholders. Paint the still again once it has.
+    if (this.screen === 'pause' && this.pauseMapArt !== signArtEpoch()) this.drawPauseMap();
     this.atlas.update(state, dt, this.screen === 'map');
     if (this.screen === 'weapon-store') this.weaponStore.render(state);
     if (this.screen === 'clothing') this.clothing.render(state);
@@ -696,7 +784,9 @@ export class GameUI {
     if (this.screen === 'pool') this.pool.updatePanel(state);
     this.pool.updateHud(state, this.screen === 'game', this.viewport.clientWidth < this.viewport.clientHeight * .92);
     this.rare.update(state,this.screen);
-    this.partner.update(state, this.refs['arsenal-menu'].hidden ? this.screen : 'armory', gamepad ? 'Y' : keyLabel(this.settings.bindings.interact), gamepad ? 'X' : keyLabel(this.settings.bindings.command));
+    this.partner.update(state, this.refs['arsenal-menu'].hidden ? this.screen : 'armory', gamepad ? 'Y' : keyLabel(this.settings.bindings.interact), gamepad ? 'X' : keyLabel(this.settings.bindings.command), gamepad);
+    this.rivals.update(state, this.refs['arsenal-menu'].hidden ? this.screen : 'armory');
+    this.openFile.update(state, this.refs['arsenal-menu'].hidden ? this.screen : 'armory');
     this.rampage.update(state, this.screen, gamepad ? 'Y' : keyLabel(this.settings.bindings.interact), this.refs['arsenal-menu'].hidden);
     this.racing.update(state, this.screen, gamepad ? 'Y' : keyLabel(this.settings.bindings.interact), this.refs['arsenal-menu'].hidden && !this.refs.hud.classList.contains('has-rampage-view'));
     this.industrial.update(state, this.screen, this.settings.bindings, gamepad, this.refs['arsenal-menu'].hidden);
@@ -766,6 +856,11 @@ export class GameUI {
     const waterLanding = atlasPlan ? undefined : swimming ? nearestMarina(position)
       : marine && (!target || !marineWaterAt(target)) ? nearestMarina(target ?? position) : undefined;
     const navigationTarget = waterLanding?.berth ?? target;
+    const showingObjective = navigationTarget === objective.target;
+    const partnerDestination = showingObjective ? objective.partner : undefined;
+    const destinationSign = showingObjective && objective.chapter ? encounterSign(objective.chapter)
+      : partnerDestination === 'rescue' ? 'ride-rescue' : partnerDestination === 'meet' ? 'ride-meet' : partnerDestination ? 'ride-crew' : 'diamond';
+    setSign(this.refs['objective-destination-mark'], destinationSign);
     this.refs['map-clear-helipad'].hidden = !helipadWaypoint;
     this.refs['map-clear-supply'].hidden = !waypoint;
     if (waypoint) this.refs['map-clear-supply'].textContent = 'Clear route to ' + waypoint.place;
@@ -784,12 +879,12 @@ export class GameUI {
     const holiday = state.lottery.vacation.trip;
     this.refs.hud.classList.toggle('on-vacation', !!holiday);
     this.refs['map-screen'].classList.toggle('on-vacation', !!holiday);
-    this.refs['map-title'].textContent = holiday ? 'Saltwind Cay' : 'Harbor & street atlas';
+    const island = isFarShore(state.regional?.finale);
+    this.refs['map-title'].textContent = holiday ? 'Saltwind Cay' : island ? 'Far Shore atlas' : 'Harbor & street atlas';
     this.refs['vacation-hud'].hidden = !holiday || this.screen !== 'game';
     this.refs['vacation-postcard-count'].textContent = `${state.lottery.vacation.postcards.length} / 3 postcards collected`;
     const mapScale = this.refs['map-screen'].querySelector<HTMLElement>('.map-scale');
     if (mapScale) mapScale.textContent = holiday ? 'SALTWIND CAY / VISITOR GUIDE' : 'VESPER BAY / CITY, QUAYS & OPEN WATER';
-    const island=isFarShore(state.regional?.finale);
     this.refs.hud.classList.toggle('december-walk', isDecember(state.regional?.finale));
     const ruralBank = !inside && !venue && position.x >= EAST_BANK;
     const region=regionAt(position), crossing=region?undefined:crossingAt(position);
@@ -832,7 +927,7 @@ export class GameUI {
       this.refs['objective-count'].textContent = `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')} LEFT`;
       this.refs['objective-count'].classList.toggle('urgent', seconds < 30);
     } else if (state.city.freeRoam) {
-      this.refs['objective-id'].textContent = 'VESPER BAY / AFTER HOURS';
+      this.refs['objective-id'].textContent = `VESPER BAY / ${worldClock(state.time).night ? 'AFTER HOURS' : 'OPEN CITY'}`;
       this.refs['objective-count'].textContent = `${state.city.discovered.length} / 06 DISTRICTS`;
       this.refs['objective-count'].classList.remove('urgent');
     } else this.refs['objective-count'].classList.remove('urgent');
@@ -842,6 +937,12 @@ export class GameUI {
       this.refs['objective-id'].textContent = 'ON THE STREET';
       this.refs['objective-count'].textContent = objective.label;
       this.refs['objective-count'].classList.remove('urgent', 'stroke-ready');
+    } else if (objective.partner) {
+      this.refs['objective-id'].textContent = 'RIDE TOGETHER';
+      if (objective.partner === 'rescue') this.refs['objective-detail'].textContent = objective.detail.replace('USE', this.partner.interactionLabel);
+      this.refs['objective-count'].textContent = objective.partner === 'rescue' ? 'HELP UP' : objective.partner === 'meet' ? 'MEET UP' : 'REGROUP';
+      this.refs['objective-count'].classList.toggle('urgent', objective.partner === 'rescue');
+      this.refs['objective-count'].classList.remove('stroke-ready');
     } else if (nextStory && showingStory) {
       this.refs['objective-id'].textContent = nextStory.toUpperCase()+' / '+PEOPLE_JOBS[nextStory].title.toUpperCase();
       this.refs['objective-count'].textContent = state.story.stage.endsWith('_offer')?'STORY LEAD':Math.round(objective.progress*100)+'%';
@@ -998,8 +1099,12 @@ export class GameUI {
       : vehicle.id === 'm02-freight' && !state.campaign.m02Complete ? state.campaign.partnerRescued ? 'LOU ABOARD' : state.campaign.m02Choice === 'partner' ? 'SEAT CLEARED FOR LOU' : 'FREIGHT / BONUS LOAD'
         : state.peds.some(ped => ped.role === 'worker' && ped.vehicleId === vehicle.id && ped.mode === 'riding') ? 'KIAN ABOARD' : roadCondition : state.foot.cover ? state.foot.cover.exposure > .12 ? 'COVER / EXPOSED' : 'IN COVER' : state.foot.sneaking ? 'MOVING QUIETLY' : state.foot.dodgeTimer > 0 ? 'DODGING' : state.player.sprinting ? 'ON FOOT / SPRINTING' : 'ON FOOT';
     const prompt = interactionPrompt(state, WORLD);
+    const lines = state.partner?.lead ? PARTNER_PROMPTS[state.partner.lead] : undefined;
+    const partnerCue = !lines ? undefined : prompt === lines.meet ? 'ride-meet' : prompt === lines.rescue ? 'ride-rescue' : undefined;
+    this.refs['interaction-partner-mark'].hidden = !partnerCue;
+    if (partnerCue) setSign(this.refs['interaction-partner-mark'], partnerCue);
     this.refs.interaction.hidden = !prompt || this.screen !== 'game'; this.refs['interaction-text'].textContent = prompt&&(state.regional?.finale&&finalePrompt(state)?this.endingDepartureLine(state)??prompt:prompt);
-    this.refs['interaction-key'].textContent = interactionKey;
+    this.refs['interaction-key'].textContent = partnerCue ? this.partner.interactionLabel : interactionKey;
     this.refs['driving-hint'].hidden = !flight && !onWater && state.time > 45 || !!this.currentLine;
     if (holiday) {
       this.refs['vehicle-status'].textContent = state.player.sprinting ? 'ISLAND / RUNNING' : 'ISLAND / ON FOOT';
@@ -1033,7 +1138,8 @@ export class GameUI {
       const at = project(partner.x, partner.z, 3.3), tag = this.refs['yard-partner'];
       tag.hidden = !at.visible || !!yard.outcome || this.screen !== 'game';
       tag.dataset.lead = partner === yard.truck ? 'mara' : 'kian';
-      tag.textContent = partner === yard.truck ? (partner.speed > .2 ? 'MARA · ROLLING' : 'MARA · HOLDING')
+      setSign(this.refs['yard-partner-mark'], partner === yard.truck ? 'yard-load' : 'fork-up');
+      this.refs['yard-partner-label'].textContent = partner === yard.truck ? (partner.speed > .2 ? 'MARA · ROLLING' : 'MARA · HOLDING')
         : (yard.order ? 'KIAN · ON THE LIFT' : 'KIAN · READY');
       tag.style.transform = 'translate(' + at.x + 'px,' + (at.y - 4) + 'px) translate(-50%, -100%)';
       this.refs['district'].textContent = this.refs['map-district'].textContent = 'CROWN SERVICE YARD';
@@ -1182,7 +1288,9 @@ export class GameUI {
   }
 
   private updateJournal(state: GameState): void {
-    this.partner.update(state, this.screen, this.promptMode.startsWith('true:') ? 'Y' : keyLabel(this.settings.bindings.interact), this.promptMode.startsWith('true:') ? 'X' : keyLabel(this.settings.bindings.command));
+    this.rivals.update(state, this.screen);
+    this.openFile.update(state, this.screen);
+    this.partner.update(state, this.screen, this.promptMode.startsWith('true:') ? 'Y' : keyLabel(this.settings.bindings.interact), this.promptMode.startsWith('true:') ? 'X' : keyLabel(this.settings.bindings.command), this.promptMode.startsWith('true:'));
     this.rare.update(state,this.screen);
     this.rampage.update(state, this.screen, this.promptMode.startsWith('true:') ? 'Y' : keyLabel(this.settings.bindings.interact), this.refs['arsenal-menu'].hidden);
     this.racing.update(state, this.screen, this.promptMode.startsWith('true:') ? 'Y' : keyLabel(this.settings.bindings.interact), this.refs['arsenal-menu'].hidden && !this.refs.hud.classList.contains('has-rampage-view'));
@@ -1193,6 +1301,7 @@ export class GameUI {
       this.refs['pause-objective'].textContent = objective.title;
       this.refs['pause-detail'].textContent = objective.detail;
       this.refs['pause-district'].textContent = 'CROWN SERVICE YARD';
+      this.refs['pause-art'].classList.remove('partner-shot');
       (this.refs['pause-art'] as HTMLImageElement).src = interfaceArt('display/breakwater.webp');
       return;
     }
@@ -1202,15 +1311,19 @@ export class GameUI {
     this.refs['home-route'].hidden = state.safehouse.stage !== 'home' || !!state.safehouse.inside || !betweenJobs(state);
     this.refs['home-route'].textContent = state.trackHome ? 'Clear route home' : 'Route home';
     const objective = objectiveFor(state, WORLD);
-    const art = state.safehouse.inside ? 'menus/cabinet' : state.mission.stage === 'offer' ? 'payphone' : 'ledger';
+    const partnerBrief = !!objective.partner && !this.helipadWaypoint;
+    const chapterBrief = !!objective.chapter && !this.helipadWaypoint;
+    const art = state.yard && !this.helipadWaypoint ? 'menus/yard-docket' : chapterBrief ? 'menus/encounter-journal' : partnerBrief ? 'menus/ride-together' : state.safehouse.inside ? 'menus/cabinet' : state.mission.stage === 'offer' ? 'payphone' : 'ledger';
     const missionArt = this.refs['pause-art'] as HTMLImageElement;
+    missionArt.classList.toggle('partner-shot', partnerBrief);
+    missionArt.classList.toggle('chapter-shot', chapterBrief);
     const source = interfaceArt('display/' + art + '.webp');
     if (missionArt.getAttribute('src') !== source) missionArt.setAttribute('src', source);
     const routePad = this.helipadWaypoint;
     this.refs['pause-objective'].textContent = routePad?.name ?? objective.title;
     this.refs['journal-title'].textContent = routePad?.name ?? objective.title;
     const interactionKey = this.promptMode.startsWith('true:') ? 'Y' : keyLabel(this.settings.bindings.interact);
-    const journal = objective.detail.replace(/(\bpress\s+)E\b/gi, `$1${interactionKey}`);
+    const journal = objective.partner === 'rescue' ? objective.detail.replace('USE', this.partner.interactionLabel) : objective.detail.replace(/(\bpress\s+)E\b/gi, `$1${interactionKey}`);
     this.refs['journal-text'].textContent = routePad ? `${routePad.description} ${HELIPAD_STATUS_LABEL[helipadStatus(routePad, state.vehicles)]}.` : journal;
     this.refs['pause-detail'].textContent = this.refs['journal-text'].textContent;
     this.refs['pause-district'].textContent = this.refs.district.textContent;
@@ -1262,5 +1375,18 @@ export class GameUI {
       li.append(document.createTextNode(entry.text), status); return li;
     }));
   }
-  dispose(): void { this.partner.dispose(); this.atlas.dispose(); this.locker.dispose(); this.weaponStore.dispose(); this.clothing.dispose(); this.workshop.dispose(); this.classifieds.dispose(); this.restaurants.dispose(); this.rare.dispose(); this.racing.dispose(); this.rampage.dispose(); this.containment.dispose(); this.policeIdentification.dispose(); this.policeHunt.dispose(); this.emergency.dispose(); this.trafficLaw.dispose(); this.industrial.dispose(); this.rail.dispose(); this.businesses.dispose(); this.abort.abort(); }
+  /** The ground around the player, drawn when the pause screen opens and whenever its box changes. */
+  private drawPauseMap(): void {
+    const state = this.lastState, map = this.refs['pause-map'] as HTMLCanvasElement;
+    if (!state) return;
+    this.pauseMapArt = signArtEpoch();
+    if (state.yard) { if (fitCanvasToBox(map)) drawYardMap(map, state.yard); }
+    else {
+      const caption = map.nextElementSibling as HTMLElement | null;
+      drawStillMap(map, state, this.cachedRoute, this.workshopWaypoint ? 'personal-workshop' : this.storeWaypoint?.id ?? this.helipadWaypoint?.id,
+        caption ? { x: caption.offsetLeft, y: caption.offsetTop, w: caption.offsetWidth, h: caption.offsetHeight } : undefined);
+    }
+  }
+
+  dispose(): void { this.pauseMapBox.disconnect(); this.rivals.dispose(); this.openFile.dispose(); this.partner.dispose(); this.atlas.dispose(); this.locker.dispose(); this.weaponStore.dispose(); this.clothing.dispose(); this.workshop.dispose(); this.classifieds.dispose(); this.restaurants.dispose(); this.rare.dispose(); this.racing.dispose(); this.rampage.dispose(); this.containment.dispose(); this.policeIdentification.dispose(); this.policeHunt.dispose(); this.emergency.dispose(); this.trafficLaw.dispose(); this.industrial.dispose(); this.rail.dispose(); this.businesses.dispose(); this.abort.abort(); }
 }

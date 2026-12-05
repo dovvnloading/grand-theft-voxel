@@ -49,8 +49,19 @@ export function commitInventory(s: GameState): void {
   s.checkpoint.loadout = snapshotLoadout(s.arsenal);
   s.arsenal.inventoryRevision++;
 }
+/** Puts the catalog weapon away the way a catalog swap does, cancelling its reload and burst. */
+function holsterCatalog(s: GameState): void {
+  const combat = s.combat;
+  if (combat.equipped === 'unarmed') return;
+  combat.equipped = 'unarmed'; combat.reloadTimer = 0; combat.reloadWeapon = null; combat.muzzleTimer = 0;
+  combat.actionTimer = 0; combat.burstRemaining = 0; combat.burstWeapon = null;
+  combat.bloom = 0; combat.aimBlend = 0; clearWeaponLock(combat.lock);
+}
+/** Draws a street weapon, or holsters the street side with 'unarmed'. Both arsenals share one
+ * trigger, so every street draw (pickup, locker or key) puts the catalog weapon away first. */
 export function equipWeapon(s: GameState, id: Equipment): boolean {
   if (id !== 'unarmed' && (!s.arsenal.owned.includes(id) || s.safehouse.stowed.includes(id))) return false;
+  if (id !== 'unarmed') holsterCatalog(s);
   if (id === s.arsenal.equipped) return true;
   s.arsenal.equipped = id;
   s.arsenal.reloadLeft = 0;

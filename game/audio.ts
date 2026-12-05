@@ -58,6 +58,13 @@ const RECORDED: Partial<Record<AudioCue, CityFoley>> = {
 };
 /** How far a positioned recording carries, in metres. */
 const REACH: Partial<Record<AudioCue, number>> = { wreck: 90, 'suppressed-shot': 35, 'bullet-hit': 40 };
+const CIVIC_FOLEY: Partial<Record<string, { cue: CityFoley; reach: number }>> = {
+  civic_bin_lift: { cue: 'civic-bin-lift', reach: 20 }, civic_bin_load: { cue: 'civic-bin-load', reach: 30 },
+  civic_compact: { cue: 'civic-compact', reach: 34 }, civic_tools: { cue: 'civic-tools', reach: 24 },
+  civic_power_test: { cue: 'civic-power-test', reach: 16 }, civic_power_restored: { cue: 'civic-power-restored', reach: 20 },
+  civic_papers: { cue: 'civic-papers', reach: 13 }, civic_door: { cue: 'civic-door', reach: 28 },
+  civic_stop_chirp: { cue: 'civic-stop-chirp', reach: 80 },
+};
 
 export interface AudioCueOptions { weapon?: WeaponId; strength?: number }
 export const AUDIO_TRANSIENT_LIMIT = 72;
@@ -571,7 +578,7 @@ export class AudioEngine {
       speed: roadVehicle ? speed : 0, throttle: roadVehicle ? throttle : 0, handbrake: roadVehicle && frame.handbrake, braking: roadVehicle ? frame.braking : 0, puddle: roadVehicle ? frame.puddle : 0, horn: roadVehicle && frame.horn, rain: frame.rain ?? .62, wind: frame.wind ?? .46, wet: frame.wet ?? .9, snowCover: frame.snowCover,
       storm: frame.storm, blizzard: frame.blizzard, gust: frame.gust,
       pursuit: frame.pursuit, patrol: frame.patrol, traffic: frame.traffic ?? [], station: frame.station, radioOn: !!frame.radioOn, speaking,
-      flame: this.flame, spray: this.spray ?? frame.serviceSpray, panic: frame.panic, musician: frame.musician,
+      flame: this.flame, spray: this.spray, serviceSpray: frame.serviceSpray, panic: frame.panic, musician: frame.musician,
       crowd: frame.crowd, sidewalk: frame.sidewalk, dialogueBusy: frame.dialogueBusy || this.racing.busy,
       authoritativeWildlife: frame.animals !== undefined,
     }, dt);
@@ -683,6 +690,14 @@ export class AudioEngine {
     for (const offset of [0, .31]) {
       for (const frequency of [440, 480]) this.tone(frequency, ctx.currentTime + offset, .22, level, 'triangle', this.effects);
     }
+  }
+
+  /** Municipal work uses the existing recordings, without UI pings or invented dialogue. */
+  civicEvent(event: GameEvent): void {
+    const entry = CIVIC_FOLEY[event.key];
+    if (!entry || event.x === undefined || event.z === undefined || !this.context || this.context.state !== 'running'
+      || !this.enabled || this.paused || this.indoor || this.disposed) return;
+    this.city?.play(entry.cue, 0, { x: event.x, z: event.z }, entry.reach);
   }
 
   /** One report per authoritative attack; scatter pellets never multiply the audio. */

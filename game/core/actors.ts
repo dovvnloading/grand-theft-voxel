@@ -432,7 +432,8 @@ export function stepActors(s: GameState, dt: number, world: WorldDefinition, emi
       if (actor.role === 'guard') updateGuard(actor, s, dt, world, emit);
       else if (actor.role === 'worker') updateWorker(actor, s, dt, world, emit);
     }
-    if (!s.player.vehicleId && actor.mode !== 'riding' && actor.mode !== 'downed') {
+    if (!s.player.vehicleId && actor.mode !== 'riding' && actor.mode !== 'downed'
+      && actor.id !== s.noScript?.active?.hostage?.actorId) {
       const gap = distance(s.player, actor);
       if (gap < 1.05) {
         const dx = gap > .01 ? (s.player.x - actor.x) / gap : Math.cos(actor.heading);

@@ -271,7 +271,7 @@ export class ClassifiedsView {
   private findings(listing: ClassifiedListing): string {
     const notes = INSPECTION_POINTS.filter(point => discovered(listing, point)).map(point => [point, inspectionNotes(listing, point)] as const);
     if (!notes.length) return '<p class="register-muted">You haven’t seen the car yet. Everything above is the seller’s word.</p>';
-    return `<dl class="register-findings">${notes.map(([point, list]) => `<div><dt>${escape(INSPECTION_LABEL[point])}</dt>${list.map((note: InspectionNote) => `<dd data-tone="${note.tone}">${escape(note.text)}</dd>`).join('')}</div>`).join('')}</dl>`;
+    return `<dl class="register-findings">${notes.map(([point, list]) => `<div><dt>${escape(INSPECTION_LABEL[point])}</dt>${list.map((note: InspectionNote) => `<dd data-tone="${note.tone}">${note.tone === 'lie' ? sign('case-disputed') : ''}${escape(note.text)}</dd>`).join('')}</div>`).join('')}</dl>`;
   }
   private guide(listing: ClassifiedListing, value: Valuation): string {
     const word = dealWord(listing.asking, value.value);
@@ -325,7 +325,7 @@ export class ClassifiedsView {
       const control = point === 'papers' && !done ? `<button type="button" data-action="classifieds-papers" data-value="${listing.id}">Read the papers</button>`
         : point === 'drive' && !done ? `<button type="button" data-action="classifieds-drive" data-value="${listing.id}">${sign('car')}<span>Take it for a drive</span></button>`
           : `<small>${done ? 'Checked' : escape(POINT_HINT[point])}</small>`;
-      return `<li data-done="${done}"><span class="register-check" aria-hidden="true"></span><span>${escape(cap(INSPECTION_LABEL[point].replace(/^the /, '').replace(/^a /, '')))}</span>${control}</li>`;
+      return `<li data-done="${done}"><span class="register-check" aria-hidden="true">${done ? sign('case-verified') : ''}</span><span>${escape(cap(INSPECTION_LABEL[point].replace(/^the /, '').replace(/^a /, '')))}</span>${control}</li>`;
     }).join('');
     const caught = caughtLies(listing).filter(lie => !listing.confronted.includes(lie));
     const confront = seller.kind === 'hustler' && caught.length ? `<section class="register-confront"><h4>Put it to ${escape(seller.short)}</h4>${caught.map(lie => `<button type="button" data-action="classifieds-confront" data-value="${lie}">“${escape(LIE_NAMES[lie])}.”</button>`).join('')}</section>` : '';

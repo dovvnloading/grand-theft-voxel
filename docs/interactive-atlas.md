@@ -19,19 +19,23 @@ At a distant zoom, nearby markers gather into numbered groups. Select a group to
 The mainland atlas is drawn as a surveyed map sheet rather than a street diagram. It is built from the same world definitions the game uses, so what it shows is where things are.
 
 - **Sea and shore.** Open water, three shelf bands that deepen away from land, a drawn coastline, the tidal channel, pools and field drains, marked boat lanes and the limit of navigation.
-- **Land use.** Each city district carries its own ground tone. Parks, the county's field patchwork, woodland, beach, piers, decks and aprons are separate inks.
-- **Roads.** Through roads are brightest, streets are quieter and unpaved tracks are drawn as tracks. Bridges carry their own casing. At a distant zoom, side streets thin so the through roads read first; at a close zoom, centre lines appear.
+- **Land use.** Each city district carries its own ground tone. Parks, Crown Hill's garden blocks, the county's field patchwork, woodland, beach, piers, decks and aprons are separate inks. At closer scales, diagonal furrows identify farm fields and stippling identifies woods.
+- **Roads.** Through roads are brightest, streets are quieter and unpaved tracks are drawn as tracks. Bridges carry their own casing. At a distant zoom, side streets thin so the through roads read first. Closer in, the city's pavements, the service lanes inside each block and the garden paths appear, then centre lines that stop short of every junction, then the zebra crossings on each approach.
 - **Rail.** The BAYLINK loop with its stations, and the freight line with ties.
 - **Buildings.** Footprints are tinted by use, and signed premises are lighter than anonymous ones. Yards, fences and street trees appear as you zoom in.
-- **Lettering.** Region, district, water, hamlet, station, road and premises names arrive with zoom and give way to each other instead of overprinting. City streets have no authored names, so only county and regional roads are lettered.
+- **Lettering.** Region, district, water, hamlet, station, road and premises names arrive with zoom and give way to each other instead of overprinting. A name also keeps clear of the symbols above the sheet: place markers, the route and your position. An area name moves to a free seat inside its own area and holds that ground while the sheet is dragged; a name that cannot be read whole is left out. Premises names sit inside their own footprint. City streets have no authored names, so only county and regional roads are lettered.
 
-**Key** in the map tools opens the map key: every line and area ink on the sheet, followed by the place categories.
+Open **Key** on the tool rail to identify the terrain and navigation marks on the current sheet. The mainland, Saltwind Cay and Far Shore each have a local key. A numbered paper circle groups nearby destinations. A crimson ring and paper nameplate mark the selected place.
 
 Letters across the top and numbers down the side divide the sheet into 200 m squares. The caption names the district or water under the cursor, or under the centre of the map without one, with its square, such as `Breakwater · B15`. A selected place's card gives its square too.
 
-The sheet shows only geography the campaign has opened. Bellwether County and each later region appear when they open, as before. Saltwind Cay uses the same sea, shelf and sand inks on its own sheet.
+The sheet shows only geography the campaign has opened. Bellwether County and each later region appear when they open, as before. Saltwind Cay uses the same sea, shelf and sand inks on its own sheet. The Far Shore is surveyed from the island's own plan: its street, lanes, paths and quay, the houses, the Crossing House and the Radio Repairs stall.
 
-The gameplay minimap and the pause menu's map are corners of the same sheet, centred on you. They are too small to carry names or sheet squares, so they show the ground, roads, rail and buildings only.
+The gameplay minimap is a corner of the same sheet, centred on you. It is too small to carry names or sheet squares, so it shows the ground, roads, rail and buildings only.
+
+The pause menu's map is a still of the sheet around you. It is drawn at the size of its panel and the display's pixel density, at one scale whatever else the pause menu is showing, and it is redrawn when the panel changes size. It carries district, water and station names, set last so that they stay clear of the markers, the route, your position and the district caption. On a wide screen the map fills the visible panel under the objective, and a long command column scrolls on its own beside it.
+
+The atlas, the pause map and the minimap draw the same symbols and one route line. Saltwind Cay and the Far Shore use the same painters on all three.
 
 ## Controls
 
@@ -123,7 +127,7 @@ Opening, searching, filtering, favoriting or hovering over the atlas does not ad
 - County and regional places follow campaign access. The atlas neither opens their gates nor lists future territory as available.
 - Public landmarks and services remain public knowledge, while their actual service availability can change with the world.
 
-Saltwind and the Far Shore retain their own scene maps and location sets. A journey between them and the mainland still uses the game's existing travel or story transitions.
+Saltwind and the Far Shore keep their own sheets and location sets. A journey between them and the mainland still uses the game's existing travel or story transitions.
 
 ## Implementation boundaries
 
@@ -136,14 +140,14 @@ This edition creates an initial, static world state. It does not read a campaign
 | File | Responsibility |
 | --- | --- |
 | `game/atlas-catalog.ts` | Pure, current-state destination catalog assembled from existing content and discovery records. |
-| `game/atlas-map.ts` | Scene domains, accessible map extents, coordinate transforms, zoom constraints and shared map drawing helpers. |
-| `game/atlas-cartography.ts` | The mainland survey sheet: sea, land use, road hierarchy, rail, building footprints, lettering, sheet squares, the map key's entries and place names for the caption. Painted once per view into a cached canvas and released when the atlas closes. |
+| `game/atlas-map.ts` | Scene domains, accessible map extents, coordinate transforms, zoom constraints, shared map drawing helpers and the Saltwind Cay sheet. |
+| `game/atlas-cartography.ts` | The mainland survey sheet and the Far Shore sheet: sea, land use, road hierarchy, rail, building footprints, lettering that seats names clear of symbols, sheet squares, the map key's entries and place names for the caption. The atlas sheet is painted once per view into a cached canvas and released when the atlas closes. |
 | `game/atlas-routing.ts` | Personal route previews, current-scene position, domain eligibility, route validation and road/water/walking transfers. |
 | `game/navigation-guidance.ts` | Pure route projection, remaining distance, turn lookahead, arrival and unavailable/off-route cues. |
 | `game/atlas-preferences.ts` | Small, bounded notebook format independent of campaign persistence. |
 | `game/ui-atlas.ts` · `game/atlas.css` | Destination finder, map interaction, selection cards, notebook controls and navigation slip. |
 | `game/entry.ts` · `game/atlas-viewer.ts` | Explicit visitor entry and static world browsing without creating the game engine. |
-| `game/ui-map.ts` | All live overlays for the atlas, the minimap and the pause map, painted over the survey sheet. |
+| `game/ui-map.ts` | All live overlays for the atlas, the minimap and the pause map, painted over the survey sheet, and the pause map's framing. |
 | `game/ui.ts` · `game/main.ts` · `game/input.ts` | Existing dialog, input and route selection integration. |
 
 Existing mission routing and simulation pathfinders remain the authority for their own gameplay. The new modules consume them for personal previews without changing their policies. Static route and shoreline work is cached or bounded; catalog updates and route recalculation are throttled rather than performed for every rendered frame. These choices are implementation limits, not a claim of measured performance on every device.
@@ -195,3 +199,32 @@ Performed on a local development build based on `main` at `ba69001`, in the desk
 | Other territory | Nine minimap-sized corners were painted in the same browser with all territory opened: city streets, open bay, county road and woodland, Charter City, the Saltmere boardwalk, Northbank, Upper Bellwether fields and the County 8 bridge. Not reached by playing. |
 | Paint cost | 0.3 to 0.5 ms for one minimap paint on the development machine, measured over 60 paints at each of six positions. The minimap paints about eight times a second. |
 | Saltwind Cay and Far Shore minimaps | Not opened. The island minimap now shares the island atlas's ground painter; the Far Shore map changed only its sea colour. |
+
+### Map quality pass
+
+Performed on a local development build of the quality pass, merged with `main` at `5f74648`, in the desktop app's browser. The window was 1440 × 900 unless a row says otherwise.
+
+Defects found and corrected:
+
+- The pause map was a fixed 600 × 250 picture stretched about three times into its panel, so it was soft beside the atlas. Its scale also changed with the height of the command column, which grows with industrial work, Rampage, racing and other panels, and the panel ran below the visible pause screen with its caption out of sight. It was painted once, sometimes before the sign art had loaded.
+- Names on the pause map were cut by the frame and overprinted by markers.
+- BAYLINK was drawn twice on the minimap and the pause map, an older grey track over the sheet's line.
+- The Far Shore was a grey slab with lettered plates, and the atlas showed two position arrows there. The Saltwind Cay minimap used numerals sized in raw pixels.
+- Atlas clusters regrouped while the sheet was dragged, and district names sat partly under them.
+- Premises names in pale ink ran outside their footprints.
+- County and region centre lines ran straight through junctions, unlike the city's.
+- The companion label, the East Receiving label, story prop labels and the Flat 4 label were sized in raw pixels and had no plate. Two symbols drawn in a shifted frame were not counted when names were set.
+
+| Validation | Observed result |
+| --- | --- |
+| Existing TypeScript check | Passed locally (`npx tsc --noEmit`). |
+| Pause map | Continued a local game with the 3D renderer running. The map's pixels matched its panel at 1440 × 900 (480 × 508), 1024 × 768 (480 × 393), 1280 × 600 (475 × 208, where the whole pause screen scrolls) and 420 × 860 at twice the pixel density (392 × 105 drawn at 784 × 210). In each, the player was at the middle of the visible map, the caption was visible and names were clear of symbols. The command column was scrolled to its end with the map in place. |
+| Atlas | Reviewed from the whole city down to about 6 px per metre: pavements, block lanes, garden blocks and paths, centre lines stopping at junctions, zebra crossings, premises names inside footprints, district names clear of clusters, and Gardens in the map key. Reopened after the merge with `main`. |
+| Minimap | Reviewed in play. BAYLINK is drawn once. |
+| Later territory | Painted in the same browser with all territory opened, not by playing to those chapters. All six territory names were seated on one overview. Bellwether County, Charter City and Northbank were reviewed closer: district, hamlet, farm, water and road names were seated, and centre lines stopped at junctions. Upper Bellwether and Saltmere Reach were seen on the overview only. |
+| Far Shore and Saltwind Cay | Painted in the same browser as atlas, pause still and minimap with stand-in positions. Not reached by playing. |
+| Paint cost | In the opening city, 0.5 to 1.3 ms for the atlas sheet at 1078 × 660 with 150 symbol boxes to avoid, across six zooms, and 0.1 to 0.2 ms for one minimap paint. With all territory opened, single paints of an 800 × 500 sheet took 3.5 to 14 ms, and 23 ms for the first paint of a page, which builds the road tables. Measured on the development machine. |
+| Service yard pause map | Not opened. The yard plan scales itself to the canvas it is given; this was read in the source, not seen. |
+| Companion, East Receiving, story prop and Flat 4 labels | Not seen. This save has no companion out, is past the East Receiving choice and has no story prop on the map. The plate follows the one the race label already used. |
+| Physical displays | No physical high-density display, touch device or controller. Pixel density 2 was emulated at 420 × 860 only. |
+| Console and graphics context | No console errors on the final build and no graphics context loss. |

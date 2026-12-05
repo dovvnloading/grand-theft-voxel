@@ -1,7 +1,7 @@
-import { sign } from './ui-art';
+import { setSign, sign } from './ui-art';
 import type { GameState } from './core/types';
 import { trafficApproach } from './core/traffic-controls';
-import { trafficSignal, trafficSpeedLimitKph } from './traffic-controls';
+import { trafficSignal, trafficSignalOutage, trafficSpeedLimitKph } from './traffic-controls';
 import { playableWorld } from './bellwether';
 import { WORLD } from './world';
 import './traffic-law.css';
@@ -33,6 +33,8 @@ export class TrafficLawUI {
   private readonly timerBar: HTMLElement;
   private readonly limit: HTMLElement;
   private readonly control: HTMLElement;
+  private readonly signalMark: HTMLElement;
+  private readonly payLabel: HTMLElement;
   private readonly distance: HTMLElement;
   private announcementKey = '';
   private citationKey = '';
@@ -45,7 +47,7 @@ export class TrafficLawUI {
     this.card.innerHTML = `<header><span class="traffic-stop-badge" aria-hidden="true">${sign('citation')}</span><div><span class="traffic-stop-eyebrow">TRAFFIC DIVISION</span><strong class="traffic-stop-title"></strong></div><span class="traffic-stop-phase"></span></header>
       <p class="traffic-stop-instruction"></p><ul class="traffic-stop-violations"></ul>
       <div class="traffic-stop-total"><span>CITATION TOTAL<strong></strong></span><span>YOUR CASH<strong></strong></span></div>
-      <div class="traffic-stop-actions"><button type="button" data-action="traffic_pay"></button><button type="button" data-action="traffic_refuse">Refuse fine</button><button type="button" data-action="traffic_surrender">Surrender</button></div>
+      <div class="traffic-stop-actions"><button type="button" data-action="traffic_pay">${sign('cash')}<span></span></button><button type="button" data-action="traffic_refuse">${sign('close')} Refuse fine</button><button type="button" data-action="traffic_surrender">${sign('incident-surrender')} Surrender</button></div>
       <p class="traffic-stop-help"></p><div class="traffic-stop-timer" role="meter" aria-label="Time to pull over" aria-valuemin="0" aria-valuemax="100"><i></i></div>`;
     this.title = this.card.querySelector('.traffic-stop-title')!;
     this.phase = this.card.querySelector('.traffic-stop-phase')!;
@@ -55,14 +57,16 @@ export class TrafficLawUI {
     this.balance = this.card.querySelector('.traffic-stop-total > span:last-child > strong')!;
     this.actions = this.card.querySelector('.traffic-stop-actions')!;
     this.pay = this.card.querySelector('[data-action="traffic_pay"]')!;
+    this.payLabel = this.pay.querySelector('span:last-child')!;
     this.refuse = this.card.querySelector('[data-action="traffic_refuse"]')!;
     this.surrender = this.card.querySelector('[data-action="traffic_surrender"]')!;
     this.help = this.card.querySelector('.traffic-stop-help')!;
     this.timer = this.card.querySelector('.traffic-stop-timer')!;
     this.timerBar = this.timer.querySelector('i')!;
     this.road.className = 'traffic-road-status'; this.road.hidden = true;
-    this.road.innerHTML = `<span class="traffic-speed-sign" title="Posted speed limit in kilometres per hour"><small>LIMIT</small><b></b></span><span class="traffic-control-readout"><strong></strong><small></small></span>`;
+    this.road.innerHTML = `<span class="traffic-speed-sign" title="Posted speed limit in kilometres per hour"><small>LIMIT</small><b></b></span><span class="traffic-signal-mark" aria-hidden="true" hidden></span><span class="traffic-control-readout"><strong></strong><small></small></span>`;
     this.limit = this.road.querySelector('.traffic-speed-sign b')!;
+    this.signalMark = this.road.querySelector('.traffic-signal-mark')!;
     this.control = this.road.querySelector('.traffic-control-readout strong')!;
     this.distance = this.road.querySelector('.traffic-control-readout small')!;
     root.querySelector('.speed-row')!.insertAdjacentElement('afterend', this.road);
@@ -94,12 +98,17 @@ export class TrafficLawUI {
     this.road.hidden = !playing || !car || speedLimit === undefined;
     if (!this.road.hidden && car && speedLimit !== undefined) {
       const next = trafficApproach(car, world, 75);
-      const signal = next?.approach.junction.kind === 'signal'
+      const outage = next && trafficSignalOutage(state, next.approach.junction.id);
+      const signal = outage === 'testing' ? 'red' : outage === 'failed' ? 'stop' : next?.approach.junction.kind === 'signal'
         ? trafficSignal(next.approach.junction, next.approach.axis, state.time) : next ? 'stop' : 'road';
       this.road.dataset.control = signal;
+      this.signalMark.hidden = signal === 'road';
+      if (signal !== 'road') setSign(this.signalMark, signal === 'stop' ? 'stop-junction'
+        : signal === 'red' ? 'signal-stop' : signal === 'amber' ? 'signal-wait' : 'signal-go');
       this.road.classList.toggle('over-limit', Math.abs(car.speed) * 3.6 > speedLimit + 1);
       setText(this.limit, String(speedLimit));
-      setText(this.control, signal === 'red' ? 'RED LIGHT' : signal === 'amber' ? 'AMBER LIGHT'
+      setText(this.control, outage ? outage === 'testing' ? 'SIGNAL TEST · RED LIGHT' : 'SIGNAL OUT · ALL-WAY STOP'
+        : signal === 'red' ? 'RED LIGHT' : signal === 'amber' ? 'AMBER LIGHT'
         : signal === 'green' ? 'GREEN LIGHT' : signal === 'stop' ? 'ALL-WAY STOP' : 'KEEP RIGHT');
       setText(this.distance, next ? `${Math.max(0, Math.ceil(next.distance))} M TO STOP LINE` : 'KM/H · POSTED LIMIT');
       this.road.setAttribute('aria-label', `Speed limit ${speedLimit} kilometres per hour. ${this.control.textContent}. ${this.distance.textContent}.`);
@@ -129,7 +138,7 @@ export class TrafficLawUI {
     this.balance.classList.toggle('insufficient', !canPay);
     this.actions.hidden = !citation && !custody;
     this.pay.hidden = !citation; this.refuse.hidden = !citation; this.surrender.hidden = !custody;
-    setText(this.pay, canPay ? `Pay ${money(stop.fine)}` : 'Cannot pay · accept custody');
+    setText(this.payLabel, canPay ? `Pay ${money(stop.fine)}` : 'Cannot pay · accept custody');
     setText(this.help, custody ? `${interactKey} · Surrender. Remain still to accept arrest. Arrest restores your checkpoint.`
       : citation ? `${interactKey} · ${canPay ? 'Pay fine' : 'Cannot pay'}   ${refuseKey} · Refuse fine`
       : contact ? 'A traffic citation can be settled without arrest.' : 'Ignoring the stop can lead to pursuit.');

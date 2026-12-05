@@ -1,6 +1,11 @@
 import type { GameState, Vec2 } from './core/types';
 import { partnerView } from './core/partner';
-import type { Sign } from './ui-art';
+import { openFileMapMarkers } from './core/open-file';
+import { RIVAL_EXPOSE, RIVAL_FENCE, RIVAL_LIMITS, rivalMeeting } from './rival-content';
+import { investigationMarkerSigns, type Sign } from './ui-art';
+import { clothierEmblems } from './clothing-sign';
+import { venueEmblem } from './venue-sign';
+import { islandStopSigns } from './atlas-map';
 import { activePosition, objectiveFor } from './core/simulation';
 import { CITY_DISTRICTS, CITY_LANDMARKS, districtAt } from './city-content';
 import { CITY_FINDS, CITY_SERVICES, cityContactPoint, contractsForStage } from './city-activities';
@@ -24,7 +29,10 @@ import { STREET_RACES } from './street-racing-content';
 import { nightAvailable } from './core/night-director';
 import { nightView } from './core/night-work';
 import { RARE_EVENTS } from './rare-events';
-import { rareAnchor, rareEligible, rareView } from './core/rare-events';
+import { encounterSign } from './chapter-sign';
+import { isAmbition } from './ambitions';
+import { ambitionContentNote, ambitionDue } from './core/ambitions';
+import { rareAnchor, rareAvailable, rareEligible, rareView } from './core/rare-events';
 import { activeProtagonist } from './protagonists';
 import { industrialOffers } from './core/industrial';
 import { INDUSTRIAL_SITES } from './industrial-world';
@@ -88,7 +96,7 @@ export function atlasPlaces(state: GameState, rememberedPlaces: readonly string[
     for (const attraction of ISLAND_ATTRACTIONS) add({ id: `island:${attraction.id}`, name: attraction.name,
       category: attraction.kind === 'return' ? 'travel' : attraction.kind === 'postcard' ? 'activities' : 'services',
       position: attraction, district: ISLAND_NAME, description: attraction.prompt,
-      icon: attraction.kind === 'return' ? 'ferry' : attraction.kind === 'rest' ? 'home' : attraction.kind === 'refresh' ? 'dining' : 'lighthouse',
+      icon: islandStopSigns[attraction.kind],
       status: attraction.postcard && state.lottery.vacation.postcards.includes(attraction.postcard) ? 'POSTCARD COLLECTED' : 'VISITOR STOP' });
     return places;
   }
@@ -113,6 +121,34 @@ export function atlasPlaces(state: GameState, rememberedPlaces: readonly string[
   const currentPosition = activePosition(state);
   const owner = activeProtagonist(state);
 
+  // Case locations contain only known public addresses and acquired sightings.
+  // Inspecting a symbol never spends intelligence or commits a handoff.
+  for (const marker of openFileMapMarkers(state)) add({ id: `open-file:${marker.id}`,
+    name: marker.label, category: 'activities', position: marker.at, icon: investigationMarkerSigns[marker.kind],
+    status: marker.selected ? 'OPEN FILE · SELECTED LEAD' : 'OPEN FILE · KNOWN ADDRESS',
+    description: marker.kind === 'deal'
+      ? 'The investigator’s liaison meets on the Archive steps. Arrive on foot with pursuit clear, then use the contact or open the dossier to review a deal. Trading a crew’s intelligence has a lasting cost; choosing a route commits nothing.'
+      : marker.kind === 'packet'
+        ? 'The field copy is physically here. Reach it on foot and use the shown interaction, then leave and clear the police search.'
+        : 'The evidence transfer’s known position. Follow the unmarked car through real traffic and stay within sight. An unseen vehicle is marked only where you last observed it.' });
+  // Crew addresses require the corresponding earned intelligence lead.
+  const collection = state.rivals?.operation;
+  if (collection && !state.safehouse.inside && !state.venue) {
+    if (collection.phase !== 'carried') add({ id:'rival:collection',
+      name:rivalMeeting(collection.gangId)?.name ?? 'Crew collection', category:'activities',
+      position:collection.meeting, icon:'rival-ledger', district:districtName(collection.district),
+      status:collection.phase === 'marked' ? 'COLLECTION MARKED' : 'LEDGER AT THE MEETING',
+      description:'Your accepted crew operation. Approach from another block, reach the physical ledger on foot, then get clear. Review the operation in Pause → Underworld Rivals.' });
+    else {
+      add({ id:'rival:sell', name:`Ledger buyer · ${RIVAL_FENCE.name}`, category:'activities',
+        position:RIVAL_FENCE.at, icon:'rival-buyer', status:collection.handoff === 'sell' ? 'SELECTED HANDOFF' : 'ALTERNATIVE HANDOFF',
+        description:`${RIVAL_FENCE.place}. Sell the stolen ledger for $${RIVAL_LIMITS.payout.toLocaleString('en-US')}. Choose Route to the buyer in Underworld Rivals, then arrive on foot with pursuit clear. This atlas entry does not sell the ledger.` });
+      add({ id:'rival:expose', name:'Expose the ledger · Community Radio', category:'activities',
+        position:RIVAL_EXPOSE.at, icon:'rival-radio', status:collection.handoff === 'expose' ? 'SELECTED HANDOFF' : 'ALTERNATIVE HANDOFF',
+        description:`${RIVAL_EXPOSE.place}. Expose the accounts to weaken the crew and reduce its street activity for ${RIVAL_LIMITS.suppression / 60} minutes. No cash is paid. Choose Route to the radio in Underworld Rivals, then arrive on foot with pursuit clear.` });
+    }
+  }
+
   add({ id: 'workshop', name: WORKSHOP_LOCATION.name, category: 'services',
     position: vehicle ? WORKSHOP_LOCATION.bay : WORKSHOP_LOCATION.counter, icon: 'bell-auto',
     description: 'Personal vehicle collection, repairs, paint and mechanical setups. Park in the handover bay and visit the signed counter on foot.',
@@ -135,7 +171,7 @@ export function atlasPlaces(state: GameState, rememberedPlaces: readonly string[
   for (const store of CLOTHING_STORES) {
     const reason = holdupServiceReason(state, `clothing:${store.id}`);
     add({ id: `clothing:${store.id}`, name: store.name, category: 'shops', position: store.position,
-      approach: point(store.approach), approachPath: store.approachPath.map(point), district: store.district, icon: 'hanger',
+      approach: point(store.approach), approachPath: store.approachPath.map(point), district: store.district, icon: clothierEmblems[store.id],
       description: `${store.address}. ${store.description}`, status: reason ? 'SERVICE SUSPENDED' : 'CLOTHING & FITTING ROOM',
       available: !reason, ...(reason ? { unavailableReason: reason } : {}) });
   }
@@ -146,7 +182,7 @@ export function atlasPlaces(state: GameState, rememberedPlaces: readonly string[
     const reason = venueEntryReason(state, venue) ?? holdupServiceReason(state, `venue:${venue.id}`);
     const hours = venue.liveHours?.map(hour => `${String(hour).padStart(2, '0')}:00`).join('–');
     add({ id: `venue:${venue.id}`, name: venue.name, category: restaurant ? 'services' : retailer ? 'shops' : 'activities',
-      position, district: districtName(venue.districtId), icon: restaurant ? 'dining' : retailer ? 'ticket' : venue.liveHours ? 'vinyl' : 'door',
+      position, district: districtName(venue.districtId), icon: venueEmblem(venue),
       description: `${venue.address}. ${restaurant ? `${restaurant.specialty}. ${restaurant.menu.length} choices from $${Math.min(...restaurant.menu.map(item => item.price))}.` : venue.description}`,
       status: reason ? 'CLOSED' : restaurant ? 'RESTAURANT · WALK IN' : retailer ? 'LOTTERY & LOCAL SHOP' : hours ? venueIsLive(venue, state.time) ? `LIVE NOW · ${hours}` : `LIVE ${hours} · ROOM OPEN` : 'PUBLIC ROOM · OPEN',
       available: !reason, ...(reason ? { unavailableReason: reason } : {}) });
@@ -212,7 +248,7 @@ export function atlasPlaces(state: GameState, rememberedPlaces: readonly string[
 
   const partner = state.partner?.phase !== 'idle' ? partnerView(state) : null;
   if (partner?.active && partner.target) add({ id: `partner:${partner.lead}`, name: `${partner.name} · Ride Together`,
-    category: 'personal', position: partner.target, icon: 'companion', description: partner.detail,
+    category: 'personal', position: partner.target, icon: partner.health <= 0 ? 'ride-rescue' : 'ride-crew', description: partner.detail,
     status: partner.statusLabel, available: true });
 
   for (const race of STREET_RACES) {
@@ -232,13 +268,19 @@ export function atlasPlaces(state: GameState, rememberedPlaces: readonly string[
   for (const event of RARE_EVENTS) {
     const record = state.rare.records[event.id];
     if (event.owner !== owner || event.region === 'county' && !county || !record?.known) continue;
-    const view = rareView(state, event.id), active = state.rare.active?.id === event.id;
+    const view = rareView(state, event.id), active = state.rare.active?.id === event.id, ambition=isAmbition(event.id);
+    const memory=active?state.rare.active!:record;
     const target = active ? view.targets[0] : undefined;
-    const ready = !record.completed && (record.episode === 0 || record.leftSite && state.rare.eligibleTime >= record.nextAt)
-      && rareEligible(state, event.id);
+    const ready = !record.completed && (ambition ? ambitionDue(state, record) : record.episode === 0 || record.leftSite && state.rare.eligibleTime >= record.nextAt)
+      && rareEligible(state, event.id)&&(!ambition||rareAvailable(state));
+    const note=ambition&&!active&&!record.flags.ambitionPaused?ambitionContentNote(state,event.id):null;
+    const description=ambition&&(active||record.flags.ambitionPaused)?view.phase:(note?note+' ':'')+(record.outcome||event.cue);
     add({ id: `rare:${event.id}`, name: event.title, category: 'activities', position: target ?? rareAnchor(state, event.id),
-      district: event.location, icon: 'companion', description: record.outcome || event.cue,
-      status: active ? `IN PROGRESS · ${view.phase}` : record.completed ? 'PERSONAL MEMORY · CLOSED' : ready ? `KNOWN ENCOUNTER · ${event.contact}` : 'KNOWN ENCOUNTER · RETURN LATER' });
+      district: ambition?(memory.text.where||event.location):event.location, icon: encounterSign(event.id),
+      description:ambition&&record.completed&&record.text.keepsake?description+' '+record.text.keepsake:description,
+      status: ambition?(active?'AMBITIONS · IN PROGRESS':record.completed?'AMBITIONS · REMEMBERED':
+        ready?record.flags.ambitionPaused?'AMBITIONS · RETURN WHEN READY':'AMBITIONS · READY · '+event.contact:'AMBITIONS · RETURN LATER'):
+        active ? `IN PROGRESS · ${view.phase}` : record.completed ? 'PERSONAL MEMORY · CLOSED' : ready ? `KNOWN ENCOUNTER · ${event.contact}` : 'KNOWN ENCOUNTER · RETURN LATER' });
   }
   if (owner === 'mara') {
     const offers = industrialOffers(state);

@@ -57,7 +57,8 @@
 .title-footer a { color: var(--paper); }
 
 .district-seal { width: 36px; height: 36px; color: var(--highlight); }
-.location-lockup { gap: 9px; text-shadow: 0 1px 4px #161619; }
+.location-lockup { gap: 9px; }
+.location-lockup, .game-header .night-clock, .game-header .cash { text-shadow: 0 1px 2px #161619, 0 0 7px #161619e6; }
 .location-lockup strong { font: bold 15px/1.05 var(--typewriter); letter-spacing: .02em; }
 .header-right { gap: 9px; }
 .cash { color: var(--highlight); font-family: var(--typewriter); }
@@ -68,6 +69,9 @@
   font-family: var(--typewriter);
 }
 .objective-panel h2 { font-family: Georgia, serif; font-weight: bold; }
+#notification-sign, #objective-destination-mark { display: inline-flex; }
+#objective-destination-mark { flex: none; }
+#objective-destination-mark .ui-sign { width: 100%; height: 100%; }
 .objective-pin, .minimap-top .ui-sign, .minimap-bottom .ui-sign { width: 13px; height: 13px; color: var(--highlight); margin: 0; }
 .minimap-bottom span:first-child .ui-sign { color: var(--paper); }
 .destination-chevron { width: 16px; height: 16px; transform: rotate(90deg); }
@@ -79,7 +83,13 @@
 .notification .pager-heading { display: flex; align-items: center; gap: 7px; font-size: 10px; }
 .pager-heading .ui-sign { width: 17px; height: 17px; }
 .map-cluster, .vehicle-cluster { border-top: 2px solid #b6b6b9; }
-.minimap-top { background: #313134; }
+.hud .map-cluster { background: var(--surface); border-color: #99959f; border-top: 2px solid var(--accent); }
+.minimap-top { background: linear-gradient(#201f25db,#201f25e8), var(--menu-stock) center / 280px; }
+.minimap-top > span:first-child, .minimap-top button { display:inline-flex; align-items:center; gap:4px; }
+.minimap-top > span:first-child .ui-sign { width:15px; height:15px; color:var(--accent); }
+.minimap-top #map-district { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.minimap-bottom { color:var(--silver); background:var(--ink); }
+.minimap-bottom > span:last-child .ui-sign { color:var(--accent); }
 .mission-banner strong { font: italic bold clamp(28px, 3.7vw, 64px)/1.05 Georgia, serif; color: var(--highlight); }
 .speed-row > strong { font-style: italic; color: var(--paper); }
 .speed-row #engine-rpm { color: var(--muted); font-size: 10px; font-variant-numeric: tabular-nums; white-space: nowrap; }
@@ -125,6 +135,7 @@
 .engine-tach > i { display: block; height: 100%; width: 0; background: linear-gradient(90deg, var(--silver) 0%, var(--silver) 76%, var(--alert) 90%); transition: width .08s linear; }
 .vehicle-warning { padding: 8px 0; border-bottom: 1px solid var(--rule); color: var(--paper); font-size: 12px; line-height: 1.4; font-weight: 700; letter-spacing: .035em; }
 .vehicle-warning:not([hidden]), .wanted-heading { display: inline-flex; align-items: center; gap: 7px; }
+#wanted-status { white-space: nowrap; }
 .vehicle-warning .ui-sign { display: none; width: 17px; height: 17px; flex: none; }
 .vehicle-warning[data-kind="general"] .warning-mark, .vehicle-warning[data-kind="wildlife"] .wildlife-mark,
 .vehicle-warning[data-kind="injury"] .injury-mark { display: inline-block; }

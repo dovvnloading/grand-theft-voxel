@@ -1,4 +1,5 @@
 import { fridayDue } from '../friday-list';
+import { isAmbition } from '../ambitions';
 import { HEIST_DROP_SPOTS } from '../heist';
 import { M05_DIALOGUE } from '../m05-content';
 import { PAGER_ROSTER, PAGER_TUNING as T, pagerWrap, type PagerPage } from '../pager-content';
@@ -11,7 +12,7 @@ import type {
 import { crimePlayerBusy } from './city-crime';
 import { cityCanStart } from './city-life';
 import {
-  meetingLines, PAGER_SOURCES, pagerHeldPrice, sayTime, type PagerContext, type PagerDraft, type PagerHooks,
+  ambitionPageDraft, meetingLines, PAGER_SOURCES, pagerHeldPrice, sayTime, type PagerContext, type PagerDraft, type PagerHooks,
 } from './pager-sources';
 import type { GameState, Vec2, WorldDefinition } from './types';
 
@@ -196,6 +197,11 @@ function stepArrangements(s: GameState, w: WorldDefinition, hooks: PagerHooks): 
       close(s, m, 'resolved', note);
       hooks.emit('mission', 'pager_meet', { ref: String(m.id), speaker: m.sender, text: note });
     } else if (arrangement.kind === 'directions' && s.time > arrangement.closes) {
+      // A promised Ambition appointment has no deadline. Its visit settles the directions.
+      if (arrangement.source === 'rare') {
+        const event = arrangement.data.event ?? p.messages.find(message => message.id === arrangement.id)?.data.event;
+        if (isAmbition(String(event))) continue;
+      }
       // Directions only point the way. When they go stale the page itself stays filed.
       p.arrangements = p.arrangements.filter(item => item !== arrangement);
       if (p.tracked === arrangement.id) p.tracked = null;
@@ -248,6 +254,15 @@ export function stepPager(s: GameState, dt: number, w: WorldDefinition, hooks: P
   if (s.tick % 600 === 0) pruneCooldowns(p);
   if (!quiet || p.clock < p.nextAt) return;
   const [low, high] = T.interval;
+  // A personal Ambition page takes the next ordinary slot, ahead of random work and even when
+  // the inbox is full, but never one of its own: it arrives at the pager's usual pace.
+  const appointment = ambitionPageDraft(s);
+  if (appointment) {
+    Object.assign(p.cooldowns, appointment.cooldowns);
+    deliver(s, appointment, hooks);
+    p.nextAt = p.clock + low + roll(p) * (high - low);
+    return;
+  }
   p.nextAt = p.clock + (sandboxPage(s, w, hooks) ? low + roll(p) * (high - low) : 30);
 }
 

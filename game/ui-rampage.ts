@@ -79,7 +79,7 @@ export class RampageUI {
       <p id="rampage-footer" class="rampage-footer"></p>`;
     this.countdown.className = 'rampage-countdown'; this.countdown.hidden = true;
     this.countdown.setAttribute('aria-hidden', 'true');
-    this.countdown.innerHTML = '<span>CONTRACT ACCEPTED</span><strong id="rampage-countdown-number"></strong><small>MAKE IT COUNT. MAKE IT BACK.</small>';
+    this.countdown.innerHTML = `${sign('contract')}<span>CONTRACT ACCEPTED</span><strong id="rampage-countdown-number"></strong>`;
     this.announcement.className = this.urgent.className = 'rampage-announcement';
     this.announcement.setAttribute('role', 'status'); this.announcement.setAttribute('aria-live', 'polite'); this.announcement.setAttribute('aria-atomic', 'true');
     this.urgent.setAttribute('role', 'alert'); this.urgent.setAttribute('aria-live', 'assertive'); this.urgent.setAttribute('aria-atomic', 'true');
@@ -91,10 +91,10 @@ export class RampageUI {
     }) : null;
     if (fieldConsole) this.consoleObserver?.observe(fieldConsole);
     this.pause.className = 'rampage-pause'; this.pause.hidden = true; this.pause.setAttribute('aria-label', 'Current Rampage');
-    this.pause.innerHTML = '<strong id="rampage-pause-title"></strong><p id="rampage-pause-detail"></p><button id="rampage-leave" type="button" aria-controls="rampage-leave-confirm" aria-expanded="false">Abandon Rampage</button><div id="rampage-leave-confirm" hidden><p>No reward. No wanted clearance. The contract equipment goes back.</p><div class="rampage-confirm-buttons"><button id="rampage-leave-yes" type="button">Abandon contract</button><button id="rampage-leave-no" type="button">Keep fighting</button></div></div>';
+    this.pause.innerHTML = `<header>${sign('contract')}<strong id="rampage-pause-title"></strong></header><p id="rampage-pause-detail"></p><button id="rampage-leave" type="button" aria-controls="rampage-leave-confirm" aria-expanded="false">${sign('incident-exit')} Abandon Rampage</button><div id="rampage-leave-confirm" hidden><p>No reward. No wanted clearance. The contract equipment goes back.</p><div class="rampage-confirm-buttons"><button id="rampage-leave-yes" type="button">${sign('close')} Abandon contract</button><button id="rampage-leave-no" type="button">${sign('right')} Keep fighting</button></div></div>`;
     root.querySelector('.shift-links')?.after(this.pause);
     this.records.className = 'rampage-record'; this.records.hidden = true; this.records.setAttribute('aria-labelledby', 'rampage-record-heading');
-    this.records.innerHTML = '<h3 id="rampage-record-heading">Rampage / Dirty money</h3><p id="rampage-record-summary"></p><p>Rotating contracts appear across the six city districts. Look for the Rampage marker in the atlas. Every payout buys a clean wanted record; every attempt puts your life on the line.</p><p id="rampage-record-result" class="rampage-record-result"></p><ol id="rampage-record-list"></ol>';
+    this.records.innerHTML = `<h3 id="rampage-record-heading">${sign('contract')} Rampage / Dirty money</h3><p id="rampage-record-summary"></p><p>Rotating contracts appear across the six city districts. Look for the Rampage marker in the atlas. Every payout buys a clean wanted record; every attempt puts your life on the line.</p><p id="rampage-record-result" class="rampage-record-result"></p><ol id="rampage-record-list"></ol>`;
     root.querySelector('#night-record-section')?.after(this.records);
     for (const section of [this.card, this.countdown, this.pause, this.records]) section.querySelectorAll<HTMLElement>('[id]').forEach(node => { this.refs[node.id] = node; });
     this.refs['rampage-leave'].addEventListener('click', () => {

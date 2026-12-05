@@ -41,7 +41,7 @@ function inCity(p: Vec2, w: WorldDefinition): boolean {
 function outdoor(s: GameState): boolean {
   return !s.safehouse.inside && !s.venue && !s.yard && !s.rail?.ride && !s.county.ride && !s.lottery.vacation.trip && !s.recoveryTimer && s.player.health > 0;
 }
-function eligibleScene(s: GameState): boolean { return outdoor(s) && !s.regional?.storm && !s.city.active && !s.businesses.active && cityCanStart(s); }
+function eligibleScene(s: GameState): boolean { return outdoor(s) && !s.regional?.storm && !s.city.active && !s.businesses.active && cityCanStart(s, false, true, true); }
 function visible(p: Vec2, s: GameState, view?: ViewBounds, padding = 14): boolean {
   return gap(p, s.player) < 72 || !!view && p.x >= view.minX-padding && p.x <= view.maxX+padding && p.z >= view.minZ-padding && p.z <= view.maxZ+padding;
 }

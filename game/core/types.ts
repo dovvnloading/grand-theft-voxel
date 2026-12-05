@@ -226,6 +226,8 @@ export interface FootState {
   attackHeld: boolean; commandHeld: boolean; sneaking: boolean;
 }
 export interface GameInput {
+  /** Contextual surrender chord shared by keyboard, controller and touch. */
+  noScriptSurrender?: boolean;
   /** Continuous USE state for deliberate held interactions; ordinary interact remains an edge. */
   interactDown?: boolean;
   /** Deliberate held command at a staffed cash counter; independent of attack and interact. */
@@ -300,6 +302,8 @@ export interface GameEvent {
   text?: string; speaker?: string; value?: number; x?: number; z?: number; y?: number;
   /** Contract, service kind or street find behind a city event. */
   ref?: string;
+  /** Long-event cue identity; captions and recorded VO resolve their lines from it. */
+  cue?: string;
   collisionSurface?: VehicleCollisionSurface;
   /** Local arsenal presentation receipt (see game/core/weapons.ts). */
   weaponFx?: WeaponEffect;
@@ -314,6 +318,8 @@ export interface GameEvent {
   };
 }
 export interface Objective {
+  chapter?: import('../rare-types').LongId;
+  partner?: 'meet' | 'return' | 'rescue';
   friday?: true;
   industrial?: string;
   business?: import('../business-types').BusinessId;
@@ -334,6 +340,8 @@ export interface VehicleSnapshot extends Vec2 {
   damage?: VehicleDamageState;
 }
 export interface Checkpoint {
+  /** Additive robbery receipts, merchandise and incident state. */
+  noScript?: import('../no-script').NoScriptProgress;
   /** Additive free-roam partnership. Older checkpoints begin without an outing. */
   partner?: import('../partner-types').PartnerProgress;
   /** Additive personal ownership; older saves begin with two empty collection bays. */
@@ -401,6 +409,8 @@ export interface Checkpoint {
   /** Settled city incidents only; their transient cast is rebuilt between visits. */
   crime?: import('./crime-types').CrimeProgress;
   worldIncidents?: import('./world-incident-types').WorldIncidentProgress;
+  /** Municipal director progress only; live crews and signal overrides are transient. */
+  civic?: import('./civic-types').CivicProgress;
   story?: import('../people-like-us').StoryProgress;
   storyVehicle?: VehicleSnapshot;
   county?: import('./bellwether').CountyRecord;
@@ -418,10 +428,16 @@ export interface Checkpoint {
 }
 export interface GameStats { distance: number; collisions: number; topSpeed: number; pursuitsEscaped: number; completedJobs: number }
 export interface GameState {
+  /** One shared incident, independent of the controlled protagonist. */
+  noScript?: import('../no-script').NoScriptState;
   /** One independently owned sandbox partner; authored mission companions keep their own cast. */
   partner?: import('../partner-types').PartnerState;
   /** The street keeps impact damage across mission retries; debris remains presentation-only. */
   streetDamage: import('../street-damage').StreetDamageState;
+  /** Rival identities, crew power and committed memories travel with played time, across retries. */
+  rivals: import('../rival-types').RivalState;
+  /** Acquired police evidence and case outcomes survive a cleared chase and mission retries. */
+  openFile: import('../open-file-types').OpenFileState;
   /** Dispatched crews and calls are transient; acquired vehicles save normally. */
   emergency?: import('../emergency-response').EmergencyResponseState;
   workshop: import('../workshop').WorkshopState;
@@ -464,8 +480,13 @@ export interface GameState {
   slack: import('../slack-types').SlackState;
   trackHome?: boolean;
   mission: MissionState; campaign: CampaignState; city: CityState; night: NightState; sideJob: SideJobState; events: GameEvent[]; eventSerial: number;
+  /** Last event id the presentation frame has handled; older events may be trimmed freely. */
+  eventAck?: number;
+  /** Unhandled events lost to the bounded ring, reported in development diagnostics. */
+  eventsDropped?: number;
   /** Doc 53. Optional so authored fixtures need not carry it. */
   worldIncidents?: import('./world-incident-types').WorldIncidentState;
+  civic?: import('./civic-types').CivicState;
   businesses: import('../business-types').BusinessState;
   peds: NpcState[]; foot: FootState; arsenal: ArsenalState;
   story: import('../people-like-us').StoryProgress;

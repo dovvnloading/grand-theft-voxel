@@ -1,17 +1,18 @@
-import { sign } from './ui-art';
+import { sign, type Sign } from './ui-art';
 import type { GameState } from './core/types';
 import type { PoolGroup, PoolMatch, PoolRegularId, PoolSide } from './pool-types';
 import { POOL_REGULARS, poolRegular, regularDefaultStake, regularGreeting, regularHours, regularPresent, regularStakes } from './pool-regulars';
 import { poolRecord } from './nightlife';
-import { ballPaint, groupBalls, groupLabel, pocketName } from './pool-table';
+import { groupBalls, groupLabel, pocketName } from './pool-table';
 import { firstName, poolStartReason } from './core/pool';
 import type { PoolController } from './pool-play';
 
 const escape = (value: string) => value.replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
 const money = (value: number) => (value < 0 ? '−$' : '$') + Math.abs(Math.round(value)).toLocaleString('en-US');
 const set = (element: Element, value: string) => { if (element.textContent !== value) element.textContent = value; };
-const hex = (n: number) => '#' + ballPaint(n).toString(16).padStart(6, '0');
-const dot = (n: number, down = false) => `<i class="pool-dot${n > 8 ? ' stripe' : ''}${down ? ' down' : ''}" style="--paint:${hex(n)}">${n}</i>`;
+const dot = (n: number, down = false) => `<i class="pool-dot${n > 8 ? ' stripe' : ''}${down ? ' down' : ''}">${n}</i>`;
+
+const playerSigns: Record<PoolRegularId, Sign> = { clive: 'ride-standby', irene: 'pool-stake', teo: 'radio', lou: 'key' };
 
 /** The Back Room: choose a regular and a stake, then the match HUD and the result card. */
 export class PoolUI {
@@ -35,7 +36,7 @@ export class PoolUI {
     this.hud.className = 'pool-hud'; this.hud.hidden = true;
     this.hud.innerHTML = `<div class="pool-score">
         <div class="pool-side" data-side="player"><b>YOU</b><span class="pool-group"></span><span class="pool-balls"></span></div>
-        <div class="pool-centre"><span class="pool-stake"></span><span class="pool-turn"></span></div>
+        <div class="pool-centre">${sign('pool-rack')}<span class="pool-stake"></span><span class="pool-turn"></span></div>
         <div class="pool-side" data-side="opponent"><b class="pool-opponent"></b><span class="pool-group"></span><span class="pool-balls"></span></div>
       </div>
       <p class="pool-verdict" aria-live="polite"></p>
@@ -46,16 +47,16 @@ export class PoolUI {
         <div class="pool-readout"><p class="pool-hint"></p><p class="pool-call"></p></div>
         <div class="pool-buttons">
           <button type="button" data-action="pool-nudge" data-value="1" aria-label="Nudge aim left">${sign('left')}</button>
-          <button type="button" class="pool-strike" data-action="pool-strike">STRIKE</button>
+          <button type="button" class="pool-strike" data-action="pool-strike">${sign('pool-cue')} STRIKE</button>
           <button type="button" data-action="pool-nudge" data-value="-1" aria-label="Nudge aim right">${sign('right')}</button>
-          <button type="button" class="pool-place" data-action="pool-place">PLACE</button>
-          <button type="button" class="pool-pocket" data-action="pool-pocket">POCKET</button>
-          <button type="button" data-action="pool-guide">GUIDE</button>
-          <button type="button" class="pool-concede" data-action="pool-concede">CONCEDE</button>
+          <button type="button" class="pool-place" data-action="pool-place">${sign('pool-place')} PLACE</button>
+          <button type="button" class="pool-pocket" data-action="pool-pocket">${sign('pool-pocket')} POCKET</button>
+          <button type="button" data-action="pool-guide">${sign('pool-guide')} GUIDE</button>
+          <button type="button" class="pool-concede" data-action="pool-concede">${sign('incident-exit')}<span>CONCEDE</span></button>
         </div>
       </div>
-      <section class="pool-result" hidden aria-live="polite"><p class="pool-result-kicker"></p><h3></h3><p class="pool-result-detail"></p><p class="pool-offer"></p><p class="pool-session"></p>
-        <div><button type="button" data-action="pool-rematch">RACK AGAIN</button><button type="button" class="pool-offer-take" data-action="pool-offer"></button><button type="button" data-action="pool-leave">STEP AWAY</button></div></section>`;
+      <section class="pool-result" hidden aria-live="polite"><header class="pool-settlement-head">${sign('work-receipt')}<p class="pool-result-kicker"></p></header><h3></h3><p class="pool-result-detail"></p><p class="pool-offer"></p><p class="pool-session"></p>
+        <div><button type="button" data-action="pool-rematch">${sign('pool-rack')} RACK AGAIN</button><button type="button" class="pool-offer-take" data-action="pool-offer">${sign('pool-stake')}<span></span></button><button type="button" data-action="pool-leave">${sign('incident-exit')} STEP AWAY</button></div></section>`;
     (root.querySelector('#modal-backdrop') ?? root).append(this.panel);
     (root.querySelector('#hud') ?? root).append(this.hud);
     const range = this.q<HTMLInputElement>('.pool-power input');
@@ -92,20 +93,20 @@ export class PoolUI {
     const list = POOL_REGULARS.map(regular => {
       const here = regularPresent(regular, s.time), record = poolRecord(s.nightlife, regular.id);
       return `<button type="button" class="pool-player${this.opponent === regular.id ? ' chosen' : ''}" data-action="pool-pick" data-value="${regular.id}" ${here ? '' : 'disabled'} aria-pressed="${this.opponent === regular.id}">
-        <b>${escape(regular.name)}</b><span>${escape(regular.role)}</span><small>${here ? (record.racks ? `${record.won}–${record.racks - record.won} · ${money(record.net)}` : 'Not played yet') : `Usually here ${regularHours(regular)}`}</small></button>`;
+        ${sign(playerSigns[regular.id], 'pool-player-mark')}<b>${escape(regular.name)}</b><span>${escape(regular.role)}</span><small>${here ? (record.racks ? `${record.won}–${record.racks - record.won} · ${money(record.net)}` : 'Not played yet') : `Usually here ${regularHours(regular)}`}</small></button>`;
     }).join('') + `<button type="button" class="pool-player${this.opponent === null ? ' chosen' : ''}" data-action="pool-pick" data-value="practice" aria-pressed="${this.opponent === null}">
-        <b>Practice rack</b><span>Just you and the table</span><small>${s.nightlife.pool.practice ? `${s.nightlife.pool.practice} cleared` : 'No stakes, no rules but your own'}</small></button>`;
+        ${sign('pool-rack', 'pool-player-mark')}<b>Practice rack</b><span>Just you and the table</span><small>${s.nightlife.pool.practice ? `${s.nightlife.pool.practice} cleared` : 'No stakes, no rules but your own'}</small></button>`;
     (this.panel.querySelector('.pool-players') as HTMLElement).innerHTML = list;
     const regular = this.opponent ? poolRegular(this.opponent) : undefined;
     const reason = poolStartReason(s, this.opponent, this.wager, true);
     const stakes = regular ? regularStakes(regular, s.nightlife) : [0];
     (this.panel.querySelector('.pool-pick') as HTMLElement).innerHTML = regular
       ? `<h3>${escape(regular.name)}</h3><p class="pool-greeting">${escape(regularGreeting(regular, s))}</p><p class="pool-style">${escape(regular.style)}</p>
-        <p class="pool-label">A RACK FOR</p><div class="pool-stakes" role="group" aria-label="Stake">${stakes.map(value => `<button type="button" data-action="pool-stake" data-value="${value}" aria-pressed="${value === this.wager}" class="${value === this.wager ? 'chosen' : ''}">${value ? money(value) : 'Friendly'}</button>`).join('')}</div>
+        <p class="pool-label">A RACK FOR</p><div class="pool-stakes" role="group" aria-label="Stake">${stakes.map(value => `<button type="button" data-action="pool-stake" data-value="${value}" aria-pressed="${value === this.wager}" class="${value === this.wager ? 'chosen' : ''}">${sign(value ? 'pool-stake' : 'ride-meet')} ${value ? money(value) : 'Friendly'}</button>`).join('')}</div>
         <p class="pool-rules">Eight-ball. Call the eight. A scratch on the eight loses. Money changes hands at the end of each rack.</p>`
       : `<h3>Practice rack</h3><p class="pool-greeting">The table is yours. Clear it in as few shots as you can.</p><p class="pool-rules">No fouls, no opponent. Step away whenever you like.</p>`;
     (this.panel.querySelector('.pool-pick') as HTMLElement).insertAdjacentHTML('beforeend',
-      `<p class="pool-error" role="status">${reason ? escape(reason) : ''}</p><button type="button" class="pool-start" data-action="pool-start" ${reason ? 'disabled' : ''}>RACK ’EM</button>`);
+      `<p class="pool-error" role="status">${reason ? escape(reason) : ''}</p><button type="button" class="pool-start" data-action="pool-start" ${reason ? 'disabled' : ''}>${sign('pool-rack')} RACK ’EM</button>`);
   }
 
   updateHud(s: GameState, visible: boolean, portrait: boolean): void {
@@ -141,7 +142,7 @@ export class PoolUI {
         set(this.q('.pool-session'), regular ? `Tonight: ${match.session.won} of ${match.session.racks} racks · ${money(match.session.net)}` : '');
         set(this.q('.pool-offer'), match.offer?.text ?? '');
         const take = this.q<HTMLButtonElement>('.pool-offer-take');
-        take.hidden = !match.offer; set(take, match.offer ? `PLAY FOR ${money(match.offer.stake)}` : '');
+        take.hidden = !match.offer; set(take.querySelector('span')!, match.offer ? `PLAY FOR ${money(match.offer.stake)}` : '');
       }
     }
     // Banner and table talk.
@@ -163,7 +164,7 @@ export class PoolUI {
     this.q<HTMLElement>('.pool-spin i').style.transform = `translate(${(c.spinX * 2 * 50).toFixed(1)}%, ${(-c.spinY * 2 * 50).toFixed(1)}%)`;
     this.q('.pool-place').toggleAttribute('hidden', !c.placing);
     this.q('.pool-pocket').toggleAttribute('hidden', !c.onEight);
-    set(this.q('.pool-concede'), regular ? 'CONCEDE' : 'PUT CUE BACK');
+    set(this.q('.pool-concede span'), regular ? 'CONCEDE' : 'PUT CUE BACK');
     set(this.q('.pool-call'), c.onEight ? (c.called === null ? 'Call a pocket for the eight.' : `Eight called: ${pocketName(c.called, portrait)}`) : '');
     set(this.q('.pool-hint'), match.clock < c.noticeUntil ? c.notice : mine ? hint(c, match) : '');
   }

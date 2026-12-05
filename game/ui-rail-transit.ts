@@ -1,11 +1,9 @@
-import { sign, paintSign } from './ui-art';
+import { setSign, sign, paintSign } from './ui-art';
 import type { GameState } from './core/types';
 import { railBoardingReason, railStationService, railTimeLabel, railTrain } from './core/rail-transit';
 import { sampleTransitPose, TRANSIT_ROUTE_LENGTH, TRANSIT_STATIONS } from './rail-transit';
 
 const text = (node: HTMLElement, value: string) => { if (node.textContent !== value) node.textContent = value; };
-const routeSampleCount = Math.ceil(TRANSIT_ROUTE_LENGTH / 7);
-const routePoints = Array.from({ length: routeSampleCount + 1 }, (_, i) => sampleTransitPose(i * TRANSIT_ROUTE_LENGTH / routeSampleCount));
 
 /** A printed route card and a live departure board, using the same service
  * state as the actual trains. No decorative arrival clocks. */
@@ -25,7 +23,7 @@ export class RailUI {
       <div class="rail-ticket-body"><span id="rail-ticket-eyebrow" class="rail-eyebrow">NEXT STATION</span><h2 id="rail-ticket-station"></h2>
       <p id="rail-ticket-detail"></p><div class="rail-ticket-readout"><span id="rail-ticket-speed"></span><strong id="rail-ticket-time"></strong></div>
       <ol class="rail-strip" aria-label="Station order">${TRANSIT_STATIONS.map((s, i) => `<li id="rail-strip-${s.id}" title="${s.name}"><i></i><span>${String(i + 1).padStart(2, '0')}</span></li>`).join('')}</ol>
-      <button type="button" data-action="rail-use" id="rail-ticket-use"></button></div>`;
+      <button type="button" data-action="rail-use" id="rail-ticket-use"><span id="rail-use-mark" aria-hidden="true"></span><span id="rail-use-label"></span></button></div>`;
     this.hud.append(this.card);
     this.directory = document.createElement('details'); this.directory.className = 'city-services rail-directory'; this.directory.id = 'rail-directory';
     this.directory.innerHTML = `<summary>${sign('train', 'rail-roundel')} BAYLINK / VESPER CIRCLE</summary>
@@ -33,7 +31,7 @@ export class RailUI {
       <div class="rail-directory-meta"><span>${(TRANSIT_ROUTE_LENGTH / 1000).toFixed(2)} KM · SIX STATIONS</span><span>LIVE SERVICE</span></div>
       <p class="rail-directory-note" id="rail-directory-reason"></p><ol class="rail-station-list">${TRANSIT_STATIONS.map((s, i) => `<li><span class="rail-station-number">${String(i + 1).padStart(2, '0')}</span><div><h4>${s.name}</h4><small>${s.subtitle}</small><p id="rail-board-${s.id}" class="rail-departure"></p><button type="button" class="text-button" data-action="rail-route" data-value="${s.id}">Route to station ${sign('right')}</button></div></li>`).join('')}</ol>
       <p class="rail-directory-fine">Times are estimates; curves and signals affect arrivals. Board while the doors are open. Onboard, use the interaction control to request the next stop. Your checkpoint remains safely at street level.</p>
-      <button type="button" class="text-button" data-action="rail-clear-route" id="rail-clear-route" hidden>Clear station route</button>`;
+      <button type="button" class="text-button" data-action="rail-clear-route" id="rail-clear-route" hidden>${sign('close')} Clear station route</button>`;
     root.querySelector('.helipad-directory')?.before(this.directory);
     for (const parent of [this.card, this.directory]) parent.querySelectorAll<HTMLElement>('[id]').forEach(node => this.refs[node.id] = node);
     const legend = root.querySelector('.atlas-key');
@@ -69,7 +67,8 @@ export class RailUI {
         : service?.boarding ? 'BOARDING' : `~${railTimeLabel(service?.seconds ?? 0)}`);
       const button = this.refs['rail-ticket-use'] as HTMLButtonElement;
       button.hidden = !ride;
-      text(button, `${key} · ${train?.phase === 'dwelling' ? 'Leave at this station' : ride?.exitRequested ? 'Cancel stop request' : 'Request next stop'}`);
+      if (ride) setSign(this.refs['rail-use-mark'], train?.phase === 'dwelling' ? 'rail-platform' : ride.exitRequested ? 'close' : 'rail-request');
+      text(this.refs['rail-use-label'], `${key} · ${train?.phase === 'dwelling' ? 'Leave at this station' : ride?.exitRequested ? 'Cancel stop request' : 'Request next stop'}`);
       for (const stop of TRANSIT_STATIONS) this.refs['rail-strip-' + stop.id].classList.toggle('current', stop.id === station.id);
       this.card.dataset.requested = String(!!ride?.exitRequested);
     }
@@ -86,10 +85,8 @@ export class RailUI {
 
 export function drawRailMap(ctx: CanvasRenderingContext2D, state: GameState, x: (n: number) => number,
   z: (n: number) => number, full: boolean, symbolScale: number): void {
+  // The line itself is part of the surveyed sheet. This layer adds the stations and the live trains.
   ctx.save(); ctx.lineJoin = 'round'; ctx.lineCap = 'round'; ctx.setLineDash([]);
-  ctx.beginPath(); routePoints.forEach((p, i) => i ? ctx.lineTo(x(p.x), z(p.z)) : ctx.moveTo(x(p.x), z(p.z)));
-  ctx.strokeStyle = '#252428'; ctx.lineWidth = full ? 6 : 5; ctx.stroke();
-  ctx.strokeStyle = '#a9a8ac'; ctx.lineWidth = full ? 2.5 : 2; ctx.stroke();
   for (const [index, station] of TRANSIT_STATIONS.entries()) {
     const p = sampleTransitPose(station.distance), selected = state.rail?.waypoint === station.id;
     const radius = (full ? 7 : 6) * symbolScale;

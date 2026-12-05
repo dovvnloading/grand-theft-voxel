@@ -1,0 +1,154 @@
+/* The municipal edition and the working copies filed inside the pause journal. */
+.campaign-mast, .credits-mast, .book-page .yard-guide-heading {
+  color: var(--paper);
+  background: linear-gradient(90deg,#16151bf2 4%,#1b1920c7 49%,#19171d1c 100%),
+    url('/interface/display/menus/city-edition.webp') center 55% / cover;
+  border-top: 3px solid var(--print-red);
+  border-bottom: 1px solid var(--print-line);
+}
+.campaign-mast { display: flex; align-items: flex-end; gap: 13px; min-height: clamp(86px,13vw,132px); padding: 15px clamp(14px,3vw,25px); }
+#campaign-screen .campaign-mast h2, .credits-mast h3 { margin: 0; color: var(--paper); font: bold clamp(25px,3vw,41px)/1.05 Georgia,serif; letter-spacing: -.04em; text-wrap: balance; }
+.campaign-mast > .ui-sign { width: 30px; height: 30px; flex: none; color: #f5a0b2; }
+#campaign-screen :is(#mission-log-section,#night-record-section,#ending-free-roam) { margin-block: 18px; padding: 14px 16px; background: var(--print-sheet) var(--menu-paper) center / 420px; color: var(--print-type); border-top: 3px solid var(--print-type); }
+#campaign-screen :is(#mission-log-section,#night-record-section,#ending-free-roam) h3 { display: flex; align-items: center; gap: 8px; margin: 0 0 8px; color: var(--print-red); }
+#campaign-screen :is(#mission-log-section,#night-record-section,#ending-free-roam) h3 .ui-sign { width: 19px; height: 19px; flex: none; }
+#campaign-screen :is(#mission-log,#night-record) { margin: 4px 0 0; overscroll-behavior: contain; scrollbar-color: var(--print-line) var(--print-stock); }
+#campaign-screen :is(#mission-log,#night-record) li { align-items: baseline; border-color: var(--print-line); color: var(--print-type); padding: 10px 3px; }
+#campaign-screen :is(#mission-log,#night-record) li small { color: var(--print-red); font: bold 11px/1.4 var(--typewriter); }
+#ending-free-roam p { color: var(--print-type); }
+#ending-free-roam button { color: var(--print-red); }
+.credits-mast { margin: -1rem -1.25rem .9rem; padding: 16px 20px; }
+.credits-mast small { display: flex; align-items: center; gap: 7px; color: #f4b6c4; font: bold 11px/1.4 var(--typewriter); }
+.credits-mast small .ui-sign { width: 18px; height: 18px; }
+#ending-credits .credits-mast h3 { margin: 9px 0 0; }
+.book-page .yard-guide-heading { display: flex; gap: 10px; align-items: flex-end; min-height: 64px; padding: 12px; background-image: linear-gradient(90deg,#151419ef,#15141994 60%,#15141915),url('/interface/display/menus/yard-docket.webp'); }
+.book-page .yard-guide-heading > .ui-sign { width: 24px; height: 24px; color: #ffa6bb; }
+.book-page .setting-caption { display: inline-flex; align-items: center; gap: 7px; }
+.setting-caption .ui-sign, .swim-instruments header .ui-sign { width: 16px; height: 16px; vertical-align: -.18em; }
+
+.racing-record, .racing-pause { --record-cover: url('/interface/display/menus/night-grid.webp'); }
+.rampage-record, .rampage-pause { --record-cover: url('/interface/display/menus/contract-broadside.webp'); }
+.industrial-record, .industrial-board { --record-cover: url('/interface/display/menus/deadweight.webp'); }
+#campaign-screen :is(.racing-record,.rampage-record,.industrial-record), .shift-menu .industrial-board {
+  padding: 0 15px 13px; margin-top: 17px; border: 1px solid var(--print-line); border-top: 3px solid var(--print-red);
+  background: var(--print-sheet) var(--menu-paper) center / 400px; color: var(--print-type);
+}
+#campaign-screen :is(.racing-record,.rampage-record,.industrial-record) > h3, .shift-menu .industrial-board-heading {
+  display: flex; align-items: center; gap: 9px; margin: 0 -15px 10px; padding: 13px 15px; min-height: 58px;
+  background: linear-gradient(90deg,#16151bef 0%,#201c23cb 55%,#201d2355),var(--record-cover) center 55% / cover;
+  color: var(--paper); font: bold clamp(18px,2.2vw,24px)/1.12 Georgia,serif;
+}
+#industrial-board-heading { display: flex; align-items: center; gap: 8px; }
+#campaign-screen :is(.racing-record,.rampage-record,.industrial-record) > h3 .ui-sign, #industrial-board-heading .ui-sign { flex: none; width: 23px; height: 23px; color: #ffadc0; }
+#campaign-screen :is(.racing-record,.rampage-record,.industrial-record) p, .shift-menu .industrial-board p { color: var(--print-note); font: 14px/1.5 Georgia,serif; }
+#campaign-screen :is(.racing-record,.rampage-record,.industrial-record) li, .shift-menu .industrial-board li { padding: 10px 2px; border-top: 1px solid var(--print-line); }
+#campaign-screen :is(.racing-record,.rampage-record,.industrial-record) li strong, .shift-menu .industrial-board li strong { color: var(--print-type); font: bold 16px/1.25 Georgia,serif; }
+#campaign-screen :is(.racing-record,.rampage-record,.industrial-record) li > span, .shift-menu .industrial-board li > span,
+#campaign-screen :is(.racing-last-result,.rampage-record-result), .shift-menu .industrial-board-current { color: var(--print-red); border-color: var(--print-red); }
+.shift-menu .industrial-board summary { min-height: 40px; padding-block: 10px; color: var(--print-red); font: bold 12px/1.45 var(--typewriter); }
+.industrial-board summary .ui-sign, .industrial-instruments dt .ui-sign { width: 15px; height: 15px; vertical-align: -.18em; }
+.shift-menu :is(.racing-pause,.rampage-pause) { background: #211f25; border: 1px solid var(--rule); border-top: 2px solid var(--accent); padding: 0 12px 12px; }
+:is(.racing-pause,.rampage-pause) > header { display: flex; align-items: center; gap: 9px; padding: 10px 12px; margin-inline: -12px; background: linear-gradient(90deg,#19181def,#19181d85),var(--record-cover) center 48% / cover; }
+:is(.racing-pause,.rampage-pause) > header strong { color: var(--paper); font: bold 17px/1.3 Georgia,serif; }
+:is(.racing-pause,.rampage-pause) > header .ui-sign { color: #ffa6bb; width: 22px; height: 22px; }
+.racing-guidance .racing-turn { display: inline-flex; align-items: center; min-width: 0; gap: 7px; white-space: normal; }
+#race-guide-mark { display: inline-flex; align-items: center; color: var(--race-ink); }
+#race-guide-mark .ui-sign { width: 17px; height: 17px; }
+#race-guide-mark.mirror-sign { transform: scaleX(-1); }
+:is(.racing-countdown,.rampage-countdown) > .ui-sign, .rampage-countdown > span .ui-sign { width: 23px; height: 23px; color: #ffabc0; vertical-align: middle; filter: drop-shadow(0 1px 2px #161519); }
+
+:is(.industrial-board,.racing-pause,.rampage-pause,.traffic-stop-actions,.performance-actions,.pool-result,.pool-buttons,.pool-stakes) button,
+.businesses-panel button.business-action, .pool-panel .pool-start, .yard-controls button, #rail-ticket-use {
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px; border-radius: 0;
+  background: #262329; color: var(--paper); border: 4px solid transparent; border-image: var(--menu-charcoal) 18 38 fill / 4px 8px stretch;
+  font: bold 11px/1.3 var(--typewriter); letter-spacing: .025em;
+}
+:is(.industrial-board,.racing-pause,.rampage-pause,.traffic-stop-actions,.performance-actions,.pool-result,.pool-buttons,.pool-stakes) button:is(:hover,:focus-visible):not(:disabled),
+.businesses-panel button.business-action:is(:hover,:focus-visible):not(:disabled), .yard-controls button:active,
+#rail-ticket-use:is(:hover,:focus-visible), .pool-panel .pool-start, .pool-buttons .pool-strike, .pool-stakes button[aria-pressed="true"] {
+  border-image-source: var(--menu-selected); color: var(--print-type);
+}
+:is(.industrial-board,.racing-pause,.rampage-pause,.traffic-stop-actions,.performance-actions,.pool-result,.pool-buttons,.pool-stakes,.yard-controls) button:focus-visible,
+.businesses-panel .business-action:focus-visible, #rail-ticket-use:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+:is(.industrial-board,.racing-pause,.rampage-pause,.traffic-stop-actions,.performance-actions,.pool-result,.pool-buttons,.pool-stakes,.yard-controls) button .ui-sign,
+.business-action .ui-sign, .pool-start .ui-sign, #rail-ticket-use .ui-sign { width: 16px; height: 16px; flex: none; }
+.performance-actions button:disabled, .pool-buttons button:disabled { opacity: .5; }
+#performance-screen .performance-metrics { gap: 1px; padding: 1px; background: var(--print-line); border-block: 2px solid var(--print-type); }
+.performance-metrics > div { background: var(--print-sheet) var(--menu-paper) center / 400px; min-width: 0; padding: 12px clamp(6px,1.2vw,14px); }
+#performance-screen .performance-metrics span { color: var(--print-note); font: bold 10px/1.4 var(--typewriter); }
+#performance-screen .performance-metrics strong { color: var(--print-type); font: bold clamp(22px,3.6vw,31px)/1 var(--typewriter); }
+#performance-screen .performance-table th, #performance-screen .performance-table td { font-variant-numeric: tabular-nums; }
+#performance-screen .performance-table tbody tr:nth-child(2n) { background: #c4bbc412; }
+#performance-screen .capture-summary { color: #ffa7bd; font: bold 12px/1.3 var(--typewriter); }
+#performance-progress { accent-color: var(--accent); }
+#performance-progress::-webkit-progress-value { background: var(--accent); }
+#performance-progress::-moz-progress-bar { background: var(--accent); }
+#capture-hud, .mission-banner .mission-banner-imprint { display: inline-flex; align-items: center; justify-content: center; gap: 6px; padding: 5px 9px; background: #211f25ed; color: var(--paper); border-left: 2px solid var(--accent); }
+#capture-hud .ui-sign, #mission-banner-mark .ui-sign { width: 16px; height: 16px; color: #ff9eb5; vertical-align: middle; }
+.mission-banner .mission-banner-imprint { justify-self: center; text-shadow: none; }
+.mission-banner #mission-banner-label { font: bold 11px/1.4 var(--typewriter); letter-spacing: .1em; color: var(--paper); }
+
+#yard-controls { padding: 7px 0 0; border-top: 2px solid #c88b9c; }
+.yard-readouts > span, .yard-partner, .hunt-source-mark, .traffic-signal-mark, #rail-use-mark { display: inline-flex; align-items: center; gap: 4px; }
+.yard-readouts > span > .ui-sign { width: 16px; height: 16px; flex: none; color: #ffabc0; }
+#yard-signal::before { display: none; }
+.yard-readouts > span:has(#yard-signal.clear) > .ui-sign { color: var(--paper); }
+.yard-partner .ui-sign, .hunt-source-mark .ui-sign { width: 13px; height: 13px; }
+.hunt-source-mark { align-self: center; }
+.business-hud-status .business-service-mark { display: inline-flex; align-items: center; color: #ffa6b8; }
+.business-service-mark .ui-sign { width: 16px; height: 16px; }
+.business-hud-status > strong { flex: 1 1 calc(100% - 30px); align-self: center; }
+.traffic-signal-mark { color: var(--silver); }
+.traffic-signal-mark .ui-sign { width: 19px; height: 19px; }
+.traffic-road-status:is([data-control="red"],[data-control="stop"]) :is(.traffic-signal-mark,strong) { color: #ffa2b8; }
+.traffic-road-status[data-control="amber"] :is(.traffic-signal-mark,strong) { color: var(--paper); }
+.traffic-road-status[data-control="green"] :is(.traffic-signal-mark,strong) { color: var(--silver); }
+.traffic-road-status.over-limit .traffic-speed-sign { color: #ffc0cf; background: #532b38; border-color: #f893ac; }
+.touch-controls button:has(.ui-sign) { display: inline-flex; flex-direction: column; justify-content: center; align-items: center; gap: 2px; padding: 2px; border-radius: 2px; background: #211f26e8; border: 1px solid #78747e; box-shadow: inset 0 -2px 0 #100f13; font: bold 9px/1.15 var(--typewriter); letter-spacing: .015em; }
+.touch-controls button .ui-sign { width: 21px; height: 21px; color: #f1eaee; pointer-events: none; }
+.touch-controls button:is(:active,.active) { color: var(--print-type); background: #f5a4b8; }
+.touch-controls button:is(:active,.active) .ui-sign { color: inherit; }
+.touch-controls #touch-partner-order { flex-direction: row; }
+.touch-controls button[data-drive="interact"] { color: #ffb1c2; font-size: 9px; border-color: #c98a9c; }
+.touch-controls button[data-drive="interact"] .ui-sign { color: inherit; }
+
+.pool-panel .pool-player { grid-template-columns: 25px minmax(0,1fr); column-gap: 9px; border-radius: 0; }
+.pool-player .pool-player-mark { grid-row: span 3; width: 24px; height: 24px; align-self: center; color: var(--silver); }
+.pool-player.chosen .pool-player-mark { color: #ff9eb5; }
+.pool-panel .pool-pick h3 { font: bold 23px/1.1 Georgia,serif; }
+.pool-hud .pool-centre { grid-template-columns: 18px auto; align-items: center; column-gap: 6px; }
+.pool-centre > .ui-sign { grid-row: span 2; width: 18px; height: 18px; color: #ffa4b9; }
+.pool-side, .pool-centre, .pool-controls, .pool-verdict, .pool-line { border-radius: 0; background-color: #201e24ed; }
+.pool-dot { --paint: #c47689; color: #201e25; background: radial-gradient(circle,#f4f2f5 0 43%,var(--paint) 46%); }
+.pool-dot.stripe { background: radial-gradient(circle,#f7f5f7 0 40%,transparent 43%),linear-gradient(#eeedf1 0 23%,#985066 23% 77%,#eeedf1 77%); }
+.pool-dot.down { opacity: .36; text-decoration: line-through; }
+.pool-hud .pool-result { max-height: calc(100dvh - 22px); overflow: auto; overscroll-behavior: contain; padding: 0 17px 16px; background: var(--print-sheet) var(--menu-paper) center / 400px; border: 1px solid var(--print-line); border-top: 3px solid var(--print-red); border-radius: 0; color: var(--print-type); text-align: left; }
+.pool-result .pool-settlement-head { display: flex; align-items: center; gap: 9px; min-height: 52px; margin: 0 -17px 13px; padding: 10px 17px; background: linear-gradient(90deg,#18171bed,#18171ba1 60%,#18171b42),url('/interface/display/menus/union-pool.webp') center 65% / cover; }
+.pool-settlement-head .ui-sign { width: 24px; height: 24px; color: #ffa6bc; }
+.pool-settlement-head .pool-result-kicker { color: var(--paper); font: bold 11px/1.4 var(--typewriter); }
+.pool-result h3 { color: var(--print-type); font: bold 28px/1.07 Georgia,serif; }
+.pool-result :is(.pool-session,.pool-result-detail,.pool-offer) { color: var(--print-note); font-size: 14px; line-height: 1.45; }
+.pool-result .pool-session { padding-block: 7px; border-block: 1px dashed var(--print-line); color: var(--print-red); font: bold 12px/1.45 var(--typewriter); }
+.pool-result > div { justify-content: flex-start; }
+@media (max-width: 620px) {
+  .campaign-mast { min-height: 76px; }
+  .campaign-mast > .ui-sign { width: 23px; height: 23px; }
+  .touch-controls button .ui-sign { width: 17px; height: 17px; }
+  .pool-panel .pool-player { grid-template-columns: 19px minmax(0,1fr); gap: 3px 6px; padding: 9px; }
+  .pool-player .pool-player-mark { width: 18px; height: 18px; }
+  .pool-hud .pool-score { width: min(460px,calc(100vw - 12px)); justify-content: center; gap: 3px; }
+  .pool-hud .pool-side { padding: 4px; }
+  .pool-balls { flex-wrap: wrap; max-width: 130px; gap: 1px; }
+  .pool-hud .pool-centre { display: flex; flex-direction: column; justify-content: center; gap: 1px; padding: 3px 4px; }
+  .pool-centre > .ui-sign { width: 13px; height: 13px; }
+  .pool-buttons button { padding: 4px 5px; }
+  .pool-buttons button .ui-sign { width: 12px; height: 12px; }
+  .traffic-signal-mark .ui-sign { width: 15px; height: 15px; }
+  #campaign-screen :is(#mission-log,#night-record) li { flex-wrap: wrap; gap: 3px 8px; }
+}
+@media (pointer: coarse) {
+  :is(.industrial-board,.racing-pause,.rampage-pause,.pool-result,.pool-stakes,.performance-actions) button, #rail-ticket-use { min-height: 44px; }
+}
+.weapon-slots button { display:inline-flex; align-items:center; justify-content:center; gap:4px; padding-inline:3px; }
+.weapon-slots button .ui-sign { width:14px; height:14px; flex:none; }
+@media (max-width:600px) { .weapon-slots button { gap:2px; } .weapon-slots button .ui-sign { width:11px; height:11px; } }

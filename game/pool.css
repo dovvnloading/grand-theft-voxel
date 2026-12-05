@@ -29,7 +29,7 @@
 .pool-stakes { display: flex; flex-wrap: wrap; gap: 8px; }
 .pool-stakes button { padding: 8px 14px; min-width: 74px; }
 .pool-error { min-height: 1.4em; color: var(--rose); font-size: 13px; }
-.pool-start { padding: 12px 26px; font-size: 15px; letter-spacing: .14em; border-color: var(--rose) !important; background: rgba(238, 111, 130, .18) !important; }
+.pool-start { padding: 12px 26px; font-size: 15px; letter-spacing: .14em; border-color: var(--rose); background: rgba(238, 111, 130, .18); }
 @media (max-width: 720px) { .pool-body { grid-template-columns: 1fr; } .pool-mast h2 { font-size: 19px; } }
 
 /* Match HUD. The table camera keeps the cloth clear of the top 13% and the bottom band. */
@@ -74,7 +74,7 @@
 .pool-buttons { display: flex; flex-wrap: wrap; gap: 6px; }
 .pool-buttons button, .pool-result button { font: inherit; font-size: 11px; letter-spacing: .12em; color: var(--ink); background: rgba(240, 237, 235, .07); border: 1px solid rgba(240, 237, 235, .2); border-radius: 4px; padding: 7px 11px; cursor: pointer; }
 .pool-buttons button:hover, .pool-result button:hover, .pool-buttons button:focus-visible, .pool-result button:focus-visible { border-color: var(--rose); outline: none; }
-.pool-strike { border-color: var(--rose) !important; background: rgba(238, 111, 130, .2) !important; }
+.pool-strike { border-color: var(--rose); background: rgba(238, 111, 130, .2); }
 .pool-result { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); pointer-events: auto; width: min(440px, calc(100vw - 32px)); background: rgba(20, 19, 21, .95);
   border: 1px solid var(--rose); border-radius: 6px; padding: 18px 20px; text-align: center; }
 .pool-result-kicker { margin: 0; font-size: 11px; letter-spacing: .16em; color: var(--mute); }

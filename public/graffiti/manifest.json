@@ -1,0 +1,1693 @@
+{
+  "description": "Original 1998 Vesper Bay graffiti decals. PNGs contain transparency. Source sheets and crop coordinates are included for provenance.",
+  "decals": [
+    {
+      "id": "throwups/brik",
+      "file": "public/graffiti/decals/throwups/brik.png",
+      "source_sheet": "game/art/graffiti/sheets/throwups.png",
+      "source_cell": 1,
+      "source_rect": [
+        26,
+        16,
+        626,
+        325
+      ],
+      "width": 608,
+      "height": 317
+    },
+    {
+      "id": "throwups/silt",
+      "file": "public/graffiti/decals/throwups/silt.png",
+      "source_sheet": "game/art/graffiti/sheets/throwups.png",
+      "source_cell": 2,
+      "source_rect": [
+        662,
+        18,
+        1276,
+        318
+      ],
+      "width": 622,
+      "height": 308
+    },
+    {
+      "id": "throwups/raze",
+      "file": "public/graffiti/decals/throwups/raze.png",
+      "source_sheet": "game/art/graffiti/sheets/throwups.png",
+      "source_cell": 3,
+      "source_rect": [
+        19,
+        329,
+        637,
+        618
+      ],
+      "width": 626,
+      "height": 297
+    },
+    {
+      "id": "throwups/dusk",
+      "file": "public/graffiti/decals/throwups/dusk.png",
+      "source_sheet": "game/art/graffiti/sheets/throwups.png",
+      "source_cell": 4,
+      "source_rect": [
+        657,
+        318,
+        1294,
+        625
+      ],
+      "width": 645,
+      "height": 315
+    },
+    {
+      "id": "throwups/hush",
+      "file": "public/graffiti/decals/throwups/hush.png",
+      "source_sheet": "game/art/graffiti/sheets/throwups.png",
+      "source_cell": 5,
+      "source_rect": [
+        21,
+        618,
+        619,
+        923
+      ],
+      "width": 606,
+      "height": 313
+    },
+    {
+      "id": "throwups/drift",
+      "file": "public/graffiti/decals/throwups/drift.png",
+      "source_sheet": "game/art/graffiti/sheets/throwups.png",
+      "source_cell": 6,
+      "source_rect": [
+        657,
+        639,
+        1295,
+        926
+      ],
+      "width": 646,
+      "height": 295
+    },
+    {
+      "id": "throwups/vane",
+      "file": "public/graffiti/decals/throwups/vane.png",
+      "source_sheet": "game/art/graffiti/sheets/throwups.png",
+      "source_cell": 7,
+      "source_rect": [
+        24,
+        931,
+        643,
+        1192
+      ],
+      "width": 627,
+      "height": 269
+    },
+    {
+      "id": "throwups/rust",
+      "file": "public/graffiti/decals/throwups/rust.png",
+      "source_sheet": "game/art/graffiti/sheets/throwups.png",
+      "source_cell": 8,
+      "source_rect": [
+        666,
+        930,
+        1286,
+        1199
+      ],
+      "width": 628,
+      "height": 277
+    },
+    {
+      "id": "handstyles/skip",
+      "file": "public/graffiti/decals/handstyles/skip.png",
+      "source_sheet": "game/art/graffiti/sheets/handstyles.png",
+      "source_cell": 1,
+      "source_rect": [
+        72,
+        27,
+        611,
+        311
+      ],
+      "width": 547,
+      "height": 292
+    },
+    {
+      "id": "handstyles/mote",
+      "file": "public/graffiti/decals/handstyles/mote.png",
+      "source_sheet": "game/art/graffiti/sheets/handstyles.png",
+      "source_cell": 2,
+      "source_rect": [
+        712,
+        35,
+        1257,
+        299
+      ],
+      "width": 553,
+      "height": 272
+    },
+    {
+      "id": "handstyles/vek",
+      "file": "public/graffiti/decals/handstyles/vek.png",
+      "source_sheet": "game/art/graffiti/sheets/handstyles.png",
+      "source_cell": 3,
+      "source_rect": [
+        87,
+        311,
+        633,
+        623
+      ],
+      "width": 554,
+      "height": 320
+    },
+    {
+      "id": "handstyles/nix",
+      "file": "public/graffiti/decals/handstyles/nix.png",
+      "source_sheet": "game/art/graffiti/sheets/handstyles.png",
+      "source_cell": 4,
+      "source_rect": [
+        748,
+        299,
+        1246,
+        615
+      ],
+      "width": 506,
+      "height": 324
+    },
+    {
+      "id": "handstyles/crux",
+      "file": "public/graffiti/decals/handstyles/crux.png",
+      "source_sheet": "game/art/graffiti/sheets/handstyles.png",
+      "source_cell": 5,
+      "source_rect": [
+        50,
+        656,
+        607,
+        920
+      ],
+      "width": 565,
+      "height": 272
+    },
+    {
+      "id": "handstyles/fenn",
+      "file": "public/graffiti/decals/handstyles/fenn.png",
+      "source_sheet": "game/art/graffiti/sheets/handstyles.png",
+      "source_cell": 6,
+      "source_rect": [
+        700,
+        615,
+        1262,
+        899
+      ],
+      "width": 570,
+      "height": 292
+    },
+    {
+      "id": "handstyles/wake",
+      "file": "public/graffiti/decals/handstyles/wake.png",
+      "source_sheet": "game/art/graffiti/sheets/handstyles.png",
+      "source_cell": 7,
+      "source_rect": [
+        64,
+        944,
+        626,
+        1188
+      ],
+      "width": 570,
+      "height": 252
+    },
+    {
+      "id": "handstyles/zip",
+      "file": "public/graffiti/decals/handstyles/zip.png",
+      "source_sheet": "game/art/graffiti/sheets/handstyles.png",
+      "source_cell": 8,
+      "source_rect": [
+        746,
+        899,
+        1231,
+        1190
+      ],
+      "width": 493,
+      "height": 299
+    },
+    {
+      "id": "pieces/dredge",
+      "file": "public/graffiti/decals/pieces/dredge.png",
+      "source_sheet": "game/art/graffiti/sheets/pieces.png",
+      "source_cell": 1,
+      "source_rect": [
+        19,
+        15,
+        630,
+        312
+      ],
+      "width": 619,
+      "height": 305
+    },
+    {
+      "id": "pieces/tide",
+      "file": "public/graffiti/decals/pieces/tide.png",
+      "source_sheet": "game/art/graffiti/sheets/pieces.png",
+      "source_cell": 2,
+      "source_rect": [
+        688,
+        19,
+        1285,
+        324
+      ],
+      "width": 605,
+      "height": 313
+    },
+    {
+      "id": "pieces/harbor",
+      "file": "public/graffiti/decals/pieces/harbor.png",
+      "source_sheet": "game/art/graffiti/sheets/pieces.png",
+      "source_cell": 3,
+      "source_rect": [
+        8,
+        342,
+        626,
+        611
+      ],
+      "width": 626,
+      "height": 277
+    },
+    {
+      "id": "pieces/static",
+      "file": "public/graffiti/decals/pieces/static.png",
+      "source_sheet": "game/art/graffiti/sheets/pieces.png",
+      "source_cell": 4,
+      "source_rect": [
+        678,
+        324,
+        1290,
+        608
+      ],
+      "width": 620,
+      "height": 292
+    },
+    {
+      "id": "pieces/shift",
+      "file": "public/graffiti/decals/pieces/shift.png",
+      "source_sheet": "game/art/graffiti/sheets/pieces.png",
+      "source_cell": 5,
+      "source_rect": [
+        7,
+        629,
+        639,
+        907
+      ],
+      "width": 640,
+      "height": 286
+    },
+    {
+      "id": "pieces/yard",
+      "file": "public/graffiti/decals/pieces/yard.png",
+      "source_sheet": "game/art/graffiti/sheets/pieces.png",
+      "source_cell": 6,
+      "source_rect": [
+        687,
+        608,
+        1303,
+        913
+      ],
+      "width": 624,
+      "height": 313
+    },
+    {
+      "id": "pieces/flood",
+      "file": "public/graffiti/decals/pieces/flood.png",
+      "source_sheet": "game/art/graffiti/sheets/pieces.png",
+      "source_cell": 7,
+      "source_rect": [
+        32,
+        928,
+        620,
+        1195
+      ],
+      "width": 596,
+      "height": 275
+    },
+    {
+      "id": "pieces/night",
+      "file": "public/graffiti/decals/pieces/night.png",
+      "source_sheet": "game/art/graffiti/sheets/pieces.png",
+      "source_cell": 8,
+      "source_rect": [
+        662,
+        913,
+        1281,
+        1186
+      ],
+      "width": 627,
+      "height": 281
+    },
+    {
+      "id": "stencils/rent-strike",
+      "file": "public/graffiti/decals/stencils/rent-strike.png",
+      "source_sheet": "game/art/graffiti/sheets/stencils.png",
+      "source_cell": 1,
+      "source_rect": [
+        33,
+        19,
+        507,
+        410
+      ],
+      "width": 482,
+      "height": 399
+    },
+    {
+      "id": "stencils/no-evictions",
+      "file": "public/graffiti/decals/stencils/no-evictions.png",
+      "source_sheet": "game/art/graffiti/sheets/stencils.png",
+      "source_cell": 2,
+      "source_rect": [
+        571,
+        13,
+        1049,
+        380
+      ],
+      "width": 486,
+      "height": 375
+    },
+    {
+      "id": "stencils/our-streets",
+      "file": "public/graffiti/decals/stencils/our-streets.png",
+      "source_sheet": "game/art/graffiti/sheets/stencils.png",
+      "source_cell": 3,
+      "source_rect": [
+        14,
+        410,
+        518,
+        751
+      ],
+      "width": 512,
+      "height": 349
+    },
+    {
+      "id": "stencils/pay-the-crew",
+      "file": "public/graffiti/decals/stencils/pay-the-crew.png",
+      "source_sheet": "game/art/graffiti/sheets/stencils.png",
+      "source_cell": 4,
+      "source_rect": [
+        586,
+        391,
+        1053,
+        775
+      ],
+      "width": 475,
+      "height": 392
+    },
+    {
+      "id": "stencils/we-remember",
+      "file": "public/graffiti/decals/stencils/we-remember.png",
+      "source_sheet": "game/art/graffiti/sheets/stencils.png",
+      "source_cell": 5,
+      "source_rect": [
+        48,
+        774,
+        512,
+        1124
+      ],
+      "width": 472,
+      "height": 358,
+      "source_included_rects": [
+        [
+          49,
+          774,
+          512,
+          1112
+        ],
+        [
+          45,
+          1112,
+          105,
+          1132
+        ]
+      ]
+    },
+    {
+      "id": "stencils/keep-out",
+      "file": "public/graffiti/decals/stencils/keep-out.png",
+      "source_sheet": "game/art/graffiti/sheets/stencils.png",
+      "source_cell": 6,
+      "source_rect": [
+        604,
+        780,
+        1010,
+        1137
+      ],
+      "width": 414,
+      "height": 365
+    },
+    {
+      "id": "stencils/rat-bolt",
+      "file": "public/graffiti/decals/stencils/rat-bolt.png",
+      "source_sheet": "game/art/graffiti/sheets/stencils.png",
+      "source_cell": 7,
+      "source_rect": [
+        32,
+        1114,
+        507,
+        1439
+      ],
+      "width": 483,
+      "height": 333,
+      "source_included_rects": [
+        [
+          32,
+          1112,
+          507,
+          1439
+        ]
+      ],
+      "source_excluded_rects": [
+        [
+          45,
+          1112,
+          105,
+          1132
+        ]
+      ]
+    },
+    {
+      "id": "stencils/broken-chain",
+      "file": "public/graffiti/decals/stencils/broken-chain.png",
+      "source_sheet": "game/art/graffiti/sheets/stencils.png",
+      "source_cell": 8,
+      "source_rect": [
+        557,
+        1166,
+        1062,
+        1422
+      ],
+      "width": 513,
+      "height": 264
+    },
+    {
+      "id": "harbor-icons/dock-rat",
+      "file": "public/graffiti/decals/harbor-icons/dock-rat.png",
+      "source_sheet": "game/art/graffiti/sheets/harbor-icons.png",
+      "source_cell": 1,
+      "source_rect": [
+        15,
+        6,
+        505,
+        362
+      ],
+      "width": 498,
+      "height": 364
+    },
+    {
+      "id": "harbor-icons/anchor-rope",
+      "file": "public/graffiti/decals/harbor-icons/anchor-rope.png",
+      "source_sheet": "game/art/graffiti/sheets/harbor-icons.png",
+      "source_cell": 2,
+      "source_rect": [
+        612,
+        0,
+        1041,
+        373
+      ],
+      "width": 437,
+      "height": 381
+    },
+    {
+      "id": "harbor-icons/gull",
+      "file": "public/graffiti/decals/harbor-icons/gull.png",
+      "source_sheet": "game/art/graffiti/sheets/harbor-icons.png",
+      "source_cell": 3,
+      "source_rect": [
+        24,
+        385,
+        514,
+        717
+      ],
+      "width": 498,
+      "height": 340
+    },
+    {
+      "id": "harbor-icons/fish-skeleton",
+      "file": "public/graffiti/decals/harbor-icons/fish-skeleton.png",
+      "source_sheet": "game/art/graffiti/sheets/harbor-icons.png",
+      "source_cell": 4,
+      "source_rect": [
+        553,
+        373,
+        1072,
+        698
+      ],
+      "width": 527,
+      "height": 333
+    },
+    {
+      "id": "harbor-icons/spray-can",
+      "file": "public/graffiti/decals/harbor-icons/spray-can.png",
+      "source_sheet": "game/art/graffiti/sheets/harbor-icons.png",
+      "source_cell": 5,
+      "source_rect": [
+        138,
+        717,
+        475,
+        1111
+      ],
+      "width": 345,
+      "height": 402,
+      "source_included_rects": [
+        [
+          138,
+          717,
+          475,
+          1090
+        ],
+        [
+          185,
+          1090,
+          225,
+          1120
+        ]
+      ]
+    },
+    {
+      "id": "harbor-icons/crab-claw",
+      "file": "public/graffiti/decals/harbor-icons/crab-claw.png",
+      "source_sheet": "game/art/graffiti/sheets/harbor-icons.png",
+      "source_cell": 6,
+      "source_rect": [
+        607,
+        734,
+        1021,
+        1089
+      ],
+      "width": 422,
+      "height": 363
+    },
+    {
+      "id": "harbor-icons/lighthouse",
+      "file": "public/graffiti/decals/harbor-icons/lighthouse.png",
+      "source_sheet": "game/art/graffiti/sheets/harbor-icons.png",
+      "source_cell": 7,
+      "source_rect": [
+        61,
+        1091,
+        486,
+        1447
+      ],
+      "width": 433,
+      "height": 364,
+      "source_included_rects": [
+        [
+          61,
+          1090,
+          486,
+          1447
+        ]
+      ],
+      "source_excluded_rects": [
+        [
+          185,
+          1090,
+          225,
+          1120
+        ]
+      ]
+    },
+    {
+      "id": "harbor-icons/winged-cassette",
+      "file": "public/graffiti/decals/harbor-icons/winged-cassette.png",
+      "source_sheet": "game/art/graffiti/sheets/harbor-icons.png",
+      "source_cell": 8,
+      "source_rect": [
+        555,
+        1141,
+        1073,
+        1441
+      ],
+      "width": 526,
+      "height": 308
+    },
+    {
+      "id": "street-characters/one-eye",
+      "file": "public/graffiti/decals/street-characters/one-eye.png",
+      "source_sheet": "game/art/graffiti/sheets/street-characters.png",
+      "source_cell": 1,
+      "source_rect": [
+        63,
+        8,
+        481,
+        361
+      ],
+      "width": 426,
+      "height": 361
+    },
+    {
+      "id": "street-characters/can-robot",
+      "file": "public/graffiti/decals/street-characters/can-robot.png",
+      "source_sheet": "game/art/graffiti/sheets/street-characters.png",
+      "source_cell": 2,
+      "source_rect": [
+        623,
+        5,
+        1021,
+        360
+      ],
+      "width": 406,
+      "height": 363
+    },
+    {
+      "id": "street-characters/street-rat",
+      "file": "public/graffiti/decals/street-characters/street-rat.png",
+      "source_sheet": "game/art/graffiti/sheets/street-characters.png",
+      "source_cell": 3,
+      "source_rect": [
+        10,
+        366,
+        521,
+        710
+      ],
+      "width": 519,
+      "height": 352
+    },
+    {
+      "id": "street-characters/boxing-glove",
+      "file": "public/graffiti/decals/street-characters/boxing-glove.png",
+      "source_sheet": "game/art/graffiti/sheets/street-characters.png",
+      "source_cell": 4,
+      "source_rect": [
+        652,
+        369,
+        988,
+        724
+      ],
+      "width": 344,
+      "height": 363
+    },
+    {
+      "id": "street-characters/angry-tv",
+      "file": "public/graffiti/decals/street-characters/angry-tv.png",
+      "source_sheet": "game/art/graffiti/sheets/street-characters.png",
+      "source_cell": 5,
+      "source_rect": [
+        69,
+        723,
+        479,
+        1086
+      ],
+      "width": 418,
+      "height": 371
+    },
+    {
+      "id": "street-characters/skull-cap",
+      "file": "public/graffiti/decals/street-characters/skull-cap.png",
+      "source_sheet": "game/art/graffiti/sheets/street-characters.png",
+      "source_cell": 6,
+      "source_rect": [
+        636,
+        729,
+        969,
+        1080
+      ],
+      "width": 341,
+      "height": 359
+    },
+    {
+      "id": "street-characters/octopus",
+      "file": "public/graffiti/decals/street-characters/octopus.png",
+      "source_sheet": "game/art/graffiti/sheets/street-characters.png",
+      "source_cell": 7,
+      "source_rect": [
+        19,
+        1087,
+        508,
+        1448
+      ],
+      "width": 497,
+      "height": 369
+    },
+    {
+      "id": "street-characters/hooded-pigeon",
+      "file": "public/graffiti/decals/street-characters/hooded-pigeon.png",
+      "source_sheet": "game/art/graffiti/sheets/street-characters.png",
+      "source_cell": 8,
+      "source_rect": [
+        642,
+        1088,
+        1057,
+        1445
+      ],
+      "width": 423,
+      "height": 365
+    },
+    {
+      "id": "nightlife/antenna-bolt",
+      "file": "public/graffiti/decals/nightlife/antenna-bolt.png",
+      "source_sheet": "game/art/graffiti/sheets/nightlife.png",
+      "source_cell": 1,
+      "source_rect": [
+        131,
+        40,
+        431,
+        361
+      ],
+      "width": 308,
+      "height": 329
+    },
+    {
+      "id": "nightlife/skeleton-hand",
+      "file": "public/graffiti/decals/nightlife/skeleton-hand.png",
+      "source_sheet": "game/art/graffiti/sheets/nightlife.png",
+      "source_cell": 2,
+      "source_rect": [
+        664,
+        46,
+        971,
+        356
+      ],
+      "width": 315,
+      "height": 318
+    },
+    {
+      "id": "nightlife/boombox",
+      "file": "public/graffiti/decals/nightlife/boombox.png",
+      "source_sheet": "game/art/graffiti/sheets/nightlife.png",
+      "source_cell": 3,
+      "source_rect": [
+        82,
+        418,
+        469,
+        723
+      ],
+      "width": 395,
+      "height": 313
+    },
+    {
+      "id": "nightlife/vinyl-record",
+      "file": "public/graffiti/decals/nightlife/vinyl-record.png",
+      "source_sheet": "game/art/graffiti/sheets/nightlife.png",
+      "source_cell": 4,
+      "source_rect": [
+        659,
+        406,
+        970,
+        726
+      ],
+      "width": 319,
+      "height": 328
+    },
+    {
+      "id": "nightlife/dead-air",
+      "file": "public/graffiti/decals/nightlife/dead-air.png",
+      "source_sheet": "game/art/graffiti/sheets/nightlife.png",
+      "source_cell": 5,
+      "source_rect": [
+        54,
+        758,
+        482,
+        1082
+      ],
+      "width": 436,
+      "height": 332
+    },
+    {
+      "id": "nightlife/frequency-88-1",
+      "file": "public/graffiti/decals/nightlife/frequency-88-1.png",
+      "source_sheet": "game/art/graffiti/sheets/nightlife.png",
+      "source_cell": 6,
+      "source_rect": [
+        604,
+        726,
+        1029,
+        1061
+      ],
+      "width": 433,
+      "height": 343
+    },
+    {
+      "id": "nightlife/moon-eye",
+      "file": "public/graffiti/decals/nightlife/moon-eye.png",
+      "source_sheet": "game/art/graffiti/sheets/nightlife.png",
+      "source_cell": 7,
+      "source_rect": [
+        123,
+        1122,
+        417,
+        1433
+      ],
+      "width": 302,
+      "height": 319
+    },
+    {
+      "id": "nightlife/black-cat",
+      "file": "public/graffiti/decals/nightlife/black-cat.png",
+      "source_sheet": "game/art/graffiti/sheets/nightlife.png",
+      "source_cell": 8,
+      "source_rect": [
+        610,
+        1107,
+        980,
+        1428
+      ],
+      "width": 378,
+      "height": 329
+    },
+    {
+      "id": "port-work/dock-hook",
+      "file": "public/graffiti/decals/port-work/dock-hook.png",
+      "source_sheet": "game/art/graffiti/sheets/port-work.png",
+      "source_cell": 1,
+      "source_rect": [
+        187,
+        19,
+        382,
+        375
+      ],
+      "width": 203,
+      "height": 364,
+      "source_included_rects": [
+        [
+          187,
+          19,
+          382,
+          361
+        ],
+        [
+          225,
+          361,
+          255,
+          385
+        ]
+      ]
+    },
+    {
+      "id": "port-work/work-glove",
+      "file": "public/graffiti/decals/port-work/work-glove.png",
+      "source_sheet": "game/art/graffiti/sheets/port-work.png",
+      "source_cell": 2,
+      "source_rect": [
+        722,
+        42,
+        965,
+        358
+      ],
+      "width": 251,
+      "height": 324
+    },
+    {
+      "id": "port-work/harbor-crane",
+      "file": "public/graffiti/decals/port-work/harbor-crane.png",
+      "source_sheet": "game/art/graffiti/sheets/port-work.png",
+      "source_cell": 3,
+      "source_rect": [
+        123,
+        374,
+        484,
+        724
+      ],
+      "width": 369,
+      "height": 358,
+      "source_included_rects": [
+        [
+          123,
+          361,
+          484,
+          724
+        ]
+      ],
+      "source_excluded_rects": [
+        [
+          225,
+          361,
+          255,
+          385
+        ]
+      ]
+    },
+    {
+      "id": "port-work/tugboat",
+      "file": "public/graffiti/decals/port-work/tugboat.png",
+      "source_sheet": "game/art/graffiti/sheets/port-work.png",
+      "source_cell": 4,
+      "source_rect": [
+        628,
+        382,
+        1033,
+        723
+      ],
+      "width": 413,
+      "height": 349
+    },
+    {
+      "id": "port-work/crossed-spanners",
+      "file": "public/graffiti/decals/port-work/crossed-spanners.png",
+      "source_sheet": "game/art/graffiti/sheets/port-work.png",
+      "source_cell": 5,
+      "source_rect": [
+        140,
+        724,
+        432,
+        1045
+      ],
+      "width": 300,
+      "height": 329
+    },
+    {
+      "id": "port-work/rope-loop",
+      "file": "public/graffiti/decals/port-work/rope-loop.png",
+      "source_sheet": "game/art/graffiti/sheets/port-work.png",
+      "source_cell": 6,
+      "source_rect": [
+        620,
+        723,
+        1009,
+        1005
+      ],
+      "width": 397,
+      "height": 290
+    },
+    {
+      "id": "port-work/rail-signal",
+      "file": "public/graffiti/decals/port-work/rail-signal.png",
+      "source_sheet": "game/art/graffiti/sheets/port-work.png",
+      "source_cell": 7,
+      "source_rect": [
+        195,
+        1058,
+        369,
+        1386
+      ],
+      "width": 182,
+      "height": 336
+    },
+    {
+      "id": "port-work/broken-padlock",
+      "file": "public/graffiti/decals/port-work/broken-padlock.png",
+      "source_sheet": "game/art/graffiti/sheets/port-work.png",
+      "source_cell": 8,
+      "source_rect": [
+        660,
+        1064,
+        982,
+        1375
+      ],
+      "width": 330,
+      "height": 319
+    },
+    {
+      "id": "street-stencils/homes-not-hotels",
+      "file": "public/graffiti/decals/street-stencils/homes-not-hotels.png",
+      "source_sheet": "game/art/graffiti/sheets/street-stencils.png",
+      "source_cell": 1,
+      "source_rect": [
+        148,
+        60,
+        514,
+        358
+      ],
+      "width": 374,
+      "height": 306
+    },
+    {
+      "id": "street-stencils/tenants-union",
+      "file": "public/graffiti/decals/street-stencils/tenants-union.png",
+      "source_sheet": "game/art/graffiti/sheets/street-stencils.png",
+      "source_cell": 2,
+      "source_rect": [
+        654,
+        91,
+        1082,
+        332
+      ],
+      "width": 436,
+      "height": 249
+    },
+    {
+      "id": "street-stencils/bay-belongs-to-us",
+      "file": "public/graffiti/decals/street-stencils/bay-belongs-to-us.png",
+      "source_sheet": "game/art/graffiti/sheets/street-stencils.png",
+      "source_cell": 3,
+      "source_rect": [
+        111,
+        377,
+        535,
+        702
+      ],
+      "width": 432,
+      "height": 333
+    },
+    {
+      "id": "street-stencils/no-more-floods",
+      "file": "public/graffiti/decals/street-stencils/no-more-floods.png",
+      "source_sheet": "game/art/graffiti/sheets/street-stencils.png",
+      "source_cell": 4,
+      "source_rect": [
+        650,
+        378,
+        1071,
+        696
+      ],
+      "width": 429,
+      "height": 326
+    },
+    {
+      "id": "street-stencils/no-more-debt",
+      "file": "public/graffiti/decals/street-stencils/no-more-debt.png",
+      "source_sheet": "game/art/graffiti/sheets/street-stencils.png",
+      "source_cell": 5,
+      "source_rect": [
+        117,
+        739,
+        518,
+        985
+      ],
+      "width": 409,
+      "height": 254
+    },
+    {
+      "id": "street-stencils/fix-the-levee",
+      "file": "public/graffiti/decals/street-stencils/fix-the-levee.png",
+      "source_sheet": "game/art/graffiti/sheets/street-stencils.png",
+      "source_cell": 6,
+      "source_rect": [
+        666,
+        738,
+        1089,
+        965
+      ],
+      "width": 431,
+      "height": 235
+    },
+    {
+      "id": "street-stencils/bandaged-heart",
+      "file": "public/graffiti/decals/street-stencils/bandaged-heart.png",
+      "source_sheet": "game/art/graffiti/sheets/street-stencils.png",
+      "source_cell": 7,
+      "source_rect": [
+        170,
+        1027,
+        482,
+        1293
+      ],
+      "width": 320,
+      "height": 274
+    },
+    {
+      "id": "street-stencils/no-property-profit",
+      "file": "public/graffiti/decals/street-stencils/no-property-profit.png",
+      "source_sheet": "game/art/graffiti/sheets/street-stencils.png",
+      "source_cell": 8,
+      "source_rect": [
+        702,
+        1013,
+        1025,
+        1283
+      ],
+      "width": 331,
+      "height": 278
+    },
+    {
+      "id": "district-tags/vesper",
+      "file": "public/graffiti/decals/district-tags/vesper.png",
+      "source_sheet": "game/art/graffiti/sheets/district-tags.png",
+      "source_cell": 1,
+      "source_rect": [
+        83,
+        85,
+        533,
+        318
+      ],
+      "width": 458,
+      "height": 241
+    },
+    {
+      "id": "district-tags/low-ward",
+      "file": "public/graffiti/decals/district-tags/low-ward.png",
+      "source_sheet": "game/art/graffiti/sheets/district-tags.png",
+      "source_cell": 2,
+      "source_rect": [
+        707,
+        66,
+        1088,
+        327
+      ],
+      "width": 389,
+      "height": 269
+    },
+    {
+      "id": "district-tags/quay",
+      "file": "public/graffiti/decals/district-tags/quay.png",
+      "source_sheet": "game/art/graffiti/sheets/district-tags.png",
+      "source_cell": 3,
+      "source_rect": [
+        73,
+        414,
+        539,
+        635
+      ],
+      "width": 474,
+      "height": 229
+    },
+    {
+      "id": "district-tags/south-ferry",
+      "file": "public/graffiti/decals/district-tags/south-ferry.png",
+      "source_sheet": "game/art/graffiti/sheets/district-tags.png",
+      "source_cell": 4,
+      "source_rect": [
+        690,
+        383,
+        1102,
+        640
+      ],
+      "width": 420,
+      "height": 265
+    },
+    {
+      "id": "district-tags/switch",
+      "file": "public/graffiti/decals/district-tags/switch.png",
+      "source_sheet": "game/art/graffiti/sheets/district-tags.png",
+      "source_cell": 5,
+      "source_rect": [
+        83,
+        683,
+        512,
+        946
+      ],
+      "width": 437,
+      "height": 271
+    },
+    {
+      "id": "district-tags/blackglass",
+      "file": "public/graffiti/decals/district-tags/blackglass.png",
+      "source_sheet": "game/art/graffiti/sheets/district-tags.png",
+      "source_cell": 6,
+      "source_rect": [
+        628,
+        718,
+        1159,
+        929
+      ],
+      "width": 539,
+      "height": 219
+    },
+    {
+      "id": "district-tags/breakwater",
+      "file": "public/graffiti/decals/district-tags/breakwater.png",
+      "source_sheet": "game/art/graffiti/sheets/district-tags.png",
+      "source_cell": 7,
+      "source_rect": [
+        58,
+        1036,
+        563,
+        1259
+      ],
+      "width": 513,
+      "height": 231
+    },
+    {
+      "id": "district-tags/north-end",
+      "file": "public/graffiti/decals/district-tags/north-end.png",
+      "source_sheet": "game/art/graffiti/sheets/district-tags.png",
+      "source_cell": 8,
+      "source_rect": [
+        668,
+        1004,
+        1111,
+        1284
+      ],
+      "width": 451,
+      "height": 288
+    },
+    {
+      "id": "markers/bolt",
+      "file": "public/graffiti/decals/markers/bolt.png",
+      "source_sheet": "game/art/graffiti/sheets/markers.png",
+      "source_cell": 1,
+      "source_rect": [
+        65,
+        90,
+        499,
+        362
+      ],
+      "width": 442,
+      "height": 280
+    },
+    {
+      "id": "markers/grit",
+      "file": "public/graffiti/decals/markers/grit.png",
+      "source_sheet": "game/art/graffiti/sheets/markers.png",
+      "source_cell": 2,
+      "source_rect": [
+        594,
+        90,
+        1032,
+        363
+      ],
+      "width": 446,
+      "height": 281
+    },
+    {
+      "id": "markers/slip",
+      "file": "public/graffiti/decals/markers/slip.png",
+      "source_sheet": "game/art/graffiti/sheets/markers.png",
+      "source_cell": 3,
+      "source_rect": [
+        60,
+        451,
+        485,
+        728
+      ],
+      "width": 433,
+      "height": 285
+    },
+    {
+      "id": "markers/mud",
+      "file": "public/graffiti/decals/markers/mud.png",
+      "source_sheet": "game/art/graffiti/sheets/markers.png",
+      "source_cell": 4,
+      "source_rect": [
+        584,
+        363,
+        1037,
+        730
+      ],
+      "width": 461,
+      "height": 375
+    },
+    {
+      "id": "markers/rail",
+      "file": "public/graffiti/decals/markers/rail.png",
+      "source_sheet": "game/art/graffiti/sheets/markers.png",
+      "source_cell": 5,
+      "source_rect": [
+        62,
+        728,
+        496,
+        1078
+      ],
+      "width": 442,
+      "height": 358
+    },
+    {
+      "id": "markers/ash",
+      "file": "public/graffiti/decals/markers/ash.png",
+      "source_sheet": "game/art/graffiti/sheets/markers.png",
+      "source_cell": 6,
+      "source_rect": [
+        598,
+        807,
+        1021,
+        1073
+      ],
+      "width": 431,
+      "height": 274
+    },
+    {
+      "id": "markers/crow",
+      "file": "public/graffiti/decals/markers/crow.png",
+      "source_sheet": "game/art/graffiti/sheets/markers.png",
+      "source_cell": 7,
+      "source_rect": [
+        47,
+        1151,
+        486,
+        1404
+      ],
+      "width": 447,
+      "height": 261
+    },
+    {
+      "id": "markers/scuff",
+      "file": "public/graffiti/decals/markers/scuff.png",
+      "source_sheet": "game/art/graffiti/sheets/markers.png",
+      "source_cell": 8,
+      "source_rect": [
+        568,
+        1162,
+        1036,
+        1392
+      ],
+      "width": 476,
+      "height": 238
+    },
+    {
+      "id": "rail-yard/sleeve",
+      "file": "public/graffiti/decals/rail-yard/sleeve.png",
+      "source_sheet": "game/art/graffiti/sheets/rail-yard.png",
+      "source_cell": 1,
+      "source_rect": [
+        26,
+        73,
+        524,
+        378
+      ],
+      "width": 506,
+      "height": 313
+    },
+    {
+      "id": "rail-yard/coil",
+      "file": "public/graffiti/decals/rail-yard/coil.png",
+      "source_sheet": "game/art/graffiti/sheets/rail-yard.png",
+      "source_cell": 2,
+      "source_rect": [
+        564,
+        66,
+        1058,
+        384
+      ],
+      "width": 502,
+      "height": 326
+    },
+    {
+      "id": "rail-yard/rift",
+      "file": "public/graffiti/decals/rail-yard/rift.png",
+      "source_sheet": "game/art/graffiti/sheets/rail-yard.png",
+      "source_cell": 3,
+      "source_rect": [
+        23,
+        378,
+        510,
+        737
+      ],
+      "width": 495,
+      "height": 367
+    },
+    {
+      "id": "rail-yard/echo",
+      "file": "public/graffiti/decals/rail-yard/echo.png",
+      "source_sheet": "game/art/graffiti/sheets/rail-yard.png",
+      "source_cell": 4,
+      "source_rect": [
+        563,
+        437,
+        1067,
+        738
+      ],
+      "width": 512,
+      "height": 309
+    },
+    {
+      "id": "rail-yard/weld",
+      "file": "public/graffiti/decals/rail-yard/weld.png",
+      "source_sheet": "game/art/graffiti/sheets/rail-yard.png",
+      "source_cell": 5,
+      "source_rect": [
+        24,
+        788,
+        515,
+        1097
+      ],
+      "width": 499,
+      "height": 317
+    },
+    {
+      "id": "rail-yard/scrap",
+      "file": "public/graffiti/decals/rail-yard/scrap.png",
+      "source_sheet": "game/art/graffiti/sheets/rail-yard.png",
+      "source_cell": 6,
+      "source_rect": [
+        558,
+        794,
+        1066,
+        1095
+      ],
+      "width": 516,
+      "height": 309
+    },
+    {
+      "id": "rail-yard/brush",
+      "file": "public/graffiti/decals/rail-yard/brush.png",
+      "source_sheet": "game/art/graffiti/sheets/rail-yard.png",
+      "source_cell": 7,
+      "source_rect": [
+        22,
+        1097,
+        519,
+        1437
+      ],
+      "width": 505,
+      "height": 348
+    },
+    {
+      "id": "rail-yard/slate",
+      "file": "public/graffiti/decals/rail-yard/slate.png",
+      "source_sheet": "game/art/graffiti/sheets/rail-yard.png",
+      "source_cell": 8,
+      "source_rect": [
+        561,
+        1095,
+        1070,
+        1436
+      ],
+      "width": 517,
+      "height": 349
+    },
+    {
+      "id": "symbol-stencils/nail-moon",
+      "file": "public/graffiti/decals/symbol-stencils/nail-moon.png",
+      "source_sheet": "game/art/graffiti/sheets/symbol-stencils.png",
+      "source_cell": 1,
+      "source_rect": [
+        130,
+        33,
+        433,
+        381
+      ],
+      "width": 311,
+      "height": 356
+    },
+    {
+      "id": "symbol-stencils/alarm-clock",
+      "file": "public/graffiti/decals/symbol-stencils/alarm-clock.png",
+      "source_sheet": "game/art/graffiti/sheets/symbol-stencils.png",
+      "source_cell": 2,
+      "source_rect": [
+        674,
+        39,
+        930,
+        371
+      ],
+      "width": 264,
+      "height": 340
+    },
+    {
+      "id": "symbol-stencils/fish-bones",
+      "file": "public/graffiti/decals/symbol-stencils/fish-bones.png",
+      "source_sheet": "game/art/graffiti/sheets/symbol-stencils.png",
+      "source_cell": 3,
+      "source_rect": [
+        112,
+        381,
+        466,
+        676
+      ],
+      "width": 362,
+      "height": 303
+    },
+    {
+      "id": "symbol-stencils/broken-heart",
+      "file": "public/graffiti/decals/symbol-stencils/broken-heart.png",
+      "source_sheet": "game/art/graffiti/sheets/symbol-stencils.png",
+      "source_cell": 4,
+      "source_rect": [
+        647,
+        371,
+        958,
+        707
+      ],
+      "width": 319,
+      "height": 344
+    },
+    {
+      "id": "symbol-stencils/paper-crown",
+      "file": "public/graffiti/decals/symbol-stencils/paper-crown.png",
+      "source_sheet": "game/art/graffiti/sheets/symbol-stencils.png",
+      "source_cell": 5,
+      "source_rect": [
+        148,
+        779,
+        445,
+        1047
+      ],
+      "width": 305,
+      "height": 276
+    },
+    {
+      "id": "symbol-stencils/triangle-eye",
+      "file": "public/graffiti/decals/symbol-stencils/triangle-eye.png",
+      "source_sheet": "game/art/graffiti/sheets/symbol-stencils.png",
+      "source_cell": 6,
+      "source_rect": [
+        631,
+        756,
+        971,
+        1072
+      ],
+      "width": 348,
+      "height": 324
+    },
+    {
+      "id": "symbol-stencils/sneaker",
+      "file": "public/graffiti/decals/symbol-stencils/sneaker.png",
+      "source_sheet": "game/art/graffiti/sheets/symbol-stencils.png",
+      "source_cell": 7,
+      "source_rect": [
+        114,
+        1151,
+        494,
+        1418
+      ],
+      "width": 388,
+      "height": 275
+    },
+    {
+      "id": "symbol-stencils/water-tower",
+      "file": "public/graffiti/decals/symbol-stencils/water-tower.png",
+      "source_sheet": "game/art/graffiti/sheets/symbol-stencils.png",
+      "source_cell": 8,
+      "source_rect": [
+        692,
+        1102,
+        898,
+        1428
+      ],
+      "width": 214,
+      "height": 334
+    },
+    {
+      "id": "crew-faces/fox",
+      "file": "public/graffiti/decals/crew-faces/fox.png",
+      "source_sheet": "game/art/graffiti/sheets/crew-faces.png",
+      "source_cell": 1,
+      "source_rect": [
+        87,
+        49,
+        506,
+        376
+      ],
+      "width": 427,
+      "height": 335
+    },
+    {
+      "id": "crew-faces/skull",
+      "file": "public/graffiti/decals/crew-faces/skull.png",
+      "source_sheet": "game/art/graffiti/sheets/crew-faces.png",
+      "source_cell": 2,
+      "source_rect": [
+        611,
+        44,
+        960,
+        396
+      ],
+      "width": 357,
+      "height": 360,
+      "source_included_rects": [
+        [
+          611,
+          44,
+          960,
+          370
+        ],
+        [
+          710,
+          370,
+          745,
+          399
+        ]
+      ]
+    },
+    {
+      "id": "crew-faces/dog",
+      "file": "public/graffiti/decals/crew-faces/dog.png",
+      "source_sheet": "game/art/graffiti/sheets/crew-faces.png",
+      "source_cell": 3,
+      "source_rect": [
+        81,
+        394,
+        476,
+        736
+      ],
+      "width": 403,
+      "height": 350
+    },
+    {
+      "id": "crew-faces/raccoon",
+      "file": "public/graffiti/decals/crew-faces/raccoon.png",
+      "source_sheet": "game/art/graffiti/sheets/crew-faces.png",
+      "source_cell": 4,
+      "source_rect": [
+        561,
+        390,
+        1035,
+        741
+      ],
+      "width": 482,
+      "height": 359,
+      "source_included_rects": [
+        [
+          561,
+          370,
+          1035,
+          741
+        ]
+      ],
+      "source_excluded_rects": [
+        [
+          710,
+          370,
+          745,
+          399
+        ]
+      ]
+    },
+    {
+      "id": "crew-faces/frog",
+      "file": "public/graffiti/decals/crew-faces/frog.png",
+      "source_sheet": "game/art/graffiti/sheets/crew-faces.png",
+      "source_cell": 5,
+      "source_rect": [
+        73,
+        765,
+        483,
+        1081
+      ],
+      "width": 418,
+      "height": 324
+    },
+    {
+      "id": "crew-faces/pufferfish",
+      "file": "public/graffiti/decals/crew-faces/pufferfish.png",
+      "source_sheet": "game/art/graffiti/sheets/crew-faces.png",
+      "source_cell": 6,
+      "source_rect": [
+        550,
+        749,
+        1018,
+        1084
+      ],
+      "width": 476,
+      "height": 343
+    },
+    {
+      "id": "crew-faces/fly",
+      "file": "public/graffiti/decals/crew-faces/fly.png",
+      "source_sheet": "game/art/graffiti/sheets/crew-faces.png",
+      "source_cell": 7,
+      "source_rect": [
+        80,
+        1090,
+        478,
+        1421
+      ],
+      "width": 406,
+      "height": 339
+    },
+    {
+      "id": "crew-faces/shark",
+      "file": "public/graffiti/decals/crew-faces/shark.png",
+      "source_sheet": "game/art/graffiti/sheets/crew-faces.png",
+      "source_cell": 8,
+      "source_rect": [
+        567,
+        1089,
+        996,
+        1426
+      ],
+      "width": 437,
+      "height": 345
+    }
+  ]
+}

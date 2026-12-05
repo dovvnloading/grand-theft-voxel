@@ -5,10 +5,11 @@ import { MARINE_BOUNDS } from './marine-world';
 import { chapterNumber } from './regions/chapter';
 import { FAR_SHORE, isFarShore } from './regions/finale';
 import { GATEWAYS, REGIONS, stageForChapter } from './regions/world';
-import { ISLAND_ATTRACTIONS, ISLAND_BOUNDS, ISLAND_COAST, ISLAND_SOLIDS } from './vacation-island';
+import { ISLAND_ATTRACTIONS, ISLAND_BOUNDS, ISLAND_COAST, ISLAND_SOLIDS, type IslandAttraction } from './vacation-island';
 import { sampleTransitPose } from './rail-transit';
-import { paintSign } from './ui-art';
-import type { ChartAccess } from './atlas-cartography';
+import { paintSign, type Sign } from './ui-art';
+import { CHART_INK } from './map-ink';
+import type { ChartAccess, ChartBox } from './atlas-cartography';
 
 /** View coordinates use CSS pixels, independent of canvas backing resolution. */
 export interface AtlasMapView {
@@ -16,7 +17,15 @@ export interface AtlasMapView {
   scale: number;
   /** Indexed, selectable places are drawn by the atlas controller. Live events remain. */
   hidePlaces?: boolean;
+  /** A finished picture with its own framing and no controller above it, such as the pause map. */
+  still?: boolean;
+  /** Boxes, in CSS pixels, of the symbols drawn above the sheet. Area names sit clear of them. */
+  avoid?: readonly ChartBox[];
 }
+export const islandStopSigns: Record<IslandAttraction['kind'], Sign> = {
+  return: 'ferry', rest: 'home', refresh: 'dining', postcard: 'lighthouse',
+};
+
 export type AtlasMapDomain = 'mainland' | 'saltwind' | 'far-shore';
 export interface AtlasScreenPoint { x: number; y: number }
 
@@ -84,9 +93,16 @@ export function paintAtlasRoute(ctx: CanvasRenderingContext2D, route: readonly V
   ctx.save(); ctx.lineJoin = 'round'; ctx.lineCap = 'round';
   ctx.beginPath();
   route.forEach((point, index) => index ? ctx.lineTo(x(point.x), z(point.z)) : ctx.moveTo(x(point.x), z(point.z)));
-  ctx.strokeStyle = '#151a21'; ctx.lineWidth = 7 * pixelRatio; ctx.stroke();
+  ctx.strokeStyle = CHART_INK.routeEdge; ctx.lineWidth = 7 * pixelRatio; ctx.stroke();
   if (water) ctx.setLineDash([9 * pixelRatio, 6 * pixelRatio]);
-  ctx.strokeStyle = '#f294a9'; ctx.lineWidth = 3.5 * pixelRatio; ctx.stroke();
+  ctx.strokeStyle = CHART_INK.route; ctx.lineWidth = 3.5 * pixelRatio; ctx.stroke();
+  ctx.restore();
+}
+
+/** Each bearing stamp faces north on the sign sheet. All map scales rotate about its center. */
+export function paintBearing(ctx: CanvasRenderingContext2D, icon: Sign, x: number, y: number, heading: number, size: number, ink: string = CHART_INK.label): void {
+  ctx.save(); ctx.translate(x, y); ctx.rotate(heading);
+  paintSign(ctx, icon, 0, 0, size, ink);
   ctx.restore();
 }
 
@@ -113,41 +129,49 @@ export function paintIslandGround(ctx: CanvasRenderingContext2D, x: (value: numb
     ctx.closePath();
   };
   // The same sea, shelves and sand as the mainland sheet.
-  ctx.fillStyle = '#131c2a'; ctx.fillRect(0, 0, width, height);
+  ctx.fillStyle = CHART_INK.sea; ctx.fillRect(0, 0, width, height);
   ctx.save(); ctx.lineJoin = 'round';
-  for (const [reach, shelf] of [[26, '#172234'], [15, '#1b293e'], [7, '#21314a']] as const) {
-    coast(); ctx.strokeStyle = shelf; ctx.lineWidth = reach * scale; ctx.stroke();
-  }
-  coast(); ctx.fillStyle = '#857c6c'; ctx.fill();
-  ctx.fillStyle = '#4a5a40'; ctx.beginPath();
+  [26, 15, 7].forEach((reach, index) => {
+    coast(); ctx.strokeStyle = CHART_INK.shelf[index]; ctx.lineWidth = reach * scale; ctx.stroke();
+  });
+  coast(); ctx.fillStyle = CHART_INK.beach; ctx.fill();
+  ctx.fillStyle = CHART_INK.garden; ctx.beginPath();
   ISLAND_COAST.forEach((point, index) => index ? ctx.lineTo(x(point.x * .86), z(point.z * .86)) : ctx.moveTo(x(point.x * .86), z(point.z * .86)));
   ctx.closePath(); ctx.fill();
-  coast(); ctx.strokeStyle = '#8a93a4'; ctx.globalAlpha = .7; ctx.lineWidth = Math.max(1, 1.1 * ratio); ctx.stroke(); ctx.globalAlpha = 1;
-  ctx.fillStyle = '#6c6157'; ctx.fillRect(x(-3.1), z(25), 6.2 * scale, 22 * scale);
-  ctx.strokeStyle = '#222429'; ctx.lineWidth = Math.max(.75, .8 * ratio);
+  coast(); ctx.strokeStyle = CHART_INK.coast; ctx.globalAlpha = .7; ctx.lineWidth = Math.max(1, 1.1 * ratio); ctx.stroke(); ctx.globalAlpha = 1;
+  ctx.fillStyle = CHART_INK.timber; ctx.fillRect(x(-3.1), z(25), 6.2 * scale, 22 * scale);
+  ctx.strokeStyle = CHART_INK.outline; ctx.lineWidth = Math.max(.75, .8 * ratio);
   for (const solid of ISLAND_SOLIDS) {
     const palm = solid.id.includes('palm-');
-    ctx.fillStyle = palm ? '#4c7151' : '#8f929c';
+    ctx.fillStyle = palm ? CHART_INK.tree : CHART_INK.named[2];
     ctx.fillRect(x(solid.x - solid.width / 2), z(solid.z - solid.depth / 2), solid.width * scale, solid.depth * scale);
     if (!palm) ctx.strokeRect(x(solid.x - solid.width / 2), z(solid.z - solid.depth / 2), solid.width * scale, solid.depth * scale);
   }
   ctx.restore();
 }
 
-/** Interactive counterpart of the visitor map. The original minimap stays unchanged. */
-export function drawAtlasIsland(canvas: HTMLCanvasElement, state: GameState, route: readonly Vec2[], view: AtlasMapView): void {
+/**
+ * Saltwind Cay for every map: the atlas, the pause still and the minimap.
+ * `symbol` shrinks the stops, route and arrow for a small map.
+ */
+export function drawAtlasIsland(canvas: HTMLCanvasElement, state: GameState, route: readonly Vec2[], view: AtlasMapView, symbol = 1, showPlayer = true): void {
   const ctx = canvas.getContext('2d'), trip = state.lottery?.vacation.trip;
   if (!ctx || !trip) return;
-  const ratio = canvas.width / (canvas.clientWidth || canvas.width), scale = view.scale * ratio;
+  const ratio = canvas.width / (canvas.clientWidth || canvas.width), scale = view.scale * ratio, unit = ratio * symbol;
   const x = (value: number) => canvas.width / 2 + (value - view.center.x) * scale;
   const z = (value: number) => canvas.height / 2 + (value - view.center.z) * scale;
+  const postcards = state.lottery.vacation.postcards;
   paintIslandGround(ctx, x, z, scale, ratio, canvas.width, canvas.height);
-  paintAtlasRoute(ctx, route, x, z, ratio);
+  paintAtlasRoute(ctx, route, x, z, unit);
   if (!view.hidePlaces) for (const stop of ISLAND_ATTRACTIONS) {
-    paintSign(ctx, stop.kind === 'return' ? 'anchor' : stop.kind === 'rest' ? 'home' : stop.kind === 'refresh' ? 'dining' : 'diamond',
-      x(stop.x), z(stop.z), 20 * ratio, '#eee8d9');
+    // A postcard already collected fades, as a found item does on the mainland.
+    const collected = !!stop.postcard && postcards.includes(stop.postcard);
+    paintSign(ctx, islandStopSigns[stop.kind],
+      x(stop.x), z(stop.z), 20 * unit, collected ? CHART_INK.reference : CHART_INK.stock);
   }
-  ctx.save(); ctx.translate(x(trip.x), z(trip.z)); ctx.rotate(trip.heading);
-  paintSign(ctx, 'heading', 0, 0, 26 * ratio, '#ffffff'); ctx.restore();
-  canvas.setAttribute('aria-label', 'Interactive Saltwind Cay map. The southern jetty is the return launch.');
+  if (showPlayer) paintBearing(ctx, 'heading', x(trip.x), z(trip.z), trip.heading, 26 * unit);
+  const label = view.still || symbol !== 1
+    ? `Saltwind Cay visitor map. ${postcards.length} of 3 postcards collected. Return at the southern jetty.${route.length ? ' Selected walking route shown.' : ''}`
+    : 'Interactive Saltwind Cay map. The southern jetty is the return launch.';
+  if (canvas.getAttribute('aria-label') !== label) canvas.setAttribute('aria-label', label);
 }

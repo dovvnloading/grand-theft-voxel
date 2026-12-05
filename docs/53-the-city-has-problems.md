@@ -1,6 +1,6 @@
 # 53 · The City Has Problems — autonomous world incidents
 
-Status: implementation plan and record. Branch `claude/world-incidents`. Not published.
+Status: implemented and released to GitHub Pages on 2026-12-05, without a playtest. Sections 1–9 are the original plan. [§10, the implementation record](#10-implementation-record), is current where they differ, and [§11](#11-recorded-barks) covers the voiced barks.
 
 The crime director (doc 40) gave Vesper Bay people who cause trouble. This system gives it trouble that nobody
 caused on purpose: a fender bender on a Low Ward street, a car that will not start, a storefront that catches. The

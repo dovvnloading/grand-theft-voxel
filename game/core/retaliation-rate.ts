@@ -258,8 +258,9 @@ export function stepRate(s:GameState,w:WorldDefinition,h:RateHooks){
 }
 export function finishRateYard(s:GameState,h:RateHooks){
   const q=s.retaliation,y=s.yard;if(!q||!y?.outcome)return;
-  if(y.outcome==='disabled'){
-    s.yard=undefined;s.recoveryTimer=1.5;s.recoveryReason='m11_yard';return;
+  // A wrecked rig or a downed lead returns to the dock threshold checkpoint through the street recovery.
+  if(y.outcome==='disabled'||y.outcome==='hurt'){
+    s.yard=undefined;s.recoveryTimer=1.5;s.recoveryReason=y.outcome==='hurt'?'hurt':'m11_yard';return;
   }
   q.lane=y.outcome;q.cargo=y.pallet.condition;q.crewAboard=y.crew.filter(m=>m.actor.vehicleId).length;
   q.yardFloor={x:y.pallet.x,z:y.pallet.z,heading:y.pallet.heading,clear:y.clear};

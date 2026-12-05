@@ -1,5 +1,5 @@
 /* Evidence lives inside the existing measured wanted panel. */
-.hunt-readout { margin-top: 8px; padding-top: 7px; border-top: 1px solid #d7c7b72a; text-align: left; color: #d8c4a8; font-family: var(--typewriter, monospace); pointer-events: none; }
+.hunt-readout { margin-top: 8px; padding-top: 7px; border-top: 1px solid var(--rule); text-align: left; color: var(--muted); font-family: var(--typewriter, monospace); pointer-events: none; }
 .hunt-readout[hidden] { display: none; }
 .hunt-contact { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 2px 7px; font-size: 8px; line-height: 1.45; letter-spacing: .025em; }
 .hunt-contact .ui-sign { align-self:center; width:13px; height:13px; flex:none; color:#e9bbc7; }

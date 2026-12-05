@@ -1,4 +1,4 @@
-import { sign } from './ui-art';
+import { paintSign, sign } from './ui-art';
 import type { GameState } from './core/types';
 import type { Bindings } from './input';
 import { keyLabel } from './input';
@@ -28,18 +28,18 @@ export class IndustrialUI {
     this.ticket.innerHTML = `<div class="industrial-ticket-head"><span>${sign('hoist')} BRINE / WORK ORDER</span><span id="industrial-ticket-number"></span></div>
       <h2 id="industrial-ticket-title"></h2><p id="industrial-ticket-stage" class="industrial-stage"></p><p id="industrial-ticket-detail"></p>
       <div id="industrial-crane-instruments" hidden><canvas id="industrial-crane-plan" width="520" height="256" role="img" aria-label="Gantry plan: hook, load and receiving bay"></canvas>
-        <dl class="industrial-instruments"><div><dt>HOOK</dt><dd id="industrial-height"></dd></div><div><dt>LOAD</dt><dd id="industrial-integrity"></dd></div><div><dt>SWING</dt><dd id="industrial-sway"></dd></div></dl>
+        <dl class="industrial-instruments"><div><dt>${sign('hoist')} HOOK</dt><dd id="industrial-height"></dd></div><div><dt>${sign('yard-load')} LOAD</dt><dd id="industrial-integrity"></dd></div><div><dt>${sign('gauge')} SWING</dt><dd id="industrial-sway"></dd></div></dl>
         <p id="industrial-crane-state" class="industrial-machine-state" role="status"></p><p id="industrial-controls" class="industrial-controls"></p></div>
       <div class="industrial-progress" role="progressbar" aria-label="Industrial assignment progress" aria-valuemin="0" aria-valuemax="100" id="industrial-progress"><i id="industrial-progress-fill"></i></div><p id="industrial-pressure" class="industrial-pressure"></p>`;
     this.hud.append(this.ticket);
     this.board.className = 'industrial-board'; this.board.setAttribute('aria-labelledby', 'industrial-board-heading');
-    this.board.innerHTML = `<div class="industrial-board-heading"><h3 id="industrial-board-heading">Industrial work · Deadweight</h3><span id="industrial-board-total"></span></div>
+    this.board.innerHTML = `<div class="industrial-board-heading"><h3 id="industrial-board-heading">${sign('work-ticket')} Industrial work · Deadweight</h3><span id="industrial-board-total"></span></div>
       <p>Brine needs an operator. Freight Exchange needs a signature. Start with an honest shift.</p><p id="industrial-board-current" class="industrial-board-current"></p>
-      <div class="industrial-board-actions"><button type="button" data-action="industrial-next" id="industrial-next">Route to the next shift</button><button type="button" data-action="industrial-clear" id="industrial-clear" hidden>Clear route</button><button type="button" data-action="industrial-leave" id="industrial-leave" hidden>Leave assignment</button></div>
-      <p id="industrial-board-note" class="industrial-board-note"></p><details><summary>Available shifts &amp; work record</summary><ol id="industrial-board-list"></ol></details>`;
+      <div class="industrial-board-actions"><button type="button" data-action="industrial-next" id="industrial-next">${sign('itinerary')} Route to the next shift</button><button type="button" data-action="industrial-clear" id="industrial-clear" hidden>${sign('close')} Clear route</button><button type="button" data-action="industrial-leave" id="industrial-leave" hidden>${sign('incident-exit')} Leave assignment</button></div>
+      <p id="industrial-board-note" class="industrial-board-note"></p><details><summary>${sign('shift-clock')} Available shifts &amp; work record</summary><ol id="industrial-board-list"></ol></details>`;
     root.querySelector('.shift-links')?.after(this.board);
     this.record.className = 'industrial-record'; this.record.setAttribute('aria-labelledby', 'industrial-record-heading');
-    this.record.innerHTML = '<h3 id="industrial-record-heading">Deadweight · Industrial work</h3><p id="industrial-record-summary"></p><ol id="industrial-record-list"></ol>';
+    this.record.innerHTML = `<h3 id="industrial-record-heading">${sign('work-ticket')} Deadweight · Industrial work</h3><p id="industrial-record-summary"></p><ol id="industrial-record-list"></ol>`;
     root.querySelector('#night-record-section')?.after(this.record);
     for (const parent of [this.ticket, this.board, this.record]) parent.querySelectorAll<HTMLElement>('[id]').forEach(node => this.refs[node.id] = node);
   }
@@ -93,7 +93,7 @@ export class IndustrialUI {
       const result = progress.completed[mission.id], site = INDUSTRIAL_SITES[mission.siteId as keyof typeof INDUSTRIAL_SITES]; title.textContent = mission.title;
       meta.textContent = result ? `${mission.repeatable ? `${result.runs} shifts · ` : 'COMPLETE · '}${money(result.lastPayout)} last pay · ${Math.round(result.bestCondition)}% best condition` : `${site?.name ?? 'Industrial work'} · ${money(mission.payout)} base${mission.repeatable ? ' · repeatable' : ''}`;
       description.textContent = result ? result.outcome : mission.summary; item.append(title, meta, description);
-      if (routing && (!result || mission.repeatable)) { const button = document.createElement('button'); button.type = 'button'; button.dataset.action = 'industrial-track'; button.dataset.value = mission.id; button.textContent = progress.tracked === mission.id ? 'Route selected' : 'Set work route'; button.disabled = !canRoute; button.setAttribute('aria-pressed', String(progress.tracked === mission.id)); item.append(button); }
+      if (routing && (!result || mission.repeatable)) { const button = document.createElement('button'); button.type = 'button'; button.dataset.action = 'industrial-track'; button.dataset.value = mission.id; button.innerHTML = sign('itinerary'); button.append(progress.tracked === mission.id ? 'Route selected' : 'Set work route'); button.disabled = !canRoute; button.setAttribute('aria-pressed', String(progress.tracked === mission.id)); item.append(button); }
       return item;
     };
     this.refs['industrial-board-list'].replaceChildren(...jobs.map(mission => createEntry(mission, true)));
@@ -116,7 +116,7 @@ export class IndustrialUI {
     ctx.fillRect(x(load.to.x) - bayWidth / 2, z(load.to.z) - bayHeight / 2, bayWidth, bayHeight); ctx.strokeRect(x(load.to.x) - bayWidth / 2, z(load.to.z) - bayHeight / 2, bayWidth, bayHeight);
     ctx.fillStyle = crane.cargo.attached ? '#f08ba2' : '#97969a'; ctx.fillRect(x(crane.cargo.x) - 13, z(crane.cargo.z) - 10, 26, 20);
     ctx.strokeStyle = '#e5e4e8'; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(x(crane.x) - 9, z(crane.z)); ctx.lineTo(x(crane.x) + 9, z(crane.z)); ctx.moveTo(x(crane.x), z(crane.z) - 9); ctx.lineTo(x(crane.x), z(crane.z) + 9); ctx.stroke();
-    ctx.font = 'bold 16px monospace'; ctx.fillStyle = '#dad9dd'; ctx.fillText('N ↑', 8, 18); ctx.fillText('BAY', Math.min(450, x(load.to.x) + 17), Math.max(18, z(load.to.z) - bayHeight / 2 - 5));
+    ctx.font = 'bold 16px monospace'; ctx.fillStyle = '#dad9dd'; ctx.fillText('N', 8, 18); paintSign(ctx, 'continue-straight', 29, 13, 15, '#f2f1f3', null); ctx.fillText('BAY', Math.min(450, x(load.to.x) + 17), Math.max(18, z(load.to.z) - bayHeight / 2 - 5));
   }
 
   dispose(): void { this.hud.classList.remove('has-industrial-view', 'industrial-operating'); this.ticket.remove(); this.board.remove(); this.record.remove(); }

@@ -11,8 +11,8 @@
 .map-panel #map-clear-store { display: block; min-height: 44px; margin: 14px 0 0; color: #cccbcf; font-size: 14px; }
 .store-atlas details { margin-top: 14px; border-top: 1px solid #515054; }
 .store-atlas summary { display: flex; justify-content: space-between; padding: 12px 0; cursor: pointer; color: #dad9dd; font: 700 14px/1.4 Arial,sans-serif; }
-.store-atlas summary::after { content: '+'; margin-left: 8px; }
-.store-atlas details[open] summary::after { content: '−'; }
+.store-atlas summary .store-disclosure { width: 14px; height: 14px; margin-left: 7px; vertical-align: middle; }
+.store-atlas details[open] summary .store-disclosure { transform: rotate(90deg); }
 .store-atlas summary > span { margin-left: auto; color: #97969a; }
 .store-location-list { display: grid; gap: 4px; }
 .store-location-list button { min-height: 62px; display: flex; gap: 10px; align-items: center; justify-content: space-between; width: 100%; padding: 10px; text-align: left; background: #211f20; color: #dad9dd; border: 1px solid #424145; border-left: 3px solid #616064; }

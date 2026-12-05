@@ -32,6 +32,7 @@ import { NIGHT_JOBS } from '../night-work';
 import { CRIME_GANGS, crimeDefinition } from '../city-crime-content';
 import type { CrimeOutcome, CrimeProgress } from './crime-types';
 import type { WorldIncidentDeed, WorldIncidentFamily, WorldIncidentOutcome, WorldIncidentProgress, WorldIncidentRecord } from './world-incident-types';
+import { readCivicServices } from './civic-save';
 import { DEEDS, VISITS, newStreet, type PersonalMemory, type StreetHistory } from './street-memory';
 import { createCityState } from './city-life';
 import { defaultVehicleModel, vehicleDefinition } from '../vehicle-catalog';
@@ -57,8 +58,13 @@ import { readClassifieds, validateClassifiedsOwnership } from './classifieds-sav
 import { readLottery } from './lottery-save';
 import { readPager, snapshotPager } from './pager-save';
 import { readPartner, savePartner } from './partner-save';
+import { readNoScript, saveNoScript } from './no-script-save';
 import { createStreetDamage, snapshotStreetDamage } from './street-damage';
 import { readStreetDamage } from './street-damage-save';
+import { createRivals, snapshotRivals } from './rivals';
+import { readRivals } from './rival-save';
+import { createOpenFile, snapshotOpenFile } from './open-file';
+import { readOpenFile } from './open-file-save';
 import { LOTTERY_PRIZE_CARS, isLotteryPrizeVehicle } from '../lottery';
 import { ferryBoardingWindow } from '../city-content';
 import { HOLDUP_COOLDOWN, HOLDUP_TARGETS, holdupTarget, type HoldupProgress } from '../holdups';
@@ -847,6 +853,7 @@ function readStreet(value: unknown, seed: number): StreetHistory {
 /** Street memories travel with play time while mission progress stays at the last committed checkpoint. */
 export function serializeSave(state: GameState): string {
   const checkpoint = structuredClone(state.checkpoint);
+  saveNoScript(state, checkpoint);
   checkpoint.partner = savePartner(state, checkpoint);
   checkpoint.animals = animalSnapshot(state.animals);
   checkpoint.animalInjury = structuredClone(state.animalInjury);
@@ -857,7 +864,8 @@ export function serializeSave(state: GameState): string {
   if (checkpoint.lottery?.vacation.trip && state.lottery.vacation.trip)
     checkpoint.lottery.vacation.trip = { ...state.lottery.vacation.trip };
   return JSON.stringify({ version: SAVE_VERSION, seed: state.seed, checkpoint, stats: { ...state.stats }, time: state.time,
-    street: state.street.history, pager: snapshotPager(state.pager), streetDamage: snapshotStreetDamage(state.streetDamage) });
+    street: state.street.history, pager: snapshotPager(state.pager), streetDamage: snapshotStreetDamage(state.streetDamage),
+    rivals: snapshotRivals(state.rivals), openFile: snapshotOpenFile(state.openFile) });
 }
 /** Never deletes or replaces bad input. Callers can preserve it and offer another slot. */
 export function decodeSave(raw: string, world: WorldDefinition) {
@@ -885,7 +893,7 @@ export function decodeSave(raw: string, world: WorldDefinition) {
   if (awaitingTicket(missionState.stage) && missionState.evidence || stage === 'debrief' && !missionState.evidence) fail('The evidence checkpoint is inconsistent.');
   const ledger = cp.rewardLedger;
   const businessReceiptLimit = BUSINESSES.reduce((count, definition) => count + (BUSINESS_REPEAT_LIMIT + definition.missions.length) * 2, 0);
-  if (!Array.isArray(ledger) || ledger.length > 60_123 + RAMPAGE_LIMIT + CITY_JOB_LIMIT * 2 + CITY_FINDS.length + NIGHT_JOBS.length + businessReceiptLimit + PAGER_LEDGER_LIMIT || !ledger.every(id => typeof id === 'string' && /^(pager_tip_(?:taxi|medical|recovery|courier)_\d{1,4}|pager_favor_(?:civilian|resident)-\d{1,5}|delivery_pay|p00_pay|m01_pay|m01_bonus|m02_pay|m02_cargo_bonus|m03_pay|friday_pay|m0[6-9]_pay|m1[01]_pay|repo_pay_\d+|city_(job|bonus)_[a-z0-9-]+_\d+|city_find_[a-z0-9-]+|night_pay_[a-z0-9-]+|industrial_pay_[a-z0-9-]+_\d+|race_pay_[1-9]\d{0,4}|rampage_pay_[1-9]\d{0,4}|rare_pay_[mk]\d{2}_[0-2]|county_short_weight|county_last_connection|county_(freight|recovery)_\d+|business_(job|bonus)_(taxi|medical|recovery|courier)_[a-z0-9-]+_\d+)$/.test(id)) || new Set(ledger).size !== ledger.length) fail('The reward ledger is invalid.');
+  if (!Array.isArray(ledger) || ledger.length > 60_123 + RAMPAGE_LIMIT + CITY_JOB_LIMIT * 2 + CITY_FINDS.length + NIGHT_JOBS.length + businessReceiptLimit + PAGER_LEDGER_LIMIT || !ledger.every(id => typeof id === 'string' && /^(pager_tip_(?:taxi|medical|recovery|courier)_\d{1,4}|pager_favor_(?:civilian|resident)-\d{1,5}|delivery_pay|p00_pay|m01_pay|m01_bonus|m02_pay|m02_cargo_bonus|m03_pay|friday_pay|m0[6-9]_pay|m1[01]_pay|repo_pay_\d+|city_(job|bonus)_[a-z0-9-]+_\d+|city_find_[a-z0-9-]+|night_pay_[a-z0-9-]+|industrial_pay_[a-z0-9-]+_\d+|race_pay_[1-9]\d{0,4}|rampage_pay_[1-9]\d{0,4}|rare_pay_(?:[mk]|le)\d{2}_[0-2]|county_short_weight|county_last_connection|county_(freight|recovery)_\d+|business_(job|bonus)_(taxi|medical|recovery|courier)_[a-z0-9-]+_\d+)$/.test(id)) || new Set(ledger).size !== ledger.length) fail('The reward ledger is invalid.');
   const rewards = ledger as string[], paid = new Set(rewards);
   if (paid.has('delivery_pay') !== missionState.deliveryRewarded || paid.has('p00_pay') !== missionState.rewarded) fail('Reward records do not match the checkpoint.');
   const sideCompleted = number(cp.sideCompleted, 'Repo count', 0, 10_000, true);
@@ -1008,7 +1016,7 @@ export function decodeSave(raw: string, world: WorldDefinition) {
   if(isFarShore(regional?.finale)&&(!protagonists||protagonists.active!=='mara'||!atFarShore(protagonists.poses.mara)||protagonists.poses.mara.vehicleId||atFarShore(protagonists.poses.kian)))fail('Invalid far-shore walking checkpoint.');
   const protagonistVehicles = cp.protagonistVehicles === undefined ? undefined : (cp.protagonistVehicles as unknown[]).map(v => readVehicle(v, world, 'Protagonist vehicle', 0));
   for (const receipt of rewards.filter(key => key.startsWith('rare_pay_'))) {
-    const match = /^rare_pay_([mk]\d{2})_([0-2])$/.exec(receipt)!;
+    const match = /^rare_pay_((?:[mk]|le)\d{2})_([0-2])$/.exec(receipt)!;
     const def = rareDefinition(match[1].toUpperCase()), episode = Number(match[2]);
     if (!def || !rare || episode >= def.episodes || episode >= (rare.records[def.id]?.episode ?? 0)) fail('An encounter reward has no completed visit.');
   }
@@ -1016,7 +1024,12 @@ export function decodeSave(raw: string, world: WorldDefinition) {
     for (let episode = 0; episode < record!.visits; episode++) if (!paid.has(`rare_pay_${id.toLowerCase()}_${episode}`)) fail('A completed encounter visit is missing its receipt.');
   }
   if (rare?.active && (!protagonists || rare.active.owner !== protagonists.active)) fail('The active encounter belongs to a different protagonist.');
-  if (!open && Object.entries(rare?.records ?? {}).some(([id, record]) => id.startsWith('K') && record?.known)) fail('County encounters require county access.');
+  // Region comes from the catalog, never from an ID prefix.
+  if (!open && Object.entries(rare?.records ?? {}).some(([id, record]) => rareDefinition(id)?.region === 'county' && record?.known)) fail('County encounters require county access.');
+  for (const [id, record] of Object.entries(rare?.records ?? {})) {
+    const paused = record?.long?.suspended;
+    if (paused && rareDefinition(id)?.owner !== paused.owner) fail('A paused chapter belongs to a different protagonist.');
+  }
   const county=readCounty(cp.county,world,open,paid);
   const targetVehicle = cp.targetVehicle === undefined ? undefined : readVehicle(cp.targetVehicle, world, 'Crown', 0);
   if (targetVehicle && (targetVehicle.id !== 'crown' || targetVehicle.kind !== 'sedan')) fail('The mission vehicle is invalid.');
@@ -1179,9 +1192,23 @@ export function decodeSave(raw: string, world: WorldDefinition) {
   validateClassifiedsOwnership(classifieds, workshop, identities,
     [safehouse.garage, crownAccess?.stored].filter((car): car is VehicleSnapshot => !!car), fail);
   const racing = readStreetRacing(cp.racing, paid, fail), holdups = readHoldups(cp.holdups, time, world);
+  const noScript = readNoScript(cp.noScript, time, world, fail);
+  const rivals = readRivals(data.rivals, time, fail);
+  const openFile = readOpenFile(data.openFile, time, world, fail);
   const armored = readArmored(cp.armored, time, fail), heist = readHeist(cp.heist, time, armored, fail);
   const slack = readSlack(cp.slack, time, fail);
   const rampage = readRampage(cp.rampage, paid, fail);
+  if (noScript?.active && (!protagonists || !noScript.active.participants.includes(protagonists.active)
+    || city.active || businessRun || sideJob?.active || rare?.active || county?.work || racing?.entry || rampage?.entry
+    || industrial?.active || lottery.vacation.trip || safehouse.inside || holdups?.pending
+    || rivals?.operation && rivals.operation.phase !== 'marked'
+    || sirenTestActive || ['seized', 'escape', 'return'].includes(campaign.courtesy)
+    || story.stage !== 'done' && !story.stage.endsWith('_offer')
+    || retaliation && !['meeting', 'terms', 'done'].includes(retaliation.stage)))
+    fail('The NO SCRIPT incident overlaps an owned assignment or has no active participant.');
+  if (noScript?.active && noScript.active.participants.length > 1 &&
+    (!partner || partner.phase === 'idle' || !partner.lead || !noScript.active.participants.includes(partner.lead)))
+    fail('A shared NO SCRIPT incident is missing its physical partner.');
   if (industrial?.active && (city.active || businessRun || sideJob?.active || rare?.active || county?.work || racing?.entry
     || safehouse.inside || lottery.vacation.trip || protagonists?.active === 'kian'
     || sirenTestActive || ['seized', 'escape', 'return'].includes(campaign.courtesy)
@@ -1247,13 +1274,13 @@ export function decodeSave(raw: string, world: WorldDefinition) {
     animalInjury: restoreAnimalInjury(cp.animalInjury, 100, protagonists?.active ?? 'mara'),
     nutrition: readNutrition(cp.nutrition),
     nightlife: readNightlife(cp.nightlife),
-    holdups, armored, heist, slack,
+    holdups, armored, heist, slack, noScript,
     wardrobe: readWardrobe(cp.wardrobe), helicopters, watercraft,
     friday:readFriday(cp.friday,paid.has('friday_pay'),campaign.m03Complete),regional, protagonists, protagonistVehicles, rare, racing, businesses, businessVehicle, businessServiceVehicle,
     inspectionCar,crownAccess,crownFleet,highWater,highRide,retaliation,freightTruck,
     mission: missionState, cash: number(cp.cash, 'Cash', 0, 100_000_000, true), health: number(cp.health, 'Health', 0, 100),
     vehicle: playerVehicle, targetVehicle, deliveryVehicle, loadout, safehouse,
-    rewardLedger: [...rewards], sideCompleted, sideJob, sideVehicle, story, storyVehicle, campaign, campaignVehicles, playerPose, peds, companionVehicle, city, cityVehicle, night, crime: readCrime(cp.crime, time), worldIncidents: readWorldIncidents(cp.worldIncidents), county, combat,
+    rewardLedger: [...rewards], sideCompleted, sideJob, sideVehicle, story, storyVehicle, campaign, campaignVehicles, playerPose, peds, companionVehicle, city, cityVehicle, night, crime: readCrime(cp.crime, time), worldIncidents: readWorldIncidents(cp.worldIncidents), civic: readCivicServices(cp.civic), county, combat,
   };
   const st = object(data.stats, 'Statistics');
   const stats: GameState['stats'] = {
@@ -1261,15 +1288,19 @@ export function decodeSave(raw: string, world: WorldDefinition) {
     pursuitsEscaped: number(st.pursuitsEscaped, 'Pursuits', 0, 1e8, true), completedJobs: number(st.completedJobs, 'Completed jobs', 0, 1e8, true),
   };
   return {seed,time,checkpoint,stats,history:readStreet(data.street,seed),pager:readPager(data.pager,seed),
-    streetDamage:readStreetDamage(data.streetDamage,world,fail)};
+    streetDamage:readStreetDamage(data.streetDamage,world,fail), rivals, openFile};
 }
 
 export function restoreSave(raw: string, world: WorldDefinition): GameState {
-  const {seed,time,checkpoint,stats,history,pager,streetDamage}=decodeSave(raw,world);
+  const {seed,time,checkpoint,stats,history,pager,streetDamage,rivals,openFile}=decodeSave(raw,world);
   const failures=checkpoint.mission.failures;
   const state = createGame(world, seed);
   state.street = newStreet(seed, history);
   state.streetDamage = createStreetDamage(streetDamage);
+  // Rival identities and settled outcomes belong to the played city. Restoring
+  // mission footing must not resurrect an old captain or repay a spent ledger.
+  state.rivals = createRivals(seed, rivals);
+  state.openFile = createOpenFile(seed, openFile);
   state.checkpoint = checkpoint; state.stats = stats; state.time = time; state.tick = Math.floor(state.time * 60);
   resetCheckpoint(state, world, false, true);
   state.pager = pager;

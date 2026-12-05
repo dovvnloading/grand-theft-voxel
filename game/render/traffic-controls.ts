@@ -1,18 +1,24 @@
 import * as THREE from 'three';
-import { trafficApproaches, trafficJunctions, trafficSignal, type TrafficApproach, type TrafficJunction } from '../traffic-controls';
-import type { Vec2, ViewBounds, WorldDefinition } from '../core/types';
+import { trafficApproaches, trafficJunctions, trafficSignal, trafficSignalOutage, type TrafficApproach, type TrafficJunction } from '../traffic-controls';
+import type { GameState, Vec2, ViewBounds, WorldDefinition } from '../core/types';
 import { worldCollisionIndex } from '../navigation';
+import { registerPracticalLights, unregisterPracticalLights, type PracticalLamp } from './practical-lighting';
+import { SIGNAL_COLORS, SIGNAL_DIM, SIGNAL_LIT, TrafficSignalMaterials, type TrafficSignalEnvironment } from './traffic-signal-materials';
 
 const CHUNK = 160;
-const COLORS = { steel: 0x495858, zinc: 0x9ca89a, dark: 0x222c2d, concrete: 0x929b88, paint: 0xd5d4b7 };
+const COLORS = { steel: 0x4b515a, zinc: 0xa6adb5, dark: 0x191d24, concrete: 0x999b97, paint: 0xe5e5df };
 const ASPECTS = ['red', 'amber', 'green'] as const;
-const lit = [new THREE.Color(0xff3527), new THREE.Color(0xffbc32), new THREE.Color(0x4de5a0)];
-const dim = [new THREE.Color(0x422422), new THREE.Color(0x41371e), new THREE.Color(0x1c3b30)];
+const unlit = new THREE.Color(0);
 interface Instance { matrix: THREE.Matrix4; color: number }
 interface Lamp { junction: TrafficJunction; axis: 'x' | 'z'; aspect: number; color: number }
-interface Chunk { root: THREE.Group; x: number; z: number; lamps?: THREE.InstancedMesh; aspects: Lamp[] }
+interface SignalPool { junction: TrafficJunction; axis: 'x' | 'z'; color: number; light: PracticalLamp }
+interface Chunk {
+  root: THREE.Group; x: number; z: number; lamps?: THREE.InstancedMesh; halos?: THREE.InstancedMesh;
+  spill?: THREE.InstancedMesh; aspects: Lamp[]; pools: SignalPool[];
+}
 interface Draft {
-  solid: Instance[]; ground: Instance[]; octagons: Instance[]; lenses: Instance[]; aspects: Lamp[];
+  solid: Instance[]; metal: Instance[]; ground: Instance[]; octagons: Instance[]; rings: Instance[];
+  lenses: Instance[]; halos: Instance[]; spill: Instance[]; aspects: Lamp[]; pools: SignalPool[];
   vertices: number[]; normals: number[]; uv: number[];
 }
 
@@ -26,10 +32,13 @@ export class TrafficControlSet {
   private geometries: THREE.BufferGeometry[] = [];
   private readonly box = new THREE.BoxGeometry(1, 1, 1);
   private readonly octagon = new THREE.CylinderGeometry(1, 1, 1, 8, 1, false, Math.PI / 8);
-  private readonly lens = new THREE.SphereGeometry(1, 10, 7);
-  private readonly structure = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: .78, metalness: .19 });
+  private readonly lens = new THREE.CircleGeometry(1, 24);
+  private readonly ring = new THREE.TorusGeometry(1, .13, 6, 24);
+  private readonly plane = new THREE.PlaneGeometry(1, 1);
+  private readonly structure = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: .61, metalness: .24 });
+  private readonly metal = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: .29, metalness: .76 });
   private readonly paint = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: .95, metalness: 0 });
-  private readonly lamps = new THREE.MeshBasicMaterial({ color: 0xffffff, toneMapped: false });
+  private readonly optics = new TrafficSignalMaterials();
   private readonly atlas: THREE.CanvasTexture;
   private readonly signMaterial: THREE.MeshStandardMaterial;
   private readonly labels = new Map<string, number>();
@@ -48,13 +57,16 @@ export class TrafficControlSet {
     this.signMaterial = new THREE.MeshStandardMaterial({ map: this.atlas, roughness: .72, metalness: .02,
       alphaTest: .25, side: THREE.FrontSide, emissive: 0xffffff, emissiveMap: this.atlas, emissiveIntensity: .1 });
     const materials = new THREE.Group();
-    for (const material of [this.structure, this.paint, this.signMaterial]) materials.add(new THREE.Mesh(this.box, material));
+    for (const material of [this.structure, this.metal, this.paint, this.signMaterial]) materials.add(new THREE.Mesh(this.box, material));
     applyLighting(materials);
   }
 
-  update(world: WorldDefinition, time: number, view: ViewBounds, hidden: boolean): void {
+  update(world: WorldDefinition, time: number, view: ViewBounds, hidden: boolean, environment: TrafficSignalEnvironment = {},
+    state?: Pick<GameState, 'civic'>): void {
     this.root.visible = !hidden;
     if (hidden) return;
+    this.optics.update(environment);
+    const darkness = THREE.MathUtils.clamp(environment.darkness ?? 1, 0, 1);
     if (world !== this.world) {
       this.world = world;
       const junctions = trafficJunctions(world);
@@ -68,16 +80,34 @@ export class TrafficControlSet {
       chunk.root.visible = chunk.x + CHUNK >= view.minX - 25 && chunk.x <= view.maxX + 25
         && chunk.z + CHUNK >= view.minZ - 25 && chunk.z <= view.maxZ + 25;
       if (!chunk.root.visible || !chunk.lamps) continue;
-      let changed = false;
+      let changed = false, poolsChanged = false;
       for (let index = 0; index < chunk.aspects.length; index++) {
         const lamp = chunk.aspects[index];
-        const on = trafficSignal(lamp.junction, lamp.axis, time) === ASPECTS[lamp.aspect];
+        const outage = trafficSignalOutage(state, lamp.junction.id);
+        const on = outage === 'failed' ? false : outage === 'testing' ? lamp.aspect === 0
+          : trafficSignal(lamp.junction, lamp.axis, time) === ASPECTS[lamp.aspect];
         const key = on ? 1 : 0;
         if (lamp.color === key) continue;
         lamp.color = key;
-        chunk.lamps.setColorAt(index, on ? lit[lamp.aspect] : dim[lamp.aspect]); changed = true;
+        chunk.lamps.setColorAt(index, on ? SIGNAL_LIT[lamp.aspect] : SIGNAL_DIM[lamp.aspect]);
+        chunk.halos?.setColorAt(index, on ? SIGNAL_LIT[lamp.aspect] : unlit);
+        changed = true;
       }
       if (changed && chunk.lamps.instanceColor) chunk.lamps.instanceColor.needsUpdate = true;
+      if (changed && chunk.halos?.instanceColor) chunk.halos.instanceColor.needsUpdate = true;
+      for (let index = 0; index < chunk.pools.length; index++) {
+        const pool = chunk.pools[index], outage = trafficSignalOutage(state, pool.junction.id);
+        const aspect = outage === 'failed' ? -1 : outage === 'testing' ? 0
+          : ASPECTS.indexOf(trafficSignal(pool.junction, pool.axis, time));
+        // Mutable sources reuse the city's fixed practical-light pool. Color
+        // switches with the lens, including the all-red clearance interval.
+        pool.light.strength = aspect < 0 ? 0 : .038 + darkness * .17;
+        if (pool.color === aspect) continue;
+        const color = aspect < 0 ? 0 : SIGNAL_COLORS[aspect];
+        pool.color = aspect; pool.light.color = color;
+        chunk.spill?.setColorAt(index, this.color.setHex(color)); poolsChanged = true;
+      }
+      if (poolsChanged && chunk.spill?.instanceColor) chunk.spill.instanceColor.needsUpdate = true;
     }
   }
 
@@ -88,7 +118,8 @@ export class TrafficControlSet {
       const key = `${Math.floor(p.x / CHUNK)}:${Math.floor(p.z / CHUNK)}`;
       let draft = drafts.get(key);
       if (!draft) {
-        draft = { solid: [], ground: [], octagons: [], lenses: [], aspects: [], vertices: [], normals: [], uv: [] };
+        draft = { solid: [], metal: [], ground: [], octagons: [], rings: [], lenses: [], halos: [], spill: [],
+          aspects: [], pools: [], vertices: [], normals: [], uv: [] };
         drafts.set(key, draft);
       }
       return draft;
@@ -122,13 +153,20 @@ export class TrafficControlSet {
     for (const [key, draft] of drafts) {
       const [cx, cz] = key.split(':').map(Number);
       const root = new THREE.Group(); root.name = `traffic-control-block:${key}`;
-      const chunk: Chunk = { root, x: cx * CHUNK, z: cz * CHUNK, aspects: draft.aspects };
+      const chunk: Chunk = { root, x: cx * CHUNK, z: cz * CHUNK, aspects: draft.aspects, pools: draft.pools };
       const solid = this.instances(this.box, this.structure, draft.solid, true);
+      const metal = this.instances(this.box, this.metal, draft.metal, true);
       const ground = this.instances(this.box, this.paint, draft.ground, false);
       const signs = this.instances(this.octagon, this.structure, draft.octagons, true);
-      const lamps = this.instances(this.lens, this.lamps, draft.lenses, false);
-      for (const mesh of [solid, ground, signs, lamps]) if (mesh) root.add(mesh);
+      const rings = this.instances(this.ring, this.metal, draft.rings, true);
+      const lamps = this.instances(this.lens, this.optics.lens, draft.lenses, false);
+      const halos = this.instances(this.plane, this.optics.halo, draft.halos, false);
+      const spill = this.instances(this.plane, this.optics.spill, draft.spill, false);
+      for (const mesh of [solid, metal, ground, signs, rings, lamps, halos, spill]) if (mesh) root.add(mesh);
       if (lamps) chunk.lamps = lamps;
+      if (halos) { chunk.halos = halos; halos.renderOrder = 2; }
+      if (spill) { chunk.spill = spill; spill.renderOrder = 1; }
+      for (const mesh of [lamps, halos, spill]) if (mesh?.instanceColor) mesh.instanceColor.setUsage(THREE.DynamicDrawUsage);
       if (draft.vertices.length) {
         const geometry = new THREE.BufferGeometry();
         geometry.setAttribute('position', new THREE.Float32BufferAttribute(draft.vertices, 3));
@@ -138,6 +176,7 @@ export class TrafficControlSet {
         const labels = new THREE.Mesh(geometry, this.signMaterial); labels.receiveShadow = true; root.add(labels);
       }
       this.root.add(root); this.chunks.push(chunk);
+      if (draft.pools.length) registerPracticalLights(this.scene, root, draft.pools.map(pool => pool.light));
     }
     this.atlas.needsUpdate = true;
   }
@@ -151,8 +190,8 @@ export class TrafficControlSet {
     this.dummy.rotation.set(pitch, yaw, 0, 'YXZ'); this.dummy.updateMatrix(); return this.dummy.matrix.clone();
   }
   private part(draft: Draft, p: Vec2, y: number, w: number, h: number, d: number,
-    color: number, yaw = 0, ground = false, pitch = 0): void {
-    (ground ? draft.ground : draft.solid).push({ matrix: this.transform(p, y, w, h, d, yaw, pitch), color });
+    color: number, yaw = 0, ground = false, pitch = 0, metal = false): void {
+    (ground ? draft.ground : metal ? draft.metal : draft.solid).push({ matrix: this.transform(p, y, w, h, d, yaw, pitch), color });
   }
   private buildStopLine(draft: Draft, a: TrafficApproach): void {
     // Cover the old narrow .080-high painted line without z-fighting.
@@ -177,7 +216,7 @@ export class TrafficControlSet {
       }
       const front = { x: p.x - a.forward.x * .125, z: p.z - a.forward.z * .125 };
       this.part(draft, front, .90, .15, .36, .025, COLORS.zinc, -a.heading);
-      this.part(draft, p, 1.31, .245, .15, .245, 0xd8c58a, -a.heading);
+      this.part(draft, p, 1.31, .245, .15, .245, COLORS.paint, -a.heading);
     }
   }
 
@@ -186,40 +225,82 @@ export class TrafficControlSet {
     const reach = Math.max(2.25, Math.min(4.6, a.laneWidth / 2 + .65));
     const center = { x: post.x - a.right.x * reach, z: post.z - a.right.z * reach };
     const arm = { x: post.x - a.right.x * reach / 2, z: post.z - a.right.z * reach / 2 };
-    this.part(draft, arm, 6.2, reach + .24, .19, .21, COLORS.steel, -a.heading);
-    this.part(draft, arm, 6.31, reach + .24, .045, .23, COLORS.zinc, -a.heading);
-    this.part(draft, center, 5.96, .13, .59, .15, COLORS.steel, -a.heading);
-    // Tilt the compact mast head toward the driver and upward. Its three dark
-    // wells and visor preserve aspect position as well as color at game zoom.
-    const pitch = -Math.PI / 4, yaw = -a.heading;
-    const housing = this.transform(center, 5.64, 1, 1, 1, yaw, pitch);
-    const localPart = (x: number, y: number, z: number, w: number, h: number, depth: number, color: number): void => {
-      const matrix = new THREE.Matrix4().makeTranslation(x, y, z);
-      matrix.scale(new THREE.Vector3(w, h, depth)); matrix.premultiply(housing);
-      draft.solid.push({ matrix, color });
+    const yaw = -a.heading;
+    this.part(draft, arm, 6.2, reach + .24, .20, .23, COLORS.steel, yaw, false, 0, true);
+    this.part(draft, arm, 6.31, reach + .24, .038, .24, COLORS.zinc, yaw, false, 0, true);
+    this.part(draft, post, 6.13, .39, .50, .34, COLORS.dark, yaw);
+    this.part(draft, post, 6.25, .42, .055, .38, COLORS.zinc, yaw, false, 0, true);
+    for (const side of [-1, 1]) {
+      const hanger = { x: center.x + a.right.x * side * .87, z: center.z + a.right.z * side * .87 };
+      this.part(draft, hanger, 5.97, .10, .47, .13, COLORS.steel, yaw, false, 0, true);
+      this.part(draft, hanger, 6.20, .21, .28, .27, COLORS.dark, yaw);
+    }
+    // The upward-facing mast optics remain readable from both camera-facing
+    // and far approaches. The vertical curb repeater still faces the driver.
+    const housing = this.transform(center, 5.65, 1, 1, 1, yaw, -Math.PI * .28);
+    const localPart = (frame: THREE.Matrix4, x: number, y: number, z: number,
+      w: number, h: number, depth: number, color: number, metal = false): void => {
+      (metal ? draft.metal : draft.solid).push({ matrix: this.localTransform(frame, x, y, z, w, h, depth), color });
     };
-    localPart(0, 0, 0, 2.69, 1.04, .42, 0xe1c56d);
-    localPart(0, 0, .235, 2.48, .86, .08, COLORS.dark);
-    localPart(0, -.015, -.24, 2.38, .76, .08, COLORS.steel);
-    localPart(0, .48, .25, 2.68, .095, .49, COLORS.dark);
-    for (let aspect = 0; aspect < 3; aspect++) {
-      const x = (aspect - 1) * .77;
-      localPart(x, 0, .30, .68, .68, .07, 0x101b1d);
-      const matrix = new THREE.Matrix4().makeTranslation(x, 0, .375);
-      matrix.scale(new THREE.Vector3(.265, .265, .10)); matrix.premultiply(housing);
-      draft.lenses.push({ matrix, color: dim[aspect].getHex() });
-      draft.aspects.push({ junction: a.junction, axis: a.axis, aspect, color: -1 });
-      localPart(x, -.36, .355, .68, .055, .20, COLORS.dark);
+    // Graphite powder coat, a pale reflective edge, stepped backplate,
+    // service seams and steel hinge fasteners keep the fixture legible unlit.
+    localPart(housing, 0, 0, -.22, 3.04, 1.22, .075, COLORS.zinc, true);
+    localPart(housing, 0, 0, -.165, 2.93, 1.11, .08, COLORS.dark);
+    localPart(housing, 0, 0, .01, 2.67, .97, .37, COLORS.dark);
+    localPart(housing, 0, -.025, -.285, 2.43, .80, .06, COLORS.steel);
+    localPart(housing, 0, .49, .08, 2.79, .07, .44, COLORS.steel);
+    for (const side of [-1, 1]) for (const end of [-1, 1]) {
+      localPart(housing, side * 1.43, end * .51, -.11, .065, .065, .045, COLORS.zinc, true);
     }
-    // The curb repeater remains visible when a driver is directly under a mast.
+    for (let aspect = 0; aspect < 3; aspect++) {
+      const x = (aspect - 1) * .82;
+      localPart(housing, x, 0, .235, .75, .82, .105, 0x0c1017);
+      this.opticalFace(draft, a, housing, x, 0, .335, .278, aspect);
+      // Individual cutoff hoods leave three separate wells instead of one
+      // neon slab. Their short lips preserve the overhead camera sightline.
+      localPart(housing, x, .375, .31, .75, .055, .20, COLORS.dark);
+      localPart(housing, x - .35, .10, .32, .05, .49, .21, COLORS.dark);
+      localPart(housing, x + .35, .10, .32, .05, .49, .21, COLORS.dark);
+      localPart(housing, x, -.385, .29, .73, .05, .17, COLORS.steel);
+    }
+
     const repeater = { x: post.x - a.forward.x * .14, z: post.z - a.forward.z * .14 };
-    this.part(draft, repeater, 3.35, .64, 1.85, .34, COLORS.dark, yaw);
+    const curb = this.transform(repeater, 3.39, 1, 1, 1, yaw);
+    localPart(curb, 0, 0, 0, .72, 1.99, .35, COLORS.dark);
+    localPart(curb, 0, 0, -.20, .80, 2.10, .055, COLORS.zinc, true);
+    for (const y of [-.77, .77]) localPart(curb, 0, y, -.29, .17, .15, .24, COLORS.steel, true);
     for (let aspect = 0; aspect < 3; aspect++) {
-      const face = { x: repeater.x - a.forward.x * .2, z: repeater.z - a.forward.z * .2 };
-      const matrix = this.transform(face, 3.89 - aspect * .54, .215, .215, .09, yaw);
-      draft.lenses.push({ matrix, color: dim[aspect].getHex() });
-      draft.aspects.push({ junction: a.junction, axis: a.axis, aspect, color: -1 });
+      const y = .59 - aspect * .59;
+      localPart(curb, 0, y, .185, .58, .54, .055, 0x0c1017);
+      this.opticalFace(draft, a, curb, 0, y, .255, .208, aspect);
+      localPart(curb, 0, y + .265, .30, .61, .045, .33, COLORS.dark);
     }
+
+    const surface = a.junction.id.startsWith('vesper:') ? .098 : a.junction.id.startsWith('bellwether:') ? .118 : .148;
+    const pool = this.at(a, -2.4, 0);
+    // Keep the pooled projector beyond the face and below its lower rim.
+    // A pole moved back along a crowded curb must also clear its own housing
+    // when the road pool lies ahead of it, rather than behind the stop bar.
+    this.point.set(0, -.67, .46).applyMatrix4(housing);
+    draft.spill.push({ matrix: this.transform(pool, surface, Math.min(a.laneWidth - .5, 4.8), 8.5, 1, yaw, -Math.PI / 2), color: 0 });
+    draft.pools.push({ junction: a.junction, axis: a.axis, color: -1,
+      light: { x: this.point.x, z: this.point.z, height: this.point.y, color: SIGNAL_COLORS[0], size: 8.2, strength: 0,
+        target: { x: pool.x, y: surface, z: pool.z } } });
+  }
+
+  private localTransform(frame: THREE.Matrix4, x: number, y: number, z: number,
+    width: number, height: number, depth: number): THREE.Matrix4 {
+    return new THREE.Matrix4().makeTranslation(x, y, z).scale(new THREE.Vector3(width, height, depth)).premultiply(frame);
+  }
+
+  private opticalFace(draft: Draft, a: TrafficApproach, frame: THREE.Matrix4,
+    x: number, y: number, z: number, radius: number, aspect: number): void {
+    draft.rings.push({ matrix: this.localTransform(frame, x, y, z - .026, radius * 1.12, radius * 1.12, .22), color: COLORS.steel });
+    // Opaque optical discs write real depth, so the road's existing reflection
+    // ray can hit a bright source instead of an empty transparent billboard.
+    draft.lenses.push({ matrix: this.localTransform(frame, x, y, z + .008, radius, radius, 1), color: SIGNAL_DIM[aspect].getHex() });
+    draft.halos.push({ matrix: this.localTransform(frame, x, y, z + .014, radius * 4.8, radius * 4.8, 1), color: 0 });
+    draft.aspects.push({ junction: a.junction, axis: a.axis, aspect, color: -1 });
   }
 
   private buildStopSign(draft: Draft, a: TrafficApproach, post: Vec2): void {
@@ -301,11 +382,12 @@ export class TrafficControlSet {
     if (!data.length) return;
     const mesh = new THREE.InstancedMesh(geometry, material, data.length);
     data.forEach((part, index) => { mesh.setMatrixAt(index, part.matrix); mesh.setColorAt(index, this.color.setHex(part.color)); });
-    mesh.castShadow = shadow; mesh.receiveShadow = material !== this.lamps;
+    mesh.castShadow = shadow; mesh.receiveShadow = material instanceof THREE.MeshStandardMaterial;
     mesh.computeBoundingBox(); mesh.computeBoundingSphere(); return mesh;
   }
   private clear(): void {
     for (const chunk of this.chunks) {
+      unregisterPracticalLights(this.scene, chunk.root);
       chunk.root.traverse(object => { if (object instanceof THREE.InstancedMesh) object.dispose(); });
       this.root.remove(chunk.root);
     }
@@ -315,7 +397,7 @@ export class TrafficControlSet {
   }
   dispose(): void {
     this.clear(); this.scene.remove(this.root);
-    this.box.dispose(); this.octagon.dispose(); this.lens.dispose();
-    this.structure.dispose(); this.paint.dispose(); this.lamps.dispose(); this.signMaterial.dispose(); this.atlas.dispose();
+    this.box.dispose(); this.octagon.dispose(); this.lens.dispose(); this.ring.dispose(); this.plane.dispose();
+    this.structure.dispose(); this.metal.dispose(); this.paint.dispose(); this.optics.dispose(); this.signMaterial.dispose(); this.atlas.dispose();
   }
 }

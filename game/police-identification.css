@@ -21,12 +21,12 @@
 .identification-recognition > div:first-child { display: flex; align-items: baseline; gap: 7px; justify-content: space-between; margin-bottom: 4px; color: var(--identification-ink); }
 .identification-recognition-label { font-size: 8px; font-weight: 700; letter-spacing: .045em; }
 .identification-percentage { font-size: 10px; font-variant-numeric: tabular-nums; }
-.identification-track { height: 3px; overflow: hidden; background: #e1c9a623; }
+.identification-track { height: 3px; overflow: hidden; background: var(--rule); }
 .identification-track > i { display: block; width: 100%; height: 100%; transform-origin: left; background: var(--identification-ink); }
 .identification-advice { margin: 7px 0 0; font-size: 9px; line-height: 1.45; color: #c9c4b9; }
-.identification-card[data-state="unconfirmed"] { --identification-ink: #b5cdd5; }
+.identification-card[data-state="unconfirmed"] { --identification-ink: var(--silver); }
 .identification-card[data-state="scrutiny"] { --identification-ink: #f2a9b9; }
-.identification-card[data-state="on-foot"] { --identification-ink: #d3cbbd; }
+.identification-card[data-state="on-foot"] { --identification-ink: var(--dim); }
 .identification-card[data-placement="console"] {
   width: 100%; margin: 0; padding: 8px 10px;
   border: 1px solid #d7c7b735; border-left: 2px solid var(--identification-ink);

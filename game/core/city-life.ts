@@ -16,7 +16,11 @@ export interface CityHooks {
   emit(type: GameEvent['type'], key: string, extra?: Partial<GameEvent>): void;
   reward(id: string, amount: number): boolean;
   capture(): void;
+  /** Whether a vehicle may carry a road contract. Supplied by the simulation's boarding rules. */
+  roadVehicle?(car: VehicleState): boolean;
 }
+type RoadVehicle = (car: VehicleState) => boolean;
+const anyRoadVehicle: RoadVehicle = car => !car.flight && !car.marine;
 export function createCityState(freeRoam = false): CityState {
   return { freeRoam, active: null, completed: {}, found: [], discovered: [], trackedContractId: null, totalEarned: 0, lastResult: null };
 }
@@ -31,7 +35,9 @@ const jobCount = (s: GameState): number => Object.values(s.city.completed).reduc
 
 
 /** City jobs can coexist with story offers; active story encounters keep their inputs. */
-export function cityCanStart(s: GameState, allowBusiness = false): boolean {
+export function cityCanStart(s: GameState, allowBusiness = false, allowRivals = false, allowOpenFile = false): boolean {
+  if (!allowOpenFile && s.openFile?.operation && s.openFile.operation.phase !== 'marked') return false;
+  if (!allowRivals && s.rivals?.operation && s.rivals.operation.phase !== 'marked') return false;
   if (s.rampage?.active) return false;
   // An open Slack Water job is one encounter; while the crew lies low the city is open again.
   if (s.slack?.phase === 'run' && !s.slack.resting) return false;
@@ -63,7 +69,7 @@ type CityAction =
   | { kind: 'find'; find: CityFind; prompt: string }
   | { kind: 'service'; service: CityService; prompt: string }
   | { kind: 'blocked'; prompt: string };
-function cityAction(s: GameState, w: WorldDefinition): CityAction | null {
+function cityAction(s: GameState, w: WorldDefinition, roadVehicle: RoadVehicle = anyRoadVehicle): CityAction | null {
   if (s.recoveryTimer > 0) return null;
   const active = s.city.active, car = carFor(s), moving = !!car && car.speed >= 2.5;
   if (active) {
@@ -88,6 +94,7 @@ function cityAction(s: GameState, w: WorldDefinition): CityAction | null {
     && (item.kind === 'repair' ? !!car && vehicleNeedsRepair(car) : !car && s.player.health < 99.5));
   if (service && !moving) {
     if (s.wanted.phase !== 'clear') return { kind: 'blocked', prompt: 'Lose the tail before using the service' };
+    if (voucherFor(s, service)) return { kind: 'service', service, prompt: "Repair vehicle · Petra's voucher" };
     if (s.player.cash < service.price) return { kind: 'blocked', prompt: `${service.title} · need $${service.price}` };
     return { kind: 'service', service, prompt: `${service.kind === 'repair' ? 'Repair vehicle' : 'First aid'} · $${service.price}` };
   }
@@ -98,7 +105,8 @@ function cityAction(s: GameState, w: WorldDefinition): CityAction | null {
   if (jobCount(s) >= CITY_JOB_LIMIT) return { kind: 'blocked', prompt: 'City contract record complete' };
   if (contract.kind === 'salvage' && car) return null;
   const seated = (v: VehicleState) => resolveVehicleModel(v).seats >= 2;
-  const nearby = car || contract.kind === 'salvage' ? [] : s.vehicles.filter(v => v.id!==FRIDAY.van.id && v.id!==FRIDAY.lift.id && v.driver === null && v.health >= 25 && v.speed < 1 &&
+  if (contract.kind !== 'salvage' && car && !roadVehicle(car)) return { kind: 'blocked', prompt: 'Bring a road vehicle to the ' + contract.contact.toLowerCase() };
+  const nearby = car || contract.kind === 'salvage' ? [] : s.vehicles.filter(v => roadVehicle(v) && v.id!==FRIDAY.van.id && v.id!==FRIDAY.lift.id && v.driver === null && v.health >= 25 && v.speed < 1 &&
     (v.id !== 'crown' || s.mission.completed) && v.id !== s.sideJob.carId &&
     distance(v, s.player) < 12 && clearFootSegment(v, s.player, w, .15)).sort((a, b) => distance(s.player, a) - distance(s.player, b));
   // A fare is accepted with the actual vehicle that will carry the passenger.
@@ -108,7 +116,13 @@ function cityAction(s: GameState, w: WorldDefinition): CityAction | null {
   if (vehicle && vehicle.health < 25) return { kind: 'blocked', prompt: 'Repair this vehicle before accepting a contract' };
   return { kind: 'start', contract, vehicle, prompt: `Talk to ${contract.contact} · ${contract.title} · $${contract.payout}` };
 }
-export function cityInteractionPrompt(s: GameState, w: WorldDefinition): string | null { return cityAction(s, w)?.prompt ?? null; }
+export function cityInteractionPrompt(s: GameState, w: WorldDefinition, roadVehicle?: RoadVehicle): string | null { return cityAction(s, w, roadVehicle)?.prompt ?? null; }
+
+/** LE05's honest sale leaves Petra's one repair voucher at the Union Garage counter. It is used once. */
+function voucherFor(s: GameState, service: CityService): boolean {
+  const record = s.rare?.records.LE05;
+  return service.id === 'union-repair' && !!record?.long?.effects.includes('LE05:repair-voucher') && !record.flags['voucher.used'];
+}
 
 /** All repair and checkpoint paths share the same damage accounting. */
 export function recordCityVehicleDamage(s: GameState): void {
@@ -140,7 +154,7 @@ function advanceStop(s: GameState, contract: CityContract, hooks: CityHooks): vo
   hooks.capture(); hooks.emit('mission', 'city_stop', { text: `${contract.title}: next stop, ${contract.stops[active.step].label}.`, ref: contract.id });
 }
 export function interactCity(s: GameState, w: WorldDefinition, hooks: CityHooks): boolean {
-  const action = cityAction(s, w); if (!action) return false;
+  const action = cityAction(s, w, hooks.roadVehicle); if (!action) return false;
   if (action.kind === 'blocked') { hooks.emit('vehicle', 'city_blocked', { text: action.prompt }); return true; }
   if (action.kind === 'start') {
     const car = action.vehicle, contract = action.contract;
@@ -161,12 +175,14 @@ export function interactCity(s: GameState, w: WorldDefinition, hooks: CityHooks)
     return true;
   }
   recordCityVehicleDamage(s);
-  s.player.cash -= action.service.price;
+  const voucher = voucherFor(s, action.service), price = voucher ? 0 : action.service.price;
+  if (voucher) { s.rare.records.LE05!.flags['voucher.used'] = true; s.rare.revision++; }
+  s.player.cash -= price;
   if (action.service.kind === 'repair') {
     const car = carFor(s)!; car.health = 100; repairVehicleDamage(car);
     if (s.city.active?.vehicleId === car.id) s.city.active.lastHealth = 100;
   } else s.player.health = 100;
-  hooks.capture(); hooks.emit('repair', 'city_service', { text: `${action.service.title}: ${action.service.kind === 'repair' ? 'vehicle repaired' : 'health restored'} · $${action.service.price}.`, value: action.service.price, ref: action.service.kind });
+  hooks.capture(); hooks.emit('repair', 'city_service', { text: `${action.service.title}: ${action.service.kind === 'repair' ? 'vehicle repaired' : 'health restored'} · ${voucher ? "Petra's voucher, used" : `$${price}`}.`, value: price, ref: action.service.kind });
   return true;
 }
 function failContract(s: GameState, reason: string, hooks: CityHooks): void {
@@ -175,11 +191,14 @@ function failContract(s: GameState, reason: string, hooks: CityHooks): void {
   s.city.lastResult = `${contract.title}: ${reason} Return to the contact to retry.`;
   hooks.capture(); hooks.emit('mission', 'city_failed', { text: s.city.lastResult });
 }
-export function stepCity(s: GameState, dt: number, w: WorldDefinition, hooks: CityHooks): void {
-  if (!Number.isFinite(dt) || dt <= 0 || s.recoveryTimer > 0) return;
+/** `grounded` is false in aircraft, boats and the water: contract clocks and failure checks still
+ * run, but districts are only discovered from the street. */
+export function stepCity(s: GameState, dt: number, w: WorldDefinition, hooks: CityHooks, grounded = true): void {
+  // A downed player cannot pass a final gate or settle a contract in the tick they fall.
+  if (!Number.isFinite(dt) || dt <= 0 || s.recoveryTimer > 0 || s.player.health <= 0) return;
   recordCityVehicleDamage(s);
   const p=position(s);
-  const district = regionAt(p) || crossingAt(p) ? undefined : districtAt(p.x,p.z);
+  const district = !grounded || regionAt(p) || crossingAt(p) ? undefined : districtAt(p.x,p.z);
   if (district && !s.city.discovered.includes(district.id)) {
     s.city.discovered.push(district.id);
     // Do not replace a story encounter's authored recovery point on district entry.

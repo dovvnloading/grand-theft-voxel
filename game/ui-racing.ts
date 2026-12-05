@@ -1,4 +1,4 @@
-import { sign } from './ui-art';
+import { setSign, sign, type Sign } from './ui-art';
 import type { GameState, Vec2 } from './core/types';
 import { streetRacePrompt, streetRaceView } from './core/street-racing';
 import { STREET_RACES, streetRaceDefinition } from './street-racing-content';
@@ -50,24 +50,24 @@ export class RacingUI {
         <dl class="racing-stakes"><div><dt>ENTRY</dt><dd id="race-entry"></dd></div><div><dt>FIRST</dt><dd id="race-first"></dd></div><div><dt>SECOND</dt><dd id="race-second"></dd></div></dl><p id="race-other-prizes" class="racing-payout-tail"></p>
         <p class="racing-rules">Every gate in order. Cuts and ramming add time or forfeit entry. Weapons end the race. Rivals retaliate.</p><p id="race-join-hint" class="racing-instruction"></p></div>
       <div id="race-live" hidden><div class="racing-timing"><div class="racing-position"><span id="race-place"></span><small id="race-field"></small></div><div><div id="race-lap" class="racing-lap"></div><div id="race-time" class="racing-time"></div><span id="race-time-label" class="racing-time-label"></span></div></div>
-        <div class="racing-guidance"><strong id="race-turn"></strong><span id="race-gate"></span></div><div id="race-progress" class="racing-course-progress" role="progressbar" aria-label="Race distance completed" aria-valuemin="0" aria-valuemax="100"><i id="race-progress-fill"></i></div>
+        <div class="racing-guidance"><span class="racing-turn"><span id="race-guide-mark" aria-hidden="true"></span><strong id="race-turn"></strong></span><span id="race-gate"></span></div><div id="race-progress" class="racing-course-progress" role="progressbar" aria-label="Race distance completed" aria-valuemin="0" aria-valuemax="100"><i id="race-progress-fill"></i></div>
         <p id="race-warning" class="racing-warning" hidden></p><ol id="race-standings" class="racing-rivals" aria-label="Race standings"></ol></div>
       <div id="race-escape" hidden><strong class="racing-escape-title">Get clear of the crew.</strong><p id="race-escape-detail" class="racing-result-reason"></p><p id="race-escape-threats" class="racing-instruction"></p><p class="racing-rules">Put distance between you and the rivals. Any police pursuit continues separately.</p></div>
       <div id="race-result" hidden><strong id="race-result-title" class="racing-result-title"></strong><p id="race-result-reason" class="racing-result-reason"></p><dl class="racing-receipt"><div><dt>Finish</dt><dd id="race-result-finish"></dd></div><div><dt>Stake paid</dt><dd id="race-result-entry"></dd></div><div><dt>Cash returned</dt><dd id="race-result-payout"></dd></div><div><dt>Clean bonus</dt><dd id="race-result-bonus"></dd></div><div class="racing-net"><dt>Net result</dt><dd id="race-result-net"></dd></div></dl></div>
       <p id="race-conduct" class="racing-conduct"></p>`;
     this.countdown.className = 'racing-countdown'; this.countdown.hidden = true; this.countdown.setAttribute('aria-hidden', 'true');
-    this.countdown.innerHTML = '<strong id="race-countdown-number"></strong><span id="race-countdown-label"></span>';
+    this.countdown.innerHTML = `${sign('race-grid')}<strong id="race-countdown-number"></strong><span id="race-countdown-label"></span>`;
     this.announcement.className = 'racing-announcement'; this.announcement.setAttribute('role', 'status');
     this.announcement.setAttribute('aria-live', 'polite'); this.announcement.setAttribute('aria-atomic', 'true');
     this.urgentAnnouncement.className = 'racing-announcement'; this.urgentAnnouncement.setAttribute('role', 'alert');
     this.urgentAnnouncement.setAttribute('aria-live', 'assertive'); this.urgentAnnouncement.setAttribute('aria-atomic', 'true');
     this.hud.append(this.card, this.countdown, this.announcement, this.urgentAnnouncement);
     this.pause.className = 'racing-pause'; this.pause.hidden = true; this.pause.setAttribute('aria-label', 'Current street race');
-    this.pause.innerHTML = '<strong id="race-pause-title"></strong><p id="race-pause-detail"></p><button id="race-leave" type="button" aria-controls="race-leave-confirm" aria-expanded="false">Retire from race</button><div id="race-leave-confirm" hidden><p id="race-leave-warning"></p><div class="racing-confirm-buttons"><button id="race-leave-yes" type="button">Forfeit entry</button><button id="race-leave-no" type="button">Keep racing</button></div></div>';
+    this.pause.innerHTML = `<header>${sign('race-time')}<strong id="race-pause-title"></strong></header><p id="race-pause-detail"></p><button id="race-leave" type="button" aria-controls="race-leave-confirm" aria-expanded="false">${sign('incident-exit')} Retire from race</button><div id="race-leave-confirm" hidden><p id="race-leave-warning"></p><div class="racing-confirm-buttons"><button id="race-leave-yes" type="button">${sign('pool-stake')}<span id="race-forfeit-label">Forfeit entry</span></button><button id="race-leave-no" type="button">${sign('flag')} Keep racing</button></div></div>`;
     root.querySelector('.shift-links')?.after(this.pause);
     this.records.className = 'racing-record'; this.records.hidden = true;
     this.records.setAttribute('aria-labelledby', 'race-record-heading');
-    this.records.innerHTML = '<h3 id="race-record-heading">After hours · Street racing</h3><p id="race-record-summary"></p><p id="race-record-reputation"></p><p id="race-record-result" class="racing-last-result"></p><ol id="race-record-list"></ol>';
+    this.records.innerHTML = `<h3 id="race-record-heading">${sign('race-podium')} After hours · Street racing</h3><p id="race-record-summary"></p><p id="race-record-reputation"></p><p id="race-record-result" class="racing-last-result"></p><ol id="race-record-list"></ol>`;
     root.querySelector('#night-record-section')?.after(this.records);
     for (const element of [this.card, this.countdown, this.pause, this.records]) element.querySelectorAll<HTMLElement>('[id]').forEach(node => this.refs[node.id] = node);
     this.refs['race-leave'].addEventListener('click', () => {
@@ -158,6 +158,8 @@ export class RacingUI {
       : provisional ? `UP TO ${Math.max(0, Math.ceil((run.playerFinishTime ?? run.elapsed) + run.penalty - run.elapsed))} S TO RESULT`
         : `${lastGate ? 'FINISH' : `GATE ${(run.passed % definition.route.length) + 1}/${definition.route.length}`} · ${distance} M`);
     let turn = 'Stay on the line';
+    let turnSign: Sign = 'race-gate';
+    let turnRight = false;
     if (target) {
       const index = run.gate % definition.route.length;
       const before = definition.route[(index + definition.route.length - 1) % definition.route.length];
@@ -165,8 +167,14 @@ export class RacingUI {
       const ix = target.x - before.x, iz = target.z - before.z, ox = after.x - target.x, oz = after.z - target.z;
       const cross = ix * oz - iz * ox;
       const cosine = (ix * ox + iz * oz) / Math.max(1, Math.hypot(ix, iz) * Math.hypot(ox, oz));
+      turnRight = cross > 0;
+      turnSign = cosine > .75 ? 'continue-straight' : cosine < -.5 ? 'turn-around' : 'turn-left';
       turn = cosine > .75 ? 'Straight through' : cosine < -.5 ? 'Tight turn ahead' : cross > 0 ? 'Right at the gate' : 'Left at the gate';
     }
+    const guideSign = returning ? 'car' : provisional ? 'race-time' : run.phase === 'countdown' ? 'race-grid' : run.wrongWay ? 'turn-around' : lastGate ? 'arrival' : turnSign;
+    const guideMark = this.refs['race-guide-mark'];
+    setSign(guideMark, guideSign);
+    guideMark.classList.toggle('mirror-sign', guideSign === 'turn-left' && turnRight);
     setText(this.refs['race-turn'], returning ? 'Return to your entered car' : provisional ? 'Awaiting official time' : run.phase === 'countdown' ? 'Hold the starting line' : run.wrongWay ? 'Wrong way · turn back' : lastGate ? 'Finish through the line' : turn);
     const progress = Math.round(Math.min(1, Math.max(0, view.progress)) * 100);
     this.refs['race-progress-fill'].style.width = progress + '%';
@@ -262,7 +270,7 @@ export class RacingUI {
           : `Entry paid: ${money(race.buyIn)}. Every gate must be taken in order. Retirement forfeits your entry; damage and crew grudges remain.`);
       this.refs['race-leave'].hidden = escape || finished || !this.refs['race-leave-confirm'].hidden;
       setText(this.refs['race-leave-warning'], `Retire from ${race.title}? Your ${money(race.buyIn)} entry is forfeited. Damage and crew grudges remain.`);
-      setText(this.refs['race-leave-yes'], `Forfeit ${money(race.buyIn)}`);
+      setText(this.refs['race-forfeit-label'], `Forfeit ${money(race.buyIn)}`);
     }
     if (!racing || screen !== 'campaign') return;
     const key = JSON.stringify([racing.known, racing.starts, racing.wins, racing.cleanFinishes, racing.totalEarned, racing.reputation, racing.bannedUntil > racing.eligibleTime, racing.records, racing.lastResult]);

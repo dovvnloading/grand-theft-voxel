@@ -34,7 +34,8 @@ export interface YardRehearsal {
   spareWaypoint?: number;
   lastLiftProgress?: Vec2 & { height: number; order: LiftOrder; time: number };
   lane: Lane | null;
-  outcome: Lane | 'disabled' | null;
+  /** 'hurt' ends a run whose lead was taken out; 'disabled' means a rig was wrecked. */
+  outcome: Lane | 'disabled' | 'hurt' | null;
   clear: boolean;
   clearanceCalled: boolean;
   clearanceAfter?: number;
@@ -150,6 +151,19 @@ function liftForks(s: GameState, y: YardRehearsal, axis: number, dt: number, ind
 function stop(car: VehicleState): void {
   car.speed = car.vx = car.vz = 0;
   car.brakeLight = true;
+}
+
+function endRun(y: YardRehearsal, outcome: NonNullable<YardRehearsal['outcome']>, report: Report): void {
+  y.outcome = outcome;
+  stop(y.truck); stop(y.lift); y.order = null;
+  report('m11_finished', { ref: outcome });
+}
+
+/** A lead taken out in the yard ends the run: a downed driver cannot keep moving a rig or finish the load. */
+export function yardLeadDown(s: GameState, y: YardRehearsal, report: Report): boolean {
+  if (y.outcome || s.player.health > 0) return false;
+  endRun(y, 'hurt', report);
+  return true;
 }
 
 /** Street traffic integrates first. It must yield to the apron vehicles even when their operators are stopped. */
@@ -317,7 +331,7 @@ export function stepYard(s: GameState, y: YardRehearsal, input: GameInput, dt: n
   y.previousForkHeight = y.forkHeight;
   y.bumpTime = Math.max(0, y.bumpTime - dt);
   boardCrew(s, y, dt, w, report);
-  if (y.outcome) return;
+  if (y.outcome || yardLeadDown(s, y, report)) return;
   if (input.interact && !s.interactHeld) {
     y.lead = y.lead === 'mara' ? 'kian' : 'mara';
     y.order = null; y.needsNeutral = true; y.handoffLeft = .48;
@@ -360,13 +374,11 @@ export function stepYard(s: GameState, y: YardRehearsal, input: GameInput, dt: n
   const truck = y.truck;
   if (truck.previous.x >= YARD.pallet.x && truck.x < YARD.pallet.x) y.lane = truck.z > 52 ? 'wide' : 'short';
   if (truck.previous.x < YARD.pallet.x && truck.x >= YARD.pallet.x) y.lane = null;
-  if (truck.health <= 0 || y.lift.health <= 0) y.outcome = 'disabled';
+  // Collision damage this step can take the lead down; that outranks a wrecked rig or a clean exit.
+  if (s.player.health <= 0) endRun(y, 'hurt', report);
+  else if (truck.health <= 0 || y.lift.health <= 0) endRun(y, 'disabled', report);
   else if (!isKian && y.lane && vehicleBounds(truck).maxX < 170.65 && Math.abs(truck.z - YARD.exit.z) < 7)
-    y.outcome = y.lane;
-  if (y.outcome) {
-    stop(truck); stop(y.lift); y.order = null;
-    report('m11_finished', { ref: y.outcome });
-  }
+    endRun(y, y.lane, report);
   s.player.x = active.x; s.player.z = active.z; s.player.heading = active.heading;
   s.player.moving = active.speed > .25;
 }
@@ -375,6 +387,7 @@ export function yardObjective(y: YardRehearsal, vehicles: readonly VehicleState[
   const objective = (title: string, detail: string, label: string, target: Vec2 | null, progress: number): Objective =>
     ({ title, detail, label, target, progress });
   if (y.outcome === 'disabled') return objective('Vehicle disabled', 'Restart at the dock.', 'CROWN YARD', null, 0);
+  if (y.outcome === 'hurt') return objective('Taken out', 'Restart at the dock.', 'CROWN YARD', null, 0);
   if (y.outcome) return objective('Truck clear', 'Freight condition · '+y.pallet.condition+'%',
     y.outcome === 'wide' ? 'WIDE LOOP' : 'SHORT CUT', null, 1);
   if (y.needsNeutral && y.handoffLeft === 0) return objective('Release the pedals', 'Center the steering to take control.', y.lead === 'mara' ? 'CROWN FREIGHT TRUCK' : 'QUAY FORKLIFT', null, .15);

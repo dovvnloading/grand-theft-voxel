@@ -9,13 +9,16 @@ Vesper Bay's arterial intersections have signals. Neighborhood intersections use
 | Rule | Behavior |
 | --- | --- |
 | Signal cycle | Each axis receives 22 seconds of green and 3.2 seconds of amber, followed by 2.4 seconds of all-red clearance before the conflicting axis receives green. |
-| Amber | NPC drivers stop when comfortable braking permits. Drivers already too close to stop can clear the junction. A commitment made before entry is revoked if a queue stops the vehicle before the bar. |
+| Amber | NPC drivers stop when comfortable braking permits. A driver too close to stop may proceed only with enough amber remaining to reach the bar and a clear, lawful movement. An unused permission is revoked if the vehicle stops before entry or the signal turns red. |
+| Left turns | A circular green yields to approaching traffic in the opposing through/right-turn lane. Opposing left turns use stable priority, and traffic already inside is allowed to clear. |
 | Stop signs | A complete stop requires one second at no more than 0.35 m/s near the stop bar. |
 | Stop priority | Earlier arrivals proceed first. Simultaneous arrivals yield to the right, with a stable tie-break for a complete four-way tie. |
 | Intersection clearance | NPCs wait for conflicting traffic already inside, and avoid entering when the intended exit is blocked. A stop-sign reservation lasts until the actual vehicle clears in any exit direction. |
 | Speed limits | City and urban regional arterials: 50 km/h. Local roads: 40 km/h. County 8: 60 km/h. |
 
-Approach distances account for the leading edge of the vehicle's rotated footprint. A bus therefore stops with its front behind the same bar as a small car. Legal waits suppress overtaking, queue horns, and the stuck/reverse recovery behavior. Existing immediate collision and pedestrian avoidance still applies.
+Approach distances account for the leading edge of the vehicle's rotated footprint. A bus therefore stops with its front behind the same bar as a small car. The integrator uses actual weather and damaged-brake performance when approaching a held bar, with a final 12 cm bumper margin that prevents the next forward step from overshooting. Scheduled buses use a precise low-speed controller instead of coasting through a requested stop. Vehicles already across the line continue clearing the intersection; collision response and the player's driving remain physical.
+
+Legal waits propagate through the snapshotted leader chain, including queues longer than an individual driver's signal lookahead. They suppress overtaking, queue horns, and stuck/reverse recovery. Existing immediate collision and pedestrian avoidance still applies.
 
 Routine traffic patrols drive ordinary circuits with the same road authority. An assigned unit responding to a traffic violation uses its emergency signal and follows the subject with physical vehicle avoidance.
 
@@ -70,12 +73,21 @@ Paid fines update checkpoint cash and the matching reward ledger before the paym
 | `game/core/traffic.ts` and `traffic-perception.ts` | Applies the road authority to the existing driver personalities and collision perception. |
 | `game/core/traffic-law.ts` | Witness evidence, civil stop phases, citation prices, payment, custody, and escalation. |
 | `game/core/simulation.ts` and `police-pursuit.ts` | Ambient patrols, physical following and officer contact, player actions, checkpoint gates, and criminal handoff. |
-| `game/render/traffic-controls.ts` | Instanced signals, signs, stop bars, street lettering, and speed signs. |
+| `game/render/traffic-controls.ts` | Instanced signal fixtures, phase-matched practical lights, signs, stop bars, street lettering, and speed signs. |
+| `game/render/traffic-signal-materials.ts` | HDR lens optics, depth-tested halos, pavement spill, and weather/daylight tuning. |
 | `game/ui-traffic-law.ts` and `traffic-law.css` | Road instruments, itemized citation, controls, responsive placement, and announcements. |
 
 Signal duration and stop requirements are exported constants in the shared module. Prices, observation durations, and stop grace periods are in the law module. Keep render timing and enforcement linked to those definitions when changing the rules.
 
-Traffic furniture uses shared geometries and a single lettering atlas, batched into spatial chunks. Lamps change instance colors only when their phase changes. World changes rebuild the catalogue and furniture, interiors use their own scenes, and disposal releases instance resources. Posts are visual street furniture; physical pole destruction is outside this implementation.
+Traffic furniture uses shared geometries and a single lettering atlas, batched into spatial chunks. Steel masts, mounting hardware, recessed optics, visors and curb repeaters distinguish the fixtures at street level. True green, orange amber and red lenses retain HDR radiance until the existing bloom and tone-mapping pass. The lamp positions remain distinct when colors are difficult to distinguish.
+
+Lens and spill instance colors update when their phase changes. Depth-tested optical halos stay behind opaque scenery, while pavement spill responds to darkness, wetness and snow cover. Wet-road reflections come from the existing scene color/depth pass, so they share the current lamp state and its visibility limits. Nearby signals register with the existing two-light environmental pool rather than allocating lights or shadow maps per intersection. The renderer updates signal sources before selecting the practical lights for that frame.
+
+World changes rebuild the catalogue and furniture, interiors use their own scenes, and disposal releases instance resources and unregisters practical sources. Posts are visual street furniture; physical pole destruction is outside this implementation.
+
+### Stop-light polish validation
+
+The December 5, 2026 update was reviewed through the controller, integrator, route follower, rendering and lighting-pool callers. It adds no tests, audit scripts or CI jobs. In accordance with `AGENTS.md`, no local/headless checks or game/browser session were started. The existing push-to-main Pages workflow remains the production compilation and publication gate. Rendered appearance, frame time and live traffic scenarios require a separately authorized game session; source review does not certify an AAA visual quality level.
 
 ## Verification record
 

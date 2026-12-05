@@ -7,9 +7,13 @@ import { CITY_DISTRICTS } from './city-content';
 import { vehicleDefinition } from './vehicle-catalog';
 import { WORLD } from './world';
 import { menuHeading } from './ui-menu-print';
-import { sign, type Sign } from './ui-art';
+import { setSign, sign, type Sign } from './ui-art';
 
 const icons: Record<BusinessId, Sign> = { taxi: 'taxi', medical: 'medic', recovery: 'tow', courier: 'parcel' };
+const actionSigns: Record<BusinessAction | 'route' | 'resume', Sign> = {
+  buy: 'key', start: 'shift-clock', repeat: 'work-ticket', collect: 'cash',
+  retry: 'reset', abandon: 'incident-exit', route: 'itinerary', resume: 'right',
+};
 const money = (value: number) => '$' + Math.floor(value).toLocaleString('en-US');
 const clock = (value: number) => { const seconds = Math.ceil(Math.max(0, value)); return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`; };
 const precision = (value: number) => (Math.ceil(Math.max(0, value) * 10) / 10).toFixed(1).replace(/\.0$/, '');
@@ -48,6 +52,7 @@ export class BusinessesView {
   selected: BusinessId = 'taxi';
   private signature = '';
   private readonly hud = document.createElement('div');
+  private readonly serviceMark = document.createElement('i');
   private readonly bonus = document.createElement('strong');
   private readonly serviceTime = document.createElement('span');
   private readonly care = document.createElement('span');
@@ -56,7 +61,8 @@ export class BusinessesView {
     this.hud.className = 'business-hud-status'; this.hud.hidden = true;
     this.hud.setAttribute('aria-label', 'Shift progress and service targets');
     this.manifest.className = 'business-hud-manifest';
-    this.hud.append(this.bonus, this.serviceTime, this.care, this.manifest);
+    this.serviceMark.className = 'business-service-mark'; this.serviceMark.setAttribute('aria-hidden', 'true');
+    this.hud.append(this.serviceMark, this.bonus, this.serviceTime, this.care, this.manifest);
     refs['objective-detail'].after(this.hud);
   }
   select(id?: string): void {
@@ -196,7 +202,8 @@ export class BusinessesView {
   private addAction(parent: HTMLElement, state: GameState, id: BusinessId, action: BusinessAction | 'route' | 'resume', label: string, primary = false): void {
     const group = document.createElement('div'), button = document.createElement('button');
     button.type = 'button'; button.dataset.action = action === 'resume' ? 'resume' : 'business-' + action; button.dataset.value = id;
-    button.className = primary ? 'primary-button business-action' : 'business-action'; button.textContent = label;
+    button.className = primary ? 'primary-button business-action' : 'business-action';
+    button.innerHTML = sign(actionSigns[action]); button.append(document.createTextNode(label));
     const run = state.businesses.active;
     const reason = action === 'resume' ? null : action === 'route'
       ? state.city.active || !cityCanStart(state, true) || run && (run.businessId !== id || !run.suspended)
@@ -221,6 +228,7 @@ export class BusinessesView {
     text(this.refs['objective-count'], run && mission ? run.suspended ? 'RETRY AVAILABLE' : `STOP ${run.step + 1} / ${mission.steps.length}` : record.owned ? 'OWNED' : money(business.price));
     this.refs['objective-count'].classList.remove('urgent', 'stroke-ready');
     if (!run || !mission) return;
+    setSign(this.serviceMark, icons[business.id]);
     const onTime = run.elapsed <= mission.parSeconds, careful = run.damageTaken <= mission.cleanDamage;
     const step = mission.steps[run.step];
     text(this.manifest, run.suspended ? 'Completed stops saved · free replacement at the office' : step.subject ?? step.label);

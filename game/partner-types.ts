@@ -2,12 +2,23 @@ import type { ActorEmit } from './core/actors';
 import type { Vec2 } from './core/types';
 import type { Protagonist, ProtagonistPose } from './rare-types';
 
-export type PartnerAction = 'invite' | 'follow' | 'hold' | 'defensive' | 'passive' | 'dismiss' | 'track';
+export type PartnerAction = 'invite' | 'summon' | 'follow' | 'hold' | 'defensive' | 'passive' | 'dismiss' | 'track';
 export type PartnerPhase = 'idle' | 'rendezvous' | 'together';
 export type PartnerOrder = 'follow' | 'hold';
 export type PartnerStance = 'defensive' | 'passive';
 export type PartnerStatus = 'idle' | 'rendezvous' | 'following' | 'holding' | 'boarding' | 'riding'
-  | 'separated' | 'defending' | 'downed' | 'reviving' | 'waiting';
+  | 'separated' | 'defending' | 'downed' | 'reviving' | 'waiting' | 'travelling' | 'standby';
+
+/** An outing waiting to continue: after a job ('stay') or a partner on the way by cab ('come'). */
+export interface PartnerResume {
+  lead: Protagonist;
+  leader: Protagonist;
+  order: PartnerOrder;
+  stance: PartnerStance;
+  /** Earliest played time at which the partner reappears. */
+  at: number;
+  mode: 'stay' | 'come';
+}
 
 export interface PartnerStats {
   outings: number;
@@ -33,6 +44,8 @@ export interface PartnerProgress {
   lastMessage: string;
   /** A downed partner released to care needs active world time before another outing. */
   recoveryUntil: number;
+  /** Optional; absent in older saves. */
+  resume?: PartnerResume | null;
 }
 
 export interface PartnerState extends PartnerProgress {
@@ -54,6 +67,15 @@ export interface PartnerState extends PartnerProgress {
   lastCapture: number;
   nextPathAt: number;
   pathTarget: Vec2 | null;
+  /** Smoothed direction of travel, so the follow slot does not swing with the aim cursor. */
+  travelHeading: number;
+  lastPlayer: Vec2 | null;
+  hurryUntil: number;
+  hornHeld: boolean;
+  /** Set when a fare took the seat; the partner follows again once it is free. */
+  autoHold: boolean;
+  nextResumeCheck: number;
+  nextShotAt: number;
 }
 
 export interface PartnerHooks { emit: ActorEmit; capture?(): void }
@@ -62,6 +84,9 @@ export interface PartnerView {
   available: boolean;
   unavailableReason: string | null;
   active: boolean;
+  /** An outing that resumes after a job, or a partner travelling to you. */
+  pending: 'stay' | 'come' | null;
+  eta: number;
   lead: Protagonist;
   name: string;
   phase: PartnerPhase;

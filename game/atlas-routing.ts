@@ -42,6 +42,8 @@ export function atlasPosition(state: GameState): Vec2 {
 
 /** Route selection is reversible UI state and never cancels an assignment. */
 export function atlasNavigationReason(state: GameState): string | null {
+  if (state.openFile?.operation && state.openFile.operation.phase !== 'marked') return 'Finish or leave the evidence transfer before choosing a personal route.';
+  if (state.rivals?.operation && state.rivals.operation.phase !== 'marked') return 'Finish or abandon the crew operation before choosing a personal route.';
   if (state.recoveryTimer > 0 || state.player.health <= 0) return 'Wait until recovery is complete before using personal navigation.';
   if (state.lottery?.vacation.trip) return null;
   if (state.safehouse.inside || state.venue) return 'Step outside to use personal navigation.';

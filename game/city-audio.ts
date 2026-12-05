@@ -28,7 +28,9 @@ export type CityFoley =
   | 'heal' | 'armor' | 'busted' | 'down' | 'fail' | 'cash' | 'payphone'
   | 'door-open' | 'start-compact' | 'start-fleet-sedan' | 'start-delivery-diesel'
   | 'door-van' | 'door-bus' | 'seat-belt' | 'shutdown-petrol' | 'shutdown-diesel' | 'stone-step'
-  | 'ui-move' | 'ui-select' | 'ui-back';
+  | 'ui-move' | 'ui-select' | 'ui-back'
+  | 'civic-bin-lift' | 'civic-bin-load' | 'civic-compact' | 'civic-tools' | 'civic-power-test'
+  | 'civic-power-restored' | 'civic-papers' | 'civic-door' | 'civic-stop-chirp';
 /** Two-wheelers carry their own engine loop and mount sound. */
 export type RideBody = 'motorcycle' | 'scooter';
 export type Surface = 'asphalt' | 'concrete' | 'metal' | 'gravel';
@@ -62,6 +64,8 @@ export interface CityAudioFrame {
   dialogueBusy?: boolean;
   /** Where a flame or extinguisher stream is running this frame. */
   flame?: Vec2; spray?: Vec2;
+  /** A working service crew remains outside the car's acoustic enclosure. */
+  serviceSpray?: Vec2;
   /** Panicking pedestrians near the listener and where they are. */
   panic?: Vec2 & { count: number };
   musician?: Vec2 & { pulse: number };
@@ -69,7 +73,7 @@ export interface CityAudioFrame {
 
 /** Interface cues skip the pause mute; street sounds outside sit behind the car body. */
 type FoleyBus = 'effects' | 'exterior' | 'interface';
-const FOLEY: Record<CityFoley, { id: CitySfxId; level: number; bus?: FoleyBus; fixed?: boolean }> = {
+const FOLEY: Record<CityFoley, { id: CitySfxId; level: number; bus?: FoleyBus; fixed?: boolean; rate?: number; duration?: number }> = {
   pager: { id: 'fdbk-pager', level: .42 },
   swing: { id: 'foot-swing', level: .42 },
   hit: { id: 'foot-contact', level: .55 },
@@ -112,6 +116,17 @@ const FOLEY: Record<CityFoley, { id: CitySfxId; level: number; bus?: FoleyBus; f
   'ui-move': { id: 'ui-move', level: .2, bus: 'interface', fixed: true },
   'ui-select': { id: 'ui-select', level: .28, bus: 'interface', fixed: true },
   'ui-back': { id: 'ui-back', level: .26, bus: 'interface', fixed: true },
+  // Existing recorded material, placed at the actual work. These do not use UI feedback buses.
+  'civic-bin-lift': { id: 'fdbk-pickup', level: .18, bus: 'exterior' },
+  'civic-bin-load': { id: 'car-hit-curbside-bin', level: .22, bus: 'exterior', rate: .92 },
+  'civic-compact': { id: 'loc-shipyard-chain', level: .19, bus: 'exterior', rate: .88, duration: 1.5 },
+  'civic-tools': { id: 'loc-garage-tools', level: .25, bus: 'exterior' },
+  'civic-power-test': { id: 'car-cabin-controls-switch', level: .21, bus: 'exterior', fixed: true },
+  'civic-power-restored': { id: 'car-cabin-controls-switch', level: .24, bus: 'exterior', fixed: true },
+  'civic-papers': { id: 'loc-title-forms', level: .18, bus: 'exterior' },
+  'civic-door': { id: 'car-door', level: .28, bus: 'exterior', fixed: true },
+  // A short warning excerpt is independent of the player's pursuit state.
+  'civic-stop-chirp': { id: 'car-patrol-siren', level: .34, bus: 'exterior', fixed: true, duration: .85 },
 };
 const ENGINE_LAYERS = {
   compact: ['car-engine-compact-idle', 'car-engine-compact-pull-low', 'car-engine-compact-pull-high', 'car-engine-compact-coast'],
@@ -179,7 +194,7 @@ const CORE: readonly CitySfxId[] = [...new Set<CitySfxId>([
   'traffic-pass-bike-motorcycle', 'traffic-pass-bike-scooter', 'traffic-horn-double', 'traffic-horn-heavy',
   'radio-toggle', 'car-brake-creep', 'car-air-brake', 'car-handbrake-lever-pull', 'car-handbrake-lever-release',
   'car-road-bridge', 'car-road-rail', 'car-shift-up', 'car-shift-down', 'car-glass-break', 'car-cabin-controls-indicator',
-  'foot-snow', 'foot-scuff', ...Object.values(COLLISION_FOLEY),
+  'foot-snow', 'foot-scuff', ...Object.values(COLLISION_FOLEY), ...Object.values(EMERGENCY_SIRENS), 'car-fire',
 ])];
 
 interface Emitter {
@@ -386,10 +401,10 @@ export class CitySoundBank {
     const listener = this.frame?.listener;
     const level = entry.level * (at && listener ? falloff(Math.hypot(at.x - listener.x, at.z - listener.z), reach) : 1);
     if (level <= .002) return true;
-    const rate = entry.fixed || cue === 'door' || cue === 'ignition' ? 1 : .97 + this.random() * .06;
+    const rate = entry.rate ?? (entry.fixed || cue === 'door' || cue === 'ignition' ? 1 : .97 + this.random() * .06);
     const ui = entry.bus === 'interface';
     const bus = ui ? this.buses.interface ?? this.buses.effects : entry.bus === 'exterior' ? this.exterior : this.buses.effects;
-    return this.shot(id, bus, level, { rate, delay, pan: at && listener ? panFor(at, listener) : 0, ui });
+    return this.shot(id, bus, level, { rate, delay, pan: at && listener ? panFor(at, listener) : 0, ui, duration: entry.duration });
   }
 
   /** One recorded thunder roll, heard outside and muffled in the car. */
@@ -595,6 +610,8 @@ export class CitySoundBank {
     this.loop('vehicle-fire', 'car-fire', this.exterior, fireReady ? fireLevel : 0, 1, firePan, .12);
     this.loop('vehicle-fire-fallback', 'wpn-flame', this.exterior, fireReady ? 0 : fireLevel, .72, firePan, .12);
     this.loop('spray', 'wpn-spray', this.buses.effects, .42 * stream(frame.spray), 1, frame.spray ? panFor(frame.spray, p) : 0, .06);
+    this.loop('service-spray', 'wpn-spray', this.exterior, .34 * stream(frame.serviceSpray), 1,
+      frame.serviceSpray ? panFor(frame.serviceSpray, p) : 0, .09);
     if (rain > .5) this.want('wx-thunder');
 
     // A crowd breaking into a run gets one burst of voices, not one per frightened person.
@@ -839,14 +856,14 @@ export class CitySoundBank {
     return this.buffers.get(files[index]);
   }
 
-  private shot(id: CitySfxId, destination: AudioNode, level: number, options: { pan?: number; rate?: number; delay?: number; ui?: boolean } = {}): boolean {
+  private shot(id: CitySfxId, destination: AudioNode, level: number, options: { pan?: number; rate?: number; delay?: number; ui?: boolean; duration?: number } = {}): boolean {
     if (level <= .002 || this.shots.size >= 24) return false;
     const buffer = this.pick(id);
     if (!buffer) return false;
     return this.playBuffer(buffer,destination,level,options);
   }
 
-  private playBuffer(buffer: AudioBuffer, destination: AudioNode, level: number, options: { pan?: number; rate?: number; delay?: number; ui?: boolean }): boolean {
+  private playBuffer(buffer: AudioBuffer, destination: AudioNode, level: number, options: { pan?: number; rate?: number; delay?: number; ui?: boolean; duration?: number }): boolean {
     if (level <= .002 || this.shots.size >= 24) return false;
     const context = this.context, at = context.currentTime + (options.delay ?? 0);
     const source = context.createBufferSource();
@@ -863,7 +880,14 @@ export class CitySoundBank {
       source.disconnect(); gain.disconnect(); pan?.disconnect();
       this.shots.delete(source);
     };
-    source.start(at);
+    if (options.duration !== undefined) {
+      const duration = Math.min(buffer.duration, options.duration), wall = duration / (options.rate ?? 1), attack = Math.min(.02, wall / 4);
+      // Trim loop recordings into warning/mechanical excerpts without a hard click at either boundary.
+      gain.gain.setValueAtTime(0, at); gain.gain.linearRampToValueAtTime(level, at + attack);
+      gain.gain.setValueAtTime(level, at + Math.max(attack, wall - .07));
+      gain.gain.linearRampToValueAtTime(0, at + wall);
+      source.start(at, 0, duration);
+    } else source.start(at);
     return true;
   }
 
