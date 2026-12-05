@@ -1,6 +1,6 @@
-import { ISLAND_ATTRACTIONS, ISLAND_BOUNDS, ISLAND_COAST, ISLAND_SOLIDS } from './vacation-island';
+import { ISLAND_ATTRACTIONS, ISLAND_BOUNDS } from './vacation-island';
 import type { GameState, Vec2 } from './core/types';
-import { paintAtlasRoute } from './atlas-map';
+import { paintAtlasRoute, paintIslandGround } from './atlas-map';
 import { paintSign } from './ui-art';
 
 /** A visitor's plan of the same coast, buildings and stops used by the playable scene. */
@@ -13,14 +13,7 @@ export function drawIslandMap(canvas: HTMLCanvasElement, state: GameState, full:
   const scale = Math.min((w - pad * 2) / (ISLAND_BOUNDS.maxX - ISLAND_BOUNDS.minX), (h - pad * 2) / (ISLAND_BOUNDS.maxZ - ISLAND_BOUNDS.minZ));
   const centerZ = (ISLAND_BOUNDS.minZ + ISLAND_BOUNDS.maxZ) / 2;
   const x = (value: number) => w / 2 + value * scale, z = (value: number) => h / 2 + (value - centerZ) * scale;
-  ctx.fillStyle = '#363539'; ctx.fillRect(0, 0, w, h);
-  ctx.strokeStyle = '#a9a8ac44'; ctx.lineWidth = 1;
-  for (let row = 0; row < h; row += 19) { ctx.beginPath(); for (let col = 0; col <= w; col += 4) { const y = row + Math.sin(col / 22) * 2; if (!col) ctx.moveTo(col, y); else ctx.lineTo(col, y); } ctx.stroke(); }
-  ctx.beginPath(); ISLAND_COAST.forEach((point, index) => index ? ctx.lineTo(x(point.x), z(point.z)) : ctx.moveTo(x(point.x), z(point.z))); ctx.closePath();
-  ctx.fillStyle = '#dad7de'; ctx.strokeStyle = '#97969a'; ctx.lineWidth = 9; ctx.stroke(); ctx.fill();
-  ctx.fillStyle = '#97969a'; ctx.fillRect(x(-3.1), z(25), 6.2 * scale, 22 * scale);
-  ctx.fillStyle = '#868589';
-  for (const solid of ISLAND_SOLIDS) ctx.fillRect(x(solid.x - solid.width / 2), z(solid.z - solid.depth / 2), Math.max(2, solid.width * scale), Math.max(2, solid.depth * scale));
+  paintIslandGround(ctx, x, z, scale, canvas.width / (canvas.clientWidth || canvas.width), w, h);
   if (route.length) paintAtlasRoute(ctx, route, x, z, canvas.width / (canvas.clientWidth || canvas.width));
   for (const [index, stop] of ISLAND_ATTRACTIONS.entries()) {
     const collected = !!stop.postcard && state.lottery.vacation.postcards.includes(stop.postcard);
@@ -28,7 +21,7 @@ export function drawIslandMap(canvas: HTMLCanvasElement, state: GameState, full:
     ctx.fillStyle = collected ? '#962a44' : '#f3f1f4'; ctx.fill(); ctx.strokeStyle = '#616064'; ctx.lineWidth = 1.5; ctx.stroke();
     ctx.fillStyle = collected ? '#e5e4e8' : '#515054'; ctx.font = `bold ${full ? 12 : 8}px monospace`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
     ctx.fillText(stop.kind === 'return' ? 'R' : String(index), x(stop.x), z(stop.z) + .5);
-    if (full) { ctx.font = 'bold 13px Georgia'; ctx.fillStyle = '#424145'; ctx.textBaseline = 'top'; ctx.fillText(stop.name, x(stop.x), z(stop.z) + 17); }
+    if (full) { ctx.font = 'bold 13px Georgia'; ctx.fillStyle = '#eee8d9'; ctx.textBaseline = 'top'; ctx.fillText(stop.name, x(stop.x), z(stop.z) + 17); }
   }
   if (route.length) {
     const destination = route[route.length - 1];

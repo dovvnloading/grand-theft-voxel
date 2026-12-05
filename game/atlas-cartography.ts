@@ -26,6 +26,10 @@ export interface ChartView {
   scale: number;
   /** Backing-store pixels per CSS pixel. */
   ratio: number;
+  /** Names on the sheet. Left off where the map is too small to carry them. */
+  lettering?: boolean;
+  /** Sheet squares and the reference letters and numbers along the edge. */
+  squares?: boolean;
 }
 /** Only territory the campaign has opened is surveyed. */
 export interface ChartAccess { county: boolean; regions: readonly Region[] }
@@ -408,131 +412,136 @@ function drawChart(ctx: CanvasRenderingContext2D, view: ChartView, access: Chart
   }
 
   // Sheet squares.
-  const cell = SHEET.cell, firstColumn = Math.floor((west - SHEET.west) / cell), firstRow = Math.floor((north - SHEET.north) / cell);
-  ctx.save(); ctx.globalAlpha = .07; ctx.strokeStyle = INK.grid; ctx.lineWidth = u; ctx.beginPath();
-  for (let column = firstColumn; SHEET.west + column * cell <= east; column++) { const px = Math.round(X(SHEET.west + column * cell)) + .5; ctx.moveTo(px, 0); ctx.lineTo(px, h); }
-  for (let row = firstRow; SHEET.north + row * cell <= south; row++) { const py = Math.round(Z(SHEET.north + row * cell)) + .5; ctx.moveTo(0, py); ctx.lineTo(w, py); }
-  ctx.stroke(); ctx.restore();
+  const squares = view.squares !== false, cell = SHEET.cell, firstColumn = Math.floor((west - SHEET.west) / cell), firstRow = Math.floor((north - SHEET.north) / cell);
+  if (squares) {
+    ctx.save(); ctx.globalAlpha = .07; ctx.strokeStyle = INK.grid; ctx.lineWidth = u; ctx.beginPath();
+    for (let column = firstColumn; SHEET.west + column * cell <= east; column++) { const px = Math.round(X(SHEET.west + column * cell)) + .5; ctx.moveTo(px, 0); ctx.lineTo(px, h); }
+    for (let row = firstRow; SHEET.north + row * cell <= south; row++) { const py = Math.round(Z(SHEET.north + row * cell)) + .5; ctx.moveTo(0, py); ctx.lineTo(w, py); }
+    ctx.stroke(); ctx.restore();
+  }
 
   // Lettering. Earlier names keep their place; later ones give way.
-  const taken: { x: number; y: number; w: number; h: number }[] = [];
-  interface Lettering { face: (px: number) => string; size: number; ink: string; halo?: string; tracking?: number; angle?: number; dy?: number; alpha?: number; fit?: number }
-  const write = (words: string, wx: number, wz: number, style: Lettering): boolean => {
-    const size = style.size * u; ctx.font = style.face(size);
-    const tracking = (style.tracking ?? 0) * size, letters = tracking ? [...words] : null;
-    const advances = letters?.map(letter => ctx.measureText(letter).width);
-    const width = advances ? advances.reduce((sum, advance) => sum + advance, 0) + tracking * (advances.length - 1) : ctx.measureText(words).width;
-    if (style.fit !== undefined && width > style.fit) return false;
-    const angle = style.angle ?? 0, cos = Math.abs(Math.cos(angle)), sin = Math.abs(Math.sin(angle)), line = size * 1.3;
-    const bw = width * cos + line * sin + 8 * u, bh = width * sin + line * cos + 6 * u;
-    const px = X(wx), py = Z(wz) + (style.dy ?? 0) * u;
-    if (px + bw / 2 < 0 || px - bw / 2 > w || py + bh / 2 < 0 || py - bh / 2 > h) return false;
-    const spot = { x: px - bw / 2, y: py - bh / 2, w: bw, h: bh };
-    if (taken.some(other => spot.x < other.x + other.w && spot.x + spot.w > other.x && spot.y < other.y + other.h && spot.y + spot.h > other.y)) return false;
-    taken.push(spot);
-    ctx.save(); ctx.translate(px, py); if (angle) ctx.rotate(angle);
-    ctx.globalAlpha = style.alpha ?? 1; ctx.textBaseline = 'middle'; ctx.lineJoin = 'round';
-    ctx.lineWidth = Math.max(1.8 * u, size * .24); ctx.strokeStyle = style.halo ?? INK.halo; ctx.fillStyle = style.ink;
-    if (letters && advances) {
-      ctx.textAlign = 'left';
-      for (const inked of [false, true]) {
-        let cursor = -width / 2;
-        letters.forEach((letter, index) => {
-          if (inked) ctx.fillText(letter, cursor, 0); else ctx.strokeText(letter, cursor, 0);
-          cursor += advances[index] + tracking;
-        });
-      }
-    } else { ctx.textAlign = 'center'; ctx.strokeText(words, 0, 0); ctx.fillText(words, 0, 0); }
-    ctx.restore();
-    return true;
-  };
-  const territory: Lettering = { face: sans(800), size: clamp(10, 8 + zoom * 15, 15), ink: INK.label, tracking: zoom < .2 ? .1 : .2 };
-  const quarter: Lettering = { face: sans(700), size: 10.5, ink: INK.label, tracking: .2, alpha: .92 };
-  const centre = (b: ViewBounds) => ({ x: (b.minX + b.maxX) / 2, z: (b.minZ + b.maxZ) / 2 });
-  if (zoom < .75) {
-    if (zoom < .3) { const at = centre(CITY_BOUNDS); write('VESPER BAY', at.x, at.z, territory); }
-    if (access.county) write('BELLWETHER COUNTY', 1230, -335, territory);
-    for (const region of regions) { const at = centre(region.bounds); write(region.name.toUpperCase(), at.x, at.z, territory); }
-  }
-  if (zoom >= .3) {
-    for (const district of CITY_DISTRICTS) {
-      const at = centre(district.bounds), span = (district.bounds.maxX - district.bounds.minX) * zoom;
-      write(district.name.toUpperCase(), at.x, at.z, { ...quarter, size: clamp(10.5, span * .05, 19) });
-    }
-    write('Vesper Bay', 80, 430, { face: serif, size: clamp(13, zoom * 30, 26), ink: INK.water, tracking: .14 });
-    if (access.county) for (const [name, at] of [['HERON ACRES', { x: 807, z: -280 }], ['THREE ELMS', COUNTY.farm], ['NORTH DRAIN', COUNTY.publicScale], ['LATCHFORD', COUNTY.square]] as const) {
-      write(name, at.x, at.z, { ...quarter, dy: 16 });
-    }
-  }
-  if (zoom >= .55) {
-    const reach: Lettering = { face: serif, size: 11.5, ink: INK.water, tracking: .06, alpha: .9 };
-    write('Inner Harbor', 60, 238, reach); write('Netters’ Reach', -290, 238, reach);
-    write('Pilot Channel', 440, 238, reach); write('Outer Water', 80, 585, reach);
-    if (access.county) write('Bellwether Tidal Flats', (COUNTY_EDGE + EAST_BANK) / 2 + 4, -560, { ...reach, angle: -Math.PI / 2 });
-    if (open('saltmere')) write('PALACE PIER', BOARDWALK_WHEEL.x, BOARDWALK_WHEEL.z - BOARDWALK_WHEEL.radius, { ...quarter, size: 9.5, dy: -10 });
-  }
-  if (zoom >= .6) {
-    for (const region of regions) for (const district of region.districts) write(district.name.toUpperCase(), district.x, district.z, quarter);
-    if (access.county) for (const hamlet of COUNTY_HAMLETS) write(hamlet.name, hamlet.x, hamlet.z, { face: sans(600), size: 10, ink: INK.rural, dy: -8 });
-  }
-  if (zoom >= 1.2) for (const stop of stops) write(stop.name, stop.at.x, stop.at.z, { face: sans(700), size: 10, ink: INK.stop, dy: 13 });
-  if (zoom >= .65) {
-    // A name follows the part of its road that is on the sheet, never a stretch out of view.
-    const visible = (a: Vec2, b: Vec2): [Vec2, Vec2] | null => {
-      let from = 0, to = 1;
-      const dx = b.x - a.x, dz = b.z - a.z;
-      for (const [p, q] of [[-dx, a.x - west], [dx, east - a.x], [-dz, a.z - north], [dz, south - a.z]]) {
-        if (p === 0) { if (q < 0) return null; continue; }
-        const r = q / p;
-        if (p < 0) { if (r > to) return null; if (r > from) from = r; }
-        else { if (r < from) return null; if (r < to) to = r; }
-      }
-      return [{ x: a.x + dx * from, z: a.z + dz * from }, { x: a.x + dx * to, z: a.z + dz * to }];
-    };
-    const face = sans(600), named = new Set<string>();
-    let written = 0;
-    for (const way of roads.named) {
-      if (written >= 36) break;
-      const name = way.name!;
-      if (named.has(name)) continue;
-      ctx.font = face(9.5 * u);
-      const room = ctx.measureText(name).width + 26 * u, nodes = way.nodes;
-      let best: { x: number; z: number; length: number; angle: number } | undefined;
-      for (let index = 1; index < nodes.length;) {
-        const a = nodes[index - 1], dx = nodes[index].x - a.x, dz = nodes[index].z - a.z;
-        let last = index;
-        // Collinear pieces between junctions are one straight for lettering.
-        while (last + 1 < nodes.length) {
-          const ex = nodes[last + 1].x - nodes[last].x, ez = nodes[last + 1].z - nodes[last].z;
-          if (Math.abs(dx * ez - dz * ex) > .001 * Math.hypot(dx, dz) * Math.hypot(ex, ez) || dx * ex + dz * ez <= 0) break;
-          last++;
+  if (view.lettering !== false) {
+    const taken: { x: number; y: number; w: number; h: number }[] = [];
+    interface Lettering { face: (px: number) => string; size: number; ink: string; halo?: string; tracking?: number; angle?: number; dy?: number; alpha?: number; fit?: number }
+    const write = (words: string, wx: number, wz: number, style: Lettering): boolean => {
+      const size = style.size * u; ctx.font = style.face(size);
+      const tracking = (style.tracking ?? 0) * size, letters = tracking ? [...words] : null;
+      const advances = letters?.map(letter => ctx.measureText(letter).width);
+      const width = advances ? advances.reduce((sum, advance) => sum + advance, 0) + tracking * (advances.length - 1) : ctx.measureText(words).width;
+      if (style.fit !== undefined && width > style.fit) return false;
+      const angle = style.angle ?? 0, cos = Math.abs(Math.cos(angle)), sin = Math.abs(Math.sin(angle)), line = size * 1.3;
+      const bw = width * cos + line * sin + 8 * u, bh = width * sin + line * cos + 6 * u;
+      const px = X(wx), py = Z(wz) + (style.dy ?? 0) * u;
+      if (px + bw / 2 < 0 || px - bw / 2 > w || py + bh / 2 < 0 || py - bh / 2 > h) return false;
+      const spot = { x: px - bw / 2, y: py - bh / 2, w: bw, h: bh };
+      if (taken.some(other => spot.x < other.x + other.w && spot.x + spot.w > other.x && spot.y < other.y + other.h && spot.y + spot.h > other.y)) return false;
+      taken.push(spot);
+      ctx.save(); ctx.translate(px, py); if (angle) ctx.rotate(angle);
+      ctx.globalAlpha = style.alpha ?? 1; ctx.textBaseline = 'middle'; ctx.lineJoin = 'round';
+      ctx.lineWidth = Math.max(1.8 * u, size * .24); ctx.strokeStyle = style.halo ?? INK.halo; ctx.fillStyle = style.ink;
+      if (letters && advances) {
+        ctx.textAlign = 'left';
+        for (const inked of [false, true]) {
+          let cursor = -width / 2;
+          letters.forEach((letter, index) => {
+            if (inked) ctx.fillText(letter, cursor, 0); else ctx.strokeText(letter, cursor, 0);
+            cursor += advances[index] + tracking;
+          });
         }
-        const span = visible(a, nodes[last]);
-        index = last + 1;
-        if (!span) continue;
-        const length = Math.hypot(span[1].x - span[0].x, span[1].z - span[0].z) * s;
-        if (length < room || best && length <= best.length) continue;
-        best = { x: (span[0].x + span[1].x) / 2, z: (span[0].z + span[1].z) / 2, length, angle: Math.atan2(dz, dx) };
-      }
-      if (!best) continue;
-      let angle = best.angle;
-      if (angle > Math.PI / 2) angle -= Math.PI;
-      if (angle < -Math.PI / 2) angle += Math.PI;
-      const halo = way.rank === 0 ? INK.track : way.rank === 1 ? INK.street : INK.primary;
-      if (write(name, best.x, best.z, { face, size: 9.5, ink: INK.halo, halo, angle })) { named.add(name); written++; }
-    }
-  }
-  if (zoom >= 2.6) {
-    const plate = (cloth: Fabric) => {
-      for (const group of cloth.named) for (const mass of group) {
-        if (mass.sign && seen(mass.x, mass.z)) write(mass.sign, mass.x, mass.z, { face: sans(600), size: 8.5, ink: INK.label, fit: Math.max(mass.width * s * 1.5, 70 * u) });
-      }
+      } else { ctx.textAlign = 'center'; ctx.strokeText(words, 0, 0); ctx.fillText(words, 0, 0); }
+      ctx.restore();
+      return true;
     };
-    plate(cityMasses());
-    if (access.county) plate(countyMasses());
-    for (const region of regions) if (within(region.bounds)) plate(regionDetail(region).fabric);
+    const territory: Lettering = { face: sans(800), size: clamp(10, 8 + zoom * 15, 15), ink: INK.label, tracking: zoom < .2 ? .1 : .2 };
+    const quarter: Lettering = { face: sans(700), size: 10.5, ink: INK.label, tracking: .2, alpha: .92 };
+    const centre = (b: ViewBounds) => ({ x: (b.minX + b.maxX) / 2, z: (b.minZ + b.maxZ) / 2 });
+    if (zoom < .75) {
+      if (zoom < .3) { const at = centre(CITY_BOUNDS); write('VESPER BAY', at.x, at.z, territory); }
+      if (access.county) write('BELLWETHER COUNTY', 1230, -335, territory);
+      for (const region of regions) { const at = centre(region.bounds); write(region.name.toUpperCase(), at.x, at.z, territory); }
+    }
+    if (zoom >= .3) {
+      for (const district of CITY_DISTRICTS) {
+        const at = centre(district.bounds), span = (district.bounds.maxX - district.bounds.minX) * zoom;
+        write(district.name.toUpperCase(), at.x, at.z, { ...quarter, size: clamp(10.5, span * .05, 19) });
+      }
+      write('Vesper Bay', 80, 430, { face: serif, size: clamp(13, zoom * 30, 26), ink: INK.water, tracking: .14 });
+      if (access.county) for (const [name, at] of [['HERON ACRES', { x: 807, z: -280 }], ['THREE ELMS', COUNTY.farm], ['NORTH DRAIN', COUNTY.publicScale], ['LATCHFORD', COUNTY.square]] as const) {
+        write(name, at.x, at.z, { ...quarter, dy: 16 });
+      }
+    }
+    if (zoom >= .55) {
+      const reach: Lettering = { face: serif, size: 11.5, ink: INK.water, tracking: .06, alpha: .9 };
+      write('Inner Harbor', 60, 238, reach); write('Netters’ Reach', -290, 238, reach);
+      write('Pilot Channel', 440, 238, reach); write('Outer Water', 80, 585, reach);
+      if (access.county) write('Bellwether Tidal Flats', (COUNTY_EDGE + EAST_BANK) / 2 + 4, -560, { ...reach, angle: -Math.PI / 2 });
+      if (open('saltmere')) write('PALACE PIER', BOARDWALK_WHEEL.x, BOARDWALK_WHEEL.z - BOARDWALK_WHEEL.radius, { ...quarter, size: 9.5, dy: -10 });
+    }
+    if (zoom >= .6) {
+      for (const region of regions) for (const district of region.districts) write(district.name.toUpperCase(), district.x, district.z, quarter);
+      if (access.county) for (const hamlet of COUNTY_HAMLETS) write(hamlet.name, hamlet.x, hamlet.z, { face: sans(600), size: 10, ink: INK.rural, dy: -8 });
+    }
+    if (zoom >= 1.2) for (const stop of stops) write(stop.name, stop.at.x, stop.at.z, { face: sans(700), size: 10, ink: INK.stop, dy: 13 });
+    if (zoom >= .65) {
+      // A name follows the part of its road that is on the sheet, never a stretch out of view.
+      const visible = (a: Vec2, b: Vec2): [Vec2, Vec2] | null => {
+        let from = 0, to = 1;
+        const dx = b.x - a.x, dz = b.z - a.z;
+        for (const [p, q] of [[-dx, a.x - west], [dx, east - a.x], [-dz, a.z - north], [dz, south - a.z]]) {
+          if (p === 0) { if (q < 0) return null; continue; }
+          const r = q / p;
+          if (p < 0) { if (r > to) return null; if (r > from) from = r; }
+          else { if (r < from) return null; if (r < to) to = r; }
+        }
+        return [{ x: a.x + dx * from, z: a.z + dz * from }, { x: a.x + dx * to, z: a.z + dz * to }];
+      };
+      const face = sans(600), named = new Set<string>();
+      let written = 0;
+      for (const way of roads.named) {
+        if (written >= 36) break;
+        const name = way.name!;
+        if (named.has(name)) continue;
+        ctx.font = face(9.5 * u);
+        const room = ctx.measureText(name).width + 26 * u, nodes = way.nodes;
+        let best: { x: number; z: number; length: number; angle: number } | undefined;
+        for (let index = 1; index < nodes.length;) {
+          const a = nodes[index - 1], dx = nodes[index].x - a.x, dz = nodes[index].z - a.z;
+          let last = index;
+          // Collinear pieces between junctions are one straight for lettering.
+          while (last + 1 < nodes.length) {
+            const ex = nodes[last + 1].x - nodes[last].x, ez = nodes[last + 1].z - nodes[last].z;
+            if (Math.abs(dx * ez - dz * ex) > .001 * Math.hypot(dx, dz) * Math.hypot(ex, ez) || dx * ex + dz * ez <= 0) break;
+            last++;
+          }
+          const span = visible(a, nodes[last]);
+          index = last + 1;
+          if (!span) continue;
+          const length = Math.hypot(span[1].x - span[0].x, span[1].z - span[0].z) * s;
+          if (length < room || best && length <= best.length) continue;
+          best = { x: (span[0].x + span[1].x) / 2, z: (span[0].z + span[1].z) / 2, length, angle: Math.atan2(dz, dx) };
+        }
+        if (!best) continue;
+        let angle = best.angle;
+        if (angle > Math.PI / 2) angle -= Math.PI;
+        if (angle < -Math.PI / 2) angle += Math.PI;
+        const halo = way.rank === 0 ? INK.track : way.rank === 1 ? INK.street : INK.primary;
+        if (write(name, best.x, best.z, { face, size: 9.5, ink: INK.halo, halo, angle })) { named.add(name); written++; }
+      }
+    }
+    if (zoom >= 2.6) {
+      const plate = (cloth: Fabric) => {
+        for (const group of cloth.named) for (const mass of group) {
+          if (mass.sign && seen(mass.x, mass.z)) write(mass.sign, mass.x, mass.z, { face: sans(600), size: 8.5, ink: INK.label, fit: Math.max(mass.width * s * 1.5, 70 * u) });
+        }
+      };
+      plate(cityMasses());
+      if (access.county) plate(countyMasses());
+      for (const region of regions) if (within(region.bounds)) plate(regionDetail(region).fabric);
+    }
   }
 
+  if (!squares) return;
   // Reference letters and numbers ride the top and left edges of the sheet.
   const band = 15 * u, inset = 9 * u;
   ctx.save(); ctx.globalAlpha = .86; ctx.fillStyle = INK.band; ctx.fillRect(0, 0, w, band); ctx.fillRect(0, band, band, h - band); ctx.restore();
@@ -568,6 +577,16 @@ export function paintMainlandChart(target: CanvasRenderingContext2D, view: Chart
   if (!ctx) { drawChart(target, view, access); return; }
   if (key !== sheetKey) { drawChart(ctx, view, access); sheetKey = key; }
   target.save(); target.setTransform(1, 0, 0, 1, 0, 0); target.globalAlpha = 1; target.drawImage(sheet, 0, 0); target.restore();
+}
+
+/**
+ * Paints one corner of the sheet straight onto a small map that follows the
+ * player. Nothing is kept: the view moves every time it is drawn.
+ */
+export function paintLocalChart(target: CanvasRenderingContext2D, view: ChartView, access: ChartAccess): void {
+  target.save(); target.setTransform(1, 0, 0, 1, 0, 0);
+  drawChart(target, { ...view, squares: false }, access);
+  target.restore();
 }
 
 /** Gives the sheet's memory back while the atlas is closed. */

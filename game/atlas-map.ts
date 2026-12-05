@@ -104,21 +104,16 @@ export function drawAtlasTrains(ctx: CanvasRenderingContext2D, state: GameState,
   }
 }
 
-/** Interactive counterpart of the visitor map. The original minimap stays unchanged. */
-export function drawAtlasIsland(canvas: HTMLCanvasElement, state: GameState, route: readonly Vec2[], view: AtlasMapView): void {
-  const ctx = canvas.getContext('2d'), trip = state.lottery?.vacation.trip;
-  if (!ctx || !trip) return;
-  const ratio = canvas.width / (canvas.clientWidth || canvas.width), scale = view.scale * ratio;
-  const x = (value: number) => canvas.width / 2 + (value - view.center.x) * scale;
-  const z = (value: number) => canvas.height / 2 + (value - view.center.z) * scale;
-  ctx.clearRect(0, 0, canvas.width, canvas.height);
+/** Saltwind Cay in the survey sheet's inks: sea, shelves, sand, green ground, jetty and buildings. */
+export function paintIslandGround(ctx: CanvasRenderingContext2D, x: (value: number) => number, z: (value: number) => number,
+  scale: number, ratio: number, width: number, height: number): void {
   const coast = () => {
     ctx.beginPath();
     ISLAND_COAST.forEach((point, index) => index ? ctx.lineTo(x(point.x), z(point.z)) : ctx.moveTo(x(point.x), z(point.z)));
     ctx.closePath();
   };
   // The same sea, shelves and sand as the mainland sheet.
-  ctx.fillStyle = '#131c2a'; ctx.fillRect(0, 0, canvas.width, canvas.height);
+  ctx.fillStyle = '#131c2a'; ctx.fillRect(0, 0, width, height);
   ctx.save(); ctx.lineJoin = 'round';
   for (const [reach, shelf] of [[26, '#172234'], [15, '#1b293e'], [7, '#21314a']] as const) {
     coast(); ctx.strokeStyle = shelf; ctx.lineWidth = reach * scale; ctx.stroke();
@@ -137,6 +132,16 @@ export function drawAtlasIsland(canvas: HTMLCanvasElement, state: GameState, rou
     if (!palm) ctx.strokeRect(x(solid.x - solid.width / 2), z(solid.z - solid.depth / 2), solid.width * scale, solid.depth * scale);
   }
   ctx.restore();
+}
+
+/** Interactive counterpart of the visitor map. The original minimap stays unchanged. */
+export function drawAtlasIsland(canvas: HTMLCanvasElement, state: GameState, route: readonly Vec2[], view: AtlasMapView): void {
+  const ctx = canvas.getContext('2d'), trip = state.lottery?.vacation.trip;
+  if (!ctx || !trip) return;
+  const ratio = canvas.width / (canvas.clientWidth || canvas.width), scale = view.scale * ratio;
+  const x = (value: number) => canvas.width / 2 + (value - view.center.x) * scale;
+  const z = (value: number) => canvas.height / 2 + (value - view.center.z) * scale;
+  paintIslandGround(ctx, x, z, scale, ratio, canvas.width, canvas.height);
   paintAtlasRoute(ctx, route, x, z, ratio);
   if (!view.hidePlaces) for (const stop of ISLAND_ATTRACTIONS) {
     paintSign(ctx, stop.kind === 'return' ? 'anchor' : stop.kind === 'rest' ? 'home' : stop.kind === 'refresh' ? 'dining' : 'diamond',
