@@ -14,8 +14,8 @@ type Projection = (x: number, z: number, y?: number) => { x: number; y: number; 
 
 /** Presentation reads the same actors that move, fight and ride in the simulation. */
 export function updateEncounter(refs: Record<string, HTMLElement>, state: GameState, bindings: Bindings, gamepad: boolean, project: Projection, mousePointer?: PointerPosition | null): void {
-  const foot = !state.player.vehicleId;
-  const playing = !state.lottery.vacation.trip && !refs.hud.inert && !refs.hud.hidden && refs['arsenal-menu'].hidden;
+  const foot = !state.player.vehicleId && !state.rail?.ride;
+  const playing = !state.rail?.ride && !state.lottery.vacation.trip && !refs.hud.inert && !refs.hud.hidden && refs['arsenal-menu'].hidden;
   const marker = refs['neighbor-mark'], marked = playing && !state.safehouse.inside && streetMark(state);
   const markerAt = marked && Math.hypot(marked.at.x-state.player.x,marked.at.z-state.player.z)<28
     ? project(marked.at.x,marked.at.z,2) : undefined;
@@ -107,8 +107,9 @@ export function updateEncounter(refs: Record<string, HTMLElement>, state: GameSt
     : weapon ? combat.cooldown > 0 || combat.reloadTimer > 0 || ammo?.magazine === 0 : state.foot.attackCooldown > 0;
   refs['strike-ready'].style.opacity = busy ? '.2' : '1';
   refs['dodge-ready'].style.opacity = state.foot.dodgeCooldown > 0 ? '.2' : '1';
-  refs['foot-help'].textContent = street ? gamepad ? 'RS aim · D↓ reload' : `Hold RMB to threaten · ${key('reload')} reload`
-    : gamepad ? 'RS aim · LT sneak · A sprint' : `Hold RMB to threaten · ${key('sneak')} sneak · ${key('sprint')} sprint`;
+  const canCover = !!street || !!weapon && !['melee', 'utility'].includes(weapon.mode);
+  refs['foot-help'].textContent = canCover ? gamepad ? 'LT cover · RS peek · D↓ reload' : `Hold ${key('sneak')} for cover · RMB peek · ${key('reload')} reload`
+    : gamepad ? 'LT sneak · A sprint · Draw a firearm for cover' : `Hold ${key('sneak')} to sneak · Draw a firearm for cover`;
   if (streetId === 'roman-candle' || !street && combat.equipped === 'rocket-launcher')
     refs['foot-help'].textContent = gamepad ? 'Hold RS on a running vehicle · RT fires' : 'Hold RMB on a running vehicle · Click fires';
   updateWeaponFeedback(refs, state, playing, gamepad, project);

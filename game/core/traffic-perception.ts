@@ -107,7 +107,7 @@ export function prepareTrafficFrame(s: GameState, cars: readonly VehicleState[] 
     if (animal.health <= 0 || animal.y > .35 || species.radius < .3) continue;
     addPerson({ ...animal, moving: animal.speed > .05 });
   }
-  if (!s.player.vehicleId && s.player.health > 0) {
+  if (!s.player.vehicleId && !s.rail?.ride && s.player.health > 0) {
     const vx = previous && elapsed > 0 && elapsed <= .1 ? (s.player.x - previous.player.x) / dt : 0;
     const vz = previous && elapsed > 0 && elapsed <= .1 ? (s.player.z - previous.player.z) / dt : 0;
     const scale = Math.min(1, 13 / (Math.hypot(vx, vz) || 1));

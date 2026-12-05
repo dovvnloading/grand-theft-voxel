@@ -48,7 +48,10 @@ import { BUSINESSES, businessDefinition, businessMission } from '../business-con
 import { BUSINESS_CUSTOMER_ID, BUSINESS_REPEAT_LIMIT, businessCustomerId } from './businesses';
 import { readBusinesses } from './business-save';
 import { readStreetRacing } from './street-racing-save';
+import { readRampage } from './rampage-save';
+import { RAMPAGE_LIMIT } from '../rampage-content';
 import { readIndustrial } from './industrial-save';
+import { readVehicleBuild, readWorkshop, validateWorkshopOwnership } from './workshop-save';
 import { readLottery } from './lottery-save';
 import { LOTTERY_PRIZE_CARS, isLotteryPrizeVehicle } from '../lottery';
 import { ferryBoardingWindow } from '../city-content';
@@ -351,7 +354,9 @@ function readVehicle(value: unknown, world: WorldDefinition, label: string, mini
   if (model.kind !== car.kind) fail(`${label} model does not match its type.`);
   const authored = authoredModels.get(car.id as string);
   if (authored && !authored.includes(model.id)) fail(`${label} model does not match the authored vehicle.`);
-  const health = number(car.health, `${label} condition`, minimumHealth, 100);
+  // Personal cars preserve fractional condition; collection storage is not a free repair.
+  const health = number(car.health, `${label} condition`, (car.id as string).startsWith('personal-')
+    ? Math.min(minimumHealth, Number.MIN_VALUE) : minimumHealth, 100);
   const damage = readVehicleDamage(car.damage, health, label, { kind: model.kind, modelId: model.id });
   let flight: VehicleSnapshot['flight'];
   if (car.flight !== undefined) {
@@ -375,9 +380,11 @@ function readVehicle(value: unknown, world: WorldDefinition, label: string, mini
   const heading = number(car.heading, `${label} heading`, -Math.PI * 2, Math.PI * 2);
   if (marine && !marineHullFits({ x, z, heading, width: model.spec.width, length: model.spec.length })) fail(`${label} hull is outside navigable water.`);
   if(!marine && !(flight && flight.altitude > .15) && !inOpenLand(world,{x,z}))fail(`${label} is outside accessible land.`);
+  const color = number(car.color, `${label} paint`, 0, 0xffffff, true);
+  const workshop = readVehicleBuild(car.workshop, model.id, car.id as string, color, fail);
   return { id: car.id as string, kind: car.kind as VehicleKind, modelId: model.id,
-    x, z, heading, health, color: number(car.color, `${label} paint`, 0, 0xffffff, true),
-    ...(damage ? { damage } : {}), ...(flight ? { flight } : {}), ...(marine ? { marine } : {}) };
+    x, z, heading, health, color,
+    ...(workshop ? { workshop } : {}), ...(damage ? { damage } : {}), ...(flight ? { flight } : {}), ...(marine ? { marine } : {}) };
 }
 
 function readCampaign(value: unknown, prologueComplete: boolean, paid: Set<string>): CampaignState {
@@ -555,7 +562,7 @@ function readActors(value: unknown, world: WorldDefinition, campaign: CampaignSt
 const vehicleFields = ['id', 'kind', 'modelId', 'x', 'z', 'heading', 'health', 'color'] as const;
 const sameVehicle = (a: VehicleSnapshot, b: VehicleSnapshot) => vehicleFields.every(key => a[key] === b[key])
   && JSON.stringify(a.damage) === JSON.stringify(b.damage) && JSON.stringify(a.flight) === JSON.stringify(b.flight)
-  && JSON.stringify(a.marine) === JSON.stringify(b.marine);
+  && JSON.stringify(a.marine) === JSON.stringify(b.marine) && JSON.stringify(a.workshop) === JSON.stringify(b.workshop);
 
 function readNight(value: unknown, paid: Set<string>): NightProgress | undefined {
   const receipts = [...paid].filter(id => id.startsWith('night_pay_'));
@@ -818,7 +825,7 @@ export function decodeSave(raw: string, world: WorldDefinition) {
   if (awaitingTicket(missionState.stage) && missionState.evidence || stage === 'debrief' && !missionState.evidence) fail('The evidence checkpoint is inconsistent.');
   const ledger = cp.rewardLedger;
   const businessReceiptLimit = BUSINESSES.reduce((count, definition) => count + (BUSINESS_REPEAT_LIMIT + definition.missions.length) * 2, 0);
-  if (!Array.isArray(ledger) || ledger.length > 60_123 + CITY_JOB_LIMIT * 2 + CITY_FINDS.length + NIGHT_JOBS.length + businessReceiptLimit || !ledger.every(id => typeof id === 'string' && /^(delivery_pay|p00_pay|m01_pay|m01_bonus|m02_pay|m02_cargo_bonus|m03_pay|friday_pay|m0[6-9]_pay|m1[01]_pay|repo_pay_\d+|city_(job|bonus)_[a-z0-9-]+_\d+|city_find_[a-z0-9-]+|night_pay_[a-z0-9-]+|industrial_pay_[a-z0-9-]+_\d+|race_pay_[1-9]\d{0,4}|rare_pay_[mk]\d{2}_[0-2]|county_short_weight|county_last_connection|county_(freight|recovery)_\d+|business_(job|bonus)_(taxi|medical|recovery|courier)_[a-z0-9-]+_\d+)$/.test(id)) || new Set(ledger).size !== ledger.length) fail('The reward ledger is invalid.');
+  if (!Array.isArray(ledger) || ledger.length > 60_123 + RAMPAGE_LIMIT + CITY_JOB_LIMIT * 2 + CITY_FINDS.length + NIGHT_JOBS.length + businessReceiptLimit || !ledger.every(id => typeof id === 'string' && /^(delivery_pay|p00_pay|m01_pay|m01_bonus|m02_pay|m02_cargo_bonus|m03_pay|friday_pay|m0[6-9]_pay|m1[01]_pay|repo_pay_\d+|city_(job|bonus)_[a-z0-9-]+_\d+|city_find_[a-z0-9-]+|night_pay_[a-z0-9-]+|industrial_pay_[a-z0-9-]+_\d+|race_pay_[1-9]\d{0,4}|rampage_pay_[1-9]\d{0,4}|rare_pay_[mk]\d{2}_[0-2]|county_short_weight|county_last_connection|county_(freight|recovery)_\d+|business_(job|bonus)_(taxi|medical|recovery|courier)_[a-z0-9-]+_\d+)$/.test(id)) || new Set(ledger).size !== ledger.length) fail('The reward ledger is invalid.');
   const rewards = ledger as string[], paid = new Set(rewards);
   if (paid.has('delivery_pay') !== missionState.deliveryRewarded || paid.has('p00_pay') !== missionState.rewarded) fail('Reward records do not match the checkpoint.');
   const sideCompleted = number(cp.sideCompleted, 'Repo count', 0, 10_000, true);
@@ -1084,7 +1091,7 @@ export function decodeSave(raw: string, world: WorldDefinition) {
   // Any saved role can refer to the same physical vehicle, including the Crown
   // used as a city/companion transport. Check the entire set symmetrically.
   const identities = new Map<string, VehicleSnapshot>();
-  for (const car of [...lottery.vehicles, ...(helicopters ?? []), ...(watercraft ?? []), playerVehicle, regional?.transport, targetVehicle, deliveryVehicle, ...campaignVehicles, companionVehicle, storyVehicle, freightTruck, cityVehicle, businessVehicle, businessServiceVehicle, sideVehicle, county?.truck, county?.wagon, county?.parked, county?.workCar, ...(protagonistVehicles ?? []), ...(rare?.vehicles ?? [])]) {
+  for (const car of [...lottery.vehicles, ...(helicopters ?? []), ...(watercraft ?? []), playerVehicle, regional?.transport, highRide, targetVehicle, deliveryVehicle, ...campaignVehicles, companionVehicle, storyVehicle, freightTruck, cityVehicle, businessVehicle, businessServiceVehicle, sideVehicle, county?.truck, county?.wagon, county?.parked, county?.workCar, ...(protagonistVehicles ?? []), ...(rare?.vehicles ?? [])]) {
     if (!car) continue;
     const existing = identities.get(car.id);
     if (existing && !sameVehicle(existing, car)) fail('The shared vehicle snapshots disagree.');
@@ -1095,8 +1102,18 @@ export function decodeSave(raw: string, world: WorldDefinition) {
   if (sideJob?.carId === null && identities.has(`side-${sideCompleted}`)) fail('An unissued repo ticket has a retained vehicle.');
   const loadout = readLoadout(cp.loadout, { city, campaign, mission: missionState }, time), combat = readCombat(cp.combat);
   const safehouse = readSafehouse(cp.safehouse, world, missionState.completed, loadout, combat);
+  const workshop = readWorkshop(cp.workshop, (value, label, minimumHealth) => readVehicle(value, world, label, minimumHealth), fail);
+  if (!missionState.completed && (workshop.cars.length || workshop.slots !== 2 || workshop.serial || workshop.revision))
+    fail('Personal garage purchases cannot precede the opening assignment.');
+  validateWorkshopOwnership(workshop, identities,
+    [safehouse.garage, crownAccess?.stored].filter((car): car is VehicleSnapshot => !!car), sameVehicle, fail);
+  // The present-day transport is an intentional historical pose during the flashback,
+  // but a personal identity still requires its current ownership ledger.
+  if (highWater?.presentCar?.workshop && !workshop.cars.some(car => car.id === highWater.presentCar!.id && car.status === 'out'))
+    fail('The present-day transport has no active personal ownership record.');
   const racing = readStreetRacing(cp.racing, paid, fail), holdups = readHoldups(cp.holdups, time, world);
   const armored = readArmored(cp.armored, time, fail), heist = readHeist(cp.heist, time, armored, fail);
+  const rampage = readRampage(cp.rampage, paid, fail);
   if (industrial?.active && (city.active || businessRun || sideJob?.active || rare?.active || county?.work || racing?.entry
     || safehouse.inside || lottery.vacation.trip || protagonists?.active === 'kian'
     || sirenTestActive || ['seized', 'escape', 'return'].includes(campaign.courtesy)
@@ -1104,7 +1121,9 @@ export function decodeSave(raw: string, world: WorldDefinition) {
     || retaliation && !['meeting', 'terms', 'done'].includes(retaliation.stage)))
     fail('The industrial assignment overlaps another activity.');
   if(!open && safehouse.garage && isCountyFleetCar(safehouse.garage.id))fail('The garaged county vehicle requires a pass.');
-  if (playerVehicle.health < 1 && !atOpenHomeBay(safehouse, playerVehicle)) fail('Vehicle condition is out of range.');
+  if (playerVehicle.health < 1 && !atOpenHomeBay(safehouse, playerVehicle)
+    && !(playerVehicle.health > 0 && workshop.cars.some(car => car.id === playerVehicle.id && car.status === 'out')))
+    fail('Vehicle condition is out of range.');
   if (safehouse.inside && (!playerPose || playerPose.vehicleId !== null)) fail('An interior save requires an on-foot player.');
   if (safehouse.inside && businessRun) fail('A company shift cannot resume inside the safehouse.');
   if (safehouse.garage && identities.has(safehouse.garage.id)) fail('A garaged car also appears on the street.');
@@ -1150,7 +1169,9 @@ export function decodeSave(raw: string, world: WorldDefinition) {
     if (rare?.active && (city.active || sideJob?.active || county?.work || story.stage !== 'done' && !story.stage.endsWith('_offer') || retaliation && !['meeting','terms','done'].includes(retaliation.stage))) fail('The rare encounter overlaps another activity.');
   }
   const checkpoint: Checkpoint = {
+    workshop,
     industrial,
+    rampage,
     lottery,
     animals: animalSnapshot(restoreAnimalState(seed, cp.animals)),
     animalInjury: restoreAnimalInjury(cp.animalInjury, 100, protagonists?.active ?? 'mara'),
@@ -1159,7 +1180,7 @@ export function decodeSave(raw: string, world: WorldDefinition) {
     wardrobe: readWardrobe(cp.wardrobe), helicopters, watercraft,
     friday:readFriday(cp.friday,paid.has('friday_pay'),campaign.m03Complete),regional, protagonists, protagonistVehicles, rare, racing, businesses, businessVehicle, businessServiceVehicle,
     inspectionCar,crownAccess,crownFleet,highWater,highRide,retaliation,freightTruck,
-    mission: missionState, cash: number(cp.cash, 'Cash', 0, 10_000_000, true), health: number(cp.health, 'Health', 0, 100),
+    mission: missionState, cash: number(cp.cash, 'Cash', 0, 100_000_000, true), health: number(cp.health, 'Health', 0, 100),
     vehicle: playerVehicle, targetVehicle, deliveryVehicle, loadout, safehouse,
     rewardLedger: [...rewards], sideCompleted, sideJob, sideVehicle, story, storyVehicle, campaign, campaignVehicles, playerPose, peds, companionVehicle, city, cityVehicle, night, crime: readCrime(cp.crime, time), county, combat,
   };

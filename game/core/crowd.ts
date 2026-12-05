@@ -524,7 +524,7 @@ function respawn(ped: CrowdPedestrian, state: GameState, view?: ViewBounds): boo
 export function stepCrowd(state: GameState, dt: number, world: WorldDefinition, emit: CrowdEmit, view?: ViewBounds, input?: GameInput, motion: Vec2 = {x:0,z:0}, withStreetEvents = false): void {
   if (!Number.isFinite(dt) || dt <= 0) return;
   const neighborhood = thinkNeighborhood(state, world, dt, !!input?.horn);
-  const localTraffic = indexTraffic(state.vehicles), onFoot = state.player.vehicleId ? undefined : state.player;
+  const localTraffic = indexTraffic(state.vehicles), onFoot = state.player.vehicleId || state.rail?.ride ? undefined : state.player;
   const target = input && aimedPedestrian(state, input, world);
   const occupied: Reservations = new Map();
   reserveMarks(state.crowd, occupied);

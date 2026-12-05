@@ -3,15 +3,20 @@ import { HARBOR_PHONE } from '../content';
 import { COUNTY_WORK } from '../county-businesses';
 import { worldCollisionIndex } from '../navigation';
 import { findFootRoute } from './foot-navigation';
-import { availableOfficer, patrolCanSee } from './police-pursuit';
+import { officerCanSee, patrolCanSee } from './police-pursuit';
 import { streetLineOfSight } from './street-senses';
 import { marineCanSee } from './watercraft';
+import { helicopterCanSee, helicopterLineOfSight } from './helicopters';
 import type { CrowdPedestrian } from './crowd';
 import type { GameEvent, GameState, Vec2, WorldDefinition } from './types';
 
 type Emit = (type: GameEvent['type'], key: string, detail?: Partial<GameEvent>) => void;
 export type IncidentKind = 'violence' | 'gunfire' | 'collisions' | 'aircraft';
-export interface Incident { kind: IncidentKind; at: Vec2; tier: number; armed: boolean; officerDown?: boolean }
+export interface Incident {
+  kind: IncidentKind; at: Vec2; tier: number; armed: boolean; officerDown?: boolean;
+  /** When the suspect was actually observed, not when the telephone call finished. */
+  observedAt?: number;
+}
 export interface WitnessCall extends Incident {
   witness: string; generation: number; path: Vec2[]; phone: Vec2;
   stage: 'running' | 'calling' | 'reported'; speaking: number; stalled: number;
@@ -39,22 +44,33 @@ export function seekWitness(s: GameState, incident: Incident, world: WorldDefini
   const scene=incident.kind==='collisions'?suspect:incident.at;
   const sees = (p: Vec2) => gap(p,incident.at)<=radius && streetLineOfSight(s,p,scene,world)
     && streetLineOfSight(s,p,suspect,world);
-  if (s.peds.some(p=>(availableOfficer(s,p) || isInspectionDeputy(p.id) && p.health>0 && p.stunTimer<=0 && p.mode!=='downed')&&sees(p)) ||
-      s.vehicles.some(car=>(patrolCanSee(s,car,suspect,world)||marineCanSee(s,car,world))&&sees(car))) {
-    s.disturbance.call = undefined;
-    report(incident,false);
+  // The incident can be a victim or impact point some distance from the suspect.
+  // Dispatch receives the position the witness actually saw, with its age intact.
+  const observed: Incident = { ...incident, at: { x: suspect.x, z: suspect.z }, observedAt: s.time };
+  const pending = s.disturbance.call;
+  if (s.peds.some(p=>(officerCanSee(s,p,suspect,world) || isInspectionDeputy(p.id) && p.health>0 && p.stunTimer<=0 && p.mode!=='downed')&&sees(p)) ||
+      s.vehicles.some(car => car.flight
+        ? gap(car, incident.at) <= radius && helicopterCanSee(s, car, world) &&
+          helicopterLineOfSight(car, car.flight.altitude + 1.2, scene, 1.1, world)
+        : (patrolCanSee(s, car, suspect, world) || marineCanSee(s, car, world)) && sees(car))) {
+    // A patrol seeing a lesser incident must not erase a more serious report
+    // that a civilian is still delivering. Duplicate evidence needs only one call.
+    if (!pending || pending.tier <= incident.tier && (!pending.armed || incident.armed) &&
+      (!pending.officerDown || incident.officerDown)) s.disturbance.call = undefined;
+    report(observed,false);
     return true;
   }
-  const pending = s.disturbance.call;
   if (pending) {
     const caller = s.crowd.find(p=>p.id===pending.witness && p.generation===pending.generation);
-    if (!caller || caller.health<=0 || caller.mode==='downed') s.disturbance.call=undefined;
+    if (!caller || caller.health<=0 || caller.mode==='downed' || caller.mode==='dead') s.disturbance.call=undefined;
     else {
-      if (pending.stage!=='running' || !sees(caller)) return false;
+      if (!sees(caller)) return false;
       pending.tier = Math.max(pending.tier,incident.tier);
       pending.armed ||= incident.armed;
       pending.officerDown ||= incident.officerDown;
       if (incident.kind==='gunfire') pending.kind='gunfire';
+      pending.at = observed.at;
+      pending.observedAt = observed.observedAt;
       return true;
     }
   }
@@ -64,7 +80,7 @@ export function seekWitness(s: GameState, incident: Incident, world: WorldDefini
   for (const ped of candidates) {
     const route=routeToPhone(ped,world);
     if (!route) continue;
-    s.disturbance.call={...incident,...route,witness:ped.id,generation:ped.generation,
+    s.disturbance.call={...observed,...route,witness:ped.id,generation:ped.generation,
       stage:'running',speaking:0,stalled:0};
     emit('pursuit','witness_seeks_phone',{ref:ped.id,x:ped.x,z:ped.z});
     return true;

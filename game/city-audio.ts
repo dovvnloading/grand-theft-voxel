@@ -53,6 +53,7 @@ export interface CityAudioFrame {
   vehicleFire?: Vec2 & { intensity: number };
   rain: number; wind: number; wet: number;
   snowCover?: number;
+  storm?: number; blizzard?: number; gust?: number;
   pursuit: 'clear' | 'alert' | 'pursuit' | 'searching' | 'cooldown';
   patrol?: Vec2; traffic: readonly TrafficSample[];
   station?: RadioStationId; radioOn: boolean; speaking: boolean;
@@ -482,15 +483,17 @@ export class CitySoundBank {
     this.playBusker(this.musicMuted || frame.dialogueBusy || frame.speaking ? undefined : frame.musician, p, now);
 
     const rain = clamp(frame.rain, 0, 1), wind = clamp(frame.wind, 0, 1);
+    const severe = clamp(frame.storm ?? 0, 0, 1), gust = clamp(frame.gust ?? .5, 0, 1);
     const storm = clamp((rain - .61) / .35, 0, 1);
     if (storm > .02) this.want('wx-rain-heavy');
     const stormMix = this.ready('wx-rain-heavy') ? storm : 0;
     this.loop('street-rain', 'wx-street-rain', this.exterior, rain > .04 ? rain * .62 * (1 - stormMix) : 0);
-    this.loop('heavy-rain', 'wx-rain-heavy', this.exterior, stormMix * .70, 1, 0, .7);
+    this.loop('heavy-rain', 'wx-rain-heavy', this.exterior, stormMix * (.70 + severe * gust * .10), 1, (gust - .5) * severe * .24, .7);
     this.loop('windshield-rain', 'wx-windshield-rain', this.buses.vehicle, inside && rain > .04 ? rain * .5 : 0);
-    if (inside && rain > .2 && now >= this.nextWiper && this.want('car-wiper-pass')) {
-      this.shot('car-wiper-pass', this.buses.vehicle, .16 + rain * .1);
-      this.nextWiper = now + 2.7 - rain * 1.2;
+    const windshield = Math.max(rain, (frame.blizzard ?? 0) * .65);
+    if (inside && windshield > .2 && now >= this.nextWiper && this.want('car-wiper-pass')) {
+      this.shot('car-wiper-pass', this.buses.vehicle, .16 + windshield * .1);
+      this.nextWiper = now + 2.7 - windshield * 1.2 - severe * .45;
     }
     if (districtAt(p.x, p.z)?.id === 'breakwater' && wind > .35 && now >= this.nextGust) {
       if (this.nextGust && this.want('wx-dock-gust')) this.shot('wx-dock-gust', this.exterior, .22 + wind * .2, { pan: (this.random() - .5) * 1.2 });

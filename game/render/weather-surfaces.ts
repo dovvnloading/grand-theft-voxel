@@ -87,10 +87,31 @@ float rainContact(vec2 p,float clock,float intensity) {
   float seed=cityHash(id+7.3);
   vec2 center=.25+.5*vec2(cityHash(id+23.8),cityHash(id+61.));
   float r=length(fract(grid)-center);
-  float age=fract(clock*(.72+.76*seed)+seed*17.);
+  float age=fract(clock*(.72+.76*seed)*(1.+.46*intensity)+seed*17.);
   float aa=clamp(fwidth(r),.012,.07);
   float radius=(.17+.075*seed)*sqrt(age);
   vec2 line=1.-smoothstep(vec2(.009),vec2(.012+aa),abs(r-vec2(radius,radius*.70)));
   float crown=(1.-smoothstep(.012,.025+aa,r))*(1.-smoothstep(.035,.13,age));
   return (line.x+.32*line.y+.8*crown)*(1.-age)*smoothstep(.80-.40*intensity,.93-.40*intensity,seed);
+}`;
+
+/** Shallow sheets travel in the same wind frame as the rain. The broad flow and
+ * short capillary waves resolve at driving distance without a scrolling texture
+ * or a second geometry pass. The second component is broken surface foam. */
+export const stormRunoff = `
+// Keep this metre-scale field in step with roadWeatherPatch in weather-driving.
+// The simulation's icy patches and standing sheets should have a visible cue.
+float stormRoadPatch(vec2 p) {
+  return .5+.27*sin(p.x*.071+sin(p.y*.043)*1.8)+.23*sin(p.y*.113-p.x*.029);
+}
+vec2 surfaceRunoff(vec2 p,float clock,float wind) {
+  vec2 flow=mat2(.9604,-.2786,.2786,.9604)*p;
+  float travel=clock*(.76+.64*wind);
+  float channel=cityNoise(flow*vec2(.37,1.65)-vec2(travel*.43,0.));
+  float broad=cityNoise(flow*vec2(.17,3.9)-vec2(travel*.70,0.)+vec2(19.3,4.7));
+  float phase=flow.x*5.1-flow.y*1.3-travel*5.4+channel*4.8;
+  float resolved=1.-smoothstep(.65,2.8,fwidth(phase));
+  float ripples=sin(phase)*resolved;
+  float wake=smoothstep(.64,.88,broad)*smoothstep(.42,.80,channel);
+  return vec2((channel-.5)*.018+(broad-.5)*.011+ripples*.0035,wake);
 }`;

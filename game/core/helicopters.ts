@@ -1,3 +1,4 @@
+import { clearCoverSight, playerTargetHeight } from './cover';
 import { HELIPADS } from '../helicopter-content';
 import { resolveVehicleModel, vehicleDefinition } from '../vehicle-catalog';
 import { rectangleContact } from './vehicle-footprint';
@@ -10,6 +11,8 @@ export const HELICOPTER_ROTOR_RADIUS = 5.1;
 /** Rotor disc above world-zero skids, including the visual apron clearance. */
 export const HELICOPTER_ROTOR_HEIGHT = 3.54;
 const ROTOR_FORWARD_OFFSET = 1.47;
+const AIR_RESPONSE_DELAY = 18;
+const AIR_BACKUP_INTERVAL = 25;
 const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v));
 const distance = (a: Vec2, b: Vec2) => Math.hypot(a.x - b.x, a.z - b.z);
 const angle = (v: number) => Math.atan2(Math.sin(v), Math.cos(v));
@@ -82,14 +85,15 @@ function targetPosition(state: GameState): VehicleState | GameState['player'] {
 }
 function targetHeight(state: GameState): number {
   const car = state.vehicles.find(car => car.id === state.player.vehicleId);
-  return helicopterAltitude(car) + (car ? 1.45 : 1.1);
+  return helicopterAltitude(car) + (car ? 1.45 : state.foot.cover?.low ? playerTargetHeight(state) : 1.1);
 }
 export function helicopterCanSee(state: GameState, car: VehicleState, world: WorldDefinition): boolean {
   if (car.health <= 0 || car.driver !== 'police' || !car.flight || car.flight.retiring
     || state.safehouse.inside || state.venue || state.recoveryTimer > 0) return false;
   const target = targetPosition(state);
   const fromY = car.flight.altitude + 1.2, toY = targetHeight(state);
-  return Math.hypot(distance(car, target), fromY - toY) < 138 && helicopterLineOfSight(car, fromY, target, toY, world);
+  return Math.hypot(distance(car, target), fromY - toY) < 138 && helicopterLineOfSight(car, fromY, target, toY, world)
+    && (!state.foot.cover?.low || clearCoverSight(state, car, target, world, fromY, toY));
 }
 
 function newAircraft(id: string, modelId: string, position: Vec2, heading: number, police = false): VehicleState {
@@ -282,14 +286,14 @@ interface AirShotContact {
   vehicle?: VehicleState;
 }
 
-function segmentPerson(from: Vec2, fromY: number, to: Vec2, toY: number, person: Vec2, radius: number): [number, number] | null {
+function segmentPerson(from: Vec2, fromY: number, to: Vec2, toY: number, person: Vec2, radius: number, top = 1.9): [number, number] | null {
   const dx = to.x - from.x, dz = to.z - from.z, ox = from.x - person.x, oz = from.z - person.z;
   const a = dx * dx + dz * dz, c = ox * ox + oz * oz - radius * radius;
-  if (a < 1e-8) return c <= 0 ? clipHeight([0, 1], fromY, toY, 0, 1.9) : null;
+  if (a < 1e-8) return c <= 0 ? clipHeight([0, 1], fromY, toY, 0, top) : null;
   const b = 2 * (ox * dx + oz * dz), discriminant = b * b - 4 * a * c;
   if (discriminant < 0) return null;
   const root = Math.sqrt(discriminant), enter = Math.max(0, (-b - root) / (2 * a)), leave = Math.min(1, (-b + root) / (2 * a));
-  return enter <= leave ? clipHeight([enter, leave], fromY, toY, 0, 1.9) : null;
+  return enter <= leave ? clipHeight([enter, leave], fromY, toY, 0, top) : null;
 }
 
 /** The rendered tracer and damage use the same first solid three-dimensional contact. */
@@ -312,7 +316,8 @@ function traceAirShot(state: GameState, shooter: VehicleState, from: Vec2, fromY
     accept(clipHeight(segmentBox(local(from), local(to), { id: other.id, x: 0, z: 0, width, depth: length, height: model.visual.height }),
       fromY, toY, bottom, bottom + model.visual.height), other.driver === 'police' ? 'bystander' : 'metal', other);
   }
-  if (!state.player.vehicleId) accept(segmentPerson(from, fromY, to, toY, state.player, .65), 'flesh');
+  if (!state.player.vehicleId) accept(segmentPerson(from, fromY, to, toY, state.player, .65,
+    state.foot.cover?.low ? 1.38 + state.foot.cover.exposure * .52 : 1.9), 'flesh');
   // As with a foot officer, a crossing civilian or partner cancels the discharge.
   for (const person of state.crowd) if (person.health > 0)
     accept(segmentPerson(from, fromY, to, toY, person, .53), 'bystander');
@@ -324,9 +329,9 @@ function traceAirShot(state: GameState, shooter: VehicleState, from: Vec2, fromY
 /** Police bursts are aimed at a remembered position, with a visible acquisition delay. */
 function fireAirSupport(state: GameState, car: VehicleState, dt: number, world: WorldDefinition, hooks: HelicopterHooks): void {
   const h = ensureHelicopter(car), seen = helicopterCanSee(state, car, world), target = targetPosition(state);
-  h.sightTimer = seen ? Math.min(5, h.sightTimer + dt) : Math.max(0, h.sightTimer - dt * 2);
+  h.sightTimer = seen ? Math.min(5, h.sightTimer + dt) : 0;
   h.fireTimer = Math.max(0, h.fireTimer - dt); h.burstTimer = Math.max(0, h.burstTimer - dt);
-  if (!seen || h.retiring || state.wanted.phase !== 'pursuit'
+  if (!seen || h.retiring || state.wanted.phase !== 'pursuit' || state.wanted.tier < 3 || !state.wanted.firedOnPeople
     || Math.hypot(distance(car, target), h.altitude + .97 - targetHeight(state)) > 105 || h.sightTimer < 1.7) {
     h.burstRemaining = 0; return;
   }
@@ -376,7 +381,7 @@ function fireAirSupport(state: GameState, car: VehicleState, dt: number, world: 
   }
 }
 
-const airDispatch = new WeakMap<GameState, { next: number; wanted: GameState['wanted'] }>();
+const airDispatch = new WeakMap<GameState, { next: number; eligibleSince?: number; wanted: GameState['wanted'] }>();
 function aircraftInView(car: VehicleState, view: ViewBounds | undefined): boolean {
   // The north-up tilted camera projects elevated aircraft north of their
   // pavement position. Include that height before removing or replacing one.
@@ -387,29 +392,41 @@ function aircraftInView(car: VehicleState, view: ViewBounds | undefined): boolea
 export function stepAirSupport(state: GameState, dt: number, world: WorldDefinition, hooks: HelicopterHooks, view?: ViewBounds, maxVehicles = Infinity): void {
   let dispatch = airDispatch.get(state);
   if (!dispatch || dispatch.wanted !== state.wanted) {
-    dispatch = { next: state.time + 4, wanted: state.wanted }; airDispatch.set(state, dispatch);
+    dispatch = { next: state.time + AIR_RESPONSE_DELAY, wanted: state.wanted }; airDispatch.set(state, dispatch);
   }
   const player = targetPosition(state), wanted = state.wanted;
   const aircraft = state.vehicles.filter(car => isHelicopter(car) && car.role === 'police' && car.driver === 'police' && car.health > 0);
   const desired = wanted.tier >= 5 ? 2 : wanted.tier >= 3 ? 1 : 0;
+  // Air support needs a sustained active callout. Escalating an old low-level
+  // incident cannot skip the inbound delay, and lost contact sends no backup.
+  const canDispatch = desired > 0 && (wanted.phase === 'alert' || wanted.phase === 'pursuit') && (wanted.dispatchIn ?? 0) <= 0;
+  if (!canDispatch) dispatch.eligibleSince = undefined;
+  else if (dispatch.eligibleSince === undefined) {
+    dispatch.eligibleSince = state.time;
+    dispatch.next = Math.max(dispatch.next, state.time + AIR_RESPONSE_DELAY);
+  }
+  const assigned = aircraft.filter(car => !car.flight?.retiring)
+    .sort((a, b) => distance(a, wanted.lastKnown) - distance(b, wanted.lastKnown));
+  for (const car of assigned.slice(desired)) { ensureHelicopter(car).retiring = true; car.siren = false; }
   const airframes = state.vehicles.filter(car => car.id.startsWith('air-support-')).length;
   if (aircraft.length < 2 && airframes < 6 && state.vehicles.length < maxVehicles
-    && !wanted.dispatchIn && desired > aircraft.filter(car => !car.flight?.retiring).length && wanted.phase !== 'clear' && wanted.phase !== 'cooldown' && state.time >= dispatch.next) {
+    && canDispatch && desired > aircraft.filter(car => !car.flight?.retiring).length && state.time >= dispatch.next) {
     const candidates: Vec2[] = [];
     for (let i = 0; i < 16; i++) {
       const bearing = i * Math.PI / 8;
-      candidates.push({ x: clamp(player.x + Math.sin(bearing) * 165, world.bounds.minX + 12, world.bounds.maxX - 12),
-        z: clamp(player.z + Math.cos(bearing) * 165, world.bounds.minZ + 12, world.bounds.maxZ - 12) });
+      candidates.push({ x: clamp(wanted.lastKnown.x + Math.sin(bearing) * 225, world.bounds.minX + 12, world.bounds.maxX - 12),
+        z: clamp(wanted.lastKnown.z + Math.cos(bearing) * 225, world.bounds.minZ + 12, world.bounds.maxZ - 12) });
     }
-    const spawn = candidates.find(p => distance(p, player) > 95 && (!view || p.x < view.minX - 20 || p.x > view.maxX + 20 || p.z < view.minZ - 20 || p.z > view.maxZ + FLIGHT_CEILING + 20)
+    const spawn = candidates.find(p => distance(p, player) > 145 && distance(p, wanted.lastKnown) > 145
+      && (!view || p.x < view.minX - 20 || p.x > view.maxX + 20 || p.z < view.minZ - 20 || p.z > view.maxZ + FLIGHT_CEILING + 20)
       && aircraft.every(car => distance(car, p) > 25));
     if (spawn) {
-      const car = newAircraft(`air-support-${state.tick}`, 'kestrel-police', spawn, Math.atan2(player.x - spawn.x, spawn.z - player.z), true);
+      const car = newAircraft(`air-support-${state.tick}`, 'kestrel-police', spawn, Math.atan2(wanted.lastKnown.x - spawn.x, spawn.z - wanted.lastKnown.z), true);
       const h = ensureHelicopter(car); h.altitude = h.previousAltitude = 62; h.rotor = 1; h.grounded = false;
       for (const block of nearbyObstacles(world, spawn, spawn, 8)) if (Math.abs(spawn.x - block.x) < block.width / 2 + 8 && Math.abs(spawn.z - block.z) < block.depth / 2 + 8)
         h.altitude = h.previousAltitude = Math.min(FLIGHT_CEILING, Math.max(h.altitude, block.height + 12));
       h.orbit = aircraft.length ? Math.PI : 0;
-      state.vehicles.push(car); aircraft.push(car); dispatch.next = state.time + 25;
+      state.vehicles.push(car); aircraft.push(car); dispatch.next = state.time + AIR_BACKUP_INTERVAL;
       hooks.emit('pursuit', 'helicopter_dispatched', { text: 'Vesper Air Support is inbound. Use tall buildings to break their line of sight.', ref: car.id });
     } else dispatch.next = state.time + 2;
   }

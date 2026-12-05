@@ -9,6 +9,7 @@ import { mercerLaneOpen } from './core/mercer-lane';
 import { relayOwner } from './people-like-us';
 import { rateOnFootKian } from './retaliation-rate';
 import { HEIST_BUSY_STAGES } from './heist-types';
+import { railCheckpointPose } from './core/rail-transit';
 
 export function freshProtagonists(at: Vec2, heading = 0, vehicleId: string | null = null): ProtagonistState {
   return { active: 'mara', switchedAt: 0, poses: {
@@ -25,6 +26,8 @@ export function activeProtagonist(s: GameState): Protagonist {
 /** Ordinary travel may refresh its checkpoint only outside active encounters.
  * Flight is valid saved transport; it does not permit handing control to another lead. */
 export function checkpointTravelReason(s: GameState): string | null {
+  if (s.rampage?.active) return 'Finish or abandon the Rampage before switching characters.';
+  if (s.rail?.ride) return 'Leave the train at a station before switching characters.';
   if (s.player.swimming) return 'Board a vessel or climb a dock ladder before saving travel or switching characters.';
   if (s.industrial?.active) return 'Finish or leave the industrial assignment before switching characters.';
   if (s.lottery?.vacation.trip) return 'Return from Saltwind Cay before switching characters.';
@@ -78,6 +81,11 @@ export function protagonistSwitchReason(s: GameState): string | null {
 
 export function rememberProtagonist(s: GameState): void {
   if (!s.protagonists || s.player.swimming) return;
+  const station = railCheckpointPose(s);
+  if (station) {
+    s.protagonists.poses[s.protagonists.active] = { ...station, health: s.player.health };
+    return;
+  }
   if (!s.yard && !rateOnFootKian(s)) {
     const car = s.vehicles.find(v => v.id === s.player.vehicleId);
     s.protagonists.poses[s.protagonists.active] = { x: car?.x ?? s.player.x, z: car?.z ?? s.player.z,

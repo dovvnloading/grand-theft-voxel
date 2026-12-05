@@ -2,7 +2,7 @@ import { PEOPLE_TIMES } from './people-cues';
 import { dialogueFile, dockExcerpt, shelterExcerpt, SCENE_TIMES, type OpeningScene } from './prologue-cues';
 import type { Vec2 } from './core/types';
 
-const waitsForDecode=(key:string)=>key.startsWith('late-drop-')||key.startsWith('hw_')||key.startsWith('av_')||key.startsWith('av6_')||key.startsWith('end_')||key.startsWith('witness_');
+const waitsForDecode=(key:string)=>key.startsWith('late-drop-')||key.startsWith('ind-')||key.startsWith('hw_')||key.startsWith('av_')||key.startsWith('av6_')||key.startsWith('end_')||key.startsWith('witness_');
 
 /** A scene keeps a single audio clock across all of its speaker turns. */
 export class OpeningVoicePlayer {
@@ -43,7 +43,7 @@ export class OpeningVoicePlayer {
     const take = excerpt?(this.sharedTakes.get(file)??decode()):decode();
     if(excerpt)this.sharedTakes.set(file,take);
     void take.then(buffer => {
-      if (this.abort.signal.aborted) return;
+      if (this.abort.signal.aborted || !this.requested.has(scene)) return;
       this.buffers.set(scene, buffer);
       if (scene === this.scene && !this.paused) {
         if (excerpt || waitsForDecode(scene)) this.origin = this.context.currentTime - this.offset;
@@ -147,6 +147,12 @@ export class OpeningVoicePlayer {
   }
 
   stop(): void { this.release(); this.scene = undefined; this.at = undefined; }
+  /** Drops decoded takes that will not be heard again soon. The scene currently playing is kept. */
+  forget(match: (scene: string) => boolean): void {
+    for (const scene of [...this.requested]) {
+      if (scene !== this.scene && match(scene)) { this.requested.delete(scene); this.buffers.delete(scene); }
+    }
+  }
   dispose(): void { this.abort.abort(); this.stop(); this.buffers.clear(); this.sharedTakes.clear(); }
 }
 

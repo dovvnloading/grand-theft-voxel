@@ -13,7 +13,7 @@
 
 **Single-player · Voxel crime thriller · Keyboard or controller · WebGL 2**
 
-[The game](#welcome-to-the-night-shift) · [Vesper Bay](#six-districts-one-connected-city) · [Open doors](#twenty-open-doors) · [Businesses](#own-a-piece-of-the-working-city) · [Weapon stores](#brass--iron-nine-counters-across-the-map) · [Clothing](#three-addresses-thirty-six-ways-to-wear-the-city) · [First steps](#pick-up-the-keys) · [Controls](#controls-and-comfort) · [Run locally](#build-your-own-copy)
+[The game](#welcome-to-the-night-shift) · [Vesper Bay](#six-districts-one-connected-city) · [City rail](#baylink-six-districts-one-city) · [Open doors](#twenty-open-doors) · [Businesses](#own-a-piece-of-the-working-city) · [Weapon stores](#brass--iron-nine-counters-across-the-map) · [Clothing](#three-addresses-thirty-six-ways-to-wear-the-city) · [First steps](#pick-up-the-keys) · [Controls](#controls-and-comfort) · [Run locally](#build-your-own-copy)
 
 </div>
 
@@ -69,6 +69,32 @@ Thread an Aster hatchback through traffic, carry a load in a Union Panel, or fee
 
 </div>
 
+### Bell Auto: keep a car worth coming back to
+
+**Build a personal collection, then make each car your own.** Bell Auto now offers a persistent garage with two included spaces and room to expand to six. Register an eligible civilian road car for **$150**, or buy one of six cars ranging from the **$950 Aster Hatch** to the **$6,200 Kestrel RS**. Stored cars wait for you; deployed cars keep their identity, fitted parts, damage and mileage.
+
+Open **Pause → Bell Auto · Personal garage** and choose the route to the workshop. Enter the garage's existing southern driveway, park in the marked handover bay, then step out and use **E / controller Y / touch USE** at the signed service counter. The ledger is available anywhere; purchases and services require a visit between assignments, with pursuit clear. Personal cars also retain their identity and setup in Flat 4's private bay and the later Crown motor pool.
+
+**Inspect the actual car before spending.** Rotate its production model, compare its condition and setup, and preview twelve named paint finishes. Choose short-ratio or long-leg gearing, touring grip or a loose-tail setup, stronger brakes, and reinforced or lightweight bodywork. Each package has a real mechanical tradeoff: more grip can mean calmer steering, and more impact resistance adds weight. Original and previously purchased parts refit free on that car. Graphite or bronze rims and fitted lower body hardware carry into the street and your home garage.
+
+**Damage remains part of the story.** Paint and tuning preserve dents, worn tires, failed lamps and the odometer. Repair has its own quote. An unattended personal car can be recovered into storage for **$175**, or **$350** for a wreck, then repaired. Taking delivery requires a clear bay; an obstruction never consumes a stored car. Purchases and services save the car and cash together.
+
+Ready for something different? A stored car can be permanently released after a separate confirmation, freeing its space. The car and its purchased parts leave together, without a refund.
+
+[Complete workshop guide, prices, setup tradeoffs and persistence](docs/workshop.md)
+
+### Baylink: six districts, one city
+
+**Vesper Bay has a working elevated railway.** Two three-car Baylink sets run the **Vesper Circle**, a 2.8 km route through **Breakwater, Low Ward, Municipal, Crown Hill, Blackglass and Switchyard**. Watch them cross the streets, slow for the curves and pull into the platforms, or leave the car behind and ride across the city. Traffic continues below the open steel viaduct.
+
+Open **Pause → Baylink · City rail** for the station directory and live arrival estimates. Choose **Route to station**, park nearby and walk to the illuminated lift entrance. When a train is boarding, press **E / controller Y / touch USE** to take a seat. Travel is free between assignments, with pursuit clear. The original city missions and regional travel gates still apply.
+
+**Ride as your current character, in your current outfit.** The middle coach opens its roof to reveal the saloon. Your service card shows the next district, speed, open-door countdown and stop request. Use **E / Y / USE** underway to request the next station; use it again to cancel. At an open platform, the same control returns you to the street. Checkpoints retain a safe station entrance, and your parked car stays where you left it.
+
+Baylink's cream-and-teal trains have articulated bogies, rolling wheels, sliding platform doors, connected gangways, occupied interiors, cab controls, roof equipment and working lamps. Motor load, wheel joints, curve squeal, brake air and departure chimes follow the actual service. Each district's station has its own colors, signs, sheltered platform, tactile edge, benches, stairs and glazed lift. The harbor alignment bends around the original mission blocks, while the old freight sidings remain in place.
+
+[Station directory, construction and service notes](docs/51-baylink-circle.md)
+
 ### After hours: find the racing crew
 
 **The city now has a running day and night clock.** After 21:00, rare crews gather under work lamps in Breakwater, Switchyard and Blackglass. Find the actual cars and the painted line; the atlas only marks a meet after you discover it nearby. They will not wait all night.
@@ -86,6 +112,25 @@ Returns include the original stake; a clean-driving bonus can add to the payout.
 **Race hard, and own what you do.** A scrape is different from a deliberate ram. Repeated hostile contact brings penalties and retaliation from the rival you hit. Weapons break up the event, forfeit the pot and draw police attention. Crew reputation and individual grudges persist. Leaving the shift does not refund a paid entry. You can retire from the pause menu; discovered routes and results stay in the journal.
 
 [Street racing rules, systems and release notes](docs/street-racing.md) · [Dialogue and recording credits](docs/street-racing-audio.md)
+
+### Rampage: one life, dirty money
+
+**Six repeatable chaos contracts rotate across twelve street locations.** Look for the **R** badges on the city atlas and the illuminated contract beacons. Three offers circulate at a time between assignments; a contract expires after four to five minutes of eligible free-roam time. Walk up on foot and press **E / controller Y / touch USE** to accept. Each briefing shows the rules, time limit, issued weapon and completion fee before the three-second countdown begins.
+
+| Contract | District | Terms | Completion fee |
+| :--- | :--- | :--- | ---: |
+| Dockside Debt | Breakwater | Twelve hostile kills in 105 seconds. | $1,800 |
+| No Loose Ends | Low Ward | Chain six kills, with no more than eight seconds between kills. | $2,200 |
+| Scrap Dividend | Switchyard | Wreck four marked fleet cars and kill four hostile guards. | $2,600 |
+| Public Liability | Municipal Core | Bank sixty seconds at three-star heat or above and score five hostile kills. | $3,000 |
+| Hostile Takeover | Crown Hill | Clear three security waves of three, four and five enemies. | $3,400 |
+| Last Call | Blackglass | Eight kills with the issued scattergun, on foot. Entering a vehicle voids the contract. | $2,400 |
+
+**Finish alive and the fixer burns your wanted record.** Every successful contract pays its stated fee and clears the full pursuit, including a pending witness report and outstanding damaging fire or projectiles from the run. Fresh crimes still bring the police back. Finish within 75% of the time limit with at least 50 health for an additional **$500–$950** performance bonus; the offer shows the exact deadline. The live card tracks objectives, remaining time, kill chains, deathless streaks and the return-to-zone warning. Every mode has an eight-second chain window and a chaos multiplier that rises to **×4**. The map marks demolition targets and the 95-metre contract boundary.
+
+Hired crews search from what they see and hear. Cover and smoke can break their sight, and stunning a gunman cancels his pending shot. A car offers protection, but the crew can shoot its bodywork or close in and strike it. Contracts wait until scripted story scenes are finished, and an accepted Rampage reserves its countdown and combat time against competing activities.
+
+Death, arrest, timeout or abandonment means no payout. Leaving the zone gives you eight seconds to return. The pause menu lets you abandon deliberately, keeping your existing heat. Contract weapons are loans: their ammunition and ownership return to the pre-entry state on every exit. Other equipment you spend remains spent. Reloading ends an unfinished attempt without a reward; settled cash, contract records and personal bests survive recovery. Residents, wildlife, story actors and unrelated third-party kills do not advance a contract.
 
 ### Deadweight: clock in, then count the cost
 
@@ -140,6 +185,14 @@ When someone needs a way out, **getting to the car is part of the job**. Tell yo
 **An arsenal with consequences.** Carry **45 weapons and field items**, plus unarmed combat: seven melee implements, seven handguns, five compact automatics, five rifles, four shotguns, three precision weapons, four heavy weapons, six throwables and four utility items. Burst weapons commit separate rounds, rockets travel and explode, grenades use contact or timed fuses, fire burns, smoke interrupts sightlines, and electricity stuns people and temporarily disables vehicles. Medkits, armor, repair kits and extinguishers perform real actions. Street pedestrians panic, stagger, fall and recover; impacts leave directional voxel feedback and witnessed violence brings police attention. Restock at the Rook & Venn repair bay for **$35** once pursuit is clear.
 
 New campaigns start **unarmed**, carrying the original three firearms, a knife, a bat and essential field gear. Buy additional equipment at **Brass & Iron**; existing saves retain their previous arsenal. Press **B** or click **Arsenal** to browse nine equipment categories while the game is paused. **1–4** retain the original quick slots, **V** cycles and **X** reloads. Every item has a distinct voxel model, an action pose and feedback. Blood intensity can be set to **Full, Reduced or Off** without changing damage or mission behavior. See the [arsenal guide and acceptance record](docs/27-arsenal-expansion.md) for the complete roster and behavior.
+
+### Take cover. Choose the opening.
+
+**Make the street part of the fight.** With a firearm or throwable drawn, hold **C**, controller **LT**, or touch **COVER** beside a broad wall or stopped, unattended car to brace against it. Move along its face, aim or fire to expose a shooting position, then stop aiming or reload to return to shelter. Low obstacles let you duck and rise; tall walls require an opening near a corner. The cover readout and ground marker show your position and whether the opening is blocked.
+
+**Protection comes from the object in front of you.** Your body and muzzle move into the firing line together, and incoming rounds follow the actual geometry. A side angle can still expose you. Sprint, dodge, interact, move away or release the held action to leave. A car that moves, catches fire or becomes a wreck stops being usable cover. Unarmed sneaking keeps its original free movement.
+
+Armed street-crime opponents and rampage gunmen can use nearby cover too, withdrawing between shots and stepping out through their existing attack warnings. When they lose sight, they work from the last position they observed. Existing saves keep their progress. [Controls, physical rules and tactical scope](docs/52-tactical-cover.md).
 
 ### Brass & Iron: nine counters across the map
 
@@ -341,7 +394,11 @@ Follow the freight road out of Breakwater and the container stacks give way to f
 
 ![Highwater Gardens in spring bloom, summer green, autumn rain and winter snow, captured in the game.](docs/showcase/vesper-seasons.webp)
 
-While exploring Vesper Bay, a weather front moves through every 90 seconds of play. Four fronts take you into the next season. The campaign opens on its rainy October night. Open **Settings → City Weather** to hold a season or choose clear skies, overcast, harbor fog, rain, a thunderstorm or snow. The district readout shows the current forecast.
+While exploring Vesper Bay, a weather front moves through every 90 seconds of play. Four fronts take you into the next season. The campaign opens on its rainy October night. Open **Settings → City Weather** to hold a season or choose clear skies, overcast, harbor fog, rain, a thunderstorm, snow, a **Superstorm** or a **Blizzard**. The district readout shows the current forecast.
+
+**The weather changes the drive.** Superstorms bring dense slanting rain, moving spray banks, branching lightning, rolling thunder and wind-driven films across the pavement. Standing water reduces tire grip and steering authority at speed. Winter blizzards bring layered flakes, ice needles, ground-hugging spindrift, packed snow, blue ice and rapidly buried tire tracks. Snow lengthens braking distances and allows the car to slide across its heading; hard throttle gives up more grip, and crosswinds push moving cars sideways. Brake before the corner and feed in power gently. Civilian traffic slows its approaches too.
+
+Water and snow linger as the front clears. Tires throw separate water fans and soft powder plumes; the dashboard reports low grip and aquaplaning. **Reduced motion** removes the animated weather and **Reduced flashes** suppresses lightning, while both keep the same driving conditions. Performance graphics trims the effect budgets. [Severe weather design and verification](docs/severe-weather.md)
 
 With **Settings → Graphics** on **High**, streetlamps cast moving shadows across passing cars. Watch the shadows open out across the snow at Highwater Gardens, or follow the Palace marquee's reflection across the wet paving. [Compare the in-game lighting](docs/showcase/vesper-lighting.webp)
 
@@ -459,7 +516,8 @@ Walk over a loose case or ammunition tin on foot. Use **E** at an authorized hea
 | Street weapon locker | L | Click right stick on foot |
 | Draw street weapons 1–8 / holster everything | Shift+1–8 / 0 | Select in the locker |
 | Fire a street sidearm while driving | Mouse / left click or F | Click right stick |
-| Dodge / sneak | Space / hold C | B / hold LT |
+| Dodge / sneak or brace with a ranged weapon | Space / hold C | B / hold LT |
+| Peek from cover | Hold right mouse or fire | Right stick or RT |
 | Enter, exit or interact | E | Y |
 | Companion follow / wait | Q | X on foot |
 | City atlas | M or Tab | View |

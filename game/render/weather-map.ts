@@ -41,7 +41,11 @@ export const sampleWeatherMap = `
   uniform sampler2D uWeatherMap;
   uniform vec4 uWeatherBounds;
   vec4 weatherSite(vec2 p) {
-    return texture2D(uWeatherMap, (p-uWeatherBounds.xy)/uWeatherBounds.zw);
+    vec2 uv=(p-uWeatherBounds.xy)/max(uWeatherBounds.zw,vec2(.0001));
+    // The county and regional districts are outside this city survey. Clamping
+    // its final roof texel would shelter an entire distant road by accident.
+    if(any(lessThan(uv,vec2(0.)))||any(greaterThan(uv,vec2(1.))))return vec4(0.);
+    return texture2D(uWeatherMap,uv);
   }
   float roofHeight(vec4 site) { return site.r*85.; }
 `;

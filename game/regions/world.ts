@@ -2,6 +2,7 @@ import type { Collider, Vec2, ViewBounds, WorldDefinition } from '../core/types'
 import { at, contains, gap, northbank, project, rect, road, upper, type Gateway, type Region, type RegionId, type Road } from './atlas';
 import { fixtures,fixtureBodies,reserveStreetFrontage } from './streetscape';
 import { charter, saltmere } from './coast-and-charter';
+import { BOARDWALK_COLLIDERS, onBoardwalk } from '../boardwalk';
 
 export const REGIONS:Region[]=[northbank,upper,saltmere,charter];
 for(const region of REGIONS)reserveStreetFrontage(region);
@@ -54,7 +55,9 @@ export function inOpenLand(w:WorldDefinition,p:Vec2){
   if(!owner)return contains(w.bounds,p);
   if(contains(owner.base.bounds,p))return true;
   const region=REGIONS.slice(0,owner.stage).find(r=>contains(r.bounds,p));
-  if(region){let water=waterBodies.get(region);if(!water){water=fixtures(region).filter(f=>f.kind==='tide'||f.kind==='stream');waterBodies.set(region,water);}
+  if(region){
+    if(region.id==='saltmere'&&onBoardwalk(p))return true;
+    let water=waterBodies.get(region);if(!water){water=fixtures(region).filter(f=>f.kind==='tide'||f.kind==='stream');waterBodies.set(region,water);}
     return !water.some(b=>Math.abs(p.x-b.x)<b.width/2&&Math.abs(p.z-b.z)<b.depth/2);
   }
   return corridors(owner.stage).some(b=>contains(b,p));
@@ -97,7 +100,8 @@ export function regionWorld(input:WorldDefinition,stage:number):WorldDefinition{
   const open=REGIONS.slice(0,stage), land=[base.bounds,...open.map(r=>r.bounds),...corridors(stage)];
   const bounds=rect(Math.min(...land.map(b=>b.minX)),Math.min(...land.map(b=>b.minZ)),Math.max(...land.map(b=>b.maxX)),Math.max(...land.map(b=>b.maxZ)));
   const stops=gateways.filter(g=>!open.some(r=>r.id===g.region)&&(g.from==='vesper'||g.from==='county'&&base.bounds.maxX===1732||open.some(r=>r.id===g.from))).map(g=>({id:'gate-'+g.name,...g.limit,width:g.road.width+3,depth:.7,height:1.4}));
-  const regional=[...open.flatMap(r=>[...r.lots,...fixtures(r).flatMap(fixtureBodies)]),...outside(land,bounds),...stops];
+  const regional=[...open.flatMap(r=>[...r.lots,...fixtures(r).flatMap(fixtureBodies),
+    ...(r.id==='saltmere'?BOARDWALK_COLLIDERS:[])]),...outside(land,bounds),...stops];
   for(const body of regional)Object.freeze(body);
   const result=Object.freeze({...base,bounds:Object.freeze(bounds),obstacles:Object.freeze([...base.obstacles,...regional]) as Collider[]});
   variants.set(stage,result);roots.set(result,{base,stage});return result;

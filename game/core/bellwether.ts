@@ -32,9 +32,12 @@ export const farmWorking=(s:GameState)=>shortWeight(s) || !!s.county.work;
 const carrying=(s:GameState)=>shortWeight(s)&&s.county.stage!=='ticket';
 const note=(h:Hooks,key:string,text:string)=>h.emit('mission','county_'+key,{text});
 const record=(v:VehicleState,health=v.health):VehicleSnapshot=>{
+  // County transport can be an owned car. Its second snapshot must retain the same build and condition.
+  if(v.workshop)health=v.health;
   if(v.damage && v.health>v.damage.lastHealth)repairVehicleDamage(v,v.health-v.damage.lastHealth);
   return {id:v.id,kind:v.kind,modelId:v.modelId,heading:v.heading,x:v.x,z:v.z,color:v.color,health,
-    ...(v.damage?{damage:{...structuredClone(v.damage),lastHealth:health}}:{})};
+    ...(v.damage?{damage:{...structuredClone(v.damage),lastHealth:health}}:{}),
+    ...(v.workshop?{workshop:structuredClone(v.workshop)}:{})};
 };
 export function countySnapshot(s:GameState, floor:(v:VehicleState)=>number):CountyRecord|undefined {
   if(!countyOpen(s)) return;

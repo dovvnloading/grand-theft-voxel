@@ -2,6 +2,7 @@ import { chapterNumber } from './regions/chapter';
 import { isFarShore, FAR_SHORE, END_SITES } from './regions/finale';
 import { stormSites } from './regions/storm-sites';
 import { REGIONS,GATEWAYS,stageForChapter } from './regions/world';
+import { BOARDWALK_DECK_PANELS, BOARDWALK_SHOPS, BOARDWALK_WHEEL, BOARDWALK_CAROUSEL } from './boardwalk';
 import { interfaceArt, signCell, type Sign } from './ui-art';
 import { drawIslandMap } from './ui-island-map';
 import { COUNTY, COUNTY_EDGE, COUNTY_END, COUNTY_ROADS, COUNTY_BUILDINGS, EAST_BANK, countyOpen } from './bellwether';
@@ -34,8 +35,11 @@ import { INDUSTRIAL_SITES } from './industrial-world';
 import { HELIPADS, helipadStatus } from './helicopter-content';
 import { MARINAS, MARINE_BOUNDS, MARINE_OBSTACLES, MARINE_BUOYS } from './marine-world';
 import { isWatercraft } from './core/watercraft';
+import { drawRailMap } from './ui-rail-transit';
+import { drawRampageMap } from './ui-rampage-map';
 
 import { HOME, hasHomeKeys } from './safehouse';
+import { WORKSHOP_LOCATION } from './workshop';
 
 // Cache small tinted stamps once. Both map scales use the same source silhouettes.
 let sheet: HTMLImageElement | undefined;
@@ -117,7 +121,7 @@ export function drawMap(canvas: HTMLCanvasElement, state: GameState, route: Worl
   const bounds = WORLD.bounds, worldWidth = bounds.maxX - bounds.minX, worldDepth = bounds.maxZ - bounds.minZ;
   const currentVehicle = state.vehicles.find(vehicle => vehicle.id === state.player.vehicleId), aircraft = currentVehicle?.flight;
   const marine = isWatercraft(currentVehicle), swimming = !!state.player.swimming && !currentVehicle;
-  const p = activePosition(state), span = aircraft ? Math.min(330, 200 + aircraft.altitude * 1.3) : marine ? 220 + Math.min(80, (currentVehicle?.speed ?? 0) * 2) : swimming ? 120 : state.player.vehicleId ? 160 : 76;
+  const p = activePosition(state), span = state.rail?.ride ? 220 : aircraft ? Math.min(330, 200 + aircraft.altitude * 1.3) : marine ? 220 + Math.min(80, (currentVehicle?.speed ?? 0) * 2) : swimming ? 120 : state.player.vehicleId ? 160 : 76;
   if(isFarShore(state.regional?.finale)){
     const scale=full?Math.min(w/(FAR_SHORE.maxX-FAR_SHORE.minX+12),h/(FAR_SHORE.maxZ-FAR_SHORE.minZ+12)):Math.min(w,h)/span;
     const midX=full?(FAR_SHORE.minX+FAR_SHORE.maxX)/2:p.x,midZ=full?(FAR_SHORE.minZ+FAR_SHORE.maxZ)/2:p.z;
@@ -227,6 +231,21 @@ export function drawMap(canvas: HTMLCanvasElement, state: GameState, route: Worl
     if(full){ctx.font='bold '+Math.max(10,11*symbolScale)+'px sans-serif';ctx.textAlign='center';ctx.fillStyle='#ece4d2';ctx.fillText(r.name.toUpperCase(),x((b.minX+b.maxX)/2),z((b.minZ+b.maxZ)/2));ctx.textAlign='left';}
   }
   for(const gate of GATEWAYS.filter(g=>regions.some(r=>r.id===g.region))){ctx.lineWidth=Math.max(1,gate.road.width*scale);ctx.strokeStyle='#d3be8e';ctx.beginPath();gate.road.nodes.forEach((p,i)=>i?ctx.lineTo(x(p.x),z(p.z)):ctx.moveTo(x(p.x),z(p.z)));ctx.stroke();}
+  if(regions.some(r=>r.id==='saltmere')&&(full||Math.abs(p.x-1840)<span&&Math.abs(p.z-770)<span+170)){
+    ctx.save();ctx.fillStyle='#b19a74';ctx.strokeStyle='#dfc899';ctx.lineWidth=.8;
+    for(const deck of BOARDWALK_DECK_PANELS){
+      ctx.fillRect(x(deck.x-deck.width/2),z(deck.z-deck.depth/2),deck.width*scale,deck.depth*scale);
+      ctx.strokeRect(x(deck.x-deck.width/2),z(deck.z-deck.depth/2),deck.width*scale,deck.depth*scale);
+    }
+    if(!full){
+      ctx.fillStyle='#6b9b94';for(const shop of BOARDWALK_SHOPS)ctx.fillRect(x(shop.x-shop.width/2),z(shop.z-shop.depth/2),shop.width*scale,shop.depth*scale);
+      for(const ride of [BOARDWALK_WHEEL,BOARDWALK_CAROUSEL]){
+        ctx.strokeStyle='#ffe0a4';ctx.lineWidth=1.4;ctx.beginPath();ctx.arc(x(ride.x),z(ride.z),ride.radius*scale,0,Math.PI*2);ctx.stroke();
+      }
+      ctx.textAlign='right';ctx.font='bold 10px sans-serif';ctx.fillStyle='#f4e1b7';ctx.fillText('PALACE PIER',x(1887),z(718));
+    }
+    ctx.restore();
+  }
   for(const gate of GATEWAYS){
     if(regions.some(r=>r.id===gate.region)||!(gate.from==='vesper'||gate.from==='county'&&pass||regions.some(r=>r.id===gate.from)))continue;
     if(!full&&Math.hypot(gate.limit.x-p.x,gate.limit.z-p.z)>span)continue;
@@ -271,7 +290,8 @@ export function drawMap(canvas: HTMLCanvasElement, state: GameState, route: Worl
       : racing.run.phase === 'finished' ? `${racing.definition.title}. ${racing.result ? 'Official result recorded.' : 'Official timing pending.'}`
         : `${racing.definition.title}. Position ${racing.position} of ${racing.total}. Next gate ${(racing.run.passed % racing.definition.route.length) + 1} of ${racing.definition.route.length}. Numbered circles identify rivals by place.` : '';
   const mapLabel = `${full ? 'Harbor and street atlas. Anchors mark seven boardable marinas and dock ladders. Boat silhouettes mark water traffic; red boats are pursuing marine police. H marks Hospital Helipad and Harbor Heliport. Ochre work symbols mark industrial dispatch boards' : marine || swimming ? 'Navigable harbor near your position. Anchors mark dock ladders and berths' : 'Streets near your position'}. ${state.industrial.active && work ? work.title + '. ' + work.stage : racingDescription || (marine || swimming ? 'Cyan route leads through navigable water to a landing.' : 'Current objective route shown.')}`;
-  if (canvas.getAttribute('aria-label') !== mapLabel) canvas.setAttribute('aria-label', mapLabel);
+  const accessibleMapLabel = mapLabel + (state.rampage?.offers.length || state.rampage?.active ? ' R badges mark rotating Rampage contracts. The dashed ring marks an active contract zone; gold diamonds mark demolition targets.' : '');
+  if (canvas.getAttribute('aria-label') !== accessibleMapLabel) canvas.setAttribute('aria-label', accessibleMapLabel);
   if (racing) {
     const race = racing.definition, run = racing.run;
     const color = '#' + race.accent.toString(16).padStart(6, '0');
@@ -331,7 +351,15 @@ export function drawMap(canvas: HTMLCanvasElement, state: GameState, route: Worl
     }
     ctx.restore();
   }
+  drawRailMap(ctx, state, x, z, full, symbolScale);
+  drawRampageMap(ctx, state, x, z, scale, full, symbolScale);
+  const personalIds = new Set(state.workshop?.cars.filter(car => car.status === 'out').map(car => car.id) ?? []);
   for (const vehicle of state.vehicles) {
+    if (personalIds.has(vehicle.id) && vehicle.id !== state.player.vehicleId) {
+      if (full || Math.hypot(vehicle.x - p.x, vehicle.z - p.z) <= span)
+        mapSign('car', x(vehicle.x), z(vehicle.z), full ? 16 : 20, vehicle.health > 0 ? '#d9b577' : '#c58678');
+      continue;
+    }
     if (isWatercraft(vehicle)) {
       if (vehicle.id === state.player.vehicleId || !full && Math.hypot(vehicle.x - p.x, vehicle.z - p.z) > span) continue;
       const police = vehicle.driver === 'police' && state.wanted.phase !== 'clear' && !vehicle.marine?.retiring;
@@ -478,6 +506,18 @@ export function drawMap(canvas: HTMLCanvasElement, state: GameState, route: Worl
     if (!full && Math.hypot(service.position.x - p.x, service.position.z - p.z) > span) continue;
     const sx = x(service.position.x), sz = z(service.position.z);
     mapSign(service.kind === 'repair' ? 'repair' : 'clinic', sx, sz, 16, '#dbdbde');
+  }
+  if (full || Math.hypot(WORKSHOP_LOCATION.bay.x - p.x, WORKSHOP_LOCATION.bay.z - p.z) <= span) {
+    const selected = storeId === 'personal-workshop';
+    const sx = x(WORKSHOP_LOCATION.bay.x), sz = z(WORKSHOP_LOCATION.bay.z);
+    mapSign('repair', sx, sz, selected ? 24 : 18, selected ? '#ff98af' : '#d9b577');
+    if (full && selected) {
+      ctx.save(); ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+      ctx.font = `bold ${Math.round(10 * symbolScale)}px monospace`;
+      const label = 'BELL AUTO', width = ctx.measureText(label).width;
+      ctx.fillStyle = '#202829'; ctx.fillRect(sx + 14 * symbolScale, sz - 9 * symbolScale, width + 12, 18 * symbolScale);
+      ctx.fillStyle = '#f0d39b'; ctx.fillText(label, sx + 14 * symbolScale + 6, sz); ctx.restore();
+    }
   }
   for (const find of CITY_FINDS) {
     const found = state.city?.found.includes(find.id);
