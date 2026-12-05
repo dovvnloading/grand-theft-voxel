@@ -6,7 +6,8 @@ import { regionalRouteAllowed } from './regional-traffic';
 import { streetLineOfSight, hearsAt } from './street-senses';
 import { distanceToVehicle } from './vehicle-footprint';
 import { ensureTrafficDriver, isAmbientTrafficDriver, provokeTrafficDriver, requestTrafficHorn, tickTrafficTemper } from './traffic-personality';
-import { senseTraffic, trafficManeuverClear, trafficPathClear, type TrafficObservation } from './traffic-perception';
+import { releaseTrafficManeuver, reserveTrafficManeuver, senseTraffic, trafficManeuverClear, trafficManeuverPreempted, trafficPathClear,
+  type TrafficObservation } from './traffic-perception';
 import { buildTrafficPath, onTrafficRoad, sampleTrafficPath, trafficAngle, trafficRoadRoute, type TrafficPath, type TrafficPathSample } from './traffic-routing';
 import { rememberTrafficPath, trafficControlDecision, trafficControlWillYield } from './traffic-controls';
 import type { GameInput, GameState, Vec2, VehicleState, WorldDefinition } from './types';
@@ -17,7 +18,12 @@ const idle = (): GameInput => ({ throttle: 0, steer: 0, brake: 0, handbrake: fal
 interface Passing {
   carId: string; heading: number; until: number; path: TrafficPath; cursor?: number; speedLimit: number;
   yielding?: boolean; siren?: boolean;
+  /** Seconds the merge has been blocked by something other than a lawful oncoming wait. */
+  blocked?: number;
 }
+/** A pass blocked this long at its merge stands down and hands the car back to
+ * ordinary routing and stuck recovery, instead of holding the opposing lane. */
+const PASS_MERGE_WAIT = 8;
 interface Motion {
   source: Vec2[]; path: TrafficPath; cursor?: number; routeIndex: number; laps: number;
   excursion?: { path: TrafficPath; cursor?: number; purpose: 'pursuit' | 'return' };
@@ -165,6 +171,7 @@ function beginSirenYield(s: GameState, car: VehicleState, w: WorldDefinition, me
     const horizon = reach / Math.max(3.5, Math.min(7, car.speed));
     if (!maneuver.every(p => onTrafficRoad(p, p.heading, car, w)) || !trafficPathClear(s, car, w, maneuver, horizon)) continue;
     memory.pass = { carId: responder.id, heading, until: s.time + 12, path, speedLimit: 7, yielding: true, siren: true };
+    reserveTrafficManeuver(s, car, maneuver, horizon);
     memory.nextSense = 0; memory.waiting = 0;
     memory.ramUntil = 0; memory.brakeCheckUntil = 0;
     // A deliberate wait at the curb is not a navigation failure to reverse out of.
@@ -207,6 +214,7 @@ function passingAim(s: GameState, car: VehicleState, w: WorldDefinition, memory:
       const horizon = reach / Math.max(3, Math.min(7, car.speed));
       if (maneuver.every(p => onTrafficRoad(p, p.heading, car, w)) && trafficPathClear(s, car, w, maneuver, horizon)) {
         memory.pass = { carId: leader.id, heading, until: s.time + horizon + 5, path, speedLimit: 7, yielding: true };
+        reserveTrafficManeuver(s, car, maneuver, horizon);
         memory.nextSense = 0; break;
       }
     }
@@ -240,12 +248,20 @@ function passingAim(s: GameState, car: VehicleState, w: WorldDefinition, memory:
       });
       if (roadClear && maneuver.every(p => onTrafficRoad(p, p.heading, car, w)) && trafficPathClear(s, car, w, maneuver, horizon)) {
         memory.pass = { carId: leader.id, heading, until: s.time + horizon * 2 + 3, path, speedLimit: 10 };
+        reserveTrafficManeuver(s, car, maneuver, horizon);
         memory.nextSense = 0; break;
       }
     }
     memory.passAfter = s.time + 2;
   }
   const pass = memory.pass;
+  // Two drivers may commit overlapping maneuvers in one tick. The lower-priority
+  // one stands down on its next tick, before it has moved into the shared space.
+  if (pass && trafficManeuverPreempted(s, car)) {
+    memory.pass = undefined; memory.passAfter = s.time + 2; memory.nextSense = 0;
+    releaseTrafficManeuver(s, car.id);
+    return sample.aim;
+  }
   if (pass) {
     const planned = sampleTrafficPath(pass.path, car, pass.cursor, clamp(2.6 + car.speed * .28, 3, 5.8), driver.profile.cornering);
     const oncoming = pass.yielding ? s.vehicles.find(other => other.id === pass.carId) : undefined;
@@ -269,8 +285,18 @@ function passingAim(s: GameState, car: VehicleState, w: WorldDefinition, memory:
     // Rejoin only when the merge is clear. Never snap back across another car.
     if (canMerge) {
       memory.pass = undefined; memory.passAfter = s.time + 5; memory.nextSense = 0;
+      releaseTrafficManeuver(s, car.id);
       if (pass.siren) memory.sirenAfter = s.time + 6;
     } else {
+      // Waiting for an oncoming car or a passing responder is lawful and unbounded.
+      // Any other blocked merge is bounded: after PASS_MERGE_WAIT the pass is
+      // cancelled and the car rejoins through a road route and ordinary sensing.
+      pass.blocked = oncomingAhead || sirenPassing ? 0 : (pass.blocked ?? 0) + dt;
+      if (pass.blocked > PASS_MERGE_WAIT) {
+        releaseTrafficManeuver(s, car.id);
+        beginReturn(s, car, w, memory);
+        memory.passAfter = s.time + 12; memory.nextSense = 0; memory.waiting = 0;
+      }
       pass.speedLimit = 0;
       return { x: car.x + Math.sin(pass.heading) * 4, z: car.z - Math.cos(pass.heading) * 4 };
     }

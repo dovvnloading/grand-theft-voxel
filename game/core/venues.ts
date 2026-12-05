@@ -14,12 +14,26 @@ import { clearFootSegment } from './foot-navigation';
 import { pointVehicleContact } from './vehicle-footprint';
 import { POOL_REGULARS, poolRegular, regularPresent } from '../pool-regulars';
 import { POOL_VENUE_ID } from '../pool-types';
+import { spotNightlife } from '../nightlife-events';
+import { HOLDUP_TARGETS } from '../holdups';
+import { holdupServiceReason } from './holdups';
+import { regionalMorning } from '../regions/chapter';
+import { isDecember, isFarShore } from '../regions/finale';
+import { memoryBeat } from '../high-water';
 import type { GameEvent, GameInput, GameState, Objective, Vec2, WorldDefinition } from './types';
 
 const RADIUS = .3;
 const ARCADE_SECONDS = 8;
 const distance = (a: Vec2, b: Vec2) => Math.hypot(a.x - b.x, a.z - b.z);
 const point = (p: Vec2): Vec2 => ({ x: p.x, z: p.z });
+
+/** The bill heard inside is the same one advertised outside. Outdoor events keep their own weather status. */
+function roomProgram(venue: VenueDefinition, state: GameState): string | undefined {
+  if (!venueNightlifeEnabled(state) || venueNightlifeReason(state, venue)) return;
+  const event = spotNightlife(venue.id, state.time)?.event;
+  return event && !event.outdoors && (event.phase === 'live' || event.phase === 'ending')
+    ? `${event.title} · ${event.description}` : undefined;
+}
 
 export interface VenueHooks {
   canCapture(): boolean;
@@ -49,6 +63,20 @@ export function venueEntryReason(s: GameState, venue: VenueDefinition): string |
   if (venue.id === HEIST_VENUE_ID && s.heist?.stage === 'done')
     return 'Vesper Mutual is closed. A notice taped inside the glass refers depositors to Crown Development.';
   return null;
+}
+
+/** Story daylight and memories do not acquire a night program from the saved clock. */
+export function venueNightlifeEnabled(s: GameState): boolean {
+  return (s.city.freeRoam || !regionalMorning(s.regional)) && !isDecember(s.regional?.finale)
+    && !isFarShore(s.regional?.finale) && !memoryBeat(s.highWater?.beat);
+}
+
+/** A local closure affects that address, without darkening every other late venue. */
+export function venueNightlifeReason(s: GameState, venue: VenueDefinition): string | null {
+  const closure = venueEntryReason(s, venue);
+  if (closure) return closure;
+  const till = HOLDUP_TARGETS.find(target => target.venueId === venue.id);
+  return till ? holdupServiceReason(s, till.id) : null;
 }
 
 /** A reachable standing point belongs to the actual facade, never to a roof center. */
@@ -237,12 +265,12 @@ function useActivity(s: GameState, venue: VenueDefinition, item: VenueInteractio
   if (item.kind === 'dance') {
     if (!venueIsLive(venue, s.time)) { feedback(s, hooks, 'The room is open. Dancing starts with the night program.'); return; }
     visit.activity = visit.activity === 'dance' ? null : 'dance'; visit.activityTime = 0;
-    feedback(s, hooks, visit.activity ? `${item.text} Move to step off the floor.` : 'You step out of the rhythm.');
+    feedback(s, hooks, visit.activity ? `${roomProgram(venue,s)??item.text} Move to step off the floor.` : 'You step out of the rhythm.');
     return;
   }
   if (item.kind === 'listen') {
     visit.activity = visit.activity === 'listen' ? null : 'listen'; visit.activityTime = 0;
-    feedback(s, hooks, visit.activity ? `${item.text} Move when you are ready.` : 'You leave the listening spot.');
+    feedback(s, hooks, visit.activity ? `${roomProgram(venue,s)??item.text} Move when you are ready.` : 'You leave the listening spot.');
     return;
   }
   visit.activity = null; visit.activityTime = 0;
@@ -348,7 +376,7 @@ export function useVenue(s: GameState, world: WorldDefinition, hooks: VenueHooks
   // Exterior coordinates are the persistent recovery point. The local visit is never serialized.
   Object.assign(s.player, outside, { heading: 0, moving: false, sprinting: false });
   s.venue = { venueId: venue.id, ...spawn, activity: null, activityTime: 0,
-    feedback: venue.description, feedbackUntil: s.time + 9, cooldownUntil: s.time + .35 };
+    feedback: roomProgram(venue,s)??venue.description, feedbackUntil: s.time + 9, cooldownUntil: s.time + .35 };
   s.venueWaypoint = null;
   Object.assign(s.foot, { attackTimer: 0, attackHeld: false, dodgeTimer: 0, sneaking: false });
   Object.assign(s.combat, { reloadTimer: 0, reloadWeapon: null, burstRemaining: 0, burstWeapon: null, actionTimer: 0, muzzleTimer: 0, aimBlend: 0 });
@@ -405,7 +433,7 @@ export function venueObjective(s: GameState, world: WorldDefinition): Objective 
     }
     const detail = s.venue.arcade ? 'Stop the marker in the gold window. Walking away cancels the free round.'
       : s.venue.feedbackUntil > s.time ? s.venue.feedback
-        : `${venue.subtitle} Explore the room. Return to the entrance to leave.`;
+        : `${roomProgram(venue,s)??venue.subtitle} Explore the room. Return to the entrance to leave.`;
     return { title: venue.name, detail, target: null, label: 'INSIDE · ' + venue.name.toUpperCase(), progress: 1 };
   }
   const venue = venueById(s.venueWaypoint);

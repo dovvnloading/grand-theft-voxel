@@ -45,6 +45,8 @@ import { freightApron } from './freight-platform';
 import { buildHelipads } from './helipads';
 import { streetPropCatalog } from '../street-damage';
 import type { StreetFixtureVisual } from './street-damage';
+import { CityGraffiti } from './city-graffiti';
+import type { GraffitiAtlas } from './graffiti-atlas';
 
 export interface CityView {
   streetLamps: readonly CityLamp[];
@@ -308,8 +310,9 @@ export function buildNamedExterior(o: Collider, district: CityDistrictId, b: Cit
   dressLandmarkLife(b, o);
 }
 
-export function createCity(scene: THREE.Scene, uniforms = cityUniforms()): CityView {
+export function createCity(scene: THREE.Scene, uniforms = cityUniforms(), atlas?: GraffitiAtlas): CityView {
   const root = new THREE.Group(); root.name = 'vesper-bay'; scene.add(root);
+  const graffiti = atlas ? new CityGraffiti() : undefined;
   const batch = new CityBatch(uniforms); const rand = seededRandom(19981016);
   const { minX, maxX, minZ, maxZ } = WORLD.bounds;
   const width = maxX - minX, depth = maxZ - minZ, centerX = (minX + maxX) / 2, centerZ = (minZ + maxZ) / 2;
@@ -578,7 +581,7 @@ export function createCity(scene: THREE.Scene, uniforms = cityUniforms()): CityV
       return;
     }
     if (streetProp(o)) return;
-    if (o.kind === 'container') { container(o); return; }
+    if (o.kind === 'container') { container(o); graffiti?.container(o); return; }
     if (o.kind === 'fence') { fence(o); return; }
     if (o.kind === 'wall' || o.kind === 'cover') {
       const color = o.color ?? 0x8c9586;
@@ -606,12 +609,13 @@ export function createCity(scene: THREE.Scene, uniforms = cityUniforms()): CityV
       dressCourt(b, o, district);
       streetFrontagePanels += buildNeighborhoodBuilding(structure, o, district, WORLD.roads,
         (px, pz, color, size, strength, height) => pool(px, pz, color, size, strength, 1, height),
-        namedBusinesses.has(o.id));
+        namedBusinesses.has(o.id), graffiti?.add);
       return;
     }
     const exteriorParts: Parameters<CityBox>[] = [];
     const capture = (draw: CityBox): CityBox => (...part) => { exteriorParts.push(part); draw(...part); };
     buildNamedExterior(o, district, capture(b), capture(structure), pool);
+    graffiti?.namedWall(o);
     namedExteriorParts.set(o.id, exteriorParts);
   }
   for (const o of WORLD.obstacles) building(o);
@@ -975,6 +979,7 @@ export function createCity(scene: THREE.Scene, uniforms = cityUniforms()): CityV
   const helipads = buildHelipads(root, b, sign, pool);
   buildIndustrialDistricts(b, sign, pool);
   batch.build(root);
+  if (atlas) graffiti?.finish(root, atlas);
   const livingTrees = createCityTrees(trees, uniforms);
   root.add(livingTrees.group); textures.push(livingTrees.atlas);
   buildPools();

@@ -10,6 +10,8 @@ import { buildingDesigns } from './building-designs';
 import { buildNarrowRange, hasNarrowSection } from './narrow-buildings';
 import { buildArrangement } from './building-arrangements';
 import { dressBuildingLife, type BuildingSolid } from './building-life';
+import { neighborhoodPaint } from './city-graffiti';
+import type { GraffitiMark } from './graffiti-atlas';
 import { dressStreetFrontage } from './street-grain';
 
 const gable: RoofProfile = [0, 1, 0, 0];
@@ -323,7 +325,8 @@ const builders: Partial<Record<BuildingForm, (lot: Lot) => void>> = originalDesi
 const programs: Partial<Record<BuildingForm, (kit: BuildingKit) => void>> = buildingDesigns;
 
 export function buildNeighborhoodBuilding(box: CityBox, building: Collider, district: CityDistrictId,
-  roads: { vertical: readonly number[]; horizontal: readonly number[] }, illuminate?: EntranceLight, wideCanopy = false): number {
+  roads: { vertical: readonly number[]; horizontal: readonly number[] }, illuminate?: EntranceLight, wideCanopy = false,
+  addPaint?: (mark: GraffitiMark) => void): number {
   const dx = frontageDistance(building.x, building.width / 2, roads.vertical);
   const dz = frontageDistance(building.z, building.depth / 2, roads.horizontal);
   const seed = addressSeed(building.id);
@@ -351,5 +354,9 @@ export function buildNeighborhoodBuilding(box: CityBox, building: Collider, dist
   // The north-up gameplay camera looks from +z. Prefer that real exposed
   // support after undoing the address's local rotation, rather than selecting
   // an edge-on or rear-facing wall just because it is the local front.
-  return dressStreetFrontage(lot, district, solids, (4 - turn) % 4);
+  const art = !wideCanopy && addPaint ? neighborhoodPaint(district, seed) : undefined;
+  return dressStreetFrontage(lot, district, solids, (4 - turn) % 4, art && addPaint ? (x, z, yaw) =>
+    addPaint({ art, x: building.x + cs * x + sn * z, z: building.z - sn * x + cs * z, y: .50,
+      yaw: yaw + angle, width: 2.14, height: .64, tilt: seed & 2 ? -.045 : .03,
+      opacity: .58 + (seed % 7) * .033 }) : undefined);
 }

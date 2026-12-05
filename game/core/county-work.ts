@@ -3,7 +3,8 @@ import { COUNTY_PARKING, COUNTY_WORK as W } from '../county-businesses';
 import { resolveVehicleModel } from '../vehicle-catalog';
 import { fleetVehicle, releaseServicedCar } from './county-vehicles';
 import { repairVehicleDamage, vehicleNeedsRepair } from './vehicle-damage';
-import type { GameState, Objective, Vec2, VehicleState } from './types';
+import { clearFootSegment } from './foot-navigation';
+import type { GameState, Objective, Vec2, VehicleState, WorldDefinition } from './types';
 
 export const WORK_KINDS=['lift','fruit','milk','breakdown'] as const;
 export type WorkKind=typeof WORK_KINDS[number];
@@ -25,13 +26,22 @@ const winterCall=['bw-winter-service','Winter Pasture, at the scale behind the l
 export const recoveryIds:readonly string[]=[...recoverySpots,winterCall].map(([id])=>id);
 const dist=(a:Vec2,b:Vec2)=>Math.hypot(a.x-b.x,a.z-b.z);
 const workCar=(s:GameState)=>s.vehicles.find(v=>v.id===s.county.work?.vehicleId);
+/** The county on-foot reach rule, shared by prompts and transactions: in range and a
+ * clear foot path to a point one metre short of the desk, board or car, on the
+ * player's side, so a fence or wall between them blocks the handoff. */
+export function countyReach(s:GameState,p:Vec2,range:number,w?:WorldDefinition):boolean{
+  const d=dist(s.player,p); if(d>range)return false;
+  if(!w||d<=1)return true;
+  const k=1/d, near={x:p.x+(s.player.x-p.x)*k,z:p.z+(s.player.z-p.z)*k};
+  return clearFootSegment(s.player,near,w,.05);
+}
 const enoughRoom=(v:VehicleState,kind:WorkKind)=>kind==='lift'?resolveVehicleModel(v).seats>=2:
   ['estate','pickup','van','commercial'].includes(resolveVehicleModel(v).category);
 type Step='sign'|'load'|'deliver'|'abandon'|'repair';
 export interface WorkAction { step:Step; kind?:WorkKind; text:string }
 const signText={lift:'Take the Mill Row lift slip · Last Connection',fruit:'Take an apple waybill · Canal Street Market',
   milk:'Sign the milk collection slip · Latchford Cold Stores',breakdown:'Take a roadside call from the motor service'};
-export function countyWorkAction(s:GameState,car:VehicleState|undefined):WorkAction|null {
+export function countyWorkAction(s:GameState,car:VehicleState|undefined,w?:WorldDefinition):WorkAction|null {
   const c=s.county,work=c.work,stopped=car && car.speed<1.5;
   if(work){
     const assigned=workCar(s);
@@ -39,14 +49,14 @@ export function countyWorkAction(s:GameState,car:VehicleState|undefined):WorkAct
       return {step:'deliver',text:work.kind==='lift'?'Let Rosa out for the port coach':work.kind==='breakdown'?'Book the recovered vehicle into the bay':'Unload and stamp the waybill'};
     if(work.phase==='collect'){
       if(work.kind==='breakdown'){
-        if(!car && assigned && dist(s.player,assigned)<3.8)return {step:'load',text:'Fit the spare lead and claim the recovery keys'};
+        if(!car && assigned && countyReach(s,assigned,3.8,w))return {step:'load',text:'Fit the spare lead and claim the recovery keys'};
       } else if(stopped && dist(car,pickup[work.kind])<6.2 && enoughRoom(car,work.kind)){
         return {step:'load',text:work.kind==='lift'?'Pick up Rosa Bell for the coach':work.kind==='fruit'?'Load the orchard cases':'Load the sealed dairy churns'};
       }
     }
-    if(!car && dist(s.player,boards[work.kind])<2.3)return {step:'abandon',text:'Hand back the open slip · cancel this run'};
+    if(!car && countyReach(s,boards[work.kind],2.3,w))return {step:'abandon',text:'Hand back the open slip · cancel this run'};
   }else if(!car && c.east){
-    for(const kind of WORK_KINDS)if((kind==='lift'?c.connection==='waiting':kind==='breakdown'?c.recoveries<10_000:c.freightRuns<10_000) && dist(s.player,boards[kind])<2.5)
+    for(const kind of WORK_KINDS)if((kind==='lift'?c.connection==='waiting':kind==='breakdown'?c.recoveries<10_000:c.freightRuns<10_000) && countyReach(s,boards[kind],2.5,w))
       return {step:'sign',kind,text:signText[kind]};
   }
   if(stopped && car.health>0 && vehicleNeedsRepair(car) && dist(car,W.repair)<4.7 && s.player.cash>=25)

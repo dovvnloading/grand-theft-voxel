@@ -28,6 +28,7 @@ export class LockerView {
   selected: WeaponId = 'kingfisher';
   waypoint?: SupplySite;
   private studio?: WeaponStudio;
+  private previewFailures = 0;
   constructor(private refs: Record<string, HTMLElement>) {}
   inspect(id: WeaponId, state: GameState): void {
     this.selected = id;
@@ -54,13 +55,25 @@ export class LockerView {
     r['locker-route'].textContent = lead.site && lead.site === this.waypoint ? 'Clear supply route' : owned ? 'Route to ammo' : 'Route to pickup';
     (r['locker-equip'] as HTMLButtonElement).disabled = !owned || state.safehouse.stowed.includes(id);
     r['locker-equip'].textContent = state.safehouse.stowed.includes(id) ? 'Stored at Flat 4' : !owned ? released ? 'Awaiting pickup' : 'Access locked' : id === a.equipped ? 'Back to the streets' : 'Equip ' + w.name + '';
-    this.studio ??= new WeaponStudio(r['locker-stage']);
-    this.studio.show(id);
+    // The 3D preview is optional. A failed allocation or a lost context leaves a
+    // static note and every locker control; it is recreated once on a later visit.
+    if (this.previewFailures < 2) {
+      try {
+        if (!this.studio) { delete r['locker-stage'].dataset.unavailable; r['locker-stage'].textContent = ''; }
+        this.studio ??= new WeaponStudio(r['locker-stage'], () => this.previewLost());
+        this.studio.show(id);
+      } catch { this.previewLost(); }
+    }
+  }
+  private previewLost(): void {
+    this.studio?.dispose(); this.studio = undefined; this.previewFailures++;
+    const stage = this.refs['locker-stage'];
+    stage.dataset.unavailable = 'true'; stage.textContent = '3D preview unavailable on this device.';
   }
   rotate(delta: number): void {
     this.studio?.rotate(delta);
   }
   dispose(): void {
-    this.studio?.dispose();
+    this.studio?.dispose(); this.studio = undefined;
   }
 }

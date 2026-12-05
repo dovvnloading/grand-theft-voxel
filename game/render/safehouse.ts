@@ -261,7 +261,7 @@ export class SafehouseInterior {
       poseGaragedVehicle(this.parked,saved.health,saved.damage);
     }
   }
-  draw(renderer: THREE.WebGLRenderer, s: GameState, width:number,height:number,zoom:number) {
+  draw(renderer: THREE.WebGLRenderer, s: GameState, width:number,height:number,zoom:number,pose?:{x:number;z:number;heading:number}) {
     const protagonist = activeProtagonist(s), outfitId = s.wardrobe.equipped[protagonist], look = `${protagonist}/${outfitId}`;
     if (look !== this.actorLook) {
       disposeModel(this.actor); this.actor = createOutfitCharacter(protagonist, outfitId);
@@ -269,7 +269,8 @@ export class SafehouseInterior {
     }
     const p=s.safehouse.inside!; this.flat.visible=p.room==='flat'; this.garage.visible=!this.flat.visible;
     this.updateCar(s.safehouse.garage);
-    this.actor.position.set(p.x,.09,p.z); this.actor.rotation.y=-s.player.heading;
+    const at=pose??{x:p.x,z:p.z,heading:s.player.heading};
+    this.actor.position.set(at.x,.09,at.z); this.actor.rotation.y=-at.heading;
     applyBodyShape(this.actor, bodyShape(s, protagonist));
     poseCharacter(this.actor,s.time*(s.player.sprinting?11:8),s.player.moving?1:0,s.player.sprinting);
     const aspect=Math.max(.25,width/Math.max(1,height));
@@ -277,7 +278,7 @@ export class SafehouseInterior {
     // On narrow displays, follow horizontally so paper, the player and interactions retain a readable scale.
     const span=Math.max(13.05,extent/Math.max(aspect,1.05))*zoom;
     const travel=Math.max(0,(extent-span*aspect)/2);
-    this.focus.set(THREE.MathUtils.clamp(p.x,-travel,travel),.42,-.62);
+    this.focus.set(THREE.MathUtils.clamp(at.x,-travel,travel),.42,-.62);
     frameCamera(this.camera,this.focus,width,height,span,16.5,17.4,1.95);
     this.reflections.update(renderer,p.room,this.reflectionPosition,[this.actor,...(this.parked?[this.parked]:[])]);
     renderer.setRenderTarget(null); renderer.render(this.scene,this.camera);

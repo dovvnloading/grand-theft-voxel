@@ -35,12 +35,19 @@ export function vehicleBounds(car: VehiclePose, padding = 0): ViewBounds {
   return { minX: car.x - x, maxX: car.x + x, minZ: car.z - z, maxZ: car.z + z };
 }
 
+/** The vertical band a vehicle occupies: its altitude (zero on the road) and model height. */
+export function vehicleVerticalSpan(car: VehiclePose): { base: number; height: number } {
+  return { base: car.flight?.altitude ?? 0, height: resolveVehicleModel(car).visual.height };
+}
+/** The one vertical-overlap rule for physics and traffic perception. A margin
+ * above zero keeps planners conservative about a hull that only just clears. */
+export function verticalSpansOverlap(a: { base: number; height: number }, b: { base: number; height: number }, margin = 0): boolean {
+  return a.base <= b.base + b.height + margin && b.base <= a.base + a.height + margin;
+}
+
 export function vehicleContact(a: VehiclePose, b: VehiclePose, padding = 0): VehicleContact | null {
   // Air traffic shares the map with road traffic, but only overlapping heights collide.
-  if (a.flight || b.flight) {
-    const ay = a.flight?.altitude ?? 0, by = b.flight?.altitude ?? 0;
-    if (ay > by + resolveVehicleModel(b).visual.height || by > ay + resolveVehicleModel(a).visual.height) return null;
-  }
+  if ((a.flight || b.flight) && !verticalSpansOverlap(vehicleVerticalSpan(a), vehicleVerticalSpan(b))) return null;
   const first = vehicleRectangle(a), second = vehicleRectangle(b);
   first.width += padding * 2; first.length += padding * 2;
   return rectangleContact(first, second);

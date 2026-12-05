@@ -9,10 +9,10 @@ import { damageCivilian, panicCrowd } from './crowd';
 import { sweptVehiclePedestrianContact } from './pedestrian-impact';
 import { captureHarvesterVictim, harvesterImpact, touchesHarvesterHeader } from './farm-machinery';
 import { applyPlayerDamage, hasCombatStatus } from './combat';
-import { animalBody, animalTargets, clearAnimalContact, emitAnimalDamage } from './animal-targeting';
+import { animalBody, animalTargets, clearAnimalContact, clearBodyContact, emitAnimalDamage } from './animal-targeting';
 import { hearOpponent, partnerPosition, searchWaypoint, seeOpponent, seesOpponent } from './enemy-attention';
 import { hearsAt, streetLineOfSight } from './street-senses';
-import { remember, recognizedOpponent, identifiesMara } from './street-memory';
+import { remember, recognizedOpponent, identifiesLead } from './street-memory';
 import { blocksNightPunch, canCounterPunch } from './night-combat';
 import type { DamageSource, FootState, GameEvent, GameEventType, GameInput, GameState, NpcSnapshot, NpcState, Vec2, VehicleState, WorldDefinition } from './types';
 export type ActorEmit = (type: GameEventType, key: string, extra?: Partial<GameEvent>) => void;
@@ -98,13 +98,15 @@ export function damageNpc(s: GameState, actor: NpcState, amount: number, source:
     return false;
   }
   const counter = actor.role === 'incident-hostile' && source === 'melee' && canCounterPunch(s, actor, dx, dz);
+  const targetWasConscious = actor.mode !== 'downed' && actor.mode !== 'stunned'
+    && actor.stunTimer <= 0 && !hasCombatStatus(s, actor.id, 'stun');
   const damage = Math.min(actor.health, amount), length = Math.hypot(dx, dz) || 1;
   dx /= length; dz /= length;
   actor.health = Math.max(0, actor.health - damage); actor.moving = false;
   // A dispatched officer's identity expires with the patrol car. Only returning people can remember the player.
   if (world && actor.role !== 'worker' && actor.role !== 'incident-local' && !actor.pursuit?.carId &&
     !actor.id.startsWith('incident-crime-') && !actor.id.startsWith('incident-rampage-') && actor.health > 0 &&
-    (instigator === 'player' || instigator === s.player.vehicleId) && identifiesMara(s,actor,world,21)) remember(s,actor.id,'hurt');
+    (instigator === 'player' || instigator === s.player.vehicleId) && identifiesLead(s,actor,world,21)) remember(s,actor.id,'hurt');
   actor.damageCooldown = source === 'vehicle' ? .9 : source === 'firearm' ? .08 : source === 'fire' ? .06 : .2;
   actor.actionTimer = 0; actor.path = []; actor.repathTimer = 0;
   const intensity = Math.max(0, Math.min(1, strength));
@@ -143,7 +145,8 @@ export function damageNpc(s: GameState, actor: NpcState, amount: number, source:
     emit('companion', 'worker_hit', { value: damage, x: actor.x, z: actor.z });
   }
   emit('combat', 'damage_impact', { x: actor.x, z: actor.z, value: damage,
-    impact: { source, targetId: actor.id, targetKind: 'npc', instigatorId:instigator, directionX: dx, directionZ: dz, damage, fatal, strength: intensity } });
+    impact: { source, targetId: actor.id, targetKind: 'npc', instigatorId:instigator, targetWasConscious,
+      directionX: dx, directionZ: dz, damage, fatal, strength: intensity } });
   panicCrowd(s, actor, source === 'firearm' ? 38 : 18, world, 'impact');
   return true;
 }
@@ -187,13 +190,15 @@ export function stepFootActions(s: GameState, input: GameInput, dt: number, worl
   const changingWeapon = input.weaponCycle || input.weaponSlot !== undefined;
   if (!s.player.vehicleId && s.combat.equipped === 'unarmed' && s.arsenal.equipped === 'unarmed' && !changingWeapon && !hasCombatStatus(s, 'player', 'stun') && input.attack && foot.attackCooldown === 0 && foot.dodgeTimer === 0) {
     foot.attackCooldown = .58; foot.attackTimer = .22; s.player.heading = Math.atan2(foot.aimX, -foot.aimZ);
+    foot.strikeX = foot.aimX; foot.strikeZ = foot.aimZ;
     emit('combat', 'player_strike', { x: s.player.x, z: s.player.z });
+    // A strike must reach the body: walls and any solid vehicle between block it, as for animals (#89).
     const target = s.peds.filter(ped => ped.health > 0 && !['safe', 'riding'].includes(ped.mode) && distance(s.player, ped) < 2.45
       && ((ped.x - s.player.x) * foot.aimX + (ped.z - s.player.z) * foot.aimZ) / Math.max(.1, distance(s.player, ped)) > .25
-      && clearFootSegment(s.player, ped, world, 0)).sort((a, b) => distance(s.player, a) - distance(s.player, b))[0];
+      && clearFootSegment(s.player, ped, world, 0) && clearBodyContact(s, world, s.player, ped, 1.05, 1.05)).sort((a, b) => distance(s.player, a) - distance(s.player, b))[0];
     const civilian = s.crowd.filter(ped => ped.health > 0 && distance(s.player, ped) < 2.45
       && ((ped.x - s.player.x) * foot.aimX + (ped.z - s.player.z) * foot.aimZ) / Math.max(.1, distance(s.player, ped)) > .25
-      && clearFootSegment(s.player, ped, world, 0)).sort((a, b) => distance(s.player, a) - distance(s.player, b))[0];
+      && clearFootSegment(s.player, ped, world, 0) && clearBodyContact(s, world, s.player, ped, 1.05, 1.05)).sort((a, b) => distance(s.player, a) - distance(s.player, b))[0];
     const animal = animalTargets(s).filter(candidate => candidate.health > 0 && animalBody(candidate).bottom < 1.8
       && distance(s.player, candidate) < 2.45
       && ((candidate.x - s.player.x) * foot.aimX + (candidate.z - s.player.z) * foot.aimZ) / Math.max(.1, distance(s.player, candidate)) > .25

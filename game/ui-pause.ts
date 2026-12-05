@@ -14,6 +14,7 @@ const commands: [string, Sign, string][] = [
   ['armory', 'case', 'Street locker'],
   ['store-locations', 'hanger', 'Stores & clothing'],
   ['venues', 'door', 'Open doors · Places'],
+  ['nightlife', 'vinyl', 'Tonight in Vesper · Nightlife'],
   ['restaurants', 'dining', 'Restaurants & food'],
   ['lottery', 'ticket', 'Lottery & island holidays'],
   ['radio-menu', 'radio', 'Radio dial'],

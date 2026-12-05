@@ -83,7 +83,8 @@ import { holdupStatus } from './core/holdups';
 import { noScriptStatus } from './core/no-script';
 import { NoScriptUI } from './ui-no-script';
 import { venueById, venueIsLive } from './venues';
-import { venueAccessReason, venueEntryReason, restaurantServiceReason } from './core/venues';
+import { NIGHTLIFE_SPOTS } from './nightlife-events';
+import { venueAccessReason, venueEntryReason, venueNightlifeEnabled, venueNightlifeReason, restaurantServiceReason } from './core/venues';
 import { poolCommand, restaurantCommand } from './core/simulation';
 import { PoolController, type PoolLinks } from './pool-play';
 import type { PoolPresentation } from './pool-types';
@@ -234,11 +235,14 @@ const poolLinks: PoolLinks = {
 let poolView: PoolPresentation | null = null;
 let started = false, disposed = false;
 let accumulator = 0, lastTime = performance.now(), elapsedRender = 0;
+let wasPaused = true, holdResumePose = false;
 let lastEventId = state.eventSerial, pendingInteract = false;
 let pendingYardCall = false, pendingCrewHorn = false;
 let yardHornUntil = 0;
 let pendingEquip: Equipment | undefined;
 let pendingAttack = false, pendingDodge = false, pendingCommand = false;
+/** A digital movement tap from a frame that ran no simulation step, held for the next step. */
+let carriedMove: Pick<GameInput, 'throttle' | 'steer' | 'moveX' | 'moveZ'> | null = null;
 let pendingReload = false, pendingWeaponCycle = false, pendingWeaponSlot: number | undefined;
 /** 0–1: how far the M05 rain front has rolled in. */
 let storyRain = 0;
@@ -321,6 +325,7 @@ let preparationAfterTape = false;
 let heldDeparture:{state:GameState;beat:string}|undefined;
 let radioPriority = 0, frames = 0, fps = 60;
 let frameHandle = 0;
+let graphicsLost = false;
 let confirmNewUntil = 0;
 let lastQuality: Settings['quality'] | null = null;
 let gameplayFrameAt: number | null = null;
@@ -328,6 +333,7 @@ let performanceUiAt = 0;
 let captureConditions = '';
 let captureObserver: ResizeObserver | undefined;
 let clothingBackdropKey = '';
+let backdropState: GameState | null = null;
 // The weapon in hand across both arsenals, and whether the street weapon is mid-reload.
 let heldWeapon = '', streetReloading = false;
 let lastRide: RideBody | undefined;
@@ -651,6 +657,8 @@ function setArsenal(open: boolean): void {
   if (open && (unarmedBeat(state.highWater?.beat) || !started || ui.screen !== 'game' || state.player.vehicleId || state.safehouse.inside || state.venue || state.lottery.vacation.trip || state.recoveryTimer > 0)) return;
   input.clear(); accumulator = 0; pendingInteract = false; pendingAttack = false; pendingDodge = false; pendingCommand = false; pendingEquip = undefined;
   pendingReload = false; pendingWeaponCycle = false; pendingWeaponSlot = undefined;
+  // Every gameplay-only buffer resets across the arsenal, including yard calls, the horn and a held shot.
+  pendingYardCall = pendingCrewHorn = false; carriedMove = null; state.combat.shotBuffer = 0;
   if (open) { arsenal.open(state); performanceCapture.interrupt(); } else arsenal.close();
   input.enabled = ui.screen === 'game' && !open; audio.setPaused(open || ui.screen !== 'game');
   gameplayFrameAt = null;
@@ -699,7 +707,8 @@ function screen(next: Screen): void {
   gameplayFrameAt = null;
   clothingBackdropKey = '';
   if (next !== 'settings' && input.onBinding) { input.onBinding = null; ui.updateSettings(settings); }
-  input.clear(); accumulator = 0; pendingInteract = false; pendingAttack = false; pendingDodge = false; pendingCommand = false; pendingEquip = undefined; ui.setScreen(next); input.enabled = next === 'game';
+  input.clear(); accumulator = 0; pendingInteract = false; pendingAttack = false; pendingDodge = false; pendingCommand = false; pendingEquip = undefined;
+  pendingYardCall = pendingCrewHorn = false; carriedMove = null; state.combat.shotBuffer = 0; ui.setScreen(next); input.enabled = next === 'game';
   input.inVehicle = !!state.player.vehicleId;
   input.continuousCommand = industrialOperating(state) || state.rare.active?.id === 'K03';
   pendingReload = false; pendingWeaponCycle = false; pendingWeaponSlot = undefined;
@@ -1219,11 +1228,15 @@ function handleAction(action: string, value?: string): void {
     startAudio(); audio.store(result.ok ? 'purchase' : 'decline');
     return;
   }
-  if (action === 'venues' || action === 'restaurants') {
+  if (action === 'venues' || action === 'restaurants' || action === 'nightlife') {
     if (!started || state.yard) return;
-    screen('venues'); ui.venues.filter(action === 'restaurants' ? 'food' : 'all'); ui.venues.directory(state); return;
+    screen('venues'); ui.venues.filter(action === 'restaurants' ? 'food' : action === 'nightlife' ? 'tonight' : 'all'); ui.venues.directory(state); return;
   }
   if (action === 'venue-filter') { ui.venues.filter(value); return; }
+  if (action === 'nightlife-route') {
+    if (!started || state.yard || !NIGHTLIFE_SPOTS.some(spot => spot.id === value)) return;
+    screen('map'); ui.atlas.show(state, [], 'nightlife:' + value); return;
+  }
   if (action === 'venue-clear-route') { state.venueWaypoint = null; screen('game'); return; }
   if (action === 'venue-route') {
     const venue = venueById(value);
@@ -2560,7 +2573,7 @@ function handleEvent(event: GameEvent): void {
   if (event.type === 'reward') {
     // Every payment counts its bills; the mission chord follows separately once the scene ends.
     audio.play('cash');
-    ui.notify(`+$${event.value ?? 0}`, 'PAYMENT RECEIVED', 4, 'cash');
+    ui.notify(event.text ?? `+$${event.value ?? 0}`, 'PAYMENT RECEIVED', event.text ? 6 : 4, 'cash');
   }
   if (event.type === 'vehicle') {
     // Two-wheelers have no door: a stand kick and a seat take its place.
@@ -2828,6 +2841,8 @@ let warmEnding: string|undefined;
 function frame(now: number): void {
   if (disposed) return;
   frameHandle = requestAnimationFrame(frame);
+  // One loop keeps running, but nothing simulates or touches the GPU while the context is lost.
+  if (graphicsLost) { lastTime = now; return; }
   if (reviewFramePeriod && now - lastTime < reviewFramePeriod) return;
   const actBeat=state.regional?.beat==='done'?activeAct(state):undefined;
   const actMission=actBeat?ACT_STEPS[actBeat].mission:undefined;
@@ -2903,13 +2918,15 @@ function frame(now: number): void {
       // behind elevated birds and above tiny rodents in the overhead camera.
       for (const animal of state.animals.actors) {
         if (animal.health <= 0 || Math.abs(animal.x - state.player.x) > 110 || Math.abs(animal.z - state.player.z) > 110) continue;
-        const body = ANIMAL_SPECIES[animal.speciesId], y = animal.y + body.height * .55;
-        const point = renderer.project(animal.x, animal.z, y);
+        // Pick the body where it was drawn this frame; culled, over-budget and building-hidden animals are not targets (#109).
+        const body = ANIMAL_SPECIES[animal.speciesId], drawn = renderer.animalPickPoint(animal.id, body.height * .55);
+        if (!drawn) continue;
+        const point = renderer.project(drawn.x, drawn.z, drawn.y);
         if (!point.visible) continue;
-        const edge = renderer.project(animal.x + body.width * .6, animal.z + body.length * .4, y);
+        const edge = renderer.project(drawn.x + body.width * .6, drawn.z + body.length * .4, drawn.y);
         const radius = Math.max(4, Math.min(16, Math.hypot(edge.x - point.x, edge.y - point.y)));
         const distance = Math.hypot(point.x + viewport.left - pointer.x, point.y + viewport.top - pointer.y);
-        if (distance <= radius && distance < closest) { target = animal; closest = distance; }
+        if (distance <= radius && distance < closest && !renderer.buildingCovers(state, drawn)) { target = animal; closest = distance; }
       }
     }
     // Seekers can acquire the visible aircraft, instead of the pavement behind it.
@@ -2930,6 +2947,10 @@ function frame(now: number): void {
   }
   sampled.deliberateAim = input.aimHeld || input.controllerActive && Math.hypot(sampled.aimX ?? 0, sampled.aimZ ?? 0) > .12;
   const paused = ui.screen !== 'game' || arsenal.opened;
+  // The paused frame shows current poses. Until the first step after resuming, keep showing them
+  // instead of replaying the stale previous-to-current segment backwards (#117).
+  if (wasPaused && !paused) holdResumePose = true;
+  wasPaused = paused;
   const gameplayFrameMs = !paused && started && !document.hidden && gameplayFrameAt !== null ? now - gameplayFrameAt : null;
   gameplayFrameAt = !paused && started && !document.hidden ? now : null;
   const current = started ? state : menuState;
@@ -2937,9 +2958,11 @@ function frame(now: number): void {
   let droppedSimulationMs = Math.max(0, rawFrameMs - 100);
   if (!paused || !started) {
     accumulator += dt;
+    // A tap that landed in a frame too short for a step still moves the lead on the next step.
+    const tapped = carriedMove && !sampled.moveX && !sampled.moveZ && !sampled.throttle && !sampled.steer ? carriedMove : null;
     while (accumulator >= FIXED_STEP && steps < 6) {
       renderer.capturePrevious(current);
-      const controls: GameInput = started && !current.venue?.pool ? { ...sampled, interact: pendingInteract, attack: pendingAttack || sampled.attack, dodge: pendingDodge, command: input.continuousCommand ? sampled.command : pendingCommand,
+      const controls: GameInput = started && !current.venue?.pool ? { ...sampled, ...(steps === 0 ? tapped : null), interact: pendingInteract, attack: pendingAttack || sampled.attack, dodge: pendingDodge, command: input.continuousCommand ? sampled.command : pendingCommand,
         equip: pendingEquip, reload: pendingReload, weaponCycle: pendingWeaponCycle, weaponSlot: pendingWeaponSlot,
         yardWork: sampled.yardWork || pendingYardCall, horn: sampled.horn || pendingCrewHorn } : EMPTY_INPUT;
       const closing=current.regional?.finale?.beat;
@@ -2958,6 +2981,9 @@ function frame(now: number): void {
       pendingReload = false; pendingWeaponCycle = false; pendingWeaponSlot = undefined;
     }
     if (steps === 6) { droppedSimulationMs += Math.max(0, accumulator * 1000); accumulator = 0; }
+    if (steps > 0) holdResumePose = false;
+    carriedMove = steps === 0 && (sampled.moveX || sampled.moveZ || sampled.throttle || sampled.steer)
+      ? { throttle: sampled.throttle, steer: sampled.steer, moveX: sampled.moveX, moveZ: sampled.moveZ } : steps === 0 ? carriedMove : null;
   }
   // Key events between frames must see the completed boarding/exit transition.
   // Otherwise an immediate arsenal press can be rejected using the old context.
@@ -3035,6 +3061,7 @@ function frame(now: number): void {
   }
   if(pendingCredits&&!ui.dialogueBusy&&ui.screen==='game'){pendingCredits=false;screen('campaign');}
   const climate = currentClimate(current);
+  ui.venues.setWeather(climate.weather); ui.atlas.setWeather(climate.weather);
   if(started && !paused && current.player.x>612)current.county.sheltering=climateLevel(climate,'rain')>.35 || climateLevel(climate,'snow')>.4;
   const audioPaused = paused || !started || document.hidden;
   const broadcast = started ? nightBroadcast(current) : undefined;
@@ -3081,6 +3108,7 @@ function frame(now: number): void {
   const listener = vehicle ?? current.player;
   const drivingThrottle = (current.yard?.lead === 'kian'||drivingFridayLift(current)) && sampled.yardWork ? 0 : sampled.throttle;
   const driving = vehicle ? vehicleFeedback(vehicle, drivingThrottle, sampled.handbrake) : undefined;
+  ui.drivingFeedback = vehicle && driving ? { id: vehicle.id, sample: driving } : undefined;
   const lift = current.yard?.lift;
   const yardPump = current.yard && lift ? Math.sign(current.yard.forkHeight - current.yard.previousForkHeight)
     / (1 + Math.hypot(lift.x - listener.x, lift.z - listener.z) * .095) : fridayPump(current);
@@ -3103,6 +3131,14 @@ function frame(now: number): void {
   const braking = vehicle && !vehicle.flight && !isWatercraft(vehicle) && vehicle.health > 0
     ? Math.max(sampled.brake, driving?.gear !== 'R' ? -drivingThrottle : 0) : 0;
   audio.update({
+    nightlife: started && !dispatchSilence && !current.yard && !current.safehouse.inside && !current.venue
+      && !current.lottery.vacation.trip && !isFarShore(current.regional?.finale) && !december
+      && !insideActRoom(listener) && venueNightlifeEnabled(current)
+      ? { time: current.time, weather: climate.weather, music: settings.music,
+        closedVenues: NIGHTLIFE_SPOTS.flatMap(spot => {
+          const venue = venueById(spot.venueId);
+          return venue && venueNightlifeReason(current, venue) ? [venue.id] : [];
+        }) } : undefined,
     broadcast,
     streetDamage: started && !current.yard ? current.streetDamage : undefined,
     rail: started && !current.yard && !current.safehouse.inside && !current.venue && !current.lottery.vacation.trip
@@ -3130,6 +3166,7 @@ function frame(now: number): void {
     indoors: !!current.safehouse.inside || !!current.venue || !!current.lottery.vacation.trip || insideActRoom(listener),
     vacation: !!current.lottery.vacation.trip,
     venue: current.venue && venueById(current.venue.venueId) ? {
+      time: venueNightlifeEnabled(current) && !venueNightlifeReason(current, venueById(current.venue.venueId)!) ? current.time : undefined,
       venue: venueById(current.venue.venueId)!, listener: current.venue,
       live: venueIsLive(venueById(current.venue.venueId)!, current.time), music: settings.music,
       listening: current.venue.activity === 'listen', speaking: ui.dialogueBusy,
@@ -3159,7 +3196,9 @@ function frame(now: number): void {
   renderer.holdYardVisitor = ui.yardVisitorSpeaking;
   // The fitting mirror and vehicle studio render separately; retain the paused city behind them.
   // Include the backing size because a canvas resize clears its previous image.
-  const freezeClothingBackdrop = started && (ui.screen === 'clothing' || ui.screen === 'workshop');
+  // Behind any menu the world is frozen (dt 0), so the backdrop renders once per change, not every frame (#98).
+  // The arsenal overlay stays live: it poses the held weapon on the player.
+  const freezeClothingBackdrop = started && (ui.screen === 'clothing' || ui.screen === 'workshop' || paused && ui.screen !== 'game');
   if (!started) poolView = null;
   else if (!paused) {
     const pointer = input.aimPointer;
@@ -3167,10 +3206,11 @@ function frame(now: number): void {
   }
   renderer.setPoolView(poolView);
   const backdropKey = freezeClothingBackdrop
-    ? `${ui.viewport.clientWidth}/${ui.viewport.clientHeight}/${renderer.canvas.width}/${renderer.canvas.height}/${window.devicePixelRatio || 1}`
+    ? `${ui.screen}/${ui.viewport.clientWidth}/${ui.viewport.clientHeight}/${renderer.canvas.width}/${renderer.canvas.height}/${window.devicePixelRatio || 1}`
     : '';
-  if (!freezeClothingBackdrop || clothingBackdropKey !== backdropKey) {
-    renderer.render(current, sampled, dt, paused && started ? 1 : accumulator / FIXED_STEP, !started, paused && started, climate);
+  if (!freezeClothingBackdrop || clothingBackdropKey !== backdropKey || backdropState !== current) {
+    backdropState = current;
+    renderer.render(current, sampled, dt, paused && started || holdResumePose ? 1 : accumulator / FIXED_STEP, !started, paused && started, climate);
     clothingBackdropKey = freezeClothingBackdrop ? backdropKey : '';
   }
   ui.update(state, arsenal.opened ? 0 : dt, (x, z, y) => renderer.project(x, z, y), input.controllerActive, climate, broadcast,
@@ -3198,8 +3238,16 @@ function initializeGame(): void {
     renderer = new GameRenderer(ui.viewport); applySettings(settings);
     input.attachPointer(renderer.canvas);
     captureObserver = new ResizeObserver(() => { clothingBackdropKey = ''; validateCaptureConditions(); }); captureObserver.observe(ui.viewport);
-    renderer.canvas.addEventListener('webglcontextlost', event => { event.preventDefault(); screen('pause'); ui.fail('The graphics context was interrupted. Reload to resume from your latest checkpoint.'); });
-    renderer.canvas.addEventListener('webglcontextrestored', () => { clothingBackdropKey = ''; }, { signal: lifecycle.signal });
+    // Graphics states: ready, lost (no GPU work; the game is paused behind an error
+    // screen that still offers reload) and restored (three.js re-uploads resources;
+    // the error clears to the pause menu so the player resumes in place).
+    renderer.canvas.addEventListener('webglcontextlost', event => {
+      event.preventDefault(); graphicsLost = true; screen('pause');
+      ui.fail('The graphics context was interrupted. Waiting for the browser to restore it. If it does not return, reload to resume from your latest checkpoint.');
+    }, { signal: lifecycle.signal });
+    renderer.canvas.addEventListener('webglcontextrestored', () => {
+      graphicsLost = false; clothingBackdropKey = ''; renderer.graphicsRestored(); ui.recover();
+    }, { signal: lifecycle.signal });
     const updateAudioFocus = () => {
       const focused = !document.hidden && document.hasFocus();
       if (focused) clothingBackdropKey = '';

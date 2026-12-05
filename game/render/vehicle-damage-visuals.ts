@@ -47,13 +47,17 @@ export function poseWheelDamage(visual: WheelDamageVisuals, damage: VisibleVehic
   let dirty = false, front = 0, rear = 0, left = 0, right = 0, nf = 0, nr = 0, nl = 0, nright = 0, total = 0;
   let frontZ = 0, rearZ = 0, halfTrack = 0, count = 0;
   for (const wheel of visual.wheels) {
+    const detached = !!damage?.exploded && wheel.vertices.length > 0;
+    // Road wheels are separate blast fragments. Hiding the real joint prevents a
+    // second intact wheel remaining on the burned chassis; repair restores it.
+    wheel.bone.scale.setScalar(detached ? 0 : 1);
     const condition = damage?.wheels?.find(item => item.id === wheel.id);
     const pressure = clamp(condition?.pressure ?? 1, 0, 1), rubber = clamp(condition?.rubber ?? 1, 0, 1);
     const rim = clamp(condition?.rim ?? 1, 0, 1), suspension = clamp(condition?.suspension ?? 1, 0, 1);
     const tread = clamp(condition?.tread ?? 1, 0, 1), blown = condition?.blown === true;
     const damaged = pressure < .995 || rubber < .995 || rim < .995 || suspension < .995 || tread < .98 || !!damage?.exploded;
     const rollingScale = Math.max(.56, 1 - (1 - pressure) * .28 - (1 - rubber) * .16);
-    wheel.drop = wheel.vertices.length ? wheel.radius * (1 - rollingScale) : 0;
+    wheel.drop = wheel.vertices.length ? wheel.radius * (detached ? .64 : 1 - rollingScale) : 0;
     const axleDrop = wheel.drop + (1 - suspension) * Math.min(.12, wheel.radius * .22);
     const sign = Math.sign(wheel.origin.x);
     if (wheel.vertices.length) {

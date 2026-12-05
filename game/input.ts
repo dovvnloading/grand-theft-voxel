@@ -43,6 +43,7 @@ export class InputController {
   private touchLiftHeld = false;
   /** A/B used to close a menu must be released before they command collective. */
   private padCollectiveReleased = true;
+  private padGated = false;
   driveBy = false;
   /** Held while driving; read by the audio layer, not the simulation. */
   horn = false;
@@ -250,10 +251,13 @@ export class InputController {
   sample(): GameInput {
     const wasEnabled = this.enabled;
     const k = (action: BindingAction) => this.keys.has(this.bindings[action]);
-    const up = k('accelerate') || this.keys.has('ArrowUp');
-    const down = k('reverse') || this.keys.has('ArrowDown');
-    const left = k('left') || this.keys.has('ArrowLeft');
-    const right = k('right') || this.keys.has('ArrowRight');
+    // A digital tap that starts and ends between two samples still counts for the sampled frame;
+    // the frame then holds it for at least one simulation step.
+    const dir = (action: BindingAction, arrow: string) => k(action) || this.pressed.has(this.bindings[action]) || this.keys.has(arrow) || this.pressed.has(arrow);
+    const up = dir('accelerate', 'ArrowUp');
+    const down = dir('reverse', 'ArrowDown');
+    const left = dir('left', 'ArrowLeft');
+    const right = dir('right', 'ArrowRight');
     let throttle = Number(up) - Number(down);
     let steer = Number(right) - Number(left);
     let handbrake = this.inHelicopter ? k('sprint') : k('handbrake');
@@ -301,11 +305,16 @@ export class InputController {
       const lt = pad.buttons[6]?.value ?? 0;
       const buttons = pad.buttons.map(b => b.pressed);
       if (!buttons[0] && !buttons[1]) this.padCollectiveReleased = true;
+      // After a menu or any input reset, a controller's held buttons, triggers and sticks are ignored
+      // until it returns to neutral, so a held menu press cannot attack, sprint or move the lead.
+      const padNeutral = !buttons.some(Boolean) && rt < .1 && lt < .1 && !ax && !ay && !rx && !ry;
+      if (!wasEnabled || !this.enabled) this.padGated = true;
+      else if (padNeutral) this.padGated = false;
       const pointerCombat = !this.inVehicle || this.driveBy;
       if (up || down || left || right || pointerCombat && (mouseAttacking || this.aimHeld)
         || this.inHelicopter && (k('handbrake') || k('sneak') || k('sprint') || this.touchLiftHeld)) this.controllerActive = false;
       else if (Math.abs(ax) + Math.abs(ay) + Math.abs(rx) + Math.abs(ry) + rt + lt > .05 || buttons.some(Boolean)) this.controllerActive = true;
-      if (this.controllerActive) {
+      if (this.controllerActive && !this.padGated) {
         steer = ax;
         throttle = rt - lt;
         moveX = ax;
@@ -319,9 +328,11 @@ export class InputController {
         if (this.trafficStopControls) command ||= !!buttons[2] && !this.lastButtons[2];
         if (this.yardControls) yardWork ||= !!buttons[1];
         if (!this.inVehicle) {
-          attack = rt > .35;
+          // Digital actions from every device combine: an idle or drifting controller never
+          // cancels a keyboard, mouse or touch attack or sneak.
+          attack ||= rt > .35;
           dodge ||= !!buttons[1] && !this.lastButtons[1];
-          sneak = lt > .35;
+          sneak ||= lt > .35;
           command ||= !!buttons[2] && (this.continuousCommand || !this.lastButtons[2]);
           holdup ||= !!buttons[2];
           incidentCommandHeld ||= !!buttons[2];
@@ -395,6 +406,7 @@ export class InputController {
     this.touchLift = 0;
     this.touchLiftHeld = false;
     this.padCollectiveReleased = false;
+    this.padGated = true;
     this.holdupHeld = false; this.holdupGesture = false;
     this.holdupButtonKeys.clear();
     this.noScriptButtonKeys.clear();

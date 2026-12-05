@@ -163,7 +163,9 @@ class Deck {
   private token = 0;
   private attempting = false;
   private blocked = false;
-  private failed = new Set<string>();
+  // A clip that failed: Infinity for a permanent fault (unsupported or
+  // undecodable source), otherwise the time a transient fault may retry.
+  private failed = new Map<string, number>();
 
   constructor(private engine: AudioEngine,private layer:'music'|'announcer') {}
 
@@ -176,7 +178,7 @@ class Deck {
   }
 
   update(clip: RadioClip | undefined, offset: number, volume: number, base?: URL): boolean {
-    if (!base || !clip || !volume || this.failed.has(clip.id) || this.blocked || !this.prepare()) {
+    if (!base || !clip || !volume || this.unavailable(clip.id) || this.blocked || !this.prepare()) {
       this.pause();
       return false;
     }
@@ -188,8 +190,7 @@ class Deck {
       element.src = new URL(`${encodeURIComponent(clip.id)}.mp3`, base).href;
     }
     if (!change && element.error) {
-      this.failed.add(clip.id);
-      this.pause();
+      this.fail(clip.id, element.error.code === MediaError.MEDIA_ERR_NETWORK);
       return false;
     }
     if (element.readyState >= 1 && (change || Math.abs(element.currentTime - offset) > 1.35)) {
@@ -201,7 +202,7 @@ class Deck {
       void element.play().catch(error => {
         if (this.token !== token) return;
         if (error?.name === 'NotAllowedError') this.blocked = true;
-        else if (error?.name !== 'AbortError') this.failed.add(clip.id);
+        else if (error?.name !== 'AbortError') this.fail(clip.id, error?.name !== 'NotSupportedError');
       }).finally(() => { if (this.token === token) this.attempting = false; });
     }
     const playing = !element.paused && element.readyState >= 2;
@@ -217,7 +218,26 @@ class Deck {
     this.element.pause();
   }
 
-  wake(): void { this.blocked = false; }
+  unavailable(id: string): boolean {
+    const until = this.failed.get(id);
+    if (until === undefined) return false;
+    if (until > performance.now()) return true;
+    this.failed.delete(id);
+    return false;
+  }
+
+  /** An explicit play, retune or new shift retries autoplay and transient faults. */
+  wake(): void {
+    this.blocked = false;
+    for (const [id, until] of this.failed) if (until !== Infinity) this.failed.delete(id);
+  }
+
+  private fail(id: string, transient: boolean): void {
+    this.failed.set(id, transient ? performance.now() + 30_000 : Infinity);
+    this.pause();
+    // Forget the source so a retry reloads it instead of replaying the failed element.
+    this.key = '';
+  }
 
   dispose(): void {
     this.pause();
@@ -231,7 +251,9 @@ export class CarRadio {
   private breaks: Deck;
   private schedule = new RadioSchedule();
   private library?: { base: URL; assets: RadioLibrary };
-  private requested = false;
+  private loading = false;
+  private libraryRetryAt = 0;
+  private libraryBackoff = 5_000;
   private stopped = false;
 
   constructor(private engine: AudioEngine) {
@@ -243,9 +265,20 @@ export class CarRadio {
   wake(): void {
     this.tracks.wake();
     this.breaks.wake();
-    if (this.requested) return;
-    this.requested = true;
-    void this.loadLibrary();
+    this.requestLibrary(true);
+  }
+
+  /** Loads once; a failed load retries with bounded backoff, or at once on an explicit wake. */
+  private requestLibrary(explicit: boolean): void {
+    if (this.library || this.loading || this.stopped) return;
+    if (!explicit && performance.now() < this.libraryRetryAt) return;
+    this.loading = true;
+    void this.loadLibrary().finally(() => {
+      this.loading = false;
+      if (this.library) return;
+      this.libraryRetryAt = performance.now() + this.libraryBackoff;
+      this.libraryBackoff = Math.min(120_000, this.libraryBackoff * 2);
+    });
   }
 
   private async loadLibrary(): Promise<void> {
@@ -275,10 +308,13 @@ export class CarRadio {
 
   newShift(alternate = Math.random() < .5 ? 1 : 2): void {
     this.pause();
+    this.tracks.wake();
+    this.breaks.wake();
     this.schedule = new RadioSchedule(alternate);
   }
 
   update(frame: RadioFrame): RadioStatus {
+    if (frame.enabled && this.libraryRetryAt) this.requestLibrary(false);
     const program = this.schedule.update(frame, this.library?.assets ?? {});
     const recorded = this.tracks.update(program.track, program.track?.offset ?? 0, program.level, this.library?.base);
     const announced=this.breaks.update(program.secondary, program.offset, program.secondaryLevel, this.library?.base);
@@ -287,7 +323,8 @@ export class CarRadio {
       station: frame.station,
       musicAudible: !frame.score && program.level > .015 && !program.track?.spoken && !program.secondary && !program.caption,
       speechLevel: frame.priority || frame.score ? 0 : announced && program.caption ? program.secondaryLevel : recorded && program.track?.spoken ? program.level : 0,
-      nowPlaying: !frame.enabled ? 'Radio off' : program.label ?? (program.caption ? 'On the mic' : program.track?.title ?? 'Instrumental feed'),
+      nowPlaying: !frame.enabled ? 'Radio off' : program.label ?? (program.caption ? 'On the mic'
+        : program.track && !this.tracks.unavailable(program.track.id) ? program.track.title : 'Instrumental feed'),
       caption: program.caption,
       spot: program.spot,
     };

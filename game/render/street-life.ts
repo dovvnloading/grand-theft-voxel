@@ -58,6 +58,11 @@ export function createStreetLife(scene: THREE.Scene) {
     const beat = Math.sin(time * 1.8 + ped.phase), gesture = (.5 + .5 * beat) ** 3;
     const seated = ped.seated, sit = seated > .5, perform = activity === 'play';
     const pose = !panic && !fallen ? ped.streetPose ?? (ped.engaged ? ped.encounter?.pose : undefined) : undefined;
+    const dancing = activity === 'dance' && !panic && !fallen && !sit && !ped.moving && !ped.engaged && !pose;
+    // A dancer keeps both feet near their actual collision body. Different phases
+    // and arm styles make a gathering feel social rather than a synchronized loop.
+    const danceTime = reducedMotion ? ped.phase : time * 2.6 + ped.phase;
+    const danceBeat = Math.sin(danceTime), danceStep = Math.sin(danceTime * .5);
     const keepsake = !fallen && !panic && ped.glance?.keepsake;
     const social = !fallen && !panic && !ped.engaged
       ? ped.streetPose ?? (ped.glance ? (ped.glance.wave ? 'beckon' : 'listen') : ped.activity?.pose) : undefined;
@@ -65,7 +70,7 @@ export function createStreetLife(scene: THREE.Scene) {
     const kneel = social === 'kneel', work = social === 'work';
     const handsBusy = calling || (pose && pose !== 'watch') || brace || kneel || work || social === 'beckon';
     const freeHand = outfit.carry !== 'parcel' && outfit.carry !== 'paper' && outfit.carry !== 'guitar';
-    const open = !panic && !fallen && !ped.engaged && !sit && !handsBusy && social !== 'read' && freeHand && ped.features < 3
+    const open = !panic && !fallen && !ped.engaged && !sit && !dancing && !handsBusy && social !== 'read' && freeHand && ped.features < 3
       && (!ped.post || activity === 'queue' || activity === 'pay' || activity === 'listen');
     const canopy = open ? THREE.MathUtils.smoothstep(rain, .09 + ped.phase * .045, .48 + ped.phase * .018) : 0;
     const turn = Math.floor(time / 2.8) % (ped.post?.groupSize ?? 1);
@@ -73,9 +78,9 @@ export function createStreetLife(scene: THREE.Scene) {
     const pluck = Math.cos(2 * Math.PI * buskerPulse(time));
     const fall = fallen ? THREE.MathUtils.smoothstep(ped.downTime, 0, .18) : 0;
     const heading = angleLerp(ped.previous.heading, ped.heading, alpha);
-    const sway = perform ? pluck * .026 : (activity === 'listen' || social === 'listen') ? beat * .045 : talking ? gesture * .048 : 0;
+    const sway = dancing ? danceBeat * .07 : perform ? pluck * .026 : (activity === 'listen' || social === 'listen') ? beat * .045 : talking ? gesture * .048 : 0;
     const seatOffset = seated * .99, seatHeading = ped.post?.heading ?? heading;
-    root.position.set(x - seatOffset * Math.sin(seatHeading), .095 + fall * .28, z + seatOffset * Math.cos(seatHeading));
+    root.position.set(x - seatOffset * Math.sin(seatHeading), .095 + fall * .28 + (dancing ? Math.abs(danceBeat) * .035 : 0), z + seatOffset * Math.cos(seatHeading));
     root.rotation.set(-fall * 1.53 - (kneel ? .19 : work ? .12 + beat * .045 : panic ? .12 : 0), -heading, fallen ? Math.sin(ped.phase) * fall * .12 : sway, 'YXZ');
     root.scale.set(ped.build, ped.stature, .94 + ped.build * .06);
     if (intake) {
@@ -93,8 +98,9 @@ export function createStreetLife(scene: THREE.Scene) {
     for (const side of [-1, 1]) {
       const dx = side * (.17 + fall * .065);
       const bend = kneel ? (side < 0 ? 1.5 : .42) : brace ? .88 : 0;
-      const hip = THREE.MathUtils.lerp(stride * side - fall * .09 + bend, 1.38, seated);
-      const shin = THREE.MathUtils.lerp((kneel ? (side < 0 ? -.3 : -1.42) : -bend) + Math.min(0, side * stride) * 1.32 + Math.max(0, side * stride) * .55, .06, seated);
+      const hip = THREE.MathUtils.lerp(stride * side - fall * .09 + bend + (dancing ? danceStep * side * .21 : 0), 1.38, seated);
+      const shin = THREE.MathUtils.lerp((kneel ? (side < 0 ? -.3 : -1.42) : -bend) + Math.min(0, side * stride) * 1.32 + Math.max(0, side * stride) * .55
+        + (dancing ? -danceStep * side * .18 : 0), .06, seated);
       const kneeY = waist - Math.cos(hip) * .37, kneeZ = -Math.sin(hip) * .37;
       part(dx, (waist + kneeY) / 2, kneeZ / 2, .245, .41, .29, ped.pants, hip);
       const bootY = kneeY - Math.cos(shin) * .37, bootZ = kneeZ - Math.sin(shin) * .37;
@@ -122,6 +128,12 @@ export function createStreetLife(scene: THREE.Scene) {
       else if (canopy > 0 && side < 0) { shoulder = .34; elbow = 2.36; }
       else if (perform) { shoulder = side > 0 ? .51 + pluck * .18 : .77; elbow = 1.20 + side * pluck * .12; }
       else if (holding) { shoulder = .39; elbow = 1.29; }
+      else if (dancing) {
+        const raised = ped.features % 2 === 0;
+        shoulder = (raised ? 1.35 : .55) + Math.sin(danceTime * .5 + side) * .33;
+        elbow = (raised ? 2.1 : 1.27) + danceBeat * side * .24;
+        if (side > 0 && outfit.carry === 'cup') { shoulder = .47; elbow = 1.49 + danceStep * .10; }
+      }
       else if (talking && side > 0) { shoulder = .12 + gesture * .71; elbow = .35 + gesture * 1.1; }
       else if ((activity === 'pay' || activity === 'sell' || activity === 'serve') && side < 0) {
         shoulder = .18 + gesture * .82; elbow = .39 + gesture * .98;

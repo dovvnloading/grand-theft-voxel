@@ -8,6 +8,7 @@ import { POOL_REGULAR_IDS, type PoolBall, type PoolContact, type PoolImpact, typ
 import { poolServiceReason, venueCanStand, type VenueHooks } from './venues';
 import { venueById } from '../venues';
 import type { GameState } from './types';
+import { cashRoom } from './cash';
 
 /** A shot that somehow never settles is stopped where it lies. */
 const MAX_SHOT_SECONDS = 40;
@@ -172,6 +173,7 @@ function finishRack(s: GameState, match: PoolMatch, winner: PoolSide, reason: st
   if (regular) {
     // The stake was in hand at the break; never take more than the visitor still holds.
     amount = won ? match.stake : Math.min(match.stake, Math.max(0, Math.floor(s.player.cash)));
+    if (won) amount = Math.min(amount, cashRoom(s));
     const net = won ? amount : -amount;
     s.player.cash += net;
     recordRack(s.nightlife, regular.id, won, net);

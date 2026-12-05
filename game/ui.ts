@@ -15,6 +15,7 @@ import { ACT_V_TITLES, insideActRoom } from './regions/act-v';
 import { clinicDeliveryRoute, rateCollisionWorld } from './core/retaliation-rate';
 import { openMenuPage } from './ui-menu-print';
 import { ANIMAL_SPECIES } from './core/animal-catalog';
+import { animalWarningPhase } from './core/animals';
 import { drawYardMap, updateYardControls } from './ui-yard';
 import { sign, setSign, type Sign, interfaceArt, signArtEpoch } from './ui-art';
 import { vehicleFeedback } from './vehicle-feedback';
@@ -140,6 +141,8 @@ export class GameUI {
   readonly pool: PoolUI;
   readonly lottery: LotteryUI;
   storeWaypoint?: WeaponStore | ClothingStore;
+  /** This frame's driving feedback from main, resolved from the same throttle and brake as the engine sound (#91). */
+  drivingFeedback?: { id: string; sample: ReturnType<typeof vehicleFeedback> };
   private helipadWaypoint?: Helipad;
   private rare: RareUI;
   private racing: RacingUI;
@@ -335,6 +338,13 @@ export class GameUI {
     if (this.screen === 'title') this.refs['title-screen'].inert = false;
     this.refs.loading.classList.add('loaded');
     setTimeout(() => this.refs.loading.hidden = true, 500);
+  }
+  /** Leave the error screen after a recoverable fault, keeping whichever menu is open. */
+  recover(): void {
+    if (this.refs['error-screen'].hidden) return;
+    this.refs['error-screen'].hidden = true;
+    for (const id of ['hud', 'title-screen', 'modal-backdrop']) this.refs[id].inert = false;
+    requestAnimationFrame(() => this.menuControls()[0]?.focus());
   }
   fail(message: string): void {
     this.refs.loading.hidden = true;
@@ -985,12 +995,26 @@ export class GameUI {
       this.refs['objective-count'].textContent = { ready: 'AIRCRAFT READY', occupied: 'IN USE', away: 'AWAY FROM PAD', unavailable: 'UNAVAILABLE' }[status];
       this.refs['objective-count'].classList.remove('urgent', 'stroke-ready');
     }
+    // A store or supply route that is the guided goal describes that stop, not the paused mission (#92).
+    const routeStop = atlasPlan || workshopWaypoint || classifiedsWaypoint ? undefined
+      : storeWaypoint ? { kind: clothingStore(storeWaypoint.id) ? 'CLOTHING STORE' : 'BRASS & IRON', name: storeWaypoint.name,
+        detail: `Walk in and press ${interactionKey} to browse.` }
+      : waypoint ? { kind: 'SUPPLY RUN', name: waypoint.place, detail: `Walk in and press ${interactionKey} to pick up supplies.` } : undefined;
+    if (routeStop && !helipadWaypoint) {
+      const paused = objective.title && navigationTarget !== objective.target ? ` Clear the route to resume: ${objective.title}.` : '';
+      this.refs['objective-id'].textContent = 'ROUTE · ' + routeStop.kind;
+      this.refs['objective-title'].textContent = routeStop.name;
+      this.refs['objective-detail'].textContent = routeStop.detail + paused;
+      this.refs['objective-count'].textContent = 'ON ROUTE';
+      this.refs['objective-count'].classList.remove('urgent', 'stroke-ready');
+    }
     if (this.screen === 'businesses') this.businesses.render(state);
-    this.refs['mission-progress'].style.width = `${helipadWaypoint ? 0 : objective.progress * 100}%`;
+    this.refs['mission-progress'].style.width = `${helipadWaypoint || routeStop ? 0 : objective.progress * 100}%`;
     const speed = Math.round(Math.abs(vehicle?.speed ?? 0) * (marine ? 1.94384449 : 3.6));
     this.refs['speed-unit'].textContent = marine ? 'KNOTS' : 'KM/H';
     this.refs.speed.textContent = String(speed).padStart(2, '0');
-    const driving = vehicle ? vehicleFeedback(vehicle) : undefined;
+    const shared = this.drivingFeedback;
+    const driving = vehicle ? shared?.id === vehicle.id ? shared.sample : vehicleFeedback(vehicle) : undefined;
     this.refs.gear.textContent = flight ? flight.grounded ? 'PAD' : 'AIR' : driving?.gear ?? '—';
     this.refs['engine-rpm'].textContent = driving?.running ? `${(Math.round(driving.rpm / 100) / 10).toFixed(1)} × 1000 RPM` : 'ENGINE OFF';
     this.refs['engine-revs'].style.width = `${(driving?.revs ?? 0) * 100}%`;
@@ -1049,11 +1073,12 @@ export class GameUI {
       this.refs['flight-instruments'].dataset.tone = tone;
     }
     const animalThreat = !holiday && !vehicle && !inside && !venue && !state.yard ? state.animals.actors
-      .filter(animal => animal.health > 0 && ['threat', 'threaten', 'stalk', 'chase', 'windup', 'attack'].includes(animal.mode)
-        && Math.hypot(animal.x - position.x, animal.z - position.z) < 24)
-      .sort((a, b) => Number(b.mode === 'windup' || b.mode === 'attack') - Number(a.mode === 'windup' || a.mode === 'attack')
+      .filter(animal => animalWarningPhase(animal) && Math.hypot(animal.x - position.x, animal.z - position.z) < 24)
+      .sort((a, b) => Number(animalWarningPhase(b) === 'strike') - Number(animalWarningPhase(a) === 'strike')
         || Math.hypot(a.x - position.x, a.z - position.z) - Math.hypot(b.x - position.x, b.z - position.z))[0] : undefined;
-    const animalWarning = animalThreat ? `${animalThreat.rabid ? 'RABID ' : ''}${ANIMAL_SPECIES[animalThreat.speciesId].name.toUpperCase()} · ${animalThreat.mode === 'windup' ? 'DODGE NOW' : 'KEEP YOUR DISTANCE'}` : '';
+    const animalPhase = animalThreat && animalWarningPhase(animalThreat);
+    const animalWarning = animalThreat ? `${animalThreat.rabid ? 'RABID ' : ''}${ANIMAL_SPECIES[animalThreat.speciesId].name.toUpperCase()} · ${
+      animalPhase === 'strike' ? 'DODGE NOW' : animalPhase === 'warning' ? 'WARNING · BACK AWAY' : 'KEEP YOUR DISTANCE'}` : '';
     const injuryWarning = state.animalInjury.bleedRemaining > 0 ? 'BLEEDING · USE A MEDKIT'
       : state.animalInjury.limpRemaining > 0 ? 'LEG INJURY · MOVEMENT SLOWED' : '';
     const drivingSurface = region ? regionalDrivingSurface(region, position) : crossing ? 'paved' : ruralBank ? countySurface(position) : 'paved';

@@ -112,6 +112,10 @@ export function protagonistSwitchReason(s: GameState): string | null {
       return 'Finish the current reaction before switching characters.';
     return null;
   }
+  // Burn and stun belong to the lead who took them (#67). The handoff waits until they wear off,
+  // so the incoming lead never inherits them and a waiting lead never carries a running status.
+  if (hasCombatStatus(s, 'player', 'stun') || hasCombatStatus(s, 'player', 'burn'))
+    return 'Let the burn or stun wear off before switching characters.';
   const vessel = s.vehicles.find(car => car.id === s.player.vehicleId);
   if (vessel?.marine && !vessel.marine.moored) return 'Moor the vessel and step ashore before switching characters.';
   const flight = s.vehicles.find(car => car.id === s.player.vehicleId)?.flight;

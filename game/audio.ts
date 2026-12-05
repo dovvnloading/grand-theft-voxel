@@ -33,6 +33,7 @@ import { arsenalWeaponMechanism, weaponMechanism } from './render/weapon-present
 import { reloadMilestones } from './weapon-feedback';
 import type { WeaponLock } from './core/weapon-targeting';
 import type { VehicleConditionFeedback } from './vehicle-feedback';
+import type { Weather } from './climate';
 
 /**
  * Web Audio mixing and procedural sound for LOW WATER. Continuous voices are
@@ -77,6 +78,8 @@ const WEAPON_SOUND = {
 } as const;
 
 export interface AudioFrame {
+  /** Outdoor nightlife follows the saved city clock and the resolved weather setting. */
+  nightlife?: { time: number; weather?: Weather; music: number; closedVenues?: readonly string[] };
   /** Persistent street damage drives water pressure; only fresh events make impact sounds. */
   streetDamage?: StreetDamageState;
   rail?: RailTransitState;
@@ -589,7 +592,8 @@ export class AudioEngine {
       this.nextMarineHorn = now + .9;
     }
     city?.update({
-      listener: listener!, inVehicle: frame.inVehicle, vehicleKind: frame.vehicleKind, vehicleBody: frame.vehicleBody, vehicleHealth: frame.vehicleHealth ?? 100,
+      nightlife: frame.nightlife,
+      listener: listener!, listenerAltitude: frame.listenerAltitude ?? 0, inVehicle: frame.inVehicle, vehicleKind: frame.vehicleKind, vehicleBody: frame.vehicleBody, vehicleHealth: frame.vehicleHealth ?? 100,
       engineRevs: frame.engineRevs, engineRunning: roadVehicle && frame.engineRunning, tireSlip: roadVehicle ? frame.tireSlip : 0, engineFamily: frame.engineFamily, driving: roadVehicle ? frame.driving : undefined, emergency: frame.emergency,
       sidewalkDensity: frame.sidewalkDensity, vehicleFire: frame.vehicleFire,
       speed: roadVehicle ? speed : 0, throttle: roadVehicle ? throttle : 0, handbrake: roadVehicle && frame.handbrake, braking: roadVehicle ? frame.braking : 0, puddle: roadVehicle ? frame.puddle : 0, horn: roadVehicle && frame.horn, rain: frame.rain ?? .62, wind: frame.wind ?? .46, wet: frame.wet ?? .9, snowCover: frame.snowCover,

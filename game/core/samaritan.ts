@@ -5,7 +5,7 @@ import { findStreetRoute } from '../navigation';
 import { encounterCast } from './street-encounters';
 import { CLUBGOER, DOORMAN } from './palace-witness';
 import { streetLineOfSight } from './street-senses';
-import { face, gap, identifiesMara, remember, rescued, residentName, shyAway, stepToward, streetNotice, streetRoll, type StreetEmit } from './street-memory';
+import { face, gap, identifiesLead, remember, rescued, residentName, shyAway, stepToward, streetNotice, streetRoll, type StreetEmit } from './street-memory';
 import type { CrowdPedestrian } from './crowd';
 import type { GameState, Vec2, VehicleState, ViewBounds, WorldDefinition } from './types';
 
@@ -146,19 +146,25 @@ function interrupted(s: GameState, w: WorldDefinition, emit: StreetEmit) {
   const scene = s.street.scene!;
   scene.drop = point(scene.offender); scene.phase = 'dropped'; scene.until = s.time+36;
   if (scene.offender.health > 0 && scene.offender.mode !== 'downed') shyAway(scene.offender, s.player);
-  if (scene.offender.health > 0 && identifiesMara(s,scene.offender,w,12)) remember(s,scene.offender.id,'foiled',scene.offender.generation);
+  if (scene.offender.health > 0 && identifiesLead(s,scene.offender,w,12)) remember(s,scene.offender.id,'foiled',scene.offender.generation);
   streetNotice(emit,'neighbor_drop',scene.victim, 'The ' + item(scene) + ' fell on the pavement.');
 }
 /** Only intervening against the identified assailant opens a rescue. Striking the owner breaks it. */
-export function samaritanHit(s: GameState, id: string, byPlayer: boolean, w: WorldDefinition, emit: StreetEmit) {
+/** How a hit relates to a street scene (#87). Only a valid rescue is exempt from ordinary witness reporting. */
+export type SamaritanDisposition = 'rescue' | 'assault' | 'none';
+export function samaritanHit(s: GameState, id: string, byPlayer: boolean, w: WorldDefinition, emit: StreetEmit,
+  source?: string): SamaritanDisposition {
   const scene = s.street.scene;
-  if (!scene) return false;
-  if (id === scene.victim.id) { closeScene(s); return false; }
-  if (id !== scene.offender.id || scene.phase !== 'threat') return false;
-  if (byPlayer && !s.player.vehicleId && gap(s.player,scene.offender) < 12 && streetLineOfSight(s,scene.victim,s.player,w))
+  if (!scene) return 'none';
+  if (id === scene.victim.id) { closeScene(s); return 'none'; }
+  if (id !== scene.offender.id || scene.phase !== 'threat') return 'none';
+  if (byPlayer && source !== 'vehicle' && !s.player.vehicleId && gap(s.player,scene.offender) < 12 && streetLineOfSight(s,scene.victim,s.player,w)) {
     interrupted(s,w,emit);
-  else closeScene(s);
-  return byPlayer;
+    return 'rescue';
+  }
+  closeScene(s);
+  // A hit that misses the rescue conditions is an ordinary assault, reported as usual.
+  return byPlayer ? 'assault' : 'none';
 }
 function action(s: GameState, w: WorldDefinition) {
   const scene = s.street.scene;
@@ -185,7 +191,7 @@ export function interactSamaritan(s: GameState, w: WorldDefinition, emit: Street
     remember(s,scene.victim.id,scene.kind,scene.victim.generation);
     scene.victim.glance = {at:point(s.player),until:s.time+2,wave:true};
     streetNotice(emit,'neighbor_rescued',scene.victim,residentName(scene.victim) +
-      (scene.kind === 'carjacking' ? ' takes the keys back with both hands.' : ' counts the notes, then grips Mara’s hand.'));
+      (scene.kind === 'carjacking' ? ' takes the keys back with both hands.' : ' counts the notes, then grips ' + (s.street.history.people[scene.victim.id]?.lead === 'kian' ? 'Kian' : 'Mara') + '’s hand.'));
     closeScene(s);
   }
   return true;

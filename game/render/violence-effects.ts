@@ -46,6 +46,12 @@ const ATLAS_COLUMNS = 4, ATLAS_ROWS = 2, CELL_SIZE = 12;
 type WallHit = { x: number; z: number; nx: number; nz: number; distance: number; height: number; tangentMin: number; tangentMax: number };
 
 /** This isolated seed cannot change traffic, missions, or firearm accuracy. */
+/** Uploads only the first `count` instances of a per-instance attribute (#126). */
+function upload(attr: THREE.BufferAttribute | null | undefined, count: number): void {
+  if (!attr || count <= 0) return;
+  attr.clearUpdateRanges(); attr.addUpdateRange(0, count * attr.itemSize); attr.needsUpdate = true;
+}
+
 function randomSequence(seed: number): () => number {
   let value = seed >>> 0 || 1;
   return () => { value ^= value << 13; value ^= value >>> 17; value ^= value << 5; return (value >>> 0) / 0x100000000; };
@@ -104,6 +110,14 @@ export class ViolenceEffects {
   private options = { ...defaults };
   private disposed = false;
   private visualTime = 0;
+  /** Frame time already elapsed when the current batch of events was delivered (#113). */
+  lead = 0;
+  // Fixed-step history for catalog projectiles, so they interpolate like vehicles (#119).
+  private projectilePrevious = new Map<number, { x: number; y: number; z: number }>();
+  captureProjectiles(state: GameState): void {
+    this.projectilePrevious.clear();
+    for (const p of state.combat?.projectiles ?? []) this.projectilePrevious.set(p.id, { x: p.x, y: p.y, z: p.z });
+  }
   private presentationState: GameState | null = null;
   private lastEventId = -1;
   private particleCursor = 0; private stainCursor = 0; private markCursor = 0; private trailCursor = 0;
@@ -254,12 +268,12 @@ export class ViolenceEffects {
     const particle = this.particles[this.particleCursor++ % VIOLENCE_EFFECT_LIMITS[this.options.quality].particles];
     const duration = smoke ? .62 : casing ? 3.2 : blood ? 1.5 : .65;
     Object.assign(particle, { active: true, x, y, z, vx, vy, vz, size, color, blood, casing, smoke, shell, settled: false,
-      life: duration, duration, spin: vx + vz * 2 });
+      life: duration + this.lead, duration, spin: vx + vz * 2 });
   }
   private addMark(x: number, z: number, width: number, length: number, heading: number, duration: number, color: number, flash: boolean, y = 1.18, height = flash ? .17 : .045, opacity = 1, shape = flash ? 1 : 0): Mark | undefined {
     if (flash && this.options.reducedFlashes) return;
     const mark = this.marks[this.markCursor++ % VIOLENCE_EFFECT_LIMITS[this.options.quality].marks];
-    Object.assign(mark, { active: true, x, y, z, width, height, length, heading, pitch: 0, life: duration, duration, color, flash, spark: false, vx: 0, vy: 0, vz: 0, opacity, shape,
+    Object.assign(mark, { active: true, x, y, z, width, height, length, heading, pitch: 0, life: duration + this.lead, duration, color, flash, spark: false, vx: 0, vy: 0, vz: 0, opacity, shape,
       seed: this.markCursor * .61803398875 % 17 });
     return mark;
   }
@@ -509,7 +523,7 @@ export class ViolenceEffects {
     return !view || x >= view.minX - margin && x <= view.maxX + margin && z >= view.minZ - margin && z <= view.maxZ + margin;
   }
 
-  update(state: GameState, elapsed: number, view?: ViewBounds): void {
+  update(state: GameState, elapsed: number, view?: ViewBounds, alpha = 1): void {
     if (this.disposed) return;
     this.presentationState = state;
     const dt = Number.isFinite(elapsed) ? clamp(elapsed, 0, .1) : 0;
@@ -626,19 +640,17 @@ export class ViolenceEffects {
       this.markFade.setX(count++, Math.min(1, mark.life / mark.duration * 2) * mark.opacity);
     }
     this.markMesh.count = count;
-    this.updateArsenal(state, dt, view);
-    if (this.particleMesh.count) this.particleShape.needsUpdate = true;
-    if (this.markMesh.count) this.markShape.needsUpdate = true;
-    if (this.stainMesh.count) { this.stainAtlas.needsUpdate = true; this.stainWetness.needsUpdate = true; }
+    this.updateArsenal(state, dt, view, alpha);
+    upload(this.particleShape, this.particleMesh.count);
+    upload(this.markShape, this.markMesh.count);
+    upload(this.stainAtlas, this.stainMesh.count); upload(this.stainWetness, this.stainMesh.count);
     for (const [mesh, fade] of [[this.particleMesh, this.particleFade], [this.stainMesh, this.stainFade], [this.markMesh, this.markFade]] as const) {
-      if (!mesh.count) continue;
-      mesh.instanceMatrix.needsUpdate = true; fade.needsUpdate = true;
-      if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
+      upload(mesh.instanceMatrix, mesh.count); upload(fade, mesh.count); upload(mesh.instanceColor, mesh.count);
     }
   }
 
   /** Per-frame visuals follow simulation lifetimes and cannot outlive gameplay hazards. */
-  private updateArsenal(state: GameState, dt: number, view?: ViewBounds): void {
+  private updateArsenal(state: GameState, dt: number, view?: ViewBounds, alpha = 1): void {
     this.visualTime += dt;
     const combat = state.combat, limit = ARSENAL_EFFECT_LIMITS[this.options.quality];
     let count = 0;
@@ -671,7 +683,9 @@ export class ViolenceEffects {
     }
     const projectileBudget = Math.max(2, Math.floor(limit * .48 / Math.max(1, combat?.projectiles.length ?? 0)));
     for (const p of combat?.projectiles ?? []) {
-      this.projectilePosition.set(p.x, p.y, p.z);
+      const before = this.projectilePrevious.get(p.id), t = clamp(alpha, 0, 1);
+      if (before) this.projectilePosition.set(before.x + (p.x - before.x) * t, before.y + (p.y - before.y) * t, before.z + (p.z - before.z) * t);
+      else this.projectilePosition.set(p.x, p.y, p.z);
       const launch = this.launchOffsets.get(p.id);
       if (launch) {
         const age = Number.isFinite(p.age) ? p.age! : .1;
@@ -800,25 +814,30 @@ export class ViolenceEffects {
       }
     }
     for (const status of combat?.statuses ?? []) {
-      const vehicle = status.targetKind === 'vehicle' ? state.vehicles.find(car => car.id === status.targetId) : undefined;
-      const target = status.targetKind === 'vehicle' ? vehicle : this.actor(state, status.targetId), altitude = vehicle?.flight?.altitude ?? 0;
-      if (!target || target.health <= 0 || !this.visible(target.x, target.z, view, altitude)) continue;
+      // Attach to the body that carries the status in three dimensions: a vehicle at
+      // its flight altitude, the player on the vehicle they occupy, and an animal
+      // at its own height (a bird in flight), never the pavement beneath them.
+      const occupied = status.targetKind === 'player' && state.player.vehicleId
+        ? state.vehicles.find(car => car.id === state.player.vehicleId) : undefined;
+      const vehicle = status.targetKind === 'vehicle' ? state.vehicles.find(car => car.id === status.targetId) : occupied;
+      const animal = status.targetKind === 'animal' ? state.animals?.actors.find(actor => actor.id === status.targetId) : undefined;
+      const target = status.targetKind === 'vehicle' ? vehicle : this.actor(state, status.targetId);
+      const anchor = occupied ?? target, altitude = vehicle?.flight?.altitude ?? animal?.y ?? 0;
+      if (!target || !anchor || target.health <= 0 || !this.visible(anchor.x, anchor.z, view, altitude)) continue;
       // A persistent vehicle fire has its own engine-mounted combustion effect.
-      if (status.kind === 'burn' && vehicle?.damage?.burning) continue;
+      if (status.kind === 'burn' && status.targetKind === 'vehicle' && vehicle?.damage?.burning) continue;
       const electric = status.kind === 'stun', pieces = statusPieces;
       for (let i = 0; i < pieces; i++) {
         const phase = electric ? i / pieces * Math.PI * 2 + clock * 2.2 : .7, radius = status.targetKind === 'vehicle' ? 1.4 : .47;
         const height = altitude + (electric ? 1.6 + Math.sin(phase) * .08 : .23 + i * .2);
-        instance(target.x + Math.cos(phase) * radius, height, target.z + Math.sin(phase) * radius,
+        instance(anchor.x + Math.cos(phase) * radius, height, anchor.z + Math.sin(phase) * radius,
           electric ? .22 : i ? .1 : .2, electric ? .1 : .22, electric ? .12 : i ? .1 : .2,
           electric ? 0x8ed7dc : i ? 0xe7b45a : 0xc7652c, Math.min(.85, status.remaining), phase);
       }
     }
     this.arsenalMesh.count = count;
-    if (count) {
-      this.arsenalMesh.instanceMatrix.needsUpdate = true; this.arsenalFade.needsUpdate = true; this.arsenalShape.needsUpdate = true;
-      if (this.arsenalMesh.instanceColor) this.arsenalMesh.instanceColor.needsUpdate = true;
-    }
+    upload(this.arsenalMesh.instanceMatrix, count); upload(this.arsenalFade, count); upload(this.arsenalShape, count);
+    upload(this.arsenalMesh.instanceColor, count);
   }
 
   arsenalStats(): { instances: number; limit: number } { return { instances: this.arsenalMesh.count, limit: ARSENAL_EFFECT_LIMITS[this.options.quality] }; }

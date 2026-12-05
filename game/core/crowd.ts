@@ -12,16 +12,19 @@ import { CLUBGOER } from './palace-witness';
 import { vehicleSpec } from '../vehicle-catalog';
 import { clearFootSegment, findFootRoute } from './foot-navigation';
 import { crossesVehicle, pointVehicleContact } from './vehicle-footprint';
-import { remember, retireResident, gap, identifiesMara, rememberNeighbors, stepFavor } from './street-memory';
+import { remember, retireResident, gap, identifiesLead, rememberNeighbors, stepFavor } from './street-memory';
 import { sceneHolds, stepSamaritan } from './samaritan';
 import { streetLineOfSight } from './street-senses';
 import { sweptVehiclePedestrianContact } from './pedestrian-impact';
 import { captureHarvesterVictim, harvesterImpact, touchesHarvesterHeader } from './farm-machinery';
 import { alarmWitnesses, takeShelter, type CivilianAlarm } from './crowd-alarm';
 import { giveElbowRoom, placeNeighborhoodRegulars, pursueActivity, thinkNeighborhood, type SidewalkActivity } from './sidewalk-life';
+import { stepNightlifeCrowd } from './nightlife';
 import type { DamageSource, GameEvent, GameInput, GameState, VehicleState, Vec2, ViewBounds, WorldDefinition } from './types';
 
-export const CROWD_LIMIT = 3200;
+const BASE_CROWD_LIMIT = 3200;
+/** Preserve the original seeded population and reserve a bounded nightlife supplement. */
+export const CROWD_LIMIT = BASE_CROWD_LIMIT + 176;
 export const CROWD_VISIBLE_LIMIT = 192;
 export const CROWD_BODY_SECONDS = 55;
 const ACTIVE_RADIUS = 165, PEDESTRIAN_RADIUS = .48;
@@ -96,7 +99,7 @@ export function createCrowd(world: WorldDefinition, seed = 1998): CrowdPedestria
       phase: random() * Math.PI * 2, moving: !post, generation: 0, seated: Number(post?.activity === 'sit') });
   };
   const totalSlots = plans.reduce((n, p) => n + p.slots, 0);
-  const budget = Math.max(0, Math.min(totalSlots, CROWD_LIMIT - posts.length));
+  const budget = Math.max(0, Math.min(totalSlots, BASE_CROWD_LIMIT - posts.length));
   let slots = 0;
   plans.forEach((plan, index) => {
     const count = Math.floor((slots + plan.slots) * budget / totalSlots) - Math.floor(slots * budget / totalSlots);
@@ -110,7 +113,7 @@ export function createCrowd(world: WorldDefinition, seed = 1998): CrowdPedestria
       add(plan, leg, progress, pace + random() * .38, random);
     }
   });
-  for (const post of posts.slice(0, CROWD_LIMIT - pedestrians.length)) {
+  for (const post of posts.slice(0, BASE_CROWD_LIMIT - pedestrians.length)) {
     const random = crowdRandom(seed ^ Math.imul(pedestrians.length + 1, 0x85ebca6b));
     const point = { x: post.x, z: post.z };
     add({ legs: [{ a: point, b: point, length: 0 }], slots: 1, closed: false }, 0, 0, 1.1, random, post);
@@ -135,13 +138,13 @@ export function damageCivilian(
   const byPlayer = instigatorId === 'player' || instigatorId === state.player.vehicleId;
   const resisting = state.street.scene?.offender === ped && state.street.scene.phase === 'threat';
   if (ped.health === 0) retireResident(state,ped);
-  else if (world && byPlayer && !resisting && identifiesMara(state,ped,world,22))
+  else if (world && byPlayer && !resisting && identifiesLead(state,ped,world,22))
     remember(state,ped.id,'hurt',ped.generation);
   if (!resisting && world && byPlayer && source !== 'fire' && state.time >= state.street.witnessAfter) {
     state.street.witnessAfter = state.time + 1.5;
     const witness = state.crowd.find(other => other !== ped && other.health > 0 && other.mode !== 'downed' &&
       !state.street.history.people[other.id] && gap(other,ped) < 11 && gap(other,state.player) < 13 &&
-      streetLineOfSight(state,other,ped,world) && identifiesMara(state,other,world,13));
+      streetLineOfSight(state,other,ped,world) && identifiesLead(state,other,world,13));
     if (witness) remember(state,witness.id,'witnessed',witness.generation);
   }
   // Reject duplicate same-tick delivery without swallowing the fastest authored cadence.
@@ -526,6 +529,7 @@ function respawn(ped: CrowdPedestrian, state: GameState, view?: ViewBounds): boo
 /** Fixed-step crowd simulation; visibility never gates whether an impact occurs. */
 export function stepCrowd(state: GameState, dt: number, world: WorldDefinition, emit: CrowdEmit, view?: ViewBounds, input?: GameInput, motion: Vec2 = {x:0,z:0}, withStreetEvents = false): void {
   if (!Number.isFinite(dt) || dt <= 0) return;
+  stepNightlifeCrowd(state, world, view);
   const neighborhood = thinkNeighborhood(state, world, dt, !!input?.horn);
   const localTraffic = indexTraffic(state.vehicles), onFoot = state.player.vehicleId || state.rail?.ride ? undefined : state.player;
   const target = input && aimedPedestrian(state, input, world);

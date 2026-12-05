@@ -20,6 +20,8 @@ const PACE = Object.freeze({
   lineSettle: .7,
   /** A line that will not come stops; holding on this long, or letting go, lets the others speak. */
   falterHold: 1.6, falterRelease: .45,
+  /** The courtyard bill is read from the street outside Saint Electric, not from the next block. */
+  billSight: 20,
 });
 
 /** World time of the next booking: a later city morning, never minutes away. */
@@ -128,7 +130,7 @@ const M14_LAST_NIGHT: Visit = { title: 'The last of the run', payout: 70,
     beat('last', 'meeting', 'Meet Nia before the set', 'Nia is by the stage entrance.', 'amb_m_last', auto),
     beat('song', 'microphone', 'Hold USE to sing the set', 'The courtyard is listening. Hold USE to sing.', 'amb_m_song', { perform: 2, sung: true }),
     beat('last_paid', 'desk', 'Collect the last envelope', 'Nia is by the set list.', 'amb_m_last_paid'),
-    beat('home', 'home', 'Keep the set list', 'Bring the sheet home. Keep it by your things, or leave it for Kian to hold.', 'amb_m_home'),
+    beat('home', 'home', 'Keep the set list', 'Bring the sheet home. Keep it by your things, or leave it for Kian to hold.', 'amb_m_home_first'),
   ] };
 
 const definition = (id: AmbitionId) => AMBITIONS.find(event => event.id === id)!;
@@ -312,7 +314,7 @@ export function ambitionBillSeen(s: GameState): string | null {
   const record = s.rare.records.M14;
   if (!record?.text.billName || !record.leftSite || s.rare.active) return null;
   const state = record.completed ? 'regular' : record.episode >= 2 ? record.text.billName === 'first' ? 'first' : 'both' : null;
-  if (!state || record.flags[`bill:${state}`] || rareDistance(rarePlayer(s), SITES.M14.meeting) > definition('M14').radius) return null;
+  if (!state || record.flags[`bill:${state}`] || rareDistance(rarePlayer(s), SITES.M14.meeting) > PACE.billSight) return null;
   record.flags[`bill:${state}`] = true;
   return AMBITION_BILL[state];
 }

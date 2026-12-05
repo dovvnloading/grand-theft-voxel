@@ -43,11 +43,11 @@ Mara's first rehearsal is private. Nia marks a breath on the sheet and asks whos
 - **Both names.** Mara writes **Mara Venn** and underlines it twice: “One's his.” Kian pages that her name is on the bill, both of them.
 - **First name only.** Mara writes **Mara**: “Not on a wall anyone can read.” Kian pages that the bill just says MARA.
 
-Passing Saint Electric afterwards shows the bill as written. Neither choice is graded; it changes how the run ends, not whether it ends.
+Passing Saint Electric afterwards, within 20 metres of the courtyard, shows the bill as written. Neither choice is graded; it changes how the run ends, not whether it ends.
 
 **With both names,** her father sees that name and calls the club's public number. They have never spoken. He compares her voice to her mother's; she briefly hopes he came to hear her sing. He wants three hundred dollars. Mara refuses further calls. That boundary does not make her ready to perform. At the microphone she starts the familiar lyric and cannot continue. Nia brings the band forward, and the venue gives the run back to its regular opener. Mara takes the marked sheet instead of letting it go in the bin.
 
-**With her first name only,** nobody finds her through the bill. The short run simply ends: Nia says the regular is back tomorrow, Mara sings the whole song on the last night, and collects the same $70. The sheet only says Mara. Nia: “You sang the rest.”
+**With her first name only,** nobody finds her through the bill. The short run simply ends: Nia says the regular is back tomorrow, Mara sings the whole song on the last night, and collects the same $70. The sheet only says Mara. Nia: “You sang the rest.” At home she tells Kian, “I wrote it small. Still counts.”
 
 Either way, the bill outside Saint Electric later names the regular opener, Dee Holloway.
 
@@ -57,7 +57,7 @@ Either way, the bill outside Saint Electric later names the regular opener, Dee 
 | The paid set | Check in; hold USE to sing the short excerpt; collect $70; write both names or first name only on the bill. | `amb_m_session`, `amb_m_song`, `amb_m_paid`, `amb_m_name_both` / `amb_m_name_first` |
 | The booking closes (both names) | Answer her father; hold USE to try the song, which stops at “If the tide—”; collect the sheet after the slot is reassigned; bring it to Flat 4. | `amb_m_call`, `amb_m_stage`, `amb_m_cancel` |
 | The last of the run (first name only) | Meet Nia; hold USE to sing the whole song; collect the last $70 and the sheet; bring it to Flat 4. | `amb_m_last`, `amb_m_song`, `amb_m_last_paid` |
-| At home | Keep the sheet personally, or ask Kian to hold it. | `amb_m_home` / `amb_m_entrust` |
+| At home | Keep the sheet personally, or ask Kian to hold it. | `amb_m_home` (`amb_m_home_first` with first name only) / `amb_m_entrust` |
 | A later visit | Deliberately return to the retained sheet. | `amb_m_memory` / `amb_m_memory_entrusted` |
 
 Nia has her own history with Mara. When `story.privacy === 'sold'`, her opening line makes clear this professional offer does not settle Mara's sale of her rehearsal-room address to Sel in M09. It is possible to value someone's voice while still distrusting them. The opportunity remains available, without rewriting that outcome or awarding forgiveness.
@@ -68,7 +68,7 @@ Mara's call ends with a firm refusal. The collapse appears in what happens when 
 
 ## What the player controls
 
-The player takes each appointment when ready and performs its physical steps. **Reads and songs are held, not pressed.** At the microphone, USE steps up and holding it carries the line into the subtitle at speaking or singing pace; letting go pauses it. The take lamp is lit while the lead performs. The same interaction returns in the bad visit: Kian's read stops at “Open—” and Mara's song at “If the tide—”, however long USE is held. Letting go, or holding on a moment longer, lets the others speak. Nothing is scored. The bad news and lost bookings are authored outcomes, not grades for an audition or singing challenge. The player can decide where to leave the reminder afterward: their own landing table or the other lead's. The chosen custody is saved and determines the single physical keepsake's location and later exchange. Neither choice has a cash, trust or ability advantage.
+The player takes each appointment when ready and performs its physical steps. **Reads and songs are held, not pressed.** At the microphone, USE steps up and holding it carries the line into the subtitle at speaking or singing pace; letting go pauses it. In Corinne's booth the take lamp is lit while Kian reads; Mara's courtyard set has no lamp. The same interaction returns in the bad visit: Kian's read stops at “Open—” and Mara's song at “If the tide—”, however long USE is held. Letting go, or holding on a moment longer, lets the others speak. Nothing is scored. The bad news and lost bookings are authored outcomes, not grades for an audition or singing challenge. The player can decide where to leave the reminder afterward: their own landing table or the other lead's. The chosen custody is saved and determines the single physical keepsake's location and later exchange. Neither choice has a cash, trust or ability advantage.
 
 There is no failure countdown. Exploring, taking other work or changing leads between visits does not kill Ash, trigger Mara's call or silently cancel either booking. **A booking is another day:** after each visit the lead must leave, and the next page arrives on the first city morning (08:00) at least six city hours later, with no expiry. One city hour is two minutes of play. This gap, with the advert on the radio, Ash's page and the bill on the street, lets the paid success exist as a separate part of play. The morning hour, minimum gap and performance speeds are starting values in `PACE` in the visits module.
 

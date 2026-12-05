@@ -372,7 +372,8 @@
 }
 .locker-actions .locker-equip:disabled {
   background: #3c3c3f;
-  color: #c9c9cc;
+  color: #2a2a2d;
+  opacity: .72;
   border-color: #626265;
   cursor: default;
 }

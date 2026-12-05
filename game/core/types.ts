@@ -222,6 +222,8 @@ export interface FootState {
   cover?: import('./cover').PlayerCover;
   coverCandidate?: import('./cover').CoverCandidate;
   aimX: number; aimZ: number; attackCooldown: number; attackTimer: number;
+  /** The direction the current unarmed strike resolved in (#73). Aim keeps updating for the next strike. */
+  strikeX?: number; strikeZ?: number;
   dodgeCooldown: number; dodgeTimer: number; dodgeX: number; dodgeZ: number;
   attackHeld: boolean; commandHeld: boolean; sneaking: boolean;
 }
@@ -251,6 +253,8 @@ export interface DamageImpact {
   targetId: string;
   instigatorId?: string;
   targetKind: 'player' | 'npc' | 'civilian' | 'animal' | 'vehicle' | 'world';
+  /** Actor awareness immediately before damage applied its own stun/reaction. */
+  targetWasConscious?: boolean;
   directionX: number; directionZ: number;
   /** Strength is normalized to [0, 1]; damage remains health points. */
   damage: number; fatal: boolean; strength: number;
@@ -297,6 +301,13 @@ export interface WeaponEffect {
 }
 export type GameEventType = 'dialogue' | 'mission' | 'collision' | 'pursuit' | 'reward' | 'repair' | 'recovery' | 'vehicle' | 'combat' | 'companion';
 export type VehicleCollisionSurface = 'bollard' | 'fence' | 'crate' | 'bin';
+/** An immutable presentation snapshot, taken at the impact rather than the next rendered frame.
+ * Routes, drivers and other simulation-owned objects never travel with visual debris receipts. */
+export type VehicleEffectState = Pick<VehicleState, 'id' | 'kind' | 'modelId' | 'x' | 'z' | 'heading'
+  | 'color' | 'vx' | 'vz' | 'health' | 'damage'> & {
+    flight?: Pick<HelicopterState, 'altitude'>;
+    marine?: Pick<MarineState, 'bob'>;
+  };
 export interface GameEvent {
   id: number; type: GameEventType; key: string;
   text?: string; speaker?: string; value?: number; x?: number; z?: number; y?: number;
@@ -308,6 +319,12 @@ export interface GameEvent {
   /** Local arsenal presentation receipt (see game/core/weapons.ts). */
   weaponFx?: WeaponEffect;
   impact?: DamageImpact;
+  /** Vehicle body origin and condition at this receipt; never a live VehicleState reference. */
+  vehicleState?: VehicleEffectState;
+  /** The finite attached parts before this impact, including first-observed vehicles. */
+  vehiclePreviousDamage?: VehicleDamageState;
+  /** Explosions retain the original momentum before the simulation slows the wreck. */
+  vehicleMotion?: { vx: number; vz: number };
   shot?: ShotTrace;
   /** A presentation receipt. The simulation has already applied the effect. */
   effect?: {

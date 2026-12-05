@@ -3,6 +3,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { railCars, type RailTransitState } from '../core/rail-transit';
 import { TRANSIT_STATIONS, TRANSIT_ROUTE_LENGTH, sampleTransitPose, transitOffset } from '../rail-transit';
 import type { Vec2 } from '../core/types';
+import { addGraffiti, graffitiGeometry, type GraffitiAtlas, type GraffitiId } from './graffiti-atlas';
 
 /** The Series 420 is an original, late-1990s three-car diesel-electric unit.
  * Authored parts are baked by finish, with doors, bogies and wheels on bones:
@@ -50,7 +51,7 @@ class CarBatch {
       colors[i * 3] = this.tint.r; colors[i * 3 + 1] = this.tint.g; colors[i * 3 + 2] = this.tint.b;
       skin[i * 4] = bone; weights[i * 4] = 1;
     }
-    geometry.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+    if (!geometry.getAttribute('color')) geometry.setAttribute('color', new THREE.BufferAttribute(colors, 3));
     geometry.setAttribute('skinIndex', new THREE.BufferAttribute(skin, 4));
     geometry.setAttribute('skinWeight', new THREE.BufferAttribute(weights, 4));
     this.parts.push(geometry);
@@ -140,8 +141,19 @@ function makeMaterials(texture: THREE.Texture): TrainMaterials {
   };
 }
 
-function createCar(index: number, materials: TrainMaterials): CarRig {
+const railPaint: readonly { left: GraffitiId; right: GraffitiId; roof: GraffitiId; tag: GraffitiId }[] = [
+  { left: 'pieces/dredge', right: 'rail-yard/weld', roof: 'handstyles/crux', tag: 'markers/bolt' },
+  { left: 'pieces/shift', right: 'rail-yard/rift', roof: 'rail-yard/scrap', tag: 'handstyles/nix' },
+  { left: 'throwups/rust', right: 'pieces/tide', roof: 'handstyles/wake', tag: 'handstyles/vek' },
+  { left: 'pieces/night', right: 'rail-yard/echo', roof: 'handstyles/zip', tag: 'markers/crow' },
+  { left: 'pieces/static', right: 'pieces/yard', roof: 'throwups/raze', tag: 'handstyles/mote' },
+  { left: 'pieces/flood', right: 'throwups/drift', roof: 'district-tags/switch', tag: 'handstyles/nix' },
+];
+
+function createCar(index: number, materials: TrainMaterials, scheme: number, graffiti?: THREE.MeshStandardMaterial): CarRig {
   const root = new THREE.Group(); root.name = `Baylink Series 420 · car ${index + 1}`;
+  const paintwork = railPaint[scheme * 3 + index];
+  const aerosol = new CarBatch();
   const bones: THREE.Bone[] = [];
   const bone = (name: string, x = 0, y = 0, z = 0, parent = 0) => {
     const result = new THREE.Bone(); result.name = name; result.position.set(x, y, z);
@@ -212,6 +224,10 @@ function createCar(index: number, materials: TrainMaterials): CarRig {
   // True window and door openings: the interior can be seen through each pane.
   const wallSpans = [[-5.95, -5.05], [-3.45, 3.45], [5.05, 5.95]];
   for (const side of [-1, 1]) {
+    const paintEnd = (index + scheme + (side > 0 ? 1 : 0)) % 2 ? 1 : -1;
+    if (graffiti) aerosol.add(graffitiGeometry({ art: side < 0 ? paintwork.left : paintwork.right,
+      x: side * 1.627, y: 1.78, z: paintEnd * 1.54, yaw: side * Math.PI / 2,
+      width: 3.58, height: .72, opacity: .87 }), 0xffffff, bodyBone);
     for (const [a, b] of wallSpans) {
       body.box(PAINT.teal, side * 1.55, 1.80, (a + b) / 2, .14, .88, b - a);
       body.box(PAINT.cream, side * 1.55, 3.40, (a + b) / 2, .14, .26, b - a);
@@ -261,6 +277,10 @@ function createCar(index: number, materials: TrainMaterials): CarRig {
           restZ + edge * .32, .10, .87, .115, joint);
         body.box(PAINT.teal, side * 1.631, 1.75, restZ, .025, .73, .68, joint);
         body.box(PAINT.gold, side * 1.646, 2.15, restZ, .025, .10, .68, joint);
+        if (graffiti && doorZ * paintEnd > 0 && leaf === -paintEnd) {
+          aerosol.add(graffitiGeometry({ art: paintwork.tag, x: side * 1.65, y: 1.76, z: restZ,
+            yaw: side * Math.PI / 2, width: .51, height: .32, tilt: -.08, opacity: .75 }), 0xffffff, joint);
+        }
         for (const edge of [-1, 1]) {
           body.box(PAINT.dark, side * 1.638, 2.82, restZ + edge * .25, .027, .83, .055, joint);
           body.box(PAINT.dark, side * 1.638, 2.82 + edge * .39, restZ, .027, .055, .53, joint);
@@ -275,7 +295,8 @@ function createCar(index: number, materials: TrainMaterials): CarRig {
       body.box(0x9b594b, side * 1.43, 2.88, doorZ + .96, .07, .25, .15);
     }
     // Long enamel lettering and individual service numbers follow the carbody.
-    signs.label(0, side * 1.65, 1.87, 0, 5.55, .40, bodyBone, side * Math.PI / 2);
+    signs.label(0, side * 1.65, 1.87, graffiti ? -paintEnd * 1.68 : 0,
+      graffiti ? 3.14 : 5.55, .40, bodyBone, side * Math.PI / 2);
     signs.label(2, side * 1.65, 3.41, 0, 3.10, .19, bodyBone, side * Math.PI / 2);
     signs.label(5, side * 1.65, 1.76, -5.56, .66, .29, bodyBone, side * Math.PI / 2);
     // Side fleet plates have actual numeral bars for the carriage suffix.
@@ -413,6 +434,14 @@ function createCar(index: number, materials: TrainMaterials): CarRig {
   body.mesh('Baked painted body, saloon and sliding doors', materials.paint, root, skeleton);
   metal.mesh('Baked underframe, sprung bogies and turning wheelsets', materials.metal, root, skeleton);
   const roofMesh = roof.mesh('Removable roof and ventilated HVAC packs', materials.roof, root, skeleton, false);
+  if (graffiti) {
+    const ink = aerosol.mesh('Baylink spray paint on sprung panels and door leaves', graffiti, root, skeleton);
+    ink.castShadow = false;
+    // Keep the smaller roof marks on accessible panels outside both HVAC packs.
+    addGraffiti(roofMesh, graffiti, [{ art: paintwork.roof, x: .12, y: 3.947,
+      z: index === 2 || index === 1 && scheme === 0 ? -4.23 : 4.23, flat: true, yaw: Math.PI / 2,
+      width: 1.58, height: 1.39, tilt: .09, opacity: .69 }], 'Handstyle on Baylink roof');
+  }
   const glassMesh = glass.mesh('Recessed glazing and door windows', materials.glass, root, skeleton);
   glassMesh.castShadow = false; glassMesh.renderOrder = 1;
   const signMesh = signs.mesh('Enamel identity and route lettering', materials.signs, root, skeleton); signMesh.castShadow = false;
@@ -459,7 +488,8 @@ export class TrainFleet {
   private readonly back = new THREE.Vector3();
   private disposed = false;
 
-  constructor(private readonly scene: THREE.Scene, private readonly applyLighting: (root: THREE.Object3D) => void = () => {}) {
+  constructor(private readonly scene: THREE.Scene, private readonly applyLighting: (root: THREE.Object3D) => void = () => {},
+    private readonly graffiti?: THREE.MeshStandardMaterial) {
     this.root.name = 'Baylink · operating passenger railway'; scene.add(this.root);
     this.signals.name = 'Automatic three-aspect railway block signals';
     this.signals.frustumCulled = false; this.signals.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
@@ -473,7 +503,7 @@ export class TrainFleet {
 
   private create(id: string): TrainRig {
     const root = new THREE.Group(); root.name = id;
-    const cars = [0, 1, 2].map(index => createCar(index, this.materials));
+    const cars = [0, 1, 2].map(index => createCar(index, this.materials, id === 'baylink-102' ? 1 : 0, this.graffiti));
     for (const car of cars) root.add(car.root);
     const couplers = [createCoupler(this.materials), createCoupler(this.materials)];
     root.add(...couplers);
@@ -583,6 +613,7 @@ export class TrainFleet {
       this.scene.remove(rig.lamp, rig.target); rig.lamp.dispose();
     }
     for (const material of Object.values(this.materials)) material.dispose();
+    this.graffiti?.dispose();
     this.signals.material.dispose(); this.signals.dispose();
     this.atlas.dispose(); this.root.removeFromParent(); this.root.clear(); this.trains.clear();
   }
