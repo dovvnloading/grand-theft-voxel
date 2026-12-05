@@ -149,27 +149,33 @@ export class PartnerUI {
       : joined && view.order === 'hold' ? '“I’ll stay here. Come back for me.”'
       : joined ? 'One of you at the wheel. Both of you getting home.'
       : 'You meet in person. You leave together.');
-    this.set('partner-orders-title', downed ? 'Get them home.' : view.phase === 'rendezvous' ? 'A place to meet.' : joined ? 'Same side. Your call.' : 'Make a plan.');
+    this.set('partner-orders-title', downed ? 'Get them home.' : view.phase === 'rendezvous' ? 'A place to meet.' : joined ? 'Same side. Your call.'
+      : view.pending === 'come' ? 'On the way.' : pending ? 'Standing by.' : 'Make a plan.');
     this.set('partner-orders-intro', downed ? 'Your partner is hurt. The marker stays at their position.'
       : view.phase === 'rendezvous' ? `${view.name} is waiting. Meet on foot to start the outing.`
+      : view.pending === 'come' ? `${view.name} finds you on foot near wherever you are when the cab arrives.`
+      : pending ? `${view.name} rejoins as soon as you are back on the street between jobs.`
       : joined ? 'Give an order here, or use the quick command on the street.'
       : `Ask ${view.name} to spend some time out in the city with you.`);
     const reason = view.unavailableReason;
     this.nodes['partner-availability'].hidden = !reason;
     this.set('partner-availability', reason ?? '');
-    this.nodes['partner-meeting'].hidden = view.phase !== 'idle';
+    // While a cab is coming the availability line already explains why meeting is closed.
+    this.nodes['partner-meeting'].hidden = view.phase !== 'idle' || view.pending === 'come';
     this.nodes['partner-movement'].hidden = !joined;
     this.nodes['partner-approach'].hidden = !joined;
     this.nodes['partner-navigation'].hidden = !view.active && !pending;
     for (const [action, node] of this.options) {
       const command = view.commands.find(item => item.action === action);
-      node.row.hidden = !command;
+      node.row.hidden = !command || action === 'track' && !view.active;
       if (!command) continue;
       node.button.disabled = command.disabled;
       node.button.title = command.reason ?? '';
       text(node.label, command.label);
       text(node.note, command.disabled && command.reason ? command.reason : action === 'dismiss' && downed
-        ? 'End this outing and give your partner time to recover before meeting again.' : commandCopy[action].detail);
+        ? 'End this outing and give your partner time to recover before meeting again.'
+        : action === 'dismiss' && view.pending === 'come' ? `${view.name} heads home instead. You can arrange another outing later.`
+        : action === 'dismiss' && pending ? `End the outing instead of waiting for ${view.name} to rejoin.` : commandCopy[action].detail);
       const selected = action === 'follow' || action === 'hold' ? joined && view.order === action
         : action === 'defensive' || action === 'passive' ? joined && view.stance === action
         : action === 'track' ? view.tracked : null;
@@ -230,6 +236,7 @@ export class PartnerUI {
     const track = this.nodes['partner-hud-track'] as HTMLButtonElement;
     const tracking = view.commands.find(item => item.action === 'track');
     track.disabled = !tracking || tracking.disabled;
+    track.hidden = !view.active;
     track.title = tracking?.reason ?? '';
     track.setAttribute('aria-label', tracking?.label ?? 'Locate partner');
     track.setAttribute('aria-pressed', String(view.tracked));
