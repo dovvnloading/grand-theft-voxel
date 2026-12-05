@@ -239,7 +239,7 @@ export function stepLongWorld(s: GameState, w: WorldDefinition, h: RareDirectorH
     if (record.completed && record.leftSite && !record.flags.coda && gap(at, anchor) < 26) {
       record.flags.coda = true; s.rare.revision++;
       const ending = long?.terminal || long?.ending || '';
-      const cue = `${prefix(def.id)}.return.${ending}`, speaker = LONG_SCRIPT[cue]?.[0]?.speaker ?? '';
+      const cue = codaCue(def.id, record, ending), speaker = LONG_SCRIPT[cue]?.[0]?.speaker ?? '';
       const silent = Object.entries(def.long.cast).some(([slot, role]) => role.name.split(' ')[0] === speaker && record.text[`fate.${slot}`] === 'dead');
       if (silent || !sayCue(h, def.id, cue, anchor)) sayCue(h, def.id, `${prefix(def.id)}.shared.return-silent`, anchor);
       continue;
@@ -258,6 +258,11 @@ export function stepLongWorld(s: GameState, w: WorldDefinition, h: RareDirectorH
   }
   if (retired) s.rare.revision++;
 }
+/** The return line for a settled story. A story may record `codaVariant` so the line matches what actually happened. */
+function codaCue(id: RareId, record: RareRecord, ending: string): string {
+  const base = `${prefix(id)}.return.${ending}`, variant = record.text.codaVariant;
+  return variant && LONG_SCRIPT[`${base}.${variant}`] ? `${base}.${variant}` : base;
+}
 /** A settled story can be revisited for recognition only: no payment, obligation or chapter. */
 export function longAftercarePrompt(s: GameState): RareId | null {
   const owner = activeProtagonist(s), at = rarePlayer(s);
@@ -275,7 +280,7 @@ export function visitLongAftercare(s: GameState, id: RareId, h: Pick<RareHooks, 
   if (seen.has(key)) return true;
   seen.add(key);
   const ending = record.long?.terminal || record.long?.ending || '';
-  if (!record.flags.coda && sayCue(h, id, `${prefix(id)}.return.${ending}`, longAnchor(s, id))) { record.flags.coda = true; s.rare.revision++; return true; }
+  if (!record.flags.coda && sayCue(h, id, codaCue(id, record, ending), longAnchor(s, id))) { record.flags.coda = true; s.rare.revision++; return true; }
   // The dead do not greet anybody: a settled story whose speaker died answers with its silent image.
   const def = rareDefinition(id)!, cue = `${prefix(id)}.shared.already-settled`, speaker = LONG_SCRIPT[cue]?.[0]?.speaker ?? '';
   const silent = Object.entries(def.long!.cast).some(([slot, role]) => role.name.split(' ')[0] === speaker && record.text[`fate.${slot}`] === 'dead');

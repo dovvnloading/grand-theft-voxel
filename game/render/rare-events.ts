@@ -106,6 +106,21 @@ function shape(kind:string,accent:number,variant=''):{base:Block[];moving:Block[
   const pivot:[number,number,number]=[0,0,0];
   const b=(...v:Block)=>base.push(v);
   const table=(w=2.4,d=1.4,y=.95)=>{b(0,y,0,w,.13,d,wood);for(const x of [-w*.4,w*.4])for(const z of [-d*.36,d*.36])b(x,y/2,z,.11,y,.11,iron);};
+  // A folding chair; borrowed chairs are bare wood, sponsored ones padded with a plate, a remembered one carries only a name.
+  const chair=(variant:string)=>{
+    if(variant==='folded'){b(0,.55,0,.5,1.1,.08,steel,.12);b(0,.6,.04,.44,.8,.04,accent,.12);return;}
+    const seat=variant==='plain'||variant==='name'?wood:variant==='sponsor'?0x3a3d48:accent;
+    for(const x of [-.22,.22])for(const z of [-.2,.2])b(x,.22,z,.05,.44,.05,steel);b(0,.46,0,.5,.06,.48,seat);b(0,.78,.22,.5,.6,.05,seat);
+    if(variant==='sponsor')b(0,.88,.19,.2,.07,.01,steel);
+    if(variant==='name'){b(0,.84,.25,.34,.11,.01,paper);b(0,.84,.256,.24,.03,.005,rubber);}
+  };
+  // A plate, a knife and fork, and a glass at the diner's right hand; half portions after the counter went over.
+  const setting=(variant:string,z=0,y=0)=>{
+    b(0,y+.008,z,.25,.014,.25,0xf1ece0);b(0,y+.016,z,.17,.004,.17,0xe4ddcd);
+    b(-.17,y+.006,z,.02,.008,.2,steel);b(.17,y+.006,z,.02,.008,.2,steel);b(.15,y+.06,z-.15,.06,.11,.06,0xd7dcd8);
+    if(variant==='served'||variant==='half'){const half=variant==='half';
+      b(-.03,y+.03,z+.02,half?.07:.1,.03,half?.06:.08,0x8e5236);b(.05,y+.028,z-.03,half?.05:.08,.025,half?.05:.07,0x6e8d54);if(!half)b(.04,y+.026,z+.05,.07,.02,.05,0xe0d6b8);}
+  };
   const board=()=>{for(const x of [-.9,.9])b(x,.95,0,.12,1.9,.13,wood);b(0,1.65,0,2.1,1.3,.14,wood);b(0,1.66,-.08,1.95,1.15,.025,ink);for(let i=0;i<3;i++)b(-.16,1.94-i*.25,-.105,1.3,.055,.018,paper);b(.7,2.13,-.115,.25,.25,.02,accent);};
   switch(kind){
     case 'barber-chair':case 'chair':
@@ -245,14 +260,56 @@ function shape(kind:string,accent:number,variant=''):{base:Block[];moving:Block[
       b(0,1.45,0,1.1,.75,.05,kind==='lease-plate'?0x3c3f46:paper);
       if(kind==='lease-plate'){b(0,1.5,-.03,.85,.12,.02,0x9aa0a6);b(0,1.32,-.03,.6,.08,.02,0x9aa0a6);}
       else for(let i=0;i<4;i++)b(-.12,1.68-i*.14,-.03,.7,.04,.02,rubber);break;
-    case 'folding-chair':{
-      if(variant==='folded'){b(0,.55,0,.5,1.1,.08,steel,.12);b(0,.6,.04,.44,.8,.04,accent,.12);break;}
-      // Borrowed chairs are bare wood; Hookline's are padded and carry a small plate; a remembered one carries only a name.
-      const seat=variant==='plain'||variant==='name'?wood:variant==='sponsor'?0x3a3d48:accent;
-      for(const x of [-.22,.22])for(const z of [-.2,.2])b(x,.22,z,.05,.44,.05,steel);b(0,.46,0,.5,.06,.48,seat);b(0,.78,.22,.5,.6,.05,seat);
-      if(variant==='sponsor')b(0,.88,.19,.2,.07,.01,steel);
-      if(variant==='name'){b(0,.84,.25,.34,.11,.01,paper);b(0,.84,.256,.24,.03,.005,rubber);}
+    case 'folding-chair':chair(variant);break;
+    case 'table-place':{
+      // One place at a banquet table: the chair, and the setting laid in front of it ("chair|setting|bare" when no cloth is on).
+      const [seat='',laid='',bare='']=variant.split('|');chair(seat);if(laid)setting(laid,-.63,bare?.74:.76);break;}
+    case 'folding-table':{
+      // Two hired trestles end to end; the join shows until the good cloth goes over both.
+      const top=0xb9ac90,linen=variant==='sponsored'?0x3a3d48:0xebe3d0;
+      if(variant==='folded'){for(const z of [-.06,.06]){b(0,.47,z,1.72,.86,.045,top);b(0,.47,z*1.5,1.5,.05,.02,iron);}b(0,.6,0,.08,.9,.2,rubber);break;}
+      for(const x of [-.86,.86]){b(x,.72,0,1.7,.04,.9,top);for(const lx of [-.7,.7])for(const z of [-.36,.36])b(x+lx,.36,z,.045,.7,.045,iron);b(x,.2,0,1.3,.03,.03,iron);}
+      if(variant==='bare'){b(0,.745,0,.02,.012,.9,rubber);break;}
+      b(0,.75,0,3.56,.02,1.04,linen);for(const z of [-.52,.52])b(0,.6,z,3.56,.3,.015,linen);for(const x of [-1.78,1.78])b(x,.6,0,.015,.3,1.04,linen);
+      // Sponsored linen carries a pale band and a woven card; the approved evening carries a printed tent card.
+      if(variant==='sponsored'){for(const z of [-.53,.53])b(0,.5,z,3.56,.035,.01,0xcfc8b8);b(0,.62,-.535,.36,.14,.01,0xcfc8b8);b(0,.62,-.54,.22,.04,.005,0x3a3d48);}
+      if(variant==='small'){b(0,.82,0,.2,.12,.02,paper);b(0,.82,.012,.14,.02,.005,rubber);}
       break;}
+    case 'supper-counter':{
+      // A hired trestle counter: Coulter's hampers, covered dishes, and the plates stacked at the server's end.
+      table(1.8,.62,.88);b(0,.6,-.33,1.8,.5,.02,0xebe3d0);
+      const hamper=0x7a5a3c,spilled=variant==='spilled';
+      b(-.5,1.08,.05,.5,.3,.4,hamper);b(-.5,1.24,.05,.52,.04,.42,0x5f452f);
+      for(let i=0;i<6;i++)b(.62,.97+i*.025,.08,.26,.02,.26,0xf1ece0);
+      if(!spilled){b(.15,1.03,-.05,.42,.16,.32,steel);b(.15,1.13,-.05,.3,.05,.22,steel);b(.15,1.17,-.05,.06,.03,.06,iron);}
+      if(variant==='docket'){b(-.5,1.12,-.155,.16,.22,.01,paper);for(let i=0;i<3;i++)b(-.5,1.18-i*.05,-.162,.11,.012,.005,rubber);}
+      if(spilled){
+        b(.55,.2,-.75,.5,.3,.4,hamper,.55);b(.42,.08,-1,.3,.14,.22,steel,1.2);
+        b(.15,.03,-.72,.38,.04,.26,0x8e5236);b(.7,.03,-.55,.22,.04,.18,0x6e8d54);b(-.1,.025,-.95,.26,.03,.2,0xe0d6b8);b(.3,.02,-1.15,.16,.02,.12,0x8e5236);
+      }
+      break;}
+    case 'event-envelope':
+      // The office envelope: cream stock, with Sabine Merrit's monogram pressed into the flap.
+      b(0,.008,0,.24,.012,.13,0xe8dcc2);b(0,.016,-.02,.24,.004,.07,0xd9cbae);b(0,.019,-.01,.04,.004,.04,0x6a3c46);
+      if(variant==='held'){b(0,.022,0,.03,.016,.135,rubber);for(let i=0;i<3;i++)b(.22,.006+i*.008,0,.16,.007,.07,0x9a9a84);}
+      break;
+    case 'hours-ledger':
+      // Esther's hours book: cloth-bound, ruled in columns, in her own hand.
+      if(variant==='open'){for(const x of [-.13,.13]){b(x,.012,0,.25,.02,.32,paper);for(let i=0;i<7;i++)b(x,.024,-.12+i*.04,.2,.003,.008,rubber);}b(0,.02,0,.012,.024,.32,0x4a3f52);}
+      else{b(0,.02,0,.25,.04,.32,0x4a3f52);b(0,.042,0,.2,.004,.27,0x5a4f62);b(.08,.041,0,.03,.006,.3,paper);}
+      break;
+    case 'table-notice':{
+      // A board on an easel beside the counter: hand-written by the staff, printed by a sponsor, or turned to postponed.
+      for(const x of [-.32,.32])b(x,.55,.06,.05,1.1,.05,wood);b(0,.5,.22,.05,1,.05,wood);
+      b(0,.95,0,.78,.56,.03,variant==='sponsor'?0x3a3d48:paper);
+      if(variant==='staff')for(let i=0;i<5;i++)b(-.04+(i%2)*.06,1.13-i*.08,-.02,.5-(i%3)*.08,.018,.005,i%2?0x5a4a6a:rubber);
+      if(variant==='sponsor'){b(0,1.08,-.02,.56,.05,.005,0xcfc8b8);b(0,.98,-.02,.42,.025,.005,0xcfc8b8);b(0,.84,-.02,.12,.12,.005,0xcfc8b8);}
+      if(variant==='interrupted'){for(let i=0;i<3;i++)b(0,1.1-i*.09,-.02,.5,.02,.005,rubber);b(0,.86,-.022,.7,.09,.005,red,.18);}
+      break;}
+    case 'place-setting':setting(variant);break;
+    case 'banquet-tray':
+      // Esther's test tray: two plates and a jug, carried level at the waist.
+      b(0,1.02,0,.52,.025,.36,steel);b(-.13,1.045,.02,.2,.02,.2,0xf1ece0);b(.12,1.045,.04,.2,.02,.2,0xf1ece0);b(.02,1.12,-.11,.09,.16,.09,0xd7dcd8);break;
     case 'armchair':{
       // Tamsin's chair: upholstered, with one arm rebuilt in bare wood and screwed back on.
       const cloth=variant==='worn'?0x6f4f4f:0x8c5a5a;
