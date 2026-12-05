@@ -7,6 +7,7 @@ import type {
 import { createActor, walkTo } from '../actors';
 import { clearFootSegment } from '../foot-navigation';
 import { vehicleExitPositions, pointVehicleContact } from '../vehicle-footprint';
+import { senseTraffic } from '../traffic-perception';
 import type { GameState, NpcState, Vec2, VehicleState, WorldDefinition } from '../types';
 
 /** Everything a long-event handler needs for one decision or frame. */
@@ -196,6 +197,63 @@ export function alight(c: { s: GameState; w: WorldDefinition }, actor: NpcState,
   Object.assign(actor, exit, { mode: 'waiting', vehicleId: null, moving: false, path: [], pathIndex: 0,
     previous: { ...exit, heading: actor.heading } });
   return true;
+}
+/** Walks an event driver to their own car and seats them at the wheel once it is standing still. */
+export function board(c: LongCtx, actor: NpcState | undefined, ride: VehicleState | undefined, dt: number, pace = 1.8): boolean {
+  if (!actor || !ride || actor.health <= 0) return false;
+  if (riding(actor)) return actor.vehicleId === ride.id;
+  // The door on the side they are already standing: nobody walks round through the traffic lane.
+  const rx = Math.cos(ride.heading), rz = Math.sin(ride.heading);
+  const side = (actor.x - ride.x) * rx + (actor.z - ride.z) * rz >= 0 ? 1 : -1;
+  const door = { x: ride.x + rx * 1.9 * side, z: ride.z + rz * 1.9 * side };
+  if (gap(actor, ride) > 3.2 && !walk(c, actor, door, dt, pace, .6)) return false;
+  if (!stopped(ride) || c.s.player.vehicleId === ride.id) return false;
+  actor.mode = 'riding'; actor.vehicleId = ride.id; actor.moving = false;
+  return true;
+}
+
+const lane = (a: number): number => Math.atan2(Math.sin(a), Math.cos(a));
+export type DriveState = 'driving' | 'held' | 'arrived';
+/**
+ * A story driver at the wheel of an event car. It follows an authored street path at a calm pace with the
+ * perception ambient traffic uses (people, cars, junctions), never turns on the spot, and comes to a gentle
+ * stop at the end, settling onto `heading` when given. The story sets velocity each tick; contact still
+ * resolves physically. Progress lives in run values under `drive.<key>`, so a reload resumes the same leg.
+ */
+export function drive(c: LongCtx, ride: VehicleState, path: readonly Vec2[], key: string, dt: number,
+  options: { pace?: number; heading?: number; park?: boolean } = {}): DriveState {
+  const field = `drive.${key}`, fx = Math.sin(ride.heading), fz = -Math.cos(ride.heading);
+  // Physics drags an unattended car a little every tick. Plan from the speed the driver asked for, unless
+  // contact has really slowed the car, so the authored pace is the pace actually driven.
+  const measured = Math.max(0, ride.vx * fx + ride.vz * fz), commanded = c.run.values[`${field}.v`];
+  const speed = commanded !== undefined && measured > commanded - 1.2 ? commanded : measured;
+  const halt = (): void => { ride.vx = 0; ride.vz = 0; ride.speed = 0; ride.brakeLight = true; c.run.values[`${field}.v`] = 0; };
+  if (ride.health <= 0 || ride.damage?.burning || !path.length) { halt(); return 'held'; }
+  let i = Math.min(c.run.values[field] ?? 0, path.length - 1);
+  while (i < path.length - 1 && gap(ride, path[i]) < Math.max(2.6, speed * .85)) i++;
+  c.run.values[field] = i;
+  let remaining = gap(ride, path[i]);
+  for (let k = i; k < path.length - 1; k++) remaining += gap(path[k], path[k + 1]);
+  if (i === path.length - 1 && remaining < .4) {
+    halt();
+    if (options.heading !== undefined && Math.abs(lane(options.heading - ride.heading)) < .35) ride.heading = options.heading;
+    return 'arrived';
+  }
+  const aim = path[i], bend = lane(Math.atan2(aim.x - ride.x, ride.z - aim.z) - ride.heading);
+  let desired = (options.pace ?? 6.5) * Math.max(.3, 1 - Math.abs(bend) * .6);
+  desired = Math.min(desired, Math.max(.45, Math.sqrt(2 * 1.6 * Math.max(0, remaining - .3))));
+  // Pulling into a row of parked cars, a driver closes up to a car length's courtesy rather than a moving gap.
+  const parking = !!options.park && remaining < 14;
+  const hazard = senseTraffic(c.s, ride, c.w, { desiredSpeed: desired, headway: parking ? .8 : 1.5, minGap: parking ? .9 : 2.4, comfortableBrake: 2.8, reactionTime: .45, intent: aim });
+  desired = hazard.emergency ? 0 : Math.min(desired, hazard.speedLimit);
+  const next = desired > speed ? Math.min(desired, speed + 1.9 * dt) : Math.max(desired, speed - 5.5 * dt);
+  // A car turns only while it rolls: about a 4.5 m turning circle at walking pace.
+  const yaw = next * .23 * dt;
+  ride.heading = lane(ride.heading + Math.max(-yaw, Math.min(yaw, bend)));
+  ride.vx = Math.sin(ride.heading) * next; ride.vz = -Math.cos(ride.heading) * next; ride.speed = next;
+  c.run.values[`${field}.v`] = Math.round(next * 1000) / 1000;
+  ride.brakeLight = next < speed - .02 || next < .1;
+  return next < .25 && desired < .25 ? 'held' : 'driving';
 }
 export function walk(c: LongCtx, actor: NpcState | undefined, p: Vec2, dt: number, speed = 1.7, stop = .5): boolean {
   if (!actor || actor.health <= 0 || riding(actor)) return false;

@@ -245,9 +245,14 @@ function shape(kind:string,accent:number,variant=''):{base:Block[];moving:Block[
       b(0,1.45,0,1.1,.75,.05,kind==='lease-plate'?0x3c3f46:paper);
       if(kind==='lease-plate'){b(0,1.5,-.03,.85,.12,.02,0x9aa0a6);b(0,1.32,-.03,.6,.08,.02,0x9aa0a6);}
       else for(let i=0;i<4;i++)b(-.12,1.68-i*.14,-.03,.7,.04,.02,rubber);break;
-    case 'folding-chair':
-      if(variant==='folded'){b(0,.55,0,.5,1.1,.08,steel,.12);b(0,.6,.04,.44,.8,.04,accent,.12);}
-      else{for(const x of [-.22,.22])for(const z of [-.2,.2])b(x,.22,z,.05,.44,.05,steel);b(0,.46,0,.5,.06,.48,accent);b(0,.78,.22,.5,.6,.05,accent);}break;
+    case 'folding-chair':{
+      if(variant==='folded'){b(0,.55,0,.5,1.1,.08,steel,.12);b(0,.6,.04,.44,.8,.04,accent,.12);break;}
+      // Borrowed chairs are bare wood; Hookline's are padded and carry a small plate; a remembered one carries only a name.
+      const seat=variant==='plain'||variant==='name'?wood:variant==='sponsor'?0x3a3d48:accent;
+      for(const x of [-.22,.22])for(const z of [-.2,.2])b(x,.22,z,.05,.44,.05,steel);b(0,.46,0,.5,.06,.48,seat);b(0,.78,.22,.5,.6,.05,seat);
+      if(variant==='sponsor')b(0,.88,.19,.2,.07,.01,steel);
+      if(variant==='name'){b(0,.84,.25,.34,.11,.01,paper);b(0,.84,.256,.24,.03,.005,rubber);}
+      break;}
     case 'armchair':{
       // Tamsin's chair: upholstered, with one arm rebuilt in bare wood and screwed back on.
       const cloth=variant==='worn'?0x6f4f4f:0x8c5a5a;
@@ -428,6 +433,76 @@ function shape(kind:string,accent:number,variant=''):{base:Block[];moving:Block[
       else{for(let i=0;i<4;i++)b(-.05,1.74-i*.12,-.045,.66,.03,.01,rubber);}
       if(variant==='public')b(0,1.32,-.045,.5,.07,.01,red);
       if(variant==='incomplete')b(0,1.55,-.05,.9,.08,.01,red,.55);break;}
+    case 'photo-stand':{
+      // Ellis on the east slips: a framed print on an easel. 'small' is the same print on a stand-back, for a table or a pair of hands.
+      const frame=0x4a3a2e,print=0xbdb6a4,jacket=0x2f3440,face=0xb88f72;
+      if(variant==='small'){b(0,.22,0,.38,.46,.04,frame);b(0,.23,-.022,.3,.36,.01,print);b(0,.17,-.03,.15,.17,.006,jacket);b(0,.3,-.03,.07,.075,.006,face);b(0,.11,.09,.05,.22,.04,frame);break;}
+      for(const x of [-.32,.32])b(x,.78,-.06,.06,1.56,.06,wood,x>0?-.06:.06);b(0,.76,.3,.06,1.5,.06,wood);b(0,.92,-.1,.82,.05,.12,wood);
+      b(0,1.38,-.08,.72,.92,.06,frame);b(0,1.39,-.115,.58,.76,.01,print);b(.17,1.56,-.121,.18,.24,.005,0x8f9aa0);
+      b(0,1.26,-.122,.28,.34,.006,jacket);b(-.07,1.33,-.124,.1,.09,.004,0x1f2226);b(0,1.5,-.122,.13,.14,.006,face);
+      if(variant==='display'){b(0,.66,-.09,.7,.34,.03,paper);[accent,steel,wood].forEach((c,i)=>b(-.22+i*.22,.66,-.11,.16,.09,.01,c));b(0,1.86,-.1,.24,.1,.05,0xeee4cc);}
+      break;}
+    case 'memorial-chair':{
+      // Ellis's own folding chair, weathered wood; his donkey jacket over it, or hung on a length of quay rail.
+      const seat=0x7a5c45,leg=0x5e4636,jacket=0x2f3440;
+      const coat=(y:number,z:number)=>{b(0,y,z,.58,.66,.12,jacket);b(0,y+.27,z,.6,.12,.15,0x1f2226);for(const x of [-.31,.31])b(x,y-.12,z-.02,.11,.46,.12,jacket);b(-.31,y-.22,z-.085,.09,.07,.01,0xd9d4c8);};
+      if(variant==='rail'){for(const x of [-.75,.75])b(x,.55,0,.08,1.1,.08,iron);b(0,1.1,0,1.6,.06,.06,iron);b(0,.62,0,1.6,.04,.04,iron);coat(.78,.05);break;}
+      if(variant==='folded'){b(0,.55,0,.5,1.1,.07,seat,.1);b(0,.6,.045,.44,.8,.035,leg,.1);break;}
+      for(const x of [-.22,.22])for(const z of [-.2,.2])b(x,.22,z,.05,.44,.05,leg);b(0,.46,0,.5,.06,.48,seat);b(0,.8,.22,.5,.56,.05,seat);
+      for(const y of [.62,.96])b(0,y,.25,.46,.05,.02,leg);
+      if(variant==='coat'){coat(.86,.27);b(0,.5,-.02,.5,.04,.4,jacket);}
+      break;}
+    case 'envelope-board':{
+      // Lenora's board: envelopes, spare ribbon and the handwritten route. What is signed and agreed gets pinned on as it happens.
+      const card=0xf2ead6,cream=0xeee4cc;
+      const lines=(x:number,y:number,w:number,n:number)=>{for(let i=0;i<n;i++)b(x,y-i*.065,-.09,w,.018,.005,rubber);};
+      for(const x of [-.98,.98])b(x,.95,0,.12,1.9,.13,wood);b(0,1.62,0,2.1,1.22,.12,0x8e6e52);b(0,2.25,0,2.2,.06,.16,wood);
+      for(const x of [-.78,-.36]){b(x,1.24,-.07,.36,.24,.02,paper);b(x,1.3,-.085,.3,.025,.005,0xc9bc98);}
+      for(const x of [.86,.94])b(x,1.55,-.07,.05,.72,.01,cream);b(.9,1.93,-.08,.18,.08,.03,cream);
+      b(-.45,1.9,-.075,.62,.34,.01,card);lines(-.45,2.0,.48,4);
+      if(variant==='returned'){for(const a of [.45,-.45])b(-.45,1.9,-.087,.7,.035,.005,red,a);b(.25,1.5,-.075,.5,.36,.01,card);lines(.25,1.62,.38,5);break;}
+      if(variant!=='plain'){b(.12,2.08,-.076,.92,.12,.01,cream);b(.12,2.08,-.086,.72,.045,.005,0x2c2f33);}
+      if(variant!=='plain'&&variant!=='ribbon'){b(.42,1.45,-.075,.44,.52,.01,card);lines(.42,1.62,.32,4);b(.42,1.28,-.086,.3,.03,.005,rubber,.3);}
+      if(variant==='terms-quiet'){
+        // A calendar page with one date circled: the last callout.
+        b(-.36,1.45,-.076,.5,.44,.01,paper);for(let i=0;i<3;i++)b(-.36,1.55-i*.1,-.086,.44,.012,.004,rubber);for(let i=0;i<4;i++)b(-.54+i*.12,1.45,-.086,.012,.3,.004,rubber);
+        for(const [x,y,w,h] of [[-.06,1.42,.12,.016],[-.06,1.31,.12,.016],[-.12,1.365,.016,.11],[0,1.365,.016,.11]] as const)b(x,y,-.09,w,h,.006,red);
+      }
+      if(variant==='terms-independent'){b(-.36,1.45,-.076,.5,.44,.01,card);lines(-.36,1.6,.38,5);b(-.18,1.3,-.086,.1,.06,.005,accent);}
+      if(variant==='terms-sponsored'){b(-.36,1.45,-.076,.5,.2,.01,0x2c2f33);b(-.36,1.45,-.086,.4,.05,.005,paper);b(-.36,1.3,-.076,.5,.1,.01,red);}
+      break;}
+    case 'chair-stack':{
+      // Garin's good chairs: padded, each with a small Hookline plate. Folded flat on a dolly once they are off the plan.
+      const pad=0x3a3d48;
+      if(variant==='folded'){
+        for(const x of [-.5,.5])for(const z of [-.45,.45])b(x,.08,z,.14,.14,.14,rubber);b(0,.17,0,1.3,.05,1.1,steel);b(-.68,.7,0,.05,1.0,.05,steel);
+        for(let i=0;i<5;i++){b(0,.24+i*.07,0,1.1,.06,.52,pad);b(.5,.24+i*.07,0,.06,.065,.5,steel);}break;
+      }
+      for(const x of [-.23,.23])for(const z of [-.21,.21])b(x,.24,z,.05,.48,.05,steel);
+      for(let i=0;i<5;i++){const y=i*.08,z=i*.05;b(0,.48+y,z,.52,.08,.5,pad);b(0,.86+y,.25+z,.52,.6,.07,pad);b(0,.98+y,.21+z,.18,.07,.01,steel);}
+      break;}
+    case 'sponsor-banner':
+      // HOOKLINE MARINE on two poles: charcoal cloth, ivory letters, a red hem.
+      for(const x of [-1.85,1.85])b(x,1.2,0,.1,2.4,.1,steel);b(0,1.95,0,3.6,.74,.05,0x2c2f33);b(0,1.62,-.03,3.5,.06,.01,red);
+      for(let i=0;i<15;i++)if(i!==8)b(-1.33+i*.19,2.0,-.032,.12,.3,.01,paper);break;
+    case 'wash-bucket':
+      b(0,.006,0,1.2,.004,.9,0x4a4f52);b(0,.19,0,.36,.36,.36,0x7c8082);b(0,.38,0,.4,.04,.4,steel);b(0,.36,0,.3,.01,.3,0xc9cdd0);
+      b(.1,.41,-.06,.15,.08,.1,0xc77739);b(0,.5,0,.4,.025,.025,steel);break;
+    case 'car-ribbon':{
+      // Cream ribbon on each mirror and down the bonnet of a procession car. 'faded' is the one left knotted round a bollard.
+      const cream=variant==='faded'?0xcdc5b2:0xeee4cc;
+      if(variant==='faded'){b(0,.45,0,.3,.9,.3,iron);b(0,.92,0,.36,.06,.36,iron);b(0,.66,0,.33,.07,.33,cream);b(.08,.46,-.16,.05,.34,.01,cream,.18);b(.17,.48,-.16,.05,.28,.01,cream,-.12);break;}
+      for(const s of [-1,1]){b(s*1.13,1.0,-.95,.16,.12,.07,cream);b(s*1.13,.84,-.93,.05,.26,.02,cream,s*.2);}
+      b(0,.94,-1.8,.12,.012,1.4,cream);b(0,.96,-2.45,.24,.08,.08,cream);break;}
+    case 'trestle-table':{
+      // One long trestle at the quay edge, laid for everyone who came. 'sponsored' is Hookline's linen.
+      const cloth=0xece6d6,sponsored=variant==='sponsored';
+      b(0,.76,0,8.4,.06,.92,wood);for(const x of [-3.7,-1.25,1.25,3.7]){for(const z of [-.32,.32])b(x,.37,z,.08,.74,.08,wood);b(x,.2,0,.06,.06,.64,wood);}
+      b(0,.795,0,8.5,.012,1.02,cloth);for(const z of [-.5,.5])b(0,.72,z,8.5,.15,.012,cloth);
+      if(sponsored){b(0,.803,0,8.3,.006,.32,0x2c2f33);for(const z of [-.508,.508])b(0,.72,z,8.5,.03,.006,red);}
+      for(let i=0;i<7;i++){const x=-3.6+i*1.2;b(x,.81,-.24,.26,.02,.26,0xf4f1ea);b(x+.2,.85,-.14,.07,.1,.07,paper);}
+      for(const x of [-2.4,0,2.4]){b(x,.83,.16,.56,.05,.3,sponsored?steel:0xd8cdb6);b(x-.1,.88,.16,.18,.06,.14,0x9a5b3d);b(x+.14,.875,.16,.16,.05,.12,0x6e8d54);}
+      break;}
     default:table(1.35,.85,.75);b(0,.88,0,.91,.12,.56,paper);b(0,1.01,.1,.32,.18,.23,accent);
   }
   return {base,moving,motion,pivot};
