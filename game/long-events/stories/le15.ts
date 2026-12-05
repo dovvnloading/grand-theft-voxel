@@ -47,8 +47,7 @@ export const LE15: RareDefinition = {
 
 export const LE15_SCRIPT: Script = {
   // ── Discovery ──
-  'le15.v1.notice': [l('Dev', "Hold it. Who put a strap across that brace? You never strap a tree by its mend."),
-    l('Dev', "Right. Now somebody can talk to me about money.")],
+  'le15.v1.notice': [l('Dev', "Hold it. Who put a strap across that brace? You never strap a tree by its mend.")],
   // ── Chapter 1 ──
   'le15.v1.accept': [l('Marta', "Three trees for Odile Senn's garden at Kiln Bank. The brace, the graft, and the frame on the left."),
     l('Marta', "I can tell you which one leans toward the kitchen."),
@@ -57,8 +56,7 @@ export const LE15_SCRIPT: Script = {
   'le15.v1.inspect-graft': [notice('The graft tree', "An old graft union like a knuckle at knee height, and a weathered graft tag wired to the trunk. Its release tag is in Marta's hand.")],
   'le15.v1.inspect-frame': [notice('The frame tree', "A crooked training frame of split chestnut, and a trunk taught to lean along it. Burned into the top rail: RAVEL. The release tag on its box is in Marta's hand too.")],
   'le15.v1.root': [l('Dev', "Lift by the box, never the trunk. And the brace rides with its mend to the tail. Put wind on that split and it opens.")],
-  'le15.v1.purchase': [l('Odile', "I paid for the grove, and I'd like it standing by Thursday. I'm not being difficult. I'd just like what I paid for."),
-    l('Odile', "I'll be back when they're ready to go.")],
+  'le15.v1.purchase': [l('Odile', "I paid for the grove, and I'd like it standing by Thursday. I'm not being difficult. I'd just like what I paid for.")],
   'le15.v1.order': [l('Marta', "Front to back, however you like. Just take the left one last.")],
   'le15.v1.loaded': [notice('The flatbed', 'Pip runs the box up the ramp on the pallet truck, chocks it, and comes back down.')],
   'le15.v1.face-cab': [notice('The flatbed', 'Pip and Dev walk the box round a quarter at a time until its lean points at the cab.')],
@@ -79,7 +77,6 @@ export const LE15_SCRIPT: Script = {
   'le15.v1.object-load': [l('Kian', "It goes on, with your objection written on the tag. Nobody gets to say you agreed."),
     l('Dev', "Write it big.")],
   'le15.v1.full': [l('Marta', "Load it. I'm paying for the full load, and I'll answer for it."), l('Dev', "You will.")],
-  'le15.v1.done': [l('Marta', "Keep it parked, and nobody touches the straps.")],
   // ── Chapter 2 ──
   'le15.v2.return': [l('Marta', "You came back. They're where you left them.")],
   'le15.v2.damage': [l('Marta', "The brace opened on the way up the lane. Dev hasn't let me forget it.")],
@@ -110,7 +107,6 @@ export const LE15_SCRIPT: Script = {
     l('Odile', "In writing. Fine.")],
   'le15.v2.over': [l('Dev', "Then do it without me. And write down that I said no.")],
   'le15.v2.contribute': [l('Kian', "Put eighty from me toward the bed. Planed boards, not offcuts.")],
-  'le15.v2.done': [l('Marta', "Then that's what's sold.")],
   // ── Chapter 3 ──
   'le15.v3.recap': [l('Dev', "Right. What's going is on, last stop at the front. Nothing leaves this yard that wasn't agreed.")],
   'le15.v3.set': [notice('The flatbed', 'Straps over the boxes. The load is set.')],
@@ -130,12 +126,12 @@ export const LE15_SCRIPT: Script = {
   'le15.end.load_lost': [l('Marta', 'Nothing left to plant.')],
   'le15.end.left_at_yard': [l('Marta', "Then they wait in the yard. A box doesn't go anywhere on its own.")],
   // ── Returns ──
-  'le15.return.grove_retained': [l('Dev', "Two in the row and a gap with my tag in it. I'll take that.")],
-  'le15.return.shared_roots': [l('Marta', 'Dev waters them Tuesdays, I do Fridays. People sit under them now.')],
+  'le15.return.grove_retained': [notice('Dev', "Two in the row and a gap with my tag in it. I'll take that.")],
+  'le15.return.shared_roots': [notice('Marta', 'Dev waters them Tuesdays, I do Fridays. People sit under them now.')],
   'le15.return.whole_sale': [notice('Wren Orchard', 'Three bare pads in the row where the trees stood.')],
-  'le15.return.whole_sale.released': [l('Dev', "My name's on her fence. Fair's fair.")],
-  'le15.return.whole_sale.objection': [l('Dev', "Don't. I didn't agree, and you know I didn't.")],
-  'le15.return.partial_grove': [l('Marta', 'We lost some of them. The ones that made it are doing fine.')],
+  'le15.return.whole_sale.released': [notice('Dev', "My name's on her fence. Fair's fair.")],
+  'le15.return.whole_sale.objection': [notice('Dev', "Don't. I didn't agree, and you know I didn't.")],
+  'le15.return.partial_grove': [notice('Marta', 'We lost some of them. The ones that made it are doing fine.')],
   'le15.return.load_lost': [notice('Wren Orchard', 'Empty pads in the row, and a split root box stacked behind the press.')],
   'le15.return.left_at_yard': [notice('Wren Orchard', 'The boxes stand in the yard where they were set down.')],
   // ── Shared ──

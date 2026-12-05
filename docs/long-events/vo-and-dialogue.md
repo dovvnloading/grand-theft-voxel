@@ -84,7 +84,7 @@ Record coherent exchanges together and short reactions separately. Later manifes
 | LE05 — The Car That Couldn't Fail | 78 of 78 | 78 files | In game |
 | LE06 — Right of Way | 79 of 79 | 79 files | In game |
 | LE07 — The People's Property | 51 of 51 | 51 files | In game |
-| LE08–LE15 | 0 of 633 | — | Not recorded; see budget below |
+| LE08–LE15 | 0 of 512 | — | Not recorded; see budget below |
 
 **Method.** Eleven v4 in Dialogue mode. LE01 and the first half of LE02 were recorded one cue per generation. From the second half of LE02 on, each generation performs a run of consecutive cues from one chapter (at most 14 turns and about 900 script characters) as one conversation, and the mastering script cuts it into cue files at the pauses between cues. Auto-tag was pressed for every cue. The recorder then compared the letters of each line with the script and kept the tags only when the words were unchanged; after two failed attempts it generated the cue from the untagged script (three LE01 cues). The recorder re-checks each turn's text and voice ID in the editor before generating, against the [cast](../23-character-voice-cast.md#long-events--le01le15). Both variations of every generation are kept in `artifacts/audio/raw/elevenlabs/vo-long-events/` (gitignored), with the tagged text in `takes.json`.
 
@@ -92,7 +92,9 @@ Record coherent exchanges together and short reactions separately. Later manifes
 
 **Checks.** For every mastered event: decoded loudness and true peak; turn counts and contiguity against the spoken lines in the script; pitch and timbre consistency per speaker across the event. LE01 measures −17.0 to −17.3 LUFS with peaks at or below −1.17 dBTP. One shouted LE01 line, `le01.shared.pursuit`, reads as ambiguous on timbre; both variations agree, so it stays. LE02–LE07 were checked for loudness, true peak and turn counts. Five conversation takes first came back without tags; three were re-recorded with tags (`le02.shared`, `le04.v3`, `le04.end`) and the originals are kept in the archive marked `supersededBy`. `le03.v2.grp01` (out of credits) and `le06.v3.grp03` (auto-tag failed four times) remain untagged. The tagged text for four LE03 takes was lost when the recorder tab was discarded; their audio is kept and `takes.json` notes it.
 
-**Budget.** ElevenLabs bills each character sent, audio tags included; auto-tag adds about 37% on these scripts. LE01–LE07 used the account's balance; it held 299 credits afterwards. LE08–LE15 need about 73,800 credits.
+**Budget.** ElevenLabs bills each character sent, audio tags included; auto-tag adds about 37% on these scripts. LE01–LE07 used the account's balance; it held 299 credits afterwards. LE08–LE15 need about 62,000 credits after the cut below.
+
+**Cut (5 December 2026).** Before any LE08–LE15 recording, their voiced cues went from 633 to 512, and their spoken text from about 53,400 to 45,000 characters. These lines were removed: lines that only acknowledge a step the player has just done; per-character colour reactions that change nothing; Mara repeating a minor choice the player has just picked; and second lines of an exchange that add colour only. Spoken return codas, which play on a later visit, are now captions and will not be recorded. Openings, instructions, choice framing, consent answers, outcome lines, endings and shared interruptions stay voiced. Every removed cue is a silent no-op in `say()`; no event step waits on a line. LE01–LE07 were already recorded and are unchanged.
 
 ## LE01 — The Funeral Tax
 
@@ -308,13 +310,11 @@ The displaced reply binds to saved `affectedDriverId`, not automatically Pascal.
 | `v1.notice` · driver | Crash scene approached; no prior contact | Worry about someone before the car. |
 | `v1.accept` · clerk | Clearance accepted; $60 completion advance disclosed | Promise payment after chapter one, never a verdict. |
 | `v1.mark` · witness | Original position observed | Mention an ordinary landmark precisely. |
-| `v1.move` · Mara | First car moved; geometry changed | Notice what moving it erased. |
 | `v2.return` · witness | Reconstruction visit accepted | Admit she turned after hearing impact. |
 | `v2.cones` · clerk | Cones match inspected scene facts | Confirm positions; never manufacture evidence. |
 | `v2.admission` · driver | Maintenance problem corroborated | Admit knowledge without inventing collision certainty. |
 | `v2.repair` · driver | Orla/Galen repair terms inspected | Offer restitution without speaking for Orla. |
 | `v3.recap` · clerk | Final account prepared | Separate verified facts and disputed details. |
-| `v3.walkthrough` · witness | Physical reconstruction completed | Correct only previously established facts. |
 | `v3.choice` · Mara | Three eligible terms displayed | Ask whose consent private settlement needs. |
 | `v3.record` · clerk | Account/agreement committed | Read the exact scope of settlement. |
 
@@ -343,7 +343,6 @@ LE03 offers an **optional $60 advance** for continuing clearance, paid once at c
 | `v2.request` · widow | Sabine first arrives | Ask to sit; accept Esther's actual response. |
 | `v2.account` · organizer | Wage discrepancy verified | Separate unpaid work from gratitude. |
 | `v2.offer` · contractor | Private restitution proposed | Offer relief with a reputational condition. |
-| `v2.wishes` · widow | Wages/envelope settlement and consent commit in chapter two | Acknowledge delayed pay and actual agreed terms. |
 | `v3.recap` · organizer | Evening begins; finances already settled | Name those still willing to attend. |
 | `v3.seat` · organizer + staff driver | Late worker physically arrives; seats not yet revised | Request affected guests' consent before moving places. |
 | `v3.choice` · organizer | Esther independently welcomes/refuses Mara or Sabine | Ground welcome in wishes and conduct, never payment. |
