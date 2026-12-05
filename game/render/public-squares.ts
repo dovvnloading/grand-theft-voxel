@@ -5,7 +5,7 @@ import { facetedCap, octagonalBand } from './roof-sections';
 import { member } from './structural-members';
 import { mulchBed, perennialFlowers, plantedShrub, sedgeTuft } from './planting-details';
 
-const enamel: Surface = [0xc6bd92, Finish.roadPaint], patina: Surface = [0x52877c, Finish.copper];
+const enamel: Surface = [0xc6bd92, Finish.roadPaint], patina: Surface = [0x667069, Finish.copper];
 
 function arc(p: Part, x: number, z: number, y: number, r: number, start: number, end: number, segments: number, width: number, skin: Surface) {
   for (let i = 0; i < segments; i++) {

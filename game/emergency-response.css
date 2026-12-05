@@ -10,6 +10,8 @@
 }
 .emergency-card[hidden], .emergency-progress[hidden] { display: none; }
 .wanted.has-emergency:not(.active) { width: 223px; max-width: none; }
+/* Short screens keep the call to one line so the card stays clear of the locker and vehicle panels. */
+@media (max-height: 760px) { .wanted .emergency-phase, .wanted .emergency-detail { display: none; } }
 .emergency-heading { display: flex; align-items: center; gap: 6px; }
 .emergency-badge {
   display: grid; place-items: center; flex: 0 0 17px; height: 17px;

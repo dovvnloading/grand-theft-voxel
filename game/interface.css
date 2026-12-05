@@ -57,7 +57,8 @@
 .title-footer a { color: var(--paper); }
 
 .district-seal { width: 36px; height: 36px; color: var(--highlight); }
-.location-lockup { gap: 9px; text-shadow: 0 1px 4px #161619; }
+.location-lockup { gap: 9px; }
+.location-lockup, .game-header .night-clock, .game-header .cash { text-shadow: 0 1px 2px #161619, 0 0 7px #161619e6; }
 .location-lockup strong { font: bold 15px/1.05 var(--typewriter); letter-spacing: .02em; }
 .header-right { gap: 9px; }
 .cash { color: var(--highlight); font-family: var(--typewriter); }
@@ -134,6 +135,7 @@
 .engine-tach > i { display: block; height: 100%; width: 0; background: linear-gradient(90deg, var(--silver) 0%, var(--silver) 76%, var(--alert) 90%); transition: width .08s linear; }
 .vehicle-warning { padding: 8px 0; border-bottom: 1px solid var(--rule); color: var(--paper); font-size: 12px; line-height: 1.4; font-weight: 700; letter-spacing: .035em; }
 .vehicle-warning:not([hidden]), .wanted-heading { display: inline-flex; align-items: center; gap: 7px; }
+#wanted-status { white-space: nowrap; }
 .vehicle-warning .ui-sign { display: none; width: 17px; height: 17px; flex: none; }
 .vehicle-warning[data-kind="general"] .warning-mark, .vehicle-warning[data-kind="wildlife"] .wildlife-mark,
 .vehicle-warning[data-kind="injury"] .injury-mark { display: inline-block; }

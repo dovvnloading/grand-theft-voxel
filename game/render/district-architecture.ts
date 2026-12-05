@@ -15,7 +15,7 @@ export function dressBuilding(box: CityBox, o: Collider, district: CityDistrictI
   const part: Part = (x, z, w, d, low, high, c, f, shape, glow, yaw) =>
     b(c, x, (low + high) / 2, z, w, high - low, d, glow, yaw, f, shape);
   const slate = [0x48586a, 0x664841, 0x495e64, 0x5c5a59][variant % 4];
-  const copper = 0x568880, stone = 0xc1b59c, iron = 0x344653, glass = 0x73a7ad;
+  const copper = 0x6a736c, stone = 0xc1b59c, iron = 0x344653, glass = 0x73a7ad;
 
   function clock(x: number, y: number, z: number, size: number): void {
     b(0x344854, x, y, z, size + .48, size + .48, .42);
