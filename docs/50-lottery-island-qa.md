@@ -10,7 +10,7 @@ Use existing regression suites where a concrete risk warrants them. Per `AGENTS.
 
 ## Review record
 
-Status: integrated with `main` at `1c164ee`. Source review complete. Runtime checks and the visual review have not been run yet; each needs owner approval under `AGENTS.md`.
+Status: integrated with `main` at `1c164ee`. Source review is complete. The typecheck and the targeted existing tests ran locally with owner approval on 2026-12-04. Three failures are in data this branch doesn't touch. The visual review has not been run.
 
 ### Fixes in this branch
 
@@ -34,13 +34,36 @@ Status: integrated with `main` at `1c164ee`. Source review complete. Runtime che
 ### Source-review notes
 
 - **Zero-scale cutaway matrices.** The city shader divides by instance extent, so hidden instances produce non-finite per-vertex values. Their position is still finite and every triangle has zero area, so no fragments are rasterized in the colour or shadow pass. The only raycasts in the renderer intersect ground planes, not city meshes. The bounds stay full-size, so culling stays conservative.
-- **City dressing count.** The expected `CITY_DRESSING.length` of 367 dates from the branch baseline. Since then, `main` has added the union-hall and recording-room landmark blocks and the industrial obstacles, and either can change the count. Confirm the value by running the existing `tests/city-dressing.test.ts` on this tree.
+- **City dressing count.** The expected `CITY_DRESSING.length` of 367 still holds on the integrated tree. `tests/city-dressing.test.ts` passes, including after `main` added the union-hall, recording-room and industrial obstacles.
+
+### Local checks on the integrated tree
+
+| Check | Result |
+| --- | --- |
+| `npm run typecheck` | Pass |
+| `tests/city-dressing.test.ts` | Pass |
+| `tests/menu-print.test.ts` | Pass |
+| `tests/render-camera.test.ts` | Pass |
+| `tests/storage.test.ts` | 5 / 5 pass |
+| `tests/campaign-save.test.ts` | 12 / 12 pass |
+| `tests/combat.test.ts` | 17 / 17 pass |
+| `tests/weapon-handling.test.ts` | 10 / 10 pass |
+| `tests/city-world.test.ts` | 2 / 4 pass |
+| `tests/simulation.test.ts` | 35 / 36 pass |
+
+In `city-world`, the passing cases include the one that builds the whole city through `createCity`, so it exercises this branch's canopy cutaway. The two failures are about two landmarks added on `main`:
+
+- Longshoremen's Hall has no four-metre interaction pad.
+- `city-blackglass-private-booth-1` breaks horizontal street and sidewalk clearance.
+
+The `simulation` failure is *a responding patrol reaches the yard through the west gate instead of its southern fence* ("the actual AI must drive into the yard").
+
+This branch changes none of the world, landmark, navigation or police files these cases read. Its only simulation-side change runs at ferry boarding. These files were not run against `main` itself, so the failures are attributed by inspection, not by a run.
 
 ### Not yet verified
 
 These need explicit owner instruction and approval before they run:
 
-- `npm run typecheck`, and the existing targeted suites: city dressing, menu print, camera/render, simulation, storage/save, and combat/weapon handling.
 - The visual review in the running game:
   - all six retailers and all six island attractions
   - a full wallet, plus short and portrait layouts
