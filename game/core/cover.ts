@@ -235,7 +235,8 @@ export function stepPlayerCover(s: GameState, input: GameInput, dt: number, w: W
     canPeek = canPeek && coverPathClear(s, w, cover.anchor, peek);
   }
   const height = cover.low ? surface.height + .35 : 1.25;
-  const range = s.arsenal.equipped !== 'unarmed' ? ARSENAL_WEAPONS[s.arsenal.equipped].range : WEAPONS[s.combat.equipped].range;
+  const range = s.arsenal.equipped !== 'unarmed' ? ARSENAL_WEAPONS[s.arsenal.equipped].range
+    : s.combat.equipped !== 'unarmed' ? WEAPONS[s.combat.equipped].range : 3;
   // Check across the entire supporting obstacle, including a long vehicle roof.
   const reach = cover.low ? Math.max(3, gap(peek, surface.owner)
     + Math.hypot(gap(surface.center, surface.owner), surface.halfLength) + .1) : 3;
