@@ -572,24 +572,41 @@ export class AtlasController {
   private render(): void {
     if (!this.visible || !this.state || !this.view) return;
     const selected = this.selected, route = selected ? this.preview?.path ?? [] : this.nativeRoute;
-    drawMap(this.canvas, this.state, route, true, selected?.id ?? this.nativeSelection, this.view);
-    const ctx = this.canvas.getContext('2d'); if (!ctx) return;
-    const ratio = this.canvas.width / this.width; ctx.save(); ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
-    this.hits = [];
     const groups = new Map<string, MapHit>();
     const places = [...this.filtered]; if (selected && !places.some(place => place.id === selected.id)) places.push(selected);
+    // Neighbours share a marker by the ground they stand on, in cells that double with each step out.
+    // The groups hold while the sheet is dragged and change only when the scale crosses a step.
+    const cell = 2 ** (Math.ceil(Math.log2(34 / this.view.scale) * 2) / 2);
     for (const place of places) {
       const point = atlasProject(place.position, this.view, this.width, this.height);
-      if (point.x < -20 || point.y < -20 || point.x > this.width + 20 || point.y > this.height + 20) continue;
-      const key = place.id === selected?.id || place.id === 'objective' ? place.id : `${Math.floor(point.x / 34)}:${Math.floor(point.y / 34)}`;
+      const key = place.id === selected?.id || place.id === 'objective' ? place.id : `${Math.floor(place.position.x / cell)}:${Math.floor(place.position.z / cell)}`;
       const group = groups.get(key);
       if (group) { const count = group.places.length; group.x = (group.x * count + point.x) / (count + 1); group.y = (group.y * count + point.y) / (count + 1); group.places.push(place); }
       else groups.set(key, { x: point.x, y: point.y, places: [place] });
     }
-    const markers = [...groups.values()].sort((a, b) => Number(a.places[0].id === selected?.id) - Number(b.places[0].id === selected?.id));
+    const markerRadius = (marker: MapHit) => marker.places.length > 1 ? 16 : marker.places[0].id === selected?.id ? 17 : 12;
+    const nameTag = (marker: MapHit) => {
+      const place = marker.places[0], label = place.name.length > 32 ? place.name.slice(0, 30) + '…' : place.name;
+      return { label, y: marker.y > 100 ? marker.y - 46 : marker.y + 24 };
+    };
+    const player = atlasProject(atlasPosition(this.state), this.view, this.width, this.height);
+    // Area names on the sheet are set clear of everything this layer is about to draw above them.
+    const avoid = [...groups.values()].flatMap(marker => {
+      const reach = markerRadius(marker) + 3, disc = { x: marker.x - reach, y: marker.y - reach, w: reach * 2, h: reach * 2 };
+      if (marker.places[0].id !== selected?.id) return [disc];
+      const tag = nameTag(marker), width = tag.label.length * 7 + 20;
+      return [disc, { x: marker.x - width / 2, y: tag.y, w: width, h: 24 }];
+    });
+    avoid.push({ x: player.x - 15, y: player.y - 15, w: 30, h: 30 });
+    drawMap(this.canvas, this.state, route, true, selected?.id ?? this.nativeSelection, { ...this.view, avoid });
+    const ctx = this.canvas.getContext('2d'); if (!ctx) return;
+    const ratio = this.canvas.width / this.width; ctx.save(); ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
+    this.hits = [];
+    const markers = [...groups.values()].filter(marker => marker.x >= -20 && marker.y >= -20 && marker.x <= this.width + 20 && marker.y <= this.height + 20)
+      .sort((a, b) => Number(a.places[0].id === selected?.id) - Number(b.places[0].id === selected?.id));
     for (const marker of markers) {
       const place = marker.places[0], chosen = place.id === selected?.id, cluster = marker.places.length > 1;
-      const radius = cluster ? 16 : chosen ? 17 : 12;
+      const radius = markerRadius(marker);
       ctx.beginPath(); ctx.arc(marker.x, marker.y, radius + (chosen ? 4 : 2), 0, Math.PI * 2);
       ctx.fillStyle = chosen ? '#e995a333' : '#181c20aa'; ctx.fill();
       ctx.beginPath(); ctx.arc(marker.x, marker.y, radius, 0, Math.PI * 2);
@@ -598,8 +615,8 @@ export class AtlasController {
       else { ctx.globalAlpha = place.available ? 1 : .5; paintSign(ctx, place.icon, marker.x, marker.y, chosen ? 20 : 15, chosen ? '#fff2ee' : '#f0eade'); ctx.globalAlpha = 1; }
       this.hits.push(marker);
       if (chosen) {
-        const label = place.name.length > 32 ? place.name.slice(0, 30) + '…' : place.name;
-        ctx.font = '600 12px system-ui'; const width = ctx.measureText(label).width + 20, x = Math.max(5, Math.min(this.width - width - 5, marker.x - width / 2)), y = marker.y > 100 ? marker.y - 46 : marker.y + 24;
+        const { label, y } = nameTag(marker);
+        ctx.font = '600 12px system-ui'; const width = ctx.measureText(label).width + 20, x = Math.max(5, Math.min(this.width - width - 5, marker.x - width / 2));
         ctx.fillStyle = '#eee8dc'; ctx.fillRect(x, y, width, 24); ctx.fillStyle = '#292c2d'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(label, x + width / 2, y + 12);
       }
     }
@@ -618,7 +635,6 @@ export class AtlasController {
       drawContainmentMap(ctx, this.state, x, z, scale, true, ratio);
       ctx.restore();
     }
-    const player = atlasProject(atlasPosition(this.state), this.view, this.width, this.height);
     if (player.x >= 0 && player.x <= this.width && player.y >= 0 && player.y <= this.height) {
       const vehicle = this.state.vehicles.find(vehicle => vehicle.id === this.state!.player.vehicleId);
       ctx.save(); ctx.translate(player.x, player.y); ctx.rotate(this.state.lottery.vacation.trip?.heading ?? vehicle?.heading ?? this.state.player.heading);

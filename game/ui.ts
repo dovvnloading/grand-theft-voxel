@@ -11,7 +11,7 @@ import { clinicDeliveryRoute, rateCollisionWorld } from './core/retaliation-rate
 import { openMenuPage } from './ui-menu-print';
 import { ANIMAL_SPECIES } from './core/animal-catalog';
 import { drawYardMap, updateYardControls } from './ui-yard';
-import { sign, interfaceArt } from './ui-art';
+import { sign, interfaceArt, signArtEpoch } from './ui-art';
 import { vehicleFeedback } from './vehicle-feedback';
 import { HELIPADS, HELIPAD_STATUS_LABEL, helipadStatus, type Helipad } from './helicopter-content';
 import { FLIGHT_CEILING } from './core/helicopters';
@@ -92,7 +92,7 @@ import { findStreetRoute, routeDistance } from './navigation';
 import { DEFAULT_BINDINGS, keyLabel, type Bindings, type PointerPosition } from './input';
 import { missionCurbRoute } from './core/mission-curb';
 import { mercerDeliveryRoute } from './core/mercer-lane';
-import { drawMap } from './ui-map';
+import { drawMap, drawStillMap, fitCanvasToBox } from './ui-map';
 import { AtlasController } from './ui-atlas';
 import { RailUI } from './ui-rail-transit';
 import { LockerView } from './ui-armory';
@@ -157,6 +157,8 @@ export class GameUI {
   private bannerTime = 0;
   private stage = '';
   private mapFrame = 0;
+  private pauseMapArt = -1;
+  private readonly pauseMapBox: ResizeObserver;
   private routeAge = 0;
   private cachedRoute: Vec2[] = [];
   private routeOrigin: Vec2 | null = null;
@@ -196,6 +198,9 @@ export class GameUI {
     this.trafficLaw = new TrafficLawUI(root);
     this.industrial = new IndustrialUI(root);
     this.rail = new RailUI(root);
+    // The pause map is as large as its column, so it is redrawn at the size the layout gives it.
+    this.pauseMapBox = new ResizeObserver(() => { if (this.screen === 'pause') this.drawPauseMap(); });
+    this.pauseMapBox.observe(this.refs['pause-map']);
     this.atlas = new AtlasController(root, {
       changed: () => {
         this.routeOrigin = this.routeDestination = null; this.cachedRoute = []; this.routeAge = 2; this.mapFrame = 1;
@@ -367,11 +372,7 @@ export class GameUI {
         openMenuPage(this.refs['guide-screen'].querySelector('[aria-controls="' + page.id + '"]')!);
         this.refs['yard-guide'].scrollIntoView({ block: 'start' });
       }
-      if (screen === 'pause') {
-        const map = this.refs['pause-map'] as HTMLCanvasElement;
-        if (this.lastState.yard) drawYardMap(map, this.lastState.yard);
-        else drawMap(map, this.lastState, this.cachedRoute, false, this.workshopWaypoint ? 'personal-workshop' : this.storeWaypoint?.id ?? this.helipadWaypoint?.id);
-      }
+      if (screen === 'pause') this.drawPauseMap();
       if (screen === 'map') {
         this.atlas.show(this.lastState, this.cachedRoute, this.workshopWaypoint ? 'personal-workshop' : this.storeWaypoint?.id ?? this.helipadWaypoint?.id);
         this.updateStoreDirectory(this.lastState);
@@ -678,6 +679,8 @@ export class GameUI {
       this.mapFrame = 1;
     }
     this.lastState = state; this.updateDialogue(dt,broadcast);
+    // Symbols painted before their artwork arrived are placeholders. Paint the still again once it has.
+    if (this.screen === 'pause' && this.pauseMapArt !== signArtEpoch()) this.drawPauseMap();
     this.atlas.update(state, dt, this.screen === 'map');
     if (this.screen === 'weapon-store') this.weaponStore.render(state);
     if (this.screen === 'clothing') this.clothing.render(state);
@@ -1253,5 +1256,14 @@ export class GameUI {
       li.append(document.createTextNode(entry.text), status); return li;
     }));
   }
-  dispose(): void { this.atlas.dispose(); this.locker.dispose(); this.weaponStore.dispose(); this.clothing.dispose(); this.workshop.dispose(); this.classifieds.dispose(); this.restaurants.dispose(); this.rare.dispose(); this.racing.dispose(); this.rampage.dispose(); this.containment.dispose(); this.policeIdentification.dispose(); this.policeHunt.dispose(); this.emergency.dispose(); this.trafficLaw.dispose(); this.industrial.dispose(); this.rail.dispose(); this.businesses.dispose(); this.abort.abort(); }
+  /** The ground around the player, drawn when the pause screen opens and whenever its box changes. */
+  private drawPauseMap(): void {
+    const state = this.lastState, map = this.refs['pause-map'] as HTMLCanvasElement;
+    if (!state) return;
+    this.pauseMapArt = signArtEpoch();
+    if (state.yard) { if (fitCanvasToBox(map)) drawYardMap(map, state.yard); }
+    else drawStillMap(map, state, this.cachedRoute, this.workshopWaypoint ? 'personal-workshop' : this.storeWaypoint?.id ?? this.helipadWaypoint?.id);
+  }
+
+  dispose(): void { this.pauseMapBox.disconnect(); this.atlas.dispose(); this.locker.dispose(); this.weaponStore.dispose(); this.clothing.dispose(); this.workshop.dispose(); this.classifieds.dispose(); this.restaurants.dispose(); this.rare.dispose(); this.racing.dispose(); this.rampage.dispose(); this.containment.dispose(); this.policeIdentification.dispose(); this.policeHunt.dispose(); this.emergency.dispose(); this.trafficLaw.dispose(); this.industrial.dispose(); this.rail.dispose(); this.businesses.dispose(); this.abort.abort(); }
 }
