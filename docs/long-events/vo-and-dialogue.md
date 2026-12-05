@@ -84,7 +84,7 @@ Record coherent exchanges together and short reactions separately. Later manifes
 | LE05 — The Car That Couldn't Fail | 78 of 78 | 78 files | In game |
 | LE06 — Right of Way | 79 of 79 | 79 files | In game |
 | LE07 — The People's Property | 51 of 51 | 51 files | In game |
-| LE08–LE15 | 0 of 512 | — | Not recorded; see budget below |
+| LE08–LE15 | 0 of 137 | — | Not recorded; see budget below |
 
 **Method.** Eleven v4 in Dialogue mode. LE01 and the first half of LE02 were recorded one cue per generation. From the second half of LE02 on, each generation performs a run of consecutive cues from one chapter (at most 14 turns and about 900 script characters) as one conversation, and the mastering script cuts it into cue files at the pauses between cues. Auto-tag was pressed for every cue. The recorder then compared the letters of each line with the script and kept the tags only when the words were unchanged; after two failed attempts it generated the cue from the untagged script (three LE01 cues). The recorder re-checks each turn's text and voice ID in the editor before generating, against the [cast](../23-character-voice-cast.md#long-events--le01le15). Both variations of every generation are kept in `artifacts/audio/raw/elevenlabs/vo-long-events/` (gitignored), with the tagged text in `takes.json`.
 
@@ -92,9 +92,11 @@ Record coherent exchanges together and short reactions separately. Later manifes
 
 **Checks.** For every mastered event: decoded loudness and true peak; turn counts and contiguity against the spoken lines in the script; pitch and timbre consistency per speaker across the event. LE01 measures −17.0 to −17.3 LUFS with peaks at or below −1.17 dBTP. One shouted LE01 line, `le01.shared.pursuit`, reads as ambiguous on timbre; both variations agree, so it stays. LE02–LE07 were checked for loudness, true peak and turn counts. Five conversation takes first came back without tags; three were re-recorded with tags (`le02.shared`, `le04.v3`, `le04.end`) and the originals are kept in the archive marked `supersededBy`. `le03.v2.grp01` (out of credits) and `le06.v3.grp03` (auto-tag failed four times) remain untagged. The tagged text for four LE03 takes was lost when the recorder tab was discarded; their audio is kept and `takes.json` notes it.
 
-**Budget.** ElevenLabs bills each character sent, audio tags included; auto-tag adds about 37% on these scripts. LE01–LE07 used the account's balance; it held 299 credits afterwards. LE08–LE15 need about 62,000 credits after the cut below.
+**Budget.** ElevenLabs bills each character sent, audio tags included; auto-tag adds about 37% on these scripts. LE01–LE07 used the account's balance; it held 299 credits afterwards. LE08–LE15 need about 21,000 credits after the cuts below.
 
 **Cut (5 December 2026).** Before any LE08–LE15 recording, their voiced cues went from 633 to 512, and their spoken text from about 53,400 to 45,000 characters. These lines were removed: lines that only acknowledge a step the player has just done; per-character colour reactions that change nothing; Mara repeating a minor choice the player has just picked; and second lines of an exchange that add colour only. Spoken return codas, which play on a later visit, are now captions and will not be recorded. Openings, instructions, choice framing, consent answers, outcome lines, endings and shared interruptions stay voiced. Every removed cue is a silent no-op in `say()`; no event step waits on a line. LE01–LE07 were already recorded and are unchanged.
+
+**Second cut (5 December 2026).** LE08–LE15 now voice only the story spine: the invitation, each chapter's opening, the line that reveals the problem, the lines that put each decision to the player, one ending per outcome, and the `leave` and `violence` interruptions. Retry hints the game needs after a failed step are captions only. Everything else spoken was removed. Voiced cues went from 512 to 137 and spoken text to about 15,200 characters.
 
 ## LE01 — The Funeral Tax
 
@@ -309,14 +311,10 @@ The displaced reply binds to saved `affectedDriverId`, not automatically Pascal.
 | --- | --- | --- |
 | `v1.notice` · driver | Crash scene approached; no prior contact | Worry about someone before the car. |
 | `v1.accept` · clerk | Clearance accepted; $60 completion advance disclosed | Promise payment after chapter one, never a verdict. |
-| `v1.mark` · witness | Original position observed | Mention an ordinary landmark precisely. |
 | `v2.return` · witness | Reconstruction visit accepted | Admit she turned after hearing impact. |
-| `v2.cones` · clerk | Cones match inspected scene facts | Confirm positions; never manufacture evidence. |
 | `v2.admission` · driver | Maintenance problem corroborated | Admit knowledge without inventing collision certainty. |
 | `v2.repair` · driver | Orla/Galen repair terms inspected | Offer restitution without speaking for Orla. |
 | `v3.recap` · clerk | Final account prepared | Separate verified facts and disputed details. |
-| `v3.choice` · Mara | Three eligible terms displayed | Ask whose consent private settlement needs. |
-| `v3.record` · clerk | Account/agreement committed | Read the exact scope of settlement. |
 
 | Ending / return cue pair | Required guard and callback |
 | --- | --- |
@@ -338,15 +336,11 @@ LE03 offers an **optional $60 advance** for continuing clearance, paid once at c
 | --- | --- | --- |
 | `v1.notice` · organizer | Staff setup first observed | Discuss chairs and portions before status. |
 | `v1.accept` · organizer | Banquet help accepted | Name who the table is for. |
-| `v1.envelope` · organizer | Esther spends recorded amount; ownership unresolved | State her earned-wages claim as a claim. |
-| `v1.rehearsal` · organizer | Rehearsal supper physically prepared | Enjoy the view usually seen while serving. |
 | `v2.request` · widow | Sabine first arrives | Ask to sit; accept Esther's actual response. |
 | `v2.account` · organizer | Wage discrepancy verified | Separate unpaid work from gratitude. |
 | `v2.offer` · contractor | Private restitution proposed | Offer relief with a reputational condition. |
 | `v3.recap` · organizer | Evening begins; finances already settled | Name those still willing to attend. |
 | `v3.seat` · organizer + staff driver | Late worker physically arrives; seats not yet revised | Request affected guests' consent before moving places. |
-| `v3.choice` · organizer | Esther independently welcomes/refuses Mara or Sabine | Ground welcome in wishes and conduct, never payment. |
-| `v3.meal` · organizer + contractor | Actual serving/attendance verified; agreed receipt supplied | No new offer; empty places remain truthful. |
 
 | Ending / return cue pair | Required guard and callback |
 | --- | --- |
@@ -367,15 +361,11 @@ LE03 offers an **optional $60 advance** for continuing clearance, paid once at c
 | `v1.notice` · sculptor | Oversize work first seen | Explain balance and a vulnerable joint. |
 | `v1.accept` · sculptor | Transport work accepted | Describe clearances and the intended unveiling. |
 | `v1.tool` · sculptor | Worn owner's mark inspected | Notice the mark beneath “texture.” |
-| `v1.title` · patron | Commission terms presented | Talk about the city's image. |
 | `v2.return` · sculptor | Inspection visit accepted | Recall actual transport damage/preservation. |
 | `v2.provenance` · owner | Wrongful seizure verified | State loss without claiming every component. |
-| `v2.smaller` · sculptor | Reduced-work option inspected | Think creatively rather than merely apologize. |
 | `v2.purchase` · patron | Restitution proposal presented | Name the price and required credit. |
 | `v3.recap` · sculptor | Final visit accepted | Describe the selected physical plan. |
-| `v3.clearance` · sculptor | Load passes actual obstruction | Spatial correction; no moving exposition. |
 | `v3.plaque` · patron | Replacement plaque offered after agreement | Seek public credit through changed wording. |
-| `v3.uncover` · owner | Tools/work reach committed destination | Respond to possession, not spectacle alone. |
 
 | Ending / return cue pair | Required guard and callback |
 | --- | --- |
@@ -395,16 +385,8 @@ LE03 offers an **optional $60 advance** for continuing clearance, paid once at c
 | --- | --- | --- |
 | `v1.notice` · usher | Rehearsal invitation first encountered | Make an ordinary safety request. |
 | `v1.accept` · electrician | Rehearsal accepted; route available | Explain checks and stopping signals. |
-| `v1.exit` · usher | Exterior participant actually reaches assembly | Confirm a person, not rendered headcount. |
-| `v1.list` · promoter | Equipment inventory presented | Sound administrative rather than threatening. |
 | `v2.return` · electrician + usher | Tags/exit reviewed; explicit 90-active-second intervention offered | Explain possible departure before acceptance; admit the signed ambiguity. |
-| `v2.seizure` · usher | Accepted window crosses 60/30/10 seconds | Caption remaining time; a bare stop request changes nothing. |
-| `v2.claim` · promoter + responder | Proof/dispatch changes, or agreed standstill commits | Distinguish requests, physical arrival and an agreed halt. |
-| `v2.minimum` · electrician | Authorized case reaches held bay or van actually departs | Name retained/missing cases; reject dangerous retaliation. |
 | `v3.recap` · usher | Release agreement and missing case IDs confirmed | Promise only surviving cases actually released. |
-| `v3.cue` · electrician | Released cases physically retrieved; remaining kit demonstrated | Identify actual tools, not imagined complete recovery. |
-| `v3.choice` · Mara | Clearance and recovery completeness displayed | Separate truthful certification from the collection claim. |
-| `v3.clear` · usher | Actual route/headcount certification committed | “Clear” describes the path, not recovered ownership. |
 
 | Ending / return cue pair | Required guard and callback |
 | --- | --- |
@@ -426,16 +408,9 @@ The existing `v2.claim` group needs distinct proof, dispatch-request, **12-activ
 | --- | --- | --- |
 | `v1.notice` · bookmaker | Another winner refuses the prize | Ask why Mavis never keeps it. |
 | `v1.accept` · host | Player accepts disclosed game rules | Explain free tokens and separate prize consent. |
-| `v1.round` · bookmaker | A real round resolves | React only to the actual result. |
-| `v1.payout` · host + debtor | Prize inspected; custody not accepted | Separate offer, consent and missing repair credit. |
 | `v2.return` · bookmaker | Arcade meeting accepted; claims known | Explain the three distinct accounts. |
-| `v2.work` · debtor | Actual repair/work context observed | Show why the nominal sum misleads. |
 | `v2.account` · bookmaker | Claim history corroborated | Separate legitimate balance, credit and duplicate charge. |
-| `v2.round` · host | Authorized stake accepted; round two resolves | Celebrate play, never automatically transfer claims. |
 | `v3.recap` · bookmaker | Mara takes house; authorized prize and face-up tokens commit | Read beneficiary and consequence; no concealed substitution. |
-| `v3.round` · host + participant | Consenting participant plays the single third round or declines | Mara never chooses the opponent's move or acceptance. |
-| `v3.choice` · Mara | Won-and-accepted right is owed; handover/breach action confirmed | Name recipient and promised right before commitment. |
-| `v3.paper` · host | Offer honored/breached/remedied, unawarded or declined; book settles | Reflect actual status, never fabricate a fulfilled promise. |
 
 | Ending / return cue pair | Required guard and callback |
 | --- | --- |
@@ -457,16 +432,8 @@ The final participant is consenting Claudia or Felix. Guard replies by `particip
 | --- | --- | --- |
 | `v1.notice` · keeper | Lamp routine first encountered | Explain whom the light normally helps. |
 | `v1.accept` · keeper | Lamp restoration accepted | Explain the safe land approach. |
-| `v1.signal` · keeper | Correct visible signal confirmed | Match words to an actual lamp state. |
-| `v1.arrival` · child | Joss arrives with marked load | Deflect an observable ownership irregularity. |
 | `v2.return` · keeper | Return visit accepted | Recall Kian's actual lamp configuration. |
-| `v2.pattern` · Kian | Misused signal pattern verified | Ask a precise, uncomfortable question. |
-| `v2.admission` · child | Joss confronted with observed facts | Defend the theft without inventing necessity. |
-| `v2.cost` · keeper | Cora's prior knowledge confronted | Admit complicity without abandoning family affection. |
 | `v3.recap` · contractor | Final visit starts; Edwin available | State what reliable access means now. |
-| `v3.rehearsal` · keeper | Revised land signal route demonstrated | Give short, explicit instructions. |
-| `v3.choice` · Kian | Eligible arrangements displayed | Ask who can trust the light. |
-| `v3.lantern` · keeper | Final signaling state committed | Allow a quiet practical ending. |
 
 | Ending / return cue pair | Required guard and callback |
 | --- | --- |
@@ -487,15 +454,9 @@ The final participant is consenting Claudia or Felix. Guard replies by `particip
 | `v1.notice` · driver | Final route first encountered | Announce a real destination, without elegy. |
 | `v1.accept` · traveler | Route assistance accepted | State where she wants to go. |
 | `v1.fare` · passenger | Farebox theft admitted at safe stop | Own the coercion; do not call it consent. |
-| `v1.stop` · driver | Safe bay reached after disclosure | Insist the door stays open. |
 | `v2.return` · operator | Route discussion accepted | Explain the actual operating constraint. |
-| `v2.coercion` · passenger | Farebox coercion verified | Explain motives without receiving absolution. |
-| `v2.choice` · traveler | Her onward choice presented | Refuse to be recruited into someone else's cause. |
 | `v2.routes` · driver | Alternative stop arrangements inspected | Discuss reachable destinations and consenting riders. |
 | `v3.recap` · operator | Final trip accepted | Clarify which service has been agreed. |
-| `v3.board` · driver | Consenting adults actually board | Count actual passengers; never demand unanimity. |
-| `v3.destination` · traveler | Her selected stop becomes reachable | Respond to her own decision. |
-| `v3.last-stop` · driver | Agreed route settles | Give the final ordinary announcement. |
 
 | Ending / return cue pair | Required guard and callback |
 | --- | --- |
@@ -515,16 +476,11 @@ The final participant is consenting Claudia or Felix. Guard replies by `particip
 | --- | --- | --- |
 | `v1.notice` · arborist | Mature tree load first witnessed | Correct a strap before discussing price. |
 | `v1.accept` · grower | Moving work accepted | Name the trees and stated destination. |
-| `v1.root` · arborist | Root-ball inspection completed | Explain one visible handling constraint. |
-| `v1.purchase` · buyer | Sale documents inspected | State a legitimate expectation plainly. |
 | `v2.return` · grower | Return accepted; load condition known | Remember actual handling, including damage. |
 | `v2.release` · arborist | Conflicting release documents inspected | Distinguish his work from his consent. |
 | `v2.debt` · grower | Hidden debt corroborated | Admit responsibility without selling a sob story. |
-| `v2.split` · buyer | Communal split proposal inspected | Negotiate a concrete reduction or replacement. |
 | `v3.recap` · arborist | Final loading plan accepted | Identify agreed load destinations. |
-| `v3.turn` · arborist | Truck reaches tight route segment | One useful clearance instruction. |
 | `v3.choice` · Kian | Grove/split/contract terms displayed | Ask what each signature actually changes. |
-| `v3.setdown` · grower | Final tree placement committed | Acknowledge surviving trees and obligations. |
 
 | Ending / return cue pair | Required guard and callback |
 | --- | --- |
