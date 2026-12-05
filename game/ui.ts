@@ -817,8 +817,8 @@ export class GameUI {
       this.refs['swim-help'].textContent = boardable
         ? `${interactionKey} · ${boardable.driver === 'traffic' || boardable.driver === 'police' ? 'Hijack' : 'Board'} ${boardable.name}.`
         : ladder ? `${interactionKey} · Climb the ladder at ${ladder.name}.`
-        : stamina < 20 ? 'Stop moving to recover stamina. Follow the cyan route to a dock ladder.'
-        : `Cyan route: ${waterLanding!.name} ladder. ${interactionKey} boards slow vessels or climbs ladders.`;
+        : stamina < 20 ? 'Stop moving to recover stamina. Follow the dashed route to a dock ladder.'
+        : `The dashed route leads to the ${waterLanding!.name} ladder. ${interactionKey} boards slow vessels or climbs ladders.`;
       this.refs['swim-instruments'].dataset.tone = stamina < 10 ? 'danger' : stamina < 25 ? 'caution' : 'normal';
     }
     if (flight) {
@@ -861,7 +861,11 @@ export class GameUI {
         : (vehicle.damage?.heat ?? 0) >= .65 ? 'ENGINE OVERHEATING'
           : vehicle.health < 25 ? 'ENGINE DAMAGE · REPAIR NEEDED' : driving?.condition.warning || injuryWarning || weatherWarning;
     this.refs['vehicle-warning'].hidden = !warning;
-    if (this.refs['vehicle-warning'].textContent !== warning) this.refs['vehicle-warning'].textContent = warning;
+    const warningText = this.refs['vehicle-warning-text'];
+    if (warningText.textContent !== warning) {
+      warningText.textContent = warning;
+      this.refs['vehicle-warning'].dataset.kind = warning && warning === animalWarning ? 'wildlife' : warning && warning === injuryWarning ? 'injury' : 'general';
+    }
     this.refs['vehicle-cluster'].classList.toggle('vehicle-danger', !!vehicle?.damage?.burning || !!animalThreat || !!driving?.condition.blownMask);
     this.refs['vehicle-name'].textContent = vehicle?.name ?? (kianOnFoot ? 'KIAN' : 'MARA VENN');
     let roadCondition:string=conditions[climate.weather].road;
@@ -956,6 +960,7 @@ export class GameUI {
       unit.car.policeCrew.members.length > 1 && Math.hypot(unit.car.x - position.x, unit.car.z - position.z) < 70);
     this.refs.wanted.classList.toggle('active', phase !== 'clear');
     this.refs.wanted.classList.toggle('searching', phase === 'search' || phase === 'cooldown');
+    this.refs['wanted-report-mark'].hidden = !responsePending || !!arrest || !!contact;
     this.refs['wanted-status'].textContent = arrest ? state.recoveryReason === 'taken' ? 'TAKEN' : 'BUSTED' :
       contact ? marineContact ? 'PATROL BOARDING' : 'OFFICER IN REACH' : responsePending ? 'REPORT RECEIVED' :
       ({ clear: 'NO ACTIVE PURSUIT', alert: marineSupport ? 'MARINE PATROL RESPONDING' : `${groundAgency} RESPONDING`, pursuit: marineSupport ? airSupport ? 'AIR & MARINE PURSUIT' : 'MARINE PURSUIT' : airSupport ? 'AIR & GROUND PURSUIT' : groundAgency !== 'PATROL' ? `${groundAgency} PURSUIT` : footPursuit ? 'FOOT PURSUIT' : 'ACTIVE PURSUIT', search: 'SEARCHING LAST SEEN AREA', cooldown: 'LOSING THE TAIL' })[phase];
@@ -1107,8 +1112,8 @@ export class GameUI {
     this.refs['transcript-log'].hidden = this.log.length === 0;
     this.refs['storm-prep-panel'].hidden=state.regional?.act?.beat!=='preparation'||!!state.regional?.storm||!!state.regional?.memorial?.active;
     (this.refs['storm-prep-panel'].querySelector('[data-action="storm-start"]') as HTMLButtonElement).hidden=!!state.regional?.sandboxFerry;
-    if(state.regional?.sandboxFerry){this.refs['storm-prep-panel'].querySelector('h3')!.textContent='Deferred storm work';this.refs['storm-prep-panel'].querySelector('p')!.textContent='Pick up an unfinished shift in this free-roam copy.';}
-    else{this.refs['storm-prep-panel'].querySelector('h3')!.textContent='October 31 · Founders’ Night';this.refs['storm-prep-panel'].querySelector('p')!.textContent='Starting freezes your support for the storm. Unfinished side stories are deferred to postgame free roam.';}
+    if(state.regional?.sandboxFerry){this.refs['storm-prep-title'].textContent='Deferred storm work';this.refs['storm-prep-panel'].querySelector('p')!.textContent='Pick up an unfinished shift in this free-roam copy.';}
+    else{this.refs['storm-prep-title'].textContent='October 31 · Founders’ Night';this.refs['storm-prep-panel'].querySelector('p')!.textContent='Starting freezes your support for the storm. Unfinished side stories are deferred to postgame free roam.';}
     const ending=state.regional?.finale;
     this.refs['storm-ferry-panel'].hidden=!state.regional?.storm?.sealed||!!ending;
     this.refs['ending-credits'].hidden=!ending?.credits;

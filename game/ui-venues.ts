@@ -34,13 +34,13 @@ function plan(venue: VenueDefinition): string {
 }
 
 export const venuesDialog = `<section id="venues-screen" class="modal venues-panel" role="dialog" aria-modal="true" aria-labelledby="venues-title" hidden>
-  ${menuHeading('chart', 'venues-title', 'Open doors', 'Vesper Bay / Places & after hours', 'Close places directory')}
+  ${menuHeading('open-doors', 'venues-title', 'Open doors', 'Vesper Bay / Places & after hours', 'Close places directory')}
   <div class="venues-intro"><p>${VENUES.length} addresses. ${RESTAURANTS.length} places to eat. Come in from the street.</p><span id="venues-clock"></span></div>
   <nav class="venue-filters" aria-label="Types of places">
-    ${[['all', 'All places'], ['food', 'Restaurants'], ['lottery', 'Lottery retailers'], ['night', 'After dark'], ['shops', 'Shops'], ['city', 'City life']].map(([id, label]) => `<button data-action="venue-filter" data-value="${id}" aria-pressed="${id === 'all'}">${label}</button>`).join('')}
+    ${([['all', 'All places', 'door'], ['food', 'Restaurants', 'dining'], ['lottery', 'Lottery retailers', 'ticket'], ['night', 'After dark', 'vinyl'], ['shops', 'Shops', 'till'], ['city', 'City life', 'harbor']] as const).map(([id, label, icon]) => `<button data-action="venue-filter" data-value="${id}" aria-pressed="${id === 'all'}">${sign(icon)}${label}</button>`).join('')}
   </nav>
-  <div class="venues-list" aria-label="Places to visit">${VENUES.map((venue, index) => `<article class="venue-card" data-venue-group="${group(venue)}" data-venue-food="${!!restaurantByVenue(venue.id)}" data-venue-lottery="${!!lotteryRetailer(venue.id)}" data-venue-id="${venue.id}">
-    <div class="venue-card-plan"><span>${String(index + 1).padStart(2, '0')}</span>${plan(venue)}</div>
+  <div class="venues-list" aria-label="Places to visit">${VENUES.map(venue => `<article class="venue-card" data-venue-group="${group(venue)}" data-venue-food="${!!restaurantByVenue(venue.id)}" data-venue-lottery="${!!lotteryRetailer(venue.id)}" data-venue-id="${venue.id}">
+    <div class="venue-card-plan">${sign(restaurantByVenue(venue.id) ? 'dining' : lotteryRetailer(venue.id) ? 'ticket' : group(venue) === 'night' ? 'vinyl' : 'door')}${plan(venue)}</div>
     <div class="venue-card-copy"><span class="venue-district">${escape(district(venue))}</span><h3>${escape(venue.name)}</h3><p class="venue-subtitle">${escape(venue.subtitle)}</p><p class="venue-description">${escape(venue.description)}</p>
     ${menuNote(venue)}<div class="venue-card-meta"><span id="venue-hours-${venue.id}">${venue.liveHours ? 'Live ' + hours(venue) : 'Public room · Open'}</span><span>${escape(venue.address)}</span>${tills.has(venue.id) ? '<span class="venue-till-note">Staffed cash counter / Police response</span>' : ''}</div>
     <button data-action="venue-route" data-value="${venue.id}" id="venue-route-${venue.id}" aria-pressed="false" aria-describedby="venue-route-note"><span id="venue-distance-${venue.id}">Route to entrance</span>${sign('right')}</button></div>
@@ -53,7 +53,7 @@ export const venueHud = `<aside id="venue-hud" class="venue-hud" aria-label="Ins
   <canvas id="venue-floorplan" width="420" height="250" aria-label="Room plan with your position, interactions and exit"></canvas>
   <p id="venue-room-note"></p><small id="venue-body-condition"></small><small id="venue-plan-legend">○ Explore &nbsp; · &nbsp; EXIT at the south door</small>
 </aside>
-<div id="venue-arcade" class="venue-arcade" hidden><div><strong>HARBOR RUN</strong><span id="venue-arcade-time"></span></div><p>Stop the needle in the gold zone.</p><div class="venue-arcade-track" aria-hidden="true"><span id="venue-arcade-target"></span><i id="venue-arcade-needle"></i></div><small id="venue-arcade-instruction"></small></div>`;
+<div id="venue-arcade" class="venue-arcade" hidden><div><strong>HARBOR RUN</strong><span id="venue-arcade-time"></span></div><p>Stop the needle inside the striped zone.</p><div class="venue-arcade-track" aria-hidden="true"><span id="venue-arcade-target"></span><i id="venue-arcade-needle"></i></div><small id="venue-arcade-instruction"></small></div>`;
 
 export class VenueUI {
   private directoryKey = '';
@@ -120,25 +120,25 @@ export class VenueUI {
     const scale = Math.min((canvas.width - 48) / venue.width, (canvas.height - 46) / venue.depth);
     const x = (px: number) => canvas.width / 2 + px * scale, z = (pz: number) => canvas.height / 2 + pz * scale - 8;
     ctx.clearRect(0, 0, canvas.width, canvas.height);
-    ctx.strokeStyle = '#b4ac95'; ctx.lineWidth = 2;
+    ctx.strokeStyle = '#a9a8ac'; ctx.lineWidth = 2;
     ctx.beginPath(); ctx.moveTo(x(-1), z(venue.depth / 2)); ctx.lineTo(x(-venue.width / 2), z(venue.depth / 2));
     ctx.lineTo(x(-venue.width / 2), z(-venue.depth / 2)); ctx.lineTo(x(venue.width / 2), z(-venue.depth / 2));
     ctx.lineTo(x(venue.width / 2), z(venue.depth / 2)); ctx.lineTo(x(1), z(venue.depth / 2)); ctx.stroke();
-    ctx.fillStyle = '#79766c';
+    ctx.fillStyle = '#737276';
     for (const prop of venue.props) {
       if (prop.solid === false) continue;
       ctx.save(); ctx.translate(x(prop.x), z(prop.z)); ctx.rotate(-(prop.rotation ?? 0));
       ctx.fillRect(-prop.w * scale / 2, -prop.d * scale / 2, prop.w * scale, prop.d * scale); ctx.restore();
     }
-    ctx.strokeStyle = '#dfc58e'; ctx.lineWidth = 1.7;
+    ctx.strokeStyle = '#bcbbbf'; ctx.lineWidth = 1.7;
     for (const spot of venue.interactions) { ctx.beginPath(); ctx.arc(x(spot.x), z(spot.z), 4.4, 0, Math.PI * 2); ctx.stroke(); }
     if (till) {
-      ctx.fillStyle = reported ? '#efaa93' : '#e3c47f'; ctx.font = 'bold 15px monospace'; ctx.textAlign = 'center';
+      ctx.fillStyle = reported ? '#ef93a8' : '#bcbbbf'; ctx.font = 'bold 15px monospace'; ctx.textAlign = 'center';
       ctx.fillText('$', x(till.position.x), z(till.position.z) + 5);
     }
-    ctx.fillStyle = '#f6e6c1'; ctx.font = 'bold 13px monospace'; ctx.textAlign = 'center';
+    ctx.fillStyle = '#e5e4e8'; ctx.font = 'bold 13px monospace'; ctx.textAlign = 'center';
     ctx.fillText('EXIT', x(venue.entry.x), z(venue.depth / 2) + 19);
     ctx.save(); ctx.translate(x(visit.x), z(visit.z)); ctx.rotate(state.player.heading);
-    ctx.fillStyle = '#fff9e8'; ctx.beginPath(); ctx.moveTo(0, -7); ctx.lineTo(5, 5); ctx.lineTo(0, 2.5); ctx.lineTo(-5, 5); ctx.closePath(); ctx.fill(); ctx.restore();
+    ctx.fillStyle = '#f7f6fa'; ctx.beginPath(); ctx.moveTo(0, -7); ctx.lineTo(5, 5); ctx.lineTo(0, 2.5); ctx.lineTo(-5, 5); ctx.closePath(); ctx.fill(); ctx.restore();
   }
 }

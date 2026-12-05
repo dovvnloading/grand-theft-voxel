@@ -9,19 +9,18 @@ import { WORLD } from './world';
 import { menuHeading } from './ui-menu-print';
 import { sign, type Sign } from './ui-art';
 
-const icons: Record<BusinessId, Sign> = { taxi: 'car', medical: 'clinic', recovery: 'repair', courier: 'case' };
+const icons: Record<BusinessId, Sign> = { taxi: 'taxi', medical: 'medic', recovery: 'tow', courier: 'parcel' };
 const money = (value: number) => '$' + Math.floor(value).toLocaleString('en-US');
 const clock = (value: number) => { const seconds = Math.ceil(Math.max(0, value)); return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`; };
 const precision = (value: number) => (Math.ceil(Math.max(0, value) * 10) / 10).toFixed(1).replace(/\.0$/, '');
-const ink = (color: number) => '#' + color.toString(16).padStart(6, '0');
 const text = (element: HTMLElement, value: string) => { if (element.textContent !== value) element.textContent = value; };
 
 export const businessesDialog = `<section id="businesses-screen" class="modal businesses-panel" role="dialog" aria-modal="true" aria-labelledby="businesses-title" hidden>
-  ${menuHeading('bag', 'businesses-title', 'Local businesses', 'Vesper Bay / Working capital', 'Close businesses')}
+  ${menuHeading('dispatch', 'businesses-title', 'Local businesses', 'Vesper Bay / Working capital', 'Close businesses')}
   <div class="business-portfolio"><strong id="business-portfolio-summary"></strong><span id="business-portfolio-cash"></span></div>
   <p id="business-last-result" class="business-receipt" role="status" aria-live="polite" hidden></p>
   <div class="business-layout">
-    <nav class="business-roster" aria-label="Choose a business">${BUSINESSES.map(business => `<button type="button" data-action="business-select" data-value="${business.id}" aria-pressed="${business.id === 'taxi'}" style="--business-color:${ink(business.color)}">
+    <nav class="business-roster" aria-label="Choose a business">${BUSINESSES.map(business => `<button type="button" data-action="business-select" data-value="${business.id}" aria-pressed="${business.id === 'taxi'}">
       ${sign(icons[business.id])}<span><strong>${business.name}</strong><small id="business-status-${business.id}"></small></span></button>`).join('')}</nav>
     <article id="business-detail" class="business-detail" aria-labelledby="business-name">
       <header class="business-heading"><span id="business-district"></span><h3 id="business-name"></h3><p id="business-contact"></p></header>
@@ -90,7 +89,6 @@ export class BusinessesView {
         : !item.owned ? `Investment ${money(entry.price)}` : item.chapter === entry.missions.length ? 'Established' : `Chapter ${item.chapter + 1} of ${entry.missions.length}`;
       text(this.refs['business-status-' + entry.id], status + (item.treasury > 0 ? ` · ${money(item.treasury)} ready` : ''));
     }
-    this.refs['business-detail'].style.setProperty('--business-color', ink(business.color));
     text(this.refs['business-district'], CITY_DISTRICTS.find(district => district.id === business.districtId)?.name ?? 'Vesper Bay');
     text(this.refs['business-name'], business.name);
     text(this.refs['business-contact'], `${business.contact} · ${vehicleDefinition(business.modelId)?.name ?? 'Company vehicle'}`);

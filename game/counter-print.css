@@ -1,0 +1,59 @@
+/* Counter signs use the same ink, paper stock and live type as the pause folio. */
+.modal .counter-mast {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  background: var(--ink);
+  color: var(--paper);
+  border-bottom: 3px double #b7b4bd;
+}
+
+.counter-mast::before {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  pointer-events: none;
+  background:
+    linear-gradient(90deg, #16151a 2%, #16151aee 29%, #16151a30 49%, #16151a17 64%, #16151aeb 84%, #16151a 98%),
+    var(--counter-art) 58% 50% / 60% auto no-repeat,
+    var(--menu-stock) center / 420px;
+}
+
+.modal .counter-mast :is(h2, .clothing-wallet strong, .store-wallet strong, .restaurant-wallet strong, .lottery-cash strong) { color: var(--paper); }
+.modal .counter-mast :is(.clothing-brand p, .store-brand p, .restaurant-brand p, .lottery-brand p) {
+  color: var(--silver);
+  font-family: var(--typewriter);
+}
+.modal .counter-mast :is(.clothing-brand > div > span, .store-brand small, .restaurant-brand > div > span, .lottery-brand > span,
+  .clothing-wallet > span, .restaurant-wallet > span, .store-wallet small, .lottery-cash small) { color: #d3cfd6; }
+.counter-mast :is(.clothing-wallet, .restaurant-wallet, .lottery-cash) { border-color: #aaa6af60; }
+.modal .counter-mast :is(.clothing-leave, .restaurant-close, .store-close, .lottery-close) {
+  color: var(--paper);
+  background: #17161bdd;
+  border: 1px solid #aaa6af80;
+  justify-content: center;
+  min-width: 44px;
+}
+.modal .counter-mast button:is(:hover, :focus-visible), .menu-controller .modal .counter-mast button:focus {
+  color: white;
+  background: #542530;
+  border-color: var(--accent);
+  outline-color: white;
+}
+.modal .counter-mast :is(.clothing-brand-mark, .store-seal, .restaurant-seal, .lottery-seal) { color: var(--paper); }
+.modal .counter-mast :is(.restaurant-seal, .lottery-seal) { border-color: #c8c5cc; outline-color: #c8c5cc; }
+.counter-mast .restaurant-brand, .counter-mast .clothing-brand, .counter-mast .lottery-brand { text-shadow: 0 1px 3px #111116; }
+
+@media (max-width: 760px) {
+  .counter-mast::before {
+    background:
+      linear-gradient(90deg, #16151af5 8%, #16151ad9 42%, #16151a9c 63%, #16151ae8 86%),
+      var(--counter-art) center / cover no-repeat;
+  }
+}
+@media (forced-colors: active) {
+  .counter-mast::before { display: none; }
+  .ui-sign { forced-color-adjust: none; background-color: ButtonText; }
+  .counter-mast, .modal .counter-mast h2 { color: CanvasText; }
+}

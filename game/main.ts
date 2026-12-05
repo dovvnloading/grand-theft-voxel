@@ -63,6 +63,7 @@ import { restaurantCommand } from './core/simulation';
 import { clothingStore } from './clothing-stores';
 import { clothingAccessReason, type ClothingAction } from './core/clothing';
 import './combat-feedback.css';
+import './counter-print.css';
 import { WEAPON_STORES, weaponStore } from './weapon-stores';
 import { storeAccessReason, storeRouteReason, type StoreAction } from './core/weapon-stores';
 import { countyOpen } from './bellwether';
@@ -440,8 +441,15 @@ function setArsenal(open: boolean): void {
   gameplayFrameAt = null;
 }
 
+function selectFerryDestination(destination: FerryDestination | null) {
+  selectedEnding = destination;
+  for (const button of root.querySelectorAll<HTMLButtonElement>('#storm-ferry-cards button')) {
+    button.setAttribute('aria-pressed', String(button.dataset.value === destination));
+  }
+}
 function clearFerrySelection(){
-  selectedEnding=null;root.querySelector<HTMLElement>('#ending-confirm')!.hidden=true;
+  if (selectedEnding) selectFerryDestination(null);
+  root.querySelector<HTMLElement>('#ending-confirm')!.hidden=true;
   root.querySelector('#storm-destination-description')!.textContent='';
 }
 function changeCampaignState(next:GameState,prefix:string,menu:Screen){
@@ -949,7 +957,7 @@ function handleAction(action: string, value?: string): void {
   if(action==='storm-destination'&&state.regional?.storm?.sealed&&value&&Object.hasOwn(FERRY_OPTIONS,value)){
     const route=FERRY_OPTIONS[value as FerryDestination];
     if(state.regional.finale||state.regional.sandboxFerry)return;
-    selectedEnding=value as FerryDestination;
+    selectFerryDestination(value as FerryDestination);
     root.querySelector('#storm-destination-description')!.textContent=route.place+' · '+route.detail;
     const button=root.querySelector<HTMLButtonElement>('#ending-confirm')!;button.textContent='Commit to '+route.title;button.hidden=false;
     return;

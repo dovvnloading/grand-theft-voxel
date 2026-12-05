@@ -1,90 +1,117 @@
 .modal.lottery-panel {
-  --lottery-ink:#253c36; --lottery-gold:#d5b878; --lottery-rule:#b9b29a;
+  --lottery-ink:var(--print-type); --lottery-rule:var(--print-line); --counter-art:url('/interface/display/menus/fortune.webp');
   width:min(1120px,96vw); height:min(900px,94dvh); max-height:94dvh; padding:0;
   display:flex; flex-direction:column; overflow:hidden; color:var(--lottery-ink); color-scheme:light;
-  background:#eee7d3; border:1px solid #aaa58b; border-top:5px solid #344d41; box-shadow:0 25px 100px #0009;
+  background:#e5e4e8; border:1px solid #a9a8ac; border-top:5px solid #424145; box-shadow:0 25px 100px #0009;
 }
 .lottery-panel [hidden]{display:none!important}
 .lottery-panel button{color:inherit;border-radius:0}
 .lottery-panel button:disabled{opacity:.52;cursor:not-allowed}
-.lottery-panel button:focus-visible,.menu-controller .lottery-panel :focus{outline:3px solid #c39238;outline-offset:-4px}
-.lottery-panel [data-scroll-panel]:focus-visible{outline:2px solid #527a6b;outline-offset:-3px}
+.lottery-panel button:focus-visible,.menu-controller .lottery-panel :focus{outline:3px solid #97969a;outline-offset:-4px}
+.lottery-panel [data-scroll-panel]:focus-visible{outline:2px solid #737276;outline-offset:-3px}
 .lottery-panel p{line-height:1.55}
-.lottery-masthead{display:flex;gap:21px;align-items:center;padding:23px 28px;background:#f2ecd9;flex:none}
-.lottery-seal{width:68px;height:68px;border:3px double #52715d;border-radius:50%;display:grid;place-content:center;text-align:center;flex:none;transform:rotate(-8deg)}
+.lottery-masthead{display:flex;gap:21px;align-items:center;padding:23px 28px;background:#efeef2;flex:none}
+.lottery-seal{width:68px;height:68px;border:3px double #616064;border-radius:50%;display:grid;place-content:center;text-align:center;flex:none;transform:rotate(-8deg)}
 .lottery-seal>.ui-sign{width:21px;height:21px;justify-self:center;margin-bottom:4px}
 .lottery-seal span{font:bold 7px/1.35 var(--typewriter,monospace);letter-spacing:.1em}
 .lottery-brand{flex:1;min-width:0}.lottery-brand p{font:9px/1.4 var(--typewriter,monospace);letter-spacing:.13em;margin:0 0 7px}
 .lottery-panel .lottery-brand h2{font:italic bold clamp(27px,3.2vw,42px)/1.07 Georgia,serif;margin:0;color:var(--lottery-ink);letter-spacing:-.045em}
-.lottery-brand>span{display:block;font:11px/1.5 Arial,sans-serif;margin-top:8px;color:#657160}
+.lottery-brand>span{display:block;font:11px/1.5 Arial,sans-serif;margin-top:8px;color:#737276}
 .lottery-cash{display:flex;flex-direction:column;gap:6px;text-align:right;padding-right:22px;border-right:1px solid var(--lottery-rule);white-space:nowrap}
 .lottery-cash small{font:8px var(--typewriter,monospace);letter-spacing:.1em}.lottery-cash strong{font:24px var(--typewriter,monospace)}
 .lottery-close{display:flex;flex-direction:column;align-items:center;gap:8px;width:44px;min-height:48px;padding:7px}
-.lottery-close>.ui-sign{width:18px;height:18px}.lottery-close>span{font:8px var(--typewriter,monospace);letter-spacing:.08em}.lottery-close:hover{background:#dedbc8}
-.lottery-location{display:flex;justify-content:space-between;gap:15px;background:#dcdcca;border-block:1px solid var(--lottery-rule);padding:10px 28px;font:9px/1.5 var(--typewriter,monospace);letter-spacing:.03em;flex:none}
+.lottery-close>.ui-sign{width:18px;height:18px}.lottery-close>span{font:8px var(--typewriter,monospace);letter-spacing:.08em}.lottery-close:hover{background:#dad9dd}
+.lottery-location{display:flex;justify-content:space-between;gap:15px;background:#dad9dd;border-block:1px solid var(--lottery-rule);padding:10px 28px;font:9px/1.5 var(--typewriter,monospace);letter-spacing:.03em;flex:none}
 .lottery-location>span:last-child{white-space:nowrap}
-.lottery-lock{display:flex;align-items:center;gap:15px;padding:15px 28px;background:#ead9b9;border-bottom:1px solid #b6a584;flex:none;color:#704631}
+.lottery-lock{display:flex;align-items:center;gap:15px;padding:15px 28px;background:#dad9dd;border-bottom:1px solid #a9a8ac;flex:none;color:#515054}
 .lottery-lock>.ui-sign{width:25px;height:25px;flex:none}.lottery-lock>div{flex:1}.lottery-lock strong{font:bold 9px/1.4 var(--typewriter,monospace);letter-spacing:.05em}
-.lottery-lock p{font:11px/1.5 Arial,sans-serif;margin:5px 0 0}.lottery-lock>span{font:bold 11px/1.4 var(--typewriter,monospace);border:2px solid #a26746;padding:7px 12px;transform:rotate(-5deg);text-align:center;flex:none}
-.lottery-tabs{display:flex;flex:none;border-bottom:1px solid #929e89;background:#e7e2cd;padding:0 20px}
+.lottery-lock p{font:11px/1.5 Arial,sans-serif;margin:5px 0 0}.lottery-lock>span{font:bold 11px/1.4 var(--typewriter,monospace);border:2px solid #737276;padding:7px 12px;transform:rotate(-5deg);text-align:center;flex:none}
+.lottery-tabs{display:flex;flex:none;border-bottom:1px solid #97969a;background:#e5e4e8;padding:0 20px}
 .lottery-tabs button{flex:1;display:flex;align-items:center;gap:10px;min-height:53px;padding:13px 15px;font:bold 11px/1.3 var(--typewriter,monospace);border-bottom:3px solid transparent;text-align:left}
 .lottery-tabs button>span{font-size:9px;opacity:.65;flex:none}.lottery-tabs button .ui-sign{width:15px;height:15px}.lottery-tabs button b{margin-left:auto;font:11px var(--typewriter,monospace)}
-.lottery-tabs button[aria-pressed=true]{background:#f6efdb;border-bottom-color:#486450;color:#294b39}.lottery-tabs button:hover{background:#dddcc4}
+.lottery-tabs button[aria-pressed=true]{background:#efeef2;border-bottom-color:#616064;color:#424145}.lottery-tabs button:hover{background:#dad9dd}
 .lottery-layout{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(310px,.9fr);flex:1;min-height:0}
-.lottery-catalog{overflow:auto;min-height:0;border-right:1px solid var(--lottery-rule);scrollbar-width:thin;scrollbar-color:#a3ac93 #e8e0c9}
-.lottery-product-hero{padding:26px 30px 0;background:#2d4c3f;color:#f0e6c9;position:relative;overflow:hidden}
-.lottery-edition{font:8px/1.5 var(--typewriter,monospace);letter-spacing:.17em;color:#d9c995}
-.lottery-panel .lottery-product-hero h3{font:bold clamp(40px,5vw,65px)/.97 Georgia,serif;letter-spacing:-.04em;margin:18px 0;color:#f3e9cd}
-.lottery-product-hero h3 em{font-weight:normal;color:#e0c382}.lottery-product-hero>p{font:12px/1.6 Arial,sans-serif;max-width:270px;color:#ced7c0;margin:0 0 18px}
-.lottery-jackpot{position:absolute;right:29px;top:84px;text-align:right;display:flex;flex-direction:column;gap:7px;padding-left:12px}
-.lottery-jackpot span{font:8px var(--typewriter,monospace);letter-spacing:.08em}.lottery-jackpot strong{font:36px/1 Georgia,serif;color:#e0c382}.lottery-jackpot small{font:8px/1.5 var(--typewriter,monospace);color:#c4cdb3}
-.lottery-product-meta{display:flex;justify-content:space-between;gap:12px;border-top:1px solid #8aa38266;padding:13px 0;font:8px/1.5 var(--typewriter,monospace);color:#cbd8bd}
-.lottery-holiday{background:#315e5b}.lottery-holiday h3 em{color:#abd6c5}.lottery-holiday .lottery-edition{color:#b9dbcf}.lottery-holiday>p{max-width:100%}
-.lottery-island-print{display:block;width:100%;height:auto;max-height:190px;color:#284e47;margin:10px 0 18px;border:1px solid #577e6e66}
-.lottery-purchase{padding:19px 26px 16px;border-bottom:3px double var(--lottery-rule);background:#e5ddc5}
-.lottery-purchase>button:first-child,.lottery-receipt-action,.lottery-route{width:100%;display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:49px;background:#294d3b;color:#f7edcf!important;padding:13px 16px;font:bold 11px/1.5 var(--typewriter,monospace)}
+.lottery-catalog{overflow:auto;min-height:0;border-right:1px solid var(--lottery-rule);scrollbar-width:thin;scrollbar-color:#a9a8ac #dad9dd}
+.lottery-product-hero{padding:26px 30px 0;background:#424145;color:#e5e4e8;position:relative;overflow:hidden}
+.lottery-edition{font:8px/1.5 var(--typewriter,monospace);letter-spacing:.17em;color:#cccbcf}
+.lottery-panel .lottery-product-hero h3{font:bold clamp(40px,5vw,65px)/.97 Georgia,serif;letter-spacing:-.04em;margin:18px 0;color:#e5e4e8}
+.lottery-product-hero h3 em{font-weight:normal;color:#bcbbbf}.lottery-product-hero>p{font:12px/1.6 Arial,sans-serif;max-width:270px;color:#cccbcf;margin:0 0 18px}
+.lottery-jackpot{text-align:right;display:flex;flex-direction:column;gap:7px;padding-left:12px}
+.lottery-jackpot span{font:8px var(--typewriter,monospace);letter-spacing:.08em}.lottery-jackpot strong{font:36px/1 Georgia,serif;color:#bcbbbf}.lottery-jackpot small{font:8px/1.5 var(--typewriter,monospace);color:#cccbcf}
+.lottery-product-meta{display:flex;justify-content:space-between;gap:12px;border-top:1px solid #97969a66;padding:13px 0;font:8px/1.5 var(--typewriter,monospace);color:#cccbcf}
+.lottery-holiday{background:#515054}.lottery-holiday h3 em{color:#cccbcf}.lottery-holiday .lottery-edition{color:#cccbcf}.lottery-holiday>p{max-width:100%}
+.lottery-island-print{display:block;width:100%;height:auto;max-height:190px;color:#424145;margin:10px 0 18px;border:1px solid #73727666}
+.lottery-purchase{padding:19px 26px 16px;border-bottom:3px double var(--lottery-rule);background:#dad9dd}
+.lottery-purchase>button:first-child,.lottery-receipt-action,.lottery-route{width:100%;display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:49px;background:#424145;color:#efeef2!important;padding:13px 16px;font:bold 11px/1.5 var(--typewriter,monospace)}
 .lottery-purchase>button:first-child>b{margin-left:auto;font:20px var(--typewriter,monospace)}
 .lottery-purchase>button:first-child>.ui-sign,.lottery-receipt-action>.ui-sign,.lottery-route>.ui-sign{width:17px;height:17px;flex:none}
-.lottery-purchase>button:first-child:hover:not(:disabled),.lottery-receipt-action:hover:not(:disabled),.lottery-route:hover{background:#416650}
-.lottery-purchase>p{font:11px/1.5 Arial,sans-serif;margin:10px 0 0;color:#68705a}
+.lottery-purchase>button:first-child:hover:not(:disabled),.lottery-receipt-action:hover:not(:disabled),.lottery-route:hover{background:#616064}
+.lottery-purchase>p{font:11px/1.5 Arial,sans-serif;margin:10px 0 0;color:#737276}
 .lottery-text-button{font:bold 10px/1.5 var(--typewriter,monospace);margin-top:10px;text-decoration:underline;min-height:34px}.lottery-text-button>.ui-sign{width:13px;height:13px;vertical-align:middle}
-.lottery-odds{padding:23px 27px 28px}.lottery-odds>div{display:flex;align-items:baseline;gap:15px;justify-content:space-between}.lottery-odds h4{font:italic bold 18px Georgia,serif;margin:0 0 16px}.lottery-odds>div>span{font:7px/1.4 var(--typewriter,monospace);letter-spacing:.06em;text-align:right;color:#74806a}
-.lottery-odds table{width:100%;border-collapse:collapse;font:11px/1.5 Arial,sans-serif}.lottery-odds th{font:8px var(--typewriter,monospace);text-transform:uppercase;color:#74806a;padding:0 0 9px;text-align:left}
-.lottery-odds td{padding:8px 0;border-top:1px solid #b9b29a66}.lottery-odds td:last-child,.lottery-odds th:last-child{text-align:right}.lottery-odds td:last-child{font:11px var(--typewriter,monospace);font-variant-numeric:tabular-nums}.lottery-no-prize{color:#7b7d6c}
-.lottery-odds p{font:10px/1.55 Arial,sans-serif;color:#67705b;margin:15px 0 10px}.lottery-odds>small{font:8px/1.5 var(--typewriter,monospace);color:#788069}
-.lottery-receipts{min-height:0;display:flex;flex-direction:column;background:#e0e1d1;overflow:hidden}
-.lottery-wallet-heading{display:flex;justify-content:space-between;gap:12px;padding:17px 22px;flex:none;font:bold 9px/1.4 var(--typewriter,monospace);letter-spacing:.06em;border-bottom:1px solid #a5b29b}
-.lottery-wallet-heading>small{font:8px var(--typewriter,monospace);letter-spacing:0;color:#75816b}
+.lottery-odds{padding:23px 27px 28px}.lottery-odds>div{display:flex;align-items:baseline;gap:15px;justify-content:space-between}.lottery-odds h4{font:italic bold 18px Georgia,serif;margin:0 0 16px}.lottery-odds>div>span{font:7px/1.4 var(--typewriter,monospace);letter-spacing:.06em;text-align:right;color:#737276}
+.lottery-odds table{width:100%;border-collapse:collapse;font:11px/1.5 Arial,sans-serif}.lottery-odds th{font:8px var(--typewriter,monospace);text-transform:uppercase;color:#737276;padding:0 0 9px;text-align:left}
+.lottery-odds td{padding:8px 0;border-top:1px solid #a9a8ac66}.lottery-odds td:last-child,.lottery-odds th:last-child{text-align:right}.lottery-odds td:last-child{font:11px var(--typewriter,monospace);font-variant-numeric:tabular-nums}.lottery-no-prize{color:#737276}
+.lottery-odds p{font:10px/1.55 Arial,sans-serif;color:#737276;margin:15px 0 10px}.lottery-odds>small{font:8px/1.5 var(--typewriter,monospace);color:#737276}
+.lottery-receipts{min-height:0;display:flex;flex-direction:column;background:#dad9dd;overflow:hidden}
+.lottery-wallet-heading{display:flex;justify-content:space-between;gap:12px;padding:17px 22px;flex:none;font:bold 9px/1.4 var(--typewriter,monospace);letter-spacing:.06em;border-bottom:1px solid #a9a8ac}
+.lottery-wallet-heading>small{font:8px var(--typewriter,monospace);letter-spacing:0;color:#737276}
 .lottery-ticket-list{flex:none;max-height:150px;overflow:auto;scrollbar-width:thin;display:flex;flex-direction:column}
-.lottery-ticket-list:empty{display:none}.lottery-ticket-list button{padding:11px 22px;text-align:left;display:flex;justify-content:space-between;align-items:center;gap:12px;border-bottom:1px solid #a8b49b66;font:10px/1.5 var(--typewriter,monospace)}
-.lottery-ticket-list button small{display:block;font:9px/1.4 Arial,sans-serif;color:#77836e;margin-top:3px}.lottery-ticket-list button>b{font:8px/1.3 var(--typewriter,monospace);color:#54765c}
-.lottery-ticket-list button[aria-pressed=true]{background:#c9d2bb;box-shadow:inset 4px 0 #496c51}.lottery-ticket-list button:hover{background:#d4dcc6}
-.lottery-ticket-detail{flex:1;min-height:0;overflow:auto;padding:22px;scrollbar-width:thin;scrollbar-color:#a3ac93 #e0e1d1}
-.lottery-paper{background:#f9f1db;color:#344d3c;box-shadow:0 3px 9px #344b3720;padding:20px 22px 17px;border-top:3px double #859572;position:relative}
-.lottery-paper::after{content:'';position:absolute;left:0;right:0;bottom:-4px;height:5px;background:linear-gradient(135deg,#f9f1db 25%,transparent 25%) -5px 0/10px 10px,linear-gradient(225deg,#f9f1db 25%,transparent 25%) -5px 0/10px 10px}
-.lottery-paper-top{display:flex;justify-content:space-between;align-items:center;font:7px/1.4 var(--typewriter,monospace);letter-spacing:.08em;color:#849076}.lottery-paper-top>.ui-sign{width:17px;height:17px}
-.lottery-panel .lottery-paper h3{font:italic bold 24px/1.15 Georgia,serif;letter-spacing:-.03em;margin:15px 0 6px;color:#35553f}
-.lottery-ticket-number{font:15px var(--typewriter,monospace);letter-spacing:.12em;padding-bottom:18px;border-bottom:1px dashed #aab393}
-.lottery-paper dl{font:8px/1.5 var(--typewriter,monospace);margin:12px 0 16px}.lottery-paper dl>div{display:flex;justify-content:space-between;gap:12px;margin-top:5px}.lottery-paper dt{color:#879078}.lottery-paper dd{margin:0;text-align:right}
-.lottery-reveal{padding:20px 14px;text-align:center;background:repeating-linear-gradient(-35deg,#cbd2bf,#cbd2bf 2px,#d0d7c4 2px,#d0d7c4 5px);border:1px solid #a1af94}
-.lottery-reveal>span{font:7px/1.5 var(--typewriter,monospace);letter-spacing:.1em}.lottery-reveal>strong{display:block;font:italic bold 22px/1.18 Georgia,serif;margin:12px 0;color:#3b5f49}.lottery-reveal p{font:10px/1.6 Arial,sans-serif;margin:0;color:#5e755d}.lottery-revealed{background:#e4e8d4;border-style:dashed}
-.lottery-paper-winner{border-top-color:#ae8949}.lottery-paper-winner .lottery-revealed{background:#efe2ba;border-color:#c6ab65}.lottery-paper-winner .lottery-reveal>strong{color:#7e602f}
-.lottery-barcode{height:24px;width:79%;margin:20px auto 9px;background:repeating-linear-gradient(90deg,#65725b 0 1px,transparent 1px 3px,#65725b 3px 5px,transparent 5px 7px,#65725b 7px 8px,transparent 8px 12px,#65725b 12px 15px,transparent 15px 18px);opacity:.8}
-.lottery-ticket-fine{display:block;text-align:center;font:7px/1.6 var(--typewriter,monospace);letter-spacing:.045em;color:#8a927c}
-.lottery-receipt-action,.lottery-route{margin-top:18px}.lottery-counter-note{font:10px/1.5 Arial,sans-serif;color:#69775e;flex:none;padding:14px 22px;border-top:1px solid #a5b29b;background:#d8ddc9}
-.lottery-empty{text-align:center;padding:40px 14px;color:#6c7c62}.lottery-empty>.ui-sign{width:40px;height:40px;opacity:.5}.lottery-panel .lottery-empty h3{font:italic bold 25px Georgia,serif;margin:20px 0 13px;color:#4f6c52}.lottery-empty p{font:12px/1.8 Arial,sans-serif;max-width:270px;margin:0 auto 25px}.lottery-empty>span{font:8px var(--typewriter,monospace);letter-spacing:.13em}
-.lottery-footer{flex:none;padding:13px 27px;border-top:3px double var(--lottery-rule);font:10px/1.5 Arial,sans-serif;background:#f0e7ce;display:flex;align-items:center;justify-content:space-between;gap:20px}
-.lottery-footer>div{max-width:65%}.lottery-footer>span{font:8px/1.5 var(--typewriter,monospace);text-align:right;color:#7b8068}.lottery-error{color:#945038}
-.lottery-travel-heading{padding:26px 27px}.lottery-travel-heading>span{font:8px var(--typewriter,monospace);letter-spacing:.12em}.lottery-panel .lottery-travel-heading h3{font:bold 42px/1.03 Georgia,serif;letter-spacing:-.04em;margin:20px 0;color:#345d50}.lottery-travel-heading h3 em{font-weight:normal}
-.lottery-pass-balance{display:flex;align-items:center;gap:18px;padding:12px 0;border-block:1px solid var(--lottery-rule)}.lottery-pass-balance>strong{font:48px/1 Georgia,serif;color:#3a6c55}.lottery-pass-balance>span{font:9px/1.7 var(--typewriter,monospace);letter-spacing:.05em}.lottery-pass-balance small{display:block;font:10px/1.5 Arial,sans-serif;color:#7c866e;letter-spacing:0}
-.lottery-travel-heading>p{font:12px/1.7 Arial,sans-serif;color:#6c785f}.lottery-travel-heading h4,.lottery-history h4{font:9px/1.4 var(--typewriter,monospace);letter-spacing:.08em;margin:26px 0 13px}
-.lottery-postcards{display:grid;grid-template-columns:repeat(3,1fr);gap:9px}.lottery-postcards article{min-height:130px;display:flex;flex-direction:column;border:1px dashed #b1b69b;padding:12px;background:#e1e1ce;color:#90977e}.lottery-postcards article>span{font:8px var(--typewriter,monospace)}.lottery-postcards .ui-sign{width:22px;height:22px;margin:14px 0 10px}.lottery-postcards strong{font:italic bold 13px/1.3 Georgia,serif}.lottery-postcards small{font:8px/1.5 Arial,sans-serif;margin-top:7px}.lottery-postcards .collected{background:#cbdac1;color:#3c6a4d;border-style:solid;border-color:#91ad82}
-.lottery-history{padding:0 27px 25px}.lottery-history>div{display:flex;justify-content:space-between;gap:10px;padding:12px 0;border-top:1px solid #bab89e66;font:10px var(--typewriter,monospace)}.lottery-history small{display:block;font:10px/1.5 Arial,sans-serif;margin-top:5px;color:#79836d}.lottery-history b{font:9px var(--typewriter,monospace);text-align:right}.lottery-history>p{font:11px Arial,sans-serif;color:#7a826c}
-.vacation-hud{position:absolute;right:24px;top:150px;width:222px;background:#ede6cced;color:#345849;padding:18px 20px;border-top:3px solid #8caf8b;box-shadow:0 4px 20px #233f3322}
-.vacation-hud>span{font:7px/1.5 var(--typewriter,monospace);letter-spacing:.08em}.vacation-hud>strong{display:block;font:italic bold 22px/1.15 Georgia,serif;margin:10px 0}.vacation-hud>p{font:10px var(--typewriter,monospace);color:#65805d}.vacation-hud>small{font:10px/1.6 Arial,sans-serif;display:block;color:#6e7e62}.vacation-hud>button{font:9px var(--typewriter,monospace);margin-top:15px;min-height:34px;display:flex;align-items:center;gap:12px}.vacation-hud .ui-sign{width:14px;height:14px}
+.lottery-ticket-list:empty{display:none}.lottery-ticket-list button{padding:11px 22px;text-align:left;display:flex;justify-content:space-between;align-items:center;gap:12px;border-bottom:1px solid #a9a8ac66;font:10px/1.5 var(--typewriter,monospace)}
+.lottery-ticket-list button small{display:block;font:9px/1.4 Arial,sans-serif;color:#868589;margin-top:3px}.lottery-ticket-list button>b{font:8px/1.3 var(--typewriter,monospace);color:#616064}
+.lottery-ticket-list button[aria-pressed=true]{background:#cccbcf;box-shadow:inset 4px 0 #616064}.lottery-ticket-list button:hover{background:#dad9dd}
+.lottery-ticket-detail{flex:1;min-height:0;overflow:auto;padding:22px;scrollbar-width:thin;scrollbar-color:#a9a8ac #dad9dd}
+.lottery-paper{background:#efeef2;color:#424145;box-shadow:0 3px 9px #42414520;padding:20px 22px 17px;border-top:3px double #868589;position:relative}
+.lottery-paper::after{content:'';position:absolute;left:0;right:0;bottom:-4px;height:5px;background:linear-gradient(135deg,#efeef2 25%,transparent 25%) -5px 0/10px 10px,linear-gradient(225deg,#efeef2 25%,transparent 25%) -5px 0/10px 10px}
+.lottery-paper-top{display:flex;justify-content:space-between;align-items:center;font:7px/1.4 var(--typewriter,monospace);letter-spacing:.08em;color:#868589}.lottery-paper-top>.ui-sign{width:17px;height:17px}
+.lottery-panel .lottery-paper h3{font:italic bold 24px/1.15 Georgia,serif;letter-spacing:-.03em;margin:15px 0 6px;color:#515054}
+.lottery-ticket-number{font:15px var(--typewriter,monospace);letter-spacing:.12em;padding-bottom:18px;border-bottom:1px dashed #a9a8ac}
+.lottery-paper dl{font:8px/1.5 var(--typewriter,monospace);margin:12px 0 16px}.lottery-paper dl>div{display:flex;justify-content:space-between;gap:12px;margin-top:5px}.lottery-paper dt{color:#868589}.lottery-paper dd{margin:0;text-align:right}
+.lottery-reveal{padding:20px 14px;text-align:center;background:repeating-linear-gradient(-35deg,#cccbcf,#cccbcf 2px,#cccbcf 2px,#cccbcf 5px);border:1px solid #a9a8ac}
+.lottery-reveal>span{font:7px/1.5 var(--typewriter,monospace);letter-spacing:.1em}.lottery-reveal>strong{display:block;font:italic bold 22px/1.18 Georgia,serif;margin:12px 0;color:#515054}.lottery-reveal p{font:10px/1.6 Arial,sans-serif;margin:0;color:#737276}.lottery-revealed{background:#e5e4e8;border-style:dashed}
+.lottery-paper-winner{border-top-color:#868589}.lottery-paper-winner .lottery-revealed{background:#dad9dd;border-color:#a9a8ac}.lottery-paper-winner .lottery-reveal>strong{color:#616064}
+.lottery-barcode{height:24px;width:79%;margin:20px auto 9px;background:repeating-linear-gradient(90deg,#737276 0 1px,transparent 1px 3px,#737276 3px 5px,transparent 5px 7px,#737276 7px 8px,transparent 8px 12px,#737276 12px 15px,transparent 15px 18px);opacity:.8}
+.lottery-ticket-fine{display:block;text-align:center;font:7px/1.6 var(--typewriter,monospace);letter-spacing:.045em;color:#868589}
+.lottery-receipt-action,.lottery-route{margin-top:18px}.lottery-counter-note{font:10px/1.5 Arial,sans-serif;color:#737276;flex:none;padding:14px 22px;border-top:1px solid #a9a8ac;background:#dad9dd}
+.lottery-empty{text-align:center;padding:40px 14px;color:#737276}.lottery-empty>.ui-sign{width:40px;height:40px;opacity:.5}.lottery-panel .lottery-empty h3{font:italic bold 25px Georgia,serif;margin:20px 0 13px;color:#616064}.lottery-empty p{font:12px/1.8 Arial,sans-serif;max-width:270px;margin:0 auto 25px}.lottery-empty>span{font:8px var(--typewriter,monospace);letter-spacing:.13em}
+.lottery-footer{flex:none;padding:13px 27px;border-top:3px double var(--lottery-rule);font:10px/1.5 Arial,sans-serif;background:#e5e4e8;display:flex;align-items:center;justify-content:space-between;gap:20px}
+.lottery-footer>div{max-width:65%}.lottery-footer>span{font:8px/1.5 var(--typewriter,monospace);text-align:right;color:#737276}.lottery-error{color:#616064}
+.lottery-travel-heading{padding:26px 27px}.lottery-travel-heading>span{font:8px var(--typewriter,monospace);letter-spacing:.12em}.lottery-panel .lottery-travel-heading h3{font:bold 42px/1.03 Georgia,serif;letter-spacing:-.04em;margin:20px 0;color:#515054}.lottery-travel-heading h3 em{font-weight:normal}
+.lottery-pass-balance{display:flex;align-items:center;gap:18px;padding:12px 0;border-block:1px solid var(--lottery-rule)}.lottery-pass-balance>strong{font:48px/1 Georgia,serif;color:#616064}.lottery-pass-balance>span{font:9px/1.7 var(--typewriter,monospace);letter-spacing:.05em}.lottery-pass-balance small{display:block;font:10px/1.5 Arial,sans-serif;color:#868589;letter-spacing:0}
+.lottery-travel-heading>p{font:12px/1.7 Arial,sans-serif;color:#737276}.lottery-travel-heading h4,.lottery-history h4{font:9px/1.4 var(--typewriter,monospace);letter-spacing:.08em;margin:26px 0 13px}
+.lottery-postcards{display:grid;grid-template-columns:repeat(3,1fr);gap:9px}.lottery-postcards article{min-height:130px;display:flex;flex-direction:column;border:1px dashed #a9a8ac;padding:12px;background:#dad9dd;color:#97969a}.lottery-postcards .ui-sign{width:22px;height:22px;margin:14px 0 10px}.lottery-postcards strong{font:italic bold 13px/1.3 Georgia,serif}.lottery-postcards small{font:8px/1.5 Arial,sans-serif;margin-top:7px}.lottery-postcards .collected{background:#cccbcf;color:#616064;border-style:solid;border-color:#97969a}
+.lottery-history{padding:0 27px 25px}.lottery-history>div{display:flex;justify-content:space-between;gap:10px;padding:12px 0;border-top:1px solid #bcbbbf66;font:10px var(--typewriter,monospace)}.lottery-history small{display:block;font:10px/1.5 Arial,sans-serif;margin-top:5px;color:#868589}.lottery-history b{font:9px var(--typewriter,monospace);text-align:right}.lottery-history>p{font:11px Arial,sans-serif;color:#868589}
+.vacation-hud{position:absolute;right:24px;top:150px;width:222px;background:#e5e4e8ed;color:#515054;padding:18px 20px;border-top:3px solid #a9a8ac;box-shadow:0 4px 20px #36353922}
+.vacation-hud>span{font:7px/1.5 var(--typewriter,monospace);letter-spacing:.08em}.vacation-hud>strong{display:block;font:italic bold 22px/1.15 Georgia,serif;margin:10px 0}.vacation-hud>p{font:10px var(--typewriter,monospace);color:#737276}.vacation-hud>small{font:10px/1.6 Arial,sans-serif;display:block;color:#737276}.vacation-hud>button{font:9px var(--typewriter,monospace);margin-top:15px;min-height:34px;display:flex;align-items:center;gap:12px}.vacation-hud .ui-sign{width:14px;height:14px}
 .hud.on-vacation #wanted,.hud.on-vacation #foot-controls,.hud.on-vacation #touch-foot-actions,.hud.on-vacation #destination-marker,.hud.on-vacation #encounter-panel,.hud.on-vacation #aim-reticle,.hud.on-vacation #weapon-lock,.hud.on-vacation #neighbor-mark,.hud.on-vacation #loadout-hud{display:none!important}
 #map-screen.on-vacation .full-map-layout>aside,#map-screen.on-vacation .map-north{display:none}#map-screen.on-vacation .full-map-layout{grid-template-columns:1fr}
+.lottery-panel .lottery-product-hero {
+  color: var(--paper); background: linear-gradient(#201d23ca,#201d23e0), var(--menu-stock) center / 420px;
+  border-bottom: 3px double #706a76;
+}
+.lottery-product-hero:not(.lottery-holiday) { display: grid; grid-template-columns: minmax(0,1fr) auto; align-items: center; gap: 0 14px; }
+.lottery-product-hero:not(.lottery-holiday) .lottery-edition, .lottery-product-hero:not(.lottery-holiday) .lottery-product-meta,
+.lottery-product-hero:not(.lottery-holiday) > p { grid-column: 1 / -1; }
+.lottery-jackpot { grid-column: 2; grid-row: 2; border-left: 1px solid #ddd8df55; }
+.lottery-panel .lottery-product-hero h3 em, .lottery-jackpot strong, .lottery-holiday h3 em { color: var(--accent); }
+.lottery-tabs button[aria-pressed=true] { border-bottom-color: var(--print-red); color: var(--print-red); background: var(--print-sheet); }
+.lottery-tabs button > span { opacity: 1; }
+.lottery-purchase > button:first-child, .lottery-receipt-action, .lottery-route { background: var(--print-red); }
+.lottery-purchase > button:first-child:hover:enabled, .lottery-receipt-action:hover:enabled, .lottery-route:hover { background: #75223a; }
+.lottery-panel .lottery-lock { color: #5f2235; background: var(--print-tint); }
+.lottery-lock > span, .lottery-paper-winner { border-color: var(--print-red); }
+.lottery-panel :is(button, [data-scroll-panel]):focus-visible { outline: 2px solid var(--print-red); outline-offset: -3px; }
+.lottery-ticket-list button[aria-pressed=true] { background: var(--print-tint); box-shadow: inset 4px 0 var(--print-red); }
+.lottery-postcards article { min-width: 0; color: var(--print-note); }
+.lottery-postcards .collected { background: var(--print-sheet); color: var(--print-type); border-color: var(--print-line); }
+.lottery-postcards article > img, .lottery-postcards .postcard-back { display: grid; place-items: center; width: 100%; aspect-ratio: 1.5; height: auto; object-fit: cover; margin-bottom: 9px; }
+.postcard-back { color: #77727d; border: 1px dashed #9a959f; background: var(--print-stock); }
+.lottery-postcards .postcard-back .ui-sign { margin: 0; width: 16px; height: 16px; }
+.lottery-island-print { object-fit: cover; object-position: center 53%; }
+.vacation-hud > span > .ui-sign { width: 18px; height: 18px; color: var(--print-red); margin-right: 4px; }
+
 @media(max-width:1000px){.lottery-jackpot{position:static;align-items:flex-start;text-align:left;margin:4px 0 20px;padding:0}.lottery-jackpot strong{font-size:35px}.lottery-product-hero h3{font-size:50px!important}.lottery-product-hero>p{max-width:none}}
 @media(max-width:700px){.lottery-masthead{padding:18px;gap:13px}.lottery-seal{display:none}.lottery-cash{padding-right:13px}.lottery-brand p{font-size:7px}.lottery-brand>span{font-size:10px}.lottery-location{padding:9px 18px;font-size:8px}.lottery-tabs{padding:0 8px}.lottery-tabs button{padding:12px 8px;font-size:9px;gap:6px}.lottery-tabs button>span{display:none}.lottery-tabs button b{font-size:9px}.lottery-lock{padding:13px 18px}.lottery-lock>span{display:none}.lottery-layout{grid-template-columns:minmax(0,1fr) minmax(250px,.9fr)}.lottery-product-hero{padding:22px 20px 0}.lottery-product-meta{flex-direction:column;gap:4px}.lottery-purchase,.lottery-odds,.lottery-travel-heading{padding:19px}.lottery-ticket-detail{padding:16px}.lottery-paper{padding:16px}.lottery-wallet-heading{padding:14px 16px;font-size:8px}.lottery-wallet-heading>small{font-size:7px}.lottery-postcards{grid-template-columns:1fr}.lottery-postcards article{min-height:60px;display:grid;grid-template-columns:20px 1fr;gap:6px 9px}.lottery-postcards article>.ui-sign{grid-row:2/4;margin:0;width:17px;height:17px}.lottery-postcards article>strong,.lottery-postcards article>small{grid-column:2;margin:0}.vacation-hud{right:16px;top:140px;width:186px;padding:14px}.vacation-hud strong{font-size:19px}}
 @media(max-width:520px){.modal.lottery-panel{width:100%;height:96dvh;max-height:96dvh}.lottery-masthead{padding:15px 13px;gap:10px}.lottery-panel .lottery-brand h2{font-size:27px}.lottery-brand>span{font-size:8px}.lottery-cash strong{font-size:17px}.lottery-cash small{font-size:7px}.lottery-close{width:30px;padding:4px}.lottery-location{font-size:7px;padding:8px 13px;gap:8px}.lottery-location>span:first-child{max-width:70%}.lottery-lock{padding:12px 13px;gap:9px}.lottery-lock p{font-size:10px}.lottery-lock>.ui-sign{width:18px;height:18px}.lottery-tabs button{min-height:47px;font-size:8px}.lottery-tabs button>b{display:none}.lottery-layout{display:flex;flex-direction:column;overflow:auto}.lottery-catalog{overflow:visible;flex:none;border-right:0}.lottery-receipts{min-height:420px;flex:none;overflow:visible}.lottery-ticket-detail{overflow:visible;flex:none}.lottery-ticket-list{max-height:150px}.lottery-panel .lottery-product-hero h3{font-size:49px!important}.lottery-jackpot{position:absolute;right:20px;top:68px;align-items:flex-end}.lottery-jackpot strong{font-size:29px}.lottery-jackpot span,.lottery-jackpot small{font-size:7px}.lottery-product-hero>p{max-width:60%;font-size:10px}.lottery-holiday>p{max-width:none}.lottery-product-meta{flex-direction:row;font-size:7px}.lottery-postcards{grid-template-columns:repeat(3,1fr)}.lottery-postcards article{display:flex;min-height:120px;padding:10px}.lottery-postcards article>.ui-sign{margin:9px 0}.lottery-postcards strong{font-size:12px}.lottery-footer{padding:10px 13px;gap:8px;align-items:flex-start}.lottery-footer>div{font-size:9px;max-width:68%}.lottery-footer>span{font-size:7px;max-width:28%}.vacation-hud{top:auto;bottom:122px;right:12px;width:164px;padding:10px 13px}.vacation-hud>strong{font-size:17px}.vacation-hud>small{font-size:8px}.vacation-hud>span{font-size:6px}.vacation-hud>button{margin-top:8px;min-height:28px}}
 @media(prefers-reduced-motion:reduce){.lottery-panel *{animation:none!important;transition:none!important}}
+
+@media(max-width:700px){.lottery-product-hero:not(.lottery-holiday){display:block}.lottery-jackpot{border-left:0}}

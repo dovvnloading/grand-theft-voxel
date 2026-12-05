@@ -1,3 +1,4 @@
+import { sign, paintSign } from './ui-art';
 import type { GameState } from './core/types';
 import { railBoardingReason, railStationService, railTimeLabel, railTrain } from './core/rail-transit';
 import { sampleTransitPose, TRANSIT_ROUTE_LENGTH, TRANSIT_STATIONS } from './rail-transit';
@@ -20,23 +21,23 @@ export class RailUI {
     this.hud = root.querySelector<HTMLElement>('#hud')!;
     this.card = document.createElement('aside'); this.card.className = 'rail-ticket'; this.card.hidden = true;
     this.card.setAttribute('aria-label', 'Baylink train service');
-    this.card.innerHTML = `<header><b class="rail-roundel" aria-hidden="true">C</b><span>BAYLINK<small>VESPER CIRCLE</small></span><strong id="rail-ticket-state">CITY RAIL</strong></header>
+    this.card.innerHTML = `<header>${sign('train', 'rail-roundel')}<span>BAYLINK<small>VESPER CIRCLE</small></span><strong id="rail-ticket-state">CITY RAIL</strong></header>
       <div class="rail-ticket-body"><span id="rail-ticket-eyebrow" class="rail-eyebrow">NEXT STATION</span><h2 id="rail-ticket-station"></h2>
       <p id="rail-ticket-detail"></p><div class="rail-ticket-readout"><span id="rail-ticket-speed"></span><strong id="rail-ticket-time"></strong></div>
       <ol class="rail-strip" aria-label="Station order">${TRANSIT_STATIONS.map((s, i) => `<li id="rail-strip-${s.id}" title="${s.name}"><i></i><span>${String(i + 1).padStart(2, '0')}</span></li>`).join('')}</ol>
-      <button type="button" data-action="rail-use" id="rail-ticket-use"></button><small class="rail-ticket-foot">SIX DISTRICTS. ONE CITY.</small></div>`;
+      <button type="button" data-action="rail-use" id="rail-ticket-use"></button></div>`;
     this.hud.append(this.card);
     this.directory = document.createElement('details'); this.directory.className = 'city-services rail-directory'; this.directory.id = 'rail-directory';
-    this.directory.innerHTML = `<summary><b class="rail-roundel" aria-hidden="true">C</b> BAYLINK / VESPER CIRCLE</summary>
+    this.directory.innerHTML = `<summary>${sign('train', 'rail-roundel')} BAYLINK / VESPER CIRCLE</summary>
       <p class="rail-directory-intro">See Vesper Bay from above the streets. Two three-car trains run a continuous city loop. Free travel between assignments; enter on foot at a signed station lift.</p>
       <div class="rail-directory-meta"><span>${(TRANSIT_ROUTE_LENGTH / 1000).toFixed(2)} KM · SIX STATIONS</span><span>LIVE SERVICE</span></div>
-      <p class="rail-directory-note" id="rail-directory-reason"></p><ol class="rail-station-list">${TRANSIT_STATIONS.map((s, i) => `<li style="--station-ink:#${s.color.toString(16).padStart(6, '0')}"><span class="rail-station-number">${String(i + 1).padStart(2, '0')}</span><div><h4>${s.name}</h4><small>${s.subtitle}</small><p id="rail-board-${s.id}" class="rail-departure"></p><button type="button" class="text-button" data-action="rail-route" data-value="${s.id}">Route to station <span aria-hidden="true">→</span></button></div></li>`).join('')}</ol>
+      <p class="rail-directory-note" id="rail-directory-reason"></p><ol class="rail-station-list">${TRANSIT_STATIONS.map((s, i) => `<li><span class="rail-station-number">${String(i + 1).padStart(2, '0')}</span><div><h4>${s.name}</h4><small>${s.subtitle}</small><p id="rail-board-${s.id}" class="rail-departure"></p><button type="button" class="text-button" data-action="rail-route" data-value="${s.id}">Route to station ${sign('right')}</button></div></li>`).join('')}</ol>
       <p class="rail-directory-fine">Times are estimates; curves and signals affect arrivals. Board while the doors are open. Onboard, use the interaction control to request the next stop. Your checkpoint remains safely at street level.</p>
       <button type="button" class="text-button" data-action="rail-clear-route" id="rail-clear-route" hidden>Clear station route</button>`;
     root.querySelector('.helipad-directory')?.before(this.directory);
     for (const parent of [this.card, this.directory]) parent.querySelectorAll<HTMLElement>('[id]').forEach(node => this.refs[node.id] = node);
     const legend = root.querySelector('.atlas-key');
-    if (legend) { const entry = document.createElement('span'); entry.innerHTML = '<b class="rail-roundel" aria-hidden="true">C</b> City rail'; legend.append(entry); }
+    if (legend) { const entry = document.createElement('span'); entry.innerHTML = `${sign('train', 'rail-roundel')} City rail`; legend.append(entry); }
   }
 
   show(): void {
@@ -87,21 +88,22 @@ export function drawRailMap(ctx: CanvasRenderingContext2D, state: GameState, x: 
   z: (n: number) => number, full: boolean, symbolScale: number): void {
   ctx.save(); ctx.lineJoin = 'round'; ctx.lineCap = 'round'; ctx.setLineDash([]);
   ctx.beginPath(); routePoints.forEach((p, i) => i ? ctx.lineTo(x(p.x), z(p.z)) : ctx.moveTo(x(p.x), z(p.z)));
-  ctx.strokeStyle = '#142e31'; ctx.lineWidth = full ? 6 : 5; ctx.stroke();
-  ctx.strokeStyle = '#81c5ba'; ctx.lineWidth = full ? 2.5 : 2; ctx.stroke();
+  ctx.strokeStyle = '#252428'; ctx.lineWidth = full ? 6 : 5; ctx.stroke();
+  ctx.strokeStyle = '#a9a8ac'; ctx.lineWidth = full ? 2.5 : 2; ctx.stroke();
   for (const [index, station] of TRANSIT_STATIONS.entries()) {
     const p = sampleTransitPose(station.distance), selected = state.rail?.waypoint === station.id;
     const radius = (full ? 7 : 6) * symbolScale;
     ctx.beginPath(); ctx.arc(x(p.x), z(p.z), radius, 0, Math.PI * 2);
-    ctx.fillStyle = selected ? '#efcb86' : '#163b3d'; ctx.fill(); ctx.strokeStyle = '#bce2d5'; ctx.lineWidth = 1.5; ctx.stroke();
-    ctx.fillStyle = selected ? '#153032' : '#eff0d9'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillStyle = selected ? '#f39aae' : '#363539'; ctx.fill(); ctx.strokeStyle = '#dad9dd'; ctx.lineWidth = 1.5; ctx.stroke();
+    ctx.fillStyle = selected ? '#2d2c30' : '#efeef2'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
     ctx.font = `bold ${Math.round((full ? 9 : 8) * symbolScale)}px monospace`;
-    ctx.fillText(full ? String(index + 1) : 'C', x(p.x), z(p.z) + .5);
+    if (full) ctx.fillText(String(index + 1), x(p.x), z(p.z) + .5);
+    else paintSign(ctx, 'train', x(p.x), z(p.z), radius * 2, selected ? '#ff98af' : '#f2f1f3');
   }
   for (const train of state.rail?.trains ?? []) {
     const p = sampleTransitPose(train.distance), size = (full ? 4 : 5) * symbolScale;
     ctx.save(); ctx.translate(x(p.x), z(p.z)); ctx.rotate(p.heading);
-    ctx.fillStyle = state.rail?.ride?.trainId === train.id ? '#ffe4a4' : '#f4ead4'; ctx.strokeStyle = '#15383a'; ctx.lineWidth = 1.5;
+    ctx.fillStyle = state.rail?.ride?.trainId === train.id ? '#ff98af' : '#e5e4e8'; ctx.strokeStyle = '#2d2c30'; ctx.lineWidth = 1.5;
     ctx.beginPath(); ctx.moveTo(0, -size * 1.5); ctx.lineTo(size * .8, -size * .5); ctx.lineTo(size * .8, size); ctx.lineTo(-size * .8, size); ctx.lineTo(-size * .8, -size * .5); ctx.closePath(); ctx.fill(); ctx.stroke(); ctx.restore();
   }
   ctx.restore();
