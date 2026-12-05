@@ -99,6 +99,16 @@ Thread an Aster hatchback through traffic, carry a load in a Union Panel, or fee
 
 **The old car is still on record.** Return to a reported vehicle and police can recognize it again. A witnessed switch or fresh crime can identify the new one. Changing cars does not erase wanted levels, make you invisible, or rewrite a scripted story escape. [Police descriptions, recognition and escape rules](docs/police-identification.md).
 
+### Read the police search
+
+**The pursuit now has a shared picture of the evidence.** The wanted panel distinguishes a witness report from police visual contact, shows how old the report is, and describes the current search tactic. The map marks the actual report and the uncertainty around it. That search area stays anchored to police evidence while the player moves through the city.
+
+**Patrols have different jobs.** A lead unit follows contact, backup covers the observed route, and other units search separate streets, corners and exits. A place counts as checked only after a unit arrives and examines it. Blocked routes release unfinished assignments. A heard gunshot can draw an investigation without revealing a hidden driver, while armed foot encounters use physical cover, peeking and flanking.
+
+**A search has visible decisions.** Brief dispatch notices describe meaningful changes without taking over story dialogue. The search countdown, vehicle recognition and physical roadblocks remain separate and readable. An uncertainty outline is an estimate of the search area; crossing it does not automatically clear the pursuit.
+
+[Police tracking, coordinated searches and presentation](docs/police-hunt.md)
+
 ### Emergency response: the city comes back for its people
 
 **An accident now has an aftermath.** Severely injured street residents and burning road vehicles can bring a real ambulance or fire engine. Dispatch sends a two-person crew through the existing traffic. Drivers make room for approaching sirens; the unit stops at a clear approach, and its crew gets out and walks to the scene.

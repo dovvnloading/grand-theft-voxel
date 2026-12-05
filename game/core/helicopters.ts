@@ -5,6 +5,7 @@ import { rectangleContact } from './vehicle-footprint';
 import { worldCollisionIndex } from '../navigation';
 import { stepVehicleWear, vehicleDamageHandling } from './vehicle-damage';
 import { policeIdentifies } from './police-identification';
+import { policeHuntEvidence, policeHuntOrder, reportPoliceHuntProgress } from './police-hunt';
 import type { Collider, GameEvent, GameInput, GameState, HelicopterState, Vec2, VehicleState, ViewBounds, WorldDefinition } from './types';
 
 export const FLIGHT_CEILING = 112;
@@ -383,15 +384,25 @@ export function resolveHelicopterWorld(car: VehicleState, world: WorldDefinition
   return Math.abs(car.x - originalX) + Math.abs(car.z - originalZ) > 1e-6;
 }
 
+/** The physical searchlight and air crew scan the same assigned sector. */
+export function helicopterSearchFocus(state: GameState, car: VehicleState): Vec2 {
+  const order = policeHuntOrder(state, car.id);
+  if (!order) return state.wanted.lastKnown;
+  return order.action === 'scan' ? order.lookAt ?? order.target : order.target;
+}
+
 function airInput(state: GameState, car: VehicleState, dt: number, world: WorldDefinition): GameInput {
-  const h = ensureHelicopter(car), suspect = targetPosition(state);
+  const h = ensureHelicopter(car);
   // Raw aerial visibility is also used by fresh crime witnesses. Following a
   // vehicle additionally requires the current dispatch identification.
   const seen = policeIdentifies(state, car.id) && helicopterCanSee(state, car, world);
+  const order = policeHuntOrder(state, car.id);
+  const tracking = seen && (!order || order.direct);
   const retreat = h.retiring || state.wanted.phase === 'clear' || state.wanted.phase === 'cooldown';
   h.retiring = retreat;
   h.orbit += dt * .19;
-  const known = seen ? suspect : state.wanted.lastKnown;
+  const reported = policeHuntEvidence(state)?.at ?? state.wanted.lastKnown;
+  const known = retreat ? reported : tracking ? targetPosition(state) : order?.target ?? reported;
   // Depart toward the far side of the map so a player beside an edge cannot
   // pin retired units at a fixed exit and consume the next pursuit's budget.
   const target = retreat ? {
@@ -402,13 +413,13 @@ function airInput(state: GameState, car: VehicleState, dt: number, world: WorldD
   const range = distance(car, target), desiredHeading = Math.atan2(target.x - car.x, car.z - target.z);
   const difference = angle(desiredHeading - car.heading);
   // Look ahead at the actual terrain/roofs; street navigation is deliberately bypassed.
-  let desiredHeight = retreat ? 75 : seen ? Math.max(32, targetHeight(state) + 17) : 40;
+  let desiredHeight = retreat ? 75 : tracking ? Math.max(32, targetHeight(state) + 17) : 40;
   const end = { x: car.x + car.vx * 5, z: car.z + car.vz * 5 };
   for (const block of nearbyObstacles(world, car, end, 8)) if (segmentBox(car, end, block, 8)) desiredHeight = Math.max(desiredHeight, block.height + 12);
   desiredHeight = Math.min(FLIGHT_CEILING - 5, desiredHeight);
   const headingFactor = clamp(1 - Math.abs(difference) / 1.6, 0, 1);
   const climbingClear = h.altitude >= desiredHeight - 10;
-  const desiredSpeed = Math.min(climbingClear ? 39 : 7, range * .85) * headingFactor;
+  const desiredSpeed = Math.min(climbingClear ? 39 : 7, retreat ? 39 : order?.speed ?? 39, range * .85) * headingFactor;
   const forward = car.vx * Math.sin(car.heading) - car.vz * Math.cos(car.heading);
   // Proportional cyclic: an on/off throttle makes an attitude-driven airframe pump its nose.
   return { throttle: clamp((desiredSpeed - forward) * .14, -.8, .9), steer: clamp(difference * 1.7, -1, 1),
@@ -574,6 +585,16 @@ export function stepAirSupport(state: GameState, dt: number, world: WorldDefinit
     const controls = airInput(state, car, dt, world);
     stepHelicopter(state, car, controls, dt, world, hooks);
     fireAirSupport(state, car, dt, world, hooks);
+    const order = policeHuntOrder(state, car.id), h = car.flight!;
+    if (order && !h.retiring) {
+      const focus = helicopterSearchFocus(state, car);
+      const arrived = distance(car, order.target) <= 58 && h.rotor > .45
+        && helicopterLineOfSight(car, h.altitude + 1.2, focus, 1.1, world);
+      const tracking = policeIdentifies(state, car.id) && helicopterCanSee(state, car, world);
+      const scanning = !tracking && arrived;
+      // Looking across a sector must not move its physical navigation anchor.
+      reportPoliceHuntProgress(state, car.id, { at: car, dt, arrived, scanning, target: order.target });
+    }
   }
   state.vehicles = state.vehicles.filter(car => {
     if (!car.flight || car.id === state.player.vehicleId) return true;

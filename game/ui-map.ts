@@ -37,6 +37,7 @@ import { drawRailMap } from './ui-rail-transit';
 import { drawRampageMap } from './ui-rampage-map';
 import { drawContainmentMap } from './ui-containment';
 import { drawEmergencyMap } from './ui-emergency-response';
+import { drawPoliceHuntArea, drawPoliceHuntContact, policeHuntMapDescription } from './ui-police-hunt';
 
 import { HOME, hasHomeKeys } from './safehouse';
 import { WORKSHOP_LOCATION } from './workshop';
@@ -254,6 +255,7 @@ export function drawMap(canvas: HTMLCanvasElement, state: GameState, route: Worl
       mapSign('pin', x(point.x), z(point.z), full ? 14 : 17, color);
     }
   }
+  drawPoliceHuntArea(ctx, state, x, z, scale, symbolScale);
   if (interactive) paintAtlasRoute(ctx, route, x, z, pixelRatio, marine || swimming);
   else if (route.length) {
     ctx.save();
@@ -283,7 +285,7 @@ export function drawMap(canvas: HTMLCanvasElement, state: GameState, route: Worl
       : racing.run.phase === 'finished' ? `${racing.definition.title}. ${racing.result ? 'Official result recorded.' : 'Official timing pending.'}`
         : `${racing.definition.title}. Position ${racing.position} of ${racing.total}. Next gate ${(racing.run.passed % racing.definition.route.length) + 1} of ${racing.definition.route.length}. Numbered circles identify rivals by place.` : '';
   const mapLabel = `${full ? 'Harbor and street atlas. Anchors mark seven boardable marinas and dock ladders. Boat silhouettes mark water traffic; crimson silhouettes identify police boats in pursuit. Helicopters mark landing sites. Crane hooks mark industrial dispatch boards' : marine || swimming ? 'Navigable harbor near your position. Anchors mark dock ladders and berths' : 'Streets near your position'}. ${state.industrial.active && work ? work.title + '. ' + work.stage : racingDescription || (marine || swimming ? 'A dashed route leads through navigable water to a landing.' : 'Current objective route shown.')}`;
-  const accessibleMapLabel = mapLabel + (state.rampage?.offers.length || state.rampage?.active ? ' Skull badges mark rotating Rampage contracts. The dashed ring marks an active contract zone. Diamonds mark demolition targets.' : '');
+  const accessibleMapLabel = mapLabel + (state.rampage?.offers.length || state.rampage?.active ? ' Skull badges mark rotating Rampage contracts. The dashed ring marks an active contract zone. Diamonds mark demolition targets.' : '') + policeHuntMapDescription(state);
   if (canvas.getAttribute('aria-label') !== accessibleMapLabel) canvas.setAttribute('aria-label', accessibleMapLabel);
   if (racing && (places || racing.run)) {
     const race = racing.definition, run = racing.run;
@@ -616,7 +618,11 @@ export function drawMap(canvas: HTMLCanvasElement, state: GameState, route: Worl
     if(!interactive){ctx.font = `${Math.round(8 * symbolScale)}px monospace`;
       ctx.fillText('ANCHORS · LANDINGS     DASHES · WATER ROUTE     RED · MARINE POLICE', x((bounds.minX + bounds.maxX) / 2), z(MARINE_BOUNDS.maxZ + 22));}
   }
-  drawContainmentMap(ctx, state, x, z, scale, full, symbolScale);
+  // The interactive atlas paints these above its selectable destinations.
+  if (!interactive) {
+    drawPoliceHuntContact(ctx, state, x, z, full, symbolScale);
+    drawContainmentMap(ctx, state, x, z, scale, full, symbolScale);
+  }
   if (marine && currentVehicle) { paintBoat(ctx, x(p.x), z(p.z), currentVehicle.heading, (full ? 9 : 12) * symbolScale, '#ffffff'); return; }
   ctx.save(); ctx.translate(x(p.x), z(p.z));
   const vehicle = state.vehicles.find(v => v.id === state.player.vehicleId);

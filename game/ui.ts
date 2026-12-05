@@ -51,6 +51,7 @@ import { RacingUI } from './ui-racing';
 import { RampageUI } from './ui-rampage';
 import { ContainmentUI } from './ui-containment';
 import { PoliceIdentificationUI } from './ui-police-identification';
+import { PoliceHuntUI } from './ui-police-hunt';
 import { EmergencyResponseUI } from './ui-emergency-response';
 import { TrafficLawUI } from './ui-traffic-law';
 import { IndustrialUI } from './ui-industrial';
@@ -127,6 +128,7 @@ export class GameUI {
   private rampage: RampageUI;
   private containment: ContainmentUI;
   private policeIdentification: PoliceIdentificationUI;
+  private policeHunt: PoliceHuntUI;
   private emergency: EmergencyResponseUI;
   private trafficLaw: TrafficLawUI;
   private industrial: IndustrialUI;
@@ -140,6 +142,8 @@ export class GameUI {
   private currentLine: Caption | null = null;
   private dialogueTime = 0;
   private toastTime = 0;
+  private huntNoticeAt = -Infinity;
+  private huntNotice = '';
   private bannerTime = 0;
   private stage = '';
   private mapFrame = 0;
@@ -175,6 +179,7 @@ export class GameUI {
     this.rampage = new RampageUI(root, () => this.onAction('rampage-leave'));
     this.containment = new ContainmentUI(root);
     this.policeIdentification = new PoliceIdentificationUI(root);
+    this.policeHunt = new PoliceHuntUI(root);
     this.emergency = new EmergencyResponseUI(root);
     this.trafficLaw = new TrafficLawUI(root);
     this.industrial = new IndustrialUI(root);
@@ -467,6 +472,15 @@ export class GameUI {
     this.refs['start-btn'].innerHTML = `<span>${this.refs['start-btn'].dataset.newGameLabel ?? 'NEW GAME'}</span>${sign('right')}`;
   }
   notify(text: string, label = 'PAGER', duration = 5): void { this.refs['notification-label'].textContent = label; this.refs['notification-text'].textContent = text; this.refs.notification.hidden = false; this.toastTime = duration; }
+  /** Routine search traffic must not overwrite a story, an arrest warning or a physical hazard. */
+  notifyPoliceHunt(text: string, simulationTime: number): boolean {
+    if (this.screen !== 'game' || this.dialogueBusy || this.toastTime > 0 && this.refs['notification-label'].textContent !== 'POLICE SEARCH') return false;
+    const elapsed = simulationTime - this.huntNoticeAt;
+    if (elapsed >= 0 && (elapsed < 4 || text === this.huntNotice && elapsed < 12)) return false;
+    this.huntNoticeAt = simulationTime; this.huntNotice = text;
+    this.notify(text, 'POLICE SEARCH', 5);
+    return true;
+  }
   clearYardNotice(): void {
     if (this.refs['notification-label'].textContent !== 'CROWN YARD') return;
     this.toastTime = 0;
@@ -651,6 +665,7 @@ export class GameUI {
     this.rail.update(state, this.screen, gamepad ? 'Y' : keyLabel(this.settings.bindings.interact), this.refs['arsenal-menu'].hidden);
     this.containment.update(state, this.screen === 'game' && this.refs['arsenal-menu'].hidden);
     this.policeIdentification.update(state, this.screen === 'game' && this.refs['arsenal-menu'].hidden);
+    this.policeHunt.update(state, this.screen === 'game' && this.refs['arsenal-menu'].hidden);
     this.emergency.update(state, this.screen === 'game' && this.refs['arsenal-menu'].hidden);
     this.trafficLaw.update(state, this.screen === 'game' && this.refs['arsenal-menu'].hidden,
       gamepad ? 'Y' : keyLabel(this.settings.bindings.interact), gamepad ? 'X' : keyLabel(this.settings.bindings.command));
@@ -1200,5 +1215,5 @@ export class GameUI {
       li.append(document.createTextNode(entry.text), status); return li;
     }));
   }
-  dispose(): void { this.atlas.dispose(); this.locker.dispose(); this.weaponStore.dispose(); this.clothing.dispose(); this.workshop.dispose(); this.restaurants.dispose(); this.rare.dispose(); this.racing.dispose(); this.rampage.dispose(); this.containment.dispose(); this.policeIdentification.dispose(); this.emergency.dispose(); this.trafficLaw.dispose(); this.industrial.dispose(); this.rail.dispose(); this.businesses.dispose(); this.abort.abort(); }
+  dispose(): void { this.atlas.dispose(); this.locker.dispose(); this.weaponStore.dispose(); this.clothing.dispose(); this.workshop.dispose(); this.restaurants.dispose(); this.rare.dispose(); this.racing.dispose(); this.rampage.dispose(); this.containment.dispose(); this.policeIdentification.dispose(); this.policeHunt.dispose(); this.emergency.dispose(); this.trafficLaw.dispose(); this.industrial.dispose(); this.rail.dispose(); this.businesses.dispose(); this.abort.abort(); }
 }

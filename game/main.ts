@@ -1226,6 +1226,15 @@ function crownEvent(event: GameEvent): void {
 }
 
 function handleEvent(event: GameEvent): void {
+  if (event.type === 'pursuit' && event.key.startsWith('police_hunt_')) {
+    // Search transmissions describe decisions the responding units actually made.
+    // Drop superseded routine chatter instead of queuing stale orders over a scene.
+    if (event.text && state.wanted.identity && state.wanted.hunt && state.wanted.phase !== 'clear'
+      && ui.notifyPoliceHunt(event.text, state.time)) {
+      audio.play('pager'); radioPriority = Math.max(radioPriority, 1.4);
+    }
+    return;
+  }
   if (event.key.startsWith('emergency_') && !event.impact && !event.shot && !event.effect) {
     // Routine service calls do not steal the story's dialogue channel or save
     // transient responders. Nearby dispatch notices use the existing pager.
