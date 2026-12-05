@@ -46,6 +46,12 @@ const ATLAS_COLUMNS = 4, ATLAS_ROWS = 2, CELL_SIZE = 12;
 type WallHit = { x: number; z: number; nx: number; nz: number; distance: number; height: number; tangentMin: number; tangentMax: number };
 
 /** This isolated seed cannot change traffic, missions, or firearm accuracy. */
+/** Uploads only the first `count` instances of a per-instance attribute (#126). */
+function upload(attr: THREE.BufferAttribute | null | undefined, count: number): void {
+  if (!attr || count <= 0) return;
+  attr.clearUpdateRanges(); attr.addUpdateRange(0, count * attr.itemSize); attr.needsUpdate = true;
+}
+
 function randomSequence(seed: number): () => number {
   let value = seed >>> 0 || 1;
   return () => { value ^= value << 13; value ^= value >>> 17; value ^= value << 5; return (value >>> 0) / 0x100000000; };
@@ -627,13 +633,11 @@ export class ViolenceEffects {
     }
     this.markMesh.count = count;
     this.updateArsenal(state, dt, view);
-    if (this.particleMesh.count) this.particleShape.needsUpdate = true;
-    if (this.markMesh.count) this.markShape.needsUpdate = true;
-    if (this.stainMesh.count) { this.stainAtlas.needsUpdate = true; this.stainWetness.needsUpdate = true; }
+    upload(this.particleShape, this.particleMesh.count);
+    upload(this.markShape, this.markMesh.count);
+    upload(this.stainAtlas, this.stainMesh.count); upload(this.stainWetness, this.stainMesh.count);
     for (const [mesh, fade] of [[this.particleMesh, this.particleFade], [this.stainMesh, this.stainFade], [this.markMesh, this.markFade]] as const) {
-      if (!mesh.count) continue;
-      mesh.instanceMatrix.needsUpdate = true; fade.needsUpdate = true;
-      if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
+      upload(mesh.instanceMatrix, mesh.count); upload(fade, mesh.count); upload(mesh.instanceColor, mesh.count);
     }
   }
 
@@ -815,10 +819,8 @@ export class ViolenceEffects {
       }
     }
     this.arsenalMesh.count = count;
-    if (count) {
-      this.arsenalMesh.instanceMatrix.needsUpdate = true; this.arsenalFade.needsUpdate = true; this.arsenalShape.needsUpdate = true;
-      if (this.arsenalMesh.instanceColor) this.arsenalMesh.instanceColor.needsUpdate = true;
-    }
+    upload(this.arsenalMesh.instanceMatrix, count); upload(this.arsenalFade, count); upload(this.arsenalShape, count);
+    upload(this.arsenalMesh.instanceColor, count);
   }
 
   arsenalStats(): { instances: number; limit: number } { return { instances: this.arsenalMesh.count, limit: ARSENAL_EFFECT_LIMITS[this.options.quality] }; }
