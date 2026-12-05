@@ -5,6 +5,7 @@ import { streetWorkGroundHeight } from './civic-ground';
 import { civicActorLook, civicCrew, dressCivicActor, dressIncidentFirefighter, poseCivicActor, poseIncidentSpray } from './civic-actors';
 import { SafehouseFrontage, SafehouseInterior } from './safehouse';
 import { VenueFrontages, VenueInterior } from './venues';
+import { CityNightlifeSet } from './nightlife';
 import { poolPortrait } from './pool-table';
 import type { PoolPresentation, PoolSide } from '../pool-types';
 import { WorkshopFrontage } from './workshop';
@@ -116,6 +117,7 @@ import { TrainFleet } from './trains';
 import { GraffitiAtlas } from './graffiti-atlas';
 import { TrafficControlSet } from './traffic-controls';
 import { worldClock } from '../world-clock';
+import { memoryBeat } from '../high-water';
 
 interface Pose { x: number; z: number; heading: number; altitude?: number; pitch?: number; roll?: number }
 interface Particle { position: THREE.Vector3; velocity: THREE.Vector3; life: number; maxLife: number; size: number; color: THREE.Color }
@@ -311,6 +313,7 @@ export class GameRenderer {
   private racingProps = new StreetRacingSet(this.scene);
   private heistProps = new HeistStreetSet(this.scene);
   private classifiedProps = new ClassifiedStreetSet(this.scene);
+  private nightlifeSet = new CityNightlifeSet(this.scene);
   private rampageProps = new RampageSet(this.scene);
   private emergencyProps: EmergencyResponseSet;
   private civicProps: CivicServiceSet;
@@ -1327,6 +1330,10 @@ export class GameRenderer {
         darkness: !titleMode && december ? 0 : worldClock(state.time).darkness,
         wetness: wetSurface, snowCover: snowSurface, quality: this.quality,
       }, state);
+    this.nightlifeSet.update(state, this.focus, { climate, reducedMotion: this.reducedMotion,
+      reducedFlashes: this.reducedFlashes, quality: this.quality,
+      hidden: titleMode || !!state.yard || !!yardFloor || farShore || december
+        || !state.city.freeRoam && regionalMorning(state.regional) || memoryBeat(state.highWater?.beat) });
     this.practicalLighting.update(this.focus, dt, this.quality, !!state.yard || !!yardFloor);
     this.vehicleLighting.update(state, this.actors, displayedPosition, playableWorld(state,WORLD), dt, this.quality,
       titleMode || !!state.yard || !!yardFloor, this.reducedFlashes, this.reducedMotion);
@@ -1494,6 +1501,7 @@ export class GameRenderer {
     this.workshopFrontage.dispose();
     this.vacationIsland?.dispose();
     this.streetDamage.dispose();
+    this.nightlifeSet.dispose();
     this.resizeObserver.disconnect(); this.county?.dispose(); this.regionalStreets.dispose();this.actRooms.dispose();this.stormSites.dispose();this.recoveryLane.dispose(); this.city.dispose(); this.atmosphere.dispose(); this.overpass.dispose();
     this.scene.remove(this.tracks.mesh); this.tracks.dispose();
     this.scene.remove(this.weatherWakes.mesh); this.weatherWakes.dispose();

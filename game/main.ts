@@ -83,7 +83,8 @@ import { holdupStatus } from './core/holdups';
 import { noScriptStatus } from './core/no-script';
 import { NoScriptUI } from './ui-no-script';
 import { venueById, venueIsLive } from './venues';
-import { venueAccessReason, venueEntryReason, restaurantServiceReason } from './core/venues';
+import { NIGHTLIFE_SPOTS } from './nightlife-events';
+import { venueAccessReason, venueEntryReason, venueNightlifeEnabled, venueNightlifeReason, restaurantServiceReason } from './core/venues';
 import { poolCommand, restaurantCommand } from './core/simulation';
 import { PoolController, type PoolLinks } from './pool-play';
 import type { PoolPresentation } from './pool-types';
@@ -1220,11 +1221,15 @@ function handleAction(action: string, value?: string): void {
     startAudio(); audio.store(result.ok ? 'purchase' : 'decline');
     return;
   }
-  if (action === 'venues' || action === 'restaurants') {
+  if (action === 'venues' || action === 'restaurants' || action === 'nightlife') {
     if (!started || state.yard) return;
-    screen('venues'); ui.venues.filter(action === 'restaurants' ? 'food' : 'all'); ui.venues.directory(state); return;
+    screen('venues'); ui.venues.filter(action === 'restaurants' ? 'food' : action === 'nightlife' ? 'tonight' : 'all'); ui.venues.directory(state); return;
   }
   if (action === 'venue-filter') { ui.venues.filter(value); return; }
+  if (action === 'nightlife-route') {
+    if (!started || state.yard || !NIGHTLIFE_SPOTS.some(spot => spot.id === value)) return;
+    screen('map'); ui.atlas.show(state, [], 'nightlife:' + value); return;
+  }
   if (action === 'venue-clear-route') { state.venueWaypoint = null; screen('game'); return; }
   if (action === 'venue-route') {
     const venue = venueById(value);
@@ -3003,6 +3008,7 @@ function frame(now: number): void {
   }
   if(pendingCredits&&!ui.dialogueBusy&&ui.screen==='game'){pendingCredits=false;screen('campaign');}
   const climate = currentClimate(current);
+  ui.venues.setWeather(climate.weather); ui.atlas.setWeather(climate.weather);
   if(started && !paused && current.player.x>612)current.county.sheltering=climateLevel(climate,'rain')>.35 || climateLevel(climate,'snow')>.4;
   const audioPaused = paused || !started || document.hidden;
   const broadcast = started ? nightBroadcast(current) : undefined;
@@ -3071,6 +3077,14 @@ function frame(now: number): void {
   const braking = vehicle && !vehicle.flight && !isWatercraft(vehicle) && vehicle.health > 0
     ? Math.max(sampled.brake, driving?.gear !== 'R' ? -drivingThrottle : 0) : 0;
   audio.update({
+    nightlife: started && !dispatchSilence && !current.yard && !current.safehouse.inside && !current.venue
+      && !current.lottery.vacation.trip && !isFarShore(current.regional?.finale) && !december
+      && !insideActRoom(listener) && venueNightlifeEnabled(current)
+      ? { time: current.time, weather: climate.weather, music: settings.music,
+        closedVenues: NIGHTLIFE_SPOTS.flatMap(spot => {
+          const venue = venueById(spot.venueId);
+          return venue && venueNightlifeReason(current, venue) ? [venue.id] : [];
+        }) } : undefined,
     broadcast,
     streetDamage: started && !current.yard ? current.streetDamage : undefined,
     rail: started && !current.yard && !current.safehouse.inside && !current.venue && !current.lottery.vacation.trip
@@ -3098,6 +3112,7 @@ function frame(now: number): void {
     indoors: !!current.safehouse.inside || !!current.venue || !!current.lottery.vacation.trip || insideActRoom(listener),
     vacation: !!current.lottery.vacation.trip,
     venue: current.venue && venueById(current.venue.venueId) ? {
+      time: venueNightlifeEnabled(current) && !venueNightlifeReason(current, venueById(current.venue.venueId)!) ? current.time : undefined,
       venue: venueById(current.venue.venueId)!, listener: current.venue,
       live: venueIsLive(venueById(current.venue.venueId)!, current.time), music: settings.music,
       listening: current.venue.activity === 'listen', speaking: ui.dialogueBusy,

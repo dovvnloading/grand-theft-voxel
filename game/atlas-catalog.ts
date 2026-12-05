@@ -17,7 +17,7 @@ import { WEAPON_STORES } from './weapon-stores';
 import { restaurantByVenue } from './food';
 import { lotteryRetailer } from './lottery-retailers';
 import { VENUES, venueEntrance, venueIsLive } from './venues';
-import { venueEntryReason } from './core/venues';
+import { venueNightlifeEnabled, venueNightlifeReason } from './core/venues';
 import { holdupServiceReason } from './core/holdups';
 import { HOME, hasHomeKeys } from './safehouse';
 import { WORKSHOP_LOCATION } from './workshop';
@@ -48,6 +48,9 @@ import { REGIONS, regionAt, crossingAt, stageForChapter } from './regions/world'
 import { END_SITES, isFarShore } from './regions/finale';
 import { ISLAND_ATTRACTIONS, ISLAND_NAME } from './vacation-island';
 import { WORLD } from './world';
+import { nightlifeFrame, nightlifeHoursLabel } from './nightlife-events';
+import { nightlifeEventStatus, nightlifeSpotClosedReason, nightlifeSpotSigns, nightlifeSpotStatus } from './ui-nightlife';
+import type { Weather } from './climate';
 
 export type AtlasCategory = 'story' | 'services' | 'shops' | 'travel' | 'activities' | 'personal';
 
@@ -83,7 +86,7 @@ function placeDistrict(at: Vec2): string {
 
 /** Presentation only: opening or filtering the atlas never discovers an event,
  * creates rail service, advances a director, or changes the current mission. */
-export function atlasPlaces(state: GameState, rememberedPlaces: readonly string[] = []): AtlasPlace[] {
+export function atlasPlaces(state: GameState, rememberedPlaces: readonly string[] = [], weather?: Weather): AtlasPlace[] {
   const places: AtlasPlace[] = [];
   const add = (place: Omit<AtlasPlace, 'district' | 'available'> & Partial<Pick<AtlasPlace, 'district' | 'available'>>) => {
     places.push({ ...place, position: point(place.position), district: place.district ?? placeDistrict(place.position),
@@ -175,16 +178,36 @@ export function atlasPlaces(state: GameState, rememberedPlaces: readonly string[
       description: `${store.address}. ${store.description}`, status: reason ? 'SERVICE SUSPENDED' : 'CLOTHING & FITTING ROOM',
       available: !reason, ...(reason ? { unavailableReason: reason } : {}) });
   }
+  const night = nightlifeFrame(state.time, weather);
+  const nightlifeEnabled = venueNightlifeEnabled(state);
   for (const venue of VENUES) {
     const position = venueEntrance(venue, WORLD);
     if (!position) continue;
     const restaurant = restaurantByVenue(venue.id), retailer = lotteryRetailer(venue.id);
-    const reason = venueEntryReason(state, venue) ?? holdupServiceReason(state, `venue:${venue.id}`);
+    const reason = venueNightlifeReason(state, venue);
     const hours = venue.liveHours?.map(hour => `${String(hour).padStart(2, '0')}:00`).join('–');
+    const afterHours = nightlifeEnabled ? night.spots.find(spot => spot.venueId === venue.id) : undefined;
+    const show = afterHours?.event;
+    const nightStatus = afterHours ? show && show.phase !== 'finished'
+      ? `${nightlifeEventStatus(show)} · ${show.title} · ${nightlifeHoursLabel(show.hours)}`
+      : `${nightlifeSpotStatus(afterHours)} · Night crowd ${nightlifeHoursLabel(afterHours.hours)}` : undefined;
     add({ id: `venue:${venue.id}`, name: venue.name, category: restaurant ? 'services' : retailer ? 'shops' : 'activities',
       position, district: districtName(venue.districtId), icon: venueEmblem(venue),
-      description: `${venue.address}. ${restaurant ? `${restaurant.specialty}. ${restaurant.menu.length} choices from $${Math.min(...restaurant.menu.map(item => item.price))}.` : venue.description}`,
-      status: reason ? 'CLOSED' : restaurant ? 'RESTAURANT · WALK IN' : retailer ? 'LOTTERY & LOCAL SHOP' : hours ? venueIsLive(venue, state.time) ? `LIVE NOW · ${hours}` : `LIVE ${hours} · ROOM OPEN` : 'PUBLIC ROOM · OPEN',
+      description: `${venue.address}. ${restaurant ? `${restaurant.specialty}. ${restaurant.menu.length} choices from $${Math.min(...restaurant.menu.map(item => item.price))}.` : venue.description}${show && !reason ? ` Tonight: ${show.description}` : ''}`,
+      status: reason ? 'CLOSED' : nightStatus ?? (restaurant ? 'RESTAURANT · WALK IN' : retailer ? 'LOTTERY & LOCAL SHOP' : hours ? !nightlifeEnabled ? 'NIGHT PROGRAM PAUSED · ROOM OPEN' : venueIsLive(venue, state.time) ? `LIVE NOW · ${hours}` : `LIVE ${hours} · ROOM OPEN` : 'PUBLIC ROOM · OPEN'),
+      available: !reason, ...(reason ? { unavailableReason: reason } : {}) });
+  }
+
+  for (const spot of night.spots) {
+    if (spot.venueId) continue;
+    const reason = nightlifeSpotClosedReason(state, spot);
+    const show = nightlifeEnabled && !reason ? spot.event : undefined;
+    add({ id: `nightlife:${spot.id}`, name: spot.name, category: 'activities', position: spot,
+      district: spot.district, icon: nightlifeSpotSigns[spot.kind],
+      description: `${spot.description} Night crowd: ${nightlifeHoursLabel(spot.hours)}.${show ? ` Tonight: ${show.title}. ${show.description}` : ' Special performances rotate across the city.'} Park on the city side and follow the promenade on foot.`,
+      status: reason ? 'REGION NOT YET OPEN' : !nightlifeEnabled ? 'NIGHT PROGRAM PAUSED'
+        : show && show.phase !== 'finished' ? `${nightlifeEventStatus(show)} · ${show.title} · ${nightlifeHoursLabel(show.hours)}`
+        : `${nightlifeSpotStatus(spot)} · ${nightlifeHoursLabel(spot.hours)}`,
       available: !reason, ...(reason ? { unavailableReason: reason } : {}) });
   }
 

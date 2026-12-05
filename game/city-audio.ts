@@ -15,6 +15,9 @@ import type { DamageImpact, Vec2, VehicleCollisionSurface, VehicleKind } from '.
 import type { VehicleBody, VehicleDefinition } from './vehicle-types';
 import type { RadioStationId } from './radio-content';
 import { setMusicMuted } from './theme-score';
+import type { Weather } from './climate';
+import { nightlifeFrame } from './nightlife-events';
+import { NightlifeSoundscape } from './nightlife-soundscape';
 
 /**
  * Recorded Vesper Bay sound: district beds, landmark emitters, weather,
@@ -45,6 +48,7 @@ export interface DrivingSound {
 }
 export type EmergencyTone = 'ambulance' | 'fire';
 export interface CityAudioFrame {
+  nightlife?: { time: number; weather?: Weather; music: number; closedVenues?: readonly string[] };
   authoritativeWildlife?: boolean;
   listener: Vec2; inVehicle: boolean;
   /** Listener height above the street (aircraft, elevated rail); zero on the ground. */
@@ -327,6 +331,8 @@ export class CitySoundBank {
   private nextSplash = 0;
   private nextCurb = 0;
   private nextCrowdDetail = 0;
+  private nextNightlifeDetail = 0;
+  private nightlifeMusic?: NightlifeSoundscape;
   private nextIndicator = 0;
   private nextGear = 0;
   private nextCreep = 0;
@@ -508,6 +514,7 @@ export class CitySoundBank {
 
     this.updateBed(p, dt, lift);
     this.updateEmitters(frame, now);
+    this.updateNightlife(frame, now);
     this.playBusker(this.musicMuted || frame.dialogueBusy || frame.speaking ? undefined : frame.musician, p, now);
 
     const rain = clamp(frame.rain, 0, 1), wind = clamp(frame.wind, 0, 1);
@@ -743,6 +750,7 @@ export class CitySoundBank {
 
   setMusicMuted(muted: boolean): void {
     this.musicMuted = muted;
+    if (muted) this.nightlifeMusic?.pause();
     if (this.guitarGain) setMusicMuted(this.guitarGain.gain, this.context.currentTime, muted);
   }
 
@@ -751,6 +759,7 @@ export class CitySoundBank {
     this.previousSpeed = 0; this.braking = false; this.inPuddle = false; this.lastPosition = undefined; this.handbrake = false;
     this.pastDrive = undefined; this.trafficSpeeds.clear();
     this.streetVoices.silence();
+    this.nightlifeMusic?.pause();
     if (stopLoops) for (const voice of this.loops.values()) {
       this.release(voice);
       voice.gain.gain.cancelScheduledValues(this.context.currentTime);
@@ -766,6 +775,7 @@ export class CitySoundBank {
     this.disposed = true;
     this.loads.abort();
     this.silence();
+    this.nightlifeMusic?.dispose();
     for (const voice of this.loops.values()) this.release(voice);
     for (const node of this.nodes) node.disconnect();
     this.loops.clear();
@@ -818,6 +828,45 @@ export class CitySoundBank {
       this.nextEmit.set(best.index, now + min + this.random() * (max - min));
       this.nextEmitterShot = now + 2.5;
     }
+  }
+
+  /** Saved night programs place real recorded room spill at their physical addresses. */
+  private updateNightlife(frame: CityAudioFrame, now: number): void {
+    const scheduled = frame.nightlife ? nightlifeFrame(frame.nightlife.time, frame.nightlife.weather) : undefined;
+    const closed = frame.nightlife?.closedVenues;
+    const night = scheduled && closed?.length ? { ...scheduled, spots: scheduled.spots.filter(spot => !spot.venueId || !closed.includes(spot.venueId)) } : scheduled;
+    const listener = frame.listener, lift = Math.max(0, frame.listenerAltitude ?? 0);
+    const street = clamp(1 - (lift - 6) / 40, 0, 1);
+    const duck = (frame.dialogueBusy || frame.speaking ? .25 : 1) * street;
+    let nearest: { spot: NonNullable<typeof night>['spots'][number]; level: number } | undefined;
+    let kitchen: typeof nearest;
+    for (const spot of night?.spots ?? []) {
+      const distance = Math.hypot(spot.x - listener.x, spot.z - listener.z, lift);
+      const level = spot.energy * falloff(distance, spot.outdoors ? 44 : 27);
+      if (level <= .008) continue;
+      if (!nearest || level > nearest.level) nearest = { spot, level };
+      if (spot.kind === 'food' && (!kitchen || level > kitchen.level)) kitchen = { spot, level };
+    }
+    const talk = nearest ? nearest.level * duck * .15 : 0;
+    const busy = nearest && (nearest.spot.event?.intensity ?? 0) > .1 ? .7 : .2;
+    const pan = nearest ? panFor(nearest.spot, listener) : 0;
+    this.loop('nightlife-talk-small', 'street-walla-small', this.exterior, talk * (1 - busy), 1, pan, .65);
+    this.loop('nightlife-talk-busy', 'street-walla-busy', this.exterior, talk * busy, 1, pan, .65);
+    this.loop('nightlife-kitchen', 'loc-lantern-griddle', this.exterior, kitchen ? kitchen.level * duck * .13 : 0, 1,
+      kitchen ? panFor(kitchen.spot, listener) : 0, .55);
+    if (lift <= 6 && nearest && nearest.level > .08 && !frame.speaking && !frame.dialogueBusy && now >= this.nextNightlifeDetail) {
+      const source = nearest.spot;
+      const id = source.kind === 'food' ? 'loc-mercer-dishes' : source.kind === 'arcade' ? 'loc-blue-hour-pinball'
+        : source.kind === 'dance' ? 'street-shop-door' : 'street-crowd-detail-laugh';
+      if (this.want(id) && this.shot(id, this.exterior, nearest.level * .23, { pan }))
+        this.nextNightlifeDetail = now + 13 + this.random() * 13;
+    }
+    if (!this.nightlifeMusic && night && (frame.nightlife?.music ?? 0) > 0
+      && street > 0 && night.spots.some(spot => spot.energy > .04 && (spot.x - listener.x) ** 2 + (spot.z - listener.z) ** 2 + lift * lift < 75 * 75)
+      && typeof Audio !== 'undefined' && typeof this.context.createMediaElementSource === 'function')
+      this.nightlifeMusic = new NightlifeSoundscape(this.context, this.exterior);
+    this.nightlifeMusic?.update(night, listener, this.musicMuted ? 0 : (frame.nightlife?.music ?? 0) * street,
+      !!frame.dialogueBusy || frame.speaking, frame.inVehicle && frame.radioOn, lift);
   }
 
   private crossings(p: Vec2): void {

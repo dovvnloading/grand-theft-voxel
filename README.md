@@ -116,6 +116,8 @@ Street-level detail fills the gaps between landmarks: worn paving, shaped curbs 
 
 A running clock carries the city from day into night. Racing crews gather after 21:00, and the dance clubs run their programs from 20:00 to 05:00. In free roam a weather front passes about every 90 seconds, and every four fronts the season turns. The campaign opens on a rainy October night.
 
+**Tonight in Vesper** gives the city a second shift: fourteen destinations with evening crowds, late suppers, dance floors, listening rooms and a busy Palace Boardwalk. People gather, queue, dance, linger and head home as each place winds down. Occasional concerts, a night market, a guest selector, an outdoor picture house, record exchanges and fireworks over the bay rotate across a fourteen-night bill, with six ordinary nights between the special programs. Pause → **Tonight in Vesper** shows the current bill, weather holds, the next special night and directions. [City after dark](docs/55-city-after-dark.md)
+
 **Settings → City Weather** holds a season or picks clear skies, overcast, harbor fog, rain, a thunderstorm, snow, a **Superstorm** or a **Blizzard**. Standing water and packed snow cost grip and braking, and crosswinds push cars sideways. With graphics on **High**, streetlamps cast moving shadows, emergency beacons and brake lights spill onto the road, and wet paving holds reflections. [Severe weather](docs/severe-weather.md) · [Reactive lighting](docs/reactive-lighting.md)
 
 ![Highwater Gardens in spring bloom, summer green, autumn rain and winter snow, captured in the game.](docs/showcase/vesper-seasons.webp)
