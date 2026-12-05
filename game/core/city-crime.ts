@@ -9,6 +9,8 @@ import { climateAt } from '../climate';
 import { findStreetRoute } from '../navigation';
 import { createActor, damageNpc, walkTo as walkActorTo } from './actors';
 import { applyPlayerDamage, hasCombatStatus, rayActor, traceShot } from './combat';
+import { clearCombatTactics, stepCombatTactics } from './combat-tactics';
+import { incomingFireHeights, playerCombatTarget } from './cover';
 import { emitAnimalDamage } from './animal-targeting';
 import { damageCivilian, panicCrowd } from './crowd';
 import { cityCanStart } from './city-life';
@@ -334,14 +336,19 @@ function playerHit(s: GameState, actor: NpcState, amount: number, source: 'melee
     directionX: (s.player.x - actor.x) / distance, directionZ: (s.player.z - actor.z) / distance, strength: .38,
   } });
 }
-function shoot(s: GameState, actor: NpcState, target: Vec2, w: WorldDefinition, h: CrimeHooks) {
+function shoot(s: GameState, actor: NpcState, target: Vec2, w: WorldDefinition, h: CrimeHooks, targetsPlayer: boolean) {
   const distance = gap(actor, target), dx = (target.x - actor.x) / Math.max(.01, distance), dz = (target.z - actor.z) / Math.max(.01, distance);
-  const trace = traceShot(s, actor, dx, dz, Math.min(25, distance + 1), w, actor.id);
-  const playerContact = !s.player.vehicleId && rayActor(actor, dx, dz, s.player, trace.distance);
-  const hitPlayer = !!playerContact && playerContact.distance <= trace.distance;
-  const end = hitPlayer ? s.player : trace;
+  const range = Math.min(25, distance + 1);
+  const heights = targetsPlayer ? incomingFireHeights(s, actor, range) : { range, height: 1.25, endHeight: 1.25 };
+  const trace = traceShot(s, actor, dx, dz, heights.range, w, actor.id, heights.height, heights.endHeight);
+  const playerContact = !s.player.vehicleId && rayActor(actor, dx, dz, playerCombatTarget(s), trace.distance);
+  const hitPlayer = !!playerContact && playerContact.distance < trace.distance - 1e-6;
+  const hitDistance = hitPlayer && playerContact ? playerContact.distance : trace.distance;
+  const end = { x: actor.x + dx * hitDistance, z: actor.z + dz * hitDistance };
   h.emit('combat', 'crime_shot', { x: actor.x, z: actor.z, ref: actor.id, shot: {
-    weapon: 'sidearm', fromX: actor.x, fromZ: actor.z, toX: end.x, toZ: end.z,
+    weapon: 'sidearm', instigatorId: actor.id, originX: actor.x, originZ: actor.z,
+    fromX: actor.x, fromZ: actor.z, toX: end.x, toZ: end.z,
+    fromY: heights.height, toY: heights.height + (heights.endHeight - heights.height) * hitDistance / heights.range,
     hitKind: hitPlayer || trace.kind === 'npc' || trace.kind === 'civilian' || trace.kind === 'animal' ? 'flesh' : trace.kind === 'vehicle' ? 'metal' : trace.kind === 'world' ? 'concrete' : 'none',
   } });
   if (hitPlayer) playerHit(s, actor, 9, 'firearm', h);
@@ -356,14 +363,18 @@ function shoot(s: GameState, actor: NpcState, target: Vec2, w: WorldDefinition, 
 }
 
 function fightTarget(s: GameState, scene: CrimeScene, cast: CrimeCast, actor: NpcState, target: NpcState | GameState['player'], dt: number, w: WorldDefinition, h: CrimeHooks) {
-  if (!standing(actor) || actor.stunTimer > 0 || hasCombatStatus(s, actor.id, 'stun')) return;
-  const range = gap(actor, target), visible = streetLineOfSight(s, actor, target, w);
+  if (!standing(actor) || actor.stunTimer > 0 || hasCombatStatus(s, actor.id, 'stun')) {
+    clearCombatTactics(actor); return;
+  }
+  const targetsPlayer = !('id' in target);
+  const aim = targetsPlayer ? playerCombatTarget(s) : target;
+  const range = gap(actor, aim), visible = streetLineOfSight(s, actor, aim, w);
   const targetId = 'id' in target ? target.id : 'player';
   const ranged = cast.armed && range > 3.5;
   if (actor.mode === 'windup') {
     if (actor.actionTimer > 0) return;
     if (cast.attackTarget === targetId && visible) {
-      if (ranged && range < 23) shoot(s, actor, target, w, h);
+      if (ranged && range < 23) shoot(s, actor, aim, w, h, targetsPlayer);
       else if (range < 2.25 && clearFootSegment(actor, target, w, .08)) {
         if ('id' in target) damageNpc(s, target, 8, 'melee', target.x - actor.x, target.z - actor.z, .3, h.emit, w, actor.id);
         else playerHit(s, actor, 8, 'melee', h);
@@ -372,21 +383,25 @@ function fightTarget(s: GameState, scene: CrimeScene, cast: CrimeCast, actor: Np
     actor.attackCooldown = ranged ? 2.4 : 1.35; actor.mode = 'chase';
     return;
   }
+  if (visible && range <= 35) { actor.lastKnown = point(aim); actor.searchTimer = 3; }
+  if (cast.armed) {
+    if (stepCombatTactics(s, actor, targetId, visible && range <= 35 ? aim : null, dt, w)) return;
+  } else clearCombatTactics(actor);
   if (range > 35 || !visible) {
     actor.mode = 'suspicious';
     if (actor.searchTimer > 0) walkTo(actor, actor.lastKnown, 2.8, dt, s, w, 1.5);
     else face(actor, scene.origin);
     return;
   }
-  actor.lastKnown = point(target); actor.searchTimer = 3;
   if ((ranged && range < 22 || range < 1.8) && actor.attackCooldown <= 0) {
-    face(actor, target); actor.mode = 'windup'; actor.actionTimer = ranged ? 1.1 : .8; cast.attackTarget = targetId;
+    face(actor, aim); actor.mode = 'windup'; actor.actionTimer = ranged ? 1.1 : .8; cast.attackTarget = targetId;
     return;
   }
   actor.mode = 'chase';
   walkTo(actor, target, 3.4, dt, s, w, ranged ? 9 : 1.5);
 }
 function flee(s: GameState, scene: CrimeScene, actor: NpcState, dt: number, w: WorldDefinition) {
+  clearCombatTactics(actor);
   if (!standing(actor) || actor.stunTimer > 0 || hasCombatStatus(s, actor.id, 'stun') || actor.mode === 'riding') return;
   actor.mode = 'retreat'; walkTo(actor, scene.escape, 4.1, dt, s, w, .8);
 }

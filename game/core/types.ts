@@ -199,6 +199,8 @@ export interface NpcState extends NpcSnapshot {
   reaction?: { vx: number; vz: number; time: number };
 }
 export interface FootState {
+  cover?: import('./cover').PlayerCover;
+  coverCandidate?: import('./cover').CoverCandidate;
   aimX: number; aimZ: number; attackCooldown: number; attackTimer: number;
   dodgeCooldown: number; dodgeTimer: number; dodgeX: number; dodgeZ: number;
   attackHeld: boolean; commandHeld: boolean; sneaking: boolean;
@@ -249,6 +251,8 @@ export interface Flight extends Vec2 {
   targetId?: string; speed?: number;
   /** Seeker vertical velocity survives lock loss and drives projectile pitch. */
   vy?: number;
+  /** A low-cover throw begins at the same height as the animated hand. */
+  launchHeight?: number;
 }
 export interface ArsenalState extends Loadout {
   inventoryRevision: number;
@@ -320,6 +324,10 @@ export interface Checkpoint {
   nutrition?: import('../nutrition').NutritionState;
   /** Additive till lockouts and an unresolved police report; active gestures are transient. */
   holdups?: import('../holdups').HoldupProgress;
+  /** Crown Armored robbery record, the Route Nine badge and the fence’s outstanding installments. */
+  armored?: import('../heist-types').ArmoredProgress;
+  /** The one-time Vesper Mutual job resumes from its last safe stage; the night itself is never saved. */
+  heist?: import('../heist-types').HeistProgress;
   /** Only the two authored pickup aircraft, including their relocated or wrecked state. */
   helicopters?: VehicleSnapshot[];
   /** Authored moorings plus a bounded set of acquired hulls. Ambient skippers rebuild. */
@@ -405,6 +413,8 @@ export interface GameState {
   venue: import('../venue-types').VenueVisit | null;
   venueWaypoint: string | null;
   holdups: import('../holdups').HoldupState;
+  armored: import('../heist-types').ArmoredState;
+  heist: import('../heist-types').HeistState;
   trackHome?: boolean;
   mission: MissionState; campaign: CampaignState; city: CityState; night: NightState; sideJob: SideJobState; events: GameEvent[]; eventSerial: number;
   businesses: import('../business-types').BusinessState;

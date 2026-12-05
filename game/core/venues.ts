@@ -1,5 +1,6 @@
 import { VENUES, venueById, venueDoor, venueEntrance, venueIsLive } from '../venues';
 import type { VenueDefinition, VenueInteraction } from '../venue-types';
+import { HEIST_VENUE_ID } from '../heist-types';
 import { foodById, restaurantByVenue } from '../food';
 import { consumeFood, nutritionPurchaseReason } from '../nutrition';
 import { clearAnimalInjury } from './animal-injuries';
@@ -49,6 +50,8 @@ export function venueEntryReason(s: GameState, venue: VenueDefinition): string |
   if (venue.id === 'mercer-diner' && s.story.mercer === 'moved'
     && (s.rewardLedger.includes('m06_pay') || s.story.stage === 'm06_meal'))
     return 'Mercer moved to East Quay. The diner is shuttered.';
+  if (venue.id === HEIST_VENUE_ID && s.heist?.stage === 'done')
+    return 'Vesper Mutual is closed. A notice taped inside the glass refers depositors to Crown Development.';
   return null;
 }
 

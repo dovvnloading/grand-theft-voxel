@@ -22,7 +22,7 @@ The observation wheel has twin braced rims, a fixed axle and hub, twelve upright
 
 The carousel has a striped segmented canopy, gilded trim, a mirror organ, ten modeled horses, brass poles, a rotating platform, and gentle vertical horse movement. The attractions are animated scenery, with physical enclosures and clear pedestrian routes around them.
 
-Reduced motion and reduced flashing settings suppress the ride animation and light chase. Lantern pools and attraction lighting follow the game clock.
+Reduced Motion pauses the rides and light chase. Reduced Flashes holds the lamps steady while allowing the wheel and carousel to move. Lantern pools and attraction lighting follow the game clock.
 
 ## Integration
 

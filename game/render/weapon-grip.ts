@@ -155,7 +155,7 @@ export function poseCharacterHeldWeapon(model: THREE.Group, mount: THREE.Group,
   const definition = weaponDefinition(pose.weapon as WeaponId);
   const mode = definition?.mode, melee = mode === 'melee', thrown = mode === 'throwable' || pose.grip === 'thrown';
   const utility = mode === 'utility', oneHanded = pose.grip === 'one-hand', heavy = pose.grip === 'heavy';
-  const aim = clamp(pose.aim), lower = clamp(pose.reload), draw = 1 - clamp(pose.equip);
+  const aim = clamp(pose.aim) * clamp(model.userData.coverAimBlend ?? 1), lower = clamp(pose.reload), draw = 1 - clamp(pose.equip);
   const kick = clamp(pose.recoil, -.12, 1.4), action = clamp(pose.action) * (1 - lower) * (1 - draw);
   let supportWeight = heavy || !oneHanded && !thrown ? 1 : aim;
   if (melee || thrown || utility) supportWeight = sockets.support ? 1 : 0;
@@ -185,6 +185,9 @@ export function poseCharacterHeldWeapon(model: THREE.Group, mount: THREE.Group,
   // modifiers so a throw or item-use motion cannot overwrite their priority.
   rightTarget.x += pose.swayX + Math.max(lower, draw * .65) * .025;
   rightTarget.y += pose.swayY - lower * .10 - draw * .22;
+  // A low-cover peek raises the actual held weapon with its shot origin.
+  // The same arm solver serves both arsenals and keeps both hands on the grip.
+  if (!melee && !utility) rightTarget.y += (model.userData.coverWeaponLift ?? 0) * (1 - lower) * (1 - draw);
   rightTarget.z += kick * .035 - lower * .025 + draw * .13;
   if (!melee && !thrown && !utility) {
     // Present the loading well forward: a muzzle-down magazine extraction

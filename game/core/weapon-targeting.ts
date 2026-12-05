@@ -1,3 +1,4 @@
+import { clearCoverSight, coverCanFire, playerFireHeight } from './cover';
 import { worldCollisionIndex } from '../navigation';
 import { vehicleSpec } from '../vehicle-catalog';
 import type { GameState, Vec2, VehicleState, WorldDefinition } from './types';
@@ -85,9 +86,12 @@ export function stepWeaponLock(s: GameState, world: WorldDefinition, lock: Weapo
   if (!active || !Number.isFinite(direction.x + direction.z) || Math.hypot(direction.x, direction.z) < .5) {
     clearWeaponLock(lock); return transition();
   }
+  const origin = s.foot.cover?.low ? { x: s.player.x, z: s.player.z, y: playerFireHeight(s) } : s.player;
+  const visible = (target: VehicleState) => seekerLineOfSight(origin, target, world)
+    && (!s.foot.cover || coverCanFire(s) && clearCoverSight(s, s.player, target, world, playerFireHeight(s), (target.flight?.altitude ?? 0) + 1.25));
   let target = lock.targetId ? s.vehicles.find(car => car.id === lock.targetId && hasHeat(car, s.player.vehicleId)) : undefined;
   if (target && inCone(s.player, direction, target, range * 1.06, SEEKER.trackCone) === null) target = undefined;
-  if (target && !seekerLineOfSight(s.player, target, world)) {
+  if (target && !visible(target)) {
     lock.lostTime += dt; lock.locked = false; lock.occluded = true;
     lock.progress = Math.max(0, lock.progress - dt * .65);
     // Keep the last visible point, never reveal a vehicle's movement through a building.
@@ -103,7 +107,7 @@ export function stepWeaponLock(s: GameState, world: WorldDefinition, lock: Weapo
       if (distance === null) continue;
       const alignment = ((car.x - s.player.x) * direction.x + (car.z - s.player.z) * direction.z) / distance;
       const score = (1 - alignment) * 80 + distance / range * .15;
-      if (score >= bestScore || !seekerLineOfSight(s.player, car, world)) continue;
+      if (score >= bestScore || !visible(car)) continue;
       target = car; bestScore = score;
     }
   }

@@ -9,7 +9,8 @@ export type VenuePropKind = 'counter' | 'shelf' | 'table' | 'booth' | 'chair' | 
   | 'stove' | 'arcade' | 'pinball' | 'record-bin' | 'turntable' | 'washer' | 'barber-chair'
   | 'mirror' | 'workbench' | 'tool-rack' | 'reception' | 'desk' | 'filing' | 'examination'
   | 'stage' | 'speaker' | 'dj-booth' | 'planter' | 'luggage' | 'ticket-gate' | 'display'
-  | 'partition' | 'rug' | 'pool-table' | 'lamp' | 'bench' | 'rack' | 'screen' | 'noticeboard';
+  | 'partition' | 'rug' | 'pool-table' | 'lamp' | 'bench' | 'rack' | 'screen' | 'noticeboard'
+  | 'vault' | 'cash-cart';
 export interface VenueProp extends Vec2 {
   kind: VenuePropKind;
   w: number; d: number; h: number;

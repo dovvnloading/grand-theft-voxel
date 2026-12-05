@@ -175,3 +175,45 @@ Recorded December 3, 2026 at 18:55 UTC in Chrome using native English Eleven v4 
 | Luis | Jeremy B | `btaSeNTVh1pGx4pjFzub` | Talks to the people around his patient at the clinic. |
 
 The 19.722-second mono Opus master measures −17.52 LUFS-I and −1.70 dBTP. Editing and metering used the source waveform without preview playback. Source MP3 SHA-256 `9a5256abcdecba1c0e495317fbace2f4a4b7329d1977618367cc7f121ee17c38`. Rebuild with `scripts/master-opening-voices.py --mission M11 SOURCE OUTPUT`.
+
+## Crown Armored and The Late Drop
+
+Seventeen native English Eleven v4 dialogue takes, 48 spoken turns. Recorded in Chrome on December 5, 2026, 02:24–02:43 UTC, with 50% stability and 75% similarity. Auto-tag ran on every take.
+
+Mara, Kian, the Crown guard, Silas and Jason return with the voice IDs above. Silas plays T, because T is the M01 stranger. Augie, Lorraine, Otis and Gordon were cast by Claude for this feature and have not been reviewed by the owner. Otis and Gordon are new to the cast. [Script, cast reasons and mastering](51-armored-cash-and-the-late-drop.md#script-and-cast)
+
+| Character | Performer | Stable voice ID | Performance and perspective |
+| --- | --- | --- | --- |
+| T (Tally) | Silas - Weathered Villain | `WzVKtqQpTUUQ2JNx8YxI` | The courteous Bell Auto stranger, now on the Canal Street payphone. A chuckle, then the job laid out unhurried. |
+| Augie Moret | Jason - Deep | `5twnJltlSSdyUY8dfVUR` | The fence on the yard phone at drum six. Amused about the dye, serious about spending. |
+| Crown guard | Rusty Malone | `507tTFX0IPtqFzGd1CAL` | Taunts over the sealed truck's loudspeaker and gives up at the breached doors. Both play from the truck. |
+| Otis Bramwell | Bill - Wise, Mature, Balanced | `pqHfZKP75CvOlQylNhV4` | Vesper Mutual's guard, sixty-one. Fond and tired, and no hero. |
+| Gordon Pell | Eric - Smooth, Trustworthy | `cjVigY5qzO86Huf0OWal` | The manager. Angry over the key, then pleading for box 1121. |
+| Lorraine Hatch | Meaghan | `mrmaApeLxpgZi4RK7oGq` | The inside teller. Whispers her cue, gives the code, takes the blow. |
+| Mara | Emma · Wry, Gritty Hero | `dmWfLQZJq7wNPv9WmtiM` | Takes the payphone call and the banking hall, then calls Kian on the radio from the loading door. |
+| Kian | Jesse | `rLl4PSDTzX3VHL4wjSFI` | At the wheel. Jokes at the rally, pants at the handoff, whispers after the getaway. |
+
+| Scene | Original export time | Speakers | LUFS-I | dBTP |
+| --- | --- | --- | ---: | ---: |
+| Lockdown | 02_41_54 | Guard (loudspeaker) ×2 | −16.88 | −1.27 |
+| Breach | 02_42_33 | Guard | −17.77 | −2.05 |
+| First drop at drum six | 02_43_31 | Augie (yard phone) ×3 | −17.48 | −1.62 |
+| The payphone | 02_24_28 | T (payphone), Mara, T, Mara, T, T, Mara, T | −17.37 | −1.43 |
+| The rally | 02_26_16 | Kian, Mara, Kian, Mara, Kian | −17.71 | −1.61 |
+| The vestibule | 02_36_30 | Otis, Mara, Otis | −17.56 | −1.83 |
+| The takeover | 02_37_31 | Mara, Otis | −17.09 | −1.60 |
+| Gordon's key | 02_39_05 | Gordon, Mara, Lorraine | −17.97 | −1.47 |
+| Dual control, struck | 02_39_59 | Lorraine, Mara, Lorraine | −17.60 | −1.88 |
+| Dual control, refused | 02_41_02 | Mara, Lorraine, Lorraine | −17.75 | −1.92 |
+| The scanner | 02_29_58 | Kian (radio) | −17.15 | −3.17 |
+| The handoff | 02_31_53 | Mara (radio), Kian | −16.99 | −1.84 |
+| Late at the door | 02_32_43 | Mara (radio) | −17.01 | −5.93 |
+| The pickup | 02_31_00 | Mara, Kian, Mara | −16.75 | −1.20 |
+| The cold car | 02_27_28 | Kian, Mara | −17.87 | −2.20 |
+| Clear | 02_28_23 | Kian, Mara | −17.92 | −1.82 |
+| Flat 4 | 02_29_12 | Kian, Mara, Kian, Mara | −17.60 | −1.99 |
+
+- **Late at the door.** Auto-tag censored the swearing. Its rewrite was undone, and its `[angry]` tag was kept on the original words.
+- **Dual control, refused.** The counter slam is recorded heavy contact foley, placed between "Then look away." and the code with the banking hall's reflections.
+- **Turn boundaries.** These were placed from each take's pauses and pitch and from the audio tags in its recorded text, without preview playback.
+- **Rebuilding.** The 17 originals are in `artifacts/audio/raw/elevenlabs/vo-late-drop/`. Rebuild with `scripts/master-late-drop-voices.py SOURCE public/audio/late-drop --ffmpeg FFMPEG`.

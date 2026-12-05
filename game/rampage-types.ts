@@ -26,7 +26,7 @@ export interface RampageProgress {
   lastResult: RampageResult | null; entry: RampageEntry | null;
 }
 export interface RampageRun extends RampageEntry {
-  phase: 'countdown' | 'active'; countdown: number; elapsed: number;
+  phase: 'countdown' | 'active'; countdown: number; elapsed: number; startedAt: number;
   kills: number; streak: number; bestStreak: number; combo: number; comboTime: number; lastKillAt: number;
   wrecks: number; survived: number; wave: number; waveKills: number; waveDelay: number; outsideTime: number;
   score: number; actorIds: string[]; vehicleIds: string[]; credited: string[];
@@ -44,6 +44,7 @@ export interface RampageHooks {
   capture(preservePose?: boolean): void;
   clearHeat(): void;
   startHeat(tier: number): void;
+  damageVehicle(car: VehicleState, amount: number, source: 'melee' | 'firearm', instigatorId: string, direction: Vec2): void;
   spawn(request: { id: string; modelId: string; position: Vec2; heading?: number }): VehicleState | undefined;
 }
 export interface RampageMetric { label: string; current: number; target: number }

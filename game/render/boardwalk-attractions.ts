@@ -5,7 +5,7 @@ import { Finish } from './city-surfaces';
 import { member, partsAt } from './structural-members';
 
 type Piece = { transform: THREE.Matrix4; color: number };
-type RideUpdate = (time: number, reducedMotion: boolean, night: number) => void;
+type RideUpdate = (time: number, reducedMotion: boolean, night: number, steady?: boolean) => void;
 const TAU = Math.PI * 2;
 const cream = 0xe3d3ac, teal = 0x4c8985, deepTeal = 0x2e5759;
 const coral = 0xb96e62, brass = 0xbd9a59, steel = 0x718b85, dark = 0x344947;
@@ -163,7 +163,7 @@ function observationWheel(batch: CityBatch, tile: THREE.Group): RideUpdate {
 
   let previousTime = NaN, previousNight = NaN, previousChase = -1, phase = .06;
   const matrix = new THREE.Matrix4(), tint = new THREE.Color();
-  return (time, reducedMotion, night) => {
+  return (time, reducedMotion, night, steady = false) => {
     if (!tile.visible || !root.visible) return;
     const light = Math.max(0, Math.min(1, night));
     if (Math.abs(light - previousNight) > .01 || !Number.isFinite(previousNight)) {
@@ -185,7 +185,7 @@ function observationWheel(batch: CityBatch, tile: THREE.Group): RideUpdate {
       }
     }
     cabinMesh.instanceMatrix.needsUpdate = true;
-    if (!reducedMotion) {
+    if (!reducedMotion && !steady) {
       const chase = Math.floor(time * 2) % 12;
       if (chase !== previousChase) {
         bulbs.forEach((p, i) => {
@@ -347,5 +347,8 @@ function carousel(batch: CityBatch, tile: THREE.Group): RideUpdate {
  * simulation actors or real-time point-light slots. */
 export function buildBoardwalkAttractions(batch: CityBatch, group: THREE.Group): RideUpdate {
   const wheel = observationWheel(batch, group), roundabout = carousel(batch, group);
-  return (time, reducedMotion, night) => { wheel(time, reducedMotion, night); roundabout(time, reducedMotion, night); };
+  return (time, reducedMotion, night, steady = false) => {
+    wheel(time, reducedMotion, night, steady);
+    roundabout(time, reducedMotion, night);
+  };
 }
