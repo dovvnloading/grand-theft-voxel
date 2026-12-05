@@ -8,7 +8,7 @@
 }
 .title-content .primary-button, .modal .primary-button, .error-screen .primary-button,
 .title-actions button, .book-index nav button, .locker-actions button,
-#arsenal-categories button, .cabinet-tools select, .radio-preset {
+#arsenal-categories button, .cabinet-tools select, .radio-preset, .partner-option {
   border: 6px solid transparent;
   border-image: var(--menu-charcoal) 18 38 fill / 6px 12px stretch;
   background: #242427;
@@ -23,7 +23,7 @@
 .title-actions .ui-sign { color: inherit; }
 .title-content .primary-button:hover, .title-actions button:hover, .modal .primary-button:hover,
 .book-index nav button[aria-pressed=true], .book-index nav button:hover,
-#arsenal-categories button[aria-pressed=true], .locker-actions button:hover, .radio-preset[aria-pressed=true] {
+#arsenal-categories button[aria-pressed=true], .locker-actions button:hover, .radio-preset[aria-pressed=true], .partner-option[aria-pressed=true] {
   border-image-source: var(--menu-selected); color: #1f1f22;
 }
 .modal, .arsenal-dialog {

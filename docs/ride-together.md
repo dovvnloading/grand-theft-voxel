@@ -10,7 +10,7 @@ The invitation marks the other lead's current street position. Someone in a park
 
 **Ask Mara/Kian to come to you** is the alternative. The partner takes a cab and arrives on foot at a clear kerb near you after 12 to 90 seconds of play, depending on the distance. They wait for you to stop a moving vehicle before getting out of the cab. The card shows **On the way** with the time left, and **Cancel the cab** ends the trip. An arrival counts as an outing.
 
-The partner card shows health, distance, current order and a concrete explanation such as **Getting in**, **Holding position**, **Waiting for you** or **Needs your help**. Open that card to return to the full command panel. **Locate** and **Route to Mara/Kian** point to the companion's actual position. Existing active assignments keep their own objectives.
+The partner card on the street sits above the vehicle readout and shows status, distance and health, such as **With you**, **Getting in** or **Needs your help**. It adds a one-line instruction only when something is waiting on you. Select the card to open the panel. The panel shows one status card, then either the two ways to meet or the two order pairs (movement and stance), then route and part-ways links. **Locate** and **Route to Mara/Kian** point to the companion's actual position. Existing active assignments keep their own objectives.
 
 ## Controls and orders
 

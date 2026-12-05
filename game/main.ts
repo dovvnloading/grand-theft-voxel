@@ -946,6 +946,7 @@ function handleAction(action: string, value?: string): void {
     const actions: readonly string[] = ['invite', 'summon', 'follow', 'hold', 'defensive', 'passive', 'dismiss', 'track'];
     if (!value || !actions.includes(value)) return;
     const result = partnerOrder(state, WORLD, value as PartnerAction);
+    ui.partner.feedback(result.ok ? '' : result.message);
     if (result.ok) {
       if (value === 'invite' || value === 'track' && state.partner?.tracked) {
         clearActivityRoutes(true);
