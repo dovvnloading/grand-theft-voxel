@@ -73,7 +73,7 @@ import { regionalBeat, freshRegional } from '../regions/chapter';
 import { playableWorld, COACH_ID, COUNTY_EDGE, COUNTY_ROADS, countyDrivingSurface, countyOpen, countySurface, openCountyWorld, isCountyWorld } from '../bellwether';
 import { streamCountyResidents } from './county-residents';
 import { busStopSpeed, scheduledRegionalBus, countyCruiseSpeed, COUNTY_FLEET_LIMIT, isCountyFleetCar } from './county-vehicles';
-import { newCounty, countySnapshot, rememberParked, countyPrompt, countyInteract, countyObjective, farmWorking, stepCounty, stepCoach, populateCounty } from './bellwether';
+import { newCounty, placeCountyVehicle, countySnapshot, rememberParked, countyPrompt, countyInteract, countyObjective, farmWorking, stepCounty, stepCoach, populateCounty } from './bellwether';
 import { APRON, CIRCUIT, PUMP_STOP, RELAY, SHOP_RETURN, TEST_CAR, TEST_DONE } from '../siren-test';
 import type { Checkpoint, Collider, DamageSource, GameEvent, GameInput, GameState, MissionStage, Objective, Vec2, VehicleKind, VehicleCollisionSurface, VehicleRole, VehicleSnapshot, VehicleSpec, VehicleState, ViewBounds, WorldDefinition } from './types';
 import { NAVIGATION_CLEARANCE, clearRouteSegment, clearIndexedRouteSegment, findStreetRoute, prepareStreetNavigation, routeDistance, worldCollisionIndex, type WorldCollisionIndex } from '../navigation';
@@ -951,7 +951,7 @@ export function resetCheckpoint(s: GameState, w: WorldDefinition, recoverFires =
     const wheel = s.vehicles.find(car => car.id === s.protagonists.poses.kian.vehicleId && car.health > 0);
     if (wheel) s.heist.getawayId = wheel.id; else s.heist.stage = 'case';
   }
-  if (s.county.stage === 'growers') countyHooks(s, w).spawn('growers-pickup','workhorse',{x:1593,z:-352},Math.PI/2);
+  if (s.county.stage === 'growers') placeCountyVehicle(s, countyHooks(s, w), 'growers-pickup', 'workhorse', { x: 1593, z: -352 }, Math.PI / 2);
   if(s.crownAccess?.stored)s.vehicles=s.vehicles.filter(car=>car.id!==s.crownAccess!.stored!.id);
   if (s.safehouse.garage) s.vehicles = s.vehicles.filter(car => car.id !== s.safehouse.garage!.id);
   const workshopStored = new Set(s.workshop.cars.filter(record => record.status === 'stored').map(record => record.id));
@@ -1312,6 +1312,18 @@ function countyHooks(s: GameState, w: WorldDefinition) {
       if(!clearVehiclePlacement(car,s,w) || s.crowd.some(ped=>Math.abs(ped.x-p.x)<7 && Math.abs(ped.z-p.z)<7 && pointVehicleContact(ped,.5,car)))return;
       s.vehicles.push(car);return car;
     },
+    fits(id:string,modelId:string,p:Vec2,heading:number,boarding=false){
+      const existing=s.vehicles.find(v=>v.id===id), model=vehicleDefinition(modelId);
+      if(!model || !existing && s.vehicles.length>=vehiclePopulationLimit(w) || s.safehouse.garage?.id===id)return false;
+      const car=vehicle(id,model.kind,'parked',p,heading,modelId);
+      // The vehicle being placed (an existing coach or a wrecked truck) never blocks itself.
+      return clearVehicleWorld(car,w,worldCollisionIndex(w),.15)
+        && s.vehicles.every(other=>other===existing||!vehicleContact(car,other,.4))
+        && (boarding || s.player.vehicleId!==null || !pointVehicleContact(s.player,.8,car))
+        && s.peds.every(ped=>ped.mode==='riding'||!pointVehicleContact(ped,.8,car))
+        && !s.crowd.some(ped=>Math.abs(ped.x-p.x)<7 && Math.abs(ped.z-p.z)<7 && pointVehicleContact(ped,.5,car));
+    },
+    world: w,
     spawn(id:string, modelId:string, p:Vec2, heading:number) {
       const existing=s.vehicles.find(v=>v.id===id);
       if(existing) return existing;
@@ -3642,7 +3654,7 @@ export function interactionPrompt(s: GameState, w: WorldDefinition): string | nu
       const crime = crimePrompt(s, physicalWorld); if (crime) return crime;
       const incident = worldIncidentPrompt(s, physicalWorld); if (incident) return incident;
       const home = homeInteraction(s, physicalWorld); if (home || s.safehouse.inside) return home?.prompt ?? null;
-      const county = countyPrompt(s); if (county) return county;
+      const county = countyPrompt(s, physicalWorld); if (county) return county;
       if(s.regional||s.friday?.payee){const job=cityInteractionPrompt(s,physicalWorld,roadContractVehicle(s));if(job)return job;}
     }
     const ride = activeVehicle(s);
@@ -3656,7 +3668,7 @@ export function interactionPrompt(s: GameState, w: WorldDefinition): string | nu
   const nextStory = storyPrompt(s,w); if (nextStory) return nextStory;
   const home = homeInteraction(s, w);
   if (home || s.safehouse.inside) return home?.prompt ?? null;
-  const rural = countyPrompt(s); if (rural) return rural;
+  const rural = countyPrompt(s, w); if (rural) return rural;
   w=playableWorld(s,w);
   const opening = prologueInteraction(s, w); if (opening) return opening.prompt;
   if (atDispatchSlip(s, w)) {
