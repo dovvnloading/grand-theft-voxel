@@ -1307,8 +1307,9 @@ function peopleHooks(s: GameState, w: WorldDefinition) {
     },
   };
 }
-function countyHooks(s: GameState, w: WorldDefinition) {
+function countyHooks(s: GameState, w: WorldDefinition, view?: ViewBounds) {
   return {
+    view,
     trySpawn(id:string,modelId:string,p:Vec2,heading:number){
       if(s.vehicles.length>=vehiclePopulationLimit(w)-5 || s.safehouse.garage?.id===id)return;
       const model=vehicleDefinition(modelId)!;
@@ -4266,7 +4267,7 @@ function stepGameFrame(s: GameState, input: GameInput, dt: number, w: WorldDefin
   if (s.safehouse.inside) { moveIndoors(s, input, dt); return; }
   if (wasInside) return;
   if (s.county.ride) {
-    const hooks=countyHooks(s,w), index=worldCollisionIndex(w);
+    const hooks=countyHooks(s,w,viewBounds), index=worldCollisionIndex(w);
     populateCounty(s,hooks);
     hearPlayerHorn(s, EMPTY_INPUT, w);
     prepareTrafficFrame(s);
@@ -4595,7 +4596,7 @@ function stepGameFrame(s: GameState, input: GameInput, dt: number, w: WorldDefin
   stepBusinesses(s, dt, w, businessHooks(s, w));
   stepCity(s, dt, w, cityHooks(s, w), grounded);
   if (grounded || s.night.active) stepNightDirector(s, input, dt, w, cityHooks(s, w));
-  stepCounty(s, dt, countyHooks(s,w), grounded);
+  stepCounty(s, dt, countyHooks(s,w,viewBounds), grounded);
   if (grounded) {
     stepCityCrime(s, input, dt, physical, crimeHooks(s), viewBounds);
     stepWorldIncidents(s, dt, physical, worldIncidentHooks(s, physical), viewBounds);
