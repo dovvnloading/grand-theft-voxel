@@ -29,7 +29,9 @@ The mainland atlas is drawn as a surveyed map sheet rather than a street diagram
 
 Letters across the top and numbers down the side divide the sheet into 200 m squares. The caption names the district or water under the cursor, or under the centre of the map without one, with its square, such as `Breakwater · B15`. A selected place's card gives its square too.
 
-The sheet shows only geography the campaign has opened. Bellwether County and each later region appear when they open, as before. Saltwind Cay uses the same sea, shelf and sand inks on its own sheet. The gameplay minimap keeps its existing street plan.
+The sheet shows only geography the campaign has opened. Bellwether County and each later region appear when they open, as before. Saltwind Cay uses the same sea, shelf and sand inks on its own sheet.
+
+The gameplay minimap and the pause menu's map are corners of the same sheet, centred on you. They are too small to carry names or sheet squares, so they show the ground, roads, rail and buildings only.
 
 ## Controls
 
@@ -141,7 +143,7 @@ This edition creates an initial, static world state. It does not read a campaign
 | `game/atlas-preferences.ts` | Small, bounded notebook format independent of campaign persistence. |
 | `game/ui-atlas.ts` · `game/atlas.css` | Destination finder, map interaction, selection cards, notebook controls and navigation slip. |
 | `game/entry.ts` · `game/atlas-viewer.ts` | Explicit visitor entry and static world browsing without creating the game engine. |
-| `game/ui-map.ts` | Minimap cartography and all live overlays. The interactive atlas paints the survey sheet beneath those overlays. |
+| `game/ui-map.ts` | All live overlays for the atlas, the minimap and the pause map, painted over the survey sheet. |
 | `game/ui.ts` · `game/main.ts` · `game/input.ts` | Existing dialog, input and route selection integration. |
 
 Existing mission routing and simulation pathfinders remain the authority for their own gameplay. The new modules consume them for personal previews without changing their policies. Static route and shoreline work is cached or bounded; catalog updates and route recalculation are throttled rather than performed for every rendered frame. These choices are implementation limits, not a claim of measured performance on every device.
@@ -181,3 +183,15 @@ Performed on a local development build of the survey sheet branch, based on `mai
 | Gameplay session | New game started locally with the 3D renderer running. Opened the atlas, searched for Mercer Diner, previewed and set its route, returned to the street with the minimap and guidance slip following it, reopened the atlas with the route active, zoomed, dragged and opened the key. No console errors and no graphics context loss. |
 | Narrow layout | Emulated at 420 × 860. The added Key tool pushed the zoom-in button onto a second row; the narrow tool spacing was tightened and all six tools reviewed on one row. No physical touch device. |
 | Controller | Not reviewed for this change. The sheet adds no controller input. |
+
+### Minimap and pause map
+
+Performed on a local development build based on `main` at `ba69001`, in the desktop app's browser at 1440 × 900.
+
+| Validation | Observed result |
+| --- | --- |
+| Existing TypeScript check | Passed locally (`npx tsc --noEmit`). |
+| Gameplay session | Continued a local game with the 3D renderer running. The minimap and the pause map drew the sheet around the player with every marker, the route and the heading arrow above it. The atlas was reopened afterwards and still carried its names, squares and edge references. No console errors and no graphics context loss. |
+| Other territory | Nine minimap-sized corners were painted in the same browser with all territory opened: city streets, open bay, county road and woodland, Charter City, the Saltmere boardwalk, Northbank, Upper Bellwether fields and the County 8 bridge. Not reached by playing. |
+| Paint cost | 0.3 to 0.5 ms for one minimap paint on the development machine, measured over 60 paints at each of six positions. The minimap paints about eight times a second. |
+| Saltwind Cay and Far Shore minimaps | Not opened. The island minimap now shares the island atlas's ground painter; the Far Shore map changed only its sea colour. |
