@@ -15,6 +15,7 @@ import { buildLandmarkShell, streetWingFinish } from './landmark-buildings';
 import { dressNamedEntrance, garageDoorOffsets, namedDoorway } from './named-frontages';
 import { dressCourt, gardenFeature } from './street-courts';
 import { bakeDistrictIrradiance, type CityLamp, type LightBlocker } from './district-irradiance';
+import { registerPracticalLights, unregisterPracticalLights } from './practical-lighting';
 import { railwayAt } from '../rail-network';
 import { buildRailway } from './railway';
 import { buildRailTransit } from './rail-transit';
@@ -710,8 +711,7 @@ export function createCity(scene: THREE.Scene, uniforms = cityUniforms()): CityV
   }
   b(0xb7b69b, 224, 1.09, 21.3, 1.6, .035, .65);
   pool(217, 30, 0xe8d8a6, 22, .22, .85);
-  const shelterLight = new THREE.PointLight(0xffddaa, 24, 20, 2);
-  shelterLight.position.set(216, 3, 25); root.add(shelterLight);
+  pool(216, 25, 0xffddaa, 16, .16, 1, 3);
   // Roadside pickup bays let an escort reach a stopped car without standing in traffic.
   b(0x465c56, 147.5, .08, 60, 9, .1, 17);
   for (const x of [143.5, 151.5]) stripe(x, 60, .16, 16, 0xc2c5a2);
@@ -774,7 +774,7 @@ export function createCity(scene: THREE.Scene, uniforms = cityUniforms()): CityV
   for (const x of [37, 49]) stripe(x, sites.partnerDropoff.z, .14, 9, 0xaecab9);
   sign('STAFF PICK-UP', 43, .17, 50.7, 15, 2, '#bbd2bc');
 
-  // Lamps are geometric silhouettes and soft baked-style pools, with only three real point lights.
+  // Every authored pool can receive one of the shared shadowed practical lights.
   const fixtures = sidewalkFixtures(WORLD.roads);
   for (const {x,z,side,cool} of fixtures.lamps) {
     const lightColor = cool ? 0x8fcbcf : 0xe9b46a;
@@ -799,7 +799,7 @@ export function createCity(scene: THREE.Scene, uniforms = cityUniforms()): CityV
     }
   }
   for (const point of [{ x: -43, z: 33, c: 0xffbb6c }, { x: 43, z: 43, c: 0xffc382 }, { x: 26, z: -8, c: 0xc589bf }]) {
-    const light = new THREE.PointLight(point.c, 40, 23, 2); light.position.set(point.x, 5.5, point.z); root.add(light);
+    pool(point.x, point.z, point.c, 23, .18, 1, 5.5);
   }
 
   function streetFurniture(x: number, z: number): void {
@@ -947,6 +947,7 @@ export function createCity(scene: THREE.Scene, uniforms = cityUniforms()): CityV
   const livingTrees = createCityTrees(trees, uniforms);
   root.add(livingTrees.group); textures.push(livingTrees.atlas);
   buildPools();
+  registerPracticalLights(scene, root, pools);
   const lightField = bakeDistrictIrradiance(WORLD.bounds, [...WORLD.obstacles.filter(o => !buildingLots.has(o)), ...buildingMasses], pools);
   uniforms.uDistrictLight.value = lightField.texture;
   uniforms.uDistrictBounds.value.copy(lightField.bounds);
@@ -986,6 +987,7 @@ export function createCity(scene: THREE.Scene, uniforms = cityUniforms()): CityV
       mercerBay.visible = mercerSupplies;
     },
     dispose() {
+      unregisterPracticalLights(scene, root);
       disposeStreetAtlas();
       scene.remove(root);
       const geometries = new Set<THREE.BufferGeometry>(); const materials = new Set<THREE.Material>();

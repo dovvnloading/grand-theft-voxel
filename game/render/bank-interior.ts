@@ -43,6 +43,9 @@ export class BankSet {
   private open = 0;
   private lastTime: number | undefined;
 
+  /** Job cues and moving props must not be frozen into a persistent room reflection. */
+  get reflectionExclusions(): readonly THREE.Object3D[] { return this.objects; }
+
   constructor(scene: THREE.Scene, v: VenueDefinition, ringGeometry: THREE.BufferGeometry, ringMaterial: THREE.Material) {
     const geometry = <T extends THREE.BufferGeometry>(item: T): T => { this.geometries.push(item); return item; };
     const material = <T extends THREE.Material>(item: T): T => { this.materials.push(item); return item; };

@@ -272,7 +272,7 @@ export class HelicopterEffects {
   private time = 0;
   private shadowClock = 0;
   private disposed = false;
-  constructor(scene: THREE.Scene) {
+  constructor(scene: THREE.Scene, shadowed = true) {
     this.root.name = 'helicopter-air-and-ground-effects'; scene.add(this.root);
     for (let i = 0; i < 6; i++) {
       const root = new THREE.Group(); root.visible = false; this.root.add(root);
@@ -301,7 +301,8 @@ export class HelicopterEffects {
       const lamp = new THREE.SpotLight(0xe2eedc, 0, 145, .13, .7, 1.6);
       lamp.name = `Police airborne search projector ${i + 1}`;
       // Two shared projectors cap both light and shadow cost, regardless of fleet size.
-      lamp.castShadow = true; lamp.shadow.mapSize.set(512, 512);
+      // Constrained GPUs retain the CPU-clipped beam/pool without extra shadow samplers.
+      lamp.castShadow = shadowed; lamp.shadow.mapSize.set(512, 512);
       lamp.shadow.camera.near = .2; lamp.shadow.camera.far = 160;
       lamp.shadow.bias = -.0003; lamp.shadow.normalBias = .04;
       lamp.shadow.autoUpdate = false; lamp.shadow.needsUpdate = false;
@@ -409,11 +410,13 @@ export class HelicopterEffects {
       }
       slot.pool.material.uniforms.strength.value = lampStrength;
       slot.beam.material.uniforms.warning.value = slot.pool.material.uniforms.warning.value = aiming ? 1 : 0;
-      if (lightIndex < this.lights.length && quality === 'high') {
+      // Without the shadow map a narrow beam could continue beyond the clipped wall.
+      // The existing receiver-clipped pool is the constrained-device fallback.
+      if (lightIndex < this.lights.length && quality === 'high' && this.lights[lightIndex].castShadow) {
         const light = this.lights[lightIndex], changedAircraft = this.lightAircraft[lightIndex] !== car.id;
         this.lightAircraft[lightIndex++] = car.id; light.visible = true; light.position.copy(this.source); light.target.position.copy(this.target);
         light.distance = length + 14; light.angle = Math.atan2(radius, length); light.intensity = Math.min(1500, 160 + length * 13) * lampStrength;
-        light.shadow.needsUpdate = refreshShadows || changedAircraft || !light.shadow.map;
+        light.shadow.needsUpdate = light.castShadow && (refreshShadows || changedAircraft || !light.shadow.map);
       }
     }
     this.lightAircraft.length = lightIndex;

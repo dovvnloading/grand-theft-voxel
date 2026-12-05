@@ -5,12 +5,13 @@ import type { VehicleDefinition } from '../vehicle-types';
 import { watercraftProfile, type WatercraftProfile } from '../watercraft-roster';
 import { MARINAS, MARINE_BUOYS, MARINE_WATER_LEVEL } from '../marine-world';
 import { vehicleLampStrength } from '../core/vehicle-damage';
+import { BEACON_LENS_INTENSITY, vehicleBeaconPulse } from './vehicle-light-signals';
 
 /** The harbor surface sits below street datum; hull geometry uses its own waterline. */
 export const WATERCRAFT_SURFACE_Y = MARINE_WATER_LEVEL;
 type Point = readonly [number, number, number];
 type MarinePose = {
-  driver?: string | null; health?: number; steering: number; siren: boolean;
+  driver?: string | null; health?: number; steering: number; siren: boolean; beacons?: boolean;
   vx?: number; vz?: number; heading?: number; damage?: Partial<VehicleDamageState>;
   marine?: { pitch?: number; roll?: number; bob?: number; throttle?: number; moored?: boolean };
 };
@@ -315,11 +316,11 @@ export function poseWatercraft(model:THREE.Group,state:MarinePose,time:number,re
     left: state.damage.left ?? 0, right: state.damage.right ?? 0, lamps: state.damage.lamps, exploded: destroyed } : undefined;
   for (const { material, kind } of rig.lamps) {
     const emergency = kind === 'red' || kind === 'blue' || kind === 'amber';
-    const pulse = reducedFlashes ? .55 : Math.sin(time * (kind === 'amber' ? 4.5 : 9) + (kind === 'blue' ? Math.PI : 0)) > .25 ? 1 : .025;
-    const operating = !destroyed && (state.driver || marine?.moored);
+    const pulse = vehicleBeaconPulse(time, kind === 'blue' ? 1 : -1, reducedFlashes, kind === 'amber');
+    const operating = !destroyed && (state.driver || marine?.moored || state.siren || state.beacons);
     const side = kind === 'port' || kind === 'red' ? -1 : kind === 'starboard' || kind === 'blue' ? 1 : 0;
     const strength = vehicleLampStrength(lampDamage, kind !== 'mast', side);
-    material.emissiveIntensity = (!operating ? 0 : emergency ? state.siren ? 3.6 * pulse : .04 : kind === 'mast' ? 1.8 : 2.0) * strength;
+    material.emissiveIntensity = (!operating ? 0 : emergency ? state.siren || state.beacons ? BEACON_LENS_INTENSITY * pulse : .04 : kind === 'mast' ? 1.8 : 2.0) * strength;
     material.color.copy(material.emissive).multiplyScalar(.18 + strength * .82);
   }
 }

@@ -314,7 +314,7 @@ export function createBellwether(scene:THREE.Scene, setReflectionMap:(map:THREE.
       m.scale.set(strap?1.85:1.78,strap?.54:.51,strap?.09:.84);m.position.set(0,1.38,strap?.21+(i-3)*1.42:-.18+i*.84);
       m.castShadow=true;cargo.add(m);
     }
-    const herd=createStockyard(geo,mat),flock=foldFlock(geo,mat),practicals=countyPracticalLights(),machines=countyMachines(geo,mat);
+    const herd=createStockyard(geo,mat),flock=foldFlock(geo,mat),practicals=countyPracticalLights(scene),machines=countyMachines(geo,mat);
     const wildlife=countyWildlife(mat),banks=countyBanks();
     group.add(herd.mesh,flock.mesh,practicals.mesh,machines.group,wildlife.group,banks.group);
     const pathSigns=[sign('FLOOD PATH','PUBLIC WAY  •  1931',767,1.94,-356.6,4.8,'#49697c'),
