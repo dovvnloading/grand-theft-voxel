@@ -115,3 +115,16 @@ node --import tsx --test tests/save-archive.test.ts tests/storage.test.ts tests/
 ```
 
 These automated checks validate persistence and save compatibility. They do not measure browser frame time or certify every device and input method.
+
+### Visible browser validation
+
+The live GitHub Pages archive was checked on December 5, 2026 using a [deterministic fresh-campaign fixture](../tests/fixtures/campaign-archive/first-night-v1.json), containing no player data. The following flows completed through the actual interface:
+
+- Open the independent archive directly and from the graphics-error recovery link.
+- Import a file, inspect its checkpoint, edit its name, return from destination confirmation without losing the edit, and confirm the chosen slot.
+- Rename a record with the keyboard, download its exported file, and import that downloaded file into a second slot.
+- Cancel a load with Escape without changing Continue, then explicitly select a campaign and return with browser Back.
+- Keep the selected Continue in a new named slot, then load another record and inspect the **Before last load**, **Current Continue** and **Previous campaign** recovery entries.
+- Edit one record in two tabs: the older confirmation was rejected and the newer name remained intact.
+
+The visible browser did not provide WebGL 2, so it could not render the city. The live checks establish the standalone archive and file workflows; they do not constitute an in-game playtest of the resumed world. The automated restoration and finale tests exercise that saved-state contract separately.

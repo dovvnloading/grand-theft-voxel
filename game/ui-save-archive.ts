@@ -131,6 +131,7 @@ export class SaveArchiveView {
   private active = false;
   private signature = '';
   private listSignature = '';
+  private detailSelection = '';
   private readonly abort = new AbortController();
 
   constructor(private readonly root: HTMLElement, private readonly callback: (event: SaveArchiveEvent) => void) {
@@ -152,6 +153,7 @@ export class SaveArchiveView {
 
   open(model?: SaveArchiveViewModel): void {
     this.active = true; this.busy = false; this.sheet = null; this.signature = ''; this.listSignature = '';
+    this.detailSelection = '';
     this.returnFocus = null; this.pendingFocus = null; this.focusPending = false; this.sheetFocusPending = false;
     this.model = undefined;
     this.el('archive-content').inert = false; this.el('archive-sheet-layer').hidden = true;
@@ -198,6 +200,13 @@ export class SaveArchiveView {
       : 'Safety copies protect the shift you leave. Continue and its recovery generations rotate as the game saves.');
     this.renderEntries(entries);
     this.renderDetail(model.entries.find(entry => entry.id === this.selected));
+    const detailSelection = `${this.group}:${this.selected}`;
+    if (detailSelection !== this.detailSelection) {
+      // A new file starts at its heading; updates to the same file keep the
+      // player's reading position while storage notifications refresh its data.
+      this.el('archive-detail').scrollTop = 0;
+      this.detailSelection = detailSelection;
+    }
     const freshImport = model.importPreview && (!previousImport || model.importPreview.fileName !== previousImport.fileName
       || model.importPreview.name !== previousImport.name || model.importPreview.summary.savedAt !== previousImport.summary.savedAt);
     if (model.importPreview && freshImport && (!this.sheet || this.sheet.kind === 'import')) {
