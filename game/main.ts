@@ -3239,6 +3239,7 @@ if (import.meta.env.DEV) {
     slack: (n: number, ledger: Partial<SlackLedger> = {}) => { restoreSlack(state); state.slack = freshSlack({ done: n - 1, phase: 'paged', beat: '', readyAt: 0, ledger: { ...freshLedger(), ...ledger }, marks: [] }); },
     warp: (x: number, z: number) => { state.player.vehicleId = null; state.player.x = x; state.player.z = z; },
     live: () => state,
+    objective: () => objectiveFor(state, WORLD),
   } });
 }
 if (import.meta.hot) import.meta.hot.dispose(() => { disposed = true; lifecycle.abort(); archive.dispose(); captureObserver?.disconnect(); cancelAnimationFrame(frameHandle); input.dispose(); arsenal.dispose(); carRadio.dispose(); audio.dispose(); noScriptUI.dispose(); ui.dispose(); renderer?.dispose(); });
