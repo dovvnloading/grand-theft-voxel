@@ -4,8 +4,6 @@ import { railBoardingReason, railStationService, railTimeLabel, railTrain } from
 import { sampleTransitPose, TRANSIT_ROUTE_LENGTH, TRANSIT_STATIONS } from './rail-transit';
 
 const text = (node: HTMLElement, value: string) => { if (node.textContent !== value) node.textContent = value; };
-const routeSampleCount = Math.ceil(TRANSIT_ROUTE_LENGTH / 7);
-const routePoints = Array.from({ length: routeSampleCount + 1 }, (_, i) => sampleTransitPose(i * TRANSIT_ROUTE_LENGTH / routeSampleCount));
 
 /** A printed route card and a live departure board, using the same service
  * state as the actual trains. No decorative arrival clocks. */
@@ -86,10 +84,8 @@ export class RailUI {
 
 export function drawRailMap(ctx: CanvasRenderingContext2D, state: GameState, x: (n: number) => number,
   z: (n: number) => number, full: boolean, symbolScale: number): void {
+  // The line itself is part of the surveyed sheet. This layer adds the stations and the live trains.
   ctx.save(); ctx.lineJoin = 'round'; ctx.lineCap = 'round'; ctx.setLineDash([]);
-  ctx.beginPath(); routePoints.forEach((p, i) => i ? ctx.lineTo(x(p.x), z(p.z)) : ctx.moveTo(x(p.x), z(p.z)));
-  ctx.strokeStyle = '#252428'; ctx.lineWidth = full ? 6 : 5; ctx.stroke();
-  ctx.strokeStyle = '#a9a8ac'; ctx.lineWidth = full ? 2.5 : 2; ctx.stroke();
   for (const [index, station] of TRANSIT_STATIONS.entries()) {
     const p = sampleTransitPose(station.distance), selected = state.rail?.waypoint === station.id;
     const radius = (full ? 7 : 6) * symbolScale;

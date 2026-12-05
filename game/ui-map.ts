@@ -1,11 +1,9 @@
 import { chapterNumber } from './regions/chapter';
 import { partnerView } from './core/partner';
-import { isFarShore, FAR_SHORE, END_SITES } from './regions/finale';
-import { stormSites } from './regions/storm-sites';
+import { isFarShore } from './regions/finale';
 import { REGIONS,GATEWAYS,stageForChapter } from './regions/world';
 import { BOARDWALK_WHEEL } from './boardwalk';
 import { paintSign, type Sign } from './ui-art';
-import { drawIslandMap } from './ui-island-map';
 import { COUNTY, COUNTY_END, countyOpen } from './bellwether';
 import { COUNTY_WORK } from './county-businesses';
 import { WORLD, type WorldPoint } from './world';
@@ -40,8 +38,11 @@ import { drawPoliceHuntArea, drawPoliceHuntContact, policeHuntMapDescription } f
 
 import { HOME, hasHomeKeys } from './safehouse';
 import { WORKSHOP_LOCATION } from './workshop';
-import { drawAtlasIsland, drawAtlasTrains, paintAtlasRoute, type AtlasMapView } from './atlas-map';
-import { paintLocalChart, paintMainlandChart } from './atlas-cartography';
+import { atlasMapBounds, atlasMapDomain, drawAtlasIsland, drawAtlasTrains, fitAtlasMap, paintAtlasRoute, type AtlasMapView } from './atlas-map';
+import { paintChartNames, paintFarShoreChart, paintLocalChart, paintMainlandChart, type ChartBox } from './atlas-cartography';
+import { sampleTransitPose, TRANSIT_STATIONS } from './rail-transit';
+import { ISLAND_BOUNDS } from './vacation-island';
+import { atlasPosition } from './atlas-routing';
 
 
 function paintAircraft(ctx: CanvasRenderingContext2D, x: number, z: number, heading: number, size: number, color: string): void {
@@ -64,58 +65,78 @@ function paintBoat(ctx: CanvasRenderingContext2D, x: number, z: number, heading:
 
 export function drawMap(canvas: HTMLCanvasElement, state: GameState, route: WorldPoint[], full: boolean, storeId?: string, view?: AtlasMapView): void {
   if (state.lottery?.vacation.trip) {
-    if (full && view) drawAtlasIsland(canvas, state, route, view);
-    else drawIslandMap(canvas, state, full, route);
+    // The atlas and a still bring their own framing. The minimap shows the whole cay, with its smaller symbols.
+    if (view && (full || view.still)) drawAtlasIsland(canvas, state, route, view);
+    else drawAtlasIsland(canvas, state, route, { ...fitAtlasMap(ISLAND_BOUNDS, canvas.clientWidth || canvas.width, canvas.clientHeight || canvas.height, 12), hidePlaces: false }, .55);
     return;
   }
   const ctx = canvas.getContext('2d'); if (!ctx) return;
   const { width: w, height: h } = canvas;
-  const interactive = full && !!view, places = !interactive || !view.hidePlaces;
+  // A still is framed by its caller like the atlas, but carries its own symbols like the minimap.
+  const still = !full && !!view?.still, interactive = full && !!view, framed = !!view && (full || still);
+  const places = !interactive || !view.hidePlaces;
   const pixelRatio = w / (canvas.clientWidth || w);
   // The atlas canvas scales down in narrow dialogs. Keep its legend readable.
-  const symbolScale = interactive ? pixelRatio : full ? Math.min(1.9, Math.max(1, pixelRatio)) : 1;
-  const mapSign = (name: Sign, sx: number, sz: number, size: number, ink?: string) =>
-    paintSign(ctx, name, sx, sz, size * symbolScale, ink);
+  const symbolScale = framed ? pixelRatio : full ? Math.min(1.9, Math.max(1, pixelRatio)) : 1;
+  // A still sets its names last, clear of every symbol. Each symbol leaves its box here as it is drawn.
+  const marks: ChartBox[] = view?.avoid?.map(box => ({ x: box.x * pixelRatio, y: box.y * pixelRatio, w: box.w * pixelRatio, h: box.h * pixelRatio })) ?? [];
+  const mark = (sx: number, sz: number, size: number) => {
+    if (still) marks.push({ x: sx - size / 2 - pixelRatio, y: sz - size / 2 - pixelRatio, w: size + 2 * pixelRatio, h: size + 2 * pixelRatio });
+  };
+  const mapSign = (name: Sign, sx: number, sz: number, size: number, ink?: string) => {
+    mark(sx, sz, size * symbolScale); paintSign(ctx, name, sx, sz, size * symbolScale, ink);
+  };
   const bounds = WORLD.bounds;
   const currentVehicle = state.vehicles.find(vehicle => vehicle.id === state.player.vehicleId), aircraft = currentVehicle?.flight;
   const marine = isWatercraft(currentVehicle), swimming = !!state.player.swimming && !currentVehicle;
-  const p = activePosition(state), span = state.rail?.ride ? 220 : aircraft ? Math.min(330, 200 + aircraft.altitude * 1.3) : marine ? 220 + Math.min(80, (currentVehicle?.speed ?? 0) * 2) : swimming ? 120 : state.player.vehicleId ? 160 : 76;
+  const p = activePosition(state);
+  // A map that follows the player shows this many metres across its short side.
+  const follow = state.rail?.ride ? 220 : aircraft ? Math.min(330, 200 + aircraft.altitude * 1.3) : marine ? 220 + Math.min(80, (currentVehicle?.speed ?? 0) * 2) : swimming ? 120 : state.player.vehicleId ? 160 : 76;
+  // Nearby places are drawn out to this distance. A still shows everything inside its frame.
+  const span = view?.still ? Math.hypot(w, h) / (2 * view.scale * pixelRatio) : follow;
+  // The route wears the atlas's cased line on every map, slimmer where the map is small.
+  const routeWeight = framed ? pixelRatio : pixelRatio * .6;
+  /** The player's arrow and the drawn route are symbols too: no name is set across them. */
+  /** A live label beside a symbol, on the dark plate the other live labels use. */
+  const tag = (label: string, sx: number, sz: number, ink: string) => {
+    ctx.save(); ctx.font = `bold ${Math.round(10 * symbolScale)}px monospace`; ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+    const width = ctx.measureText(label).width;
+    ctx.fillStyle = '#18151bf0'; ctx.fillRect(sx, sz - 9 * symbolScale, width + 10 * symbolScale, 18 * symbolScale);
+    ctx.fillStyle = ink; ctx.fillText(label, sx + 5 * symbolScale, sz); ctx.restore();
+  };
+  const markRoute = (x: (v: number) => number, z: (v: number) => number) => {
+    mark(x(p.x), z(p.z), 30 * pixelRatio);
+    for (let index = 1; index < route.length; index++) {
+      const ax = x(route[index - 1].x), az = z(route[index - 1].z), bx = x(route[index].x), bz = z(route[index].z);
+      const steps = Math.max(1, Math.ceil(Math.hypot(bx - ax, bz - az) / (10 * pixelRatio)));
+      for (let step = 0; step <= steps; step++) mark(ax + (bx - ax) * step / steps, az + (bz - az) * step / steps, 9 * pixelRatio);
+    }
+  };
   if(isFarShore(state.regional?.finale)){
-    const scale=interactive?view.scale*pixelRatio:full?Math.min(w/(FAR_SHORE.maxX-FAR_SHORE.minX+12),h/(FAR_SHORE.maxZ-FAR_SHORE.minZ+12)):Math.min(w,h)/span;
-    const midX=interactive?view.center.x:full?(FAR_SHORE.minX+FAR_SHORE.maxX)/2:p.x,midZ=interactive?view.center.z:full?(FAR_SHORE.minZ+FAR_SHORE.maxZ)/2:p.z;
+    const scale = framed ? view.scale * pixelRatio : Math.min(w, h) / follow;
+    const midX = framed ? view.center.x : p.x, midZ = framed ? view.center.z : p.z;
     const x=(v:number)=>w/2+(v-midX)*scale,z=(v:number)=>h/2+(v-midZ)*scale;
-    ctx.fillStyle='#131c2a';ctx.fillRect(0,0,w,h);
-    for(const part of stormSites.island.parts){
-      if(part.bottom>.5||part.width*part.depth<5)continue;
-      ctx.fillStyle=part.solid?'#515054':part.width>90&&part.depth>60?'#858184':'#a9a8ac';
-      ctx.fillRect(x(part.x-part.width/2),z(part.z-part.depth/2),part.width*scale,part.depth*scale);
+    markRoute(x, z);
+    paintFarShoreChart(ctx, { width: w, height: h, center: { x: midX, z: midZ }, scale, ratio: pixelRatio, lettering: framed, avoid: marks, still });
+    paintAtlasRoute(ctx, route, x, z, routeWeight);
+    if (!interactive) {
+      if (route.length) { const end = route.at(-1)!; mapSign('diamond', x(end.x), z(end.z), 18, '#ff98af'); }
+      ctx.save();ctx.translate(x(p.x),z(p.z));ctx.rotate(state.player.heading);mapSign('heading',0,0,still?26:29);ctx.restore();
     }
-    if(full && places){
-      ctx.font='bold '+Math.round(10*symbolScale)+'px monospace';ctx.textAlign='center';
-      for(const [name,site] of [['CROSSING HOUSE',END_SITES.room],['RADIO REPAIRS',END_SITES.islandRadio],['PASSENGER QUAY',END_SITES.pier]] as const){
-        const size=ctx.measureText(name).width;ctx.fillStyle='#29262d';ctx.fillRect(x(site.x)-size/2-3,z(site.z)-16*symbolScale,size+6,14*symbolScale);
-        ctx.fillStyle='#e5e4e8';ctx.fillText(name,x(site.x),z(site.z)-5*symbolScale);
-      }
-    }
-    if(interactive) paintAtlasRoute(ctx, route, x, z, pixelRatio);
-    else if(route.length){
-      ctx.beginPath();route.forEach((n,i)=>i?ctx.lineTo(x(n.x),z(n.z)):ctx.moveTo(x(n.x),z(n.z)));
-      ctx.strokeStyle='#eb617c';ctx.lineWidth=3;ctx.stroke();const end=route.at(-1)!;mapSign('diamond',x(end.x),z(end.z),18,'#ff98af');
-    }
-    ctx.save();ctx.translate(x(p.x),z(p.z));ctx.rotate(state.player.heading);mapSign('heading',0,0,full?24:29);ctx.restore();
     canvas.setAttribute('aria-label','Crossing House, radio repair shop and passenger quay. Walking route shown.');return;
   }
   const pass=countyOpen(state), east=pass?COUNTY_END:bounds.maxX;
   const regions=REGIONS.slice(0,stageForChapter(chapterNumber(state.regional)));
   const north=Math.min(bounds.minZ,...regions.map(r=>r.bounds.minZ)),south=Math.max(MARINE_BOUNDS.maxZ,bounds.maxZ,...regions.map(r=>r.bounds.maxZ)),right=Math.max(east,...regions.map(r=>r.bounds.maxX));
-  const scale = interactive ? view.scale * pixelRatio : full ? Math.min(w / (right-bounds.minX + 50), h / (south-north + 70)) : Math.min(w, h) / span;
-  const cx = interactive ? view.center.x : full ? (bounds.minX + right) / 2 : p.x, cz = interactive ? view.center.z : full ? (north + south) / 2 : p.z;
+  const scale = framed ? view.scale * pixelRatio : full ? Math.min(w / (right-bounds.minX + 50), h / (south-north + 70)) : Math.min(w, h) / span;
+  const cx = framed ? view.center.x : full ? (bounds.minX + right) / 2 : p.x, cz = framed ? view.center.z : full ? (north + south) / 2 : p.z;
   const x = (v: number) => w / 2 + (v - cx) * scale, z = (v: number) => h / 2 + (v - cz) * scale;
   // Every mainland map is the surveyed sheet. The atlas keeps its finished sheet between
-  // frames; a map that follows the player paints only its own corner, without names.
-  const sheet = { width: w, height: h, center: { x: cx, z: cz }, scale, ratio: pixelRatio }, access = { county: pass, regions };
+  // frames. A still takes its names once its symbols are down; the minimap is too small to carry any.
+  const sheet = { width: w, height: h, center: { x: cx, z: cz }, scale, ratio: pixelRatio, avoid: marks }, access = { county: pass, regions };
   if (interactive) paintMainlandChart(ctx, sheet, access);
   else paintLocalChart(ctx, { ...sheet, lettering: full }, access);
+  markRoute(x, z);
   // Live layers start from one known pen, whatever the last frame left behind.
   ctx.setLineDash([]); ctx.globalAlpha = 1; ctx.lineCap = 'butt'; ctx.lineJoin = 'miter';
   ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic'; ctx.fillStyle = '#e5e4e8'; ctx.strokeStyle = '#a9a8ac'; ctx.lineWidth = 1;
@@ -139,11 +160,9 @@ export function drawMap(canvas: HTMLCanvasElement, state: GameState, route: Worl
     ctx.strokeStyle='#a9a8ac';ctx.lineWidth=2;ctx.beginPath();ctx.moveTo(gx-size,gz-size*.55);ctx.lineTo(gx+size,gz+size*.55);ctx.moveTo(gx-size,gz+size*.55);ctx.lineTo(gx+size,gz-size*.55);ctx.stroke();
   }
   if (state.campaign.stage === 'm02_choice') {
-    const receiving = CAMPAIGN_LOCATIONS.cargoDropoff;
-    ctx.save(); ctx.translate(x(receiving.x), z(receiving.z));
-    mapSign('case', 0, 0, 16);
-    if (full) { ctx.font = 'bold 10px monospace'; ctx.fillText('EAST RECEIVING', 7, -6); }
-    ctx.restore();
+    const receiving = CAMPAIGN_LOCATIONS.cargoDropoff, sx = x(receiving.x), sz = z(receiving.z);
+    mapSign('case', sx, sz, 16);
+    if (full) tag('EAST RECEIVING', sx + 12 * symbolScale, sz, '#e5e4e8');
   }
   // The perimeter uses actual collision segments, leaving its two real gaps visible.
   if (state.campaign.m02Complete) {
@@ -152,16 +171,9 @@ export function drawMap(canvas: HTMLCanvasElement, state: GameState, route: Worl
     }
   }
   drawPoliceHuntArea(ctx, state, x, z, scale, symbolScale);
-  if (interactive) paintAtlasRoute(ctx, route, x, z, pixelRatio, marine || swimming);
-  else if (route.length) {
-    ctx.save();
-    ctx.strokeStyle = '#eb617c'; ctx.lineWidth = full ? 3 : 4; ctx.lineJoin = 'round'; ctx.lineCap = 'round';
-    if (marine || swimming) ctx.setLineDash([8 * symbolScale, 5 * symbolScale]);
-    ctx.beginPath(); route.forEach((point, i) => i ? ctx.lineTo(x(point.x), z(point.z)) : ctx.moveTo(x(point.x), z(point.z))); ctx.stroke();
-    const end = route.at(-1)!;
-    ctx.restore();
-    mapSign('diamond', x(end.x), z(end.z), 19, '#ff98af');
-  }
+  paintAtlasRoute(ctx, route, x, z, routeWeight, marine || swimming);
+  // The atlas marks its own destination. Every other map ends the route in a diamond.
+  if (!interactive && route.length) { const end = route.at(-1)!; mapSign('diamond', x(end.x), z(end.z), 19, '#ff98af'); }
   // Public work boards list only jobs whose prerequisites are met.
   const workSites = new Set(industrialOffers(state).map(mission => mission.siteId));
   if (places && state.protagonists.active === 'mara') for (const id of workSites) {
@@ -179,11 +191,7 @@ export function drawMap(canvas: HTMLCanvasElement, state: GameState, route: Worl
   if (partner?.active && partner.target) {
     const target = partner.target;
     mapSign('companion', x(target.x), z(target.z), full ? 20 : 23, partner.health <= 0 ? '#f2bdcb' : '#eee6d6');
-    if (full) {
-      ctx.save(); ctx.fillStyle = '#e8d6dc'; ctx.font = 'bold 10px monospace';
-      ctx.fillText(`${partner.name.toUpperCase()} · ${partner.statusLabel.toUpperCase()}`, x(target.x) + 13, z(target.z) - 8);
-      ctx.restore();
-    }
+    if (full) tag(`${partner.name.toUpperCase()} · ${partner.statusLabel.toUpperCase()}`, x(target.x) + 14 * symbolScale, z(target.z), '#e8d6dc');
   }
   const racing = streetRaceView(state);
   const racingDescription = racing ? !racing.run ? `${racing.definition.title}, discovered night meet.`
@@ -240,7 +248,7 @@ export function drawMap(canvas: HTMLCanvasElement, state: GameState, route: Worl
       const sx = x(race.meet.x), sz = z(race.meet.z), size = (full ? 18 : 22) * symbolScale;
       ctx.fillStyle = '#1a171bed'; ctx.fillRect(sx - size / 2 - 3, sz - size / 2 - 3, size + 6, size + 6);
       ctx.strokeStyle = color; ctx.lineWidth = 1.5; ctx.strokeRect(sx - size / 2 - 3, sz - size / 2 - 3, size + 6, size + 6);
-      paintSign(ctx, 'flag', sx, sz, size, color);
+      mark(sx, sz, size + 6); paintSign(ctx, 'flag', sx, sz, size, color);
       if (full) {
         ctx.font = `bold ${Math.round(10 * symbolScale)}px monospace`; ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
         const label = race.title.toUpperCase(), labelWidth = ctx.measureText(label).width;
@@ -320,7 +328,7 @@ export function drawMap(canvas: HTMLCanvasElement, state: GameState, route: Worl
     ctx.fillStyle = '#2d2c30f0'; ctx.strokeStyle = ink; ctx.lineWidth = selected ? 2 : 1;
     ctx.fillRect(sx - size / 2 - 2, sz - size / 2 - 2, size + 4, size + 4);
     ctx.strokeRect(sx - size / 2 - 2, sz - size / 2 - 2, size + 4, size + 4);
-    paintSign(ctx, dining ? 'dining' : 'door', sx, sz, size, ink);
+    mark(sx, sz, size + 4); paintSign(ctx, dining ? 'dining' : 'door', sx, sz, size, ink);
     if (full && selected) {
       const label = venue.name.toUpperCase(), baseline = sz + 24 * symbolScale;
       ctx.font = `700 ${Math.round(10 * symbolScale)}px monospace`; ctx.textAlign = 'center';
@@ -441,20 +449,18 @@ export function drawMap(canvas: HTMLCanvasElement, state: GameState, route: Worl
       let sx = x(prop.x), sz = z(prop.z);
       if (offer && !full) {
         const dx=sx-w/2, dz=sz-h/2;
-        const edge=Math.max(1,Math.abs(dx)/(w/2-14),Math.abs(dz)/(h/2-14));
+        const edge=Math.max(1,Math.abs(dx)/(w/2-14*symbolScale),Math.abs(dz)/(h/2-14*symbolScale));
         sx=w/2+dx/edge; sz=h/2+dz/edge;
       }
       mapSign(offer ? 'alert' : 'diamond', sx, sz, radius * 2 + 4, '#f3cedb');
-      if(full && chapter?.props.includes(prop)) {ctx.font='bold 10px monospace';ctx.fillStyle='#e5e4e8';ctx.textAlign='left';ctx.fillText(prop.label,sx+10,sz-3);}
+      if (full && chapter?.props.includes(prop)) tag(prop.label, sx + (radius + 6) * symbolScale, sz, '#e5e4e8');
     }
     ctx.restore();
   }
   if (places && hasHomeKeys(state.safehouse)) {
     const sx = x(HOME.door.x), sz = z(HOME.door.z);
-    ctx.save(); ctx.translate(sx, sz);
-    mapSign('home', 0, 0, 18, '#dbdbde');
-    if(full){ctx.font='bold 10px monospace'; ctx.textAlign='left'; ctx.fillStyle='#e6e6e9';ctx.fillText('FLAT 4',9,4);}
-    ctx.restore();
+    mapSign('home', sx, sz, 18, '#dbdbde');
+    if (full) tag('FLAT 4', sx + 13 * symbolScale, sz, '#e6e6e9');
   }
   // Only scenes actually noticed by Mara have a mark. Quiet offenders do not
   // reveal themselves simply because the player has opened the atlas.
@@ -499,7 +505,7 @@ export function drawMap(canvas: HTMLCanvasElement, state: GameState, route: Worl
     ctx.save(); ctx.fillStyle = '#252428'; ctx.strokeStyle = selected ? '#ff98af' : available ? '#cccbcf' : '#97969a'; ctx.lineWidth = selected ? 2.3 : 1.5;
     ctx.beginPath(); ctx.arc(sx, sz, radius, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
     ctx.fillStyle = selected ? '#ff98af' : available ? '#e5e4e8' : '#a9a8ac'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-    paintSign(ctx, 'helicopter', sx, sz, radius * 1.75, selected ? '#ff98af' : available ? '#f2f1f3' : '#bcbbbf');
+    mark(sx, sz, radius * 2); paintSign(ctx, 'helicopter', sx, sz, radius * 1.75, selected ? '#ff98af' : available ? '#f2f1f3' : '#bcbbbf');
     if (full) {
       const label = pad.shortName, baseline = sz + 20 * symbolScale;
       ctx.font = `700 ${Math.round(9 * symbolScale)}px monospace`;
@@ -508,6 +514,10 @@ export function drawMap(canvas: HTMLCanvasElement, state: GameState, route: Worl
       ctx.fillStyle = selected ? '#ff98af' : '#dad9dd'; ctx.fillText(label, sx, baseline);
     }
     ctx.restore();
+  }
+  if (still) {
+    for (const station of TRANSIT_STATIONS) { const pose = sampleTransitPose(station.distance); mark(x(pose.x), z(pose.z), 14 * symbolScale); }
+    paintChartNames(ctx, sheet, access);
   }
   // The interactive atlas paints these above its selectable destinations.
   if (!interactive) {
@@ -518,6 +528,36 @@ export function drawMap(canvas: HTMLCanvasElement, state: GameState, route: Worl
   ctx.save(); ctx.translate(x(p.x), z(p.z));
   const vehicle = state.vehicles.find(v => v.id === state.player.vehicleId);
   ctx.rotate(vehicle?.heading ?? state.player.heading);
-  mapSign('heading', 0, 0, full ? 24 : 29);
+  mapSign('heading', 0, 0, full ? 24 : still ? 26 : 29);
   ctx.restore();
+}
+
+/** CSS pixels per metre below which the houses of a small island stop reading. */
+const STILL_ISLAND_SCALE = 1.8;
+
+/** Gives a canvas one backing pixel per device pixel of the box it is laid out in. False while it has no box. */
+export function fitCanvasToBox(canvas: HTMLCanvasElement): boolean {
+  const width = canvas.clientWidth, height = canvas.clientHeight;
+  if (!width || !height) return false;
+  const ratio = Math.min(2, window.devicePixelRatio || 1);
+  const pixelsWide = Math.round(width * ratio), pixelsHigh = Math.round(height * ratio);
+  if (canvas.width !== pixelsWide || canvas.height !== pixelsHigh) { canvas.width = pixelsWide; canvas.height = pixelsHigh; }
+  return true;
+}
+
+/**
+ * Paints a map that is drawn once and then left on screen: the ground around
+ * the player, or the whole of a small island. The canvas takes the size of its
+ * own box, so the picture is as sharp as the atlas at any window size. Names
+ * keep clear of `cover`, a caption laid over the canvas, in CSS pixels.
+ */
+export function drawStillMap(canvas: HTMLCanvasElement, state: GameState, route: WorldPoint[], storeId?: string, cover?: ChartBox): void {
+  if (!fitCanvasToBox(canvas)) return;
+  const width = canvas.clientWidth, height = canvas.clientHeight, avoid = cover && [cover];
+  // An island is shown whole where its buildings still read at that size, and around the player where they would not.
+  const island = atlasMapDomain(state) === 'mainland' ? null : fitAtlasMap(atlasMapBounds(state), width, height, 22);
+  const view: AtlasMapView = island && island.scale >= STILL_ISLAND_SCALE ? { ...island, hidePlaces: false, still: true }
+    : island ? { center: atlasPosition(state), scale: STILL_ISLAND_SCALE, still: true, avoid }
+    : { center: { ...activePosition(state) }, scale: Math.max(.9, Math.min(1.5, Math.min(width, height) / 380)), still: true, avoid };
+  drawMap(canvas, state, route, false, storeId, view);
 }

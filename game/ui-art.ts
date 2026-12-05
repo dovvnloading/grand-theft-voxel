@@ -53,11 +53,15 @@ export function sign(name: Sign, extraClass = ''): string {
 // Cache small tinted stamps once. Both map scales use the same source silhouettes.
 const sheets = new Map<string, HTMLImageElement>();
 const stamps = new Map<string, HTMLCanvasElement>();
+let arrived = 0;
+/** Counts sign sheets as they load, so a map painted once knows when its placeholders are stale. */
+export const signArtEpoch = (): number => arrived;
 export function paintSign(ctx: CanvasRenderingContext2D, name: Sign, x: number, y: number, size: number, ink = '#ffffff') {
   const { file, cell } = signPlate(name);
   let sheet = sheets.get(file);
   if (!sheet) {
     sheet = new Image();
+    sheet.addEventListener('load', () => { arrived++; }, { once: true });
     sheet.src = interfaceArt(file);
     sheets.set(file, sheet);
   }
