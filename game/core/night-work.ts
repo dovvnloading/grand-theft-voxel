@@ -180,10 +180,10 @@ function nearest<T extends { at: Vec2 }>(s: GameState, candidates: T[]): T | und
 }
 // One reach rule serves the prompt, the interaction and every sustained action:
 // in range and a clear foot path, so a partition never carries an action.
-function within(a: Vec2, at: Vec2, range: number, w: WorldDefinition) {
-  return gap(a, at) <= range && clearFootSegment(a, at, w, 0.05);
+function within(a: Vec2, at: Vec2, range: number, w?: WorldDefinition) {
+  return gap(a, at) <= range && (!w || clearFootSegment(a, at, w, 0.05));
 }
-function currentAction(s: GameState, job: NightJob, run: NightRun, stage: NightStage, w: WorldDefinition) {
+function currentAction(s: GameState, job: NightJob, run: NightRun, stage: NightStage, w?: WorldDefinition) {
   if (s.player.vehicleId || ['fight', 'escort', 'broadcast'].includes(stage.action)) return;
   const targets = activeTargets(s, job, run, stage);
   const candidates = stage.action === 'gate' ? targets.slice(0, 1) : targets;
@@ -288,7 +288,8 @@ export function nightBroadcast(s: GameState): { at: Vec2; time: number; live: bo
   const job = catalog.get(run.id)!;
   if (job.stages[run.stage].action === 'broadcast') return { at: propAt(job, 'mic'), time: run.work, live: run.engaged };
 }
-export function nightPrompt(s: GameState, w: WorldDefinition): string | null {
+/** Without a world the prompt can only rank by distance; gameplay always passes it. */
+export function nightPrompt(s: GameState, w?: WorldDefinition): string | null {
   const run = s.night.active;
   if (!run) return null;
   const job = catalog.get(run.id)!,
