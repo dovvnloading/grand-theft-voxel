@@ -1666,9 +1666,12 @@ function cityAudioContext(current: GameState, listener: { x: number; z: number }
   const watercraft: MarineSound[] = [];
   const emergency: Partial<Record<EmergencyTone, { x: number; z: number }>> = {};
   const toneDistances: Record<EmergencyTone, number> = { ambulance: Infinity, fire: Infinity };
+  const marinePaused = isDecember(current.regional?.finale);
   let patrol: { x: number; z: number } | undefined, patrolDistance = Infinity;
   for (const car of current.vehicles) {
     if (isWatercraft(car)) {
+      // December advances only its on-foot scene; saved hull motion is not an audible engine or wake.
+      if (marinePaused) continue;
       watercraft.push({ id: car.id, x: car.x, z: car.z, speed: car.speed, throttle: car.marine?.throttle ?? 0,
         running: !!car.driver && car.health > 0, occupied: car === vehicle, modelId: car.modelId, health: car.health });
       const range = (car.x - listener.x) ** 2 + (car.z - listener.z) ** 2;
@@ -1956,14 +1959,15 @@ function frame(now: number): void {
     speed: vehicle?.speed ?? 0, throttle: drivingThrottle, yardPump, handbrake: sampled.handbrake, inVehicle: !!vehicle && started, pursuit: current.wanted.phase === 'search' ? 'searching' : current.wanted.phase, paused: audioPaused, walking: current.player.moving, sprinting: current.player.sprinting, sneaking: current.foot.sneaking,
     rain: climateLevel(climate, 'rain'), wind: windAt(climate, current.time), wet, puddle, braking,
     snowCover: surfaceLevel(climate, current.time, 'snow'), thunder: stormPulse(climate, current.time, 1.8),
-    horn: !!vehicle && !vehicle.flight && started && (input.horn || !!current.yard && current.time < yardHornUntil),
+    horn: !!vehicle && !vehicle.flight && (!december || !isWatercraft(vehicle)) && started && (input.horn || !!current.yard && current.time < yardHornUntil),
     engineRevs: driving?.revs, engineRunning: driving?.running, tireSlip: driving?.tireSlip,
     vehicleDamage: vehicle && driving ? { ...driving.condition, id: vehicle.id, time: current.time } : undefined,
     driving: vehicle && driving ? { id: vehicle.id, body: resolveVehicleModel(vehicle).visual.body, gear: driving.gear,
       steering: vehicle.steering, glassStress: vehicle.damage
         ? Math.max(vehicle.damage.front * .85, vehicle.damage.rear * .85, vehicle.damage.left * .95, vehicle.damage.right * .95)
         : (1 - vehicle.health / 100) * .85 } : undefined,
-    vehicleFire: started && !current.safehouse.inside && !current.venue && !current.lottery.vacation.trip ? nearestVehicleFire(current.vehicles, listener) : undefined,
+    vehicleFire: started && !current.safehouse.inside && !current.venue && !current.lottery.vacation.trip
+      ? nearestVehicleFire(december ? current.vehicles.filter(car => !isWatercraft(car)) : current.vehicles, listener) : undefined,
     // Reload handling follows the simulation clock, so a cancelled reload stays silent.
     combat: current.combat, arsenal: current.arsenal,
     weaponLock: current.player.health > 0 && !current.recoveryTimer && !current.safehouse.inside && !current.venue && !current.lottery.vacation.trip

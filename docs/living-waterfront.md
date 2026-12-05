@@ -6,8 +6,9 @@ Make Vesper's waterways a playable part of the city: a varied aquatic fleet,
 civilian skippers, opportunistic boarding and hijacking, and a marine police
 response that follows the same wanted rules as the streets.
 
-The expansion is being developed on `feat/living-waterfront`, with incremental
-commits preserved in its pull request.
+The expansion shipped through PR #147, with incremental implementation commits
+preserved on `feat/living-waterfront`. PR #149 completes compatibility with the
+regional campaign that landed during release.
 
 ## Implementation goals
 
@@ -84,6 +85,16 @@ marine and regional road coordinates in protagonist saves. A follow-up keeps
 marine officers eligible as witnesses in the new street-report system while
 retaining pier and building sightline checks. Marine boarding and swimming entry
 honor the December epilogue's existing foot-only simulation.
+Marine engine, horn and fire audio, wakes and castaway effects are suppressed while
+that simulation is paused. Far Shore hides mainland vessels and marina effects
+without changing saved ownership, hull condition or position.
+
+The existing street-report and finale suites pass all 15 cases. Manual checkpoint
+round-trips restored an offshore Needle jet ski and all seven authored vessels in
+chapters 19, 23 and 25, and restored a Saltmere road car at Z=900 alongside that
+retained fleet. Marine officers reported a visible incident in both original and
+expanded worlds; an intervening pier correctly prevented the report. December
+boarding and ladder-entry attempts left the player safely on foot.
 
 The public Pages deployment completed successfully. Live visual review remains
 blocked because the visible review browser reports its graphics renderer as
