@@ -35,6 +35,8 @@ Take the wheel. Follow the next call. Work a fare between jobs, cut through a di
 
 **Mara and Kian are permanent playable leads.** Press **T**, or use the character button, to switch during free roam. Each keeps their position, health and vehicle. An activity holds its current lead until that visit ends; the pause menu lets you leave a rare encounter while keeping choices and damage already committed.
 
+**Ride Together gives the other lead a place beside you.** Open **Pause → Ride Together · Partner**, arrange a meeting and join up on foot. Your partner follows through the streets, takes a real passenger seat when you stop, and can hold position or help defend you. Injuries matter: reach a downed partner and hold **E**, controller **Y** or touch **USE** for three seconds to help them up. A live partner card and map marker keep their actual position, condition and orders clear; outings, assists and rescues survive saving. [Companion controls and behavior](docs/ride-together.md)
+
 **Twenty-five rare encounters belong to their own characters:** thirteen for Mara in Vesper Bay and twelve for Kian in Bellwether County. A haircut needs headlights, two drivers need somebody willing to reverse, a farm game takes its crown far too seriously, and three bells can become a tune the player composed. Some encounters end in minutes. Others return on later visits, leaving changed equipment, people, vehicles and personal memories. Discoveries appear in that character’s journal; undiscovered stories are never a completion checklist. [Encounter systems and controls](docs/rare-encounters.md)
 
 | Behind the wheel | Out on the street | Between the calls |

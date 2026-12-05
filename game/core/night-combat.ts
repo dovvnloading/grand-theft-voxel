@@ -4,6 +4,7 @@ import { clearFootSegment } from './foot-navigation';
 import { hearOpponent, partnerPosition, searchWaypoint, seeOpponent, seesOpponent } from './enemy-attention';
 import { hearsAt } from './street-senses';
 import { pointVehicleContact } from './vehicle-footprint';
+import { partnerActor } from './partner';
 import type { NightCast } from '../night-work';
 import type { GameState, NpcState, Vec2, WorldDefinition } from './types';
 
@@ -85,15 +86,19 @@ export function fight(s: GameState, enemy: NpcState, escorts: NpcState[], dt: nu
   if (!fighter) return;
   if (frozen(s, enemy)) { fighter.step = null; return; }
   const heavy = fighter.style === 'bruiser';
+  const companion = partnerActor(s);
+  const candidates = companion && companion !== enemy && companion.health > 0
+    && !['safe', 'riding', 'downed'].includes(companion.mode) && !escorts.includes(companion)
+    ? [...escorts, companion] : escorts;
   const sees = (p: Vec2) => seesOpponent(enemy, p, s, w, 33, enemy.mode === 'suspicious' ? 1.8 : 2.35);
-  const ally = escorts.filter(p => p.health > 0 && p.mode !== 'safe' && sees(p))
+  const ally = candidates.filter(p => p.health > 0 && p.mode !== 'safe' && sees(p))
     .sort((a, b) => distance(enemy, a) - distance(enemy, b))[0];
   const visiblePlayer = sees(s.player);
   const target = ally && (!visiblePlayer || s.player.vehicleId || distance(enemy, ally) + 1.8 < distance(enemy, s.player)) ? ally : visiblePlayer ? s.player : undefined;
   if (enemy.mode === 'windup') {
     if (enemy.actionTimer > 0) return;
     const original = enemy.attention?.subject;
-    const committed = original === 'player' ? visiblePlayer && s.player : original ? escorts.find(p => p.id === original && p.health > 0 && p.mode !== 'safe' && sees(p)) : target;
+    const committed = original === 'player' ? visiblePlayer && s.player : original ? candidates.find(p => p.id === original && p.health > 0 && p.mode !== 'safe' && sees(p)) : target;
     if (committed) {
       const range = distance(enemy, committed);
       const facing = ((committed.x - enemy.x) * Math.sin(enemy.heading) - (committed.z - enemy.z) * Math.cos(enemy.heading)) / Math.max(.05, range);

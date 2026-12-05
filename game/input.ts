@@ -244,6 +244,7 @@ export class InputController {
     let handbrake = this.inHelicopter ? k('sprint') : k('handbrake');
     let lift = this.inHelicopter ? Number(k('handbrake')) - Number(k('sneak')) : 0;
     let interact = this.pressed.has(this.bindings.interact) || this.touch.interact;
+    let interactDown = k('interact') || [...this.pointers.values()].includes('interact');
     let sprint = k('sprint');
     const mouseAttacking = this.mouseAttackPressed || (this.mouseAttack && !!this.mousePosition);
     let attack = k('attack') || this.pressed.has(this.bindings.attack) || mouseAttacking || this.touch.attack || this.touchAttackPressed;
@@ -297,6 +298,7 @@ export class InputController {
         if (this.inHelicopter) lift = Math.max(-1, Math.min(1, (this.padCollectiveReleased ? Number(!!buttons[0]) - Number(!!buttons[1]) : 0) - ry));
         sprint = !!buttons[0] || !!buttons[10];
         interact ||= !!buttons[3] && !this.lastButtons[3];
+        interactDown ||= !!buttons[3];
         if (this.trafficStopControls) command ||= !!buttons[2] && !this.lastButtons[2];
         if (this.yardControls) yardWork ||= !!buttons[1];
         if (!this.inVehicle) {
@@ -360,7 +362,7 @@ export class InputController {
     this.holdupHeld = holdup;
     holdup &&= this.holdupGesture;
     if (this.holdupGesture) command = false;
-    return { throttle, steer: Math.max(-1, Math.min(1, steer * this.steeringSensitivity)), brake, handbrake, lift, horn, moveX, moveZ, sprint, interact, attack, dodge, sneak, command, holdup, yardWork, aimX, aimZ, equip, reload, weaponCycle, weaponSlot };
+    return { throttle, steer: Math.max(-1, Math.min(1, steer * this.steeringSensitivity)), brake, handbrake, lift, horn, moveX, moveZ, sprint, interact, interactDown, attack, dodge, sneak, command, holdup, yardWork, aimX, aimZ, equip, reload, weaponCycle, weaponSlot };
   }
 
   clear(): void {

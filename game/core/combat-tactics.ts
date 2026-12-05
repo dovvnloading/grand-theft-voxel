@@ -120,6 +120,9 @@ function openShot(s: GameState, actor: NpcState, from: Vec2, target: Vec2, w: Wo
 
 function choosePlan(s: GameState, actor: NpcState, mind: TacticalMind, w: WorldDefinition, budget: TacticalBudget): CoverPlan | FlankPlan | undefined {
   const target = mind.observed;
+  // A shielding ray starts inside an NPC subject's body. Exclude that source;
+  // player subjects are already omitted by traceShot and keep the original rule.
+  const shieldSource = s.peds.some(other => other.id === mind.subject) ? mind.subject : actor.id;
   let inspected = 0, bestScore = Infinity, best: CoverPlan | undefined;
   // Reserve two of the twelve samples for a partner's lateral reposition.
   const coverLimit = MAX_CANDIDATES - 2;
@@ -139,7 +142,7 @@ function choosePlan(s: GameState, actor: NpcState, mind: TacticalMind, w: WorldD
         !clearWalk(s, actor, hold, w) || !clearWalk(s, hold, peek, w) || !openShot(s, actor, peek, target, w)) continue;
       const distance = gap(target, hold);
       const shield = traceShot(s, target, (hold.x - target.x) / distance, (hold.z - target.z) / distance,
-        distance, w, actor.id);
+        distance, w, shieldSource);
       if (shield.id !== surface.id || shield.kind !== (surface.kind === 'vehicle' ? 'vehicle' : 'world')) continue;
       const score = travel + gap(hold, peek) * .65 + Math.abs(gap(peek, target) - 13) * .13;
       if (score < bestScore) {

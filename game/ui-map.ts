@@ -1,4 +1,5 @@
 import { chapterNumber } from './regions/chapter';
+import { partnerView } from './core/partner';
 import { isFarShore, FAR_SHORE, END_SITES } from './regions/finale';
 import { stormSites } from './regions/storm-sites';
 import { REGIONS,GATEWAYS,stageForChapter } from './regions/world';
@@ -174,13 +175,24 @@ export function drawMap(canvas: HTMLCanvasElement, state: GameState, route: Worl
     mapSign('diamond', x(target.x), z(target.z), full ? 13 : 17, target.status === 'choice' ? '#cccbcf' : '#f19cb0');
   }
   // The director reveals a meet through proximity, never through opening the atlas.
+  const partner = state.partner?.phase !== 'idle' ? partnerView(state) : null;
+  if (partner?.active && partner.target) {
+    const target = partner.target;
+    mapSign('companion', x(target.x), z(target.z), full ? 20 : 23, partner.health <= 0 ? '#f2bdcb' : '#eee6d6');
+    if (full) {
+      ctx.save(); ctx.fillStyle = '#e8d6dc'; ctx.font = 'bold 10px monospace';
+      ctx.fillText(`${partner.name.toUpperCase()} · ${partner.statusLabel.toUpperCase()}`, x(target.x) + 13, z(target.z) - 8);
+      ctx.restore();
+    }
+  }
   const racing = streetRaceView(state);
   const racingDescription = racing ? !racing.run ? `${racing.definition.title}, discovered night meet.`
     : racing.run.phase === 'escape' ? `${racing.definition.title}. The race has ended. Exclamation marks identify hostile rival cars.`
       : racing.run.phase === 'finished' ? `${racing.definition.title}. ${racing.result ? 'Official result recorded.' : 'Official timing pending.'}`
         : `${racing.definition.title}. Position ${racing.position} of ${racing.total}. Next gate ${(racing.run.passed % racing.definition.route.length) + 1} of ${racing.definition.route.length}. Numbered circles identify rivals by place.` : '';
   const mapLabel = `${full ? 'Harbor and street atlas. Anchors mark seven boardable marinas and dock ladders. Boat silhouettes mark water traffic; crimson silhouettes identify police boats in pursuit. Helicopters mark landing sites. Crane hooks mark industrial dispatch boards' : marine || swimming ? 'Navigable harbor near your position. Anchors mark dock ladders and berths' : 'Streets near your position'}. ${state.industrial.active && work ? work.title + '. ' + work.stage : racingDescription || (marine || swimming ? 'A dashed route leads through navigable water to a landing.' : 'Current objective route shown.')}`;
-  const accessibleMapLabel = mapLabel + (state.rampage?.offers.length || state.rampage?.active ? ' Skull badges mark rotating Rampage contracts. The dashed ring marks an active contract zone. Diamonds mark demolition targets.' : '') + policeHuntMapDescription(state);
+  const accessibleMapLabel = mapLabel + (partner?.active ? ` The companion marker locates ${partner.name}: ${partner.statusLabel}.` : '')
+    + (state.rampage?.offers.length || state.rampage?.active ? ' Skull badges mark rotating Rampage contracts. The dashed ring marks an active contract zone. Diamonds mark demolition targets.' : '') + policeHuntMapDescription(state);
   if (canvas.getAttribute('aria-label') !== accessibleMapLabel) canvas.setAttribute('aria-label', accessibleMapLabel);
   if (racing && (places || racing.run)) {
     const race = racing.definition, run = racing.run;

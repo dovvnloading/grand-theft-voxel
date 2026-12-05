@@ -115,6 +115,9 @@ interface EncounterView {
   warning: THREE.Mesh<THREE.RingGeometry, THREE.MeshBasicMaterial>;
   indicator: THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>;
   gait: number; maxHealth: number;
+  partnerLook?: string;
+  partnerRing?: THREE.Mesh<THREE.RingGeometry, THREE.MeshBasicMaterial>;
+  partnerAid?: THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>;
   nightId?: string;
   aftermath?: {elapsed: number; materials: THREE.Material[]};
 }
@@ -459,6 +462,7 @@ export class GameRenderer {
 
   private createEncounterActor(actor: NpcState, state: GameState): EncounterView {
     const group = new THREE.Group(); group.name = actor.id;
+    const partner = actor.id === 'partner-mara' ? 'mara' : actor.id === 'partner-kian' ? 'kian' : undefined;
     const incident = actor.role === 'incident-hostile' || actor.role === 'incident-local';
     const rare = rareActor(state, actor.id);
     const crime = rare ? undefined : crimeActor(state, actor.id);
@@ -477,7 +481,8 @@ export class GameRenderer {
     const outfit = hired ? 'guard' : crimeLook?.variant ?? (industrial ? industrial.behavior === 'local' ? 'worker' : 'guard' : dockWatch || crownGuard ? 'guard' : docker ? 'worker' : patrol && !actor.pursuit?.plainclothes ? 'patrol' : actor.role === 'guard' || actor.role === 'officer' || actor.role === 'worker' ? actor.role : 'civilian');
     const costume = rare ? rareAppearance(rare.event,rare.name) : cast && nightAppearance(state.night.active?.id ?? '',cast.name,actor.role==='incident-local');
     const storyLook = (actor.id.startsWith('story-') || actor.id.startsWith('hw-rider-')) && cast ? storyCostume(cast.name) : undefined;
-    const body = createCharacterMesh(seller?.color ?? hired?.color ?? crime?.color ?? incidentLook?.color ?? storyLook?.[0] ?? cast?.color ?? (crownGuard ? 0x3a4450 : docker ? actor.id.endsWith('1') ? 0xaa8152 : 0x568188 : actor.role === 'guard' ? 0x506270 : actor.role === 'officer' ? 0x2b3440 : 0x70887e), outfit, seller?.wardrobe ?? crimeLook?.wardrobe ?? storyLook?.[1] ?? costume?.wardrobe, seller?.skin ?? crimeLook?.skin ?? storyLook?.[2] ?? costume?.skin, undefined, undefined, actor.pursuit?.agency);
+    const body = partner ? createOutfitCharacter(partner, state.wardrobe.equipped[partner])
+      : createCharacterMesh(seller?.color ?? hired?.color ?? crime?.color ?? incidentLook?.color ?? storyLook?.[0] ?? cast?.color ?? (crownGuard ? 0x3a4450 : docker ? actor.id.endsWith('1') ? 0xaa8152 : 0x568188 : actor.role === 'guard' ? 0x506270 : actor.role === 'officer' ? 0x2b3440 : 0x70887e), outfit, seller?.wardrobe ?? crimeLook?.wardrobe ?? storyLook?.[1] ?? costume?.wardrobe, seller?.skin ?? crimeLook?.skin ?? storyLook?.[2] ?? costume?.skin, undefined, undefined, actor.pursuit?.agency);
     if (rare) dressRareActor(body, rare.event, actor.id);
     group.add(body);
     const color = hired?.color ?? (actor.role === 'officer' ? 0x8fb4e6 : COMPANION_MARKER);
@@ -497,9 +502,25 @@ export class GameRenderer {
     const awareness = new THREE.Mesh(new THREE.PlaneGeometry(2.4, .09), overlay(0xd6d5df)); awareness.position.set(0, -.22, .01); awareness.renderOrder = 10;
     const indicatorGeometry = new THREE.BufferGeometry(); indicatorGeometry.setAttribute('position', new THREE.Float32BufferAttribute([0, .35, 0, -.29, -.22, 0, .29, -.22, 0], 3));
     const indicator = new THREE.Mesh(indicatorGeometry, overlay(color)); indicator.material.side = THREE.DoubleSide; indicator.position.y = .55; indicator.renderOrder = 10;
+    let partnerRing: EncounterView['partnerRing'], partnerAid: EncounterView['partnerAid'];
+    if (partner) {
+      partnerRing = new THREE.Mesh(new THREE.RingGeometry(.94, 1.04, 28), groundMaterial(.7));
+      partnerRing.rotation.x = -Math.PI / 2; partnerRing.position.y = .29;
+      group.add(partnerRing);
+      const aidGeometry = new THREE.BufferGeometry();
+      aidGeometry.setAttribute('position', new THREE.Float32BufferAttribute([
+        -.09,-.31,0, .09,-.31,0, .09,.31,0, -.09,-.31,0, .09,.31,0, -.09,.31,0,
+        -.31,-.09,0, .31,-.09,0, .31,.09,0, -.31,-.09,0, .31,.09,0, -.31,.09,0,
+      ], 3));
+      partnerAid = new THREE.Mesh(aidGeometry, overlay(0xf2bdcb));
+      partnerAid.material.side = THREE.DoubleSide; partnerAid.position.y = .55; partnerAid.renderOrder = 11; partnerAid.visible = false;
+      status.add(partnerAid);
+    }
     status.add(backdrop, health, awareness, indicator); this.lighting.apply(body); this.scene.add(group);
     return { group, body, status, backdrop, health, awareness, cone, warning, indicator, gait: 0,
-      nightId: incident && !crime && !rare && !hired ? state.night.active?.id : undefined, maxHealth: hired?.maxHealth ?? crime?.maxHealth ?? (cast && 'hp' in cast ? cast.hp : actor.id.startsWith('story-') ? Math.max(1,actor.health) : undefined) ?? (actor.role==='worker' ? 100 : 60) };
+      partnerLook: partner ? `${partner}/${state.wardrobe.equipped[partner]}` : undefined, partnerRing, partnerAid,
+      nightId: incident && !crime && !rare && !hired && !partner ? state.night.active?.id : undefined,
+      maxHealth: partner ? 100 : hired?.maxHealth ?? crime?.maxHealth ?? (cast && 'hp' in cast ? cast.hp : actor.id.startsWith('story-') ? Math.max(1,actor.health) : undefined) ?? (actor.role==='worker' ? 100 : 60) };
   }
 
   private updateEncounterActors(state: GameState, dt: number, alpha: number, titleMode: boolean): void {
@@ -507,7 +528,11 @@ export class GameRenderer {
     for (const actor of state.peds) {
       if (actor.id.startsWith('emergency-crew-')) continue;
       ids.add(actor.id);
+      const partner = actor.id === 'partner-mara' ? 'mara' : actor.id === 'partner-kian' ? 'kian' : undefined;
       let view = this.encounterActors.get(actor.id);
+      if (view && partner && view.partnerLook !== `${partner}/${state.wardrobe.equipped[partner]}`) {
+        disposeModel(view.group); this.encounterActors.delete(actor.id); view = undefined;
+      }
       if (!view) { view = this.createEncounterActor(actor,state); this.encounterActors.set(actor.id, view); }
       const incidentHostile = actor.role === 'incident-hostile';
       const crime = crimeActor(state, actor.id);
@@ -523,12 +548,17 @@ export class GameRenderer {
       const heading = angleLerp(previous.heading, actor.heading, alpha);
       view.group.position.set(x, 0, z); view.group.visible = !titleMode;
       view.body.visible = !riding && actor.id !== 'rare-k06-ram'; view.body.rotation.y = -heading;
+      if (partner) { view.body.rotation.set(0, -heading, 0); view.body.position.set(0, 0, 0); }
       view.body.scale.setScalar(1);
+      if (partner) applyBodyShape(view.body, bodyShape(state, partner));
       view.gait += dt * (actor.moving ? actor.mode === 'chase' || actor.mode === 'following' ? 13 : 7 : 0);
       poseCharacter(view.body, view.gait, actor.moving ? 1 : 0, actor.mode === 'chase');
       const searching = actor.searchTimer > 0 && (actor.attention?.action === 'scan' || actor.attention?.action === 'investigate');
-      const aiming = actor.pursuit?.action === 'aim' || !!rangedWeapon && actor.mode === 'windup';
-      const recoil = this.reducedMotion ? 0 : rangedWeapon
+      const partnerTarget = partner && state.partner?.threatId ? state.peds.find(ped => ped.id === state.partner!.threatId) : undefined;
+      const partnerMelee = !!partnerTarget && Math.hypot(partnerTarget.x - actor.x, partnerTarget.z - actor.z) <= 2.2;
+      const partnerArmed = !!partner && !partnerMelee && state.partner?.status === 'defending' && actor.health > 0 && !riding;
+      const aiming = partnerArmed || actor.pursuit?.action === 'aim' || !!rangedWeapon && actor.mode === 'windup';
+      const recoil = this.reducedMotion ? 0 : partnerArmed ? THREE.MathUtils.clamp(actor.actionTimer / .2, 0, 1) : rangedWeapon
         ? THREE.MathUtils.clamp((actor.attackCooldown - (hired ? 2.44 : 2.24)) / .16, 0, 1) : (actor.pursuit?.recoil ?? 0) / .16;
       const drawn = actor.health > 0 && (aiming || recoil > 0 || !!rangedWeapon);
       const windupDuration = crime ? crime.weapon ? 1.1 : .8 : .6;
@@ -536,9 +566,13 @@ export class GameRenderer {
       const tactics = combatTacticsPose(actor);
       const tacticalCover = tactics?.inCover ? { low: tactics.low, exposure: tactics.exposed ? 1 : 0, peekSide: 0 } : undefined;
       const restraining = actor.id === state.wanted.arrestingOfficerId && (actor.pursuit?.action === 'restrain' || state.wanted.captureTimer > 0);
-      poseCharacterAction(view.body, { windup: !aiming && actor.mode === 'windup' ? actor.actionTimer / windupDuration : 0, stunned: actor.mode === 'stunned' || actor.stunTimer > 0, downed: actor.mode === 'downed', retreating: actor.mode === 'retreat', strike: !actor.pursuit && !rangedWeapon && actor.mode === 'chase' && actor.attackCooldown > strikeStart ? (actor.attackCooldown - strikeStart) / .18 : 0,
+      poseCharacterAction(view.body, { windup: !aiming && actor.mode === 'windup' ? actor.actionTimer / windupDuration : 0, stunned: actor.mode === 'stunned' || actor.stunTimer > 0, downed: actor.mode === 'downed', retreating: actor.mode === 'retreat', strike: partnerMelee ? actor.actionTimer / .2 : !partner && !actor.pursuit && !rangedWeapon && actor.mode === 'chase' && actor.attackCooldown > strikeStart ? (actor.attackCooldown - strikeStart) / .18 : 0,
         tackling: actor.pursuit?.action === 'tackle', restraining, cover: tacticalCover, armed: drawn, weaponMode: drawn ? 'hitscan' : undefined, recoil,
+        reloading: partnerArmed && (state.partner?.reloadUntil ?? 0) > state.time,
+        sneaking: !!partner && !riding && state.foot.sneaking && !partnerArmed && state.partner?.order === 'follow',
         searching: searching && !actor.moving, circling: actor.mode === 'chase' && actor.attention?.action === 'circle' });
+      if (partner) poseCharacterWeapon(view.body, partnerArmed ? 'sidearm' : 'unarmed', recoil,
+        partnerArmed && (state.partner?.reloadUntil ?? 0) > state.time);
       if (actor.pursuit?.carId) poseCharacterWeapon(view.body, drawn ? 'service-pistol' : 'unarmed', recoil);
       if (crime) poseCharacterWeapon(view.body, crime.revealed && actor.health > 0 ? crime.weapon ?? 'unarmed' : 'unarmed', recoil);
       if (hired) poseCharacterWeapon(view.body, actor.health > 0 ? hired.weapon ?? 'unarmed' : 'unarmed', recoil);
@@ -564,6 +598,28 @@ export class GameRenderer {
       const healthColor = health < .3 || incidentHostile ? 0xff7860 : officer || responder ? 0x9fc0ef : COMPANION_MARKER;
       view.health.material.color.setHex(statusColor ?? healthColor);
       const downed = actor.mode === 'downed';
+      if (partner && riding && vehicle) {
+        const body = vehicle.userData.visualBody as string | undefined;
+        const bike = body === 'motorcycle' || body === 'scooter', convertible = body === 'convertible';
+        // Open vehicles show the actual partner in the rear saddle or passenger seat.
+        // Closed cabins retain the same hidden-occupant presentation as story passengers.
+        if (bike || convertible) {
+          const length = Number(vehicle.userData.length), width = Number(vehicle.userData.width);
+          const scale = .78, localX = bike ? 0 : width * .2, localZ = bike ? length * .25 : length * .08;
+          const seatY = bike ? .99 : Number(vehicle.userData.height) * .43 + .17;
+          view.body.visible = true; view.body.scale.setScalar(scale);
+          view.body.position.set(Math.cos(heading) * localX - Math.sin(heading) * localZ,
+            seatY - .78 * scale, Math.sin(heading) * localX + Math.cos(heading) * localZ);
+          if (bike) poseCharacterRiding(view.body, length, body === 'scooter');
+          else poseCharacterHelm(view.body, false, 0);
+          const rig = view.body.userData.characterRig as { leftArm: THREE.Bone; rightArm: THREE.Bone; leftForearm: THREE.Bone; rightForearm: THREE.Bone } | undefined;
+          if (rig) {
+            // A passenger rests their hands instead of reaching for a second steering wheel.
+            for (const arm of [rig.leftArm, rig.rightArm]) { arm.rotation.x = .32; arm.scale.setScalar(1); }
+            for (const forearm of [rig.leftForearm, rig.rightForearm]) forearm.rotation.x = -.45;
+          }
+        }
+      }
       const intake = harvesterIntake(actor, state.time);
       if (intake) {
         const p = intake.progress * intake.progress * (3 - 2 * intake.progress);
@@ -571,14 +627,24 @@ export class GameRenderer {
         view.body.scale.setScalar(1 - p);
         view.group.position.set(intake.x + intake.dx * p * 1.1, Math.sin(p * Math.PI) * .18, intake.z + intake.dz * p * 1.1);
       }
-      view.status.visible = !state.yard && !downed && !lurking && (!crime || crime.revealed) && (!dockWatch || !!state.retaliation?.alarm);
+      view.status.visible = !state.yard && (!downed || !!partner) && !lurking && (!crime || crime.revealed) && (!dockWatch || !!state.retaliation?.alarm);
+      if (partner) {
+        view.status.position.y = downed ? 1.5 : riding ? 3.7 + (state.vehicles.find(car => car.id === actor.vehicleId)?.flight?.altitude ?? 0) : 2.8;
+        view.backdrop.visible = view.health.visible = !downed;
+        if (view.partnerAid) view.partnerAid.visible = downed;
+        if (view.partnerRing) {
+          view.partnerRing.visible = !riding;
+          view.partnerRing.material.color.setHex(downed ? 0xe9b0be : COMPANION_MARKER);
+          view.partnerRing.scale.setScalar(downed ? 1.25 : 1);
+        }
+      }
       view.awareness.visible = guard && actor.awareness > .08 && actor.mode !== 'retreat' && !downed;
       view.awareness.scale.x = Math.max(.001, actor.awareness); view.awareness.position.x = -1.2 + actor.awareness * 1.2;
       const alert = !searching && (actor.mode === 'chase' || actor.mode === 'windup');
-      view.indicator.visible = responder || actor.role === 'worker' || (hostile && (alert || searching || aiming));
+      view.indicator.visible = !!partner && !downed || responder || actor.role === 'worker' || (hostile && (alert || searching || aiming));
       view.indicator.material.color.setHex(responder ? 0x8fb4e6 : hostile ? alert || aiming ? 0xf26a4b : 0x8fb4e6 : COMPANION_MARKER);
       view.indicator.rotation.z = !hostile && actor.mode === 'waiting' ? Math.PI : 0;
-      view.warning.visible = actor.mode === 'windup' && (!crime || crime.revealed); view.warning.rotation.z = -heading;
+      view.warning.visible = !partner && actor.mode === 'windup' && (!crime || crime.revealed); view.warning.rotation.z = -heading;
       const committed = incidentHostile && actor.mode === 'windup' && actor.actionTimer <= .32 && (industrialActor(state,actor.id) ?? nightActor(state,actor.id))?.behavior === 'bruiser';
       view.warning.material.color.setHex(aiming || committed ? 0xffa193 : 0xf06b50);
       view.warning.scale.setScalar(committed ? 1.08 : .75 + (1 - Math.min(1, actor.actionTimer / windupDuration)) * .25);

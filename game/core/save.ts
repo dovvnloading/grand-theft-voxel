@@ -56,6 +56,7 @@ import { readVehicleBuild, readWorkshop, validateWorkshopOwnership } from './wor
 import { readClassifieds, validateClassifiedsOwnership } from './classifieds-save';
 import { readLottery } from './lottery-save';
 import { readPager, snapshotPager } from './pager-save';
+import { readPartner, savePartner } from './partner-save';
 import { createStreetDamage, snapshotStreetDamage } from './street-damage';
 import { readStreetDamage } from './street-damage-save';
 import { LOTTERY_PRIZE_CARS, isLotteryPrizeVehicle } from '../lottery';
@@ -845,6 +846,7 @@ function readStreet(value: unknown, seed: number): StreetHistory {
 /** Street memories travel with play time while mission progress stays at the last committed checkpoint. */
 export function serializeSave(state: GameState): string {
   const checkpoint = structuredClone(state.checkpoint);
+  checkpoint.partner = savePartner(state, checkpoint);
   checkpoint.animals = animalSnapshot(state.animals);
   checkpoint.animalInjury = structuredClone(state.animalInjury);
   // Exercise and digestion belong to played time without moving a mission's retry point.
@@ -991,6 +993,9 @@ export function decodeSave(raw: string, world: WorldDefinition) {
   const industrial = readIndustrial(cp.industrial, paid, fail);
   const lottery = readLottery(cp.lottery, seed, paid, time, world, readVehicle, fail);
   const rare = readRare(cp.rare, world, readVehicle, fail), protagonists = readProtagonists(cp.protagonists, world, fail);
+  const partner = readPartner(cp.partner, world, time, fail);
+  if (partner && partner.phase !== 'idle' && (!protagonists || partner.leader !== protagonists.active))
+    fail('The partnership belongs to another active protagonist.');
   if (cp.protagonistVehicles !== undefined && (!Array.isArray(cp.protagonistVehicles) || cp.protagonistVehicles.length > 2)) fail('Invalid protagonist vehicles.');
   if (cp.helicopters !== undefined && (!Array.isArray(cp.helicopters) || cp.helicopters.length > HELIPADS.length)) fail('Invalid helipad fleet.');
   const helicopters = cp.helicopters === undefined ? undefined : (cp.helicopters as unknown[]).map(v => readVehicle(v, world, 'Helipad aircraft', 0));
@@ -1230,6 +1235,7 @@ export function decodeSave(raw: string, world: WorldDefinition) {
     if (rare?.active && (city.active || sideJob?.active || county?.work || story.stage !== 'done' && !story.stage.endsWith('_offer') || retaliation && !['meeting','terms','done'].includes(retaliation.stage))) fail('The rare encounter overlaps another activity.');
   }
   const checkpoint: Checkpoint = {
+    partner,
     workshop,
     classifieds,
     industrial,

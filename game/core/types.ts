@@ -226,6 +226,8 @@ export interface FootState {
   attackHeld: boolean; commandHeld: boolean; sneaking: boolean;
 }
 export interface GameInput {
+  /** Continuous USE state for deliberate held interactions; ordinary interact remains an edge. */
+  interactDown?: boolean;
   /** Deliberate held command at a staffed cash counter; independent of attack and interact. */
   holdup?: boolean;
   horn?: boolean;
@@ -332,6 +334,8 @@ export interface VehicleSnapshot extends Vec2 {
   damage?: VehicleDamageState;
 }
 export interface Checkpoint {
+  /** Additive free-roam partnership. Older checkpoints begin without an outing. */
+  partner?: import('../partner-types').PartnerProgress;
   /** Additive personal ownership; older saves begin with two empty collection bays. */
   workshop?: import('../workshop').WorkshopState;
   /** Additive Evening Register state: the current page, your ads and the provenance of cars bought through it. */
@@ -412,6 +416,8 @@ export interface Checkpoint {
 }
 export interface GameStats { distance: number; collisions: number; topSpeed: number; pursuitsEscaped: number; completedJobs: number }
 export interface GameState {
+  /** One independently owned sandbox partner; authored mission companions keep their own cast. */
+  partner?: import('../partner-types').PartnerState;
   /** The street keeps impact damage across mission retries; debris remains presentation-only. */
   streetDamage: import('../street-damage').StreetDamageState;
   /** Dispatched crews and calls are transient; acquired vehicles save normally. */

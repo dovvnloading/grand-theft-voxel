@@ -21,6 +21,8 @@ import './yard.css';
 import './pager.css';
 import { activeProtagonist } from './protagonists';
 import { pagerCall } from './core/simulation';
+import { partnerOrder } from './core/simulation';
+import type { PartnerAction } from './partner-types';
 import { erasePagerMessage, markPagerRead, pagerMeetingLines, pagerUnread, trackPagerMessage } from './core/pager';
 import type { PagerCallResult } from './pager-types';
 import { pagerThought } from './pager-content';
@@ -262,6 +264,7 @@ let storedStreetDamageTime = 0;
 let storedBusinessRevision = 0, storedBusinessTime = 0, storedWardrobeRevision = 0;
 let storedWorkshopRevision = 0, storedPagerRevision = 0;
 let storedClassifiedsRevision = 0;
+let storedPartner = '';
 let availableWeapons: WeaponId[] = [];
 let searchExchangeHeard = false;
 let homeQuietTime = 0;
@@ -395,6 +398,10 @@ const TRAFFIC_STOP_BLOCKED_ACTIONS = new Set([
 ]);
 
 function holdupReceipt(): string { return JSON.stringify(state.checkpoint.holdups ?? null); }
+function partnerReceipt(): string {
+  const p = state.partner;
+  return JSON.stringify(p ? [p.phase, p.lead, p.order, p.stance, p.tracked, p.pose?.health, p.stats, p.recoveryUntil] : null);
+}
 
 function resumeInventory(loaded = false): void {
   if (loaded) { storedStreetDamageRevision = state.streetDamage.revision; storedStreetDamageTime = state.streetDamage.time; }
@@ -409,6 +416,7 @@ function resumeInventory(loaded = false): void {
   storedBusinessRevision = state.businesses.revision;
   storedWorkshopRevision = state.workshop.revision;
   storedClassifiedsRevision = state.classifieds.revision;
+  storedPartner = partnerReceipt();
   storedBusinessTime = state.time;
   storedSupplyTime = state.time;
   availableWeapons = WEAPON_IDS.filter(id => weaponReleased(state, id));
@@ -422,7 +430,7 @@ function businessIncomeRunning(): boolean {
 function inventoryNeedsSave(): boolean {
   if (checkpointSavePending) return true;
   if (state.yard) return false;
-  return state.streetDamage.revision !== storedStreetDamageRevision || state.streetDamage.records.length > 0 && state.streetDamage.time - storedStreetDamageTime > 1 ||
+  return partnerReceipt() !== storedPartner || state.streetDamage.revision !== storedStreetDamageRevision || state.streetDamage.records.length > 0 && state.streetDamage.time - storedStreetDamageTime > 1 ||
     state.pager.revision !== storedPagerRevision || JSON.stringify(state.lottery) !== storedLottery || JSON.stringify(state.nutrition) !== storedNutrition || state.animals.revision !== storedAnimalRevision ||
     state.workshop.revision !== storedWorkshopRevision || state.classifieds.revision !== storedClassifiedsRevision || workshopTravelNeedsSave() ||
     holdupReceipt() !== storedHoldupReceipt || (!!activeVehicle(state)?.flight || isWatercraft(activeVehicle(state))) && !checkpointTravelReason(state) ||
@@ -459,6 +467,7 @@ function saveCheckpoint(): boolean {
     storedWardrobeRevision = state.wardrobe.revision;
     storedWorkshopRevision = state.workshop.revision;
     storedClassifiedsRevision = state.classifieds.revision;
+    storedPartner = partnerReceipt();
     storedBusinessTime = state.time;
     storedSupplyTime = state.time;
     ui.setSaveStatus('CHECKPOINT SAVED'); ui.setHasSave();
@@ -649,7 +658,13 @@ function openClothingStore(id: string): void {
   startAudio(); audio.store('door');
 }
 
-function clearActivityRoutes(): void {
+function clearPartnerRoute(): void {
+  if (!state.partner?.tracked) return;
+  state.partner.tracked = false;
+  checkpointSavePending = true;
+}
+function clearActivityRoutes(keepPartner = false): void {
+  if (!keepPartner) clearPartnerRoute();
   ui.atlas.clearRoute();
   ui.workshopWaypoint = false;
   ui.classifiedsWaypoint = false;
@@ -745,7 +760,25 @@ function classifiedsSelection(action: string, value?: string): void {
 function handleAction(action: string, value?: string): void {
   if (action.startsWith('pool-')) { poolAction(action, value); return; }
   if (action === 'pager' || action.startsWith('pager-')) { pagerAction(action, value); return; }
-  if (action === 'atlas-follow') { if (started && ui.screen === 'map') screen('game'); return; }
+  if (action === 'partner') { screen('partner'); ui.partner.render(state); return; }
+  if (action === 'partner-command') {
+    const actions: readonly string[] = ['invite', 'follow', 'hold', 'defensive', 'passive', 'dismiss', 'track'];
+    if (!value || !actions.includes(value)) return;
+    const result = partnerOrder(state, WORLD, value as PartnerAction);
+    if (result.ok) {
+      if (value === 'invite' || value === 'track' && state.partner?.tracked) {
+        clearActivityRoutes(true);
+        ui.storeWaypoint = undefined; ui.locker.waypoint = undefined; ui.routeToHelipad();
+        ui.pager.phoneTarget = null; state.pager.tracked = null;
+        state.trackHome = false; state.venueWaypoint = null;
+        state.city.trackedContractId = null; state.businesses.trackedId = null;
+        screen('game');
+      }
+      if (!saveCheckpoint()) ui.notify('The order is active. Your checkpoint could not be saved yet.', 'RIDE TOGETHER', 5);
+    } else ui.notify(result.message, 'RIDE TOGETHER', 5);
+    ui.partner.render(state); return;
+  }
+  if (action === 'atlas-follow') { if (started && ui.screen === 'map') { clearPartnerRoute(); screen('game'); } return; }
   if (action === 'traffic_pay' || action === 'traffic_refuse' || action === 'traffic_surrender') {
     if (!started || ui.screen !== 'game' || arsenal.opened) return;
     performTrafficStopAction(state, action === 'traffic_pay' ? 'pay' : action === 'traffic_refuse' ? 'refuse' : 'surrender', WORLD);
@@ -1152,6 +1185,7 @@ function handleAction(action: string, value?: string): void {
     const offers = industrialOffers(state);
     const id = action === 'industrial-clear' ? null : action === 'industrial-track' ? value ?? null : offers.find(job => !job.repeatable)?.id ?? offers[0]?.id ?? null;
     if (trackIndustrial(state, id)) {
+      if (id) clearPartnerRoute();
       ui.atlas.clearRoute();
       if (state.rail) state.rail.waypoint = null;
       ui.routeToHelipad(); ui.locker.waypoint = undefined; ui.storeWaypoint = undefined;
@@ -1365,8 +1399,8 @@ function pagerAction(action: string, value?: string): void {
   if (ui.screen !== 'pager') return;
   if (action === 'pager-select') { ui.pager.selected = id; markPagerRead(state, id); }
   else if (action === 'pager-erase') { erasePagerMessage(state, id); ui.pager.selected = null; }
-  else if (action === 'pager-track') trackPagerMessage(state, id > 0 ? id : null);
-  else if (action === 'pager-nearest') { if (ui.pager.routeToNearest(state)) { screen('game'); return; } }
+  else if (action === 'pager-track') { trackPagerMessage(state, id > 0 ? id : null); if (state.pager.tracked) clearPartnerRoute(); }
+  else if (action === 'pager-nearest') { if (ui.pager.routeToNearest(state)) { clearPartnerRoute(); screen('game'); return; } }
   else if (action === 'pager-call') {
     const result = pagerCall(state, WORLD, id);
     if (result.ok) { playCall(result); return; }
@@ -1408,6 +1442,13 @@ function classifiedsEvent(event: GameEvent): void {
   }
 }
 function handleEvent(event: GameEvent): void {
+  if (event.key.startsWith('partner_') && !event.shot && !event.impact && !event.effect) {
+    if (event.text) ui.notify(event.text, 'RIDE TOGETHER', event.key === 'partner_downed' ? 7 : 4);
+    if (event.key === 'partner_downed') audio.play('alert');
+    else if (event.key === 'partner_joined' || event.key === 'partner_revived') audio.play('interact');
+    if (event.type === 'companion' || event.key === 'partner_saved') saveCheckpoint();
+    return;
+  }
   if (event.key === 'street_prop_hit' || event.key === 'street_prop_broken') {
     audio.streetDamageEvent(event, activeVehicle(state) ?? state.player, WORLD);
     if (event.key === 'street_prop_broken' && event.impact?.instigatorId === state.player.vehicleId)
@@ -2454,7 +2495,7 @@ function frame(now: number): void {
       (state.businesses.active !== null && state.time - storedBusinessTime >= 5 && now - inventorySaveAt >= 5000) ||
       (businessIncomeRunning() && state.time - storedBusinessTime >= 30 && now - inventorySaveAt >= 30000) ||
       ((activeVehicle(state)?.flight || isWatercraft(activeVehicle(state))) && !checkpointTravelReason(state) && now - inventorySaveAt >= 30000) ||
-      (now - inventorySaveAt >= 30000 && (JSON.stringify(state.nutrition) !== storedNutrition || JSON.stringify(state.lottery) !== storedLottery))) saveCheckpoint();
+      (now - inventorySaveAt >= 30000 && (partnerReceipt() !== storedPartner || JSON.stringify(state.nutrition) !== storedNutrition || JSON.stringify(state.lottery) !== storedLottery))) saveCheckpoint();
     if (!state.yard && !paused && !completionPending && !ui.dialogueBusy && canReceiveHomeCall(state)) {
       homeQuietTime += dt;
       if (homeQuietTime >= 2.5) deliverHomeCall(state, WORLD);

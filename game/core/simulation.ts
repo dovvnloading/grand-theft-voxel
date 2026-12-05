@@ -133,7 +133,10 @@ import { civilianPaint } from '../vehicle-paint';
 import { distanceToVehicle, maxVehicleRadius, pointVehicleContact, vehicleBounds, vehicleContact, vehicleExitPositions, vehicleObstacleContact, vehicleObstacleCorrections, type VehiclePose } from './vehicle-footprint';
 import { ensureVehicleDamage, extinguishVehicleFire, recordVehicleDamage, repairVehicleDamage, stepVehicleThermals,
   stepVehicleWear, vehicleDamageHandling, vehicleWheelLayout, vehicleWheelAtContact, vehicleNeedsRepair, type VehicleDamageTransition } from './vehicle-damage';
-import { activeProtagonist, freshProtagonists, protagonistSwitchReason, rememberProtagonist } from '../protagonists';
+import { activeProtagonist, checkpointTravelReason, freshProtagonists, protagonistSwitchReason, rememberProtagonist } from '../protagonists';
+import { freshPartner, partnerCommand, partnerPrompt, interactPartner, partnerObjective, preparePartner,
+  stepPartner, snapshotPartner, restorePartner, suspendPartner, type PartnerHooks } from './partner';
+import type { PartnerAction } from '../partner-types';
 import { createRareState, interactRare, leaveRareActivity, rareAvailable, rareInteractionPrompt, rareObjective, recordRareVehicleDamage, rememberRareWreck, restoreRareActors, snapshotRare, stepRareDirector } from './rare-events';
 import type { RareDirectorHooks } from '../rare-types';
 import { frightenTraffic, hearPlayerHorn, trafficCollision, trafficInput } from './traffic';
@@ -413,6 +416,7 @@ function createBaseGame(w: WorldDefinition, seed: number, nightSeed: number, inv
     stats: { distance: 0, collisions: 0, topSpeed: 0, pursuitsEscaped: 0, completedJobs: 0 }, interactHeld: false, recoveryTimer: 0, recoveryReason: null,
     disturbance: { incidents: [], lastIncidentAt: -10 },
     pager: createPagerState(nightSeed), streetDamage: createStreetDamage(),
+    partner: freshPartner(),
   };
   spawnTraffic(s, w);
   spawnHelipadAircraft(s, w);
@@ -688,6 +692,7 @@ export function captureCheckpoint(s: GameState, w: WorldDefinition) {
   let spareId = 'starter';
   for (let index = 0; reserved.has(spareId); index++) spareId = index === 0 ? 'yard-spare' : `recovery-spare-${index}`;
   s.checkpoint = { mission: { ...s.mission }, cash: s.player.cash, health: s.player.health,
+    partner: snapshotPartner(s),
     workshop: structuredClone(s.workshop),
     classifieds: structuredClone(s.classifieds),
     friday:s.friday && structuredClone(s.friday),regional:s.regional && structuredClone(s.regional),
@@ -758,6 +763,7 @@ function repairDockCheckpoint(cp: Checkpoint): void {
 }
 /** Transaction boundaries preserve cash and evidence across retries. */
 export function resetCheckpoint(s: GameState, w: WorldDefinition, recoverFires = false, loadingSave = false) {
+  if (!loadingSave) suspendPartner(s, 'You both take a breather after recovery. Meet up again when you are ready.', { emit: (type, key, extra) => emit(s, type, key, extra) });
   resetEmergencyResponse(s);
   resetRailRide(s);
   if (s.rampage?.active) abortRampage(s, rampageHooks(s, w), 'Recovery ended the contract. No payout.');
@@ -774,6 +780,7 @@ export function resetCheckpoint(s: GameState, w: WorldDefinition, recoverFires =
   // Body progress travels with played time. A failed job does not undo a meal,
   // exercise or its cooldown; loading alone restores the persisted body snapshot.
   const nutrition = snapshotNutrition(loadingSave ? cp.nutrition ?? freshNutrition() : s.nutrition);
+  const partner = loadingSave ? cp.partner : snapshotPartner(s);
   // The pager travels with played time, like street memory: a retry never unsends a page.
   const pager = s.pager;
   // Environmental damage belongs to the played world, including loaded saves;
@@ -898,6 +905,8 @@ export function resetCheckpoint(s: GameState, w: WorldDefinition, recoverFires =
   s.checkpoint.racing = snapshotStreetRacing(s.racing);
   s.checkpoint.rampage = snapshotRampage(s.rampage);
   s.time = time; s.tick = tick; s.stats = stats; s.wanted = clearWanted(restored);
+  restorePartner(s, w, partner);
+  s.checkpoint.partner = snapshotPartner(s);
   restoreIndustrial(s, w);
   syncAnimalInjury(s, activeProtagonist(s));
   if (!loadingSave) clearAnimalInjury(s);
@@ -1064,6 +1073,17 @@ export function leaveCurrentActivity(s: GameState, world: WorldDefinition): bool
   if (s.racing.active) { abortStreetRace(s, w, racingHooks(s, w)); return true; }
   return leaveRareActivity(s, w, rareHooks(s, w));
 }
+function partnerHooks(s: GameState, w: WorldDefinition): PartnerHooks {
+  return {
+    emit: (type, key, extra) => emit(s, type, key, extra),
+    capture: () => { if (!checkpointTravelReason(s) && s.wanted.phase === 'clear' && s.recoveryTimer <= 0 && s.player.health > 0) captureCheckpoint(s, w); },
+  };
+}
+/** UI commands and contextual interaction share the same authoritative partner controller. */
+export function partnerOrder(s: GameState, world: WorldDefinition, action: PartnerAction): { ok: boolean; message: string } {
+  const w = playableWorld(s, world);
+  return partnerCommand(s, w, action, partnerHooks(s, w));
+}
 export function switchProtagonist(s: GameState, world: WorldDefinition): boolean {
   if (s.rampage?.active) { emit(s, 'companion', 'protagonist_locked', { text: 'Finish or abandon the Rampage before switching characters.' }); return false; }
   const joint=swapStormDriver(s,regionalHooks(s,playableWorld(s,world)));
@@ -1071,6 +1091,10 @@ export function switchProtagonist(s: GameState, world: WorldDefinition): boolean
   const reason = protagonistSwitchReason(s);
   if (reason) { emit(s, 'companion', 'protagonist_locked', { text: reason }); return false; }
   const w = playableWorld(s,world);
+  if (s.partner && s.partner.phase !== 'idle') {
+    const release = partnerCommand(s, w, 'dismiss', partnerHooks(s, w));
+    if (!release.ok) { emit(s, 'companion', 'protagonist_locked', { text: release.message }); return false; }
+  }
   const from = activeProtagonist(s), to = from === 'mara' ? 'kian' : 'mara';
   clearStreetScenes(s);
   const companion = s.peds.find(actor => actor.id === 'm03-worker' && actor.mode === 'safe' && actor.health > 0);
@@ -3294,6 +3318,7 @@ export function interactionPrompt(s: GameState, w: WorldDefinition): string | nu
   if (s.venue) return heistInteriorPrompt(s) ?? venueInteractionPrompt(s, w);
   if (s.yard) return null;
   if (s.recoveryTimer > 0) return null;
+  const partner = partnerPrompt(s, playableWorld(s, w)); if (partner) return partner;
   const rail = !isDecember(s.regional?.finale) && railPrompt(s, playableWorld(s, w)); if (rail) return rail;
   const marine = marineInteractionPrompt(s, w); if (marine) return marine;
   const aircraft = activeVehicle(s);
@@ -3419,6 +3444,7 @@ export function interact(s: GameState, w: WorldDefinition) {
   if (vacationInteract(s, w, venueHooks(s, w))) return;
   if (s.venue) { useVenue(s, w, venueHooks(s, w)); return; }
   if (s.recoveryTimer > 0) return;
+  if (interactPartner(s, playableWorld(s, w), partnerHooks(s, w))) return;
   // December advances foot movement only; keep its authored interaction path in control.
   if (!isDecember(s.regional?.finale)) {
     if (interactRail(s, railHooks(s, playableWorld(s, w)))) return;
@@ -3596,6 +3622,7 @@ export function objectiveFor(s: GameState, w: WorldDefinition): Objective {
     return {mission:'M11',title:'Switch to Mara',detail:'Lot four is settled. Return to Mara in the freight truck.',label:'FREIGHT EXCHANGE',target:null,progress:1};
   const regional=regionalObjective(s);if(regional)return regional;
   const activeHigh=s.highWater?.beat && s.highWater.beat!=='done' ? highObjective(s):null; if(activeHigh)return activeHigh;
+  const partner = partnerObjective(s); if (partner) return partner;
   // A page, an open invitation or a paged dead drop waits behind active story work.
   if (!storyBusy(s) && !s.city.active && !s.night.active && !s.sideJob.active && !s.safehouse.inside) {
     const lead = heistObjective(s); if (lead) return lead;
@@ -3708,6 +3735,7 @@ export function pagerCall(s: GameState, w: WorldDefinition, id: number): PagerCa
 
 function stepGameFrame(s: GameState, input: GameInput, dt: number, w: WorldDefinition, viewBounds?: ViewBounds, climate?: RoadClimate) {
   if (!Number.isFinite(dt) || dt <= 0) return;
+  preparePartner(s, playableWorld(s, w), partnerHooks(s, w));
   if (railRiding(s)) {
     dt = Math.min(dt, 1 / 20); s.time += dt; s.tick++;
     s.player.damageCooldown = Math.max(0, s.player.damageCooldown - dt);
@@ -4132,6 +4160,7 @@ function stepGameFrame(s: GameState, input: GameInput, dt: number, w: WorldDefin
       : 'Grand Palace bartender identifies the doorman as the armed suspect.'});
   });
   stepActors(s, dt, physical, combatEmit);
+  stepPartner(s, input, dt, physical, partnerHooks(s, physical));
   stepEmergencyResponse(s, dt, physical, emergencyHooks(s, physical), viewBounds);
   if (!s.player.vehicleId && !s.player.swimming) {
     resolvePlayerContacts(s, beforeFoot, physical, collisionIndex);

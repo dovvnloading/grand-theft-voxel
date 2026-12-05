@@ -2,7 +2,7 @@ import { WEAPONS } from '../weapon-catalog';
 import { resolveVehicleModel } from '../vehicle-catalog';
 import { MARR_MODEL } from '../m05-content';
 import { policeAgencyMayRespond, policeUnitProfile, type PoliceAgency } from '../police-fleet';
-import { createActor, walkTo, type ActorEmit } from './actors';
+import { createActor, damageNpc, walkTo, type ActorEmit } from './actors';
 import { clearCoverSight, incomingFireHeights, playerCombatTarget } from './cover';
 import { applyPlayerDamage, hasCombatStatus, rayActor, smokeBlocksSight, traceShot } from './combat';
 import { clearCombatTactics, stepCombatTactics } from './combat-tactics';
@@ -11,6 +11,7 @@ import { clearFootSegment } from './foot-navigation';
 import { streetLineOfSight } from './street-senses';
 import { impactStreetProp } from './street-damage';
 import { policeIdentifies } from './police-identification';
+import { partnerActor } from './partner';
 import { policeHuntOrder, policeHuntRouteFailed, recordPoliceHuntBehavior, reportPoliceHuntProgress } from './police-hunt';
 import { behaviorAction, behaviorCondition, behaviorSelector, behaviorSequence, tickBehaviorTree,
   type BehaviorStatus } from './police-behavior';
@@ -326,17 +327,24 @@ function fireAtPlayer(s: GameState, officer: NpcState, w: WorldDefinition, emit:
   const heights = incomingFireHeights(s, officer, FIRE_RANGE);
   const trace = traceShot(s, officer, dx, dz, heights.range, w, officer.id, heights.height, heights.endHeight);
   const hit = rayActor(officer, dx, dz, playerCombatTarget(s), Math.max(0, trace.distance - .001));
-  // Crossing bystanders, animals or another officer cancel the shot.
-  if (!hit && (trace.kind === 'civilian' || trace.kind === 'npc' || trace.kind === 'animal')) return;
+  const companion = !hit && trace.kind === 'npc' && trace.target === partnerActor(s) ? trace.target : undefined;
+  // The partner can take the first physical hit. Uninvolved people and animals
+  // retain their protection, and nobody behind that contact takes this shot.
+  if (!hit && !companion && (trace.kind === 'civilian' || trace.kind === 'npc' || trace.kind === 'animal')) return;
   const length = hit?.distance ?? trace.distance;
   const x = officer.x + dx * length, z = officer.z + dz * length;
   const muzzle = Math.min(.65, length);
   officer.pursuit!.recoil = .16;
   emit('combat', 'police_shot', { x, z, ref: officer.id,
-    shot: { weapon: 'service-pistol', fromX: officer.x + dx * muzzle, fromZ: officer.z + dz * muzzle, toX: x, toZ: z,
+    shot: { weapon: 'service-pistol', instigatorId: officer.id, originX: officer.x, originZ: officer.z,
+      fromX: officer.x + dx * muzzle, fromZ: officer.z + dz * muzzle, toX: x, toZ: z,
       fromY: heights.height + (heights.endHeight - heights.height) * muzzle / heights.range,
       toY: heights.height + (heights.endHeight - heights.height) * length / heights.range,
-      hitKind: hit ? 'flesh' : trace.kind === 'world' ? 'concrete' : trace.kind === 'vehicle' ? 'metal' : 'none' } });
+      hitKind: hit || companion ? 'flesh' : trace.kind === 'world' ? 'concrete' : trace.kind === 'vehicle' ? 'metal' : 'none' } });
+  if (companion) {
+    damageNpc(s, companion, 15, 'firearm', dx, dz, .46, emit, w, officer.id);
+    return;
+  }
   if (!hit) {
     if (trace.kind === 'world') impactStreetProp(s, w, trace.id, {
       source: 'firearm', damage: 15, dx, dz, strength: .46, instigatorId: officer.id,
