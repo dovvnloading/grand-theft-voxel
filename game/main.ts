@@ -124,9 +124,10 @@ import type { GameEvent, GameInput, GameState, Vec2, WantedPhase } from './core/
 import { HEIST_SCRIPT, HEIST_TAKES, heistRecording } from './heist-dialogue';
 import { HEIST } from './heist';
 import { heistThemeHot } from './core/heist';
-import { slackKey, slackThemeHot } from './core/slack';
+import { freshSlack, restoreSlack, slackKey, slackThemeHot } from './core/slack';
 import { SLACK_TAKES, slackRecording, slackScene } from './slack-dialogue';
 import { money as slackMoney } from './slack';
+import { freshLedger, type SlackLedger } from './slack-types';
 import type { AudioCue } from './audio';
 import { armoredThemeHot } from './core/armored';
 import { ANIMAL_SPECIES } from './core/animal-catalog';
@@ -2718,6 +2719,10 @@ if (import.meta.env.DEV) {
     diagnostics: () => ({ fps: Math.round(fps), screen: ui.screen, ...renderer?.getStats(), version }),
     performance: () => performanceCapture.snapshot(),
     theme: () => audio.theme?.diagnostics(),
+    // Local rehearsal of docs/54: open job n at Nettie's page with a chosen track record, or stand somewhere.
+    slack: (n: number, ledger: Partial<SlackLedger> = {}) => { restoreSlack(state); state.slack = freshSlack({ done: n - 1, phase: 'paged', beat: '', readyAt: 0, ledger: { ...freshLedger(), ...ledger }, marks: [] }); },
+    warp: (x: number, z: number) => { state.player.vehicleId = null; state.player.x = x; state.player.z = z; },
+    live: () => state,
   } });
 }
 if (import.meta.hot) import.meta.hot.dispose(() => { disposed = true; lifecycle.abort(); captureObserver?.disconnect(); cancelAnimationFrame(frameHandle); input.dispose(); arsenal.dispose(); carRadio.dispose(); audio.dispose(); ui.dispose(); renderer?.dispose(); });
