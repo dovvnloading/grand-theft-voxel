@@ -8,7 +8,7 @@ import { createActor, walkTo, type ActorEmit } from './actors';
 import { fight, setFightingStyle } from './night-combat';
 import { applyPlayerDamage, hasCombatStatus } from './combat';
 import { clearFootSegment } from './foot-navigation';
-import { vehicleExitPositions } from './vehicle-footprint';
+import { pointVehicleContact, vehicleExitPositions } from './vehicle-footprint';
 import { repairVehicleDamage, vehicleNeedsRepair } from './vehicle-damage';
 import { streetLineOfSight } from './street-senses';
 import type { GameState, NpcState, Objective, Vec2, VehicleState, WorldDefinition } from './types';
@@ -29,7 +29,8 @@ interface Scene {
   spawned: boolean;
   work: number;
   target?: Vec2;
-  boarding?: {stop:PlaceId; car:string};
+  /** side: the door being approached; best/stalled measure progress toward it; tried counts door switches. */
+  boarding?: {stop:PlaceId; car:string; side?: number; best?: number; stalled?: number; tried?: number};
 }
 const scenes = new WeakMap<GameState,Scene>();
 const id = (name:string) => 'story-' + name;
@@ -374,9 +375,24 @@ export function stepStory(s:GameState,dt:number,w:WorldDefinition,h:Hooks) {
       sc.boarding=undefined;s.peds=s.peds.filter(a=>a!==rider);
       h.emit('mission','story_note',{text:'Your passenger stepped back. Pull up and stop to try again.'});return;
     }
-    const width=resolveVehicleModel(car).spec.width/2+.88;
-    const doors=[1,-1].map(side=>({x:car.x+Math.cos(car.heading)*width*side,z:car.z+Math.sin(car.heading)*width*side}));
-    const door=doors.filter(p=>clearFootSegment(p,p,w)).sort((a,b)=>dist(a,rider)-dist(b,rider))[0];
+    const width=resolveVehicleModel(car).spec.width/2+.88, b=sc.boarding;
+    // A door counts only if both the street and every other vehicle leave room to stand there.
+    const doors=[1,-1].map(side=>({side,x:car.x+Math.cos(car.heading)*width*side,z:car.z+Math.sin(car.heading)*width*side}))
+      .filter(p=>clearFootSegment(p,p,w) && !s.vehicles.some(other=>other!==car && pointVehicleContact(p,.5,other)))
+      .sort((a,c)=>dist(a,rider)-dist(c,rider));
+    const door=doors.find(p=>p.side===b.side)??doors[0];
+    if (door) b.side=door.side;
+    // Sustained no-progress switches to the other door once, then asks the driver to reposition.
+    const gap=door?dist(rider,door):Infinity;
+    if (gap<(b.best??Infinity)-.1) { b.best=gap; b.stalled=0; } else b.stalled=(b.stalled??0)+dt;
+    if ((b.stalled??0)>6) {
+      const other=doors.find(p=>p.side!==b.side);
+      if (other && (b.tried??0)<1) { b.side=other.side; b.best=undefined; b.stalled=0; b.tried=(b.tried??0)+1; }
+      else {
+        sc.boarding=undefined;s.peds=s.peds.filter(a=>a!==rider);
+        h.emit('mission','story_note',{text:'Your passenger can’t reach a door from here. Pull up somewhere clearer and stop to try again.'});return;
+      }
+    }
     if (!door) return;
     walkTo(rider,door,4.2,dt,s,w,.45);
     if (dist(rider,door)<1.55) {
