@@ -45,7 +45,7 @@ const recoveryNote = (entry: RecoveryRecord): string =>
     : entry.source === 'unselected' ? entry.resume ? 'Load makes this your Continue game again. Nothing is copied or removed.' : 'Export this save to keep a copy.'
       : entry.source === 'retained' ? 'An older game still on this device. Your next load or new game may reuse its space, so export it if you want to keep it.'
         : entry.source === 'previous' ? 'The game you were playing before your last load or new game.'
-          : entry.generation === 0 ? 'Updated automatically as you play.' : 'An earlier autosave of your current game.';
+          : '';
 
 /** Player-facing text for a failed save operation. */
 export const archiveErrorMessage = (error: unknown): string => {

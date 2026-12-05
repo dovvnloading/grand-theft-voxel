@@ -221,7 +221,7 @@ export class SaveArchiveView {
   private row(entry: SaveArchiveEntry, pause: boolean): string {
     const summary = entry.status === 'ready' ? entry.summary : undefined, title = titleOf(entry);
     const label = entry.kind === 'manual' ? slotNumber(entry).padStart(2, '0') : entry.kind === 'continue' ? 'AUTO' : '';
-    const detail = summary ? `${summary.title} · ${summary.objective}` : entry.status === 'corrupt' ? entry.error ?? 'This save could not be read.'
+    const detail = summary ? (title.startsWith(summary.title) ? summary.objective : [summary.title, summary.objective].filter(Boolean).join(' · ')) : entry.status === 'corrupt' ? entry.error ?? 'This save could not be read.'
       : pause && entry.canWrite ? 'Save your game here.' : '';
     const meta = summary ? [summary.protagonist, summary.location, money(summary.cash), playTime(summary.playTime), savedDate(summary.savedAt),
       summary.mode === 'free-roam' ? 'Free roam' : '', summary.completedEndings.length ? summary.completedEndings.length + (summary.completedEndings.length === 1 ? ' ending' : ' endings') : '']
@@ -305,7 +305,9 @@ export class SaveArchiveView {
   }
 
   private sheetMarkup(sheet: Sheet): string {
-    const compact = (summary: ArchiveSummary) => `<p class="save-sheet-summary"><strong>${escape(summary.title)}</strong><span>${escape(
+    // The dialog heading often already names the chapter; the card then leads with the objective instead.
+    const compact = (summary: ArchiveSummary, heading = '') => `<p class="save-sheet-summary"><strong>${escape(
+      summary.title && heading.includes(summary.title) ? summary.objective : summary.title)}</strong><span>${escape(
       [summary.protagonist, summary.location, money(summary.cash), playTime(summary.playTime), savedDate(summary.savedAt)].filter(Boolean).join(' · '))}</span></p>`;
     const actions = (confirm: string, danger = false, cancel = 'Cancel') => `<div class="archive-sheet-actions"><button type="button" id="archive-sheet-cancel" class="archive-button" data-archive-action="cancel">${cancel}</button>`
       + `<button type="button" id="archive-sheet-confirm" class="archive-button ${danger ? 'archive-button-danger' : 'primary-button'}" data-archive-action="confirm">${confirm}</button></div>`;
@@ -317,13 +319,13 @@ export class SaveArchiveView {
       const reload = sheet.entry.kind === 'continue';
       return title(reload ? 'Reload your autosave?' : `Load “${titleOf(sheet.entry)}”?`)
         + copy(reload ? 'Anything since your last autosave will be lost.' : 'Anything since your last autosave will be lost. Your current game is backed up under Backups first.')
-        + (sheet.entry.summary ? compact(sheet.entry.summary) : '') + actions(reload ? 'Reload' : 'Load');
+        + (sheet.entry.summary ? compact(sheet.entry.summary, reload ? '' : titleOf(sheet.entry)) : '') + actions(reload ? 'Reload' : 'Load');
     }
     if (sheet.kind === 'more') {
       const entry = sheet.entry, item = (action: string, caption: string, danger = false) =>
         `<button type="button" class="archive-button${danger ? ' archive-button-danger' : ''}" data-archive-action="${action}">${caption}</button>`;
       return title(entry.kind === 'manual' ? `Slot ${slotNumber(entry)} · ${titleOf(entry)}` : titleOf(entry))
-        + (entry.status === 'corrupt' ? copy((entry.error ?? 'This save could not be read.') + ' Export keeps its original data.') : entry.summary ? compact(entry.summary) : '')
+        + (entry.status === 'corrupt' ? copy((entry.error ?? 'This save could not be read.') + ' Export keeps its original data.') : entry.summary ? compact(entry.summary, titleOf(entry)) : '')
         + `<div class="archive-sheet-menu">${[entry.canRename && entry.status === 'ready' ? item('rename', 'Rename') : '',
           entry.canExport ? item('export', entry.status === 'corrupt' ? 'Export original data' : 'Export save file') : '',
           entry.canDelete ? item('delete', 'Delete', true) : ''].join('')}</div>`

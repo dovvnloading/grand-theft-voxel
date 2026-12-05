@@ -27,7 +27,7 @@
 .save-row[data-status=corrupt] .save-row-info span { color: #f0b9b1; }
 .save-row-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; }
 .save-archive-panel .archive-button {
-  display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-width: 76px; min-height: 42px; padding: 4px 14px;
+  display: inline-flex; align-items: center; justify-content: center; gap: 8px; width: auto; max-width: 100%; min-width: 76px; min-height: 42px; padding: 4px 14px;
   border: 6px solid transparent; border-image: var(--menu-charcoal) 18 38 fill / 6px 12px stretch; border-radius: 0;
   background: #242427; color: #f1f1f4; font: bold 12px/1.2 var(--typewriter); letter-spacing: .06em; text-transform: uppercase; cursor: pointer;
 }
