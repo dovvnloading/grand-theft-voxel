@@ -24,7 +24,7 @@ import { addRoadGraffiti } from './road-graffiti';
 import { BEACON_LENS_INTENSITY, vehicleBeaconPulse } from './vehicle-light-signals';
 import { createLampDamageVisuals, createWheelDamageVisuals, poseLampDamage, poseWheelDamage, ribbedVehicleLens,
   VEHICLE_SURFACE, type LampDamageVisuals, type WheelDamageVisuals, type VisibleVehicleDamage } from './vehicle-damage-visuals';
-import { vehicleBreakupParts, vehicleDetachedPartsMask, vehiclePartDamage, type VehicleBreakupPart } from './vehicle-breakup';
+import { deformVehicleBodyPoint, vehicleBreakupParts, vehicleDetachedPartsMask, vehiclePartDamage, type VehicleBreakupPart } from './vehicle-breakup';
 
 export type VehicleMeshKind = 'compact' | 'sedan' | 'coupe' | 'van' | 'patrol';
 
@@ -60,6 +60,7 @@ interface VehicleRig {
   shapeKey?: string;
   graffitiStrength?: { value: number };
   original?: { positions: Float32Array; colors: Float32Array };
+  finishOriginal?: Uint8Array;
   red?: THREE.MeshStandardMaterial;
   blue?: THREE.MeshStandardMaterial;
 }
@@ -116,8 +117,13 @@ function poseDamage(rig: VehicleRig, state: VehiclePoseState, length: number, wi
   const positions = rig.body.getAttribute('position'), colors = rig.body.getAttribute('color');
   const joints = rig.body.getAttribute('skinIndex');
   const surfaces = rig.body.getAttribute('vehicleSurface');
+  const finish = rig.body.getAttribute('vehicleFinish');
+  if (finish) rig.finishOriginal ??= new Uint8Array(finish.array);
+  const originalFinish = rig.finishOriginal;
   const partTags = rig.body.getAttribute('vehiclePart');
   const parts = new Map(rig.breakup.map(part => [part.id, part]));
+  const bodyPose = { width, length, height, front: frontDamage, rear: rearDamage, left: leftDamage, right: rightDamage, wreck, burned };
+  const point = { x: 0, y: 0, z: 0 };
   rig.original ??= { positions: new Float32Array(positions.array), colors: new Float32Array(colors.array) };
   const original = rig.original;
   for (let i = 0; i < positions.count; i++) {
@@ -128,53 +134,40 @@ function poseDamage(rig: VehicleRig, state: VehiclePoseState, length: number, wi
     const front = THREE.MathUtils.smoothstep(-z / length, .10, .49) * frontDamage;
     const rear = THREE.MathUtils.smoothstep(z / length, .10, .49) * rearDamage;
     const side = THREE.MathUtils.smoothstep(Math.abs(x) / width, .12, .48) * (x < 0 ? leftDamage : rightDamage);
-    const upper = THREE.MathUtils.smoothstep(y, .40, .92);
-    const crease = Math.sin((z / length + .5) * 13 + Math.abs(x) * 2.8);
     const dent = Math.max(front, rear, side);
-    const hood = front * upper * Math.max(0, 1 - Math.abs(y - .95) / .8);
-    const roof = THREE.MathUtils.smoothstep(y / height, .68, 1) * (burned ? .43 : wreck ? .18 : 0);
     if (reshape) {
       if (fixed) {
-        let px = x * (1 - side * .23) + (front - rear) * .075 * Math.sign(x);
-        let py = Math.max(.08, y - roof * height - side * upper * .14 + hood * (.22 + crease * .14) - rear * upper * .10);
-        let pz = z + front * Math.min(.68, length * .14) - rear * Math.min(.55, length * .12);
+        point.x = x; point.y = y; point.z = z;
         if (part && (detached & 1 << part.id)) {
           // Collapse complete components, never individual faces of a shared block.
-          px = part.x; py = .2; pz = part.z;
-        } else if (part && part.threshold <= 1) {
-          const loose = THREE.MathUtils.smoothstep(vehiclePartDamage(part, state.damage), part.threshold * .54, part.threshold);
-          if (part.kind === 'door') {
-            const angle = Math.sign(part.x) * loose * .30, hinge = part.z - part.depth / 2;
-            const dx = px - part.x, dz = pz - hinge;
-            px = part.x + dx * Math.cos(angle) + dz * Math.sin(angle);
-            pz = hinge - dx * Math.sin(angle) + dz * Math.cos(angle);
-            py -= loose * Math.max(0, (z - hinge) / part.depth) * .07;
-          } else if (part.kind === 'panel' && part.height < part.depth * .4) {
-            const frontPanel = part.panel === 'front', hinge = part.z + (frontPanel ? 1 : -1) * part.depth / 2;
-            const angle = loose * (frontPanel ? .32 : -.28), dy = py - part.y, dz = pz - hinge;
-            py = part.y + dy * Math.cos(angle) - dz * Math.sin(angle);
-            pz = hinge + dy * Math.sin(angle) + dz * Math.cos(angle);
-          } else if (part.kind === 'bumper') {
-            py -= loose * (.035 + Math.abs(x / width) * .24);
-            pz += Math.sign(part.z) * loose * Math.abs(x / width) * .20;
-          }
-        }
-        positions.setXYZ(i, px, py, pz);
+          point.x = part.x; point.y = .2; point.z = part.z;
+        } else deformVehicleBodyPoint(point, bodyPose, part, part ? vehiclePartDamage(part, state.damage) : 0);
+        positions.setXYZ(i, point.x, point.y, point.z);
       }
       else if (!surfaces || surfaces.getX(i) === VEHICLE_SURFACE.body) positions.setXYZ(i, x, y, z);
     }
     // Scraped bare metal and dark creases remain readable without painting an intact car black.
     const scrapeLines = Math.max(0, Math.sin(y * 57 + z * .7)) ** 12;
-    const scuff = fixed ? dent * Math.max(THREE.MathUtils.smoothstep(Math.sin(x * 17 + z * 12 + y * 5), .1, .8) * .54,
+    const metalSkin = !originalFinish || originalFinish[j + 2] > 0 || originalFinish[j + 1] > 60;
+    const scuff = fixed && metalSkin ? dent * Math.max(THREE.MathUtils.smoothstep(Math.sin(x * 17 + z * 12 + y * 5), .1, .8) * .54,
       scrapeLines * .86) : 0;
     const soot = burned ? .86 : wreck ? .48 : heat * .31 * Math.max(front, .18);
     const shade = Math.max(.07, 1 - soot - dent * .26);
     const roadFilm = fixed ? grime * (1 - THREE.MathUtils.smoothstep(y, .35, Math.max(1.3, height * .8)))
       * (.35 + Math.max(0, Math.sin(x * 19 + z * 7 + y * 31)) * .42) : 0;
+    if (fixed && finish && originalFinish) {
+      // Char and dirt kill the intact clearcoat; exposed gouges reflect like worn
+      // steel. Preserve the original bytes so repairs restore every surface finish.
+      const coating = Math.min(1, soot + roadFilm), wear = Math.max(scuff, coating);
+      const roughness = originalFinish[j] / 255 * (1 - scuff) + .58 * scuff;
+      const metalness = originalFinish[j + 1] / 255 * (1 - scuff) + .70 * scuff;
+      finish.setXYZ(i, roughness * (1 - coating) + .96 * coating,
+        metalness * (1 - coating * .92), burned ? 0 : originalFinish[j + 2] / 255 * (1 - wear));
+    }
     if (fixed || !surfaces || surfaces.getX(i) === VEHICLE_SURFACE.body) colors.setXYZ(i,
-      ((original.colors[j] * (1 - scuff) + .16 * scuff) * (1 - roadFilm) + .14 * roadFilm) * shade,
-      ((original.colors[j + 1] * (1 - scuff) + .19 * scuff) * (1 - roadFilm) + .105 * roadFilm) * shade,
-      ((original.colors[j + 2] * (1 - scuff) + .20 * scuff) * (1 - roadFilm) + .075 * roadFilm) * shade);
+      ((original.colors[j] * (1 - scuff) + .39 * scuff) * (1 - roadFilm) + .14 * roadFilm) * shade,
+      ((original.colors[j + 1] * (1 - scuff) + .42 * scuff) * (1 - roadFilm) + .105 * roadFilm) * shade,
+      ((original.colors[j + 2] * (1 - scuff) + .44 * scuff) * (1 - roadFilm) + .075 * roadFilm) * shade);
     if (fixed && burned) {
       // Blistered paint, oxidised folds and pale ash stay in the existing body draw.
       const ash = Math.max(0, Math.sin(x * 14 + z * 21 + y * 9)) ** 8;
@@ -185,7 +178,8 @@ function poseDamage(rig: VehicleRig, state: VehiclePoseState, length: number, wi
     }
   }
   colors.needsUpdate = true;
-  // Heat and grime only recolour; glass, lamps, positions and normals follow shape changes.
+  if (finish) finish.needsUpdate = true;
+  // Heat and grime only change surface finish; glass, lamps and normals follow shape changes.
   if (!reshape) return;
   for (const fixture of rig.roofFixtures) fixture.visible = !(detached & 1 << 11);
   positions.needsUpdate = true; rig.body.computeVertexNormals();
@@ -204,15 +198,20 @@ function poseDamage(rig: VehicleRig, state: VehiclePoseState, length: number, wi
       const seed = (Math.sin(start * 1.37 + 2) + 1) * .5;
       const broken = amount > .34 + seed * .30;
       const partId = glassParts?.getX(start) ?? 0;
+      const attachedPart = parts.get(partId);
       const detachedPane = partId > 0 && !!(detached & 1 << partId);
       for (let v = start; v < Math.min(start + 24, glassPositions.count); v++) {
         const j = v * 3, shard = detachedPane ? 0 : broken ? burned ? .04 : .17 + seed * .2 : 1;
-        glassPositions.setXYZ(v, cx + (source[j] - cx) * shard,
-          cy + (source[j + 1] - cy) * shard - (broken ? .10 + amount * .17 : 0),
-          cz + (source[j + 2] - cz) * shard + (broken ? (cz < 0 ? .1 : -.1) : 0));
+        point.x = cx + (source[j] - cx) * shard;
+        point.y = cy + (source[j + 1] - cy) * shard - (broken ? .10 + amount * .17 : 0);
+        point.z = cz + (source[j + 2] - cz) * shard + (broken ? (cz < 0 ? .1 : -.1) : 0);
+        // Glass shares its door's hinge and buckle, so a loose skin never leaves a floating pane.
+        deformVehicleBodyPoint(point, bodyPose, attachedPart, attachedPart ? vehiclePartDamage(attachedPart, state.damage) : 0);
+        glassPositions.setXYZ(v, point.x, point.y, point.z);
       }
     }
     glassPositions.needsUpdate = true;
+    rig.glass.geometry.computeVertexNormals();
     rig.glass.material.color.setHex(burned ? 0x17191b : wreck ? 0x1e252c : rig.glassColor);
     rig.glass.material.emissiveIntensity = burned || wreck ? 0 : .4 * (1 - Math.max(frontDamage, leftDamage, rightDamage) * .75);
     rig.glass.material.roughness = .22 + Math.max(frontDamage, rearDamage, leftDamage, rightDamage) * .6;
@@ -1208,7 +1207,7 @@ function tagVehicleBreakup(group: THREE.Group, parts: readonly VehicleBreakupPar
         for (const side of [-1, 1]) wall(x + side * sx * .14, y + sy * .24, z,
           sx * .16, .045, sz * .57, vehicleTrim, 18);
         for (let rib = -2; rib <= 2; rib++) wall(x + rib * sx * .13, y, z - sz / 2 + .055,
-          .025, sy * .60, .03, vehicleTrim);
+          .025, sy * .60, .03, vehicleTrim, byId.has(19) ? 19 : 0);
       }
       mesh.removeFromParent();
       continue;
@@ -1216,6 +1215,8 @@ function tagVehicleBreakup(group: THREE.Group, parts: readonly VehicleBreakupPar
     const named = mesh.name === 'bonnet' ? 1 : mesh.name === 'front-bumper' ? 3 : mesh.name === 'rear-bumper' ? 4
       : mesh.name === 'service-cab-roof' ? 11 : mesh.name.includes('mirror') ? x < 0 ? 9 : 10 : 0;
     if (named && byId.has(named)) { mesh.userData.vehiclePart = named; continue; }
+    const wing = byId.get(x < 0 ? 21 : 22);
+    if (wing && mesh.name === 'wheel-arch' && z < 0) { mesh.userData.vehiclePart = wing.id; continue; }
     const mirror = byId.get(x < 0 ? 9 : 10);
     if (mirror && Math.abs(x) > width * .43 && Math.abs(z - mirror.z) < .16 && Math.abs(y - mirror.y) < .12
       && sx < .22 && sy < .23 && sz < .28) { mesh.userData.vehiclePart = mirror.id; continue; }
@@ -1254,6 +1255,26 @@ function tagVehicleBreakup(group: THREE.Group, parts: readonly VehicleBreakupPar
       group.add(segment);
     }
     mesh.removeFromParent();
+  }
+}
+
+/** Sheet skins need internal edges to crease; lamps and glass keep their authored
+ * 24-vertex strips. The extra vertices still join the one fleet body batch. */
+function subdivideVehicleSkins(group: THREE.Group, parts: readonly VehicleBreakupPart[]): void {
+  const byId = new Map(parts.map(part => [part.id, part]));
+  for (const object of group.children) {
+    if (!(object instanceof THREE.Mesh) || object.geometry !== cube) continue;
+    const part = byId.get(object.userData.vehiclePart ?? 0);
+    if (!part || !['panel', 'door', 'fender'].includes(part.kind)) continue;
+    const material = object.material as THREE.MeshStandardMaterial;
+    if (material.emissiveIntensity !== 0 && material.emissive.getHex() !== 0) continue;
+    const sx = Math.abs(object.scale.x), sy = Math.abs(object.scale.y), sz = Math.abs(object.scale.z);
+    const sideSkin = (part.kind === 'door' || part.kind === 'fender') && sx < .20 && sy > .20 && sz > .24;
+    const lid = part.kind === 'panel' && sy < .20 && sx > .45 && sz > .35;
+    if (!sideSkin && !lid) continue;
+    const segments = (span: number) => Math.min(7, Math.max(1, Math.ceil(span / .28)));
+    object.geometry = new THREE.BoxGeometry(1, 1, 1, lid ? segments(sx) : 1, sideSkin ? segments(sy) : 1, segments(sz));
+    object.userData.fleetGeometry = true;
   }
 }
 
@@ -1477,8 +1498,14 @@ export function createVehicleMesh(kind: VehicleMeshKind, color?: number, modelId
     // Equipment has an actual short chassis, leaving forks, bucket and track ends exposed.
     const chassisLength = l * (style === 'forklift' ? .64 : style === 'loader' ? .58 : style === 'tractor' ? .74 : industrial ? .84 : .94);
     const chassisZ = l * (style === 'forklift' ? .12 : style === 'loader' ? .17 : style === 'tractor' ? .02 : 0);
-    part(rubber, 0, radius * .72, chassisZ, bodyWidth * .9, .25, chassisLength);
     const doorParts = breakup.filter(piece => piece.kind === 'door');
+    if (!industrial && doorParts.length) {
+      // Rails remain after skins and engine leave, with daylight around the exhaust.
+      for (const side of [-1, 1]) part(cabin, side * bodyWidth * .32, radius * .72, chassisZ,
+        .13, .18, chassisLength, 'chassis-frame');
+      for (const end of [-.34, 0, .32]) part(trim, 0, radius * .74, chassisZ + chassisLength * end,
+        bodyWidth * .73, .09, .12, 'chassis-frame');
+    } else part(rubber, 0, radius * .72, chassisZ, bodyWidth * .9, .25, chassisLength);
     if (!industrial && doorParts.length) {
       // Keep the load-bearing sill and crossmembers; separate thin skins can leave real
       // openings. Their silhouette is the same full-width shell when every part is intact.
@@ -1493,8 +1520,26 @@ export function createVehicleMesh(kind: VehicleMeshKind, color?: number, modelId
           const depth = cuts[i + 1] - cuts[i]; if (depth < .005) continue;
           const z = (cuts[i] + cuts[i + 1]) / 2;
           const door = doors.find(piece => Math.abs(piece.z - z) <= piece.depth / 2 + .001);
-          const skin = part(paint, side * (bodyWidth / 2 - .055), deck - .23, z, .11, .48, depth);
-          skin.userData.vehiclePart = door?.id ?? 0;
+          const wing = breakupPart(side < 0 ? 21 : 22);
+          const isWing = !door && wing && Math.abs(z - wing.z) <= wing.depth / 2 + .001;
+          if (isWing && wing) {
+            // The fixed inner liner stays behind when all five pieces of a wing leave.
+            const steps = 5, wheelZ = -l * .32, opening = radius + .075, top = deck + .01;
+            for (let step = 0; step < steps; step++) {
+              const sliceZ = cuts[i] + depth * (step + .5) / steps;
+              const distance = Math.abs(sliceZ - wheelZ);
+              const arch = distance < opening ? radius + .035 + Math.sqrt(opening * opening - distance * distance) : 0;
+              const bottom = Math.min(top - .045, Math.max(deck - .47, arch));
+              const skin = part(paint, side * (bodyWidth / 2 - .055), (top + bottom) / 2, sliceZ,
+                .11, top - bottom, depth / steps);
+              skin.userData.vehiclePart = wing.id;
+              part(cabin, side * (bodyWidth / 2 - .12), bottom - .02, sliceZ,
+                .045, .045, depth / steps, 'wheel-well-frame').userData.vehiclePart = 0;
+            }
+          } else {
+            const skin = part(paint, side * (bodyWidth / 2 - .055), deck - .23, z, .11, .48, depth);
+            skin.userData.vehiclePart = door?.id ?? 0;
+          }
           if (door) {
             part(cabin, side * (bodyWidth / 2 - .12), deck - .20, z, .025, .36, depth * .94).userData.vehiclePart = door.id;
             for (const level of [-.12, .12]) part(trim, side * (bodyWidth / 2 - .14), deck - .21 + level,
@@ -1503,10 +1548,19 @@ export function createVehicleMesh(kind: VehicleMeshKind, color?: number, modelId
         }
         part(darker, side * bodyWidth * .43, deck - .40, chassisZ, .10, .10, chassisLength);
       }
-      for (const end of [-1, 1]) part(paint, 0, deck - .23, chassisZ + end * (chassisLength / 2 - .05), bodyWidth, .48, .10);
+      for (const end of [-1, 1]) {
+        const endZ = chassisZ + end * (chassisLength / 2 - .05), cooler = end < 0 ? breakupPart(19) : undefined;
+        if (cooler) {
+          const cheekWidth = (bodyWidth - cooler.width) / 2;
+          for (const side of [-1, 1]) part(paint, side * (cooler.width + cheekWidth) / 2, deck - .23,
+            endZ, cheekWidth, .48, .10).userData.vehiclePart = 0;
+          part(trim, 0, deck - .44, endZ, bodyWidth * .91, .055, .10, 'radiator-support').userData.vehiclePart = 0;
+        } else part(paint, 0, deck - .23, endZ, bodyWidth, .48, .10);
+      }
       const hood = breakupPart(1), engine = breakupPart(18), rear = breakupPart(2);
       if (hood) {
-        for (const side of [-1, 1]) part(paint, side * bodyWidth * .45, deck - .015, hood.z, bodyWidth * .10, .07, hood.depth);
+        for (const side of [-1, 1]) part(paint, side * bodyWidth * .45, deck - .015, hood.z,
+          bodyWidth * .10, .07, hood.depth).userData.vehiclePart = breakupPart(side < 0 ? 21 : 22)?.id ?? 0;
         part(darker, 0, deck - .03, hood.z + hood.depth / 2, bodyWidth * .9, .18, .10);
       }
       if (engine) {
@@ -1514,11 +1568,14 @@ export function createVehicleMesh(kind: VehicleMeshKind, color?: number, modelId
         for (const side of [-1, 1]) {
           part(trim, side * engine.width * .29, engine.y + engine.height / 2, engine.z,
             engine.width * .30, .055, engine.depth * .88).userData.vehiclePart = engine.id;
+          for (let runner = -1; runner <= 1; runner++) part(trim, side * engine.width * .33,
+            engine.y - .025, engine.z + runner * engine.depth * .24,
+            engine.width * .24, .055, .07).userData.vehiclePart = engine.id;
           part(rubber, side * bodyWidth * .27, deck - .14, engine.z, .055, .06, engine.depth * .8);
         }
+        part(trim, 0, engine.y + .09, engine.z, engine.width * .18, .055, engine.depth * .65).userData.vehiclePart = engine.id;
+        part(cabin, 0, engine.y - .13, engine.z, engine.width * .62, .10, engine.depth * .72).userData.vehiclePart = engine.id;
         part(cabin, -bodyWidth * .29, deck - .18, engine.z + engine.depth * .29, .22, .17, .22);
-        for (let rib = -2; rib <= 2; rib++) part(trim, rib * bodyWidth * .12, deck - .19,
-          hood!.z - hood!.depth / 2 + .08, .025, .22, .035);
       }
       if (rear && rear.height < rear.depth * .4) {
         part(paint, rear.x, rear.y, rear.z, rear.width, rear.height, rear.depth).userData.vehiclePart = rear.id;
@@ -1963,6 +2020,35 @@ export function createVehicleMesh(kind: VehicleMeshKind, color?: number, modelId
     part(rubber, 0, roofY + .16, roofZ + l * .12, w * .4, .24, w * .4);
     part(trim, 0, roofY + .29, roofZ + l * .12, w * .22, .035, w * .22);
   }
+  const radiator = breakupPart(19);
+  if (radiator) {
+    const fitted = (material: THREE.Material, x: number, y: number, z: number, width: number, height: number, depth: number) => {
+      const mesh = part(material, x, y, z, width, height, depth, 'radiator-assembly');
+      mesh.userData.vehiclePart = radiator.id;
+    };
+    fitted(cabin, radiator.x, radiator.y, radiator.z, radiator.width, radiator.height, radiator.depth * .52);
+    for (let fin = -4; fin <= 4; fin++) fitted(trim, radiator.x + fin * radiator.width * .10, radiator.y,
+      radiator.z - radiator.depth * .32, .022, radiator.height * .82, .025);
+    for (const side of [-1, 1]) {
+      fitted(trim, radiator.x + side * radiator.width * .47, radiator.y, radiator.z,
+        .055, radiator.height, radiator.depth);
+      fitted(rubber, radiator.x + side * radiator.width * .35, radiator.y + side * .07,
+        radiator.z + .075, .065, .065, .14);
+    }
+  }
+  const exhaust = breakupPart(20);
+  if (exhaust) {
+    const fitted = (material: THREE.Material, x: number, y: number, z: number, width: number, height: number, depth: number) => {
+      const mesh = part(material, x, y, z, width, height, depth, 'exhaust-assembly');
+      mesh.userData.vehiclePart = exhaust.id;
+    };
+    fitted(trim, exhaust.x, exhaust.y, exhaust.z - exhaust.depth * .10, exhaust.width, exhaust.height * .78, exhaust.depth * .43);
+    fitted(cabin, exhaust.x, exhaust.y, exhaust.z - exhaust.depth * .10, exhaust.width * 1.06, .025, exhaust.depth * .35);
+    fitted(trim, exhaust.x, exhaust.y + .025, exhaust.z, .060, .060, exhaust.depth);
+    fitted(cabin, exhaust.x, exhaust.y + .025, exhaust.z + exhaust.depth / 2 + .005, .045, .043, .012);
+    for (const end of [-1, 1]) part(trim, exhaust.x, exhaust.y + .11,
+      exhaust.z + end * exhaust.depth * .27, .035, .12, .045, 'exhaust-hanger').userData.vehiclePart = 0;
+  }
   addRegionalVehicleDetails({ definition, part, paint, darker, accent, trim, rubber, cabin, glass, brakeLamp,
     deck, roofY, roofZ, bedLoad });
   // Lamps keep a fixed material budget, independent of fleet size or voxel count.
@@ -1987,7 +2073,7 @@ export function createVehicleMesh(kind: VehicleMeshKind, color?: number, modelId
   }
   if (!police && !twoWheels && !industrial) {
     for (const end of [1, -1]) part(white, 0, radius * 1.23, end * (l / 2 + (end > 0 ? .025 : .03)), Math.min(.5, w * .3), .15, .025);
-    if (!heavy) part(trim, -w * .3, radius * .78, l / 2 - .02, .09, .08, .16);
+    if (!heavy && !exhaust) part(trim, -w * .3, radius * .78, l / 2 - .02, .09, .08, .16);
   }
   if (!farm && visual.lightbar !== 'none') {
     const redColor = visual.lightbar === 'amber' ? 0xffad35 : 0xff4039;
@@ -2035,6 +2121,7 @@ export function createVehicleMesh(kind: VehicleMeshKind, color?: number, modelId
     ribbedVehicleLens(lens);
   }
   tagVehicleBreakup(g, breakup, w, h);
+  subdivideVehicleSkins(g, breakup);
   const pivots = [...wheelPivots];
   if (refusePackerPivot) pivots.push(refusePackerPivot, ...refusePistonPivots);
   if (carriagePivot) pivots.push(carriagePivot);
