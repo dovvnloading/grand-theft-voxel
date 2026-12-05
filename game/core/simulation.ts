@@ -134,7 +134,7 @@ import { distanceToVehicle, maxVehicleRadius, pointVehicleContact, vehicleBounds
 import { ensureVehicleDamage, extinguishVehicleFire, recordVehicleDamage, repairVehicleDamage, stepVehicleThermals,
   stepVehicleWear, vehicleDamageHandling, vehicleWheelLayout, vehicleWheelAtContact, vehicleNeedsRepair, type VehicleDamageTransition } from './vehicle-damage';
 import { activeProtagonist, checkpointTravelReason, freshProtagonists, protagonistSwitchReason, rememberProtagonist } from '../protagonists';
-import { freshPartner, partnerCommand, partnerPrompt, interactPartner, partnerObjective, preparePartner,
+import { completePartnerSwap, freshPartner, isPartnerActor, partnerActor, partnerCommand, partnerPrompt, interactPartner, partnerObjective, preparePartner, preparePartnerSwap,
   stepPartner, snapshotPartner, restorePartner, suspendPartner, type PartnerHooks } from './partner';
 import type { PartnerAction } from '../partner-types';
 import { createRareState, interactRare, leaveRareActivity, rareAvailable, rareInteractionPrompt, rareObjective, recordRareVehicleDamage, rememberRareWreck, restoreRareActors, snapshotRare, stepRareDirector } from './rare-events';
@@ -763,7 +763,7 @@ function repairDockCheckpoint(cp: Checkpoint): void {
 }
 /** Transaction boundaries preserve cash and evidence across retries. */
 export function resetCheckpoint(s: GameState, w: WorldDefinition, recoverFires = false, loadingSave = false) {
-  if (!loadingSave) suspendPartner(s, 'You both take a breather after recovery. Meet up again when you are ready.', { emit: (type, key, extra) => emit(s, type, key, extra) });
+  if (!loadingSave) suspendPartner(s, 'You both take a breather after recovery. Your partner rejoins from where you left them.', { emit: (type, key, extra) => emit(s, type, key, extra) }, { resume: true });
   resetEmergencyResponse(s);
   resetRailRide(s);
   if (s.rampage?.active) abortRampage(s, rampageHooks(s, w), 'Recovery ended the contract. No payout.');
@@ -1091,7 +1091,9 @@ export function switchProtagonist(s: GameState, world: WorldDefinition): boolean
   const reason = protagonistSwitchReason(s);
   if (reason) { emit(s, 'companion', 'protagonist_locked', { text: reason }); return false; }
   const w = playableWorld(s,world);
-  if (s.partner && s.partner.phase !== 'idle') {
+  // A nearby partner on foot trades places with the player; otherwise the outing ends safely first.
+  const swap = s.partner && s.partner.phase !== 'idle' ? preparePartnerSwap(s) : null;
+  if (!swap && s.partner && s.partner.phase !== 'idle') {
     const release = partnerCommand(s, w, 'dismiss', partnerHooks(s, w));
     if (!release.ok) { emit(s, 'companion', 'protagonist_locked', { text: release.message }); return false; }
   }
@@ -1141,6 +1143,7 @@ export function switchProtagonist(s: GameState, world: WorldDefinition): boolean
   s.rare.offer = s.rare.offers[to];
   s.foot = createFootState(); s.interactHeld = true;
   s.wanted = clearWanted(s.player);
+  if (swap) completePartnerSwap(s, w, swap, partnerHooks(s, w));
   captureCheckpoint(s, w);
   emit(s, 'companion', 'protagonist_switched', { text: (to === 'mara' ? 'Mara' : 'Kian')+' · '+(s.player.x>COUNTY_EDGE?'Bellwether County':'Vesper Bay'), ref: to });
   return true;
@@ -3942,6 +3945,8 @@ function stepGameFrame(s: GameState, input: GameInput, dt: number, w: WorldDefin
     if (hit) crimeImpact(s, hit, physical);
     if (hit) worldIncidentImpact(s, hit);
     const byPlayer = hit?.instigatorId === 'player' || !!s.player.vehicleId && hit?.instigatorId === s.player.vehicleId;
+    // The partner's fire on police is the crew's violence: it draws the same response as the player's own.
+    const byCrew = !!hit && isPartnerActor(hit.instigatorId ?? '');
     if (byPlayer && hit?.targetKind === 'animal') {
       const animal = s.animals.actors.find(actor => actor.id === hit.targetId);
       if (animal?.ownerId && hit.source !== 'vehicle') recordWitnessedViolence(s, animal, physical);
@@ -3951,15 +3956,15 @@ function stepGameFrame(s: GameState, input: GameInput, dt: number, w: WorldDefin
       !!byPlayer,w,(t,k,e) => emit(s,t,k,e));
     const crimeLocal = hit?.targetKind === 'npc' ? crimeActor(s, hit.targetId) : undefined;
     const policeVictim = hit?.targetKind === 'npc' ? s.peds.find(actor => actor.id === hit.targetId && actor.role === 'officer' && actor.pursuit) : undefined;
-    if (byPlayer && hit && hit.damage > 0 && hit.source !== 'fire' && policeVictim && policeVictim.health > 0 &&
+    if ((byPlayer || byCrew) && hit && hit.damage > 0 && hit.source !== 'fire' && policeVictim && policeVictim.health > 0 &&
       (hit.source !== 'vehicle' || hit.damage >= 20) &&
-      officerCanSee(s, { ...policeVictim, stunTimer: 0 }, activePosition(s), physical)) {
+      officerCanSee(s, { ...policeVictim, stunTimer: 0 }, byCrew ? partnerActor(s) ?? activePosition(s) : activePosition(s), physical)) {
       // Bypass only the immediate hit reaction; range, facing, cover and actual
       // stun effects still gate identification. Burning is not a fresh sighting.
       dispatchIncident(s, { kind: 'violence', tier: 2, at: copyPoint(activePosition(s)),
         observedAt: s.time, suspect: snapshotSuspect(s), armed: hit.source === 'firearm' || hit.source === 'explosion' }, false);
     }
-    if (!intervention && byPlayer && hit && hit.damage > 0 && (hit.source !== 'vehicle' || hit.fatal || hit.damage >= 20) &&
+    if (!intervention && (byPlayer || byCrew && !!policeVictim) && hit && hit.damage > 0 && (hit.source !== 'vehicle' || hit.fatal || hit.damage >= 20) &&
       (hit.targetKind === 'civilian' || crimeLocal && crimeLocal.role !== 'offender' || policeVictim))
       recordWitnessedViolence(s, { x: extra?.x ?? s.player.x, z: extra?.z ?? s.player.z }, physical,
         false, 52, false, hit.source === 'firearm' || hit.source === 'explosion', policeVictim ? hit.fatal ? 3 : 2 : 1);

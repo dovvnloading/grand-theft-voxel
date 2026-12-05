@@ -472,9 +472,14 @@ const TRAFFIC_STOP_BLOCKED_ACTIONS = new Set([
 ]);
 
 function holdupReceipt(): string { return JSON.stringify(state.checkpoint.holdups ?? null); }
+/** Only outing lifecycle changes save immediately; orders and time together use the routine save cadence. */
+const PARTNER_SAVE_EVENTS = new Set(['partner_invited', 'partner_summoned', 'partner_joined', 'partner_arrived', 'partner_resumed',
+  'partner_swapped', 'partner_revived', 'partner_ended']);
 function partnerReceipt(): string {
   const p = state.partner;
-  return JSON.stringify(p ? [p.phase, p.lead, p.order, p.stance, p.tracked, p.pose?.health, p.stats, p.recoveryUntil] : null);
+  // Time together counts in whole minutes so an outing does not mark the save dirty every frame.
+  return JSON.stringify(p ? [p.phase, p.lead, p.order, p.stance, p.tracked, Math.round(p.pose?.health ?? 0), p.stats.outings,
+    p.stats.assists, p.stats.revives, Math.floor(p.stats.togetherSeconds / 60), p.recoveryUntil, p.resume?.mode ?? null, p.resume?.lead ?? null] : null);
 }
 
 function resumeInventory(loaded = false): void {
@@ -915,7 +920,7 @@ function handleAction(action: string, value?: string): void {
   if (action === 'pager' || action.startsWith('pager-')) { pagerAction(action, value); return; }
   if (action === 'partner') { screen('partner'); ui.partner.render(state); return; }
   if (action === 'partner-command') {
-    const actions: readonly string[] = ['invite', 'follow', 'hold', 'defensive', 'passive', 'dismiss', 'track'];
+    const actions: readonly string[] = ['invite', 'summon', 'follow', 'hold', 'defensive', 'passive', 'dismiss', 'track'];
     if (!value || !actions.includes(value)) return;
     const result = partnerOrder(state, WORLD, value as PartnerAction);
     if (result.ok) {
@@ -926,8 +931,8 @@ function handleAction(action: string, value?: string): void {
         state.trackHome = false; state.venueWaypoint = null;
         state.city.trackedContractId = null; state.businesses.trackedId = null;
         screen('game');
-      }
-      if (!saveCheckpoint()) ui.notify('The order is active. Your checkpoint could not be saved yet.', 'RIDE TOGETHER', 5);
+      } else if (value === 'summon') screen('game');
+      // Lifecycle events save on their own; orders ride along with the next routine save.
     } else ui.notify(result.message, 'RIDE TOGETHER', 5);
     ui.partner.render(state); return;
   }
@@ -1609,10 +1614,12 @@ function classifiedsEvent(event: GameEvent): void {
 function handleEvent(event: GameEvent): void {
   if (!campaignSelectionCurrent()) return;
   if (event.key.startsWith('partner_') && !event.shot && !event.impact && !event.effect) {
-    if (event.text) ui.notify(event.text, 'RIDE TOGETHER', event.key === 'partner_downed' ? 7 : 4);
+    // In-character lines play as captions; instructions and status changes stay notices.
+    if (event.text && event.speaker) ui.queueDialogue([{ speaker: event.speaker, text: event.text }]);
+    else if (event.text) ui.notify(event.text, 'RIDE TOGETHER', event.key === 'partner_downed' ? 7 : 4);
     if (event.key === 'partner_downed') audio.play('alert');
-    else if (event.key === 'partner_joined' || event.key === 'partner_revived') audio.play('interact');
-    if (event.type === 'companion' || event.key === 'partner_saved') saveCheckpoint();
+    else if (['partner_joined', 'partner_revived', 'partner_arrived', 'partner_resumed', 'partner_swapped'].includes(event.key)) audio.play('interact');
+    if (PARTNER_SAVE_EVENTS.has(event.key)) saveCheckpoint();
     return;
   }
   if (event.key === 'street_prop_hit' || event.key === 'street_prop_broken') {

@@ -12,6 +12,7 @@ const togetherTime = (seconds: number): string => seconds < 60 ? `${Math.floor(s
 
 const commandCopy: Record<PartnerAction, { icon: Parameters<typeof sign>[0]; detail: string }> = {
   invite: { icon: 'companion', detail: 'Arrange a meeting, then go to your partner and speak in person.' },
+  summon: { icon: 'map', detail: 'They take a cab across town and find you on foot. Farther apart takes longer.' },
   follow: { icon: 'walk', detail: 'Stay close on foot. Stop a vehicle with a spare seat to travel together.' },
   hold: { icon: 'pin', detail: 'Keep this position. Come back for your partner when you are ready.' },
   defensive: { icon: 'cover', detail: 'Help against immediate threats, with a clear line of fire.' },
@@ -55,7 +56,7 @@ export const partnerDialog = `<section id="partner-screen" class="modal partner-
     <div class="partner-orders">
       <div class="partner-orders-heading"><span class="partner-sheet-number">01</span><div><h3 id="partner-orders-title">Make a plan.</h3><p id="partner-orders-intro">Bring the other lead along for a night in the city.</p></div></div>
       <p id="partner-availability" class="partner-availability" role="status" hidden></p>
-      <section id="partner-meeting" class="partner-command-section">${commandMarkup('invite')}</section>
+      <section id="partner-meeting" class="partner-command-section"><div class="partner-command-pair">${commandMarkup('invite')}${commandMarkup('summon')}</div></section>
       <section id="partner-movement" class="partner-command-section" aria-labelledby="partner-movement-heading"><h4 id="partner-movement-heading">Where we go</h4><div class="partner-command-pair" role="group" aria-label="Partner movement">${commandMarkup('follow')}${commandMarkup('hold')}</div></section>
       <section id="partner-approach" class="partner-command-section" aria-labelledby="partner-approach-heading"><h4 id="partner-approach-heading">If trouble finds us</h4><div class="partner-command-pair" role="group" aria-label="Partner combat stance">${commandMarkup('defensive')}${commandMarkup('passive')}</div></section>
       <section id="partner-navigation" class="partner-command-section partner-navigation"><div class="partner-command-pair">${commandMarkup('track')}${commandMarkup('dismiss')}</div></section>
@@ -125,7 +126,7 @@ export class PartnerUI {
 
   render(state: GameState): void {
     const view = partnerView(state), joined = view.phase === 'together';
-    const downed = view.status === 'downed' || view.status === 'reviving';
+    const downed = view.status === 'downed' || view.status === 'reviving', pending = view.pending !== null;
     this.panel.dataset.lead = view.lead;
     this.panel.dataset.phase = view.phase;
     this.panel.dataset.urgent = String(downed);
@@ -135,7 +136,7 @@ export class PartnerUI {
     this.set('partner-lead-note', view.lead === 'mara' ? 'KIAN’S PARTNER' : 'MARA’S PARTNER');
     this.set('partner-profile-line', view.lead === 'mara' ? 'She knows these streets. Give her a reason to stay.' : 'You brought him home once. There is a whole city left.');
     this.set('partner-status', view.statusLabel);
-    this.set('partner-distance', view.active ? distanceLabel(view.distance) : 'OFF DUTY');
+    this.set('partner-distance', view.active ? distanceLabel(view.distance) : view.pending === 'come' ? `${view.eta} SEC AWAY` : pending ? 'STANDING BY' : 'OFF DUTY');
     this.set('partner-health-value', downed ? 'NEEDS HELP' : `${Math.ceil(view.health)}%`);
     this.meter('partner-health', view.health);
     this.nodes['partner-health-section'].hidden = !view.active;
@@ -159,7 +160,7 @@ export class PartnerUI {
     this.nodes['partner-meeting'].hidden = view.phase !== 'idle';
     this.nodes['partner-movement'].hidden = !joined;
     this.nodes['partner-approach'].hidden = !joined;
-    this.nodes['partner-navigation'].hidden = !view.active;
+    this.nodes['partner-navigation'].hidden = !view.active && !pending;
     for (const [action, node] of this.options) {
       const command = view.commands.find(item => item.action === action);
       node.row.hidden = !command;
@@ -178,9 +179,9 @@ export class PartnerUI {
     this.nodes['partner-message'].hidden = !view.lastMessage;
     this.set('partner-message', view.lastMessage);
     this.set('partner-field-instructions', joined
-      ? `On foot, ${this.touch.matches ? 'use FOLLOW / WAIT' : `press ${this.commandKey}`} to ask ${view.name} to follow or hold position. Stop your vehicle and leave a spare seat for them.`
+      ? `On foot, ${this.touch.matches ? 'use FOLLOW / WAIT' : `press ${this.commandKey}`} to ask ${view.name} to follow or hold position. In a vehicle, stop and sound the horn to call them to the passenger door.`
       : 'Meet your partner on foot and use the interaction prompt to join up.');
-    this.set('partner-boundary-note', 'If you leave your partner behind, their marker stays with them. They wait outside interiors and sit out story assignments.');
+    this.set('partner-boundary-note', 'If you leave your partner behind, their marker stays with them. They wait outside interiors, stand by during jobs and trips, and rejoin afterwards. Switching characters beside them trades places.');
     this.set('partner-record-outings', view.stats.outings.toLocaleString('en-US'));
     this.set('partner-record-time', togetherTime(view.stats.togetherSeconds));
     this.set('partner-record-assists', view.stats.assists.toLocaleString('en-US'));
@@ -191,8 +192,14 @@ export class PartnerUI {
   update(state: GameState, screen: string, interactionKey = 'E', commandKey = 'Q'): void {
     this.interactionKey = interactionKey; this.commandKey = commandKey;
     if (screen === 'partner') this.render(state);
+    // Skip the per-frame view entirely while nothing is arranged.
+    const partner = state.partner;
+    if (screen !== 'partner' && (!partner || partner.phase === 'idle' && !partner.resume)) {
+      if (!this.hud.hidden) { this.hud.hidden = true; this.lastAnnouncement = ''; text(this.announcement, ''); }
+      return;
+    }
     const view = partnerView(state), downed = view.status === 'downed' || view.status === 'reviving';
-    const visible = view.active && screen === 'game' && !state.recoveryTimer && !state.yard && !state.lottery.vacation.trip;
+    const visible = (view.active || view.pending === 'come') && screen === 'game' && !state.recoveryTimer && !state.yard && !state.lottery.vacation.trip;
     this.hud.hidden = !visible;
     if (!visible) {
       this.lastAnnouncement = '';
@@ -203,7 +210,7 @@ export class PartnerUI {
     this.hud.dataset.phase = view.phase;
     this.hud.dataset.status = view.status;
     this.set('partner-hud-name', view.name);
-    this.set('partner-hud-distance', distanceLabel(view.distance));
+    this.set('partner-hud-distance', view.pending === 'come' ? `${view.eta} SEC` : distanceLabel(view.distance));
     this.set('partner-hud-status', view.statusLabel);
     this.set('partner-hud-health-value', downed ? 'HELP NEEDED' : `${Math.ceil(view.health)}%`);
     this.set('partner-hud-detail', downed
@@ -214,7 +221,7 @@ export class PartnerUI {
     const order = this.nodes['partner-hud-order'] as HTMLButtonElement;
     const orderAction: PartnerAction = view.order === 'follow' ? 'hold' : 'follow';
     const command = view.commands.find(item => item.action === orderAction);
-    order.hidden = view.phase !== 'together' || downed;
+    order.hidden = view.phase !== 'together' || downed || !view.active;
     order.dataset.value = orderAction;
     order.disabled = !command || command.disabled;
     order.title = command?.reason ?? '';

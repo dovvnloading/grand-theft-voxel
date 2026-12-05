@@ -1,4 +1,4 @@
-import type { PartnerProgress } from '../partner-types';
+import type { PartnerProgress, PartnerResume } from '../partner-types';
 import type { Protagonist, ProtagonistPose } from '../rare-types';
 import { PARTNER_TUNING } from '../partner-content';
 import { inOpenLand } from '../regions/world';
@@ -35,8 +35,21 @@ export function readPartner(value: unknown, world: WorldDefinition, time: number
     if (!result.vehicleId && !inOpenLand(world, result)) fail('Partner is outside accessible land.');
     return result;
   };
+  const resume = (raw: unknown): PartnerResume | null => {
+    if (raw === undefined || raw === null) return null;
+    const r = object(raw, 'partner standby');
+    keys(r, ['lead', 'leader', 'order', 'stance', 'at', 'mode'], 'partner standby');
+    const lead = r.lead === 'mara' || r.lead === 'kian' ? r.lead : fail('Unknown partner standby identity.');
+    const leader = r.leader === 'mara' || r.leader === 'kian' ? r.leader : fail('Unknown partner standby leader.');
+    if (lead === leader) fail('A partner cannot stand by for themselves.');
+    if (r.order !== 'follow' && r.order !== 'hold') fail('Unknown partner standby order.');
+    if (r.stance !== 'defensive' && r.stance !== 'passive') fail('Unknown partner standby stance.');
+    if (r.mode !== 'stay' && r.mode !== 'come') fail('Unknown partner standby mode.');
+    return { lead, leader, order: r.order as PartnerResume['order'], stance: r.stance as PartnerResume['stance'],
+      at: number(r.at, 'partner arrival', 0, time + PARTNER_TUNING.cabMaxSeconds + 1), mode: r.mode as PartnerResume['mode'] };
+  };
   const p = object(value, 'partnership');
-  keys(p, ['version', 'lead', 'leader', 'phase', 'order', 'stance', 'tracked', 'pose', 'safePose', 'stats', 'lastMessage', 'recoveryUntil'], 'partnership');
+  keys(p, ['version', 'lead', 'leader', 'phase', 'order', 'stance', 'tracked', 'pose', 'safePose', 'stats', 'lastMessage', 'recoveryUntil', 'resume'], 'partnership');
   if (p.version !== 1) fail('Unknown partnership version.');
   if (p.phase !== 'idle' && p.phase !== 'rendezvous' && p.phase !== 'together') fail('Unknown partnership phase.');
   if (p.order !== 'follow' && p.order !== 'hold') fail('Unknown partner order.');
@@ -48,7 +61,7 @@ export function readPartner(value: unknown, world: WorldDefinition, time: number
   const result: PartnerProgress = {
     version: 1, lead: lead(p.lead), leader: lead(p.leader), phase: p.phase as PartnerProgress['phase'],
     order: p.order as PartnerProgress['order'], stance: p.stance as PartnerProgress['stance'], tracked: p.tracked as boolean,
-    pose: pose(p.pose, false), safePose: pose(p.safePose, true), lastMessage: p.lastMessage as string,
+    pose: pose(p.pose, false), safePose: pose(p.safePose, true), lastMessage: p.lastMessage as string, resume: resume(p.resume),
     recoveryUntil: number(p.recoveryUntil, 'partner recovery', 0, time + PARTNER_TUNING.recoverySeconds + 1),
     stats: {
       outings: number(stats.outings, 'partner outings', 0, PARTNER_TUNING.statsLimit, true),
@@ -60,6 +73,7 @@ export function readPartner(value: unknown, world: WorldDefinition, time: number
   if (result.phase !== 'idle' && (!result.lead || !result.leader || result.lead === result.leader || !result.pose || !result.safePose))
     fail('An active partnership needs two different protagonists and a safe meeting position.');
   if (result.phase === 'rendezvous' && result.pose?.vehicleId) fail('A partner meets on foot.');
+  if (result.phase !== 'idle' && result.resume) fail('An active outing cannot also be standing by.');
   return result;
 }
 
@@ -78,6 +92,7 @@ export function savePartner(state: GameState, checkpoint: Checkpoint): PartnerPr
     if (sameOuting) progress.phase = live.phase;
     progress.stats = { ...live.stats }; progress.order = live.order; progress.stance = live.stance;
     progress.tracked = live.tracked; progress.recoveryUntil = live.recoveryUntil; progress.lastMessage = live.lastMessage;
+    progress.resume = null;
     const health = live.pose?.health;
     if (health !== undefined) {
       if (progress.pose) progress.pose.health = health;
@@ -86,7 +101,7 @@ export function savePartner(state: GameState, checkpoint: Checkpoint): PartnerPr
   }
   // Never attach the inactive lead to the driver's seat. Ending an outing also
   // persists its actual release point instead of reviving an old invitation.
-  const inactive = live.lead ?? committed?.lead;
+  const inactive = live.lead ?? live.resume?.lead ?? committed?.lead;
   if (inactive && checkpoint.protagonists?.active === state.protagonists.active && inactive !== state.protagonists.active) {
     const footing = progress.phase === 'idle' ? state.protagonists.poses[inactive] : progress.safePose;
     if (footing && !footing.vehicleId) checkpoint.protagonists.poses[inactive] = { ...footing };
