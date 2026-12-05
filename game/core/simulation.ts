@@ -2333,7 +2333,7 @@ function marineCompanionReason(s: GameState): string | null {
     : 'Ask Kian to wait on shore before entering the water.' : null;
 }
 function marineInteractionPrompt(s: GameState, w: WorldDefinition): string | null {
-  if (!supportsMarineWorld(w)) return null;
+  if (!supportsMarineWorld(w) || isDecember(s.regional?.finale)) return null;
   const car = activeVehicle(s), nearby = nearbyBoardableWatercraft(s, w);
   if (nearby) return marineCompanionReason(s) ?? `${nearby.driver === 'traffic' || nearby.driver === 'police' ? 'Hijack' : 'Board'} ${nearby.name}`;
   if (isWatercraft(car)) {
@@ -2444,24 +2444,27 @@ export function interact(s: GameState, w: WorldDefinition) {
   if (vacationInteract(s, w, venueHooks(s, w))) return;
   if (s.venue) { useVenue(s, w, venueHooks(s, w)); return; }
   if (s.recoveryTimer > 0) return;
-  const nearbyVessel = nearbyBoardableWatercraft(s, w);
-  if (nearbyVessel) { enterVehicle(s, nearbyVessel, w); return; }
-  if (isWatercraft(activeVehicle(s))) { exitVehicle(s, w); return; }
-  const ladder = swimmingLadder(s);
-  if (ladder) {
-    Object.assign(s.player, ladder.access, { swimming: false, moving: false, sprinting: false, swimStamina: 1 });
-    emit(s, 'vehicle', 'marine_ashore', { text: `${ladder.name} · back on the quay.` }); return;
-  }
-  if (s.player.swimming) return;
-  const waterEntry = shoreSwimmingEntry(s, w);
-  if (waterEntry) {
-    const companionReason = marineCompanionReason(s);
-    if (companionReason) { emit(s, 'companion', 'marine_companion_wait', { text: companionReason }); return; }
-    const entry = safeSwimmingPosition(s, waterEntry.berth);
-    if (!entry) { emit(s, 'vehicle', 'marine_ladder_blocked', { text: 'The water below this ladder is blocked. Use another landing.' }); return; }
-    Object.assign(s.player, entry, { swimming: true, swimStamina: 1 });
-    s.arsenal.equipped = 'unarmed'; s.combat.equipped = 'unarmed';
-    emit(s, 'vehicle', 'marine_swim', { text: 'W/A/S/D swim · Shift fast stroke · E boards a slow vessel or climbs a ladder.' }); return;
+  // December advances foot movement only; keep its authored interaction path in control.
+  if (!isDecember(s.regional?.finale)) {
+    const nearbyVessel = nearbyBoardableWatercraft(s, w);
+    if (nearbyVessel) { enterVehicle(s, nearbyVessel, w); return; }
+    if (isWatercraft(activeVehicle(s))) { exitVehicle(s, w); return; }
+    const ladder = swimmingLadder(s);
+    if (ladder) {
+      Object.assign(s.player, ladder.access, { swimming: false, moving: false, sprinting: false, swimStamina: 1 });
+      emit(s, 'vehicle', 'marine_ashore', { text: `${ladder.name} · back on the quay.` }); return;
+    }
+    if (s.player.swimming) return;
+    const waterEntry = shoreSwimmingEntry(s, w);
+    if (waterEntry) {
+      const companionReason = marineCompanionReason(s);
+      if (companionReason) { emit(s, 'companion', 'marine_companion_wait', { text: companionReason }); return; }
+      const entry = safeSwimmingPosition(s, waterEntry.berth);
+      if (!entry) { emit(s, 'vehicle', 'marine_ladder_blocked', { text: 'The water below this ladder is blocked. Use another landing.' }); return; }
+      Object.assign(s.player, entry, { swimming: true, swimStamina: 1 });
+      s.arsenal.equipped = 'unarmed'; s.combat.equipped = 'unarmed';
+      emit(s, 'vehicle', 'marine_swim', { text: 'W/A/S/D swim · Shift fast stroke · E boards a slow vessel or climbs a ladder.' }); return;
+    }
   }
   if (isHelicopter(activeVehicle(s))) { exitVehicle(s, w); return; }
   const regionalWorld=playableWorld(s,w);

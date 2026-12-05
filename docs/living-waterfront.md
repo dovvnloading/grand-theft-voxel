@@ -75,3 +75,17 @@ blocked-ladder clearance and swimmer/hull contact were also rehearsed.
 Browser visual review of localhost
 was blocked by the browser URL policy; hosted gameplay review is tracked separately.
 No new automated checks, assertions, test cases or CI jobs were added.
+
+### Regional campaign integration
+
+The expansion shipped in PR #147. The concurrent regional campaign release now
+preserves harbor support through regional world wrappers and accepts the union of
+marine and regional road coordinates in protagonist saves. A follow-up keeps
+marine officers eligible as witnesses in the new street-report system while
+retaining pier and building sightline checks. Marine boarding and swimming entry
+honor the December epilogue's existing foot-only simulation.
+
+The public Pages deployment completed successfully. Live visual review remains
+blocked because the visible review browser reports its graphics renderer as
+disabled and cannot create a WebGL 2 context, including after a reload. The
+simulation rehearsals above are not a visual gameplay sign-off.
