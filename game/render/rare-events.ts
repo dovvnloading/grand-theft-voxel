@@ -6,6 +6,8 @@ import { rareDefinition } from '../rare-events';
 import type { GameState, Vec2 } from '../core/types';
 import type { RareCastView, RareId, RareRun, RareView } from '../rare-types';
 import { createCharacterMesh, disposeModel, poseCharacter, poseCharacterAction, type StreetWardrobe } from './models';
+import { armBox } from '../core/long-events/le10-load';
+import { sculptureBlocks } from './le10-sculpture';
 
 type Block = [number, number, number, number, number, number, number, number?];
 const iron=0x354044, steel=0x9ba7a5, rubber=0x25292c, paper=0xe1d3af, wood=0x84634c, brass=0xc19a54, red=0xa94e43, ink=0x33494f;
@@ -891,6 +893,75 @@ function shape(kind:string,accent:number,variant=''):{base:Block[];moving:Block[
       for(const x of [-.5,.5])b(x,.06,0,.14,.12,1,wood);b(0,.14,0,1.2,.05,1,wood);
       for(let k=0;k<3;k++)for(const x of [-.28,.28])for(const z of [-.22,.22])b(x,.27+k*.2,z,.52,.18,.4,0xa8977f);
       b(0,.86,0,.4,.012,.3,paper);break;}
+    case 'sculpture':case 'sculpture-skid':{
+      // LE10: Veda Hask's piece as it stands, on Grant's plinth or on its skid by the Title Office: the flatbed's own model.
+      const lift=kind==='sculpture-skid'?.25:0;
+      if(lift){for(const x of [-.8,0,.8])b(x,.05,0,.14,.1,2.5,0x6a5442);b(0,.2,0,2.2,.1,2.3,0x7a5c45);for(const z of [-1.05,1.05])b(0,.13,z,2.2,.06,.12,0x6a5442);}
+      for(const [x,y,z,w,h,d,color,angle] of sculptureBlocks(variant))b(x,y+lift,z,w,h,d,color,angle);
+      break;}
+    case 'sculpture-plinth':{
+      // LE10: Grant Orsell's plinth in the Crown Development side yard, and whatever plaque ends up on its yard face (+x).
+      const concrete=0x8f8c86,course=0x7a7772,dark=0x2b2c2f,chalk=0xe6e2da,plate=0xa3a6aa,slate=0x3e3f42,navy=0x283a5c,white=0xecebe6,face=.905;
+      b(0,.08,0,1.9,.16,2.9,course);b(0,.6,0,1.8,1.0,2.8,concrete);b(0,1.14,0,1.86,.12,2.86,course);
+      const lines=(y:number,w:number,n:number,c:number,step=.07)=>{for(let i=0;i<n;i++)b(face+.012,y-i*step,0,.004,.022,w-(i%2)*.12,c);};
+      switch(variant){
+        case 'wrapped':b(0,.62,0,1.86,1.26,2.86,0xc4c7c9);for(const z of [-.9,.9])b(0,.62,z,1.88,1.27,.06,0x8a8f93);break;
+        case 'date':for(const [y,z,h,d] of [[.7,-.32,.2,.03],[.7,-.2,.2,.03],[.8,-.08,.03,.12],[.7,.05,.2,.03],[.6,.14,.03,.12],[.7,.26,.2,.03]] as const)b(face+.004,y,z,.004,h,d,chalk);break;
+        case 'returned':b(face,.74,0,.02,.36,.72,slate);lines(.86,.6,3,chalk);b(face+.012,.66,-.2,.004,.09,.09,chalk);b(face+.012,.64,.12,.004,.03,.3,chalk);break;
+        case 'paid':b(face,.74,0,.02,.42,.8,plate);lines(.89,.68,5,dark,.06);break;
+        case 'commission':b(face,.8,0,.02,.2,.5,plate);lines(.84,.38,2,dark);break;
+        case 'gift':b(face,.76,0,.024,.5,.92,navy);b(face+.008,.76,0,.004,.44,.86,0xb8bcc2);b(face+.01,.76,0,.004,.4,.82,navy);b(face+.016,.92,0,.004,.07,.5,white);lines(.82,.66,3,white);break;
+        default:for(const x of [-.3,.3])for(const z of [-.3,.3])b(x,1.205,z,.06,.006,.06,dark);
+      }
+      break;}
+    case 'banner-stand':{
+      // LE10: Grant's roll-up banners at his yard mouth, Crown Development navy on weighted feet. Knocked over, face-down.
+      const navy=0x283a5c,foot=0x2b2d31,pole=0xa7abb0,white=0xecebe6,silver=0xb8bcc2;
+      b(0,.07,0,.9,.14,.4,foot);
+      if(variant==='down'){b(0,.05,1.05,.78,.03,1.55,navy);for(const x of [-.38,.38])b(x,.04,1.1,.04,.04,1.9,pole);b(0,.04,2.06,.82,.04,.04,pole);break;}
+      for(const x of [-.38,.38])b(x,1.1,0,.04,1.95,.04,pole);b(0,2.06,0,.82,.04,.04,pole);
+      b(0,1.27,-.03,.78,1.55,.012,navy);b(0,1.86,-.04,.56,.1,.006,white);for(let i=0;i<3;i++)b(0,1.62-i*.12,-.04,.62-(i%2)*.14,.035,.006,silver);b(0,.62,-.04,.78,.05,.006,silver);
+      break;}
+    case 'load-envelope':{
+      // LE10: chalk on the ground. The load's real footprint by the gate (body solid, the arm's overhang dashed), or a kerbside stop.
+      const chalk=0xe6e2da,line=(x:number,z:number,w:number,d:number)=>b(x,.02,z,w,.012,d,chalk);
+      const dashed=(x0:number,x1:number,z0:number,z1:number)=>{
+        const nx=Math.max(2,Math.round((x1-x0)/.35)),nz=Math.max(2,Math.round((z1-z0)/.35));
+        for(const z of [z0,z1])for(let i=0;i<nx;i+=2)line(x0+(i+.5)*(x1-x0)/nx,z,(x1-x0)/nx,.06);
+        for(const x of [x0,x1])for(let i=0;i<nz;i+=2)line(x,z0+(i+.5)*(z1-z0)/nz,.06,(z1-z0)/nz);
+      };
+      if(variant==='stop'){dashed(-1.4,1.4,-3.6,3.6);line(0,-3.85,2.8,.12);line(0,-3.45,.07,.7);line(2.5,1,.5,.07);line(2.5,1,.07,.5);break;}
+      const [form,pose]=variant.split('|');
+      for(const z of [-3.4,3.4])line(0,z,2.52,.07);for(const x of [-1.225,1.225])line(x,0,.07,6.8);line(0,-3.1,.07,.6);line(0,-3.7,.5,.07);
+      const arm=armBox(form==='open'?'open':'full',pose==='trail'?'trail':pose==='fold'?'fold':'reach');
+      if(arm)dashed(arm.x0,arm.x1,arm.z0,arm.z1);
+      break;}
+    case 'gauge-bench':{
+      // LE10: Tavian's bench fixture, a steel stand with a test bore. His gauge reads in it, or lies on it bent through.
+      const frame=0x3d3f43,top=0x6d7075,bore=0x2a2b2e,dial=0xe9e6df,ash=0x8a6c50,coat=0x7d3a35;
+      for(const x of [-.38,.38])for(const z of [-.24,.24])b(x,.42,z,.06,.84,.06,frame);
+      b(0,.86,0,.9,.05,.6,top);b(0,.2,0,.8,.04,.5,frame);
+      b(.12,.99,0,.24,.22,.24,bore);b(.12,1.105,0,.16,.012,.16,0x1c1d1f);b(-.25,.92,0,.18,.08,.12,frame);
+      if(variant==='gauge'){b(.12,1.33,0,.04,.46,.04,coat);b(.12,1.6,0,.15,.15,.06,coat);b(.12,1.6,-.032,.11,.11,.004,dial);b(.12,1.62,-.035,.01,.07,.003,0x26272a);b(.12,1.2,0,.07,.12,.07,ash);}
+      if(variant==='broken'){b(-.12,.905,.08,.5,.04,.04,coat,.1);b(.22,.91,.12,.36,.04,.04,coat,-.35);b(-.33,.95,.08,.14,.14,.06,coat);b(.4,.91,.12,.12,.06,.06,ash);}
+      break;}
+    case 'handover-bench':{
+      // LE10: a trestle bench by the plinth. Veda's case opens on it, and each tool waits there for the hands it belongs in.
+      const timber=0x7a5c45,leg=0x3d3f43,shell=0x4a4c50,foam=0x2f3033,alu=0xb4b8bc,coat=0x7d3a35,dial=0xe9e6df,has=new Set(variant.split(',').filter(Boolean));
+      for(const x of [-.7,.7])b(x,.37,0,.06,.74,.5,leg);b(0,.76,0,1.7,.05,.55,timber);
+      if(has.has('case')){b(-.25,.92,0,1.0,.26,.46,shell);b(-.25,1.055,0,.94,.012,.4,foam);b(-.25,1.28,.24,1.0,.46,.03,shell);}
+      if(has.has('gauge')){b(-.45,1.075,-.08,.5,.04,.04,coat);b(-.12,1.08,-.08,.14,.06,.14,coat);b(-.12,1.115,-.08,.1,.004,.1,dial);}
+      if(has.has('level'))b(-.25,1.075,.1,.9,.06,.08,alu);
+      break;}
+    case 'veda-case':
+      b(0,0,0,1.0,.42,.46,0x4a4c50);b(0,.22,0,1.02,.03,.48,0x3b3c3f);b(0,.26,0,.26,.05,.06,0x2e2f33);break;
+    case 'plaque-easel':{
+      // LE10: Grant's printed plaque on an easel, brought out for an approval it does not need.
+      const leg=0x3d3f43,navy=0x283a5c,white=0xecebe6;
+      for(const x of [-.4,.4])b(x,.75,.1,.05,1.5,.05,leg,x<0?-.08:.08);b(0,.72,.3,.05,1.44,.05,leg);b(0,.74,0,.95,.04,.12,leg);
+      b(0,1.03,-.02,.9,.5,.03,navy);b(0,1.03,-.036,.82,.42,.004,0xb8bcc2);b(0,1.03,-.04,.78,.38,.004,navy);
+      b(0,1.18,-.044,.5,.06,.004,white);for(let i=0;i<3;i++)b(0,1.06-i*.08,-.044,.66-(i%2)*.12,.025,.004,white);
+      break;}
     default:table(1.35,.85,.75);b(0,.88,0,.91,.12,.56,paper);b(0,1.01,.1,.32,.18,.23,accent);
   }
   return {base,moving,motion,pivot};

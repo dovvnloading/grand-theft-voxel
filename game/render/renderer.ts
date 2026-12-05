@@ -26,6 +26,8 @@ import { createNightProps, nightAppearance, storyCostume } from './night-props';
 import { storyActor } from '../core/people-like-us';
 import { PLACES, SUPPLIER_TRUCK, yardRepairRate } from '../people-like-us';
 import { LE05_CAR, le05Look } from '../core/long-events/le05-look';
+import { BED_Y, BED_Z, LE10_FLAT, le10Look } from '../core/long-events/le10-load';
+import { sculptureBlocks } from './le10-sculpture';
 import { nightActor } from '../core/night-work';
 import { crimeActor } from '../core/city-crime';
 import { crimeAppearance } from './crime-actors';
@@ -77,6 +79,21 @@ interface EncounterView {
 }
 const CONE_SEGMENTS = 26;
 const COMPANION_MARKER = 0xeee6d6;
+/**
+ * LE10: Veda Hask's sculpture on the hired flatbed's bed, block for block the piece that later stands on the plinth.
+ * Fresh geometry and material per dressing, because disposeModel releases both with the vehicle mesh.
+ */
+function dressSculpture(mesh: THREE.Group, look: string): void {
+  const blocks = sculptureBlocks(look);
+  if (!blocks.length) return;
+  const piece = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshStandardMaterial({ roughness: .62, metalness: .22 }), blocks.length);
+  const place = new THREE.Object3D(), color = new THREE.Color();
+  blocks.forEach(([x, y, z, sx, sy, sz, hex, angle = 0, axis = 0], i) => {
+    place.position.set(x, BED_Y + y, BED_Z + z); place.scale.set(sx, sy, sz); place.rotation.set(axis ? angle : 0, 0, axis ? 0 : angle); place.updateMatrix();
+    piece.setMatrixAt(i, place.matrix); piece.setColorAt(i, color.setHex(hex));
+  });
+  piece.castShadow = piece.receiveShadow = true; piece.name = 'le10-sculpture'; mesh.add(piece);
+}
 const damp = (a: number, b: number, rate: number, dt: number) => THREE.MathUtils.lerp(a, b, 1 - Math.exp(-rate * dt));
 const angleLerp = (a: number, b: number, t: number) => a + Math.atan2(Math.sin(b - a), Math.cos(b - a)) * t;
 /**
@@ -812,7 +829,8 @@ export class GameRenderer {
       const slip=state.county.work;
       const bedLoad=slip?.vehicleId===entity.id && slip.phase==='deliver' && (slip.kind==='fruit' || slip.kind==='milk')?slip.kind:countyBedLoad(entity.id);
       // Petra's Roan wears its donated parts, and they change as the story fits or strips them.
-      const look = entity.id === LE05_CAR ? le05Look(state) : '';
+      // LE10's flatbed carries Veda's piece as the story has it configured, marked by the road.
+      const look = entity.id === LE05_CAR ? le05Look(state) : entity.id.startsWith(LE10_FLAT) ? le10Look(state) : '';
       if (mesh && (mesh.userData.kind !== entity.kind || mesh.userData.modelId !== resolveVehicleModel(entity).id || mesh.userData.color !== entity.color || mesh.userData.bedLoad!==bedLoad
           || (mesh.userData.look ?? '') !== look)) {
         if (this.ridingVehicle === mesh) this.clearClothingRider();
@@ -832,7 +850,7 @@ export class GameRenderer {
           }
           mesh.add(armband);
         }
-        if (look) dressDonatedParts(mesh, look);
+        if (look) { if (entity.id === LE05_CAR) dressDonatedParts(mesh, look); else dressSculpture(mesh, look); }
         mesh.userData.look = look;
         this.lighting.apply(mesh); this.actors.set(entity.id, mesh); this.scene.add(mesh);
       }

@@ -8,5 +8,6 @@ import './le06';
 import './le07';
 import './le08';
 import './le09';
+import './le10';
 import './le11';
 import './le14';
