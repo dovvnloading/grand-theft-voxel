@@ -190,6 +190,7 @@ export function stepFootActions(s: GameState, input: GameInput, dt: number, worl
   const changingWeapon = input.weaponCycle || input.weaponSlot !== undefined;
   if (!s.player.vehicleId && s.combat.equipped === 'unarmed' && s.arsenal.equipped === 'unarmed' && !changingWeapon && !hasCombatStatus(s, 'player', 'stun') && input.attack && foot.attackCooldown === 0 && foot.dodgeTimer === 0) {
     foot.attackCooldown = .58; foot.attackTimer = .22; s.player.heading = Math.atan2(foot.aimX, -foot.aimZ);
+    foot.strikeX = foot.aimX; foot.strikeZ = foot.aimZ;
     emit('combat', 'player_strike', { x: s.player.x, z: s.player.z });
     // A strike must reach the body: walls and any solid vehicle between block it, as for animals (#89).
     const target = s.peds.filter(ped => ped.health > 0 && !['safe', 'riding'].includes(ped.mode) && distance(s.player, ped) < 2.45

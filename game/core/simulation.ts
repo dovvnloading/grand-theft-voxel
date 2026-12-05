@@ -4330,7 +4330,7 @@ function stepGameFrame(s: GameState, input: GameInput, dt: number, w: WorldDefin
       if (animal) panicCrowd(s, animal, animal.ownerId ? 12 : 6, physical);
     }
     const intervention = hit?.targetKind === 'civilian' && samaritanHit(s,hit.targetId,
-      !!byPlayer,w,(t,k,e) => emit(s,t,k,e));
+      !!byPlayer,w,(t,k,e) => emit(s,t,k,e),hit.source) === 'rescue';
     const crimeLocal = hit?.targetKind === 'npc' ? crimeActor(s, hit.targetId) : undefined;
     const policeVictim = hit?.targetKind === 'npc' ? s.peds.find(actor => actor.id === hit.targetId && actor.role === 'officer' && actor.pursuit) : undefined;
     const culprit = byCrew ? crewSubject?.target : activePosition(s);
@@ -4489,7 +4489,8 @@ function stepGameFrame(s: GameState, input: GameInput, dt: number, w: WorldDefin
     if(s.retaliation)constrainSouthGate(s,oldZ);
     s.player.moving = speed > 0 && magnitude > .05; s.player.sprinting = input.sprint && s.player.moving && !s.foot.sneaking;
     if (!covered) {
-      if (Math.hypot(input.aimX ?? 0, input.aimZ ?? 0) > .12 || s.foot.attackTimer > 0) s.player.heading = Math.atan2(s.foot.aimX, -s.foot.aimZ);
+      if (s.foot.attackTimer > 0 && s.foot.strikeX !== undefined) s.player.heading = Math.atan2(s.foot.strikeX, -s.foot.strikeZ!);
+      else if (Math.hypot(input.aimX ?? 0, input.aimZ ?? 0) > .12) s.player.heading = Math.atan2(s.foot.aimX, -s.foot.aimZ);
       else if (s.player.moving) s.player.heading = Math.atan2(mx, -mz);
     }
     resolveFoot(s.player, physical, collisionIndex);

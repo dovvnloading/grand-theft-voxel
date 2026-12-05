@@ -222,6 +222,8 @@ export interface FootState {
   cover?: import('./cover').PlayerCover;
   coverCandidate?: import('./cover').CoverCandidate;
   aimX: number; aimZ: number; attackCooldown: number; attackTimer: number;
+  /** The direction the current unarmed strike resolved in (#73). Aim keeps updating for the next strike. */
+  strikeX?: number; strikeZ?: number;
   dodgeCooldown: number; dodgeTimer: number; dodgeX: number; dodgeZ: number;
   attackHeld: boolean; commandHeld: boolean; sneaking: boolean;
 }

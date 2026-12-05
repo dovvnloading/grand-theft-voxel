@@ -1333,7 +1333,10 @@ export class GameRenderer {
     this.weapons.updateEffects(state, dt, titleMode, this.reducedMotion, this.reducedFlashes, alpha);
     this.strikeArc.visible = !railRide && !vehicle && !titleMode && ((!armed && state.foot.attackTimer > 0) || equipment?.mode === 'melee' && state.combat.actionTimer > 0);
     this.strikeArc.scale.setScalar(equipment?.mode === 'melee' ? Math.min(1.35, equipment.range / 2.2) : 1);
-    this.strikeArc.position.set(displayedPosition.x, .29, displayedPosition.z); this.strikeArc.rotation.z = -aimHeading;
+    // An unarmed swing shows the direction it resolved in, not where the aim has moved since (#73).
+    const strike = !armed && state.foot.attackTimer > 0 && state.foot.strikeX !== undefined
+      ? Math.atan2(state.foot.strikeX, -state.foot.strikeZ!) : aimHeading;
+    this.strikeArc.position.set(displayedPosition.x, .29, displayedPosition.z); this.strikeArc.rotation.z = -strike;
     this.strikeArc.material.opacity = this.reducedFlashes ? .4 : .35 + Math.min(1, Math.max(state.foot.attackTimer / .22, equipmentAction)) * .4;
 
     this.city.update(dt, time, this.reducedMotion || this.reducedFlashes, state.campaign.yardProtected, state.campaign.testGate === SHOP_RETURN || state.campaign.testBest > 0, yardRepairRate(state)===15,stageForChapter(chapterNumber(state.regional))>0,
