@@ -186,7 +186,8 @@ function solidBounds(solid: BuildingSolid): Bounds {
 
 /** Survey actual generated masonry. Panels stop below the .85 m window sill;
  * a threshold, stair, column or projecting door frame rejects the site. */
-export function dressStreetFrontage(lot: Lot, district: CityDistrictId, generated: readonly BuildingSolid[], cameraFace = 0): number {
+export function dressStreetFrontage(lot: Lot, district: CityDistrictId, generated: readonly BuildingSolid[], cameraFace = 0,
+  paint?: (x: number, z: number, yaw: number) => void): number {
   const solids = generated.slice();
   const sites: { x: number; z: number; yaw: number; face: number; score: number; seed: number }[] = [];
   for (const solid of solids) {
@@ -222,7 +223,8 @@ export function dressStreetFrontage(lot: Lot, district: CityDistrictId, generate
     const p: WallPart = (u, out, w, d, low, high, color, finish = Finish.paint) =>
       lot.part(site.x + cs * u + sn * out, site.z - sn * u + cs * out, w, d, low, high,
         color, finish, undefined, 0, site.yaw);
-    lowerWall(p, district, site.seed);
+    if (paint && used.length === 1) paint(site.x + sn * .008, site.z + cs * .008, site.yaw);
+    else lowerWall(p, district, site.seed);
     if (used.length === 2) break;
   }
   return used.length;

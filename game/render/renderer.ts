@@ -112,6 +112,7 @@ import { harvesterIntake } from '../core/farm-machinery';
 import { railRidePose, railTrain } from '../core/rail-transit';
 import { nearestTransitDistance, sampleTransitPose, TRANSIT_RAIL_HEIGHT } from '../rail-transit';
 import { TrainFleet } from './trains';
+import { GraffitiAtlas } from './graffiti-atlas';
 import { TrafficControlSet } from './traffic-controls';
 import { worldClock } from '../world-clock';
 
@@ -285,6 +286,7 @@ export class GameRenderer {
   private marineWaterfront: THREE.Group;
   private farShorePresentation = false;
   private trains: TrainFleet;
+  private graffiti: GraffitiAtlas;
   private trafficControls: TrafficControlSet;
   private readonly vehicleSuspension = new VehicleSuspension();
   private particlePool: Particle[] = [];
@@ -350,8 +352,9 @@ export class GameRenderer {
     // WebGL 2 guarantees only 16 fragment samplers. Reserve room for the sky,
     // street atlas, weather and district maps before allocating projected shadows.
     const limitedTextureUnits = this.renderer.capabilities.maxTextures < 24;
-    this.regionalStreets=new RegionalStreets(this.scene,this.surfaceUniforms);
-    this.city = createCity(this.scene, this.surfaceUniforms);
+    this.graffiti = new GraffitiAtlas(this.renderer.capabilities.getMaxAnisotropy());
+    this.regionalStreets=new RegionalStreets(this.scene,this.surfaceUniforms,this.graffiti,model=>this.lighting.apply(model));
+    this.city = createCity(this.scene, this.surfaceUniforms, this.graffiti);
     this.atmosphere = new Atmosphere(this.scene, this.sun, this.surfaceUniforms, this.city.trees);
     this.scene.add(this.tracks.mesh);
     this.scene.add(this.weatherWakes.mesh);
@@ -366,7 +369,7 @@ export class GameRenderer {
     this.civicProps = new CivicServiceSet(this.scene, object => this.lighting.apply(object));
     this.trafficControls = new TrafficControlSet(this.scene, root => this.lighting.apply(root));
     this.workshopFrontage = new WorkshopFrontage(this.scene, model => this.lighting.apply(model));
-    this.trains = new TrainFleet(this.scene, model => this.lighting.apply(model));
+    this.trains = new TrainFleet(this.scene, model => this.lighting.apply(model), this.graffiti.material());
     this.industrialProps = createIndustrialSet(this.scene, model => this.lighting.apply(model));
     this.violenceEffects = new ViolenceEffects(this.scene, WORLD);
     this.vehicleEffects = new VehicleEffects(this.scene, WORLD);
@@ -1110,7 +1113,7 @@ export class GameRenderer {
         // Owned road cars retain their standard cabin and trim when the other lead keeps the keys.
         const operator = fridayDriver??(!entity.workshop && (entity.driver === 'mara' || entity.driver === 'kian') ? entity.driver : undefined);
         mesh = createVehicleMesh(entity.kind, entity.color, entity.modelId, bedLoad, operator,
-          appearanceSeed, exactPaint);
+          appearanceSeed, exactPaint, this.graffiti);
         mesh.userData.fridayDriver=fridayDriver;
         if (entity.id === SUPPLIER_TRUCK) {
           const armband = new THREE.Group();
@@ -1491,6 +1494,7 @@ export class GameRenderer {
     this.civicProps.dispose();
     this.vehicleEffects.dispose();
     this.actors.forEach(disposeModel); this.actors.clear();
+    this.graffiti.dispose();
     this.streetLife.dispose(); this.activityMarkers.dispose(); this.nightProps.dispose(); this.peopleProps.dispose(); this.rareProps.dispose(); this.racingProps.dispose(); this.rampageProps.dispose(); this.heistProps.dispose(); this.classifiedProps.dispose(); this.industrialProps.dispose(); this.crimeProps.dispose(); this.weapons.dispose();
     this.animals.dispose();
     this.storyContacts.forEach(disposeModel); this.storyContacts.clear();

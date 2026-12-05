@@ -16,6 +16,7 @@ import { at, frontDoorX, gap, type Lot, type Region, type Road } from '../region
 import { REGIONS, GATEWAYS, regionById } from '../regions/world';
 import type { Vec2 } from '../core/types';
 import { registerPracticalLights, unregisterPracticalLights, type PracticalLamp } from './practical-lighting';
+import { addGraffiti, type GraffitiAtlas } from './graffiti-atlas';
 
 type Draw=(batch:CityBatch,group:THREE.Group)=>void;
 interface Tile {x:number;z:number;draw:Draw[];group?:THREE.Group}
@@ -270,7 +271,8 @@ export class RegionalStreets {
  private tiles=new Map<string,Tile>(); private loaded=new Set<Tile>();private stage=-1;private cx=Infinity;private cz=Infinity;
  private ground=new THREE.Group();
  private pressSheet?:THREE.Texture;
- constructor(private scene:THREE.Scene,private uniforms:CityUniforms){this.ground.name='Regional ground';scene.add(this.ground);}
+ constructor(private scene:THREE.Scene,private uniforms:CityUniforms,private graffiti?:GraffitiAtlas,
+   private applyLighting?:(root:THREE.Object3D)=>void){this.ground.name='Regional ground';scene.add(this.ground);}
  private add(x:number,z:number,draw:Draw){
    const ix=Math.floor(x/SIZE),iz=Math.floor(z/SIZE),k=ix+','+iz;
    let t=this.tiles.get(k);if(!t){t={x:ix,z:iz,draw:[]};this.tiles.set(k,t);}t.draw.push(draw);
@@ -281,7 +283,7 @@ export class RegionalStreets {
    for(const shop of this.shops)if(shop.body.parent===g){unregisterPracticalLights(this.scene,shop.counter);this.shops.delete(shop);}
    const materials=new Set<THREE.Material>();
    g.traverse(o=>{if(o instanceof THREE.Mesh){o.geometry.dispose();if(o instanceof THREE.InstancedMesh)o.dispose();for(const m of ([] as THREE.Material[]).concat(o.material))materials.add(m);if(o.customDepthMaterial)materials.add(o.customDepthMaterial);}});
-   for(const m of materials){if('map' in m && m.map instanceof THREE.Texture && m.map!==this.pressSheet)m.map.dispose();m.dispose();}
+   for(const m of materials){if('map' in m && m.map instanceof THREE.Texture && m.map!==this.pressSheet && m.map!==this.graffiti?.texture)m.map.dispose();m.dispose();}
    g.clear();
  }
  private billboard(batch:CityBatch,group:THREE.Group,index:number,x:number,z:number){
@@ -344,6 +346,15 @@ export class RegionalStreets {
        else {
          dressFixture(b,f,(text,x,y,z,w)=>lettering(g,text,x,y,z,w));
          dressRegionalFixtureDetail(b,f);
+         if(f.kind==='tram' && this.graffiti){
+           const {x,z,width,depth,height}=f;
+           const paint=addGraffiti(g,this.graffiti.material(),[
+             {art:'pieces/harbor',x:x+width/2+.008,y:1.36,z:z+.52,width:3.64,height:.78,yaw:Math.PI/2,opacity:.84},
+             {art:'rail-yard/coil',x:x-width/2-.008,y:1.38,z:z-.91,width:3.32,height:.77,yaw:-Math.PI/2,opacity:.79},
+             {art:'handstyles/fenn',x:x-.72,y:height+.158,z:z+2.11,width:1.72,height:.75,flat:true,yaw:Math.PI/2,tilt:.08,opacity:.61},
+           ],'Charter tram paint on steel body and roof');
+           this.applyLighting?.(paint);
+         }
        }
      });
      addRegionalLandscape(r,(x,z,draw)=>this.add(x,z,draw));

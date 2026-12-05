@@ -2,9 +2,17 @@
 
 Original graffiti for the game's fictional Atlantic port in 1998. The visual direction comes from the game’s existing overhead city images and [art brief](07-art-audio-cinematics.md): small, hard-edged forms; weathered color; and signs of the people who work and live in the city. The motifs favor spray paint, marker, rough stencils, freight-yard lettering, underground cartoons, and pirate-radio graphics.
 
-The library contains **112 separate transparent PNG decals**, cropped from **14 original eight-design sheets**. The images are assets for later placement; they are not yet placed on buildings or other game surfaces. The originals are preserved in [`game/art/graffiti/sheets`](../game/art/graffiti/sheets/), and the individual crops are in [`public/graffiti/decals`](../public/graffiti/decals/). The [manifest](../public/graffiti/manifest.json) records each crop's filename, source sheet, cell, dimensions, and source rectangle. The four seams where a drip crossed into the next row also have explicit inclusion and exclusion rectangles.
+The library contains **112 separate transparent PNG decals**, cropped from **14 original eight-design sheets**. The originals are preserved in [`game/art/graffiti/sheets`](../game/art/graffiti/sheets/), and the individual crops are in [`public/graffiti/decals`](../public/graffiti/decals/). The [manifest](../public/graffiti/manifest.json) records each crop's filename, source sheet, cell, dimensions, and source rectangle. The four seams where a drip crossed into the next row also have explicit inclusion and exclusion rectangles.
 
-The crops keep their original transparency, with only alpha values below 8 cleared and a four-pixel transparent margin added. Colors and sizes are not normalized; choose contrast and scale against each actual surface. They have not been reviewed inside the running game. Their text is baked into the images, so words should be treated as optional environmental art rather than essential instructions or story information.
+The crops keep their original transparency, with only alpha values below 8 cleared and a four-pixel transparent margin added. The words are part of the artwork and carry no required navigation or story information.
+
+## First placement pass
+
+Breakwater docks and Switchyard freight lots carry the larger pieces. Low Ward gets housing and flood marks, including paint at the edge of Sutter Court. Blackglass has pirate radio and late-night tags. The Municipal Core and Crown Hill get smaller, infrequent marks, with protest paint around the incomplete archive flyover.
+
+Each car on both Baylink trains has its own side pieces, door tags, and a roof mark. The commuter lettering and route signs stay legible, and the roof paint follows the roof cutaway when the player boards. The Charter tram has older marks on its side panels and roof. A stable subset of ambient Vesper Citybuses, Crosstown Buses, Ferry Connectors, Union Panels, Parcel Express vans and Dockrunners carry smaller panel or roof tags. A vehicle respray covers the old tags.
+
+Street art fits the existing masonry and steel. Vehicle paint uses the body's original panel coordinates so it follows the panels as they dent. The static marks are batched by neighborhood and share a texture with the transit and road fleets.
 
 ## Generated assets
 

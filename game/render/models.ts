@@ -18,6 +18,8 @@ import { createWatercraftMesh, poseWatercraft } from './watercraft';
 import type { HelicopterState, MarineState, PoliceCrewState } from '../core/types';
 import { vehicleLampStrength } from '../core/vehicle-damage';
 import { applyVehicleFinish, bakeVehicleFinish } from './vehicle-reflections';
+import type { GraffitiAtlas } from './graffiti-atlas';
+import { addRoadGraffiti } from './road-graffiti';
 import { BEACON_LENS_INTENSITY, vehicleBeaconPulse } from './vehicle-light-signals';
 import { createLampDamageVisuals, createWheelDamageVisuals, poseLampDamage, poseWheelDamage, ribbedVehicleLens,
   VEHICLE_SURFACE, type LampDamageVisuals, type WheelDamageVisuals, type VisibleVehicleDamage } from './vehicle-damage-visuals';
@@ -49,6 +51,7 @@ interface VehicleRig {
   /** Intact window colour, including any per-car tint. */
   glassColor: number;
   damageKey: string;
+  graffitiStrength?: { value: number };
   original?: { positions: Float32Array; colors: Float32Array };
   red?: THREE.MeshStandardMaterial;
   blue?: THREE.MeshStandardMaterial;
@@ -93,6 +96,8 @@ function poseDamage(rig: VehicleRig, state: VehiclePoseState, length: number, wi
   const key = `${frontDamage}/${rearDamage}/${leftDamage}/${rightDamage}/${heat}/${grime}/${wreck}/${burned}`;
   if (rig.damageKey === key) return;
   rig.damageKey = key;
+  if (rig.graffitiStrength) rig.graffitiStrength.value = burned ? .04 : wreck ? .26
+    : .79 * (1 - heat * .40 - grime * .28 - Math.max(leftDamage, rightDamage, rearDamage) * .24);
   const positions = rig.body.getAttribute('position'), colors = rig.body.getAttribute('color');
   const joints = rig.body.getAttribute('skinIndex');
   const surfaces = rig.body.getAttribute('vehicleSurface');
@@ -1096,7 +1101,8 @@ function box(parent: THREE.Object3D, material: THREE.Material, x: number, y: num
 /** Original, texture-free fleet; physical dimensions come directly from the catalogue.
  * A `variation` seed gives a civilian car its own finish, trim and accessories.
  * An explicit respray uses the exact palette color while retaining those seeded details. */
-export function createVehicleMesh(kind: VehicleMeshKind, color?: number, modelId?: string,bedLoad?:CountyBedLoad, operator?: 'mara' | 'kian', variation?: number, exactPaint = false): THREE.Group {
+export function createVehicleMesh(kind: VehicleMeshKind, color?: number, modelId?: string,bedLoad?:CountyBedLoad, operator?: 'mara' | 'kian', variation?: number, exactPaint = false,
+  graffiti?: GraffitiAtlas): THREE.Group {
   const definition = resolveVehicleModel({ kind, modelId });
   if (definition.visual.body === 'helicopter') return createHelicopterMesh(definition, color);
   if (definition.visual.body === 'watercraft') return createWatercraftMesh(definition, color);
@@ -1802,6 +1808,8 @@ export function createVehicleMesh(kind: VehicleMeshKind, color?: number, modelId
   const body = g.getObjectByName('voxel-body') as THREE.Mesh<THREE.BufferGeometry, THREE.MeshStandardMaterial>;
   const fieldVehicle = police && (g.userData.policeAgency === 'military' || g.userData.policeAgency === 'swat');
   body.material.roughness = fieldVehicle ? .76 : finish.roughness; body.material.metalness = fieldVehicle ? .12 : finish.metalness;
+  const graffitiStrength = graffiti && variation !== undefined && !exactPaint
+    ? addRoadGraffiti(body, graffiti, definition.id, variation, w, h, l, deck, extras.has('band')) : undefined;
   const glassMesh = g.getObjectByName('vehicle-glass') as VehicleRig['glass'];
   glassMesh?.material.color.setHex(glassTint);
   if (police && glassMesh) {
@@ -1823,7 +1831,7 @@ export function createVehicleMesh(kind: VehicleMeshKind, color?: number, modelId
   poseWheelDamage(wheelDamage, undefined, 0, 0, 0);
   g.userData.vehicleRig = { wheels, wheelRadii, wheelOrigins, wheelDamage, lensDamage, chassis, suspensionInverse: new THREE.Quaternion(), rider, policeCrew, forkCarriage, headerReel, headerAuger, brake: lampMaterial('brake-light')!, marker: lampMaterial('side-marker'), red: lampMaterial('siren-red'), blue: lampMaterial('siren-blue'),
     headlights, lamps: headlights.map(mesh => ({ mesh, position: mesh.position.clone(), rotation: mesh.rotation.clone() })),
-    glass: glassMesh, glassColor: glassTint, body: body.geometry, original: wheelDamage.original, damageKey: '' } satisfies VehicleRig;
+    glass: glassMesh, glassColor: glassTint, body: body.geometry, original: wheelDamage.original, damageKey: '', graffitiStrength } satisfies VehicleRig;
   return g;
 }
 
