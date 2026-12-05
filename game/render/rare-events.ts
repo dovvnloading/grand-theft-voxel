@@ -637,6 +637,144 @@ function shape(kind:string,accent:number,variant=''):{base:Block[];moving:Block[
       // Gilt's fee board: charcoal face, ivory lettering, a red hem. No ownership implied, it says so.
       for(const x of [-.62,.62])b(x,.9,0,.08,1.8,.08,steel);b(0,1.55,0,1.42,.92,.06,0x2c2f33);
       b(0,1.88,-.035,1.2,.12,.01,paper);for(let i=0;i<4;i++)b(-.05,1.68-i*.11,-.035,1.0,.035,.01,0xd8cdb6);b(0,1.12,-.035,1.42,.04,.01,red);break;
+    case 'drill-board':{
+      // LE11's assembly board: a green running-figure sign, a roster with four tick boxes, the drill lamp on its post,
+      // and whatever card is clipped under it. Variant: lamp|ticks|state.
+      const [lamp,ticksText,state]=variant.split('|'),ticks=Number(ticksText)||0,white=0xf1ece0;
+      for(const x of [-.58,.58]){b(x,1.08,0,.07,2.16,.07,steel);b(x,.03,0,.12,.06,.62,iron);}
+      b(0,1.94,-.01,1.1,.34,.04,0x2e6a37);
+      b(-.4,1.93,-.034,.045,.17,.004,white);b(-.4,2.04,-.034,.06,.06,.004,white);b(-.35,1.96,-.034,.09,.035,.004,white,-.55);
+      b(-.45,1.86,-.034,.09,.035,.004,white,.7);b(-.36,1.86,-.034,.08,.035,.004,white,-.7);
+      for(let i=0;i<2;i++)b(.12,1.99-i*.1,-.034,.62,.04,.004,white);
+      b(0,1.32,-.01,1.1,.72,.03,white);b(0,1.62,-.028,.9,.05,.004,0x2f2c33);
+      for(let i=0;i<4;i++){
+        const y=1.48-i*.14;b(-.12,y,-.028,.6,.025,.004,0x5d6165);b(.38,y,-.028,.09,.09,.004,0x2f2c33);b(.38,y,-.031,.07,.07,.004,white);
+        if(i<ticks){b(.365,y-.012,-.035,.045,.016,.004,red,-.8);b(.398,y+.008,-.035,.085,.016,.004,red,.95);}
+      }
+      b(-.58,2.26,-.02,.2,.18,.16,0x2b2d30);b(-.58,2.26,-.103,.15,.12,.01,lamp==='lit'?0xfff1d6:0x7d8388);
+      if(lamp==='lit')b(-.58,2.26,-.11,.19,.16,.006,0xfff7e8);
+      if(state==='signed'||state==='corrected'){b(0,.86,-.03,.5,.22,.006,paper);b(-.05,.9,-.034,.36,.02,.003,rubber);b(.06,.82,-.034,.24,.03,.003,rubber,.15);}
+      if(state==='corrected'){b(0,.86,-.037,.56,.025,.003,red,.35);b(0,.55,-.03,.6,.28,.006,white);b(0,.65,-.034,.4,.03,.003,red);for(let i=0;i<3;i++)b(0,.59-i*.06,-.034,.46,.015,.003,rubber);}
+      if(state==='clean'){b(0,.8,-.03,.56,.32,.006,0xf7f5ef);b(0,.92,-.034,.46,.06,.003,0x2f2c33);for(let i=0;i<2;i++)b(0,.82-i*.06,-.034,.36,.015,.003,0x5d6165);}
+      if(state==='half')b(.52,1.02,-.045,.03,.16,.03,rubber,.4);
+      break;}
+    case 'tool-case':{
+      // Crew cases and promoter stock. Fronts face local -z; a luggage tag hangs from the handle when tagged.
+      const [what,tag]=variant.split('|');
+      const corners=(w:number,h:number,d:number)=>{for(const x of [-w/2,w/2])for(const z of [-d/2,d/2]){b(x,.03,z,.07,.06,.07,steel);b(x,h-.03,z,.07,.06,.07,steel);}
+        b(0,h*.62,-d/2-.003,w,.025,.012,steel);b(0,h*.62,d/2+.003,w,.025,.012,steel);};
+      let top=0,front=0;
+      if(what==='kit'){
+        // Nev's grey case: red tape where the grip split, a meter rebuilt twice inside.
+        b(0,.19,0,.62,.36,.42,0x6f7377);b(0,.375,0,.6,.015,.4,0x5d6165);corners(.62,.38,.42);
+        for(const x of [-.18,.18])b(x,.24,-.215,.07,.05,.02,steel);
+        b(0,.42,0,.22,.035,.05,rubber);for(const x of [-.12,.12])b(x,.4,0,.03,.05,.05,steel);b(0,.42,0,.08,.045,.06,red);top=.44;front=-.21;
+      }else if(what==='trunk'){
+        b(0,.22,0,.8,.36,.5,0x2b2d30);b(0,.405,0,.82,.03,.52,steel);corners(.8,.42,.5);
+        for(const x of [-.3,.3])b(x,.035,.18,.09,.07,.09,rubber);for(const x of [-.25,.25])b(x,.3,-.255,.12,.04,.02,steel);
+        b(0,.18,-.255,.26,.1,.008,paper);b(0,.18,-.26,.18,.02,.004,rubber);top=.42;front=-.25;
+      }else if(what==='machine'){
+        // Lidia's tall case: a sewing machine under a fabric cover with a stitched seam.
+        b(0,.05,0,.5,.1,.42,0x3a3036);b(0,.47,0,.46,.74,.38,0x5e3d4a);b(0,.85,0,.48,.04,.4,0x4c3140);
+        for(const y of [.12,.82])b(0,y,-.193,.42,.006,.004,0xd8cdb6);b(0,.9,0,.2,.04,.05,rubber);top=.92;front=-.19;
+      }else if(what==='lamp'){
+        // FOLLOW SPOT 2: a long barrel on a yoke, the touring stencil on its flank.
+        b(0,.05,0,.5,.1,.5,0x222428);for(const x of [-.2,.2])b(x,.3,0,.04,.42,.06,0x222428);
+        b(0,.48,0,.3,.3,.86,0x222428);b(0,.48,-.435,.24,.24,.02,0x8b9196);b(0,.48,-.445,.16,.16,.01,0xd9dcd8);
+        b(0,.66,.18,.12,.08,.34,0x2b2d30);b(.152,.48,.05,.004,.1,.46,paper);b(.156,.48,.05,.002,.025,.38,rubber);b(0,.48,.45,.12,.12,.06,iron);top=.7;front=-.15;
+      }else if(what==='house'){
+        b(0,.21,0,.9,.4,.55,0x3c4250);corners(.9,.42,.55);
+        for(let i=0;i<5;i++)b(-.3+i*.15,.28,-.28,.1,.02,.01,0x24282f);b(.26,.14,-.282,.28,.08,.006,paper);b(.26,.14,-.286,.2,.02,.004,rubber);top=.42;front=-.275;
+      }else if(what==='basic'){
+        b(0,.15,0,.6,.28,.32,0x2f2c33);b(0,.3,0,.62,.03,.34,0x3d3a42);b(0,.36,0,.36,.04,.05,rubber);for(const x of [-.2,.2])b(x,.33,0,.03,.06,.05,steel);
+        b(0,.15,-.163,.4,.07,.006,paper);b(0,.15,-.167,.3,.018,.004,rubber);top=.38;front=-.16;
+      }else if(what==='signal'){
+        // A tabletop lamp that reads DRILL in red on a pale face.
+        b(0,.02,0,.3,.04,.16,rubber);b(0,.12,0,.26,.16,.12,0xd9d4c8);b(0,.12,-.062,.22,.1,.006,0xf1ece0);
+        for(const x of [-.08,-.04,0,.04,.08])b(x,.12,-.066,.025,.06,.004,red);b(0,.21,0,.08,.02,.08,rubber);
+      }
+      if(tag==='tag'){b(.07,top-.07,front-.008,.008,.14,.008,red);b(.08,top-.19,front-.012,.12,.075,.006,paper,.22);b(.08,top-.19,front-.016,.08,.012,.003,rubber,.22);}
+      break;}
+    case 'case-rack':
+      // A steel equipment rack against the wall: shelves at .06, .52 and 1.02, lipped, with a label on the end post.
+      for(const x of [-.9,.9])for(const z of [-.26,.26])b(x,.75,z,.05,1.5,.05,steel);
+      for(const y of [.04,.5,1])b(0,y,0,1.84,.04,.56,0x5d6165);for(const y of [.04,.5,1])for(const z of [-.27,.27])b(0,y+.035,z,1.84,.03,.02,steel);
+      b(0,1.47,.27,1.84,.04,.02,steel);for(const x of [-.9,.9])b(x,.75,0,.02,.03,.5,steel);
+      b(-.88,1.25,-.285,.16,.1,.006,paper);b(-.88,1.25,-.289,.11,.02,.004,rubber);break;
+    case 'stage-door':{
+      // An exterior door in the wall with a lit running-figure sign over it; the dock adds a landing and steps.
+      const [which,extra]=variant.split('|'),dock=which==='dock',white=0xf1ece0;
+      const leaf=which==='stage'?0x3a3340:which==='wardrobe'?0x4b4f55:which==='box'?0x5a4a52:0x484c52;
+      const w=dock?1.8:1,base=dock?.62:0;
+      b(0,base+1.09,.02,w+.18,2.18,.06,0x5d6165);b(0,base+1.05,-.02,w,2.1,.05,leaf);
+      if(dock)for(let i=0;i<9;i++)b(0,base+.2+i*.22,-.048,w-.06,.02,.01,0x3d4146);
+      else{b(0,base+1,-.06,w*.8,.05,.04,steel);for(const x of [-w*.42,w*.42])b(x,base+1,-.05,.05,.1,.04,steel);b(w*.38,base+1.35,-.05,.05,.12,.03,steel);}
+      b(0,base+2.45,-.04,.42,.16,.06,0xd9d4c8);b(0,base+2.45,-.074,.36,.11,.006,0x2e6a37);
+      b(-.08,base+2.45,-.079,.035,.08,.004,white);b(-.08,base+2.5,-.079,.04,.03,.004,white);b(-.04,base+2.43,-.079,.06,.02,.004,white,-.6);b(.07,base+2.45,-.079,.1,.025,.004,white);
+      if(which==='stage'){
+        // The stage-door plate, and the wall phone used to call the beat.
+        b(0,2.25,-.05,.6,.08,.01,paper);b(0,2.25,-.056,.44,.02,.004,rubber);
+        b(.92,1.38,-.07,.22,.32,.12,0x2b2d30);b(.92,1.43,-.135,.06,.2,.04,rubber);b(.92,1.52,-.13,.14,.05,.02,0x6f7377);b(.86,1.15,-.13,.012,.3,.012,rubber,.2);
+      }
+      if(which==='box'){b(0,2.25,-.05,.6,.08,.01,paper);b(0,2.25,-.056,.4,.02,.004,red);}
+      if(dock){
+        b(0,base/2,-.45,w+.4,base,.9,0x6b6e70);b(0,.2,-1.05,w*.6,.4,.3,0x6b6e70);b(0,base+.005,-.88,w+.4,.01,.04,0xe8e4d8);
+        for(const x of [-(w/2+.15),w/2+.15]){b(x,base+.5,-.45,.05,1,.05,steel);b(x,base+.98,-.45,.05,.05,.9,steel);}
+      }
+      if(extra==='notice'){b(0,base+1.5,-.05,.36,.48,.006,white);b(0,base+1.68,-.054,.26,.05,.004,red);for(let i=0;i<4;i++)b(0,base+1.56-i*.07,-.054,.26,.018,.003,rubber);}
+      break;}
+    case 'equipment-lane':{
+      const white=0xeeeae0;
+      if(variant==='clean'){
+        // Edgar's crisp white loading bay, LOADING stencilled at the tail end.
+        for(const x of [-1.35,1.35])b(x,.012,0,.1,.008,6.2,white);b(0,.012,3.05,2.8,.008,.1,white);b(0,.012,-3.05,2.8,.008,.1,white);
+        for(let i=0;i<7;i++)b(-.9+i*.3,.013,2.45,.16,.008,.34,white);break;}
+      // His taped lane: red and white tape both sides, cones at the loading end, and the sign that names it.
+      for(const x of [-1.35,1.35])for(let i=0;i<15;i++)b(x,.012,-2.94+i*.42,.07,.006,.4,i%2?white:red);
+      for(let i=0;i<7;i++)b(-1.26+i*.42,.012,3.08,.4,.006,.07,i%2?white:red);
+      for(const x of [-1.35,1.35]){b(x,.06,3.1,.36,.06,.36,rubber);b(x,.3,3.1,.2,.42,.2,0xc77739);b(x,.34,3.1,.22,.07,.22,white);}
+      b(1.62,.42,2.5,.05,.84,.5,iron,.18);b(1.7,.62,2.5,.006,.3,.44,white);b(1.704,.68,2.5,.004,.05,.36,red);for(let i=0;i<2;i++)b(1.704,.58-i*.07,2.5,.004,.02,.3,rubber);
+      break;}
+    case 'route-paint':
+      // A painted walking arrow on the paving: the drill route, kept clear.
+      b(0,.011,.3,.16,.006,.7,0xe8e4d8);for(const [w,z] of [[.56,-.1],[.42,-.2],[.28,-.3],[.14,-.4]] as const)b(0,.011,z,w,.006,.1,0xe8e4d8);break;
+    case 'station':{
+      // LE11 workstations. Variant: which|state|lamp|loan.
+      const [which,raw='',lamp='',loan='']=variant.split('|'),labels=raw.endsWith('-labels'),state=raw.replace('-labels','');
+      if(which==='promoter'){
+        // Edgar's stand: a tall touring case on castors with a KEST TOURING header, and a clamp for his lamp.
+        b(0,.06,0,.66,.06,.46,rubber);for(const x of [-.26,.26])for(const z of [-.16,.16])b(x,.04,z,.08,.08,.08,steel);
+        b(0,.6,0,.62,1,.42,0x222428);b(0,1.12,0,.64,.04,.44,steel);b(0,.95,-.215,.56,.14,.006,0x2f2c33);b(0,.95,-.219,.44,.04,.004,paper);
+        for(const x of [-.31,.31])for(const y of [.12,1.08])b(x,y,-.21,.06,.06,.02,steel);
+        if(state==='lamp'){b(0,1.18,0,.12,.08,.12,iron);for(const x of [-.18,.18])b(x,1.36,0,.04,.34,.06,0x222428);b(0,1.5,0,.28,.28,.8,0x222428);b(0,1.5,-.405,.22,.22,.02,0x8b9196);b(.142,1.5,.05,.004,.1,.42,paper);}
+        else b(0,1.18,0,.18,.08,.12,iron);
+        break;}
+      if(which==='electrics'){
+        // Nev's bench: pegboard tools, or the painted outlines where they hung; a bench lamp that can be switched on.
+        table(1.6,.6,.9);b(0,.35,0,1.5,.04,.5,wood);b(0,1.48,.31,1.6,1,.04,0xb59f84);
+        for(let r=0;r<5;r++)for(let k=0;k<9;k++)b(-.72+k*.18,1.1+r*.18,.288,.015,.015,.004,0x8b765f);
+        const slots:[number,number,number,number,number][]=[[-.6,1.58,.06,.34,red],[-.45,1.58,.05,.3,0x2b2d30],[-.27,1.64,.2,.08,steel],[-.05,1.53,.08,.42,0x6f7377],[.16,1.66,.06,.26,red],[.35,1.56,.24,.16,0x3d4146],[.58,1.6,.05,.32,steel]];
+        const kept=state==='full'?slots.length:state==='reduced'?3:0;
+        slots.forEach(([x,y,w,h,color],i)=>{
+          if(i<kept){b(x,y,.28,w,h,.02,color);return;}
+          b(x,y+h/2,.287,w,.012,.004,0xf1ece0);b(x,y-h/2,.287,w,.012,.004,0xf1ece0);b(x-w/2,y,.287,.012,h,.004,0xf1ece0);b(x+w/2,y,.287,.012,h,.004,0xf1ece0);});
+        if(labels){b(-.45,2.03,.285,.36,.07,.004,paper);b(-.45,2.03,.281,.26,.018,.003,rubber);b(.38,2.03,.285,.5,.07,.004,0x2f2c33);b(.38,2.03,.281,.4,.018,.003,paper);}
+        if(state==='basic'||loan==='loan'){b(.18,1.11,0,.6,.28,.32,0x2f2c33);b(.18,1.27,0,.36,.04,.05,rubber);b(.18,1.11,-.163,.4,.07,.006,paper);b(.18,1.11,-.167,.3,.018,.004,rubber);}
+        b(.66,.99,.12,.14,.03,.14,0x2b2d30);b(.66,1.18,.14,.025,.36,.025,0x2b2d30,.25);b(.6,1.38,.04,.025,.3,.025,0x2b2d30,-.9);b(.5,1.42,-.04,.16,.1,.16,0x2b2d30);
+        if(lamp==='lit'){b(.5,1.365,-.04,.1,.01,.1,0xfff1d6);b(.42,.968,-.1,.46,.004,.36,0xf3ead8);}
+        break;}
+      // Lidia's wardrobe station: a sewing table, a garment rail behind, and her machine, a borrowed one, or nothing.
+      table(1.2,.6,.78);
+      for(const x of [-.6,.6])b(x,.9,.45,.04,1.8,.04,steel);b(0,1.78,.45,1.24,.03,.03,steel);
+      [0x4a3f5c,0x6a5a7a,0x55524a,0x7a5a6a,0x3d4a3f].forEach((color,i)=>{const x=-.44+i*.22;b(x,1.74,.45,.02,.06,.02,steel);b(x,1.38,.45,.18,.66,.12,color);});
+      b(-.44,.885,-.12,.08,.08,.08,red);b(-.32,.85,-.1,.1,.02,.1,0xe8e4d8);
+      if(state==='machine'||state==='borrowed'){
+        const body=state==='machine'?0x2b2d30:0xb8bcbf;
+        b(.05,.865,0,.5,.04,.24,body);b(.24,1.045,0,.1,.32,.14,body);b(.02,1.15,0,.46,.1,.14,body);b(-.18,1.0,0,.08,.18,.1,body);b(-.18,.89,0,.012,.05,.012,steel);
+        if(state==='machine'){b(.02,1.15,-.072,.4,.012,.004,0xd8cdb6);b(0,1.06,.24,.5,.4,.04,0x5e3d4a,.1);b(0,1.08,.218,.22,.035,.004,0x3f7a4a,.1);}
+        else{b(.02,1.15,-.072,.24,.035,.004,0x2f2c33);b(.02,1.15,-.075,.18,.01,.003,paper);}
+      }
+      break;}
     default:table(1.35,.85,.75);b(0,.88,0,.91,.12,.56,paper);b(0,1.01,.1,.32,.18,.23,accent);
   }
   return {base,moving,motion,pivot};
