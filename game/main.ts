@@ -2,6 +2,7 @@ import { sign } from './ui-art';
 import { buskerPulse } from './busker';
 import { streetActivity } from './core/crowd';
 import { hearsAt, streetLineOfSight } from './core/street-senses';
+import { incidentTake } from './incident-voice-takes';
 import { palaceLines } from './core/palace-witness';
 import { SIREN_DIALOGUE } from './siren-test';
 import { drivingFridayLift, fridayPhone } from './friday-list';
@@ -1961,8 +1962,11 @@ function handleEvent(event: GameEvent): void {
     if (event.key === 'incident_started' || event.key === 'incident_resolved') saveCheckpoint();
     const at = { x: event.x ?? state.player.x, z: event.z ?? state.player.z };
     if (event.key === 'incident_bark') {
-      if (event.text && !ui.dialogueBusy && !state.recoveryTimer && Math.hypot(at.x - state.player.x, at.z - state.player.z) < 32)
-        ui.queueDialogue([{ speaker: event.speaker ?? 'ON THE STREET', text: event.text }]);
+      if (event.text && !ui.dialogueBusy && !state.recoveryTimer && Math.hypot(at.x - state.player.x, at.z - state.player.z) < 32) {
+        const line = { speaker: event.speaker ?? 'ON THE STREET', text: event.text }, take = incidentTake(event.text, event.ref);
+        if (take) ui.queueRecordedDialogue('incident-' + take.key, take.file, [{ ...line, start: 0, end: take.seconds }], at);
+        else ui.queueDialogue([line]);
+      }
       return;
     }
     if (event.key === 'incident_started') audio.play('alert', 0, at, { strength: .4 });

@@ -61,7 +61,41 @@ export const INCIDENT_BARKS = {
     'The register, the stock… oh, God.', 'Get back! Get back from the door!'],
   thanks: ['Thank you. Really.', 'You didn’t have to stop. Thank you.', 'I owe you one.'],
   witnessed: ['Hey! What are you doing?', 'Put that back!', 'I saw that. I’m calling it in.'],
+  lift: ['Really? Thank you. Lead the way.'],
 } as const;
+
+/** One recorded take per bark, in the voice of the person it is written for. Keys name the files in public/audio/incidents.
+ * Shared lines (thanks, witness) were each recorded once; anyone else who says one is captioned only. */
+export const INCIDENT_TAKES: readonly { key: string; role: IncidentCastRole; text: string }[] = [
+  { key: 'driver-phone', role: 'owner', text: 'You were on your phone, I saw you.' },
+  { key: 'driver-bumper', role: 'owner', text: 'Look at my bumper. Look at it!' },
+  { key: 'driver-insurance', role: 'owner', text: 'I want your insurance. Now.' },
+  { key: 'driver-walk-away', role: 'owner', text: 'Don’t walk away from me.' },
+  { key: 'driver-witness', role: 'owner', text: 'Hey! What are you doing?' },
+  { key: 'other-nowhere', role: 'other-driver', text: 'You came out of nowhere!' },
+  { key: 'other-stopped', role: 'other-driver', text: 'You stopped dead in the road!' },
+  { key: 'other-calmed-road', role: 'other-driver', text: 'Fine. Fine. Let’s just get out of the road.' },
+  { key: 'other-calmed-move', role: 'other-driver', text: 'All right. I’ll move it. Happy?' },
+  { key: 'passenger-neck', role: 'patient', text: 'My neck. I can’t turn my head.' },
+  { key: 'passenger-fine', role: 'patient', text: 'I’m fine. I think I’m fine.' },
+  { key: 'passenger-coming', role: 'patient', text: 'Is somebody coming?' },
+  { key: 'passenger-thanks', role: 'patient', text: 'Thank you. Really.' },
+  { key: 'stranded-come-on', role: 'stranded', text: 'Come on, come on…' },
+  { key: 'stranded-engines', role: 'stranded', text: 'Anybody know anything about engines?' },
+  { key: 'stranded-forty', role: 'stranded', text: 'They said forty minutes. Forty!' },
+  { key: 'stranded-died', role: 'stranded', text: 'It just died. Right here.' },
+  { key: 'stranded-please', role: 'stranded', text: 'Please, somebody stop.' },
+  { key: 'stranded-lift', role: 'stranded', text: 'Really? Thank you. Lead the way.' },
+  { key: 'stranded-thanks', role: 'stranded', text: 'You didn’t have to stop. Thank you.' },
+  { key: 'stranded-witness', role: 'stranded', text: 'I saw that. I’m calling it in.' },
+  { key: 'shopkeeper-everything', role: 'shopkeeper', text: 'Everything I own is in there!' },
+  { key: 'shopkeeper-everyone-out', role: 'shopkeeper', text: 'Is everyone out? Is everyone out?' },
+  { key: 'shopkeeper-call', role: 'shopkeeper', text: 'Somebody call the fire department!' },
+  { key: 'shopkeeper-register', role: 'shopkeeper', text: 'The register, the stock… oh, God.' },
+  { key: 'shopkeeper-get-back', role: 'shopkeeper', text: 'Get back! Get back from the door!' },
+  { key: 'shopkeeper-thanks', role: 'shopkeeper', text: 'I owe you one.' },
+  { key: 'shopkeeper-witness', role: 'shopkeeper', text: 'Put that back!' },
+];
 
 export const DEED_LABELS: Record<WorldIncidentDeed, string> = {
   'first-aid': 'First aid', comfort: 'Stayed with the injured', lane: 'Cleared the lane', recovery: 'Recovered the car',

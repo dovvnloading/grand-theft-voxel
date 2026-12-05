@@ -217,3 +217,15 @@ Mara, Kian, the Crown guard, Silas and Jason return with the voice IDs above. Si
 - **Dual control, refused.** The counter slam is recorded heavy contact foley, placed between "Then look away." and the code with the banking hall's reflections.
 - **Turn boundaries.** These were placed from each take's pauses and pitch and from the audio tags in its recorded text, without preview playback.
 - **Rebuilding.** The 17 originals are in `artifacts/audio/raw/elevenlabs/vo-late-drop/`. Rebuild with `scripts/master-late-drop-voices.py SOURCE public/audio/late-drop --ffmpeg FFMPEG`.
+
+## City incidents · doc 53
+
+These are the 28 bark lines for collisions, breakdowns and shop fires. Each was recorded on 2026-12-05 in Chrome with Eleven v4 single-voice Text to Speech, English, 50% stability and 75% similarity, with Auto-tag on every line. Claude chose all five voices from library voices that no other part of the game uses. The owner has not reviewed them. [Lines and playback](53-the-city-has-problems.md#11-recorded-barks)
+
+| Character | Performer | Stable voice ID | Lines |
+| --- | --- | --- | ---: |
+| Driver | Wyman – Conversational, Relaxed, Podcast | `OF8aycveTXJGiYWzf5IN` | 5 |
+| Other driver | Katie – Authentic and versatile | `T720RsqorTx4ZZWohrNN` | 4 |
+| Injured passenger | Ryan – Product Reviewer | `4e32WqNVWRquDa1OcRYZ` | 4 |
+| Stranded driver | Lena – Engaging and Relatable Mom | `roYauZ4bOLAKvVZTPLre` | 8 |
+| Shopkeeper | Frank Sullivan – Warm & Authentic | `bRlp5mUWs01wX4H4oW4X` | 7 |
