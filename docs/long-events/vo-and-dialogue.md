@@ -1,6 +1,6 @@
 # Long events: dialogue and future VO preparation
 
-**Status:** writing and production brief. LE01 is recorded and plays in game; LE02–LE07 are being recorded; LE08–LE15 are unrecorded. See [Recording status](#recording-status).
+**Status:** writing and production brief. LE01–LE07 are recorded and play in game; LE08–LE15 are unrecorded. See [Recording status](#recording-status).
 
 **Scope:** LE01–LE15, exactly three playable chapters each, targeting 30–45 minutes of active play per story.
 
@@ -77,17 +77,22 @@ Record coherent exchanges together and short reactions separately. Later manifes
 
 | Event | Recorded cues | Mastered audio | Status |
 | --- | --- | --- | --- |
-| LE01 — The Funeral Tax | 49 of 49 | 5 min 33 s in 49 files | In game |
-| LE02–LE07 | in progress | — | Recording in order |
-| LE08–LE15 | 0 | — | Not recorded; see budget below |
+| LE01 — The Funeral Tax | 49 of 49 | 49 files | In game |
+| LE02 — The Man Who Sold the Pier | 110 of 110 | 110 files | In game |
+| LE03 — Everything on the Pavement | 63 of 63 | 63 files | In game |
+| LE04 — The Light We Owe | 60 of 60 | 60 files | In game |
+| LE05 — The Car That Couldn't Fail | 78 of 78 | 78 files | In game |
+| LE06 — Right of Way | 79 of 79 | 79 files | In game |
+| LE07 — The People's Property | 51 of 51 | 51 files | In game |
+| LE08–LE15 | 0 of 633 | — | Not recorded; see budget below |
 
 **Method.** Eleven v4 in Dialogue mode. LE01 and the first half of LE02 were recorded one cue per generation. From the second half of LE02 on, each generation performs a run of consecutive cues from one chapter (at most 14 turns and about 900 script characters) as one conversation, and the mastering script cuts it into cue files at the pauses between cues. Auto-tag was pressed for every cue. The recorder then compared the letters of each line with the script and kept the tags only when the words were unchanged; after two failed attempts it generated the cue from the untagged script (three LE01 cues). The recorder re-checks each turn's text and voice ID in the editor before generating, against the [cast](../23-character-voice-cast.md#long-events--le01le15). Both variations of every generation are kept in `artifacts/audio/raw/elevenlabs/vo-long-events/` (gitignored), with the tagged text in `takes.json`.
 
 **Mastering.** [`master-long-events.py`](../../scripts/master-long-events.py) keeps the first variation unless it fails the pacing or dead-air check and the second passes. It trims each take, normalizes it to −17 LUFS integrated, limits true peak to −1 dBTP measured on the decoded Opus file, and writes 48 kHz mono Opus at 64 kbps to `public/audio/long-events/`. Turn boundaries come from the pauses between speakers and are written to [`voice-manifest.ts`](../../game/long-events/voice-manifest.ts). Captions then follow playback time.
 
-**Checks.** For every mastered event: decoded loudness and true peak; turn counts and contiguity against the spoken lines in the script; pitch and timbre consistency per speaker across the event. LE01 measures −17.0 to −17.3 LUFS with peaks at or below −1.17 dBTP. One shouted LE01 line, `le01.shared.pursuit`, reads as ambiguous on timbre; both variations agree, so it stays.
+**Checks.** For every mastered event: decoded loudness and true peak; turn counts and contiguity against the spoken lines in the script; pitch and timbre consistency per speaker across the event. LE01 measures −17.0 to −17.3 LUFS with peaks at or below −1.17 dBTP. One shouted LE01 line, `le01.shared.pursuit`, reads as ambiguous on timbre; both variations agree, so it stays. LE02–LE07 were checked for loudness, true peak and turn counts. Five conversation takes first came back without tags; three were re-recorded with tags (`le02.shared`, `le04.v3`, `le04.end`) and the originals are kept in the archive marked `supersededBy`. `le03.v2.grp01` (out of credits) and `le06.v3.grp03` (auto-tag failed four times) remain untagged. The tagged text for four LE03 takes was lost when the recorder tab was discarded; their audio is kept and `takes.json` notes it.
 
-**Budget.** ElevenLabs bills each character sent, audio tags included; auto-tag adds about 37% on these scripts. LE01 used about 5,700 credits. LE08–LE15 need about 73,800 credits, which the account will not hold once LE02–LE07 are done.
+**Budget.** ElevenLabs bills each character sent, audio tags included; auto-tag adds about 37% on these scripts. LE01–LE07 used the account's balance; it held 299 credits afterwards. LE08–LE15 need about 73,800 credits.
 
 ## LE01 — The Funeral Tax
 

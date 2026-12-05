@@ -279,7 +279,8 @@ def main():
     events = None
     if '--events' in sys.argv:
         events = set(sys.argv[sys.argv.index('--events') + 1].split(','))
-    selected = [t for t in load_takes(cues_path) if not events or t['event'] in events]
+    # A take re-recorded later names its replacement; only the replacement is mastered.
+    selected = [t for t in load_takes(cues_path) if (not events or t['event'] in events) and not t.get('supersededBy')]
     entries = read_manifest()
     report = []
     for take in selected:
