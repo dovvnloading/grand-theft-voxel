@@ -53,6 +53,12 @@ interface WeaponCoverClipper {
   clipMuzzle(socket: THREE.Vector3, originX: number, originZ: number, originY: number, clearance: number): THREE.Vector3;
   forwardClearance(origin: THREE.Vector3, dx: number, dz: number, range: number): number;
 }
+/** Uploads only the first `count` instances of a per-instance attribute (#126). */
+function upload(attr: THREE.BufferAttribute | null | undefined, count: number): void {
+  if (!attr || count <= 0) return;
+  attr.clearUpdateRanges(); attr.addUpdateRange(0, count * attr.itemSize); attr.needsUpdate = true;
+}
+
 function batch(geo: THREE.BufferGeometry, material: THREE.Material, max: number): THREE.InstancedMesh {
   const mesh = new THREE.InstancedMesh(geo, material, max);
   mesh.name = 'weapon-fx';
@@ -760,7 +766,6 @@ export class WeaponEffects {
       mesh.setColorAt(index, color.setHex(p.color).multiplyScalar(p.smoke || p.solid ? 0.98 : 0.37 + 1.9 * fade));
     }
     this.chips.count = Math.min(chips, this.chips.instanceMatrix.count);
-    this.smoke.geometry.getAttribute('density').needsUpdate = true;
     this.smoke.count = Math.min(smoke, this.smoke.instanceMatrix.count);
     this.sparks.count = Math.min(spark, this.sparks.instanceMatrix.count);
     this.beams = this.beams.filter((b) => (b.age += dt) < b.life);
@@ -789,7 +794,7 @@ export class WeaponEffects {
       burn.setXYZW(i, t, p.seed, p.intensity, p.cold ? 1 : 0);
     });
     this.fire.count = this.pockets.length;
-    burn.needsUpdate = true;
+    upload(burn as THREE.BufferAttribute, this.fire.count);
     this.stains = this.stains.filter((s) => (s.age += dt) < s.life);
     this.stains.forEach((s, i) => {
       const growth = s.blood ? 0.71 + 0.29 * Math.min(1, s.age / 3) : 1;
@@ -801,7 +806,6 @@ export class WeaponEffects {
       this.marks.setColorAt(i, color.setHex(s.blood ? 0x521e1c : 0x221e1a));
       this.marks.geometry.getAttribute('density').setX(i, Math.min(1, (s.life - s.age) / 6) * 0.96);
     });
-    this.marks.geometry.getAttribute('density').needsUpdate = true;
     this.marks.count = this.stains.length;
     this.glows = this.glows.filter((g) => (g.age += dt) < g.life);
     this.glows.forEach((g, i) => {
@@ -827,12 +831,14 @@ export class WeaponEffects {
       this.flareShape.setXYZW(i, f.shape, reducedMotion ? .35 : age, f.seed, fade * strength);
     });
     this.flareMesh.count = this.flares.length;
-    this.flareShape.needsUpdate = true;
+    upload(this.flareShape, this.flareMesh.count);
+    upload(this.smoke.geometry.getAttribute('density') as THREE.BufferAttribute, this.smoke.count);
+    upload(this.marks.geometry.getAttribute('density') as THREE.BufferAttribute, this.marks.count);
     for (const m of [this.smoke, this.sparks, this.streaks, this.marks, this.fire, this.chips, this.pools, this.flareMesh]) {
       m.visible = m.count > 0;
       if (m.visible) {
-        m.instanceMatrix.needsUpdate = true;
-        m.instanceColor!.needsUpdate = true;
+        upload(m.instanceMatrix, m.count);
+        upload(m.instanceColor, m.count);
       }
     }
   }

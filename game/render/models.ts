@@ -53,6 +53,8 @@ interface VehicleRig {
   /** Intact window colour, including any per-car tint. */
   glassColor: number;
   damageKey: string;
+  /** Geometry-only part of the damage key; heat and grime alone never reshape the body. */
+  shapeKey?: string;
   graffitiStrength?: { value: number };
   original?: { positions: Float32Array; colors: Float32Array };
   red?: THREE.MeshStandardMaterial;
@@ -95,11 +97,17 @@ function poseDamage(rig: VehicleRig, state: VehiclePoseState, length: number, wi
   const leftDamage = quantize(damage.left), rightDamage = quantize(damage.right);
   const heat = quantize(state.damage?.heat ?? 0);
   const grime = quantize(state.damage?.grime ?? 0);
-  const key = `${frontDamage}/${rearDamage}/${leftDamage}/${rightDamage}/${heat}/${grime}/${wreck}/${burned}`;
+  const shape = `${frontDamage}/${rearDamage}/${leftDamage}/${rightDamage}/${wreck}/${burned}`;
+  const key = `${shape}/${heat}/${grime}`;
   if (rig.damageKey === key) return;
   rig.damageKey = key;
   if (rig.graffitiStrength) rig.graffitiStrength.value = burned ? .04 : wreck ? .26
     : .79 * (1 - heat * .40 - grime * .28 - Math.max(leftDamage, rightDamage, rearDamage) * .24);
+  // A pristine, never-deformed rig already has its original geometry and colour:
+  // no snapshot copies, vertex pass or normals. Originals are captured lazily below.
+  if (!rig.original && shape === '0/0/0/0/false/false' && !heat && !grime) { rig.shapeKey = shape; return; }
+  const reshape = rig.shapeKey !== shape;
+  rig.shapeKey = shape;
   const positions = rig.body.getAttribute('position'), colors = rig.body.getAttribute('color');
   const joints = rig.body.getAttribute('skinIndex');
   const surfaces = rig.body.getAttribute('vehicleSurface');
@@ -117,11 +125,13 @@ function poseDamage(rig: VehicleRig, state: VehiclePoseState, length: number, wi
     const dent = Math.max(front, rear, side);
     const hood = front * upper * Math.max(0, 1 - Math.abs(y - .95) / .8);
     const roof = THREE.MathUtils.smoothstep(y / height, .68, 1) * (burned ? .43 : wreck ? .18 : 0);
-    if (fixed) positions.setXYZ(i,
-      x * (1 - side * .23) + (front - rear) * .075 * Math.sign(x),
-      Math.max(.08, y - roof * height - side * upper * .14 + hood * (.22 + crease * .14) - rear * upper * .10),
-      z + front * Math.min(.68, length * .14) - rear * Math.min(.55, length * .12));
-    else if (!surfaces || surfaces.getX(i) === VEHICLE_SURFACE.body) positions.setXYZ(i, x, y, z);
+    if (reshape) {
+      if (fixed) positions.setXYZ(i,
+        x * (1 - side * .23) + (front - rear) * .075 * Math.sign(x),
+        Math.max(.08, y - roof * height - side * upper * .14 + hood * (.22 + crease * .14) - rear * upper * .10),
+        z + front * Math.min(.68, length * .14) - rear * Math.min(.55, length * .12));
+      else if (!surfaces || surfaces.getX(i) === VEHICLE_SURFACE.body) positions.setXYZ(i, x, y, z);
+    }
     // Scraped bare metal and dark creases remain readable without painting an intact car black.
     const scrapeLines = Math.max(0, Math.sin(y * 57 + z * .7)) ** 12;
     const scuff = fixed ? dent * Math.max(THREE.MathUtils.smoothstep(Math.sin(x * 17 + z * 12 + y * 5), .1, .8) * .54,
@@ -135,7 +145,10 @@ function poseDamage(rig: VehicleRig, state: VehiclePoseState, length: number, wi
       ((original.colors[j + 1] * (1 - scuff) + .19 * scuff) * (1 - roadFilm) + .105 * roadFilm) * shade,
       ((original.colors[j + 2] * (1 - scuff) + .20 * scuff) * (1 - roadFilm) + .075 * roadFilm) * shade);
   }
-  positions.needsUpdate = true; colors.needsUpdate = true; rig.body.computeVertexNormals();
+  colors.needsUpdate = true;
+  // Heat and grime only recolour; glass, lamps, positions and normals follow shape changes.
+  if (!reshape) return;
+  positions.needsUpdate = true; rig.body.computeVertexNormals();
   if (rig.glass) {
     const glassPositions = rig.glass.geometry.getAttribute('position');
     rig.glassOriginal ??= new Float32Array(glassPositions.array);

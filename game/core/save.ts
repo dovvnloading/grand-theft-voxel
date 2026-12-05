@@ -830,7 +830,7 @@ function readStreet(value: unknown, seed: number): StreetHistory {
   h.nextScene = number(src.nextScene,'Street clock',0,1e8+300);
   const lives = Object.entries(object(src.lives,'Residents'));
   const people = Object.entries(object(src.people,'Personal memories'));
-  if (lives.length > 3300 || people.length > 3450) fail('Too many people in street history.');
+  if (lives.length > 4000 || people.length > 4150) fail('Too many people in street history.');
   for (const [id,life] of lives) {
     if (!/^(?:civilian-\d{1,5}|resident-\d{1,5}|county-[a-z][a-z-]{0,38})$/.test(id)) fail('Unknown resident identity.');
     h.lives[id] = number(life,'Resident generation',1,1e7,true);

@@ -5,13 +5,14 @@ import { crimePlayerBusy } from './city-crime';
 import { clearFootSegment } from './foot-navigation';
 import { createVehicleDamage, repairVehicleDamage } from './vehicle-damage';
 import type { GameState, Objective, Vec2, VehicleState, WorldDefinition } from './types';
+import { CASH_LIMIT } from './cash';
 
 export const BUSINESS_REPEAT_LIMIT = 1000;
 export const BUSINESS_INCOME_PERIOD = 300;
 export const BUSINESS_CUSTOMER_ID = 'business-customer';
 /** Legacy saves used one customer identity for the entire city. */
 export const isBusinessCustomerId = (id: string): boolean => /^business-customer(?:-\d+-\d+)?$/.test(id);
-const MAX_CASH = 10_000_000;
+const MAX_CASH = CASH_LIMIT;
 const gap = (a: Vec2, b: Vec2): number => Math.hypot(a.x - b.x, a.z - b.z);
 const carFor = (s: GameState): VehicleState | undefined => s.vehicles.find(car => car.id === s.player.vehicleId);
 const position = (s: GameState): Vec2 => carFor(s) ?? s.player;

@@ -7,6 +7,7 @@ import { ARMORED_RESPONDER_PREFIX, ARMORED_TRUCK_PREFIX, type ArmoredBag, type A
 import { createActor, walkTo } from './actors';
 import { applyPlayerDamage } from './combat';
 import type { DamageSource, GameEvent, GameInput, GameState, Objective, Vec2, VehicleState, WorldDefinition } from './types';
+import { CASH_LIMIT } from './cash';
 
 /* Crown Armored cash-in-transit robbery. A truck runs curbside collections near the player.
  * Hitting it sends the crew running; once it is stopped they seal themselves in and the
@@ -25,7 +26,7 @@ export interface ArmoredHooks {
   hidden(p: Vec2): boolean;
 }
 
-const TRUCK_LENGTH = 6.25, TRUCK_WIDTH = 2.5, CASH_LIMIT = 10_000_000;
+const TRUCK_LENGTH = 6.25, TRUCK_WIDTH = 2.5;
 const distance = (a: Vec2, b: Vec2) => Math.hypot(a.x - b.x, a.z - b.z);
 const money = (n: number) => '$' + Math.round(n).toLocaleString('en-US');
 const isEquipment = (id: string): id is EquipmentId => (WEAPON_IDS as readonly string[]).includes(id);

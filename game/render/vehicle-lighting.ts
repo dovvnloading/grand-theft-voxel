@@ -44,17 +44,18 @@ export function headlightClearance(origin: Vec2, dx: number, dz: number, world: 
     // Most county buildings are nowhere near these short rays. Avoid slab work for them.
     if (Math.abs(obstacle.x - origin.x) > range + obstacle.width / 2
       || Math.abs(obstacle.z - origin.z) > range + obstacle.depth / 2) continue;
+    // Two inline slab tests; no per-obstacle arrays on this per-lamp, per-frame path.
     let near = 0, far = nearest;
-    for (const [position, direction, center, extent] of [
-      [origin.x, dx, obstacle.x, obstacle.width / 2],
-      [origin.z, dz, obstacle.z, obstacle.depth / 2],
-    ]) {
-      if (Math.abs(direction) < .000001) {
-        if (Math.abs(position - center) > extent) { near = Infinity; break; }
-      } else {
-        const a = (center - extent - position) / direction, b = (center + extent - position) / direction;
-        near = Math.max(near, Math.min(a, b)); far = Math.min(far, Math.max(a, b));
-      }
+    const hx = obstacle.width / 2, hz = obstacle.depth / 2;
+    if (Math.abs(dx) < .000001) { if (Math.abs(origin.x - obstacle.x) > hx) continue; }
+    else {
+      const a = (obstacle.x - hx - origin.x) / dx, b = (obstacle.x + hx - origin.x) / dx;
+      near = Math.max(near, Math.min(a, b)); far = Math.min(far, Math.max(a, b));
+    }
+    if (Math.abs(dz) < .000001) { if (Math.abs(origin.z - obstacle.z) > hz) continue; }
+    else {
+      const a = (obstacle.z - hz - origin.z) / dz, b = (obstacle.z + hz - origin.z) / dz;
+      near = Math.max(near, Math.min(a, b)); far = Math.min(far, Math.max(a, b));
     }
     if (near <= far && far >= 0) nearest = Math.min(nearest, Math.max(.2, near + .12));
   }
