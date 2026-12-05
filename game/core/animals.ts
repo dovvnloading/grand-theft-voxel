@@ -3,6 +3,8 @@ import { ANIMAL_HABITATS, type AnimalHabitat } from './animal-habitats';
 import { worldCollisionIndex, type WorldCollisionIndex } from '../navigation';
 import { deepWater } from '../county-land';
 import { countyOpen, countySurface } from '../bellwether';
+import { storyBusy } from '../people-like-us';
+import { farmWorking } from './bellwether';
 import { worldClock } from '../world-clock';
 import { resolveVehicleModel, vehicleSpec } from '../vehicle-catalog';
 import type { Collider, DamageSource, GameInput, GameState, Vec2, VehicleState, WorldDefinition } from './types';
@@ -43,7 +45,9 @@ const distance=(a:Vec2,b:Vec2)=>Math.hypot(a.x-b.x,a.z-b.z);
 const angle=(a:number)=>Math.atan2(Math.sin(a),Math.cos(a));
 function hash(text:string,seed:number){let n=(seed^2166136261)>>>0;for(let i=0;i<text.length;i++){n^=text.charCodeAt(i);n=Math.imul(n,16777619);}return n>>>0;}
 function random(a:{rng:number}){a.rng=(Math.imul(a.rng,1664525)+1013904223)>>>0;return a.rng/4294967296;}
-function mode(a:AnimalState,next:AnimalMode){if(a.mode!==next){a.mode=next;a.stateTime=0;}if(next!=='walk'&&next!=='flee'&&next!=='fly'&&next!=='swim'&&next!=='threaten'&&next!=='attack')a.speed=0;}
+function mode(a:AnimalState,next:AnimalMode){if(a.mode!==next){a.mode=next;a.stateTime=0;}
+  // The warning clock belongs to an aggressive approach only; any calm mode ends it.
+  if(next!=='alert'&&next!=='threaten'&&next!=='windup'&&next!=='attack'&&next!=='recover')a.warningTime=0;if(next!=='walk'&&next!=='flee'&&next!=='fly'&&next!=='swim'&&next!=='threaten'&&next!=='attack')a.speed=0;}
 export function createAnimalState(seed:number):AnimalWorldState {
   return {seed:seed>>>0,actors:[],revision:0,records:{},spawned:{},nextSpawnAt:0,nextDangerAt:0,threatGroup:null,threatUntil:0,lastNoiseEvent:0,noiseX:0,noiseZ:0,noiseUntil:0,noiseRadius:35,hornHeld:false};
 }
@@ -254,7 +258,24 @@ function senseNoise(s:GameState,input?:GameInput){
   if(input?.horn&&!state.hornHeld)signalAnimalNoise(s,s.player,45);
   state.hornHeld=!!input?.horn;
 }
-function safeForThreat(s:GameState){return !s.player.vehicleId&&s.player.health>0&&s.recoveryTimer<=0&&!s.venue&&!s.safehouse.inside&&!s.county.ride&&!s.rare.active&&!s.night.active&&!s.city.active;}
+/** Wildlife threat policy (docs/animal-ecosystem.md). Animals keep their ambience,
+ * flight and alerts everywhere, but an exterior attack is only begun while the
+ * player is free on foot. Authored activities whose objectives pin the player to
+ * a place or an NPC are protected: rare, night and city contracts, business
+ * shifts, yard dispatch jobs, street races, story jobs and farm work. No
+ * authored activity relies on wildlife aggression, so none is exempted. */
+export function wildlifeThreatAllowed(s:GameState):boolean{
+  return !s.player.vehicleId&&s.player.health>0&&s.recoveryTimer<=0&&!s.venue&&!s.safehouse.inside&&!s.county.ride
+    &&!s.rare.active&&!s.night.active&&!s.city.active&&!s.businesses?.active&&!s.sideJob.active&&!s.racing?.active
+    &&!storyBusy(s)&&!farmWorking(s);
+}
+/** The HUD's view of an animal's hostility: an aggressive warning, a threat, or a strike to dodge. */
+export function animalWarningPhase(a:AnimalState):'warning'|'threat'|'strike'|null{
+  if(a.health<=0)return null;
+  if(a.mode==='windup'||a.mode==='attack')return 'strike';
+  if(a.mode==='threaten')return 'threat';
+  return a.mode==='alert'&&a.warningTime>0?'warning':null;
+}
 const avoidedPredators:Partial<Record<AnimalSpeciesId,readonly AnimalSpeciesId[]>>={
   mouse:['cat','fox','owl','hawk'],rat:['cat','fox'],rabbit:['fox','dog','coyote','wolf'],
   deer:['wolf','dog'],duck:['dog','fox','coyote'],goose:['dog','wolf'],chicken:['fox','dog','coyote'],
@@ -282,7 +303,9 @@ export function stepAnimals(s:GameState,dt:number,w:WorldDefinition,input?:GameI
   if(!outside){for(const a of state.actors)if(a.mode==='windup'||a.mode==='attack'){mode(a,'recover');a.cooldown=2;a.attackHit=true;}return attacks;}
   activate(s,w,index);senseNoise(s,input);
   const near=state.actors.filter(a=>Math.abs(a.x-s.player.x)<ACTIVE_DISTANCE&&Math.abs(a.z-s.player.z)<ACTIVE_DISTANCE);
-  const night=worldClock(s.time).night,threatAllowed=safeForThreat(s);
+  const night=worldClock(s.time).night,threatAllowed=wildlifeThreatAllowed(s);
+  // Entering a protected activity cancels a pending strike, exactly as going indoors does.
+  if(!threatAllowed)for(const a of near)if(a.mode==='windup'||a.mode==='attack'){mode(a,'recover');a.cooldown=2;a.attackHit=true;}
   const stunned=new Set(s.combat.statuses.filter(st=>st.kind==='stun'&&st.remaining>0).map(st=>st.targetId));
   let attackTokens=near.filter(a=>a.health>0&&(a.mode==='windup'||a.mode==='attack')).length;
   if(s.time>state.threatUntil)state.threatGroup=null;
