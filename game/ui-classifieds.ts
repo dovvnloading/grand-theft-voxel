@@ -70,7 +70,7 @@ export class ClassifiedsView {
   private offerFor = '';
   private asking = new Map<string, number>();
   private confirmTrade = '';
-  private receiptState?: Receipt & { at: string };
+  private receiptState?: Receipt & { at: string; sold?: boolean };
   private signature = '';
   private darkroom?: RegisterDarkroom;
   private photosPending = false;
@@ -149,7 +149,7 @@ export class ClassifiedsView {
   receipt(result: ClassifiedsResult, command: ClassifiedsAction, state: GameState, persisted: boolean): void {
     const at = 'id' in command ? command.id : 'carId' in command ? command.carId : '';
     const saved = result.ok && !persisted && ['buy', 'offer', 'advertise', 'accept', 'trade', 'report'].includes(command.kind) ? ' Saving is pending.' : '';
-    this.receiptState = { ok: result.ok, message: result.message + saved, line: result.line, at };
+    this.receiptState = { ok: result.ok, message: result.message + saved, line: result.line, at, sold: result.ok && (command.kind === 'accept' || command.kind === 'trade') };
     if (result.ok && command.kind === 'offer' && state.classifieds.listings.find(entry => entry.id === command.id)?.status === 'open') this.offerFor = '';
     if (result.ok && (command.kind === 'accept' || command.kind === 'trade')) this.selectedCar = '';
     text(this.refs['register-announcement'], `${result.line ? result.line + ' ' : ''}${result.message}`);
@@ -186,7 +186,7 @@ export class ClassifiedsView {
     this.refs['classifieds-screen'].dataset.visit = String(this.current === 'market' && presence.atCar);
     this.photosPending = false;
     if (this.current === 'market') { this.refs['register-page'].innerHTML = this.marketPage(state, listings); this.refs['register-desk'].innerHTML = this.marketDesk(state, listing, presence.atCar); }
-    else if (this.current === 'garage') { this.refs['register-page'].innerHTML = this.garagePage(state); this.refs['register-desk'].innerHTML = this.garageDesk(state); }
+    else if (this.current === 'garage') { this.refs['register-page'].innerHTML = this.garagePage(state); this.refs['register-desk'].innerHTML = this.soldReceipt() + this.garageDesk(state); }
     else { this.refs['register-page'].innerHTML = this.bookPage(state); this.refs['register-desk'].innerHTML = this.bookDesk(state); }
     if (this.photosPending && !this.photoFrame) this.photoFrame = window.requestAnimationFrame(() => {
       this.photoFrame = 0; if (this.state && !this.refs['classifieds-screen'].hidden) { this.signature = ''; this.render(this.state); }
@@ -377,6 +377,11 @@ export class ClassifiedsView {
         <div><dt>Fair prices paid to people in need</dt><dd>${l.helped}</dd></div><div><dt>Crooked sellers reported</dt><dd>${l.reported}</dd></div>
       </dl></section>
     </div>`;
+  }
+  /** A sale or trade takes the car off the desk, so its receipt stands above whatever the desk shows next. */
+  private soldReceipt(): string {
+    const receipt = this.receiptState;
+    return receipt?.sold ? `<div class="register-receipt" data-ok="true"><p>${escape(receipt.message)}</p></div>` : '';
   }
   private garageDesk(state: GameState): string {
     const record = state.workshop.cars.find(car => car.id === this.selectedCar);

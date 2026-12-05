@@ -203,7 +203,11 @@ function stepAds(s: GameState, h: ClassifiedsHooks): void {
       ?? (car.workshop?.appearanceSeed === undefined ? null : factoryPackage(streetTrim(car.workshop.appearanceSeed, model)));
     const wanted = !!c.wanted && c.wanted.modelId === model.id && (c.wanted.pkg === null || c.wanted.pkg === pkg);
     const offer = buyerOffer(value, ad.asking, wanted, !!pkg, roll);
-    if (!offer) { bump(c); continue; }
+    if (!offer) {
+      // A caller who balks at the price still rings, so an over-priced ad tells the seller why it is quiet.
+      bump(c); h.emit('classifieds_notice', { ref: ad.carId, text: `A caller asked after your ${model.name}, then rang off at ${money(ad.asking)}.` });
+      continue;
+    }
     ad.offers.push({ id: ++c.offerSerial, ...offer, expires: s.time + 640 });
     if (ad.offers.length > CLASSIFIED_LIMITS.offers) ad.offers.shift();
     bump(c);
@@ -662,7 +666,7 @@ export function classifiedsCommand(s: GameState, action: ClassifiedsAction, h: C
     if (c.ads.length >= CLASSIFIED_LIMITS.ads) return fail(`You can run ${CLASSIFIED_LIMITS.ads} ads at once.`);
     if (!Number.isSafeInteger(action.asking) || action.asking < 25 || action.asking > CLASSIFIED_LIMITS.price || action.asking % 25) return fail('Set an asking price in $25 steps.');
     if (s.player.cash < CLASSIFIED_FEES.ad) return fail(`An ad costs ${money(CLASSIFIED_FEES.ad)}.`);
-    s.player.cash -= CLASSIFIED_FEES.ad;
+    s.player.cash -= CLASSIFIED_FEES.ad; c.ledger.spent += CLASSIFIED_FEES.ad;
     c.ads.push({ carId: record.id, asking: action.asking, edition: c.edition, expires: c.edition + CLASSIFIED_FEES.adRuns, offers: [], nextOffer: s.time + 75, calls: 0 });
     bump(c); h.capture();
     return { ok: true, message: `Your ad for the ${model.name} at ${money(action.asking)} runs in the next two editions. ${money(CLASSIFIED_FEES.ad)} paid. Buyers will ring.`, cost: CLASSIFIED_FEES.ad };
@@ -675,9 +679,9 @@ export function classifiedsCommand(s: GameState, action: ClassifiedsAction, h: C
     return { ok: true, message: `Sold to ${offer.buyer} for ${money(offer.amount)}.${paid !== undefined ? ` You paid ${money(paid)}: ${offer.amount >= paid ? 'a profit of ' + money(offer.amount - paid) : 'a loss of ' + money(paid - offer.amount)}.` : ''}`, cost: -offer.amount };
   }
   if (action.kind === 'trade') {
-    const amount = dealerOffer(ownedValuation(s, record).value);
+    const amount = dealerOffer(ownedValuation(s, record).value), paid = c.provenance.find(entry => entry.carId === record.id)?.paid;
     sellRecord(s, record, amount); c.ledger.traded++; bump(c); h.capture();
-    return { ok: true, message: `Tess Bell takes the ${model.name} in trade for ${money(amount)}, cash.`, cost: -amount };
+    return { ok: true, message: `Tess Bell takes the ${model.name} in trade for ${money(amount)}, cash.${paid !== undefined ? ` You paid ${money(paid)}: ${amount >= paid ? 'a profit of ' + money(amount - paid) : 'a loss of ' + money(paid - amount)}.` : ''}`, cost: -amount };
   }
   return fail('Unknown classifieds action.');
 }
