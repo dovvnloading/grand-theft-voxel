@@ -63,6 +63,11 @@ function safePose(h:Hooks,id:string,model:string,p:Vec2,heading:number):Vec2|und
     if(h.fits(id,model,q,heading))return q;
   }
 }
+/** Spawn a mandatory county vehicle at its authored pose or the nearest safe alternate. */
+export function placeCountyVehicle(s:GameState,h:Hooks,id:string,model:string,p:Vec2,heading:number):VehicleState|undefined {
+  const existing=carBy(s,id); if(existing)return existing;
+  const at=safePose(h,id,model,p,heading); return at?h.spawn(id,model,at,heading):undefined;
+}
 const recoveryNotice=new WeakMap<GameState,number>(), coachBlocked=new WeakMap<GameState,number>();
 function park(p:Vec2,car:VehicleState,heading:number) {
   Object.assign(car,p,{heading,previous:{...p,heading},speed:0,vx:0,vz:0,driver:null,steering:0});
