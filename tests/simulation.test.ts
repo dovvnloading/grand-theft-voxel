@@ -304,6 +304,8 @@ test('post-prologue hard witnessed impacts trigger tier one, then tier two withi
     const parked = structuredClone(s.vehicles[1]);
     Object.assign(parked, { id: `parked-extra-${s.vehicles.length}`, role: 'parked', driver: null, x: -400 + s.vehicles.length * 8, z: -400 }); s.vehicles.push(parked);
   }
+  // The capacity check runs when the scheduled backup is eligible to arrive.
+  s.time = Math.max(s.time, s.wanted.nextDispatchAt ?? s.time);
   stepGame(s, EMPTY_INPUT, FIXED_STEP, world);
   assert.equal(s.vehicles.filter(car => car.role === 'police' && car.health > 0).length, 2);
   assert.ok(s.vehicles.length <= vehiclePopulationLimit(WORLD));
