@@ -4273,9 +4273,11 @@ function stepGameFrame(s: GameState, input: GameInput, dt: number, w: WorldDefin
     },
     firearmTrace: (weapon, from, to) => { if (isCatalogFirearm(weapon)) firearmTrace(from, to); },
   });
+  // Only a catalog draw that took effect, or slot 0, puts the street weapon away. A refused
+  // slot (unowned or stowed) leaves the drawn street weapon and its reload as they were.
   const selected = input.weaponSlot === undefined ? undefined : WEAPON_ORDER[input.weaponSlot];
-  const carriedSlot = selected && (selected === 'unarmed' || !s.safehouse.stowed.includes(selected));
-  if (s.arsenal.equipped !== 'unarmed' && (carriedSlot || s.combat.equipped !== catalogBefore)) equipWeapon(s, 'unarmed');
+  const catalogTookOver = s.combat.equipped !== catalogBefore || selected !== undefined && s.combat.equipped === selected;
+  if (s.arsenal.equipped !== 'unarmed' && catalogTookOver) equipWeapon(s, 'unarmed');
   const controlled = activeVehicle(s), collisionIndex = worldCollisionIndex(physical);
   const liftSpeed=drivingFridayLift(s)&&controlled?controlled.speed:0;
   const clearVehiclePoses = new Set<VehicleState>();

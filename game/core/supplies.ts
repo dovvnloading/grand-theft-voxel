@@ -1,7 +1,7 @@
 import { AMMO, ammoQuantity, WEAPONS } from '../arsenal';
 import { offerName, siteOffer, supplyAmmo, SUPPLY_SITES, type SupplySite } from '../supplies';
 import { clearFootSegment } from './foot-navigation';
-import { commitInventory } from './weapons';
+import { commitInventory, equipWeapon } from './weapons';
 import type { GameState, WorldDefinition } from './types';
 
 type PickupNotice = (text: string, isWeapon: boolean) => void;
@@ -23,7 +23,8 @@ function collect(s: GameState, site: SupplySite, notify: PickupNotice): void {
     const first = !a.owned.length;
     a.owned.push(site.weapon);
     a.loaded[site.weapon] = site.issue;
-    if (first) a.equipped = site.weapon;
+    // The first find is drawn at once, through the same path that holsters a catalog weapon.
+    if (first) equipWeapon(s, site.weapon);
     if (site.kind === 'locker') a.restockAt[site.id] = s.time + site.refill.interval;
     commitInventory(s);
     notify(`${WEAPONS[site.weapon].name} · ${site.issue} loaded. ${first ? 'Equipped.' : 'Added to your locker.'}`, true);
