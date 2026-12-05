@@ -50,6 +50,7 @@ import { rateOnFootKian } from './retaliation-rate';
 import { RacingUI } from './ui-racing';
 import { RampageUI } from './ui-rampage';
 import { ContainmentUI } from './ui-containment';
+import { PoliceIdentificationUI } from './ui-police-identification';
 import { EmergencyResponseUI } from './ui-emergency-response';
 import { TrafficLawUI } from './ui-traffic-law';
 import { IndustrialUI } from './ui-industrial';
@@ -123,6 +124,7 @@ export class GameUI {
   private racing: RacingUI;
   private rampage: RampageUI;
   private containment: ContainmentUI;
+  private policeIdentification: PoliceIdentificationUI;
   private emergency: EmergencyResponseUI;
   private trafficLaw: TrafficLawUI;
   private industrial: IndustrialUI;
@@ -170,6 +172,7 @@ export class GameUI {
     this.racing = new RacingUI(root, () => this.onAction('race-leave'));
     this.rampage = new RampageUI(root, () => this.onAction('rampage-leave'));
     this.containment = new ContainmentUI(root);
+    this.policeIdentification = new PoliceIdentificationUI(root);
     this.emergency = new EmergencyResponseUI(root);
     this.trafficLaw = new TrafficLawUI(root);
     this.industrial = new IndustrialUI(root);
@@ -632,6 +635,7 @@ export class GameUI {
     this.industrial.update(state, this.screen, this.settings.bindings, gamepad, this.refs['arsenal-menu'].hidden);
     this.rail.update(state, this.screen, gamepad ? 'Y' : keyLabel(this.settings.bindings.interact), this.refs['arsenal-menu'].hidden);
     this.containment.update(state, this.screen === 'game' && this.refs['arsenal-menu'].hidden);
+    this.policeIdentification.update(state, this.screen === 'game' && this.refs['arsenal-menu'].hidden);
     this.emergency.update(state, this.screen === 'game' && this.refs['arsenal-menu'].hidden);
     this.trafficLaw.update(state, this.screen === 'game' && this.refs['arsenal-menu'].hidden,
       gamepad ? 'Y' : keyLabel(this.settings.bindings.interact), gamepad ? 'X' : keyLabel(this.settings.bindings.command));
@@ -1173,5 +1177,5 @@ export class GameUI {
       li.append(document.createTextNode(entry.text), status); return li;
     }));
   }
-  dispose(): void { this.locker.dispose(); this.weaponStore.dispose(); this.clothing.dispose(); this.workshop.dispose(); this.restaurants.dispose(); this.rare.dispose(); this.racing.dispose(); this.rampage.dispose(); this.containment.dispose(); this.emergency.dispose(); this.trafficLaw.dispose(); this.industrial.dispose(); this.rail.dispose(); this.businesses.dispose(); this.abort.abort(); }
+  dispose(): void { this.locker.dispose(); this.weaponStore.dispose(); this.clothing.dispose(); this.workshop.dispose(); this.restaurants.dispose(); this.rare.dispose(); this.racing.dispose(); this.rampage.dispose(); this.containment.dispose(); this.policeIdentification.dispose(); this.emergency.dispose(); this.trafficLaw.dispose(); this.industrial.dispose(); this.rail.dispose(); this.businesses.dispose(); this.abort.abort(); }
 }

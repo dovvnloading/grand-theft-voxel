@@ -181,7 +181,9 @@ function passingAim(s: GameState, car: VehicleState, w: WorldDefinition, memory:
   beginSirenYield(s, car, w, memory, sample);
   // An opposing car in this lane is not an ordinary queue. Make room early,
   // before braking removes the steering room, then wait for a clear merge.
-  if (!memory.pass && !heldByControl && opposing && hazard?.reason === 'vehicle' && s.time >= memory.yieldAfter
+  // A distant stop approach must not lock both cars together. The control's
+  // speed limit still constrains this maneuver before the actual stop line.
+  if (!memory.pass && opposing && hazard?.reason === 'vehicle' && s.time >= memory.yieldAfter
     && countyCruiseSpeed(car.id) === undefined
     && Math.abs(trafficAngle(heading, car.heading)) < .3 && !atJunction(car, heading, w, 20)) {
     memory.yieldAfter = s.time + .45;

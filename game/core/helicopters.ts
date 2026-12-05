@@ -4,6 +4,7 @@ import { resolveVehicleModel, vehicleDefinition } from '../vehicle-catalog';
 import { rectangleContact } from './vehicle-footprint';
 import { worldCollisionIndex } from '../navigation';
 import { stepVehicleWear, vehicleDamageHandling } from './vehicle-damage';
+import { policeIdentifies } from './police-identification';
 import type { Collider, GameEvent, GameInput, GameState, HelicopterState, Vec2, VehicleState, ViewBounds, WorldDefinition } from './types';
 
 export const FLIGHT_CEILING = 112;
@@ -251,7 +252,10 @@ export function resolveHelicopterWorld(car: VehicleState, world: WorldDefinition
 }
 
 function airInput(state: GameState, car: VehicleState, dt: number, world: WorldDefinition): GameInput {
-  const h = ensureHelicopter(car), suspect = targetPosition(state), seen = helicopterCanSee(state, car, world);
+  const h = ensureHelicopter(car), suspect = targetPosition(state);
+  // Raw aerial visibility is also used by fresh crime witnesses. Following a
+  // vehicle additionally requires the current dispatch identification.
+  const seen = policeIdentifies(state, car.id) && helicopterCanSee(state, car, world);
   const retreat = h.retiring || state.wanted.phase === 'clear' || state.wanted.phase === 'cooldown';
   h.retiring = retreat;
   h.orbit += dt * .19;
@@ -259,8 +263,8 @@ function airInput(state: GameState, car: VehicleState, dt: number, world: WorldD
   // Depart toward the far side of the map so a player beside an edge cannot
   // pin retired units at a fixed exit and consume the next pursuit's budget.
   const target = retreat ? {
-    x: suspect.x < (world.bounds.minX + world.bounds.maxX) / 2 ? world.bounds.maxX - 12 : world.bounds.minX + 12,
-    z: suspect.z < (world.bounds.minZ + world.bounds.maxZ) / 2 ? world.bounds.maxZ - 12 : world.bounds.minZ + 12,
+    x: known.x < (world.bounds.minX + world.bounds.maxX) / 2 ? world.bounds.maxX - 12 : world.bounds.minX + 12,
+    z: known.z < (world.bounds.minZ + world.bounds.maxZ) / 2 ? world.bounds.maxZ - 12 : world.bounds.minZ + 12,
   }
     : { x: known.x + Math.sin(h.orbit) * 39, z: known.z + Math.cos(h.orbit) * 39 };
   const range = distance(car, target), desiredHeading = Math.atan2(target.x - car.x, car.z - target.z);
@@ -328,7 +332,8 @@ function traceAirShot(state: GameState, shooter: VehicleState, from: Vec2, fromY
 
 /** Police bursts are aimed at a remembered position, with a visible acquisition delay. */
 function fireAirSupport(state: GameState, car: VehicleState, dt: number, world: WorldDefinition, hooks: HelicopterHooks): void {
-  const h = ensureHelicopter(car), seen = helicopterCanSee(state, car, world), target = targetPosition(state);
+  const h = ensureHelicopter(car), target = targetPosition(state);
+  const seen = policeIdentifies(state, car.id) && helicopterCanSee(state, car, world);
   h.sightTimer = seen ? Math.min(5, h.sightTimer + dt) : 0;
   h.fireTimer = Math.max(0, h.fireTimer - dt); h.burstTimer = Math.max(0, h.burstTimer - dt);
   if (!seen || h.retiring || state.wanted.phase !== 'pursuit' || state.wanted.tier < 3 || !state.wanted.firedOnPeople

@@ -70,6 +70,9 @@ import { NAVIGATION_CLEARANCE, clearRouteSegment, clearIndexedRouteSegment, find
 import { seekWitness, DISPATCH_SECONDS, type Incident } from './street-report';
 import { streetLineOfSight } from './street-senses';
 import { patrolDestination, recordPatrolSighting } from './patrol-search';
+import { createPoliceIdentification, policeIdentifies, recordObservedTransfer, recordSuspectEvidence,
+  snapshotSuspect, stepPoliceIdentification } from './police-identification';
+import type { PoliceSightObservation, SuspectObservation } from '../police-identification';
 import { deployFootOfficer, ensurePoliceCrew, firedOnPeople, isCatalogFirearm, isStreetFirearm, officerCanSee, patrolCanSee, patrolExitForPursuit, stepFootOfficer, subduePlayer, updatePoliceCrews } from './police-pursuit';
 import { createTrafficLaw, performTrafficAction, stepTrafficLaw, trafficInteractionPrompt, trafficLawEnabled, trafficLawState, trafficOfficerDoor,
   type TrafficLawHooks, type TrafficStopAction } from './traffic-law';
@@ -1825,7 +1828,9 @@ function dispatchIncident(s: GameState, incident: Incident, civilian: boolean) {
   const report = incident.at;
   const observedAt = Math.min(s.time, incident.observedAt ?? s.time);
   if (s.wanted.phase === 'clear') {
-    beginPursuit(s, incident.tier, report);
+    beginPursuit(s, incident.tier, report, 'observed');
+    if (incident.suspect && cityCanStart(s) && !s.city.active)
+      s.wanted.identity = createPoliceIdentification(incident.suspect, civilian ? 'witness' : 'crime');
     s.wanted.reportedAt = observedAt;
     if (civilian) {
       s.wanted.dispatchIn = Math.max(DISPATCH_SECONDS, s.wanted.dispatchIn ?? 0);
@@ -1841,7 +1846,8 @@ function dispatchIncident(s: GameState, incident: Incident, civilian: boolean) {
     emit(s,'pursuit','disturbance_reported',{text:text+' reported. A patrol is responding.',x:report.x,z:report.z});
   } else {
     const wanted = s.wanted;
-    const fresh = observedAt > Math.max(wanted.sightedAt ?? -Infinity, wanted.reportedAt ?? -Infinity);
+    const fresh = observedAt > Math.max(wanted.sightedAt ?? -Infinity, wanted.reportedAt ?? -Infinity,
+      wanted.identity?.lastConfirmed.observedAt ?? -Infinity);
     // A caller reports where the suspect WAS. It cannot replace newer visual
     // evidence or turn a hidden suspect into a confirmed live target.
     if (civilian) {
@@ -1871,6 +1877,7 @@ function dispatchIncident(s: GameState, incident: Incident, civilian: boolean) {
       emit(s, 'pursuit', 'pursuit_escalated', { text: 'Backup requested. Additional units are being assigned.', value: wanted.tier });
     }
   }
+  if (incident.suspect) recordSuspectEvidence(s, incident.suspect, civilian ? 'witness' : 'crime');
   if (incident.armed) s.wanted.firedOnPeople=true;
 }
 function requestStreetReport(s: GameState, incident: Incident, w: WorldDefinition, radius: number) {
@@ -2458,13 +2465,16 @@ function spawnPursuit(s: GameState, w: WorldDefinition, active: number, viewBoun
   // of materializing a responder in view or claiming that a missing unit exists.
   s.wanted.spawned = active + added >= desired;
 }
-function beginPursuit(s: GameState, tier = 1, reportedAt = activePosition(s)) {
+function beginPursuit(s: GameState, tier = 1, reportedAt = activePosition(s), mode: 'scripted' | 'observed' = 'scripted') {
   tier = Math.max(1, Math.min(5, Math.floor(tier)));
   const response = responseProfile(tier);
   if (s.wanted.phase !== 'clear') {
     // A fresh offence can strengthen an existing response, never reset its
     // dispatch clock or erase the threat and evidence already known to police.
     const wanted = s.wanted;
+    // An authored chase can take ownership of an existing systemic alert.
+    // It must retain its staged vehicle and mission-specific escape conditions.
+    if (mode === 'scripted') wanted.identity = undefined;
     if (tier > wanted.tier) {
       wanted.tier = tier; wanted.spawned = false;
       if (wanted.phase !== 'alert')
@@ -2484,14 +2494,60 @@ function beginPursuit(s: GameState, tier = 1, reportedAt = activePosition(s)) {
   for (const car of s.vehicles) if (car.driver === 'police')
     car.siren = !!car.flight || !!car.marine || policeAgencyMayRespond(policeUnitProfile(car.modelId).agency, tier);
 }
+/** Physical observations stay separate from recognition so new crimes remain observable. */
+function policeSightObservations(s: GameState, w: WorldDefinition): PoliceSightObservation[] {
+  const target = activePosition(s), observations: PoliceSightObservation[] = [];
+  const tier = Math.max(1, s.wanted.tier); // Civil traffic stops also have active observers.
+  for (const car of s.vehicles) {
+    if (car.driver !== 'police' || car.health <= 0) continue;
+    const kind = isHelicopter(car) ? 'air' : isWatercraft(car) ? 'marine' : 'ground';
+    if (kind === 'ground' && (car.policeCrew?.detached ||
+      !policeAgencyMayRespond(policeUnitProfile(car.modelId).agency, tier))) continue;
+    observations.push({ id: car.id, kind, x: car.x, z: car.z,
+      visible: kind === 'air' ? helicopterCanSee(s, car, w) : kind === 'marine'
+        ? marineCanSee(s, car, w) : patrolCanSee(s, car, target, w) });
+  }
+  for (const officer of s.peds) {
+    if (!officer.pursuit?.carId || officer.pursuit.action === 'return' ||
+      !policeAgencyMayRespond(officer.pursuit.agency ?? 'city', tier)) continue;
+    observations.push({ id: officer.id, kind: 'foot', x: officer.x, z: officer.z,
+      visible: officerCanSee(s, officer, target, w) });
+  }
+  return observations;
+}
+interface TransferEvidence { before: SuspectObservation; visible: boolean }
+function observeTransfer(s: GameState, w: WorldDefinition): TransferEvidence | undefined {
+  if ((!s.wanted.identity || s.wanted.phase === 'clear') && !s.trafficLaw?.stop) return;
+  return { before: snapshotSuspect(s), visible: policeSightObservations(s, rateCollisionWorld(s, playableWorld(s, w)))
+    .some(observer => observer.visible) };
+}
+function finishObservedTransfer(s: GameState, w: WorldDefinition, transfer: TransferEvidence | undefined): void {
+  if (!transfer) return;
+  // A view of the roof after entry is not a sighting of the hidden driver.
+  // Seeing the exposed person after an exit does connect them to the old car.
+  const observed = transfer.visible || !s.player.vehicleId &&
+    policeSightObservations(s, rateCollisionWorld(s, playableWorld(s, w))).some(observer => observer.visible);
+  const stop = s.trafficLaw?.stop;
+  if (observed && stop && s.wanted.phase === 'clear') {
+    stop.suspect = snapshotSuspect(s);
+    stop.lastSeen = copyPoint(stop.suspect.at); stop.lastSeenAt = stop.suspect.observedAt;
+  }
+  // Seeing an exposed driver leave also identifies the previously unconfirmed car.
+  if (observed) recordSuspectEvidence(s, transfer.before, 'transfer');
+  recordObservedTransfer(s, observed, (key, extra) => emit(s, 'pursuit', key, extra));
+}
 function trafficLawHooks(s: GameState, w: WorldDefinition): TrafficLawHooks {
   return {
     emit: (type, key, extra) => emit(s, type, key, extra),
-    escalate(tier, reportedAt, visible) {
-      beginPursuit(s, tier, reportedAt);
+    escalate(tier, reportedAt, visible, evidence) {
+      beginPursuit(s, tier, reportedAt, 'observed');
+      const first = evidence?.original ?? evidence?.latest;
+      if (first) s.wanted.identity = createPoliceIdentification(first, 'police');
+      if (evidence?.latest) recordSuspectEvidence(s, evidence.latest, 'police');
       s.wanted.dispatchIn = 0; s.wanted.dispatchTotal = 0;
       s.wanted.phase = visible ? 'pursuit' : 'search';
-      s.wanted.lastKnown = copyPoint(reportedAt); s.wanted.reportedAt = s.time;
+      s.wanted.lastKnown = copyPoint(reportedAt);
+      s.wanted.reportedAt = Math.min(s.time, evidence?.latest?.observedAt ?? first?.observedAt ?? s.time);
       s.wanted.searchDuration = responseProfile(tier).searchDuration;
       s.wanted.timer = visible ? 0 : s.wanted.searchDuration;
       s.wanted.sightTimer = visible ? 1 : 0;
@@ -2520,6 +2576,8 @@ function updatePursuit(s: GameState, dt: number, w: WorldDefinition, stopped: bo
   const wanted = s.wanted;
   observePoliceDispatch(s);
   const p = activePosition(s);
+  if (s.recoveryTimer <= 0 && s.player.health > 0 && wanted.identity)
+    stepPoliceIdentification(s, dt, policeSightObservations(s, w), (key, extra) => emit(s, 'pursuit', key, extra));
   wanted.captureTimer = 0; wanted.arrestingOfficerId = undefined;
   const officers = s.peds.filter(actor => !!actor.pursuit?.carId);
   const farFromScene = (actor: Vec2) => distance(actor, p) > 115 && (!viewBounds || outsideView(actor, viewBounds));
@@ -2542,22 +2600,24 @@ function updatePursuit(s: GameState, dt: number, w: WorldDefinition, stopped: bo
     !car.policeCrew?.detached &&
     policeAgencyMayRespond(policeUnitProfile(car.modelId).agency, wanted.tier);
   let police = s.vehicles.filter(activeGroundPatrol);
-  const aerialSight = s.vehicles.some(car => isHelicopter(car) && helicopterCanSee(s, car, w));
+  const aerialSight = s.vehicles.some(car => isHelicopter(car) && policeIdentifies(s, car.id) && helicopterCanSee(s, car, w));
   const marineUnits = s.vehicles.filter(car => isWatercraft(car) && car.driver === 'police' && car.health > 0 && !car.marine?.retiring);
-  const marineSight = marineUnits.some(car => marineCanSee(s, car, w));
+  const marineSight = marineUnits.some(car => policeIdentifies(s, car.id) && marineCanSee(s, car, w));
   const footUnits = s.peds.filter(actor => !!actor.pursuit?.carId && actor.health > 0 && actor.mode !== 'downed' &&
     actor.pursuit.action !== 'return' && policeAgencyMayRespond(actor.pursuit.agency ?? 'city', wanted.tier));
   const marineBudget = wanted.tier <= 2 ? marineUnits.filter(car => distance(car, wanted.lastKnown) < 180).length : 0;
   let units = groundPoliceAssignments(s).length + marineBudget;
   // A dispatched officer and their empty car count as one unit, including on a return to the car.
-  if ((wanted.phase === 'alert' || wanted.phase === 'pursuit') && !isWatercraft(playerCar) && !s.player.swimming) {
+  const knownWaterSuspect = policeIdentifies(s) ? isWatercraft(playerCar) || !!s.player.swimming
+    : !!marineWaterAt(wanted.lastKnown);
+  if ((wanted.phase === 'alert' || wanted.phase === 'pursuit') && !knownWaterSuspect) {
     spawnPursuit(s, w, units, viewBounds);
     police = s.vehicles.filter(activeGroundPatrol);
     units = groundPoliceAssignments(s).length + marineBudget;
   }
-  const marineResponse = marineSight || (isWatercraft(playerCar) || !!s.player.swimming) && marineUnits.length > 0;
-  const witnesses = police.filter(car => patrolCanSee(s, car, p, w));
-  const footWitnesses = !isAirborne(playerCar) ? footUnits.filter(officer => officerCanSee(s, officer, p, w)) : [];
+  const marineResponse = marineSight || knownWaterSuspect && marineUnits.length > 0;
+  const witnesses = police.filter(car => policeIdentifies(s, car.id) && patrolCanSee(s, car, p, w));
+  const footWitnesses = !isAirborne(playerCar) ? footUnits.filter(officer => policeIdentifies(s, officer.id) && officerCanSee(s, officer, p, w)) : [];
   const visible = aerialSight || marineSight || witnesses.length > 0 || footWitnesses.length > 0;
   const nearOfficer = witnesses.some(car => distance(car, p) < 8) || footWitnesses.some(officer => distance(officer, p) < 6);
   wanted.sightTimer = visible ? Math.min(1, (wanted.sightTimer ?? 0) + dt) : 0;
@@ -2638,6 +2698,7 @@ function exitVehicle(s: GameState, w: WorldDefinition, quiet = false, arrestExit
     if (car.speed > 3) { if (!quiet) emit(s, 'vehicle', 'marine_slow_exit', { text: 'Slow below 6 knots before leaving the helm.' }); return false; }
     const exit = watercraftExitPosition(s, car);
     if (!exit) { if (!quiet) emit(s, 'vehicle', 'marine_exit_blocked', { text: 'The side is blocked. Move the hull clear before disembarking.' }); return false; }
+    const transfer = observeTransfer(s, w);
     Object.assign(s.player, exit.position, { heading: car.heading, vehicleId: null, swimming: exit.swimming, swimStamina: 1 });
     if (exit.swimming) { s.arsenal.equipped = 'unarmed'; s.combat.equipped = 'unarmed'; }
     car.driver = null; car.role = 'parked'; car.siren = false;
@@ -2647,6 +2708,7 @@ function exitVehicle(s: GameState, w: WorldDefinition, quiet = false, arrestExit
     emit(s, 'vehicle', 'exit_vehicle', { ref: car.id, x: car.x, z: car.z });
     emit(s, 'vehicle', exit.swimming ? 'marine_swim' : 'marine_ashore', { ref: car.id,
       text: exit.swimming ? 'W/A/S/D swim · Shift fast stroke · E boards a slow vessel or climbs a dock ladder.' : 'Vessel secured. Your boat remains at this berth.' });
+    finishObservedTransfer(s, w, transfer);
     return true;
   }
   if (isHelicopter(car) && (helicopterAltitude(car) > .15 || !ensureHelicopter(car).grounded || Math.abs(car.flight!.verticalSpeed) > .2)) {
@@ -2663,6 +2725,7 @@ function exitVehicle(s: GameState, w: WorldDefinition, quiet = false, arrestExit
   const safe = candidates.find(p => !blocked(p, 0.65, physical) && clearFootSegment(car, p, physical, .1)
     && s.vehicles.every(other => isAirborne(other) || !pointVehicleContact(p, .65, other)));
   if (!safe) { if (!quiet) emit(s, 'vehicle', 'exit_blocked', { text: 'The door is blocked. Move into open space.' }); return false; }
+  const transfer = observeTransfer(s, w);
   s.player.vehicleId = null; s.player.x = safe.x; s.player.z = safe.z; s.player.heading = car.heading; car.driver = null;
   if (!arrestExit && !companionExitVehicle(s, car, w, (type, key, extra) => emit(s, type, key, extra))) {
     s.recoveryTimer = 1.4; s.recoveryReason = 'worker_trapped';
@@ -2673,12 +2736,14 @@ function exitVehicle(s: GameState, w: WorldDefinition, quiet = false, arrestExit
   if(!isHelicopter(car) && s.highWater && (s.highWater.beat==='witness'||s.highWater.beat==='file') && car.health>0)s.highWater.presentCar=snapshotVehicle(car,1);
   if (car.role === 'traffic') car.role = 'parked';
   emit(s, 'vehicle', 'exit_vehicle', { ref: car.id, x: car.x, z: car.z });
+  finishObservedTransfer(s, w, transfer);
   return true;
 }
 function enterVehicle(s: GameState, car: VehicleState, w: WorldDefinition) {
   if (isWatercraft(car)) {
     const companionReason = marineCompanionReason(s);
     if (companionReason) { emit(s, 'companion', 'marine_companion_wait', { text: companionReason }); return; }
+    const transfer = observeTransfer(s, w);
     const previous = activeVehicle(s), skipper = car.driver, police = car.role === 'police' || car.modelId === 'vesper-police-boat';
     const marine = ensureWatercraft(car), hijacked = skipper === 'traffic' || skipper === 'police';
     if (previous && previous !== car) { previous.driver = null; previous.role = 'parked'; previous.siren = false; }
@@ -2694,12 +2759,17 @@ function enterVehicle(s: GameState, car: VehicleState, w: WorldDefinition) {
     s.foot.dodgeTimer = 0; s.foot.sneaking = false;
     emit(s, 'vehicle', 'enter_vehicle', { text: car.name, ref: skipper ? 'engine-running' : undefined });
     emit(s, 'vehicle', 'marine_boarded', { ref: car.id, text: `${hijacked ? 'Helm taken. ' : ''}W/S throttle & reverse · A/D helm · Space water brake · E leave or board alongside.` });
+    finishObservedTransfer(s, w, transfer);
     if (temporary && firstClaim) emit(s, 'vehicle', 'marine_temporary_use', { ref: car.id,
       text: `Temporary use · Your ${MARINE_RETAINED_LIMIT} retained vessels are safe. This boat is saved while you use it and reclaimed after you leave it behind.` });
     if (hijacked || police && firstClaim) {
       const tier = Math.max(police ? 2 : 1, s.wanted.tier);
-      if (s.wanted.phase === 'clear' || tier > s.wanted.tier) beginPursuit(s, tier);
+      const systemic = s.wanted.phase === 'clear' && cityCanStart(s) && !s.city.active;
+      if (s.wanted.phase === 'clear' || tier > s.wanted.tier) beginPursuit(s, tier, activePosition(s), 'observed');
       else { s.wanted.lastKnown = copyPoint(car); s.wanted.lostTimer = 0; }
+      const evidence = snapshotSuspect(s);
+      if (systemic) s.wanted.identity = createPoliceIdentification(evidence, 'crime');
+      recordSuspectEvidence(s, evidence, 'crime');
       for (const vessel of s.vehicles) if (vessel.marine && vessel !== car && vessel.driver === 'traffic' && distance(vessel, car) < 60) vessel.marine.panicTimer = 12;
       emit(s, 'pursuit', 'marine_theft', { text: police ? 'Police launch stolen. Marine patrol is intercepting.' : 'Skipper reports a hijacking. Harbor patrol is responding.' });
     }
@@ -2716,6 +2786,7 @@ function enterVehicle(s: GameState, car: VehicleState, w: WorldDefinition) {
   const reportTheft = helicopter && !helicopter.claimed;
   if (helicopter) helicopter.claimed = true;
   const alreadyRunning = car.driver !== null;
+  const transfer = observeTransfer(s, w);
   if (car.role === 'emergency' && !claimEmergencyVehicle(s, car, playableWorld(s, w))) {
     emit(s, 'vehicle', 'exit_blocked', { text: 'Clear a door for the crew before taking this vehicle.' });
     return;
@@ -2726,6 +2797,7 @@ function enterVehicle(s: GameState, car: VehicleState, w: WorldDefinition) {
   if (car.role === 'traffic') car.role = 'parked';
   emit(s, 'vehicle', 'enter_vehicle', { text: car.modelId === 'threshing-king'
     ? `${car.name} · Drive forward to engage the header.` : car.name, ref: alreadyRunning ? 'engine-running' : undefined });
+  finishObservedTransfer(s, w, transfer);
   if (helicopter) {
     emit(s, 'vehicle', 'helicopter_boarded', { text: 'Spin up, then lift off. Space climbs · C descends · W/S fly · A/D turn · Shift stabilizes.', ref: car.id });
     if (reportTheft) {
@@ -2880,7 +2952,8 @@ function venueHooks(s: GameState, w: WorldDefinition): VenueHooks {
 function holdupHooks(s: GameState, w: WorldDefinition): HoldupHooks {
   return { canCapture: () => canCaptureCheckpoint(s), capture: () => captureCheckpoint(s, w),
     reportCrime: (tier, at) => {
-      dispatchIncident(s, { kind: 'violence', tier, at: copyPoint(at), observedAt: s.time, armed: false }, true);
+      dispatchIncident(s, { kind: 'violence', tier, at: copyPoint(at), observedAt: s.time, armed: false,
+        suspect: snapshotSuspect(s) }, true);
     }, emit: (key, extra) => emit(s, 'mission', key, extra) };
 }
 /** Robbery reports follow the hold-up dispatch rules; a bank alarm brings patrols at once. */
@@ -2889,6 +2962,7 @@ function reportHeat(s: GameState, tier: number, at: Vec2, delayed: boolean): voi
     beginPursuit(s, tier, at);
     if (delayed) { s.wanted.dispatchIn = DISPATCH_SECONDS; s.wanted.civilianReport = true; }
   } else {
+    s.wanted.identity = undefined;
     s.wanted.tier = Math.max(s.wanted.tier, tier); s.wanted.lastKnown = copyPoint(at);
     s.wanted.lostTimer = 0; s.wanted.spawned = false;
   }
@@ -3586,7 +3660,7 @@ function stepGameFrame(s: GameState, input: GameInput, dt: number, w: WorldDefin
       // Bypass only the immediate hit reaction; range, facing, cover and actual
       // stun effects still gate identification. Burning is not a fresh sighting.
       dispatchIncident(s, { kind: 'violence', tier: 2, at: copyPoint(activePosition(s)),
-        observedAt: s.time, armed: hit.source === 'firearm' || hit.source === 'explosion' }, false);
+        observedAt: s.time, suspect: snapshotSuspect(s), armed: hit.source === 'firearm' || hit.source === 'explosion' }, false);
     }
     if (!intervention && byPlayer && hit && hit.damage > 0 && (hit.source !== 'vehicle' || hit.fatal || hit.damage >= 20) &&
       (hit.targetKind === 'civilian' || crimeLocal && crimeLocal.role !== 'offender' || policeVictim))
@@ -3772,10 +3846,12 @@ function stepGameFrame(s: GameState, input: GameInput, dt: number, w: WorldDefin
     s.disturbance.call=undefined;
     dispatchIncident(s,call,true);
   }
-  if (activeProtagonist(s) === 'mara' && !s.rampage.active && !s.industrial.active && !s.racing.active && !s.rare.active && !s.businesses.active && !s.night.active) stepPalace(s, dt, w, wasArmed, combatEmit, (ped,dx,dz)=>safeWalk(ped,dx,dz,s,w), suspect=>{
+  if (activeProtagonist(s) === 'mara' && !s.rampage.active && !s.industrial.active && !s.racing.active && !s.rare.active && !s.businesses.active && !s.night.active) stepPalace(s, dt, w, wasArmed, combatEmit, (ped,dx,dz)=>safeWalk(ped,dx,dz,s,w), (suspect,evidence)=>{
     if(suspect==='player' && s.wanted.phase==='clear' && (s.city.freeRoam || s.mission.completed || s.mission.stage==='offer')) {
-      beginPursuit(s,1,{x:291,z:-575}); s.wanted.dispatchIn=DISPATCH_SECONDS;s.wanted.civilianReport=true;
+      beginPursuit(s,1,{x:291,z:-575},'observed'); s.wanted.dispatchIn=DISPATCH_SECONDS;s.wanted.civilianReport=true;
+      if (evidence && cityCanStart(s) && !s.city.active) s.wanted.identity = createPoliceIdentification(evidence, 'witness');
     }
+    if (suspect === 'player' && evidence) recordSuspectEvidence(s, evidence, 'witness');
     emit(s,'pursuit','palace_report',{ref:suspect,text:suspect==='player'
       ? 'Grand Palace bartender reports a woman drew on the doorman.'
       : 'Grand Palace bartender identifies the doorman as the armed suspect.'});

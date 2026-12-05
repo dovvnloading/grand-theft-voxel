@@ -77,6 +77,14 @@ Thread an Aster hatchback through traffic, carry a load in a Union Panel, or fee
 
 </div>
 
+### Change the car they are looking for
+
+**Police search from a real description.** In ordinary street pursuits, witnesses and officers report the vehicle they actually saw: its model and broad paint color. The wanted panel shows whether your current car is already reported, still unconfirmed, or attracting scrutiny. A delayed witness call retains the description seen at the incident.
+
+**A clean vehicle switch can change the escape.** Break visual contact, leave the reported car and take another without being seen. The new vehicle can remain unconfirmed while the search continues. Keep your distance and drive calmly: officers can examine the driver, similar cars attract attention sooner, and open cabins expose you. A separate **Driver Recognition** bar shows that scrutiny building; breaking the sightline lets it fade.
+
+**The old car is still on record.** Return to a reported vehicle and police can recognize it again. A witnessed switch or fresh crime can identify the new one. Changing cars does not erase wanted levels, make you invisible, or rewrite a scripted story escape. [Police descriptions, recognition and escape rules](docs/police-identification.md).
+
 ### Emergency response: the city comes back for its people
 
 **An accident now has an aftermath.** Severely injured street residents and burning road vehicles can bring a real ambulance or fire engine. Dispatch sends a two-person crew through the existing traffic. Drivers make room for approaching sirens; the unit stops at a clear approach, and its crew gets out and walks to the scene.
