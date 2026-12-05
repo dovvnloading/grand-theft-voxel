@@ -13,7 +13,7 @@ import type { CrowdPedestrian } from './crowd';
 import type { GameEvent, GameState, Vec2, WorldDefinition } from './types';
 
 type Emit = (type: GameEvent['type'], key: string, detail?: Partial<GameEvent>) => void;
-export type IncidentKind = 'violence' | 'gunfire' | 'collisions' | 'aircraft' | 'sabotage';
+export type IncidentKind = 'violence' | 'gunfire' | 'collisions' | 'aircraft';
 export interface Incident {
   kind: IncidentKind; at: Vec2; tier: number; armed: boolean; officerDown?: boolean;
   /** When the suspect was actually observed, not when the telephone call finished. */

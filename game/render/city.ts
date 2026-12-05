@@ -2,7 +2,6 @@ import { buildIndustrialDistricts } from './industrial';
 import { buildWeighbridge } from './bell-weighbridge';
 import { buildLotteryRetailers } from './lottery-retailers';
 import * as THREE from 'three';
-import { gridPowerShader, gridPoweredSign } from './power-lighting';
 import { WORLD, CITY_BLOCKS, CITY_DRESSING, type Collider } from '../world';
 import { CAMPAIGN_LOCATIONS } from '../campaign-content';
 import { CITY_LANDMARKS, HARBOR_STREET_FURNITURE, HARBOR_STREET_TREES, districtAt, ferryBoardingWindow, type CityDistrictId } from '../city-content';
@@ -363,18 +362,15 @@ export function createCity(scene: THREE.Scene, uniforms = cityUniforms()): CityV
   function buildPools(): void {
     const material = new THREE.MeshBasicMaterial({ map: glow, color: 0xffffff, transparent: true, opacity: .23, depthWrite: false, blending: THREE.AdditiveBlending });
     material.onBeforeCompile = shader => {
-      shader.uniforms.uGridPower = uniforms.uGridPower;
       shader.uniforms.uWet = uniforms.uWet;
       shader.uniforms.uWeatherTime = uniforms.uWeatherTime;
       shader.uniforms.uRain = uniforms.uRain;
-      shader.vertexShader = 'varying vec2 vPoolGridPosition;\n' + shader.vertexShader.replace('#include <project_vertex>', `#include <project_vertex>
-        vPoolGridPosition=(modelMatrix*instanceMatrix*vec4(0.,0.,0.,1.)).xz;`);
-      shader.fragmentShader = 'uniform float uWet,uWeatherTime,uRain; varying vec2 vPoolGridPosition;\n' + gridPowerShader + '\n' + shader.fragmentShader.replace('#include <map_fragment>', `#include <map_fragment>
+      shader.fragmentShader = 'uniform float uWet,uWeatherTime,uRain;\n' + shader.fragmentShader.replace('#include <map_fragment>', `#include <map_fragment>
         vec2 q=vMapUv-.5;
         float phase=uWeatherTime*uRain;
         float ripple=.56+.27*sin(q.y*191.+sin(q.x*37.+q.y*23.-phase*.65)*3.2+phase*1.7)+.17*sin(q.y*71.-q.x*53.+phase);
         float reflection=exp(-abs(q.x+.012*sin(q.y*39.+phase))*33.)*exp(-abs(q.y+.07)*5.3)*ripple;
-        diffuseColor.a *= (.54+uWet*.34)*cityGridPower(vPoolGridPosition);
+        diffuseColor.a *= .54+uWet*.34;
         diffuseColor.rgb *= 1. + uWet*reflection*2.65;`);
     };
     const groups = new Map<string, typeof pools>();
@@ -404,7 +400,6 @@ export function createCity(scene: THREE.Scene, uniforms = cityUniforms()): CityV
       material = new THREE.MeshBasicMaterial(background
         ? { map: tex, toneMapped: false }
         : { map: tex, transparent: true, opacity: .82, depthWrite: false });
-      gridPoweredSign(material, uniforms);
       signMaterials.set(key, material); surfaces.push(material);
     }
     const mesh = new THREE.Mesh(signGeometry, material); mesh.position.set(x, y, z); mesh.scale.set(w, h, 1);
@@ -554,7 +549,6 @@ export function createCity(scene: THREE.Scene, uniforms = cityUniforms()): CityV
     return true;
   }
   function building(o: Collider): void {
-    if (o.id.startsWith('power-grid-')) return; // PowerGridSet owns the cabinet, its damage and its circuit meter.
     if (o.id.startsWith('act-furniture-')) return; // The room renderer draws the matching desks, seats and stand.
     // These open showrooms have authored walls, glazing and cutaway roofs.
     if (o.id.startsWith('weapon-store-') || o.id.startsWith('clothing-store-')) return;

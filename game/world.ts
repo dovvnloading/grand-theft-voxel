@@ -1,5 +1,4 @@
 import { INDUSTRIAL_OBSTACLES } from './industrial-world';
-import { POWER_GRID_OBSTACLES } from './power-grid';
 import { BLUE_HOUR_BUSKER, CITY_BOUNDS, CITY_LANDMARKS, districtAt, type CityDistrictId, type CityLandmark } from './city-content';
 import { assignBuildingForms, assignBuildingLayouts, cutBuildingLot, isNeighborhoodBuilding, type BuildingForm, type BuildingLayout } from './urban-plan';
 import { RAILWAY_TERMINALS, railwayLotLimits } from './rail-network';
@@ -429,7 +428,6 @@ export const WORLD: WorldDefinition = {
     sideJob: { x: 105, z: 76 }, sideDrop: { x: -107, z: -77 },
   },
   obstacles: [
-    ...POWER_GRID_OBSTACLES,
     { id: 'rook-venn', kind: 'garage', x: -44, z: 19, width: 38, depth: 15, height: 7, color: 0x45564b, accent: 0xe0b261, sign: 'ROOK & VENN' },
     { id: 'yard-office', kind: 'office', x: -16, z: 22, width: 9, depth: 19, height: 5, color: 0x655345, accent: 0xc2a06a },
     { id: 'yard-fence-south', kind: 'fence', x: -43, z: 69, width: 62, depth: 0.6, height: 1.7 },

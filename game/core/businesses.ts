@@ -1,5 +1,4 @@
 import { BUSINESSES, businessDefinition } from '../business-content';
-import { gridSupplyAt } from '../power-grid';
 import type { BusinessAction, BusinessDefinition, BusinessHooks, BusinessId, BusinessMission, BusinessRecord, BusinessRun, BusinessState, BusinessStep } from '../business-types';
 import { cityCanStart } from './city-life';
 import { crimePlayerBusy } from './city-crime';
@@ -323,8 +322,7 @@ export function suspendBusinessShift(s: GameState, hooks: BusinessHooks, reason:
   receipt(s, hooks, 'business_suspended', `${reason} Your completed stops are saved. Return to ${businessDefinition(run.businessId)!.name} for a free retry from this stop.`, run.businessId);
 }
 
-/** Staff keep working during indoor visits and coach travel. District supply
- * determines productive time; earned deposits and authored shift pay stay intact. */
+/** Staff keep working during indoor visits and coach travel as well as street play. */
 export function stepBusinessIncome(s: GameState, dt: number, hooks: BusinessHooks): void {
   if (!Number.isFinite(dt) || dt <= 0 || s.recoveryTimer > 0 || s.player.health <= 0) return;
   let changed = false, payment = false;
@@ -335,9 +333,7 @@ export function stepBusinessIncome(s: GameState, dt: number, hooks: BusinessHook
       if (record.incomeSeconds !== 0) { record.incomeSeconds = 0; changed = true; }
       continue;
     }
-    const supply = gridSupplyAt(s, definition.desk.x, definition.desk.z);
-    if (supply <= 0) continue;
-    record.incomeSeconds += dt * supply; changed = true;
+    record.incomeSeconds += dt; changed = true;
     if (record.incomeSeconds >= BUSINESS_INCOME_PERIOD) {
       const periods = Math.floor(record.incomeSeconds / BUSINESS_INCOME_PERIOD);
       record.incomeSeconds %= BUSINESS_INCOME_PERIOD;

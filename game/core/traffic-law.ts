@@ -10,7 +10,6 @@ import { crewExitPositions, ensurePoliceCrew, holdCrewVehicle, nextCrewMember } 
 import { officerCanSee, patrolCanSee } from './police-pursuit';
 import { snapshotSuspect } from './police-identification';
 import { streetLineOfSight } from './street-senses';
-import { trafficControlIsStop } from './traffic-controls';
 import { crossesVehicle, distanceToVehicle, pointVehicleContact, vehicleExitPositions } from './vehicle-footprint';
 import type { GameInput, GameState, NpcState, Vec2, VehicleState, WorldDefinition } from './types';
 
@@ -169,13 +168,10 @@ function observeDriving(s: GameState, car: VehicleState, input: GameInput, dt: n
     if (seen.crossedAt !== undefined || before < 0 || gap >= 0 || forwardTravel <= .005) continue;
     seen.crossedAt = s.time;
     const crossedAt = s.time - dt + dt * Math.max(0, Math.min(1, before / Math.max(.0001, before - gap)));
-    const stopRequired = trafficControlIsStop(s, approach.junction);
-    if (!stopRequired && trafficSignal(approach.junction, approach.axis, crossedAt) === 'red')
+    if (approach.junction.kind === 'signal' && trafficSignal(approach.junction, approach.axis, crossedAt) === 'red')
       recordViolation(s, car, 'red-light', 'Red light violation', 180, `red:${approach.id}:${s.tick}`, crossedAt, w, hooks);
-    else if (stopRequired && !seen.stopped)
-      recordViolation(s, car, 'stop-sign', approach.junction.kind === 'signal'
-        ? 'Failure to stop at an unpowered signal' : 'Failure to stop at a stop sign',
-        120, `stop:${approach.id}:${s.tick}`, crossedAt, w, hooks);
+    else if (approach.junction.kind === 'stop' && !seen.stopped)
+      recordViolation(s, car, 'stop-sign', 'Failure to stop at a stop sign', 120, `stop:${approach.id}:${s.tick}`, crossedAt, w, hooks);
   }
   for (const [id, seen] of memory.approaches) if (s.time - seen.seenAt > 6) memory.approaches.delete(id);
   const limit = trafficSpeedLimit(car, w), patrol = car.speed > limit + 3 ? witness(s, car, w) : undefined;

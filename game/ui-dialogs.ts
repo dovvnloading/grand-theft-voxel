@@ -14,7 +14,6 @@ import { weaponStoreDialog } from './ui-weapon-store';
 import { weaponStoreDirectory } from './ui-store-atlas';
 import { clothingDialog } from './ui-clothing';
 import { workshopDialog } from './ui-workshop';
-import { powerGridDialog } from './ui-power-grid';
 import { classifiedsDialog } from './ui-classifieds';
 import { clothingStoreDirectory } from './ui-clothing-atlas';
 import { clothingSign } from './clothing-sign';
@@ -34,7 +33,6 @@ ${businessesDialog}
 ${weaponStoreDialog}
 ${clothingDialog}
 ${workshopDialog}
-${powerGridDialog}
 ${classifiedsDialog}
 ${venuesDialog}
 ${restaurantDialog}

@@ -1,5 +1,4 @@
 import { resolveVehicleModel, vehicleSpec } from '../vehicle-catalog';
-import { gridSupplyAt } from '../power-grid';
 import { nearbyTrafficApproaches, trafficApproaches, trafficJunctions, trafficSignal, trafficSpeedLimit,
   TRAFFIC_STOP_DWELL, TRAFFIC_STOP_SPEED, type TrafficApproach, type TrafficJunction } from '../traffic-controls';
 import type { GameState, Vec2, VehicleState, WorldDefinition } from './types';
@@ -29,12 +28,6 @@ const frames = new WeakMap<GameState, ControlFrame>();
 const clamp = (value: number, min: number, max: number) => Math.max(min, Math.min(max, value));
 const dot = (a: Vec2, b: Vec2) => a.x * b.x + a.z * b.z;
 const delta = (a: Vec2, b: Vec2): Vec2 => ({ x: a.x - b.x, z: a.z - b.z });
-
-/** An unpowered signal becomes an all-way stop. Brownout circuits retain their
- * signal controller; every driver and the player obey the same fallback. */
-export function trafficControlIsStop(s: Pick<GameState, 'powerGrid'>, junction: TrafficJunction): boolean {
-  return junction.kind === 'stop' || gridSupplyAt(s, junction.x, junction.z) < .1;
-}
 
 function extent(heading: number, width: number, length: number, axis: Vec2): number {
   return Math.abs(Math.sin(heading) * axis.x - Math.cos(heading) * axis.z) * length / 2
@@ -195,7 +188,7 @@ export function prepareTrafficControls(s: GameState, w: WorldDefinition, dt: num
   const waiting = new Map<string, Body[]>();
   for (const body of frame.bodies.values()) {
     const memory = frame.memory.get(body.car), approach = body.sample?.approach;
-    if (!approach || !trafficControlIsStop(s, approach.junction) || !memory || memory.stopped < TRAFFIC_STOP_DWELL
+    if (!approach || approach.junction.kind !== 'stop' || !memory || memory.stopped < TRAFFIC_STOP_DWELL
       || body.sample!.distance > 2.8 || body.sample!.distance < -.35 || body.car.health <= 0) continue;
     const list = waiting.get(approach.junction.id);
     if (list) list.push(body); else waiting.set(approach.junction.id, [body]);
@@ -223,7 +216,7 @@ export function prepareTrafficControls(s: GameState, w: WorldDefinition, dt: num
     decision.speedLimit = Math.min(decision.speedLimit, approach.speedLimit);
     if (body.siren || memory.committed) continue;
     let reason: TrafficControlReason = 'clear';
-    if (trafficControlIsStop(s, approach.junction)) {
+    if (approach.junction.kind === 'stop') {
       if (memory.stopped < TRAFFIC_STOP_DWELL) reason = 'stop-sign';
       else if (frame.grants.get(approach.junction.id)?.car !== body.car) reason = 'right-of-way';
     } else {

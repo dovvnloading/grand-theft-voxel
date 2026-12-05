@@ -1,6 +1,4 @@
 import { HELIPADS } from '../helicopter-content';
-import { snapshotPowerGrid } from '../power-grid';
-import { readPowerGrid } from './power-grid-save';
 import { animalSnapshot, restoreAnimalState } from './animals';
 import { restoreAnimalInjury } from './animal-injuries';
 import { FLIGHT_CEILING } from './helicopters';
@@ -848,7 +846,6 @@ function readStreet(value: unknown, seed: number): StreetHistory {
 /** Street memories travel with play time while mission progress stays at the last committed checkpoint. */
 export function serializeSave(state: GameState): string {
   const checkpoint = structuredClone(state.checkpoint);
-  checkpoint.powerGrid = snapshotPowerGrid(state.powerGrid);
   checkpoint.partner = savePartner(state, checkpoint);
   checkpoint.animals = animalSnapshot(state.animals);
   checkpoint.animalInjury = structuredClone(state.animalInjury);
@@ -1240,7 +1237,6 @@ export function decodeSave(raw: string, world: WorldDefinition) {
   const checkpoint: Checkpoint = {
     partner,
     workshop,
-    powerGrid: readPowerGrid(cp.powerGrid, fail),
     classifieds,
     industrial,
     rampage,

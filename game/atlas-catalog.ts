@@ -40,7 +40,6 @@ import { REGIONS, regionAt, crossingAt, stageForChapter } from './regions/world'
 import { END_SITES, isFarShore } from './regions/finale';
 import { ISLAND_ATTRACTIONS, ISLAND_NAME } from './vacation-island';
 import { WORLD } from './world';
-import { POWER_NODES, gridNodeView } from './power-grid';
 
 export type AtlasCategory = 'story' | 'services' | 'shops' | 'travel' | 'activities' | 'personal';
 
@@ -99,13 +98,6 @@ export function atlasPlaces(state: GameState, rememberedPlaces: readonly string[
   if (objective.target && !state.safehouse.inside && !state.venue) add({ id: 'objective', name: objective.title,
     category: 'story', position: objective.target, description: objective.detail,
     icon: 'diamond', status: 'CURRENT OBJECTIVE' });
-
-  if (!isFarShore(state.regional?.finale)) for (const node of POWER_NODES) {
-    const view = gridNodeView(state, node.id);
-    add({ id: `power-grid:${node.id}`, name: `Lifeline · ${node.name}`, category: 'services', position: node.console,
-      icon: 'beacon', description: `${node.serves}. Operate the cabinet on foot to isolate, share supply, conserve demand or repair.`,
-      status: view.status === 'blackout' ? 'POWER OUT · UTILITY CABINET' : view.status === 'brownout' ? 'REDUCED SUPPLY · UTILITY CABINET' : 'SUPPLY ON · UTILITY CABINET' });
-  }
 
   if (isFarShore(state.regional?.finale)) {
     for (const [id, name, position, description, icon] of [

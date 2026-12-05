@@ -2,7 +2,6 @@ import * as THREE from 'three';
 import { WORLD } from '../world';
 import { cloudNoiseSampler, sampleWeatherMap } from './weather-map';
 import { dropWaves, roadSnow, roadWater, stormRunoff, weatherNoise } from './weather-surfaces';
-import { gridPowerShader } from './power-lighting';
 
 /** One per-instance finish lets a whole neighborhood share the same draw calls. */
 export const Finish = { paint: 0, asphalt: 1, paving: 2, roof: 3, brick: 4, limestone: 5, steel: 6, glass: 7, foliage: 8, lawn: 9, flower: 10, sidewalk: 11, copper: 12, skylight: 13, setts: 14, slate: 15, tile: 16, zinc: 17, weatherboard: 18, civicStone: 19, sash: 20, deco: 21, terrace: 22, roadPaint: 23, tarPatch: 24, grime: 25, blossom: 26, needles: 27, snowbank: 28, curb: 29, castIron: 30, tactile: 31, boardwalk: 32 } as const;
@@ -52,8 +51,6 @@ export function cityUniforms() {
     uFlower: { value: new THREE.Color(0xd79150) }, uWeatherTime: { value: 0 }, uWind: { value: .46 },
     uHarborSky: { value: new THREE.Color(0x657f95) },
     uDistrictLight: { value: null as THREE.Texture | null }, uDistrictBounds: bounds,
-    uGridPower: { value: new Float32Array(6).fill(1) },
-    uGridDarkness: { value: 1 },
     uWeatherMap: { value: null as THREE.Texture | null }, uWeatherBounds: bounds,
     uStreetAtlas: { value: null as THREE.Texture | null }, uStreetAtlasReady: { value: 0 },
     uCloudNoise: { value: null as THREE.Texture | null }, uCloudOffset: { value: new THREE.Vector2() },
@@ -195,7 +192,6 @@ export function finishMaterial(material: THREE.MeshStandardMaterial, uniforms: C
     `);
     shader.fragmentShader = shader.fragmentShader.replace('#include <common>', `#include <common>
       ${faceVaryings}
-      ${gridPowerShader}
       uniform float uWet, uRain, uLitter, uWeatherTime, uSnowCover, uStorm, uBlizzard, uWind;
       uniform vec3 uLeafDark, uLeafLight, uFlower, uHarborSky; uniform vec4 uSeason;
       ${bevelFrame}
@@ -713,8 +709,8 @@ export function finishMaterial(material: THREE.MeshStandardMaterial, uniforms: C
       vec3 gradient=dFdx(relief)*across+dFdy(relief)*along;
       if(abs(area)>.000001) normal=normalize(normal-clamp(gradient/area,vec3(-.64),vec3(.64))*(1.-uSnowCover*top*.8));
     `).replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
-      totalEmissiveRadiance = (totalEmissiveRadiance*vColor.rgb + cityEmission)*cityGridPower(vCityWorld.xz);
+      totalEmissiveRadiance = totalEmissiveRadiance*vColor.rgb + cityEmission;
     `);
   };
-  material.customProgramCacheKey = () => 'vesper-city-finishes-v14-lifeline';
+  material.customProgramCacheKey = () => 'vesper-city-finishes-v13-reactive-water';
 }

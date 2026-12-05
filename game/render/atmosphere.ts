@@ -61,9 +61,6 @@ export class Atmosphere {
     const rain = climateLevel(frame, 'rain'), snow = climateLevel(frame, 'snow'), haze = climateLevel(frame, 'haze');
     const severity = stormSeverity(frame), blizzard = blizzardStrength(frame), gust = stormGust(frame, clock);
     const u = this.city;
-    // Use the displayed lighting state, including the December morning override,
-    // when old unlit signs approximate reflected daylight during an outage.
-    u.uGridDarkness.value = darkness;
     u.uSeason.value.set(seasonWeight(frame, 'autumn'), seasonWeight(frame, 'winter'), seasonWeight(frame, 'spring'), seasonWeight(frame, 'summer'));
     u.uLeafDark.value.copy(a.leaf).lerp(b.leaf, t); u.uLeafLight.value.copy(a.tip).lerp(b.tip, t);
     u.uFlower.value.copy(a.flower).lerp(b.flower, t); u.uBare.value = u.uSeason.value.y;

@@ -1,6 +1,4 @@
 import { coverCanFire, releasePlayerCover, stepPlayerCover, validatePlayerCover } from './cover';
-import { freshPowerGrid, snapshotPowerGrid, powerNode, type PowerGridCommand } from '../power-grid';
-import { damagePowerCabinet, operatePowerGrid, powerGridInteract, powerGridObjective, powerGridPrompt, stepPowerGrid, type PowerGridHooks } from './power-grid';
 import { createEmergencyResponse } from '../emergency-response';
 import { claimEmergencyVehicle, emergencyVehicleInput, resetEmergencyResponse, stepEmergencyResponse, type EmergencyHooks } from './emergency-response';
 import { HELIPADS } from '../helicopter-content';
@@ -398,7 +396,6 @@ function createBaseGame(w: WorldDefinition, seed: number, nightSeed: number, inv
   const starter = vehicle('starter', 'compact', 'parked', w.locations.starter); starter.driver = 'player';
   const target = vehicle('crown', 'sedan', 'mission', w.locations.target, Math.PI / 2, 'crown-fleet'); target.name = 'Crown fleet sedan';
   const s: GameState = {
-    powerGrid: freshPowerGrid(),
     emergency: createEmergencyResponse(),
     workshop: freshWorkshop(),
     classifieds: freshClassifieds(),
@@ -516,14 +513,6 @@ export function completeWitnessStatement(s:GameState,w:WorldDefinition,cue:'depo
 }
 export function activeVehicle(s: GameState): VehicleState | undefined { return s.vehicles.find(car => car.id === s.player.vehicleId); }
 export function activePosition(s: GameState): Vec2 { return activeVehicle(s) ?? s.player; }
-
-function powerGridHooks(s: GameState, world: WorldDefinition): PowerGridHooks {
-  return { emit: (key, extra) => emit(s, 'mission', key, extra),
-    report: at => requestStreetReport(s, { kind: 'sabotage', tier: 1, at, armed: false }, world, 32) };
-}
-export function powerGridCommand(s: GameState, world: WorldDefinition, command: PowerGridCommand) {
-  return operatePowerGrid(s, playableWorld(s, world), command, powerGridHooks(s, playableWorld(s, world)));
-}
 
 /** Counter actions share the exact placement and checkpoint rules of the street. */
 export function workshopCommand(s: GameState, world: WorldDefinition, action: WorkshopAction) {
@@ -703,7 +692,6 @@ export function captureCheckpoint(s: GameState, w: WorldDefinition) {
   let spareId = 'starter';
   for (let index = 0; reserved.has(spareId); index++) spareId = index === 0 ? 'yard-spare' : `recovery-spare-${index}`;
   s.checkpoint = { mission: { ...s.mission }, cash: s.player.cash, health: s.player.health,
-    powerGrid: snapshotPowerGrid(s.powerGrid),
     partner: snapshotPartner(s),
     workshop: structuredClone(s.workshop),
     classifieds: structuredClone(s.classifieds),
@@ -792,7 +780,6 @@ export function resetCheckpoint(s: GameState, w: WorldDefinition, recoverFires =
   // Body progress travels with played time. A failed job does not undo a meal,
   // exercise or its cooldown; loading alone restores the persisted body snapshot.
   const nutrition = snapshotNutrition(loadingSave ? cp.nutrition ?? freshNutrition() : s.nutrition);
-  const powerGrid = snapshotPowerGrid(loadingSave ? cp.powerGrid : s.powerGrid);
   const partner = loadingSave ? cp.partner : snapshotPartner(s);
   // The pager travels with played time, like street memory: a retry never unsends a page.
   const pager = s.pager;
@@ -803,7 +790,6 @@ export function resetCheckpoint(s: GameState, w: WorldDefinition, recoverFires =
   // createBaseGame replaces trafficLaw as well as the fleet: no stop, observer
   // dwell, patrol circuit or officer assignment survives a checkpoint reset.
   Object.assign(s, createBaseGame(w, s.seed, s.seed)); s.streetDamage = streetDamage ?? createStreetDamage();
-  s.powerGrid = powerGrid;
   s.marinePeople = []; s.palace = undefined; s.mission = { ...cp.mission, failures }; s.rewardLedger = [...cp.rewardLedger];
   s.animals = restoreAnimalState(s.seed, cp.animals);
   s.street = street; restoreResidents(s);
@@ -1969,7 +1955,7 @@ function dispatchIncident(s: GameState, incident: Incident, civilian: boolean) {
       s.wanted.dispatchIn = 0; s.wanted.dispatchTotal = 0; s.wanted.sightTimer = 1;
       recordPatrolSighting(s.wanted, report, s.time);
     }
-    const text = {gunfire:'Gunfire', collisions:'Repeated collisions', aircraft:'Aircraft theft', violence:'An injury', sabotage:'Utility sabotage'}[incident.kind];
+    const text = {gunfire:'Gunfire', collisions:'Repeated collisions', aircraft:'Aircraft theft', violence:'An injury'}[incident.kind];
     emit(s,'pursuit','disturbance_reported',{text:text+' reported. A patrol is responding.',x:report.x,z:report.z});
   } else {
     const wanted = s.wanted;
@@ -2117,12 +2103,6 @@ function resolveVehicleWorld(s: GameState, car: VehicleState, w: WorldDefinition
     for (const box of index.query(bounds.minX, bounds.minZ, bounds.maxX, bounds.maxZ)) {
       let hit = vehicleObstacleContact(car, box); if (!hit || hit.depth <= 1e-7) continue;
       const approach = -(car.vx * hit.nx + car.vz * hit.nz);
-      // Cabinet faults use the exact contacted body and pre-impact normal speed.
-      // This includes traffic and pursuit vehicles, without replaying presentation events.
-      if (approach > 7 && box.id.startsWith('power-grid-')) {
-        const node = powerNode(box.id.slice('power-grid-'.length));
-        if (node) damagePowerCabinet(s, node.id, Math.min(.85, (approach - 5) * .05), powerGridHooks(s, w));
-      }
       if (approach > .05) {
         const contactPoint = vehicleImpactPoint(car, box, hit.nx, hit.nz);
         const prop = impactStreetPropByVehicle(s, w, car, box, approach, { nx: hit.nx, nz: hit.nz },
@@ -3327,7 +3307,6 @@ function marineInteractionPrompt(s: GameState, w: WorldDefinition): string | nul
 
 export function interactionPrompt(s: GameState, w: WorldDefinition): string | null {
   const trafficPrompt = trafficInteractionPrompt(s); if (trafficPrompt) return trafficPrompt;
-  const powerPrompt = powerGridPrompt(s, playableWorld(s, w)); if (powerPrompt) return powerPrompt;
   if (s.rampage?.active) {
     if (s.recoveryTimer > 0) return null;
     const car = activeVehicle(s);
@@ -3452,7 +3431,6 @@ export function interact(s: GameState, w: WorldDefinition) {
     }
     return;
   }
-  if (powerGridInteract(s, playableWorld(s, w), powerGridHooks(s, playableWorld(s, w)))) return;
   if (s.rampage?.active) {
     if (s.recoveryTimer > 0) return;
     const physical = playableWorld(s, w);
@@ -3612,7 +3590,6 @@ export function interact(s: GameState, w: WorldDefinition) {
   if (nearest) enterVehicle(s, nearest, w);
 }
 export function objectiveFor(s: GameState, w: WorldDefinition): Objective {
-  const gridWork = powerGridObjective(s); if (gridWork) return gridWork;
   const rampage = rampageObjective(s); if (rampage && s.rampage?.active) return rampage;
   const rail = railObjective(s); if (rail) return rail;
   const holiday = vacationObjective(s); if (holiday) return holiday;
@@ -3736,7 +3713,6 @@ export function stepGame(s: GameState, input: GameInput, dt: number, w: WorldDef
   stepNutrition(s, s.time - before.time, before);
   stepLottery(s, Math.min(dt, Math.max(0, s.time - before.time)), { emit: (type, key, extra) => emit(s, type, key, extra) });
   stepPager(s, Math.min(dt, Math.max(0, s.time - before.time)), w, pagerHooks(s));
-  stepPowerGrid(s, input, Math.min(dt, Math.max(0, s.time - before.time)), playableWorld(s, w), powerGridHooks(s, playableWorld(s, w)));
 }
 
 /** Pager rewards bank straight into the retry point: pages travel with played time, like street memory. */

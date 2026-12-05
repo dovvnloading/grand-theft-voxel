@@ -4,7 +4,6 @@ import { BUSINESS_INCOME_PERIOD, businessActionReason, businessIncomeRate } from
 import type { GameState, Objective } from './core/types';
 import { cityCanStart } from './core/city-life';
 import { CITY_DISTRICTS } from './city-content';
-import { gridSupplyAt } from './power-grid';
 import { vehicleDefinition } from './vehicle-catalog';
 import { WORLD } from './world';
 import { menuHeading } from './ui-menu-print';
@@ -69,10 +68,9 @@ export class BusinessesView {
     const business = businessDefinition(this.selected)!;
     const records = state.businesses.records, record = records[business.id], active = state.businesses.active;
     const run = active?.businessId === business.id ? active : null;
-    const supply = gridSupplyAt(state, business.desk.x, business.desk.z);
     const signature = JSON.stringify([business.id, state.businesses.revision, records, active, state.businesses.lastResult,
       state.player.cash, state.player.vehicleId, state.player.x, state.player.z, state.wanted.phase, state.recoveryTimer,
-      state.mission.completed, state.mission.stage, state.campaign.stage, state.story.stage, state.night.active?.id, state.rare.active?.id, supply]);
+      state.mission.completed, state.mission.stage, state.campaign.stage, state.story.stage, state.night.active?.id, state.rare.active?.id]);
     if (signature === this.signature) return;
     this.signature = signature;
     const focus = document.activeElement as HTMLElement | null;
@@ -97,7 +95,7 @@ export class BusinessesView {
     text(this.refs['business-premise'], business.premise);
     const rate = businessIncomeRate(business, record);
     const figures: [string, string][] = [[record.owned ? 'Invested' : 'Purchase price', money(business.price)], ['Office balance', money(record.treasury)],
-      ['Income / 5 minutes', rate ? supply > 0 ? money(rate * supply) : 'Paused · blackout' : 'Opens at chapter 3'], ['Work earned', money(Math.max(0, record.totalEarned - record.incomeCollected))]];
+      ['Income / 5 minutes', rate ? money(rate) : 'Opens at chapter 3'], ['Work earned', money(Math.max(0, record.totalEarned - record.incomeCollected))]];
     this.refs['business-finances'].replaceChildren(...figures.map(([label, amount]) => {
       const row = document.createElement('div'), dt = document.createElement('dt'), dd = document.createElement('dd');
       dt.textContent = label; dd.textContent = amount; row.append(dt, dd); return row;
@@ -107,8 +105,7 @@ export class BusinessesView {
     text(this.refs['business-treasury-status'], `${money(record.treasury)} / ${money(business.incomeCap)}`);
     text(this.refs['business-treasury-note'], !rate ? 'Finish chapter 3 to start contract income.'
       : record.treasury >= business.incomeCap ? 'The safe is full. Collect at the office to restart the income clock.'
-        : supply <= 0 ? 'District blackout: contract income is paused. Restore the local grid to resume. The office balance and progress toward the next deposit are safe; dispatched jobs still pay in full.'
-          : `Next deposit ${money(Math.min(rate, business.incomeCap - record.treasury))} in ${clock((BUSINESS_INCOME_PERIOD - record.incomeSeconds) / supply)} of active play. ${supply < .99 ? `District power at ${Math.round(supply * 100)}% slows contract income. Dispatched jobs still pay in full.` : record.chapter < business.missions.length ? 'Finish the business chapters to reach the full rate.' : 'Your staff keep the contracts running while you explore.'}`);
+        : `Next deposit ${money(Math.min(rate, business.incomeCap - record.treasury))} in ${clock(BUSINESS_INCOME_PERIOD - record.incomeSeconds)} of active play. ${record.chapter < business.missions.length ? 'Finish the business chapters to reach the full rate.' : 'Your staff keep the contracts running while you explore.'}`);
     const office = this.refs['business-office-actions']; office.replaceChildren();
     this.addAction(office, state, business.id, 'route', state.businesses.trackedId === business.id && (!active || active.businessId === business.id && active.suspended) ? 'Route to office selected' : 'Route to office');
     if (!record.owned) this.addAction(office, state, business.id, 'buy', `Purchase for ${money(business.price)}`, true);
@@ -142,7 +139,7 @@ export class BusinessesView {
       if (unlock && !done) description.textContent += ` ${unlock}.`;
       heading.append(title, status); li.append(heading, description); return li;
     }));
-    text(this.refs['business-income-note'], `At full district power, contracts earn ${money(Math.floor(business.incomePerPeriod / 2))} every five minutes of play after chapter 3, or ${money(business.incomePerPeriod)} after chapter 5. Reduced power slows this income; a blackout pauses it. The office holds up to ${money(business.incomeCap)}; collect it in person. Pausing or closing the game stops the income clock. Income collected: ${money(record.incomeCollected)}.`);
+    text(this.refs['business-income-note'], `After chapter 3, contracts earn ${money(Math.floor(business.incomePerPeriod / 2))} every five minutes of play. After chapter 5, they earn ${money(business.incomePerPeriod)}. The office holds up to ${money(business.incomeCap)}; collect it in person. Pausing or closing the game stops the income clock. Income collected: ${money(record.incomeCollected)}.`);
     if (restoreAction && !focus?.isConnected) {
       const replacement = this.refs['businesses-screen'].querySelector<HTMLButtonElement>(`[data-action="${restoreAction}"][data-value="${restoreValue}"]:not(:disabled)`)
         ?? this.refs['businesses-screen'].querySelector<HTMLButtonElement>(`[data-action="business-route"][data-value="${business.id}"]`);

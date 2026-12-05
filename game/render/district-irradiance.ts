@@ -2,7 +2,6 @@ import * as THREE from 'three';
 import type { CityBounds } from '../city-content';
 import type { Collider } from '../world';
 import type { RoofProfile } from './city-surfaces';
-import { gridPowerShader } from './power-lighting';
 
 export interface CityLamp { x: number; z: number; height: number; color: number; size: number; strength: number }
 export type LightBlocker = Pick<Collider, 'x' | 'z' | 'width' | 'height' | 'depth' | 'kind'> & {
@@ -140,7 +139,6 @@ export function bakeDistrictIrradiance(bounds: CityBounds, obstacles: readonly L
 }
 
 export const sampleDistrictIrradiance = `
-  ${gridPowerShader}
   uniform sampler2D uDistrictLight;
   uniform vec4 uDistrictBounds;
   vec4 districtIrradiance(vec3 point, vec3 face) {
@@ -158,7 +156,5 @@ export const sampleDistrictIrradiance = `
     vec4 a = texture2D(uDistrictLight, vec2(uv.x, (uv.y+lower)/5.));
     vec4 b = texture2D(uDistrictLight, vec2(uv.x, (uv.y+min(4.,lower+1.))/5.));
     a.rgb *= a.rgb*4.; b.rgb *= b.rgb*4.;
-    vec4 light=mix(vec4(0.,0.,0.,1.),mix(a,b,fract(level)),coverage);
-    light.rgb*=cityGridPower(point.xz);
-    return light;
+    return mix(vec4(0.,0.,0.,1.),mix(a,b,fract(level)),coverage);
   }`;
