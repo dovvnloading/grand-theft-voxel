@@ -48,6 +48,8 @@ import { BUSINESSES, businessDefinition, businessMission } from '../business-con
 import { BUSINESS_CUSTOMER_ID, BUSINESS_REPEAT_LIMIT, businessCustomerId } from './businesses';
 import { readBusinesses } from './business-save';
 import { readStreetRacing } from './street-racing-save';
+import { readRampage } from './rampage-save';
+import { RAMPAGE_LIMIT } from '../rampage-content';
 import { readIndustrial } from './industrial-save';
 import { readVehicleBuild, readWorkshop, validateWorkshopOwnership } from './workshop-save';
 import { readLottery } from './lottery-save';
@@ -822,7 +824,7 @@ export function decodeSave(raw: string, world: WorldDefinition) {
   if (awaitingTicket(missionState.stage) && missionState.evidence || stage === 'debrief' && !missionState.evidence) fail('The evidence checkpoint is inconsistent.');
   const ledger = cp.rewardLedger;
   const businessReceiptLimit = BUSINESSES.reduce((count, definition) => count + (BUSINESS_REPEAT_LIMIT + definition.missions.length) * 2, 0);
-  if (!Array.isArray(ledger) || ledger.length > 60_123 + CITY_JOB_LIMIT * 2 + CITY_FINDS.length + NIGHT_JOBS.length + businessReceiptLimit || !ledger.every(id => typeof id === 'string' && /^(delivery_pay|p00_pay|m01_pay|m01_bonus|m02_pay|m02_cargo_bonus|m03_pay|friday_pay|m0[6-9]_pay|m1[01]_pay|repo_pay_\d+|city_(job|bonus)_[a-z0-9-]+_\d+|city_find_[a-z0-9-]+|night_pay_[a-z0-9-]+|industrial_pay_[a-z0-9-]+_\d+|race_pay_[1-9]\d{0,4}|rare_pay_[mk]\d{2}_[0-2]|county_short_weight|county_last_connection|county_(freight|recovery)_\d+|business_(job|bonus)_(taxi|medical|recovery|courier)_[a-z0-9-]+_\d+)$/.test(id)) || new Set(ledger).size !== ledger.length) fail('The reward ledger is invalid.');
+  if (!Array.isArray(ledger) || ledger.length > 60_123 + RAMPAGE_LIMIT + CITY_JOB_LIMIT * 2 + CITY_FINDS.length + NIGHT_JOBS.length + businessReceiptLimit || !ledger.every(id => typeof id === 'string' && /^(delivery_pay|p00_pay|m01_pay|m01_bonus|m02_pay|m02_cargo_bonus|m03_pay|friday_pay|m0[6-9]_pay|m1[01]_pay|repo_pay_\d+|city_(job|bonus)_[a-z0-9-]+_\d+|city_find_[a-z0-9-]+|night_pay_[a-z0-9-]+|industrial_pay_[a-z0-9-]+_\d+|race_pay_[1-9]\d{0,4}|rampage_pay_[1-9]\d{0,4}|rare_pay_[mk]\d{2}_[0-2]|county_short_weight|county_last_connection|county_(freight|recovery)_\d+|business_(job|bonus)_(taxi|medical|recovery|courier)_[a-z0-9-]+_\d+)$/.test(id)) || new Set(ledger).size !== ledger.length) fail('The reward ledger is invalid.');
   const rewards = ledger as string[], paid = new Set(rewards);
   if (paid.has('delivery_pay') !== missionState.deliveryRewarded || paid.has('p00_pay') !== missionState.rewarded) fail('Reward records do not match the checkpoint.');
   const sideCompleted = number(cp.sideCompleted, 'Repo count', 0, 10_000, true);
@@ -1109,6 +1111,7 @@ export function decodeSave(raw: string, world: WorldDefinition) {
   if (highWater?.presentCar?.workshop && !workshop.cars.some(car => car.id === highWater.presentCar!.id && car.status === 'out'))
     fail('The present-day transport has no active personal ownership record.');
   const racing = readStreetRacing(cp.racing, paid, fail), holdups = readHoldups(cp.holdups, time, world);
+  const rampage = readRampage(cp.rampage, paid, fail);
   if (industrial?.active && (city.active || businessRun || sideJob?.active || rare?.active || county?.work || racing?.entry
     || safehouse.inside || lottery.vacation.trip || protagonists?.active === 'kian'
     || sirenTestActive || ['seized', 'escape', 'return'].includes(campaign.courtesy)
@@ -1166,6 +1169,7 @@ export function decodeSave(raw: string, world: WorldDefinition) {
   const checkpoint: Checkpoint = {
     workshop,
     industrial,
+    rampage,
     lottery,
     animals: animalSnapshot(restoreAnimalState(seed, cp.animals)),
     animalInjury: restoreAnimalInjury(cp.animalInjury, 100, protagonists?.active ?? 'mara'),
@@ -1174,7 +1178,7 @@ export function decodeSave(raw: string, world: WorldDefinition) {
     wardrobe: readWardrobe(cp.wardrobe), helicopters, watercraft,
     friday:readFriday(cp.friday,paid.has('friday_pay'),campaign.m03Complete),regional, protagonists, protagonistVehicles, rare, racing, businesses, businessVehicle, businessServiceVehicle,
     inspectionCar,crownAccess,crownFleet,highWater,highRide,retaliation,freightTruck,
-    mission: missionState, cash: number(cp.cash, 'Cash', 0, 10_000_000, true), health: number(cp.health, 'Health', 0, 100),
+    mission: missionState, cash: number(cp.cash, 'Cash', 0, 100_000_000, true), health: number(cp.health, 'Health', 0, 100),
     vehicle: playerVehicle, targetVehicle, deliveryVehicle, loadout, safehouse,
     rewardLedger: [...rewards], sideCompleted, sideJob, sideVehicle, story, storyVehicle, campaign, campaignVehicles, playerPose, peds, companionVehicle, city, cityVehicle, night, crime: readCrime(cp.crime, time), county, combat,
   };

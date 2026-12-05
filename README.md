@@ -113,6 +113,23 @@ Returns include the original stake; a clean-driving bonus can add to the payout.
 
 [Street racing rules, systems and release notes](docs/street-racing.md) · [Dialogue and recording credits](docs/street-racing-audio.md)
 
+### Rampage: one life, dirty money
+
+**Six repeatable chaos contracts rotate across twelve street locations.** Look for the **R** badges on the city atlas and the illuminated contract beacons. Three offers circulate at a time between assignments; a contract expires after four to five minutes of eligible free-roam time. Walk up on foot and press **E / controller Y / touch USE** to accept. Each briefing shows the rules, time limit, issued weapon and completion fee before the three-second countdown begins.
+
+| Contract | District | Terms | Completion fee |
+| :--- | :--- | :--- | ---: |
+| Dockside Debt | Breakwater | Twelve hostile kills in 105 seconds. | $1,800 |
+| No Loose Ends | Low Ward | Chain six kills, with no more than eight seconds between kills. | $2,200 |
+| Scrap Dividend | Switchyard | Wreck four marked fleet cars and kill four hostile guards. | $2,600 |
+| Public Liability | Municipal Core | Bank sixty seconds at three-star heat or above and score five hostile kills. | $3,000 |
+| Hostile Takeover | Crown Hill | Clear three security waves of three, four and five enemies. | $3,400 |
+| Last Call | Blackglass | Eight kills with the issued scattergun, on foot. Entering a vehicle voids the contract. | $2,400 |
+
+**Finish alive and the fixer burns your wanted record.** Every successful contract pays its stated fee and clears the full pursuit, including a pending witness report. Finish within 75% of the time limit with at least 50 health for an additional **$500–$950** performance bonus. The live card tracks objectives, remaining time, kill chains, deathless streaks and the return-to-zone warning. The map marks demolition targets and the 95-metre contract boundary.
+
+Death, arrest, timeout or abandonment means no payout. Leaving the zone gives you eight seconds to return. The pause menu lets you abandon deliberately, keeping your existing heat. Contract weapons are loans: their ammunition and ownership return to the pre-entry state on every exit. Other equipment you spend remains spent. Reloading ends an unfinished attempt without a reward; settled cash, contract records and personal bests survive recovery. Residents, wildlife, story actors and unrelated third-party kills do not advance a contract.
+
 ### Deadweight: clock in, then count the cost
 
 **Eight playable industrial story assignments and two repeatable legal jobs** give Mara a working route through Brine Ship Repair, Vesper Freight Exchange, Quinn Scrapworks and Union Garage. Start with inspection rounds and paid lifting work. A short manifest leads to an off-book heroin shipment, a murdered freight checker, a witness extraction and a final choice about a ledger that carries Mara's own signature. Ordinary crane and maintenance shifts stay available after qualification.

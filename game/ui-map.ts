@@ -35,6 +35,7 @@ import { HELIPADS, helipadStatus } from './helicopter-content';
 import { MARINAS, MARINE_BOUNDS, MARINE_OBSTACLES, MARINE_BUOYS } from './marine-world';
 import { isWatercraft } from './core/watercraft';
 import { drawRailMap } from './ui-rail-transit';
+import { drawRampageMap } from './ui-rampage-map';
 
 import { HOME, hasHomeKeys } from './safehouse';
 import { WORKSHOP_LOCATION } from './workshop';
@@ -273,7 +274,8 @@ export function drawMap(canvas: HTMLCanvasElement, state: GameState, route: Worl
       : racing.run.phase === 'finished' ? `${racing.definition.title}. ${racing.result ? 'Official result recorded.' : 'Official timing pending.'}`
         : `${racing.definition.title}. Position ${racing.position} of ${racing.total}. Next gate ${(racing.run.passed % racing.definition.route.length) + 1} of ${racing.definition.route.length}. Numbered circles identify rivals by place.` : '';
   const mapLabel = `${full ? 'Harbor and street atlas. Anchors mark seven boardable marinas and dock ladders. Boat silhouettes mark water traffic; red boats are pursuing marine police. H marks Hospital Helipad and Harbor Heliport. Ochre work symbols mark industrial dispatch boards' : marine || swimming ? 'Navigable harbor near your position. Anchors mark dock ladders and berths' : 'Streets near your position'}. ${state.industrial.active && work ? work.title + '. ' + work.stage : racingDescription || (marine || swimming ? 'Cyan route leads through navigable water to a landing.' : 'Current objective route shown.')}`;
-  if (canvas.getAttribute('aria-label') !== mapLabel) canvas.setAttribute('aria-label', mapLabel);
+  const accessibleMapLabel = mapLabel + (state.rampage?.offers.length || state.rampage?.active ? ' R badges mark rotating Rampage contracts. The dashed ring marks an active contract zone; gold diamonds mark demolition targets.' : '');
+  if (canvas.getAttribute('aria-label') !== accessibleMapLabel) canvas.setAttribute('aria-label', accessibleMapLabel);
   if (racing) {
     const race = racing.definition, run = racing.run;
     const color = '#' + race.accent.toString(16).padStart(6, '0');
@@ -334,6 +336,7 @@ export function drawMap(canvas: HTMLCanvasElement, state: GameState, route: Worl
     ctx.restore();
   }
   drawRailMap(ctx, state, x, z, full, symbolScale);
+  drawRampageMap(ctx, state, x, z, scale, full, symbolScale);
   const personalIds = new Set(state.workshop?.cars.filter(car => car.status === 'out').map(car => car.id) ?? []);
   for (const vehicle of state.vehicles) {
     if (personalIds.has(vehicle.id) && vehicle.id !== state.player.vehicleId) {
