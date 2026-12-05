@@ -446,6 +446,15 @@ export class AtlasController {
     this.callbacks.follow(false);
   }
 
+  /** Directories use the same checked journey planner as selecting a map symbol. */
+  routeToPlace(state: GameState, id: string): boolean {
+    this.update(state, 1, false);
+    if (!this.places.some(place => place.id === id)) return false;
+    this.selectedId = id; this.previewKey = ''; this.refreshPreview();
+    this.followSelected();
+    return this.active?.place.id === id;
+  }
+
   /** Called with the same route that the minimap and world marker use. */
   updateGuidance(state: GameState, route: Vec2[], mode: NavigationMode, target: Vec2 | undefined, destination: string, visible: boolean, plan?: AtlasRoute | null): void {
     const show = visible && !!target && !state.venue && !state.safehouse.inside && !state.yard && !state.rail?.ride;

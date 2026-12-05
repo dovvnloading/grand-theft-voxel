@@ -57,7 +57,7 @@ export class PracticalLighting {
     return false;
   }
 
-  update(focus: Vec2, dt: number, quality: 'high' | 'low', hidden = false): void {
+  update(focus: Vec2, dt: number, quality: 'high' | 'low', hidden = false, powerAt?: (x: number, z: number) => number): void {
     if (hidden) { this.clear(); return; }
     this.candidates.length = 0;
     for (const [owner, fixtures] of registries.get(this.scene) ?? []) {
@@ -66,6 +66,7 @@ export class PracticalLighting {
         const lamp = fixture.source;
         const distance2 = (lamp.x - focus.x) ** 2 + (lamp.z - focus.z) ** 2;
         if (distance2 > 48 * 48 || lamp.strength <= 0) continue;
+        if (powerAt && powerAt(lamp.x, lamp.z) < .01) continue;
         const retained = this.slots.some(slot => slot.fixture === fixture);
         const score = distance2 / Math.max(.6, Math.sqrt(lamp.strength / .19)) - (retained ? 45 : 0);
         this.candidates.push({ fixture, score });
@@ -103,7 +104,7 @@ export class PracticalLighting {
       light.angle = THREE.MathUtils.clamp(Math.atan(lamp.size * .64 / Math.max(2, lamp.height)), .85, 1.24);
       const distance = Math.hypot(lamp.x - focus.x, lamp.z - focus.z);
       const fade = 1 - THREE.MathUtils.smoothstep(distance, 30, 48);
-      light.intensity = Math.min(260, lamp.strength * 760) * slot.gain * fade;
+      light.intensity = Math.min(260, lamp.strength * 760) * slot.gain * fade * (powerAt?.(lamp.x, lamp.z) ?? 1);
       light.shadow.needsUpdate = quality === 'high' && (changed || !light.shadow.map || refresh && light.intensity > .1);
     }
   }

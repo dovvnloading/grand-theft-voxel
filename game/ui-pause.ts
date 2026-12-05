@@ -4,6 +4,7 @@ import { campaignDialog } from './ui-campaign';
 const commands: [string, Sign, string][] = [
   ['map', 'map', 'Street atlas'],
   ['pager', 'belt-pager', 'Pager · messages'],
+  ['power-grid', 'beacon', 'Lifeline · City power grid'],
   ['partner', 'companion', 'Ride Together · Partner'],
   ['workshop', 'bell-auto', 'Bell Auto · Personal garage'],
   ['classifieds', 'motor-ads', 'Evening Register · Motor classifieds'],

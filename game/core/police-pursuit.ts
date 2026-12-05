@@ -2,6 +2,10 @@ import { WEAPONS } from '../weapon-catalog';
 import { resolveVehicleModel } from '../vehicle-catalog';
 import { MARR_MODEL } from '../m05-content';
 import { policeAgencyMayRespond, policeUnitProfile, type PoliceAgency } from '../police-fleet';
+import { gridSupplyAt } from '../power-grid';
+import { isDecember } from '../regions/finale';
+import { regionalMorning } from '../regions/chapter';
+import { worldClock } from '../world-clock';
 import { createActor, damageNpc, walkTo, type ActorEmit } from './actors';
 import { clearCoverSight, incomingFireHeights, playerCombatTarget } from './cover';
 import { applyPlayerDamage, hasCombatStatus, rayActor, smokeBlocksSight, traceShot } from './combat';
@@ -22,6 +26,7 @@ import { activeFootResponders, assignCrewDriver, crewExitPositions, crewMayPursu
 import type { Equipment } from '../arsenal';
 import type { GameState, NpcState, Vec2, VehicleState, WorldDefinition } from './types';
 import { crossesVehicle, distanceToVehicle, pointVehicleContact, vehicleExitPositions } from './vehicle-footprint';
+import { vehicleLampStrength } from './vehicle-damage';
 
 export { ensurePoliceCrew } from './police-crew';
 
@@ -129,11 +134,53 @@ function withinPoliceView(observer: Vec2 & { heading: number }, target: Vec2, ra
   return facing > Math.cos(halfAngle) * gap;
 }
 
+/** Darkness reduces new visual contact, never the evidence already held by
+ * dispatch. Working headlights, visible vehicle lamps and real fires still
+ * expose a target, and close contact remains reliable even without the grid. */
+function visibleInGridLight(s: GameState, observer: Vec2, target: Vec2, range: number, w: WorldDefinition): boolean {
+  const supply = gridSupplyAt(s, target.x, target.z);
+  if (supply >= 1 || isDecember(s.regional?.finale) || !s.city.freeRoam && regionalMorning(s.regional)) return true;
+  const darkness = worldClock(s.time).darkness;
+  if (darkness <= .001) return true;
+  const darkRange = Math.max(12, range * (1 - .62 * (1 - supply) * darkness));
+  if (distance(observer, target) <= darkRange) return true;
+
+  // A muzzle flash is still observable. Its ordinary noise report and the
+  // existing pursuit memory decide what happens after the flash has passed.
+  if (distance(target, s.player) < 1.5 && (s.combat.muzzleTimer > 0 || s.arsenal.kick > .65
+    && (isStreetFirearm(s.arsenal.equipped) || s.arsenal.equipped === 'relay'))) return true;
+  for (const car of s.vehicles) {
+    if (car.flight || car.marine) continue;
+    const dx = target.x - car.x, dz = target.z - car.z, gap2 = dx * dx + dz * dz;
+    if (gap2 > 36 * 36) continue;
+    if (car.damage?.burning && gap2 < 10 * 10 && streetLineOfSight(s, car, target, w)) return true;
+    // This matches the real street ignition: parked, unoccupied cars provide
+    // no free illumination; work lamps and deployed emergency crews do.
+    if (car.health <= 0 || car.damage?.exploded || !(car.driver || car.workLights || car.siren || car.beacons || car.id === 'bellwether-coach')) continue;
+    if ((car.siren || car.beacons) && gap2 < 9 * 9 && streetLineOfSight(s, car, target, w)) return true;
+    const body = resolveVehicleModel(car).visual.body;
+    const front = body === 'motorcycle' || body === 'scooter' ? vehicleLampStrength(car.damage, true, 0)
+      : Math.max(vehicleLampStrength(car.damage, true, -1), vehicleLampStrength(car.damage, true, 1));
+    if (car.id === s.player.vehicleId && distanceToVehicle(target, car) < 1.2) {
+      const observerAhead = (observer.x - car.x) * Math.sin(car.heading) - (observer.z - car.z) * Math.cos(car.heading) >= 0;
+      const visibleLamp = observerAhead ? front : Math.max(vehicleLampStrength(car.damage, false, -1), vehicleLampStrength(car.damage, false, 1));
+      if (visibleLamp > .12 || car.siren || car.beacons) return true;
+    }
+    if (front <= .12) continue;
+    const along = dx * Math.sin(car.heading) - dz * Math.cos(car.heading);
+    const across = Math.abs(dx * Math.cos(car.heading) + dz * Math.sin(car.heading));
+    if (along > 1 && along < 32 && across < 1.25 + along * .28 && streetLineOfSight(s, car, target, w)) return true;
+  }
+  return s.combat.hazards.some(hazard => hazard.kind === 'fire' && hazard.remaining > 0
+    && distance(hazard, target) < hazard.radius + 5 && streetLineOfSight(s, hazard, target, w));
+}
+
 export function officerCanSee(s: GameState, officer: NpcState, target: Vec2, w: WorldDefinition): boolean {
   if (!availableOfficer(s, officer) || (s.vehicles.find(ride => ride.id === s.player.vehicleId)?.flight?.altitude ?? 0) > 1.8) return false;
   const tracking = officer.attention?.cue === 'sight' && s.time - officer.attention.observedAt < 1.2;
   const range = s.wanted.tier <= 1 ? 36 : s.wanted.tier === 2 ? 40 : 46;
-  return withinPoliceView(officer, target, range, tracking ? 2.05 : 1.55) && streetLineOfSight(s, officer, target, w);
+  return withinPoliceView(officer, target, range, tracking ? 2.05 : 1.55) && streetLineOfSight(s, officer, target, w)
+    && visibleInGridLight(s, officer, target, range, w);
 }
 
 export function patrolCanSee(s: GameState, car: VehicleState, target: Vec2, w: WorldDefinition): boolean {
@@ -143,7 +190,7 @@ export function patrolCanSee(s: GameState, car: VehicleState, target: Vec2, w: W
     (!car.policeCrew || !car.policeCrew.detached && car.policeCrew.members.some(member =>
       member.station === 'driver' && member.state === 'aboard' && member.health > 0)) &&
     !hasCombatStatus(s, car.id, 'stun') && withinPoliceView(car, target, range, s.wanted.phase === 'pursuit' ? 2.05 : 1.7) &&
-    streetLineOfSight(s, car, target, w);
+    streetLineOfSight(s, car, target, w) && visibleInGridLight(s, car, target, range, w);
 }
 
 function clearExit(s: GameState, car: VehicleState, p: Vec2, w: WorldDefinition): boolean {

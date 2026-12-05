@@ -334,6 +334,8 @@ export interface VehicleSnapshot extends Vec2 {
   damage?: VehicleDamageState;
 }
 export interface Checkpoint {
+  /** Lifeline is additive; legacy saves begin with an intact municipal grid. */
+  powerGrid?: import('../power-grid').PowerGridState;
   /** Additive free-roam partnership. Older checkpoints begin without an outing. */
   partner?: import('../partner-types').PartnerProgress;
   /** Additive personal ownership; older saves begin with two empty collection bays. */
@@ -416,6 +418,8 @@ export interface Checkpoint {
 }
 export interface GameStats { distance: number; collisions: number; topSpeed: number; pursuitsEscaped: number; completedJobs: number }
 export interface GameState {
+  /** Persistent district circuits; absent in older authored fixtures means full power. */
+  powerGrid?: import('../power-grid').PowerGridState;
   /** One independently owned sandbox partner; authored mission companions keep their own cast. */
   partner?: import('../partner-types').PartnerState;
   /** The street keeps impact damage across mission retries; debris remains presentation-only. */

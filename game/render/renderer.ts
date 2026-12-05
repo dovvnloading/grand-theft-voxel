@@ -31,6 +31,9 @@ import { Atmosphere } from './atmosphere';
 import { streetLighting } from './street-lighting';
 import { CityLighting, frameSun } from './city-lighting';
 import { PracticalLighting } from './practical-lighting';
+import { PowerGridSet } from './power-grid';
+import { updateGridLighting } from './power-lighting';
+import { gridSupplyAt } from '../power-grid';
 import { HorizonOcclusionPass } from './horizon-occlusion';
 import { climateAt, climateLevel, stormGust, surfaceLevel, windAt, type ClimateFrame } from '../climate';
 import { WeatherTracks } from './weather-tracks';
@@ -221,6 +224,7 @@ export class GameRenderer {
   private occlusion: HorizonOcclusionPass;
   private lighting: CityLighting;
   private practicalLighting: PracticalLighting;
+  private powerGridProps: PowerGridSet;
   private antialias: ShaderPass;
   private atmosphere: Atmosphere;
   private readonly surfaceUniforms = cityUniforms();
@@ -307,6 +311,7 @@ export class GameRenderer {
     this.lighting = new CityLighting(this.scene, this.renderer, this.surfaceUniforms);
     this.emergencyProps = new EmergencyResponseSet(this.scene, WORLD, object => this.lighting.apply(object));
     this.trafficControls = new TrafficControlSet(this.scene, root => this.lighting.apply(root));
+    this.powerGridProps = new PowerGridSet(this.scene, root => this.lighting.apply(root));
     this.workshopFrontage = new WorkshopFrontage(this.scene, model => this.lighting.apply(model));
     this.trains = new TrainFleet(this.scene, model => this.lighting.apply(model));
     this.industrialProps = createIndustrialSet(this.scene, model => this.lighting.apply(model));
@@ -331,7 +336,7 @@ export class GameRenderer {
     this.occlusion = new HorizonOcclusionPass(this.camera);
     this.composer.addPass(this.occlusion);
     this.grading = new ShaderPass(streetLighting);
-    for (const key of ['uCloudNoise', 'uCloudOffset', 'uHarborSky', 'uWeatherMap', 'uWeatherBounds', 'uRain', 'uStorm', 'uBlizzard', 'uSnowCover'] as const)
+    for (const key of ['uCloudNoise', 'uCloudOffset', 'uHarborSky', 'uWeatherMap', 'uWeatherBounds', 'uRain', 'uStorm', 'uBlizzard', 'uSnowCover', 'uGridPower'] as const)
       this.grading.uniforms[key] = this.surfaceUniforms[key];
     this.grading.uniforms.tVisibility.value = this.occlusion.target.texture;
     this.grading.uniforms.uDistrictLight.value = this.surfaceUniforms.uDistrictLight.value;
@@ -937,6 +942,13 @@ export class GameRenderer {
   render(state: GameState, input: GameInput, dt: number, alpha: number, titleMode: boolean, paused: boolean, climate: ClimateFrame = climateAt(state.time, true)): void {
     this.renderer.info.reset();
     if (paused) dt = 0;
+    const gridExterior = !titleMode && !state.venue && !state.safehouse.inside && !state.lottery.vacation.trip
+      && !state.yard && !yardFloorFor(state.retaliation) && !isFarShore(state.regional?.finale);
+    updateGridLighting(this.surfaceUniforms, gridExterior ? state : undefined);
+    const gridPowerAt = gridExterior ? (x: number, z: number) => gridSupplyAt(state, x, z) : undefined;
+    // Interior and island renderers return early, so hide the street apparatus
+    // before handing the frame to their independent scene.
+    if (!gridExterior) this.powerGridProps.update(state, this.focus, true, this.reducedMotion, this.reducedFlashes);
     this.trafficControls.root.visible = titleMode || !state.venue && !state.safehouse.inside && !state.lottery?.vacation.trip;
     this.coverGuidance.update(state, !titleMode && !paused);
     const railExterior = titleMode || this.railwayExterior(state);
@@ -1227,10 +1239,11 @@ export class GameRenderer {
     this.updateCamera(Math.sin(time * 74) * shake);
     this.atmosphere.update(climate, state.time, this.focus, this.viewHeight, this.canvas.height, this.quality === 'low', this.reducedMotion, this.reducedFlashes, titleMode ? undefined : state.player, !titleMode&&!state.city.freeRoam&&regionalMorning(state.regional), !titleMode&&isDecember(state.regional?.finale));
     frameSun(this.sun, this.camera, this.focus, this.surfaceUniforms);
-    this.practicalLighting.update(this.focus, dt, this.quality, !!state.yard || !!yardFloor);
+    this.practicalLighting.update(this.focus, dt, this.quality, !!state.yard || !!yardFloor, gridPowerAt);
     this.vehicleLighting.update(state, this.actors, displayedPosition, playableWorld(state,WORLD), dt, this.quality,
       titleMode || !!state.yard || !!yardFloor, this.reducedFlashes, this.reducedMotion);
-    this.trafficControls.update(playableWorld(state, WORLD), state.time, this.groundViewBounds(), !!state.yard || !!yardFloor || farShore);
+    this.trafficControls.update(playableWorld(state, WORLD), state.time, this.groundViewBounds(), !!state.yard || !!yardFloor || farShore, gridPowerAt);
+    this.powerGridProps.update(state, this.focus, !gridExterior, this.reducedMotion, this.reducedFlashes);
     if (railExterior && state.rail) this.trains.update(state.rail, displayedPosition, state.time, alpha,
       { quality: this.quality, reducedMotion: this.reducedMotion, reducedFlashes: this.reducedFlashes });
     this.helicopterEffects.update(state, this.actors, playableWorld(state,WORLD), view, dt, this.reducedMotion, this.quality, titleMode, this.camera);
@@ -1368,6 +1381,7 @@ export class GameRenderer {
     this.fridayFreight?.dispose();
     this.vehicleLighting.dispose();
     this.practicalLighting.dispose();
+    this.powerGridProps.dispose();
     this.helicopterEffects.dispose();
     this.watercraftEffects.dispose();
     this.trains.dispose();

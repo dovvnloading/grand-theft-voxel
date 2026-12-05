@@ -125,6 +125,14 @@ The nearby **City Services** slip and atlas show the real response and its progr
 
 [Emergency response, scene behavior and implementation](docs/emergency-response.md)
 
+### Lifeline: borrow power, change the streets
+
+**Vesper Bay runs on six connected district substations.** Open **Pause → Lifeline** to read the utility board, choose a district and route to its physical cabinet. Step out of the car to isolate the local supply, reconnect it, reduce demand or borrow a neighboring feed. The board shows the actual circuit load, equipment condition, available connections and recent dispatch reports.
+
+**Every borrowed feed has a consequence upstream.** A dark district can draw through a neighbor, but the extra load can dim that circuit and heat its protection until the breaker trips. Shed nonessential demand first, find another source, or accept a short window before a second outage. Street lighting follows the network; dead traffic signals become all-way stops. At night, unlit streets shorten police sight, while close contact, working headlights and fresh gunfire still expose you. Existing suspect descriptions remain on record, and your businesses’ passive earnings depend on their district supply.
+
+**You can bring the lights back yourself.** Isolate damaged equipment, lose the pursuit and stay at the cabinet for an eight-second repair, then reconnect local mains. Natural wear faults pay a **$120 utility stipend**; damage you cause does not. Cabinets can take physical damage, and circuit settings and faults survive checkpoints. Automatic municipal restoration gives abandoned outages a way back. [Lifeline controls, network rules and implementation](docs/power-grid.md).
+
 ### Bell Auto: keep a car worth coming back to
 
 **Build a personal collection, then make each car your own.** Bell Auto now offers a persistent garage with two included spaces and room to expand to six. Register an eligible civilian road car for **$150**, or buy one of six cars ranging from the **$950 Aster Hatch** to the **$6,200 Kestrel RS**. Stored cars wait for you; deployed cars keep their identity, fitted parts, damage and mileage.

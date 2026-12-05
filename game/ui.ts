@@ -25,6 +25,8 @@ import { BusinessesView } from './ui-businesses';
 import { WeaponStoreView } from './ui-weapon-store';
 import { ClothingView } from './ui-clothing';
 import { WorkshopView } from './ui-workshop';
+import { PowerGridView } from './ui-power-grid';
+import { gridNodeView } from './power-grid';
 import { ClassifiedsView } from './ui-classifieds';
 import { classifiedRoute } from './core/classifieds';
 import { WORKSHOP_LOCATION } from './workshop';
@@ -112,8 +114,8 @@ import { roadConditionsAt, roadExposureAt } from './core/weather-driving';
 
 export interface Settings { master: number; music: number; radioStation: RadioStationId; radioEnabled: boolean; reducedMotion: boolean; reducedFlashes: boolean; bloodIntensity: 'full' | 'reduced' | 'off'; quality: 'high' | 'low'; season: SeasonSetting; weather: WeatherSetting; subtitleScale: number; sensitivity: number; bindings: Bindings }
 export const DEFAULT_SETTINGS: Settings = { master: .6, music: .48, radioStation: 'blue-hour', radioEnabled: true, reducedMotion: false, reducedFlashes: false, bloodIntensity: 'full', quality: 'high', season: 'auto', weather: 'auto', subtitleScale: 1, sensitivity: 1, bindings: { ...DEFAULT_BINDINGS } };
-export type Screen = 'title' | 'game' | 'pause' | 'pager' | 'partner' | 'map' | 'guide' | 'settings' | 'performance' | 'campaign' | 'radio' | 'armory' | 'cabinet' | 'businesses' | 'weapon-store' | 'clothing' | 'venues' | 'restaurant' | 'lottery' | 'workshop' | 'pool' | 'classifieds';
-const childScreens = ['pager', 'partner', 'settings', 'guide', 'performance', 'campaign', 'radio', 'armory', 'businesses', 'weapon-store', 'clothing', 'venues', 'restaurant', 'lottery', 'workshop', 'pool', 'classifieds'];
+export type Screen = 'title' | 'game' | 'pause' | 'pager' | 'partner' | 'map' | 'guide' | 'settings' | 'performance' | 'campaign' | 'radio' | 'armory' | 'cabinet' | 'businesses' | 'weapon-store' | 'clothing' | 'venues' | 'restaurant' | 'lottery' | 'workshop' | 'pool' | 'classifieds' | 'power-grid';
+const childScreens = ['pager', 'partner', 'settings', 'guide', 'performance', 'campaign', 'radio', 'armory', 'businesses', 'weapon-store', 'clothing', 'venues', 'restaurant', 'lottery', 'workshop', 'pool', 'classifieds', 'power-grid'];
 const money = (n: number) => '$' + Math.floor(n).toLocaleString('en-US');
 
 export class GameUI {
@@ -122,6 +124,7 @@ export class GameUI {
   readonly weaponStore: WeaponStoreView;
   readonly clothing: ClothingView;
   readonly workshop: WorkshopView;
+  readonly powerGrid: PowerGridView;
   workshopWaypoint = false;
   readonly classifieds: ClassifiedsView;
   /** The circled ad's kerb, chosen from the paper over the current objective. */
@@ -180,6 +183,7 @@ export class GameUI {
     this.weaponStore = new WeaponStoreView(this.refs);
     this.clothing = new ClothingView(this.refs);
     this.workshop = new WorkshopView(this.refs, WORLD);
+    this.powerGrid = new PowerGridView(this.refs);
     this.classifieds = new ClassifiedsView(this.refs);
     this.venues = new VenueUI(this.refs);
     this.restaurants = new RestaurantUI(this.refs);
@@ -315,6 +319,7 @@ export class GameUI {
     requestAnimationFrame(() => this.menuControls()[0]?.focus());
   }
   setScreen(screen: Screen): void {
+    if (this.screen === 'power-grid' && screen !== 'power-grid') this.powerGrid.close();
     if (this.screen === 'clothing' && screen !== 'clothing') this.clothing.close();
     if (this.screen === 'workshop' && screen !== 'workshop') this.workshop.close();
     if (this.screen === 'classifieds' && screen !== 'classifieds') this.classifieds.close();
@@ -343,7 +348,7 @@ export class GameUI {
     this.refs.hud.inert = modal;
     this.refs['title-screen'].inert = modal;
     this.refs['modal-backdrop'].hidden = !modal;
-    for (const name of ['pager', 'partner', 'pause', 'guide', 'settings', 'map', 'performance', 'campaign', 'radio', 'armory', 'cabinet', 'businesses', 'weapon-store', 'clothing', 'venues', 'restaurant', 'lottery', 'workshop', 'pool', 'classifieds']) this.refs[name + '-screen'].hidden = screen !== name;
+    for (const name of ['pager', 'partner', 'pause', 'guide', 'settings', 'map', 'performance', 'campaign', 'radio', 'armory', 'cabinet', 'businesses', 'weapon-store', 'clothing', 'venues', 'restaurant', 'lottery', 'workshop', 'pool', 'classifieds', 'power-grid']) this.refs[name + '-screen'].hidden = screen !== name;
     const journal = screen === 'campaign';
     this.refs['pause-screen'].hidden = screen !== 'pause' && !journal;
     this.refs['pause-screen'].classList.toggle('show-journal', journal);
@@ -685,6 +690,7 @@ export class GameUI {
     if (this.screen === 'weapon-store') this.weaponStore.render(state);
     if (this.screen === 'clothing') this.clothing.render(state);
     if (this.screen === 'workshop') this.workshop.render(state);
+    if (this.screen === 'power-grid') this.powerGrid.render(state);
     if (this.screen === 'classifieds') this.classifieds.render(state);
     if (this.screen === 'venues') this.venues.directory(state);
     if (this.screen === 'restaurant') this.restaurants.update(state);
@@ -714,6 +720,16 @@ export class GameUI {
     }
     if (this.screen === 'title') return;
     const position = state.lottery.vacation.trip ?? activePosition(state), vehicle = state.vehicles.find(v => v.id === state.player.vehicleId);
+    const gridDistrict = districtAt(position.x, position.z);
+    const gridStatus = gridDistrict && !state.yard && !isFarShore(state.regional?.finale)
+      && !state.lottery.vacation.trip && !state.venue && !state.safehouse.inside ? gridNodeView(state, gridDistrict.id) : undefined;
+    const gridHud = this.refs['power-grid-hud'];
+    gridHud.hidden = !gridStatus || gridStatus.status === 'online' && !state.powerGrid?.work;
+    if (gridStatus && !gridHud.hidden) {
+      const work = state.powerGrid?.work;
+      gridHud.textContent = work ? `LIFELINE · REPAIR ${Math.round(work.progress * 100)}%` : `${gridStatus.name.toUpperCase()} · ${gridStatus.status === 'blackout' ? 'POWER OUT' : gridStatus.conserved ? 'ESSENTIAL SUPPLY' : 'FEED OVERLOADED'} · LIFELINE`;
+      gridHud.dataset.supply = gridStatus.status;
+    }
     const kianOnFoot = activeProtagonist(state) === 'kian';
     this.refs['map-lead'].textContent = kianOnFoot ? 'KIAN' : 'MARA';
     const flight = vehicle?.flight;
@@ -1258,5 +1274,5 @@ export class GameUI {
       li.append(document.createTextNode(entry.text), status); return li;
     }));
   }
-  dispose(): void { this.partner.dispose(); this.atlas.dispose(); this.locker.dispose(); this.weaponStore.dispose(); this.clothing.dispose(); this.workshop.dispose(); this.classifieds.dispose(); this.restaurants.dispose(); this.rare.dispose(); this.racing.dispose(); this.rampage.dispose(); this.containment.dispose(); this.policeIdentification.dispose(); this.policeHunt.dispose(); this.emergency.dispose(); this.trafficLaw.dispose(); this.industrial.dispose(); this.rail.dispose(); this.businesses.dispose(); this.abort.abort(); }
+  dispose(): void { this.partner.dispose(); this.atlas.dispose(); this.locker.dispose(); this.weaponStore.dispose(); this.clothing.dispose(); this.workshop.dispose(); this.powerGrid.dispose(); this.classifieds.dispose(); this.restaurants.dispose(); this.rare.dispose(); this.racing.dispose(); this.rampage.dispose(); this.containment.dispose(); this.policeIdentification.dispose(); this.policeHunt.dispose(); this.emergency.dispose(); this.trafficLaw.dispose(); this.industrial.dispose(); this.rail.dispose(); this.businesses.dispose(); this.abort.abort(); }
 }

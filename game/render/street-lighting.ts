@@ -13,6 +13,7 @@ export const streetLighting = {
     pixel: { value: new THREE.Vector2() }, clipToWorld: { value: new THREE.Matrix4() },
     tVisibility: { value: null }, viewSize: { value: new THREE.Vector2() }, occlusionStrength: { value: .85 },
     uDistrictLight: { value: null }, uDistrictBounds: { value: new THREE.Vector4() },
+    uGridPower: { value: new Float32Array(6).fill(1) },
     toEye: { value: new THREE.Vector3() }, airDensity: { value: 0 },
     uCloudNoise: { value: null }, uCloudOffset: { value: new THREE.Vector2() }, uHarborSky: { value: new THREE.Color() },
     uWeatherMap: { value: null }, uWeatherBounds: { value: new THREE.Vector4() }, uRain: { value: 0 }, uSnowCover: { value: 0 },

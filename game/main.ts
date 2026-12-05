@@ -63,7 +63,8 @@ import { TRANSIT_STATIONS, TRANSIT_RAIL_HEIGHT } from './rail-transit';
 import './clothing.css';
 import './workshop.css';
 import './classifieds.css';
-import { classifiedsAction, workshopCommand } from './core/simulation';
+import { classifiedsAction, workshopCommand, powerGridCommand } from './core/simulation';
+import { powerNode } from './power-grid';
 import { classifiedPresence } from './core/classifieds';
 import { workshopAccess, workshopTravelReady } from './core/workshop';
 import './venues.css';
@@ -264,6 +265,7 @@ let storedStreetDamageTime = 0;
 let storedBusinessRevision = 0, storedBusinessTime = 0, storedWardrobeRevision = 0;
 let storedWorkshopRevision = 0, storedPagerRevision = 0;
 let storedClassifiedsRevision = 0;
+let storedPowerGridRevision = 0, storedPowerGridTime = 0;
 let storedPartner = '';
 let availableWeapons: WeaponId[] = [];
 let searchExchangeHeard = false;
@@ -388,6 +390,7 @@ const QUIET_ACTIONS = new Set(['radio', 'skip-line', 'weapon-slot', 'reload', 'c
 // These paused-menu transactions can start work, move the player, or replace a
 // checkpoint. They must not bypass a live roadside encounter.
 const TRAFFIC_STOP_BLOCKED_ACTIONS = new Set([
+  'power-grid-command',
   'workshop-commit', 'cabinet-store', 'cabinet-take', 'restaurant-buy',
   'lottery-buy', 'lottery-reveal', 'lottery-claim', 'clothing-buy', 'clothing-equip',
   'store-buy', 'store-ammo', 'store-fill', 'store-equip', 'store-armor', 'store-health',
@@ -416,6 +419,7 @@ function resumeInventory(loaded = false): void {
   storedBusinessRevision = state.businesses.revision;
   storedWorkshopRevision = state.workshop.revision;
   storedClassifiedsRevision = state.classifieds.revision;
+  storedPowerGridRevision = state.powerGrid?.revision ?? 0; storedPowerGridTime = state.powerGrid?.clock ?? 0;
   storedPartner = partnerReceipt();
   storedBusinessTime = state.time;
   storedSupplyTime = state.time;
@@ -430,7 +434,8 @@ function businessIncomeRunning(): boolean {
 function inventoryNeedsSave(): boolean {
   if (checkpointSavePending) return true;
   if (state.yard) return false;
-  return partnerReceipt() !== storedPartner || state.streetDamage.revision !== storedStreetDamageRevision || state.streetDamage.records.length > 0 && state.streetDamage.time - storedStreetDamageTime > 1 ||
+  return (state.powerGrid?.revision ?? 0) !== storedPowerGridRevision || (state.powerGrid?.clock ?? 0) - storedPowerGridTime > 1 ||
+    partnerReceipt() !== storedPartner || state.streetDamage.revision !== storedStreetDamageRevision || state.streetDamage.records.length > 0 && state.streetDamage.time - storedStreetDamageTime > 1 ||
     state.pager.revision !== storedPagerRevision || JSON.stringify(state.lottery) !== storedLottery || JSON.stringify(state.nutrition) !== storedNutrition || state.animals.revision !== storedAnimalRevision ||
     state.workshop.revision !== storedWorkshopRevision || state.classifieds.revision !== storedClassifiedsRevision || workshopTravelNeedsSave() ||
     holdupReceipt() !== storedHoldupReceipt || (!!activeVehicle(state)?.flight || isWatercraft(activeVehicle(state))) && !checkpointTravelReason(state) ||
@@ -467,6 +472,7 @@ function saveCheckpoint(): boolean {
     storedWardrobeRevision = state.wardrobe.revision;
     storedWorkshopRevision = state.workshop.revision;
     storedClassifiedsRevision = state.classifieds.revision;
+    storedPowerGridRevision = state.powerGrid?.revision ?? 0; storedPowerGridTime = state.powerGrid?.clock ?? 0;
     storedPartner = partnerReceipt();
     storedBusinessTime = state.time;
     storedSupplyTime = state.time;
@@ -799,6 +805,31 @@ function handleAction(action: string, value?: string): void {
   if (action === 'workshop') {
     if (!started || state.yard) return;
     screen('workshop'); ui.workshop.open(state); return;
+  }
+  if (action === 'power-grid') {
+    if (!started || state.yard) return;
+    screen('power-grid'); ui.powerGrid.open(state); return;
+  }
+  if (ui.screen === 'power-grid' && action === 'power-grid-select' && value) { ui.powerGrid.select(value, state); return; }
+  if (ui.screen === 'power-grid' && action === 'power-grid-route') {
+    const node = powerNode(value ?? ui.powerGrid.selected); if (!node) return;
+    const reason = storeRouteReason(state);
+    if (reason) { ui.powerGrid.receipt(reason.replace(/a store|the store/g, 'a substation'), false); return; }
+    clearActivityRoutes(); ui.routeToHelipad(); ui.storeWaypoint = undefined; ui.locker.waypoint = undefined;
+    state.venueWaypoint = null; state.trackHome = false; state.city.trackedContractId = null;
+    if (state.businesses.trackedId) { state.businesses.trackedId = null; state.businesses.revision++; }
+    if (ui.atlas.routeToPlace(state, `power-grid:${node.id}`)) screen('game');
+    else ui.powerGrid.receipt('No clear route is available from here. Return to the mainland streets first.', false);
+    return;
+  }
+  if (ui.screen === 'power-grid' && action === 'power-grid-command' && value) {
+    const command = ui.powerGrid.command(value); if (!command) return;
+    const result = powerGridCommand(state, WORLD, command);
+    if (result.ok && !result.working) saveCheckpoint();
+    ui.powerGrid.receipt(result.message, result.ok); ui.powerGrid.render(state);
+    input.clear(); pendingInteract = false; pendingAttack = false;
+    if (result.working) screen('game');
+    return;
   }
   if (action === 'workshop-clear-route') { ui.workshopWaypoint = false; screen('game'); return; }
   if (action === 'workshop-route') {
@@ -1612,6 +1643,16 @@ function handleEvent(event: GameEvent): void {
       audio.play((event.value ?? 0) > 0 ? 'cash' : 'fail'); saveCheckpoint();
     }
     radioPriority = Math.max(radioPriority, 2);
+    return;
+  }
+  if (event.key.startsWith('power_grid_')) {
+    if (event.key === 'power_grid_open') { screen('power-grid'); ui.powerGrid.open(state, event.ref); startAudio(); audio.play('interact'); return; }
+    if (event.key === 'power_grid_work') screen('game');
+    ui.notify(event.text ?? 'The city power network changed.', 'LIFELINE · VESPER POWER & LIGHT', event.key === 'power_grid_intro' ? 12 : 8);
+    if (event.key === 'power_grid_repaired') audio.play(event.text?.includes('$') ? 'cash' : 'repair');
+    else if (event.key === 'power_grid_failed' || event.key === 'power_grid_fault' || event.key === 'power_grid_warning') audio.play('pager');
+    else if (event.key === 'power_grid_changed') audio.play('interact');
+    if (!['power_grid_work', 'power_grid_notice', 'power_grid_warning'].includes(event.key)) saveCheckpoint();
     return;
   }
   if (event.key === 'weapon_store_open') { if (event.ref) openWeaponStore(event.ref); return; }
@@ -2491,6 +2532,8 @@ function frame(now: number): void {
       (state.businesses.revision !== storedBusinessRevision && now - inventorySaveAt >= 5000) ||
       (state.workshop.revision !== storedWorkshopRevision && now - inventorySaveAt >= 5000) ||
       (state.classifieds.revision !== storedClassifiedsRevision && now - inventorySaveAt >= 5000) ||
+      ((state.powerGrid?.revision ?? 0) !== storedPowerGridRevision && now - inventorySaveAt >= 5000) ||
+      ((state.powerGrid?.clock ?? 0) - storedPowerGridTime >= 30 && now - inventorySaveAt >= 30000) ||
       (now - inventorySaveAt >= 30000 && workshopTravelNeedsSave()) ||
       (state.businesses.active !== null && state.time - storedBusinessTime >= 5 && now - inventorySaveAt >= 5000) ||
       (businessIncomeRunning() && state.time - storedBusinessTime >= 30 && now - inventorySaveAt >= 30000) ||

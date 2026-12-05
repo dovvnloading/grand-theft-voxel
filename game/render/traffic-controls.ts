@@ -52,7 +52,7 @@ export class TrafficControlSet {
     applyLighting(materials);
   }
 
-  update(world: WorldDefinition, time: number, view: ViewBounds, hidden: boolean): void {
+  update(world: WorldDefinition, time: number, view: ViewBounds, hidden: boolean, powerAt?: (x: number, z: number) => number): void {
     this.root.visible = !hidden;
     if (hidden) return;
     if (world !== this.world) {
@@ -71,7 +71,8 @@ export class TrafficControlSet {
       let changed = false;
       for (let index = 0; index < chunk.aspects.length; index++) {
         const lamp = chunk.aspects[index];
-        const on = trafficSignal(lamp.junction, lamp.axis, time) === ASPECTS[lamp.aspect];
+        const on = (powerAt?.(lamp.junction.x, lamp.junction.z) ?? 1) >= .1
+          && trafficSignal(lamp.junction, lamp.axis, time) === ASPECTS[lamp.aspect];
         const key = on ? 1 : 0;
         if (lamp.color === key) continue;
         lamp.color = key;
