@@ -272,7 +272,7 @@ export class RivalsUI {
     this.lastState = state;
     if (screen === 'rivals') this.render(state);
     const op = state.rivals?.operation;
-    this.hud.hidden = !op || screen !== 'game' || state.recoveryTimer > 0 || !!state.yard || state.safehouse.inside || !!state.venue || !!state.lottery.vacation.trip;
+    this.hud.hidden = !op || screen !== 'game' || state.recoveryTimer > 0 || !!state.yard || !!state.safehouse.inside || !!state.venue || !!state.lottery.vacation.trip;
     if (!op) { this.announcementKey = ''; setText(this.announcement, ''); return; }
     const phase = op.phase === 'marked' ? 'Collection marked · Open dossier' : op.phase === 'meeting' ? 'Take the ledger · Open dossier'
       : op.secured ? 'Sell or expose · Choose your handoff' : 'Ledger in hand · Lose the police';
