@@ -47,7 +47,7 @@ Passing Saint Electric afterwards, within 20 metres of the courtyard, shows the 
 
 **With both names,** her father sees that name and calls the club's public number. They have never spoken. He compares her voice to her mother's; she briefly hopes he came to hear her sing. He wants three hundred dollars. Mara refuses further calls. That boundary does not make her ready to perform. At the microphone she starts the familiar lyric and cannot continue. Nia brings the band forward, and the venue gives the run back to its regular opener. Mara takes the marked sheet instead of letting it go in the bin.
 
-**With her first name only,** nobody finds her through the bill. The short run simply ends: Nia says the regular is back tomorrow, Mara sings the whole song on the last night, and collects the same $70. The sheet only says Mara. Nia: “You sang the rest.”
+**With her first name only,** nobody finds her through the bill. The short run simply ends: Nia says the regular is back tomorrow, Mara sings the whole song on the last night, and collects the same $70. The sheet only says Mara. Nia: “You sang the rest.” At home she tells Kian, “I wrote it small. Still counts.”
 
 Either way, the bill outside Saint Electric later names the regular opener, Dee Holloway.
 
@@ -57,7 +57,7 @@ Either way, the bill outside Saint Electric later names the regular opener, Dee 
 | The paid set | Check in; hold USE to sing the short excerpt; collect $70; write both names or first name only on the bill. | `amb_m_session`, `amb_m_song`, `amb_m_paid`, `amb_m_name_both` / `amb_m_name_first` |
 | The booking closes (both names) | Answer her father; hold USE to try the song, which stops at “If the tide—”; collect the sheet after the slot is reassigned; bring it to Flat 4. | `amb_m_call`, `amb_m_stage`, `amb_m_cancel` |
 | The last of the run (first name only) | Meet Nia; hold USE to sing the whole song; collect the last $70 and the sheet; bring it to Flat 4. | `amb_m_last`, `amb_m_song`, `amb_m_last_paid` |
-| At home | Keep the sheet personally, or ask Kian to hold it. | `amb_m_home` / `amb_m_entrust` |
+| At home | Keep the sheet personally, or ask Kian to hold it. | `amb_m_home` (`amb_m_home_first` with first name only) / `amb_m_entrust` |
 | A later visit | Deliberately return to the retained sheet. | `amb_m_memory` / `amb_m_memory_entrusted` |
 
 Nia has her own history with Mara. When `story.privacy === 'sold'`, her opening line makes clear this professional offer does not settle Mara's sale of her rehearsal-room address to Sel in M09. It is possible to value someone's voice while still distrusting them. The opportunity remains available, without rewriting that outcome or awarding forgiveness.

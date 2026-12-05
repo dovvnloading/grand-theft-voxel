@@ -222,6 +222,13 @@ export const AMBITION_DIALOGUE: Readonly<Record<string, readonly { speaker: stri
     { speaker: 'KIAN / PHONE', text: 'All right.' },
     { speaker: 'MARA', text: 'I underlined my name twice.' },
   ],
+  // With first name only, the sheet was never underlined. Kian's bill page said it still counts.
+  amb_m_home_first: [
+    { speaker: 'KIAN / PHONE', text: 'Want me to keep the sheet?' },
+    { speaker: 'MARA', text: 'No. It’s mine.' },
+    { speaker: 'KIAN / PHONE', text: 'All right.' },
+    { speaker: 'MARA', text: 'I wrote it small. Still counts.' },
+  ],
   amb_m_entrust: [
     { speaker: 'MARA', text: 'Can I leave it on your side?' },
     { speaker: 'KIAN / PHONE', text: 'Yeah.' },

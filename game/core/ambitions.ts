@@ -130,7 +130,7 @@ const M14_LAST_NIGHT: Visit = { title: 'The last of the run', payout: 70,
     beat('last', 'meeting', 'Meet Nia before the set', 'Nia is by the stage entrance.', 'amb_m_last', auto),
     beat('song', 'microphone', 'Hold USE to sing the set', 'The courtyard is listening. Hold USE to sing.', 'amb_m_song', { perform: 2, sung: true }),
     beat('last_paid', 'desk', 'Collect the last envelope', 'Nia is by the set list.', 'amb_m_last_paid'),
-    beat('home', 'home', 'Keep the set list', 'Bring the sheet home. Keep it by your things, or leave it for Kian to hold.', 'amb_m_home'),
+    beat('home', 'home', 'Keep the set list', 'Bring the sheet home. Keep it by your things, or leave it for Kian to hold.', 'amb_m_home_first'),
   ] };
 
 const definition = (id: AmbitionId) => AMBITIONS.find(event => event.id === id)!;
