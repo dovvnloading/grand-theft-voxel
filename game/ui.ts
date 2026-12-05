@@ -26,6 +26,7 @@ import { storyVisible } from './core/people-like-us';
 import { activeProtagonist } from './protagonists';
 import { RareUI } from './ui-rare';
 import { RacingUI } from './ui-racing';
+import { IndustrialUI } from './ui-industrial';
 import { worldClock } from './world-clock';
 import { SCENE_TIMES, type OpeningScene } from './prologue-cues';
 import type { OpeningVoicePlayer } from './opening-voice';
@@ -83,6 +84,7 @@ export class GameUI {
   private helipadWaypoint?: Helipad;
   private rare: RareUI;
   private racing: RacingUI;
+  private industrial: IndustrialUI;
   private businesses: BusinessesView;
   screen: Screen = 'title';
   onAction: (action: string, value?: string) => void = () => {};
@@ -123,6 +125,7 @@ export class GameUI {
       leaveActivity: () => this.onAction('rare-leave'),
     });
     this.racing = new RacingUI(root, () => this.onAction('race-leave'));
+    this.industrial = new IndustrialUI(root);
     this.refs['cabinet-filter'].addEventListener('change', () => { if (this.lastState) this.showCabinet(this.lastState); }, { signal: this.abort.signal });
     const actions = { accelerate: 'ACCELERATE / FORWARD', reverse: 'BRAKE / BACK', left: 'STEER / MOVE LEFT', right: 'STEER / MOVE RIGHT', handbrake: 'HANDBRAKE / DODGE / CLIMB', interact: 'ENTER / INTERACT', sprint: 'SPRINT / FLIGHT HOVER', attack: 'FIRE / STRIKE (ALSO LEFT CLICK)', sneak: 'SNEAK / FLIGHT DESCEND', command: 'FOLLOW / WAIT / HOLD UP COUNTER', reload: 'RELOAD', weaponCycle: 'NEXT WEAPON', locker: 'STREET WEAPON LOCKER', horn: 'HORN' };
     this.refs['binding-list'].innerHTML = Object.entries(actions).map(([action, name]) => `<div><span id="bind-label-${action}">${name}</span><button data-action="bind" data-value="${action}" id="bind-${action}" aria-labelledby="bind-label-${action} bind-${action}">${keyLabel(settings.bindings[action as keyof Bindings])}</button></div>`).join('');
@@ -551,6 +554,7 @@ export class GameUI {
     this.restaurants.updateHud(state, this.screen === 'game');
     this.rare.update(state,this.screen);
     this.racing.update(state, this.screen, gamepad ? 'Y' : keyLabel(this.settings.bindings.interact), this.refs['arsenal-menu'].hidden);
+    this.industrial.update(state, this.screen, this.settings.bindings, gamepad, this.refs['arsenal-menu'].hidden);
     if (this.bannerTime > 0 && this.screen === 'game') {
       this.bannerTime -= dt; if (this.bannerTime <= 0) this.refs['mission-banner'].hidden = true;
     }
@@ -574,11 +578,11 @@ export class GameUI {
     }
     if (this.storeWaypoint && ('county' in this.storeWaypoint && this.storeWaypoint.county && !countyOpen(state) || storeRouteReason(state))) this.storeWaypoint = undefined;
     if (this.helipadWaypoint && storeRouteReason(state)) this.routeToHelipad();
-    const waypoint = state.racing.active ? undefined : this.locker.waypoint;
-    const storeWaypoint = state.racing.active ? undefined : this.storeWaypoint;
+    const waypoint = (state.industrial.active || state.racing.active) ? undefined : this.locker.waypoint;
+    const storeWaypoint = (state.industrial.active || state.racing.active) ? undefined : this.storeWaypoint;
     if (storeWaypoint || waypoint || (!flight || flight.grounded && flight.altitude <= .15) && this.helipadWaypoint &&
       Math.hypot(position.x - this.helipadWaypoint.x, position.z - this.helipadWaypoint.z) < this.helipadWaypoint.radius + 1) this.helipadWaypoint = undefined;
-    const helipadWaypoint = state.racing.active ? undefined : this.helipadWaypoint;
+    const helipadWaypoint = (state.industrial.active || state.racing.active) ? undefined : this.helipadWaypoint;
     const target = storeWaypoint?.position ?? waypoint ?? (helipadWaypoint ? vehicle && !flight ? helipadWaypoint.approach : helipadWaypoint : objective.target);
     this.refs['map-clear-helipad'].hidden = !helipadWaypoint;
     this.refs['map-clear-supply'].hidden = !waypoint;
@@ -642,7 +646,7 @@ export class GameUI {
       this.refs['objective-count'].classList.remove('urgent');
     } else this.refs['objective-count'].classList.remove('urgent');
     const nextStory=storyJob(state.story.stage);
-    const showingStory=!!nextStory && storyVisible(state) && !state.rare.active && objective.crime === undefined && !objective.county && !state.trackHome && !state.city.trackedContractId;
+    const showingStory=!!nextStory && storyVisible(state) && !objective.industrial && !state.rare.active && objective.crime === undefined && !objective.county && !state.trackHome && !state.city.trackedContractId;
     if (objective.crime !== undefined) {
       this.refs['objective-id'].textContent = 'ON THE STREET';
       this.refs['objective-count'].textContent = objective.label;
@@ -662,6 +666,11 @@ export class GameUI {
     }
     this.rare.updateHud(this.refs,state);
     this.businesses.updateHud(state, objective);
+    if (objective.industrial) {
+      this.refs['objective-id'].textContent = 'INDUSTRIAL WORK / DEADWEIGHT';
+      this.refs['objective-count'].textContent = state.industrial.active ? `${Math.round(objective.progress * 100)}%` : 'WORK ROUTE';
+      this.refs['objective-count'].classList.remove('urgent', 'stroke-ready');
+    }
     if (venueObjective(state, WORLD)) {
       this.refs['objective-id'].textContent = 'OPEN DOORS / VESPER BAY';
       this.refs['objective-count'].textContent = venue ? 'INSIDE' : 'ON FOOT TO ENTER';
@@ -804,7 +813,7 @@ export class GameUI {
     if (screenPoint?.visible) {
       marker.style.transform = `translate(${screenPoint.x}px, ${screenPoint.y}px) translate(-50%, -100%)`;
     }
-    const footEncounter = (!!state.night.active || !!state.rare.active || objective.crime !== undefined) && !vehicle && !waypoint && !storeWaypoint && !helipadWaypoint;
+    const footEncounter = (!!state.industrial.active || !!state.night.active || !!state.rare.active || objective.crime !== undefined) && !vehicle && !waypoint && !storeWaypoint && !helipadWaypoint;
     if (footEncounter) this.refs['objective-distance'].textContent = target ? Math.round(Math.hypot(position.x-target.x,position.z-target.z)) + ' M' : '—';
     if (venue && this.screen === 'game') return;
     this.mapFrame += dt; this.routeAge += dt;
@@ -877,6 +886,7 @@ export class GameUI {
   private updateJournal(state: GameState): void {
     this.rare.update(state,this.screen);
     this.racing.update(state, this.screen, this.promptMode.startsWith('true:') ? 'Y' : keyLabel(this.settings.bindings.interact), this.refs['arsenal-menu'].hidden);
+    this.industrial.update(state, this.screen, this.settings.bindings, this.promptMode.startsWith('true:'), this.refs['arsenal-menu'].hidden);
     if (this.screen === 'businesses') this.businesses.render(state);
     if (state.yard) {
       const objective = objectiveFor(state, WORLD);
@@ -939,5 +949,5 @@ export class GameUI {
       li.append(document.createTextNode(entry.text), status); return li;
     }));
   }
-  dispose(): void { this.locker.dispose(); this.weaponStore.dispose(); this.clothing.dispose(); this.restaurants.dispose(); this.rare.dispose(); this.racing.dispose(); this.businesses.dispose(); this.abort.abort(); }
+  dispose(): void { this.locker.dispose(); this.weaponStore.dispose(); this.clothing.dispose(); this.restaurants.dispose(); this.rare.dispose(); this.racing.dispose(); this.industrial.dispose(); this.businesses.dispose(); this.abort.abort(); }
 }

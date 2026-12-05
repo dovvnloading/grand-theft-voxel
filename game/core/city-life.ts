@@ -27,6 +27,7 @@ const jobCount = (s: GameState): number => Object.values(s.city.completed).reduc
 
 /** City jobs can coexist with story offers; active story encounters keep their inputs. */
 export function cityCanStart(s: GameState, allowBusiness = false): boolean {
+  if (s.industrial?.active) return false;
   if (s.lottery?.vacation.trip) return false;
   if (s.racing?.active) return false;
   if (s.businesses?.active && !allowBusiness) return false;

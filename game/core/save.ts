@@ -38,6 +38,7 @@ import { BUSINESSES, businessDefinition, businessMission } from '../business-con
 import { BUSINESS_CUSTOMER_ID, BUSINESS_REPEAT_LIMIT, businessCustomerId } from './businesses';
 import { readBusinesses } from './business-save';
 import { readStreetRacing } from './street-racing-save';
+import { readIndustrial } from './industrial-save';
 import { readLottery } from './lottery-save';
 import { LOTTERY_PRIZE_CARS, isLotteryPrizeVehicle } from '../lottery';
 import { ferryBoardingWindow } from '../city-content';
@@ -782,7 +783,7 @@ export function decodeSave(raw: string, world: WorldDefinition) {
   if (awaitingTicket(missionState.stage) && missionState.evidence || stage === 'debrief' && !missionState.evidence) fail('The evidence checkpoint is inconsistent.');
   const ledger = cp.rewardLedger;
   const businessReceiptLimit = BUSINESSES.reduce((count, definition) => count + (BUSINESS_REPEAT_LIMIT + definition.missions.length) * 2, 0);
-  if (!Array.isArray(ledger) || ledger.length > 40_114 + CITY_JOB_LIMIT * 2 + CITY_FINDS.length + NIGHT_JOBS.length + businessReceiptLimit || !ledger.every(id => typeof id === 'string' && /^(delivery_pay|p00_pay|m01_pay|m01_bonus|m02_pay|m02_cargo_bonus|m03_pay|m0[6-9]_pay|m1[01]_pay|repo_pay_\d+|city_(job|bonus)_[a-z0-9-]+_\d+|city_find_[a-z0-9-]+|night_pay_[a-z0-9-]+|race_pay_[1-9]\d{0,4}|rare_pay_[mk]\d{2}_[0-2]|county_short_weight|county_last_connection|county_(freight|recovery)_\d+|business_(job|bonus)_(taxi|medical|recovery|courier)_[a-z0-9-]+_\d+)$/.test(id)) || new Set(ledger).size !== ledger.length) fail('The reward ledger is invalid.');
+  if (!Array.isArray(ledger) || ledger.length > 60_122 + CITY_JOB_LIMIT * 2 + CITY_FINDS.length + NIGHT_JOBS.length + businessReceiptLimit || !ledger.every(id => typeof id === 'string' && /^(delivery_pay|p00_pay|m01_pay|m01_bonus|m02_pay|m02_cargo_bonus|m03_pay|m0[6-9]_pay|m1[01]_pay|repo_pay_\d+|city_(job|bonus)_[a-z0-9-]+_\d+|city_find_[a-z0-9-]+|night_pay_[a-z0-9-]+|industrial_pay_[a-z0-9-]+_\d+|race_pay_[1-9]\d{0,4}|rare_pay_[mk]\d{2}_[0-2]|county_short_weight|county_last_connection|county_(freight|recovery)_\d+|business_(job|bonus)_(taxi|medical|recovery|courier)_[a-z0-9-]+_\d+)$/.test(id)) || new Set(ledger).size !== ledger.length) fail('The reward ledger is invalid.');
   const rewards = ledger as string[], paid = new Set(rewards);
   if (paid.has('delivery_pay') !== missionState.deliveryRewarded || paid.has('p00_pay') !== missionState.rewarded) fail('Reward records do not match the checkpoint.');
   const sideCompleted = number(cp.sideCompleted, 'Repo count', 0, 10_000, true);
@@ -795,6 +796,7 @@ export function decodeSave(raw: string, world: WorldDefinition) {
   const story = readStory(cp.story,campaign.courtesy,paid);
   const retaliation=readRate(cp.retaliation,paid,campaign.m03Approach);
   const night = readNight(cp.night,paid);
+  const industrial = readIndustrial(cp.industrial, paid, fail);
   const open=countyOpen({mission:missionState,campaign,night:night??{completed:{}}});
   if(open) world=openCountyWorld(world);
   const lottery = readLottery(cp.lottery, seed, paid, time, world, readVehicle, fail);
@@ -961,6 +963,12 @@ export function decodeSave(raw: string, world: WorldDefinition) {
   const loadout = readLoadout(cp.loadout, { city, campaign, mission: missionState }, time), combat = readCombat(cp.combat);
   const safehouse = readSafehouse(cp.safehouse, world, missionState.completed, loadout, combat);
   const racing = readStreetRacing(cp.racing, paid, fail), holdups = readHoldups(cp.holdups, time, world);
+  if (industrial?.active && (city.active || businessRun || sideJob?.active || rare?.active || county?.work || racing?.entry
+    || safehouse.inside || lottery.vacation.trip || protagonists?.active === 'kian'
+    || sirenTestActive || ['seized', 'escape', 'return'].includes(campaign.courtesy)
+    || story.stage !== 'done' && !story.stage.endsWith('_offer')
+    || retaliation && !['meeting', 'terms', 'done'].includes(retaliation.stage)))
+    fail('The industrial assignment overlaps another activity.');
   if(!open && safehouse.garage && isCountyFleetCar(safehouse.garage.id))fail('The garaged county vehicle requires a pass.');
   if (playerVehicle.health < 1 && !atOpenHomeBay(safehouse, playerVehicle)) fail('Vehicle condition is out of range.');
   if (safehouse.inside && (!playerPose || playerPose.vehicleId !== null)) fail('An interior save requires an on-foot player.');
@@ -1003,6 +1011,7 @@ export function decodeSave(raw: string, world: WorldDefinition) {
     if (rare?.active && (city.active || sideJob?.active || county?.work || story.stage !== 'done' && !story.stage.endsWith('_offer') || retaliation && !['meeting','terms','done'].includes(retaliation.stage))) fail('The rare encounter overlaps another activity.');
   }
   const checkpoint: Checkpoint = {
+    industrial,
     lottery,
     animals: animalSnapshot(restoreAnimalState(seed, cp.animals)),
     animalInjury: restoreAnimalInjury(cp.animalInjury, 100, protagonists?.active ?? 'mara'),

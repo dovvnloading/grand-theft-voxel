@@ -19,6 +19,7 @@ export function activeProtagonist(s: GameState): Protagonist {
 /** Ordinary travel may refresh its checkpoint only outside active encounters.
  * Flight is valid saved transport; it does not permit handing control to another lead. */
 export function checkpointTravelReason(s: GameState): string | null {
+  if (s.industrial?.active) return 'Finish or leave the industrial assignment before switching characters.';
   if (s.lottery?.vacation.trip) return 'Return from Saltwind Cay before switching characters.';
   if (s.racing?.active) return 'Finish or leave the street race before switching characters.';
   if (s.rare?.active) return 'Finish or leave this activity before switching characters.';

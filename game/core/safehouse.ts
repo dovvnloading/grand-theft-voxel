@@ -12,6 +12,7 @@ import type { GameInput, GameState, Objective, Vec2, VehicleState, WorldDefiniti
 
 const near = (a: Vec2, b: Vec2, reach = 1.55) => Math.hypot(a.x - b.x, a.z - b.z) <= reach;
 export function betweenJobs(s: GameState): boolean {
+  if (s.industrial?.active) return false;
   if (s.racing?.active) return false;
   if (s.businesses?.active) return false;
   if (s.rare?.active) return false;

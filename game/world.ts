@@ -1,3 +1,4 @@
+import { INDUSTRIAL_OBSTACLES } from './industrial-world';
 import { BLUE_HOUR_BUSKER, CITY_BOUNDS, CITY_LANDMARKS, districtAt, type CityDistrictId, type CityLandmark } from './city-content';
 import { assignBuildingForms, assignBuildingLayouts, cutBuildingLot, isNeighborhoodBuilding, type BuildingForm, type BuildingLayout } from './urban-plan';
 import { RAILWAY_TERMINALS, railwayLotLimits } from './rail-network';
@@ -461,6 +462,7 @@ export const WORLD: WorldDefinition = {
     { id: 'worker-shelter-bench', kind: 'cover', x: 224, z: 22, width: 6, depth: 2, height: 1.0, color: 0x7b6850 },
     { id: 'worker-shelter-lockers', kind: 'cover', x: 227.5, z: 29, width: 1.1, depth: 5, height: 2.2, color: 0x607a72 },
     ...cityExpansion(),
+    ...INDUSTRIAL_OBSTACLES,
     // These fixtures have authored aviation art; their physical footprints
     // must still stop people, vehicle hulls and spinning rotors.
     ...HELIPADS.flatMap(pad => {

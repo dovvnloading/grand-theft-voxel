@@ -87,6 +87,23 @@ Returns include the original stake; a clean-driving bonus can add to the payout.
 
 [Street racing rules, systems and release notes](docs/street-racing.md) · [Dialogue and recording credits](docs/street-racing-audio.md)
 
+### Deadweight: clock in, then count the cost
+
+**Eight playable industrial story assignments and two repeatable legal jobs** give Mara a working route through Brine Ship Repair, Vesper Freight Exchange, Quinn Scrapworks and Union Garage. Start with inspection rounds and paid lifting work. A short manifest leads to an off-book heroin shipment, a murdered freight checker, a witness extraction and a final choice about a ledger that carries Mara's own signature. Ordinary crane and maintenance shifts stay available after qualification.
+
+Open **Pause → Industrial work · Deadweight**, choose **Route to the next shift**, then sign on **on foot at Brine's ochre work board** in eastern Breakwater. Industrial work is available to Mara between ordinary assignments, with pursuit clear. The opening job teaches the machinery; each later job adds actual inspection, carrying, combat, escort or decision objectives. The work record retains completed jobs, pay, best cargo condition and the final outcome. Continuing a saved assignment restarts its current stage from the recorded checkpoint.
+
+**Gantry 04 is playable.** Its bridge and trolley move over an open apron, the hook raises and lowers, and suspended freight swings as the operator accelerates and brakes. Center the hook, attach the load, lift clear, control the swing and land inside the marked receiving area. Hard drops damage the cargo and reduce repeatable shift pay. The work ticket shows the hook, cargo, destination, height, swing and condition.
+
+| Default gantry control | Action |
+| --- | --- |
+| **WASD / left stick** | Move the trolley and travelling bridge. |
+| **Hold Q + W/S / controller X + forward/back / touch SIGNAL + direction** | Raise or lower the hook. |
+| **E / controller Y / touch USE** | Take the console, then attach or release a load. |
+| **Space / controller B / touch DODGE** | Leave the controls; the brake holds the unfinished lift. |
+
+The working yards now have bolted crane supports, a maintenance rack, manifest desk, bottle cage, welding bench, dispatch booth, time clock, hydraulic scrap press, worn loading paint and drainage. The murder scene uses covered remains and blood governed by **Full / Reduced / Off**. Mission dialogue ships as subtitles with stable recording IDs and performance directions for later voiceover. [Mission guide and complete recording script](docs/50-industrial-deadweight.md).
+
 ### Twenty open doors
 
 **Step inside twenty familiar city addresses.** Open **Pause → Open doors · Places**, or use **Open doors** in the street atlas, to browse the directory. Each card shows its actual floorplan, neighborhood, address and live program. Choose a route, park nearby, and use **E / controller Y / touch USE** at the green welcome threshold. A doorway symbol marks each address on the map.
