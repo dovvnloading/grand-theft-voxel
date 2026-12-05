@@ -184,13 +184,15 @@ export function populateCounty(s:GameState,h:Hooks) {
   if(!bus && at(s,COUNTY.latchford,104))h.trySpawn(COACH_ID,'intercity-coach',pt(1539,-331.2),-Math.PI/2);
   if(bus && !at(s,COUNTY.latchford,141))s.vehicles=s.vehicles.filter(v=>v!==bus);
 }
-export function stepCounty(s:GameState,dt:number,h:Hooks) {
+/** `grounded` is false in aircraft, boats and the water: work slips and the Short Weight load keep
+ * their clocks and failure checks, while traffic, the opening notice and bank crossings wait for the road. */
+export function stepCounty(s:GameState,dt:number,h:Hooks,grounded=true) {
   const c=s.county;
   if(!countyOpen(s) || c.ride) return;
-  populateCounty(s,h);
+  if(grounded)populateCounty(s,h);
   if(c.work)stepCountyWork(s,dt,{checkpoint:h.checkpoint,notify:text=>note(h,'slip',text)});
-  if(!c.announced){c.announced=true;h.checkpoint();if(!s.regional?.sale)note(h,'open','Vesper shift complete. County 8 is open. Drive east through Switchyard or board the county coach.');}
-  if(s.player.z>=-772 && s.player.z<=112 && ((!c.east && s.player.x>=EAST_BANK) || (c.east && s.player.x<COUNTY_EDGE-5))) {
+  if(grounded && !c.announced){c.announced=true;h.checkpoint();if(!s.regional?.sale)note(h,'open','Vesper shift complete. County 8 is open. Drive east through Switchyard or board the county coach.');}
+  if(grounded && s.player.z>=-772 && s.player.z<=112 && ((!c.east && s.player.x>=EAST_BANK) || (c.east && s.player.x<COUNTY_EDGE-5))) {
     c.east=!c.east;c.visited ||= c.east; h.checkpoint();
     const county8=Math.abs(s.player.z-COUNTY.bridge.z)<20&&s.player.x<EAST_BANK+44;
     note(h,'bank',c.east?(county8?'Bellwether County · County 8 to Latchford':'Bellwether County · '+countyPlace(s.player)):'Vesper Bay · Switchyard freight crossing');

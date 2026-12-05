@@ -30,7 +30,7 @@ import { crownObjective, crownUse, EXECUTIVE, useCrown } from './crown-access';
 import { inspectSedanHit, highImpact, highObjective, highPrompt, resumeHigh, stepHigh, useHigh } from './high-water';
 import { memoryBeat, poolId, sedanId, unarmedBeat } from '../high-water';
 import { constrainSouthGate, finishRateYard, rateCollisionWorld, rateImpact, rateObjective, ratePrompt, stepRate, useRate, yardWatch } from './retaliation-rate';
-import { stageYard, stepYard, yardObjective, yieldToYardVehicles } from './m11-yard';
+import { stageYard, stepYard, yardLeadDown, yardObjective, yieldToYardVehicles } from './m11-yard';
 import { HOME, atOpenHomeBay, freshSafehouse, type HomeRoom } from '../safehouse';
 import { freshStory, relayOwner, PLACES, REPO_CAR, SUPPLIER_TRUCK, storyBusy, yardRepairRate } from '../people-like-us';
 import { holdsMercerJack, meetMercerPalletInVehicle, meetMercerPalletOnFoot, mercerHandle, mercerLaneOpen, pushMercerJack, releaseMercerJack } from './mercer-lane';
@@ -534,6 +534,8 @@ export function prepareSimulation(world: WorldDefinition, state: GameState): voi
 function canCaptureCheckpoint(s: GameState): boolean {
   if (s.rampage?.active) return false;
   if (s.yard || s.recoveryTimer > 0 || s.night.active || s.county.ride || s.player.swimming) return false;
+  // A downed lead never becomes a retry point, even when a director runs later in the same tick.
+  if (s.player.health <= 0) return false;
   // Loose or carried Crown bags and the Vesper Mutual night resume from the last safe stage.
   if (armoredBusy(s) || heistBusy(s)) return false;
   const usable = (id: string | null) => id !== null && s.vehicles.some(v => v.id === id && v.health > 0);
@@ -3279,6 +3281,8 @@ function stepGameFrame(s: GameState, input: GameInput, dt: number, w: WorldDefin
   }
   if (s.yard) {
     dt = Math.min(dt, 1 / 20); s.time += dt; s.tick++;
+    // Hit grace periods run down in the yard exactly as on the street.
+    s.player.damageCooldown = Math.max(0, s.player.damageCooldown - dt);
     if (s.retaliation) stepBusinessIncome(s, dt, businessHooks(s, w));
     const index = worldCollisionIndex(w);
     const clear = new Set<VehicleState>();
@@ -3296,9 +3300,10 @@ function stepGameFrame(s: GameState, input: GameInput, dt: number, w: WorldDefin
     }
     resolveVehiclePairs(s, w, index, clear, s.yard.street);
     for (const car of s.yard.street) yieldToYardVehicles(car, rigs);
+    const report = (key: string, extra?: Partial<GameEvent>) => emit(s, 'mission', key, extra);
     stepYard(s, s.yard, input, dt, w, index, (car, controls, spec) => {
       integrateCar(s, car, controls, dt, w, index, spec, climate);
-    }, (key, extra) => emit(s, 'mission', key, extra));
+    }, report);
     if(s.retaliation){
       const cover=rateCollisionWorld(s,w), hooks=rateHooks(s,w);
       if(!s.yard.outcome && s.retaliation.alarm){
@@ -3308,7 +3313,12 @@ function stepGameFrame(s: GameState, input: GameInput, dt: number, w: WorldDefin
         });
         yardWatch(s,cover,hooks);
       }
+      // The guards act after the rigs move, so their hits are checked in this same step.
+      yardLeadDown(s,s.yard,report);
       if(s.yard.outcome)finishRateYard(s,hooks);
+      // Any other recovery raised here leaves the yard, so the street frame counts it down
+      // and restores the dock checkpoint instead of leaving it frozen until the yard ends.
+      else if(s.recoveryTimer>0)s.yard=undefined;
     }
     stepCrowd(s, dt, w, (type, key, extra) => emit(s, type, key, extra), viewBounds);
     return;
@@ -3607,8 +3617,10 @@ function stepGameFrame(s: GameState, input: GameInput, dt: number, w: WorldDefin
     s.checkpoint.animals = animalSnapshot(s.animals);
     s.checkpoint.animalInjury = structuredClone(s.animalInjury);
   }
-  if (!s.rampage.active && !isHelicopter(activeVehicle(s)) && !isWatercraft(activeVehicle(s)) && !s.player.swimming) stepSupplies(s, w, (text, weapon) => supplyPickedUp(s, w, text, weapon));
-  if (!isHelicopter(controlled) && !isWatercraft(controlled) && !s.player.swimming && activeProtagonist(s) === 'mara' && !s.rampage.active && !s.industrial.active && !s.racing.active && !s.rare.active && !s.city.freeRoam && !s.city.active && !s.businesses.active && !s.night.active) updateCampaign(s, dt, w);
+  // Only a lead still standing can collect a find or advance the campaign this tick.
+  if (s.player.health > 0 && !s.rampage.active && !isHelicopter(activeVehicle(s)) && !isWatercraft(activeVehicle(s)) && !s.player.swimming) stepSupplies(s, w, (text, weapon) => supplyPickedUp(s, w, text, weapon));
+  // The campaign advances only from its own vehicle, so its lap clock and wreck check also run off the ground.
+  if (s.player.health > 0 && activeProtagonist(s) === 'mara' && !s.rampage.active && !s.industrial.active && !s.racing.active && !s.rare.active && !s.city.freeRoam && !s.city.active && !s.businesses.active && !s.night.active) updateCampaign(s, dt, w);
   stepCrowd(s, dt, physical, combatEmit, viewBounds, input, {x:s.player.x-beforeFoot.x,z:s.player.z-beforeFoot.z}, true);
   const call=s.disturbance.call;
   if (call?.stage==='reported') {
@@ -3632,45 +3644,64 @@ function stepGameFrame(s: GameState, input: GameInput, dt: number, w: WorldDefin
     if (s.player.moving) s.stats.distance += traveled;
   }
   const ride = activeVehicle(s);
+  // Aircraft, boats and swimming lift the player off the street. Their vertical projection must not
+  // reach street objectives, but activity clocks, failure checks and recovery keep running.
+  const grounded = !isHelicopter(ride) && !isWatercraft(ride) && !s.player.swimming;
   const stopped = ride ? !isAirborne(ride) && ride.speed < 1.15 && Math.abs(input.throttle) < .08
     : Math.hypot(input.moveX, input.moveZ) <= .05 && s.foot.dodgeTimer === 0 && s.foot.attackTimer === 0;
   updatePursuit(s, dt, physical, stopped, viewBounds);
   stepMarineEnforcement(s, dt, physical, watercraftHooks(s, physical));
   stepIndustrial(s, industrialWasOperating || !industrialOperating(s) ? industrialInput : { ...industrialInput, interact: false, dodge: false, handbrake: false }, dt, w, industrialHooks(s, w));
-  if (!isHelicopter(ride) && !isWatercraft(ride) && !s.player.swimming) stepStreetRacing(s, dt, w, racingHooks(s, w));
-  if (!isHelicopter(ride) && !isWatercraft(ride) && !s.player.swimming) stepRareDirector(s, input, dt, w, rareHooks(s, w));
+  // An entered race keeps its clock off the ground; leaving the car retires it exactly as on the street.
+  if (grounded || s.racing.active) stepStreetRacing(s, dt, w, racingHooks(s, w));
+  if (grounded) stepRareDirector(s, input, dt, w, rareHooks(s, w));
   stepArmored(s, input, dt, physical, armoredHooks(s, physical, viewBounds));
   stepHeist(s, input, dt, heistHooks(s, physical));
   if (s.recoveryTimer > 0) return;
-  // Ground destinations cannot complete jobs or collect street finds from their vertical projection.
-  if (isHelicopter(ride) || isWatercraft(ride) || s.player.swimming) {
-    if (s.rampage.active) abortRampage(s, rampageHooks(s, w), 'You left the streets. Contract abandoned; no payout.');
+  if (!grounded && s.rampage.active) abortRampage(s, rampageHooks(s, w), 'You left the streets. Contract abandoned; no payout.');
+  const hurt = () => {
+    s.recoveryTimer = 1.4; s.recoveryReason = 'hurt';
+    emit(s, 'recovery', 'hurt', { text: grounded ? 'Back to the checkpoint. Essential evidence is safe.' : 'Returning to your last safe checkpoint.' });
+  };
+  // Fatal damage settles first. A downed lead cannot complete an objective, collect a payout
+  // or replace the retry checkpoint through any director below in the same tick.
+  if (s.player.health <= 0) {
     if (!s.player.swimming) rememberProtagonist(s);
-    if (s.player.health <= 0) { s.recoveryTimer = 1.4; s.recoveryReason = 'hurt'; emit(s, 'recovery', 'hurt', { text: 'Returning to your last safe checkpoint.' }); }
+    hurt();
+    // A street contract records its own failure; it can no longer pay out.
+    if (s.rampage.active) stepRampage(s, dt, physical, rampageHooks(s, physical));
     return;
   }
-  if (activeProtagonist(s) === 'mara' && !s.rampage.active && !s.industrial.active && !s.racing.active && !s.rare.active && !s.city.freeRoam && !s.city.active && !s.businesses.active && !s.night.active) updateMission03(s, dt, w, mission03Hooks(s, w));
-  if (activeProtagonist(s) === 'mara' && !s.rampage.active && !s.industrial.active && !s.racing.active && !s.rare.active && !s.businesses.active && !s.city.freeRoam) updateCourtesy(s, dt, w, courtesyHooks(s, w));
-  if (!s.rampage.active && !s.industrial.active && !s.rare.active && s.story.stage!=='done' && storyBusy(s)) stepStory(s,dt,w,peopleHooks(s,w));
-  if(!s.rampage.active && !s.industrial.active && !s.rare.active && s.story.stage==='done' && (activeProtagonist(s) === 'mara' || storyBusy(s)))stepRate(s,physical,rateHooks(s,w));
-  if (!s.rampage.active && !s.industrial.active && !s.rare.active && s.retaliation?.stage === 'done') stepHigh(s,physical,highHooks(s,w),dt);
-  if(!s.rampage.active && !s.industrial.active && s.highWater?.beat==='done'){
-    const hooks=regionalHooks(s,physical);
-    stepRegional(s,physical,hooks,dt);
-    if(s.regional?.storm)stormStep(s,physical,hooks,dt);
-    else if(s.regional?.stormPrep?.active)prepStep(s,hooks,dt);
-    else stepAct(s,physical,hooks,dt);
+  if (grounded) {
+    // Story beats advance by location, so they wait for the street. None of them runs a deadline,
+    // and their vehicle and passenger failure checks resolve on the first grounded tick.
+    if (activeProtagonist(s) === 'mara' && !s.rampage.active && !s.industrial.active && !s.racing.active && !s.rare.active && !s.city.freeRoam && !s.city.active && !s.businesses.active && !s.night.active) updateMission03(s, dt, w, mission03Hooks(s, w));
+    if (activeProtagonist(s) === 'mara' && !s.rampage.active && !s.industrial.active && !s.racing.active && !s.rare.active && !s.businesses.active && !s.city.freeRoam) updateCourtesy(s, dt, w, courtesyHooks(s, w));
+    if (!s.rampage.active && !s.industrial.active && !s.rare.active && s.story.stage!=='done' && storyBusy(s)) stepStory(s,dt,w,peopleHooks(s,w));
+    if(!s.rampage.active && !s.industrial.active && !s.rare.active && s.story.stage==='done' && (activeProtagonist(s) === 'mara' || storyBusy(s)))stepRate(s,physical,rateHooks(s,w));
+    if (!s.rampage.active && !s.industrial.active && !s.rare.active && s.retaliation?.stage === 'done') stepHigh(s,physical,highHooks(s,w),dt);
+    if(!s.rampage.active && !s.industrial.active && s.highWater?.beat==='done'){
+      const hooks=regionalHooks(s,physical);
+      stepRegional(s,physical,hooks,dt);
+      if(s.regional?.storm)stormStep(s,physical,hooks,dt);
+      else if(s.regional?.stormPrep?.active)prepStep(s,hooks,dt);
+      else stepAct(s,physical,hooks,dt);
+    }
   }
+  // Job clocks and failure checks run in every mode. Handoffs, gates and deliveries still need the
+  // job vehicle or a foot handoff, so a flight or a swim cannot complete them.
   stepBusinesses(s, dt, w, businessHooks(s, w));
-  stepCity(s, dt, w, cityHooks(s, w));
-  stepNightDirector(s, input, dt, w, cityHooks(s, w));
-  stepCounty(s, dt, countyHooks(s,w));
-  stepCityCrime(s, input, dt, physical, crimeHooks(s), viewBounds);
-  // All damage, witness reports and arrest decisions precede contract settlement.
-  stepRampage(s, dt, physical, rampageHooks(s, physical));
-  rememberProtagonist(s);
-  if (s.mission.completed && !s.sideJob.active && !s.sideJob.carId && s.tick % 60 === 0 && ensureSideVehicle(s, w)) captureCheckpoint(s, w);
-  if (s.player.health <= 0 && s.recoveryTimer === 0) { s.recoveryTimer = 1.4; s.recoveryReason = 'hurt'; emit(s, 'recovery', 'hurt', { text: 'Back to the checkpoint. Essential evidence is safe.' }); }
+  stepCity(s, dt, w, cityHooks(s, w), grounded);
+  if (grounded || s.night.active) stepNightDirector(s, input, dt, w, cityHooks(s, w));
+  stepCounty(s, dt, countyHooks(s,w), grounded);
+  if (grounded) {
+    stepCityCrime(s, input, dt, physical, crimeHooks(s), viewBounds);
+    // All damage, witness reports and arrest decisions precede contract settlement.
+    stepRampage(s, dt, physical, rampageHooks(s, physical));
+  }
+  if (!s.player.swimming) rememberProtagonist(s);
+  if (grounded && s.mission.completed && !s.sideJob.active && !s.sideJob.carId && s.tick % 60 === 0 && ensureSideVehicle(s, w)) captureCheckpoint(s, w);
+  if (s.player.health <= 0 && s.recoveryTimer === 0) hurt();
   s.vehicles = s.vehicles.filter(car => car.flight || car.marine || car.role !== 'police' ||
     s.wanted.phase !== 'clear' && policeAgencyMayRespond(policeUnitProfile(car.modelId).agency, s.wanted.tier) ||
     car.id === s.regional?.ride || car.id === s.player.vehicleId || policeCarHasFieldCrew(s, car) ||

@@ -387,6 +387,9 @@ export function stepNightWork(s: GameState, input: GameInput, dt: number, w: Wor
     return failed(s, job, 'House rule broken. Mick calls the fight and keeps the purse.', h);
   const casualty = s.peds.find((p) => bodies.has(p.id) && p.role === 'incident-local' && p.health <= 0);
   if (casualty) return failed(s, job, `${bodies.get(casualty.id)!.name} went down. The job is over.`, h);
+  // The scene plays on while the lead swims, but walking an ally out, holding the mic and
+  // cranking the gate all wait for dry land.
+  const afoot = !s.player.vehicleId && !s.player.swimming;
   const cast = (stage.people ?? []).map((slot) => person(s, job, slot));
   const escorts = stage.action === 'escort' || stage.action === 'gate' ? cast : [];
   const enemies = livingEnemies(s);
@@ -421,7 +424,7 @@ export function stepNightWork(s: GameState, input: GameInput, dt: number, w: Wor
     case 'escort': {
       const ally = cast[0],
         exit = propAt(job, stage.targets[0]);
-      if (!frozen(s, ally) && !s.player.vehicleId && gap(s.player, ally) <= 8) {
+      if (!frozen(s, ally) && afoot && gap(s.player, ally) <= 8) {
         ally.mode = 'following';
         walkTo(ally, exit, 2.65, dt, s, w, 0.5);
       }
@@ -449,7 +452,7 @@ export function stepNightWork(s: GameState, input: GameInput, dt: number, w: Wor
     case 'broadcast': {
       const mic = propAt(job, stage.targets[0]);
       run.engaged =
-        !s.player.vehicleId &&
+        afoot &&
         gap(s.player, mic) < 8 &&
         gap(person(s, job, 'contact'), mic) < 2.3 &&
         !enemies.some((p) => !frozen(s, p) && gap(p, mic) < 4.4);
@@ -459,7 +462,7 @@ export function stepNightWork(s: GameState, input: GameInput, dt: number, w: Wor
     }
     case 'gate': {
       const crank = propAt(job, stage.targets[0]);
-      const turning = run.engaged && !s.player.vehicleId && gap(s.player, crank) < 3;
+      const turning = run.engaged && afoot && gap(s.player, crank) < 3;
       run.work = Math.min(1, Math.max(0, run.work + dt * (turning ? 0.65 : -0.32)));
       if (run.work >= 0.48)
         for (const [index, ally] of cast.entries()) {
