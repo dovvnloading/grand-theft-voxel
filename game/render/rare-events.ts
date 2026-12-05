@@ -775,6 +775,59 @@ function shape(kind:string,accent:number,variant=''):{base:Block[];moving:Block[
         else{b(.02,1.15,-.072,.24,.035,.004,0x2f2c33);b(.02,1.15,-.075,.18,.01,.003,paper);}
       }
       break;}
+    case 'garage-banner':
+      // LE05: Alden Saye's sponsor banner over the bay, THE CAR THAT COULDN'T FAIL in tall letters, his name below.
+      for(const x of [-2.75,2.75]){b(x,1.8,0,.1,3.6,.1,steel);b(x,.06,0,.36,.08,.36,iron);}
+      b(0,3.06,0,5.4,.92,.04,0x2f3440);for(const y of [3.45,2.67])b(0,y,-.024,5.3,.07,.008,red);
+      for(let i=0;i<14;i++)b(-2.31+i*.355,3.12,-.028,.22,.34,.006,paper);b(1.55,2.84,-.028,1.5,.1,.006,0xb9bcc0);
+      for(const x of [-2.6,2.6])b(x,3.06,-.03,.06,.06,.01,steel);break;
+    case 'garage-board':{
+      // LE05: the shop's hand-painted board. READY in red brushwork, a routine, a smaller sign, or written offers.
+      for(const x of [-.72,.72])b(x,.86,0,.08,1.72,.08,wood);
+      b(0,1.25,0,1.62,1.02,.06,variant==='blank'?0x7f7a73:variant==='sold'?0x3b3f45:paper);
+      if(variant==='ready'){for(let i=0;i<5;i++)b(-.56+i*.28,1.31,-.034,.19,.44,.006,red);b(0,.94,-.034,1.22,.035,.006,red);}
+      else if(variant==='routine'){for(let i=0;i<4;i++)b(-.1,1.58-i*.17,-.034,1.18,.05,.006,iron);b(.62,1.6,-.035,.14,.14,.006,red);}
+      else if(variant==='sold'){b(0,1.37,-.034,1.3,.13,.006,paper);b(0,1.12,-.034,.9,.07,.006,0xb9bcc0);}
+      else if(variant==='taken'){for(let i=0;i<2;i++)b(0,1.42-i*.32,-.034,1.3,.16,.006,red);}
+      else if(variant==='closed'){for(let i=0;i<3;i++)b(-.1,1.52-i*.2,-.034,1.15,.06,.006,iron);b(0,1.25,-.04,1.8,.11,.008,red,.42);}
+      else if(variant==='offers'){for(const x of [-.4,.38]){b(x,1.3,-.034,.56,.74,.006,0xf1ece0);for(let i=0;i<4;i++)b(x,1.52-i*.13,-.039,.4,.03,.004,iron);b(x,1.66,-.04,.05,.05,.01,red);}}
+      break;}
+    case 'panel-rack':
+      // LE05: a wall rack with two hooks; full while Mirek's brushed aluminium rear quarter waits on it.
+      for(const x of [-.7,.7])b(x,1,0,.08,2,.3,iron);b(0,1.92,0,1.5,.08,.3,iron);b(0,.12,0,1.5,.06,.4,iron);
+      for(const x of [-.4,.4])b(x,1.79,-.12,.04,.16,.04,steel);
+      if(variant==='full'){b(0,1.22,-.14,1.16,.96,.04,0xa8b2bd,.05);for(const y of [1.0,1.22,1.44])b(0,y,-.163,1.0,.012,.004,0x939da8,.05);b(.42,.86,-.165,.24,.1,.006,paper);}
+      break;
+    case 'wall-panel':
+      // LE05 aftermath: Mirek's panel hung on the garage wall like a photograph, a small card underneath.
+      b(0,1.72,0,1.2,.96,.04,0xa8b2bd,.04);for(const y of [1.5,1.72,1.94])b(0,y,-.023,1.04,.012,.004,0x939da8,.04);
+      for(const x of [-.4,.4])b(x,2.24,.02,.04,.12,.04,steel);b(.32,1.08,-.02,.32,.13,.006,paper);break;
+    case 'trial-crate':{
+      // LE05 brake-part crates: the marked one at the stop bay, split ones, and the pallet stack waiting in the yard.
+      const crate=(x:number,y:number,z:number)=>{b(x,y+.21,z,.62,.42,.46,0x9c8f7a);b(x,y+.21,z-.232,.5,.05,.006,wood);b(x,y+.43,z,.64,.03,.48,wood);b(x+.18,y+.27,z-.234,.14,.08,.004,paper);};
+      if(variant==='stack'){for(const x of [-.6,.6])b(x,.07,0,.19,.12,1,wood);b(0,.15,0,1.5,.05,1.05,wood);for(const x of [-.34,.34])for(const z of [-.25,.25])crate(x,.18,z);crate(-.34,.62,0);crate(.34,.62,0);break;}
+      if(variant==='broken'){b(-.2,.12,0,.42,.24,.46,0x9c8f7a,.35);b(.26,.1,.05,.36,.2,.44,0x9c8f7a,-.5);b(-.05,.012,-.1,.6,.01,.34,0x6b6158);
+        for(const [x,z] of [[0,-.36],[.45,-.3],[-.5,.3],[.1,.42],[-.32,-.28]] as const)b(x,.04,z,.12,.06,.08,steel);break;}
+      crate(0,0,0);b(0,.452,0,.64,.012,.08,red);b(0,.452,0,.08,.012,.48,red);b(0,.26,-.236,.36,.1,.006,paper);break;}
+    case 'trial-cone':
+      // LE05 course cones: standing, knocked flat where a wing clipped it, or the tall forecourt marker.
+      if(variant==='down'){b(0,.14,0,.56,.26,.26,0xc77739);b(-.3,.2,0,.07,.4,.4,rubber);b(.04,.14,0,.08,.27,.27,paper);break;}
+      if(variant==='marker'){b(0,.06,0,.7,.1,.7,rubber);b(0,.56,0,.5,.92,.5,0xc77739);for(const y of [.42,.76])b(0,y,0,.52,.1,.52,paper);break;}
+      b(0,.04,0,.5,.07,.5,rubber);b(0,.24,0,.32,.34,.32,0xc77739);b(0,.38,0,.22,.1,.22,paper);b(0,.5,0,.14,.16,.14,0xc77739);break;
+    case 'cradle':{
+      // LE05: Alden's collection cradle on the closed pad. Rails, chocks and four posts; the press head comes down.
+      for(const x of [-1.5,1.5]){b(x,.09,0,.22,.16,5.6,iron);for(const z of [-2.6,2.6])b(x,1.86,z,.24,3.72,.24,iron);b(x,3.63,0,.26,.26,5.5,iron);}
+      for(const z of [-2.6,2.6])b(0,3.63,z,3.2,.26,.26,iron);
+      for(const z of [-1.9,1.9])b(0,.05,z,2.6,.06,.24,steel);for(const x of [-.85,.85])b(x,.14,-2.25,.34,.16,.22,red);
+      for(const x of [-1.9,1.9])b(x,.012,0,.1,.008,6.2,paper);b(1.5,1.2,-2.74,.36,.24,.02,paper);
+      moving.push([0,3.2,0,2.55,.26,4.9,steel],[0,3.36,0,2.2,.06,4.5,iron]);
+      for(const z of [-1.6,0,1.6])moving.push([0,3.06,z,2.5,.04,.12,rubber]);
+      for(const x of [-.8,.8])moving.push([x,3.52,0,.16,.38,.16,steel]);
+      motion='press';break;}
+    case 'plinth':
+      // LE05 aftermath: where the car stood. Tyre-worn concrete and a small plaque, or one that says TAKEN, NOT SOLD.
+      b(0,.1,0,2.6,.2,5,0x8d8a84);b(0,.205,0,2.5,.01,4.9,0x9a968f);for(const x of [-.8,.8])for(const z of [-1.4,1.5])b(x,.212,z,.3,.006,.6,0x5f5c58);
+      b(0,.45,-2.62,.7,.42,.08,0x8d8a84);b(0,.5,-2.67,.5,.22,.01,variant==='taken'?red:paper);break;
     default:table(1.35,.85,.75);b(0,.88,0,.91,.12,.56,paper);b(0,1.01,.1,.32,.18,.23,accent);
   }
   return {base,moving,motion,pivot};
@@ -864,6 +917,7 @@ export class RareEventSet {
         else if(mesh.motion==='pallet')mesh.group.position.y+=progress*.85;
         else if(mesh.motion==='dial')mesh.moving.rotation.z=(.5-progress)*1.6+(prop.variant==='tripped'&&!reduced?Math.sin(time*9)*.05:0);
         else if(mesh.motion==='produce')mesh.group.position.y+=Math.sin(progress*Math.PI)*1.8;
+        else if(mesh.motion==='press')mesh.moving.position.y-=(prop.variant==='pressed'?1:progress)*1.6;
         else if(mesh.motion==='ram'){
           if(prop.variant==='pickup')mesh.group.position.y+=1.05;
           if(prop.progress===0){mesh.group.rotation.z=Math.PI/2;mesh.group.position.y+=.43;}

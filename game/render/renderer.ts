@@ -25,6 +25,7 @@ import { createActivityMarkers } from './activity-markers';
 import { createNightProps, nightAppearance, storyCostume } from './night-props';
 import { storyActor } from '../core/people-like-us';
 import { PLACES, SUPPLIER_TRUCK, yardRepairRate } from '../people-like-us';
+import { LE05_CAR, le05Look } from '../core/long-events/le05-look';
 import { nightActor } from '../core/night-work';
 import { crimeActor } from '../core/city-crime';
 import { crimeAppearance } from './crime-actors';
@@ -78,6 +79,28 @@ const CONE_SEGMENTS = 26;
 const COMPANION_MARKER = 0xeee6d6;
 const damp = (a: number, b: number, rate: number, dt: number) => THREE.MathUtils.lerp(a, b, 1 - Math.exp(-rate * dt));
 const angleLerp = (a: number, b: number, t: number) => a + Math.atan2(Math.sin(b - a), Math.cos(b - a)) * t;
+/**
+ * LE05: the parts other people gave Petra's Roan, hung on its own body. `look` is door|panel|stencil|filler.
+ * Petra's grey first-car door sits on the driver's side; Mirek's brushed aluminium rear quarter (or plain primer)
+ * on the other, with his old delivery stencil when that is the chosen detail; a mended filler patch on the wing.
+ */
+function dressDonatedParts(mesh: THREE.Group, look: string): void {
+  const [door, panel, stencil, filler] = look.split('|');
+  const w = mesh.userData.width as number, l = mesh.userData.length as number, side = w * .47 + .021;
+  const add = (color: number, x: number, y: number, z: number, sx: number, sy: number, sz: number, metalness: number, roughness: number): void => {
+    const part = new THREE.Mesh(new THREE.BoxGeometry(sx, sy, sz), new THREE.MeshStandardMaterial({ color, metalness, roughness }));
+    part.position.set(x, y, z); part.castShadow = true; part.name = 'le05-donated-part'; mesh.add(part);
+  };
+  // Front door, driver's side: a dull grey that never matched, or a plain resprayed door once hers went home.
+  add(door === 'grey' ? 0x8a8d90 : 0x863732, -side, .63, -l * .09, .04, .42, l * .22, door === 'grey' ? .18 : .3, door === 'grey' ? .7 : .42);
+  if (door === 'grey') add(0x6f7275, -side - .021, .78, -l * .175, .012, .05, .16, .3, .5);
+  // Rear quarter, passenger side.
+  const alu = panel === 'alu';
+  add(alu ? 0xa8b2bd : 0x7f7a73, side, .63, l * .355, .04, .42, l * .18, alu ? .6 : .02, alu ? .32 : .92);
+  if (alu) for (const y of [.5, .63, .76]) add(0x939da8, side + .021, y, l * .355, .004, .012, l * .16, .55, .4);
+  if (stencil) for (let i = 0; i < 4; i++) add(0xe8e4dc, side + .024, .66, l * (.295 + i * .04), .005, .13, l * .026, 0, .85);
+  if (filler) add(0xb7aaa0, -side, .67, -l * .335, .036, .2, l * .1, 0, .95);
+}
 
 /** Match the simulation's opaque footprint rule so awareness never paints through cover. */
 function sightDistance(x: number, z: number, dx: number, dz: number, limit: number, state: GameState): number {
@@ -788,7 +811,10 @@ export class GameRenderer {
       if (!visible) continue;
       const slip=state.county.work;
       const bedLoad=slip?.vehicleId===entity.id && slip.phase==='deliver' && (slip.kind==='fruit' || slip.kind==='milk')?slip.kind:countyBedLoad(entity.id);
-      if (mesh && (mesh.userData.kind !== entity.kind || mesh.userData.modelId !== resolveVehicleModel(entity).id || mesh.userData.color !== entity.color || mesh.userData.bedLoad!==bedLoad)) {
+      // Petra's Roan wears its donated parts, and they change as the story fits or strips them.
+      const look = entity.id === LE05_CAR ? le05Look(state) : '';
+      if (mesh && (mesh.userData.kind !== entity.kind || mesh.userData.modelId !== resolveVehicleModel(entity).id || mesh.userData.color !== entity.color || mesh.userData.bedLoad!==bedLoad
+          || (mesh.userData.look ?? '') !== look)) {
         if (this.ridingVehicle === mesh) this.clearClothingRider();
         disposeModel(mesh); this.actors.delete(entity.id); mesh = undefined;
       }
@@ -806,6 +832,8 @@ export class GameRenderer {
           }
           mesh.add(armband);
         }
+        if (look) dressDonatedParts(mesh, look);
+        mesh.userData.look = look;
         this.lighting.apply(mesh); this.actors.set(entity.id, mesh); this.scene.add(mesh);
       }
       const previous: Pose = this.previous.get(entity.id) ?? entity;
