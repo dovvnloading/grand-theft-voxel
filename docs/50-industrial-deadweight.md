@@ -4,7 +4,7 @@
 
 Deadweight gives Mara a second working life around Brine Ship Repair, Vesper Freight Exchange, Quinn Scrapworks and Union Garage. An ordinary loading shift becomes steady maintenance work. A discrepancy in the receiving books brings in a better-paying middleman. The player knowingly takes his heroin job, finds the murdered checker who questioned the figures, gets a surviving witness out and decides what to do with a ledger that includes Mara's own payment.
 
-The playable content is authored in [industrial-content.ts](../game/industrial-content.ts). That file is also the authoritative subtitle and future recording catalogue. This document contains the complete performed script, including every stage pickup, completion, failure and gameplay reaction. No new voice audio is supplied in this release.
+The playable content is authored in [industrial-content.ts](../game/industrial-content.ts). That file is also the authoritative subtitle and recording catalogue. This document contains the complete performed script, including every stage pickup, completion, failure and gameplay reaction. All 112 cues are voiced; see [Voice recording and mastering](#voice-recording-and-mastering).
 
 ## Place in the game
 
@@ -66,13 +66,37 @@ The new story does not alter the main campaign's established deaths, betrayals, 
 
 ## Recording and editorial rules
 
-- The stable `ind-…` cue ID is the future asset key. Keep it when editing punctuation or replacing a take. Give an intentionally new line a new identity.
+- The stable `ind-…` cue ID is the asset key. Keep it when editing punctuation or replacing a take. Give an intentionally new line a new identity.
 - Record each cue separately and dry. Yard-radio filtering, proximity and room tone belong in the mix, not in the recorded performance.
 - Follow the per-line direction below. Briefings and conclusions have pauses between speakers; gameplay pickups must remain concise enough to fit their actual opportunity.
-- Preserve the speaker and trigger independently from subtitle text. A future voice system can bind a file to the ID without using prose as a lookup key.
-- Keep subtitles authoritative when there is no recording. This release plays the authored text through ordinary in-game dialogue presentation and supplies no placeholder synthetic performance.
+- Preserve the speaker and trigger independently from subtitle text. The voice system binds each file to its ID, never to the prose.
+- Keep subtitles authoritative. A cue without a recording falls back to the authored text with ordinary text timing.
 - Repeated machinery reactions should respect a cooldown. Missed or obsolete pickups should expire rather than narrate a problem that the player has already fixed.
 - The stage/choice sections below include the complete authored performance. The separate cue register includes all failure and reaction lines, with no implied additional cutscenes.
+
+## Voice recording and mastering
+
+Every cue was recorded on 2026-12-05 (UTC) as a separate Eleven v4 Text to Speech generation: English, stability 50%, similarity 75%, with audio tags taken from each line's direction. The owner approved the new voices on 2026-12-04.
+
+| Role | ElevenLabs voice |
+| --- | --- |
+| Mara Venn | Emma - Wry, Gritty Hero (`dmWfLQZJq7wNPv9WmtiM`), the campaign voice |
+| Mags Rusk | Savvy - Warm, Grounded & Natural |
+| Owen March | Declan Sage - Wise and Captivating |
+| Leah Dacre | Chelsea - Conversational and Bright |
+| Rafe Sallow | Marv |
+| Collection crew | Jerry B. - Gruff and Gritty Commander (`TxWZERZ5Hc6h9dGxVmXa`) |
+
+The unedited MP3 takes stay outside the repository. `scripts/master-deadweight.py SOURCE_DIR` rebuilds the game files from them:
+
+- It trims the generator padding to 70 ms before and 240 ms after the performance.
+- It applies a speaker-specific high-pass, light de-essing, low-mid and presence EQ, and 2.5:1 compression from a common working level.
+- Mags's 47 "quiet yard radio" lines get a handheld-radio treatment: a 330–3300 Hz band, a mid push, soft saturation, a key-up click and a short squelch tail. Her four in-person lines, and every other speaker, stay dry.
+- Dialogue is mastered to −18 LUFS. The collection crew, who speak mid-fight, are mastered to −17 LUFS. Every file has a −2 dBTP ceiling checked after encoding. Output is mono 48 kHz Opus at 64 kb/s.
+
+The 112 decoded files measure −18.54 to −17.06 LUFS-I, with a highest true peak of −2.04 dBTP. In total they run 438 s and take 4.2 MB. [Recordings](../public/audio/industrial/dialogue) · [Mastered lengths](../game/industrial-voice-times.json)
+
+In game, each `industrial_line` plays its take through the campaign dialogue player. The subtitle is held for the take's length, and caption timing waits for the take to decode. Starting a job loads that job's takes and the shared pickup barks, and releases the previous job's takes.
 
 <!-- Canonical mission and cue register follows. Regenerate from industrial-content.ts when editorial text changes. -->
 
