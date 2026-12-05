@@ -800,16 +800,23 @@ export class ViolenceEffects {
       }
     }
     for (const status of combat?.statuses ?? []) {
-      const vehicle = status.targetKind === 'vehicle' ? state.vehicles.find(car => car.id === status.targetId) : undefined;
-      const target = status.targetKind === 'vehicle' ? vehicle : this.actor(state, status.targetId), altitude = vehicle?.flight?.altitude ?? 0;
-      if (!target || target.health <= 0 || !this.visible(target.x, target.z, view, altitude)) continue;
+      // Attach to the body that carries the status in three dimensions: a vehicle at
+      // its flight altitude, the player on the vehicle they occupy, and an animal
+      // at its own height (a bird in flight), never the pavement beneath them.
+      const occupied = status.targetKind === 'player' && state.player.vehicleId
+        ? state.vehicles.find(car => car.id === state.player.vehicleId) : undefined;
+      const vehicle = status.targetKind === 'vehicle' ? state.vehicles.find(car => car.id === status.targetId) : occupied;
+      const animal = status.targetKind === 'animal' ? state.animals?.actors.find(actor => actor.id === status.targetId) : undefined;
+      const target = status.targetKind === 'vehicle' ? vehicle : this.actor(state, status.targetId);
+      const anchor = occupied ?? target, altitude = vehicle?.flight?.altitude ?? animal?.y ?? 0;
+      if (!target || !anchor || target.health <= 0 || !this.visible(anchor.x, anchor.z, view, altitude)) continue;
       // A persistent vehicle fire has its own engine-mounted combustion effect.
-      if (status.kind === 'burn' && vehicle?.damage?.burning) continue;
+      if (status.kind === 'burn' && status.targetKind === 'vehicle' && vehicle?.damage?.burning) continue;
       const electric = status.kind === 'stun', pieces = statusPieces;
       for (let i = 0; i < pieces; i++) {
         const phase = electric ? i / pieces * Math.PI * 2 + clock * 2.2 : .7, radius = status.targetKind === 'vehicle' ? 1.4 : .47;
         const height = altitude + (electric ? 1.6 + Math.sin(phase) * .08 : .23 + i * .2);
-        instance(target.x + Math.cos(phase) * radius, height, target.z + Math.sin(phase) * radius,
+        instance(anchor.x + Math.cos(phase) * radius, height, anchor.z + Math.sin(phase) * radius,
           electric ? .22 : i ? .1 : .2, electric ? .1 : .22, electric ? .12 : i ? .1 : .2,
           electric ? 0x8ed7dc : i ? 0xe7b45a : 0xc7652c, Math.min(.85, status.remaining), phase);
       }

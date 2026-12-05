@@ -302,7 +302,17 @@ function statusTarget(s: GameState, status: CombatStatus): (Vec2 & { health: num
     : status.targetKind === 'civilian' ? s.crowd.find(p => p.id === status.targetId)
     : status.targetKind === 'animal' ? animalTargets(s).find(p => p.id === status.targetId) : s.vehicles.find(p => p.id === status.targetId);
 }
+/** Electrical impairment policy: aircraft are immune. A stun would cut a
+ * helicopter's controls mid-air, so it is never applied to an airborne-capable
+ * vehicle and no inactive status is advertised. Road vehicles keep their
+ * braking stun, and the hit itself still shows its spark. */
+function stunImmune(s: GameState, targetId: string, targetKind: CombatStatus['targetKind']): boolean {
+  if (targetKind !== 'vehicle') return false;
+  const car = s.vehicles.find(other => other.id === targetId);
+  return !!car && (!!car.flight || resolveVehicleModel(car).visual.body === 'helicopter');
+}
 function addStatus(s: GameState, weapon: WeaponDefinition, targetId: string, targetKind: CombatStatus['targetKind'], kind: CombatStatus['kind']): void {
+  if (kind === 'stun' && stunImmune(s, targetId, targetKind)) return;
   const duration = weapon.effectDuration ?? (kind === 'stun' ? 3 : 4);
   const existing = s.combat.statuses.find(status => status.targetId === targetId && status.targetKind === targetKind && status.kind === kind);
   if (existing) { existing.remaining = Math.max(existing.remaining, duration); return; }
