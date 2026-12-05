@@ -53,6 +53,7 @@ import { readRampage } from './rampage-save';
 import { RAMPAGE_LIMIT } from '../rampage-content';
 import { readIndustrial } from './industrial-save';
 import { readVehicleBuild, readWorkshop, validateWorkshopOwnership } from './workshop-save';
+import { readClassifieds, validateClassifiedsOwnership } from './classifieds-save';
 import { readLottery } from './lottery-save';
 import { readPager, snapshotPager } from './pager-save';
 import { LOTTERY_PRIZE_CARS, isLotteryPrizeVehicle } from '../lottery';
@@ -61,6 +62,8 @@ import { HOLDUP_COOLDOWN, HOLDUP_TARGETS, holdupTarget, type HoldupProgress } fr
 import { readArmored, readHeist } from './heist-save';
 import { venueById, venueEntrance } from '../venues';
 import { freshNutrition, NUTRITION, snapshotNutrition, type BodyCondition, type NutritionState } from '../nutrition';
+import { freshNightlife, NIGHTLIFE_LIMITS, type NightlifeProgress } from '../nightlife';
+import { POOL_REGULAR_IDS, type PoolRegularId } from '../pool-types';
 
 import { freshSafehouse, ROOM_BOUNDS, hasHomeKeys, atOpenHomeBay, type SafehouseState, type CabinetItem } from '../safehouse';
 
@@ -80,6 +83,27 @@ function readNutrition(value: unknown): NutritionState {
       distanceWalked: number(body.distanceWalked, 'Distance walked', 0, 1e9) };
   };
   return { mara: read('mara'), kian: read('kian') };
+}
+
+/** Missing data is a legacy save. Present pool records name known regulars and stay bounded. */
+function readNightlife(value: unknown): NightlifeProgress {
+  if (value === undefined) return freshNightlife();
+  const source = object(value, 'Nightlife');
+  if (Object.keys(source).some(key => key !== 'pool')) fail('Unknown nightlife record.');
+  const pool = object(source.pool, 'Pool record');
+  if (Object.keys(pool).some(key => !['records', 'practice', 'ireneSerious'].includes(key))) fail('Unknown pool record.');
+  const result = freshNightlife();
+  for (const [id, entry] of Object.entries(object(pool.records, 'Pool opponents'))) {
+    if (!(POOL_REGULAR_IDS as readonly string[]).includes(id)) fail('Unknown pool opponent.');
+    const record = object(entry, 'Pool opponent record');
+    if (Object.keys(record).some(key => !['racks', 'won', 'net'].includes(key))) fail('Unknown pool opponent record.');
+    const racks = number(record.racks, 'Racks played', 0, NIGHTLIFE_LIMITS.racks, true);
+    result.pool.records[id as PoolRegularId] = { racks, won: number(record.won, 'Racks won', 0, racks, true),
+      net: number(record.net, 'Pool winnings', -NIGHTLIFE_LIMITS.net, NIGHTLIFE_LIMITS.net, true) };
+  }
+  result.pool.practice = number(pool.practice, 'Practice racks', 0, NIGHTLIFE_LIMITS.practice, true);
+  result.pool.ireneSerious = boolean(pool.ireneSerious, 'Pool hustle');
+  return result;
 }
 
 /** Legacy checkpoints start with untouched tills; reported hold-ups survive reloads. */
@@ -1141,6 +1165,10 @@ export function decodeSave(raw: string, world: WorldDefinition) {
   // but a personal identity still requires its current ownership ledger.
   if (highWater?.presentCar?.workshop && !workshop.cars.some(car => car.id === highWater.presentCar!.id && car.status === 'out'))
     fail('The present-day transport has no active personal ownership record.');
+  const classifieds = readClassifieds(cp.classifieds, { time, missionComplete: missionState.completed, countyOpen: open },
+    (value, label, minimumHealth) => readVehicle(value, world, label, minimumHealth), fail);
+  validateClassifiedsOwnership(classifieds, workshop, identities,
+    [safehouse.garage, crownAccess?.stored].filter((car): car is VehicleSnapshot => !!car), fail);
   const racing = readStreetRacing(cp.racing, paid, fail), holdups = readHoldups(cp.holdups, time, world);
   const armored = readArmored(cp.armored, time, fail), heist = readHeist(cp.heist, time, armored, fail);
   const rampage = readRampage(cp.rampage, paid, fail);
@@ -1200,12 +1228,14 @@ export function decodeSave(raw: string, world: WorldDefinition) {
   }
   const checkpoint: Checkpoint = {
     workshop,
+    classifieds,
     industrial,
     rampage,
     lottery,
     animals: animalSnapshot(restoreAnimalState(seed, cp.animals)),
     animalInjury: restoreAnimalInjury(cp.animalInjury, 100, protagonists?.active ?? 'mara'),
     nutrition: readNutrition(cp.nutrition),
+    nightlife: readNightlife(cp.nightlife),
     holdups, armored, heist,
     wardrobe: readWardrobe(cp.wardrobe), helicopters, watercraft,
     friday:readFriday(cp.friday,paid.has('friday_pay'),campaign.m03Complete),regional, protagonists, protagonistVehicles, rare, racing, businesses, businessVehicle, businessServiceVehicle,

@@ -1,6 +1,6 @@
 /** The city clock follows saved simulation time; menus never advance the night. */
 export const CITY_DAY_SECONDS = 48 * 60;
-const START_MINUTES = 23 * 60 + 18;
+export const START_MINUTES = 23 * 60 + 18;
 const smooth = (from: number, to: number, value: number): number => {
   const t = Math.max(0, Math.min(1, (value - from) / (to - from)));
   return t * t * (3 - 2 * t);

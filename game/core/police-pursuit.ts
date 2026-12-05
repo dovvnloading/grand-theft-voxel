@@ -3,12 +3,17 @@ import { resolveVehicleModel } from '../vehicle-catalog';
 import { MARR_MODEL } from '../m05-content';
 import { policeAgencyMayRespond, policeUnitProfile, type PoliceAgency } from '../police-fleet';
 import { createActor, walkTo, type ActorEmit } from './actors';
-import { incomingFireHeights, playerCombatTarget } from './cover';
-import { applyPlayerDamage, hasCombatStatus, rayActor, traceShot } from './combat';
+import { clearCoverSight, incomingFireHeights, playerCombatTarget } from './cover';
+import { applyPlayerDamage, hasCombatStatus, rayActor, smokeBlocksSight, traceShot } from './combat';
+import { clearCombatTactics, stepCombatTactics } from './combat-tactics';
 import { hearOpponent, partnerPosition, searchWaypoint, seeOpponent } from './enemy-attention';
 import { clearFootSegment } from './foot-navigation';
 import { streetLineOfSight } from './street-senses';
 import { policeIdentifies } from './police-identification';
+import { policeHuntOrder, policeHuntRouteFailed, recordPoliceHuntBehavior, reportPoliceHuntProgress } from './police-hunt';
+import { behaviorAction, behaviorCondition, behaviorSelector, behaviorSequence, tickBehaviorTree,
+  type BehaviorStatus } from './police-behavior';
+import type { PoliceHuntOrder } from '../police-hunt';
 import { seekerLineOfSight } from './weapon-targeting';
 import { activeFootResponders, assignCrewDriver, crewExitPositions, crewMayPursue, crewMemberFor, ensurePoliceCrew,
   holdCrewVehicle, MAX_FOOT_RESPONDERS, nextCrewMember } from './police-crew';
@@ -36,13 +41,19 @@ export interface FootPursuit {
   agency?: PoliceAgency;
   crewSeat?: number;
   plainclothes?: boolean;
-  action: 'chase' | 'search' | 'aim' | 'tackle-windup' | 'tackle' | 'restrain' | 'return';
+  action: 'chase' | 'search' | 'cover' | 'aim' | 'tackle-windup' | 'tackle' | 'restrain' | 'return';
   timeClose: number;
   timeStopped: number;
   holdTarget: string | null;
   recoil: number;
   /** Acquisition progress before an officer commits to a new approach. */
   sightProgress?: number;
+  /** Local sight memory; a concealed transfer cannot change this officer's tactics. */
+  observedVehicleId?: string | null;
+  huntOrderKey?: string;
+  huntScanTime?: number;
+  huntTarget?: Vec2;
+  huntApproach?: Vec2;
 }
 
 export function footPursuit(carId?: string): FootPursuit {
@@ -162,15 +173,18 @@ export function patrolExitForPursuit(s: GameState, car: VehicleState, target: Ve
     s.time < crew.nextDeployAt || !nextCrewMember(car))) return;
   const ride = s.vehicles.find(candidate => candidate.id === s.player.vehicleId);
   const identified = policeIdentifies(s, car.id);
-  if (identified && (ride?.flight?.altitude ?? 0) > 1.8) return;
   const report = s.wanted.lastKnown;
   const closeToReport = distance(car, report) < 17;
   // A crowded pavement or stopped queue can block the final car approach.
   // Once safely stopped, let the officer cover that short distance on foot.
   const approachRange = car.speed <= .8 ? 32 : 18;
   const seesTarget = identified && distance(car, target) < approachRange && patrolCanSee(s, car, target, w);
-  if (seesTarget && ride && ride.speed >= PATROL_STOP_SPEED || !seesTarget && !closeToReport) return;
-  const destination = seesTarget ? target : report;
+  if (seesTarget && (ride?.flight?.altitude ?? 0) > 1.8) return;
+  const order = policeHuntOrder(s, car.id);
+  const closeToAssignment = order ? distance(car, order.target) < 17 : closeToReport;
+  if (seesTarget && ride && ride.speed >= PATROL_STOP_SPEED || !seesTarget &&
+    (!closeToAssignment || order && !order.permitDismount)) return;
+  const destination = seesTarget ? target : order?.target ?? report;
   return crewExitForPursuit(s, car, destination, w);
 }
 
@@ -406,11 +420,234 @@ function squadSearchWaypoint(officer: NpcState, s: GameState, w: WorldDefinition
   return searchWaypoint(officer, s, w, dt);
 }
 
+interface OfficerDecision {
+  s: GameState; officer: NpcState; foot: FootPursuit; car?: VehicleState; playerCar?: VehicleState;
+  target: Vec2; door?: Vec2; contact?: Vec2; order?: PoliceHuntOrder;
+  stopped: boolean; visible: boolean; acquired: boolean; canFire: boolean;
+  coordinated: boolean; dodging: boolean; close: boolean; gap: number;
+  dt: number; w: WorldDefinition; emit: ActorEmit; takeFromCar(door: Vec2): boolean;
+  remove: boolean;
+}
+
+function holdApproach(c: OfficerDecision): BehaviorStatus {
+  const { s, officer, foot, target, canFire, dt, w } = c;
+  clearCombatTactics(officer); resetHold(foot);
+  foot.action = 'chase'; officer.mode = 'chase'; officer.actionTimer = 0;
+  walkTo(officer, containmentPosition(s, officer, target, canFire, w), 5.2, dt, s, w, .7);
+  officer.heading = headingTo(officer, target);
+  return 'running';
+}
+
+function continueOfficerAttack(c: OfficerDecision): BehaviorStatus {
+  const { s, officer, foot, target, canFire, acquired, playerCar, dodging, dt, w, emit } = c;
+  if (foot.action === 'aim') {
+    if (canFire && s.wanted.phase === 'pursuit') {
+      if (officer.actionTimer > .24) officer.heading = headingTo(officer, target);
+      if (officer.actionTimer > 0) return 'running';
+      if (!dodging) fireAtPlayer(s, officer, w, emit);
+      officer.attackCooldown = 1.3;
+    }
+    foot.action = 'chase';
+  } else if (foot.action === 'tackle-windup' || foot.action === 'tackle') {
+    if (!playerCar && acquired && !canFire && s.wanted.phase === 'pursuit') {
+      if (foot.action === 'tackle-windup' && officer.actionTimer > 0) return 'running';
+      if (foot.action === 'tackle-windup') { foot.action = 'tackle'; officer.actionTimer = TACKLE_TIME; }
+      if (officer.actionTimer > 0) {
+        if (advanceTackle(s, officer, dt, w)) subduePlayer(s, officer, true, emit);
+        return 'running';
+      }
+    }
+    foot.action = 'chase'; officer.attackCooldown = 1.35;
+  }
+  return 'failure';
+}
+
+function officerCover(c: OfficerDecision): BehaviorStatus {
+  const { s, officer, foot, visible, acquired, target, dt, w } = c;
+  const armedContact = s.wanted.tier >= 3 || s.wanted.firedOnPeople || visible && policeMayFire(s);
+  if (!s.wanted.hunt || foot.observedVehicleId !== null || !armedContact) {
+    clearCombatTactics(officer); return 'failure';
+  }
+  // A short memory permits a real corner peek, never a shot at a hidden target.
+  if (!stepCombatTactics(s, officer, 'player', acquired ? target : null, dt, w)) return 'failure';
+  resetHold(foot); foot.action = 'cover'; officer.actionTimer = 0;
+  return 'running';
+}
+
+function prepareOfficerSearch(c: OfficerDecision): void {
+  resetHold(c.foot); c.foot.action = 'search'; c.officer.mode = 'suspicious'; c.officer.actionTimer = 0;
+}
+
+function officerSearchApproach(c: OfficerDecision): Vec2 | undefined {
+  const { s, officer, foot, w, order } = c;
+  if (!order) return;
+  const clear = (p: Vec2) => p.x > w.bounds.minX + .7 && p.x < w.bounds.maxX - .7 &&
+    p.z > w.bounds.minZ + .7 && p.z < w.bounds.maxZ - .7 && clearFootSegment(p, p, w, .65) &&
+    !s.vehicles.some(car => pointVehicleContact(p, .65, car));
+  if (foot.huntApproach && foot.huntTarget && distance(foot.huntTarget, order.target) < 1.5 && clear(foot.huntApproach))
+    return foot.huntApproach;
+  foot.huntTarget = { ...order.target }; foot.huntApproach = undefined;
+  if (clear(order.target)) return foot.huntApproach = { ...order.target };
+  // A report can be at the centre of an abandoned car or our parked patrol.
+  // Inspect from a real door/curb position instead of walking into its bodywork.
+  const candidates = s.vehicles.filter(car => pointVehicleContact(order.target, .7, car))
+    .flatMap(car => vehicleExitPositions(car));
+  for (const radius of [2.5, 4.5, 7]) for (let side = 0; side < 8; side++) {
+    const angle = side * Math.PI / 4;
+    candidates.push({ x: order.target.x + Math.sin(angle) * radius, z: order.target.z - Math.cos(angle) * radius });
+  }
+  foot.huntApproach = candidates.filter(p => distance(p, order.target) <= 8 && clear(p))
+    .map(point => ({ point, direct: reachable(s, officer, point, w), distance: distance(officer, point) }))
+    .sort((a, b) => Number(b.direct) - Number(a.direct) || a.distance - b.distance)[0]?.point;
+  return foot.huntApproach;
+}
+
+function executeOfficerSearch(c: OfficerDecision): BehaviorStatus {
+  const { s, officer, foot, order, dt, w } = c;
+  if (!order) return 'failure';
+  prepareOfficerSearch(c);
+  if (order.action === 'regroup') {
+    clearCombatTactics(officer);
+    c.remove = returnToCar(s, officer, c.car, dt, w);
+    return c.remove ? 'success' : 'running';
+  }
+  const key = `${order.sectorId ?? order.action}:${order.role}`;
+  if (foot.huntOrderKey !== key) {
+    foot.huntOrderKey = key; foot.huntScanTime = 0; foot.huntApproach = undefined;
+    officer.path = []; officer.pathIndex = 0; officer.repathTimer = 0;
+    // A radio assignment is distinct from a personal sighting.
+    hearOpponent(officer, order.lookAt ?? order.target, s.time, 'call');
+  }
+  officer.searchTimer = Math.max(officer.searchTimer, .5);
+  const goal = officerSearchApproach(c);
+  if (!goal) { policeHuntRouteFailed(s, officer.id); officer.moving = false; return 'running'; }
+  const arrived = distance(officer, goal) < .8;
+  if (arrived) {
+    officer.moving = false;
+    foot.huntScanTime = (foot.huntScanTime ?? 0) + dt;
+    const base = order.lookAt && distance(officer, order.lookAt) > .5
+      ? headingTo(officer, order.lookAt) : officer.attention?.bearing ?? officer.heading;
+    const scan = order.action === 'scan' ? base : base + Math.sin(foot.huntScanTime * 2.2) * 1.45;
+    const turn = Math.atan2(Math.sin(scan - officer.heading), Math.cos(scan - officer.heading));
+    officer.heading += Math.max(-dt * 2.6, Math.min(dt * 2.6, turn));
+    if (officer.attention) { officer.attention.action = 'scan'; officer.attention.waypoint = { ...goal }; }
+    reportPoliceHuntProgress(s, officer.id, { at: officer, dt, arrived: true, scanning: true, target: goal });
+  } else {
+    foot.huntScanTime = 0;
+    if (officer.attention) officer.attention.action = 'investigate';
+    walkTo(officer, goal, Math.max(2.8, Math.min(6.2, order.speed)), dt, s, w, .65);
+    const unreachable = officer.path.length === 0 && distance(officer, goal) > 1.5;
+    reportPoliceHuntProgress(s, officer.id, { at: officer, dt, arrived: false, blocked: unreachable, target: goal });
+    if (unreachable) policeHuntRouteFailed(s, officer.id);
+  }
+  return 'running';
+}
+
+function personalOfficerSearch(c: OfficerDecision): BehaviorStatus {
+  prepareOfficerSearch(c);
+  const goal = squadSearchWaypoint(c.officer, c.s, c.w, c.dt);
+  if (goal) walkTo(c.officer, goal, 3.8, c.dt, c.s, c.w, .55);
+  return 'running';
+}
+
+function supportOfficerContact(c: OfficerDecision): BehaviorStatus {
+  const { s, officer, foot, target, canFire, dt, w } = c;
+  const support = !canFire && s.wanted.tier <= 2 ? partnerPosition(officer, target, 'player', s, w) : undefined;
+  if (!support) return 'failure';
+  resetHold(foot); foot.action = 'chase'; officer.mode = 'chase';
+  walkTo(officer, support, 5.2, dt, s, w, .7); officer.heading = headingTo(officer, target);
+  return 'running';
+}
+
+function restrainOfficerContact(c: OfficerDecision): BehaviorStatus {
+  const { s, officer, foot, playerCar, door, stopped, dt, emit } = c;
+  if (s.wanted.phase !== 'pursuit' || !c.close || c.dodging || playerCar && !stopped || c.canFire) {
+    resetHold(foot); return 'failure';
+  }
+  const holdTarget = playerCar?.id ?? 'player';
+  if (foot.holdTarget !== holdTarget) resetHold(foot);
+  foot.holdTarget = holdTarget; foot.timeClose += dt;
+  foot.timeStopped = stopped ? foot.timeStopped + dt : 0;
+  const progress = Math.max(foot.timeClose / ARREST_HOLD, foot.timeStopped / SURRENDER_HOLD);
+  if (progress > s.wanted.captureTimer / ARREST_HOLD) {
+    s.wanted.captureTimer = progress * ARREST_HOLD; s.wanted.arrestingOfficerId = officer.id;
+  }
+  foot.action = 'restrain'; officer.mode = 'chase'; officer.moving = false;
+  // Keep physical contact with a walking subject. Stopping at the arrest
+  // boundary would let every ordinary step break and restart the hold.
+  if (!playerCar && !stopped) {
+    const pace = s.wanted.tier <= 1 ? 6.2 : s.wanted.tier === 2 ? 6.8 : 7.4;
+    walkTo(officer, c.target, pace, dt, s, c.w, 1.4);
+  }
+  if (!officer.moving) officer.heading = headingTo(officer, c.contact ?? c.target);
+  if (progress >= 1 && (!door || c.takeFromCar(door))) subduePlayer(s, officer, false, emit);
+  return 'running';
+}
+
+function aimOfficerContact(c: OfficerDecision): BehaviorStatus {
+  if (!c.canFire || c.officer.attackCooldown > 0 || c.s.wanted.phase !== 'pursuit') return 'failure';
+  c.officer.heading = headingTo(c.officer, c.target);
+  c.officer.mode = 'windup'; c.officer.actionTimer = AIM_TIME; c.foot.action = 'aim';
+  return 'running';
+}
+
+function tackleOfficerContact(c: OfficerDecision): BehaviorStatus {
+  const { s, officer, foot, target, w } = c;
+  if (c.playerCar || c.stopped || s.player.sprinting || c.dodging || c.canFire || c.close ||
+    c.gap <= ARREST_RANGE || c.gap >= 3.1 || officer.attackCooldown > 0 || s.wanted.phase !== 'pursuit' ||
+    !reachable(s, officer, target, w)) return 'failure';
+  officer.heading = headingTo(officer, target); officer.mode = 'windup';
+  officer.actionTimer = TACKLE_WINDUP; foot.action = 'tackle-windup';
+  return 'running';
+}
+
+function pursueOfficerContact(c: OfficerDecision): BehaviorStatus {
+  const { s, officer, foot, target, door, dt, w } = c;
+  foot.action = 'chase'; officer.mode = 'chase';
+  const pace = s.wanted.tier <= 1 ? 6.2 : s.wanted.tier === 2 ? 6.8 : 7.4;
+  if (door) walkTo(officer, door, Math.min(pace, 6.2), dt, s, w, .65);
+  else if (!c.playerCar && (!c.canFire || c.gap > 16)) walkTo(officer, target, pace, dt, s, w, 1.4);
+  if (!officer.moving) officer.heading = headingTo(officer, c.contact ?? target);
+  return 'running';
+}
+
+const officerCondition = behaviorCondition<OfficerDecision>, officerAction = behaviorAction<OfficerDecision>;
+const officerSequence = behaviorSequence<OfficerDecision>, officerSelector = behaviorSelector<OfficerDecision>;
+/** Physical leaves preserve attack telegraphs; reacquisition preempts a stale
+ * search, and losing sight interrupts arrest, tackle and gunfire. */
+const OFFICER_BEHAVIOR = officerSelector('officer-response', [
+  officerSequence('coordinated-contact', [
+    officerCondition('contact-team-full', c => c.acquired && c.coordinated && !hasEngagementSlot(c.s, c.officer, c.target, c.canFire)),
+    officerAction('hold-separate-approach', holdApproach),
+  ]),
+  officerAction('finish-visible-attack', continueOfficerAttack),
+  officerAction('use-physical-cover', officerCover),
+  officerSequence('acquire-or-search', [
+    officerCondition('no-acquired-contact', c => !c.acquired),
+    officerSelector('inspect-evidence', [
+      officerSequence('recognize-visible-subject', [
+        officerCondition('subject-visible', c => c.visible),
+        officerAction('watch-subject', c => { prepareOfficerSearch(c); c.officer.heading = headingTo(c.officer, c.target); return 'running'; }),
+      ]),
+      officerAction('execute-radio-assignment', executeOfficerSearch),
+      officerAction('investigate-personal-memory', personalOfficerSearch),
+    ]),
+  ]),
+  officerSelector('resolve-visible-contact', [
+    officerAction('support-contact-officer', supportOfficerContact),
+    officerAction('restrain-reachable-subject', restrainOfficerContact),
+    officerAction('telegraph-aimed-shot', aimOfficerContact),
+    officerAction('telegraph-physical-tackle', tackleOfficerContact),
+    officerAction('approach-visible-subject', pursueOfficerContact),
+  ]),
+]);
+
 export function stepFootOfficer(s: GameState, officer: NpcState, playerCar: VehicleState | undefined, stopped: boolean, dt: number,
   w: WorldDefinition, emit: ActorEmit, takeFromCar: (door: Vec2) => boolean): boolean {
   const foot = officer.pursuit!;
   foot.recoil = Math.max(0, foot.recoil - dt);
   if (!availableOfficer(s, officer)) {
+    clearCombatTactics(officer);
     if (officer.health > 0) { foot.action = 'chase'; officer.actionTimer = 0; }
     resetHold(foot); foot.sightProgress = 0;
     return false;
@@ -421,6 +658,7 @@ export function stepFootOfficer(s: GameState, officer: NpcState, playerCar: Vehi
   // and firearm branches must never run while an officer is writing a ticket.
   const trafficStop = s.trafficLaw?.stop;
   if (trafficStop?.officerId === officer.id && s.wanted.phase === 'clear') {
+    clearCombatTactics(officer);
     resetHold(foot); foot.sightProgress = 0; foot.action = 'chase';
     officer.mode = 'patrol'; officer.actionTimer = 0;
     const contact = playerCar && playerCar.speed < .8 ? approachDoor(s, officer, playerCar, w)
@@ -431,105 +669,51 @@ export function stepFootOfficer(s: GameState, officer: NpcState, playerCar: Vehi
     return false;
   }
   const identified = policeIdentifies(s, officer.id);
-  if (identified && (playerCar?.flight?.altitude ?? 0) > 1.8) {
+  const visible = identified && officerCanSee(s, officer, target, w);
+  // Ground-contact visibility deliberately excludes aircraft above arrest
+  // height. A crew can still observe a takeoff through a height-aware sightline.
+  // An unseen change into another aircraft must not recall a searching crew.
+  const departureAltitude = playerCar?.flight?.altitude ?? 0;
+  const sawDeparture = identified && playerCar && departureAltitude > 1.8 &&
+    (!s.wanted.identity || withinPoliceView(officer, playerCar, 58, 2.05) &&
+      Math.hypot(distance(officer, playerCar), departureAltitude - 1.25) < 70 &&
+      !smokeBlocksSight(s, officer, playerCar) && clearCoverSight(s, officer, playerCar, w, 1.25, departureAltitude + 1.45));
+  if (sawDeparture) {
+    foot.observedVehicleId = playerCar.id;
+    clearCombatTactics(officer);
     resetHold(foot); foot.sightProgress = 0;
     return returnToCar(s, officer, car, dt, w);
   }
   const active = s.wanted.phase === 'pursuit' || s.wanted.phase === 'search' || s.wanted.phase === 'alert';
   const agencyEligible = policeAgencyMayRespond(foot.agency ?? 'city', s.wanted.tier);
   if (!active || !agencyEligible || car?.policeCrew?.mode === 'regrouping' ||
-    identified && playerCar && playerCar.speed > 8 && car && distance(officer, car) < 23 && distance(officer, target) > 12) {
+    visible && playerCar && playerCar.speed > 8 && car && distance(officer, car) < 23 && distance(officer, target) > 12) {
+    clearCombatTactics(officer);
     resetHold(foot); foot.sightProgress = 0;
     return returnToCar(s, officer, car, dt, w);
   }
-  const gap = distance(officer, target), visible = identified && officerCanSee(s, officer, target, w);
+  const gap = distance(officer, target);
   const acquisition = gap < 5 ? .28 : s.wanted.tier <= 2 ? .7 : .45;
   foot.sightProgress = visible ? Math.min(1, (foot.sightProgress ?? 0) + dt / acquisition) : Math.max(0, (foot.sightProgress ?? 0) - dt * 2);
   const acquired = visible && foot.sightProgress >= 1;
   const door = playerCar && visible && playerCar.speed < PATROL_STOP_SPEED
     ? approachDoor(s, officer, playerCar, w) : undefined;
-  if (visible) seeOpponent(officer, target, 'player', s, w, false);
+  if (visible) {
+    foot.observedVehicleId = playerCar?.id ?? null;
+    seeOpponent(officer, target, 'player', s, w, false);
+  }
   const dodging = s.foot.dodgeTimer > 0;
   const canFire = !playerCar && acquired && gap >= 3.5 && gap < FIRE_RANGE && policeMayFire(s);
   const coordinated = (foot.crewSeat !== undefined && policeUnitProfile(foot.modelId).crewSize > 1) || s.wanted.tier >= 3;
-  if (acquired && coordinated && !hasEngagementSlot(s, officer, target, canFire)) {
-    resetHold(foot); foot.action = 'chase'; officer.mode = 'chase'; officer.actionTimer = 0;
-    walkTo(officer, containmentPosition(s, officer, target, canFire, w), 5.2, dt, s, w, .7);
-    officer.heading = headingTo(officer, target);
-    return false;
-  }
-  if (foot.action === 'aim') {
-    if (canFire && s.wanted.phase === 'pursuit') {
-      if (officer.actionTimer > .24) officer.heading = headingTo(officer, target);
-      if (officer.actionTimer > 0) return false;
-      if (!dodging) fireAtPlayer(s, officer, w, emit);
-      officer.attackCooldown = 1.3;
-    }
-    foot.action = 'chase';
-  }
-  if (foot.action === 'tackle-windup' || foot.action === 'tackle') {
-    if (!playerCar && acquired && !canFire && s.wanted.phase === 'pursuit') {
-      if (foot.action === 'tackle-windup' && officer.actionTimer > 0) return false;
-      if (foot.action === 'tackle-windup') { foot.action = 'tackle'; officer.actionTimer = TACKLE_TIME; }
-      if (officer.actionTimer > 0) {
-        if (advanceTackle(s, officer, dt, w)) subduePlayer(s, officer, true, emit);
-        return false;
-      }
-    }
-    foot.action = 'chase'; officer.attackCooldown = 1.35;
-  }
-  if (!acquired) {
-    resetHold(foot);
-    foot.action = 'search'; officer.mode = 'suspicious';
-    if (visible) { officer.heading = headingTo(officer, target); return false; }
-    const goal = squadSearchWaypoint(officer, s, w, dt);
-    if (goal) walkTo(officer, goal, 3.8, dt, s, w, .55);
-    return false;
-  }
-  officer.mode = 'chase';
-  // One officer makes contact while a partner contains the approach. This also
-  // stops two arrest timers from advancing as officers crowd the same doorway.
-  const support = !canFire && s.wanted.tier <= 2 ? partnerPosition(officer, target, 'player', s, w) : undefined;
-  if (support) {
-    resetHold(foot); foot.action = 'chase';
-    walkTo(officer, support, 5.2, dt, s, w, .7);
-    officer.heading = headingTo(officer, target);
-    return false;
-  }
-  // A car can be surrounded by geometry. Without a usable exit the officer can only track it.
+  // The contact branch can only consume a target acquired through this
+  // officer's senses. Radio assignments are handled by separate search leaves.
   const contact = playerCar ? door : target;
-  const close = !!contact && distance(officer, contact) <= (playerCar ? 1.05 : ARREST_RANGE) && reachable(s, officer, contact, w);
-  if (s.wanted.phase === 'pursuit' && close && !dodging && (!playerCar || stopped) && !canFire) {
-    const holdTarget = playerCar?.id ?? 'player';
-    if (foot.holdTarget !== holdTarget) resetHold(foot);
-    foot.holdTarget = holdTarget;
-    foot.timeClose += dt;
-    foot.timeStopped = stopped ? foot.timeStopped + dt : 0;
-    const progress = Math.max(foot.timeClose / ARREST_HOLD, foot.timeStopped / SURRENDER_HOLD);
-    if (progress > s.wanted.captureTimer / ARREST_HOLD) {
-      s.wanted.captureTimer = progress * ARREST_HOLD;
-      s.wanted.arrestingOfficerId = officer.id;
-    }
-    if (progress >= 1 && (!door || takeFromCar(door))) {
-      subduePlayer(s, officer, false, emit);
-      return false;
-    }
-  } else resetHold(foot);
-  if (canFire && officer.attackCooldown <= 0 && s.wanted.phase === 'pursuit') {
-    officer.heading = headingTo(officer, target);
-    officer.mode = 'windup'; officer.actionTimer = AIM_TIME; foot.action = 'aim';
-    return false;
-  }
-  if (!playerCar && !stopped && !s.player.sprinting && !dodging && !canFire && !close && gap > ARREST_RANGE && gap < 3.1 &&
-    officer.attackCooldown <= 0 && s.wanted.phase === 'pursuit' && reachable(s, officer, target, w)) {
-    officer.heading = headingTo(officer, target);
-    officer.mode = 'windup'; officer.actionTimer = TACKLE_WINDUP; foot.action = 'tackle-windup';
-    return false;
-  }
-  foot.action = 'chase';
-  const pace = s.wanted.tier <= 1 ? 6.2 : s.wanted.tier === 2 ? 6.8 : 7.4;
-  if (door) walkTo(officer, door, Math.min(pace, 6.2), dt, s, w, .65);
-  else if (!playerCar && (!canFire || gap > 16)) walkTo(officer, target, pace, dt, s, w, 1.4);
-  if (!officer.moving) officer.heading = headingTo(officer, contact ?? target);
-  return false;
+  const close = acquired && !!contact && distance(officer, contact) <= (playerCar ? 1.05 : ARREST_RANGE) &&
+    reachable(s, officer, contact, w);
+  const decision: OfficerDecision = { s, officer, foot, car, playerCar, target, door, contact,
+    order: policeHuntOrder(s, officer.id), stopped, visible, acquired, canFire, coordinated,
+    dodging, close, gap, dt, w, emit, takeFromCar, remove: false };
+  const result = tickBehaviorTree(OFFICER_BEHAVIOR, decision);
+  recordPoliceHuntBehavior(s, officer.id, result);
+  return decision.remove;
 }

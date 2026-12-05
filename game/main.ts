@@ -2,6 +2,7 @@ import { sign } from './ui-art';
 import { buskerPulse } from './busker';
 import { streetActivity } from './core/crowd';
 import { hearsAt, streetLineOfSight } from './core/street-senses';
+import { incidentTake } from './incident-voice-takes';
 import { palaceLines } from './core/palace-witness';
 import { SIREN_DIALOGUE } from './siren-test';
 import { drivingFridayLift, fridayPhone } from './friday-list';
@@ -14,6 +15,7 @@ import { canReceiveHomeCall, transferCabinetItem } from './core/safehouse';
 import './armory.css';
 import './interface.css';
 import './menu-print.css';
+import './pool.css';
 import './yard.css';
 import './pager.css';
 import { activeProtagonist } from './protagonists';
@@ -57,7 +59,9 @@ import { performTrafficStopAction } from './core/simulation';
 import { TRANSIT_STATIONS, TRANSIT_RAIL_HEIGHT } from './rail-transit';
 import './clothing.css';
 import './workshop.css';
-import { workshopCommand } from './core/simulation';
+import './classifieds.css';
+import { classifiedsAction, workshopCommand } from './core/simulation';
+import { classifiedPresence } from './core/classifieds';
 import { workshopAccess, workshopTravelReady } from './core/workshop';
 import './venues.css';
 import './restaurants.css';
@@ -69,7 +73,9 @@ import { lotteryCommand } from './core/simulation';
 import { holdupStatus } from './core/holdups';
 import { venueById, venueIsLive } from './venues';
 import { venueAccessReason, venueEntryReason, restaurantServiceReason } from './core/venues';
-import { restaurantCommand } from './core/simulation';
+import { poolCommand, restaurantCommand } from './core/simulation';
+import { PoolController, type PoolLinks } from './pool-play';
+import type { PoolPresentation } from './pool-types';
 import { clothingStore } from './clothing-stores';
 import { clothingAccessReason, type ClothingAction } from './core/clothing';
 import './combat-feedback.css';
@@ -161,6 +167,8 @@ const restored = readCheckpoint();
 let state = restored.state ?? createGame(WORLD);
 let menuState = createGame(WORLD, 1998);
 const ui = new GameUI(root, settings, restored.state !== null, () => audio.opening);
+const poolPlay = new PoolController();
+ui.pool.bind(poolPlay);
 function updateCampaignTitle(current: GameState | null){
   const high=current?.highWater, regional=high?.beat==='done'?chapterNumber(current?.regional):0;
   let act='I', title='Bad Debt';
@@ -185,6 +193,14 @@ if (boardwalkVisit) {
 }
 const arsenal = new ArsenalPicker(root, slot => { setArsenal(false); pendingWeaponSlot = slot; }, () => setArsenal(false));
 let renderer: GameRenderer;
+/** The Union Taproom table: the controller runs on the client and sends every change through the simulation. */
+const poolLinks: PoolLinks = {
+  command: command => poolCommand(state, WORLD, command),
+  ready: side => renderer.poolReady(side, state),
+  impact: impact => { const at = renderer.poolScreen(impact.x, impact.y); audio.poolImpact(impact.kind, impact.speed, at ? at.x / Math.max(1, innerWidth) * 2 - 1 : 0); },
+  portrait: () => renderer.poolPortrait,
+};
+let poolView: PoolPresentation | null = null;
 let started = false, disposed = false;
 let accumulator = 0, lastTime = performance.now(), elapsedRender = 0;
 let lastEventId = state.eventSerial, pendingInteract = false;
@@ -243,6 +259,7 @@ let storedLottery = '';
 let storedInventoryRevision = 0, storedStreetRevision = 0, storedSupplyTime = 0, inventorySaveAt = 0, storedRareRevision = 0, storedAnimalRevision = 0;
 let storedBusinessRevision = 0, storedBusinessTime = 0, storedWardrobeRevision = 0;
 let storedWorkshopRevision = 0, storedPagerRevision = 0;
+let storedClassifiedsRevision = 0;
 let availableWeapons: WeaponId[] = [];
 let searchExchangeHeard = false;
 let homeQuietTime = 0;
@@ -360,9 +377,9 @@ function startAudio(): void {
 function questSuccessSound(delay = 0): void {
   if (!audio.theme?.success(delay)) audio.play(settings.music > 0 ? 'interact' : 'complete', delay);
 }
-const BACK_ACTIONS = new Set(['close', 'resume', 'arsenal-close', 'clear-supply', 'store-close', 'clothing-close', 'workshop-close', 'restaurant-close', 'lottery-close', 'store-clear-route', 'workshop-clear-route', 'helipad-clear-route', 'quit']);
+const BACK_ACTIONS = new Set(['close', 'resume', 'arsenal-close', 'clear-supply', 'store-close', 'clothing-close', 'workshop-close', 'classifieds-close', 'classifieds-clear-route', 'restaurant-close', 'pool-close', 'pool-leave', 'lottery-close', 'store-clear-route', 'workshop-clear-route', 'helipad-clear-route', 'quit']);
 // In-game buttons with their own sound, or none.
-const QUIET_ACTIONS = new Set(['radio', 'skip-line', 'weapon-slot', 'reload', 'cabinet-store', 'cabinet-take', 'store-buy', 'store-ammo', 'store-fill', 'store-equip', 'store-armor', 'store-health', 'clothing-buy', 'clothing-equip', 'workshop-commit', 'restaurant-buy', 'lottery-buy', 'lottery-reveal', 'lottery-claim']);
+const QUIET_ACTIONS = new Set(['radio', 'skip-line', 'weapon-slot', 'reload', 'cabinet-store', 'cabinet-take', 'store-buy', 'store-ammo', 'store-fill', 'store-equip', 'store-armor', 'store-health', 'clothing-buy', 'clothing-equip', 'workshop-commit', 'classifieds-track', 'classifieds-drive', 'classifieds-buy', 'classifieds-offer', 'classifieds-report', 'classifieds-advertise', 'classifieds-accept', 'restaurant-buy', 'lottery-buy', 'lottery-reveal', 'lottery-claim', 'pool-nudge', 'pool-strike', 'pool-pocket', 'pool-guide', 'pool-place', 'pool-pick', 'pool-stake']);
 // These paused-menu transactions can start work, move the player, or replace a
 // checkpoint. They must not bypass a live roadside encounter.
 const TRAFFIC_STOP_BLOCKED_ACTIONS = new Set([
@@ -370,6 +387,8 @@ const TRAFFIC_STOP_BLOCKED_ACTIONS = new Set([
   'lottery-buy', 'lottery-reveal', 'lottery-claim', 'clothing-buy', 'clothing-equip',
   'store-buy', 'store-ammo', 'store-fill', 'store-equip', 'store-armor', 'store-health',
   'business-buy', 'business-start', 'business-repeat', 'business-collect', 'business-retry', 'business-abandon',
+  'classifieds-track', 'classifieds-untrack', 'classifieds-papers', 'classifieds-drive', 'classifieds-buy', 'classifieds-offer', 'classifieds-report',
+  'classifieds-confront', 'classifieds-advertise', 'classifieds-withdraw', 'classifieds-accept', 'classifieds-trade',
   'storm-help', 'storm-start', 'boardwalk', 'ending-confirm', 'ending-replay', 'ending-sandbox', 'ending-leave-sandbox',
 ]);
 
@@ -386,6 +405,7 @@ function resumeInventory(loaded = false): void {
   storedRareRevision = state.rare.revision;
   storedBusinessRevision = state.businesses.revision;
   storedWorkshopRevision = state.workshop.revision;
+  storedClassifiedsRevision = state.classifieds.revision;
   storedBusinessTime = state.time;
   storedSupplyTime = state.time;
   availableWeapons = WEAPON_IDS.filter(id => weaponReleased(state, id));
@@ -400,7 +420,7 @@ function inventoryNeedsSave(): boolean {
   if (checkpointSavePending) return true;
   if (state.yard) return false;
   return state.pager.revision !== storedPagerRevision || JSON.stringify(state.lottery) !== storedLottery || JSON.stringify(state.nutrition) !== storedNutrition || state.animals.revision !== storedAnimalRevision ||
-    state.workshop.revision !== storedWorkshopRevision || workshopTravelNeedsSave() ||
+    state.workshop.revision !== storedWorkshopRevision || state.classifieds.revision !== storedClassifiedsRevision || workshopTravelNeedsSave() ||
     holdupReceipt() !== storedHoldupReceipt || (!!activeVehicle(state)?.flight || isWatercraft(activeVehicle(state))) && !checkpointTravelReason(state) ||
     state.industrial.active !== null || state.racing.active !== null || state.racing.meet !== null || state.businesses.active !== null || state.businesses.revision !== storedBusinessRevision || state.time > storedBusinessTime && businessIncomeRunning() ||
     state.rare.active !== null || state.rare.revision !== storedRareRevision || state.wardrobe.revision !== storedWardrobeRevision || state.arsenal.inventoryRevision !== storedInventoryRevision || state.street.revision !== storedStreetRevision ||
@@ -432,6 +452,7 @@ function saveCheckpoint(): boolean {
     storedBusinessRevision = state.businesses.revision;
     storedWardrobeRevision = state.wardrobe.revision;
     storedWorkshopRevision = state.workshop.revision;
+    storedClassifiedsRevision = state.classifieds.revision;
     storedBusinessTime = state.time;
     storedSupplyTime = state.time;
     ui.setSaveStatus('CHECKPOINT SAVED'); ui.setHasSave();
@@ -625,6 +646,7 @@ function openClothingStore(id: string): void {
 function clearActivityRoutes(): void {
   ui.atlas.clearRoute();
   ui.workshopWaypoint = false;
+  ui.classifiedsWaypoint = false;
   if (state.rail) state.rail.waypoint = null;
   if (!state.industrial.tracked || !trackIndustrial(state, null)) return;
   if (state.checkpoint.industrial) state.checkpoint.industrial.tracked = null;
@@ -667,7 +689,55 @@ ui.onAction = (action, value) => {
   // After the action, so a pause that silences gameplay sound does not cut the click.
   if (!QUIET_ACTIONS.has(action)) menuSound(BACK_ACTIONS.has(action) ? 'ui-back' : 'ui-select');
 };
+function poolAction(action: string, value?: string): void {
+  if (!started) return;
+  if (action === 'pool-close') { screen('game'); return; }
+  if (action === 'pool-pick' && value) { ui.pool.pick(value, state); return; }
+  if (action === 'pool-stake' && value) { ui.pool.stake(Number(value), state); return; }
+  if (action === 'pool-start') {
+    const result = poolCommand(state, WORLD, { kind: 'start', opponent: ui.pool.opponent, stake: ui.pool.wager });
+    if (result.ok) screen('game'); else ui.pool.error(result.message);
+    return;
+  }
+  const say = (result: { ok: boolean; message: string }) => { if (!result.ok && result.message) ui.notify(result.message, 'UNION TAPROOM', 4); };
+  if (action === 'pool-rematch' || action === 'pool-offer') say(poolCommand(state, WORLD, { kind: 'rematch', offer: action === 'pool-offer' }));
+  else if (action === 'pool-leave') say(poolCommand(state, WORLD, { kind: 'leave' }));
+  else if (action === 'pool-nudge') poolPlay.nudge(Number(value) || 0);
+  else if (action === 'pool-strike') poolPlay.act('strike');
+  else if (action === 'pool-pocket') poolPlay.act('pocket');
+  else if (action === 'pool-guide') poolPlay.act('guide');
+  else if (action === 'pool-place') poolPlay.act('place');
+  else if (action === 'pool-concede') poolPlay.act('concede');
+}
+/** The Evening Register: the paper itself, or the kerbside sheet for the car in front of you. */
+function openClassifieds(focus: { listing?: string; tab?: 'market' | 'garage' | 'book' } = {}): void {
+  if (!started || state.yard) return;
+  if (!state.mission.completed) { ui.notify('The motor classifieds open once the opening job is done.', 'EVENING REGISTER', 5); return; }
+  screen('classifieds'); ui.classifieds.open(state, focus);
+  startAudio(); audio.play('forms');
+}
+function classifiedsSelection(action: string, value?: string): void {
+  const command = ui.classifieds.handle(action, value, state); if (!command) return;
+  const result = classifiedsAction(state, WORLD, command);
+  const persisted = result.ok && command.kind !== 'drive' && saveCheckpoint();
+  ui.classifieds.receipt(result, command, state, persisted);
+  startAudio();
+  if (!result.ok) { audio.play('fail'); return; }
+  if (command.kind === 'track') {
+    clearActivityRoutes(); ui.routeToHelipad();
+    ui.storeWaypoint = undefined; ui.locker.waypoint = undefined;
+    state.venueWaypoint = null; state.trackHome = false; state.city.trackedContractId = null;
+    if (state.businesses.trackedId) { state.businesses.trackedId = null; state.businesses.revision++; }
+    ui.classifiedsWaypoint = true;
+    audio.play('pager');
+  } else if (command.kind === 'untrack') ui.classifiedsWaypoint = false;
+  else if (command.kind === 'drive') { screen('game'); audio.play('ignition'); }
+  else if ((result.cost ?? 0) > 0) audio.store('purchase');
+  else if ((result.cost ?? 0) < 0) audio.play('cash');
+  else if (command.kind === 'offer' || command.kind === 'advertise' || command.kind === 'accept') audio.play('forms');
+}
 function handleAction(action: string, value?: string): void {
+  if (action.startsWith('pool-')) { poolAction(action, value); return; }
   if (action === 'pager' || action.startsWith('pager-')) { pagerAction(action, value); return; }
   if (action === 'atlas-follow') { if (started && ui.screen === 'map') screen('game'); return; }
   if (action === 'traffic_pay' || action === 'traffic_refuse' || action === 'traffic_surrender') {
@@ -680,6 +750,12 @@ function handleAction(action: string, value?: string): void {
     screen('game');
     ui.notify('Resolve the traffic stop before starting work, travelling, or using a service.', 'TRAFFIC STOP', 6);
     return;
+  }
+  if (action === 'classifieds') { openClassifieds(); return; }
+  if (action === 'classifieds-clear-route') { ui.classifiedsWaypoint = false; return; }
+  if (ui.screen === 'classifieds' && action.startsWith('classifieds-')) {
+    if (action === 'classifieds-close') { screen(ui.back()); return; }
+    classifiedsSelection(action, value); return;
   }
   if (action === 'workshop') {
     if (!started || state.yard) return;
@@ -1064,7 +1140,7 @@ function handleAction(action: string, value?: string): void {
     const station = availableStations(true,stageForChapter(chapterNumber(state.regional))).find(item => item.id === value);
     if (station) { tuneRadio(station.id); screen('game'); }
   }
-  if (action === 'protagonist-switch') changeProtagonist();
+  if (action === 'protagonist-switch') { if (!state.venue?.pool) changeProtagonist(); }
   if (started && (action === 'industrial-next' || action === 'industrial-track' || action === 'industrial-clear')) {
     if (action !== 'industrial-clear' && !industrialAvailable(state)) { ui.notify('Finish the current activity, step outside and lose the heat before taking a work route.', 'INDUSTRIAL WORK', 6); return; }
     const offers = industrialOffers(state);
@@ -1138,7 +1214,7 @@ input.onTune = direction => {
   const index = stations.indexOf(activeRadioStation());
   tuneRadio(stations[(index + direction + stations.length) % stations.length].id);
 };
-input.onZoom = delta => { if (renderer && ui.screen === 'game') renderer.zoom = Math.max(.72, Math.min(1.55, renderer.zoom + delta * .07)); };
+input.onZoom = delta => { if (renderer && ui.screen === 'game' && state.venue?.pool) { poolPlay.nudge(delta); return; } if (renderer && ui.screen === 'game') renderer.zoom = Math.max(.72, Math.min(1.55, renderer.zoom + delta * .07)); };
 input.onAtlasInput = (x, y, zoom, center, pin) => ui.screen === 'map' && ui.atlas.gamepad(x, y, zoom, center, pin);
 input.onNavigate = direction => {
   const focused = document.activeElement;
@@ -1302,8 +1378,41 @@ function playCall(result: PagerCallResult): void {
   ui.pager.phoneTarget = null;
   saveCheckpoint();
 }
+/** Pager toasts, kerbside findings and the seller's words, from the motor classifieds. */
+function classifiedsEvent(event: GameEvent): void {
+  const text = event.text ?? '';
+  switch (event.key) {
+    case 'classifieds_edition': audio.play('pager'); ui.notify(text, 'EVENING REGISTER · MOTOR CLASSIFIEDS', 6); return;
+    case 'classifieds_offer': audio.play('pager'); ui.notify(text, 'EVENING REGISTER · A BUYER RINGS', 9); return;
+    case 'classifieds_notice': if (text) { audio.play('pager'); ui.notify(text, 'EVENING REGISTER', 7); } return;
+    case 'classifieds_stolen': audio.play('alert'); ui.notify(text, 'EVENING REGISTER', 7); return;
+    case 'classifieds_inspect': if (event.ref) audio.play('interact'); else if (text) ui.notify(text, 'INSPECTION', 3); return;
+    case 'classifieds_note':
+      audio.play((event.value ?? 0) >= 3 ? 'alert' : 'forms');
+      ui.notify(text, `INSPECTION · ${(event.speaker ?? '').toUpperCase()}`, 10); return;
+    case 'classifieds_visit': if (ui.screen === 'game' && event.ref) openClassifieds({ listing: event.ref }); return;
+    case 'classifieds_line': if (text) ui.queueDialogue([{ speaker: (event.speaker ?? 'SELLER').toUpperCase(), text }]); return;
+    case 'classifieds_drive': audio.play('ignition'); ui.notify(text, 'TEST DRIVE', 8); return;
+    case 'classifieds_drive_end':
+      saveCheckpoint();
+      if (event.value === 1 && event.ref && ui.screen === 'game' && classifiedPresence(state, event.ref).atCar) openClassifieds({ listing: event.ref });
+      else if (text) ui.notify(text, 'TEST DRIVE', 8);
+      return;
+    case 'classifieds_keys': ui.notify(text, 'PRIVATE SALE', 4); return;
+  }
+}
 function handleEvent(event: GameEvent): void {
+  if (event.key.startsWith('classifieds_')) { classifiedsEvent(event); return; }
   if (event.key.startsWith('pager_')) { pagerEvent(event); return; }
+  if (event.type === 'pursuit' && event.key.startsWith('police_hunt_')) {
+    // Search transmissions describe decisions the responding units actually made.
+    // Drop superseded routine chatter instead of queuing stale orders over a scene.
+    if (event.text && state.wanted.identity && state.wanted.hunt && state.wanted.phase !== 'clear'
+      && ui.notifyPoliceHunt(event.text, state.time)) {
+      audio.play('notice'); radioPriority = Math.max(radioPriority, 1.4);
+    }
+    return;
+  }
   if (event.key.startsWith('emergency_') && !event.impact && !event.shot && !event.effect) {
     // Routine service calls do not steal the story's dialogue channel or save
     // transient responders. Nearby dispatch notices use the existing pager.
@@ -1385,6 +1494,12 @@ function handleEvent(event: GameEvent): void {
     else if (event.key === 'holdup_escaped') audio.play('handoff');
     if (['holdup_reported', 'holdup_paid', 'holdup_escaped', 'holdup_forfeited'].includes(event.key)) saveCheckpoint();
     if (event.text) ui.notify(event.text, event.key === 'holdup_reported' ? 'POLICE DISPATCH' : 'CASH COUNTER', 5);
+    return;
+  }
+  if (event.key.startsWith('pool_')) {
+    if (event.key === 'pool_open') { if (ui.screen === 'game' && started) { ui.pool.open(state); screen('pool'); } return; }
+    if (event.key === 'pool_settled') { if (event.value) audio.play('cash'); saveCheckpoint(); }
+    if (event.key === 'pool_left' && event.text) ui.notify(event.text, 'UNION TAPROOM', 5);
     return;
   }
   if (event.key.startsWith('venue_')) {
@@ -1855,8 +1970,11 @@ function handleEvent(event: GameEvent): void {
     if (event.key === 'incident_started' || event.key === 'incident_resolved') saveCheckpoint();
     const at = { x: event.x ?? state.player.x, z: event.z ?? state.player.z };
     if (event.key === 'incident_bark') {
-      if (event.text && !ui.dialogueBusy && !state.recoveryTimer && Math.hypot(at.x - state.player.x, at.z - state.player.z) < 32)
-        ui.queueDialogue([{ speaker: event.speaker ?? 'ON THE STREET', text: event.text }]);
+      if (event.text && !ui.dialogueBusy && !state.recoveryTimer && Math.hypot(at.x - state.player.x, at.z - state.player.z) < 32) {
+        const line = { speaker: event.speaker ?? 'ON THE STREET', text: event.text }, take = incidentTake(event.text, event.ref);
+        if (take) ui.queueRecordedDialogue('incident-' + take.key, take.file, [{ ...line, start: 0, end: take.seconds }], at);
+        else ui.queueDialogue([line]);
+      }
       return;
     }
     if (event.key === 'incident_started') audio.play('alert', 0, at, { strength: .4 });
@@ -2271,7 +2389,7 @@ function frame(now: number): void {
     accumulator += dt;
     while (accumulator >= FIXED_STEP && steps < 6) {
       renderer.capturePrevious(current);
-      const controls: GameInput = started ? { ...sampled, interact: pendingInteract, attack: pendingAttack || sampled.attack, dodge: pendingDodge, command: input.continuousCommand ? sampled.command : pendingCommand,
+      const controls: GameInput = started && !current.venue?.pool ? { ...sampled, interact: pendingInteract, attack: pendingAttack || sampled.attack, dodge: pendingDodge, command: input.continuousCommand ? sampled.command : pendingCommand,
         equip: pendingEquip, reload: pendingReload, weaponCycle: pendingWeaponCycle, weaponSlot: pendingWeaponSlot,
         yardWork: sampled.yardWork || pendingYardCall, horn: sampled.horn || pendingCrewHorn } : EMPTY_INPUT;
       const closing=current.regional?.finale?.beat;
@@ -2318,6 +2436,7 @@ function frame(now: number): void {
       (state.street.revision !== storedStreetRevision && now - inventorySaveAt >= 30000) ||
       (state.businesses.revision !== storedBusinessRevision && now - inventorySaveAt >= 5000) ||
       (state.workshop.revision !== storedWorkshopRevision && now - inventorySaveAt >= 5000) ||
+      (state.classifieds.revision !== storedClassifiedsRevision && now - inventorySaveAt >= 5000) ||
       (now - inventorySaveAt >= 30000 && workshopTravelNeedsSave()) ||
       (state.businesses.active !== null && state.time - storedBusinessTime >= 5 && now - inventorySaveAt >= 5000) ||
       (businessIncomeRunning() && state.time - storedBusinessTime >= 30 && now - inventorySaveAt >= 30000) ||
@@ -2438,6 +2557,12 @@ function frame(now: number): void {
   // The fitting mirror and vehicle studio render separately; retain the paused city behind them.
   // Include the backing size because a canvas resize clears its previous image.
   const freezeClothingBackdrop = started && (ui.screen === 'clothing' || ui.screen === 'workshop');
+  if (!started) poolView = null;
+  else if (!paused) {
+    const pointer = input.aimPointer;
+    poolView = poolPlay.frame(state, sampled, { at: pointer ? renderer.poolTableAt(pointer.x, pointer.y) : null, held: input.mouseHeld, aim: input.aimHeld, touch: input.touchActive, clicks: input.mouseClicks }, input.controllerActive, poolLinks);
+  }
+  renderer.setPoolView(poolView);
   const backdropKey = freezeClothingBackdrop
     ? `${ui.viewport.clientWidth}/${ui.viewport.clientHeight}/${renderer.canvas.width}/${renderer.canvas.height}/${window.devicePixelRatio || 1}`
     : '';

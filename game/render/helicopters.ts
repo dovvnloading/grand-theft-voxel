@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import type { Collider, GameState, VehicleDamageState, VehicleState, ViewBounds, WorldDefinition } from '../core/types';
-import { helicopterCanSee, HELICOPTER_ROTOR_HEIGHT } from '../core/helicopters';
+import { helicopterCanSee, helicopterSearchFocus, HELICOPTER_ROTOR_HEIGHT } from '../core/helicopters';
 import { policeIdentifies } from '../core/police-identification';
 import { vehicleLampStrength } from '../core/vehicle-damage';
 import type { VehicleDefinition } from '../vehicle-types';
@@ -414,7 +414,7 @@ export class HelicopterEffects {
       const identified = policeIdentifies(state, car.id);
       const aiming = identified && flight.burstRemaining > 0 && !!car.route[0];
       const seen = !aiming && identified && helicopterCanSee(state, car, world);
-      const p = aiming ? car.route[0] : seen ? suspectModel?.position ?? suspect : state.wanted.lastKnown;
+      const p = aiming ? car.route[0] : seen ? suspectModel?.position ?? suspect : helicopterSearchFocus(state, car);
       const sweep = !aiming && !seen && state.wanted.phase === 'search' && !reducedMotion ? Math.sin(this.time * .45 + index * 2) * 7 : 0;
       const surfaceY = this.surfaceHeight(p.x + sweep, p.z, altitude, world);
       const aimY = aiming ? flight.aimAltitude ?? surfaceY : seen && suspectCar?.flight ? (suspectModel ? suspectModel.position.y - .18 : suspectCar.flight.altitude) + 1.45 : surfaceY;

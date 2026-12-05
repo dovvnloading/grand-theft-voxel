@@ -1,11 +1,14 @@
 import type { GameState, Vec2 } from './core/types';
 import { atlasPlaces, type AtlasCategory, type AtlasPlace } from './atlas-catalog';
-import { atlasMapBounds, atlasMapDomain, atlasProject, atlasUnproject, clampAtlasMap, fitAtlasMap, type AtlasMapView } from './atlas-map';
+import { atlasChartAccess, atlasMapBounds, atlasMapDomain, atlasProject, atlasUnproject, clampAtlasMap, fitAtlasMap, type AtlasMapView } from './atlas-map';
+import { CHART_KEY, chartPlaceName, releaseMainlandChart, sheetReference } from './atlas-cartography';
 import { buildAtlasRoute, atlasNavigationReason, atlasPosition, atlasPointInDomain, type AtlasRoute } from './atlas-routing';
 import { ATLAS_PIN_LIMIT, readAtlasPreferences, writeAtlasPreferences, type AtlasDomain, type AtlasPreferences } from './atlas-preferences';
 import { getNavigationGuidance, type NavigationMode } from './navigation-guidance';
 import { drawMap } from './ui-map';
 import { paintSign, sign } from './ui-art';
+import { drawContainmentMap } from './ui-containment';
+import { drawPoliceHuntContact, policeHuntMapDescription } from './ui-police-hunt';
 
 const CATEGORY: Record<AtlasCategory, { label: string; color: string }> = {
   story: { label: 'Story', color: '#f3ab7b' },
@@ -38,6 +41,7 @@ export class AtlasController {
   private readonly status: HTMLElement;
   private readonly tooltip: HTMLElement;
   private readonly caption: HTMLElement;
+  private readonly legend: HTMLElement;
   private readonly scale: HTMLElement;
   private readonly hud: HTMLElement;
   private readonly resize: ResizeObserver;
@@ -75,6 +79,7 @@ export class AtlasController {
   private hudSignature = '';
   private lastPadTime = 0;
   private lastAnnouncedCue = '';
+  private hover: Vec2 | null = null;
 
   constructor(root: HTMLElement, private callbacks: AtlasCallbacks, private config: { browseOnly?: boolean } = {}) {
     this.panel = root.querySelector<HTMLElement>('#map-screen')!;
@@ -103,13 +108,18 @@ export class AtlasController {
     this.canvas.setAttribute('role', 'application');
     this.canvas.setAttribute('aria-describedby', 'atlas-map-help');
     const tools = document.createElement('div'); tools.className = 'atlas-tools'; tools.setAttribute('aria-label', 'Map controls');
-    tools.innerHTML = `<button type="button" data-atlas-tool="center" title="Center on player (Home)">${sign('heading')}<span>You</span></button><button type="button" data-atlas-tool="fit" title="Show all accessible regions (End)">${sign('map')}<span>World</span></button><button type="button" data-atlas-tool="route" title="Fit the selected route">${sign('diamond')}<span>Route</span></button><span class="atlas-tool-gap"></span><button type="button" data-atlas-tool="out" aria-label="Zoom out">−</button><button type="button" data-atlas-tool="in" aria-label="Zoom in">+</button>`;
+    tools.innerHTML = `<button type="button" data-atlas-tool="center" title="Center on player (Home)">${sign('heading')}<span>You</span></button><button type="button" data-atlas-tool="fit" title="Show all accessible regions (End)">${sign('map')}<span>World</span></button><button type="button" data-atlas-tool="route" title="Fit the selected route">${sign('diamond')}<span>Route</span></button><button type="button" data-atlas-tool="key" aria-expanded="false" aria-controls="atlas-legend" title="Show the map key"><span>Key</span></button><span class="atlas-tool-gap"></span><button type="button" data-atlas-tool="out" aria-label="Zoom out">−</button><button type="button" data-atlas-tool="in" aria-label="Zoom in">+</button>`;
     this.caption = text('div', 'atlas-map-caption');
     this.tooltip = text('div', 'atlas-tooltip'); this.tooltip.hidden = true;
     this.scale = text('div', 'atlas-distance-scale');
     const center = document.createElement('button'); center.type = 'button'; center.className = 'atlas-pin-center'; center.dataset.atlasTool = 'pin';
     center.innerHTML = `${sign('pin')}<span>Pin map center</span>`;
-    this.frame.append(tools, this.caption, this.tooltip, this.scale, center);
+    this.legend = document.createElement('section'); this.legend.className = 'atlas-legend'; this.legend.id = 'atlas-legend'; this.legend.hidden = true;
+    this.legend.setAttribute('aria-label', 'Map key');
+    this.legend.innerHTML = `<h4>Map key</h4><ul>${CHART_KEY.map(entry => `<li><i class="chart-key chart-key-${entry.kind}${entry.dashed ? ' is-dashed' : ''}" style="--key:${entry.color};--key-edge:${entry.edge ?? 'transparent'}"></i>${entry.label}</li>`).join('')}</ul>
+      <h4>Places</h4><ul>${Object.values(CATEGORY).map(item => `<li><i class="chart-key chart-key-place" style="--key:${item.color}"></i>${item.label}</li>`).join('')}</ul>
+      <p>Letters and numbers along the sheet edge name each square. A place card gives its square.</p>`;
+    this.frame.append(tools, this.legend, this.caption, this.tooltip, this.scale, center);
     if (config.browseOnly) {
       const origin = tools.querySelector<HTMLButtonElement>('[data-atlas-tool="center"]')!;
       origin.querySelector('span')!.textContent = 'Origin'; origin.title = 'Center on the visitor starting point';
@@ -146,6 +156,10 @@ export class AtlasController {
       if (tool === 'route') this.fitRoute();
       if (tool === 'in' || tool === 'out') this.zoom(tool === 'in' ? 1.5 : 1 / 1.5);
       if (tool === 'pin' && this.view) this.dropPin(this.view.center);
+      if (tool === 'key') {
+        this.legend.hidden = !this.legend.hidden;
+        tools.querySelector('[data-atlas-tool="key"]')!.setAttribute('aria-expanded', String(!this.legend.hidden));
+      }
     }, options);
     this.canvas.addEventListener('wheel', event => {
       if (!this.visible) return;
@@ -157,7 +171,7 @@ export class AtlasController {
     this.canvas.addEventListener('pointerup', event => this.pointerUp(event), options);
     this.canvas.addEventListener('pointercancel', event => { this.pointers.delete(event.pointerId); this.gestureMoved = true; }, options);
     this.canvas.addEventListener('lostpointercapture', event => { this.pointers.delete(event.pointerId); }, options);
-    this.canvas.addEventListener('pointerleave', () => { this.tooltip.hidden = true; }, options);
+    this.canvas.addEventListener('pointerleave', () => { this.tooltip.hidden = true; this.hover = null; this.refreshReadout(); }, options);
     this.canvas.addEventListener('contextmenu', event => event.preventDefault(), options);
     this.canvas.addEventListener('focus', () => this.render(), options);
     this.canvas.addEventListener('blur', () => this.render(), options);
@@ -229,9 +243,9 @@ export class AtlasController {
       }
       if (visible) { if (!this.visible || domainChanged || changedState) this.previewKey = ''; this.refreshIndex(); }
     }
-    const opening = visible && !this.visible; this.visible = visible;
+    const opening = visible && !this.visible, closing = !visible && this.visible; this.visible = visible;
     if (opening) { this.resizeCanvas(); this.refreshIndex(); this.render(); }
-    else if (!visible) { this.tooltip.hidden = true; this.pointers.clear(); }
+    else if (!visible) { this.tooltip.hidden = true; this.pointers.clear(); if (closing) releaseMainlandChart(); }
   }
 
   show(state: GameState, route: Vec2[], selection?: string): void {
@@ -334,7 +348,8 @@ export class AtlasController {
       this.detail.append(text('span', 'atlas-card-eyebrow', 'YOUR NEXT STOP'), text('h3', '', 'A city of possibilities.'), text('p', '', 'Choose a place from the index, select a map symbol, or click an unmarked spot to drop a pin.'));
     } else {
       const saved = this.preferences.favorites.includes(place.id) || place.id.startsWith('pin-');
-      this.detail.append(text('span', 'atlas-card-eyebrow', `${CATEGORY[place.category].label} / ${place.district}`), text('h3', '', place.name), text('p', 'atlas-description', place.description));
+      const square = this.domain === 'mainland' ? sheetReference(place.position) : '';
+      this.detail.append(text('span', 'atlas-card-eyebrow', `${CATEGORY[place.category].label} / ${place.district}${square ? ` · ${square}` : ''}`), text('h3', '', place.name), text('p', 'atlas-description', place.description));
       if (place.status) this.detail.append(text('span', 'atlas-place-status', place.status));
       const stats = text('div', 'atlas-route-stats');
       const mode = plan?.mode ?? 'walk';
@@ -510,6 +525,7 @@ export class AtlasController {
   private pointerMove(event: PointerEvent): void {
     const pointer = this.pointers.get(event.pointerId), rect = this.canvas.getBoundingClientRect();
     if (!pointer) {
+      if (this.view && event.pointerType === 'mouse') { this.hover = atlasUnproject({ x: event.clientX - rect.left, y: event.clientY - rect.top }, this.view, this.width, this.height); this.refreshReadout(); }
       const hit = this.hit(event.clientX - rect.left, event.clientY - rect.top);
       this.canvas.style.cursor = hit ? 'pointer' : 'crosshair'; this.tooltip.hidden = !hit;
       if (hit) { this.tooltip.textContent = hit.places.length > 1 ? `${hit.places.length} places · zoom in` : hit.places[0].name;
@@ -541,6 +557,17 @@ export class AtlasController {
     } else this.dropPin(atlasUnproject(point, this.view, this.width, this.height));
   }
   private hit(x: number, y: number): MapHit | undefined { return [...this.hits].reverse().find(hit => Math.hypot(hit.x - x, hit.y - y) < (hit.places.length > 1 ? 19 : 17)); }
+
+  /** Names the ground under the pointer, or under the sheet's center when nothing points. */
+  private readout(): string {
+    if (!this.state || !this.view || this.domain !== 'mainland') return '';
+    const point = this.hover ?? this.view.center, square = sheetReference(point);
+    return `${chartPlaceName(point, atlasChartAccess(this.state))}${square ? ` · ${square}` : ''}`;
+  }
+  private refreshReadout(): void {
+    const line = this.caption.querySelector('.atlas-readout'), value = this.readout();
+    if (line && line.textContent !== value) line.textContent = value;
+  }
 
   private render(): void {
     if (!this.visible || !this.state || !this.view) return;
@@ -580,6 +607,17 @@ export class AtlasController {
       ctx.beginPath(); for (const [index, p] of this.preview.finalWalk.entries()) { const point = atlasProject(p, this.view, this.width, this.height); index ? ctx.lineTo(point.x, point.y) : ctx.moveTo(point.x, point.y); }
       ctx.strokeStyle = '#f1c9bd'; ctx.lineWidth = 2; ctx.setLineDash([4, 5]); ctx.stroke(); ctx.setLineDash([]);
     }
+    if (this.domain === 'mainland') {
+      // Evidence stays above destination markers; physical roadblocks and the
+      // player stay above evidence. These helpers clip in backing pixels.
+      const scale = this.view.scale * ratio, center = this.view.center;
+      const x = (value: number) => this.canvas.width / 2 + (value - center.x) * scale;
+      const z = (value: number) => this.canvas.height / 2 + (value - center.z) * scale;
+      ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0);
+      drawPoliceHuntContact(ctx, this.state, x, z, true, ratio);
+      drawContainmentMap(ctx, this.state, x, z, scale, true, ratio);
+      ctx.restore();
+    }
     const player = atlasProject(atlasPosition(this.state), this.view, this.width, this.height);
     if (player.x >= 0 && player.x <= this.width && player.y >= 0 && player.y <= this.height) {
       const vehicle = this.state.vehicles.find(vehicle => vehicle.id === this.state!.player.vehicleId);
@@ -593,8 +631,9 @@ export class AtlasController {
     ctx.restore();
     const raw = 85 / this.view.scale, power = 10 ** Math.floor(Math.log10(raw)), scaleMeters = [10, 5, 2, 1].map(n => n * power).find(n => n <= raw) ?? raw;
     this.scale.textContent = meters(scaleMeters); this.scale.style.setProperty('--scale-width', `${scaleMeters * this.view.scale}px`);
-    this.caption.replaceChildren(text('strong', '', this.domain === 'saltwind' ? 'SALTWIND CAY' : this.domain === 'far-shore' ? 'FAR SHORE' : 'VESPER BAY & BEYOND'), text('span', '', selected ? `${selected.id === this.active?.place.id ? 'ACTIVE ROUTE' : 'ROUTE PREVIEW'} / ${selected.name}` : 'YOUR CITY. YOUR NEXT MOVE.'));
-    this.canvas.setAttribute('aria-label', `Interactive ${this.domain === 'mainland' ? 'world' : this.domain} atlas. ${this.filtered.length} places match. Arrow keys pan; plus and minus zoom; Enter drops a pin. The destination index provides the same places as buttons.`);
+    this.caption.replaceChildren(text('strong', '', this.domain === 'saltwind' ? 'SALTWIND CAY' : this.domain === 'far-shore' ? 'FAR SHORE' : 'VESPER BAY & BEYOND'), text('span', '', selected ? `${selected.id === this.active?.place.id ? 'ACTIVE ROUTE' : 'ROUTE PREVIEW'} / ${selected.name}` : 'YOUR CITY. YOUR NEXT MOVE.'), text('em', 'atlas-readout', this.readout()));
+    const huntDescription = this.domain === 'mainland' ? policeHuntMapDescription(this.state) : '';
+    this.canvas.setAttribute('aria-label', `Interactive ${this.domain === 'mainland' ? 'world' : this.domain} atlas. ${this.filtered.length} places match. Arrow keys pan; plus and minus zoom; Enter drops a pin. The destination index provides the same places as buttons.${huntDescription}`);
   }
 
   dispose(): void { this.abort.abort(); this.resize.disconnect(); this.pointers.clear(); this.hud.remove(); }

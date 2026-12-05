@@ -389,3 +389,21 @@ left out. The HUD card and the objective target cover the scene and any job dest
 | `npm run typecheck` | Passes (2026-12-05). The first run ran out of memory; on the user's instruction it was rerun, found two type errors (a literal-typed default distance and a widened outcome string), and passed after the fix. |
 | Signatures and imports | Checked by reading every called function's declaration before use. |
 | Tests, build, browser, game | Not run. No tests were added (AGENTS.md). |
+
+## 11. Recorded barks
+
+All 28 bark lines are voiced. They were recorded on 2026-12-05 in Chrome with ElevenLabs Text to Speech: Eleven v4, English, 50% stability and 75% similarity. Auto-tag ran on every line before it was generated. Each line has one take, in the voice of the person it was written for. The five voices are new to the game and were cast by Claude. The owner has not reviewed the cast. [Cast and voice IDs](23-character-voice-cast.md#city-incidents--doc-53)
+
+| Speaker | Lines |
+| :--- | :--- |
+| Driver | You were on your phone, I saw you. · Look at my bumper. Look at it! · I want your insurance. Now. · Don't walk away from me. · Hey! What are you doing? |
+| Other driver | You came out of nowhere! · You stopped dead in the road! · Fine. Fine. Let's just get out of the road. · All right. I'll move it. Happy? |
+| Injured passenger | My neck. I can't turn my head. · I'm fine. I think I'm fine. · Is somebody coming? · Thank you. Really. |
+| Stranded driver | Come on, come on… · Anybody know anything about engines? · They said forty minutes. Forty! · It just died. Right here. · Please, somebody stop. · Really? Thank you. Lead the way. · You didn't have to stop. Thank you. · I saw that. I'm calling it in. |
+| Shopkeeper | Everything I own is in there! · Is everyone out? Is everyone out? · Somebody call the fire department! · The register, the stock… oh, God. · Get back! Get back from the door! · I owe you one. · Put that back! |
+
+- **Choosing a line.** During the argument, each driver picks from their own lines. Thanks and witness lines go to a speaker who has a recording of one. A speaker with no recording of these lines, such as a firefighter, the customer or the driver after a recovery, still gets a caption.
+- **Playback.** The bark plays as recorded dialogue at the speaker's position. It is panned, filtered with distance and muffled inside a car. The existing caption gate still applies: within 32 m, and never over other dialogue.
+- **Masters.** The masters are mono 48 kHz Opus files in `public/audio/incidents/`. They measure −18.3 to −19.0 LUFS-I with true peaks of −1.95 dBTP or lower, and run 1.4–5.3 s. Each keeps its breath and gets a rumble roll-off, light saturation and two street reflections. [Recipe](../scripts/master-incident-voices.py) · [Lengths](../game/incident-voice-takes.ts)
+- **Originals.** Both variations of every generation are kept, with the text sent and the voice IDs, in the gitignored `artifacts/audio/raw/elevenlabs/vo-incidents/` of the `gtv-world-incidents` worktree.
+- **Not checked.** No one listened to the masters, and no speech-recognition pass was run. The game was not run.

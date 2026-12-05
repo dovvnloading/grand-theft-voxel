@@ -2,6 +2,8 @@ import { HomeArtLibrary } from './safehouse-art';
 import { EmergencyResponseSet } from './emergency-response';
 import { SafehouseFrontage, SafehouseInterior } from './safehouse';
 import { VenueFrontages, VenueInterior } from './venues';
+import { poolPortrait } from './pool-table';
+import type { PoolPresentation, PoolSide } from '../pool-types';
 import { WorkshopFrontage } from './workshop';
 import { applyVehicleWorkshop } from './vehicle-workshop';
 import { VacationIsland } from './vacation-island';
@@ -63,6 +65,7 @@ import { FRIDAY,drivingFridayLift } from '../friday-list';
 import { activeProtagonist } from '../protagonists';
 import { RareEventSet, rareActor, rareAppearance, dressRareActor, poseRareActor, updateRareActorEquipment } from './rare-events';
 import { HeistStreetSet } from './heist-set';
+import { ClassifiedStreetSet, classifiedSellerLook } from './classifieds-props';
 import { ARMORED_RESPONDER_PREFIX } from '../heist-types';
 import { highActor } from '../core/high-water';
 import { rateOnFootKian, yardFloorFor } from '../retaliation-rate';
@@ -248,6 +251,7 @@ export class GameRenderer {
   private rareProps = new RareEventSet(this.scene);
   private racingProps = new StreetRacingSet(this.scene);
   private heistProps = new HeistStreetSet(this.scene);
+  private classifiedProps = new ClassifiedStreetSet(this.scene);
   private rampageProps = new RampageSet(this.scene);
   private emergencyProps: EmergencyResponseSet;
   private containmentProps = createPoliceContainment(this.scene);
@@ -465,10 +469,12 @@ export class GameRenderer {
     const dockWatch = actor.id.startsWith('m11-watch-');
     // Crown Armored's response crew wear the company's slate guard uniform.
     const crownGuard = actor.id.startsWith(ARMORED_RESPONDER_PREFIX);
+    // A private seller from the Evening Register keeps their own coat and complexion.
+    const seller = actor.id.startsWith('classified-seller-') ? classifiedSellerLook(state, actor.id) : undefined;
     const outfit = hired ? 'guard' : crimeLook?.variant ?? (industrial ? industrial.behavior === 'local' ? 'worker' : 'guard' : dockWatch || crownGuard ? 'guard' : docker ? 'worker' : patrol && !actor.pursuit?.plainclothes ? 'patrol' : actor.role === 'guard' || actor.role === 'officer' || actor.role === 'worker' ? actor.role : 'civilian');
     const costume = rare ? rareAppearance(rare.event,rare.name) : cast && nightAppearance(state.night.active?.id ?? '',cast.name,actor.role==='incident-local');
     const storyLook = (actor.id.startsWith('story-') || actor.id.startsWith('hw-rider-')) && cast ? storyCostume(cast.name) : undefined;
-    const body = createCharacterMesh(hired?.color ?? crime?.color ?? incidentLook?.color ?? storyLook?.[0] ?? cast?.color ?? (crownGuard ? 0x3a4450 : docker ? actor.id.endsWith('1') ? 0xaa8152 : 0x568188 : actor.role === 'guard' ? 0x506270 : actor.role === 'officer' ? 0x2b3440 : 0x70887e), outfit, crimeLook?.wardrobe ?? storyLook?.[1] ?? costume?.wardrobe, crimeLook?.skin ?? storyLook?.[2] ?? costume?.skin, undefined, undefined, actor.pursuit?.agency);
+    const body = createCharacterMesh(seller?.color ?? hired?.color ?? crime?.color ?? incidentLook?.color ?? storyLook?.[0] ?? cast?.color ?? (crownGuard ? 0x3a4450 : docker ? actor.id.endsWith('1') ? 0xaa8152 : 0x568188 : actor.role === 'guard' ? 0x506270 : actor.role === 'officer' ? 0x2b3440 : 0x70887e), outfit, seller?.wardrobe ?? crimeLook?.wardrobe ?? storyLook?.[1] ?? costume?.wardrobe, seller?.skin ?? crimeLook?.skin ?? storyLook?.[2] ?? costume?.skin, undefined, undefined, actor.pursuit?.agency);
     if (rare) dressRareActor(body, rare.event, actor.id);
     group.add(body);
     const color = hired?.color ?? (actor.role === 'officer' ? 0x8fb4e6 : COMPANION_MARKER);
@@ -629,7 +635,21 @@ export class GameRenderer {
     for (const vehicle of state.vehicles) this.previous.set(vehicle.id, { x: vehicle.x, z: vehicle.z, heading: vehicle.heading,
       altitude: vehicle.flight?.altitude, pitch: vehicle.flight?.pitch, roll: vehicle.flight?.roll });
     this.previous.set('player', { x: state.player.x, z: state.player.z, heading: state.player.heading });
+    this.venueInterior?.capturePool(state);
   }
+
+  private poolView: PoolPresentation | null = null;
+  /** The pool controller's presentation for the coming frames. */
+  setPoolView(view: PoolPresentation | null): void { this.poolView = view; }
+  /** Pointer to the Taproom table frame, once the table fills the view. */
+  poolTableAt(clientX: number, clientY: number): { x: number; y: number } | null {
+    return this.venueInterior?.poolTableAt(clientX, clientY, this.renderer.domElement.getBoundingClientRect()) ?? null;
+  }
+  poolScreen(x: number, y: number): { x: number; y: number } | null {
+    return this.venueInterior?.poolScreen(x, y, this.renderer.domElement.getBoundingClientRect()) ?? null;
+  }
+  poolReady(side: PoolSide, state: GameState): boolean { return this.venueInterior?.poolReady(side, state) ?? false; }
+  get poolPortrait(): boolean { return poolPortrait(this.container.clientWidth, this.container.clientHeight); }
 
   releaseFerryPapers(time:number):void {this.stormSites.releasePapers(time);}
 
@@ -878,7 +898,8 @@ export class GameRenderer {
     if (!titleMode && state.venue) {
       this.clearClothingRider();
       this.venueInterior ??= new VenueInterior();
-      this.venueInterior.draw(this.renderer,state,this.container.clientWidth,this.container.clientHeight,this.zoom,this.reducedMotion,this.reducedFlashes);
+      this.venueInterior.poolView=this.poolView;
+      this.venueInterior.draw(this.renderer,state,this.container.clientWidth,this.container.clientHeight,this.zoom,this.reducedMotion,this.reducedFlashes,alpha);
       return;
     }
     if (this.venueInterior) { this.venueInterior.dispose(); this.venueInterior = undefined; }
@@ -1152,6 +1173,7 @@ export class GameRenderer {
     this.rareProps.update(state,this.focus,titleMode,this.reducedMotion,this.viewHeight/Math.max(1,this.container.clientHeight),this.camera);
     this.racingProps.update(state, this.focus, titleMode || !!state.yard);
     this.heistProps.update(state, this.focus, titleMode || !!state.yard, this.reducedMotion, this.camera);
+    this.classifiedProps.update(state, this.actors, this.focus, titleMode || !!state.yard || !!state.safehouse.inside || !!state.venue || !!state.lottery.vacation.trip, this.reducedMotion);
     this.rampageProps.update(state, this.focus, titleMode || !!state.yard, this.reducedMotion);
     this.emergencyProps.update(state, alpha, this.focus, titleMode || !!state.yard || !!state.safehouse.inside
       || !!state.venue || !!state.rail?.ride || !!state.lottery.vacation.trip, this.reducedMotion, this.reducedFlashes);
@@ -1294,7 +1316,7 @@ export class GameRenderer {
     this.emergencyProps.dispose();
     this.vehicleEffects.dispose();
     this.actors.forEach(disposeModel); this.actors.clear();
-    this.streetLife.dispose(); this.activityMarkers.dispose(); this.nightProps.dispose(); this.peopleProps.dispose(); this.rareProps.dispose(); this.racingProps.dispose(); this.rampageProps.dispose(); this.heistProps.dispose(); this.industrialProps.dispose(); this.crimeProps.dispose(); this.weapons.dispose();
+    this.streetLife.dispose(); this.activityMarkers.dispose(); this.nightProps.dispose(); this.peopleProps.dispose(); this.rareProps.dispose(); this.racingProps.dispose(); this.rampageProps.dispose(); this.heistProps.dispose(); this.classifiedProps.dispose(); this.industrialProps.dispose(); this.crimeProps.dispose(); this.weapons.dispose();
     this.animals.dispose();
     this.storyContacts.forEach(disposeModel); this.storyContacts.clear();
     this.chapterContacts.forEach(disposeModel); this.chapterContacts.clear();

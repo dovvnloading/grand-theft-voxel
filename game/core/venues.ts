@@ -11,6 +11,8 @@ import { crimePlayerBusy } from './city-crime';
 import { courtesyTalking } from './mission05';
 import { clearFootSegment } from './foot-navigation';
 import { distanceToVehicle, pointVehicleContact } from './vehicle-footprint';
+import { POOL_REGULARS, poolRegular, regularPresent } from '../pool-regulars';
+import { POOL_VENUE_ID } from '../pool-types';
 import type { GameEvent, GameInput, GameState, Objective, Vec2, WorldDefinition } from './types';
 
 const RADIUS = .3;
@@ -155,12 +157,17 @@ export function venueInteractionPrompt(s: GameState, world: WorldDefinition, veh
     const reason = venueAccessReason(s) ?? venueEntryReason(s, venue);
     return reason && vehicleAvailable ? null : reason ?? `Enter ${venue.name}`;
   }
+  if (s.venue.pool) return null;
   const action = indoorAction(s);
   if (!action) return null;
   if (action.kind === 'exit') return `Leave ${action.venue.name}`;
   if (s.holdups.active || s.holdups.pending) return 'Service suspended · leave through the marked exit';
   const { item, venue } = action, visit = s.venue;
   if (visit.arcade) return 'Stop the marker in the gold window';
+  if (item.kind === 'pool') {
+    const here = POOL_REGULARS.filter(regular => regularPresent(regular, s.time)).length;
+    return `${item.label} · ${here ? `${here} ${here === 1 ? 'regular' : 'regulars'} looking for a game` : 'practice rack'}`;
+  }
   if (item.kind === 'dance') return !venueIsLive(venue, s.time) ? 'Dance floor opens with the night program'
     : visit.activity === 'dance' ? 'Stop dancing' : item.label;
   if (item.kind === 'listen' && visit.activity === 'listen') return 'Stop listening';
@@ -192,6 +199,12 @@ function useActivity(s: GameState, venue: VenueDefinition, item: VenueInteractio
     return;
   }
   if (s.time < visit.cooldownUntil) return;
+  // Choosing an opponent and a stake happens on the paused Back Room panel.
+  if (item.kind === 'pool') {
+    visit.activity = null; visit.activityTime = 0; visit.arcade = undefined;
+    hooks.emit('pool_open', { ref: venue.id });
+    return;
+  }
   if (item.id === 'lottery-terminal' && lotteryRetailer(venue.id)) {
     visit.activity = null; visit.activityTime = 0; visit.arcade = undefined;
     hooks.emit('lottery_open', { ref: venue.id });
@@ -273,6 +286,19 @@ export function restaurantServiceReason(s: GameState, venueId: string): string |
   if (!action || action.kind !== 'activity' || !['food', 'coffee'].includes(action.item.kind)
     || !(action.item.cost || action.item.heal)) return 'Walk up to the service counter to order.';
   return venueEntryReason(s, venue);
+}
+
+/** The Back Room panel can only rack from the cue rack, and never during a reported robbery. */
+export function poolServiceReason(s: GameState): string | null {
+  const visit = s.venue;
+  if (!visit || visit.venueId !== POOL_VENUE_ID) return 'The pool table is in the back room at Union Taproom.';
+  if (s.player.health <= 0 || s.recoveryTimer > 0) return 'Wait until recovery is complete.';
+  if (s.wanted.phase !== 'clear') return 'Lose the pursuit before playing.';
+  if (s.holdups.active || s.holdups.pending) return 'Service is suspended. Leave through the marked exit.';
+  if (visit.pool) return null;
+  const action = indoorAction(s);
+  if (!action || action.kind !== 'activity' || action.item.kind !== 'pool') return 'Walk up to the cue rack beside the table.';
+  return null;
 }
 
 /** Cash, healing, fullness and calories share one checkpoint transaction. */
@@ -377,6 +403,12 @@ export function venueObjective(s: GameState, world: WorldDefinition): Objective 
   if (s.venue) {
     const venue = venueById(s.venue.venueId);
     if (!venue) return;
+    const match = s.venue.pool;
+    if (match) {
+      const regular = poolRegular(match.opponent);
+      return { title: 'The Back Room', detail: regular ? `Eight-ball against ${regular.name} · ${match.stake ? `$${match.stake} a rack` : 'friendly'}` : 'Practice rack',
+        target: null, label: 'INSIDE · ' + venue.name.toUpperCase(), progress: 1 };
+    }
     const detail = s.venue.arcade ? 'Stop the marker in the gold window. Walking away cancels the free round.'
       : s.venue.feedbackUntil > s.time ? s.venue.feedback
         : `${venue.subtitle} Explore the room. Return to the entrance to leave.`;
