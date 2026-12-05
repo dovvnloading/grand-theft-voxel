@@ -4,7 +4,7 @@ import { climateAt } from '../climate';
 import { resolveVehicleModel, selectVehicleModel, vehicleSpec } from '../vehicle-catalog';
 import { civilianPaint } from '../vehicle-paint';
 import type { VehicleDefinition, VehicleSpawnContext } from '../vehicle-types';
-import { ASSIST_DEEDS, CAST_NAMES, DEED_LABELS, INCIDENT_BARKS, INCIDENT_SHOP_NAMES, OUTCOME_LABELS, RESPONDER_NAMES,
+import { ASSIST_DEEDS, CAST_NAMES, DEED_LABELS, INCIDENT_BARKS, INCIDENT_SHOP_NAMES, INCIDENT_TAKES, OUTCOME_LABELS, RESPONDER_NAMES,
   WORLD_INCIDENT_FAMILIES, WORLD_INCIDENT_TUNING as T, worldIncidentFamily } from '../world-incident-content';
 import { createActor } from './actors';
 import { crimeAvailable } from './city-crime';
@@ -429,7 +429,12 @@ function say(c: Ctx, cast: IncidentCast | undefined, line: string, force = false
   if (!actor || actor.health <= 0 || gap(actor, playerPosition(c.s)) > 30) return;
   if (!force && c.scene.elapsed - c.scene.lastBark < 8) return;
   c.scene.lastBark = c.scene.elapsed;
-  c.h.emit('dialogue', 'incident_bark', { ref: c.scene.family, x: actor.x, z: actor.z, text: line, speaker: cast.name });
+  c.h.emit('dialogue', 'incident_bark', { ref: cast.role, x: actor.x, z: actor.z, text: line, speaker: cast.name });
+}
+/** The lines recorded in this person's voice, or every line when none of them is. */
+function linesFor(cast: IncidentCast | undefined, lines: readonly string[]): readonly string[] {
+  const own = cast ? lines.filter(line => INCIDENT_TAKES.some(take => take.role === cast.role && take.text === line)) : [];
+  return own.length ? own : lines;
 }
 function addDeed(scene: WorldIncidentScene, deed: WorldIncidentDeed): void { if (!scene.deeds.includes(deed)) scene.deeds.push(deed); }
 function pay(s: GameState, scene: WorldIncidentScene, amount: number): number {
@@ -453,12 +458,12 @@ function exploit(c: Ctx, deed: WorldIncidentDeed, amount: number, text: string):
   const witness = scene.cast.find(cast => { const actor = present(s, cast); return !!actor && sees(s, actor, s.player, w); });
   if (witness) {
     scene.witnessedExploit = true;
-    say(c, witness, choose(state, INCIDENT_BARKS.witnessed), true);
+    say(c, witness, choose(state, linesFor(witness, INCIDENT_BARKS.witnessed)), true);
     h.report(1, point(s.player), true);
   }
   receipt(h, scene, 'incident_deed', `${text}${paid ? ` +$${paid}.` : ''}${witness ? ' Someone saw you.' : ''}`);
 }
-function thank(c: Ctx, cast: IncidentCast | undefined): void { say(c, cast, choose(c.state, INCIDENT_BARKS.thanks), true); }
+function thank(c: Ctx, cast: IncidentCast | undefined): void { say(c, cast, choose(c.state, linesFor(cast, INCIDENT_BARKS.thanks)), true); }
 function ambientBark(c: Ctx, cast: IncidentCast | undefined, lines: readonly string[]): void {
   if (!c.scene.discovered || c.scene.elapsed - c.scene.lastBark < 11 || !present(c.s, cast)) return;
   say(c, cast, choose(c.state, lines));
@@ -675,7 +680,10 @@ function stepCollision(c: Ctx): void {
   if (!argument.over && ownerA && otherA) {
     for (const [cast, actor, rival] of [[owner!, ownerA, otherA], [other!, otherA, ownerA]] as const)
       if (gap(actor, cast.home) > 1 ? !walk(actor, cast.home, 1.4, dt, s, w, .5) : true) face(actor, rival);
-    if (scene.elapsed - scene.lastBark >= 9) say(c, scene.elapsed % 2 < 1 ? owner : other, choose(state, INCIDENT_BARKS.argument));
+    if (scene.elapsed - scene.lastBark >= 9) {
+      const speaker = scene.elapsed % 2 < 1 ? owner : other;
+      say(c, speaker, choose(state, linesFor(speaker, INCIDENT_BARKS.argument)));
+    }
   } else if (!care.treated) ambientBark(c, patient, INCIDENT_BARKS.patient);
 
   // The other driver backs out and drives on once the argument is over.
@@ -1077,7 +1085,7 @@ function incidentAction(s: GameState, w: WorldDefinition): IncidentAction | unde
     if (driver && driverA && driverA.mode !== 'riding' && lift && !lift.offered && !lift.failed && !repair.done && !mechanicOnScene)
       near(driverA, 3, `Offer a lift to ${lift.name}`, c => {
         lift.offered = true; lift.waiting = 0; driver.task = 'follow'; c.scene.wander!.out = false;
-        say(c, driver, 'Really? Thank you. Lead the way.', true);
+        say(c, driver, INCIDENT_BARKS.lift[0], true);
         receipt(c.h, c.scene, 'incident_job', `Get in a car. The driver will join you for the ride to ${lift.name}.`);
       });
     if (car && !scene.taken.toolRoll) near(tailOf(car), 2.2, 'Lift the tool roll from the trunk', c => {
