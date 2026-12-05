@@ -751,7 +751,7 @@ export class GameRenderer {
     if (!titleMode && state.lottery?.vacation.trip) {
       this.clearClothingRider();
       this.vacationIsland ??= new VacationIsland();
-      this.vacationIsland.draw(this.renderer, state, this.container.clientWidth, this.container.clientHeight, this.zoom,
+      this.vacationIsland.draw(this.renderer, state, this.container.clientWidth, this.container.clientHeight, this.zoom, dt,
         this.reducedMotion, this.reducedFlashes, this.quality);
       return;
     }
@@ -954,7 +954,8 @@ export class GameRenderer {
     this.strikeArc.position.set(displayedPosition.x, .29, displayedPosition.z); this.strikeArc.rotation.z = -aimHeading;
     this.strikeArc.material.opacity = this.reducedFlashes ? .4 : .35 + Math.min(1, Math.max(state.foot.attackTimer / .22, equipmentAction)) * .4;
 
-    this.city.update(dt, time, this.reducedMotion || this.reducedFlashes, state.campaign.yardProtected, state.campaign.testGate === SHOP_RETURN || state.campaign.testBest > 0, yardRepairRate(state)===15);
+    this.city.update(dt, time, this.reducedMotion || this.reducedFlashes, state.campaign.yardProtected, state.campaign.testGate === SHOP_RETURN || state.campaign.testBest > 0, yardRepairRate(state)===15,
+      titleMode ? undefined : displayedPosition);
     const displayedAltitude = vehicle?.flight ? Math.max(0, displayedPosition.y - .18) : 0;
     if (titleMode) this.desiredFocus.set(11 + (this.reducedMotion ? 0 : Math.sin(time * .035) * 3), 0, 5 + (this.reducedMotion ? 0 : Math.cos(time * .04) * 2));
     else this.desiredFocus.set(pos.x + (vehicle?.vx ?? 0) * .48, displayedAltitude * .70, pos.z + (vehicle?.vz ?? 0) * .48);

@@ -121,6 +121,11 @@ export function vacationInteract(s: GameState, world: WorldDefinition, hooks: Va
   vacation.vouchers--; vacation.visits++;
   vacation.trip = { ...ISLAND_ENTRY, heading: 0, refreshed: false, rested: false };
   Object.assign(s.player, landing, { moving: false, sprinting: false });
+  // Boarding ends the same transient foot and weapon actions as a venue door.
+  // Mainland simulation is suspended, so a dodge or burst must not resume on return.
+  Object.assign(s.foot, { attackTimer: 0, attackHeld: false, commandHeld: false, dodgeTimer: 0, sneaking: false });
+  Object.assign(s.combat, { reloadTimer: 0, reloadWeapon: null, burstRemaining: 0, burstWeapon: null, actionTimer: 0, muzzleTimer: 0, aimBlend: 0 });
+  Object.assign(s.arsenal, { aiming: false, aimBlend: 0, reloadLeft: 0 });
   s.venueWaypoint = null; s.trackHome = false;
   hooks.capture(); hooks.emit('vacation_depart', { text: 'Welcome to Saltwind Cay. Café, bungalow and three postcard views are yours to explore. The launch includes your return whenever you choose.' });
   return true;
