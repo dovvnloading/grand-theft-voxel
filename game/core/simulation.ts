@@ -1495,6 +1495,8 @@ function crimeHooks(s: GameState) {
   return {
     emit: (type: GameEvent['type'], key: string, extra?: Partial<GameEvent>) => emit(s, type, key, extra),
     reportCrime: (tier: number, at: Vec2) => reportRivalCrime(s, tier, at),
+    damageVehicle: (car: VehicleState, damage: number, dx: number, dz: number, instigatorId: string, hit: Vec2) =>
+      damageVehicleByWeapon(s, car, damage, dx, dz, 'firearm', hit, instigatorId),
     capture: () => {
       s.checkpoint.crime = snapshotCrime(s.crime);
       s.checkpoint.cash = s.player.cash;
@@ -1967,9 +1969,10 @@ function finishVehicleDamage(s: GameState, car: VehicleState, before: number): v
 }
 function awaitingVehicleBlast(car: VehicleState): boolean { return !!car.damage?.burning && !car.damage.exploded; }
 
-function damageVehicleByWeapon(s: GameState, car: VehicleState, damage: number, dx = car.x - s.player.x, dz = car.z - s.player.z, source: DamageSource = 'firearm', hit?: Vec2 & { y?: number }): void {
+function damageVehicleByWeapon(s: GameState, car: VehicleState, damage: number, dx = car.x - s.player.x, dz = car.z - s.player.z, source: DamageSource = 'firearm', hit?: Vec2 & { y?: number }, instigatorId?: string): void {
   if (car.health <= 0 || !Number.isFinite(damage) || damage <= 0) return;
-  if (car.id === MARR_CAR) { alarmCourtesy(s); return; }
+  // Only the player's own attack alarms Marr; NPC fire is not the player's deed.
+  if (car.id === MARR_CAR) { if (!instigatorId) alarmCourtesy(s); return; }
   const before = car.health;
   ensureVehicleDamage(car);
   const componentAmount = damage / effectiveDamageResistance(car);
