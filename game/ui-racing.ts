@@ -1,6 +1,7 @@
+import { sign } from './ui-art';
 import type { GameState, Vec2 } from './core/types';
 import { streetRacePrompt, streetRaceView } from './core/street-racing';
-import { STREET_RACES, STREET_RIVALS, streetRaceDefinition } from './street-racing-content';
+import { STREET_RACES, streetRaceDefinition } from './street-racing-content';
 import type { StreetRaceResult, StreetRaceView } from './street-racing-types';
 import { WORLD } from './world';
 import './racing.css';
@@ -12,7 +13,6 @@ export function raceClock(seconds: number): string {
   return `${Math.floor(hundredths / 6000)}:${String(Math.floor(hundredths / 100) % 60).padStart(2, '0')}.${String(hundredths % 100).padStart(2, '0')}`;
 }
 const setText = (node: HTMLElement, value: string) => { if (node.textContent !== value) node.textContent = value; };
-const hex = (color: number) => '#' + color.toString(16).padStart(6, '0');
 const ordinal = (place: number) => ['—', '1st', '2nd', '3rd', '4th'][place] ?? `${place}th`;
 const placedResult = (result: StreetRaceResult | null | undefined): boolean => !!result && ['won', 'placed', 'lost'].includes(result.outcome);
 const outcomeTitle = (result: StreetRaceResult) => result.outcome === 'won' ? 'You took the pot.'
@@ -44,7 +44,7 @@ export class RacingUI {
     this.hud = root.querySelector<HTMLElement>('#hud')!;
     this.card.className = 'racing-card'; this.card.hidden = true;
     this.card.setAttribute('aria-labelledby', 'race-title');
-    this.card.innerHTML = `<div class="racing-eyebrow"><span id="race-status"></span><i class="racing-checks" aria-hidden="true"></i></div>
+    this.card.innerHTML = `<div class="racing-eyebrow"><span id="race-status"></span>${sign('flag', 'racing-flag')}</div>
       <h2 id="race-title"></h2>
       <div id="race-meet"><p id="race-description" class="racing-description"></p><div class="racing-meta"><span id="race-format"></span><span id="race-length"></span></div>
         <dl class="racing-stakes"><div><dt>ENTRY</dt><dd id="race-entry"></dd></div><div><dt>FIRST</dt><dd id="race-first"></dd></div><div><dt>SECOND</dt><dd id="race-second"></dd></div></dl><p id="race-other-prizes" class="racing-payout-tail"></p>
@@ -94,7 +94,6 @@ export class RacingUI {
       setText(this.announcement, ''); setText(this.urgentAnnouncement, ''); return;
     }
     const definition = view.definition, result = run?.result;
-    this.card.style.setProperty('--race-ink', hex(definition.accent));
     this.card.dataset.hostility = view.hostility;
     const phase = run?.phase ?? 'meet'; this.card.dataset.phase = phase;
     setText(this.refs['race-title'], definition.title);
@@ -184,8 +183,6 @@ export class RacingUI {
       this.refs['race-standings'].replaceChildren(...view.standings.map(driver => {
         const row = document.createElement('li'), name = document.createElement('span'), chip = document.createElement('i'), status = document.createElement('small');
         row.dataset.player = String(driver.player); row.dataset.angry = String(driver.anger >= .68);
-        const rival = STREET_RIVALS.find(rival => rival.id === driver.id);
-        row.style.setProperty('--driver-ink', driver.player ? '#ecd3a7' : hex(rival?.color ?? 0xaaa6ae));
         chip.setAttribute('aria-hidden', 'true');
         const shortName = driver.name.match(/[“\"]([^”\"]+)/)?.[1] ?? driver.name;
         name.append(chip, document.createTextNode(`${driver.place} · ${driver.player ? 'YOU' : shortName}`));

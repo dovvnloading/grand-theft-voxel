@@ -13,7 +13,7 @@ export class StoreStudio {
   private readonly camera = new THREE.OrthographicCamera(-3, 3, 2, -2, .01, 80);
   private readonly turntable = new THREE.Group();
   private readonly floor = new THREE.Mesh(new THREE.PlaneGeometry(45, 45), new THREE.ShadowMaterial({ opacity: .3 }));
-  private readonly key = new THREE.DirectionalLight(0xffe4bd, 3.4);
+  private readonly key = new THREE.DirectionalLight(0xfffaf9, 3.4);
   private environment?: THREE.WebGLRenderTarget;
   private readonly abort = new AbortController();
   private observer?: ResizeObserver;
@@ -48,9 +48,9 @@ export class StoreStudio {
       this.key.shadow.normalBias = .016;
       this.key.shadow.bias = -.0001;
       this.key.shadow.radius = 4;
-      const rim = new THREE.DirectionalLight(0xc7d9ed, 2.6); rim.position.set(4, 3, -5);
-      const fill = new THREE.DirectionalLight(0xf3cfa5, .7); fill.position.set(4, 1, 6);
-      this.scene.add(this.turntable, this.key, rim, fill, new THREE.HemisphereLight(0xf1eee7, 0x464137, .75));
+      const rim = new THREE.DirectionalLight(0xdadce6, 2.6); rim.position.set(4, 3, -5);
+      const fill = new THREE.DirectionalLight(0xf3eeef, .7); fill.position.set(4, 1, 6);
+      this.scene.add(this.turntable, this.key, rim, fill, new THREE.HemisphereLight(0xf1eff2, 0x474449, .75));
       this.floor.rotation.x = -Math.PI / 2;
       this.floor.receiveShadow = true;
       this.scene.add(this.floor);

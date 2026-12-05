@@ -2,6 +2,7 @@ import { activeProtagonist, protagonistSwitchReason } from './protagonists';
 import { rareDefinition, RARE_EVENTS } from './rare-events';
 import type { GameState } from './core/types';
 import './rare-events.css';
+import { sign } from './ui-art';
 
 export interface RareUICallbacks { switchCharacter():void; leaveActivity():void }
 const button=(className:string,text:string)=>{
@@ -15,6 +16,7 @@ export class RareUI {
   private headerHint=document.createElement('small');
   private controls=document.createElement('section');
   private switchButton=button('rare-switch-button','Switch character');
+  private switchLabel=document.createElement('span');
   private leaveButton=button('rare-leave-button','Leave activity');
   private leaveConfirmation=document.createElement('div');
   private leaveWarning=document.createElement('p');
@@ -28,6 +30,8 @@ export class RareUI {
   private recordList=document.createElement('ol');
   private recordKey='';
   constructor(root:HTMLElement,callbacks:RareUICallbacks){
+    this.header.insertAdjacentHTML('afterbegin',sign('companion'));
+    this.switchButton.innerHTML=sign('companion');this.switchButton.append(this.switchLabel);
     this.header.append(this.headerName,this.headerHint);this.header.id='rare-character-switch';this.header.hidden=true;
     root.querySelector('.header-right')?.prepend(this.header);
     this.controls.className='rare-pause-controls';this.controls.setAttribute('aria-label','Characters and current activity');
@@ -65,7 +69,7 @@ export class RareUI {
     this.headerHint.hidden=!!state.regional?.finale&&!!reason;
     this.header.disabled=this.switchButton.disabled=!!reason;
     this.header.title=reason??'Switch to '+other+' (T)';this.header.setAttribute('aria-label',reason?name+'. '+reason:'Playing as '+name+'. Switch to '+other+' (T)');
-    this.switchButton.textContent='Switch to '+other+' · T';
+    this.switchLabel.textContent='Switch to '+other+' · T';
     this.reason.textContent=reason??'Switch freely between activities. Each character keeps their own encounters.';
     this.activeLabel.hidden=!run;this.activeLabel.textContent=definition?name+' · '+definition.title:'';
     const leaveRun=run?run.id+'/'+run.episode:'';

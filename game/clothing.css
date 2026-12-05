@@ -1,26 +1,31 @@
 /* Three independent clothiers; one quiet, on-demand fitting room. */
 .modal.clothing-panel {
-  --cloth-paper: #f1e8d5; --cloth-ink: #2a3b31; --cloth-muted: #646b5c; --cloth-line: #7a81683b;
-  --cloth-panel: #e7dec8; --cloth-card: #e9e1ce; --cloth-stage: #d9dac4; --cloth-accent: #98543d;
-  --cloth-accent-ink: #fff4e1; --cloth-active: #ddd5bd; --cloth-heading: #263b2f; --cloth-soft: #dcd3bc; --cloth-wallet: #8d4834;
+  --cloth-paper: var(--print-sheet); --cloth-ink: var(--print-type); --cloth-muted: var(--print-note);
+  --cloth-line: #3d39452f; --cloth-panel: var(--print-stock); --cloth-card: #f8f7f8;
+  --cloth-stage: #c9c7cd; --cloth-accent: var(--print-red); --cloth-accent-ink: #fff;
+  --cloth-active: var(--print-tint); --cloth-heading: var(--print-type); --cloth-soft: #d8d6db;
+  --cloth-wallet: var(--print-red); --counter-art: url('/interface/display/menus/second-shift.webp');
   position: relative; display: flex; flex-direction: column; width: min(1320px, 96vw);
   height: min(860px, calc(100dvh - 40px)); max-height: calc(100dvh - 40px); padding: 0;
-  overflow: hidden; isolation: isolate; border: 1px solid #b6a98c; border-top: 4px solid var(--cloth-accent);
+  overflow: hidden; isolation: isolate; border: 1px solid #85838c; border-top: 4px solid var(--cloth-accent);
   border-radius: 2px; background: var(--cloth-paper); color: var(--cloth-ink); font-family: Arial, Helvetica, sans-serif;
-  text-shadow: none; color-scheme: light; box-shadow: 0 24px 100px #000b, 0 0 0 5px #202c2340;
+  text-shadow: none; color-scheme: light; box-shadow: 0 24px 100px #000b, 0 0 0 5px #22202740;
 }
 .clothing-panel[data-store="static"] {
-  --cloth-paper: #22222e; --cloth-ink: #eee7f4; --cloth-muted: #bbb1c7; --cloth-line: #dcc4ef2e;
-  --cloth-panel: #282735; --cloth-card: #292835; --cloth-stage: #383847; --cloth-accent: #c0a2df;
-  --cloth-accent-ink: #251b34; --cloth-active: #40344f; --cloth-heading: #f3e8fd; --cloth-soft: #1e1f2b; --cloth-wallet: #cfb6eb;
-  border-color: #aa88cc66; color-scheme: dark;
+  --cloth-paper: #24232a; --cloth-ink: #f2f0f4; --cloth-muted: #c9c5d0; --cloth-line: #d9d5df38;
+  --cloth-panel: #1b1a20; --cloth-card: #302e35; --cloth-stage: #bcb9c2; --cloth-accent: var(--accent);
+  --cloth-accent-ink: #22131a; --cloth-active: #462932; --cloth-heading: #f6f3f6; --cloth-soft: #39363f;
+  --cloth-wallet: var(--accent); --counter-art: url('/interface/display/menus/static.webp');
+  color-scheme: dark;
 }
 .clothing-panel[data-store="vale-row"] {
-  --cloth-paper: #f4eee1; --cloth-ink: #443c36; --cloth-muted: #766d60; --cloth-line: #8c755439;
-  --cloth-panel: #ede5d7; --cloth-card: #f0e8da; --cloth-stage: #ded8cb; --cloth-accent: #713c46;
-  --cloth-accent-ink: #fff3de; --cloth-active: #e4d9ca; --cloth-heading: #62333c; --cloth-soft: #e3dac9; --cloth-wallet: #713c46;
-  border-color: #a89064;
+  --cloth-paper: #f7f5f6; --cloth-card: #faf9fa; --cloth-panel: #e9e6e9;
+  --cloth-stage: #d8d6da; --cloth-heading: #3b2530;
+  --counter-art: url('/interface/display/menus/vale-row.webp');
 }
+.clothing-inspection .clothing-stage-label, .clothing-inspection .clothing-preview-note { color: #37343c; }
+.clothing-inspection #clothing-fitting-state { color: #772139; }
+.clothing-catalog-heading, .clothing-stage-label, .clothing-outfit-heading p { font-family: var(--typewriter); }
 .clothing-panel [hidden] { display: none !important; }
 .clothing-panel p, .clothing-panel dl, .clothing-panel dd { margin: 0; }
 .clothing-panel button { touch-action: manipulation; font-family: inherit; }
@@ -30,17 +35,16 @@
 .clothing-masthead { min-height: 105px; display: flex; align-items: center; gap: 28px; flex: none; padding: 18px 28px; border-bottom: 1px solid var(--cloth-line); background: var(--cloth-paper); }
 .clothing-brand { display: flex; align-items: center; gap: 14px; min-width: 0; }
 .clothing-brand > div { min-width: 0; }
-.clothing-brand-mark { height: 62px; width: 62px; color: var(--cloth-accent); flex: none; }
-.clothing-brand-mark > g { display: none; }
-[data-store="second-shift"] .clothing-mark-shift, [data-store="static"] .clothing-mark-static, [data-store="vale-row"] .clothing-mark-vale { display: initial; }
+.clothing-brand-mark { display: grid; place-items: center; width: 62px; height: 62px; flex: none; }
+.clothing-brand-mark .clothier-mark { width: 74%; height: 74%; }
+[data-store="second-shift"] .clothing-brand-mark { border: 1px dashed #f2f0f4b3; background: #28262bbd; transform: rotate(-3deg); }
+[data-store="static"] .clothing-brand-mark { color: var(--accent); }
+[data-store="vale-row"] .clothing-brand-mark { border-block: 3px double #e5e3e7ad; }
 .clothing-brand p { color: var(--cloth-muted); font: 700 10px/1.3 Arial,sans-serif; letter-spacing: .16em; }
 .clothing-panel .clothing-brand h2 { color: var(--cloth-heading); font: 800 clamp(28px, 3.2vw, 42px)/1 Impact,"Arial Narrow",Arial,sans-serif; text-transform: uppercase; letter-spacing: .025em; margin: 5px 0 6px; }
 .clothing-brand > div > span { display: block; color: var(--cloth-muted); font: 700 10px/1.3 Arial,sans-serif; letter-spacing: .13em; }
 [data-store="static"] .clothing-brand h2 { font-style: italic; letter-spacing: .15em; }
-[data-store="static"] .clothing-masthead { background: linear-gradient(108deg, #262332, #191d2c); }
-[data-store="static"] .clothing-brand > div > span { color: #b4bce1; }
 [data-store="vale-row"] .clothing-brand h2 { font: 400 clamp(28px, 3.2vw, 42px)/1 Georgia,"Times New Roman",serif; text-transform: none; letter-spacing: .025em; }
-[data-store="vale-row"] .clothing-brand-mark { color: #9b7c46; }
 .clothing-wallet { text-align: right; margin-left: auto; flex: none; padding-right: 26px; border-right: 1px solid var(--cloth-line); }
 .clothing-wallet > span { display: block; font-size: 10px; font-weight: 700; letter-spacing: .13em; color: var(--cloth-muted); }
 .clothing-wallet > strong { display: block; margin-top: 5px; color: var(--cloth-wallet); font: 700 27px/1.1 "Courier New",monospace; letter-spacing: -.055em; }
@@ -72,18 +76,19 @@
 .clothing-product-row { display: flex; align-items: center; gap: 11px; width: 100%; min-height: 86px; padding: 12px 10px; border: 1px solid transparent; border-left: 3px solid transparent; border-bottom-color: var(--cloth-line); color: var(--cloth-ink); background: transparent; text-align: left; }
 .clothing-product-row:hover { background: var(--cloth-card); }
 .clothing-product-row[aria-pressed="true"] { background: var(--cloth-active); border-color: var(--cloth-line); border-left-color: var(--cloth-accent); }
-.clothing-row-picture { flex: none; width: 38px; height: 58px; display: flex; align-items: center; justify-content: center; color: var(--cloth-muted); }
-.clothing-row-picture > svg { width: 100%; max-width: 100%; height: 100%; }
+.clothing-row-picture { flex: none; width: 62px; height: 64px; display: flex; align-items: center; justify-content: center; color: var(--cloth-muted); }
+.clothing-row-picture { background: #eeecef; border: 1px solid #47414f2e; color: var(--print-note); }
+.garment-print { width: 100%; height: 100%; object-fit: contain; display: block; mix-blend-mode: multiply; }
+.clothing-fallback-print { width: clamp(48px,12vh,108px); aspect-ratio: 1; background: var(--print-sheet); color: var(--print-note); display: grid; place-items: center; }
+.clothing-fallback-print .clothing-symbol { max-width: 75%; max-height: 75%; }
 .clothing-row-copy { display: flex; flex: 1; min-width: 0; flex-direction: column; gap: 4px; }
 .clothing-row-copy strong { font: 700 14px/1.2 Arial,sans-serif; }
 .clothing-row-copy small { color: var(--cloth-muted); font: 12px/1.25 Arial,sans-serif; }
-.clothing-row-edit { color: var(--cloth-accent); font: 700 8px/1.2 Arial,sans-serif; letter-spacing: .09em; text-transform: uppercase; }
-.clothing-product-row[data-edit="shared"] .clothing-row-edit { color: var(--cloth-muted); }
 .clothing-row-state { color: var(--cloth-muted); font-size: 10px; line-height: 1.35; }
 .clothing-row-price { font: 700 13px/1.25 "Courier New",monospace; color: var(--cloth-accent); align-self: flex-start; margin-top: 5px; white-space: nowrap; }
 .clothing-row-wearing .clothing-row-state { color: var(--cloth-accent); }
 .clothing-catalog-note { padding: 17px 20px; border-top: 1px solid var(--cloth-line); color: var(--cloth-muted); flex: none; }
-.clothing-catalog-note > svg { float: left; margin: 0 10px 4px 0; }
+.clothing-catalog-note > .clothing-symbol { float: left; margin: 0 10px 4px 0; }
 .clothing-catalog-note p { font: italic 13px/1.5 Georgia,serif; }
 .clothing-catalog-note > span { display: block; margin-top: 13px; clear: both; font-size: 9px; letter-spacing: .12em; }
 .clothing-inspection { display: flex; flex-direction: column; min-width: 0; min-height: 0; overflow: hidden; background: var(--cloth-paper); }
@@ -98,14 +103,11 @@
 .clothing-price-owned { font-size: 14px; letter-spacing: .07em; }
 .clothing-inspection-scroll { display: grid; grid-template-columns: minmax(220px, 1.08fr) minmax(220px,.92fr); min-height: 0; flex: 1; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: var(--cloth-muted) transparent; }
 .clothing-inspection-scroll:focus-visible, .menu-controller .clothing-inspection-scroll:focus { outline: 2px solid var(--cloth-accent); outline-offset: -3px; }
-.clothing-fitting { position: relative; min-height: 355px; overflow: hidden; background: radial-gradient(ellipse at 48% 42%, #ffffff25, transparent 64%), var(--cloth-stage); border-right: 1px solid var(--cloth-line); }
-.clothing-mirror-rule { position: absolute; inset: 45px 14% 67px; border: 1px solid var(--cloth-line); border-radius: 48% 48% 0 0; pointer-events: none; }
+.clothing-fitting { position: relative; min-height: 355px; overflow: hidden; background: radial-gradient(ellipse at 50% 42%, #ffffff8a, transparent 70%), var(--cloth-stage); border-right: 1px solid var(--cloth-line); }
+.clothing-mirror-rule { position: absolute; inset: 45px 14% 67px; border: 1px solid var(--cloth-line); border-radius: 0; pointer-events: none; }
 .clothing-mirror-rule::after { content: ''; position: absolute; left: -24px; right: -24px; bottom: -12px; height: 1px; background: var(--cloth-line); }
-[data-store="static"] .clothing-mirror-rule { border-radius: 0; transform: skewY(-3deg); border-color: #aaa2c636; box-shadow: 8px 8px 0 #5f6f9b13; }
-[data-store="vale-row"] .clothing-mirror-rule { border-color: #aa936661; box-shadow: 0 0 0 5px #aa93660a; }
-.clothing-stage-word { position: absolute; left: 50%; top: 47%; transform: translate(-50%,-50%); pointer-events: none; color: var(--cloth-ink); opacity: .055; font: 800 clamp(60px,7.5vw,115px)/1 Impact,Arial,sans-serif; letter-spacing: -.025em; }
-[data-store="static"] .clothing-stage-word { font-style: italic; letter-spacing: .08em; }
-[data-store="vale-row"] .clothing-stage-word { font-family: Georgia,serif; font-weight: 400; }
+[data-store="static"] .clothing-mirror-rule { border-radius: 0; transform: skewY(-3deg); border-color: #55515e4d; box-shadow: 8px 8px 0 #55515e16; }
+[data-store="vale-row"] .clothing-mirror-rule { border-color: #55515e4d; box-shadow: 0 0 0 5px #55515e16; }
 .clothing-stage-label { position: absolute; display: flex; justify-content: space-between; gap: 12px; left: 18px; right: 18px; top: 18px; font: 700 10px/1.3 Arial,sans-serif; letter-spacing: .06em; color: var(--cloth-muted); z-index: 1; pointer-events: none; }
 #clothing-fitting-state { color: var(--cloth-accent); }
 .clothing-stage { position: absolute; inset: 33px 8px 68px; }
@@ -134,17 +136,17 @@
 .clothing-edit-ticket > span:last-child { color: var(--cloth-muted); font: 9px/1.4 "Courier New",monospace; letter-spacing: .025em; }
 .clothing-outfit-description { color: var(--cloth-ink); font: 15px/1.65 Georgia,serif; }
 [data-store="static"] .clothing-outfit-description { font: 14px/1.65 Arial,sans-serif; }
-.clothing-construction { display: flex; flex-direction: column; gap: 10px; margin: 17px 0 0; padding: 13px 0 0; border-top: 1px dashed var(--cloth-line); list-style: none; }
-.clothing-construction li { display: grid; grid-template-columns: 21px minmax(0,1fr); align-items: baseline; gap: 7px; color: var(--cloth-ink); font: 12px/1.5 Arial,sans-serif; }
-.clothing-construction li > span:first-child { color: var(--cloth-accent); font: 10px/1.3 "Courier New",monospace; letter-spacing: .07em; }
+.clothing-cut-sheet { display: grid; grid-template-columns: clamp(58px, 5vw, 92px) minmax(0, 1fr); align-items: center; gap: 12px; margin-top: 17px; padding-top: 13px; border-top: 1px dashed var(--cloth-line); }
+.clothing-sample-print { display: grid; aspect-ratio: 1; place-items: center; overflow: hidden; color: var(--print-type); background: white; border: 1px solid var(--cloth-line); }
+.clothing-sample-print img { display: block; width: 100%; height: 100%; object-fit: contain; }
+.clothing-sample-print .ui-sign { width: 58%; height: 58%; }
+.clothing-construction { display: flex; flex-direction: column; gap: 7px; margin: 0; padding: 0; list-style: none; }
+.clothing-construction li { display: flex; align-items: baseline; gap: 9px; color: var(--cloth-ink); font: 12px/1.5 Arial,sans-serif; }
+.clothing-construction li::before { content: ''; flex: 0 0 9px; height: 2px; background: var(--cloth-accent); align-self: flex-start; margin-top: .65em; }
 .clothing-specification { padding-top: 10px; }
 .clothing-specification > div { border-top: 1px solid var(--cloth-line); padding: 12px 0 10px; margin-top: 6px; }
 .clothing-specification dt { font: 700 9px/1.3 Arial,sans-serif; letter-spacing: .11em; color: var(--cloth-muted); margin-bottom: 5px; }
 .clothing-specification dd { font: 13px/1.45 Arial,sans-serif; color: var(--cloth-ink); }
-.clothing-palette { display: flex; gap: 12px; margin-top: 8px; }
-.clothing-palette > span { display: flex; flex-direction: column; align-items: center; gap: 6px; }
-.clothing-palette i { display: block; width: 27px; height: 27px; border-radius: 50%; background: var(--cloth-swatch); border: 3px solid var(--cloth-card); box-shadow: 0 0 0 1px var(--cloth-line); }
-.clothing-palette small { font: 8px/1 Arial,sans-serif; color: var(--cloth-muted); letter-spacing: .05em; }
 .clothing-worn-note { margin-top: 20px; padding-top: 13px; border-top: 1px solid var(--cloth-line); }
 .clothing-worn-note > span { color: var(--cloth-muted); font: 700 8px/1.3 Arial,sans-serif; letter-spacing: .11em; }
 .clothing-worn-note p { margin-top: 5px; color: var(--cloth-ink); font: 12px/1.4 Arial,sans-serif; }
@@ -162,9 +164,9 @@
 .clothing-receipt { padding: 11px 14px; margin: 0 0 13px; border: 1px solid var(--cloth-line); border-left: 3px solid var(--cloth-accent); background: var(--cloth-panel); }
 .clothing-receipt > strong { display: block; color: var(--cloth-accent); font: 700 10px/1.25 Arial,sans-serif; letter-spacing: .07em; margin-bottom: 5px; }
 .clothing-receipt p { color: var(--cloth-ink); font: 13px/1.45 Arial,sans-serif; }
-.clothing-receipt[data-result="warning"] { border-left-color: #b66a2a; }
+.clothing-receipt[data-result="warning"] { border-left-color: var(--cloth-accent); }
 .clothing-receipt[data-result="warning"] > strong { color: var(--cloth-wallet); }
-.clothing-receipt[data-result="declined"] { border-left-color: #a84f44; }
+.clothing-receipt[data-result="declined"] { border-left-color: var(--cloth-accent); }
 .clothing-footer { display: flex; align-items: center; justify-content: space-between; gap: 18px; flex: none; min-height: 49px; padding: 11px 26px; border-top: 1px solid var(--cloth-line); background: var(--cloth-panel); color: var(--cloth-muted); }
 .clothing-footer > div { display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap; }
 .clothing-footer strong { color: var(--cloth-ink); font: 700 12px/1.3 Arial,sans-serif; }
@@ -173,7 +175,24 @@
 .clothing-footer kbd { display: inline-block; color: var(--cloth-ink); padding: 3px 5px; border: 1px solid var(--cloth-line); background: transparent; box-shadow: none; font: inherit; border-radius: 0; }
 .clothing-footer i { display: inline-block; width: 10px; }
 .clothing-announcement { position: absolute; width: 1px; height: 1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-.clothing-location-copy > .clothing-location-edits { margin-top: 3px; color: #bdb3a6; font-size: 10px; line-height: 1.5; }
+
+.clothing-inspection, .clothing-action-dock {
+  background: linear-gradient(color-mix(in srgb, var(--cloth-paper) 91%, transparent), color-mix(in srgb, var(--cloth-paper) 91%, transparent)), var(--menu-paper) center / 360px;
+}
+.clothing-story { border-top: 2px solid var(--cloth-line); }
+.clothing-story-kicker, .clothing-owned-status, .clothing-edit-ticket > span, .clothing-specification dt,
+.clothing-row-price, .clothing-stage-label, .clothing-outfit-heading p { font-family: var(--typewriter); }
+.clothing-tabs button[aria-pressed=true] { background: var(--cloth-card); }
+.clothing-product-row[aria-pressed=true] .clothing-row-picture { border-color: var(--cloth-accent); }
+.clothing-edits button:focus-visible, .clothing-product-row:focus-visible { outline-offset: -3px; }
+.clothing-purchase { font-family: var(--typewriter); }
+.clothing-action-dock { border-top: 3px double var(--cloth-line); }
+.clothing-fitting .clothing-turn-controls { background: #eeeeefda; border-color: #625d6960; color: var(--print-type); }
+.clothing-fitting .clothing-turn-controls button { color: var(--print-type); }
+.clothing-fitting .clothing-turn-controls button:hover { color: var(--print-red); background: var(--print-tint); }
+.clothing-fitting .clothing-turn-controls button:focus-visible { outline-color: var(--print-red); }
+.clothing-stage-fallback { color: var(--print-note); }
+.clothing-stage-fallback p { color: var(--print-type); }
 
 @media (max-width: 1120px) {
   .clothing-layout { grid-template-columns: 270px minmax(0,1fr); }
@@ -182,7 +201,7 @@
   .clothing-story { padding-inline: 18px; }
   .clothing-row-copy strong { font-size: 13px; }
   .clothing-row-copy small { font-size: 11px; }
-  .clothing-row-picture { width: 32px; height: 52px; }
+  .clothing-row-picture { width: 52px; height: 54px; }
   .clothing-product-row { gap: 8px; padding-inline: 8px; }
   .clothing-row-state { font-size: 9px; }
   .clothing-row-price { font-size: 12px; }
@@ -217,7 +236,6 @@
   .clothing-story { padding: 21px 26px; }
   .clothing-specification { display: grid; grid-template-columns: 1fr 1fr; gap: 0 18px; }
   .clothing-tailoring-note { display: none; }
-  .clothing-stage-word { font-size: 100px; }
   .clothing-purchase { min-width: 190px; padding-inline: 15px; }
   .clothing-checkout { gap: 10px; }
   .clothing-checkout > div { min-width: 105px; }
@@ -251,10 +269,9 @@
   .clothing-catalog-heading, .clothing-catalog-note { display: none; }
   .clothing-products { display: flex; gap: 5px; overflow-x: auto; overflow-y: hidden; padding: 8px 12px; flex: none; scroll-padding-inline: 12px; }
   .clothing-product-row { flex: 0 0 232px; min-height: 82px; padding: 10px 9px; gap: 9px; border: 1px solid var(--cloth-line); border-left-width: 3px; background: var(--cloth-card); }
-  .clothing-row-picture { width: 31px; height: 50px; }
+  .clothing-row-picture { width: 48px; height: 50px; }
   .clothing-row-copy strong { font-size: 13px; }
   .clothing-row-copy small { font-size: 10px; }
-  .clothing-row-edit { font-size: 7px; }
   .clothing-row-price { font-size: 12px; }
   .clothing-inspection { flex: 1; }
   .clothing-outfit-heading { padding: 13px 18px; gap: 15px; }
@@ -264,7 +281,6 @@
   .clothing-price-owned { font-size: 12px; }
   .clothing-inspection-scroll { display: block; }
   .clothing-fitting { min-height: 340px; border-right: 0; border-bottom: 1px solid var(--cloth-line); }
-  .clothing-stage-word { font-size: 95px; }
   .clothing-stage-label { font-size: 10px; }
   .clothing-stage { inset-inline: 15px; }
   .clothing-turn-controls { left: 20px; right: 20px; }
@@ -284,13 +300,13 @@
   .clothing-footer { display: none; }
 }
 @media (max-width: 430px) {
-  .clothing-masthead { padding-inline: 12px; gap: 8px; grid-template-columns: minmax(0,1fr) auto 36px; }
+  .clothing-masthead { padding-inline: 12px; gap: 8px; grid-template-columns: minmax(0,1fr) auto 44px; }
   .clothing-brand { gap: 6px; }
   .clothing-brand-mark { width: 29px; height: 29px; }
   .clothing-panel .clothing-brand h2 { font-size: 24px; }
   .clothing-brand > div > span { font-size: 7px; letter-spacing: .045em; }
   .clothing-wallet > strong { font-size: 20px; }
-  .clothing-leave { width: 36px; }
+  .clothing-leave { width: 44px; }
   .clothing-address-bar { padding-inline: 12px; }
   #clothing-counter-status { font-size: 7px; }
   .clothing-address-bar > span:first-child { font-size: 10px; }
@@ -334,7 +350,7 @@
   .clothing-edits button i { font-size: 9px; margin-left: 0; min-width: 9px; }
   .clothing-products { display: block; flex: 1; overflow-x: hidden; overflow-y: auto; padding: 3px; }
   .clothing-product-row { width: 100%; min-height: 68px; padding: 8px 4px; gap: 5px; margin: 3px 0; }
-  .clothing-row-picture { width: 23px; height: 42px; }
+  .clothing-row-picture { width: 35px; height: 40px; }
   .clothing-row-copy strong { font-size: 11px; }
   .clothing-row-copy small { font-size: 9px; }
   .clothing-row-state { display: none; }
@@ -370,15 +386,14 @@
   .clothing-stage-label { top: 8px; left: 10px; right: 10px; gap: 6px; font-size: 8px; }
   .clothing-stage { inset: 25px 8px 4px; }
   .clothing-mirror-rule { inset: 25px 23% 8px; }
-  .clothing-turn-controls { top: 50%; bottom: auto; left: 6px; right: 6px; transform: translateY(-50%); pointer-events: none; }
-  .clothing-turn-controls button { min-width: 44px; min-height: 44px; justify-content: center; gap: 0; font-size: 0; border: 1px solid var(--cloth-line); background: var(--cloth-card); pointer-events: auto; }
+  .clothing-fitting .clothing-turn-controls { top: 50%; bottom: auto; left: 6px; right: 6px; transform: translateY(-50%); pointer-events: none; background: transparent; }
+  .clothing-turn-controls button { min-width: 44px; min-height: 44px; justify-content: center; gap: 0; font-size: 0; border: 1px solid #8c898f; background: var(--print-sheet); pointer-events: auto; }
   .clothing-drag-hint, .clothing-preview-note, .clothing-view-controls { display: none; }
   .clothing-story { padding: 12px 14px; }
   .clothing-story-top { flex-wrap: wrap; gap: 6px; margin-bottom: 10px; }
   .clothing-specification { display: block; }
-  .clothing-palette { gap: 9px; }
   .clothing-stage-fallback { inset: 22px 8px 5px; gap: 6px; }
-  .clothing-stage-fallback .clothing-symbol { width: 30px; height: 30px; }
+  .clothing-fallback-print { width: 40px; }
   .clothing-stage-fallback p { font-size: 12px; line-height: 1.25; }
   .clothing-stage-fallback > span { font-size: 11px; line-height: 1.3; }
 }

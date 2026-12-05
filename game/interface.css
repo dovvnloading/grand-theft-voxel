@@ -1,11 +1,11 @@
-/* Hand-printed harbor signage. The HUD and the map share their original alpha atlas. */
+/* The street atlas and HUD use the same original and city-service sign sheets. */
 .ui-sign {
   display: inline-block;
   width: 1.25rem;
   height: 1.25rem;
   flex: none;
   background-color: currentColor;
-  mask: url('/interface/signs.webp') var(--sign-x) var(--sign-y) / 400% 1200% no-repeat;
+  mask: var(--sign-sheet) var(--sign-x) var(--sign-y) / 400% var(--sign-height) no-repeat;
   vertical-align: middle;
   pointer-events: none;
 }
@@ -84,48 +84,53 @@
 .speed-row > strong { font-style: italic; color: var(--paper); }
 .speed-row #engine-rpm { color: var(--muted); font-size: 10px; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .flight-instruments { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px 14px; margin: 10px 0 2px; padding: 10px 0 7px; border-top: 1px solid var(--rule); }
+.flight-instruments header .ui-sign, .marine-instruments header .ui-sign { width: 14px; height: 14px; color: var(--accent); }
 .flight-instruments > header { grid-column: 1 / -1; display: flex; justify-content: space-between; gap: 8px; color: var(--muted); font: 9px var(--typewriter); letter-spacing: .1em; }
-.flight-instruments > header > b { color: #cfdfd0; font-weight: 500; font-variant-numeric: tabular-nums; }
+.flight-instruments > header > b { color: #dad9dd; font-weight: 500; font-variant-numeric: tabular-nums; }
 .flight-instruments > div { display: flex; flex-direction: column; gap: 4px; }
 .flight-instruments > div > span { color: var(--muted); font-size: 7px; font-weight: 700; letter-spacing: .12em; }
-.flight-instruments strong { font-family: var(--typewriter); font-size: 21px; font-weight: 500; font-variant-numeric: tabular-nums; color: #c6e1ca; white-space: nowrap; }
+.flight-instruments strong { font-family: var(--typewriter); font-size: 21px; font-weight: 500; font-variant-numeric: tabular-nums; color: #dad9dd; white-space: nowrap; }
 .flight-instruments strong small { font-size: 8px; color: var(--muted); }
-.flight-instruments > p { grid-column: 1 / -1; margin: 1px 0 0; color: #b8d7c4; font: 9px/1.4 var(--typewriter); letter-spacing: .04em; }
-.flight-instruments[data-tone="caution"] > p { color: #f0cc8c; }
-.flight-instruments[data-tone="danger"] > p { color: #ffac97; }
+.flight-instruments > p { grid-column: 1 / -1; margin: 1px 0 0; color: #cccbcf; font: 9px/1.4 var(--typewriter); letter-spacing: .04em; }
+.flight-instruments[data-tone="caution"] > p { color: var(--paper); font-weight: bold; }
+.flight-instruments[data-tone="danger"] > p { color: var(--alert); }
 .vehicle-cluster.in-helicopter .loadout-hud, .vehicle-cluster.in-helicopter .engine-tach, .vehicle-cluster.in-helicopter #engine-rpm { display: none; }
-.marine-instruments, .swim-instruments { margin: 9px 0 5px; padding-top: 9px; border-top: 1px solid #668c9290; }
-.marine-instruments > header, .swim-instruments > header { display: flex; justify-content: space-between; gap: 8px; color: #94b9be; font: 9px var(--typewriter); letter-spacing: .07em; }
-.marine-instruments > header > b, .swim-instruments > header > b { color: #c4e7e6; font-weight: 500; font-variant-numeric: tabular-nums; }
+.marine-instruments, .swim-instruments { margin: 9px 0 5px; padding-top: 9px; border-top: 1px solid #86858990; }
+.marine-instruments > header, .swim-instruments > header { display: flex; justify-content: space-between; gap: 8px; color: #a9a8ac; font: 9px var(--typewriter); letter-spacing: .07em; }
+.marine-instruments > header > b, .swim-instruments > header > b { color: #dad9dd; font-weight: 500; font-variant-numeric: tabular-nums; }
 .marine-berth { display: flex; flex-direction: column; gap: 4px; margin-top: 9px; }
 .marine-berth > span { font-size: 7px; font-weight: 700; letter-spacing: .12em; color: var(--muted); }
-.marine-berth > strong { color: #c7e4df; font: 11px/1.4 var(--typewriter); letter-spacing: .025em; }
-.marine-berth > small { color: #9ebdc1; font: 9px var(--typewriter); font-variant-numeric: tabular-nums; }
-.marine-instruments > p, .swim-instruments > p { margin: 7px 0 0; color: #b4d7d5; font: 9px/1.5 var(--typewriter); }
-.marine-instruments[data-tone="caution"] > p, .swim-instruments[data-tone="caution"] > p { color: #f0cc8c; }
-.marine-instruments[data-tone="danger"] > p, .swim-instruments[data-tone="danger"] > p { color: #ffac97; }
-.vehicle-cluster.in-watercraft { border-top-color: #97ccd0; }
+.marine-berth > strong { color: #dad9dd; font: 11px/1.4 var(--typewriter); letter-spacing: .025em; }
+.marine-berth > small { color: #bcbbbf; font: 9px var(--typewriter); font-variant-numeric: tabular-nums; }
+.marine-instruments > p, .swim-instruments > p { margin: 7px 0 0; color: #cccbcf; font: 9px/1.5 var(--typewriter); }
+.marine-instruments[data-tone="caution"] > p, .swim-instruments[data-tone="caution"] > p { color: #cccbcf; }
+.marine-instruments[data-tone="danger"] > p, .swim-instruments[data-tone="danger"] > p { color: var(--alert); }
+.vehicle-cluster.in-watercraft { border-top-color: #bcbbbf; }
 .vehicle-cluster.in-watercraft .loadout-hud, .vehicle-cluster.swimming .loadout-hud, .vehicle-cluster.swimming .foot-controls { display: none; }
-.swim-stamina { height: 4px; margin-top: 8px; overflow: hidden; background: #53707670; }
-.swim-stamina > i { display: block; height: 100%; background: #a4ddd7; transition: width .12s linear; }
-.swim-instruments[data-tone="caution"] .swim-stamina > i { background: #f0cc8c; }
-.swim-instruments[data-tone="danger"] .swim-stamina > i { background: #ffac97; }
+.swim-stamina { height: 4px; margin-top: 8px; overflow: hidden; background: #61606470; }
+.swim-stamina > i { display: block; height: 100%; background: #cccbcf; transition: width .12s linear; }
+.swim-instruments[data-tone="caution"] .swim-stamina > i { background: #cccbcf; }
+.swim-instruments[data-tone="danger"] .swim-stamina > i { background: var(--alert); }
 .flying .driving-hint { max-width: min(660px, 65vw); flex-wrap: wrap; justify-content: center; row-gap: 7px; }
 .touch-flight-actions { position: absolute; right: 0; bottom: 65px; }
 .touch-controls .touch-flight-actions button { width: 66px; color: #d7edcc; font-size: 9px; font-weight: 700; border-color: #718a75; }
-.helipad-symbol { display: inline-grid; width: 19px; height: 19px; place-items: center; flex: none; border: 1px solid #9abbaa; border-radius: 50%; color: #bdddc8; font: 700 13px var(--typewriter); }
 .helipad-directory { margin: 12px 0; }
 .helipad-directory section { padding: 9px 0; border-bottom: 1px solid var(--rule); }
 .helipad-directory section h4 { margin: 0 0 5px; font-size: 12px; color: #c9dbbf; }
 .helipad-directory section p { margin: 0 0 6px; }
-.helipad-availability { display: block; margin: 0 0 7px; color: #a7afa8; font: 9px/1.4 var(--typewriter); letter-spacing: .04em; }
-.helipad-availability[data-state="ready"] { color: #a6dfbf; }
-.helipad-availability[data-state="occupied"] { color: #e9c890; }
+.helipad-availability { display: block; margin: 0 0 7px; color: var(--dim); font: 9px/1.4 var(--typewriter); letter-spacing: .04em; }
+.helipad-availability[data-state="ready"] { color: var(--paper); }
+.helipad-availability[data-state="occupied"] { color: var(--accent); }
 .engine-tach { height: 4px; background: rgb(var(--line-rgb) / .16); overflow: hidden; }
-.engine-tach > i { display: block; height: 100%; width: 0; background: linear-gradient(90deg, #e3d1a2 0%, #e3d1a2 76%, #eb7956 90%); transition: width .08s linear; }
-.vehicle-warning { padding: 8px 0; border-bottom: 1px solid #a8794d; color: #ffcf83; font-size: 12px; line-height: 1.4; font-weight: 700; letter-spacing: .035em; }
-.vehicle-danger { border-color: #e68152; }
-.vehicle-danger .vehicle-warning { color: #ffbc94; border-color: #e68152; }
+.engine-tach > i { display: block; height: 100%; width: 0; background: linear-gradient(90deg, var(--silver) 0%, var(--silver) 76%, var(--alert) 90%); transition: width .08s linear; }
+.vehicle-warning { padding: 8px 0; border-bottom: 1px solid var(--rule); color: var(--paper); font-size: 12px; line-height: 1.4; font-weight: 700; letter-spacing: .035em; }
+.vehicle-warning:not([hidden]), .wanted-heading { display: inline-flex; align-items: center; gap: 7px; }
+.vehicle-warning .ui-sign { display: none; width: 17px; height: 17px; flex: none; }
+.vehicle-warning[data-kind="general"] .warning-mark, .vehicle-warning[data-kind="wildlife"] .wildlife-mark,
+.vehicle-warning[data-kind="injury"] .injury-mark { display: inline-block; }
+#wanted-report-mark .ui-sign { display: block; width: 16px; height: 16px; color: var(--alert); }
+.vehicle-danger { border-color: var(--accent); }
+.vehicle-danger .vehicle-warning { color: var(--alert); border-color: var(--accent); }
 .vehicle-cluster.on-foot .engine-tach { display: none; }
 .subtitle { border-left: 3px solid var(--accent); }
 .subtitle button .ui-sign { width: 14px; height: 14px; }
