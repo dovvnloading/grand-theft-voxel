@@ -1182,6 +1182,64 @@ function shape(kind:string,accent:number,variant=''):{base:Block[];moving:Block[
       b(0,.02,0,.6,.012,.07,chalk);b(0,.02,0,.07,.012,.6,chalk);
       for(const x of [-1.25,1.25])for(const z of [-.95,.95])b(x,.02,z,.25,.012,.06,chalk);
       break;}
+    case 'root-tree':{
+      // LE15: one of Wren Orchard's three boxed nursery trees, its canopy leaning along local -x. Variant tree|lost|flags:
+      // brace (a mended branch on a steel brace), graft (an old graft union and its tin tag) or frame (Dev Ravel's crooked
+      // chestnut training frame with his burned mark); branches lost on the road (0-3, each one a snapped stub); flags tag
+      // (the release tag on the box), objection (Dev's red slip beside it), open (the brace split opened again) and credit
+      // (Dev's name plate on the box).
+      const [tree='brace',lostRaw='0',flagRaw='']=variant.split('|'),gone=Math.min(3,Number(lostRaw)||0),flags=flagRaw.split(',');
+      const box=0x7a5a40,slat=0x5c4330,soil=0x3f3226,bark=0x6a5644,barkDark=0x54453a,chestnut=0x8b6b4b,stub=0xa48c6c;
+      const leaf=0x5b7a3c,leafDeep=0x4a6631,leafLight=0x6d8a45,split=0x2a2320;
+      // The root box: slatted sides, two steel bands, soil on top.
+      b(0,.4,0,1.04,.8,1.04,box);for(const y of [.16,.64])b(0,y,0,1.06,.05,1.06,steel);
+      for(const x of [-.26,.26])b(x,.4,-.522,.02,.78,.012,slat);for(const z of [-.26,.26])b(.522,.4,z,.012,.78,.02,slat);
+      b(0,.81,0,.96,.04,.96,soil);
+      // Trunk and leader, leaning toward local -x.
+      b(-.04,1.32,0,.17,1.02,.17,bark,.06);b(-.2,2.12,0,.13,.82,.13,barkDark,.26);
+      // Canopy: the core mass stays; the outer masses go one by one as branches are lost, each leaving a pale stub.
+      const outer:Block[]=[[-.95,2.46,.3,.86,.56,.72,leafDeep,.18],[.14,2.42,-.24,.72,.5,.66,leafLight,-.1],[-.64,3.06,-.2,.8,.5,.72,leafLight,.12]];
+      b(-.4,2.72,0,1.14,.74,1.02,leaf);outer.slice(0,3-gone).forEach(block=>base.push(block));
+      for(let i=0;i<gone;i++)b([-.6,.02,-.42][i],[2.3,2.22,2.62][i],[.22,-.2,-.12][i],.26,.07,.07,stub,[.42,-.5,.3][i]);
+      if(tree==='frame'){
+        // Three chestnut stakes, none of them quite straight, and two lashed rails; Dev's mark burned into the front stake.
+        b(.3,1.6,.3,.06,1.62,.06,chestnut,-.08);b(-.32,1.66,.28,.06,1.72,.06,chestnut,.14);b(.04,1.6,-.36,.06,1.62,.06,chestnut,.05);
+        b(-.02,1.95,.29,.66,.05,.05,chestnut,.12);b(.06,1.32,-.04,.05,.05,.7,chestnut);b(.17,1.32,.12,.36,.05,.05,chestnut,-.1);
+        b(.04,1.24,-.394,.15,.07,.008,rubber);b(.04,1.24,-.399,.1,.018,.004,stub);
+      }else if(tree==='graft'){
+        // The graft union: a knuckle in the trunk, its old wrap, paler bark above, and a tin tag wired to the lowest limb.
+        b(-.01,1.06,0,.25,.13,.25,barkDark);b(-.01,1.15,0,.21,.04,.21,0x8f8a7a);b(-.06,1.56,0,.15,.62,.15,0x7d6752,.06);
+        b(.22,1.5,0,.34,.07,.07,bark,-.5);b(.32,1.36,-.04,.006,.12,.006,steel);b(.32,1.27,-.04,.08,.1,.006,steel);
+      }else{
+        // The mended branch on the lean side, a steel rod from collar to collar and a rubber strap over the old split;
+        // opened again, the branch hangs lower and the split shows dark at the crotch.
+        const open=flags.includes('open'),droop=open?-.1:-.38;
+        b(-.58,open?1.62:1.78,0,.66,.1,.1,bark,droop);b(-.08,1.72,0,.21,.06,.21,steel);
+        b(-.52,open?1.6:1.84,0,.15,.13,.15,steel);b(-.3,open?1.72:1.86,0,.44,.03,.03,steel,open?.05:-.12);
+        b(-.32,open?1.68:1.75,0,.13,.15,.15,rubber,droop);
+        if(open){b(-.15,1.64,0,.09,.24,.2,split,.2);b(-.6,1.52,.1,.05,.18,.05,stub,.6);}
+      }
+      // Paper on the box front: the release tag, Dev's red slip beside it, or his name plate once he is credited.
+      if(flags.includes('tag')){b(.3,.6,-.528,.17,.23,.008,paper);b(.3,.74,-.53,.01,.07,.004,rubber);}
+      if(flags.includes('objection'))b(.1,.57,-.531,.13,.19,.008,red);
+      if(flags.includes('credit')){b(-.24,.42,-.528,.38,.13,.01,paper);b(-.24,.42,-.534,.27,.026,.004,rubber);b(-.24,.38,-.534,.18,.018,.004,accent);}
+      break;}
+    case 'tree-pad':{
+      // LE15: where a root box stood, or a prepared pad waiting for one: a square of pressed earth and a peg at each corner.
+      const earth=0x4b3d2f,edge=0x5d4d3c;
+      b(0,.012,0,1.2,.016,1.2,earth);for(const z of [-.62,.62])b(0,.02,z,1.26,.02,.05,edge);for(const x of [-.62,.62])b(x,.02,0,.05,.02,1.26,edge);
+      for(const x of [-.66,.66])for(const z of [-.66,.66])b(x,.12,z,.05,.24,.05,wood);
+      break;}
+    case 'display-fence':{
+      // LE15: Odile Senn's low painted display fence along local x in front of the grove, a name board in the gap at its middle.
+      // Variant credit: the board carries a second line, Dev Ravel's name for the frame tree.
+      const paint=0xd9d4c8,cap=0x8d887c,boardWood=0x5a4a3c;
+      for(let i=0;i<7;i++){const x=-3.3+i*1.1;b(x,.55,0,.09,1.1,.09,paint);b(x,1.12,0,.12,.05,.12,cap);}
+      for(const y of [.35,.85])b(0,y,.06,6.7,.07,.04,paint);
+      for(let i=0;i<31;i++){const x=-3.25+i*.217;if(Math.abs(x)>.5)b(x,.55,.09,.07,.9,.02,paint);}
+      b(0,.76,-.02,.9,.5,.04,boardWood);b(0,.86,-.045,.74,.08,.005,paper);
+      if(variant==='credit'){b(0,.72,-.045,.6,.06,.005,paper);b(0,.62,-.045,.3,.025,.005,accent);}
+      break;}
     default:table(1.35,.85,.75);b(0,.88,0,.91,.12,.56,paper);b(0,1.01,.1,.32,.18,.23,accent);
   }
   return {base,moving,motion,pivot};
