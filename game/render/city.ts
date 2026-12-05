@@ -56,8 +56,10 @@ const LIGHT_POOL_CHUNK_SIZE = 160;
 /** Spatial batches cull distant neighborhoods. Instance colors keep hundreds
  * of distinct brick/paint colors on just four shared materials. */
 class CityBatch {
-  readonly batches = new Map<string, { material: THREE.MeshStandardMaterial; castsShadow: boolean; boxes: BoxSpec[] }>();
-  constructor(private uniforms: CityUniforms, readonly materials = new Map<number, THREE.MeshStandardMaterial>()) { }
+  readonly batches = new Map<string, { material: THREE.MeshStandardMaterial; castsShadow: boolean; boxes: BoxSpec[];
+    mesh?: THREE.InstancedMesh; dynamic?: boolean }>();
+  readonly materials = new Map<number, THREE.MeshStandardMaterial>();
+  constructor(private uniforms: CityUniforms) { }
   box(color: number, x: number, y: number, z: number, w: number, h: number, d: number, emissive = 0, rotation = 0, finish: FinishId = Finish.paint, profile?: RoofProfile, facade = false): void {
     const glow = emissive === 0 ? 0 : emissive < .2 ? .1 : emissive < .7 ? .45 : 2.65;
     const castsShadow = glow <= .1 && y + h * .5 > .19;
@@ -89,6 +91,35 @@ class CityBatch {
     }
     batch.boxes.push([x, y, z, w, h, d, rotation, color, finish, profile, facade]);
   }
+  /** A cutaway changes a few instances inside their normal spatial batches.
+   * Full-size bounds remain conservative; toggles upload only the changed matrices. */
+  cutaway(parts: readonly Parameters<CityBox>[]) {
+    const starts = new Map([...this.batches.values()].map(batch => [batch, batch.boxes.length]));
+    for (const part of parts) this.box(...part);
+    const instances = [...this.batches.values()].flatMap(batch => {
+      const start = starts.get(batch) ?? 0;
+      if (start === batch.boxes.length) return [];
+      batch.dynamic = true;
+      return batch.boxes.slice(start).map((_, offset) => ({ batch, index: start + offset, original: new THREE.Matrix4() }));
+    });
+    const hidden = new THREE.Matrix4(), zero = new THREE.Vector3(0, 0, 0);
+    let visible = true;
+    return {
+      get visible() { return visible; },
+      setVisible(next: boolean): void {
+        if (visible === next) return;
+        for (const instance of instances) {
+          const mesh = instance.batch.mesh;
+          if (!mesh) continue;
+          if (!next) mesh.getMatrixAt(instance.index, instance.original);
+          mesh.setMatrixAt(instance.index, next ? instance.original : hidden.copy(instance.original).scale(zero));
+          mesh.instanceMatrix.addUpdateRange(instance.index * 16, 16);
+          mesh.instanceMatrix.needsUpdate = true;
+        }
+        visible = next;
+      },
+    };
+  }
   build(parent: THREE.Group): void {
     const matrix = new THREE.Matrix4(); const position = new THREE.Vector3();
     const rotation = new THREE.Quaternion(); const scale = new THREE.Vector3(); const axis = new THREE.Vector3(0, 1, 0); const color = new THREE.Color();
@@ -104,6 +135,8 @@ class CityBatch {
       geometry.setAttribute('cityPlan', new THREE.InstancedBufferAttribute(planAxes, 1));
       const mesh = new THREE.InstancedMesh(geometry, batch.material, batch.boxes.length);
       mesh.name = `city-chunk:${key}`;
+      batch.mesh = mesh;
+      if (batch.dynamic) mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
       batch.boxes.forEach((b, i) => {
         const profile = b[9];
         profiles[i*4] = profile ? Math.round(profile[0]*127) : 127;
@@ -556,13 +589,10 @@ export function createCity(scene: THREE.Scene, uniforms = cityUniforms()): CityV
   }
   for (const o of WORLD.obstacles) building(o);
   const lotteryCanopies = buildLotteryRetailers(b, structure, sign, pool).map(canopy => {
-    const group = new THREE.Group(); group.name = `lottery-canopy-${canopy.id}`; root.add(group);
-    // Each removable roof is a spatial batch using the city's existing finish
-    // materials. Keep the full roof in the baked light/weather field when cut away.
-    const roofBatch = new CityBatch(uniforms, batch.materials);
-    for (const part of canopy.parts) roofBatch.box(...part);
-    roofBatch.build(group); buildingMasses.push(canopy);
-    return { ...canopy, group, batch: roofBatch };
+    // Roof panels remain in their neighborhood batches and in the baked
+    // light/weather field even while their individual instances are cut away.
+    const roof = batch.cutaway(canopy.parts); buildingMasses.push(canopy);
+    return { ...canopy, roof };
   });
 
   // Authored public spaces have silhouettes and ground details beyond the
@@ -914,10 +944,8 @@ export function createCity(scene: THREE.Scene, uniforms = cityUniforms()): CityV
   textures.push(lightField.texture, weatherMap);
   root.userData.cityStats = {
     blocks: CITY_BLOCKS.length, landmarks: CITY_LANDMARKS.length, collisionFootprints: WORLD.obstacles.length,
-    geometryBatches: batch.batches.size + lotteryCanopies.reduce((count, canopy) => count + canopy.batch.batches.size, 0),
-    sharedBoxMaterials: batch.materials.size,
-    boxInstances: [batch, ...lotteryCanopies.map(canopy => canopy.batch)].reduce((count, cityBatch) =>
-      count + [...cityBatch.batches.values()].reduce((total, item) => total + item.boxes.length, 0), 0),
+    geometryBatches: batch.batches.size, sharedBoxMaterials: batch.materials.size,
+    boxInstances: [...batch.batches.values()].reduce((count, item) => count + item.boxes.length, 0),
     signTextures: signMaterials.size, lightPools: pools.length,
     streetDetails: CITY_DRESSING.length, streetPrintAtlases: 1,
     streetGrain, streetFrontagePanels, publicSpaceGrain, streetMaintenance, streetContext,
@@ -931,12 +959,12 @@ export function createCity(scene: THREE.Scene, uniforms = cityUniforms()): CityV
       for (const canopy of lotteryCanopies) {
         // Reveal before the camera ray reaches the north roof edge. A two-metre
         // hysteresis keeps the cutaway stable while walking near its boundary.
-        const margin = canopy.group.visible ? 3 : 5;
+        const margin = canopy.roof.visible ? 3 : 5;
         const beneath = player && player.y < canopy.base + canopy.height + 1
           && Math.abs(player.x - canopy.x) < canopy.width / 2 + margin
           && player.z > canopy.z - canopy.depth / 2 - margin - 2
           && player.z < canopy.z + canopy.depth / 2 + margin;
-        canopy.group.visible = !beneath;
+        canopy.roof.setVisible(!beneath);
       }
       relayLamp.material.color.setHex(relayReset ? 0x86fca5 : 0xf3a343);
       ship.position.y = reducedMotion ? 0 : Math.sin(time * .35) * (.035 + .15 * uniforms.uWind.value);
