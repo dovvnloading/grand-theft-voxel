@@ -335,6 +335,8 @@ Follow the freight road out of Breakwater and the container stacks give way to f
 | **Crown Hill** | Pale terraces, formal gardens and quiet money above the flood line. |
 | **Blackglass** | Theater marquees, neon hotels, late-night courts and rain-dark streets. |
 
+The city has problems of its own. A fender bender blocks a lane, a car dies at the curb, or a storefront catches fire. Paramedics, tow trucks, roadside mechanics and fire crews drive in, work the scene and drive away, whether or not you stop. Help, take advantage, or keep driving.
+
 Use **M** or **Tab** to open the atlas: learn the streets, locate work and services, and check your current destination. The city record keeps track of districts, discoveries and completed work.
 
 **Lived-in Streets** adds a closer layer of outdoor detail across Vesper Bay and Bellwether County: service fittings on ground-floor walls, traces of use on street furniture, repaired paving, and roadside signs of local work. Each district and county destination keeps its own materials and patterns. The [expansion plan and coverage map](docs/39-lived-in-streets.md) trace the gaps, the placement rules, the implementation and its validation limits.

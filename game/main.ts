@@ -1772,6 +1772,22 @@ function handleEvent(event: GameEvent): void {
     if (event.text && labels[event.key]) ui.notify(event.text, labels[event.key], event.key === 'crime_warning' ? 6 : 5);
     return;
   }
+  if (event.key.startsWith('incident_')) {
+    // Doc 53 receipts. The director has captured progress and cash before these.
+    if (event.key === 'incident_started' || event.key === 'incident_resolved') saveCheckpoint();
+    const at = { x: event.x ?? state.player.x, z: event.z ?? state.player.z };
+    if (event.key === 'incident_bark') {
+      if (event.text && !ui.dialogueBusy && !state.recoveryTimer && Math.hypot(at.x - state.player.x, at.z - state.player.z) < 32)
+        ui.queueDialogue([{ speaker: event.speaker ?? 'ON THE STREET', text: event.text }]);
+      return;
+    }
+    if (event.key === 'incident_started') audio.play('alert', 0, at, { strength: .4 });
+    if (event.key === 'incident_arrived') audio.play('pager');
+    const labels: Record<string, string> = { incident_started: 'CITY INCIDENT', incident_arrived: 'CITY SERVICES', incident_deed: 'CITY INCIDENT',
+      incident_job: 'CITY INCIDENT', incident_resolved: 'STREET RECORD' };
+    if (event.text && labels[event.key]) ui.notify(event.text, labels[event.key], 5);
+    return;
+  }
   if (event.key === 'supply_empty' || event.key === 'item_unneeded') ui.notify(event.text ?? '', 'EQUIPMENT', 4);
   let newLeads = '';
   if (['city_completed', 'city_find', 'p00_completed', 'm01_completed', 'm03_completed'].includes(event.key)) {

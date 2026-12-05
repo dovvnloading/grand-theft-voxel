@@ -114,6 +114,8 @@ export interface VehicleState extends Vec2 {
   traffic?: import('./traffic-personality').TrafficDriverState;
   /** Parked work lights, independent of the engine and driver. */
   workLights?: boolean;
+  /** The recovery truck this car is hooked to; it trails the truck and skips their pair contact. */
+  towedBy?: string;
   flight?: HelicopterState;
   marine?: MarineState;
   /** Per-seat response occupants; deliberately excluded from VehicleSnapshot. */
@@ -301,6 +303,7 @@ export interface Objective {
   business?: import('../business-types').BusinessId;
   mission?: 'M11' | import('../high-water').HighMission | import('../regions/chapter').RegionalMission | import('../regions/act-v').ActMission | import('../regions/act-vi').StormMission | import('../regions/finale').FinaleMission;
   crime?: number;
+  incident?: number;
   title: string; detail: string; target: Vec2 | null; label: string; progress: number;
   county?: 'pass' | 'coach' | 'waybill' | 'survey' | 'work';
 }
@@ -373,6 +376,7 @@ export interface Checkpoint {
   night?: NightProgress;
   /** Settled city incidents only; their transient cast is rebuilt between visits. */
   crime?: import('./crime-types').CrimeProgress;
+  worldIncidents?: import('./world-incident-types').WorldIncidentProgress;
   story?: import('../people-like-us').StoryProgress;
   storyVehicle?: VehicleSnapshot;
   county?: import('./bellwether').CountyRecord;
@@ -427,6 +431,8 @@ export interface GameState {
   heist: import('../heist-types').HeistState;
   trackHome?: boolean;
   mission: MissionState; campaign: CampaignState; city: CityState; night: NightState; sideJob: SideJobState; events: GameEvent[]; eventSerial: number;
+  /** Doc 53. Optional so authored fixtures need not carry it. */
+  worldIncidents?: import('./world-incident-types').WorldIncidentState;
   businesses: import('../business-types').BusinessState;
   peds: NpcState[]; foot: FootState; arsenal: ArsenalState;
   story: import('../people-like-us').StoryProgress;

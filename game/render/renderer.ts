@@ -46,6 +46,8 @@ import { crimeActor } from '../core/city-crime';
 import { rampageActor } from '../core/rampage';
 import { combatTacticsPose } from '../core/combat-tactics';
 import { crimeAppearance } from './crime-actors';
+import { worldIncidentLook } from './world-incident-actors';
+import { worldIncidentActor, worldIncidentFires } from '../core/world-incidents';
 import { createCrimeProps } from './crime-props';
 import { WeaponEffects } from './weapon-effects';
 import { VehicleLighting, vehicleIgnition } from './vehicle-lighting';
@@ -146,6 +148,14 @@ function sightDistance(x: number, z: number, dx: number, dz: number, limit: numb
     closest = Math.min(closest, Math.max(0, projection - Math.sqrt(discriminant)));
   }
   return closest;
+}
+
+/** Shop-fire patches draw with the combat fire voxels; they never enter the simulation's hazard list. */
+function withIncidentFires(state: GameState): GameState {
+  const fires = worldIncidentFires(state);
+  if (!fires.length) return state;
+  return { ...state, combat: { ...state.combat, hazards: [...state.combat.hazards, ...fires.map(fire => ({ id: -1 - fire.seed, weapon: 'extinguisher' as const,
+    kind: 'fire' as const, x: fire.x, z: fire.z, radius: .7 + fire.heat * 1.5, remaining: 5, tickTimer: 0 }))] } };
 }
 
 export class GameRenderer {
@@ -445,7 +455,8 @@ export class GameRenderer {
     const incident = actor.role === 'incident-hostile' || actor.role === 'incident-local';
     const rare = rareActor(state, actor.id);
     const crime = rare ? undefined : crimeActor(state, actor.id);
-    const crimeLook = crime && crimeAppearance(crime, actor.id);
+    const incidentLook = crime ? undefined : worldIncidentLook(state, actor.id);
+    const crimeLook = crime ? crimeAppearance(crime, actor.id) : incidentLook;
     const hired = rampageActor(state, actor.id);
     const industrial = industrialActor(state, actor.id);
     const cast = rare ?? industrial ?? (incident ? highActor(actor.id) ?? storyActor(actor.id) ?? nightActor(state, actor.id) : undefined);
@@ -457,7 +468,7 @@ export class GameRenderer {
     const outfit = hired ? 'guard' : crimeLook?.variant ?? (industrial ? industrial.behavior === 'local' ? 'worker' : 'guard' : dockWatch || crownGuard ? 'guard' : docker ? 'worker' : patrol && !actor.pursuit?.plainclothes ? 'patrol' : actor.role === 'guard' || actor.role === 'officer' || actor.role === 'worker' ? actor.role : 'civilian');
     const costume = rare ? rareAppearance(rare.event,rare.name) : cast && nightAppearance(state.night.active?.id ?? '',cast.name,actor.role==='incident-local');
     const storyLook = (actor.id.startsWith('story-') || actor.id.startsWith('hw-rider-')) && cast ? storyCostume(cast.name) : undefined;
-    const body = createCharacterMesh(hired?.color ?? crime?.color ?? storyLook?.[0] ?? cast?.color ?? (crownGuard ? 0x3a4450 : docker ? actor.id.endsWith('1') ? 0xaa8152 : 0x568188 : actor.role === 'guard' ? 0x506270 : actor.role === 'officer' ? 0x2b3440 : 0x70887e), outfit, crimeLook?.wardrobe ?? storyLook?.[1] ?? costume?.wardrobe, crimeLook?.skin ?? storyLook?.[2] ?? costume?.skin, undefined, undefined, actor.pursuit?.agency);
+    const body = createCharacterMesh(hired?.color ?? crime?.color ?? incidentLook?.color ?? storyLook?.[0] ?? cast?.color ?? (crownGuard ? 0x3a4450 : docker ? actor.id.endsWith('1') ? 0xaa8152 : 0x568188 : actor.role === 'guard' ? 0x506270 : actor.role === 'officer' ? 0x2b3440 : 0x70887e), outfit, crimeLook?.wardrobe ?? storyLook?.[1] ?? costume?.wardrobe, crimeLook?.skin ?? storyLook?.[2] ?? costume?.skin, undefined, undefined, actor.pursuit?.agency);
     if (rare) dressRareActor(body, rare.event, actor.id);
     group.add(body);
     const color = hired?.color ?? (actor.role === 'officer' ? 0x8fb4e6 : COMPANION_MARKER);
@@ -527,6 +538,8 @@ export class GameRenderer {
       if (rare) updateRareActorEquipment(view.body,state,rare.event);
       if (rare && actor.mode === 'waiting' && actor.health > 0 && actor.stunTimer <= 0)
         poseRareActor(view.body, rare.pose, state.time, this.reducedMotion,rare.event==='M01'?.91:.53);
+      const incidentPose = actor.role === 'incident-local' && actor.health > 0 && !riding ? worldIncidentActor(state, actor.id)?.pose : undefined;
+      if (incidentPose) poseRareActor(view.body, incidentPose, state.time, this.reducedMotion, .34);
       if (actor.id==='story-foreman') {
         const drawn=actor.health>0 && actor.mode!=='retreat' && actor.mode!=='downed';
         const recoil=this.reducedMotion?0:THREE.MathUtils.clamp((actor.attackCooldown-3.24)/.16,0,1);
@@ -1142,7 +1155,7 @@ export class GameRenderer {
     this.violenceEffects.configure({ bloodIntensity: this.bloodIntensity, quality: this.quality,
       reducedMotion: this.reducedMotion, reducedFlashes: this.reducedFlashes });
     this.violenceEffects.root.visible = !titleMode;
-    this.violenceEffects.update(state, dt, view);
+    this.violenceEffects.update(withIncidentFires(state), dt, view);
     this.vehicleEffects.configure({ quality: this.quality, reducedMotion: this.reducedMotion, reducedFlashes: this.reducedFlashes });
     this.vehicleEffects.root.visible = !titleMode;
     const effectState = farShore ? { ...state, vehicles: state.vehicles.filter(entity => !entity.marine) } : state;
