@@ -31,6 +31,7 @@ import { nightView } from './core/night-work';
 import { RARE_EVENTS } from './rare-events';
 import { encounterSign } from './chapter-sign';
 import { isAmbition } from './ambitions';
+import { ambitionContentNote, ambitionDue } from './core/ambitions';
 import { rareAnchor, rareAvailable, rareEligible, rareView } from './core/rare-events';
 import { activeProtagonist } from './protagonists';
 import { industrialOffers } from './core/industrial';
@@ -270,9 +271,10 @@ export function atlasPlaces(state: GameState, rememberedPlaces: readonly string[
     const view = rareView(state, event.id), active = state.rare.active?.id === event.id, ambition=isAmbition(event.id);
     const memory=active?state.rare.active!:record;
     const target = active ? view.targets[0] : undefined;
-    const ready = !record.completed && (ambition&&record.flags.ambitionPaused || record.episode === 0 || record.leftSite && state.rare.eligibleTime >= record.nextAt)
+    const ready = !record.completed && (ambition ? ambitionDue(state, record) : record.episode === 0 || record.leftSite && state.rare.eligibleTime >= record.nextAt)
       && rareEligible(state, event.id)&&(!ambition||rareAvailable(state));
-    const description=ambition&&(active||record.flags.ambitionPaused)?view.phase:record.outcome||event.cue;
+    const note=ambition&&!active&&!record.flags.ambitionPaused?ambitionContentNote(state,event.id):null;
+    const description=ambition&&(active||record.flags.ambitionPaused)?view.phase:(note?note+' ':'')+(record.outcome||event.cue);
     add({ id: `rare:${event.id}`, name: event.title, category: 'activities', position: target ?? rareAnchor(state, event.id),
       district: ambition?(memory.text.where||event.location):event.location, icon: encounterSign(event.id),
       description:ambition&&record.completed&&record.text.keepsake?description+' '+record.text.keepsake:description,

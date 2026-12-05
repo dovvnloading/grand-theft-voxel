@@ -135,7 +135,8 @@ import { checkpointTravelReason, protagonistSwitchReason } from './protagonists'
 import { rareDefinition } from './rare-events';
 import { encounterSign } from './chapter-sign';
 import { AMBITION_DIALOGUE, isAmbition, type AmbitionId } from './ambitions';
-import { finishAmbitionScene, interruptAmbitionScene, finishAmbitionMemory, interruptAmbitionMemory } from './core/ambitions';
+import { finishAmbitionScene, interruptAmbitionScene, finishAmbitionMemory, interruptAmbitionMemory, ambitionHum, ambitionPerformance,
+  ambitionRadioHeard, ambitionRadioSpot } from './core/ambitions';
 import { rareAnchor, rareAvailable } from './core/rare-events';
 import type { RareRecord } from './rare-types';
 import { createMercerChapter, createRetaliationChapter, createBoardwalkVisit } from './core/chapter';
@@ -282,6 +283,11 @@ type AmbitionCaptionScene = {
 } & ({kind:'visit';run:NonNullable<GameState['rare']['active']>}|{kind:'memory';id:AmbitionId;record:RareRecord});
 let currentAmbitionScene:AmbitionCaptionScene|undefined;
 let quietAmbitionRun:GameState['rare']['active']=null;
+// The line a lead is performing at an Ambition microphone, the story spot last on the radio,
+// and whether the radio was on last frame (Mara hums once when she switches it off).
+let ambitionPerformCaption:string|undefined;
+let lastRadioSpot:string|undefined;
+let lastRadioEnabled=true;
 function interruptAmbitionCaptions():void {
   const pending=currentAmbitionScene;if(!pending)return;
   ui.cancelSceneCaptions(pending.sequence);
@@ -2142,8 +2148,10 @@ function handleEvent(event: GameEvent): void {
     if (ui.screen === 'businesses' && business) ui.showBusinesses(state, business.id);
     return;
   }
+  if (event.key === 'ambition_bill') { if (event.text) ui.notify(event.text, 'SAINT ELECTRIC · COURTYARD BILL', 7, 'companion'); return; }
   if (event.key === 'ambition_scene') {
-    const cue=event.ref,lines=cue?AMBITION_DIALOGUE[cue]:undefined;
+    // Lines the lead already performed at the microphone are not captioned again.
+    const cue=event.ref,lines=cue?AMBITION_DIALOGUE[cue]?.slice(event.value??0):undefined;
     // Recordings attach to these stable cues later. Captions keep the full
     // exchange readable now and remain in the conversation transcript.
     if(!cue||!lines?.length)return;
@@ -2981,8 +2989,27 @@ function frame(now: number): void {
     inVehicle: !!vehicle && current.recoveryTimer <= 0, score: scoreActive,
     priority: !!broadcast?.live || ui.dialogueBusy || audio.racingBusy || radioPriority > 0 || current.wanted.phase !== 'clear' || current.campaign.stage === 'm03_escort' || current.campaign.stage === 'm03_return',
     district: vehicle ? regionAt(vehicle)?.id ?? districtAt(vehicle.x, vehicle.z)?.id : undefined,
+    extraSpot: started ? ambitionRadioSpot(current) : undefined,
   });
   ui.setRadio(radioStatus, settings.radioEnabled, !!vehicle && started,stageForChapter(chapterNumber(current.regional)));
+  // Kian's read airs as a station spot. Once it has finished, a lead may react, once.
+  if (radioStatus.spot !== lastRadioSpot) {
+    const finished = lastRadioSpot; lastRadioSpot = radioStatus.spot;
+    const cue = finished && started ? ambitionRadioHeard(current, finished) : null;
+    if (cue) ui.queueDialogue(AMBITION_DIALOGUE[cue]);
+  }
+  if (lastRadioEnabled && !settings.radioEnabled && vehicle && started && !paused) {
+    const hum = ambitionHum(current);
+    if (hum) ui.queueDialogue(hum);
+  }
+  lastRadioEnabled = settings.radioEnabled;
+  // Holding USE at an Ambition microphone writes the performed line into the subtitle as it goes.
+  const ambitionLine = started && ui.screen === 'game' ? ambitionPerformance(current) : null;
+  const performed = ambitionLine ? ambitionLine.speaker + '|' + ambitionLine.text : undefined;
+  if (performed !== ambitionPerformCaption) {
+    ambitionPerformCaption = performed;
+    ui.streetCaption(ambitionLine?.text || undefined, ambitionLine?.speaker);
+  }
   const listener = vehicle ?? current.player;
   const drivingThrottle = (current.yard?.lead === 'kian'||drivingFridayLift(current)) && sampled.yardWork ? 0 : sampled.throttle;
   const driving = vehicle ? vehicleFeedback(vehicle, drivingThrottle, sampled.handbrake) : undefined;

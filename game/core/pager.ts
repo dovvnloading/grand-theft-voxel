@@ -252,17 +252,17 @@ export function stepPager(s: GameState, dt: number, w: WorldDefinition, hooks: P
     settle(s, hooks);
   }
   if (s.tick % 600 === 0) pruneCooldowns(p);
-  // One standing personal invitation per lead may arrive even when the ordinary inbox is full.
-  // It is delivered exactly once and never competes with random work or wrong-number pages.
-  const appointment = quiet ? ambitionPageDraft(s) : null;
+  if (!quiet || p.clock < p.nextAt) return;
+  const [low, high] = T.interval;
+  // A personal Ambition page takes the next ordinary slot, ahead of random work and even when
+  // the inbox is full, but never one of its own: it arrives at the pager's usual pace.
+  const appointment = ambitionPageDraft(s);
   if (appointment) {
     Object.assign(p.cooldowns, appointment.cooldowns);
     deliver(s, appointment, hooks);
-    p.nextAt = Math.max(p.nextAt, p.clock + T.interval[0]);
+    p.nextAt = p.clock + low + roll(p) * (high - low);
     return;
   }
-  if (!quiet || p.clock < p.nextAt) return;
-  const [low, high] = T.interval;
   p.nextAt = p.clock + (sandboxPage(s, w, hooks) ? low + roll(p) * (high - low) : 30);
 }
 

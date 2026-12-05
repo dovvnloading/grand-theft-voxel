@@ -2,6 +2,7 @@ import { activeProtagonist, protagonistSwitchReason } from './protagonists';
 import { rareDefinition, RARE_EVENTS } from './rare-events';
 import { isAmbition } from './ambitions';
 import { rareAvailable, rareEligible, rareView } from './core/rare-events';
+import { ambitionContentNote, ambitionDue } from './core/ambitions';
 import type { GameState } from './core/types';
 import './rare-events.css';
 import { setSign, sign } from './ui-art';
@@ -139,7 +140,7 @@ export class RareUI {
     const available=rareAvailable(state);
     const appointments=ambitions.map(event=>{
       const record=state.rare.records[event.id]!;
-      const due=!!record.flags.ambitionPaused||record.episode===0||record.leftSite&&state.rare.eligibleTime>=record.nextAt;
+      const due=ambitionDue(state,record);
       return {event,record,ready:due&&available&&rareEligible(state,event.id),due};
     });
     const key=[owner,state.rare.revision,run?.id,run?.stage,run?.episode,run?.text.pendingCue,state.rare.offer,screen,
@@ -157,7 +158,7 @@ export class RareUI {
       const heading=document.createElement('div');heading.className='rare-chapter-heading';heading.innerHTML=sign('companion');heading.append(title);
       li.append(heading,place,outcome,status);
       const recap=document.createElement('ul');recap.className='rare-record-recap';
-      for(const text of [active||paused?record.outcome:'',memory.text.keepsake]){
+      for(const text of [active||paused?record.outcome:'',memory.text.keepsake,active||paused?'':ambitionContentNote(state,event.id)??'']){
         if(!text||text===outcome.textContent)continue;
         const item=document.createElement('li');item.textContent=text;recap.append(item);
       }

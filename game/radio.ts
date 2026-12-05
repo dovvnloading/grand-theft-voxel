@@ -7,7 +7,7 @@ export type RadioLibrary = Readonly<Record<string, number>>;
 type RadioClip = { id: string; duration: number };
 type OnAir = RadioClip & { title: string; offset: number; spoken?: true };
 type RadioTrack = readonly [id: string, title: string];
-type Break = { clip?: RadioClip; caption?: string; duration: number; elapsed: number };
+type Break = { clip?: RadioClip; caption?: string; duration: number; elapsed: number; spot?: string; label?: string };
 
 export interface RadioFrame {
   dt: number;
@@ -19,6 +19,8 @@ export interface RadioFrame {
   priority: boolean;
   score?: boolean;
   district?: CityDistrictId | import('./regions/atlas').RegionId;
+  /** A story spot that joins this session's station breaks, once per station. */
+  extraSpot?: { id: string; label: string; text: string };
 }
 
 export interface RadioStatus {
@@ -27,6 +29,8 @@ export interface RadioStatus {
   musicAudible: boolean;
   speechLevel: number;
   caption?: string;
+  /** The story spot on air, if any. */
+  spot?: string;
 }
 
 const TUNE_TIME = .27;
@@ -76,7 +80,7 @@ export class RadioSchedule {
   private tuning = 0;
   private listening = 0;
   private nextSpot = 0;
-  private heard = new Set<RadioStation['id']>();
+  private heard = new Set<string>();
   private interruption?: Break;
   private previous?: OnAir;
 
@@ -100,11 +104,11 @@ export class RadioSchedule {
     const boundary = !!track && !!this.previous && (track.id !== this.previous.id || track.offset + .2 < this.previous.offset);
     this.previous = track;
     if (!audible || priority) this.interruption = undefined;
-    if (!audible) return { track, level: 0, secondaryLevel: 0, offset: 0, secondary: undefined, caption: undefined };
+    if (!audible) return { track, level: 0, secondaryLevel: 0, offset: 0, secondary: undefined, caption: undefined, spot: undefined, label: undefined };
     this.tuning = Math.max(0, this.tuning - dt);
     if (this.tuning > 0 && !priority) {
       const secondary = library['radio-tune'] ? { id: 'radio-tune', duration: library['radio-tune'] } : undefined;
-      return { track, level: 0, secondaryLevel: frame.volume * .47, secondary, offset: TUNE_TIME - this.tuning, caption: undefined };
+      return { track, level: 0, secondaryLevel: frame.volume * .47, secondary, offset: TUNE_TIME - this.tuning, caption: undefined, spot: undefined, label: undefined };
     }
 
     this.listening += dt;
@@ -116,7 +120,12 @@ export class RadioSchedule {
     if (hasTalkShow(station, library)) this.interruption = undefined;
     else if (!priority && !this.interruption) {
       const localWindow = frame.district === station.spot.district || this.listening >= 42;
-      if (!this.heard.has(station.id) && this.clock >= this.nextSpot && this.listening >= 14 && (localWindow || boundary)) {
+      const extra = frame.extraSpot && !this.heard.has(`${station.id}:${frame.extraSpot.id}`) ? frame.extraSpot : undefined;
+      if (extra && this.clock >= this.nextSpot && this.listening >= 14 && (localWindow || boundary)) {
+        this.interruption = { caption: extra.text, label: extra.label, spot: extra.id, duration: 6, elapsed: 0 };
+        this.heard.add(`${station.id}:${extra.id}`);
+        this.nextSpot = this.clock + SPOT_INTERVAL;
+      } else if (!this.heard.has(station.id) && this.clock >= this.nextSpot && this.listening >= 14 && (localWindow || boundary)) {
         const direct=station.spot.id.startsWith('at-the-desk-');
         const id = direct ? station.spot.id : `${station.spot.id}-${this.alternate}`;
         const backup = `${station.spot.id}-1`;
@@ -140,6 +149,8 @@ export class RadioSchedule {
       secondary: announcement?.clip,
       offset: announcement?.elapsed ?? 0,
       caption: announcement?.caption,
+      spot: announcement?.spot,
+      label: announcement?.label,
     };
   }
 }
@@ -276,8 +287,9 @@ export class CarRadio {
       station: frame.station,
       musicAudible: !frame.score && program.level > .015 && !program.track?.spoken && !program.secondary && !program.caption,
       speechLevel: frame.priority || frame.score ? 0 : announced && program.caption ? program.secondaryLevel : recorded && program.track?.spoken ? program.level : 0,
-      nowPlaying: !frame.enabled ? 'Radio off' : program.caption ? 'On the mic' : program.track?.title ?? 'Instrumental feed',
+      nowPlaying: !frame.enabled ? 'Radio off' : program.label ?? (program.caption ? 'On the mic' : program.track?.title ?? 'Instrumental feed'),
       caption: program.caption,
+      spot: program.spot,
     };
   }
 

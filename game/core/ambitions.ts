@@ -1,9 +1,44 @@
-import { AMBITIONS, AMBITION_DIALOGUE, isAmbition, type AmbitionId } from '../ambitions';
+import { AMBITIONS, AMBITION_BILL, AMBITION_DIALOGUE, AMBITION_RADIO, isAmbition, type AmbitionId } from '../ambitions';
 import { activeProtagonist } from '../protagonists';
-import { rareDistance, rareRecord, type Protagonist, type RareDirectorHooks, type RareHooks, type RareId,
+import { rareDistance, rarePlayer, rareRecord, type Protagonist, type RareDirectorHooks, type RareHooks, type RareId,
   type RareMemory, type RarePropView, type RareRecord, type RareRun, type RareView } from '../rare-types';
+import { CITY_DAY_SECONDS, START_MINUTES, worldClock } from '../world-clock';
 import { clearFootSegment } from './foot-navigation';
-import type { GameState, Vec2, WorldDefinition } from './types';
+import type { GameInput, GameState, Vec2, WorldDefinition } from './types';
+
+/**
+ * Pacing and performance terms. Starting values kept in one place so the owner can tune them.
+ * A booking is another day: the next visit opens on the first city morning at least
+ * minGapHours after the last one ended, so the paid work has a day in the city to exist.
+ */
+const PACE = Object.freeze({
+  morningHour: 8,
+  minGapHours: 6,
+  /** Characters revealed per second while USE is held at the microphone. */
+  readRate: 14, singRate: 9,
+  /** A finished line rests this long before the others answer. */
+  lineSettle: .7,
+  /** A line that will not come stops; holding on this long, or letting go, lets the others speak. */
+  falterHold: 1.6, falterRelease: .45,
+});
+
+/** World time of the next booking: a later city morning, never minutes away. */
+export function ambitionMorningAfter(time: number): number {
+  const earliest = worldClock(time + PACE.minGapHours * CITY_DAY_SECONDS / 24);
+  const day = earliest.hour < PACE.morningHour ? earliest.day : earliest.day + 1;
+  return (day * 1440 + PACE.morningHour * 60 - START_MINUTES) * CITY_DAY_SECONDS / 1440;
+}
+/** A saved morning that is implausibly far ahead (an older or copied clock) does not hold a story back. */
+export function ambitionMorning(s: GameState, memory: RareMemory): boolean {
+  const at = memory.values.ambitionReadyAt;
+  return at === undefined || s.time >= at || at - s.time > 2 * CITY_DAY_SECONDS;
+}
+/** Whether the next visit of a discovered Ambition can be taken now. */
+export function ambitionDue(s: GameState, record: RareRecord | undefined): boolean {
+  if (!record?.known || record.completed) return false;
+  if (record.flags.ambitionPaused || record.episode === 0) return true;
+  return record.leftSite && ambitionMorning(s, record);
+}
 
 /** Street-side recording setups use the existing open forecourts, not closed building interiors. */
 const SITES = {
@@ -20,64 +55,86 @@ const SITES = {
 } as const;
 const CONTACTS = { K13: { x: 52.3, z: -489.9 }, M14: { x: 47.7, z: -12.6 } } as const;
 type Site = keyof typeof SITES.K13;
+interface Choice { id: string; label: string; cue: string; dx: number }
 interface Beat {
   key: string; site: Site; action: string; detail: string; cue?: string; automatic?: boolean;
+  /** Leading lines of the cue the lead performs while USE is held. */
+  perform?: number; sung?: boolean;
+  /** The performed line stops partway, however long USE is held. */
+  falter?: boolean;
+  /** A choice made at the beat's site; the chosen id is saved as the bill name. */
+  choices?: readonly Choice[];
 }
 interface Visit { title: string; beats: readonly Beat[]; outcome: string; payout: number }
-const beat = (key: string, site: Site, action: string, detail: string, cue?: string, automatic = false): Beat =>
-  ({ key, site, action, detail, cue, automatic });
+const beat = (key: string, site: Site, action: string, detail: string, cue?: string, more: Partial<Beat> = {}): Beat =>
+  ({ key, site, action, detail, cue, ...more });
+const auto = { automatic: true } as const;
 
 /** These are brief jobs with an authored ending. No off-screen deadline can lose an opportunity. */
 const VISITS: Record<AmbitionId, readonly Visit[]> = {
   K13: [
     { title: 'A voice worth hearing', payout: 0,
-      outcome: 'Lena kept Kian’s audition. The client still has to choose.', beats: [
-        beat('meet', 'meeting', 'Talk to the casting agent', 'Meet the agent beside Vesper Radio.', 'amb_k_offer', true),
+      outcome: 'Corinne kept Kian’s audition. The client still has to choose.', beats: [
+        beat('meet', 'meeting', 'Talk to the casting agent', 'Meet Corinne beside Vesper Radio.', 'amb_k_offer', auto),
         beat('copy', 'desk', 'Pick up the audition copy', 'Take the short script from the recording table.'),
-        beat('read', 'microphone', 'Give the line a try', 'Step to the microphone. Nobody needs a dock voice here.', 'amb_k_audition'),
-        beat('card', 'desk', 'Keep Lena’s card', 'Take her number. She will call if the client picks your read.'),
+        beat('read', 'microphone', 'Hold USE to read the copy', 'Step up to the microphone and hold USE to read. Nobody needs a dock voice here.', 'amb_k_audition', { perform: 1 }),
+        beat('card', 'desk', 'Keep Corinne’s card', 'Take her number. She will page if the client picks your read.'),
       ] },
     { title: 'The good take', payout: 120,
-      outcome: 'Kian earned $120 for his first ad. Lena booked him for the rest of the spots.', beats: [
-        beat('session', 'meeting', 'Check in for the session', 'The agent has the copy and a paid booking.', 'amb_k_session', true),
-        beat('take', 'microphone', 'Record the spot', 'Read the copy into the microphone.', 'amb_k_take'),
+      outcome: 'Kian earned $120 for his first ad. Corinne booked him for the rest of the spots, and the read goes out on the radio.', beats: [
+        beat('session', 'meeting', 'Check in for the session', 'The agent has the copy and a paid booking.', 'amb_k_session', auto),
+        beat('take', 'microphone', 'Hold USE to record the spot', 'The take lamp is on. Hold USE to read the copy.', 'amb_k_take', { perform: 1 }),
         beat('brother', 'phone', 'Call Ash', 'Tell your brother about the good take.', 'amb_k_brother'),
         beat('paid', 'desk', 'Collect the fee and demo', 'Pick up the envelope and your demo cassette.', 'amb_k_paid'),
       ] },
     { title: 'Something to take home', payout: 0,
       outcome: 'Ash died. Kian tried the next read, then let the booking go.', beats: [
-        beat('call', 'phone', 'Return the family call', 'A family message is waiting by the studio telephone.', 'amb_k_call', true),
+        beat('call', 'phone', 'Return the family call', 'A family message is waiting by the studio telephone.', 'amb_k_call', auto),
         beat('news', 'phone', 'Call Mara', 'You can call Mara before going anywhere.', 'amb_k_news'),
-        beat('try_again', 'microphone', 'Try the next read', 'The next spot is still on the stand.', 'amb_k_try_again'),
-        beat('cancel', 'desk', 'Hand back the booking slip', 'Tell Lena what you need.', 'amb_k_cancel'),
+        beat('try_again', 'microphone', 'Hold USE to try the next read', 'The next spot is still on the stand.', 'amb_k_try_again', { perform: 1, falter: true }),
+        beat('cancel', 'desk', 'Hand back the booking slip', 'Tell Corinne what you need.', 'amb_k_cancel'),
         beat('home', 'home', 'Keep the demo', 'Bring the cassette home. Keep it by your things, or leave it for Mara to hold.', 'amb_k_home'),
       ] },
   ],
   M14: [
     { title: 'Just one room', payout: 0,
       outcome: 'Nia offered Mara a short opening set. Mara kept the rehearsal sheet.', beats: [
-        beat('meet', 'meeting', 'Talk to Nia', 'Nia is waiting beside Saint Electric.', 'amb_m_offer', true),
-        beat('rehearse', 'microphone', 'Try the opening line', 'Join Nia at the microphone in the side passage.', 'amb_m_rehearsal'),
-        beat('sheet', 'desk', 'Keep the rehearsal sheet', 'Take Nia’s marked sheet. Come back after some time in the city.'),
+        beat('meet', 'meeting', 'Talk to Nia', 'Nia is waiting beside Saint Electric.', 'amb_m_offer', auto),
+        beat('rehearse', 'microphone', 'Hold USE to sing the opening line', 'Join Nia at the microphone in the side passage. Hold USE to sing.', 'amb_m_rehearsal', { perform: 1, sung: true }),
+        beat('sheet', 'desk', 'Keep the rehearsal sheet', 'Take Nia’s marked sheet. She will page about the slot.'),
       ] },
     { title: 'A room listening', payout: 70,
       outcome: 'Mara finished her first set and earned $70. They asked her back for the rest of the run.', beats: [
-        beat('session', 'meeting', 'Meet Nia before the set', 'Nia has kept the opening slot.', 'amb_m_session', true),
-        beat('song', 'microphone', 'Sing the opening number', 'Take your place at the microphone.', 'amb_m_song'),
+        beat('session', 'meeting', 'Meet Nia before the set', 'Nia has kept the opening slot.', 'amb_m_session', auto),
+        beat('song', 'microphone', 'Hold USE to sing the opening number', 'Take your place at the microphone. Hold USE to sing.', 'amb_m_song', { perform: 2, sung: true }),
         beat('paid', 'desk', 'Collect your first envelope', 'Go back to Nia by the set list.', 'amb_m_paid'),
+        beat('name', 'desk', 'Write a name for the bill', 'Nia needs a name for the courtyard bill: both names, or first name only.', undefined, { choices: [
+          { id: 'both', label: 'Write both names · Mara Venn', cue: 'amb_m_name_both', dx: -.7 },
+          { id: 'first', label: 'First name only · Mara', cue: 'amb_m_name_first', dx: .7 },
+        ] }),
       ] },
     { title: 'The first word', payout: 0,
       outcome: 'Mara refused her father. She could not finish the song; the venue gave the run to its regular.', beats: [
-        beat('call', 'phone', 'Answer the message', 'Someone asked for Mara Venn at the club telephone.', 'amb_m_call', true),
-        beat('stage', 'microphone', 'Try to start the set', 'The microphone is where she left it.', 'amb_m_stage'),
+        beat('call', 'phone', 'Answer the message', 'Someone asked for Mara Venn at the club telephone.', 'amb_m_call', auto),
+        beat('stage', 'microphone', 'Hold USE to start the set', 'The microphone is where she left it.', 'amb_m_stage', { perform: 1, sung: true, falter: true }),
         beat('cancel', 'desk', 'Collect the marked set list', 'Nia has kept the sheet for you.', 'amb_m_cancel'),
         beat('home', 'home', 'Keep the set list', 'Bring the folded sheet home. Keep it by your things, or leave it for Kian to hold.', 'amb_m_home'),
       ] },
   ],
 };
+/** With only her first name on the bill, nobody finds her through it, and the short run simply ends. */
+const M14_LAST_NIGHT: Visit = { title: 'The last of the run', payout: 70,
+  outcome: 'Mara sang the last night of the run as Mara. The regular opener has the slot back.', beats: [
+    beat('last', 'meeting', 'Meet Nia before the set', 'Nia is by the stage entrance.', 'amb_m_last', auto),
+    beat('song', 'microphone', 'Hold USE to sing the set', 'The courtyard is listening. Hold USE to sing.', 'amb_m_song', { perform: 2, sung: true }),
+    beat('last_paid', 'desk', 'Collect the last envelope', 'Nia is by the set list.', 'amb_m_last_paid'),
+    beat('home', 'home', 'Keep the set list', 'Bring the sheet home. Keep it by your things, or leave it for Kian to hold.', 'amb_m_home'),
+  ] };
 
 const definition = (id: AmbitionId) => AMBITIONS.find(event => event.id === id)!;
-const visit = (id: AmbitionId, episode: number) => VISITS[id][Math.min(2, Math.max(0, episode))];
+const visit = (id: AmbitionId, episode: number, memory?: RareMemory): Visit =>
+  id === 'M14' && episode >= 2 && memory?.text.billName === 'first' ? M14_LAST_NIGHT : VISITS[id][Math.min(2, Math.max(0, episode))];
+const choiceAt = (id: AmbitionId, choice: Choice): Vec2 => ({ x: SITES[id].desk.x + choice.dx, z: SITES[id].desk.z });
 const cuePlayback = new WeakMap<RareRun, string>();
 const memoryPlayback = new WeakMap<RareRecord, { cue: string; hooks: RareDirectorHooks }>();
 const resumeValues = ['resumeStage', 'resumeElapsed', 'resumeStageTime', 'resumeProgress'];
@@ -103,11 +160,11 @@ function beatAt(id: AmbitionId, current: Beat, memory?: RareMemory): Vec2 {
 }
 const beatRadius = (current: Beat) => current.site === 'microphone' ? 1.1 : 2.6;
 function acceptsCue(id: AmbitionId, current: Beat, cue: string): boolean {
-  return cue === current.cue || current.key === 'home' && cue === entrustCue(id)
+  return cue === current.cue || current.key === 'home' && cue === entrustCue(id) || !!current.choices?.some(choice => choice.cue === cue)
     || id === 'M14' && current.key === 'meet' && cue === 'amb_m_offer_guarded';
 }
 function beatIndex(id: AmbitionId, episode: number, memory: RareMemory, fallback: number): number {
-  const beats = visit(id, episode).beats;
+  const beats = visit(id, episode, memory).beats;
   const named = beats.findIndex(current => current.key === memory.text.ambitionBeat);
   if (named >= 0) return named;
   const speaking = memory.text.pendingCue && beats.findIndex(current => acceptsCue(id, current, memory.text.pendingCue));
@@ -118,7 +175,7 @@ function beatIndex(id: AmbitionId, episode: number, memory: RareMemory, fallback
   return fallback;
 }
 function currentBeat(run: RareRun): Beat | undefined {
-  return isAmbition(run.id) ? visit(run.id, run.episode).beats[beatIndex(run.id, run.episode, run, run.stage)] : undefined;
+  return isAmbition(run.id) ? visit(run.id, run.episode, run).beats[beatIndex(run.id, run.episode, run, run.stage)] : undefined;
 }
 function alignBeat(run: RareRun): Beat | undefined {
   if (!isAmbition(run.id)) return;
@@ -126,13 +183,22 @@ function alignBeat(run: RareRun): Beat | undefined {
   const current = currentBeat(run);
   if (!current) return;
   run.text.ambitionBeat = current.key;
-  run.progress = run.stage / visit(run.id, run.episode).beats.length;
+  run.progress = run.stage / visit(run.id, run.episode, run).beats.length;
   if (run.text.pendingCue && !acceptsCue(run.id, current, run.text.pendingCue)) {
     delete run.text.pendingCue;
     delete run.flags.ambitionSceneFinished;
+    delete run.values.sceneSkip;
     cuePlayback.delete(run);
   }
+  if (run.text.performCue && run.text.performCue !== current.cue) clearPerformance(run);
   return current;
+}
+
+function clearPerformance(run: RareRun): void {
+  delete run.text.performCue; delete run.values.performChars; delete run.values.performStall;
+}
+function performedLines(current: Beat) {
+  return current.cue && current.perform ? AMBITION_DIALOGUE[current.cue]?.slice(0, current.perform) ?? [] : [];
 }
 
 function sceneReady(s: GameState): boolean {
@@ -148,6 +214,7 @@ function sceneCue(s: GameState, run: RareRun, current: Beat): string | undefined
   if (!isAmbition(run.id)) return;
   if (current.key === 'home' && keepsakeOwner(run.id, run) === otherLead(run.id)) return entrustCue(run.id);
   if (run.id === 'M14' && current.key === 'meet' && s.story.privacy === 'sold') return 'amb_m_offer_guarded';
+  if (current.choices) return current.choices.find(choice => choice.id === run.text.billName)?.cue;
   return current.cue;
 }
 
@@ -167,10 +234,99 @@ export function ambitionAnchor(s: GameState, id: AmbitionId): Vec2 {
   if (current) return beatAt(id, current, run!);
   if (record?.completed) return keepsakeAt(id, record);
   if (record?.flags.ambitionPaused) {
-    const saved = visit(id, record.episode).beats[beatIndex(id, record.episode, record, record.values.resumeStage ?? 0)];
+    const saved = visit(id, record.episode, record).beats[beatIndex(id, record.episode, record, record.values.resumeStage ?? 0)];
     if (saved) return beatAt(id, saved, record);
   }
-  return SITES[id][(record?.episode ?? 0) === 2 ? 'phone' : 'meeting'];
+  return beatAt(id, visit(id, record?.episode ?? 0, record).beats[0], record);
+}
+
+/** Kian's third visit carries a plain content note wherever it is offered. */
+export function ambitionContentNote(s: GameState, id: RareId): string | null {
+  const record = s.rare.records[id];
+  return id === 'K13' && record?.known && !record.completed && record.episode === 2
+    ? 'Content note: news of a suicide in Kian’s family. Nothing is shown.' : null;
+}
+
+/** The spoken callback reached by returning an Ambition page. */
+export function ambitionCallbackCue(s: GameState, id: AmbitionId, episode: number): string {
+  const kind = episode === 0 ? 'offer' : episode === 1 ? 'session'
+    : id === 'M14' && s.rare.records.M14?.text.billName === 'first' ? 'last' : 'next';
+  return `amb_${id === 'K13' ? 'k' : 'm'}_callback_${kind}`;
+}
+
+/** The first eligible moment only notes a later morning; the pager makes the introduction. */
+export function introduceAmbition(s: GameState, id: AmbitionId): void {
+  const record = rareRecord(s.rare, id);
+  if (!record.known && record.values.ambitionReadyAt === undefined) record.values.ambitionReadyAt = ambitionMorningAfter(s.time);
+}
+
+export type AmbitionPage = { letter: string } | { invite: AmbitionId; episode: number };
+/**
+ * The next personal page for the active lead, taken in an ordinary pager slot. Written pages
+ * come first: Kian's brother before the casting call, then his reaction to the advert; Kian's
+ * note about the bill before Mara's next booking; and after the loss, his mother and Roz.
+ */
+export function ambitionNextPage(s: GameState, sent: (key: string) => boolean): AmbitionPage | null {
+  const def = AMBITIONS.find(event => event.owner === activeProtagonist(s));
+  if (!def || !isAmbition(def.id) || s.rare.active) return null;
+  const id = def.id, record = s.rare.records[id];
+  if (!record || record.flags.ambitionPaused) return null;
+  const letter = (key: string) => sent(`amb:${key}`) ? null : { letter: key };
+  if (record.completed) return id === 'K13' && record.flags.bookingClosed && record.leftSite
+    ? letter('mum_service') ?? letter('roz_cover') : null;
+  if (!ambitionEligible(s, id)) return null;
+  const invite = sent(`rare:${id}:${record.episode}`) ? null : { invite: id, episode: record.episode };
+  if (!record.known) return ambitionMorning(s, record) ? (id === 'K13' ? letter('ash_seed') ?? invite : invite) : null;
+  if (record.episode === 2 && record.leftSite) {
+    const note = id === 'K13' ? letter('ash_heard') : letter(record.text.billName === 'first' ? 'kian_bill_first' : 'kian_bill_both');
+    if (note) return note;
+  }
+  return record.episode > 0 && ambitionDue(s, record) ? invite : null;
+}
+
+/** Kian's read is a station spot from the paid session until the morning after he lets the booking go. */
+export function ambitionRadioSpot(s: GameState): (typeof AMBITION_RADIO)[keyof typeof AMBITION_RADIO] | undefined {
+  const record = s.rare.records.K13;
+  if (!record?.flags.firstPaidJob) return;
+  const recastAt = record.values.ambitionRecastAt;
+  return record.flags.bookingClosed && (recastAt === undefined || s.time >= recastAt) ? AMBITION_RADIO.recast : AMBITION_RADIO.take;
+}
+/** One reaction the first time each lead hears Kian's read; after Ash, one quiet line and then nothing. */
+export function ambitionRadioHeard(s: GameState, spot: string): string | null {
+  const record = s.rare.records.K13;
+  if (!record || spot !== AMBITION_RADIO.take.id || s.rare.active) return null;
+  const once = (flag: string, cue: string) => { if (record.flags[flag]) return null; record.flags[flag] = true; s.rare.revision++; return cue; };
+  if (activeProtagonist(s) === 'kian') return record.flags.bookingClosed ? once('radioAfter', 'amb_k_radio_after') : once('radioFirst', 'amb_k_radio_first');
+  return record.flags.bookingClosed ? null : once('radioMara', 'amb_m_radio_kian');
+}
+/** Mara, alone in a car, switches the radio off before anyone has offered her a microphone. */
+export function ambitionHum(s: GameState): readonly { speaker: string; text: string }[] | null {
+  if (activeProtagonist(s) !== 'mara' || s.highWater?.beat !== 'done' || s.rare.active || s.rare.records.M14?.known) return null;
+  const record = rareRecord(s.rare, 'M14');
+  if (record.flags.hummed) return null;
+  record.flags.hummed = true; s.rare.revision++;
+  return AMBITION_DIALOGUE.amb_m_hum;
+}
+/** The Saint Electric bill, seen once per version when a lead passes the club after leaving it. */
+export function ambitionBillSeen(s: GameState): string | null {
+  const record = s.rare.records.M14;
+  if (!record?.text.billName || !record.leftSite || s.rare.active) return null;
+  const state = record.completed ? 'regular' : record.episode >= 2 ? record.text.billName === 'first' ? 'first' : 'both' : null;
+  if (!state || record.flags[`bill:${state}`] || rareDistance(rarePlayer(s), SITES.M14.meeting) > definition('M14').radius) return null;
+  record.flags[`bill:${state}`] = true;
+  return AMBITION_BILL[state];
+}
+/** The line being performed at the microphone, revealed as far as USE has carried it. */
+export function ambitionPerformance(s: GameState): { speaker: string; text: string } | null {
+  const run = s.rare.active, current = run && currentBeat(run);
+  if (!run || !current?.perform || run.text.pendingCue || run.text.performCue !== current.cue) return null;
+  let left = Math.floor(run.values.performChars ?? 0);
+  const lines = performedLines(current);
+  for (const line of lines) {
+    if (left <= line.text.length) return { speaker: line.speaker, text: line.text.slice(0, left) };
+    left -= line.text.length;
+  }
+  return lines.length ? { ...lines[lines.length - 1] } : null;
 }
 
 function describe(run: RareRun): void {
@@ -183,9 +339,35 @@ function queueScene(s: GameState, run: RareRun, cue: string, h: RareHooks): void
   if (!isAmbition(run.id) || !current || !acceptsCue(run.id, current, cue) || !AMBITION_DIALOGUE[cue]?.length) return;
   run.text.pendingCue = cue;
   delete run.flags.ambitionSceneFinished;
+  // Lines already performed at the microphone are not captioned a second time.
+  const skip = Math.max(0, Math.floor(run.values.sceneSkip ?? 0));
+  if (skip >= AMBITION_DIALOGUE[cue].length) {
+    run.flags.ambitionSceneFinished = true;
+    h.capture();
+    return;
+  }
   cuePlayback.set(run, cue);
-  h.emit('dialogue', 'ambition_scene', { ref: cue, x: s.player.x, z: s.player.z });
+  h.emit('dialogue', 'ambition_scene', { ref: cue, value: skip, x: s.player.x, z: s.player.z });
   h.capture();
+}
+
+/** Holding USE carries the line; letting go pauses it. A faltering line stops however long it is held. */
+function perform(s: GameState, run: RareRun, current: Beat, input: GameInput, w: WorldDefinition, dt: number, h: RareHooks): void {
+  if (!isAmbition(run.id) || !current.cue) return;
+  const at = beatAt(run.id, current, run);
+  const holding = !!(input.interactDown ?? input.interact) && rareDistance(s.player, at) <= beatRadius(current) + .5
+    && clearFootSegment(s.player, at, w, .12);
+  const total = performedLines(current).reduce((sum, line) => sum + line.text.length, 0);
+  const chars = run.values.performChars ?? 0;
+  if (chars < total) {
+    if (holding) run.values.performChars = Math.min(total, chars + dt * (current.sung ? PACE.singRate : PACE.readRate));
+    return;
+  }
+  const stall = run.values.performStall = (run.values.performStall ?? 0) + dt;
+  if (current.falter ? stall < (holding ? PACE.falterHold : PACE.falterRelease) : stall < PACE.lineSettle) return;
+  clearPerformance(run);
+  run.values.sceneSkip = current.perform ?? 0;
+  queueScene(s, run, current.cue, h);
 }
 
 /** The caption queue acknowledges the exact active run. Progress commits in the next simulation step. */
@@ -209,14 +391,21 @@ export function interruptAmbitionScene(s: GameState, cue: string): void {
 function advance(s: GameState, run: RareRun, h: RareHooks): void {
   if (!isAmbition(run.id) || s.rare.active !== run || run.owner !== activeProtagonist(s)
     || !sceneReady(s) || h.canCapture?.() === false) return;
-  const plan = visit(run.id, run.episode), current = alignBeat(run);
+  const plan = visit(run.id, run.episode, run), current = alignBeat(run);
   if (!current) return;
   if (run.text.pendingCue) run.flags[`heard:${run.text.pendingCue}`] = true;
   if (run.episode === 1 && current.key === 'paid') {
     run.flags.firstPaidJob = true;
-    run.text.keepsake = run.id === 'K13' ? 'Demo cassette · the good take' : 'Set list · Mara Venn, in her own handwriting';
+    if (run.id === 'K13') run.text.keepsake = 'Demo cassette · the good take';
   }
-  if (run.episode === 2 && current.key === 'cancel') run.flags.bookingClosed = true;
+  if (run.episode === 1 && current.key === 'name') run.text.keepsake = run.text.billName === 'first'
+    ? 'Set list · “Mara”, first name only, in her own handwriting' : 'Set list · Mara Venn, underlined twice';
+  if (run.episode === 2 && current.key === 'cancel') {
+    run.flags.bookingClosed = true;
+    // The rest of the spots are recast; his first read airs until the next city morning.
+    if (run.id === 'K13') run.values.ambitionRecastAt = ambitionMorningAfter(s.time);
+  }
+  if (run.episode === 2 && current.key === 'last_paid') run.flags.runFinished = true;
   if (current.site === 'home') {
     run.flags.keepsakeHome = true;
     run.text.keepsakeWith = keepsakeOwner(run.id, run);
@@ -224,6 +413,8 @@ function advance(s: GameState, run: RareRun, h: RareHooks): void {
   delete run.text.pendingCue;
   delete run.text.ambitionBeat;
   delete run.flags.ambitionSceneFinished;
+  delete run.values.sceneSkip;
+  clearPerformance(run);
   cuePlayback.delete(run);
   run.stage++; run.stageTime = 0;
   run.progress = Math.min(1, run.stage / plan.beats.length);
@@ -232,7 +423,8 @@ function advance(s: GameState, run: RareRun, h: RareHooks): void {
     const entrusted = current.site === 'home' && keepsakeOwner(run.id, run) === otherLead(run.id);
     const ending = current.site === 'home' ? entrusted
       ? ` ${leadName(otherLead(run.id))} is keeping ${run.id === 'K13' ? 'the demo' : 'the set list'} for ${run.id === 'K13' ? 'him' : 'her'}.`
-      : ` ${run.id === 'K13' ? 'The demo' : 'Her set list'} is on the landing table.` : '';
+      : ` ${run.id === 'K13' ? 'The demo' : 'Her set list'} is on the landing table.`
+      : current.key === 'name' ? run.text.billName === 'first' ? ' The bill will say Mara.' : ' The bill will say Mara Venn.' : '';
     run.text.lastOutcome = plan.outcome + ending;
     h.finish(run.text.lastOutcome, plan.payout, run.episode < 2);
   } else {
@@ -248,7 +440,7 @@ export function startAmbition(s: GameState, run: RareRun, w: WorldDefinition, h:
     return;
   }
   if (run.flags.ambitionPaused) {
-    const plan = visit(run.id, run.episode);
+    const plan = visit(run.id, run.episode, run);
     run.stage = Math.min(plan.beats.length - 1, Math.max(0, Math.floor(run.values.resumeStage ?? 0)));
     run.elapsed = Math.max(0, run.values.resumeElapsed ?? 0);
     run.stageTime = Math.min(run.elapsed, Math.max(0, run.values.resumeStageTime ?? 0));
@@ -290,7 +482,7 @@ export function suspendAmbition(s: GameState, run: RareRun): boolean {
   return true;
 }
 
-export function stepAmbition(s: GameState, run: RareRun, w: WorldDefinition, _dt: number, h: RareHooks): void {
+export function stepAmbition(s: GameState, run: RareRun, input: GameInput, w: WorldDefinition, dt: number, h: RareHooks): void {
   if (!isAmbition(run.id) || run.owner !== activeProtagonist(s)) return;
   const current = alignBeat(run);
   if (!current) return;
@@ -303,6 +495,7 @@ export function stepAmbition(s: GameState, run: RareRun, w: WorldDefinition, _dt
     else if (cuePlayback.get(run) !== run.text.pendingCue && sceneNear(s, run, current, w)) queueScene(s, run, run.text.pendingCue, h);
     return;
   }
+  if (current.perform && run.text.performCue === current.cue) { perform(s, run, current, input, w, dt, h); return; }
   const cue = sceneCue(s, run, current);
   if (current.automatic && cue && sceneNear(s, run, current, w)) queueScene(s, run, cue, h);
 }
@@ -310,19 +503,29 @@ export function stepAmbition(s: GameState, run: RareRun, w: WorldDefinition, _dt
 export function useAmbition(s: GameState, run: RareRun, target: string, w: WorldDefinition, h: RareHooks): boolean {
   if (!isAmbition(run.id) || s.rare.active !== run || run.owner !== activeProtagonist(s) || run.text.pendingCue || !sceneReady(s)) return false;
   const current = alignBeat(run);
-  if (!current || target !== current.key && !(current.key === 'home' && target === 'entrust')) return false;
+  const choice = current?.choices?.find(item => item.id === target);
+  if (!current || !choice && target !== current.key && !(current.key === 'home' && target === 'entrust')) return false;
   const entrusted = current.key === 'home' && target === 'entrust';
   const owner = entrusted ? otherLead(run.id) : definition(run.id).owner;
-  const at = current.site === 'home' ? keepsakeAt(run.id, run, owner) : beatAt(run.id, current, run);
+  const at = choice ? choiceAt(run.id, choice) : current.site === 'home' ? keepsakeAt(run.id, run, owner) : beatAt(run.id, current, run);
   if (rareDistance(s.player, at) > beatRadius(current) || !clearFootSegment(s.player, at, w, .12)) return false;
   if (h.canCapture?.() === false) {
     h.emit('mission', 'rare_notice', { ref: run.id, text: 'This can wait. Finish the current trouble first.' });
     return true;
   }
   if (current.key === 'home') run.text.keepsakeWith = owner;
+  if (choice) run.text.billName = choice.id;
   if (current.site === 'microphone') {
     const mic = SITES[run.id].microphone;
     s.player.heading = Math.atan2(mic.x - s.player.x, s.player.z - mic.z);
+  }
+  // Pressing USE steps up to the microphone; holding it carries the line.
+  if (current.perform && current.cue) {
+    if (run.text.performCue !== current.cue) {
+      run.text.performCue = current.cue; run.values.performChars = 0; delete run.values.performStall;
+      h.capture();
+    }
+    return true;
   }
   const cue = sceneCue(s, run, current);
   if (cue) queueScene(s, run, cue, h);
@@ -332,20 +535,21 @@ export function useAmbition(s: GameState, run: RareRun, target: string, w: World
 
 export function ambitionView(s: GameState, id: AmbitionId, run: RareRun | null, record?: RareRecord): RareView {
   const def = definition(id), sites = SITES[id], memory = run ?? record;
-  const plan = visit(id, run?.episode ?? record?.episode ?? 0);
+  const plan = visit(id, run?.episode ?? record?.episode ?? 0, memory);
   const paused = !run && !!record?.flags.ambitionPaused;
   const stage = run ? beatIndex(id, run.episode, run, run.stage)
     : paused ? beatIndex(id, record!.episode, record!, record!.values.resumeStage ?? 0) : 0;
   const current = run || paused ? plan.beats[stage] : undefined;
   const settled = !!record?.completed;
-  const waiting = !run && !!record && record.episode > 0 && !record.flags.ambitionPaused
-    && (!record.leftSite || s.rare.eligibleTime < record.nextAt);
+  const waiting = !run && !!record && record.episode > 0 && !record.completed && !ambitionDue(s, record);
   const ready = !settled && !waiting && ambitionEligible(s, id);
   // A paid room does not disappear while the player is still beside the envelope.
   const lingering = !run && !!record && !settled && record.episode > 0 && !record.leftSite && !paused;
   const showSetup = !settled && !!(run || ready || lingering)
     && (current?.site !== 'home' || !memory?.flags.ambitionLeftStudio);
   const shownEpisode = lingering ? record!.episode - 1 : run?.episode ?? record?.episode ?? 0;
+  const shownPlan = visit(id, shownEpisode, memory);
+  const performing = !!run && !!current?.perform && run.text.performCue === current.cue;
   const props: RarePropView[] = [];
   const prop = (key: string, kind: string, label: string, site: Site, remembered = false) => props.push({
     id: `ambition-${key}`, kind, label, ...sites[site], color: def.accent,
@@ -355,10 +559,12 @@ export function ambitionView(s: GameState, id: AmbitionId, run: RareRun | null, 
     props.push({ id: 'ambition-stage', kind: id === 'K13' ? 'ambition-booth' : 'ambition-riser',
       label: id === 'K13' ? 'Portable recording booth' : 'Courtyard set', ...sites.microphone,
       color: def.accent, status: 'idle', heading: 0,
-      variant: run && current?.site === 'microphone' && run.text.pendingCue ? 'recording' : undefined });
+      variant: run && current?.site === 'microphone' && (run.text.pendingCue || performing) ? 'recording' : undefined });
     prop('mic', 'ambition-mic', id === 'K13' ? 'Recording microphone' : 'Nia’s microphone', 'microphone');
-    prop('desk', id === 'K13' ? 'ambition-tape' : 'ambition-setlist', id === 'K13' ? 'Demo and booking copy' : 'Marked set list', 'desk');
-    if (shownEpisode === 2 || id === 'K13' && shownEpisode === 1) prop('phone', 'phone', 'Telephone', 'phone');
+    if (run && current?.choices && !run.text.pendingCue) for (const choice of current.choices) props.push({
+      id: `ambition-name-${choice.id}`, kind: 'ambition-setlist', label: choice.label, ...choiceAt(id, choice), color: def.accent, status: 'choice' });
+    else prop('desk', id === 'K13' ? 'ambition-tape' : 'ambition-setlist', id === 'K13' ? 'Demo and booking copy' : 'Marked set list', 'desk');
+    if (shownPlan.beats.some(item => item.site === 'phone')) prop('phone', 'phone', 'Telephone', 'phone');
     if (id === 'M14') props.push({ id: 'ambition-monitor', kind: 'ambition-monitor', label: 'Stage monitor',
       x: 48.2, z: -13.5, color: def.accent, status: 'idle', heading: -.5 });
   }
@@ -373,14 +579,17 @@ export function ambitionView(s: GameState, id: AmbitionId, run: RareRun | null, 
     ...keepsakeAt(id, memory), color: def.accent, status: memory?.flags.keepsakeHome ? 'spent' : 'idle',
   });
   const replayWaiting = run?.text.pendingCue && cuePlayback.get(run) !== run.text.pendingCue;
+  const note = ambitionContentNote(s, id), noted = (text: string) => note ? `${note} ${text}` : text;
+  const contact = def.contact.split(' · ')[0];
   const phase = run ? run.text.pendingCue ? replayWaiting
-    ? `Return on foot · ${run.text.where ?? def.location}. The exchange is waiting.` : 'Listen. There is no hurry.' : current?.detail ?? plan.title
-    : settled ? record!.outcome : paused ? `${current?.detail ?? 'The visit is waiting.'} · ${record!.text.where ?? def.location}`
-    : waiting ? 'Take some time out in the city. The next visit will wait.'
-    : `${plan.title} · ${def.location}`;
+    ? `Return on foot · ${run.text.where ?? def.location}. The exchange is waiting.` : 'Listen. There is no hurry.'
+    : performing ? (run.values.performChars ?? 0) > 0 ? 'Keep holding USE. Let go to pause.' : 'Hold USE.' : current?.detail ?? plan.title
+    : settled ? record!.outcome : paused ? noted(`${current?.detail ?? 'The visit is waiting.'} · ${record!.text.where ?? def.location}`)
+    : waiting ? `The next booking is another day. ${contact} will page when it is ready.`
+    : noted(`${plan.title} · ${def.location}`);
   const showContact = showSetup;
   const contactAt = CONTACTS[id];
-  const audience: NonNullable<RareView['actors']> = id === 'M14' && showSetup && shownEpisode === 1 ? [
+  const audience: NonNullable<RareView['actors']> = id === 'M14' && showSetup && (shownEpisode === 1 || shownPlan === M14_LAST_NIGHT) ? [
     { id: 'rare-m14-listener-a', name: 'Off-shift bartender', x: 47.5, z: -22, color: 0x6d7790, wardrobe: 'coat', heading: Math.PI, pose: 'sitting' },
     { id: 'rare-m14-listener-b', name: 'Local regular', x: 44.5, z: -22.5, color: 0x967583, wardrobe: 'bomber', heading: Math.PI, pose: 'sitting' },
   ] : [];
@@ -400,7 +609,8 @@ export function ambitionView(s: GameState, id: AmbitionId, run: RareRun | null, 
         { id: 'home', label: current.action, ...keepsakeAt(id, run, def.owner), radius: 2.6 },
         { id: 'entrust', label: `Leave ${id === 'K13' ? 'the demo' : 'the set list'} for ${leadName(otherLead(id))}`,
           ...keepsakeAt(id, run, otherLead(id)), radius: 2.6 },
-      ] : [{ id: current.key, label: current.action, ...beatAt(id, current, run), radius: beatRadius(current) }] : [],
+      ] : current.choices ? current.choices.map(choice => ({ id: choice.id, label: choice.label, ...choiceAt(id, choice), radius: 1.2 }))
+      : [{ id: current.key, label: current.action, ...beatAt(id, current, run), radius: beatRadius(current) }] : [],
     ...(run && s.wanted.phase !== 'clear' ? { pressure: 'Get clear of the trouble. This can wait.' } : {}),
   };
 }
@@ -412,7 +622,7 @@ export function ambitionAftercarePrompt(s: GameState): AmbitionId | null {
   if (!def || !isAmbition(def.id)) return null;
   const record = s.rare.records[def.id];
   return record?.completed && record.flags.keepsakeHome && !record.flags.memoryHeard && !memoryPlayback.has(record) && record.leftSite
-    && s.rare.eligibleTime >= record.nextAt && rareDistance(s.player, keepsakeAt(def.id, record)) <= 2.6 ? def.id : null;
+    && ambitionMorning(s, record) && rareDistance(s.player, keepsakeAt(def.id, record)) <= 2.6 ? def.id : null;
 }
 
 export function visitAmbitionAftercare(s: GameState, id: AmbitionId, h: RareDirectorHooks): boolean {

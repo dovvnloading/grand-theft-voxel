@@ -4,13 +4,14 @@ import { dispatchOffice } from '../dispatch-office';
 import { fridayDue, fridayRequired } from '../friday-list';
 import {
   acquaintanceCall, acquaintanceMeeting, acquaintancePage, AMBIENT_PAGES, dispatchCall, dispatchPage, favorCall, favorMeeting,
-  favorPage, fixerCall, fixerDeadLine, fixerPage, PAGER_NOTES, PAGER_PLACES, PAGER_TUNING as T, pagerPhone, personalCall,
+  favorPage, fixerCall, fixerDeadLine, fixerPage, PAGER_NOTES, PAGER_PLACES, PAGER_ROSTER, PAGER_TUNING as T, pagerPhone, pagerWrap, personalCall,
   personalPage, pick, rareCall, rarePage, regularCall, regularPage, workshopCall, workshopPage, type PagerPage, type RegularBusiness,
 } from '../pager-content';
 import { RARE_EVENTS, rareDefinition } from '../rare-events';
-import { AMBITIONS, AMBITION_DIALOGUE, isAmbition } from '../ambitions';
+import { AMBITION_DIALOGUE, AMBITION_LETTERS, isAmbition } from '../ambitions';
 import { activeProtagonist } from '../protagonists';
-import { rarePlayer, type RareId } from '../rare-types';
+import { rarePlayer, rareRecord, type RareId } from '../rare-types';
+import { ambitionCallbackCue, ambitionNextPage } from './ambitions';
 import { rampageDefinition, rampageLocation } from '../rampage-content';
 import { vehicleDefinition } from '../vehicle-catalog';
 import { WORKSHOP_LOCATION, WORKSHOP_PARTS, type VehicleBuild } from '../workshop';
@@ -396,22 +397,30 @@ const personal: PagerSourceSpec = {
 
 // ——— Rare-event acquaintances: promised follow-ups ————————————————————————————
 
-/** A personal opportunity is a filed message, not a toast the player can miss or a random page. */
+/**
+ * A personal opportunity is a filed message in an ordinary pager slot, never a street toast.
+ * The first invitation is the introduction: the notebook and map entry appear with it.
+ */
 export function ambitionPageDraft(s: GameState): PagerDraft | null {
   const lead = activeProtagonist(s);
-  const event = AMBITIONS.find(item => item.owner === lead);
-  if (!event || !rareEligible(s, event.id) || s.rare.active) return null;
-  const record = s.rare.records[event.id];
-  if (!record?.known || record.completed || record.flags.ambitionPaused) return null;
-  if (record.episode > 0 && (!record.leftSite || s.rare.eligibleTime < record.nextAt)) return null;
-  const key = `rare:${event.id}:${record.episode}`;
-  if (s.pager.cooldowns[key] !== undefined || s.pager.messages.some(message => message.key === key)) return null;
+  const sent = (key: string) => s.pager.cooldowns[key] !== undefined || s.pager.messages.some(message => message.key === key);
+  const next = ambitionNextPage(s, sent);
+  if (!next) return null;
+  if ('letter' in next) {
+    const letter = AMBITION_LETTERS[next.letter], key = `amb:${next.letter}`;
+    const roster = letter.sender === 'KIAN' ? PAGER_ROSTER.kian : letter.sender === 'MARA' ? PAGER_ROSTER.mara : undefined;
+    return { source: 'story', key, lead, contact: `amb:${letter.sender.toLowerCase()}`, callback: false, expires: null,
+      page: { sender: letter.sender, phone: roster?.phone ?? pagerPhone(`amb:${letter.sender}`), priority: 'PERSONAL', lines: pagerWrap(letter.text) },
+      data: { story: 'ambition', letter: next.letter }, cooldowns: { [key]: 1e9 } };
+  }
+  const event = rareDefinition(next.invite)!, record = rareRecord(s.rare, event.id), key = `rare:${event.id}:${next.episode}`;
+  if (!record.known) { record.known = true; s.rare.revision++; }
   const page = rarePage(event.contact, event.location, 0);
-  page.lines = [record.episode === 0 ? event.id === 'K13' ? 'TRY A LOCAL RADIO SPOT' : 'ONE SONG. JUST A TRY.'
-    : record.episode === 1 ? 'YOUR FIRST PAID BOOKING' : 'NEXT BOOKING READY',
+  page.lines = [next.episode === 0 ? event.id === 'K13' ? 'TRY A LOCAL RADIO SPOT' : 'ONE SONG. JUST A TRY.'
+    : next.episode === 1 ? 'YOUR FIRST PAID BOOKING' : event.id === 'M14' && record.text.billName === 'first' ? 'LAST NIGHT OF THE RUN' : 'NEXT BOOKING READY',
     'COME BY WHEN FREE', page.lines[2]];
   return { source: 'rare', key, lead, contact: `rare:${event.id}`, page, callback: true, expires: null,
-    data: { event: event.id, episode: record.episode }, cooldowns: { [key]: 1e9 } };
+    data: { event: event.id, episode: next.episode }, cooldowns: { [key]: 1e9 } };
 }
 
 const rare: PagerSourceSpec = {
@@ -447,7 +456,7 @@ const rare: PagerSourceSpec = {
     let phase = '';
     try { phase = rareView(s, id).phase; } catch { phase = event.directions; }
     const episode = num(m.data, 'episode');
-    const ambitionCue = isAmbition(id) ? `amb_${id === 'K13' ? 'k' : 'm'}_callback_${episode === 0 ? 'offer' : episode === 1 ? 'session' : 'next'}` : null;
+    const ambitionCue = isAmbition(id) ? ambitionCallbackCue(s, id, episode) : null;
     const lines = ambitionCue ? AMBITION_DIALOGUE[ambitionCue]?.map(line => ({ ...line })) : undefined;
     const directionsData: PagerData = {};
     if (isAmbition(id)) directionsData.event = id;
@@ -493,6 +502,8 @@ const story: PagerSourceSpec = {
   drafts() { return []; },
   settle(s, m) {
     const kind = str(m.data, 'story');
+    // Written Ambition pages are personal mail: once read, they are filed.
+    if (kind === 'ambition') return m.status === 'unread' ? null : { status: 'resolved', note: 'FILED' };
     const answered = kind === 'hx_paged' ? s.heist.stage !== 'paged'
       : kind === 'hx_drop' ? s.heist.stage !== str(m.data, 'stage')
         : kind === 'm05' ? s.campaign.courtesy !== 'paged'

@@ -213,7 +213,7 @@ Let the file cool through quiet free roam. Trace an unmarked Marlow, follow its 
 | Strand | What it is |
 | :--- | :--- |
 | **Night Work** | Ten street stories across all six districts, picked up while driving between assignments. [All ten](docs/35-night-work.md) |
-| **Ambitions** | After M16, personal pager invitations lead Kian to voice work and Mara to a first paid song. Follow each lead’s Ambitions notebook and map entry through three short visits. The work ends, but their keepsakes and choices remain. Short VO scripts currently play as captions. [Story and recording notes · spoilers](docs/54-ambitions.md) |
+| **Ambitions** | After M16, personal pages lead Kian to voice work and Mara to a first paid song, a city day apart. Hold USE to read and sing; Kian’s advert airs on the car radio and Mara chooses the name on the Saint Electric bill. The work ends, but their keepsakes and choices remain. Short VO scripts currently play as captions. [Story and recording notes · spoilers](docs/54-ambitions.md) |
 | **Rare encounters** | 25 stories that belong to one lead: 13 for Mara in Vesper Bay and 12 for Kian in Bellwether County. Some end in minutes; others come back on later visits. [Encounters](docs/rare-encounters.md) |
 | **Long events** | 15 voiced three-chapter stories: two starting in each of Vesper Bay's six districts for Mara, and three in Bellwether County for Kian. You return over several visits, and your choices change the street. [The fifteen stories](docs/long-events/README.md) |
 | **Deadweight** | Eight industrial story assignments and two repeatable jobs for Mara, at Brine Ship Repair, Vesper Freight Exchange, Quinn Scrapworks and Union Garage, with a playable gantry crane. [Mission guide](docs/50-industrial-deadweight.md) |
