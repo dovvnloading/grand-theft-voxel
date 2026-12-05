@@ -125,6 +125,8 @@ export interface PlayerState extends Vec2 {
 }
 export type WantedPhase = 'clear' | 'alert' | 'pursuit' | 'search' | 'cooldown';
 export interface WantedState {
+  /** Transient evidence for systemic pursuits. Authored chases retain their own rules. */
+  identity?: import('../police-identification').PoliceIdentificationState;
   sightedAt?: number; travelHeading?: number;
   dispatchIn?: number; civilianReport?: boolean;
   /** Dispatch/search clocks are transient and belong to this pursuit only. */

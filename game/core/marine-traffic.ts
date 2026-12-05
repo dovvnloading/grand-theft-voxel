@@ -5,6 +5,7 @@ import { clearMarineSegment, findMarineRoute, marineHullFits, marineWaterAt, nea
 import { ensureWatercraft, isWatercraft, marineCanSee, type WatercraftHooks } from './watercraft';
 import { responseProfile } from './police-response';
 import { policeAgencyMayRespond, policeUnitProfile } from '../police-fleet';
+import { policeIdentifies } from './police-identification';
 import type { GameInput, GameState, Vec2, VehicleState, ViewBounds, WorldDefinition } from './types';
 
 // Retained hulls leave room for civilian activity, temporary transport and police responses.
@@ -209,11 +210,12 @@ function policeTarget(state: GameState, car: VehicleState, memory: SailingMemory
     if (routinePatrol(car)) return cruiseTarget(state, car, memory);
     marine.retiring = true; memory.mode = 'retire';
     const exits = [{ x: MARINE_BOUNDS.minX + 18, z: 651 }, { x: MARINE_BOUNDS.maxX - 18, z: 651 }, { x: 80, z: 676 }];
-    exits.sort((a, b) => distance(b, target) - distance(a, target));
+    exits.sort((a, b) => distance(b, wanted.lastKnown) - distance(a, wanted.lastKnown));
     return { point: exits[0], speed: 16 };
   }
   marine.moored = false; memory.mode = 'pursuit'; car.siren = true;
-  const seen = marineCanSee(state, car, world), playerCar = state.vehicles.find(candidate => candidate.id === state.player.vehicleId);
+  const seen = policeIdentifies(state, car.id) && marineCanSee(state, car, world);
+  const playerCar = state.vehicles.find(candidate => candidate.id === state.player.vehicleId);
   const known = seen ? target : wanted.lastKnown;
   const gap = distance(car, known), lead = seen && playerCar ? clamp(gap / 42, .2, 1.5) : 0;
   let point: Vec2 = { x: known.x + (playerCar?.vx ?? 0) * lead, z: known.z + (playerCar?.vz ?? 0) * lead };
@@ -277,7 +279,8 @@ export function marineInput(state: GameState, car: VehicleState, dt: number, wor
     if (forward > -2 && (Math.abs(lateral) < safeWidth && forward < 10 + car.speed * 1.25 || crossing && meeting > .1)) {
       const separation = gap - (spec.length + otherSpec.length) * .35;
       desired = Math.min(desired, Math.max(0, separation * .52));
-      if (forward > 2 && gap < 24 && !(car.driver === 'police' && other.id === state.player.vehicleId)) controls.steer = clamp(controls.steer + .5, -1, 1);
+      if (forward > 2 && gap < 24 && !(car.driver === 'police' && other.id === state.player.vehicleId && policeIdentifies(state, car.id)))
+        controls.steer = clamp(controls.steer + .5, -1, 1);
     }
   }
   const prediction = { x: car.x + fx * Math.max(3, car.speed * .8), z: car.z + fz * Math.max(3, car.speed * .8),
@@ -451,7 +454,7 @@ export function stepMarineEnforcement(state: GameState, dt: number, world: World
     return;
   }
   const target = playerCar ?? state.player;
-  const officers = state.vehicles.filter(car => car.driver === 'police' && marineCanSee(state, car, world));
+  const officers = state.vehicles.filter(car => car.driver === 'police' && policeIdentifies(state, car.id) && marineCanSee(state, car, world));
   officers.sort((a, b) => distance(a, target) - distance(b, target));
   const closest = officers[0], stopped = playerCar ? playerCar.speed < 1.5 : !state.player.moving;
   const observed = new Set(officers);

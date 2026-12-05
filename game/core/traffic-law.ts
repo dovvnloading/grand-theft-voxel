@@ -2,11 +2,13 @@ import { policeUnitProfile } from '../police-fleet';
 import { nearbyTrafficApproaches, TRAFFIC_STOP_DWELL, TRAFFIC_STOP_SPEED, trafficRoadPosition, trafficSignal, trafficSpeedLimit,
   type TrafficApproach } from '../traffic-controls';
 import { vehicleSpec } from '../vehicle-catalog';
+import type { SuspectObservation } from '../police-identification';
 import { createActor, type ActorEmit } from './actors';
 import { cityCanStart } from './city-life';
 import { clearFootSegment } from './foot-navigation';
 import { crewExitPositions, ensurePoliceCrew, holdCrewVehicle, nextCrewMember } from './police-crew';
 import { officerCanSee, patrolCanSee } from './police-pursuit';
+import { snapshotSuspect } from './police-identification';
 import { streetLineOfSight } from './street-senses';
 import { crossesVehicle, distanceToVehicle, pointVehicleContact, vehicleExitPositions } from './vehicle-footprint';
 import type { GameInput, GameState, NpcState, Vec2, VehicleState, WorldDefinition } from './types';
@@ -22,6 +24,8 @@ export interface TrafficStop {
   violations: TrafficCitation[]; fine: number;
   startedAt: number; deadline: number; stoppedFor: number; contactFor: number; lostFor: number;
   position: Vec2; lastSeen: Vec2; lastSeenAt: number;
+  /** Frozen reports survive a hidden vehicle change and the criminal handoff. */
+  originalSuspect?: SuspectObservation; suspect?: SuspectObservation;
   reason?: 'unpaid' | 'refused'; warning?: boolean;
   /** Live directions explain a blocked doorway or an unsafe stopping place. */
   instruction: string;
@@ -37,8 +41,12 @@ export interface TrafficLawState {
 }
 export interface TrafficLawHooks {
   emit: ActorEmit;
-  escalate(tier: number, reportedAt: Vec2, visible: boolean): void;
+  escalate(tier: number, reportedAt: Vec2, visible: boolean, evidence?: TrafficStopEvidence): void;
   arrest(officer: NpcState): boolean;
+}
+export interface TrafficStopEvidence {
+  original: SuspectObservation;
+  latest: SuspectObservation;
 }
 
 const distance = (a: Vec2, b: Vec2) => Math.hypot(a.x - b.x, a.z - b.z);
@@ -114,9 +122,11 @@ function recordViolation(s: GameState, car: VehicleState, kind: TrafficViolation
   if (stop) { stop.violations.push(citation); stop.fine += fine; return; }
   const assigned = s.peds.find(actor => actor.pursuit?.carId === patrol.id && actor.health > 0 &&
     !['downed', 'retreat', 'safe', 'riding'].includes(actor.mode));
+  const suspect = snapshotSuspect(s);
   law.stop = { phase: 'pull-over', vehicleId: car.id, patrolId: patrol.id, officerId: assigned?.id,
     violations: [citation], fine, startedAt: s.time, deadline: s.time + PULL_OVER_GRACE,
     stoppedFor: 0, contactFor: 0, lostFor: 0, position: point(car), lastSeen: point(car), lastSeenAt: s.time,
+    originalSuspect: suspect, suspect,
     instruction: 'Signal from patrol: pull to the right, clear the junction, and stop. Stay near your vehicle.' };
   patrol.siren = true; patrol.aiTimer = 0; patrol.stuckTimer = patrol.reverseTimer = 0;
   hooks.emit('pursuit', 'traffic_stop', { ref: patrol.id, value: fine,
@@ -208,8 +218,10 @@ function clearStop(s: GameState, outcome: NonNullable<TrafficLawState['receipt']
 function escalateStop(s: GameState, reason: string, hooks: TrafficLawHooks, visible: boolean): void {
   const stop = trafficLawState(s).stop; if (!stop) return;
   const known = point(stop.lastSeen);
+  const evidence = stop.originalSuspect ? { original: stop.originalSuspect,
+    latest: stop.suspect ?? stop.originalSuspect } : undefined;
   clearStop(s, 'escalated');
-  hooks.escalate(2, known, visible);
+  hooks.escalate(2, known, visible, evidence);
   hooks.emit('pursuit', 'traffic_escalated', { text: `${reason} Failure to yield is now a criminal pursuit.`, value: 2 });
 }
 
@@ -336,8 +348,17 @@ export function stepTrafficLaw(s: GameState, input: GameInput, dt: number, w: Wo
     clearStop(s, 'cancelled'); hooks.emit('pursuit', 'traffic_lost', { text: 'The traffic unit is no longer available. The stop has ended.' }); return;
   }
   const at = position(s);
-  const visible = patrolCanSee(s, patrol, at, w) || !!officer && officerCanSee(s, officer, at, w);
-  if (visible) { stop.lastSeen = point(at); stop.lastSeenAt = s.time; stop.lostFor = 0; }
+  // Raw sight of an unrelated car cannot retroactively reveal an unseen swap.
+  // Watched transfers explicitly update stop.suspect at the entry/exit boundary.
+  const knownSubject = !ride || ride.id === stop.vehicleId || stop.suspect?.subject.kind === 'vehicle' &&
+    stop.suspect.subject.vehicleId === ride.id;
+  const visible = knownSubject && (patrolCanSee(s, patrol, at, w) || !!officer && officerCanSee(s, officer, at, w));
+  if (visible) {
+    stop.lastSeen = point(at); stop.lastSeenAt = s.time; stop.lostFor = 0;
+    // Old fixtures without evidence preserve their original behavior; a later
+    // handoff must never invent an original report from the live hidden car.
+    if (stop.originalSuspect) stop.suspect = snapshotSuspect(s);
+  }
   else stop.lostFor += dt;
   patrol.siren = true;
   const stopped = ride ? ride.speed < .65 : !s.player.moving && !input.attack;

@@ -8,6 +8,7 @@ import { applyPlayerDamage, hasCombatStatus, rayActor, traceShot } from './comba
 import { hearOpponent, partnerPosition, searchWaypoint, seeOpponent } from './enemy-attention';
 import { clearFootSegment } from './foot-navigation';
 import { streetLineOfSight } from './street-senses';
+import { policeIdentifies } from './police-identification';
 import { seekerLineOfSight } from './weapon-targeting';
 import { activeFootResponders, assignCrewDriver, crewExitPositions, crewMayPursue, crewMemberFor, ensurePoliceCrew,
   holdCrewVehicle, MAX_FOOT_RESPONDERS, nextCrewMember } from './police-crew';
@@ -160,13 +161,14 @@ export function patrolExitForPursuit(s: GameState, car: VehicleState, target: Ve
   if (crew && (crew.detached || crew.mode !== 'aboard' || !crewMayPursue(s, crew) ||
     s.time < crew.nextDeployAt || !nextCrewMember(car))) return;
   const ride = s.vehicles.find(candidate => candidate.id === s.player.vehicleId);
-  if ((ride?.flight?.altitude ?? 0) > 1.8) return;
+  const identified = policeIdentifies(s, car.id);
+  if (identified && (ride?.flight?.altitude ?? 0) > 1.8) return;
   const report = s.wanted.lastKnown;
   const closeToReport = distance(car, report) < 17;
   // A crowded pavement or stopped queue can block the final car approach.
   // Once safely stopped, let the officer cover that short distance on foot.
   const approachRange = car.speed <= .8 ? 32 : 18;
-  const seesTarget = distance(car, target) < approachRange && patrolCanSee(s, car, target, w);
+  const seesTarget = identified && distance(car, target) < approachRange && patrolCanSee(s, car, target, w);
   if (seesTarget && ride && ride.speed >= PATROL_STOP_SPEED || !seesTarget && !closeToReport) return;
   const destination = seesTarget ? target : report;
   return crewExitForPursuit(s, car, destination, w);
@@ -428,18 +430,19 @@ export function stepFootOfficer(s: GameState, officer: NpcState, playerCar: Vehi
     officer.heading = headingTo(officer, target);
     return false;
   }
-  if ((playerCar?.flight?.altitude ?? 0) > 1.8) {
+  const identified = policeIdentifies(s, officer.id);
+  if (identified && (playerCar?.flight?.altitude ?? 0) > 1.8) {
     resetHold(foot); foot.sightProgress = 0;
     return returnToCar(s, officer, car, dt, w);
   }
   const active = s.wanted.phase === 'pursuit' || s.wanted.phase === 'search' || s.wanted.phase === 'alert';
   const agencyEligible = policeAgencyMayRespond(foot.agency ?? 'city', s.wanted.tier);
   if (!active || !agencyEligible || car?.policeCrew?.mode === 'regrouping' ||
-    playerCar && playerCar.speed > 8 && car && distance(officer, car) < 23 && distance(officer, target) > 12) {
+    identified && playerCar && playerCar.speed > 8 && car && distance(officer, car) < 23 && distance(officer, target) > 12) {
     resetHold(foot); foot.sightProgress = 0;
     return returnToCar(s, officer, car, dt, w);
   }
-  const gap = distance(officer, target), visible = officerCanSee(s, officer, target, w);
+  const gap = distance(officer, target), visible = identified && officerCanSee(s, officer, target, w);
   const acquisition = gap < 5 ? .28 : s.wanted.tier <= 2 ? .7 : .45;
   foot.sightProgress = visible ? Math.min(1, (foot.sightProgress ?? 0) + dt / acquisition) : Math.max(0, (foot.sightProgress ?? 0) - dt * 2);
   const acquired = visible && foot.sightProgress >= 1;

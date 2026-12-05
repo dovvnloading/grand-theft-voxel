@@ -7,6 +7,8 @@ import { officerCanSee, patrolCanSee } from './police-pursuit';
 import { streetLineOfSight } from './street-senses';
 import { marineCanSee } from './watercraft';
 import { helicopterCanSee, helicopterLineOfSight } from './helicopters';
+import { snapshotSuspect } from './police-identification';
+import type { SuspectObservation } from '../police-identification';
 import type { CrowdPedestrian } from './crowd';
 import type { GameEvent, GameState, Vec2, WorldDefinition } from './types';
 
@@ -16,6 +18,8 @@ export interface Incident {
   kind: IncidentKind; at: Vec2; tier: number; armed: boolean; officerDown?: boolean;
   /** When the suspect was actually observed, not when the telephone call finished. */
   observedAt?: number;
+  /** Appearance belongs to the sighting, including while a civilian is still dialing. */
+  suspect?: SuspectObservation;
 }
 export interface WitnessCall extends Incident {
   witness: string; generation: number; path: Vec2[]; phone: Vec2;
@@ -46,7 +50,8 @@ export function seekWitness(s: GameState, incident: Incident, world: WorldDefini
     && streetLineOfSight(s,p,suspect,world);
   // The incident can be a victim or impact point some distance from the suspect.
   // Dispatch receives the position the witness actually saw, with its age intact.
-  const observed: Incident = { ...incident, at: { x: suspect.x, z: suspect.z }, observedAt: s.time };
+  const observed: Incident = { ...incident, at: { x: suspect.x, z: suspect.z }, observedAt: s.time,
+    suspect: snapshotSuspect(s) };
   const pending = s.disturbance.call;
   if (s.peds.some(p=>(officerCanSee(s,p,suspect,world) || isInspectionDeputy(p.id) && p.health>0 && p.stunTimer<=0 && p.mode!=='downed')&&sees(p)) ||
       s.vehicles.some(car => car.flight
@@ -71,6 +76,7 @@ export function seekWitness(s: GameState, incident: Incident, world: WorldDefini
       if (incident.kind==='gunfire') pending.kind='gunfire';
       pending.at = observed.at;
       pending.observedAt = observed.observedAt;
+      pending.suspect = observed.suspect;
       return true;
     }
   }
