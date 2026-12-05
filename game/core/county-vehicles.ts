@@ -5,7 +5,7 @@ import { BUS_SERVICES, UPPER_HAUL_LOOP } from '../regions/transit';
 import { COUNTY_ROADS } from '../bellwether';
 import { COUNTY_PARKING } from '../county-businesses';
 import { canSpawnVehicle, vehicleDefinition, type VehicleTrafficZone } from '../vehicle-catalog';
-import type { GameState, Vec2, VehicleState } from './types';
+import type { GameState, Vec2, VehicleState, ViewBounds } from './types';
 
 export const COUNTY_FLEET_LIMIT = 26;
 type Spawn = (id:string,model:string,point:Vec2,heading:number)=>VehicleState | undefined;
@@ -136,8 +136,19 @@ export function releaseServicedCar(s:GameState,id:string) {
   pools.get(s.county)?.collected.add(id);
 }
 
+/** Off camera with the vehicle's footprint plus a margin, the rule city streaming uses (#131). Without a view, distance decides. */
+function offCamera(p:Vec2,modelId:string,view?:ViewBounds):boolean {
+  if(!view)return true;
+  const spec=vehicleDefinition(modelId)?.spec,r=(spec?Math.hypot(spec.width,spec.length)/2:4)+18;
+  return p.x+r<view.minX || p.x-r>view.maxX || p.z+r<view.minZ || p.z-r>view.maxZ;
+}
+/** Fire, heat, suppression and a rolling unmanned car keep simulating until they settle (#130):
+ * storage freezes a vehicle's clocks, so only settled vehicles are stored. */
+const activeHazard=(car:VehicleState)=>!!car.damage && (car.damage.burning && !car.damage.exploded || car.damage.heat>.05 || car.damage.suppression>0)
+  || car.driver!=='traffic' && Math.abs(car.speed)>.5;
+
 /** Parked equipment and moving routes share a bounded set of real, enterable vehicles. */
-export function streamCountyVehicles(s:GameState,spawn:Spawn) {
+export function streamCountyVehicles(s:GameState,spawn:Spawn,view?:ViewBounds) {
   let pool=pools.get(s.county);
   if(!pool) {
     if(s.player.x<570 && !regionAt(s.player))return;
@@ -155,7 +166,7 @@ export function streamCountyVehicles(s:GameState,spawn:Spawn) {
   for(let i=s.vehicles.length-1;i>=0;i--){
     const car=s.vehicles[i];
     if(!fleetIds.has(car.id))continue;
-    if(distance(car,s.player)<164 || protectedIds.has(car.id)){active.add(car.id);continue;}
+    if(distance(car,s.player)<164 || protectedIds.has(car.id) || activeHazard(car) || !offCamera(car,car.modelId,view)){active.add(car.id);continue;}
     const duty=duties.get(car.id);
     if(duty && car.driver==='traffic' && car.health>0){
       const end=duty.route.ends[(car.routeIndex+duty.route.nodes.length-1)%duty.route.nodes.length];
@@ -168,7 +179,8 @@ export function streamCountyVehicles(s:GameState,spawn:Spawn) {
   // Returning a previously taken car to its saved parking place must not produce a twin.
   const absent=(id:string)=>!active.has(id) && s.safehouse.garage?.id!==id && active.size<COUNTY_FLEET_LIMIT;
   function wake(id:string,model:string,point:Vec2,heading:number){
-    if(distance(point,s.player)>125)return;
+    // Nothing appears inside the picture: wake only where the camera cannot see the footprint (#131).
+    if(distance(point,s.player)>125 || !offCamera(point,model,view))return;
     const car=spawn(id,model,point,heading);
     if(car){pool!.stored.delete(id);active.add(id);}
     return car;
@@ -181,7 +193,8 @@ export function streamCountyVehicles(s:GameState,spawn:Spawn) {
       && !canSpawnVehicle(duty.model,{source:'traffic',zone:duty.zone}))continue;
     if(saved && (saved.driver!=='traffic' || saved.health<=0)){
       const car=wake(duty.id,saved.modelId,saved,saved.heading);
-      if(car)Object.assign(car,saved);
+      // Stored vehicles were settled; return them at rest with no stale interpolation segment (#130).
+      if(car)Object.assign(car,saved,{previous:{x:saved.x,z:saved.z,heading:saved.heading},speed:0,vx:0,vz:0});
       continue;
     }
     if((regionalStages.get(duty.id)??0)>stage || duty.id==='upper-school' && (chapter!==21 || s.city.freeRoam))continue;

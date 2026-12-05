@@ -7,7 +7,7 @@ import { applyCountyWork, countyReach, countyWorkAction, countyWorkObjective, st
 import { streamCountyVehicles } from './county-vehicles';
 import { repairVehicleDamage } from './vehicle-damage';
 import { vehicleContact } from './vehicle-footprint';
-import type { GameState, Objective, Vec2, VehicleSnapshot, VehicleState, GameEvent, WorldDefinition } from './types';
+import type { GameState, Objective, Vec2, VehicleSnapshot, VehicleState, GameEvent, ViewBounds, WorldDefinition } from './types';
 
 export interface CountyRecord {
   announced:boolean; visited:boolean; east:boolean; stage:FarmStage; home:CityStop; cleanLoad:boolean; survey:SurveyStage;
@@ -25,6 +25,8 @@ type Hooks = {
   /** Whether a mandatory vehicle fits this pose: footprint, people, identity and capacity. */
   fits(id:string,model:string,p:Vec2,heading:number,boarding?:boolean):boolean;
   world?:WorldDefinition;
+  /** The camera's ground view, so fleet streaming never adds or removes a vehicle in the picture. */
+  view?:ViewBounds;
   checkpoint():void; reward(id:string,amount:number):boolean;
   emit(type:GameEvent['type'],key:string,extra:Partial<GameEvent>):void;
 };
@@ -219,7 +221,7 @@ export function stepCoach(s:GameState,dt:number,h:Hooks) {
   Object.assign(s.player,{x:car.x,z:car.z,heading:car.heading,moving:true});
 }
 export function populateCounty(s:GameState,h:Hooks) {
-  streamCountyVehicles(s,h.trySpawn);
+  streamCountyVehicles(s,h.trySpawn,h.view);
   if(s.county.ride || s.time<s.county.nextLayover)return;
   s.county.nextLayover=s.time+.65;
   const bus=carBy(s,COACH_ID);
