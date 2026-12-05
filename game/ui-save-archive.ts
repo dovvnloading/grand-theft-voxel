@@ -70,7 +70,7 @@ const savedDate = (timestamp: number): string => {
 };
 /** Names are single-line text: control, line-separator and direction-override characters become spaces. */
 const cleanName = (value: string): string => [...value
-  .replace(/[\u0000-\u001f\u007f-\u009f  ‪-‮⁦-⁩]+/g, ' ').replace(/\s+/g, ' ').trim()]
+  .replace(/[\u0000-\u001f\u007f-\u009f\u2028\u2029\u202a-\u202e\u2066-\u2069]+/g, ' ').replace(/\s+/g, ' ').trim()]
   .slice(0, ARCHIVE_NAME_LIMIT).join('').trim();
 const autoName = (summary: ArchiveSummary): string => cleanName(`${summary.title} · ${summary.location}`) || 'Saved game';
 const slotNumber = (entry: SaveArchiveEntry): string => entry.kind === 'manual' ? entry.id.replace(/^slot-/, '') : '';
