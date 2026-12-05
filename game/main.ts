@@ -66,6 +66,7 @@ import { clothingAccessReason, type ClothingAction } from './core/clothing';
 import './combat-feedback.css';
 import './cover.css';
 import './counter-print.css';
+import './atlas.css';
 import { WEAPON_STORES, weaponStore } from './weapon-stores';
 import { storeAccessReason, storeRouteReason, type StoreAction } from './core/weapon-stores';
 import { countyOpen } from './bellwether';
@@ -611,6 +612,7 @@ function openClothingStore(id: string): void {
 }
 
 function clearActivityRoutes(): void {
+  ui.atlas.clearRoute();
   ui.workshopWaypoint = false;
   if (state.rail) state.rail.waypoint = null;
   if (!state.industrial.tracked || !trackIndustrial(state, null)) return;
@@ -655,6 +657,7 @@ ui.onAction = (action, value) => {
   if (!QUIET_ACTIONS.has(action)) menuSound(BACK_ACTIONS.has(action) ? 'ui-back' : 'ui-select');
 };
 function handleAction(action: string, value?: string): void {
+  if (action === 'atlas-follow') { if (started && ui.screen === 'map') screen('game'); return; }
   if (action === 'traffic_pay' || action === 'traffic_refuse' || action === 'traffic_surrender') {
     if (!started || ui.screen !== 'game' || arsenal.opened) return;
     performTrafficStopAction(state, action === 'traffic_pay' ? 'pay' : action === 'traffic_refuse' ? 'refuse' : 'surrender', WORLD);
@@ -1055,6 +1058,7 @@ function handleAction(action: string, value?: string): void {
     const offers = industrialOffers(state);
     const id = action === 'industrial-clear' ? null : action === 'industrial-track' ? value ?? null : offers.find(job => !job.repeatable)?.id ?? offers[0]?.id ?? null;
     if (trackIndustrial(state, id)) {
+      ui.atlas.clearRoute();
       if (state.rail) state.rail.waypoint = null;
       ui.routeToHelipad(); ui.locker.waypoint = undefined; ui.storeWaypoint = undefined;
       state.trackHome = false; state.venueWaypoint = null; state.city.trackedContractId = null; state.businesses.trackedId = null;
@@ -1119,6 +1123,7 @@ input.onTune = direction => {
   tuneRadio(stations[(index + direction + stations.length) % stations.length].id);
 };
 input.onZoom = delta => { if (renderer && ui.screen === 'game') renderer.zoom = Math.max(.72, Math.min(1.55, renderer.zoom + delta * .07)); };
+input.onAtlasInput = (x, y, zoom, center, pin) => ui.screen === 'map' && ui.atlas.gamepad(x, y, zoom, center, pin);
 input.onNavigate = direction => {
   const focused = document.activeElement;
   if (arsenal.opened) arsenal.navigate(direction); else ui.navigateMenu(direction);
