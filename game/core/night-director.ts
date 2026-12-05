@@ -38,7 +38,7 @@ function contact(s: GameState, w: WorldDefinition) {
 }
 
 export function nightInteractionPrompt(s: GameState, w: WorldDefinition): string | null {
-  if (s.night.active) return nightPrompt(s);
+  if (s.night.active) return nightPrompt(s, w);
   const street = contact(s, w);
   return street ? `Step in · ${street.job.title}` : null;
 }

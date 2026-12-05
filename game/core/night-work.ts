@@ -178,11 +178,20 @@ function nearest<T extends { at: Vec2 }>(s: GameState, candidates: T[]): T | und
     undefined,
   );
 }
-function currentAction(s: GameState, job: NightJob, run: NightRun, stage: NightStage) {
+// One reach rule serves the prompt, the interaction and every sustained action:
+// in range and a clear foot path, so a partition never carries an action.
+function within(a: Vec2, at: Vec2, range: number, w: WorldDefinition) {
+  return gap(a, at) <= range && clearFootSegment(a, at, w, 0.05);
+}
+function currentAction(s: GameState, job: NightJob, run: NightRun, stage: NightStage, w: WorldDefinition) {
   if (s.player.vehicleId || ['fight', 'escort', 'broadcast'].includes(stage.action)) return;
   const targets = activeTargets(s, job, run, stage);
-  const item = stage.action === 'gate' ? targets[0] : nearest(s, targets);
-  if (item && gap(s.player, item.at) <= 2.9) return item;
+  const candidates = stage.action === 'gate' ? targets.slice(0, 1) : targets;
+  return nearest(s, candidates.filter((item) => within(s.player, item.at, 2.9, w)));
+}
+function blockedAction(s: GameState, job: NightJob, run: NightRun, stage: NightStage) {
+  if (s.player.vehicleId || ['fight', 'escort', 'broadcast'].includes(stage.action)) return false;
+  return activeTargets(s, job, run, stage).some((item) => gap(s.player, item.at) <= 2.9);
 }
 function pressure(s: GameState, job: NightJob, run: NightRun, stage: NightStage): string | undefined {
   if (job.deadline) return `${Math.max(0, Math.ceil(job.deadline - run.elapsed))}s · Cold stock`;
@@ -279,13 +288,13 @@ export function nightBroadcast(s: GameState): { at: Vec2; time: number; live: bo
   const job = catalog.get(run.id)!;
   if (job.stages[run.stage].action === 'broadcast') return { at: propAt(job, 'mic'), time: run.work, live: run.engaged };
 }
-export function nightPrompt(s: GameState): string | null {
+export function nightPrompt(s: GameState, w: WorldDefinition): string | null {
   const run = s.night.active;
   if (!run) return null;
   const job = catalog.get(run.id)!,
     stage = job.stages[run.stage],
-    action = currentAction(s, job, run, stage);
-  if (!action) return null;
+    action = currentAction(s, job, run, stage, w);
+  if (!action) return blockedAction(s, job, run, stage) ? 'No clear way through from here' : null;
   if (stage.action === 'intercept') return `Grab ${action.label}`;
   if (stage.action === 'carry') return run.carrying ? 'Set the insulin on ice' : 'Lift the insulin case';
   if (stage.action === 'pulse') return `${action.label} · ${strokeReady(run) ? 'READY' : 'Wait for the stroke'}`;
@@ -301,8 +310,8 @@ export function useNightWork(s: GameState, w: WorldDefinition, h: Hooks): boolea
   if (!run) return false;
   const job = catalog.get(run.id)!,
     stage = job.stages[run.stage],
-    item = currentAction(s, job, run, stage);
-  if (!item || !clearFootSegment(s.player, item.at, w, 0.05)) return false;
+    item = currentAction(s, job, run, stage, w);
+  if (!item) return false;
   if (job.bareKnuckle && armed(s)) {
     h.emit('mission', 'night_beat', { ref: job.id, text: 'Mick points at the sign. Empty hands in the ring.' });
     return true;
@@ -453,8 +462,8 @@ export function stepNightWork(s: GameState, input: GameInput, dt: number, w: Wor
       const mic = propAt(job, stage.targets[0]);
       run.engaged =
         afoot &&
-        gap(s.player, mic) < 8 &&
-        gap(person(s, job, 'contact'), mic) < 2.3 &&
+        within(s.player, mic, 8, w) &&
+        within(person(s, job, 'contact'), mic, 2.3, w) &&
         !enemies.some((p) => !frozen(s, p) && gap(p, mic) < 4.4);
       if (run.engaged) run.work += dt;
       if (run.work >= stage.seconds!) advance(s, job, run, h);
@@ -462,7 +471,7 @@ export function stepNightWork(s: GameState, input: GameInput, dt: number, w: Wor
     }
     case 'gate': {
       const crank = propAt(job, stage.targets[0]);
-      const turning = run.engaged && afoot && gap(s.player, crank) < 3;
+      const turning = run.engaged && afoot && within(s.player, crank, 3, w);
       run.work = Math.min(1, Math.max(0, run.work + dt * (turning ? 0.65 : -0.32)));
       if (run.work >= 0.48)
         for (const [index, ally] of cast.entries()) {
