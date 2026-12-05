@@ -27,6 +27,7 @@ import { WorkshopView } from './ui-workshop';
 import { WORKSHOP_LOCATION } from './workshop';
 import { VenueUI } from './ui-venues';
 import { RestaurantUI } from './ui-restaurants';
+import { PoolUI } from './ui-pool';
 import { LotteryUI } from './ui-lottery';
 import { updateHoldupUI } from './ui-holdups';
 import { venueById } from './venues';
@@ -108,8 +109,8 @@ import { roadConditionsAt, roadExposureAt } from './core/weather-driving';
 
 export interface Settings { master: number; music: number; radioStation: RadioStationId; radioEnabled: boolean; reducedMotion: boolean; reducedFlashes: boolean; bloodIntensity: 'full' | 'reduced' | 'off'; quality: 'high' | 'low'; season: SeasonSetting; weather: WeatherSetting; subtitleScale: number; sensitivity: number; bindings: Bindings }
 export const DEFAULT_SETTINGS: Settings = { master: .6, music: .48, radioStation: 'blue-hour', radioEnabled: true, reducedMotion: false, reducedFlashes: false, bloodIntensity: 'full', quality: 'high', season: 'auto', weather: 'auto', subtitleScale: 1, sensitivity: 1, bindings: { ...DEFAULT_BINDINGS } };
-export type Screen = 'title' | 'game' | 'pause' | 'pager' | 'map' | 'guide' | 'settings' | 'performance' | 'campaign' | 'radio' | 'armory' | 'cabinet' | 'businesses' | 'weapon-store' | 'clothing' | 'venues' | 'restaurant' | 'lottery' | 'workshop';
-const childScreens = ['pager', 'settings', 'guide', 'performance', 'campaign', 'radio', 'armory', 'businesses', 'weapon-store', 'clothing', 'venues', 'restaurant', 'lottery', 'workshop'];
+export type Screen = 'title' | 'game' | 'pause' | 'pager' | 'map' | 'guide' | 'settings' | 'performance' | 'campaign' | 'radio' | 'armory' | 'cabinet' | 'businesses' | 'weapon-store' | 'clothing' | 'venues' | 'restaurant' | 'lottery' | 'workshop' | 'pool';
+const childScreens = ['pager', 'settings', 'guide', 'performance', 'campaign', 'radio', 'armory', 'businesses', 'weapon-store', 'clothing', 'venues', 'restaurant', 'lottery', 'workshop', 'pool'];
 const money = (n: number) => '$' + Math.floor(n).toLocaleString('en-US');
 
 export class GameUI {
@@ -121,6 +122,7 @@ export class GameUI {
   workshopWaypoint = false;
   readonly venues: VenueUI;
   readonly restaurants: RestaurantUI;
+  readonly pool: PoolUI;
   readonly lottery: LotteryUI;
   storeWaypoint?: WeaponStore | ClothingStore;
   private helipadWaypoint?: Helipad;
@@ -172,6 +174,7 @@ export class GameUI {
     this.workshop = new WorkshopView(this.refs, WORLD);
     this.venues = new VenueUI(this.refs);
     this.restaurants = new RestaurantUI(this.refs);
+    this.pool = new PoolUI(root); this.refs['pool-screen'] = this.pool.panel;
     this.lottery = new LotteryUI(this.refs);
     this.businesses = new BusinessesView(this.refs);
     this.rare = new RareUI(root, {
@@ -319,7 +322,7 @@ export class GameUI {
     this.refs.hud.inert = modal;
     this.refs['title-screen'].inert = modal;
     this.refs['modal-backdrop'].hidden = !modal;
-    for (const name of ['pager', 'pause', 'guide', 'settings', 'map', 'performance', 'campaign', 'radio', 'armory', 'cabinet', 'businesses', 'weapon-store', 'clothing', 'venues', 'restaurant', 'lottery', 'workshop']) this.refs[name + '-screen'].hidden = screen !== name;
+    for (const name of ['pager', 'pause', 'guide', 'settings', 'map', 'performance', 'campaign', 'radio', 'armory', 'cabinet', 'businesses', 'weapon-store', 'clothing', 'venues', 'restaurant', 'lottery', 'workshop', 'pool']) this.refs[name + '-screen'].hidden = screen !== name;
     const journal = screen === 'campaign';
     this.refs['pause-screen'].hidden = screen !== 'pause' && !journal;
     this.refs['pause-screen'].classList.toggle('show-journal', journal);
@@ -663,6 +666,8 @@ export class GameUI {
     if (this.screen === 'restaurant') this.restaurants.update(state);
     if (this.screen === 'lottery') this.lottery.render(state);
     this.restaurants.updateHud(state, this.screen === 'game');
+    if (this.screen === 'pool') this.pool.updatePanel(state);
+    this.pool.updateHud(state, this.screen === 'game', this.viewport.clientWidth < this.viewport.clientHeight * .92);
     this.rare.update(state,this.screen);
     this.rampage.update(state, this.screen, gamepad ? 'Y' : keyLabel(this.settings.bindings.interact), this.refs['arsenal-menu'].hidden);
     this.racing.update(state, this.screen, gamepad ? 'Y' : keyLabel(this.settings.bindings.interact), this.refs['arsenal-menu'].hidden && !this.refs.hud.classList.contains('has-rampage-view'));

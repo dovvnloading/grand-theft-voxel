@@ -161,6 +161,40 @@ export class AudioEngine {
   get racingBusy(): boolean { return this.racing.busy; }
   prepareRacing(): void { this.racing.prepare(); }
   clearRacing(): void { this.racing.clear(true); this.lastRaceSignal = -Infinity; }
+  /** Union Taproom table sounds, made on the spot: ball clicks, cushion thumps, jaw knocks, drops and the cue tip. */
+  poolImpact(kind: 'ball' | 'cushion' | 'jaw' | 'pocket' | 'cue', speed: number, pan = 0): void {
+    const context = this.context, bus = this.effects;
+    if (!context || context.state !== 'running' || !bus || !this.enabled || this.paused || this.disposed) return;
+    const level = Math.min(1, speed / 4);
+    if (level < .015 && kind !== 'pocket') return;
+    const now = context.currentTime, out = context.createStereoPanner();
+    out.pan.value = Math.max(-.85, Math.min(.85, pan)); out.connect(bus);
+    const voice = (from: number, to: number, length: number, gain: number, type: OscillatorType) => {
+      const oscillator = context.createOscillator(), amp = context.createGain();
+      oscillator.type = type; oscillator.frequency.setValueAtTime(from, now); oscillator.frequency.exponentialRampToValueAtTime(to, now + length);
+      amp.gain.setValueAtTime(Math.max(.0002, gain), now); amp.gain.exponentialRampToValueAtTime(.0001, now + length);
+      oscillator.connect(amp).connect(out); oscillator.start(now); oscillator.stop(now + length + .02);
+    };
+    const noise = (length: number, gain: number, frequency: number, q: number) => {
+      const source = context.createBufferSource(), filter = context.createBiquadFilter(), amp = context.createGain();
+      source.buffer = this.poolNoise(context); filter.type = 'bandpass'; filter.frequency.value = frequency; filter.Q.value = q;
+      amp.gain.setValueAtTime(Math.max(.0002, gain), now); amp.gain.exponentialRampToValueAtTime(.0001, now + length);
+      source.connect(filter).connect(amp).connect(out); source.start(now); source.stop(now + length + .02);
+    };
+    if (kind === 'ball') { voice(3000 + 600 * level, 2500, .045, .16 * level, 'sine'); noise(.03, .12 * level, 4200, 1.4); }
+    else if (kind === 'cushion') { voice(150, 85, .09, .2 * level, 'sine'); noise(.05, .05 * level, 900, .8); }
+    else if (kind === 'jaw') { voice(420, 250, .07, .16 * level, 'triangle'); noise(.04, .08 * level, 1800, 1.2); }
+    else if (kind === 'pocket') { voice(118, 66, .17, .24 * Math.max(.4, level), 'sine'); noise(.24, .06, 600, .7); }
+    else { voice(1900, 1350, .03, .12 * Math.max(.3, level), 'triangle'); noise(.025, .1 * Math.max(.3, level), 2600, 1); }
+    setTimeout(() => out.disconnect(), 700);
+  }
+  private poolNoiseBuffer?: AudioBuffer;
+  private poolNoise(context: AudioContext): AudioBuffer {
+    if (this.poolNoiseBuffer?.sampleRate === context.sampleRate) return this.poolNoiseBuffer;
+    const buffer = context.createBuffer(1, Math.ceil(context.sampleRate * .4), context.sampleRate), data = buffer.getChannelData(0);
+    for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1;
+    return this.poolNoiseBuffer = buffer;
+  }
   racingCue(event: GameEvent, caption: RacingCaption, at?: Vec2): boolean {
     const context = this.context, bus = this.effects;
     const signal = event.key === 'racing_light' || event.key === 'racing_start' || event.key === 'racing_gate';

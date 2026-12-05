@@ -343,6 +343,8 @@ export interface Checkpoint {
   animals?: ReturnType<typeof import('./animals').animalSnapshot>;
   /** Additive v1 nutrition; older saves keep each protagonist's original build. */
   nutrition?: import('../nutrition').NutritionState;
+  /** Additive after-hours records: pool racks, winnings and the regulars' memory of the player. */
+  nightlife?: import('../nightlife').NightlifeProgress;
   /** Additive till lockouts and an unresolved police report; active gestures are transient. */
   holdups?: import('../holdups').HoldupProgress;
   /** Crown Armored robbery record, the Route Nine badge and the fence’s outstanding installments. */
@@ -418,6 +420,7 @@ export interface GameState {
   animalInjury: import('./animal-injuries').AnimalInjuryState;
   animals: import('./animals').AnimalWorldState;
   nutrition: import('../nutrition').NutritionState;
+  nightlife: import('../nightlife').NightlifeProgress;
   wardrobe: import('../clothing-catalog').WardrobeState;
   friday?: import('../friday-list').FridayState;
   regional?: import('../regions/chapter').RegionalProgress;

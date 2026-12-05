@@ -40,6 +40,9 @@ import { resetStoryScene, stepStory, storyObjective, storyPrompt, repoGuardHolds
 import { betweenJobs, canReceiveHomeCall, homeInteraction, homeObjective, moveIndoors, restoreIndoorFooting } from './safehouse';
 import { moveInVenue, purchaseRestaurantFood, useVenue, venueInteractionPrompt, venueObjective, type VenueHooks } from './venues';
 import { freshNutrition, nutritionFrame, snapshotNutrition, stepNutrition } from '../nutrition';
+import { freshNightlife, snapshotNightlife } from '../nightlife';
+import type { PoolCommand } from '../pool-types';
+import { poolConcede, poolLeave, poolPlace, poolRematch, poolShoot, startPool, stepPool } from './pool';
 import { freshHoldups, snapshotHoldups } from '../holdups';
 import { forfeitHoldup, holdupObjective, secureHoldup, stepHoldup, type HoldupHooks } from './holdups';
 import { armoredBusy, armoredDamage, armoredDriving, armoredHealthFloor, armoredInteract, armoredObjective, armoredPrompt, armoredRam,
@@ -391,7 +394,7 @@ function createBaseGame(w: WorldDefinition, seed: number, nightSeed: number, inv
     lottery: freshLottery(nightSeed),
     animals: createAnimalState(seed),
     animalInjury: freshAnimalInjury(),
-    time: 0, tick: 0, seed: seed >>> 0, rng: seed >>> 0, wardrobe: freshWardrobe(), nutrition: freshNutrition(),
+    time: 0, tick: 0, seed: seed >>> 0, rng: seed >>> 0, wardrobe: freshWardrobe(), nutrition: freshNutrition(), nightlife: freshNightlife(),
     protagonists: freshProtagonists(starter, 0, starter.id), rare: createRareState(nightSeed), racing: createStreetRacing(nightSeed), rampage: createRampage(nightSeed), industrial: createIndustrialState(),
     vehicles: [starter, target, vehicle('parked-coupe', 'coupe', 'parked', { x: -90, z: 34 }), vehicle('parked-van', 'van', 'parked', { x: 15, z: 91 }, Math.PI / 2)],
     player: { ...copyPoint(starter), heading: 0, vehicleId: starter.id, health: 100, cash: 250, moving: false, sprinting: false, damageCooldown: 0 },
@@ -652,7 +655,7 @@ export function captureCheckpoint(s: GameState, w: WorldDefinition) {
     animalInjury: structuredClone(s.animalInjury),
     holdups: snapshotHoldups(s.holdups),
     armored: snapshotArmored(s.armored), heist: snapshotHeist(s.heist),
-    protagonists: structuredClone(s.protagonists), wardrobe: structuredClone(s.wardrobe), nutrition: snapshotNutrition(s.nutrition),
+    protagonists: structuredClone(s.protagonists), wardrobe: structuredClone(s.wardrobe), nutrition: snapshotNutrition(s.nutrition), nightlife: snapshotNightlife(s.nightlife),
     helicopters: s.vehicles.filter(v => HELIPADS.some(pad => v.id === `helicopter-${pad.id}`)).map(v => snapshotVehicle(v, recoveryFloor(v))),
     watercraft: s.vehicles.filter(v => isWatercraft(v) && (v.marine?.claimed || MARINAS.some(dock => v.id === `marine-${dock.id}`)))
       .sort((a, b) => Number(b === retainedCar) - Number(a === retainedCar) || distance(a, s.player) - distance(b, s.player))
@@ -770,6 +773,7 @@ export function resetCheckpoint(s: GameState, w: WorldDefinition, recoverFires =
   s.protagonists = cp.protagonists ? structuredClone(cp.protagonists) : freshProtagonists(cp.playerPose ?? cp.vehicle, cp.playerPose?.heading ?? cp.vehicle.heading, cp.playerPose ? cp.playerPose.vehicleId : cp.vehicle.id);
   s.wardrobe = cp.wardrobe ? structuredClone(cp.wardrobe) : freshWardrobe();
   s.nutrition = nutrition;
+  s.nightlife = cp.nightlife ? snapshotNightlife(cp.nightlife) : freshNightlife();
   w=playableWorld(s,w);
   s.arsenal = createArsenal(cp.loadout);
   s.arsenal.inventoryRevision = inventoryRevision;
@@ -1249,6 +1253,19 @@ export function lotteryCommand(s: GameState, world: WorldDefinition, retailerId:
 /** Menu actions and street work share the same authoritative simulation. */
 export function restaurantCommand(s: GameState, world: WorldDefinition, venueId: string, foodId: string): { ok: boolean; message: string } {
   return purchaseRestaurantFood(s, venueId, foodId, venueHooks(s, world));
+}
+
+/** The Back Room table: the paused panel and the table controls both commit through the simulation's hooks. */
+export function poolCommand(s: GameState, world: WorldDefinition, command: PoolCommand): { ok: boolean; message: string } {
+  const hooks = venueHooks(s, world), result = (reason: string | null) => ({ ok: !reason, message: reason ?? '' });
+  switch (command.kind) {
+    case 'start': return startPool(s, command.opponent, command.stake, hooks);
+    case 'rematch': return poolRematch(s, hooks, !!command.offer);
+    case 'place': return result(poolPlace(s, command.side, command.x, command.y));
+    case 'shoot': return result(poolShoot(s, command.side, command.stroke, command.called, command.intent));
+    case 'concede': return result(poolConcede(s, hooks));
+    case 'leave': return result(poolLeave(s, hooks));
+  }
 }
 
 /** Menu actions and street work share the same authoritative simulation. */
@@ -3641,9 +3658,16 @@ function stepGameFrame(s: GameState, input: GameInput, dt: number, w: WorldDefin
     dt = Math.min(dt, 1 / 20); s.time += dt; s.tick++;
     s.player.damageCooldown = Math.max(0, s.player.damageCooldown - dt);
     stepBusinessIncome(s, dt, businessHooks(s, w));
-    stepHoldup(s, input, dt, w, holdupHooks(s, w));
+    // A rack at the pool table owns the visitor's controls. The room, its tills and the city clock keep running.
+    const racking = !!s.venue.pool, roomInput = racking ? EMPTY_INPUT : input;
+    stepHoldup(s, roomInput, dt, w, holdupHooks(s, w));
     // The Vesper Mutual job owns its presses; an alarm can also end the visit by handing control to Kian.
-    const job = stepHeistInterior(s, input, dt, heistHooks(s, w));
+    const job = stepHeistInterior(s, roomInput, dt, heistHooks(s, w));
+    if (racking) {
+      if (s.venue?.pool) stepPool(s, dt, venueHooks(s, w));
+      s.interactHeld = input.interact; s.player.moving = false; s.player.sprinting = false;
+      return;
+    }
     if (input.interact && !input.holdup && !s.interactHeld && !job && s.venue) useVenue(s, w, venueHooks(s, w));
     s.interactHeld = input.interact;
     if (s.venue) moveInVenue(s, input, dt, venueHooks(s, w));

@@ -14,6 +14,7 @@ import { canReceiveHomeCall, transferCabinetItem } from './core/safehouse';
 import './armory.css';
 import './interface.css';
 import './menu-print.css';
+import './pool.css';
 import './yard.css';
 import './pager.css';
 import { activeProtagonist } from './protagonists';
@@ -66,7 +67,9 @@ import { lotteryCommand } from './core/simulation';
 import { holdupStatus } from './core/holdups';
 import { venueById, venueIsLive } from './venues';
 import { venueAccessReason, venueEntryReason, restaurantServiceReason } from './core/venues';
-import { restaurantCommand } from './core/simulation';
+import { poolCommand, restaurantCommand } from './core/simulation';
+import { PoolController, type PoolLinks } from './pool-play';
+import type { PoolPresentation } from './pool-types';
 import { clothingStore } from './clothing-stores';
 import { clothingAccessReason, type ClothingAction } from './core/clothing';
 import './combat-feedback.css';
@@ -158,6 +161,8 @@ const restored = readCheckpoint();
 let state = restored.state ?? createGame(WORLD);
 let menuState = createGame(WORLD, 1998);
 const ui = new GameUI(root, settings, restored.state !== null, () => audio.opening);
+const poolPlay = new PoolController();
+ui.pool.bind(poolPlay);
 function updateCampaignTitle(current: GameState | null){
   const high=current?.highWater, regional=high?.beat==='done'?chapterNumber(current?.regional):0;
   let act='I', title='Bad Debt';
@@ -182,6 +187,14 @@ if (boardwalkVisit) {
 }
 const arsenal = new ArsenalPicker(root, slot => { setArsenal(false); pendingWeaponSlot = slot; }, () => setArsenal(false));
 let renderer: GameRenderer;
+/** The Union Taproom table: the controller runs on the client and sends every change through the simulation. */
+const poolLinks: PoolLinks = {
+  command: command => poolCommand(state, WORLD, command),
+  ready: side => renderer.poolReady(side, state),
+  impact: impact => { const at = renderer.poolScreen(impact.x, impact.y); audio.poolImpact(impact.kind, impact.speed, at ? at.x / Math.max(1, innerWidth) * 2 - 1 : 0); },
+  portrait: () => renderer.poolPortrait,
+};
+let poolView: PoolPresentation | null = null;
 let started = false, disposed = false;
 let accumulator = 0, lastTime = performance.now(), elapsedRender = 0;
 let lastEventId = state.eventSerial, pendingInteract = false;
@@ -357,9 +370,9 @@ function startAudio(): void {
 function questSuccessSound(delay = 0): void {
   if (!audio.theme?.success(delay)) audio.play(settings.music > 0 ? 'interact' : 'complete', delay);
 }
-const BACK_ACTIONS = new Set(['close', 'resume', 'arsenal-close', 'clear-supply', 'store-close', 'clothing-close', 'workshop-close', 'restaurant-close', 'lottery-close', 'store-clear-route', 'workshop-clear-route', 'helipad-clear-route', 'quit']);
+const BACK_ACTIONS = new Set(['close', 'resume', 'arsenal-close', 'clear-supply', 'store-close', 'clothing-close', 'workshop-close', 'restaurant-close', 'pool-close', 'pool-leave', 'lottery-close', 'store-clear-route', 'workshop-clear-route', 'helipad-clear-route', 'quit']);
 // In-game buttons with their own sound, or none.
-const QUIET_ACTIONS = new Set(['radio', 'skip-line', 'weapon-slot', 'reload', 'cabinet-store', 'cabinet-take', 'store-buy', 'store-ammo', 'store-fill', 'store-equip', 'store-armor', 'store-health', 'clothing-buy', 'clothing-equip', 'workshop-commit', 'restaurant-buy', 'lottery-buy', 'lottery-reveal', 'lottery-claim']);
+const QUIET_ACTIONS = new Set(['radio', 'skip-line', 'weapon-slot', 'reload', 'cabinet-store', 'cabinet-take', 'store-buy', 'store-ammo', 'store-fill', 'store-equip', 'store-armor', 'store-health', 'clothing-buy', 'clothing-equip', 'workshop-commit', 'restaurant-buy', 'lottery-buy', 'lottery-reveal', 'lottery-claim', 'pool-nudge', 'pool-strike', 'pool-pocket', 'pool-guide', 'pool-place', 'pool-pick', 'pool-stake']);
 // These paused-menu transactions can start work, move the player, or replace a
 // checkpoint. They must not bypass a live roadside encounter.
 const TRAFFIC_STOP_BLOCKED_ACTIONS = new Set([
@@ -664,7 +677,28 @@ ui.onAction = (action, value) => {
   // After the action, so a pause that silences gameplay sound does not cut the click.
   if (!QUIET_ACTIONS.has(action)) menuSound(BACK_ACTIONS.has(action) ? 'ui-back' : 'ui-select');
 };
+function poolAction(action: string, value?: string): void {
+  if (!started) return;
+  if (action === 'pool-close') { screen('game'); return; }
+  if (action === 'pool-pick' && value) { ui.pool.pick(value, state); return; }
+  if (action === 'pool-stake' && value) { ui.pool.stake(Number(value), state); return; }
+  if (action === 'pool-start') {
+    const result = poolCommand(state, WORLD, { kind: 'start', opponent: ui.pool.opponent, stake: ui.pool.wager });
+    if (result.ok) screen('game'); else ui.pool.error(result.message);
+    return;
+  }
+  const say = (result: { ok: boolean; message: string }) => { if (!result.ok && result.message) ui.notify(result.message, 'UNION TAPROOM', 4); };
+  if (action === 'pool-rematch' || action === 'pool-offer') say(poolCommand(state, WORLD, { kind: 'rematch', offer: action === 'pool-offer' }));
+  else if (action === 'pool-leave') say(poolCommand(state, WORLD, { kind: 'leave' }));
+  else if (action === 'pool-nudge') poolPlay.nudge(Number(value) || 0);
+  else if (action === 'pool-strike') poolPlay.act('strike');
+  else if (action === 'pool-pocket') poolPlay.act('pocket');
+  else if (action === 'pool-guide') poolPlay.act('guide');
+  else if (action === 'pool-place') poolPlay.act('place');
+  else if (action === 'pool-concede') poolPlay.act('concede');
+}
 function handleAction(action: string, value?: string): void {
+  if (action.startsWith('pool-')) { poolAction(action, value); return; }
   if (action === 'pager' || action.startsWith('pager-')) { pagerAction(action, value); return; }
   if (action === 'atlas-follow') { if (started && ui.screen === 'map') screen('game'); return; }
   if (action === 'traffic_pay' || action === 'traffic_refuse' || action === 'traffic_surrender') {
@@ -1061,7 +1095,7 @@ function handleAction(action: string, value?: string): void {
     const station = availableStations(true,stageForChapter(chapterNumber(state.regional))).find(item => item.id === value);
     if (station) { tuneRadio(station.id); screen('game'); }
   }
-  if (action === 'protagonist-switch') changeProtagonist();
+  if (action === 'protagonist-switch') { if (!state.venue?.pool) changeProtagonist(); }
   if (started && (action === 'industrial-next' || action === 'industrial-track' || action === 'industrial-clear')) {
     if (action !== 'industrial-clear' && !industrialAvailable(state)) { ui.notify('Finish the current activity, step outside and lose the heat before taking a work route.', 'INDUSTRIAL WORK', 6); return; }
     const offers = industrialOffers(state);
@@ -1135,7 +1169,7 @@ input.onTune = direction => {
   const index = stations.indexOf(activeRadioStation());
   tuneRadio(stations[(index + direction + stations.length) % stations.length].id);
 };
-input.onZoom = delta => { if (renderer && ui.screen === 'game') renderer.zoom = Math.max(.72, Math.min(1.55, renderer.zoom + delta * .07)); };
+input.onZoom = delta => { if (renderer && ui.screen === 'game' && state.venue?.pool) { poolPlay.nudge(delta); return; } if (renderer && ui.screen === 'game') renderer.zoom = Math.max(.72, Math.min(1.55, renderer.zoom + delta * .07)); };
 input.onAtlasInput = (x, y, zoom, center, pin) => ui.screen === 'map' && ui.atlas.gamepad(x, y, zoom, center, pin);
 input.onNavigate = direction => {
   const focused = document.activeElement;
@@ -1386,6 +1420,12 @@ function handleEvent(event: GameEvent): void {
     else if (event.key === 'holdup_escaped') audio.play('handoff');
     if (['holdup_reported', 'holdup_paid', 'holdup_escaped', 'holdup_forfeited'].includes(event.key)) saveCheckpoint();
     if (event.text) ui.notify(event.text, event.key === 'holdup_reported' ? 'POLICE DISPATCH' : 'CASH COUNTER', 5);
+    return;
+  }
+  if (event.key.startsWith('pool_')) {
+    if (event.key === 'pool_open') { if (ui.screen === 'game' && started) { ui.pool.open(state); screen('pool'); } return; }
+    if (event.key === 'pool_settled') { if (event.value) audio.play('cash'); saveCheckpoint(); }
+    if (event.key === 'pool_left' && event.text) ui.notify(event.text, 'UNION TAPROOM', 5);
     return;
   }
   if (event.key.startsWith('venue_')) {
@@ -2272,7 +2312,7 @@ function frame(now: number): void {
     accumulator += dt;
     while (accumulator >= FIXED_STEP && steps < 6) {
       renderer.capturePrevious(current);
-      const controls: GameInput = started ? { ...sampled, interact: pendingInteract, attack: pendingAttack || sampled.attack, dodge: pendingDodge, command: input.continuousCommand ? sampled.command : pendingCommand,
+      const controls: GameInput = started && !current.venue?.pool ? { ...sampled, interact: pendingInteract, attack: pendingAttack || sampled.attack, dodge: pendingDodge, command: input.continuousCommand ? sampled.command : pendingCommand,
         equip: pendingEquip, reload: pendingReload, weaponCycle: pendingWeaponCycle, weaponSlot: pendingWeaponSlot,
         yardWork: sampled.yardWork || pendingYardCall, horn: sampled.horn || pendingCrewHorn } : EMPTY_INPUT;
       const closing=current.regional?.finale?.beat;
@@ -2439,6 +2479,12 @@ function frame(now: number): void {
   // The fitting mirror and vehicle studio render separately; retain the paused city behind them.
   // Include the backing size because a canvas resize clears its previous image.
   const freezeClothingBackdrop = started && (ui.screen === 'clothing' || ui.screen === 'workshop');
+  if (!started) poolView = null;
+  else if (!paused) {
+    const pointer = input.aimPointer;
+    poolView = poolPlay.frame(state, sampled, { at: pointer ? renderer.poolTableAt(pointer.x, pointer.y) : null, held: input.mouseHeld, aim: input.aimHeld, touch: input.touchActive, clicks: input.mouseClicks }, input.controllerActive, poolLinks);
+  }
+  renderer.setPoolView(poolView);
   const backdropKey = freezeClothingBackdrop
     ? `${ui.viewport.clientWidth}/${ui.viewport.clientHeight}/${renderer.canvas.width}/${renderer.canvas.height}/${window.devicePixelRatio || 1}`
     : '';

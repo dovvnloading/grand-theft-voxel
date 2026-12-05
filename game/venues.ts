@@ -166,7 +166,7 @@ export const VENUES: readonly VenueDefinition[] = [
     palette: { wall: 0x8b846b, floor: 0x7c6047, trim: 0x4d4639, accent: 0xb99c5d, light: 0xffc27b }, entry: { x: 0, z: 7.6 },
     props: [
       P('counter', -2.8, -.4, 6.6, 1.15, 1.1, { rotation: quarterTurn, color: 0x79543c, label: 'UNION TAPROOM' }), P('shelf', -3.65, -.4, 6.6, .45, 2.3, { rotation: quarterTurn }),
-      P('pool-table', .3, -6.2, 2.7, 3.6, .9, { color: 0x5e806b }), P('rack', 3.5, -6.2, .45, 3.4, 1.9),
+      P('pool-table', .3, -6.2, 1.49, 2.63, .9, { color: 0x2d6236 }), P('rack', 3.5, -6.2, .45, 3.4, 1.9),
       P('table', 2.55, -.6, 1.45, 1.3, .85), P('chair', 2.55, 1, .65, .65, .98, { rotation: halfTurn }), P('table', 2.55, 4.6, 1.45, 1.3, .85),
       P('chair', 2.55, 3, .65, .65, .98), P('chair', 2.55, 6.2, .65, .65, .98, { rotation: halfTurn }), P('bench', -2.8, 6, 2, .85, .8, { rotation: quarterTurn }),
       P('noticeboard', 0, -8.75, 4.4, .12, 2.3, { ...wall, label: 'POOL LEAGUE / WEDNESDAY' }), P('lamp', 3.45, 7.8, .4, .4, 2),
@@ -174,10 +174,11 @@ export const VENUES: readonly VenueDefinition[] = [
     ],
     interactions: [
       I('bar', 'Browse Sol’s supper menu', 'coffee', -1.2, -.5, '“The pie takes its time,” says Sol. “You’re welcome to do the same.”', { cost: 4, heal: 10 }),
+      I('cue-rack', 'Pick up a cue', 'pool', 2.55, -6.2, 'The house cues are straight, mostly. Somebody has left fresh chalk on the rail.'),
       I('league', 'Read the pool league scores', 'inspect', .2, -3.7, 'The night crew is two frames ahead. Someone has added a disputed win, then carefully erased it.'),
       I('history', 'Ask about the old union photograph', 'inspect', .3, 3.2, 'Sol points to the youngest face in the picture. “That was my dad. Never once got here before last orders.”'),
     ],
-    residents: [R('Sol', 'staff', -3.35, -4.3, halfTurn, 0xa89975), R('Pool regular', 'patron', -1.8, -6.2, quarterTurn, 0x76877a, { nightOnly: true }), R('Shift foreman', 'patron', 2.55, 3, halfTurn, 0x9b7756, { pose: 'seated' })],
+    residents: [R('Sol', 'staff', -3.35, -4.3, halfTurn, 0xa89975), R('Shift foreman', 'patron', 2.55, 3, halfTurn, 0x9b7756, { pose: 'seated' })],
   },
   {
     id: 'union-hall', name: 'Breakwater Union Hall', districtId: 'breakwater', buildingId: 'union',

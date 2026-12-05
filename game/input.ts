@@ -57,6 +57,12 @@ export class InputController {
   get mousePointer(): PointerPosition | null { return this.touchAim ? null : this.mousePosition; }
   get aimHeld(): boolean { return !!this.touchAim || (this.mouseAimHeld && !!this.mousePosition); }
   get aimPointer(): PointerPosition | null { return this.touchAim?.position ?? this.mousePosition; }
+  /** Left mouse button held over the game surface. */
+  get mouseHeld(): boolean { return this.mouseAttack && !!this.mousePosition && !this.touchAim; }
+  get touchActive(): boolean { return !!this.touchAim; }
+  /** Mouse presses on the game surface since load. */
+  get mouseClicks(): number { return this.clickCount; }
+  private clickCount = 0;
   onPause: () => void = () => {};
   onMap: () => boolean = () => false;
   onRadio: () => void = () => {};
@@ -185,6 +191,7 @@ export class InputController {
       else if (!this.inVehicle || this.driveBy) {
         this.mouseAttack = true;
         this.mouseAttackPressed = true;
+        this.clickCount++;
       }
     }, opts);
   }

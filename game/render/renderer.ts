@@ -2,6 +2,8 @@ import { HomeArtLibrary } from './safehouse-art';
 import { EmergencyResponseSet } from './emergency-response';
 import { SafehouseFrontage, SafehouseInterior } from './safehouse';
 import { VenueFrontages, VenueInterior } from './venues';
+import { poolPortrait } from './pool-table';
+import type { PoolPresentation, PoolSide } from '../pool-types';
 import { WorkshopFrontage } from './workshop';
 import { applyVehicleWorkshop } from './vehicle-workshop';
 import { VacationIsland } from './vacation-island';
@@ -629,7 +631,21 @@ export class GameRenderer {
     for (const vehicle of state.vehicles) this.previous.set(vehicle.id, { x: vehicle.x, z: vehicle.z, heading: vehicle.heading,
       altitude: vehicle.flight?.altitude, pitch: vehicle.flight?.pitch, roll: vehicle.flight?.roll });
     this.previous.set('player', { x: state.player.x, z: state.player.z, heading: state.player.heading });
+    this.venueInterior?.capturePool(state);
   }
+
+  private poolView: PoolPresentation | null = null;
+  /** The pool controller's presentation for the coming frames. */
+  setPoolView(view: PoolPresentation | null): void { this.poolView = view; }
+  /** Pointer to the Taproom table frame, once the table fills the view. */
+  poolTableAt(clientX: number, clientY: number): { x: number; y: number } | null {
+    return this.venueInterior?.poolTableAt(clientX, clientY, this.renderer.domElement.getBoundingClientRect()) ?? null;
+  }
+  poolScreen(x: number, y: number): { x: number; y: number } | null {
+    return this.venueInterior?.poolScreen(x, y, this.renderer.domElement.getBoundingClientRect()) ?? null;
+  }
+  poolReady(side: PoolSide, state: GameState): boolean { return this.venueInterior?.poolReady(side, state) ?? false; }
+  get poolPortrait(): boolean { return poolPortrait(this.container.clientWidth, this.container.clientHeight); }
 
   releaseFerryPapers(time:number):void {this.stormSites.releasePapers(time);}
 
@@ -878,7 +894,8 @@ export class GameRenderer {
     if (!titleMode && state.venue) {
       this.clearClothingRider();
       this.venueInterior ??= new VenueInterior();
-      this.venueInterior.draw(this.renderer,state,this.container.clientWidth,this.container.clientHeight,this.zoom,this.reducedMotion,this.reducedFlashes);
+      this.venueInterior.poolView=this.poolView;
+      this.venueInterior.draw(this.renderer,state,this.container.clientWidth,this.container.clientHeight,this.zoom,this.reducedMotion,this.reducedFlashes,alpha);
       return;
     }
     if (this.venueInterior) { this.venueInterior.dispose(); this.venueInterior = undefined; }
