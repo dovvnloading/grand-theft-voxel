@@ -28,6 +28,8 @@ export interface CombatStatus {
 }
 export const COMBAT_LIMITS = Object.freeze({ projectiles: 24, hazards: 16, statuses: 64 });
 export interface CombatState extends CombatSnapshot {
+  /** Seconds left on a semi-automatic press made during the cooldown; it fires when the weapon is ready. */
+  shotBuffer?: number;
   owned: FirearmId[];
   armor: number;
   actionTimer: number;
@@ -747,6 +749,8 @@ function fire(s: GameState, world: WorldDefinition, emit: CombatEmit, hooks: Com
 }
 
 /** Called after foot aim updates, before actor movement, exactly once per simulation tick. */
+/** How long a semi-automatic press made during the cooldown waits for the weapon (agent-chosen tuning). */
+const SHOT_BUFFER = .15;
 export function stepCombat(s: GameState, input: GameInput, dt: number, world: WorldDefinition, emit: CombatEmit, hooks: CombatHooks): void {
   if (!Number.isFinite(dt) || dt <= 0) return;
   dt = Math.min(dt, 1 / 20);
@@ -765,10 +769,11 @@ export function stepCombat(s: GameState, input: GameInput, dt: number, world: Wo
   combat.actionTimer = Math.max(0, combat.actionTimer - dt);
   combat.burstTimer = Math.max(-dt, combat.burstTimer - dt);
   combat.attackHeld = attack; combat.reloadHeld = !!input.reload; combat.cycleHeld = !!input.weaponCycle;
+  combat.shotBuffer = Math.max(0, (combat.shotBuffer ?? 0) - dt);
   stepOrdnance(s, dt, world, emit, hooks);
 
   if (s.player.vehicleId || s.player.health <= 0 || s.recoveryTimer > 0) {
-    combat.reloadTimer = 0; combat.reloadWeapon = null; combat.burstRemaining = 0; combat.burstWeapon = null;
+    combat.reloadTimer = 0; combat.reloadWeapon = null; combat.burstRemaining = 0; combat.burstWeapon = null; combat.shotBuffer = 0;
     combat.cooldown = Math.max(0, combat.cooldown); combat.aimBlend = 0; clearWeaponLock(combat.lock); return;
   }
   const slot = input.weaponSlot;
@@ -793,7 +798,7 @@ export function stepCombat(s: GameState, input: GameInput, dt: number, world: Wo
     }
   }
   if (changed || combat.equipped === 'unarmed' || s.foot.dodgeTimer > 0 || hasCombatStatus(s, 'player', 'stun')) {
-    combat.burstRemaining = 0; combat.burstWeapon = null; combat.cooldown = Math.max(0, combat.cooldown);
+    combat.burstRemaining = 0; combat.burstWeapon = null; combat.shotBuffer = 0; combat.cooldown = Math.max(0, combat.cooldown);
     clearWeaponLock(combat.lock); return;
   }
   const seeking = combat.equipped === 'rocket-launcher' && !!input.deliberateAim && combat.reloadTimer <= 0
@@ -815,9 +820,16 @@ export function stepCombat(s: GameState, input: GameInput, dt: number, world: Wo
     }
     return;
   }
-  if (combat.reloadTimer > 0 || combat.cooldown > EPSILON) return;
   const weapon = WEAPONS[combat.equipped];
-  const wantsShot = weapon.automatic ? attack : attackPressed;
+  if (combat.reloadTimer > 0 || combat.cooldown > EPSILON) {
+    // A semi-automatic press just before the weapon is ready is held briefly and fires at readiness.
+    // It never shortens the cadence, survives a reload, holster or pause, or repeats from a held trigger.
+    if (combat.reloadTimer > 0) combat.shotBuffer = 0;
+    else if (attackPressed && !weapon.automatic) combat.shotBuffer = SHOT_BUFFER;
+    return;
+  }
+  const buffered = (combat.shotBuffer ?? 0) > 0; combat.shotBuffer = 0;
+  const wantsShot = weapon.automatic ? attack : attackPressed || buffered;
   if (!wantsShot) { combat.cooldown = Math.max(0, combat.cooldown); return; }
   if (weapon.mode !== 'melee' && combat.ammo[weapon.id].magazine <= 0) {
     if (attackPressed) emit('combat', 'weapon_empty', { x: s.player.x, z: s.player.z });
