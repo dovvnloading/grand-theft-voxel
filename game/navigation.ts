@@ -2,6 +2,7 @@ import { routeAcrossRegion } from './regions/routes';
 import { COUNTY_EDGE, countyRoute, pt } from './bellwether';
 import { WORLD } from './world';
 import { sidewalkFixtures } from './sidewalk-fixtures';
+import { brokenStreetPropIds, streetDamageWorldMetadata, type StreetDamageState } from './street-damage';
 import type { Collider, Vec2, WorldDefinition } from './core/types';
 
 const distance = (a: Vec2, b: Vec2) => Math.hypot(a.x - b.x, a.z - b.z);
@@ -17,9 +18,46 @@ export interface WorldCollisionIndex {
 }
 const collisionIndexes = new WeakMap<WorldDefinition, WorldCollisionIndex>();
 const immutableWorlds = new WeakSet<WorldDefinition>();
+const liveCollisionIndexes = new WeakMap<WorldDefinition, { base: WorldCollisionIndex; state: StreetDamageState; index: WorldCollisionIndex }>();
 const CELL_SIZE = 64;
 /** Reused by navigation and each simulation tick. Mutable test worlds invalidate it. */
 export function worldCollisionIndex(world: WorldDefinition): WorldCollisionIndex {
+  const base = staticWorldCollisionIndex(world), metadata = streetDamageWorldMetadata(world);
+  if (!metadata) return base;
+  const cached = liveCollisionIndexes.get(world);
+  if (cached?.base === base && cached.state === metadata.state) return cached.index;
+  const state = metadata.state, active = new Map(base.byId);
+  let revision = -1, signatureRevision = -1, signature = '';
+  const refresh = () => {
+    if (revision === state.collisionRevision) return;
+    const broken = brokenStreetPropIds(state);
+    // Retained map and index handles both observe a newly broken piece within
+    // the current collision pass, rather than retaining an invisible wall.
+    active.clear(); for (const [id, box] of base.byId) if (!broken.has(id)) active.set(id, box);
+    revision = state.collisionRevision;
+  };
+  const byId = new Proxy(active, { get(target, key) {
+    refresh(); const value = Reflect.get(target, key, target);
+    return typeof value === 'function' ? value.bind(target) : value;
+  } });
+  const index: WorldCollisionIndex = {
+    get signature() {
+      if (signatureRevision !== state.collisionRevision) {
+        signature = `${base.signature}|street-damage:${state.collisionRevision}`;
+        signatureRevision = state.collisionRevision;
+      }
+      return signature;
+    },
+    byId,
+    query(minX, minZ, maxX, maxZ) {
+      const broken = brokenStreetPropIds(state);
+      return base.query(minX, minZ, maxX, maxZ).filter(box => !broken.has(box.id));
+    },
+  };
+  liveCollisionIndexes.set(world, { base, state, index });
+  return index;
+}
+function staticWorldCollisionIndex(world: WorldDefinition): WorldCollisionIndex {
   const cached = collisionIndexes.get(world);
   if (cached && immutableWorlds.has(world)) return cached;
   const signature = [!!world.streetFixtures, world.bounds.minX, world.bounds.maxX, world.bounds.minZ, world.bounds.maxZ,

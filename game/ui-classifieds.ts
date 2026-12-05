@@ -9,7 +9,7 @@ import { classifiedPresence, ownedValuation, packageName, titled, type Classifie
 import { workshopCar } from './core/workshop';
 import type { GameState, VehicleSnapshot } from './core/types';
 import { RegisterDarkroom } from './render/classifieds-photo';
-import { sign } from './ui-art';
+import { interfaceArt, sign } from './ui-art';
 import { vehicleDefinition } from './vehicle-catalog';
 import { factoryPackage, FACTORY_PACKAGE_IDS, FACTORY_PACKAGES, streetTrim, TWO_TONE_BODIES, type FactoryPackage } from './vehicle-trim';
 import type { PersonalCar } from './workshop';
@@ -40,15 +40,15 @@ const POINT_HINT: Readonly<Record<InspectionPoint, string>> = {
 
 export const classifiedsDialog = `<section id="classifieds-screen" class="modal register-panel" role="dialog" aria-modal="true" aria-labelledby="register-title" hidden>
   <header class="register-mast">
-    <div class="register-ear"><span>MOTOR</span><b>CLASSIFIEDS</b><small>SECTION D</small></div>
+    <div class="register-ear register-motor-cut"><img src="${interfaceArt('display/menus/motor-register.webp')}" alt=""><b>Motor classifieds</b><small>SECTION D</small></div>
     <div class="register-flag"><p id="register-date" class="register-dateline">FRIDAY, OCTOBER 16, 1998</p><h2 id="register-title">The Vesper Bay Evening Register</h2><p class="register-tagline">LATE CITY EDITION <i></i> PRIVATE SALES ACROSS VESPER BAY &amp; BELLWETHER COUNTY <i></i> <span id="register-edition">No. 1</span></p></div>
     <div class="register-ear register-wallet"><span>CASH IN HAND</span><strong id="register-cash">$0</strong></div>
     <button type="button" class="register-close" data-action="classifieds-close" aria-label="Close the Evening Register">${sign('close')}<span>CLOSE</span></button>
   </header>
   <nav class="register-tabs" role="tablist" aria-label="Sections of the motor classifieds">
-    <button type="button" role="tab" id="register-tab-market" data-action="classifieds-tab" data-value="market" aria-selected="true">For sale <b id="register-open-count">0</b></button>
-    <button type="button" role="tab" id="register-tab-garage" data-action="classifieds-tab" data-value="garage" aria-selected="false">Sell your car <b id="register-ad-count">0</b></button>
-    <button type="button" role="tab" id="register-tab-book" data-action="classifieds-tab" data-value="book" aria-selected="false">Spotter’s book <b id="register-seen-count">0</b></button>
+    <button type="button" role="tab" id="register-tab-market" data-action="classifieds-tab" data-value="market" aria-selected="true">${sign('motor-ads')}For sale <b id="register-open-count">0</b></button>
+    <button type="button" role="tab" id="register-tab-garage" data-action="classifieds-tab" data-value="garage" aria-selected="false">${sign('car-title')}Sell your car <b id="register-ad-count">0</b></button>
+    <button type="button" role="tab" id="register-tab-book" data-action="classifieds-tab" data-value="book" aria-selected="false">${sign('inspection')}Spotter’s book <b id="register-seen-count">0</b></button>
     <span id="register-next" class="register-next">NEXT EDITION AT 17:00</span>
   </nav>
   <div class="register-body">

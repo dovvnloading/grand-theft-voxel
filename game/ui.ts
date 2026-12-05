@@ -240,6 +240,17 @@ export class GameUI {
           (equip.disabled ? route.hidden ? selected : route : equip)?.focus({ preventScroll: true });
         }
       }
+      const registerTab = (e.target as HTMLElement)?.closest<HTMLButtonElement>('.register-tabs [role="tab"]');
+      if (registerTab && ['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(e.key)) {
+        const tabs = Array.from(registerTab.parentElement!.querySelectorAll<HTMLButtonElement>('[role="tab"]'));
+        const index = tabs.indexOf(registerTab);
+        const next = e.key === 'Home' ? 0 : e.key === 'End' ? tabs.length - 1
+          : (index + tabs.length + (e.key === 'ArrowLeft' ? -1 : 1)) % tabs.length;
+        e.preventDefault();
+        tabs[next].click();
+        tabs[next].focus();
+        return;
+      }
       if ((e.target as HTMLElement)?.closest('.pause-tabs') && ['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(e.key)) {
         e.preventDefault();
         this.onAction(e.key === 'Home' ? 'pause' : e.key === 'End' ? 'campaign' : this.screen === 'campaign' ? 'pause' : 'campaign');

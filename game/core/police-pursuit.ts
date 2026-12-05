@@ -9,6 +9,7 @@ import { clearCombatTactics, stepCombatTactics } from './combat-tactics';
 import { hearOpponent, partnerPosition, searchWaypoint, seeOpponent } from './enemy-attention';
 import { clearFootSegment } from './foot-navigation';
 import { streetLineOfSight } from './street-senses';
+import { impactStreetProp } from './street-damage';
 import { policeIdentifies } from './police-identification';
 import { policeHuntOrder, policeHuntRouteFailed, recordPoliceHuntBehavior, reportPoliceHuntProgress } from './police-hunt';
 import { behaviorAction, behaviorCondition, behaviorSelector, behaviorSequence, tickBehaviorTree,
@@ -336,7 +337,12 @@ function fireAtPlayer(s: GameState, officer: NpcState, w: WorldDefinition, emit:
       fromY: heights.height + (heights.endHeight - heights.height) * muzzle / heights.range,
       toY: heights.height + (heights.endHeight - heights.height) * length / heights.range,
       hitKind: hit ? 'flesh' : trace.kind === 'world' ? 'concrete' : trace.kind === 'vehicle' ? 'metal' : 'none' } });
-  if (!hit) return;
+  if (!hit) {
+    if (trace.kind === 'world') impactStreetProp(s, w, trace.id, {
+      source: 'firearm', damage: 15, dx, dz, strength: .46, instigatorId: officer.id,
+    }, emit);
+    return;
+  }
   const damage = applyPlayerDamage(s, 15);
   emit('combat', 'damage_impact', { x, z, value: damage, impact: {
     source: 'firearm', targetKind: 'player', targetId: 'player', instigatorId: officer.id,

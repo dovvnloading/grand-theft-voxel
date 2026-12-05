@@ -7,6 +7,7 @@ import { emitAnimalDamage } from './animal-targeting';
 import { damageCivilian } from './crowd';
 import { recordVehicleDamage } from './vehicle-damage';
 import { clearFootSegment } from './foot-navigation';
+import { impactStreetProp } from './street-damage';
 import { pointVehicleContact, vehicleBounds, vehicleContact, vehicleObstacleContact, vehicleExitPositions } from './vehicle-footprint';
 import { worldCollisionIndex } from '../navigation';
 import { effectiveDamageResistance, resolveVehicleModel } from '../vehicle-catalog';
@@ -346,6 +347,9 @@ function resolveDuelVolley(s:GameState,r:RareRun,w:WorldDefinition,h:RareHooks) 
       r.flags.bystanderHit=true;if(hit.target.health<=0)r.flags.bystanderKilled=true;
     }
     else if(hit.kind==='animal') emitAnimalDamage(s,hit.id,WEAPONS.sidearm.damage,'firearm',h.emit,shooter.id,{x:dx,z:dz});
+    else if(hit.kind==='world') impactStreetProp(s,w,hit.id,{
+      source:'firearm',damage:WEAPONS.sidearm.damage,dx,dz,strength:.65,instigatorId:shooter.id,
+    },h.emit);
     else if(hit.kind==='vehicle'){
       const damage=Math.min(hit.target.health,WEAPONS.sidearm.damage*.45/effectiveDamageResistance(hit.target));
       hit.target.health=Math.max(0,hit.target.health-damage);recordVehicleDamage(hit.target,damage,dx,dz,'firearm');

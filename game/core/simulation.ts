@@ -108,6 +108,8 @@ import { awaitingTicket, canRecoverBag, interactPrologue, prologueInteraction, p
 import { clearFootSegment, FOOT_RADIUS } from './foot-navigation';
 import { PedestrianFlow } from './pedestrian-flow';
 import { createArsenal, equipWeapon, stepArsenal } from './weapons';
+import { createStreetDamage, impactStreetPropByVehicle, blastStreetProps, stepStreetDamage } from './street-damage';
+import { streetWaterAt } from '../street-damage';
 import { snapshotLoadout } from '../arsenal';
 import { supplyLead } from '../supplies';
 import { claimNearbyLocker, lockerPrompt, nearbyLocker, stepSupplies } from './supplies';
@@ -410,7 +412,7 @@ function createBaseGame(w: WorldDefinition, seed: number, nightSeed: number, inv
     sideJob: { active: false, carId: null, completed: 0, payout: 175 }, events: [], eventSerial: 0, rewardLedger: [], checkpoint: null as unknown as Checkpoint,
     stats: { distance: 0, collisions: 0, topSpeed: 0, pursuitsEscaped: 0, completedJobs: 0 }, interactHeld: false, recoveryTimer: 0, recoveryReason: null,
     disturbance: { incidents: [], lastIncidentAt: -10 },
-    pager: createPagerState(nightSeed),
+    pager: createPagerState(nightSeed), streetDamage: createStreetDamage(),
   };
   spawnTraffic(s, w);
   spawnHelipadAircraft(s, w);
@@ -774,10 +776,14 @@ export function resetCheckpoint(s: GameState, w: WorldDefinition, recoverFires =
   const nutrition = snapshotNutrition(loadingSave ? cp.nutrition ?? freshNutrition() : s.nutrition);
   // The pager travels with played time, like street memory: a retry never unsends a page.
   const pager = s.pager;
+  // Environmental damage belongs to the played world, including loaded saves;
+  // rebuilding checkpoint traffic must not repair the street around the player.
+  const streetDamage = s.streetDamage;
   repairDockCheckpoint(cp);
   // createBaseGame replaces trafficLaw as well as the fleet: no stop, observer
   // dwell, patrol circuit or officer assignment survives a checkpoint reset.
-  Object.assign(s, createBaseGame(w, s.seed, s.seed)); s.marinePeople = []; s.palace = undefined; s.mission = { ...cp.mission, failures }; s.rewardLedger = [...cp.rewardLedger];
+  Object.assign(s, createBaseGame(w, s.seed, s.seed)); s.streetDamage = streetDamage ?? createStreetDamage();
+  s.marinePeople = []; s.palace = undefined; s.mission = { ...cp.mission, failures }; s.rewardLedger = [...cp.rewardLedger];
   s.animals = restoreAnimalState(s.seed, cp.animals);
   s.street = street; restoreResidents(s);
   s.pager = pager ?? createPagerState(s.seed);
@@ -1856,6 +1862,7 @@ function explodeVehicle(s: GameState, car: VehicleState, w: WorldDefinition): vo
       source: 'explosion', targetId: 'player', targetKind: 'player', instigatorId: car.id,
       directionX: dx / (length || 1), directionZ: dz / (length || 1), damage: amount, fatal: s.player.health <= 0, strength } });
   }
+  blastStreetProps(s, w, { x: car.x, z: car.z, y: helicopterAltitude(car) + 1 }, radius, 105, explosionEmit, car.id);
   panicCrowd(s, car, radius * 4, w); alertActorsToNoise(s, car, radius * 5, explosionEmit, w);
   frightenTraffic(s, car, radius * 4, w, car.id);
   signalAnimalNoise(s, car, radius * 5);
@@ -2048,6 +2055,8 @@ function constrainVehicleToWorld(car: VehicleState, w: WorldDefinition): number 
  * stationary cars. A blocked corner cannot leave an actor inside a building. */
 function roadsideMaterial(collider: Collider): VehicleCollisionSurface | undefined {
   const { kind, detailKind } = collider as Collider & { kind?: string; detailKind?: string };
+  if (/^foot-(bin|paper)-/.test(collider.id)) return 'bin';
+  if (/^foot-(lamp|hydrant)-/.test(collider.id)) return 'bollard';
   if (kind === 'fence') return 'fence';
   if (kind === 'dumpster' || detailKind === 'service-bin' || detailKind === 'refuse-pickup') return 'bin';
   if (detailKind === 'market-crates' || detailKind === 'work-stock' || collider.id.includes('-crate')) return 'crate';
@@ -2056,7 +2065,7 @@ function roadsideMaterial(collider: Collider): VehicleCollisionSurface | undefin
   return undefined;
 }
 
-function resolveVehicleWorld(car: VehicleState, w: WorldDefinition, index: WorldCollisionIndex): {
+function resolveVehicleWorld(s: GameState, car: VehicleState, w: WorldDefinition, index: WorldCollisionIndex): {
   moved: boolean; clear: boolean; impulse: number; surface?: VehicleCollisionSurface; point?: Vec2;
 } {
   const beforeX = car.x, beforeZ = car.z, beforeHeading = car.heading;
@@ -2069,6 +2078,33 @@ function resolveVehicleWorld(car: VehicleState, w: WorldDefinition, index: World
     let corrected = false, overlaps = false;
     for (const box of index.query(bounds.minX, bounds.minZ, bounds.maxX, bounds.maxZ)) {
       let hit = vehicleObstacleContact(car, box); if (!hit || hit.depth <= 1e-7) continue;
+      const approach = -(car.vx * hit.nx + car.vz * hit.nz);
+      if (approach > .05) {
+        const contactPoint = vehicleImpactPoint(car, box, hit.nx, hit.nz);
+        const prop = impactStreetPropByVehicle(s, w, car, box, approach, { nx: hit.nx, nz: hit.nz },
+          (type, key, extra) => emit(s, type, key, extra));
+        if (prop.broken) {
+          // A breakable object absorbs momentum without bouncing the body back
+          // off an invisible wall. Remaining scenery still resolves below.
+          car.vx *= prop.momentumRetention; car.vz *= prop.momentumRetention;
+          if (prop.newlyBroken) {
+            const beforeHealth = car.health;
+            damageVehicleByWeapon(s, car, prop.vehicleDamage, hit.nx, hit.nz, 'vehicle', contactPoint);
+            if (car.health < beforeHealth) emit(s, 'combat', 'damage_impact', {
+              ...contactPoint, impact: { source: 'vehicle', targetId: car.id, targetKind: 'vehicle', instigatorId: box.id,
+                directionX: hit.nx, directionZ: hit.nz, damage: beforeHealth - car.health,
+                fatal: car.health <= 0, strength: Math.min(1, approach / 24) },
+            });
+            if (car.id === s.player.vehicleId) {
+              s.stats.collisions++;
+              recordWitnessedCollision(s, approach, contactPoint, w);
+            }
+            panicCrowd(s, box, Math.min(24, 7 + approach), w);
+          }
+          corrected = true;
+          continue;
+        }
+      }
       overlaps = true;
       const fits = (contact: { nx: number; nz: number; depth: number }) => insideVehicleBounds(vehicleBounds({ kind: car.kind, modelId: car.modelId, heading: car.heading,
         x: car.x + contact.nx * contact.depth, z: car.z + contact.nz * contact.depth }), w.bounds);
@@ -2118,7 +2154,10 @@ function integrateCar(s: GameState, car: VehicleState, input: GameInput, dt: num
   const offroad = rural ? rural !== 'paved' : !onWeighbridge && !w.roads.vertical.some(x => Math.abs(car.x - x) < w.roads.width / 2) && !w.roads.horizontal.some(z => Math.abs(car.z - z) < w.roads.width / 2);
   let brake = clamp(input.brake, 0, 1);
   const exposure = roadExposureAt(car.x, car.z, !!s.yard);
-  const road = sampleRoadConditions(climate, car.x, car.z, Math.hypot(car.vx, car.vz), offroad, exposure);
+  const water = streetWaterAt(s.streetDamage, w, car);
+  const roadClimate = water > 0 ? { wet: Math.max(climate?.wet ?? 0, water * .95), snow: climate?.snow ?? 0,
+    severity: climate?.severity ?? 0, blizzard: climate?.blizzard ?? 0, wind: climate?.wind ?? 0 } : climate;
+  const road = sampleRoadConditions(roadClimate, car.x, car.z, Math.hypot(car.vx, car.vz), offroad, exposure);
   if (road.grip < 1 && (car.driver === 'traffic' || car.driver === 'police' || car.driver === 'emergency' || car.driver === 'rival' || car.driver === 'racer')) {
     // The route follower still owns direction. Give it a longer approach to a
     // corner on ice, instead of letting every civilian hit it at dry-road speed.
@@ -2170,7 +2209,7 @@ function integrateCar(s: GameState, car: VehicleState, input: GameInput, dt: num
   const poweringOnSnow = road.snow > .08 && car.health > 0 && Math.abs(throttle) > .08 && !brake && !input.handbrake;
   if (!poweringLift && !poweringOnSnow && Math.abs(car.vx) + Math.abs(car.vz) < .025) { car.vx = 0; car.vz = 0; }
   car.x += car.vx * dt; car.z += car.vz * dt;
-  const preImpactX = car.vx, preImpactZ = car.vz, contact = resolveVehicleWorld(car, w, index);
+  const preImpactX = car.vx, preImpactZ = car.vz, contact = resolveVehicleWorld(s, car, w, index);
   damageVehicle(s, car, contact.impulse, contact.point?.x ?? car.x, contact.point?.z ?? car.z, car.vx - preImpactX, car.vz - preImpactZ, false, contact.surface, contact.point); car.speed = Math.hypot(car.vx, car.vz);
   const wheelSlip = Math.sign(throttle) * Math.max(0, Math.abs(throttle) - .35) * (1 - road.drive) * clamp(14 - Math.abs(longitudinal), 0, 10);
   car.wheelSpin += (longitudinal + wheelSlip) * dt / 0.36; car.brakeLight = brake > 0.1 || throttle < -0.1 || input.handbrake;
@@ -2244,7 +2283,7 @@ function resolveVehiclePairs(s: GameState, w: WorldDefinition, index: WorldColli
         if (!moved) clearVehiclePoses.add(car);
         continue;
       }
-      const preImpactX = car.vx, preImpactZ = car.vz, repair = resolveVehicleWorld(car, w, index); corrected ||= repair.moved;
+      const preImpactX = car.vx, preImpactZ = car.vz, repair = resolveVehicleWorld(s, car, w, index); corrected ||= repair.moved;
       if (repair.clear) clearVehiclePoses.add(car);
       if (repair.impulse > 0) damageVehicle(s, car, repair.impulse, repair.point?.x ?? car.x, repair.point?.z ?? car.z, car.vx - preImpactX, car.vz - preImpactZ, false, repair.surface, repair.point);
     }
@@ -3641,7 +3680,9 @@ export function stepGame(s: GameState, input: GameInput, dt: number, w: WorldDef
     input = { ...EMPTY_INPUT, interact: input.interact };
   }
   stepGameFrame(s, input, dt, w, viewBounds, climate ? roadClimateAt(climate, s.time) : undefined);
-  validatePlayerCover(s);
+  const aftermathWorld = playableWorld(s, w);
+  stepStreetDamage(s, Math.max(0, s.time - before.time), aftermathWorld, viewBounds);
+  validatePlayerCover(s, undefined, aftermathWorld);
   stepNutrition(s, s.time - before.time, before);
   stepLottery(s, Math.min(dt, Math.max(0, s.time - before.time)), { emit: (type, key, extra) => emit(s, type, key, extra) });
   stepPager(s, Math.min(dt, Math.max(0, s.time - before.time)), w, pagerHooks(s));

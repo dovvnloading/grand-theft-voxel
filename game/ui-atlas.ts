@@ -94,7 +94,7 @@ export class AtlasController {
     this.index = document.createElement('section'); this.index.className = 'atlas-index';
     this.index.setAttribute('aria-label', 'Destination finder');
     this.index.innerHTML = `<div class="atlas-index-heading"><span>VESPER SURVEY & TRAVEL</span><b>Find your next stop.</b></div>
-      <label class="atlas-search"><span aria-hidden="true">⌕</span><input type="search" maxlength="80" placeholder="Place, service or district" aria-label="Search destinations" autocomplete="off" spellcheck="false"><kbd>/</kbd></label>
+      <label class="atlas-search">${sign('pin')}<input type="search" maxlength="80" placeholder="Place, service or district" aria-label="Search destinations" autocomplete="off" spellcheck="false"><kbd>/</kbd></label>
       <div class="atlas-filters" role="group" aria-label="Destination categories"><button type="button" data-atlas-category="all">All places</button>${Object.entries(CATEGORY).map(([id, item]) => `<button type="button" data-atlas-category="${id}">${item.label}</button>`).join('')}<button type="button" data-atlas-category="saved">☆ Saved</button></div>
       <div class="atlas-results-heading"><span class="atlas-count"></span><span>NEAREST FIRST</span></div>
       <div class="atlas-results" aria-label="Matching destinations"></div><section class="atlas-detail" aria-label="Selected destination"></section>`;

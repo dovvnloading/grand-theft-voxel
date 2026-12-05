@@ -56,6 +56,8 @@ import { readVehicleBuild, readWorkshop, validateWorkshopOwnership } from './wor
 import { readClassifieds, validateClassifiedsOwnership } from './classifieds-save';
 import { readLottery } from './lottery-save';
 import { readPager, snapshotPager } from './pager-save';
+import { createStreetDamage, snapshotStreetDamage } from './street-damage';
+import { readStreetDamage } from './street-damage-save';
 import { LOTTERY_PRIZE_CARS, isLotteryPrizeVehicle } from '../lottery';
 import { ferryBoardingWindow } from '../city-content';
 import { HOLDUP_COOLDOWN, HOLDUP_TARGETS, holdupTarget, type HoldupProgress } from '../holdups';
@@ -851,7 +853,8 @@ export function serializeSave(state: GameState): string {
   // local footing whenever an already-committed holiday is saved or auto-saved.
   if (checkpoint.lottery?.vacation.trip && state.lottery.vacation.trip)
     checkpoint.lottery.vacation.trip = { ...state.lottery.vacation.trip };
-  return JSON.stringify({ version: SAVE_VERSION, seed: state.seed, checkpoint, stats: { ...state.stats }, time: state.time, street:state.street.history, pager: snapshotPager(state.pager) });
+  return JSON.stringify({ version: SAVE_VERSION, seed: state.seed, checkpoint, stats: { ...state.stats }, time: state.time,
+    street: state.street.history, pager: snapshotPager(state.pager), streetDamage: snapshotStreetDamage(state.streetDamage) });
 }
 /** Never deletes or replaces bad input. Callers can preserve it and offer another slot. */
 export function decodeSave(raw: string, world: WorldDefinition) {
@@ -1249,14 +1252,16 @@ export function decodeSave(raw: string, world: WorldDefinition) {
     distance: number(st.distance, 'Distance', 0, 1e9), collisions: number(st.collisions, 'Collisions', 0, 1e8, true), topSpeed: number(st.topSpeed, 'Top speed', 0, 300),
     pursuitsEscaped: number(st.pursuitsEscaped, 'Pursuits', 0, 1e8, true), completedJobs: number(st.completedJobs, 'Completed jobs', 0, 1e8, true),
   };
-  return {seed,time,checkpoint,stats,history:readStreet(data.street,seed),pager:readPager(data.pager,seed)};
+  return {seed,time,checkpoint,stats,history:readStreet(data.street,seed),pager:readPager(data.pager,seed),
+    streetDamage:readStreetDamage(data.streetDamage,world,fail)};
 }
 
 export function restoreSave(raw: string, world: WorldDefinition): GameState {
-  const {seed,time,checkpoint,stats,history,pager}=decodeSave(raw,world);
+  const {seed,time,checkpoint,stats,history,pager,streetDamage}=decodeSave(raw,world);
   const failures=checkpoint.mission.failures;
   const state = createGame(world, seed);
   state.street = newStreet(seed, history);
+  state.streetDamage = createStreetDamage(streetDamage);
   state.checkpoint = checkpoint; state.stats = stats; state.time = time; state.tick = Math.floor(state.time * 60);
   resetCheckpoint(state, world, false, true);
   state.pager = pager;

@@ -77,6 +77,7 @@ import { industrialActor, industrialOperating, industrialView } from '../core/in
 import { INDUSTRIAL_CRANE } from '../industrial-world';
 import { ViolenceEffects, type BloodIntensity } from './violence-effects';
 import { VehicleEffects } from './vehicle-effects';
+import { StreetDamageEffects } from './street-damage';
 import { HelicopterEffects, poseHelicopter } from './helicopters';
 import { createMarineWaterfront, poseMarineWaterfront, WatercraftEffects, WATERCRAFT_SURFACE_Y } from './watercraft';
 import { poseCharacterHelm, poseCharacterSwimming } from './models';
@@ -236,6 +237,7 @@ export class GameRenderer {
   private particleMesh: THREE.InstancedMesh;
   private violenceEffects: ViolenceEffects;
   private vehicleEffects: VehicleEffects;
+  private streetDamage: StreetDamageEffects;
   private readonly preparedImpacts = new Set<GameRenderer['quality']>();
   private matrix = new THREE.Object3D();
   private streetLife: ReturnType<typeof createStreetLife>;
@@ -307,6 +309,7 @@ export class GameRenderer {
     this.industrialProps = createIndustrialSet(this.scene, model => this.lighting.apply(model));
     this.violenceEffects = new ViolenceEffects(this.scene, WORLD);
     this.vehicleEffects = new VehicleEffects(this.scene, WORLD);
+    this.streetDamage = new StreetDamageEffects(this.scene, WORLD, this.city.streetFixtures, this.surfaceUniforms);
     this.helicopterEffects = new HelicopterEffects(this.scene, !limitedTextureUnits);
     this.watercraftEffects = new WatercraftEffects(this.scene);
     this.marineWaterfront = createMarineWaterfront(); this.scene.add(this.marineWaterfront);
@@ -676,7 +679,7 @@ export class GameRenderer {
       streetCameraDepth(p, playableWorld(state,WORLD), this.cameraHeight, this.reducedMotion ? 48 : 78));
     this.previous.clear();
     this.shake = 0;
-    this.violenceEffects.clear(); this.vehicleEffects.clear(); this.particlePool.length = 0;
+    this.violenceEffects.clear(); this.vehicleEffects.clear(); this.streetDamage.clear(); this.particlePool.length = 0;
     this.weaponPresentation.reset();
     this.pendingPresentationEvents.length = 0;
     this.playerStride = 0; this.playerGait = 0;
@@ -1133,6 +1136,9 @@ export class GameRenderer {
 
     this.city.update(dt, time, this.reducedMotion || this.reducedFlashes, state.campaign.yardProtected, state.campaign.testGate === SHOP_RETURN || state.campaign.testBest > 0, yardRepairRate(state)===15,stageForChapter(chapterNumber(state.regional))>0,
       titleMode ? undefined : displayedPosition);
+    this.streetDamage.update(titleMode ? undefined : state.streetDamage, view,
+      { quality: this.quality, reducedMotion: this.reducedMotion, reducedFlashes: this.reducedFlashes },
+      titleMode || !!state.yard || !!yardFloor || farShore);
     const displayedAltitude = vehicle?.flight ? Math.max(0, displayedPosition.y - .18) : 0;
     if (titleMode) this.desiredFocus.set(11 + (this.reducedMotion ? 0 : Math.sin(time * .035) * 3), 0, 5 + (this.reducedMotion ? 0 : Math.cos(time * .04) * 2));
     else if (industrialOperating(state)) this.desiredFocus.set((INDUSTRIAL_CRANE.bounds.minX + INDUSTRIAL_CRANE.bounds.maxX) / 2, 0, (INDUSTRIAL_CRANE.bounds.minZ + INDUSTRIAL_CRANE.bounds.maxZ) / 2);
@@ -1309,6 +1315,7 @@ export class GameRenderer {
     this.venueInterior?.dispose(); this.venueFrontages.dispose();
     this.workshopFrontage.dispose();
     this.vacationIsland?.dispose();
+    this.streetDamage.dispose();
     this.resizeObserver.disconnect(); this.county?.dispose(); this.regionalStreets.dispose();this.actRooms.dispose();this.stormSites.dispose();this.recoveryLane.dispose(); this.city.dispose(); this.atmosphere.dispose(); this.overpass.dispose();
     this.scene.remove(this.tracks.mesh); this.tracks.dispose();
     this.scene.remove(this.weatherWakes.mesh); this.weatherWakes.dispose();

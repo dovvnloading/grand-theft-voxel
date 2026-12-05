@@ -412,6 +412,8 @@ export interface Checkpoint {
 }
 export interface GameStats { distance: number; collisions: number; topSpeed: number; pursuitsEscaped: number; completedJobs: number }
 export interface GameState {
+  /** The street keeps impact damage across mission retries; debris remains presentation-only. */
+  streetDamage: import('../street-damage').StreetDamageState;
   /** Dispatched crews and calls are transient; acquired vehicles save normally. */
   emergency?: import('../emergency-response').EmergencyResponseState;
   workshop: import('../workshop').WorkshopState;

@@ -1,3 +1,4 @@
+import { sign } from './ui-art';
 import type { GameState } from './core/types';
 import type { PoolGroup, PoolMatch, PoolRegularId, PoolSide } from './pool-types';
 import { POOL_REGULARS, poolRegular, regularDefaultStake, regularGreeting, regularHours, regularPresent, regularStakes } from './pool-regulars';
@@ -28,8 +29,8 @@ export class PoolUI {
   constructor(root: HTMLElement) {
     this.panel.id = 'pool-screen'; this.panel.className = 'modal pool-panel'; this.panel.hidden = true;
     this.panel.setAttribute('role', 'dialog'); this.panel.setAttribute('aria-modal', 'true'); this.panel.setAttribute('aria-labelledby', 'pool-title');
-    this.panel.innerHTML = `<header class="pool-mast"><div><p>UNION TAPROOM · THE BACK ROOM</p><h2 id="pool-title">Eight-ball, on the house table.</h2></div>
-      <button type="button" class="pool-close" data-action="pool-close" aria-label="Put the cue back">BACK</button></header>
+    this.panel.innerHTML = `<header class="pool-mast"><div><p>${sign('eight-ball')}UNION TAPROOM · THE BACK ROOM</p><h2 id="pool-title">Eight-ball, on the house table.</h2></div>
+      <button type="button" class="pool-close" data-action="pool-close" aria-label="Put the cue back">${sign('close')}BACK</button></header>
       <div class="pool-body"><nav class="pool-players" aria-label="Who to play"></nav><article class="pool-pick" aria-live="polite"></article></div>`;
     this.hud.className = 'pool-hud'; this.hud.hidden = true;
     this.hud.innerHTML = `<div class="pool-score">
@@ -44,9 +45,9 @@ export class PoolUI {
         <div class="pool-spin" role="slider" aria-label="Cue tip position" tabindex="0"><i></i></div>
         <div class="pool-readout"><p class="pool-hint"></p><p class="pool-call"></p></div>
         <div class="pool-buttons">
-          <button type="button" data-action="pool-nudge" data-value="1" aria-label="Nudge aim left">◀</button>
+          <button type="button" data-action="pool-nudge" data-value="1" aria-label="Nudge aim left">${sign('left')}</button>
           <button type="button" class="pool-strike" data-action="pool-strike">STRIKE</button>
-          <button type="button" data-action="pool-nudge" data-value="-1" aria-label="Nudge aim right">▶</button>
+          <button type="button" data-action="pool-nudge" data-value="-1" aria-label="Nudge aim right">${sign('right')}</button>
           <button type="button" class="pool-place" data-action="pool-place">PLACE</button>
           <button type="button" class="pool-pocket" data-action="pool-pocket">POCKET</button>
           <button type="button" data-action="pool-guide">GUIDE</button>
