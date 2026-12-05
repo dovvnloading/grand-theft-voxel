@@ -33,11 +33,11 @@ import { nearbyClothingStore, purchaseClothing, clothingAccessReason, type Cloth
 import { atDockThreshold, inLoadingBay, YARD } from '../m11-yard';
 import { crownObjective, crownUse, EXECUTIVE, useCrown } from './crown-access';
 import { inspectSedanHit, highImpact, highObjective, highPrompt, resumeHigh, stepHigh, useHigh } from './high-water';
-import { memoryBeat, poolId, sedanId, unarmedBeat } from '../high-water';
+import { BEATS as HIGH_BEATS, memoryBeat, poolId, sedanId, unarmedBeat } from '../high-water';
 import { constrainSouthGate, finishRateYard, rateCollisionWorld, rateImpact, rateObjective, ratePrompt, stepRate, useRate, yardWatch } from './retaliation-rate';
 import { stageYard, stepYard, yardObjective, yieldToYardVehicles } from './m11-yard';
 import { HOME, atOpenHomeBay, freshSafehouse, type HomeRoom } from '../safehouse';
-import { freshStory, relayOwner, PLACES, REPO_CAR, SUPPLIER_TRUCK, storyBusy, yardRepairRate } from '../people-like-us';
+import { freshStory, relayOwner, PLACES, REPO_CAR, STAGES as STORY_STAGES, SUPPLIER_TRUCK, storyBusy, yardRepairRate } from '../people-like-us';
 import { holdsMercerJack, meetMercerPalletInVehicle, meetMercerPalletOnFoot, mercerHandle, mercerLaneOpen, pushMercerJack, releaseMercerJack } from './mercer-lane';
 import { resetStoryScene, stepStory, storyObjective, storyPrompt, repoGuardHoldsKeys, useStory } from './people-like-us';
 import { betweenJobs, canReceiveHomeCall, homeInteraction, homeObjective, moveIndoors, restoreIndoorFooting } from './safehouse';
@@ -53,6 +53,8 @@ import { armoredBusy, armoredDamage, armoredDriving, armoredHealthFloor, armored
 import { freshHeist, heistBusy, heistInteract, heistInteriorPrompt, heistObjective, heistPrompt, snapshotHeist, stepHeist,
   stepHeistInterior, type HeistHooks } from './heist';
 import { HEIST_VENUE_ID } from '../heist-types';
+import { freshSlack, restoreSlack, slackBench, slackBusy, slackInteract, slackInteriorPrompt, slackObjective, slackPrompt, snapshotSlack, stepSlack, type SlackHooks } from './slack';
+import { kianOnCall } from '../heist';
 import { HEIST } from '../heist';
 import { venueById, venueEntrance } from '../venues';
 import { lowerCounty, regionalDrivingSurface, regionAt, crossingAt, regionalAccess } from '../regions/world';
@@ -65,7 +67,7 @@ import { isDecember } from '../regions/finale';
 import { stormObjective, stormPrompt, stormUse, stormStep, swapStormDriver,retainGetawayCheckpoint } from './act-vi';
 import { actPrompt, actObjective, useAct, stepAct, resetActTransient } from './act-v';
 import { finishRegionalStatement, regionalDismount, regionalObjective, regionalPrompt, stepRegional, useRegional } from './regional-campaign';
-import { regionalBeat, freshRegional } from '../regions/chapter';
+import { chapterNumber, regionalBeat, freshRegional } from '../regions/chapter';
 import { playableWorld, COACH_ID, COUNTY_EDGE, COUNTY_ROADS, countyDrivingSurface, countyOpen, countySurface, openCountyWorld, isCountyWorld } from '../bellwether';
 import { streamCountyResidents } from './county-residents';
 import { busStopSpeed, scheduledRegionalBus, countyCruiseSpeed, COUNTY_FLEET_LIMIT, isCountyFleetCar } from './county-vehicles';
@@ -410,7 +412,7 @@ function createBaseGame(w: WorldDefinition, seed: number, nightSeed: number, inv
     wanted: clearWanted(starter), trafficLaw: createTrafficLaw(), containment: createPoliceContainment(), street: newStreet(nightSeed), crime: createCrimeState(nightSeed), worldIncidents: createWorldIncidentState(nightSeed),
     mission: { id: 'P00', stage: 'offer', completed: false, elapsed: 0, stageTime: 0, deliveryRewarded: false, rewarded: false, evidence: false, satchelRecovered: false, targetWrecked: false, failures: 0 },
     campaign: createCampaign(), story: freshStory(), city: createCityState(), businesses: createBusinessState(), night: createNightState(nightSeed), safehouse: freshSafehouse(), county: newCounty(),
-    venue: null, venueWaypoint: null, holdups: freshHoldups(), armored: freshArmored(), heist: freshHeist(),
+    venue: null, venueWaypoint: null, holdups: freshHoldups(), armored: freshArmored(), heist: freshHeist(), slack: freshSlack(),
     peds: [], foot: createFootState(), arsenal: createArsenal(), crowd: createCrowd(w, seed), combat: createCombatState(seed, inventory),
     sideJob: { active: false, carId: null, completed: 0, payout: 175 }, events: [], eventSerial: 0, rewardLedger: [], checkpoint: null as unknown as Checkpoint,
     stats: { distance: 0, collisions: 0, topSpeed: 0, pursuitsEscaped: 0, completedJobs: 0 }, interactHeld: false, recoveryTimer: 0, recoveryReason: null,
@@ -598,7 +600,7 @@ function canCaptureCheckpoint(s: GameState): boolean {
   if (s.rampage?.active) return false;
   if (s.yard || s.recoveryTimer > 0 || s.night.active || s.county.ride || s.player.swimming) return false;
   // Loose or carried Crown bags and the Vesper Mutual night resume from the last safe stage.
-  if (armoredBusy(s) || heistBusy(s) || classifiedsBusy(s)) return false;
+  if (armoredBusy(s) || heistBusy(s) || classifiedsBusy(s) || slackBench(s)) return false;
   const usable = (id: string | null) => id !== null && s.vehicles.some(v => v.id === id && v.health > 0);
   if (!s.city.freeRoam && s.mission.stage === 'delivery' && !usable('starter')) return false;
   if (s.campaign.testGate >= 0 && s.campaign.testGate < TEST_DONE && !usable(TEST_CAR)) return false;
@@ -700,7 +702,7 @@ export function captureCheckpoint(s: GameState, w: WorldDefinition) {
     animals: animalSnapshot(s.animals),
     animalInjury: structuredClone(s.animalInjury),
     holdups: snapshotHoldups(s.holdups),
-    armored: snapshotArmored(s.armored), heist: snapshotHeist(s.heist),
+    armored: snapshotArmored(s.armored), heist: snapshotHeist(s.heist), slack: snapshotSlack(s.slack),
     protagonists: structuredClone(s.protagonists), wardrobe: structuredClone(s.wardrobe), nutrition: snapshotNutrition(s.nutrition), nightlife: snapshotNightlife(s.nightlife),
     helicopters: s.vehicles.filter(v => HELIPADS.some(pad => v.id === `helicopter-${pad.id}`)).map(v => snapshotVehicle(v, recoveryFloor(v))),
     watercraft: s.vehicles.filter(v => isWatercraft(v) && (v.marine?.claimed || MARINAS.some(dock => v.id === `marine-${dock.id}`)))
@@ -811,6 +813,7 @@ export function resetCheckpoint(s: GameState, w: WorldDefinition, recoverFires =
   s.holdups = freshHoldups(cp.holdups);
   s.armored = freshArmored(cp.armored);
   s.heist = freshHeist(cp.heist);
+  s.slack = freshSlack(cp.slack); restoreSlack(s);
   s.lottery = cp.lottery ? snapshotLottery(cp.lottery) : freshLottery(s.seed);
   s.workshop = cp.workshop ? structuredClone(cp.workshop) : freshWorkshop();
   s.classifieds = cp.classifieds ? structuredClone(cp.classifieds) : freshClassifieds();
@@ -3283,6 +3286,29 @@ function heistHooks(s: GameState, w: WorldDefinition): HeistHooks {
   };
 }
 
+/** Main-story chapter in progress, 1 to 36, or 99 in free roam. Slack Water's gates read it. */
+export function storyChapter(s: GameState): number {
+  if (s.city.freeRoam) return 99;
+  if (s.regional) return chapterNumber(s.regional);
+  if (s.highWater) return s.highWater.beat === 'done' ? 17 : Number(HIGH_BEATS[s.highWater.beat].mission.slice(1));
+  if (s.retaliation) return s.retaliation.stage === 'done' ? 12 : 11;
+  if (!s.campaign.m03Complete) return s.campaign.m02Complete ? 3 : s.campaign.m01Complete ? 2 : 1;
+  const started = s.story.stage !== Object.keys(STORY_STAGES)[0];
+  if (!started && s.friday?.stage !== 'done' && s.friday?.stage !== 'practice') return s.friday ? 5 : 4;
+  return s.story.stage === 'done' ? 11 : Number(/^m(dd)_/.exec(s.story.stage)?.[1] ?? 6);
+}
+function slackHooks(s: GameState, w: WorldDefinition): SlackHooks {
+  return {
+    emit: (type, key, extra) => emit(s, type, key, extra),
+    capture: () => captureCheckpoint(s, w), canCapture: () => canCaptureCheckpoint(s),
+    reportCrime: (tier, at) => reportHeat(s, tier, at, false),
+    spawnVehicle: (id, modelId, at, heading) => spawnJobVehicle(s, w, id, modelId, at, heading),
+    clear: (p, radius) => !blocked(p, radius, w),
+    world: w, chapter: () => storyChapter(s), kianOnCall: () => kianOnCall(s),
+    venueEntrance: id => { const venue = venueById(id); return venue ? venueEntrance(venue, w) : undefined; },
+  };
+}
+
 function marineCompanionReason(s: GameState): string | null {
   const worker = s.peds.find(ped => ped.role === 'worker' && ped.health > 0 && ['following', 'riding'].includes(ped.mode));
   return worker ? ['m03_escort', 'm03_return'].includes(s.campaign.stage)
@@ -3315,7 +3341,7 @@ export function interactionPrompt(s: GameState, w: WorldDefinition): string | nu
     return nearby && !isHelicopter(nearby) && !isWatercraft(nearby) && nearby.role !== 'mission' ? `Enter ${nearby.name}` : null;
   }
   const holiday = vacationPrompt(s, w); if (s.lottery.vacation.trip || holiday) return holiday;
-  if (s.venue) return heistInteriorPrompt(s) ?? venueInteractionPrompt(s, w);
+  if (s.venue) return heistInteriorPrompt(s) ?? slackInteriorPrompt(s, slackHooks(s, playableWorld(s, w))) ?? venueInteractionPrompt(s, w);
   if (s.yard) return null;
   if (s.recoveryTimer > 0) return null;
   const partner = partnerPrompt(s, playableWorld(s, w)); if (partner) return partner;
@@ -3343,7 +3369,7 @@ export function interactionPrompt(s: GameState, w: WorldDefinition): string | nu
     return nearestEnterable(s,w)?.id===poolId?'Enter the dispatch pool car':null;
   }
   const physicalWorld = playableWorld(s,w);
-  const robbery = heistPrompt(s) ?? armoredPrompt(s); if (robbery) return robbery;
+  const robbery = heistPrompt(s) ?? armoredPrompt(s) ?? slackPrompt(s, slackHooks(s, physicalWorld)); if (robbery) return robbery;
   const rampage = rampagePrompt(s, physicalWorld); if (rampage) return rampage;
   const industrial = industrialPrompt(s, physicalWorld); if (industrial) return industrial;
   const racing = streetRacePrompt(s, physicalWorld); if (racing) return racing;
@@ -3493,6 +3519,7 @@ export function interact(s: GameState, w: WorldDefinition) {
   }
   const physicalWorld = playableWorld(s,w);
   if (heistInteract(s, heistHooks(s, physicalWorld)) || armoredInteract(s, armoredHooks(s, physicalWorld))) return;
+  if (slackInteract(s, slackHooks(s, physicalWorld))) return;
   if (interactRampage(s, physicalWorld, rampageHooks(s, physicalWorld))) return;
   if (interactIndustrial(s, physicalWorld, industrialHooks(s, physicalWorld))) return;
   if (interactStreetRace(s, physicalWorld, racingHooks(s, physicalWorld))) return;
@@ -3602,6 +3629,7 @@ export function objectiveFor(s: GameState, w: WorldDefinition): Objective {
   if (heistBusy(s) || s.heist.stage === 'walk' || s.venue?.venueId === HEIST_VENUE_ID && s.heist.stage === 'case') {
     const job = heistObjective(s); if (job) return job;
   }
+  if (slackBusy(s)) { const job = slackObjective(s, slackHooks(s, playableWorld(s, w))); if (job) return job; }
   const venue = venueObjective(s, w); if (venue) return venue;
   if (s.yard) return yardObjective(s.yard, s.vehicles);
   const industrial = industrialObjective(s);
@@ -3625,7 +3653,7 @@ export function objectiveFor(s: GameState, w: WorldDefinition): Objective {
   const partner = partnerObjective(s); if (partner) return partner;
   // A page, an open invitation or a paged dead drop waits behind active story work.
   if (!storyBusy(s) && !s.city.active && !s.night.active && !s.sideJob.active && !s.safehouse.inside) {
-    const lead = heistObjective(s); if (lead) return lead;
+    const lead = heistObjective(s) ?? slackObjective(s, slackHooks(s, playableWorld(s, w))); if (lead) return lead;
   }
   // A circled ad is a route the player chose; it waits behind active story work.
   const advert = classifiedsObjective(s, !storyBusy(s) && !s.city.active && !s.night.active && !s.sideJob.active && !s.safehouse.inside && !s.venue);
@@ -3735,6 +3763,9 @@ export function pagerCall(s: GameState, w: WorldDefinition, id: number): PagerCa
 
 function stepGameFrame(s: GameState, input: GameInput, dt: number, w: WorldDefinition, viewBounds?: ViewBounds, climate?: RoadClimate) {
   if (!Number.isFinite(dt) || dt <= 0) return;
+  // A Slack Water instrument has the player's hands: the street keeps moving, the player does not.
+  const hands = input;
+  if (slackBench(s)) input = { ...EMPTY_INPUT };
   preparePartner(s, playableWorld(s, w), partnerHooks(s, w));
   if (railRiding(s)) {
     dt = Math.min(dt, 1 / 20); s.time += dt; s.tick++;
@@ -3785,7 +3816,9 @@ function stepGameFrame(s: GameState, input: GameInput, dt: number, w: WorldDefin
     const racking = !!s.venue.pool, roomInput = racking ? EMPTY_INPUT : input;
     stepHoldup(s, roomInput, dt, w, holdupHooks(s, w));
     // The Vesper Mutual job owns its presses; an alarm can also end the visit by handing control to Kian.
-    const job = stepHeistInterior(s, roomInput, dt, heistHooks(s, w));
+    const job = stepHeistInterior(s, roomInput, dt, heistHooks(s, w))
+      || !!s.venue && !!slackInteriorPrompt(s, slackHooks(s, w)) && roomInput.interact && !s.interactHeld && slackInteract(s, slackHooks(s, w));
+    stepSlack(s, slackBench(s) ? hands : roomInput, dt, slackHooks(s, w));
     if (racking) {
       if (s.venue?.pool) stepPool(s, dt, venueHooks(s, w));
       s.interactHeld = input.interact; s.player.moving = false; s.player.sprinting = false;
@@ -4180,6 +4213,7 @@ function stepGameFrame(s: GameState, input: GameInput, dt: number, w: WorldDefin
   if (!isHelicopter(ride) && !isWatercraft(ride) && !s.player.swimming) stepRareDirector(s, input, dt, w, rareHooks(s, w));
   stepArmored(s, input, dt, physical, armoredHooks(s, physical, viewBounds));
   stepHeist(s, input, dt, heistHooks(s, physical));
+  stepSlack(s, slackBench(s) ? hands : input, dt, slackHooks(s, physical));
   if (s.mission.completed) stepClassifieds(s, dt, classifiedsHooks(s, w));
   if (s.recoveryTimer > 0) return;
   // Ground destinations cannot complete jobs or collect street finds from their vertical projection.

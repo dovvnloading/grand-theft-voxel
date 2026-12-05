@@ -124,6 +124,10 @@ import type { GameEvent, GameInput, GameState, Vec2, WantedPhase } from './core/
 import { HEIST_SCRIPT, HEIST_TAKES, heistRecording } from './heist-dialogue';
 import { HEIST } from './heist';
 import { heistThemeHot } from './core/heist';
+import { slackKey, slackThemeHot } from './core/slack';
+import { SLACK_TAKES, slackRecording, slackScene } from './slack-dialogue';
+import { money as slackMoney } from './slack';
+import type { AudioCue } from './audio';
 import { armoredThemeHot } from './core/armored';
 import { ANIMAL_SPECIES } from './core/animal-catalog';
 import { MISSION_BEATS, EVENT_DIALOGUE } from './content';
@@ -1300,8 +1304,34 @@ const DOOR_NOTES: Record<string, string> = {
 /** A sealed Crown truck and the bank job score as pursuit: the main theme's tension edit. */
 function scoreHeat(current: GameState): WantedPhase {
   const heat = themeHeat(current);
-  return heat === 'clear' && (heistThemeHot(current) || armoredThemeHot(current)) ? 'pursuit' : heat;
+  return heat === 'clear' && (heistThemeHot(current) || armoredThemeHot(current) || slackThemeHot(current)) ? 'pursuit' : heat;
 }
+/** Slack Water (docs/54): Nettie's pages, spoken scenes, instrument sounds and the split. */
+const SLACK_CUES: Record<string, AudioCue> = { tick: 'interact', trunk: 'door', page: 'pager', siren: 'alert', boom: 'explosion', shot: 'gunshot', fire: 'flame' };
+function slackEvent(event: GameEvent): void {
+  const text = event.text ?? '', ref = event.ref ?? '';
+  switch (event.key) {
+    case 'sw_paged': audio.play('pager'); ui.notify(text, 'PAGER', 9); saveCheckpoint(); break;
+    case 'sw_open': audio.theme?.queue('opening', 1.2); ui.missionBanner('SLACK WATER', text, 'Job ' + ref + ' of 10'); break;
+    case 'sw_say': {
+      const takes = SLACK_TAKES[ref];
+      if (takes?.length) { ui.queueRecordedDialogue('slack-water-' + ref, slackRecording(ref), takes); break; }
+      const lines = slackScene(ref, state.slack.ledger);
+      if (lines.length) ui.queueDialogue(lines);
+      break;
+    }
+    case 'sw_note': audio.play('notice'); ui.notify(text, ref || 'SLACK WATER', 7); break;
+    case 'sw_fx': { const cue = SLACK_CUES[ref]; if (cue) audio.play(cue, 0, event.x !== undefined && event.z !== undefined ? { x: event.x, z: event.z } : undefined); break; }
+    case 'sw_done': audio.play('cash', .2); questSuccessSound(.6); ui.missionBanner('SLACK WATER', text, event.value ? slackMoney(event.value) + ' split' : 'No money in it'); saveCheckpoint(); break;
+  }
+}
+// The terminal is typed by hand. While it is open the keyboard belongs to it, Escape included.
+window.addEventListener('keydown', event => {
+  if (state.slack?.bench?.kind !== 'terminal' || ui.screen !== 'game' || event.ctrlKey || event.metaKey || event.altKey) return;
+  if (event.key.length !== 1 && !['Enter', 'Backspace', 'Escape'].includes(event.key)) return;
+  event.preventDefault(); event.stopImmediatePropagation();
+  if (slackKey(state, event.key)) audio.play('interact');
+}, true);
 /** Crown Armored and The Late Drop: pages, receipts, spoken scenes and the score's hot points. */
 function crownEvent(event: GameEvent): void {
   const key = event.key, text = event.text ?? '';
@@ -1477,6 +1507,7 @@ function handleEvent(event: GameEvent): void {
     return;
   }
   if ((event.key.startsWith('ca_') && event.key !== 'ca_shot') || event.key.startsWith('hx_')) { crownEvent(event); return; }
+  if (event.key.startsWith('sw_') && !event.shot) { slackEvent(event); return; }
   if (event.key.startsWith('rampage_') && !event.shot && !event.impact && !event.effect) {
     if (['rampage_started', 'rampage_completed', 'rampage_failed', 'rampage_abandoned', 'rampage_offer', 'rampage_checkpoint'].includes(event.key)) saveCheckpoint();
     if (event.key === 'rampage_started') {

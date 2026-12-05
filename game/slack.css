@@ -1,0 +1,36 @@
+/* Slack Water instruments (docs/54). Ink, paper, rose and print-red from the game palette; phosphor green for tubes. */
+.slack-bench { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -52%); z-index: 40; width: min(760px, 94vw);
+  background: rgb(var(--ink-rgb) / .97); border: 1px solid var(--rule); box-shadow: 0 30px 80px rgb(0 0 0 / .6); color: var(--paper);
+  font-family: var(--typewriter); pointer-events: none; }
+.slack-bench[hidden], .slack-meter[hidden] { display: none; }
+.slack-bench-head { display: flex; justify-content: space-between; align-items: baseline; gap: 16px; padding: 10px 16px 8px;
+  border-bottom: 1px solid var(--rule); }
+.slack-bench-head h2 { margin: 0; font: 400 20px/1 var(--display); letter-spacing: .08em; text-transform: uppercase; }
+.slack-bench-head span { font-size: 11px; letter-spacing: .14em; color: var(--accent); text-transform: uppercase; white-space: nowrap; }
+.slack-bench-body { display: flex; gap: 0; }
+.slack-bench canvas { display: block; width: 100%; height: auto; background: #070807; image-rendering: pixelated; }
+.slack-tube { position: relative; flex: 1 1 auto; min-width: 0; }
+.slack-tube::after { content: ''; position: absolute; inset: 0; pointer-events: none;
+  background: repeating-linear-gradient(to bottom, rgb(0 0 0 / .28) 0 1px, transparent 1px 3px); }
+.slack-term { margin: 0; padding: 14px 16px; height: 330px; overflow: hidden; display: flex; flex-direction: column; justify-content: flex-end;
+  background: #070807; color: #8dff8a; font: 14px/1.32 var(--typewriter); white-space: pre-wrap; text-shadow: 0 0 6px rgb(141 255 138 / .45); }
+.slack-notes { flex: 0 0 220px; padding: 12px 14px; border-left: 1px solid var(--rule); background: var(--print-sheet); color: var(--print-type);
+  font: 12px/1.45 var(--typewriter); white-space: pre-wrap; }
+.slack-notes b { display: block; margin-bottom: 6px; font: 400 13px/1 var(--display); letter-spacing: .1em; color: var(--print-red); }
+.slack-bench-foot { display: flex; justify-content: space-between; gap: 16px; padding: 8px 16px 10px; border-top: 1px solid var(--rule);
+  font-size: 12px; color: var(--muted); }
+.slack-bench-foot b { color: var(--paper); font-weight: 400; }
+.slack-trace { height: 4px; background: rgb(var(--line-rgb) / .14); }
+.slack-trace i { display: block; height: 100%; width: 0; background: var(--alert); }
+.slack-meter { position: absolute; left: 50%; top: 92px; transform: translateX(-50%); z-index: 12; width: min(340px, 70vw); padding: 7px 10px 8px;
+  background: rgb(var(--ink-rgb) / .88); border: 1px solid var(--rule); color: var(--paper); font: 11px/1 var(--typewriter); letter-spacing: .12em;
+  pointer-events: none; }
+.slack-meter div { display: flex; justify-content: space-between; margin-bottom: 6px; text-transform: uppercase; }
+.slack-meter span:last-child { color: var(--muted); }
+.slack-meter u { display: block; height: 5px; background: rgb(var(--line-rgb) / .16); text-decoration: none; }
+.slack-meter i { display: block; height: 100%; background: var(--paper); }
+.slack-meter[data-tone='rose'] i { background: var(--accent); }
+.slack-meter[data-tone='red'] i { background: var(--print-red); }
+.slack-meter[data-tone='red'] { border-color: var(--print-red); }
+.slack-meter[data-tone='green'] i { background: #8dff8a; }
+@media (max-width: 700px) { .slack-notes { display: none; } .slack-term { height: 250px; font-size: 12px; } }

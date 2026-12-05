@@ -60,6 +60,7 @@ import { PoliceHuntUI } from './ui-police-hunt';
 import { EmergencyResponseUI } from './ui-emergency-response';
 import { TrafficLawUI } from './ui-traffic-law';
 import { IndustrialUI } from './ui-industrial';
+import { SlackUI } from './ui-slack';
 import { worldClock } from './world-clock';
 import { SCENE_TIMES, type OpeningScene } from './prologue-cues';
 import { dispatchOffice } from './dispatch-office';
@@ -141,6 +142,7 @@ export class GameUI {
   private emergency: EmergencyResponseUI;
   private trafficLaw: TrafficLawUI;
   private industrial: IndustrialUI;
+  private slack: SlackUI;
   private rail: RailUI;
   private businesses: BusinessesView;
   screen: Screen = 'title';
@@ -198,6 +200,7 @@ export class GameUI {
     this.emergency = new EmergencyResponseUI(root);
     this.trafficLaw = new TrafficLawUI(root);
     this.industrial = new IndustrialUI(root);
+    this.slack = new SlackUI(root);
     this.rail = new RailUI(root);
     this.atlas = new AtlasController(root, {
       changed: () => {
@@ -697,6 +700,7 @@ export class GameUI {
     this.rampage.update(state, this.screen, gamepad ? 'Y' : keyLabel(this.settings.bindings.interact), this.refs['arsenal-menu'].hidden);
     this.racing.update(state, this.screen, gamepad ? 'Y' : keyLabel(this.settings.bindings.interact), this.refs['arsenal-menu'].hidden && !this.refs.hud.classList.contains('has-rampage-view'));
     this.industrial.update(state, this.screen, this.settings.bindings, gamepad, this.refs['arsenal-menu'].hidden);
+    this.slack.update(state, this.screen === 'game');
     this.rail.update(state, this.screen, gamepad ? 'Y' : keyLabel(this.settings.bindings.interact), this.refs['arsenal-menu'].hidden);
     this.containment.update(state, this.screen === 'game' && this.refs['arsenal-menu'].hidden);
     this.policeIdentification.update(state, this.screen === 'game' && this.refs['arsenal-menu'].hidden);

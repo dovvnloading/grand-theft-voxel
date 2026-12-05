@@ -33,6 +33,8 @@ const jobCount = (s: GameState): number => Object.values(s.city.completed).reduc
 /** City jobs can coexist with story offers; active story encounters keep their inputs. */
 export function cityCanStart(s: GameState, allowBusiness = false): boolean {
   if (s.rampage?.active) return false;
+  // An open Slack Water job is one encounter; while the crew lies low the city is open again.
+  if (s.slack?.phase === 'run' && !s.slack.resting) return false;
   if (s.rail?.ride) return false;
   if (s.industrial?.active) return false;
   if (s.lottery?.vacation.trip) return false;

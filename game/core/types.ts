@@ -357,6 +357,8 @@ export interface Checkpoint {
   armored?: import('../heist-types').ArmoredProgress;
   /** The one-time Vesper Mutual job resumes from its last safe stage; the night itself is never saved. */
   heist?: import('../heist-types').HeistProgress;
+  /** Slack Water: jobs done, the crew's ledger and the open job's last quiet point. */
+  slack?: import('../slack-types').SlackProgress;
   /** Only the two authored pickup aircraft, including their relocated or wrecked state. */
   helicopters?: VehicleSnapshot[];
   /** Authored moorings plus a bounded set of acquired hulls. Ambient skippers rebuild. */
@@ -459,6 +461,7 @@ export interface GameState {
   holdups: import('../holdups').HoldupState;
   armored: import('../heist-types').ArmoredState;
   heist: import('../heist-types').HeistState;
+  slack: import('../slack-types').SlackState;
   trackHome?: boolean;
   mission: MissionState; campaign: CampaignState; city: CityState; night: NightState; sideJob: SideJobState; events: GameEvent[]; eventSerial: number;
   /** Doc 53. Optional so authored fixtures need not carry it. */
