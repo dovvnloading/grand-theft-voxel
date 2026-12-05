@@ -1,3 +1,4 @@
+import { regionalAccess } from './regions/world';
 import { CITY_BOUNDS } from './city-content';
 import type { Collider, Vec2, ViewBounds, WorldDefinition } from './core/types';
 
@@ -82,8 +83,9 @@ export const MARINE_BUOYS: readonly MarineBuoy[] = Object.freeze([
 
 /** Authored test worlds and Saltwind Cay do not inherit the city harbor by accident. */
 export function supportsMarineWorld(world: WorldDefinition): boolean {
-  return world.bounds.minX === CITY_BOUNDS.minX && world.bounds.minZ === CITY_BOUNDS.minZ
-    && world.bounds.maxZ === CITY_BOUNDS.maxZ && world.bounds.maxX >= CITY_BOUNDS.maxX;
+  const bounds = (regionalAccess(world)?.base ?? world).bounds;
+  return bounds.minX === CITY_BOUNDS.minX && bounds.minZ === CITY_BOUNDS.minZ
+    && bounds.maxZ === CITY_BOUNDS.maxZ && bounds.maxX >= CITY_BOUNDS.maxX;
 }
 
 export function marinePlace(point: Vec2): string {
