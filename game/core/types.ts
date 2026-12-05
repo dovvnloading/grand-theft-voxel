@@ -226,6 +226,8 @@ export interface FootState {
   attackHeld: boolean; commandHeld: boolean; sneaking: boolean;
 }
 export interface GameInput {
+  /** Contextual surrender chord shared by keyboard, controller and touch. */
+  noScriptSurrender?: boolean;
   /** Continuous USE state for deliberate held interactions; ordinary interact remains an edge. */
   interactDown?: boolean;
   /** Deliberate held command at a staffed cash counter; independent of attack and interact. */
@@ -334,6 +336,8 @@ export interface VehicleSnapshot extends Vec2 {
   damage?: VehicleDamageState;
 }
 export interface Checkpoint {
+  /** Additive robbery receipts, merchandise and incident state. */
+  noScript?: import('../no-script').NoScriptProgress;
   /** Additive free-roam partnership. Older checkpoints begin without an outing. */
   partner?: import('../partner-types').PartnerProgress;
   /** Additive personal ownership; older saves begin with two empty collection bays. */
@@ -416,6 +420,8 @@ export interface Checkpoint {
 }
 export interface GameStats { distance: number; collisions: number; topSpeed: number; pursuitsEscaped: number; completedJobs: number }
 export interface GameState {
+  /** One shared incident, independent of the controlled protagonist. */
+  noScript?: import('../no-script').NoScriptState;
   /** One independently owned sandbox partner; authored mission companions keep their own cast. */
   partner?: import('../partner-types').PartnerState;
   /** The street keeps impact damage across mission retries; debris remains presentation-only. */

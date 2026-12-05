@@ -30,6 +30,9 @@ export class InputController {
   continuousCommand = false;
   /** Cash-counter context gives the command binding a deliberate held action. */
   holdupControls = false;
+  /** NO SCRIPT uses command + USE as a deliberate surrender chord. */
+  noScriptControls = false;
+  private noScriptButtonKeys = new Map<string, string>();
   /** The citation's secondary action uses Q / X, with radio and companion commands suspended. */
   trafficStopControls = false;
   private holdupHeld = false;
@@ -104,6 +107,17 @@ export class InputController {
       // Escape must still leave a menu while a range, checkbox or select has focus.
       if (e.code === 'Escape') { if (!e.repeat) this.onPause(); return; }
       if (target?.matches?.('input,select,textarea,[contenteditable="true"]')) return;
+      const incidentButton = target?.closest?.<HTMLElement>('.no-script-hud [data-drive]');
+      if (this.enabled && incidentButton && (e.code === 'Space' || e.code === 'Enter')) {
+        e.preventDefault(); e.stopImmediatePropagation();
+        const action = incidentButton.dataset.drive!;
+        if (!e.repeat) {
+          this.noScriptButtonKeys.set(e.code, action);
+          if (action === 'interact') this.touch.interact = true;
+          if (action === 'command') this.touch.command = true;
+        }
+        this.controllerActive = false; return;
+      }
       // The visible hold button follows keyboard button semantics without
       // leaking Space into dodge or treating Enter as a one-shot click.
       if (this.enabled && target?.closest?.('[data-drive="holdup"]') && (e.code === 'Space' || e.code === 'Enter')) {
@@ -135,7 +149,7 @@ export class InputController {
         if (e.code === 'Minus' || e.code === 'NumpadSubtract') this.onZoom(1);
       }
     }, opts);
-    window.addEventListener('keyup', e => { this.keys.delete(e.code); this.holdupButtonKeys.delete(e.code); }, opts);
+    window.addEventListener('keyup', e => { this.keys.delete(e.code); this.holdupButtonKeys.delete(e.code); this.noScriptButtonKeys.delete(e.code); }, opts);
     window.addEventListener('mouseup', e => {
       if (e.button === 0) this.mouseAttack = false;
       if (e.button === 2) this.mouseAimHeld = false;
@@ -217,6 +231,7 @@ export class InputController {
       button.addEventListener('pointercancel', release, { signal: this.abort.signal });
       button.addEventListener('lostpointercapture', release, { signal: this.abort.signal });
       if (action === 'holdup') button.addEventListener('blur', () => this.holdupButtonKeys.clear(), { signal: this.abort.signal });
+      if (button.closest('.no-script-hud')) button.addEventListener('blur', () => this.noScriptButtonKeys.clear(), { signal: this.abort.signal });
     });
   }
 
@@ -253,6 +268,8 @@ export class InputController {
     let command = this.continuousCommand ? k('command') || [...this.pointers.values()].includes('command')
       : this.pressed.has(this.bindings.command) || this.touch.command;
     let holdup = k('command') || this.holdupButtonKeys.size > 0 || [...this.pointers.values()].includes('holdup');
+    let incidentCommandHeld = k('command') || [...this.pointers.values()].includes('command') || [...this.noScriptButtonKeys.values()].includes('command');
+    interactDown ||= [...this.noScriptButtonKeys.values()].includes('interact');
     let yardWork = this.yardControls && (k('command') || this.touchForkAxis !== 0);
     let reload = this.pressed.has(this.bindings.reload) || this.touch.reload;
     let weaponCycle = this.pressed.has(this.bindings.weaponCycle) || this.touch.weaponCycle;
@@ -307,6 +324,7 @@ export class InputController {
           sneak = lt > .35;
           command ||= !!buttons[2] && (this.continuousCommand || !this.lastButtons[2]);
           holdup ||= !!buttons[2];
+          incidentCommandHeld ||= !!buttons[2];
           reload ||= !!buttons[13] && !this.lastButtons[13];
           weaponCycle ||= !!buttons[15] && !this.lastButtons[15];
           if (buttons[14] && !this.lastButtons[14]) weaponSlot = 0;
@@ -355,14 +373,19 @@ export class InputController {
     this.horn = wasEnabled && this.enabled && horn;
     if (!wasEnabled || !this.enabled) {
       this.holdupHeld = holdup; this.holdupGesture = false;
-      return { throttle: 0, steer: 0, brake: 0, handbrake: false, moveX: 0, moveZ: 0, sprint: false, interact: false, attack: false, dodge: false, sneak: false, command: false, aimX: 0, aimZ: 0 };
+      return { throttle: 0, steer: 0, brake: 0, handbrake: false, moveX: 0, moveZ: 0, sprint: false, interact: false, attack: false, dodge: false, sneak: false, command: false, aimX: 0, aimZ: 0, deliberateAim: false };
     }
     if (!holdup) this.holdupGesture = false;
     else if (!this.holdupHeld && this.holdupControls) this.holdupGesture = true;
     this.holdupHeld = holdup;
     holdup &&= this.holdupGesture;
     if (this.holdupGesture) command = false;
-    return { throttle, steer: Math.max(-1, Math.min(1, steer * this.steeringSensitivity)), brake, handbrake, lift, horn, moveX, moveZ, sprint, interact, interactDown, attack, dodge, sneak, command, holdup, yardWork, aimX, aimZ, equip, reload, weaponCycle, weaponSlot };
+    const noScriptSurrender = this.noScriptControls && (incidentCommandHeld && interactDown
+      || [...this.pointers.values()].includes('no-script-surrender') || [...this.noScriptButtonKeys.values()].includes('no-script-surrender'));
+    if (noScriptSurrender) { command = false; interact = false; holdup = false; }
+    // A hover is not a threat: use the held pointer gesture or directed stick.
+    const deliberateAim = this.aimHeld || this.controllerActive && Math.hypot(aimX, aimZ) > .12;
+    return { throttle, steer: Math.max(-1, Math.min(1, steer * this.steeringSensitivity)), brake, handbrake, lift, horn, moveX, moveZ, sprint, interact, interactDown, attack, dodge, sneak, command, holdup, noScriptSurrender, yardWork, aimX, aimZ, deliberateAim, equip, reload, weaponCycle, weaponSlot };
   }
 
   clear(): void {
@@ -374,6 +397,7 @@ export class InputController {
     this.padCollectiveReleased = false;
     this.holdupHeld = false; this.holdupGesture = false;
     this.holdupButtonKeys.clear();
+    this.noScriptButtonKeys.clear();
     this.menuDirection = null;
     this.mouseAttack = false; this.mouseAttackPressed = false; this.mouseAimHeld = false; this.mousePosition = null;
     this.touchAim = null; this.touchAttackPressed = false;

@@ -61,7 +61,8 @@ function atCounter(s: GameState, target: HoldupTarget, world: WorldDefinition): 
 
 function nearestCounter(s: GameState, world: WorldDefinition): HoldupTarget | undefined {
   const position = s.venue ?? s.player;
-  return HOLDUP_TARGETS.filter(target => atCounter(s, target, world))
+  // Clothing interiors use physical NO SCRIPT goods. Old pending till reports still resolve normally.
+  return HOLDUP_TARGETS.filter(target => target.kind !== 'clothing' && !s.noScript?.active && atCounter(s, target, world))
     .sort((a, b) => distance(position, customerPoint(a, position)) - distance(position, customerPoint(b, position)))[0];
 }
 

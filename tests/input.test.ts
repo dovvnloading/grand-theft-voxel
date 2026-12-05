@@ -174,7 +174,12 @@ test('a denied Gamepad API leaves keyboard play available', () => {
 
 class TouchButton extends EventTarget {
   dataset: { drive: string };
-  constructor(action: string) { super(); this.dataset = { drive: action }; }
+  constructor(action: string, private incident = false) { super(); this.dataset = { drive: action }; }
+  matches(_selector: string) { return false; }
+  closest(selector: string) {
+    if (selector === '.no-script-hud' || selector === '.no-script-hud [data-drive]') return this.incident ? this : null;
+    return selector === `[data-drive="${this.dataset.drive}"]` ? this : null;
+  }
   setPointerCapture(_id: number) {}
   pointer(type: string, pointerId: number) { this.dispatchEvent(Object.assign(new Event(type, { cancelable: true }), { pointerId })); }
 }
@@ -455,5 +460,126 @@ test('scrolling the arsenal or weapon HUD never changes camera zoom', () => {
       env.windowTarget.dispatchEvent(event);
     };
     wheel(true); assert.deepEqual(zoom, []); wheel(false); assert.deepEqual(zoom, [1]);
+  } finally { env.close(); }
+});
+
+test('NO SCRIPT keyboard surrender holds rebound actions without also commanding or collecting', () => {
+  const env = setup();
+  try {
+    env.disconnect(); env.input.enabled = true; env.input.inVehicle = false; env.input.noScriptControls = true;
+    for (const bindings of [DEFAULT_BINDINGS, { ...DEFAULT_BINDINGS, command: 'KeyZ', interact: 'KeyG' }]) {
+      env.input.clear(); env.input.bindings = { ...bindings };
+      env.key('keydown', bindings.command); env.key('keydown', bindings.interact);
+      for (let frame = 0; frame < 2; frame++) {
+        const held = env.input.sample();
+        assert.equal(held.noScriptSurrender, true);
+        assert.equal(held.command, false); assert.equal(held.interact, false); assert.equal(held.holdup, false);
+      }
+      env.key('keyup', bindings.command);
+      const released = env.input.sample();
+      assert.equal(released.noScriptSurrender, false); assert.equal(released.interact, false);
+      assert.equal(released.interactDown, true, 'remaining USE stays held without another press');
+      env.key('keyup', bindings.interact);
+    }
+    env.input.noScriptControls = false;
+    env.key('keydown', env.input.bindings.command); env.key('keydown', env.input.bindings.interact);
+    const ordinary = env.input.sample();
+    assert.equal(ordinary.noScriptSurrender, false); assert.equal(ordinary.command, true); assert.equal(ordinary.interact, true);
+  } finally { env.close(); }
+});
+
+test('NO SCRIPT controller X and Y hold surrender and leave ordinary USE edges intact', () => {
+  const env = setup();
+  try {
+    env.input.enabled = true; env.input.inVehicle = false; env.input.noScriptControls = true;
+    let radio = 0; env.input.onRadio = () => radio++;
+    env.pad.buttons[2].pressed = true; env.pad.buttons[3].pressed = true;
+    for (let frame = 0; frame < 2; frame++) {
+      const held = env.input.sample();
+      assert.equal(held.noScriptSurrender, true); assert.equal(held.command, false); assert.equal(held.interact, false); assert.equal(held.holdup, false);
+    }
+    assert.equal(radio, 0);
+    env.pad.buttons[2].pressed = false;
+    const released = env.input.sample();
+    assert.equal(released.noScriptSurrender, false); assert.equal(released.interact, false);
+    env.pad.buttons[3].pressed = false; env.input.sample(); env.pad.buttons[3].pressed = true;
+    const use = env.input.sample();
+    assert.equal(use.interact, true); assert.equal(use.noScriptSurrender, false);
+    env.input.enabled = false;
+    assert.equal(!!env.input.sample().noScriptSurrender, false, 'menus cannot retain surrender');
+  } finally { env.close(); }
+});
+
+test('focused NO SCRIPT buttons use Space or Enter without dodge and release on blur or cancellation', () => {
+  const env = setup();
+  try {
+    env.disconnect(); env.input.enabled = true; env.input.inVehicle = false; env.input.noScriptControls = true;
+    const command = new TouchButton('command', true), use = new TouchButton('interact', true), surrender = new TouchButton('no-script-surrender', true);
+    env.input.attachTouch({ querySelectorAll: () => [command, use, surrender] } as unknown as HTMLElement);
+    assert.equal(env.key('keydown', 'Space', command).defaultPrevented, true);
+    const action = env.input.sample();
+    assert.equal(action.command, true); assert.equal(action.dodge, false);
+    assert.equal(env.input.sample().command, false, 'holding activation cannot repeatedly grab and release');
+    env.key('keyup', 'Space', command);
+    env.key('keydown', 'Enter', use);
+    assert.equal(env.input.sample().interact, true); assert.equal(env.input.sample().interact, false);
+    env.key('keyup', 'Enter', use);
+    env.key('keydown', 'Space', surrender);
+    for (let frame = 0; frame < 2; frame++) {
+      const held = env.input.sample();
+      assert.equal(held.noScriptSurrender, true); assert.equal(held.dodge, false); assert.equal(held.command, false); assert.equal(held.interact, false);
+    }
+    surrender.dispatchEvent(new Event('blur'));
+    assert.equal(env.input.sample().noScriptSurrender, false);
+    env.key('keyup', 'Space', surrender);
+    surrender.pointer('pointerdown', 7);
+    assert.equal(env.input.sample().noScriptSurrender, true);
+    surrender.pointer('pointercancel', 7);
+    assert.equal(env.input.sample().noScriptSurrender, false);
+    surrender.pointer('pointerdown', 8); surrender.pointer('lostpointercapture', 8);
+    assert.equal(env.input.sample().noScriptSurrender, false);
+  } finally { env.close(); }
+});
+
+test('deliberate aim requires held mouse or touch input, never incidental hover', () => {
+  const env = setup();
+  try {
+    env.disconnect(); env.input.enabled = true; env.input.inVehicle = false;
+    const surface = new EventTarget(); env.input.attachPointer(surface as unknown as HTMLElement);
+    surface.dispatchEvent(Object.assign(new Event('pointermove'), { pointerType: 'mouse', clientX: 120, clientY: 80 }));
+    assert.ok(env.input.aimPointer); assert.equal(env.input.sample().deliberateAim, false);
+    surface.dispatchEvent(Object.assign(new Event('mousedown'), { button: 2, clientX: 120, clientY: 80 }));
+    const mouse = env.input.sample();
+    assert.equal(mouse.deliberateAim, true); assert.equal(mouse.attack, false);
+    env.windowTarget.dispatchEvent(Object.assign(new Event('mouseup'), { button: 2 }));
+    assert.equal(env.input.sample().deliberateAim, false);
+    const touch = Object.assign(new Event('pointerdown', { cancelable: true }), { pointerType: 'touch', pointerId: 11, clientX: 120, clientY: 80 });
+    surface.dispatchEvent(touch);
+    assert.equal(touch.defaultPrevented, true); assert.equal(env.input.sample().deliberateAim, true);
+    env.windowTarget.dispatchEvent(Object.assign(new Event('pointercancel'), { pointerType: 'touch', pointerId: 11 }));
+    assert.equal(env.input.sample().deliberateAim, false);
+    env.input.enabled = false;
+    assert.equal(env.input.sample().deliberateAim, false);
+  } finally { env.close(); }
+});
+
+test('right-stick deliberate aim rejects drift and clears when centered', () => {
+  const env = setup();
+  try {
+    env.input.enabled = true; env.input.inVehicle = false;
+    env.pad.axes = [0, 0, .15, -.10];
+    assert.equal(env.input.sample().deliberateAim, false);
+    env.pad.axes[2] = .22; env.pad.axes[3] = 0;
+    assert.equal(env.input.sample().deliberateAim, false, 'small residual input above the hardware deadzone cannot threaten');
+    env.pad.axes[2] = .8; env.pad.axes[3] = -.4;
+    const aim = env.input.sample();
+    assert.equal(aim.deliberateAim, true); assert.ok(aim.aimX! > .5); assert.ok(aim.aimZ! < -.2);
+    env.pad.axes[2] = 0; env.pad.axes[3] = 0;
+    assert.equal(env.input.sample().deliberateAim, false);
+    env.pad.buttons[7].value = .8;
+    const shot = env.input.sample();
+    assert.equal(shot.attack, true); assert.equal(shot.deliberateAim, false, 'firing without aim has its own combat initiation path');
+    env.input.enabled = false;
+    assert.equal(env.input.sample().deliberateAim, false);
   } finally { env.close(); }
 });

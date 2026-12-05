@@ -153,7 +153,7 @@ test('malformed imports fail before any archive slot or current campaign changes
     assert.throws(() => activateArchive(storage, WORLD, value as ArchiveBundle, null), label);
   }
   assert.deepEqual(storage.values, before); assert.deepEqual(storage.writes, []);
-  assert.throws(() => decodeArchive('not JSON', WORLD), /JSON/);
+  assert.throws(() => decodeArchive('not JSON', WORLD), /readable save file/);
   assert.throws(() => decodeArchive(' '.repeat(ARCHIVE_MAX_FILE_BYTES + 1), WORLD), /6 MB/);
   assert.throws(() => decodeArchive('"' + 'ø'.repeat(ARCHIVE_MAX_FILE_BYTES / 2) + '"', WORLD), /6 MB/,
     'The limit counts UTF-8 bytes, not only JavaScript characters');

@@ -1,6 +1,7 @@
 import { WEAPONS } from '../weapon-catalog';
 import { resolveVehicleModel } from '../vehicle-catalog';
 import { MARR_MODEL } from '../m05-content';
+import { NO_SCRIPT, noScriptActorDefinition } from '../no-script';
 import { policeAgencyMayRespond, policeUnitProfile, type PoliceAgency } from '../police-fleet';
 import { createActor, damageNpc, walkTo, type ActorEmit } from './actors';
 import { clearCoverSight, incomingFireHeights, playerCombatTarget } from './cover';
@@ -16,6 +17,7 @@ import { policeHuntOrder, policeHuntRouteFailed, recordPoliceHuntBehavior, repor
 import { behaviorAction, behaviorCondition, behaviorSelector, behaviorSequence, tickBehaviorTree,
   type BehaviorStatus } from './police-behavior';
 import type { PoliceHuntOrder } from '../police-hunt';
+import type { PoliceSightObservation, SuspectObservation } from '../police-identification';
 import { seekerLineOfSight } from './weapon-targeting';
 import { activeFootResponders, assignCrewDriver, crewExitPositions, crewMayPursue, crewMemberFor, ensurePoliceCrew,
   holdCrewVehicle, MAX_FOOT_RESPONDERS, nextCrewMember } from './police-crew';
@@ -43,7 +45,7 @@ export interface FootPursuit {
   agency?: PoliceAgency;
   crewSeat?: number;
   plainclothes?: boolean;
-  action: 'chase' | 'search' | 'cover' | 'aim' | 'tackle-windup' | 'tackle' | 'restrain' | 'return';
+  action: 'chase' | 'search' | 'cover' | 'aim' | 'tackle-windup' | 'tackle' | 'restrain' | 'contain' | 'surrender' | 'return';
   timeClose: number;
   timeStopped: number;
   holdTarget: string | null;
@@ -129,21 +131,55 @@ function withinPoliceView(observer: Vec2 & { heading: number }, target: Vec2, ra
   return facing > Math.cos(halfAngle) * gap;
 }
 
-export function officerCanSee(s: GameState, officer: NpcState, target: Vec2, w: WorldDefinition): boolean {
-  if (!availableOfficer(s, officer) || (s.vehicles.find(ride => ride.id === s.player.vehicleId)?.flight?.altitude ?? 0) > 1.8) return false;
+export function officerCanSee(s: GameState, officer: NpcState, target: Vec2, w: WorldDefinition,
+  targetAltitude = s.vehicles.find(ride => ride.id === s.player.vehicleId)?.flight?.altitude ?? 0): boolean {
+  if (!availableOfficer(s, officer) || targetAltitude > 1.8) return false;
   const tracking = officer.attention?.cue === 'sight' && s.time - officer.attention.observedAt < 1.2;
   const range = s.wanted.tier <= 1 ? 36 : s.wanted.tier === 2 ? 40 : 46;
   return withinPoliceView(officer, target, range, tracking ? 2.05 : 1.55) && streetLineOfSight(s, officer, target, w);
 }
 
-export function patrolCanSee(s: GameState, car: VehicleState, target: Vec2, w: WorldDefinition): boolean {
-  if (car.flight || (s.vehicles.find(ride => ride.id === s.player.vehicleId)?.flight?.altitude ?? 0) > 5) return false;
+export function patrolCanSee(s: GameState, car: VehicleState, target: Vec2, w: WorldDefinition,
+  targetAltitude = s.vehicles.find(ride => ride.id === s.player.vehicleId)?.flight?.altitude ?? 0): boolean {
+  if (car.flight || targetAltitude > 5) return false;
   const range = s.wanted.tier <= 1 ? 38 : s.wanted.tier === 2 ? 42 : 46;
   return car.role === 'police' && car.driver === 'police' && car.health > 0 && !car.damage?.burning &&
     (!car.policeCrew || !car.policeCrew.detached && car.policeCrew.members.some(member =>
       member.station === 'driver' && member.state === 'aboard' && member.health > 0)) &&
     !hasCombatStatus(s, car.id, 'stun') && withinPoliceView(car, target, range, s.wanted.phase === 'pursuit' ? 2.05 : 1.7) &&
     streetLineOfSight(s, car, target, w);
+}
+
+export interface NoScriptPartnerPoliceContact {
+  actor: NpcState;
+  suspect: SuspectObservation;
+  observers: PoliceSightObservation[];
+}
+
+/** Only a participating, exposed person is an additional suspect. Seeing a
+ * passenger's car is not seeing its occupant, and the other lead's aircraft
+ * altitude cannot conceal this person's feet from a street observer. */
+export function noScriptPartnerPoliceContact(s: GameState, w: WorldDefinition): NoScriptPartnerPoliceContact | undefined {
+  const incident = s.noScript?.active, partner = s.partner, lead = partner?.lead, actor = partnerActor(s);
+  if (!incident || s.wanted.phase === 'clear' || partner?.phase !== 'together' || !lead ||
+    partner.leader !== s.protagonists.active || !incident.participants.includes(lead) ||
+    !(incident.carriers[lead] > 0 || s.protagonists.switchedAt >= incident.startedAt) ||
+    !actor || actor.health <= 0 || actor.vehicleId || ['riding', 'safe', 'downed'].includes(actor.mode)) return;
+  const observers: PoliceSightObservation[] = [];
+  for (const car of s.vehicles) {
+    if (car.flight || car.marine || car.policeCrew?.detached ||
+      !policeAgencyMayRespond(policeUnitProfile(car.modelId).agency, s.wanted.tier) ||
+      !patrolCanSee(s, car, actor, w, 0)) continue;
+    observers.push({ id: car.id, kind: 'ground', x: car.x, z: car.z, visible: true });
+  }
+  for (const officer of s.peds) {
+    if (!officer.pursuit?.carId || officer.pursuit.action === 'return' ||
+      !policeAgencyMayRespond(officer.pursuit.agency ?? 'city', s.wanted.tier) ||
+      !officerCanSee(s, officer, actor, w, 0)) continue;
+    observers.push({ id: officer.id, kind: 'foot', x: officer.x, z: officer.z, visible: true });
+  }
+  return { actor, observers, suspect: { subject: { kind: 'person', protagonist: lead },
+    at: { x: actor.x, z: actor.z }, observedAt: s.time } };
 }
 
 function clearExit(s: GameState, car: VehicleState, p: Vec2, w: WorldDefinition): boolean {
@@ -452,6 +488,57 @@ function holdApproach(c: OfficerDecision): BehaviorStatus {
   return 'running';
 }
 
+function noScriptOfficerLine(c: OfficerDecision, key: string, text: string): void {
+  const incident = c.s.noScript?.active;
+  if (!incident || c.s.time < incident.nextDialogueAt) return;
+  // One shared radio channel, not one repeating bark for every arriving officer.
+  incident.nextDialogueAt = c.s.time + Math.max(8, NO_SCRIPT.dialogueGap);
+  c.emit('pursuit', key, { speaker: 'Police', text, ref: c.officer.id, x: c.officer.x, z: c.officer.z });
+}
+
+/** A witnessed hostage changes this officer's response, never dispatch evidence.
+ * Losing contact or renewed violence returns control to the ordinary tree. */
+function containNoScriptHostage(c: OfficerDecision): BehaviorStatus {
+  const { s, officer, foot, target, dt, w } = c;
+  const incident = s.noScript?.active, hostage = incident?.hostage;
+  if (!incident || !hostage || !c.acquired || c.playerCar || s.recoveryTimer > 0 ||
+    s.player.health <= 0 || incident.lastViolenceAt >= hostage.since) return 'failure';
+  const definition = noScriptActorDefinition(hostage.actorId);
+  const held = s.peds.find(actor => actor.id === hostage.actorId);
+  if (!definition?.adult || !definition.hostageEligible || definition.venueId !== incident.venueId ||
+    !held || held.health <= 0 || held.health < hostage.actorHealth || held.stunTimer > 0 ||
+    ['downed', 'riding', 'safe'].includes(held.mode) || hasCombatStatus(s, held.id, 'stun') ||
+    distance(held, target) > NO_SCRIPT.grabReach + .8 || !officerCanSee(s, officer, held, w)) return 'failure';
+  clearCombatTactics(officer); resetHold(foot);
+  foot.action = 'contain'; foot.recoil = 0;
+  officer.mode = 'chase'; officer.actionTimer = 0; officer.moving = false;
+  walkTo(officer, containmentPosition(s, officer, target, true, w), 4.1, dt, s, w, .7);
+  officer.heading = headingTo(officer, target);
+  noScriptOfficerLine(c, 'no_script_police_contain', 'Hold your position. Let them go. You can still surrender.');
+  return 'running';
+}
+
+/** Hands up does not teleport an arresting officer or erase a high-tier pursuit. */
+function acceptNoScriptSurrender(c: OfficerDecision): BehaviorStatus {
+  const { s, officer, foot, target, dt, w, emit } = c;
+  const incident = s.noScript?.active;
+  if (!incident || incident.surrenderSeconds < NO_SCRIPT.surrenderSeconds || !c.acquired ||
+    c.playerCar || !c.stopped || c.dodging || s.recoveryTimer > 0 || s.player.health <= 0 ||
+    s.foot.attackHeld || s.combat.attackHeld || s.combat.equipped !== 'unarmed' ||
+    s.arsenal.equipped !== 'unarmed') return 'failure';
+  clearCombatTactics(officer); resetHold(foot);
+  foot.action = 'surrender'; foot.recoil = 0;
+  officer.mode = 'chase'; officer.actionTimer = 0; officer.moving = false;
+  noScriptOfficerLine(c, 'no_script_police_surrender', 'Keep your hands up. Stay where you are.');
+  if (!hasEngagementSlot(s, officer, target, false)) {
+    walkTo(officer, containmentPosition(s, officer, target, true, w), 3.4, dt, s, w, .7);
+  } else if (c.gap <= ARREST_RANGE && reachable(s, officer, target, w)) {
+    subduePlayer(s, officer, false, emit);
+  } else walkTo(officer, target, 3.4, dt, s, w, 1.4);
+  officer.heading = headingTo(officer, target);
+  return 'running';
+}
+
 function continueOfficerAttack(c: OfficerDecision): BehaviorStatus {
   const { s, officer, foot, target, canFire, acquired, playerCar, dodging, dt, w, emit } = c;
   if (foot.action === 'aim') {
@@ -630,6 +717,8 @@ const officerSequence = behaviorSequence<OfficerDecision>, officerSelector = beh
 /** Physical leaves preserve attack telegraphs; reacquisition preempts a stale
  * search, and losing sight interrupts arrest, tackle and gunfire. */
 const OFFICER_BEHAVIOR = officerSelector('officer-response', [
+  officerAction('contain-witnessed-hostage', containNoScriptHostage),
+  officerAction('accept-visible-surrender', acceptNoScriptSurrender),
   officerSequence('coordinated-contact', [
     officerCondition('contact-team-full', c => c.acquired && c.coordinated && !hasEngagementSlot(c.s, c.officer, c.target, c.canFire)),
     officerAction('hold-separate-approach', holdApproach),
@@ -710,6 +799,8 @@ export function stepFootOfficer(s: GameState, officer: NpcState, playerCar: Vehi
   const acquisition = gap < 5 ? .28 : s.wanted.tier <= 2 ? .7 : .45;
   foot.sightProgress = visible ? Math.min(1, (foot.sightProgress ?? 0) + dt / acquisition) : Math.max(0, (foot.sightProgress ?? 0) - dt * 2);
   const acquired = visible && foot.sightProgress >= 1;
+  // A robbery without a hostage can still end in a voluntary, observed surrender.
+  if (acquired && s.noScript?.active) s.noScript.active.policeObservedAt = s.time;
   const door = playerCar && visible && playerCar.speed < PATROL_STOP_SPEED
     ? approachDoor(s, officer, playerCar, w) : undefined;
   if (visible) {

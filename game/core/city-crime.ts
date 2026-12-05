@@ -739,10 +739,10 @@ export function stepCityCrime(s: GameState, input: GameInput, dt: number, w: Wor
   for (const scene of [...s.crime.scenes]) stepScene(s, scene, input, dt, w, h, view);
   if (s.crime.nextThink > 0) return;
   s.crime.nextThink = 1;
-  if (s.rivals?.operation) { stageRivalMeeting(s, w, h, view); return; }
+  if (s.rivals?.operation) { if (!s.noScript?.active) stageRivalMeeting(s, w, h, view); return; }
   const district = districtAt(s.player.x, s.player.z);
   if (district) s.crime.districtPressure[district.id] = Math.max(0, (s.crime.districtPressure[district.id] ?? 30) - .015);
-  if (s.crime.cooldown > 0 || s.crime.scenes.length >= CRIME_LIMITS.scenes || s.wanted.phase !== 'clear' ||
+  if (s.noScript?.active || s.crime.cooldown > 0 || s.crime.scenes.length >= CRIME_LIMITS.scenes || s.wanted.phase !== 'clear' ||
     s.street.scene || s.street.ride || s.street.aid || !district || s.crime.serial >= 999_999 || !!s.worldIncidents?.scene) return;
   s.crime.cooldown = 4;
   spawnScene(s, w, h, view);

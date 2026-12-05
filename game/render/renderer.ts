@@ -8,6 +8,9 @@ import { WorkshopFrontage } from './workshop';
 import { applyVehicleWorkshop } from './vehicle-workshop';
 import { VacationIsland } from './vacation-island';
 import { poseHoldupPlayer } from './holdup-reactions';
+import { NoScriptSet, noScriptActorLook, noScriptFloorAt, noScriptHandsBusy,
+  poseNoScriptActor, poseNoScriptOfficer, poseNoScriptPlayer } from './no-script';
+import { isNoScriptActor } from '../no-script';
 import { TEST_CAR, TEST_DONE, SHOP_RETURN, RELAY } from '../siren-test';
 import * as THREE from 'three';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
@@ -260,6 +263,7 @@ export class GameRenderer {
   private rampageProps = new RampageSet(this.scene);
   private emergencyProps: EmergencyResponseSet;
   private containmentProps = createPoliceContainment(this.scene);
+  private noScriptProps: NoScriptSet;
   private industrialProps: ReturnType<typeof createIndustrialSet>;
   private crimeProps = createCrimeProps(this.scene, model => this.lighting.apply(model));
   private storyContacts = new Map<keyof typeof CAMPAIGN_CONTACTS, THREE.Group>();
@@ -305,6 +309,7 @@ export class GameRenderer {
     this.homeFrontage = new SafehouseFrontage(this.scene,this.homeArt);
     this.venueFrontages = new VenueFrontages(this.scene);
     this.lighting = new CityLighting(this.scene, this.renderer, this.surfaceUniforms);
+    this.noScriptProps = new NoScriptSet(this.scene, model => this.lighting.apply(model));
     this.emergencyProps = new EmergencyResponseSet(this.scene, WORLD, object => this.lighting.apply(object));
     this.trafficControls = new TrafficControlSet(this.scene, root => this.lighting.apply(root));
     this.workshopFrontage = new WorkshopFrontage(this.scene, model => this.lighting.apply(model));
@@ -478,11 +483,12 @@ export class GameRenderer {
     const crownGuard = actor.id.startsWith(ARMORED_RESPONDER_PREFIX);
     // A private seller from the Evening Register keeps their own coat and complexion.
     const seller = actor.id.startsWith('classified-seller-') ? classifiedSellerLook(state, actor.id) : undefined;
+    const robberyLook = noScriptActorLook(actor.id);
     const outfit = hired ? 'guard' : crimeLook?.variant ?? (industrial ? industrial.behavior === 'local' ? 'worker' : 'guard' : dockWatch || crownGuard ? 'guard' : docker ? 'worker' : patrol && !actor.pursuit?.plainclothes ? 'patrol' : actor.role === 'guard' || actor.role === 'officer' || actor.role === 'worker' ? actor.role : 'civilian');
     const costume = rare ? rareAppearance(rare.event,rare.name) : cast && nightAppearance(state.night.active?.id ?? '',cast.name,actor.role==='incident-local');
     const storyLook = (actor.id.startsWith('story-') || actor.id.startsWith('hw-rider-')) && cast ? storyCostume(cast.name) : undefined;
     const body = partner ? createOutfitCharacter(partner, state.wardrobe.equipped[partner])
-      : createCharacterMesh(seller?.color ?? hired?.color ?? crime?.color ?? incidentLook?.color ?? storyLook?.[0] ?? cast?.color ?? (crownGuard ? 0x3a4450 : docker ? actor.id.endsWith('1') ? 0xaa8152 : 0x568188 : actor.role === 'guard' ? 0x506270 : actor.role === 'officer' ? 0x2b3440 : 0x70887e), outfit, seller?.wardrobe ?? crimeLook?.wardrobe ?? storyLook?.[1] ?? costume?.wardrobe, seller?.skin ?? crimeLook?.skin ?? storyLook?.[2] ?? costume?.skin, undefined, undefined, actor.pursuit?.agency);
+      : createCharacterMesh(robberyLook?.color ?? seller?.color ?? hired?.color ?? crime?.color ?? incidentLook?.color ?? storyLook?.[0] ?? cast?.color ?? (crownGuard ? 0x3a4450 : docker ? actor.id.endsWith('1') ? 0xaa8152 : 0x568188 : actor.role === 'guard' ? 0x506270 : actor.role === 'officer' ? 0x2b3440 : 0x70887e), outfit, robberyLook?.wardrobe ?? seller?.wardrobe ?? crimeLook?.wardrobe ?? storyLook?.[1] ?? costume?.wardrobe, robberyLook?.skin ?? seller?.skin ?? crimeLook?.skin ?? storyLook?.[2] ?? costume?.skin, undefined, undefined, actor.pursuit?.agency);
     if (rare) dressRareActor(body, rare.event, actor.id);
     group.add(body);
     const color = hired?.color ?? (actor.role === 'officer' ? 0x8fb4e6 : COMPANION_MARKER);
@@ -546,7 +552,7 @@ export class GameRenderer {
       const x = vehicle?.position.x ?? THREE.MathUtils.lerp(previous.x, actor.x, alpha);
       const z = vehicle?.position.z ?? THREE.MathUtils.lerp(previous.z, actor.z, alpha);
       const heading = angleLerp(previous.heading, actor.heading, alpha);
-      view.group.position.set(x, 0, z); view.group.visible = !titleMode;
+      view.group.position.set(x, noScriptFloorAt(actor), z); view.group.visible = !titleMode;
       view.body.visible = !riding && actor.id !== 'rare-k06-ram'; view.body.rotation.y = -heading;
       if (partner) { view.body.rotation.set(0, -heading, 0); view.body.position.set(0, 0, 0); }
       view.body.scale.setScalar(1);
@@ -557,7 +563,7 @@ export class GameRenderer {
       const partnerTarget = partner && state.partner?.threatId ? state.peds.find(ped => ped.id === state.partner!.threatId) : undefined;
       const partnerMelee = !!partnerTarget && Math.hypot(partnerTarget.x - actor.x, partnerTarget.z - actor.z) <= 2.2;
       const partnerArmed = !!partner && !partnerMelee && state.partner?.status === 'defending' && actor.health > 0 && !riding;
-      const aiming = partnerArmed || actor.pursuit?.action === 'aim' || !!rangedWeapon && actor.mode === 'windup';
+      const aiming = partnerArmed || actor.pursuit?.action === 'aim' || actor.pursuit?.action === 'contain' || !!rangedWeapon && actor.mode === 'windup';
       const recoil = this.reducedMotion ? 0 : partnerArmed ? THREE.MathUtils.clamp(actor.actionTimer / .2, 0, 1) : rangedWeapon
         ? THREE.MathUtils.clamp((actor.attackCooldown - (hired ? 2.44 : 2.24)) / .16, 0, 1) : (actor.pursuit?.recoil ?? 0) / .16;
       const drawn = actor.health > 0 && (aiming || recoil > 0 || !!rangedWeapon);
@@ -583,6 +589,8 @@ export class GameRenderer {
         poseRareActor(view.body, rare.pose, state.time, this.reducedMotion,rare.event==='M01'?.91:.53);
       const incidentPose = actor.role === 'incident-local' && actor.health > 0 && !riding ? worldIncidentActor(state, actor.id)?.pose : undefined;
       if (incidentPose) poseRareActor(view.body, incidentPose, state.time, this.reducedMotion, .34);
+      poseNoScriptActor(view.body, actor, state, this.reducedMotion);
+      poseNoScriptOfficer(view.body, actor);
       if (actor.id==='story-foreman') {
         const drawn=actor.health>0 && actor.mode!=='retreat' && actor.mode!=='downed';
         const recoil=this.reducedMotion?0:THREE.MathUtils.clamp((actor.attackCooldown-3.24)/.16,0,1);
@@ -649,6 +657,10 @@ export class GameRenderer {
       view.warning.material.color.setHex(aiming || committed ? 0xffa193 : 0xf06b50);
       view.warning.scale.setScalar(committed ? 1.08 : .75 + (1 - Math.min(1, actor.actionTimer / windupDuration)) * .25);
       view.cone.visible = guard && !['stunned', 'retreat', 'downed'].includes(actor.mode);
+      if (isNoScriptActor(actor.id)) {
+        view.status.visible = actor.health > 0 && (health < 1 || statusColor !== undefined);
+        view.indicator.visible = view.warning.visible = view.cone.visible = false;
+      }
       if (view.cone.visible) {
         view.cone.material.color.setHex(alert ? 0xf0855c : 0xd6d5df); view.cone.material.opacity = .07 + actor.awareness * .08;
         const data = view.cone.geometry.attributes.position as THREE.BufferAttribute;
@@ -1107,7 +1119,7 @@ export class GameRenderer {
         railRide.y - .30, railRide.z - Math.sin(railRide.heading) * .94);
       this.player.rotation.y = -railRide.heading;
     } else {
-      this.player.position.set(THREE.MathUtils.lerp(prevPlayer.x, state.player.x, alpha), state.player.swimming ? WATERCRAFT_SURFACE_Y + (this.reducedMotion ? 0 : marineWaveHeight(state.player.x, state.player.z, time)) : 0, THREE.MathUtils.lerp(prevPlayer.z, state.player.z, alpha));
+      this.player.position.set(THREE.MathUtils.lerp(prevPlayer.x, state.player.x, alpha), state.player.swimming ? WATERCRAFT_SURFACE_Y + (this.reducedMotion ? 0 : marineWaveHeight(state.player.x, state.player.z, time)) : noScriptFloorAt(state.player), THREE.MathUtils.lerp(prevPlayer.z, state.player.z, alpha));
       this.player.rotation.y = -angleLerp(prevPlayer.heading, state.player.heading, alpha);
     }
     if (!railRide && !vehicle && !state.player.swimming && dt > 0 && state.player.moving && !titleMode)
@@ -1118,15 +1130,16 @@ export class GameRenderer {
     poseCharacter(this.player, this.playerStride, this.playerGait, state.player.sprinting);
     const displayedPosition = vehicle ? this.actors.get(vehicle.id)!.position : this.player.position;
     // Sample the held street weapon first so arms and its moving mechanism share one pose.
-    this.weapons.updateHeld(state,displayedPosition,dt,titleMode || !!railRide,this.reducedMotion,this.reducedFlashes);
+    const handsBusy = noScriptHandsBusy(state);
+    this.weapons.updateHeld(state,displayedPosition,dt,titleMode || !!railRide || handsBusy,this.reducedMotion,this.reducedFlashes);
     this.player.userData.weaponPresentedId = undefined;
     const aimHeading = Math.atan2(state.foot.aimX, -state.foot.aimZ);
     const weaponYaw = angleLerp(0, -aimHeading - this.player.rotation.y, 1);
     const playerStunned = state.combat.statuses.some(status => status.targetKind === 'player' && status.kind === 'stun');
     // Exactly one arsenal is drawn at a time; each poses its own weapon.
     const inCustody = state.recoveryReason === 'arrested' || state.recoveryReason === 'taken';
-    const arsenalWeapon = inCustody || railRide || state.player.swimming ? 'unarmed' : state.arsenal.equipped;
-    const equipment = arsenalWeapon !== 'unarmed' || inCustody || railRide ? undefined : weaponDefinition(state.combat.equipped);
+    const arsenalWeapon = inCustody || railRide || state.player.swimming || handsBusy ? 'unarmed' : state.arsenal.equipped;
+    const equipment = arsenalWeapon !== 'unarmed' || inCustody || railRide || handsBusy ? undefined : weaponDefinition(state.combat.equipped);
     const armed = arsenalWeapon !== 'unarmed' || !!equipment;
     const heldCover = !vehicle && !railRide && !inCustody && !playerStunned && state.player.health > 0 ? state.foot.cover : undefined;
     const coverLean = heldCover ? (heldCover.peek.x - heldCover.anchor.x) * Math.cos(state.player.heading)
@@ -1144,7 +1157,7 @@ export class GameRenderer {
       // The catalog hand is empty while a street weapon is out; drawing it again plays its equip.
       this.weaponPresentation.update({ equipped: 'unarmed', shotSerial: state.combat.shotSerial, reloadProgress: null, dt, time, reducedMotion: this.reducedMotion });
     } else {
-      const equipped = vehicle || railRide || state.player.swimming || state.player.health <= 0 || inCustody ? 'unarmed' : state.combat.equipped;
+      const equipped = vehicle || railRide || state.player.swimming || state.player.health <= 0 || inCustody || handsBusy ? 'unarmed' : state.combat.equipped;
       const detailed = isDetailedWeapon(equipped);
       const reloading = equipped !== 'unarmed' && state.combat.reloadTimer > 0;
       const pose = this.weaponPresentation.update({
@@ -1160,6 +1173,7 @@ export class GameRenderer {
     }
     if (!titleMode && !railRide && !vehicle && !armed && !inCustody && state.holdups.active)
       poseHoldupPlayer(this.player, state.holdups.active.elapsed);
+    if (!titleMode && !railRide && !inCustody) poseNoScriptPlayer(this.player, state, this.reducedMotion);
     if (state.player.swimming) poseCharacterSwimming(this.player, time, state.player.moving, state.player.sprinting, this.reducedMotion);
     if (railRide) {
       poseCharacterHelm(this.player, false, 0);
@@ -1250,10 +1264,13 @@ export class GameRenderer {
     this.emergencyProps.update(state, alpha, this.focus, titleMode || !!state.yard || !!state.safehouse.inside
       || !!state.venue || !!state.rail?.ride || !!state.lottery.vacation.trip, this.reducedMotion, this.reducedFlashes);
     this.containmentProps.update(state, this.focus, titleMode || !!state.yard || !!state.safehouse.inside || !!state.venue || !!state.lottery.vacation.trip, this.reducedMotion, this.reducedFlashes);
+    this.noScriptProps.update(state, this.focus, titleMode || !!state.yard, this.reducedMotion);
     this.industrialProps.update(industrialView(state), this.focus, this.bloodIntensity, this.reducedMotion, titleMode || !!state.yard || !!state.safehouse.inside || !!state.venue);
     this.crimeProps.update(state, titleMode || !!state.yard);
     this.updateStoryContacts(state);
     this.updateEncounterActors(state, dt, alpha, titleMode);
+    this.noScriptProps.updateCarriers(state, this.player, this.encounterActors.get('partner-mara')?.body,
+      this.encounterActors.get('partner-kian')?.body, titleMode || !!state.yard, this.reducedMotion);
     this.overpass.update(displayedPosition, dt);
     this.violenceEffects.configure({ bloodIntensity: this.bloodIntensity, quality: this.quality,
       reducedMotion: this.reducedMotion, reducedFlashes: this.reducedFlashes });
@@ -1364,6 +1381,7 @@ export class GameRenderer {
     this.clearClothingRider();
     this.coverGuidance.dispose();
     this.containmentProps.dispose();
+    this.noScriptProps.dispose();
     this.yardSet?.dispose();
     this.fridayFreight?.dispose();
     this.vehicleLighting.dispose();

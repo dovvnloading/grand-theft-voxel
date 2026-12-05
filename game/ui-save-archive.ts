@@ -90,7 +90,7 @@ export const saveArchivePanel = `<section id="save-archive-screen" class="modal 
   </div>
   <p id="archive-notice" class="archive-toast" role="status" aria-live="polite" aria-atomic="true" hidden></p>
   <div id="archive-sheet-layer" class="archive-sheet-layer" hidden><section id="archive-sheet" class="archive-sheet" role="alertdialog" aria-modal="true" aria-labelledby="archive-sheet-title"><div id="archive-sheet-body"></div><p id="archive-sheet-notice" class="archive-sheet-notice" role="status" aria-live="polite" hidden></p></section></div>
-  <input id="archive-import-file" type="file" accept=".json,application/json" aria-label="Choose a save file" hidden>
+  <input id="archive-import-file" type="file" accept=".gtvsave,.json,application/json" aria-label="Choose a save file" hidden>
 </section>`;
 
 /**

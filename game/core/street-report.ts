@@ -9,11 +9,12 @@ import { marineCanSee } from './watercraft';
 import { helicopterCanSee, helicopterLineOfSight } from './helicopters';
 import { snapshotSuspect } from './police-identification';
 import type { SuspectObservation } from '../police-identification';
+import type { Protagonist } from '../rare-types';
 import type { CrowdPedestrian } from './crowd';
-import type { GameEvent, GameState, Vec2, WorldDefinition } from './types';
+import type { GameEvent, GameState, NpcState, Vec2, WorldDefinition } from './types';
 
 type Emit = (type: GameEvent['type'], key: string, detail?: Partial<GameEvent>) => void;
-export type IncidentKind = 'violence' | 'gunfire' | 'collisions' | 'aircraft';
+export type IncidentKind = 'violence' | 'gunfire' | 'collisions' | 'aircraft' | 'robbery';
 export interface Incident {
   kind: IncidentKind; at: Vec2; tier: number; armed: boolean; officerDown?: boolean;
   /** When the suspect was actually observed, not when the telephone call finished. */
@@ -25,12 +26,24 @@ export interface WitnessCall extends Incident {
   witness: string; generation: number; path: Vec2[]; phone: Vec2;
   stage: 'running' | 'calling' | 'reported'; speaking: number; stalled: number;
 }
+/** Immediate perception binds to the real culprit; only detached evidence enters a call. */
+export interface WitnessSubject {
+  target: Vec2; altitude: number; evidence: SuspectObservation;
+}
+export function actorWitnessSubject(s: GameState, actor: NpcState, protagonist: Protagonist): WitnessSubject {
+  const ride = s.vehicles.find(car => car.id === actor.vehicleId), target = ride ?? actor;
+  // Reuse the catalogue's person/vehicle description without changing control,
+  // the live player, or any identification state.
+  const perspective = { ...s, player: { ...s.player, x: target.x, z: target.z, vehicleId: ride?.id ?? null },
+    protagonists: { ...s.protagonists, active: protagonist } };
+  return { target, altitude: ride?.flight?.altitude ?? 0, evidence: snapshotSuspect(perspective) };
+}
 const gap = (a: Vec2, b: Vec2) => Math.hypot(a.x - b.x, a.z - b.z);
 const CALL_SECONDS = 11.4; // Time to dial and give the location, as at the Palace.
 export const DISPATCH_SECONDS = 8;
 export const RESPONSE_DISTANCE = 110;
 
-function routeToPhone(ped: CrowdPedestrian, world: WorldDefinition) {
+export function routeToPhone(ped: Vec2, world: WorldDefinition) {
   const radius = 165;
   const phones = worldCollisionIndex(world).query(ped.x-radius,ped.z-radius,ped.x+radius,ped.z+radius)
     .filter(box => box.id.startsWith('foot-phone-'))
@@ -43,21 +56,26 @@ function routeToPhone(ped: CrowdPedestrian, world: WorldDefinition) {
 }
 
 export function seekWitness(s: GameState, incident: Incident, world: WorldDefinition, radius: number,
-  emit: Emit, report: (incident: Incident, civilian: boolean) => void) {
-  const suspect=s.vehicles.find(car=>car.id===s.player.vehicleId)??s.player;
+  emit: Emit, report: (incident: Incident, civilian: boolean) => void, subject?: WitnessSubject) {
+  const suspect=subject?.target??s.vehicles.find(car=>car.id===s.player.vehicleId)??s.player;
+  // Air and marine predicates share the same physical target. This read-only
+  // perspective never makes the controlled person's hidden body visible.
+  const perspective = subject ? { ...s, player: { ...s.player, x: suspect.x, z: suspect.z,
+    vehicleId: subject.evidence.subject.kind === 'vehicle' ? subject.evidence.subject.vehicleId : null },
+    foot: { ...s.foot, cover: undefined } } : s;
   const scene=incident.kind==='collisions'?suspect:incident.at;
   const sees = (p: Vec2) => gap(p,incident.at)<=radius && streetLineOfSight(s,p,scene,world)
     && streetLineOfSight(s,p,suspect,world);
   // The incident can be a victim or impact point some distance from the suspect.
   // Dispatch receives the position the witness actually saw, with its age intact.
-  const observed: Incident = { ...incident, at: { x: suspect.x, z: suspect.z }, observedAt: s.time,
-    suspect: snapshotSuspect(s) };
+  const evidence = subject?.evidence ?? snapshotSuspect(s);
+  const observed: Incident = { ...incident, at: { ...evidence.at }, observedAt: evidence.observedAt, suspect: evidence };
   const pending = s.disturbance.call;
-  if (s.peds.some(p=>(officerCanSee(s,p,suspect,world) || isInspectionDeputy(p.id) && p.health>0 && p.stunTimer<=0 && p.mode!=='downed')&&sees(p)) ||
+  if (s.peds.some(p=>(officerCanSee(s,p,suspect,world,subject?.altitude) || isInspectionDeputy(p.id) && p.health>0 && p.stunTimer<=0 && p.mode!=='downed')&&sees(p)) ||
       s.vehicles.some(car => car.flight
-        ? gap(car, incident.at) <= radius && helicopterCanSee(s, car, world) &&
+        ? gap(car, incident.at) <= radius && helicopterCanSee(perspective, car, world) &&
           helicopterLineOfSight(car, car.flight.altitude + 1.2, scene, 1.1, world)
-        : (patrolCanSee(s, car, suspect, world) || marineCanSee(s, car, world)) && sees(car))) {
+        : (patrolCanSee(s, car, suspect, world,subject?.altitude) || marineCanSee(perspective, car, world)) && sees(car))) {
     // A patrol seeing a lesser incident must not erase a more serious report
     // that a civilian is still delivering. Duplicate evidence needs only one call.
     if (!pending || pending.tier <= incident.tier && (!pending.armed || incident.armed) &&

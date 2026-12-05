@@ -110,7 +110,7 @@ export function worldIncidentImpact(s: GameState, impact: DamageImpact): void {
 
 // ---- Staging ----
 function canStage(s: GameState, state: WorldIncidentState, w: WorldDefinition): boolean {
-  if (state.scene || state.cooldown > 0 || state.serial >= 999_999) return false;
+  if (s.noScript?.active || state.scene || state.cooldown > 0 || state.serial >= 999_999) return false;
   if (!crimeAvailable(s) || s.venue || s.industrial.active || s.businesses.active || s.racing.active || s.rare.active || s.rampage.active) return false;
   if (s.wanted.phase !== 'clear' || s.player.swimming || s.crime?.scenes.length || s.street.scene || s.street.ride || s.street.aid) return false;
   const p = playerPosition(s);

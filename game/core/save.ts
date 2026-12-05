@@ -57,6 +57,7 @@ import { readClassifieds, validateClassifiedsOwnership } from './classifieds-sav
 import { readLottery } from './lottery-save';
 import { readPager, snapshotPager } from './pager-save';
 import { readPartner, savePartner } from './partner-save';
+import { readNoScript, saveNoScript } from './no-script-save';
 import { createStreetDamage, snapshotStreetDamage } from './street-damage';
 import { readStreetDamage } from './street-damage-save';
 import { createRivals, snapshotRivals } from './rivals';
@@ -848,6 +849,7 @@ function readStreet(value: unknown, seed: number): StreetHistory {
 /** Street memories travel with play time while mission progress stays at the last committed checkpoint. */
 export function serializeSave(state: GameState): string {
   const checkpoint = structuredClone(state.checkpoint);
+  saveNoScript(state, checkpoint);
   checkpoint.partner = savePartner(state, checkpoint);
   checkpoint.animals = animalSnapshot(state.animals);
   checkpoint.animalInjury = structuredClone(state.animalInjury);
@@ -1181,8 +1183,21 @@ export function decodeSave(raw: string, world: WorldDefinition) {
   validateClassifiedsOwnership(classifieds, workshop, identities,
     [safehouse.garage, crownAccess?.stored].filter((car): car is VehicleSnapshot => !!car), fail);
   const racing = readStreetRacing(cp.racing, paid, fail), holdups = readHoldups(cp.holdups, time, world);
+  const noScript = readNoScript(cp.noScript, time, world, fail);
+  const rivals = readRivals(data.rivals, time, fail);
   const armored = readArmored(cp.armored, time, fail), heist = readHeist(cp.heist, time, armored, fail);
   const rampage = readRampage(cp.rampage, paid, fail);
+  if (noScript?.active && (!protagonists || !noScript.active.participants.includes(protagonists.active)
+    || city.active || businessRun || sideJob?.active || rare?.active || county?.work || racing?.entry || rampage?.entry
+    || industrial?.active || lottery.vacation.trip || safehouse.inside || holdups?.pending
+    || rivals?.operation && rivals.operation.phase !== 'marked'
+    || sirenTestActive || ['seized', 'escape', 'return'].includes(campaign.courtesy)
+    || story.stage !== 'done' && !story.stage.endsWith('_offer')
+    || retaliation && !['meeting', 'terms', 'done'].includes(retaliation.stage)))
+    fail('The NO SCRIPT incident overlaps an owned assignment or has no active participant.');
+  if (noScript?.active && noScript.active.participants.length > 1 &&
+    (!partner || partner.phase === 'idle' || !partner.lead || !noScript.active.participants.includes(partner.lead)))
+    fail('A shared NO SCRIPT incident is missing its physical partner.');
   if (industrial?.active && (city.active || businessRun || sideJob?.active || rare?.active || county?.work || racing?.entry
     || safehouse.inside || lottery.vacation.trip || protagonists?.active === 'kian'
     || sirenTestActive || ['seized', 'escape', 'return'].includes(campaign.courtesy)
@@ -1248,7 +1263,7 @@ export function decodeSave(raw: string, world: WorldDefinition) {
     animalInjury: restoreAnimalInjury(cp.animalInjury, 100, protagonists?.active ?? 'mara'),
     nutrition: readNutrition(cp.nutrition),
     nightlife: readNightlife(cp.nightlife),
-    holdups, armored, heist,
+    holdups, armored, heist, noScript,
     wardrobe: readWardrobe(cp.wardrobe), helicopters, watercraft,
     friday:readFriday(cp.friday,paid.has('friday_pay'),campaign.m03Complete),regional, protagonists, protagonistVehicles, rare, racing, businesses, businessVehicle, businessServiceVehicle,
     inspectionCar,crownAccess,crownFleet,highWater,highRide,retaliation,freightTruck,
@@ -1262,7 +1277,7 @@ export function decodeSave(raw: string, world: WorldDefinition) {
     pursuitsEscaped: number(st.pursuitsEscaped, 'Pursuits', 0, 1e8, true), completedJobs: number(st.completedJobs, 'Completed jobs', 0, 1e8, true),
   };
   return {seed,time,checkpoint,stats,history:readStreet(data.street,seed),pager:readPager(data.pager,seed),
-    streetDamage:readStreetDamage(data.streetDamage,world,fail), rivals:readRivals(data.rivals,time,fail)};
+    streetDamage:readStreetDamage(data.streetDamage,world,fail), rivals};
 }
 
 export function restoreSave(raw: string, world: WorldDefinition): GameState {

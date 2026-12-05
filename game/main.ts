@@ -76,6 +76,8 @@ import { lotteryRetailer } from './lottery-retailers';
 import { lotteryServiceReason } from './core/venues';
 import { lotteryCommand } from './core/simulation';
 import { holdupStatus } from './core/holdups';
+import { noScriptStatus } from './core/no-script';
+import { NoScriptUI } from './ui-no-script';
 import { venueById, venueIsLive } from './venues';
 import { venueAccessReason, venueEntryReason, restaurantServiceReason } from './core/venues';
 import { poolCommand, restaurantCommand } from './core/simulation';
@@ -116,7 +118,7 @@ import { businessIncomeRate } from './core/businesses';
 import { NIGHT_JOBS } from './night-work';
 import { nightBroadcast } from './core/night-work';
 import { GameRenderer } from './render/renderer';
-import { InputController, DEFAULT_BINDINGS, type BindingAction } from './input';
+import { InputController, DEFAULT_BINDINGS, keyLabel, type BindingAction } from './input';
 import { GameUI, DEFAULT_SETTINGS, type Settings, type Screen } from './ui';
 import { neighborPerformance } from './neighbor-voice';
 import { ArsenalPicker } from './ui-encounter';
@@ -178,6 +180,7 @@ const restored = readCheckpoint();
 let state = restored.state ?? createGame(WORLD);
 let menuState = createGame(WORLD, 1998);
 const ui = new GameUI(root, settings, restored.state !== null, () => audio.opening);
+const noScriptUI = new NoScriptUI(root);
 const poolPlay = new PoolController();
 ui.pool.bind(poolPlay);
 function updateCampaignTitle(current: GameState | null){
@@ -264,6 +267,7 @@ let activeSavePrefix = restored.prefix;
 let selectedEnding:FerryDestination|null=null, pendingCredits=false;
 let currentStatement:{state:GameState;cue:keyof typeof regionalStatements}|undefined;
 let storedHoldupReceipt = '';
+let storedNoScriptRevision = -1;
 let checkpointSavePending = false;
 let storedNutrition = '';
 let storedLottery = '';
@@ -500,6 +504,7 @@ function partnerReceipt(): string {
 function resumeInventory(loaded = false): void {
   if (loaded) { storedStreetDamageRevision = state.streetDamage.revision; storedStreetDamageTime = state.streetDamage.time; }
   if (loaded) storedHoldupReceipt = holdupReceipt();
+  if (loaded) storedNoScriptRevision = state.noScript?.revision ?? 0;
   if (loaded) storedNutrition = JSON.stringify(state.nutrition);
   if (loaded) storedLottery = JSON.stringify(state.lottery);
   storedInventoryRevision = state.arsenal.inventoryRevision;
@@ -525,7 +530,7 @@ function businessIncomeRunning(): boolean {
 function inventoryNeedsSave(): boolean {
   if (checkpointSavePending) return true;
   if (state.yard) return false;
-  return state.rivals.revision !== storedRivalRevision || partnerReceipt() !== storedPartner || state.streetDamage.revision !== storedStreetDamageRevision || state.streetDamage.records.length > 0 && state.streetDamage.time - storedStreetDamageTime > 1 ||
+  return (state.noScript?.revision ?? 0) !== storedNoScriptRevision || state.rivals.revision !== storedRivalRevision || partnerReceipt() !== storedPartner || state.streetDamage.revision !== storedStreetDamageRevision || state.streetDamage.records.length > 0 && state.streetDamage.time - storedStreetDamageTime > 1 ||
     state.pager.revision !== storedPagerRevision || JSON.stringify(state.lottery) !== storedLottery || JSON.stringify(state.nutrition) !== storedNutrition || state.animals.revision !== storedAnimalRevision ||
     state.workshop.revision !== storedWorkshopRevision || state.classifieds.revision !== storedClassifiedsRevision || workshopTravelNeedsSave() ||
     holdupReceipt() !== storedHoldupReceipt || (!!activeVehicle(state)?.flight || isWatercraft(activeVehicle(state))) && !checkpointTravelReason(state) ||
@@ -549,11 +554,12 @@ function saveCheckpoint(): boolean {
       ui.setSaveStatus('CONTINUE CHANGED IN ANOTHER TAB');
       return false;
     }
-    if (state.lottery.vacation.trip || state.industrial.active || state.racing.active || state.businesses.active || state.rare.active || workshopTravelNeedsSave() || !checkpointTravelReason(state)) captureCheckpoint(state, WORLD);
+    if (state.noScript?.active || state.lottery.vacation.trip || state.industrial.active || state.racing.active || state.businesses.active || state.rare.active || workshopTravelNeedsSave() || !checkpointTravelReason(state)) captureCheckpoint(state, WORLD);
     storeCheckpoint(localStorage, state, WORLD, activeSavePrefix);
     checkpointSavePending = false;
     if (state.retaliation && traceCheckpoints) performance.measure('m11.checkpoint.' + state.retaliation.stage, { start: inventorySaveAt });
     storedHoldupReceipt = holdupReceipt();
+    storedNoScriptRevision = state.noScript?.revision ?? 0;
     storedNutrition = JSON.stringify(state.nutrition);
     storedLottery = JSON.stringify(state.lottery);
     ui.lottery.setPersistenceBlocked(false);
@@ -1510,7 +1516,7 @@ const DOOR_NOTES: Record<string, string> = {
 /** A sealed Crown truck and the bank job score as pursuit: the main theme's tension edit. */
 function scoreHeat(current: GameState): WantedPhase {
   const heat = themeHeat(current);
-  return heat === 'clear' && (heistThemeHot(current) || armoredThemeHot(current)) ? 'pursuit' : heat;
+  return heat === 'clear' && (heistThemeHot(current) || armoredThemeHot(current) || !!current.noScript?.active) ? 'pursuit' : heat;
 }
 /** Crown Armored and The Late Drop: pages, receipts, spoken scenes and the score's hot points. */
 function crownEvent(event: GameEvent): void {
@@ -1655,6 +1661,54 @@ function classifiedsEvent(event: GameEvent): void {
 }
 function handleEvent(event: GameEvent): void {
   if (!campaignSelectionCurrent()) return;
+  if (event.key.startsWith('no_script_')) {
+    if (event.key === 'no_script_saved') { saveCheckpoint(); return; }
+    const at = event.x !== undefined && event.z !== undefined ? { x: event.x, z: event.z } : undefined;
+    if (event.key === 'no_script_glass') audio.play('lamp-break', 0, at, { strength: .65 });
+    else if (event.key === 'no_script_prop_hit') audio.play('concrete-impact', 0, at, { strength: .3 });
+    else if (event.key === 'no_script_collected') audio.play('pickup', 0, at);
+    else if (event.key === 'no_script_reported') { audio.play('alert', 0, at); radioPriority = Math.max(radioPriority, 4); }
+    else if (event.key === 'no_script_resolved') audio.play(state.noScript?.history.at(-1)?.outcome === 'escaped' ? 'cash' : 'handoff');
+    else if (event.key.startsWith('no_script_police_')) {
+      radioPriority = Math.max(radioPriority, 2);
+      if (event.text && !ui.dialogueBusy) ui.queueDialogue([{ speaker: 'POLICE', text: event.text }]);
+      audio.play('notice', 0, at, { strength: .35 }); return;
+    } else if (event.key === 'no_script_held' || event.key === 'no_script_released') audio.play('interact', 0, at, { strength: .4 });
+    const incident = state.noScript?.active, shop = clothingStore(incident?.venueId);
+    // Reuse complete authored turns, spoken only by the person actually here.
+    // The release command is Mara's existing short call; Kian recognizes a
+    // successfully cleared escape. Neither line describes a new mission.
+    const releaseBeat = event.key === 'no_script_released' && incident && state.time >= incident.nextDialogueAt;
+    const clearBeat = event.key === 'no_script_resolved' && state.noScript?.history.at(-1)?.outcome === 'escaped';
+    if (!ui.dialogueBusy && !state.recoveryTimer && (releaseBeat || clearBeat)) {
+      const lead = releaseBeat ? 'mara' : 'kian', scene = releaseBeat ? 'hx_pickup' : 'hx_clear';
+      const speaker = activeProtagonist(state) === lead ? state.player : state.peds.find(actor => actor.id === `partner-${lead}`);
+      const turn = HEIST_TAKES[scene]?.[0];
+      if (turn && speaker && speaker.health > 0 && Math.hypot(speaker.x - state.player.x, speaker.z - state.player.z) < 32) {
+        ui.queueRecordedDialogue('no-script-' + scene, heistRecording(scene), [turn], speaker);
+        if (incident) incident.nextDialogueAt = Math.max(incident.nextDialogueAt, state.time + 8);
+        radioPriority = Math.max(radioPriority, turn.end - turn.start);
+      }
+    }
+    // Existing shopkeeper performances fit these two beats. Use the actual
+    // nearby clerk and the shared dialogue gap; never queue over another line.
+    const shopText = event.key === 'no_script_started' ? 'The register, the stock… oh, God.'
+      : event.key === 'no_script_released' ? 'Is everyone out? Is everyone out?' : null;
+    if (shopText && incident && shop && !ui.dialogueBusy && !state.recoveryTimer
+      && (event.key === 'no_script_started' || state.time >= incident.nextDialogueAt)) {
+      const clerk = state.peds.find(actor => actor.id === `incident-no-script-${shop.id}-staff`);
+      const take = incidentTake(shopText, 'shopkeeper');
+      if (clerk && clerk.health > 0 && clerk.stunTimer <= 0 && !clerk.reaction && take
+        && Math.hypot(clerk.x - state.player.x, clerk.z - state.player.z) < 32) {
+        ui.queueRecordedDialogue('no-script-' + take.key, take.file,
+          [{ speaker: shop.clerk.toUpperCase(), text: shopText, start: 0, end: take.seconds }], clerk);
+        incident.nextDialogueAt = Math.max(incident.nextDialogueAt, state.time + 8);
+        radioPriority = Math.max(radioPriority, take.seconds);
+      }
+    }
+    if (event.text) ui.notify(event.text, event.key === 'no_script_reported' ? 'POLICE DISPATCH' : 'NO SCRIPT', 5);
+    return;
+  }
   if (event.key.startsWith('rival_') && !event.shot && !event.impact && !event.effect) {
     if (event.key === 'rival_handoff') {
       if (ui.screen === 'game') { screen('rivals'); ui.rivals.open(state); audio.play('forms'); }
@@ -2613,6 +2667,7 @@ function frame(now: number): void {
   const till = holdupStatus(state, WORLD);
   input.trafficStopControls = state.trafficLaw?.stop?.phase === 'citation';
   input.holdupControls = started && ui.screen === 'game' && !arsenal.opened && !state.trafficLaw?.stop && !!till?.canHold;
+  input.noScriptControls = started && ui.screen === 'game' && !arsenal.opened && !!state.noScript?.active;
   const sampled = input.sample(); pendingInteract ||= sampled.interact;
   if (started && ui.screen === 'game' && !state.retaliation && state.yard?.outcome && pendingInteract) begin(false, true);
   if (state.yard?.lead === 'mara' && input.yardControls) pendingYardCall ||= !!sampled.yardWork || !!sampled.command;
@@ -2714,6 +2769,7 @@ function frame(now: number): void {
     if ((checkpointSavePending && now - inventorySaveAt >= 5000) ||
       ((state.arsenal.inventoryRevision !== storedInventoryRevision || state.wardrobe.revision !== storedWardrobeRevision) && now - inventorySaveAt >= 10000) ||
       (now - inventorySaveAt >= 5000 && holdupReceipt() !== storedHoldupReceipt) ||
+      (now - inventorySaveAt >= 5000 && (state.noScript?.revision ?? 0) !== storedNoScriptRevision) ||
       (state.animals.revision !== storedAnimalRevision && now - inventorySaveAt >= 5000) ||
       (state.street.revision !== storedStreetRevision && now - inventorySaveAt >= 30000) ||
       (state.rivals.revision !== storedRivalRevision && now - inventorySaveAt >= 5000) ||
@@ -2861,6 +2917,10 @@ function frame(now: number): void {
   }
   ui.update(state, arsenal.opened ? 0 : dt, (x, z, y) => renderer.project(x, z, y), input.controllerActive, climate, broadcast,
     pointerActive ? input.mousePointer : null);
+  const useKey = input.controllerActive ? 'Y' : keyLabel(settings.bindings.interact);
+  const commandKey = input.controllerActive ? 'X' : keyLabel(settings.bindings.command);
+  noScriptUI.update(noScriptStatus(state, WORLD), started && ui.screen === 'game' && !arsenal.opened,
+    { interact: useKey, command: commandKey, surrender: `${commandKey} + ${useKey}` });
   if (performanceCapture.active) {
     if (gameplayFrameMs !== null && gameplayFrameAt !== null && ui.screen === 'game') {
       performanceCapture.record({ frameMs: gameplayFrameMs, ...renderer.getStats(), entities: state.vehicles.length, simulationSteps: steps, droppedSimulationMs,
@@ -2919,4 +2979,4 @@ if (import.meta.env.DEV) {
     theme: () => audio.theme?.diagnostics(),
   } });
 }
-if (import.meta.hot) import.meta.hot.dispose(() => { disposed = true; lifecycle.abort(); archive.dispose(); captureObserver?.disconnect(); cancelAnimationFrame(frameHandle); input.dispose(); arsenal.dispose(); carRadio.dispose(); audio.dispose(); ui.dispose(); renderer?.dispose(); });
+if (import.meta.hot) import.meta.hot.dispose(() => { disposed = true; lifecycle.abort(); archive.dispose(); captureObserver?.disconnect(); cancelAnimationFrame(frameHandle); input.dispose(); arsenal.dispose(); carRadio.dispose(); audio.dispose(); noScriptUI.dispose(); ui.dispose(); renderer?.dispose(); });

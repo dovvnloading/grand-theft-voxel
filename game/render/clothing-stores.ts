@@ -7,6 +7,7 @@ import { clothierEmblems, garmentArt } from '../clothing-sign';
 import { interfaceArt, signPlate } from '../ui-art';
 import { createCharacterMesh, disposeModel, poseCharacter } from './models';
 import { createHoldupAlarm, poseHoldupClerk } from './holdup-reactions';
+import { noScriptVenue } from '../no-script';
 
 interface Palette { wall: number; dark: number; timber: number; trim: number; floor: number; pale: number; light: number; stock: readonly number[] }
 const palettes: Record<ClothingStore['style'], Palette> = {
@@ -279,6 +280,7 @@ function mannequin(f: Fixtures, x: number, z: number, p: Palette, style: Clothin
 
 function shopInterior(f: Fixtures, store: ClothingStore, p: Palette): void {
   const tailored = store.style === 'tailoring', street = store.style === 'streetwear';
+  const physicalStock = !!noScriptVenue(store.id);
   // The wide middle aisles connect the door, fitting space and customer side of the counter.
   f.box(0, .035, 0, 24.1, .1, 18.1, p.floor);
   if (tailored) {
@@ -322,6 +324,9 @@ function shopInterior(f: Fixtures, store: ClothingStore, p: Palette): void {
   }
   for (const z of [-3.25, -.8, 1.65]) for (const y of [.38, 1.12, 1.86]) {
     const surface = y + .045;
+    // NO SCRIPT owns the removable case in this middle shelf bay. The shelf,
+    // supports and all unrelated stock keep their existing authored geometry.
+    if (physicalStock && z === 1.65 && y === 1.12) continue;
     if (y < .5) footwearDisplay(f, 10.04, surface - .01, z, p.dark, tailored ? p.trim : p.pale, store.style === 'workwear');
     else if (y > 1.5 && z > 0) displayBag(f, 10.04, surface - .01, z, p);
     else for (const dz of [-.65, .42]) folded(f, 10.04, surface + .0475, z + dz, p.stock[(Math.round(y * 4) + Math.round(z * 4) + 24) % p.stock.length], p.pale, 2);
@@ -329,7 +334,7 @@ function shopInterior(f: Fixtures, store: ClothingStore, p: Palette): void {
   // Low central display: stock and tickets remain readable from the overhead camera.
   for (const x of [-2.25, 1.45]) for (const z of [-.85, 1.25]) f.box(x, .46, z, .18, .82, .18, p.dark);
   f.box(-.4, .91, .2, 4.3, .16, 2.6, p.timber);
-  for (let i = 0; i < 3; i++) folded(f, -1.65 + i * 1.2, 1.065, .05, p.stock[i + 1], p.pale, i === 1 ? 4 : 3);
+  if (!physicalStock) for (let i = 0; i < 3; i++) folded(f, -1.65 + i * 1.2, 1.065, .05, p.stock[i + 1], p.pale, i === 1 ? 4 : 3);
   f.box(-.4, .57, .2, 3.95, .08, 2.3, p.dark);
   for (const x of [-1.5, .7]) { f.box(x, .7, .2, .96, .2, .74, p.pale); f.box(x, .815, .2, 1, .04, .78, p.trim); }
   f.box(-.4, 1.06, 1.38, 1.1, .25, .04, p.pale);
@@ -376,8 +381,10 @@ function shopInterior(f: Fixtures, store: ClothingStore, p: Palette): void {
   f.box(6.92, 1.275, -4.42, .72, .03, .52, p.pale);
   f.box(3.45, 1.28, -4.71, 1.35, .07, .81, p.stock[2]);
   f.box(3.45, 1.33, -4.71, .18, .04, .82, p.trim);
-  displayBag(f, 5.65, 1.26, -5.05, p, true);
-  displayBag(f, 6.42, 1.26, -5.05, p, true);
+  if (!physicalStock) {
+    displayBag(f, 5.65, 1.26, -5.05, p, true);
+    displayBag(f, 6.42, 1.26, -5.05, p, true);
+  }
   for (let i = 0; i < 4; i++) {
     f.box(4.3 + i * 1.3, 1.7, -8.1, 1.1, .51, .64, p.pale);
     f.box(4.3 + i * 1.3, 1.98, -8.1, 1.16, .06, .69, p.trim);
@@ -583,13 +590,19 @@ export function createClothingStores(scene: THREE.Scene) {
         shop.roof.visible = Math.hypot(shop.store.position.x - player.x, shop.store.position.z - player.z) >= 34;
         const inside = Math.abs(player.x - f.x) < f.width / 2 + 1 && player.z > f.z - f.depth / 2 - 1 && player.z < f.z + f.depth / 2 + 2;
         shop.canopy.visible = !inside; shop.glazing.visible = !inside;
-        shop.openSign.visible = state.wanted.phase === 'clear'; shop.closedSign.visible = !shop.openSign.visible;
-        poseCharacter(shop.clerk, state.time * .38, .014);
+        const incident = state.noScript?.active?.venueId === shop.store.id ? state.noScript.active : null;
+        const record = state.noScript?.records[shop.store.id];
+        shop.openSign.visible = state.wanted.phase === 'clear' && !incident && (record?.cooldownUntil ?? 0) <= state.time;
+        shop.closedSign.visible = !shop.openSign.visible;
+        const staffId = `incident-no-script-${shop.store.id}-staff`;
+        shop.clerk.visible = !state.peds.some(actor => actor.id === staffId)
+          && !(record && record.cooldownUntil > state.time && record.actors.some(actor => actor.id === staffId && actor.health <= 0));
+        if (shop.clerk.visible) poseCharacter(shop.clerk, reducedMotion ? 0 : state.time * .38, reducedMotion ? 0 : .014);
         const targetId = `clothing:${shop.store.id}`;
         const attempt = state.holdups.active?.targetId === targetId ? state.holdups.active : null;
         const report = state.holdups.pending?.targetId === targetId;
         if (attempt || report) poseHoldupClerk(shop.clerk, reducedMotion ? 0 : state.time, attempt?.elapsed ?? 1);
-        shop.alarm.update(state.time, report || !!attempt?.reported, reducedFlashes || reducedMotion);
+        shop.alarm.update(state.time, report || !!attempt?.reported || incident?.report === 'reported', reducedFlashes || reducedMotion);
       }
     },
     dispose(): void { disposeModel(root); textures.forEach(texture => texture.dispose()); },

@@ -5,13 +5,15 @@ import { inOpenLand } from '../regions/world';
 import type { Protagonist, ProtagonistPose } from '../rare-types';
 import { resolveVehicleModel } from '../vehicle-catalog';
 import { cityContract } from '../city-activities';
-import { actorSnapshots, createActor, damageNpc, walkTo } from './actors';
+import { actorSnapshots, createActor, createFootState, damageNpc, walkTo } from './actors';
+import { syncAnimalInjury } from './animal-injuries';
 import { cityCanStart } from './city-life';
 import { hasCombatStatus, rayActor, traceShot } from './combat';
 import { clearCombatTactics, stepCombatTactics } from './combat-tactics';
 import { clearFootSegment } from './foot-navigation';
 import { streetLineOfSight } from './street-senses';
 import { crossesVehicle, pointVehicleContact, vehicleExitPositions } from './vehicle-footprint';
+import { clearWeaponLock } from './weapon-targeting';
 import type { GameInput, GameState, NpcState, Objective, Vec2, VehicleState, WorldDefinition } from './types';
 
 export type { PartnerAction, PartnerHooks, PartnerProgress, PartnerState, PartnerView } from '../partner-types';
@@ -27,6 +29,80 @@ const currentCar = (s: GameState) => s.vehicles.find(car => car.id === s.player.
 const playerAt = (s: GameState): Vec2 => currentCar(s) ?? s.player;
 export function partnerActor(s: GameState): NpcState | undefined {
   return s.partner?.lead && s.partner.phase !== 'idle' ? s.peds.find(actor => actor.id === partnerActorId(s.partner!.lead!)) : undefined;
+}
+
+/** A live incident can hand over only to the other lead's real, healthy body. */
+export function incidentPartnerSwitchReason(s: GameState): string | null {
+  if (!s.noScript?.active) return 'There is no shared incident to switch within.';
+  const activityReason = protagonistSwitchReason(s);
+  if (activityReason) return activityReason;
+  const p = s.partner, actor = partnerActor(s);
+  if (!p || p.phase !== 'together' || !p.lead || p.leader !== s.protagonists.active || !actor)
+    return 'Head out together before switching during an incident.';
+  if (s.player.vehicleId || actor.vehicleId || s.player.swimming)
+    return 'Both characters must be on foot before switching during an incident.';
+  if (s.safehouse.inside || s.venue || s.recoveryTimer > 0 || s.player.health <= 0 || actor.health <= 0)
+    return 'Both characters need to be conscious in the street scene before switching.';
+  if (s.foot.dodgeTimer > 0 || actor.stunTimer > 0 || actor.reaction ||
+    hasCombatStatus(s, 'player', 'stun') || hasCombatStatus(s, actor.id, 'stun') ||
+    hasCombatStatus(s, 'player', 'burn') || hasCombatStatus(s, actor.id, 'burn'))
+    return 'Finish the current reaction before switching characters.';
+  return null;
+}
+
+/** Called only by NO SCRIPT after its activity/hostage gate. Neither person moves
+ * in world space: control changes bodies, and the outgoing lead stays vulnerable.
+ * Wanted evidence, cash, inventory, vehicles and the shared incident remain intact. */
+export function switchIncidentPartner(s: GameState, w: WorldDefinition, h: PartnerHooks): boolean {
+  const reason = incidentPartnerSwitchReason(s);
+  if (reason) { h.emit('companion', 'protagonist_locked', { text: reason }); return false; }
+  const p = s.partner!, actor = partnerActor(s)!;
+  if (!clearGround(s, s.player, w) || !clearGround(s, actor, w)) {
+    h.emit('companion', 'protagonist_locked', { text: 'Move both characters onto clear footing before switching.' });
+    return false;
+  }
+  const from = s.protagonists.active, to = p.lead!, incomingId = actor.id, outgoingId = partnerActorId(from);
+  const outgoing: ProtagonistPose = { x: s.player.x, z: s.player.z,
+    heading: Math.atan2(Math.sin(s.player.heading), Math.cos(s.player.heading)), health: s.player.health, vehicleId: null };
+  const incoming = poseOf(actor), incomingCooldown = actor.damageCooldown, outgoingCooldown = s.player.damageCooldown;
+  // Preserve effects by person rather than leaving an effect attached to the
+  // abstract controlled-player slot. This also protects future status additions.
+  for (const effect of s.combat.statuses) {
+    if (effect.targetId === 'player' && effect.targetKind === 'player') {
+      effect.targetId = outgoingId; effect.targetKind = 'npc';
+    } else if (effect.targetId === incomingId && effect.targetKind === 'npc') {
+      effect.targetId = 'player'; effect.targetKind = 'player';
+    }
+  }
+  for (const other of s.peds) {
+    clearCombatTactics(other);
+    if (other.attention?.subject === 'player') other.attention.subject = outgoingId;
+    else if (other.attention?.subject === incomingId) other.attention.subject = 'player';
+  }
+  s.protagonists.poses[from] = { ...outgoing };
+  s.protagonists.poses[to] = { ...incoming };
+  s.protagonists.active = to; s.protagonists.switchedAt = s.time;
+  Object.assign(s.player, incoming, { moving: false, sprinting: false, damageCooldown: incomingCooldown });
+  Object.assign(actor, outgoing, { id: outgoingId, previous: { x: outgoing.x, z: outgoing.z, heading: outgoing.heading },
+    moving: false, mode: 'waiting', awareness: 0, actionTimer: 0, stunTimer: 0, damageCooldown: outgoingCooldown,
+    attackCooldown: Math.max(actor.attackCooldown, .3), reaction: undefined, attention: undefined,
+    path: [], pathIndex: 0, repathTimer: 0, lastKnown: point(outgoing) });
+  Object.assign(p, { lead: from, leader: to, order: 'hold', pose: { ...outgoing }, safePose: { ...outgoing }, tracked: true,
+    rescue: 0, rescuePosition: null, commandHeld: true, lastEvent: s.eventSerial, threatId: null, threatUntil: 0,
+    contributed: [], pathTarget: null, separatedWarned: false, downedAnnounced: false,
+    resume: null, autoHold: false, travelHeading: incoming.heading, lastPlayer: point(incoming),
+    hurryUntil: 0, hornHeld: true, nextResumeCheck: 0, nextThreatScan: s.time + .25,
+    nextShotAt: Math.max(p.nextShotAt, s.time + .3), lastCapture: s.time });
+  status(p, 'holding', `${PARTNER_PEOPLE[from].name} is holding their position. Both of you remain in the incident.`);
+  syncAnimalInjury(s, to);
+  s.foot = createFootState(); s.foot.attackHeld = true; s.foot.commandHeld = true; s.interactHeld = true;
+  s.combat.burstRemaining = 0; s.combat.burstWeapon = null; s.combat.attackHeld = true;
+  clearWeaponLock(s.combat.lock); clearWeaponLock(s.arsenal.lock);
+  s.rare.offer = s.rare.offers[to];
+  h.capture?.();
+  h.emit('companion', 'protagonist_switched', { ref: to,
+    text: `${PARTNER_PEOPLE[to].name} · Same incident. ${PARTNER_PEOPLE[from].name} is holding position.` });
+  return true;
 }
 
 export function freshPartner(): PartnerState {
@@ -180,6 +256,10 @@ function rendezvous(s: GameState, w: WorldDefinition, lead: Protagonist): Protag
 export function partnerCommand(s: GameState, w: WorldDefinition, action: PartnerAction, h: PartnerHooks): PartnerCommandResult {
   const p = stateFor(s), actor = partnerActor(s);
   const refuse = (message: string): PartnerCommandResult => ({ ok: false, message });
+  if (s.noScript?.active && (action === 'invite' || action === 'summon'))
+    return refuse('Finish the incident before arranging another outing. The current participants stay in the scene.');
+  if (action === 'dismiss' && p.lead && s.noScript?.active?.participants.includes(p.lead))
+    return refuse('Resolve the shared incident before parting ways. Your partner must remain physically present.');
   if (action === 'invite' || action === 'summon') {
     if (p.phase !== 'idle') return refuse('Your partner is already waiting for you.');
     const lead = opposite(s.protagonists.active), name = PARTNER_PEOPLE[lead].name;
@@ -291,6 +371,9 @@ function takeoverReason(s: GameState): string | null { return handedOff(s) ? HAN
 function resumePartner(s: GameState, w: WorldDefinition, h: PartnerHooks): void {
   const p = s.partner!, r = p.resume!;
   if (handedOff(s, r.leader) || r.lead === s.protagonists.active) { p.resume = null; status(p, 'idle', ''); return; }
+  // A new arrival waits until the incident ends. Existing participants keep
+  // their physical bodies through preparePartner's ordinary active-outing path.
+  if (s.noScript?.active) return;
   if (s.time < r.at || s.time < p.nextResumeCheck) return;
   p.nextResumeCheck = s.time + 1;
   if (sceneReason(s) || s.safehouse.inside || s.venue || s.player.swimming || s.player.health <= 0) return;
@@ -411,10 +494,17 @@ function readThreats(s: GameState, actor: NpcState): void {
 
 function defend(s: GameState, actor: NpcState, dt: number, w: WorldDefinition, h: PartnerHooks): boolean {
   const p = s.partner!;
-  if (p.stance === 'passive' || !p.threatId || p.threatUntil < s.time || s.player.vehicleId || s.player.swimming ||
+  // A participant left holding the scene can still answer an actual attacker
+  // when the controlled lead leaves on foot or takes a vehicle.
+  const incidentHold = p.phase === 'together' && p.order === 'hold' && !!p.lead
+    && actor.id === partnerActorId(p.lead) && !actor.vehicleId && actor.health > 0
+    && !!s.noScript?.active?.participants.includes(p.lead);
+  if (p.stance === 'passive' || !p.threatId || p.threatUntil < s.time ||
+    !incidentHold && (s.player.vehicleId || s.player.swimming) ||
     p.order === 'follow' && gap(actor, s.player) > T.defendLeash) { clearCombatTactics(actor); return false; }
   const target = s.peds.find(enemy => enemy.id === p.threatId);
-  if (!threatActor(target) || gap(actor, target) > T.threatRange || gap(target, s.player) > T.threatRange + 4) {
+  if (!threatActor(target) || gap(actor, target) > T.threatRange ||
+    !incidentHold && gap(target, s.player) > T.threatRange + 4) {
     p.threatId = null; clearCombatTactics(actor); return false;
   }
   const visible = streetLineOfSight(s, actor, target, w);
