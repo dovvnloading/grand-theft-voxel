@@ -12,6 +12,7 @@ import { incomingFireHeights, playerCombatTarget } from './cover';
 import { clearFootSegment } from './foot-navigation';
 import { hearOpponent, searchWaypoint, seeOpponent, seesOpponent } from './enemy-attention';
 import { hearsAt } from './street-senses';
+import { impactStreetProp } from './street-damage';
 import { distanceToVehicle, pointVehicleContact, vehicleExitPositions } from './vehicle-footprint';
 import type { GameEvent, GameState, NpcState, Objective, Vec2, VehicleState, WorldDefinition } from './types';
 
@@ -290,6 +291,10 @@ function fireCommittedShot(s: GameState, actor: NpcState, attack: NonNullable<Fi
     h.emit('combat', 'damage_impact', { ...point(s.player), value: damage,
       impact: { source: 'firearm', targetKind: 'player', targetId: 'player', instigatorId: actor.id,
         directionX: dx, directionZ: dz, damage, fatal: s.player.health <= 0, strength: .35 } });
+  } else if (!hit && trace.kind === 'world') {
+    impactStreetProp(s, w, trace.id, {
+      source: 'firearm', damage: 9, dx, dz, strength: .35, instigatorId: actor.id,
+    }, h.emit);
   } else if (!hit && trace.kind === 'vehicle' && trace.target.health > 0
     && (trace.target.id === attack.targetId || trace.target.id === s.player.vehicleId)) {
     h.damageVehicle(trace.target, 6, 'firearm', actor.id, { x: dx, z: dz });

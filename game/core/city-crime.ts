@@ -19,6 +19,7 @@ import { courtesyBusy, courtesyTalking } from './mission05';
 import { clearFootSegment } from './foot-navigation';
 import { setFightingStyle } from './night-combat';
 import { streetLineOfSight } from './street-senses';
+import { impactStreetProp } from './street-damage';
 import { pointVehicleContact, vehicleExitPositions } from './vehicle-footprint';
 import { recordVehicleDamage } from './vehicle-damage';
 import type { CrimeActorView, CrimeCast, CrimeMapMarker, CrimeOutcome, CrimeProgress, CrimeScene, CrimeState, CrimeView } from './crime-types';
@@ -356,6 +357,9 @@ function shoot(s: GameState, actor: NpcState, target: Vec2, w: WorldDefinition, 
   else if (trace.kind === 'npc') damageNpc(s, trace.target, 10, 'firearm', dx, dz, .35, h.emit, w, actor.id);
   else if (trace.kind === 'civilian') damageCivilian(s, trace.target, 9, 'firearm', dx, dz, .35, h.emit, actor.id, w);
   else if (trace.kind === 'animal') emitAnimalDamage(s, trace.id, 9, 'firearm', h.emit, actor.id, { x: dx, z: dz });
+  else if (trace.kind === 'world') impactStreetProp(s, w, trace.id, {
+    source: 'firearm', damage: 9, dx, dz, strength: .35, instigatorId: actor.id,
+  }, h.emit);
   else if (trace.kind === 'vehicle') {
     const damage = Math.min(trace.target.health, 4); trace.target.health -= damage;
     recordVehicleDamage(trace.target, damage, dx, dz, 'firearm');

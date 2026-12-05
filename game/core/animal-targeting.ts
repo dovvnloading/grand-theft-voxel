@@ -13,7 +13,13 @@ export function animalTargets(s: GameState): readonly AnimalTarget[] { return s.
 export function isAnimalTarget(target: object): target is AnimalTarget { return 'speciesId' in target; }
 /** County water barriers stop feet at the shore; their one-metre proxy is not ballistic cover. */
 export function projectileCoverHeight(obstacle: { id: string; height: number }): number {
+  if (obstacle.id.startsWith('foot-lamp-')) return 7.3;
   return obstacle.id.startsWith('deep-pool-') || obstacle.id.startsWith('tidal-channel-') ? .025 : obstacle.height;
+}
+/** The lamp's concrete foot blocks cars; above it, bullets meet only the narrow post. */
+export function projectileCoverDimensions(obstacle: { id: string; width: number; depth: number; height: number }, fromY: number, toY = fromY): readonly [number, number] {
+  return obstacle.id.startsWith('foot-lamp-') && Math.min(fromY, toY) > obstacle.height
+    ? [.24, .24] : [obstacle.width, obstacle.depth];
 }
 export function animalBody(animal: AnimalTarget) {
   const species = ANIMAL_SPECIES[animal.speciesId];
@@ -58,8 +64,9 @@ export function clearBodyContact(s: GameState, world: WorldDefinition, from: Vec
   for (const box of worldCollisionIndex(world).query(Math.min(from.x, to.x), Math.min(from.z, to.z),
     Math.max(from.x, to.x), Math.max(from.z, to.z))) {
     const height = projectileCoverHeight(box);
+    const [width, depth] = projectileCoverDimensions(box, fromY, toY);
     if (segmentBox([from.x - box.x, fromY - height / 2, from.z - box.z],
-      [to.x - box.x, toY - height / 2, to.z - box.z], [box.width / 2, height / 2, box.depth / 2])) return false;
+      [to.x - box.x, toY - height / 2, to.z - box.z], [width / 2, height / 2, depth / 2])) return false;
   }
   for (const car of s.vehicles) {
     if (car === from || car === to || car.id === ignoreVehicleId) continue;
