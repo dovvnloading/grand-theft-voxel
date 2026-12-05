@@ -31,7 +31,7 @@ import { defaultVehicleModel, vehicleDefinition } from '../vehicle-catalog';
 import { WEAPON_CATALOG, WEAPON_ORDER, type FirearmId, type WeaponId } from '../weapon-catalog';
 import { createCombatState, type CombatSnapshot, type WeaponAmmo } from './combat';
 import type { CampaignState, Checkpoint, CityState, CourtesyStage, GameState, MissionState, NightProgress, NpcSnapshot, SideJobState, VehicleDamageState, VehicleKind, VehicleSnapshot, WorldDefinition } from './types';
-import { VEHICLE_FIRE_SUPPRESSION_TIME, VEHICLE_WRECK_FIRE_TIME } from './vehicle-damage';
+import { VEHICLE_FIRE_SUPPRESSION_TIME, VEHICLE_WRECK_FIRE_TIME, VEHICLE_ODOMETER_LIMIT, vehicleWheelLayout } from './vehicle-damage';
 import { readProtagonists, readRare } from './rare-save';
 import { rareDefinition } from '../rare-events';
 import { BUSINESSES, businessDefinition, businessMission } from '../business-content';
@@ -271,11 +271,12 @@ const authoredModels = new Map<string, readonly string[]>([
   ['m02-partner', ['union-panel', 'lou-panel']],
   [TEST_CAR, ['vandal-gt']],
 ]);
-function readVehicleDamage(value: unknown, health: number, label: string): VehicleDamageState | undefined {
+function readVehicleDamage(value: unknown, health: number, label: string, car: { kind: VehicleKind; modelId: string }): VehicleDamageState | undefined {
   // Version-one saves remain valid without the additive damage record.
   if (value === undefined) return undefined;
   const source = object(value, `${label} damage`);
-  const keys = ['front', 'rear', 'left', 'right', 'heat', 'burning', 'fireTime', 'exploded', 'suppression', 'lastHealth'];
+  const keys = ['front', 'rear', 'left', 'right', 'heat', 'burning', 'fireTime', 'exploded', 'suppression', 'lastHealth',
+    'wheels', 'lamps', 'engine', 'grime', 'odometer'];
   if (Object.keys(source).some(key => !keys.includes(key))) fail(`${label} damage has unknown fields.`);
   const damage: VehicleDamageState = {
     front: number(source.front, `${label} front panel`, 0, 1), rear: number(source.rear, `${label} rear panel`, 0, 1),
@@ -288,6 +289,38 @@ function readVehicleDamage(value: unknown, health: number, label: string): Vehic
   };
   if (damage.lastHealth !== health || damage.exploded && health > 0 || damage.burning && damage.heat !== 1)
     fail(`${label} damage disagrees with its condition.`);
+  for (const key of ['engine', 'grime'] as const) if (source[key] !== undefined)
+    damage[key] = number(source[key], `${label} ${key}`, 0, 1);
+  if (source.odometer !== undefined) damage.odometer = number(source.odometer, `${label} distance`, 0, VEHICLE_ODOMETER_LIMIT);
+  if (source.lamps !== undefined) {
+    const lamps = object(source.lamps, `${label} lamps`), lampKeys = ['frontLeft', 'frontRight', 'rearLeft', 'rearRight'] as const;
+    if (Object.keys(lamps).some(key => !(lampKeys as readonly string[]).includes(key))) fail(`${label} lamps have unknown fields.`);
+    damage.lamps = { frontLeft: number(lamps.frontLeft, `${label} left headlight`, 0, 1),
+      frontRight: number(lamps.frontRight, `${label} right headlight`, 0, 1),
+      rearLeft: number(lamps.rearLeft, `${label} left tail light`, 0, 1),
+      rearRight: number(lamps.rearRight, `${label} right tail light`, 0, 1) };
+  }
+  if (source.wheels !== undefined) {
+    const layout = vehicleWheelLayout(car), wheelKeys = ['id', 'integrity', 'pressure', 'tread', 'temperature', 'rubber', 'rim', 'suspension', 'punctured', 'blown'];
+    if (!Array.isArray(source.wheels) || source.wheels.length !== layout.length) fail(`${label} wheel layout does not match its model.`);
+    const seen = new Set<string>();
+    damage.wheels = (source.wheels as unknown[]).map((value, index) => {
+      const wheel = object(value, `${label} wheel ${index + 1}`);
+      const location = layout.find(item => item.id === wheel.id) ?? fail(`${label} wheel identity is invalid.`);
+      if (seen.has(location.id)) fail(`${label} wheel identity is invalid.`);
+      if (Object.keys(wheel).some(key => !wheelKeys.includes(key))) fail(`${label} wheel has unknown fields.`);
+      seen.add(location.id);
+      const condition = { id: location.id,
+        integrity: number(wheel.integrity, `${label} tire integrity`, 0, 1), pressure: number(wheel.pressure, `${label} tire pressure`, 0, 1),
+        tread: number(wheel.tread, `${label} tire tread`, 0, 1), temperature: number(wheel.temperature, `${label} tire heat`, 0, 1),
+        rubber: number(wheel.rubber, `${label} tire rubber`, 0, 1), rim: number(wheel.rim, `${label} rim condition`, 0, 1),
+        suspension: number(wheel.suspension, `${label} suspension condition`, 0, 1),
+        punctured: boolean(wheel.punctured, `${label} puncture`), blown: boolean(wheel.blown, `${label} blowout`) };
+      if (condition.blown && (!condition.punctured || condition.pressure !== 0)
+        || location.solid && (condition.punctured || condition.blown || condition.pressure !== 1)) fail(`${label} tire state is inconsistent.`);
+      return condition;
+    });
+  }
   return damage;
 }
 
@@ -304,7 +337,7 @@ function readVehicle(value: unknown, world: WorldDefinition, label: string, mini
   const authored = authoredModels.get(car.id as string);
   if (authored && !authored.includes(model.id)) fail(`${label} model does not match the authored vehicle.`);
   const health = number(car.health, `${label} condition`, minimumHealth, 100);
-  const damage = readVehicleDamage(car.damage, health, label);
+  const damage = readVehicleDamage(car.damage, health, label, { kind: model.kind, modelId: model.id });
   let flight: VehicleSnapshot['flight'];
   if (car.flight !== undefined) {
     if (model.visual.body !== 'helicopter') fail(`${label} cannot carry flight state.`);

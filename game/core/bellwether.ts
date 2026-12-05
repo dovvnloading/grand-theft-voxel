@@ -34,7 +34,7 @@ const note=(h:Hooks,key:string,text:string)=>h.emit('mission','county_'+key,{tex
 const record=(v:VehicleState,health=v.health):VehicleSnapshot=>{
   if(v.damage && v.health>v.damage.lastHealth)repairVehicleDamage(v,v.health-v.damage.lastHealth);
   return {id:v.id,kind:v.kind,modelId:v.modelId,heading:v.heading,x:v.x,z:v.z,color:v.color,health,
-    ...(v.damage?{damage:{...v.damage,lastHealth:health}}:{})};
+    ...(v.damage?{damage:{...structuredClone(v.damage),lastHealth:health}}:{})};
 };
 export function countySnapshot(s:GameState, floor:(v:VehicleState)=>number):CountyRecord|undefined {
   if(!countyOpen(s)) return;

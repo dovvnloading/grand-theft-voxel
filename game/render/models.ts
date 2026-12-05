@@ -12,6 +12,9 @@ import { addRegionalVehicleDetails, hasRegionalVehicleDetails } from './regional
 import { buildFarmVehicle } from './farm-vehicles';
 import { createHelicopterMesh, poseHelicopter } from './helicopters';
 import type { HelicopterState } from '../core/types';
+import { vehicleLampStrength } from '../core/vehicle-damage';
+import { createLampDamageVisuals, createWheelDamageVisuals, poseLampDamage, poseWheelDamage, ribbedVehicleLens,
+  VEHICLE_SURFACE, type LampDamageVisuals, type WheelDamageVisuals, type VisibleVehicleDamage } from './vehicle-damage-visuals';
 
 export type VehicleMeshKind = 'compact' | 'sedan' | 'coupe' | 'van' | 'patrol';
 
@@ -19,6 +22,8 @@ interface VehicleRig {
   wheels: THREE.Bone[];
   wheelRadii: number[];
   wheelOrigins: THREE.Vector3[];
+  wheelDamage: WheelDamageVisuals;
+  lensDamage: LampDamageVisuals[];
   chassis: THREE.Group;
   suspensionInverse: THREE.Quaternion;
   rider?: THREE.Bone;
@@ -55,7 +60,7 @@ export interface VehiclePoseState {
   health?: number; driver?: string | null;
   vx?: number; vz?: number; heading?: number;
   flight?: HelicopterState;
-  damage?: { front: number; rear: number; left: number; right: number; heat?: number; burning?: boolean; exploded?: boolean };
+  damage?: VisibleVehicleDamage;
 }
 
 /** Shared by real projected lamps and visible lenses: a crushed corner loses its own light. */
@@ -63,9 +68,7 @@ export function vehicleHeadlightStrength(state: Pick<VehiclePoseState, 'health' 
   if ((state.health ?? 100) <= 0 || state.damage?.exploded) return 0;
   const damage = state.damage;
   if (!damage) return (state.health ?? 100) < 32 ? .55 : 1;
-  const corner = side === 0 ? Math.max(damage.left, damage.right) * .25 : side < 0 ? damage.left : damage.right;
-  const impact = damage.front * .7 + corner * .65;
-  return 1 - THREE.MathUtils.smoothstep(impact, .40, .77);
+  return vehicleLampStrength(damage, true, side);
 }
 
 /** Permanent, directional crumpling is applied only when a damage bucket changes. */
@@ -77,11 +80,13 @@ function poseDamage(rig: VehicleRig, state: VehiclePoseState, length: number, wi
   const frontDamage = quantize(damage.front), rearDamage = quantize(damage.rear);
   const leftDamage = quantize(damage.left), rightDamage = quantize(damage.right);
   const heat = quantize(state.damage?.heat ?? 0);
-  const key = `${frontDamage}/${rearDamage}/${leftDamage}/${rightDamage}/${heat}/${wreck}/${burned}`;
+  const grime = quantize(state.damage?.grime ?? 0);
+  const key = `${frontDamage}/${rearDamage}/${leftDamage}/${rightDamage}/${heat}/${grime}/${wreck}/${burned}`;
   if (rig.damageKey === key) return;
   rig.damageKey = key;
   const positions = rig.body.getAttribute('position'), colors = rig.body.getAttribute('color');
   const joints = rig.body.getAttribute('skinIndex');
+  const surfaces = rig.body.getAttribute('vehicleSurface');
   rig.original ??= { positions: new Float32Array(positions.array), colors: new Float32Array(colors.array) };
   const original = rig.original;
   for (let i = 0; i < positions.count; i++) {
@@ -100,15 +105,19 @@ function poseDamage(rig: VehicleRig, state: VehiclePoseState, length: number, wi
       x * (1 - side * .23) + (front - rear) * .075 * Math.sign(x),
       Math.max(.08, y - roof * height - side * upper * .14 + hood * (.22 + crease * .14) - rear * upper * .10),
       z + front * Math.min(.68, length * .14) - rear * Math.min(.55, length * .12));
-    else positions.setXYZ(i, x, y, z);
+    else if (!surfaces || surfaces.getX(i) === VEHICLE_SURFACE.body) positions.setXYZ(i, x, y, z);
     // Scraped bare metal and dark creases remain readable without painting an intact car black.
-    const scuff = fixed ? dent * THREE.MathUtils.smoothstep(Math.sin(x * 17 + z * 12 + y * 5), .1, .8) * .54 : 0;
+    const scrapeLines = Math.max(0, Math.sin(y * 57 + z * .7)) ** 12;
+    const scuff = fixed ? dent * Math.max(THREE.MathUtils.smoothstep(Math.sin(x * 17 + z * 12 + y * 5), .1, .8) * .54,
+      scrapeLines * .86) : 0;
     const soot = burned ? .86 : wreck ? .48 : heat * .31 * Math.max(front, .18);
     const shade = Math.max(.07, 1 - soot - dent * .26);
-    colors.setXYZ(i,
-      (original.colors[j] * (1 - scuff) + .16 * scuff) * shade,
-      (original.colors[j + 1] * (1 - scuff) + .19 * scuff) * shade,
-      (original.colors[j + 2] * (1 - scuff) + .20 * scuff) * shade);
+    const roadFilm = fixed ? grime * (1 - THREE.MathUtils.smoothstep(y, .35, Math.max(1.3, height * .8)))
+      * (.35 + Math.max(0, Math.sin(x * 19 + z * 7 + y * 31)) * .42) : 0;
+    if (fixed || !surfaces || surfaces.getX(i) === VEHICLE_SURFACE.body) colors.setXYZ(i,
+      ((original.colors[j] * (1 - scuff) + .16 * scuff) * (1 - roadFilm) + .14 * roadFilm) * shade,
+      ((original.colors[j + 1] * (1 - scuff) + .19 * scuff) * (1 - roadFilm) + .105 * roadFilm) * shade,
+      ((original.colors[j + 2] * (1 - scuff) + .20 * scuff) * (1 - roadFilm) + .075 * roadFilm) * shade);
   }
   positions.needsUpdate = true; colors.needsUpdate = true; rig.body.computeVertexNormals();
   if (rig.glass) {
@@ -140,14 +149,16 @@ function poseDamage(rig: VehicleRig, state: VehiclePoseState, length: number, wi
     const rear = lamp.position.z > 0, side = lamp.position.x < 0 ? leftDamage : rightDamage;
     const damage = rear ? rearDamage : frontDamage;
     lamp.mesh.position.copy(lamp.position); lamp.mesh.rotation.copy(lamp.rotation);
+    lamp.mesh.position.x *= 1 - side * .23;
+    lamp.mesh.position.x += Math.sign(lamp.position.x) * (rear ? -rearDamage : frontDamage) * .075;
     lamp.mesh.position.z += (rear ? -1 : 1) * damage * Math.min(.4, length * .09);
     lamp.mesh.rotation.z += Math.sign(lamp.position.x) * Math.max(damage, side) * .22;
     lamp.mesh.position.y -= Math.max(damage, side) * .10;
   }
 }
 
-export function poseVehicle(model: THREE.Group, state: VehiclePoseState, time: number, reducedFlashes = false, ignition=true): void {
-  if (model.userData.helicopterRig) { poseHelicopter(model, state, time, reducedFlashes); return; }
+export function poseVehicle(model: THREE.Group, state: VehiclePoseState, time: number, reducedFlashes = false, ignition=true, reducedMotion = false): void {
+  if (model.userData.helicopterRig) { poseHelicopter(model, state, time, reducedFlashes, reducedMotion); return; }
   const rig = model.userData.vehicleRig as VehicleRig | undefined;
   if (!rig) return;
   for (const [index, wheel] of rig.wheels.entries()) wheel.rotation.set(-((state.wheelSpin * .36 / rig.wheelRadii[index]) % (Math.PI * 2)),
@@ -166,15 +177,18 @@ export function poseVehicle(model: THREE.Group, state: VehiclePoseState, time: n
     if (rig.headerAuger) rig.headerAuger.rotation.x = -rig.machineryPhase * 2;
   }
   poseDamage(rig, state, model.userData.length, model.userData.width, model.userData.height);
+  poseWheelDamage(rig.wheelDamage, state.damage, state.wheelSpin, Math.hypot(state.vx ?? 0, state.vz ?? 0), time, reducedMotion);
+  for (const lamp of rig.lensDamage) poseLampDamage(lamp, state.damage, model.userData.length, !!state.damage?.exploded);
   for (let index = 0; index < rig.headlights.length; index++) {
     const lamp = rig.headlights[index], side = rig.headlights.length === 1 ? 0 : index === 0 ? -1 : 1;
     const integrity = vehicleHeadlightStrength(state, side), strength = ignition ? integrity : 0;
     lamp.material.emissiveIntensity = strength * 2.2;
     lamp.material.color.setHex(integrity > .05 ? 0xf4efbf : 0x26302c);
   }
-  const rearLampStrength = 1 - THREE.MathUtils.smoothstep(state.damage?.rear ?? 0, .65, .95);
-  rig.brake.emissiveIntensity = !ignition || health <= 0 ? 0 : (state.brakeLight ? 5 : 1.3) * rearLampStrength;
-  rig.brake.color.setHex(state.damage?.exploded ? 0x272320 : rearLampStrength < .05 ? 0x362725 : 0xda4c38);
+  // Each rear corner has its own geometry color and electrical state in the shared material batch.
+  const rearLampStrength = Math.max(vehicleLampStrength(state.damage, false, -1), vehicleLampStrength(state.damage, false, 1));
+  rig.brake.emissiveIntensity = !ignition || health <= 0 || rearLampStrength <= 0 ? 0 : (state.brakeLight ? 5 : 1.3);
+  rig.brake.color.setHex(state.damage?.exploded ? 0x272320 : 0xda4c38);
   if (rig.marker) {
     rig.marker.emissiveIntensity = ignition && health > 0 ? 1.4 : 0;
     rig.marker.color.setHex(state.damage?.exploded ? 0x272820 : 0xf1b341);
@@ -220,11 +234,13 @@ function paintYardTines(carriage: THREE.Bone, length: number): void {
 export function poseVehicleSuspension(model: THREE.Group, pitch: number, roll: number, heave: number): void {
   const rig = model.userData.vehicleRig as VehicleRig | undefined;
   if (!rig) return;
-  rig.chassis.rotation.set(pitch, 0, roll, 'YXZ'); rig.chassis.position.y = heave;
+  rig.chassis.rotation.set(pitch + rig.wheelDamage.pitch, 0, roll + rig.wheelDamage.roll, 'YXZ');
+  rig.chassis.position.y = heave + rig.wheelDamage.heave;
   rig.suspensionInverse.copy(rig.chassis.quaternion).invert();
   for (let i = 0; i < rig.wheels.length; i++) {
     const wheel = rig.wheels[i];
-    wheel.position.copy(rig.wheelOrigins[i]).sub(rig.chassis.position).applyQuaternion(rig.suspensionInverse);
+    wheel.position.copy(rig.wheelOrigins[i]); wheel.position.y -= rig.wheelDamage.wheels[i].drop;
+    wheel.position.sub(rig.chassis.position).applyQuaternion(rig.suspensionInverse);
     // poseVehicle has already written this frame's roll/steer rotation.
     wheel.quaternion.premultiply(rig.suspensionInverse);
   }
@@ -930,6 +946,7 @@ function bakeModel(group: THREE.Group, preserve: Set<string> = new Set(), pivots
   const sourceGeometries = new Set<THREE.BufferGeometry>();
   let flatShading = false;
   const jointIndices = new Map<THREE.Object3D, number>(pivots.map((pivot, index) => [pivot, index + 1]));
+  const vehicleSurfaces = pivots.some(pivot => pivot.name.startsWith('wheel-'));
   group.traverse(object => {
     if (!(object instanceof THREE.Mesh) || object.geometry !== cube && object.userData.fleetGeometry !== true) return;
     const source = object.geometry;
@@ -950,6 +967,8 @@ function bakeModel(group: THREE.Group, preserve: Set<string> = new Set(), pivots
       const colors = new Float32Array(geometry.attributes.position.count * 3);
       for (let i = 0; i < colors.length; i += 3) { colors[i] = material.color.r; colors[i + 1] = material.color.g; colors[i + 2] = material.color.b; }
       geometry.setAttribute('color', new THREE.BufferAttribute(colors, 3)); neutral.push(geometry);
+      if (vehicleSurfaces) geometry.setAttribute('vehicleSurface', new THREE.Uint8BufferAttribute(
+        new Uint8Array(geometry.attributes.position.count).fill(object.userData.vehicleSurface ?? VEHICLE_SURFACE.body), 1));
       if (pivots.length) {
         let parent: THREE.Object3D | null = object.parent;
         while (parent && !jointIndices.has(parent)) parent = parent.parent;
@@ -1192,7 +1211,13 @@ export function createVehicleMesh(kind: VehicleMeshKind, color?: number, modelId
       box(pivot, rubber, 0, 0, bandZ, width, halfHeight * 2, r * .36);
     }
     for (const side of (twoWheels ? [-1, 1] : [Math.sign(x) || 1])) {
-      box(pivot, rim, side * (width / 2 + .012), 0, 0, .025, r * 1.1, r * 1.1);
+      // A circular steel wheel remains plausible when the surrounding tire is torn away.
+      const rimRadius = r * .56;
+      for (let band = -1; band <= 1; band++) {
+        const bandZ = band * rimRadius * .60, edge = Math.abs(bandZ) + rimRadius * .30;
+        box(pivot, rim, side * (width / 2 + .012), 0, bandZ, .025,
+          Math.sqrt(rimRadius * rimRadius - edge * edge) * 2, rimRadius * .60);
+      }
       box(pivot, darker, side * (width / 2 + .03), 0, 0, .025, r * .37, r * .37);
     }
     g.add(pivot); wheelPivots.push(pivot); wheelRadii.push(r);
@@ -1689,6 +1714,36 @@ export function createVehicleMesh(kind: VehicleMeshKind, color?: number, modelId
     g.userData.sirenRed = left; g.userData.sirenBlue = right;
   }
   Object.assign(g.userData, { kind, modelId: definition.id, color: color ?? spec.color, length: l, width: w, height: h, visualBody: style, lightbar: visual.lightbar, headlightY: lampY, headlightFront: lampFront, headlightSide: twoWheels ? 0 : lampSide });
+  for (let i = 0; i < wheelPivots.length; i++) {
+    const pivot = wheelPivots[i], r = wheelRadii[i];
+    if (pivot.name === 'wheel-track') continue;
+    let tireWidth = twoWheels ? .2 : .28;
+    for (const child of [...pivot.children]) {
+      if (!(child instanceof THREE.Mesh)) continue;
+      const tire = child.material === rubber || child.material === cabin && Math.hypot(child.position.y, child.position.z) > r * .6;
+      child.userData.vehicleSurface = tire ? VEHICLE_SURFACE.tire : VEHICLE_SURFACE.rim;
+      if (child.material === rubber) tireWidth = Math.max(tireWidth, child.scale.x);
+    }
+    // Carcass ribbons are hidden inside the wheel until a blowout opens the tire.
+    for (const side of [-1, 1]) {
+      const strip = box(pivot, rubber, side * tireWidth * .22, r * .53, side * r * .18,
+        tireWidth * .29, r * .50, .035);
+      strip.rotation.x = side * .35;
+      strip.userData.vehicleSurface = VEHICLE_SURFACE.tornRubber;
+    }
+  }
+  const lensParts: THREE.Mesh[] = [];
+  g.traverse(object => {
+    if (object instanceof THREE.Mesh && ['headlight', 'headlight-right', 'brake-light'].includes(object.name)) lensParts.push(object);
+  });
+  for (const lens of lensParts) {
+    const rear = lens.name === 'brake-light';
+    // The recess and reflector become visible through the fractured lens.
+    const socket = box(lens.parent!, cabin, lens.position.x, lens.position.y,
+      lens.position.z + (rear ? -.035 : .035), lens.scale.x * .97, lens.scale.y * .94, .055);
+    socket.rotation.copy(lens.rotation);
+    ribbedVehicleLens(lens);
+  }
   const pivots = [...wheelPivots];
   if (carriagePivot) pivots.push(carriagePivot);
   if (farm?.headerReel) pivots.push(farm.headerReel);
@@ -1712,9 +1767,14 @@ export function createVehicleMesh(kind: VehicleMeshKind, color?: number, modelId
   for (const child of [...g.children]) chassis.add(child);
   g.add(chassis);
   const wheels = bones.slice(1, 1 + wheelPivots.length);
-  g.userData.vehicleRig = { wheels, wheelRadii, wheelOrigins: wheels.map(wheel => wheel.position.clone()), chassis, suspensionInverse: new THREE.Quaternion(), rider, forkCarriage, headerReel, headerAuger, brake: lampMaterial('brake-light')!, marker: lampMaterial('side-marker'), red: lampMaterial('siren-red'), blue: lampMaterial('siren-blue'),
+  const wheelOrigins = wheels.map(wheel => wheel.position.clone());
+  const wheelDamage = createWheelDamageVisuals(body.geometry, wheels, wheelOrigins, wheelRadii, l, visual.axles, twoWheels);
+  const brakeMesh = g.getObjectByName('brake-light') as THREE.Mesh<THREE.BufferGeometry, THREE.MeshStandardMaterial>;
+  const lensDamage = [...headlights.map(mesh => createLampDamageVisuals(mesh, true)), createLampDamageVisuals(brakeMesh, false)];
+  poseWheelDamage(wheelDamage, undefined, 0, 0, 0);
+  g.userData.vehicleRig = { wheels, wheelRadii, wheelOrigins, wheelDamage, lensDamage, chassis, suspensionInverse: new THREE.Quaternion(), rider, forkCarriage, headerReel, headerAuger, brake: lampMaterial('brake-light')!, marker: lampMaterial('side-marker'), red: lampMaterial('siren-red'), blue: lampMaterial('siren-blue'),
     headlights, lamps: headlights.map(mesh => ({ mesh, position: mesh.position.clone(), rotation: mesh.rotation.clone() })),
-    glass: glassMesh, glassColor: glassTint, body: body.geometry, damageKey: '' } satisfies VehicleRig;
+    glass: glassMesh, glassColor: glassTint, body: body.geometry, original: wheelDamage.original, damageKey: '' } satisfies VehicleRig;
   return g;
 }
 

@@ -1,5 +1,6 @@
 import { DENNY_DESK, HARBOR_PHONE } from '../content';
 import { clearFootSegment } from './foot-navigation';
+import { repairVehicleDamage } from './vehicle-damage';
 import type { GameEvent, GameState, MissionStage, Objective, Vec2, VehicleState, WorldDefinition } from './types';
 
 const distance = (a: Vec2, b: Vec2) => Math.hypot(a.x - b.x, a.z - b.z);
@@ -65,6 +66,7 @@ export function interactPrologue(s: GameState, w: WorldDefinition, h: Hooks): bo
       const aster = s.vehicles.find(v => v.id === 'starter');
       if (aster && aster.health <= 0) {
         Object.assign(aster, w.locations.starter, { health: 100, heading: 0, speed: 0, vx: 0, vz: 0, driver: null });
+        repairVehicleDamage(aster);
         aster.previous = { ...w.locations.starter, heading: 0 };
       }
       m.elapsed = 0; next('delivery', 'p00_accepted'); break;

@@ -1,11 +1,12 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import type { Collider, GameState, VehicleState, ViewBounds, WorldDefinition } from '../core/types';
+import type { Collider, GameState, VehicleDamageState, VehicleState, ViewBounds, WorldDefinition } from '../core/types';
 import { helicopterCanSee, HELICOPTER_ROTOR_HEIGHT } from '../core/helicopters';
+import { vehicleLampStrength } from '../core/vehicle-damage';
 import type { VehicleDefinition } from '../vehicle-types';
 import { worldCollisionIndex } from '../navigation';
 
-type FlightPose = { flight?: VehicleState['flight']; health?: number; damage?: { exploded?: boolean }; driver?: string | null; siren: boolean };
+type FlightPose = { flight?: VehicleState['flight']; health?: number; damage?: Partial<VehicleDamageState>; driver?: string | null; siren: boolean };
 interface HelicopterRig {
   fuselage: THREE.Group; mainRotor: THREE.Group; tailRotor: THREE.Group;
   rotorBlur: THREE.Mesh<THREE.RingGeometry, THREE.MeshBasicMaterial>;
@@ -220,12 +221,18 @@ export function poseHelicopter(model: THREE.Group, state: FlightPose, time: numb
   rig.fuselage.rotation.set(reducedMotion ? 0 : flight?.pitch ?? 0, 0, reducedMotion ? 0 : flight?.roll ?? 0, 'YXZ');
   rig.pilot.visible = !!state.driver && !destroyed;
   const health = state.health ?? 100, damage = THREE.MathUtils.clamp((100 - health) / 100, 0, 1);
-  rig.paint.color.setScalar(destroyed ? .19 : 1 - damage * .26);
+  rig.paint.color.setScalar(destroyed ? .19 : 1 - damage * .26 - (state.damage?.grime ?? 0) * .11);
+  rig.paint.roughness = .49 + (state.damage?.grime ?? 0) * .25;
   rig.glass.color.setHex(destroyed ? 0x1c2528 : health < 30 ? 0x687d7c : 0xa6c9cc); rig.glass.roughness = .17 + damage * .43;
   rig.mainRotor.rotation.z = destroyed ? .14 : 0;
+  const lampDamage = state.damage ? { front: state.damage.front ?? 0, rear: state.damage.rear ?? 0,
+    left: state.damage.left ?? 0, right: state.damage.right ?? 0, lamps: state.damage.lamps, exploded: destroyed } : undefined;
   for (let i = 0; i < rig.lamps.length; i++) {
     const pulse = reducedFlashes || i < 2 || i === 4 ? 1 : Math.sin(time * 3.4 + i) > .62 ? 1 : .12;
-    rig.lamps[i].emissiveIntensity = health > 0 && rotor > .05 ? (i === 4 ? state.siren ? 3.5 : .25 : 2.2 * pulse) : .03;
+    const strength = vehicleLampStrength(lampDamage, i === 4, i === 0 ? -1 : i === 1 || i === 4 ? 1 : 0);
+    rig.lamps[i].emissiveIntensity = health > 0 && !destroyed && rotor > .05
+      ? (i === 4 ? state.siren ? 3.5 : .25 : 2.2 * pulse) * strength : 0;
+    rig.lamps[i].color.copy(rig.lamps[i].emissive).multiplyScalar(.18 + strength * .82);
   }
 }
 
@@ -364,7 +371,8 @@ export class HelicopterEffects {
       slot.wash.position.set(model.position.x, height + .04, model.position.z); slot.wash.scale.setScalar(13 + gap * .48);
       slot.wash.material.uniforms.time.value = reducedMotion ? 0 : this.time + index * .36; slot.wash.material.uniforms.still.value = reducedMotion ? 1 : 0;
       slot.wash.material.uniforms.strength.value = flight.rotor * Math.max(0, 1 - gap / 16);
-      const searching = car.driver === 'police' && car.siren && car.health > 0 && !flight.retiring && state.wanted.phase !== 'clear' && state.wanted.phase !== 'cooldown' && gap > 3 && flight.rotor > .45;
+      const lampStrength = vehicleLampStrength(car.damage, true, 1);
+      const searching = car.driver === 'police' && car.siren && car.health > 0 && lampStrength > .01 && !flight.retiring && state.wanted.phase !== 'clear' && state.wanted.phase !== 'cooldown' && gap > 3 && flight.rotor > .45;
       slot.beam.visible = slot.pool.visible = searching; if (!searching) continue;
       const lens = (model.userData.helicopterRig as HelicopterRig | undefined)?.searchlight;
       if (lens) lens.getWorldPosition(this.source);
@@ -387,7 +395,7 @@ export class HelicopterEffects {
       if (length < .1) { slot.beam.visible = slot.pool.visible = false; continue; }
       slot.beam.position.copy(this.source).add(this.target).multiplyScalar(.5);
       slot.beam.quaternion.setFromUnitVectors(up, this.direction.subVectors(this.source, this.target).normalize());
-      slot.beam.scale.set(radius, length, radius); slot.beam.material.uniforms.strength.value = quality === 'low' ? .55 : 1;
+      slot.beam.scale.set(radius, length, radius); slot.beam.material.uniforms.strength.value = (quality === 'low' ? .55 : 1) * lampStrength;
       slot.pool.position.copy(this.target);
       if (airborneWarning) {
         if (camera) slot.pool.quaternion.copy(camera.quaternion); else slot.pool.rotation.set(0, 0, 0);
@@ -397,12 +405,12 @@ export class HelicopterEffects {
         slot.pool.rotation.set(-Math.PI / 2, 0, 0); slot.pool.position.y = Math.max(.18, (poolReceiver?.height ?? 0) + .04) + .05; slot.pool.scale.setScalar(radius * 2);
         this.setReceiver(slot.pool.material, poolReceiver);
       }
-      slot.pool.material.uniforms.strength.value = 1;
+      slot.pool.material.uniforms.strength.value = lampStrength;
       slot.beam.material.uniforms.warning.value = slot.pool.material.uniforms.warning.value = aiming ? 1 : 0;
       if (lightIndex < this.lights.length && quality === 'high') {
         const light = this.lights[lightIndex], changedAircraft = this.lightAircraft[lightIndex] !== car.id;
         this.lightAircraft[lightIndex++] = car.id; light.visible = true; light.position.copy(this.source); light.target.position.copy(this.target);
-        light.distance = length + 14; light.angle = Math.atan2(radius, length); light.intensity = Math.min(1500, 160 + length * 13);
+        light.distance = length + 14; light.angle = Math.atan2(radius, length); light.intensity = Math.min(1500, 160 + length * 13) * lampStrength;
         light.shadow.needsUpdate = refreshShadows || changedAircraft || !light.shadow.map;
       }
     }
