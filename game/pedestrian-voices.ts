@@ -55,7 +55,8 @@ export class PedestrianVoices {
     const { crowd, listener } = frame;
     const now = this.context.currentTime;
     const quiet = frame.speaking || frame.dialogueBusy || (frame.inVehicle && Math.abs(frame.speed) > 8);
-    const ambientQuiet = frame.pursuit !== 'clear' || !!frame.panic;
+    // Sidewalk barks need a listener at street level, not an aircraft or rail car overhead.
+    const ambientQuiet = frame.pursuit !== 'clear' || !!frame.panic || (frame.listenerAltitude ?? 0) > 6;
     const horn = frame.inVehicle && !!frame.horn;
     const newHorn = horn && !this.hornHeld && !quiet && !ambientQuiet;
     if (newHorn) this.hornUntil = now + 1.25;
