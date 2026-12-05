@@ -214,7 +214,24 @@ function emit(s: GameState, type: GameEvent['type'], key: string, extra: Partial
     forfeitRivalOperation(s, rivalHooks(s), 'Recovery ended the crew operation.');
   if (type === 'recovery' && s.recoveryTimer > 0 && s.openFile?.active)
     interruptOpenFile(s, openFileHooks(s), s.recoveryReason === 'arrested' ? 'custody' : 'recovery');
-  if (s.events.length > 80) s.events.splice(0, s.events.length - 80);
+  if (s.events.length > EVENT_RING) trimEvents(s);
+}
+const EVENT_RING = 80, EVENT_HARD_LIMIT = 320;
+/** Mission, reward, repair and recovery events carry payouts, checkpoints and story beats the frame
+ * must show. Dialogue, collision, combat, vehicle, pursuit and companion events are presentation. */
+const durableEvent = (event: GameEvent) => event.type === 'mission' || event.type === 'reward' || event.type === 'repair' || event.type === 'recovery';
+/** A busy frame trims handled events first, then unhandled presentation events, oldest first.
+ * Unhandled receipts stay until the frame reads them, within a hard bound that keeps memory fixed. */
+function trimEvents(s: GameState): void {
+  const ack = s.eventAck ?? -1, kept: GameEvent[] = [];
+  let excess = s.events.length - EVENT_RING, dropped = 0;
+  for (const event of s.events) {
+    if (excess > 0 && (event.id <= ack || !durableEvent(event))) { excess--; if (event.id > ack) dropped++; continue; }
+    kept.push(event);
+  }
+  if (kept.length > EVENT_HARD_LIMIT) { dropped += kept.length - EVENT_HARD_LIMIT; kept.splice(0, kept.length - EVENT_HARD_LIMIT); }
+  if (dropped) s.eventsDropped = (s.eventsDropped ?? 0) + dropped;
+  s.events.splice(0, s.events.length, ...kept);
 }
 function vehicle(id: string, kind: VehicleKind, role: VehicleRole, p: Vec2, heading = 0, modelId?: string): VehicleState {
   const model = resolveVehicleModel({ kind, modelId });
