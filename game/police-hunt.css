@@ -2,7 +2,8 @@
 .hunt-readout { margin-top: 8px; padding-top: 7px; border-top: 1px solid #d7c7b72a; text-align: left; color: #d8c4a8; font-family: var(--typewriter, monospace); pointer-events: none; }
 .hunt-readout[hidden] { display: none; }
 .hunt-contact { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 2px 7px; font-size: 8px; line-height: 1.45; letter-spacing: .025em; }
-.hunt-contact strong { font-weight: 700; }
+.hunt-contact .ui-sign { align-self:center; width:13px; height:13px; flex:none; color:#e9bbc7; }
+.hunt-contact strong { margin-right:auto; font-weight: 700; }
 .hunt-contact > span { color: #bcb8b0; font-size: 8px; font-variant-numeric: tabular-nums; }
 .hunt-place { display: block; margin-top: 3px; color: #e4ded4; font-size: 10px; line-height: 1.35; overflow-wrap: anywhere; }
 .hunt-tactic { margin: 3px 0 0; color: #c3bdb3; font-size: 9px; line-height: 1.4; }

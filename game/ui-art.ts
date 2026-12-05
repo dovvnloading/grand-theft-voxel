@@ -24,12 +24,17 @@ const cityNames = [
   'bell-auto', 'contract', 'cover', 'pier',
 ] as const;
 
-export type Sign = typeof signNames[number] | typeof cityNames[number];
+const serviceNames = [
+  'motor-ads', 'eight-ball', 'car-title', 'inspection',
+  'belt-pager', 'citation', 'emergency', 'plate-id',
+] as const;
+
+export type Sign = typeof signNames[number] | typeof cityNames[number] | typeof serviceNames[number];
 export const interfaceArt = (name: string) => (import.meta.env?.BASE_URL ?? './') + 'interface/' + name;
 
 interface SignPlate { file: string; cell: number; rows: number; }
 const plates = new Map<Sign, SignPlate>();
-for (const [names, file] of [[signNames, 'signs.webp'], [cityNames, 'display/city-signs.webp']] as const) {
+for (const [names, file] of [[signNames, 'signs.webp'], [cityNames, 'display/city-signs.webp'], [serviceNames, 'display/motor-and-city-signs.webp']] as const) {
   names.forEach((name, cell) => plates.set(name, { file, cell, rows: names.length / 4 }));
 }
 

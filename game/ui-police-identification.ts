@@ -1,10 +1,10 @@
+import { sign } from './ui-art';
 import type { GameState } from './core/types';
 import { policeIdentificationView, type PoliceIdentificationView } from './police-identification';
 import './police-identification.css';
 
 const setText = (node: HTMLElement, value: string) => { if (node.textContent !== value) node.textContent = value; };
 const setAttribute = (node: HTMLElement, key: string, value: string) => { if (node.getAttribute(key) !== value) node.setAttribute(key, value); };
-const vehicleMark = '<svg viewBox="0 0 24 18" fill="none" aria-hidden="true"><path d="M3 8l2-5h14l2 5v7H3zM4 8h16M7 3l-1 5m11-5 1 5M6 11h2m8 0h2M5 15v2m14-2v2" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" stroke-linecap="square"/></svg>';
 
 function identificationAdvice(view: PoliceIdentificationView, onFoot: boolean): string {
   if (view.recognitionSaturated) return 'Further vehicle changes cannot conceal you during this pursuit. Break contact and stay out of sight.';
@@ -47,7 +47,7 @@ export class PoliceIdentificationUI {
     this.bottomCenter = root.querySelector<HTMLElement>('.bottom-center')!;
     this.card.className = 'identification-card'; this.card.hidden = true;
     this.card.setAttribute('aria-label', 'Police identification');
-    this.card.innerHTML = `<div class="identification-heading"><span class="identification-mark">${vehicleMark}</span><strong class="identification-status"></strong></div>
+    this.card.innerHTML = `<div class="identification-heading"><span class="identification-mark">${sign('plate-id')}</span><strong class="identification-status"></strong></div>
       <strong class="identification-description"></strong><span class="identification-record"></span>
       <div class="identification-recognition" hidden><div><span class="identification-recognition-label"></span><b class="identification-percentage"></b></div>
         <div class="identification-track" role="progressbar" aria-label="Driver recognition" aria-valuemin="0" aria-valuemax="100"><i></i></div></div>

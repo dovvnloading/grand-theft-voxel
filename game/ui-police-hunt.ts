@@ -1,3 +1,4 @@
+import { sign } from './ui-art';
 import type { GameState } from './core/types';
 import { districtAt } from './city-content';
 import { districtIn } from './regions/atlas';
@@ -44,7 +45,7 @@ export class PoliceHuntUI {
   constructor(root: HTMLElement) {
     this.wanted = root.querySelector<HTMLElement>('#wanted')!;
     this.card.className = 'hunt-readout'; this.card.hidden = true;
-    this.card.innerHTML = `<div class="hunt-contact"><strong></strong><span></span></div>
+    this.card.innerHTML = `<div class="hunt-contact">${sign('witness')}<strong></strong><span></span></div>
       <span class="hunt-place"></span><p class="hunt-tactic"></p><p class="hunt-compact-tactic" aria-hidden="true"></p>`;
     this.contact = this.card.querySelector<HTMLElement>('.hunt-contact strong')!;
     this.age = this.card.querySelector<HTMLElement>('.hunt-contact span')!;

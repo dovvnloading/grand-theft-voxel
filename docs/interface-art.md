@@ -254,3 +254,17 @@ A square production sheet of exactly TWO full-width panoramic press illustration
 Full-bleed 16:9 illustrated title-screen art for Palace Boardwalk, Saltmere, 1998. View walking along a weathered wooden pleasure pier in an American port. On the RIGHT two-thirds, a large elegant Ferris wheel and a low striped carousel pavilion above the water, rows of arcade windows and practical lamps leading the eye into the distance. LEFT third quiet dark timber structures in shadow, room for live title and menu. Rich graphic noir lithograph, hand-inked sharply cut planes, believable perspective, fine engraved textures, reflective water, evocative seaside evening. Palette solely neutral graphite, paper-white highlights and restrained deep crimson lamps and canopy stripes. No letters, no text, no lettering or logos, no border, no theme park castle. Period paperback production illustration.
 
 </details>
+
+<details>
+<summary>Evening Register, Union Taproom and Vesper Telecom mastheads</summary>
+
+A square production art sheet consisting of THREE very wide separate panoramic illustrations stacked vertically, each fills exactly one third of the canvas, clean horizontal cuts, no gutters. Original 1998 working harbor noir newspaper engravings. Top third: late-1990s secondhand boxy sedan in profile beside a newspaper vendor's rack, garage rooftops and port cranes in distance, chromium and halftone shadows, editorial woodcut on WHITE paper; no words anywhere. Middle third: a dim workingman's back room pool hall, strong pendant light over the billiard table, striped eight ball and crossed cues in foreground, full bleed graphite/dark with crimson felt. Bottom third: a 1990s chunky belt pager lying on a telephone technician's desk next to a coiled cord and folded service map, blank display, dramatic charcoal shadows. Strong cut-paper forms, finely engraved hatch, restricted solely to neutral graphite, neutral white and selective crimson. No borders, typography, numbers or logos. Each vignette independently usable in shallow menu headers.
+
+</details>
+
+<details>
+<summary>Motor trade, eight-ball, pager and public service signs</summary>
+
+Original municipal wayfinding proofs for a 1998 dock city videogame. Exactly FOUR columns by TWO rows, landscape, strictly opaque white background, centered black silhouette on each imaginary equal square with ample white margins and broad white cutouts. Top row left to right: folded newspaper with small sedan silhouette on its front page (motor classifieds); bold round eight ball with white central circle containing a bold black 8; a folded paper automobile title with an ignition key; mechanic inspection clipboard with a large checkmark. Bottom row left to right: chunky horizontal belt pager with small white display and two buttons; traffic citation ticket with a large punched hole and three lines; rotating emergency beacon with two rays each side; front of a sedan with a large license plate rectangle underneath. Flat black shapes only, readable at 18 px, 1 symbol per cell, no borders, gridlines, text or letters, no shading or texture.
+
+</details>

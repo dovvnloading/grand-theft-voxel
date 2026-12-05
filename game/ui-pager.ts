@@ -9,8 +9,8 @@ const esc = (value: string) => value.replace(/[&<>"]/g, c => ({ '&': '&amp;', '<
 const pad = (n: number) => String(n).padStart(2, '0');
 
 export const pagerDialog = `<section id="pager-screen" class="modal pager-screen" role="dialog" aria-modal="true" aria-labelledby="pager-title" hidden>
-  <header class="pager-head"><span class="pager-brand">${sign('pager')}<b id="pager-title">PAGER</b><i id="pager-owner">MARA</i></span>
-    <button type="button" class="pager-close" data-action="close" aria-label="Close pager">Close</button></header>
+  <header class="pager-head"><span class="pager-brand">${sign('belt-pager')}<b id="pager-title">PAGER</b><i id="pager-owner">MARA</i></span>
+    <button type="button" class="pager-close" data-action="close" aria-label="Close pager">${sign('close')}Close</button></header>
   <div class="pager-body">
     <ol id="pager-list" class="pager-list" aria-label="Messages"></ol>
     <div class="pager-device"><div id="pager-lcd" class="pager-lcd" aria-live="polite"></div><div id="pager-actions" class="pager-actions"></div></div>

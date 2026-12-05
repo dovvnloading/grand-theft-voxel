@@ -1,3 +1,4 @@
+import { sign } from './ui-art';
 import type { GameState } from './core/types';
 import { trafficApproach } from './core/traffic-controls';
 import { trafficSignal, trafficSpeedLimitKph } from './traffic-controls';
@@ -41,7 +42,7 @@ export class TrafficLawUI {
     this.console = root.querySelector<HTMLElement>('.bottom-center')!;
     this.card.className = 'traffic-stop-card'; this.card.hidden = true;
     this.card.setAttribute('aria-label', 'Police traffic stop');
-    this.card.innerHTML = `<header><span class="traffic-stop-badge" aria-hidden="true">VB</span><div><span class="traffic-stop-eyebrow">TRAFFIC DIVISION</span><strong class="traffic-stop-title"></strong></div><span class="traffic-stop-phase"></span></header>
+    this.card.innerHTML = `<header><span class="traffic-stop-badge" aria-hidden="true">${sign('citation')}</span><div><span class="traffic-stop-eyebrow">TRAFFIC DIVISION</span><strong class="traffic-stop-title"></strong></div><span class="traffic-stop-phase"></span></header>
       <p class="traffic-stop-instruction"></p><ul class="traffic-stop-violations"></ul>
       <div class="traffic-stop-total"><span>CITATION TOTAL<strong></strong></span><span>YOUR CASH<strong></strong></span></div>
       <div class="traffic-stop-actions"><button type="button" data-action="traffic_pay"></button><button type="button" data-action="traffic_refuse">Refuse fine</button><button type="button" data-action="traffic_surrender">Surrender</button></div>

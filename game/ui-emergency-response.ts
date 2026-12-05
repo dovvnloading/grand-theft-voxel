@@ -1,3 +1,4 @@
+import { sign } from './ui-art';
 import type { GameState, Vec2 } from './core/types';
 import type { EmergencyIncident } from './emergency-response';
 import './emergency-response.css';
@@ -40,7 +41,7 @@ export class EmergencyResponseUI {
     this.wanted = root.querySelector<HTMLElement>('#wanted')!;
     this.bottom = root.querySelector<HTMLElement>('.bottom-center')!;
     this.card.className = 'emergency-card'; this.card.hidden = true;
-    this.card.innerHTML = `<div class="emergency-heading"><span class="emergency-badge" aria-hidden="true">+</span><strong class="emergency-title"></strong><span class="emergency-distance"></span></div>
+    this.card.innerHTML = `<div class="emergency-heading"><span class="emergency-badge" aria-hidden="true">${sign('emergency')}</span><strong class="emergency-title"></strong><span class="emergency-distance"></span></div>
       <div class="emergency-phase"></div><p class="emergency-detail"></p>
       <div class="emergency-progress" role="progressbar" aria-label="On-scene assistance" aria-valuemin="0" aria-valuemax="100" hidden><i></i></div>`;
     this.title = this.card.querySelector('.emergency-title')!;

@@ -43,17 +43,20 @@
   background: var(--panel); border: 1px solid var(--rule); color: var(--paper);
 }
 .pager-head { display: flex; align-items: center; justify-content: space-between; padding: 14px 18px; border-bottom: 1px solid var(--rule); }
+.pager-head { min-height:74px; gap:12px; border-top:3px solid var(--accent); background:linear-gradient(90deg,#19181bf5 6%,#19181bca 38%,#19181b3b 72%,#19181bc4),url('/interface/display/menus/vesper-telecom.webp') center 55% / cover; }
+.pager-brand b { font:400 clamp(20px,3.2vw,30px)/1 var(--display); letter-spacing:.06em; }
 .pager-brand { display: inline-flex; align-items: center; gap: 10px; font-size: 12px; letter-spacing: .18em; }
 .pager-brand .ui-sign { width: 22px; height: 22px; color: var(--accent); }
-.pager-brand i { font-style: normal; color: var(--dim); font-size: 10px; }
-.pager-close { font-size: 11px; letter-spacing: .12em; text-transform: uppercase; padding: 8px 10px; border: 1px solid var(--rule); }
+.pager-brand #pager-owner { font-style: normal; color: var(--dim); font-size: 10px; }
+.pager-close .ui-sign { width:13px; height:13px; }
+.pager-close { display:inline-flex; align-items:center; gap:6px; background:#201f23eb; font-size: 11px; letter-spacing: .12em; text-transform: uppercase; padding: 8px 10px; border: 1px solid var(--rule); }
 .pager-body { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.05fr); gap: 18px; padding: 16px 18px; overflow: auto; }
 .pager-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
 .pager-item {
   width: 100%; display: grid; grid-template-columns: 30px minmax(0, 1fr) auto 44px; gap: 10px; align-items: center;
   padding: 9px 10px; text-align: left; border: 1px solid transparent; background: rgb(var(--raised-rgb) / .55); font-size: 11px;
 }
-.pager-item[aria-pressed="true"] { border-color: var(--accent); background: rgb(var(--raised-rgb) / .95); }
+.pager-item[aria-pressed="true"] { box-shadow:inset 3px 0 var(--accent); border-color: var(--accent); background: rgb(var(--raised-rgb) / .95); }
 .pager-item[data-status="unread"] .pager-sender { font-weight: 700; color: var(--highlight); }
 .pager-item[data-status="resolved"], .pager-item[data-status="lapsed"] { opacity: .62; }
 .pager-number { font-family: var(--typewriter); color: var(--dim); }
