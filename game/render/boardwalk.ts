@@ -241,6 +241,6 @@ export function addPalaceBoardwalk(add: Add, animate: Animate): void {
   add(1866, 762, (batch, group) => {
     pierDetails(batch, group);
     const update = buildBoardwalkAttractions(batch, group);
-    animate(group, ({ time, still, steady, morning }) => update(time, still || !!steady, morning ? 0 : worldClock(time).darkness));
+    animate(group, ({ time, still, steady, morning }) => update(time, still, morning ? 0 : worldClock(time).darkness, steady));
   });
 }
