@@ -334,6 +334,8 @@ export interface VehicleSnapshot extends Vec2 {
 export interface Checkpoint {
   /** Additive personal ownership; older saves begin with two empty collection bays. */
   workshop?: import('../workshop').WorkshopState;
+  /** Additive Evening Register state: the current page, your ads and the provenance of cars bought through it. */
+  classifieds?: import('../classifieds').ClassifiedsState;
   /** Industrial work resumes at the current stage's safe setup. */
   industrial?: import('../industrial-types').IndustrialProgress;
   /** Additive receipts, allowance, prize ownership and an optional island visit. */
@@ -413,6 +415,9 @@ export interface GameState {
   /** Dispatched crews and calls are transient; acquired vehicles save normally. */
   emergency?: import('../emergency-response').EmergencyResponseState;
   workshop: import('../workshop').WorkshopState;
+  classifieds: import('../classifieds').ClassifiedsState;
+  /** Inspection and test-drive progress at a private seller. Transient. */
+  classifiedVisit?: import('./classifieds').ClassifiedVisit;
   /** City rail service is transient; saves retain a safe station entrance. */
   rail?: import('./rail-transit').RailTransitState;
   industrial: import('../industrial-types').IndustrialState;

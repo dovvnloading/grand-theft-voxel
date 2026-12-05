@@ -1,0 +1,297 @@
+/* The Vesper Bay Evening Register: a folded newsprint page of private motor ads, with a desk card
+   beside it for the ad in hand, the kerbside inspection sheet, your own cars and the spotter's book.
+   Newsprint, ink and one crimson pen. */
+.modal.register-panel {
+  --rg-paper:#e8e5de; --rg-sheet:#f4f2ed; --rg-stock:#dedad2; --rg-ink:#1f1d1b; --rg-soft:#47433f; --rg-faint:#77726c;
+  --rg-hair:#1f1d1b2e; --rg-rule:#1f1d1b; --rg-red:var(--print-red); --rg-red-wash:#962a4414;
+  --rg-serif:Georgia,'Times New Roman',serif; --rg-flag:'Old English Text MT','Times New Roman',Georgia,serif;
+  --rg-hand:'Segoe Print','Bradley Hand','Comic Sans MS',cursive;
+  width:min(1460px,96vw); height:min(930px,calc(100dvh - 40px)); max-height:calc(100dvh - 40px);
+  padding:0; display:flex; flex-direction:column; overflow:hidden; isolation:isolate;
+  border:1px solid #8b877f; border-top:4px solid var(--rg-ink); border-radius:2px;
+  background:radial-gradient(130% 90% at 50% 0%,#eeebe5 0%,var(--rg-paper) 62%,#dfdbd2 100%);
+  color:var(--rg-ink); text-shadow:none; font-family:var(--rg-serif); color-scheme:light;
+  box-shadow:0 25px 90px #000b,0 0 0 5px #2b292633;
+}
+.register-panel [hidden] { display:none!important; }
+.register-panel h2,.register-panel h3,.register-panel h4,.register-panel p,.register-panel dl,.register-panel dd,.register-panel ol,.register-panel ul,.register-panel blockquote { margin:0; }
+.register-panel ol,.register-panel ul { padding:0; list-style:none; }
+.register-panel button { font-family:inherit; color:inherit; touch-action:manipulation; }
+.register-panel button:disabled { opacity:.45; cursor:default; }
+.register-panel button:focus-visible,.menu-controller .register-panel button:focus,.register-panel [data-scroll-panel]:focus-visible { outline:2px solid var(--rg-red); outline-offset:-2px; }
+.register-panel .ui-sign { width:16px; height:16px; flex:none; }
+.register-panel kbd { color:var(--rg-ink); border-color:var(--rg-hair); background:var(--rg-sheet); }
+
+/* ─── Masthead ───────────────────────────────────────────────────────────────────────── */
+.register-mast { display:grid; grid-template-columns:150px minmax(0,1fr) 150px auto; align-items:center; gap:22px; flex:none; padding:14px 22px 12px; }
+.register-ear { display:flex; flex-direction:column; align-items:center; justify-content:center; gap:3px; min-height:74px; padding:8px 6px; border:1px solid var(--rg-rule); text-align:center; }
+.register-ear>span { font:700 8px/1.2 Arial,sans-serif; letter-spacing:.2em; color:var(--rg-soft); }
+.register-ear>b { font:400 23px/1 var(--display); letter-spacing:.04em; }
+.register-ear>small { font:700 8px/1.2 var(--typewriter); letter-spacing:.18em; color:var(--rg-red); }
+.register-wallet>strong { font:700 23px/1 var(--typewriter); letter-spacing:-.04em; }
+.register-flag { min-width:0; text-align:center; border-top:1px solid var(--rg-rule); border-bottom:4px double var(--rg-rule); padding:5px 0 6px; }
+.register-dateline { font:700 9px/1.3 var(--typewriter); letter-spacing:.2em; color:var(--rg-soft); }
+.register-panel .register-flag h2 { margin:2px 0 3px; font:400 clamp(28px,3.5vw,52px)/1.05 var(--rg-flag); letter-spacing:.005em; text-transform:none; color:var(--rg-ink); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.register-tagline { display:flex; justify-content:center; align-items:center; flex-wrap:wrap; gap:0 2px; font:700 8px/1.6 Arial,sans-serif; letter-spacing:.17em; color:var(--rg-soft); }
+.register-tagline i,.register-footer i { display:inline-block; width:4px; height:4px; margin:0 9px; background:currentColor; transform:rotate(45deg); vertical-align:middle; }
+.register-close { display:flex; align-items:center; gap:8px; min-height:44px; padding:10px 4px; font:700 10px/1 Arial,sans-serif; letter-spacing:.1em; color:var(--rg-ink); }
+.register-close:hover { color:var(--rg-red); }
+
+/* ─── Section tabs ───────────────────────────────────────────────────────────────────── */
+.register-tabs { display:flex; align-items:stretch; gap:2px; flex:none; padding:0 22px; border-bottom:2px solid var(--rg-rule); }
+.register-tabs [role="tab"] { display:flex; align-items:center; gap:9px; min-height:42px; padding:8px 17px 7px; font:400 17px/1 var(--display); letter-spacing:.06em; text-transform:uppercase; color:var(--rg-soft); border:1px solid transparent; border-bottom:0; }
+.register-tabs [role="tab"]:hover { color:var(--rg-ink); background:#1f1d1b0a; }
+.register-tabs [role="tab"][aria-selected="true"] { color:var(--rg-sheet); background:var(--rg-ink); }
+.register-tabs b { min-width:20px; padding:3px 5px; border:1px solid currentColor; font:700 10px/1 var(--typewriter); letter-spacing:0; text-align:center; }
+.register-next { margin-left:auto; align-self:center; font:700 9px/1.3 var(--typewriter); letter-spacing:.12em; color:var(--rg-soft); }
+
+/* ─── Body: the page and the desk ───────────────────────────────────────────────────── */
+.register-body { flex:1; min-height:0; display:grid; grid-template-columns:minmax(0,1fr) minmax(330px,410px); }
+.register-page,.register-desk { min-height:0; overflow-y:auto; overscroll-behavior:contain; scrollbar-width:thin; scrollbar-color:#8f8a83 transparent; }
+.register-page { padding:16px 18px 22px 22px; }
+.register-desk { padding:16px 20px 22px; border-left:1px solid var(--rg-hair); background:linear-gradient(90deg,#1f1d1b12,transparent 10px),var(--rg-stock); }
+.register-empty,.register-desk-empty { padding:40px 18px; text-align:center; font:italic 15px/1.5 var(--rg-serif); color:var(--rg-soft); }
+.register-desk-empty strong { display:block; margin-bottom:6px; font:400 22px/1.1 var(--display); font-style:normal; letter-spacing:.04em; text-transform:uppercase; color:var(--rg-ink); }
+.register-muted { font:italic 12.5px/1.5 var(--rg-serif); color:var(--rg-soft); }
+
+/* ─── For sale: the classified columns ──────────────────────────────────────────────── */
+.register-columns { display:grid; grid-template-columns:minmax(0,1fr) 230px; gap:18px; align-items:start; }
+.register-ads { display:grid; grid-template-columns:repeat(auto-fill,minmax(250px,1fr)); gap:12px; align-items:start; }
+.register-ad { position:relative; display:flex; flex-direction:column; gap:6px; width:100%; min-width:0; padding:9px 10px 10px; text-align:left; border:1px solid var(--rg-rule); background:#efece6; box-shadow:0 1px 0 #fff8 inset; }
+.register-ad:hover { background:#f3f1ec; }
+.register-ad[aria-pressed="true"] { box-shadow:0 0 0 2px var(--rg-ink),0 7px 18px #1f1d1b30; background:var(--rg-sheet); z-index:1; }
+.register-ad .register-photo { margin:-2px -3px 2px; }
+.register-ad-head { display:block; font:400 21px/1.02 var(--display); letter-spacing:.025em; text-transform:uppercase; overflow-wrap:anywhere; }
+.register-ad-copy { display:block; font:13px/1.42 var(--rg-serif); color:#2c2926; hyphens:auto; }
+.register-ad-price { display:block; font:700 17px/1.1 var(--typewriter); letter-spacing:-.02em; }
+.register-ad-contact { display:block; font:italic 12px/1.35 var(--rg-serif); color:var(--rg-soft); }
+.register-ad-meta { display:flex; justify-content:space-between; gap:8px; padding-top:6px; border-top:1px solid var(--rg-hair); font:700 8px/1.3 Arial,sans-serif; letter-spacing:.12em; color:var(--rg-faint); }
+.register-ad-closed { display:block; padding:4px 6px; background:var(--rg-ink); color:var(--rg-sheet); font:700 8px/1.3 Arial,sans-serif; letter-spacing:.12em; text-align:center; }
+/* A keeper's ad is set plainly; a hustler pays for bold type; a hard-up seller's ad is short and boxed in rules. */
+.register-ad.tone-hustler { border-width:2px; }
+.register-ad.tone-hustler .register-ad-head { padding:4px 6px 3px; background:var(--rg-ink); color:var(--rg-sheet); font-size:23px; }
+.register-ad.tone-hustler .register-ad-price { font-size:20px; }
+.register-ad.tone-hardup { border-style:solid; border-width:1px 1px 3px; }
+.register-ad.tone-hardup .register-ad-head { font:700 17px/1.15 var(--rg-serif); text-transform:none; letter-spacing:0; }
+.register-ad.tone-keeper .register-ad-head { font:700 16px/1.2 var(--rg-serif); text-transform:uppercase; letter-spacing:.05em; }
+.register-ad:not([data-status="open"]) > :not(.register-stamp) { opacity:.52; filter:grayscale(1); }
+/* The crimson pen: one circled ad, held for you. */
+.register-ink-ring { position:absolute; inset:-8px -9px -7px -7px; border:3px solid var(--rg-red); border-radius:48% 52% 46% 54% / 55% 45% 55% 45%; transform:rotate(-1.4deg); opacity:.86; pointer-events:none; mix-blend-mode:multiply; }
+.register-ink-ring::after { content:""; position:absolute; inset:3px -4px -2px 2px; border:2px solid var(--rg-red); border-radius:52% 48% 50% 50% / 45% 55% 45% 55%; transform:rotate(2deg); opacity:.55; }
+.register-ink-note { position:absolute; right:6px; top:-14px; padding:1px 6px; background:#efece6; color:var(--rg-red); font:700 12px/1.3 var(--rg-hand); transform:rotate(-3deg); pointer-events:none; }
+.register-stamp { position:absolute; left:50%; top:38%; padding:5px 12px 4px; border:3px double var(--rg-red); color:var(--rg-red); font:400 26px/1 var(--display); letter-spacing:.12em; transform:translate(-50%,-50%) rotate(-11deg); background:#efece6cc; mix-blend-mode:multiply; pointer-events:none; }
+
+/* ─── Halftone photographs ──────────────────────────────────────────────────────────── */
+.register-photo { position:relative; display:block; aspect-ratio:300/184; overflow:hidden; border:1px solid #1f1d1b55; background:#e9e6df; }
+.register-photo img { display:block; width:100%; height:100%; object-fit:cover; user-select:none; }
+.register-photo.developing { display:flex; align-items:center; justify-content:center; background:repeating-linear-gradient(135deg,#dcd8d0 0 6px,#e6e2da 6px 12px); }
+.register-photo.developing i { font:700 9px/1 var(--typewriter); letter-spacing:.24em; font-style:normal; color:var(--rg-faint); animation:register-develop 1.3s ease-in-out infinite alternate; }
+.register-photo.missing { display:flex; align-items:center; justify-content:center; color:var(--rg-faint); }
+.register-photo.missing .ui-sign { width:44px; height:44px; }
+@keyframes register-develop { from { opacity:.35; } to { opacity:1; } }
+
+/* ─── The side column: wanted, personal, how to buy ─────────────────────────────────── */
+.register-side { display:flex; flex-direction:column; gap:14px; padding-left:16px; border-left:1px solid var(--rg-rule); }
+.register-side h3 { margin-bottom:7px; padding-bottom:4px; border-bottom:2px solid var(--rg-rule); font:400 19px/1 var(--display); letter-spacing:.08em; color:var(--rg-ink); }
+.register-wanted { padding:10px 11px 11px; border:2px solid var(--rg-ink); background:var(--rg-sheet); }
+.register-wanted h3 { text-align:center; font-size:26px; letter-spacing:.24em; border-bottom-style:double; border-bottom-width:4px; }
+.register-wanted p { font:13px/1.45 var(--rg-serif); }
+.register-wanted strong { font:700 13px/1.3 Arial,sans-serif; letter-spacing:.03em; }
+.register-wanted span { display:block; margin-top:7px; font:italic 12px/1.35 var(--rg-serif); color:var(--rg-soft); }
+.register-personal li { padding:7px 0 8px; border-bottom:1px solid var(--rg-hair); }
+.register-personal li p { font:12.5px/1.45 var(--rg-serif); }
+.register-personal li span { display:block; margin-top:3px; text-align:right; font:italic 11.5px/1.3 var(--rg-serif); color:var(--rg-soft); }
+.register-personal li[data-kind="warning"] { padding:8px 8px 9px; border:1px solid var(--rg-red); background:var(--rg-red-wash); }
+.register-personal li[data-kind="warning"] p::before { content:"WARNING · "; font:700 10px/1 Arial,sans-serif; letter-spacing:.1em; color:var(--rg-red); }
+.register-personal li[data-kind="thanks"] p,.register-personal li[data-kind="regret"] p { font-style:italic; }
+.register-personal li[data-kind="stolen"] p::before { content:"STOLEN · "; font:700 10px/1 Arial,sans-serif; letter-spacing:.1em; }
+.register-howto ol { counter-reset:step; }
+.register-howto li { counter-increment:step; position:relative; padding:0 0 7px 22px; font:12.5px/1.42 var(--rg-serif); }
+.register-howto li::before { content:counter(step); position:absolute; left:0; top:1px; width:15px; height:15px; border:1px solid var(--rg-ink); border-radius:50%; font:700 9px/14px Arial,sans-serif; text-align:center; }
+.register-howto p { padding-top:6px; border-top:1px solid var(--rg-hair); font:italic 12px/1.4 var(--rg-serif); color:var(--rg-soft); }
+
+/* ─── The desk card ─────────────────────────────────────────────────────────────────── */
+.register-sheet { position:relative; display:flex; flex-direction:column; gap:13px; padding:15px 16px 18px; background:var(--rg-sheet); border:1px solid #1f1d1b40; border-left:4px solid var(--rg-red); box-shadow:0 10px 26px #1f1d1b26,0 1px 0 #fff inset; }
+.register-sheet-head { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:2px 12px; align-items:end; padding-bottom:9px; border-bottom:2px solid var(--rg-rule); }
+.register-sheet-head>span { grid-column:1/-1; font:700 8.5px/1.3 Arial,sans-serif; letter-spacing:.17em; color:var(--rg-red); }
+.register-sheet-head h3 { font:700 22px/1.12 var(--rg-serif); letter-spacing:-.01em; color:var(--rg-ink); }
+.register-asking { font:700 21px/1 var(--typewriter); letter-spacing:-.04em; white-space:nowrap; }
+.register-ad-reprint { padding:9px 10px; border:1px dashed #1f1d1b55; font:12.5px/1.45 var(--rg-serif); color:#2f2c29; }
+.register-quote { position:relative; padding:11px 12px 10px 30px; background:#ebe8e1; border-left:2px solid var(--rg-ink); }
+.register-quote::before { content:"“"; position:absolute; left:8px; top:2px; font:700 34px/1 var(--rg-serif); color:var(--rg-red); }
+.register-quote p { font:italic 15px/1.45 var(--rg-serif); }
+.register-quote cite { display:block; margin-top:6px; text-align:right; font:700 9px/1.2 Arial,sans-serif; font-style:normal; letter-spacing:.14em; text-transform:uppercase; color:var(--rg-soft); }
+.register-receipt { padding:10px 12px; border:1px solid var(--rg-ink); background:#fbfaf7; font:13px/1.45 var(--rg-serif); }
+.register-receipt[data-ok="false"] { border-color:var(--rg-red); background:var(--rg-red-wash); }
+.register-receipt-line { margin-bottom:5px!important; font-style:italic; color:var(--rg-soft); }
+.register-actions { display:flex; flex-direction:column; gap:8px; }
+.register-primary,.register-buy,.register-trade,.register-report,.register-danger { display:flex; align-items:center; justify-content:center; gap:10px; min-height:46px; padding:10px 14px; font:700 12px/1.25 Arial,sans-serif; letter-spacing:.06em; text-transform:uppercase; text-align:center; }
+.register-primary { background:var(--rg-ink); color:var(--rg-sheet)!important; border:1px solid var(--rg-ink); }
+.register-primary:hover:not(:disabled) { background:#383430; }
+.register-primary .ui-sign:last-child { margin-left:auto; }
+.register-buy,.register-trade { border:2px solid var(--rg-ink); background:transparent; }
+.register-buy:hover,.register-trade:hover { background:#1f1d1b0d; }
+.register-report,.register-danger { border:2px solid var(--rg-red); color:var(--rg-red)!important; }
+.register-report:hover,.register-danger:hover { background:var(--rg-red-wash); }
+.register-walk { align-self:center; min-height:40px; padding:8px 14px; font:italic 13px/1 var(--rg-serif); color:var(--rg-soft); text-decoration:underline; text-underline-offset:3px; }
+.register-walk:hover { color:var(--rg-ink); }
+.register-facts { display:grid; grid-template-columns:1fr 1fr; gap:0 14px; }
+.register-facts>div { padding:6px 0 6px; border-bottom:1px solid var(--rg-hair); min-width:0; }
+.register-facts dt { font:700 8px/1.3 Arial,sans-serif; letter-spacing:.14em; text-transform:uppercase; color:var(--rg-faint); }
+.register-facts dd { margin-top:2px; font:13px/1.35 var(--rg-serif); overflow-wrap:anywhere; }
+.register-facts dd[data-tone="lie"] { color:var(--rg-red); font-weight:700; }
+.register-known h4,.register-visit h4,.register-place-ad h4,.register-ledger h4,.register-packages h4,.register-model h4,.register-confront h4 { margin-bottom:7px; font:400 16px/1 var(--display); letter-spacing:.07em; text-transform:uppercase; }
+.register-findings>div { padding:6px 0 7px; border-bottom:1px solid var(--rg-hair); }
+.register-findings dt { font:700 8.5px/1.3 Arial,sans-serif; letter-spacing:.14em; text-transform:uppercase; color:var(--rg-faint); }
+.register-findings dd { position:relative; margin-top:3px; padding-left:15px; font:13px/1.42 var(--rg-serif); }
+.register-findings dd::before { content:""; position:absolute; left:2px; top:.5em; width:6px; height:6px; border-radius:50%; background:var(--rg-ink); }
+.register-findings dd[data-tone="wear"] { color:var(--rg-soft); }
+.register-findings dd[data-tone="wear"]::before { background:transparent; border:1px solid var(--rg-soft); }
+.register-findings dd[data-tone="fault"] { color:var(--rg-red); }
+.register-findings dd[data-tone="fault"]::before { background:var(--rg-red); }
+.register-findings dd[data-tone="lie"] { color:var(--rg-red); font-weight:700; }
+.register-findings dd[data-tone="lie"]::before { content:"✕"; width:auto; height:auto; top:0; left:0; background:none; font:700 12px/1.4 Arial,sans-serif; }
+
+/* The price guide is set like the paper's own valuation table. */
+.register-guide-box { border:1px solid var(--rg-ink); background:#fbfaf7; }
+.register-guide-box>header { display:flex; justify-content:space-between; align-items:baseline; gap:10px; padding:8px 10px 7px; background:var(--rg-ink); color:var(--rg-sheet); }
+.register-guide-box>header span { font:700 8.5px/1.2 Arial,sans-serif; letter-spacing:.16em; }
+.register-guide-box>header strong { font:700 19px/1 var(--typewriter); letter-spacing:-.03em; }
+.register-guide-box table { width:calc(100% - 20px); margin:6px 10px 4px; border-collapse:collapse; }
+.register-guide-box th,.register-guide-box td { padding:4px 0; border-bottom:1px dotted #1f1d1b40; font:12.5px/1.3 var(--rg-serif); text-align:left; }
+.register-guide-box th { font-weight:400; color:var(--rg-soft); }
+.register-guide-box td { text-align:right; font:700 12px/1.3 var(--typewriter); }
+.register-guide-box>p { padding:4px 10px 9px; }
+.register-deal { margin:8px 10px 0!important; font:700 12px/1.3 Arial,sans-serif; letter-spacing:.08em; text-transform:uppercase; }
+.register-deal::before { content:""; display:inline-block; width:8px; height:8px; margin-right:7px; border:1px solid currentColor; transform:rotate(45deg); vertical-align:1px; }
+.register-deal[data-deal="steal"],.register-deal[data-deal="bargain"] { color:var(--rg-ink); }
+.register-deal[data-deal="steal"]::before,.register-deal[data-deal="bargain"]::before { background:currentColor; }
+.register-deal[data-deal="full"] { color:var(--rg-soft); }
+.register-deal[data-deal="over"] { color:var(--rg-red); }
+.register-place-ad .register-deal,.register-guide-box .register-deal { margin-left:0!important; }
+.register-guide-box .register-deal { margin-left:10px!important; }
+
+/* ─── Kerbside visit ────────────────────────────────────────────────────────────────── */
+.register-visit { display:flex; flex-direction:column; gap:12px; }
+.register-checklist { border-top:2px solid var(--rg-rule); }
+.register-checklist li { display:grid; grid-template-columns:20px minmax(0,1fr) auto; align-items:center; gap:10px; min-height:38px; padding:5px 0; border-bottom:1px solid var(--rg-hair); font:14px/1.3 var(--rg-serif); }
+.register-check { position:relative; width:16px; height:16px; border:1.5px solid var(--rg-ink); background:#fbfaf7; }
+.register-checklist li[data-done="true"] .register-check::after { content:"✓"; position:absolute; left:1px; top:-9px; color:var(--rg-red); font:700 21px/1 var(--rg-hand); transform:rotate(-6deg); }
+.register-checklist li[data-done="true"]>span:nth-child(2) { color:var(--rg-soft); }
+.register-checklist small { font:italic 11.5px/1.3 var(--rg-serif); color:var(--rg-faint); text-align:right; max-width:190px; }
+.register-checklist li[data-done="true"] small { font:700 8.5px/1 Arial,sans-serif; font-style:normal; letter-spacing:.14em; text-transform:uppercase; color:var(--rg-red); }
+.register-checklist button { display:flex; align-items:center; gap:7px; min-height:34px; padding:6px 11px; border:1.5px solid var(--rg-ink); font:700 10.5px/1.2 Arial,sans-serif; letter-spacing:.06em; text-transform:uppercase; white-space:nowrap; }
+.register-checklist button:hover { background:#1f1d1b0d; }
+.register-haggle { display:flex; flex-direction:column; gap:8px; padding:11px 12px 12px; border:1px solid var(--rg-ink); background:#fbfaf7; }
+.register-offer { display:grid; grid-template-columns:auto auto minmax(90px,1fr) auto auto; align-items:stretch; border:1px solid var(--rg-ink); }
+.register-offer button { min-width:48px; min-height:42px; padding:6px 8px; font:700 12px/1 var(--typewriter); border-right:1px solid var(--rg-hair); }
+.register-offer button:nth-last-child(-n+2) { border-right:0; border-left:1px solid var(--rg-hair); }
+.register-offer button:hover { background:#1f1d1b0d; }
+.register-offer output { display:flex; align-items:center; justify-content:center; padding:4px 8px; font:700 22px/1 var(--typewriter); letter-spacing:-.04em; background:var(--rg-sheet); }
+.register-confront { display:flex; flex-direction:column; gap:6px; padding:10px 12px 12px; border:1px solid var(--rg-red); background:var(--rg-red-wash); }
+.register-confront h4 { color:var(--rg-red); }
+.register-confront button { min-height:38px; padding:7px 10px; text-align:left; border:1px solid #962a4466; background:#fbfaf7; font:italic 14px/1.35 var(--rg-serif); }
+.register-confront button:hover { border-color:var(--rg-red); }
+
+/* ─── Sell your car ─────────────────────────────────────────────────────────────────── */
+.register-section-head { margin-bottom:14px; padding-bottom:10px; border-bottom:2px solid var(--rg-rule); }
+.register-section-head h3 { font:400 30px/1 var(--display); letter-spacing:.04em; text-transform:uppercase; color:var(--rg-ink); }
+.register-section-head p { max-width:78ch; margin-top:6px; font:13.5px/1.5 var(--rg-serif); color:#34302c; }
+.register-cars { display:grid; grid-template-columns:repeat(auto-fill,minmax(210px,1fr)); gap:12px; }
+.register-car { display:flex; flex-direction:column; gap:5px; padding:8px 9px 10px; text-align:left; border:1px solid var(--rg-rule); background:#efece6; }
+.register-car:hover { background:#f3f1ec; }
+.register-car[aria-pressed="true"] { box-shadow:0 0 0 2px var(--rg-ink),0 7px 18px #1f1d1b30; background:var(--rg-sheet); }
+.register-car[data-titled="false"] { border-style:dashed; }
+.register-car-name { font:700 15px/1.2 var(--rg-serif); }
+.register-car-status { font:700 8px/1.3 Arial,sans-serif; letter-spacing:.13em; color:var(--rg-red); }
+.register-car[data-titled="false"] .register-car-status { color:var(--rg-faint); }
+.register-car-value { display:flex; align-items:baseline; flex-wrap:wrap; gap:4px 8px; font:700 16px/1.1 var(--typewriter); }
+.register-car-value small { font:700 8px/1 Arial,sans-serif; letter-spacing:.13em; color:var(--rg-faint); }
+.register-ledger { margin-top:18px; padding:11px 13px 12px; border:1px solid var(--rg-ink); background:#fbfaf7; max-width:560px; }
+.register-ledger dl { display:grid; grid-template-columns:1fr 1fr; gap:0 18px; }
+.register-ledger dl>div { display:flex; justify-content:space-between; gap:10px; padding:5px 0; border-bottom:1px dotted #1f1d1b40; font:12.5px/1.3 var(--rg-serif); }
+.register-ledger dd { font:700 12.5px/1.3 var(--typewriter); }
+.register-ledger dd[data-tone="fault"] { color:var(--rg-red); }
+.register-your-ad,.register-place-ad { display:flex; flex-direction:column; gap:9px; padding:11px 12px 12px; border:1px solid var(--rg-ink); background:#fbfaf7; }
+.register-your-ad>header { display:flex; justify-content:space-between; align-items:baseline; gap:8px; padding-bottom:6px; border-bottom:1px solid var(--rg-hair); }
+.register-your-ad>header span { font:700 8.5px/1.2 Arial,sans-serif; letter-spacing:.14em; color:var(--rg-red); }
+.register-your-ad>header strong { font:700 17px/1 var(--typewriter); }
+.register-your-ad>button { align-self:flex-start; min-height:36px; padding:6px 10px; border:1px solid var(--rg-ink); font:700 10.5px/1 Arial,sans-serif; letter-spacing:.06em; text-transform:uppercase; }
+.register-offers { display:flex; flex-direction:column; gap:8px; }
+.register-offers li { display:flex; flex-direction:column; gap:5px; padding:8px 9px; border:1px solid var(--rg-hair); background:var(--rg-sheet); }
+.register-offers li[data-collector="true"] { border-color:var(--rg-ink); box-shadow:3px 3px 0 var(--rg-ink); }
+.register-offers p { font:13px/1.35 var(--rg-serif); }
+.register-offers strong { font:700 16px/1 var(--typewriter); }
+.register-offers small { font:italic 11.5px/1.3 var(--rg-serif); color:var(--rg-faint); }
+.register-offers li>div { display:flex; gap:7px; }
+.register-offers li>div>button:not(.register-primary) { min-height:46px; padding:6px 12px; border:1px solid var(--rg-ink); font:700 10.5px/1 Arial,sans-serif; letter-spacing:.06em; text-transform:uppercase; }
+.register-offers .register-primary { flex:1; }
+.register-trade-confirm { display:flex; flex-direction:column; gap:8px; padding:11px 12px; border:2px solid var(--rg-red); background:var(--rg-red-wash); }
+.register-trade-confirm strong { font:700 14px/1.3 var(--rg-serif); }
+.register-trade-confirm p { font:12.5px/1.4 var(--rg-serif); }
+.register-trade-confirm>div { display:flex; gap:8px; }
+.register-trade-confirm>div>button { flex:1; min-height:44px; padding:6px 10px; border:1px solid var(--rg-ink); font:700 11px/1.2 Arial,sans-serif; letter-spacing:.06em; text-transform:uppercase; }
+
+/* ─── Spotter's book ────────────────────────────────────────────────────────────────── */
+.register-shelf { margin-bottom:16px; }
+.register-shelf h4 { display:flex; justify-content:space-between; align-items:baseline; margin-bottom:7px; padding-bottom:4px; border-bottom:1px solid var(--rg-rule); font:400 18px/1 var(--display); letter-spacing:.07em; text-transform:uppercase; }
+.register-shelf h4 small { font:700 11px/1 var(--typewriter); letter-spacing:0; color:var(--rg-soft); }
+.register-shelf>div { display:grid; grid-template-columns:repeat(auto-fill,minmax(170px,1fr)); gap:6px; }
+.register-spot { display:flex; justify-content:space-between; align-items:center; gap:8px; min-height:38px; padding:6px 9px; text-align:left; border:1px solid var(--rg-hair); background:#ece9e3; font:13px/1.2 var(--rg-serif); }
+.register-spot:hover { border-color:var(--rg-ink); }
+.register-spot[data-state="unseen"] { color:var(--rg-faint); letter-spacing:.2em; background:transparent; border-style:dashed; }
+.register-spot[data-state="owned"] { border-color:var(--rg-ink); background:var(--rg-sheet); font-weight:700; box-shadow:inset 3px 0 0 var(--rg-red); }
+.register-spot[data-wanted="true"] { outline:2px dashed var(--rg-red); outline-offset:1px; }
+.register-spot[aria-pressed="true"] { box-shadow:0 0 0 2px var(--rg-ink); }
+.register-spot[data-state="owned"][aria-pressed="true"] { box-shadow:inset 3px 0 0 var(--rg-red),0 0 0 2px var(--rg-ink); }
+.register-pips { display:flex; gap:3px; flex:none; }
+.register-pips i { width:7px; height:7px; border:1px solid var(--rg-faint); transform:rotate(45deg); }
+.register-pips i[data-state="seen"] { background:var(--rg-soft); border-color:var(--rg-soft); }
+.register-pips i[data-state="owned"] { background:var(--rg-red); border-color:var(--rg-red); }
+.register-model { padding:10px 12px 11px; border:1px solid var(--rg-ink); background:#fbfaf7; }
+.register-model p { font:700 9px/1.4 Arial,sans-serif; letter-spacing:.12em; color:var(--rg-soft); }
+.register-model ul { display:flex; flex-direction:column; gap:4px; margin-top:8px!important; }
+.register-model li { position:relative; padding-left:18px; font:13px/1.35 var(--rg-serif); color:var(--rg-faint); }
+.register-model li::before { content:""; position:absolute; left:2px; top:5px; width:7px; height:7px; border:1px solid currentColor; transform:rotate(45deg); }
+.register-model li[data-state="seen"] { color:var(--rg-ink); }
+.register-model li[data-state="seen"]::before { background:var(--rg-soft); }
+.register-model li[data-state="owned"] { color:var(--rg-red); font-weight:700; }
+.register-model li[data-state="owned"]::before { background:var(--rg-red); }
+.register-packages dl>div { padding:7px 0 8px; border-bottom:1px solid var(--rg-hair); }
+.register-packages dt { display:flex; justify-content:space-between; font:700 13px/1.3 var(--rg-serif); }
+.register-packages dt small { font:700 11px/1.3 var(--typewriter); color:var(--rg-red); }
+.register-packages dd { margin-top:2px; font:italic 12.5px/1.4 var(--rg-serif); color:var(--rg-soft); }
+.register-packages>p { margin-top:9px!important; }
+
+/* ─── Footer ────────────────────────────────────────────────────────────────────────── */
+.register-footer { display:flex; justify-content:space-between; align-items:center; gap:18px; flex:none; min-height:36px; padding:6px 22px; border-top:1px solid var(--rg-rule); font:italic 11px/1.35 var(--rg-serif); color:var(--rg-soft); }
+.register-footer>span:last-child { flex:none; font:700 9px/1 Arial,sans-serif; font-style:normal; letter-spacing:.1em; }
+.register-announcement { position:absolute; width:1px; height:1px; margin:-1px; padding:0; overflow:hidden; clip:rect(0 0 0 0); white-space:nowrap; border:0; }
+
+/* ─── Narrower screens ──────────────────────────────────────────────────────────────── */
+@media (max-width:1180px) {
+  .register-columns { grid-template-columns:minmax(0,1fr); }
+  .register-side { padding-left:0; border-left:0; display:grid; grid-template-columns:repeat(auto-fit,minmax(210px,1fr)); }
+  .register-mast { grid-template-columns:120px minmax(0,1fr) 120px auto; gap:14px; }
+}
+@media (max-width:900px),(max-height:620px) {
+  .modal.register-panel { width:100vw; height:100dvh; max-height:100dvh; border-radius:0; }
+  .register-mast { grid-template-columns:minmax(0,1fr) auto; padding:9px 14px 8px; }
+  .register-ear:not(.register-wallet) { display:none; }
+  .register-wallet { grid-column:1; grid-row:2; flex-direction:row; justify-content:flex-start; min-height:0; padding:5px 8px; gap:10px; border-width:1px 0 0; }
+  .register-flag { grid-column:1; }
+  .register-close { grid-column:2; grid-row:1/3; }
+  .register-tabs { padding:0 10px; overflow-x:auto; }
+  .register-tabs [role="tab"] { min-height:40px; padding:6px 11px; font-size:15px; white-space:nowrap; }
+  .register-next { display:none; }
+  .register-body { grid-template-columns:minmax(0,1fr); grid-template-rows:minmax(0,1.1fr) minmax(0,1fr); }
+  .register-desk { border-left:0; border-top:2px solid var(--rg-rule); }
+  .register-footer>span:first-child { display:none; }
+}
+@media (max-width:520px) {
+  .register-ads,.register-cars { grid-template-columns:minmax(0,1fr); }
+  .register-facts,.register-ledger dl { grid-template-columns:minmax(0,1fr); }
+  .register-offer { grid-template-columns:auto minmax(80px,1fr) auto; }
+  .register-offer button:nth-child(1),.register-offer button:nth-child(5) { display:none; }
+}
+@media (prefers-reduced-motion:reduce) { .register-panel * { animation:none!important; transition:none!important; } }

@@ -64,7 +64,7 @@ export function readWorkshop(value: unknown,
       || Number(id.slice(9)) > serial || seen.has(id)) return fail('A personal registration is missing or duplicated.');
     seen.add(id);
     if (record.status !== 'stored' && record.status !== 'out') return fail('Unknown personal car location.');
-    if (record.acquired !== 'registered' && record.acquired !== 'purchased') return fail('Unknown personal car acquisition.');
+    if (record.acquired !== 'registered' && record.acquired !== 'purchased' && record.acquired !== 'classified') return fail('Unknown personal car acquisition.');
     const vehicle = readVehicle(record.vehicle, `Personal car ${index + 1}`, 0);
     if (vehicle.id !== id || !vehicle.workshop || vehicle.flight || vehicle.marine) fail('A personal car does not match its registration.');
     const model = vehicleDefinition(vehicle.modelId!)!;

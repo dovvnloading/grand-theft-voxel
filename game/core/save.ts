@@ -53,6 +53,7 @@ import { readRampage } from './rampage-save';
 import { RAMPAGE_LIMIT } from '../rampage-content';
 import { readIndustrial } from './industrial-save';
 import { readVehicleBuild, readWorkshop, validateWorkshopOwnership } from './workshop-save';
+import { readClassifieds, validateClassifiedsOwnership } from './classifieds-save';
 import { readLottery } from './lottery-save';
 import { readPager, snapshotPager } from './pager-save';
 import { LOTTERY_PRIZE_CARS, isLotteryPrizeVehicle } from '../lottery';
@@ -1164,6 +1165,10 @@ export function decodeSave(raw: string, world: WorldDefinition) {
   // but a personal identity still requires its current ownership ledger.
   if (highWater?.presentCar?.workshop && !workshop.cars.some(car => car.id === highWater.presentCar!.id && car.status === 'out'))
     fail('The present-day transport has no active personal ownership record.');
+  const classifieds = readClassifieds(cp.classifieds, { time, missionComplete: missionState.completed, countyOpen: open },
+    (value, label, minimumHealth) => readVehicle(value, world, label, minimumHealth), fail);
+  validateClassifiedsOwnership(classifieds, workshop, identities,
+    [safehouse.garage, crownAccess?.stored].filter((car): car is VehicleSnapshot => !!car), fail);
   const racing = readStreetRacing(cp.racing, paid, fail), holdups = readHoldups(cp.holdups, time, world);
   const armored = readArmored(cp.armored, time, fail), heist = readHeist(cp.heist, time, armored, fail);
   const rampage = readRampage(cp.rampage, paid, fail);
@@ -1223,6 +1228,7 @@ export function decodeSave(raw: string, world: WorldDefinition) {
   }
   const checkpoint: Checkpoint = {
     workshop,
+    classifieds,
     industrial,
     rampage,
     lottery,

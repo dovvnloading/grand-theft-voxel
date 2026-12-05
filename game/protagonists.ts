@@ -29,6 +29,7 @@ export function checkpointTravelReason(s: GameState): string | null {
   if (s.trafficLaw?.stop) return 'Resolve the traffic stop before saving travel or switching characters.';
   if (s.rampage?.active) return 'Finish or abandon the Rampage before switching characters.';
   if (s.rail?.ride) return 'Leave the train at a station before switching characters.';
+  if (s.classifiedVisit?.drive) return 'Take the car back to the seller before switching characters.';
   if (s.player.swimming) return 'Board a vessel or climb a dock ladder before saving travel or switching characters.';
   if (s.industrial?.active) return 'Finish or leave the industrial assignment before switching characters.';
   if (s.lottery?.vacation.trip) return 'Return from Saltwind Cay before switching characters.';

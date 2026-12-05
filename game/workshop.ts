@@ -21,7 +21,9 @@ export interface WorkshopPart {
   effects: Partial<Record<'acceleration' | 'topSpeed' | 'grip' | 'turnRate' | 'brakeForce' | 'mass' | 'damageResistance', number>>;
 }
 export interface PersonalCar {
-  id: string; status: 'stored' | 'out'; acquired: 'registered' | 'purchased'; vehicle: VehicleSnapshot;
+  id: string; status: 'stored' | 'out';
+  /** Registered street cars carry a Bell Auto slip; purchased and classified cars carry a log book and can be sold on. */
+  acquired: 'registered' | 'purchased' | 'classified'; vehicle: VehicleSnapshot;
 }
 export interface WorkshopState {
   version: 1; slots: number; serial: number; revision: number; cars: PersonalCar[];

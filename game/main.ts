@@ -55,7 +55,9 @@ import { performTrafficStopAction } from './core/simulation';
 import { TRANSIT_STATIONS, TRANSIT_RAIL_HEIGHT } from './rail-transit';
 import './clothing.css';
 import './workshop.css';
-import { workshopCommand } from './core/simulation';
+import './classifieds.css';
+import { classifiedsAction, workshopCommand } from './core/simulation';
+import { classifiedPresence } from './core/classifieds';
 import { workshopAccess, workshopTravelReady } from './core/workshop';
 import './venues.css';
 import './restaurants.css';
@@ -253,6 +255,7 @@ let storedLottery = '';
 let storedInventoryRevision = 0, storedStreetRevision = 0, storedSupplyTime = 0, inventorySaveAt = 0, storedRareRevision = 0, storedAnimalRevision = 0;
 let storedBusinessRevision = 0, storedBusinessTime = 0, storedWardrobeRevision = 0;
 let storedWorkshopRevision = 0, storedPagerRevision = 0;
+let storedClassifiedsRevision = 0;
 let availableWeapons: WeaponId[] = [];
 let searchExchangeHeard = false;
 let homeQuietTime = 0;
@@ -370,9 +373,9 @@ function startAudio(): void {
 function questSuccessSound(delay = 0): void {
   if (!audio.theme?.success(delay)) audio.play(settings.music > 0 ? 'interact' : 'complete', delay);
 }
-const BACK_ACTIONS = new Set(['close', 'resume', 'arsenal-close', 'clear-supply', 'store-close', 'clothing-close', 'workshop-close', 'restaurant-close', 'pool-close', 'pool-leave', 'lottery-close', 'store-clear-route', 'workshop-clear-route', 'helipad-clear-route', 'quit']);
+const BACK_ACTIONS = new Set(['close', 'resume', 'arsenal-close', 'clear-supply', 'store-close', 'clothing-close', 'workshop-close', 'classifieds-close', 'classifieds-clear-route', 'restaurant-close', 'pool-close', 'pool-leave', 'lottery-close', 'store-clear-route', 'workshop-clear-route', 'helipad-clear-route', 'quit']);
 // In-game buttons with their own sound, or none.
-const QUIET_ACTIONS = new Set(['radio', 'skip-line', 'weapon-slot', 'reload', 'cabinet-store', 'cabinet-take', 'store-buy', 'store-ammo', 'store-fill', 'store-equip', 'store-armor', 'store-health', 'clothing-buy', 'clothing-equip', 'workshop-commit', 'restaurant-buy', 'lottery-buy', 'lottery-reveal', 'lottery-claim', 'pool-nudge', 'pool-strike', 'pool-pocket', 'pool-guide', 'pool-place', 'pool-pick', 'pool-stake']);
+const QUIET_ACTIONS = new Set(['radio', 'skip-line', 'weapon-slot', 'reload', 'cabinet-store', 'cabinet-take', 'store-buy', 'store-ammo', 'store-fill', 'store-equip', 'store-armor', 'store-health', 'clothing-buy', 'clothing-equip', 'workshop-commit', 'classifieds-track', 'classifieds-drive', 'classifieds-buy', 'classifieds-offer', 'classifieds-report', 'classifieds-advertise', 'classifieds-accept', 'restaurant-buy', 'lottery-buy', 'lottery-reveal', 'lottery-claim', 'pool-nudge', 'pool-strike', 'pool-pocket', 'pool-guide', 'pool-place', 'pool-pick', 'pool-stake']);
 // These paused-menu transactions can start work, move the player, or replace a
 // checkpoint. They must not bypass a live roadside encounter.
 const TRAFFIC_STOP_BLOCKED_ACTIONS = new Set([
@@ -380,6 +383,8 @@ const TRAFFIC_STOP_BLOCKED_ACTIONS = new Set([
   'lottery-buy', 'lottery-reveal', 'lottery-claim', 'clothing-buy', 'clothing-equip',
   'store-buy', 'store-ammo', 'store-fill', 'store-equip', 'store-armor', 'store-health',
   'business-buy', 'business-start', 'business-repeat', 'business-collect', 'business-retry', 'business-abandon',
+  'classifieds-track', 'classifieds-untrack', 'classifieds-papers', 'classifieds-drive', 'classifieds-buy', 'classifieds-offer', 'classifieds-report',
+  'classifieds-confront', 'classifieds-advertise', 'classifieds-withdraw', 'classifieds-accept', 'classifieds-trade',
   'storm-help', 'storm-start', 'boardwalk', 'ending-confirm', 'ending-replay', 'ending-sandbox', 'ending-leave-sandbox',
 ]);
 
@@ -396,6 +401,7 @@ function resumeInventory(loaded = false): void {
   storedRareRevision = state.rare.revision;
   storedBusinessRevision = state.businesses.revision;
   storedWorkshopRevision = state.workshop.revision;
+  storedClassifiedsRevision = state.classifieds.revision;
   storedBusinessTime = state.time;
   storedSupplyTime = state.time;
   availableWeapons = WEAPON_IDS.filter(id => weaponReleased(state, id));
@@ -410,7 +416,7 @@ function inventoryNeedsSave(): boolean {
   if (checkpointSavePending) return true;
   if (state.yard) return false;
   return state.pager.revision !== storedPagerRevision || JSON.stringify(state.lottery) !== storedLottery || JSON.stringify(state.nutrition) !== storedNutrition || state.animals.revision !== storedAnimalRevision ||
-    state.workshop.revision !== storedWorkshopRevision || workshopTravelNeedsSave() ||
+    state.workshop.revision !== storedWorkshopRevision || state.classifieds.revision !== storedClassifiedsRevision || workshopTravelNeedsSave() ||
     holdupReceipt() !== storedHoldupReceipt || (!!activeVehicle(state)?.flight || isWatercraft(activeVehicle(state))) && !checkpointTravelReason(state) ||
     state.industrial.active !== null || state.racing.active !== null || state.racing.meet !== null || state.businesses.active !== null || state.businesses.revision !== storedBusinessRevision || state.time > storedBusinessTime && businessIncomeRunning() ||
     state.rare.active !== null || state.rare.revision !== storedRareRevision || state.wardrobe.revision !== storedWardrobeRevision || state.arsenal.inventoryRevision !== storedInventoryRevision || state.street.revision !== storedStreetRevision ||
@@ -442,6 +448,7 @@ function saveCheckpoint(): boolean {
     storedBusinessRevision = state.businesses.revision;
     storedWardrobeRevision = state.wardrobe.revision;
     storedWorkshopRevision = state.workshop.revision;
+    storedClassifiedsRevision = state.classifieds.revision;
     storedBusinessTime = state.time;
     storedSupplyTime = state.time;
     ui.setSaveStatus('CHECKPOINT SAVED'); ui.setHasSave();
@@ -635,6 +642,7 @@ function openClothingStore(id: string): void {
 function clearActivityRoutes(): void {
   ui.atlas.clearRoute();
   ui.workshopWaypoint = false;
+  ui.classifiedsWaypoint = false;
   if (state.rail) state.rail.waypoint = null;
   if (!state.industrial.tracked || !trackIndustrial(state, null)) return;
   if (state.checkpoint.industrial) state.checkpoint.industrial.tracked = null;
@@ -697,6 +705,33 @@ function poolAction(action: string, value?: string): void {
   else if (action === 'pool-place') poolPlay.act('place');
   else if (action === 'pool-concede') poolPlay.act('concede');
 }
+/** The Evening Register: the paper itself, or the kerbside sheet for the car in front of you. */
+function openClassifieds(focus: { listing?: string; tab?: 'market' | 'garage' | 'book' } = {}): void {
+  if (!started || state.yard) return;
+  if (!state.mission.completed) { ui.notify('The motor classifieds open once the opening job is done.', 'EVENING REGISTER', 5); return; }
+  screen('classifieds'); ui.classifieds.open(state, focus);
+  startAudio(); audio.play('forms');
+}
+function classifiedsSelection(action: string, value?: string): void {
+  const command = ui.classifieds.handle(action, value, state); if (!command) return;
+  const result = classifiedsAction(state, WORLD, command);
+  const persisted = result.ok && command.kind !== 'drive' && saveCheckpoint();
+  ui.classifieds.receipt(result, command, state, persisted);
+  startAudio();
+  if (!result.ok) { audio.play('fail'); return; }
+  if (command.kind === 'track') {
+    clearActivityRoutes(); ui.routeToHelipad();
+    ui.storeWaypoint = undefined; ui.locker.waypoint = undefined;
+    state.venueWaypoint = null; state.trackHome = false; state.city.trackedContractId = null;
+    if (state.businesses.trackedId) { state.businesses.trackedId = null; state.businesses.revision++; }
+    ui.classifiedsWaypoint = true;
+    audio.play('pager');
+  } else if (command.kind === 'untrack') ui.classifiedsWaypoint = false;
+  else if (command.kind === 'drive') { screen('game'); audio.play('ignition'); }
+  else if ((result.cost ?? 0) > 0) audio.store('purchase');
+  else if ((result.cost ?? 0) < 0) audio.play('cash');
+  else if (command.kind === 'offer' || command.kind === 'advertise' || command.kind === 'accept') audio.play('forms');
+}
 function handleAction(action: string, value?: string): void {
   if (action.startsWith('pool-')) { poolAction(action, value); return; }
   if (action === 'pager' || action.startsWith('pager-')) { pagerAction(action, value); return; }
@@ -711,6 +746,12 @@ function handleAction(action: string, value?: string): void {
     screen('game');
     ui.notify('Resolve the traffic stop before starting work, travelling, or using a service.', 'TRAFFIC STOP', 6);
     return;
+  }
+  if (action === 'classifieds') { openClassifieds(); return; }
+  if (action === 'classifieds-clear-route') { ui.classifiedsWaypoint = false; return; }
+  if (ui.screen === 'classifieds' && action.startsWith('classifieds-')) {
+    if (action === 'classifieds-close') { screen(ui.back()); return; }
+    classifiedsSelection(action, value); return;
   }
   if (action === 'workshop') {
     if (!started || state.yard) return;
@@ -1328,7 +1369,31 @@ function playCall(result: PagerCallResult): void {
   ui.pager.phoneTarget = null;
   saveCheckpoint();
 }
+/** Pager toasts, kerbside findings and the seller's words, from the motor classifieds. */
+function classifiedsEvent(event: GameEvent): void {
+  const text = event.text ?? '';
+  switch (event.key) {
+    case 'classifieds_edition': audio.play('pager'); ui.notify(text, 'EVENING REGISTER · MOTOR CLASSIFIEDS', 6); return;
+    case 'classifieds_offer': audio.play('pager'); ui.notify(text, 'EVENING REGISTER · A BUYER RINGS', 9); return;
+    case 'classifieds_notice': if (text) { audio.play('pager'); ui.notify(text, 'EVENING REGISTER', 7); } return;
+    case 'classifieds_stolen': audio.play('alert'); ui.notify(text, 'EVENING REGISTER', 7); return;
+    case 'classifieds_inspect': if (event.ref) audio.play('interact'); else if (text) ui.notify(text, 'INSPECTION', 3); return;
+    case 'classifieds_note':
+      audio.play((event.value ?? 0) >= 3 ? 'alert' : 'forms');
+      ui.notify(text, `INSPECTION · ${(event.speaker ?? '').toUpperCase()}`, 10); return;
+    case 'classifieds_visit': if (ui.screen === 'game' && event.ref) openClassifieds({ listing: event.ref }); return;
+    case 'classifieds_line': if (text) ui.queueDialogue([{ speaker: (event.speaker ?? 'SELLER').toUpperCase(), text }]); return;
+    case 'classifieds_drive': audio.play('ignition'); ui.notify(text, 'TEST DRIVE', 8); return;
+    case 'classifieds_drive_end':
+      saveCheckpoint();
+      if (event.value === 1 && event.ref && ui.screen === 'game' && classifiedPresence(state, event.ref).atCar) openClassifieds({ listing: event.ref });
+      else if (text) ui.notify(text, 'TEST DRIVE', 8);
+      return;
+    case 'classifieds_keys': ui.notify(text, 'PRIVATE SALE', 4); return;
+  }
+}
 function handleEvent(event: GameEvent): void {
+  if (event.key.startsWith('classifieds_')) { classifiedsEvent(event); return; }
   if (event.key.startsWith('pager_')) { pagerEvent(event); return; }
   if (event.type === 'pursuit' && event.key.startsWith('police_hunt_')) {
     // Search transmissions describe decisions the responding units actually made.
@@ -2359,6 +2424,7 @@ function frame(now: number): void {
       (state.street.revision !== storedStreetRevision && now - inventorySaveAt >= 30000) ||
       (state.businesses.revision !== storedBusinessRevision && now - inventorySaveAt >= 5000) ||
       (state.workshop.revision !== storedWorkshopRevision && now - inventorySaveAt >= 5000) ||
+      (state.classifieds.revision !== storedClassifiedsRevision && now - inventorySaveAt >= 5000) ||
       (now - inventorySaveAt >= 30000 && workshopTravelNeedsSave()) ||
       (state.businesses.active !== null && state.time - storedBusinessTime >= 5 && now - inventorySaveAt >= 5000) ||
       (businessIncomeRunning() && state.time - storedBusinessTime >= 30 && now - inventorySaveAt >= 30000) ||
