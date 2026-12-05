@@ -229,6 +229,7 @@ const poolLinks: PoolLinks = {
 let poolView: PoolPresentation | null = null;
 let started = false, disposed = false;
 let accumulator = 0, lastTime = performance.now(), elapsedRender = 0;
+let wasPaused = true, holdResumePose = false;
 let lastEventId = state.eventSerial, pendingInteract = false;
 let pendingYardCall = false, pendingCrewHorn = false;
 let yardHornUntil = 0;
@@ -2864,13 +2865,15 @@ function frame(now: number): void {
       // behind elevated birds and above tiny rodents in the overhead camera.
       for (const animal of state.animals.actors) {
         if (animal.health <= 0 || Math.abs(animal.x - state.player.x) > 110 || Math.abs(animal.z - state.player.z) > 110) continue;
-        const body = ANIMAL_SPECIES[animal.speciesId], y = animal.y + body.height * .55;
-        const point = renderer.project(animal.x, animal.z, y);
+        // Pick the body where it was drawn this frame; culled, over-budget and building-hidden animals are not targets (#109).
+        const body = ANIMAL_SPECIES[animal.speciesId], drawn = renderer.animalPickPoint(animal.id, body.height * .55);
+        if (!drawn) continue;
+        const point = renderer.project(drawn.x, drawn.z, drawn.y);
         if (!point.visible) continue;
-        const edge = renderer.project(animal.x + body.width * .6, animal.z + body.length * .4, y);
+        const edge = renderer.project(drawn.x + body.width * .6, drawn.z + body.length * .4, drawn.y);
         const radius = Math.max(4, Math.min(16, Math.hypot(edge.x - point.x, edge.y - point.y)));
         const distance = Math.hypot(point.x + viewport.left - pointer.x, point.y + viewport.top - pointer.y);
-        if (distance <= radius && distance < closest) { target = animal; closest = distance; }
+        if (distance <= radius && distance < closest && !renderer.buildingCovers(state, drawn)) { target = animal; closest = distance; }
       }
     }
     // Seekers can acquire the visible aircraft, instead of the pavement behind it.
@@ -2891,6 +2894,10 @@ function frame(now: number): void {
   }
   sampled.deliberateAim = input.aimHeld || input.controllerActive && Math.hypot(sampled.aimX ?? 0, sampled.aimZ ?? 0) > .12;
   const paused = ui.screen !== 'game' || arsenal.opened;
+  // The paused frame shows current poses. Until the first step after resuming, keep showing them
+  // instead of replaying the stale previous-to-current segment backwards (#117).
+  if (wasPaused && !paused) holdResumePose = true;
+  wasPaused = paused;
   const gameplayFrameMs = !paused && started && !document.hidden && gameplayFrameAt !== null ? now - gameplayFrameAt : null;
   gameplayFrameAt = !paused && started && !document.hidden ? now : null;
   const current = started ? state : menuState;
@@ -2921,6 +2928,7 @@ function frame(now: number): void {
       pendingReload = false; pendingWeaponCycle = false; pendingWeaponSlot = undefined;
     }
     if (steps === 6) { droppedSimulationMs += Math.max(0, accumulator * 1000); accumulator = 0; }
+    if (steps > 0) holdResumePose = false;
     carriedMove = steps === 0 && (sampled.moveX || sampled.moveZ || sampled.throttle || sampled.steer)
       ? { throttle: sampled.throttle, steer: sampled.steer, moveX: sampled.moveX, moveZ: sampled.moveZ } : steps === 0 ? carriedMove : null;
   }
@@ -3135,7 +3143,7 @@ function frame(now: number): void {
     ? `${ui.viewport.clientWidth}/${ui.viewport.clientHeight}/${renderer.canvas.width}/${renderer.canvas.height}/${window.devicePixelRatio || 1}`
     : '';
   if (!freezeClothingBackdrop || clothingBackdropKey !== backdropKey) {
-    renderer.render(current, sampled, dt, paused && started ? 1 : accumulator / FIXED_STEP, !started, paused && started, climate);
+    renderer.render(current, sampled, dt, paused && started || holdResumePose ? 1 : accumulator / FIXED_STEP, !started, paused && started, climate);
     clothingBackdropKey = freezeClothingBackdrop ? backdropKey : '';
   }
   ui.update(state, arsenal.opened ? 0 : dt, (x, z, y) => renderer.project(x, z, y), input.controllerActive, climate, broadcast,
