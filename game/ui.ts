@@ -1,3 +1,4 @@
+import { PagerPanel } from './ui-pager';
 import { pocketAlignment } from './core/fork-pockets';
 import { drivingFridayLift, FRIDAY } from './friday-list';
 import { isDecember, isFarShore } from './regions/finale';
@@ -107,8 +108,8 @@ import { roadConditionsAt, roadExposureAt } from './core/weather-driving';
 
 export interface Settings { master: number; music: number; radioStation: RadioStationId; radioEnabled: boolean; reducedMotion: boolean; reducedFlashes: boolean; bloodIntensity: 'full' | 'reduced' | 'off'; quality: 'high' | 'low'; season: SeasonSetting; weather: WeatherSetting; subtitleScale: number; sensitivity: number; bindings: Bindings }
 export const DEFAULT_SETTINGS: Settings = { master: .6, music: .48, radioStation: 'blue-hour', radioEnabled: true, reducedMotion: false, reducedFlashes: false, bloodIntensity: 'full', quality: 'high', season: 'auto', weather: 'auto', subtitleScale: 1, sensitivity: 1, bindings: { ...DEFAULT_BINDINGS } };
-export type Screen = 'title' | 'game' | 'pause' | 'map' | 'guide' | 'settings' | 'performance' | 'campaign' | 'radio' | 'armory' | 'cabinet' | 'businesses' | 'weapon-store' | 'clothing' | 'venues' | 'restaurant' | 'lottery' | 'workshop';
-const childScreens = ['settings', 'guide', 'performance', 'campaign', 'radio', 'armory', 'businesses', 'weapon-store', 'clothing', 'venues', 'restaurant', 'lottery', 'workshop'];
+export type Screen = 'title' | 'game' | 'pause' | 'pager' | 'map' | 'guide' | 'settings' | 'performance' | 'campaign' | 'radio' | 'armory' | 'cabinet' | 'businesses' | 'weapon-store' | 'clothing' | 'venues' | 'restaurant' | 'lottery' | 'workshop';
+const childScreens = ['pager', 'settings', 'guide', 'performance', 'campaign', 'radio', 'armory', 'businesses', 'weapon-store', 'clothing', 'venues', 'restaurant', 'lottery', 'workshop'];
 const money = (n: number) => '$' + Math.floor(n).toLocaleString('en-US');
 
 export class GameUI {
@@ -138,6 +139,8 @@ export class GameUI {
   onAction: (action: string, value?: string) => void = () => {};
   onSettings: (settings: Settings) => void = () => {};
   private refs: Record<string, HTMLElement> = {};
+  /** Mara’s and Kian’s pagers: device, dial screen and HUD glance. */
+  readonly pager = new PagerPanel();
   private dialogue: Caption[] = [];
   private currentLine: Caption | null = null;
   private dialogueTime = 0;
@@ -197,7 +200,7 @@ export class GameUI {
       notify: message => this.notify(message, 'STREET ATLAS', 5),
     });
     this.refs['cabinet-filter'].addEventListener('change', () => { if (this.lastState) this.showCabinet(this.lastState); }, { signal: this.abort.signal });
-    const actions = { accelerate: 'ACCELERATE / FORWARD', reverse: 'BRAKE / BACK', left: 'STEER / MOVE LEFT', right: 'STEER / MOVE RIGHT', handbrake: 'HANDBRAKE / DODGE / CLIMB', interact: 'ENTER / INTERACT', sprint: 'SPRINT / FLIGHT HOVER', attack: 'FIRE / STRIKE (ALSO LEFT CLICK)', sneak: 'COVER / SNEAK / FLIGHT DESCEND', command: 'FOLLOW / WAIT / HOLD UP COUNTER', reload: 'RELOAD', weaponCycle: 'NEXT WEAPON', locker: 'STREET WEAPON LOCKER', horn: 'HORN' };
+    const actions = { pager: 'PAGER', accelerate: 'ACCELERATE / FORWARD', reverse: 'BRAKE / BACK', left: 'STEER / MOVE LEFT', right: 'STEER / MOVE RIGHT', handbrake: 'HANDBRAKE / DODGE / CLIMB', interact: 'ENTER / INTERACT', sprint: 'SPRINT / FLIGHT HOVER', attack: 'FIRE / STRIKE (ALSO LEFT CLICK)', sneak: 'COVER / SNEAK / FLIGHT DESCEND', command: 'FOLLOW / WAIT / HOLD UP COUNTER', reload: 'RELOAD', weaponCycle: 'NEXT WEAPON', locker: 'STREET WEAPON LOCKER', horn: 'HORN' };
     this.refs['binding-list'].innerHTML = Object.entries(actions).map(([action, name]) => `<div><span id="bind-label-${action}">${name}</span><button data-action="bind" data-value="${action}" id="bind-${action}" aria-labelledby="bind-label-${action} bind-${action}">${keyLabel(settings.bindings[action as keyof Bindings])}</button></div>`).join('');
     root.querySelectorAll<HTMLElement>('[id^="bind-"]').forEach(el => this.refs[el.id] = el);
     root.addEventListener('click', e => {
@@ -316,7 +319,7 @@ export class GameUI {
     this.refs.hud.inert = modal;
     this.refs['title-screen'].inert = modal;
     this.refs['modal-backdrop'].hidden = !modal;
-    for (const name of ['pause', 'guide', 'settings', 'map', 'performance', 'campaign', 'radio', 'armory', 'cabinet', 'businesses', 'weapon-store', 'clothing', 'venues', 'restaurant', 'lottery', 'workshop']) this.refs[name + '-screen'].hidden = screen !== name;
+    for (const name of ['pager', 'pause', 'guide', 'settings', 'map', 'performance', 'campaign', 'radio', 'armory', 'cabinet', 'businesses', 'weapon-store', 'clothing', 'venues', 'restaurant', 'lottery', 'workshop']) this.refs[name + '-screen'].hidden = screen !== name;
     const journal = screen === 'campaign';
     this.refs['pause-screen'].hidden = screen !== 'pause' && !journal;
     this.refs['pause-screen'].classList.toggle('show-journal', journal);
@@ -432,6 +435,7 @@ export class GameUI {
     });
     this.promptMode = '';
     this.refs['interaction-key'].textContent = keyLabel(settings.bindings.interact);
+    this.pager.key = keyLabel(settings.bindings.pager);
   }
   waitingForBinding(action: string): void { this.refs['bind-' + action].textContent = 'PRESS KEY…'; }
   setRadio(status: RadioStatus, enabled: boolean, inVehicle: boolean,regionalStage=0): void {
@@ -635,6 +639,7 @@ export class GameUI {
   }
 
   update(state: GameState, dt: number, project: (x: number, z: number, y?: number) => { x: number; y: number; visible: boolean }, gamepad: boolean, climate: ClimateFrame, broadcast?: ReturnType<typeof nightBroadcast>, mousePointer?: PointerPosition | null): void {
+    this.pager.hud(state);
     const fridayLift=drivingFridayLift(state),forkControls=!!state.yard||fridayLift;
     if (this.lastState !== state || this.refs['yard-controls'].hidden === forkControls) {
       this.refs['yard-controls'].hidden = !forkControls;
@@ -716,7 +721,8 @@ export class GameUI {
       Math.hypot(position.x - this.helipadWaypoint.x, position.z - this.helipadWaypoint.z) < this.helipadWaypoint.radius + 1) this.helipadWaypoint = undefined;
     const helipadWaypoint = (state.rampage.active || state.industrial.active || state.racing.active) ? undefined : this.helipadWaypoint;
     const atlasPlan = this.atlas.navigationPlan(state), atlasWaypoint = atlasPlan ? this.atlas.routeSelection : null;
-    const target = atlasPlan?.target ?? workshopWaypoint ?? storeWaypoint?.position ?? waypoint ?? (helipadWaypoint ? vehicle && !flight ? helipadWaypoint.approach : helipadWaypoint : objective.target);
+    const pagerTarget = this.pager.target(state);
+    const target = atlasPlan?.target ?? workshopWaypoint ?? storeWaypoint?.position ?? waypoint ?? pagerTarget ?? (helipadWaypoint ? vehicle && !flight ? helipadWaypoint.approach : helipadWaypoint : objective.target);
     // A swimmer needs the nearest ladder; a vessel needs a landing near its land destination.
     // Keep the chart, distance, destination label and world marker on that same water endpoint.
     const waterLanding = atlasPlan ? undefined : swimming ? nearestMarina(position)
@@ -761,7 +767,7 @@ export class GameUI {
     this.refs['objective-destination'].textContent = atlasWaypoint ? atlasWaypoint.name.toUpperCase() : waterLanding ? `${swimming ? 'LADDER' : 'LANDING'} · ${waterLanding.name.toUpperCase()}`
       : workshopWaypoint ? 'BELL AUTO · PERSONAL GARAGE'
       : storeWaypoint ? (clothingStore(storeWaypoint.id) ? 'CLOTHING · ' : 'BRASS & IRON · ') + storeWaypoint.name.toUpperCase()
-      : waypoint ? 'SUPPLY · ' + waypoint.place.toUpperCase() : helipadWaypoint ? helipadWaypoint.shortName : objective.label;
+      : waypoint ? 'SUPPLY · ' + waypoint.place.toUpperCase() : pagerTarget ? 'PAGER · ' + pagerTarget.label.toUpperCase() : helipadWaypoint ? helipadWaypoint.shortName : objective.label;
     const stageIndex = PROLOGUE_STAGES.indexOf(state.mission.stage);
     const sirenActive = state.campaign.m03Complete && state.campaign.testGate < TEST_DONE;
     // Marr's seizure and chase outrank a dispatch run already in hand; his page alone does not.

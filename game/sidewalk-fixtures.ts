@@ -52,6 +52,9 @@ export function sidewalkFixtures(roads: WorldDefinition['roads']) {
       prop('hydrant',x-9.1,z-8,.2,.4,1.1);
       if (Math.abs(Math.round(x/80) + Math.round((z+680)/80))%3===0) prop('phone',x-9.1,z+10,.4,.75,2.8);
     }
+    // Breakwater payphones outside the original campaign blocks, so the pager network
+    // reaches the ferry, union hall and shipyard ends of the harbor as well as the center.
+    if (x <= -152 || x >= 312) prop('phone', x-9.1, Math.round(x/80)%2 ? -40 : -120, .4, .75, 2.8);
   }
   return {lamps,props,bases};
 }

@@ -15,6 +15,11 @@ import './armory.css';
 import './interface.css';
 import './menu-print.css';
 import './yard.css';
+import './pager.css';
+import { activeProtagonist } from './protagonists';
+import { pagerCall } from './core/simulation';
+import { erasePagerMessage, markPagerRead, pagerMeetingLines, pagerUnread, trackPagerMessage } from './core/pager';
+import type { PagerCallResult } from './pager-types';
 import './crime.css';
 import { stageForChapter,regionAt } from './regions/world';
 import { chapterNumber, REGIONAL_TITLES, type RegionalMission } from './regions/chapter';
@@ -233,7 +238,7 @@ let storedNutrition = '';
 let storedLottery = '';
 let storedInventoryRevision = 0, storedStreetRevision = 0, storedSupplyTime = 0, inventorySaveAt = 0, storedRareRevision = 0, storedAnimalRevision = 0;
 let storedBusinessRevision = 0, storedBusinessTime = 0, storedWardrobeRevision = 0;
-let storedWorkshopRevision = 0;
+let storedWorkshopRevision = 0, storedPagerRevision = 0;
 let availableWeapons: WeaponId[] = [];
 let searchExchangeHeard = false;
 let homeQuietTime = 0;
@@ -371,6 +376,7 @@ function resumeInventory(loaded = false): void {
   if (loaded) storedNutrition = JSON.stringify(state.nutrition);
   if (loaded) storedLottery = JSON.stringify(state.lottery);
   storedInventoryRevision = state.arsenal.inventoryRevision;
+  storedPagerRevision = state.pager.revision;
   storedStreetRevision = state.street.revision;
   if (loaded) storedAnimalRevision = state.animals.revision;
   storedRareRevision = state.rare.revision;
@@ -389,7 +395,7 @@ function businessIncomeRunning(): boolean {
 function inventoryNeedsSave(): boolean {
   if (checkpointSavePending) return true;
   if (state.yard) return false;
-  return JSON.stringify(state.lottery) !== storedLottery || JSON.stringify(state.nutrition) !== storedNutrition || state.animals.revision !== storedAnimalRevision ||
+  return state.pager.revision !== storedPagerRevision || JSON.stringify(state.lottery) !== storedLottery || JSON.stringify(state.nutrition) !== storedNutrition || state.animals.revision !== storedAnimalRevision ||
     state.workshop.revision !== storedWorkshopRevision || workshopTravelNeedsSave() ||
     holdupReceipt() !== storedHoldupReceipt || (!!activeVehicle(state)?.flight || isWatercraft(activeVehicle(state))) && !checkpointTravelReason(state) ||
     state.industrial.active !== null || state.racing.active !== null || state.racing.meet !== null || state.businesses.active !== null || state.businesses.revision !== storedBusinessRevision || state.time > storedBusinessTime && businessIncomeRunning() ||
@@ -415,6 +421,7 @@ function saveCheckpoint(): boolean {
     storedLottery = JSON.stringify(state.lottery);
     ui.lottery.setPersistenceBlocked(false);
     storedInventoryRevision = state.arsenal.inventoryRevision;
+    storedPagerRevision = state.pager.revision;
     storedStreetRevision = state.street.revision;
     storedAnimalRevision = state.animals.revision;
     storedRareRevision = state.rare.revision;
@@ -657,6 +664,7 @@ ui.onAction = (action, value) => {
   if (!QUIET_ACTIONS.has(action)) menuSound(BACK_ACTIONS.has(action) ? 'ui-back' : 'ui-select');
 };
 function handleAction(action: string, value?: string): void {
+  if (action === 'pager' || action.startsWith('pager-')) { pagerAction(action, value); return; }
   if (action === 'atlas-follow') { if (started && ui.screen === 'map') screen('game'); return; }
   if (action === 'traffic_pay' || action === 'traffic_refuse' || action === 'traffic_surrender') {
     if (!started || ui.screen !== 'game' || arsenal.opened) return;
@@ -1110,8 +1118,12 @@ function changeProtagonist(): void {
   ui.routeToHelipad();
   input.clear(); ui.clearDialogue(); completionPending = null; syncHeldWeapon();
   renderer.snapToPlayer(state); saveCheckpoint(); screen('game');
+  // Pages for the other lead waited quietly; switching to them plays one summary.
+  const waiting = pagerUnread(state);
+  if (waiting) { audio.pagerAlert(); ui.pager.summary(waiting); }
 }
 input.onProtagonist = changeProtagonist;
+input.onPager = () => pagerAction('pager');
 input.onMap = () => { if (started && !state.yard && ['game', 'map'].includes(ui.screen)) { screen(ui.screen === 'map' ? 'game' : 'map'); return true; } return false; };
 input.onLocker = openLocker;
 input.onArsenal = () => setArsenal(!arsenal.opened);
@@ -1176,7 +1188,7 @@ function crownEvent(event: GameEvent): void {
   const at = event.x !== undefined && event.z !== undefined ? { x: event.x, z: event.z } : undefined;
   if (Object.hasOwn(HEIST_SCRIPT, key)) crownScene(key, key === 'ca_lockdown' || key === 'ca_breached' ? at : undefined);
   switch (key) {
-    case 'ca_sighted': audio.play('pager'); ui.notify(text, 'POLICE SCANNER', 7); break;
+    case 'ca_sighted': audio.play('notice'); ui.notify(text, 'POLICE SCANNER', 7); break;
     case 'ca_alarm': audio.play('alert', 0, at, { strength: .8 }); radioPriority = Math.max(radioPriority, 5); ui.notify(text, 'CROWN ARMORED', 6); break;
     case 'ca_lockdown': audio.play('metal-impact', 0, at); ui.notify(text, 'CROWN ARMORED', 7); break;
     case 'ca_dented': case 'ca_buckled': case 'ca_hinges':
@@ -1187,7 +1199,7 @@ function crownEvent(event: GameEvent): void {
     case 'ca_badge': audio.play('pickup'); ui.notify(text, 'ROUTE NINE', 7); break;
     case 'ca_bag': audio.play('pickup', 0, at); ui.notify(text, 'CASH BAG', 4); break;
     case 'ca_dye': audio.play('explosion', 0, at, { strength: .2 }); ui.notify(text, 'DYE PACK', 5); break;
-    case 'ca_ping': audio.play('pager'); ui.notify(text, 'TRANSPONDER', 5); break;
+    case 'ca_ping': audio.play('notice'); ui.notify(text, 'TRANSPONDER', 5); break;
     case 'ca_stripped': audio.play('interact'); ui.notify(text, 'TRANSPONDER', 4); break;
     case 'ca_blocked': ui.notify(text, 'AUGIE', 4); break;
     case 'ca_drop':
@@ -1195,10 +1207,10 @@ function crownEvent(event: GameEvent): void {
       if (event.ref === 'first') { crownScene('ca_drop_first'); ui.missionBanner('SCORE', 'Crown Armored', text); }
       else ui.notify(text, 'BRINE SHIP REPAIR · DRUM SIX', 8);
       break;
-    case 'ca_installment': audio.play('pager'); audio.play('cash', .4); ui.notify(text, 'PAGER · AUGIE', 8); saveCheckpoint(); break;
+    case 'ca_installment': audio.play('cash', .4); saveCheckpoint(); break;
     case 'ca_forfeit': audio.play('fail'); ui.notify(text, 'CROWN ARMORED', 6); saveCheckpoint(); break;
     case 'ca_escaped': case 'ca_cleared': ui.notify(text, 'CROWN ARMORED', 6); break;
-    case 'hx_paged': case 'hx_drop_paged': audio.play('pager'); ui.notify(text, 'PAGER · T', 10); saveCheckpoint(); break;
+    case 'hx_paged': case 'hx_drop_paged': saveCheckpoint(); break;
     case 'hx_call': audio.theme?.queue('opening', 1.2); ui.missionBanner('THE LATE DROP', 'Vesper Mutual', 'Case the bank if you like, then hand Kian the wheel.'); saveCheckpoint(); break;
     case 'hx_rally': audio.play('door'); saveCheckpoint(); break;
     case 'hx_car_lost': ui.notify(text, 'THE LATE DROP', 6); saveCheckpoint(); break;
@@ -1225,7 +1237,59 @@ function crownEvent(event: GameEvent): void {
   }
 }
 
+/** Pages, payphone calls and meetings arranged through the pager. */
+function pagerEvent(event: GameEvent): void {
+  if (event.key === 'pager_page') {
+    const message = state.pager.messages.find(item => item.id === Number(event.ref));
+    // A page for the other lead waits on their pager without a sound.
+    if (message && message.lead === activeProtagonist(state)) { audio.pagerAlert(); input.rumble(); ui.pager.glance(state, message.id); }
+  } else if (event.key === 'pager_phone') {
+    if (!started || ui.screen !== 'game') return;
+    ui.pager.open('phone', event.text ?? 'Payphone'); screen('pager'); ui.pager.render(state);
+  } else if (event.key === 'pager_blocked') {
+    if (event.text) ui.notify(event.text, 'PAYPHONE', 4);
+  } else if (event.key === 'pager_meet') {
+    const lines = pagerMeetingLines(state, Number(event.ref));
+    if (lines.length) ui.queueDialogue(lines, true);
+    saveCheckpoint();
+  } else if (event.key === 'pager_paid') {
+    audio.play('cash'); if (event.text) ui.notify(event.text, 'PAGER · ENVELOPE', 5); saveCheckpoint();
+  }
+}
+function pagerAction(action: string, value?: string): void {
+  if (!started || arsenal.opened || state.yard) return;
+  const id = Number(value);
+  if (action === 'pager') {
+    if (ui.screen === 'pager') { screen(ui.back()); return; }
+    if (!['game', 'pause', 'map'].includes(ui.screen)) return;
+    ui.pager.open('device');
+    const shown = ui.pager.select(state); if (shown !== null) markPagerRead(state, shown);
+    screen('pager'); ui.pager.render(state); return;
+  }
+  if (ui.screen !== 'pager') return;
+  if (action === 'pager-select') { ui.pager.selected = id; markPagerRead(state, id); }
+  else if (action === 'pager-erase') { erasePagerMessage(state, id); ui.pager.selected = null; }
+  else if (action === 'pager-track') trackPagerMessage(state, id > 0 ? id : null);
+  else if (action === 'pager-nearest') { if (ui.pager.routeToNearest(state)) { screen('game'); return; } }
+  else if (action === 'pager-call') {
+    const result = pagerCall(state, WORLD, id);
+    if (result.ok) { playCall(result); return; }
+    ui.pager.flash = result.reason ?? '';
+  }
+  ui.pager.render(state);
+}
+/** The call plays out on the street: keypad and ring first, then the conversation. */
+function playCall(result: PagerCallResult): void {
+  screen('game');
+  const message = result.message!, lines = result.lines;
+  const talk = lines.reduce((sum, line) => sum + Math.max(3, Math.min(6.5, 1.8 + line.text.length * .052)), 0);
+  const answerIn = audio.telephone(message.phone.replace(/\D/g, '').slice(-7), result.rings, result.answer, talk);
+  window.setTimeout(() => { if (started && lines.length) ui.queueDialogue(lines, true); }, Math.max(0, answerIn) * 1000);
+  ui.pager.phoneTarget = null;
+  saveCheckpoint();
+}
 function handleEvent(event: GameEvent): void {
+  if (event.key.startsWith('pager_')) { pagerEvent(event); return; }
   if (event.type === 'pursuit' && event.key.startsWith('police_hunt_')) {
     // Search transmissions describe decisions the responding units actually made.
     // Drop superseded routine chatter instead of queuing stale orders over a scene.
@@ -1241,7 +1305,7 @@ function handleEvent(event: GameEvent): void {
     if (event.text && event.x !== undefined && event.z !== undefined
       && Math.hypot(event.x - state.player.x, event.z - state.player.z) < 140) {
       ui.notify(event.text, 'CITY SERVICES', 5);
-      if (event.key === 'emergency_dispatched') audio.play('pager');
+      if (event.key === 'emergency_dispatched') audio.play('notice');
     }
     return;
   }
@@ -1250,7 +1314,7 @@ function handleEvent(event: GameEvent): void {
     if (['rampage_started', 'rampage_completed', 'rampage_failed', 'rampage_abandoned', 'rampage_offer', 'rampage_checkpoint'].includes(event.key)) saveCheckpoint();
     if (event.key === 'rampage_started') {
       ui.clearDialogue(); pendingAttack = false; input.clear();
-      audio.play('pager');
+      audio.play('notice');
       ui.notify(event.text ?? 'One life. Finish the contract to erase your wanted rank.', 'RAMPAGE / CONTRACT ACCEPTED', 5);
     } else if (event.key === 'rampage_completed') {
       questSuccessSound();
@@ -1259,7 +1323,7 @@ function handleEvent(event: GameEvent): void {
       audio.play('fail');
       ui.notify(event.text ?? 'No payout. Your heat remains.', 'RAMPAGE / CONTRACT VOID', 6);
     } else if (event.key === 'rampage_offer') {
-      audio.play('pager');
+      audio.play('notice');
       if (event.text) ui.notify(event.text, 'RAMPAGE / R ON THE ATLAS', 5);
     } else if (event.text) ui.notify(event.text, 'RAMPAGE', 3);
     return;
@@ -1360,7 +1424,7 @@ function handleEvent(event: GameEvent): void {
   if (event.key.startsWith('racing_')) {
     if (event.key === 'racing_checkpoint') { saveCheckpoint(); return; }
     const definition = event.ref ? streetRaceDefinition(event.ref) : undefined;
-    if (event.key === 'racing_discovered') { audio.prepareRacing(); audio.play('pager'); }
+    if (event.key === 'racing_discovered') { audio.prepareRacing(); audio.play('notice'); }
     audio.racingCue(event, (text, speaker) => ui.streetCaption(text, speaker),
       event.x === undefined || event.z === undefined ? undefined : { x: event.x, z: event.z });
     if (event.type !== 'dialogue' && !['racing_countdown', 'racing_gate', 'racing_go', 'racing_clean_pass', 'racing_contact', 'racing_clean_bonus'].includes(event.key) && event.text)
@@ -1424,7 +1488,7 @@ function handleEvent(event: GameEvent): void {
     updateCampaignTitle(state);renderer.snapToPlayer(state);ui.missionBanner('SIX WEEKS LATER','The City After','December 12, 1998','E01');return;
   }
   if(event.key==='ending_papers'){renderer.releaseFerryPapers(state.time);ui.notify('The loose pages slip beyond the rail. The clerk lifts the chain.','SOUTH FERRY',4);return;}
-  if(event.key==='ending_pager'){audio.play('pager');return;}
+  if(event.key==='ending_pager'){audio.pagerAlert();return;}
   if(event.key==='ending_finish'||event.key==='ending_credits'){
     const f=state.regional?.finale;if(!f)return;
     if(pendingCredits)return;
@@ -1503,9 +1567,9 @@ function handleEvent(event: GameEvent): void {
     }
     radioPriority = 1.4;
     if (event.key === 'business_started') {
-      audio.play('pager');
+      audio.play('notice');
       ui.missionBanner(run?.repeat ? 'REGULAR DISPATCH' : 'BUSINESS CHAPTER', mission?.title ?? business?.name ?? 'Company work', business?.name ?? '');
-    } else if (event.key === 'business_resumed' || event.key === 'business_arrival') audio.play('pager');
+    } else if (event.key === 'business_resumed' || event.key === 'business_arrival') audio.play('notice');
     else if (event.key === 'business_bought') audio.play('forms');
     else if (event.key === 'business_income') audio.play('cash');
     else if (event.key === 'business_suspended') audio.play('fail');
@@ -1572,7 +1636,7 @@ function handleEvent(event: GameEvent): void {
   if(event.key==='m11_notice'){ui.notify(event.text!,'CROWN FREIGHT',5);return;}
   if(isRateCue(event.key)){
     if(event.key==='m11_terms'){audio.opening?.prepareChapter('m11');ui.missionBanner('ACT II','Retaliation Rate','East Quay','M11');}
-    if(event.key==='m11_call')audio.play('pager');
+    if(event.key==='m11_call')audio.play('notice');
     speakAtDock(event.key);
     return;
   }
@@ -1646,11 +1710,11 @@ function handleEvent(event: GameEvent): void {
   if (event.key.startsWith('county_')) {
     if (event.key === 'county_depart' || event.key === 'county_arrival') audio.streetFoley('door-bus');
     if (event.key!=='county_notice' && event.key!=='county_reading') saveCheckpoint();
-    if (event.key==='county_open') { audio.play('pager'); ui.missionBanner('NEW REGION','Bellwether County','County 8 and the Latchford coach are open'); }
+    if (event.key==='county_open') { audio.play('notice'); ui.missionBanner('NEW REGION','Bellwether County','County 8 and the Latchford coach are open'); }
     else if (event.key==='county_paid') { questSuccessSound(); ui.missionBanner('MISSION PASSED','Short Weight',event.text??''); }
     else if(event.key==='county_minutes_filed'){questSuccessSound();ui.missionBanner('FILED AT THE GRANGE','The Old Line',event.text??'');}
     else if (['county_print','county_carbon','county_rubbing'].includes(event.key)) audio.play('forms');
-    else if (event.key==='county_arrival' || event.key==='county_bank') audio.play('pager');
+    else if (event.key==='county_arrival' || event.key==='county_bank') audio.play('notice');
     if (event.key==='county_arrival') renderer.snapToPlayer(state);
     ui.notify(event.text??'', 'BELLWETHER COUNTY', 7);return;
   }
@@ -1772,7 +1836,7 @@ function handleEvent(event: GameEvent): void {
       return;
     }
     if (event.key === 'crime_warning') { audio.play('alert', 0, at, { strength: .55 }); radioPriority = Math.max(3, radioPriority); }
-    if (event.key === 'crime_reported') audio.play('pager');
+    if (event.key === 'crime_reported') audio.play('notice');
     if (event.key === 'crime_dropped') audio.play('pickup', 0, at, { strength: .45 });
     const labels: Record<string, string> = {
       crime_warning: 'STREET WARNING', crime_reported: 'INCIDENT REPORTED', crime_response: 'POLICE RESPONSE',
@@ -1815,7 +1879,7 @@ function handleEvent(event: GameEvent): void {
       : event.key === 'traffic_escalated' ? 'FAILURE TO COMPLY'
       : event.key === 'traffic_lost' ? 'TRAFFIC STOP ENDED' : 'TRAFFIC DIVISION', paid ? 7 : 6);
     if (paid) { audio.play('forms'); saveCheckpoint(); }
-    else if (event.key === 'traffic_stop' || event.key === 'traffic_escalated') audio.play('pager');
+    else if (event.key === 'traffic_stop' || event.key === 'traffic_escalated') audio.play('notice');
     else if (event.key === 'traffic_citation') audio.play('forms');
   }
   if (event.type === 'pursuit' && event.key.startsWith('helicopter_') && event.text) {
@@ -1824,12 +1888,12 @@ function handleEvent(event: GameEvent): void {
   }
   if (event.type === 'pursuit' && event.key.startsWith('containment_') && event.text) {
     ui.notify(event.text, event.key === 'containment_tires' ? 'SPIKE STRIP · EASE OFF' : 'POLICE DISPATCH', 6);
-    if (event.key === 'containment_deployed') audio.play('pager');
+    if (event.key === 'containment_deployed') audio.play('notice');
   }
   if (event.key.startsWith('city_') && event.text && event.type !== 'reward') {
     ui.notify(newLeads ? event.text + ' ' + newLeads : event.text, event.key === 'city_district' ? 'DISTRICT DISCOVERED' : event.key === 'city_find' ? 'CITY RECORD' : 'CITY DISPATCH', event.key === 'city_find' || newLeads ? 9 : 6);
     const contract = cityContract(event.ref);
-    if (event.key === 'city_started') audio.play('pager');
+    if (event.key === 'city_started') audio.play('notice');
     // Taxi stops get the car door, deliveries and salvage a physical handoff.
     if (event.key === 'city_stop') audio.play(contract?.kind === 'taxi' ? 'door' : contract?.kind === 'circuit' ? 'pager' : 'handoff');
     if (event.key === 'city_service') audio.play(event.ref === 'clinic' ? 'first-aid' : 'repair');
@@ -1908,7 +1972,7 @@ function handleEvent(event: GameEvent): void {
     // while a new pursuit state supersedes a call about the old one.
     const interrupt = scene === 'delivery' || scene === 'escape' || scene === 'return';
     ui.queueDialogue(MISSION_BEATS[scene].dialogue, interrupt, scene);
-    if (scene === 'escape') { searchExchangeHeard = false; audio.play('pager'); }
+    if (scene === 'escape') { searchExchangeHeard = false; audio.play('notice'); }
     saveCheckpoint();
   }
   if (event.key === 'p00_accepted') ui.missionBanner('DENNY ROOK', 'The Wrong Car');
@@ -1955,8 +2019,7 @@ function handleEvent(event: GameEvent): void {
   if (event.key.startsWith('m05_')) {
     const lines = M05_DIALOGUE[event.key];
     // Marr's page and his radio calls wait their turn; the meeting, the seizure and Denny's desk cut in.
-    if (lines) ui.queueDialogue(lines, event.key === 'm05_offer' || event.key === 'm05_seize' || event.key === 'm05_denny', isCampaignScene(event.key) ? event.key : undefined);
-    if (event.key === 'm05_paged') audio.play('pager');
+    if (lines && event.key !== 'm05_paged') ui.queueDialogue(lines, event.key === 'm05_offer' || event.key === 'm05_seize' || event.key === 'm05_denny', isCampaignScene(event.key) ? event.key : undefined);
     if (event.key === 'm05_offer') ui.missionBanner('LEONARD MARR', 'Courtesy Call');
     if (event.key === 'm05_grabbed') ui.notify(event.text ?? '', `GRABBED ${event.value ?? 1} / 3`, 4);
     if (event.key === 'm05_taken') { audio.play('busted'); ui.notify(event.text ?? '', 'TAKEN', 7); }
@@ -1968,7 +2031,7 @@ function handleEvent(event: GameEvent): void {
   const dialogue = SIREN_DIALOGUE[event.key] ?? CAMPAIGN_DIALOGUE[event.key] ?? M03_DIALOGUE[event.key];
   if (dialogue) {
     ui.queueDialogue(dialogue, event.key === 'm04_siren' || event.key === 'm04_started' || event.key === 'm01_started' || event.key === 'm02_started' || event.key === 'm03_started' || event.key === 'm03_worker_downed', isCampaignScene(event.key) ? event.key : undefined);
-    if (!isCampaignScene(event.key) && !event.key.includes('_completed')) audio.play('pager');
+    if (!isCampaignScene(event.key) && !event.key.includes('_completed')) audio.play('notice');
   }
   if (['m01_started', 'm01_collected', 'm01_completed', 'm02_started', 'm02_collected', 'm02_pressure', 'm02_partner_rescued', 'm02_completed', 'workshop_repaired'].includes(event.key)) saveCheckpoint();
   if (['m03_started', 'm03_arrived', 'm03_worker_recruited', 'm03_extracted', 'm03_worker_boarded', 'm03_worker_safe', 'm03_completed'].includes(event.key)) saveCheckpoint();
@@ -2005,12 +2068,12 @@ function handleEvent(event: GameEvent): void {
   }
   if (event.key === 'target_wrecked' || event.key === 'evidence_recovered' || event.key === 'arrested' || event.key === 'hurt' || event.key === 'vehicle_stranded') ui.notify(event.text ?? 'Return to the checkpoint.', 'NIGHT SHIFT', 7);
   if (event.key === 'pursuit_searching') ui.notify('Contact lost. Stay out of sight.', 'PURSUIT', 4);
-  if (event.key === 'police_identification_warning') audio.play('pager');
+  if (event.key === 'police_identification_warning') audio.play('notice');
   if (event.key === 'police_transfer_seen' || event.key === 'police_vehicle_identified') {
-    audio.play('pager'); ui.notify(event.text ?? 'Dispatch has updated the suspect description.', 'POLICE DESCRIPTION', 5);
+    audio.play('notice'); ui.notify(event.text ?? 'Dispatch has updated the suspect description.', 'POLICE DESCRIPTION', 5);
   }
   if (event.key === 'police_transfer_hidden') ui.notify(event.text ?? 'The search continues.', 'VEHICLE DESCRIPTION', 5);
-  if (event.key === 'palace_report' || event.key === 'disturbance_reported' || event.key === 'pursuit_escalated' || event.key === 'police_specialist_dispatched') { audio.play('pager'); ui.notify(event.text ?? 'More patrols are responding.', 'POLICE DISPATCH', 6); }
+  if (event.key === 'palace_report' || event.key === 'disturbance_reported' || event.key === 'pursuit_escalated' || event.key === 'police_specialist_dispatched') { audio.play('notice'); ui.notify(event.text ?? 'More patrols are responding.', 'POLICE DISPATCH', 6); }
 }
 
 /** Listener, nearby traffic and the nearest sounding patrol for the recorded street layers. */

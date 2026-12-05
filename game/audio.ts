@@ -1,3 +1,4 @@
+import { playTelephone, type TelephoneAnswer } from './telephone-audio';
 import { HomeSoundscape, type InteriorFrame } from './home-soundscape';
 import { onBoardwalk } from './boardwalk';
 import { HelicopterAudio, type HelicopterSound } from './helicopter-audio';
@@ -38,7 +39,7 @@ import type { VehicleConditionFeedback } from './vehicle-feedback';
 import type { RadioStationId } from './radio-content';
 
 export type PursuitAudioState = 'clear' | 'alert' | 'pursuit' | 'searching' | 'cooldown';
-export type AudioCue = 'pager' | 'impact' | 'reward' | 'interact' | 'repair' | 'complete' | 'swing' | 'hit' | 'dodge' | 'alert'
+export type AudioCue = 'pager' | 'notice' | 'impact' | 'reward' | 'interact' | 'repair' | 'complete' | 'swing' | 'hit' | 'dodge' | 'alert'
   | 'door' | 'ignition' | 'handoff' | 'pickup' | 'first-aid' | 'reel' | 'forms' | 'radio-toggle'
   | 'gunshot' | 'automatic' | 'scattergun' | 'reload' | 'empty' | 'body-impact' | 'metal-impact' | 'concrete-impact' | 'explosion'
   | 'precision-shot' | 'heavy-shot' | 'suppressed-shot' | 'electric' | 'flame' | 'throw' | 'heal' | 'armor' | 'spray' | 'launch'
@@ -678,6 +679,14 @@ export class AudioEngine {
   }
 
   /** A gameplay cue. A position makes a recorded take pan and fade from the listener. */
+  /** A page arriving: the pager's own chirp. City notices use 'notice' instead. */
+  pagerAlert(): void { this.play('pager'); }
+  /** Receiver, keypad, ring and line for a payphone call. Returns seconds until the other end answers. */
+  telephone(digits: string, rings: number, answer: TelephoneAnswer, talk: number): number {
+    const context = this.context;
+    if (!context || context.state !== 'running' || !this.enabled || this.paused || !this.effects || this.disposed) return 1.2;
+    return playTelephone(context, this.effects, digits, rings, answer, talk);
+  }
   play(cue: AudioCue, delay = 0, at?: Vec2, options: AudioCueOptions = {}): void {
     const context = this.context;
     if (!context || context.state !== 'running' || !this.enabled || this.paused || !this.effects || this.disposed) return;
@@ -692,6 +701,10 @@ export class AudioEngine {
     try { switch (cue) {
       case 'pager':
         for (let i = 0; i < 3; i++) this.tone(1244, now + i * 0.13, 0.075, 0.034, 'square', this.effects);
+        break;
+      case 'notice':
+        this.tone(988, now, .06, .022, 'sine', this.effects);
+        this.tone(1319, now + .085, .08, .018, 'sine', this.effects);
         break;
       case 'impact':
         this.noiseHit(now, 0.19, 0.23, 510, 'lowpass', this.effects);

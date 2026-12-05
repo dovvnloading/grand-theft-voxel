@@ -1,3 +1,4 @@
+import { pagerHeldPrice } from './pager-sources';
 import { resolveVehicleModel, vehicleDefinition } from '../vehicle-catalog';
 import { vehicleAppearanceSeed } from '../vehicle-paint';
 import { buildWithPart, freshVehicleBuild, isWorkshopModel, recoveryPrice, repairPrice, slotPrice,
@@ -129,7 +130,7 @@ export function quoteWorkshop(s: GameState, w: WorldDefinition, action: Workshop
   const cost = action.kind === 'register' ? WORKSHOP_LIMITS.registration : action.kind === 'buy' ? stock?.price ?? 0
     : action.kind === 'slot' ? slotPrice(s.workshop.slots) : action.kind === 'repair' && car ? repairPrice(car)
     : action.kind === 'recover' && car ? recoveryPrice(car) : action.kind === 'paint' ? paint?.price ?? WORKSHOP_ORIGINAL_PAINT_PRICE
-    : action.kind === 'fit' && part ? car?.workshop?.owned.includes(part.id) ? 0 : part.price : 0;
+    : action.kind === 'fit' && part ? car?.workshop?.owned.includes(part.id) ? 0 : pagerHeldPrice(s, action.id, part.id) ?? part.price : 0;
   const access = workshopAccess(s, w); if (!access.ok) return refuse(access.message, cost);
   if (!Number.isSafeInteger(s.player.cash) || s.player.cash < 0) return refuse('Your cash balance is unavailable.', cost);
   if (s.player.cash < cost) return refuse(`You need ${money(cost - s.player.cash)} more for this work.`, cost);

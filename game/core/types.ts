@@ -460,4 +460,6 @@ export interface GameState {
   /** Ephemeral witnessed incidents; traffic offences never count as violent acts. */
   disturbance: { incidents: number[]; collisionIncidents?: number[]; lastCollisionAt?: number;
     lastIncidentAt: number; lastViolenceAt?: number; call?: import('./street-report').WitnessCall };
+  /** Mara’s and Kian’s pagers. Pages travel with played time, like street memory. */
+  pager: import('../pager-types').PagerState;
 }
