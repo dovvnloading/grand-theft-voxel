@@ -79,6 +79,7 @@ import { APRON, CIRCUIT, PUMP_STOP, RELAY, SHOP_RETURN, TEST_CAR, TEST_DONE } fr
 import type { Checkpoint, Collider, DamageSource, GameEvent, GameInput, GameState, MissionStage, Objective, Vec2, VehicleKind, VehicleCollisionSurface, VehicleRole, VehicleSnapshot, VehicleSpec, VehicleState, ViewBounds, WorldDefinition } from './types';
 import { NAVIGATION_CLEARANCE, clearRouteSegment, clearIndexedRouteSegment, findStreetRoute, prepareStreetNavigation, routeDistance, worldCollisionIndex, type WorldCollisionIndex } from '../navigation';
 import { actorWitnessSubject, seekWitness, DISPATCH_SECONDS, type Incident, type WitnessSubject } from './street-report';
+import { creditCash, cappedPaymentNote } from './cash';
 import { hearsAt, streetLineOfSight } from './street-senses';
 import { patrolDestination, recordPatrolSighting } from './patrol-search';
 import { policeHuntEvidence, policeHuntOrder, policeHuntRouteFailed, recordHuntClue, reportPoliceHuntProgress, stepPoliceHunt } from './police-hunt';
@@ -1021,7 +1022,9 @@ export function resetCheckpoint(s: GameState, w: WorldDefinition, recoverFires =
 }
 function rewardOnce(s: GameState, id: string, amount: number) {
   if (s.rewardLedger.includes(id)) return false;
-  s.rewardLedger.push(id); s.player.cash += amount; emit(s, 'reward', id, { value: amount }); return true;
+  // One ceiling for every payout (#74): pay what fits, say what did not, keep the job complete.
+  s.rewardLedger.push(id); const paid = creditCash(s, amount);
+  emit(s, 'reward', id, paid < amount ? { value: paid, text: cappedPaymentNote(paid, amount) } : { value: paid }); return true;
 }
 function industrialHooks(s: GameState, w: WorldDefinition): IndustrialHooks {
   return {
@@ -3187,11 +3190,27 @@ function boardingAllowed(s: GameState, car: VehicleState): boolean {
 const roadContractVehicle = (s: GameState) => (car: VehicleState) =>
   !isHelicopter(car) && !isWatercraft(car) && !unclaimedStreetService(s, car)
     && (car.id === s.player.vehicleId || boardingAllowed(s, car));
+/** A foot path that passes through no other vehicle's body; airborne aircraft never block. */
+function clearOfVehicles(s: GameState, a: Vec2, b: Vec2, own?: VehicleState): boolean {
+  const length = Math.hypot(b.x - a.x, b.z - a.z), steps = Math.max(1, Math.ceil(length / .5));
+  const near = s.vehicles.filter(other => other !== own && !isAirborne(other) && distance(other, a) < length + maxVehicleRadius + 1);
+  for (let i = 1; i <= steps; i++) {
+    const t = i / steps, p = { x: a.x + (b.x - a.x) * t, z: a.z + (b.z - a.z) * t };
+    if (near.some(other => pointVehicleContact(p, .3, other))) return false;
+  }
+  return true;
+}
+/** A car is boardable from a door the player can actually walk to: clear of walls and other cars. */
+function reachableDoor(s: GameState, car: VehicleState, w: WorldDefinition): boolean {
+  if (distanceToVehicle(s.player, car) < .9) return true;
+  return vehicleExitPositions(car, 1.4, 2.4).some(door => distance(s.player, door) < 4.2
+    && clearFootSegment(s.player, door, w, .1) && clearOfVehicles(s, s.player, door, car));
+}
 function nearestEnterable(s: GameState, w: WorldDefinition, groundOnly = false) {
   w = rateCollisionWorld(s, w);
   const vessel = groundOnly ? undefined : nearbyBoardableWatercraft(s, w);
   if (vessel || s.player.swimming) return vessel;
-  return s.vehicles.filter(car => boardingAllowed(s, car) && car.speed < 5 && distanceToVehicle(s.player, car) < 3.8 && clearFootSegment(s.player, car, w, .1))
+  return s.vehicles.filter(car => boardingAllowed(s, car) && car.speed < 5 && distanceToVehicle(s.player, car) < 3.8 && reachableDoor(s, car, w))
     .filter(car => !groundOnly || !isHelicopter(car) && !isWatercraft(car) && car.role !== 'mission')
     .sort((a, b) => {
       const da=distanceToVehicle(s.player,a), db=distanceToVehicle(s.player,b);
@@ -3229,8 +3248,9 @@ function exitVehicle(s: GameState, w: WorldDefinition, quiet = false, arrestExit
     const angle = car.heading + i * Math.PI / 6; candidates.push({ x: car.x + Math.sin(angle) * radius, z: car.z - Math.cos(angle) * radius });
   }
   const physical = rateCollisionWorld(s, w);
+  // The route from the seat to the exit must also clear every other vehicle's body, not just its endpoint.
   const safe = candidates.find(p => !blocked(p, 0.65, physical) && clearFootSegment(car, p, physical, .1)
-    && s.vehicles.every(other => isAirborne(other) || !pointVehicleContact(p, .65, other)));
+    && s.vehicles.every(other => isAirborne(other) || !pointVehicleContact(p, .65, other)) && clearOfVehicles(s, car, p, car));
   if (!safe) { if (!quiet) emit(s, 'vehicle', 'exit_blocked', { text: 'The door is blocked. Move into open space.' }); return false; }
   const transfer = observeTransfer(s, w);
   s.player.vehicleId = null; s.player.x = safe.x; s.player.z = safe.z; s.player.heading = car.heading; car.driver = null;
