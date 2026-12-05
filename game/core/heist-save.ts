@@ -1,12 +1,12 @@
 import { ARMORED, FENCE_ITEMS } from '../armored';
 import { HEIST, HEIST_DROP_SPOTS, HEIST_ITEMS } from '../heist';
 import { HEIST_SAVED_STAGES, type ArmoredInstallment, type ArmoredProgress, type HeistDrop, type HeistProgress } from '../heist-types';
+import { CASH_LIMIT } from './cash';
 
 /* Strict readers for the Crown Armored record and the Vesper Mutual job. Unknown fields,
  * impossible timings and payouts that disagree with the haul all reject the save. */
 
 type Fail = (message: string) => never;
-const CASH_LIMIT = 10_000_000;
 
 const record = (value: unknown, label: string, fail: Fail): Record<string, unknown> =>
   value !== null && typeof value === 'object' && !Array.isArray(value) ? value as Record<string, unknown> : fail(`${label} is missing or invalid.`);

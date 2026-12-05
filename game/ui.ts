@@ -15,6 +15,7 @@ import { ACT_V_TITLES, insideActRoom } from './regions/act-v';
 import { clinicDeliveryRoute, rateCollisionWorld } from './core/retaliation-rate';
 import { openMenuPage } from './ui-menu-print';
 import { ANIMAL_SPECIES } from './core/animal-catalog';
+import { animalWarningPhase } from './core/animals';
 import { drawYardMap, updateYardControls } from './ui-yard';
 import { sign, setSign, type Sign, interfaceArt, signArtEpoch } from './ui-art';
 import { vehicleFeedback } from './vehicle-feedback';
@@ -1052,11 +1053,12 @@ export class GameUI {
       this.refs['flight-instruments'].dataset.tone = tone;
     }
     const animalThreat = !holiday && !vehicle && !inside && !venue && !state.yard ? state.animals.actors
-      .filter(animal => animal.health > 0 && ['threat', 'threaten', 'stalk', 'chase', 'windup', 'attack'].includes(animal.mode)
-        && Math.hypot(animal.x - position.x, animal.z - position.z) < 24)
-      .sort((a, b) => Number(b.mode === 'windup' || b.mode === 'attack') - Number(a.mode === 'windup' || a.mode === 'attack')
+      .filter(animal => animalWarningPhase(animal) && Math.hypot(animal.x - position.x, animal.z - position.z) < 24)
+      .sort((a, b) => Number(animalWarningPhase(b) === 'strike') - Number(animalWarningPhase(a) === 'strike')
         || Math.hypot(a.x - position.x, a.z - position.z) - Math.hypot(b.x - position.x, b.z - position.z))[0] : undefined;
-    const animalWarning = animalThreat ? `${animalThreat.rabid ? 'RABID ' : ''}${ANIMAL_SPECIES[animalThreat.speciesId].name.toUpperCase()} · ${animalThreat.mode === 'windup' ? 'DODGE NOW' : 'KEEP YOUR DISTANCE'}` : '';
+    const animalPhase = animalThreat && animalWarningPhase(animalThreat);
+    const animalWarning = animalThreat ? `${animalThreat.rabid ? 'RABID ' : ''}${ANIMAL_SPECIES[animalThreat.speciesId].name.toUpperCase()} · ${
+      animalPhase === 'strike' ? 'DODGE NOW' : animalPhase === 'warning' ? 'WARNING · BACK AWAY' : 'KEEP YOUR DISTANCE'}` : '';
     const injuryWarning = state.animalInjury.bleedRemaining > 0 ? 'BLEEDING · USE A MEDKIT'
       : state.animalInjury.limpRemaining > 0 ? 'LEG INJURY · MOVEMENT SLOWED' : '';
     const drivingSurface = region ? regionalDrivingSurface(region, position) : crossing ? 'paved' : ruralBank ? countySurface(position) : 'paved';

@@ -15,6 +15,7 @@ import { restoreNoScriptEvidence } from './no-script-evidence';
 import { streetLineOfSight } from './street-senses';
 import { pointVehicleContact } from './vehicle-footprint';
 import type { GameEvent, GameInput, GameState, NpcState, Vec2, WorldDefinition } from './types';
+import { CASH_LIMIT } from './cash';
 export interface NoScriptHooks {
   capture(): void;
   reportCrime(tier: number, at: Vec2, observedAt: number, armed: boolean): void;
@@ -286,7 +287,7 @@ function settle(s: GameState, outcome: NoScriptOutcome, h: NoScriptHooks): void 
     ns.active = null; return; // Already settled or inconsistent: close it without paying twice.
   }
   const id = active.id, carried = active.carried;
-  const value = outcome === 'escaped' ? Math.max(0, Math.min(carried, 10_000_000 - Math.floor(s.player.cash))) : 0;
+  const value = outcome === 'escaped' ? Math.max(0, Math.min(carried, CASH_LIMIT - Math.floor(s.player.cash))) : 0;
   // Install the terminal guard before any save or presentation callback can re-enter.
   ns.active = null;
   const heldActor = active.hostage && actorFor(s, active.hostage.actorId);

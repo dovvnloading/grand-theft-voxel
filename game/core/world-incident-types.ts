@@ -94,6 +94,9 @@ export interface IncidentVehicle {
   staged: Vec2 & { heading: number };
   /** The player drove it away. It is no longer the scene's to delete. */
   taken: boolean;
+  /** Successful player entry releases deletion and autonomous vehicle ownership,
+   * even before the distance-based theft deed is recorded. */
+  claimed?: boolean;
   /** A civilian car driving out under its own driver. */
   leaving: boolean;
   leftAt: number;

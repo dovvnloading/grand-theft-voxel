@@ -1,4 +1,5 @@
 import type { GameState, Vec2 } from './core/types';
+import type { Weather } from './climate';
 import { atlasPlaces, type AtlasCategory, type AtlasPlace } from './atlas-catalog';
 import { atlasChartAccess, atlasMapBounds, atlasMapDomain, atlasProject, atlasUnproject, clampAtlasMap, fitAtlasMap, paintBearing, type AtlasMapView } from './atlas-map';
 import { SURVEY_KEYS, chartPlaceName, releaseMainlandChart, sheetReference } from './atlas-cartography';
@@ -81,6 +82,7 @@ export class AtlasController {
   private cardSignature = '';
   private catalogueAge = 1;
   private catalogueContext = '';
+  private weather?: Weather;
   private previewKey = '';
   private storageWarning = false;
   private hudSignature = '';
@@ -240,6 +242,11 @@ export class AtlasController {
   }
   reset(): void { this.clearRoute(); this.preview = null; this.previewKey = ''; this.dropped = null; this.selectedId = 'objective'; }
 
+  setWeather(weather: Weather): void {
+    if (this.weather === weather) return;
+    this.weather = weather; this.catalogueAge = 1;
+  }
+
   /** Catalog work is bounded and runs at most once a second, not once per rendered frame. */
   update(state: GameState, dt: number, visible: boolean): void {
     const changedState = this.state !== state;
@@ -255,7 +262,7 @@ export class AtlasController {
     const context = `${state.player.vehicleId}:${state.protagonists.active}:${!!state.venue}:${!!state.safehouse.inside}:${!!state.rail?.ride}`;
     if (changedState || domainChanged || this.catalogueAge >= 1 || context !== this.catalogueContext || visible && !this.visible) {
       this.catalogueContext = context; this.catalogueAge = 0;
-      this.places = atlasPlaces(state, [...this.preferences.favorites, ...(this.active?.domain === this.domain ? [this.active.place.id] : [])]);
+      this.places = atlasPlaces(state, [...this.preferences.favorites, ...(this.active?.domain === this.domain ? [this.active.place.id] : [])], this.weather);
       const bounds = atlasMapBounds(state);
       for (const pin of this.preferences.pins) {
         if (pin.domain !== this.domain || pin.position.x < bounds.minX || pin.position.x > bounds.maxX || pin.position.z < bounds.minZ || pin.position.z > bounds.maxZ || !atlasPointInDomain(state, pin.position)) continue;
@@ -276,11 +283,14 @@ export class AtlasController {
   show(state: GameState, route: Vec2[], selection?: string): void {
     this.nativeRoute = route; this.nativeSelection = selection;
     this.update(state, 1, true);
-    if (this.active?.domain === this.domain) this.selectedId = this.active.place.id;
-    else if (selection) {
+    // A directory button previews its requested place without replacing an active route.
+    if (selection) {
       const match = this.places.find(place => place.id === selection || place.id === `weapon:${selection}` || place.id === `clothing:${selection}` || place.id === `helipad:${selection}` || place.id === `marina:${selection}` || selection === 'personal-workshop' && place.id === 'workshop');
-      if (match) this.selectedId = match.id;
-    }
+      if (match) {
+        if (match.id.startsWith('nightlife:')) { this.select(match.id, true); return; }
+        this.selectedId = match.id;
+      }
+    } else if (this.active?.domain === this.domain) this.selectedId = this.active.place.id;
     this.refreshIndex(); this.refreshPreview(); this.render();
   }
 

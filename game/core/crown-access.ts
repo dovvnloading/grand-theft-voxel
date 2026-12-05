@@ -4,6 +4,7 @@ import { cityContract } from '../city-activities';
 import { canStoreCar } from './safehouse';
 import type { GameState, Objective, Vec2, VehicleSnapshot, VehicleState } from './types';
 import type { NightPropView } from './night-work';
+import { creditCash, cappedPaymentNote } from './cash';
 
 export const CROWN_SITES = {
   office: { x: 42, z: -649, label: 'Crown Title · access desk' },
@@ -192,8 +193,8 @@ export function useCrown(s: GameState, h: Hooks): boolean {
     case 'deliver':
       a.ticket = null;
       a.jobs++;
-      s.player.cash += contract.payout;
-      h.signal('hw_notice', 'Waybill accepted · $' + contract.payout);
+      const paid = creditCash(s, contract.payout);
+      h.signal('hw_notice', paid < contract.payout ? 'Waybill accepted · ' + cappedPaymentNote(paid, contract.payout) : 'Waybill accepted · $' + paid);
       break;
     case 'buyBay':
       a.bay = true;

@@ -11,6 +11,7 @@ import { factoryPackage, FACTORY_PACKAGES, streetRoller, streetTrim, type Factor
 import { repairPrice, WORKSHOP_LIMITS, WORKSHOP_PARTS, type PersonalCar } from '../workshop';
 import { createActor } from './actors';
 import type { GameEvent, GameState, NpcState, Objective, Vec2, VehicleSnapshot, VehicleState, WorldDefinition } from './types';
+import { creditCash } from './cash';
 
 /** Inspection and test-drive progress. Transient: a test drive is never saved. */
 export interface ClassifiedVisit {
@@ -556,7 +557,7 @@ function purchase(s: GameState, listing: ClassifiedListing, price: number, h: Cl
 function sellRecord(s: GameState, record: PersonalCar, amount: number): void {
   s.workshop.cars.splice(s.workshop.cars.indexOf(record), 1);
   s.workshop.revision = Math.min(1_000_000_000, s.workshop.revision + 1);
-  s.player.cash += amount;
+  creditCash(s, amount);
   const c = s.classifieds;
   c.ads = c.ads.filter(ad => ad.carId !== record.id);
   c.provenance = c.provenance.filter(entry => entry.carId !== record.id);
@@ -630,7 +631,7 @@ export function classifiedsCommand(s: GameState, action: ClassifiedsAction, h: C
       const caught = caughtLies(listing);
       if (seller.kind !== 'hustler' || !caught.length) return fail('You have no evidence against this seller.');
       const reward = reportReward(listing);
-      s.player.cash += reward;
+      creditCash(s, reward);
       listing.status = 'reported';
       if (c.tracked === listing.id) c.tracked = null;
       const record = memory(c, seller.id); record.reported++; record.bannedUntil = c.edition + 4;

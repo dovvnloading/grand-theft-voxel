@@ -1,7 +1,7 @@
 import { worldCollisionIndex } from '../navigation';
 import { ANIMAL_SPECIES } from './animal-catalog';
 import { vehicleSpec } from '../vehicle-catalog';
-import { rectangleContact, type Rectangle } from './vehicle-footprint';
+import { rectangleContact, vehicleVerticalSpan, verticalSpansOverlap, type Rectangle } from './vehicle-footprint';
 import { trafficControlWillYield } from './traffic-controls';
 import type { GameState, Vec2, VehicleState, WorldDefinition } from './types';
 
@@ -38,6 +38,8 @@ interface CarSample extends Rectangle {
   occupied: boolean;
   health: number;
   brakeForce: number;
+  base: number;
+  height: number;
 }
 interface PersonSample extends Vec2 { id: string; vx: number; vz: number }
 interface TrafficFrame {
@@ -50,6 +52,65 @@ interface TrafficFrame {
 }
 
 const frames = new WeakMap<GameState, TrafficFrame>();
+/** Aircraft are perceived only where their hull band overlaps a road vehicle's,
+ * with this extra clearance so a planner never trusts a near miss overhead. */
+const AIR_CLEARANCE = .5;
+const overlapsVertically = (a: CarSample, b: CarSample) => verticalSpansOverlap(a, b, a.base || b.base ? AIR_CLEARANCE : 0);
+
+/** A committed maneuver's swept body, shared so drivers deciding in the same
+ * tick see each other's intent. Earlier commitments outrank later ones; a tie
+ * within one tick goes to the smaller vehicle id, independent of array order. */
+interface Reservation { carId: string; tick: number; until: number; rects: Rectangle[];
+  minX: number; maxX: number; minZ: number; maxZ: number }
+const reservations = new WeakMap<GameState, Reservation[]>();
+const outranks = (r: Reservation, carId: string, tick: number) => r.tick < tick || r.tick === tick && r.carId < carId;
+function liveReservations(s: GameState): Reservation[] {
+  const list = (reservations.get(s) ?? []).filter(r => r.until > s.time && r.until - s.time <= 8);
+  reservations.set(s, list);
+  return list;
+}
+function sweptRects(self: CarSample, waypoints: readonly TrafficManeuverPoint[]): Rectangle[] {
+  const rects: Rectangle[] = [], points = [self, ...waypoints];
+  for (let i = 1; i < points.length; i++) {
+    const a = points[i - 1], b = points[i], steps = clamp(Math.ceil(Math.hypot(b.x - a.x, b.z - a.z) / 1.5), 1, 32);
+    for (let step = 1; step <= steps; step++) {
+      const t = step / steps;
+      rects.push({ x: a.x + (b.x - a.x) * t, z: a.z + (b.z - a.z) * t, heading: a.heading + angleDelta(b.heading, a.heading) * t,
+        width: self.width + .3, length: self.length + .3 });
+    }
+  }
+  return rects;
+}
+export function reserveTrafficManeuver(s: GameState, car: VehicleState, waypoints: readonly TrafficManeuverPoint[], horizon: number): void {
+  const self = sampleCar(car), rects = sweptRects(self, waypoints.slice(0, 32));
+  const reach = Math.hypot(self.width, self.length) / 2 + .3;
+  const list = liveReservations(s).filter(r => r.carId !== car.id);
+  list.push({ carId: car.id, tick: s.tick, until: s.time + clamp(horizon, .5, 6), rects,
+    minX: Math.min(...rects.map(r => r.x)) - reach, maxX: Math.max(...rects.map(r => r.x)) + reach,
+    minZ: Math.min(...rects.map(r => r.z)) - reach, maxZ: Math.max(...rects.map(r => r.z)) + reach });
+  reservations.set(s, list);
+}
+export function releaseTrafficManeuver(s: GameState, carId: string): void {
+  const list = reservations.get(s);
+  if (list) reservations.set(s, list.filter(r => r.carId !== carId));
+}
+function conflictsWithReservation(s: GameState, carId: string, rect: Rectangle): boolean {
+  const own = liveReservations(s).find(r => r.carId === carId), tick = own?.tick ?? s.tick;
+  const reach = Math.hypot(rect.width, rect.length) / 2;
+  return liveReservations(s).some(r => r.carId !== carId && outranks(r, carId, tick)
+    && rect.x + reach >= r.minX && rect.x - reach <= r.maxX && rect.z + reach >= r.minZ && rect.z - reach <= r.maxZ
+    && r.rects.some(other => !!rectangleContact(rect, other)));
+}
+/** True when this car's own reservation overlaps one that outranks it: it
+ * committed in the same tick as a higher-priority maneuver and must stand down. */
+export function trafficManeuverPreempted(s: GameState, car: VehicleState): boolean {
+  const own = liveReservations(s).find(r => r.carId === car.id);
+  // Earlier ticks were already respected when this maneuver was checked; only
+  // a same-tick commitment by a higher-priority driver can preempt it.
+  return !!own && liveReservations(s).some(r => r.carId !== car.id && r.tick === own.tick && r.carId < car.id
+    && own.minX <= r.maxX && own.maxX >= r.minX && own.minZ <= r.maxZ && own.maxZ >= r.minZ
+    && own.rects.some(rect => r.rects.some(other => !!rectangleContact(rect, other))));
+}
 const CELL_SIZE = 16, MAX_LOOKAHEAD = 64, PEOPLE_RADIUS = 190;
 const clamp = (n: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, n));
 const angleDelta = (a: number, b: number) => Math.atan2(Math.sin(a - b), Math.cos(a - b));
@@ -75,7 +136,7 @@ function sampleCar(car: VehicleState): CarSample {
   const spec = vehicleSpec(car);
   return { id: car.id, x: car.x, z: car.z, heading: car.heading, width: spec.width, length: spec.length,
     vx: car.vx, vz: car.vz, speed: Math.hypot(car.vx, car.vz), siren: car.siren,
-    occupied: !!car.driver, health: car.health, brakeForce: spec.brakeForce };
+    occupied: !!car.driver, health: car.health, brakeForce: spec.brakeForce, ...vehicleVerticalSpan(car) };
 }
 
 /** Snapshot before integrating any car. Every driver then sees the same street,
@@ -87,7 +148,8 @@ export function prepareTrafficFrame(s: GameState, cars: readonly VehicleState[] 
   const frame: TrafficFrame = { tick: s.tick, time: s.time, cars: new Map(), vehicleCells: new Map(),
     peopleCells: new Map(), player: { x: s.player.x, z: s.player.z } };
   for (const car of cars) {
-    if ((car.flight?.altitude ?? 0) > 4) continue;
+    // Every vehicle is sampled with its height band; each pair is then tested
+    // with the physics overlap rule instead of a fixed altitude cutoff.
     const snapshot = sampleCar(car);
     frame.cars.set(car.id, snapshot); insert(frame.vehicleCells, snapshot);
   }
@@ -186,7 +248,7 @@ export function senseTraffic(s: GameState, car: VehicleState, w: WorldDefinition
   };
 
   for (const other of nearby(frame.vehicleCells, self.x, self.z, Math.min(MAX_LOOKAHEAD, lookahead + 12))) {
-    if (other.id === self.id || other.id === options.ignoreTargetId) continue;
+    if (other.id === self.id || other.id === options.ignoreTargetId || !overlapsVertically(self, other)) continue;
     const dx = other.x - origin.x, dz = other.z - origin.z;
     const ahead = dx * fx + dz * fz, across = dx * rx + dz * rz;
     const otherFront = support(other, fx, fz), otherWidth = support(other, rx, rz);
@@ -331,7 +393,7 @@ export function trafficPathClear(s: GameState, car: VehicleState, w: WorldDefini
   // A fast oncoming car may start beyond the local sensing radius but enter
   // a multi-second pass. This cheap fleet broad phase considers its full sweep.
   const cars = [...frame.cars.values()].filter(other => {
-    if (other.id === self.id) return false;
+    if (other.id === self.id || !overlapsVertically(self, other)) return false;
     const x = other.x + other.vx * duration, z = other.z + other.vz * duration;
     const hx = support(other, 1, 0), hz = support(other, 0, 1);
     return Math.max(other.x, x) + hx >= minX && Math.min(other.x, x) - hx <= maxX
@@ -372,6 +434,7 @@ export function trafficPathClear(s: GameState, car: VehicleState, w: WorldDefini
       for (const box of boxes) {
         if (obstructs(a, { x: box.x, z: box.z, heading: 0, width: box.width, length: box.depth }, mx, mz)) return false;
       }
+      if (conflictsWithReservation(s, self.id, a)) return false;
       for (const other of cars) {
         const b: Rectangle = { ...other, x: other.x + other.vx * at, z: other.z + other.vz * at };
         if (obstructs(a, b, mx - other.vx * dt, mz - other.vz * dt)) return false;

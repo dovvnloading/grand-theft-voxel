@@ -247,11 +247,22 @@ function projection(p: Vec2, from: Vec2, to: Vec2): { t: number; gap: number } {
   return { t, gap: Math.hypot(p.x - from.x - dx * t, p.z - from.z - dz * t) };
 }
 /** Swept in the correct travel direction; proximity at load cannot score a gate. */
+/** Lateral offset of each gate post from the checkpoint point; the renderer
+ * draws the posts here, and scoring accepts any car whose body reaches between them. */
+export const GATE_POST_OFFSET = 6.15;
 function crossesGate(car: VehicleState, def: StreetRaceDefinition, gate: number, dt: number): boolean {
   const segment = leg(def, gate), dx = car.x - car.previous.x, dz = car.z - car.previous.z;
   if (Math.hypot(dx, dz) > Math.max(5, vehicleSpec(car).topSpeed * dt * 1.7 + 1)) return false;
-  if ((dx * segment.dx + dz * segment.dz) / Math.max(1, segment.length) <= .001) return false;
-  return projection(segment.to, car.previous, car).gap <= 8.5;
+  // A gate is the line between its posts, square to the leg that arrives there. It is awarded only for a swept crossing from the
+  // approach side to the exit side, for player and rivals alike; approaching it,
+  // idling near it or backing over it never counts.
+  const length = Math.max(1e-6, segment.length), nx = segment.dx / length, nz = segment.dz / length;
+  const before = (car.previous.x - segment.to.x) * nx + (car.previous.z - segment.to.z) * nz;
+  const after = (car.x - segment.to.x) * nx + (car.z - segment.to.z) * nz;
+  if (!(before < 0 && after >= 0)) return false;
+  const t = before / (before - after);
+  const lateral = (car.previous.x + dx * t - segment.to.x) * -nz + (car.previous.z + dz * t - segment.to.z) * nx;
+  return Math.abs(lateral) <= GATE_POST_OFFSET + vehicleSpec(car).width / 2;
 }
 function advanceGate(participant: Pick<StreetRaceRival, 'gate' | 'lap' | 'passed' | 'lastProgressAt'>, def: StreetRaceDefinition, elapsed: number): void {
   participant.passed++; participant.gate = (participant.gate + 1) % def.route.length;

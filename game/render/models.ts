@@ -9,6 +9,7 @@ import { isDetailedWeapon, sampleWeaponPose, weaponMechanism, type WeaponPose, t
 import { poseCharacterHeldWeapon } from './weapon-grip';
 export { poseCharacterHeldWeapon } from './weapon-grip';
 import { addRegionalVehicleDetails } from './regional-vehicle-details';
+import { REFUSE_HOPPER } from './refuse-hopper';
 import { PRIMERS, STREET_FINISHES, streetRoller, streetTrim, VEHICLE_GLASS, type StreetExtra } from '../vehicle-trim';
 import { buildFarmVehicle } from './farm-vehicles';
 import { buildPoliceVehicle, dressPoliceCharacter, policeUniformPalette } from './police-vehicles';
@@ -39,6 +40,7 @@ interface VehicleRig {
   forkCarriage?: THREE.Bone;
   headerReel?: THREE.Bone;
   headerAuger?: THREE.Bone;
+  refusePacker?: { blade: THREE.Bone; pistons: THREE.Bone[] };
   machineryPhase?: number;
   machineryTime?: number;
   brake: THREE.MeshStandardMaterial;
@@ -189,6 +191,7 @@ export function poseVehicle(model: THREE.Group, state: VehiclePoseState, time: n
   if (model.userData.watercraftRig) { poseWatercraft(model, state, time, reducedFlashes, reducedMotion); return; }
   const rig = model.userData.vehicleRig as VehicleRig | undefined;
   if (!rig) return;
+  poseRefusePacker(model, 0);
   for (const [index, wheel] of rig.wheels.entries()) wheel.rotation.set(-((state.wheelSpin * .36 / rig.wheelRadii[index]) % (Math.PI * 2)),
     wheel.name === 'wheel-front' ? -state.steering * .48 : wheel.name === 'wheel-rear-steer' ? state.steering * .48 : 0, 0, 'YXZ');
   if (rig.rider) rig.rider.scale.setScalar(state.driver ? 1 : 0);
@@ -239,6 +242,25 @@ export function poseVehicle(model: THREE.Group, state: VehiclePoseState, time: n
 export function poseForkCarriage(model: THREE.Group, height: number): void {
   const carriage = (model.userData.vehicleRig as VehicleRig).forkCarriage;
   if (carriage) carriage.position.y = height;
+}
+
+/** The mechanism belongs to the vehicle, including after a service round ends. */
+export function poseRefusePacker(model: THREE.Group, stroke: number): void {
+  const packer = (model.userData.vehicleRig as VehicleRig | undefined)?.refusePacker;
+  if (!packer) return;
+  const height = Number(model.userData.height), length = Number(model.userData.length), width = Number(model.userData.width);
+  const y = height * REFUSE_HOPPER.bladeY + stroke * REFUSE_HOPPER.bladeLift;
+  const z = length * REFUSE_HOPPER.bladeZ - stroke * REFUSE_HOPPER.bladeTravel, angle = -stroke * .45;
+  packer.blade.position.set(0, y, z); packer.blade.rotation.x = angle;
+  const startY = height * .75, startZ = length * .36;
+  const endY = y + .04 * Math.cos(angle) - .05 * Math.sin(angle);
+  const endZ = z + .04 * Math.sin(angle) + .05 * Math.cos(angle);
+  const rest = Math.hypot(height * REFUSE_HOPPER.bladeY + .04 - startY, length * REFUSE_HOPPER.bladeZ + .05 - startZ);
+  packer.pistons.forEach((piston, index) => {
+    piston.position.set((index ? 1 : -1) * width * .31, (startY + endY) / 2, (startZ + endZ) / 2);
+    piston.rotation.x = Math.atan2(endZ - startZ, endY - startY);
+    piston.scale.y = Math.hypot(endY - startY, endZ - startZ) / rest;
+  });
 }
 
 /** Reflective paint on the moving steel. The pallet and mast can still occlude it. */
@@ -1149,6 +1171,8 @@ export function createVehicleMesh(kind: VehicleMeshKind, color?: number, modelId
   const wheelRadii: number[] = [];
   let riderPivot: THREE.Group | undefined;
   let carriagePivot: THREE.Group | undefined;
+  let refusePackerPivot: THREE.Group | undefined;
+  const refusePistonPivots: THREE.Group[] = [];
   let bikeHeadlightMount: THREE.Mesh | undefined;
   let bikeBrakeMount: THREE.Mesh | undefined;
   const twoWheels = style === 'motorcycle' || style === 'scooter';
@@ -1439,20 +1463,44 @@ export function createVehicleMesh(kind: VehicleMeshKind, color?: number, modelId
           part(rubber, 0, h + .48, -l * .285, .22, .22, .15);
         }
         break;
-      case 'garbage-truck':
+      case 'garbage-truck': {
         cab(-l * .33, l * .27, h * .8, w * .87);
         cargoBox(l * .08, l * .5, h, accent);
-        part(darker, 0, h * .65, l * .36, w * .87, h * .47, l * .18);
-        part(rubber, 0, h * .55, l * .455, w * .68, h * .24, .08);
+        // An actual recess leaves room for the bag and moving packer. A solid
+        // black rear face would hide both as soon as they crossed the lip.
+        const inside = l * REFUSE_HOPPER.inside, rear = l * REFUSE_HOPPER.rear;
+        const floor = h * REFUSE_HOPPER.floor, ceiling = h * REFUSE_HOPPER.ceiling;
+        const middle = (inside + rear) / 2, depth = rear - inside;
+        for (const side of [-1, 1]) part(darker, side * w * .39, (floor + ceiling) / 2,
+          middle, w * .12, ceiling - floor, depth);
+        part(darker, 0, floor, middle, w * .78, .12, depth);
+        part(darker, 0, ceiling + .16, middle, w * .90, .32, depth);
+        part(rubber, 0, (floor + ceiling) / 2, inside - .01, w * .66, ceiling - floor, .045);
+        part(trim, 0, floor + .04, rear - .03, w * .78, .16, .12);
         part(trim, 0, deck * .72, l * .46, w * .94, .15, l * .09);
         for (const side of [-1, 1]) part(trim, side * w * .38, h * .66, l * .31, .08, h * .5, .1);
+        refusePackerPivot = new THREE.Group(); refusePackerPivot.name = 'refuse-packer';
+        refusePackerPivot.position.set(0, h * REFUSE_HOPPER.bladeY, l * REFUSE_HOPPER.bladeZ);
+        box(refusePackerPivot, trim, 0, 0, 0, w * .64, REFUSE_HOPPER.bladeHeight, REFUSE_HOPPER.bladeDepth);
+        g.add(refusePackerPivot);
+        const startY = h * .75, startZ = l * .36, endY = h * REFUSE_HOPPER.bladeY + .04, endZ = l * REFUSE_HOPPER.bladeZ + .05;
+        for (const side of [-1, 1]) {
+          const piston = new THREE.Group(); piston.name = `refuse-piston-${side}`;
+          piston.position.set(side * w * .31, (startY + endY) / 2, (startZ + endZ) / 2);
+          piston.rotation.x = Math.atan2(endZ - startZ, endY - startY);
+          box(piston, rubber, 0, 0, 0, .065, Math.hypot(endY - startY, endZ - startZ), .065);
+          g.add(piston); refusePistonPivots.push(piston);
+        }
         break;
+      }
       case 'fire-engine':
         cab(-l * .28, l * .37, h * .83, w * .87, false, 2);
         cargoBox(l * .19, l * .52, h * .74);
         for (const side of [-1, 1]) {
           for (let shutter = 0; shutter < 3; shutter++) part(trim, side * w * .48, h * .52, l * (.01 + shutter * .16), .04, h * .28, l * .12);
           for (let hose = 0; hose < 3; hose++) part(rubber, side * w * .3, h * .81, l * (.05 + hose * .1), w * .18, .14, l * .08);
+          part(trim, side * (w / 2 + .04), .42, 0, .16, .18, .18);
+          part(rubber, side * (w / 2 + .12), .42, 0, .025, .11, .11);
         }
         ladder(h * .96, l * .06, l * .8);
         roofY = h; roofZ = -l * .28;
@@ -1800,6 +1848,7 @@ export function createVehicleMesh(kind: VehicleMeshKind, color?: number, modelId
     ribbedVehicleLens(lens);
   }
   const pivots = [...wheelPivots];
+  if (refusePackerPivot) pivots.push(refusePackerPivot, ...refusePistonPivots);
   if (carriagePivot) pivots.push(carriagePivot);
   if (farm?.headerReel) pivots.push(farm.headerReel);
   if (farm?.headerAuger) pivots.push(farm.headerAuger);
@@ -1807,6 +1856,8 @@ export function createVehicleMesh(kind: VehicleMeshKind, color?: number, modelId
   if (police) pivots.push(...police.crewPivots);
   const bones = bakeModel(g, new Set(['siren-red', 'siren-blue', 'headlight', 'headlight-right']), pivots);
   const forkCarriage = carriagePivot ? bones.find(bone => bone.name === carriagePivot.name) : undefined;
+  const refusePacker = refusePackerPivot ? { blade: bones.find(bone => bone.name === refusePackerPivot.name)!,
+    pistons: refusePistonPivots.map(pivot => bones.find(bone => bone.name === pivot.name)!) } : undefined;
   const headerReel = farm?.headerReel ? bones.find(bone => bone.name === farm.headerReel!.name) : undefined;
   const headerAuger = farm?.headerAuger ? bones.find(bone => bone.name === farm.headerAuger!.name) : undefined;
   if ((operator==='kian'||modelId==='quay-forklift') && forkCarriage) paintYardTines(forkCarriage, l);
@@ -1842,7 +1893,7 @@ export function createVehicleMesh(kind: VehicleMeshKind, color?: number, modelId
     (rearLensBounds.min.y + rearLensBounds.max.y) * .5, rearLensBounds.max.z + .09);
   const lensDamage = [...headlights.map(mesh => createLampDamageVisuals(mesh, true)), createLampDamageVisuals(brakeMesh, false)];
   poseWheelDamage(wheelDamage, undefined, 0, 0, 0);
-  g.userData.vehicleRig = { wheels, wheelRadii, wheelOrigins, wheelDamage, lensDamage, chassis, suspensionInverse: new THREE.Quaternion(), rider, policeCrew, forkCarriage, headerReel, headerAuger, brake: lampMaterial('brake-light')!, marker: lampMaterial('side-marker'), red: lampMaterial('siren-red'), blue: lampMaterial('siren-blue'),
+  g.userData.vehicleRig = { wheels, wheelRadii, wheelOrigins, wheelDamage, lensDamage, chassis, suspensionInverse: new THREE.Quaternion(), rider, policeCrew, forkCarriage, headerReel, headerAuger, refusePacker, brake: lampMaterial('brake-light')!, marker: lampMaterial('side-marker'), red: lampMaterial('siren-red'), blue: lampMaterial('siren-blue'),
     headlights, lamps: headlights.map(mesh => ({ mesh, position: mesh.position.clone(), rotation: mesh.rotation.clone() })),
     glass: glassMesh, glassColor: glassTint, body: body.geometry, original: wheelDamage.original, damageKey: '', graffitiStrength } satisfies VehicleRig;
   return g;

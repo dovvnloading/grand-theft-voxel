@@ -339,6 +339,38 @@ export function trafficControlDecision(s: GameState, car: VehicleState, w: World
   return frames.get(s)!.decisions.get(car.id) ?? { speedLimit: trafficSpeedLimit(car, w), reason: 'clear', holding: false };
 }
 
+/** A restarting signal must also wait for a driver already past its stop bar,
+ * even while that driver is still short of the central crossing. Read live
+ * positions against the prepared authority so entry during physics counts too.
+ * Queues that have not crossed their bar never hold the restart open. */
+export function trafficJunctionHasCommittedTraffic(s: GameState, junction: TrafficJunction): boolean {
+  const frame = frames.get(s);
+  if (!frame || frame.tick !== s.tick || frame.time !== s.time) return false;
+  for (const [car, memory] of frame.memory) {
+    if (memory.approach.junction.id !== junction.id) continue;
+    const crossed = memory.entered || memory.lastGap >= 0 && trafficApproachDistance(car, memory.approach) < 0;
+    if (!crossed && !memory.committed) continue;
+    const radius = junction.stopDistance + vehicleSpec(car).length / 2 + 2;
+    if (Math.hypot(car.x - junction.x, car.z - junction.z) <= radius) return true;
+  }
+  // A control transfer can discard approach memory after a body has crossed
+  // its bar. Read its live physical occupation until the rear clears the
+  // controlled lanes; queues whose front is still behind their bar stay out.
+  for (const body of frame.bodies.values()) {
+    const car = body.car, relative = delta(car, junction);
+    for (const approach of trafficApproaches(junction)) {
+      const across = dot(relative, approach.right);
+      const side = extent(car.heading, body.width, body.length, approach.right);
+      if (across < -side - .2 || across > approach.laneWidth + side) continue;
+      const along = dot(relative, approach.forward);
+      const front = extent(car.heading, body.width, body.length, approach.forward);
+      if (along + front <= -junction.stopDistance || along - front >= junction.stopDistance + 2) continue;
+      return true;
+    }
+  }
+  return false;
+}
+
 /** Read the prepared authority without rebuilding against a physics wrapper.
  * This guard covers ordinary traffic, municipal work, routine patrols and
  * departing responders. Players, siren responses and authored pursuits retain control. */
@@ -348,8 +380,8 @@ export function trafficStopBarrier(s: GameState, car: VehicleState): TrafficAppr
     && s.trafficLaw?.stop?.patrolId !== car.id && !car.policeCrew?.detached
     && (!car.policeCrew || car.policeCrew.mode === 'aboard')
     && (s.wanted.phase === 'clear' || s.wanted.phase === 'cooldown');
-  const service = s.worldIncidents?.scene?.vehicles.some(entry => entry.id === car.id && !entry.taken)
-    || s.civic?.scenes.some(scene => scene.vehicleId === car.id
+  const service = s.worldIncidents?.scene?.vehicles.some(entry => entry.id === car.id && !entry.taken && !entry.claimed)
+    || s.civic?.scenes.some(scene => !scene.claimed && scene.vehicleId === car.id
       || scene.stop?.vehicleId === car.id && !scene.stop.released);
   const lawful = car.driver === 'traffic' && (car.role === 'traffic' || service)
     || car.driver === 'emergency' && car.role === 'emergency' || patrol;

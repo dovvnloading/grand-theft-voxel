@@ -1,4 +1,5 @@
 import type { IncidentRoad } from './world-incident-types';
+import type { SuspectObservation } from '../police-identification';
 import type { Vec2 } from './types';
 
 /** Ordinary street work has its own quiet cadence, separate from player jobs. */
@@ -54,9 +55,18 @@ export interface CivicScene {
   credited?: boolean;
   seenEvent?: number;
   offence?: Vec2;
+  /** Identity and location at the action, not the later radio/report tick. */
+  offenceSuspect?: SuspectObservation;
+  /** Crew who saw the action and suspect; later arrivals cannot infer either. */
+  offenceWitnesses?: string[];
   offenceReported?: boolean;
   collection?: { stops: CivicCollection[]; index: number; loaded: number; compact: number; dropped?: Vec2[] };
-  signal?: { junctionId: string; state: 'failed' | 'testing' | 'restored'; cabinet: Vec2; clearance: number; opened?: boolean };
+  signal?: {
+    junctionId: string; state: 'failed' | 'testing' | 'restored'; cabinet: Vec2; clearance: number; opened?: boolean;
+    /** Unattended offscreen retirement still clears traffic; it earns no repair credit. */
+    retireUntil?: number;
+    retireAt?: number;
+  };
   stop?: {
     vehicleId: string;
     /** Return the ordinary driver's route once the officer is safely aboard. */

@@ -74,7 +74,7 @@ The new civic director supplies sanitation, signal repair, NPC traffic stops, an
 
 **Interruption:** A stunned, hit-reacting, fleeing, dead, or riding firefighter cannot suppress. Cars and scenery can block the water line or hose route. A damaged or moving pumper cannot supply the stream. A stolen unit is released to player ownership; surviving crew exits through real clear space.
 
-**Player involvement:** Existing evacuation, extinguisher assistance, theft, and goodwill behavior remain available. Player extinguisher effects retain their existing handling. Firefighters' repeated extinguisher-particle events are replaced by continuous service equipment presentation.
+**Player involvement:** Existing evacuation, extinguisher assistance, theft, and goodwill behavior remain available. Player extinguisher effects retain their existing handling, with an added obstruction check before they remove storefront heat. Firefighters' repeated extinguisher-particle events are replaced by continuous service equipment presentation.
 
 ### 6. Breakdown and roadside assistance
 
@@ -144,7 +144,7 @@ The baseline shop-fire code also had an unreachable intended post-fire delay: it
 
 Implemented an attended overhaul accumulator, supplied only by a capable firefighter physically inspecting the frontage. Added a transient `IncidentCast.spray` contract containing a target and a fully validated hose path. The hose begins at the pumper's side outlet, reaches a clear shoulder, and follows an obstacle-checked route of bounded length to the operator. Heat reduction and continuous presentation share this contract.
 
-Removed the blocked-exit fallback. Crews waiting to deploy retry after doors clear. Player claims validate every living rider's exit before moving any rider. Failed or cancelled lifts preserve a pending exit until a door becomes available; a successful drop-off does not pay before the passenger exits.
+Removed the blocked-exit fallback. Crews waiting to deploy retry after doors clear. Player claims validate every occupant's exit before moving anyone, including incapacitated or dead occupants. Failed or cancelled lifts preserve a pending exit until a door becomes available; a successful drop-off does not pay before the passenger exits.
 
 Medical and fire units now use the emergency role while keeping their existing world-incident driver controller. Cleanup retention includes the workshop, garage, companion drivers, and saved protagonist poses. Existing world-incident site selection avoids civic scene origins.
 
@@ -181,6 +181,40 @@ The cabinet initially opened as soon as the truck parked, before the technician 
 Ground-only simulation returns would allow a dedicated service vehicle to move while leaving its crew, work state, or failed junction frozen when the player flew, sailed, or swam away. Civic progression now runs with the advanced simulation time outside those ground-only returns. Existing world incidents are advanced in the non-ground branch only when a scene is already active, so departing the road does not freeze a fire crew or create a new incident beneath an aircraft.
 
 Player-attributed damage to service crew now reaches the civic interruption/report path through the existing damage emitter. Scene teardown, save retention, and driver-control precedence were traced with the other directors so that saving near a parked service apparatus does not silently claim it and taking it does not leave a second controller active. Integration preserves the latest boarding and activity-clock changes from `main`; automatic road-contract selection also excludes service-owned apparatus until the player actually claims it.
+
+### Adversarial QA and repair pass
+
+The follow-up QA deliberately challenged the first release's assumptions. Fire, civic logic, presentation, and simulation integration were reviewed separately, then the logic reviewers examined each other's repairs. The findings below are source-demonstrable failures, not claims of observed playtest results.
+
+| Area | Failure found | Repair and resulting behavior |
+| --- | --- | --- |
+| Firefighter recovery | Incident-local stun timers expired without changing `mode`. The capability gate rejected the stale mode before walking could recover it. | An expired stun recovers only after active stun, reaction and damage cooldown gates clear. Temporary injury no longer permanently disables suppression. |
+| Fire work placement | A permitted shallow storefront could put the fixed nozzle stand inside the pumper's footprint. | A bounded, cached search requires a body-clear work position, reachable foot route and unobstructed stream. Inspection uses the same physical placement rule. |
+| Hose routing | Static foot routing could choose a diagonal through the pumper's rear corner despite usable space around it. | Hose plans include real front/rear corner routes around the apparatus, retaining segment obstruction checks, length limits and bounded retries. |
+| Extinguisher obstruction | Range and aim alone allowed the player's extinguisher to remove storefront heat through a vehicle or wall. | Player suppression now checks the same physical stream obstruction used by the crew. |
+| Smoke damage | The smoke floor expression could raise a separately injured customer's health back to 25. | Smoke only reduces health while it is above its floor; it never heals unrelated injuries. |
+| Fire unit withdrawal | Burning apparatus or an entirely unavailable crew could remain recorded as on scene until timeout. | Such units enter the existing loss lifecycle. Recoverable stuns remain recoverable. |
+| Fire boarding | Proximity and an offscreen fallback could board an incapacitated worker or skip a blocked final approach. | Fire boarding requires a stationary unit, a capable worker and a clear approach. Blocked late workers leave on foot; an empty pumper does not drive itself away. |
+| Fire outcome | A watched but unfinished fire could receive the generic successful service-clearance outcome. | Service clearance requires knockdown and attended overhaul. Unresolved timeouts are not recorded as successful firefighting. |
+| Vehicle ownership | Claimed apparatus could be put back on cleanup lists, controlled by a historical ID prefix, or deleted during a later transition. | A successful claim permanently relinquishes service ownership. Route input, stray cleanup, teardown and transition cleanup honor that handoff. |
+| Occupied exits | Dead riders were skipped by claim validation and by the pending-exit retry. | Atomic claims include all occupants. Dead occupants leave in the downed state; pending exits are processed before the living-actor work gate. |
+| Population allocation | Lottery delivery could evict a borrowed NPC-stop subject because its generated traffic ID still matched the disposable-vehicle filter. | Active street-service ownership protects the borrowed subject in that allocation path. |
+| Arrival | A path projection could reach its end while the vehicle remained away from the actual curb stand, permanently latching arrival. | Arrival requires physical endpoint proximity. Displaced arrivals rejoin a bounded road approach instead of parking remotely. |
+| Reverse recovery | Service recovery checked a straight rear sweep while applying steering, and did not publish the maneuver to the newer shared traffic reservation system. | Recovery centers the wheels at rest, reserves a fixed straight sweep, allows same-tick priority to settle, and rechecks obstruction/preemption while backing. Completion, cancellation, parking, route replacement and claims release the reservation. |
+| Patrol pull-in | With a long eligible civilian car, the last patrol bends could be only 0.1 m apart longitudinally while shifting 1.1 m sideways. | The cruiser begins its curb transition earlier and has longitudinal room to complete the approach. |
+| Signal restart | The central crossing box could be empty while a driver already past its stop bar was still committed to entering. A control transfer could also erase that approach memory. | Restart checks the authority's committed/entered vehicles and live lane occupation. Ordinary queues behind their bars do not prevent clearance. |
+| Abandoned outage | Ordinary scene cleanup could restore an interrupted outage without any all-red clearance. | Unseen retirement uses the same 2.4-second clear interval without service credit. An occupied 12-second hold returns to failed all-way-stop control and retries. |
+| Police evidence | The service-report adapter used an authored-chase helper that erased an existing identity and hunt. | Reports use the evidence-aware dispatch path. Recorded observation time and appearance are retained; an urgent radio report can expedite dispatch without inventing a patrol sighting. |
+| Witness memory | A later crew member could see an old impact location and infer the player's current identity; conversely, the hit's own stun could prevent its conscious victim from remembering an observed assault. | Capture actual witnesses and the suspect at the action. Damage records consciousness before applying its reaction. Only those surviving witnesses can report, and reporting waits until they recover. A witnessed vehicle entry records that exact car. |
+| Dynamic scenery | Service work and some mission-role service driving used the base world rather than the active physical world. | Work, route sensing and claim exits now include active gates, barriers and other dynamic collision geometry. |
+| Refuse loading | The truck's solid rear face concealed the bag and packer; scene-only props could retain a culled vehicle's old transform. | An open loading recess and shared hopper dimensions align the truck and load trajectory. Equipment follows the actual vehicle chassis and visibility. |
+| Refuse continuity | A completed load disappeared before the compactor had visibly taken it in. | The loaded bag remains in the hopper during the packer's intake stroke. |
+| Ground contact | Hose, bags, cabinet bases and feet assumed the simulation's flat plane although rendered roads, sidewalks and ramps have different heights. | Service presentation samples those supporting surfaces. Lift and work poses use the model's actual sole/leg geometry; hose spans follow elevation changes. |
+| Equipment contact | The nozzle's supporting hand, open cabinet door and toolbox lid were positioned independently of their physical connections. | Fixed-length arms place both hands on the nozzle. Door and lid centers derive from their hinge positions and opening angles. |
+
+The load path now enters through the rear opening, with the loader aligned behind it. The blade and hydraulic rods belong to the vehicle skeleton, so a retained truck keeps its mechanism after the service scene ends. Reduced motion holds the packer at rest rather than snapping to half stroke. The fixed hose pool accommodates both bounded routes after surface subdivision; water and mist remain bounded independently.
+
+These findings also narrow the confidence of the earlier reviews: checking the signal's lamp state alone did not establish safe restart ownership, and matching an animation timer did not establish that the vehicle mesh left the action visible. The repaired code is reviewed at those boundaries, rather than treating a locally consistent state machine as sufficient evidence of the whole event.
 
 ## Validation status and limits
 

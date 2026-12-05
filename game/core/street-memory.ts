@@ -3,6 +3,8 @@ import { streetLineOfSight } from './street-senses';
 import type { CrowdPedestrian } from './crowd';
 import type { SamaritanScene, StolenRide } from './samaritan';
 import type { GameEvent, GameState, NpcState, Vec2, WorldDefinition } from './types';
+import type { Protagonist } from '../rare-types';
+import { activeProtagonist } from '../protagonists';
 
 export const DEEDS = ['mugging', 'carjacking', 'hurt', 'threatened', 'foiled', 'witnessed'] as const;
 export type Deed = typeof DEEDS[number];
@@ -13,7 +15,12 @@ export interface PersonalMemory {
   visit: typeof VISITS[number];
   after: number;
   repaid: boolean;
+  /** The lead this person remembers (#90). Records saved before Kian was playable have none and mean Mara. */
+  lead?: Protagonist;
 }
+/** Who a personal memory belongs to. City-wide reputation is shared; personal recognition is not. */
+export const memoryLead = (m: PersonalMemory): Protagonist => m.lead ?? 'mara';
+const LEAD_NAMES: Record<Protagonist, string> = { mara: 'Mara', kian: 'Kian' };
 export interface StreetHistory {
   rng: number;
   nextScene: number;
@@ -54,18 +61,20 @@ export function residentName(p: CrowdPedestrian): string {
   return firstNames[i % firstNames.length] + ' ' + initial + surnames[(Math.floor(i / firstNames.length) + i * 5) % surnames.length];
 }
 export const gap = (a: Vec2, b: Vec2) => Math.hypot(a.x - b.x, a.z - b.z);
-export function identifiesMara(s: GameState, p: Vec2 & {heading:number}, w: WorldDefinition, range: number) {
+/** Whether this person can see and identify whichever lead is active; remember() records which one. */
+export function identifiesLead(s: GameState, p: Vec2 & {heading:number}, w: WorldDefinition, range: number) {
   const d = gap(p,s.player);
   return d <= range && (d < 3.2 || (s.player.x-p.x)*Math.sin(p.heading) - (s.player.z-p.z)*Math.cos(p.heading) > -.15*d) &&
     streetLineOfSight(s,p,s.player,w);
 }
 export const rescued = (m?: PersonalMemory) => m?.deed === 'mugging' || m?.deed === 'carjacking';
 export function remember(s: GameState, id: string, deed: Deed, generation = 0) {
-  const old = s.street.history.people[id];
-  if (old?.deed === deed || deed === 'witnessed' && old || deed === 'threatened' && old?.deed === 'hurt') return;
-  const rescue = deed === 'mugging' || deed === 'carjacking' ? deed : old?.rescue;
+  const old = s.street.history.people[id], lead = activeProtagonist(s), same = !!old && memoryLead(old) === lead;
+  if (deed === 'witnessed' && old || same && (old?.deed === deed || deed === 'threatened' && old?.deed === 'hurt')) return;
+  // A different lead's encounter replaces the memory instead of being credited to the first lead.
+  const rescue = deed === 'mugging' || deed === 'carjacking' ? deed : same ? old?.rescue : undefined;
   if (generation > 0) s.street.history.lives[id] = generation;
-  s.street.history.people[id] = { deed, rescue, visit: 'together', after: s.time + 45, repaid: false };
+  s.street.history.people[id] = { deed, rescue, visit: 'together', after: s.time + 45, repaid: false, lead };
   s.street.revision++;
 }
 export function retireResident(s: GameState, p: CrowdPedestrian) {
@@ -97,7 +106,7 @@ export function streetNotice(emit: StreetEmit, key: string, p: CrowdPedestrian, 
 }
 function recognize(s: GameState, p: CrowdPedestrian, m: PersonalMemory, emit: StreetEmit) {
   m.visit = 'returned'; s.street.revision++;
-  const friendly = rescued(m), name = residentName(p);
+  const friendly = rescued(m), name = residentName(p), who = LEAD_NAMES[memoryLead(m)];
   if (friendly) {
     p.glance = { at: {x:s.player.x, z:s.player.z}, until: s.time + 1.8, wave: true, keepsake:m.rescue };
   } else shyAway(p, s.player);
@@ -105,10 +114,10 @@ function recognize(s: GameState, p: CrowdPedestrian, m: PersonalMemory, emit: St
   s.street.announceAfter = s.time + 10;
   const text = m.deed === 'mugging' ? name + ' taps the pocket where they keep their pay envelope and waves.'
     : m.deed === 'carjacking' ? name + ' lifts their car keys in greeting.'
-    : m.rescue ? name + ' remembers who helped them, and who hurt them. They give Mara room.'
-    : m.deed === 'foiled' ? name + ' recognizes Mara and backs away.'
-    : m.deed === 'witnessed' ? name + ' saw the trouble last time and gives Mara room.'
-    : name + ' recognizes Mara and backs off.';
+    : m.rescue ? name + ' remembers who helped them, and who hurt them. They give ' + who + ' room.'
+    : m.deed === 'foiled' ? name + ' recognizes ' + who + ' and backs away.'
+    : m.deed === 'witnessed' ? name + ' saw the trouble last time and gives ' + who + ' room.'
+    : name + ' recognizes ' + who + ' and backs off.';
   streetNotice(emit, 'neighbor_recognizes', p, text);
 }
 function activeThreat(s: GameState, p: CrowdPedestrian, w: WorldDefinition) {
@@ -141,7 +150,7 @@ export function rememberNeighbors(s: GameState, w: WorldDefinition, emit: Street
     }
     if (m.visit === 'rolled' || m.visit === 'together' || s.player.vehicleId || s.recoveryTimer || s.player.health <= 0 || d > 13 || p.mode === 'downed' ||
       p.mode === 'panic' || p.encounter?.covered || p.encounter?.fighting || s.street.scene?.victim === p ||
-      s.street.scene?.offender === p || !identifiesMara(s,p,w,13)) continue;
+      s.street.scene?.offender === p || memoryLead(m) !== activeProtagonist(s) || !identifiesLead(s,p,w,13)) continue;
     if (m.visit === 'away') recognize(s, p, m, emit);
     if (m.visit !== 'returned' || !rescued(m) || m.repaid || s.time < m.after || s.street.aid ||
       !clearFootSegment(p, s.player, w)) continue;
@@ -156,7 +165,7 @@ export function rememberNeighbors(s: GameState, w: WorldDefinition, emit: Street
 /** Called only after the ordinary enemy sight test succeeds. A familiar face shortens the alarm on a later encounter. */
 export function recognizedOpponent(s: GameState, actor: NpcState) {
   const m = s.street.history.people[actor.id];
-  if (m?.deed !== 'hurt' || s.player.vehicleId) return false;
+  if (m?.deed !== 'hurt' || s.player.vehicleId || memoryLead(m) !== activeProtagonist(s)) return false;
   if (m.visit === 'away') { m.visit = 'returned'; s.street.revision++; }
   return m.visit === 'returned';
 }
@@ -165,7 +174,7 @@ export function stepFavor(s: GameState, dt: number, w: WorldDefinition, emit: St
   if (!aid) return;
   const p = aid.helper, m = s.street.history.people[p.id], enemy = aid.enemy;
   const cancel = () => { p.streetPose = undefined; s.street.aid = undefined; };
-  if (!m || !rescued(m) || m.repaid || p.health <= 0 || p.mode === 'downed' || p.mode === 'panic' ||
+  if (!m || !rescued(m) || m.repaid || memoryLead(m) !== activeProtagonist(s) || p.health <= 0 || p.mode === 'downed' || p.mode === 'panic' ||
     s.player.vehicleId || s.recoveryTimer || s.player.health <= 0 || s.time > aid.expires || gap(p, s.player) > 16 ||
     !streetLineOfSight(s, p, s.player, w) || !clearFootSegment(p, s.player, w)) { cancel(); return; }
   if (enemy && (!s.peds.includes(enemy) || enemy.health <= 0 || enemy.attention?.subject !== 'player' ||

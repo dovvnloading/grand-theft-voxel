@@ -12,7 +12,7 @@ import { applyPlayerDamage, hasCombatStatus } from './combat';
 import { animalBody, animalTargets, clearAnimalContact, emitAnimalDamage } from './animal-targeting';
 import { hearOpponent, partnerPosition, searchWaypoint, seeOpponent, seesOpponent } from './enemy-attention';
 import { hearsAt, streetLineOfSight } from './street-senses';
-import { remember, recognizedOpponent, identifiesMara } from './street-memory';
+import { remember, recognizedOpponent, identifiesLead } from './street-memory';
 import { blocksNightPunch, canCounterPunch } from './night-combat';
 import type { DamageSource, FootState, GameEvent, GameEventType, GameInput, GameState, NpcSnapshot, NpcState, Vec2, VehicleState, WorldDefinition } from './types';
 export type ActorEmit = (type: GameEventType, key: string, extra?: Partial<GameEvent>) => void;
@@ -98,13 +98,15 @@ export function damageNpc(s: GameState, actor: NpcState, amount: number, source:
     return false;
   }
   const counter = actor.role === 'incident-hostile' && source === 'melee' && canCounterPunch(s, actor, dx, dz);
+  const targetWasConscious = actor.mode !== 'downed' && actor.mode !== 'stunned'
+    && actor.stunTimer <= 0 && !hasCombatStatus(s, actor.id, 'stun');
   const damage = Math.min(actor.health, amount), length = Math.hypot(dx, dz) || 1;
   dx /= length; dz /= length;
   actor.health = Math.max(0, actor.health - damage); actor.moving = false;
   // A dispatched officer's identity expires with the patrol car. Only returning people can remember the player.
   if (world && actor.role !== 'worker' && actor.role !== 'incident-local' && !actor.pursuit?.carId &&
     !actor.id.startsWith('incident-crime-') && !actor.id.startsWith('incident-rampage-') && actor.health > 0 &&
-    (instigator === 'player' || instigator === s.player.vehicleId) && identifiesMara(s,actor,world,21)) remember(s,actor.id,'hurt');
+    (instigator === 'player' || instigator === s.player.vehicleId) && identifiesLead(s,actor,world,21)) remember(s,actor.id,'hurt');
   actor.damageCooldown = source === 'vehicle' ? .9 : source === 'firearm' ? .08 : source === 'fire' ? .06 : .2;
   actor.actionTimer = 0; actor.path = []; actor.repathTimer = 0;
   const intensity = Math.max(0, Math.min(1, strength));
@@ -143,7 +145,8 @@ export function damageNpc(s: GameState, actor: NpcState, amount: number, source:
     emit('companion', 'worker_hit', { value: damage, x: actor.x, z: actor.z });
   }
   emit('combat', 'damage_impact', { x: actor.x, z: actor.z, value: damage,
-    impact: { source, targetId: actor.id, targetKind: 'npc', instigatorId:instigator, directionX: dx, directionZ: dz, damage, fatal, strength: intensity } });
+    impact: { source, targetId: actor.id, targetKind: 'npc', instigatorId:instigator, targetWasConscious,
+      directionX: dx, directionZ: dz, damage, fatal, strength: intensity } });
   panicCrowd(s, actor, source === 'firearm' ? 38 : 18, world, 'impact');
   return true;
 }
