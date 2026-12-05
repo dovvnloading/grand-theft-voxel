@@ -19,6 +19,7 @@ export const markup = `
   <button id="continue-btn" class="primary-button" data-action="continue" hidden><span>CONTINUE<small>RETURN TO THE LAST CHECKPOINT</small></span>${sign('right')}</button>
   <button id="start-btn" class="primary-button" data-action="start"><span>NEW GAME</span>${sign('right')}</button>
   <div class="title-actions"><button data-action="guide">${sign('controller')} Controls</button><button data-action="settings">${sign('settings')} Settings</button></div>
+  <div class="title-actions"><button id="boardwalk-btn" data-action="boardwalk">Visit Palace Boardwalk</button></div>
   <p id="save-notice" class="fine-print save-notice" role="status" hidden></p>
  </div>
  <footer class="title-footer"><span>SINGLE PLAYER &nbsp; / &nbsp; ORIGINAL VOXEL NOIR</span><span>KEYBOARD OR CONTROLLER </span><span>CAMPAIGN BUILD ${version} &nbsp; / &nbsp; <a href="./low-water-source.tar.gz" download>SOURCE</a></span></footer>

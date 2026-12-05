@@ -426,7 +426,7 @@ export class GameUI {
   setHasSave(): void {
     this.refs['continue-btn'].hidden = false;
     this.refs['start-btn'].className = 'text-button new-shift';
-    this.refs['start-btn'].innerHTML = `<span>NEW GAME</span>${sign('right')}`;
+    this.refs['start-btn'].innerHTML = `<span>${this.refs['start-btn'].dataset.newGameLabel ?? 'NEW GAME'}</span>${sign('right')}`;
   }
   notify(text: string, label = 'PAGER', duration = 5): void { this.refs['notification-label'].textContent = label; this.refs['notification-text'].textContent = text; this.refs.notification.hidden = false; this.toastTime = duration; }
   clearYardNotice(): void {

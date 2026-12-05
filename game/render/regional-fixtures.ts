@@ -3,6 +3,7 @@ import { Finish } from './city-surfaces';
 import type { Fixture } from '../regions/streetscape';
 import { ICE_CHUTE } from '../regions/coast-and-charter';
 import { member, partsAt } from './structural-members';
+import { BOARDWALK_DECKS, splitBoardwalkWater } from '../boardwalk';
 
 function fishingBoat(batch:CityBatch,f:Fixture){
   const {x,z,width:w,depth:d,ink}=f,part=partsAt(batch.box.bind(batch),x,z);
@@ -148,7 +149,15 @@ export function dressFixture(batch:CityBatch,f:Fixture,plate:(text:string,x:numb
  case 'pumpjack':b(0x5a6456,x,.4,z,w,.7,d);b(c,x,h*.47,z,1.15,h*.85,1.25);b(0xa48552,x,h,z,w,.66,1.06);b(0x6e7665,x+w*.37,h*.62,z,.28,h*.67,.28);break;
  case 'kiosk':b(c,x,h/2,z,w,h,d,0,0,Finish.weatherboard);b(0x4e5a55,x,h+.17,z,w+.5,.35,d+.5);b(0x494d45,x,h*.65,z+d/2,w*.66,h*.36,.12);break;
  case 'beach':b(c,x,-.12,z,w,.26,d+.04,0,0,Finish.setts);break;
- case 'tide':b(c,x,.008,z,w,.08,d+.04);for(let i=0;i<4;i++)b(0x8aa4a0,x-w*.37+i*1.2,.056,z-7+i*4,.17,.05,2.3);break;
+ case 'tide':
+   // Water and collision share the deck cut; no tide can cover the timber.
+   for(const wet of splitBoardwalkWater({...f,depth:d+.04}))b(c,wet.x,.008,wet.z,wet.width,.08,wet.depth);
+   for(let i=0;i<4;i++){
+     const px=x-w*.37+i*1.2,pz=z-7+i*4;
+     if(BOARDWALK_DECKS.some(deck=>Math.abs(px-deck.x)<deck.width/2+.1&&Math.abs(pz-deck.z)<deck.depth/2+1.2))continue;
+     b(0x8aa4a0,px,.056,pz,.17,.05,2.3);
+   }
+   break;
  case 'jetty':b(c,x,-.02,z,w,.38,d,0,0,Finish.weatherboard);for(let dz=-d/2+2;dz<d/2;dz+=7)for(const side of [-1,1])b(0x615e52,x+side*w*.48,.4,z+dz,.47,1.05,.47);break;
  case 'boat':fishingBoat(batch,f);break;
  case 'crate':b(c,x,h/2,z,w,h,d,0,0,Finish.weatherboard);for(const k of [-1,1])b(0x93856b,x+k*w*.37,h+.05,z,.23,.08,d);break;
