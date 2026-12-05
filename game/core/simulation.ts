@@ -1157,9 +1157,10 @@ export function switchProtagonist(s: GameState, world: WorldDefinition): boolean
   s.rare.offer = s.rare.offers[to];
   s.foot = createFootState(); s.interactHeld = true;
   s.wanted = clearWanted(s.player);
+  emit(s, 'companion', 'protagonist_switched', { text: (to === 'mara' ? 'Mara' : 'Kian')+' · '+(s.player.x>COUNTY_EDGE?'Bellwether County':'Vesper Bay'), ref: to });
+  // The partner's line follows the switch notice, so it is the one left on screen.
   if (swap) completePartnerSwap(s, w, swap, partnerHooks(s, w));
   captureCheckpoint(s, w);
-  emit(s, 'companion', 'protagonist_switched', { text: (to === 'mara' ? 'Mara' : 'Kian')+' · '+(s.player.x>COUNTY_EDGE?'Bellwether County':'Vesper Bay'), ref: to });
   return true;
 }
 function restoreFridayVehicles(s:GameState){
