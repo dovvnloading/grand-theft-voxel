@@ -938,7 +938,8 @@ export function resetCheckpoint(s: GameState, w: WorldDefinition, recoverFires =
   resetCourtesyScene(s);
   // New saves retain the exact ticket; only older saves reconstruct its model.
   // restoreSave migrates the dispatch-era active `sideVehicle` into `sideJob`.
-  if (!cp.sideJob && s.mission.completed) ensureSideVehicle(s, w);
+  // Legacy checkpoints and saved wrecked offers both get a drivable offer back.
+  if (s.mission.completed && !s.sideJob.active && !dispatchVehicleReady(s)) ensureSideVehicle(s, w);
   if (cp.sideVehicle) setSideVehicleName(s, s.vehicles.find(car => car.id === cp.sideVehicle!.id)!);
   if(s.friday && ['load','settle','practice'].includes(s.friday.stage))restoreFridayVehicles(s);
   fillMovingTraffic(s, w);
@@ -1289,7 +1290,7 @@ function countyHooks(s: GameState, w: WorldDefinition) {
   };
 }
 function cityHooks(s: GameState, w: WorldDefinition): CityHooks {
-  return { reward: (id, amount) => rewardOnce(s, id, amount), emit: (type, key, extra) => emit(s, type, key, extra), capture: () => {
+  return { reward: (id, amount) => rewardOnce(s, id, amount), emit: (type, key, extra) => emit(s, type, key, extra), roadVehicle: roadContractVehicle(s), capture: () => {
     if (s.city.active?.vehicleId && !s.vehicles.some(v => v.id === s.city.active!.vehicleId && v.health > 0)) return;
     captureCheckpoint(s, w);
   } };
@@ -3105,15 +3106,23 @@ function updatePursuit(s: GameState, dt: number, w: WorldDefinition, stopped: bo
     if (door) deployFootOfficer(s, car, door, (type, key, extra) => emit(s, type, key, extra));
   }
 }
-function nearestEnterable(s: GameState, w: WorldDefinition, groundOnly = false) {
-  w = rateCollisionWorld(s, w);
-  const vessel = groundOnly ? undefined : nearbyBoardableWatercraft(s, w);
-  if (vessel || s.player.swimming) return vessel;
+/** The one rule for whether the player may take a vehicle, whatever the distance: boarding and
+ * city contract assignment both use it. Locked, reserved and crewed vehicles never qualify. */
+function boardingAllowed(s: GameState, car: VehicleState): boolean {
   const returned=s.story.stage==='m06_sign'||s.story.stage==='m06_meal' || s.rewardLedger.includes('m06_pay');
   const dockPrep=s.retaliation?.stage==='cab'||s.retaliation?.stage==='taking';
   const kianAtMarket=mercerLaneOpen(s)&&s.protagonists.active==='kian';
   // A Crown truck on a run is locked from inside: the crew never open a door for anyone.
-  return s.vehicles.filter(car => car.id !== s.armored.run?.vehicleId && !(kianAtMarket&&car.id===SUPPLIER_TRUCK) && car.id!==FRIDAY.van.id && !(car.id===FRIDAY.lift.id && !fridayHandling(s)) && !(car.id==='end-escort'&&s.regional?.finale?.beat==='bConvoy') && car.id !== s.businesses.active?.serviceVehicleId && !(car.id===sedanId && s.highWater?.beat==='pursuit') && !(s.highWater?.beat==='commute' && car.id!==poolId) && !(dockPrep && (car.id===YARD.lift.id||car.id===YARD.van.id)) && !(returned && (car.id===REPO_CAR || car.id===SUPPLIER_TRUCK)) && car.health > 0 && (!isHelicopter(car) || helicopterAltitude(car) < .15 && !!car.flight?.grounded) && car.speed < 5 && car.driver !== 'police' && car.driver !== 'mara' && car.driver !== 'kian' && car.role !== 'police' && distanceToVehicle(s.player, car) < 3.8 && clearFootSegment(s.player, car, w, .1))
+  return car.id !== s.armored.run?.vehicleId && !(kianAtMarket&&car.id===SUPPLIER_TRUCK) && car.id!==FRIDAY.van.id && !(car.id===FRIDAY.lift.id && !fridayHandling(s)) && !(car.id==='end-escort'&&s.regional?.finale?.beat==='bConvoy') && car.id !== s.businesses.active?.serviceVehicleId && !(car.id===sedanId && s.highWater?.beat==='pursuit') && !(s.highWater?.beat==='commute' && car.id!==poolId) && !(dockPrep && (car.id===YARD.lift.id||car.id===YARD.van.id)) && !(returned && (car.id===REPO_CAR || car.id===SUPPLIER_TRUCK)) && car.health > 0 && (!isHelicopter(car) || helicopterAltitude(car) < .15 && !!car.flight?.grounded) && car.driver !== 'police' && car.driver !== 'mara' && car.driver !== 'kian' && car.role !== 'police';
+}
+/** Road contracts run on wheels: no aircraft or boats, and nothing boarding would refuse. */
+const roadContractVehicle = (s: GameState) => (car: VehicleState) =>
+  !isHelicopter(car) && !isWatercraft(car) && (car.id === s.player.vehicleId || boardingAllowed(s, car));
+function nearestEnterable(s: GameState, w: WorldDefinition, groundOnly = false) {
+  w = rateCollisionWorld(s, w);
+  const vessel = groundOnly ? undefined : nearbyBoardableWatercraft(s, w);
+  if (vessel || s.player.swimming) return vessel;
+  return s.vehicles.filter(car => boardingAllowed(s, car) && car.speed < 5 && distanceToVehicle(s.player, car) < 3.8 && clearFootSegment(s.player, car, w, .1))
     .filter(car => !groundOnly || !isHelicopter(car) && !isWatercraft(car) && car.role !== 'mission')
     .sort((a, b) => {
       const da=distanceToVehicle(s.player,a), db=distanceToVehicle(s.player,b);
@@ -3269,7 +3278,10 @@ function ensureSideVehicle(s: GameState, w: WorldDefinition): boolean {
   const context = { source: 'mission', tag: s.campaign.freightUnlocked ? 'freight' : 'recovery' } as const;
   // A collected or occupied car remains the same contract through unlocks.
   // Only an untouched, unattached offer can be replaced by a freight vehicle.
-  if (existing && (s.sideJob.active || attached(existing) || canSpawnVehicle(existing.modelId, context))) {
+  // A wrecked offer nobody accepted is retired under the same ticket once its blast has resolved.
+  const usable = !!existing && existing.health > 0;
+  if (existing && !usable && awaitingVehicleBlast(existing)) return false;
+  if (existing && (s.sideJob.active || attached(existing) || usable && canSpawnVehicle(existing.modelId, context))) {
     setSideVehicleName(s, existing); return false;
   }
   const model = selectVehicleModel(context, sideTicketRoll(s.seed, s.sideJob.completed, s.campaign.freightUnlocked));
@@ -3278,8 +3290,10 @@ function ensureSideVehicle(s: GameState, w: WorldDefinition): boolean {
   const disposable = s.vehicles.filter(car => car !== existing && !isWatercraft(car) && !attached(car) && !builtInVehicleIds.has(car.id)
     && car.role === 'parked' && (distance(car, activePosition(s)) > 70 || car.id.startsWith('side-'))).slice(0, required);
   if (disposable.length < required) return false;
-  const car = vehicle(id, model.kind, 'mission', existing ?? w.locations.sideJob, existing?.heading ?? Math.PI, model.id);
-  const index = worldCollisionIndex(w), origin = existing ?? w.locations.sideJob;
+  // A replacement for a wreck goes back to the dispatch bay rather than where the wreck lies.
+  const origin = usable ? existing! : w.locations.sideJob;
+  const car = vehicle(id, model.kind, 'mission', origin, usable ? existing!.heading : Math.PI, model.id);
+  const index = worldCollisionIndex(w);
   const positions = [copyPoint(origin), copyPoint(w.locations.sideJob)];
   // A longer replacement may need a nearby clear bay. Find it before removing
   // either the previous offer or any disposable population slot.
@@ -3572,7 +3586,7 @@ export function interactionPrompt(s: GameState, w: WorldDefinition): string | nu
       const incident = worldIncidentPrompt(s, physicalWorld); if (incident) return incident;
       const home = homeInteraction(s, physicalWorld); if (home || s.safehouse.inside) return home?.prompt ?? null;
       const county = countyPrompt(s); if (county) return county;
-      if(s.regional||s.friday?.payee){const job=cityInteractionPrompt(s,physicalWorld);if(job)return job;}
+      if(s.regional||s.friday?.payee){const job=cityInteractionPrompt(s,physicalWorld,roadContractVehicle(s));if(job)return job;}
     }
     const ride = activeVehicle(s);
     if (ride) return ride.speed > 8 ? 'Slow down to exit' : 'Exit vehicle';
@@ -3598,7 +3612,7 @@ export function interactionPrompt(s: GameState, w: WorldDefinition): string | nu
   const crime = crimePrompt(s, w); if (crime) return crime;
   const incident = worldIncidentPrompt(s, w); if (incident) return incident;
   const night = nightInteractionPrompt(s, w); if (night) return night;
-  const city = cityInteractionPrompt(s, w); if (city) return city;
+  const city = cityInteractionPrompt(s, w, roadContractVehicle(s)); if (city) return city;
   if (!s.city.freeRoam && !s.city.active && !s.businesses.active && !s.night.active) {
     const extraction = mission03Interaction(s, w); if (extraction) return extraction.prompt;
     const campaign = campaignInteraction(s, w); if (campaign) return campaign.prompt;
@@ -3766,7 +3780,7 @@ export function interact(s: GameState, w: WorldDefinition) {
   })) return;
   if (atDispatchSlip(s, w)) {
     // Issue a missing ticket on demand; never activate a job without its vehicle.
-    if (!s.sideJob.carId) ensureSideVehicle(s, w);
+    if (!dispatchVehicleReady(s)) ensureSideVehicle(s, w);
     if (!dispatchVehicleReady(s)) { emit(s, 'vehicle', 'dispatch_unavailable', { text: 'No dispatch vehicle is ready yet. Try again shortly.' }); return; }
     s.sideJob.active = true; captureCheckpoint(s, w); emit(s, 'mission', 'courier_started'); return;
   }
@@ -4483,7 +4497,8 @@ function stepGameFrame(s: GameState, input: GameInput, dt: number, w: WorldDefin
     stepNoScript(s, incidentInput, dt, physical, noScriptHooks(s, physical));
   }
   if (!s.player.swimming) rememberProtagonist(s);
-  if (grounded && s.mission.completed && !s.sideJob.active && !s.sideJob.carId && s.tick % 60 === 0 && ensureSideVehicle(s, w)) captureCheckpoint(s, w);
+  // A missing, wrecked or blocked offer is retried every second until a drivable one is placed.
+  if (grounded && s.mission.completed && !s.sideJob.active && !dispatchVehicleReady(s) && s.tick % 60 === 0 && ensureSideVehicle(s, w)) captureCheckpoint(s, w);
   if (s.player.health <= 0 && s.recoveryTimer === 0) hurt();
   s.vehicles = s.vehicles.filter(car => car.flight || car.marine || car.role !== 'police' ||
     s.trafficLaw?.stop?.patrolId === car.id ||

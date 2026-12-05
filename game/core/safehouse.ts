@@ -8,6 +8,7 @@ import { farmWorking } from './bellwether';
 import { TRUCK_ID, WAGON_ID } from '../bellwether';
 import { FURNITURE, HOME, ROOM_BOUNDS, ROOM_SOLIDS, garageParkingX, hasHomeKeys, type SafehouseState, type HomeRoom, type CabinetItem } from '../safehouse';
 import { clearFootSegment } from './foot-navigation';
+import { distanceToVehicle } from './vehicle-footprint';
 import type { GameInput, GameState, Objective, Vec2, VehicleState, WorldDefinition } from './types';
 
 const near = (a: Vec2, b: Vec2, reach = 1.55) => Math.hypot(a.x - b.x, a.z - b.z) <= reach;
@@ -37,6 +38,19 @@ export function homeObjective(s: GameState): Objective | undefined {
   if (h.stage === 'directions') return { title: 'Let yourself in', detail: 'Cross the street to West Tenements. Look for the green door marked 4, beside the garage.', target: HOME.door, label: 'WEST TENEMENTS · FLAT 4', progress: .75 };
 }
 
+/** A live fire or a burning car at a doorway. Public rooms also use it to pick a safe exterior spot. */
+export function hazardousThreshold(s: GameState, at: Vec2): boolean {
+  return s.combat.hazards.some(hazard => hazard.kind === 'fire' && hazard.remaining > 0 && Math.hypot(hazard.x - at.x, hazard.z - at.z) < hazard.radius + 1.2)
+    || s.vehicles.some(car => car.damage?.burning && distanceToVehicle(at, car) < 5);
+}
+/** The one door rule for public rooms and Flat 4: nobody goes inside while shots, thrown
+ * ordnance, an effect on the player or a fire at the threshold are still live. */
+export function insideDangerReason(s: GameState, at: Vec2 = s.player): string | null {
+  if (s.combat.projectiles.length || s.arsenal.flights.length
+    || s.combat.statuses.some(status => status.targetId === 'player' && status.remaining > 0)
+    || hazardousThreshold(s, at)) return 'Let the danger pass before going inside.';
+  return null;
+}
 type HomeAction = 'keys' | 'flat' | 'garage' | 'stairs' | 'street' | 'rest' | 'cabinet' | 'record' | 'park' | 'drive' | 'exit' | 'blocked';
 export function homeInteraction(s: GameState, w: WorldDefinition): { action: HomeAction; prompt: string } | undefined {
   const h = s.safehouse, p = h.inside, car = s.vehicles.find(v => v.id === s.player.vehicleId);
@@ -61,11 +75,15 @@ export function homeInteraction(s: GameState, w: WorldDefinition): { action: Hom
   const porch = !car && reach(HOME.door, 2.65), apron = car ? near(car, HOME.bay, 4.7) : reach(HOME.bay, 3.25);
   if (!porch && !apron) return;
   if (s.wanted.phase !== 'clear' || !betweenJobs(s)) return car ? undefined : { action: 'blocked', prompt: s.wanted.phase !== 'clear' ? 'Lose the tail before coming home' : 'Finish the active job to use the safehouse' };
+  // Flat 4 follows the same door rule as public rooms: a room change never erases live danger.
+  const danger = insideDangerReason(s, car ?? s.player);
+  if (danger && !car) return { action: 'blocked', prompt: danger };
   if (porch) return { action: 'flat', prompt: 'Unlock Flat 4' };
   if (!car) return { action: 'garage', prompt: 'Open your garage' };
   if (Math.abs(car.speed) > 1 || car.health <= 0) return;
   if (car.damage?.burning || (car.damage?.heat ?? 0) >= .65)
     return { action: 'exit', prompt: 'Engine too hot for the garage · exit and extinguish the fire' };
+  if (danger) return { action: 'blocked', prompt: danger };
   if (h.garage) return { action: 'exit', prompt: 'Bay occupied · exit vehicle' };
   if (!canStoreCar(s, car)) return { action: 'exit', prompt: 'Garage unavailable for this vehicle · exit vehicle' };
   return { action: 'park', prompt: 'Store ' + car.name + ' in your garage' };
